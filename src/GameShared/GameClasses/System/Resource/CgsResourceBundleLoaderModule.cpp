@@ -4,8 +4,7 @@
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"                  // [stream] trace
 #include "GameShared/GameClasses/System/CgsHardwareInit.h"
 #include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h"
-#include <new>
-#include <cstddef>
+#include "GameShared/GameClasses/System/Timer/CgsTimeUtils.h"   // CgsSystem::GetSystemTimerBaseTime
 
 // Bundle loader lifetime and native adapters. ResourceModule drives the staged
 // protocol in CgsBundleLoaderModule.cpp with allocator-backed stream buffers.
@@ -14,25 +13,6 @@
 
 namespace CgsResource
 {
-    namespace
-    {
-        class BundleAllocation
-        {
-        public:
-            explicit BundleAllocation(rw::IResourceAllocator* lpAllocator)
-                : mpAllocator(lpAllocator) {}
-            void* operator()(size_t luSize, u32 luAlignment) const
-            {
-                rw::ResourceDescriptor lDescriptor;
-                lDescriptor.m_baseResourceDescriptors[0].m_size = static_cast<u32>(luSize);
-                lDescriptor.m_baseResourceDescriptors[0].m_alignment = luAlignment;
-                return mpAllocator->DoAllocate(lDescriptor, 0).m_baseResources[0];
-            }
-        private:
-            rw::IResourceAllocator* mpAllocator;
-        };
-    }
-
     // @ 0x828E2678 - resumable prepare stage machine: free every stream slot, clear the
     // receiver + load/unload queues, then bring up the base module.
     bool BundleLoaderModule::Prepare()
@@ -101,80 +81,58 @@ namespace CgsResource
         CgsModule::ModuleSingleBuffered::Destruct();
     }
 
-    // Shared queue initialization. Production supplies the backing allocations
-    // through the ARTIST828EBAF8 overload; protocol fixtures supply their own.
-    void BundleLoaderModule::Construct()
-    {
-        CgsModule::ModuleSingleBuffered::Construct();
-        mbIsNewModule = true;
-        mReceiverQueue.Construct();
-        mLoadRequestQueue.Construct(128);
-        mUnloadRequestQueue.Construct(128);
-        mQueuedLoads.Construct();
-        mPoolReceiveQueueCache.Construct();
-        mePrepareStage = E_STAGE_START;
-        meReleaseStage = E_STAGE_DONE;
-        miCurrentStream = 0;
-        mabStreamBuffersUsed[0] = false;
-        mabStreamBuffersUsed[1] = false;
-        // The allocator-backed overload supplies the loaded-bundle table.
-        mpLoadedBundles = 0;
-        miMaxLoadedBundles = 0;
-        miMaxPartialFixups = 60;
-    }
-
-    // ARTIST828EBAF8..828EC144; descriptors contain five native resource lanes.
-    // Backing blocks belong to the supplied resource allocator's lifetime.
+    // @ 0x828EBAF8 (DWARF CgsBundleLoaderModule.cpp:72).
     void BundleLoaderModule::Construct(const InitOptions* lpOptions,
                                       rw::IResourceAllocator* lpAllocator,
                                       rw::IResourceAllocator* lpDebugAllocator)
     {
-        Construct();
+        CgsModule::ModuleSingleBuffered::Construct();
+        mReceiverQueue.Construct();
+        mLoadRequestQueue.Construct();
+        mUnloadRequestQueue.Construct();
+
+        mePrepareStage = E_STAGE_START;
+        meReleaseStage = E_STAGE_DONE;
         miBundleHeaderBufferSize = lpOptions->miBundleHeaderBufferSize;
         miDebugBufferSize = lpOptions->miDebugDataBufferSize;
         miStreamBufferSize = lpOptions->miStreamBufferSize;
         miMaxBundles = lpOptions->miMaxBundles;
         miMaxResourcesPerBundle = lpOptions->miMaxResourcesPerBundle;
-        miMaxLoadedBundles = miMaxBundles;
+        miMaxLoadedBundles = lpOptions->miMaxBundles;
         mbForceUpperCaseFileNames = lpOptions->mbForceUpperCaseFileNames;
-        miNumLoadedBundles = 0;
+        miCurrentStream = 0;
 
-        const BundleAllocation lAllocate(lpAllocator);
-        mpJobEntryBuffer = static_cast<CompressedData*>(lAllocate(
-            sizeof(CompressedData) * miMaxResourcesPerBundle, 128));
-        mapcStreamBuffers[0] = static_cast<char*>(lAllocate(miStreamBufferSize, 128));
-        mapcStreamBuffers[1] = static_cast<char*>(lAllocate(miStreamBufferSize, 128));
-        mpcSecondaryStreamBuffer = static_cast<char*>(lAllocate(KU_SECONDARY_STREAM_BUFFER_SIZE, 128));
-        mpcHeaderBuffer = static_cast<char*>(lAllocate(miBundleHeaderBufferSize, 16));
-        mpNeeds = static_cast<bool*>(lAllocate(sizeof(bool) * miMaxResourcesPerBundle, 16));
-        mpResources = static_cast<SmallResource*>(lAllocate(sizeof(SmallResource) * miMaxResourcesPerBundle, 16));
-        mpLoadedBundles = static_cast<LoadedBundleData*>(lAllocate(sizeof(LoadedBundleData) * miMaxLoadedBundles, 16));
-        if (mpResources)
-            for (s32 li = 0; li < miMaxResourcesPerBundle; ++li) ::new (mpResources + li) SmallResource;
-        if (mpLoadedBundles)
-            for (s32 li = 0; li < miMaxLoadedBundles; ++li) ::new (mpLoadedBundles + li) LoadedBundleData;
-        mpcDebugDataBuffer = 0;
+        u32 luRequiredJobBufferSize = sizeof(CompressedData) * miMaxResourcesPerBundle;
+        mpJobEntryBuffer = lpAllocator->AllocateMemoryResource(luRequiredJobBufferSize, 128, 0);
+        mapcStreamBuffers[0] = static_cast<char*>(lpAllocator->AllocateMemoryResource(miStreamBufferSize, 128, 0));
+        mapcStreamBuffers[1] = static_cast<char*>(lpAllocator->AllocateMemoryResource(miStreamBufferSize, 128, 0));
+        mpcSecondaryStreamBuffer = static_cast<char*>(lpAllocator->AllocateMemoryResource(KU_SECONDARY_STREAM_BUFFER_SIZE, 128, 0));
+        mpcHeaderBuffer = static_cast<char*>(lpAllocator->AllocateMemoryResource(miBundleHeaderBufferSize, 16, 0));
+        mpNeeds = static_cast<bool*>(lpAllocator->AllocateMemoryResource(sizeof(bool) * miMaxResourcesPerBundle, 16, 0));
+        mpResources = static_cast<SmallResource*>(lpAllocator->AllocateMemoryResource(sizeof(SmallResource) * miMaxResourcesPerBundle, 16, 0));
+        mpLoadedBundles = static_cast<LoadedBundleData*>(lpAllocator->AllocateMemoryResource(sizeof(LoadedBundleData) * miMaxLoadedBundles, 16, 0));
+        mabStreamBuffersUsed[0] = false;
+        mabStreamBuffersUsed[1] = false;
+
         if (miDebugBufferSize > 0 && lpDebugAllocator)
-        {
-            rw::ResourceDescriptor lDebugDescriptor;
-            lDebugDescriptor.m_baseResourceDescriptors[0].m_size = miDebugBufferSize;
-            lDebugDescriptor.m_baseResourceDescriptors[0].m_alignment = 16;
-            mpcDebugDataBuffer = static_cast<char*>(
-                lpDebugAllocator->DoAllocate(lDebugDescriptor, 0).m_baseResources[0]);
-        }
+            mpcDebugDataBuffer = static_cast<char*>(lpDebugAllocator->AllocateMemoryResource(miDebugBufferSize, 16, 0));
+        else
+            mpcDebugDataBuffer = 0;
+
         mStreamJobData.mpTargets = static_cast<StreamDistributeTargetEntry*>(mpJobEntryBuffer);
         mDecompressionJobInterface.Construct(CgsSystem::JobManager(), static_cast<CompressedData*>(mpJobEntryBuffer),
                                              miMaxResourcesPerBundle);
-        CGS_ASSERT(mpcHeaderBuffer && mpNeeds && mpResources && mpLoadedBundles,
-                   "Ran out of memory allocating bundle loader\n");
-        CGS_ASSERT(mapcStreamBuffers[0], "Ran out of memory allocating stream buffer 0\n");
-        CGS_ASSERT(mapcStreamBuffers[1], "Ran out of memory allocating stream buffer 1\n");
-        miCurrentMemoryType = 0;
-        miCurrentResourcePosition = 0;
-        miCurrentResource = 0;
-        LARGE_INTEGER lTicks;
-        QueryPerformanceCounter(&lTicks);
-        muTimerTrace = static_cast<u64>(lTicks.QuadPart);
+
+        CGS_ASSERT_STREAM_AT(mpcHeaderBuffer && mpNeeds && mpResources && mpLoadedBundles,
+                             "Ran out of memory allocating bundle loader\n", CGS_ARTIST_BUNDLE_LOADER_FILE, 120);
+        CGS_ASSERT_STREAM_AT(mapcStreamBuffers[0], "Ran out of memory allocating stream buffer 0\n", CGS_ARTIST_BUNDLE_LOADER_FILE, 121);
+        CGS_ASSERT_STREAM_AT(mapcStreamBuffers[1], "Ran out of memory allocating stream buffer 1\n", CGS_ARTIST_BUNDLE_LOADER_FILE, 122);
+
+        mPoolReceiveQueueCache.Construct();
+        mQueuedLoads.Construct();
+        mbIsNewModule = true;
+        miMaxPartialFixups = 60;
+        muTimerTrace = CgsSystem::GetSystemTimerBaseTime();
     }
     void BundleLoaderModule::Update(CgsModule::IOBufferStack*, CgsModule::IOBufferStack*,
         const BundleLoaderIO::InputBuffer_Update* lpInput, BundleLoaderIO::OutputBuffer* lpOutput)

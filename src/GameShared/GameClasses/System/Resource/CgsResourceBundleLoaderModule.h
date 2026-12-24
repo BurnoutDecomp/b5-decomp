@@ -5,6 +5,9 @@
 #include "GameShared/GameClasses/Module/CgsBaseEventReceiverQueue.h"
 #include "GameShared/GameClasses/Containers/CgsPriorityQueue.h"
 #include "GameShared/GameClasses/Containers/CgsFifoQueue.h"
+// The heap header comes before the small-resource header: ARTIST 0x820F7018 lays the batch result names out before
+// kaiResourceToRWResourceMap 0x820F7024 and SMALL_RESOURCE_TYPE_NAMES 0x820F702C.
+#include "GameShared/GameClasses/System/Resource/CgsResourceHeap.h"
 #include "GameShared/GameClasses/System/Resource/CgsBundleLoaderModuleIO.h"
 #include "GameShared/Jobs/DecompressionJob/DecompressionJobInterface.h"
 #include "GameShared/Jobs/StreamDistribute/StreamDistribute.h"
@@ -59,7 +62,6 @@ public:
     // original declared neither. ARTIST's 0x827DD270 is the compiler-generated constructor (mStreamJob default-constructs
     // through Job(const char* = 0)).
     static const u32 KU_SECONDARY_STREAM_BUFFER_SIZE = 0x80000;
-    void Construct();
     virtual void Construct(const InitOptions* lpOptions, rw::IResourceAllocator* lpAllocator,
                    rw::IResourceAllocator* lpDebugAllocator);
     bool Prepare();
@@ -99,7 +101,7 @@ public:
     bool StreamDataFunc(BundleLoaderIO::OutputBuffer* lpOutput);
     bool StreamDoneFunc(BundleLoaderIO::OutputBuffer* lpOutputBuffer);
     bool StreamClose(void* lpOutputBuffer);
-    bool StreamCompressedDataAsJobFunc(void* lpOutputBuffer);
+    bool StreamCompressedDataAsJobFunc(BundleLoaderIO::OutputBuffer* lpOutput);
     bool StreamIdleFunc(void* lpOutputBuffer);
     void UpdateStream(BundleLoaderIO::OutputBuffer* lpOutput);
 
@@ -114,8 +116,7 @@ private:
         ID lId;
         lId.Construct(lpcBundleName);
         u64 luHash = lId.GetHash();
-        luHash |= 0x8000000000000000ull;
-        lId.SetHash(luHash);
+        lId.SetHash(luHash | 0x8000000000000000ull);
         return lId;
     }
 
@@ -151,8 +152,8 @@ private:
     CgsFileSystem::ReadStream maStreams[2];
     s32 miCurrentStream;
     CgsModule::EventReceiverQueue<128,16> mReceiverQueue;
-    CgsContainers::PriorityQueue<Events::LoadBundleRequest,128> mLoadRequestQueue;
-    CgsContainers::PriorityQueue<Events::UnloadBundleRequest,128> mUnloadRequestQueue;
+    CgsContainers::FixedLengthPriorityQueue<Events::LoadBundleRequest,128u,128> mLoadRequestQueue;
+    CgsContainers::FixedLengthPriorityQueue<Events::UnloadBundleRequest,128u,128> mUnloadRequestQueue;
     LoadedBundleData* mpLoadedBundles;
     s32 miNumLoadedBundles;
     s32 miMaxLoadedBundles;

@@ -206,24 +206,25 @@ namespace CgsResource
         Heap* lpHeap = lpHeapInfo->mpHeap;
         lp2dRender->DrawText(lpHeapInfo->macShortName, lfX,
                              (lfHeight * 0.5f + lfY) - 4.0f, 14.0f, rw::RGBA(0, 0, 0, 255));
+        lfX += 27.0f;      // 0x820FACA0 (ARTIST 0x828EE5CC)
+        luNumSegments = static_cast<u32>(lfWidth - 29.0f /* 0x820FACA4 */) / 2;
         // The original unsigned divides have zero-divisor traps (0x828EE5B4 / 0x828EE5EC): no extra
         // range, validity, or empty-list guards are placed ahead of them.
         luSegmentsInHeap = lpHeap->GetTotalSizeBytes() / lpHeapInfo->muBytesPerSegment;
-        luNumSegments = static_cast<u32>(lfWidth - 29.0f) >> 1;
         if (luSegmentsInHeap != 0)
         {
-            luFirstSegment = lpHeapInfo->muScroll / lpHeapInfo->muBytesPerSegment;
-            if (luFirstSegment >= luSegmentsInHeap - 1u)
-                luFirstSegment = luSegmentsInHeap - 1u;
+            luFirstSegment = rw::core::stdc::Min(lpHeapInfo->muScroll / lpHeapInfo->muBytesPerSegment, luSegmentsInHeap - 1u);
             lpNode = lpHeap->mUsedNodes.GetHead();
-            const u32 luSegmentsToDraw = rw::core::stdc::Min(luSegmentsInHeap - luFirstSegment, luNumSegments);
-            // 27.0f: 0x820FACA0 (ARTIST 0x828EE5C4)
-            lp2dRender->DrawBox(lfX + 27.0f, lfY,
-                                static_cast<f32>(luSegmentsToDraw << 1) + (lfX + 27.0f), lfY + lfHeight,
-                                lpHeapInfo == &maHeaps[miSelectedHeap]
-                                    ? rw::RGBA(85, 85, 85, 255) : rw::RGBA(34, 34, 34, 255));
+            u32 luSegmentsToDraw = luSegmentsInHeap - luFirstSegment;
+            if (luSegmentsToDraw > luNumSegments)
+                luSegmentsToDraw = luNumSegments;
+            if (lpHeapInfo == &maHeaps[miSelectedHeap])
+                lp2dRender->DrawBox(lfX, lfY, static_cast<f32>(luSegmentsToDraw * 2) + lfX, lfY + lfHeight, rw::RGBA(85, 85, 85, 255));
+            else
+                lp2dRender->DrawBox(lfX, lfY, static_cast<f32>(luSegmentsToDraw * 2) + lfX, lfY + lfHeight, rw::RGBA(34, 34, 34, 255));
             for (luSegment = 0; luSegment < luNumSegments; ++luSegment)
             {
+                luTotalAllocated = 0;
                 char* lpStartAddress = lpHeap->GetBaseAddress() +
                                        (luSegment + luFirstSegment) * lpHeapInfo->muBytesPerSegment;
                 char* lpEndAddress = lpStartAddress + lpHeapInfo->muBytesPerSegment - 1u;
@@ -235,7 +236,6 @@ namespace CgsResource
                     if (!lpNode)
                         return;
                 }
-                luTotalAllocated = 0;
                 for (;;)
                 {
                     lpData = lpNode->GetData();
@@ -261,8 +261,7 @@ namespace CgsResource
                 {
                     float lfGradient = static_cast<f32>(luTotalAllocated) /
                                        static_cast<f32>(lpHeapInfo->muBytesPerSegment);
-                    // 27.0f: 0x820FACA0
-                    float lfBoxX0 = static_cast<f32>(luSegment * 2) + (lfX + 27.0f);
+                    float lfBoxX0 = static_cast<f32>(luSegment * 2) + lfX;
                     float lfBoxY0 = lfY + 1.0f;
                     float lfBoxX1 = lfBoxX0 + 2.0f;
                     float lfBoxY1 = (lfY + lfHeight) - 1.0f;

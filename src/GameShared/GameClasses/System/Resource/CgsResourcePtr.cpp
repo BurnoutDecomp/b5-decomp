@@ -24,8 +24,8 @@ namespace CgsResource
     // 0x828E0A10; a pointer with no source entry prints "[NULL]" (0x820F9F84).
     CgsDev::StrStreamBase& operator<<(CgsDev::StrStreamBase& lLhs, const BaseResourcePtr& lPointer)
     {
-        if (lPointer.GetResourceHandle().mpSourceEntry != 0)
-            return lLhs << *lPointer.GetResourceHandle().mpSourceEntry;
+        if (lPointer.mHandle.mpSourceEntry != 0)
+            return lLhs << *lPointer.mHandle.mpSourceEntry;
         lLhs << "[NULL]";
         return lLhs;
     }
@@ -36,7 +36,7 @@ namespace CgsResource
         // DWARF CgsResourcePtr.cpp:40 calls RemoveFromCurrentList and AddToNewList; ARTIST 0x828D93A0 re-reads the
         // stored handle's resource pointer for the three-word copy, then unlinks (next first) and relinks.
         mHandle = *lpSrcHandle;
-        mResourceMemory = *mHandle.GetResource();
+        mResourceMemory = *static_cast<const SmallResource*>(mHandle.mpResourceMemory);
         RemoveFromCurrentList();
         if (mHandle.mpSourceEntry != 0)
             AddToNewList(&mHandle.mpSourceEntry->mPtr);

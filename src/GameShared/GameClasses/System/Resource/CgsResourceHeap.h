@@ -30,6 +30,9 @@ namespace CgsResource
         E_BATCHALLOCRESULT_FAIL_NO_ROOM     = 2,
     };
 
+    // CgsResourceHeap.h:153 (ARTIST 0x820F7018)
+    const char* const KAC_BATCH_ALLOC_RESULT_TEXT[3] = { "Success", "Fail - need defrag", "Fail - no room" };
+
     // CgsResourceHeap.h:54 - one request in a batch allocation (size + alignment, and
     // whether to allocate from the top or bottom of the free space).
     struct AllocRequest
@@ -215,5 +218,74 @@ namespace CgsResource
         for (u32 luRequest = 0; luRequest < luNumRequests; luRequest++)
             luSizeNeeded += (lpRequests[luRequest].muSize + muHeapAlignment - 1) & ~(muHeapAlignment - 1);
         return luSizeNeeded;
+    }
+
+    // The four search policies are header-inline: the PS3 build expands them into Malloc from CgsResourceHeap.h (:657..), and
+    // ARTIST's Malloc 0x828F4808 keeps no register alive across the calls to them (0x828F4864 holds lpAddress in r28).
+    // The free block (>= luSize) that CONTAINS lpAddress, walking forward from lpStartNode and
+    // wrapping once through the head -- the FindFreeNodeFromTop walk with an extra containment
+    // test. This is the policy an addressed allocation uses: the caller has already decided which
+    // byte offset the block must land at.
+    inline Heap::HeapEntryNode* Heap::FindFreeNodeContainingAddress(HeapEntryNode* lpStartNode, u32 luSize, void* lpAddress)
+    {
+        char* lpcAddress = static_cast<char*>(lpAddress);
+
+        for (HeapEntryNode* lpNode = lpStartNode; lpNode != 0; lpNode = mUsedNodes.GetNext(lpNode))
+            if (lpNode->GetData()->IsFree() && lpNode->GetData()->GetSize() >= luSize
+                && lpNode->GetData()->Contains(lpcAddress))
+                return lpNode;
+        for (HeapEntryNode* lpNode = mUsedNodes.GetHead(); lpNode != lpStartNode && lpNode != 0; lpNode = mUsedNodes.GetNext(lpNode))
+            if (lpNode->GetData()->IsFree() && lpNode->GetData()->GetSize() >= luSize
+                && lpNode->GetData()->Contains(lpcAddress))
+                return lpNode;
+        return 0;
+    }
+
+    // 0x828EB430 - the free block (>= luSize) with the least leftover, scanning the whole
+    // list circularly from lpStartNode.
+    inline Heap::HeapEntryNode* Heap::FindFreeNodeBestFit(HeapEntryNode* lpStartNode, u32 luSize)
+    {
+        HeapEntryNode* lpBest = 0;
+        for (HeapEntryNode* lpNode = lpStartNode; lpNode != 0; lpNode = mUsedNodes.GetNext(lpNode))
+        {
+            HeapEntry* lpEntry = lpNode->GetData();
+            if (lpEntry->IsFree() && lpEntry->GetSize() >= luSize &&
+                (lpBest == 0 || (lpBest->GetData()->GetSize() - luSize) > (lpEntry->GetSize() - luSize)))
+                lpBest = lpNode;
+        }
+        for (HeapEntryNode* lpNode = mUsedNodes.GetHead(); lpNode != lpStartNode && lpNode != 0; lpNode = mUsedNodes.GetNext(lpNode))
+        {
+            HeapEntry* lpEntry = lpNode->GetData();
+            if (lpEntry->IsFree() && lpEntry->GetSize() >= luSize &&
+                (lpBest == 0 || (lpBest->GetData()->GetSize() - luSize) > (lpEntry->GetSize() - luSize)))
+                lpBest = lpNode;
+        }
+        return lpBest;
+    }
+
+    // 0x828EB548 - first free block (>= luSize) walking forward (ascending address) from
+    // lpStartNode, wrapping once through the head.
+    inline Heap::HeapEntryNode* Heap::FindFreeNodeFromTop(HeapEntryNode* lpStartNode, u32 luSize)
+    {
+        for (HeapEntryNode* lpNode = lpStartNode; lpNode != 0; lpNode = mUsedNodes.GetNext(lpNode))
+            if (lpNode->GetData()->IsFree() && lpNode->GetData()->GetSize() >= luSize)
+                return lpNode;
+        for (HeapEntryNode* lpNode = mUsedNodes.GetHead(); lpNode != lpStartNode && lpNode != 0; lpNode = mUsedNodes.GetNext(lpNode))
+            if (lpNode->GetData()->IsFree() && lpNode->GetData()->GetSize() >= luSize)
+                return lpNode;
+        return 0;
+    }
+
+    // 0x828EB618 - first free block (>= luSize) walking backward (descending address) from
+    // lpStartNode, wrapping once through the tail.
+    inline Heap::HeapEntryNode* Heap::FindFreeNodeFromBottom(HeapEntryNode* lpStartNode, u32 luSize)
+    {
+        for (HeapEntryNode* lpNode = lpStartNode; lpNode != 0; lpNode = mUsedNodes.GetPrev(lpNode))
+            if (lpNode->GetData()->IsFree() && lpNode->GetData()->GetSize() >= luSize)
+                return lpNode;
+        for (HeapEntryNode* lpNode = mUsedNodes.GetTail(); lpNode != lpStartNode && lpNode != 0; lpNode = mUsedNodes.GetPrev(lpNode))
+            if (lpNode->GetData()->IsFree() && lpNode->GetData()->GetSize() >= luSize)
+                return lpNode;
+        return 0;
     }
 }

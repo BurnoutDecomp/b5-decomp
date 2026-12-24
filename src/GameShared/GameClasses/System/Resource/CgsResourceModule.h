@@ -147,6 +147,11 @@ namespace CgsResource
         bool AddOpenReadStreamRequest(const Events::OpenReadStreamRequest* lpRequest);     // @0x829070B0
         bool AddCloseReadStreamRequest(const Events::CloseReadStreamRequest* lpRequest);   // @0x82905428
         void ProcessPendingFileSystemResponses();                                           // @0x828F42B8
+        // DWARF CgsResourceBridgeBundleLoaderToPool.cpp:29 / :43.
+        void BridgeBundleLoaderToPool(PoolIO::InputBuffer* lpPoolModuleInputBuffer,
+                                      const BundleLoaderIO::OutputBuffer* lpBundleLoaderModuleOutputBuffer);
+        void BridgePoolToBundleLoader(BundleLoaderIO::InputBuffer_Record* lpBundleLoaderModuleInputBuffer,
+                                      const PoolIO::OutputBuffer* lpPoolModuleOutputBuffer);
 
     private:
         template<class Response> void FileSystemAlloc(Response** lppResponse);

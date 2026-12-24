@@ -53,6 +53,7 @@ namespace CgsResource
         // DebugComponent::UpdateWindows 0x828F720C..0x828F7210 indexes it from the resource module with the member
         // offset folded into one constant (0x2ddb8), which only a direct member access produces.
         friend class DebugComponent;
+        friend class LiveUpdatePoolModuleState;   // FindPoolToUpdate 0x828F81F0..0x828F8290 indexes maPools the same way
 
     public:
     // Shared ARTIST profiling handles; registered by ResourceModule::Construct.

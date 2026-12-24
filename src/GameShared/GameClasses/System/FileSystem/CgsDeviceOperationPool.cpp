@@ -65,7 +65,7 @@ namespace CgsFileSystem
             {
                 if (!mabUsedOperations[liIndex])
                 {
-                    memcpy(&maOperations[liIndex], lpOperation, sizeof(Operation));
+                    maOperations[liIndex] = *lpOperation;
                     mabUsedOperations[liIndex]   = true;
                     mauOperationNumbers[liIndex] = muNextOperationNumber;
                     ++muNextOperationNumber;

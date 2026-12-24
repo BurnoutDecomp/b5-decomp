@@ -73,17 +73,6 @@ namespace CgsResource
     s32 Pool::_miResolveAllTrace = -1;
     s32 Pool::_miFixupTrace = -1;
 
-    // DWARF CgsSmallResourcePS3.h:36 `const int32_t[3] CgsResource::kaiResourceToRWResourceMap` (the PS3 Pool code indexes it
-    // by name, DecFIGS 0xCE06F4). Its X360 home is the platform small-resource header, not in this tree yet (lead): ARTIST 820F7024
-    // holds exactly the two populated X360 mappings {0, 2} (820F702C is already the next table). The three users index it
-    // directly with no bounds check (0x828ED678..0x828ED688, 0x828ED94C.., 0x828FED28..).
-    const s32 kaiResourceToRWResourceMap[] = { 0, 2 };
-
-    // DWARF CgsSmallResourcePS3.h:60 `const char* const[3] CgsResource::SMALL_RESOURCE_TYPE_NAMES`: ARTIST 820F702C holds
-    // {0x82001718 "MAIN", 0x8200170C "PHYSICAL", 0x82001704 "DUMMY"}, read by AllocateMemoryForResource (0x828FDD50) and
-    // DebugPrintAllocListSet (0x828DA6D8..).
-    const char* const SMALL_RESOURCE_TYPE_NAMES[3] = { "MAIN", "PHYSICAL", "DUMMY" };
-
     namespace
     {
         bool sabLoggedPoolFull[64] = { false };
@@ -738,10 +727,9 @@ namespace CgsResource
         // (0x828FAEB8..0x828FAEC4) and for the entry address (mulli at 0x828FAED0), while the count read at 0x828FAEEC takes the raw s32.
         BundleV2::ImportEntry* lpImports = GetEntryImportCount(static_cast<u16>(liEntryIndex)) > 0 ? GetResourceEntryImports(liEntryIndex) : 0;
         s32 liNumImports = GetEntryImportCount(liEntryIndex);
-        if (liNumImports > 0)
+        for (s32 liImportIndex = 0; liImportIndex < liNumImports; ++liImportIndex)
         {
-            for (s32 liImportIndex = 0; liImportIndex < liNumImports; ++liImportIndex, ++lpImports)
-                lbSuccess = ResolveImportForEntry(&mpResourceEntries[liEntryIndex], lpImports) && lbSuccess;
+            lbSuccess = ResolveImportForEntry(&mpResourceEntries[liEntryIndex], &lpImports[liImportIndex]) && lbSuccess;
         }
         return lbSuccess;
     }
@@ -1218,54 +1206,64 @@ namespace CgsResource
 
     // ARTIST 828ED558. Publish the temporary resource to aliases before the
     // type's rebasing callback, matching the original observable ordering.
-    bool Pool::RebaseResourceToScratchPool(s32 liIndex)
+    bool Pool::RebaseResourceToScratchPool(s32 luScratchEntryIndex)
     {
         CGS_ASSERT_STREAM_AT(mbIsValid, "Pool is not valid\n", CGS_ARTIST_POOL_FILE, 2403);
-        rw::Resource lSource, lDest; // Native default constructor clears all five lanes.   // :2405
-        ScratchEntry* lpScratch;                                                             // :2407
-        Entry* lpEntry;                                                                      // :2408
-        ResourceDescriptor lDescriptor;                                                      // :2409
-        lpScratch = mpCurrentScratchPool->GetEntry(liIndex);
-        lpEntry = &mpResourceEntries[lpScratch->miEntryId];
-        lpEntry->mPtr.mResourceMemory.ConvertToRWResource(lSource);
-        lDest = lSource;
+        rw::Resource lSrc, lDest;
+        s32 liEntryIndex;
+        ScratchEntry* lpScratchEntry;
+        Entry* lpEntry;
+        ResourceDescriptor lDescriptor;
+
+        lpScratchEntry = mpCurrentScratchPool->GetEntry(luScratchEntryIndex);
+        liEntryIndex = lpScratchEntry->miEntryId;
+        lpEntry = &mpResourceEntries[liEntryIndex];
+
         lpEntry->mResourceDescriptor.ConvertToRWDescriptor(lDescriptor);
-        const s32 liRWMemType = kaiResourceToRWResourceMap[miDefragMemType];
-        lDest.m_baseResources[liRWMemType] = lpScratch->mpTempLocation;
+        lpEntry->mPtr.mResourceMemory.ConvertToRWResource(lSrc);
+        lpEntry->mPtr.mResourceMemory.ConvertToRWResource(lDest);
+        lDest.m_baseResources[kaiResourceToRWResourceMap[miDefragMemType]] = lpScratchEntry->mpTempLocation;
+
         lpEntry->mPtr.mResourceMemory.CreateFromRWResource(lDest);
         lpEntry->mPtr.Propogate();
-        // ARTIST 0x828ED718..0x828ED768 (and 0x828ED938..0x828ED988): the ReBase call is timed with _miPoolDefragMoveDestRebasePerfMon
-        // (0x82F340A4, "      Dest rebase", registered by ResourceModule::Construct at 0x82906254).
+
+        // ARTIST 0x828ED718..0x828ED768: the ReBase call is timed with _miPoolDefragMoveDestRebasePerfMon (0x82F340A4, "      Dest rebase",
+        // registered by ResourceModule::Construct at 0x82906254).
         if (_miPoolDefragMoveDestRebasePerfMon > -1)
             CgsDev::PerfMonCpu::StartMonitor(_miPoolDefragMoveDestRebasePerfMon);
-        lpEntry->mpResourceType->ReBase(lDest.m_baseResources[0], lSource, lDest, lDescriptor, liRWMemType);
+        lpEntry->mpResourceType->ReBase(lDest.m_baseResources[0], lSrc, lDest, lDescriptor, kaiResourceToRWResourceMap[miDefragMemType]);
         if (_miPoolDefragMoveDestRebasePerfMon > -1)
             CgsDev::PerfMonCpu::StopMonitor(_miPoolDefragMoveDestRebasePerfMon);
         return true;
     }
 
     // ARTIST 828ED778: the same publication order when leaving scratch space.
-    bool Pool::RebaseResourceFromScratchPool(s32 liIndex)
+    bool Pool::RebaseResourceFromScratchPool(s32 luScratchEntryIndex)
     {
         CGS_ASSERT_STREAM_AT(mbIsValid, "Pool is not valid\n", CGS_ARTIST_POOL_FILE, 2473);
-        rw::Resource lSource, lDest; // Native default constructor clears all five lanes.   // :2475
-        ScratchEntry* lpScratch;                                                             // :2477
-        Entry* lpEntry;                                                                      // :2478
-        ResourceDescriptor lDescriptor;                                                      // :2479
-        lpScratch = mpCurrentScratchPool->GetEntry(liIndex);
-        lpEntry = &mpResourceEntries[lpScratch->miEntryId];
-        lpEntry->mPtr.mResourceMemory.ConvertToRWResource(lSource);
-        lDest = lSource;
+        rw::Resource lSrc, lDest;
+        s32 liEntryIndex;
+        ScratchEntry* lpScratchEntry;
+        Entry* lpEntry;
+        ResourceDescriptor lDescriptor;
+
+        lpScratchEntry = mpCurrentScratchPool->GetEntry(luScratchEntryIndex);
+        liEntryIndex = lpScratchEntry->miEntryId;
+        lpEntry = &mpResourceEntries[liEntryIndex];
+
         lpEntry->mResourceDescriptor.ConvertToRWDescriptor(lDescriptor);
-        const s32 liRWMemType = kaiResourceToRWResourceMap[miDefragMemType];
-        lDest.m_baseResources[liRWMemType] = lpScratch->mpDestLocation;
+        lpEntry->mPtr.mResourceMemory.ConvertToRWResource(lSrc);
+        lpEntry->mPtr.mResourceMemory.ConvertToRWResource(lDest);
+        lDest.m_baseResources[kaiResourceToRWResourceMap[miDefragMemType]] = lpScratchEntry->mpDestLocation;
+
         lpEntry->mPtr.mResourceMemory.CreateFromRWResource(lDest);
         lpEntry->mPtr.Propogate();
-        // ARTIST 0x828ED718..0x828ED768 (and 0x828ED938..0x828ED988): the ReBase call is timed with _miPoolDefragMoveDestRebasePerfMon
-        // (0x82F340A4, "      Dest rebase", registered by ResourceModule::Construct at 0x82906254).
+
+        // ARTIST 0x828ED938..0x828ED988: the ReBase call is timed with _miPoolDefragMoveDestRebasePerfMon (0x82F340A4, "      Dest rebase",
+        // registered by ResourceModule::Construct at 0x82906254).
         if (_miPoolDefragMoveDestRebasePerfMon > -1)
             CgsDev::PerfMonCpu::StartMonitor(_miPoolDefragMoveDestRebasePerfMon);
-        lpEntry->mpResourceType->ReBase(lDest.m_baseResources[0], lSource, lDest, lDescriptor, liRWMemType);
+        lpEntry->mpResourceType->ReBase(lDest.m_baseResources[0], lSrc, lDest, lDescriptor, kaiResourceToRWResourceMap[miDefragMemType]);
         if (_miPoolDefragMoveDestRebasePerfMon > -1)
             CgsDev::PerfMonCpu::StopMonitor(_miPoolDefragMoveDestRebasePerfMon);
         return true;
@@ -1482,37 +1480,44 @@ namespace CgsResource
     // defrag, each type callback precedes alias publication on this path.
     void Pool::UpdateEmergencyDefrag()
     {
+        rw::Resource lSrc, lDest;
+        ResourceDescriptor lDescriptor;
+
         if (miDefragFrame < 1)
         {
             ++miDefragFrame;
             return;
         }
+
         mpCurrentRelocator->Update(true, true);
-        u8* lpBase = reinterpret_cast<u8*>(maHeaps[miDefragMemType].GetBaseAddress());
-        const s32 liRWMemType = kaiResourceToRWResourceMap[miDefragMemType];
-        for (u32 lu = 0; lu < muNumRelocations; ++lu)
+
+        char* lpcHeap = maHeaps[miDefragMemType].GetBaseAddress();
+        s32 liIndex;
+        for (liIndex = 0; liIndex < static_cast<s32>(muNumRelocations); ++liIndex)
         {
-            const s32 liEntryId = static_cast<s32>(reinterpret_cast<uintptr_t>(mpRelocateSources[lu].mpOwner));
-            Entry* lpEntry = &mpResourceEntries[liEntryId];
-            rw::Resource lSource, lDest; // Native default constructor clears all five lanes.
-            ResourceDescriptor lDescriptor;
-            lpEntry->mPtr.mResourceMemory.ConvertToRWResource(lSource);
-            lDest = lSource;
+            s32 liEntryIndex = static_cast<s32>(reinterpret_cast<uintptr_t>(mpRelocateSources[liIndex].mpOwner));
+            Entry* lpEntry = &mpResourceEntries[liEntryIndex];
+
             lpEntry->mResourceDescriptor.ConvertToRWDescriptor(lDescriptor);
-            void* lpDestination = lpBase + mpRelocateRequests[lu].muDestOffset;
-            lDest.m_baseResources[liRWMemType] = lpDestination;
+            lpEntry->mPtr.mResourceMemory.ConvertToRWResource(lSrc);
+            lpEntry->mPtr.mResourceMemory.ConvertToRWResource(lDest);
+            lDest.m_baseResources[kaiResourceToRWResourceMap[miDefragMemType]] = lpcHeap + mpRelocateRequests[liIndex].muDestOffset;
+
             // ARTIST 0x828FEDB4..0x828FEDF8: the same Dest rebase monitor (0x82F340A4) times this ReBase call.
             if (_miPoolDefragMoveDestRebasePerfMon > -1)
                 CgsDev::PerfMonCpu::StartMonitor(_miPoolDefragMoveDestRebasePerfMon);
-            lpEntry->mpResourceType->ReBase(lDest.m_baseResources[0], lSource, lDest, lDescriptor, liRWMemType);
+            lpEntry->mpResourceType->ReBase(lDest.m_baseResources[0], lSrc, lDest, lDescriptor, kaiResourceToRWResourceMap[miDefragMemType]);
             if (_miPoolDefragMoveDestRebasePerfMon > -1)
                 CgsDev::PerfMonCpu::StopMonitor(_miPoolDefragMoveDestRebasePerfMon);
+
             lpEntry->mPtr.mResourceMemory.CreateFromRWResource(lDest);
             lpEntry->mPtr.Propogate();
-            lpEntry->mauHeapIndices[miDefragMemType] = mpRelocateRequests[lu].muNode;
+            lpEntry->mauHeapIndices[miDefragMemType] = mpRelocateRequests[liIndex].muNode;
         }
+
         if (miDefragMemType == 0)
             ResolveAllResources();
+
         meDefragStage = DEFRAGSTAGE_IDLE;
         miDefragFrame = -1;
     }

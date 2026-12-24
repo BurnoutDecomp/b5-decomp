@@ -553,7 +553,7 @@ namespace CgsResource
         // (CgsSmallResourcePS3.h:226 / :96); ARTIST zeroes lResource at 0x50 and builds lResourceDescriptor at
         // 0x90 right before the out-of-line CreateFromRWResource 0x828EB6E8 / CreateFromRWDescriptor 0x826661F8
         // calls (0x82905114..0x8290514C), reusing lRwResource's slot, so each is constructed from its rw source
-        // here and not built by default first (the default-then-CreateFrom* form scored 63.5; this one 75.5).
+        // here and not built by default first (the default-then-convert form scored 61.0; this one 75.5).
         SmallResource lResource(lRwResource);
         SmallResourceDescriptor lResourceDescriptor(lRwResourceDescriptor);
 

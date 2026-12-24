@@ -118,13 +118,13 @@ namespace CgsResource
         u32 luInstanceIndex;
         s32 liCount = 0;
 
-        for (luIndex = 0; luIndex < mpPool->GetMaxResources(); ++luIndex)
+        for (luIndex = 0; luIndex < mpPool->muMaxResources; ++luIndex)
         {
-            if ((mpPool->GetEntryStatusDirect(luIndex) & KU8_ENTRY_STATUS_INUSE) != 0)
+            if ((mpPool->mpx8ResourceStatuses[luIndex] & KU8_ENTRY_STATUS_INUSE) != 0)
             {
-                if (mpPool->GetEntryDirect(luIndex)->mpResourceType->GetCachedId() == KU_TYPEID_INSTANCE)
+                if (mpPool->mpResourceEntries[luIndex].mpResourceType->GetCachedId() == KU_TYPEID_INSTANCE)
                 {
-                    mpPool->GetEntryDirect(luIndex)->mPtr.GetResource(&lInstanceListResource);
+                    mpPool->mpResourceEntries[luIndex].mPtr.GetResource(&lInstanceListResource);
                     lpList = static_cast<CgsGraphics::InstanceList*>(lInstanceListResource.m_baseResources[0]);
                     for (luInstanceIndex = 0; luInstanceIndex < lpList->GetNumInstances(); ++luInstanceIndex)
                     {
@@ -403,96 +403,55 @@ namespace CgsResource
     // page's cells, draws each cell's texture stretched, and draws a highlight box (sub_8281C3E0) around
     // the selected cell.
     // ================================================================================================
-    void DebugPoolTextures::RenderThumbnails(CgsDev::Debug2DImmediateRender* lpRender,
-                                             Vector2 lv2Position, Vector2 lv2Size, s32 liGridSize)
+    void DebugPoolTextures::RenderThumbnails(CgsDev::Debug2DImmediateRender* lp2dRender,
+                                             Vector2 lDisplayPos, Vector2 lDisplaySize, s32 liWidth)
     {
-        // Page maths (X360 divwu/twllei guards). cellsPerPage = grid^2; the selected texture's page is
-        // shown, and the selected cell within the page gets a highlight box.
-        const s32 liCellsPerPage = liGridSize * liGridSize;
-        const s32 liSelected     = miTextureIndex;
-        const s32 liPage         = liSelected / liCellsPerPage;
-        const s32 liCellInPage   = liSelected % liCellsPerPage;
-        const s32 liPageStart    = liPage * liCellsPerPage;
+        // DWARF CgsDebugPoolTextures.cpp:719..:778.
+        Vector2 lInnerPos         = lDisplayPos + Vector2(4.0f /* 0x82004EF4 */, 4.0f);
+        Vector2 lInnerSize        = lDisplaySize - Vector2(8.0f /* 0x82004C88 */, 8.0f);
+        Vector2 lTextureOuterSize = lInnerSize * (1.0f / liWidth);
+        Vector2 lTextureInnerSize = lTextureOuterSize - Vector2(3.0f /* 0x82004270 */, 3.0f);
+        Vector2 lTextureCentre    = lTextureOuterSize / 2.0f;
+        Vector2 lTextureOffset    = lTextureCentre - lTextureInnerSize * 0.5f;
 
-        // The outer frame deducts 8 from its extent (82004C88) and adds 4 to its
-        // origin (82004EF4). The separate inter-cell gap at 82004270 is 3.
-        const Vector2 lv2FrameSize =
-        Vector2(lv2Size.mV.x - 8.0f, lv2Size.mV.y - 8.0f);
-        const Vector2 lv2FramePosition =
-        Vector2(lv2Position.mV.x + 4.0f, lv2Position.mV.y + 4.0f);
+        Vector2 lCurrentPos = lInnerPos;
 
-        // ARTIST 828E61E4 subtracts the three-unit gap. Keep the separate half-
-        // stride/half-cell products and subtraction at 828E6230..6264, rather
-        // than replacing the rounded inset calculation with a fixed constant.
-        const f32 lfInvGrid = 1.0f / static_cast<f32>(liGridSize);
-        const Vector2 lv2CellStride =
-        Vector2(lv2FrameSize.mV.x * lfInvGrid, lv2FrameSize.mV.y * lfInvGrid);
-        const Vector2 lv2CellSize =
-        Vector2(lv2CellStride.mV.x - 3.0f, lv2CellStride.mV.y - 3.0f);
-        // ARTIST828E6230..828E6264 keeps both products before subtracting the inset.
-        const f32 lfHalfStrideScale = 0.5f;
-        const Vector2 lv2CellInset =
-        Vector2(lv2CellStride.mV.x * lfHalfStrideScale - lv2CellSize.mV.x * 0.5f,
-                lv2CellStride.mV.y * lfHalfStrideScale - lv2CellSize.mV.y * 0.5f);
+        s32 liTotalToDisplay = liWidth * liWidth;
+        s32 liPageIndex      = miTextureIndex / liTotalToDisplay;
+        s32 liTextureIndex   = miTextureIndex % liTotalToDisplay;
 
-        // Background frame for the whole grid (the X360's first RenderTexture call before the loop):
-        // position = Position+{4,4}, size = Size-{8,8}, flags (true,false).
-        RenderTexture(0, lv2FramePosition, lv2FrameSize, true, false);
+        s32 liX, liY, liIndex = 0;
 
-        if (liGridSize > 0)
+        RenderTexture(0, lInnerPos, lInnerSize, true, false);
+        for (liY = 0; liY < liWidth; ++liY)
         {
-            // v21 in the X360: the page-relative cell counter (0..cellsPerPage). Global entry index is
-            // pageStart + cellCounter; the row/column counters bound the grid sweep. The grid stops as
-            // soon as the entries run out (the X360 forces the row counter past the grid size).
-            //
-            // The per-cell top-left (X360 v46) starts at the framed origin and advances one cell stride
-            // per column (X360 `v46.x += v52.x`, vaddfp/vrlimi128) and one stride per row (X360
-            // `v46.y += v52.y`, x reset to the row-start origin, vrlimi128).
-            Vector2 lv2CellOrigin = lv2FramePosition;
-            s32  liCellCounter = 0;
-            bool lbExhausted   = false;
-            for (s32 liRow = 0; liRow < liGridSize && !lbExhausted; ++liRow)
+            for (liX = 0; liX < liWidth; ++liX)
             {
-                s32 liGlobalIndex = liPageStart + liCellCounter;
-                s32 liColumn      = 0;
-                while (liColumn < liGridSize)
+                s32 liDisplayIndex = liPageIndex * liTotalToDisplay + liIndex;
+                if (liDisplayIndex >= miTotalTextures)
                 {
-                    if (liGlobalIndex >= miTotalTextures)
-                    {
-                        lbExhausted = true;
-                        break;
-                    }
-
-                    if (liCellInPage == liCellCounter)
-                    {
-                        // The selected cell gets a highlight box (X360 sub_8281C3E0, colour
-                        // 0xFF0000FF) spanning the full cell stride from its top-left corner.
-                        lpRender->DrawBox(lv2CellOrigin.mV.x, lv2CellOrigin.mV.y,
-                                          lv2CellOrigin.mV.x + lv2CellStride.mV.x,
-                                          lv2CellOrigin.mV.y + lv2CellStride.mV.y, rw::RGBA(255, 0, 0, 255));
-                    }
-
-                    // Draw this cell's texture, centred in its stride region (origin + inset, size =
-                    // cellSize); X360 `vaddfp128 v1,v0,v126` for the position, `vmr128 v2,v127` size.
-                    const Vector2 lv2CellPosition =
-                    Vector2(lv2CellOrigin.mV.x + lv2CellInset.mV.x, lv2CellOrigin.mV.y + lv2CellInset.mV.y);
-                    RenderTextureStretched(mpTextureEntries[liGlobalIndex].mpTexture,
-                                           lv2CellPosition, lv2CellSize, false, false);
-
-                    lv2CellOrigin.mV.x += lv2CellStride.mV.x;   // advance one cell stride per column
-                    ++liColumn;
-                    ++liCellCounter;
-                    ++liGlobalIndex;
+                    liY = liWidth;
+                    break;
                 }
-                // Next row: reset x to the row-start origin, advance y by one stride.
-                lv2CellOrigin.mV.x  = lv2FramePosition.mV.x;
-                lv2CellOrigin.mV.y += lv2CellStride.mV.y;
-            }
-        }
 
-        // Closing RenderTexture call (the X360's final call after the grid): position = Position+{4,4},
-        // size = Size-{8,8}, flags (false,true).
-        RenderTexture(0, lv2FramePosition, lv2FrameSize, false, true);
+                // The selected texture's cell is framed.
+                if (liTextureIndex == liIndex)
+                {
+                    lp2dRender->DrawBox(lCurrentPos.X(), lCurrentPos.Y(),
+                                        lCurrentPos.X() + lTextureOuterSize.X(), lCurrentPos.Y() + lTextureOuterSize.Y(),
+                                        rw::RGBA(255, 0, 0, 255));
+                }
+
+                RenderTextureStretched(mpTextureEntries[liDisplayIndex].mpTexture, lCurrentPos + lTextureOffset,
+                                       lTextureInnerSize, false, false);
+
+                ++liIndex;
+                lCurrentPos.SetX(lCurrentPos.X() + lTextureOuterSize.X());
+            }
+            lCurrentPos.SetX(lInnerPos.X());
+            lCurrentPos.SetY(lCurrentPos.Y() + lTextureOuterSize.Y());
+        }
+        RenderTexture(0, lInnerPos, lInnerSize, false, true);
     }
 
     // ================================================================================================

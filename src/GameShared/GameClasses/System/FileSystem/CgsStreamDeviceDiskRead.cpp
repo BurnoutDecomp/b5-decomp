@@ -22,6 +22,7 @@
 // GetAmountOfDataInBuffer); the internal helpers assume the lock is already held.
 
 #include "GameShared/GameClasses/System/FileSystem/CgsStreamDeviceDiskRead.h"
+#include "GameShared/GameClasses/System/FileSystem/CgsFileSystem.h"   // OnRead hands the block to the file system's disk cache
 
 #include "GameShared/GameClasses/System/FileSystem/CgsDeviceManager.h"  // DeviceManager / GetDeviceManager / Handle
 #include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"                      // CGS_ASSERT / Assert::{Begin,Fire,End}Assert
@@ -938,25 +939,14 @@ namespace CgsFileSystem
 
         StreamLockGuard lGuard(mFutex.mCriticalSection);
 
-        ReadStreamBlock* lpBlock = static_cast<ReadStreamBlock*>(lpContext);
-
-
-
-
-
-
-
-
-
+        ReadStreamBlock* lpStreamBlock = static_cast<ReadStreamBlock*>(lpContext);   // DWARF :978
 
         // ARTIST 0x829009EC..0x82900AE4: the three streamed asserts at CgsStreamDeviceDiskRead.cpp:983 / :984 / :985 (li r5,0x3D7 /
-        // 0x3D8 / 0x3D9 with this file's string 0x820FA498); the block index is ((context - this) - 0x158) >> 5 (srawi at 0x82900AD4).
+        // 0x3D8 / 0x3D9 with this file's string 0x820FA498); the block index is ((context - this) - 0x158) >> 5 (srawi. at 0x82900AD4).
         CGS_ASSERT_STREAM_AT(meStatus != E_STATUS_CLOSED, "Incorrect stream state\n", CGS_ARTIST_FILE, 983);
         CGS_ASSERT_STREAM_AT(miPendingOperationCount > 0, "Received file event with 0 pending operations\n", CGS_ARTIST_FILE, 984);
-
-        s32 liBlockIndex = static_cast<s32>(lpBlock - maBlocks);
-        CGS_ASSERT_STREAM_AT(liBlockIndex >= 0 && liBlockIndex < KI_MAX_STREAM_BLOCKS,
-                             "Stream block " << liBlockIndex << " is out of range\n", CGS_ARTIST_FILE, 985);
+        CGS_ASSERT_STREAM_AT(lpStreamBlock - maBlocks >= 0 && lpStreamBlock - maBlocks < KI_MAX_STREAM_BLOCKS,
+                             "Stream block " << lpStreamBlock - maBlocks << " is out of range\n", CGS_ARTIST_FILE, 985);
 
         // ARTIST 0x82900B60..0x82900B78 tests -2, -1, 0 in turn and falls into the "Unhandled response" assert (a switch whose
         // default arm is laid out first); the assert text is "mpFileSystem" with no newline (string 0x820FA500).
@@ -974,21 +964,22 @@ namespace CgsFileSystem
             break;
         case 0:
             muLastOperationSize = luSize;
-            lpBlock->miWritten  = static_cast<s32>(muLastOperationSize);
-            lpBlock->muFlags    = KU_RSBFLAG_LOADED;
+            lpStreamBlock->miWritten  = static_cast<s32>(muLastOperationSize);
+            lpStreamBlock->muFlags    = KU_RSBFLAG_LOADED;
 
             // A short read (less than a full block) is end-of-file.
             if (muLastOperationSize != static_cast<u64>(miBlockSize))
             {
                 mbIsEndOfFile   = true;
-                lpBlock->muFlags |= KU_RSBFLAG_EOF;
+                lpStreamBlock->muFlags |= KU_RSBFLAG_EOF;
             }
 
             if (muCacheId != 0xFFFFFFFFu)
             {
                 CGS_ASSERT_AT(mpFileSystem != 0, "mpFileSystem", CGS_ARTIST_FILE, 1030);
-                // (X360 debug disk-cache-entry bookkeeping here compiled to dead loads with no
-                // observable store in ARTIST - nothing to reproduce.)
+                mpFileSystem->GetDiskCache()->AddToFileCache(muCacheId, static_cast<s32>(lpStreamBlock->muFilePos),
+                                                             mpBuffer + lpStreamBlock->miStreamPos,
+                                                             static_cast<s32>(muLastOperationSize), mbIsEndOfFile);   // DecFIGS :1036
             }
             break;
         default:

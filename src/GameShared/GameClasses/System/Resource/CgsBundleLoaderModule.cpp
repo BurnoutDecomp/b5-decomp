@@ -6,6 +6,7 @@
 #include <xtl.h>
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"
 #include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h"   // _miStreamEntryCopy timing
+#include "rw/core/stdc/util.h"   // rw::core::stdc::Min
 
 #define CGS_ARTIST_BUNDLE_LOADER_FILE \
     "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\resource\\CgsBundleLoaderModule.cpp"
@@ -816,15 +817,21 @@ bool BundleLoaderModule::StreamEntryListFunc(void* lpOutputBuffer) // 82904478
     ProcessBundleEntryList(lpOutputBuffer);
     return true;
 }
-bool BundleLoaderModule::StreamCompressedDataAsJobFunc(void* lpOutputBuffer)
+bool BundleLoaderModule::StreamCompressedDataAsJobFunc(BundleLoaderIO::OutputBuffer* lpOutput) // 82900FA0
 {
-    // ARTIST82900FA0..829013F4. Copy at most one 512-KiB batch into the
-    // secondary buffer, whose lifetime extends until its inflate job completes.
-    BundleLoaderIO::OutputBuffer* lpOutput = static_cast<BundleLoaderIO::OutputBuffer*>(lpOutputBuffer);
-    CgsFileSystem::ReadStream& lrStream = maStreams[miCurrentStream];
-    if ((lrStream.IsBufferComplete() || (mbStreamJobStarted && mbOnLastStreamJob))
-        && mQueuedLoads.GetLength() == 0)
-        CheckForLoads(lpOutput);
+    // DWARF CgsBundleLoaderModule.cpp:1343..1495. Copies at most one 512-KiB batch into the secondary buffer, whose
+    // lifetime extends until its inflate job completes. ARTIST re-fetches maStreams[miCurrentStream] for every call.
+    s32   liOffset;
+    s32   liRemaining;
+    s32   liAmountToRead;
+    void* lpSrcData;
+    s32   liSecondaryBufferUsed;
+
+    if (maStreams[miCurrentStream].IsBufferComplete() || (mbStreamJobStarted && mbOnLastStreamJob))
+    {
+        if (mQueuedLoads.GetLength() == 0)
+            CheckForLoads(lpOutput);
+    }
 
     if (mbStreamJobStarted)
     {
@@ -837,358 +844,72 @@ bool BundleLoaderModule::StreamCompressedDataAsJobFunc(void* lpOutputBuffer)
             return true;
         }
     }
+
     SendPartialFixupRequest(lpOutput);
-    u32 luCopied = 0;
-    while (lrStream.GetAmountOfDataInBuffer() != 0)
+
+    liSecondaryBufferUsed = 0;
+    while (maStreams[miCurrentStream].GetAmountOfDataInBuffer() != 0)
     {
-        const u64 luBegin = lrStream.Tell();
-        u64 luPosition = luBegin;
-        lrStream.StartAsyncRead(&mpDecompressionStreamStart, &muDecompressionStreamSize);
-        u32 luAvailable = muDecompressionStreamSize;
-        while (luAvailable != 0 && luCopied < KU_SECONDARY_STREAM_BUFFER_SIZE)
+        s32 liOrigStreamPos;
+        s32 liStreamPos;
+        s32 liStreamBufferRemaining;
+
+        liOrigStreamPos = maStreams[miCurrentStream].Tell();
+        liStreamPos = liOrigStreamPos;
+        maStreams[miCurrentStream].StartAsyncRead(&mpDecompressionStreamStart, &muDecompressionStreamSize);
+        liStreamBufferRemaining = muDecompressionStreamSize;
+
+        while (liStreamBufferRemaining > 0 && liSecondaryBufferUsed < static_cast<s32>(KU_SECONDARY_STREAM_BUFFER_SIZE))
         {
-            const BundleV2::ResourceEntry& lrEntry = mAllocationResponse.mpEntries[miCurrentResource];
-            const u64 luDesired = static_cast<u64>(lrEntry.mauDiskOffset[miCurrentMemoryType])
-                                + mCurrentBundle.mauResourceDataOffset[miCurrentMemoryType];
-            if (luDesired > luPosition)
+            liOffset = mAllocationResponse.mpEntries[miCurrentResource].mauDiskOffset[miCurrentMemoryType]
+                     + mCurrentBundle.mauResourceDataOffset[miCurrentMemoryType];
+            if (liOffset > liStreamPos)
             {
-                const u32 luSkip = static_cast<u32>((luDesired - luPosition < luAvailable)
-                    ? luDesired - luPosition : luAvailable);
-                luPosition += luSkip;
-                luAvailable -= luSkip;
-                continue;
-            }
-            const u32 luRemaining = lrEntry.GetDiskSize(miCurrentMemoryType) - miCurrentResourcePosition;
-            u32 luAmount = luRemaining < luAvailable ? luRemaining : luAvailable;
-            if (luAmount > KU_SECONDARY_STREAM_BUFFER_SIZE - luCopied)
-                luAmount = KU_SECONDARY_STREAM_BUFFER_SIZE - luCopied;
-            void* lpCopy = mpcSecondaryStreamBuffer + luCopied;
-            std::memcpy(lpCopy, static_cast<const char*>(mpDecompressionStreamStart)
-                + static_cast<size_t>(luPosition - luBegin), luAmount);
-            mDecompressionJobInterface.AppendToEntry(lpCopy, luAmount);
-            luCopied = (luCopied + luAmount + 15) & ~15u;
-            if (luAmount == luRemaining)
-            {
-                mDecompressionJobInterface.FinishEntry();
-                if (!MoveToNextResource())
-                {
-                    mbOnLastStreamJob = true;
-                    // ARTIST8290130C skips the final cursor increment: these
-                    // copied bytes remain in the ring until the stream closes.
-                    break;
-                }
-                const BundleV2::ResourceEntry& lrNext = mAllocationResponse.mpEntries[miCurrentResource];
-                mDecompressionJobInterface.CreateEntry(
-                    mAllocationResponse.mpResources[miCurrentResource].m_baseResources[miCurrentMemoryType],
-                    lrNext.GetUncompressedSize(miCurrentMemoryType));
+                s32 liToSkip = rw::core::stdc::Min(liOffset - liStreamPos, liStreamBufferRemaining);
+                liStreamPos += liToSkip;
+                liStreamBufferRemaining -= liToSkip;
             }
             else
-                miCurrentResourcePosition += luAmount;
-            luPosition += luAmount;
-            luAvailable -= luAmount;
+            {
+                liRemaining = mAllocationResponse.mpEntries[miCurrentResource].GetDiskSize(miCurrentMemoryType)
+                            - miCurrentResourcePosition;
+                liAmountToRead = rw::core::stdc::Min(liRemaining, liStreamBufferRemaining);
+                liAmountToRead = rw::core::stdc::Min(liAmountToRead,
+                                                     static_cast<s32>(KU_SECONDARY_STREAM_BUFFER_SIZE) - liSecondaryBufferUsed);
+                lpSrcData = static_cast<char*>(mpDecompressionStreamStart) + (liStreamPos - liOrigStreamPos);
+                memcpy(mpcSecondaryStreamBuffer + liSecondaryBufferUsed, lpSrcData, liAmountToRead);
+                mDecompressionJobInterface.AppendToEntry(mpcSecondaryStreamBuffer + liSecondaryBufferUsed, liAmountToRead);
+                liSecondaryBufferUsed = (liSecondaryBufferUsed + liAmountToRead + 15) & ~15;
+                if (liAmountToRead == liRemaining)
+                {
+                    mDecompressionJobInterface.FinishEntry();
+                    if (!MoveToNextResource())
+                    {
+                        // 0x8290130C leaves the stream position where it is: these copied bytes remain in the ring until
+                        // the stream closes.
+                        mbOnLastStreamJob = true;
+                        break;
+                    }
+                    s32   liDestSize = mAllocationResponse.mpEntries[miCurrentResource].GetUncompressedSize(miCurrentMemoryType);
+                    void* lpDestAddr = mAllocationResponse.mpResources[miCurrentResource].m_baseResources[miCurrentMemoryType];
+                    mDecompressionJobInterface.CreateEntry(lpDestAddr, liDestSize);
+                }
+                else
+                {
+                    miCurrentResourcePosition += liAmountToRead;
+                }
+                liStreamPos += liAmountToRead;
+                liStreamBufferRemaining -= liAmountToRead;
+            }
         }
-        lrStream.StopAsyncRead(static_cast<u32>(luPosition - luBegin));
+
+        maStreams[miCurrentStream].StopAsyncRead(liStreamPos - liOrigStreamPos);
         mbStreamJobStarted = mDecompressionJobInterface.RunFlushJobs();
         if (mbStreamJobStarted)
-            break;
+            return false;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-        CGS_ASSERT_STREAM(!mbOnLastStreamJob, "Should never finish the last resource without any data to stream!");
+        CGS_ASSERT_STREAM_AT(!mbOnLastStreamJob, "Should never finish the last resource without any data to stream!" /* 0x820FBF20, no newline */,
+                             CGS_ARTIST_BUNDLE_LOADER_FILE, 1515);
     }
     return false;
 }
@@ -1268,25 +989,24 @@ bool BundleLoaderModule::CheckForUnloads(BundleLoaderIO::OutputBuffer* lpOutputB
             ID lid = GetBundleResourceListId(lacFNameUppr);
             s32 liIndex;
             for (liIndex = 0; liIndex < miMaxLoadedBundles; ++liIndex) {
-                if (mpLoadedBundles[liIndex].miPoolId == lUnloadRequest.GetPoolId() && mpLoadedBundles[liIndex].mResourceId == lid)
+                if (mpLoadedBundles[liIndex].miPoolId == lUnloadRequest.GetPoolId() && mpLoadedBundles[liIndex].mResourceId == lid) {
+                    if (mpLoadedBundles[liIndex].miRefCount == 1) {
+                        Events::UnloadResourceListRequest lRequest;
+                        lRequest.Construct(0, liIndex, lUnloadRequest.GetPoolId());
+                        lRequest.mListId = lid;
+                        // ARTIST 0x828FB5C4..0x828FB5D4: GetPool, then the inline PoolQueueTemplate<4096>::AddEvent(const
+                        // UnloadResourceListRequest&) (DWARF CgsPoolModuleIO.h:94) calls AddEvent(event, 0x14, 0x18).
+                        lpOutputBuffer->GetPool()->AddEvent(lRequest);
+                        --miNumLoadedBundles;
+                        mpLoadedBundles[liIndex].miPoolId = -1;
+                    }
+                    --mpLoadedBundles[liIndex].miRefCount;
+                    Events::UnloadBundleResponse lResponse;
+                    lResponse.Construct(lUnloadRequest.GetUser(), lUnloadRequest.GetEventId(), lUnloadRequest.GetFileName(),
+                                        lUnloadRequest.GetPoolId(), false);
+                    lpOutputBuffer->GetUnloadBundleResponseQueue()->AddEvent(lResponse);
                     break;
-            }
-            if (liIndex != miMaxLoadedBundles) {
-                if (mpLoadedBundles[liIndex].miRefCount == 1) {
-                    Events::UnloadResourceListRequest lRequest;
-                    lRequest.Construct(0, liIndex, lUnloadRequest.GetPoolId());
-                    lRequest.mListId = lid;
-                    // ARTIST 0x828FB5C4..0x828FB5D4: GetPool, then the inline PoolQueueTemplate<4096>::AddEvent(const
-                    // UnloadResourceListRequest&) (DWARF CgsPoolModuleIO.h:94) calls AddEvent(event, 0x14, 0x18).
-                    lpOutputBuffer->GetPool()->AddEvent(lRequest);
-                    --miNumLoadedBundles;
-                    mpLoadedBundles[liIndex].miPoolId = -1;
                 }
-                --mpLoadedBundles[liIndex].miRefCount;
-                Events::UnloadBundleResponse lResponse;
-                lResponse.Construct(lUnloadRequest.GetUser(), lUnloadRequest.GetEventId(), lUnloadRequest.GetFileName(),
-                                    lUnloadRequest.GetPoolId(), false);
-                lpOutputBuffer->GetUnloadBundleResponseQueue()->AddEvent(lResponse);
             }
             CGS_ASSERT_STREAM_AT(liIndex != miMaxLoadedBundles,
                                  "Could not find bundle " << lacFNameUppr << " in pool " << lUnloadRequest.GetPoolId() << " to unload\n",
@@ -1677,11 +1397,16 @@ bool BundleLoaderModule::MoveToNextResource() // 828D7CE0
     // DWARF CgsBundleLoaderModule.cpp:1567..:1571 (lpEntries, lpNeeds, liCurrentResource, liCurrentMemoryType, liNumEntries) and
     // :1601 (liResourceMemSize). ARTIST copies all five fields into registers on entry (0x828D7D00..0x828D7D10: 0x270, 0x274,
     // 0x64c, 0x650, 0x648) and writes only the two cursor words and the position back on success (0x828D7D80..0x828D7D8C).
-    const BundleV2::ResourceEntry* lpEntries = mAllocationResponse.mpEntries;
-    const bool* lpNeeds = mAllocationResponse.mpNeeds;
-    s32 liCurrentResource = miCurrentResource;
-    s32 liCurrentMemoryType = miCurrentMemoryType;
-    s32 liNumEntries = mAllocationResponse.miNumEntries;
+    const BundleV2::ResourceEntry* lpEntries;
+    const bool* lpNeeds;
+    s32 liCurrentResource;
+    s32 liCurrentMemoryType;
+    s32 liNumEntries;
+    liCurrentResource = miCurrentResource;
+    liCurrentMemoryType = miCurrentMemoryType;
+    liNumEntries = mAllocationResponse.miNumEntries;
+    lpNeeds = mAllocationResponse.mpNeeds;
+    lpEntries = mAllocationResponse.mpEntries;
     s32 liResourceMemSize;
     for (;;) {
         ++liCurrentResource;

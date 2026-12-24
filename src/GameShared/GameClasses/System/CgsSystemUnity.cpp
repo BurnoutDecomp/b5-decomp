@@ -27,6 +27,7 @@
 #include "Resource/CgsPoolModule.cpp"
 #include "Resource/CgsResourcePoolModule.cpp"  // holds functions of CgsPoolModule.cpp (x360 tree split)
 #include "Resource/CgsResourceModule.cpp"
+#include "Resource/CgsResourceBridgeBundleLoaderToPool.cpp"  // DWARF member; both bodies are expanded into ResourceModule::Update 0x82907948
 #include "Resource/CgsResourceModuleIO.cpp"
 #include "Resource/CgsPoolModuleIO_OutputBuffer.cpp"
 #include "Resource/CgsPoolModuleIO_InputBuffer.cpp"
@@ -49,6 +50,7 @@
 #include "Resource/CgsDebugBundleFilesWindow.cpp"  // Reset has no ARTIST symbol: ShowBundleWindowChangeCallback 0x828E39B0 expands it (0x828E39D0..0x828E39F0), so its body precedes the component
 #include "Resource/CgsResourceDebugComponent.cpp"
 #include "Resource/CgsDebugPoolWindow.cpp"
+#include "Resource/CgsResourceIdList.cpp"  // DWARF member; expanded into IdListResourceType::FixDown 0x828F75D8 / FixUp 0x828F75F8
 #include "Resource/CgsResourceIdListResourceType.cpp"
 #include "Resource/CgsDebugPoolHistogram.cpp"
 #include "Resource/PoolModuleStates/CgsBaseDefragPoolModuleState.cpp"

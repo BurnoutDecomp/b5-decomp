@@ -628,16 +628,7 @@ namespace CgsMemory
     // actual bank/block records are zeroed later by InitBanks/InitBlocks (in Prepare). Statement lines
     // (:49..:102) and the local luRequiredSize come from the PS3 export; the asserts' text is ARTIST's
     // (0x820E7C10 / 0x820E7BA0), and every later read goes back to lpInitOptions as the console does.
-    MemoryModule::InitOptions::InitOptions()
-        : muMaxBanks(0), muHighestId(0), muMaxBlocks(0)
-    {
-        for (s32 li = 0; li < MemoryBank::KI_NUM_TYPES; ++li)
-        {
-            maResourceSets[li].mpDataStart = 0;
-            maResourceSets[li].muDataSize  = 0;
-            maResourceSets[li].muNumBlocks = 0;
-        }
-    }
+
 
     void MemoryModule::Construct(InitOptions* lpInitOptions, rw::IResourceAllocator* lpAllocator)
     {

@@ -38,59 +38,53 @@ namespace CgsInput
     // ============================================================================
     void ManagerX360::UpdateConnectedDevices()
     {
-        // ARTIST 0x828DC480: a failed poll clears the slot (0x828DC554 conn, 0x828DC558 type); a slot that is already connected,
-        // or whose capabilities query fails, keeps its type only when it has one and the result is 0, else it is cleared
-        // (0x828DC52C..0x828DC53C, branch to the clear at 0x828DC4F4); an unknown sub-type stores the type, then clears
-        // (0x828DC4F0 / 0x828DC4F4), and every cleared slot ends on the shared type store at 0x828DC558. The port counter
-        // compares signed (cmpwi r29,4 at 0x828DC564). X360-only: no DWARF entry; the locals follow the PS3 sibling's
-        // liIndex (CgsInputManagerPS3.cpp:443) and the XInput scratch records ARTIST keeps at r1+0x50 / r1+0x60.
-        // Measured 26.9 against 0x828DC480: the CFG and the store sequence match, ARTIST's slot pointer base (r31 = the record,
-        // r30 = its connected byte) does not (ours bases both on the connected byte); the lrDevice reference this body once
-        // carried (40.7) is no DWARF-listed local and is gone.
+        // ARTIST 0x828DC480. X360-only: no DWARF entry; the locals follow the PS3 sibling's liIndex
+        // (CgsInputManagerPS3.cpp:443) and the XInput scratch records ARTIST keeps at r1+0x50 / r1+0x60. The type a
+        // sub-type case stores decides the test after the switch, so ARTIST repeats the connected arm per case
+        // (0x828DC4FC, 0x828DC514, 0x828DC540) and falls from the default into the clear (0x828DC4F0 / 0x828DC4F4).
         for (s32 liIndex = 0; liIndex < static_cast<s32>(KU_NUMBER_OF_INPUT_PORTS); ++liIndex)
         {
             XINPUT_STATE lState;
             u32 luResult = XInputGetState(liIndex, &lState);
-            if (luResult == 0)
+            if (luResult == ERROR_SUCCESS)
             {
-                XINPUT_CAPABILITIES lCaps;
-                if (maDevices[liIndex].mbConnected ||
-                    (luResult = XInputGetCapabilities(liIndex, XINPUT_FLAG_GAMEPAD, &lCaps)) != 0)
+                if (!maDevices[liIndex].mbConnected)
                 {
-                    if (maDevices[liIndex].meDeviceType != Device::E_NO_DEVICE_TYPE && luResult == 0)
+                    XINPUT_CAPABILITIES lCaps;
+                    luResult = XInputGetCapabilities(liIndex, XINPUT_FLAG_GAMEPAD, &lCaps);
+                    if (luResult == ERROR_SUCCESS)
                     {
-                        maDevices[liIndex].mbConnected = 1;
-                        XInputGetState(liIndex, &maDevices[liIndex].mState);
-                        continue;
+                        switch (lCaps.SubType)
+                        {
+                        case XINPUT_DEVSUBTYPE_GAMEPAD:
+                            maDevices[liIndex].meDeviceType = Device::E_PAD_DEVICE_TYPE;
+                            break;
+                        case XINPUT_DEVSUBTYPE_WHEEL:
+                            maDevices[liIndex].meDeviceType = Device::E_WHEEL_DEVICE_TYPE;
+                            break;
+                        default:
+                            maDevices[liIndex].meDeviceType = Device::E_NO_DEVICE_TYPE;
+                            break;
+                        }
                     }
+                }
+
+                if (maDevices[liIndex].meDeviceType != Device::E_NO_DEVICE_TYPE && luResult == ERROR_SUCCESS)
+                {
+                    maDevices[liIndex].mbConnected = 1;
+                    XInputGetState(liIndex, &maDevices[liIndex].mState);
                 }
                 else
                 {
-                    // The two sub-type compares are signed (cmpwi 1 / cmpwi 2 at 0x828DC4E0 / 0x828DC4E8).
-                    switch (lCaps.SubType)
-                    {
-                    case XINPUT_DEVSUBTYPE_GAMEPAD:
-                        maDevices[liIndex].meDeviceType = Device::E_PAD_DEVICE_TYPE;
-                        maDevices[liIndex].mbConnected  = 1;
-                        XInputGetState(liIndex, &maDevices[liIndex].mState);
-                        continue;
-                    case XINPUT_DEVSUBTYPE_WHEEL:
-                        maDevices[liIndex].meDeviceType = Device::E_WHEEL_DEVICE_TYPE;
-                        maDevices[liIndex].mbConnected  = 1;
-                        XInputGetState(liIndex, &maDevices[liIndex].mState);
-                        continue;
-                    default:
-                        maDevices[liIndex].meDeviceType = Device::E_NO_DEVICE_TYPE;   // 0x828DC4F0
-                        break;
-                    }
+                    maDevices[liIndex].mbConnected  = 0;
+                    maDevices[liIndex].meDeviceType = Device::E_NO_DEVICE_TYPE;
                 }
-                maDevices[liIndex].mbConnected = 0;                                 // 0x828DC4F4
             }
             else
             {
-                maDevices[liIndex].mbConnected = 0;                                 // 0x828DC554
+                maDevices[liIndex].mbConnected  = 0;
+                maDevices[liIndex].meDeviceType = Device::E_NO_DEVICE_TYPE;
             }
-            maDevices[liIndex].meDeviceType = Device::E_NO_DEVICE_TYPE;               // 0x828DC558
         }
     }
 

@@ -31,6 +31,14 @@ namespace CgsResource
         E_MEMTYPE_NUMTYPES        = 3,
     };
 
+    // DWARF CgsSmallResourcePS3.h:36. ARTIST 0x820F7024 holds exactly the two populated X360 mappings {0, 2} (0x820F702C is
+    // already the next table); its users index it with no bounds check (0x828ED678..0x828ED688, 0x828FED28..).
+    const s32 kaiResourceToRWResourceMap[] = { 0, 2 };
+
+    // DWARF CgsSmallResourcePS3.h:60. ARTIST 0x820F702C: {0x82001718, 0x8200170C, 0x82001704}, read by
+    // AllocateMemoryForResource (0x828FDD50) and DebugPrintAllocListSet (0x828DA6D8..).
+    const char* const SMALL_RESOURCE_TYPE_NAMES[3] = { "MAIN", "PHYSICAL", "DUMMY" };
+
     // CgsSmallResourcePS3.h:80
     struct SmallResourceDescriptor : public rw::BaseResourceDescriptors<3>
     {
@@ -62,16 +70,28 @@ namespace CgsResource
         }
 
         void CreateFromRWDescriptor(const ResourceDescriptor& lrDescriptor);      // :103
-        void ConvertToRWDescriptor(ResourceDescriptor& lrDescriptor) const;       // :127
+        // :127. Header-inline: ARTIST expands it at 0x828ED6A4..0x828ED6C8 and 0x828FED48..0x828FED6C and holds no copy.
+        // RW lanes 0 and 2 carry the two populated descriptors; the other three become the identity {0, 1}.
+        void ConvertToRWDescriptor(ResourceDescriptor& lrDescriptor) const
+        {
+            lrDescriptor.m_baseResourceDescriptors[0] = m_baseResourceDescriptors[0];
+            lrDescriptor.m_baseResourceDescriptors[2] = m_baseResourceDescriptors[1];
+            lrDescriptor.m_baseResourceDescriptors[3].SetAlignment(1);
+            lrDescriptor.m_baseResourceDescriptors[3].SetSize(0);
+            lrDescriptor.m_baseResourceDescriptors[4].SetAlignment(1);
+            lrDescriptor.m_baseResourceDescriptors[4].SetSize(0);
+            lrDescriptor.m_baseResourceDescriptors[1].SetAlignment(1);
+            lrDescriptor.m_baseResourceDescriptors[1].SetSize(0);
+        }
 
         const SmallMemoryDescriptor&         GetMemoryResourceDescriptor() const;          // :147
-        SmallMemoryDescriptor&               GetMemoryResourceDescriptor();                // :153
+        SmallMemoryDescriptor&               GetMemoryResourceDescriptor() { return m_baseResourceDescriptors[E_MEMTYPE_MAINMEMORY]; }   // :153
         const SmallGraphicsSystemDescriptor& GetGraphicsSystemResourceDescriptor() const; // :160
         SmallGraphicsSystemDescriptor&       GetGraphicsSystemResourceDescriptor();        // :166
         const SmallGraphicsLocalDescriptor&  GetGraphicsLocalResourceDescriptor() const;  // :172
         SmallGraphicsLocalDescriptor&        GetGraphicsLocalResourceDescriptor();         // :178
 
-        u32 GetSize() const;        // :184
+        u32 GetSize() const { return m_baseResourceDescriptors[E_MEMTYPE_MAINMEMORY].GetSize(); }   // :184
         u32 GetAlignment() const;   // :190
     };
 
@@ -106,12 +126,11 @@ namespace CgsResource
         // CgsSmallResourcePS3.h:246. ARTIST writes every RenderWare lane.
         void ConvertToRWResource(rw::Resource& lrResource)
         {
-            void* lpPhysicalResource = m_baseResources[1];
+            lrResource.m_baseResources[0] = m_baseResources[0];
+            lrResource.m_baseResources[2] = m_baseResources[1];
             lrResource.m_baseResources[3] = 0;
             lrResource.m_baseResources[4] = 0;
             lrResource.m_baseResources[1] = 0;
-            lrResource.m_baseResources[0] = m_baseResources[0];
-            lrResource.m_baseResources[2] = lpPhysicalResource;
         }
         // Header-inline (DWARF CgsSmallResourcePS3.h:258/264; ARTIST has no out-of-line
         // copy). The const one returns the lane by value: every ARTIST const ResourcePtr

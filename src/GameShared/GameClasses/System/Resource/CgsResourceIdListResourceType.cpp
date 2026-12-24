@@ -1,7 +1,6 @@
 #include "GameShared/GameClasses/System/Resource/CgsResourceIdListResourceType.h"
 #include "rw/rwcore_structs.h"   // rw::Resource complete for the bodies
-#include "rw/core/base/rwptr/ptrnative.h"                                 // rw::RwPtrAddBasePtr / RwPtrSubtractBasePtr
-#include "GameShared/GameClasses/System/Resource/CgsResourceID.h"        // CgsResource::ID
+#include "GameShared/GameClasses/System/Resource/CgsResourceIdList.h"    // CgsResource::ResourceIdList
 #include "types.hpp"
 
 // Reconstructed from BURNOUT_X360_ARTIST.XEX
@@ -21,18 +20,6 @@
 
 namespace CgsResource
 {
-    namespace
-    {
-        // File-local view of the serialised header. Field names mirror
-        // CgsResource::ResourceIdList (CgsResourceIdList.h:94 / :95: mpaIds @+0, muNumIds @+4);
-        // modelled locally because that class keeps its members private.
-        struct SerialisedIdList
-        {
-            ID* mpaIds;   // +0x00  file-relative -> loaded id-array pointer
-            u32 muNumIds; // +0x04  number of ids (the id array follows the 16-byte header)
-        };
-    }
-
     // ⭐ BODIED 2026-08-10 (world-collision wave). This class was a PARTIAL HOLLOW SHELL:
     // its header declared four virtuals and this TU defined only FixDown/FixUp, so the
     // type could never be instantiated, was therefore never registered, and the loader
@@ -70,11 +57,11 @@ namespace CgsResource
     // cannot affect the load. Do not promote it to VERIFIED without the folded body.
     ResourceDescriptor IdListResourceType::GetSerialisedResourceDescriptor(const void* lpResource) const
     {
-        const SerialisedIdList* lpList = static_cast<const SerialisedIdList*>(lpResource);
+        const ResourceIdList* lpList = static_cast<const ResourceIdList*>(lpResource);
 
         ResourceDescriptor lDescriptor;
         lDescriptor.m_baseResourceDescriptors[0].m_size =
-            static_cast<u32>(sizeof(SerialisedIdList) + 8u * lpList->muNumIds + 8u);
+            static_cast<u32>(8u + 8u * lpList->GetNumIds() + 8u);
         lDescriptor.m_baseResourceDescriptors[0].m_alignment = 16;
         for (int li = 1; li < 5; ++li)
         {
@@ -88,17 +75,15 @@ namespace CgsResource
     // non-zero. @ 0x828F75D8
     void IdListResourceType::FixDown(void* lpResource, const rw::Resource& lBaseResource) const
     {
-        SerialisedIdList* lpIdList = static_cast<SerialisedIdList*>(lpResource);
-        if (lpIdList->mpaIds)
-            lpIdList->mpaIds = rw::RwPtrSubtractBasePtr(lpIdList->mpaIds, lBaseResource.GetBaseResource(0));
+        ResourceIdList* lpIdList = static_cast<ResourceIdList*>(lpResource);
+        lpIdList->FixDown(lBaseResource.GetBaseResource(0));
     }
 
     // FixUp: rebase the id-array pointer to the loaded address (add the load base), only
     // if non-zero. @ 0x828F75F8
     void IdListResourceType::FixUp(void* lpResource, const rw::Resource& lBaseResource) const
     {
-        SerialisedIdList* lpIdList = static_cast<SerialisedIdList*>(lpResource);
-        if (lpIdList->mpaIds)
-            lpIdList->mpaIds = rw::RwPtrAddBasePtr(lpIdList->mpaIds, lBaseResource.GetBaseResource(0));
+        ResourceIdList* lpIdList = static_cast<ResourceIdList*>(lpResource);
+        lpIdList->FixUp(lBaseResource.GetBaseResource(0));
     }
 }

@@ -46,29 +46,6 @@ namespace CgsResource
         meState = E_STATE_IDLE;
     }
 
-namespace
-{
-    // The entry-list resource's in-memory payload. CreateEntryListResource sizes the pool allocation as
-    // alignUp(8 * miNumEntries + 263, poolAlign): a small header, the member count at +0x100, then the
-    // packed array of member resource ids at +0x108. This is resource memory -- an allocated data blob
-    // whose layout is fixed by the format, not a managed C++ object -- so it is addressed as a single
-    // data view (the AGENTS.md serialised/resource-blob exception), not a chain of offset casts.
-    struct EntryListResourceData
-    {
-        u8   muHeaderFlag;      // +0x000  cleared on (re)build
-        u8   maPad0[0xFF];      // +0x001
-        u32  muNumEntries;      // +0x100
-        u8   maPad1[4];         // +0x104
-        ID   maEntryIds[1];     // +0x108  (flexible: miNumEntries ids follow)
-
-        static void AssertLayout()
-        {
-            CGS_STATIC_ASSERT((offsetof(EntryListResourceData, muNumEntries) == 0x100), "count @ +0x100");
-            CGS_STATIC_ASSERT((offsetof(EntryListResourceData, maEntryIds)   == 0x108), "ids @ +0x108");
-        }
-    };
-}
-
     // -------- BeginAllocation @ 0x828DAAF0 --------
     // Latch the request working set and move the machine out of idle. The X360 asserts the machine was
     // idle (streamed message) before overwriting the working set; the elapsed-wait counter is reset and
@@ -223,13 +200,16 @@ namespace
     // the pool with the most matches (null if none of the list's resources are resident anywhere).
     void LiveUpdatePoolModuleState::FindPoolToUpdate()
     {
-        // ARTIST 0x828F81A8..0x828F81C4 clears the poll counts with a counted store loop (no memset), and reads each
-        // pool's id / valid flag straight off the pool table (0x828F81F4 / 0x828F8200: the member offsets folded into
-        // the table index) before passing the pool to FindResource.
-        s32  laiPoolPoll[PoolModule::KI_MAX_POOLS];
-        bool lbResourceFound = false;
-        s32  liPoolIndex;
-        s32  liEntryIndex;
+        // DWARF CgsLiveUpdatePoolModuleState.cpp:286..:293; liNeedCount (:290) has no use in either build. ARTIST
+        // 0x828F81A8..0x828F81C4 clears the poll counts with a counted store loop and reads the pool table directly.
+        s32    liPoolIndex;
+        s32    liEntryIndex;
+        Entry* lpResource;
+        s32    liResourceIndex;
+        s32    liNeedCount;
+        s32    laiPoolPoll[PoolModule::KI_MAX_POOLS];
+        s32    liHighestPoolIndex;
+        bool   lbResourceFound = false;
 
         for (liPoolIndex = 0; liPoolIndex < PoolModule::KI_MAX_POOLS; ++liPoolIndex)
             laiPoolPoll[liPoolIndex] = 0;
@@ -238,29 +218,27 @@ namespace
         {
             for (liPoolIndex = 0; liPoolIndex < PoolModule::KI_MAX_POOLS; ++liPoolIndex)
             {
-                if (mpPoolModule->GetPoolByIndex(liPoolIndex).GetId() >= 0 && mpPoolModule->GetPoolByIndex(liPoolIndex).IsValid())
+                if (mpPoolModule->maPools[liPoolIndex].miId >= 0 && mpPoolModule->maPools[liPoolIndex].mbIsValid)
                 {
-                    s32 liResourceIndex;
-                    if (mpPoolModule->GetPoolByIndex(liPoolIndex).FindResource(mpEntries[liEntryIndex].mResourceId, false, 2, &liResourceIndex))
+                    lpResource = mpPoolModule->maPools[liPoolIndex].FindResource(mpEntries[liEntryIndex].mResourceId, false, 2, &liResourceIndex);
+                    if (lpResource)
                     {
-                        lbResourceFound = true;
                         ++laiPoolPoll[liPoolIndex];
+                        lbResourceFound = true;
                     }
                 }
             }
         }
 
-        s32 liHighestPoolIndex = 0;
-        for (s32 liPoolIndex = 1; liPoolIndex < PoolModule::KI_MAX_POOLS; ++liPoolIndex)
+        liHighestPoolIndex = 0;
+        for (liPoolIndex = 1; liPoolIndex < PoolModule::KI_MAX_POOLS; ++liPoolIndex)
         {
             if (laiPoolPoll[liPoolIndex] > laiPoolPoll[liHighestPoolIndex])
-            {
                 liHighestPoolIndex = liPoolIndex;
-            }
         }
 
         if (lbResourceFound == true)
-            mpPool = &mpPoolModule->GetPoolByIndex(liHighestPoolIndex);
+            mpPool = &mpPoolModule->maPools[liHighestPoolIndex];
         else
             mpPool = 0;
     }
@@ -296,119 +274,78 @@ namespace
     // create/realloc failure.
     bool LiveUpdatePoolModuleState::AllocateNewResources()
     {
-        bool lbSuccess = true;
+        s32                       liIndex;
+        Entry::ResourceDescriptor lEntryDescriptor;
+        SmallResource             lEntryResource;
+        s32                       liNumImports;
+        Entry*                    lpResource;
+        s32                       liResourceIndex;
+        bool                      lbSuccess = true;
 
-        for (s32 i = 0; i < miNumEntries; ++i)
+        for (liIndex = 0; liIndex < miNumEntries; ++liIndex)
         {
-            const BundleV2::ResourceEntry& lrEntry = mpEntries[i];
+            const BundleV2::ResourceEntry& lEntry = mpEntries[liIndex];
 
-            // Fill the in-memory descriptor from the bundle entry. (The X360 reaches these same
-            // per-pool uncompressed size/alignment values through the out-of-line
-            // ResourceEntry::GetUncompresssedResourceDescriptor; expressed field-by-field here.)
-            SmallResourceDescriptor lEntryDescriptor;
-            for (u32 luMemType = 0; luMemType < BundleV2::E_MEMTYPE_NUMTYPES; ++luMemType)
+            lEntry.GetUncompresssedResourceDescriptor(&lEntryDescriptor);
+            liNumImports = lEntry.muImportCount;
+
+            if (!mpOutNeeds[liIndex])
             {
-                lEntryDescriptor.m_baseResourceDescriptors[luMemType].m_size      = lrEntry.GetUncompressedSize(luMemType);
-                lEntryDescriptor.m_baseResourceDescriptors[luMemType].m_alignment = lrEntry.GetUncompresssedAlignment(luMemType);
-            }
-
-            const u16 luImportCount = lrEntry.muImportCount;
-
-            SmallResource lOutResource;
-            bool          lbHaveResult = false;
-
-            if (mpOutNeeds[i])
-            {
-                // Brand-new resource -> create it in mpPool (allocating its memory immediately).
-                NewResource lNewResource;
-                lNewResource.mID                 = lrEntry.mResourceId;
-                lNewResource.mResourceDescriptor = lEntryDescriptor;
-                lNewResource.miNumImports        = luImportCount;
-                lNewResource.mpResourceType      = mpPoolModule->FindResourceType(lrEntry.muResourceTypeId);
-                lNewResource.muImportTableOffset = lrEntry.muImportOffset;
+                // Already resident: give it new memory in the pool that owns it.
+                Pool* lpPool;
+                lpResource = mpPool->FindResourceWithDependencies(lEntry.mResourceId, &lpPool, false, 2, &liResourceIndex);
+                CGS_ASSERT_STREAM_AT(lpResource != 0, "Failed to find entry to delete memory for\n", CGS_ARTIST_CGSLIVEUPDATEPOOLMODULESTATE_FILE, 423);
+                CGS_ASSERT_STREAM_AT(lpResource->mpResourceType->GetCachedId() == lEntry.muResourceTypeId, "Type mismatch during live upate\n", CGS_ARTIST_CGSLIVEUPDATEPOOLMODULESTATE_FILE, 425);
 
                 if (CgsDev::Message::gxMessageFilterFlags & 1)
-                {
-                    *CgsDev::Log::gpDebugPrint << "Creating new entry for Resource [";
-                    *CgsDev::Log::gpDebugPrint << lrEntry.mResourceId;
-                    *CgsDev::Log::gpDebugPrint << "] in Pool [";
-                    *CgsDev::Log::gpDebugPrint << mpPool->GetName();
-                    *CgsDev::Log::gpDebugPrint << "].\n";
-                }
+                    *CgsDev::Log::gpDebugPrint << "Reallocating memory for Resource [" << lEntry.mResourceId << "] in Pool [" << lpPool->GetName() << "].\n";
 
-                Entry* lpNewEntry;
-                s32    liNewIndex;
-                if (mpPool->CreateEntry(&lNewResource, &lpNewEntry, &liNewIndex, true) == Pool::CREATERESULT_OK)
-                {
-                    lOutResource = lpNewEntry->GetResourceMemory();
-                    lbHaveResult = true;
-                }
-                else
+                if (!lpPool->ReAllocateMemoryForEntry(lEntry.mResourceId, &lEntryDescriptor, liNumImports, &lEntryResource))
                 {
                     lbSuccess = false;
+                    continue;
                 }
+                mpOutNeeds[liIndex] = true;
             }
             else
             {
-                // Already present -> reallocate its memory in the pool that owns it.
-                Pool*  lpContainingPool;
-                s32    liResourceIndex;
-                Entry* lpFound = mpPool->FindResourceWithDependencies(lrEntry.mResourceId, &lpContainingPool,
-                                                                      false, 2, &liResourceIndex);
-                CGS_ASSERT_STREAM_AT(lpFound != 0, "Failed to find entry to delete memory for\n", CGS_ARTIST_CGSLIVEUPDATEPOOLMODULESTATE_FILE, 423);                        // :423
-                CGS_ASSERT_STREAM_AT(lpFound->mpResourceType->GetCachedId() == lrEntry.muResourceTypeId, "Type mismatch during live upate\n", CGS_ARTIST_CGSLIVEUPDATEPOOLMODULESTATE_FILE, 425);   // :425
+                NewResource lNewResource;
+                lNewResource.mID                 = lEntry.mResourceId;
+                lNewResource.miNumImports        = liNumImports;
+                lNewResource.mResourceDescriptor = lEntryDescriptor;
+                lNewResource.muImportTableOffset = lEntry.muImportOffset;
+                lNewResource.mpResourceType      = mpPoolModule->FindResourceType(lEntry.muResourceTypeId);
 
                 if (CgsDev::Message::gxMessageFilterFlags & 1)
-                {
-                    *CgsDev::Log::gpDebugPrint << "Reallocating memory for Resource [";
-                    *CgsDev::Log::gpDebugPrint << lrEntry.mResourceId;
-                    *CgsDev::Log::gpDebugPrint << "] in Pool [";
-                    *CgsDev::Log::gpDebugPrint << lpContainingPool->GetName();
-                    *CgsDev::Log::gpDebugPrint << "].\n";
-                }
+                    *CgsDev::Log::gpDebugPrint << "Creating new entry for Resource [" << lEntry.mResourceId << "] in Pool [" << mpPool->GetName() << "].\n";
 
-                if (lpContainingPool->ReAllocateMemoryForEntry(lrEntry.mResourceId, &lEntryDescriptor,
-                                                               luImportCount, &lOutResource))
-                {
-                    mpOutNeeds[i] = true;
-                    lbHaveResult  = true;
-                }
-                else
+                if (mpPool->CreateEntry(&lNewResource, &lpResource, &liResourceIndex, true) != Pool::CREATERESULT_OK)
                 {
                     lbSuccess = false;
+                    continue;
                 }
+                lpResource->mPtr.GetResource(&lEntryResource);
             }
 
-            if (lbHaveResult)
-            {
-                mpOutResources[i] = lOutResource;
-            }
+            mpOutResources[liIndex] = lEntryResource;
         }
 
         mpPool->ResolveAllResources();
 
-        // Re-resolve every pool that lists mpPool as a dependency, so their cross-pool imports refer to
-        // the relocated/new memory.
-        for (s32 liPoolIndex = 0; liPoolIndex < PoolModule::KI_MAX_POOLS; ++liPoolIndex)
+        // Every pool that names this one as a dependency has imports into the new memory.
+        s32 liPoolIndex;
+        for (liPoolIndex = 0; liPoolIndex < PoolModule::KI_MAX_POOLS; ++liPoolIndex)
         {
-            Pool& lrPool = mpPoolModule->GetPoolByIndex(liPoolIndex);
-            if (lrPool.GetId() == -1)
+            if (mpPoolModule->GetPoolByIndex(liPoolIndex).GetId() != -1)
             {
-                continue;
-            }
-
-            s32 liNumDependencies = lrPool.GetNumDependencies();
-            if (liNumDependencies <= 0)
-            {
-                continue;
-            }
-
-            for (s32 liDependency = 0; liDependency < liNumDependencies; ++liDependency)
-            {
-                if (lrPool.GetDependency(liDependency) == mpPool)
+                s32 liDependency;
+                for (liDependency = 0; liDependency < mpPoolModule->GetPoolByIndex(liPoolIndex).GetNumDependencies(); ++liDependency)
                 {
-                    lrPool.GetDependency(liDependency)->ResolveAllResources();
-                    break;
+                    if (mpPoolModule->GetPoolByIndex(liPoolIndex).GetDependency(liDependency) == mpPool)
+                    {
+                        mpPoolModule->GetPoolByIndex(liPoolIndex).GetDependency(liDependency)->ResolveAllResources();
+                        break;
+                    }
                 }
             }
         }
@@ -422,45 +359,38 @@ namespace
     // resource memory. Returns the created entry (null on create failure).
     Entry* LiveUpdatePoolModuleState::CreateEntryListResource()
     {
+        Entry* lpResource;
         s32    liIndex;
-        Entry* lpExisting = mpPool->FindResource(mListId, false, 2, &liIndex);
-        if (lpExisting)
-        {
+
+        lpResource = mpPool->FindResource(mListId, false, 2, &liIndex);
+        if (lpResource)
             mpPool->DeleteEntry(static_cast<s16>(liIndex));
-        }
 
-        NewResource lNewResource;
-        lNewResource.mID = mListId;
+        NewResource        lNewResource;
+        s32                liResourceIndex;
+        EntryListResource* lpEntryList;
 
-        const u32 luAlignment = mpPool->GetHeapAlignment(E_MEMTYPE_MAINMEMORY);
-        const u32 luSize      = (8u * static_cast<u32>(miNumEntries) + luAlignment + 263u) & ~(luAlignment - 1u);
-        lNewResource.mResourceDescriptor.m_baseResourceDescriptors[0].m_size      = luSize;
-        lNewResource.mResourceDescriptor.m_baseResourceDescriptors[0].m_alignment = luAlignment;
-        lNewResource.mResourceDescriptor.m_baseResourceDescriptors[1].m_size      = 0;
-        lNewResource.mResourceDescriptor.m_baseResourceDescriptors[1].m_alignment = 1;
-        lNewResource.mResourceDescriptor.m_baseResourceDescriptors[2].m_size      = 0;
-        lNewResource.mResourceDescriptor.m_baseResourceDescriptors[2].m_alignment = 1;
-
+        lNewResource.mID                 = mListId;
         lNewResource.miNumImports        = 0;
-        lNewResource.mpResourceType      = &mEntryListResourceType;
         lNewResource.muImportTableOffset = 0;
+        lNewResource.mpResourceType      = &mEntryListResourceType;
+        // 0x82903084..0x82903090: three double-word zero stores over the descriptor.
+        memset(&lNewResource.mResourceDescriptor, 0, sizeof(lNewResource.mResourceDescriptor));
 
-        Entry* lpOutEntry;
-        s32    liOutIndex;
-        if (mpPool->CreateEntry(&lNewResource, &lpOutEntry, &liOutIndex, true) != Pool::CREATERESULT_OK)
-        {
+        s32 liRequiredSize = miNumEntries * 8 + EntryListResource::KI_HEADERSIZE;
+        s32 liPoolAlign    = mpPool->GetHeapAlignment(E_MEMTYPE_MAINMEMORY);
+        lNewResource.mResourceDescriptor.m_baseResourceDescriptors[0].SetSize((liRequiredSize + liPoolAlign - 1) & ~(liPoolAlign - 1));
+        lNewResource.mResourceDescriptor.m_baseResourceDescriptors[0].SetAlignment(liPoolAlign);
+
+        if (mpPool->CreateEntry(&lNewResource, &lpResource, &liResourceIndex, true) != Pool::CREATERESULT_OK)
             return 0;
-        }
 
-        EntryListResourceData* lpData =
-            static_cast<EntryListResourceData*>(lpOutEntry->GetResourceMemory().GetMemoryResource());
-        lpData->muNumEntries = static_cast<u32>(miNumEntries);
-        lpData->muHeaderFlag = 0;
-        for (s32 i = 0; i < miNumEntries; ++i)
-        {
-            lpData->maEntryIds[i] = mpEntries[i].mResourceId;
-        }
+        lpEntryList = static_cast<EntryListResource*>(lpResource->GetResourceMemory().GetMemoryResource());
+        lpEntryList->muNumEntries = miNumEntries;
+        lpEntryList->macOwnerName[0] = 0;
+        for (liIndex = 0; liIndex < miNumEntries; ++liIndex)
+            lpEntryList->mIds[liIndex] = mpEntries[liIndex].mResourceId;
 
-        return lpOutEntry;
+        return lpResource;
     }
 }

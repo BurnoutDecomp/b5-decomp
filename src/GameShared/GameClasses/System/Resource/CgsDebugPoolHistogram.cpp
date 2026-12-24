@@ -55,24 +55,24 @@ namespace CgsResource
             std::memset(mauValues, 0, sizeof(mauValues));
             // The original clears all six descriptor words, including alignment.
             std::memset(&mSaved, 0, sizeof(mSaved));
+            miMaxResources = mpPool->muMaxResources;
             miLoadedResources = 0;
-            miMaxResources = static_cast<s32>(mpPool->GetMaxResources());
             s32 liIndex;
             s32 liMemType;
             for (liIndex = 0; liIndex < miMaxResources; ++liIndex)
             {
-                if ((mpPool->GetEntryStatusDirect(liIndex) & 2u) != 0)
+                if ((mpPool->mpx8ResourceStatuses[liIndex] & 2u) != 0)
                 {
                     ++miLoadedResources;
-                    AddToCount(mpPool->GetEntryRefCount(liIndex));
-                    if (mpPool->GetEntryRefCount(liIndex) > 1)
+                    AddToCount(mpPool->mpiResourceRefCounts[liIndex]);
+                    if (mpPool->mpiResourceRefCounts[liIndex] > 1)
                     {
                         for (liMemType = 0; liMemType < BasePool::KI_NUM_TYPES; ++liMemType)
                         {
                             uint32_t luCurrentSize = mSaved.GetBaseResourceDescriptor(liMemType).GetSize();
-                            uint32_t luResourceSize = mpPool->GetEntryDirect(liIndex)->mResourceDescriptor.GetBaseResourceDescriptor(liMemType).GetSize();
+                            uint32_t luResourceSize = mpPool->mpResourceEntries[liIndex].mResourceDescriptor.GetBaseResourceDescriptor(liMemType).GetSize();
                             mSaved.GetBaseResourceDescriptor(liMemType).SetSize(
-                                luCurrentSize + luResourceSize * static_cast<u32>(mpPool->GetEntryRefCount(liIndex) - 1));
+                                luCurrentSize + luResourceSize * (mpPool->mpiResourceRefCounts[liIndex] - 1));
                         }
                     }
                 }

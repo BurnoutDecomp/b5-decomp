@@ -66,8 +66,6 @@ namespace CgsMemory
             u32             muHighestId;
             u32             muMaxBlocks;
             RootResourceSet maResourceSets[MemoryBank::KI_NUM_TYPES];
-
-            InitOptions();
         };
 
         // DWARF CgsMemoryModule.h:391, header-inline: the PS3 export expands it inside Construct (lines :394..:398)

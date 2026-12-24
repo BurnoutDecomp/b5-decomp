@@ -82,6 +82,9 @@ namespace CgsResource
     class Pool : public BasePool
     {
         friend class DebugComponent; // the stats dump reads the main/video heap totals inline
+        friend class LiveUpdatePoolModuleState;   // likewise FindPoolToUpdate 0x828F8198
+        friend class DebugPoolHistogram;   // DWARF's call lists name no accessor for the entry, status and count reads of
+        friend class DebugPoolTextures;    // the debug windows (Update 0x828E3D00, CountInstancesThatUseTexture 0x828E5C68)
         friend class DebugPoolWindow; //ARTIST828E3A38 passes the first two embedded heaps
         friend class DebugPoolTypeList; //ARTIST828EEB28..48 reads the named heap capacities
 

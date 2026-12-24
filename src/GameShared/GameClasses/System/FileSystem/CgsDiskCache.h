@@ -16,5 +16,12 @@ namespace CgsFileSystem
             mbDEBUG_ErrorTest = false;
             mbDEBUG_EnableDumping = true;
         }
+
+        // DecFIGS CgsDiskCache.h:220. The Xbox 360 keeps no disk cache and the body is empty: StreamDeviceDiskRead::OnRead
+        // still reads the volatile stream fields it passes (the four unused loads at 0x82900C3C..0x82900C48).
+        bool AddToFileCache(u32 /*luNameHash*/, s32 /*liFilePosition*/, void* /*lpData*/, s32 /*liDataSize*/, bool /*lbEOF*/)
+        {
+            return true;
+        }
     };
 }

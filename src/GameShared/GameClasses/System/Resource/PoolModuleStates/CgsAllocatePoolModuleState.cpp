@@ -164,24 +164,22 @@ namespace CgsResource
     // 828DA658; tables at ARTIST 820F7018 (results) and 820F702C (memory types).
     void AllocatePoolModuleState::DebugPrintAllocListSet()
     {
-        static const char* const lapResults[] = { "Success", "Fail - need defrag", "Fail - no room" };
-        static const char* const lapTypes[] = { "MAIN", "PHYSICAL", "DUMMY" };
+        s32 liMemType;   // DWARF CgsAllocatePoolModuleState.cpp:608
         // ARTIST 0x828DA6B4..0x828DA820 tests the filter flag four times (0x828DA6C4, 0x828DA718, 0x828DA790, 0x828DA7F0),
         // each guarding one chained statement on a single gpDebugPrint load: "Memory type " << type name (0x828DA6D8..0x828DA714,
         // null name -> "<NULLSTRING>"), ", attempted allocations: " << count (0x828DA72C..0x828DA78C), ", result: " << result name
-        // (0x828DA7A4..0x828DA7EC) and "\n" (0x828DA804..0x828DA814). Measured 86.8 (the one-guard-per-piece form scored 57.9).
-        // Remaining difference: ARTIST addresses both tables from one base (r23 = 0x820F7018, r18 = r23 + 8, types at +0x14 with two
-        // other words between, 0x820F7024 / 0x820F7028), where ours materialises each table separately.
-        for (s32 t = 0; t < 3; ++t)
+        // (0x828DA7A4..0x828DA7EC) and "\n" (0x828DA804..0x828DA814). The two name tables are the header constants DecFIGS names
+        // (CgsSmallResourcePS3.h:60, CgsResourceHeap.h:153), addressed from one base (r23 = 0x820F7018, the type names at +0x14).
+        for (liMemType = 0; liMemType < 3; ++liMemType)
         {
-            if (mpAllocListSet->manAllocRequestCounts[t] > 0)
+            if (mpAllocListSet->manAllocRequestCounts[liMemType] > 0)
             {
                 if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-                    *CgsDev::Log::gpDebugPrint << "Memory type " << lapTypes[t];
+                    *CgsDev::Log::gpDebugPrint << "Memory type " << SMALL_RESOURCE_TYPE_NAMES[liMemType];
                 if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-                    *CgsDev::Log::gpDebugPrint << ", attempted allocations: " << mpAllocListSet->manAllocRequestCounts[t];
+                    *CgsDev::Log::gpDebugPrint << ", attempted allocations: " << mpAllocListSet->manAllocRequestCounts[liMemType];
                 if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-                    *CgsDev::Log::gpDebugPrint << ", result: " << lapResults[mpAllocListSet->maeAllocRequestResults[t]];
+                    *CgsDev::Log::gpDebugPrint << ", result: " << KAC_BATCH_ALLOC_RESULT_TEXT[mpAllocListSet->maeAllocRequestResults[liMemType]];
                 if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
                     *CgsDev::Log::gpDebugPrint << "\n";
             }
@@ -220,55 +218,44 @@ namespace CgsResource
     // needing creation. Finally latch whether the entry-list resource itself must be created.
     s32 AllocatePoolModuleState::CheckListDependencies()
     {
-        s32 liNotFoundCount = 0;
+        s32    liIndex;
+        Pool*  lpContainingPool;
+        Entry* lpResource;
+        s32    liResourceIndex;
+        s32    liNeedCount = 0;
 
-        for (s32 i = 0; i < miNumEntries; ++i)
+        for (liIndex = 0; liIndex < miNumEntries; ++liIndex)
         {
-            const BundleV2::ResourceEntry& lrEntry = mpEntries[i];
-
-            Pool* lpContainingPool;
-            s32   liResourceIndex;
-            Entry* lpResource = mpPool->FindResourceWithDependencies(lrEntry.mResourceId, &lpContainingPool,
-                                                                     true, 3, &liResourceIndex);
-
-            bool lbNeedsCreating;
-            if (lpResource)
+            lpResource = mpPool->FindResourceWithDependencies(mpEntries[liIndex].mResourceId, &lpContainingPool, true, 3, &liResourceIndex);
+            if (lpResource == 0)
             {
-                // Debug-only hash-collision sanity check: the resident resource's per-pool size should
-                // match the bundle's requested uncompressed size.
-                for (u32 luMemType = 0; luMemType < BundleV2::E_MEMTYPE_NUMTYPES; ++luMemType)
-                {
-                    CGS_ASSERT_AT(luMemType < BundleV2::E_MEMTYPE_NUMTYPES, "luMemType < E_MEMTYPE_NUMTYPES", CGS_ARTIST_FILE_CGSRESOURCEBUNDLE2_H, 328);
-
-                    if (lpResource->mResourceDescriptor.m_baseResourceDescriptors[luMemType].m_size
-                            != lrEntry.GetUncompressedSize(luMemType)
-                        && (CgsDev::Message::gxMessageFilterFlags & 1))
-                    {
-                        *CgsDev::Log::gpDebugPrint << "Hash conflict - resource ";
-                        *CgsDev::Log::gpDebugPrint << lrEntry.mResourceId;   // CgsResource::operator<< (16 hex digits)
-                        *CgsDev::Log::gpDebugPrint << ", ";
-                        // The X360 streams the resident resource's debug name here through a debug-only
-                        // helper (unrecovered); its own null-name branch prints "[NULL]".
-                        *CgsDev::Log::gpDebugPrint << "[NULL]";
-                        *CgsDev::Log::gpDebugPrint << " conlicts\n";   // verbatim X360 rodata (typo preserved)
-                    }
-                }
-
-                s16 liRefCount = lpContainingPool->GetEntryRefCount(liResourceIndex);
-                lpContainingPool->SetEntryRefCount(liResourceIndex, liRefCount > 0 ? liRefCount + 1 : 1);
-                lbNeedsCreating = false;
+                ++liNeedCount;
+                mpOutNeeds[liIndex] = true;
             }
             else
             {
-                ++liNotFoundCount;
-                lbNeedsCreating = true;
-            }
+                s16 liRefCount;
+                s32 liMemTypeIndex;
 
-            mpOutNeeds[i] = lbNeedsCreating;
+                // Hash-collision check: the resident resource's size per memory type must match the bundle's.
+                for (liMemTypeIndex = 0; liMemTypeIndex < static_cast<s32>(BundleV2::E_MEMTYPE_NUMTYPES); ++liMemTypeIndex)
+                {
+                    if (lpResource->mResourceDescriptor.GetBaseResourceDescriptor(liMemTypeIndex).GetSize() != mpEntries[liIndex].GetUncompressedSize(liMemTypeIndex))
+                    {
+                        // 0x828FF3BC..0x828FF3E8: the resident resource's pointer, streamed through its own formatter.
+                        if (CgsDev::Message::gxMessageFilterFlags & 1)
+                            *CgsDev::Log::gpDebugPrint << "Hash conflict - resource " << mpEntries[liIndex].mResourceId << ", " << lpResource->mPtr << " conlicts\n";   // sic (0x820FBD64)
+                    }
+                }
+
+                liRefCount = lpContainingPool->GetEntryRefCount(liResourceIndex);
+                lpContainingPool->SetEntryRefCount(liResourceIndex, liRefCount > 0 ? liRefCount + 1 : 1);
+                mpOutNeeds[liIndex] = false;
+            }
         }
 
         mbCreateEntryListResource = CheckEntryListDependency();
-        return liNotFoundCount;
+        return liNeedCount;
     }
 
     // -------- CheckEntryListDependency @ 0x828F7AE8 --------
@@ -305,89 +292,69 @@ namespace CgsResource
     // size (its id table). Returns false on any pool create failure.
     bool AllocatePoolModuleState::CreateResourceList()
     {
-        s16 liNumSlots = miNeedCount;
-        if (mbCreateEntryListResource)
-        {
-            ++liNumSlots;
-        }
+        s32         liIndex;
+        NewResource lNewResource;
+        Entry*      lpResource;
+        s32         liNeedCount;
 
-        const s16* lpBatchSlots = mpPool->CreateBatchEntrySlots(liNumSlots);
-        if (!lpBatchSlots)
-        {
+        liNeedCount = miNeedCount;
+        if (mbCreateEntryListResource)
+            ++liNeedCount;
+
+        const s16* lpiSlotIndices = mpPool->CreateBatchEntrySlots(liNeedCount);
+        if (!lpiSlotIndices)
             return false;
-        }
 
         CGS_ASSERT_STREAM_AT(miNeedCount <= PoolModule::KI_MAX_ALLOCATION_REQUESTS,
-            "There are more entries in this bundle than there are allocation requests - increment KI_MAX_ALLOCATION_REQUESTS\n", CGS_ARTIST_CGSALLOCATEPOOLMODULESTATE_FILE, 390);   // :390
+            "There are more entries in this bundle than there are allocation requests - increment KI_MAX_ALLOCATION_REQUESTS\n", CGS_ARTIST_CGSALLOCATEPOOLMODULESTATE_FILE, 390);
 
         miNeedCount = 0;
-
-        for (s32 i = 0; i < miNumEntries; ++i)
+        for (liIndex = 0; liIndex < miNumEntries; ++liIndex)
         {
-            if (!mpOutNeeds[i])
+            if (mpOutNeeds[liIndex])
             {
-                continue;
+                const BundleV2::ResourceEntry& lEntry = mpEntries[liIndex];
+
+                lNewResource.mID = lEntry.mResourceId;
+                lEntry.GetUncompresssedResourceDescriptor(&lNewResource.mResourceDescriptor);
+                lNewResource.mpResourceType = mpPoolModule->FindResourceType(lEntry.muResourceTypeId);
+                CGS_ASSERT_STREAM_AT(lNewResource.mpResourceType != 0, "Invalid resource type on resource " << lNewResource.mID,
+                                     CGS_ARTIST_CGSALLOCATEPOOLMODULESTATE_FILE, 407);
+                lNewResource.miNumImports        = lEntry.muImportCount;
+                lNewResource.muImportTableOffset = lEntry.muImportOffset;
+
+                if (mpPool->CreateEntryInSlot(&lNewResource, &lpResource, lpiSlotIndices[miNeedCount], false) != Pool::CREATERESULT_OK)
+                    return false;
+
+                mpPool->BuildAllocRequestForEntry(mpAllocListSet, lpiSlotIndices[miNeedCount], lpResource);
+                mpPool->SetEntryImportCount(lpiSlotIndices[miNeedCount], liIndex);   // slot -> bundle-entry index reverse map
+                ++miNeedCount;
             }
-
-            const BundleV2::ResourceEntry& lrEntry = mpEntries[i];
-
-            NewResource lNewResource;
-            lNewResource.mID = lrEntry.mResourceId;
-            // The X360 calls ResourceEntry::GetUncompresssedResourceDescriptor here to fill the three
-            // in-memory (size, alignment) pairs of the 3-pool descriptor; inlined to the create path's
-            // SmallResourceDescriptor form.
-            for (u32 luMemType = 0; luMemType < BundleV2::E_MEMTYPE_NUMTYPES; ++luMemType)
-            {
-                lNewResource.mResourceDescriptor.m_baseResourceDescriptors[luMemType].m_size      = lrEntry.GetUncompressedSize(luMemType);
-                lNewResource.mResourceDescriptor.m_baseResourceDescriptors[luMemType].m_alignment = lrEntry.GetUncompresssedAlignment(luMemType);
-            }
-            lNewResource.mpResourceType = mpPoolModule->FindResourceType(lrEntry.muResourceTypeId);
-            CGS_ASSERT_AT(lNewResource.mpResourceType != 0, "Invalid resource type on resource ", CGS_ARTIST_CGSALLOCATEPOOLMODULESTATE_FILE, 407);   // :407
-            lNewResource.miNumImports        = lrEntry.muImportCount;
-            lNewResource.muImportTableOffset = lrEntry.muImportOffset;
-
-            s16    liSlot = lpBatchSlots[miNeedCount];
-            Entry* lpOutEntry;
-            if (mpPool->CreateEntryInSlot(&lNewResource, &lpOutEntry, liSlot, false) != Pool::CREATERESULT_OK)
-            {
-                return false;
-            }
-
-            mpPool->BuildAllocRequestForEntry(mpAllocListSet, static_cast<u16>(liSlot), lpOutEntry);
-            mpPool->SetEntryImportCount(liSlot, i);   // slot -> bundle-entry index reverse map
-            ++miNeedCount;
         }
 
         if (mbCreateEntryListResource)
         {
-            NewResource lNewResource;
             lNewResource.mID                 = mListId;
             lNewResource.miNumImports        = 0;
             lNewResource.muImportTableOffset = 0;
             lNewResource.mpResourceType      = &mEntryListResourceType;
+            // 0x828FF730..0x828FF73C: three double-word zero stores over the descriptor.
+            memset(&lNewResource.mResourceDescriptor, 0, sizeof(lNewResource.mResourceDescriptor));
 
-            u32 luAlignment = mpPool->GetHeapAlignment(E_MEMTYPE_MAINMEMORY);
-            u32 luSize      = (8u * static_cast<u32>(miNumEntries) + luAlignment + 263u) & ~(luAlignment - 1u);
-            lNewResource.mResourceDescriptor.m_baseResourceDescriptors[0].m_size      = luSize;
-            lNewResource.mResourceDescriptor.m_baseResourceDescriptors[0].m_alignment = luAlignment;
-            lNewResource.mResourceDescriptor.m_baseResourceDescriptors[1].m_size      = 0;
-            lNewResource.mResourceDescriptor.m_baseResourceDescriptors[1].m_alignment = 0;
-            lNewResource.mResourceDescriptor.m_baseResourceDescriptors[2].m_size      = 0;
-            lNewResource.mResourceDescriptor.m_baseResourceDescriptors[2].m_alignment = 0;
+            s32 liRequiredSize = miNumEntries * 8 + EntryListResource::KI_HEADERSIZE;
+            s32 liPoolAlign    = mpPool->GetHeapAlignment(E_MEMTYPE_MAINMEMORY);
+            lNewResource.mResourceDescriptor.m_baseResourceDescriptors[0].m_size      = (liRequiredSize + liPoolAlign - 1) & ~(liPoolAlign - 1);
+            lNewResource.mResourceDescriptor.m_baseResourceDescriptors[0].m_alignment = liPoolAlign;
 
-            s16    liSlot = lpBatchSlots[miNeedCount];
-            Entry* lpOutEntry;
-            if (mpPool->CreateEntryInSlot(&lNewResource, &lpOutEntry, liSlot, false) != Pool::CREATERESULT_OK)
+            if (mpPool->CreateEntryInSlot(&lNewResource, &lpResource, lpiSlotIndices[miNeedCount], false) != Pool::CREATERESULT_OK)
             {
                 if (CgsDev::Message::gxMessageFilterFlags & 1)
-                {
                     *CgsDev::Log::gpDebugPrint << "Failed to create entry list resource\n";
-                }
                 return false;
             }
 
-            mpPool->BuildAllocRequestForEntry(mpAllocListSet, static_cast<u16>(liSlot), lpOutEntry);
-            mpPool->SetEntryImportCount(liSlot, -1);
+            mpPool->BuildAllocRequestForEntry(mpAllocListSet, lpiSlotIndices[miNeedCount], lpResource);
+            mpPool->SetEntryImportCount(lpiSlotIndices[miNeedCount], -1);
         }
 
         return true;

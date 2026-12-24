@@ -289,16 +289,16 @@ namespace CgsInput
         else
         {
             // 0x828E7A48: the CRT pow (double, double); 1.5 is the pooled double literal at 0x820FA3D0.
-            const f32 lfLeft = static_cast<f32>(pow(static_cast<double>(lfLeftMotor), 1.5));
+            lfLeftMotor = static_cast<f32>(pow(static_cast<double>(lfLeftMotor), 1.5));
+            mCachedRumble.wLeftMotorSpeed  = static_cast<u16>(lfLeftMotor * KF_MOTOR_SPEED_MAX);
             mCachedRumble.wRightMotorSpeed = static_cast<u16>(lfRightMotor * KF_MOTOR_SPEED_MAX);
-            mCachedRumble.wLeftMotorSpeed  = static_cast<u16>(lfLeft * KF_MOTOR_SPEED_MAX);
             luResult = XInputSetState(mePort, &mCachedRumble);
         }
 
         if (luResult != ERROR_SUCCESS)
         {
-            mCachedRumble.wLeftMotorSpeed  = luPreviousLeftMotorSpeed;
             mCachedRumble.wRightMotorSpeed = luPreviousLeftMotorSpeed;
+            mCachedRumble.wLeftMotorSpeed  = luPreviousLeftMotorSpeed;
         }
     }
 

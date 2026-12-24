@@ -5,7 +5,7 @@
 //   Read           @ 0x828DE9F0   Seek           @ 0x828DEB98
 //   OpenDirectory  @ 0x828F9E40   ReadDirectory  @ 0x828DEC30   CloseDirectory @ 0x828FA8B0
 //
-// The device owns an embedded byte-indexed IndexedPool<FileHandleRecord,s8> (mHandlePool, this
+// The device owns an embedded byte-indexed IndexedPool8<FileHandleRecord,16> (mHandlePool, this
 // +0x10): Open claims a slot and stores the open HANDLE + seek cursor + resolved path there;
 // Close returns the slot. The op methods receive the opaque FileHandleRecord pointer the asm
 // passes directly. The failure path on every op runs the device's
@@ -34,7 +34,7 @@ namespace CgsFileSystem
     void DevicePhysicalX360::Construct(s32 liDriveIndex)
     {
         miDriveIndex = liDriveIndex;
-        mHandlePool.Construct(maHandles, maiFreeIndices, static_cast<s8>(KI_MAX_OPEN_FILES));
+        mHandlePool.Construct();
         CGS_STATIC_ASSERT(sizeof(DevicePhysicalX360) == 4400, "ARTIST physical device stride");
     }
 

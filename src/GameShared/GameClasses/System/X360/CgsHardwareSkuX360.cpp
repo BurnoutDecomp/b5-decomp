@@ -16,7 +16,6 @@ namespace CgsSystem
         if (sbSkuSet == true)
             return seSku;
 
-        CgsLanguage::ESku leSku;
         const DWORD ldwRegion = XGetGameRegion();
         if (ldwRegion == 0x2FF || ldwRegion == 0x201 || ldwRegion == 0x2FE)
         {
@@ -24,40 +23,39 @@ namespace CgsSystem
             {
                 if (CgsDev::Message::gxMessageFilterFlags & 1)
                     *CgsDev::Log::gpDebugPrint << "***** SKU: EURO 1 (FIGS)\n";
-                leSku = CgsLanguage::E_SKU_EURO_2;
+                seSku = CgsLanguage::E_SKU_EURO_2;
             }
             else
             {
                 if (CgsDev::Message::gxMessageFilterFlags & 1)
                     *CgsDev::Log::gpDebugPrint << "***** SKU: EURO 2 (UK PAL ENG)\n";
-                leSku = CgsLanguage::E_SKU_EURO_1;
+                seSku = CgsLanguage::E_SKU_EURO_1;
             }
         }
         else if (ldwRegion == 0xFF)
         {
             if (CgsDev::Message::gxMessageFilterFlags & 1)
                 *CgsDev::Log::gpDebugPrint << "***** SKU: US\n";
-            leSku = CgsLanguage::E_SKU_US;
+            seSku = CgsLanguage::E_SKU_US;
         }
         else if (ldwRegion == 0x1F8 || ldwRegion == 0x104 || ldwRegion == 0x3FF)
         {
             if (CgsDev::Message::gxMessageFilterFlags & 1)
                 *CgsDev::Log::gpDebugPrint << "***** SKU: ROA\n";
-            leSku = CgsLanguage::E_SKU_ROA;
+            seSku = CgsLanguage::E_SKU_ROA;
         }
         else if (GetFileAttributesA("D:\\SOUND\\STREAMS\\STREAMHEADERS_JP.BUNDLE") != static_cast<DWORD>(-1))
         {
             if (CgsDev::Message::gxMessageFilterFlags & 1)
                 *CgsDev::Log::gpDebugPrint << "***** SKU: JAPAN\n";
-            leSku = CgsLanguage::E_SKU_JAPAN;
+            seSku = CgsLanguage::E_SKU_JAPAN;
         }
         else
         {
             if (CgsDev::Message::gxMessageFilterFlags & 1)
                 *CgsDev::Log::gpDebugPrint << "***** SKU: ROA\n";
-            leSku = CgsLanguage::E_SKU_ROA;
+            seSku = CgsLanguage::E_SKU_ROA;
         }
-        seSku = leSku;
         sbSkuSet = true;
         return seSku;
     }

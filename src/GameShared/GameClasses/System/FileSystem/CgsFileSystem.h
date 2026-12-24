@@ -54,6 +54,7 @@ namespace CgsFileSystem
         void Destruct();    // 0x828E8A88
 
         bool HasDiskErrorOccured() const;
+        DiskCache* GetDiskCache() { return &mDiskCache; }   // DWARF CgsFileSystem.h:242
         s32 Open(const char* lpName, FileAccess leAccess, s32 liPriority, bool lbCache)
         {
             mFileSystemFutex.Lock();

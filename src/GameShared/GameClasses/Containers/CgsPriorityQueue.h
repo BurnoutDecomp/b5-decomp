@@ -27,7 +27,17 @@ public:
     s32 GetEntryPriority(s32 liIndex) const; // X360 0x828D6540 -> mpiEntryPriorities[liIndex]
 
 protected:
-    void Construct(u32 luMaxEntries, u32 luNumberToCheck, u32* lpuEntryIndices, s32* lpiEntryPriorities);
+    // DecFIGS CgsPriorityQueue.h:166..:175, header-inline: ARTIST expands it at 0x828EBB48..0x828EBB7C and holds no copy.
+    void Construct(u32 luMaxEntries, u32 luNumberToCheck, u32* lpuEntryIndices, s32* lpiEntryPriorities)
+    {
+        muMaxEntries = luMaxEntries;
+        muNumberToCheck = luNumberToCheck;
+        muNumEntries = 0;
+        mpuEntryIndices = lpuEntryIndices;
+        mpiEntryPriorities = lpiEntryPriorities;
+        for (u32 lu = 0; lu < muMaxEntries; ++lu)
+            mpuEntryIndices[lu] = lu;
+    }
     u32  AddEntry(s32 liPriority);
     void RemoveEntry(u32 luEntryIndex);
     bool GetNextIndexByPriority(u32* lpuIndexOut) const;
@@ -54,16 +64,15 @@ private:
 // (PriorityQueue<CgsResource::Events::LoadBundleRequest,128>) confirms: full check
 // `muNumEntries == muMaxEntries`, then `memcpy(sizeof(T)*AddEntry(liPriority) + a1[5], lpItem,
 // sizeof(T))` where a1[5] (+0x14) == mpEntries.
-template <typename T, s32 N>
+template <typename T, u32 KU_MAX_ENTRIES>
 class PriorityQueue : public BasePriorityQueue
 {
 public:
-    // Bring the queue up: wire the base's parallel arrays + this queue's element pointer at the
-    // inline storage. (BasePriorityQueue::Construct is protected, callable from the derived class.)
-    void Construct(u32 luNumberToCheck)
+    // DecFIGS CgsPriorityQueue.h:256. ARTIST 0x828EBB3C..0x828EBB90 stores the element pointer after the base's index loop.
+    void Construct(u32 luNumberToCheck, u32* lpuEntryIndices, s32* lpiEntryPriorities, T* lpEntries)
     {
-        mpEntries = maData;
-        BasePriorityQueue::Construct(static_cast<u32>(N), luNumberToCheck, mauEntryIndices, maiEntryPriorities);
+        BasePriorityQueue::Construct(KU_MAX_ENTRIES, luNumberToCheck, lpuEntryIndices, lpiEntryPriorities);
+        mpEntries = lpEntries;
     }
 
     // Enqueue one element at the priority-ordered slot the base hands back. Returns false WITHOUT
@@ -115,9 +124,24 @@ public:
     }
 
 private:
-    T*  mpEntries;               // +0x14  element ring buffer base (points at maData after Construct)
-    T   maData[N];            // inline element ring buffer
-    u32 mauEntryIndices[N];   // parallel index array backing mpuEntryIndices
-    s32 maiEntryPriorities[N];// parallel priority array backing mpiEntryPriorities
+    T*  mpEntries;               // +0x14  the element array
+};
+
+// DecFIGS CgsPriorityQueue.h:127: the queue with its own storage. ARTIST binds the indices at +0x18, the priorities at
+// +0x218 and the elements at +0x418 (0x828EBB40, 0x828EBB44, 0x828EBB80 for the 128-entry load queue).
+template <typename T, u32 KU_MAX_ENTRIES, s32 KI_NUMBER_TO_CHECK>
+class FixedLengthPriorityQueue : public PriorityQueue<T, KU_MAX_ENTRIES>
+{
+public:
+    // DecFIGS CgsPriorityQueue.h:387.
+    void Construct()
+    {
+        PriorityQueue<T, KU_MAX_ENTRIES>::Construct(KI_NUMBER_TO_CHECK, mauEntryIndices, maiEntryPriorities, maEntries);
+    }
+
+private:
+    u32 mauEntryIndices[KU_MAX_ENTRIES];      // h:135
+    s32 maiEntryPriorities[KU_MAX_ENTRIES];   // h:136
+    T   maEntries[KU_MAX_ENTRIES];            // h:137
 };
 }

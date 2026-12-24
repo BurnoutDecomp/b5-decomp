@@ -37,7 +37,14 @@ namespace CgsResource
     // state. (memset over the already-constructed members matches that ctor-then-memset sequence.)
     ResourceModule::InitOptions::InitOptions()
     {
-        memset(this, 0, sizeof(*this));
+        // ARTIST 0x828F40EC, 0x828F40F0..0x828F4108 (six words) and 0x828F4118 clear the three option blocks after the
+        // embedded descriptor and resource are constructed; macFileSearchPath stays as it is.
+        memset(&mMemoryInitOptions, 0, sizeof(mMemoryInitOptions));
+        memset(&mLoaderInitOptions, 0, sizeof(mLoaderInitOptions));
+        memset(&mPoolInitOptions, 0, sizeof(mPoolInitOptions));
+        mpDiskLayout = 0;
+        mpcDiskCacheDrive = 0;
+        memset(&mDebugParams, 0, sizeof(mDebugParams));
     }
 
     // @ 0x828F4140 - resumable bring-up: base module, then Memory -> FileSystem -> Bundle ->
@@ -1119,8 +1126,7 @@ namespace CgsResource
         {
             ResourcePerfMonHelper lPerfHelper(_miUpdatePoolPerfMon);
             CgsModule::LockBuffersForIO(lpPoolModuleInputBuffer, lpBundleLoaderModuleOutputBuffer);
-            lpPoolModuleInputBuffer->GetPoolInputQueue()->Append(
-                *static_cast<const BundleLoaderIO::OutputBuffer*>(lpBundleLoaderModuleOutputBuffer)->GetPoolSendQueue());
+            BridgeBundleLoaderToPool(lpPoolModuleInputBuffer, lpBundleLoaderModuleOutputBuffer);
             CgsModule::UnlockBuffersForIO(lpPoolModuleInputBuffer, lpBundleLoaderModuleOutputBuffer);
             if (mPoolModule.Update(lpInputBufferStack, lpOutputBufferStack, lpPoolModuleInputBuffer, lpPoolModuleOutputBuffer)
                 == PoolModule::E_RESULT_REQUIRE_STALL)
@@ -1131,8 +1137,7 @@ namespace CgsResource
         {
             CgsModule::IOHelper<BundleLoaderIO::InputBuffer_Record> lpBundleLoaderModuleRecordInputBuffer(lpInputBufferStack, "BundleLoaderRecord");
             CgsModule::LockBuffersForIO(lpBundleLoaderModuleRecordInputBuffer, lpPoolModuleOutputBuffer);
-            lpBundleLoaderModuleRecordInputBuffer->GetPoolReceiveQueue()->Append(
-                *static_cast<const PoolIO::OutputBuffer*>(lpPoolModuleOutputBuffer)->GetPoolOutputQueue());
+            BridgePoolToBundleLoader(lpBundleLoaderModuleRecordInputBuffer, lpPoolModuleOutputBuffer);
             CgsModule::UnlockBuffersForIO(lpBundleLoaderModuleRecordInputBuffer, lpPoolModuleOutputBuffer);
             mBundleLoaderModule.RecordPostUpdateEvents(lpBundleLoaderModuleRecordInputBuffer);
         }

@@ -68,6 +68,8 @@ namespace CgsResource
         friend class Pool;
         friend struct Entry;
         template <class Type> friend struct ResourcePtr;
+        // CgsResourcePtr.cpp:98; reads mHandle.mpSourceEntry in place (ARTIST 0x828E3668).
+        friend CgsDev::StrStreamBase& operator<<(CgsDev::StrStreamBase& lLhs, const BaseResourcePtr& lPointer);
     public:
         BaseResourcePtr();
         ~BaseResourcePtr();

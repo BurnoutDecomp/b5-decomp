@@ -104,10 +104,10 @@ namespace CgsResource
         liNextStringEntry = 1;
         for (i = 0; i < PoolModule::KI_MAX_POOLS; ++i)
         {
-            if (mpResourceModule->GetPoolModule().GetPoolByIndex(i).GetId() != -1)
+            if (mpResourceModule->mPoolModule.maPools[i].miId != -1)
             {
-                maStringList[liNextStringEntry].miValue = mpResourceModule->GetPoolModule().GetPoolByIndex(i).GetId();
-                maStringList[liNextStringEntry].mpcName = mpResourceModule->GetPoolModule().GetPoolByIndex(i).GetName();
+                maStringList[liNextStringEntry].miValue = mpResourceModule->mPoolModule.maPools[i].miId;
+                maStringList[liNextStringEntry].mpcName = mpResourceModule->mPoolModule.maPools[i].macName;
                 ++liNextStringEntry;
             }
         }
@@ -178,7 +178,7 @@ namespace CgsResource
         GenerateStringList();
         for (i = 0; i < KI_MAX_VISIBLE_POOLS; ++i)
         {
-            if (maiPoolIds[i] != -1 && mpResourceModule->GetPoolModule().GetPoolIndex(maiPoolIds[i]) < 0)
+            if (maiPoolIds[i] != -1 && mpResourceModule->mPoolModule.GetPoolIndex(maiPoolIds[i]) < 0)
                 maiPoolIds[i] = -1;
         }
     }
@@ -227,8 +227,7 @@ namespace CgsResource
                 {
                     if (maiPrevPoolIds[i] == -1)
                         GetUI().AddWindow(mapWindows[i]);
-                    ResetWindow(i, &mpResourceModule->GetPoolModule().maPools[
-                                       mpResourceModule->GetPoolModule().GetPoolIndex(maiPoolIds[i])]);
+                    ResetWindow(i, &mpResourceModule->mPoolModule.maPools[mpResourceModule->mPoolModule.GetPoolIndex(maiPoolIds[i])]);
                 }
                 else
                 {
@@ -414,21 +413,21 @@ namespace CgsResource
         for (liMemType = 0; liMemType < 3; ++liMemType)
             maiPoolShareTestResults[liMemType] = 0;
 
-        s32 liPoolIndex0 = mpResourceModule->GetPoolModule().GetPoolIndex(miPoolShareTest0);
-        s32 liPoolIndex1 = mpResourceModule->GetPoolModule().GetPoolIndex(miPoolShareTest1);
+        s32 liPoolIndex0 = mpResourceModule->mPoolModule.GetPoolIndex(miPoolShareTest0);
+        s32 liPoolIndex1 = mpResourceModule->mPoolModule.GetPoolIndex(miPoolShareTest1);
         if (liPoolIndex0 >= 0 && liPoolIndex1 >= 0)
         {
-            Pool* lpPool0 = &mpResourceModule->GetPoolModule().GetPoolByIndex(liPoolIndex0);
-            Pool* lpPool1 = &mpResourceModule->GetPoolModule().GetPoolByIndex(liPoolIndex1);
-            if (lpPool0->IsValid() && lpPool1->IsValid())
+            Pool* lpPool0 = &mpResourceModule->mPoolModule.maPools[liPoolIndex0];
+            Pool* lpPool1 = &mpResourceModule->mPoolModule.maPools[liPoolIndex1];
+            if (lpPool0->mbIsValid && lpPool1->mbIsValid)
             {
                 u16 luIndex;
                 Entry* lpEntry;
-                for (luIndex = 0; luIndex < lpPool0->GetMaxResources(); ++luIndex)
+                for (luIndex = 0; luIndex < lpPool0->muMaxResources; ++luIndex)
                 {
-                    if (lpPool0->GetEntryStatusDirect(luIndex) == KU8_ENTRY_STATUS_LOADED)
+                    if (lpPool0->mpx8ResourceStatuses[luIndex] == KU8_ENTRY_STATUS_LOADED)
                     {
-                        lpEntry = lpPool1->FindResource(lpPool0->GetEntryDirect(luIndex)->mID, false,
+                        lpEntry = lpPool1->FindResource(lpPool0->mpResourceEntries[luIndex].mID, false,
                                                                KU8_ENTRY_STATUS_LOADED, 0);
                         if (lpEntry)
                         {

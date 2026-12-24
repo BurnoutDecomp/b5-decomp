@@ -67,43 +67,25 @@ namespace CgsResource
     // ARTIST 0x828EC458. Convert the three console heaps to the original five-lane RW
     // descriptor. Arithmetic intentionally wraps in 32 bits at the stores/products; hash
     // length uses the signed-extended max-resource word and the original 64-bit logical spreads.
-    void PoolModule::GetRequiredResourceDescriptor(const Events::CreatePoolRequest* lpRequest,
-                                                   rw::ResourceDescriptor* lpOutDescriptor)
+    void PoolModule::GetRequiredResourceDescriptor(const Events::CreatePoolRequest* lpPoolRequest,
+                                                   rw::ResourceDescriptor* lpOutResourceDescriptor)
     {
-        Pool::InitOptions lOptions;
-        ConvertPoolRequestOptions(lpRequest, &lOptions);
+        u32                       luIndex;
+        Pool::InitOptions         lInitOptions;
+        Entry::ResourceDescriptor lDescriptor;
 
-        const u32 luRawMaxResources = lpRequest->muMaxResources;
-        const s64 liSignedMaxResources = (luRawMaxResources & 0x80000000u) != 0
-            ? static_cast<s64>(luRawMaxResources) - 0x100000000ll
-            : static_cast<s64>(luRawMaxResources);
-        u64 luSpread = static_cast<u64>(liSignedMaxResources * 3 - 1);
-        luSpread |= luSpread >> 1;
-        luSpread |= luSpread >> 2;
-        luSpread |= luSpread >> 4;
-        luSpread |= luSpread >> 8;
-        const u32 luLow = static_cast<u32>(luSpread);
-        const u32 luHigh = static_cast<u32>(luSpread >> 16);
-        const u32 luHashLength = (luLow | luHigh) + 1u;
+        ConvertPoolRequestOptions(lpPoolRequest, &lInitOptions);
 
-        const u32 luNodeCount = lOptions.maHeapInfo[0].muMaxNodes
-                              + lOptions.maHeapInfo[1].muMaxNodes
-                              + lOptions.maHeapInfo[2].muMaxNodes;
-        const u32 luMainSize = lOptions.maHeapInfo[0].muHeapMemorySize
-                             + 16u * luNodeCount
-                             + 16u * luHashLength
-                             + 100u * lOptions.muMaxResources
-                             + 16u;
-
-        for (s32 li = 0; li < static_cast<s32>(rw::KU_RESOURCE_LANE_COUNT); ++li)
+        for (luIndex = 0; luIndex < Pool::KI_NUM_TYPES; ++luIndex)
         {
-            lpOutDescriptor->m_baseResourceDescriptors[li].m_size = 0;
-            lpOutDescriptor->m_baseResourceDescriptors[li].m_alignment = 1;
+            lDescriptor.GetBaseResourceDescriptor(luIndex).SetAlignment(lInitOptions.maHeapInfo[luIndex].muHeapAlignment);
+            lDescriptor.GetBaseResourceDescriptor(luIndex).SetSize(lInitOptions.maHeapInfo[luIndex].muHeapMemorySize);
         }
-        lpOutDescriptor->m_baseResourceDescriptors[0].m_size = luMainSize;
-        lpOutDescriptor->m_baseResourceDescriptors[0].m_alignment = lOptions.maHeapInfo[0].muHeapAlignment;
-        lpOutDescriptor->m_baseResourceDescriptors[2].m_size = lOptions.maHeapInfo[1].muHeapMemorySize;
-        lpOutDescriptor->m_baseResourceDescriptors[2].m_alignment = lOptions.maHeapInfo[1].muHeapAlignment;
+
+        // The main heap also carries the pool's management data.
+        u32 luMainMemSize = lDescriptor.GetSize() + Pool::GetOverheadMemoryRequired(&lInitOptions) + 16;   // 16: 0x828EC550
+        lDescriptor.GetMemoryResourceDescriptor().SetSize(luMainMemSize);
+        lDescriptor.ConvertToRWDescriptor(*lpOutResourceDescriptor);
     }
 
     // DWARF CgsPoolModule.cpp:1808, local liIndex at :1810. ARTIST has no out-of-line copy: the one caller,

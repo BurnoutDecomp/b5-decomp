@@ -167,8 +167,8 @@ namespace CgsResource
     // every DrawText). Raw uses all three descriptor lanes.
     void DebugPoolTypeList::RenderRaw(CgsDev::Debug2DImmediateRender* lp2dRender)
     {
-        f32 lfLineX = GetX();
-        f32 lfLineY = GetY() + 5.0f;   // 0x8200426C
+        f32 lfLineX;
+        f32 lfLineY;
         s32 liMemType;
         u32 luSize;
         u32 luPoolSize;
@@ -189,6 +189,8 @@ namespace CgsResource
         f32 lacSizePositions[3] = { KF_MEM0SIZEX, KF_MEM1SIZEX, KF_MEM2SIZEX };
         f32 lacPercentPositions[3] = { KF_MEM0PERCENTX, KF_MEM1PERCENTX, KF_MEM2PERCENTX };
         u32 lauTotals[3] = { 0, 0, 0 };
+        lfLineX = GetX();
+        lfLineY = GetY() + 5.0f;   // 0x8200426C
         lp2dRender->DrawText("NAME", KF_NAMECOLUMNX + lfLineX, lfLineY, KF_TEXTSIZE, rw::RGBA(0, 0, 0, 255));
         lp2dRender->DrawText("MAIN MEM", KF_MEM0SIZEX + lfLineX, lfLineY, KF_TEXTSIZE, rw::RGBA(0, 0, 0, 255));
         lp2dRender->DrawText("GRSYS(PS3/X360)", KF_MEM1SIZEX + lfLineX, lfLineY, KF_TEXTSIZE, rw::RGBA(0, 0, 0, 255));
@@ -257,8 +259,8 @@ namespace CgsResource
     // 0x830EA8E0..0x830EA8F4 and KF_TEXTSIZE @0x82F34738) with the three columns mapped through laiMemTypeMap.
     void DebugPoolTypeList::RenderProgrammer(CgsDev::Debug2DImmediateRender* lp2dRender)
     {
-        f32 lfLineX = GetX();
-        f32 lfLineY = GetY() + 5.0f;   // 0x8200426C
+        f32 lfLineX;
+        f32 lfLineY;
         s32 liMemType;
         s32 liMemTypeIndex;
         u32 luSize;
@@ -281,6 +283,8 @@ namespace CgsResource
         f32 lacPercentPositions[3] = { KF_MEM0PERCENTX, KF_MEM1PERCENTX, KF_MEM2PERCENTX };
         u32 lauTotals[3] = { 0, 0, 0 };
         s32 laiMemTypeMap[3] = { 0, 1, E_MEMCAT_INVALID };
+        lfLineX = GetX();
+        lfLineY = GetY() + 5.0f;   // 0x8200426C
         lp2dRender->DrawText("NAME", KF_NAMECOLUMNX + lfLineX, lfLineY, KF_TEXTSIZE, rw::RGBA(0, 0, 0, 255));
         lp2dRender->DrawText("MAIN MEM", KF_MEM0SIZEX + lfLineX, lfLineY, KF_TEXTSIZE, rw::RGBA(0, 0, 0, 255));
         lp2dRender->DrawText("VIDEO", KF_MEM1SIZEX + lfLineX, lfLineY, KF_TEXTSIZE, rw::RGBA(0, 0, 0, 255));
@@ -367,8 +371,8 @@ namespace CgsResource
         {
             "Overhead", "Materials", "Mesh", "Texture", "Misc", "Debug",
         };
-        f32 lfLineX = GetX();
-        f32 lfLineY = GetY() + 5.0f;   // 0x8200426C
+        f32 lfLineX;
+        f32 lfLineY;
         s32 liMemType;
         s32 liMemTypeIndex;
         u32 luSize;
@@ -391,6 +395,8 @@ namespace CgsResource
         f32 lacPercentPositions[3] = { KF_MEM0PERCENTX, KF_MEM1PERCENTX, KF_MEM2PERCENTX };
         u32 lauTotals[3] = { 0, 0, 0 };
         s32 laiMemTypeMap[3] = { 0, 1, E_MEMCAT_INVALID };
+        lfLineX = GetX();
+        lfLineY = GetY() + 5.0f;   // 0x8200426C
         lp2dRender->DrawText("NAME", KF_NAMECOLUMNX + lfLineX, lfLineY, KF_TEXTSIZE, rw::RGBA(0, 0, 0, 255));
         lp2dRender->DrawText("MAIN MEM", KF_MEM0SIZEX + lfLineX, lfLineY, KF_TEXTSIZE, rw::RGBA(0, 0, 0, 255));
         lp2dRender->DrawText("VIDEO", KF_MEM1SIZEX + lfLineX, lfLineY, KF_TEXTSIZE, rw::RGBA(0, 0, 0, 255));

@@ -3,6 +3,11 @@
 #include "types.hpp"
 #include "GameShared/GameClasses/System/Resource/CgsResourceID.h"     // ID (embedded by value)
 #include "GameShared/GameClasses/System/Resource/CgsResourceType.h"   // ResourceDescriptor (rw::BaseResourceDescriptors<5>)
+#include "GameShared/GameClasses/System/Resource/CgsSmallResource.h"  // SmallResourceDescriptor (Entry::ResourceDescriptor)
+#include "GameShared/GameClasses/Core/CgsAssert.h"                    // CGS_ASSERT_AT (memory-type bounds)
+#include "rw/rwcore_structs.h"                                        // rw::BaseResourceDescriptor (descriptor fill)
+
+#define CGS_ARTIST_BUNDLE_HEADER "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\resource\\CgsResourceBundle2.h"
 
 // CgsResource::BundleV2 - the on-disk resource bundle (version 2): a 40-byte header followed by an array
 // of ResourceEntry (one per packed resource) and per-resource ImportEntry tables (cross-resource
@@ -60,8 +65,8 @@ namespace CgsResource
             u32  GetDiskAlignment(u32 luMemType) const;
             u32  GetUncompressedSize(u32 luMemType) const;
             u32  GetUncompresssedAlignment(u32 luMemType) const;
-            void GetDiskResourceDescriptor(ResourceDescriptor* lpDescriptor) const;
-            void GetUncompresssedResourceDescriptor(ResourceDescriptor* lpDescriptor) const;  // 0x828E0B10
+            void GetDiskResourceDescriptor(SmallResourceDescriptor* lpDescriptor) const;   // DWARF: Entry::ResourceDescriptor (the three-lane form)
+            void GetUncompresssedResourceDescriptor(SmallResourceDescriptor* lpDescriptor) const;  // 0x828E0B10
 
             // SetDiskSizeDescriptor / SetUncompressedSizeDescriptor are the bundle-packer (offline) side;
             // the runtime only reads. Reconstructed when a writer path needs them.
@@ -92,4 +97,60 @@ namespace CgsResource
         bool IsGraphicsMemOptimised() const { return IsFlagSet(static_cast<u32>(KU_FLAG_GRAPHICS_MEM_OPTIMISED)); }
         bool ContainsDebugData() const      { return IsFlagSet(static_cast<u32>(KU_FLAG_CONTAINS_DEBUG_DATA)); }
     };
+
+    // ---- ResourceEntry size/alignment (a packed word: size in the low 28 bits, log2(align) in the
+    // high 4, so size = word & KU_SIZE_MASK and alignment = 1 << (word >> 28)). Header-inline: DWARF
+    // CgsResourceBundle2.h:294 / :311 / :328, and ARTIST expands GetDiskSize in MoveToNextResource (0x828D7D30),
+    // StreamDataFunc (0x82904760) and StreamCompressedDataAsJobFunc (0x829011BC) with this header's assert path. ----
+
+    inline u32 BundleV2::ResourceEntry::GetDiskSize(u32 luMemType) const   // 0x828D62F8
+    {
+        CGS_ASSERT_AT(luMemType < BundleV2::E_MEMTYPE_NUMTYPES,
+                      "luMemType < E_MEMTYPE_NUMTYPES",
+                      CGS_ARTIST_BUNDLE_HEADER, 294);
+        return mauSizeAndAlignmentOnDisk[luMemType] & BundleV2::KU_SIZE_MASK;
+    }
+
+    inline u32 BundleV2::ResourceEntry::GetDiskAlignment(u32 luMemType) const
+    {
+        CGS_ASSERT(luMemType < BundleV2::E_MEMTYPE_NUMTYPES, "luMemType < E_MEMTYPE_NUMTYPES");
+        return 1u << (mauSizeAndAlignmentOnDisk[luMemType] >> 28);
+    }
+
+    inline u32 BundleV2::ResourceEntry::GetUncompressedSize(u32 luMemType) const
+    {
+        CGS_ASSERT_AT(luMemType < BundleV2::E_MEMTYPE_NUMTYPES,
+                      "luMemType < E_MEMTYPE_NUMTYPES",
+                      CGS_ARTIST_BUNDLE_HEADER, 328);
+        return mauUncompressedSizeAndAlignment[luMemType] & BundleV2::KU_SIZE_MASK;
+    }
+
+    inline u32 BundleV2::ResourceEntry::GetUncompresssedAlignment(u32 luMemType) const
+    {
+        CGS_ASSERT_AT(luMemType < BundleV2::E_MEMTYPE_NUMTYPES,
+                      "luMemType < E_MEMTYPE_NUMTYPES",
+                      CGS_ARTIST_BUNDLE_HEADER, 311);
+        return 1u << (mauUncompressedSizeAndAlignment[luMemType] >> 28);
+    }
+
+    inline void BundleV2::ResourceEntry::GetDiskResourceDescriptor(SmallResourceDescriptor* lpDescriptor) const
+    {
+        for (u32 luMemType = 0; luMemType < BundleV2::E_MEMTYPE_NUMTYPES; ++luMemType)
+        {
+            lpDescriptor->m_baseResourceDescriptors[luMemType].m_size      = GetDiskSize(luMemType);
+            lpDescriptor->m_baseResourceDescriptors[luMemType].m_alignment = GetDiskAlignment(luMemType);
+        }
+    }
+
+    // ARTIST 0x828E0B10 uses signed pool induction and each packed-word getter.
+    inline void BundleV2::ResourceEntry::GetUncompresssedResourceDescriptor(SmallResourceDescriptor* lpDescriptor) const
+    {
+        for (s32 liMemType = 0; liMemType < static_cast<s32>(BundleV2::E_MEMTYPE_NUMTYPES); ++liMemType)
+        {
+            lpDescriptor->m_baseResourceDescriptors[liMemType].m_size      = GetUncompressedSize(liMemType);
+            lpDescriptor->m_baseResourceDescriptors[liMemType].m_alignment = GetUncompresssedAlignment(liMemType);
+        }
+    }
 }
+
+#undef CGS_ARTIST_BUNDLE_HEADER

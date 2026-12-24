@@ -739,8 +739,9 @@ IndexedLinkedList<DataType,IndexType>::AddTail( IndexedLinkedListNode<DataType,I
 
 
 
+// Same directive baseline: Heap::Malloc expands it twice (0x828F4AF8..0x828F4C4C, 0x828F4DE8..0x828F4F28), as PS3 does.
 template<class DataType, class IndexType>
-inline void
+__forceinline void
 IndexedLinkedList<DataType,IndexType>::AddAfter( IndexedLinkedListNode<DataType,IndexType>* lpNodeInList,
     IndexedLinkedListNode<DataType,IndexType>* lpNewNode )
 {

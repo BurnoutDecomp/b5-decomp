@@ -376,124 +376,124 @@ namespace CgsFileSystem
     // then fires the op's completion callback. The X360 dispatched by raw vtable byte-offset
     // (4-byte PPC slots) — impossible on PC (8-byte x64 vtable slots) — so this dispatches by
     // NAMED virtual (see CgsDevice.h for the opcode->method mapping).
-    intptr_t DeviceManager::PhysicalDeviceThread(void* lpSlotContext)
+    intptr_t DeviceManager::PhysicalDeviceThread(void* lpContext)
     {
-        PhysicalDeviceSlot* lpSlot = static_cast<PhysicalDeviceSlot*>(lpSlotContext);
-        OperationPool*      lpPool = &lpSlot->mOperations;
+        // DWARF CgsDeviceManager.cpp:548..:646. ARTIST 0x828F1EA8 calls the device and the completion callback without
+        // testing either pointer; the arms stand in the order of its code (jump table 0x828F1F3C).
+        PhysicalDeviceSlot* lpSlot = static_cast<PhysicalDeviceSlot*>(lpContext);
 
-        // Worker-start device hook (X360: (***(slot+12))(*(slot+12)) == mpDevice->vtable[0]).
-        if (lpSlot->mpDevice)
-            lpSlot->mpDevice->Init();
+        lpSlot->mpDevice->Init();
 
         for (;;)
         {
-            Operation lOp;
-            while (!lpPool->ReadOperation(&lOp))
+            Operation lNextOperation;
+            if (lpSlot->mOperations.ReadOperation(&lNextOperation))
             {
-                unsigned int luPollMs = 15;   // X360: HIDWORD(v5)=15; EA::Thread::ThreadSleep(&v5)
-                EA::Thread::ThreadSleep(&luPollMs);
+                switch (lNextOperation.miType)
+                {
+                case E_OP_DISCONNECT:
+                    lNextOperation.mHandle.GetDevice()->Init();
+                    break;
+                case E_OP_READ:
+                {
+                    u64 luResultPos;
+                    u32 luResultSize;
+                    s32 liResult;
+                    liResult = lNextOperation.mHandle.GetDevice()->Seek(lNextOperation.mHandle.GetDeviceHandle(),
+                                                                        lNextOperation.mu64Offset, &luResultPos);
+                    if (liResult == 0)
+                        liResult = lNextOperation.mHandle.GetDevice()->Read(lNextOperation.mHandle.GetDeviceHandle(),
+                                                                            lNextOperation.mpReadBuffer,
+                                                                            lNextOperation.muSize, &luResultSize);
+                    lNextOperation.mpfCallback(liResult, lNextOperation.mHandle, luResultSize, lNextOperation.mpContext);
+                    break;
+                }
+                case E_OP_WRITE:
+                {
+                    u64 luResultPos;
+                    u32 luResultSize;
+                    s32 liResult;
+                    liResult = lNextOperation.mHandle.GetDevice()->Seek(lNextOperation.mHandle.GetDeviceHandle(),
+                                                                        lNextOperation.mu64Offset, &luResultPos);
+                    if (liResult == 0)
+                        liResult = lNextOperation.mHandle.GetDevice()->Write(lNextOperation.mHandle.GetDeviceHandle(),
+                                                                             lNextOperation.mpWriteBuffer,
+                                                                             lNextOperation.muSize, &luResultSize);
+                    lNextOperation.mpfCallback(liResult, lNextOperation.mHandle, luResultSize, lNextOperation.mpContext);
+                    break;
+                }
+                case E_OP_OPEN_DIRECTORY:
+                {
+                    s32    liResult;
+                    s32    liNumEntries;   // 0x828F2088 sign-extends the count (extsw)
+                    Handle lHandle = lNextOperation.mHandle;
+                    liResult = lNextOperation.mHandle.GetDevice()->OpenDirectory(lNextOperation.macPath,
+                                                                                 lNextOperation.mpReadBuffer,
+                                                                                 lNextOperation.muSize,
+                                                                                 reinterpret_cast<u32*>(&liNumEntries),
+                                                                                 &lHandle.mDeviceHandle);
+                    lNextOperation.mpfCallback(liResult, lHandle, liNumEntries, lNextOperation.mpContext);
+                    break;
+                }
+                case E_OP_CLOSE_DIRECTORY:
+                {
+                    s32    liResult;
+                    Handle lDummyHandle;
+                    lDummyHandle.Clear();
+                    liResult = lNextOperation.mHandle.GetDevice()->CloseDirectory(lNextOperation.mHandle.GetDeviceHandle());
+                    lNextOperation.mpfCallback(liResult, lDummyHandle, 0, lNextOperation.mpContext);
+                    break;
+                }
+                case E_OP_READ_DIRECTORY:
+                {
+                    s32 liResult;
+                    s32 liNumEntries;   // 0x828F2108 sign-extends the count (extsw)
+                    liResult = lNextOperation.mHandle.GetDevice()->ReadDirectory(lNextOperation.mHandle.GetDeviceHandle(),
+                                                                                 lNextOperation.mpReadBuffer,
+                                                                                 lNextOperation.muSize,
+                                                                                 reinterpret_cast<u32*>(&liNumEntries));
+                    lNextOperation.mpfCallback(liResult, lNextOperation.mHandle, liNumEntries, lNextOperation.mpContext);
+                    break;
+                }
+                case E_OP_GETFILESIZE:
+                {
+                    s32 liResult;
+                    u64 luResultSize;
+                    liResult = lNextOperation.mHandle.GetDevice()->GetFileSize(lNextOperation.mHandle.GetDeviceHandle(),
+                                                                               &luResultSize);
+                    lNextOperation.mpfCallback(liResult, lNextOperation.mHandle, luResultSize, lNextOperation.mpContext);
+                    break;
+                }
+                case E_OP_OPEN:
+                {
+                    s32    liResult;
+                    Handle lHandle = lNextOperation.mHandle;
+                    liResult = lNextOperation.mHandle.GetDevice()->Open(lNextOperation.macPath, lNextOperation.muFlags,
+                                                                        &lHandle.mDeviceHandle);
+                    lNextOperation.mpfCallback(liResult, lHandle, 0, lNextOperation.mpContext);
+                    break;
+                }
+                case E_OP_CLOSE:
+                {
+                    s32    liResult;
+                    Handle lDummyHandle;
+                    lDummyHandle.Clear();
+                    liResult = lNextOperation.mHandle.GetDevice()->Close(lNextOperation.mHandle.GetDeviceHandle());
+                    lNextOperation.mpfCallback(liResult, lDummyHandle, 0, lNextOperation.mpContext);
+                    break;
+                }
+                case E_OP_SHUTDOWN:
+                    lNextOperation.mHandle.GetDevice()->Shutdown();
+                    return 0;   // the worker thread exits
+                default:
+                    CGS_FAIL_STREAM_AT("Unrecognised operation\n", CGS_DEVICE_MANAGER_ARTIST_FILE, 945);
+                    break;
+                }
             }
-
-            Device* lpDevice = lOp.mHandle.GetDevice();
-            switch (lOp.miType)
+            else
             {
-            case E_OP_READ:
-            {
-                u32 liResultSize = 0;
-                u64 lu64Position = 0;
-                int liResult = lpDevice->Seek(lOp.mHandle.GetDeviceHandle(), lOp.mu64Offset,
-                                              &lu64Position);
-                if (liResult == 0)
-                    liResult = lpDevice->Read(lOp.mHandle.GetDeviceHandle(), lOp.mpReadBuffer,
-                                              lOp.muSize, &liResultSize);
-                if (lOp.mpfCallback)
-                    lOp.mpfCallback(liResult, lOp.mHandle,
-                                    static_cast<u64>(liResultSize), lOp.mpContext);
-                break;
-            }
-            case E_OP_WRITE:
-            {
-                u32 liResultSize = 0;
-                u64 lu64Position = 0;
-                int liResult = lpDevice->Seek(lOp.mHandle.GetDeviceHandle(), lOp.mu64Offset,
-                                              &lu64Position);
-                if (liResult == 0)
-                    liResult = lpDevice->Write(lOp.mHandle.GetDeviceHandle(), lOp.mpWriteBuffer,
-                                               lOp.muSize, &liResultSize);
-                if (lOp.mpfCallback)
-                    lOp.mpfCallback(liResult, lOp.mHandle,
-                                    static_cast<u64>(liResultSize), lOp.mpContext);
-                break;
-            }
-            case E_OP_OPEN:
-            {
-                Handle::DeviceHandle lpDeviceHandle = 0;
-                const int liResult = lpDevice->Open(lOp.macPath, lOp.muFlags, &lpDeviceHandle);
-                if (lOp.mpfCallback)
-                    lOp.mpfCallback(liResult, Handle::Make(lpDevice, lpDeviceHandle), 0,
-                                    lOp.mpContext);
-                break;
-            }
-            case E_OP_CLOSE:
-            {
-                const int liResult = lpDevice->Close(lOp.mHandle.GetDeviceHandle());
-                Handle lClosedHandle;
-                lClosedHandle.Clear();
-                if (lOp.mpfCallback)
-                    lOp.mpfCallback(liResult, lClosedHandle, 0,
-                                    lOp.mpContext);
-                break;
-            }
-            case E_OP_GETFILESIZE:
-            {
-                u64 lu64Size = 0;
-                const int liResult = lpDevice->GetFileSize(lOp.mHandle.GetDeviceHandle(), &lu64Size);
-                if (lOp.mpfCallback)
-                    lOp.mpfCallback(liResult, lOp.mHandle, lu64Size,
-                                    lOp.mpContext);
-                break;
-            }
-            case E_OP_OPEN_DIRECTORY:
-            {
-                u32 luCount = 0;
-                Handle::DeviceHandle lpDirectoryHandle = lOp.mHandle.GetDeviceHandle();
-                const int liResult = lpDevice->OpenDirectory(lOp.macPath, lOp.mpReadBuffer,
-                                                              lOp.muSize, &luCount,
-                                                              &lpDirectoryHandle);
-                if (lOp.mpfCallback)
-                    lOp.mpfCallback(liResult, Handle::Make(lpDevice, lpDirectoryHandle),
-                                    static_cast<u64>(luCount), lOp.mpContext);
-                break;
-            }
-            case E_OP_READ_DIRECTORY:
-            {
-                u32 luCount = 0;
-                const int liResult = lpDevice->ReadDirectory(lOp.mHandle.GetDeviceHandle(),
-                                                              lOp.mpReadBuffer, lOp.muSize,
-                                                              &luCount);
-                if (lOp.mpfCallback)
-                    lOp.mpfCallback(liResult, lOp.mHandle, static_cast<u64>(luCount),
-                                    lOp.mpContext);
-                break;
-            }
-            case E_OP_CLOSE_DIRECTORY:
-            {
-                const int liResult = lpDevice->CloseDirectory(lOp.mHandle.GetDeviceHandle());
-                Handle lClosedHandle;
-                lClosedHandle.Clear();
-                if (lOp.mpfCallback)
-                    lOp.mpfCallback(liResult, lClosedHandle, 0, lOp.mpContext);
-                break;
-            }
-            case E_OP_DISCONNECT:
-                lpDevice->Init();   // X360 op8 -> vtable[0] (no completion callback)
-                break;
-            case E_OP_SHUTDOWN:
-                lpDevice->Shutdown();
-                return 0;              // the worker thread exits
-            default:
-                CGS_FAIL_STREAM_AT("Unrecognised operation\n", CGS_DEVICE_MANAGER_ARTIST_FILE, 945);
-                break;
+                unsigned int luSleepTime = 15;
+                EA::Thread::ThreadSleep(&luSleepTime);
             }
         }
     }

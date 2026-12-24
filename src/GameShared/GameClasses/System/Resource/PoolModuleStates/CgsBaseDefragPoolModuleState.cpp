@@ -144,11 +144,10 @@ namespace CgsResource
 
             lpRequests->muNode = mpLinearHeapNodes[luLinearNode].muNode;
             ++lpRequests;
-            lpSources->mpOwner = mpLinearHeapNodes[luLinearNode].mpOwner;
-            lpSources->muSize = mpLinearHeapNodes[luLinearNode].muSize;
-            liTotalToMove += mpLinearHeapNodes[luLinearNode].muSize;
-            lpSources->muSourceOffset = mpLinearHeapNodes[luLinearNode].muOffset;
-            ++lpSources;
+            lpSources[luIndex].mpOwner = mpLinearHeapNodes[luLinearNode].mpOwner;
+            lpSources[luIndex].muSize = mpLinearHeapNodes[luLinearNode].muSize;
+            liTotalToMove += lpSources[luIndex].muSize;
+            lpSources[luIndex].muSourceOffset = mpLinearHeapNodes[luLinearNode].muOffset;
         }
 
         return liTotalToMove;

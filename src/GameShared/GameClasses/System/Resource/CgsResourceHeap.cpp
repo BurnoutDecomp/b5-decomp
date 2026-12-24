@@ -287,73 +287,86 @@ namespace CgsResource
     void* Heap::Malloc(u32 luSize, const char* lpcDebugName, void* lpOwner, u16 luStartIndex,
                        u16* lpuFoundIndex, bool lbBestFit, bool lbAllocateFromTop, void* lpAddress)
     {
-
-
-
-
         CGS_ASSERT_AT(reinterpret_cast<uintptr_t>(lpOwner) != 0xFFFFFFFFu, "reinterpret_cast<uintptr_t>(lpOwner) != 0xFFFFFFFF", CGS_ARTIST_RESOURCE_HEAP_FILE, 274);
+
+        char* lpcAddress = static_cast<char*>(lpAddress);
 
         if (luSize == 0)
             luSize = 1;
-        const u32 luAlignedSize = (muHeapAlignment + luSize - 1) & ~(muHeapAlignment - 1);
+        luSize = (muHeapAlignment + luSize - 1) & ~(muHeapAlignment - 1);
 
-        // FromBottom searches backward from the tail; the rest search forward from the head.
-        const bool lbFromBottom = (lpAddress == 0 && !lbBestFit && !lbAllocateFromTop);
-        HeapEntryNode* lpStartNode;
-        if (luStartIndex == 0xFFFF)
-            lpStartNode = lbFromBottom ? mUsedNodes.GetTail() : mUsedNodes.GetHead();
-        else
-            lpStartNode = &mpNodes[luStartIndex];
+        HeapEntryNode* lpFoundNode;
+        HeapEntry*     lpFoundEntry;
 
-        HeapEntryNode* lpFreeNode;
-        if (lpAddress)               lpFreeNode = FindFreeNodeContainingAddress(lpStartNode, luAlignedSize, lpAddress);
-        else if (lbBestFit)          lpFreeNode = FindFreeNodeBestFit(lpStartNode, luAlignedSize);
-        else if (!lbAllocateFromTop) lpFreeNode = FindFreeNodeFromBottom(lpStartNode, luAlignedSize);
-        else                         lpFreeNode = FindFreeNodeFromTop(lpStartNode, luAlignedSize);
-
-        if (lpFreeNode == 0)
-            return 0;
-
-        HeapEntry*  lpFreeEntry = lpFreeNode->GetData();
-        char* const lpcFreeAddr = lpFreeEntry->GetAddress();
-        const u32   luFreeSize  = lpFreeEntry->GetSize();
-
-        char* lpcAllocAddr;
-        if (lpAddress)            lpcAllocAddr = static_cast<char*>(lpAddress);
-        else if (lbAllocateFromTop) lpcAllocAddr = lpcFreeAddr;
-        else                        lpcAllocAddr = lpcFreeAddr + luFreeSize - luAlignedSize;
-
-        muAmountFree -= luAlignedSize;
-        if (luFreeSize == muLargestFree)
-            mbNeedToRecalcLargestFree = true;
-
-        // The allocated node, inserted into the address-ordered list right after the block.
-        HeapEntryNode* lpAllocNode = GetNewNode(lpcAllocAddr, static_cast<s32>(luAlignedSize), true, lpcDebugName, lpOwner);
-        if (lpuFoundIndex)
-            *lpuFoundIndex = mUsedNodes.GetNodeOffset(lpAllocNode);
-        mUsedNodes.AddAfter(lpFreeNode, lpAllocNode);
-
-        // Shrink the chosen block to the space before the allocation; drop it if nothing left.
-        const u32 luBeforeSize = static_cast<u32>(lpcAllocAddr - lpcFreeAddr);
-        const u32 luAfterSize  = luFreeSize - luBeforeSize - luAlignedSize;
-        lpFreeEntry->SetSize(luBeforeSize);
-        if (luBeforeSize == 0)
+        // The search policy: fixed address, best fit, forward from the head, backward from the tail. Each one starts at
+        // luStartIndex when the caller names a node (0xFFFF: none). ARTIST 0x828F4898..0x828F4A3C.
+        if (lpAddress)
         {
-            mUsedNodes.RemoveNode(lpFreeNode);
-            RemoveNode(lpFreeNode);
+            if (luStartIndex == 0xFFFF)
+                lpFoundNode = FindFreeNodeContainingAddress(mUsedNodes.GetHead(), luSize, lpAddress);
+            else
+                lpFoundNode = FindFreeNodeContainingAddress(&mpNodes[luStartIndex], luSize, lpAddress);
+        }
+        else if (lbBestFit)
+        {
+            if (luStartIndex == 0xFFFF)
+                lpFoundNode = FindFreeNodeBestFit(mUsedNodes.GetHead(), luSize);
+            else
+                lpFoundNode = FindFreeNodeBestFit(&mpNodes[luStartIndex], luSize);
+        }
+        else if (lbAllocateFromTop)
+        {
+            if (luStartIndex == 0xFFFF)
+                lpFoundNode = FindFreeNodeFromTop(mUsedNodes.GetHead(), luSize);
+            else
+                lpFoundNode = FindFreeNodeFromTop(&mpNodes[luStartIndex], luSize);
+        }
+        else
+        {
+            if (luStartIndex == 0xFFFF)
+                lpFoundNode = FindFreeNodeFromBottom(mUsedNodes.GetTail(), luSize);
+            else
+                lpFoundNode = FindFreeNodeFromBottom(&mpNodes[luStartIndex], luSize);
         }
 
-        // A free node for the space after the allocation, if any.
-        if (luAfterSize != 0)
+        if (!lpFoundNode)
+            return 0;
+
+        lpFoundEntry = lpFoundNode->GetData();
+        if (!lpAddress)
+            lpcAddress = lpFoundEntry->GetAddress(lbAllocateFromTop, luSize);
+
+        muAmountFree -= luSize;
+        if (lpFoundEntry->GetSize() == muLargestFree)
+            mbNeedToRecalcLargestFree = true;
+
+        // The allocated node goes into the address-ordered list right after the block it is carved from.
+        HeapEntryNode* lpNewNode = GetNewNode(lpcAddress, luSize, true, lpcDebugName, lpOwner);
+        if (lpuFoundIndex)
+            *lpuFoundIndex = static_cast<u16>(lpNewNode - mpNodes);
+        mUsedNodes.AddAfter(lpFoundNode, lpNewNode);
+
+        // Shrink the chosen block to the space before the allocation; drop it if nothing is left (0x828F4C74 re-reads
+        // the entry's size), and give the space after the allocation a free node of its own.
+        s32 liNewBottomSize = lpcAddress - lpFoundEntry->GetAddress();
+        s32 liNewTopSize    = (lpFoundEntry->GetAddress() + lpFoundEntry->GetSize()) - (lpcAddress + luSize);
+        lpFoundEntry->SetSize(liNewBottomSize);
+        if (lpFoundEntry->GetSize() == 0)
         {
-            HeapEntryNode* lpAfterNode = GetNewNode(lpcAllocAddr + luAlignedSize, static_cast<s32>(luAfterSize), false, 0, 0);
-            mUsedNodes.AddAfter(lpAllocNode, lpAfterNode);
+            mUsedNodes.RemoveNode(lpFoundNode);
+            RemoveNode(lpFoundNode);
+        }
+
+        if (liNewTopSize != 0)
+        {
+            HeapEntryNode* lpTopNode = GetNewNode(lpcAddress + luSize, liNewTopSize, false, 0, 0);
+            mUsedNodes.AddAfter(lpNewNode, lpTopNode);
         }
 
         ++miAllocationNumber;
         mbUpdated = true;
-        CGS_ASSERT_AT((reinterpret_cast<uintptr_t>(lpcAllocAddr) % muHeapAlignment) == 0, "((int)lpcAddress % muHeapAlignment) == 0", CGS_ARTIST_RESOURCE_HEAP_FILE, 471);
-        return lpcAllocAddr;
+        CGS_ASSERT_AT((reinterpret_cast<uintptr_t>(lpcAddress) % muHeapAlignment) == 0, "((int)lpcAddress % muHeapAlignment) == 0", CGS_ARTIST_RESOURCE_HEAP_FILE, 471);
+        return lpcAddress;
     }
 
 
@@ -1414,37 +1427,41 @@ namespace CgsResource
     // Each request is rewritten in place with the node index its block now lives in.
     void Heap::ExecuteBatchRelocation(RelocateRequest* lpRelocateRequests, u32 luNumRequests)
     {
+        HeapEntryList  lTempNodes;
+        HeapEntryNode* lpFreeNode;
+        HeapEntry      lEntry;
+        u32            luCurrentRequest;
+        void*          lpAddress;
+        u16            luStartIndex;
+
         // The temporary chain links nodes of the SAME node array, and starts empty.
-        HeapEntryList lTempNodes;
-        lTempNodes.Init(mpNodes, 0);
+        lTempNodes.Init(mpNodes);
 
-        for (u32 luRequest = 0; luRequest < luNumRequests; ++luRequest)
+        for (luCurrentRequest = 0; luCurrentRequest < luNumRequests; ++luCurrentRequest)
         {
-            HeapEntryNode* lpTemp = mUnusedNodes.RemoveHead();
-            CGS_ASSERT_STREAM_AT(lpTemp != 0, "Unable to get a free node to use for temporary storage - maybe need more?\n", CGS_ARTIST_RESOURCE_HEAP_FILE, 1373);
+            lpFreeNode = mUnusedNodes.RemoveHead();
+            CGS_ASSERT_STREAM_AT(lpFreeNode != 0, "Unable to get a free node to use for temporary storage - maybe need more?\n", CGS_ARTIST_RESOURCE_HEAP_FILE, 1373);
 
-            const u16 luNode = lpRelocateRequests[luRequest].muNode;
-            lpTemp->SetData(mpNodes[luNode].GetData());
-            Free(luNode);
-            lTempNodes.AddTail(lpTemp);
+            lpFreeNode->SetData(mpNodes[lpRelocateRequests[luCurrentRequest].muNode].GetData());
+            Free(lpRelocateRequests[luCurrentRequest].muNode);
+            lTempNodes.AddTail(lpFreeNode);
         }
 
-        u16 luFoundIndex = 0xFFFF;
-        for (u32 luRequest = 0; luRequest < luNumRequests; ++luRequest)
+        // Every search after the first one starts from the node the previous Malloc returned (0x828F5994: r7 is the
+        // half-word whose address 0x828F5984 passes in r8).
+        luStartIndex = 0xFFFF;
+        for (luCurrentRequest = 0; luCurrentRequest < luNumRequests; ++luCurrentRequest)
         {
-            HeapEntryNode* lpTemp = lTempNodes.RemoveHead();
-            CGS_ASSERT_STREAM_AT(lpTemp != 0, "Ran out of temp nodes before finishing request processing\n", CGS_ARTIST_RESOURCE_HEAP_FILE, 1393);
+            lpFreeNode = lTempNodes.RemoveHead();
+            CGS_ASSERT_STREAM_AT(lpFreeNode != 0, "Ran out of temp nodes before finishing request processing\n", CGS_ARTIST_RESOURCE_HEAP_FILE, 1393);
 
-            RelocateRequest& lRequest     = lpRelocateRequests[luRequest];
-            char*            lpcDestination = mpcAddress + lRequest.muDestOffset;
+            lEntry = *lpFreeNode->GetData();
+            lpAddress = Malloc(lEntry.GetSize(), "", lEntry.GetOwner(), luStartIndex, &luStartIndex, false, true,
+                               mpcAddress + lpRelocateRequests[luCurrentRequest].muDestOffset);
+            CGS_ASSERT_STREAM_AT(lpAddress == mpcAddress + lpRelocateRequests[luCurrentRequest].muDestOffset, "Failed to allocate to fixed address\n", CGS_ARTIST_RESOURCE_HEAP_FILE, 1409);
 
-            void* lpMoved = Malloc(lpTemp->GetData()->GetSize(), "", lpTemp->GetData()->GetOwner(),
-                                   0xFFFF, &luFoundIndex, false, true, lpcDestination);
-            CGS_ASSERT_STREAM_AT(static_cast<char*>(lpMoved) == lpcDestination, "Failed to allocate to fixed address\n", CGS_ARTIST_RESOURCE_HEAP_FILE, 1409);
-            (void)lpMoved;
-
-            lRequest.muNode = luFoundIndex;
-            RemoveNode(lpTemp);
+            lpRelocateRequests[luCurrentRequest].muNode = luStartIndex;
+            mUnusedNodes.AddTail(lpFreeNode);
         }
     }
 
@@ -1576,109 +1593,38 @@ namespace CgsResource
     char* HeapEntry::GetAddress() const { return mpAddress; }
 
 
-    // 0x828EB548 - first free block (>= luSize) walking forward (ascending address) from
-    // lpStartNode, wrapping once through the head.
-    Heap::HeapEntryNode* Heap::FindFreeNodeFromTop(HeapEntryNode* lpStartNode, u32 luSize)
-    {
-        for (HeapEntryNode* lpNode = lpStartNode; lpNode != 0; lpNode = mUsedNodes.GetNext(lpNode))
-            if (lpNode->GetData()->IsFree() && lpNode->GetData()->GetSize() >= luSize)
-                return lpNode;
-        for (HeapEntryNode* lpNode = mUsedNodes.GetHead(); lpNode != lpStartNode && lpNode != 0; lpNode = mUsedNodes.GetNext(lpNode))
-            if (lpNode->GetData()->IsFree() && lpNode->GetData()->GetSize() >= luSize)
-                return lpNode;
-        return 0;
-    }
-
-
-    // 0x828EB618 - first free block (>= luSize) walking backward (descending address) from
-    // lpStartNode, wrapping once through the tail.
-    Heap::HeapEntryNode* Heap::FindFreeNodeFromBottom(HeapEntryNode* lpStartNode, u32 luSize)
-    {
-        for (HeapEntryNode* lpNode = lpStartNode; lpNode != 0; lpNode = mUsedNodes.GetPrev(lpNode))
-            if (lpNode->GetData()->IsFree() && lpNode->GetData()->GetSize() >= luSize)
-                return lpNode;
-        for (HeapEntryNode* lpNode = mUsedNodes.GetTail(); lpNode != lpStartNode && lpNode != 0; lpNode = mUsedNodes.GetPrev(lpNode))
-            if (lpNode->GetData()->IsFree() && lpNode->GetData()->GetSize() >= luSize)
-                return lpNode;
-        return 0;
-    }
-
-
-    // 0x828EB430 - the free block (>= luSize) with the least leftover, scanning the whole
-    // list circularly from lpStartNode.
-    Heap::HeapEntryNode* Heap::FindFreeNodeBestFit(HeapEntryNode* lpStartNode, u32 luSize)
-    {
-        HeapEntryNode* lpBest = 0;
-        for (HeapEntryNode* lpNode = lpStartNode; lpNode != 0; lpNode = mUsedNodes.GetNext(lpNode))
-        {
-            HeapEntry* lpEntry = lpNode->GetData();
-            if (lpEntry->IsFree() && lpEntry->GetSize() >= luSize &&
-                (lpBest == 0 || (lpBest->GetData()->GetSize() - luSize) > (lpEntry->GetSize() - luSize)))
-                lpBest = lpNode;
-        }
-        for (HeapEntryNode* lpNode = mUsedNodes.GetHead(); lpNode != lpStartNode && lpNode != 0; lpNode = mUsedNodes.GetNext(lpNode))
-        {
-            HeapEntry* lpEntry = lpNode->GetData();
-            if (lpEntry->IsFree() && lpEntry->GetSize() >= luSize &&
-                (lpBest == 0 || (lpBest->GetData()->GetSize() - luSize) > (lpEntry->GetSize() - luSize)))
-                lpBest = lpNode;
-        }
-        return lpBest;
-    }
-
-
-    // The free block (>= luSize) that CONTAINS lpAddress, walking forward from lpStartNode and
-    // wrapping once through the head -- the FindFreeNodeFromTop walk with an extra containment
-    // test. This is the policy an addressed allocation uses: the caller has already decided which
-    // byte offset the block must land at.
-    Heap::HeapEntryNode* Heap::FindFreeNodeContainingAddress(HeapEntryNode* lpStartNode, u32 luSize, void* lpAddress)
-    {
-        char* lpcAddress = static_cast<char*>(lpAddress);
-
-        for (HeapEntryNode* lpNode = lpStartNode; lpNode != 0; lpNode = mUsedNodes.GetNext(lpNode))
-            if (lpNode->GetData()->IsFree() && lpNode->GetData()->GetSize() >= luSize
-                && lpNode->GetData()->Contains(lpcAddress))
-                return lpNode;
-        for (HeapEntryNode* lpNode = mUsedNodes.GetHead(); lpNode != lpStartNode && lpNode != 0; lpNode = mUsedNodes.GetNext(lpNode))
-            if (lpNode->GetData()->IsFree() && lpNode->GetData()->GetSize() >= luSize
-                && lpNode->GetData()->Contains(lpcAddress))
-                return lpNode;
-        return 0;
-    }
-
-
     // 0x828F4F80 - free the block at node luNodeIndex, coalescing with a free lower-address
     // neighbour (extend backward) and/or a free higher-address neighbour (extend forward).
     void Heap::Free(u16 luNodeIndex)
     {
-        HeapEntryNode* lpNode  = &mpNodes[luNodeIndex];
-        HeapEntry*     lpEntry = lpNode->GetData();
-        CGS_ASSERT_AT(lpEntry->IsAllocated(), "lpNode->GetData()->IsAllocated()", CGS_ARTIST_RESOURCE_HEAP_FILE, 531);                                       // :531
-        CGS_ASSERT_AT(reinterpret_cast<uintptr_t>(lpEntry->GetOwner()) != 0xFFFFFFFFu, "reinterpret_cast<uintptr_t>(lpNode->GetData()->GetOwner()) != 0xFFFFFFFF", CGS_ARTIST_RESOURCE_HEAP_FILE, 532);   // :532
+        HeapEntryNode* lpNode = &mpNodes[luNodeIndex];
+        CGS_ASSERT_AT(lpNode->GetData()->IsAllocated(), "lpNode->GetData()->IsAllocated()", CGS_ARTIST_RESOURCE_HEAP_FILE, 531);
+        CGS_ASSERT_AT(reinterpret_cast<uintptr_t>(lpNode->GetData()->GetOwner()) != 0xFFFFFFFFu, "reinterpret_cast<uintptr_t>(lpNode->GetData()->GetOwner()) != 0xFFFFFFFF", CGS_ARTIST_RESOURCE_HEAP_FILE, 532);
 
-        const u32 luFreedSize = lpEntry->GetSize();
-        lpEntry->SetAllocated(false);
+        s32 liSize = lpNode->GetData()->GetSize();
+        lpNode->GetData()->SetAllocated(false);
 
-        HeapEntryNode* lpPrev = mUsedNodes.GetPrev(lpNode);
-        if (lpPrev != 0 && lpPrev->GetData()->IsFree())
+        // Coalesce with a free block on either side.
+        HeapEntryNode* lpPrevNode = mUsedNodes.GetPrev(lpNode);
+        if (lpPrevNode && lpPrevNode->GetData()->IsFree())
         {
-            lpEntry->SetAddress(lpEntry->GetAddress() - lpPrev->GetData()->GetSize());
-            lpEntry->SetSize(lpPrev->GetData()->GetSize() + lpEntry->GetSize());
-            mUsedNodes.RemoveNode(lpPrev);
-            RemoveNode(lpPrev);
+            lpNode->GetData()->SetAddress(lpNode->GetData()->GetAddress() - lpPrevNode->GetData()->GetSize());
+            lpNode->GetData()->SetSize(lpPrevNode->GetData()->GetSize() + lpNode->GetData()->GetSize());
+            mUsedNodes.RemoveNode(lpPrevNode);
+            RemoveNode(lpPrevNode);
         }
 
-        HeapEntryNode* lpNext = mUsedNodes.GetNext(lpNode);
-        if (lpNext != 0 && lpNext->GetData()->IsFree())
+        HeapEntryNode* lpNextNode = mUsedNodes.GetNext(lpNode);
+        if (lpNextNode && lpNextNode->GetData()->IsFree())
         {
-            lpEntry->SetSize(lpNext->GetData()->GetSize() + lpEntry->GetSize());
-            mUsedNodes.RemoveNode(lpNext);
-            RemoveNode(lpNext);
+            lpNode->GetData()->SetSize(lpNextNode->GetData()->GetSize() + lpNode->GetData()->GetSize());
+            mUsedNodes.RemoveNode(lpNextNode);
+            RemoveNode(lpNextNode);
         }
 
-        muAmountFree += luFreedSize;
-        if (lpEntry->GetSize() > muLargestFree)
-            muLargestFree = lpEntry->GetSize();
+        muAmountFree += liSize;
+        if (lpNode->GetData()->GetSize() > muLargestFree)
+            muLargestFree = lpNode->GetData()->GetSize();
     }
 
 
