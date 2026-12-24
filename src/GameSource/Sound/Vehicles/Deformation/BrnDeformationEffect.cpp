@@ -17,8 +17,9 @@
 #include "GameShared/GameClasses/Sound/Playback/CgsSubmixVoice.h" // K_DefaultSendName
 #include "GameSource/Sound/Module/LogicModule/BrnSoundLogicModule.h"
 #include "GameSource/Physics/DeformationManager/SharedIO/BrnDeformationState.h"
-#include <cmath>
-#include <vectorintrinsics.h>
+#include "GameSource/Sound/BrnAutoGenAemsParameterIndexes.h"
+#include "GameSource/Sound/BrnAutoGenAemsSendIndexes.h"
+#include "GameSource/Sound/Module/LogicModule/BrnLogicConstants.h"   // K_ReverbSendName
 #include "GameShared/GameClasses/Development/CgsStrStream.h"
 
 // ARTIST compiled this file through the GameSource unity file; its asserts carry this path.
@@ -32,6 +33,8 @@ namespace Deformation
 {
 // DecFIGS BrnDeformationEffect.cpp:31 / ARTIST82FFB8AC.
 s32 KI_DEBUG_SPEW_DEFORM_INFO = 0;
+f32 KF_DEFORMATION_FADE_OUT_TIME = 1000.0f;        // 0x82F2CD58
+f32 KF_DEFORMATION_THRESHOLD_FOR_SKEW = 700.0f;    // 0x82F2CD5C
 
 // ---------------------------------------------------------------------------
 // DeformationEffect::DeformationEffect()  @ 0x826CF6C0
@@ -158,40 +161,30 @@ void DeformationEffect::AttachController(CgsSound::Logic::EffectBase* apControll
     }
 }
 
+// DWARF BrnDeformationEffect.cpp, locals K_AEMS_CLASS :171, K_AEMS_SLOT :172, K_PATCH_NAME :173, lParams :182. ARTIST 0x826F37E8.
 bool DeformationEffect::Attach()
 {
-    // ARTIST @ 0x826F37E8.  The base Attach sequence is inlined in the original.
     CgsSound::Logic::EffectBase::Attach();
 
-    mFadeOut.mfElapsedTime = 0.0f;
-    mFadeOut.mfLength = 0.01f;
-    mFadeOut.mfStart = 1.0f;
-    mFadeOut.mfFinish = 1.0f;
-    mFadeOut.meCurveTypes = CgsSound::Utils::Curve::E_LINEAR;
-    mFadeOut.mfCurrentValue = 1.0f;
-    mFadeOut.mbComplete = false;
+    static const CgsSound::Playback::Name K_AEMS_CLASS("AEMS_crumple");
+    static const CgsSound::Playback::Name K_AEMS_SLOT("AEMS_Slot");
+    static const CgsSound::Playback::Name K_PATCH_NAME("CrumplePatchBank.abi");
+
+    mFadeOut.Initialize(1.0f, 1.0f, 0.0f, CgsSound::Utils::Curve::E_LINEAR);
     mfAemsIntensity = 0.0f;
 
-    const CgsSound::Logic::VoiceWrapper::E_UPDATE_STAGE leStage =
-        mPatchVoice.GetUpdateStage();
-    if (leStage == CgsSound::Logic::VoiceWrapper::E_UPDATE_STAGE_IDLE ||
-        leStage == CgsSound::Logic::VoiceWrapper::E_UPDATE_STAGE_FINISHED)
+    if (!mPatchVoice.IsAlive())
     {
         CgsSound::Logic::VoiceWrapper::CreateParams lParams;
         lParams.mpLogicModule = GetLogicModule();
-        lParams.mFactoryName = static_cast<u32>(
-            CgsSound::Playback::AemsFactory::SK_NAME.GetValue());
-        lParams.mVoiceSpecName = static_cast<u32>(
-            CgsSound::Playback::Name::MakeHash("AEMS_crumple"));
-        lParams.mContentSpecName = static_cast<u32>(
-            CgsSound::Playback::Name::MakeHash("CrumplePatchBank.abi"));
-        lParams.mSlotName = static_cast<u32>(
-            CgsSound::Playback::Name::MakeHash("AEMS_Slot"));
-        lParams.mSendName = static_cast<u32>(
-            CgsSound::Playback::K_DefaultSendName.GetValue());
+        lParams.mpOnPostInit = 0;
+        lParams.mFactoryName = static_cast<u32>(CgsSound::Playback::AemsFactory::SK_NAME.GetValue());
+        lParams.mVoiceSpecName = static_cast<u32>(K_AEMS_CLASS.GetValue());
+        lParams.mContentSpecName = static_cast<u32>(K_PATCH_NAME.GetValue());
+        lParams.mSlotName = static_cast<u32>(K_AEMS_SLOT.GetValue());
+        lParams.mSendName = static_cast<u32>(CgsSound::Playback::K_DefaultSendName.GetValue());    // 0x8300A6E0
         lParams.mSubMixVoiceID = 1;
-        lParams.mReverbSendName = static_cast<u32>(
-            CgsSound::Playback::Name::MakeHash("ReverbSend"));
+        lParams.mReverbSendName = static_cast<u32>(BrnSound::Logic::K_ReverbSendName.GetValue());  // 0x83008170
         lParams.mReverbSubMixVoiceID = 2;
         lParams.miSendIndex = 0;
         mPatchVoice.Create(lParams);
@@ -199,130 +192,137 @@ bool DeformationEffect::Attach()
     }
 
     mfTimeDeforming = 0.0f;
-    mDeformAmount.Flush(0.0f);
+    mDeformAmount = 0.0f;
     mDeformDeltaAverage.Flush(0.0f);
     mDeformIntensityLagged.Flush(0.0f);
-    mbDeforming.Flush(false);
     return true;
 }
 
-// ARTIST826B55F8: the original VMX three-component dot product.
-static f32 DeformationDisplacementSquared(const Vector3& lDisplacement)
+// DWARF BrnDeformationEffect.cpp:226, locals lFrame :237, lpInput :240, lfVolume :243, lfPitch :244, lfAzimuth :245,
+// lfIntensity :246, lbIsDeforming :249, lDeformationInterface :257, lpCarState :262, lfTotalMax :275, luCount :277, i :278,
+// lpSensor :280, lfTotal :282, lfDelta :289, lfAverageDelta :300, KF_AEMS_INTENSITY_SCALE :334, KF_DOWN_CHANGE :347.
+// ARTIST 0x826B53B0 adds the replay serialiser: the intensity is recorded, and taken from the recording on playback.
+void DeformationEffect::UpdateParams(f32 lfTimeStep)
 {
-    const __vector4 lvDisplacement = __lvx(&lDisplacement, 0);
-    return __vmsum3fp(lvDisplacement, lvDisplacement).x;
-}
+    const BrnSound::Logic::FrameInformation& lFrame = GetBrnLogicModule()->GetFrameInformation();
+    BrnSound::Module::Io::LogicInputBuffer* lpInput = GetBrnLogicModule()->GetBrnInputStructure();
+    BrnReplays::SoundSerialiser& lrSerialiser = GetBrnLogicModule()->GetSoundSerialiser();
 
-void DeformationEffect::UpdateParams(f32 afTimeStep)
-{
-    BrnSound::Module::SoundLogicModule* lpModule = static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule());
-    const BrnSound::Module::Io::LogicInputBuffer* lpInput = lpModule->GetBrnInputStructure();
-    const BrnSound::Logic::FrameInformation& lFrame = lpModule->GetFrameInformation();
-    const f32 lfVolume = GetMixerOutputValue(0, Nicotine::DMixIO::DMX_VOL);
-    const f32 lfPitch = GetMixerOutputValue(2, Nicotine::DMixIO::DMX_PITCH);
-    const f32 lfAzimuth = GetMixerOutputValue(1, Nicotine::DMixIO::DMX_AZIM);
+    f32 lfVolume = GetMixerOutputValue(0, Nicotine::DMixIO::DMX_VOL);
+    f32 lfPitch = GetMixerOutputValue(2, Nicotine::DMixIO::DMX_PITCH);
+    f32 lfAzimuth = GetMixerOutputValue(1, Nicotine::DMixIO::DMX_AZIM);
+    f32 lfIntensity;
 
-    // ARTIST 826B5508..5854, live simulation branch. SoundLogicModule's replay
-    // serialiser binding (826B54D0..5504 / 5858..587C) remains unhomed.
-    mbDeforming.Update(lFrame.meFatality.GetCurrent() != BrnSound::Logic::E_FATAL_OFF &&
-        lFrame.meImpactTime.GetCurrent() == AttribSys::Enums::eImpactTime::VSlow);
-    if (mbDeforming.GetCurrent())
+    if (lrSerialiser.IsPlaying())
     {
-        const BrnPhysics::Deformation::DeformationState* lpDeformation = lpInput->GetDeformationInterface().mpDeformationState;
-        if (lpDeformation != 0)
+        lfIntensity = lrSerialiser.GetStaticLayout()->mfA24;
+    }
+    else
+    {
+        bool lbIsDeforming = lFrame.meFatality.GetCurrent() != BrnSound::Logic::E_FATAL_OFF &&
+                             lFrame.meImpactTime.GetCurrent() == AttribSys::Enums::eImpactTime::VSlow;   // :249
+        mbDeforming = lbIsDeforming;
+        if (mbDeforming.GetCurrent())                                                       // :254
         {
-            const BrnPhysics::Deformation::CarState* lpCar = lpDeformation->GetCarStateF(
-                static_cast<u32>(mpPhysicsControl->GetRawPhysicsData()->mEntityId));
-            if (lpCar != 0)
+            const BrnSound::Module::Io::RootInputBuffer::DeformationInterface& lDeformationInterface =
+                lpInput->GetDeformationInterface();                                         // :257
+            if (lDeformationInterface.mpDeformationState != 0)                              // :260
             {
-                const bool lbRising = !mbDeforming.GetPrevious();
-                if (lbRising)
+                const BrnPhysics::Deformation::CarState* lpCarState =                       // :262
+                    lDeformationInterface.mpDeformationState->GetCarStateF(
+                        static_cast<u32>(mpPhysicsControl->GetRawPhysicsData()->mEntityId));
+                if (lpCarState != 0)                                                        // :266
                 {
-                    mFadeOut.Initialize(1.0f, 1.0f, 10.0f, CgsSound::Utils::Curve::E_LINEAR);
-                    mDeformIntensityLagged.Update(0.0f);
+                    if (mbDeforming.HasChangedTo(true))
+                    {
+                        mFadeOut.Initialize(1.0f, 1.0f, 0.0f, CgsSound::Utils::Curve::E_LINEAR);   // :271
+                        mDeformIntensityLagged = 0.0f;
+                    }
+
+                    f32 lfTotalMax = 0.0f;
+                    u32 luCount = lpCarState->mu8NumSensors;                                // :277
+                    for (u32 i = 0; i < luCount; ++i)
+                    {
+                        const BrnPhysics::Deformation::CarSensorState* lpSensor = lpCarState->GetSensor(static_cast<u8>(i));
+                        f32 lfTotal = rw::math::vpu::MagnitudeSquared(lpSensor->mDisplacement);   // :282
+                        lfTotalMax = rw::math::fpu::Max(lfTotalMax, lfTotal);
+                    }
+                    mDeformAmount = lfTotalMax;
+
+                    f32 lfDelta = mDeformAmount.GetDelta();                                 // :289
+                    if (mbDeforming.HasChangedFrom(false))
+                        lfDelta = 0.0f;
+                    mDeformDeltaAverage.Record(lfDelta);                                    // :297
+
+                    f32 lfAverageDelta = mDeformDeltaAverage.GetAverage();                  // :300
+                    if (lfAverageDelta > mFadeOut.GetValueFloat() * mDeformIntensityLagged)   // :302
+                    {
+                        mDeformIntensityLagged = lfAverageDelta;
+                        mFadeOut.Initialize(1.0f, 0.0f, KF_DEFORMATION_FADE_OUT_TIME, CgsSound::Utils::Curve::E_LINEAR);   // :306
+                    }
+                    else
+                    {
+                        mFadeOut.Update(lfTimeStep);                                        // :311
+                    }
+                    mfTimeDeforming += lfTimeStep;                                          // :315
                 }
-                f32 lfMaximum = 0.0f;
-                for (u32 i = 0; i < lpCar->mu8NumSensors; ++i)
-                {
-                    const f32 lfSquared =
-                        DeformationDisplacementSquared(lpCar->GetSensor(static_cast<u8>(i))->mDisplacement);
-                    lfMaximum = (lfMaximum - lfSquared >= 0.0f) ? lfMaximum : lfSquared;
-                }
-                mDeformAmount.Update(lfMaximum);
-                mDeformDeltaAverage.Record(lbRising ? 0.0f :
-                    lfMaximum - mDeformAmount.GetPrevious());
-                const f32 lfAverage = mDeformDeltaAverage.GetAverage();
-                // 826B5680 ble -> 56E0, including unordered; peak arm 5684.
-                if (lfAverage > mFadeOut.GetValueFloat() * mDeformIntensityLagged.GetCurrent())
-                {
-                    mDeformIntensityLagged.Update(lfAverage);
-                    mFadeOut.Initialize(1.0f, 0.0f, 1000.0f, CgsSound::Utils::Curve::E_LINEAR);
-                }
-                else
-                    mFadeOut.Update(afTimeStep);
-                mfTimeDeforming += afTimeStep;
             }
         }
+        else
+        {
+            if (mbDeforming.HasChangedTo(false))
+                mFadeOut.Initialize(mFadeOut.GetValueFloat(), 0.0f, KF_DEFORMATION_FADE_OUT_TIME,
+                                    CgsSound::Utils::Curve::E_LINEAR);                      // :323
+            mFadeOut.Update(lfTimeStep);                                                    // :326
+            mfTimeDeforming = 0.0f;
+            mDeformAmount = 0.0f;                                                           // :328
+            mDeformDeltaAverage.Flush(0.0f);                                                // :330
+        }
+
+        static f32 KF_AEMS_INTENSITY_SCALE = 655340.0f;                                     // :334, 0x82F2FD0C
+        f32 lfIntensityLagged = mFadeOut.GetValueFloat() * mDeformIntensityLagged;          // :336
+        lfIntensity = rw::math::fpu::Clamp(lfIntensityLagged * KF_AEMS_INTENSITY_SCALE, 0.0f, 32767.0f);   // :340
+        if (mfAemsIntensity < KF_DEFORMATION_THRESHOLD_FOR_SKEW && lfIntensity < KF_DEFORMATION_THRESHOLD_FOR_SKEW)   // :343
+        {
+            f32 KF_DOWN_CHANGE = 500.0f;                                                    // :347, 0x820AA508
+            mfAemsIntensity =                                                               // :348
+                (lfIntensity - mfAemsIntensity > 32000.0f) ? mfAemsIntensity + 32000.0f     // 0x820B1C10
+                : (mfAemsIntensity - lfIntensity > KF_DOWN_CHANGE * lfTimeStep) ? mfAemsIntensity - KF_DOWN_CHANGE * lfTimeStep
+                : lfIntensity;
+        }
+        else
+        {
+            mfAemsIntensity = lfIntensity;
+        }
+
+        if (lrSerialiser.IsRecording())
+            lrSerialiser.GetStaticLayout()->mfA24 = lfIntensity;
+
+        if (KI_DEBUG_SPEW_DEFORM_INFO != 0)                                                 // :357
+        {
+            BrnSound::Debug::DebugComponent::mLogCombined
+                << "[Deform] " << "[" << mfRunningTime << "]"
+                << "DeformAmmount: " << static_cast<f32>(mDeformAmount) << "\t"
+                << "DeformDelta: " << mDeformAmount.GetDelta() << "\t"
+                << "DeformDeltaAverage: " << mDeformDeltaAverage.GetAverage() << "\t"
+                << "IntensityLagged: " << static_cast<f32>(mDeformIntensityLagged) << "\t"
+                << "AEMS-Intensity: " << lfIntensity << "\t"
+                << "Volume: " << lfVolume << "\t"
+                << "Pitch: " << lfPitch << "\t"
+                << "Time: " << mfTimeDeforming << "\t"
+                << "Time-Step: " << lfTimeStep << "\t"
+                << "\n";
+        }
     }
-    else
-    {
-        if (mbDeforming.GetPrevious())
-            mFadeOut.Initialize(mFadeOut.GetValueFloat(), 0.0f, 1000.0f,
-                CgsSound::Utils::Curve::E_LINEAR);
-        mFadeOut.Update(afTimeStep);
-        mfTimeDeforming = 0.0f;
-        mDeformAmount.Update(0.0f);
-        mDeformDeltaAverage.Flush(0.0f);
-    }
 
-    // Constants: 82F2FD0C=655340, 82F2CD58=1000ms, 82F2CD5C=700.
-    // 826B57C4/E0 are separate fmuls; E8/F4 are fsel (NaN selects 32767).
-    const f32 lfFaded = mFadeOut.GetValueFloat() * mDeformIntensityLagged.GetCurrent();
-    f32 lfTarget = lfFaded * 655340.0f;
-    lfTarget = (-lfTarget >= 0.0f) ? 0.0f : lfTarget;
-    lfTarget = (32767.0f - lfTarget >= 0.0f) ? lfTarget : 32767.0f;
-    // 57F8/5800 bge -> 5854, including unordered; smoothing arm 5804.
-    if (!(mfAemsIntensity < 700.0f) || !(lfTarget < 700.0f))
-        mfAemsIntensity = lfTarget;
-    else if (lfTarget - mfAemsIntensity > 32000.0f)
-        mfAemsIntensity += 32000.0f;
-    else if (mfAemsIntensity - lfTarget > afTimeStep * 500.0f)
-        mfAemsIntensity -= afTimeStep * 500.0f;
-    else
-        mfAemsIntensity = lfTarget;
-
-    static const u32 luIntensity = static_cast<u32>(
-        CgsSound::Playback::Name::MakeHash("AEMS_intensity"));
-    static const u32 luVolume = static_cast<u32>(
-        CgsSound::Playback::Name::MakeHash("AEMS_volume"));
-    static const u32 luPitch = static_cast<u32>(
-        CgsSound::Playback::Name::MakeHash("AEMS_pitch"));
-    static const u32 luAzimuth = static_cast<u32>(
-        CgsSound::Playback::Name::MakeHash("AEMS_azimuth"));
-    static const u32 luSend01 = static_cast<u32>(
-        CgsSound::Playback::Name::MakeHash("Send01"));
-    static const u32 luReverbSend = static_cast<u32>(
-        CgsSound::Playback::Name::MakeHash("ReverbSend"));
-
-    // ARTIST826B5894..5B88: original live-simulation debug output. Keep its
-    // historical label spelling and send the same current/previous samples.
-    if (KI_DEBUG_SPEW_DEFORM_INFO)
-        BrnSound::Debug::DebugComponent::mLogCombined << "[Deform] [" << mfRunningTime
-            << "]DeformAmmount: " << mDeformAmount.GetCurrent() << "\tDeformDelta: "
-            << (mDeformAmount.GetCurrent() - mDeformAmount.GetPrevious())
-            << "\tDeformDeltaAverage: " << mDeformDeltaAverage.GetAverage()
-            << "\tIntensityLagged: " << mDeformIntensityLagged.GetCurrent()
-            << "\tAEMS-Intensity: " << lfTarget << "\tVolume: " << lfVolume
-            << "\tPitch: " << lfPitch << "\tTime: " << mfTimeDeforming
-            << "\tTime-Step: " << afTimeStep << "\t\n";
-
-    // 826B5BAC passes f31 (target), not the smoothed cache at this+0x60.
-    mPatchVoice.SetParameter(2, lfTarget, &luIntensity);
-    mPatchVoice.SetParameter(0, lfVolume, &luVolume);
-    mPatchVoice.SetParameter(3, lfAzimuth, &luAzimuth);
-    mPatchVoice.SetParameter(1, lfPitch, &luPitch);
-    mPatchVoice.SetGain(0, 1.0f, &luSend01);
-    mPatchVoice.SetGain(1, 0.0f, &luReverbSend);
+    using namespace BrnSound::ParameterIndexes::AEMS_crumple;
+    using namespace BrnSound::SendIndexes::AEMS_crumple;
+    mPatchVoice.SetParameter(2, lfIntensity, gaAEMS_crumpleParameterNames[2]);
+    mPatchVoice.SetParameter(0, lfVolume, gaAEMS_crumpleParameterNames[0]);
+    mPatchVoice.SetParameter(3, lfAzimuth, gaAEMS_crumpleParameterNames[3]);
+    mPatchVoice.SetParameter(1, lfPitch, gaAEMS_crumpleParameterNames[1]);
+    mPatchVoice.SetGain(0, 1.0f, gaAEMS_crumpleSendNames[0]);
+    mPatchVoice.SetGain(1, 0.0f, gaAEMS_crumpleSendNames[1]);
 }
 
 void DeformationEffect::ProcessUpdate()

@@ -95,16 +95,12 @@ WheelControl::WheelControl()
     , mpPhysicsControl(0)
     , mpShiftControl(0)
     , mpEngineControl(0)
-    , mpRight3dControl(0)
-    , mpLeft3dControl(0)
     , meInAirRevState(E_IN_AIR_REV_STATE_NONE)
     , mIsOnGround(false)
     , mfAudioRPM(0.0f)
     , mfRPMDueToDrift(0.0f)
     , mfDriftingRPMFactor(0.0f)
     , mfDriftingShiftOccured(0.0f)
-    , mbPerformedDriftShift(false)
-    , mbIsDriftUpShift(false)
     , mfRPMDueToPeel(0.0f)
     , mfPeelingRPMFactor(0.0f)
     , mPeelOscillator()
@@ -115,6 +111,11 @@ WheelControl::WheelControl()
     , mfTimeInAir(0.0f)
     , mfTimeSinceLanding(0.0f)
 {
+    // ARTIST 0x826CFE1C..0x826CFED4 stores the tuning in this order.
+    mWheelAttribs.mBrakeSlow.X() = 0.1f;
+    mWheelAttribs.mBrakeSlow.Y() = 0.5f;
+    mWheelAttribs.mBrakeFast.X() = 0.1f;
+    mWheelAttribs.mBrakeFast.Y() = 0.5f;
     mWheelAttribs.mPeelSlow.X() = 0.2f;
     mWheelAttribs.mPeelSlow.Y() = 4.0f;
     mWheelAttribs.mPeelFast.X() = 0.2f;
@@ -123,16 +124,13 @@ WheelControl::WheelControl()
     mWheelAttribs.mLateralSlow.Y() = 7.0f;
     mWheelAttribs.mLateralFast.X() = 2.5f;
     mWheelAttribs.mLateralFast.Y() = 13.0f;
-    mWheelAttribs.mBrakeSlow.X() = 0.1f;
-    mWheelAttribs.mBrakeSlow.Y() = 0.5f;
-    mWheelAttribs.mBrakeFast.X() = 0.1f;
-    mWheelAttribs.mBrakeFast.Y() = 0.5f;
-    mWheelAttribs.mafSideRightLateralMultipler[0] = 0.8f;
-    mWheelAttribs.mafSideRightLateralMultipler[1] = 1.1f;
+    mWheelAttribs.mfSlowFastThreshold = 35.0f;
     mWheelAttribs.mafSideLeftLateralMultipler[0] = 1.2f;
     mWheelAttribs.mafSideLeftLateralMultipler[1] = 0.95f;
-    mWheelAttribs.mfSlowFastThreshold = 35.0f;
+    mWheelAttribs.mafSideRightLateralMultipler[0] = 0.8f;
+    mWheelAttribs.mafSideRightLateralMultipler[1] = 1.1f;
     mRandomGenerator.Construct();
+    mbPerformedDriftShift = false;                                                          // 0x826D0088
 }
 
 WheelControl::~WheelControl()
@@ -393,20 +391,18 @@ void WheelControl::UpdateDriftingRPM()
     if (mpPhysicsControl->GetPhysicsData().mGear.GetCurrent() >= 4)
     {
         lfPhysicRPM = mfDriftingRPMFactor * lfOriginalPhysicsRPM;
-        if (mfDriftingRPMFactor < KF_DRIFT_RPM_SHIFT_FACTOR)
+        // ARTIST 0x826B7494 / 0x826B74C0 / 0x826B74D4: any failed test goes on to the up-shift test.
+        if (mfDriftingRPMFactor < KF_DRIFT_RPM_SHIFT_FACTOR && !mpShiftControl->IsActive() && mfDriftingShiftOccured < 0.0f)
         {
-            if (!mpShiftControl->IsActive() && mfDriftingShiftOccured < 0.0f)
+            mbIsDriftUpShift = false;
+            mpShiftControl->BeginDownShift(this);
+            mbPerformedDriftShift = true;
+            mfDriftingShiftOccured = KF_DRIFT_TIME_BETWEEN_SHIFTS;
+            if ((::KI_DEBUG_PRINT_ENGINE_INFO != 0 && GetStateId() == 1) ||
+                (GetStateId() == 2 && GetInstanceId() == KI_DEBUG_PRINT_CLOSEST_AI_STATES_IDX))
             {
-                mbIsDriftUpShift = false;
-                mpShiftControl->BeginDownShift(this);
-                mbPerformedDriftShift = true;
-                mfDriftingShiftOccured = KF_DRIFT_TIME_BETWEEN_SHIFTS;
-                if ((::KI_DEBUG_PRINT_ENGINE_INFO != 0 && GetStateId() == 1) ||
-                    (GetStateId() == 2 && GetInstanceId() == KI_DEBUG_PRINT_CLOSEST_AI_STATES_IDX))
-                {
-                    BrnSound::Debug::DebugComponent::mLogCombined
-                        << "<-------------Drift Shift Down----------------->\n";
-                }
+                BrnSound::Debug::DebugComponent::mLogCombined
+                    << "<-------------Drift Shift Down----------------->\n";
             }
         }
         else if (mfDriftingRPMFactor > KF_DRIFT_RPM_UP_SHIFT_FACTOR && mbPerformedDriftShift)

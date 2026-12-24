@@ -18,7 +18,13 @@
 #include "SDKs/EATech/include/Nicotine/DMixIO.hpp"
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/AttributeKey.h"
 
-#include <algorithm>
+#include "GameSource/Sound/Module/LogicModule/BrnSoundLogicModule.h"
+#include "GameSource/Sound/Vehicles/BrnVehicleContentNames.h"   // K_SURFACES_BANK_NAME
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"     // CGS_ASSERT_STREAM_AT
+#include "rw/math/vpu/vector4_operation.h"                       // IsZero
+
+// ARTIST 0x820B7428: the assert file (__FILE__) of this unity member.
+#define CGS_ARTIST_BRNROADNOISE_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Vehicles/Wheels/BrnRoadNoise.cpp"
 
 // =============================================================================
 // BrnSound::Vehicles::Wheels::RoadnoiseEffect -- out-of-line bodies.
@@ -38,23 +44,8 @@ namespace Vehicles
 namespace Wheels
 {
 
+static const rw::RGBA K_SURFACE_TYPE_DRAW_COLOUR(160, 255, 0, 255);   // DWARF BrnRoadNoise.cpp:40, ARTIST 0x82F2F770
 bool KB_SURFACE_TYPE_DRAW = false; // byte_82FFB8BD
-
-namespace
-{
-Attrib::Gen::audiosurface GetAudioSurface(const Attrib::Gen::surfacelist& arSurfaceList,
-                                          u8 auSurface)
-{
-    const void* lpSurfaceRefData = arSurfaceList.Surfaces(auSurface);
-    if (!lpSurfaceRefData)
-        lpSurfaceRefData = Attrib::DefaultDataArea(sizeof(Attrib::RefSpec));
-
-    const Attrib::RefSpec& lrSurfaceRef =
-        *static_cast<const Attrib::RefSpec*>(lpSurfaceRefData);
-    const Attrib::Gen::surface lSurface(lrSurfaceRef);
-    return Attrib::Gen::audiosurface(lSurface.AudioSurface());
-}
-}
 
 // ---------------------------------------------------------------------------
 // RoadnoiseEffect::RoadnoiseEffect  @ 0x826E56C0   (DWARF BrnRoadNoise.h:189)
@@ -193,155 +184,159 @@ void RoadnoiseEffect::AttachController(CgsSound::Logic::EffectBase* apController
     }
 }
 
+// DWARF BrnRoadNoise.cpp:374, locals lpPlayerStateManager :381, lSampleSurface :391, lSampleColour :392, lParams :399, lCnt :418.
 bool RoadnoiseEffect::Attach()
 {
-    if (!CgsSound::Logic::EffectBase::Attach())
+    if (!CgsSound::Logic::EffectBase::Attach())                                             // :376
         return false;
 
-    mSurfaceList.ChangeWithDefault(BrnWorld::K_SURFACE_LIST_KEY);
+    CgsSound::Logic::StateManager* lpPlayerStateManager =
+        static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule())->GetEnvironment().GetStateManager(1);   // :381
 
-    const CgsSound::Logic::Content* lpSurfaceContent = 0;   // const: GetContent is const (DWARF CgsStateManager.h:247); CreateParams::mpContent is const Content* (DWARF CgsVoice.h:385)
-    if (GetStateBase() && GetStateBase()->GetStateManager())
+    mSurfaceList.ChangeWithDefault(BrnWorld::K_SURFACE_LIST_KEY);                           // :387
     {
-        const CgsSound::Playback::Name lContentName("surface_patch_bank.abi");
-        lpSurfaceContent = GetStateBase()->GetStateManager()->GetContent(lContentName);
+        // The generated accessor returns the default area for a missing element (ARTIST 0x826F4A04..0x826F4A10).
+        const void* lpSampleRef = mSurfaceList.Surfaces(1);
+        if (lpSampleRef == 0)
+            lpSampleRef = Attrib::DefaultDataArea(sizeof(Attrib::RefSpec));
+        Attrib::Gen::surface lSampleSurface(
+            const_cast<Attrib::Collection*>(static_cast<const Attrib::RefSpec*>(lpSampleRef)->GetCollection()), 0);   // :391
+        rw::math::vpu::Vector4 lSampleColour = lSampleSurface.DebugRenderColor();           // :392
+        CGS_ASSERT_STREAM_AT(!rw::math::vpu::IsZero(lSampleColour), "Surface list appears to be corrupt",
+                             CGS_ARTIST_BRNROADNOISE_CPP_FILE, 393);
     }
-    CGS_ASSERT(lpSurfaceContent != 0,
-               "lpPlayerStateManager->GetContent( K_SURFACES_BANK_NAME )");
 
-    CgsSound::Logic::VoiceWrapper::CreateParams lParams;
-    lParams.mpLogicModule = GetLogicModule();
+    CgsSound::Logic::VoiceWrapper::CreateParams lParams;                                    // :399
+    lParams.mpLogicModule = GetLogicModule();                                               // :400
     lParams.mFactoryName =
-        static_cast<u32>(CgsSound::Playback::AemsFactory::SK_NAME.GetValue());
+        static_cast<u32>(CgsSound::Playback::AemsFactory::SK_NAME.GetValue());              // :402
     lParams.mVoiceSpecName =
-        static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_surface_class"));
-    lParams.mpContent = lpSurfaceContent;
-    lParams.mSlotName =
-        static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_Slot"));
-    lParams.mSendName = static_cast<u32>(BrnSound::SendIndexes::AEMS_surface_class::gaAEMS_surface_classSendNames[0].GetValue());
-    lParams.mSubMixVoiceID = 1;
-    lParams.mReverbSendName = static_cast<u32>(BrnSound::Logic::K_ReverbSendName.GetValue());  // 0x83008170
-    lParams.mReverbSubMixVoiceID = 2;
-    lParams.miSendIndex = 0;
+        static_cast<u32>(CgsSound::Playback::Name("AEMS_surface_class").GetValue());        // :403
+    CGS_ASSERT_AT(lpPlayerStateManager->GetContent(K_SURFACES_BANK_NAME),
+                  "lpPlayerStateManager->GetContent( K_SURFACES_BANK_NAME )", CGS_ARTIST_BRNROADNOISE_CPP_FILE, 405);
+    lParams.mContentSpecName = 0;                                                           // :407
+    lParams.mpContent = lpPlayerStateManager->GetContent(K_SURFACES_BANK_NAME);             // :408
+    lParams.mSlotName = static_cast<u32>(CgsSound::Playback::Name("AEMS_Slot").GetValue()); // :409
+    lParams.mSendName = static_cast<u32>(CgsSound::Playback::Name("Send01").GetValue());    // :411
+    lParams.miSendIndex = 0;                                                                // :412
+    lParams.mSubMixVoiceID = 1;                                                             // :413
+    lParams.mReverbSendName = static_cast<u32>(BrnSound::Logic::K_ReverbSendName.GetValue());   // :415, 0x83008170
+    lParams.mReverbSubMixVoiceID = 2;                                                       // :416
 
-    for (s32 liSide = 0; liSide < E_MAX_SIDES; ++liSide)
+    for (s32 lCnt = 0; lCnt < E_MAX_SIDES; ++lCnt)                                          // :418
     {
-        mRoadNoiseVoice[liSide].Create(lParams);
-        mRoadNoiseVoice[liSide].Play(0);
+        mRoadNoiseVoice[lCnt].Create(lParams);
+        mRoadNoiseVoice[lCnt].Play(0);
     }
     return true;
 }
 
-void RoadnoiseEffect::UpdateParams(f32 afTimeStep)
+// DWARF BrnRoadNoise.cpp:143, locals liSideIndex :153, liFrontWheel :156, liBackWheel :157, lWheelSurfaceFront :161,
+// lWheelSurfaceBack :162, lWheelChanging :168, lOntoSurface / lOffOfSurface :170, lSurface / lAudioSurface :177 / :178 and
+// :194 / :195, lCnt :212. ARTIST 0x826E5BB0.
+void RoadnoiseEffect::UpdateParams(f32 lf32TimeStep)
 {
-    SetMixerInputValue(0, 0);
+    SetMixerInputValue(0, 0);                                                               // :151
 
-    if (!mpWheelControl)
-        return;
-
-    for (s32 liSide = 0; liSide < E_MAX_SIDES; ++liSide)
+    for (s32 liSideIndex = 0; liSideIndex < E_MAX_SIDES; ++liSideIndex)                     // :153
     {
-        const s32 liWheelNumber = liSide == E_LEFT_HAND_SIDE ? 0 : 1;
-        const WheelControl::SingleWheelStatus lWheelStatus =
-            mpWheelControl->GetSingleWheelStatus(liWheelNumber);
-        const u8 luCurrentSurface = lWheelStatus.mSurfaceType.GetCurrent();
-        const u8 luPreviousSurface = lWheelStatus.mSurfaceType.GetPrevious();
+        s32 liFrontWheel = (liSideIndex == E_LEFT_HAND_SIDE) ? 0 : 1;                       // :156
+        s32 liBackWheel = (liSideIndex == E_LEFT_HAND_SIDE) ? 2 : 3;                        // :157
+        CgsSound::Utils::DataPoint<u8> lWheelSurfaceFront = mpWheelControl->GetSingleWheelStatus(liFrontWheel).mSurfaceType;
+        CgsSound::Utils::DataPoint<u8> lWheelSurfaceBack = mpWheelControl->GetSingleWheelStatus(liBackWheel).mSurfaceType;
 
-        if (luCurrentSurface != luPreviousSurface)
+        if (lWheelSurfaceFront.HasChanged())                                                // :166
         {
-            const Attrib::Gen::audiosurface lAudioSurface =
-                GetAudioSurface(mSurfaceList, luCurrentSurface);
-            const s32 liRoadnoiseLoop = lAudioSurface.mRoadnoiseLoop();
-            muRoadnoiseLoop[liSide].Update(liRoadnoiseLoop);
-            mpWheelControl->SetRoadnoiseLoop(liRoadnoiseLoop,
-                                             static_cast<u8>(liSide));
-            maLoopEnvelope[liSide].Setup(lAudioSurface.EnvelopeAttackTime(),
-                                         lAudioSurface.EnvelopeDecayTime(),
-                                         lAudioSurface.EnvelopeVolume());
-            mafLoopBaseVolume[liSide] = lAudioSurface.SurfaceLoopVolume();
-
-            // The shipped build constructs the old surface's audiosurface instance
-            // here even though transition one-shots were compiled out. Preserve that
-            // lifetime/resolve side effect and the current-surface latch.
-            const Attrib::Gen::audiosurface lPreviousAudioSurface =
-                GetAudioSurface(mSurfaceList, luPreviousSurface);
-            (void)lPreviousAudioSurface;
-            muSurfaceID[liSide] = luCurrentSurface;
-            SetMixerInputValue(0, 0x7FFF);
+            CgsSound::Utils::DataPoint<u8> lWheelChanging = lWheelSurfaceFront;             // :168
+            u8 lOntoSurface = lWheelChanging.GetCurrent();                                  // :170 (ARTIST 0x826E5C90: no sign extension)
+            u8 lOffOfSurface = lWheelChanging.GetPrevious();
+            {
+                const void* lpSurfaceRef = mSurfaceList.Surfaces(lOntoSurface);
+                if (lpSurfaceRef == 0)
+                    lpSurfaceRef = Attrib::DefaultDataArea(sizeof(Attrib::RefSpec));
+                Attrib::Gen::surface lSurface(*static_cast<const Attrib::RefSpec*>(lpSurfaceRef));   // :177
+                Attrib::Gen::audiosurface lAudioSurface(lSurface.AudioSurface());           // :178
+                mpWheelControl->SetRoadnoiseLoop(muRoadnoiseLoop[liSideIndex] = lAudioSurface.mRoadnoiseLoop(),
+                                                 static_cast<u8>(liSideIndex));             // :180 / :181
+                maLoopEnvelope[liSideIndex].Setup(lAudioSurface.EnvelopeAttackTime(),
+                                                  lAudioSurface.EnvelopeDecayTime(),
+                                                  lAudioSurface.EnvelopeVolume());          // :187
+                mafLoopBaseVolume[liSideIndex] = lAudioSurface.SurfaceLoopVolume();         // :189
+            }
+            {
+                const void* lpSurfaceRef = mSurfaceList.Surfaces(lOffOfSurface);
+                if (lpSurfaceRef == 0)
+                    lpSurfaceRef = Attrib::DefaultDataArea(sizeof(Attrib::RefSpec));
+                Attrib::Gen::surface lSurface(*static_cast<const Attrib::RefSpec*>(lpSurfaceRef));   // :194
+                Attrib::Gen::audiosurface lAudioSurface(lSurface.AudioSurface());           // :195
+            }
+            muSurfaceID[liSideIndex] = lOntoSurface;                       // :201
+            SetMixerInputValue(0, 0x7FFF);                                                  // :203
         }
 
-        mRoadNoiseVoice[liSide].Update();
-        maLoopEnvelope[liSide].mManilla.Update(afTimeStep);
-        maLoopEnvelope[liSide].mVolume.Update(
-            maLoopEnvelope[liSide].mManilla.mfCurrentValue);
+        mRoadNoiseVoice[liSideIndex].Update();                                              // :207
+        maLoopEnvelope[liSideIndex].Update(lf32TimeStep);                                   // :208
     }
 
-    for (s32 liVoice = 0; liVoice < KI_NUMBER_OF_TRANSITION_VOICES; ++liVoice)
-        mTransitionsSounds[liVoice].mTransitionVoice.Update();
+    for (s32 lCnt = 0; lCnt < KI_NUMBER_OF_TRANSITION_VOICES; ++lCnt)                       // :212
+        mTransitionsSounds[lCnt].mTransitionVoice.Update();                                 // :214
 
-    if (KB_SURFACE_TYPE_DRAW)
-        DrawDebug();
+    if (KB_SURFACE_TYPE_DRAW)                                                               // :217
+        DrawDebug();                                                                        // :219
 }
 
-// X360 RoadnoiseEffect::DrawDebug @ 0x8269ADB8. The debug switch reaches this
-// typed DebugRender path from UpdateParams @ 0x826E5BB0: print the two current
-// road-noise loop IDs at (900,50) and (900,80), size 25, color dword_82F2F770.
+// DWARF BrnRoadNoise.cpp:501, locals KI_MAX_DEBUG_STRING_LENGTH :504, lDebugInterface :506, lDebugRender :507, lDrawPos :509,
+// lacBuffer :511, liSide :513. ARTIST 0x8269ADB8.
 void RoadnoiseEffect::DrawDebug() const
 {
+    const s32 KI_MAX_DEBUG_STRING_LENGTH = 16;
     CgsDev::DebugInterface lDebugInterface;
-    CgsDev::DebugRender& lrRender = lDebugInterface.Get2dRender();
-    char lacText[16];
-    f32 lfY = 50.0f; // flt_820AA504
-
+    CgsDev::DebugRender& lDebugRender = lDebugInterface.Get2dRender();
+    // 900.0 at 0x8200D5F8, 50.0 at 0x820AA504, 25.0 at 0x820AA53C, 30.0 at 0x82004F5C.
+    rw::math::vpu::Vector2 lDrawPos(900.0f, 50.0f);
+    char lacBuffer[KI_MAX_DEBUG_STRING_LENGTH];
     for (s32 liSide = 0; liSide < E_MAX_SIDES; ++liSide)
     {
-        CgsCore::SPrintf(lacText, static_cast<u32>(sizeof(lacText)), "%d",
-                         muRoadnoiseLoop[liSide].GetCurrent());
-        lrRender.Draw2DText(lacText, 900.0f, lfY, 25.0f, rw::RGBA(160, 255, 0, 255));
-        lfY += 30.0f; // flt_82004F5C
+        CgsCore::SPrintf(lacBuffer, KI_MAX_DEBUG_STRING_LENGTH, "%d", muRoadnoiseLoop[liSide].GetCurrent());   // :516
+        lDebugRender.Draw2DText(lacBuffer, lDrawPos, 25.0f, K_SURFACE_TYPE_DRAW_COLOUR);    // :517
+        lDrawPos.SetY(lDrawPos.Y() + 30.0f);
     }
 }
 
+// DWARF BrnRoadNoise.cpp:265, locals lfReverbSend :272, lfSilderVolume :275, liSideIndex :277, lfEnvelopeVolume :282,
+// lfBaseVoume :283, lfAz :310, lfVol :311, lfTransitionVol :312. ARTIST 0x826B87D0.
 void RoadnoiseEffect::ProcessUpdate()
 {
-    if (!mpPhysicsControl)
-        return;
+    using namespace BrnSound::ParameterIndexes::AEMS_surface_class;
+    using namespace BrnSound::SendIndexes::AEMS_surface_class;
 
-    const f32 lfReverbSend =
-        GetMixerOutputValue(8, Nicotine::DMixIO::DMX_VOL) / 32767.0f;
-    const f32 lfOverallVolume = GetMixerOutputValue(0, Nicotine::DMixIO::DMX_VOL);
+    f32 lfReverbSend = GetRWACMixerOutputValue(8, Nicotine::DMixIO::DMX_VOL);
+    f32 lfSilderVolume = GetMixerOutputValue(0, Nicotine::DMixIO::DMX_VOL);
 
-    for (s32 liSide = 0; liSide < E_MAX_SIDES; ++liSide)
+    for (s32 liSideIndex = 0; liSideIndex < E_MAX_SIDES; ++liSideIndex)                     // :277
     {
-        const f32 lfAzimuth =
-            GetMixerOutputValue(liSide + 3, Nicotine::DMixIO::DMX_AZIM);
-        const f32 lfLoopVolume = (std::min)(32767.0f, (std::max)(0.0f,
-            mafLoopBaseVolume[liSide] * maLoopEnvelope[liSide].mVolume.GetCurrent() *
-            lfOverallVolume * 0.70710677f));
-        const f32 lfTransitionVolume =
-            GetMixerOutputValue(6, Nicotine::DMixIO::DMX_VOL);
-        const f32 lfPitch =
-            GetMixerOutputValue(liSide + 1, Nicotine::DMixIO::DMX_PITCH);
-        const f32 lfSpeed =
-            mpPhysicsControl->GetPhysicsData().mSpeedMPH.GetCurrent();
-        const f32 lfSurface =
-            static_cast<f32>(muRoadnoiseLoop[liSide].GetCurrent());
-        const f32 lfPreviousSurface =
-            static_cast<f32>(muRoadnoiseLoop[liSide].GetPrevious());
+        f32 lfEnvelopeVolume = maLoopEnvelope[liSideIndex].mVolume;                         // :282
+        f32 lfBaseVoume = mafLoopBaseVolume[liSideIndex];                                   // :283
+        f32 lfAz = GetMixerOutputValue(liSideIndex + 3, Nicotine::DMixIO::DMX_AZIM);        // :310
+        f32 lfVol = rw::math::fpu::Clamp(
+            lfBaseVoume * lfEnvelopeVolume * lfSilderVolume * rw::math::fpu::SQRT_HALF, 0.0f, 32767.0f);   // :311, 0x820AA0FC
+        f32 lfTransitionVol = GetMixerOutputValue(6, Nicotine::DMixIO::DMX_VOL);            // :312
 
-        using namespace BrnSound::ParameterIndexes::AEMS_surface_class;
-        using namespace BrnSound::SendIndexes::AEMS_surface_class;
-        CgsSound::Logic::VoiceWrapper& lrVoice = mRoadNoiseVoice[liSide];
-        lrVoice.SetParameter(6, lfAzimuth, gaAEMS_surface_classParameterNames[6]);
-        lrVoice.SetParameter(1, lfLoopVolume, gaAEMS_surface_classParameterNames[1]);
-        lrVoice.SetParameter(8, lfTransitionVolume, gaAEMS_surface_classParameterNames[8]);
-        lrVoice.SetParameter(0, lfPitch, gaAEMS_surface_classParameterNames[0]);
-        lrVoice.SetParameter(3, lfSpeed, gaAEMS_surface_classParameterNames[3]);
-        lrVoice.SetParameter(4, lfSurface, gaAEMS_surface_classParameterNames[4]);
-        lrVoice.SetParameter(5, lfSurface, gaAEMS_surface_classParameterNames[5]);
-        lrVoice.SetParameter(7, lfPreviousSurface, gaAEMS_surface_classParameterNames[7]);
-        lrVoice.SetGain(1, lfReverbSend, gaAEMS_surface_classSendNames[1]);
-        lrVoice.SetGain(0, 2.0f, gaAEMS_surface_classSendNames[0]);
+        mRoadNoiseVoice[liSideIndex].SetParameter(6, lfAz, gaAEMS_surface_classParameterNames[6]);
+        mRoadNoiseVoice[liSideIndex].SetParameter(1, lfVol, gaAEMS_surface_classParameterNames[1]);
+        mRoadNoiseVoice[liSideIndex].SetParameter(8, lfTransitionVol, gaAEMS_surface_classParameterNames[8]);
+        mRoadNoiseVoice[liSideIndex].SetParameter(0, GetMixerOutputValue(liSideIndex + 1, Nicotine::DMixIO::DMX_PITCH),
+                                                  gaAEMS_surface_classParameterNames[0]);
+        mRoadNoiseVoice[liSideIndex].SetParameter(3, mpPhysicsControl->GetPhysicsData().mVelocityMagnitude,
+                                                  gaAEMS_surface_classParameterNames[3]);
+        mRoadNoiseVoice[liSideIndex].SetParameter(4, static_cast<f32>(muRoadnoiseLoop[liSideIndex].GetCurrent()),
+                                                  gaAEMS_surface_classParameterNames[4]);
+        mRoadNoiseVoice[liSideIndex].SetParameter(5, static_cast<f32>(muRoadnoiseLoop[liSideIndex].GetCurrent()),
+                                                  gaAEMS_surface_classParameterNames[5]);
+        mRoadNoiseVoice[liSideIndex].SetParameter(7, static_cast<f32>(muRoadnoiseLoop[liSideIndex].GetPrevious()),
+                                                  gaAEMS_surface_classParameterNames[7]);
+        mRoadNoiseVoice[liSideIndex].SetGain(1, lfReverbSend, gaAEMS_surface_classSendNames[1]);
+        mRoadNoiseVoice[liSideIndex].SetGain(0, 2.0f, gaAEMS_surface_classSendNames[0]);
     }
 }
 

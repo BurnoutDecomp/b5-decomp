@@ -118,18 +118,19 @@ namespace Traffic
         // small, a van to medium, a bus or a big rig to large.
         static ETrafficSize TrafficClassToSize( u8 lu8VehicleClass )
         {
-            static const ETrafficSize KAE_VEHICLE_CLASS_TO_SIZE[BrnTraffic::E_VEHICLECLASS_COUNT] =
-                { E_SMALL, E_MEDIUM, E_LARGE, E_LARGE };
             // ARTIST's out-of-line copy (0x82683290, assert at 0x826832AC) loads the `..` spelling of this header
             // (string 0x820ABC20) and line 191.
             CGS_ASSERT_AT( lu8VehicleClass < BrnTraffic::E_VEHICLECLASS_COUNT,
                            "lu8VehicleClass < BrnTraffic::E_VEHICLECLASS_COUNT",
                            CGS_ARTIST_BRNTRAFFICSTATEMANAGER_H_FILE, 191 );
-            return KAE_VEHICLE_CLASS_TO_SIZE[lu8VehicleClass];
+            return KAE_TRAFFIC_SIZES[lu8VehicleClass];
         }
 
     private:
         static CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::StateManager> sTypeInfo;
+
+        // DWARF BrnTrafficStateManager.cpp:37. ARTIST .rdata 0x820AA4DC.
+        static const ETrafficSize KAE_TRAFFIC_SIZES[BrnTraffic::E_VEHICLECLASS_COUNT];
 
     protected:
         bool AttachEntity( Slot::TrafficSoundEntity lEntity );
@@ -137,12 +138,12 @@ namespace Traffic
         // Inlined into both callers on the console (UpdateParams and CullIfFurtherThan).
         bool DetachEntity( Slot& lrActiveSlot );
 
-        bool CullIfFurtherThan( VecFloat lfDistance, Vector3 lPosition );
+        bool CullIfFurtherThan( VecFloat lfCullDistance, Vector3 lCurrentPosition );
 
         void SortEntitiesDistanceFromPosition(
             Vector3 lPosition,
-            const BrnTraffic::BrnTrafficIO::TrafficSoundOutputInterface& lrTrafficInterface,
-            SortResult* lpResults ) const;
+            const BrnTraffic::BrnTrafficIO::TrafficSoundOutputInterface& lEntityInterface,
+            SortResult* laResults ) const;
 
         Slot                     maSlots[KU_NUM_SLOTS];
         CgsSound::Logic::Content mEngineAemsBank;

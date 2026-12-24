@@ -5,6 +5,9 @@
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameSource/Sound/BrnDebugComponent.h"
+#include "GameSource/Sound/BrnAutoGenAemsParameterIndexes.h"
+#include "GameSource/Sound/BrnAutoGenAemsSendIndexes.h"
+#include "rw/math/fpu/scalar_operation.h"   // Min / Clamp
 #include "GameShared/GameClasses/Sound/Playback/AEMS/CgsAemsFactory.h"
 #include "GameShared/GameClasses/Sound/Playback/RWAC/CgsGenericRwacFactory.h"
 #include "GameSource/Sound/Module/LogicModule/BrnSoundLogicModule.h"
@@ -178,58 +181,43 @@ bool BoostEffect::Attach()
     return true;
 }
 
-namespace
+// DWARF BrnBoostEffect.cpp:256, locals lfTime :259, KR_MAX_SPEED_MPH :261, KF_TIMER_RESOLUTION :307. ARTIST 0x826B4238.
+void BoostEffect::UpdateParams(f32 lfTimeStep)
 {
-f32 ClampTimer(f32 lfElapsed)
-{
-    const f32 lfScaled = lfElapsed * 100.0f;
-    const f32 lfPositive = -lfScaled >= 0.0f ? 0.0f : lfScaled;
-    return 32767.0f - lfPositive >= 0.0f ? lfPositive : 32767.0f;
-}
-}
-
-void BoostEffect::UpdateParams(f32 afTimeStep)
-{
-    if (!mpPhysicsControl)
-        return;
-
-    const PhysicsControl::PhysicsData& lrPhysics = mpPhysicsControl->GetPhysicsData();
-    // ARTIST826B4260..4268: owning State::mfCurTime, not an effect-local clock.
-    const f32 lfNow = mpState->mfCurTime;
+    f32 lfTime = GetStateBase()->mfCurTime;                                                 // :259, the owning state's clock
+    f32 KR_MAX_SPEED_MPH = 256.0f;                                                          // :261, 0x820ADBFC
     mfParam_AEMS_start_stage_2 = 0.0f;
     mfParam_AEMS_velocity = 1024.0f;
     mfParam_AEMS_volume = GetMixerOutputValue(0, Nicotine::DMixIO::DMX_VOL);
-    mfParam_AEMS_is_boost_blue = lrPhysics.IsBlueBoost ? 1.0f : 0.0f;
-    mfParam_AEMS_skid_intensity = lrPhysics.mDrifting.GetCurrent() * 1024.0f;
-    mfParam_AEMS_boost_remaining = lrPhysics.mfBoostRemaining * 1024.0f;
-    // 826B42F0..4310: fsel caps MPH at256, then scales by1/256 and1024.
-    // The negative/unordered arm retains the original speed (no lower clamp).
-    const f32 lfSpeed = lrPhysics.mSpeedMPH.GetCurrent();
-    const f32 lfLimitedSpeed = lfSpeed - 256.0f >= 0.0f ? 256.0f : lfSpeed;
-    mfParam_AEMS_car_speed = (lfLimitedSpeed * 0.00390625f) * 1024.0f;
+    mfParam_AEMS_is_boost_blue = mpPhysicsControl->GetPhysicsData().IsBlueBoost ? 1.0f : 0.0f;
+    mfParam_AEMS_skid_intensity = mpPhysicsControl->GetPhysicsData().mDrifting.GetCurrent() * 1024.0f;
+    mfParam_AEMS_boost_remaining = mpPhysicsControl->GetPhysicsData().mfBoostRemaining * 1024.0f;
+    mfParam_AEMS_car_speed =
+        1024.0f * (rw::math::fpu::Min<f32>(mpPhysicsControl->GetPhysicsData().mSpeedMPH, KR_MAX_SPEED_MPH) / KR_MAX_SPEED_MPH);   // :277
 
-    if (lrPhysics.IsBoosting.GetCurrent() && !lrPhysics.IsBoosting.GetPrevious())
+
+    if (mpPhysicsControl->GetPhysicsData().IsBoosting.GetCurrent() && !mpPhysicsControl->GetPhysicsData().IsBoosting.GetPrevious())
     {
         mfParam_AEMS_control = 1.0f;
-        mTimeOfLastBoostIn.Update(lfNow);
+        mTimeOfLastBoostIn.Update(lfTime);
         mTimeInBoost.Update(0.0f);
     }
-    else if (!lrPhysics.IsBoosting.GetCurrent() && lrPhysics.IsBoosting.GetPrevious())
+    else if (!mpPhysicsControl->GetPhysicsData().IsBoosting.GetCurrent() && mpPhysicsControl->GetPhysicsData().IsBoosting.GetPrevious())
     {
         mfParam_AEMS_control = 2.0f;
-        mTimeOfLastBoostOut.Update(lfNow);
+        mTimeOfLastBoostOut.Update(lfTime);
     }
 
-    if (lrPhysics.IsBoosting.GetCurrent())
-        mTimeInBoost.Update(mTimeInBoost.GetCurrent() + afTimeStep);
+    if (mpPhysicsControl->GetPhysicsData().IsBoosting.GetCurrent())
+        mTimeInBoost.Update(mTimeInBoost.GetCurrent() + lfTimeStep);
 
-    // 826B43A8..4408: elapsed centiseconds clamped0..32767. The subtract
-    // supplies fsel's predicate; it is not the returned timer value. fsel with
-    // unordered predicate chooses the negative arm, hence a NaN ends at32767.
-
-    mfParam_AEMS_time_boosting = ClampTimer(mTimeInBoost.GetCurrent());
-    mfParam_AEMS_time_since_last_boostin = ClampTimer(lfNow - mTimeOfLastBoostIn.GetPrevious());
-    mfParam_AEMS_time_since_last_boostout = ClampTimer(lfNow - mTimeOfLastBoostOut.GetCurrent());
+    const f32 KF_TIMER_RESOLUTION = 100.0f;                                                 // :307, 0x820049E0
+    mfParam_AEMS_time_boosting =
+        rw::math::fpu::Clamp(mTimeInBoost.GetCurrent() * KF_TIMER_RESOLUTION, 0.0f, 32767.0f);
+    mfParam_AEMS_time_since_last_boostin =
+        rw::math::fpu::Clamp((lfTime - mTimeOfLastBoostIn.GetPrevious()) * KF_TIMER_RESOLUTION, 0.0f, 32767.0f);
+    mfParam_AEMS_time_since_last_boostout =
+        rw::math::fpu::Clamp((lfTime - mTimeOfLastBoostOut.GetCurrent()) * KF_TIMER_RESOLUTION, 0.0f, 32767.0f);
 
     if (KI_DEBUG_SPEW_BOOST_INFO != 0)
     {
@@ -254,6 +242,7 @@ void BoostEffect::ProcessUpdate()
     mBoostVoice.Update();
 }
 
+// DWARF BrnBoostEffect.cpp:399, local lfReverbSend :403. ARTIST 0x826B4680.
 void BoostEffect::UpdateAemsBoostParameters()
 {
     const f32 lfReverbSend = GetRWACMixerOutputValue(5, Nicotine::DMixIO::DMX_VOL);    // DWARF cpp:403

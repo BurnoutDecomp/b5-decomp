@@ -169,20 +169,20 @@ bool TrafficEngine::Attach()
     {
         CgsSound::Logic::VoiceWrapper::CreateParams lParams;
         lParams.mpLogicModule        = GetLogicModule();
-        lParams.mpContent            = &lpTrafficState->GetTrafficStateManager()->GetEngineAemsBank();
-        lParams.mSendName            = static_cast<u32>( K_SEND.GetValue() );
-        lParams.mSubMixVoiceID       = 1;
         lParams.mFactoryName         = static_cast<u32>( CgsSound::Playback::AemsFactory::SK_NAME.GetValue() );
         lParams.mVoiceSpecName       = static_cast<u32>( K_TRAFFIC_ENGINE_CLASS.GetValue() );
+        lParams.mSlotName            = static_cast<u32>( K_SLOT.GetValue() );
+        lParams.mpContent            = &lpTrafficState->GetTrafficStateManager()->GetEngineAemsBank();
+        lParams.mContentSpecName     = 0;
+        lParams.mSendName            = static_cast<u32>( K_SEND.GetValue() );
+        lParams.miSendIndex          = 0;
+        lParams.mSubMixVoiceID       = 1;
         lParams.mReverbSendName      = static_cast<u32>(BrnSound::Logic::K_ReverbSendName.GetValue());  // 0x83008170 (0x826F03EC)
         lParams.mReverbSubMixVoiceID = 2;
-        lParams.mSlotName            = static_cast<u32>( K_SLOT.GetValue() );
-        lParams.miSendIndex          = 0;
         mTrafficEngineVoice.Create( lParams );
         mTrafficEngineVoice.Play( 0 );
         mu16AemsPatchTrafficIndex = static_cast<u16>(
             TrafficStateManager::TrafficClassToSize( mpTrafficControl->GetTrafficEntity()->muVehicleClass ) );
-
     }
     return true;
 }

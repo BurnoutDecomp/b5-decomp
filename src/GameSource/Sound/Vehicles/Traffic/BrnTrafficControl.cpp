@@ -112,54 +112,51 @@ bool TrafficControl::Attach()
 void TrafficControl::UpdateParams( f32 /*lfTimeStep*/ )
 {
     SetMixerInputValue( 0, mpTrafficEntity->mbIsCrashed );
-    if ( mbPassbyTriggered )
-        return;
-
-    CgsSound::Logic::MicrophoneSystem::Microphone* lpMicrophone =
-        GetLogicModule()->GetEnvironment().GetMicrophoneSystem().GetMicrophone(
-            CgsSound::Logic::MicrophoneSystem::E_MIC_PLAYER,
-            CgsSound::Logic::MicrophoneSystem::E_PLAYER_1 );
-
-    const f32 lfSpeed = mpTrafficEntity->mfSpeed;
-    const Vector3 lVelocity = mpTrafficEntity->mLocalTransform.At() * lfSpeed;
-    const f32 lfRelativeVelocity = rw::math::vpu::Magnitude( lVelocity - lpMicrophone->GetVelocity() );
-
-    if ( !( lfRelativeVelocity >= KF_TRAFFIC_PASSBY_MIN_VELOCITY_THRESHOLD.GetFloat() ) )
-        return;
-    if ( !( KF_TRAFFIC_PASSBY_MAX_VELOCITY_THRESHOLD.GetFloat() > lfRelativeVelocity ) )
-        return;
-
-    const f32 lfDistance = rw::math::vpu::Magnitude(
-        mpTrafficEntity->mLocalTransform.Pos() - lpMicrophone->GetMicrophoneMatrix().GetCurrent().Pos() );
-    s32 liSpewPassCulls = KI_SPEW_TRAFFIC_PASS_CULLS;
-    if ( KI_SPEW_TRAFFIC_PASS_CULLS )
+    if ( !mbPassbyTriggered )
     {
-        BrnSound::Debug::DebugComponent::mLogCombined << "[Passby] VelocityThreshold [PASS]\t";
-        liSpewPassCulls = KI_SPEW_TRAFFIC_PASS_CULLS;
-    }
-    if ( !( lfRelativeVelocity * KF_TRAFFIC_PASSBY_TIME_TO_APEX.GetFloat() > lfDistance ) )
-    {
-        if ( liSpewPassCulls )
-            BrnSound::Debug::DebugComponent::mLogCombined << "Distance [FAIL!]\n";
-        return;
-    }
+        const CgsSound::Logic::MicrophoneSystem::Microphone& lMicrophone =                      // :191
+            *GetLogicModule()->GetEnvironment().GetMicrophoneSystem().GetMicrophone(
+                CgsSound::Logic::MicrophoneSystem::E_MIC_PLAYER,
+                CgsSound::Logic::MicrophoneSystem::E_PLAYER_1 );
+        const Matrix44Affine& lLocalTransform = mpTrafficEntity->mLocalTransform;               // :194
+        Vector3 lTrafficVelocity = lLocalTransform.At() * mpTrafficEntity->mfSpeed;             // :196
+        Vector3 lRelativeVelocity = lTrafficVelocity - lMicrophone.GetVelocity();               // :197
+        VecFloat lfRelativeVelocityMagnitude = rw::math::vpu::Magnitude( lRelativeVelocity );   // :198
 
-    CgsSound::Logic::Module* lpLogicModule = GetLogicModule();
-    CGS_ASSERT_AT( lpLogicModule != 0, "lpLogicModule", CGS_ARTIST_BRNTRAFFICCONTROL_FILE, 217);
-    Passby::PassbyStateManager* lpPassbyStateManager =
-        static_cast<Passby::PassbyStateManager*>( lpLogicModule->GetEnvironment().GetStateManager( 4 ) );
+        if ( lfRelativeVelocityMagnitude >= KF_TRAFFIC_PASSBY_MIN_VELOCITY_THRESHOLD
+             && lfRelativeVelocityMagnitude < KF_TRAFFIC_PASSBY_MAX_VELOCITY_THRESHOLD )        // :200
+        {
+            Vector3 lDelta = lLocalTransform.Pos() - lMicrophone.GetCurPosition();              // :203
+            VecFloat lfDistance = rw::math::vpu::Magnitude( lDelta );                           // :204
+            VecFloat lfDistanceToTrigger = lfRelativeVelocityMagnitude * KF_TRAFFIC_PASSBY_TIME_TO_APEX;   // :206
+            if ( KI_SPEW_TRAFFIC_PASS_CULLS )                                                   // :208
+                BrnSound::Debug::DebugComponent::mLogCombined << "[Passby] VelocityThreshold [PASS]\t";
 
-    const ETrafficSize leSize = TrafficStateManager::TrafficClassToSize( mpTrafficEntity->muVehicleClass );
-    const Passby::PassbyStateManager::Passby lPassby(
-        mpTraffic3dControl,
-        lfRelativeVelocity,
-        static_cast<Passby::PassbyStateManager::Passby::EePassbyTypes>(
-            AttribSys::Enums::ePassbyTypes::TrafficSmall + leSize ),
-        false,
-        1.0f );
-    if ( KI_SPEW_TRAFFIC_PASS_CULLS )
-        BrnSound::Debug::DebugComponent::mLogCombined << "Distance [PASS] \tGROOVEY! \n";
-    mbPassbyTriggered = lpPassbyStateManager->PostPassby( lPassby );
+            if ( lfDistance < lfDistanceToTrigger )                                             // :214
+            {
+                BrnSound::Module::SoundLogicModule* lpLogicModule = GetBrnLogicModule();        // :216
+                CGS_ASSERT_AT( lpLogicModule != 0, "lpLogicModule", CGS_ARTIST_BRNTRAFFICCONTROL_FILE, 217);
+                Passby::PassbyStateManager* lpPassbyStateMgr =                                  // :219
+                    static_cast<Passby::PassbyStateManager*>( lpLogicModule->GetEnvironment().GetStateManager( 4 ) );
+                ETrafficSize leSize =                                                           // :224
+                    TrafficStateManager::TrafficClassToSize( mpTrafficEntity->muVehicleClass );
+                Passby::PassbyStateManager::Passby lPassBy(                                     // :229
+                    mpTraffic3dControl,
+                    lfRelativeVelocityMagnitude.GetFloat(),   // ARTIST 0x82698DA8 / 0x82698EC8: read from its own slot
+                    static_cast<Passby::PassbyStateManager::Passby::EePassbyTypes>(
+                        AttribSys::Enums::ePassbyTypes::TrafficSmall + leSize ),
+                    false,
+                    1.0f );
+                if ( KI_SPEW_TRAFFIC_PASS_CULLS )                                               // :234
+                    BrnSound::Debug::DebugComponent::mLogCombined << "Distance [PASS] \tGROOVEY! \n";
+                mbPassbyTriggered = lpPassbyStateMgr->PostPassby( lPassBy );                    // :239
+            }
+            else if ( KI_SPEW_TRAFFIC_PASS_CULLS )                                              // :243
+            {
+                BrnSound::Debug::DebugComponent::mLogCombined << "Distance [FAIL!]\n";
+            }
+        }
+    }
 }
 
 } // namespace Traffic

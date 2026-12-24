@@ -763,7 +763,8 @@ void DualGinsuEffect::ProcessUpdate()
 void DualGinsuEffect::UpdateLoopModelParams()
 {
     f32 lfEnginePitch = mpEngineControl->GetAudioPitch() * GetRWACMixerOutputValue(3, Nicotine::DMixIO::DMX_PITCH);
-    f32 lfEngineVolume = mpHybridControl->GetFinalEngineVolume().Loop * GetRWACMixerOutputValue(2, Nicotine::DMixIO::DMX_VOL);
+    f32 lfEngineVolume = mpHybridControl->GetEngineMix().Loop;    // :811
+    lfEngineVolume *= GetRWACMixerOutputValue(2, Nicotine::DMixIO::DMX_VOL);
     mfLoopModelRPM.Update(mpHybridControl->GetGinsuRPM());
     CgsResource::ResourcePtr<LoopModelData> lLoopModelData(mLoopModelResource);
     f32 lfAccelerator = mpEngineControl->GetAudioThrottle().GetCurrent();
@@ -793,7 +794,7 @@ void DualGinsuEffect::UpdateLoopModelParams()
             }
             if (maiPartialToVoice[liPartialIndex] != -1)
             {
-                f32 lfGain = mLoopModelOutput[liPartialIndex].GetOutput(LoopOutputs::E_GAIN) * lfEngineVolume;
+                f32 lfGain = lfEngineVolume * mLoopModelOutput[liPartialIndex].GetOutput(LoopOutputs::E_GAIN);
                 f32 lfPitch = rw::math::fpu::Clamp(mLoopModelOutput[liPartialIndex].GetOutput(LoopOutputs::E_PITCH) * lfEnginePitch,
                                                    KF_MIN_PITCH, KF_MAX_PITCH);
                 mLoopModelVoice[maiPartialToVoice[liPartialIndex]].SetGain(

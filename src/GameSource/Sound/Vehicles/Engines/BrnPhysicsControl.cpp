@@ -54,6 +54,11 @@ s32 KI_DEBUG_ROLL_INFO = 0;       // dword_82FFB858
 s32 KI_DEBUG_ROLL_INFO_VERBOSE = 0; // dword_82FFB85C
 s32 KI_DEBUG_CRASH_STREAMS = 0;   // dword_82FFB860
 
+// DWARF BrnPhysicsControl.cpp:38 / :39 / :45 (external): the drift value moves by at most these steps a frame.
+f32 KF_MAX_DELTA_DOWN_ON_DRIFT = 0.01f;      // flt_82F2CC18
+f32 KF_MAX_DELTA_UP_ON_DRIFT = 0.04f;        // flt_82F2CC1C
+f32 KF_ENGINE_REVING_RESUME_TIME = 500.0f;   // flt_82F2CC24
+
 // =============================================================================
 // THE START-LINE REV SEQUENCE (ARTIST 0x826CC0C0 / 0x82684510 / 0x826C8708)
 //
@@ -275,22 +280,37 @@ static const PhysicsControl::EngRevDataSet KA_START_LINE_REV_SETS[PhysicsControl
 };
 } // namespace
 
-// ---------------------------------------------------------------------------
-// PhysicsControl::PhysicsData::PhysicsData  @ 0x826B2918 (called by the PhysicsControl ctor).
-// ---------------------------------------------------------------------------
+// DWARF BrnPhysicsControl.cpp:969. The time since the respawn, the blue-boost flag and the remaining boost stay unset
+// (ARTIST 0x826B2918 stores nothing at +0x28, +0x52 and +0x54); the two rpm limits and the rotation are set last.
 PhysicsControl::PhysicsData::PhysicsData()
-    : mbJustShifted(false)
+    : mIsAccelerating(false)
+    , mbJustShifted(false)
+    , mGear(0)
     , mfDurationInGear(0.0f)
-    , mfMaxRpm(7000.0f)
-    , mfIdleRpm(997.0f)
-    , mfTimeSinceRespawn(0.0f)
-    , IsBlueBoost(false)
-    , mfBoostRemaining(0.0f)
-    , mfRotation(0.0f)
+    , mUnityRpm(0.0f)
+    , mNormalizedRpm(1000.0f)
+    , mThrottle(0.0f)
+    , mDeltaThrottle()
+    , IsBoosting(false)
+    , IsCrashing(false)
+    , IsDeforming(false)
+    , mPosition3d(rw::math::vpu::GetVector3_Zero())
+    , mPosition2d(Vector2(__vspltisw(0)))
+    , mVelocity3d(rw::math::vpu::GetVector3_Zero())
+    , mVelocity2d(Vector2(__vspltisw(0)))
+    , mVelocityMagnitude(0.0f)
+    , mSpeedMPH(0.0f)
+    , mAcceleration3d(rw::math::vpu::GetVector3_Zero())
+    , mAcceleration2d(Vector2(__vspltisw(0)))
+    , mAccelerationMagnitude(0.0f)
+    , mTransform(Matrix44Affine())
+    , mYaw(0.0f)
+    , mSpeedMPS(0.0f)
+    , mDrifting(0.0f)
 {
-    Matrix44Affine lIdentity;
-    lIdentity.SetIdentity();
-    mTransform.Flush(lIdentity);
+    mfMaxRpm = 7000.0f;     // 0x820920A4
+    mfIdleRpm = 997.0f;     // 0x820B1910
+    mfRotation = 0.0f;
 }
 
 // DWARF BrnPhysicsControl.h:453. ARTIST 0x826C8890 stores only mpVehiclePhysicsData and runs the member
@@ -397,683 +417,318 @@ void PhysicsControl::SetupLoadData()
     }
 }
 
+// DWARF locals lpState :538, lpVehicleStateManager :550. ARTIST 0x826CB540: the vehicle data pointer is SetupLoadData's, not
+// set again here; the state manager comes from the environment (type 1, module + 0x2958), and its assert falls through.
 bool PhysicsControl::Attach()
 {
-    if (!CgsSound::Logic::EffectBase::Attach())
+    if (!CgsSound::Logic::EffectBase::Attach())                                             // :522
         return false;
 
-    BrnSound::Vehicles::VehicleState* lpVehicleState =
-        static_cast<BrnSound::Vehicles::VehicleState*>(GetStateBase());
-    if (!lpVehicleState)
-        return false;
+    mfOscillator = 0.0f;                                                                    // :531
+    mfAngularVelocityAccumulator = 0.0f;                                                    // :532
+    mVehicleEngineAttributes.ChangeWithDefault(GetEngineComponentKey(BrnSound::Vehicles::VehicleState::E_EXHAUST));   // :534
+    mProcessedPhysicsData.mfTimeSinceRespawn = 0.0f;                                        // :536
 
-    mpVehiclePhysicsData = lpVehicleState->GetVehicleData();
-    mAttachInfo = lpVehicleState->GetAttachInfo();
-    mVehicleEngineAttributes.Change(Attrib::FindCollectionWithDefault(
-        0x7F161D94482CB3BFull,
-        GetEngineComponentKey(BrnSound::Vehicles::VehicleState::E_EXHAUST)));
-    mfOscillator.Flush(0.0f);
-    mfAngularVelocityAccumulator.Flush(0.0f);
-    mProcessedPhysicsData.mfTimeSinceRespawn = 0.0f;
-    SetMixerInputValue(7, 0);
+    BrnSound::Vehicles::VehicleState* lpState = static_cast<BrnSound::Vehicles::VehicleState*>(GetStateBase());
+    mAttachInfo = lpState->GetAttachInfo();
+    SetMixerInputValue(7, 0);                                                               // :541
 
-    if (GetStateId() == 1)
+    if (GetStateId() == 1)                                                                  // :544
     {
-        BrnSound::Vehicles::VehicleStateManager* lpManager =
+        BrnSound::Vehicles::VehicleStateManager* lpVehicleStateManager =
             static_cast<BrnSound::Vehicles::VehicleStateManager*>(
-                lpVehicleState->GetStateManager());
-        CGS_ASSERT_AT(lpManager != 0, "lpVehicleStateManager", BRN_PHYSICSCONTROL_CPP_FILE, 552);
-        if (lpManager)
-        {
-            lpManager->AddRegistry(GetEngineComponentName(BrnSound::Vehicles::VehicleState::E_ENGINE), false);
-            lpManager->AddRegistry(GetEngineComponentName(BrnSound::Vehicles::VehicleState::E_EXHAUST), false);
-        }
+                GetLogicModule()->GetEnvironment().GetStateManager(1));
+        CGS_ASSERT_AT(lpVehicleStateManager != 0, "lpVehicleStateManager", BRN_PHYSICSCONTROL_CPP_FILE, 552);
+        lpVehicleStateManager->AddRegistry(GetEngineComponentName(BrnSound::Vehicles::VehicleState::E_ENGINE), false);
+        lpVehicleStateManager->AddRegistry(GetEngineComponentName(BrnSound::Vehicles::VehicleState::E_EXHAUST), false);
     }
 
-    // ARTIST tail @0x826CB6D0..0x826CB704 -- the SAME LCG step the picker inlines,
-    // followed by the four-word copy into mEngineDataSet and `stw 0, 0x258(r31)`:
-    //     ld r10, 0x20(module + 0x13590)   ; muSeed
-    //     mulld/addi                        ; * KU_RANDOM_MULTIPLIER + 1, stored back
-    //     v13 = 16 * (highword % 6) + unk_82F2F508
-    //     *(a1+600..612) = v13[0..3]        ; mEngineDataSet
-    //     *(a1+596) = 0                     ; meIntroRevingState = E_NIS_REVING_STATE_OFF
-    // Every attach re-rolls which of the six authored start-line rev performances
-    // this car will play, and re-arms the machine at OFF.
-    meIntroRevingState = E_NIS_REVING_STATE_OFF;
-    mEngineDataSet = PickStartLineRevDataSet();
+    mEngineDataSet = GetRandomEngineDataSet();                                              // :559
+    meIntroRevingState = E_NIS_REVING_STATE_OFF;                                            // :560
     return true;
 }
 
-void PhysicsControl::UpdateParams(f32 afTimeStep)
+// DWARF locals lpState :585, lfUnityRpm :622, lpBoostInfo :672, krMPS2MPH :708, KF_YAW_ZERO_TOLERANCE :716, lfYaw :719,
+// lNormalizedVelocity :722, lfVelocityNormalized :756, lCameraState :789, lpLogicModule :800, lpGameModeInterface :803,
+// leState :805, lfDot :808. ARTIST 0x826CB710.
+void PhysicsControl::UpdateParams(f32 lf32TimeStep)
 {
-    if (!mpVehiclePhysicsData)
-        return;
+    BrnSound::Vehicles::VehicleState* lpState = static_cast<BrnSound::Vehicles::VehicleState*>(GetStateBase());
 
-    const BrnSound::Vehicles::VehicleData& lrRaw = *mpVehiclePhysicsData;
-    PhysicsData& lrData = mProcessedPhysicsData;
+    mProcessedPhysicsData.mTransform.Update(mpVehiclePhysicsData->mTransform);              // :588
+    mProcessedPhysicsData.mfMaxRpm = lpState->GetMaxRPM();                                  // :589
 
-    // ARTIST @ 0x826CB7B0:
-    //     lwz  r26, 8(r31)        ; the VehicleState
-    //     lfs  f0, 0x520(r26)     ; VehicleState::mfMaxRpm      (+1312)
-    //     stfs f0, 0x5C(r31)      ; PhysicsData::mfMaxRpm       (PhysicsData+0x20)
-    // -- the car's OWN max RPM (VehicleState::UpdateParams takes it from the six
-    // authored physicsvehicleengineattribs GearUpRPM lanes) is re-read into the
-    // PhysicsData EVERY frame. Without it the normalization divisor stayed at the
-    // PhysicsData ctor's 7000.0f for every car in the game, which is the divisor
-    // UnityPhysicsRpm @0x826B2860 uses for the engine note.
-    BrnSound::Vehicles::VehicleState* lpVehicleState =
-        static_cast<BrnSound::Vehicles::VehicleState*>(GetStateBase());
-    lrData.mfMaxRpm = lpVehicleState->GetMaxRPM();
+    // :595: the drift value follows the raw one, by at most the two steps a frame (0x826CB7C4..0x826CB804).
+    mProcessedPhysicsData.mDrifting.Update(
+        (mpVehiclePhysicsData->mfAbsDriftScale - mProcessedPhysicsData.mDrifting.GetCurrent() > KF_MAX_DELTA_UP_ON_DRIFT)
+            ? mProcessedPhysicsData.mDrifting.GetCurrent() + KF_MAX_DELTA_UP_ON_DRIFT
+            : (mProcessedPhysicsData.mDrifting.GetCurrent() - mpVehiclePhysicsData->mfAbsDriftScale > KF_MAX_DELTA_DOWN_ON_DRIFT)
+                ? mProcessedPhysicsData.mDrifting.GetCurrent() - KF_MAX_DELTA_DOWN_ON_DRIFT
+                : mpVehiclePhysicsData->mfAbsDriftScale);
 
-    const s32 liGear = static_cast<s32>(lrRaw.mi8Gear);
-    lrData.mbJustShifted = lrData.mGear.GetCurrent() != liGear;
-    lrData.mGear.Update(liGear);
-    lrData.mfDurationInGear = lrData.mbJustShifted ? 0.0f : lrData.mfDurationInGear + afTimeStep;
-
-    // ARTIST applies the authored PhysicsRpmMap cubic to the normalized RPM.
-    // The IDLE limit is the PhysicsData ctor's 997 (UpdateParams never touches
-    // PhysicsData+0x24); the MAX limit is NOT the ctor's 7000 -- see the
-    // mfMaxRpm re-read above. An earlier interim body used the CURRENT gear's
-    // upshift RPM with a linear map, which redlined too early; the console uses
-    // the MAXIMUM of the six authored GearUpRPM lanes with the cubic.
-    const f32 lfUnityRpm = UnityPhysicsRpm(lrRaw.mfRPM);
-    lrData.mUnityRpm.Update(lfUnityRpm);
-    lrData.mNormalizedRpm.Update(lfUnityRpm * 9000.0f + 1000.0f);
-
-    // Reverse gear uses the brake control as its engine throttle in ARTIST.
-    const f32 lfThrottle = liGear != 0 ? lrRaw.mfGas : lrRaw.mfBrake;
-    lrData.mThrottle.Update(lfThrottle);
-    lrData.mDeltaThrottle.Record(lrData.mThrottle.GetCurrent() - lrData.mThrottle.GetPrevious());
-    lrData.mIsAccelerating.Update(lrRaw.mfGas > 0.15f);
-    lrData.IsBoosting.Update(lrRaw.mfTimeBoosting > 0.0f);
-    lrData.IsCrashing.Update(lrRaw.mbCrashing);
-    lrData.IsDeforming.Update(lrRaw.mbStartedDeforming);
-    lrData.mTransform.Update(lrRaw.mTransform);
-    lrData.mPosition3d.Update(lrRaw.mTransform.Pos());
-    Vector2 lPosition2d(lrRaw.mTransform.Pos().X(), lrRaw.mTransform.Pos().Z());
-    lrData.mPosition2d.Update(lPosition2d);
-    lrData.mVelocity3d.Update(lrRaw.mLinearVelocity);
-    Vector2 lVelocity2d(lrRaw.mLinearVelocity.X(), lrRaw.mLinearVelocity.Z());
-    lrData.mVelocity2d.Update(lVelocity2d);
-    const f32 lfVelocity = std::sqrt(lrRaw.mLinearVelocity.X() * lrRaw.mLinearVelocity.X() +
-                                     lrRaw.mLinearVelocity.Y() * lrRaw.mLinearVelocity.Y() +
-                                     lrRaw.mLinearVelocity.Z() * lrRaw.mLinearVelocity.Z());
-    lrData.mVelocityMagnitude.Update(lfVelocity);
-    // ARTIST 0x826CB9D0..0x826CB9EC -- mAcceleration3d is the RAW per-frame velocity
-    // DELTA, not a per-second rate:
-    //     lvx128 v13, mVelocity3d.cur ; lvx128 v0, r31+0xEC == mVelocity3d.prev
-    //     vsubfp v0, v13, v0 ; <mAcceleration3d.prev = cur> ; stvx128 v0, .cur
-    // and 0x826CB9F0 lifts {x, z} out of it through the SAME vperm control mask
-    // (unk_82CDA450 = 00010203 18191A1B ...) the position/velocity 2d lanes use.
-    // The subtract is a full four-lane vsubfp, so the unused w lane travels too.
+    mProcessedPhysicsData.mGear.Update(mpVehiclePhysicsData->mi8Gear);                      // :601
+    mProcessedPhysicsData.mfDurationInGear += lf32TimeStep;                                 // :605
+    if (mProcessedPhysicsData.mGear.GetCurrent() != mProcessedPhysicsData.mGear.GetPrevious())   // :606
     {
-        const Vector3& lrVelCur  = lrData.mVelocity3d.GetCurrent();
-        const Vector3& lrVelPrev = lrData.mVelocity3d.GetPrevious();
-        Vector3 lAcceleration3d(__vsubfp(lrVelCur.GetVector(), lrVelPrev.GetVector()));
-        lrData.mAcceleration3d.Update(lAcceleration3d);
-        Vector2 lAcceleration2d(lAcceleration3d.X(), lAcceleration3d.Z());
-        lrData.mAcceleration2d.Update(lAcceleration2d);
+        mProcessedPhysicsData.mbJustShifted = true;
+        mProcessedPhysicsData.mfDurationInGear = 0.0f;
+    }
+    else
+    {
+        mProcessedPhysicsData.mbJustShifted = false;
     }
 
-    // ARTIST 0x826CBA0C..0x826CBA44 -- mAccelerationMagnitude IS a per-second rate,
-    // and is left ALONE on a zero time step (the inlined RwMathFPU::IsZero pair,
-    // flt_820AA114 = +1.1920929e-7 and flt_82002514 = -1.1920929e-7):
-    //     if (!IsZero(dt)) { prev = cur; cur = (velMag.cur - velMag.prev) / dt; }
-    if (afTimeStep > 1.1920929e-7f || afTimeStep < -1.1920929e-7f)
+    f32 lfUnityRpm = UnityPhysicsRpm(mpVehiclePhysicsData->mfRPM);                          // :622
+    mProcessedPhysicsData.mUnityRpm.Update(lfUnityRpm);
+    mProcessedPhysicsData.mNormalizedRpm.Update(lfUnityRpm * 9000.0f + 1000.0f);            // 0x8209D728 / 0x82009E10
+
+    mProcessedPhysicsData.mSpeedMPH.Update(rw::math::vpu::Abs(mpVehiclePhysicsData->mfSpeedMPH));   // :627
+    mProcessedPhysicsData.mPosition3d.Update(mpVehiclePhysicsData->mTransform.Pos());       // :633
+    // :635: ARTIST 0x826CB8E0..0x826CB904 builds the 2d POSITION from the linear velocity (+0x330) as well.
+    mProcessedPhysicsData.mPosition2d.Update(
+        Vector2(mpVehiclePhysicsData->mLinearVelocity.X(), mpVehiclePhysicsData->mLinearVelocity.Z()));
+    mProcessedPhysicsData.mVelocity3d.Update(mpVehiclePhysicsData->mLinearVelocity);        // :639
+    mProcessedPhysicsData.mVelocity2d.Update(
+        Vector2(mpVehiclePhysicsData->mLinearVelocity.X(), mpVehiclePhysicsData->mLinearVelocity.Z()));   // :641
+    mProcessedPhysicsData.mVelocityMagnitude.Update(
+        rw::math::vpu::Magnitude(mProcessedPhysicsData.mVelocity3d.GetCurrent()));          // :643
+    mProcessedPhysicsData.mAcceleration3d.Update(
+        mProcessedPhysicsData.mVelocity3d.GetCurrent() - mProcessedPhysicsData.mVelocity3d.GetPrevious());   // :648
+    mProcessedPhysicsData.mAcceleration2d.Update(
+        Vector2(mProcessedPhysicsData.mAcceleration3d.GetCurrent().X(), mProcessedPhysicsData.mAcceleration3d.GetCurrent().Z()));   // :650
+    if (!rw::math::fpu::IsZero(lf32TimeStep))
     {
-        lrData.mAccelerationMagnitude.Update(
-            (lrData.mVelocityMagnitude.GetCurrent()
-             - lrData.mVelocityMagnitude.GetPrevious()) / afTimeStep);
+        mProcessedPhysicsData.mAccelerationMagnitude.Update(
+            (mProcessedPhysicsData.mVelocityMagnitude.GetCurrent() - mProcessedPhysicsData.mVelocityMagnitude.GetPrevious())
+            / lf32TimeStep);                                                                // :654
     }
 
-    // ARTIST 0x826CBB80..0x826CBCBC -- mYaw is the SLIP ANGLE IN DEGREES between the
-    // car's forward axis and the direction it is actually travelling, folded onto
-    // [0, 90]:
-    //     ; gate: fabs(mVelocityMagnitude.cur) > flt_82F2FD2C (0.15), else angle = 0
-    //     lvx128 v13, raw + 0x330            ; RaceCarState::mLinearVelocity  (@816)
-    //     <vrsqrtefp + two Newton steps>     ; normalize it
-    //     lvx128 v12, raw + 0x210            ; RaceCarState::mTransform.zAxis (496+0x20)
-    //     vmsum3fp128 v0, v12, v0            ; dot3(forward, velocityDirection)
-    //     bl  XMVectorACos
-    //     fmuls * flt_820AA0E8 (57.29578)    ; radians -> degrees
-    //     if (angle > flt_82004F64 90.0) angle = flt_820025FC 180.0 - angle
-    //     mYaw.Update(angle)
-    // Its consumer is BrnSkidEffect.cpp:163, which had been reading a constant 0
-    // because nothing in this tree ever wrote mYaw.
-    // The console passes its raw VMX dot to XMVectorACos, including out-of-domain values.
+    // :659: reverse gear drives the engine from the brake.
+    if (mProcessedPhysicsData.mGear.GetCurrent() != 0)
+        mProcessedPhysicsData.mThrottle.Update(mpVehiclePhysicsData->mfGas);
+    else
+        mProcessedPhysicsData.mThrottle.Update(mpVehiclePhysicsData->mfBrake);
+    mProcessedPhysicsData.mDeltaThrottle.Record(
+        mProcessedPhysicsData.mThrottle.GetCurrent() - mProcessedPhysicsData.mThrottle.GetPrevious());   // :669
+
+    const BrnWorld::RaceCarEntityModuleIO::BoostOutputInfo* lpBoostInfo = lpState->GetBoostInfo();   // :672
+    CGS_ASSERT_AT(lpBoostInfo != 0, "lpBoostInfo", BRN_PHYSICSCONTROL_CPP_FILE, 673);
+    mProcessedPhysicsData.IsBoosting = lpBoostInfo->mbIsBoosting;                           // :674
+    mProcessedPhysicsData.IsBlueBoost = lpBoostInfo->mbIsBlueMode;                          // :675
+    if (rw::math::fpu::IsZero(lpBoostInfo->mfMaxBoost))                                     // :678
+        mProcessedPhysicsData.mfBoostRemaining = 0.0f;
+    else
+        mProcessedPhysicsData.mfBoostRemaining = lpBoostInfo->mfBoostAmount / lpBoostInfo->mfMaxBoost;   // :684
+
+    mProcessedPhysicsData.IsCrashing.Update(mpVehiclePhysicsData->mbCrashing);              // :692
+    mProcessedPhysicsData.IsDeforming.Update(mpVehiclePhysicsData->mbStartedDeforming);     // :695
+    if (mProcessedPhysicsData.mThrottle.GetCurrent() > 0.15f)                               // :698, 0x82004E58
+        mProcessedPhysicsData.mIsAccelerating.Update(true);
+    else
+        mProcessedPhysicsData.mIsAccelerating.Update(false);
+
+    const f32 krMPS2MPH = 2.2369363f;                                                       // :708; ARTIST multiplies by 0x8200D4DC
+    mProcessedPhysicsData.mSpeedMPS.Update(mProcessedPhysicsData.mSpeedMPH.GetCurrent() / krMPS2MPH);   // :712
+
+    // The slip angle in degrees between the car's At axis and the way it travels, folded onto [0, 90].
+    static float KF_YAW_ZERO_TOLERANCE = 0.15f;                                             // :716, 0x82F2FD2C
+    f32 lfYaw = 0.0f;                                                                       // :719
+    if (!rw::math::vpu::IsZero(mProcessedPhysicsData.mVelocityMagnitude.GetCurrent(), KF_YAW_ZERO_TOLERANCE))   // :720
     {
-        f32 lfYawDegrees = 0.0f;
-        if (std::fabs(lrData.mVelocityMagnitude.GetCurrent()) > 0.15f)
+        Vector3 lNormalizedVelocity = rw::math::vpu::Normalize(mpVehiclePhysicsData->mLinearVelocity);   // :722
+        lfYaw = rw::math::vpu::Dot(mpVehiclePhysicsData->mTransform.At(), lNormalizedVelocity);
+        lfYaw = rw::math::vpu::ACos(lfYaw);
+        lfYaw = rw::math::vpu::RadToDeg(lfYaw);
+        if (lfYaw > 90.0f)                                                                  // :732
+            lfYaw = 180.0f - lfYaw;
+    }
+    mProcessedPhysicsData.mYaw.Update(lfYaw);                                               // :735
+
+    if (mProcessedPhysicsData.IsCrashing.HasChangedTo(false))
+        mProcessedPhysicsData.mfTimeSinceRespawn = 0.0f;                                    // :742
+    if (!mProcessedPhysicsData.IsCrashing.GetCurrent())                                     // :746
+        mProcessedPhysicsData.mfTimeSinceRespawn += lf32TimeStep;
+
+    SetMixerInputValue(7, 0x7FFF);                                                          // :754
+
+    f32 lfVelocityNormalized;                                                               // :756
+    lfVelocityNormalized = rw::math::vpu::Clamp(mProcessedPhysicsData.mSpeedMPH.GetCurrent(), 0.0f, 5.0f) / 5.0f;
+    SetMixerInputValue(0, static_cast<s32>(lfVelocityNormalized * 32767.0f));               // :758
+    lfVelocityNormalized = rw::math::vpu::Clamp(mProcessedPhysicsData.mSpeedMPH.GetCurrent(), 0.0f, 30.0f) / 30.0f;
+    SetMixerInputValue(1, static_cast<s32>(lfVelocityNormalized * 32767.0f));               // :761
+    lfVelocityNormalized = rw::math::vpu::Clamp(mProcessedPhysicsData.mSpeedMPH.GetCurrent(), 0.0f, 80.0f) / 80.0f;
+    SetMixerInputValue(2, static_cast<s32>(lfVelocityNormalized * 32767.0f));               // :764
+    lfVelocityNormalized = rw::math::vpu::Clamp(mProcessedPhysicsData.mSpeedMPH.GetCurrent(), 0.0f, 150.0f) / 150.0f;
+    SetMixerInputValue(3, static_cast<s32>(lfVelocityNormalized * 32767.0f));               // :767
+
+    SetMixerInputValue(4, mpVehiclePhysicsData->mbCrashing ? 0x7FFF : 0);                   // :769
+    SetMixerInputValue(5, lpState->GetCollisionOccured());                                  // :772
+    if (lpState->GetCollisionOccured())                                                     // :773
+        lpState->SetCollisionOccured(false);
+
+    if (mpVehiclePhysicsData->mbIsDriveable)                                                // :775
+        SetMixerInputValue(8, 0x7FFF);
+    else
+        SetMixerInputValue(8, 0);
+
+    // The engine gain of the camera in use: full for the bumper camera while racing, none in the first two mode states,
+    // otherwise rising as the camera comes round to face the car.
+    const BrnDirector::Camera::CameraState& lCameraState =                                  // :789
+        GetBrnLogicModule()->GetBrnInputStructure()->GetDirectorCamera()->GetState();
+    if (lCameraState.IsFlagSet(BrnDirector::Camera::CameraState::E_FLAG_BUMPER_CAM) &&
+        lCameraState.IsFlagSet(BrnDirector::Camera::CameraState::E_FLAG_RACING_GAMEPLAY_CAMERA))   // :790
+    {
+        mProcessedPhysicsData.mfRotation = 1.0f;                                            // :793
+        SetMixerInputValue(6, 0x7FFF);                                                      // :795
+    }
+    else
+    {
+        BrnSound::Module::SoundLogicModule* lpLogicModule = GetBrnLogicModule();            // :800
+        CGS_ASSERT_AT(lpLogicModule != 0, "lpLogicModule", BRN_PHYSICSCONTROL_CPP_FILE, 801);
+        const BrnSound::Module::Io::RootInputBuffer::GameModeOutputInterface* lpGameModeInterface =   // :803
+            lpLogicModule->GetBrnInputStructure()->GetGameModeInterface();
+        CGS_ASSERT_AT(lpGameModeInterface != 0, "lpGameModeInterface", BRN_PHYSICSCONTROL_CPP_FILE, 804);
+        BrnGameState::GameStateModuleIO::EGameModeState leState = lpGameModeInterface->GetCurrentState()->GetGameModeState();   // :805
+        f32 lfDot = 0.0f;                                                                   // :808
+        if (leState == 1 || leState == 0)                                                   // :809
         {
-            const __vector4 lvVelocity = __lvx(&lrRaw.mLinearVelocity, 0);
-            const __vector4 lvLengthSquared = __vmsum3fp(lvVelocity, lvVelocity);
-            const __vector4 lvOne = XMVectorReplicate(1.0f);
-            const __vector4 lvHalf = XMVectorReplicate(0.5f);
-            __vector4 lvEstimate = __vrsqrtefp(lvLengthSquared);
-            __vector4 lvSquared = __vmulfp(lvEstimate, lvEstimate);
-            __vector4 lvHalfEstimate = __vmulfp(lvEstimate, lvHalf);
-            __vector4 lvError = __vnmsubfp(lvLengthSquared, lvSquared, lvOne);
-            lvEstimate = __vmaddfp(lvHalfEstimate, lvError, lvEstimate);
-            lvSquared = __vmulfp(lvEstimate, lvEstimate);
-            lvHalfEstimate = __vmulfp(lvEstimate, lvHalf);
-            lvError = __vnmsubfp(lvLengthSquared, lvSquared, lvOne);
-            lvEstimate = __vmaddfp(lvHalfEstimate, lvError, lvEstimate);
-            const __vector4 lvDirection = __vmulfp(lvVelocity, lvEstimate);
-            const __vector4 lvForward = __lvx(&lrRaw.mTransform.At(), 0);
-            const __vector4 lvDot = __vmsum3fp(lvForward, lvDirection);
-            const __vector4 lvAngle = ::XMVectorACos(XMVectorReplicate(lvDot.x));
-            lfYawDegrees = __vmulfp(lvAngle, XMVectorReplicate(57.29578f)).x;
-            if (lfYawDegrees > 90.0f)
-                lfYawDegrees = 180.0f - lfYawDegrees;
-        }
-        lrData.mYaw.Update(lfYawDegrees);
-    }
-    // ARTIST 0x826CB8B8: `lfs f0,0x3CC(r7) ; fabs f0,f0 ; stfs f0,0x124(r31)` --
-    // mSpeedMPH is the ABSOLUTE speed, and 0x826CBB5C re-reads that same absolute
-    // value for the MPS conversion (flt_8200D4DC = 0.44704). Without the fabs a
-    // reversing car drives the four speed ramps below to zero.
-    const f32 lfAbsSpeedMPH = std::fabs(lrRaw.mfSpeedMPH);
-    lrData.mSpeedMPH.Update(lfAbsSpeedMPH);
-    lrData.mSpeedMPS.Update(lfAbsSpeedMPH * 0.44704f);
-    // ARTIST 0x826CB7B8..0x826CB7FC -- mDrifting is RATE-LIMITED toward the raw
-    // mfAbsDriftScale, not assigned from it:
-    //     f11 = target - cur ; if (f11 > flt_82F2CC1C)  new = cur + flt_82F2CC1C
-    //     else { f11 = cur - target ; if (f11 > flt_82F2CC18) new = cur - flt_82F2CC18 }
-    // with flt_82F2CC1C = 0.04 (rise) and flt_82F2CC18 = 0.01 (fall) per frame.
-    // mDrifting feeds ClutchControl, HybridExhaustControl, BoostEffect and
-    // WheelControl, so an unfiltered step made every one of them jump.
-    {
-        const f32 lfTarget = lrRaw.mfAbsDriftScale;
-        const f32 lfCurrent = lrData.mDrifting.GetCurrent();
-        f32 lfNext = lfTarget;
-        if (lfTarget - lfCurrent > 0.04f)
-            lfNext = lfCurrent + 0.04f;
-        else if (lfCurrent - lfTarget > 0.01f)
-            lfNext = lfCurrent - 0.01f;
-        lrData.mDrifting.Update(lfNext);
-    }
-    lrData.mfTimeSinceRespawn += afTimeStep;
-
-    // -----------------------------------------------------------------------
-    // The DMix control-input feed, ARTIST @ 0x826CBD08..0x826CBE84, in order.
-    //
-    // 0x826CBD08  lwz r3,0x30(r31) / beq / li r5,0x7FFF / li r4,7
-    //             bl Nicotine::DMixIO::SetDMixInput
-    // -- slot 7 is opened wide EVERY frame, straight on the DMixIO (not through
-    // SetMixerInputValue). Attach @0x826CB540 seeds it to 0.
-    Nicotine::DMixIO* lpDMix = GetDMixIOPtr();
-    if (lpDMix)
-        lpDMix->SetDMixInput(7, 0x7FFF);
-
-    // Slot 6 below needs the director camera and the current game-mode STATE; the
-    // console re-fetches both through mpLogicModule->GetBrnInputStructure() at
-    // 0x826CBEE0 / 0x826CBF8C (and asserts each), so they are read once here.
-    BrnSound::Module::Io::LogicInputBuffer* lpBrnInput =
-        static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule())
-            ->GetBrnInputStructure();
-    CGS_ASSERT_AT(lpBrnInput != 0, "mpBrnLogicInputBuffer", CGS_ARTIST_FILE_BRNSOUNDLOGICMODULE_H, 432);
-    const BrnSound::Module::Io::RootInputBuffer::GameModeOutputInterface*
-        lpGameModeInterface = lpBrnInput->GetGameModeInterface();
-    CGS_ASSERT_AT(lpGameModeInterface != 0, "lpGameModeInterface", BRN_PHYSICSCONTROL_CPP_FILE, 804);
-    const BrnGameState::GameStateModuleIO::EGameModeState leState = lpGameModeInterface->GetCurrentState()->GetGameModeState();
-
-    // 0x826CBD20/0x826CBD70/0x826CBDB4/0x826CBDFC -- four speed ramps off
-    // mSpeedMPH, each `clamp(v, 0, LIMIT) * (1/LIMIT) * 32767.0`. The clamp is
-    // the two-fsel idiom (`fsel(-v, 0, v)` = max(v,0); `fsel(L-v, v, L)` =
-    // min(v,L)); the limits are flt_820ABCD8=5.0, flt_82004F5C=30.0,
-    // flt_82004A18=80.0, flt_82006530=150.0, the reciprocals flt_82004744=0.2,
-    // flt_820AA358=0.033333335, flt_82009B98=0.0125, flt_820B3BBC=0.0066666668,
-    // and f31 = flt_820AD310 = 32767.0.
-    const f32 lfSpeedMPH = lrData.mSpeedMPH.GetCurrent();
-    SetMixerInputValue(0, SpeedRampMixerValue(lfSpeedMPH,   5.0f, 0.2f));
-    SetMixerInputValue(1, SpeedRampMixerValue(lfSpeedMPH,  30.0f, 0.033333335f));
-    SetMixerInputValue(2, SpeedRampMixerValue(lfSpeedMPH,  80.0f, 0.0125f));
-    SetMixerInputValue(3, SpeedRampMixerValue(lfSpeedMPH, 150.0f, 0.0066666668f));
-
-    // 0x826CBE44  lbz r11,0x44A(rawdata) ; subfic/subfe/clrlwi -> 0 or 0x7FFF
-    SetMixerInputValue(4, lrRaw.mbCrashing ? 0x7FFF : 0);
-
-    // 0x826CBE64  li r4,5 / lbz r5,0x524(r26) -- the VehicleState's latched
-    // collision flag, passed as the RAW BYTE (0 or 1, not 0x7FFF), and cleared
-    // straight afterwards (0x826CBE80 stb r25,0x524(r26)): a one-shot event.
-    const s32 liCollisionLatch = lpVehicleState->GetCollisionOccured() ? 1 : 0;
-    SetMixerInputValue(5, liCollisionLatch);
-    if (liCollisionLatch)
-        lpVehicleState->SetCollisionOccured(false);
-
-    // 0x826CBE84  lbz r11,0x44C(rawdata) -> 0x7FFF / 0
-    SetMixerInputValue(8, lrRaw.mbIsDriveable ? 0x7FFF : 0);
-
-    // 0x826CBEA8..0x826CC04C -- slot 6, the DIRECTOR-CAMERA engine gain, the last of
-    // the nine and the one left unwritten by the first pass of this work:
-    //     cam = RootInputBuffer::GetDirectorCamera(mpLogicModule->GetBrnInputStructure())
-    //     ld     r10, 0x140(cam)
-    //     rlwinm r11, r10, 0,27,27      ; the 0x10 bit of the flag word
-    //     rlwinm r11, r10, 0,28,28      ; the 0x08 bit
-    //     if (both set) { mfRotation = 1.0 ; value = 0x7FFF }          0x826CBF2C
-    //     else {
-    //         mode = GetGameModeInterface(brnInput)->GetCurrentState()->GetGameModeState()
-    //         if (mode == 1 || mode == 0) { mfRotation = 0.0 ; value = 0 }  0x826CC030
-    //         else {
-    //             lvx128 v13, cam + 0x20        ; the camera's mTransform.zAxis
-    //             lvx128 v0,  r31 + 0x19C       ; PhysicsData + 0x160 == the CAR's
-    //                                           ; mTransform.GetCurrent().zAxis
-    //             vmsum3fp128 v0, v0, v13       ; dot3
-    //             f13 = (1.0 - dot) * flt_82001DA0 (0.5)
-    //             fsel(-u, 0, u) then fsel(1 - u, u, 1)   ; max then min -- clamp01
-    //             mfRotation = u ; value = u * 32767
-    //         }
-    //     }
-    //     SetMixerInputValue(6, value)
-    // So the gain rises as the camera comes round to face the car head-on (dot -> -1)
-    // and falls to nothing when it looks the same way the car points (dot -> +1), and
-    // the countdown/intro states mute it outright.
-    //
-    // ⚠️ PhysicsData's +0x1D0 is spelt mfRotation in this header, but this is its ONLY
-    // writer and what it latches is the camera gain, not a rotation. The name is left
-    // alone (renaming a DWARF-ordered member is a separate change); the role is here.
-    //
-    // FLAG on the flag word: the console's `ld` is a 64-bit load at cam + 0x140 and the
-    // two rlwinm masks test the LOW 32 bits of that register, i.e. the bytes at
-    // cam + 0x144 on the big-endian console. Camera.h models that same current-flag set
-    // as the single s32 `mState_uFlags` (its banner: "the low 32 bits of the
-    // camera-state current-flag set (CameraState +0x08 == camera +0x140)"), which is
-    // the word ICECamera's `mCamera.mState_uFlags |= 2` and Camera::IsInJunkyard's
-    // `+0x140 & 0x400000` already use. This reads the same alias those do. The MEANING
-    // of bits 0x10 and 0x08 is not recovered -- no site in the export set names them --
-    // so they are tested numerically, exactly as IsInJunkyard tests 0x400000.
-    {
-        const BrnDirector::Camera::Camera* lpCamera = lpBrnInput->GetDirectorCamera();
-        CGS_ASSERT_AT(lpCamera != 0, "lpDirectorCamera", CGS_ARTIST_FILE, 673);
-        s32 liCameraGain = 0;
-        if (lpCamera->GetState().IsFlagSet(BrnDirector::Camera::CameraState::E_FLAG_BUMPER_CAM) &&
-            lpCamera->GetState().IsFlagSet(BrnDirector::Camera::CameraState::E_FLAG_RACING_GAMEPLAY_CAMERA))
-        {
-            lrData.mfRotation = 1.0f;
-            liCameraGain = 0x7FFF;
-        }
-        else if (leState == 1 || leState == 0)
-        {
-            lrData.mfRotation = 0.0f;
-            liCameraGain = 0;
+            mProcessedPhysicsData.mfRotation = 0.0f;                                        // :811
         }
         else
         {
-            const Vector3& lrCarForward = lrData.mTransform.GetCurrent().At();
-            const Vector3& lrCameraForward = lpCamera->GetTransform().At();
-            const f32 lfDot = lrCarForward.X() * lrCameraForward.X()
-                            + lrCarForward.Y() * lrCameraForward.Y()
-                            + lrCarForward.Z() * lrCameraForward.Z();
-            const f32 lfRaw = (1.0f - lfDot) * 0.5f;
-            const f32 lfLow = (-lfRaw >= 0.0f) ? 0.0f : lfRaw;           // fsel(-u, 0, u)
-            const f32 lfUnit = ((1.0f - lfLow) >= 0.0f) ? lfLow : 1.0f;  // fsel(1-u, u, 1)
-            lrData.mfRotation = lfUnit;
-            liCameraGain = static_cast<s32>(lfUnit * 32767.0f);
+            lfDot = rw::math::vpu::Dot(mProcessedPhysicsData.mTransform.GetCurrent().At(),
+                GetBrnLogicModule()->GetBrnInputStructure()->GetDirectorCamera()->GetTransform().At());   // :816
+            lfDot = 1.0f - lfDot;                                                           // :818
+            lfDot = lfDot * 0.5f;                                                           // :819
+            lfDot = rw::math::vpu::Clamp(lfDot, 0.0f, 1.0f);
+            mProcessedPhysicsData.mfRotation = lfDot;                                       // :821
+            lfDot *= 32767.0f;
         }
-        SetMixerInputValue(6, liCameraGain);
+        SetMixerInputValue(6, static_cast<s32>(lfDot));                                     // :825
     }
 
-    // 0x826CC050..0x826CC064 -- the three primary-vtable per-frame hooks, in order.
-    // Slot +12 is the bare `blr` that is folded-empty in both vtables (see the header),
-    // so there is nothing between these two.
-    UpdateCollisionPassbys(afTimeStep);
-    UpdateStartLineReving(afTimeStep);
-
+    UpdateCollisionPassbys(lf32TimeStep);                                                   // :830
+    UpdateFx(lf32TimeStep);                                                                 // :831
+    UpdateStartLineReving(lf32TimeStep);                                                    // :832
 }
 
-// ---------------------------------------------------------------------------
-// [DIAG] NOT IN THE X360 BINARY -- BRN_ENGINE_DIAG.
-// One line per second of game time per control: the physics -> AEMS parameter
-// feed and the NINE DMix control-input slots READ BACK from the DMixIO, i.e.
-// exactly what the authored AEMS patch graph sees. Reading them back (rather
-// than echoing what we just wrote) is what makes a never-written slot visible.
-// ---------------------------------------------------------------------------
-
-f32 PhysicsControl::UnityPhysicsRpm(f32 afPhysicsRPM) const
+// DWARF BrnPhysicsControl.cpp:940, local lfUnityRpm :943. The rpm between idle and maximum, mapped through the car's
+// PhysicsRpmMap spline; both ends clamped (ARTIST 0x826B2860).
+f32 PhysicsControl::UnityPhysicsRpm(f32 lfPhysicsRPM) const
 {
-    const f32 lfRange = mProcessedPhysicsData.mfMaxRpm -
-                        mProcessedPhysicsData.mfIdleRpm;
-    f32 lfUnity = lfRange != 0.0f
-        ? (afPhysicsRPM - mProcessedPhysicsData.mfIdleRpm) / lfRange
-        : 0.0f;
-    lfUnity = (std::max)(0.0f, (std::min)(1.0f, lfUnity));
-
-    // ARTIST @ 0x826B28C0 builds [x^3,x^2,x,0], evaluates the four
-    // PhysicsRpmMap vectors with Horner's rule, and returns the Y lane.
-    const Matrix44 lMap = mVehicleEngineAttributes.PhysicsRpmMap();
-    const f32 lfUnity2 = lfUnity * lfUnity;
-    const f32 lfMapped = lMap.xAxis.Y() * (lfUnity2 * lfUnity) +
-                         lMap.yAxis.Y() * lfUnity2 +
-                         lMap.zAxis.Y() * lfUnity +
-                         lMap.wAxis.Y();
-    return (std::max)(0.0f, (std::min)(1.0f, lfMapped));
+    f32 lfUnityRpm = rw::math::fpu::Clamp((lfPhysicsRPM - mProcessedPhysicsData.mfIdleRpm) /
+                                              (mProcessedPhysicsData.mfMaxRpm - mProcessedPhysicsData.mfIdleRpm), 0.0f, 1.0f);
+    lfUnityRpm = CgsSound::Utils::GetValueFromSpline(lfUnityRpm, mVehicleEngineAttributes.PhysicsRpmMap());   // :950
+    return rw::math::fpu::Clamp(lfUnityRpm, 0.0f, 1.0f);                                    // :954
 }
 
-// ---------------------------------------------------------------------------
-// PhysicsControl::PickStartLineRevDataSet  @ 0x82684510
-//
-//   lwz    r11, 0x2C(r4)                 ; mpLogicModule
-//   addis  r11, r11, 1 ; addi r11, r11, 0x3590    ; + 0x13590 == &mRandomGenerator
-//   ld     r10, 0x20(r11)                ; muSeed (the OLD value)
-//   lis/ori/insrdi                       ; r8 = 0x5851F42D4C957F2D == KU_RANDOM_MULTIPLIER
-//   mulld  r8, r10, r8 ; addi r8, r8, 1  ; next = seed * K + 1
-//   srdi   r6, r10, 32                   ; the OLD seed's HIGH word
-//   std    r8, 0x20(r11)
-//   mulhwu/srwi/slwi/subf                ; r11 = high % 6   (the 0xAAAAAAAB reciprocal)
-//   slwi   r11, r11, 4 ; add r11, r11, r9 ; entry = unk_82F2F508 + 16 * index
-//   lwz x4 / stw x4                      ; copy the 16-byte EngRevDataSet out
-//
-// The step does NOT touch the ring buffer and the value used is the seed BEFORE
-// the step -- the same shape as CgsNumeric::Random::RandomBool (which is why this
-// class holds that header's friend grant rather than reaching muSeed by offset).
-// ---------------------------------------------------------------------------
-PhysicsControl::EngRevDataSet PhysicsControl::PickStartLineRevDataSet()
+// DWARF BrnPhysicsControl.cpp:1093 liRandom. ARTIST 0x82684510: one LCG step of the sound module's generator picks one of the
+// six patterns (0x82F2F508, stride 16).
+PhysicsControl::EngRevDataSet PhysicsControl::GetRandomEngineDataSet() const
 {
-    BrnSound::Module::SoundLogicModule* lpModule =
-        static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule());
-    CGS_ASSERT(lpModule != 0, "lpLogicModule");
-
-    CgsNumeric::Random& lrRandom = lpModule->GetRandomGenerator();
-    const u64 luOldSeed = lrRandom.muSeed;
-    lrRandom.muSeed = luOldSeed * CgsNumeric::KU_RANDOM_MULTIPLIER + 1ull;
-
-    const u32 luDraw = static_cast<u32>(luOldSeed >> 32);
-    const u32 luIndex = luDraw % static_cast<u32>(KI_START_LINE_REV_SETS);
-    return KA_START_LINE_REV_SETS[luIndex];
+    s32 liRandom = GetBrnLogicModule()->GetRandomGenerator().RandomInt(0, KI_START_LINE_REV_SETS - 1);
+    return KA_START_LINE_REV_SETS[liRandom];
 }
 
-// ---------------------------------------------------------------------------
-// PhysicsControl::UpdateEngRevDataSet  @ 0x826C8708
-//
-//   if (!mpDataPoints || mnCurrentPoint >= mnNumPoints)
-//       return mpDataPoints[mnCurrentPoint];             ; 0x826C8758.. (verbatim copy)
-//   ; else bracket [cur, cur+1] and interpolate BOTH lanes over the same x pair:
-//   sub_826BF998(&rpmSlope,      p[cur].mfTime, p[cur+1].mfTime, p[cur].mfRpm,      p[cur+1].mfRpm)
-//   sub_826BF998(&throttleSlope, p[cur].mfTime, p[cur+1].mfTime, p[cur].mfThrottle, p[cur+1].mfThrottle)
-//   mfTime += dt ; if (mfTime > p[cur+1].mfTime) mnCurrentPoint = cur + 1
-//   result.mfTime     = mfTime
-//   result.mfThrottle = clamp01((mfTime - x0)/(x1 - x0)) * (y1 - y0) + y0     ; 0x826C886C
-//   result.mfRpm      = same with the rpm pair                               ; 0x826C8874
-//
-// sub_826BF998 is the four-float CgsSound::Utils::Slope ctor shape -- it stores
-// {minIn, maxIn, minOut, maxOut} and nudges maxIn by 1e-6 when the input span is
-// degenerate, the same guard the committed Slope(const SlopeParams&) @0x826A1F70
-// carries. Reproduced inline here (as the console emits it) rather than through
-// Slope, whose 4-float ctor / GetValue have no body in this tree.
-// ⚠️ The clamp is the two-fsel idiom (0x826C8850..0x826C8868): fsel(-u, 0, u) then
-// fsel(1 - u, u, 1), i.e. max then min, in that order.
-// ---------------------------------------------------------------------------
-PhysicsControl::EngineRevEntry PhysicsControl::UpdateEngRevDataSet(
-    EngRevDataSet& arSet, f32 afTimeStep)
+// DWARF locals lfAngularVelocityMagnitude :875, KF_MIN_TIME_OFF_GROUND :885, KF_MIN_VELOCITY :886, lpPassMgr :895,
+// lPassby :899. ARTIST 0x826B2628: a rolling car posts a collision passby each time the sine of its accumulated roll rises
+// through zero, once it has been off the ground long enough.
+void PhysicsControl::UpdateCollisionPassbys(f32 lf32TimeStep)
 {
-    const EngineRevEntry* lpPoints = arSet.mpDataPoints;
-    if (lpPoints == 0 || arSet.mnCurrentPoint >= arSet.mnNumPoints)
-    {
-        // Non-gating tripwire: the console reads mpDataPoints[mnCurrentPoint] on this
-        // arm WITHOUT a null check (0x826C8758 `add r11, r11, r9` with r9 possibly 0),
-        // and its only caller re-picks the set before every call, so the null half is
-        // unreachable. Kept verbatim rather than guarded with an arm the console lacks.
-        CGS_ASSERT(lpPoints != 0, "mpDataPoints");
-        return lpPoints[arSet.mnCurrentPoint];
-    }
+    f32 lfAngularVelocityMagnitude = rw::math::vpu::Magnitude(mpVehiclePhysicsData->mAngularVelocity);   // :875
+    mfAngularVelocityAccumulator = mfAngularVelocityAccumulator.GetCurrent() + lfAngularVelocityMagnitude * lf32TimeStep;   // :876
+    mfOscillator = rw::math::fpu::Sin(mfAngularVelocityAccumulator.GetCurrent() * 2.0f);
 
-    const EngineRevEntry& lrThis = lpPoints[arSet.mnCurrentPoint];
-    const EngineRevEntry& lrNext = lpPoints[arSet.mnCurrentPoint + 1];
-
-    // sub_826BF998 twice: the shared time span, then the two output pairs.
-    f32 lfMinTime = lrThis.mfTime;
-    f32 lfMaxTime = lrNext.mfTime;
-    if (std::fabs(lfMaxTime - lfMinTime) < 0.000001f)
-        lfMaxTime += 0.000001f;
-
-    arSet.mfTime += afTimeStep;
-    if (arSet.mfTime > lrNext.mfTime)
-        arSet.mnCurrentPoint = arSet.mnCurrentPoint + 1;
-
-    const f32 lfRaw = (arSet.mfTime - lfMinTime) / (lfMaxTime - lfMinTime);
-    const f32 lfLow = (-lfRaw >= 0.0f) ? 0.0f : lfRaw;              // fsel(-u, 0, u)
-    const f32 lfUnit = ((1.0f - lfLow) >= 0.0f) ? lfLow : 1.0f;     // fsel(1-u, u, 1)
-
-    EngineRevEntry lResult;
-    lResult.mfTime = arSet.mfTime;
-    lResult.mfRpm = lfUnit * (lrNext.mfRpm - lrThis.mfRpm) + lrThis.mfRpm;
-    lResult.mfThrottle = lfUnit * (lrNext.mfThrottle - lrThis.mfThrottle) + lrThis.mfThrottle;
-    return lResult;
-}
-
-// ---------------------------------------------------------------------------
-// PhysicsControl::UpdateCollisionPassbys  @ 0x826B2628  (primary vtable slot +8)
-//
-// The car's own body-roll oscillator, and the COLLISION PASSBY it fires on each
-// rising zero crossing of it -- the "whoosh" as a car that has just landed rolls
-// past the microphone.
-//
-//   lwz    r11, 0x38(r31)              ; mpVehiclePhysicsData
-//   lvx128 v13, r11, 0x340             ; RaceCarState::mAngularVelocity (@832)
-//   vmsum3fp128 + vrsqrtefp + 2 Newton ; f29 = |mAngularVelocity|
-//   lfs    f0, 0x250(r31) / stfs f13, 0x254(r31)      ; accumulator.prev = cur
-//   fmadds f0, f29, f1, f0 / stfs f0, 0x250(r31)      ; accumulator.cur += |w| * dt
-//   fmuls  f1, f0, flt_82001D9C (2.0) / bl sin
-//   lfs    f0, 0x248(r31) / stfs f0, 0x24C(r31)       ; oscillator.prev = cur
-//   frsp / stfs f0, 0x248(r31)                        ; oscillator.cur = sin(acc * 2)
-//   <debug tty dump, gated on dword_82FFB85C -- 0 in the shipped image; not carried>
-//   if (|w| > flt_82F2FD08 0.25
-//       && mpWheelControl->mfTimeSinceLanding > flt_82F2FD04 0.5
-//       && oscillator.cur != 0 && oscillator.cur >= 0
-//       && oscillator.prev != 0 && oscillator.prev < 0)
-//       PostPassby(env.GetStateManager(4), Passby{ Vector3(0), mp3dCarControl,
-//                                                  |w|, Collision(12), false, 1.0f })
-//
-// +0x1DC / +0x1E0 on WheelControl are named by WheelControl::UpdateParams
-// @0x826D071C..0x826D0760: on the `mIsOnGround.cur != 0` arm +0x1E0 accumulates dt
-// and +0x1DC is zeroed, and on the airborne arm the reverse -- i.e. +0x1DC is
-// mfTimeInAir and +0x1E0 is mfTimeSinceLanding, in the tail declaration order this
-// header already carries. GetTimeSinceLanding() is the existing accessor.
-//
-// The manager is mapStateManagers[4]: the console loads `*(mpLogicModule + 0x2964)`,
-// the Environment sits at module + 0x2950 with mpAllocator at +0 and the map at +4
-// (CgsEnvironment.h), so +0x2964 is slot 4 -- and PassbyStateManager's own
-// ClassTypeInfo ObjectID is 4 (BrnPassbyStateManager.cpp:238), with slot 1 landing
-// on PlayerVehicleStateManager exactly as Attach's `*(module + 10584)` does.
-// ⚠️ PassbyStateManager::Prepare @0x826F9748 is still a `return true` stub with no
-// states, so the posted record is queued and nothing consumes it yet -- this lands
-// the producer, not the sound.
-// ---------------------------------------------------------------------------
-void PhysicsControl::UpdateCollisionPassbys(f32 afTimeStep)
-{
-    const BrnSound::Vehicles::VehicleData* lpRaw = mpVehiclePhysicsData;
-    const Vector3& lrAngularVelocity = lpRaw->mAngularVelocity;
-    const f32 lfAngularSpeed = std::sqrt(
-        lrAngularVelocity.X() * lrAngularVelocity.X() +
-        lrAngularVelocity.Y() * lrAngularVelocity.Y() +
-        lrAngularVelocity.Z() * lrAngularVelocity.Z());
-
-    mfAngularVelocityAccumulator.Update(
-        mfAngularVelocityAccumulator.GetCurrent() + lfAngularSpeed * afTimeStep);
-    mfOscillator.Update(
-        std::sin(mfAngularVelocityAccumulator.GetCurrent() * 2.0f));
-
-    // ARTIST @0x826B2628, gated by dword_82FFB85C: magnitude, integrated angular
-    // acceleration and the current roll oscillator, in that order.
-    if (KI_DEBUG_ROLL_INFO_VERBOSE != 0)
+    if (KI_DEBUG_ROLL_INFO_VERBOSE != 0)                                                    // :879
     {
         BrnSound::Debug::DebugComponent::mLogCombined
-            << "Mag: " << lfAngularSpeed
-            << "\tAngularAcc: " << mfAngularVelocityAccumulator.GetCurrent()
-            << "\tOsc: " << mfOscillator.GetCurrent() << "\t\n";
+            << "Mag: " << lfAngularVelocityMagnitude
+            << "\tAngularAcc: " << mfAngularVelocityAccumulator
+            << "\tOsc: " << mfOscillator << "\t\n";
     }
 
-    if (!(lfAngularSpeed > 0.25f))
-        return;
-    if (mpWheelControl == 0)
-        return;
-    if (!(mpWheelControl->GetTimeSinceLanding() > 0.5f))
-        return;
-
-    // The rising zero crossing: `fcmpu beq` then `blt` on the current value, and
-    // `fcmpu beq` then `bge` on the previous -- a bare `> 0` / `< 0` would let the
-    // exact-zero frame through, which the console explicitly excludes on both.
-    const f32 lfOscillator = mfOscillator.GetCurrent();
-    const f32 lfPrevOscillator = mfOscillator.GetPrevious();
-    if (lfOscillator == 0.0f || lfOscillator < 0.0f)
-        return;
-    if (lfPrevOscillator == 0.0f || lfPrevOscillator >= 0.0f)
-        return;
-
-    BrnSound::Module::SoundLogicModule* lpModule =
-        static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule());
-    BrnSound::Logic::Passby::PassbyStateManager* lpPassbyStateManager =
-        static_cast<BrnSound::Logic::Passby::PassbyStateManager*>(
-            lpModule->GetEnvironment().GetStateManager(4));
-    if (lpPassbyStateManager == 0)
-        return;
-
-    const BrnSound::Logic::Passby::PassbyStateManager::Passby lPassby(
-        static_cast<const CgsSound::Logic::Cgs3dEffectControl*>(mp3dCarControl),
-        lfAngularSpeed,
-        AttribSys::Enums::ePassbyTypes::Collision,
-        false,
-        1.0f);
-    const bool lbPosted = lpPassbyStateManager->PostPassby(lPassby);
-
-    // [DIAG] NOT IN THE X360 BINARY -- BRN_ENGINE_DIAG. Capped at 32 lines. Without
-    // this the post is a claim: the gate is four conditions deep and the consumer
-    // (PassbyStateManager::Prepare @0x826F9748) is still a `return true` stub, so
-    // nothing downstream can show whether the producer ever fired.
-
+    static f32 KF_MIN_TIME_OFF_GROUND = 0.5f;                                               // :885, 0x82F2FD04
+    static f32 KF_MIN_VELOCITY = 0.25f;                                                     // :886, 0x82F2FD08
+    if (lfAngularVelocityMagnitude > KF_MIN_VELOCITY
+        && mpWheelControl->GetTimeInAir() > KF_MIN_TIME_OFF_GROUND
+        && rw::math::fpu::Sgn<float>(mfOscillator.GetCurrent()) > 0.0f
+        && rw::math::fpu::Sgn<float>(mfOscillator.GetPrevious()) < 0.0f)                    // :890
+    {
+        BrnSound::Logic::Passby::PassbyStateManager* lpPassMgr =                            // :895
+            static_cast<BrnSound::Logic::Passby::PassbyStateManager*>(
+                GetLogicModule()->GetEnvironment().GetStateManager(4));
+        BrnSound::Logic::Passby::PassbyStateManager::Passby lPassby(                        // :899
+            mp3dCarControl, lfAngularVelocityMagnitude, AttribSys::Enums::ePassbyTypes::Collision, false, 1.0f);
+        lpPassMgr->PostPassby(lPassby);                                                     // :901
+    }
 }
 
-// ---------------------------------------------------------------------------
-// PhysicsControl::UpdateStartLineReving  @ 0x826CC0C0  (primary vtable slot +16)
-//
-// A three-state machine over meIntroRevingState, gated on the CURRENT game-mode
-// state published in the GameModeOutputInterface's +0xC word (see
-// BrnRootSoundModuleIo.h): E_GMS_COUNTDOWN(0) / E_GMS_INTRO(1) are the start line,
-// E_GMS_IN_PROGRESS(2) and beyond are the race.
-//
-//   OFF (0)        0x826CC3D8: state = OFF; if (mode is 0 or 1) { state = STARTLINE;
-//                  mEngineDataSet = PickStartLineRevDataSet(); }
-//   STARTLINE (1)  0x826CC220: state = STARTLINE; re-pick the performance when the
-//                  current one is null or exhausted; step it and DRIVE THE PHYSICS
-//                  DATA from the authored sample -- mThrottle and mNormalizedRpm are
-//                  overwritten, mDeltaThrottle is Flush'd to the throttle delta and
-//                  mGear is Flush'd to 1. When the mode has reached >= 2, step the
-//                  performance once more, arm mEngineStartLineRPM as a 0.5 s
-//                  (flt_82F2CC24 500.0 * flt_82013F90 0.001, floor flt_82002138 0.01)
-//                  curve-2 ramp from that sample's RPM to the live normalized RPM,
-//                  and go to RESUMING.
-//   RESUMING (2)   0x826CC180: run that ramp each frame with its finish re-aimed at
-//                  the live normalized RPM, publish it into mNormalizedRpm, and drop
-//                  to OFF once the ramp completes.
-//
-// ⚠️ THE GATE IS FED BY A PARKED PRODUCER. Nothing in this tree writes
-// GameStateModuleIO::OutputBuffer + 176344 (BrnModeManager_WorldTick.cpp:728), so
-// the mode word reads 0 == E_GMS_COUNTDOWN permanently and this machine sits in
-// STARTLINE. See the report; the layout half of that park is lifted by the typed
-// GameModeOutputInterface this file now reads.
-// ---------------------------------------------------------------------------
-void PhysicsControl::UpdateStartLineReving(f32 afTimeStep)
+// DWARF locals lpLogicModule :1006, lpGameModeInterface :1009, leState :1011, lEngineRevEntry :1035 and :1048,
+// lfUnityRpm / lfNomalized :1050 / :1051 and :1062 / :1063. ARTIST 0x826CC0C0. Before a race starts the car plays one of
+// the authored rev patterns, then its rpm ramps back to the live one.
+void PhysicsControl::UpdateStartLineReving(f32 lf32TimeStep)
 {
-    BrnSound::Module::SoundLogicModule* lpModule =
-        static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule());
-    CGS_ASSERT_AT(lpModule != 0, "lpLogicModule", BRN_PHYSICSCONTROL_CPP_FILE, 1007);
-    const BrnSound::Module::Io::RootInputBuffer::GameModeOutputInterface*
-        lpGameModeInterface = lpModule->GetBrnInputStructure()->GetGameModeInterface();
+    BrnSound::Module::SoundLogicModule* lpLogicModule = GetBrnLogicModule();
+    CGS_ASSERT_AT(lpLogicModule != 0, "lpLogicModule", BRN_PHYSICSCONTROL_CPP_FILE, 1007);
+    const BrnSound::Module::Io::RootInputBuffer::GameModeOutputInterface* lpGameModeInterface =
+        lpLogicModule->GetBrnInputStructure()->GetGameModeInterface();
     CGS_ASSERT_AT(lpGameModeInterface != 0, "lpGameModeInterface", BRN_PHYSICSCONTROL_CPP_FILE, 1010);
-    const BrnGameState::GameStateModuleIO::EGameModeState leState = lpGameModeInterface->GetCurrentState()->GetGameModeState();
+    BrnGameState::GameStateModuleIO::EGameModeState leState = lpGameModeInterface->GetCurrentState()->GetGameModeState();
 
-    PhysicsData& lrData = mProcessedPhysicsData;
-
-    if (meIntroRevingState < E_NIS_REVING_STATE_STARTLINE)           // 0x826CC3D8
+    switch (meIntroRevingState)                                                             // :1013
     {
+    case E_NIS_REVING_STATE_OFF:
         meIntroRevingState = E_NIS_REVING_STATE_OFF;
-        if (leState == 1 || leState == 0)
+        if (leState == 1 || leState == 0)                                                   // :1018
         {
             meIntroRevingState = E_NIS_REVING_STATE_STARTLINE;
-            mEngineDataSet = PickStartLineRevDataSet();
+            mEngineDataSet = GetRandomEngineDataSet();                                      // :1022
         }
-        return;
-    }
+        break;
 
-    if (meIntroRevingState == E_NIS_REVING_STATE_STARTLINE)          // 0x826CC220
+    case E_NIS_REVING_STATE_STARTLINE:
     {
         meIntroRevingState = E_NIS_REVING_STATE_STARTLINE;
-        if (mEngineDataSet.mpDataPoints == 0
-            || mEngineDataSet.mnCurrentPoint >= mEngineDataSet.mnNumPoints)
+        if (mEngineDataSet.IsFinished())                                                    // :1030
+            mEngineDataSet = GetRandomEngineDataSet();
+        EngineRevEntry lEngineRevEntry = mEngineDataSet.GetEntry(lf32TimeStep);             // :1035
+
+        // The live values this frame's update pushed are taken back before the pattern's go in.
+        mProcessedPhysicsData.mThrottle.Update(mProcessedPhysicsData.mThrottle.GetPrevious());             // :1038
+        mProcessedPhysicsData.mNormalizedRpm.Update(mProcessedPhysicsData.mNormalizedRpm.GetPrevious());   // :1039
+        mProcessedPhysicsData.mThrottle = lEngineRevEntry.mfThrottle;
+        mProcessedPhysicsData.mDeltaThrottle.Flush(
+            mProcessedPhysicsData.mThrottle.GetCurrent() - mProcessedPhysicsData.mThrottle.GetPrevious());   // :1042
+        mProcessedPhysicsData.mNormalizedRpm = lEngineRevEntry.mfRpm;
+        mProcessedPhysicsData.mGear.Flush(1);
+
+        if (!(leState == 1 || leState == 0))                                                // :1046
         {
-            mEngineDataSet = PickStartLineRevDataSet();
+            EngineRevEntry lEngineRevEntry = mEngineDataSet.GetEntry(lf32TimeStep);         // :1048
+            f32 lfUnityRpm = UnityPhysicsRpm(GetRawPhysicsData()->mfRPM);                   // :1050
+            f32 lfNomalized = lfUnityRpm * 9000.0f + 1000.0f;                               // :1051
+            mEngineStartLineRPM.Initialize(lEngineRevEntry.mfRpm, lfNomalized, KF_ENGINE_REVING_RESUME_TIME,
+                                           CgsSound::Utils::Curve::E_EQ_PWR_SQ);            // :1053
+            meIntroRevingState = E_NIS_REVING_STATE_RESUMING;
         }
-
-        const EngineRevEntry lSample = UpdateEngRevDataSet(mEngineDataSet, afTimeStep);
-
-        // 0x826CC2A8 / 0x826CC2C0: Update(GetPrevious()) on both DataPoints -- the
-        // console's own swap-then-push, so the sample lands as the current value and
-        // the genuine previous frame's value survives as the previous.
-        lrData.mThrottle.Update(lrData.mThrottle.GetPrevious());
-        lrData.mNormalizedRpm.Update(lrData.mNormalizedRpm.GetPrevious());
-        lrData.mThrottle.Update(lSample.mfThrottle);
-        // 0x826CC2E4..0x826CC308: every mDeltaThrottle slot takes the same delta and
-        // the cursor resets -- Average<5,f32>::Flush.
-        lrData.mDeltaThrottle.Flush(lrData.mThrottle.GetCurrent() - lrData.mThrottle.GetPrevious());
-        lrData.mNormalizedRpm.Update(lSample.mfRpm);
-        // 0x826CC320: `stw r29(1), 0x44/0x48(r31)` -- both halves of mGear take 1.
-        lrData.mGear.Flush(1);
-
-        if (leState == 1 || leState == 0)
-            return;
-
-        // 0x826CC334: mode >= E_GMS_IN_PROGRESS -- arm the hand-back ramp.
-        const EngineRevEntry lHandover = UpdateEngRevDataSet(mEngineDataSet, afTimeStep);
-        const f32 lfUnityRpm = UnityPhysicsRpm(GetRawPhysicsData()->mfRPM);
-        f32 lfLength = 500.0f * 0.001f;                 // flt_82F2CC24 * flt_82013F90
-        if (!(lfLength > 0.0f))
-            lfLength = 0.01f;                           // flt_82002138
-        mEngineStartLineRPM.mfLength = lfLength;
-        mEngineStartLineRPM.mfFinish = lfUnityRpm * 9000.0f + 1000.0f;
-        mEngineStartLineRPM.mbComplete = false;
-        mEngineStartLineRPM.mfStart = lHandover.mfRpm;
-        mEngineStartLineRPM.mfCurrentValue = lHandover.mfRpm;
-        mEngineStartLineRPM.mfElapsedTime = 0.0f;
-        mEngineStartLineRPM.meCurveTypes = static_cast<CgsSound::Utils::Curve::ECurveType>(2);
-        meIntroRevingState = E_NIS_REVING_STATE_RESUMING;
-        return;
+        break;
     }
 
-    if (static_cast<s32>(meIntroRevingState) >= 3)                   // 0x826CC178
-        return;
-
-    // RESUMING (2)                                                  // 0x826CC180
-    if (mEngineStartLineRPM.IsFinished())
-    {
-        meIntroRevingState = E_NIS_REVING_STATE_OFF;
-        return;
+    case E_NIS_REVING_STATE_RESUMING:
+        if (!mEngineStartLineRPM.IsFinished())                                              // :1060
+        {
+            f32 lfUnityRpm = UnityPhysicsRpm(GetRawPhysicsData()->mfRPM);                   // :1062
+            f32 lfNomalized = lfUnityRpm * 9000.0f + 1000.0f;                               // :1063
+            mEngineStartLineRPM.Update(lf32TimeStep, lfNomalized);                          // :1065
+            mProcessedPhysicsData.mNormalizedRpm.Update(mProcessedPhysicsData.mNormalizedRpm.GetPrevious());
+            mProcessedPhysicsData.mNormalizedRpm = mEngineStartLineRPM.GetValueFloat();
+        }
+        else
+        {
+            meIntroRevingState = E_NIS_REVING_STATE_OFF;
+        }
+        break;
     }
-
-    const f32 lfLiveNormalizedRpm =
-        UnityPhysicsRpm(GetRawPhysicsData()->mfRPM) * 9000.0f + 1000.0f;
-    mEngineStartLineRPM.mfFinish = lfLiveNormalizedRpm;
-    mEngineStartLineRPM.Update(afTimeStep);
-    if (mEngineStartLineRPM.IsFinished())
-        mEngineStartLineRPM.mfCurrentValue = lfLiveNormalizedRpm;
-
-    lrData.mNormalizedRpm.Update(lrData.mNormalizedRpm.GetPrevious());
-    lrData.mNormalizedRpm.Update(mEngineStartLineRPM.GetValueFloat());
-}
-
-// ---------------------------------------------------------------------------
-// The four speed-ramp DMix values of UpdateParams, factored out because the
-// console emits the same nine instructions four times with different constants:
-//   fneg f13,v ; fsel f0,f13,0.0,v      -> max(v, 0)
-//   fsubs f12,L,f0 ; fsel f13,f12,f0,L  -> min(that, L)
-//   fmuls f0,f13,R ; fmuls f0,f0,32767.0 ; fctiwz
-// (fsel(a,b,c) is a >= 0 ? b : c, so a NaN speed takes the `c` arm in both --
-// the same way round as the console.)
-// ---------------------------------------------------------------------------
-s32 PhysicsControl::SpeedRampMixerValue(f32 afSpeedMPH, f32 afLimit, f32 afReciprocal)
-{
-    const f32 lfLow  = (-afSpeedMPH >= 0.0f) ? 0.0f : afSpeedMPH;
-    const f32 lfHigh = ((afLimit - lfLow) >= 0.0f) ? lfLow : afLimit;
-    return static_cast<s32>(lfHigh * afReciprocal * 32767.0f);
 }
 
 void PhysicsControl::ProcessUpdate()

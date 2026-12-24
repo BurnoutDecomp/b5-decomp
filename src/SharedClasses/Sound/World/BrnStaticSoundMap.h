@@ -25,7 +25,13 @@ struct StaticSoundEntity
         lPosition.Set(mPosPlus.mV.x, mPosPlus.mV.y, mPosPlus.mV.z);
         return lPosition;
     }
-    f32 GetRadius() const { return static_cast<f32>(mPosPlus.mV.u[3] & 0xffffu); }
+    // Local `UFloatHelper lHelper` (DWARF BrnStaticSoundMap.h:440); ARTIST 0x826E6C38..0x826E6C58.
+    f32 GetRadius() const
+    {
+        UFloatHelper lHelper;
+        lHelper.mfPlusComponent = mPosPlus.mV.w;
+        return static_cast<f32>(lHelper.mu32Bits & 0xffff);
+    }
     // DWARF :110 declares GetType; its body's local is `UFloatHelper lHelper` (BrnSoundUnity dump, BrnStaticSoundMap.h:460).
     // ARTIST reads the packed w as a float and re-reads it as bits through the stack
     // (EmitterState::IsAttachedToThis 0x826BAE6C: lfs f0,0xC(r28); stfs f0,0x50(r1); lwz r11,0x50(r1); srwi r11,r11,16).

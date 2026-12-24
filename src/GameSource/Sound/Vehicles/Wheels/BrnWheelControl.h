@@ -158,9 +158,10 @@ struct WheelControl : public BrnSound::Logic::BrnEffectControl,
     f32 GetModifiedRpm() const { return mInAirRevRpmInterpolate.GetValueFloat(); }
     f32 GetModifiedThrottle() const { return mInAirRevThrottlePath.mfCurrentValue; }
     f32 GetModifiedVolume() const { return mInAirRevVolumeInterpolate.GetValueFloat(); }
-    void SetRoadnoiseLoop(s32 aiLoop, u8 auSide)
+    void SetRoadnoiseLoop(s32 liLoop, u8 luiSide)
     {
-        mWheelData.maSide[auSide].muRoadnoiseLoop = aiLoop;
+        CGS_ASSERT_AT(luiSide < E_MAX_SIDES, "luiSide < E_MAX_SIDES", CGS_ARTIST_BRNWHEELCONTROL_H_FILE, 471);   // ARTIST 0x826E5D04
+        mWheelData.maSide[luiSide].muRoadnoiseLoop = liLoop;
     }
 
     virtual f32 GetStartRPM() ;

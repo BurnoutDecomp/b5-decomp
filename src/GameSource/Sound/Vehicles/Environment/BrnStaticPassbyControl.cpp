@@ -37,8 +37,6 @@ namespace Environment
 // Original mutable debug constants (DWARF cpp:34/37), image82F2CE0C/10.
 f32 KF_STATIC_PASSBY_VELOCITY_THRESHOLD = 50.0f;
 f32 KF_TIME_TO_WAIT_FOR_RETRIGGER = 1.0f;
-// Record's vector comparison reads 820AA0E0, not the speed threshold.
-static const f32 KF_POSITION_TOLERANCE = 0.0000152587890625f;
 
 // ---------------------------------------------------------------------------
 // StaticPassbyControl::CreateObject(u32)  @ 0x826D0E38   (the RTTI factory hook)
@@ -102,20 +100,7 @@ bool StaticPassbyControl::PassbyHistory::Record( rw::math::vpu::Vector3 lvPositi
 {
     for ( u32 luIndex = 0; luIndex < mPassbyRecords.GetLength(); ++luIndex )
     {
-        const PassbyRecord& lrRecord = mPassbyRecords[luIndex];
-
-        const rw::math::vpu::VectorIntrinsic lDelta =
-            __vsubfp(lrRecord.mvPosition.mV, lvPosition.mV);
-        const rw::math::vpu::VectorIntrinsic lSign = __vslw(__vspltisw(-1), __vspltisw(-1));
-        const rw::math::vpu::VectorIntrinsic lAbsolute = __vandc(lDelta, lSign);
-        // ARTIST8269B86C duplicates X into W before testing XYZ.
-        const rw::math::vpu::VectorIntrinsic lXYZ = __vrlimi(lAbsolute, lAbsolute, 1, 1);
-        const rw::math::vpu::VectorIntrinsic lTolerance = {
-            KF_POSITION_TOLERANCE, 0.0f, 0.0f, 0.0f };
-        unsigned int luComparison;
-        __vcmpgtfpR(lXYZ, __vspltw(lTolerance, 0), &luComparison);
-        const bool lbAnyGreater = (luComparison & 0x20u) == 0;
-        if ( !lbAnyGreater )
+        if ( rw::math::vpu::IsSimilar( mPassbyRecords[luIndex].mvPosition, lvPosition, rw::math::fpu::SMALL_FLOAT ) )   // 0x820AA0E0
         {
             return false;
         }

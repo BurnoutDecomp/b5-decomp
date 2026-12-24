@@ -127,28 +127,8 @@ const char* StreamingStateManager::GetTypeName() const
     return sTypeInfo.typeName;
 }
 
-// ---------------------------------------------------------------------------
-// StreamingStateManager::Prepare()  @ 0x826EE680   (vtable +0x0C)
-//
-// X360 body: a switch on the +0x24 prepare-state (a1[9]; cases 0/5 -> 0, 1, 2, 3, 4):
-//   state 1: switch (HardwareSku::FindLanguage(this)) -> LoadAsset(this+0x90, one of
-//              "sound\\streams\\StreamHeaders[_XX].bundle", 0, 0)  (assert on unhandled
-//              language at BrnStreamingStateManager.cpp:102);
-//            mCpuMonitor = PerfMonCpu::AddMonitor("Streams", 14, 0, 1.0, ...)
-//   state 3: if (!StateManager::PrepareStates(this, 1, 3, 0)) return 0;
-//   state 4: clear the +0x218.. tail (a1[134..137] = 0); return 1;
-//
-// FLAG (stub -- domain cascade): the real body cascades into
-//   * CgsSystem::HardwareSku::FindLanguage (the SKU/language selector),
-//   * BrnSound::Logic::IResourceRequester::LoadAsset (the streaming-resource broker),
-//   * CgsDev::PerfMonCpu::AddMonitor (the CPU perf monitor), and
-//   * CgsSound::Logic::StateManager::PrepareStates @ 0x826EAD30 (the State machine,
-//     itself a declared-only stub in the foundation).
-// None reconstructed in this slice. PrepareStateManagersOnBoot (0x826837F8) only needs
-// Prepare() to return true to advance boot, so this stub returns true (boot-ready)
-// WITHOUT loading the language stream-header bundle / state bring-up. NOT an X360-
-// faithful body -- the prepare state machine is deferred. X360 addr above.
-// ---------------------------------------------------------------------------
+// DWARF BrnStreamingStateManager.cpp:69, locals leSystemLanguage :79, liId :125. ARTIST 0x826EE680: a missing language
+// asserts and loads nothing; the monitor is created before the state waits for the headers (OnAssetLoaded moves it on).
 bool StreamingStateManager::Prepare()
 {
     switch (mePrepareState)
@@ -158,30 +138,39 @@ bool StreamingStateManager::Prepare()
         mePrepareState = E_PREPARE_NONE;
         // fall through
     case E_PREPARE_BEGIN:
-    {
         mePrepareState = E_PREPARE_BEGIN;
-        const char* lpacBundle = 0;
-        switch (CgsSystem::HardwareSku::FindLanguage())
+        switch (CgsSystem::HardwareSku::FindLanguage())                                     // :79
         {
         case 7:
-        case 8:  lpacBundle = "sound\\streams\\StreamHeaders.bundle"; break;
-        case 10: lpacBundle = "sound\\streams\\StreamHeaders_FR.bundle"; break;
-        case 11: lpacBundle = "sound\\streams\\StreamHeaders_DE.bundle"; break;
-        case 15: lpacBundle = "sound\\streams\\StreamHeaders_IT.bundle"; break;
-        case 16: lpacBundle = "sound\\streams\\StreamHeaders_JP.bundle"; break;
-        case 22: lpacBundle = "sound\\streams\\StreamHeaders_ES.bundle"; break;
+        case 8:
+            LoadAsset("sound\\streams\\StreamHeaders.bundle", 0, ResourceRegistrar::E_DATA);
+            break;
+        case 10:
+            LoadAsset("sound\\streams\\StreamHeaders_FR.bundle", 0, ResourceRegistrar::E_DATA);
+            break;
+        case 15:
+            LoadAsset("sound\\streams\\StreamHeaders_IT.bundle", 0, ResourceRegistrar::E_DATA);
+            break;
+        case 11:
+            LoadAsset("sound\\streams\\StreamHeaders_DE.bundle", 0, ResourceRegistrar::E_DATA);
+            break;
+        case 22:
+            LoadAsset("sound\\streams\\StreamHeaders_ES.bundle", 0, ResourceRegistrar::E_DATA);
+            break;
+        case 16:
+            LoadAsset("sound\\streams\\StreamHeaders_JP.bundle", 0, ResourceRegistrar::E_DATA);
+            break;
         default:
             CGS_FAIL_STREAM_AT("Unhandled Language when loading Sound Stream Headers.\n", KAC_STREAMING_STATE_MANAGER_FILE, 102);
-            lpacBundle = "sound\\streams\\StreamHeaders.bundle";
             break;
         }
-        LoadAsset(lpacBundle, 0, ResourceRegistrar::E_DATA);
+        SetCpuMonitor(CgsDev::PerfMonCpu::AddMonitor("Streams", CgsDev::E_PMP_14, false, 1.0f, true));
+        // fall through
+    case E_PREPARE_UPDATING:
         mePrepareState = E_PREPARE_UPDATING;
         return false;
-    }
-    case E_PREPARE_UPDATING:
-        return false;
     case E_PREPARE_STATES:
+        mePrepareState = E_PREPARE_STATES;
         if (!PrepareStates(1, 3, 0))
             return false;
         // fall through
@@ -338,8 +327,8 @@ void StreamingStateManager::RemoveRequestsForUser(const StreamStopRequest& arReq
     for (u32 luIndex = 0; luIndex < muPlayRequestCount; ++luIndex)
     {
         StreamRequest& lrRequest = maPlayRequests[luIndex];
-        if (lrRequest.mpAttachment == arRequest.mpAttachment &&
-            lrRequest.mu32UniqueId < arRequest.mu32UniqueId)
+        if (lrRequest.mu32UniqueId < arRequest.mu32UniqueId &&
+            lrRequest.mpAttachment == arRequest.mpAttachment)
             lrRequest.mbDirty = true;
     }
 }
@@ -358,50 +347,69 @@ void StreamingStateManager::CheckForDuplicates(u32 luSourceIndex) const
     }
 }
 
+// DWARF BrnStreamingStateManager.cpp:358, locals laRePostRequests :361, luNumRePosts :362, luIndex :364, lRequest :367,
+// liStreamIndex :370, lpStreamingState :373, lbRequestPresent :389, luRePostIndex :391. ARTIST 0x82697D60.
 void StreamingStateManager::ProcessStopRequests()
 {
-    StreamStopRequest laReposts[E_MAX_REQUEST_RE_POSTS];
-    u32 luRepostCount = 0;
+    StreamStopRequest laRePostRequests[E_MAX_REQUEST_RE_POSTS];
+    u32 luNumRePosts = 0;
 
-    for (u32 luStop = 0; luStop < muStopRequestCount; ++luStop)
+    for (u32 luIndex = 0; luIndex < muStopRequestCount; ++luIndex)
     {
-        const StreamStopRequest& lrStop = maStopRequests[luStop];
-        for (CgsSound::Logic::State* lpBase = mpHeadState; lpBase;
-             lpBase = lpBase->GetNextState())
+        const StreamStopRequest& lRequest = maStopRequests[luIndex];
+        s32 liStreamIndex = 0;
+        for (StreamingState* lpStreamingState = static_cast<StreamingState*>(mpHeadState); lpStreamingState != 0;
+             lpStreamingState = static_cast<StreamingState*>(lpStreamingState->GetNextState()))
         {
-            StreamingState* lpState = static_cast<StreamingState*>(lpBase);
-            if (!lpState->IsAttached())
-                continue;
-            const StreamRequest& lrActive = lpState->GetRequest();
-            if (lrActive.mpAttachment != lrStop.mpAttachment ||
-                lrActive.mu32UniqueId >= lrStop.mu32UniqueId)
-                continue;
-
-            if (lpState->Detach())
+            if (lpStreamingState->IsAttached()
+                && lpStreamingState->GetRequest().mpAttachment == lRequest.mpAttachment
+                && lpStreamingState->GetRequest().mu32UniqueId < lRequest.mu32UniqueId)         // :376
             {
-                lpState->SetFadeOut(lrStop.mfFadeOut);
-            }
-            else
-            {
-                bool lbAlreadyReposted = false;
-                for (u32 luIndex = 0; luIndex < luRepostCount; ++luIndex)
-                    lbAlreadyReposted = lbAlreadyReposted ||
-                        laReposts[luIndex].mpAttachment == lrStop.mpAttachment;
-                if (!lbAlreadyReposted)
+                if (!lpStreamingState->Detach())                                            // :380
                 {
-                    CGS_ASSERT_AT(luRepostCount < E_MAX_REQUEST_RE_POSTS,
-                               "luNumRePosts < E_MAX_REQUEST_RE_POSTS", KAC_STREAMING_STATE_MANAGER_FILE, 402);
-                    if (luRepostCount < E_MAX_REQUEST_RE_POSTS)
-                        laReposts[luRepostCount++] = lrStop;
+                    if (KI_SPEW_STREAM_MGR_INFO)                                            // :382
+                    {
+                        if (CgsDev::Message::gxMessageFilterFlags & 1)                      // :384
+                        {
+                            *CgsDev::Log::gpDebugPrint << "[Stream] Failed to stop index " << liStreamIndex << " for user "
+                                                       << const_cast<IStreamUser*>(lRequest.mpAttachment) << "\n";   // the address (ARTIST 0x82697EC8, 0x82697FF4)
+                        }
+                    }
+                    bool lbRequestPresent = false;                                          // :389
+                    for (u32 luRePostIndex = 0; luRePostIndex < luNumRePosts && !lbRequestPresent; ++luRePostIndex)   // :392
+                    {
+                        if (laRePostRequests[luRePostIndex].mpAttachment == lRequest.mpAttachment)
+                            lbRequestPresent = true;                                        // :394
+                    }
+                    if (!lbRequestPresent)
+                    {
+                        CGS_ASSERT_AT(luNumRePosts < E_MAX_REQUEST_RE_POSTS,
+                                      "luNumRePosts < E_MAX_REQUEST_RE_POSTS", KAC_STREAMING_STATE_MANAGER_FILE, 402);
+                        laRePostRequests[luNumRePosts] = lRequest;                          // :403
+                        ++luNumRePosts;                                                     // :404
+                    }
+                }
+                else
+                {
+                    lpStreamingState->SetFadeOut(lRequest.mfFadeOut);                       // :410
+                    if (KI_SPEW_STREAM_MGR_INFO)
+                    {
+                        if (CgsDev::Message::gxMessageFilterFlags & 1)                      // :412
+                        {
+                            *CgsDev::Log::gpDebugPrint << "[Stream] Stopping index " << liStreamIndex << " for user "
+                                                       << const_cast<IStreamUser*>(lRequest.mpAttachment) << "\n";   // the address (ARTIST 0x82697EC8, 0x82697FF4)
+                        }
+                    }
                 }
             }
+            ++liStreamIndex;
         }
-        RemoveRequestsForUser(lrStop);
+        RemoveRequestsForUser(lRequest);                                                    // :420
     }
 
     muStopRequestCount = 0;
-    for (u32 luIndex = 0; luIndex < luRepostCount; ++luIndex)
-        PostStreamRequestInternal(laReposts[luIndex]);
+    for (u32 luIndex = 0; luIndex < luNumRePosts; ++luIndex)
+        PostStreamRequestInternal(laRePostRequests[luIndex]);
 }
 
 // DWARF BrnStreamingStateManager.cpp:249..:345 (liStreamIdx :252, liFreeStreamIdx :253, lpResultState :257 / :295, lpCurrentState :259,

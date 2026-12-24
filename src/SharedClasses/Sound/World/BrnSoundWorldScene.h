@@ -3,9 +3,12 @@
 
 #include "types.hpp"
 #include "BrnCommonTypes.h"
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameShared/GameClasses/System/Resource/CgsResourceHandle.h"
 #include "GameSource/Sound/BrnResourceRegistrar.h"
 #include "SharedClasses/Sound/World/BrnStaticSoundMap.h"
+
+#define CGS_ARTIST_FILE_BRNSOUNDWORLDSCENE_H "..\\..\\..\\GameSource\\Sound/World/BrnSoundWorldScene.h"
 
 namespace BrnSound
 {
@@ -22,7 +25,11 @@ struct StaticSoundMapZone
     void Construct(u16 lu16Zone);
     bool Prepare(const CgsResource::ResourceHandle& lrHandle);
     const CgsResource::ResourceHandle& GetResourceHandle() const { return mHandle; }
-    const rw::math::fpu::Vector4Template<float>& GetPackedMinAndMax() const { return mPackedMinAndMax; }
+    const rw::math::fpu::Vector4Template<float>& GetPackedMinAndMax() const
+    {
+        CGS_ASSERT_AT(HasPackedMinAndMax(), "HasPackedMinAndMax()", CGS_ARTIST_FILE_BRNSOUNDWORLDSCENE_H, 374);
+        return mPackedMinAndMax;
+    }
     u16 GetZone() const { return mu16Zone; }
     void SetPackedMinAndMax(const rw::math::fpu::Vector4Template<float>& lrBounds);
     bool IsPrepared() const;
@@ -52,7 +59,7 @@ struct SoundWorldScene : public BrnSound::Logic::IResourceRequester
                        BrnSound::World::StaticSoundEntity* lpEntities, s32 liMax,
                        bool lbDebug)
         {
-            mQueryPos.Set(lPos.mV.x, lPos.mV.y, lPos.mV.z);
+            mQueryPos = rw::math::fpu::Vector3Template<float>(lPos.mV.x, lPos.mV.y, lPos.mV.z);
             mfRadius = lfRadius;
             mpEntitiesOut = lpEntities;
             miMaxEntities = liMax;
@@ -90,6 +97,7 @@ protected:
     const BrnSound::World::StaticSoundMap* GetZoneMap(s32 liIndex) const;
     void QuerySoundMap(QueryInfo& lrQuery,
                        const BrnSound::World::StaticSoundMap* lpMap) const;
+    void DrawDebug(const BrnSound::World::StaticSoundEntity& lEntity) const;   // DWARF BrnSoundWorldScene.cpp:607
 
     StaticSoundMapZone maSoundMapZones[KI_MAX_WORLD_ZONES_LOADED];
     s32 miNumZonesInUse;

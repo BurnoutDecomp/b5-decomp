@@ -13,6 +13,9 @@
 #include "GameShared/GameClasses/Sound/Logic/CgsMicrophone.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Core/CgsCoreConstants.h"   // CgsCore::KF_MPH_TO_MPS (ARTIST .data 0x82F31928)
+#include "GameShared/GameClasses/Core/CgsStringUtils.h"      // CgsCore::SPrintf
+#include "GameShared/GameClasses/Development/DebugSystem/Interface/CgsDebugInterface.h"
+#include "GameShared/GameClasses/Development/DebugSystem/Render/CgsDebugRender.h"
 #include <cmath>
 #include <cstring>
 #define CGS_ARTIST_BRNAIPHYSICSCONTROL_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Vehicles/Engines/BrnAIPhysicsControl.cpp"
@@ -45,7 +48,7 @@
 //   KF_NEARMISS_MIN_VELOCITY_THRESHOLD unk_830085C0 <- 0x82C624B0: 20.0 mph * 0.44704
 //   KF_DISTANCE_TO_TRIGGER            unk_830080D0 <- 0x82C62510: 10.0
 //   KF_NEARMISS_DISTANCE_TO_TRIGGER   unk_8300A6B0 <- 0x82C62538: 5.0
-//   KB_DEBUG_AI_PASSYS                byte_82FFB86E (dev-only DebugRender text; not carried)
+//   KB_DEBUG_AI_PASSYS                byte_82FFB86E
 // =============================================================================
 #define CGS_ARTIST_BRNSOUNDLOGICMODULE_H_FILE "..\\..\\..\\GameSource\\Sound/Module/LogicModule/BrnSoundLogicModule.h"
 namespace BrnSound
@@ -64,25 +67,7 @@ const f32 KF_DECELERATION_COEFFICIENT  = 0.15f;   // 0x82004E58
 const f32 KF_ACCCELERATION_COEFFICIENT = 0.15f;   // 0x82004E58
 f32 KF_TIME_BETWEEN_AI_PASSBYS         = 2.0f;    // 0x82F2CD24
 f32 KF_VOLUME_MODIFIER                 = 2.5f;    // 0x82F2CD28
-
-// The listener the passby test measures against: Environment::mMicrophoneSystem
-// .maMicrophones[E_MIC_PLAYER][E_PLAYER_1] (module + 0x2AF0; position at +0x30 of
-// its matrix == module + 0x2B20, velocity == module + 0x2B80).
-static const CgsSound::Logic::MicrophoneSystem::Microphone* AIListenerMicrophone( CgsSound::Logic::Module* apModule )
-{
-    return static_cast<BrnSound::Module::SoundLogicModule*>( apModule )
-        ->GetEnvironment().GetMicrophoneSystem().GetMicrophone(
-            CgsSound::Logic::MicrophoneSystem::E_MIC_PLAYER,
-            CgsSound::Logic::MicrophoneSystem::E_PLAYER_1 );
-}
-
-// |a - b| over three lanes, with the console's `vcmpeqfp / vsel` zero guard: a
-// zero-length vector yields exactly 0 instead of vrsqrtefp's infinity.
-static f32 Length3( f32 afX, f32 afY, f32 afZ )
-{
-    const f32 lfSquared = afX * afX + afY * afY + afZ * afZ;
-    return lfSquared == 0.0f ? 0.0f : std::sqrt( lfSquared );
-}
+bool KB_DEBUG_AI_PASSYS                = false;   // byte_82FFB86E
 
 static VecFloat Splat( f32 afValue )
 {
@@ -173,132 +158,82 @@ bool AIPhysicsControl::Attach()
     return true;
 }
 
-// ---------------------------------------------------------------------------
-// AIPhysicsControl::UpdateParams(f32)  @ 0x826CE8D8  (sub-object vtable +0x18)
-//
-//   raw = mpVehiclePhysicsData;                                    ; lwz 0x34(this+4)
-//   mAverageWheelVel.Record(min(raw->maWheels[2].mfRadiansPerSecond,     ; 0x124 / 0x194
-//                              raw->maWheels[3].mfRadiansPerSecond));    ; fsel = the smaller
-//   mAverageSpeedMps.Record(fabs(dot3(raw->mTransform.At(), raw->mLinearVelocity)));  ; 0x210 . 0x330
-//   mPhysicsEngine.clutchFactor = 1.0 (vrlimi lane 0 of +0xB0); allow up/down gear changes;
-//   Engine::Update(wheelAngVel = mAverageWheelVel.mean, gas = mThrottle.cur, brake = 0,
-//                  handbrake = 0, steering = 0, rearWheelRadius = raw->maWheels[2].mfRadius,
-//                  allowReverse = 0, forwardSpeed = mAverageSpeedMps.mean, dt);
-//   mAverageVelocity.Record(raw->mLinearVelocity);
-//   mAverageRPM.Record(mPhysicsEngine RPM lane);                    ; +0xB0 lane 1
-//   raw->mfRPM = mAverageRPM.mean; raw->mi8Gear = mPhysicsEngine.gear;
-//   raw->mLinearVelocity = mAverageVelocity.mean;
-//   PhysicsControl::UpdateParams(dt);
-//   <throttle ramp on mThrottle / mAccelerationMagnitude, see below>
-//   <occlusion DMix slot 9 from mbIsCurrentlyOccluded / mu8NotOccludedCount>
-//   mDeltaThrottle.Flush(mThrottle.cur - mThrottle.prev); mfRotation = 0;
-//   mIsAccelerating.Update(prev); mIsAccelerating.Update(mThrottle.cur > 0.5);
-//   UpdateAIPassbys(dt);
-// ---------------------------------------------------------------------------
-void AIPhysicsControl::UpdateParams( f32 afTimeStep )
+// DWARF BrnAIPhysicsControl.cpp:149, locals lfMaxWheelVelocity :154, lfVehicleZSpeedMPS :159, lfAverageWheelVel :163,
+// lfAverageSpeedMps :164, lfThrottle :165, lbOccluded :211. ARTIST 0x826CE8D8: an AI car's rpm, gear and velocity come from
+// its own engine model, fed with smoothed wheel and car speeds; they are written into the state's vehicle data before
+// the shared update runs, then the throttle is ramped and the occlusion input (slot 9) driven.
+void AIPhysicsControl::UpdateParams( f32 lf32TimeStep )
 {
-    BrnSound::Vehicles::VehicleState* lpVehicleState =
-        static_cast<BrnSound::Vehicles::VehicleState*>( GetStateBase() );
-    BrnPhysics::Vehicle::RaceCarState* lpRaw = lpVehicleState->GetVehicleData();
-    PhysicsData& lrData = mProcessedPhysicsData;
+    f32 lfMaxWheelVelocity = rw::math::fpu::Min( mpVehiclePhysicsData->maWheels[2].mfRadiansPerSecond,
+                                                 mpVehiclePhysicsData->maWheels[3].mfRadiansPerSecond );
+    mAverageWheelVel.Record( lfMaxWheelVelocity );                                          // :157
+    f32 lfVehicleZSpeedMPS = rw::math::vpu::Dot( mpVehiclePhysicsData->mTransform.At(), mpVehiclePhysicsData->mLinearVelocity );
+    mAverageSpeedMps.Record( rw::math::fpu::Abs( lfVehicleZSpeedMPS ) );                    // :161
 
-    // 0x826CE904..0x826CE914: f12 = w2 - w3 ; fsel f1, f12, w3, w2 -> the smaller.
-    const f32 lfWheel2 = lpRaw->maWheels[2].mfRadiansPerSecond;
-    const f32 lfWheel3 = lpRaw->maWheels[3].mfRadiansPerSecond;
-    mAverageWheelVel.Record( ( lfWheel2 - lfWheel3 ) >= 0.0f ? lfWheel3 : lfWheel2 );
-
-    const Vector3& lrForward  = lpRaw->mTransform.At();
-    const Vector3& lrVelocity = lpRaw->mLinearVelocity;
-    const f32 lfForwardSpeed = lrForward.X() * lrVelocity.X() + lrForward.Y() * lrVelocity.Y() + lrForward.Z() * lrVelocity.Z();
-    mAverageSpeedMps.Record( std::fabs( lfForwardSpeed ) );
-
-    mPhysicsEngine.ForceClutch( VecFloat( 1.0f ) );
+    f32 lfAverageWheelVel = mAverageWheelVel.GetAverage();
+    f32 lfAverageSpeedMps = mAverageSpeedMps.GetAverage();
+    f32 lfThrottle = mProcessedPhysicsData.mThrottle.GetCurrent();
+    mPhysicsEngine.ForceClutch( 1.0f );                                                     // :167
     mPhysicsEngine.AllowToChangeUpGear( true );
     mPhysicsEngine.AllowToChangeDownGear( true );
-    mPhysicsEngine.Update( Splat( mAverageWheelVel.GetAverage() ),
-                           Splat( lrData.mThrottle.GetCurrent() ),
-                           Splat( 0.0f ),
-                           false,
-                           Splat( 0.0f ),
-                           Splat( lpRaw->maWheels[2].mfRadius ),
-                           false,
-                           Splat( mAverageSpeedMps.GetAverage() ),
-                           Splat( afTimeStep ) );
+    mPhysicsEngine.Update( lfAverageWheelVel, lfThrottle, rw::math::fpu::ZERO_FLOAT, false, rw::math::fpu::ZERO_FLOAT,
+                           mpVehiclePhysicsData->maWheels[2].mfRadius,
+                           false, lfAverageSpeedMps, lf32TimeStep );                        // :178
 
-    mAverageVelocity.Record( lpRaw->mLinearVelocity );
-    mAverageRPM.Record( mPhysicsEngine.GetRPM() );
+    mAverageVelocity.Record( mpVehiclePhysicsData->mLinearVelocity );                       // :180
+    mAverageRPM.Record( mPhysicsEngine.GetRPM() );                                          // :185
+    mpVehiclePhysicsData->mfRPM = mAverageRPM.GetAverage();
+    mpVehiclePhysicsData->mi8Gear = static_cast<s8>( mPhysicsEngine.GetGear() );
+    mpVehiclePhysicsData->mLinearVelocity = mAverageVelocity.GetAverage();                  // :188
+    PhysicsControl::UpdateParams( lf32TimeStep );                                           // :190
 
-    lpRaw->mfRPM          = mAverageRPM.GetAverage();
-    lpRaw->mi8Gear        = static_cast<s8>( mPhysicsEngine.GetGear() );
-    lpRaw->mLinearVelocity = mAverageVelocity.GetAverage();
-
-    PhysicsControl::UpdateParams( afTimeStep );
-
-    // 0x826CEA64..0x826CEBB8 -- the AI throttle ramp. The base pass pushed the raw
-    // gas as current; the AI first swaps it back (Update(GetPrevious()) -- the
-    // previous frame's ramped throttle returns as current, the raw value becomes
-    // the previous) and then ramps that value by 0.15 per frame: toward 1.0 while
-    // the car is accelerating (|accel| > KF_MAX, i.e. not braking hard), toward
-    // 0.0 while it decelerates (accel < KF_MIN), and holds between the two.
-    lrData.mThrottle.Update( lrData.mThrottle.GetPrevious() );
-    const f32 lfThrottle = lrData.mThrottle.GetCurrent();
-    const bool lbThrottleIsZero = !( lfThrottle > 1.1920929e-7f || lfThrottle < -1.1920929e-7f );
-    const f32 lfAcceleration = lrData.mAccelerationMagnitude.GetCurrent();
-    if ( lbThrottleIsZero || lfAcceleration >= KF_MIN_THROTTLE_THRESHOLD )
+    // The shared update pushed the raw gas; the last ramped value goes back in and moves by one step a frame, towards zero
+    // while the car slows down and towards one while it speeds up.
+    mProcessedPhysicsData.mThrottle.Update( mProcessedPhysicsData.mThrottle.GetPrevious() );
+    if ( !rw::math::fpu::IsZero( mProcessedPhysicsData.mThrottle.GetCurrent() )
+         && mProcessedPhysicsData.mAccelerationMagnitude.GetCurrent() < KF_MIN_THROTTLE_THRESHOLD )   // :196
     {
-        if ( std::fabs( lfThrottle - 1.0f ) >= 1.52587890625e-5f && lfAcceleration > KF_MAX_THROTTLE_THRESHOLD )
-        {
-            f32 lfNext = 1.0f;
-            if ( std::fabs( 1.0f - lfThrottle ) > KF_ACCCELERATION_COEFFICIENT )
-            {
-                const f32 lfDelta = 1.0f - lfThrottle;
-                const f32 lfSign = ( lfDelta == 0.0f ) ? 0.0f : ( lfDelta >= 0.0f ? 1.0f : -1.0f );   // fsel
-                lfNext = lfSign * KF_ACCCELERATION_COEFFICIENT + lfThrottle;
-            }
-            lrData.mThrottle.Update( lfNext );
-        }
+        mProcessedPhysicsData.mThrottle =                                                   // :199 .. :202
+            ( rw::math::vpu::Abs( 0.0f - mProcessedPhysicsData.mThrottle.GetCurrent() ) > KF_DECELERATION_COEFFICIENT )
+                ? mProcessedPhysicsData.mThrottle.GetCurrent()
+                      + rw::math::fpu::Sgn( 0.0f - mProcessedPhysicsData.mThrottle.GetCurrent() ) * KF_DECELERATION_COEFFICIENT
+                : 0.0f;
     }
-    else if ( std::fabs( -lfThrottle ) <= KF_DECELERATION_COEFFICIENT )
+    else if ( !rw::math::fpu::IsSimilar( mProcessedPhysicsData.mThrottle.GetCurrent(), 1.0f )
+              && mProcessedPhysicsData.mAccelerationMagnitude.GetCurrent() > KF_MAX_THROTTLE_THRESHOLD )
     {
-        lrData.mThrottle.Update( 0.0f );
-    }
-    else
-    {
-        const f32 lfDelta = -lfThrottle;
-        const f32 lfSign = ( lfDelta == 0.0f ) ? 0.0f : ( lfDelta >= 0.0f ? 1.0f : -1.0f );           // fsel
-        lrData.mThrottle.Update( lfSign * KF_DECELERATION_COEFFICIENT + lfThrottle );
+        mProcessedPhysicsData.mThrottle =                                                   // :204 .. :207
+            ( rw::math::vpu::Abs( 1.0f - mProcessedPhysicsData.mThrottle.GetCurrent() ) > KF_ACCCELERATION_COEFFICIENT )
+                ? mProcessedPhysicsData.mThrottle.GetCurrent()
+                      + rw::math::fpu::Sgn( 1.0f - mProcessedPhysicsData.mThrottle.GetCurrent() ) * KF_ACCCELERATION_COEFFICIENT
+                : 1.0f;
     }
 
-    // 0x826CEBBC..0x826CEBFC -- DMix control input 9: while occluded, hold 0x7FFF
-    // for four frames of "not occluded" before dropping it.
-    if ( mbIsCurrentlyOccluded )
+    bool lbOccluded = mbIsCurrentlyOccluded;                                                // :211
+    if ( lbOccluded )                                                                       // :222
     {
-        if ( mu8NotOccludedCount >= 4 )
-        {
-            mbIsCurrentlyOccluded = false;
-            SetMixerInputValue( 9, 0 );
-        }
-        else
+        if ( mu8NotOccludedCount < 4 )                                                      // :225
         {
             SetMixerInputValue( 9, 0x7FFF );
             ++mu8NotOccludedCount;
         }
+        else
+        {
+            mbIsCurrentlyOccluded = false;
+            SetMixerInputValue( 9, 0 );
+        }
     }
     else
     {
-        SetMixerInputValue( 9, 0 );
+        SetMixerInputValue( 9, 0 );                                                         // :238
     }
 
-    // 0x826CEC00..0x826CEC30: every mDeltaThrottle slot takes cur - prev, cursor 0.
-    lrData.mDeltaThrottle.Flush( lrData.mThrottle.GetCurrent() - lrData.mThrottle.GetPrevious() );
-    // 0x826CEC34: stfs 0.0 -> PhysicsData + 0x1D0 (mfRotation, the camera-gain latch).
-    lrData.mfRotation = 0.0f;
-    // 0x826CEC38..0x826CEC74: the swap-then-push on mIsAccelerating.
-    lrData.mIsAccelerating.Update( lrData.mIsAccelerating.GetPrevious() );
-    lrData.mIsAccelerating.Update( lrData.mThrottle.GetCurrent() > 0.5f );
-
-    UpdateAIPassbys( afTimeStep );
-
+    mProcessedPhysicsData.mDeltaThrottle.Flush(
+        mProcessedPhysicsData.mThrottle.GetCurrent() - mProcessedPhysicsData.mThrottle.GetPrevious() );   // :242
+    mProcessedPhysicsData.mfRotation = 0.0f;                                                // :244
+    mProcessedPhysicsData.mIsAccelerating.Update( mProcessedPhysicsData.mIsAccelerating.GetPrevious() );
+    mProcessedPhysicsData.mIsAccelerating.Update( mProcessedPhysicsData.mThrottle.GetCurrent() > 0.5f );   // :249
+    UpdateAIPassbys( lf32TimeStep );                                                        // :253
 }
 
 // ---------------------------------------------------------------------------
@@ -310,142 +245,119 @@ void AIPhysicsControl::UpdateCollisionPassbys( f32 afTimeStep )
     PhysicsControl::UpdateCollisionPassbys( afTimeStep );
 }
 
-// ---------------------------------------------------------------------------
-// AIPhysicsControl::UpdateStartLineReving(f32)  @ 0x826CEC90  (primary vtable +16)
-//
-// The player machine (PhysicsControl::UpdateStartLineReving @0x826CC0C0) with two
-// AI differences:
-//   * STARTLINE also flushes mAverageRPM to the authored sample's RPM
-//     (0x826CED8C..0x826CEDA4: mean + nine slots = rpm, cursor = 0), so the engine
-//     simulation's window carries the performance too;
-//   * the hand-back ramp and RESUMING aim at UnityPhysicsRpm(mPhysicsEngine RPM
-//     lane) -- `lvx128 v0, this+0x4C0 ; vspltw v0, v0, 1` -- not the raw mfRPM.
-// ---------------------------------------------------------------------------
-void AIPhysicsControl::UpdateStartLineReving( f32 afTimeStep )
+// DWARF BrnAIPhysicsControl.cpp:511, locals lpLogicModule :513, lpGameModeInterface :516, leState :520, lEngineRevEntry :544
+// and :558, lfUnityRpm / lfNomalized :560 / :561 and :572 / :573. ARTIST 0x826CEC90: PhysicsControl's start-line machine with
+// the AI's own engine rpm for the live value, and the rpm average refilled from the pattern.
+void AIPhysicsControl::UpdateStartLineReving( f32 lf32TimeStep )
 {
-    BrnSound::Module::SoundLogicModule* lpModule =
-        static_cast<BrnSound::Module::SoundLogicModule*>( GetLogicModule() );
-    CGS_ASSERT_AT( lpModule != 0, "lpLogicModule", CGS_ARTIST_BRNAIPHYSICSCONTROL_FILE, 514);
-    BrnSound::Module::Io::LogicInputBuffer* lpInput = lpModule->GetBrnInputStructure();
-    CGS_ASSERT_AT( lpInput != 0, "mpBrnLogicInputBuffer" , CGS_ARTIST_BRNSOUNDLOGICMODULE_H_FILE, 432);
+    BrnSound::Module::SoundLogicModule* lpLogicModule = GetBrnLogicModule();
+    CGS_ASSERT_AT( lpLogicModule != 0, "lpLogicModule", CGS_ARTIST_BRNAIPHYSICSCONTROL_FILE, 514 );
     const BrnSound::Module::Io::RootInputBuffer::GameModeOutputInterface* lpGameModeInterface =
-        lpInput->GetGameModeInterface();
-    CGS_ASSERT_AT( lpGameModeInterface != 0, "lpGameModeInterface", CGS_ARTIST_BRNAIPHYSICSCONTROL_FILE, 517);
-    const BrnGameState::GameStateModuleIO::EGameModeState leState = lpGameModeInterface->GetCurrentState()->GetGameModeState();
+        lpLogicModule->GetBrnInputStructure()->GetGameModeInterface();
+    CGS_ASSERT_AT( lpGameModeInterface != 0, "lpGameModeInterface", CGS_ARTIST_BRNAIPHYSICSCONTROL_FILE, 517 );
+    BrnGameState::GameStateModuleIO::EGameModeState leState = lpGameModeInterface->GetCurrentState()->GetGameModeState();
 
-    PhysicsData& lrData = mProcessedPhysicsData;
-
-    if ( meIntroRevingState < E_NIS_REVING_STATE_STARTLINE )              // 0x826CEE80
+    switch ( meIntroRevingState )                                                           // :522
     {
+    case E_NIS_REVING_STATE_OFF:
         meIntroRevingState = E_NIS_REVING_STATE_OFF;
-        if ( leState <= 1 )
+        if ( leState == 1 || leState == 0 )                                                 // :527
         {
-            mEngineDataSet = PickStartLineRevDataSet();
-            meIntroRevingState = E_NIS_REVING_STATE_STARTLINE;
+            mEngineDataSet = GetRandomEngineDataSet();                                      // :530
+            meIntroRevingState = E_NIS_REVING_STATE_STARTLINE;                              // :531
         }
-        return;
-    }
+        break;
 
-    if ( meIntroRevingState == E_NIS_REVING_STATE_STARTLINE )             // 0x826CED40
+    case E_NIS_REVING_STATE_STARTLINE:
     {
         meIntroRevingState = E_NIS_REVING_STATE_STARTLINE;
-        if ( mEngineDataSet.mpDataPoints == 0
-             || mEngineDataSet.mnCurrentPoint >= mEngineDataSet.mnNumPoints )
+        if ( mEngineDataSet.IsFinished() )                                                  // :539
+            mEngineDataSet = GetRandomEngineDataSet();
+        EngineRevEntry lEngineRevEntry = mEngineDataSet.GetEntry( lf32TimeStep );           // :544
+        mAverageRPM.Flush( lEngineRevEntry.mfRpm );                                         // :546
+
+        mProcessedPhysicsData.mThrottle.Update( mProcessedPhysicsData.mThrottle.GetPrevious() );
+        mProcessedPhysicsData.mNormalizedRpm.Update( mProcessedPhysicsData.mNormalizedRpm.GetPrevious() );
+        mProcessedPhysicsData.mThrottle = lEngineRevEntry.mfThrottle;
+        mProcessedPhysicsData.mDeltaThrottle.Flush(
+            mProcessedPhysicsData.mThrottle.GetCurrent() - mProcessedPhysicsData.mThrottle.GetPrevious() );   // :552
+        mProcessedPhysicsData.mNormalizedRpm = lEngineRevEntry.mfRpm;
+        mProcessedPhysicsData.mGear.Flush( 1 );
+
+        if ( !( leState == 1 || leState == 0 ) )                                            // :556
         {
-            mEngineDataSet = PickStartLineRevDataSet();
+            EngineRevEntry lEngineRevEntry = mEngineDataSet.GetEntry( lf32TimeStep );       // :558
+            f32 lfUnityRpm = UnityPhysicsRpm( mPhysicsEngine.GetRPM() );                    // :560
+            f32 lfNomalized = lfUnityRpm * 9000.0f + 1000.0f;                               // :561
+            mEngineStartLineRPM.Initialize( lEngineRevEntry.mfRpm, lfNomalized, KF_ENGINE_REVING_RESUME_TIME,
+                                            CgsSound::Utils::Curve::E_EQ_PWR_SQ );          // :563
+            meIntroRevingState = E_NIS_REVING_STATE_RESUMING;                               // :564
         }
-
-        const EngineRevEntry lSample = UpdateEngRevDataSet( mEngineDataSet, afTimeStep );
-        mAverageRPM.Flush( lSample.mfRpm );
-
-        lrData.mThrottle.Update( lrData.mThrottle.GetPrevious() );
-        lrData.mNormalizedRpm.Update( lrData.mNormalizedRpm.GetPrevious() );
-        lrData.mThrottle.Update( lSample.mfThrottle );
-        lrData.mDeltaThrottle.Flush( lrData.mThrottle.GetCurrent() - lrData.mThrottle.GetPrevious() );
-        lrData.mNormalizedRpm.Update( lSample.mfRpm );
-        lrData.mGear.Flush( 1 );
-
-        if ( leState < 2 )
-            return;
-
-        const EngineRevEntry lHandover = UpdateEngRevDataSet( mEngineDataSet, afTimeStep );
-        const f32 lfUnityRpm = UnityPhysicsRpm( mPhysicsEngine.GetRPM() );
-        f32 lfLength = 500.0f * 0.001f;                                    // flt_82F2CC24 * 0.001
-        if ( !( lfLength > 0.0f ) )
-            lfLength = 0.01f;
-        mEngineStartLineRPM.mfLength       = lfLength;
-        mEngineStartLineRPM.mfFinish       = lfUnityRpm * 9000.0f + 1000.0f;
-        mEngineStartLineRPM.mbComplete     = false;
-        mEngineStartLineRPM.mfStart        = lHandover.mfRpm;
-        mEngineStartLineRPM.mfCurrentValue = lHandover.mfRpm;
-        mEngineStartLineRPM.mfElapsedTime  = 0.0f;
-        mEngineStartLineRPM.meCurveTypes   = static_cast<CgsSound::Utils::Curve::ECurveType>( 2 );
-        meIntroRevingState = E_NIS_REVING_STATE_RESUMING;
-        return;
+        break;
     }
 
-    if ( static_cast<s32>( meIntroRevingState ) >= 3 )
-        return;
-
-    // RESUMING                                                            // 0x826CECF0
-    if ( mEngineStartLineRPM.IsFinished() )
-    {
-        meIntroRevingState = E_NIS_REVING_STATE_OFF;
-        return;
+    case E_NIS_REVING_STATE_RESUMING:
+        if ( !mEngineStartLineRPM.IsFinished() )                                            // :570
+        {
+            f32 lfUnityRpm = UnityPhysicsRpm( mPhysicsEngine.GetRPM() );                    // :572
+            f32 lfNomalized = lfUnityRpm * 9000.0f + 1000.0f;                               // :573
+            mEngineStartLineRPM.Update( lf32TimeStep, lfNomalized );                        // :575
+            mProcessedPhysicsData.mNormalizedRpm.Update( mProcessedPhysicsData.mNormalizedRpm.GetPrevious() );
+            mProcessedPhysicsData.mNormalizedRpm = mEngineStartLineRPM.GetValueFloat();
+        }
+        else
+        {
+            meIntroRevingState = E_NIS_REVING_STATE_OFF;                                    // :582
+        }
+        break;
     }
-    const f32 lfLiveNormalizedRpm = UnityPhysicsRpm( mPhysicsEngine.GetRPM() ) * 9000.0f + 1000.0f;
-    mEngineStartLineRPM.mfFinish = lfLiveNormalizedRpm;
-    mEngineStartLineRPM.Update( afTimeStep );
-    if ( mEngineStartLineRPM.IsFinished() )
-        mEngineStartLineRPM.mfCurrentValue = lfLiveNormalizedRpm;
-    lrData.mNormalizedRpm.Update( lrData.mNormalizedRpm.GetPrevious() );
-    lrData.mNormalizedRpm.Update( mEngineStartLineRPM.GetValueFloat() );
 }
 
-// ---------------------------------------------------------------------------
-// AIPhysicsControl::UpdateAIPassbys(f32)  @ 0x826B4A98  (DWARF cpp:268)
-//
-//   mfPassbyTriggered -= dt; mfNearMissPassby -= dt;
-//   relVel = mVelocity3d.cur - listener.mVelocity;    ; this+0xE0 - module+0x2B80
-//   relPos = mTransform.cur.pos - listener.pos;       ; this+0x1B0 - module+0x2B20
-//   speed = |relVel| ; distance = |relPos|             ; vrsqrtefp + Newton, zero-guarded
-//   <KB_DEBUG_AI_PASSYS text "V%0.1f" / "D%0.1f" -- dev render, not carried>
-//   if (speed >= KF_PASSBY_MIN_VELOCITY_THRESHOLD && KF_DISTANCE_TO_TRIGGER > distance
-//       && mfPassbyTriggered < 0)                     PlayPassBy(speed, false);
-//   if (KF_NEARMISS_DISTANCE_TO_TRIGGER > distance) {
-//       if (speed >= KF_NEARMISS_MIN_VELOCITY_THRESHOLD && !mbInsideRadius) PlayPassBy(speed, true);
-//       mbInsideRadius = 1; }
-//   else mbInsideRadius = 0;
-// ---------------------------------------------------------------------------
-void AIPhysicsControl::UpdateAIPassbys( f32 afTimeStep )
+// DWARF BrnAIPhysicsControl.cpp:268, locals lMicrophone :274, lMicPos :277, lMicVel :278, lLocalTransform :281,
+// lVehicleVelocity :283, lRelativeVelocity :284, lfRelativeVelocityMagnitude :285, lDelta :287, lfDistance :288 and the debug
+// block's :295..:303. ARTIST 0x826B4A98.
+void AIPhysicsControl::UpdateAIPassbys( f32 lf32TimeStep )
 {
-    mfPassbyTriggered -= afTimeStep;
-    mfNearMissPassby  -= afTimeStep;
+    mfPassbyTriggered -= lf32TimeStep;                                                      // :271
+    mfNearMissPassby -= lf32TimeStep;
 
-    const CgsSound::Logic::MicrophoneSystem::Microphone* lpListener = AIListenerMicrophone( GetLogicModule() );
-    const Vector3& lrListenerVelocity = lpListener->GetVelocity();
-    const Vector3& lrListenerPosition = lpListener->GetMicrophoneMatrix().GetCurrent().Pos();
-    const Vector3& lrVelocity = mProcessedPhysicsData.mVelocity3d.GetCurrent();
-    const Vector3& lrPosition = mProcessedPhysicsData.mTransform.GetCurrent().Pos();
+    const CgsSound::Logic::MicrophoneSystem::Microphone& lMicrophone =
+        *GetLogicModule()->GetEnvironment().GetMicrophoneSystem().GetMicrophone(
+            CgsSound::Logic::MicrophoneSystem::E_MIC_PLAYER, CgsSound::Logic::MicrophoneSystem::E_PLAYER_1 );
+    Vector3 lMicPos = lMicrophone.GetCurPosition();
+    Vector3 lMicVel = lMicrophone.GetVelocity();
+    Matrix44Affine lLocalTransform = mProcessedPhysicsData.mTransform;
+    Vector3 lVehicleVelocity = mProcessedPhysicsData.mVelocity3d.GetCurrent();
+    Vector3 lRelativeVelocity = lVehicleVelocity - lMicVel;
+    VecFloat lfRelativeVelocityMagnitude = rw::math::vpu::Magnitude( lRelativeVelocity );
+    Vector3 lDelta = lLocalTransform.Pos() - lMicPos;
+    VecFloat lfDistance = rw::math::vpu::Magnitude( lDelta );
 
-    const f32 lfRelativeSpeed = Length3( lrVelocity.X() - lrListenerVelocity.X(),
-                                         lrVelocity.Y() - lrListenerVelocity.Y(),
-                                         lrVelocity.Z() - lrListenerVelocity.Z() );
-    const f32 lfDistance = Length3( lrPosition.X() - lrListenerPosition.X(),
-                                    lrPosition.Y() - lrListenerPosition.Y(),
-                                    lrPosition.Z() - lrListenerPosition.Z() );
-
-    if ( lfRelativeSpeed >= KF_PASSBY_MIN_VELOCITY_THRESHOLD.GetFloat() )
+    if ( KB_DEBUG_AI_PASSYS )                                                               // :293
     {
-        if ( KF_DISTANCE_TO_TRIGGER.GetFloat() > lfDistance && mfPassbyTriggered < 0.0f )
-            PlayPassBy( lfRelativeSpeed, false );
+        CgsDev::DebugInterface lDebugInterface;
+        CgsDev::DebugRender& lDebugRender = lDebugInterface.GetRender();
+        Vector3 lDrawPos = mProcessedPhysicsData.mPosition3d.GetCurrent();                  // :299
+        lDrawPos.SetY( lDrawPos.GetY() + 1.5f );                                            // 0x82004D04
+        char lacDstPath[64];                                                                // :303
+        CgsCore::SPrintf( lacDstPath, 64, "V%0.1f", lfRelativeVelocityMagnitude.GetFloat() );   // :304
+        lDebugRender.DrawText( lDrawPos, lacDstPath, 8.0f, rw::RGBA( 255, 255, 255, 255 ) );   // 0x82004C88
+        lDrawPos.SetY( lDrawPos.GetY() + 0.35f );                                           // 0x8203A470
+        CgsCore::SPrintf( lacDstPath, 64, "D%0.1f", lfDistance.GetFloat() );       // :311
+        lDebugRender.DrawText( lDrawPos, lacDstPath, 8.0f, rw::RGBA( 255, 255, 255, 255 ) );
     }
 
-    if ( KF_NEARMISS_DISTANCE_TO_TRIGGER.GetFloat() > lfDistance )
+    if ( lfRelativeVelocityMagnitude >= KF_PASSBY_MIN_VELOCITY_THRESHOLD )                  // :320
     {
-        if ( lfRelativeSpeed >= KF_NEARMISS_MIN_VELOCITY_THRESHOLD.GetFloat() && !mbInsideRadius )
-            PlayPassBy( lfRelativeSpeed, true );
-        mbInsideRadius = true;
+        if ( lfDistance < KF_DISTANCE_TO_TRIGGER && mfPassbyTriggered < 0.0f )              // :324 / :326
+            PlayPassBy( lfRelativeVelocityMagnitude.GetFloat(), false );
+    }
+
+    if ( lfDistance < KF_NEARMISS_DISTANCE_TO_TRIGGER )                                     // :334
+    {
+        if ( lfRelativeVelocityMagnitude >= KF_NEARMISS_MIN_VELOCITY_THRESHOLD && !mbInsideRadius )   // :336 / :338
+            PlayPassBy( lfRelativeVelocityMagnitude.GetFloat(), true );
+        mbInsideRadius = true;                                                              // :343
     }
     else
     {

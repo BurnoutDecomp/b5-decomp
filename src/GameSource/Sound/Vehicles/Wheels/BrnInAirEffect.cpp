@@ -469,7 +469,7 @@ void InAirEffect::UpdateWheelLandings(f32 lfTimeStep)
     }
     else if (mPhysicsData.mfTimeInAir.GetCurrent() > KF_TIME_IN_AIR_FOR_JUMP)
     {
-        SetMixerInputValue(2, 0x7FFF);
+        PlayInAir();                                                                        // :324
         if (GetStateId() == 1)
         {
             CgsSound::Io::Message<bool> lMessage;
@@ -479,6 +479,12 @@ void InAirEffect::UpdateWheelLandings(f32 lfTimeStep)
             static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule())->PostMessage(lMessage);
         }
     }
+}
+
+// DWARF BrnInAirEffect.cpp:426: opens the in-air mixer input. ARTIST has no out-of-line copy (inlined at 0x826FDFAC).
+void InAirEffect::PlayInAir()
+{
+    SetMixerInputValue(2, 0x7FFF);
 }
 
 // DWARF _compile/BrnSoundUnity.cpp:38869 (BrnInAirEffect.cpp:352..:385): locals liWheekIndex, lfPreviousSuspensionHeight,
@@ -746,8 +752,12 @@ void TrafficInAir::Clear()
 {
     mPhysicsData.mIsOnGround = true;
     for (u32 liWheelIndex = 0; liWheelIndex < 4; ++liWheelIndex)
+    {
+        // ARTIST 0x826B72E4..0x826B7320 writes one past both arrays on each pass: the count, not the loop index.
         mPhysicsData.maWheelOnGround[4] = true;
-    mPhysicsData.mfTimeInAir = CgsSound::Utils::DataPoint<f32>(0.0f);
+        mPhysicsData.mafSuspensionHeights[4] = 0.0f;
+    }
+    mPhysicsData.mfTimeInAir = 0.0f;
     mPhysicsData.mbIsCrashing = false;
 }
 
@@ -818,15 +828,15 @@ void TrafficInAir::UpdatePhysicsData(f32 lfTimeStep)
                 }
             }
         }
-    }
 
-    if (lbUpdated)
-    {
-        if (!mPhysicsData.mIsOnGround.GetCurrent())
-            mPhysicsData.mfTimeInAir.Update(mPhysicsData.mfTimeInAir.GetCurrent() + lfTimeStep);
-        else
-            mPhysicsData.mfTimeInAir.Update(0.0f);
-        mPhysicsData.mfTimeSinceReset = mpPhysicsControl->GetPhysicsData().mfTimeSinceRespawn;
+        if (lbUpdated)
+        {
+            if (!mPhysicsData.mIsOnGround.GetCurrent())
+                mPhysicsData.mfTimeInAir = mPhysicsData.mfTimeInAir.GetCurrent() + lfTimeStep;
+            else
+                mPhysicsData.mfTimeInAir = 0.0f;
+            mPhysicsData.mfTimeSinceReset = mpPhysicsControl->GetPhysicsData().mfTimeSinceRespawn;
+        }
     }
 
     if (!lbUpdated)

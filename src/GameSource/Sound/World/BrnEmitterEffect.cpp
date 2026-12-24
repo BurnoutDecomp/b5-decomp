@@ -230,7 +230,7 @@ void EmitterEffect::ProcessUpdate()
     const rw::math::vpu::Vector3 lEntityOffset = lMicrophone.GetCurPosition() - lEntity.GetPos();
     // rw::math::fpu::Clamp: ARTIST fsel(0 - x) then fsel(1 - x') (0x826E6CFC..D04).
     const f32 lfNormalisedDist = rw::math::fpu::Clamp(
-        static_cast<f32>(rw::math::vpu::VecFloat(1.0f / lEntity.GetRadius()) * rw::math::vpu::Magnitude(lEntityOffset)),
+        static_cast<f32>(rw::math::vpu::Magnitude(lEntityOffset) / lEntity.GetRadius()),
         0.0f, 1.0f);
 
     f32 lfVolume = GetRWACMixerOutputValue(0, Nicotine::DMixIO::DMX_VOL);

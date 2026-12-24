@@ -24,6 +24,14 @@ namespace math
 {
 namespace fpu
 {
+    // DWARF rw::math::fpu::operator-<float>(const Vector3Template<float> &, const Vector3Template<float> &): the lane differences
+    // (ARTIST SoundWorldScene::QuerySoundMap 0x826D1A2C..0x826D1A38).
+    template <class T>
+    inline Vector3Template<T> operator-(const Vector3Template<T>& a, const Vector3Template<T>& b)
+    {
+        return Vector3Template<T>(a.X() - b.X(), a.Y() - b.Y(), a.Z() - b.Z());
+    }
+
     // vector3_operation.h:155 -- x*x + y*y + z*z.
     template <class T>
     inline T MagnitudeSquared(const Vector3Template<T>& vec)

@@ -1,10 +1,9 @@
 // =============================================================================
 // BrnTrafficSoundInterfaces.cpp  (owning .cpp for TrafficSoundOutputInterface)
 //
-// Reconstructed from BURNOUT_X360_ARTIST.XEX. Bodies the two attested members of the
-// traffic->sound output buffer:
+// Reconstructed from BURNOUT_X360_ARTIST.XEX. Bodies the out-of-line members of the
+// traffic->sound output buffer (GetTrafficEntityCount and GetTrafficEntity are header-inline):
 //   BrnTraffic::BrnTrafficIO::TrafficSoundOutputInterface::AddTrafficEntity     @ 0x827107A8
-//   BrnTraffic::BrnTrafficIO::TrafficSoundOutputInterface::GetTrafficEntityCount @ 0x82681E70
 // Layout in BrnTrafficSoundInterfaces.h.
 // =============================================================================
 
@@ -29,16 +28,6 @@ void TrafficSoundOutputInterface::AddTrafficEntity(const TrafficSoundEntity& lrE
     {
         maActiveEntityList[mu16EntityCount++] = lrEntity;
     }
-}
-
-// X360 @ 0x82681E70. Bounds-asserts the live count against KU_MAX_ENTITIES, then returns it.
-u16 TrafficSoundOutputInterface::GetTrafficEntityCount() const
-{
-    CGS_ASSERT_AT(mu16EntityCount < KU_MAX_ENTITIES,
-        "mu16EntityCount < KU_MAX_ENTITIES",
-            "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\entitymodules\\trafficentitymodule\\SharedIO/BrnTrafficSoundInterfaces.h", 232 /* ARTIST 0x82681E98 */);
-
-    return mu16EntityCount;
 }
 
 // X360 @ 0x82681EC8. Linear scan of the live maActiveEntityList[0..mu16EntityCount) for the

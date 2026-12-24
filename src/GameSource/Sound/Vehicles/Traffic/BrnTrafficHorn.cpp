@@ -212,15 +212,15 @@ bool TrafficHorn::Attach()
     lParams.mpLogicModule        = GetLogicModule();
     lParams.mpOnPostInit         = &mHornFunctionPointer;
     lParams.mFactoryName         = static_cast<u32>( CgsSound::Playback::AemsFactory::SK_NAME.GetValue() );
-    lParams.mVoiceSpecName       = static_cast<u32>( CgsSound::Playback::Name::MakeHash( "AEMS_class_horns" ) );
-    lParams.mpContent            = &lpTrafficState->GetTrafficStateManager()->GetHornAemsBank();
+    lParams.mVoiceSpecName       = static_cast<u32>( CgsSound::Playback::Name( "AEMS_class_horns" ).GetValue() );
     lParams.mContentSpecName     = 0;
-    lParams.mSlotName            = static_cast<u32>( CgsSound::Playback::Name::MakeHash( "AEMS_Slot" ) );
-    lParams.mSendName            = static_cast<u32>( CgsSound::Playback::Name::MakeHash( "Send01" ) );
+    lParams.mSlotName            = static_cast<u32>( CgsSound::Playback::Name( "AEMS_Slot" ).GetValue() );
+    lParams.mpContent            = &lpTrafficState->GetTrafficStateManager()->GetHornAemsBank();
+    lParams.mSendName            = static_cast<u32>( CgsSound::Playback::Name( "Send01" ).GetValue() );
+    lParams.miSendIndex          = 0;
     lParams.mSubMixVoiceID       = 1;
     lParams.mReverbSendName      = static_cast<u32>(BrnSound::Logic::K_ReverbSendName.GetValue());  // 0x83008170 (0x826F0A64)
     lParams.mReverbSubMixVoiceID = 2;
-    lParams.miSendIndex          = 0;
     mHornVoice.Create( lParams );
 
     meTrafficSize = TrafficStateManager::TrafficClassToSize( mpTrafficControl->GetTrafficEntity()->muVehicleClass );

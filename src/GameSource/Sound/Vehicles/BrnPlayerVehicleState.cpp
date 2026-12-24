@@ -84,17 +84,18 @@ void PlayerVehicleState::UpdateParams(f32 af32DeltaTime)
             BrnSound::Debug::DebugComponent::mLogCombined
                 << "PlayerVehicleState::UpdateParams OnAssetLoaded because  HasChangedTo(E_UPDATE_ATTACHED . Car idx"
                 << static_cast<s32>(mAttachInfo.miVehicleIndex) << "\n";
-        VehicleStateManager* lpManager =
-            static_cast<VehicleStateManager*>(GetStateManager());
-        lpManager->OnAssetLoaded(mAttachInfo.mAssetID,
-                                 mAttachInfo.miVehicleIndex, true);
+        PlayerVehicleStateManager* lpPlayerVehicleStateManager =
+            static_cast<PlayerVehicleStateManager*>(GetStateManager());                     // :53
+        // ARTIST 0x826EF15C..0x826EF21C: the slot is marked as loaded for the player.
+        VehicleStateManager::mLoadedIsPlayer.SetBit(mAttachInfo.miVehicleIndex);            // :55
+        lpPlayerVehicleStateManager->OnAssetLoaded(mAttachInfo.mAssetID, mAttachInfo.miVehicleIndex, true);   // :56
     }
 
     if (IsAttached()
         && GetUpdateState().GetCurrent() == E_UPDATE_ATTACHED
         && !VehicleStateManager::mDesiredIsPlayer.IsBitSet(mAttachInfo.miVehicleIndex))
     {
-        if (KI_PRINT_CAR_LOADING_STATES)
+        if (KI_PRINT_CAR_LOADING_STATES && !VehicleStateManager::mDesiredIsPlayer.IsBitSet(mAttachInfo.miVehicleIndex))   // :64
             BrnSound::Debug::DebugComponent::mLogCombined
                 << "PlayerVehicleState::UpdateParams Detach because  !mDesiredIsPlayer.IsBitSet . Car idx"
                 << static_cast<s32>(mAttachInfo.miVehicleIndex) << "\n";

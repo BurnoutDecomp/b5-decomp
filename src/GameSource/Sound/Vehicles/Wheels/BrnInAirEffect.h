@@ -88,6 +88,7 @@ protected:
     virtual void UpdatePhysicsData(f32 afTimeStep);
     void UpdateWheelLandings(f32 lfTimeStep);
     void UpdateSuspensionSqueeks(f32 lfTimeStep);
+    void PlayInAir();
     void PlayLanding(BrnSound::Logic::Collision::ECollisionSpliceTags aeTag,
                      f32 afVolumeModifier);
     void PlayJumpCamLanding();

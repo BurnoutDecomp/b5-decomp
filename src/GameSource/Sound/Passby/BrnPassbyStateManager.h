@@ -6,6 +6,7 @@
 #include "GameSource/Sound/Module/LogicModule/BrnStateManager.h"
 #include "GameShared/GameClasses/Sound/Logic/CgsContent.h"   // CgsSound::Logic::Content (mSplicerBank, BY NAME)     // BrnSound::Logic::BrnStateManager (committed base)
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
+#include "rw/math/vpu/vector3_operation.h"                      // GetVector3_Zero (Passby constructor)
 
 // Cgs3dEffectControl is only referenced through a pointer (Passby::mp3dControl),
 // so a forward declaration suffices. Its committed home is Brn3DEffectControl.h,
@@ -109,12 +110,25 @@ public:
         // ePassbyTypes.h:39 (DWARF) typedef.
         typedef AttribSys::Enums::ePassbyTypes::ePassbyTypes EePassbyTypes;
 
-        // BrnPassbyStateManager.h:85 -- from a live 3D effect control.
+        // BrnPassbyStateManager.h:85 -- from a live 3D effect control, whose position is read when the passby plays. Header-inline:
+        // the assert names this header (:94); ARTIST keeps one out-of-line copy (0x826832F0) and expands it in
+        // PhysicsControl::UpdateCollisionPassbys (0x826B27F4..0x826B282C).
         Passby( const CgsSound::Logic::Cgs3dEffectControl* lp3dControl,
                 f32 lfRelativeVelocityMagnitude,
                 EePassbyTypes leType,
                 bool lbSuppressBoostBys,
-                f32 lfVolumeModifier );
+                f32 lfVolumeModifier )
+            : mStaticPos( rw::math::vpu::GetVector3_Zero() )
+            , mp3dControl( lp3dControl )
+            , mfRelativeVelocityMagnitude( lfRelativeVelocityMagnitude )
+            , meType( leType )
+            , mfVolumeModifier( lfVolumeModifier )
+            , mbSuppressBoostBys( lbSuppressBoostBys )
+        {
+            CGS_ASSERT_AT( leType < AttribSys::Enums::ePassbyTypes::MaxPassbyTypes,
+                           "leType < AttribSys::Enums::ePassbyTypes::MaxPassbyTypes",
+                           "..\\..\\..\\GameSource\\Sound/Passby/BrnPassbyStateManager.h", 94 );
+        }
 
         // BrnPassbyStateManager.h:102 -- from a static world position. Inline in the original header:
         // ARTIST has no out-of-line copy and inlines it (PassbyState::PassbyState 0x826BF5E0,

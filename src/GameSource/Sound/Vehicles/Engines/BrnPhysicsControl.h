@@ -42,6 +42,8 @@ namespace Engines
 {
 
 // BrnPhysicsControl.h:41 (DWARF). Reuses the committed BrnEffectControl dual base BY NAME.
+extern f32 KF_ENGINE_REVING_RESUME_TIME;   // DWARF BrnPhysicsControl.cpp:45, read by AIPhysicsControl too
+
 struct PhysicsControl : public BrnSound::Logic::BrnEffectControl
 {
     struct PhysicsData
@@ -98,6 +100,32 @@ struct PhysicsControl : public BrnSound::Logic::BrnEffectControl
         EngRevDataSet(s32 aiNumPoints, const EngineRevEntry* apPoints, f32 afTime, s32 aiCurrent)
             : mnNumPoints(aiNumPoints), mpDataPoints(apPoints)
             , mfTime(afTime), mnCurrentPoint(aiCurrent) {}
+
+        // BrnPhysicsControl.h:225 (body h:412): the pattern is unset or played through.
+        bool IsFinished() const
+        {
+            if (mpDataPoints == 0)
+                return true;
+            return mnCurrentPoint >= mnNumPoints;
+        }
+
+        // BrnPhysicsControl.h:222 (body h:375..:398, locals lRPMSlope :381 / lThrottleSlope :387): ARTIST's out-of-line copy is
+        // 0x826C8708. Steps the pattern and interpolates between the point it was on and the next.
+        EngineRevEntry GetEntry(f32 lfTimeStep)
+        {
+            if (IsFinished())
+                return mpDataPoints[mnCurrentPoint];
+
+            CgsSound::Utils::Slope lRPMSlope(mpDataPoints[mnCurrentPoint].mfTime, mpDataPoints[mnCurrentPoint + 1].mfTime,
+                                             mpDataPoints[mnCurrentPoint].mfRpm, mpDataPoints[mnCurrentPoint + 1].mfRpm);
+            CgsSound::Utils::Slope lThrottleSlope(mpDataPoints[mnCurrentPoint].mfTime, mpDataPoints[mnCurrentPoint + 1].mfTime,
+                                                  mpDataPoints[mnCurrentPoint].mfThrottle, mpDataPoints[mnCurrentPoint + 1].mfThrottle);
+            mfTime += lfTimeStep;
+            if (mfTime > mpDataPoints[mnCurrentPoint + 1].mfTime)
+                ++mnCurrentPoint;
+            return EngineRevEntry(mfTime, lRPMSlope.GetValue(mfTime), lThrottleSlope.GetValue(mfTime));
+        }
+
         s32 mnNumPoints;
         const EngineRevEntry* mpDataPoints;
         f32 mfTime;
@@ -128,19 +156,10 @@ struct PhysicsControl : public BrnSound::Logic::BrnEffectControl
     virtual void UpdateParams(f32 afTimeStep); // @ 0x826CB710
     virtual void ProcessUpdate(); // @ 0x826E3B68
 
-    // ------------------------------------------------------------------------
-    // The PRIMARY vtable (off_820AF214, installed at this+0 by the ctor's
-    // `stw r10, 0(r31)` @0x826C8900 -- off_820AF1E0 at this+4 is the EffectBase
-    // sub-object's) carries three per-frame hooks, and UpdateParams @0x826CB710
-    // calls all three through it at 0x826CC050..0x826CC064:
-    //     vtable +8   0x826B2628  UpdateCollisionPassbys   (AI override 0x826B4DF8)
-    //     vtable +12  0x8284CB38  an ICF-folded `blr` leaf in BOTH vtables
-    //     vtable +16  0x826CC0C0  UpdateStartLineReving    (AI override 0x826CEC90)
-    // The +12 slot is empty in the base AND in AIPhysicsControl (off_820AF4B4+12 is
-    // the same folded `blr`), so it has no recoverable name and no observable effect;
-    // it is deliberately NOT declared here rather than given an invented one.
-    // ------------------------------------------------------------------------
+    // The primary vtable's per-frame hooks (off_820AF214 +8 / +0xC / +0x10; DWARF cpp:277 / :294 / :300), which UpdateParams
+    // calls in order (0x826CC050..0x826CC094). UpdateFx is empty in ARTIST (the shared `blr` at 0x8284CB38).
     virtual void UpdateCollisionPassbys(f32 afTimeStep); // @ 0x826B2628
+    virtual void UpdateFx(f32 lf32TimeStep) {}
     virtual void UpdateStartLineReving(f32 afTimeStep); // @ 0x826CC0C0
 
     // @ 0x82682CA8 (DWARF h:266). Forward to VehicleState::GetEngineComponentName. Header-inline: the body's own assert names
@@ -175,7 +194,7 @@ struct PhysicsControl : public BrnSound::Logic::BrnEffectControl
     static CgsSound::Logic::EffectControl* CreateObject(u32 luAllocator);   // ARTIST 0x826CB4E0
     static CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::EffectControl> sTypeInfo;   // DWARF: static data member (ARTIST 0x82F2F578)
 
-    const BrnSound::Vehicles::VehicleData* mpVehiclePhysicsData;
+    BrnSound::Vehicles::VehicleData* mpVehiclePhysicsData;   // DWARF h:250: not const (the AI control writes through it)
     PhysicsData mProcessedPhysicsData;
     const BrnSound::Vehicles::Car3DControl* mp3dCarControl;
     const BrnSound::Vehicles::Wheels::WheelControl* mpWheelControl;
@@ -192,19 +211,8 @@ protected:
     // physics RPM through the per-car cubic PhysicsRpmMap into [0,1].
     f32 UnityPhysicsRpm(f32 afPhysicsRPM) const;
 
-    // The repeated speed-ramp DMix value of UpdateParams (ARTIST 0x826CBD20 and
-    // its three copies): clamp(mph, 0, limit) * reciprocal * 32767.
-    static s32 SpeedRampMixerValue(f32 afSpeedMPH, f32 afLimit, f32 afReciprocal);
-
-    // @ 0x82684510 (IDA-truncated "BrnSound::Vehicles::Engines::Physic"). Step the
-    // sound module's LCG and return the authored start-line rev performance the
-    // draw lands on, one of the six at unk_82F2F508. Also inlined in Attach's tail.
-    EngRevDataSet PickStartLineRevDataSet();
-
-    // @ 0x826C8708 (IDA-truncated "BrnSound::Vehicles::Engines::PhysicsC"). Advance
-    // a rev performance by afTimeStep and return the interpolated {time, rpm,
-    // throttle} sample.
-    static EngineRevEntry UpdateEngRevDataSet(EngRevDataSet& arSet, f32 afTimeStep);
+    // DWARF BrnPhysicsControl.cpp:303, ARTIST @ 0x82684510: one of the authored start-line rev patterns, at random.
+    EngRevDataSet GetRandomEngineDataSet() const;
 
 };
 

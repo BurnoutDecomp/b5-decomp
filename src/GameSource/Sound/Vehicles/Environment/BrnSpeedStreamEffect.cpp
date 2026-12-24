@@ -267,53 +267,41 @@ void SpeedStreamEffect::AttachController(CgsSound::Logic::EffectBase* apControll
 // manager (priority 1, lag tolerance 0.1 s); on the falling edge a stop request with no
 // fade-out is posted. Both asserts are non-gating on the console.
 // ---------------------------------------------------------------------------
-void SpeedStreamEffect::UpdateParams(f32 /*afTimeStep*/)
+void SpeedStreamEffect::UpdateParams(f32 /*lf32TimeStep*/)
 {
     CGS_ASSERT_AT(mpSpeedStreamControl != 0, "mpSpeedStreamControl", BRN_SPEEDSTREAMEFFECT_CPP_FILE, 350);
-
-    const CgsSound::Utils::DataPoint<bool>& lrSpeedStream =
-        mpSpeedStreamControl->GetSpeedStreamStatus();
-    if (!lrSpeedStream.HasChanged())
-        return;
-
-    BrnSound::Module::SoundLogicModule* lpModule =
-        static_cast<BrnSound::Module::SoundLogicModule*>(mpLogicModule);
-
-    if (lrSpeedStream.GetCurrent())
+    const CgsSound::Utils::DataPoint<bool>& lSpeedStream = mpSpeedStreamControl->GetSpeedStreamStatus();   // :351
+    if (lSpeedStream.HasChanged())
     {
-        mParams.mpLogicModule = lpModule;
-        mParams.mFactoryName = static_cast<u32>(
-            CgsSound::Playback::GenericRwacFactory::SK_NAME.GetValue());
-        mParams.mVoiceSpecName = static_cast<u32>(
-            CgsSound::Playback::Name::MakeHash("MusicVoiceSpec"));
-        mParams.mSlotName = static_cast<u32>(
-            CgsSound::Playback::PlayerVoice::SK_PLAYER_SLOT_NAME.GetValue());
-        mParams.mContentSpecName = static_cast<u32>(
-            CgsSound::Playback::Name::MakeHash("SpeedUrban"));
-        mParams.mSendName = static_cast<u32>(
-            CgsSound::Playback::Name::MakeHash("Send01"));
-        mParams.miSendIndex = 0;
-        mParams.mSubMixVoiceID = 1;
+        if (lSpeedStream.GetCurrent())
+        {
+            mParams.mpLogicModule = GetLogicModule();
+            mParams.mFactoryName = static_cast<u32>(
+                CgsSound::Playback::GenericRwacFactory::SK_NAME.GetValue());
+            mParams.mVoiceSpecName = static_cast<u32>(CgsSound::Playback::Name("MusicVoiceSpec").GetValue());
+            mParams.mSlotName = static_cast<u32>(
+                CgsSound::Playback::PlayerVoice::SK_PLAYER_SLOT_NAME.GetValue());
+            mParams.mContentSpecName = static_cast<u32>(CgsSound::Playback::Name("SpeedUrban").GetValue());
+            mParams.mSendName = static_cast<u32>(CgsSound::Playback::Name("Send01").GetValue());
+            mParams.miSendIndex = 0;
+            mParams.mSubMixVoiceID = 1;
 
-        BrnSound::Logic::Streaming::StreamingStateManager* lpStreamingStateMan =
-            static_cast<BrnSound::Logic::Streaming::StreamingStateManager*>(
-                lpModule->GetEnvironment().GetStateManager(6));
-        CGS_ASSERT_AT(lpStreamingStateMan != 0, "lpStreamingStateMan", BRN_SPEEDSTREAMEFFECT_CPP_FILE, 375);
-        lpStreamingStateMan->PostStreamRequest(
-            BrnSound::Logic::Streaming::StreamRequest(this, 1, 0.1f));
-
-        static s32 siDiagPlay = 0;
-    }
-    else
-    {
-        BrnSound::Logic::Streaming::StreamingStateManager* lpStreamingStateMan =
-            static_cast<BrnSound::Logic::Streaming::StreamingStateManager*>(
-                lpModule->GetEnvironment().GetStateManager(6));
-        CGS_ASSERT_AT(lpStreamingStateMan != 0, "lpStreamingStateMan", BRN_SPEEDSTREAMEFFECT_CPP_FILE, 386);
-        lpStreamingStateMan->PostStreamRequest(
-            BrnSound::Logic::Streaming::StreamStopRequest(this, 0.0f));
-
-        static s32 siDiagStop = 0;
+            BrnSound::Logic::Streaming::StreamingStateManager* lpStreamingStateMan =        // :370
+                static_cast<BrnSound::Logic::Streaming::StreamingStateManager*>(
+                    static_cast<BrnSound::Module::SoundLogicModule*>(mpLogicModule)->GetEnvironment().GetStateManager(6));
+            BrnSound::Logic::Streaming::StreamRequest lRequest(this, 1, 0.1f);              // :373, 0x820ABB14
+            CGS_ASSERT_AT(lpStreamingStateMan != 0, "lpStreamingStateMan", BRN_SPEEDSTREAMEFFECT_CPP_FILE, 375);
+            lpStreamingStateMan->PostStreamRequest(lRequest);
+        }
+        else
+        {
+            BrnSound::Logic::Streaming::StreamingStateManager* lpStreamingStateMan =        // :380
+                static_cast<BrnSound::Logic::Streaming::StreamingStateManager*>(
+                    static_cast<BrnSound::Module::SoundLogicModule*>(mpLogicModule)->GetEnvironment().GetStateManager(6));
+            BrnSound::Logic::Streaming::StreamStopRequest lRequest(this, 0.0f);             // :384
+            CGS_ASSERT_AT(lpStreamingStateMan != 0, "lpStreamingStateMan", BRN_SPEEDSTREAMEFFECT_CPP_FILE, 386);
+            lpStreamingStateMan->PostStreamRequest(lRequest);
+        }
     }
 }
 

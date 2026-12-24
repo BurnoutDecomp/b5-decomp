@@ -84,6 +84,14 @@ struct RoadnoiseEffect : public BrnSound::Logic::BrnEffectObject
             mManilla.Initialize( 1.0f, 1.0f, 1.0f, CgsSound::Utils::Curve::E_LINEAR );
         }
 
+        // DWARF h:137, header-inline (ARTIST RoadnoiseEffect::UpdateParams 0x826E5E08..0x826E5E30).
+        f32 Update( f32 lfTimeStep )
+        {
+            mManilla.Update( lfTimeStep );
+            mVolume = mManilla.GetValueFloat();
+            return mVolume;
+        }
+
         // @ 0x826B8738 (DWARF BrnRoadNoise.h:148). void Setup(attack, release, peak).
         void Setup( f32 lfAttackTime, f32 lfReleaseTime, f32 lfPeakLevelOffset );
 

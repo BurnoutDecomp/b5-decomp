@@ -42,7 +42,10 @@
 #include "types.hpp"
 #include "BrnCommonTypes.h"                              // Matrix44Affine, EntityId
 #include "GameShared/GameClasses/Core/CgsAssert.h"       // CGS_ASSERT
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT_AT
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
+
+#define CGS_ARTIST_BRNTRAFFICSOUNDINTERFACES_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\entitymodules\\trafficentitymodule\\SharedIO/BrnTrafficSoundInterfaces.h"   // ARTIST 0x820AB468
 
 namespace BrnTraffic
 {
@@ -86,7 +89,12 @@ namespace BrnTrafficIO
         // DWARF; bodied by their own TUs. Declared-only so the home is faithful.
         void Construct();
         void Clear();
-        const TrafficSoundEntity& GetTrafficEntity(u16 lu16Index) const;
+        // Header-inline (assert :217; ARTIST TrafficStateManager::UpdateParams 0x8270303C..0x8270306C).
+        const TrafficSoundEntity& GetTrafficEntity(u16 lu16Index) const
+        {
+            CGS_ASSERT_AT(lu16Index < mu16EntityCount, "lu16Index < mu16EntityCount", CGS_ARTIST_BRNTRAFFICSOUNDINTERFACES_H_FILE, 217);
+            return maActiveEntityList[lu16Index];
+        }
         const TrafficSoundEntity* GetTrafficEntityIndex(u16 lu16Index) const;
 
         // BrnTrafficSoundInterfaces.h:125 -- AddTrafficEntity @ 0x827107A8 (this slice).
@@ -96,9 +104,13 @@ namespace BrnTrafficIO
         //      }
         void AddTrafficEntity(const TrafficSoundEntity& lrEntity);
 
-        // BrnTrafficSoundInterfaces.h:134 -- GetTrafficEntityCount @ 0x82681E70 (this slice).
-        // asm: assert(mu16EntityCount < KU_MAX_ENTITIES); return mu16EntityCount;
-        u16 GetTrafficEntityCount() const;
+        // BrnTrafficSoundInterfaces.h:134 -- header-inline: ARTIST keeps one out-of-line copy (0x82681E70) and expands the
+        // rest in place (TrafficStateManager::SortEntitiesDistanceFromPosition 0x82702410..0x82702434).
+        u16 GetTrafficEntityCount() const
+        {
+            CGS_ASSERT_AT(mu16EntityCount < KU_MAX_ENTITIES, "mu16EntityCount < KU_MAX_ENTITIES", CGS_ARTIST_BRNTRAFFICSOUNDINTERFACES_H_FILE, 232);
+            return mu16EntityCount;
+        }
 
         // X360 0x823A7F18 -- copy-assignment. Copies mu16EntityCount then whole-copies all
         // KU_MAX_ENTITIES TrafficSoundEntity records. Callers: BrnSound / BrnWorldIO output-buffer setters.

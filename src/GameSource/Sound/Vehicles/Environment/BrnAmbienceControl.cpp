@@ -28,6 +28,7 @@ namespace Vehicles
 namespace Environment
 {
 
+static const rw::RGBA K_AMBIENCE_TEXT_DRAW_COLOUR(160, 255, 0, 255);   // DWARF BrnAmbienceEffect.cpp:48, ARTIST 0x82F2F794
 bool KB_AMBIENCE_DRAW_REGION = false; // ARTIST byte_82FFB8BF
 
 // The unit's tunable data (ARTIST .data 0x82F2CDF8..0x82F2CE08) has internal linkage: ARTIST
@@ -103,7 +104,7 @@ void AmbienceControl::UpdateParams(f32 lf32TimeStep)
         *mpLogicModule->GetEnvironment().GetMicrophoneSystem().GetMicrophone(
             CgsSound::Logic::MicrophoneSystem::E_MIC_CAMERA, CgsSound::Logic::MicrophoneSystem::E_PLAYER_1);
     Vector3 lPosition = lMicrophone.GetCurPosition();
-    const u8 lu8Value = mMap2d.GetValue( Vector2( lPosition.GetX(), lPosition.GetZ() ) );   // ARTIST 0x826D0D6C: one vperm128 (control 0x82CDA450)
+    const u8 lu8Value = mMap2d.GetValue( lPosition );   // ARTIST 0x826D0D6C: one vperm128 (control 0x82CDA450)
 
     mfTimeSinceUpdate += lf32TimeStep;
     u8 lu8SpecialValue = 0;
@@ -124,41 +125,30 @@ void AmbienceControl::UpdateParams(f32 lf32TimeStep)
         DrawDebug(lPosition);
 }
 
-// ARTIST 0x8269B318 / DecFIGS BrnAmbienceEffect.h:190. The map point is converted
-// to the 256-cell grid without clamping, then the current region and traffic count
-// are queued through the 2D DebugRender path.
-void AmbienceControl::DrawDebug(Vector3 lrPosition) const
+// DWARF BrnAmbienceEffect.cpp:316, locals lpInputBuffer :322, lTraffic :326, lDebugInterface :328, lDebugRender :329,
+// lacBuffer :331, lfRatioX :336, lfRatioY :337. ARTIST 0x8269B318. The position is the map's (x, y) pair.
+void AmbienceControl::DrawDebug(Vector3 lPosition) const
 {
-    BrnSound::Module::SoundLogicModule* lpLogicModule =
-        static_cast<BrnSound::Module::SoundLogicModule*>(mpLogicModule);
-    const BrnSound::Module::Io::RootInputBuffer* lpInputBuffer =
-        lpLogicModule->GetBrnInputStructure();
-    // ARTIST 0x8269B374: the assert (:323) falls through, there is no `if (!lpInputBuffer) return`.
+    BrnSound::Module::Io::LogicInputBuffer* lpInputBuffer =
+        static_cast<BrnSound::Module::SoundLogicModule*>(mpLogicModule)->GetBrnInputStructure();
     CGS_ASSERT_AT(lpInputBuffer != 0, "lpInputBuffer", BRN_AMBIENCEEFFECT_CPP_FILE, 323);
-
-    const BrnSound::Module::Io::RootInputBuffer::TrafficSoundOutputInterface& lrTraffic =
+    const BrnSound::Module::Io::RootInputBuffer::TrafficSoundOutputInterface& lTraffic =
         lpInputBuffer->GetTrafficOutputInterface();
 
     CgsDev::DebugInterface lDebugInterface;
-    CgsDev::DebugRender& lrRender = lDebugInterface.Get2dRender();
-    const CgsDev::RGBA KU_DEBUG_COLOUR(160, 255, 0, 255); // ARTIST dword_82F2F794
-    char lacText[16];
+    CgsDev::DebugRender& lDebugRender = lDebugInterface.Get2dRender();
+    char lacBuffer[16];
 
-    CgsCore::SPrintf(lacText, static_cast<u32>(sizeof(lacText)), "%d",
-                     static_cast<s32>(mRegion.GetCurrent()));
-    lrRender.Draw2DText(lacText, 900.0f, 50.0f, 40.0f, KU_DEBUG_COLOUR);
+    CgsCore::SPrintf(lacBuffer, 16, "%d", mRegion.GetCurrent());                            // :333
+    lDebugRender.Draw2DText(lacBuffer, rw::math::vpu::Vector2(900.0f, 50.0f), 40.0f, K_AMBIENCE_TEXT_DRAW_COLOUR);   // :334
 
-    const f32 lfMapX = ((lrPosition.GetX().GetFloat() - K_WORLD_ORIGIN.mV.x) /
-                        K_WORLD_SIZE.mV.x) * 256.0f;
-    const f32 lfMapY = ((lrPosition.GetZ().GetFloat() - K_WORLD_ORIGIN.mV.y) /
-                        K_WORLD_SIZE.mV.y) * 256.0f;
-    CgsCore::SPrintf(lacText, static_cast<u32>(sizeof(lacText)), "%.0f, %.0f",
-                     lfMapX, lfMapY);
-    lrRender.Draw2DText(lacText, 850.0f, 100.0f, 25.0f, KU_DEBUG_COLOUR);
+    f32 lfRatioX = (lPosition.X() - K_WORLD_ORIGIN.X()) / K_WORLD_SIZE.X();                 // :336
+    f32 lfRatioY = (lPosition.Y() - K_WORLD_ORIGIN.Y()) / K_WORLD_SIZE.Y();                 // :337
+    CgsCore::SPrintf(lacBuffer, 16, "%.0f, %.0f", lfRatioX * 256.0f, lfRatioY * 256.0f);    // :339, 0x820ADBFC
+    lDebugRender.Draw2DText(lacBuffer, rw::math::vpu::Vector2(850.0f, 100.0f), 25.0f, K_AMBIENCE_TEXT_DRAW_COLOUR);  // :340
 
-    CgsCore::SPrintf(lacText, static_cast<u32>(sizeof(lacText)), "n %d",
-                     static_cast<s32>(lrTraffic.GetTrafficEntityCount()));
-    lrRender.Draw2DText(lacText, 850.0f, 125.0f, 40.0f, KU_DEBUG_COLOUR);
+    CgsCore::SPrintf(lacBuffer, 16, "n %d", lTraffic.GetTrafficEntityCount());              // :342
+    lDebugRender.Draw2DText(lacBuffer, rw::math::vpu::Vector2(850.0f, 125.0f), 40.0f, K_AMBIENCE_TEXT_DRAW_COLOUR);  // :343
 }
 
 // ---------------------------------------------------------------------------

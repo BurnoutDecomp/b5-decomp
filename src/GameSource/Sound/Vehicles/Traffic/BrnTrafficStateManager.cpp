@@ -14,7 +14,6 @@
 #include <algorithm>
 #include <cmath>
 #define CGS_ARTIST_BRNTRAFFICSTATEMANAGER_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Vehicles/Traffic/BrnTrafficStateManager.cpp"
-#define CGS_ARTIST_BRNTRAFFICSOUNDINTERFACES_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\entitymodules\\trafficentitymodule\\SharedIO/BrnTrafficSoundInterfaces.h"   // ARTIST 0x820AB468
 // =============================================================================
 // BrnSound::Logic::Traffic::TrafficStateManager -- out-of-line bodies.
 //
@@ -48,20 +47,9 @@ CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::StateManager> TrafficStateManage
 // attached. ARTIST .bss 0x83006090, filled by the CRT thunk 0x82C61E18 from the float 99.0 at 0x820AFF04.
 static VecFloat K_TRAFFIC_IGNORE_HEIGHT = VecFloat( 99.0f );   // DWARF :34 has no DW_AT_external (dossier: static)
 
-namespace
-{
-
-VecFloat SplatDistance(f32 lfValue)
-{
-    const VecFloat lvValue( lfValue );
-    return lvValue;
-}
-
-u32 guAttachWitnesses  = 0;
-u32 guCullWitnesses    = 0;
-u32 guPrepareWitnesses = 0;
-u32 guDetachWitnesses  = 0;
-} // namespace
+// DWARF BrnTrafficStateManager.cpp:37: a car is small, a van medium, a bus or a big rig large.
+const ETrafficSize TrafficStateManager::KAE_TRAFFIC_SIZES[BrnTraffic::E_VEHICLECLASS_COUNT] =
+    { E_SMALL, E_MEDIUM, E_LARGE, E_LARGE };
 
 // The console constructor runs the StateManager base, installs both vtables, clears
 // mbActive / mpAttachedState of the 32 slots and default-constructs the four banks.
@@ -219,9 +207,7 @@ void TrafficStateManager::UpdateParams( f32 lfTimeStep )
                   && liEntity < lTraffic.GetTrafficEntityCount();
               ++liEntity )
         {
-            const u16 lu16Index = laResults[liEntity].muIndex;
-            CGS_ASSERT_AT( lu16Index < lTraffic.mu16EntityCount, "lu16Index < mu16EntityCount", CGS_ARTIST_BRNTRAFFICSOUNDINTERFACES_H_FILE, 217);
-            lrSerialiser.AddTrafficEntity( lTraffic.maActiveEntityList[lu16Index] );
+            lrSerialiser.AddTrafficEntity( lTraffic.GetTrafficEntity( laResults[liEntity].muIndex ) );
         }
     }
 
@@ -257,10 +243,7 @@ void TrafficStateManager::UpdateParams( f32 lfTimeStep )
         {
             for ( u16 luInputListIndex = 0; luInputListIndex < lu16InputCount; ++luInputListIndex )
             {
-                // TrafficSoundOutputInterface::GetTrafficEntity, inlined.
-                const u16 lu16Index = laResults[luInputListIndex].muIndex;
-                CGS_ASSERT_AT( lu16Index < lTraffic.mu16EntityCount, "lu16Index < mu16EntityCount", CGS_ARTIST_BRNTRAFFICSOUNDINTERFACES_H_FILE, 217);
-                const Slot::TrafficSoundEntity& lTrafficEntity = lTraffic.maActiveEntityList[lu16Index];
+                const Slot::TrafficSoundEntity& lTrafficEntity = lTraffic.GetTrafficEntity( laResults[luInputListIndex].muIndex );
                 if ( lTrafficEntity.mu16EntityIndex == maSlots[luActiveIndex].mEntity.mu16EntityIndex )
                 {
                     maSlots[luActiveIndex].mEntity = lTrafficEntity;
@@ -279,23 +262,13 @@ void TrafficStateManager::UpdateParams( f32 lfTimeStep )
 
     for ( u16 i = 0; i < lu16InputCount; ++i )
     {
-        const Slot::TrafficSoundEntity* lpTrafficEntity;
-        if ( lrSerialiser.IsPlaying() )
-        {
-            lpTrafficEntity = &lrSerialiser.GetStaticLayout()->mCurrentFrame.maTrafficEntities[i];
-        }
-        else
-        {
-            // TrafficSoundOutputInterface::GetTrafficEntity, inlined.
-            const u16 lu16Index = laResults[i].muIndex;
-            CGS_ASSERT_AT( lu16Index < lTraffic.mu16EntityCount, "lu16Index < mu16EntityCount", CGS_ARTIST_BRNTRAFFICSOUNDINTERFACES_H_FILE, 217);
-            lpTrafficEntity = &lTraffic.maActiveEntityList[lu16Index];
-        }
-        const Slot::TrafficSoundEntity& lTrafficEntity = *lpTrafficEntity;
+        const Slot::TrafficSoundEntity& lTrafficEntity =
+            lrSerialiser.IsPlaying() ? lrSerialiser.GetStaticLayout()->mCurrentFrame.maTrafficEntities[i]
+                                     : lTraffic.GetTrafficEntity( laResults[i].muIndex );
 
         if ( laInputMatchCount[i] == 0 )
         {
-            const VecFloat lHeightDiff = rw::math::vpu::Abs( lCamPosition.GetY() - lTrafficEntity.mLocalTransform.Pos().GetY() );
+            const VecFloat lHeightDiff = rw::math::vpu::Abs( lCamPosition.Y() - lTrafficEntity.mLocalTransform.Pos().Y() );
             if ( lHeightDiff < K_TRAFFIC_IGNORE_HEIGHT )
             {
                 if ( !AttachEntity( lTrafficEntity ) )
@@ -329,20 +302,18 @@ void TrafficStateManager::UpdateParams( f32 lfTimeStep )
 // state request comes back empty stays inactive and the next slot is tried.
 bool TrafficStateManager::AttachEntity( Slot::TrafficSoundEntity lEntity )
 {
-    for ( u16 luSlot = 0; luSlot < KU_NUM_SLOTS; ++luSlot )
+    for ( u16 i = 0; i < KU_NUM_SLOTS; ++i )
     {
-        Slot& lrSlot = maSlots[luSlot];
-        if ( lrSlot.mbActive )
-            continue;
-
-        lrSlot.mEntity = lEntity;
-        lrSlot.mpAttachedState = GetFreeState( &lrSlot.mEntity );
-        if ( lrSlot.mpAttachedState )
+        if ( !maSlots[i].mbActive )
         {
-            lrSlot.mpAttachedState->Attach( &lrSlot.mEntity );
-            lrSlot.mbActive = true;
-
-            return true;
+            maSlots[i].mEntity = lEntity;
+            maSlots[i].mpAttachedState = GetFreeState( &maSlots[i].mEntity );
+            if ( maSlots[i].mpAttachedState )
+            {
+                maSlots[i].mpAttachedState->Attach( &maSlots[i].mEntity );
+                maSlots[i].mbActive = true;
+                return true;
+            }
         }
     }
     return false;
@@ -363,54 +334,52 @@ bool TrafficStateManager::DetachEntity( Slot& lrActiveSlot )
     return true;
 }
 
-// Releases the farthest attached entity that is farther from lPosition than the
-// squared distance lfDistance; true when one was released.
-bool TrafficStateManager::CullIfFurtherThan( VecFloat lfDistance, Vector3 lPosition )
+// Releases the farthest attached entity that is farther from lCurrentPosition than the
+// squared distance lfCullDistance; true when one was released. DWARF locals cpp:425 / :426 / :428 / :432 / :433 / :450.
+bool TrafficStateManager::CullIfFurtherThan( VecFloat lfCullDistance, Vector3 lCurrentPosition )
 {
-    SortResult laCandidates[KU_NUM_SLOTS];
-    s16 li16CandidateCount = 0;
+    SortResult laResults[KU_NUM_SLOTS];
+    s16 liItemCount = 0;
 
-    for ( u16 luSlot = 0; luSlot < KU_NUM_SLOTS; ++luSlot )
+    for ( u16 i = 0; i < KU_NUM_SLOTS; ++i )
     {
-        const Slot& lrSlot = maSlots[luSlot];
-        if ( !lrSlot.mbActive )
-            continue;
-
-        const VecFloat lvSlotDistance =
-            SplatDistance( rw::math::vpu::MagnitudeSquared( lPosition - lrSlot.mEntity.mLocalTransform.Pos() ) );
-        if ( lvSlotDistance.mV.x > lfDistance.mV.x && lvSlotDistance.mV.y > lfDistance.mV.y
-             && lvSlotDistance.mV.z > lfDistance.mV.z && lvSlotDistance.mV.w > lfDistance.mV.w )
+        if ( maSlots[i].mbActive )
         {
-            laCandidates[li16CandidateCount].mfDistance = lvSlotDistance;
-            laCandidates[li16CandidateCount].muIndex = luSlot;
-            ++li16CandidateCount;
+            Vector3 lDelta = lCurrentPosition - maSlots[i].mEntity.mLocalTransform.Pos();
+            VecFloat lfDistanceFromPosition = rw::math::vpu::MagnitudeSquared( lDelta );
+            if ( lfDistanceFromPosition > lfCullDistance )
+            {
+                laResults[liItemCount].mfDistance = lfDistanceFromPosition;
+                laResults[liItemCount].muIndex = i;
+                ++liItemCount;
+            }
         }
     }
 
-    std::sort( laCandidates, laCandidates + li16CandidateCount, SortResult::LessThanDistance );
+    std::sort( laResults, laResults + liItemCount, SortResult::LessThanDistance );
 
-    for ( s16 li16Candidate = static_cast<s16>( li16CandidateCount - 1 ); li16Candidate >= 0; --li16Candidate )
+    for ( s16 i = liItemCount - 1; i >= 0; --i )
     {
-        if ( DetachEntity( maSlots[laCandidates[li16Candidate].muIndex] ) )
+        if ( DetachEntity( maSlots[laResults[i].muIndex] ) )
             return true;
     }
     return false;
 }
 
+// DWARF locals cpp:395 i, :397 lDelta.
 void TrafficStateManager::SortEntitiesDistanceFromPosition(
     Vector3 lPosition,
-    const BrnTraffic::BrnTrafficIO::TrafficSoundOutputInterface& lrTrafficInterface,
-    SortResult* lpResults ) const
+    const BrnTraffic::BrnTrafficIO::TrafficSoundOutputInterface& lEntityInterface,
+    SortResult* laResults ) const
 {
-    for ( u16 luIndex = 0; luIndex < lrTrafficInterface.GetTrafficEntityCount(); ++luIndex )
+    for ( u16 i = 0; i < lEntityInterface.GetTrafficEntityCount(); ++i )
     {
-        lpResults[luIndex].muIndex = luIndex;
-        lpResults[luIndex].mfDistance = SplatDistance( rw::math::vpu::MagnitudeSquared(
-            lPosition - lrTrafficInterface.maActiveEntityList[luIndex].mLocalTransform.Pos() ) );
+        Vector3 lDelta = lPosition - lEntityInterface.GetTrafficEntity( i ).mLocalTransform.Pos();
+        laResults[i].muIndex = i;
+        laResults[i].mfDistance = rw::math::vpu::MagnitudeSquared( lDelta );
     }
 
-    std::sort( lpResults, lpResults + lrTrafficInterface.GetTrafficEntityCount(),
-               SortResult::LessThanDistance );
+    std::sort( laResults, laResults + lEntityInterface.GetTrafficEntityCount(), SortResult::LessThanDistance );
 }
 
 bool TrafficStateManager::SortResult::LessThanDistance( const SortResult& lA, const SortResult& lB )

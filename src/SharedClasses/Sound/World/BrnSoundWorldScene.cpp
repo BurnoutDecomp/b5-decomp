@@ -10,13 +10,13 @@
 #include "GameSource/Sound/Module/BrnRootSoundModuleIo.h"
 #include "GameSource/Sound/Module/LogicModule/BrnSoundLogicModule.h"
 #include "rw/rwcore_structs.h"
+#include "rw/math/fpu/vector3_operation.h"   // operator- (QuerySoundMap)
 
 #include <cstdio>
 #include <cstdlib>
 #include <cmath>
 
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/World/BrnSoundWorldScene.cpp"
-#define CGS_ARTIST_FILE_BRNSOUNDWORLDSCENE_H "..\\..\\..\\GameSource\\Sound/World/BrnSoundWorldScene.h"
 
 namespace BrnSound
 {
@@ -302,8 +302,6 @@ s32 SoundWorldScene::Query(Vector3 lQueryPos, f32 lfRadius,
                                          lpMapDebug->GetRootType() <
                                              BrnSound::World::StaticSoundMap::E_ROOT_TYPE_COUNT,
                                      "Index " << liZoneIndex << "\n", CGS_ARTIST_FILE, 495);
-                CGS_ASSERT_AT(lSoundMapZone.HasPackedMinAndMax(), "HasPackedMinAndMax()",
-                              CGS_ARTIST_FILE_BRNSOUNDWORLDSCENE_H, 374);
                 if (BrnSound::World::StaticSoundMap::IsInRange(
                         lQueryInfo.mQueryPos, lQueryInfo.mfRadius, lSoundMapZone.GetPackedMinAndMax()))
                 {
@@ -331,8 +329,8 @@ void SoundWorldScene::QuerySoundMap(QueryInfo& lQueryInfo,
         static_cast<f32>(std::ceil(lQueryInfo.mfRadius / lfSubRegionSize));
     s32 liTotalSubRegions = 2 * static_cast<s32>(lfExtraSubRegions) + 1;
 
-    f32 lfOffsetX = -(lfExtraSubRegions * lfSubRegionSize);
-    f32 lfOffsetZ = lfOffsetX;
+    f32 lfOffsetX;                                                                          // :538
+    f32 lfOffsetZ = -(lfExtraSubRegions * lfSubRegionSize);                                 // :539
     for (s32 liIndexZ = 0; liIndexZ < liTotalSubRegions; ++liIndexZ)
     {
         lfOffsetX = -(lfExtraSubRegions * lfSubRegionSize);
@@ -351,11 +349,7 @@ void SoundWorldScene::QuerySoundMap(QueryInfo& lQueryInfo,
                 {
                     const BrnSound::World::StaticSoundEntity& lEntity =
                         lpMap->GetEntity(li16CurEntity);
-                    ++li16CurEntity;
-                    rw::math::fpu::Vector3Template<float> lDisplacement;
-                    lDisplacement.Set(lEntity.GetPosFpu().X() - lQueryInfo.mQueryPos.X(),
-                                      lEntity.GetPosFpu().Y() - lQueryInfo.mQueryPos.Y(),
-                                      lEntity.GetPosFpu().Z() - lQueryInfo.mQueryPos.Z());
+                    rw::math::fpu::Vector3Template<float> lDisplacement = lEntity.GetPosFpu() - lQueryInfo.mQueryPos;   // :561
                     // ARTIST 0x826D1A40..0x826D1A50: Y product, then fused Z and X.
                     // ARTIST 0x826D1A10-0x826D1AD0: mbDrawDebug gates a sphere for each
                     // entity within the query radius, independently of the entity-radius test
@@ -367,12 +361,7 @@ void SoundWorldScene::QuerySoundMap(QueryInfo& lQueryInfo,
                                lDisplacement.Y() * lDisplacement.Y()) >
                           lQueryInfo.mfRadius * lQueryInfo.mfRadius))
                     {
-                        // SoundWorldScene::DrawDebug (DWARF BrnSoundWorldScene.cpp:609), inlined here: the header
-                        // does not declare the member. Its `lDebugRender` local (:610, +0.9 points) is left out
-                        // because the strict lint reads this function's locals only.
-                        CgsDev::DebugInterface lDebugInterface;
-                        lDebugInterface.GetRender().DrawSphere(lEntity.GetPos(), lEntity.GetRadius(),
-                                                               K_ENTITY_DRAW_COLOUR);
+                        DrawDebug(lEntity);
                     }
 
                     // ARTIST checks output capacity after the optional debug draw, so a full
@@ -384,8 +373,10 @@ void SoundWorldScene::QuerySoundMap(QueryInfo& lQueryInfo,
                                lDisplacement.Y() * lDisplacement.Y()) >
                           lEntity.GetRadius() * lEntity.GetRadius()))
                     {
-                        lQueryInfo.mpEntitiesOut[lQueryInfo.miEntitiesWritten++] = lEntity;
+                        lQueryInfo.mpEntitiesOut[lQueryInfo.miEntitiesWritten] = lEntity;
+                        ++lQueryInfo.miEntitiesWritten;
                     }
+                    ++li16CurEntity;                                                        // :582
                 }
             }
             lfOffsetX += lfSubRegionSize;
@@ -394,8 +385,16 @@ void SoundWorldScene::QuerySoundMap(QueryInfo& lQueryInfo,
     }
 }
 
+// DWARF BrnSoundWorldScene.cpp:607, locals lDebugInterface :609, lDebugRender :610. ARTIST has no out-of-line copy: it is
+// expanded in QuerySoundMap (0x826D1A5C..0x826D1B0C).
+void SoundWorldScene::DrawDebug(const BrnSound::World::StaticSoundEntity& lEntity) const
+{
+    CgsDev::DebugInterface lDebugInterface;
+    CgsDev::DebugRender& lDebugRender = lDebugInterface.GetRender();
+    lDebugRender.DrawSphere(lEntity.GetPos(), lEntity.GetRadius(), K_ENTITY_DRAW_COLOUR);
+}
+
 } // namespace World
 } // namespace Logic
 } // namespace BrnSound
 
-#undef CGS_ARTIST_FILE_BRNSOUNDWORLDSCENE_H

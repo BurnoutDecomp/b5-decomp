@@ -1,6 +1,7 @@
 #include "GameSource/Sound/Module/LogicModule/BrnLogicConstants.h"  // K_ReverbSendName
 #include "GameSource/Sound/Vehicles/Traffic/BrnTrafficSkid.h"
 #include "GameSource/Sound/Vehicles/Traffic/BrnTrafficControl.h"
+#include "GameSource/Sound/BrnDebugComponent.h"   // mLogCombined
 #include "GameSource/Sound/Module/LogicModule/BrnSoundLogicModule.h"
 #include "GameSource/Sound/BrnAutoGenAemsParameterIndexes.h"
 #include "GameSource/Sound/BrnAutoGenAemsSendIndexes.h"
@@ -34,9 +35,6 @@
 // While the sound serialiser plays back, the console's ProcessUpdate takes mfDriftFactor
 // from the recorded traffic entity, and while it records it writes mfDriftFactor there
 // (the SoundLogicModule's mSoundSerialiser, +0x13600).
-//
-// Not carried: the KB_SKID_PRINT_INFO developer TTY lines in CalculateDriftParameter,
-// gated on a switch that is zero in the image.
 // =============================================================================
 
 namespace BrnSound
@@ -58,6 +56,7 @@ static f32 KF_SKID_MAX_DRIFT            = 1023.0f;         // 0x82F2CC08
 static f32 KF_SKID_MAX_TIME             = 4.0f;            // 0x82F2CC0C
 static f32 KF_SKID_SMALL_PITCH          = 1.12060546875f;  // 0x82F2CC10
 static f32 KF_SKID_LARGE_PITCH          = 0.8408203125f;   // 0x82F2CC14
+bool KB_SKID_PRINT_INFO = false;                           // 0x82FFB84A
 
 #define KAC_TRAFFIC_SKID_FILE \
     "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Vehicles/Traffic/BrnTrafficSkid.cpp"
@@ -305,38 +304,44 @@ void TrafficSkid::OnPostInitVoice( CgsSound::Logic::VoiceWrapper& /*lrVoice*/ )
 // velocity along the car's right axis) and the longitudinal slip (car speed minus the
 // wheel's rolling speed, never negative), each normalised; their mean scaled to
 // KF_SKID_MAX_DRIFT and clamped to [0, KF_SKID_MAX_DRIFT].
-f32 TrafficSkid::CalculateDriftParameter( const BrnPhysics::Vehicle::PhysicalTrafficState& lrPhysicalTrafficState )
+// DWARF BrnTrafficSkid.cpp:411, locals lfDriftParam :415, lfNumWheelsOnGround :416, liWheel :420, lWheelLite :423,
+// lfLateral :426, lfWheelSpeed :430, lfLong :432. ARTIST 0x82698A48.
+f32 TrafficSkid::CalculateDriftParameter( const BrnPhysics::Vehicle::PhysicalTrafficState& lPhysicalState )
 {
-    f32 lfDrift = 0.0f;
-    f32 lfWheelsOnGround = 0.0f;
+    f32 lfDriftParam = 0.0f;
+    f32 lfNumWheelsOnGround = 0.0f;
 
-    if ( lrPhysicalTrafficState.mfSpeed > 0.0f )
+    if ( lPhysicalState.mfSpeed > 0.0f )                                                    // :418
     {
-        for ( u32 luWheel = 0; luWheel < 4; ++luWheel )
+        for ( s32 liWheel = 0; liWheel < 4; ++liWheel )
         {
-            const BrnPhysics::Vehicle::WheelLite& lrWheel = lrPhysicalTrafficState.maWheels[luWheel];
-            if ( !lrWheel.mRoadContact.mbIsOnGround )
-                continue;
+            const BrnPhysics::Vehicle::WheelLite& lWheelLite = lPhysicalState.maWheels[liWheel];
+            if ( lWheelLite.mRoadContact.mbIsOnGround )                                     // :424
+            {
+                f32 lfLateral = rw::math::vpu::Dot( lWheelLite.mVelocity, lPhysicalState.mTransform.Right() );   // :426
+                lfLateral = lfLateral / KF_SKID_MAX_EXPECTED_LATERAL;                       // :427
+                f32 lfWheelSpeed = rw::math::fpu::Abs( lWheelLite.mfRadiansPerSecond ) * lWheelLite.mfRadius;    // :430
+                f32 lfLong = rw::math::fpu::Max( ( lPhysicalState.mfSpeed - lfWheelSpeed ) / KF_SKID_MAX_EXPECTED_LONG, 0.0f );   // :432
 
-            f32 lfLongitudinal = ( lrPhysicalTrafficState.mfSpeed
-                                   - std::fabs( lrWheel.mfRadiansPerSecond ) * lrWheel.mfRadius )
-                                 / KF_SKID_MAX_EXPECTED_LONG;
-            const f32 lfLateral = rw::math::vpu::Dot( lrWheel.mVelocity, lrPhysicalTrafficState.mTransform.Right() )
-                                  / KF_SKID_MAX_EXPECTED_LATERAL;
-            lfLongitudinal = ( lfLongitudinal >= 0.0f ) ? lfLongitudinal : 0.0f;
+                if ( KB_SKID_PRINT_INFO )                                                   // :435
+                    BrnSound::Debug::DebugComponent::mLogCombined << "La=" << lfLateral << ",Lo=" << lfLong << ", ";
 
-            lfWheelsOnGround += 1.0f;
-            lfDrift += std::fabs( lfLateral ) + lfLongitudinal;
+                lfDriftParam += rw::math::fpu::Abs( lfLateral ) + lfLong;                   // :440
+                lfNumWheelsOnGround += 1.0f;
+            }
         }
 
-        if ( lfWheelsOnGround > 0.0f )
+        if ( lfNumWheelsOnGround > 0.0f )                                                   // :445
         {
-            f32 lfScaled = ( lfDrift / lfWheelsOnGround ) * KF_SKID_MAX_DRIFT;
-            lfScaled = ( -lfScaled >= 0.0f ) ? 0.0f : lfScaled;
-            lfDrift = ( ( KF_SKID_MAX_DRIFT - lfScaled ) >= 0.0f ) ? lfScaled : KF_SKID_MAX_DRIFT;
+            lfDriftParam = lfDriftParam / lfNumWheelsOnGround;
+            lfDriftParam = rw::math::fpu::Clamp( lfDriftParam * KF_SKID_MAX_DRIFT, 0.0f, KF_SKID_MAX_DRIFT );   // :447
         }
     }
-    return lfDrift;
+
+    if ( KB_SKID_PRINT_INFO )                                                               // :452
+        BrnSound::Debug::DebugComponent::mLogCombined << "[Total=" << lfDriftParam << "], [Speed=" << lPhysicalState.mfSpeed << "]\n";
+
+    return lfDriftParam;                                                                    // :457
 }
 
 } // namespace Traffic
