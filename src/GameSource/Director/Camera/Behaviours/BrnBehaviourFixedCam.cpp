@@ -48,7 +48,6 @@ namespace
     const f32 KF_DEFAULT_MAX_DUTCH = 10.0f;
 
     // SetupTweaker's scale (stfs 0.5 into both mappings' mfScale).
-    const f32 KF_TWEAK_SCALE = 0.5f;
 }
 
 // ----------------------------------------------------------------------------
@@ -207,10 +206,10 @@ void BehaviourFixedCam::SetupTweaker(Utils::Tweaker& lrTweaker)
 
     CGS_ASSERT_AT(mpParameters != 0, "mpParameters", "..\\..\\..\\GameSource\\Director/Camera/Behaviours/BrnBehaviourFixedCam.cpp", 180);   // cpp:180
 
-    Parameters* lpParameters = const_cast<Parameters*>(mpParameters);
-    lrTweaker.AddMapping("Roll", &lpParameters->mfMaxDutch, KF_TWEAK_SCALE,
+    Parameters* lpParams = const_cast<Parameters*>(mpParameters);
+    lrTweaker.AddMapping("Roll", &lpParams->mfMaxDutch, 0.5f /* 0x82001DA0 */,
                          Utils::Tweaker::E_AXIS_UPPER_TRIGGERS, Utils::Tweaker::E_MAP_NORMAL);
-    lrTweaker.AddMapping("FOV", &lpParameters->mfFOV, KF_TWEAK_SCALE,
+    lrTweaker.AddMapping("FOV", &lpParams->mfFOV, 0.5f /* 0x82001DA0 */,
                          Utils::Tweaker::E_AXIS_LOWER_TRIGGERS, Utils::Tweaker::E_MAP_NORMAL);
 }
 

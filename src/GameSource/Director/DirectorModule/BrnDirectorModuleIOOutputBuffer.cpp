@@ -58,7 +58,7 @@ namespace DirectorIO
         mVaultRequestInterface.mRequestQueue.Construct();
         mVaultRequestInterface.mRequestQueue.Clear();
         mTimerRequestInterface.Clear();
-        mbDirectorSettingsChanged = false;
+        mbNewProfileData = false;
         mbRequestHookEnumeration  = false;
     }
 
@@ -79,11 +79,11 @@ namespace DirectorIO
         return &mResourceInterface;
     }
 
-    // X360 0x823B23F8: return &mDirectorInterface (this+0x720), read-lock asserted.
+    // X360 0x823B23F8: return &mNewProfileData (this+0x720), read-lock asserted.
     u8* OutputBuffer::GetDir()
     {
         CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 463);
-        return mDirectorInterface;
+        return reinterpret_cast<u8*>(&mNewProfileData);
     }
 
     // DecFIGS 0x33E0D0 / ARTIST 0x823B3458: typed const read getter; assert the read lock.
@@ -158,12 +158,6 @@ namespace DirectorIO
     }
 
     // The @0x0750 request byte (MainDirector::Update writes it, BridgeDirectorToGui reads it).
-    void OutputBuffer::SetRequestHookEnumeration(bool lbRequest)
-    {
-        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
-        mbRequestHookEnumeration = lbRequest;
-    }
-
     bool OutputBuffer::GetRequestHookEnumeration() const
     {
         CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading");

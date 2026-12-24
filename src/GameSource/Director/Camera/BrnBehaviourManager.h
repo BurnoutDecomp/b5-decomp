@@ -231,7 +231,13 @@ namespace Camera
         void ReleaseBehaviours();
 
         const DirectorResourceManager* GetDirectorResourceManager() const { return mpDirectorResourceManager; }
-        void SetDirectorResourceManager(const DirectorResourceManager* lpResourceManager) { mpDirectorResourceManager = lpResourceManager; }
+        // Inlined into MainDirector::Construct with its assert (ARTIST 0x8225B510..0x8225B548).
+        void SetDirectorResourceManager(const DirectorResourceManager* lpDirectorResourceManager)
+        {
+            CGS_ASSERT_AT(lpDirectorResourceManager != 0, "lpDirectorResourceManager != NULL",
+                          "..\\..\\..\\GameSource\\Director/Camera/BrnBehaviourManager.h", 168);
+            mpDirectorResourceManager = lpDirectorResourceManager;
+        }
 
         // X360-attested debug check that the given state holds no behaviours at release time.
         // The committed arbitrator states call this with `this` (an ArbitratorState*).
@@ -919,6 +925,16 @@ namespace Camera
     }
 }
 } // namespace BrnDirector
+
+namespace CgsContainers
+{
+    // ARTIST BehaviourManager::BehaviourManager 0x827E26A8 stores the pools' vtable pointers and leaves the three
+    // free queues alone (BehaviourManager::Prepare fills them).
+    template <> inline ObjectPool<rw::math::vpu::Vector4[250], 8, s32>::ObjectPool() {}
+    template <> inline ObjectPool<rw::math::vpu::Vector4[100], 20, s32>::ObjectPool() {}
+    template <> inline ObjectPool<BrnDirector::Camera::BehaviourManager::BehaviourHelper, 28,
+                                  BrnDirector::Camera::BehaviourHelperIndex>::ObjectPool() {}
+}
 
 #endif // GAMESOURCE_DIRECTOR_CAMERA_BRN_BEHAVIOUR_MANAGER_H
 

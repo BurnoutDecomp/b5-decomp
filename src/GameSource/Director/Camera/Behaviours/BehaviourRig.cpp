@@ -66,7 +66,6 @@ namespace
     const f32 KF_TWEAK_DOF_PLANE_HALF_SIZE        = 8.0f;    // flt_82004C88 (the two DOF planes' half size)
 
     // BehaviourRig::SetupTweaker @0x821F9870.
-    const f32 KF_TWEAK_DOF_SCALE                  = 0.05f;   // flt_820047C8 (every mapping's scale)
 }
 
 // ============================================================================
@@ -97,13 +96,6 @@ void BehaviourRig::Parameters::Construct()
     mOrientationLagParams.Construct();
     mPositionLagParams.Construct();
 
-    mRigParams = Utils::CameraRig::ParamsFrontQuarterClose;
-
-    mShakeParams.mfXYShakeMagnitudeDegs  = 0.6f;
-    mShakeParams.mfZShakeMagnitudeDegs   = 0.0f;
-    mShakeParams.mfXYWobbleMagnitudeDegs = 1.15f;
-    mShakeParams.mfWobbleCenteringFactor = 0.11f;
-
     mfSpringAccelFactor = 10.0f;
     mfSpringMass        = 1.0f;
     mfSpringStiffness   = 40.0f;
@@ -115,11 +107,17 @@ void BehaviourRig::Parameters::Construct()
     mfDOFBlurDepth      = 10.0f;
     mfDOFIntensity      = 0.0f;
 
+    mShakeParams.mfWobbleCenteringFactor = 0.11f;
+    mShakeParams.mfZShakeMagnitudeDegs   = 0.0f;
+    mShakeParams.mfXYWobbleMagnitudeDegs = 1.15f;
+    mShakeParams.mfXYShakeMagnitudeDegs  = 0.6f;
+
+    mRigParams          = Utils::CameraRig::ParamsFrontQuarterClose;
+    mbUseOrientationLag = false;
+    mbUsePositionLag    = false;
     mbUseAccelSpring    = false;
     mbUseShake          = true;
     mbReverse           = false;
-    mbUseOrientationLag = false;
-    mbUsePositionLag    = false;
 }
 
 // ============================================================================
@@ -218,14 +216,15 @@ BehaviourRig::SetupTweaker(Utils::Tweaker& lrTweaker)
 
     CGS_ASSERT_AT(mpParameters != NULL, "mpParameters", CGS_ARTIST_FILE, 372);                        // :372
 
-    Parameters& lrParameters = const_cast<Parameters&>(*mpParameters);
-    lrTweaker.AddMapping("DOF Blur Near", &lrParameters.mfDOFNear, KF_TWEAK_DOF_SCALE,
+    const f32   lfTranslationSpeed = 0.05f;   // 0x820047C8
+    Parameters* lpParams           = const_cast<Parameters*>(mpParameters);
+    lrTweaker.AddMapping("DOF Blur Near", &lpParams->mfDOFNear, lfTranslationSpeed,
                          Utils::Tweaker::E_AXIS_LEFT_STICK_Y, Utils::Tweaker::E_MAP_NORMAL);
-    lrTweaker.AddMapping("DOF Blur Far", &lrParameters.mfDOFFar, KF_TWEAK_DOF_SCALE,
+    lrTweaker.AddMapping("DOF Blur Far", &lpParams->mfDOFFar, lfTranslationSpeed,
                          Utils::Tweaker::E_AXIS_RIGHT_STICK_Y, Utils::Tweaker::E_MAP_NORMAL);
-    lrTweaker.AddMapping("DOF Blur Depth", &lrParameters.mfDOFBlurDepth, KF_TWEAK_DOF_SCALE,
+    lrTweaker.AddMapping("DOF Blur Depth", &lpParams->mfDOFBlurDepth, lfTranslationSpeed,
                          Utils::Tweaker::E_AXIS_LOWER_TRIGGERS, Utils::Tweaker::E_MAP_NORMAL);
-    lrTweaker.AddMapping("DOF Intensity", &lrParameters.mfDOFIntensity, KF_TWEAK_DOF_SCALE,
+    lrTweaker.AddMapping("DOF Intensity", &lpParams->mfDOFIntensity, lfTranslationSpeed,
                          Utils::Tweaker::E_AXIS_BUTTONS_LEFT_RIGHT, Utils::Tweaker::E_MAP_NORMAL);
 }
 

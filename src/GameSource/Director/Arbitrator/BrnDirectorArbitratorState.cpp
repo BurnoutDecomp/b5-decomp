@@ -90,7 +90,7 @@ namespace BrnDirector
         return true;
     }
 
-    // ---- the five in-class one-liners (DWARF: defined at BrnDirectorArbitratorState.h:93 /
+    // ---- the four in-class one-liners (DWARF: defined at BrnDirectorArbitratorState.h
     //      :104 / :108 / :119 / :130). Kept out-of-line here so the header stays a pure
     //      declaration; the bodies are the header's own defaults. ---------------------------
 

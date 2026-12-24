@@ -51,6 +51,12 @@ void EffectInterface::Update(s32 liNumHooks, const char* const* lapHookNames,
     *lpbRequestEnumerationOut = (mbGotHooks == false);
 }
 
+// No hooks arrived this frame: ask for them until they have (ARTIST inlines it into MainDirector::PostGuiUpdate, 0x822370A0).
+void EffectInterface::Update(bool* lpbRequestEnumerationOut)
+{
+    *lpbRequestEnumerationOut = !mbGotHooks;
+}
+
 }
 
 // ============================================================================

@@ -159,4 +159,11 @@ namespace BrnDirector
 
 } // namespace BrnDirector
 
+namespace CgsContainers
+{
+    // ARTIST MainDirector::MainDirector stores the moment pool's vtable pointer (0x827E4B5C) and leaves its free
+    // queue alone (MomentController::Prepare fills it).
+    template <> inline ObjectPool<rw::math::vpu::Vector4[70], 20, s32>::ObjectPool() {}
+}
+
 #undef CGS_ARTIST_BRNMOMENTCONTROLLER_FILE

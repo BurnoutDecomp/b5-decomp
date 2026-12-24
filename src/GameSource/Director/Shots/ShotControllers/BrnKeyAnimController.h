@@ -179,9 +179,12 @@ private:
     // ------------------------------------------------------------------------
 
     // Sample every camera-facing element of the take into the camera. @0x8221E630 (cpp:288).
+public:
     static void UpdateCameraFromICE(const ICE::ICETake& lrTake,
                                     const ICE::CameraSpaceHandler& lrSpaces,
                                     Camera::Camera* lpCamera);
+
+private:
 
     // The camera's world transform: project the authored eye/look points through their
     // reference spaces, build the look-at frame, roll it by the authored dutch angle, and

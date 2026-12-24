@@ -266,9 +266,16 @@ void BehaviourAftertouchCam::AssignIfBetterRival(const BehaviourSharedInfo& lrSh
     }
     else if (lCurrentBestRivalInOut.mbWillPass && lbPointsWillPassEachOther)
     {
-        lbNewRivalIsBetter = !rw::math::fpu::IsSimilar(lCurrentBestRivalInOut.mfTimeToPassing, lfTimeToPassing,
+        if (!rw::math::fpu::IsSimilar(lCurrentBestRivalInOut.mfTimeToPassing, lfTimeToPassing,
                                                        mpParameters->mfTimingSimilarityThreshold)
-                          && lCurrentBestRivalInOut.mfTimeToPassing > lfTimeToPassing;
+            && lCurrentBestRivalInOut.mfTimeToPassing > lfTimeToPassing)
+        {
+            lbNewRivalIsBetter = true;
+        }
+        else
+        {
+            lbNewRivalIsBetter = false;
+        }
     }
     else if (!lCurrentBestRivalInOut.mbWillPassIfHeadingAdjusted && lbWillPassIfHeadingAdjusted)
     {
@@ -280,20 +287,35 @@ void BehaviourAftertouchCam::AssignIfBetterRival(const BehaviourSharedInfo& lrSh
     }
     else if (lCurrentBestRivalInOut.mbWillPassIfHeadingAdjusted && lbWillPassIfHeadingAdjusted)
     {
-        lbNewRivalIsBetter = !rw::math::fpu::IsSimilar(lCurrentBestRivalInOut.mfTimeToPassingIfHeadingAdjusted,
+        if (!rw::math::fpu::IsSimilar(lCurrentBestRivalInOut.mfTimeToPassingIfHeadingAdjusted,
                                                        lfTimeToPassingIfAdjusted,
                                                        mpParameters->mfTimingSimilarityThreshold)
-                          && lCurrentBestRivalInOut.mfTimeToPassingIfHeadingAdjusted > lfTimeToPassingIfAdjusted;
+            && lCurrentBestRivalInOut.mfTimeToPassingIfHeadingAdjusted > lfTimeToPassingIfAdjusted)
+        {
+            lbNewRivalIsBetter = true;
+        }
+        else
+        {
+            lbNewRivalIsBetter = false;
+        }
     }
     else if (lfDotWithHeading < 0.0f && lCurrentBestRivalInOut.mfDotWithCurrentHeading > 0.0f)
     {
-        lbNewRivalIsBetter = !rw::math::fpu::IsSimilar(lfDistanceToPlayer, lCurrentBestRivalInOut.mfDistance,
+        if (!rw::math::fpu::IsSimilar(lfDistanceToPlayer, lCurrentBestRivalInOut.mfDistance,
                                                        mpParameters->mfDistanceSimilarityThreshold)
-                          && lfDistanceToPlayer < lCurrentBestRivalInOut.mfDistance;
+            && lfDistanceToPlayer < lCurrentBestRivalInOut.mfDistance)
+        {
+            lbNewRivalIsBetter = true;
+        }
+        else
+        {
+            lbNewRivalIsBetter = false;
+        }
     }
 
     if (lbNewRivalIsBetter)
     {
+        lCurrentBestRivalInOut.mbIsValid                        = true;
         lCurrentBestRivalInOut.mfTimeToPassing                  = lfTimeToPassing;
         lCurrentBestRivalInOut.mfTimeToPassingIfHeadingAdjusted = lfTimeToPassingIfAdjusted;
         lCurrentBestRivalInOut.mfDotWithCurrentHeading          = lfDotWithHeading;
@@ -301,7 +323,6 @@ void BehaviourAftertouchCam::AssignIfBetterRival(const BehaviourSharedInfo& lrSh
         lCurrentBestRivalInOut.mfDistance                       = lfDistanceToPlayer;
         lCurrentBestRivalInOut.mbWillPassIfHeadingAdjusted      = lbWillPassIfHeadingAdjusted;
         lCurrentBestRivalInOut.mPosition                        = lRivalPos;
-        lCurrentBestRivalInOut.mbIsValid                        = true;
     }
 }
 

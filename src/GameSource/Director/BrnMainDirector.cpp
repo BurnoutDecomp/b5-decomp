@@ -42,6 +42,7 @@
 #include "GameShared/GameClasses/Development/DebugSystem/Interface/CgsDebugInterface.h"
 #include "GameShared/GameClasses/Development/DebugSystem/Core/UI/CgsDebugUI.h"
 #include "GameShared/GameClasses/Development/DebugSystem/Render/CgsDebugRender.h"
+#include "GameShared/GameClasses/Development/Log/CgsLog.h"
 #include "GameShared/GameClasses/Core/CgsStringUtils.h" // CgsCore::SPrintf
 #include "GameSource/Director/Camera/Behaviours/Behaviour.h" // Camera behavior debug names
 #include "GameSource/Director/Camera/BrnCollisionPolicy.h"          // Camera::CollisionPolicySharedInfo (the scene-query pair)
@@ -166,236 +167,73 @@ namespace BrnDirector
         }
     }
 
-    // ------------------------------------------------------------------------
-    // MainDirector (ctor)  @ X360 0x827E4AB8  (EXECUTED in goal trace)
-    //
-    // The X360 sequence is: construct the owned sub-objects in place (ICEWrapper @+0x50,
-    // ICETake @+0x124F0, ArbitratorStateContainer @+0x130D0 == arbitrator +0x310,
-    // BehaviourManager @+0x1CB10, CarScoreData @+0x33B50), then seed the -1 sentinel index
-    // fields (+0x122B8, +0x12384, +0x12450, +0x12DB4, +0x34974, +0x34DC0, a 16-entry
-    // stride-0x2C table from +0x34DF8, +0x35090, +0x353A8).
-    //
-    // With the sub-objects now declared as NAMED MEMBERS, every one of those in-place builds
-    // is performed by the members' own constructors -- the placement-new list the previous
-    // (opaque-buffer) model needed is gone, and with it the host-size overrun risk.
-    //
-    // ⚠️ THE -1 SENTINEL SEEDS ARE A DOCUMENTED QUIET GATE. Each one lands inside a region
-    // whose type is still un-homed (the ICE-wrapper tail / the shot-selector block / the
-    // arbitrator-region head / the per-rival score table inside maModeActionAndDebugBlock),
-    // so there is no named field to write. Under the previous model they were raw stores into
-    // a console-addressed buffer; writing them now would mean re-introducing exactly the
-    // offset arithmetic this rewrite removed, and into regions whose host contents differ.
-    // CONSEQUENCE: those index fields start at 0 rather than -1. Every one is consumed by an
-    // un-homed aggregate that is itself gated, so nothing reconstructed reads them today.
-    // DELETE-WHEN: each owning type is homed -- then the sentinel becomes that type's own
-    // constructor's business, which is where the console puts it too (the compiler inlined
-    // the sub-object ctors into this one).
-    // ------------------------------------------------------------------------
+    // ARTIST 0x827E4AB8 holds the members' own constructors only.
     MainDirector::MainDirector()
-        : mpDebugComponent(0)
-        , miForcedCameraCarIndex(-1)
-        , miPrepareStage(0)
-        , miReleaseStage(0)
-        , mfDisplayAspectRatio(0.0f)
     {
-        // Owned sub-objects: mICEWrapper / mCameraFinaliser / mArbitrator /
-        // mBehaviourManager / mLastCamera / mCgsCamera run their own constructors.
-        // ⚠️ GATE: the -1 sentinel seeds (see the banner).
     }
 
     // ------------------------------------------------------------------------
-    // Construct  @ 0x8225B448   (EXECUTED in goal trace)
-    //
-    // The X360 call/store sequence, in order:
-    //
-    //     mStage         = 5;                                   // +0x35424
-    //     mDisplayAspectRatio = lfTime;                         // +0x35428 (a FLOAT: stfs)
-    //     mStageCounter  = 0;                                   // +0x35420
-    //     DirectorDevTools::Construct( this, this, lpResourceManager );
-    //     <CgsGraphics::Camera ctor>( this + 0x349D0 );          // sub_827F94E8
-    //     CgsGraphics::Camera::SetFovHorizontal( this + 0x349D0, ... );
-    //     CgsGraphics::Camera::UpdatePerspectiveProjectionMatrix( this + 0x349D0 );
-    //     Camera::Camera::Construct( &mLastCamera );             // +0x32F10
-    //     AllVehicleData::Construct( this + 0x12C80 );
-    //     <five flag bytes cleared around +0x34974 .. +0x349C9>
-    //     Camera::BehaviourManager::Construct( &mBehaviourManager );          // +0x1CB10
-    //     CGS_ASSERT( lpResourceManager != NULL );               // BrnBehaviourManager.h:168
-    //     *(this + 208588) = lpResourceManager;                  // == manager +91068
-    //     MomentController::Construct( this + 0x172D0 )         // inlined: pool occupancy
-    //                                                           // cleared + MomentParameterBank::Construct
-    //     Arbitrator::Construct( &mArbitrator );                 // +0x12DC0
-    //     <the VMX + 1284865837-multiplier LCG camera-shake seed pipeline into +0x32EE0..>
-    //     KeyAnimShakeController::Construct( this + 0x124D0, lpResourceManager );
-    //     ShotSelector::Construct( this + 0x121F0, lpResourceManager );
-    //     ICEWrapper::Construct( &mICEWrapper );                 // +0x50
-    //     GameState::Clear( this + 0x337E0 );
-    //     DebugPrinter::Construct( this + 0x337B0 / +0x33768 / +0x3378C );
-    //     <the flag/latch tail seeds +0x3542F .. +0x3543F, and +0x33100 = -1>
-    //
-    // ⭐ `*(this + 208588) = lpResourceManager` IS NOT A MainDirector FIELD. 117520 + 91068 ==
-    // 208588: it is `mBehaviourManager.mpDirectorResourceManager`, which is exactly why the
-    // guard immediately before it quotes **BrnBehaviourManager.h:168**. The previous wave had
-    // it as an un-named raw store; it is now the named setter.
-    //
-    // ⭐ THE TWO HELD-BACK BUILDS ARE NOW REAL. `Camera::BehaviourManager::Construct` and
-    // `Arbitrator::Construct` were held back by the previous wave for a HOST-SIZE reason (the
-    // host types are wider than their console placement windows inside the old opaque
-    // buffer). Both are named members now, so there is no window to overrun and both run.
-    // `ICEWrapper::Construct` runs for the same reason.
-    //
-    // ⚠️ STILL DOCUMENTED QUIET GATES -- every one is an un-homed aggregate, not a size issue:
-    //   * DirectorDevTools::Construct -- un-homed (maDirectorDevTools). CONSEQUENCE: the
-    //     GameTalk "Camera" dev-tools commands have no handler state. Nothing in the game path
-    //     uses them.
-    //   * AllVehicleData::Construct + the five flag bytes -- un-homed (maAllVehicleData).
-    //     CONSEQUENCE: the per-frame vehicle tracker starts zeroed; the arbitrator states that
-    //     read it are the gameplay ones, not the attract/flyby path.
-    //   * (MomentController::Construct -- REAL since 2026-09-24: the controller is a member.)
-    //   * the camera-shake LCG seed pipeline (+0x32EE0..) -- a multi-stage VMX + 1284865837
-    //     multiplier LCG the reconstruction rules forbid paraphrasing to scalar, writing into
-    //     the uninitialised mRandom member. CONSEQUENCE: the shake RNG table starts zeroed.
-    //   * KeyAnimShakeController::Construct / ShotSelector::Construct -- un-homed.
-    //   * GameState::Clear + the three DebugPrinter::Constructs + the flag/latch tail seeds --
-    //     un-homed regions (maGameState / maDebugPrinter* / maStateFlagTail).
-    //     ⚠️ CONSEQUENCE WORTH KNOWING: the GameState block is what tells the arbitrator to
-    //     enter attract mode, and DebugPrinter is what the arbitrator states print through.
-    //     Both are handed to ArbStateSharedInfo as zeroed storage today.
-    //   DELETE-WHEN: per sub-object, as each type is homed -- then swap that member's opaque
-    //   span in the header for the real type and un-gate its line here.
-    //
-    // The SetFovHorizontal call the asm makes right after the camera ctor is deliberately not
-    // reproduced: its FOV argument is an UNINITIALISED fp register in the decompilation (a
-    // Hex-Rays artefact of the PPC fp calling convention), i.e. NOT recovered, and
-    // CgsGraphics::Camera::Construct already seeds the default FOV through the same setter.
+    // Construct (ARTIST 0x8225B448; PS3 DirectorModule::Construct, BrnDirectorModule.cpp:42)
     // ------------------------------------------------------------------------
-    void MainDirector::Construct(const DirectorResourceManager* lpResourceManager, f32 lfTime)
+    void MainDirector::Construct(DirectorResourceManager* lpDirectorResourceManager, f32 lDisplayAspectRatio)
     {
-        // ASM (@0x8225B448): `stwx r31(=0), r30, r11` with r11 = 0x35420 and
-        // `li r9,5; stwx r9, r30, r10` with r10 = 0x35424 -- the PREPARE stage starts at 0
-        // (so Prepare runs its whole machine, including case 4's
-        // BehaviourManager::Prepare) and the RELEASE stage starts at 5 == already released.
-        miPrepareStage  = 0;
-        miReleaseStage  = 5;
-        // +0x35428 `stfs f31, 0(r27)` (0x8225B498): DWARF mDisplayAspectRatio, a FLOAT.
-        mfDisplayAspectRatio = lfTime;
+        miPrepareStage       = 0;
+        miReleaseStage       = 5;
+        mfDisplayAspectRatio = lDisplayAspectRatio;
 
-        // ⚠️ GATE: DirectorDevTools::Construct( this, this, lpResourceManager );
+        mDirectorDevTools.Construct(this, lpDirectorResourceManager);
 
-        // The published graphics camera (+0x349D0).
         mCgsCamera.Construct();
-        mCgsCamera.UpdatePerspectiveProjectionMatrix();
-        // @0x8225B448 pseudocode 35..39 -- the EffectInterface's own Construct, inlined there.
-        reinterpret_cast<EffectInterface*>(maEffectInterface)->Construct();
+        mCgsCamera.SetAspectRatio(mfDisplayAspectRatio);
 
-        // mLastCamera (+0x32F10) -- the carried-over frame camera Update reads and writes.
-        // Without this the director would publish RAW UNINITIALISED STORAGE on frame 1 and
-        // ValidateTransformWithDebugInfo would assert on the NaNs.
         mLastCamera.Construct();
-
-        // ⭐ REAL (2026-08-01): the director's per-frame vehicle snapshot. Its three player
-        // spaces go to identity and its race-car pointer/index/bitset are cleared, so a frame
-        // that reaches it before PreSceneQueryUpdate has published sees a defined object rather
-        // than pool garbage. ⚠️ GATE (unchanged): the five flag bytes that follow it.
         mAllVehicleData.Construct();
-
-        // ARTIST does not reset mVehicleTracker here. main's DebugMemoryInit
-        // (@0x823A8ED8) zeroes the director before its C++ constructor, so the
-        // first tracking update appends one sample (mbFirstFrame is false).
-        // VehicleTracker::Construct is the replay reset; calling it here fills
-        // eight zero timesteps on the first resume, then the chase cam divides
-        // by zero. The PC's static game module provides the same initial zeros.
-
-        // ⭐ REAL (was held back for host size): the camera-behaviour manager.
+        mEffectInterface.Construct();
         mBehaviourManager.Construct();
-
-        CGS_ASSERT_AT(lpResourceManager != 0, "lpDirectorResourceManager != NULL", "..\\..\\..\\GameSource\\Director/Camera/BrnBehaviourManager.h", 168);
-        mBehaviourManager.SetDirectorResourceManager(lpResourceManager);
-
-        // ⭐ REAL (2026-09-24, FX-DIRECTOR moment tick): the moment controller -- its pool's
-        // occupancy word cleared and its MomentParameterBank::Construct (0x8225B540..0x8225B554,
-        // the inlined MomentController::Construct).
+        mBehaviourManager.SetDirectorResourceManager(lpDirectorResourceManager);
         mMomentController.Construct();
-
-        // ⭐ REAL (was held back for host size): the camera arbitrator -- and with it the
-        // 11-state container, the shared-camera container and the three special-cam states
-        // (crash-nav / ATTRACT MODE / render-metrics).
         mArbitrator.Construct();
-
-        // ⚠️ GATE: the VMX/LCG camera-shake seed pipeline into mRandom.
-
-        // ⭐ REAL (2026-09-06, camera-shake lane): the camera finaliser's own seed --
-        // InertiaController::miFrame = 0, mfShakeScale = 0 and
-        // KeyAnimShakeController::Construct(lpResourceManager), which the console emits inline
-        // here at 0x8225B7E0..0x8225B7E8 with r9 == &mCameraFinaliser and r4 == r29 == this
-        // function's own lpResourceManager argument. It was gated together with
-        // ShotSelector::Construct on the grounds that KeyAnimShakeController had no home;
-        // it has one now, and WITHOUT this seed its shot group pointer, its RNG ring and its
-        // shot clock would all start as allocator garbage the first time a shake is requested.
-        mCameraFinaliser.Construct(lpResourceManager);
-
-        // ⭐ REAL (2026-09-24, FX-DIRECTOR2): ShotSelector::Construct(this + 0x121F0, lpResourceManager)
-        // @0x8225B7F8, between the finaliser's KeyAnimShakeController::Construct and the ICE wrapper,
-        // as on the console. The selector keeps the resource manager for GetCrashShot's shot banks.
-        mShotSelector.Construct(lpResourceManager);
-
-        // ⭐ REAL (was held back for host size): the ICE wrapper.
+        mRandom.Construct();
+        mRotationController.Construct();
+        mSphericalRotationController.Construct();
+        mCameraFinaliser.Construct(lpDirectorResourceManager);
+        mShotSelector.Construct(lpDirectorResourceManager);
         mICEWrapper.Construct();
-
-        // ⭐ REAL (2026-08-01): `BrnDirector::GameState::Clear(this + 210912)` @0x8225B448.
-        // This is the ONLY thing that seeds meJunkyardState to E_JY_INACTIVE, meEventType to
-        // E_MODE_NONE, the three director-space transforms to identity, and the -1 sentinels.
-        // While the region was an opaque byte span this never ran, so the whole snapshot --
-        // including the junkyard sub-state the car-select ladder tests -- started as whatever
-        // the allocator's memory happened to hold.
         maGameState.Clear();
-
-        // ⭐ REAL (2026-09-25, FX-DIRECTOR2 CC-14): the camera-interpolation controller's two
-        // interpolaters zeroed (0x8225B810..0x8225B840: `stvx128 v127(=0)` + `stb r31(=0), 0x10` at
-        // +0x121B0 and again at +0x121D0) -- the inlined CameraInterpolationController::Construct,
-        // interleaved on the console with the DebugLog stores below.
         mCameraInterpolationController.Construct();
-
-        // ⭐ REAL (2026-09-24, FX-DIRECTOR2): the inlined DebugLog::Construct over +0x33108
-        // (0x8225B824..0x8225B87C), straight after GameState::Clear as on the console. The moments
-        // and the crashing arbitrator state append to this log; unconstructed, its first Append
-        // wrote through pool index -1.
         mDebugLog.Construct();
+        mDefaultDebugPrinter.Construct();
+        mBehaviourDebugPrinter.Construct();
+        mMomentDebugPrinter.Construct();
+        mBehaviourDebugPrinter.SetDisabled();
+        mDefaultDebugPrinter.SetDisabled();
+        mMomentDebugPrinter.SetDisabled();
 
-        mICESceneSpace.yAxis.SetZero();
-        mICESceneSpace.zAxis.SetZero();
-        mICESceneSpace.wAxis.SetZero();
-
-        // The debug page's camera-name and slomo-assert toggles (+0x33105 / +0x33104).
-        mbDebugAssertNoIllegalSlomo = false;
-        mbShowDebugCameraNames      = true;
-
-        // The forced-camera-car override starts at the -1 "none" sentinel (+0x33100).
-        miForcedCameraCarIndex = -1;
-
-        // ⭐ REAL (2026-09-24, FX-DIRECTOR): the flag/latch tail seeds, 0x8225B8EC..0x8225B9E8, in the
-        // console's value order (r31 == 0, r11 == 1). Names are the DecFIGS DirectorModule members.
-        mbShowAllCameraNames  = false;                                            // +0x3542F
-        maStateFlagTail[E_FLAG_TAIL_DISABLE_AFTERTOUCH_CAMERA]            = 0;    // +0x35430
-        maStateFlagTail[E_FLAG_TAIL_ALWAYS_SUPER_WIDE]                    = 0;    // +0x35432
-        maStateFlagTail[E_FLAG_TAIL_FORCE_NEXT_WORLD_CRASH_FAST_TOP_DOWN] = 1;    // +0x35437
-        maStateFlagTail[E_FLAG_TAIL_DISABLE_DOF]                          = 0;    // +0x35438
-        maStateFlagTail[E_FLAG_TAIL_FORCE_SLOMO_NOT_ALLOWED]              = 0;    // +0x35431
-        maStateFlagTail[E_FLAG_TAIL_FORCE_SUPER_SLOMO_IN_CRASHES]         = 0;    // +0x35433
-        maStateFlagTail[E_FLAG_TAIL_SHOW_WORLD_MAP_DEBUG]                 = 0;    // +0x35434
-        maStateFlagTail[E_FLAG_TAIL_FORCE_CUTSCENE_BARS_ON]               = 0;    // +0x35435
-        maStateFlagTail[E_FLAG_TAIL_REQUEST_HOOK_ENUMERATION]             = 0;    // +0x35436
-        mbAllowJumpMoment     = false;                                            // +0x3542C
-        mbAllowStuntMoment    = true;                                             // +0x3542D
-        mbAllowHardStopMoment = true;                                             // +0x3542E
-        maStateFlagTail[E_FLAG_TAIL_IN_ONLINE_POST_EVENT]                 = 0;    // +0x35439
-        maStateFlagTail[E_FLAG_TAIL_MODE_ACTION_DEFERRED]                 = 0;    // +0x3543A
-        maStateFlagTail[E_FLAG_TAIL_SHOW_CAMERA_STATE_FLAGS]              = 0;    // +0x3543B
-        mfDisplayAspectRatio  = lfTime;                                           // 0x8225B9B4 (again)
-        maStateFlagTail[E_FLAG_TAIL_DEBUG_ZERO_TIMESTEP]                  = 0;    // +0x3543C
-        maStateFlagTail[E_FLAG_TAIL_DEBUG_SINGLE_TIMESTEP]                = 0;    // +0x3543D
-        maStateFlagTail[E_FLAG_TAIL_EVENT_END_REQUEST]                    = 0;    // +0x3543E
-        maStateFlagTail[E_FLAG_TAIL_EVENT_END_FORCED]                     = 0;    // +0x3543F
-        mbUseIceWrapperCamera                                     = 0;    // +0x12160
+        mbDebugAssertNoIllegalSlomo          = false;
+        mbShowDebugCameraNames               = true;
+        miForcedCameraCarIndex               = -1;
+        mbShowAllCameraNames                 = false;
+        mbDisableAftertouchCamera            = false;
+        mbAlwaysSuperWide                    = false;
+        mbForceNextWorldCrashToBeFastTopDown = true;
+        mbDisableDOF                         = false;
+        mbForceSloMoNotAllowed               = false;
+        mbForceSuperSloMoInCrashes           = false;
+        mbShowWorldMapDebug                  = false;
+        mbForceCutsceneBarsOn                = false;
+        mbRequestEffectsEnumeration          = false;
+        mbAllowJumpMoment                    = false;
+        mbAllowStuntMoment                   = true;
+        mbAllowHardStopMoment                = true;
+        mbWaitingForOnlinePostEventFinish    = false;
+        mbSavedPrepareForModeAction          = false;
+        mbShowCameraStateFlags               = false;
+        mfDisplayAspectRatio                 = lDisplayAspectRatio;
+        mbDebugZeroTimestep                  = false;
+        mbDebugSingleTimestep                = false;
+        mbDebugTestFinishLines               = false;
+        mbDebugForceEventStateToActive       = false;
+        mbUseIceWrapperCamera                = false;
     }
 
     // ------------------------------------------------------------------------
@@ -550,384 +388,102 @@ namespace BrnDirector
         mICEWrapper.Destruct();
     }
 
+
+
     // ------------------------------------------------------------------------
-    // GetLivePlayerCarIndex -- the shared "which player car is live this frame" resolution.
-    //
-    // Both Update @0x82274070 and PreSceneQueryUpdate @0x8225BA00 open with the SAME sequence
-    // (the X360 emits it twice, inlined):
-    //
-    //     index  = lpInputBuffer->GetPlayerCarIndex();
-    //     forced = miForcedCameraCarIndex;                       // +0x33100
-    //     if ( forced > -1 && lpInputBuffer->GetUsedRaceCars()->IsBitSet(forced) )
-    //         index = forced;                                    // the override wins
-    //     if ( index == -1 )  return -1;
-    //     return lpInputBuffer->GetUsedRaceCars()->IsBitSet(index) ? index : -1;
-    //
-    // (the CgsBitArray.h:203 "invalid index : N < 8" assert both call sites bake is the
-    //  BitArray bounds check inlined -- CGS_ASSERT carries it here.)
-    //
-    // ⚠️ NOTE ON THE BIT TEST. The X360 emits it as
-    //     ((1 << (index & 0x3F)) & ((1 << (index & 0x3F)) >> 32)) != 0
-    // which is a Hex-Rays artefact of the 64-bit `rldicl`/`and` pair the PPC uses to test one
-    // bit of the 64-bit BitArray<8> word -- NOT a literal shift-by-32 of a shifted 1.
-    // Reproduced as the committed BitArray query it actually is, which is what the DWARF
-    // member type (CgsContainers::BitArray<8u> mUsedRaceCars) says it must be.
-    //
-    // The X360 keeps this index and threads it into UpdateCameraBehavioursPostScene /
-    // UpdateMoments / UpdateICE / UpdateArbitrator, so the de-inlined helper returns it.
+    // UpdateArbitrator (ARTIST 0x82271120; PS3 DirectorModule::UpdateArbitrator, BrnDirectorModule.cpp:2363)
     // ------------------------------------------------------------------------
-    s32 MainDirector::GetLivePlayerCarIndex(const DirectorInputOutput* lpIO) const
+    // Stages the arbitrator states' shared context (the shared cameras and the state container are the arbitrator's own
+    // to fill) and runs the arbitrator over this frame's camera.
+    void MainDirector::UpdateArbitrator(const DirectorInputOutput* lpIO, Camera::Camera& lCamera,
+                                        EActiveRaceCarIndex lePlayerCarIndex)
     {
-        const DirectorIO::InputBuffer* lpInput = lpIO->mpInputBuffer;
-
-        s32 liIndex = static_cast<s32>(lpInput->GetPlayerCarIndex());
-
-        const CgsContainers::BitArray<8u>* lpUsedRaceCars = lpInput->GetUsedRaceCars();
-
-        if (miForcedCameraCarIndex > -1)
+        f32 lfGameTimestep = lpIO->mpInputBuffer->GetTimerStatusInterface()->GetGameTimerStatus()->GetCurrentTimeStep();
+        f32 lfSimTimestep  = lpIO->mpInputBuffer->GetTimerStatusInterface()->GetSimTimerStatus()->GetCurrentTimeStep();
+        if (mbDebugZeroTimestep)
         {
-            CGS_ASSERT(miForcedCameraCarIndex < 8, "invalid index");
-            if (miForcedCameraCarIndex < 8 &&
-                lpUsedRaceCars->IsBitSet(static_cast<u32>(miForcedCameraCarIndex)))
-            {
-                liIndex = miForcedCameraCarIndex;
-            }
+            lfGameTimestep = lfSimTimestep = 0.0f;
         }
 
-        if (liIndex == -1)
-            return -1;
+        ArbStateSharedInfo lArbitratorSharedInfo;
+        lArbitratorSharedInfo.mpDebugLog         = reinterpret_cast<DebugLog*>(&mDebugLog);
+        lArbitratorSharedInfo.mpDebugPrinter     = &mDefaultDebugPrinter;
+        lArbitratorSharedInfo.mpICEWrapper       = &mICEWrapper;
+        lArbitratorSharedInfo.mpOutputInterface  =
+            reinterpret_cast<DirectorOutputInterface*>(lpIO->mpOutputBuffer->GetDirectorOutputIn());
+        lArbitratorSharedInfo.mpBehaviourManager = &mBehaviourManager;
+        lArbitratorSharedInfo.mpNamedParameters  = &mBehaviourManager.GetBehaviourParameterBank().GetNamedParameters();
+        lArbitratorSharedInfo.mpGameState        = &maGameState;
+        lArbitratorSharedInfo.mpMomentController = &mMomentController;
+        lArbitratorSharedInfo.mpRandom           = &mRandom;
+        lArbitratorSharedInfo.mfTimestep         = lfGameTimestep;
+        lArbitratorSharedInfo.mpControllerInfo   = lpIO->mpInputBuffer->GetControll();
+        lArbitratorSharedInfo.mfSimTimestep      = lfSimTimestep;
+        lArbitratorSharedInfo.mpDirectorResourceManager = lpIO->mpResourceManager;
+        lArbitratorSharedInfo.mpEffectInterface  = &mEffectInterface;
+        lArbitratorSharedInfo.mpPlayerCrashInfo  = lpIO->mpInputBuffer->GetPlayerCrashInfo();
+        lArbitratorSharedInfo.mpAllVehicleData   = &mAllVehicleData;
+        lArbitratorSharedInfo.mpPlayerTracker    = &mVehicleTracker;
+        lArbitratorSharedInfo.mpRaceCars         = lpIO->mpInputBuffer->GetRaceCarInfo();
+        lArbitratorSharedInfo.mePlayerActiveRaceCarIndex = lePlayerCarIndex;
+        lArbitratorSharedInfo.mpPlayerCar        = &lArbitratorSharedInfo.mpRaceCars[lePlayerCarIndex];
+        lArbitratorSharedInfo.mpPlayerCarTransform = &lArbitratorSharedInfo.mpPlayerCar->mRaceCarState.mTransform;
+        lArbitratorSharedInfo.mpRotationController = reinterpret_cast<const Camera2DRotationController*>(&mRotationController);
+        lArbitratorSharedInfo.mpSphericalRotationController =
+            reinterpret_cast<const CameraSphericalRotationController*>(&mSphericalRotationController);
 
-        if (liIndex < 8 && lpUsedRaceCars->IsBitSet(static_cast<u32>(liIndex)))
-            return liIndex;
-
-        return -1;
+        mArbitrator.Update(lpIO->mpInputBuffer->IsSimPaused(), lCamera, lArbitratorSharedInfo,
+                           lpIO->mpInputBuffer->GetControll()->mbCycleCameras,
+                           lpIO->mpInputBuffer->GetControll()->mbCameraButtonHeldDown);
     }
 
     // ------------------------------------------------------------------------
-    // BuildArbStateSharedInfo -- the per-frame arbitrator context.
-    //
-    // De-inlined out of UpdateArbitrator @0x82271120, which builds this record directly onto
-    // the stack frame it then hands to Arbitrator::Update. Every slot is asm-attested; the
-    // console offsets in the trailing comments are the X360 stack offsets of the record
-    // (sp+0x50 is the record base), matched against the committed ArbStateSharedInfo layout
-    // recovered from the DecFIGS DWARF.
-    //
-    // TWO SLOTS ARE DELIBERATELY LEFT NULL because the X360 leaves them for the callee:
-    // Arbitrator::Update's own prologue writes `mpSharedCameraContainer` (+0x00) and
-    // `mpStateContainer` (+0x14) before dispatching. Zeroing them here is what the console's
-    // uninitialised stack slots amount to, and the callee overwrites both unconditionally.
-    //
-    // ⛔⛔ THE `mpNamedParameters` GATE IS CLOSED (2026-08-01, junkyard-fire wave) -- AND ITS
-    // OWN JUSTIFICATION IS WHY IT HAD TO BE. The gate used to publish null with the note
-    // "CONSEQUENCE: an arbitrator state that reads named camera parameters gets null. None of
-    // the states on the attract/flyby path does". That was true when it was written and stopped
-    // being true the moment the junkyard fired: ArbStateCarSelect::Prepare does
-    //     mLookAroundCarCam.GetBehaviour()->SetParameters(
-    //         &lrSharedInfo.mpNamedParameters->GetLookAroundCarCamParameters());
-    // which is a null dereference, and it crashed on the first frame the car-select state was
-    // ever entered. (ArbStateOnlineCarSelect::Prepare has the identical line.) A stub's
-    // "not on the live path" reasoning expires silently -- nothing in the build, the linker or
-    // any boot test can tell you it has.
-    // ⭐ UPDATED 2026-09-11: the slot points at the record's ONE storage, the behaviour
-    // manager's own parameter bank (bank +0x10), reached by name through
-    // GetBehaviourParameterBank().GetNamedParameters() and seeded by that bank's Construct.
-    // The director owns no named-parameter storage of its own: the record has exactly one
-    // home, the bank, which is where the console keeps it too.
-    // ⭐ UPDATED 2026-08-02 (framing wave): the block now carries the console's TYPE TAG *AND*
-    // its authored tunings. Both halves are transcribed --
-    // BehaviourRotateAboutVehicle::Parameters::Construct @0x821FB300's thirteen re-tunes, plus
-    // the FOUR the BANK's own Construct @0x8223DC90 applies to this block afterwards (the
-    // Looker subject size 0.75/0.75 and screen offset +0.125/-0.125, transcribed in
-    // NamedParameters::Construct with their asm and .rdata provenance). There is no data file
-    // to load: BehaviourParameterBank::LoadParameters reads "d:\\camera.txt" and has no callers.
-    // The bank that carries the record is a SLICE: the other ~40 named blocks are unmodelled,
-    // so a state that reaches one of those still has nothing to reach.
-    //
-    // ⚠️ THE UN-HOMED REGION POINTERS. mpDebugPrinter / mpDebugLog / mpMomentController /
-    // mpGameState / mpRandom / mpEffectInterface / mpAllVehicleData / mpPlayerTracker and the
-    // two rotation controllers are handed on as their declared pointer types over this
-    // class's NAMED opaque regions. That is honest storage of the right size in the right
-    // order -- not an offset poke -- and each becomes a plain `&mMember` when its type lands.
+    // PreSceneQueryUpdate (ARTIST 0x8225BA00; PS3 DirectorModule::PreSceneQueryUpdate, BrnDirectorModule.cpp:412)
     // ------------------------------------------------------------------------
-    void MainDirector::BuildArbStateSharedInfo(const DirectorInputOutput* lpIO,
-                                               s32 liPlayerCarIndex,
-                                               ArbStateSharedInfo& lrSharedInfo) const
-    {
-        const DirectorIO::InputBuffer* lpInput  = lpIO->mpInputBuffer;
-        DirectorIO::OutputBuffer*      lpOutput = lpIO->mpOutputBuffer;
-
-        // The two timesteps. X360: `timer[+8] * timer[+4]` and `timer[+32] * timer[+28]`.
-        // The accessor hands back the CgsSystem::TimerStatusInterface, whose committed layout
-        // is `TimerStatus mGameTimerStatus @+0; TimerStatus mSimTimerStatus @+24;` and whose
-        // TimerStatus is `miFrameCount@+0, mfBaseTimeStep@+4, mfTimeStepMultiplier@+8`. So
-        // +8*+4 IS the GAME timer's GetCurrentTimeStep() (the same reach the committed
-        // CameraFinaliser::Update makes) and +32*+28 is the SIM timer's.
-        // (The GAME half used to be a reinterpret_cast of the interface pointer straight to
-        // TimerStatus*, which only worked because mGameTimerStatus happens to sit at +0. Now
-        // that the accessors are defined it goes through GetGameTimerStatus() like its sibling.)
-        const CgsSystem::TimerStatusInterface* lpTimerStatusInterface =
-            lpInput->GetTimerStatusInterface();
-
-        f32 lfTimestep = lpTimerStatusInterface->GetGameTimerStatus()->GetCurrentTimeStep();
-
-        // ⛔ mfSimTimestep MUST BE THE REAL SIM STEP, never a placeholder 0. EIGHT sites read
-        // +0x60 and seven of them are on the crash path: ArbStateCrashMode reads mfSimTimestep
-        // for mfTiltChangeTime, mfFlashTime, mfBlurInTime, mfBlurOutTime, mfCurrentBlur (twice)
-        // and mfBordersTime; ArbStateOnlineRaceIntro reads it for mfTimeInState. Every
-        // crash-mode intro timer is a `mfXxxTime -= lrSharedInfo.mfSimTimestep` countdown.
-        // Published as a hard 0 they decrement by nothing, so the entry flash, the black
-        // borders, the motion-blur ramp and the camera tilt would each hang at their seeded
-        // value FOREVER, with a green link, no assert, and a plausible-looking timer that
-        // simply never expires: 0 is the identity of `+=`, not of `-=` against a deadline.
-        //
-        // The console reads `timer[+32] * timer[+28]`, which the committed layout above makes
-        // exactly mSimTimerStatus.mfTimeStepMultiplier * mfBaseTimeStep -- i.e.
-        // GetSimTimerStatus()->GetCurrentTimeStep(). Reached BY NAME, no offset arithmetic.
-        f32 lfSimTimestep = lpTimerStatusInterface->GetSimTimerStatus()->GetCurrentTimeStep();
-
-        // The debug page's "Zero Timestep" freezes both steps.
-        if (maStateFlagTail[E_FLAG_TAIL_DEBUG_ZERO_TIMESTEP])
-        {
-            lfTimestep    = 0.0f;
-            lfSimTimestep = 0.0f;
-        }
-
-        const BrnDirector::Camera::VehicleInfo* lpRaceCars = lpInput->GetRaceCarInfo();
-        const BrnDirector::Camera::VehicleInfo* lpPlayerCar =
-            (liPlayerCarIndex >= 0) ? (lpRaceCars + liPlayerCarIndex) : 0;
-
-        lrSharedInfo.mpSharedCameraContainer = 0;                                   // +0x00 (callee-filled)
-        lrSharedInfo.mpDebugPrinter          = reinterpret_cast<DebugPrinter*>(
-                                                  const_cast<u8*>(maDebugPrinterMain));         // +0x04
-        lrSharedInfo.mpDebugLog              = const_cast<DebugLog*>(&mDebugLog);               // +0x08
-        lrSharedInfo.mpICEWrapper            = const_cast<ICEWrapper*>(&mICEWrapper);           // +0x0C
-        lrSharedInfo.mpOutputInterface       = reinterpret_cast<DirectorOutputInterface*>(
-                                                  lpOutput->GetDirectorOutputIn());             // +0x10
-        lrSharedInfo.mpStateContainer        = 0;                                   // +0x14 (callee-filled)
-        lrSharedInfo.mpBehaviourManager      = const_cast<Camera::BehaviourManager*>(
-                                                  &mBehaviourManager);                          // +0x18
-        lrSharedInfo.mpNamedParameters       =
-            &mBehaviourManager.GetBehaviourParameterBank().GetNamedParameters();    // +0x1C
-        lrSharedInfo.mpMomentController      = const_cast<MomentController*>(&mMomentController); // +0x20
-        lrSharedInfo.mpGameState             = const_cast<GameState*>(&maGameState);            // +0x24
-        lrSharedInfo.mpRandom                = const_cast<CgsNumeric::Random*>(&mRandom);                   // +0x28
-        lrSharedInfo.mpDirectorResourceManager = lpIO->mpResourceManager;                       // +0x2C
-        lrSharedInfo.mpEffectInterface       = reinterpret_cast<const EffectInterface*>(
-                                                  maEffectInterface);                           // +0x30
-        // The input buffer hands the slot out as raw storage (its own FLAG); the cast is the
-        // one place that types it. ⭐ The pointee is now the REAL, DWARF-declared
-        // Camera::PlayerCrashInfo (2026-08-29) rather than the BrnDirector::PlayerCrashInfo
-        // namespace fork -- so consumers read mbWrecked / mbHitWater by name.
-        lrSharedInfo.mpPlayerCrashInfo       = static_cast<const Camera::PlayerCrashInfo*>(
-                                                  lpInput->GetPlayerCrashInfo());               // +0x34
-        lrSharedInfo.mpAllVehicleData        = &mAllVehicleData;                                // +0x38
-        lrSharedInfo.mpPlayerTracker         = &mVehicleTracker;                                // +0x3C
-        lrSharedInfo.mpControllerInfo        = reinterpret_cast<const ControllerInfo*>(
-                                                  lpInput->GetControll());                      // +0x40
-        // (The two reinterpret_casts that used to launder these through the retired
-        //  BrnDirector::VehicleInfo namespace fork are gone -- 2026-08-29, crash-camera wave.)
-        lrSharedInfo.mpRaceCars              = lpRaceCars;                                       // +0x44
-        lrSharedInfo.mpPlayerCar             = lpPlayerCar;                                      // +0x48
-        // X360: mpPlayerCar + 496 -- RaceCarState::mTransform, reached by name.
-        lrSharedInfo.mpPlayerCarTransform    = lpPlayerCar ? &lpPlayerCar->mRaceCarState.mTransform
-                                                           : 0;                                 // +0x4C
-        lrSharedInfo.mePlayerActiveRaceCarIndex = liPlayerCarIndex;                             // +0x50
-        lrSharedInfo.mpRotationController    = reinterpret_cast<const Camera2DRotationController*>(
-                                                  maRotationController);                        // +0x54
-        lrSharedInfo.mpSphericalRotationController =
-            reinterpret_cast<const CameraSphericalRotationController*>(
-                maSphericalRotationController);                                                 // +0x58
-        lrSharedInfo.mfTimestep              = lfTimestep;                                      // +0x5C
-        lrSharedInfo.mfSimTimestep           = lfSimTimestep;                                   // +0x60
-    }
-
-    // ------------------------------------------------------------------------
-    // UpdateArbitrator  @ 0x82271120
-    //
-    // Build this frame's ArbStateSharedInfo (above) and drive the arbitrator with it. The
-    // X360 tail is:
-    //
-    //     Arbitrator::Update( this + 77248,                       // == &mArbitrator
-    //                         lpInputBuffer[+0x7AC8],             // mbSimPaused
-    //                         lrCameraInOut,                      // the frame camera
-    //                         lSharedInfo,
-    //                         controller[+3],                     // cycle-camera
-    //                         controller[+2] );                   // cycle-camera-held
-    //
-    // The two control bytes are read straight off the committed ControlInput block the input
-    // buffer publishes (GetControll()); the X360 fetches the block twice because it re-issues
-    // the accessor, not because they come from different places.
-    // ------------------------------------------------------------------------
-    void MainDirector::UpdateArbitrator(const DirectorInputOutput* lpIO,
-                                        Camera::Camera& lrCameraInOut,
-                                        s32 liPlayerCarIndex)
-    {
-        const DirectorIO::InputBuffer* lpInput = lpIO->mpInputBuffer;
-
-        ArbStateSharedInfo lSharedInfo;
-        BuildArbStateSharedInfo(lpIO, liPlayerCarIndex, lSharedInfo);
-
-        const DirectorIO::ControlInput* lpControl = lpInput->GetControll();
-
-        mArbitrator.Update(lpInput->IsSimPaused(), lrCameraInOut, lSharedInfo,
-                           lpControl->IsCycleCameraPressed(),
-                           lpControl->IsCycleCameraHeld());
-    }
-
-    // ------------------------------------------------------------------------
-    // PreSceneQueryUpdate  @ 0x8225BA00
-    //
-    // The pre-scene-query pass. Its ENTIRE body is guarded by one condition, reproduced here
-    // faithfully: the director only does pre-query work when there is a LIVE PLAYER CAR.
-    //
-    // Inside that guard the X360 runs, in order:
-    //     AllVehicleData::Update( ..., usedRaceCars, vehicleInfoArray, playerIndex, contacts )
-    //     MainDirector::ProcessInputQueue( this, lpIO )
-    //     if ( !lpInputBuffer->IsSimPaused() )
-    //     {
-    //         miForcedCameraCarIndex = playerIndex;
-    //         VehicleTracker::Update( maVehicleTracker, maGameState, input, playerIndex, ... )
-    //     }
-    //     CrashAnalyser::Update( &mCrashAnalyser /*+0x1245C*/, input, &maGameState, playerIndex )
-    //     Camera::BehaviourManager::ReleaseBehaviours( &mBehaviourManager )
-    //     if ( mbDisableAftertouchCamera )  maGameState.mbImpactTimeActive = false
-    //     MainDirector::UpdateCameraBehavioursPreScene( this, lpIO, playerIndex )
-    // and at the very top, before the guard, a debug-tweakable latch clear:
-    //     if ( mbDebugSingleTimestep /*+0x3543D*/ )  mbDebugZeroTimestep /*+0x3543C*/ = 0
-    //                                                    (0x8225BA1C..0x8225BA40)
-    //
-    // ⭐ STEP 2 IS NOW REAL. ProcessInputQueue is the ONLY consumer of the input buffer's
-    // GAME-ACTION QUEUE and therefore the only writer of GameState::meJunkyardState in the
-    // whole director. Until it ran, the junkyard sub-state could never leave E_JY_INACTIVE and
-    // ArbStateRoaming could never hand the arbitrator to E_STATE_CAR_SELECT -- i.e. neither
-    // the junkyard nor the retail intro camera was reachable, at ANY link-closure count.
-    //
-    // ⭐ EVERY STEP OF THE GUARDED BODY NOW RUNS (2026-09-24, FX-DIRECTOR2 landed the last one,
-    // CrashAnalyser::Update). What is still deferred lives INSIDE the callees and is flagged there:
-    // VehicleTracker's score copy. (AllVehicleData::Update is the console's whole body since
-    // 2026-09-25 -- the traffic array and the team words now arrive.)
-    //
-    // ⚠️ THE CONSOLE'S SECOND TEST is reproduced: `usedRaceCars.IsBitSet(playerCarIndex)`.
-    // GetLivePlayerCarIndex already folds it in (see the header), so the guard below IS both
-    // halves -- the X360 re-tests the bit because it inlines the index fetch, not because
-    // there is a second condition.
-    //
-    // ------------------------------------------------------------------------
+    // The director's first pass of the frame. It runs only for a race car in use: the player's, or the forced camera car
+    // when that slot is in use.
     void MainDirector::PreSceneQueryUpdate(const DirectorInputOutput* lpIO)
     {
-        // The debug page's single-step request lets this frame run with real timesteps; Update's
-        // tail freezes the director again.
-        if (maStateFlagTail[E_FLAG_TAIL_DEBUG_SINGLE_TIMESTEP])
-            maStateFlagTail[E_FLAG_TAIL_DEBUG_ZERO_TIMESTEP] = false;
+        EActiveRaceCarIndex lePlayerCarIndex = lpIO->mpInputBuffer->GetPlayerCarIndex();
 
-        const s32 liPlayerCarIndex = GetLivePlayerCarIndex(lpIO);
-        if (liPlayerCarIndex == -1)
-            return;
-
-        // ⭐⭐ X360 line 1 of the guarded body: AllVehicleData::Update @0x8221D938 -- the ONLY
-        // producer of the snapshot every camera behaviour resolves its VehicleRefs against.
-        // ⭐ THE CONSOLE'S FULL CALL since 2026-09-25 (crash parity FX-DIRECTOR2), 0x8225BC28..
-        // 0x8225BC70, every argument out of the input buffer:
-        //   r4  `ld 0(GetUsedRaceCars())`            the used-race-car bits (0x8225BC34 / BC5C)
-        //   r5  sub_82207040(input)                  the VehicleInfo[8] @+0x990 (0x8225BC50)
-        //   r6  r18                                  the live player index
-        //   r7  input + 0x6AC0 + 0x10                GetTrafficOutputInterface()'s entity array
-        //                                            (0x8225BC30 / 0x8225BC4C) -- lpTrafficVehicleArray
-        //   r8  GetVehicleInfoArray() 0x82206EF0     the eight team words @+0x3238 -- lpaVehicleTeams
-        // The PC used to run an extracted leg (UpdateRaceCarsBringUp) with neither of the last two:
-        // the traffic array had no home in the input and every nearest-car row carried team 0.
+        if (mbDebugSingleTimestep)
         {
-            const DirectorIO::InputBuffer* lpInput = lpIO->mpInputBuffer;
-            const CgsContainers::BitArray<8u>* lpUsedRaceCars = lpInput->GetUsedRaceCars();
-            const u32* lpaVehicleTeams = lpInput->GetVehicleInfoArray();
-            const BrnDirector::Camera::VehicleInfo* lpRaceCars = lpInput->GetRaceCarInfo();
-            mAllVehicleData.Update(*lpUsedRaceCars, lpRaceCars,
-                                   static_cast<EActiveRaceCarIndex>(liPlayerCarIndex),
-                                   &lpInput->GetTrafficOutputInterface()->GetTrafficDirectorEntityArray(),
-                                   lpaVehicleTeams);
+            mbDebugZeroTimestep = false;
         }
 
-        // ⭐ X360 line 2 of the guarded body.
-        ProcessInputQueue(lpIO);
-
-        // ⭐⭐ X360 LINE 5 IS NO LONGER GATED (2026-08-29, crash-camera wave):
-        //         if (!input->IsSimPaused()) {
-        //             miForcedCameraCarIndex = playerIndex;
-        //             VehicleTracker::Update(maVehicleTracker, maGameState, input, playerIndex, ...)
-        //         }
-        //
-        // ⛔ IT WAS THE SIXTH BREAK IN THE CRASH-CAMERA CHAIN, and the quietest. The tracker owns
-        // the tracked car's LINEAR-VELOCITY JOURNAL, and ImpactSlomoController::Update -- the
-        // crash slow motion itself -- decides whether to start a burst from that journal alone
-        // (speed over 30 MPH, the .y lane rising last frame and falling this one, car airborne).
-        // With the tracker never updated the journal is empty, its magnitude reads 0, and the
-        // entry gate can NEVER pass. MEASURED with the whole rest of the chain already landed:
-        // a forced player crash held mbCrashing for 900+ frames and the sim scale never left
-        // 1.000000. Nothing asserted and nothing looked wrong -- the camera simply never slowed
-        // down, which is exactly the failure mode a "documented quiet gate" produces.
-        //
-        // The gate's own justification -- "VehicleTracker is a named opaque region with no
-        // interior" -- had expired: the type has a full reconstruction and Update has a full
-        // body; what was missing was that the body reached a private ODR fork of
-        // DirectorIO::InputBuffer whose accessors nothing defined. That fork is retired and the
-        // body is re-fitted to the real InputBuffer, so this call is now honest.
-        //
-        // ⚠️ STILL GATED INSIDE Update: the score copy (see the GATE note in
-        // BrnDirectorVehicleTracker.cpp). The crash-ENERGY classifier is live since 2026-09-24
-        // (FX-DIRECTOR2: its two bands read out of the image), and the fourth argument is the
-        // console's: `lbzx r7, r28, 0x35437` @0x8225BCBC -- mbForceNextWorldCrashToBeFastTopDown,
-        // a ONE-SHOT: Construct seeds it 1 (0x8225B924) and Update's tail clears it on the first frame
-        // of a crash (0x822752B4..0x822752D0), so only the first wall crash after boot is forced HIGH.
-        // It used to be a literal false here, so that crash could never classify HIGH the console's way.
-        if (!lpIO->mpInputBuffer->IsSimPaused())
+        if (miForcedCameraCarIndex > -1 && lpIO->mpInputBuffer->GetUsedRaceCars()->IsBitSet(miForcedCameraCarIndex))
         {
-            miForcedCameraCarIndex = liPlayerCarIndex;
-            mVehicleTracker.SetVehicleIndex(liPlayerCarIndex);
-            mVehicleTracker.Update(&maGameState, lpIO->mpInputBuffer,
-                                   static_cast<EActiveRaceCarIndex>(liPlayerCarIndex),
-                                   maStateFlagTail[E_FLAG_TAIL_FORCE_NEXT_WORLD_CRASH_FAST_TOP_DOWN] != 0);
+            lePlayerCarIndex = static_cast<EActiveRaceCarIndex>(miForcedCameraCarIndex);
         }
 
-        // ⭐ REAL (2026-09-24, FX-DIRECTOR2): CrashAnalyser::Update(this + 0x1245C, input, &maGameState,
-        // playerIndex) @0x8225BCDC -- unconditional, AFTER the sim-paused tracker block, exactly as the
-        // console orders it. It is the only producer of the crash analysis UpdateMoments publishes, so
-        // until it ran every moment read a static zero and MomentHardStop's CrashStart gate never held.
-        // UN-GATED 2026-09-25: the chain it feeds is proven against the ARTIST export frame for frame --
-        // the HardStop moment allocates on the crash frame N (ArbStateCrashing::Prepare 0x822655E8 ->
-        // NewMoment 0x82255850), goes VALID on N+1, MainDirector::Update publishes its 0.005..0.01 scale
-        // (0x82275148) and, with the step's timer order corrected the same day, the world integrates
-        // step N+2 at it (2 full-dt crash frames, the console's count).
-        mCrashAnalyser.Update(lpIO->mpInputBuffer, &maGameState,
-                              static_cast<EActiveRaceCarIndex>(liPlayerCarIndex));
+        if (lePlayerCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID &&
+            lpIO->mpInputBuffer->GetUsedRaceCars()->IsBitSet(lePlayerCarIndex))
+        {
+            mAllVehicleData.Update(*lpIO->mpInputBuffer->GetUsedRaceCars(), lpIO->mpInputBuffer->GetRaceCarInfo(),
+                                   lePlayerCarIndex,
+                                   &lpIO->mpInputBuffer->GetTrafficOutputInterface()->GetTrafficDirectorEntityArray(),
+                                   lpIO->mpInputBuffer->GetVehicleInfoArray());
 
-        // ⭐⭐ X360 LINE 6 (@0x8225BCF0). BODIED SINCE THE BANNER ABOVE WAS WRITTEN AND STILL
-        // NOT CALLED -- BehaviourManager::ReleaseBehaviours has a full body in
-        // BrnBehaviourManager.cpp and had NO caller anywhere in the image, so a released
-        // BehaviourHandle only ever set its needs-releasing bit and NOTHING ever handed the
-        // pool slot back. MEASURED consequence (2026-08-01): ArbStateCarSelect cycling
-        // ROTATE_ABOUT_CAR <-> ACTIVE allocates one BehaviourInterpolate per cycle, and after
-        // 20 cycles the 20-slot behaviour pool is exhausted -- "Array index out of bounds"
-        // (CgsObjectPool.h:139) out of NewBehaviour<BehaviourInterpolate>, plus a rising tide
-        // of "the set limit (N) has been reached" interpolation-lock asserts from the source
-        // helpers that were never unlocked either (an interpolate behaviour releases its two
-        // CameraReference locks in its Release virtual, i.e. from HERE).
-        // It has to run BEFORE the pre-scene behaviour pass below, which is exactly where the
-        // console puts it.
-        mBehaviourManager.ReleaseBehaviours();
+            ProcessInputQueue(lpIO);
 
-        // The GameState latch clear, @0x8225BCEC..0x8225BD08:
-        //     if (lbzx +0x35430 /*mbDisableAftertouchCamera*/) stbx r16(=0) -> +0x338E5
-        // i.e. maGameState + 0x105 == GameState::mbImpactTimeActive. A tweakable the console seeds 0
-        // (0x8225B914) and never sets, so this is inert on retail -- reproduced for order.
-        if (maStateFlagTail[E_FLAG_TAIL_DISABLE_AFTERTOUCH_CAMERA])
-            maGameState.mbImpactTimeActive = false;
+            if (!lpIO->mpInputBuffer->IsSimPaused())
+            {
+                mVehicleTracker.SetVehicleIndex(lePlayerCarIndex);
+                mVehicleTracker.Update(&maGameState, lpIO->mpInputBuffer, lePlayerCarIndex,
+                                       mbForceNextWorldCrashToBeFastTopDown);
+            }
 
-        // ⭐⭐ X360 LINE 7, THE LAST STEP OF THE GUARDED BODY (@0x8225BD18). This is where the
-        // console runs Behaviour::Update for every live behaviour -- NOT inside MainDirector::
-        // Update, which runs the COLLISION pass instead. Until this call existed, the PostScene
-        // entry stood in for both and vtable slot 3 was never dispatched at all; see the banner
-        // on UpdateCameraBehavioursPreScene.
-        UpdateCameraBehavioursPreScene(lpIO, liPlayerCarIndex);
+            mCrashAnalyser.Update(lpIO->mpInputBuffer, &maGameState, lePlayerCarIndex);
+
+            mBehaviourManager.ReleaseBehaviours();
+
+            if (mbDisableAftertouchCamera)
+            {
+                maGameState.mbImpactTimeActive = false;
+            }
+
+            UpdateCameraBehavioursPreScene(lpIO, lePlayerCarIndex);
+        }
     }
 
     // ========================================================================================
@@ -1076,101 +632,48 @@ namespace BrnDirector
         }
     }
 
-    // ------------------------------------------------------------------------
-    // The event-presentation reset both event-boundary legs open-code (the prepare-for-mode
-    // handler and ProcessInputQueue's stop-mode arm run the identical store list): it is
-    // GameState::ShowTimeInfo::Clear (DWARF BrnDirectorGameState.h:224), inlined by the console at
-    // both sites (case 39: 0x82237DAC..0x82237DCC off `addi r11, r11, 0x39BC` == GameState +0x1DC).
-    // [FX-DIRECTOR 2026-09-24] The sub-object is a named DWARF type now; this used to poke its
-    // bytes through two misplaced opaque blobs (same offsets, same values).
-    // ------------------------------------------------------------------------
-    static void ClearEventPresentationBlock(GameState& lrGameState)
-    {
-        lrGameState.mShowTimeInfo.Clear();
-    }
 
     // ------------------------------------------------------------------------
-    // HandlePrepareForModeAction   -- ⭐⭐ THE EVENT-ENTRY PUSH
-    //
-    // Fold a prepare-for-mode action into the GameState snapshot. This is the ONLY producer of
-    // GameState::E_EVENT_STATE_PRE_INTRO in the image, and (with the two event-end legs) one of
-    // only three writers of GameState::meEventType -- which is why the roaming state's PRE_INTRO
-    // arm and the whole race-intro camera ladder were dead while it was declaration-only.
-    //
-    // Console shape, store for store:
-    //   * run only for the FIRST prepare of an event (all-in-one, or the first of a split pair);
-    //     the second half of a split prepare is ignored here.
-    //   * if the online post-event is on screen, DEFER: copy the whole record into
-    //     maModeActionAndDebugBlock and raise the deferred bit. PostGuiUpdate replays it from
-    //     there when the post-event ends.
-    //   * otherwise push PRE_INTRO and seed the event snapshot from the mode params.
-    //
-    // The record type is BrnGameState::GameStateModuleIO::PrepareForModeAction (BrnGameActions.h), whose layout is
-    // byte-exact against the console's own 0x8E0 post, so every field below is a named member --
-    // no offset indexing, which matters because the embedded GameModeParams does NOT keep the
-    // console's byte offsets on this host.
+    // HandlePrepareForModeAction (ARTIST 0x8221B0B0; PS3 BrnDirectorModule.cpp:2679)
     // ------------------------------------------------------------------------
-    void MainDirector::HandlePrepareForModeAction(const BrnGameState::GameStateModuleIO::PrepareForModeAction& lrAction,
+    // Only the first prepare stage of a mode counts. While the online post-event runs the action is saved for
+    // PostGuiUpdate to replay; otherwise the mode's intro state, event values and traffic lights are taken from it.
+    void MainDirector::HandlePrepareForModeAction(const BrnGameState::GameStateModuleIO::PrepareForModeAction* lpPrepareAction,
                                                   const DirectorInputOutput* lpIO)
     {
-        // The console tests the stage enum inline (`== 0 || == 1`); PrepareForModeAction spells
-        // that predicate by name.
-        if (!lrAction.IsFirstPrepareForMode())
-            return;
-
-        // Deferred arm: the online post-event owns the camera, so park the record and leave the
-        // event state alone. The copy is the console's `memcpy(this + <block>, action, 0x8E0)`.
-        if (maStateFlagTail[E_FLAG_TAIL_IN_ONLINE_POST_EVENT])
+        if (lpPrepareAction->IsFirstPrepareForMode())
         {
-            CGS_STATIC_ASSERT((sizeof(BrnGameState::GameStateModuleIO::PrepareForModeAction) <= sizeof(maModeActionAndDebugBlock)),
-                          "the deferred prepare-for-mode record must fit the block the console copies it into");
-            std::memcpy(maModeActionAndDebugBlock, &lrAction, sizeof(BrnGameState::GameStateModuleIO::PrepareForModeAction));
-            maStateFlagTail[E_FLAG_TAIL_MODE_ACTION_DEFERRED] = 1;
-            return;
+            if (mbWaitingForOnlinePostEventFinish)
+            {
+                std::memcpy(&mSavedPrepareForModeAction, lpPrepareAction, sizeof(mSavedPrepareForModeAction));
+                mbSavedPrepareForModeAction = true;
+            }
+            else
+            {
+                const BrnGameState::GameModeParams* lpGameModeParams = lpPrepareAction->GetGameModeParams();
+
+                maGameState.mEventState.SetCurrent(GameState::E_EVENT_STATE_PRE_INTRO);
+                maGameState.meEventType = lpGameModeParams->GetGameModeType();
+                maGameState.mbGoToCrashModeAfterIntro =
+                    lpGameModeParams->GetFlag(BrnGameState::GameModeParams::KU_FLAG_SET_DIRECTOR_TO_CRASH_MODE_AFTER_INTRO);
+                maGameState.mbCanUseSlomo                   = !lpGameModeParams->mbIsOnline;
+                maGameState.miEventSpecificShotGroup        = lpPrepareAction->GetShotGroup();
+                maGameState.mfHowCloseToTotalled            = 0.0f;
+                maGameState.mbRoadRageOneMoreCrashToWrecked = false;
+                maGameState.mbRoadRageTotalled              = false;
+                maGameState.mShowTimeInfo.Clear();
+
+                if (lpGameModeParams->GetTrafficLightTriggerId().IsValid())
+                {
+                    maGameState.mpEventJLBox = lpIO->mpWorldMap->GetTrafficData()->GetJunctionLogicBoxForTrafficLight(
+                        lpGameModeParams->GetTrafficLightTriggerId());
+                }
+                else
+                {
+                    maGameState.mpEventJLBox = 0;
+                }
+            }
         }
-
-        const BrnGameState::GameModeParams& lrParams = *lrAction.GetGameModeParams();
-
-        // ⭐ THE PUSH. `idx = (idx + 1) % 2; entries[idx] = v; if (size < 2) ++size` IS
-        // DataJournal<T,2>::SetCurrent, so the console's open-coded push is spelt by name.
-        maGameState.mEventState.SetCurrent(GameState::E_EVENT_STATE_PRE_INTRO);
-        maGameState.meEventType = lrParams.GetGameModeType();                       // +0x120
-
-        maGameState.mbGoToCrashModeAfterIntro =
-            lrParams.GetFlag(BrnGameState::GameModeParams::KU_FLAG_SET_DIRECTOR_TO_CRASH_MODE_AFTER_INTRO);
-        // The console's `cntlzw`-normalised `mbIsOnline == 0`: slow motion is an offline-only
-        // privilege, and this is where an event withdraws it.
-        maGameState.mbCanUseSlomo = !lrParams.mbIsOnline;                            // +0x100
-        maGameState.miEventSpecificShotGroup = lrAction.GetShotGroup();              // +0x134
-
-        // The event's own per-frame presentation state, reset for the new event.
-        maGameState.mfHowCloseToTotalled            = 0.0f;                          // +0x1BC
-        maGameState.mbRoadRageOneMoreCrashToWrecked = false;                         // +0x1C0
-        maGameState.mbRoadRageTotalled              = false;                         // +0x1C1
-
-        // The showtime / profile sub-objects' per-event fields. Their field layouts are
-        // unreliable (see BrnDirectorGameState.h), so the console's stores go through the
-        // opaque storage at its own documented offsets -- the same shape GameState::Clear and
-        // GameState::ResetPerFrameData already use for this region. The stop-mode arm in
-        // ProcessInputQueue runs the identical block; the console open-codes it in both.
-        ClearEventPresentationBlock(maGameState);
-
-        // The event's junction logic box, resolved from the mode's traffic-light trigger. The
-        // handle's invalid form is "hull == 0xFFFF or index == 0xFF", which is exactly what
-        // GameModeParams::Construct seeds it to, so a mode with no start lights lands here with
-        // a null box rather than a query.
-        // ⚠️ DIVERGENCE, deliberate: the console dereferences the traffic data unconditionally
-        //   on the valid arm. WorldMap::GetTrafficData returns null until the map's traffic
-        //   resource is loaded (it gates on the load state), and this handler can run before
-        //   that on this build, so the null is checked instead of crashed on. The stored value
-        //   is the same in every case the console reaches.
-        const BrnTraffic::LightTriggerId lLightTriggerId = lrParams.GetTrafficLightTriggerId();
-        const BrnTraffic::TrafficData* lpTrafficData =
-            lLightTriggerId.IsValid() ? lpIO->mpWorldMap->GetTrafficData() : 0;
-        maGameState.mpEventJLBox =
-            (lpTrafficData != 0)
-                ? lpTrafficData->GetJunctionLogicBoxForTrafficLight(lLightTriggerId)
-                : 0;                                                                 // +0x000
     }
 
     // ------------------------------------------------------------------------
@@ -1866,7 +1369,7 @@ namespace BrnDirector
             // ---- 23  E_ACTION_PREPARE_FOR_MODE (0x8E0 bytes) -------------------------
             case 23:
                 HandlePrepareForModeAction(
-                    *reinterpret_cast<const BrnGameState::GameStateModuleIO::PrepareForModeAction*>(lpacPayload), lpIO);
+                    reinterpret_cast<const BrnGameState::GameStateModuleIO::PrepareForModeAction*>(lpacPayload), lpIO);
                 break;
 
             // ---- 24  E_ACTION_BROADCAST_MODE_FINISH_LINES (48 bytes) --------------------
@@ -2016,7 +1519,7 @@ namespace BrnDirector
 
                 // Skipped while the online post-event owns the camera, so stopping the mode
                 // behind the results screen does not cut the post-event take short.
-                if (!maStateFlagTail[E_FLAG_TAIL_IN_ONLINE_POST_EVENT])
+                if (!mbWaitingForOnlinePostEventFinish)
                     maGameState.mEventState.SetCurrent(GameState::E_EVENT_STATE_ACTIVE);
 
                 maGameState.mbGoToCrashModeAfterIntro = false;              // +0x11C
@@ -2030,7 +1533,7 @@ namespace BrnDirector
                 maGameState.meTargetVehicleRefType          = VehicleRef::E_PLAYER_CAR;    // +0x144
                 maGameState.mbRoadRageOneMoreCrashToWrecked = false;         // +0x1C0
                 maGameState.mbRoadRageTotalled              = false;         // +0x1C1
-                ClearEventPresentationBlock(maGameState);
+                maGameState.mShowTimeInfo.Clear();
 
                 maGameState.mbStartingFreeburnDueToPlayerJoinThisFrame =
                     (lrStopAction.mu8Field15 != 0);                           // +0x1C8
@@ -2285,7 +1788,7 @@ namespace BrnDirector
 
         // 0x8223886C..0x82238888 -- `lbzx +0x35431 ; beq ; stbx r29(=0), 0x338E0`: while the
         // director's mbForceSloMoNotAllowed latch is up, slow motion is withdrawn every drain.
-        if (maStateFlagTail[E_FLAG_TAIL_FORCE_SLOMO_NOT_ALLOWED])
+        if (mbForceSloMoNotAllowed)
         {
             maGameState.mbCanUseSlomo = false;                              // +0x100
         }
@@ -2397,488 +1900,290 @@ namespace BrnDirector
         }
     }
 
+
+
     // ------------------------------------------------------------------------
-    // UpdateCameraBehavioursPostScene  @ 0x8224FD30
-    //
-    // ⭐ THE PASS THAT RUNS EVERY LIVE CAMERA BEHAVIOUR. It builds the ~1540-byte
-    // Camera::BehaviourSharedInfo on its own stack and ends in
-    //     BehaviourManager::PostCollisionUpdateAllBehaviours(&mBehaviourManager, <paused>,
-    //                                                        lSharedInfo, <controller>, 1,
-    //                                                        <debug printer>)
-    // (its sibling entry point UpdateCameraBehavioursPreScene @0x82255318 ends in
-    // UpdateAllBehaviours over the same block). Without this pass nothing ever dispatches a
-    // Behaviour::Update, so every behaviour-produced camera stays at whatever
-    // BehaviourHelper::Prepare constructed -- which is exactly why the fly-by camera could not
-    // move no matter what the arbitrator did.
-    //
-    // The X360 prologue, in order (all of it reproduced below except where FLAGged):
-    //   assert(input->GetTimerStatusInterface()->GetGameTimerStatus()->IsRunning())  // .cpp:1935
-    //   lfGame    = gameTimer[+8] * gameTimer[+4];
-    //   if (simTimer.mbRunning /*[+36]*/) { lfWorld = simTimer[+32] * simTimer[+28];
-    //                                       lfWorldNoSlomo = simTimer[+28]; }
-    //   else                              { lfWorld = 0; lfWorldNoSlomo = 0; }
-    //   if (<ICE owns the frame>) lfGame = lfWorld = lfWorldNoSlomo = 0;
-    //   <broadcast all three into the Timestep's VecFloat lanes>
-    //   mUsedRaceCars = *input->GetUsedRaceCars(); mpRaceCars = input->GetRaceCarInfo();
-    //   mePlayerCarIndex = liPlayerCarIndex; mpAllVehicleData = &mAllVehicleData; ...
-    //   BehaviourManager::ProcessSceneQueryResults(...);
-    //   <the ICE::CameraSpaceHandler build from the player + nearest race car>
-    //   Camera2DRotationController::Update / CameraSphericalRotationController::Update
-    //   <the ~90-line VMX copy of the two vehicle transforms into the shared info>
-    //
-    // ⭐⭐ THE SIX-SLOT BLACK HOLE IS CLOSED (2026-08-01, ICE-anim transform wave).
-    // The banner that used to sit here said mPlayerInfo / mpAllVehicleData / mpPlayerTracker /
-    // mpEffectInterface / mpDebugLog / mpDebugPrinter / mpCameraSpaceHandler were "left null
-    // (the fly-by path reads none of them)". THAT JUSTIFICATION HAD ALREADY EXPIRED: three of
-    // them are on BehaviourIceAnim::Update's straight-line path --
-    //     mpAllVehicleData     -> every VehicleRef::IsValid / ::Get resolves against it
-    //     mpCameraSpaceHandler -> Update COPY-CONSTRUCTS its own handler off it, frame 1
-    //     mpDebugPrinter       -> the "Can/Can't see player" readout at the end of Update
-    // -- and each was a null dereference waiting for the frame the ICE behaviour actually ran.
-    // Nothing could observe that while BehaviourIceAnim::Construct's missing VehicleRef seeds
-    // made Update fail out on its first line (see that file). Same lesson as the junkyard
-    // wave's mpNamedParameters: a "not on the live path" note expires SILENTLY.
-    //
-    // Every one of them now points at storage this class already owns and already seeds; none
-    // needed a new type. mPlayerInfo is a real VehicleInfo by value (Behaviour.h's ODR blocker
-    // was retired when the tree collapsed to one SuspensionSpring), so it is filled with the
-    // console's own `VehicleInfo::operator=` copy of the player's race-car record.
-    //
-    // The behaviour manager publishes speed/boost and controller state in each pass.
-    // Crash-time staging and the debug-printer interior retain their existing gaps.
+    // UpdateCameraBehavioursPreScene (ARTIST 0x82255318; PS3 BrnDirectorModule.cpp:2027)
     // ------------------------------------------------------------------------
-    // ⭐⭐ SPLIT 2026-08-01 (car-select hand-off wave). This staging used to sit inside
-    // UpdateCameraBehavioursPostScene; it is now shared, because the console has TWO entry
-    // points over it and this build only ever ran one of them. See the banner on
-    // UpdateCameraBehavioursPreScene below.
-    void MainDirector::BuildBehaviourSharedInfo(const DirectorInputOutput* lpIO,
-                                                s32 liPlayerCarIndex,
-                                                Camera::BehaviourSharedInfo& lSharedInfo,
-                                                ICE::CameraSpaceHandler& lCameraSpaces,
-                                                bool lbPreScene)
+    // Stages the frame's timestep, reference spaces, rotation controllers and the behaviours' shared info, updates every
+    // live behaviour and lets their collision policies request this frame's scene queries.
+    void MainDirector::UpdateCameraBehavioursPreScene(const DirectorInputOutput* lpIO, EActiveRaceCarIndex lePlayerCarIndex)
     {
-        const DirectorIO::InputBuffer* lpInput = lpIO->mpInputBuffer;
+        CGS_ASSERT_AT(lpIO->mpInputBuffer->GetTimerStatusInterface()->GetGameTimerStatus()->IsRunning(),
+                      "lDirectorSharedInfo.mpInput->GetTimerStatusInterface()->GetGameTimerStatus()->IsRunning()", CGS_ARTIST_FILE, 1815);
+        f32 lfGameTimestep = lpIO->mpInputBuffer->GetTimerStatusInterface()->GetGameTimerStatus()->GetCurrentTimeStep();
 
-        const CgsSystem::TimerStatusInterface* lpTimerStatus = lpInput->GetTimerStatusInterface();
-
-        const CgsSystem::TimerStatus* lpGameTimer = lpTimerStatus->GetGameTimerStatus();
-        const CgsSystem::TimerStatus* lpSimTimer  = lpTimerStatus->GetSimTimerStatus();
-
-        // .cpp:1935 -- the console asserts the game timer is running. On this bring-up the
-        // director input buffer is not staged (DoUpdate_Director zeroes it), so it is not:
-        // firing a dev assert every frame would block the sim, so the condition is evaluated
-        // and reported, not trapped.
-        // DELETE-WHEN: the per-frame director input staging lands (BridgeTimers -> the
-        // director input's timer status interface).
-        const bool lbGameTimerRunning = lpGameTimer->IsRunning();
-        (void)lbGameTimerRunning;
-
-        f32 lfGameTimestep = lpGameTimer->GetCurrentTimeStep();         // [+8] * [+4]
-
-        f32 lfWorldTimestep       = 0.0f;
-        f32 lfWorldNoSlomoTimestep = 0.0f;
-        // ARTIST PreScene 0x8225538C gates on input->IsSimPaused(); PostScene
-        // 0x8224FDAC gates on the captured timer's running byte. A pause action
-        // can change the current pause state after the timer snapshot was taken.
-        const bool lbWorldAdvances = lbPreScene ? !lpInput->IsSimPaused() : lpSimTimer->IsRunning();
-        if (lbWorldAdvances)
+        f32 lfWorldTimestep;
+        f32 lfWorldNoSlomoTimestep;
+        if (!lpIO->mpInputBuffer->IsSimPaused())
         {
-            lfWorldTimestep        = lpSimTimer->GetCurrentTimeStep();  // [+32] * [+28]
-            lfWorldNoSlomoTimestep = lpSimTimer->GetBaseTimeStep();     // [+28]
+            lfWorldTimestep        = lpIO->mpInputBuffer->GetTimerStatusInterface()->GetSimTimerStatus()->GetCurrentTimeStep();
+            lfWorldNoSlomoTimestep = lpIO->mpInputBuffer->GetTimerStatusInterface()->GetSimTimerStatus()->GetBaseTimeStep();
         }
-
-        // The debug page's "Zero Timestep" freezes all three steps.
-        if (maStateFlagTail[E_FLAG_TAIL_DEBUG_ZERO_TIMESTEP])
+        else
+        {
+            lfWorldTimestep        = 0.0f;
+            lfWorldNoSlomoTimestep = 0.0f;
+        }
+        if (mbDebugZeroTimestep)
         {
             lfGameTimestep         = 0.0f;
             lfWorldTimestep        = 0.0f;
             lfWorldNoSlomoTimestep = 0.0f;
         }
 
-        lSharedInfo.mTimestep.Set(BrnDirector::VecFloat(lfGameTimestep),
-                                  BrnDirector::VecFloat(lfWorldTimestep),
-                                  BrnDirector::VecFloat(lfWorldNoSlomoTimestep),
-                                  lfGameTimestep, lfWorldTimestep, lfWorldNoSlomoTimestep);
+        BrnDirector::Timestep lTimestep;
+        lTimestep.Set(lfGameTimestep, lfWorldTimestep, lfWorldNoSlomoTimestep, lfGameTimestep, lfWorldTimestep,
+                      lfWorldNoSlomoTimestep);
 
-        lSharedInfo.mUsedRaceCars             = *lpInput->GetUsedRaceCars();
-        lSharedInfo.mpRaceCars                = lpInput->GetRaceCarInfo();
-        lSharedInfo.mePlayerCarIndex          = static_cast<EActiveRaceCarIndex>(liPlayerCarIndex);
-        lSharedInfo.mpDirectorResourceManager = lpIO->mpResourceManager;
-        lSharedInfo.mpBehaviourManager        = &mBehaviourManager;
-        lSharedInfo.mpWorldMap                = lpIO->mpWorldMap;
-        lSharedInfo.mpSceneQueryInterface     = lpIO->mpSceneQueryInterface;
-        lSharedInfo.mpRandom                  = const_cast<CgsNumeric::Random*>(&mRandom);
-        lSharedInfo.mbAllStreamed             = lpInput->GetWorldStatusInterface()->GetAllStreamed();
+        const bool lbCanHaveDebugControllerFocus = true;
 
-        // ---- the six slots that used to be published as null (see the banner) --------------
-        // Each is the console's own `this + <offset>`, reached through the named member.
-        lSharedInfo.mpAllVehicleData          = &mAllVehicleData;
-        lSharedInfo.mpPlayerTracker           = &mVehicleTracker;
-        lSharedInfo.mpEffectInterface         = reinterpret_cast<const EffectInterface*>(
-                                                    maEffectInterface);
-        lSharedInfo.mpDebugLog                = const_cast<DebugLog*>(&mDebugLog);
-        lSharedInfo.mpDebugPrinter            = reinterpret_cast<DebugPrinter*>(maDebugPrinterMain);
+        ICE::CameraSpaceHandler lSpace;
+        lSpace.Construct(mAllVehicleData.GetPlayer().mRaceCarState.mTransform,
+                         mAllVehicleData.GetNearestRaceCarToPlayer(1u).mRaceCarState.mTransform,
+                         maGameState.mTrafficLightSpace,
+                         mICESceneSpace,
+                         mAllVehicleData.GetPlayerImpactSpace(),
+                         mAllVehicleData.GetPlayerHeadingSpace(),
+                         mAllVehicleData.GetPlayerLooseHeadingSpace(),
+                         mAllVehicleData.GetNearestRaceCarToPlayer(1u).mRaceCarState.mTransform,
+                         &mArbitrator.GetSharedCameras().mGameplayExternal);
 
-        // The player's own vehicle record, BY VALUE (console: VehicleInfo::operator= @0x821F49C8
-        // into the shared info's mPlayerInfo, from `raceCars + 1264 * playerIndex` -- 1264 is the
-        // X360 sizeof(VehicleInfo); the indexed member read below is the same element).
-        // IsLookingAtTarget reads its mRaceCarState.mTransform and mAABB at the end of every
-        // ICE-anim Update, so a zeroed record made every take report "can't see player".
-        if (lSharedInfo.mpRaceCars != 0 && liPlayerCarIndex >= 0)
+        mRotationController.Update(lTimestep.Get(BrnDirector::Timestep::E_GAME),
+                                   lpIO->mpInputBuffer->GetControll()->mCameraModifier,
+                                   lpIO->mpInputBuffer->GetControll()->mbLookback,
+                                   lpIO->mpInputBuffer->IsSimPaused());
+        mSphericalRotationController.Update(lTimestep.Get(BrnDirector::Timestep::E_GAME),
+                                            lpIO->mpInputBuffer->GetControll()->mCameraModifier,
+                                            lpIO->mpInputBuffer->GetControll()->mbLookback,
+                                            lpIO->mpInputBuffer->IsSimPaused(),
+                                            -10.0f /* 0x82001B48, PS3 KF_PITCH_MIN */,
+                                            10.0f /* 0x82004A20, PS3 KF_PITCH_MAX */);
+
+        Camera::BehaviourSharedInfo lBehaviourSharedInfo;
+        lBehaviourSharedInfo.mpDirectorResourceManager = lpIO->mpResourceManager;
+        lBehaviourSharedInfo.mpEffectInterface         = &mEffectInterface;
+        lBehaviourSharedInfo.mfCrashTimeRemaining      = 3.0f;
+        lBehaviourSharedInfo.mpDebugLog                = &mDebugLog;
+        lBehaviourSharedInfo.mpDebugPrinter            = &mBehaviourDebugPrinter;
+        lBehaviourSharedInfo.mUsedRaceCars             = *lpIO->mpInputBuffer->GetUsedRaceCars();
+        lBehaviourSharedInfo.mpRaceCars                = lpIO->mpInputBuffer->GetRaceCarInfo();
+        lBehaviourSharedInfo.mePlayerCarIndex          = lePlayerCarIndex;
+        lBehaviourSharedInfo.mpAllVehicleData          = &mAllVehicleData;
+        lBehaviourSharedInfo.mPlayerInfo               = lBehaviourSharedInfo.mpRaceCars[lePlayerCarIndex];
+        lBehaviourSharedInfo.mTimestep                 = lTimestep;
+        lBehaviourSharedInfo.mpRandom                  = &mRandom;
+        lBehaviourSharedInfo.mpWorldMap                = lpIO->mpWorldMap;
+        lBehaviourSharedInfo.mpSceneQueryInterface     = lpIO->mpSceneQueryInterface;
+        lBehaviourSharedInfo.mpPlayerTracker           = &mVehicleTracker;
+        lBehaviourSharedInfo.mpCameraSpaceHandler      = &lSpace;
+        lBehaviourSharedInfo.mRotationController       = mRotationController;
+        lBehaviourSharedInfo.mSphericalRotationController = mSphericalRotationController;
+        lBehaviourSharedInfo.mbAllStreamed             = lpIO->mpInputBuffer->GetWorldStatusInterface()->GetAllStreamed();
+        lBehaviourSharedInfo.mbIceDataBeingEdited      = mbUseIceWrapperCamera;
+        lBehaviourSharedInfo.muRenderMetricsActivationID = mArbitrator.GetRenderMetricsArg();
+
+        mBehaviourManager.UpdateAllBehaviours(lpIO->mpInputBuffer->IsSimPaused(), lBehaviourSharedInfo,
+                                              *lpIO->mpInputBuffer->GetControll(), lbCanHaveDebugControllerFocus,
+                                              mDefaultDebugPrinter);
+
+        Camera::CollisionPolicySharedInfo lCollisionPolicySharedInfo;
+        lCollisionPolicySharedInfo.mpRequestInterface   = lpIO->mpSceneQueryInterface;
+        lCollisionPolicySharedInfo.mUsedRaceCars        = *lpIO->mpInputBuffer->GetUsedRaceCars();
+        lCollisionPolicySharedInfo.mpAllVehicleData     = &mAllVehicleData;
+        lCollisionPolicySharedInfo.mpRaceCars           = lpIO->mpInputBuffer->GetRaceCarInfo();
+        lCollisionPolicySharedInfo.mePlayerCarIndex     = lePlayerCarIndex;
+        lCollisionPolicySharedInfo.mpRandom             = &mRandom;
+        lCollisionPolicySharedInfo.mpPlayerCar          = &lCollisionPolicySharedInfo.mpRaceCars[lePlayerCarIndex];
+        lCollisionPolicySharedInfo.mpPlayerCarTransform = &lCollisionPolicySharedInfo.mpPlayerCar->mRaceCarState.mTransform;
+        lCollisionPolicySharedInfo.mTimestep            = lTimestep;
+        lCollisionPolicySharedInfo.mpDebugPrinter       = &mDefaultDebugPrinter;
+        mBehaviourManager.GenerateSceneQueries(lpIO->mpInputBuffer->IsSimPaused(), lCollisionPolicySharedInfo,
+                                               mBehaviourDebugPrinter);
+    }
+
+    // ------------------------------------------------------------------------
+    // UpdateCameraBehavioursPostScene (ARTIST 0x8224FD30; PS3 BrnDirectorModule.cpp:2149)
+    // ------------------------------------------------------------------------
+    // The pass after the scene queries: the collision policies read their answers first, then every live behaviour runs its
+    // post-collision update over the same shared info. The world steps follow the timer's running flag here, not the
+    // pause flag PreScene tests.
+    void MainDirector::UpdateCameraBehavioursPostScene(const DirectorInputOutput* lpIO, EActiveRaceCarIndex lePlayerCarIndex)
+    {
+        CGS_ASSERT_AT(lpIO->mpInputBuffer->GetTimerStatusInterface()->GetGameTimerStatus()->IsRunning(),
+                      "lDirectorSharedInfo.mpInput->GetTimerStatusInterface()->GetGameTimerStatus()->IsRunning()", CGS_ARTIST_FILE, 1935);
+        f32 lfGameTimestep = lpIO->mpInputBuffer->GetTimerStatusInterface()->GetGameTimerStatus()->GetCurrentTimeStep();
+
+        f32 lfWorldTimestep;
+        f32 lfWorldNoSlomoTimestep;
+        if (lpIO->mpInputBuffer->GetTimerStatusInterface()->GetSimTimerStatus()->IsRunning())
         {
-            lSharedInfo.mPlayerInfo = lSharedInfo.mpRaceCars[liPlayerCarIndex];
+            lfWorldTimestep        = lpIO->mpInputBuffer->GetTimerStatusInterface()->GetSimTimerStatus()->GetCurrentTimeStep();
+            lfWorldNoSlomoTimestep = lpIO->mpInputBuffer->GetTimerStatusInterface()->GetSimTimerStatus()->GetBaseTimeStep();
+        }
+        else
+        {
+            lfWorldTimestep        = 0.0f;
+            lfWorldNoSlomoTimestep = 0.0f;
+        }
+        if (mbDebugZeroTimestep)
+        {
+            lfGameTimestep         = 0.0f;
+            lfWorldTimestep        = 0.0f;
+            lfWorldNoSlomoTimestep = 0.0f;
         }
 
-        // ---- the per-frame ICE reference-space cache ---------------------------------------
-        // X360 @0x82250074. The eight matrices, in the console's own argument order (recovered
-        // from the asm register/home-slot map, NOT from the 8-argument Hex-Rays rendering --
-        // which drops the two stack arguments, as it always does):
-        //     mCarToWorld          = the PLAYER's world transform
-        //     mCar2ToWorld         = GetRaceCar(GetNearestRaceCarIndexToPlayer(1))'s transform
-        //     mTrafficLightToWorld = GameState::mTrafficLightSpace          (maGameState + 0x10)
-        //     mSceneToWorld        = the ICE editor's scene space           (this + 0x12170)
-        //     mImpactToWorld       = AllVehicleData::GetPlayerImpactSpace()
-        //     mHeadingToWorld      = AllVehicleData::GetPlayerHeadingSpace()
-        //     mLooseHeadingToWorld = AllVehicleData::GetPlayerLooseHeadingSpace()
-        //     mHeading2ToWorld     = the nearest race car's transform AGAIN (the console
-        //                            recomputes the same index and re-reads the same +0x1F0;
-        //                            reproduced, not "cleaned up")
-        //     mpGamePlayCam        = &mSharedCameraContainer.mGameplayExternal (this + 0x166A4
-        //                            == mArbitrator + 0x38E4 == container + 0x04)
-        // The handler is a STACK object here exactly as it is on the console (its frame slot
-        // var_2C0); every behaviour that needs it copy-constructs its own inside the
-        // UpdateAllBehaviours call below, so its lifetime is this function.
-        //
-        // ⚠️ GUARD (not console code): the two vehicle reads go through AllVehicleData, which
-        // asserts and then indexes mpRaceCars. On the frames before PreSceneQueryUpdate has
-        // published one, that pointer is null. The console cannot reach this function in that
-        // state (its caller is inside the live-player-car guard); this build can, so the
-        // handler is staged only when the snapshot is populated and is otherwise left as
-        // Construct's default. DELETE-WHEN: MainDirector::Update's own live-player-car
-        // prologue is real.
-        if (mAllVehicleData.GetRaceCars() != 0)
+        BrnDirector::Timestep lTimestep;
+        lTimestep.Set(lfGameTimestep, lfWorldTimestep, lfWorldNoSlomoTimestep, lfGameTimestep, lfWorldTimestep,
+                      lfWorldNoSlomoTimestep);
+
+        Camera::CollisionPolicySharedInfo lCollisionPolicySharedInfo;
+        lCollisionPolicySharedInfo.mpRequestInterface   = lpIO->mpSceneQueryInterface;
+        lCollisionPolicySharedInfo.mUsedRaceCars        = *lpIO->mpInputBuffer->GetUsedRaceCars();
+        lCollisionPolicySharedInfo.mpAllVehicleData     = &mAllVehicleData;
+        lCollisionPolicySharedInfo.mpRaceCars           = lpIO->mpInputBuffer->GetRaceCarInfo();
+        lCollisionPolicySharedInfo.mePlayerCarIndex     = lePlayerCarIndex;
+        lCollisionPolicySharedInfo.mpDebugPrinter       = &mDefaultDebugPrinter;
+        lCollisionPolicySharedInfo.mpRandom             = &mRandom;
+        lCollisionPolicySharedInfo.mpPlayerCar          = &lCollisionPolicySharedInfo.mpRaceCars[lePlayerCarIndex];
+        lCollisionPolicySharedInfo.mpPlayerCarTransform = &lCollisionPolicySharedInfo.mpPlayerCar->mRaceCarState.mTransform;
+        lCollisionPolicySharedInfo.mTimestep            = lTimestep;
+        mBehaviourManager.ProcessSceneQueryResults(lpIO->mpInputBuffer->IsSimPaused(), lCollisionPolicySharedInfo,
+                                                   mBehaviourDebugPrinter);
+
+        ICE::CameraSpaceHandler lSpace;
+        lSpace.Construct(mAllVehicleData.GetPlayer().mRaceCarState.mTransform,
+                         mAllVehicleData.GetNearestRaceCarToPlayer(1u).mRaceCarState.mTransform,
+                         maGameState.mTrafficLightSpace,
+                         mICESceneSpace,
+                         mAllVehicleData.GetPlayerImpactSpace(),
+                         mAllVehicleData.GetPlayerHeadingSpace(),
+                         mAllVehicleData.GetPlayerLooseHeadingSpace(),
+                         mAllVehicleData.GetNearestRaceCarToPlayer(1u).mRaceCarState.mTransform,
+                         &mArbitrator.GetSharedCameras().mGameplayExternal);
+
+        mRotationController.Update(lTimestep.Get(BrnDirector::Timestep::E_GAME),
+                                   lpIO->mpInputBuffer->GetControll()->mCameraModifier,
+                                   lpIO->mpInputBuffer->GetControll()->mbLookback,
+                                   lpIO->mpInputBuffer->IsSimPaused());
+        mSphericalRotationController.Update(lTimestep.Get(BrnDirector::Timestep::E_GAME),
+                                            lpIO->mpInputBuffer->GetControll()->mCameraModifier,
+                                            lpIO->mpInputBuffer->GetControll()->mbLookback,
+                                            lpIO->mpInputBuffer->IsSimPaused(),
+                                            -10.0f /* 0x82001B48, PS3 KF_PITCH_MIN */,
+                                            10.0f /* 0x82004A20, PS3 KF_PITCH_MAX */);
+
+        Camera::BehaviourSharedInfo lBehaviourSharedInfo;
+        const bool lbCanHaveDebugControllerFocus = true;
+        lBehaviourSharedInfo.mpDirectorResourceManager = lpIO->mpResourceManager;
+        lBehaviourSharedInfo.mpEffectInterface         = &mEffectInterface;
+        lBehaviourSharedInfo.mfCrashTimeRemaining      = 3.0f;
+        lBehaviourSharedInfo.mpDebugLog                = &mDebugLog;
+        lBehaviourSharedInfo.mpDebugPrinter            = &mBehaviourDebugPrinter;
+        lBehaviourSharedInfo.mUsedRaceCars             = *lpIO->mpInputBuffer->GetUsedRaceCars();
+        lBehaviourSharedInfo.mpRaceCars                = lpIO->mpInputBuffer->GetRaceCarInfo();
+        lBehaviourSharedInfo.mePlayerCarIndex          = lePlayerCarIndex;
+        lBehaviourSharedInfo.mpAllVehicleData          = &mAllVehicleData;
+        lBehaviourSharedInfo.mPlayerInfo               = lBehaviourSharedInfo.mpRaceCars[lePlayerCarIndex];
+        lBehaviourSharedInfo.mTimestep                 = lTimestep;
+        lBehaviourSharedInfo.mpRandom                  = &mRandom;
+        lBehaviourSharedInfo.mpWorldMap                = lpIO->mpWorldMap;
+        lBehaviourSharedInfo.mpSceneQueryInterface     = lpIO->mpSceneQueryInterface;
+        lBehaviourSharedInfo.mpPlayerTracker           = &mVehicleTracker;
+        lBehaviourSharedInfo.mpCameraSpaceHandler      = &lSpace;
+        lBehaviourSharedInfo.mRotationController       = mRotationController;
+        lBehaviourSharedInfo.mSphericalRotationController = mSphericalRotationController;
+        lBehaviourSharedInfo.mbAllStreamed             = lpIO->mpInputBuffer->GetWorldStatusInterface()->GetAllStreamed();
+        lBehaviourSharedInfo.mbIceDataBeingEdited      = mbUseIceWrapperCamera;
+        lBehaviourSharedInfo.muRenderMetricsActivationID = mArbitrator.GetRenderMetricsArg();
+
+        mBehaviourManager.PostCollisionUpdateAllBehaviours(lpIO->mpInputBuffer->IsSimPaused(), lBehaviourSharedInfo,
+                                                           *lpIO->mpInputBuffer->GetControll(),
+                                                           lbCanHaveDebugControllerFocus, mDefaultDebugPrinter);
+    }
+
+    // ------------------------------------------------------------------------
+    // UpdateMoments (ARTIST 0x82250268; PS3 BrnDirectorModule.cpp:2267)
+    // ------------------------------------------------------------------------
+    // Stages the moments' shared info and updates every live moment; a paused simulation skips the whole tick.
+    void MainDirector::UpdateMoments(const DirectorInputOutput* lpIO, EActiveRaceCarIndex lePlayerCarIndex)
+    {
+        if (!lpIO->mpInputBuffer->IsSimPaused())
         {
-            const EActiveRaceCarIndex leNearest =
-                mAllVehicleData.GetNearestRaceCarIndexToPlayer(1u);
+            f32 lfGameTimestep =
+                lpIO->mpInputBuffer->GetTimerStatusInterface()->GetGameTimerStatus()->GetCurrentTimeStep();
+            if (mbDebugZeroTimestep)
+            {
+                lfGameTimestep = 0.0f;
+            }
 
-            const Matrix44Affine& lrPlayerToWorld =
-                mAllVehicleData.GetPlayer().mRaceCarState.mTransform;
-            const Matrix44Affine& lrNearestToWorld =
-                mAllVehicleData.GetRaceCar(leNearest).mRaceCarState.mTransform;
+            MomentSharedInfo lMomentSharedInfo;
+            lMomentSharedInfo.mpRandom                   = &mRandom;
+            lMomentSharedInfo.mpDebugLog                 = &mDebugLog;
+            lMomentSharedInfo.mpDebugPrinter             = &mMomentDebugPrinter;
+            lMomentSharedInfo.mpGameState                = &maGameState;
+            lMomentSharedInfo.mUsedRaceCars              = *lpIO->mpInputBuffer->GetUsedRaceCars();
+            lMomentSharedInfo.mpRaceCars                 = lpIO->mpInputBuffer->GetRaceCarInfo();
+            lMomentSharedInfo.mPlayerInfo                = lMomentSharedInfo.mpRaceCars[lePlayerCarIndex];
+            lMomentSharedInfo.mePlayerActiveRaceCarIndex = lePlayerCarIndex;
+            lMomentSharedInfo.mpDirectorResourceManager  = lpIO->mpResourceManager;
+            lMomentSharedInfo.mfTimestep                 = lfGameTimestep;
+            lMomentSharedInfo.mbAllowJumpMoment          = mbAllowJumpMoment;
+            lMomentSharedInfo.mbAllowStuntMoment         = mbAllowStuntMoment;
+            lMomentSharedInfo.mbAllowHardStopMoment      = mbAllowHardStopMoment;
+            lMomentSharedInfo.mbForceNextWorldCrashToBeFastTopDown = mbForceNextWorldCrashToBeFastTopDown;
+            lMomentSharedInfo.mpShotSelector             = &mShotSelector;
+            lMomentSharedInfo.mpCrashAnalysis            = &mCrashAnalyser.GetAnalysis();
+            lMomentSharedInfo.mpEffectInterface          = &mEffectInterface;
+            lMomentSharedInfo.mbForceCollisionPolicysToStart = false;
+            lMomentSharedInfo.mpAllVehicleData           = &mAllVehicleData;
+            lMomentSharedInfo.mpPlayerCar                = &lMomentSharedInfo.mpRaceCars[lePlayerCarIndex];
+            lMomentSharedInfo.mpPlayerCarTransform       = &lMomentSharedInfo.mpPlayerCar->mRaceCarState.mTransform;
+            lMomentSharedInfo.mpPlayerTracker            = &mVehicleTracker;
+            lMomentSharedInfo.mpBehaviourParameterBank   = &mBehaviourManager.GetBehaviourParameterBank();
+            lMomentSharedInfo.mpNamedBehaviourParams     =
+                &mBehaviourManager.GetBehaviourParameterBank().GetNamedParameters();
+            lMomentSharedInfo.mpContacts                 = lpIO->mpInputBuffer->GetContacts();
+            lMomentSharedInfo.mfSimTimestep              =
+                lpIO->mpInputBuffer->GetTimerStatusInterface()->GetSimTimerStatus()->GetCurrentTimeStep();
+            lMomentSharedInfo.mpPlayerCrashInfo          = lpIO->mpInputBuffer->GetPlayerCrashInfo();
 
-            lCameraSpaces.Construct(lrPlayerToWorld,
-                                    lrNearestToWorld,
-                                    maGameState.mTrafficLightSpace,
-                                    mICESceneSpace,
-                                    mAllVehicleData.GetPlayerImpactSpace(),
-                                    mAllVehicleData.GetPlayerHeadingSpace(),
-                                    mAllVehicleData.GetPlayerLooseHeadingSpace(),
-                                    lrNearestToWorld,
-                                    &mArbitrator.GetSharedCameras().mGameplayExternal);
+            mMomentController.UpdateAllMoments(mBehaviourManager, lMomentSharedInfo);
         }
-        lSharedInfo.mpCameraSpaceHandler = &lCameraSpaces;
     }
 
     // ------------------------------------------------------------------------
-    // BuildCollisionPolicySharedInfo -- NOT an X360 function (see the header). The console's two
-    // builds store, in this order (PreScene 0x822557B4..0x82255830):
-    //   mpRequestInterface  = lpIO->mpSceneQueryInterface          (lwz 0x10(lpIO))
-    //   mpAllVehicleData    = this + 0x12C80
-    //   mUsedRaceCars       = *input->GetUsedRaceCars()            (ld / std)
-    //   mpRaceCars          = input->GetRaceCarInfo()              (sub_82207040)
-    //   mePlayerCarIndex    = the player index
-    //   mpRandom            = this + 0x32EE0                       (the camera Random -- mRandom)
-    //   mpPlayerCar         = mpRaceCars + 0x4F0 * index           (mulli 0x4F0 = sizeof VehicleInfo)
-    //   mpPlayerCarTransform= mpPlayerCar + 0x1F0                  (mRaceCarState.mTransform)
-    //   mTimestep           = the 64-byte timestep block the BehaviourSharedInfo was built from
-    //   mpDebugPrinter      = this + 0x337B0
-    // ⚠️ GUARD (not console code): the console computes mpPlayerCar unconditionally; its callers sit
-    // inside the live-player-car guard. This build can reach the passes with no race-car snapshot
-    // (the same guard BuildBehaviourSharedInfo documents), so the two player pointers stay null then.
+    // UpdateDebugPrinters (ARTIST 0x82208FC8; PS3 BrnDirectorModule.cpp:2490)
     // ------------------------------------------------------------------------
-    void MainDirector::BuildCollisionPolicySharedInfo(const DirectorInputOutput* lpIO,
-                                                      s32 liPlayerCarIndex,
-                                                      const Camera::BehaviourSharedInfo& lrBehaviourInfo,
-                                                      Camera::CollisionPolicySharedInfo& lrPolicyInfo)
-    {
-        const DirectorIO::InputBuffer* lpInput = lpIO->mpInputBuffer;
-
-        lrPolicyInfo.mpRequestInterface   = lpIO->mpSceneQueryInterface;
-        lrPolicyInfo.mpAllVehicleData     = &mAllVehicleData;
-        lrPolicyInfo.mUsedRaceCars        = *lpInput->GetUsedRaceCars();
-        lrPolicyInfo.mpRaceCars           = lpInput->GetRaceCarInfo();
-        lrPolicyInfo.mePlayerCarIndex     = static_cast<EActiveRaceCarIndex>(liPlayerCarIndex);
-        lrPolicyInfo.mpRandom             = const_cast<CgsNumeric::Random*>(&mRandom);
-        lrPolicyInfo.mpPlayerCar          = (lrPolicyInfo.mpRaceCars != 0 && liPlayerCarIndex >= 0)
-                                                ? &lrPolicyInfo.mpRaceCars[liPlayerCarIndex] : 0;
-        lrPolicyInfo.mpPlayerCarTransform = (lrPolicyInfo.mpPlayerCar != 0)
-                                                ? &lrPolicyInfo.mpPlayerCar->mRaceCarState.mTransform : 0;
-        lrPolicyInfo.mTimestep            = lrBehaviourInfo.mTimestep;
-        lrPolicyInfo.mpDebugPrinter       = reinterpret_cast<DebugPrinter*>(maDebugPrinterMain);
-    }
-
-    // ------------------------------------------------------------------------
-    // UpdateCameraBehavioursPreScene  @ 0x82255318
-    //
-    // ⭐⭐ ADDED 2026-08-01 (car-select hand-off wave). THE CONSOLE HAS TWO PASSES OVER THE
-    // BEHAVIOUR SET AND THIS BUILD ONLY EVER RAN ONE OF THEM -- and, worse, ran it from the
-    // wrong entry point. Verified in the ARTIST asm, not inferred:
-    //     MainDirector::PreSceneQueryUpdate @0x8225BA00
-    //         -> @0x8225BD18  bl UpdateCameraBehavioursPreScene   @0x82255318
-    //                             -> @0x822557B0 bl BehaviourManager::UpdateAllBehaviours
-    //     MainDirector::Update @0x82274070
-    //         -> @0x82274338  bl UpdateCameraBehavioursPostScene  @0x8224FD30
-    //                             -> @0x8225024C bl BehaviourManager::PostCollisionUpdateAllBehaviours
-    // The PC's PostScene entry called UpdateAllBehaviours -- i.e. it stood in for the PreScene
-    // pass -- so vtable slot 3 (Behaviour::PostCollisionUpdate) was NEVER DISPATCHED anywhere
-    // in the image. Every behaviour whose per-frame work lives in slot 3 was inert, silently:
-    // BehaviourInterpolate does its ENTIRE blend, its parametric-time advance and its
-    // mbHasFinished latch there, which is why ArbStateCarSelect's hand-off out of
-    // GAME_INTRO_PART_THREE published an unwritten camera and then never finished.
-    //
-    // The two entries share BuildBehaviourSharedInfo above (the console builds the same
-    // ~1540-byte block on its own stack in both; its per-entry prologue differences are inside
-    // the same GATE list that banner already carries).
-    //
-    // ⚠️ ORDERING: PreSceneQueryUpdate runs before Update in the same sub-step, and both gate
-    // on the SAME live-player-car predicate, so this pass runs on exactly the frames the old
-    // single pass did -- and the arbitrator now reads THIS frame's behaviour output instead of
-    // last frame's (the one-frame staleness the Update banner used to record is gone).
-    // ------------------------------------------------------------------------
-    void MainDirector::UpdateCameraBehavioursPreScene(const DirectorInputOutput* lpIO,
-                                                      s32 liPlayerCarIndex)
-    {
-        Camera::BehaviourSharedInfo lSharedInfo = Camera::BehaviourSharedInfo();
-        // ⭐ VALUE-INITIALISED, deliberately (2026-08-16, camcrash2). See the identical note
-        // on the PostScene twin below: BuildBehaviourSharedInfo publishes &lCameraSpaces
-        // UNCONDITIONALLY but only Constructs it behind a guard, so a default-initialised
-        // object hands every ICE consumer 528 bytes of the PREVIOUS frame's stack.
-        ICE::CameraSpaceHandler     lCameraSpaces = ICE::CameraSpaceHandler();
-        BuildBehaviourSharedInfo(lpIO, liPlayerCarIndex, lSharedInfo, lCameraSpaces, true);
-
-        // The behaviour manager does not consume the debug-printer interior.
-        static u8 saOpaqueDebugPrinter[64]   = { 0 };
-
-        mBehaviourManager.UpdateAllBehaviours(
-            lpIO->mpInputBuffer->IsSimPaused(),
-            lSharedInfo,
-            *lpIO->mpInputBuffer->GetControll(),
-            true,                                                         // the console's `1`
-            *reinterpret_cast<DebugPrinter*>(saOpaqueDebugPrinter));
-
-        // ⭐ @0x82255834 -- the cameras ASK: every live behaviour's collision policy issues its scene
-        // queries for this frame (BehaviourManager::GenerateSceneQueries @0x8221F1C0), answered
-        // between the two director passes by DoUpdate_Director's external leg.
-        // The debug printer is the manager's unread fourth argument, as above.
-        Camera::CollisionPolicySharedInfo lPolicyInfo;
-        BuildCollisionPolicySharedInfo(lpIO, liPlayerCarIndex, lSharedInfo, lPolicyInfo);
-        mBehaviourManager.GenerateSceneQueries(lpIO->mpInputBuffer->IsSimPaused(), lPolicyInfo,
-                                               *reinterpret_cast<DebugPrinter*>(saOpaqueDebugPrinter));
-    }
-
-    // ------------------------------------------------------------------------
-    // UpdateCameraBehavioursPostScene  @ 0x8224FD30 -- the COLLISION-pass twin (see above).
-    // ------------------------------------------------------------------------
-    void MainDirector::UpdateCameraBehavioursPostScene(const DirectorInputOutput* lpIO,
-                                                       s32 liPlayerCarIndex)
-    {
-        Camera::BehaviourSharedInfo lSharedInfo = Camera::BehaviourSharedInfo();
-        // ⭐⭐ VALUE-INITIALISED, deliberately (2026-08-16, camcrash2 wave). MEASURED, not
-        // inferred: `ICE::CameraSpaceHandler` has `= default` special members, so a plain
-        // `ICE::CameraSpaceHandler lCameraSpaces;` is 528 bytes of RAW STACK -- and
-        // BuildBehaviourSharedInfo publishes its ADDRESS into mpCameraSpaceHandler
-        // UNCONDITIONALLY while calling Construct() only inside the
-        // `mAllVehicleData.GetRaceCars() != 0` guard. On any frame that guard is shut, every
-        // ICE consumer (BehaviourIceAnim copy-constructs one per frame; ICEAuthorSpaceOps and
-        // KeyAnimController read through it) sees the PREVIOUS frame's stack image of this
-        // same local -- a fully-formed-looking handler whose mpGamePlayCam back-pointer at
-        // +0x200 is stale. That is the "valid pointer, invalid object" class, and it is
-        // COMPILER-LAYOUT DEPENDENT (a stack object), which is exactly the signature of the
-        // public-build AV in GetTransformToWorld's eICE_GAMEPLAY_SPACE arm: a 4-byte-shifted
-        // read there lands on mHeading2ToWorld.wAxis.w at +0x1FC -- MEASURED as 0x78160E11,
-        // the don't-care w lane every TRIGGERS.DAT spawn position carries into the car's
-        // world transform -- and the chain then faults at +0x10.
-        // Zeroing costs one 528-byte stack clear per frame and makes the unconstructed case
-        // DETERMINISTIC (mpGamePlayCam == 0), where the arm's own assert can see it.
-        ICE::CameraSpaceHandler     lCameraSpaces = ICE::CameraSpaceHandler();
-        BuildBehaviourSharedInfo(lpIO, liPlayerCarIndex, lSharedInfo, lCameraSpaces, false);
-
-        static u8 saOpaqueDebugPrinter[64]   = { 0 };
-
-        // ⭐ @0x8224FF30 -- the cameras READ THEIR ANSWERS: every live behaviour's collision policy
-        // consumes this frame's scene-query results and may fail its camera
-        // (BehaviourManager::ProcessSceneQueryResults @0x8221F438). The console calls it right after
-        // building the CollisionPolicySharedInfo, before the ICE camera-space handler and the
-        // collision-pass behaviour update below.
-        Camera::CollisionPolicySharedInfo lPolicyInfo;
-        BuildCollisionPolicySharedInfo(lpIO, liPlayerCarIndex, lSharedInfo, lPolicyInfo);
-        mBehaviourManager.ProcessSceneQueryResults(lpIO->mpInputBuffer->IsSimPaused(), lPolicyInfo,
-                                                   *reinterpret_cast<DebugPrinter*>(saOpaqueDebugPrinter));
-
-        // ⭐ @0x8225024C -- the console's own call here, and the one this build was missing.
-        mBehaviourManager.PostCollisionUpdateAllBehaviours(
-            lpIO->mpInputBuffer->IsSimPaused(),
-            lSharedInfo,
-            *lpIO->mpInputBuffer->GetControll(),
-            true,                                                         // the console's `1`
-            *reinterpret_cast<DebugPrinter*>(saOpaqueDebugPrinter));
-    }
-
-    // ------------------------------------------------------------------------
-    // UpdateMoments  @ 0x82250268   -- THE MOMENT TICK
-    //
-    // [FX-DIRECTOR 2026-09-24] BODIED. Every crash highlight / establishing camera the director can
-    // cut to is a MOMENT (MomentTumbling, MomentHardStop, MomentBystanderSeesAction, ...) owned by
-    // the moment controller, and a moment only becomes VALID inside its own Update. The console
-    // runs this tick every frame from Update (0x82274348); the PC had the call commented out and
-    // no body, so every MomentSelector counted 0 valid moments and every crash fell through to the
-    // external gameplay camera (FX-CRASHSND2 item 4, scratch/bugtest/runs/fxcrashsnd2_resetcam_diag).
-    // ⚠️ THE CALL IS STILL GATED in Update -- see the GATE there for the two hollow-shell behaviours.
-    //
-    // The console, in order:
-    //     if (input->IsSimPaused())  return;                              lbz 0x7AC8 ; bne tail
-    //     lfTimestep = gameTimer[+8] * gameTimer[+4];                     fmuls f31
-    //     if (mbDebugZeroTimestep /*+0x3543C*/) lfTimestep = 0.0f;        flt_82001CC0
-    //     <build a MomentSharedInfo on the stack -- the fields below, each named at its slot>
-    //     MomentController::UpdateAllMoments(this + 0x172D0, this + 0x1CB10 (the behaviour
-    //                                        manager), &lSharedInfo);
-    // ------------------------------------------------------------------------
-    void MainDirector::UpdateMoments(const DirectorInputOutput* lpIO, s32 liPlayerCarIndex)
-    {
-        const DirectorIO::InputBuffer* lpInput = lpIO->mpInputBuffer;          // lwz r3, 0(r30)
-        if (lpInput->IsSimPaused())
-            return;
-
-        const CgsSystem::TimerStatusInterface* lpTimerStatusInterface = lpInput->GetTimerStatusInterface();
-        f32 lfTimestep = lpTimerStatusInterface->GetGameTimerStatus()->GetCurrentTimeStep();
-        if (maStateFlagTail[E_FLAG_TAIL_DEBUG_ZERO_TIMESTEP])
-            lfTimestep = 0.0f;
-
-        const Camera::VehicleInfo* lpRaceCars = lpInput->GetRaceCarInfo();    // sub_82207040
-        const Camera::VehicleInfo& lrPlayerCar = lpRaceCars[liPlayerCarIndex]; // mulli 0x4F0
-
-        MomentSharedInfo lSharedInfo;
-        lSharedInfo.mPlayerInfo              = lrPlayerCar;                     // VehicleInfo::operator=
-        lSharedInfo.mUsedRaceCars            = *lpInput->GetUsedRaceCars();     // ld / std var_90
-        lSharedInfo.mpRandom                 = &mRandom;          // +0x32EE0
-        lSharedInfo.mpDebugLog               = const_cast<DebugLog*>(&mDebugLog);                        // +0x33108
-        lSharedInfo.mpDebugPrinter           = reinterpret_cast<DebugPrinter*>(maDebugPrinterB);         // +0x3378C
-        lSharedInfo.mpGameState              = &maGameState;                                             // +0x337E0
-        lSharedInfo.mpAllVehicleData         = &mAllVehicleData;                                         // +0x12C80
-        lSharedInfo.mpPlayerCar              = &lrPlayerCar;
-        lSharedInfo.mpRaceCars               = lpRaceCars;
-        lSharedInfo.mpPlayerCarTransform     = &lrPlayerCar.mRaceCarState.mTransform;                    // +0x1F0
-        lSharedInfo.mePlayerActiveRaceCarIndex = static_cast<EActiveRaceCarIndex>(liPlayerCarIndex);
-        lSharedInfo.mfTimestep               = lfTimestep;
-        lSharedInfo.mfSimTimestep            = lpTimerStatusInterface->GetSimTimerStatus()->GetCurrentTimeStep();
-        lSharedInfo.mbAllowJumpMoment        = mbAllowJumpMoment;                                        // +0x3542C
-        lSharedInfo.mbAllowStuntMoment       = mbAllowStuntMoment;                                       // +0x3542D
-        lSharedInfo.mbAllowHardStopMoment    = mbAllowHardStopMoment;                                    // +0x3542E
-        lSharedInfo.mbForceNextWorldCrashToBeFastTopDown =
-            (maStateFlagTail[E_FLAG_TAIL_FORCE_NEXT_WORLD_CRASH_FAST_TOP_DOWN] != 0);                   // +0x35437
-        lSharedInfo.mbForceCollisionPolicysToStart = false;                                              // li r10, 0
-        lSharedInfo.mpBehaviourParameterBank = &mBehaviourManager.GetBehaviourParameterBank();           // +0x2F040
-        lSharedInfo.mpNamedBehaviourParams   =
-            &mBehaviourManager.GetBehaviourParameterBank().GetNamedParameters();                         // +0x2F050
-        lSharedInfo.mpPlayerTracker          = &mVehicleTracker;                                         // +0x339E0
-        lSharedInfo.mpContacts               = lpInput->GetContacts();
-        lSharedInfo.mpDirectorResourceManager = lpIO->mpResourceManager;                                 // lwz 8(r30)
-        lSharedInfo.mpShotSelector           = &mShotSelector;                                           // +0x121F0
-        lSharedInfo.mpCrashAnalysis          = &mCrashAnalyser.GetAnalysis();                            // +0x1245C
-        lSharedInfo.mpEffectInterface        = reinterpret_cast<const EffectInterface*>(maEffectInterface); // +0x33C90
-        lSharedInfo.mpPlayerCrashInfo        = lpInput->GetPlayerCrashInfo();                            // input +0x78E0
-
-        // (2026-09-24, FX-DIRECTOR2) The shot selector and the crash analyser are real members now and
-        //   PreSceneQueryUpdate runs CrashAnalyser::Update, so MomentHardStop's CrashStart gate can hold.
-
-        mMomentController.UpdateAllMoments(mBehaviourManager, lSharedInfo);
-    }
-
-    // ------------------------------------------------------------------------
-    // Update  @ 0x82274070   -- THE FUNCTION THAT PUBLISHES THE CAMERA
-    //
-    // Shape of the X360 body (935 lines of pseudocode; the structure is what matters):
-    //
-    //     Camera::Camera lCamera;  lCamera.Construct();          // line 191, a STACK camera
-    //     <the live-player-car prologue>                          // lines 190-247
-    //     if ( !live )   lCamera = mLastCamera;                    // LABEL_100, line 250
-    //     else
-    //     {
-    //         UpdateDebugPrinters();                              // line 258
-    //         <one debug byte -> the output buffer>               // line 259
-    //         DebugLog::Print / DebugLog::Update                  // lines 260-265
-    //         UpdateCameraBehavioursPostScene( lpIO, playerIdx );  // line 266
-    //         UpdateMoments( lpIO, playerIdx );                    // line 267
-    //         if ( !mbDebugZeroTimestep ) UpdateICE( ... );       // lines 268-269
-    //         ⭐ UpdateArbitrator( lpIO, lCamera, playerIdx );      // line 270
-    //         <~550 lines of VMX AllVehicleData debug-render, the camera-interpolation
-    //          controller (LIVE since 2026-09-25, CC-14), the effect-hook registration
-    //          (live) and the world-map safe-position work>       // lines 271-823
-    //     }
-    //     <two small bookkeeping stores>                          // lines 824-834
-    //     CameraFinaliser::Update( &mCameraFinaliser, input, maGameState, resourceMgr,
-    //                              &lCamera );                    // line 835
-    //     <slomo clamp + assert>                                  // lines 836-848
-    //     mLastCamera = lCamera;                                  // line 851  <-- carry over
-    //     DebugComponent::UpdatePanoramaScreenshots( mpDebugComponent, &lCamera );  // line 866
-    //     lCamera.ValidateTransformWithDebugInfo();               // line 867
-    //     lCamera.CopyToCgsCamera( &mCgsCamera );                 // line 868
-    //     output->SetCgsCamera( mCgsCamera );                     // line 869  <-- PUBLISH
-    //     output->SetCameraOutput( lCamera );                     // line 870  <-- PUBLISH
-    //     TimerRequests::SetTimestepMultiplier( ... );            // lines 871-875
-    //     UpdateDebugInfo / DebugDisplayCurrentCamera /
-    //     BehaviourManager::PrepareBehaviours / UpdateAttribSys   // lines 876-879
-    //     <debug flag printers + latches>                         // lines 880-924
-    //
-    // ⭐ THE ARBITRATOR LEG OF THE MIDDLE IS NOW REAL. `UpdateArbitrator` at line 270 is the
-    // single call that lets a director camera MOVE: it runs the arbitrator's outer state
-    // machine, which runs whichever arbitrator state owns the frame (including
-    // ArbStateAttractMode -- the DJ fly-by's path) and copies that state's camera into the
-    // frame camera. The previous wave gated the whole middle on the belief that
-    // BehaviourManager had no layout; it does, so the leg is transcribed.
-    //
-    // ⚠️ THE REMAINING GATES inside the middle are the VMX AllVehicleData debug-render work
-    // and ICE-editor preview, which reach un-homed aggregates and/or VMX pipelines. Live
-    // recovered work in this span includes the Event_Win(50) request (CC-16), camera
-    // interpolation controller (CC-14), effect-hook registration cascade, and the registered
-    // world-map safe-position arrows below.
-    //
-    // The original UpdateMoments and UpdateICE call sites run before UpdateArbitrator, as on
-    // the console; the arbitrator therefore sees last frame's behaviour output. The live-car
-    // DebugPrinter/request-byte/DebugLog calls, post-publish debug-info overlays, camera-state
-    // flag printer, timestep multiplier, PrepareBehaviours, UpdateAttribSys, event-end push and
-    // closing latches (0x82275290..0x822752D0, including the one-shot clear of
-    // mbForceNextWorldCrashToBeFastTopDown) are restored at their original call sites below.
-    //
-    // DELETE-WHEN: per item above, as each aggregate is homed.
-    // ------------------------------------------------------------------------
-    // X360 0x82208FC8. Rebuild the three director debug-printer layouts from the current
-    // screen Metrics. ARTIST writes the main printer at +0x337B0, then the behaviour and
-    // moment printers at +0x3378C and +0x33768; only the eight DebugPrinterInfo words are
-    // refreshed, so the independently registered mbEnabled flags remain untouched.
+    // Puts the three printers back at the top of their columns: default on the left, moments a third across, behaviours
+    // two thirds across.
     void MainDirector::UpdateDebugPrinters()
     {
-        CgsDev::DebugInterface lDebugInterface;
-        const CgsDev::DebugUI::Metrics& lrMetrics = lDebugInterface.GetUI().GetMetrics();
+        CgsDev::DebugInterface    lDebugInterface;
+        CgsDev::DebugUI::Metrics  lMetrics = lDebugInterface.GetUI().GetMetrics();
 
-        DebugPrinter::DebugPrinterInfo lInfo;
-        lInfo.mfSize           = 16.0f;
-        lInfo.mfLineSize       = 17.6f;
-        lInfo.mfX              = lrMetrics.mfScreenWidth * 0.1f;
-        lInfo.mfY              = lrMetrics.mfScreenHeight * 0.1f;
-        lInfo.muColour         = rw::RGBA(255, 255, 255, 255);
-        lInfo.muActiveColour   = rw::RGBA(0, 255, 0, 255);
-        lInfo.muInactiveColour = rw::RGBA(255, 0, 0, 255);
-        lInfo.mJustification   = CgsDev::DebugRender::E_JUSTIFY_LEFT;
+        const f32          lfTextSize      = 16.0f;
+        const f32          lfLineSize      = lfTextSize * 1.1f;
+        const CgsDev::RGBA lColour         = rw::RGBA(255, 255, 255, 255);
+        const CgsDev::RGBA lActiveColour   = rw::RGBA(0, 255, 0, 255);
+        const CgsDev::RGBA lInactiveColour = rw::RGBA(255, 0, 0, 255);
 
-        reinterpret_cast<DebugPrinter*>(maDebugPrinterMain)->SetDebugPrinterInfo(lInfo);
+        DebugPrinter::DebugPrinterInfo lDebugPrinterInfo;
+        lDebugPrinterInfo.mfX              = lMetrics.mfScreenWidth * 0.1f;
+        lDebugPrinterInfo.mfY              = lMetrics.mfScreenHeight * 0.1f;
+        lDebugPrinterInfo.mJustification   = CgsDev::DebugRender::E_JUSTIFY_LEFT;
+        lDebugPrinterInfo.mfSize           = lfTextSize;
+        lDebugPrinterInfo.muColour         = lColour;
+        lDebugPrinterInfo.mfLineSize       = lfLineSize;
+        lDebugPrinterInfo.muActiveColour   = lActiveColour;
+        lDebugPrinterInfo.muInactiveColour = lInactiveColour;
+        mDefaultDebugPrinter.SetDebugPrinterInfo(lDebugPrinterInfo);
 
-        const f32 lfOneThird = 1.0f / 3.0f;
-        lInfo.mfX = lrMetrics.mfScreenWidth * lfOneThird;
-        reinterpret_cast<DebugPrinter*>(maDebugPrinterB)->SetDebugPrinterInfo(lInfo);
+        lDebugPrinterInfo.mfX = lMetrics.mfScreenWidth / 3.0f;
+        mMomentDebugPrinter.SetDebugPrinterInfo(lDebugPrinterInfo);
 
-        lInfo.mfX = (lrMetrics.mfScreenWidth * 2.0f) * lfOneThird;
-        reinterpret_cast<DebugPrinter*>(maDebugPrinterA)->SetDebugPrinterInfo(lInfo);
+        lDebugPrinterInfo.mfX = 2.0f * lMetrics.mfScreenWidth / 3.0f;
+        mBehaviourDebugPrinter.SetDebugPrinterInfo(lDebugPrinterInfo);
     }
 
     // X360 0x82209128. Snapshot the finalized camera fields consumed by the Camera debug page.
@@ -2946,676 +2251,463 @@ namespace BrnDirector
                                          CgsDev::DebugRender::E_JUSTIFY_RIGHT, lfTextSize, lLightColour);
     }
 
+    // ------------------------------------------------------------------------
+    // Update (ARTIST 0x82274070; PS3 DirectorModule::Update, BrnDirectorModule.cpp:507)
+    // ------------------------------------------------------------------------
+    // The director's second pass of the frame. With a race car in use it runs the behaviours' post-scene pass, the moments,
+    // the ICE editor and the arbitrator, then the per-camera fix-ups and debug checks; without one the last camera stands.
+    // The camera is then finalised and published.
     void MainDirector::Update(const DirectorInputOutput* lpIO)
     {
-        // The frame camera is a STACK local on the console too (v211) -- built fresh every
-        // frame, reaching the director's storage only through mLastCamera below.
+        EActiveRaceCarIndex lePlayerCarIndex = lpIO->mpInputBuffer->GetPlayerCarIndex();
+
         Camera::Camera lCamera;
         lCamera.Construct();
 
-        const s32 liPlayerCarIndex = GetLivePlayerCarIndex(lpIO);
-        maGameState.mbComboWarningActive = lpIO->mpInputBuffer->GetPlayerComboWarningActive();
+        maGameState.mbComboWarningActive    = lpIO->mpInputBuffer->GetPlayerComboWarningActive();
         maGameState.mfPlayerBoostPercentage = lpIO->mpInputBuffer->GetPlayerBoostPercentage();
 
-        if (liPlayerCarIndex == -1)
+        if (miForcedCameraCarIndex > -1 && lpIO->mpInputBuffer->GetUsedRaceCars()->IsBitSet(miForcedCameraCarIndex))
         {
-            // LABEL_100 -- carry last frame's finalised camera forward.
-            lCamera = mLastCamera;
+            lePlayerCarIndex = static_cast<EActiveRaceCarIndex>(miForcedCameraCarIndex);
         }
-        else
+
+        if (lePlayerCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID &&
+            lpIO->mpInputBuffer->GetUsedRaceCars()->IsBitSet(lePlayerCarIndex))
         {
             UpdateDebugPrinters();
-            lpIO->mpOutputBuffer->SetRequestHookEnumeration(
-                maStateFlagTail[E_FLAG_TAIL_REQUEST_HOOK_ENUMERATION] != 0);
-            mDebugLog.Print(*reinterpret_cast<DebugPrinter*>(maDebugPrinterMain));
 
-            const CgsSystem::TimerStatus* lpSimTimerStatus =
-                lpIO->mpInputBuffer->GetTimerStatusInterface()->GetSimTimerStatus();
-            if (lpSimTimerStatus->IsRunning())
+            lpIO->mpOutputBuffer->SetRequestHookEnumeration(mbRequestEffectsEnumeration);
+
+            mDebugLog.Print(mDefaultDebugPrinter);
+            if (lpIO->mpInputBuffer->GetTimerStatusInterface()->GetSimTimerStatus()->IsRunning())
             {
-                mDebugLog.Update(lpSimTimerStatus->GetBaseTimeStep());
+                mDebugLog.Update(lpIO->mpInputBuffer->GetTimerStatusInterface()->GetSimTimerStatus()->GetBaseTimeStep());
             }
 
-            // ⭐ @0x8224FD30 -- the pass that dispatches every live behaviour's Update. It is
-            // REAL now (partially: see the body's FLAG list), which is what lets
-            // BehaviourRoadRunner::Update run at all.
-            UpdateCameraBehavioursPostScene(lpIO, liPlayerCarIndex);
+            UpdateCameraBehavioursPostScene(lpIO, lePlayerCarIndex);
+            UpdateMoments(lpIO, lePlayerCarIndex);
+            if (!mbDebugZeroTimestep)
+            {
+                UpdateICE(lpIO, lePlayerCarIndex);
+            }
+            UpdateArbitrator(lpIO, lCamera, lePlayerCarIndex);
 
-            // ⭐ @0x82250268 -- the MOMENT tick (the call at 0x82274348). It builds the frame's
-            // MomentSharedInfo and runs MomentController::UpdateAllMoments, which Updates every allocated
-            // highlight moment (tumbling, hard stop, bystander / passenger sees action, static cam, stunt
-            // ...). It is what gives a crash its highlight camera, and what drops the racing-gameplay
-            // flag the reset-on-track sting rises on. Unconditional, right after the behaviour pass, as on
-            // the console.
-            // UN-GATED 2026-09-24 (FX-DIRECTOR). The call was held back after its first live run AV'd
-            // in BehaviourHelper::Prepare: BehaviourBystanderCam and BehaviourFixedCam were hollow shells
-            // with no vtable (made real in c65dea67 / 22091bb2), the bank's passenger block was zeroed
-            // (8d9b0b73), and the stunt moment sign-extended its take id (b6b8c178). Clean with it on:
-            // scratch/bugtest/runs/fxdirector_moment_tick/20260924_181711 and
-            // scratch/bugtest/runs/fxdirector_stunt_jump/20260924_182507.
-            UpdateMoments(lpIO, liPlayerCarIndex);
-            // ⭐ @0x8227434C..0x8227436C (OWNERLIST 09-27, L5) -- the ICE tick: `lbzx +0x3543C` (DWARF
-            // mbDebugZeroTimestep) ; bne -> skip ; bl UpdateICE. It moves the ICE camera the pause / crash-nav takes show.
-            if (maStateFlagTail[E_FLAG_TAIL_DEBUG_ZERO_TIMESTEP] == 0) UpdateICE(lpIO, liPlayerCarIndex);
+            if (mbUseIceWrapperCamera)
+            {
+                ICE::CameraSpaceHandler lSpace;
+                lSpace.Construct(mAllVehicleData.GetPlayer().mRaceCarState.mTransform,
+                                 mAllVehicleData.GetNearestRaceCarToPlayer(1u).mRaceCarState.mTransform,
+                                 maGameState.mTrafficLightSpace,
+                                 mICESceneSpace,
+                                 mAllVehicleData.GetPlayerImpactSpace(),
+                                 mAllVehicleData.GetPlayerHeadingSpace(),
+                                 mAllVehicleData.GetPlayerLooseHeadingSpace(),
+                                 mAllVehicleData.GetNearestRaceCarToPlayer(1u).mRaceCarState.mTransform,
+                                 &mArbitrator.GetSharedCameras().mGameplayExternal);
+                const ICE::ICETake& lTake = *mICEWrapper.mICEManager.GetCameraTake();
+                KeyAnimController::UpdateCameraFromICE(lTake, lSpace, &lCamera);
+                if (!mICEWrapper.GetEditor().IsShakeEditing())
+                {
+                    lCamera.GetEffects().SetShakeAmplitude(0.0f);
+                }
+            }
 
-            // ⭐ The arbitrator picks and runs the state that owns this frame's camera.
-            UpdateArbitrator(lpIO, lCamera, liPlayerCarIndex);
-
-
-            // ⭐ (2026-09-25, FX-DIRECTOR2 CC-16) @0x82274524..0x82274554 -- THE EVENT-WIN SCREEN EFFECT. The
-            // console runs it on every live frame: it is the join point after the ICE-editor preview block
-            // (gated on +0x12160, dev-only, not reconstructed), before DirectorDevTools::Update. An ICE take
-            // keys POSTFX_HOOK into the frame camera (KeyAnimController::UpdateCameraFromICE ->
-            // CameraEffects::muRequestedPostFxId, camera +0xE4). 578869 is authored in 26 retail takes:
-            // Event_Win2..5, the 21 World_Win_*, Online_End_Win, and Takedown_ICE_Shut's fourth interval.
-            // For those the director asks the EffectInterface (+0x33C90) for the "Event_Win(50)" GUI hook
-            // at 0.75 through the shared helper. That helper drops the camera's own requests (the post-FX id
-            // among them) and re-requests the hook unless it is already live at that blend.
             if (lCamera.GetEffects().muRequestedPostFxId == KU_EVENT_WIN_POSTFX_ID)
             {
-                Camera::EnsureEffectIsPlaying(lCamera, *reinterpret_cast<const EffectInterface*>(maEffectInterface),
-                                              KPC_EVENT_WIN_HOOK, KF_EVENT_WIN_HOOK_BLEND);
+                Camera::EnsureEffectIsPlaying(lCamera, mEffectInterface, KPC_EVENT_WIN_HOOK, KF_EVENT_WIN_HOOK_BLEND);
             }
 
-            // ARTIST 0x822745D0..0x82274628: a change of the camera's producing behaviour
-            // (Camera +0x50) raises NEW_THIS_FRAME before blending/finalising the camera.
-            // dword_82FAAD74 is the process-wide previous behaviour pointer. This also
-            // resets inertia on a new ICE take; otherwise its first lagged frame can blend
-            // against the origin or another shot's stale transform.
-            static const Camera::Behaviour* spPreviousCameraBehaviour = 0;
-            if (lCamera.GetDebugInfoBehaviour() != spPreviousCameraBehaviour &&
-                !lCamera.mState.IsFlagSet(Camera::CameraState::E_FLAG_NEW_THIS_FRAME))
+            if (mbDisableDOF)
             {
-                lCamera.mState.SetFlag(Camera::CameraState::E_FLAG_NEW_THIS_FRAME, true);
+                lCamera.GetDepthOfField().Construct();
             }
-            spPreviousCameraBehaviour = lCamera.GetDebugInfoBehaviour();
 
-            // ⭐ (2026-09-25, FX-DIRECTOR2 CC-14) @0x822749D4..0x82274A24 -- THE GAME-CAMERA BLEND.
-            // An ICE take keys CAMERA_BLEND_AMOUNT into the frame camera (KeyAnimController::
-            // UpdateCameraFromICE stores it * 0.01 as CameraEffects::mfGameCameraBlend, +0xA0 == camera
-            // +0x108). When it is keyed the director eases the frame camera toward the shared chase
-            // camera -- the gameplay-EXTERNAL behaviour's produced camera (sub_82212288(this + 0x166A4),
-            // mArbitrator's SharedCameraContainer +0x04, whichever gameplay camera is selected) -- about
-            // the player car's transform (GetRaceCarInfo() [the frame's car] + 0x1F0, r24 @0x82274640),
-            // through the director's own controller (+0x121B0), which also consumes the blend. That is
-            // how a take such as "Takendown" eases out of and back into the chase camera instead of
-            // cutting. `fcmpu f0, f29(=0.0, flt_82001CC0) ; ble` -- anything not above zero, a NaN
-            // included, takes the reset arm: both interpolaters zeroed (0x82274A08..0x82274A24).
-            if (lCamera.GetEffects().mfGameCameraBlend > KF_GAME_CAMERA_BLEND_OFF)
+            if (mbAlwaysSuperWide)
             {
-                mCameraInterpolationController.Update(
-                    lCamera,
-                    mArbitrator.GetSharedCameras().mGameplayExternal.GetCamera(),
-                    lpIO->mpInputBuffer->GetRaceCarInfo()[liPlayerCarIndex].mRaceCarState.mTransform);
+                lCamera.GetState().SetFlag(Camera::CameraState::E_FLAG_SUPER_WIDE, true);
+            }
+
+            mDirectorDevTools.Update(lpIO->mpInputBuffer, lCamera);
+
+            static const Camera::Behaviour* HACK_lpLastBehaviour = 0;   // ARTIST 0x82FAAD74
+            const bool lbIsNewCameraThisFrame = lCamera.GetDebugInfoBehaviour() != HACK_lpLastBehaviour;
+            if (lbIsNewCameraThisFrame && !lCamera.GetState().IsFlagSet(Camera::CameraState::E_FLAG_NEW_THIS_FRAME))
+            {
+                lCamera.GetState().SetFlag(Camera::CameraState::E_FLAG_NEW_THIS_FRAME, true);
+            }
+            HACK_lpLastBehaviour = lCamera.GetDebugInfoBehaviour();
+
+            const Matrix44Affine& lPlayerCarLocation =
+                lpIO->mpInputBuffer->GetRaceCarInfo()[lePlayerCarIndex].mRaceCarState.mTransform;
+
+            if (!lCamera.GetState().IsFlagSet(Camera::CameraState::E_FLAG_VALID))
+            {
+                lCamera.SetTransform(lPlayerCarLocation);
+                lCamera.ValidateTransformWithDebugInfo();
+            }
+
+            const s32 kiFrameCount =
+                lpIO->mpInputBuffer->GetTimerStatusInterface()->GetGameTimerStatus()->GetFrameCount();
+
+            const f32 kfCameraTripDistance = 100.0f;
+            const f32 lfCameraToLastCameraDistance =
+                rw::math::vpu::Magnitude(lCamera.mTransform.wAxis - mLastCamera.mTransform.wAxis);
+            if (lfCameraToLastCameraDistance > kfCameraTripDistance)
+            {
+                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                {
+                    *CgsDev::Log::gpDebugPrint << kiFrameCount << ": Camera travelled " << lfCameraToLastCameraDistance
+                                                   << " in one frame\n";
+                }
+            }
+
+            const f32 kfCarTripDistance = 100.0f;
+            if (mVehicleTracker.GetPositionJournal().GetSize() >= 2)
+            {
+                const f32 lfCarToCarDistance =
+                    rw::math::vpu::Magnitude(mVehicleTracker.GetPositionJournal()[1] - mVehicleTracker.GetPositionJournal()[0]);
+                if (lfCarToCarDistance > kfCarTripDistance)
+                {
+                    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                    {
+                        *CgsDev::Log::gpDebugPrint << kiFrameCount << ": Car travelled " << lfCarToCarDistance
+                                                       << " in one frame\n";
+                    }
+                }
+
+                const f32 kfMaxDistanceFromPlayer = 450.0f;   // squared at 0x8200CE50
+                if (rw::math::vpu::MagnitudeSquared(mVehicleTracker.GetPositionJournal().GetCurrent() - lCamera.mTransform.wAxis) >
+                    kfMaxDistanceFromPlayer * kfMaxDistanceFromPlayer)
+                {
+                    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                    {
+                        *CgsDev::Log::gpDebugPrint
+                            << kiFrameCount << ": Camera is too far from car: "
+                            << static_cast<f32>(rw::math::vpu::Magnitude(mVehicleTracker.GetPositionJournal().GetCurrent() -
+                                                                         lCamera.mTransform.wAxis));
+                    }
+                }
+            }
+
+            if (lCamera.GetEffects().mfGameCameraBlend > 0.0f)
+            {
+                mCameraInterpolationController.Update(lCamera, mArbitrator.GetSharedCameras().GetGameplayExternal().GetCamera(),
+                                                      lPlayerCarLocation);
             }
             else
             {
                 mCameraInterpolationController.Construct();
             }
 
-            // ⭐ (2026-09-25, FX-DIRECTOR2) @0x82274A28..0x82274A80 -- THE ICE SCENE SPACE FOLLOWS THE
-            // PUBLISHED CAMERA. Unless the frame camera is in a scene-space shot, its transform becomes the
-            // scene space: `ld` camera +0x140, `rlwinm 0,18,18` (flag 13) ; `bne` skip ; four lvx128 /
-            // stvx128 into this + 0x12170. KeyAnimController::UpdateTransformationMatrix raises flag 13 for
-            // a take whose eye or look is authored in eICE_SCENE_SPACE. So such a take is anchored to the
-            // last camera before it (UpdateCameraBehavioursPostScene stages this matrix into the frame's
-            // ICE::CameraSpaceHandler as mSceneToWorld), and the space holds still while the take runs.
-            // 43 of the 549 retail takes author scene space (Race_StartFX, Race_Event_Start, the RaceIntros,
-            // Road_Rage_Start, Stunt_Intro / Loop, the World_Signature_* jump outros, CrashBreaker_lvl1_v3/4,
-            // End_State, Burning_Finish, the CarUnlock_* ...). Without this they all projected through the
-            // zero matrix.
-            if (!lCamera.mState.IsFlagSet(Camera::CameraState::E_FLAG_DONT_UPDATE_SCENESPACE))
+            if (!lCamera.GetState().IsFlagSet(Camera::CameraState::E_FLAG_DONT_UPDATE_SCENESPACE))
             {
                 mICESceneSpace = lCamera.mTransform;
             }
 
-            // ⭐ X360 @0x82274070 pseudocode 602..653 -- THE HOOK-REQUEST HAND-OVER. The camera
-            // the arbitrator just produced carries this frame's post-FX requests (its
-            // CameraEffects: a start name + blend, a stop name, the background request); this
-            // is where they are registered on the director's EffectInterface -- the record
-            // Camera::EnsureEffectIsPlaying compares against next frame (without it every
-            // frame re-requests the same hook and BridgeDirectorToGui restarts it every
-            // frame). A request naming a hook the GUI has not enumerated is dropped by
-            // clearing its presence flag on the camera, so the bridge never posts it.
-            // (v216 == sp+0x128 == lCamera+0x68 == its CameraEffects; v217 == +0xB8 == the
-            // background request; v224/v225 == the two presence flags -- IDA's frame split.)
+            // The wrapper getters are the const pair (BrnCameraEffects.h:178 / :194), the name getters the other (:497 / :524).
+            if (lCamera.GetEffects().mbHasStartHookNameString)
             {
-                EffectInterface* lpEffectInterface =
-                    reinterpret_cast<EffectInterface*>(maEffectInterface);          // this + 212112
-                Camera::CameraEffects& lrEffects = lCamera.GetEffects();
-
-                if (lrEffects.mbHasStartHookNameString)                             // +0xB7
+                const bool lbStartIsSameAsStop =
+                    lCamera.GetEffects().mbHasStopHookNameString &&
+                    static_cast<const Camera::Camera&>(lCamera).GetEffects().GetStartHookNameString() !=
+                        static_cast<const Camera::Camera&>(lCamera).GetEffects().GetStopHookNameString();
+                if (!mEffectInterface.HookExists(lCamera.GetEffects().GetStartHookNameString().mHookNameString))
                 {
-                    // v123: a stop is also requested this frame AND it names a different hook.
-                    const bool lbStartDiffersFromStop =
-                        lrEffects.mbHasStopHookNameString &&
-                        strcmp(lrEffects.GetStartHookNameString().mHookNameString,
-                               lrEffects.GetStopHookNameString().mHookNameString) != 0;
-                    if (lpEffectInterface->HookExists(lrEffects.GetStartHookNameString().mHookNameString))
-                    {
-                        if (!lbStartDiffersFromStop)
-                            lpEffectInterface->RegisterStartingEffectWithName(
-                                lrEffects.GetStartHookNameString(),
-                                lrEffects.GetStartHookNameBlendAmount());
-                    }
-                    else
-                    {
-                        lrEffects.mbHasStartHookNameString = false;                 // v224 = 0
-                    }
+                    lCamera.GetEffects().ClearStartHookNameString();
                 }
-                lrEffects.GetBackgroundEffectRequest().RegisterAndUpdateRequest(lpEffectInterface);
-                if (lrEffects.mbHasStopHookNameString)                              // +0xB8
+                else if (!lbStartIsSameAsStop)
                 {
-                    if (lpEffectInterface->HookExists(lrEffects.GetStopHookNameString().mHookNameString))
-                    {
-                        if (!lrEffects.mbHasStartHookNameString)
-                            lpEffectInterface->RegisterStoppingEffectWithName(
-                                lrEffects.GetStopHookNameString());
-                    }
-                    else
-                    {
-                        lrEffects.mbHasStopHookNameString = false;                  // v225 = 0
-                    }
+                    mEffectInterface.RegisterStartingEffectWithName(
+                        static_cast<const Camera::Camera&>(lCamera).GetEffects().GetStartHookNameString(),
+                        lCamera.GetEffects().GetStartHookNameBlendAmount());
                 }
             }
 
-            // ARTIST 0x82274BB8..0x82274BD4 gives world debug focus priority over screenshots.
+            lCamera.GetEffects().GetBackgroundEffectRequest().RegisterAndUpdateRequest(&mEffectInterface);
+
+            if (lCamera.GetEffects().mbHasStopHookNameString)
+            {
+                if (!mEffectInterface.HookExists(lCamera.GetEffects().GetStopHookNameString().mHookNameString))
+                {
+                    lCamera.GetEffects().ClearStopHookNameString();
+                }
+                else if (!lCamera.GetEffects().mbHasStartHookNameString)
+                {
+                    mEffectInterface.RegisterStoppingEffectWithName(
+                        static_cast<const Camera::Camera&>(lCamera).GetEffects().GetStopHookNameString());
+                }
+            }
+
             if (!lpIO->mpInputBuffer->GetWorldWantsDebugControllerFocus() &&
                 lpIO->mpInputBuffer->GetControll()->mbTakeScreenshot)
             {
                 lCamera.GetEffects().mbRequestingScreenshot = true;
             }
 
-            // X360 0x82274C18..0x82274E40 (Update pseudocode 659..800): Show World Map debug
-            // draws the current/next vehicle positions and, if the map finds one, the nearest safe
-            // position. Preserve each journal read because the original GetCurrent/index and
-            // GetLinearVelocityLastFrame calls each retain their own DataJournal bound asserts.
-            if (maStateFlagTail[E_FLAG_TAIL_SHOW_WORLD_MAP_DEBUG] != 0 &&
-                mVehicleTracker.GetPositionJournal().GetSize() > 1)
+            if (mbForceCutsceneBarsOn)
             {
-                const Vector3 lCurrentPosition = mVehicleTracker.GetPositionJournal()[0];
-                const Vector3 lLastFrameVelocity = mVehicleTracker.GetLinearVelocityLastFrame();
-                Vector3 lSafePosition;
-                const bool lbHasSafePosition = lpIO->mpWorldMap->GetSafePositionNearestPointWithDisplacement(
-                    lCurrentPosition, lLastFrameVelocity, lSafePosition);
-
-                CgsDev::DebugInterface lDebugInterface;
-                CgsDev::DebugRender& lrDebugRender = lDebugInterface.GetRender();
-                if (lbHasSafePosition)
-                {
-                    const Vector3 lPosition = mVehicleTracker.GetPositionJournal()[0];
-                    const Vector3 lVelocity = mVehicleTracker.GetLinearVelocityLastFrame();
-                    Vector3 lPredictedPosition;
-                    __stvx(__vaddfp(__lvx(&lPosition, 0), __lvx(&lVelocity, 0)),
-                            &lPredictedPosition, 0);
-                    lrDebugRender.DrawArrow(lPredictedPosition, lSafePosition, rw::RGBA(0, 255, 0, 255));
-                }
-
-                const Vector3 lPosition = mVehicleTracker.GetPositionJournal()[0];
-                const Vector3 lVelocity = mVehicleTracker.GetLinearVelocityLastFrame();
-                Vector3 lPredictedPosition;
-                __stvx(__vaddfp(__lvx(&lPosition, 0), __lvx(&lVelocity, 0)),
-                        &lPredictedPosition, 0);
-                const Vector3 lCurrentPositionForArrow = mVehicleTracker.GetPositionJournal()[0];
-                lrDebugRender.DrawArrow(lCurrentPositionForArrow, lPredictedPosition,
-                                        lbHasSafePosition ? rw::RGBA(0, 255, 0, 255) : rw::RGBA(255, 0, 0, 255));
+                lCamera.GetEffects().SetShowBlackBars(true);
             }
 
-            // ⚠️ GATE: the rest of the VMX / ICE-editor remainder in MainDirector::Update.
+            if (mbShowWorldMapDebug && mVehicleTracker.GetPositionJournal().GetSize() > 1)
+            {
+                Vector3    lPosition;
+                const bool lbSuccess = lpIO->mpWorldMap->GetSafePositionNearestPointWithDisplacement(
+                    mVehicleTracker.GetPositionJournal()[0], mVehicleTracker.GetLinearVelocityLastFrame(), lPosition);
+
+                CgsDev::DebugInterface lDebug;
+                if (lbSuccess)
+                {
+                    lDebug.GetRender().DrawArrow(
+                        mVehicleTracker.GetPositionJournal()[0] + mVehicleTracker.GetLinearVelocityLastFrame(), lPosition,
+                        rw::RGBA(0, 255, 0, 255));
+                    lDebug.GetRender().DrawArrow(
+                        mVehicleTracker.GetPositionJournal()[0],
+                        mVehicleTracker.GetPositionJournal()[0] + mVehicleTracker.GetLinearVelocityLastFrame(),
+                        rw::RGBA(0, 255, 0, 255));
+                }
+                else
+                {
+                    lDebug.GetRender().DrawArrow(
+                        mVehicleTracker.GetPositionJournal()[0],
+                        mVehicleTracker.GetPositionJournal()[0] + mVehicleTracker.GetLinearVelocityLastFrame(),
+                        rw::RGBA(255, 0, 0, 255));
+                }
+            }
+
+            lCamera.GetEffects().mfRaceEndEffectAmount = mVehicleTracker.GetRaceEndEffectAmount();
+
+            const bool lbProfileUsingExternalCamera =
+                maGameState.mDirectorProfileData.meCameraMode == GameState::E_CAMERA_MODE_THIRD_PERSON;
+            if (lbProfileUsingExternalCamera != mArbitrator.GetSharedCameras().IsUsingGameplayExternal())
+            {
+                maGameState.mDirectorProfileData.meCameraMode = mArbitrator.GetSharedCameras().IsUsingGameplayExternal()
+                                                                    ? GameState::E_CAMERA_MODE_THIRD_PERSON
+                                                                    : GameState::E_CAMERA_MODE_FIRST_PERSON;
+                lpIO->mpOutputBuffer->SetNewProfileData(maGameState.mDirectorProfileData);
+            }
+
+            if (mAllVehicleData.GetPlayer().mRaceCarState.mbCrashing &&
+                lpIO->mpInputBuffer->GetControll()->mbRequestSloMo &&
+                !BrnGameState::GameStateModuleIO::IsShowtimeGameMode(
+                    static_cast<BrnGameState::GameStateModuleIO::EGameModeType>(maGameState.meEventType)))
+            {
+                lCamera.GetEffects().SetUsingSuperSloMo();
+            }
+        }
+        else
+        {
+            lCamera = mLastCamera;
         }
 
-        // ⭐ (2026-09-24, FX-DIRECTOR2) @0x82274F6C..0x82274FE4, right before the finaliser: when the
-        // published camera is a new shot (E_FLAG_NEW_THIS_FRAME, `rlwinm 0,25,25` on camera +0x140) the
-        // crash analyser latches the analysis that shot was chosen against (the inlined SetShotChanged),
-        // then the inlined ShotSelector::Update ticks the use clock and stamps the shot the camera came
-        // from.
-        if (lCamera.mState.IsFlagSet(Camera::CameraState::E_FLAG_NEW_THIS_FRAME))
+        if (lCamera.GetState().IsFlagSet(Camera::CameraState::E_FLAG_NEW_THIS_FRAME))
+        {
             mCrashAnalyser.SetShotChanged();
+        }
+
         mShotSelector.Update(lCamera);
+        mCameraFinaliser.Update(lpIO->mpInputBuffer, &maGameState, lpIO->mpResourceManager, &lCamera);
 
-        // Finalise: camera inertia + shake (the CameraFinaliser owns the InertiaController).
-        mCameraFinaliser.Update(lpIO->mpInputBuffer, &maGameState, lpIO->mpResourceManager,
-                                &lCamera);
-
-
-        // ⭐⭐ X360 lines 836-848 (@0x82275008..0x82275064) -- THE SLOW-MOTION PERMISSION GATE.
-        // ⚠️ THE VALUE IT GUARDS IS NOT A SEPARATE LOCAL: IDA calls it `v220` / `var_40C`, but
-        // var_40C == sp+0x1C4, and the stack camera `v211` is var_510 == sp+0xC0, so
-        // 0xC0 + 0x104 == 0x1C4 -- i.e. var_40C IS lCamera.mEffects.mfSimTimeScale, split out
-        // of the stack object by IDA's frame analysis. (That also explains why the asm has only
-        // two stores to it and no initialiser: the "initialiser" is Camera::Construct.) This is
-        // the reading that makes the tail below the game's slow-motion channel rather than a
-        // read of uninitialised stack.
-        //
-        // `_R30 + 211168` is maGameState + 0x100 == GameState::mbCanUseSlomo (Construct seeds
-        // it to 1, so slomo IS permitted by default). +0x33105 is mbDebugAssertNoIllegalSlomo, the
-        // debug page's "assert if a slomo request survives into a no-slomo frame" toggle; Construct
-        // seeds it to 0, so the assert is off in retail.
         if (!maGameState.mbCanUseSlomo)
         {
-            CGS_ASSERT_AT(!(mbDebugAssertNoIllegalSlomo && lCamera.GetEffects().mfSimTimeScale != 1.0f),
-                       "Trying to use slomo when not allowed", CGS_ARTIST_FILE, 711);
-            lCamera.GetEffects().mfSimTimeScale = 1.0f;
+            CGS_ASSERT_AT(!(mbDebugAssertNoIllegalSlomo && lCamera.GetEffects().GetSimTimeScale() != 1.0f),
+                          "Trying to use slomo when not allowed", CGS_ARTIST_FILE, 711);
+            lCamera.GetEffects().SetSimTimeScale(1.0f);
         }
 
-        // ⭐ X360 line 851 (@0x82275068..0x8227508C) -- THE CAMERA-STATE FRAME ROLL, and the only
-        // write of the published camera's PREVIOUS flag set:
-        //   0x82275074  ori r10, r10, 0x3050 ; this + 0x33050 == mLastCamera.mState.mFlags
-        //   0x82275088  ldx r11, r30, r10    ; read BEFORE the operator= below overwrites it
-        //   0x8227508C  std r11, var_3C8     ; lCamera.mState.mPreviousFlags (sp+0x208)
-        //   0x82275090  bl  Camera::operator=(this + 0x32F10, &lCamera)
-        // So the published camera's previous set is LAST FRAME'S published current set, and every
-        // HasChanged consumer of it (the sound CameraControl stings and mixer snapshots, HUDEffect,
-        // EffectsModule) sees one edge per real change. Without it the previous set was whatever the
-        // arbitrator state's camera carried: the reset-on-track sting re-posted on every gameplay-
-        // camera frame and kept all four FxEffect voices busy, dropping every other FX sting.
-        //
-        // ⭐ X360 lines 850 / 853-866 -- THE POST-FX ID BOOKKEEPING (RESTORED 2026-09-24, crash parity
-        // FX-DIRECTOR; FX-CRASHSND's finding). An ICE camera publishes its take's authored post-FX
-        // hook id in mEffects.muRequestedPostFxId every frame it plays (KeyAnimController), and
-        // BridgeDirectorToGui turns a non-zero id into GUI event 495 (start the PFX by GUID). This
-        // bookkeeping makes that an EDGE: the id travels only on the frame it changes (or on a camera's
-        // first frame), and the director's EffectInterface records it, which is what later lets
-        // Camera::StopCurrentEffect ask for the null effect (0x7BEC6). Without it the PC re-started the
-        // take's post-FX on every frame of the shot and never stopped it.
-        //   0x82275084  lwzx r31, r30, 0x32FF4    ; mLastCamera.mEffects.muRequestedPostFxId -- read
-        //                                         ; BEFORE the operator= below
-        //   0x82275090  bl   Camera::operator=    ; mLastCamera = lCamera (keeps the real id)
-        //   0x82275094  lwz  r10, 0x1A4(r1)       ; lCamera.mEffects.muRequestedPostFxId
-        //   0x82275098  cmplw ; bne -> 0x822750CC ; changed since last frame
-        //   0x822750A0  ld 0x200(r1) ; & 0x40     ; E_FLAG_NEW_THIS_FRAME (bit 6) set -> 0x822750CC
-        //   0x822750C4  stw r28(=0), 0x1A4(r1)    ; neither: publish no id this frame
-        //   0x822750CC  cmplwi r10, 0 ; beq       ; changed / new to 0: nothing to register
-        //   0x822750D4..0x822750E4                ; the inlined EffectInterface::RegisterStartingEffectWithId
-        const u32 luLastRequestedPostFxId = mLastCamera.GetEffects().muRequestedPostFxId;   // 0x82275084
-
+        const u32 luLastRequestedEffect = mLastCamera.GetEffects().muRequestedPostFxId;
         lCamera.GetState().CopyFlagsToPrevious(mLastCamera.GetState());
-
-        // Carry the finalised camera into the next frame.
         mLastCamera = lCamera;
 
-        const u32 luRequestedPostFxId = lCamera.GetEffects().muRequestedPostFxId;          // 0x82275094
-        if (luRequestedPostFxId == luLastRequestedPostFxId &&
+        if (luLastRequestedEffect == lCamera.GetEffects().muRequestedPostFxId &&
             !lCamera.GetState().IsFlagSet(Camera::CameraState::E_FLAG_NEW_THIS_FRAME))
         {
-            lCamera.GetEffects().muRequestedPostFxId = 0;                                   // 0x822750C4
+            lCamera.GetEffects().SetRequestedPostFX(0);
         }
-        else if (luRequestedPostFxId != 0)
+        else if (lCamera.GetEffects().muRequestedPostFxId != 0)
         {
-            reinterpret_cast<EffectInterface*>(maEffectInterface)->RegisterStartingEffectWithId(
-                luRequestedPostFxId);                                                        // 0x822750D4..E4
-
+            mEffectInterface.RegisterStartingEffectWithId(lCamera.GetEffects().muRequestedPostFxId);
         }
 
-        // The debug component's panorama-screenshot pass gets the finished camera.
-        if (mpDebugComponent != 0)
-            mpDebugComponent->UpdatePanoramaScreenshots(&lCamera);
-
-        // Validate (asserts on NaN / unreasonable position), then convert to the graphics
-        // camera and publish BOTH forms into the director output buffer.
+        mpDebugComponent->UpdatePanoramaScreenshots(&lCamera);
         lCamera.ValidateTransformWithDebugInfo();
-
-
         lCamera.CopyToCgsCamera(&mCgsCamera);
 
         lpIO->mpOutputBuffer->SetCgsCamera(mCgsCamera);
         lpIO->mpOutputBuffer->SetCameraOutput(lCamera);
-        // ⭐⭐ X360 lines 871-875 (@0x82275128..0x82275148) -- THE TIME-DILATION PUBLISH, and the
-        // whole reason a camera can slow the game down. It was GATED here with the note "none of
-        // them alters the published camera -- the two publish calls are already done", which is
-        // true and beside the point: this call does not alter the camera, it converts the camera
-        // into the SIM TIMESTEP. Every crash / takedown / close-up / hard-stop camera in the
-        // game writes its request into Camera::mEffects.mfSimTimeScale (Camera::
-        // SetRequestedTimeDilation is a one-line setter on exactly that field), and THIS is the
-        // only place that value leaves the director. While the line was commented out the whole
-        // director side of the game's slow motion was inert -- the requests landed on the camera
-        // and were dropped.
-        //
-        //   0x82275128  lwz  r3, 4(r14)                  ; the director OUTPUT buffer
-        //   0x8227512C  lfs  f31, 0x5D0+var_40C(r1)      ; lCamera.mEffects.mfSimTimeScale
-        //   0x82275130  bl   OutputBuffer::GetTimerRequestInterfac
-        //   0x82275138  addi r3, r3, 8                   ; <- GetSimTimerRequests()
-        //   0x8227513C  lfs  f0, flt_8200CE04            ; 0.005f
-        //   0x82275140  fsubs f13, f31, f0
-        //   0x82275144  fsel  f1, f13, f31, f0           ; (scale - 0.005 >= 0) ? scale : 0.005
-        //   0x82275148  bl   TimerRequests::SetTimestepMultiplier
-        //
-        // `addi r3, r3, 8` is the inlined GetSimTimerRequests(): this is the SIM timer, not the
-        // game timer -- the same +8 ModeManager::FinishCurrentMode and DriveThruManager emit.
-        // The 0.005 is a FLOOR, not a default: a camera may not slow the simulation below 1/200
-        // of real time. It is a genuine clamp with a non-identity value, so it is transcribed
-        // rather than dropped.
-        //
-        // ⚠️ The consumer end is BrnGameModule::UpdateTimers, whose Append/ApplyToTimers half
-        // was gated for the same reason and is live as of the same wave. Landing only one of
-        // the two would still be inert.
-        {
-            const f32 lfRequestedTimeScale = lCamera.GetEffects().mfSimTimeScale;
-            const f32 lfClampedTimeScale   =
-                ((lfRequestedTimeScale - KF_MINIMUM_SIM_TIME_SCALE) >= 0.0f)
-                    ? lfRequestedTimeScale
-                    : KF_MINIMUM_SIM_TIME_SCALE;
 
-            // ✅✅ THE GATE IS GONE (2026-08-28, crash-camera wave). THE PUBLISH IS THE CONSOLE'S,
-            // UNCONDITIONAL, AS THE ASM ABOVE HAS IT. Its own DELETE-WHEN condition -- "an
-            // unauthored TIME_SCALE reads 100, verify with BRN_ICE_TIMESCALE_DIAG" -- is MET
-            // and MEASURED on this build:
-            //     [ice-timescale] raw TIME_SCALE=100.000000 -> mfSimTimeScale=1.000000
-            //     [slomo] simScale=1.000000 gameScale=1.000000 simStep=0.016667 gameStep=0.016667
-            // ONE [slomo] line for a 150 s run that reached DRIVING with 0 asserts -- the probe is
-            // edge-triggered, so one line means the published scale never left 1.0. The same
-            // command on the previous build printed simScale=0.005000 simStep=0.000083, i.e. the
-            // frozen game the gate existed to prevent.
-            //
-            // ⛔ AND BOTH CANDIDATE DIAGNOSES BELOW WERE WRONG -- recorded so nobody re-chases them.
-            // The take's value table being memclear-seeded is CORRECT (the console memclears it
-            // too, ICEDataICETake.cpp:26), and the TIME channel is NOT lost in the asset port.
-            // The zero was OURS: ICEElementDescription::GetDefaultFloat() was written as a raw
-            // union read, `return mDefault.GetFloat();`, so an INTEGER-typed default came back as
-            // its own bits reinterpreted as IEEE-754. TIME_SCALE's DEFAULT = (s32)100 read as
-            // 1.401e-43, and the eICE_UINT round-half-up in ICETake::SetParameter stored 0. The
-            // console's inlined body (@0x82530894, the only call site) branches on mDataType
-            // FIRST and converts with fcfid/frsp. Fixed in ICEDataEnums.hpp with that asm quoted.
-            //
-            // ⭐ THE HISTORY BELOW IS KEPT because the *mechanism* it documents is still the
-            // mechanism: this call is what converts a camera into the sim timestep, and every
-            // crash / takedown / close-up camera reaches the simulation through it.
-            //
-            // MEASURED 2026-08-28, twice, with BRN_SLOMO_DIAG: the frame camera arrives here
-            // carrying mfSimTimeScale == 0.000000 from the moment the junkyard ICE cameras take
-            // over ("[junkyard] LEAVE" / "[ice-prepare] guid 610132"). The probe pins it to the
-            // ARBITRATOR leg -- `camera post-arbitrator mfSimTimeScale=1.000000` while the
-            // roaming camera owns the frame, then 0.000000 one entry later.
-            //
-            // THE PRODUCER OF THE ZERO IS KeyAnimController::UpdateCameraFromICE @0x8221E630
-            // (Shots/ShotControllers/BrnKeyAnimController.cpp):
-            //     lrEffects.mfSimTimeScale = lrTake.GetValueFloat(E_ICE_TIME_SCALE) * 0.01f;
-            // TIME_SCALE is authored as a PERCENTAGE, and this build's take reads 0 for it. Its
-            // own element description says what 0 means (ICEData.cpp:254, element [19]):
-            //     { "TIME_SCALE", "Time Scale", channel 4, eICE_UINT, 7,
-            //       ICEValue((s32)100),   <- DEFAULT
-            //       ICEValue((s32)0),     <- min
-            //       ICEValue((s32)100) }  <- max
-            // The authored DEFAULT is 100 (== real time); the take's value table is seeded to
-            // (s32)0 for every element instead (ICEData.cpp:1665). So an ICE camera whose take
-            // does not author the TIME channel requests 0% of real time -- and 0 is NOT the
-            // identity of a percentage scale. Retail cannot behave this way: with the console's
-            // own 0.005 floor applied it would run the entire junkyard intro at 1/200 speed.
-            //
-            // Publishing it unconditionally therefore does exactly that here -- measured:
-            //     [slomo] simScale=0.005000 gameScale=1.000000 simStep=0.000083
-            // -- a playable build turned into a frozen one, with a green link and green logs.
-            //
-            // ⭐ THE TRANSPORT ITSELF IS PROVEN BY THAT SAME LINE: a value written by a camera
-            // reached CgsSystem::Timer::mfTimeStepMultiplier and changed the simulation timestep by a
-            // factor of 200. What is missing is a correct value, not a path.
-            //
-            // (BRN_DIRECTOR_SLOMO is retired. It gated only this call; nothing else read it.)
-            lpIO->mpOutputBuffer->GetTimerRequestInterfac()
-                ->GetSimTimerRequests()
-                ->SetTimestepMultiplier(lfClampedTimeScale);
-        }
+        const f32 lfTimeScale = rw::math::fpu::Max(lCamera.GetEffects().GetSimTimeScale(), 0.005f /* 0x8200CE04 */);
+        lpIO->mpOutputBuffer->GetTimerRequestInterfac()->GetSimTimerRequests()->SetTimestepMultiplier(lfTimeScale);
 
         UpdateDebugInfo(lCamera);
         DebugDisplayCurrentCamera(lCamera);
-
-        // ⭐ X360 line 878 -- BehaviourManager::PrepareBehaviours(&mBehaviourManager,
-        // lpIO->mpResourceManager). UNCONDITIONAL (outside the live-player-car branch above),
-        // and it runs AFTER the publish, so a behaviour allocated during this frame's
-        // arbitrator pass gets its first Prepare before the next frame reads it.
-        //
-        // This one call is what makes the attract state's poll terminate: NewBehaviour<> raises
-        // the manager's "needs preparing" bit, ArbStateAttractMode::Prepare returns false while
-        // it is set, and THIS is the only thing that clears it (by dispatching the behaviour's
-        // own Prepare). Without it the fly-by state would poll for ever.
         mBehaviourManager.PrepareBehaviours(lpIO->mpResourceManager);
-
-        // ⭐ X360 line 879 -- UpdateAttribSys( lpIO->mpInputBuffer ). REAL as of 2026-08-02,
-        // in the console's own position (immediately after PrepareBehaviours). It is INERT on
-        // this build by design: its only gate is the controller block's
-        // mbGameTalkRefreshRequest byte, which only the live-tuning tool sets. See its body.
         UpdateAttribSys(lpIO->mpInputBuffer);
 
-        // ⭐ THE EVENT-END PUSH, immediately after UpdateAttribSys. One of the four producers of
-        // GameState::mEventState: when either end-of-event request in the flag tail is standing
-        // the journal goes back to ACTIVE and meEventType is cleared to E_MODE_NONE, which is
-        // what takes the arbitrator out of the post-event / race-intro ladders.
-        // FLAG: the second half of the first arm is a byte inside the director OUTPUT
-        //   INTERFACE, an opaque named span in the output buffer with no recovered field
-        //   layout, so it is read at its own documented offset -- the same treatment the span
-        //   gets everywhere else. Its ROLE (it qualifies the first request) is the console's.
-        if ((maStateFlagTail[E_FLAG_TAIL_EVENT_END_REQUEST] != 0 &&
-             lpIO->mpOutputBuffer->GetDirectorOutputIn()[0x0D] != 0) ||
-            maStateFlagTail[E_FLAG_TAIL_EVENT_END_FORCED] != 0)
+        if ((mbDebugTestFinishLines && lpIO->mpOutputBuffer->GetDirectorOutputIn()[0x0D] != 0) ||
+            mbDebugForceEventStateToActive)
         {
             maGameState.mEventState.SetCurrent(GameState::E_EVENT_STATE_ACTIVE);
             maGameState.meEventType = BrnGameState::GameStateModuleIO::E_MODE_NONE;
         }
 
-        // X360 0x8227520C..0x8227528C. Print all 30 flag names through the main printer while
-        // Show Camera state flags is set. PrintActive/PrintInactive preserve the original
-        // per-flag colors and each successful draw advances the same Y cursor.
-        if (maStateFlagTail[E_FLAG_TAIL_SHOW_CAMERA_STATE_FLAGS] != 0)
+        if (mbShowCameraStateFlags)
         {
-            DebugPrinter& lrPrinter = *reinterpret_cast<DebugPrinter*>(maDebugPrinterMain);
-            for (u32 luFlag = 0; luFlag < Camera::CameraState::E_FLAG_COUNT; ++luFlag)
+            for (int liLoop = 0; liLoop < Camera::CameraState::E_FLAG_COUNT; ++liLoop)
             {
-                const Camera::CameraState::EFlag leFlag =
-                    static_cast<Camera::CameraState::EFlag>(luFlag);
-                const char* lpcFlagName = Camera::CameraState::GetDebugFlagName(leFlag);
-                if (lCamera.GetState().IsFlagSet(leFlag))
-                    lrPrinter.PrintActive(lpcFlagName);
+                if (lCamera.GetState().IsFlagSet(static_cast<Camera::CameraState::EFlag>(liLoop)))
+                {
+                    mDefaultDebugPrinter.PrintActive(
+                        Camera::CameraState::GetDebugFlagName(static_cast<Camera::CameraState::EFlag>(liLoop)));
+                }
                 else
-                    lrPrinter.PrintInactive(lpcFlagName);
+                {
+                    mDefaultDebugPrinter.PrintInactive(
+                        Camera::CameraState::GetDebugFlagName(static_cast<Camera::CameraState::EFlag>(liLoop)));
+                }
             }
         }
 
-        // ⭐ THE TAIL'S TWO LATCHES (2026-09-25, FX-DIRECTOR2), the console's last statements
-        // (r28 == 0 from `li r28, 0` @0x82274F64, r27 == 1 from `li r27, 1` @0x82274F68, neither
-        // written again before them):
-        //
-        //   0x82275290..0x822752B0  if (mbDebugSingleTimestep /*+0x3543D*/)
-        //                           { mbDebugSingleTimestep = 0; mbDebugZeroTimestep /*+0x3543C*/ = 1; }
-        //       a debug tweakable pair, both seeded 0 by Construct: inert on retail, landed for order.
-        //
-        //   0x822752B4..0x822752D0  if (mVehicleTracker.mbIsFirstFrameOfCrash /*+0x33C85 = tracker +0x2A5*/)
-        //                               mbForceNextWorldCrashToBeFastTopDown /*+0x35437*/ = 0;
-        //       ⭐⭐ THIS MAKES THE FLAG A ONE-SHOT -- "force the NEXT world crash": Construct seeds it 1
-        //       (0x8225B924) and the first crash after boot consumes it here. It is read in exactly two
-        //       places (a scan of every ARTIST export for +0x35437): VehicleTracker::Update's 4th
-        //       argument (0x8225BCBC -- a wall hard stop classifies HIGH) and UpdateMoments' shared-info
-        //       copy (+0x527 -- MomentHardStop's "fast top-down" A shot). HIGH is what arms
-        //       MomentHardStop's ultra slo-mo (every KU_CRASHES_BEFORE_FORCE_ULTRA_SLOMO-th high-energy
-        //       world crash, dt x 0.005..0.01). Without this clear the PC forced EVERY wall crash HIGH;
-        //       the console forces only the first one after boot.
-        if (maStateFlagTail[E_FLAG_TAIL_DEBUG_SINGLE_TIMESTEP])
+        if (mbDebugSingleTimestep)
         {
-            maStateFlagTail[E_FLAG_TAIL_DEBUG_SINGLE_TIMESTEP] = 0;   // stb r28 @0x822752A8
-            maStateFlagTail[E_FLAG_TAIL_DEBUG_ZERO_TIMESTEP]   = 1;   // stbx r27 @0x822752B0
+            mbDebugSingleTimestep = false;
+            mbDebugZeroTimestep   = true;
         }
-        if (mVehicleTracker.IsFirstFrameOfCrash())                   // lbzx +0x33C85 @0x822752BC
+
+        if (mVehicleTracker.IsFirstFrameOfCrash())
         {
-            maStateFlagTail[E_FLAG_TAIL_FORCE_NEXT_WORLD_CRASH_FAST_TOP_DOWN] = 0;   // stbx r28 @0x822752D0
+            mbForceNextWorldCrashToBeFastTopDown = false;
         }
     }
 
     // ------------------------------------------------------------------------
-    // PostGuiUpdate  @ 0x82236F88   -- PARTIALLY LIVE (the two intro latches), rest still gated
-    //
-    // The post-GUI pass DirectorModule::PostGuiUpdate runs when not replaying. The X360 body
-    // folds this frame's GUI events -- the ones BrnGameModule::BridgeGuiToDirector @0x823CBF70
-    // has just published into the director INPUT buffer -- into the director's GameState, then
-    // runs the effect interface + the "prepare for mode" action:
-    //
-    //     if ( input->GetCarSelectionChangedThisFrame() )     <GameState +211328 = 1>
-    //     if ( input->HasGotCrashNavShownEvent() )            <set the crash-nav shown latch>
-    //     if ( input->HasGotCrashNavHiddenEvent() )           <clear it>
-    //     if ( input->HasGotColourCalibrationShownEvent() )   <set the colour-cal latch>
-    //     if ( input->HasGotColourCalibrationHiddenEvent() )  <clear it>
-    //     if ( input->HasGotShortcutMenuEvent() )
-    //         <GameState shortcut-menu state> = input->GetShortcutMenuState();
-    //     if ( input->GetEndOfCarSelect() && <mode> )         <mode = 5; clear a flag>
-    //     if ( input->HasGotHookEnumeration() )
-    //         EffectInterface::Update( maEffectInterface, *input->GetHookEnumeration(), ... )
-    //     if ( input->GetRankUpThisFrame() )                  <rank latch + new rank>
-    // ⭐  if ( input->GetStartNewProfileIntro() )    mbNewProfileIntroActive = true;
-    // ⭐  if ( input->GetStartGameIntroFlyby()  )    mbGameIntroFlybyActive  = true;
-    // ⭐  if ( input->GetStopGameIntroFlyby()   )  { mbGameIntroFlybyActive  = false;
-    //                                               mbNewProfileIntroActive = false; }
-    //     if ( input->HasNewDirectorProfileData() )           <profile data + a derived bool>
-    //     ... ( the online post-event / 100%-sequence / mode-action tail )
-    //     MainDirector::HandlePrepareForModeAction( this, maModeActionAndDebugBlock, lpIO )
-    //
-    // ⭐ NEARLY ALL OF IT IS LIVE NOW (2026-08-01). Naming maGameState turned the "un-homed
-    // remainder" into ordinary members, so every leg above whose destination is a GameState
-    // field is bodied below -- including the two that FEED the junkyard machine:
-    //     GetCarSelectionChangedThisFrame()  -> mbJunkyardSelectionChangedMessageWaiting
-    //     GetCarSelectTickerClosedThisFrame()-> mbJunkyardCarUnlockTickedClosedThisFrameMessageWaiting
-    // (ProcessInputQueue converts both into their one-frame *receivedThisFrame* bits), and
-    //     GetEndOfCarSelect() && meJunkyardState != E_JY_INACTIVE -> E_JY_WAITING_FOR_AUDIO.
-    // ⚠️ The `<mode>` in the banner's `if ( input->GetEndOfCarSelect() && <mode> ) <mode = 5>`
-    //    line is meJunkyardState, and 5 is E_JY_WAITING_FOR_AUDIO -- CORRECTED, it is not a
-    //    game mode.
-    //
-    // ⚠️ STILL GATED (each names a destination this class cannot honestly reach yet):
-    //   * the hook-enumeration leg -- BrnDirector::EffectInterface has no reconstructed home;
-    //   * HasNewDirectorProfileData's SECOND store, `*(this + 91808) = (data == 1)`, which
-    //     lands inside mArbitrator, not the GameState. (Its FIRST store, into
-    //     DirectorProfileData +0x08, is an opaque sub-object byte-word -- also left alone.)
-    //
-    // PostGuiUpdate runs AFTER Update, so every latch here takes effect on the FOLLOWING
-    // frame. That is the console's own one-frame delay, not a shortfall.
+    // PostGuiUpdate (ARTIST 0x82236F88; PS3 BrnDirectorModule.cpp:951)
     // ------------------------------------------------------------------------
+    // Folds this frame's GUI commands into the game state, one independent test after the other.
     void MainDirector::PostGuiUpdate(const DirectorInputOutput* lpIO)
     {
         const DirectorIO::InputBuffer* lpInput = lpIO->mpInputBuffer;
-        // GUI command 415 -> the junkyard selection-changed handshake's WAITING bit (+0x1A0).
+
         if (lpInput->GetCarSelectionChangedThisFrame())
-            maGameState.mbJunkyardSelectionChangedMessageWaiting = true;
-
-        if (lpInput->HasGotCrashNavShownEvent())
-            maGameState.mbCrashNavShown = true;                       // +0x101
-        if (lpInput->HasGotCrashNavHiddenEvent())
-            maGameState.mbCrashNavShown = false;
-
-        if (lpInput->HasGotColourCalibrationShownEvent())
-            maGameState.mbColourCalibrationShown = true;              // +0x102
-        if (lpInput->HasGotColourCalibrationHiddenEvent())
-            maGameState.mbColourCalibrationShown = false;
-
-        if (lpInput->HasGotShortcutMenuEvent())
-            maGameState.mbShortCutMenuShown = lpInput->GetShortcutMenuState();   // +0x103
-
-        // ⭐ GUI command 192 -- the car-select audio hold. Note the SECOND half of the test:
-        // the console only takes this arm while the junkyard is already active, so an
-        // end-of-car-select that arrives outside the junkyard is ignored, not a state forge.
-        if (lpInput->GetEndOfCarSelect() &&
-            maGameState.meJunkyardState != GameState::E_JY_INACTIVE)
         {
-            maGameState.meJunkyardState        = GameState::E_JY_WAITING_FOR_AUDIO;   // = 5
-            maGameState.mbJunkyardCarModActive = false;
+            maGameState.mbJunkyardSelectionChangedMessageWaiting = true;
         }
 
-        // @0x82236F88 pseudocode 30..40 -- the GUI's hook enumeration (event 501, copied whole
-        // into the input buffer by BridgeGuiToGame) feeds EffectInterface::Update, whose
-        // out-flag is the "enumerate again" request; with no enumeration this frame the
-        // request is simply "the hooks have not arrived yet".
-        if (lpInput->HasGotHookEnumeration())
+        if (lpInput->HasGotCrashNavShownEvent())
         {
-            const BrnGui::GuiPFXHookEnumeration* lpEnumeration =
-                reinterpret_cast<const BrnGui::GuiPFXHookEnumeration*>(lpInput->GetHookEnumeration());
-            bool lbRequestEnumeration = false;
-            reinterpret_cast<EffectInterface*>(maEffectInterface)->Update(
-                lpEnumeration->miHookNameCount, lpEnumeration->mapHookNames, &lbRequestEnumeration);
-            maStateFlagTail[E_FLAG_TAIL_REQUEST_HOOK_ENUMERATION] = lbRequestEnumeration ? 1 : 0;
+            maGameState.mbCrashNavShown = true;
+        }
+        if (lpInput->HasGotCrashNavHiddenEvent())
+        {
+            maGameState.mbCrashNavShown = false;
+        }
+        if (lpInput->HasGotColourCalibrationShownEvent())
+        {
+            maGameState.mbColourCalibrationShown = true;
+        }
+        if (lpInput->HasGotColourCalibrationHiddenEvent())
+        {
+            maGameState.mbColourCalibrationShown = false;
+        }
+        if (lpInput->HasGotShortcutMenuEvent())
+        {
+            maGameState.mbShortCutMenuShown = lpInput->GetShortcutMenuState();
+        }
+
+        if (lpInput->GetEndOfCarSelect())
+        {
+            if (maGameState.meJunkyardState != GameState::E_JY_INACTIVE)
+            {
+                maGameState.meJunkyardState        = GameState::E_JY_WAITING_FOR_AUDIO;
+                maGameState.mbJunkyardCarModActive = false;
+            }
+        }
+
+        if (!lpInput->HasGotHookEnumeration())
+        {
+            mEffectInterface.Update(&mbRequestEffectsEnumeration);
         }
         else
         {
-            maStateFlagTail[E_FLAG_TAIL_REQUEST_HOOK_ENUMERATION] =
-                reinterpret_cast<const EffectInterface*>(maEffectInterface)->HasGotHooks() ? 0 : 1;
+            mEffectInterface.Update(lpInput->GetHookEnumeration()->miHookNameCount,
+                                    lpInput->GetHookEnumeration()->mapHookNames, &mbRequestEffectsEnumeration);
         }
 
-        // GUI command 303 -- the rank-up handshake's WAITING bit + the new rank.
         if (lpInput->GetRankUpThisFrame())
         {
-            maGameState.mbRankUpMessageWaiting = true;                // +0x1AA
-            maGameState.miRankUpNewRank        = lpInput->GetRankUpNewRank();   // +0x1AC
+            maGameState.mbRankUpMessageWaiting = true;
+            maGameState.miRankUpNewRank        = lpInput->GetRankUpNewRank();
         }
 
         if (lpInput->GetStartNewProfileIntro())
-            maGameState.mbNewProfileIntroActive = true;               // +0xD8 (GameState +216)
-
+        {
+            maGameState.mbNewProfileIntroActive = true;
+        }
         if (lpInput->GetStartGameIntroFlyby())
-            maGameState.mbGameIntroFlybyActive = true;                // +0xD9 (GameState +217)
-
+        {
+            maGameState.mbGameIntroFlybyActive = true;
+        }
         if (lpInput->GetStopGameIntroFlyby())
         {
             maGameState.mbGameIntroFlybyActive  = false;
             maGameState.mbNewProfileIntroActive = false;
         }
 
-        // ---- GUI command 475 -- the profile's camera preference. X360 PostGuiUpdate
-        // @0x82236F88 pseudocode 64..68: the payload word lands in
-        // DirectorProfileData::meCameraMode (GameState +0x1F0) and the shared camera container's
-        // mbUseGameplayExternal becomes (payload == 1 == E_CAMERA_MODE_THIRD_PERSON). Landed
-        // 2026-09-18 -- until then the director always started in the external view whatever the
-        // profile said, and only the in-game view toggle (ArbStateRoaming) ever moved the flag.
         if (lpInput->HasNewDirectorProfileData())
         {
-            const s32 liProfileData = lpInput->GetDirectorProfileData();
             maGameState.mDirectorProfileData.meCameraMode =
-                static_cast<GameState::ECameraMode>(liProfileData);                        // +0x1F0
-            mArbitrator.GetSharedCameras().mbUseGameplayExternal  = (liProfileData == 1);  // +0x166A0
+                static_cast<GameState::ECameraMode>(lpInput->GetDirectorProfileData());
+            const bool lbProfileUsingExternalCamera =
+                maGameState.mDirectorProfileData.meCameraMode == GameState::E_CAMERA_MODE_THIRD_PERSON;
+            mArbitrator.GetSharedCameras().mbUseGameplayExternal = lbProfileUsingExternalCamera;
         }
 
-        // ⭐ THE ONLINE POST-EVENT HANDSHAKE, and the fourth producer of the event-state
-        // journal. Entering the post-event arms the latch and clears any stale deferral;
-        // leaving it either REPLAYS the prepare-for-mode action that arrived while the results
-        // were up (the copy HandlePrepareForModeAction parked in maModeActionAndDebugBlock) or,
-        // if none did, simply pushes the event state back to ACTIVE.
-        if (lpInput->GetEnteredOnlinePostEvent())                     // GUI command 290
+        if (lpInput->GetEnteredOnlinePostEvent())
         {
-            maStateFlagTail[E_FLAG_TAIL_IN_ONLINE_POST_EVENT] = 1;
-            maStateFlagTail[E_FLAG_TAIL_MODE_ACTION_DEFERRED] = 0;
+            mbWaitingForOnlinePostEventFinish = true;
+            mbSavedPrepareForModeAction       = false;
         }
-        if (lpInput->GetLeftOnlinePostEvent() &&                      // GUI command 294
-            maStateFlagTail[E_FLAG_TAIL_IN_ONLINE_POST_EVENT] != 0)
+        if (lpInput->GetLeftOnlinePostEvent())
         {
-            const bool lbHadDeferredAction = (maStateFlagTail[E_FLAG_TAIL_MODE_ACTION_DEFERRED] != 0);
-            maStateFlagTail[E_FLAG_TAIL_IN_ONLINE_POST_EVENT] = 0;
-            if (lbHadDeferredAction)
+            if (mbWaitingForOnlinePostEventFinish)
             {
-                HandlePrepareForModeAction(
-                    *reinterpret_cast<const BrnGameState::GameStateModuleIO::PrepareForModeAction*>(maModeActionAndDebugBlock),
-                    lpIO);
-            }
-            else
-            {
-                maGameState.mEventState.SetCurrent(GameState::E_EVENT_STATE_ACTIVE);
+                mbWaitingForOnlinePostEventFinish = false;
+                if (mbSavedPrepareForModeAction)
+                {
+                    HandlePrepareForModeAction(&mSavedPrepareForModeAction, lpIO);
+                }
+                else
+                {
+                    maGameState.mEventState.SetCurrent(GameState::E_EVENT_STATE_ACTIVE);
+                }
             }
         }
 
-        // GUI command 77 -> the car-unlock-ticker handshake's WAITING bit (+0x1A4).
         if (lpInput->GetCarSelectTickerClosedThisFrame())
+        {
             maGameState.mbJunkyardCarUnlockTickedClosedThisFrameMessageWaiting = true;
+        }
 
-        // GUI commands 480 / 479 -- the online race-intro bar/clamp trio.
         if (lpInput->GetFinishedOnlineEventLoading())
         {
-            maGameState.mbOnlineRaceIntroCanUseBars        = true;     // +0x1A9
-            maGameState.mbOnlineCarSelectCanStartRaceIntro = true;     // +0x1A7
+            maGameState.mbOnlineRaceIntroCanUseBars        = true;
+            maGameState.mbOnlineCarSelectCanStartRaceIntro = true;
         }
         if (lpInput->GetStartedOnlineEventLoading())
         {
             maGameState.mbOnlineRaceIntroCanUseBars     = false;
-            maGameState.mbOnlineCarSelectMustClampToCar = true;        // +0x1A8
+            maGameState.mbOnlineCarSelectMustClampToCar = true;
         }
 
-        // GUI commands 469 / 470 -- the 100%-completion sequence latch.
         if (lpInput->GetStarting100PercentSequence())
-            maGameState.mbDoing100PercentSequence = true;              // +0x1B0
+        {
+            maGameState.mbDoing100PercentSequence = true;
+        }
         if (lpInput->GetFinished100PercentSequence())
+        {
             maGameState.mbDoing100PercentSequence = false;
+        }
     }
 }
 
@@ -3634,7 +2726,7 @@ namespace BrnDirector
 // ICEWrapper::GetCamera, which only this tick moves. Without it the PC's pause kept the frozen gameplay
 // camera. MainDirector::Update calls it right after UpdateMoments, inside the live-player-car arm,
 // unless the director's debug zero-timestep byte is up (0x8227434C..0x8227436C:
-// `lbzx this+0x3543C ; bne` -- maStateFlagTail[E_FLAG_TAIL_DEBUG_ZERO_TIMESTEP]).
+// `lbzx this+0x3543C ; bne` -- mbDebugZeroTimestep).
 //
 // The console body, in order:
 //   0x82238FE4  car = (GameState +0x144 meTargetVehicleRefType != 0)
@@ -3662,34 +2754,35 @@ namespace BrnDirector
 
 namespace BrnDirector
 {
-    void MainDirector::UpdateICE(const DirectorInputOutput* lpIO, s32 /*liPlayerCarIndex*/)
+    // ------------------------------------------------------------------------
+    // UpdateICE (ARTIST 0x82238FC0; PS3 BrnDirectorModule.cpp:2326)
+    // ------------------------------------------------------------------------
+    // Ticks the ICE wrapper over the frame's reference spaces, with the target car in place of the player's.
+    void MainDirector::UpdateICE(const DirectorInputOutput* lpIO, EActiveRaceCarIndex /*lePlayerCarIndex*/)
     {
-        const Camera::VehicleInfo& lrTargetCar =
-            (maGameState.meTargetVehicleRefType != VehicleRef::E_PLAYER_CAR)
-                ? mAllVehicleData.GetRaceCar(maGameState.meTargetRaceCarIndex)
-                : mAllVehicleData.GetPlayer();
-        const Matrix44Affine lCarToWorld = lrTargetCar.mRaceCarState.mTransform;
+        ICE::CameraSpaceHandler lSpace;
+        Matrix44Affine          lTargetTransform;
 
-        const Matrix44Affine& lrHeading2ToWorld =
-            mAllVehicleData.GetRaceCar(mAllVehicleData.GetNearestRaceCarIndexToPlayer(1u)).mRaceCarState.mTransform;
-        const Matrix44Affine lLooseHeadingToWorld = mAllVehicleData.GetPlayerLooseHeadingSpace();
-        const Matrix44Affine lHeadingToWorld      = mAllVehicleData.GetPlayerHeadingSpace();
-        const Matrix44Affine lImpactToWorld       = mAllVehicleData.GetPlayerImpactSpace();
-        const Matrix44Affine& lrCar2ToWorld =
-            mAllVehicleData.GetRaceCar(mAllVehicleData.GetNearestRaceCarIndexToPlayer(1u)).mRaceCarState.mTransform;
+        if (maGameState.meTargetVehicleRefType == VehicleRef::E_PLAYER_CAR)
+        {
+            lTargetTransform = mAllVehicleData.GetPlayer().mRaceCarState.mTransform;
+        }
+        else
+        {
+            lTargetTransform = mAllVehicleData.GetRaceCar(maGameState.meTargetRaceCarIndex).mRaceCarState.mTransform;
+        }
 
-        ICE::CameraSpaceHandler lCameraSpaces;
-        lCameraSpaces.Construct(lCarToWorld,
-                                lrCar2ToWorld,
-                                maGameState.mTrafficLightSpace,
-                                mICESceneSpace,
-                                lImpactToWorld,
-                                lHeadingToWorld,
-                                lLooseHeadingToWorld,
-                                lrHeading2ToWorld,
-                                &mArbitrator.GetSharedCameras().mGameplayExternal);
+        lSpace.Construct(lTargetTransform,
+                         mAllVehicleData.GetNearestRaceCarToPlayer(1u).mRaceCarState.mTransform,
+                         maGameState.mTrafficLightSpace,
+                         mICESceneSpace,
+                         mAllVehicleData.GetPlayerImpactSpace(),
+                         mAllVehicleData.GetPlayerHeadingSpace(),
+                         mAllVehicleData.GetPlayerLooseHeadingSpace(),
+                         mAllVehicleData.GetNearestRaceCarToPlayer(1u).mRaceCarState.mTransform,
+                         &mArbitrator.GetSharedCameras().mGameplayExternal);
 
-        mICEWrapper.Update(lpIO->mpInputBuffer->GetTimerStatusInterface(), lCameraSpaces);
+        mICEWrapper.Update(lpIO->mpInputBuffer->GetTimerStatusInterface(), lSpace);
     }
 }
 

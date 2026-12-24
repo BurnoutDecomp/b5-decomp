@@ -152,6 +152,7 @@ namespace BrnDirector
         // (X360 arbitrator +0x44FE / +0x44FF) directly.
         void SetDoRenderMetrics(bool lbDoRenderMetrics) { mbDoRenderMetrics = lbDoRenderMetrics; }
         void SetRenderMetricsArg(u8 luArg)              { muRenderMetricsArg = luArg; }
+        u8   GetRenderMetricsArg() const                { return muRenderMetricsArg; }
 
         // ADDITIVE (BehaviourManager wave): the ATTRACT-MODE request flag -- the single input
         // that moves the outer state machine onto the DJ fly-by path. Update's NORMAL case

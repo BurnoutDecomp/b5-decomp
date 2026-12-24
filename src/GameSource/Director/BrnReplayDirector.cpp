@@ -80,23 +80,22 @@ void ReplayDirector::FillInSharedInfo(Camera::BehaviourSharedInfo& lrSharedInfo,
         lfWorldNoSlomoTimestep = 0.0f;
     }
     BrnDirector::Timestep lTimestep;
-    const BrnDirector::VecFloat lvGameTimestep(lfGameTimestep);
-    const BrnDirector::VecFloat lvWorldTimestep(lfWorldTimestep);
     const BrnDirector::VecFloat lvWorldNoSlomoTimestep(lfWorldNoSlomoTimestep);
+    const BrnDirector::VecFloat lvWorldTimestep(lfWorldTimestep);
+    const BrnDirector::VecFloat lvGameTimestep(lfGameTimestep);
     lTimestep.Set(lvGameTimestep, lvWorldTimestep, lvWorldNoSlomoTimestep, lvGameTimestep.GetFloat(),
                   lvWorldTimestep.GetFloat(), lvWorldNoSlomoTimestep.GetFloat());
 
-    const Matrix44Affine& lrCar2ToWorld =
-        mAllVehicleData.GetRaceCar(mAllVehicleData.GetNearestRaceCarIndexToPlayer(1u)).mRaceCarState.mTransform;
-    mCameraSpaceHandler.Construct(mAllVehicleData.GetPlayer().mRaceCarState.mTransform, lrCar2ToWorld,
+    mCameraSpaceHandler.Construct(mAllVehicleData.GetPlayer().mRaceCarState.mTransform,
+                                  mAllVehicleData.GetNearestRaceCarToPlayer(1u).mRaceCarState.mTransform,
                                   mCameraSceneSpace, mSceneSpace,
                                   mAllVehicleData.GetPlayerImpactSpace(),
                                   mAllVehicleData.GetPlayerHeadingSpace(),
                                   mAllVehicleData.GetPlayerLooseHeadingSpace(),
-                                  mAllVehicleData.GetRaceCar(mAllVehicleData.GetNearestRaceCarIndexToPlayer(1u)).mRaceCarState.mTransform,
+                                  mAllVehicleData.GetNearestRaceCarToPlayer(1u).mRaceCarState.mTransform,
                                   0);
 
-    const DirectorIO::ControllerInfo* lpController = lpIO->mpInputBuffer->GetControllerInfo();
+    const DirectorIO::ControllerInfo* lpController = lpIO->mpInputBuffer->GetControll();
 
     lrSharedInfo.mpEffectInterface         = 0;
     lrSharedInfo.mpDebugLog                = &mDebugLog;
@@ -132,16 +131,16 @@ void ReplayDirector::FillInSharedInfo(Camera::BehaviourSharedInfo& lrSharedInfo,
     lrSharedInfo.mfLastHandbrakeTime       = lpDirectorSerialiserFrame->mfLastHandbrakeTime;
 
     lrPolicyInfo.mpRequestInterface   = lpIO->mpSceneQueryInterface;
-    lrPolicyInfo.mpAllVehicleData     = &mAllVehicleData;
     lrPolicyInfo.mUsedRaceCars        = *lpIO->mpInputBuffer->GetUsedRaceCars();
+    lrPolicyInfo.mpAllVehicleData     = &mAllVehicleData;
     const Camera::VehicleInfo* lpRaceCars2 = lpIO->mpInputBuffer->GetRaceCarInfo();
     lrPolicyInfo.mePlayerCarIndex     = lePlayerCarIndex;
-    lrPolicyInfo.mpRandom             = &mRandom;
     lrPolicyInfo.mpRaceCars           = lpRaceCars2;
     lrPolicyInfo.mpPlayerCar          = &lpRaceCars2[lePlayerCarIndex];
     lrPolicyInfo.mpPlayerCarTransform = &lrPolicyInfo.mpPlayerCar->mRaceCarState.mTransform;
     lrPolicyInfo.mTimestep            = lTimestep;
     lrPolicyInfo.mpDebugPrinter       = &mDebugPrinter;
+    lrPolicyInfo.mpRandom             = &mRandom;
 }
 
 // ----------------------------------------------------------------------------
@@ -277,8 +276,15 @@ void ReplayDirector::Update(const DirectorSerialiserFrame* lpDirectorSerialiserF
             if (lpDirectorSerialiserFrame->mCamera.mState.IsFlagSet(Camera::CameraState::E_FLAG_RACING_GAMEPLAY_CAMERA) &&
                 !lpDirectorSerialiserFrame->mCamera.mState.IsFlagSet(Camera::CameraState::E_FLAG_CRASH_CAMERA))
             {
-                lCamera = (miCameraType != 0) ? mBumperCamera : mExternalCamera;
-                if (lpIO->mpInputBuffer->GetControllerInfo()->IsCycleCameraPressed())
+                if (miCameraType != 0)
+                {
+                    lCamera = mBumperCamera;
+                }
+                else
+                {
+                    lCamera = mExternalCamera;
+                }
+                if (lpIO->mpInputBuffer->GetControll()->IsCycleCameraPressed())
                 {
                     miCameraType = (miCameraType + 1) % 2;
                 }

@@ -232,6 +232,8 @@ public:
     ICE::ICETakeData* GetICETakeData(CgsResource::ID lTakeId);
 
 private:
+    friend class MainDirector;   // reads the manager's camera take (ARTIST 0x822744F8, this + 0xA90)
+
     // +0x00000  The ICE memory manager: the ICE heap (its HeapMalloc base, at offset 0 -- so
     // the console passes the wrapper's own `this` wherever an ICEMemory* is wanted) and the
     // editor's edit heap at +0x520. Prepare constructs both; Destruct tears the base down.

@@ -382,19 +382,18 @@ void DebugComponent::OnActivate()
     RegisterVariable(&mpDirectorModule->GetMainDirector().mbAllowHardStopMoment, "Moment Options", "Allow Hard Stop Moment");
 
     // ---- debug output -------------------------------------------------------------------------
-    // The three printers are the director's named DebugPrinter storage (default, behaviour, moment).
-    RegisterVariable(&reinterpret_cast<DebugPrinter*>(mpDirectorModule->GetMainDirector().maDebugPrinterMain)->mbEnabled,
+    RegisterVariable(&lrMainDirector.mDefaultDebugPrinter.mbEnabled,
                      "Debug Ouput", "Enable Default Debug Output");
-    RegisterVariable(&reinterpret_cast<DebugPrinter*>(mpDirectorModule->GetMainDirector().maDebugPrinterA)->mbEnabled,
+    RegisterVariable(&lrMainDirector.mBehaviourDebugPrinter.mbEnabled,
                      "Debug Ouput", "Enable Behaviour Debug Output");
-    RegisterVariable(&reinterpret_cast<DebugPrinter*>(mpDirectorModule->GetMainDirector().maDebugPrinterB)->mbEnabled,
+    RegisterVariable(&lrMainDirector.mMomentDebugPrinter.mbEnabled,
                      "Debug Ouput", "Enable Moment Debug Output");
     RegisterVariable(&mbShowCameraPos, "Debug Ouput", "Draw camera pos");
-    RegisterVariable(&mpDirectorModule->GetMainDirector().mbShowAllCameraNames, "Debug Ouput", "Show all camera names");
-    RegisterVariable(&mpDirectorModule->GetMainDirector().mbShowDebugCameraNames, "Debug Ouput", "Show debug camera names");
-    RegisterVariable(&mpDirectorModule->GetMainDirector().maStateFlagTail[MainDirector::E_FLAG_TAIL_SHOW_WORLD_MAP_DEBUG],
+    RegisterVariable(&lrMainDirector.mbShowAllCameraNames, "Debug Ouput", "Show all camera names");
+    RegisterVariable(&lrMainDirector.mbShowDebugCameraNames, "Debug Ouput", "Show debug camera names");
+    RegisterVariable(&lrMainDirector.mbShowWorldMapDebug,
                      "Debug Ouput", "Show World Map debug");
-    RegisterVariable(&mpDirectorModule->GetMainDirector().maStateFlagTail[MainDirector::E_FLAG_TAIL_SHOW_CAMERA_STATE_FLAGS],
+    RegisterVariable(&lrMainDirector.mbShowCameraStateFlags,
                      "Debug Ouput", "Show Camera state flags");
     RegisterVariable(&mbShowCrashShotInfo, "Debug Ouput", "Show Shot Selection Info");
     RegisterVariable(&mpDirectorModule->GetMainDirector().GetArbitrator().GetStateContainer().mArbStateCrashing.mbDebugDisplayActive, "Debug Ouput", "Show Crash Info");
@@ -408,25 +407,25 @@ void DebugComponent::OnActivate()
                      "Crash Thresholds", "Min Speed below Max MPH for Fast Crashes");
 
     // ---- misc flags ---------------------------------------------------------------------------
-    RegisterVariable(&mpDirectorModule->GetMainDirector().maStateFlagTail[MainDirector::E_FLAG_TAIL_ALWAYS_SUPER_WIDE],
+    RegisterVariable(&lrMainDirector.mbAlwaysSuperWide,
                      "Misc Flags", "Always anamorphic");
-    RegisterVariable(&mpDirectorModule->GetMainDirector().maStateFlagTail[MainDirector::E_FLAG_TAIL_DISABLE_AFTERTOUCH_CAMERA],
+    RegisterVariable(&lrMainDirector.mbDisableAftertouchCamera,
                      "Misc Flags", "Disable Aftertouch camera");
-    RegisterVariable(&mpDirectorModule->GetMainDirector().maStateFlagTail[MainDirector::E_FLAG_TAIL_FORCE_SLOMO_NOT_ALLOWED],
+    RegisterVariable(&lrMainDirector.mbForceSloMoNotAllowed,
                      "Misc Flags", "Force slomo not allowed");
-    RegisterVariable(&mpDirectorModule->GetMainDirector().mbDebugAssertNoIllegalSlomo, "Misc Flags", "Assert no illegal slomo usage");
-    RegisterVariable(&mpDirectorModule->GetMainDirector().maStateFlagTail[MainDirector::E_FLAG_TAIL_FORCE_CUTSCENE_BARS_ON],
+    RegisterVariable(&lrMainDirector.mbDebugAssertNoIllegalSlomo, "Misc Flags", "Assert no illegal slomo usage");
+    RegisterVariable(&lrMainDirector.mbForceCutsceneBarsOn,
                      "Misc Flags", "Force cutscene bars on");
-    RegisterVariable(&mpDirectorModule->GetMainDirector().GetArbitrator().mbDoAttractMode, "Misc Flags", "Do attract mode");
-    RegisterVariable(&mpDirectorModule->GetMainDirector().maStateFlagTail[MainDirector::E_FLAG_TAIL_FORCE_SUPER_SLOMO_IN_CRASHES],
+    RegisterVariable(&lrArbitrator.mbDoAttractMode, "Misc Flags", "Do attract mode");
+    RegisterVariable(&lrMainDirector.mbForceSuperSloMoInCrashes,
                      "Misc Flags", "Force super slomo in crashes");
-    RegisterVariable(&mpDirectorModule->GetMainDirector().GetArbitrator().GetStateContainer().mArbStateTakedown.mbUseTakedownDebugCam, "Misc Flags", "Use debug takedown camera");
-    RegisterVariable(&mpDirectorModule->GetMainDirector().GetArbitrator().GetStateContainer().mArbStateTakedown.mbAlwaysUseShutdownCam, "Misc Flags", "Always do shutdown TD camera");
-    RegisterVariable(&mpDirectorModule->GetMainDirector().GetArbitrator().GetStateContainer().mArbStateCrashMode.mbAllowCloseup, "Misc flags", "Allow Showtime closeups");
-    RegisterVariable(&mpDirectorModule->GetMainDirector().GetArbitrator().GetStateContainer().mArbStateRoaming.mbPlayRaceEndEffect, "Misc flags", "Play race end effect");
-    RegisterVariable(&mpDirectorModule->GetMainDirector().maStateFlagTail[MainDirector::E_FLAG_TAIL_EVENT_END_REQUEST],
+    RegisterVariable(&lrStates.mArbStateTakedown.mbUseTakedownDebugCam, "Misc Flags", "Use debug takedown camera");
+    RegisterVariable(&lrStates.mArbStateTakedown.mbAlwaysUseShutdownCam, "Misc Flags", "Always do shutdown TD camera");
+    RegisterVariable(&lrStates.mArbStateCrashMode.mbAllowCloseup, "Misc flags", "Allow Showtime closeups");
+    RegisterVariable(&lrStates.mArbStateRoaming.mbPlayRaceEndEffect, "Misc flags", "Play race end effect");
+    RegisterVariable(&lrMainDirector.mbDebugTestFinishLines,
                      "Misc Flags", "Enable finish line testing");
-    RegisterVariable(&mpDirectorModule->GetMainDirector().maStateFlagTail[MainDirector::E_FLAG_TAIL_EVENT_END_FORCED],
+    RegisterVariable(&lrMainDirector.mbDebugForceEventStateToActive,
                      "Misc Flags", "Force event state to active");
 
     // ---- clipping -----------------------------------------------------------------------------
@@ -438,14 +437,14 @@ void DebugComponent::OnActivate()
     SetStep(&Camera::Camera::KF_DEFAULT_FAR_CLIP_DISTANCE, 100.0f);
 
     // ---- page-root toggles --------------------------------------------------------------------
-    RegisterVariable(&mpDirectorModule->GetMainDirector().maStateFlagTail[MainDirector::E_FLAG_TAIL_DEBUG_ZERO_TIMESTEP], "Zero Timestep");
-    RegisterVariable(&mpDirectorModule->GetMainDirector().maStateFlagTail[MainDirector::E_FLAG_TAIL_DEBUG_SINGLE_TIMESTEP],
+    RegisterVariable(&lrMainDirector.mbDebugZeroTimestep, "Zero Timestep");
+    RegisterVariable(&lrMainDirector.mbDebugSingleTimestep,
                      "Single Non-Zero Timestep");
     RegisterVariable(&mpDirectorModule->GetMainDirector().GetArbitrator().GetStateContainer().mArbStateRoaming.mbDisablePictureParadise, "Disable Idle Pic Paradise");
     RegisterVariable(&ArbStateRoaming::KF_IDLE_TIME_BEFORE_PICTURE_PARADISE, "Pic Paradise Delay Secs");
-    RegisterVariable(&mpDirectorModule->GetMainDirector().maStateFlagTail[MainDirector::E_FLAG_TAIL_FORCE_NEXT_WORLD_CRASH_FAST_TOP_DOWN],
+    RegisterVariable(&lrMainDirector.mbForceNextWorldCrashToBeFastTopDown,
                      "Force next crash to fast topdown");
-    RegisterVariable(&mpDirectorModule->GetMainDirector().maStateFlagTail[MainDirector::E_FLAG_TAIL_DISABLE_DOF], "Disable DOF");
+    RegisterVariable(&lrMainDirector.mbDisableDOF, "Disable DOF");
     RegisterFunction(&TakePanorama, this, "", "Take Panorama");
     RegisterVariable(&mpDirectorModule->GetMainDirector().GetArbitrator().mbDoRenderMetrics, "RenderMetricsMode");
 
@@ -473,15 +472,10 @@ void DebugComponent::_AssertLayout()
     CGS_STATIC_ASSERT((offsetof(MainDirector, mbAllowStuntMoment) == offsetof(MainDirector, mbAllowJumpMoment) + 1 &&
                   offsetof(MainDirector, mbAllowHardStopMoment) == offsetof(MainDirector, mbAllowJumpMoment) + 2 &&
                   offsetof(MainDirector, mbShowAllCameraNames) == offsetof(MainDirector, mbAllowJumpMoment) + 3 &&
-                  offsetof(MainDirector, maStateFlagTail) == offsetof(MainDirector, mbAllowJumpMoment) + 4),
-                  "MainDirector: +0x3542C..+0x3542F then the flag tail at +0x35430");
-    CGS_STATIC_ASSERT((sizeof(bool) == 1 && sizeof(((MainDirector*)0)->maStateFlagTail) == 0x20),
-                  "MainDirector: the flag tail is 0x20 one-byte flags");
-    CGS_STATIC_ASSERT((sizeof(DebugPrinter) == 0x24 && offsetof(DebugPrinter, mbEnabled) == 0x20 &&
-                  sizeof(((MainDirector*)0)->maDebugPrinterA) == sizeof(DebugPrinter) &&
-                  sizeof(((MainDirector*)0)->maDebugPrinterB) == sizeof(DebugPrinter) &&
-                  sizeof(((MainDirector*)0)->maDebugPrinterMain) >= sizeof(DebugPrinter)),
-                  "DebugPrinter: 0x24 bytes, mbEnabled at +0x20; each printer span holds one");
+                  offsetof(MainDirector, mbDisableAftertouchCamera) == offsetof(MainDirector, mbAllowJumpMoment) + 4),
+                  "MainDirector: +0x3542C..+0x3542F then mbDisableAftertouchCamera at +0x35430");
+    CGS_STATIC_ASSERT((sizeof(DebugPrinter) == 0x24 && offsetof(DebugPrinter, mbEnabled) == 0x20),
+                  "DebugPrinter: 0x24 bytes, mbEnabled at +0x20");
     CGS_STATIC_ASSERT((offsetof(Camera::BehaviourGameplayExternal, mbEnableBoostEffects) ==
                   offsetof(Camera::BehaviourGameplayExternal, mbEnableDebugRender) + 1),
                   "BehaviourGameplayExternal: +0xB5E / +0xB5F");

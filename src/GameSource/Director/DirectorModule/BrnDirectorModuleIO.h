@@ -304,25 +304,30 @@ bool                                               IsSimPaused() const { return 
         // mbHasGotHookEnumeration @0x7AC1 -- which lands mbRankUpThisFrame on @0x7ABC, the
         // exact byte PostGuiUpdate pairs with the @0x7AB4 rank word, so the run is anchored at
         // both ends.
-        bool GetStartNewProfileIntro() const;    // @0x7ABD  (GUI command 476)
-        bool GetStartGameIntroFlyby() const;     // @0x7ABE  (GUI command 477)
-        bool GetStopGameIntroFlyby() const;      // @0x7ABF  (GUI command 478)
-        bool GetRankUpThisFrame() const;         // @0x7ABC  (GUI command 303)
-        s32  GetRankUpNewRank() const;           // @0x7AB4  (GUI command 303 payload)
+        bool GetStartNewProfileIntro() const { return mbStartNewProfileIntro; }   // @0x7ABD  (GUI command 476)
+        bool GetStartGameIntroFlyby() const { return mbStartGameIntroFlyby; }   // @0x7ABE  (GUI command 477)
+        bool GetStopGameIntroFlyby() const { return mbStopGameIntroFlyby; }   // @0x7ABF  (GUI command 478)
+        bool GetRankUpThisFrame() const { return mbRankUpThisFrame; }   // @0x7ABC  (GUI command 303)
+        s32  GetRankUpNewRank() const            // @0x7AB4  (GUI command 303 payload)
+        {
+            CGS_ASSERT_AT(mbRankUpThisFrame, "mbRankUpThisFrame",
+                          "..\\..\\..\\GameSource\\Director/DirectorModule/BrnDirectorModuleIO.h", 299);   // ARTIST 0x82237110
+            return miRankUpNewRank;
+        }
         // X360-only (no DWARF member): no ARTIST copy and no lock assert -- DirectorModule::
         // PostGuiUpdate reads the word in line (lwz 0x7AB8, 0x82250E6C).
         s32  GetCameraType() const { return miCameraType; }   // @0x7AB8  (GUI command 591; -1 == none)
-        bool GetEndOfCarSelect() const;          // @0x7AC2  (GUI command 192)
-        bool HasNewDirectorProfileData() const;  // @0x7AC9  (GUI command 475)
-        s32  GetDirectorProfileData() const;     // @0x7AA4  (GUI command 475 payload)
-        bool GetCarSelectionChangedThisFrame() const;      // @0x7ACB  (GUI command 415)
-        bool GetCarSelectTickerClosedThisFrame() const;    // @0x7ACC  (GUI command 77)
-        bool GetLeftOnlinePostEvent() const;               // @0x7ACF  (GUI command 294)
-        bool GetEnteredOnlinePostEvent() const;            // @0x7AD0  (GUI command 290)
-        bool GetFinishedOnlineEventLoading() const;        // @0x7AD1  (GUI command 480)
-        bool GetStartedOnlineEventLoading() const;         // @0x7AD2  (GUI command 479)
-        bool GetStarting100PercentSequence() const;        // @0x7AD3  (GUI command 469/470, flag != 0)
-        bool GetFinished100PercentSequence() const;        // @0x7AD4  (GUI command 469/470, flag == 0)
+        bool GetEndOfCarSelect() const { return mbEndOfCarSelect; }   // @0x7AC2  (GUI command 192)
+        bool HasNewDirectorProfileData() const { return mbHasNewDirectorProfileData; }   // @0x7AC9  (GUI command 475)
+        s32  GetDirectorProfileData() const { return miDirectorProfileData; }   // @0x7AA4  (GUI command 475 payload)
+        bool GetCarSelectionChangedThisFrame() const { return mbCarSelectionChangedThisFrame; }   // @0x7ACB  (GUI command 415)
+        bool GetCarSelectTickerClosedThisFrame() const { return mbCarSelectTickerClosedThisFrame; }   // @0x7ACC  (GUI command 77)
+        bool GetLeftOnlinePostEvent() const { return mbLeftOnlinePostEvent; }   // @0x7ACF  (GUI command 294)
+        bool GetEnteredOnlinePostEvent() const { return mbEnteredOnlinePostEvent; }   // @0x7AD0  (GUI command 290)
+        bool GetFinishedOnlineEventLoading() const { return mbFinishedOnlineEventLoading; }   // @0x7AD1  (GUI command 480)
+        bool GetStartedOnlineEventLoading() const { return mbStartedOnlineEventLoading; }   // @0x7AD2  (GUI command 479)
+        bool GetStarting100PercentSequence() const { return mbStarting100PercentSequence; }   // @0x7AD3  (GUI command 469/470, flag != 0)
+        bool GetFinished100PercentSequence() const { return mbFinished100PercentSequence; }   // @0x7AD4  (GUI command 469/470, flag == 0)
 
         // --- mutators: all write-lock-asserted ---
         void AppendContacts(const ContactSpyInterface* lpContacts);

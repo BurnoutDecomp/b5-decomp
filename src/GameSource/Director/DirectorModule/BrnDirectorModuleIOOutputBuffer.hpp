@@ -130,7 +130,13 @@ namespace DirectorIO
         // @0x8224EF70. Same member, same buffer, opposite lock.
         const BrnDirector::Camera::Camera* GetCameraOutput() const;
         // --- the hook-enumeration request byte @0x0750 (write / read lock asserted) ---
-        void SetRequestHookEnumeration(bool lbRequest);
+        // Both header-inline with no lock test (ARTIST MainDirector::Update 0x822742F8 and 0x82274EDC..0x82274EE4).
+        void SetRequestHookEnumeration(bool lbRequest) { mbRequestHookEnumeration = lbRequest; }
+        void SetNewProfileData(const BrnDirector::GameState::DirectorProfileData& lrProfileData)   // DWARF :434
+        {
+            mbNewProfileData = true;
+            mNewProfileData  = lrProfileData;
+        }
         bool GetRequestHookEnumeration() const;
 
     private:
@@ -171,7 +177,7 @@ namespace DirectorIO
         // AttribSysRequestInterface<512>::RegisterVault @0x82256428 on it). Console stride
         // 0x720-0x510 == 528 == 512 + the 16-byte VariableEventQueue header.
         CgsAttribSys::AttribSysIO::AttribSysRequestInterface<512> mVaultRequestInterface;  // @0x0510 (console)
-        u8  mDirectorInterface[0x0724 - 0x0720];                 // @0x0720 (console) 4-byte word
+        BrnDirector::GameState::DirectorProfileData mNewProfileData;   // @0x0720 (console)
         // Construct @0x8225C978..994 clears eleven serialiser pointer slots, exactly
         // the 0x2C-byte console span from +0x724 to +0x750. Pointers widen on x64.
         BrnReplays::ReplayIO::RequestInterface mReplayRequestInterface; // @0x0724 (console)
@@ -179,9 +185,8 @@ namespace DirectorIO
         // @0x82274070 stores its flag-tail latch here (`*(out + 1872) = *(this + 218166)`);
         // the bridge posts GUI event 500 while it is set.
         bool mbRequestHookEnumeration;
-        // @0x0751 (console): the bridge posts GuiEventDirectorSettings (from GetDir()) while
-        // it is set. FLAG: writer not recovered; the name is inferred from that consumer.
-        bool mbDirectorSettingsChanged;
+        // @0x0751 (console): SetNewProfileData raised it; the bridge posts GuiEventDirectorSettings while it is set.
+        bool mbNewProfileData;
 
         // Pin ONLY the console==host-stable facts (before the widening camera).
         static void _AssertLayout();

@@ -80,17 +80,16 @@ namespace BrnDirector
             void Tweaker::AddMapping(const char* lpcName, f32* lpfVariableToTweak, f32 lfScale,
                                      EAxis leAxisToMapTo, EMap leMap)
             {
-                CGS_ASSERT(lpcName != 0, "lpcName != NULL");
+                CGS_ASSERT_AT(lpcName != 0, "lpcName != NULL", CGS_ARTIST_FILE, 145);
                 CGS_ASSERT_AT(lpfVariableToTweak != 0, "lpfVariableToTweak != NULL", CGS_ARTIST_FILE, 146);
-                CGS_ASSERT_AT(leAxisToMapTo < E_AXIS_COUNT, "leAxisToMapTo < E_AXIS_COUNT", CGS_ARTIST_FILE, 172);
-                CGS_ASSERT(leMap < E_MAP_COUNT, "leMap < E_MAP_COUNT");
+                CGS_ASSERT_AT(leAxisToMapTo < E_AXIS_COUNT, "leAxisToMapTo < E_AXIS_COUNT", CGS_ARTIST_FILE, 147);
+                CGS_ASSERT_AT(leMap < E_MAP_COUNT, "leMap < E_MAP_COUNT", CGS_ARTIST_FILE, 148);
 
-                AxisMapping& lrMapping = maAxisMapping[leMap][leAxisToMapTo];
-                lrMapping.lpcName            = lpcName;
-                lrMapping.mpfVariableToTweak = lpfVariableToTweak;
-                lrMapping.mpfScale           = 0;
-                lrMapping.mfScale            = lfScale;
-                lrMapping.mbUsed             = true;
+                maAxisMapping[leMap][leAxisToMapTo].lpcName            = lpcName;
+                maAxisMapping[leMap][leAxisToMapTo].mpfVariableToTweak = lpfVariableToTweak;
+                maAxisMapping[leMap][leAxisToMapTo].mpfScale           = 0;
+                maAxisMapping[leMap][leAxisToMapTo].mfScale            = lfScale;
+                maAxisMapping[leMap][leAxisToMapTo].mbUsed             = true;
             }
 
             // Bind a tunable float to an axis using a LIVE scale source (a pointer the
@@ -130,16 +129,15 @@ namespace BrnDirector
                                                 void* lpUserData, DebugController::EControl leControl,
                                                 EMap leMap)
             {
-                CGS_ASSERT(lpcName != 0, "lpcName != NULL");
+                CGS_ASSERT_AT(lpcName != 0, "lpcName != NULL", CGS_ARTIST_FILE, 194);
                 CGS_ASSERT_AT(lpFunction != 0, "lpFunction != NULL", CGS_ARTIST_FILE, 195);
-                CGS_ASSERT(leControl < DebugController::E_CONTROL_COUNT, "leControl < E_CONTROL_COUNT");
-                CGS_ASSERT(leMap < E_MAP_COUNT, "leMap < E_MAP_COUNT");
+                CGS_ASSERT_AT(leControl < DebugController::E_CONTROL_COUNT, "leControl < E_CONTROL_COUNT", CGS_ARTIST_FILE, 196);
+                CGS_ASSERT_AT(leMap < E_MAP_COUNT, "leMap < E_MAP_COUNT", CGS_ARTIST_FILE, 197);
 
-                ControlFunctionMapping& lrMapping = mJustPressedMapping[leMap][leControl];
-                lrMapping.mpUserData = lpUserData;
-                lrMapping.mbUsed     = true;
-                lrMapping.mpcName    = lpcName;
-                lrMapping.mpFunction = lpFunction;
+                mJustPressedMapping[leMap][leControl].mpcName    = lpcName;
+                mJustPressedMapping[leMap][leControl].mpFunction = lpFunction;
+                mJustPressedMapping[leMap][leControl].mpUserData = lpUserData;
+                mJustPressedMapping[leMap][leControl].mbUsed     = true;
             }
 
             // Drive every used binding from this frame's controller.

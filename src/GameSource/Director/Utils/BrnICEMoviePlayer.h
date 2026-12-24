@@ -410,4 +410,12 @@ public:
 
 } // namespace BrnDirector
 
+namespace CgsContainers
+{
+    // The playlist's constructors (inlined at 0x827E4B44 and all through 0x827E2D18) store only the play order's unset
+    // length: neither pool fills its free queue before ICEMoviePlaylist::Construct 0x8223BE20.
+    template <> inline ObjectPool<BrnDirector::IceMovie, 20, s32>::ObjectPool() {}
+    template <> inline ObjectPool<BrnDirector::ICEMoviePlaylist::DebugMenuRemoveData, 20, s32>::ObjectPool() {}
+}
+
 #endif // GAMESOURCE_DIRECTOR_UTILS_BRN_ICE_MOVIE_PLAYER_H

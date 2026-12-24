@@ -18,7 +18,11 @@
 #include "GameSource/Director/Utils/BrnShotSelector.h"         // BrnDirector::ShotSelector (mShotSelector)
 #include "GameSource/Director/Shots/ShotControllers/BrnCameraInterpolationController.h" // mCameraInterpolationController
 #include "GameSource/Director/BrnCrashAnalyser.h"              // BrnDirector::CrashAnalyser (mCrashAnalyser)
-#include "GameSource/Director/DirectorModule/BrnDirectorModuleDebugPrinter.h" // BrnDirector::DebugLog (mDebugLog)
+#include "GameSource/Director/DirectorModule/BrnDirectorModuleDebugPrinter.h" // BrnDirector::DebugLog / DebugPrinter
+#include "GameSource/Director/Utils/BrnDirectorEffectTrigger.h"   // BrnDirector::EffectInterface (mEffectInterface)
+#include "GameSource/Director/Camera/Utils/BrnCamera2DRotationController.h"        // mRotationController
+#include "GameSource/Director/Camera/Utils/BrnCameraSphericalRotationController.h" // mSphericalRotationController
+#include "GameSource/GameState/BrnGameActions.h"                  // PrepareForModeAction (mSavedPrepareForModeAction)
 
 namespace BrnResource { namespace GameDataIO { class AllocatorList; } }   // DirectorModule::Prepare's 2nd arg (boot audit F-P6-16)
 
@@ -70,7 +74,7 @@ namespace BrnDirector
         // BehaviourManager, the MomentParameterBank and the Arbitrator, seed the camera-shake
         // RNG slots, and Clear the GameState. See the .cpp banner for exactly which steps are
         // real and which remain documented quiet gates.
-        void Construct(const DirectorResourceManager* lpResourceManager, f32 lfTime);
+        void Construct(DirectorResourceManager* lpDirectorResourceManager, f32 lDisplayAspectRatio);
 
         // X360 0x8224FB38. Staged Prepare state machine (the per-stage init the boot loop
         // pumps): tear the collision generator down, register the dev-tools GameTalk handler,
@@ -104,16 +108,6 @@ namespace BrnDirector
         // X360 0x82236F88. Post-GUI update. DOCUMENTED QUIET GATE (see the .cpp).
         void PostGuiUpdate(const DirectorInputOutput* lpIO);
 
-        // The shared "is there a live player car this frame" predicate both Update and
-        // PreSceneQueryUpdate open with (the X360 inlines the same sequence into both).
-        // Returns the EFFECTIVE player-car index, or -1 when there is no live player car --
-        // the X360 keeps that index and threads it into every sub-update, so the de-inlined
-        // helper returns it rather than a bare bool.
-        s32 GetLivePlayerCarIndex(const DirectorInputOutput* lpIO) const;
-        bool IsPlayerCarLive(const DirectorInputOutput* lpIO) const
-        {
-            return GetLivePlayerCarIndex(lpIO) != -1;
-        }
 
         // ---- Update sub-steps ------------------------------------------------------------
 
@@ -123,22 +117,18 @@ namespace BrnDirector
         //
         // Signature recovered from the call site in Update @0x82274070:
         //     UpdateArbitrator( this, lpIO, &lCamera, liPlayerCarIndex )
-        void UpdateArbitrator(const DirectorInputOutput* lpIO, Camera::Camera& lrCameraInOut,
-                              s32 liPlayerCarIndex);
+        void UpdateArbitrator(const DirectorInputOutput* lpIO, Camera::Camera& lCamera,
+                              EActiveRaceCarIndex lePlayerCarIndex);
 
-        // Fill lrSharedInfo with this frame's arbitrator context. De-inlined out of
-        // UpdateArbitrator (the X360 builds it straight onto the stack frame it then passes).
-        void BuildArbStateSharedInfo(const DirectorInputOutput* lpIO, s32 liPlayerCarIndex,
-                                     ArbStateSharedInfo& lrSharedInfo) const;
 
         // X360 0x82238FC0. Advance the embedded ICE wrapper for this frame.
         // DECLARATION-ONLY + FLAG (ICE wrapper Update cone + per-frame reference-space build).
-        void UpdateICE(const DirectorInputOutput* lpIO, s32 liPlayerCarIndex);
+        void UpdateICE(const DirectorInputOutput* lpIO, EActiveRaceCarIndex lePlayerCarIndex);
 
         // X360 0x82250268. Build this frame's MomentSharedInfo and pump the moment controller
         // (MomentController::UpdateAllMoments). BODIED 2026-09-24 (FX-DIRECTOR, the moment tick);
         // Update calls it right after UpdateCameraBehavioursPostScene (0x82274348).
-        void UpdateMoments(const DirectorInputOutput* lpIO, s32 liPlayerCarIndex);
+        void UpdateMoments(const DirectorInputOutput* lpIO, EActiveRaceCarIndex lePlayerCarIndex);
 
         // ⭐ X360 0x8221AFD0. RE-READ the two gameplay cameras' authored attribs for the car
         // whose key the behaviour parameter bank has latched. BODIED 2026-08-02.
@@ -163,24 +153,10 @@ namespace BrnDirector
         // BehaviourManager::PostCollisionUpdateAllBehaviours == vtable slot 3. This build used
         // to have only PostScene, calling the PreScene pass's manager entry -- so slot 3 was
         // never dispatched anywhere. See the .cpp banner.
-        void UpdateCameraBehavioursPreScene(const DirectorInputOutput* lpIO, s32 liArg);
-        void UpdateCameraBehavioursPostScene(const DirectorInputOutput* lpIO, s32 liArg);
+        void UpdateCameraBehavioursPreScene(const DirectorInputOutput* lpIO, EActiveRaceCarIndex lePlayerCarIndex);
+        void UpdateCameraBehavioursPostScene(const DirectorInputOutput* lpIO, EActiveRaceCarIndex lePlayerCarIndex);
 
-        // NOT an X360 function -- the shared prologue of the two passes above (the console
-        // builds the same ~1540-byte BehaviourSharedInfo on its own stack inside each). The
-        // CameraSpaceHandler is the CALLER's stack object on the console too, so it is passed
-        // in by reference rather than returned. The two phases retain their distinct
-        // world-clock gates: current pause state before scene queries, timer status after.
-        void BuildBehaviourSharedInfo(const DirectorInputOutput* lpIO, s32 liPlayerCarIndex,
-                                      Camera::BehaviourSharedInfo& lSharedInfo,
-                                      ICE::CameraSpaceHandler& lCameraSpaces, bool lbPreScene);
 
-        // NOT an X360 function -- the shared prologue of the console's two CollisionPolicySharedInfo
-        // builds (PreScene 0x822557B4..0x82255830, PostScene 0x8224FE18..0x8224FF28). Added
-        // 2026-09-25 (FX-DIRECTOR2, the camera scene-query closure).
-        void BuildCollisionPolicySharedInfo(const DirectorInputOutput* lpIO, s32 liPlayerCarIndex,
-                                            const Camera::BehaviourSharedInfo& lrBehaviourInfo,
-                                            Camera::CollisionPolicySharedInfo& lrPolicyInfo);
 
         // ⭐ X360 0x822372F8. Drain the input buffer's GAME-ACTION QUEUE and apply each action
         // to the GameState snapshot. BODIED (junkyard/car-select arms; see the .cpp banner).
@@ -218,7 +194,7 @@ namespace BrnDirector
         // action record, the frame's DirectorInputOutput -- `mr r4,r30; lwz r5,arg_1C(r1)` at
         // its one queue call site), and every destination it writes is a named GameState member
         // today. A body written against the placeholder would have dropped the record.
-        void HandlePrepareForModeAction(const BrnGameState::GameStateModuleIO::PrepareForModeAction& lrAction,
+        void HandlePrepareForModeAction(const BrnGameState::GameStateModuleIO::PrepareForModeAction* lpPrepareAction,
                                         const DirectorInputOutput* lpIO);
 
         // X360 0x8221A3A8. Compute the traffic-light reference space for the current event: the amber
@@ -410,13 +386,9 @@ namespace BrnDirector
         // +0x32F10  the frame camera the director carries over between frames.
         Camera::Camera mLastCamera;
 
-        // +0x33070 .. +0x330A0  Camera2DRotationController (ArbStateSharedInfo +0x54).
-        //           FLAG: un-homed; named opaque span.
-        u8 maRotationController[0x330A0 - 0x33070];
-
-        // +0x330A0 .. +0x330D0  CameraSphericalRotationController (ArbStateSharedInfo +0x58).
-        //           FLAG: un-homed; named opaque span.
-        u8 maSphericalRotationController[0x330D0 - 0x330A0];
+        // +0x33070 / +0x330A0 (DWARF BrnDirectorModule.h:256 / :257).
+        Camera::Utils::Camera2DRotationController        mRotationController;
+        Camera::Utils::CameraSphericalRotationController mSphericalRotationController;
 
         // +0x330D0 .. +0x33100  the camera debug snapshot (the debug page's HUD reads +0x00..+0x14
         //           and +0x20..+0x28 of it).
@@ -430,22 +402,16 @@ namespace BrnDirector
         //           slomo usage" toggles (Construct seeds 1 / 0). +0x33106..+0x33107 padding.
         bool mbShowDebugCameraNames;
         bool mbDebugAssertNoIllegalSlomo;
-        u8   maPad33106[0x33108 - 0x33106];
 
         // +0x33108 .. +0x33768  BrnDirector::DebugLog (ArbStateSharedInfo +0x08). HOMED 2026-09-24
         //           (FX-DIRECTOR2): the type has lived in BrnDirectorModuleDebugPrinter.h all along;
         //           Construct runs its inlined DebugLog::Construct (0x8225B824..0x8225B87C).
         DebugLog mDebugLog;
 
-        // +0x33768 / +0x3378C / +0x337B0  the three BrnDirector::DebugPrinters Construct
-        //           builds. The THIRD (+0x337B0) is the one ArbStateSharedInfo carries as
-        //           mpDebugPrinter, so the three are named separately rather than as one span.
-        //           DebugPrinter has a typed home in BrnDirectorModuleDebugPrinter.h; these
-        //           spans retain the MainDirector's console member order and are accessed
-        //           through that type by the debug-print and registration paths.
-        u8 maDebugPrinterA[0x3378C - 0x33768];       // +0x33768
-        u8 maDebugPrinterB[0x337B0 - 0x3378C];       // +0x3378C
-        u8 maDebugPrinterMain[0x337E0 - 0x337B0];    // +0x337B0  <- ArbStateSharedInfo +0x04
+        // DWARF BrnDirectorModule.h:277 / :278 / :279.
+        DebugPrinter mBehaviourDebugPrinter;         // +0x33768
+        DebugPrinter mMomentDebugPrinter;            // +0x3378C
+        DebugPrinter mDefaultDebugPrinter;           // +0x337B0
 
         // ⭐⭐ +0x337E0 .. +0x339E0  BrnDirector::GameState (ArbStateSharedInfo +0x24; also the
         //           block CameraFinaliser::Update takes). REAL TYPE since 2026-08-01.
@@ -483,20 +449,15 @@ namespace BrnDirector
         // gate can NEVER pass: the crash camera would run, and the slow motion never would.
         VehicleTracker mVehicleTracker;
 
-        // +0x33C90 .. +0x349D0  BrnDirector::EffectInterface (ArbStateSharedInfo +0x30).
-        //           FLAG: un-homed; named opaque span.
-        u8 maEffectInterface[0x349D0 - 0x33C90];
+        // +0x33C90 (DWARF BrnDirectorModule.h:285).
+        EffectInterface mEffectInterface;
 
         // +0x349D0  the published graphics camera / collision generator (see GetCgsCamera).
         CgsGraphics::Camera mCgsCamera;
 
-        // +0x34B40 .. +0x35420  the "prepare for mode" action block + the debug camera-info
-        //           snapshot scratch. The span is exactly the console's PrepareForModeAction
-        //           record size, which is what it holds: PostGuiUpdate's post-event leg copies
-        //           the action here when it cannot run it immediately, and replays it from here
-        //           when the post-event ends. Over-aligned so the record can be read back as
-        //           its own type. FLAG: the trailing debug scratch has no recovered role.
-        CGS_ALIGN(16) u8 maModeActionAndDebugBlock[0x35420 - 0x34B40];
+        // +0x34B40 .. +0x35420 (DWARF BrnDirectorModule.h:289): the prepare action that arrived during the
+        // online post-event, replayed by PostGuiUpdate when that ends.
+        BrnGameState::GameStateModuleIO::PrepareForModeAction mSavedPrepareForModeAction;
 
         // ⭐ THESE ARE TWO SEPARATE STAGE MACHINES, not a stage + a counter. Corrected
         // 2026-07-29 (fly-by campaign) against the asm; the previous reading had the two words
@@ -531,69 +492,24 @@ namespace BrnDirector
         bool mbAllowHardStopMoment;
         bool mbShowAllCameraNames;
 
-        // +0x35430 .. +0x35450  the director's own flag tail: one bool per EStateFlagTailByte
-        //           below (+0x00..+0x0F; Construct seeds fifteen of them), then storage no
-        //           reconstructed function reads. +0x3543C / +0x3543D are the debug page's "Zero
-        //           Timestep" / "Single Non-Zero Timestep" pair.
-        bool maStateFlagTail[0x35450 - 0x35430];
-
-        // Byte ROLES inside maStateFlagTail that the event-state legs recovered. Indices are
-        // byte offsets from the span's own base (+0x35430), which is how every other consumer
-        // of an opaque span in this tree reaches into one -- the span stays honest storage and
-        // nothing open-codes a raw number at the use site.
-        enum EStateFlagTailByte
-        {
-            // [2026-09-24] The whole tail is DWARF-named (DecFIGS DirectorModule, BrnDirectorModule.h
-            // :302..:324, one bool each from +0x35430): the entries below that had only a recovered
-            // ROLE keep their role names and carry the DWARF name in their comment.
-            // +0x35430 / +0x35432..+0x35435 / +0x35438 / +0x3543B / +0x3543D -- tweakables Construct
-            // seeds 0 (0x8225B914 / 0x8225B91C / 0x8225B94C / 0x8225B954 / 0x8225B96C / 0x8225B93C /
-            // 0x8225B9AC / 0x8225B9DC).
-            E_FLAG_TAIL_DISABLE_AFTERTOUCH_CAMERA = 0x00,   // mbDisableAftertouchCamera
-            E_FLAG_TAIL_ALWAYS_SUPER_WIDE          = 0x02,   // mbAlwaysSuperWide
-            E_FLAG_TAIL_FORCE_SUPER_SLOMO_IN_CRASHES = 0x03, // mbForceSuperSloMoInCrashes
-            E_FLAG_TAIL_SHOW_WORLD_MAP_DEBUG       = 0x04,   // mbShowWorldMapDebug
-            E_FLAG_TAIL_FORCE_CUTSCENE_BARS_ON     = 0x05,   // mbForceCutsceneBarsOn
-            E_FLAG_TAIL_DISABLE_DOF                = 0x08,   // mbDisableDOF
-            E_FLAG_TAIL_SHOW_CAMERA_STATE_FLAGS    = 0x0B,   // mbShowCameraStateFlags
-            E_FLAG_TAIL_DEBUG_SINGLE_TIMESTEP      = 0x0D,   // mbDebugSingleTimestep
-            // +0x35437. DWARF mbForceNextWorldCrashToBeFastTopDown (:313). A ONE-SHOT: Construct seeds
-            // it 1 (0x8225B924), Update's tail clears it on a crash's first frame (0x822752B4..
-            // 0x822752D0); VehicleTracker::Update (4th argument) and UpdateMoments (every moment) read it.
-            E_FLAG_TAIL_FORCE_NEXT_WORLD_CRASH_FAST_TOP_DOWN = 0x07,
-            // +0x35431. DWARF MainDirector::mbForceSloMoNotAllowed: while set, ProcessInputQueue's
-            // tail drops GameState::mbCanUseSlomo every drain (0x8223886C..0x82238888). Construct
-            // clears it (0x8225B930); no other store in the image (a tweakable).
-            E_FLAG_TAIL_FORCE_SLOMO_NOT_ALLOWED  = 0x01,
-            // +0x35436. "Ask the GUI to enumerate its post-FX hooks": PostGuiUpdate
-            // @0x82236F88 writes it (EffectInterface::Update's out-flag when an enumeration
-            // arrived, else !mbGotHooks) and Update @0x82274070 publishes it into the director
-            // output buffer (out + 0x750), where BridgeDirectorToGui @0x823DD5C0 turns it into
-            // GUI event 500.
-            E_FLAG_TAIL_REQUEST_HOOK_ENUMERATION = 0x06,   // DWARF mbRequestEffectsEnumeration
-            // +0x35439. Raised when the GUI reports the player ENTERED the online post-event
-            // screen, cleared when it reports they left. While it is set, a prepare-for-mode
-            // action is deferred instead of run (the stop-mode arm also skips its ACTIVE push
-            // while it is set, so the post-event camera is not cut short).
-            E_FLAG_TAIL_IN_ONLINE_POST_EVENT = 0x09,       // DWARF mbWaitingForOnlinePostEventFinish
-            // +0x3543A. "A prepare-for-mode action arrived during the post-event and was copied
-            // into maModeActionAndDebugBlock." Cleared when the post-event is entered, tested
-            // when it is left: set -> replay the deferred action, clear -> just resume ACTIVE.
-            E_FLAG_TAIL_MODE_ACTION_DEFERRED = 0x0A,       // DWARF mbSavedPrepareForModeAction
-            // +0x3543E / +0x3543F. The two event-END requests Update folds into the ACTIVE
-            // push at the foot of its publish tail. FLAG: recovered only as far as "either of
-            // these ends the event state"; the first is additionally gated on the director
-            // output interface's own byte, the second is unconditional.
-            // +0x3543C. DWARF DirectorModule::mbDebugZeroTimestep (:321): while set, UpdateMoments
-            // hands the moments a zero game timestep (0x822502AC..0x822502BC). Construct seeds 0;
-            // Update's tail raises it when it consumes mbDebugSingleTimestep (0x82275290..0x822752B0).
-            // The arbitrator and behaviour shared infos also carry zero steps while it is set and
-            // Update skips the ICE tick; PreSceneQueryUpdate drops it while mbDebugSingleTimestep
-            // is up, so a frozen director steps one frame per request.
-            E_FLAG_TAIL_DEBUG_ZERO_TIMESTEP  = 0x0C,
-            E_FLAG_TAIL_EVENT_END_REQUEST    = 0x0E,       // DWARF mbDebugTestFinishLines
-            E_FLAG_TAIL_EVENT_END_FORCED     = 0x0F,       // DWARF mbDebugForceEventStateToActive
-        };
+        // +0x35430 .. +0x3543F (DWARF BrnDirectorModule.h:302..:324).
+        bool mbDisableAftertouchCamera;              // +0x35430  :302
+        bool mbForceSloMoNotAllowed;                 // +0x35431  :304
+        bool mbAlwaysSuperWide;                      // +0x35432  :306
+        bool mbForceSuperSloMoInCrashes;             // +0x35433  :308
+        bool mbShowWorldMapDebug;                    // +0x35434  :309
+        bool mbForceCutsceneBarsOn;                  // +0x35435  :310
+        bool mbRequestEffectsEnumeration;            // +0x35436  :311
+        bool mbForceNextWorldCrashToBeFastTopDown;   // +0x35437  :313
+        bool mbDisableDOF;                           // +0x35438  :314
+        bool mbWaitingForOnlinePostEventFinish;      // +0x35439  :316
+        bool mbSavedPrepareForModeAction;            // +0x3543A  :317
+        bool mbShowCameraStateFlags;                 // +0x3543B  :320
+        bool mbDebugZeroTimestep;                    // +0x3543C  :321
+        bool mbDebugSingleTimestep;                  // +0x3543D  :322
+        bool mbDebugTestFinishLines;                 // +0x3543E  :323
+        bool mbDebugForceEventStateToActive;         // +0x3543F  :324
+        u8   maPad35440[0x10];                       // +0x35440  storage no reconstructed function reads
     };
 }
 

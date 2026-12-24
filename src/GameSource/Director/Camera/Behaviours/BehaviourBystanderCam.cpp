@@ -69,8 +69,6 @@ namespace
     // camera +0x140, 0x82243FD8) -- CameraState::E_FLAG_VALID, the same bit every live behaviour raises.
 
     // ---- SetupTweaker ----
-    const f32 KF_TWEAK_TRANSLATION_SPEED              = 0.05f;   // lfTranslationSpeed (cpp:414) flt_820047C8
-    const f32 KF_TWEAK_TRANSLATION_SPEED_X            = -0.05f;  // the "Rig X" scale, folded   flt_82004E3C
 }
 
 // ----------------------------------------------------------------------------
@@ -312,12 +310,13 @@ void BehaviourBystanderCam::SetupTweaker(Utils::Tweaker& lrTweaker)
 
     CGS_ASSERT_AT(mpParameters != 0, "mpParameters", CGS_ARTIST_FILE, 416);   // cpp:416
 
-    Parameters* lpParams = const_cast<Parameters*>(mpParameters);
-    lrTweaker.AddMapping("Rig X", &lpParams->mfTargetSpaceX, KF_TWEAK_TRANSLATION_SPEED_X,
+    const f32   lfTranslationSpeed = 0.05f;   // 0x820047C8 (-0.05 for "Rig X", 0x82004E3C)
+    Parameters* lpParams           = const_cast<Parameters*>(mpParameters);
+    lrTweaker.AddMapping("Rig X", &lpParams->mfTargetSpaceX, -lfTranslationSpeed,
                          Utils::Tweaker::E_AXIS_LEFT_STICK_X, Utils::Tweaker::E_MAP_NORMAL);
-    lrTweaker.AddMapping("Rig Y", &lpParams->mfTargetSpaceY, KF_TWEAK_TRANSLATION_SPEED,
+    lrTweaker.AddMapping("Rig Y", &lpParams->mfTargetSpaceY, lfTranslationSpeed,
                          Utils::Tweaker::E_AXIS_LOWER_TRIGGERS, Utils::Tweaker::E_MAP_NORMAL);
-    lrTweaker.AddMapping("Rig Z", &lpParams->mfTargetSpaceZ, KF_TWEAK_TRANSLATION_SPEED,
+    lrTweaker.AddMapping("Rig Z", &lpParams->mfTargetSpaceZ, lfTranslationSpeed,
                          Utils::Tweaker::E_AXIS_LEFT_STICK_Y, Utils::Tweaker::E_MAP_NORMAL);
 }
 
