@@ -237,8 +237,6 @@ void AptAnimationTarget::ProcessAptInput(unsigned int nPackedInput, int bFirstTh
 
 // ProcessInputs @0x82B01FD0 -- drain the queued-input ring this frame: dispatch each
 // packed event (the first event of the frame flagged), then reset the fill counter.
-#if defined(_XBOX) && defined(_MSC_VER)
-#endif
 void AptAnimationTarget::ProcessInputs()
 {
     int nIndex = 0;   // v2/r30: 0-based event ordinal (drives the "first this frame" flag)
@@ -255,8 +253,6 @@ void AptAnimationTarget::ProcessInputs()
     mnQueuedInputsCount = 0;
 }
 
-#if defined(_XBOX) && defined(_MSC_VER)
-#endif
 
 // ===========================================================================
 //  The timer / listener / GC / queue machinery (ctor/dtor + per-frame drains +
@@ -333,8 +329,6 @@ void AptValueSet<T>::add(T pValue)
 // linear-scan the slots (bound = capacity) for pValue; on a hit decrement the count,
 // Release the slot's value and null the slot. True iff one was removed.
 // ---------------------------------------------------------------------------
-#if defined(_XBOX) && defined(_MSC_VER)
-#endif
 
 template <class T>
 static inline int RemoveValueFromSet(AptValueSet<T>* pSet, T pValue)
@@ -368,8 +362,6 @@ int AptValueSet<AptCIH*>::remove(AptCIH* pValue)
     return RemoveValueFromSet(this, pValue);
 }
 
-#if defined(_XBOX) && defined(_MSC_VER)
-#endif
 
 template void AptValueSet<AptValue*>::add(AptValue*);
 template void AptValueSet<AptCIH*>::add(AptCIH*);
@@ -384,8 +376,6 @@ template void AptValueSet<AptCIH*>::add(AptCIH*);
 // ARTIST 0x82AEE418 uses the director's shared removal list and static cleanup.
 // ---------------------------------------------------------------------------
 // ARTIST records the in-removal-list flag at 0x82AEE42C.
-#if defined(_XBOX) && defined(_MSC_VER)
-#endif
 void AptAnimationTarget::AddToRemList(AptCIH* pItem)
 {
     if (pItem->GetInRemList())                        // ARTIST lwz 0xC(r30); extrwi 1,5
@@ -409,8 +399,6 @@ void AptAnimationTarget::AddToRemList(AptCIH* pItem)
     if (liSlot == snDelayedReleaseListSize)
         ++snDelayedReleaseListSize;                   // appended past the fill run
 }
-#if defined(_XBOX) && defined(_MSC_VER)
-#endif
 
 void ReplaceReferences(AptValue* pOld, AptValue* pNew, AptValue** ppTable, int nCount);   // @0x82AE4DF0 (AptLinker.cpp)
 
@@ -596,8 +584,6 @@ void AptAnimationTarget::RemoveTimerFunctions(AptCIH* pContext)
 //   frame), then clear the table. Operates entirely on the module statics.
 // ---------------------------------------------------------------------------
 // ARTIST records the sprite or custom-control predicate at 0x82B0C940.
-#if defined(_XBOX) && defined(_MSC_VER)
-#endif
 void AptAnimationTarget::TickNewInsts()
 {
     // Tick and Release can change the table. ARTIST reloads it at 0x82B0C958 and 0x82B0C97C.
@@ -619,8 +605,6 @@ void AptAnimationTarget::TickNewInsts()
     }
     snNewInstSize = 0;
 }
-#if defined(_XBOX) && defined(_MSC_VER)
-#endif
 
 // ---------------------------------------------------------------------------
 // CleanRemList @ 0x82AEAB08

@@ -16,8 +16,6 @@
 // ===========================================================================
 
 // XDK size optimization matches ARTIST at 0x82AF4F30.
-#if defined(_XBOX) && defined(_MSC_VER)
-#endif
 
 #include "SDKs/EATech/include/Apt/AptValueFactory.h"
 

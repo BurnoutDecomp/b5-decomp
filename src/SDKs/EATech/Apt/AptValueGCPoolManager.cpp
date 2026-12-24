@@ -86,8 +86,6 @@ AptValueGC_PoolManager::AptValueGC_PoolManager(size_t mainPoolSizeBytes,
 // scan the original 38-entry value-size table for pool limits.
 // ---------------------------------------------------------------------------
 // The XDK size path reproduces the compact min/max scan at 0x82ADB7E0.
-#if defined(_XBOX) && defined(_MSC_VER)
-#endif
 void AptValueGC_PoolManager::StaticInitialize()
 {
     gAptValueGCStoreSizeFlag = 0;
@@ -108,8 +106,6 @@ void AptValueGC_PoolManager::StaticInitialize()
     gAptValueGCMinItemSize = (uint8_t)nMin;
 }
 
-#if defined(_XBOX) && defined(_MSC_VER)
-#endif
 
 // ---------------------------------------------------------------------------
 // DeallocateAptValueGC @ 0x82AE57D8
@@ -117,8 +113,6 @@ void AptValueGC_PoolManager::StaticInitialize()
 // r31 = pItem. DOGMA Deallocate; on success clear the MemItem allocated flag.
 // ---------------------------------------------------------------------------
 // ARTIST 0x82AE57F0 uses a record-form test of the native free result.
-#if defined(_XBOX) && defined(_MSC_VER)
-#endif
 void AptValueGC_PoolManager::DeallocateAptValueGC(void* pItem, size_t nAllocatedSize)
 {
     if (Deallocate(pItem, nAllocatedSize))
@@ -127,8 +121,6 @@ void AptValueGC_PoolManager::DeallocateAptValueGC(void* pItem, size_t nAllocated
     }
 }
 
-#if defined(_XBOX) && defined(_MSC_VER)
-#endif
 
 // ---------------------------------------------------------------------------
 // GetFirstAptValue @ 0x82AE0DF8
@@ -140,8 +132,6 @@ void AptValueGC_PoolManager::DeallocateAptValueGC(void* pItem, size_t nAllocated
 // pool's used range. Returns null when no live item exists.
 // ---------------------------------------------------------------------------
 // The native size path emits the original inline item checks at 0x82AE0DF8.
-#if defined(_XBOX) && defined(_MSC_VER)
-#endif
 AptValue* AptValueGC_PoolManager::GetFirstAptValue()
 {
     DOGMA_MemPool* pPool = mpFirstPool;
@@ -162,8 +152,6 @@ AptValue* AptValueGC_PoolManager::GetFirstAptValue()
     return 0;
 }
 
-#if defined(_XBOX) && defined(_MSC_VER)
-#endif
 
 // ---------------------------------------------------------------------------
 // GetNextAptValue @ 0x82AE0BE0

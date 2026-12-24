@@ -1,8 +1,6 @@
 // ActionScript binary numeric opcodes.
 
 // Retain the original out-of-line pop boundary and shared epilogue.
-#if defined(_XBOX) && defined(_MSC_VER)
-#endif
 
 #include "SDKs/EATech/include/Apt/AptActionInterpreter.h"
 #include "SDKs/EATech/include/Apt/AptValue/AptInteger.h"

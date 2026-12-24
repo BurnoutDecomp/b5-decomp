@@ -65,8 +65,6 @@ void AptActionInterpreter::_FunctionAptActionThrow(AptActionInterpreter* pInterp
 // AptString that replaces the top.
 // ---------------------------------------------------------------------------
 // ARTIST records the string-defined test at 0x82AFAD38 before branching.
-#if defined(_XBOX) && defined(_MSC_VER)
-#endif
 void AptActionInterpreter::_FunctionAptActionToString(AptActionInterpreter* pInterp,
                                                       LocalContextT* /*pContext*/)
 {
@@ -79,8 +77,6 @@ void AptActionInterpreter::_FunctionAptActionToString(AptActionInterpreter* pInt
         pInterp->stackPush(pStr);
     }
 }
-#if defined(_XBOX) && defined(_MSC_VER)
-#endif
 
 // ===========================================================================
 // Call / member / function-definition fused opcodes -- the "do a call, then a
@@ -298,8 +294,6 @@ namespace
     };
 }
 
-#if defined(_XBOX) && defined(_MSC_VER)
-#endif
 
 void AptActionInterpreter::_FunctionAptActionTry(AptActionInterpreter* pInterp,
                                                  LocalContextT* pContext)

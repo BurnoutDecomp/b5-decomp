@@ -5,8 +5,6 @@
 // ===========================================================================
 
 // XDK size optimization matches ARTIST at 0x82AE5EE0.
-#if defined(_XBOX) && defined(_MSC_VER)
-#endif
 
 #include "SDKs/EATech/include/Apt/AptValue/AptFloat.h"
 #include "eathread/eathread_atomic.h"   // _InterlockedExchange (the free-list spin lock)

@@ -177,8 +177,6 @@ void AptActionInterpreter::_FunctionAptActionStrictEquals(AptActionInterpreter* 
     pInterp->stackPopAndPush(2, AptBoolean::Create(bEqual));
 }
 
-#if defined(_XBOX) && defined(_MSC_VER)
-#endif
 
 void AptActionInterpreter::_FunctionAptActionEquals(AptActionInterpreter* pInterp, LocalContextT*)
 {
@@ -234,8 +232,6 @@ void AptActionInterpreter::_FunctionAptActionLessThan(AptActionInterpreter* pInt
     pInterp->stackPush(pResult);
 }
 
-#if defined(_XBOX) && defined(_MSC_VER)
-#endif
 
 // ---------------------------------------------------------------------------
 // _FunctionAptActionGreater @0x7FCF30 -- under > top (type-aware).

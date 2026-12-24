@@ -60,8 +60,6 @@ void AptActionInterpreter::_FunctionAptActionStringLength(AptActionInterpreter* 
 // (under + top), replacing both with the new string.
 // ---------------------------------------------------------------------------
 // ARTIST 0x82AF9E4C calls the counted pop helper for two operands.
-#if defined(_XBOX) && defined(_MSC_VER)
-#endif
 void AptActionInterpreter::_FunctionAptActionStringAdd(AptActionInterpreter* pInterp,
                                                        LocalContextT* /*pContext*/)
 {
@@ -73,16 +71,12 @@ void AptActionInterpreter::_FunctionAptActionStringAdd(AptActionInterpreter* pIn
     pInterp->stackPop(2);
     pInterp->stackPush(pResult);
 }
-#if defined(_XBOX) && defined(_MSC_VER)
-#endif
 
 // ---------------------------------------------------------------------------
 // Random @0x82AE9BE8 (0x30) -- push AptInteger(AptRand() % top); 0 if the top is
 // undefined. A zero unsigned divisor traps in ARTIST.
 // ---------------------------------------------------------------------------
 // ARTIST 0x82AE9C18 uses the shorter record-form test before the unsigned modulus.
-#if defined(_XBOX) && defined(_MSC_VER)
-#endif
 void AptActionInterpreter::_FunctionAptActionRandom(AptActionInterpreter* pInterp,
                                                     LocalContextT* /*pContext*/)
 {

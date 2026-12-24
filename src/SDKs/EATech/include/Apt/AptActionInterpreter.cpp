@@ -17,8 +17,6 @@
 // ===========================================================================
 
 // XDK size optimization matches ARTIST at 0x82AE3918 and 0x82AD4A98.
-#if defined(_XBOX) && defined(_MSC_VER)
-#endif
 
 #include "SDKs/EATech/include/Apt/AptActionInterpreter.h"
 #include "SDKs/EATech/include/Apt/Apt.h"
@@ -331,8 +329,6 @@ AptValue* AptActionInterpreter::getObject(AptValue* pScope, AptValue* pTarget, c
 // ---------------------------------------------------------------------------
 // ARTIST 82AEA5B8. Values carrying native hashes use the class's prototype.
 // The other values use a raw type comparison, with two defined-type exclusions.
-#if defined(_XBOX) && defined(_MSC_VER)
-#endif
 
 bool AptActionInterpreter::isObjectOfType(AptValue* pObject, AptValue* pClass)
 {
@@ -381,8 +377,6 @@ bool AptActionInterpreter::isObjectOfType(AptValue* pObject, AptValue* pClass)
     return bIsOfType;
 }
 
-#if defined(_XBOX) && defined(_MSC_VER)
-#endif
 
 // ---------------------------------------------------------------------------
 // urlDecode @0x82AEE208 -- parse one "key=value" pair out of pStream (terminated by

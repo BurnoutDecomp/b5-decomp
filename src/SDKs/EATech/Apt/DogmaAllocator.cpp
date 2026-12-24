@@ -197,8 +197,6 @@ void DOGMA_PoolManager::operator delete[](void* p)
 // Size optimization preserves the condition recorded at 0x82ADB86C
 // and consumed by the branch at 0x82ADB8A4.
 // ---------------------------------------------------------------------------
-#if defined(_XBOX) && defined(_MSC_VER)
-#endif
 DOGMA_PoolManager::DOGMA_PoolManager(size_t mainPoolSizeBytes,
     size_t overflowPoolSizeBytes,
     size_t minSizeAllocation,
@@ -236,15 +234,11 @@ DOGMA_PoolManager::DOGMA_PoolManager(size_t mainPoolSizeBytes,
     mpFirstPool->SetupPool(0, mainPoolSizeBytes);
 }
 
-#if defined(_XBOX) && defined(_MSC_VER)
-#endif
 
 // ---------------------------------------------------------------------------
 // Destructor @ 0x82ADB950
 // Size optimization preserves the native outside-allocation loop at 0x82ADB9B8.
 // ---------------------------------------------------------------------------
-#if defined(_XBOX) && defined(_MSC_VER)
-#endif
 DOGMA_PoolManager::~DOGMA_PoolManager()
 {
     // ARTIST reaches this destructor only after both native allocations.
@@ -272,8 +266,6 @@ DOGMA_PoolManager::~DOGMA_PoolManager()
     }
 }
 
-#if defined(_XBOX) && defined(_MSC_VER)
-#endif
 
 // ---------------------------------------------------------------------------
 // Allocate @ 0x82AE1058

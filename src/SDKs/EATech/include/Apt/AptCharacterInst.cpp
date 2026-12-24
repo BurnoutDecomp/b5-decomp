@@ -11,8 +11,6 @@
 // ===========================================================================
 
 // XDK size optimization matches ARTIST at 0x82AE1D50 and 0x82AECDC0.
-#if defined(_XBOX) && defined(_MSC_VER)
-#endif
 
 #include "SDKs/EATech/include/Apt/AptCharacterInst.h"
 #include "SDKs/EATech/include/Apt/AptRenderItem.h"

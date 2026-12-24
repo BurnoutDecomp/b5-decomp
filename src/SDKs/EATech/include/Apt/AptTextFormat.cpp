@@ -31,8 +31,6 @@
 // ===========================================================================
 
 // XDK size optimization matches ARTIST at 0x82AF17A0 and 0x82AF0128.
-#if defined(_XBOX) && defined(_MSC_VER)
-#endif
 
 #include "SDKs/EATech/include/Apt/AptTextFormat.h"
 #include <new>   // placement new (ConstructDefault)

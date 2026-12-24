@@ -12,8 +12,6 @@
 // ===========================================================================
 
 // XDK size optimization matches ARTIST at 0x82AF0E80.
-#if defined(_XBOX) && defined(_MSC_VER)
-#endif
 
 #include "SDKs/EATech/include/Apt/AptPrototype.h"
 #include "SDKs/EATech/include/Apt/AptValue/AptValue.h"   // AptValue (AddRef/Release, sReferenceRegistrationCb)
@@ -78,8 +76,6 @@ AptPrototype::AptPrototype()
 AptPrototype::~AptPrototype()
 {
 }
-#if defined(_XBOX) && defined(_MSC_VER)
-#endif
 
 // ---------------------------------------------------------------------------
 // SetSuperConstructor @ 0x82AD6418

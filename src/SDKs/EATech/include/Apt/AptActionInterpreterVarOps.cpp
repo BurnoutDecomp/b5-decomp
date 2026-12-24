@@ -70,8 +70,6 @@ const EAStringC* AptValue::Get_ToString(AptValue* pValue, EAStringC* pScratch)
 // stack as the result), matching the console's early return.
 // ---------------------------------------------------------------------------
 // ARTIST uses the record-form Boolean test at 0x82B038D4.
-#if defined(_XBOX) && defined(_MSC_VER)
-#endif
 
 void AptActionInterpreter::_FunctionAptActionGetVariable(AptActionInterpreter* pInterp,
                                                          LocalContextT* pContext)
@@ -90,8 +88,6 @@ void AptActionInterpreter::_FunctionAptActionGetVariable(AptActionInterpreter* p
 }
 
 // ---------------------------------------------------------------------------
-#if defined(_XBOX) && defined(_MSC_VER)
-#endif
 
 // _FunctionAptActionSetVariable @0x82B03970 -- opcode 0x1D, AS `name = value`.
 // The stack holds [name, value] (value on top); coerce the name and store the
@@ -99,8 +95,6 @@ void AptActionInterpreter::_FunctionAptActionGetVariable(AptActionInterpreter* p
 // stack, drain the deferred-release vector (GC housekeeping).
 // ---------------------------------------------------------------------------
 // ARTIST 0x82B039E4 calls the counted pop helper for two operands.
-#if defined(_XBOX) && defined(_MSC_VER)
-#endif
 void AptActionInterpreter::_FunctionAptActionSetVariable(AptActionInterpreter* pInterp,
                                                          LocalContextT* pContext)
 {
@@ -118,5 +112,3 @@ void AptActionInterpreter::_FunctionAptActionSetVariable(AptActionInterpreter* p
     if (gpValuesToRelease->GetNumValues() != 0 && pInterp->mOperandStack.mnTop == 0)
         gpValuesToRelease->ReleaseValues();
 }
-#if defined(_XBOX) && defined(_MSC_VER)
-#endif

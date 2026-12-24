@@ -47,8 +47,6 @@
 extern const EAStringC& gAptObjectClassName;   // &dword_8324E650
 
 // ARTIST 0x82AF41B8. Link the subclass prototype to its superclass.
-#if defined(_XBOX) && defined(_MSC_VER)
-#endif
 
 void AptActionInterpreter::_FunctionAptActionExtends(AptActionInterpreter* pInterp, LocalContextT*)
 {
@@ -112,8 +110,6 @@ void AptActionInterpreter::_FunctionAptActionImplementsOp(AptActionInterpreter* 
     pInterp->stackPop(nCount + 2);
 }
 
-#if defined(_XBOX) && defined(_MSC_VER)
-#endif
 
 // ---------------------------------------------------------------------------
 // NewObject @0x82B08DE0 (0x40) -- AS `new ClassName(args...)`: coerce the class

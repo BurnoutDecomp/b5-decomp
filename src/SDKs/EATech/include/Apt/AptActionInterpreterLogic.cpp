@@ -1,6 +1,4 @@
 // Native ActionScript logical opcodes.
-#if defined(_XBOX) && defined(_MSC_VER)
-#endif
 
 #include "SDKs/EATech/include/Apt/AptActionInterpreter.h"
 #include "SDKs/EATech/include/Apt/AptValue/AptBoolean.h"

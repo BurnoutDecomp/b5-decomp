@@ -148,8 +148,6 @@ AptValue* AptCIHNativeFunctionHelper::sMethod_getDepth(AptValue* pContext, int /
 // sMethod_stop tail into.)
 // ===========================================================================
 // ARTIST records the sprite predicate at 0x82AE2AF8 before the playback update.
-#if defined(_XBOX) && defined(_MSC_VER)
-#endif
 AptValue* AptCIHNativeFunctionHelper::sMethod_play(AptValue* pContext, int /*nArgCount*/)
 {
     AptCIH* pNode = static_cast<AptCIH*>(pContext);
@@ -157,8 +155,6 @@ AptValue* AptCIHNativeFunctionHelper::sMethod_play(AptValue* pContext, int /*nAr
         pNode->SetIsPlaying(true);
     return gpUndefinedValue;
 }
-#if defined(_XBOX) && defined(_MSC_VER)
-#endif
 
 // ===========================================================================
 // sMethod_stop (PS3 @0x7EE5D4; the X360 creator is @0x82B0E9A8 / off_8324E480 --

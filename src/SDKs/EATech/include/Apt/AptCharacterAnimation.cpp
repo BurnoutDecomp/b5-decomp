@@ -179,8 +179,6 @@ void AptCharacterAnimation::Link(void* /*pData*/, void* /*pDataBlock*/)
 
 // ARTIST Resolve 0x82AFF5E0 relocates the constant table around Fixup.
 // ARTIST writes the nullable offset before Fixup at 0x82AFF608 and again at 0x82AFF630.
-#if defined(_XBOX) && defined(_MSC_VER)
-#endif
 void AptCharacterAnimation::Resolve(void* pBase, AptConstFile* pConstFile, void* pBlock)
 {
     const uintptr_t uBase = reinterpret_cast<uintptr_t>(pConstFile);
@@ -191,8 +189,6 @@ void AptCharacterAnimation::Resolve(void* pBase, AptConstFile* pConstFile, void*
     pConstFile->mnSecondaryOffset = pConstFile->mnSecondaryOffset
         ? pConstFile->mnSecondaryOffset - uBase : 0;
 }
-#if defined(_XBOX) && defined(_MSC_VER)
-#endif
 
 // ARTIST 0x82AFF268: relocate native 32-bit character and import records.
 void AptCharacterAnimation::Fixup(void* pBase, AptConstFile* pConstFile, void* pBlock)

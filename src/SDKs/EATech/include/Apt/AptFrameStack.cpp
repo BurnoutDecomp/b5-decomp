@@ -16,8 +16,6 @@
 // ===========================================================================
 
 // XDK size optimization matches ARTIST at 0x82AF02A0 and 0x82AF5258.
-#if defined(_XBOX) && defined(_MSC_VER)
-#endif
 
 #include "SDKs/EATech/include/Apt/AptFrameStack.h"
 #include "SDKs/EATech/include/Apt/AptValue/AptValue.h"        // AddRef/Release (scope ref)
@@ -84,8 +82,6 @@ AptFrameStack::AptFrameStack(AptFrameStack* pEnclosingScope, int nHashSize)
 AptFrameStack::~AptFrameStack()
 {
 }
-#if defined(_XBOX) && defined(_MSC_VER)
-#endif
 
 // ---------------------------------------------------------------------------
 // DestroyGCPointers @0x82AF0438 -- release the enclosing-scope reference, then

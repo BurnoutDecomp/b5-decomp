@@ -35,8 +35,6 @@ extern int gnAptSwfVersion;
 // ---------------------------------------------------------------------------
 // StringEquals @0x82AE9898 (0x13) -- push AptBoolean(toString(top) == toString(under)).
 // ---------------------------------------------------------------------------
-#if defined(_XBOX) && defined(_MSC_VER)
-#endif
 
 void AptActionInterpreter::_FunctionAptActionStringEquals(AptActionInterpreter* pInterp, LocalContextT*)
 {
@@ -74,8 +72,6 @@ void AptActionInterpreter::_FunctionAptActionStringEquals(AptActionInterpreter* 
     pInterp->stackPush(pResult);
 }
 
-#if defined(_XBOX) && defined(_MSC_VER)
-#endif
 
 // ---------------------------------------------------------------------------
 // Add2 @0x82AF9E88 (0x47) -- ECMA `+`: concat if either operand is a string, else

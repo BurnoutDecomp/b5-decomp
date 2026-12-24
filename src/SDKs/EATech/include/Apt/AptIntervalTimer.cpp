@@ -1,6 +1,4 @@
 // XDK size optimization matches ARTIST at 0x82AE25A0.
-#if defined(_XBOX) && defined(_MSC_VER)
-#endif
 
 #include "SDKs/EATech/include/Apt/AptIntervalTimer.h"
 #include "eathread/eathread_atomic.h"

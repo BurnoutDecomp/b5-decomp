@@ -263,8 +263,6 @@ void AptActionInterpreter::_FunctionAptActionEnumerate2(AptActionInterpreter* pI
 // operands to the object (an in-place downcast); otherwise (or when fewer than two
 // operands are present) collapse to `undefined`.
 // ---------------------------------------------------------------------------
-#if defined(_XBOX) && defined(_MSC_VER)
-#endif
 
 void AptActionInterpreter::_FunctionAptActionCastOp(AptActionInterpreter* pInterp, LocalContextT*)
 {
@@ -287,8 +285,6 @@ void AptActionInterpreter::_FunctionAptActionCastOp(AptActionInterpreter* pInter
     }
 }
 
-#if defined(_XBOX) && defined(_MSC_VER)
-#endif
 
 // ARTIST 82AEA788 (0x54). Unlike CastOp, the class is on top.
 void AptActionInterpreter::_FunctionAptActionInstanceOf(AptActionInterpreter* pInterp, LocalContextT*)

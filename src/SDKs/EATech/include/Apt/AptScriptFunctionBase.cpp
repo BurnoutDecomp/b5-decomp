@@ -34,8 +34,6 @@
 // ===========================================================================
 
 // XDK size optimization matches ARTIST at 0x82AF5B08 and 0x82AF0128.
-#if defined(_XBOX) && defined(_MSC_VER)
-#endif
 
 #include <cstdlib>   // abort (the _purecall pure-virtual terminator @0x82C08F60)
 

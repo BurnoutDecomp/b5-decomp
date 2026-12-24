@@ -59,8 +59,6 @@ void AptObject::SetHasClass(int bHasClass)
     mClassFlags.mbHasClass = bHasClass != 0;
 }
 
-#if defined(_XBOX) && defined(_MSC_VER)
-#endif
 
 AptValue* AptObject::objectMemberLookup(AptValue* const /*pThis*/,
                                         const AptNativeString* const pName) const
@@ -72,8 +70,6 @@ AptValue* AptObject::objectMemberLookup(AptValue* const /*pThis*/,
     return 0;
 }
 
-#if defined(_XBOX) && defined(_MSC_VER)
-#endif
 
 // ~AptObject @0x82AF00D0 -- nothing of its own: the hash teardown (mHash.mpTable != null
 // -> DestroyGCPointers) is the base AptValueWithHash's. The two raw vtable writes in the asm
@@ -97,8 +93,6 @@ void AptObject::SetImplementedObjects(AptArray* pImplementedArray, int nCount)
     mClassFlags.mnImplementedCount = static_cast<unsigned char>(nCount);
 }
 
-#if defined(_XBOX) && defined(_MSC_VER)
-#endif
 
 // GetImplementedObjects @0x82AE68F0 -- return the implemented count via
 // *pnCountOut and the "__INTERFACES__" AptArray as the result;
@@ -114,8 +108,6 @@ AptArray* AptObject::GetImplementedObjects(int* pnCountOut) const
     return 0;
 }
 
-#if defined(_XBOX) && defined(_MSC_VER)
-#endif
 
 // DoesImplementObject @0x82AE6960 -- is pTarget implemented by this object? First
 // walk the __proto__ chain (each link's GetNativeHashVirtual()->mp__Proto__),

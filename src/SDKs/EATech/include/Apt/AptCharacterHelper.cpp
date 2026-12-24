@@ -25,8 +25,6 @@
 // ===========================================================================
 
 // XDK size optimization matches ARTIST at 0x82AE2FA0.
-#if defined(_XBOX) && defined(_MSC_VER)
-#endif
 
 #include "SDKs/EATech/include/Apt/AptCharacterHelper.h"
 #include "SDKs/EATech/include/Apt/AptCharacterDynamicText.h"  // the text template layout (by name)
