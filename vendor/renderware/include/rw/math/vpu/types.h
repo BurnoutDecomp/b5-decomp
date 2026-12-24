@@ -54,6 +54,15 @@ namespace vpu
             : mV(_asmCreateVectorAxis<XSRC_INDEX, YSRC_INDEX>(x.mV, y.mV))
         {
         }
+        // DecFIGS vector2.h:37 `Vector2(const VecFloatRefIndex& x, const VecFloatRefIndex& y)`: each lane selected by the lvsl / vspltw
+        // permute of its index, then the two-axis create. ARTIST MainMapComponent::Update 0x824697DC..0x82469810.
+        Vector2(VecFloatRefIndex::InParam x, VecFloatRefIndex::InParam y)
+        {
+            VectorIntrinsic xV, yV;
+            { VectorIntrinsic permConstant = __vspltw(__lvsl(0, (4*(int)(x.mIndex))), 0); xV = __vperm(x.mV, x.mV, permConstant); }
+            { VectorIntrinsic permConstant = __vspltw(__lvsl(0, (4*(int)(y.mIndex))), 0); yV = __vperm(y.mV, y.mV, permConstant); }
+            mV = _asmCreateVectorAxis<VectorAxisX, VectorAxisY>(xV, yV);
+        }
         // rwmath vector2.h / vector2_type_inline.h: the raw-register constructor the
         // vector2 operations return through (e.g. operator+ = Vector2(vaddfp(a, b))).
         Vector2(VectorIntrinsicInParam v) : mV(v) {}

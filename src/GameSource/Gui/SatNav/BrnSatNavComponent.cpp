@@ -536,9 +536,9 @@ void SatNavComponent::SetViewParamsFromPlayerCar(const GuiPlayerInfo* lpPlayerCa
 
     if (mpIconManager != 0)
     {
-        MapTransform::SetZoomedWorldRect(Vector2(lv3WorldRect[0].X(), lv3WorldRect[0].Z()),
-                                         Vector2(lv3WorldRect[2].X(), lv3WorldRect[2].Z()),
-                                         Vector2(lv3WorldRect[1].X(), lv3WorldRect[1].Z()));
+        MapTransform::SetZoomedWorldRect(MapTransform::Flatten(lv3WorldRect[0]),
+                                         MapTransform::Flatten(lv3WorldRect[2]),
+                                         MapTransform::Flatten(lv3WorldRect[1]));
         MapTransform::SetZoomedViewportRect(MapTransform::GetSatNavViewRect());
     }
 }

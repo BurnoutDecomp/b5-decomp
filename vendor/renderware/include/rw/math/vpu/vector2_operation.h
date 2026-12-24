@@ -164,6 +164,20 @@ namespace vpu
         return Vector2(ret);
     }
 
+    // DecFIGS vector2_operation_inline.h:446 `Vector2 operator/(Vector2, float)`: operator/=(Vector2&, float) above into a new
+    // vector (the scalar's splat, vrefp and two Newton steps, the reciprocal first in the product). ARTIST MainMapComponent::
+    // ApplyZoom 0x8245EF40..0x8245EF94 (by 4.0f) and 0x8245F074..0x8245F0F0 (by 1.0f).
+    __forceinline Vector2 operator / (Vector2::InParam v, float s)
+    {
+        VectorIntrinsic result;
+        const VectorIntrinsic divisor = RW_MATH_VPU_CreateVectorFromScalar_R(s);
+        {
+            const VectorIntrinsic reciprocal = _asmReciprocal(divisor);
+            result = __vmulfp(reciprocal, v.mV);
+        }
+        return Vector2(result);
+    }
+
     // DecFIGS vector2_operation_inline.h:204 `Vector2 Normalize(Vector2)` (the PS3 line table charges GuiCursor::
     // FindClosestSnapIndexInDirection's two normalisations to it; _compile/BrnGuiComponentUnity.cpp lists
     // rw::math::vpu::Normalize in that body). The SDK's own Vector3 / Vector4 forms are the shape (detail/

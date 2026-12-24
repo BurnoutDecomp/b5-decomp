@@ -22,6 +22,15 @@ namespace BrnGui
     {
     }
 
+    // DWARF BrnSatNavTile.cpp:77; ARTIST inlines it (MapManager::Construct 0x82458654..0x82458680).
+    SatNavTile::sRect::sRect(float lfLeft, float lfTop, float lfRight, float lfBottom)
+        : mfLeft(lfLeft)
+        , mfTop(lfTop)
+        , mfRight(lfRight)
+        , mfBottom(lfBottom)
+    {
+    }
+
     // sRect::GetArea -- NO standalone X360 symbol; the compiler inlined it into its only caller,
     // QSortCallback @0x82447F78, where the two folded copies are visible verbatim
     // (0x82448008..0x82448050, sTexture::mBBWorld base +0x14):
@@ -94,6 +103,22 @@ namespace BrnGui
         }
 
         return false;
+    }
+
+    // DWARF BrnSatNavTile.h:182 / :186, PS3 line table BrnSatNavTile.cpp:436 / :456: a pass over the item's textures with nothing to
+    // convert (bdnz alone). ARTIST's callers keep only the load order it leaves (0x8245F4A8, 0x8245F4C0).
+    void SatNavTileDirectory::sTileItem::FixUp(const rw::Resource& lBaseResource)
+    {
+        for (uint32_t luIndex = 0; luIndex < muTextureCount; ++luIndex)
+        {
+        }
+    }
+
+    void SatNavTileDirectory::sTileItem::FixDown(const rw::Resource& lBaseResource)
+    {
+        for (uint32_t luIndex = 0; luIndex < muTextureCount; ++luIndex)
+        {
+        }
     }
 }
 

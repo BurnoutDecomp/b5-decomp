@@ -46,7 +46,9 @@
 #include "types.hpp"
 #include "BrnCommonTypes.h"                       // Vector2/Vector3/Vector4, Matrix33
 #include "rw/math/vpu/types.h"                    // rw::math::vpu::{Vector4,Matrix33}
+#include "rw/math/vpu/vector2_operation.h"        // operator-(Vector2, Vector2)
 #include "SDKs/EATech/include/rw/math/vpu/vector_intrinsic_operation.h"   // _asmCreateVectorAxis
+#include "SDKs/EATech/include/rw/math/vpu/matrix33_operation.h"           // Inverse, operator*
 
 namespace BrnGui
 {
@@ -56,16 +58,13 @@ struct MapTransform
 {
     // ---- reconstructed (X360 out-of-line; see the header banner) ----
     static Matrix33 MakeCoordSpaceFromRect(Vector4 lv4Rect);              // @0x82450460
-    static Vector2  Transform(Vector2 lv2Point, Matrix33 lm33Transform);  // (X360 inlines the one-matrix apply)
-    static Vector2  Transform(Vector2 lv2Point, Matrix33 lm33From, Matrix33 lm33To); // @0x824503C0
-    // @0x8245A080 -- the RECT-pair overload (IDA `sub_8245A080`, unnamed in the export set;
-    // identified 2026-08-29 by its tail call to Transform @0x824503C0). Two inlined
-    // MakeCoordSpaceFromRect builds then the two-matrix apply. MainMapComponent::Update /
-    // ApplyZoom / SnapToLocation are its callers.
-    static Vector2  Transform(Vector2 lv2Point, Vector4 lv4From, Vector4 lv4To);
-    static Matrix33 MakeTransform(Matrix33 lm33From, Matrix33 lm33To);    // @0x824435C8
-    static Matrix33 MakeCoordSpaceFromPoints(Vector2 lv2Origin, Vector2 lv2XPoint, Vector2 lv2YPoint); // (X360 inlines it; attested by SetZoomedWorldRect / SatNavRenderer::RenderComponent)
-    static void     SetZoomedWorldRect(Vector2 lv2CornerA, Vector2 lv2CornerB, Vector2 lv2CornerC); // @0x824504E8
+    // The matrices are Matrix33::InParam (a reference on Xenon): ARTIST 0x824503C0 hands its own two pointers on to MakeTransform.
+    static Vector2  Transform(Vector2::InParam lv2In, Matrix33::InParam lm33Transform);                                 // DWARF :112 / :415
+    static Vector2  Transform(Vector2::InParam lv2In, Matrix33::InParam lm33FromSpace, Matrix33::InParam lm33ToSpace);  // @0x824503C0
+    static Vector2  Transform(Vector2::InParam lv2In, Vector4::InParam lv4FromRect, Vector4::InParam lv4ToRect);        // @0x8245A080
+    static Matrix33 MakeTransform(Matrix33::InParam lm33FromSpace, Matrix33::InParam lm33ToSpace);                      // @0x824435C8
+    static Matrix33 MakeCoordSpaceFromPoints(Vector2::InParam lv2Origin, Vector2::InParam lv2TopRight, Vector2::InParam lv2BottomLeft);
+    static void     SetZoomedWorldRect(Vector2::InParam lv2Origin, Vector2::InParam lv2TopRight, Vector2::InParam lv2BottomLeft); // @0x824504E8
     static void     SetZoomedViewportRect(Vector4 lv4Rect);               // @0x82450608
     static Vector2  WorldToDevice(Vector3 lv3World, bool lbClamp);        // @0x82428878
     static Vector3  DeviceToWorld(Vector2 lv2Device);                     // @0x824BAB78
@@ -100,15 +99,15 @@ struct MapTransform
     {
         return Vector3(lv2In.GetX(), 0.0f, lv2In.GetY());
     }
-    static bool     IsWithinViewport(Vector3 lv3World, f32 lfMargin, f32 lfScale);
+    static bool     IsWithinViewport(Vector3::InParam lv3WorldPos, f32 lfBiasX, f32 lfBiasY);
     // @0x8244F318 -- BODIED 2026-08-29 (main-menu wave D1), retiring the inert 1.0f gate that
     // stood in BrnMainMapLinkGates.cpp. lfBase is the aspect ratio; see the .cpp banner.
-    static f32      CalculateZoomFactor(Vector2 lv2A, Vector2 lv2B, Vector2 lv2C, f32 lfBase);
+    static f32      CalculateZoomFactor(Vector2::InParam lv2Pos1, Vector2::InParam lv2Pos2, Vector2::InParam lv2DisplaySize, f32 lfAspectRatio);
     static void     SetIsHighDef(bool lbHighDef);
     static const Vector4& GetMainMapViewRect();
 
 private:
-    static Matrix33 MakeCoordSpaceFromAxes(Vector2 lv2X, Vector2 lv2Y, Vector2 lv2Origin);
+    static Matrix33 MakeCoordSpaceFromAxes(Vector2::InParam lv2Origin, Vector2::InParam lv2XAxis, Vector2::InParam lv2YAxis);   // DWARF :306
 
     // ---- static map-space state (DWARF static members; values in the banner) ----
     static const Vector4  smv4WorldRect;       // @0x82FB31F0 fixed world-space rect
@@ -140,6 +139,118 @@ private:
     static Matrix33 smm33ZoomedWorldTransform;       // @0x82FB32E0 world -> zoomed-unit (INVERSE corner space)
     static Matrix33 smm33ZoomedViewportTransform;    // @0x82FB3330 zoomed-unit -> viewport
     static Matrix33 smm33ZoomedViewportScreenTransform; // @0x82FB3140 zoomed-unit -> device
+
+    static const f32 KF_MIN_ZOOM_FACTOR;   // DWARF :297, 2500.0f @0x820550BC
+    static const f32 KF_ZOOM_SAFEAREA;     // DWARF :311, 0.85f @0x820550C0
 };
+
+// The inline members DWARF places after the struct (BrnMapUtils.h:415 on). ARTIST emits MakeTransform (0x824435C8), WorldToDevice
+// (0x82428878) and DeviceToWorld (0x824BAB78) outside BrnMapUtils.cpp's own range, in the first unit that calls each.
+
+// DWARF :415 (locals lv3In :417, lv3Out :418).
+inline Vector2 MapTransform::Transform(Vector2::InParam lv2In, Matrix33::InParam lm33Transform)
+{
+    Vector3 lv3In(lv2In.X(), lv2In.Y(), rw::math::vpu::GetVecFloat_One());
+    Vector3 lv3Out = lv3In * lm33Transform;
+    return Vector2(lv3Out.X(), lv3Out.Y());
+}
+
+inline Matrix33 MapTransform::MakeTransform(Matrix33::InParam lm33FromSpace, Matrix33::InParam lm33ToSpace)
+{
+    return rw::math::vpu::Inverse(lm33FromSpace) * lm33ToSpace;
+}
+
+inline Vector2 MapTransform::Transform(Vector2::InParam lv2In, Matrix33::InParam lm33FromSpace, Matrix33::InParam lm33ToSpace)
+{
+    return Transform(lv2In, MakeTransform(lm33FromSpace, lm33ToSpace));
+}
+
+inline Matrix33 MapTransform::MakeCoordSpaceFromAxes(Vector2::InParam lv2Origin, Vector2::InParam lv2XAxis, Vector2::InParam lv2YAxis)
+{
+    return Matrix33(Vector3(lv2XAxis.X(), lv2XAxis.Y(), rw::math::vpu::GetVecFloat_Zero()),
+                    Vector3(lv2YAxis.X(), lv2YAxis.Y(), rw::math::vpu::GetVecFloat_Zero()),
+                    Vector3(lv2Origin.X(), lv2Origin.Y(), rw::math::vpu::GetVecFloat_One()));
+}
+
+// DWARF :458 (locals lv2Origin :460, lv2XAxis :461, lv2YAxis :462).
+inline Matrix33 MapTransform::MakeCoordSpaceFromRect(Vector4 lv4Rect)
+{
+    Vector2 lv2Origin(lv4Rect.X(), lv4Rect.Y());
+    Vector2 lv2XAxis(lv4Rect.Z() - lv4Rect.X(), rw::math::vpu::GetVecFloat_Zero());
+    Vector2 lv2YAxis(rw::math::vpu::GetVecFloat_Zero(), lv4Rect.W() - lv4Rect.Y());
+    return MakeCoordSpaceFromAxes(lv2Origin, lv2XAxis, lv2YAxis);
+}
+
+inline Vector2 MapTransform::Transform(Vector2::InParam lv2In, Vector4::InParam lv4FromRect, Vector4::InParam lv4ToRect)
+{
+    return Transform(lv2In, MakeCoordSpaceFromRect(lv4FromRect), MakeCoordSpaceFromRect(lv4ToRect));
+}
+
+inline Matrix33 MapTransform::MakeCoordSpaceFromPoints(Vector2::InParam lv2Origin, Vector2::InParam lv2TopRight, Vector2::InParam lv2BottomLeft)
+{
+    return MakeCoordSpaceFromAxes(lv2Origin, lv2TopRight - lv2Origin, lv2BottomLeft - lv2Origin);
+}
+
+// ARTIST 0x824504E8: the two adjacent corners as the zoomed rect (0x82FB3440), the inverse of the corner space (0x82FB32E0).
+inline void MapTransform::SetZoomedWorldRect(Vector2::InParam lv2Origin, Vector2::InParam lv2TopRight, Vector2::InParam lv2BottomLeft)
+{
+    smv4ZoomedWorldRect = Vector4(lv2BottomLeft.X(), lv2BottomLeft.Y(), lv2TopRight.X(), lv2TopRight.Y());
+    smm33ZoomedWorldTransform = rw::math::vpu::Inverse(MakeCoordSpaceFromPoints(lv2Origin, lv2TopRight, lv2BottomLeft));
+}
+
+// ARTIST 0x82450608: the viewport's coord space (0x82FB3330) and its product with the device space (0x82FB3140).
+inline void MapTransform::SetZoomedViewportRect(Vector4 lv4Rect)
+{
+    smm33ZoomedViewportTransform = MakeCoordSpaceFromRect(lv4Rect);
+    smm33ZoomedViewportScreenTransform = smm33ZoomedViewportTransform * smm33DeviceSpace;
+}
+
+// ARTIST 0x82428878, DWARF :585 (locals lvViewPos :591, lvClampedPos :592, lfGradient :602, lfIntercept :603, lfAbsX :604,
+// lfAbsY :605). The clamp walks a point outside the unit window back along its line to the window's centre.
+inline Vector2 MapTransform::WorldToDevice(Vector3 lv3WorldPos, bool lbClamp)
+{
+    Vector2 lvViewPos = Transform(Flatten(lv3WorldPos), smm33ZoomedWorldTransform);
+    Vector2 lvClampedPos = lvViewPos;
+    if (lbClamp)
+    {
+        if (lvClampedPos.X() != rw::math::vpu::GetVecFloat_Half())
+        {
+            VecFloat lfGradient = (lvClampedPos.Y() - rw::math::vpu::GetVecFloat_Half()) / (lvClampedPos.X() - rw::math::vpu::GetVecFloat_Half());
+            VecFloat lfIntercept = lvClampedPos.Y() - lfGradient * lvClampedPos.X();
+            VecFloat lfAbsX(lvClampedPos.X());
+            VecFloat lfAbsY(lvClampedPos.Y());
+            if (lfAbsX < rw::math::vpu::GetVecFloat_Zero())
+            {
+                lfAbsX *= rw::math::vpu::GetVecFloat_NegativeOne();
+                lfAbsX += rw::math::vpu::GetVecFloat_One();
+            }
+            if (lfAbsY < rw::math::vpu::GetVecFloat_Zero())
+            {
+                lfAbsY *= rw::math::vpu::GetVecFloat_NegativeOne();
+                lfAbsY += rw::math::vpu::GetVecFloat_One();
+            }
+            if (lfAbsX > rw::math::vpu::GetVecFloat_One() && lfAbsX > lfAbsY)
+            {
+                lvClampedPos.SetX(rw::math::vpu::Clamp(lvClampedPos.X(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One()));
+                lvClampedPos.SetY(lfGradient * lvClampedPos.X() + lfIntercept);
+            }
+            else if (lfAbsY > rw::math::vpu::GetVecFloat_One() && lfAbsY > lfAbsX)
+            {
+                lvClampedPos.SetY(rw::math::vpu::Clamp(lvClampedPos.Y(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One()));
+                lvClampedPos.SetX((lvClampedPos.Y() - lfIntercept) / lfGradient);
+            }
+        }
+        lvClampedPos.SetX(rw::math::vpu::Clamp(lvClampedPos.X(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One()));
+        lvClampedPos.SetY(rw::math::vpu::Clamp(lvClampedPos.Y(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One()));
+    }
+    return Transform(lvClampedPos, smm33ZoomedViewportScreenTransform);
+}
+
+// ARTIST 0x824BAB78: the way back, through the inverse of each zoomed transform.
+inline Vector3 MapTransform::DeviceToWorld(Vector2 lv2Device)
+{
+    return Unflatten(Transform(Transform(lv2Device, rw::math::vpu::Inverse(smm33ZoomedViewportScreenTransform)),
+                               rw::math::vpu::Inverse(smm33ZoomedWorldTransform)));
+}
 
 } // namespace BrnGui

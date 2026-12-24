@@ -84,10 +84,6 @@ namespace BrnGui
         // The world-rect guard is the literal 1000000.0f of the asserts' own text (pool
         // __real 0x820068C0), not a named constant.
         // The vperm/vaddfp rect-centre halving constant in Prepare (flt_82001DA0 = 0.5f).
-        const f32 KF_RECT_CENTRE_SCALE = 0.5f;
-        // flt_82F25AD4 = 0x3FE38E39 = 1.7777778f, the 16:9 aspect SetZoom folds into the
-        // world rect's z lane (and that Update passes to ApplyZoom as its scale argument).
-        // Read from the image, not invented -- see SetZoom's banner.
         f32 KF_WORLD_RECT_ASPECT = 1.7777778f;   // 0x82F25AD4 (.data, non-const: ARTIST reads it from memory)
         // The GuiAudioTriggerEvent action enum every menu/map cue in the family uses
         // (X360 `li r4, 7` at every Construct call site).
@@ -97,54 +93,7 @@ namespace BrnGui
         //  big-endian; none of these is a placeholder or a guess.)
         // flt_82F25C6C = 42C80000. Serves BOTH roles in ApplyZoom: the per-frame zoom step
         // and the "|desired - live| is small enough to stop stepping" threshold.
-        const f32 KF_ZOOM_STEP_PER_FRAME = 100.0f;
-        // flt_82F25C68 = 3F800000. World-units epsilon for "the centre has arrived".
-        const f32 KF_CENTRE_SETTLE_EPSILON = 1.0f;
-        // flt_82004EF4 = 40800000. The centre chases the desired centre by 1/4 per frame
-        // while the zoom is still stepping...
-        const f32 KF_CENTRE_CHASE_DIVISOR_ZOOMING = 4.0f;
-        // ...and flt_82001C98 = 3F800000, i.e. the whole way, once it has settled. The
-        // console runs its inlined reciprocal helper on this literal 1.0f; see ApplyZoom.
-        const f32 KF_CENTRE_CHASE_DIVISOR_SETTLED = 1.0f;
-
-        // The console's `fabs` (X360 `fabs f11, f13` @0x8245EEE8), spelled out so the
-        // signed-zero and NaN behaviour is the library's, not a hand-rolled compare.
-        inline f32 FAbs(f32 lfValue)
-        {
-            return ::fabsf(lfValue);
-        }
-
-        // Same one-shot logger shape as BrnMainMapLinkGates.cpp / BrnFriendsListLinkGates.cpp:
-        // an inert stand-in must never be scored as a silent success.
-        void LogGateOnce(bool& lrbLogged, const char* lpacSymbol)
-        {
-            if (lrbLogged)
-            {
-                return;
-            }
-            lrbLogged = true;
-            if ((CgsDev::Message::gxMessageFilterFlags & 1))
-            {
-                *CgsDev::Log::gpDebugPrint
-                    << "[mainmap-link-gate] " << lpacSymbol
-                    << ": inert stand-in, no body anywhere in the tree [FLAG link scaffold]\n";
-            }
-        }
-
     }
-
-    // (The MapManager::Construct @0x82458590 FLAG boundary that stood here is RETIRED
-    // 2026-08-29: the method is declared in BrnMapManager.h and bodied in
-    // BrnMapManager.cpp, and Construct below calls it directly. Its one factual error is
-    // corrected at that body -- the {0,0,1,1} it attributed to mWorldRect is actually
-    // mLowResTexture.mBB at +0x24.)
-
-    // The GuiCache high-definition byte (X360 GuiCache +0x4B49, `lbz r11, 0x4B49(r10)`
-    // @0x8245E5D4) is a named member with an accessor now -- GuiCache::IsHighDefinition() --
-    // and it has its writer (GuiModule::Construct @0x82518A24, the video-mode HD bool; issue
-    // #11). The MainMapCacheBoundary::IsHighDef stand-in that used to answer `true` here for
-    // this TU and BrnCrashNavMapMain.cpp is RETIRED: Construct's tail and the crash-nav zoom
-    // arm read the cache directly, as the console does.
 
     // -------------------------------------------------------------------------
     // BrnGui::MainMapComponent::Construct
@@ -177,12 +126,12 @@ namespace BrnGui
     // word0) and 82CDA3C0 = {0,1,2,3, 0,1,2,3, 0,1,2,3, 20,21,22,23}.
     // -------------------------------------------------------------------------
     void MainMapComponent::Construct(CgsGui::StateInterface* lpStateInterface,
-                                     MainMapParameterBundle* lpParameters)
+                                     MainMapParameterBundle* lpDataBundle)
     {
         // cpp:65 / cpp:66 -- both are streamed asserts on the console (BeginAssert +
         // StrStreamBase + FireAssert); the message text is the console's own.
         CGS_ASSERT_STREAM_AT(lpStateInterface != 0, "Invalid state interface pointer", CGS_ARTIST_FILE, 65);
-        CGS_ASSERT_STREAM_AT(lpParameters != 0, "Invalid data pointer", CGS_ARTIST_FILE, 66);
+        CGS_ASSERT_STREAM_AT(lpDataBundle != 0, "Invalid data pointer", CGS_ARTIST_FILE, 66);
 
         // X360 `bl CgsGui__GuiComponent__Construct` with r6 == 0: no parent name.
         CgsGui::GuiComponent::Construct("MainMap", lpStateInterface, 0);
@@ -190,7 +139,7 @@ namespace BrnGui
         // The X360 inlines both accessors (the "mpAccessPointers != NULL" assert at
         // CgsGuiStateInterface.h:344 and the "mpGuiCache" assert at CgsGuiShared.h:201 are
         // theirs); restored as the real calls, which already carry those asserts.
-        mpGuiCache = lpStateInterface->GetAccessPointers()->GetGuiCache();
+        mpGuiCache = mpStateInterface->GetAccessPointers()->GetGuiCache();
 
         // X360 `bl BrnGui__MapManager__Construct` @0x8245E3AC on the embedded manager.
         // ⭐ REAL AS OF 2026-08-29 (main-menu wave D1): the FLAG boundary that used to stand
@@ -203,41 +152,36 @@ namespace BrnGui
         // slot of the live table (`lfs f0, (flt_82F259E4 - flt_82F259DC)(r10)` -- index 2).
         meCurrentZoomFactor      = E_ZOOMFACTOR_HIGH;
         mfDesiredWorldZoomFactor = mfZoomScalFactors[E_ZOOMFACTOR_HIGH];
-        mfWorldZoomScaleFactor   = mfZoomScalFactors[E_ZOOMFACTOR_HIGH];
+        mfWorldZoomScaleFactor   = mfDesiredWorldZoomFactor;
 
         // The caller's bundle, in the console's store order (view rect, padding rect, type).
-        mv4ViewRect    = lpParameters->mv4ViewRect;
-        mv4PaddingRect = lpParameters->mv4PaddingRect;
-        meMapType      = lpParameters->meMapType;
+        mv4ViewRect    = lpDataBundle->mv4ViewRect;
+        mv4PaddingRect = lpDataBundle->mv4PaddingRect;
+        meMapType      = lpDataBundle->meMapType;
 
-        // The padding rect, taken into device space corner by corner (see the banner).
-        const Matrix33 lm33DeviceSpace = MapTransform::GetDeviceSpace();
-        Vector2 lv2PaddingMin;
-        Vector2 lv2PaddingMax;
-        lv2PaddingMin.mV = __vpermwi(mv4PaddingRect.mV, VPERMWI_CONST(0, 1, 0, 0));
-        lv2PaddingMax.mV = __vpermwi(mv4PaddingRect.mV, VPERMWI_CONST(2, 3, 2, 2));
-        const Vector2 lv2DisplayMin = MapTransform::Transform(lv2PaddingMin, lm33DeviceSpace);
-        const Vector2 lv2DisplayMax = MapTransform::Transform(lv2PaddingMax, lm33DeviceSpace);
-        mv4DisplayRect.mV = __vrlimi(lv2DisplayMin.mV, lv2DisplayMax.mV, 3, 2);
+        // cpp:82..:87: the padding rect's corners in device space.
+        Vector2 lv2PaddedTopLeft(mv4PaddingRect[0], mv4PaddingRect[1]);
+        Vector2 lv2PaddedBottomRight(mv4PaddingRect[2], mv4PaddingRect[3]);
+
+        Vector2 lv2DisplayTopLeft = MapTransform::Transform(lv2PaddedTopLeft, MapTransform::GetDeviceSpace());
+        Vector2 lv2DisplayBottomRight = MapTransform::Transform(lv2PaddedBottomRight, MapTransform::GetDeviceSpace());
+
+        mv4DisplayRect.Set(lv2DisplayTopLeft.X(), lv2DisplayTopLeft.Y(), lv2DisplayBottomRight.X(), lv2DisplayBottomRight.Y());
 
         mv4WorldRect = MapTransform::GetWorldRect();
-
-        // cpp:96 -- the console's own sanity check on the world rect it just installed. The
-        // vendor Magnitude (vector4_operation_inline.h) carries the console's exact semantics
-        // including the vsel zero-dot guard (sqrt(0) == 0).
         CGS_ASSERT_AT(rw::math::vpu::Magnitude(mv4WorldRect) < 1000000.0f,
                    "RwMathVPU::Magnitude(mv4WorldRect) < 1000000.0f", CGS_ARTIST_FILE, 96);
 
-        mbIsZooming  = false;
-        mpMapManager = 0;
+        mbIsZooming = false;
 
-        // The map starts pinned to every screen edge and active; PreRaceFlyByState::OnEnter
-        // immediately clears all four via SetStickMapToScreenEdges(false, false, false, false).
-        mbStickMapUp    = true;
-        mbStickMapDown  = true;
-        mbStickMapLeft  = true;
+        mbStickMapUp = true;
+        mbStickMapDown = true;
+        mbStickMapLeft = true;
         mbStickMapRight = true;
-        mbIsActive      = true;
+
+        mbIsActive = true;
+
+        mpMapManager = 0;
 
         // X360 `lbz r11, 0x4B49(mpGuiCache)`: the cache's high-definition byte. Clear ==
         // standard definition, which swaps the whole zoom-scale table for the SD one.
@@ -423,593 +367,242 @@ namespace BrnGui
         }
     }
 
-    // -------------------------------------------------------------------------
-    // BrnGui::MainMapComponent::CalculateViewPaddingOffset
-    //
-    // X360 ARTIST @0x82447D38 (json name field verified). A leaf: no calls, 104 lines of
-    // VMX. It returns the 2D offset between the CENTRE of the view rect and the CENTRE of
-    // the padding rect -- i.e. how far the padded map view sits off the plain view centre.
-    //
-    // DECODE. The whole body is the same four-instruction idiom twice (once per rect):
-    //   lvsl v,0,{0,4,8,12} + vspltw w0   -> the four lane-SELECT permutes (.x/.y/.z/.w)
-    //   vperm/vsubfp                      -> (rect.z - rect.x) and (rect.w - rect.y)
-    //   vmaddfp with the splat of flt_82001DA0
-    // flt_82001DA0 is read from the image (file offset 0x1DA0, big-endian 3F000000) == 0.5f
-    // -- the SAME constant Prepare's rect-centre halving uses. The vmaddfp is
-    // `min + 0.5 * (max - min)`, the rect centre; the two centres are then subtracted lane
-    // by lane with two scalar `fsubs` and returned through the sret pointer with the z/w
-    // lanes explicitly zeroed (`std r11, 0(var_48)`).
-    //
-    // ⭐ THE vmaddfp OPERAND ORDER IS PINNED, NOT ASSUMED. IDA prints the VMX128 multiply-add
-    // with the addend in the THIRD printed slot here (`vmaddfp v13, v4, v11, v13` == 0.5 *
-    // (max-min) + min). The cross-check is the rsqrt Newton-Raphson refinement in the sibling
-    // SnapToLocation @0x8245EBA0, which uses the identical printed shape: only the
-    // addend-third reading yields the textbook `y + 0.5*y*(1 - x*y*y)`; the other reading
-    // yields 0.5*y*y + (1 - x*y*y), which is dimensionally impossible for a reciprocal square
-    // root. Both readings resolve the same way, and the rect-centre semantics the function's
-    // NAME states fall out of it.
-    // -------------------------------------------------------------------------
-    // DWARF BrnMainMap.cpp:303..:309 locals (six floats); ARTIST 0x82447D4C reads 0.5f from 0x82001DA0, indexes each rect lane
-    // through VecFloatRefIndex (lvsl 0/4/8/12 + vspltw: GetComponent(i)), and the console's vmaddfp has the half splat first
-    // (0x82447E28/0x82447E30/0x82447E90/0x82447E94), which this form reaches with the multiplicands swapped (96.1).
+    // ARTIST 0x82447D38, DWARF cpp:303..:309 (the six floats): the offset between the centres of the view and the padding rect.
     Vector2 MainMapComponent::CalculateViewPaddingOffset()
     {
-        const f32 lfViewCentreX = mv4ViewRect.GetComponent(0) + (mv4ViewRect.GetComponent(2) - mv4ViewRect.GetComponent(0)) * 0.5f;
-        const f32 lfViewCentreY = mv4ViewRect.GetComponent(1) + (mv4ViewRect.GetComponent(3) - mv4ViewRect.GetComponent(1)) * 0.5f;
-        const f32 lfPaddingCentreX = mv4PaddingRect.GetComponent(0) + (mv4PaddingRect.GetComponent(2) - mv4PaddingRect.GetComponent(0)) * 0.5f;
-        const f32 lfPaddingCentreY = mv4PaddingRect.GetComponent(1) + (mv4PaddingRect.GetComponent(3) - mv4PaddingRect.GetComponent(1)) * 0.5f;
-        const f32 lfWidthOffset = lfViewCentreX - lfPaddingCentreX;
-        const f32 lfHeightOffset = lfViewCentreY - lfPaddingCentreY;
+        f32 lfViewCentreX = mv4ViewRect[0] + (mv4ViewRect[2] - mv4ViewRect[0]) / 2.0f;
+        f32 lfViewCentreY = mv4ViewRect[1] + (mv4ViewRect[3] - mv4ViewRect[1]) / 2.0f;
+        f32 lfPaddingCentreX = mv4PaddingRect[0] + (mv4PaddingRect[2] - mv4PaddingRect[0]) / 2.0f;
+        f32 lfPaddingCentreY = mv4PaddingRect[1] + (mv4PaddingRect[3] - mv4PaddingRect[1]) / 2.0f;
+
+        f32 lfWidthOffset = lfViewCentreX - lfPaddingCentreX;
+        f32 lfHeightOffset = lfViewCentreY - lfPaddingCentreY;
         return Vector2(lfWidthOffset, lfHeightOffset);
     }
 
-    // -------------------------------------------------------------------------
-    // BrnGui::MainMapComponent::CalculatePositionedWorldRect
-    //
-    // X360 ARTIST @0x8245E5F0 (json name field verified). Re-centres mv4WorldRect on
-    // lv2Centre WITHOUT changing its size, clamping it back inside the fixed world rect on
-    // whichever screen edges are "stuck", and returns the centre of the rect it installed.
-    //
-    // ⭐ IT DOES NOT TOUCH mv4PaddingRect. The Update skeleton banner below said "rebuilds
-    // mv4WorldRect + mv4PaddingRect"; the asm's only `stvx128 ..., r0, r30` target is
-    // r30 == this + 0x610 == mv4WorldRect (nine of them), and this+0x630 is never written.
-    // Corrected here rather than left to trip the Update follow-on.
-    //
-    // DECODE, in the console's order:
-    //   CalculateViewPaddingOffset()                       -> the normalised-space pad
-    //   sub_8245A080(pad, smv4NormalizedRect, mv4WorldRect) -> that pad in WORLD units
-    //     (v2 == from == unk_82FB3660, v3 == to == this+0x610; the from/to register roles
-    //      are the ones BrnMapUtils.cpp's rect-pair overload already documents)
-    //   width  = mv4WorldRect.z - mv4WorldRect.x            (taken BEFORE .x moves)
-    //   mv4WorldRect.x = lv2Centre.x - width * 0.5f         (flt_82001DA0 again)
-    //   if (mbStickMapLeft ) .x = max(.x, smv4WorldRect.x + padWorld.x)   // lbz 0x67A
-    //   if (mbStickMapRight) .x = min(.x, smv4WorldRect.z - width)        // lbz 0x67B
-    //   mv4WorldRect.z = mv4WorldRect.x + width
-    //   height = mv4WorldRect.w - mv4WorldRect.y            (AFTER the .z rebuild)
-    //   mv4WorldRect.y = lv2Centre.y - height * 0.5f
-    //   if (mbStickMapUp  ) .y = max(.y, smv4WorldRect.y + padWorld.y)    // lbz 0x678
-    //   if (mbStickMapDown) .y = min(.y, smv4WorldRect.w - height)        // lbz 0x679
-    //   mv4WorldRect.w = mv4WorldRect.y + height
-    //   assert Magnitude(mv4WorldRect) < 1000000.0f                       // cpp:376
-    //   return centre(mv4WorldRect)
-    //
-    // ⭐ THE LEFT/RIGHT ASYMMETRY IS THE CONSOLE'S. The two "low edge" clamps add the world
-    // pad (`vaddfp v11, splat(smv4WorldRect.x), splat(padWorld.x)` @0x8245E698 and the .y
-    // twin @0x8245E850) while the two "high edge" clamps subtract only the extent
-    // (`vsubfp v13, splat(smv4WorldRect.z), splat(width)` @0x8245E700). Transcribed as
-    // written; do not "symmetrise" it.
-    //
-    // ⭐ EVERY LANE WRITE IS A vperm LANE-INSERT off the engine-wide table at
-    // [0x8327F140 + lane*0x40 + srcword*0x10] (homed at Wheel.cpp:500): rows 0x00 / 0x40 /
-    // 0x80 / 0xC0 are lanes 0/1/2/3 with source word 0, which is why each scalar is first
-    // splatted across a whole stack quadword before the insert. On the host those are plain
-    // member-lane assignments, so the other three lanes are preserved exactly as the console
-    // preserves them.
-    //
-    // The `fsel f0, f11, f0, f13` / `fsel f0, f11, f13, f0` pairs are max / min with the
-    // console's tie-to-the-first-operand behaviour (fsel takes the second operand when the
-    // difference is >= 0), reproduced as >= comparisons rather than std::max/min.
-    // -------------------------------------------------------------------------
-    Vector2 MainMapComponent::CalculatePositionedWorldRect(Vector2 lv2Centre)
+    // DWARF cpp:275 / :276. ARTIST inlines it at every call (SnapToLocation 0x8245EDE0..0x8245EE18 and 0x8245EE30..0x8245EE5C): the
+    // centre into the rect's own unit space, the view padding added (IN) or taken off (OUT) there, and back.
+    Vector2 MainMapComponent::CalculateOffsetWorldCentre(Vector2 lv2WorldCentre, OffsetPadding leOffsetDirection)
     {
-        const Vector4& lrv4FixedWorldRect = MapTransform::GetWorldRect();
+        Vector2 lv2ViewPaddingOffset = CalculateViewPaddingOffset();
+        Vector2 lv2ViewCentrePoint = MapTransform::Transform(lv2WorldCentre, mv4WorldRect, MapTransform::GetNormalisedRect());
 
-        const Vector2 lv2Padding = CalculateViewPaddingOffset();
-        const Vector2 lv2PaddingWorld =
-            MapTransform::Transform(lv2Padding, MapTransform::GetNormalisedRect(), mv4WorldRect);
-
-        // ---- the X axis ----
-        const f32 lfWidth = mv4WorldRect.mV.z - mv4WorldRect.mV.x;
-        mv4WorldRect.mV.x = lv2Centre.mV.x - lfWidth * KF_RECT_CENTRE_SCALE;
-
-        if (mbStickMapLeft)
+        if (leOffsetDirection == E_OFFSETPADDING_IN)
         {
-            const f32 lfMinX = lrv4FixedWorldRect.mV.x + lv2PaddingWorld.mV.x;
-            mv4WorldRect.mV.x = static_cast<f32>(__fsel(mv4WorldRect.mV.x - lfMinX, mv4WorldRect.mV.x, lfMinX));
+            lv2ViewCentrePoint += lv2ViewPaddingOffset;
         }
-        if (mbStickMapRight)
+        else
         {
-            const f32 lfMaxX = lrv4FixedWorldRect.mV.z - lfWidth;
-            mv4WorldRect.mV.x = static_cast<f32>(__fsel(mv4WorldRect.mV.x - lfMaxX, lfMaxX, mv4WorldRect.mV.x));
+            lv2ViewCentrePoint -= lv2ViewPaddingOffset;
         }
-        mv4WorldRect.mV.z = mv4WorldRect.mV.x + lfWidth;
 
-        // ---- the Y axis (the height is measured after the .z rebuild, as the asm does) ----
-        const f32 lfHeight = mv4WorldRect.mV.w - mv4WorldRect.mV.y;
-        mv4WorldRect.mV.y = lv2Centre.mV.y - lfHeight * KF_RECT_CENTRE_SCALE;
+        return MapTransform::Transform(lv2ViewCentrePoint, MapTransform::GetNormalisedRect(), mv4WorldRect);
+    }
 
-        if (mbStickMapUp)
+    // ARTIST 0x8245E5F0, DWARF cpp:326 (locals lv4MapExtent :328, lv2ViewPaddingOffset :329, the two blocks :333..:336 and :356..:359,
+    // lfCentreX :380, lfCentreY :381): centres the world rect on the point without changing its size, held inside the map on the
+    // edges that stick. Only the low edges add the padding (0x8245E698 / 0x8245E850); the high ones subtract the size alone.
+    Vector2 MainMapComponent::CalculatePositionedWorldRect(Vector2 lv2WorldCentre)
+    {
+        Vector4 lv4MapExtent = MapTransform::GetWorldRect();
+        Vector2 lv2ViewPaddingOffset = MapTransform::Transform(CalculateViewPaddingOffset(), MapTransform::GetNormalisedRect(), mv4WorldRect);
+
         {
-            const f32 lfMinY = lrv4FixedWorldRect.mV.y + lv2PaddingWorld.mV.y;
-            mv4WorldRect.mV.y = static_cast<f32>(__fsel(mv4WorldRect.mV.y - lfMinY, mv4WorldRect.mV.y, lfMinY));
-        }
-        if (mbStickMapDown)
-        {
-            const f32 lfMaxY = lrv4FixedWorldRect.mV.w - lfHeight;
-            mv4WorldRect.mV.y = static_cast<f32>(__fsel(mv4WorldRect.mV.y - lfMaxY, lfMaxY, mv4WorldRect.mV.y));
-        }
-        mv4WorldRect.mV.w = mv4WorldRect.mV.y + lfHeight;
+            f32 lfDesiredWidth = mv4WorldRect[2] - mv4WorldRect[0];
+            f32 lfDesiredXPos = lv2WorldCentre[0] - lfDesiredWidth / 2.0f;
+            f32 lfMinXPos = lv4MapExtent[0] + lv2ViewPaddingOffset.X();
+            f32 lfMaxXPos = lv4MapExtent[2] - lfDesiredWidth;
 
-        // cpp:376 -- the same guard Construct / SetZoom fire, on the rect just installed.
+            mv4WorldRect[0] = lfDesiredXPos;
+            if (mbStickMapLeft)
+            {
+                mv4WorldRect[0] = rw::math::fpu::Max<float>(mv4WorldRect[0], lfMinXPos);
+            }
+            if (mbStickMapRight)
+            {
+                mv4WorldRect[0] = rw::math::fpu::Min<float>(mv4WorldRect[0], lfMaxXPos);
+            }
+            mv4WorldRect[2] = mv4WorldRect[0] + lfDesiredWidth;
+        }
+
+        {
+            f32 lfDesiredHeight = mv4WorldRect[3] - mv4WorldRect[1];
+            f32 lfDesiredYPos = lv2WorldCentre[1] - lfDesiredHeight / 2.0f;
+            f32 lfMinYPos = lv4MapExtent[1] + lv2ViewPaddingOffset.Y();
+            f32 lfMaxYPos = lv4MapExtent[3] - lfDesiredHeight;
+
+            mv4WorldRect[1] = lfDesiredYPos;
+            if (mbStickMapUp)
+            {
+                mv4WorldRect[1] = rw::math::fpu::Max<float>(mv4WorldRect[1], lfMinYPos);
+            }
+            if (mbStickMapDown)
+            {
+                mv4WorldRect[1] = rw::math::fpu::Min<float>(mv4WorldRect[1], lfMaxYPos);
+            }
+            mv4WorldRect[3] = mv4WorldRect[1] + lfDesiredHeight;
+        }
+
         CGS_ASSERT_AT(rw::math::vpu::Magnitude(mv4WorldRect) < 1000000.0f,
                    "RwMathVPU::Magnitude(mv4WorldRect) < 1000000.0f", CGS_ARTIST_FILE, 376);
 
-        Vector2 lv2NewCentre;
-        lv2NewCentre.mV.x = mv4WorldRect.mV.x + (mv4WorldRect.mV.z - mv4WorldRect.mV.x) * KF_RECT_CENTRE_SCALE;
-        lv2NewCentre.mV.y = mv4WorldRect.mV.y + (mv4WorldRect.mV.w - mv4WorldRect.mV.y) * KF_RECT_CENTRE_SCALE;
-        lv2NewCentre.mV.z = 0.0f;   // the console's explicit `std` of the z/w pair
-        lv2NewCentre.mV.w = 0.0f;
-        return lv2NewCentre;
+        f32 lfCentreX = mv4WorldRect[0] + (mv4WorldRect[2] - mv4WorldRect[0]) / 2.0f;
+        f32 lfCentreY = mv4WorldRect[1] + (mv4WorldRect[3] - mv4WorldRect[1]) / 2.0f;
+        return Vector2(lfCentreX, lfCentreY);
     }
 
-    // -------------------------------------------------------------------------
-    // BrnGui::MainMapComponent::CalculateOffsetWorldCentre
-    //
-    // NO OUT-OF-LINE X360 ADDRESS: the console inlines this private helper at every call
-    // site (BrnMainMap.h:207 declares it; scratch/func_index.tsv has no entry). Its shape is
-    // read straight off SnapToLocation @0x8245EBA0, which expands it TWICE, once per
-    // OffsetPadding value, as an identical four-step chain that differs ONLY in the sign of
-    // the padding add:
-    //     bl CalculateViewPaddingOffset                       -> pad (normalised space)
-    //     bl sub_8245A080  (v2 = mv4WorldRect, v3 = normalised) -> centre in normalised space
-    //     vaddfp128 v1, v1, v127   /   vsubfp128 v1, v1, v127   -> +pad  /  -pad
-    //     bl sub_8245A080  (v2 = normalised, v3 = mv4WorldRect) -> back to world space
-    // (@0x8245EDF4..0x8245EE18 for the ADD arm, @0x8245EE38..0x8245EE5C for the SUB arm.)
-    // The E_OFFSETPADDING_IN / _OUT enumerator ORDER is the DWARF's (BrnMainMap.h:202) and
-    // the add arm is the one the console emits FIRST, i.e. IN == pad the centre inward.
-    // -------------------------------------------------------------------------
-    Vector2 MainMapComponent::CalculateOffsetWorldCentre(Vector2 lv2Centre, OffsetPadding lePadding)
+    // ARTIST 0x8245EBA0, DWARF cpp:395 (locals lv2OffsetWorldCentre :408, lv2PositionedWorldCentre :409). The three calls at the end
+    // each take the caller's centre (0x8245EDE8 / 0x8245EE1C / 0x8245EE34); only the rect they install is kept.
+    void MainMapComponent::SnapToLocation(Vector2 lv2MapCentre)
     {
-        const Vector2 lv2Padding = CalculateViewPaddingOffset();
-
-        Vector2 lv2Normalised =
-            MapTransform::Transform(lv2Centre, mv4WorldRect, MapTransform::GetNormalisedRect());
-
-        if (lePadding == E_OFFSETPADDING_IN)
-        {
-            lv2Normalised.mV = __vaddfp(lv2Normalised.mV, lv2Padding.mV);
-        }
-        else
-        {
-            lv2Normalised.mV = __vsubfp(lv2Normalised.mV, lv2Padding.mV);
-        }
-
-        return MapTransform::Transform(lv2Normalised,
-                                       MapTransform::GetNormalisedRect(), mv4WorldRect);
-    }
-
-    // -------------------------------------------------------------------------
-    // BrnGui::MainMapComponent::SnapToLocation
-    //
-    // X360 ARTIST @0x8245EBA0 (json name field verified). Jumps the map straight to a world
-    // location: the pending zoom is committed immediately (no animation), the world rect is
-    // rebuilt around it, and the zoom-in-flight flag is cleared. Called by
-    // CrashNavMapMain::Update (BrnCrashNavMapMain.cpp:419) and the online room's map
-    // (BrnOnlineGameRoomPlayerInfo_wH_00.cpp:482).
-    //
-    // ⭐ THE RECT BUILD IS THE SAME ONE SetZoom DOES, including the lane-insert aspect
-    // scale: `lvx128 v7, r25, 0xA0` off the engine lane-insert table at 0x8327F140 == lane 2
-    // / source word 2 == "dest.z from src2.z", so only the z lane of (rect * 16/9) survives.
-    // flt_82F25AD4 == 0x3FE38E39 == 1.7777778f, read from the image.
-    //
-    // ⭐ THE TWO CalculateOffsetWorldCentre RESULTS ARE DEAD ON THE CONSOLE, AND THAT IS
-    // TRANSCRIBED, NOT TIDIED AWAY. At 0x8245EE1C and 0x8245EE5C the returned Vector2 is
-    // dropped: the `vmr128 v1, v124` immediately after the first chain reloads the ORIGINAL
-    // lv2Location for the CalculatePositionedWorldRect call, and the second chain is the last
-    // thing before `stb r31, 0x670`. The calls survive optimisation only because
-    // sub_8245A080 is out-of-line, so the console really does run them; the observable
-    // effects of the tail are CalculatePositionedWorldRect's writes to mv4WorldRect and the
-    // flag clear. [FLAG dead-value] Written as assignments to a discarded local so the shape
-    // stays visible -- if a later wave finds the source assigned these to a member, this is
-    // where to look. CalculatePositionedWorldRect's own return is discarded the same way
-    // (its sret buffer is overwritten by the next CalculateViewPaddingOffset call).
-    // -------------------------------------------------------------------------
-    void MainMapComponent::SnapToLocation(Vector2 lv2Location)
-    {
-        // cpp:397 -- the console's cache tripwire (it derefs nothing here).
         CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 397);
 
-        // `lfs f0, 0x664(r30)` then `stfs f0, 0x660(r30)`: the pending zoom is committed
-        // outright rather than animated towards.
+        SetDesiredWorldCentre(lv2MapCentre);
         mfWorldZoomScaleFactor = mfDesiredWorldZoomFactor;
 
-        // `stvx128 v124, r0, this+0x650` -- a full quadword, all four lanes of the caller's
-        // Vector2 (the same whole-register store SetDesiredWorldCentre performs).
-        mv2DesiredCentre = lv2Location;
+        mv4WorldRect = mv4ViewRect * mfWorldZoomScaleFactor;
+        mv4WorldRect[2] *= KF_WORLD_RECT_ASPECT;
 
-        // mv4WorldRect = mv4ViewRect * <the just-committed scale>, then the z lane alone
-        // scaled by the 16:9 aspect (the lane-insert vperm; see the banner).
-        const Vector4 lv4Scale(mfWorldZoomScaleFactor, mfWorldZoomScaleFactor,
-                               mfWorldZoomScaleFactor, mfWorldZoomScaleFactor);
-        const Vector4 lv4Aspect(KF_WORLD_RECT_ASPECT, KF_WORLD_RECT_ASPECT, KF_WORLD_RECT_ASPECT, KF_WORLD_RECT_ASPECT);
-        const __vector4 lvScaledRect = __vmulfp(mv4ViewRect.mV, lv4Scale.mV);
-        mv4WorldRect.mV = __vrlimi(lvScaledRect, __vmulfp(lvScaledRect, lv4Aspect.mV), 2, 0);
-
-        // cpp:405 -- a TWO-lane magnitude (the asm splats lanes 0 and 1 of the squared
-        // register and adds them; z/w are never read), hence the Vector2 overload.
         CGS_ASSERT_AT(rw::math::vpu::Magnitude(mv2DesiredCentre) < 1000000.0f,
                    "RwMathVPU::Magnitude(mv2DesiredCentre) < 1000000.0f", CGS_ARTIST_FILE, 405);
-        // cpp:406 -- the four-lane one, on the rect just installed.
         CGS_ASSERT_AT(rw::math::vpu::Magnitude(mv4WorldRect) < 1000000.0f,
                    "RwMathVPU::Magnitude(mv4WorldRect) < 1000000.0f", CGS_ARTIST_FILE, 406);
 
-        // See the [FLAG dead-value] note above: the console computes all three of these and
-        // uses none of the returned values.
-        Vector2 lv2Discarded = CalculateOffsetWorldCentre(lv2Location, E_OFFSETPADDING_IN);
-        lv2Discarded = CalculatePositionedWorldRect(lv2Location);
-        lv2Discarded = CalculateOffsetWorldCentre(lv2Location, E_OFFSETPADDING_OUT);
-        (void)lv2Discarded;
+        Vector2 lv2OffsetWorldCentre = CalculateOffsetWorldCentre(lv2MapCentre, E_OFFSETPADDING_IN);
+        Vector2 lv2PositionedWorldCentre = CalculatePositionedWorldRect(lv2MapCentre);
+        lv2OffsetWorldCentre = CalculateOffsetWorldCentre(lv2MapCentre, E_OFFSETPADDING_OUT);
 
-        // `stb r31, 0x670(r30)` with r31 == 0 -- a snap ends any zoom animation.
         mbIsZooming = false;
     }
 
-
-    // -------------------------------------------------------------------------
-    // BrnGui::MainMapComponent::ApplyZoom
-    //
-    // X360 ARTIST @0x8245EE78 (json name field verified). The per-frame ANIMATION step of
-    // the map view: it walks mfWorldZoomScaleFactor towards mfDesiredWorldZoomFactor and the
-    // live world centre towards mv2DesiredCentre, rebuilds mv4WorldRect for whatever the
-    // scale now is, and reports whether a zoom is still in flight (mbIsZooming). Returns the
-    // world centre the caller should adopt this frame. Its ONE caller is Update below.
-    //
-    // ⭐ THE PPC FLOAT-ARG GPR SKIP AGAIN. The console signature is
-    // `(sret=r3, this=r4, lv2WorldCentre=v1, lfZoom=f1)`; Hex-Rays shows a single `int a1`
-    // and loses r4 entirely, which is why the pseudocode's `_R30 = v1` reads like nonsense.
-    // Decoded off the raw prologue: `mr r30, r4` (this), `mr r20, r3` (the sret buffer),
-    // `vmr128 v124, v1` (the centre), `fmr f31, f1` (the zoom). The DWARF C++ shape is the
-    // two-parameter one declared in BrnMainMap.h; do not add a third.
-    //
-    // ⭐ EVERY MAGIC NUMBER HERE WAS READ FROM THE IMAGE, NONE GUESSED
-    // (scratch/postfx_step9_final/envfix/work/image.bin, file offset = VA - 0x82000000, BE):
-    //     flt_82F25C6C = 42C80000 = 100.0f  -- the per-frame zoom step AND the "the zoom has
-    //                                         settled" threshold (the same constant serves both)
-    //     flt_82F25C68 = 3F800000 =   1.0f  -- the world-units "close enough" epsilon
-    //     flt_82004EF4 = 40800000 =   4.0f  -- the centre-chase divisor while zooming
-    //     flt_82001C98 = 3F800000 =   1.0f  -- the centre-chase divisor once zoom has settled
-    //     flt_82001CC0 = 00000000 =   0.0f, flt_820037C8 = BF800000 = -1.0f (the sign pick)
-    //     flt_820068C0 = 49742400 = 1000000.0f (the shared Magnitude guard)
-    //
-    // ⭐ THE TWO CHASE DIVISORS ARE THE SAME INLINED HELPER, NOT TWO DIFFERENT MATHS. Both
-    // arms emit `centre + (desired - centre) * (1/K)` with the reciprocal computed by
-    // vrefp + two Newton-Raphson refinements -- K == 4.0f while the zoom is still stepping
-    // and K == 1.0f once it has settled (i.e. the settled arm jumps the centre the whole way
-    // in one frame). The console really does run the reciprocal chain on the literal 1.0f;
-    // that is the shared helper being inlined twice, and it is transcribed as
-    // `* (1.0f / K)` rather than folded away so the shape stays legible.
-    //
-    // ⭐ vmaddfp / vnmsubfp128 OPERAND ORDER PINNED OFF THE rsqrt REFINEMENT (the recurring
-    // campaign bug). At 0x8245F018/0x8245F01C the pair must produce the textbook
-    // `y + 0.5*y*(1 - x*y*y)`. Only ONE reading of each does:
-    //     vnmsubfp128 vD, vA, vB, vC  ->  vC - vA*vB     (addend printed THIRD)
-    //     vmaddfp     vD, vA, vB, vC  ->  vA*vC + vB     (addend printed SECOND)
-    // They genuinely differ because the VMX128 form re-orders its encoding fields and the
-    // classic Altivec form does not -- exactly the trap the campaign has been burned by.
-    // The same reading makes `vmaddcfp128 v123, v11, v13, v124` == v11*v13 + v124, i.e. the
-    // chase above, and makes the vrefp refinements `r + r*(1 - c*r)`.
-    //
-    // ⭐ THE RETURNED CENTRE IS THE *PRE*-REPOSITION ONE, AND THAT IS TRANSCRIBED, NOT
-    // TIDIED. In the settled arm the console computes a fully re-padded, re-positioned
-    // centre (the pad-in / CalculatePositionedWorldRect / pad-out chain at
-    // 0x8245F1B4..0x8245F228) and then uses it for NOTHING except the convergence test at
-    // 0x8245F22C -- v123, the return value, was last written at 0x8245F144 and is never
-    // updated from it. [FLAG dead-value] If a later wave finds the source returning the
-    // repositioned centre, this is the line to revisit.
-    //
-    // ⭐ THE FOUR-WAY switch REALLY DOES HAVE ONE ARM. The jump table at jpt_8245F340 sends
-    // cases 0-3 to the same `SetZoomLevel(E_ZOOM_MEDIUM)` block (IDA even labels it
-    // "cases 0-3"); only the out-of-range default reaches the "Unexpected zoom factor"
-    // assert at cpp:635. Reproduced as written -- collapsing it to an unconditional call
-    // would drop the console's own range tripwire.
-    // -------------------------------------------------------------------------
-    Vector2 MainMapComponent::ApplyZoom(Vector2 lv2WorldCentre, f32 lfZoom)
+    // ARTIST 0x8245EE78, DWARF cpp:545 (locals lv2ZoomedCentre :547, lfZoomScale :548, lfCentreTolerance :549, lbFinishedZoom :550,
+    // lfFramesToScroll :553, lfZoomDir :558, lv2Diff :562 / :571, lv2OffsetWorldCentre :582, lv2PositionedWorldCentre :583). One step
+    // of the zoom, or once it has arrived one of the scroll. lfZoomScale (0x82F25C6C) and lfCentreTolerance (0x82F25C68) are
+    // function statics in writable data.
+    Vector2 MainMapComponent::ApplyZoom(Vector2 lv2WorldCentre, f32 lAspectRatio)
     {
-        // v123 -- the value that will be returned. Seeded with the caller's centre
-        // (`vmr128 v123, v124` @0x8245EEB0) so every path that does not chase leaves it alone.
-        Vector2 lv2Result = lv2WorldCentre;
+        Vector2 lv2ZoomedCentre = lv2WorldCentre;
+        static f32 lfZoomScale = 100.0f;
+        static f32 lfCentreTolerance = 1.0f;
+        bool lbFinishedZoom = true;
+        f32 lfFramesToScroll = 4.0f;
 
-        // `mr r9, r23` with r23 == 1: the commit block runs unless a later path clears this.
-        bool lbCommit = true;
-
-        const f32 lfZoomDelta = mfDesiredWorldZoomFactor - mfWorldZoomScaleFactor;
-
-        if (FAbs(lfZoomDelta) > KF_ZOOM_STEP_PER_FRAME)
+        if (rw::math::vpu::Abs<float>(mfDesiredWorldZoomFactor - mfWorldZoomScaleFactor) > lfZoomScale)
         {
-            // ---- the zoom is still far from its target: step it and chase the centre ----
-            // `fcmpu f13, 0.0 ; ble -> -1.0` -- the sign is picked with a plain compare, so a
-            // delta of exactly 0.0f takes the NEGATIVE arm (unreachable here: |delta| > 100).
-            const f32 lfStepSign = (lfZoomDelta > 0.0f) ? 1.0f : -1.0f;
-            mfWorldZoomScaleFactor += KF_ZOOM_STEP_PER_FRAME * lfStepSign;
+            f32 lfZoomDir = (mfDesiredWorldZoomFactor - mfWorldZoomScaleFactor) > 0.0f ? 1.0f : -1.0f;
+            mfWorldZoomScaleFactor += lfZoomDir * lfZoomScale;
 
-            // `stb r23, 0x670(r30)` -- stepping the zoom IS a zoom in flight.
+            Vector2 lv2Diff = mv2DesiredCentre - lv2WorldCentre;
+            lv2ZoomedCentre += lv2Diff / lfFramesToScroll;
+
             mbIsZooming = true;
-
-            const __vector4 lvDivisor = __vcfsx(__vspltisw(4), 0);
-            const __vector4 lvOne = __vcfsx(__vspltisw(1), 0);
-            __vector4 lvReciprocal = __vrefp(lvDivisor);
-            lvReciprocal = __vmaddfp(lvReciprocal, __vnmsubfp(lvDivisor, lvReciprocal, lvOne), lvReciprocal);
-            lvReciprocal = __vmaddfp(lvReciprocal, __vnmsubfp(lvDivisor, lvReciprocal, lvOne), lvReciprocal);
-            lv2Result.mV = __vmaddfp(__vsubfp(mv2DesiredCentre.mV, lv2WorldCentre.mV),
-                                     lvReciprocal, lv2WorldCentre.mV);
-
-            // `b loc_8245F2C4` with r9 == 0: the commit block is SKIPPED while stepping.
-            lbCommit = false;
+            lbFinishedZoom = false;
         }
-        else
+        else if (rw::math::vpu::Magnitude(mv2DesiredCentre - lv2WorldCentre) > lfCentreTolerance)
         {
-            // ---- the zoom has settled; only the centre may still need to move ----
-            Vector2 lv2ToDesired;
-            lv2ToDesired.mV = __vsubfp(mv2DesiredCentre.mV, lv2WorldCentre.mV);
+            Vector2 lv2Diff = mv2DesiredCentre - lv2WorldCentre;
+            lfFramesToScroll = 1.0f;
+            lv2ZoomedCentre += lv2Diff / lfFramesToScroll;
 
-            // The two-lane magnitude (the asm splats lanes 0 and 1 of the squared register
-            // and adds them; z/w are never read), with the console's vsel zero-dot guard.
-            if (rw::math::vpu::Magnitude(lv2ToDesired) > KF_CENTRE_SETTLE_EPSILON)
-            {
-                // mv4WorldRect = mv4ViewRect * <the current scale>, then the z lane alone
-                // scaled by lfZoom -- the SAME lane-insert vperm SetZoom / SnapToLocation do
-                // (`lvx128 v7, r25, 0xA0` off the engine table at 0x8327F140 == lane 2 /
-                // source word 2 == "dest.z from src2.z").
-                const Vector4 lv4Scale(mfWorldZoomScaleFactor, mfWorldZoomScaleFactor,
-                                       mfWorldZoomScaleFactor, mfWorldZoomScaleFactor);
-                const Vector4 lv4Aspect(lfZoom, lfZoom, lfZoom, lfZoom);
-                const __vector4 lvScaledRect = __vmulfp(mv4ViewRect.mV, lv4Scale.mV);
-                mv4WorldRect.mV = __vrlimi(lvScaledRect, __vmulfp(lvScaledRect, lv4Aspect.mV), 2, 0);
+            mv4WorldRect = mv4ViewRect * mfWorldZoomScaleFactor;
+            mv4WorldRect[2] *= lAspectRatio;
+            CGS_ASSERT_AT(rw::math::vpu::Magnitude(mv4WorldRect) < 1000000.0f,
+                       "RwMathVPU::Magnitude(mv4WorldRect) < 1000000.0f", CGS_ARTIST_FILE, 579);
 
-                // cpp:579 -- the shared four-lane guard on the rect just installed.
-                CGS_ASSERT_AT(rw::math::vpu::Magnitude(mv4WorldRect) < 1000000.0f,
-                           "RwMathVPU::Magnitude(mv4WorldRect) < 1000000.0f", CGS_ARTIST_FILE, 579);
+            Vector2 lv2OffsetWorldCentre = CalculateOffsetWorldCentre(lv2ZoomedCentre, E_OFFSETPADDING_IN);
+            Vector2 lv2PositionedWorldCentre = CalculatePositionedWorldRect(lv2OffsetWorldCentre);
+            lv2OffsetWorldCentre = CalculateOffsetWorldCentre(lv2PositionedWorldCentre, E_OFFSETPADDING_OUT);
 
-                // The settled arm's chase divisor is 1.0f, i.e. the centre lands on the
-                // desired centre this frame (see the banner -- the reciprocal chain on a
-                // literal 1.0f is the shared helper being inlined).
-                const __vector4 lvOne = __vcfsx(__vspltisw(1), 0);
-                __vector4 lvReciprocal = __vrefp(lvOne);
-                lvReciprocal = __vmaddfp(lvReciprocal, __vnmsubfp(lvOne, lvReciprocal, lvOne), lvReciprocal);
-                lvReciprocal = __vmaddfp(lvReciprocal, __vnmsubfp(lvOne, lvReciprocal, lvOne), lvReciprocal);
-                lv2Result.mV = __vmaddfp(lv2ToDesired.mV, lvReciprocal, lv2WorldCentre.mV);
-
-                // The pad-in / reposition / pad-out chain. Its result feeds ONLY the
-                // convergence test below -- see the [FLAG dead-value] note in the banner.
-                const Vector2 lv2PadIn = CalculateViewPaddingOffset();
-                Vector2 lv2Normalised =
-                    MapTransform::Transform(lv2Result, mv4WorldRect,
-                                            MapTransform::GetNormalisedRect());
-                lv2Normalised.mV = __vaddfp(lv2Normalised.mV, lv2PadIn.mV);
-                const Vector2 lv2Padded =
-                    MapTransform::Transform(lv2Normalised, MapTransform::GetNormalisedRect(),
-                                            mv4WorldRect);
-
-                const Vector2 lv2Positioned = CalculatePositionedWorldRect(lv2Padded);
-
-                const Vector2 lv2PadOut = CalculateViewPaddingOffset();
-                Vector2 lv2Unpadded =
-                    MapTransform::Transform(lv2Positioned, mv4WorldRect,
-                                            MapTransform::GetNormalisedRect());
-                lv2Unpadded.mV = __vsubfp(lv2Unpadded.mV, lv2PadOut.mV);
-                const Vector2 lv2Settled =
-                    MapTransform::Transform(lv2Unpadded, MapTransform::GetNormalisedRect(),
-                                            mv4WorldRect);
-
-                // `vsubfp128 v0, v1, v124` then the two-lane magnitude: how far the settled
-                // centre still is from the one the caller came in with.
-                Vector2 lv2Remaining;
-                lv2Remaining.mV = __vsubfp(lv2Settled.mV, lv2WorldCentre.mV);
-
-                // `stb r11, 0x670(r30)` takes the compare result directly, and the commit
-                // flag is its complement (`cntlzw` + `extrwi ...,1,26` @0x8245F2B8).
-                mbIsZooming =
-                    (rw::math::vpu::Magnitude(lv2Remaining) > KF_CENTRE_SETTLE_EPSILON);
-                lbCommit = !mbIsZooming;
-            }
-            // else: the centre is already within the epsilon. lv2Result stays the caller's
-            // centre, mbIsZooming is NOT touched, and lbCommit stays true.
+            mbIsZooming = rw::math::vpu::Magnitude(lv2OffsetWorldCentre - lv2WorldCentre) > lfCentreTolerance;
+            lbFinishedZoom = !mbIsZooming;
         }
 
-        if (lbCommit)
+        if (lbFinishedZoom)
         {
-            // `vrlimi128 v13, v123, 3, 2` on both operands before `vcmpeqfp.`: lanes 2 and 3
-            // are overwritten with a 2-word rotation of the same register, so both sides
-            // become {x, y, x, y} and the all-lanes compare is a pure 2D equality.
-            unsigned int luEqual = 0;
-            __vcmpeqfpR(__vrlimi(mv2DesiredCentre.mV, mv2DesiredCentre.mV, 3, 2),
-                        __vrlimi(lv2Result.mV, lv2Result.mV, 3, 2), &luEqual);
-            if ((luEqual & 0x80) == 0)
+            if (mv2DesiredCentre != lv2ZoomedCentre)
             {
-                // The whole-quadword `stvx128 v123, r0, r26` -- i.e. SetDesiredWorldCentre.
-                SetDesiredWorldCentre(lv2Result);
+                mv2DesiredCentre = lv2ZoomedCentre;
             }
 
-            if (mfWorldZoomScaleFactor == mfDesiredWorldZoomFactor)
-            {
-                mbIsZooming = false;
-            }
-            else
+            if (mfWorldZoomScaleFactor != mfDesiredWorldZoomFactor)
             {
                 mfWorldZoomScaleFactor = mfDesiredWorldZoomFactor;
                 mbIsZooming = true;
             }
+            else
+            {
+                mbIsZooming = false;
+            }
 
+            // Every zoom factor uses the medium tiles (jump table 0x8245F344: four equal entries).
             switch (meCurrentZoomFactor)
             {
             case E_ZOOMFACTOR_LOW:
+                mMapManager.SetZoomLevel(MapManager::E_ZOOM_MEDIUM);
+                break;
             case E_ZOOMFACTOR_MEDIUM:
+                mMapManager.SetZoomLevel(MapManager::E_ZOOM_MEDIUM);
+                break;
             case E_ZOOMFACTOR_HIGH:
+                mMapManager.SetZoomLevel(MapManager::E_ZOOM_MEDIUM);
+                break;
             case E_ZOOMFACTOR_CUSTOM:
-                // Every in-range factor selects the SAME tile zoom level (jpt_8245F340).
                 mMapManager.SetZoomLevel(MapManager::E_ZOOM_MEDIUM);
                 break;
             default:
-                // cpp:635 -- the console's out-of-range tripwire.
                 CGS_FAIL_AT("Unexpected zoom factor", CGS_ARTIST_FILE, 635);
                 break;
             }
         }
 
-        // The unconditional tail: rebuild mv4WorldRect for whatever mfWorldZoomScaleFactor
-        // now is (the commit block above may have just replaced it), with the same lane-insert
-        // aspect scale on .z. `lfs f0, 0x660(r30)` is a FRESH read -- do not hoist it.
-        const Vector4 lv4Scale(mfWorldZoomScaleFactor, mfWorldZoomScaleFactor,
-                               mfWorldZoomScaleFactor, mfWorldZoomScaleFactor);
-        const Vector4 lv4Aspect(lfZoom, lfZoom, lfZoom, lfZoom);
-        const __vector4 lvScaledRect = __vmulfp(mv4ViewRect.mV, lv4Scale.mV);
-        mv4WorldRect.mV = __vrlimi(lvScaledRect, __vmulfp(lvScaledRect, lv4Aspect.mV), 2, 0);
-
-        // cpp:645
+        mv4WorldRect = mv4ViewRect * mfWorldZoomScaleFactor;
+        mv4WorldRect[2] *= lAspectRatio;
         CGS_ASSERT_AT(rw::math::vpu::Magnitude(mv4WorldRect) < 1000000.0f,
                    "RwMathVPU::Magnitude(mv4WorldRect) < 1000000.0f", CGS_ARTIST_FILE, 645);
 
-        return lv2Result;
+        return lv2ZoomedCentre;
     }
 
-    // -------------------------------------------------------------------------
-    // BrnGui::MainMapComponent::Update
-    //
-    // X360 ARTIST @0x824696E8 (json name field verified). ⭐ THE PER-FRAME MAP-WORLD PUMP --
-    // the last gate between the CrashNav map chrome and the map world actually rendering.
-    // In order: animate the view (ApplyZoom), re-pad and re-position the world rect, hand the
-    // tile manager the padded world region it must cover, rebuild + refresh the tile working
-    // set, emit GuiEventRenderMainMap for the custom map renderer, publish the zoomed world /
-    // viewport spaces for the icon layer, and return the caller's next world centre.
-    //
-    // Its ONE committed caller feedback-assigns the return
-    // (`mv2WorldCenterPoint = mMainMapComponent.Update(mv2WorldCenterPoint)` --
-    // BrnCrashNavMap_wJ_07.cpp:382 and BrnPreRaceFlyBy_wJ_04.cpp:347), which is why the
-    // returned centre is the animation's carrier and not a convenience.
-    //
-    // ⭐ WHAT THE OLD BLOCKED SKELETON GOT WRONG, corrected here against the raw asm:
-    //   (a) `mMapManager.mWorldRect` is NOT mv4WorldRect. It is mv4PaddingRect's two corners
-    //       taken from NORMALISED space into the current world rect -- i.e. the padded,
-    //       on-screen slice of the world, which is exactly the region that needs tiles.
-    //       (0x824697C4 loads this+0x630 == mv4PaddingRect, not this+0x610.)
-    //   (b) The tail's input is CalculatePositionedWorldRect's RETURN (stack var_D0 reloaded
-    //       at 0x824699FC), not the pre-reposition centre.
-    //
-    // ⭐ THE TWO PERM BLOCKS ARE DECODED OFF THE IMAGE, NOT GUESSED. Both use the mask at
-    // unk_82CDA350 = {0,1,2,3, 20,21,22,23, 0,1,2,3, 0,1,2,3} (read from image.bin: bytes
-    // 00 01 02 03 14 15 16 17 00 01 02 03 00 01 02 03), which pairs word0 of operand A with
-    // word1 of operand B -- so `vperm vD, splat(a), splat(b), mask` is simply "make the
-    // Vector2 (a, b)". The `lvsl v13, 0, N ; vspltw v, v13, 0` idiom in front of each is the
-    // lane-SELECT permute for lane N/4 (N == 0/4/8/12 -> .x/.y/.z/.w). So:
-    //   * block 1 (0x824697C0..0x8246980C) splits mv4PaddingRect into its (x,y) and (z,w)
-    //     corners;
-    //   * block 2 (0x8246996C..0x824699D4) splits mv4WorldRect into the three corners
-    //     SetZoomedWorldRect wants: origin (x,y), the x-axis point (z,y), the y-axis point
-    //     (x,w) -- the MakeCoordSpaceFromPoints triple.
-    // The re-interleave that assembles the tile rect uses the second mask
-    // unk_82CDA3C0 = {0,1,2,3, 0,1,2,3, 0,1,2,3, 20,21,22,23} plus `vsldoi ...,8`
-    // (IDA prints the immediate 8 as a phantom `v8`), which yields {A.x, A.y, B.x, B.y}.
-    //
-    // ⭐ THE EVENT IS STACK-BUILT FIELD BY FIELD, WITH NO Construct() CALL. Measured stack
-    // slots: var_A0 = mv4MapRect (this+0x610), var_90 = mv4ViewRect (this+0x620),
-    // var_80 = &mMapManager.mActiveTextures (this+0x340 == 0x8C + 0x2B4),
-    // var_7C = mfWorldZoomScaleFactor (this+0x660), var_78 = meMapType (this+0x66C),
-    // var_74 = mbIsActive (this+0x67C) -- exactly GuiEventRenderMainMap's declared order, and
-    // OutputViewState is handed var_A0. mMapManager.mbEnabled (MapManager +0x564) is read
-    // TWICE, once for the tile rebuild and once for the event, and both reads are kept.
-    // -------------------------------------------------------------------------
+    // ARTIST 0x824696E8, DWARF cpp:165 (locals :169..:181): steps the zoom, positions the world rect, gives the tile manager the padded
+    // part of the world on screen, posts the render event and publishes the zoomed transforms. Returns the caller's next centre.
     Vector2 MainMapComponent::Update(Vector2 lv2WorldCentre)
     {
-        // cpp:167 -- the console's cache tripwire (it derefs nothing here).
         CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 167);
 
-        // flt_82F25AD4 == 0x3FE38E39 == 1.7777778f, read from the image: the 16:9 aspect the
-        // whole family folds into the world rect's z lane (SetZoom and SnapToLocation apply
-        // the identical constant inline).
-        const Vector2 lv2Zoomed = ApplyZoom(lv2WorldCentre, KF_WORLD_RECT_ASPECT);
+        Vector2 lv2ZoomedWorldCentre = ApplyZoom(lv2WorldCentre, KF_WORLD_RECT_ASPECT);
+        Vector2 lv2OffsetWorldCentre = CalculateOffsetWorldCentre(lv2ZoomedWorldCentre, E_OFFSETPADDING_IN);
+        Vector2 lv2PositionedWorldCentre = CalculatePositionedWorldRect(lv2OffsetWorldCentre);
 
-        // ---- pad the animated centre, then re-position the world rect around it ----
-        const Vector2 lv2PadIn = CalculateViewPaddingOffset();
-        Vector2 lv2Normalised =
-            MapTransform::Transform(lv2Zoomed, mv4WorldRect, MapTransform::GetNormalisedRect());
-        lv2Normalised.mV = __vaddfp(lv2Normalised.mV, lv2PadIn.mV);
-        const Vector2 lv2Padded =
-            MapTransform::Transform(lv2Normalised, MapTransform::GetNormalisedRect(), mv4WorldRect);
+        Vector2 lv2PaddedTopLeft(mv4PaddingRect[0], mv4PaddingRect[1]);
+        Vector2 lv2PaddedBottomRight(mv4PaddingRect[2], mv4PaddingRect[3]);
 
-        // Rebuilds mv4WorldRect (only) around the padded centre and returns the centre it
-        // actually installed -- that return is what the tail below carries back to the caller.
-        const Vector2 lv2Positioned = CalculatePositionedWorldRect(lv2Padded);
+        Vector2 lv2PaddedWorldTopLeft = MapTransform::Transform(lv2PaddedTopLeft, MapTransform::GetNormalisedRect(), mv4WorldRect);
+        Vector2 lv2PaddedWorldBottomRight = MapTransform::Transform(lv2PaddedBottomRight, MapTransform::GetNormalisedRect(), mv4WorldRect);
 
-        // ---- hand the tile manager the padded on-screen region, in world units ----
-        // The padding rect lives in NORMALISED space, so each corner is transformed
-        // normalised -> world against the rect CalculatePositionedWorldRect just installed.
-        Vector2 lv2PaddingMin;
-        Vector2 lv2PaddingMax;
-        lv2PaddingMin.mV = __vpermwi(mv4PaddingRect.mV, VPERMWI_CONST(0, 1, 0, 0));
-        lv2PaddingMax.mV = __vpermwi(mv4PaddingRect.mV, VPERMWI_CONST(2, 3, 2, 2));
-        const Vector2 lv2TileMin = MapTransform::Transform(
-            lv2PaddingMin, MapTransform::GetNormalisedRect(), mv4WorldRect);
-        const Vector2 lv2TileMax = MapTransform::Transform(
-            lv2PaddingMax, MapTransform::GetNormalisedRect(), mv4WorldRect);
+        Vector4 lv4PaddedWorldRect(lv2PaddedWorldTopLeft.X(), lv2PaddedWorldTopLeft.Y(),
+                                   lv2PaddedWorldBottomRight.X(), lv2PaddedWorldBottomRight.Y());
 
-        // The {A.x, A.y, B.x, B.y} re-interleave, stored lane by lane through the console's
-        // four scalar `stfs` at 0x82469874..0x82469880.
-        mMapManager.mWorldRect.mfLeft   = lv2TileMin.mV.x;
-        mMapManager.mWorldRect.mfTop    = lv2TileMin.mV.y;
-        mMapManager.mWorldRect.mfRight  = lv2TileMax.mV.x;
-        mMapManager.mWorldRect.mfBottom = lv2TileMax.mV.y;
+        mMapManager.SetWorldRect(lv4PaddedWorldRect);
+        mMapManager.Update();
 
-        if (mMapManager.mbEnabled)
+        if (mMapManager.IsEnabled())
         {
-            mMapManager.CalculateCurrentTileSet();
-            mMapManager.RefreshActiveTextureArray();
-        }
+            GuiEventRenderMainMap lMainMapRenderMessage;
+            lMainMapRenderMessage.mpActiveTextures = mMapManager.GetActiveTextures();
+            lMainMapRenderMessage.mv4MapRect = mv4WorldRect;
+            lMainMapRenderMessage.mv4ViewRect = mv4ViewRect;
+            lMainMapRenderMessage.mfZoomLevel = mfWorldZoomScaleFactor;
+            lMainMapRenderMessage.meMapType = meMapType;
+            lMainMapRenderMessage.mbIsActive = mbIsActive;
 
-        // The console re-reads the same byte rather than reusing the first test's register.
-        if (mMapManager.mbEnabled)
-        {
-            GuiEventRenderMainMap lRenderEvent;
-            lRenderEvent.mv4MapRect       = mv4WorldRect;
-            lRenderEvent.mv4ViewRect      = mv4ViewRect;
-            lRenderEvent.mpActiveTextures = &mMapManager.mActiveTextures;
-            lRenderEvent.mfZoomLevel      = mfWorldZoomScaleFactor;
-            lRenderEvent.meMapType        = meMapType;
-            lRenderEvent.mbIsActive       = mbIsActive;
-
-            // cpp:203 -- a streamed assert on the console (BeginAssert + StrStreamBase +
-            // FireAssert); the message text is the console's own.
             CGS_ASSERT_STREAM_AT(mpStateInterface != 0, "State interface is invalid", CGS_ARTIST_FILE, 203);
-
-            mpStateInterface->OutputViewState(lRenderEvent);
+            mpStateInterface->OutputViewState(lMainMapRenderMessage);
         }
 
-        // ---- publish the zoomed spaces the icon / sat-nav layer reads ----
-        // The three corners of mv4WorldRect, in MakeCoordSpaceFromPoints order.
-        Vector2 lv2ZoomOrigin;
-        Vector2 lv2ZoomXPoint;
-        Vector2 lv2ZoomYPoint;
-        lv2ZoomOrigin.mV = __vpermwi(mv4WorldRect.mV, VPERMWI_CONST(0, 1, 0, 0));
-        lv2ZoomXPoint.mV = __vpermwi(mv4WorldRect.mV, VPERMWI_CONST(2, 1, 2, 2));
-        lv2ZoomYPoint.mV = __vpermwi(mv4WorldRect.mV, VPERMWI_CONST(0, 3, 0, 0));
-        MapTransform::SetZoomedWorldRect(lv2ZoomOrigin, lv2ZoomXPoint, lv2ZoomYPoint);
+        MapTransform::SetZoomedWorldRect(Vector2(mv4WorldRect[0], mv4WorldRect[1]), Vector2(mv4WorldRect[2], mv4WorldRect[1]),
+                                         Vector2(mv4WorldRect[0], mv4WorldRect[3]));
         MapTransform::SetZoomedViewportRect(mv4ViewRect);
 
-        // ---- un-pad the positioned centre and hand it back to the caller ----
-        const Vector2 lv2PadOut = CalculateViewPaddingOffset();
-        Vector2 lv2Unpadded =
-            MapTransform::Transform(lv2Positioned, mv4WorldRect, MapTransform::GetNormalisedRect());
-        lv2Unpadded.mV = __vsubfp(lv2Unpadded.mV, lv2PadOut.mV);
-
-        return MapTransform::Transform(lv2Unpadded, MapTransform::GetNormalisedRect(), mv4WorldRect);
+        return CalculateOffsetWorldCentre(lv2PositionedWorldCentre, E_OFFSETPADDING_OUT);
     }
 }

@@ -9,6 +9,7 @@
 #include "SharedClasses/Gui/SatNav/BrnMapUtils.h"    // BrnGui::MapTransform (Construct's world box)
 
 #include <cstdlib>   // qsort (RefreshActiveTextureArray)
+#include <cstring>   // memset (Construct)
 #include <cmath>     // fabsf (SetZoomLevel)
 
 // BrnGui::MapManager - the sat-nav map tile manager bodies. The ctor value-initialises the
@@ -37,147 +38,67 @@
 
 namespace BrnGui
 {
-    // ---------------------------------------------------------------------------
-    // BrnGui::MapManager::MapManager
-    //
-    // X360 ARTIST @0x82508550. Default-constructs the sat-nav map manager. The body
-    // only value-initialises the leading sub-objects; the remaining scalar members
-    // (mbEnabled, muTilesRequestedCount, mpStateInterface, meZoomLevel, mpAllocator)
-    // are set later by Construct().
-    //
-    //   +0x000  mWorldRect          sRect::sRect()          -> (0,0,1,1)
-    //   +0x010  mScreenRect         sRect::sRect()
-    //   +0x024  mLowResTexture.mBB      sRect::sRect()       (mLowResTexture @ +0x020)
-    //   +0x034  mLowResTexture.mBBWorld sRect::sRect()
-    //   +0x054  mLowResTextureCache.mTextureStateResources[3]  zeroed (3 * 20B)
-    //   +0x0AC  maRequestedTiles[6].mTextureStateResources[3]  rw::Resource ctor
-    //           (6 tiles, stride 88; 3 * 20B resources per tile)
-    //   +0x2B4  mActiveTextures.maTextures[19].mBB / .mBBWorld  sRect::sRect()
-    //
-    // All byte offsets are X360 (4-byte-pointer ABI); members are reached by raw
-    // offset here so the exact store order / partial zeroing matches the asm.
-    // ---------------------------------------------------------------------------
-    MapManager::MapManager()
-    {
-        // X360 0x82508550: sRect::sRect(this+0) / (this+16) -- mWorldRect / mScreenRect,
-        // each the sRect default ctor @0x82447F50 -> (0, 0, 1, 1).
-        mWorldRect  = SatNavTile::sRect();
-        mScreenRect = SatNavTile::sRect();
-
-        // X360: sRect::sRect(this+36) / (this+52) -- mLowResTexture's two bounding boxes
-        // (mLowResTexture @+0x20, mBB @+0x04, mBBWorld @+0x14). mpTextureState is NOT
-        // touched here; MainMapComponent::Construct's MapManager::Construct zeroes it.
-        mLowResTexture.mBB      = SatNavTile::sRect();
-        mLowResTexture.mBBWorld = SatNavTile::sRect();
-
-        // X360: the `v3 = 2 downto 0` five-word store loop at this+84 -- zeroes
-        // mLowResTextureCache.mTextureStateResources[3] (3 x 20 bytes on the console).
-        for (uint32_t luIndex = 0; luIndex < KU_MAX_NUMBER_OF_TEXTURES_PER_TILE; ++luIndex)
-        {
-            mLowResTextureCache.mTextureStateResources[luIndex] = rw::Resource();
-        }
-
-        // X360: the `v4 = 5 downto 0` loop, stride 88, calling
-        // `vector constructor iterator'(base, 20, 3, rw::Resource::`default ctor closure')
-        // on each maRequestedTiles[i].mTextureStateResources -- i.e. zero all 6 x 3 entries
-        // (the closure @0x823FD950 is a pure 20-byte zero-fill; see the banner).
-        for (uint32_t luTile = 0; luTile < KU_TILE_ARRAY_SIZE; ++luTile)
-        {
-            for (uint32_t luIndex = 0; luIndex < KU_MAX_NUMBER_OF_TEXTURES_PER_TILE; ++luIndex)
-            {
-                maRequestedTiles[luTile].mTextureStateResources[luIndex] = rw::Resource();
-            }
-        }
-
-        // X360: the `v6 = 18 downto 0` loop, stride 36, sRect::sRect on (base-16) and (base)
-        // -- mActiveTextures.maTextures[19]'s mBB and mBBWorld. mpTextureState again untouched.
-        for (uint32_t luIndex = 0; luIndex < KU_MAX_TEXTURES_IN_CACHE; ++luIndex)
-        {
-            mActiveTextures.maTextures[luIndex].mBB      = SatNavTile::sRect();
-            mActiveTextures.maTextures[luIndex].mBBWorld = SatNavTile::sRect();
-        }
-    }
-
-    // ---------------------------------------------------------------------------
-    // BrnGui::MapManager::Construct
-    //
-    // X360 ARTIST @0x82458590 (json name field verified). Called by
-    // MainMapComponent::Construct on the embedded manager (`bl` at 0x8245E3AC, r4 == the
-    // state interface). Landed this wave so that the REAL MapManager::RecvEvent -- which
-    // dereferences mpAllocator -- can replace its BrnMainMapLinkGates stand-in without
-    // reading uninitialised state; the semantics were already transcribed into
-    // BrnMainMap.cpp's FLAG boundary and are re-verified here against the export.
-    //
-    // ⭐ ONE CORRECTION TO THAT TRANSCRIPTION: it recorded `mWorldRect = {0,0,1,1}`. The
-    // asm's four stores at this+36/40/44/48 are 0x24..0x30, which is
-    // mLowResTexture.mBB, NOT mWorldRect (+0x00) -- mWorldRect is not touched by Construct
-    // at all (the ctor's sRect() already left it {0,0,1,1}). The {0,0,1,1} unit box is the
-    // backdrop texture's LOCAL box, and the world box below is that same unit square taken
-    // into world space, which is exactly what a full-world backdrop should be.
-    // ---------------------------------------------------------------------------
+    // ARTIST 0x82458590, DWARF cpp:60 (locals lmWorldSpace :83, lmNormalSpace :84, lvNTopLeft :87, lvNBottomRight :88, lvWTopLeft :90,
+    // lvWBottomRight :91). The low-res backdrop covers the unit square, and that square taken into world space.
     void MapManager::Construct(CgsGui::StateInterface* lpStateInterface)
     {
         CGS_ASSERT_AT(lpStateInterface != NULL, "lpStateInterface != NULL", CGS_ARTIST_FILE, 62);   // cpp:62
 
         mpStateInterface = lpStateInterface;
-
-        // The X360 inlines the accessor; the "mpAllocator != NULL" assert at
-        // CgsGuiStateInterface.h:337 in the export set is that accessor's own, so the real
-        // call carries it.
         mpAllocator = lpStateInterface->GetAllocator();
 
-        mapDirectories[E_ZOOM_MEDIUM] = NULL;
-        mapDirectories[E_ZOOM_HIGH]   = NULL;
+        memset(mapDirectories, 0, sizeof(mapDirectories));
+        memset(maRequestedTiles, 0, sizeof(maRequestedTiles));
 
-        // X360 `memset(this + 156, 0, 528)` == maRequestedTiles (6 x 88 console bytes).
-        // Spelled by name because 88 is the CONSOLE stride; the host record is wider.
-        for (uint32_t luTile = 0; luTile < KU_TILE_ARRAY_SIZE; ++luTile)
-        {
-            SatNavTile::sTileCache& lTile = maRequestedTiles[luTile];
-            lTile.meState        = SatNavTile::E_STATE_UNLOADED;
-            lTile.muID           = 0u;
-            lTile.mpTile         = NULL;
-            lTile.muTextureCount = 0u;
-            for (uint32_t luIndex = 0; luIndex < KU_MAX_NUMBER_OF_TEXTURES_PER_TILE; ++luIndex)
-            {
-                lTile.mTextureStateResources[luIndex] = rw::Resource();
-                lTile.mapTextureStates[luIndex]       = NULL;
-            }
-        }
+        muTilesRequestedCount = 0;
+        mbEnabled = false;
+        meZoomLevel = E_ZOOM_MEDIUM;
 
-        muTilesRequestedCount = 0u;              // +0x568
-        mbEnabled             = false;           // +0x564
-        meZoomLevel           = E_ZOOM_MEDIUM;   // +0x570
-
-        // The console zeroes exactly these two head words of the low-res pair -- the cache's
-        // mpTile (+0x4C) and the backdrop's texture-state (+0x20). The latter is
-        // load-bearing: it is RecvEvent's "already built" guard.
-        mLowResTextureCache.mpTile    = NULL;
+        mLowResTextureCache.mpTile = NULL;
+        mLowResTexture.mBB = SatNavTile::sRect(0.0f, 0.0f, 1.0f, 1.0f);
         mLowResTexture.mpTextureState = NULL;
 
-        // this+36..48 -- the backdrop's LOCAL box is the unit square.
-        mLowResTexture.mBB.mfLeft   = 0.0f;
-        mLowResTexture.mBB.mfTop    = 0.0f;
-        mLowResTexture.mBB.mfRight  = 1.0f;
-        mLowResTexture.mBB.mfBottom = 1.0f;
+        Matrix33 lmWorldSpace = MapTransform::GetWorldSpace();
+        Matrix33 lmNormalSpace = MapTransform::GetNormalisedSpace();
 
-        // this+52..64 -- the same unit square carried from NORMALISED space into WORLD
-        // space. The asm stages the two corners through one scratch quadword: the first
-        // MapTransform::Transform runs on (0,0) and its x/y land in words 0/1, then the
-        // second runs on (1,1) into words 2/3 (0x82458748..0x82458770). The matrix pointers
-        // are r3 = a copy of smm33NormalisedSpace @0x82FB2FA0 (the FROM space) and
-        // r4 = a copy of smm33WorldSpace @0x82FB3610 (the TO space).
-        const Vector2 lv2UnitMin(0.0f, 0.0f);
-        const Vector2 lv2UnitMax(1.0f, 1.0f);
-        const Vector2 lv2WorldMin = MapTransform::Transform(
-            lv2UnitMin, MapTransform::GetNormalisedSpace(), MapTransform::GetWorldSpace());
-        const Vector2 lv2WorldMax = MapTransform::Transform(
-            lv2UnitMax, MapTransform::GetNormalisedSpace(), MapTransform::GetWorldSpace());
+        Vector2 lvNTopLeft(0.0f, 0.0f);
+        Vector2 lvNBottomRight(1.0f, 1.0f);
 
-        mLowResTexture.mBBWorld.mfLeft   = lv2WorldMin.mV.x;
-        mLowResTexture.mBBWorld.mfTop    = lv2WorldMin.mV.y;
-        mLowResTexture.mBBWorld.mfRight  = lv2WorldMax.mV.x;
-        mLowResTexture.mBBWorld.mfBottom = lv2WorldMax.mV.y;
+        Vector2 lvWTopLeft = MapTransform::Transform(lvNTopLeft, lmNormalSpace, lmWorldSpace);
+        Vector2 lvWBottomRight = MapTransform::Transform(lvNBottomRight, lmNormalSpace, lmWorldSpace);
+
+        mLowResTexture.mBBWorld = SatNavTile::sRect(lvWTopLeft.X(), lvWTopLeft.Y(), lvWBottomRight.X(), lvWBottomRight.Y());
+    }
+
+    // DWARF cpp:270. ARTIST MainMapComponent::Update inlines it (0x824698D0).
+    const MapManager::sActiveTextures* MapManager::GetActiveTextures() const
+    {
+        return &mActiveTextures;
+    }
+
+    // DWARF cpp:286. ARTIST MainMapComponent::Update inlines it (0x824698A0).
+    bool MapManager::IsEnabled() const
+    {
+        return mbEnabled;
+    }
+
+    // DWARF cpp:319. ARTIST MainMapComponent::Update inlines it (0x82469884..0x8246989C).
+    void MapManager::Update()
+    {
+        if (mbEnabled)
+        {
+            CalculateCurrentTileSet();
+            RefreshActiveTextureArray();
+        }
+    }
+
+    // DWARF cpp:538. ARTIST MainMapComponent::Update inlines it (0x82469864..0x82469880).
+    void MapManager::SetWorldRect(Vector4::InParam lv4WorldRect)
+    {
+        mWorldRect.mfLeft = lv4WorldRect.X();
+        mWorldRect.mfTop = lv4WorldRect.Y();
+        mWorldRect.mfRight = lv4WorldRect.Z();
+        mWorldRect.mfBottom = lv4WorldRect.W();
     }
 
     // @0x82448760 -- the bundle-load state of the requested-tile slot owning luID.

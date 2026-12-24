@@ -1,6 +1,7 @@
 #pragma once
 
 #include "SDKs/EATech/include/rw/math/vpu/matrix33.h"
+#include "SDKs/EATech/include/rw/math/vpu/detail/vector_intrinsic_operation_inline.h"   // _asmReciprocal
 
 // rwmath vpu/matrix33_operation.h: the Matrix33 product. DecFIGS declares
 // `Matrix33 Mult(Matrix33, Matrix33)` in detail/matrix33_operation_platform_inline.h:65 (the platform body) and
@@ -16,45 +17,39 @@ namespace math
 namespace vpu
 {
 
-// Each row of the result is the rows of b weighted by the lanes of the matching row of m: the first product a vmulfp
-// (the XDK does not fold vmaddfp(a, b, +0)), the other two vmaddfp, the splats taken from m. LegacySrc rwmath 1.02.00
-// vpu/detail/matrix33_operation_platform_inline.h (Mult(Matrix33, Matrix33): bX/bY/bZ, then xSplat/ySplat/zSplat of
-// each row of m). ARTIST OnlineSelectRoute::PlaceCursorOnLandmark 0x8248F4D0 multiplies the rect space it just built
-// (m, three lvx128 from the callee's result) by smm33DeviceSpace 0x82FB3050 (b) at 0x8248F598..0x8248F604: six vspltw
-// from m's rows, three vmulfp128 of b's first row, then vmaddfp of b's second and third rows over the running row
-// (D = A*C + B with A the row of b), the same block again at 0x8248F77C..0x8248F808.
+// matrix33_operation_platform_inline.h:24 (DWARF _compile/BrnPhysicsUnity2.cpp: `Mult(const Vector3 v, const Matrix33& m)`,
+// locals tmp / xSplat / ySplat / zSplat / result, VectorIntrinsic, header lines :25 / :26): the row vector v times m, the
+// three lanes of v broadcast over the rows of m, a vmulfp then two vmaddfp. ARTIST CalculateWeightTransfer inlines it at
+// 0x825F9EF8..0x825F9F0C (vspltw 0 / 1 / 2 of the acceleration, vmulfp128 of the first row, vmaddfp of the second and
+// third); the PS3 line table gives matrix33_operation_platform_inline.h:28..:34 for it. The rows come first in each product.
+__forceinline Vector3 Mult(Vector3::InParam v, Matrix33::InParam m)
+{
+    VectorIntrinsic tmp, xSplat, ySplat, zSplat, result;
+
+    xSplat = __vspltw(v.mV, 0);
+    ySplat = __vspltw(v.mV, 1);
+    zSplat = __vspltw(v.mV, 2);
+    tmp = __vmulfp(m.xAxis.mV, xSplat);
+    tmp = __vmaddfp(m.yAxis.mV, ySplat, tmp);
+    result = __vmaddfp(m.zAxis.mV, zSplat, tmp);
+    return Vector3(result);
+}
+
+// DecFIGS detail/matrix33_operation_inline.h `Vector3 operator*(Vector3, Matrix33)` (in the call list of BrnGui::MapTransform::
+// WorldToDevice, _compile/BrnGuiCustomRendererUnity.cpp:4215): a forward to Mult(Vector3, Matrix33), as the matrix product's is.
+__forceinline Vector3 operator*(Vector3::InParam v, Matrix33::InParam m)
+{
+    return Mult(v, m);
+}
+
+// Each row of the result is that row of m through Mult(Vector3, Matrix33), as Matrix44's product is (detail/
+// matrix44_operation_platform_inline.h). DecFIGS (:65) shows another body for the PS3: locals bX / bY / bZ, row0..row2 and one
+// xSplat / ySplat / zSplat block a row. No spelling of that body gives ARTIST's order, so this form is read from ARTIST alone. ARTIST BrnGui::MapTransform::SetZoomedViewportRect 0x824506A8..0x8245070C is exact in this
+// form (the rows are values: the first row's splats and products finish before the other two start); OnlineSelectRoute::
+// PlaceCursorOnLandmark 0x8248F598..0x8248F604 multiplies a rect space by smm33DeviceSpace 0x82FB3050 the same way.
 __forceinline Matrix33 Mult(Matrix33::InParam m, Matrix33::InParam b)
 {
-    const VectorIntrinsic bX = b.xAxis.mV;
-    const VectorIntrinsic bY = b.yAxis.mV;
-    const VectorIntrinsic bZ = b.zAxis.mV;
-    VectorIntrinsic row0, row1, row2;
-
-    {
-        const VectorIntrinsic xSplat = __vspltw(m.xAxis.mV, 0);
-        const VectorIntrinsic ySplat = __vspltw(m.xAxis.mV, 1);
-        const VectorIntrinsic zSplat = __vspltw(m.xAxis.mV, 2);
-        row0 = __vmulfp(bX, xSplat);
-        row0 = __vmaddfp(bY, ySplat, row0);
-        row0 = __vmaddfp(bZ, zSplat, row0);
-    }
-    {
-        const VectorIntrinsic xSplat = __vspltw(m.yAxis.mV, 0);
-        const VectorIntrinsic ySplat = __vspltw(m.yAxis.mV, 1);
-        const VectorIntrinsic zSplat = __vspltw(m.yAxis.mV, 2);
-        row1 = __vmulfp(bX, xSplat);
-        row1 = __vmaddfp(bY, ySplat, row1);
-        row1 = __vmaddfp(bZ, zSplat, row1);
-    }
-    {
-        const VectorIntrinsic xSplat = __vspltw(m.zAxis.mV, 0);
-        const VectorIntrinsic ySplat = __vspltw(m.zAxis.mV, 1);
-        const VectorIntrinsic zSplat = __vspltw(m.zAxis.mV, 2);
-        row2 = __vmulfp(bX, xSplat);
-        row2 = __vmaddfp(bY, ySplat, row2);
-        row2 = __vmaddfp(bZ, zSplat, row2);
-    }
-    return Matrix33(row0, row1, row2);
+    return Matrix33(Mult(m.xAxis, b), Mult(m.yAxis, b), Mult(m.zAxis, b));
 }
 
 __forceinline Matrix33 operator*(Matrix33::InParam a, Matrix33::InParam b)
@@ -79,6 +74,65 @@ __forceinline Matrix33 Transpose(Matrix33::InParam m)
         z = __vmrghw(temp2, temp3);
     }
     return Matrix33(x, y, z);
+}
+
+// Inverse(Matrix33, VecFloat&): DecFIGS detail/matrix33_operation_platform_inline.h:162 (locals d / x / y / z :164..:167; the :168
+// block holds temp_inverse_crossYZ / crossZX / crossXY, one crossV1..crossV3 block for each, the transpose's temp0..temp3 and the
+// two-step reciprocal, _compile/BrnGuiCustomRendererUnity.cpp:4406). ARTIST BrnGui::MapTransform::MakeTransform
+// 0x824435D4..0x82443674: three YZX cross products (vpermwi128 0x63, vmulfp128, vnmsubfp), vmsum3fp128 of the first row with
+// Y x Z, vrefp with two Newton steps, the word merges of the cofactor rows and one vmulfp128 of each by the reciprocal.
+__forceinline Matrix33 Inverse(Matrix33::InParam m, VecFloat& determinant)
+{
+    VectorIntrinsic d, x, y, z;
+    {
+        VectorIntrinsic temp_inverse_crossYZ, temp_inverse_crossZX, temp_inverse_crossXY;
+        VectorIntrinsic temp_inverse_x, temp_inverse_y, temp_inverse_z;
+        {
+            const VectorIntrinsic crossV1 = __vpermwi(m.yAxis.mV, 0x63);
+            const VectorIntrinsic crossV2 = __vpermwi(m.zAxis.mV, 0x63);
+            const VectorIntrinsic crossV3 = __vnmsubfp(crossV1, m.zAxis.mV, __vmulfp(m.yAxis.mV, crossV2));
+            temp_inverse_crossYZ = __vpermwi(crossV3, 0x63);
+        }
+        {
+            const VectorIntrinsic crossV1 = __vpermwi(m.zAxis.mV, 0x63);
+            const VectorIntrinsic crossV2 = __vpermwi(m.xAxis.mV, 0x63);
+            const VectorIntrinsic crossV3 = __vnmsubfp(crossV1, m.xAxis.mV, __vmulfp(m.zAxis.mV, crossV2));
+            temp_inverse_crossZX = __vpermwi(crossV3, 0x63);
+        }
+        {
+            const VectorIntrinsic crossV1 = __vpermwi(m.xAxis.mV, 0x63);
+            const VectorIntrinsic crossV2 = __vpermwi(m.yAxis.mV, 0x63);
+            const VectorIntrinsic crossV3 = __vnmsubfp(crossV1, m.yAxis.mV, __vmulfp(m.xAxis.mV, crossV2));
+            temp_inverse_crossXY = __vpermwi(crossV3, 0x63);
+        }
+        d = __vmsum3fp(m.xAxis.mV, temp_inverse_crossYZ);
+        {
+            const VectorIntrinsic temp0 = __vmrghw(temp_inverse_crossYZ, temp_inverse_crossXY);
+            const VectorIntrinsic temp1 = __vmrghw(temp_inverse_crossZX, temp_inverse_crossZX);
+            const VectorIntrinsic temp2 = __vmrglw(temp_inverse_crossYZ, temp_inverse_crossXY);
+            const VectorIntrinsic temp3 = __vmrglw(temp_inverse_crossZX, temp_inverse_crossZX);
+            temp_inverse_x = __vmrghw(temp0, temp1);
+            temp_inverse_y = __vmrglw(temp0, temp1);
+            temp_inverse_z = __vmrghw(temp2, temp3);
+        }
+        {
+            const VectorIntrinsic splattedAxis = __vspltw(d, 0);
+            const VectorIntrinsic reciprocal = _asmReciprocal(splattedAxis);
+            x = __vmulfp(temp_inverse_x, reciprocal);
+            y = __vmulfp(temp_inverse_y, reciprocal);
+            z = __vmulfp(temp_inverse_z, reciprocal);
+        }
+    }
+    determinant = VecFloat(d);
+    return Matrix33(x, y, z);
+}
+
+// Inverse(Matrix33): DecFIGS detail/matrix33_operation_inline.h:200 (local determinant :202), the form above with the
+// determinant dropped.
+__forceinline Matrix33 Inverse(Matrix33::InParam m)
+{
+    VecFloat determinant;
+    return Inverse(m, determinant);
 }
 
 // IsValid(Matrix33): DecFIGS detail/matrix33_operation_inline.h:32 (no locals; the _compile entry

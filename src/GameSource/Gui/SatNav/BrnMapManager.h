@@ -63,22 +63,25 @@ namespace BrnGui
             uint32_t             muTextureCount;                       // +0x2AC (rel) == abs +0x560
         };
 
-        MapManager();                                                 // @0x82508550
-
         // @0x82458590 -- bring the tile manager up against its owning state: latch the
         // state interface + its resource allocator, clear the working set, and seed the
         // low-res backdrop's local/world bounding boxes. MainMapComponent::Construct calls
         // it on the embedded instance (X360 `bl MapManager::Construct` @0x8245E3AC).
         // ⚠️ MapManager::RecvEvent DEREFERENCES mpAllocator, and nothing else initialises
-        // it -- the ctor above deliberately does not. Never mount a caller of RecvEvent
+        // it -- the implicit constructor (0x82508550) does not. Never mount a caller of RecvEvent
         // without this Construct having run.
         void            Construct(CgsGui::StateInterface* lpStateInterface);
 
-        void            SetZoomLevel(EZoomLevel leZoomLevel);         // @0x8244F768
+        void            Update();                                     // DWARF h:83, inlined in MainMapComponent::Update
 
         // @0x8244F898 -- on the cache-ready event (type 64), lazily build the low-res backdrop
         // texture state from the loaded map texture resource (once).
         void            RecvEvent(const CgsModule::Event* lpEvent, int32_t liParam);
+
+        void            SetWorldRect(Vector4::InParam lv4WorldRect);  // DWARF h:96
+        void            SetZoomLevel(EZoomLevel leZoomLevel);         // @0x8244F768
+        bool            IsEnabled() const;                            // DWARF h:112
+        const sActiveTextures* GetActiveTextures() const;             // DWARF h:116
 
     private:
         SatNavTile::EBundleState GetTileState(uint32_t luID) const;   // @0x82448760

@@ -1,4 +1,5 @@
 #include "SharedClasses/Gui/SatNav/Resources/BrnSatNavTileResourceType.h"
+#include "rw/core/base/rwptr/ptrnative.h"   // rw::RwPtrSubtractBasePtr / RwPtrAddOffset
 #include "rw/rwcore_structs.h"   // rw::Resource + rw::BaseResourceDescriptors<5> complete for the bodies
 #include "GameShared/GameClasses/System/Resource/CgsResourceLoadBase.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
@@ -49,17 +50,23 @@ namespace CgsResource
     {
         BrnGui::SatNavTileDirectory* lpSatNavResource = static_cast<BrnGui::SatNavTileDirectory*>(lpResource);
         void* lpBaseData = lBaseResource.GetMemoryResource();
+        for (uint32_t luIndex = 0; luIndex < lpSatNavResource->muItemCount; ++luIndex)
+        {
+            lpSatNavResource->mpaItems[luIndex].FixDown(lBaseResource);
+        }
         // ARTIST 0x8245F4A8–0x8245F4B4 unbases the directory's 32-bit item pointer.
-        lpSatNavResource->mpaItems = reinterpret_cast<BrnGui::SatNavTileDirectory::sTileItem*>(
-            reinterpret_cast<uintptr_t>(lpSatNavResource->mpaItems) - reinterpret_cast<uintptr_t>(lpBaseData));
+        lpSatNavResource->mpaItems = rw::RwPtrSubtractBasePtr(lpSatNavResource->mpaItems, lpBaseData);
     }
 
     void SatNavTileDirectoryResourceType::FixUp(void* lpResource, const rw::Resource& lBaseResource) const
     {
         BrnGui::SatNavTileDirectory* lpSatNavResource = static_cast<BrnGui::SatNavTileDirectory*>(lpResource);
         // ARTIST 0x8245F4C0–0x8245F4CC rebases the directory's 32-bit item pointer.
-        lpSatNavResource->mpaItems = reinterpret_cast<BrnGui::SatNavTileDirectory::sTileItem*>(
-            reinterpret_cast<uintptr_t>(lpSatNavResource->mpaItems) + CgsResource::GetLoadBase(lBaseResource));
+        lpSatNavResource->mpaItems = rw::RwPtrAddBasePtr(lpSatNavResource->mpaItems, lBaseResource.GetMemoryResource());
+        for (uint32_t luIndex = 0; luIndex < lpSatNavResource->muItemCount; ++luIndex)
+        {
+            lpSatNavResource->mpaItems[luIndex].FixUp(lBaseResource);
+        }
     }
 
     uint32_t SatNavTileResourceType::GetTypeID() const
@@ -98,8 +105,7 @@ namespace CgsResource
         for (u32 luIndex = 0; luIndex < lpTileResource->muTextureCount; ++luIndex)
         {
             // ARTIST 0x8244F5A8–0x8244F5C4 rebases each 32-bit texture pointer.
-            lpTileResource->mpapTextures[luIndex] = reinterpret_cast<CgsGraphics::Texture2D*>(
-                luBaseValue + reinterpret_cast<uintptr_t>(lpTileResource->mpapTextures[luIndex]));
+            lpTileResource->mpapTextures[luIndex] = rw::RwPtrAddOffset(lpTileResource->mpapTextures[luIndex], luBaseValue);
         }
     }
 

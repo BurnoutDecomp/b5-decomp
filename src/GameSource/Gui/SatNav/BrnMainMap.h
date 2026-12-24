@@ -110,7 +110,7 @@ namespace BrnGui
 
         // @0x8245E228
         void    Construct(CgsGui::StateInterface* lpStateInterface,
-                          MainMapParameterBundle* lpParameters);
+                          MainMapParameterBundle* lpDataBundle);
         // @0x8244F4A8 -- mark active and park the desired centre on the world-rect centre.
         bool    Prepare();
         bool    Release();
@@ -119,7 +119,7 @@ namespace BrnGui
         // @0x82458370 -- receive a GUI event; latches the map-active flag and forwards to MapManager.
         void    RecvEvent(const CgsModule::Event* lpEvent, int32_t liEventType);
         // @0x8245EBA0 -- immediately centre the map on a location (no animation).
-        void    SnapToLocation(Vector2 lv2Location);
+        void    SnapToLocation(Vector2 lv2MapCentre);
         // @0x82469A38 -- select a zoom factor (optionally custom) and optionally apply it now.
         void    SetZoom(ZoomFactor leZoomFactor, float lfCustomZoom, bool lbApplyNow);
         void    IncreaseZoom();
@@ -256,10 +256,10 @@ namespace BrnGui
         friend struct CrashNavMap;
         friend struct OnlineSelectRoute;
 
-        Vector2 CalculateOffsetWorldCentre(Vector2 lv2Centre, OffsetPadding lePadding);
+        Vector2 CalculateOffsetWorldCentre(Vector2 lv2WorldCentre, OffsetPadding leOffsetDirection);
         Vector2 CalculateViewPaddingOffset();
-        Vector2 CalculatePositionedWorldRect(Vector2 lv2Centre);
-        Vector2 ApplyZoom(Vector2 lv2WorldCentre, float lfZoom);
+        Vector2 CalculatePositionedWorldRect(Vector2 lv2WorldCentre);
+        Vector2 ApplyZoom(Vector2 lv2WorldCentre, float lAspectRatio);
         void    SetZoomLevel(float lfZoom);
         // @0x82447ED8 -- reset the active zoom-scale table to the compile-time defaults.
         void    SetStandardDefZoomParams();
