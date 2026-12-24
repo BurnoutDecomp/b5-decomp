@@ -42,6 +42,25 @@ namespace
 
     bool sbDeviceChanged = false;       // byte_83250194
 
+    // The 28-byte "MC02" file record header. ARTIST zero-fills it at construction with the three CRC words
+    // stored through their own addresses (0x82B54028..0x82B54040, 0x82B5412C..0x82B54130): three 4-byte clears.
+    struct FileHeader
+    {
+        FileHeader() : muMagic(0), muFileSize(0), muReserved(0), muDataSize(0)
+        {
+            std::memset(&muEmptyCrc, 0, 4);
+            std::memset(&muDataCrc, 0, 4);
+            std::memset(&muHeaderCrc, 0, 4);
+        }
+        u32 muMagic;
+        u32 muFileSize;
+        u32 muReserved;
+        u32 muDataSize;
+        u32 muEmptyCrc;
+        u32 muDataCrc;
+        u32 muHeaderCrc;
+    };
+
     // off_82F87978 -- the content mount root the XContent* APIs virtual-mount and
     // OpenFile prefixes onto its "<root>:\\<file>" path. IDA resolved the pointer's
     // value to the literal "rmcsave".
@@ -208,18 +227,20 @@ int XenonUtil::UpdateDeviceInfo(State* lpState)
     if (lpState->mCardData.maCurrent.DeviceID != 0)
     {
         DWORD luErr = XContentGetDeviceData(lpState->mCardData.maCurrent.DeviceID, &lpState->mCardData.maCurrent);
-        if (luErr == 0)
+        switch (luErr)
         {
+        case 0:
             liResult = 0;
+            break;
+        case 1167:
+            liResult = 14;
+            break;
+        default:
+            liResult = 1;
+            break;
         }
-        else
-        {
-            if (luErr == 1167)
-                liResult = 14;
-            else
-                liResult = 1;
+        if (liResult != 0)
             lpState->mCardData = CardData::Empty();
-        }
     }
     return liResult;
 }
@@ -323,13 +344,14 @@ int XenonUtil::OpenContainer(State* lpState, const void* lpName, s32 liFlags, in
     if (liResult != 0)
         return liResult;
 
+    const char* lpFileName = static_cast<const char*>(lpName) + 256;   // ascii name follows at +256 (0x82B53E30)
+
     lpContentData->DeviceID = lpState->mCardData.maCurrent.DeviceID;   // *a5 = *(a1+8)
     lpContentData->dwContentType = (liOpenMode == 1) ? 3 : 1;
 
     std::wcsncpy(lpContentData->szDisplayName, static_cast<const wchar_t*>(lpName), 127);
     lpContentData->szDisplayName[127] = 0;                            // *(a5+262) = 0
-    std::strncpy(lpContentData->szFileName,
-                 static_cast<const char*>(lpName) + 256, 41);         // ascii name follows at +256
+    std::strncpy(lpContentData->szFileName, lpFileName, 41);
     lpContentData->szFileName[41] = 0;                               // *(a5+305) = 0
 
     // liFlags is a full word in ARTIST (0x82B53E74 `rlwinm r11,r29,0,0x1e,0x1e` tests it with no extsh).
@@ -365,6 +387,29 @@ int XenonUtil::OpenContainer(State* lpState, const void* lpName, s32 liFlags, in
     default:
         return 8;
     }
+}
+
+// ---------------------------------------------------------------------------
+// SetThumbnail @ 0x82B53B50 -- push the supplied thumbnail to the current
+// content package (no-op when the descriptor is empty).
+// ---------------------------------------------------------------------------
+int XenonUtil::SetThumbnail(State* lpState, const XCONTENT_DATA* lpContentData,
+                            const ThumbnailData* lpThumbnail)
+{
+    (void)lpState;   // the X360 body ignores its state argument
+    // No DWARF for the Realmc library: ARTIST keeps the result in r31, set to 0 first (0x82B53B64),
+    // to 2 on the removed-device errors (0x82B53BA4) and to 1 on any other failure (0x82B5439C).
+    int liResult = 0;
+    if (lpThumbnail->mcbData != 0)
+    {
+        DWORD luErr = XContentSetThumbnail(gSignedUserIndex, lpContentData,
+                                           lpThumbnail->mpbData, lpThumbnail->mcbData, 0);
+        if (luErr == 1617 || luErr == 1110)
+            liResult = 2;
+        else if (luErr != 0)
+            liResult = 1;
+    }
+    return liResult;
 }
 
 // ---------------------------------------------------------------------------
@@ -447,74 +492,53 @@ int XenonUtil::FlushContainer(State* lpState)
 }
 
 // ---------------------------------------------------------------------------
-// SetThumbnail @ 0x82B53B50 -- push the supplied thumbnail to the current
-// content package (no-op when the descriptor is empty).
-// ---------------------------------------------------------------------------
-int XenonUtil::SetThumbnail(State* lpState, const XCONTENT_DATA* lpContentData,
-                            const ThumbnailData* lpThumbnail)
-{
-    (void)lpState;   // the X360 body ignores its state argument
-    // No DWARF for the Realmc library: ARTIST keeps the result in r31, set to 0 first (0x82B53B64),
-    // to 2 on the removed-device errors (0x82B53BA4) and to 1 on any other failure (0x82B5439C).
-    int liResult = 0;
-    if (lpThumbnail->mcbData != 0)
-    {
-        DWORD luErr = XContentSetThumbnail(gSignedUserIndex, lpContentData,
-                                           lpThumbnail->mpbData, lpThumbnail->mcbData, 0);
-        if (luErr == 1617 || luErr == 1110)
-            liResult = 2;
-        else if (luErr != 0)
-            liResult = 1;
-    }
-    return liResult;
-}
-
-// ---------------------------------------------------------------------------
 // OpenFile @ 0x82B537C8 -- open/create "<root>:\\<name>" with the access/mode
 // implied by lsFlags. Maps the CreateFileA failure to a card code.
 // ---------------------------------------------------------------------------
-int XenonUtil::OpenFile(State* lpState, const u8* lpFileName, s16 lsFlags, HANDLE* lpHandleOut)
+int XenonUtil::OpenFile(State* lpState, const u8* lpFileName, s32 liFlags, HANDLE* lpHandleOut)
 {
     (void)lpState;   // the X360 body ignores its state argument
     int liResult = 0;
+    DWORD dwAccess = 0;                              // set before the handle store (0x82B537E4)
     *lpHandleOut = INVALID_HANDLE_VALUE;             // *a4 = -1
 
-    if (lpFileName[0] == 0)
+    if (!*lpFileName)
         return 1;
 
-    DWORD dwAccess = 0;
-    DWORD dwCreationDisposition;
-    if (lsFlags & 0x200)
+    int liCreationDisposition;
+    if (liFlags & 0x200)
     {
-        dwCreationDisposition = CREATE_ALWAYS;       // 2
+        liCreationDisposition = CREATE_ALWAYS;       // 2
         dwAccess = GENERIC_WRITE;                    // 0x40000000
     }
     else
     {
-        dwCreationDisposition = OPEN_EXISTING;       // 3
-        if (lsFlags & 1)
+        liCreationDisposition = OPEN_EXISTING;       // 3
+        if (liFlags & 1)
             dwAccess = GENERIC_READ;                 // 0x80000000
-        if (lsFlags & 2)
+        if (liFlags & 2)
             dwAccess = GENERIC_WRITE;                // 0x40000000
     }
 
-    char acPath[304];
+    // ARTIST frame 0x180 (0x82B537D0): a MAX_PATH buffer.
+    char acPath[MAX_PATH];
     std::strcpy(acPath, KPSZ_XENON_ROOT);            // "rmcsave"
     std::strcat(acPath, ":\\");
     std::strcat(acPath, reinterpret_cast<const char*>(lpFileName));
 
-    HANDLE lHandle = CreateFileA(acPath, dwAccess, 0, 0, dwCreationDisposition,
+    HANDLE lHandle = CreateFileA(acPath, dwAccess, 0, 0, liCreationDisposition,
                                  FILE_ATTRIBUTE_NORMAL, 0);
     *lpHandleOut = lHandle;
     if (lHandle == INVALID_HANDLE_VALUE)
     {
-        DWORD luErr = GetLastError();
+        // Signed compares (0x82B538E8 cmpwi).
+        int liError = GetLastError();
         liResult = 1;
-        if ((luErr == 2 || luErr == 123) && dwCreationDisposition == OPEN_EXISTING)
+        if ((liError == 2 || liError == 123) && liCreationDisposition == OPEN_EXISTING)
             liResult = 8;
-        else if (luErr == 1110 || luErr == 80)
+        else if (liError == 1110 || liError == 80)
             liResult = 2;
-        else if (luErr == 1393)
+        else if (liError == 1393)
             liResult = 7;
     }
     return liResult;
@@ -598,33 +622,33 @@ int XenonUtil::WriteFile(HANDLE lHandle, const void* lpBuffer, DWORD luBytes, DW
 // ---------------------------------------------------------------------------
 int XenonUtil::ReadFileLayer2(HANDLE lHandle, const LoadEntryInfo* lpEntry)
 {
-    u32   laHeader[7] = {};   // the on-disk 28-byte "MC02" record (7 words)
+    FileHeader lHeader;       // the on-disk 28-byte "MC02" record
     DWORD luBytesRead = 0;
 
     DWORD luFileSize = GetFileSize(lHandle, 0);
 
-    int liResult = ReadFile(lHandle, laHeader, 28, &luBytesRead);
+    int liResult = ReadFile(lHandle, &lHeader, 28, &luBytesRead);
     if (liResult != 0)
         return liResult;
 
-    liResult = VerifyFileHeader(laHeader, luFileSize);
+    liResult = VerifyFileHeader(reinterpret_cast<const u32*>(&lHeader), luFileSize);
     if (liResult != 0)
         return liResult;
 
     // The header's stored data size (word 3) must equal the entry's expected size.
     u32 luDataSize = lpEntry->muDataSize;
-    if (laHeader[3] != luDataSize)
+    if (lHeader.muDataSize != luDataSize)
         return 8;
 
     liResult = ReadFile(lHandle, lpEntry->mpData, luDataSize, &luBytesRead);
     if (liResult != 0)
         return liResult;
 
-    if (laHeader[3] != luBytesRead)
+    if (lHeader.muDataSize != luBytesRead)
         return 8;
 
     u32 luDataCrc = RealmcCore::Crc32(lpEntry->mpData, lpEntry->muDataSize);
-    return VerifyDataIntegrity(laHeader, 0, luDataCrc);
+    return VerifyDataIntegrity(reinterpret_cast<const u32*>(&lHeader), 0, luDataCrc);
 }
 
 // ---------------------------------------------------------------------------
@@ -641,26 +665,30 @@ int XenonUtil::SaveDataRegular(HANDLE lHandle, const LoadEntryInfo* lpEntry)
 {
     const u32 KU_MAGIC_MC02 = 0x4D433032u;   // 'MC02'
 
-    u32 laHeader[7] = {};
-    laHeader[0] = KU_MAGIC_MC02;
-    laHeader[3] = lpEntry->muDataSize;
-    laHeader[1] = lpEntry->muDataSize + 28;             // header + payload
-    laHeader[5] = RealmcCore::Crc32(lpEntry->mpData, lpEntry->muDataSize);  // payload CRC
-    laHeader[4] = RealmcCore::Crc32(0, 0);                    // empty-input CRC seed
-    laHeader[2] = 0;
-    laHeader[6] = RealmcCore::Crc32(laHeader, 24);                  // header CRC over words 0..5
+    FileHeader lHeader;
 
-    // Two write spans: the header, then the payload. WriteFile short-circuits the
-    // loop on the first non-zero result code.
+    // Two write spans: the header, then the payload, both built before the checksums (0x82B54044..0x82B54058).
     struct WriteSpan { const void* mpBuffer; DWORD muSize; };
     const WriteSpan laSpans[2] =
     {
-        { laHeader,        28 },
+        { &lHeader,        28 },
         { lpEntry->mpData, lpEntry->muDataSize },
     };
+    DWORD luWritten = 0;
+
+    u32 luDataCrc = RealmcCore::Crc32(lpEntry->mpData, lpEntry->muDataSize);  // payload CRC
+    u32 luEmptyCrc = RealmcCore::Crc32(0, 0);                                 // empty-input CRC seed
+    lHeader.muMagic = KU_MAGIC_MC02;
+    lHeader.muFileSize = lpEntry->muDataSize + 28;      // header + payload
+    lHeader.muReserved = 0;
+    lHeader.muDataSize = lpEntry->muDataSize;
+    lHeader.muEmptyCrc = luEmptyCrc;
+    lHeader.muDataCrc = luDataCrc;
+    std::memset(&lHeader.muHeaderCrc, 0, 4);            // cleared again before the header CRC (0x82B540A8)
+    lHeader.muHeaderCrc = RealmcCore::Crc32(&lHeader, 24);   // header CRC over words 0..5
 
     int   liResult = 0;
-    DWORD luWritten = 0;
+
     for (int i = 0; i < 2; ++i)
     {
         liResult = WriteFile(lHandle, laSpans[i].mpBuffer, laSpans[i].muSize, &luWritten);
@@ -674,7 +702,7 @@ int XenonUtil::SaveDataRegular(HANDLE lHandle, const LoadEntryInfo* lpEntry)
 // LoadFiles @ 0x82B54260 -- iterate the entry list, opening each file, reading
 // its layered payload and closing it; stop on the first error.
 // ---------------------------------------------------------------------------
-int XenonUtil::LoadFiles(State* lpState, s16 lsMode, int liCount, const LoadEntryInfo* lpEntries)
+int XenonUtil::LoadFiles(State* lpState, s32 liMode, int liCount, const LoadEntryInfo* lpEntries)
 {
     int liResult = 0;
     int i = 0;
@@ -685,7 +713,7 @@ int XenonUtil::LoadFiles(State* lpState, s16 lsMode, int liCount, const LoadEntr
         do
         {
             HANDLE lHandle = INVALID_HANDLE_VALUE;
-            liResult = OpenFile(lpState, reinterpret_cast<const u8*>(lpEntry), lsMode, &lHandle);
+            liResult = OpenFile(lpState, reinterpret_cast<const u8*>(lpEntry), liMode, &lHandle);
             if (liResult != 0)
                 break;
             liResult = ReadFileLayer2(lHandle, lpEntry);
@@ -706,27 +734,23 @@ int XenonUtil::LoadFiles(State* lpState, s16 lsMode, int liCount, const LoadEntr
 // (retaining the last error code).
 // ---------------------------------------------------------------------------
 int XenonUtil::SaveFiles(State* lpState, const XCONTENT_DATA* lpContentData,
-                         const ThumbnailData* lpThumbnail, s16 lsMode, int liCount,
+                         const ThumbnailData* lpThumbnail, s32 liMode, int liCount,
                          const LoadEntryInfo* lpEntries)
 {
     int liResult = 0;
     SetThumbnail(lpState, lpContentData, lpThumbnail);
 
-    const LoadEntryInfo* lpEntry = lpEntries;
-    int liRemaining = liCount;
-    while (liRemaining > 0)
+    for (int i = 0; i < liCount; ++i)
     {
-        HANDLE lHandle = INVALID_HANDLE_VALUE;
-        liResult = OpenFile(lpState, reinterpret_cast<const u8*>(lpEntry), lsMode, &lHandle);
+        HANDLE lHandle;   // OpenFile stores INVALID_HANDLE_VALUE first; no store here (0x82B54204)
+        liResult = OpenFile(lpState, reinterpret_cast<const u8*>(&lpEntries[i]), liMode, &lHandle);
         if (liResult == 0)
         {
-            liResult = SaveDataRegular(lHandle, lpEntry);
+            liResult = SaveDataRegular(lHandle, &lpEntries[i]);
             int liClose = CloseFile(lpState, &lHandle);
             if (liResult == 0)
                 liResult = liClose;
         }
-        --liRemaining;
-        ++lpEntry;
     }
     return liResult;
 }

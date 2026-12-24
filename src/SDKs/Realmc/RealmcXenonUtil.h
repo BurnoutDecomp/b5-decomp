@@ -148,7 +148,7 @@ public:
                             const ThumbnailData* lpThumbnail);
 
     // File-level helpers. lpHandleOut receives the open Win32 handle (or -1).
-    static int OpenFile(State* lpState, const u8* lpFileName, s16 lsFlags, HANDLE* lpHandleOut);
+    static int OpenFile(State* lpState, const u8* lpFileName, s32 liFlags, HANDLE* lpHandleOut);
     static int CloseFile(State* lpState, HANDLE* lpHandle);
     static int ReadFile(HANDLE lHandle, void* lpBuffer, u32 luBytes, DWORD* lpuBytesRead);
     static int WriteFile(HANDLE lHandle, const void* lpBuffer, DWORD luBytes, DWORD* lpuBytesWritten);
@@ -156,9 +156,9 @@ public:
     // Layered load/save (header + integrity checks; iterate the entry list).
     static int ReadFileLayer2(HANDLE lHandle, const LoadEntryInfo* lpEntry);
     static int SaveDataRegular(HANDLE lHandle, const LoadEntryInfo* lpEntry);
-    static int LoadFiles(State* lpState, s16 lsMode, int liCount, const LoadEntryInfo* lpEntries);
+    static int LoadFiles(State* lpState, s32 liMode, int liCount, const LoadEntryInfo* lpEntries);
     static int SaveFiles(State* lpState, const XCONTENT_DATA* lpContentData,
-                         const ThumbnailData* lpThumbnail, s16 lsMode, int liCount,
+                         const ThumbnailData* lpThumbnail, s32 liMode, int liCount,
                          const LoadEntryInfo* lpEntries);
 
     // Header / integrity verification of the on-disk "MC02" file records.

@@ -20,6 +20,15 @@
 
 namespace eastl
 {
+    // max_alt: the form of max EASTL's containers use, under a name the windows.h macro does not touch (deque::DoInit,
+    // vendor/EASTL/include/EASTL/deque.h:846). By reference here: ARTIST stores both operands and selects an address
+    // (0x82C455E4..0x82C45600).
+    template <typename T>
+    inline const T& max_alt(const T& a, const T& b)
+    {
+        return a < b ? b : a;
+    }
+
     // algorithm.h:1093 / :1128 (DWARF do_copy): the byte-copy and element-wise forms, chosen on the element's copy
     // trait by copy_chooser (:1103, local bHasTrivialCopy :1109). EASTL 0.99.00 copies trivial elements with memcpy
     // (ARTIST 0x8280C920, the erase of vector<const TypeDesc*>). The generic_iterator unwrapping DWARF also lists

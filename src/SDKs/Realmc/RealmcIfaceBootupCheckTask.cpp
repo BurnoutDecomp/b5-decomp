@@ -85,37 +85,44 @@ BootupCheckTask::~BootupCheckTask()
 // ARTIST BootupCheckTask::DisplayTcrMessages @0x82B55668.
 void BootupCheckTask::DisplayTcrMessages(const s32* pCardStatus)
 {
-    const int liStatus = *pCardStatus;
-    if (liStatus <= 0)
-        return;
-
-    if (liStatus <= 2)
+    // A switch on the status (ARTIST 0x82B55688..0x82B556B0 is its lowering); the status is re-read for each send.
+    switch (*pCardStatus)
+    {
+    case 1:
+    case 2:
     {
         const RealmcCore::Trc lTrc(11, 3);
-        SendTrcToGame(*this, lTrc, liStatus);
-        return;
+        void* const lpMemory = RealmcCore::AllocateMem(0, sizeof(RealmcCore::MessageTrc));
+        SendMessage(RealmcCore::MessagePtr(
+            lpMemory ? new (lpMemory) RealmcCore::MessageTrc(lTrc, *pCardStatus) : 0), 0);
+        break;
     }
-
-    if (liStatus == 3)
+    case 3:
     {
-        RealmcCore::String16 lCardName = GetCardName();
-        const RealmcCore::Trc lTrc(27, 3, lCardName);
-        SendTrcToGame(*this, lTrc, liStatus);
-        return;
+        const RealmcCore::Trc lTrc(27, 3, GetCardName());
+        void* const lpMemory = RealmcCore::AllocateMem(0, sizeof(RealmcCore::MessageTrc));
+        SendMessage(RealmcCore::MessagePtr(
+            lpMemory ? new (lpMemory) RealmcCore::MessageTrc(lTrc, *pCardStatus) : 0), 0);
+        break;
     }
-
-    if (liStatus == 4)
+    case 4:
     {
         const RealmcCore::Trc lTrc(22, 3);
-        SendTrcToGame(*this, lTrc, liStatus);
-        return;
+        void* const lpMemory = RealmcCore::AllocateMem(0, sizeof(RealmcCore::MessageTrc));
+        SendMessage(RealmcCore::MessagePtr(
+            lpMemory ? new (lpMemory) RealmcCore::MessageTrc(lTrc, *pCardStatus) : 0), 0);
+        break;
     }
-
-    if (liStatus >= 6 && liStatus <= 8)
+    case 6:
+    case 7:
+    case 8:
     {
-        RealmcCore::String16 lCardName = GetCardName();
-        const RealmcCore::Trc lTrc(12, 3, lCardName);
-        SendTrcToGame(*this, lTrc, liStatus);
+        const RealmcCore::Trc lTrc(12, 3, GetCardName());
+        void* const lpMemory = RealmcCore::AllocateMem(0, sizeof(RealmcCore::MessageTrc));
+        SendMessage(RealmcCore::MessagePtr(
+            lpMemory ? new (lpMemory) RealmcCore::MessageTrc(lTrc, *pCardStatus) : 0), 0);
+        break;
+    }
     }
 }
 

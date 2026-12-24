@@ -145,44 +145,66 @@ public:
     //                 slots, allocate it, pre-allocate (nByteCapacity>>6)+1 pages
     //                 into a centred run of slots, and seat the front cursor on
     //                 the first page and the back cursor at
-    //                 ((nByteCapacity & 0x3F) << 2) into the last page. Returns
-    //                 the last allocation result (the X360 returns r3).
-    void* DoInit(unsigned int nByteCapacity);
+    //                 ((nByteCapacity & 0x3F) << 2) into the last page.
+    void DoInit(unsigned int nByteCapacity);
 
     // @ 0x82C45350 -- free the current front page (through the backend) and
     //                 advance mppFrontSlot to the next slot, reseating the front
-    //                 begin/cur/end on that page. Returns the backend free result
-    //                 (or this, when there was no page to free).
-    void* DoPopFront();
+    //                 begin/cur/end on that page.
+    void DoPopFront();
 
     // Push the element *pValue at the back: grow the page array
     //                 (DoReallocPt) when the back slot has reached capacity,
     //                 allocate a fresh page into the next slot, write
     //                 the value at the current back cursor, then advance the back
-    //                 slot/begin/cur/end onto the new page. Returns the new page.
-    void* DoPushBack(const Element* pValue);
+    //                 slot/begin/cur/end onto the new page.
+    void DoPushBack(const Element* pValue);
 
     // @ 0x82C453C8 -- free every non-null page pointer in the half-open array
     //                 range [ppBegin, ppEnd) through the backend (256 bytes each).
-    static void DoFreeSubar(char** ppBegin, char** ppEnd);
+    void DoFreeSubar(char** ppBegin, char** ppEnd);
 
     // ---- element-level helpers de-inlined from RealmcCore::MemcardState ----
     // These reproduce the deque front-dequeue / back-enqueue the X360 folded
     // inline into MemcardState::GetWaitingToStartTask / PutInStartWaitingQueue.
     // They operate on Element (task pointer) values -- the same element model DoPushBack
     // commits to -- and defer to DoPopFront / DoPushBack at a page boundary. They
-    // are NOT their own X360 functions; homing them here keeps MemcardState free
-    // of raw offset access into this deque.
+    // are NOT their own X360 functions: they are eastl::deque header code that ARTIST
+    // expands into MemcardState (0x82C46528, 0x82C468B8).
 
     // Front-dequeue one element (MemcardState::GetWaitingToStartTask): null when
     //   empty (the front cursor has met the back cursor), else read the front element and advance
     //   the front cursor, freeing the exhausted page via DoPopFront at a boundary.
-    Element PopFront();
+    Element PopFront()
+    {
+        if (mpFrontCur == mpBackCur)
+            return 0;
+
+        Element const lpValue = *reinterpret_cast<const Element*>(mpFrontCur);
+        if (mpFrontCur + sizeof(Element) != mpFrontEnd)
+            mpFrontCur += sizeof(Element);
+        else
+            DoPopFront();
+        return lpValue;
+    }
 
     // Back-enqueue one element (X360 PutInStartWaitingQueue): write iValue at the
     //   back cursor and advance it, allocating a fresh page via DoPushBack when the
     //   current page is full.
-    void PushBack(Element pValue);
+    void PushBack(Element pValue)
+    {
+        char* lpCur = mpBackCur;
+        if (lpCur + sizeof(Element) != mpBackEnd)
+        {
+            mpBackCur = lpCur + sizeof(Element);
+            if (lpCur)
+                *reinterpret_cast<Element*>(lpCur) = pValue;
+        }
+        else
+        {
+            DoPushBack(&pValue);
+        }
+    }
 
 private:
     char** mppPageArray;  // +0x00

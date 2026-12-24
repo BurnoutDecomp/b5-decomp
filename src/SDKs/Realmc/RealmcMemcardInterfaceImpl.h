@@ -48,16 +48,16 @@ public:
     void SetSignedUserIndex(int liUserIndex);
     void MessageDone(int liChoice);
     void SetMessageState(int liMode, int liMask);
-    int CheckCard(int liArg);
-    int SetActiveCard(int liArg1, int liArg2, int liArg3);
-    int BootupCheck(const SaveInfo& rSaveInfo, int liNumEntries,
+    void CheckCard(int liArg);
+    void SetActiveCard(int liArg1, int liArg2, int liArg3);
+    void BootupCheck(const SaveInfo& rSaveInfo, int liNumEntries,
                     LoadEntryInfo* lpEntries, TitleInfo* lpTitleInfo);
-    int SaveCheck(SaveCheckParams* lpParams);
-    int Save(const SaveInfo& rSaveInfo, int liCount, LoadEntryInfo* lpEntries,
+    void SaveCheck(SaveCheckParams* lpParams);
+    void Save(const SaveInfo& rSaveInfo, int liCount, LoadEntryInfo* lpEntries,
              int liFlags, TitleInfo* lpTitleInfo);
-    int SetAutosave(int liEnabled, const SaveCheckParams& rParams);
+    void SetAutosave(int liEnabled, const SaveCheckParams& rParams);
     void SetMonitor(int liState);
-    int Load(EntryContentName* lpEntryContentName, int liNumEntries,
+    void Load(EntryContentName* lpEntryContentName, int liNumEntries,
              LoadEntryInfo* lpEntries, int liFlags, TitleInfo* lpTitleInfo);
 
     static void operator delete(void* lpBlock, size_t luSize)
@@ -69,31 +69,7 @@ private:
     void CleanupThread();
 
     template <class TTask>
-    int RunAsync(TTask* pTask)
-    {
-        mMutex.Lock();
-
-        if (mMemcardState.GetCurrentTask())
-        {
-            mMemcardState.PutInStartWaitingQueue(pTask);
-            return mMutex.Unlock();
-        }
-
-        CleanupThread();
-        pTask->Starting();
-
-        void* const lpThreadMemory = RealmcCore::AllocateMem(
-            "RealmcCore::Thread", sizeof(EA::Thread::Thread));
-        mpWorkerThread = lpThreadMemory
-            ? new (lpThreadMemory) EA::Thread::Thread()
-            : 0;
-
-        mMutex.Unlock();
-        const EA::Thread::RunnableFunctionUserWrapper lUserWrapper =
-            EA::Thread::Thread::GetGlobalRunnableFunctionUserWrapper();
-        return reinterpret_cast<int>(mpWorkerThread->Begin(
-            &RealmcCore::ThrFunction<TTask>, pTask, mpThreadParams, lUserWrapper));
-    }
+    void RunAsync(TTask* pTask);
 
     GameInfo mGameInfo;                          // +0x04 .. +0x54
     EA::Thread::Mutex mMutex;                    // +0x58 .. +0x88

@@ -66,45 +66,45 @@ SaveTask::SaveTask(RealmcCore::MessageQueue* pMessageQueue,
 // ARTIST SaveTask::DisplayTcrMessages @0x82B56380.
 void SaveTask::DisplayTcrMessages(const s32* pCardStatus)
 {
-    const int liStatus = *pCardStatus;
-    if (liStatus <= 0)
-        return;
-
-    if (liStatus <= 2)
+    // Status 3 shares the 6..8 message (ARTIST 0x82B563B4 branches to the id 17 block).
+    switch (*pCardStatus)
     {
-        RealmcCore::String16 lSaveTitle = MakeTitleString(mSaveInfo.mContentName);
-        const RealmcCore::Trc lTrc(16, 3, lSaveTitle);
-        SendTrcToGame(*this, lTrc, liStatus);
-        return;
-    }
-
-    if (liStatus == 3)
+    case 1:
+    case 2:
     {
-        RealmcCore::String16 lCardName = GetCardName();
-        const RealmcCore::Trc lTrc(27, 3, lCardName);
-        SendTrcToGame(*this, lTrc, liStatus);
-        return;
+        const RealmcCore::Trc lTrc(16, 3, MakeTitleString(mSaveInfo.mContentName));
+        void* const lpMemory = RealmcCore::AllocateMem(0, sizeof(RealmcCore::MessageTrc));
+        SendMessage(RealmcCore::MessagePtr(
+            lpMemory ? new (lpMemory) RealmcCore::MessageTrc(lTrc, *pCardStatus) : 0), 0);
+        break;
     }
-
-    if (liStatus == 4)
+    case 4:
     {
         const RealmcCore::Trc lTrc(22, 3);
-        SendTrcToGame(*this, lTrc, liStatus);
-        return;
+        void* const lpMemory = RealmcCore::AllocateMem(0, sizeof(RealmcCore::MessageTrc));
+        SendMessage(RealmcCore::MessagePtr(
+            lpMemory ? new (lpMemory) RealmcCore::MessageTrc(lTrc, *pCardStatus) : 0), 0);
+        break;
     }
-
-    if (liStatus == 5)
+    case 5:
     {
         const RealmcCore::Trc lTrc(23, 3);
-        SendTrcToGame(*this, lTrc, liStatus);
-        return;
+        void* const lpMemory = RealmcCore::AllocateMem(0, sizeof(RealmcCore::MessageTrc));
+        SendMessage(RealmcCore::MessagePtr(
+            lpMemory ? new (lpMemory) RealmcCore::MessageTrc(lTrc, *pCardStatus) : 0), 0);
+        break;
     }
-
-    if (liStatus >= 6 && liStatus <= 8)
+    case 3:
+    case 6:
+    case 7:
+    case 8:
     {
-        RealmcCore::String16 lCardName = GetCardName();
-        const RealmcCore::Trc lTrc(17, 3, lCardName);
-        SendTrcToGame(*this, lTrc, liStatus);
+        const RealmcCore::Trc lTrc(17, 3, GetCardName());
+        void* const lpMemory = RealmcCore::AllocateMem(0, sizeof(RealmcCore::MessageTrc));
+        SendMessage(RealmcCore::MessagePtr(
+            lpMemory ? new (lpMemory) RealmcCore::MessageTrc(lTrc, *pCardStatus) : 0), 0);
+        break;
+    }
     }
 }
 

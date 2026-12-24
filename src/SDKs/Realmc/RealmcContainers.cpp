@@ -67,15 +67,6 @@ String16::String16(const char16_t* pString, const allocator& /*rAllocator*/)
     RangeInitialize(pString, pEnd);
 }
 
-String16::~String16()
-{
-    // capacity in char16 elements; the shared empty singleton has capacity 1, so a
-    // never-allocated (sentinel-empty) string never frees -- exactly the X360 guard.
-    const std::ptrdiff_t nCapacity = mpCapEnd - mpBegin;
-    if (nCapacity > 1 && mpBegin)
-        g_pRealmcAllocator->Free(
-            mpBegin, static_cast<std::size_t>(nCapacity) * sizeof(char16_t));
-}
 
 // ---------------------------------------------------------------------------
 // String16::AllocateSelf @ 0x82B55508

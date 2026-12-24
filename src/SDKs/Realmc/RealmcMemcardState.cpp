@@ -142,13 +142,15 @@ void MemcardState::SetMessage(int iMode, int iMask)
         muMessageSet   |= static_cast<uint32_t>(iMask);
         muMessageClear &= ~static_cast<uint32_t>(iMask);
     }
+    else if (iMode == 2)
+    {
+        muMessageClear |= static_cast<uint32_t>(iMask);
+        muMessageSet   &= ~static_cast<uint32_t>(iMask);
+    }
     else
     {
-        if (iMode == 2)
-            muMessageClear |= static_cast<uint32_t>(iMask);
-        else
-            muMessageClear &= ~static_cast<uint32_t>(iMask);
-        muMessageSet &= ~static_cast<uint32_t>(iMask);
+        muMessageSet   &= ~static_cast<uint32_t>(iMask);
+        muMessageClear &= ~static_cast<uint32_t>(iMask);
     }
 }
 

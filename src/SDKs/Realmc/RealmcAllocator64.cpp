@@ -1,6 +1,7 @@
 #include "SDKs/Realmc/RealmcAllocator64.h"
 
 #include "SDKs/Realmc/RealmcCore.h"  // RealmcCore::allocator (tagged alloc) / g_pRealmcAllocator
+#include "SDKs/EATech/include/EASTL/algorithm.h"  // eastl::max_alt
 
 #include <cstring>  // std::memcpy / std::memmove (DoReallocPt slot copies)
 
@@ -82,11 +83,6 @@ Allocator64::Allocator64(unsigned int nByteCapacity)
 // source's two-step teardown -- nothing between the two loads can write the
 // field (DoFreeSubar @ 0x82C453C8 only reads the range and calls Free), so the
 // two guards fold into one with identical behaviour.
-//
-// DECLARATION-SHAPE NOTE: DoFreeSubar's true X360 shape is a non-static member
-// (r3 = this, unused; begin = r4, end = r5). The committed `static`
-// two-parameter declaration binds the same (begin, end) pair, so this call is
-// semantically exact.
 // ---------------------------------------------------------------------------
 Allocator64::~Allocator64()
 {
@@ -120,56 +116,32 @@ Allocator64::~Allocator64()
 //
 // The byte spans v10 (centring) and 4*v4 (page run) are dword-slot spans on the
 // X360; here they are converted to slot counts (/4) and applied to the char*[]
-// array by name. The last allocation result is returned (X360 returns r3).
+// array by name.
 // ---------------------------------------------------------------------------
-void* Allocator64::DoInit(unsigned int nByteCapacity)
+void Allocator64::DoInit(unsigned int nByteCapacity)
 {
-    const unsigned int luPages = (nByteCapacity >> KU_ElementLog) + 1u;     // v4
-    unsigned int luSlots = (nByteCapacity >> KU_ElementLog) + 3u;            // v17
-    if (luSlots <= 8u)                                                        // max(., 8)
-        luSlots = 8u;
-    mnPageSlots = static_cast<int>(luSlots);
+    const unsigned int luPages = (nByteCapacity >> KU_ElementLog) + 1u;
+    mnPageSlots = static_cast<int>(eastl::max_alt(8u, luPages + 2u));   // at least 8 slots (0x82C455D0)
 
-    // HOST WIDTH (was a live under-allocation): the X360 sizes this array with
-    // `slwi r4, r11, 2` @ 0x82C45608 -- 4 bytes per slot, the CONSOLE pointer
-    // width. mppPageArray is `char**`, so on the LLP64 host a slot is 8 bytes and
-    // `4u * luSlots` half-sized the block that DoInit then fills with luPages
-    // pointers (and DoPushBack grows into). Sized by sizeof(char*) instead; the
-    // console literal survives only in this comment.
-    // PAIRED: ~Allocator64 above frees this exact block with
-    // `sizeof(char*) * mnPageSlots`. The two widths must move together -- either
-    // one alone reverting to the console 4 is a live heap mismatch.
-    void* lpLastResult =
-        g_pRealmcAllocator->Alloc(sizeof(char*) * luSlots, "RealmcCore::allocator", 0);  // X360: 4 * luSlots
-    mppPageArray = static_cast<char**>(lpLastResult);
+    // HOST WIDTH: a slot is a pointer. PAIRED: ~Allocator64 frees this exact block with `sizeof(char*) * mnPageSlots`.
+    mppPageArray = static_cast<char**>(
+        g_pRealmcAllocator->Alloc(sizeof(char*) * static_cast<unsigned int>(mnPageSlots), "RealmcCore::allocator", 0));
 
-    // v10 = (2*(slots - pages)) & ~3  -- a byte offset over 4-byte slots; the
-    // recovered slot index is v10 / 4 (the X360 pointer width).
-    const unsigned int luCentreBytes =
-        (2u * (luSlots - luPages)) & 0xFFFFFFFCu;
-    const unsigned int luFrontSlotIndex = luCentreBytes / 4u;
-
-    char** lppFront = mppPageArray + luFrontSlotIndex;          // v11
-    char** lppEnd   = lppFront + luPages;                       // v12 == v11 + 4*v4 (in slots)
+    char** const lppFront = mppPageArray + (static_cast<unsigned int>(mnPageSlots) - luPages) / 2u;
+    char** const lppEnd   = lppFront + luPages;
 
     for (char** lppSlot = lppFront; lppSlot < lppEnd; ++lppSlot)
-    {
-        lpLastResult = g_pRealmcAllocator->Alloc(KU_PageBytes, "RealmcCore::allocator", 0);      // 256-byte page
-        *lppSlot = static_cast<char*>(lpLastResult);
-    }
+        *lppSlot = static_cast<char*>(g_pRealmcAllocator->Alloc(KU_PageBytes, "RealmcCore::allocator", 0));
 
     mppFrontSlot = lppFront;
     mpFrontBegin = *lppFront;                                   // +0x0C page begin
-    mpFrontEnd   = *lppFront + KU_PageBytes;                    // +0x10 page end
-    mpFrontCur   = *lppFront;                                   // +0x08 read cursor
+    mpFrontEnd   = mpFrontBegin + KU_PageBytes;                 // +0x10 page end
+    mpFrontCur   = mpFrontBegin;                                // +0x08 read cursor
 
-    char** lppBack = lppEnd - 1;                                // v12 - 4 (one slot back)
-    mppBackSlot = lppBack;
-    mpBackBegin = *lppBack;
-    mpBackEnd   = *lppBack + KU_PageBytes;
-    mpBackCur   = *lppBack + (nByteCapacity & 0x3Fu) * sizeof(Element);  // element index within the page
-
-    return lpLastResult;
+    mppBackSlot = lppEnd - 1;
+    mpBackBegin = *mppBackSlot;
+    mpBackEnd   = mpBackBegin + KU_PageBytes;
+    mpBackCur   = mpBackBegin + (nByteCapacity & 0x3Fu) * sizeof(Element);  // element index within the page
 }
 
 // ---------------------------------------------------------------------------
@@ -185,24 +157,16 @@ void* Allocator64::DoInit(unsigned int nByteCapacity)
 // RealmcAllocator64.h; the code was always offset-faithful, only the two member
 // NAMES and the comments were inverted). Freeing +0x0C is what the X360 does and
 // what is correct: you release a page, never a cursor.
-// Returns the backend free result, or this when there was nothing to free (the
-// X360 leaves r3 = this in that path).
 // ---------------------------------------------------------------------------
-void* Allocator64::DoPopFront()
+void Allocator64::DoPopFront()
 {
-    void* lpResult = this;
     if (mpFrontBegin)
-    {
         g_pRealmcAllocator->Free(mpFrontBegin, KU_PageBytes);
-        lpResult = mpFrontBegin;
-    }
 
     ++mppFrontSlot;                 // mppFrontSlot += 1 slot (X360: +4 bytes)
-    char* lpPage = *mppFrontSlot;
-    mpFrontBegin = lpPage;                      // +0x0C page begin
-    mpFrontEnd   = lpPage + KU_PageBytes;       // +0x10 page end
-    mpFrontCur   = lpPage;                      // +0x08 read cursor
-    return lpResult;
+    mpFrontBegin = *mppFrontSlot;                       // +0x0C page begin
+    mpFrontEnd   = mpFrontBegin + KU_PageBytes;         // +0x10 page end
+    mpFrontCur   = mpFrontBegin;                        // +0x08 read cursor
 }
 
 // ---------------------------------------------------------------------------
@@ -219,9 +183,9 @@ void* Allocator64::DoPopFront()
 //
 // The capacity test ((mppBackSlot - mppPageArray)/4 + 1 >= mnPageSlots) is a slot-
 // index compare; on the host char*[] pointer subtraction already yields slots, so
-// no /4 is needed. Returns the freshly allocated page (X360 returns r3).
+// no /4 is needed.
 // ---------------------------------------------------------------------------
-void* Allocator64::DoPushBack(const Element* pValue)
+void Allocator64::DoPushBack(const Element* pValue)
 {
     Element const lpValue = *pValue;                       // v3 = *a2
 
@@ -237,11 +201,9 @@ void* Allocator64::DoPushBack(const Element* pValue)
         *reinterpret_cast<Element*>(mpBackCur) = lpValue;   // write at the back cursor
 
     ++mppBackSlot;                                      // mppBackSlot += 1 slot
-    char* lpNew = *mppBackSlot;                         // v7 = *mppBackSlot
-    mpBackBegin = lpNew;
-    mpBackEnd   = lpNew + KU_PageBytes;
-    mpBackCur   = lpNew;
-    return lpPageRaw;
+    mpBackBegin = *mppBackSlot;                         // v7 = *mppBackSlot
+    mpBackEnd   = mpBackBegin + KU_PageBytes;
+    mpBackCur   = mpBackBegin;
 }
 
 // ---------------------------------------------------------------------------
@@ -322,68 +284,10 @@ void Allocator64::DoReallocPt(unsigned int nAdditionalSlots, int nSide)
 // ---------------------------------------------------------------------------
 void Allocator64::DoFreeSubar(char** ppBegin, char** ppEnd)
 {
-    for (char** lppSlot = ppBegin; lppSlot < ppEnd; ++lppSlot)
+    for (; ppBegin < ppEnd; ++ppBegin)
     {
-        if (*lppSlot)
-            g_pRealmcAllocator->Free(*lppSlot, KU_PageBytes);
-    }
-}
-
-// ---------------------------------------------------------------------------
-// allocator<,64>::PopFront -- the deque front-dequeue folded inline into
-// RealmcCore::MemcardState::GetWaitingToStartTask @ 0x82C46528:
-//
-//   if (mpFrontCur == mpBackCur) return 0;         -> empty
-//   value = *(int*)mpFrontCur;
-//   next  = mpFrontCur + 4;
-//   if (next == mpFrontEnd) DoPopFront();             -> page exhausted
-//   else mpFrontCur = next;
-//   return value;
-//
-// mpFrontCur (X360 +0x08) is the live front read cursor; mpFrontEnd (+0x10) is
-// one past the current front page; mpBackCur (+0x18) is the back write cursor,
-// so front == back means the deque is empty. The value/advance width is one
-// Element (a task pointer) -- the same element model DoPushBack writes.
-// ---------------------------------------------------------------------------
-Allocator64::Element Allocator64::PopFront()
-{
-    if (mpFrontCur == mpBackCur)
-        return 0;
-
-    Element const lpValue = *reinterpret_cast<const Element*>(mpFrontCur);
-    char* lpNext = mpFrontCur + sizeof(Element);
-    if (lpNext == mpFrontEnd)
-        DoPopFront();
-    else
-        mpFrontCur = lpNext;
-    return lpValue;
-}
-
-// ---------------------------------------------------------------------------
-// allocator<,64>::PushBack -- the deque back-enqueue folded inline into
-// RealmcCore::MemcardState::PutInStartWaitingQueue @ 0x82C468B8:
-//
-//   cur = mpBackCur;
-//   if (cur + 4 == mpBackEnd) DoPushBack(&iValue);    -> page full
-//   else { mpBackCur = cur + 4; if (cur) *(int*)cur = iValue; }
-//
-// mpBackCur (X360 +0x18) is the back write cursor and mpBackEnd (+0x20) one past
-// the current back page; when the write would reach the page end the value is
-// handed to DoPushBack (which stages a fresh page), otherwise the cursor advances
-// and the value is written at the old slot (matching the X360 store order).
-// ---------------------------------------------------------------------------
-void Allocator64::PushBack(Element pValue)
-{
-    char* lpCur = mpBackCur;
-    if (lpCur + sizeof(Element) == mpBackEnd)
-    {
-        DoPushBack(&pValue);
-    }
-    else
-    {
-        mpBackCur = lpCur + sizeof(Element);
-        if (lpCur)
-            *reinterpret_cast<Element*>(lpCur) = pValue;
+        if (*ppBegin)
+            g_pRealmcAllocator->Free(*ppBegin, KU_PageBytes);
     }
 }
 

@@ -127,7 +127,13 @@ public:
     // Free the owned heap buffer when the string holds one -- capacity > 1 char16
     // AND begin is a real allocation (not the empty singleton / null). Matches the
     // X360 inlined ~String16: v5 = (capEnd - begin) >> 1; if (v5 > 1 && begin) free.
-    ~String16();
+    // Header code: ARTIST expands it at its call sites (0x82B556D4..0x82B556FC), with deallocate on the allocator.
+    ~String16()
+    {
+        const std::ptrdiff_t nCapacity = mpCapEnd - mpBegin;
+        if (nCapacity > 1 && mpBegin)
+            mAllocator.deallocate(mpBegin, static_cast<std::size_t>(nCapacity) * sizeof(char16_t));
+    }
 
     // Assign the [pFirst, pLast) char16 range over the current contents: when it
     // fits in the current length, copy it down and erase the tail; otherwise copy
@@ -380,21 +386,21 @@ public:
     // pop_back(): drop the last element (the X360 decrements mpEnd unconditionally).
     void pop_back() { --mpEnd; }
 
-    // push_back(): when at capacity (mpEnd >= mpCapEnd) grow through DoInsertValue
-    //   at mpEnd; otherwise advance mpEnd first, then write the value at the old
-    //   slot (matching the X360 store order).
+    // eastl::vector::push_back: below capacity advance mpEnd, then write the value
+    //   at the old slot; at capacity grow through DoInsertValue (the console's
+    //   branch order, 0x82C4745C).
     void push_back(const int& iValue)
     {
-        if (mpEnd >= mpCapEnd)
-        {
-            DoInsertValue(mpEnd, &iValue);
-        }
-        else
+        if (mpEnd < mpCapEnd)
         {
             int* pSlot = mpEnd;
             ++mpEnd;
             if (pSlot)
                 *pSlot = iValue;
+        }
+        else
+        {
+            DoInsertValue(mpEnd, &iValue);
         }
     }
 

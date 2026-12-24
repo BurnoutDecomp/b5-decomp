@@ -22,19 +22,6 @@ void SendMessageToGame(RealmcCore::IRunnableTask& rTask, RealmcCore::Message* pM
     const RealmcCore::ResponsePtr lResponse = rTask.SendMessage(lMessage, 0);
 }
 
-int SendTrcToGame(RealmcCore::IRunnableTask& rTask, const RealmcCore::Trc& rTrc,
-                  int iValue)
-{
-    void* const lpMemory = RealmcCore::AllocateMem(0, sizeof(RealmcCore::MessageTrc));
-    RealmcCore::MessageTrc* const lpMessage = lpMemory
-        ? new (lpMemory) RealmcCore::MessageTrc(rTrc, iValue)
-        : 0;
-
-    const RealmcCore::MessagePtr lMessage(lpMessage);
-    const RealmcCore::ResponsePtr lResponse = rTask.SendMessage(lMessage, 0);
-    return lResponse.GetValue();
-}
-
 } // namespace
 
 LoadTask::LoadTask(RealmcCore::MessageQueue* pMessageQueue,
@@ -61,40 +48,44 @@ LoadTask::LoadTask(RealmcCore::MessageQueue* pMessageQueue,
 // ARTIST LoadTask::DisplayTcrMessages @0x82B57138.
 void LoadTask::DisplayTcrMessages(const s32* pCardStatus)
 {
-    const int liStatus = *pCardStatus;
-    if (liStatus <= 0)
-        return;
-
-    if (liStatus <= 2)
+    switch (*pCardStatus)
     {
-        RealmcCore::String16 lEntryTitle(
-            reinterpret_cast<const char16_t*>(mEntryContentName.GetTitle()),
-            RealmcCore::allocator());
-        const RealmcCore::Trc lTrc(11, 3, lEntryTitle);
-        SendTrcToGame(*this, lTrc, liStatus);
-        return;
-    }
-
-    if (liStatus == 3)
+    case 1:
+    case 2:
     {
-        RealmcCore::String16 lCardName = GetCardName();
-        const RealmcCore::Trc lTrc(27, 3, lCardName);
-        SendTrcToGame(*this, lTrc, liStatus);
-        return;
+        const RealmcCore::Trc lTrc(11, 3, RealmcCore::String16(
+            reinterpret_cast<const char16_t*>(mEntryContentName.GetTitle()), RealmcCore::allocator()));
+        void* const lpMemory = RealmcCore::AllocateMem(0, sizeof(RealmcCore::MessageTrc));
+        SendMessage(RealmcCore::MessagePtr(
+            lpMemory ? new (lpMemory) RealmcCore::MessageTrc(lTrc, *pCardStatus) : 0), 0);
+        break;
     }
-
-    if (liStatus == 5)
+    case 3:
+    {
+        const RealmcCore::Trc lTrc(27, 3, GetCardName());
+        void* const lpMemory = RealmcCore::AllocateMem(0, sizeof(RealmcCore::MessageTrc));
+        SendMessage(RealmcCore::MessagePtr(
+            lpMemory ? new (lpMemory) RealmcCore::MessageTrc(lTrc, *pCardStatus) : 0), 0);
+        break;
+    }
+    case 5:
     {
         const RealmcCore::Trc lTrc(23, 3);
-        SendTrcToGame(*this, lTrc, liStatus);
-        return;
+        void* const lpMemory = RealmcCore::AllocateMem(0, sizeof(RealmcCore::MessageTrc));
+        SendMessage(RealmcCore::MessagePtr(
+            lpMemory ? new (lpMemory) RealmcCore::MessageTrc(lTrc, *pCardStatus) : 0), 0);
+        break;
     }
-
-    if (liStatus >= 6 && liStatus <= 8)
+    case 6:
+    case 7:
+    case 8:
     {
-        RealmcCore::String16 lCardName = GetCardName();
-        const RealmcCore::Trc lTrc(12, 3, lCardName);
-        SendTrcToGame(*this, lTrc, liStatus);
+        const RealmcCore::Trc lTrc(12, 3, GetCardName());
+        void* const lpMemory = RealmcCore::AllocateMem(0, sizeof(RealmcCore::MessageTrc));
+        SendMessage(RealmcCore::MessagePtr(
+            lpMemory ? new (lpMemory) RealmcCore::MessageTrc(lTrc, *pCardStatus) : 0), 0);
+        break;
+    }
     }
 }
 
