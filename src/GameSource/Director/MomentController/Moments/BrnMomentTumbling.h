@@ -37,8 +37,7 @@ namespace BrnDirector
             bool     mbCrashMoment;
             bool     mbTakedownMoment;
 
-            //  Its own ledger function (declaration-only).
-            void Construct();
+            void Construct();   // DWARF :27; BrnMomentTumbling.cpp
         };
 
         // the inlined base Construct, the

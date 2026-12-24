@@ -24,117 +24,95 @@ namespace BrnDirector
 {
 
 // ----------------------------------------------------------------------------
-// BrnDirector::GameState::Clear @0x82218930  (store-for-store off the asm)
+// BrnDirector::GameState::Clear @0x82218930. The statement order is the PS3 line table's (BrnDirectorGameState.h:266..:370,
+// each line's store offset); ARTIST adds mbPlayerEliminated / mbModeTimeExpired (0x82218C14) and miPlayerTeam (the last store).
+// miActionRequestedCamera is not written.
 // ----------------------------------------------------------------------------
 void GameState::Clear()
 {
-    // The three director-space transforms -> identity (lvx/stvx identity rows from
-    // flt_82001C98=1.0 / flt_82001CC0=0.0 at +0x010 / +0x050 / +0x090).
-    mTrafficLightSpace.SetIdentity();
+    mbCrashActiveWithSlomoSinceStart            = false;                             // +0xFA
+    mbGameIntroFlybyActive                      = false;                             // +0xD9
+    mbNewProfileIntroActive                     = false;                             // +0xD8
+    mbCanUseSlomo                               = true;                              // +0x100
+    mbTakedownActive                            = false;                             // +0xDA
+    mbIsRevengeTD                               = false;                             // +0xDB
+    mbIsShutdown                                = false;                             // +0xDC
+    mbIsSignatureTD                             = false;                             // +0xDD
+    mbCrashActive                               = false;                             // +0xF9
+    mbCrashNavShown                             = false;                             // +0x101
+    mbColourCalibrationShown                    = false;                             // +0x102
+    meTakedownVictimID                          = E_ACTIVE_RACE_CAR_INDEX_INVALID;   // +0xE0
     mBaseDriveThruTransform.SetIdentity();
     mDriveThruTransform.SetIdentity();
-
-    // Per-frame finish-line direction vector -> 0 (stvx of vspltisw 0 at +0x170).
-    mFinishLineNorthmostDir.SetZero();
-
-    // --- scalar / flag resets (each at its asm-attested offset; values are the exact
-    //     register stored: r10=0, r11=0, r8=1, r7=3, r9=-1, r27=-1, f0=0.0) ---
-    mpEventJLBox                        = 0; // stw 0, 0x000
-
-    mbDriveThruActive                   = false;  // stb 0, 0x0D0
-    meDriveThruType                     = E_DRIVETHRU_INVALID; // stw 0, 0x0D4
-    mbNewProfileIntroActive             = false;  // stb 0, 0x0D8
-    mbGameIntroFlybyActive              = false;  // stb 0, 0x0D9
-    mbTakedownActive                    = false;  // stb 0, 0x0DA
-    mbIsRevengeTD                       = false;  // stb 0, 0x0DB
-    mbIsShutdown                        = false;  // stb 0, 0x0DC
-    mbIsSignatureTD                     = false;  // stb 0, 0x0DD
-    meTakedownVictimID                  = E_ACTIVE_RACE_CAR_INDEX_INVALID; // stw -1, 0x0E0
-    miThisFramesActionFlags             = 0;      // stw 0, 0x0E4
-    // NOTE: the X360 Clear has NO store at +0x0E8 (miActionRequestedCamera) -- the
-    // asm jumps 0x0E4 -> 0x0F0, leaving miActionRequestedCamera untouched here.
-    mbPaybackActive                     = false;  // stb 0, 0x0F0
-    meActivePaybackType = static_cast<BrnNetwork::EPaybackType>(3);  // stw 3, 0x0F4
-    mbPlayerInTunnel                    = false;  // stb 0, 0x0F8
-    mbCrashActive                       = false;  // stb 0, 0x0F9
-    mbCrashActiveWithSlomoSinceStart    = false;  // stb 0, 0x0FA
-    mbCanUseSlomo                       = true;   // stb 1, 0x100
-    mbCrashNavShown                     = false;  // stb 0, 0x101
-    mbColourCalibrationShown            = false;  // stb 0, 0x102
-    mbShortCutMenuShown                 = false;  // stb 0, 0x103
-    mbWonLastEvent                      = false;  // stb 0, 0x104
-    muNumberOfCarsInIntro               = 0;      // stw 0, 0x10C
-    meEventType                         = -1;     // stw -1, 0x120  (E_MODE_NONE)
-
-    // mEventState (DataJournal<EEventState,2>): the asm seeds every slot to E_EVENT_STATE_ACTIVE
-    // (stw 3, 0x124 / 0x128), write-index 0 (stw 0, 0x12C) and live size N==2 (stw 2, 0x130) --
-    // exactly DataJournal::SetAll(value): fill all entries, cursor 0, size N.
+    mbDriveThruActive                           = false;                             // +0xD0
+    meDriveThruType                             = E_DRIVETHRU_INVALID;               // +0xD4
+    miThisFramesActionFlags                     = 0;                                 // +0xE4
+    meEventType                                 = -1;                                // +0x120
+    mEventState.Construct();
     mEventState.SetAll(E_EVENT_STATE_ACTIVE);
-
-    miEventSpecificShotGroup            = -1;     // stw -1, 0x134
-    meTargetRaceCarIndex                = E_ACTIVE_RACE_CAR_INDEX_0;  // stw 0, 0x140
-    meTargetVehicleRefType              = VehicleRef::E_PLAYER_CAR;   // stw 0, 0x144
-    mfPadInactiveTime                   = 0.0f;   // stfs 0.0, 0x148
-    mfPlayerInactiveTime                = 0.0f;   // stfs 0.0, 0x14C
-    mbPlayerBeenActive                  = false;  // stb 0, 0x150
-    mbShouldResetPlayerCameraThisFrame  = false;  // stb 0, 0x151
-    mbNewCarAdded                       = false;  // stb 0, 0x152
-    mfCarAddedPresentationTimeRemaining = 0.0f;   // stfs 0.0, 0x154
-    meBeatenRivalRaceCarIndex           = E_ACTIVE_RACE_CAR_INDEX_INVALID; // stw -1, 0x15C
-    mFinishLineID                       = 0;      // std 0, 0x160 (CgsID)
-    meJunkyardState                     = E_JY_INACTIVE; // stw 0, 0x180
-    mbIsRivalUnlock                     = false;  // stb 0, 0x184
-    mbNewCarUnlockedThisFrame           = false;  // stb 0, 0x185
-    mJunkyardId                         = 0;      // std 0, 0x190 (CgsID)
-    miJunkyardPosIndex                  = -1;     // stw -1, 0x198
-
-    mbOnlineCarSelectCarIsShowable      = true;   // stb 1, 0x1A2
-    mbOnlineRaceIntroCanUseBars         = true;   // stb 1, 0x1A9
-
-    mbJunkyardPosJustChanged            = false;  // stb 0, 0x19C
-    mbJunkyardPosIsLeft                 = true;   // stb 1, 0x19D  (r8 == 1)
-    mbJunkyardPlayerRespawnedThisFrame  = false;  // stb 0, 0x19E
-    mbJunkyardSelectionChangedMessageReceivedThisFrame = false; // stb 0, 0x19F
-    mbJunkyardSelectionChangedMessageWaiting           = false; // stb 0, 0x1A0
-    mbJunkyardCarModActive              = false;  // stb 0, 0x1A1
-    mbJunkyardCarUnlockTickedClosedThisFrame             = false; // stb 0, 0x1A3
-    mbJunkyardCarUnlockTickedClosedThisFrameMessageWaiting = false; // stb 0, 0x1A4
-    mbIsOnlineCarSelectActive           = false;  // stb 0, 0x1A5
-    mbHasOnlineCarSelectBeenAborted     = false;  // stb 0, 0x1A6
-    mbOnlineCarSelectCanStartRaceIntro  = false;  // stb 0, 0x1A7
-    mbOnlineCarSelectMustClampToCar     = false;  // stb 0, 0x1A8
-    mbRankUpMessageWaiting              = false;  // stb 0, 0x1AA
-    mbRankUpMessageReceivedThisFrame    = false;  // stb 0, 0x1AB
-    miRankUpNewRank                     = 0;      // stw 0, 0x1AC
-
-    mbDoing100PercentSequence           = false;  // stb 0, 0x1B0
-    mbPlayerAndRivalImpactOccured       = false;  // stb 0, 0x1B1
-    mbPlayerWonImpactAgainstRival       = false;  // stb 0, 0x1B2
-    mbPlayerCheckedTraffic              = false;  // stb 0, 0x1B3
-    mbPlayerHitCheckpointThisFrame      = false;  // stb 0, 0x1B4
-    mbPlayerPerformedStunt              = false;  // stb 0, 0x1B5
-    mbComboWarningActive                = false;  // stb 0, 0x1B6
-    mfPlayerBoostPercentage             = 0.0f;   // stfs 0.0, 0x1B8
-    mfHowCloseToTotalled                = 0.0f;   // stfs 0.0, 0x1BC
-
-    mbRoadRageOneMoreCrashToWrecked     = false;  // stb 0, 0x1C0
-    mbRoadRageTotalled                  = false;  // stb 0, 0x1C1
-    mbTrainingPause                     = false;  // stb 0, 0x1C2
-    mbPlayerWasTakenDown                = false;  // stb 0, 0x1C3
-    mePlayerKillerIndex                 = E_ACTIVE_RACE_CAR_INDEX_INVALID; // stw -1, 0x1C4
-    mbStartingFreeburnDueToPlayerJoinThisFrame = false; // stb 0, 0x1C8
-
-    // --- the tail (+0x1CC..+0x1F3), exactly the console's stores and no more ---
-    // [FX-DIRECTOR 2026-09-24] The three sub-objects are named DWARF members now (see the header).
-    // The console writes ONE RankUpInfo field here (mbDoingRankUp, `stb 0, 0x1D4` 0x82218B8C) and
-    // leaves mbDoingRankUpIntro / mbNewRivalFocusThisFrame / meRivalIndex alone; the old blob
-    // memsets zeroed all eight bytes, which the console does not.
-    mRankUpInfo.mbDoingRankUp           = false;  // stb 0, 0x1D4
-    mbPlayerEliminated                  = false;  // stb 0, 0x1D0
-    mbModeTimeExpired                   = false;  // stb 0, 0x1D1
-    mShowTimeInfo.Clear();                        // 0x82218C30..0x82218C54 (+0x1DC..+0x1ED)
-    mDirectorProfileData.Construct();             // stw 1, 0x1F0 (meCameraMode = THIRD_PERSON)
-    miPlayerTeam                        = 0;      // stw 0, 0x1CC (0x82218CB4, the function's last store)
+    miEventSpecificShotGroup                    = -1;                                // +0x134
+    muNumberOfCarsInIntro                       = 0;                                 // +0x10C
+    meTargetRaceCarIndex                        = E_ACTIVE_RACE_CAR_INDEX_0;         // +0x140
+    meTargetVehicleRefType                      = VehicleRef::E_PLAYER_CAR;          // +0x144
+    meBeatenRivalRaceCarIndex                   = E_ACTIVE_RACE_CAR_INDEX_INVALID;   // +0x15C
+    mfCarAddedPresentationTimeRemaining         = 0.0f;                              // +0x154
+    mbNewCarAdded                               = false;                             // +0x152
+    meJunkyardState                             = E_JY_INACTIVE;                     // +0x180
+    mbNewCarUnlockedThisFrame                   = false;                             // +0x185
+    mbIsRivalUnlock                             = false;                             // +0x184
+    mJunkyardId                                 = 0;                                 // +0x190
+    miJunkyardPosIndex                          = -1;                                // +0x198
+    mbJunkyardCarModActive                      = false;                             // +0x1A1
+    mbJunkyardPosJustChanged                    = false;                             // +0x19C
+    mbJunkyardPosIsLeft                         = true;                              // +0x19D
+    mbJunkyardPlayerRespawnedThisFrame          = false;                             // +0x19E
+    mbJunkyardSelectionChangedMessageReceivedThisFrame = false;                             // +0x19F
+    mbJunkyardSelectionChangedMessageWaiting    = false;                             // +0x1A0
+    mbPlayerBeenActive                          = false;                             // +0x150
+    mbShouldResetPlayerCameraThisFrame          = false;                             // +0x151
+    mfPlayerInactiveTime                        = 0.0f;                              // +0x14C
+    mfPadInactiveTime                           = 0.0f;                              // +0x148
+    mbPaybackActive                             = false;                             // +0xF0
+    meActivePaybackType                         = static_cast<BrnNetwork::EPaybackType>(3); // +0xF4
+    mbPlayerAndRivalImpactOccured               = false;                             // +0x1B1
+    mbPlayerWonImpactAgainstRival               = false;                             // +0x1B2
+    mbPlayerCheckedTraffic                      = false;                             // +0x1B3
+    mbPlayerInTunnel                            = false;                             // +0xF8
+    mbPlayerHitCheckpointThisFrame              = false;                             // +0x1B4
+    mbPlayerPerformedStunt                      = false;                             // +0x1B5
+    mbComboWarningActive                        = false;                             // +0x1B6
+    mfPlayerBoostPercentage                     = 0.0f;                              // +0x1B8
+    mRankUpInfo.mbDoingRankUp                   = false;                             // +0x1D4
+    mfHowCloseToTotalled                        = 0.0f;                              // +0x1BC
+    mbRoadRageOneMoreCrashToWrecked             = false;                             // +0x1C0
+    mbRoadRageTotalled                          = false;                             // +0x1C1
+    mbTrainingPause                             = false;                             // +0x1C2
+    mbWonLastEvent                              = false;                             // +0x104
+    mbShortCutMenuShown                         = false;                             // +0x103
+    mbPlayerWasTakenDown                        = false;                             // +0x1C3
+    mePlayerKillerIndex                         = E_ACTIVE_RACE_CAR_INDEX_INVALID;   // +0x1C4
+    mbRankUpMessageWaiting                      = false;                             // +0x1AA
+    mbRankUpMessageReceivedThisFrame            = false;                             // +0x1AB
+    miRankUpNewRank                             = 0;                                 // +0x1AC
+    mbDoing100PercentSequence                   = false;                             // +0x1B0
+    mbStartingFreeburnDueToPlayerJoinThisFrame  = false;                             // +0x1C8
+    mbIsOnlineCarSelectActive                   = false;                             // +0x1A5
+    mbHasOnlineCarSelectBeenAborted             = false;                             // +0x1A6
+    mbOnlineCarSelectCarIsShowable              = true;                              // +0x1A2
+    mbOnlineCarSelectCanStartRaceIntro          = false;                             // +0x1A7
+    mbOnlineRaceIntroCanUseBars                 = true;                              // +0x1A9
+    mbOnlineCarSelectMustClampToCar             = false;                             // +0x1A8
+    mbPlayerEliminated                          = false;                             // +0x1D0
+    mbModeTimeExpired                           = false;                             // +0x1D1
+    mbJunkyardCarUnlockTickedClosedThisFrame    = false;                             // +0x1A3
+    mbJunkyardCarUnlockTickedClosedThisFrameMessageWaiting = false;                             // +0x1A4
+    mShowTimeInfo.Clear();
+    mDirectorProfileData.Construct();
+    mFinishLineNorthmostDir.SetZero();
+    mFinishLineID                               = 0;                                 // +0x160
+    mpEventJLBox                                = 0;                                 // +0x0
+    mTrafficLightSpace.SetIdentity();
+    miPlayerTeam                                = 0;                                 // +0x1CC
 }
 
 // ----------------------------------------------------------------------------

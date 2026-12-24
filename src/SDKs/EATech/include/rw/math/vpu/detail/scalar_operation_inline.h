@@ -7,6 +7,14 @@
 #include "SDKs/EATech/include/rw/math/vpu/detail/scalar_operation_platform_inline.h"
 
 namespace rw { namespace math { namespace vpu {
+// Floor, DWARF scalar_operation_inline.h:22, local `result` (:24): one vrfim on the broadcast register. ARTIST expands it in the
+// traffic lane samplers (BrnTraffic::Section::CalcTransformAtParameter 0x82207998, CalcPositionAtParameter 0x821F4BD8).
+inline VecFloat Floor(VecFloat::InParam a)
+{
+    VectorIntrinsic result;
+    result = __vrfim(a.mV);
+    return VecFloat(result);
+}
 // DecFIGS scalar_operation_inline.h:90 (rwmath 1.02.00 :61): a - trunc(a / modulus) * modulus on the
 // broadcast registers. DWARF (the BrnEntityModuleUnity dump's rw::math::vpu::Modulo) lists divResult, truncDivResult and result
 // (:93) and, in a block of its own (:94), `reciprocal` with secondEstimate / vOne and, one level down, estimate / vOne: that

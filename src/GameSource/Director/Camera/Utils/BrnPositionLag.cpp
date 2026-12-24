@@ -84,33 +84,26 @@ void PositionLag::Update(const Parameters& lrParameters, f32 lfTimestep, rw::mat
 {
     CGS_ASSERT_AT(mbConstructed, "mbConstructed", "..\\..\\..\\GameSource\\Director/Camera/Utils/BrnPositionLag.cpp", 69);
 
-    // (1) Inverse of the orthonormal affine: transpose the 3x3, inverse-transform the position.
-    const rw::math::vpu::Matrix44Affine lInverseTransform =
+    const rw::math::vpu::Matrix44Affine lInverseTransform =   // DWARF :71
         rw::math::vpu::InverseOfMatrixWithOrthonormal3x3(lrTransform);
 
-    // (2) First frame: seed the carried world position and the inverse-transformed offset.
     if (mbFirstFrame)
     {
         mLastWorldPosition = lrTransform.Pos();
-        mLastLocalOffset   = rw::math::vpu::TransformPoint(lInverseTransform, lrTransform.Pos());
+        mLastLocalOffset   = rw::math::vpu::TransformPoint(mLastWorldPosition, lInverseTransform);
         mbFirstFrame       = false;
     }
 
-    // (3) Project the previous world position into the current inverted local frame, then
-    //     swap the carried world position to the current Pos (asm reads the old value first).
-    const rw::math::vpu::Vector3 lLocalOffset =
-        rw::math::vpu::TransformPoint(lInverseTransform, mLastWorldPosition);
+    // Last frame's world position in this frame's space (:81), then the position to carry.
+    const rw::math::vpu::Vector3 lLocalOffset = rw::math::vpu::TransformPoint(mLastWorldPosition, lInverseTransform);
     mLastWorldPosition = lrTransform.Pos();
 
-    // Ease the carried local offset toward the freshly projected one by (1 - mfSmoothing).
-    mLastLocalOffset = rw::math::vpu::Lerp(mLastLocalOffset, lLocalOffset, 1.0f - lrParameters.mfSmoothing);
+    mLastLocalOffset = rw::math::vpu::Lerp(mLastLocalOffset, lLocalOffset, rw::math::vpu::VecFloat(1.0f - lrParameters.mfSmoothing));
 
-    // (4) Scale by the per-axis response, rotate the eased offset back to world space, and
-    //     add it onto the transform's translation. The float3 constructor writes W=0.
-    const rw::math::vpu::Vector3 lResponse(
-        lrParameters.mfXResponse, lrParameters.mfYResponse, lrParameters.mfZResponse);
-    const rw::math::vpu::Vector3 lScaledOffset = rw::math::vpu::Mult(mLastLocalOffset, lResponse);
-    lrTransform.Pos() = lrTransform.Pos() + rw::math::vpu::TransformVector(lrTransform, lScaledOffset);
+    lrTransform.Pos() += rw::math::vpu::TransformVector(
+        rw::math::vpu::Mult(mLastLocalOffset,
+                            rw::math::vpu::Vector3(lrParameters.mfXResponse, lrParameters.mfYResponse, lrParameters.mfZResponse)),
+        lrTransform);
 
     (void)lfTimestep;
 }

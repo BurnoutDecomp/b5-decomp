@@ -96,11 +96,9 @@ namespace BrnDirector
             // resources), so the compiler-generated default is exact parity. Declared explicitly
             // (rather than left implicit) so it has a named, documented home.
 
-            // X360-attested @0x8220A850 (DWARF Camera.h:75). Validates the transform
-            // (asserts on NaN / unreasonable position) and returns the validated-
-            // transform pointer that SetCameraMatrix forwards (X360 asm; see the
-            // return-type note in ICECamera.cpp). Body: Camera.cpp.
-            rw::math::vpu::Matrix44Affine* ValidateTransformWithDebugInfo();
+            // X360-attested @0x8220A850 (DWARF Camera.h:108, `void ... const`). Validates the transform
+            // (asserts on NaN / unreasonable position). Body: Camera.cpp.
+            void ValidateTransformWithDebugInfo() const;
 
             // X360-attested @0x82255E68. Body: Camera.cpp.
             void Construct();

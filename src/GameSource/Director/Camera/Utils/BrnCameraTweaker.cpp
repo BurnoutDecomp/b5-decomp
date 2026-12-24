@@ -177,38 +177,34 @@ namespace BrnDirector
                     mbHideInstructions = !mbHideInstructions;
                 }
 
-                for (s32 liMap = 0; liMap < E_MAP_COUNT; ++liMap)
+                for (u32 luMap = 0; luMap < E_MAP_COUNT; ++luMap)
                 {
-                    for (s32 liAxis = 0; liAxis < E_AXIS_COUNT; ++liAxis)
+                    for (u32 luAxis = 0; luAxis < E_AXIS_COUNT; ++luAxis)
                     {
-                        AxisMapping& lrMapping = maAxisMapping[liMap][liAxis];
-                        if (lrMapping.mbUsed)
+                        if (maAxisMapping[luMap][luAxis].mbUsed)
                         {
-                            const f32 lfAxisValue =
-                                GetAxisValue(static_cast<EAxis>(liAxis), lrDebugController);
-                            const f32 lfScale =
-                                lrMapping.mpfScale ? *lrMapping.mpfScale : lrMapping.mfScale;
-                            *lrMapping.mpfVariableToTweak += lfAxisValue * lfScale;
+                            if (maAxisMapping[luMap][luAxis].mpfScale == 0)   // PS3 :250 / :253 / :258: one statement per arm
+                                *maAxisMapping[luMap][luAxis].mpfVariableToTweak +=
+                                    GetAxisValue(static_cast<EAxis>(luAxis), lrDebugController) * maAxisMapping[luMap][luAxis].mfScale;
+                            else
+                                *maAxisMapping[luMap][luAxis].mpfVariableToTweak +=
+                                    GetAxisValue(static_cast<EAxis>(luAxis), lrDebugController) * *maAxisMapping[luMap][luAxis].mpfScale;
                         }
                     }
 
-                    for (s32 liControl = 0; liControl < DebugController::E_CONTROL_COUNT; ++liControl)
+                    for (u32 luControl = 0; luControl < DebugController::E_CONTROL_COUNT; ++luControl)
                     {
-                        const DebugController::EControl leControl =
-                            static_cast<DebugController::EControl>(liControl);
-
-                        // The callback is guarded on the mapping's mbUsed flag, not on the
-                        // function pointer, before the controller edge is tested.
-                        ControlFunctionMapping& lrPressed = mJustPressedMapping[liMap][liControl];
-                        if (lrPressed.mbUsed && lrDebugController.GetJustPressed(leControl))
+                        // The callback is guarded on the mapping's mbUsed flag, not on the function pointer.
+                        if (mJustPressedMapping[luMap][luControl].mbUsed
+                            && lrDebugController.GetJustPressed(static_cast<DebugController::EControl>(luControl)))
                         {
-                            lrPressed.mpFunction(lrPressed.mpUserData);
+                            mJustPressedMapping[luMap][luControl].mpFunction(mJustPressedMapping[luMap][luControl].mpUserData);
                         }
 
-                        ControlFunctionMapping& lrReleased = mJustReleasedMapping[liMap][liControl];
-                        if (lrReleased.mbUsed && lrDebugController.GetJustReleased(leControl))
+                        if (mJustReleasedMapping[luMap][luControl].mbUsed
+                            && lrDebugController.GetJustReleased(static_cast<DebugController::EControl>(luControl)))
                         {
-                            lrReleased.mpFunction(lrReleased.mpUserData);
+                            mJustReleasedMapping[luMap][luControl].mpFunction(mJustReleasedMapping[luMap][luControl].mpUserData);
                         }
                     }
                 }
@@ -220,43 +216,31 @@ namespace BrnDirector
             // unhandled axis asserts.
             f32 Tweaker::GetAxisValue(EAxis leAxisToGet, const DebugController& lrDebugController)
             {
-                const DebugController::DebugControllerInfo& lrInfo =
-                    lrDebugController.GetControllerInfo();
-
                 switch (leAxisToGet)
                 {
-                    case E_AXIS_LEFT_STICK_X:
-                        return lrInfo.mfLeftStickXAxis;
-                    case E_AXIS_LEFT_STICK_Y:
-                        return lrInfo.mfLeftStickYAxis;
-                    case E_AXIS_RIGHT_STICK_X:
-                        return lrInfo.mfRightStickXAxis;
-                    case E_AXIS_RIGHT_STICK_Y:
-                        return lrInfo.mfRightStickYAxis;
-
-                    case E_AXIS_DPAD_Y:
-                        return lrInfo.mafControlValue[DebugController::E_CONTROL_UP_DPAD]
-                             - lrInfo.mafControlValue[DebugController::E_CONTROL_DOWN_DPAD];
-                    case E_AXIS_DPAD_X:
-                        return lrInfo.mafControlValue[DebugController::E_CONTROL_RIGHT_DPAD]
-                             - lrInfo.mafControlValue[DebugController::E_CONTROL_LEFT_DPAD];
-                    case E_AXIS_LOWER_TRIGGERS:
-                        return lrInfo.mafControlValue[DebugController::E_CONTROL_LOWER_TRIGGER_RIGHT]
-                             - lrInfo.mafControlValue[DebugController::E_CONTROL_LOWER_TRIGGER_LEFT];
-                    case E_AXIS_UPPER_TRIGGERS:
-                        return lrInfo.mafControlValue[DebugController::E_CONTROL_UPPER_TRIGGER_RIGHT]
-                             - lrInfo.mafControlValue[DebugController::E_CONTROL_UPPER_TRIGGER_LEFT];
-                    case E_AXIS_BUTTONS_LEFT_RIGHT:
-                        return lrInfo.mafControlValue[DebugController::E_CONTROL_RIGHT_BUTTON]
-                             - lrInfo.mafControlValue[DebugController::E_CONTROL_LEFT_BUTTON];
-
-                    default:
-                        CGS_FAIL(
-                                   "BrnDirector::Camera::Utils::Tweaker::GetAxisValue : unhandled axis");
-                        break;
+                case E_AXIS_LEFT_STICK_X:
+                    return lrDebugController.GetLeftStick().X();
+                case E_AXIS_LEFT_STICK_Y:
+                    return lrDebugController.GetLeftStick().Y();
+                case E_AXIS_RIGHT_STICK_X:
+                    return lrDebugController.GetRightStick().X();
+                case E_AXIS_RIGHT_STICK_Y:
+                    return lrDebugController.GetRightStick().Y();
+                case E_AXIS_DPAD_Y:
+                    return lrDebugController.GetDPadYAxis();
+                case E_AXIS_DPAD_X:
+                    return lrDebugController.GetDPadXAxis();
+                case E_AXIS_LOWER_TRIGGERS:
+                    return lrDebugController.GetLowerTriggerAxis();
+                case E_AXIS_UPPER_TRIGGERS:
+                    return lrDebugController.GetUpperTriggerAxis();
+                case E_AXIS_BUTTONS_LEFT_RIGHT:
+                    return lrDebugController.GetButtonsLeftRightAxis();
+                default:
+                    CGS_FAIL_STREAM_AT("BrnDirector::Camera::Utils::Tweaker::GetAxisValue : unhandled axis : " << static_cast<s32>(leAxisToGet),
+                                       CGS_ARTIST_FILE, 344);
+                    return 0.0f;
                 }
-
-                return 0.0f;
             }
 
             // Render the live bindings through the DebugPrinter. While instructions are

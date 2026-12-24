@@ -175,6 +175,9 @@ private:
     // of the image in the .cpp.
     static f32 sfMinSpeedBelowMaxMPHForNormalCrash;
     static f32 sfMinSpeedBelowMaxMPHForHighSpeedCrash;
+    static f32 KF_DISTANCE_TO_FINISH_BEFORE_FULL_EFFECTS;   // DWARF :71, ARTIST 0x82CDA550
+    static f32 KF_DISTANCE_TO_FINISH_BEFORE_EFFECTS;        // DWARF :74, ARTIST 0x82CDA554
+    static f32 KF_RACE_END_EFFECT_BLEND_FACTOR;             // DWARF :77, ARTIST 0x82CDA558
 
     // The director debug page registers both ("Crash Thresholds").
     friend class DebugComponent;

@@ -49,6 +49,13 @@ u32 MomentHardStop::KU_CRASHES_BEFORE_FORCE_ULTRA_SLOMO = 3;
 f32 MomentHardStop::KF_ULTRA_SLOMO_TIMESTEP_MAX_SCALE = 0.01f;
 f32 MomentHardStop::KF_ULTRA_SLOMO_TIMESTEP_MIN_SCALE = 0.005f;
 
+// PS3 BrnMomentHardStop.cpp:42 / :43; expanded by MomentParameterBank::Construct (0x82209E50, 0x82209E64).
+void MomentHardStop::Parameters::Construct()
+{
+    mfDuration           = 3.0f;   // 0x82004270
+    mfSpeedDiffThreshold = 5.0f;   // 0x8200426C
+}
+
 // The inlined base Moment::Construct, both handle clears,
 // both shot infos invalidated ({-1,-1}), and the counter/parameters/ready resets.
 void MomentHardStop::Construct()

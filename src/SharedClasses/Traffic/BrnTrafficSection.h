@@ -37,8 +37,12 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT_AT (GetNumSegments)
 #include "BrnTrafficSharedConstants.h"    // BrnTraffic::Side (FindNeighbourForRung arg)
+#include "GameShared/GameClasses/Development/CgsStrStream.h"   // CGS_ASSERT_STREAM_AT
 #include "rw/math/fpu/constants.h"
+#include "rw/math/vpu/vector3_operation.h"
 #include <cstddef>                        // offsetof (host layout static_asserts)
+
+#define CGS_ARTIST_FILE_BRNTRAFFICSECTION_H "d:\\p4\\b5_main\\burnout\\main\\code\\sharedclasses\\traffic\\BrnTrafficSection.h"
 
 namespace BrnTraffic
 {
@@ -87,14 +91,17 @@ namespace BrnTraffic
         Vector3 maPoints[2];
 
         // BrnTrafficSection.h:57 / :61 / :65 -- attested members.
-        // GetCentrePos and EndianSwap live in their own (not-yet-reconstructed) TUs;
-        // declared here so the home is faithful, bodied elsewhere. NOT owned by this
-        // slice. GetRightVector @ 0x821F4A88 is owned and bodied in
-        // BrnTrafficSection.cpp.
+        // EndianSwap is declared only.
         Vector3 GetCentrePos() const;    // :57
         Vector3 GetRightVector() const;  // :61  (@ 0x821F4A88)
         void    EndianSwap();            // :65
     };
+
+    // DecFIGS BrnTrafficSection.h:314: the middle of the rung (ARTIST 0x82207BE4..0x82207BF8, inlined).
+    inline Vector3 LaneRung::GetCentrePos() const
+    {
+        return rw::math::vpu::Lerp(maPoints[0], maPoints[1], rw::math::vpu::GetVecFloat_Half());
+    }
 
     // DecFIGS BrnTrafficSection.h:327–328. ARTIST calls this body at 0x82207BFC.
     inline Vector3 LaneRung::GetRightVector() const
@@ -138,28 +145,31 @@ namespace BrnTraffic
         // rungs therefore has muNumRungs-1 segments.
         u32   GetNumSegments() const;                                                     // :138  @ 0x821F4B78 (body below)
 
-        // Position along the lane at fractional parameter lfParam within luSegment,
+        // Position along the lane at fractional parameter lfParamAlong within luSegment,
         // interpolated from the global rung table lpaGlobalRungs.
-        void  CalcPositionAtParameter(const LaneRung* lpaGlobalRungs, VecFloat lfParam,   // :146  @ 0x821F4BD8
-                                      u32 luSegment, Vector3& lrResult) const;
+        void  CalcPositionAtParameter(const LaneRung* lpaGlobalRungs, VecFloat lfParamAlong,   // :146  @ 0x821F4BD8
+                                      u32 luSegment, Vector3& lOutPosition) const;
 
         // Lane tangent (forward direction) at the parameter; same rung-table sampling as
         // CalcPositionAtParameter. Consumed by BrnDirector::WorldMap::GetSafePositionNearest.
-        void  CalcDirectionAtParameter(const LaneRung* lpaGlobalRungs, VecFloat lfParam,  // :150 (DWARF)
-                                       u32 luSegment, Vector3& lrDirection) const;
+        void  CalcDirectionAtParameter(const LaneRung* lpaGlobalRungs, VecFloat lfParamAlong,  // :150 (DWARF)
+                                       u32 luSegment, Vector3& lOutDirection) const;
 
         // Full lane frame (position + forward + up) at the parameter. WorldMap uses the
         // position and the up vector (drops the safe camera point 2.25 below the lane).
-        void  CalcTransformAtParameter(const LaneRung* lpaGlobalRungs, VecFloat lfParam,  // :156 (DWARF)
-                                       u32 luSegment, Vector3& lrPosition,
-                                       Vector3& lrDirection, Vector3& lrUp) const;
+        void  CalcTransformAtParameter(const LaneRung* lpaGlobalRungs, VecFloat lfParamAlong,  // :170  @ 0x82219030
+                                       u32 luSegment, Vector3& lOutPosition,
+                                       Vector3& lOutDirection, Vector3& lOutRight) const;
+        void  CalcTransformAtParameter(const LaneRung& lRung0, const LaneRung& lRung1, VecFloat lfParamAlong,  // :181  @ 0x82207998
+                                       u32 luSegment, Vector3& lOutPosition,
+                                       Vector3& lOutDirection, Vector3& lOutRight) const;
 
         // First neighbouring section reachable from luRung on the given side, or 0xFFFF if
         // none. lpHull owns the neighbour table. Consumed by WorldMap::WalkLaneLeft.
         u16   FindNeighbourForRung(u32 luRung, Side leSide, const Hull* lpHull) const;    // :129 (DWARF)
 
         // Global (whole-graph) rung id of the given local segment index.
-        s32   GetGlobalRungForSegment(VecFloat lfParam, u32 luSegment) const;             // :160  @ 0x821F5068
+        s32   GetGlobalRungForSegment(VecFloat lfParamAlong, u32 luSegment) const;             // :160  @ 0x821F5068
 
         // Signed arc-length from (lfParamA, luSegmentA) to (lfParamB, luSegmentB) along
         // this section, using the shared cumulative rung-length table.
@@ -216,6 +226,117 @@ namespace BrnTraffic
         CGS_ASSERT_AT(muNumRungs > 0, "muNumRungs > 0",
                       "d:\\p4\\b5_main\\burnout\\main\\code\\sharedclasses\\traffic\\BrnTrafficSection.h", 368);
         return static_cast<u32>(muNumRungs) - 1;
+    }
+
+    // The samplers below are header inlines too: DWARF homes their locals in this header (:599..:726), their asserts bake its
+    // path, and ARTIST emits them in the Director unit (0x821F4BD8, 0x821F4DB8, 0x821F5068, 0x82207998, 0x82219030).
+
+    // BrnTrafficSection.h:595 / ARTIST 0x821F4BD8: the lane centre at the parameter.
+    inline void Section::CalcPositionAtParameter(const LaneRung* lpaGlobalRungs, VecFloat lfParamAlong,
+                                                 u32 luSegment, Vector3& lOutPosition) const
+    {
+        CGS_ASSERT_AT(lpaGlobalRungs != NULL, "lpaGlobalRungs != NULL", CGS_ARTIST_FILE_BRNTRAFFICSECTION_H, 595);
+        CGS_ASSERT_AT(luSegment < GetNumSegments(), "luSegment < GetNumSegments()", CGS_ARTIST_FILE_BRNTRAFFICSECTION_H, 596);
+        CGS_ASSERT_STREAM_AT(luSegment == static_cast<u32>(lfParamAlong.GetFloat()),
+                             "Mismatched segment & param values: seg=" << luSegment << ", parm=" << lfParamAlong.GetFloat(),
+                             CGS_ARTIST_FILE_BRNTRAFFICSECTION_H, 597);
+
+        const u32      luRungId       = muRungOffset + luSegment;                              // :599
+        const Vector3  lRung0Pt       = lpaGlobalRungs[luRungId].GetCentrePos();               // :601
+        const Vector3  lRung1Pt       = lpaGlobalRungs[luRungId + 1].GetCentrePos();           // :602
+        const VecFloat lfSegmentParam = lfParamAlong - rw::math::vpu::Floor(lfParamAlong);     // :603
+        lOutPosition = rw::math::vpu::Lerp(lRung0Pt, lRung1Pt, lfSegmentParam);
+    }
+
+    // BrnTrafficSection.h:623 / ARTIST 0x821F4DB8: the unit direction from one rung centre to the next (no interpolation).
+    inline void Section::CalcDirectionAtParameter(const LaneRung* lpaGlobalRungs, VecFloat lfParamAlong,
+                                                  u32 luSegment, Vector3& lOutDirection) const
+    {
+        CGS_ASSERT_AT(lpaGlobalRungs != NULL, "lpaGlobalRungs != NULL", CGS_ARTIST_FILE_BRNTRAFFICSECTION_H, 623);
+        CGS_ASSERT_AT(luSegment < GetNumSegments(), "luSegment < GetNumSegments()", CGS_ARTIST_FILE_BRNTRAFFICSECTION_H, 624);
+        CGS_ASSERT_STREAM_AT(luSegment == static_cast<u32>(lfParamAlong.GetFloat()),
+                             "Mismatched segment & param values: seg=" << luSegment << ", parm=" << lfParamAlong.GetFloat(),
+                             CGS_ARTIST_FILE_BRNTRAFFICSECTION_H, 625);
+
+        const u32     luRungId = muRungOffset + luSegment;                      // :627
+        const Vector3 lRung0Pt = lpaGlobalRungs[luRungId].GetCentrePos();       // :629
+        const Vector3 lRung1Pt = lpaGlobalRungs[luRungId + 1].GetCentrePos();   // :630
+        CGS_ASSERT_STREAM_AT(!rw::math::vpu::IsSimilar(lRung0Pt, lRung1Pt, VecFloat(rw::math::fpu::SMALL_FLOAT)), "Zero length rung " << luSegment,
+                             CGS_ARTIST_FILE_BRNTRAFFICSECTION_H, 632);
+
+        lOutDirection = rw::math::vpu::Normalize(lRung1Pt - lRung0Pt);
+    }
+
+    // BrnTrafficSection.h:648 / ARTIST 0x821F5068: the whole-graph rung id of a section segment.
+    inline s32 Section::GetGlobalRungForSegment(VecFloat lfParamAlong, u32 luSegment) const
+    {
+        CGS_ASSERT_STREAM_AT(luSegment == static_cast<u32>(lfParamAlong.GetFloat()),
+                             "Mismatched segment & param values: seg=" << luSegment << ", parm=" << lfParamAlong.GetFloat(),
+                             CGS_ARTIST_FILE_BRNTRAFFICSECTION_H, 648);
+
+        CGS_ASSERT_STREAM_AT(luSegment < GetNumSegments(),
+                             "Out-of-range segment index: luSegment=" << luSegment << ", num segs=" << GetNumSegments()
+                                 << ", param=" << lfParamAlong.GetFloat(),
+                             CGS_ARTIST_FILE_BRNTRAFFICSECTION_H, 649);
+
+        const s32 liRungId = static_cast<s32>(muRungOffset + luSegment);   // :652
+
+        CGS_ASSERT_AT(liRungId <= (static_cast<s32>(GetNumSegments() + muRungOffset) - 1),
+                   "liRungId <= ( (int32_t)( GetNumSegments() + muRungOffset ) - 1 )",
+                   CGS_ARTIST_FILE_BRNTRAFFICSECTION_H, 653);
+
+        return liRungId;
+    }
+
+    // BrnTrafficSection.h:701 / ARTIST 0x82207998: the lane frame between two rungs. Linear, in spite of what the
+    // assert texts say: the rung centres and right vectors are lerped by the fraction of the parameter.
+    inline void Section::CalcTransformAtParameter(const LaneRung& lRung0, const LaneRung& lRung1, VecFloat lfParamAlong,
+                                                  u32 luSegment, Vector3& lOutPosition,
+                                                  Vector3& lOutDirection, Vector3& lOutRight) const
+    {
+        CGS_ASSERT_STREAM_AT(luSegment == static_cast<u32>(lfParamAlong.GetFloat()),
+                             "Mismatched segment & param values: seg=" << luSegment << ", parm=" << lfParamAlong.GetFloat(),
+                             CGS_ARTIST_FILE_BRNTRAFFICSECTION_H, 703);
+        CGS_ASSERT_STREAM_AT(luSegment < GetNumSegments(),
+                             "Out-of-range segment index: luSegment=" << luSegment << ", num segs=" << GetNumSegments()
+                                 << ", param=" << lfParamAlong.GetFloat(),
+                             CGS_ARTIST_FILE_BRNTRAFFICSECTION_H, 704);
+
+        const Vector3  lPoint0        = lRung0.GetCentrePos();                                   // :706
+        const Vector3  lPoint1        = lRung1.GetCentrePos();                                   // :707
+        const VecFloat lfSegmentParam = lfParamAlong - rw::math::vpu::Floor(lfParamAlong);       // :709
+        const Vector3  lRight0        = lRung0.GetRightVector();                                 // :711
+        const Vector3  lRight1        = lRung1.GetRightVector();                                 // :712
+        const Vector3  lRight         = rw::math::vpu::Lerp(lRight0, lRight1, lfSegmentParam);   // :714
+        CGS_ASSERT_AT(!rw::math::vpu::IsZero(lRight), "!RwMath::IsZero( lRight )", CGS_ARTIST_FILE_BRNTRAFFICSECTION_H, 715);
+
+        lOutRight    = rw::math::vpu::Normalize(lRight);
+        lOutPosition = rw::math::vpu::Lerp(lPoint0, lPoint1, lfSegmentParam);
+
+        CGS_ASSERT_STREAM_AT(!rw::math::vpu::IsSimilar(lPoint0, lPoint1, VecFloat(rw::math::fpu::SMALL_FLOAT)), "Zero length rung " << luSegment,
+                             CGS_ARTIST_FILE_BRNTRAFFICSECTION_H, 720);
+        lOutDirection = rw::math::vpu::Normalize(lPoint1 - lPoint0);
+
+        CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lOutDirection), "DoSplineInterp gave us invalid vector: " << lOutDirection,
+                             CGS_ARTIST_FILE_BRNTRAFFICSECTION_H, 723);
+        CGS_ASSERT_STREAM_AT(!rw::math::vpu::IsZero(lOutDirection),
+                             "DoSplineInterp gave us zero vector for param " << lfParamAlong.GetFloat() << ", muNumRungs = " << muNumRungs,
+                             CGS_ARTIST_FILE_BRNTRAFFICSECTION_H, 724);
+        lOutDirection = rw::math::vpu::Normalize(lOutDirection);
+    }
+
+    // BrnTrafficSection.h:672 / ARTIST 0x82219030: finds the rung pair of the segment, copies both and asks the form above.
+    inline void Section::CalcTransformAtParameter(const LaneRung* lpaGlobalRungs, VecFloat lfParamAlong,
+                                                  u32 luSegment, Vector3& lOutPosition,
+                                                  Vector3& lOutDirection, Vector3& lOutRight) const
+    {
+        CGS_ASSERT_AT(lpaGlobalRungs != NULL, "lpaGlobalRungs != NULL", CGS_ARTIST_FILE_BRNTRAFFICSECTION_H, 675);
+
+        const s32 liRungId = GetGlobalRungForSegment(lfParamAlong, luSegment);   // :678
+        LaneRung  lRung0   = lpaGlobalRungs[liRungId];                           // :680
+        LaneRung  lRung1   = lpaGlobalRungs[liRungId + 1];                       // :681
+
+        CalcTransformAtParameter(lRung0, lRung1, lfParamAlong, luSegment, lOutPosition, lOutDirection, lOutRight);
     }
 #endif
 }

@@ -38,6 +38,14 @@ namespace detail
 }
 using namespace detail;
 
+// PS3 BrnMomentBystanderSeesAction.cpp:39..:43; expanded by MomentParameterBank::Construct (0x82209E68..0x82209E8C).
+void MomentBystanderSeesAction::Parameters::Construct()
+{
+    mbCloseCamera    = false;
+    mbCrashMoment    = true;
+    mbTakedownMoment = true;
+}
+
 // the inlined base Moment::Construct, the parameter-pointer
 // reset, and the bystander-handle clear.
 void MomentBystanderSeesAction::Construct()

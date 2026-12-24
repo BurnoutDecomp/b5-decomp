@@ -94,16 +94,6 @@ namespace BrnDirector
 
 namespace
 {
-    // RenderHUD's text block: right-aligned, 16-unit text on 17.6-unit lines, anchored a tenth
-    // of the screen in from the right edge and an eighth of the screen down.
-    const f32          KF_TEXT_SIZE         = 16.0f;
-    const f32          KF_TEXT_JUSTIFICATION = 1.0f;
-    const f32          KF_LINE_SIZE         = 17.6f;
-    const f32          KF_X_INSET_FRACTION  = 0.1f;
-    const f32          KF_Y_OFFSET_FRACTION = 0.125f;
-    // KU_TEXT_COLOUR retired (no DWARF name): its 7 use(s) spell rw::RGBA(0, 255, 0, 255), the immediate the u32 constant gave
-    const s32          KI_MESSAGE_LENGTH    = 64;
-
     // The panorama grid: 5 pitch rows of 10 yaw steps. Row 0 looks 45 degrees up, each row tilts
     // down by 22.5 degrees; each yaw step turns by -36 degrees. Every shot is taken at 55 degrees FOV.
     const s32 KI_PANORAMA_PITCH_STEPS = 5;
@@ -155,51 +145,55 @@ namespace
 // the screen: position, FOV, the lens length that FOV makes on the snapshot's aspect ratio, the
 // look-at point and the near clip.
 // ----------------------------------------------------------------------------
-void DebugComponent::RenderHUD(CgsDev::Debug2DImmediateRender* lpRender)
+void DebugComponent::RenderHUD(CgsDev::Debug2DImmediateRender* lpDisplay)
 {
-    const Vector2 lScreenSize = lpRender->GetVirtualScreenSize();
-    const f32 lfX = lScreenSize.mV.x - lScreenSize.mV.x * KF_X_INSET_FRACTION;
-    f32       lfY = lScreenSize.mV.y * KF_Y_OFFSET_FRACTION;
+    f32 lfTextSize      = 16.0f;                // DWARF :93, 0x82004000
+    f32 lfJustification = 1.0f;                 // :94
+    f32 lfLineSize      = lfTextSize * 1.1f;    // :95, 17.6 (0x82004174)
 
-    if (!mbShowCameraPos)
+    // ARTIST builds the screen size vector three times (0x82209AE0..0x82209B70), once per read.
+    f32 lfX = lpDisplay->GetVirtualScreenSize().X() - lpDisplay->GetVirtualScreenSize().X() * 0.1f;   // :97
+    f32 lfY = lpDisplay->GetVirtualScreenSize().Y() * 0.125f;                                         // :98
+
+    rw::RGBA lColour(0, 255, 0, 255);   // :100
+    rw::RGBA lDetailColour;             // :101; never read, neither build keeps a store that tells its value
+
+    if (mbShowCameraPos)
     {
-        return;
+        const s32 kiMessageLength = 64;   // :103
+        char lacMessage[kiMessageLength];
+
+        CgsCore::SPrintf(lacMessage, kiMessageLength, "%.2f : Camera X", mpDirectorModule->GetMainDirector().GetCameraDebugInfo().mfX);
+        lpDisplay->DrawAlignedText(lacMessage, lfX, lfY, lfTextSize, lColour, lfJustification);
+        lfY += lfLineSize;
+
+        CgsCore::SPrintf(lacMessage, kiMessageLength, "%.2f : Camera Y", mpDirectorModule->GetMainDirector().GetCameraDebugInfo().mfY);
+        lpDisplay->DrawAlignedText(lacMessage, lfX, lfY, lfTextSize, lColour, lfJustification);
+        lfY += lfLineSize;
+
+        CgsCore::SPrintf(lacMessage, kiMessageLength, "%.2f : Camera Z", mpDirectorModule->GetMainDirector().GetCameraDebugInfo().mfZ);
+        lpDisplay->DrawAlignedText(lacMessage, lfX, lfY, lfTextSize, lColour, lfJustification);
+        lfY += lfLineSize;
+
+        CgsCore::SPrintf(lacMessage, kiMessageLength, "%.2f : FOV     ", mpDirectorModule->GetMainDirector().GetCameraDebugInfo().mfFOV);
+        lpDisplay->DrawAlignedText(lacMessage, lfX, lfY, lfTextSize, lColour, lfJustification);
+        lfY += lfLineSize;
+
+        CgsCore::SPrintf(lacMessage, kiMessageLength, "%.2f : Lens    ", 
+                         Camera::Utils::ConvertFOVDegsToLensLength(mpDirectorModule->GetMainDirector().GetCameraDebugInfo().mfFOV, mpDirectorModule->GetMainDirector().GetCameraDebugInfo().mfAspectRatio));
+        lpDisplay->DrawAlignedText(lacMessage, lfX, lfY, lfTextSize, lColour, lfJustification);
+        lfY += lfLineSize;
+
+        CgsCore::SPrintf(lacMessage, kiMessageLength, "%.2f %.2f %.2f : LookAt ", 
+                         mpDirectorModule->GetMainDirector().GetCameraDebugInfo().mAt.mV.x,
+                         mpDirectorModule->GetMainDirector().GetCameraDebugInfo().mAt.mV.y,
+                         mpDirectorModule->GetMainDirector().GetCameraDebugInfo().mAt.mV.z);
+        lpDisplay->DrawAlignedText(lacMessage, lfX, lfY, lfTextSize, lColour, lfJustification);
+        lfY += lfLineSize;
+
+        CgsCore::SPrintf(lacMessage, kiMessageLength, "%.2f : N Clip  ", mpDirectorModule->GetMainDirector().GetCameraDebugInfo().mfNearClip);
+        lpDisplay->DrawAlignedText(lacMessage, lfX, lfY, lfTextSize, lColour, lfJustification);
     }
-
-    const MainDirector::CameraDebugInfo& lrInfo =
-        mpDirectorModule->GetMainDirector().GetCameraDebugInfo();
-    char lacMessage[KI_MESSAGE_LENGTH];
-
-    CgsCore::SPrintf(lacMessage, KI_MESSAGE_LENGTH, "%.2f : Camera X", static_cast<f64>(lrInfo.mfX));
-    lpRender->DrawAlignedText(lacMessage, lfX, lfY, KF_TEXT_SIZE, rw::RGBA(0, 255, 0, 255), KF_TEXT_JUSTIFICATION);
-    lfY += KF_LINE_SIZE;
-
-    CgsCore::SPrintf(lacMessage, KI_MESSAGE_LENGTH, "%.2f : Camera Y", static_cast<f64>(lrInfo.mfY));
-    lpRender->DrawAlignedText(lacMessage, lfX, lfY, KF_TEXT_SIZE, rw::RGBA(0, 255, 0, 255), KF_TEXT_JUSTIFICATION);
-    lfY += KF_LINE_SIZE;
-
-    CgsCore::SPrintf(lacMessage, KI_MESSAGE_LENGTH, "%.2f : Camera Z", static_cast<f64>(lrInfo.mfZ));
-    lpRender->DrawAlignedText(lacMessage, lfX, lfY, KF_TEXT_SIZE, rw::RGBA(0, 255, 0, 255), KF_TEXT_JUSTIFICATION);
-    lfY += KF_LINE_SIZE;
-
-    CgsCore::SPrintf(lacMessage, KI_MESSAGE_LENGTH, "%.2f : FOV     ", static_cast<f64>(lrInfo.mfFOV));
-    lpRender->DrawAlignedText(lacMessage, lfX, lfY, KF_TEXT_SIZE, rw::RGBA(0, 255, 0, 255), KF_TEXT_JUSTIFICATION);
-    lfY += KF_LINE_SIZE;
-
-    CgsCore::SPrintf(lacMessage, KI_MESSAGE_LENGTH, "%.2f : Lens    ",
-                     static_cast<f64>(Camera::Utils::ConvertFOVDegsToLensLength(lrInfo.mfFOV,
-                                                                                lrInfo.mfAspectRatio)));
-    lpRender->DrawAlignedText(lacMessage, lfX, lfY, KF_TEXT_SIZE, rw::RGBA(0, 255, 0, 255), KF_TEXT_JUSTIFICATION);
-    lfY += KF_LINE_SIZE;
-
-    CgsCore::SPrintf(lacMessage, KI_MESSAGE_LENGTH, "%.2f %.2f %.2f : LookAt ",
-                     static_cast<f64>(lrInfo.mAt.GetX()), static_cast<f64>(lrInfo.mAt.GetY()),
-                     static_cast<f64>(lrInfo.mAt.GetZ()));
-    lpRender->DrawAlignedText(lacMessage, lfX, lfY, KF_TEXT_SIZE, rw::RGBA(0, 255, 0, 255), KF_TEXT_JUSTIFICATION);
-
-    CgsCore::SPrintf(lacMessage, KI_MESSAGE_LENGTH, "%.2f : N Clip  ", static_cast<f64>(lrInfo.mfNearClip));
-    lpRender->DrawAlignedText(lacMessage, lfX, lfY + KF_LINE_SIZE, KF_TEXT_SIZE, rw::RGBA(0, 255, 0, 255),
-                              KF_TEXT_JUSTIFICATION);
 }
 
 // ----------------------------------------------------------------------------
@@ -347,76 +341,64 @@ namespace BrnDirector
 // timestep tweakables. The four "Current Camera" readouts are made read-only last.
 void DebugComponent::OnActivate()
 {
-    MainDirector&                   lrMainDirector = mpDirectorModule->GetMainDirector();
-    const DirectorResourceManager&  lrResources    = mpDirectorModule->mDirectorResourceManager;
-    Arbitrator&                     lrArbitrator   = lrMainDirector.GetArbitrator();
-    ArbitratorStateContainer&       lrStates       = lrArbitrator.GetStateContainer();
-    ArbStateTestbed&                lrTestbed      = lrArbitrator.mArbStateTestbed;
-    Camera::BehaviourManager&       lrBehaviours   = lrMainDirector.GetBehaviourManager();
-    Camera::BehaviourParameterBank& lrBank         = lrBehaviours.GetBehaviourParameterBank();
-    MainDirector::CameraDebugInfo&  lrCameraInfo   = lrMainDirector.GetCameraDebugInfo();
+    // No cached references: ARTIST reloads mpDirectorModule (lwz 0xC) for every registration; DWARF lists only lSerialiser.
 
     // ---- file actions -------------------------------------------------------------------------
-    RegisterFunction(&Camera::BehaviourParameterBank::SaveParameters, &lrBank, "", "Save");
+    RegisterFunction(&Camera::BehaviourParameterBank::SaveParameters, &mpDirectorModule->GetMainDirector().GetBehaviourManager().GetBehaviourParameterBank(), "", "Save");
     RegisterFunction(&SavePlaylists, this, "Save playlists");
-    RegisterFunction(&Camera::BehaviourParameterBank::LoadParameters, &lrBank, "", "Load");
+    RegisterFunction(&Camera::BehaviourParameterBank::LoadParameters, &mpDirectorModule->GetMainDirector().GetBehaviourManager().GetBehaviourParameterBank(), "", "Load");
     RegisterFunction(&LoadPlaylists, this, "Load playlists");
     RegisterFunction(&StartEditor, this, "Start Editor");
 
     // ---- testbed ------------------------------------------------------------------------------
-    lrTestbed.SetDebugComponent(this);
+    mpDirectorModule->GetMainDirector().GetArbitrator().mArbStateTestbed.SetDebugComponent(this);
     RegisterFunction(&ArbStateTestbed::Deactivate, NULL, "Testbed", "Deactivate");
-    RegisterVariable(&lrTestbed.mbLoopIceMovies, "Testbed", "Loop ICE testbed movies");
-    lrTestbed.RegisterIceAnimsWithDebugComponent(&lrResources.GetTestbed(), lrResources, "Testbed/Ice");
-    lrTestbed.RegisterIceAnimsWithDebugComponent(&lrResources.GetTestbed2(), lrResources, "Testbed/Ice2");
+    RegisterVariable(&mpDirectorModule->GetMainDirector().GetArbitrator().mArbStateTestbed.mbLoopIceMovies, "Testbed", "Loop ICE testbed movies");
+    mpDirectorModule->GetMainDirector().GetArbitrator().mArbStateTestbed.RegisterIceAnimsWithDebugComponent(&mpDirectorModule->mDirectorResourceManager.GetTestbed(), mpDirectorModule->mDirectorResourceManager, "Testbed/Ice");
+    mpDirectorModule->GetMainDirector().GetArbitrator().mArbStateTestbed.RegisterIceAnimsWithDebugComponent(&mpDirectorModule->mDirectorResourceManager.GetTestbed2(), mpDirectorModule->mDirectorResourceManager, "Testbed/Ice2");
 
     {
         Camera::TestbedSetupSerialiser lSerialiser;
         lSerialiser.Construct(this);
-        lrBank.Serialise(lSerialiser);
+        mpDirectorModule->GetMainDirector().GetBehaviourManager().GetBehaviourParameterBank().Serialise(lSerialiser);
     }
 
-    Camera::Behaviour::Parameters& lrExternalParams = lrBank.GetGameplayExternalCameraParamsForCar();
-    RegisterFunction(&ArbStateTestbed::GenericActivateCam, &lrExternalParams, "Testbed", lrExternalParams.GetDebugName());
+    RegisterFunction(&ArbStateTestbed::GenericActivateCam, &mpDirectorModule->GetMainDirector().GetBehaviourManager().GetBehaviourParameterBank().GetGameplayExternalCameraParamsForCar(), "Testbed", mpDirectorModule->GetMainDirector().GetBehaviourManager().GetBehaviourParameterBank().GetGameplayExternalCameraParamsForCar().GetDebugName());
 
     // ---- the shared gameplay-external camera --------------------------------------------------
-    Camera::BehaviourHandle<Camera::BehaviourGameplayExternal>& lrExternalCam =
-        lrArbitrator.GetSharedCameras().mGameplayExternal;
-
-    CGS_ASSERT(lrExternalCam.IsAllocated(), "IsAllocated()");
-    RegisterVariable(&lrExternalCam.Get()->mbEnableDebugRender, "", "Draw follow-cam pivot");
+    RegisterVariable(&mpDirectorModule->GetMainDirector().GetArbitrator().GetSharedCameras().mGameplayExternal.Get()->mbEnableDebugRender, "", "Draw follow-cam pivot");
 
     // ---- current camera -----------------------------------------------------------------------
-    RegisterVariable(&lrMainDirector.miForcedCameraCarIndex, "Current Camera", "Override Player");
-    SetRange(&lrMainDirector.miForcedCameraCarIndex, -1, 7);
-    RegisterVariable(&lrCameraInfo.mfFOV, "Current Camera", "FOV");
-    RegisterVariable(&lrCameraInfo.mfX, "Current Camera", "X");
-    RegisterVariable(&lrCameraInfo.mfY, "Current Camera", "Y");
-    RegisterVariable(&lrCameraInfo.mfZ, "Current Camera", "Z");
+    RegisterVariable(&mpDirectorModule->GetMainDirector().miForcedCameraCarIndex, "Current Camera", "Override Player");
+    SetRange(&mpDirectorModule->GetMainDirector().miForcedCameraCarIndex, -1, 7);
+    RegisterVariable(&mpDirectorModule->GetMainDirector().GetCameraDebugInfo().mfFOV, "Current Camera", "FOV");
+    RegisterVariable(&mpDirectorModule->GetMainDirector().GetCameraDebugInfo().mfX, "Current Camera", "X");
+    RegisterVariable(&mpDirectorModule->GetMainDirector().GetCameraDebugInfo().mfY, "Current Camera", "Y");
+    RegisterVariable(&mpDirectorModule->GetMainDirector().GetCameraDebugInfo().mfZ, "Current Camera", "Z");
 
     // ---- moments ------------------------------------------------------------------------------
-    RegisterVariable(&lrMainDirector.mbAllowJumpMoment, "Moment Options", "Allow Jump Moment");
-    RegisterVariable(&lrMainDirector.mbAllowStuntMoment, "Moment Options", "Allow Stunt Moment");
-    RegisterVariable(&lrMainDirector.mbAllowHardStopMoment, "Moment Options", "Allow Hard Stop Moment");
+    RegisterVariable(&mpDirectorModule->GetMainDirector().mbAllowJumpMoment, "Moment Options", "Allow Jump Moment");
+    RegisterVariable(&mpDirectorModule->GetMainDirector().mbAllowStuntMoment, "Moment Options", "Allow Stunt Moment");
+    RegisterVariable(&mpDirectorModule->GetMainDirector().mbAllowHardStopMoment, "Moment Options", "Allow Hard Stop Moment");
 
     // ---- debug output -------------------------------------------------------------------------
     // The three printers are the director's named DebugPrinter storage (default, behaviour, moment).
-    RegisterVariable(&reinterpret_cast<DebugPrinter*>(lrMainDirector.maDebugPrinterMain)->mbEnabled,
+    RegisterVariable(&reinterpret_cast<DebugPrinter*>(mpDirectorModule->GetMainDirector().maDebugPrinterMain)->mbEnabled,
                      "Debug Ouput", "Enable Default Debug Output");
-    RegisterVariable(&reinterpret_cast<DebugPrinter*>(lrMainDirector.maDebugPrinterA)->mbEnabled,
+    RegisterVariable(&reinterpret_cast<DebugPrinter*>(mpDirectorModule->GetMainDirector().maDebugPrinterA)->mbEnabled,
                      "Debug Ouput", "Enable Behaviour Debug Output");
-    RegisterVariable(&reinterpret_cast<DebugPrinter*>(lrMainDirector.maDebugPrinterB)->mbEnabled,
+    RegisterVariable(&reinterpret_cast<DebugPrinter*>(mpDirectorModule->GetMainDirector().maDebugPrinterB)->mbEnabled,
                      "Debug Ouput", "Enable Moment Debug Output");
     RegisterVariable(&mbShowCameraPos, "Debug Ouput", "Draw camera pos");
-    RegisterVariable(&lrMainDirector.mbShowAllCameraNames, "Debug Ouput", "Show all camera names");
-    RegisterVariable(&lrMainDirector.mbShowDebugCameraNames, "Debug Ouput", "Show debug camera names");
-    RegisterVariable(&lrMainDirector.maStateFlagTail[MainDirector::E_FLAG_TAIL_SHOW_WORLD_MAP_DEBUG],
+    RegisterVariable(&mpDirectorModule->GetMainDirector().mbShowAllCameraNames, "Debug Ouput", "Show all camera names");
+    RegisterVariable(&mpDirectorModule->GetMainDirector().mbShowDebugCameraNames, "Debug Ouput", "Show debug camera names");
+    RegisterVariable(&mpDirectorModule->GetMainDirector().maStateFlagTail[MainDirector::E_FLAG_TAIL_SHOW_WORLD_MAP_DEBUG],
                      "Debug Ouput", "Show World Map debug");
-    RegisterVariable(&lrMainDirector.maStateFlagTail[MainDirector::E_FLAG_TAIL_SHOW_CAMERA_STATE_FLAGS],
+    RegisterVariable(&mpDirectorModule->GetMainDirector().maStateFlagTail[MainDirector::E_FLAG_TAIL_SHOW_CAMERA_STATE_FLAGS],
                      "Debug Ouput", "Show Camera state flags");
     RegisterVariable(&mbShowCrashShotInfo, "Debug Ouput", "Show Shot Selection Info");
-    RegisterVariable(&lrStates.mArbStateCrashing.mbDebugDisplayActive, "Debug Ouput", "Show Crash Info");
-    RegisterVariable(&lrBehaviours.mbDebugDisplayAllCameras,
+    RegisterVariable(&mpDirectorModule->GetMainDirector().GetArbitrator().GetStateContainer().mArbStateCrashing.mbDebugDisplayActive, "Debug Ouput", "Show Crash Info");
+    RegisterVariable(&mpDirectorModule->GetMainDirector().GetBehaviourManager().mbDebugDisplayAllCameras,
                      "Debug Ouput", "Debug Display All Camera Transforms");
 
     // ---- crash thresholds ---------------------------------------------------------------------
@@ -426,25 +408,25 @@ void DebugComponent::OnActivate()
                      "Crash Thresholds", "Min Speed below Max MPH for Fast Crashes");
 
     // ---- misc flags ---------------------------------------------------------------------------
-    RegisterVariable(&lrMainDirector.maStateFlagTail[MainDirector::E_FLAG_TAIL_ALWAYS_SUPER_WIDE],
+    RegisterVariable(&mpDirectorModule->GetMainDirector().maStateFlagTail[MainDirector::E_FLAG_TAIL_ALWAYS_SUPER_WIDE],
                      "Misc Flags", "Always anamorphic");
-    RegisterVariable(&lrMainDirector.maStateFlagTail[MainDirector::E_FLAG_TAIL_DISABLE_AFTERTOUCH_CAMERA],
+    RegisterVariable(&mpDirectorModule->GetMainDirector().maStateFlagTail[MainDirector::E_FLAG_TAIL_DISABLE_AFTERTOUCH_CAMERA],
                      "Misc Flags", "Disable Aftertouch camera");
-    RegisterVariable(&lrMainDirector.maStateFlagTail[MainDirector::E_FLAG_TAIL_FORCE_SLOMO_NOT_ALLOWED],
+    RegisterVariable(&mpDirectorModule->GetMainDirector().maStateFlagTail[MainDirector::E_FLAG_TAIL_FORCE_SLOMO_NOT_ALLOWED],
                      "Misc Flags", "Force slomo not allowed");
-    RegisterVariable(&lrMainDirector.mbDebugAssertNoIllegalSlomo, "Misc Flags", "Assert no illegal slomo usage");
-    RegisterVariable(&lrMainDirector.maStateFlagTail[MainDirector::E_FLAG_TAIL_FORCE_CUTSCENE_BARS_ON],
+    RegisterVariable(&mpDirectorModule->GetMainDirector().mbDebugAssertNoIllegalSlomo, "Misc Flags", "Assert no illegal slomo usage");
+    RegisterVariable(&mpDirectorModule->GetMainDirector().maStateFlagTail[MainDirector::E_FLAG_TAIL_FORCE_CUTSCENE_BARS_ON],
                      "Misc Flags", "Force cutscene bars on");
-    RegisterVariable(&lrArbitrator.mbDoAttractMode, "Misc Flags", "Do attract mode");
-    RegisterVariable(&lrMainDirector.maStateFlagTail[MainDirector::E_FLAG_TAIL_FORCE_SUPER_SLOMO_IN_CRASHES],
+    RegisterVariable(&mpDirectorModule->GetMainDirector().GetArbitrator().mbDoAttractMode, "Misc Flags", "Do attract mode");
+    RegisterVariable(&mpDirectorModule->GetMainDirector().maStateFlagTail[MainDirector::E_FLAG_TAIL_FORCE_SUPER_SLOMO_IN_CRASHES],
                      "Misc Flags", "Force super slomo in crashes");
-    RegisterVariable(&lrStates.mArbStateTakedown.mbUseTakedownDebugCam, "Misc Flags", "Use debug takedown camera");
-    RegisterVariable(&lrStates.mArbStateTakedown.mbAlwaysUseShutdownCam, "Misc Flags", "Always do shutdown TD camera");
-    RegisterVariable(&lrStates.mArbStateCrashMode.mbAllowCloseup, "Misc flags", "Allow Showtime closeups");
-    RegisterVariable(&lrStates.mArbStateRoaming.mbPlayRaceEndEffect, "Misc flags", "Play race end effect");
-    RegisterVariable(&lrMainDirector.maStateFlagTail[MainDirector::E_FLAG_TAIL_EVENT_END_REQUEST],
+    RegisterVariable(&mpDirectorModule->GetMainDirector().GetArbitrator().GetStateContainer().mArbStateTakedown.mbUseTakedownDebugCam, "Misc Flags", "Use debug takedown camera");
+    RegisterVariable(&mpDirectorModule->GetMainDirector().GetArbitrator().GetStateContainer().mArbStateTakedown.mbAlwaysUseShutdownCam, "Misc Flags", "Always do shutdown TD camera");
+    RegisterVariable(&mpDirectorModule->GetMainDirector().GetArbitrator().GetStateContainer().mArbStateCrashMode.mbAllowCloseup, "Misc flags", "Allow Showtime closeups");
+    RegisterVariable(&mpDirectorModule->GetMainDirector().GetArbitrator().GetStateContainer().mArbStateRoaming.mbPlayRaceEndEffect, "Misc flags", "Play race end effect");
+    RegisterVariable(&mpDirectorModule->GetMainDirector().maStateFlagTail[MainDirector::E_FLAG_TAIL_EVENT_END_REQUEST],
                      "Misc Flags", "Enable finish line testing");
-    RegisterVariable(&lrMainDirector.maStateFlagTail[MainDirector::E_FLAG_TAIL_EVENT_END_FORCED],
+    RegisterVariable(&mpDirectorModule->GetMainDirector().maStateFlagTail[MainDirector::E_FLAG_TAIL_EVENT_END_FORCED],
                      "Misc Flags", "Force event state to active");
 
     // ---- clipping -----------------------------------------------------------------------------
@@ -456,24 +438,23 @@ void DebugComponent::OnActivate()
     SetStep(&Camera::Camera::KF_DEFAULT_FAR_CLIP_DISTANCE, 100.0f);
 
     // ---- page-root toggles --------------------------------------------------------------------
-    RegisterVariable(&lrMainDirector.maStateFlagTail[MainDirector::E_FLAG_TAIL_DEBUG_ZERO_TIMESTEP], "Zero Timestep");
-    RegisterVariable(&lrMainDirector.maStateFlagTail[MainDirector::E_FLAG_TAIL_DEBUG_SINGLE_TIMESTEP],
+    RegisterVariable(&mpDirectorModule->GetMainDirector().maStateFlagTail[MainDirector::E_FLAG_TAIL_DEBUG_ZERO_TIMESTEP], "Zero Timestep");
+    RegisterVariable(&mpDirectorModule->GetMainDirector().maStateFlagTail[MainDirector::E_FLAG_TAIL_DEBUG_SINGLE_TIMESTEP],
                      "Single Non-Zero Timestep");
-    RegisterVariable(&lrStates.mArbStateRoaming.mbDisablePictureParadise, "Disable Idle Pic Paradise");
+    RegisterVariable(&mpDirectorModule->GetMainDirector().GetArbitrator().GetStateContainer().mArbStateRoaming.mbDisablePictureParadise, "Disable Idle Pic Paradise");
     RegisterVariable(&ArbStateRoaming::KF_IDLE_TIME_BEFORE_PICTURE_PARADISE, "Pic Paradise Delay Secs");
-    RegisterVariable(&lrMainDirector.maStateFlagTail[MainDirector::E_FLAG_TAIL_FORCE_NEXT_WORLD_CRASH_FAST_TOP_DOWN],
+    RegisterVariable(&mpDirectorModule->GetMainDirector().maStateFlagTail[MainDirector::E_FLAG_TAIL_FORCE_NEXT_WORLD_CRASH_FAST_TOP_DOWN],
                      "Force next crash to fast topdown");
-    RegisterVariable(&lrMainDirector.maStateFlagTail[MainDirector::E_FLAG_TAIL_DISABLE_DOF], "Disable DOF");
+    RegisterVariable(&mpDirectorModule->GetMainDirector().maStateFlagTail[MainDirector::E_FLAG_TAIL_DISABLE_DOF], "Disable DOF");
     RegisterFunction(&TakePanorama, this, "", "Take Panorama");
-    RegisterVariable(&lrArbitrator.mbDoRenderMetrics, "RenderMetricsMode");
+    RegisterVariable(&mpDirectorModule->GetMainDirector().GetArbitrator().mbDoRenderMetrics, "RenderMetricsMode");
 
-    CGS_ASSERT(lrExternalCam.IsAllocated(), "IsAllocated()");
-    RegisterVariable(&lrExternalCam.Get()->mbEnableBoostEffects, "", "Enable Boost Effects");
+    RegisterVariable(&mpDirectorModule->GetMainDirector().GetArbitrator().GetSharedCameras().mGameplayExternal.Get()->mbEnableBoostEffects, "", "Enable Boost Effects");
 
-    SetReadOnly(&lrCameraInfo.mfFOV, true);
-    SetReadOnly(&lrCameraInfo.mfX, true);
-    SetReadOnly(&lrCameraInfo.mfY, true);
-    SetReadOnly(&lrCameraInfo.mfZ, true);
+    SetReadOnly(&mpDirectorModule->GetMainDirector().GetCameraDebugInfo().mfFOV, true);
+    SetReadOnly(&mpDirectorModule->GetMainDirector().GetCameraDebugInfo().mfX, true);
+    SetReadOnly(&mpDirectorModule->GetMainDirector().GetCameraDebugInfo().mfY, true);
+    SetReadOnly(&mpDirectorModule->GetMainDirector().GetCameraDebugInfo().mfZ, true);
 }
 
 // NEVER CALLED. Pins the byte adjacency the page's registrations rely on.

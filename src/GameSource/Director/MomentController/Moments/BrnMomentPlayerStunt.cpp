@@ -1,4 +1,7 @@
 #include "GameSource/Director/MomentController/Moments/BrnMomentPlayerStunt.h"
+#define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Director/MomentController/Moments/BrnMomentPlayerStunt.cpp"
+#include "GameSource/Director/Utils/BrnICEMoviePlayer.h"                      // MakeCGSId
+#include "SDKs/Packages/ICE/ICEData.hpp"                                    // ICE::ICETakeData
 #include "GameSource/Director/MomentController/BrnMomentSharedInfo.h"
 #include "GameSource/Director/DirectorModule/BrnDirectorGameState.h"
 #include "GameSource/Director/Utils/BrnDirectorAllVehicleData.h"
@@ -21,89 +24,6 @@
 
 namespace BrnDirector
 {
-
-namespace
-{
-    // Camera-state head bits (the moment family's shared vocabulary):
-
-    // Camera-state CURRENT flags the valid body publishes (roles not recovered):
-
-    // The requested-post-FX id the 2dFlash mirror compares against (the console build
-    // literal 575791 == 0x8C92F; FLAG: the id table's home is not recovered).
-    const u32 KU_POSTFX_2DFLASH_ID = 575791u;
-
-    // The fresh-stunt / landed timing windows.
-    const f32 KF_FRESH_STUNT_WINDOW    = 0.1f;   // Jump_Effect only in the first 0.1s
-    const f32 KF_LANDED_RELEASE_TIME   = 0.5f;   // grounded this long -> release
-}
-
-namespace detail
-{
-    // ---- MomentSharedInfo reaches (un-homed record; the family precedent's
-    // decl-only helpers; console shared-info offsets in comments). ----
-    // Renamed from the offset-shaped GetStuntAbort493 now that it has a body: it is the
-    // DirectorProfileData showtime-intro flag ArbStateRoaming already gates two of its own arms
-    // on, so all three consumers now read it under one name. Aborting is what it MEANS here, not
-    // what it is.
-
-    // Vehicle-dynamics block (+1292) fields:
-
-
-    // The staged take's guid (take data +0x8; the "%i" the reference is keyed
-    // by). DECLARATION-ONLY (the ICE data TU owns the field surface).
-    s32 ICETakeData_GetGuid(const ICE::ICETakeData* lpTakeData);
-}
-using namespace detail;
-
-// The stack shot reference the stunt moment stages for its ICE takes: resolve
-// the staged take ("World_Signature_<index>"), format its guid (take data +8)
-// and compose the iceanim reference {ClassKey, StringToKey(guid)}, assigning it
-// with the refcounted RefSpec operator= (the source is Clean()ed when the
-// assign left it holding a resolved collection). Shared by the state-1
-// allocation and the mid-flight take swap. lpTakeAssertLine distinguishes the
-// two "lpIceTake != NULL" assert lines ( /).
-static void MomentPlayerStunt_StageTakeReference(const MomentSharedInfo& lrSharedInfo,
-                                                 Attrib::RefSpec& lrShotRef,
-                                                 s32 liTakeAssertLine)
-{
-    // The staged take number = the 64-bit take field's LOW word (+1 with the
-    //  wrap tripwire the console build inlines -- an unsigned
-    // != 0 check, firing only at -1 -- then -1 back for the name).
-    const s32 liTakeNumber =
-        static_cast<s32>(lrSharedInfo.mpGameState->miActionRequestedCamera);
-    CGS_ASSERT(static_cast<u32>(liTakeNumber + 1) != 0, "luTakeIndex > 0");   //  (non-gating)
-
-    char lacTakeName[64];
-    CgsCore::SPrintf(lacTakeName, 64, "World_Signature_%i", liTakeNumber);
-    // The id is the name's CRC32 ZERO-extended to 64 bits: HashString @0x828D84A8 returns through
-    // `nor r11, r9, r9 ; clrldi r3, r11, 0x20` (0x828D854C), and GetKeyAnim takes that register as
-    // the id (0x82272B04 `mr r4, r3`).
-    // ⭐ 2026-09-24 (FX-DIRECTOR): this used to widen the s32 return straight to u64, which
-    // SIGN-extends every name whose CRC has its top bit set -- "World_Signature_305" is
-    // 0x9CA2368A -- so the dictionary lookup missed, the "lpIceTake != NULL" assert fired and
-    // the guid read below faulted at address 8 (scratch/bugtest/runs/fxdirector_moment_tick/
-    // 20260924_180957, the first live run with the moment tick on).
-    CgsResource::ID lTakeId;
-    lTakeId.SetHash(static_cast<u64>(static_cast<u32>(
-        CgsResource::ID::HashString(reinterpret_cast<const u8*>(lacTakeName)))));
-    ICE::ICETakeData* lpIceTake =
-        lrSharedInfo.mpDirectorResourceManager->GetKeyAnim(lTakeId);
-    // (One assert on the allocation path, one on the take swap -- both non-gating.)
-    if (lpIceTake == 0)
-    {
-        CGS_FAIL("lpIceTake != NULL");
-        (void)liTakeAssertLine;
-    }
-
-    char lacGuid[8];
-    CgsCore::SPrintf(lacGuid, 8, "%i", ICETakeData_GetGuid(lpIceTake));
-
-    Attrib::RefSpec lSource(Attrib::Gen::iceanim::ClassKey(),
-                            Attrib::StringToKey(lacGuid));
-    lrShotRef = lSource;   // the refcounted assign (resolves the collection)
-    if (lSource.HasResolvedCollection())
-        lSource.Clean();
-}
 
 // The inlined base Moment::Construct, the handle clear,
 // the parameter reset and the land-time zero.
@@ -173,59 +93,65 @@ void MomentPlayerStunt::Update(f32 lfTimeStep, Camera::BehaviourManager& lBehavi
     {
     case E_STATE_INVALID_SEARCHING:
     {
-        const bool lbAbort =
+        bool lbPlayerIsCrashing =   // DWARF :76
             lSharedInfo.mpPlayerCar->mRaceCarState.mbCrashing
             || lSharedInfo.mpPlayerCrashInfo->mbHitWater
             || lSharedInfo.mpGameState->mShowTimeInfo.mbInIntro;
-        const bool lbFirstTimeStunt  = (lSharedInfo.mpGameState->miThisFramesActionFlags & 2) != 0;
+        bool lbFirstTimeStunt = (lSharedInfo.mpGameState->miThisFramesActionFlags & 2) > 0;   // :77
+        bool lbRepeatedStunt  = (lSharedInfo.mpGameState->miThisFramesActionFlags & 1) > 0;   // :78
 
-        // Not-met only when aborting or NEITHER stunt bit is up (the console code proceeds
-        // to the take gates on bit 0 OR bit 1).
-        if (lbAbort || ((lSharedInfo.mpGameState->miThisFramesActionFlags & 1) != 1 && !lbFirstTimeStunt))
+        if (!lbPlayerIsCrashing && (lbRepeatedStunt || lbFirstTimeStunt))
+        {
+            if (lSharedInfo.mpGameState->miActionRequestedCamera > 0
+                && lSharedInfo.mbAllowStuntMoment
+                && lSharedInfo.mpGameState->mbCanUseSlomo)
+            {
+                if (!IsInhibited())
+                {
+                    const ICE::ICETakeData* lpIceTake =   // :88
+                        lSharedInfo.mpDirectorResourceManager->GetKeyAnim(
+                            MakeCGSId(IceMovie::E_ICE_GROUP_WORLD_SIGNATURE, static_cast<u32>(lSharedInfo.mpGameState->miActionRequestedCamera)));
+                    CGS_ASSERT_AT(lpIceTake != 0, "lpIceTake != NULL", CGS_ARTIST_FILE, 90);
+
+                    const s32 kiMessageLength = 8;   // :94
+                    char lacKeyString[kiMessageLength];
+                    CgsCore::SPrintf(lacKeyString, kiMessageLength, "%i", lpIceTake->GetGuid());
+                    Attrib::RefSpec lSignatureShot;   // :97
+                    lSignatureShot = Attrib::RefSpec(Attrib::Gen::iceanim::ClassKey(), Attrib::StringToKey(lacKeyString));
+
+                    lBehaviourManager.NewBehaviour<Camera::BehaviourIceAnim>(mIceCam, 0, this, 1);
+                    mIceCam.Get()->SetParameters(
+                        reinterpret_cast<Camera::BehaviourIceAnim::ShotReference*>(&lSignatureShot));
+                    mIceCam.Get()->SetUseCollisionPolicy(true);
+                    mIceCam.Get()->SetCollisionPolicyCanFail(false);
+
+                    mbHasCrashed            = false;
+                    mbFirstTimeForThisStunt = lbFirstTimeStunt;
+                    mfTimeInState           = 0.0f;
+                    mfLandTime              = 0.0f;
+                    SetState(E_STATE_INVALID_FOUND_PREPARING);
+                }
+                else
+                {
+                    SetCanSwitchToMeNow(false);
+                    GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_INHIBITED);
+                }
+            }
+        }
+        else
         {
             SetConditionsNotMet();
             SetCanSwitchToMeNow(false);
             GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_CONDITIONS_NOT_MET);
         }
-        else if (lSharedInfo.mpGameState->miActionRequestedCamera > 0
-                 && lSharedInfo.mbAllowStuntMoment
-                 && lSharedInfo.mpGameState->mbCanUseSlomo)
-        {
-            if (!IsInhibited())
-            {
-                Attrib::RefSpec lShotRef;
-                MomentPlayerStunt_StageTakeReference(lSharedInfo, lShotRef, 90);
-
-                lBehaviourManager.NewBehaviour<Camera::BehaviourIceAnim>(
-                    mIceCam, 0, this, 1);
-                mIceCam.Get()->SetParameters(
-                    reinterpret_cast<Camera::BehaviourIceAnim::ShotReference*>(&lShotRef));
-                mIceCam.Get()->SetUseCollisionPolicy(true);   // +0xE28
-                mIceCam.Get()->ClearBaseFirstFrameGate();     // base +0x28 = 0
-
-                mbHasCrashed            = false;
-                mbFirstTimeForThisStunt = lbFirstTimeStunt;
-                mfTimeInState           = 0.0f;
-                mfLandTime              = 0.0f;
-                SetState(E_STATE_INVALID_FOUND_PREPARING);
-
-                if (lShotRef.HasResolvedCollection())
-                    lShotRef.Clean();
-            }
-            else
-            {
-                SetCanSwitchToMeNow(false);
-                GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_INHIBITED);
-            }
-        }
-        return;
+        break;
     }
 
     case E_STATE_INVALID_FOUND_PREPARING:
         if (mIceCam.Get()->HasFailed())
         {
             Release();   // the live-vtable call (slot 4)
-            return;
+            break;
         }
         if (mIceCam.Get()->CanSwitchToMeNow())
         {
@@ -236,111 +162,109 @@ void MomentPlayerStunt::Update(f32 lfTimeStep, Camera::BehaviourManager& lBehavi
         {
             SetCanSwitchToMeNow(false);
             GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_WAITING_TO_CUT_TO_BEHAVIOUR);
-            return;
+            break;
         }
-        break;   // fall into the valid body this frame
+        // fall through: the VALID body runs the same frame
 
     case E_STATE_VALID:
+    {
+        SetCamera(mIceCam.GetCamera());
+        GetNonConstCamera().GetEffects().SetShowBlackBars(true);   // CameraEffects::KF_BLACK_BAR_SIZE, 0x82CDA5E0
+
+        if (mbIsCrashStunt)
+            GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_CRASH_STUNT, true);
+        else
+            GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_JUMP_CAMERA, true);
+
+        const u32 luJumpPhoto = 575791u;   // DWARF :172; the requested post effect of the jump photo (0x82272854 / 0x82272860: 0x8C92F)
+        if (GetNonConstCamera().GetEffects().muRequestedPostFxId == luJumpPhoto)
+            GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_JUMP_PHOTO, true);
+        else
+            GetNonConstCamera().GetState().ClearFlag(Camera::CameraState::E_FLAG_JUMP_PHOTO);
+
+        if (!mbFirstTimeForThisStunt && GetNonConstCamera().GetEffects().muRequestedPostFxId == luJumpPhoto)
+        {
+            Camera::EnsureEffectIsPlaying(GetNonConstCamera(), *lSharedInfo.mpEffectInterface, "2dFlash", 1.0f);
+        }
+
+        if (mfTimeInState < 0.1f /* 0x82004014 */ && mbFirstTimeForThisStunt)
+        {
+            GetNonConstCamera().GetEffects().SetStartHookNameString("Jump_Effect", 1.0f);
+            mbStoppedEffect = false;
+        }
+
+        // The land timer: integrate while grounded, reset while airborne.
+        if (lSharedInfo.mpPlayerCar->mRaceCarState.mfTimeInAir == 0.0f)
+            mfLandTime += lSharedInfo.mfTimestep;
+        else
+            mfLandTime = 0.0f;
+
+        bool lbEndNormalStuntCamera =   // :204
+            mIceCam.Get()->CanSwitchFromMeNow()
+            || mfLandTime > 0.5f /* 0x82001DA0 */
+            || !lSharedInfo.mpGameState->mbCanUseSlomo;
+        bool lbEndCrashStuntCamera;   // :205; never read, neither build has code for it
+        bool lbPlayerIsCrashing =   // :206
+            lSharedInfo.mpPlayerCar->mRaceCarState.mbCrashing
+            || lSharedInfo.mpPlayerCrashInfo->mbHitWater
+            || lSharedInfo.mpGameState->mShowTimeInfo.mbInIntro;
+        if (!mbHasCrashed && lbPlayerIsCrashing)
+            mbHasCrashed = true;
+
+        if (lbEndNormalStuntCamera || lbPlayerIsCrashing)
+        {
+            Camera::StopCurrentEffect(GetNonConstCamera(), *lSharedInfo.mpEffectInterface);
+            if (mbStoppedEffect)
+            {
+                mIceCam.Release();
+                SetState(E_STATE_INVALID_SEARCHING);
+            }
+            mbStoppedEffect = true;
+        }
+        else
+        {
+            SetCanSwitchFromMeNow(false);
+            GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTFROM_ICE_MOVIE_NOT_FINISHED);
+        }
+
+        // The mid-flight take swap: a stunt that starts, repeats or crashes this frame.
+        bool lbFirstTimeStunt = (lSharedInfo.mpGameState->miThisFramesActionFlags & 2) > 0;      // :234
+        bool lbRepeatedStunt  = (lSharedInfo.mpGameState->miThisFramesActionFlags & 1) > 0;      // :235
+        bool lbCrashStunt     = (lSharedInfo.mpGameState->miThisFramesActionFlags & 0x20) > 0;   // :236
+        if (lbFirstTimeStunt || lbRepeatedStunt || lbCrashStunt)
+        {
+            mbFirstTimeForThisStunt = lbFirstTimeStunt;
+            if (lSharedInfo.mpGameState->miActionRequestedCamera > 0)
+            {
+                mIceCam.Release();
+
+                const ICE::ICETakeData* lpIceTake =   // :246
+                    lSharedInfo.mpDirectorResourceManager->GetKeyAnim(
+                        MakeCGSId(IceMovie::E_ICE_GROUP_WORLD_SIGNATURE, static_cast<u32>(lSharedInfo.mpGameState->miActionRequestedCamera)));
+                CGS_ASSERT_AT(lpIceTake != 0, "lpIceTake != NULL", CGS_ARTIST_FILE, 248);
+
+                const s32 kiMessageLength = 8;   // :252
+                char lacKeyString[kiMessageLength];
+                CgsCore::SPrintf(lacKeyString, kiMessageLength, "%i", lpIceTake->GetGuid());
+                Attrib::RefSpec lSignatureShot;   // :255; ARTIST builds it and never hands it to the behaviour
+                lSignatureShot = Attrib::RefSpec(Attrib::Gen::iceanim::ClassKey(), Attrib::StringToKey(lacKeyString));
+
+                // ARTIST resolves the handle it has just released (0x82272BB0, 0x82272BC0), as written here.
+                mIceCam.Get()->SetUseCollisionPolicy(true);
+                mIceCam.Get()->SetCollisionPolicyCanFail(false);
+                mfTimeInState = 0.0f;
+                SetState(E_STATE_VALID);
+            }
+        }
+
+        mfTimeInState += lSharedInfo.mfTimestep;
         break;
+    }
 
     default:
-        CGS_FAIL_AT("unhandled case in switch", "..\\..\\..\\GameSource\\Director/MomentController/Moments/BrnMomentPlayerStunt.cpp", 275);   //  (non-gating)
-        return;
+        CGS_FAIL_AT("unhandled case in switch", CGS_ARTIST_FILE, 275);   //  (non-gating)
+        break;
     }
-
-    // ---- the VALID body ----
-    SetCamera(mIceCam.GetCamera());
-    // ARTIST @0x82272834: moment+0x120 == camera+0x110 == effects+0xA8.
-    GetNonConstCamera().GetEffects().SetShowBlackBars(true);   // CameraEffects::KF_BLACK_BAR_SIZE, 0x82CDA5E0
-
-    // The stunt current flags: 7/15 by the crash-stunt latch, 19 always, and
-    // flag 20 mirroring whether the camera's requested post-FX is the 2dFlash.
-    GetNonConstCamera().mState.SetFlag(
-        mbIsCrashStunt ? Camera::CameraState::E_FLAG_CRASH_STUNT : Camera::CameraState::E_FLAG_JUMP_CAMERA, true);
-    const bool lb2dFlashRequested =
-        GetNonConstCamera().GetEffects().muRequestedPostFxId == KU_POSTFX_2DFLASH_ID;
-    GetNonConstCamera().mState.SetFlag(Camera::CameraState::E_FLAG_JUMP_PHOTO, lb2dFlashRequested);
-
-    if (!mbFirstTimeForThisStunt && lb2dFlashRequested)
-    {
-        Camera::EnsureEffectIsPlaying(GetNonConstCamera(),
-                                      *lSharedInfo.mpEffectInterface,
-                                      "2dFlash", 1.0f);
-    }
-    if (mfTimeInState < KF_FRESH_STUNT_WINDOW && mbFirstTimeForThisStunt)
-    {
-        Camera::CameraEffects& lrEffects = GetNonConstCamera().GetEffects();
-        lrEffects.mStartHookNameString.Set("Jump_Effect");
-        lrEffects.mfStartHookNameBlendAmount = 1.0f;
-        lrEffects.mbHasStartHookNameString   = true;
-        mbStoppedEffect = false;
-    }
-
-    // The land timer: integrate while grounded, reset while airborne.
-    if (lSharedInfo.mpPlayerCar->mRaceCarState.mfTimeInAir == 0.0f)
-        mfLandTime += lSharedInfo.mfTimestep;
-    else
-        mfLandTime = 0.0f;
-
-    // The two-phase release ladder.
-    const bool lbReleaseCondition =
-        mIceCam.Get()->CanSwitchFromMeNow()
-        || mfLandTime > KF_LANDED_RELEASE_TIME
-        || !lSharedInfo.mpGameState->mbCanUseSlomo;
-    const bool lbAbort =
-        lSharedInfo.mpPlayerCar->mRaceCarState.mbCrashing
-        || lSharedInfo.mpPlayerCrashInfo->mbHitWater
-        || lSharedInfo.mpGameState->mShowTimeInfo.mbInIntro;
-    if (!mbHasCrashed && lbAbort)
-        mbHasCrashed = true;
-
-    if (lbReleaseCondition || lbAbort)
-    {
-        Camera::StopCurrentEffect(GetNonConstCamera(),
-                                  *lSharedInfo.mpEffectInterface);
-        if (mbStoppedEffect)
-        {
-            mIceCam.Release();
-            SetState(E_STATE_INVALID_SEARCHING);
-        }
-        mbStoppedEffect = true;
-    }
-    else
-    {
-        SetCanSwitchFromMeNow(false);
-        GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTFROM_ICE_MOVIE_NOT_FINISHED);
-    }
-
-    // The mid-flight take swap: when the stunt chain continues (first-frame /
-    // active / chained bits), re-latch the first-frame bit and -- with a take
-    // staged -- drop the manager hold, stage the new reference (the console build's
-    // resolve pins the take collection; the behaviour object itself stays live
-    // in its pool slot), and re-raise the collision/first-frame gates.
-    if ((lSharedInfo.mpGameState->miThisFramesActionFlags & 2) != 0 || (lSharedInfo.mpGameState->miThisFramesActionFlags & 1) == 1 || (lSharedInfo.mpGameState->miThisFramesActionFlags & 0x20) != 0)
-    {
-        mbFirstTimeForThisStunt = (lSharedInfo.mpGameState->miThisFramesActionFlags & 2) != 0;
-        if (lSharedInfo.mpGameState->miActionRequestedCamera > 0)
-        {
-            // The console releases the handle FIRST, then re-resolves the (still
-            // live) pool slot through the kept allocation key to poke it; the
-            // behaviour pointer is captured up front here -- the same object.
-            Camera::BehaviourIceAnim* lpBehaviour = mIceCam.Get();
-            mIceCam.Release();
-
-            Attrib::RefSpec lShotRef;
-            MomentPlayerStunt_StageTakeReference(lSharedInfo, lShotRef, 248);
-
-            lpBehaviour->SetUseCollisionPolicy(true);   // +0xE28
-            lpBehaviour->ClearBaseFirstFrameGate();     // base +0x28 = 0
-            mfTimeInState = 0.0f;
-            SetState(E_STATE_VALID);
-
-            if (lShotRef.HasResolvedCollection())
-                lShotRef.Clean();
-        }
-    }
-
-    mfTimeInState += lSharedInfo.mfTimestep;
 }
 
 }
@@ -365,3 +289,5 @@ void MomentPlayerStunt::Destruct()
     // 0x8284CB38 is a lone `blr`: nothing to tear down.
 }
 }
+
+#undef CGS_ARTIST_FILE

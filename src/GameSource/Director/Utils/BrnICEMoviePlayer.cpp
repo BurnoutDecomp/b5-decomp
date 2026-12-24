@@ -25,12 +25,6 @@ namespace BrnDirector
 // declarations. The real / trap bodies link later.
 // ----------------------------------------------------------------------------
 
-// Build a take resource id from an (ICE-group, take-index) pair by formatting the
-// group's generated name and hashing it. File-scope free function -- the home does not
-// need to expose it.
-// External linkage: DWARF BrnICEMoviePlayer.cpp:4 prints `extern const ID MakeCGSId(...)`.
-const CgsResource::ID MakeCGSId(IceMovie::EIceGroup leGroup, u32 luTakeIndex);
-
 // ----------------------------------------------------------------------------
 // BrnDirector::MakeCGSId
 //

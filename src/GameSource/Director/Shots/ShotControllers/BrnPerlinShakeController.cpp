@@ -36,14 +36,6 @@
 
 namespace BrnDirector
 {
-namespace
-{
-    // The two decorrelation phase offsets the X360 adds to the pitch / yaw noise channels
-    // (rodata flt_82001B04 / flt_820049E0).
-    const f32 KF_PITCH_NOISE_PHASE_OFFSET = 50.0f;
-    const f32 KF_YAW_NOISE_PHASE_OFFSET   = 100.0f;
-}
-
 // @0x8221E798.
 void PerlinShakeController::Update(Camera::Camera* lpCamera, f32 lfTime,
                                    f32 lfRollScale, f32 lfPitchScale, f32 lfYawScale,
@@ -54,20 +46,18 @@ void PerlinShakeController::Update(Camera::Camera* lpCamera, f32 lfTime,
     {
         // Three decorrelated 1-D noise channels, phased by the camera's shake frequency.
         // (The asm reloads the frequency before each call -- the member read is repeated below.)
-        const f32 lfRollAmount = static_cast<f32>(CgsNumeric::PerlinNoise::Noise(
-                                     lpCamera->GetEffects().GetShakeFrequency() * lfTime * lfRollFreqScale)) * lfShakeAmount;
-        const f32 lfPitchAmount = static_cast<f32>(CgsNumeric::PerlinNoise::Noise(
-                                      lpCamera->GetEffects().GetShakeFrequency() * lfTime * lfPitchFreqScale
-                                      + KF_PITCH_NOISE_PHASE_OFFSET)) * lfShakeAmount;
-        const f32 lfYawAmount = static_cast<f32>(CgsNumeric::PerlinNoise::Noise(
-                                    lpCamera->GetEffects().GetShakeFrequency() * lfTime * lfYawFreqScale
-                                    + KF_YAW_NOISE_PHASE_OFFSET)) * lfShakeAmount;
+        const f32 lfRollAmount = CgsNumeric::PerlinNoise::Noise(
+            lpCamera->GetEffects().GetShakeFrequency() * lfTime * lfRollFreqScale);
+        const f32 lfPitchAmount = CgsNumeric::PerlinNoise::Noise(
+            lpCamera->GetEffects().GetShakeFrequency() * lfTime * lfPitchFreqScale + 50.0f /* 0x82001B04 */);
+        const f32 lfYawAmount = CgsNumeric::PerlinNoise::Noise(
+            lpCamera->GetEffects().GetShakeFrequency() * lfTime * lfYawFreqScale + 100.0f /* 0x820049E0 */);
 
         // The Euler-angle vector, exactly as the asm packs it (x <- the yaw channel,
         // y <- the pitch channel, z <- the roll channel).
-        const Vector3 lRotationAngles(lfYawAmount * lfYawScale,
-                                       lfPitchAmount * lfPitchScale,
-                                       lfRollAmount * lfRollScale);
+        const Vector3 lRotationAngles(lfYawAmount * lfShakeAmount * lfYawScale,
+                                       lfPitchAmount * lfShakeAmount * lfPitchScale,
+                                       lfRollAmount * lfShakeAmount * lfRollScale);
 
         Matrix44Affine lTransform;
         lTransform.SetIdentity();
@@ -76,6 +66,7 @@ void PerlinShakeController::Update(Camera::Camera* lpCamera, f32 lfTime,
         // Compose the shake onto the live camera transform and adopt it (the X360 inlines
         // SetTransform as the four row stores + ValidateTransformWithDebugInfo).
         lpCamera->SetTransform(lTransform * lpCamera->GetTransform());
+        lpCamera->ValidateTransformWithDebugInfo();
     }
 }
 }

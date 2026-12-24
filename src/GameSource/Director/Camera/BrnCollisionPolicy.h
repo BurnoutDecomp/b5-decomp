@@ -631,7 +631,7 @@ inline void CollisionPolicyAttachedToVehicle::Construct(bool lbDoVehicleCollisio
     mbUseGroundConstraint = 0;                    // 0x82224914 stb 0, 0x24B
     mbUseFrustrumResolver = 0;                    // 0x82224918 stb 0, 0x24D
     mbSmoothRadiusChanges = 0;                    // 0x8222491C stb 0, 0x249
-    mbDoVehicleCollision  = lbDoVehicleCollision ? 1u : 0u;   // 0x82224924 stb r4, 0x24F  <- THE ARGUMENT
+    mbDoVehicleCollision  = lbDoVehicleCollision;   // 0x82224924 stb r4, 0x24F  <- THE ARGUMENT
     mbAutoElevate         = 1;                    // 0x82224928 stb 1, 0x248
 
     // 0x8222492C / 0x82224930 -- the pitch mover's two seeds, value then speed: the minimum elevation

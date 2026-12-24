@@ -214,6 +214,8 @@ namespace BrnDirector
             bool mbCloseCamera;
             bool mbCrashMoment;
             bool mbTakedownMoment;
+
+            void Construct();   // DWARF BrnMomentBystanderSeesAction.h:18; BrnMomentBystanderSeesAction.cpp
         };
 
         bool Prepare(Camera::BehaviourManager& lrBehaviourController) ;

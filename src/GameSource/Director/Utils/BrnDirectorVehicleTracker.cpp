@@ -10,6 +10,7 @@
 #include "GameSource/Director/Utils/BrnDirectorVehicleTracker.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 
+#include "rw/math/fpu/scalar_operation.h"      // rw::math::fpu::Clamp
 #include "rw/math/vpu/vector3_operation.h"   // Vector3 lane ops
 #include "GameSource/Director/DirectorModule/BrnDirectorModuleIO.h"      // the REAL DirectorIO::InputBuffer
 #include "GameSource/Director/Camera/SharedIO/BrnPlayerInfo.h"           // Camera::VehicleInfo (the race-car array)
@@ -27,14 +28,6 @@ namespace BrnDirector
 // ----------------------------------------------------------------------------
 
 // ----------------------------------------------------------------------------
-// The race-end ramp tunables come from ARTIST's writable data at 0x82CDA550..0x82CDA558.
-namespace
-{
-    f32 KF_DISTANCE_TO_FINISH_BEFORE_FULL_EFFECTS = 500.0f;
-    f32 KF_DISTANCE_TO_FINISH_BEFORE_EFFECTS = 1000.0f;
-    f32 KF_RACE_END_EFFECT_BLEND_FACTOR = 0.05f;
-}
-// ----------------------------------------------------------------------------
 // DWARF BrnDirectorVehicleTracker.h:65 / :68 -- the crash-energy bands, read out of the image with
 // tools/re/x360rd.py (the "writable .data has nothing to read" note that gated the classifier was
 // wrong: the bytes are in the image, only Hex-Rays declines to print them):
@@ -44,6 +37,10 @@ namespace
 // ----------------------------------------------------------------------------
 f32 VehicleTracker::sfMinSpeedBelowMaxMPHForNormalCrash    = 50.0f;
 f32 VehicleTracker::sfMinSpeedBelowMaxMPHForHighSpeedCrash = 20.0f;
+// The race-end ramp tunables, writable data at 0x82CDA550..0x82CDA558 (DWARF BrnDirectorVehicleTracker.h:71 / :74 / :77).
+f32 VehicleTracker::KF_DISTANCE_TO_FINISH_BEFORE_FULL_EFFECTS = 500.0f;
+f32 VehicleTracker::KF_DISTANCE_TO_FINISH_BEFORE_EFFECTS       = 1000.0f;
+f32 VehicleTracker::KF_RACE_END_EFFECT_BLEND_FACTOR            = 0.05f;
 
 // ----------------------------------------------------------------------------
 // BrnDirector::VehicleTracker::Construct @0x821F77A8.
@@ -74,20 +71,10 @@ void VehicleTracker::Update(
     CGS_ASSERT_AT(lpInput->GetUsedRaceCars()->IsBitSet(static_cast<u32>(miVehicleIndex)),
                "lpInput->GetUsedRaceCars()->IsBitSet(miVehicleIndex)", CGS_ARTIST_FILE, 64);
 
-    // -- RE-FITTED TO THE REAL InputBuffer (2026-08-29, crash-camera wave). These three reads
-    // used to go through the declaration-only slice this file used to carry in its header
-    // (IsRaceCarUsed / GetVehicleInfo / GetTimerStatusInterface().GetWorldSimTimeStep()), none of
-    // which was ever defined -- so this function could never link and its caller stayed gated.
-    // The real accessors reach the same fields: the console's strided vehicle array IS
-    // GetRaceCarInfo() (0x4F0 per entry, the exact stride the slice recorded), and its elements
-    // are Camera::VehicleInfo, whose members carry the offsets the slice named by hand
-    // (+0x330 mLinearVelocity, +0x3CC mfSpeedMPH, +0x220 mTransform.Pos()).
-    const Camera::VehicleInfo& lVehicle = lpInput->GetRaceCarInfo()[miVehicleIndex];
+    // The race car's record, copied (VehicleInfo's copy constructor, 0x8223B370).
+    Camera::VehicleInfo lVehicle = lpInput->GetRaceCarInfo()[miVehicleIndex];   // DWARF :66
 
-    // World sim timestep this frame: the SIM TimerStatus base step times its multiplier --
-    // exactly what the slice described as "the raw step at +0x1C by the slow-mo scale at +0x20",
-    // and exactly what GetCurrentTimeStep() is.
-    const f32 lfSimTimeStep =
+    const f32 lfSimTimeStep =   // :68
         lpInput->GetTimerStatusInterface()->GetSimTimerStatus()->GetCurrentTimeStep();
 
     mbIsFirstFrameOfCrash = false;
@@ -101,31 +88,18 @@ void VehicleTracker::Update(
         }
         else if (meCrashType == E_CRASH_NOT_CRASHING)
         {
-            // The crash just started this frame.
             mbIsFirstFrameOfCrash = true;
 
-            // ⭐ THE CRASH-ENERGY BAND (2026-09-24, FX-DIRECTOR2; was GATED). @0x8223B3B8..0x8223B414:
-            //     if (lbForce && crash info +0x24 mbHardstopVsWall)           -> HIGH   (0x8223B3C8 -> 0x8223B410)
-            //     else if (+0x20 mfSpeedMPH <  maxMPH - sfMin..NormalCrash)   -> LOW    (fcmpu/bge @0x8223B3F4)
-            //     else if (mfSpeedMPH       <  maxMPH - sfMin..HighSpeedCrash) -> NORMAL (fcmpu/blt @0x8223B404)
-            //     else                                                         -> HIGH
-            // The console reads the crash record straight out of the input buffer (+0x7900 / +0x7904 ==
-            // the PlayerCrashInfo at +0x78E0, +0x20 / +0x24) and the car's top speed out of this frame's
-            // VehicleInfo copy (+0x3D0, RaceCarState::mfMaxSpeedMPH). Every reason the gate gave is gone:
-            // the two bands are read out of the image (above), and GetPlayerCrashInfo() is typed (FX-BRIDGES
-            // CC-6). A NaN speed fails both `<` tests and lands HIGH, as the console's bge / blt do.
-            // Consumers: ArbStateCrashing::ApplySlomoAndShake (LOW suppresses the crash slow motion) and
-            // MomentHardStop's shot-group pick (it asserts "Unhandled crash type" on NOT_CRASHING).
-            const Camera::PlayerCrashInfo* lpPlayerCrashInfo = lpInput->GetPlayerCrashInfo();
-            if (lbForceNextWorldCrashToBeFastTopDown && lpPlayerCrashInfo->mbHardstopVsWall)
+            // @0x8223B3B8..0x8223B414. A NaN speed fails both `<` tests and lands HIGH.
+            if (lbForceNextWorldCrashToBeFastTopDown && lpInput->GetPlayerCrashInfo()->mbHardstopVsWall)
             {
                 meCrashType = E_CRASH_HIGH_ENERGY;
             }
             else
             {
-                const f32 lfSpeedMPH        = lpPlayerCrashInfo->mfSpeedMPH;                                           // cpp:90
-                const f32 lfNormalThreshold = lVehicle.mRaceCarState.mfMaxSpeedMPH - sfMinSpeedBelowMaxMPHForNormalCrash;    // cpp:91
-                const f32 lfHighThreshold   = lVehicle.mRaceCarState.mfMaxSpeedMPH - sfMinSpeedBelowMaxMPHForHighSpeedCrash; // cpp:92
+                const f32 lfSpeedMPH        = lpInput->GetPlayerCrashInfo()->mfSpeedMPH;                                     // :90
+                const f32 lfNormalThreshold = lVehicle.mRaceCarState.mfMaxSpeedMPH - sfMinSpeedBelowMaxMPHForNormalCrash;    // :91
+                const f32 lfHighThreshold   = lVehicle.mRaceCarState.mfMaxSpeedMPH - sfMinSpeedBelowMaxMPHForHighSpeedCrash; // :92
                 if (lfSpeedMPH < lfNormalThreshold)
                     meCrashType = E_CRASH_LOW_ENERGY;
                 else if (lfSpeedMPH < lfHighThreshold)
@@ -134,7 +108,10 @@ void VehicleTracker::Update(
                     meCrashType = E_CRASH_HIGH_ENERGY;
             }
         }
+    }
 
+    if (miVehicleIndex == lePlayerCarIndex)   // PS3 :111, tested again
+    {
         mScoreData = *lpInput->GetPlayerScoreData();
     }
 
@@ -142,57 +119,51 @@ void VehicleTracker::Update(
     // frame (so the window reads as steady state), then push one newest sample thereafter.
     if (mbFirstFrame)
     {
-        mMphJournal.SetAll(lVehicle.mRaceCarState.mfSpeedMPH);
+        mMphJournal.SetAll(lpInput->GetRaceCarInfo()[miVehicleIndex].mRaceCarState.mfSpeedMPH);
         mTimestepJournal.SetAll(0.0f);
-        mPositionJournal.SetAll(lVehicle.mRaceCarState.mTransform.Pos());
-        mLinearVelocityJournal.SetAll(lVehicle.mRaceCarState.mLinearVelocity);
+        mPositionJournal.SetAll(lpInput->GetRaceCarInfo()[miVehicleIndex].mRaceCarState.mTransform.Pos());
+        mLinearVelocityJournal.SetAll(lpInput->GetRaceCarInfo()[miVehicleIndex].mRaceCarState.mLinearVelocity);
     }
     else
     {
-        mMphJournal.SetCurrent(lVehicle.mRaceCarState.mfSpeedMPH);
+        mMphJournal.SetCurrent(lpInput->GetRaceCarInfo()[miVehicleIndex].mRaceCarState.mfSpeedMPH);
         mTimestepJournal.SetCurrent(lfSimTimeStep);
-        mPositionJournal.SetCurrent(lVehicle.mRaceCarState.mTransform.Pos());
-        mLinearVelocityJournal.SetCurrent(lVehicle.mRaceCarState.mLinearVelocity);
+        mPositionJournal.SetCurrent(lpInput->GetRaceCarInfo()[miVehicleIndex].mRaceCarState.mTransform.Pos());
+        mLinearVelocityJournal.SetCurrent(lpInput->GetRaceCarInfo()[miVehicleIndex].mRaceCarState.mLinearVelocity);
     }
 
-    // Ramp the race-end cinematic effect amount. It only ramps while racing (event state ==
-    // RACING) and out of the countdown; otherwise the effect is held off and the amount
-    // snaps to zero. (The console reads the GameState event-state journal head and the
-    // countdown flag here.)
-    if (lpGameState->GetCurrentEventState() != GameState::E_EVENT_STATE_RACING
-        || lpGameState->IsInCountdown())
+    // Ramp the race-end cinematic effect amount: only while racing in a race event; it is zero otherwise.
+    // The event type test is `lwz 0x120(gameState) ; cmpwi 0` at 0x8223B694 (a race; the member is s32 here).
+    if (lpGameState->GetCurrentEventState() == GameState::E_EVENT_STATE_RACING && lpGameState->meEventType == 0)
     {
-        mbFirstFrame          = false;
-        mfRaceEndEffectAmount = 0.0f;
-    }
-    else
-    {
-        const f32 lfDistanceToFinish = mScoreData.GetDistanceToFinishLive(); // ARTIST 8223B6A4: tracker+0x188
-
-        f32 lfDesiredRaceEndAmount = 0.0f;
-        if (lfDistanceToFinish < KF_DISTANCE_TO_FINISH_BEFORE_EFFECTS)
+        f32 lfDesiredRaceEndAmount;   // :134
+        if (mScoreData.GetDistanceToFinishLive() < KF_DISTANCE_TO_FINISH_BEFORE_EFFECTS)
         {
-            if (lfDistanceToFinish < KF_DISTANCE_TO_FINISH_BEFORE_FULL_EFFECTS)
+            if (mScoreData.GetDistanceToFinishLive() < KF_DISTANCE_TO_FINISH_BEFORE_FULL_EFFECTS)
             {
                 lfDesiredRaceEndAmount = 1.0f;
             }
             else
             {
-                const f32 lfRange = KF_DISTANCE_TO_FINISH_BEFORE_EFFECTS - KF_DISTANCE_TO_FINISH_BEFORE_FULL_EFFECTS;
-                f32 lfNormalised = (lfDistanceToFinish - KF_DISTANCE_TO_FINISH_BEFORE_FULL_EFFECTS) / lfRange;
-                if (lfNormalised < 0.0f) lfNormalised = 0.0f;
-                if (lfNormalised > 1.0f) lfNormalised = 1.0f;
-                lfDesiredRaceEndAmount = 1.0f - lfNormalised;
+                lfDesiredRaceEndAmount = 1.0f - rw::math::fpu::Clamp(
+                    (mScoreData.GetDistanceToFinishLive() - KF_DISTANCE_TO_FINISH_BEFORE_FULL_EFFECTS)
+                        / (KF_DISTANCE_TO_FINISH_BEFORE_EFFECTS - KF_DISTANCE_TO_FINISH_BEFORE_FULL_EFFECTS),
+                    0.0f, 1.0f);
             }
         }
+        else
+        {
+            lfDesiredRaceEndAmount = 0.0f;
+        }
 
-        mbFirstFrame = false;
-        mfRaceEndEffectAmount =
-            (lfDesiredRaceEndAmount - mfRaceEndEffectAmount) * KF_RACE_END_EFFECT_BLEND_FACTOR
-            + mfRaceEndEffectAmount;
+        mfRaceEndEffectAmount += (lfDesiredRaceEndAmount - mfRaceEndEffectAmount) * KF_RACE_END_EFFECT_BLEND_FACTOR;
+    }
+    else
+    {
+        mfRaceEndEffectAmount = 0.0f;
     }
 
-    (void)lfSimTimeStep;
+    mbFirstFrame = false;   // PS3 :161
 }
 
 } // namespace BrnDirector

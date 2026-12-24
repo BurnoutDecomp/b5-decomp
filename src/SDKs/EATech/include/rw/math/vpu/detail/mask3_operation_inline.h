@@ -12,4 +12,17 @@ inline Mask3 And(Mask3::InParam a, Mask3::InParam b)
 { return Mask3(__vand(a.mV, b.mV)); }
 inline Mask3 Or(Mask3::InParam a, Mask3::InParam b)
 { return Mask3(__vor(a.mV, b.mV)); }
+
+// CompAllTrue, DWARF mask3_operation_inline.h:73: the Mask4 text (mask4_operation_inline.h:73) with the three-lane
+// gather control: ARTIST Camera::ValidateTransformWithDebugInfo 0x8220AB7C / 0x8220AB80 (vperm through 0x8327F0E0,
+// then vcmpequw against all-ones).
+__forceinline MaskScalar CompAllTrue(Mask3::InParam a)
+{
+    VectorIntrinsic result;
+    {
+        VectorIntrinsic anytrueGatheredBytes = __vperm(a.mV, a.mV, detail::gGatherMostSignificantBytesV3);
+        result = __vcmpequw(anytrueGatheredBytes, __vspltisw(-1));
+    }
+    return MaskScalar(result);
+}
 }}}

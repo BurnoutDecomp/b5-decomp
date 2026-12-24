@@ -30,10 +30,6 @@ namespace
     // kfTumbleStopThreshold, is read by nothing this TU bodies).
     const f32 kfTumbleSensitivity = 0.1f;   // 0x82001AEC (rdata; the console splats it with lvewx)
 
-    // How long a lapsed trucking tumble may keep running before it gives up
-    // the switch gate (the state-3 running-time compare, 0x82001DA0).
-    const f32 KF_TUMBLE_LAPSED_TIMEOUT = 0.5f;
-
     // The camera-state CURRENT flag the valid body raises while framing the
     // PLAYER's own tumble (SetFlag(9) -- mask 0x200; role not yet recovered).
 }
@@ -59,6 +55,15 @@ namespace detail
     // by name, so nothing is stubbed and nothing is guessed.
 }
 using namespace detail;
+
+// PS3 BrnMomentTumbling.cpp:34..:37. ARTIST has no copy of its own: MomentParameterBank::Construct expands it before each
+// record's explicit values (0x82209ECC..0x82209ED4: subtype 0, both flags set).
+void MomentTumbling::Parameters::Construct()
+{
+    meSubType        = E_SUBTYPE_TRUCKING_SIDE;
+    mbCrashMoment    = true;
+    mbTakedownMoment = true;
+}
 
 // The inlined base Moment::Construct, the gyro handle
 // clear, and the latch seeds (mbLookingAtTakedown and mfRunningTime are seeded
@@ -225,9 +230,8 @@ void MomentTumbling::Update(f32 lfTimeStep, Camera::BehaviourManager& lBehaviour
 {
     CGS_ASSERT_AT(mpParameters != 0, "mpParameters != NULL", CGS_ARTIST_FILE, 89);   //  (non-gating)
 
-    // kfSquaredIdealVelocity (DWARF BrnMomentTumbling.cpp:91): the |v|^2 tumble threshold, the
-    // 200.0f the console reads at 0x82CDADAC (kfTumbleStartThreshold).
-    const f32 kfSquaredIdealVelocity = 200.0f;
+    // DWARF BrnMomentTumbling.cpp:91: the |v|^2 tumble threshold. ARTIST reloads it from .data (0x82CDADAC) at each compare.
+    static f32 kfSquaredIdealVelocity = 200.0f;
 
     // ---- the per-frame angular-velocity smoother (before the state machine) ----
     // The VecFloat splat is lvewx-loaded straight from the constant at 0x82001AEC (kfTumbleSensitivity).
@@ -248,33 +252,24 @@ void MomentTumbling::Update(f32 lfTimeStep, Camera::BehaviourManager& lBehaviour
         }
 
         // ---- the takedown trigger ----
-        bool lbInterestingTakedown = false;
-        if (lSharedInfo.mpGameState->mbTakedownActive && mpParameters->mbTakedownMoment)
-        {
-            if (lSharedInfo.mpAllVehicleData->GetUsedRaceCarsBitArray().IsBitSet(
-                    lSharedInfo.mpGameState->meTakedownVictimID))   // the  tripwire
-            {
-                lbInterestingTakedown = rw::math::vpu::MagnitudeSquared(
-                    lSharedInfo.mpAllVehicleData->GetRaceCar(
-                        EActiveRaceCarIndex(lSharedInfo.mpGameState->meTakedownVictimID))
-                            .mRaceCarState.mLinearVelocity) > kfSquaredIdealVelocity;   // VehicleInfo +816
-            }
-        }
+        bool lbInterestingTakedown =   // DWARF :109
+            lSharedInfo.mpGameState->mbTakedownActive
+            && mpParameters->mbTakedownMoment
+            && lSharedInfo.mpAllVehicleData->GetUsedRaceCarsBitArray().IsBitSet(lSharedInfo.mpGameState->meTakedownVictimID)
+            && rw::math::vpu::MagnitudeSquared(
+                   lSharedInfo.mpAllVehicleData->GetRaceCar(EActiveRaceCarIndex(lSharedInfo.mpGameState->meTakedownVictimID))
+                       .mRaceCarState.mLinearVelocity) > kfSquaredIdealVelocity;
 
         // ---- the crash trigger ----
-        bool lbInterestingCrash = false;
-        if (lSharedInfo.mpGameState->mbCrashActive
-            && !lSharedInfo.mpGameState->mbRoadRageTotalled)
-        {
-            lbInterestingCrash =
-                rw::math::vpu::MagnitudeSquared(
-                    lSharedInfo.mPlayerInfo.mRaceCarState.mLinearVelocity) > kfSquaredIdealVelocity
-                && mpParameters->mbCrashMoment
-                && !lSharedInfo.mpGameState->mbGoToCrashModeAfterIntro;
-        }
+        bool lbInterestingCrash =   // DWARF :114
+            lSharedInfo.mpGameState->mbCrashActive
+            && !lSharedInfo.mpGameState->mbRoadRageTotalled
+            && rw::math::vpu::MagnitudeSquared(lSharedInfo.mPlayerInfo.mRaceCarState.mLinearVelocity) > kfSquaredIdealVelocity
+            && mpParameters->mbCrashMoment
+            && !lSharedInfo.mpGameState->mbGoToCrashModeAfterIntro;
 
-        const bool lbConditionsMet = lbInterestingTakedown || lbInterestingCrash
-            || lSharedInfo.mbForceCollisionPolicysToStart;
+        bool lbConditionsMet = lbInterestingTakedown || lbInterestingCrash;   // DWARF :120
+        lbConditionsMet = lbConditionsMet || lSharedInfo.mbForceCollisionPolicysToStart;
         if (lbConditionsMet)
         {
             if (!IsInhibited())
@@ -346,26 +341,16 @@ void MomentTumbling::Update(f32 lfTimeStep, Camera::BehaviourManager& lBehaviour
         GetNonConstCamera().mState.SetFlag(Camera::CameraState::E_FLAG_TUMBLING_PLAYER_FOCUSED, true);
 
     // Re-evaluate the keep condition (the trigger tests sans the parameter gates).
-    bool lbInterestingTakedown = false;
-    if (lSharedInfo.mpGameState->mbTakedownActive)
-    {
-        if (lSharedInfo.mpAllVehicleData->GetUsedRaceCarsBitArray().IsBitSet(
-                lSharedInfo.mpGameState->meTakedownVictimID))   //  tripwire
-        {
-            lbInterestingTakedown = rw::math::vpu::MagnitudeSquared(
-                lSharedInfo.mpAllVehicleData->GetRaceCar(
-                    EActiveRaceCarIndex(lSharedInfo.mpGameState->meTakedownVictimID))
-                        .mRaceCarState.mLinearVelocity) > kfSquaredIdealVelocity;   // VehicleInfo +816
-        }
-    }
-    bool lbInterestingCrash = false;
-    if (lSharedInfo.mpGameState->mbCrashActive)
-    {
-        lbInterestingCrash =
-            rw::math::vpu::MagnitudeSquared(
-                lSharedInfo.mPlayerInfo.mRaceCarState.mLinearVelocity) > kfSquaredIdealVelocity
-            && !lSharedInfo.mpGameState->mbGoToCrashModeAfterIntro;
-    }
+    bool lbInterestingTakedown =   // DWARF :193
+        lSharedInfo.mpGameState->mbTakedownActive
+        && lSharedInfo.mpAllVehicleData->GetUsedRaceCarsBitArray().IsBitSet(lSharedInfo.mpGameState->meTakedownVictimID)
+        && rw::math::vpu::MagnitudeSquared(
+               lSharedInfo.mpAllVehicleData->GetRaceCar(EActiveRaceCarIndex(lSharedInfo.mpGameState->meTakedownVictimID))
+                   .mRaceCarState.mLinearVelocity) > kfSquaredIdealVelocity;
+    bool lbInterestingCrash =   // DWARF :197
+        lSharedInfo.mpGameState->mbCrashActive
+        && rw::math::vpu::MagnitudeSquared(lSharedInfo.mPlayerInfo.mRaceCarState.mLinearVelocity) > kfSquaredIdealVelocity
+        && !lSharedInfo.mpGameState->mbGoToCrashModeAfterIntro;
 
     // Publish the rig's own switch gates.
     if (!mGyroCam.Get()->CanSwitchFromMeNow())
@@ -391,25 +376,22 @@ void MomentTumbling::Update(f32 lfTimeStep, Camera::BehaviourManager& lBehaviour
     // The trucking subtypes (everything but FOLLOW/LEAD: 0x822722C4..0x822722D8) time out 0.5s past
     // the lapse (0x82001DA0); they also keep the motion blur up (0.25 at 0x82003F40, world 1.0),
     // the FOLLOW/LEAD subtypes run car-blur-free (0x82272344 stores the zero register).
-    const bool lbIsTruckingCamera =
-        !(mpParameters->meSubType == Parameters::E_SUBTYPE_FOLLOW
-          || mpParameters->meSubType == Parameters::E_SUBTYPE_LEAD);
-    if (mfRunningTime > KF_TUMBLE_LAPSED_TIMEOUT && lbIsTruckingCamera)
+    bool lbIsTruckingCamera =   // DWARF :219
+        mpParameters->meSubType != Parameters::E_SUBTYPE_FOLLOW
+        && mpParameters->meSubType != Parameters::E_SUBTYPE_LEAD;
+    if (mfRunningTime > 0.5f /* 0x82001DA0 */ && lbIsTruckingCamera)
     {
         SetCanSwitchToMeNow(false);
         GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_TIME_LIMIT_NEARLY_ELAPSED);
     }
-    GetNonConstCamera().GetEffects().mMotionBlurData.mbIsActive              = true;
-    GetNonConstCamera().GetEffects().mMotionBlurData.mbIsExpensiveMotionBlur = true;
+    // PS3 :226..:236: one RequestMotionBlur per arm.
     if (lbIsTruckingCamera)
     {
-        GetNonConstCamera().GetEffects().mMotionBlurData.mfCarsBlurAmount    = 0.25f;   // 0x82003F40
-        GetNonConstCamera().GetEffects().mMotionBlurData.mfWorldBlurAmount   = 1.0f;
+        GetNonConstCamera().RequestMotionBlur(0.25f /* 0x82003F40 */, 1.0f);
     }
     else
     {
-        GetNonConstCamera().GetEffects().mMotionBlurData.mfCarsBlurAmount    = 0.0f;
-        GetNonConstCamera().GetEffects().mMotionBlurData.mfWorldBlurAmount   = 1.0f;
+        GetNonConstCamera().RequestMotionBlur(0.0f, 1.0f);
     }
 
     if (mGyroCam.Get()->HasFailed())

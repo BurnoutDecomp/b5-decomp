@@ -82,9 +82,8 @@ namespace ICE
         // it its own world->camera Matrix4 (ICECameraMover::UpdateFrameEnd @0x8253DA04, `addi r4, r31,
         // 0x120`) and the frame's sim time (`fmuls f1, f0, f31` @0x8253DA0C), which the body never
         // reads. Copies the take matrix into the director camera's transform, revalidates it, and
-        // marks the camera dirty. Body: ICECamera.cpp. Returns the validated-transform pointer (the
-        // X360 forwards ValidateTransformWithDebugInfo's r3; see ICECamera.cpp).
-        rw::math::vpu::Matrix44Affine* SetCameraMatrix(Matrix4* lpMatrix, f32 lfTime);
+        // marks the camera dirty. Body: ICECamera.cpp.
+        void SetCameraMatrix(Matrix4* lpMatrix, f32 lfTime);
 
         void SetOverlay(s32);                                             // :127
         void ClearOverlay();                                              // :128

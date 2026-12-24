@@ -120,13 +120,9 @@ void Camera::Construct()
 //      local one-time-initialised static -- the dword_82FAAD20 & 1 guard; modelled as the
 //      static sOneMillion below.)
 //
-// Returns the validated-transform pointer the X360 forwards to ICECamera::SetCameraMatrix.
-// The asm's r3/r24 ("result") is the camera `this`, and the transform sits at this+0x00,
-// so the validated-transform pointer is &mTransform. (On a failing assert the X360 returns
-// EndAssert()'s pointer instead; that is part of the dropped gpcMessageBuffer machinery, so
-// the validated-transform pointer is returned unconditionally here -- see the file FLAG.)
+// It returns nothing: ARTIST leaves through 0x8220AC40 without setting r3.
 // ----------------------------------------------------------------------------
-rw::math::vpu::Matrix44Affine* Camera::ValidateTransformWithDebugInfo()
+void Camera::ValidateTransformWithDebugInfo() const
 {
     // 1. No NaN/Inf in any transform row.
     // ARTIST 0x8220AA38..0x8220AB04: the message is streamed (StrStream over gpcMessageBuffer): the fixed text, the
@@ -143,14 +139,10 @@ rw::math::vpu::Matrix44Affine* Camera::ValidateTransformWithDebugInfo()
     //    bound (the X360 dword_82FAAD20 & 1 cache guard).
     static const rw::math::vpu::Vector3 sOneMillion(rw::math::vpu::VecFloat(1000000.0f).mV);   // ARTIST 0x8220AB30: lfs 1e6 (0x820068C0); lvlx; vspltw
     // ARTIST 0x8220AB98..0x8220AC3C: the same streamed form, the name only; line 0x58.
-    CGS_ASSERT_STREAM_AT(rw::math::vpu::Abs(mTransform.Pos()).mV.x < sOneMillion.mV.x
-                             && rw::math::vpu::Abs(mTransform.Pos()).mV.y < sOneMillion.mV.y
-                             && rw::math::vpu::Abs(mTransform.Pos()).mV.z < sOneMillion.mV.z,
+    CGS_ASSERT_STREAM_AT(rw::math::vpu::CompAllTrue(rw::math::vpu::CompLessThan(rw::math::vpu::Abs(mTransform.Pos()), sOneMillion)).GetBool(),
                          "Camera has unreasonable position, originated from: "
                              << (mpDebugInfoBehaviour != 0 ? mpDebugInfoBehaviour->GetName() : "Camera name unknown"),
                          CGS_ARTIST_FILE, 88);
-
-    return &mTransform;
 }
 
 // BrnDirector::Camera::Camera::Camera(const Camera&) @0x821F3B88 is the compiler-generated memberwise
@@ -536,7 +528,7 @@ void Camera::ShotSelectionInfo::Clear()
 // ----------------------------------------------------------------------------
 void Camera::CopyToCgsCamera(CgsGraphics::Camera* lpOutCamera) const
 {
-    const_cast<Camera*>(this)->ValidateTransformWithDebugInfo();
+    ValidateTransformWithDebugInfo();
 
     // ⚠ LOAD-BEARING. This is the ONLY writer of m_aspectRatio on the frame camera and
     // on the shadow cascade cameras (BrnShadowMap.cpp:1396 hands us a fresh stack

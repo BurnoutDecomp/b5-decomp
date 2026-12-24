@@ -59,6 +59,42 @@ namespace BrnDirector
             {
                 return mDebugControllerInfo.mabControlJustReleased[leControl];
             }
+
+            // The analogue reads. ARTIST keeps no copy of their own: Tweaker::GetAxisValue expands them (0x8220BCAC..0x8220BDEC).
+            f32 DebugController::GetDPadYAxis() const
+            {
+                return mDebugControllerInfo.mafControlValue[E_CONTROL_UP_DPAD] - mDebugControllerInfo.mafControlValue[E_CONTROL_DOWN_DPAD];
+            }
+
+            f32 DebugController::GetDPadXAxis() const
+            {
+                return mDebugControllerInfo.mafControlValue[E_CONTROL_RIGHT_DPAD] - mDebugControllerInfo.mafControlValue[E_CONTROL_LEFT_DPAD];
+            }
+
+            f32 DebugController::GetButtonsLeftRightAxis() const
+            {
+                return mDebugControllerInfo.mafControlValue[E_CONTROL_RIGHT_BUTTON] - mDebugControllerInfo.mafControlValue[E_CONTROL_LEFT_BUTTON];
+            }
+
+            f32 DebugController::GetLowerTriggerAxis() const
+            {
+                return mDebugControllerInfo.mafControlValue[E_CONTROL_LOWER_TRIGGER_RIGHT] - mDebugControllerInfo.mafControlValue[E_CONTROL_LOWER_TRIGGER_LEFT];
+            }
+
+            f32 DebugController::GetUpperTriggerAxis() const
+            {
+                return mDebugControllerInfo.mafControlValue[E_CONTROL_UPPER_TRIGGER_RIGHT] - mDebugControllerInfo.mafControlValue[E_CONTROL_UPPER_TRIGGER_LEFT];
+            }
+
+            rw::math::vpu::Vector2 DebugController::GetLeftStick() const
+            {
+                return rw::math::vpu::Vector2(mDebugControllerInfo.mfLeftStickXAxis, mDebugControllerInfo.mfLeftStickYAxis);
+            }
+
+            rw::math::vpu::Vector2 DebugController::GetRightStick() const
+            {
+                return rw::math::vpu::Vector2(mDebugControllerInfo.mfRightStickXAxis, mDebugControllerInfo.mfRightStickYAxis);
+            }
         }
     }
 }

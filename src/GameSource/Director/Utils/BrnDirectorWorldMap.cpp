@@ -355,34 +355,35 @@ namespace BrnDirector
         u32                          luNeighbour;
         const BrnTraffic::Neighbour* lpNeighbour;
 
-        for (;;)
+        do
         {
             // fctidz: the rung index is the parameter truncated toward zero.
             luNeighbour = lpSection->FindNeighbourForRung(
                 static_cast<u32>(*lpfParameterOnSection), BrnTraffic::E_LEFT, lpHull);
-            if (luNeighbour == 0xFFFFu)
-                break;
+            if (luNeighbour != 0xFFFFu)
+            {
+                lpNeighbour = lpHull->GetNeighbour(luNeighbour);
 
-            lpNeighbour = lpHull->GetNeighbour(luNeighbour);
+                // Cross into the neighbour section (GetSection asserts luIndex < muNumSections).
+                *lpu8Section = lpNeighbour->muSection;
+                lpSection    = lpHull->GetSection(*lpu8Section);
 
-            // Cross into the neighbour section (GetSection asserts luIndex < muNumSections).
-            *lpu8Section = lpNeighbour->muSection;
-            lpSection    = lpHull->GetSection(*lpu8Section);
+                // Rung, in the neighbour's frame (two stores, matching the two stb in the asm).
+                *lpu8Rung = static_cast<u8>(*lpu8Rung - lpNeighbour->muOurStartRung);
+                *lpu8Rung = static_cast<u8>(lpNeighbour->muTheirStartRung + *lpu8Rung);
+                CGS_ASSERT_AT(*lpu8Rung <= lpSection->muNumRungs,
+                           "*lpu8Rung <= lpSection->muNumRungs", CGS_ARTIST_FILE, 500);
 
-            // Rung, in the neighbour's frame (two stores, matching the two stb in the asm).
-            *lpu8Rung = static_cast<u8>(*lpu8Rung - lpNeighbour->muOurStartRung);
-            *lpu8Rung = static_cast<u8>(lpNeighbour->muTheirStartRung + *lpu8Rung);
-            CGS_ASSERT_AT(*lpu8Rung <= lpSection->muNumRungs,
-                       "*lpu8Rung <= lpSection->muNumRungs", CGS_ARTIST_FILE, 500);
-
-            // Parameter, likewise (two stfs).
-            *lpfParameterOnSection = *lpfParameterOnSection
-                                   - static_cast<f32>(lpNeighbour->muOurStartRung);
-            *lpfParameterOnSection = static_cast<f32>(lpNeighbour->muTheirStartRung)
-                                   + *lpfParameterOnSection;
-            CGS_ASSERT_AT(*lpfParameterOnSection <= static_cast<f32>(lpSection->muNumRungs),
-                       "*lpfParameterOnSection <= (float32_t)lpSection->muNumRungs", CGS_ARTIST_FILE, 504);
+                // Parameter, likewise (two stfs).
+                *lpfParameterOnSection = *lpfParameterOnSection
+                                       - static_cast<f32>(lpNeighbour->muOurStartRung);
+                *lpfParameterOnSection = static_cast<f32>(lpNeighbour->muTheirStartRung)
+                                       + *lpfParameterOnSection;
+                CGS_ASSERT_AT(*lpfParameterOnSection <= static_cast<f32>(lpSection->muNumRungs),
+                           "*lpfParameterOnSection <= (float32_t)lpSection->muNumRungs", CGS_ARTIST_FILE, 504);
+            }
         }
+        while (luNeighbour != 0xFFFFu);
     }
 
     // BrnDirectorWorldMap.h:109 / body @0x8221D2A0.
@@ -443,8 +444,6 @@ namespace BrnDirector
         const BrnTraffic::Hull* lpHull =
             mpTrafficData.operator->()->mpapHulls[lNearest.muHullIndex];
 
-        Vector3 lResult;
-
         if (lNearest.mbValid)
         {
             Vector3 lDirection;
@@ -452,7 +451,7 @@ namespace BrnDirector
             const BrnTraffic::Section* lpSection = lpHull->GetSection(lNearest.muSection);
             f32 lfDistance;
 
-            lpSection->CalcDirectionAtParameter(lpHull->mpaRungs, VecFloat(lNearest.mfParamAlongSection),
+            lpSection->CalcDirectionAtParameter(lpHull->mpaRungs, lNearest.mfParamAlongSection,
                                                 lNearest.muRung, lDirection);
 
             lfDistance = rw::math::vpu::Dot(lDirection, lPosition - lNearest.mPosition);
@@ -464,7 +463,7 @@ namespace BrnDirector
                     lNearest.muRung              = static_cast<u8>(lNearest.muRung + 1);
                     lNearest.mfParamAlongSection = static_cast<f32>(lNearest.muRung);
 
-                    lpSection->CalcTransformAtParameter(lpHull->mpaRungs, VecFloat(lNearest.mfParamAlongSection),
+                    lpSection->CalcTransformAtParameter(lpHull->mpaRungs, lNearest.mfParamAlongSection,
                                                         lNearest.muRung, lNearest.mPosition, lDirection, lRight);
 
                     lfDistance = rw::math::vpu::Dot(lDirection, lPosition - lNearest.mPosition);
@@ -480,7 +479,7 @@ namespace BrnDirector
                     lNearest.muRung              = static_cast<u8>(lNearest.muRung - 1);
                     lNearest.mfParamAlongSection = static_cast<f32>(lNearest.muRung);
 
-                    lpSection->CalcTransformAtParameter(lpHull->mpaRungs, VecFloat(lNearest.mfParamAlongSection),
+                    lpSection->CalcTransformAtParameter(lpHull->mpaRungs, lNearest.mfParamAlongSection,
                                                         lNearest.muRung, lNearest.mPosition, lDirection, lRight);
 
                     lfDistance = rw::math::vpu::Dot(lDirection, lPosition - lNearest.mPosition);
@@ -493,17 +492,13 @@ namespace BrnDirector
                          &lNearest.mfParamAlongSection);
 
             lpSection = lpHull->GetSection(lNearest.muSection);
-            lpSection->CalcTransformAtParameter(lpHull->mpaRungs, VecFloat(lNearest.mfParamAlongSection),
+            lpSection->CalcTransformAtParameter(lpHull->mpaRungs, lNearest.mfParamAlongSection,
                                                 lNearest.muRung, lNearest.mPosition, lDirection, lRight);
 
-            lResult = lNearest.mPosition - lRight * 2.25f   /* ARTIST flt_82009A74: the drop below the lane (DWARF names no constant) */;
-        }
-        else
-        {
-            lResult = lNearest.mPosition;   // used verbatim when the rung is not valid
+            lNearest.mPosition -= lRight * 2.25f   /* 0x82009A74: the drop below the lane (DWARF names no constant) */;
         }
 
-        lOut = lResult;
+        lOut = lNearest.mPosition;   // the sampled point verbatim when the rung is not valid
         return lNearest.mbValid;
     }
 
@@ -538,7 +533,7 @@ namespace BrnDirector
             const BrnTraffic::Section* lpSection = lpHull->GetSection(lNearest.muSection);
             f32 lfDistance;
 
-            lpSection->CalcDirectionAtParameter(lpHull->mpaRungs, VecFloat(lNearest.mfParamAlongSection),
+            lpSection->CalcDirectionAtParameter(lpHull->mpaRungs, lNearest.mfParamAlongSection,
                                                 lNearest.muRung, lDirection);
 
             // vmsum3fp(dir,disp) - vmsum3fp(dir, pos - lPosition) == Dot(dir, disp + lPosition - pos).
@@ -551,7 +546,7 @@ namespace BrnDirector
                     lNearest.muRung              = static_cast<u8>(lNearest.muRung + 1);
                     lNearest.mfParamAlongSection = static_cast<f32>(lNearest.muRung);
 
-                    lpSection->CalcTransformAtParameter(lpHull->mpaRungs, VecFloat(lNearest.mfParamAlongSection),
+                    lpSection->CalcTransformAtParameter(lpHull->mpaRungs, lNearest.mfParamAlongSection,
                                                         lNearest.muRung, lNearest.mPosition, lDirection, lRight);
 
                     lfDistance = rw::math::vpu::Dot(lDirection, lDisplacement)
@@ -567,7 +562,7 @@ namespace BrnDirector
                     lNearest.muRung              = static_cast<u8>(lNearest.muRung - 1);
                     lNearest.mfParamAlongSection = static_cast<f32>(lNearest.muRung);
 
-                    lpSection->CalcTransformAtParameter(lpHull->mpaRungs, VecFloat(lNearest.mfParamAlongSection),
+                    lpSection->CalcTransformAtParameter(lpHull->mpaRungs, lNearest.mfParamAlongSection,
                                                         lNearest.muRung, lNearest.mPosition, lDirection, lRight);
 
                     lfDistance = rw::math::vpu::Dot(lDirection, lDisplacement)
@@ -581,16 +576,13 @@ namespace BrnDirector
                          &lNearest.mfParamAlongSection);
 
             lpSection = lpHull->GetSection(lNearest.muSection);
-            lpSection->CalcTransformAtParameter(lpHull->mpaRungs, VecFloat(lNearest.mfParamAlongSection),
+            lpSection->CalcTransformAtParameter(lpHull->mpaRungs, lNearest.mfParamAlongSection,
                                                 lNearest.muRung, lNearest.mPosition, lDirection, lRight);
 
-            lOut = lNearest.mPosition - lRight * 2.25f   /* ARTIST flt_82009A74: the drop below the lane (DWARF names no constant) */;
-        }
-        else
-        {
-            lOut = lNearest.mPosition;
+            lNearest.mPosition -= lRight * 2.25f   /* 0x82009A74: the drop below the lane (DWARF names no constant) */;
         }
 
+        lOut = lNearest.mPosition;
         return lNearest.mbValid;
     }
 }

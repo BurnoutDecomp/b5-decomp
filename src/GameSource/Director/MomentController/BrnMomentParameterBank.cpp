@@ -53,14 +53,6 @@
 //   the fork spelled it as an explicit `u8 mPadE[2]` member, which is not needed once the real
 //   records are used.
 //
-// FAITHFUL OMISSION (unchanged from the fork, restated so it is not mistaken for a defect):
-// the console code emits each record's `Parameters::Construct()` defaults inline and then immediately
-// overwrites EVERY field of that record with the explicit value below -- verified store-for-
-// store for all nine records. The defaults are therefore dead stores with no observable
-// effect. Calling the real Parameters::Construct() here would add two unresolved externals
-// (both are declaration-only, their own ledger functions) and change nothing, so the explicit
-// assignment is written directly, as before.
-//
 // VERIFIED 2026-08-23 (was carried as an unchecked inherited value): the two hard-stop floats
 // are READ, not guessed. The exported listing carries no read-only data, so the console
 // image was unpacked and the two read-only-data slots read directly --
@@ -88,59 +80,67 @@ CGS_STATIC_ASSERT((sizeof(MomentTumbling::Parameters) == 8),
 CGS_STATIC_ASSERT((sizeof(MomentParameterBank) == 72),
               "MomentParameterBank layout drift");
 
-// Seed all nine authored records. Store order below is the console's.
+// Seed all nine authored records: each record's defaults, then its own values (ARTIST keeps both sets of stores, 0x82209E68..0x82209F74).
 void MomentParameterBank::Construct()
 {
-    mParamsHardStopDefault.mfDuration           = 3.0f;   // +0x00
-    mParamsHardStopDefault.mfSpeedDiffThreshold = 5.0f;   // +0x04
+    mParamsHardStopDefault.Construct();   // 3.0 / 5.0
 
     // +0x08..0x0A -- final stores 1 / 0 / 1.
+    mParamsBystanderCloseTakedownOnly.Construct();
     mParamsBystanderCloseTakedownOnly.mbCloseCamera    = true;
     mParamsBystanderCloseTakedownOnly.mbCrashMoment    = false;
     mParamsBystanderCloseTakedownOnly.mbTakedownMoment = true;
 
     // +0x0B..0x0D -- final stores 0 / 1 / 0.
+    mParamsBystanderFarCrashOnly.Construct();
     mParamsBystanderFarCrashOnly.mbCloseCamera    = false;
     mParamsBystanderFarCrashOnly.mbCrashMoment    = true;
     mParamsBystanderFarCrashOnly.mbTakedownMoment = false;
 
     // +0x10 -- subtype 0, crash only.
+    mParamsTumblingTruckingSideCrashOnly.Construct();
     mParamsTumblingTruckingSideCrashOnly.meSubType =
         MomentTumbling::Parameters::E_SUBTYPE_TRUCKING_SIDE;
     mParamsTumblingTruckingSideCrashOnly.mbCrashMoment    = true;
     mParamsTumblingTruckingSideCrashOnly.mbTakedownMoment = false;
 
     // +0x18 -- subtype 0, takedown only.
+    mParamsTumblingTruckingSideTakedownOnly.Construct();
     mParamsTumblingTruckingSideTakedownOnly.meSubType =
         MomentTumbling::Parameters::E_SUBTYPE_TRUCKING_SIDE;
     mParamsTumblingTruckingSideTakedownOnly.mbCrashMoment    = false;
     mParamsTumblingTruckingSideTakedownOnly.mbTakedownMoment = true;
 
     // +0x20 -- subtype 1, crash only.
+    mParamsTumblingTruckingFrontCrashOnly.Construct();
     mParamsTumblingTruckingFrontCrashOnly.meSubType =
         MomentTumbling::Parameters::E_SUBTYPE_TRUCKING_FRONT;
     mParamsTumblingTruckingFrontCrashOnly.mbCrashMoment    = true;
     mParamsTumblingTruckingFrontCrashOnly.mbTakedownMoment = false;
 
     // +0x28 -- subtype 2, crash only.
+    mParamsTumblingFollowCrashOnly.Construct();
     mParamsTumblingFollowCrashOnly.meSubType =
         MomentTumbling::Parameters::E_SUBTYPE_FOLLOW;
     mParamsTumblingFollowCrashOnly.mbCrashMoment    = true;
     mParamsTumblingFollowCrashOnly.mbTakedownMoment = false;
 
     // +0x30 -- subtype 3, crash only.
+    mParamsTumblingLeadCrashOnly.Construct();
     mParamsTumblingLeadCrashOnly.meSubType =
         MomentTumbling::Parameters::E_SUBTYPE_LEAD;
     mParamsTumblingLeadCrashOnly.mbCrashMoment    = true;
     mParamsTumblingLeadCrashOnly.mbTakedownMoment = false;
 
     // +0x38 -- subtype 3, takedown only.
+    mParamsTumblingLeadTakedownOnly.Construct();
     mParamsTumblingLeadTakedownOnly.meSubType =
         MomentTumbling::Parameters::E_SUBTYPE_LEAD;
     mParamsTumblingLeadTakedownOnly.mbCrashMoment    = false;
     mParamsTumblingLeadTakedownOnly.mbTakedownMoment = true;
 
     // +0x40 -- subtype 4, crash only.
+    mParamsTumblingSideCrashOnly.Construct();
     mParamsTumblingSideCrashOnly.meSubType =
         MomentTumbling::Parameters::E_SUBTYPE_SIDE;
     mParamsTumblingSideCrashOnly.mbCrashMoment    = true;

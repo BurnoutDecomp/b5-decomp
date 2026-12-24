@@ -79,18 +79,21 @@ namespace
 // parameter-block seed, one store per member; mVersion (@0x00) is not written.
 void Looker::Parameters::Construct()
 {
+    // The PS3 line table's order (BrnLooker.cpp:48..:81).
+    mbInitialiseToLookingAtTarget   = true;          // stb 1     @0x5D
+    mbInitialiseToZoomedToTarget    = true;          // stb 1     @0x5E
+    mfTrackingTolerance             = 0.0f;          // stfs 0.0  @0x20
+    mfTrackingSpeed                 = 0.2f;          // stfs 0.2  @0x24
+    mfTrackingAcceleration          = 0.0099999998f; // stfs      @0x28
     mfInitialXLookOffsetRange       = 0.0f;          // stfs 0.0  @4
     mfInitialYLookOffsetRange       = 0.0f;          // stfs 0.0  @8
-    mfTargetSubjectSize             = 0.25f;         // stfs 0.25 @0xC
     mfTargetSubjectXSize            = 0.25f;         // stfs 0.25 @0x10
     mfTargetSubjectYSize            = 0.25f;         // stfs 0.25 @0x14
     mfTargetSubjectXScreenOffset    = 0.0f;          // stfs 0.0  @0x18
     mfTargetSubjectYScreenOffset    = 0.0f;          // stfs 0.0  @0x1C
-    mfTrackingTolerance             = 0.0f;          // stfs 0.0  @0x20
-    mfTrackingSpeed                 = 0.2f;          // stfs 0.2  @0x24
-    mfTrackingAcceleration          = 0.0099999998f; // stfs      @0x28
     mfMinFOVVelocity                = 120.0f;        // stfs      @0x2C
     mfMaxFOVVelocity                = 250.0f;        // stfs      @0x30
+    mfTargetSubjectSize             = 0.25f;         // stfs 0.25 @0xC
     mfDesiredPerceivedDistance      = 10.0f;         // stfs      @0x34
     mfDistanceToVelocityFactor      = 2.0f;          // stfs      @0x38
     mfToleranceForDistanceFromIdeal = 5.0f;          // stfs      @0x3C
@@ -102,11 +105,8 @@ void Looker::Parameters::Construct()
     mfStaticDOF                     = 0.42500001f;   // stfs      @0x54
     mfStaticFocalLength             = 0.14f;         // stfs      @0x58
     mbUseStaticDOF                  = false;         // stb 0     @0x5C
-    mbInitialiseToLookingAtTarget   = true;          // stb 1     @0x5D
-    mbInitialiseToZoomedToTarget    = true;          // stb 1     @0x5E
     mbUseZoom                       = false;         // stb 0     @0x5F
     meZoomType                      = E_ZOOM_PERCEIVED_DISTANCE; // stw 0 @0x60
-    // mVersion (@0x00) is left at its default-constructed value (no store in the asm).
 }
 
 // ---------------------------------------------------------------------------------------

@@ -158,7 +158,9 @@ namespace DirectorIO
         // fills that slot with `lpInputBuffer + 30944` == @0x78E0). DWARF :233 / :234. TYPED
         // 2026-09-24 (crash parity FX-BRIDGES CC-6): Camera::PlayerCrashInfo is homed
         // (SharedIO/BrnPlayerInfo.h) and its producer, BridgeWorldToDirector step 13, is live.
-        const BrnDirector::Camera::PlayerCrashInfo*        GetPlayerCrashInfo() const;
+        // Header-inline: ARTIST holds no function of this name and VehicleTracker::Update reads the record straight off the
+        // buffer, without a lock assert (0x8223B3C8 lbz 0x7904, 0x8223B3DC lfs 0x7900).
+        const BrnDirector::Camera::PlayerCrashInfo*        GetPlayerCrashInfo() const { return &mPlayerCrashInfo; }
         // DWARF :234 `void SetPlayerCrashInfo(const PlayerCrashInfo* lpObject)`. INLINED by the
         // console at its one caller, BridgeWorldToDirector @0x823E4FC4..0x823E4FE4, as a bare
         // 48-byte copy (6 x ld/std) into this + 0x78E0 -- with NO lock-bit test, unlike this

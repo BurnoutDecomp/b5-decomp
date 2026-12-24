@@ -57,12 +57,12 @@ public:
     // rest there for the whole window.
     void SetAll(const T& lValue)
     {
+        // PS3 :168 / :172 / :174; ARTIST VehicleTracker::Update 0x8223B450..0x8223B50C: the count first, the write index untouched.
+        miSize = N;
         for (int liLoop = 0; liLoop < N; ++liLoop)
         {
             maEntries[liLoop] = lValue;
         }
-        miWriteIndex = 0;
-        miSize = N;
     }
 
     // Push a new newest sample. The cursor steps back one slot (modulo N) so the new sample

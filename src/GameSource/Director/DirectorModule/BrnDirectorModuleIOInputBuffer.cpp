@@ -219,13 +219,6 @@ namespace DirectorIO
         return mRaceCarInfo;
     }
 
-    // ArbStateSharedInfo::mpPlayerCrashInfo == lpInputBuffer + 30944 (@0x78E0) -- the buffer's
-    // own mPlayerCrashInfo (DWARF :339), typed 2026-09-24 (FX-BRIDGES CC-6).
-    const BrnDirector::Camera::PlayerCrashInfo* InputBuffer::GetPlayerCrashInfo() const
-    {
-        CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading");
-        return &mPlayerCrashInfo;
-    }
 
     // @0x7AC8. Read by MainDirector::UpdateArbitrator (as Arbitrator::Update's lbPaused) and
     // by the gameplay middle of MainDirector::Update.

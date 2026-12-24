@@ -4,6 +4,7 @@
 #include "rw/math/fpu/scalar_operation.h"            // Tan / IsZero
 #include "rw/math/vpu/vector3_operation.h"           // Subtract / Normalize / IsZero
 #include "rw/math/vpu/vector2_operation.h"           // operator*= / operator- (GetSizeOnScreen, DWARF CameraUtils.cpp:110)
+#include "rw/math/vpu/matrix44_operation.h"          // TransformPoint(Vector3, Matrix44) (ProjectWorldSpacePointToScreen)
 #include "rw/math/vpu/matrix44affine_operation.h"    // Mult / TransformPoint /
                                                      //   InverseOfMatrixWithOrthonormal3x3
 #define CGS_ARTIST_CAMERAUTILS_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\director\\camera\\Utils/CameraUtils.h"
@@ -348,35 +349,24 @@ Matrix44Affine CreateLookAt(Vector3 lEyePosition, Vector3 lTargetPosition)
     CGS_ASSERT_AT(rw::math::vpu::IsValid(lEyePosition), "IsValid(lEyePosition)", CGS_ARTIST_FILE, 706);
     CGS_ASSERT_AT(rw::math::vpu::IsValid(lTargetPosition), "IsValid(lTargetPosition)", CGS_ARTIST_FILE, 707);
 
-    const Vector3 lDirection = rw::math::vpu::Subtract(lTargetPosition, lEyePosition);
+    const Vector3& lUp = rw::math::vpu::GetVector3_YAxis();   // DWARF :709
 
-    Vector3 lZaxis = Vector3(__lvx(KA_KV_AXIS_Z, 0));
-    if (!rw::math::vpu::IsZero(lDirection))
-    {
-        const Vector3 lNormalisedDirection = rw::math::vpu::Normalize(lDirection);
-        if (rw::math::vpu::IsValid(lNormalisedDirection))
-            lZaxis = lNormalisedDirection;
-    }
+    Vector3 lZaxis = lTargetPosition - lEyePosition;          // :711
+    if (rw::math::vpu::IsZero(lZaxis) || !rw::math::vpu::IsValid(lZaxis = rw::math::vpu::Normalize(lZaxis)))
+        lZaxis = rw::math::vpu::GetVector3_ZAxis();
 
-    Vector3 lXaxis = rw::math::vpu::Cross(Vector3(__lvx(KA_KV_AXIS_Y, 0)), lZaxis);
-    if (rw::math::vpu::IsZero(lXaxis))
-        lXaxis = Vector3(__lvx(KA_KV_AXIS_X, 0));
-    else
+    Vector3 lXaxis = rw::math::vpu::Cross(lUp, lZaxis);       // :730
+    if (!rw::math::vpu::IsZero(lXaxis))
         lXaxis = rw::math::vpu::Normalize(lXaxis);
-
+    else
+        lXaxis = rw::math::vpu::GetVector3_XAxis();
     CGS_ASSERT_AT(rw::math::vpu::IsValid(lXaxis), "IsValid(lXaxis)", CGS_ARTIST_FILE, 741);
 
-    const Vector3 lYaxis = rw::math::vpu::Cross(lZaxis, lXaxis);
-
+    Vector3 lYaxis = rw::math::vpu::Cross(lZaxis, lXaxis);    // :743
     CGS_ASSERT_AT(rw::math::vpu::IsValid(lYaxis), "IsValid(lYaxis)", CGS_ARTIST_FILE, 745);
     CGS_ASSERT_AT(!rw::math::vpu::IsZero(lYaxis), "!IsZero(lYaxis)", CGS_ARTIST_FILE, 746);
 
-    Matrix44Affine lLookAt;
-    lLookAt.xAxis = lXaxis;
-    lLookAt.yAxis = lYaxis;
-    lLookAt.zAxis = lZaxis;
-    lLookAt.wAxis = lEyePosition;
-    return lLookAt;
+    return Matrix44Affine(lXaxis, lYaxis, lZaxis, lEyePosition);
 }
 
 // ----------------------------------------------------------------------------------------
@@ -755,25 +745,25 @@ f32 GetSmallestDifferenceBetweenRadAngles(f32 lrFrom, f32 lrTo)
     // DWARF locals of this function: lrAngle (the assert text names it), lStrStream (the :578 stream).
     f32 lrAngle = lrTo - lrFrom;
 
-    if (lrAngle >= 6.2831855f /* 0x82001C94 */ || lrAngle <= -6.2831855f /* 0x82004980 */)
+    if (lrAngle >= (2.0f * rw::math::fpu::PI) /* 0x82001C94 */ || lrAngle <= -(2.0f * rw::math::fpu::PI) /* 0x82004980 */)
     {
         // `fctiwz` truncates toward zero, so this is the sign-preserving remainder.
-        lrAngle -= static_cast<f32>(static_cast<s32>(lrAngle * 0.15915494f /* 0x82001C90 */)) * 6.2831855f /* 0x82001C94 */;
+        lrAngle -= static_cast<f32>(static_cast<s32>(lrAngle / (2.0f * rw::math::fpu::PI) /* 1 / 2 pi: 0x82001C90 */)) * (2.0f * rw::math::fpu::PI) /* 0x82001C94 */;
     }
 
     // .cpp:578 -- streamed message, strict band (ARTIST 0x821F8A04: the lower bound is tested first).
     // Non-gating (the console's next instruction reads lrAngle regardless).
-    CGS_ASSERT_STREAM_AT(lrAngle > -6.2831855f /* 0x82004980 */ && lrAngle < 6.2831855f /* 0x82001C94 */,
+    CGS_ASSERT_STREAM_AT(lrAngle > -(2.0f * rw::math::fpu::PI) /* 0x82004980 */ && lrAngle < (2.0f * rw::math::fpu::PI) /* 0x82001C94 */,
                          "Angle: " << lrAngle << " From: " << lrFrom << " To: " << lrTo << "\n",
                          CGS_ARTIST_FILE, 578);
 
     if (lrAngle > rw::math::fpu::PI /* 0x8200174C == rw::math::PI */)
     {
-        lrAngle -= 6.2831855f /* 0x82001C94 */;
+        lrAngle -= (2.0f * rw::math::fpu::PI) /* 0x82001C94 */;
     }
     else if (lrAngle < -rw::math::fpu::PI /* 0x82004964 */)
     {
-        lrAngle += 6.2831855f /* 0x82001C94 */;
+        lrAngle += (2.0f * rw::math::fpu::PI) /* 0x82001C94 */;
     }
 
     CGS_ASSERT_AT(lrAngle <= rw::math::fpu::PI /* 0x8200174C */ && lrAngle >= -rw::math::fpu::PI /* 0x82004964 */,
@@ -1348,27 +1338,19 @@ Vector2 GetSizeOnScreen(Matrix44Affine lCameraToWorld,
 // file. Numerically tighter, never a placeholder. The two zero-area selects and the ABSENCE of
 // a guard on the divide are transcribed, not invented.
 // ----------------------------------------------------------------------------
-VecFloat GetFOVDegsToFitObjectToScreenArea(VecFloat lvDistance,
-                                           Vector2 lSizeOnScreen,
-                                           VecFloat lvTargetArea)
+VecFloat GetFOVDegsToFitObjectToScreenArea(VecFloat lFOVDegs,
+                                           Vector2 lCurrentObjectScreenSize,
+                                           VecFloat lDesiredObjectScreenArea)
 {
-    const f32 lfAreaOnScreen = lSizeOnScreen.mV.x * lSizeOnScreen.mV.y;
-    const f32 lfSizeOnScreen = (lfAreaOnScreen == 0.0f)
-                                   ? 0.0f
-                                   : std::sqrt(lfAreaOnScreen);   // the zero-area select
+    const VecFloat lCurrentAreaOnScreen = lCurrentObjectScreenSize.X() * lCurrentObjectScreenSize.Y();   // DWARF :214
+    const VecFloat lRequiredScale       =                                                                // :215
+        rw::math::vpu::SqrtFast(lDesiredObjectScreenArea) / rw::math::vpu::SqrtFast(lCurrentAreaOnScreen);
 
-    const f32 lfTargetArea = lvTargetArea;
-    const f32 lfTargetSize = (lfTargetArea == 0.0f)
-                                 ? 0.0f
-                                 : std::sqrt(lfTargetArea);     // the second such select
-
-    const f32 lfZoom = GetZoomFromFOVDegs(lvDistance);
-
-    const f32 lfDesiredFOV = GetFOVDegsFromZoom(lfZoom * (lfTargetSize / lfSizeOnScreen));
-
-    CGS_ASSERT_AT(rw::math::fpu::IsValid(lfDesiredFOV), "IsValid(lDesiredFOV)", CGS_ARTIST_FILE, 223);
-
-    return lfDesiredFOV;
+    const VecFloat lCurrentZoomFactor = GetZoomFromFOVDegs(lFOVDegs.GetFloat());   // :219
+    const VecFloat lDesiredZoomFactor = lCurrentZoomFactor * lRequiredScale;       // :220
+    const VecFloat lDesiredFOV        = GetFOVDegsFromZoom(lDesiredZoomFactor);    // :221
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(lDesiredFOV), "IsValid(lDesiredFOV)", CGS_ARTIST_FILE, 223);
+    return lDesiredFOV;
 }
 
 // ----------------------------------------------------------------------------
@@ -1390,21 +1372,19 @@ VecFloat GetFOVDegsToFitObjectToScreenArea(VecFloat lvDistance,
 //   ratio, an infinite zoom and an FOV of 0 -- which is exactly what the IsValid assert here
 //   is watching for. Callers are expected to have a visible subject.
 // ----------------------------------------------------------------------------
-VecFloat GetFOVDegsToFitObjectToScreenSize(VecFloat lvDistance,
-                                           Vector2 lSizeOnScreen,
-                                           Vector2 lTargetSize)
+VecFloat GetFOVDegsToFitObjectToScreenSize(VecFloat lFOVDegs,
+                                           Vector2 lCurrentObjectScreenSize,
+                                           Vector2 lDesiredObjectScreenSize)
 {
-    const f32 lfZoom = GetZoomFromFOVDegs(lvDistance);
+    const VecFloat lXAxisZoom   = lDesiredObjectScreenSize.X() / lCurrentObjectScreenSize.X();   // DWARF :180
+    const VecFloat lYAxisZoom   = lDesiredObjectScreenSize.Y() / lCurrentObjectScreenSize.Y();   // :181
+    const VecFloat lMinAxisZoom = rw::math::vpu::Min(lXAxisZoom, lYAxisZoom);                    // :182
 
-    const f32 lfRatioX = lTargetSize.mV.x / lSizeOnScreen.mV.x;
-    const f32 lfRatioY = lTargetSize.mV.y / lSizeOnScreen.mV.y;
-    const f32 lfRatio  = (lfRatioX < lfRatioY) ? lfRatioX : lfRatioY;   // vminfp
-
-    const f32 lfRequiredFOV = GetFOVDegsFromZoom(lfZoom * lfRatio);
-
-    CGS_ASSERT_AT(rw::math::fpu::IsValid(lfRequiredFOV), "IsValid(lRequiredFOV)", CGS_ARTIST_FILE, 191);   // .cpp:191
-
-    return lfRequiredFOV;
+    const VecFloat lCurrentZoom  = GetZoomFromFOVDegs(lFOVDegs.GetFloat());   // :186
+    const VecFloat lRequiredZoom = lCurrentZoom * lMinAxisZoom;          // :187
+    const VecFloat lRequiredFOV  = GetFOVDegsFromZoom(lRequiredZoom);    // :188
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(lRequiredFOV), "IsValid(lRequiredFOV)", CGS_ARTIST_FILE, 191);
+    return lRequiredFOV;
 }
 
 // ----------------------------------------------------------------------------
@@ -1422,25 +1402,32 @@ VecFloat GetFOVDegsToFitObjectToScreenSize(VecFloat lvDistance,
 //   0x82221F94..0x8222203C  the four-row vmaddfp cascade == Mult(offsetAim, lLookAt)
 // ----------------------------------------------------------------------------
 Matrix44Affine CreateAdjustedLookAt(Matrix44Affine lLookAt,
-                                    VecFloat lvFOV,
-                                    VecFloat lvAspect,
-                                    Vector2 lScreenOffset)
+                                    VecFloat lHorizontalFOVDegs,
+                                    VecFloat lAspectRatio,
+                                    Vector2 lScreenSpaceOffset)
 {
-    const f32 lfPlaneWidthAtUnitDepth = 2.0f * rw::math::fpu::Tan(lvFOV * KF_HALF_DEGS_TO_RADS);
+    const VecFloat lWidthToZRatio =   // DWARF :244
+        rw::math::vpu::Tan(lHorizontalFOVDegs * rw::math::fpu::DEGREES_TO_RADIANS * rw::math::vpu::GetVecFloat_Half())
+        * rw::math::vpu::GetVecFloat_Two();
+    const VecFloat lHeightToZRatio = lWidthToZRatio / lAspectRatio;   // :245
 
-    const Vector3 lOffsetTarget(lScreenOffset.mV.x * lfPlaneWidthAtUnitDepth,
-                                lScreenOffset.mV.y * (lfPlaneWidthAtUnitDepth / lvAspect.GetFloat()), 1.0f);
+    const Vector3 lProjectedPoint(lScreenSpaceOffset.X() * lWidthToZRatio,   // :248
+                                  lScreenSpaceOffset.Y() * lHeightToZRatio,
+                                  rw::math::vpu::GetVecFloat_One());
+    const Matrix44Affine lAdjustment = CreateLookAt(rw::math::vpu::GetVector3_Zero(), lProjectedPoint);   // :249
 
-    const Vector3 lOrigin(0.0f, 0.0f, 0.0f);
-
-    return rw::math::vpu::Mult(CreateLookAt(lOrigin, lOffsetTarget), lLookAt);
+    return rw::math::vpu::Mult(lAdjustment, lLookAt);
 }
 
 // ARTIST 822171B0 / 82217270. Near-opposite vectors use the console's
 // spherical quadratic curve through a perpendicular direction.
-Vector3 FindNonParallelNormalisedVectorTo(Vector3 lVector)
+Vector3 FindNonParallelNormalisedVectorTo(Vector3 lV)
 {
-    return std::fabs(lVector.mV.y) > std::fabs(lVector.mV.x) ? Vector3(1.0f,0.0f,0.0f) : Vector3(0.0f,1.0f,0.0f);
+    const VecFloat lDotX = lV.X();   // DWARF CameraUtils.h:614
+    const VecFloat lDotY = lV.Y();   // :615
+    if (rw::math::fpu::Abs(lDotX) < rw::math::fpu::Abs(lDotY))   // the call list names fpu::Abs<VecFloat>
+        return rw::math::vpu::GetVector3_XAxis();   // 0x82181500
+    return rw::math::vpu::GetVector3_YAxis();       // 0x82181510
 }
 
 namespace {
@@ -1678,17 +1665,14 @@ void ApplyPitchAboutPointRads(Matrix44Affine& lTransformInOut, Vector3 lCentreOf
 // ----------------------------------------------------------------------------------------
 bool ResolveLineTestNearestUsingNormalStrict(LineTestNearestPostBox& lPostBox, Vector3& lPosition, f32 lfMinDistance)
 {
-    bool lbHasResolvedAnything = false;                                                  // li r27, 0
-
+    bool lbHasResolvedAnything = false;   // DWARF :944
     if (lPostBox.GetPackage().mbIntersection)
     {
-        const Vector3 lIntersectionToPosition = LaneSub(lPosition, lPostBox.GetPackage().mPosition);
-        const f32 lfLength = Dot3OneRounding(lPostBox.GetPackage().mNormal, lIntersectionToPosition);
+        const Vector3 lIntersectionToPosition = lPosition - lPostBox.GetPackage().mPosition;                   // :949
+        const f32     lfLength = rw::math::vpu::Dot(lPostBox.GetPackage().mNormal, lIntersectionToPosition);   // :948
         if (lfLength < lfMinDistance)
         {
-            lPosition = LaneMadd(lPostBox.GetPackage().mNormal,
-                                 LaneVector(lfMinDistance, lfMinDistance, lfMinDistance, lfMinDistance),
-                                 lPostBox.GetPackage().mPosition);
+            lPosition = lPostBox.GetPackage().mPosition + lPostBox.GetPackage().mNormal * lfMinDistance;
             lbHasResolvedAnything = true;
         }
     }
@@ -1721,62 +1705,34 @@ bool ResolveLineTestNearestUsingNormalStrict(LineTestNearestPostBox& lPostBox, V
 // FLAG (estimate model, rule 5): vrefp is the correctly rounded 1 / x (the tree's convention). FLAG (rule 6): the VMX
 // Native VMX operations retain their hardware denormal behavior.
 // ----------------------------------------------------------------------------------------
-bool ResolveLineTestNearestUsingDisplacementAndVector(LineTestNearestPostBox& lPostBox, Vector3 lTestPoint,
-                                                      Vector3& lPosition, Vector3 lVector, VecFloat lvMinDistance)
+bool ResolveLineTestNearestUsingDisplacementAndVector(LineTestNearestPostBox& lPostBox, Vector3 lPositionToTest,
+                                                      Vector3& lPositionToModify, Vector3 lResolveVector, VecFloat lMinDistance)
 {
-    const Vector3 lvMin(lvMinDistance.mV);
-
-    if (!lPostBox.GetPackage().mbIntersection)                                                   // #1
-        return false;
-
-    const Vector3 lHit    = lPostBox.GetPackage().mPosition;                                     // #2
-    const Vector3 lNormal = lPostBox.GetPackage().mNormal;                                       // #3
-    const Vector3 lHitToTest = LaneSub(lTestPoint, lHit);
-    const f32 lfDistance = Dot3OneRounding(lNormal, lHitToTest);
-
-    if (!(std::fabs(lfDistance) > rw::math::fpu::EPSILON))
+    bool lbHasResolvedAnything = false;   // DWARF :1085
+    if (lPostBox.GetPackage().mbIntersection)
     {
-        lPosition = LaneMadd(lPostBox.GetPackage().mNormal, lvMin, lPosition);                   // #4
-        return true;
+        const Vector3  lIntersectionToPosition = lPositionToTest - lPostBox.GetPackage().mPosition;                          // :1089
+        const VecFloat lIntersectionDepth = rw::math::vpu::Dot(lPostBox.GetPackage().mNormal, lIntersectionToPosition);      // :1090
+        if (rw::math::vpu::IsZero(lIntersectionDepth))
+        {
+            lPositionToModify = lPositionToModify + lPostBox.GetPackage().mNormal * lMinDistance;
+            lbHasResolvedAnything = true;
+        }
+        else if (lIntersectionDepth < lMinDistance)
+        {
+            const VecFloat lLengthAlongNormal = rw::math::vpu::Dot(lResolveVector, lPostBox.GetPackage().mNormal);                    // :1099
+            const Vector3  lFallbackResolution =                                                                                      // :1100
+                lIntersectionToPosition * ((lMinDistance - lIntersectionDepth) / lIntersectionDepth);
+            const Vector3  lPreferredResolution = lResolveVector * ((lMinDistance - lIntersectionDepth) / lLengthAlongNormal);        // :1101
+            if (!rw::math::vpu::IsZero(lLengthAlongNormal) && lLengthAlongNormal > rw::math::vpu::GetVecFloat_Zero()
+                && rw::math::vpu::MagnitudeSquared(lPreferredResolution) < rw::math::vpu::MagnitudeSquared(lResolveVector))
+                lPositionToModify = lPositionToModify + lPreferredResolution;
+            else
+                lPositionToModify = lPositionToModify + lFallbackResolution;
+            lbHasResolvedAnything = true;
+        }
     }
-
-    if (!(lvMin.mV.x > lfDistance && lvMin.mV.y > lfDistance && lvMin.mV.z > lfDistance && lvMin.mV.w > lfDistance))
-        return false;
-
-    const f32 lfNormalDotVector = Dot3OneRounding(lVector, lPostBox.GetPackage().mNormal);       // #5
-
-    // ARTIST 0x8220D030..D098: hardware reciprocal estimate and two VMX refinements.
-    __vector4 lvDistance = XMVectorReplicate(lfDistance);
-    __vector4 lvDot = XMVectorReplicate(lfNormalDotVector);
-    __vector4 lvInverseDistance = __vrefp(lvDistance);
-    __vector4 lvInverseDot = __vrefp(lvDot);
-    const __vector4 lvOne = XMVectorReplicate(1.0f);
-    for (s32 li = 0; li < 2; ++li)
-    {
-        lvInverseDistance = __vmaddfp(lvInverseDistance,
-            __vnmsubfp(lvInverseDistance, lvDistance, lvOne), lvInverseDistance);
-        lvInverseDot = __vmaddfp(lvInverseDot,
-            __vnmsubfp(lvInverseDot, lvDot, lvOne), lvInverseDot);
-    }
-    const f32 lfInverseDistance = lvInverseDistance.x;
-    const f32 lfInverseDot = lvInverseDot.x;
-
-    const Vector3 lvShortfall   = LaneSub(lvMin, LaneVector(lfDistance, lfDistance, lfDistance, lfDistance));
-    const Vector3 lvTestScale   = LaneMul(LaneVector(lfInverseDistance, lfInverseDistance, lfInverseDistance,
-                                                     lfInverseDistance), lvShortfall);
-    const Vector3 lvVectorScale = LaneMul(LaneVector(lfInverseDot, lfInverseDot, lfInverseDot, lfInverseDot),
-                                          lvShortfall);
-    const Vector3 lAlongTest    = LaneMul(lHitToTest, lvTestScale);
-    const Vector3 lAlongVector  = LaneMul(lVector, lvVectorScale);
-
-    if (std::fabs(lfNormalDotVector) > rw::math::fpu::EPSILON && lfNormalDotVector > 0.0f
-        && Dot3OneRounding(lVector, lVector) > Dot3OneRounding(lAlongVector, lAlongVector))
-    {
-        lPosition = LaneAdd(lPosition, lAlongVector);
-        return true;
-    }
-    lPosition = LaneAdd(lPosition, lAlongTest);
-    return true;
+    return lbHasResolvedAnything;
 }
 
 // ============================================================================
@@ -1812,22 +1768,16 @@ bool TargetWillExceedRangeInXSecs(Vector3 lPosition, Vector3 lTarget, Vector3 lT
 bool BrnDirector::Camera::Utils::ProjectWorldSpacePointToScreen(
     const Matrix44& lViewProjMatrix, Vector3 lWorldSpacePosition, Vector2& lv2OutScreenSpacePosition)
 {
-    const ::Vector4& lx = lViewProjMatrix.xAxis;
-    const ::Vector4& ly = lViewProjMatrix.yAxis;
-    const ::Vector4& lz = lViewProjMatrix.zAxis;
-    const ::Vector4& lw = lViewProjMatrix.wAxis;
-    __vector4 lvProjected = __vmaddfp(__vspltw(lWorldSpacePosition.mV, 0), lx.mV, lw.mV);
-    lvProjected = __vmaddfp(__vspltw(lWorldSpacePosition.mV, 1), ly.mV, lvProjected);
-    lvProjected = __vmaddfp(__vspltw(lWorldSpacePosition.mV, 2), lz.mV, lvProjected);
-    if (!(lvProjected.w > 0.01f))
-        return false;
-    const f32 lfInvZ = 1.0f / lvProjected.w;
-    const __vector4 lvInverse = XMVectorReplicate(lfInvZ);
-    const __vector4 lvX = __vmulfp(__vspltw(lvProjected, 0), lvInverse);
-    const __vector4 lvY = __vmulfp(__vspltw(lvProjected, 1), lvInverse);
-    __vector4 lvOut = __vrlimi(lv2OutScreenSpacePosition.mV, lvX, 8, 0);
-    lv2OutScreenSpacePosition.mV = __vrlimi(lvOut, lvY, 4, 0);
-    return true;
+    // DWARF :300. The transformed point's register is kept whole: its w lane is the clip-space depth.
+    const rw::math::vpu::Vector4 lProjectedPoint(rw::math::vpu::TransformPoint(lWorldSpacePosition, lViewProjMatrix).mV);
+    if (lProjectedPoint.W() > 0.01f)
+    {
+        f32 lfInvZ = 1.0f / lProjectedPoint.W();   // :304
+        lv2OutScreenSpacePosition.X() = lProjectedPoint.X() * lfInvZ;
+        lv2OutScreenSpacePosition.Y() = lProjectedPoint.Y() * lfInvZ;
+        return true;
+    }
+    return false;
 }
 
 #undef CGS_ARTIST_FILE

@@ -184,6 +184,10 @@ struct IceMovie
     bool              mbPlayFlash;        // +0x24  fire the "2dFlash" hook on start
 };
 
+// BrnICEMoviePlayer.cpp:41 (DWARF `extern const ID MakeCGSId(...)`): the resource id of a group's numbered take. ARTIST's
+// MomentPlayerStunt::Update expands it (0x82272AB0..0x82272B00, the assert at BrnICEMoviePlayer.cpp line 65).
+const CgsResource::ID MakeCGSId(IceMovie::EIceGroup leGroup, u32 luTakeIndex);
+
 // ----------------------------------------------------------------------------
 // ICEMoviePlaylist -- a fixed-capacity (20) ordered list of movies. Storage is a pool
 // of IceMovie plus an order array of pool indices; the live count is the order array's
