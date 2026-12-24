@@ -335,7 +335,6 @@ static s32 _LobbyApiXenonSnoopRoomRequest(LobbyApiXenonRefT* pXenon,
     }
 
     char strModifiedRequest[256];
-    const char* pWireRequest = pRequest;
     if (TagFieldFind(pRequest, "CAT") == NULL)
     {
         TagFieldDupl(strModifiedRequest, sizeof(strModifiedRequest), pRequest);
@@ -350,10 +349,10 @@ static s32 _LobbyApiXenonSnoopRoomRequest(LobbyApiXenonRefT* pXenon,
                               "CAT", strQualifiedName);
             TagFieldSetString(strModifiedRequest, sizeof(strModifiedRequest),
                               "NAME", pSeparator + 1);
-            pWireRequest = strModifiedRequest;
+            pRequest = strModifiedRequest;
         }
     }
-    return _LobbyApiXenonQueueFilter(pXenon, 0x726f6f6d, pWireRequest,
+    return _LobbyApiXenonQueueFilter(pXenon, 0x726f6f6d, pRequest,
                                      "NAME", 2, iCallbackID); // room
 }
 

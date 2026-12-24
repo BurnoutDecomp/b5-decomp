@@ -32,31 +32,6 @@
 namespace RealmcIface
 {
 
-namespace
-{
-
-void PostEmptyResponse(RealmcCore::MessageQueue* pQueue,
-                       RealmcCore::Message* pMessage)
-{
-    RealmcCore::MessagePtr lMessage(pMessage);
-    // The native queue takes a non-const reference but copies the holder into
-    // its node and does not modify it (PostResponse @0x82C46C98).
-    RealmcCore::ResponsePtr& lrEmptyResponse = const_cast<RealmcCore::ResponsePtr&>(
-        RealmcCore::ResponsePtr::EMPTY_RESPONSE());
-    pQueue->PostResponse(lMessage, lrEmptyResponse);
-}
-
-void PostResponse(RealmcCore::MessageQueue* pQueue,
-                  RealmcCore::Message* pMessage,
-                  RealmcCore::Response* pResponse)
-{
-    RealmcCore::MessagePtr lMessage(pMessage);
-    RealmcCore::ResponsePtr lResponse(pResponse);
-    pQueue->PostResponse(lMessage, lResponse);
-}
-
-} // namespace
-
 // ---------------------------------------------------------------------------
 // GameCallbackProcessor::GameCallbackProcessor @ 0x82B54968
 //
@@ -113,7 +88,8 @@ void GameCallbackProcessor::ProcessMessage(RealmcCore::Response* pResponse)
 void GameCallbackProcessor::ProcessMessage(MessageSetActiveCardDone* pMessage)
 {
     mpGameInterface->SetActiveCardDone(pMessage->GetField08(), pMessage->GetField0C());
-    PostEmptyResponse(mpQueue, pMessage);
+    RealmcCore::MessagePtr lMessage(pMessage);
+    mpQueue->PostResponse(lMessage, const_cast<RealmcCore::ResponsePtr&>(RealmcCore::ResponsePtr::EMPTY_RESPONSE()));
 }
 
 // ARTIST slot +0x08 points at the shared no-op body 0x82AD5078.
@@ -138,14 +114,16 @@ void GameCallbackProcessor::ProcessMessage(MessageCheckLoadedData* pMessage)
     RealmcCore::Response* const lpResponse = lpMemory
         ? new (lpMemory) RealmcCore::Response(lbLoadedDataIsValid)
         : 0;
-    PostResponse(mpQueue, pMessage, lpResponse);
+    RealmcCore::MessagePtr lMessage(pMessage);
+    mpQueue->PostResponse(lMessage, RealmcCore::ResponsePtr(lpResponse));
 }
 
 // ARTIST slot +0x14, handler @0x82B548E0.
 void GameCallbackProcessor::ProcessMessage(MessageClearEntriesPayload* pMessage)
 {
     mpGameInterface->ClearEntries();
-    PostEmptyResponse(mpQueue, &pMessage->mHeader);
+    RealmcCore::MessagePtr lMessage(&pMessage->mHeader);
+    mpQueue->PostResponse(lMessage, const_cast<RealmcCore::ResponsePtr&>(RealmcCore::ResponsePtr::EMPTY_RESPONSE()));
 }
 
 // ARTIST slot +0x18, handler @0x82B54860.
@@ -155,7 +133,8 @@ void GameCallbackProcessor::ProcessMessage(MessageSetAutosaveDone* pMessage)
         static_cast<s32>(pMessage->GetField08()),
         static_cast<s32>(pMessage->GetField0C()),
         static_cast<s32>(pMessage->GetField10()));
-    PostEmptyResponse(mpQueue, pMessage);
+    RealmcCore::MessagePtr lMessage(pMessage);
+    mpQueue->PostResponse(lMessage, const_cast<RealmcCore::ResponsePtr&>(RealmcCore::ResponsePtr::EMPTY_RESPONSE()));
 }
 
 // ARTIST slot +0x1C points at the shared no-op body 0x82AD5078.
@@ -169,7 +148,8 @@ void GameCallbackProcessor::ProcessMessage(MessageCallback3CPayload* pMessage)
     mpGameInterface->Callback3C(pMessage->maArguments[0],
                                 pMessage->maArguments[1],
                                 pMessage->maArguments + 2);
-    PostEmptyResponse(mpQueue, &pMessage->mHeader);
+    RealmcCore::MessagePtr lMessage(&pMessage->mHeader);
+    mpQueue->PostResponse(lMessage, const_cast<RealmcCore::ResponsePtr&>(RealmcCore::ResponsePtr::EMPTY_RESPONSE()));
 }
 
 // ARTIST slot +0x24, handler @0x82B54648. It forwards the address of +0x08,
@@ -177,14 +157,16 @@ void GameCallbackProcessor::ProcessMessage(MessageCallback3CPayload* pMessage)
 void GameCallbackProcessor::ProcessMessage(MessageFoundEntryPayload* pMessage)
 {
     mpGameInterface->FoundEntry(pMessage->maPayload08);
-    PostEmptyResponse(mpQueue, &pMessage->mHeader);
+    RealmcCore::MessagePtr lMessage(&pMessage->mHeader);
+    mpQueue->PostResponse(lMessage, const_cast<RealmcCore::ResponsePtr&>(RealmcCore::ResponsePtr::EMPTY_RESPONSE()));
 }
 
 // ARTIST slot +0x28, handler @0x82B545D0.
 void GameCallbackProcessor::ProcessMessage(MessageFindEntriesDonePayload* pMessage)
 {
     mpGameInterface->FindEntriesDone(pMessage->muField08, pMessage->muField0C);
-    PostEmptyResponse(mpQueue, &pMessage->mHeader);
+    RealmcCore::MessagePtr lMessage(&pMessage->mHeader);
+    mpQueue->PostResponse(lMessage, const_cast<RealmcCore::ResponsePtr&>(RealmcCore::ResponsePtr::EMPTY_RESPONSE()));
 }
 
 // ARTIST slot +0x2C points at the shared no-op body 0x82AD5078.
@@ -197,7 +179,8 @@ void GameCallbackProcessor::ProcessMessage(MessageLoadDone* pMessage)
 {
     mpGameInterface->LoadDone(pMessage->GetId(), pMessage->GetField24(),
                               pMessage->GetField1C(), pMessage->GetField20());
-    PostEmptyResponse(mpQueue, pMessage);
+    RealmcCore::MessagePtr lMessage(pMessage);
+    mpQueue->PostResponse(lMessage, const_cast<RealmcCore::ResponsePtr&>(RealmcCore::ResponsePtr::EMPTY_RESPONSE()));
 }
 
 // ARTIST slot +0x34, handler @0x82B54B60.
@@ -205,45 +188,44 @@ void GameCallbackProcessor::ProcessMessage(MessageSaveDone* pMessage)
 {
     mpGameInterface->SaveDone(pMessage->GetId(), pMessage->GetField1C(),
                               pMessage->GetText());
-    PostEmptyResponse(mpQueue, pMessage);
+    RealmcCore::MessagePtr lMessage(pMessage);
+    mpQueue->PostResponse(lMessage, const_cast<RealmcCore::ResponsePtr&>(RealmcCore::ResponsePtr::EMPTY_RESPONSE()));
 }
 
 // ARTIST slot +0x38, handler @0x82B54AC0.
 void GameCallbackProcessor::ProcessMessage(MessageSaveCheckDonePayload* pMessage)
 {
-    const s32* lpValues = 0;
-    s32 liValueCount = 0;
-    if (pMessage->mpValuesBegin != pMessage->mpValuesEnd)
-    {
-        lpValues = pMessage->mpValuesBegin;
-        liValueCount = static_cast<s32>(pMessage->mpValuesEnd - pMessage->mpValuesBegin);
-    }
-
+    // ARTIST 0x82B54AE0..0x82B54B00: a null pointer for an empty range, the count computed either way.
     mpGameInterface->SaveCheckDone(
-        pMessage->muField08, pMessage->muField0C, pMessage->muField20,
-        pMessage->muField24, lpValues, liValueCount);
-    PostEmptyResponse(mpQueue, &pMessage->mHeader);
+        pMessage->muField08, pMessage->muField0C, pMessage->muField20, pMessage->muField24,
+        pMessage->mpValuesBegin != pMessage->mpValuesEnd ? pMessage->mpValuesBegin : 0,
+        static_cast<s32>(pMessage->mpValuesEnd - pMessage->mpValuesBegin));
+    RealmcCore::MessagePtr lMessage(&pMessage->mHeader);
+    mpQueue->PostResponse(lMessage, const_cast<RealmcCore::ResponsePtr&>(RealmcCore::ResponsePtr::EMPTY_RESPONSE()));
 }
 
 // ARTIST slot +0x3C, handler @0x82B544D8.
 void GameCallbackProcessor::ProcessMessage(MessageBootupDone* pMessage)
 {
     mpGameInterface->BootupCheckDone(pMessage->GetResult());
-    PostEmptyResponse(mpQueue, pMessage);
+    RealmcCore::MessagePtr lMessage(pMessage);
+    mpQueue->PostResponse(lMessage, const_cast<RealmcCore::ResponsePtr&>(RealmcCore::ResponsePtr::EMPTY_RESPONSE()));
 }
 
 // ARTIST slot +0x40, handler @0x82B54460.
 void GameCallbackProcessor::ProcessMessage(MessageShowAutosaveIcon* pMessage)
 {
     mpGameInterface->ShowAutosaveIcon(pMessage->IsVisible());
-    PostEmptyResponse(mpQueue, pMessage);
+    RealmcCore::MessagePtr lMessage(pMessage);
+    mpQueue->PostResponse(lMessage, const_cast<RealmcCore::ResponsePtr&>(RealmcCore::ResponsePtr::EMPTY_RESPONSE()));
 }
 
 // ARTIST slot +0x44, handler @0x82B543F0.
 void GameCallbackProcessor::ProcessMessage(RealmcCore::MessageClear* pMessage)
 {
     mpGameInterface->ClearMessage();
-    PostEmptyResponse(mpQueue, pMessage);
+    RealmcCore::MessagePtr lMessage(pMessage);
+    mpQueue->PostResponse(lMessage, const_cast<RealmcCore::ResponsePtr&>(RealmcCore::ResponsePtr::EMPTY_RESPONSE()));
 }
 
 // ARTIST slot +0x48, handler @0x82B54A08. Keep the prompt alive while the game
@@ -252,15 +234,16 @@ void GameCallbackProcessor::ProcessMessage(RealmcCore::MessageTrc* pMessage)
 {
     maMessage = RealmcCore::MessagePtr(pMessage);
 
-    const RealmcCore::Trc& lrTrc = pMessage->GetTrc();
-    const u32 luOptionCount = static_cast<u32>(lrTrc.GetNumOptions());
+    // ARTIST 0x82B54A40..0x82B54A6C loads the four option texts one by one and reads the count again after the call.
     const char* laOptions[4];
-    for (int i = 0; i < 4; ++i)
-        laOptions[i] = reinterpret_cast<const char*>(lrTrc.GetOptionText(i));
+    laOptions[0] = reinterpret_cast<const char*>(pMessage->GetTrc().GetOptionText(0));
+    laOptions[1] = reinterpret_cast<const char*>(pMessage->GetTrc().GetOptionText(1));
+    laOptions[2] = reinterpret_cast<const char*>(pMessage->GetTrc().GetOptionText(2));
+    laOptions[3] = reinterpret_cast<const char*>(pMessage->GetTrc().GetOptionText(3));
 
-    mpGameInterface->ShowMessage(
-        reinterpret_cast<const char*>(lrTrc.GetMessageText()), luOptionCount, laOptions);
-    if (luOptionCount == 0)
+    mpGameInterface->ShowMessage(reinterpret_cast<const char*>(pMessage->GetTrc().GetMessageText()),
+                                 static_cast<u32>(pMessage->GetTrc().GetNumOptions()), laOptions);
+    if (static_cast<u32>(pMessage->GetTrc().GetNumOptions()) == 0)
         RealmcCore::ResponsePtr::EMPTY_RESPONSE().Apply(this);
 }
 

@@ -50,7 +50,7 @@ static u16 _LobbyLocalizePickCurrency(s32 iCountry, s32* pResult)
 }
 
 // ARTIST 0x82B351C0, called by LobbyLocalizeCreate.
-static void _LobbyLocalizeSetLocale(LobbyLocalizeT* pLocalize, u32 uLocality, s32 iCurrency)
+static void _LobbyLocalizeSetup(LobbyLocalizeT* pLocalize, u32 uLocality, s32 iCurrency)
 {
     if (!uLocality) uLocality = 0x656e5553; // enUS
     pLocalize->iCountry = static_cast<s16>(uLocality);
@@ -76,7 +76,7 @@ extern "C" LobbyLocalizeT* LobbyLocalizeCreate(u32 uLocality, s32 iCurrency)
     {
         std::memset(pLocalize, 0, sizeof(LobbyLocalizeT));
         pLocalize->iMemGroup = iMemGroup;
-        _LobbyLocalizeSetLocale(pLocalize, uLocality, iCurrency);
+        _LobbyLocalizeSetup(pLocalize, uLocality, iCurrency);
     }
     return pLocalize;
 }

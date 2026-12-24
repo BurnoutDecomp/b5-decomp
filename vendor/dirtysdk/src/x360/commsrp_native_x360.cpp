@@ -19,11 +19,12 @@ struct CommSRPRef
     s32 sendStride, sendSize, sendHead, sendTail;
     u8* sendBuffer;
     u32 lastSend, lastRecv, sendUnreliable, recvUnreliable, sendReliable;
-    s32 recvReliable;
+    u32 recvReliable;
     u8 protocol[272];
     NetCritT crit;
-    s32 callbackDepth;
-    u32 callbackFlags;
+    // DWARF commsrp.h: `callback` is volatile int32_t, `gotevent` int32_t; ARTIST reloads the depth it has just tested (0x82B3D498).
+    volatile s32 callbackDepth;
+    s32 callbackFlags;
     void (*callback)(CommRef*, s32);
 };
 struct CommSRPPacket { u32 tick; s32 length; u8 code; };
@@ -84,17 +85,24 @@ static void _CommSRPSetAddrInfo(CommSRPRef* ref, const sockaddr* address)
     NetPrintfCode("commsrp: peer=0x%08x:%d, host=0x%08x:%d\n", ref->common.peerip,
         ref->common.peerport, ref->common.hostip, ref->common.hostport);
 }
-// ARTIST 82B3CE78, setup retransmission.
-static void CommSRPProcessSetup(CommSRPRef* ref)
+// DWARF commsrp.c:401; ARTIST has it inlined at each control packet.
+static void _CommSRPSendCtrl(CommSRPRef* ref, u8 code)
 {
-    const u8* bytes = reinterpret_cast<const u8*>(&ref->peer);
-    if (!(bytes[4] | bytes[5] | bytes[6] | bytes[7]) || !(bytes[2] | bytes[3])) return;
-    if (NetTick() - ref->lastSend < 1000) return;
-    CommSRPPacket packet; packet.length = 0;
-    if (ref->state == 1) packet.code = 16;
-    else if (ref->state == 2) packet.code = 17;
-    else return;
+    CommSRPPacket packet;
+    packet.length = 0;
+    packet.code = code;
     CommSRPSendImmediate(ref, &packet);
+}
+// ARTIST 82B3CE78, setup retransmission.
+static void _CommSRPProcessInitRequest(CommSRPRef* ref)
+{
+    const u8* bytes = reinterpret_cast<const u8*>(ref->peer.sa_data);
+    if (((((((bytes[2] << 8) | bytes[3]) << 8) | bytes[4]) << 8) | bytes[5]) && ((bytes[0] << 8) | bytes[1]) &&
+        NetTick() - ref->lastSend >= 1000)
+    {
+        if (ref->state == 1) _CommSRPSendCtrl(ref, 16);
+        else if (ref->state == 2) _CommSRPSendCtrl(ref, 17);
+    }
 }
 // ARTIST 82B3CF38, connection control packets.
 static void _CommSRPProcessCtrl(CommSRPRef* ref, CommSRPPacket* packet, const sockaddr* from)
@@ -104,7 +112,7 @@ static void _CommSRPProcessCtrl(CommSRPRef* ref, CommSRPPacket* packet, const so
     {
     case 16:
         if (ref->state == 2) { memcpy(&ref->peer, from, 16); _CommSRPSetAddrInfo(ref, from); ref->state = 3; }
-        { CommSRPPacket reply; reply.length = 0; reply.code = 18; CommSRPSendImmediate(ref, &reply); }
+        _CommSRPSendCtrl(ref, 18);
         break;
     case 17: if (ref->state == 1) memcpy(&ref->peer, from, 16); break;
     case 18: if (ref->state == 1) { _CommSRPSetAddrInfo(ref, from); ref->state = 3; } break;
@@ -114,90 +122,95 @@ static void _CommSRPProcessCtrl(CommSRPRef* ref, CommSRPPacket* packet, const so
     }
 }
 // ARTIST 82B3D048, input-ring admission and sequence checking.
-static s32 CommSRPProcessData(CommSRPRef* ref, CommSRPPacket* packet)
+static s32 _CommSRPProcessData(CommSRPRef* ref, CommSRPPacket* packet)
 {
-    const u32 code = packet->code;
-    if (code >= 64 && code < 128)
+    if (packet->code >= 64 && packet->code < 128)
     {
-        const s32 remaining = (ref->recvSize - ((ref->recvSize - ref->recvTail + ref->recvHead) % ref->recvSize)) / ref->recvStride;
-        if (remaining <= ref->recvLimit) return -1;
-        ref->recvUnreliable = code - 64;
+        const s32 queuepos = (ref->recvSize - ref->recvTail + ref->recvHead) % ref->recvSize;
+        const s32 pktsfree = (ref->recvSize - queuepos) / ref->recvStride;
+        if (pktsfree <= ref->recvLimit) return -1;
+        ref->recvUnreliable = packet->code - 64;
     }
     else
     {
         if ((ref->recvHead + ref->recvStride) % ref->recvSize == ref->recvTail)
         { NetPrintfCode("_CommSRPProcessData: Reliable packet discarded due to input buffer overrun\n"); return -1; }
-        const s32 sequence = code - 128;
-        if (sequence != ((ref->recvReliable + 1) & 63)) return ref->recvReliable == sequence;
-        ref->recvReliable = sequence;
+        const u32 uPacketId = packet->code - 128;
+        if (uPacketId == ((ref->recvReliable + 1) & 63)) ref->recvReliable = uPacketId;
+        else return uPacketId == ref->recvReliable;
     }
-    CommSRPPacket* dest = reinterpret_cast<CommSRPPacket*>(ref->recvBuffer + ref->recvHead);
-    memcpy(dest, packet, ref->recvStride);
+    CommSRPPacket* buffer = reinterpret_cast<CommSRPPacket*>(ref->recvBuffer + ref->recvHead);
+    memcpy(buffer, packet, ref->recvStride);
     ++ref->callbackDepth;
     ref->recvHead = (ref->recvHead + ref->recvStride) % ref->recvSize;
     ref->callbackFlags |= 1;
-    if (ref->common.RecvCallback) ref->common.RecvCallback(&ref->common, &dest->code + 1, dest->length, dest->tick);
+    if (ref->common.RecvCallback) ref->common.RecvCallback(&ref->common, &buffer->code + 1, buffer->length, buffer->tick);
     --ref->callbackDepth;
     return 1;
 }
 
-// ARTIST 82B3D208: drain input, acknowledge reliable data and release sent packets.
-static void CommSRPProcessRecvQueue(CommSRPRef* ref)
+// DWARF commsrp.c:470; ARTIST has it inlined in the receive loop (0x82B3D2C8..0x82B3D314).
+static void _CommSRPProcessACK(CommSRPRef* ref, CommSRPPacket* packet)
 {
-    s32 processed = 0;
-    while (ref->state >= 1 && ref->state <= 3 && processed >= 0)
+    CommSRPPacket* refpkt = reinterpret_cast<CommSRPPacket*>(ref->sendBuffer + ref->sendTail);
+    const u32 ackseqnid = packet->code - 192;
+    const u32 refseqnid = refpkt->code - 128;
+    if (ackseqnid == refseqnid) ref->sendTail = (ref->sendTail + ref->sendStride) % ref->sendSize;
+}
+
+// ARTIST 82B3D208: drain input, acknowledge reliable data and release sent packets.
+static void _CommSRPProcessRecvQueue(CommSRPRef* ref)
+{
+    s32 iResult = 0;
+    while (ref->state >= 1 && ref->state <= 3 && iResult >= 0)
     {
         CommSRPPacket* packet = reinterpret_cast<CommSRPPacket*>(ref->recvBuffer + ref->recvHead);
-        sockaddr from; s32 fromLength = 16;
-        s32 length = SocketRecvfrom(ref->socket, reinterpret_cast<char*>(&packet->code), ref->recvStride, 0, &from, &fromLength);
-        if (length <= 0)
+        sockaddr sin; s32 sinlen = 16;
+        s32 len = SocketRecvfrom(ref->socket, reinterpret_cast<char*>(&packet->code), ref->recvStride, 0, &sin, &sinlen);
+        if (len <= 0)
         {
-            if (length < 0) { NetPrintfCode("_CommSRPProcessRecvQueue: Error %d - closing connection\n", length); ref->state = 4; }
+            if (len < 0) { NetPrintfCode("_CommSRPProcessRecvQueue: Error %d - closing connection\n", len); ref->state = 4; }
             break;
         }
-        packet->length = length;
-        const u8* bytes = reinterpret_cast<const u8*>(&from);
+        packet->length = len;
+        const u8* bytes = reinterpret_cast<const u8*>(&sin);
         packet->tick = (u32(bytes[8]) << 24) | (u32(bytes[9]) << 16) | (u32(bytes[10]) << 8) | bytes[11];
-        const u8 code = packet->code;
-        if (code >= 16 && code <= 63) _CommSRPProcessCtrl(ref, packet, &from);
-        else if (code < 192)
-        {
-            processed = CommSRPProcessData(ref, packet);
-            if (processed == 1)
-            {
-                const u8 acknowledgedCode = packet->code;
-                if (acknowledgedCode >= 128 && acknowledgedCode < 192)
-                {
-                    CommSRPPacket ack; ack.length = 0; ack.code = acknowledgedCode + 64;
-                    CommSRPSendImmediate(ref, &ack);
-                }
-            }
-        }
+        if (packet->code >= 16 && packet->code <= 63) _CommSRPProcessCtrl(ref, packet, &sin);
+        else if (packet->code >= 192) _CommSRPProcessACK(ref, packet);
         else
         {
-            CommSRPPacket* sent = reinterpret_cast<CommSRPPacket*>(ref->sendBuffer + ref->sendTail);
-            if (code - 192 == sent->code - 128)
-                ref->sendTail = (ref->sendTail + ref->sendStride) % ref->sendSize;
+            iResult = _CommSRPProcessData(ref, packet);
+            if (iResult == 1 && packet->code >= 128 && packet->code < 192)
+                _CommSRPSendCtrl(ref, static_cast<u8>(packet->code + 64));
         }
     }
 }
 
-// ARTIST 82B3D3A0: setup, input processing, keepalive, retransmission, callback.
-static void CommSRPPump(CommSRPRef* ref)
+// DWARF commsrp.c:736; ARTIST has it inlined in _CommSRPEvent0.
+static void _CommSRPProcessAlive(CommSRPRef* ref)
 {
-    if (ref->state == 1 || ref->state == 2) CommSRPProcessSetup(ref);
-    CommSRPProcessRecvQueue(ref);
     if (ref->state == 3 && ref->sendHead == ref->sendTail && NetTick() > ref->lastSend + 5000)
-    {
-        CommSRPPacket keepalive; keepalive.length = 0; keepalive.code = 19;
-        CommSRPSendImmediate(ref, &keepalive);
-    }
+        _CommSRPSendCtrl(ref, 19);
+}
+
+// DWARF commsrp.c:851; ARTIST has it inlined in _CommSRPEvent0.
+static void _CommSRPProcessSendQueue(CommSRPRef* ref)
+{
     if (ref->state == 3 && ref->sendHead != ref->sendTail)
     {
         CommSRPPacket* packet = reinterpret_cast<CommSRPPacket*>(ref->sendBuffer + ref->sendTail);
         if (!packet->tick || NetTick() - packet->tick >= 250)
             if (CommSRPSendImmediate(ref, packet) >= 0) packet->tick = NetTick();
     }
+}
+
+// ARTIST 82B3D3A0: setup, input processing, keepalive, retransmission, callback.
+static void _CommSRPEvent0(CommSRPRef* ref)
+{
+    if (ref->state == 1 || ref->state == 2) _CommSRPProcessInitRequest(ref);
+    _CommSRPProcessRecvQueue(ref);
+    _CommSRPProcessAlive(ref);
+    _CommSRPProcessSendQueue(ref);
     if (!ref->callbackDepth && ref->callbackFlags)
     {
         ++ref->callbackDepth;
@@ -210,7 +223,7 @@ static void CommSRPPump(CommSRPRef* ref)
 static s32 CommSRPSocketCallback(SocketT*, s32, void* data)
 {
     CommSRPRef* ref = static_cast<CommSRPRef*>(data);
-    if (NetCritTry(&ref->crit)) { CommSRPPump(ref); NetCritLeave(&ref->crit); }
+    if (NetCritTry(&ref->crit)) { _CommSRPEvent0(ref); NetCritLeave(&ref->crit); }
     return 0;
 }
 // ARTIST 82B3D530, enqueue a reliable packet and run the socket callback.

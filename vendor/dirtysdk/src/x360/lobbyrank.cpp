@@ -652,14 +652,14 @@ extern "C" s32 LobbyRankFetch(LobbyRankT* pRanker, s32 iTimeout, s32 iOffset, s3
 }
 
 #include <stdlib.h>
-static const char* RankFindSymbol(LobbyRankT* r, s32 index)
+static const char* _LobbyRankFindSymbol(LobbyRankT* r, s32 index)
 {
  if (!r->pSymTab || index < 0 || index >= r->iSymCount) return "$unknown$";
  const char* value=r->pSymTab;
  while (index-- > 0) value += strlen(value)+1;
  return value;
 }
-static void RankCategoryCb(LobbyApiRefT*, LobbyApiMsgT* msg, void* user)
+static void _LobbyRankCategoryCb(LobbyApiRefT*, LobbyApiMsgT* msg, void* user)
 {
  LobbyRankT* r=static_cast<LobbyRankT*>(user);
  r->iLastCallbackId=0;
@@ -697,11 +697,11 @@ static void RankCategoryCb(LobbyApiRefT*, LobbyApiMsgT* msg, void* user)
  while (TagFieldGetDelim(records,value,sizeof(value),"",field,',') > 0 && value[0]) {
   bool variationDone=false;
   switch (state) {
-   case 0: category->pName=RankFindSymbol(r,atoi(value)); state=1; break;
+   case 0: category->pName=_LobbyRankFindSymbol(r,atoi(value)); state=1; break;
    case 1: indices=atoi(value); category->pIndices=index; category->uIndexCount=indices; state=2; break;
-   case 2: index->pName=RankFindSymbol(r,atoi(value)); state=3; break;
+   case 2: index->pName=_LobbyRankFindSymbol(r,atoi(value)); state=3; break;
    case 3: variations=atoi(value); index->pVariations=variation; index->uVariationCount=variations; state=4; break;
-   case 4: variation->pName=RankFindSymbol(r,atoi(value)); state=5; break;
+   case 4: variation->pName=_LobbyRankFindSymbol(r,atoi(value)); state=5; break;
    case 5: variation->uListIndex=atoi(value); state=6; break;
    case 6: variation->uParamCount=atoi(value); params=0; variationDone=(variation->uParamCount==0); state=7; break;
    case 7: variation->uParams[params++]=atoi(value); variationDone=(params==variation->uParamCount); break;
@@ -727,7 +727,7 @@ extern "C" s32 LobbyRankCategoryFetch(LobbyRankT* r, const char* view, LobbyRank
  char strMsg[32]; strMsg[0]=0; TagFieldSetString(strMsg,sizeof(strMsg),"VIEW",view);
  r->pCallback=callback; r->pUserData=user; r->eDownloadStatus=1;
  if (r->iLastCallbackId) LobbyApiCancelCB(r->pLobby,r->iLastCallbackId);
- r->iLastCallbackId=LobbyApiRequestCB(r->pLobby,0x63617465,strMsg,RankCategoryCb,r);
+ r->iLastCallbackId=LobbyApiRequestCB(r->pLobby,0x63617465,strMsg,_LobbyRankCategoryCb,r);
  if (r->iLastCallbackId < 0) { r->eDownloadStatus=0; return -10; }
  ds_strnzcpy(r->strView,view,11); r->iLastError=-5;
  return 0;

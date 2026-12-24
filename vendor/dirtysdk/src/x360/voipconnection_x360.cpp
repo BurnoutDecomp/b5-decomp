@@ -26,7 +26,7 @@ void VoipStoreBigEndian32(u8* pBytes, u32 value)
     pBytes[3] = static_cast<u8>(value);
 }
 
-void VoipConnectionStopRecord(VoipConnectionListT* pList,
+void _VoipConnectionStop(VoipConnectionListT* pList,
                              VoipConnectionT* pConnection, s32 iConnID)
 {
     NetCritEnter(&pList->NetCrit);
@@ -270,13 +270,13 @@ extern "C" void VoipConnectionStop(VoipConnectionListT* pList, s32 iConnID)
     if (iConnID == -2)
     {
         for (s32 index = 0; index < pList->iMaxConnections; ++index)
-            VoipConnectionStopRecord(pList, &pList->pConnections[index], index);
+            _VoipConnectionStop(pList, &pList->pConnections[index], index);
     }
     else if (iConnID < 0 || iConnID >= pList->iMaxConnections)
         NetPrintfCode("voipconnection: disconnect with iConnID=%d is invalid\n",
                       iConnID);
     else
-        VoipConnectionStopRecord(pList, &pList->pConnections[iConnID], iConnID);
+        _VoipConnectionStop(pList, &pList->pConnections[iConnID], iConnID);
 }
 
 extern "C" void VoipConnectionRemove(VoipConnectionListT* pList, s32 iConnID)
@@ -400,7 +400,7 @@ extern "C" s32 VoipConnectionSendQueuedPacket(VoipConnectionListT* pList,
 // ARTIST sub_82B39380 sends the X360 connection-start datagram and records its
 // timestamp/result on the connection. The fixed prefix and four local/remote
 // XUID slots are the data words loaded from 0x82F84290 and the live list.
-extern "C" s32 VoipConnectionSendConnectPacket(VoipConnectionListT* pList,
+extern "C" s32 _VoipConnectionConn(VoipConnectionListT* pList,
                                                 VoipConnectionT* pConnection,
                                                 u32 tick)
 {
@@ -472,7 +472,7 @@ extern "C" void VoipConnectionUpdate(VoipConnectionListT* pList)
         if (static_cast<u32>(tick - pConnection->uLastSend) > 500)
         {
             if (pConnection->eState == 1)
-                VoipConnectionSendConnectPacket(pList, pConnection, tick);
+                _VoipConnectionConn(pList, pConnection, tick);
             else
             {
                 u8 pingPacket[14];
@@ -566,7 +566,7 @@ static void VoipConnectionActivate(VoipConnectionListT* pList,
 }
 
 // ARTIST sub_82B39E10 parses one datagram for an already configured peer.
-static void VoipConnectionProcessPacket(VoipConnectionListT* pList,
+static void _VoipConnectionRecvSingle(VoipConnectionListT* pList,
                                         VoipConnectionT* pConnection,
                                         const SOCKADDR_IN* pRemoteAddr,
                                         const u8* pPacket,
@@ -669,7 +669,7 @@ static void VoipConnectionProcessPacket(VoipConnectionListT* pList,
 
 // ARTIST 0x82B3A190 matches an unsolicited connection packet to a configured
 // remote user before handing it to the same per-peer parser.
-static void VoipConnectionHandleIncoming(VoipConnectionListT* pList,
+static void _VoipConnectionMatch(VoipConnectionListT* pList,
                                           const SOCKADDR_IN* pRemoteAddr,
                                           const u8* pPacket,
                                           s32 iPacketSize)
@@ -703,7 +703,7 @@ static void VoipConnectionHandleIncoming(VoipConnectionListT* pList,
                       iConnID, static_cast<u32>(remoteXuid >> 32),
                       static_cast<u32>(remoteXuid),
                       SocketInAddrGetText(remoteAddress), remotePort, uClientId);
-        VoipConnectionProcessPacket(pList, pConnection, pRemoteAddr,
+        _VoipConnectionRecvSingle(pList, pConnection, pRemoteAddr,
                                     pPacket, iPacketSize);
     }
     else
@@ -747,12 +747,12 @@ extern "C" s32 VoipConnectionReceivePackets(VoipConnectionListT* pList)
 
     if (iConnID < pList->iMaxConnections)
     {
-        VoipConnectionProcessPacket(pList, &pList->pConnections[iConnID],
+        _VoipConnectionRecvSingle(pList, &pList->pConnections[iConnID],
                                     &remoteAddr, packet, packetSize);
     }
     else if (std::memcmp(packet + 2, gVoipConnectionStartHeader + 2, 3) == 0)
     {
-        VoipConnectionHandleIncoming(pList, &remoteAddr, packet, packetSize);
+        _VoipConnectionMatch(pList, &remoteAddr, packet, packetSize);
     }
     else if (std::memcmp(packet + 2, gVoipDisconnectHeader + 2, 3) != 0)
     {

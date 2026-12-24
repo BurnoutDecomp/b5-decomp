@@ -173,13 +173,11 @@ void MemcardInterfaceImpl::SetSignedUserIndex(int liUserIndex)
 // message through the game-thread callback processor.
 void MemcardInterfaceImpl::MessageDone(int liChoice)
 {
-    int liResponseValue = (liChoice >= 1 && liChoice <= 4) ? liChoice : 0;
-    void* lpMemory = RealmcCore::AllocateMem(0, sizeof(RealmcCore::Response));
-    RealmcCore::Response* lpResponse = lpMemory
-        ? new (lpMemory) RealmcCore::Response(liResponseValue)
-        : 0;
-    RealmcCore::ResponsePtr lResponse(lpResponse);
-    lResponse.Apply(mpCallbackProcessor);
+    // ARTIST 0x82B5262C..0x82B5266C maps the choice after the allocation, one value at a time.
+    void* const lpMemory = RealmcCore::AllocateMem(0, sizeof(RealmcCore::Response));
+    RealmcCore::ResponsePtr(lpMemory
+        ? new (lpMemory) RealmcCore::Response(liChoice == 1 ? 1 : liChoice == 2 ? 2 : liChoice == 3 ? 3 : liChoice == 4 ? 4 : 0)
+        : 0).Apply(mpCallbackProcessor);
 }
 
 // @0x82B52138. The two incoming words pass directly to MemcardState::SetMessage.

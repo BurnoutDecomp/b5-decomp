@@ -56,26 +56,36 @@ static s32 _LobbyFindUserExtractToCache(LobbyFindUserT* pRef, const char* pData)
     return iFree;
 }
 
-static void _LobbyFindUserCallback(LobbyApiRefT*, LobbyApiMsgT* pMsg, void* pUserData)
+// DWARF lobbyfinduser.c:103; ARTIST has it inlined at 0x82B23EE4 and 0x82B23F64.
+static void _LobbyFindUserResetState(LobbyFindUserT* pRef)
+{
+    pRef->strUser[0] = 0;
+    pRef->pCallback = 0;
+    pRef->pCalldata = 0;
+    pRef->eState = 0;
+}
+
+static void _LobbyFindUserOnlnCallback(LobbyApiRefT*, LobbyApiMsgT* pMsg, void* pUserData)
 {
     LobbyFindUserT* pRef = static_cast<LobbyFindUserT*>(pUserData);
     if (pRef->eState != 1 || pRef->iReqId != pMsg->id)
         return;
     if (pMsg->code)
+    {
         pRef->pCallback(pRef->pCalldata, pRef->strUser, 0);
+        _LobbyFindUserResetState(pRef);
+    }
     else
     {
-        char strName[64];
-        TagFieldGetString(TagFieldFind(pMsg->pData, "N"), strName, 16, "");
-        if (LobbyNameCmp(pRef->strUser, strName))
-            return;
-        const s32 iCache = _LobbyFindUserExtractToCache(pRef, pMsg->pData);
-        pRef->pCallback(pRef->pCalldata, pRef->strUser, &pRef->aCache[iCache]);
+        char strPers[16];
+        TagFieldGetString(TagFieldFind(pMsg->pData, "N"), strPers, sizeof(strPers), "");
+        if (LobbyNameCmp(pRef->strUser, strPers) == 0)
+        {
+            const s32 iSlot = _LobbyFindUserExtractToCache(pRef, pMsg->pData);
+            pRef->pCallback(pRef->pCalldata, pRef->strUser, &pRef->aCache[iSlot]);
+            _LobbyFindUserResetState(pRef);
+        }
     }
-    pRef->strUser[0] = 0;
-    pRef->pCalldata = 0;
-    pRef->pCallback = 0;
-    pRef->eState = 0;
 }
 
 extern "C" LobbyFindUserT* LobbyFindUserCreate(LobbyApiRefT* pLobby)
@@ -149,6 +159,6 @@ extern "C" s32 LobbyFindUser(LobbyFindUserT* pRef, const char* pName, LobbyFindU
     ds_strnzcpy(pRef->strUser, pName, 16);
     char strRequest[64];
     TagFieldPrintf(strRequest, sizeof(strRequest), "PERS=%s OFFLINE=%d", pName, bOnlineOnly == 0);
-    pRef->iReqId = LobbyApiRequestCB(pRef->pLobby, 0x6f6e6c6e, strRequest, _LobbyFindUserCallback, pRef);
+    pRef->iReqId = LobbyApiRequestCB(pRef->pLobby, 0x6f6e6c6e, strRequest, _LobbyFindUserOnlnCallback, pRef);
     return pRef->iReqId < 0 ? -1 : 0;
 }

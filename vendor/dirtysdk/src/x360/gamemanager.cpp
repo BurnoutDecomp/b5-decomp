@@ -341,7 +341,7 @@ static s32 _GameManagerUpdateGame(GameManagerRefT* pGameManager, LobbyApiPlayT* 
     return 1;
 }
 
-static void _GameManagerEventGame(GameManagerRefT* pGameManager, LobbyApiPlayT* pPlay)
+static void _GameManagerEvent_game(GameManagerRefT* pGameManager, LobbyApiPlayT* pPlay)
 {
     NetPrintf(("gamemanager: got 'game' event\n"));
     if (pPlay->strName[0] == 0)
@@ -432,6 +432,15 @@ static void _GameManagerEventGame(GameManagerRefT* pGameManager, LobbyApiPlayT* 
     }
 }
 
+// DWARF lobbygamemanager.c:882; ARTIST has it inlined in the lobby event callback (0x82B1EE1C..0x82B1EE34).
+static void _GameManagerEvent_play(GameManagerRefT* pGameManager, LobbyApiPlayT* pPlay)
+{
+    NetPrintf(("gamemanager: got 'play' event\n"));
+    _GameManagerUpdateGame(pGameManager, pPlay);
+    ConnApiStart(pGameManager->pConnApi, 0);
+    pGameManager->bStarted = 1;
+}
+
 // Lobby events: 'game' / 'play' carry the game record, 'user' reports our own record.
 static void _GameManagerLobbyEventCallback(LobbyApiRefT* pLobbyApi, LobbyApiMsgT* pMsg, void* pUserData)
 {
@@ -458,8 +467,8 @@ static void _GameManagerLobbyEventCallback(LobbyApiRefT* pLobbyApi, LobbyApiMsgT
 
     LobbyApiPlayT Play;
     LobbyApiExtractPlayRecord(&Play, pMsg->pData);
-    const s32 iLastIdent = pGameManager->LastPlay.iIdent;
-    if (!(((iLastIdent == Play.iIdent) || (iLastIdent <= 0)) && ((iLastIdent != 0) || (Self.game == Play.iIdent))))
+    if (!(((pGameManager->LastPlay.iIdent == Play.iIdent) || (pGameManager->LastPlay.iIdent <= 0)) &&
+          ((pGameManager->LastPlay.iIdent != 0) || (Self.game == Play.iIdent))))
     {
         return;
     }
@@ -478,14 +487,11 @@ static void _GameManagerLobbyEventCallback(LobbyApiRefT* pLobbyApi, LobbyApiMsgT
     }
     if (pMsg->kind == FourCC('g', 'a', 'm', 'e'))
     {
-        _GameManagerEventGame(pGameManager, &Play);
+        _GameManagerEvent_game(pGameManager, &Play);
     }
     if (pMsg->kind == FourCC('p', 'l', 'a', 'y'))
     {
-        NetPrintf(("gamemanager: got 'play' event\n"));
-        _GameManagerUpdateGame(pGameManager, &Play);
-        ConnApiStart(pGameManager->pConnApi, 0);
-        pGameManager->bStarted = 1;
+        _GameManagerEvent_play(pGameManager, &Play);
     }
 }
 
@@ -808,7 +814,7 @@ extern "C" s32 GameManagerControl(GameManagerRefT* pGameManager, s32 iControl, s
             pGameManager->iLocked = 0;
             if (pGameManager->CurrPlay.iIdent != 0)
             {
-                _GameManagerEventGame(pGameManager, &pGameManager->CurrPlay);
+                _GameManagerEvent_game(pGameManager, &pGameManager->CurrPlay);
             }
         }
         else if ((pGameManager->iLocked == 0) && (iValue == 1))

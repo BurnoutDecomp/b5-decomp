@@ -736,19 +736,19 @@ void _LobbyLoginDoLogin(LobbyLoginRefT* pLogin, char* pTagfield, s32 iTagSize)
         {
             TagFieldGetString(TagFieldFind(pTagfield, "NAME"), strUser, sizeof(strUser), "");
             LobbyApiStatus(pLogin->pLobbyApi, 0x61636374, strUser0, sizeof(strUser0));
-            if (LobbyNameCmp(strUser, strUser0))
-                pLKey = 0;
-            else
+            if (LobbyNameCmp(strUser, strUser0) == 0)
                 TagFieldSetString(pTagfield, iTagSize, "LKEY", pLKey);
+            else
+                pLKey = 0;
         }
     }
-    if (!pLKey || (pLogin->uLastKind == 0x6c617468 && pLogin->uLastCode))
+    if (pLKey && (pLogin->uLastKind != 0x6c617468 || pLogin->uLastCode == 0))
+        _LobbyLoginRequest(pLogin, 0x6c617468, pLogin->strTagfBuf, sizeof(pLogin->strTagfBuf), _LobbyLoginLathCallback);
+    else
     {
         TagFieldSetRaw(pLogin->strTagfBuf, sizeof(pLogin->strTagfBuf), "TOSVER", TagFieldFind(pConf, "TOSVER"));
         _LobbyLoginRequest(pLogin, 0x61757468, pLogin->strTagfBuf, sizeof(pLogin->strTagfBuf), _LobbyLoginAuthCallback);
     }
-    else
-        _LobbyLoginRequest(pLogin, 0x6c617468, pLogin->strTagfBuf, sizeof(pLogin->strTagfBuf), _LobbyLoginLathCallback);
 }
 
 void _LobbyLoginCreateAccount(LobbyLoginRefT* pLogin, LobbyLoginContextE eContext)
@@ -797,24 +797,20 @@ void _LobbyLoginAcctCallback(LobbyApiRefT* pApiRef, LobbyApiMsgT* pMsg, void* pU
 {
     LobbyLoginRefT* pLogin = ((LobbyLoginRefT*)(pUserData));
     _LobbyLoginSaveResponse(pLogin, pMsg);
-    if (!pMsg->code)
+    if (pMsg->code == 0)
     {
         _LobbyLoginRequest(pLogin, 0x61757468, pLogin->strTagfBuf, sizeof(pLogin->strTagfBuf), _LobbyLoginAuthCallback);
         _LobbyLoginSetContext(pLogin, LOBBYLOGIN_CONTEXT_LOGIN, 0);
     }
     else if (pMsg->code == 0x70617373)
     {
-        if (pLogin->eContextStack[pLogin->iContextDepth] == LOBBYLOGIN_CONTEXT_DUPACCT)
-        {
-            pLogin->bAutoLogin = 0;
-            pLogin->eCurStatus = LOBBYLOGIN_STATUS_ALERT;
-            pLogin->eAlertContext = LOBBYLOGIN_CONTEXT_DUPACCT;
-        }
-        else
+        if (_LobbyLoginCurContext(pLogin) != LOBBYLOGIN_CONTEXT_DUPACCT)
         {
             pLogin->eCurStatus = LOBBYLOGIN_STATUS_IDLE;
             _LobbyLoginSetContext(pLogin, LOBBYLOGIN_CONTEXT_DUPACCT, 0);
         }
+        else
+            _LobbyLoginSetAlert(pLogin, LOBBYLOGIN_CONTEXT_DUPACCT);
         pLogin->bAutoLogin = 0;
     }
     else if (pMsg->code == 0x706d616c)
@@ -823,22 +819,14 @@ void _LobbyLoginAcctCallback(LobbyApiRefT* pApiRef, LobbyApiMsgT* pMsg, void* pU
         pLogin->eCurStatus = LOBBYLOGIN_STATUS_IDLE;
         pLogin->bAutoLogin = 0;
     }
-    else
+    else if (pMsg->kind == 0x64697363)
     {
-        pLogin->eCurStatus = LOBBYLOGIN_STATUS_ALERT;
-        if (pMsg->kind == 0x64697363)
-        {
-            pLogin->eAlertContext = LOBBYLOGIN_CONTEXT_OFFLINE;
-            pLogin->bAutoLogin = 0;
-            if (pMsg->code != 0x646f776e && pMsg->code != 0x74696d65)
-                pLogin->uLastCode = 0x64697363;
-        }
-        else
-        {
-            pLogin->eAlertContext = LOBBYLOGIN_CONTEXT_INVALID;
-            pLogin->bAutoLogin = 0;
-        }
+        _LobbyLoginSetAlert(pLogin, LOBBYLOGIN_CONTEXT_OFFLINE);
+        if (pMsg->code != 0x646f776e && pMsg->code != 0x74696d65)
+            pLogin->uLastCode = 0x64697363;
     }
+    else
+        _LobbyLoginSetAlert(pLogin, LOBBYLOGIN_CONTEXT_INVALID);
 }
 
 // ARTIST 82B20F98: persona-response state transition.

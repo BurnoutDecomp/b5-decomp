@@ -16,19 +16,6 @@ namespace RealmcIface
 namespace
 {
 
-// The answer every handler below builds, inlined at each site on the console:
-// AllocateMem(null, 12); construct Response(iValue) there when the allocation
-// succeeded (null otherwise); wrap it in a stack ResponsePtr; assign that into
-// maResponse (MessagePtr::operator=); the stack ResponsePtr is torn down.
-void AnswerWith(RealmcCore::ResponsePtr& rHeld, int iValue)
-{
-    void* const lpMem = RealmcCore::AllocateMem(0, sizeof(RealmcCore::Response));
-    RealmcCore::Response* const lpResponse =
-        lpMem ? new (lpMem) RealmcCore::Response(iValue) : 0;
-    const RealmcCore::ResponsePtr lAnswer(lpResponse);
-    rHeld = lAnswer;
-}
-
 // The hidden-message bits the MessageClear handler tests.
 const uint32_t KU_HIDDEN_MESSAGE_BIT_0200 = 0x200;
 const uint32_t KU_HIDDEN_MESSAGE_BIT_2000 = 0x2000;
@@ -62,30 +49,36 @@ XenonMessageFilter::XenonMessageFilter(RealmcCore::MemcardState* pMemcardState)
 // ---------------------------------------------------------------------------
 void XenonMessageFilter::ProcessMessage(RealmcCore::MessageClear* /*pMessage*/)
 {
-    RealmcCore::MemcardState* const lpState = static_cast<RealmcCore::MemcardState*>(mpHandler);
-
-    if (lpState->GetMainTask() == 2)
+    if (static_cast<RealmcCore::MemcardState*>(mpHandler)->GetMainTask() == 2)
     {
-        if (lpState->GetCurrentTask() == 16)
+        if (static_cast<RealmcCore::MemcardState*>(mpHandler)->GetCurrentTask() == 16)
         {
-            AnswerWith(maResponse, 1);
+            void* const lpMem = RealmcCore::AllocateMem(0, sizeof(RealmcCore::Response));
+            RealmcCore::ResponsePtr lAnswer(lpMem ? new (lpMem) RealmcCore::Response(1) : 0);
+            maResponse = lAnswer;
         }
-        else if (lpState->GetCurrentTask() == 2 && !mbState)
+        else if (static_cast<RealmcCore::MemcardState*>(mpHandler)->GetCurrentTask() == 2 && !mbState)
         {
-            AnswerWith(maResponse, 1);
+            void* const lpMem = RealmcCore::AllocateMem(0, sizeof(RealmcCore::Response));
+            RealmcCore::ResponsePtr lAnswer(lpMem ? new (lpMem) RealmcCore::Response(1) : 0);
+            maResponse = lAnswer;
         }
     }
 
-    if (lpState->GetMainTask() == 8 &&
-        (lpState->GetHiddenMessages() & KU_HIDDEN_MESSAGE_BIT_0200) != 0)
+    if (static_cast<RealmcCore::MemcardState*>(mpHandler)->GetMainTask() == 8 &&
+        (static_cast<RealmcCore::MemcardState*>(mpHandler)->GetHiddenMessages() & KU_HIDDEN_MESSAGE_BIT_0200) != 0)
     {
-        AnswerWith(maResponse, 1);
+        void* const lpMem = RealmcCore::AllocateMem(0, sizeof(RealmcCore::Response));
+        RealmcCore::ResponsePtr lAnswer(lpMem ? new (lpMem) RealmcCore::Response(1) : 0);
+        maResponse = lAnswer;
     }
 
-    if (lpState->GetMainTask() == 16 &&
-        (lpState->GetHiddenMessages() & KU_HIDDEN_MESSAGE_BIT_2000) != 0)
+    if (static_cast<RealmcCore::MemcardState*>(mpHandler)->GetMainTask() == 16 &&
+        (static_cast<RealmcCore::MemcardState*>(mpHandler)->GetHiddenMessages() & KU_HIDDEN_MESSAGE_BIT_2000) != 0)
     {
-        AnswerWith(maResponse, 1);
+        void* const lpMem = RealmcCore::AllocateMem(0, sizeof(RealmcCore::Response));
+        RealmcCore::ResponsePtr lAnswer(lpMem ? new (lpMem) RealmcCore::Response(1) : 0);
+        maResponse = lAnswer;
     }
 }
 
@@ -100,18 +93,20 @@ void XenonMessageFilter::ProcessMessage(RealmcCore::MessageClear* /*pMessage*/)
 // ---------------------------------------------------------------------------
 void XenonMessageFilter::ProcessMessage(RealmcCore::MessageTrc* pMessage)
 {
-    RealmcCore::MemcardState* const lpState = static_cast<RealmcCore::MemcardState*>(mpHandler);
-
-    if (lpState->GetAutosaveState())
+    if (static_cast<RealmcCore::MemcardState*>(mpHandler)->GetAutosaveState())
     {
-        const int liNumOptions = pMessage->GetTrc().GetNumOptions();
-        if (liNumOptions == 1)
+        const u32 luNumOptions = static_cast<u32>(pMessage->GetTrc().GetNumOptions());
+        if (luNumOptions == 1)
         {
-            AnswerWith(maResponse, 1);
+            void* const lpMem = RealmcCore::AllocateMem(0, sizeof(RealmcCore::Response));
+            RealmcCore::ResponsePtr lAnswer(lpMem ? new (lpMem) RealmcCore::Response(1) : 0);
+            maResponse = lAnswer;
         }
-        else if (liNumOptions == 2)
+        else if (luNumOptions == 2)
         {
-            AnswerWith(maResponse, 2);
+            void* const lpMem = RealmcCore::AllocateMem(0, sizeof(RealmcCore::Response));
+            RealmcCore::ResponsePtr lAnswer(lpMem ? new (lpMem) RealmcCore::Response(2) : 0);
+            maResponse = lAnswer;
         }
     }
 }

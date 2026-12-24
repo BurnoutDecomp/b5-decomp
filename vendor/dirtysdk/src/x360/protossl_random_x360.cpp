@@ -5,44 +5,22 @@
 extern "C" u32 NetTick();
 
 // ARTIST 8324EE34..8324EE43: process-lifetime 16-byte seed, initially zero.
-static u32 gProtoSSLRandomSeed[4] = { 0, 0, 0, 0 };
+static u32 ProtoSSL_Random[4] = { 0, 0, 0, 0 };
 
-// This leaf has no frame and leaves r1 at its caller's native frame. The XDK
-// listing must show the GenerateRandom caller using the ARTIST 0x80-byte frame
-// and savegprlr_28 prologue. It intentionally samples the same 32 stack words
-// as ARTIST, including words in the caller's frame; C++ reads of uninitialized
-// arrays do not express this machine behavior safely.
-extern "C" __declspec(naked) __declspec(noinline) u32 ProtoSSLSampleStack(u32)
+// DWARF protossl.c:461, local iCount. ARTIST 0x82B356F0..0x82B35718 sums the 32 stack words that start at
+// iCount itself (it stores the counter at 0x50(r1) on every pass), as the PS3 build does: the stack is the entropy.
+extern "C" void _GenerateRandom(u8* pRandomBuf, s32 iRandomLen, CryptArc4T* pArc4)
 {
-    __asm {
-        mr r10, r3
-        li r11, 0
-        stw r11, 80(r1)
-    sample_loop:
-        slwi r9, r11, 2
-        addi r8, r1, 80
-        addi r11, r11, 1
-        cmpwi cr6, r11, 32
-        lwzx r9, r9, r8
-        stw r11, 80(r1)
-        add r10, r9, r10
-        blt cr6, sample_loop
-        mr r3, r10
-        blr
-    }
-}
-
-extern "C" void ProtoSSLGenerateRandom(u8* buffer, s32 length, CryptArc4T* arc4)
-{
-    if (!gProtoSSLRandomSeed[0])
-        gProtoSSLRandomSeed[0] = NetTick();
-    const u32 tick = NetTick();
-    ++gProtoSSLRandomSeed[2];
-    gProtoSSLRandomSeed[1] += tick;
-    gProtoSSLRandomSeed[3] = ProtoSSLSampleStack(gProtoSSLRandomSeed[3]);
-    if (buffer)
+    s32 iCount;
+    if (ProtoSSL_Random[0] == 0)
+        ProtoSSL_Random[0] = NetTick();
+    ProtoSSL_Random[1] += NetTick();
+    ProtoSSL_Random[2] += 1;
+    for (iCount = 0; iCount < 32; ++iCount)
+        ProtoSSL_Random[3] += reinterpret_cast<u32*>(&iCount)[iCount];
+    if (pRandomBuf)
     {
-        CryptArc4Init(arc4, reinterpret_cast<const u8*>(gProtoSSLRandomSeed), 16, 3);
-        CryptArc4Apply(arc4, buffer, length);
+        CryptArc4Init(pArc4, reinterpret_cast<const u8*>(ProtoSSL_Random), 16, 3);
+        CryptArc4Apply(pArc4, pRandomBuf, iRandomLen);
     }
 }

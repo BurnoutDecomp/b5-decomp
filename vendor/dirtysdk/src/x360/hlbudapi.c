@@ -84,20 +84,20 @@ static const s32 KI_HLB_ERROR_ALREADY_SET = -5;
 // follow at 0x8324EAC1..0x8324EAC3), which is where the C compiler puts an unpooled "".
 static void HLBApiDebugPrintf(HLBApiRefT* pApi, const char* pFormat, ...)
 {
-    char lacMessage[4000];
-    char lacFormatted[4096];
-    va_list lArguments;
+    char strText[4000];
+    char finalText[4108];
+    va_list args;
 
     if (pApi->pDebugCallback == 0)
     {
         return;
     }
 
-    va_start(lArguments, pFormat);
-    vsprintf(lacMessage, pFormat, lArguments);
-    va_end(lArguments);
-    sprintf(lacFormatted, "HLB: %s \n", lacMessage);
-    pApi->pDebugCallback("", lacFormatted);
+    va_start(args, pFormat);
+    vsprintf(strText, pFormat, args);
+    va_end(args);
+    sprintf(finalText, "HLB: %s \n", strText);
+    pApi->pDebugCallback("", finalText);
 }
 
 s32 HLBApiRegisterBuddyChangeCallback(HLBApiRefT* pApi, void* pCallback, void* pUserData)
@@ -483,7 +483,11 @@ static void HLBApiFriendsChanged(XnFriendsRef* pFriendRef, s32 iChangeCount,
             iBuddy = _HLBListGetIndexByName(pApi,
                                            (const char*)pChange);
             pOldBuddy = HLBListGetBuddyByIndex(pApi, iBuddy);
-            if ((pFriend == 0) || (pOldBuddy == 0))
+            if (pFriend == 0)
+            {
+                return;
+            }
+            if (pOldBuddy == 0)
             {
                 return;
             }
@@ -498,15 +502,14 @@ static void HLBApiFriendsChanged(XnFriendsRef* pFriendRef, s32 iChangeCount,
     }
 
     _reloadFriends(pApi);
+    for (i = 0; i < iChangeCount; ++i)
+    {
+        HLBApiDebugPrintf(pApi,
+                          "HLBApi::**Friend Changed CB, count = %d, name =%s, act=%c\n",
+                          iChangeCount, (const u8*)pChanges + i * 0x18, HLBChangeAction((const u8*)pChanges + i * 0x18));
+    }
     if (iChangeCount > 0)
     {
-        for (i = 0, pChange = (const u8*)pChanges;
-             i < iChangeCount; ++i, pChange += 0x18)
-        {
-            HLBApiDebugPrintf(pApi,
-                              "HLBApi::**Friend Changed CB, count = %d, name =%s, act=%c\n",
-                              iChangeCount, pChange, HLBChangeAction(pChange));
-        }
         pApi->mbBuddyListDirty = 1;
         if (pApi->pChangeCallback != 0)
         {
