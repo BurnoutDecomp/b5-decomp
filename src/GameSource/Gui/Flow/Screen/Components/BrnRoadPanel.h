@@ -215,6 +215,10 @@ namespace BrnGui
         bool          mbActive;                    // +0x0DA4  (DWARF h:177)
 
     private:
+        static const char macRoadSignName[9];             // DWARF BrnRoadPanel.h extern class statics
+        static const char macNameString[5];
+        static const char macScoreString[6];
+        static const char macBestScoreBackingString[25];
         static const char KAC_TARGET_CAPTION_NAME[14];   // DWARF BrnRoadPanel.cpp:49
     };
 }

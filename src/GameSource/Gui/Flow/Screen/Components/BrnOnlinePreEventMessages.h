@@ -34,10 +34,7 @@ namespace BrnGui
         // 0x8241A010 -- pick the apt view-state key-frame for the active game mode and push
         // it through the component's apt output. The online fugitive / free-burn / mode-end
         // modes (EGameModeType 12 / 14 / 17) use "anim1_StuntRun"; everything else "anim1".
-        // The X360 returns the r3 left by AddOutputAptViewState; the committed
-        // AddOutputAptViewState is void, so this returns 0 (the value's only consumers are
-        // Show/Hide, which discard it).
-        int SelectScreenKeyFrameForGameMode();
+        void SelectScreenKeyFrameForGameMode();
 
     private:
         static const s32  KI_NUM_MESSAGE_STRINGS = 3;

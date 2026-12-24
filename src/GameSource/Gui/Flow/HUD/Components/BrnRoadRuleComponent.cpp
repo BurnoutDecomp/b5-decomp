@@ -23,6 +23,8 @@
 #include "GameSource/Gui/Flow/Shared/FlaptComponents/BrnGuiFlaptRoadSignIconComponent.h" // FlaptRoadSignIconComponent
 #include "SharedClasses/StreetData/BrnStreetData.h"                    // KI_INVALID_ROAD_INDEX (dword_820A766C)
 #include "GameSource/Gui/BrnGuiProvisionalConstants.h"
+#include "GameSource/Gui/BrnGuiShared.h"                               // KAPC_AUDIO_ACTIONS
+#include "rw/math/fpu/scalar_operation.h"                              // rw::math::fpu::Abs / IsZero
 #include "SDKs/EATech/include/rw/math/vpu/constants.h"                  // GetVecFloat_One / GetVecFloat_NegativeOne
 
 // ============================================================================
@@ -123,13 +125,6 @@ namespace
                   "ARTIST event 572 channel-40 record is {4,572,12}+4");
 
 
-    // --- the road-rule sound triggers (X360 table off_82F277A8; only the two entries
-    //     this TU reads are named -- [1] and [7] of the shared 8-name apt-trigger set).
-    const char* const KPC_SOUND_COMPONENT  = "B5RoadRuleComponent";
-    const char* const KPC_SOUND_ON_LEAVE   = "ON_LEAVE";    // off_82F277A8[1] @0x8206ECF0
-    const char* const KPC_SOUND_ON_CHANGE  = "ON_CHANGE";   // off_82F277A8[7] @0x8206ECA8
-    const char* const KPC_SOUND_LABEL      = "uninitialised";
-
     // --- UpdateRoadSignDistance / GetSignOffsetSizeAdjustment constants. The X360
     //     keeps these in .data vectors that are ZERO in the image and filled by the
     //     0x82C50xxx static-init thunks -- values recovered from those thunks
@@ -162,17 +157,13 @@ namespace
     // (flt_8204B630).
     const f32 KF_EPSILON = 1.1920928955078125e-07f;
 
+    // DWARF BrnRoadRuleComponent.cpp:221 / :222.
+    const f32 KF_CRASH_SCORE_SLIDE_SPEED         = 0.04f;   // 0x8204C034
+    const f32 KF_CRASH_SCORE_SLIDE_SPEED_MINIMUM = 10.0f;   // 0x82004A20
+
     // The EXIT road's CgsID (the X360 builds the literal inline in GetRoadSignColour
     // @0x82422A80; same constant as the road-sign component's special case).
 
-    // CgsStringUtils.h:55 -- the X360's inlined fixed-buffer string copy: measure,
-    // assert "String too long: ", strncpy 32. Reproduced as the file-local helper the
-    // three sound-trigger sites and the fail-event site share.
-    void CopyFixedString32(char* lpacDest, const char* lpcSource)
-    {
-        CGS_ASSERT(std::strlen(lpcSource) < 32u, "String too long: ");   // CgsStringUtils.h:55 (non-gating)
-        std::strncpy(lpacDest, lpcSource, 32);
-    }
 
 }
 
@@ -234,28 +225,6 @@ const char* RoadRuleComponent::KAPC_UPCOMING_SUGGESTED_ROAD_ANIMATIONS[] =
     "transoutSuggested",      // [2]
     "transoutfadeSuggested",  // [3]
 };
-
-// ---------------------------------------------------------------------------
-// The X360-inlined sound-event emitter shared by AnimateCurrentTime (:2018),
-// EndTimers (:1550) and UpdateCurrentTime (:1357): build the 100-byte
-// GuiEventSoundTrigger { "B5RoadRuleComponent", <trigger>, "uninitialised", layer }
-// and push it through OutputGuiEvent (X360 AddEvent {100, 22, 12}, ch40).
-// ---------------------------------------------------------------------------
-static void SendRoadRuleSoundTrigger(CgsGui::StateInterface* lpStateInterface,
-                                     s32 liParentAptLayerIndex,
-                                     const char* lpcTrigger)
-{
-    CGS_ASSERT(liParentAptLayerIndex != -1,
-               "Cannot send audio event - no valid flash layer supplied when constructed");   // (non-gating)
-
-    GuiEventSoundTriggerPayload22 lSound = {};
-    CopyFixedString32(lSound.macTypeName,   KPC_SOUND_COMPONENT);
-    CopyFixedString32(lSound.macActionName, lpcTrigger);
-    CopyFixedString32(lSound.macLabel,      KPC_SOUND_LABEL);
-    lSound.miLayer = liParentAptLayerIndex;
-
-    lpStateInterface->OutputGuiEvent(lSound);
-}
 
 // ---------------------------------------------------------------------------
 // X360-inlined rule-family classifiers (DWARF :570/:574; every call site inlines
@@ -427,39 +396,41 @@ void RoadRuleComponent::Prepare(const char* lpacName, const BrnFlapt::FileRef& l
 // the body never reads it -- the crash-score easing is per-CALL, as shipped.
 void RoadRuleComponent::Update(f32 lfTimeStep)
 {
-    (void)lfTimeStep;
+    f32 lfCrashScoreDiff    = mfTargetCrashScore - mfCurrentCrashScore;
+    f32 lfAbsCrashScoreDiff = rw::math::fpu::Abs<f32>(lfCrashScoreDiff);
 
-    const f32 lfDelta = mfTargetCrashScore - mfCurrentCrashScore;
-    const bool lbEqual = (std::fabs(lfDelta) <= KF_EPSILON) && (std::fabs(lfDelta) >= -KF_EPSILON);
-    if (!lbEqual)
+    if (!rw::math::fpu::IsZero(lfAbsCrashScoreDiff))
     {
-        if (std::fabs(lfDelta) < 10.0f)
+        if (lfAbsCrashScoreDiff < KF_CRASH_SCORE_SLIDE_SPEED_MINIMUM)
         {
             mfCurrentCrashScore = mfTargetCrashScore;
         }
-        else if (std::fabs(lfDelta) * 0.04f /* flt_8204C034 */ < 10.0f)
+        else if (lfAbsCrashScoreDiff * KF_CRASH_SCORE_SLIDE_SPEED < KF_CRASH_SCORE_SLIDE_SPEED_MINIMUM)
         {
-            mfCurrentCrashScore = mfCurrentCrashScore + 10.0f;
+            mfCurrentCrashScore += KF_CRASH_SCORE_SLIDE_SPEED_MINIMUM;
         }
         else
         {
-            mfCurrentCrashScore = lfDelta * 0.04f + mfCurrentCrashScore;
+            mfCurrentCrashScore += lfCrashScoreDiff * KF_CRASH_SCORE_SLIDE_SPEED;
         }
 
         if (mabRuleActive[BrnStreetData::E_SCORE_TYPE_CRASH])
         {
-            const s32 liScore = static_cast<s32>(mfCurrentCrashScore);   // fctiwz
-            char lacCurrency[64];
-            CgsLanguage::LanguageManager* lpLanguageManager = mpStateInterface->GetLanguageManager();
-            lpLanguageManager->FormatCurrencyString(reinterpret_cast<CgsUnicode::CgsUtf8*>(lacCurrency), liScore, 32);
+            char lacCurrentCrash[32];
+            CgsUnicode::CgsUtf8 laScore[32];
 
-            char lacText[32];
+            mpStateInterface->GetLanguageManager()->FormatCurrencyString(laScore, static_cast<s32>(mfCurrentCrashScore), 32);
+
             if (miCrashMultiplier > 1)
-                CgsCore::SPrintf(lacText, 31, "%s x %d", lacCurrency, miCrashMultiplier);
+            {
+                CgsCore::SPrintf(lacCurrentCrash, 31, "%s x %d", laScore, miCrashMultiplier);
+            }
             else
-                CgsCore::SPrintf(lacText, 31, "%s", lacCurrency);
-            lacText[31] = '\0';
-            mCurrentCrashTextField.SetText(lacText, false);
+            {
+                CgsCore::SPrintf(lacCurrentCrash, 31, "%s", laScore);
+            }
+            lacCurrentCrash[31] = '\0';
+            mCurrentCrashTextField.SetText(lacCurrentCrash, false);
         }
     }
 
@@ -467,70 +438,76 @@ void RoadRuleComponent::Update(f32 lfTimeStep)
         && mTransitionData.mRoadId != 0
         && mCurrentRunningRoadID != 0)
     {
-        const s32 liScoreMode = mpGuiCache->GetActiveRoadRuleScoringMode();
-        for (s32 liType = 0; liType < BrnStreetData::E_SCORE_TYPE_COUNT; ++liType)
+        if (mpGuiCache->GetActiveRoadRuleScoringMode() == 1)   // E_ROAD_PANEL_MODE_ONLINE
         {
-            CGS_ASSERT(liType <= BrnStreetData::E_SCORE_TYPE_COUNT,
-                       "leEnumIndex <= E_SCORE_TYPE_COUNT");   // BrnChallengeData.h:56 (non-gating)
-            if (liScoreMode == 1)   // E_ROAD_PANEL_MODE_ONLINE
+            for (BrnStreetData::ScoreType leScoreType = BrnStreetData::E_SCORE_TYPE_TIME;
+                 leScoreType < BrnStreetData::E_SCORE_TYPE_COUNT; leScoreType++)
             {
-                mTransitionData.maiBestValues[liType]         = mTransitionData.maiBestOnlineValues[liType];
-                mTransitionData.maeRoadRuleLeaderType[liType] = mTransitionData.maeOnlineRoadRuleLeaderType[liType];
+                mTransitionData.maiBestValues[leScoreType]         = mTransitionData.maiBestOnlineValues[leScoreType];
+                mTransitionData.maeRoadRuleLeaderType[leScoreType] = mTransitionData.maeOnlineRoadRuleLeaderType[leScoreType];
             }
-            else
+        }
+        else
+        {
+            for (BrnStreetData::ScoreType leScoreType = BrnStreetData::E_SCORE_TYPE_TIME;
+                 leScoreType < BrnStreetData::E_SCORE_TYPE_COUNT; leScoreType++)
             {
-                mTransitionData.maiBestValues[liType]         = mTransitionData.maiBestOfflineValues[liType];
-                mTransitionData.maeRoadRuleLeaderType[liType] = mTransitionData.maeOfflineRoadRuleLeaderType[liType];
+                mTransitionData.maiBestValues[leScoreType]         = mTransitionData.maiBestOfflineValues[leScoreType];
+                mTransitionData.maeRoadRuleLeaderType[leScoreType] = mTransitionData.maeOfflineRoadRuleLeaderType[leScoreType];
             }
         }
         RefreshBestData();
         RefreshSignColours();
         mePreviousActiveRule = meCurrentlyActiveRule;
     }
-
-
 }
 
 // @ 0x8243F540 -- push the running rule time into the timer field and fire the
 // band-crossing side effects: leaving the safe band sends the ON_CHANGE sound;
 // entering the danger band emits GuiEventRoadRuleFail + the unsuccessful-idle
 // animation.
-void RoadRuleComponent::UpdateCurrentTime(f32 lfTime)
+void RoadRuleComponent::UpdateCurrentTime(f32 lfCurrentTime)
 {
-    if (!mabRuleActive[BrnStreetData::E_SCORE_TYPE_TIME])
-        return;
-
-    const bool lbWasSafe      = mCurrentTimerField.IsTimeSafe();
-    const bool lbWasDangerous = mCurrentTimerField.IsTimeDangerous();
-    mCurrentTimerField.SetTime(lfTime);
-
-    if (lbWasSafe && !mCurrentTimerField.IsTimeSafe())
+    if (mabRuleActive[BrnStreetData::E_SCORE_TYPE_TIME])
     {
-        // :1357 -- "Cannot send audio event ..." assert + the ON_CHANGE trigger.
-        SendRoadRuleSoundTrigger(mpStateInterface, miParentAptLayerIndex, KPC_SOUND_ON_CHANGE);
-    }
+        bool lbWasSafe      = mCurrentTimerField.IsTimeSafe();
+        bool lbWasDangerous = mCurrentTimerField.IsTimeDangerous();
+        mCurrentTimerField.SetTime(lfCurrentTime);
 
-    if (!lbWasDangerous && mCurrentTimerField.IsTimeDangerous())
-    {
-        GuiEventRoadRuleFail lFail;
-        lFail.mRoadID    = mTransitionData.mRoadId;
-        lFail.meRuleType = BrnStreetData::E_SCORE_TYPE_TIME;
-        lFail.mbRoadRuledByLocalPlayer =
-            (mTransitionData.maeRoadRuleLeaderType[0] == E_ROADRULELEADERTYPE_PLAYER);
-        lFail.mbRoadRuledByAI =
-            (mTransitionData.maeRoadRuleLeaderType[0] == E_ROADRULELEADERTYPE_AI);
+        if (lbWasSafe && !mCurrentTimerField.IsTimeSafe())
+        {
+            CGS_ASSERT_STREAM_AT(miParentAptLayerIndex != -1, "Cannot send audio event - no valid flash layer supplied when constructed", CGS_ARTIST_FILE, 1357);
 
-        char lacRuleName[32];
-        GetNameOfRule(lacRuleName, 32, &mTransitionData, BrnStreetData::E_SCORE_TYPE_TIME);
-        CopyFixedString32(lFail.macCurrentRulerName, lacRuleName);
-        lFail.macCurrentRulerName[31] = '\0';
-        // The inlined OutputGuiEvent<GuiEventRoadRuleFail> (CgsGuiStateInterface.h:404):
-        // a GuiEventOut {48, 337, 16} + the 48-byte payload, 64 bytes on channel 40.
-        mpStateInterface->OutputGuiEvent(lFail);
+            GuiEventSoundTriggerPayload22 lAudioEvent;
+            CgsCore::StrnCpy(lAudioEvent.macTypeName, "B5RoadRuleComponent", sizeof(lAudioEvent.macTypeName));
+            CgsCore::StrnCpy(lAudioEvent.macActionName, KAPC_AUDIO_ACTIONS[7 /* ON_CHANGE: ARTIST 0x8243F63C lwz 0x1c */], sizeof(lAudioEvent.macActionName));
+            CgsCore::StrnCpy(lAudioEvent.macLabel, "uninitialised", sizeof(lAudioEvent.macLabel));
+            lAudioEvent.miLayer = miParentAptLayerIndex;
+            mpStateInterface->OutputGuiEvent(lAudioEvent);
+        }
 
+        if (!lbWasDangerous && mCurrentTimerField.IsTimeDangerous())
+        {
+            GuiEventRoadRuleFail lFailureMessage;
+            char lacBestTimeName[32];
 
-        if (!IsCurrentTimeLeaving())
-            AnimateCurrentTime(E_ANIMATION_STATE_UNSUCCESSFUL_IDLE);
+            lFailureMessage.mRoadID    = mTransitionData.mRoadId;
+            lFailureMessage.meRuleType = BrnStreetData::E_SCORE_TYPE_TIME;
+            lFailureMessage.mbRoadRuledByLocalPlayer =
+                (mTransitionData.maeRoadRuleLeaderType[BrnStreetData::E_SCORE_TYPE_TIME] == E_ROADRULELEADERTYPE_PLAYER) ? true : false;
+            lFailureMessage.mbRoadRuledByAI =
+                (mTransitionData.maeRoadRuleLeaderType[BrnStreetData::E_SCORE_TYPE_TIME] == E_ROADRULELEADERTYPE_AI) ? true : false;
+
+            GetNameOfRule(lacBestTimeName, 32, &mTransitionData, BrnStreetData::E_SCORE_TYPE_TIME);
+            CgsCore::StrnCpy(lFailureMessage.macCurrentRulerName, lacBestTimeName, 32);
+            lFailureMessage.macCurrentRulerName[31] = '\0';
+            mpStateInterface->OutputGuiEvent(lFailureMessage);
+
+            if (!IsCurrentTimeLeaving())
+            {
+                AnimateCurrentTime(E_ANIMATION_STATE_UNSUCCESSFUL_IDLE);
+            }
+        }
     }
 }
 
@@ -842,15 +819,20 @@ void RoadRuleComponent::InitialiseMode()
 // ON_LEAVE sound (only when the rule was live or its animation is mid-leave).
 void RoadRuleComponent::EndTimers()
 {
-    if (!mabRuleActive[BrnStreetData::E_SCORE_TYPE_TIME] && !IsCurrentTimeLeaving())
-        return;
+    if (mabRuleActive[BrnStreetData::E_SCORE_TYPE_TIME] == true || IsCurrentTimeLeaving())
+    {
+        mabRuleActive[BrnStreetData::E_SCORE_TYPE_TIME]  = false;
+        mabRulePending[BrnStreetData::E_SCORE_TYPE_TIME] = false;
 
-    mabRuleActive[BrnStreetData::E_SCORE_TYPE_TIME]  = false;
-    mabRulePending[BrnStreetData::E_SCORE_TYPE_TIME] = false;
+        CGS_ASSERT_STREAM_AT(miParentAptLayerIndex != -1, "Cannot send audio event - no valid flash layer supplied when constructed", CGS_ARTIST_FILE, 1550);
 
-    // :1550 -- the layer assert + the inlined OutputGuiEvent<GuiEventSoundTrigger>
-    // (X360 AddEvent {100, 22, 12} on ch40).
-    SendRoadRuleSoundTrigger(mpStateInterface, miParentAptLayerIndex, KPC_SOUND_ON_LEAVE);
+        GuiEventSoundTriggerPayload22 lAudioEvent;
+        CgsCore::StrnCpy(lAudioEvent.macTypeName, "B5RoadRuleComponent", sizeof(lAudioEvent.macTypeName));
+        CgsCore::StrnCpy(lAudioEvent.macActionName, KAPC_AUDIO_ACTIONS[1 /* ON_LEAVE: ARTIST 0x8243816C lwz 4 */], sizeof(lAudioEvent.macActionName));
+        CgsCore::StrnCpy(lAudioEvent.macLabel, "uninitialised", sizeof(lAudioEvent.macLabel));
+        lAudioEvent.miLayer = miParentAptLayerIndex;
+        mpStateInterface->OutputGuiEvent(lAudioEvent);
+    }
 }
 
 // @ 0x82441550 -- the frame-trigger dispatch. Label 1 re-enters the cached road;
@@ -1086,9 +1068,9 @@ void RoadRuleComponent::GetNameOfRule(char* lpacBuffer, s32 liBufferSize,
                          static_cast<unsigned long long>(lpEvent->mRoadId));
         mRoadRulePlayerNameFormatType =
             static_cast<CgsLanguage::LanguageManager::ParameterFormatType>(9);
-        lpacBuffer[liBufferSize - 1] = '\0';
         break;
     }
+    lpacBuffer[liBufferSize - 1] = '\0';
 }
 
 // @ 0x824226B0 -- re-render the two best rows (value / name / label) for the running
@@ -1162,38 +1144,44 @@ void RoadRuleComponent::RefreshBestData()
 FlaptRoadSignIconComponent::ESignColour
 RoadRuleComponent::GetRoadSignColour(const RoadRuleLeaderType* lpLeaderTypes, CgsID lRoadId) const
 {
-    s32 liTypeIndex;
-    if (IsRoadRuleTime(meCurrentlyActiveRule))
-        liTypeIndex = BrnStreetData::E_SCORE_TYPE_TIME;
-    else if (IsRoadRuleCrash(meCurrentlyActiveRule))
-        liTypeIndex = BrnStreetData::E_SCORE_TYPE_CRASH;
-    else
-        liTypeIndex = BrnStreetData::E_SCORE_TYPE_COUNT;
+    FlaptRoadSignIconComponent::ESignColour leReturnColour;
+    const BrnStreetData::ScoreType leActiveRR = GetActiveRoadRuleType();
 
     if (meCurrentlyActiveRule == 0)
-        return FlaptRoadSignIconComponent::E_SIGN_COLOUR_GREEN;
-
-    if (lpLeaderTypes[liTypeIndex] == E_ROADRULELEADERTYPE_PLAYER)
+    {
+        leReturnColour = FlaptRoadSignIconComponent::E_SIGN_COLOUR_GREEN;
+    }
+    else if (lpLeaderTypes[leActiveRR] == E_ROADRULELEADERTYPE_PLAYER)
     {
         if (IsRoadRuleTime(meCurrentlyActiveRule))
         {
-            return (lpLeaderTypes[BrnStreetData::E_SCORE_TYPE_CRASH] == E_ROADRULELEADERTYPE_PLAYER)
-                       ? FlaptRoadSignIconComponent::E_SIGN_COLOUR_GOLD
-                       : FlaptRoadSignIconComponent::E_SIGN_COLOUR_SILVER;
+            if (lpLeaderTypes[BrnStreetData::E_SCORE_TYPE_CRASH] == E_ROADRULELEADERTYPE_PLAYER)
+                leReturnColour = FlaptRoadSignIconComponent::E_SIGN_COLOUR_GOLD;
+            else
+                leReturnColour = FlaptRoadSignIconComponent::E_SIGN_COLOUR_SILVER;
         }
-        CGS_ASSERT_STREAM_AT(IsRoadRuleCrash(meCurrentlyActiveRule),
-                   "Active road rule (" << static_cast<s32>(meCurrentlyActiveRule) << ") should be crash if not time or none!", CGS_ARTIST_FILE, 1936);   // :1936 (non-gating); ARTIST 0x82422A04 streams 82051BF0 / 82051BC8
-        return (lpLeaderTypes[BrnStreetData::E_SCORE_TYPE_TIME] == E_ROADRULELEADERTYPE_PLAYER)
-                   ? FlaptRoadSignIconComponent::E_SIGN_COLOUR_GOLD
-                   : FlaptRoadSignIconComponent::E_SIGN_COLOUR_SILVER;
+        else
+        {
+            CGS_ASSERT_STREAM_AT(IsRoadRuleCrash(meCurrentlyActiveRule),
+                       "Active road rule (" << static_cast<s32>(meCurrentlyActiveRule) << ") should be crash if not time or none!", CGS_ARTIST_FILE, 1936);   // :1936 (non-gating); ARTIST 0x82422A04 streams 82051BF0 / 82051BC8
+            if (lpLeaderTypes[BrnStreetData::E_SCORE_TYPE_TIME] == E_ROADRULELEADERTYPE_PLAYER)
+                leReturnColour = FlaptRoadSignIconComponent::E_SIGN_COLOUR_GOLD;
+            else
+                leReturnColour = FlaptRoadSignIconComponent::E_SIGN_COLOUR_SILVER;
+        }
+    }
+    else if (lRoadId == KID_ROAD_EXIT)
+    {
+        leReturnColour = FlaptRoadSignIconComponent::E_SIGN_COLOUR_GREEN;
+    }
+    else
+    {
+        CGS_ASSERT_STREAM_AT(lpLeaderTypes[leActiveRR] == E_ROADRULELEADERTYPE_FRIEND || lpLeaderTypes[leActiveRR] == E_ROADRULELEADERTYPE_AI,
+                   "If ruler is not player, should be friend or AI (not " << static_cast<s32>(lpLeaderTypes[leActiveRR]) << ")", CGS_ARTIST_FILE, 1958);   // :1958 (non-gating); ARTIST 0x82422AB4 streams 82051B90 / 8201DCC4
+        leReturnColour = FlaptRoadSignIconComponent::E_SIGN_COLOUR_RED;
     }
 
-    if (lRoadId == KID_ROAD_EXIT)
-        return FlaptRoadSignIconComponent::E_SIGN_COLOUR_GREEN;
-
-    CGS_ASSERT_STREAM_AT(lpLeaderTypes[liTypeIndex] == E_ROADRULELEADERTYPE_FRIEND || lpLeaderTypes[liTypeIndex] == E_ROADRULELEADERTYPE_AI,
-               "If ruler is not player, should be friend or AI (not " << static_cast<s32>(lpLeaderTypes[liTypeIndex]) << ")", CGS_ARTIST_FILE, 1958);   // :1958 (non-gating); ARTIST 0x82422AB4 streams 82051B90 / 8201DCC4
-    return FlaptRoadSignIconComponent::E_SIGN_COLOUR_RED;
+    return leReturnColour;
 }
 
 // @ 0x82430050 -- re-render the current sign + both upcoming signs from the cached
@@ -1225,19 +1213,25 @@ void RoadRuleComponent::RefreshSignColours()
 // @ 0x82438298 -- drive the running-time readout to a new animation state. Leaving
 // states send the ON_LEAVE sound BEFORE the switch (the X360 reads the OLD state);
 // the target-row visibility byte tracks the new state.
-void RoadRuleComponent::AnimateCurrentTime(EAnimationState leState)
+void RoadRuleComponent::AnimateCurrentTime(EAnimationState leNewState)
 {
-    CGS_ASSERT(leState >= E_ANIMATION_STATE_FIRST && leState < E_ANIMATION_STATE_ADVANCED_COUNT,
-               "Invalid state requested ( )");   // :2013 (non-gating)
+    CGS_ASSERT_STREAM_AT(leNewState >= E_ANIMATION_STATE_FIRST && leNewState < E_ANIMATION_STATE_ADVANCED_COUNT,
+               "Invalid state requested (" << static_cast<s32>(leNewState) << ")", CGS_ARTIST_FILE, 2013);
 
     if (IsCurrentTimeLeaving())
     {
-        // :2018 -- the layer assert + ON_LEAVE.
-        SendRoadRuleSoundTrigger(mpStateInterface, miParentAptLayerIndex, KPC_SOUND_ON_LEAVE);
+        CGS_ASSERT_STREAM_AT(miParentAptLayerIndex != -1, "Cannot send audio event - no valid flash layer supplied when constructed", CGS_ARTIST_FILE, 2018);
+
+        GuiEventSoundTriggerPayload22 lAudioEvent;
+        CgsCore::StrnCpy(lAudioEvent.macTypeName, "B5RoadRuleComponent", sizeof(lAudioEvent.macTypeName));
+        CgsCore::StrnCpy(lAudioEvent.macActionName, KAPC_AUDIO_ACTIONS[1 /* ON_LEAVE */], sizeof(lAudioEvent.macActionName));
+        CgsCore::StrnCpy(lAudioEvent.macLabel, "uninitialised", sizeof(lAudioEvent.macLabel));
+        lAudioEvent.miLayer = miParentAptLayerIndex;
+        mpStateInterface->OutputGuiEvent(lAudioEvent);
     }
 
-    meCurrentTimerAnimState = leState;
-    mCurrentTimeAnimator.Run(KAPC_ANIMATION_FRAMES[leState]);
+    meCurrentTimerAnimState = leNewState;
+    mCurrentTimeAnimator.Run(KAPC_ANIMATION_FRAMES[leNewState]);
 
     switch (meCurrentTimerAnimState)
     {

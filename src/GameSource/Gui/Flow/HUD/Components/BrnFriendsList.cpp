@@ -10,6 +10,7 @@
 #define CGS_ARTIST_FILE_BRNFRIENDSLIST_H "..\\..\\..\\GameSource\\Gui/Flow/HUD/Components/BrnFriendsList.h"
 #define CGS_ARTIST_FILE_BRNGUICACHE_H "..\\..\\..\\GameSource\\Gui/BrnGuiCache.h"
 #include "GameSource/Input/GameInputActions.h"
+#include "GameSource/Gui/Flow/Shared/FlaptComponents/BrnGuiFlaptComponentUtils.h"   // AttachToTextFieldComponent
 #include "GameSource/Gui/Flow/HUD/Components/BrnFriendsList.h"
 #include "GameSource/Gui/Flapt/BrnFlaptMovieClipInstance.h"
 #include "GameSource/Gui/BrnGuiDemangledEventTypes.h"
@@ -327,70 +328,87 @@ bool FriendsListComponent::MoveHighlightDueToBranchOpen()
 // @0x82414288 BuildShortcutOptions ---------------------------------------------------
 void FriendsListComponent::BuildShortcutOptions()
 {
-    miTotalOptions = 0;
-    maeAvailableShortcutOptions[0] = E_SHORTCUT_OPTIONS_SHOW_FRIENDS;      // always first @0x824142A0
-    ++miTotalOptions;
+    s32 liIndex;
 
-    if (!mpGuiCache->IsOnlineStartInProgress())                     // offline arm @0x82414588
+    miTotalOptions = 0;
+    maeAvailableShortcutOptions[miTotalOptions++] = E_SHORTCUT_OPTIONS_SHOW_FRIENDS;
+
+    if (mpGuiCache->IsOnlineStartInProgress())
     {
-        maeAvailableShortcutOptions[miTotalOptions++] = E_SHORTCUT_OPTIONS_FREEBURN;            // @0x82414594
-        if (mpGuiCache->GetOfflineShortcutProgressGate())           // far byte +0x13B9A @0x824145B0
-            maeAvailableShortcutOptions[miTotalOptions++] = E_SHORTCUT_OPTIONS_ROAD_RULES;        // @0x824145C0
-        maeAvailableShortcutOptions[miTotalOptions++] = E_SHORTCUT_OPTIONS_IMAGE_GALLERY;            // @0x824145DC block
+        if (mpGuiCache->mbIsOnlineHost)
+        {
+            if (!BrnGameState::GameStateModuleIO::IsOnlineFreeBurnLobby(mpGuiCache->GetOnlineGameMode()))
+            {
+                maeAvailableShortcutOptions[miTotalOptions++] = E_SHORTCUT_OPTIONS_LAUNCH;
+                maeAvailableShortcutOptions[miTotalOptions++] = E_SHORTCUT_OPTIONS_VIEW_EVENT;
+                maeAvailableShortcutOptions[miTotalOptions++] = E_SHORTCUT_OPTIONS_CANCEL_EVENT;
+            }
+
+            if (mpGuiCache->GetFreeburnChallengeManager()->IsRunning())
+            {
+                maeAvailableShortcutOptions[miTotalOptions++] = E_SHORTCUT_OPTIONS_CANCEL_CHALLENGE;
+            }
+            else if (!mpGuiCache->GetFreeburnChallengeManager()->IsShowingResults())
+            {
+                if (mpGuiCache->miOnlinePlayerCount > 1)
+                {
+                    maeAvailableShortcutOptions[miTotalOptions++] = E_SHORTCUT_OPTIONS_SELECT_CHALLENGE;
+                }
+                maeAvailableShortcutOptions[miTotalOptions++] = E_SHORTCUT_OPTIONS_ROAD_RULES;
+            }
+
+            if (BrnGameState::GameStateModuleIO::IsOnlineFreeBurnLobby(mpGuiCache->GetOnlineGameMode()))
+            {
+                maeAvailableShortcutOptions[miTotalOptions++] = E_SHORTCUT_OPTIONS_CREATE_EVENT;
+            }
+
+            if (!mpGuiCache->GetOnlineGameModeOptions()->mbRanked)
+            {
+                maeAvailableShortcutOptions[miTotalOptions++] = E_SHORTCUT_OPTIONS_CHANGE_SECURITY;
+            }
+        }
+        else
+        {
+            if (!mpGuiCache->GetFreeburnChallengeManager()->IsStarted())
+            {
+                maeAvailableShortcutOptions[miTotalOptions++] = E_SHORTCUT_OPTIONS_ROAD_RULES;
+            }
+
+            if (!BrnGameState::GameStateModuleIO::IsOnlineFreeBurnLobby(mpGuiCache->GetOnlineGameMode()))
+            {
+                maeAvailableShortcutOptions[miTotalOptions++] = E_SHORTCUT_OPTIONS_VIEW_EVENT;
+            }
+        }
+
+        if (mpGuiCache->GetOnlineGameMode() == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE)
+        {
+            maeAvailableShortcutOptions[miTotalOptions++] = E_SHORTCUT_OPTIONS_CHANGE_TEAMS;
+        }
+
+        maeAvailableShortcutOptions[miTotalOptions++] = E_SHORTCUT_OPTIONS_VIEW_LOBBY;
+        maeAvailableShortcutOptions[miTotalOptions++] = E_SHORTCUT_OPTIONS_VIEW_MAP;
+        maeAvailableShortcutOptions[miTotalOptions++] = E_SHORTCUT_OPTIONS_SETTINGS;
+        maeAvailableShortcutOptions[miTotalOptions++] = E_SHORTCUT_OPTIONS_LEAVE_GAME;
+    }
+    else
+    {
+        maeAvailableShortcutOptions[miTotalOptions++] = E_SHORTCUT_OPTIONS_FREEBURN;
+        if (mpGuiCache->GetOfflineShortcutProgressGate())
+        {
+            maeAvailableShortcutOptions[miTotalOptions++] = E_SHORTCUT_OPTIONS_ROAD_RULES;
+        }
+        maeAvailableShortcutOptions[miTotalOptions++] = E_SHORTCUT_OPTIONS_IMAGE_GALLERY;
         maeAvailableShortcutOptions[miTotalOptions++] = E_SHORTCUT_OPTIONS_VIEW_CHALLENGES;
         maeAvailableShortcutOptions[miTotalOptions++] = E_SHORTCUT_OPTIONS_UNRANKED;
         maeAvailableShortcutOptions[miTotalOptions++] = E_SHORTCUT_OPTIONS_RANKED;
         maeAvailableShortcutOptions[miTotalOptions++] = E_SHORTCUT_OPTIONS_SCOREBOARDS;
         maeAvailableShortcutOptions[miTotalOptions++] = E_SHORTCUT_OPTIONS_NEWS;
     }
-    else                                                            // online arm @0x824142C0
+
+    for (liIndex = miTotalOptions; liIndex < E_SHORTCUT_OPTIONS_COUNT; ++liIndex)
     {
-        const FreeburnChallengeManager* lpMgr = mpGuiCache->GetFreeburnChallengeManager();
-        const bool lbRunning  = lpMgr->IsRunning();                 // tier==3 @0x8241435C
-        const bool lbResults  = lpMgr->IsShowingResults();          // tier==4 @0x8241437C
-
-        if (!mpGuiCache->mbIsOnlineHost)                            // +0xB864 == 0 @0x8241444C
-        {
-            if (!(lbRunning || lbResults))
-                maeAvailableShortcutOptions[miTotalOptions++] = E_SHORTCUT_OPTIONS_ROAD_RULES;    // @0x82414480
-            if (!(mpGuiCache->GetOnlineGameModeOptions()->meGameMode == 15 ||
-                  mpGuiCache->GetOnlineGameModeOptions()->meGameMode == 16))
-                maeAvailableShortcutOptions[miTotalOptions++] = E_SHORTCUT_OPTIONS_VIEW_EVENT;   // @0x824144CC..D0
-        }
-        else                                                        // host arm @0x82414304
-        {
-            const bool lbInLobby = (mpGuiCache->GetOnlineGameModeOptions()->meGameMode == 15 ||
-                                    mpGuiCache->GetOnlineGameModeOptions()->meGameMode == 16);
-            if (!lbInLobby)                                         // @0x82414304..54
-            {
-                maeAvailableShortcutOptions[miTotalOptions++] = E_SHORTCUT_OPTIONS_LAUNCH;
-                maeAvailableShortcutOptions[miTotalOptions++] = E_SHORTCUT_OPTIONS_VIEW_EVENT;
-                maeAvailableShortcutOptions[miTotalOptions++] = E_SHORTCUT_OPTIONS_CANCEL_EVENT;
-            }
-            if (lbRunning)
-                maeAvailableShortcutOptions[miTotalOptions++] = E_SHORTCUT_OPTIONS_CANCEL_CHALLENGE;   // @0x8241436C
-            else if (!lbResults)
-            {
-                if (mpGuiCache->miOnlinePlayerCount > 1)   // +0xAC74
-                    maeAvailableShortcutOptions[miTotalOptions++] = E_SHORTCUT_OPTIONS_SELECT_CHALLENGE;
-                maeAvailableShortcutOptions[miTotalOptions++] = E_SHORTCUT_OPTIONS_ROAD_RULES;    // @0x824143D0
-            }
-            if (lbInLobby)
-                maeAvailableShortcutOptions[miTotalOptions++] = E_SHORTCUT_OPTIONS_CREATE_EVENT;   // @0x82414414
-        }
-        if (mpGuiCache->mbIsOnlineHost && !mpGuiCache->GetOnlineGameModeOptions()->mbRanked) // +0xA9DF @0x82414438
-            maeAvailableShortcutOptions[miTotalOptions++] = E_SHORTCUT_OPTIONS_CHANGE_SECURITY;       // @0x824144D0
-        if (mpGuiCache->GetOnlineGameModeOptions()->meGameMode == 11)                     // @0x824144EC..F8
-            maeAvailableShortcutOptions[miTotalOptions++] = E_SHORTCUT_OPTIONS_CHANGE_TEAMS;
-        maeAvailableShortcutOptions[miTotalOptions++] = E_SHORTCUT_OPTIONS_VIEW_LOBBY;           // always @0x8241451C..
-        maeAvailableShortcutOptions[miTotalOptions++] = E_SHORTCUT_OPTIONS_VIEW_MAP;           // ..58 block
-        maeAvailableShortcutOptions[miTotalOptions++] = E_SHORTCUT_OPTIONS_SETTINGS;
-        maeAvailableShortcutOptions[miTotalOptions++] = E_SHORTCUT_OPTIONS_LEAVE_GAME;
+        maeAvailableShortcutOptions[liIndex] = E_SHORTCUT_OPTIONS_COUNT;
     }
-
-    // The final store is already counted by the append above.
-    for (s32 i = miTotalOptions; i < E_SHORTCUT_OPTIONS_COUNT; ++i)     // sentinel pad @0x82414684
-        maeAvailableShortcutOptions[i] = E_SHORTCUT_OPTIONS_COUNT;
 }
 
 // @0x824234B8 WithdrawBranches ---------------------------------------------------------
@@ -940,19 +958,21 @@ void FriendsListComponent::ShowSpecificChallenge(CgsID lChallengeID)
     sStoredChallenge = maChallengesAvailable[miCurrentlyHighlightedOption];               // @0x82441C5C..74
 }
 
-namespace {
-// ARTIST 0x82f24e1c
-const char* const KAPC_BRANCH_COMPONENTS[] = {
+const char* FriendsListComponent::KAC_BRANCH_TEXTFIELD_NAMES[] =   // ARTIST .data 0x82F24E1C
+{
     "branch_mc_branchOptionOne_mc",
     "branch_mc_branchOptionTwo_mc",
     "branch_mc_branchOptionThree_mc",
 };
-// ARTIST 0x82f24e7c
-const char* const KAPC_BRANCH_TEXT_FIELDS[] = {
+const char* FriendsListComponent::KAC_BRANCH_TEXTFIELDS[] =        // ARTIST .data 0x82F24E7C
+{
     "branchOptionOne_txt",
     "branchOptionTwo_txt",
     "branchOptionThree_txt",
 };
+const char FriendsListComponent::macEntryNameBase[] = "Entry";     // ARTIST .rdata 0x8204C03C
+
+namespace {
 // ARTIST 0x82f24e28
 const char* const KAPC_SHORTCUT_TEXT[] = {
     "ONLINE_GAME_SEARCH_OPTION_FRIENDS",
@@ -1001,33 +1021,28 @@ const char* KAPC_SHORTCUT_BRANCH_TEXT[] = {
 void FriendsListComponent::Prepare(const char* lacName, const BrnFlapt::FileRef& lFile)
 {
     BrnFlaptComponent::Prepare(lacName, lFile, 0);
-    CGS_ASSERT(mAptRef.mpMovieClipInst != 0, "mpMovieClipInst");
     mAptRef.SetFrameTriggerCallback(reinterpret_cast<void*>(&TransitionCompleteCallback), this);
-    for (s32 i = 0; i < 3; ++i)
+
+    for (s8 liCurrentBranch = 0; liCurrentBranch < 3; ++liCurrentBranch)
     {
-        char name[128];
-        CgsCore::SnPrintf(name, 127, "%s_%s", lacName, KAPC_BRANCH_COMPONENTS[i]);
-        name[127] = 0;
-        BrnFlapt::MovieClipRef clip, parent;
-        clip = lFile.FindComponent(name);
-        clip.SetVisible(false);
-        parent = clip.GetParent();
-        mBranchTextfields[i] = parent.FindChildTextField(KAPC_BRANCH_TEXT_FIELDS[i]);
+        mBranchTextfields[liCurrentBranch] = AttachToTextFieldComponent(
+            KAC_BRANCH_TEXTFIELDS[liCurrentBranch], KAC_BRANCH_TEXTFIELD_NAMES[liCurrentBranch], lacName, lFile);
     }
-    for (s32 i = 0; i < KI_VISIBLE_ROWS; ++i)
+
+    s32 liCurrentEntry;
+    char lacEntryName[128];
+    for (liCurrentEntry = 0; liCurrentEntry < KI_VISIBLE_ROWS; ++liCurrentEntry)
     {
-        char name[32];
-        CgsCore::SPrintf(name, sizeof(name), "Entry%i", i);
-        maEntries[i].Prepare(name, lFile, lacName);
+        CgsCore::SPrintf(lacEntryName, 128, "%s%i", macEntryNameBase, liCurrentEntry);
+        lacEntryName[128] = 0;   // one past the end, as shipped: ARTIST 0x8242B324 stb r24, 0x180(r1), the buffer at 0x100
+        maEntries[liCurrentEntry].Prepare(lacEntryName, lFile, lacName);
     }
-    BrnFlapt::MovieClipRef clip;
-    clip = mAptRef.FindChildMovieClip("listTitle_mc");
-    mListTitleTextfield = clip.FindChildTextField("listTitle_txt");
-    mBranchRef = mAptRef.FindChildMovieClip("branch_mc");
-    clip = mAptRef.FindChildMovieClip("upArrow_mc");
-    mUpArrowRef = clip.FindChildMovieClip("arrow");
-    clip = mAptRef.FindChildMovieClip("downArrow_mc");
-    mDownArrowRef = clip.FindChildMovieClip("arrow");
+
+    mListTitleTextfield = mAptRef.FindChildMovieClip("listTitle_mc").FindChildTextField("listTitle_txt");
+
+    mBranchRef    = mAptRef.FindChildMovieClip("branch_mc");
+    mUpArrowRef   = mAptRef.FindChildMovieClip("upArrow_mc").FindChildMovieClip("arrow");
+    mDownArrowRef = mAptRef.FindChildMovieClip("downArrow_mc").FindChildMovieClip("arrow");
 }
 
 // ARTIST 0x8242B440.
@@ -1520,46 +1535,39 @@ void FriendsListComponent::ShowShortcutsBranch()
     switch (maeAvailableShortcutOptions[miCurrentlyHighlightedOption])
     {
     case E_SHORTCUT_OPTIONS_ROAD_RULES:
-        liValidBranchCount = 3;
-        maeAvailableShortcutBranchOptions[0] = E_SHORTCUT_BRANCHOPTION_ROAD_RULE_OFF;
-        maeAvailableShortcutBranchOptions[1] = E_SHORTCUT_BRANCHOPTION_ROAD_RULE_TIME;
-        maeAvailableShortcutBranchOptions[2] = E_SHORTCUT_BRANCHOPTION_ROAD_RULE_CRASH;
+        maeAvailableShortcutBranchOptions[liValidBranchCount++] = E_SHORTCUT_BRANCHOPTION_ROAD_RULE_OFF;
+        maeAvailableShortcutBranchOptions[liValidBranchCount++] = E_SHORTCUT_BRANCHOPTION_ROAD_RULE_TIME;
+        maeAvailableShortcutBranchOptions[liValidBranchCount++] = E_SHORTCUT_BRANCHOPTION_ROAD_RULE_CRASH;
         break;
     case E_SHORTCUT_OPTIONS_FREEBURN:
-        liValidBranchCount = 3;
-        maeAvailableShortcutBranchOptions[0] = E_SHORTCUT_BRANCHOPTION_FREEBURN_PLAY_NOW;
-        maeAvailableShortcutBranchOptions[1] = E_SHORTCUT_BRANCHOPTION_FREEBURN_CUSTOM_MATCH;
-        maeAvailableShortcutBranchOptions[2] = E_SHORTCUT_BRANCHOPTION_FREEBURN_CREATE;
+        maeAvailableShortcutBranchOptions[liValidBranchCount++] = E_SHORTCUT_BRANCHOPTION_FREEBURN_PLAY_NOW;
+        maeAvailableShortcutBranchOptions[liValidBranchCount++] = E_SHORTCUT_BRANCHOPTION_FREEBURN_CUSTOM_MATCH;
+        maeAvailableShortcutBranchOptions[liValidBranchCount++] = E_SHORTCUT_BRANCHOPTION_FREEBURN_CREATE;
         break;
     case E_SHORTCUT_OPTIONS_UNRANKED:
-        liValidBranchCount = 3;
-        maeAvailableShortcutBranchOptions[0] = E_SHORTCUT_BRANCHOPTION_UNRANKED_PLAY_NOW;
-        maeAvailableShortcutBranchOptions[1] = E_SHORTCUT_BRANCHOPTION_UNRANKED_CUSTOM_MATCH;
-        maeAvailableShortcutBranchOptions[2] = E_SHORTCUT_BRANCHOPTION_UNRANKED_CREATE;
+        maeAvailableShortcutBranchOptions[liValidBranchCount++] = E_SHORTCUT_BRANCHOPTION_UNRANKED_PLAY_NOW;
+        maeAvailableShortcutBranchOptions[liValidBranchCount++] = E_SHORTCUT_BRANCHOPTION_UNRANKED_CUSTOM_MATCH;
+        maeAvailableShortcutBranchOptions[liValidBranchCount++] = E_SHORTCUT_BRANCHOPTION_UNRANKED_CREATE;
         break;
     case E_SHORTCUT_OPTIONS_RANKED:
-        liValidBranchCount = 3;
-        maeAvailableShortcutBranchOptions[0] = E_SHORTCUT_BRANCHOPTION_RANKED_PLAY_NOW;
-        maeAvailableShortcutBranchOptions[1] = E_SHORTCUT_BRANCHOPTION_RANKED_CUSTOM_MATCH;
-        maeAvailableShortcutBranchOptions[2] = E_SHORTCUT_BRANCHOPTION_RANKED_CREATE;
+        maeAvailableShortcutBranchOptions[liValidBranchCount++] = E_SHORTCUT_BRANCHOPTION_RANKED_PLAY_NOW;
+        maeAvailableShortcutBranchOptions[liValidBranchCount++] = E_SHORTCUT_BRANCHOPTION_RANKED_CUSTOM_MATCH;
+        maeAvailableShortcutBranchOptions[liValidBranchCount++] = E_SHORTCUT_BRANCHOPTION_RANKED_CREATE;
         break;
     case E_SHORTCUT_OPTIONS_CHANGE_SECURITY:
         switch (mpGuiCache->GetOnlineGameModeOptions()->meSecurity)
         {
         case 0:   // BrnNetwork::E_GAME_SECURITY_ALLCOMERS
-            maeAvailableShortcutBranchOptions[0] = E_SHORTCUT_BRANCHOPTION_SECURITY_FRIENDS_ONLY;
-            maeAvailableShortcutBranchOptions[1] = E_SHORTCUT_BRANCHOPTION_SECURITY_INVITE_ONLY;
-            liValidBranchCount = 2;
+            maeAvailableShortcutBranchOptions[liValidBranchCount++] = E_SHORTCUT_BRANCHOPTION_SECURITY_FRIENDS_ONLY;
+            maeAvailableShortcutBranchOptions[liValidBranchCount++] = E_SHORTCUT_BRANCHOPTION_SECURITY_INVITE_ONLY;
             break;
         case 1:   // FRIENDS_ONLY
-            maeAvailableShortcutBranchOptions[0] = E_SHORTCUT_BRANCHOPTION_SECURITY_ALLCOMERS;
-            maeAvailableShortcutBranchOptions[1] = E_SHORTCUT_BRANCHOPTION_SECURITY_INVITE_ONLY;
-            liValidBranchCount = 2;
+            maeAvailableShortcutBranchOptions[liValidBranchCount++] = E_SHORTCUT_BRANCHOPTION_SECURITY_ALLCOMERS;
+            maeAvailableShortcutBranchOptions[liValidBranchCount++] = E_SHORTCUT_BRANCHOPTION_SECURITY_INVITE_ONLY;
             break;
         case 2:   // INVITE_ONLY
-            maeAvailableShortcutBranchOptions[0] = E_SHORTCUT_BRANCHOPTION_SECURITY_ALLCOMERS;
-            maeAvailableShortcutBranchOptions[1] = E_SHORTCUT_BRANCHOPTION_SECURITY_FRIENDS_ONLY;
-            liValidBranchCount = 2;
+            maeAvailableShortcutBranchOptions[liValidBranchCount++] = E_SHORTCUT_BRANCHOPTION_SECURITY_ALLCOMERS;
+            maeAvailableShortcutBranchOptions[liValidBranchCount++] = E_SHORTCUT_BRANCHOPTION_SECURITY_FRIENDS_ONLY;
             break;
         default:
             CGS_FAIL_STREAM_AT("Unknown security value of " << mpGuiCache->GetOnlineGameModeOptions()->meSecurity << "\n",
@@ -2281,6 +2289,9 @@ void FriendsListComponent::HandleBranchDPadRightFriends()
 // ARTIST 0x82439350.
 void FriendsListComponent::UpdateAllChallengesEntryData()
 {
+    const BrnResource::ChallengeListEntry* lpChallenge;
+    FriendsListEntry::EFriendListEntryState leEntryState;
+
     BuildChallengeList();
     miCurrentlyActiveSlots = 0;
     s32 liStartChallenge = miCurrentlyHighlightedOption - miCurrentlyHighlightedSlot;
@@ -2294,11 +2305,13 @@ void FriendsListComponent::UpdateAllChallengesEntryData()
         if (liScreenEntryIndex < static_cast<s32>(miTotalOptions))
         {
             ++miCurrentlyActiveSlots;
-            const BrnResource::ChallengeListEntry* lpChallenge = mpGuiCache->GetFreeburnChallengeList()->GetChallengeData(maChallengesAvailable[liStartChallenge + liScreenEntryIndex]);
+            lpChallenge = mpGuiCache->GetFreeburnChallengeList()->GetChallengeData(maChallengesAvailable[liStartChallenge + liScreenEntryIndex]);
             const s32 liChallengeIndex = mpGuiCache->GetFreeburnChallengeList()->GetChallengeIndex(lpChallenge->GetChallengeID());
             const BrnGameState::GameStateModuleIO::CompletedFburnChallengesData::CompletedFburnChallenges* lpCompletedChallenges = mpGuiCache->GetFreeburnChallengeManager()->GetCompletedChallengesData()->GetLocalPlayerCompletionStatus();
-            const FriendsListEntry::EFriendListEntryState leEntryState = lpCompletedChallenges->IsBitSet(liChallengeIndex)
-                ? FriendsListEntry::E_FRIENDLISTENTRYSTATE_FBC_DONE : FriendsListEntry::E_FRIENDLISTENTRYSTATE_FBC_NOT_DONE;
+            if (lpCompletedChallenges->IsBitSet(liChallengeIndex))
+                leEntryState = FriendsListEntry::E_FRIENDLISTENTRYSTATE_FBC_DONE;
+            else
+                leEntryState = FriendsListEntry::E_FRIENDLISTENTRYSTATE_FBC_NOT_DONE;
             SetEntryData(liScreenEntryIndex, lpChallenge->GetTitleStringID(), leEntryState, true);
             maEntries[liScreenEntryIndex].SetIndexText(liStartChallenge + liScreenEntryIndex + 1);
         }

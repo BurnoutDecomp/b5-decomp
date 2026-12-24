@@ -339,10 +339,6 @@ namespace BrnGui
         // the committed row record).
         const s32 KI_PLAYER_COLOUR_DISCONNECTED = 11;
         const s32 KI_PLAYER_COLOUR_ELIMINATED   = 10;
-
-        // The challenge manager page state the lobby table compares against (`cmpwi 3`; one
-        // past the reference enumerators, which end at E_PAGE_STATE_SELECT == 2).
-        const s32 KI_CHALLENGE_PAGE_STATE_3 = 3;
     }
 
     // ------------------------------------------------ UpdatePositionDetails
@@ -389,8 +385,7 @@ namespace BrnGui
             if (!mbFreeburnChallengeRunning)
             {
                 mbFreeburnChallengeRunning = true;
-                if (mpChallengeManager->AreMultipleTargetsAvailable() &&
-                    static_cast<s32>(mpChallengeManager->mePageState) != KI_CHALLENGE_PAGE_STATE_3)
+                if (mpChallengeManager->AreMultipleTargetsAvailable())
                     mTitleBarMCR.GotoAndPlayLabel("skills");
                 else
                     mTitleBarMCR.GotoAndPlayLabel("basic");
@@ -419,8 +414,8 @@ namespace BrnGui
         const BrnGameState::BurnoutSkillzData::EBurnoutSkillType leNewSkillzState = mpCache->GetCurrentSkillzSelected();
         if (mbFreeburnChallengeRunning)
         {
-            meCurrentChallengeDataType = KI_NUM_FREEBURN_CHALLENGE_TYPE_STRINGS;
             mbFreeburnChallengeRunning = false;
+            meCurrentChallengeDataType = KI_NUM_FREEBURN_CHALLENGE_TYPE_STRINGS;
         }
         else if (meLastFrameSkillState == leNewSkillzState)
         {
@@ -692,8 +687,6 @@ namespace BrnGui
             break;
         default:
             CGS_FAIL_STREAM_AT("Unhandled game mode : " << meGameMode << "\n", CGS_ARTIST_FILE, 753);
-            qsort(maPlayerSingleData, 8, sizeof(PlayerPositionSingleData), FunctionSortHighToLow);
-            break;
         case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN:
         case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_MODE_END:
             qsort(maPlayerSingleData, 8, sizeof(PlayerPositionSingleData), FunctionSortHighToLow);

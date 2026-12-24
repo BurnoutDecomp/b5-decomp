@@ -64,13 +64,23 @@ const f32 PlayerPositionSingleComponent::KAF_TODAYS_BEST_WOW_LIMITS[12] =
 // DWARF cpp:868 -- recovered from the inline instance @0x8242212C.
 bool PlayerPositionSingleComponent::IsChallengeWow(s32 leDataType, f32 lfValue) const
 {
-    return lfValue > KAF_CHALLENGE_WOW_LIMITS[leDataType];
+    if (lfValue > KAF_CHALLENGE_WOW_LIMITS[leDataType])
+    {
+        return true;
+    }
+
+    return false;
 }
 
 // DWARF cpp:889 -- recovered from the inline instance @0x8242241C.
 bool PlayerPositionSingleComponent::IsTodaysBestWow(s32 leSkillType, f32 lfValue) const
 {
-    return lfValue > KAF_TODAYS_BEST_WOW_LIMITS[leSkillType];
+    if (leSkillType <= 11 && lfValue > KAF_TODAYS_BEST_WOW_LIMITS[leSkillType])
+    {
+        return true;
+    }
+
+    return false;
 }
 
 // @ 0x82413C58
@@ -134,229 +144,226 @@ void PlayerPositionSingleComponent::Prepare(const char* lacName, const BrnFlapt:
 // @ 0x82421F78 -- format mfValue into the value text field, per game mode.
 void PlayerPositionSingleComponent::RenderValue()
 {
-    if (!mbValueChanged)
-        return;
-    mbValueChanged = false;
-
-    const s32 liGameMode = mpCache->GetGameMode();
-
-    // The two freeburn-challenge game modes (15/16) show either the live challenge
-    // value or the today's-best skill value.
-    if (liGameMode == 15 || liGameMode == 16)
+    if (mbValueChanged)
     {
-        const FreeburnChallengeManager* lpChallengeManager =
-            mpCache->GetFreeburnChallengeManager();
+        mbValueChanged = false;
 
-        // A live road rule reroutes the row to the today's-best display.
-        if (mpCache->GetActiveRoadRule() == 0 &&
-            (lpChallengeManager->IsRunning() || lpChallengeManager->IsShowingResults()))
+        if (!BrnGameState::GameStateModuleIO::IsOnlineFreeBurnLobby(mpCache->GetGameMode()))
         {
-            // ---- the live-challenge display ----
-            if (mfValue < KF_ZERO_FLOAT_TOLERANCE)
+            switch (mpCache->GetGameMode())
             {
-                mValue.ClearText();
-                return;
-            }
-            if (!lpChallengeManager->AreTargetsAvailable())
-                return;
-
-            const s32 leTargetType = lpChallengeManager->GetCurrentTargetType();
-            if (IsChallengeWow(leTargetType, mfValue))
-            {
-                mValue.SetLocalisedText("BURNOUT_PLAYER_LIST_WOW", KI_STRINGID_TYPE);
-                return;
-            }
-
-            switch (leTargetType)
-            {
-            case 0:   // crashes
-                if (mfValue == 1.0f)
-                    mValue.SetLocalisedText("BURNOUT_SKILLS_CRASH", KI_STRINGID_TYPE);
-                else
-                    mValue.SetLocalisedText("BURNOUT_SKILLS_CRASH_X", KI_STRINGID_TYPE,
-                                            mfValue, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
-                break;
-            case 1:   // near misses
-                if (mfValue == 1.0f)
-                    mValue.SetLocalisedText("BURNOUT_SKILLS_MISS", KI_STRINGID_TYPE);
-                else
-                    mValue.SetLocalisedText("BURNOUT_SKILLS_MISS_X", KI_STRINGID_TYPE,
-                                            mfValue, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
-                break;
-            case 6:   // barrel rolls
-                if (mfValue == 1.0f)
-                    mValue.SetLocalisedText("BURNOUT_SKILLS_ROLL", KI_STRINGID_TYPE);
-                else
-                    mValue.SetLocalisedText("BURNOUT_SKILLS_ROLL_X", KI_STRINGID_TYPE,
-                                            mfValue, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
-                break;
-            case 8:   // cars taken down
-                if (mfValue == 1.0f)
-                    mValue.SetLocalisedText("BURNOUT_SKILLS_CAR", KI_STRINGID_TYPE);
-                else
-                    mValue.SetLocalisedText("BURNOUT_SKILLS_CARS_X", KI_STRINGID_TYPE,
-                                            mfValue, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
-                break;
-            case 9:
-                mValue.SetLocalisedText(mfValue, KI_FORMAT_MINS_SECS_HUNDREDTHS);
-                break;
-            case 10:
-                mValue.SetLocalisedText(mfValue, KI_FORMAT_MONEY);
-                break;
-            case 11: case 16: case 18: case 20: case 21: case 22: case 23:
+            case 12: case 14: case 17:
                 mValue.SetLocalisedText(mfValue, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
                 break;
-            case 12:  // burnouts
-                if (mfValue == 1.0f)
-                    mValue.SetLocalisedText("BURNOUT_SKILLS_BURNOUT", KI_STRINGID_TYPE);
+
+            case 13:  // hunter/chased: chasers show the label, others "laps done/total"
+                if (mpCache->GetCurrentOnlinePlayerTeam(meActiveRaceCarIndex) == 1)
+                {
+                    mValue.SetLocalisedText("BHR_CHASER", KI_STRINGID_TYPE);
+                }
                 else
-                    mValue.SetLocalisedText("STAT_BURNOUTS", KI_STRINGID_TYPE,
-                                            mfValue, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
+                {
+                    char lacDistance[128];
+                    CgsCore::SPrintf(lacDistance, 127, "%.f/%d", static_cast<f64>(mfValue),
+                                     static_cast<s32>(mpCache->GetCheckpointsInEvent()));
+                    lacDistance[127] = 0;
+                    mValue.SetText(lacDistance, false);
+                }
                 break;
-            case 13:
-                mValue.SetLocalisedText("BURNOUT_SKILLS_RATING", KI_STRINGID_TYPE,
-                                        mfValue, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
-                break;
-            case 14:
-                mValue.SetLocalisedText(mfValue, KI_FORMAT_PERCENTAGE);
-                break;
-            case 2: case 3: case 5: case 19:
-                mValue.SetLocalisedText(mfValue, CgsLanguage::LanguageManager::E_FORMAT_SMALL_DISTANCE);
-                break;
-            case 4: case 17:
-            {
-                char lacTime[128];
-                mpLanguageManager->FormatSecondsAndHundredsString(reinterpret_cast<CgsUnicode::CgsUtf8*>(lacTime), mfValue, 64);
-                mValue.SetLocalisedText("STAT_SECONDS", KI_STRINGID_TYPE, 1, lacTime, 0);
+
+            default:
+                if (mfValue < KF_ZERO_FLOAT_TOLERANCE)
+                    mValue.ClearText();
+                else
+                    mValue.SetLocalisedText(mfValue, KI_FORMAT_AUTO_DISTANCE);
                 break;
             }
-            case 7:
-                mValue.SetLocalisedText("STAT_DEGREES", KI_STRINGID_TYPE,
-                                        mfValue, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
-                break;
-            default:  // case 15 + out-of-range
-                mValue.ClearText();
-                break;
-            }
-            return;
-        }
-
-        // ---- the today's-best display ----
-        if (mpCache->GetCurrentSkillzSelected() <= 11 && IsTodaysBestWow(mpCache->GetCurrentSkillzSelected(), mfValue))
-        {
-            mValue.SetLocalisedText("BURNOUT_PLAYER_LIST_WOW", KI_STRINGID_TYPE);
-            return;
-        }
-
-        switch (mpCache->GetCurrentSkillzSelected())
-        {
-        case 0:
-        {
-            char lacTime[128];
-            mpLanguageManager->FormatSecondsAndHundredsString(reinterpret_cast<CgsUnicode::CgsUtf8*>(lacTime), mfValue, 64);
-            mValue.SetLocalisedText("STAT_SECONDS", KI_STRINGID_TYPE, 1, lacTime, 0);
-            break;
-        }
-        case 1:   // barrel rolls
-            if (mfValue == 1.0f)
-                mValue.SetLocalisedText("BURNOUT_SKILLS_ROLL", KI_STRINGID_TYPE);
-            else
-                mValue.SetLocalisedText("BURNOUT_SKILLS_ROLL_X", KI_STRINGID_TYPE,
-                                        mfValue, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
-            break;
-        case 2:   // burnouts
-            if (mfValue == 1.0f)
-                mValue.SetLocalisedText("BURNOUT_SKILLS_BURNOUT", KI_STRINGID_TYPE);
-            else
-                mValue.SetLocalisedText("STAT_BURNOUTS", KI_STRINGID_TYPE,
-                                        mfValue, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
-            break;
-        case 3: case 5: case 7:
-            mValue.SetLocalisedText(mfValue, CgsLanguage::LanguageManager::E_FORMAT_SMALL_DISTANCE);
-            break;
-        case 4:
-            mValue.SetLocalisedText("STAT_DEGREES", KI_STRINGID_TYPE,
-                                    mfValue, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
-            break;
-        case 6:   // near misses
-            if (mfValue == 1.0f)
-                mValue.SetLocalisedText("BURNOUT_SKILLS_MISS", KI_STRINGID_TYPE);
-            else
-                mValue.SetLocalisedText("BURNOUT_SKILLS_MISS_X", KI_STRINGID_TYPE,
-                                        mfValue, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
-            break;
-        case 8:
-            mValue.SetLocalisedText("BURNOUT_SKILLS_RATING", KI_STRINGID_TYPE,
-                                    mfValue, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
-            break;
-        case 9: case 10:
-            mValue.SetLocalisedText(mfValue, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
-            break;
-        case 11:
-        {
-            if (mfValue <= KF_ZERO_FLOAT_TOLERANCE)
-            {
-                mValue.SetLocalisedText("KEEP_TRYING", KI_STRINGID_TYPE);
-                break;
-            }
-            char lacCount[128];
-            CgsCore::SPrintf(lacCount, 127, "%.f", static_cast<f64>(mfValue));
-            lacCount[127] = 0;
-            mValue.SetLocalisedText("AHEAD_IN_X", KI_STRINGID_TYPE, 1,
-                                    lacCount, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
-            break;
-        }
-        case 12:
-            if (mfValue < KF_ZERO_FLOAT_TOLERANCE)
-                mValue.SetLocalisedText("NO_TIME_SET", KI_STRINGID_TYPE);
-            else
-                mValue.SetLocalisedText(mfValue, KI_FORMAT_MINS_SECS_HUNDREDTHS);
-            break;
-        case 13:
-            if (mfValue < KF_ZERO_FLOAT_TOLERANCE)
-                mValue.SetLocalisedText("NO_RECORD_SET", KI_STRINGID_TYPE);
-            else
-                mValue.SetLocalisedText(mfValue, KI_FORMAT_MONEY);
-            break;
-        default:  // road-rule score types
-            if (mfValue == 1.0f)
-                mValue.SetLocalisedText("BURNOUT_SKILLS_RULE", KI_STRINGID_TYPE);
-            else
-                mValue.SetLocalisedText("BURNOUT_SKILLS_RULE_X", KI_STRINGID_TYPE,
-                                        mfValue, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
-            break;
-        }
-        return;
-    }
-
-    // ---- the plain game modes ----
-    switch (liGameMode)
-    {
-    case 12: case 14: case 17:
-        mValue.SetLocalisedText(mfValue, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
-        break;
-
-    case 13:  // hunter/chased: chasers show the label, others "laps done/total"
-        if (mpCache->GetCurrentOnlinePlayerTeam(meActiveRaceCarIndex) == 1)
-        {
-            mValue.SetLocalisedText("BHR_CHASER", KI_STRINGID_TYPE);
         }
         else
         {
-            char lacProgress[128];
-            CgsCore::SPrintf(lacProgress, 127, "%.f/%d", static_cast<f64>(mfValue),
-                             static_cast<s32>(mpCache->GetCheckpointsInEvent()));
-            lacProgress[127] = 0;
-            mValue.SetText(lacProgress, false);
-        }
-        break;
+            const FreeburnChallengeManager* lpChallengeManager = mpCache->GetFreeburnChallengeManager();
 
-    default:
-        if (mfValue < KF_ZERO_FLOAT_TOLERANCE)
-            mValue.ClearText();
-        else
-            mValue.SetLocalisedText(mfValue, KI_FORMAT_AUTO_DISTANCE);
-        break;
+            // A live road rule reroutes the row to the today's-best display.
+            if (mpCache->GetActiveRoadRule() == 0 && lpChallengeManager->IsStarted())
+            {
+                if (mfValue >= KF_ZERO_FLOAT_TOLERANCE)
+                {
+                    if (lpChallengeManager->AreTargetsAvailable() == true)
+                    {
+                        if (IsChallengeWow(lpChallengeManager->GetCurrentTargetType(), mfValue))
+                        {
+                            mValue.SetLocalisedText("BURNOUT_PLAYER_LIST_WOW", KI_STRINGID_TYPE);
+                        }
+                        else
+                        {
+                            switch (lpChallengeManager->GetCurrentTargetType())
+                            {
+                            case 2: case 3: case 5: case 19:
+                                mValue.SetLocalisedText(mfValue, CgsLanguage::LanguageManager::E_FORMAT_SMALL_DISTANCE);
+                                break;
+                            case 0:   // crashes
+                                if (mfValue != 1.0f)
+                                    mValue.SetLocalisedText("BURNOUT_SKILLS_CRASH_X", KI_STRINGID_TYPE,
+                                                            mfValue, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
+                                else
+                                    mValue.SetLocalisedText("BURNOUT_SKILLS_CRASH", KI_STRINGID_TYPE);
+                                break;
+                            case 1:   // near misses
+                                if (mfValue != 1.0f)
+                                    mValue.SetLocalisedText("BURNOUT_SKILLS_MISS_X", KI_STRINGID_TYPE,
+                                                            mfValue, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
+                                else
+                                    mValue.SetLocalisedText("BURNOUT_SKILLS_MISS", KI_STRINGID_TYPE);
+                                break;
+                            case 6:   // barrel rolls
+                                if (mfValue != 1.0f)
+                                    mValue.SetLocalisedText("BURNOUT_SKILLS_ROLL_X", KI_STRINGID_TYPE,
+                                                            mfValue, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
+                                else
+                                    mValue.SetLocalisedText("BURNOUT_SKILLS_ROLL", KI_STRINGID_TYPE);
+                                break;
+                            case 7:
+                                mValue.SetLocalisedText("STAT_DEGREES", KI_STRINGID_TYPE,
+                                                        mfValue, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
+                                break;
+                            case 8:   // cars taken down
+                                if (mfValue != 1.0f)
+                                    mValue.SetLocalisedText("BURNOUT_SKILLS_CARS_X", KI_STRINGID_TYPE,
+                                                            mfValue, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
+                                else
+                                    mValue.SetLocalisedText("BURNOUT_SKILLS_CAR", KI_STRINGID_TYPE);
+                                break;
+                            case 9:
+                                mValue.SetLocalisedText(mfValue, KI_FORMAT_MINS_SECS_HUNDREDTHS);
+                                break;
+                            case 10:
+                                mValue.SetLocalisedText(mfValue, KI_FORMAT_MONEY);
+                                break;
+                            case 12:  // burnouts
+                                if (mfValue != 1.0f)
+                                    mValue.SetLocalisedText("STAT_BURNOUTS", KI_STRINGID_TYPE,
+                                                            mfValue, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
+                                else
+                                    mValue.SetLocalisedText("BURNOUT_SKILLS_BURNOUT", KI_STRINGID_TYPE);
+                                break;
+                            case 4: case 17:
+                            {
+                                char lacBuffer[64];
+                                mpLanguageManager->FormatSecondsAndHundredsString(reinterpret_cast<CgsUnicode::CgsUtf8*>(lacBuffer), mfValue, 64);
+                                mValue.SetLocalisedText("STAT_SECONDS", KI_STRINGID_TYPE, 1, lacBuffer, 0);
+                                break;
+                            }
+                            case 13:
+                                mValue.SetLocalisedText("BURNOUT_SKILLS_RATING", KI_STRINGID_TYPE,
+                                                        mfValue, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
+                                break;
+                            case 14:
+                                mValue.SetLocalisedText(mfValue, KI_FORMAT_PERCENTAGE);
+                                break;
+                            case 11: case 16: case 18: case 20: case 21: case 22: case 23:
+                                mValue.SetLocalisedText(mfValue, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
+                                break;
+                            default:  // case 15 + out-of-range
+                                mValue.ClearText();
+                                break;
+                            }
+                        }
+                    }
+                }
+                else
+                {
+                    mValue.ClearText();
+                }
+            }
+            else
+            {
+                if (IsTodaysBestWow(mpCache->GetCurrentSkillzSelected(), mfValue))
+                {
+                    mValue.SetLocalisedText("BURNOUT_PLAYER_LIST_WOW", KI_STRINGID_TYPE);
+                }
+                else
+                {
+                    switch (mpCache->GetCurrentSkillzSelected())
+                    {
+                    case 0:
+                    {
+                        char lacBuffer[64];
+                        mpLanguageManager->FormatSecondsAndHundredsString(reinterpret_cast<CgsUnicode::CgsUtf8*>(lacBuffer), mfValue, 64);
+                        mValue.SetLocalisedText("STAT_SECONDS", KI_STRINGID_TYPE, 1, lacBuffer, 0);
+                        break;
+                    }
+                    case 6:   // near misses
+                        if (mfValue != 1.0f)
+                            mValue.SetLocalisedText("BURNOUT_SKILLS_MISS_X", KI_STRINGID_TYPE,
+                                                    mfValue, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
+                        else
+                            mValue.SetLocalisedText("BURNOUT_SKILLS_MISS", KI_STRINGID_TYPE);
+                        break;
+                    case 3: case 5: case 7:
+                        mValue.SetLocalisedText(mfValue, CgsLanguage::LanguageManager::E_FORMAT_SMALL_DISTANCE);
+                        break;
+                    case 2:   // burnouts
+                        if (mfValue != 1.0f)
+                            mValue.SetLocalisedText("STAT_BURNOUTS", KI_STRINGID_TYPE,
+                                                    mfValue, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
+                        else
+                            mValue.SetLocalisedText("BURNOUT_SKILLS_BURNOUT", KI_STRINGID_TYPE);
+                        break;
+                    case 1:   // barrel rolls
+                        if (mfValue != 1.0f)
+                            mValue.SetLocalisedText("BURNOUT_SKILLS_ROLL_X", KI_STRINGID_TYPE,
+                                                    mfValue, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
+                        else
+                            mValue.SetLocalisedText("BURNOUT_SKILLS_ROLL", KI_STRINGID_TYPE);
+                        break;
+                    case 4:
+                        mValue.SetLocalisedText("STAT_DEGREES", KI_STRINGID_TYPE,
+                                                mfValue, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
+                        break;
+                    case 8:
+                        mValue.SetLocalisedText("BURNOUT_SKILLS_RATING", KI_STRINGID_TYPE,
+                                                mfValue, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
+                        break;
+                    case 9: case 10:
+                        mValue.SetLocalisedText(mfValue, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
+                        break;
+                    case 11:
+                        if (mfValue > KF_ZERO_FLOAT_TOLERANCE)
+                        {
+                            char lacTotal[128];
+                            CgsCore::SPrintf(lacTotal, 127, "%.f", static_cast<f64>(mfValue));
+                            lacTotal[127] = 0;
+                            mValue.SetLocalisedText("AHEAD_IN_X", KI_STRINGID_TYPE, 1,
+                                                    lacTotal, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
+                        }
+                        else
+                        {
+                            mValue.SetLocalisedText("KEEP_TRYING", KI_STRINGID_TYPE);
+                        }
+                        break;
+                    case 12:
+                        if (mfValue < KF_ZERO_FLOAT_TOLERANCE)
+                            mValue.SetLocalisedText("NO_TIME_SET", KI_STRINGID_TYPE);
+                        else
+                            mValue.SetLocalisedText(mfValue, KI_FORMAT_MINS_SECS_HUNDREDTHS);
+                        break;
+                    case 13:
+                        if (mfValue < KF_ZERO_FLOAT_TOLERANCE)
+                            mValue.SetLocalisedText("NO_RECORD_SET", KI_STRINGID_TYPE);
+                        else
+                            mValue.SetLocalisedText(mfValue, KI_FORMAT_MONEY);
+                        break;
+                    default:  // road-rule score types
+                        if (mfValue != 1.0f)
+                            mValue.SetLocalisedText("BURNOUT_SKILLS_RULE_X", KI_STRINGID_TYPE,
+                                                    mfValue, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
+                        else
+                            mValue.SetLocalisedText("BURNOUT_SKILLS_RULE", KI_STRINGID_TYPE);
+                        break;
+                    }
+                }
+            }
+        }
     }
 }
 }

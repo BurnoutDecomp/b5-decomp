@@ -286,7 +286,14 @@ namespace BrnGui
         void SetUpcomingRoadAnimation(GuiEventRoadRuleUpcomingRoads::ERoadState leState,
                                       RoadRulesAnimator* lpAnimator,
                                       EUpcomingRoadAnimState leAnimState);           // :529
-        BrnStreetData::ScoreType GetActiveRoadRuleType() const;                      // :533
+        BrnStreetData::ScoreType GetActiveRoadRuleType() const                       // :533
+        {
+            if (IsRoadRuleTime(meCurrentlyActiveRule))
+                return BrnStreetData::E_SCORE_TYPE_TIME;
+            if (IsRoadRuleCrash(meCurrentlyActiveRule))
+                return BrnStreetData::E_SCORE_TYPE_CRASH;
+            return BrnStreetData::E_SCORE_TYPE_COUNT;
+        }
         bool IsSameAsCurrentRoad(GuiEventRoadRuleUpcomingRoads::ERoadSide leSide,
                                  const GuiEventRoadRuleUpcomingRoads* lpEvent) const; // :539
         bool ShouldUseInEventColouring();                                            // :543

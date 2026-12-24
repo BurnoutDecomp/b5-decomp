@@ -158,15 +158,6 @@ namespace BrnGui
     static const s32 KI_GAME_MODE_TYPE_NONE      = -1;
     static const s32 KI_GAME_MODE_TYPE_FREEBURN  = 15;
 
-    // ARTIST RecEvent @0x82442008..0x82442024 posts the one-byte
-    // rank-progress request as {1,437,12} on GUI-output channel 40.
-    // The payload is an unused signal byte, as in CrashNavDriverDetails.
-    struct RankProgressRequestPayload437
-    {
-        u8 muReserved;
-        s32 GetEventType() const { return 437; }
-    };
-
     // ---------------------------------------------------------------------------------
     // @ 0x82500FD0 -- the compiler-synthesised default ctor (the PS3 DWARF carries the
     // synthesised `CrashNavPanel()`; the one caller is CrashNavMap::CrashNavMap
@@ -428,96 +419,91 @@ namespace BrnGui
     }
 
     // @ 0x8243A548
-    void CrashNavPanel::ChangeVisiblePanelState(PanelType leNextPanel,
-                                                RivalMapPanel::ERivalType leRivalType)
+    void CrashNavPanel::ChangeVisiblePanelState(PanelType leNextPanelType,
+                                                RivalMapPanel::ERivalType leNewRivalType)
     {
         // ---- transition the currently-visible panel OUT (skipped when it is already the
         //      requested one) ----------------------------------------------------------
-        const PanelType leVisible = meVisiblePanel;
-        if (leVisible != leNextPanel)
+        if (meVisiblePanel != leNextPanelType)
         {
-            switch (leVisible)
+            switch (meVisiblePanel)
             {
-            case E_PANEL_EVENT:      mEventPanel.TransitionOut();     break;
+            case E_PANEL_EVENT:
+                mEventPanel.TransitionOut();
+                break;
+
             case E_PANEL_DRIVETHRU:
                 // The console INLINES DriveThruMapPanel::TransitionOut here: the icon's
                 // "transOut" state push plus `mbActive = false` (@0x8243A5C4 / +0x3A78).
                 mDrivethruPanel.TransitionOut();
                 break;
-            case E_PANEL_ROADSIGN:   mRoadPanel.TransitionOut();      break;
-            case E_PANEL_RIVALS:     mRivalPanel.TransitionOut();     break;
-            case E_PANEL_GENERIC:    mGenericPanel.SetState("transOut"); break;
-            case E_PANEL_COUNT:      break;   // nothing was showing yet
+
+            case E_PANEL_ROADSIGN:
+                mRoadPanel.TransitionOut();
+                break;
+
+            case E_PANEL_RIVALS:
+                mRivalPanel.TransitionOut();
+                break;
+
+            case E_PANEL_GENERIC:
+                mGenericPanel.SetState("transOut");
+                break;
+
+            case E_PANEL_COUNT:
+                break;   // nothing was showing yet
+
             default:
-                CGS_FAIL_STREAM_AT("Unhandled next panel type " << leNextPanel << ".\n",
+                CGS_FAIL_STREAM_AT("Unhandled next panel type " << leNextPanelType << ".\n",
                                    CGS_ARTIST_FILE, 430);   // ARTIST 0x8243A670
                 break;
             }
         }
 
         // ---- transition the requested panel IN --------------------------------------
-        // The early-out fires only when the panel is ALREADY visible and the caller asked
-        // for no rival transition.
-        if (meVisiblePanel == leNextPanel && leRivalType == RivalMapPanel::E_RIVAL_TYPE_COUNT)
+        // Skipped only when the panel is ALREADY visible and the caller asked for no rival
+        // transition; the visible panel is stored on every path.
+        if (meVisiblePanel != leNextPanelType || leNewRivalType != RivalMapPanel::E_RIVAL_TYPE_COUNT)
         {
-            meVisiblePanel = leNextPanel;
-            return;
-        }
-
-        switch (leNextPanel)
-        {
-        case E_PANEL_EVENT:
-            mEventPanel.TransitionIn();
-            meVisiblePanel = leNextPanel;
-            break;
-
-        case E_PANEL_DRIVETHRU:
-            // Inlined DriveThruMapPanel::TransitionIn ("transIn" + mbActive = true).
-            mDrivethruPanel.TransitionIn();
-            meVisiblePanel = leNextPanel;
-            break;
-
-        case E_PANEL_ROADSIGN:
-            mRoadPanel.TransitionIn();
-            meVisiblePanel = leNextPanel;
-            break;
-
-        case E_PANEL_RIVALS:
-            if (leRivalType != RivalMapPanel::E_RIVAL_TYPE_COUNT)
+            switch (leNextPanelType)
             {
-                mRivalPanel.TransitionIn(leRivalType);
-                meVisiblePanel = leNextPanel;
+            case E_PANEL_EVENT:
+                mEventPanel.TransitionIn();
+                break;
+
+            case E_PANEL_DRIVETHRU:
+                // Inlined DriveThruMapPanel::TransitionIn ("transIn" + mbActive = true).
+                mDrivethruPanel.TransitionIn();
+                break;
+
+            case E_PANEL_ROADSIGN:
+                mRoadPanel.TransitionIn();
+                break;
+
+            case E_PANEL_RIVALS:
+                if (leNewRivalType != RivalMapPanel::E_RIVAL_TYPE_COUNT)
+                {
+                    mRivalPanel.TransitionIn(leNewRivalType);
+                }
+                else
+                {
+                    // "No rival type given": the offline rival (ARTIST inlines the call, 0x8243A73C).
+                    mRivalPanel.TransitionIn(RivalMapPanel::E_RIVAL_TYPE_OFFLINE_RIVAL);
+                }
+                break;
+
+            case E_PANEL_GENERIC:
+                mGenericPanel.SetState("transIn");
+                break;
+
+            default:
+                CGS_FAIL_STREAM_AT("Unhandled next panel type " << leNextPanelType << ".\n",
+                                   CGS_ARTIST_FILE, 481);   // ARTIST 0x8243A7FC
                 break;
             }
-            // "No rival type given" -- re-show the OFFLINE RIVAL panel, unless it is
-            // already up as that type. The console inlines this arm as three direct stores
-            // into the rival panel (see the friend note in BrnRivalMapPanel.h):
-            //   lbz  rival+0x7A1  (mbActive)   /  lwz rival+0x5D8 (meCurrentRivalType)
-            //   sub_824E2B90(rival, "transInRival") ; stw 1 ; stb 1
-            if (mRivalPanel.mbActive &&
-                mRivalPanel.meCurrentRivalType == RivalMapPanel::E_RIVAL_TYPE_OFFLINE_RIVAL)
-            {
-                meVisiblePanel = leNextPanel;
-                break;
-            }
-            mRivalPanel.SetState("transInRival");
-            mRivalPanel.meCurrentRivalType = RivalMapPanel::E_RIVAL_TYPE_OFFLINE_RIVAL;
-            mRivalPanel.mbActive           = true;
-            meVisiblePanel                 = leNextPanel;
-            break;
-
-        case E_PANEL_GENERIC:
-            mGenericPanel.SetState("transIn");
-            meVisiblePanel = leNextPanel;
-            break;
-
-        default:
-            // The console still commits the store on this arm.
-            CGS_FAIL_STREAM_AT("Unhandled next panel type " << leNextPanel << ".\n",
-                               CGS_ARTIST_FILE, 481);   // ARTIST 0x8243A7FC
-            meVisiblePanel = leNextPanel;
-            break;
         }
+
+        meVisiblePanel = leNextPanelType;
     }
 
     // @ 0x8243A820
@@ -649,23 +635,38 @@ namespace BrnGui
         // @0x824DDA9C) but this build's body never reads it.
         (void)liEventSize;
 
-        if (liEventId > 64)
-        {
-            if (liEventId == 436)   // GuiEventStatsResponse
-            {
-                mRivalPanel.StorePlayerInfo(lpEvent);
-                return false;
-            }
-            if (liEventId != 438)   // GuiEventRankProgressResponse
-            {
-                return false;
-            }
+        bool lbUpdateNeeded = false;   // held across every arm (ARTIST 0x82441F6C li r27, 0)
 
-            const GuiEventRankProgressResponse* const lpRanks =
+        switch (liEventId)
+        {
+        case 64:   // the GuiCache pointer arrives in the record's leading field
+            if (mpGuiCache == 0)   // already bound: the console drops the repeat
+            {
+                mpGuiCache = *reinterpret_cast<GuiCache* const*>(lpEvent);
+                CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 532);   // cpp:532
+
+                // The empty rank progress request, {1, 437, 12} on channel 40 (0x82441FEC..0x82442018).
+                CgsGui::GuiEvent<437> lRankRequestEvent;
+                mpStateInterface->OutputGuiEvent(lRankRequestEvent);
+            }
+            break;
+
+        case 6:    // GuiEventControllerInputPressed
+            lbUpdateNeeded = HandleControllerInput(
+                reinterpret_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent));
+            break;
+
+        case 21:   // GuiEventAptTrigger
+            HandleAptEvents(
+                reinterpret_cast<const CgsGui::GuiEventAptTriggerPayload*>(lpEvent));
+            break;
+
+        case 438:  // GuiEventRankProgressResponse
+        {
+            const GuiEventRankProgressResponse* const lpRankResponse =
                 reinterpret_cast<const GuiEventRankProgressResponse*>(lpEvent);
 
-            s32 liPlayerRank;
-            if (lpRanks->GetCurrentRankRaw() == KI_PLAYER_HAS_FINISHED_LAST_RANK)
+            if (lpRankResponse->GetCurrentRankRaw() == KI_PLAYER_HAS_FINISHED_LAST_RANK)
             {
                 // The player has dropped out of the last rank: fall back to the progression
                 // table's own length (the console reads `*(progressionData + 20) - 1`).
@@ -676,55 +677,30 @@ namespace BrnGui
                 CGS_ASSERT_AT(lpGuiCache->GetWorldDataController()->GetProgressionData() != 0,
                            "lpGuiCache->GetWorldDataController()->GetProgressionData()", CGS_ARTIST_FILE, 565);     // cpp:565
 
-                liPlayerRank = static_cast<s32>(
+                mEventPanel.SetPlayerRank(static_cast<s32>(
                     lpGuiCache->GetWorldDataController()->GetProgressionData()
-                        ->GetProgressionRankCount()) - 1;
+                        ->GetProgressionRankCount()) - 1);
             }
             else
             {
-                liPlayerRank = lpRanks->GetPlayerRank();
+                mEventPanel.SetPlayerRank(lpRankResponse->GetPlayerRank());
             }
 
-            mEventPanel.SetPlayerRank(liPlayerRank);
-            mEventPanel.SetModeRanks(lpRanks->GetRaceRank(), lpRanks->GetRoadRageRank(),
-                                     lpRanks->GetStuntAttackRank(), lpRanks->GetMarkedManRank());
+            mEventPanel.SetModeRanks(lpRankResponse->GetRaceRank(), lpRankResponse->GetRoadRageRank(),
+                                     lpRankResponse->GetStuntAttackRank(), lpRankResponse->GetMarkedManRank());
             // The console inlines SetModeRankWins as four stores to +0x8C8..+0x8D4.
-            mEventPanel.SetModeRankWins(lpRanks->GetRaceRankWins(), lpRanks->GetRoadRageRankWins(),
-                                        lpRanks->GetStuntAttackRankWins(),
-                                        lpRanks->GetMarkedManRankWins());
-            return false;
+            mEventPanel.SetModeRankWins(lpRankResponse->GetRaceRankWins(), lpRankResponse->GetRoadRageRankWins(),
+                                        lpRankResponse->GetStuntAttackRankWins(),
+                                        lpRankResponse->GetMarkedManRankWins());
+            break;
         }
 
-        if (liEventId != 64)   // 64 == the GuiCache bind
-        {
-            if (liEventId == 6)    // GuiEventControllerInputPressed
-            {
-                return HandleControllerInput(
-                    reinterpret_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent));
-            }
-            if (liEventId == 21)   // GuiEventAptTrigger
-            {
-                HandleAptEvents(
-                    reinterpret_cast<const CgsGui::GuiEventAptTriggerPayload*>(lpEvent));
-                return false;
-            }
-            return false;
+        case 436:  // GuiEventStatsResponse
+            mRivalPanel.StorePlayerInfo(lpEvent);
+            break;
         }
 
-        // ---- event 64: the GuiCache pointer arrives in the record's leading field ------
-        if (mpGuiCache != 0)
-        {
-            return false;   // already bound; the console drops the repeat
-        }
-        mpGuiCache = *reinterpret_cast<GuiCache* const*>(lpEvent);
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 532);   // cpp:532
-
-        // The wrapper's template parameter is the output channel, not the wire
-        // event id. The assembly itself fixes id437 and payload size1. Its reply
-        // travels through the existing game event80/action181 -> GUI438 path.
-        RankProgressRequestPayload437 lRankRequest = {};
-        mpStateInterface->OutputGuiEvent(lRankRequest);
-        return false;
+        return lbUpdateNeeded;
     }
 
     // @ 0x82418828

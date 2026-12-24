@@ -173,6 +173,10 @@ namespace BrnGui
     // .rdata word 0x8206F584 (`lwz r11,-0xa7c(r..); cmpw`) because only the declaration is visible to them.
     extern const char* KAPC_MONTH_STRINGIDS[];   // ARTIST .data 0x82F27E8C
 
+    // DWARF BrnGuiShared.h:485 / BrnGuiShared.cpp:97: the audio trigger action names (defined in BrnGuiCache.cpp).
+    // ARTIST's users load the pointer out of the table: 0x8243816C, 0x8243F63C, 0x824FB9F8.
+    extern const char* KAPC_AUDIO_ACTIONS[];             // .data 0x82F277A8
+
     // DWARF BrnGuiShared.h:473.. / BrnGuiShared.cpp:184..:191: the "plural" localisation ids, plain `const char*`
     // globals in ARTIST's .data (0x82F27890..0x82F278A8, contiguous behind KAPC_GAMEMODE_STRINGIDS_PLURAL), so every
     // user loads the pointer (`lis r11 ; lwz r30,off(r11)`) instead of forming a literal's address. Defined beside

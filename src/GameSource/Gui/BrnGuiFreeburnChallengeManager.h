@@ -156,7 +156,7 @@ struct FreeburnChallengeManager
     // DWARF h:128 / h:132, header-inline: ARTIST has no out-of-line copy and tests miTargetsCount in place
     // (PlayerPositionSingleComponent::RenderValue 0x82422100, ProcessOnlineFreeburnTable 0x8243EB40).
     bool AreTargetsAvailable() const         { return miTargetsCount > 0; }
-    bool AreMultipleTargetsAvailable() const { return miTargetsCount > 1; }
+    bool AreMultipleTargetsAvailable() const { return miTargetsCount > 1 && mePageState != E_PAGE_STATE_COUNT; }   // 0x8243EA78..0x8243EA94
 
     // ADDITIVE GROW ([stuntrace wS2] wave, 2026-08-27). RaceMainHudState::UpdateWFInit
     // @0x82480200 and ::UpdatePermenant @0x824806E8 inline three more reads of the same

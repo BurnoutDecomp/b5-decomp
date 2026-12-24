@@ -124,6 +124,12 @@ namespace BrnGui
         static const s32 KI_NUM_DISPLAYABLE_CHECKPOINTS;
         // DWARF BrnSelectRoutes.cpp:48, a private static array of (non-const) pointers: ARTIST keeps it in
         // .data at 0x82F25298 = {"invisible", "visible", "animate"} and loads an entry per use (Hide 0x82418D18).
+        static const char KAC_ADD_ROUND_STRING_ID[30];            // DWARF class statics (defined in the .cpp)
+        static const char KAC_DONE_STRING_ID[24];
+        static const char KAC_ROUND_STRING_FORMAT_ID[35];
+        static const char KAC_ROUND_STRING_ID[35];
+        static const char KAC_START_POINT_TITLE_STRING_ID[33];
+        static const char KAC_FINISH_POINT_TITLE_STRING_ID[34];
         static const char* KPC_ARROW_ANIMATION_STATES[3];
         bool SelectRandomLandmark(s32 liCheckpointItem, BrnWorld::ECounty leCounty);
 
@@ -191,6 +197,51 @@ namespace BrnGui
             return 0;
 
         return miStartItem + mMenuOptions.GetHighlightedIndex();
+    }
+
+    // GetCurrentlySelectedCheckpointIndex (ARTIST COMDAT 0x82418B90) is header-inline in BrnSelectRoutes.h.
+
+    // ---- GetCheckpointLandmark @ 0x824837B8 ---------------------------------------
+    inline BrnGameState::LandmarkIndex SelectRoutes::GetCheckpointLandmark(s32 liRoundNumber,
+                                                                    s32 liCheckpointIndex) const
+    {
+        CGS_ASSERT_AT(liCheckpointIndex > 0,
+            "liCheckpointIndex > 0", CGS_ARTIST_BRNSELECTROUTES_H_FILE, 288 /* ARTIST 0x824837EC */);
+        CGS_ASSERT_AT(liCheckpointIndex < KI_MAX_CHECKPOINTS,
+            "liCheckpointIndex < KI_MAX_CHECKPOINTS",
+                CGS_ARTIST_BRNSELECTROUTES_H_FILE, 289 /* ARTIST 0x82483810 */);
+
+        CGS_ASSERT_AT(liCheckpointIndex < maiNumCheckpoints[liRoundNumber],
+            "liCheckpointIndex < maiNumCheckpoints[ liRoundNumber ]",
+                CGS_ARTIST_BRNSELECTROUTES_H_FILE, 290 /* ARTIST 0x82483840 */);
+
+
+        return maCheckpointData[liCheckpointIndex].maLandmarkIndex[liRoundNumber];
+    }
+
+    // ---- GetCurrentlySelectedCheckpointLandmark @ 0x824899E8 ----------------------
+    // A checkpoint row reports its own checkpoint. The finish-point row reports the current
+    // checkpoint when the round is full, otherwise the previous one; any other row has none.
+    inline BrnGameState::LandmarkIndex
+    SelectRoutes::GetCurrentlySelectedCheckpointLandmark(s32 liRoundNumber) const
+    {
+        if (GetMenuItemType(GetCurrentlySelectedCheckpointIndex()) == E_MENU_ITEM_TYPE_CHECKPOINT)
+        {
+            return GetCheckpointLandmark(liRoundNumber, GetCurrentlySelectedCheckpointIndex());
+        }
+        else if (GetMenuItemType(GetCurrentlySelectedCheckpointIndex()) == E_MENU_ITEM_TYPE_FINISH_POINT)
+        {
+            if (maiNumCheckpoints[miCurrentRound] < KI_MAX_CHECKPOINTS)
+            {
+                return GetCheckpointLandmark(liRoundNumber, GetCurrentlySelectedCheckpointIndex() - 1);
+            }
+            else
+            {
+                return GetCheckpointLandmark(liRoundNumber, GetCurrentlySelectedCheckpointIndex());
+            }
+        }
+
+        return BrnGameState::LandmarkIndex(0);
     }
 
     // DWARF h:438.

@@ -181,7 +181,14 @@ namespace BrnGui
 
         // DWARF h:151 / X360 0x82428818 -- the loaded progression resource (ResourcePtr operator->).
         s32 GetRequiredWinsInRank(s32 liRank) const; // ARTIST 0x82428740
-        const BrnProgression::ProgressionData* GetProgressionData() const;
+        // Header-inline (assert path BrnGuiWorldDataController.h:306, ARTIST 0x82428850; expanded in EventPanel's
+        // score functions, 0x8242C8A8).
+        const BrnProgression::ProgressionData* GetProgressionData() const
+        {
+            CGS_ASSERT_AT(meState >= E_WORLDDATACONTROLLERSTATE_WFPLAYERCARCOLOURS,
+                "E_WORLDDATACONTROLLERSTATE_READY <= meState", "..\\..\\..\\GameSource\\Gui/BrnGuiWorldDataController.h", 306);
+            return mpProgressionData.GetMemoryResource();
+        }
 
     private:
         // Full DWARF-faithful member set (BrnGuiWorldDataController.h:182-193), in source order.

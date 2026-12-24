@@ -400,15 +400,6 @@ s32 WorldDataController::GetRequiredWinsInRank(s32 liRank) const
     return lpRankData->GetMedalThresholdToNextRank();
 }
 
-// X360 0x82428818. Accessor for the loaded progression resource. Asserts the controller has
-// reached the ready state, then returns the resource pointer (ResourcePtr::GetMemoryResource() const).
-const BrnProgression::ProgressionData* WorldDataController::GetProgressionData() const
-{
-    CGS_ASSERT_AT(meState >= E_WORLDDATACONTROLLERSTATE_WFPLAYERCARCOLOURS,
-        "E_WORLDDATACONTROLLERSTATE_READY <= meState", CGS_ARTIST_FILE, 306 /* ARTIST 0x82428850 */);
-    return mpProgressionData.GetMemoryResource();
-}
-
 // X360 0x82501270. Linear scan of the loaded trigger data's landmark table for the landmark whose
 // region index equals lLandmarkIndex, returning it. On an empty table or a miss it builds a
 // diagnostic into a local assert buffer and fires (the X360 streams into the global assert buffer;

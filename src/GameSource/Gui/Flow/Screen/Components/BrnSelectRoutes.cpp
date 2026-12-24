@@ -8,7 +8,6 @@
 
 #include "GameSource/Gui/Flow/Screen/Components/BrnSelectRoutes.h"
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/Components/BrnSelectRoutes.cpp"
-#define CGS_ARTIST_FILE_BRNSELECTROUTES_H "..\\..\\..\\GameSource\\Gui/Flow/Screen/Components/BrnSelectRoutes.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT
 #include "GameSource/Gui/BrnGuiCache.h"              // GuiCache (preset events, landmark info, online game mode)
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"      // GuiEventUpdateSatNav::SatNavIconInfo
@@ -37,53 +36,15 @@ namespace BrnGui
     const f32 SelectRoutes::KF_MIN_CHECKPOINT_DISTANCE = 200.0f;
 
     // DWARF BrnSelectRoutes.cpp:48; ARTIST .data 0x82F25298 -> 0x8204B4F8 / 0x82049C28 / 0x820490C8.
+    // DWARF class statics, lengths and all.
+    const char SelectRoutes::KAC_ADD_ROUND_STRING_ID[30]          = "ONLINE_SELECT_ROUTE_ADD_ROUND";        // 0x8204C9CC
+    const char SelectRoutes::KAC_DONE_STRING_ID[24]               = "ONLINE_GAME_OPTION_DONE";              // 0x8204C9EC
+    const char SelectRoutes::KAC_ROUND_STRING_FORMAT_ID[35]       = "$ONLINE_SELECT_ROUTE_ADD_ROUND_%d";    // 0x8204CA04
+    const char SelectRoutes::KAC_ROUND_STRING_ID[35]              = "ONLINE_SELECT_ROUTE_CHECKPOINT_NUM";   // 0x8204CA28 (34 characters on X360, 33 on PS3)
+    const char SelectRoutes::KAC_START_POINT_TITLE_STRING_ID[33]  = "$ONLINE_SELECT_ROUTE_START_POINT";     // 0x8204CA74
+    const char SelectRoutes::KAC_FINISH_POINT_TITLE_STRING_ID[34] = "$ONLINE_SELECT_ROUTE_FINISH_POINT";    // 0x8204CAB8
+
     const char* SelectRoutes::KPC_ARROW_ANIMATION_STATES[3] = { "invisible", "visible", "animate" };
-
-    // GetCurrentlySelectedCheckpointIndex (ARTIST COMDAT 0x82418B90) is header-inline in BrnSelectRoutes.h.
-
-    // ---- GetCheckpointLandmark @ 0x824837B8 ---------------------------------------
-    BrnGameState::LandmarkIndex SelectRoutes::GetCheckpointLandmark(s32 liRoundNumber,
-                                                                    s32 liCheckpointIndex) const
-    {
-        CGS_ASSERT_AT(liCheckpointIndex > 0,
-            "liCheckpointIndex > 0", CGS_ARTIST_FILE_BRNSELECTROUTES_H, 288 /* ARTIST 0x824837EC */);
-        CGS_ASSERT_AT(liCheckpointIndex < KI_MAX_CHECKPOINTS,
-            "liCheckpointIndex < KI_MAX_CHECKPOINTS",
-                CGS_ARTIST_FILE_BRNSELECTROUTES_H, 289 /* ARTIST 0x82483810 */);
-
-        CGS_ASSERT_AT(liCheckpointIndex < maiNumCheckpoints[liRoundNumber],
-            "liCheckpointIndex < maiNumCheckpoints[ liRoundNumber ]",
-                CGS_ARTIST_FILE_BRNSELECTROUTES_H, 290 /* ARTIST 0x82483840 */);
-
-
-        return maCheckpointData[liCheckpointIndex].maLandmarkIndex[liRoundNumber];
-    }
-
-    // ---- GetCurrentlySelectedCheckpointLandmark @ 0x824899E8 ----------------------
-    // A checkpoint row reports its own checkpoint. The finish-point row reports the current
-    // checkpoint when the round is full, otherwise the previous one; any other row has none.
-    BrnGameState::LandmarkIndex
-    SelectRoutes::GetCurrentlySelectedCheckpointLandmark(s32 liRoundNumber) const
-    {
-        bool lbUsePreviousCheckpoint = false;
-
-        if (GetMenuItemType(GetCurrentlySelectedCheckpointIndex()) != E_MENU_ITEM_TYPE_CHECKPOINT)
-        {
-            if (GetMenuItemType(GetCurrentlySelectedCheckpointIndex()) != E_MENU_ITEM_TYPE_FINISH_POINT)
-                return BrnGameState::LandmarkIndex(0);
-
-            // The fullness test indexes maiNumCheckpoints by the miCurrentRound MEMBER
-            // (asm lwz r11,0x190C(r31)), not the incoming round param.
-            if (maiNumCheckpoints[miCurrentRound] < KI_MAX_CHECKPOINTS)
-                lbUsePreviousCheckpoint = true;
-        }
-
-        const s32 liCheckpoint = GetCurrentlySelectedCheckpointIndex();
-
-        return lbUsePreviousCheckpoint
-                   ? GetCheckpointLandmark(liRoundNumber, liCheckpoint - 1)
-                   : GetCheckpointLandmark(liRoundNumber, liCheckpoint);
-    }
 
     // ---- SetRouteFromPresetEvent --------------------------------------------------
     // Take the preset event's route for the current round: one checkpoint per landmark plus
@@ -145,28 +106,6 @@ namespace BrnGui
         // The candidate bit sets: one bit per event start / per online landmark slot.
         const u32 KU_MAX_EVENT_STARTS      = 175;
         const u32 KU_MAX_LANDMARK_SLOTS    = 512;
-
-        // The generators are reseeded from the GUI clock, in hundredths of a second.
-        const f32 KF_SEED_TIME_SCALE = 100.0f;
-
-        // Fresh generator: the default construction, then the clock seed. The float-to-integer
-        // conversion is 64-bit and only its low word is kept.
-        void SeedFromGuiClock(CgsNumeric::Random& lrRandom, const GuiCache* lpGuiCache)
-        {
-            lrRandom.Construct();
-            const s64 liTicks = static_cast<s64>(lpGuiCache->GetTime() * KF_SEED_TIME_SCALE);
-            lrRandom.SetSeed(static_cast<u64>(static_cast<u32>(liTicks)));
-        }
-
-        // Three-lane distance (the height axis takes part).
-        template <typename TA, typename TB>
-        f32 Distance3(const TA& lrA, const TB& lrB)
-        {
-            const f32 lfX = static_cast<f32>(lrA.GetX()) - static_cast<f32>(lrB.GetX());
-            const f32 lfY = static_cast<f32>(lrA.GetY()) - static_cast<f32>(lrB.GetY());
-            const f32 lfZ = static_cast<f32>(lrA.GetZ()) - static_cast<f32>(lrB.GetZ());
-            return sqrtf(lfX * lfX + lfY * lfY + lfZ * lfZ);
-        }
     }
 
     // ---- GenerateRandomLandmark ---------------------------------------------------
@@ -179,86 +118,80 @@ namespace BrnGui
                                                                      s32 liCheckpointItem,
                                                                      BrnWorld::ECounty leCounty)
     {
+        s32 liNumValidLandmarks = 0;
+        s32 liNumLandmarks      = 0;
+        s32 liLandmarkIndex;
+        GuiEventUpdateSatNav::SatNavIconInfo lIconInfo;
+
         const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart =
             mpGuiCache->GetEventStartInfoFromLightTriggerID(maCheckpointData[0].maStartLightTriggerID[miCurrentRound]);
         CGS_ASSERT_AT(lpEventStart, "lpEventStart", CGS_ARTIST_FILE, 715);
-        const Vector3 lv3StartPosition = lpEventStart->GetPosition();
+        const Vector3 lStartPosition = lpEventStart->GetPosition();
 
         CGS_ASSERT_AT(liCheckpointItem > 0, "liCheckpointItem > 0", CGS_ARTIST_FILE, 719);
 
-        BrnGameState::LandmarkIndex lLandmark(-1);
+        BrnGameState::LandmarkIndex lLandmarkIndex(-1);
 
         CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 724);
-        CgsNumeric::Random lRandom;
-        SeedFromGuiClock(lRandom, mpGuiCache);
 
-        const s32 liNumLandmarks = mpGuiCache->GetWorldDataController()->GetTotalNumberOfOnlineLandmarks();
+        CgsNumeric::Random lRandom;
+        lRandom.Construct();
+        lRandom.SetSeed(static_cast<u32>(mpGuiCache->GetTime() * 100.0f));   // 0x820049E0
+
+        const s32 liNumIcons = mpGuiCache->GetWorldDataController()->GetTotalNumberOfOnlineLandmarks();
 
         CgsContainers::FastBitArray<KU_MAX_LANDMARK_SLOTS> lSelectedLandmarks;
         lSelectedLandmarks.Construct();
 
-        for (s32 liDraw = liRoundNumber; liDraw > 0; --liDraw)
+        for (s32 liRoundIndex = 0; liRoundIndex < liRoundNumber; ++liRoundIndex)
         {
-            lRandom.RandomInt(0, liNumLandmarks - 1);
+            lRandom.RandomInt(0, liNumIcons - 1);
         }
 
-        s32 liNumSelected = 0;
-        s32 liLandmarkSlot = 0;
-        for (s32 liIndex = 0; liIndex < liNumLandmarks; ++liIndex)
+        for (liLandmarkIndex = 0; liLandmarkIndex < liNumIcons; ++liLandmarkIndex)
         {
-            GuiEventUpdateSatNav::SatNavIconInfo lLandmarkInfo;
-            mpGuiCache->GetOnlineLandmarkInfoAtPositionInList(liIndex, &lLandmarkInfo);
+            mpGuiCache->GetOnlineLandmarkInfoAtPositionInList(liLandmarkIndex, &lIconInfo);
 
-            if (lLandmarkInfo.GetIconType() != GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_LANDMARK)
+            if (lIconInfo.GetIconType() == GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_LANDMARK)
             {
-                continue;
-            }
+                const Vector3 lDistance = Vector3(lIconInfo.GetPositionLane().GetVector()) - lStartPosition;
 
-            const BrnWorld::ECounty leLandmarkCounty = lLandmarkInfo.GetCounty();
-            if (leLandmarkCounty == leCounty || leCounty == BrnWorld::E_COUNTY_COUNT)
-            {
-                const s32 liLandmarkIndex = lLandmarkInfo.GetLandmarkIndexHalf();
-
-                const bool lbIsPreviousCheckpoint =
-                    liCheckpointItem != 1 &&
-                    static_cast<s32>(maCheckpointData[liCheckpointItem - 1].maLandmarkIndex[liRoundNumber]) == liLandmarkIndex;
-                const bool lbIsNextCheckpoint =
-                    !lbIsPreviousCheckpoint &&
-                    liCheckpointItem != maiNumCheckpoints[miCurrentRound] - 1 &&
-                    static_cast<s32>(maCheckpointData[liCheckpointItem + 1].maLandmarkIndex[liRoundNumber]) == liLandmarkIndex;
-
-                if (!lbIsPreviousCheckpoint && !lbIsNextCheckpoint &&
-                    (liCheckpointItem > 1 ||
-                     Distance3(lLandmarkInfo.GetPositionLane(), lv3StartPosition) >= KF_MIN_CHECKPOINT_DISTANCE))
+                if ((lIconInfo.GetCounty() == leCounty || leCounty == BrnWorld::E_COUNTY_COUNT) &&
+                    (liCheckpointItem == 1 ||
+                     maCheckpointData[liCheckpointItem - 1].maLandmarkIndex[liRoundNumber] != lIconInfo.GetLandmarkIndexHalf()) &&
+                    (liCheckpointItem == maiNumCheckpoints[miCurrentRound] - 1 ||
+                     maCheckpointData[liCheckpointItem + 1].maLandmarkIndex[liRoundNumber] != lIconInfo.GetLandmarkIndexHalf()) &&
+                    (liCheckpointItem > 1 || rw::math::vpu::Magnitude(lDistance) >= KF_MIN_CHECKPOINT_DISTANCE))
                 {
-                    ++liNumSelected;
-                    lSelectedLandmarks.SetBit(static_cast<u32>(liLandmarkSlot));
+                    ++liNumValidLandmarks;
+                    lSelectedLandmarks.SetBit(liNumLandmarks);
                 }
-            }
 
-            ++liLandmarkSlot;
+                ++liNumLandmarks;
+            }
         }
 
         CGS_ASSERT_AT(!lSelectedLandmarks.IsZero(), "!lSelectedLandmarks.IsZero()", CGS_ARTIST_FILE, 772);
 
-        const s32 liPick = lRandom.RandomInt(0, liNumSelected - 1);
+        liLandmarkIndex = lRandom.RandomInt(0, liNumValidLandmarks - 1);
 
-        s32 liCandidate = 0;
-        for (CgsContainers::FastBitArray<KU_MAX_LANDMARK_SLOTS>::Iterator lIt = lSelectedLandmarks.Begin();
-             lIt != lSelectedLandmarks.End();
-             ++lIt)
+        liNumValidLandmarks = 0;
+        for (CgsContainers::FastBitArray<KU_MAX_LANDMARK_SLOTS>::Iterator lIterator = lSelectedLandmarks.Begin();
+             lIterator != lSelectedLandmarks.End(); ++lIterator)
         {
-            if (liCandidate == liPick)
+            if (lSelectedLandmarks.IsBitSet(lIterator))
             {
-                GuiEventUpdateSatNav::SatNavIconInfo lLandmarkInfo;
-                mpGuiCache->GetOnlineLandmarkInfoAtPositionInList(lIt.GetIndex(), &lLandmarkInfo);
-                lLandmark = BrnGameState::LandmarkIndex(lLandmarkInfo.GetLandmarkIndexHalf());
-                break;
+                if (liNumValidLandmarks == liLandmarkIndex)
+                {
+                    mpGuiCache->GetOnlineLandmarkInfoAtPositionInList(lIterator.GetIndex(), &lIconInfo);
+                    lLandmarkIndex = BrnGameState::LandmarkIndex(lIconInfo.GetLandmarkIndexHalf());
+                    break;
+                }
+                ++liNumValidLandmarks;
             }
-            ++liCandidate;
         }
 
-        return lLandmark;
+        return lLandmarkIndex;
     }
 
     // ---- GenerateRandomFinishPoint ------------------------------------------------
@@ -267,86 +200,80 @@ namespace BrnGui
                                                                         s32 liCheckpointItem,
                                                                         BrnWorld::ECounty leCounty)
     {
+        s32 liNumValidLandmarks = 0;
+        s32 liNumLandmarks      = 0;
+        s32 liLandmarkIndex;
+        GuiEventUpdateSatNav::SatNavIconInfo lIconInfo;
+
         const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart =
             mpGuiCache->GetEventStartInfoFromLightTriggerID(maCheckpointData[0].maStartLightTriggerID[miCurrentRound]);
         CGS_ASSERT_AT(lpEventStart, "lpEventStart", CGS_ARTIST_FILE, 827);
-        const Vector3 lv3StartPosition = lpEventStart->GetPosition();
+        const Vector3 lStartPosition = lpEventStart->GetPosition();
 
         CGS_ASSERT_AT(liCheckpointItem > 0, "liCheckpointItem > 0", CGS_ARTIST_FILE, 831);
 
-        BrnGameState::LandmarkIndex lLandmark(-1);
+        BrnGameState::LandmarkIndex lLandmarkIndex(-1);
 
         CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 836);
-        CgsNumeric::Random lRandom;
-        SeedFromGuiClock(lRandom, mpGuiCache);
 
-        const s32 liNumFinishPoints = static_cast<s32>(mpGuiCache->GetNumOnlineFinishPoints());
+        CgsNumeric::Random lRandom;
+        lRandom.Construct();
+        lRandom.SetSeed(static_cast<u32>(mpGuiCache->GetTime() * 100.0f));   // 0x820049E0
+
+        const s32 liNumIcons = mpGuiCache->GetNumOnlineFinishPoints();
 
         CgsContainers::FastBitArray<KU_MAX_LANDMARK_SLOTS> lSelectedLandmarks;
         lSelectedLandmarks.Construct();
 
-        for (s32 liDraw = liRoundNumber; liDraw > 0; --liDraw)
+        for (s32 liRoundIndex = 0; liRoundIndex < liRoundNumber; ++liRoundIndex)
         {
-            lRandom.RandomInt(0, liNumFinishPoints - 1);
+            lRandom.RandomInt(0, liNumIcons - 1);
         }
 
-        s32 liNumSelected = 0;
-        s32 liLandmarkSlot = 0;
-        for (s32 liIndex = 0; liIndex < liNumFinishPoints; ++liIndex)
+        for (liLandmarkIndex = 0; liLandmarkIndex < liNumIcons; ++liLandmarkIndex)
         {
-            GuiEventUpdateSatNav::SatNavIconInfo lFinishInfo;
-            mpGuiCache->GetOnlineFinishPoint(liIndex, &lFinishInfo);
+            mpGuiCache->GetOnlineFinishPoint(liLandmarkIndex, &lIconInfo);
 
-            if (lFinishInfo.GetIconType() != GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_LANDMARK)
+            if (lIconInfo.GetIconType() == GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_LANDMARK)
             {
-                continue;
-            }
+                const Vector3 lDistance = Vector3(lIconInfo.GetPositionLane().GetVector()) - lStartPosition;
 
-            const BrnWorld::ECounty leFinishCounty = lFinishInfo.GetCounty();
-            if (leFinishCounty == leCounty || leCounty == BrnWorld::E_COUNTY_COUNT)
-            {
-                const s32 liLandmarkIndex = lFinishInfo.GetLandmarkIndexHalf();
-
-                const bool lbIsPreviousCheckpoint =
-                    liCheckpointItem != 1 &&
-                    static_cast<s32>(maCheckpointData[liCheckpointItem - 1].maLandmarkIndex[liRoundNumber]) == liLandmarkIndex;
-                const bool lbIsNextCheckpoint =
-                    !lbIsPreviousCheckpoint &&
-                    liCheckpointItem != maiNumCheckpoints[miCurrentRound] - 1 &&
-                    static_cast<s32>(maCheckpointData[liCheckpointItem + 1].maLandmarkIndex[liRoundNumber]) == liLandmarkIndex;
-
-                if (!lbIsPreviousCheckpoint && !lbIsNextCheckpoint &&
-                    (liCheckpointItem > 1 ||
-                     Distance3(lFinishInfo.GetPositionLane(), lv3StartPosition) >= KF_MIN_CHECKPOINT_DISTANCE))
+                if ((lIconInfo.GetCounty() == leCounty || leCounty == BrnWorld::E_COUNTY_COUNT) &&
+                    (liCheckpointItem == 1 ||
+                     maCheckpointData[liCheckpointItem - 1].maLandmarkIndex[liRoundNumber] != lIconInfo.GetLandmarkIndexHalf()) &&
+                    (liCheckpointItem == maiNumCheckpoints[miCurrentRound] - 1 ||
+                     maCheckpointData[liCheckpointItem + 1].maLandmarkIndex[liRoundNumber] != lIconInfo.GetLandmarkIndexHalf()) &&
+                    (liCheckpointItem > 1 || rw::math::vpu::Magnitude(lDistance) >= KF_MIN_CHECKPOINT_DISTANCE))
                 {
-                    ++liNumSelected;
-                    lSelectedLandmarks.SetBit(static_cast<u32>(liLandmarkSlot));
+                    ++liNumValidLandmarks;
+                    lSelectedLandmarks.SetBit(liNumLandmarks);
                 }
-            }
 
-            ++liLandmarkSlot;
+                ++liNumLandmarks;
+            }
         }
 
         CGS_ASSERT_AT(!lSelectedLandmarks.IsZero(), "!lSelectedLandmarks.IsZero()", CGS_ARTIST_FILE, 884);
 
-        const s32 liPick = lRandom.RandomInt(0, liNumSelected - 1);
+        liLandmarkIndex = lRandom.RandomInt(0, liNumValidLandmarks - 1);
 
-        s32 liCandidate = 0;
-        for (CgsContainers::FastBitArray<KU_MAX_LANDMARK_SLOTS>::Iterator lIt = lSelectedLandmarks.Begin();
-             lIt != lSelectedLandmarks.End();
-             ++lIt)
+        liNumValidLandmarks = 0;
+        for (CgsContainers::FastBitArray<KU_MAX_LANDMARK_SLOTS>::Iterator lIterator = lSelectedLandmarks.Begin();
+             lIterator != lSelectedLandmarks.End(); ++lIterator)
         {
-            if (liCandidate == liPick)
+            if (lSelectedLandmarks.IsBitSet(lIterator))
             {
-                GuiEventUpdateSatNav::SatNavIconInfo lFinishInfo;
-                mpGuiCache->GetOnlineFinishPoint(lIt.GetIndex(), &lFinishInfo);
-                lLandmark = BrnGameState::LandmarkIndex(lFinishInfo.GetLandmarkIndexHalf());
-                break;
+                if (liNumValidLandmarks == liLandmarkIndex)
+                {
+                    mpGuiCache->GetOnlineFinishPoint(lIterator.GetIndex(), &lIconInfo);
+                    lLandmarkIndex = BrnGameState::LandmarkIndex(lIconInfo.GetLandmarkIndexHalf());
+                    break;
+                }
+                ++liNumValidLandmarks;
             }
-            ++liCandidate;
         }
 
-        return lLandmark;
+        return lLandmarkIndex;
     }
 
     // ---- GenerateRandomStartPoint -------------------------------------------------
@@ -356,65 +283,71 @@ namespace BrnGui
     // trigger id.
     BrnTraffic::LightTriggerId SelectRoutes::GenerateRandomStartPoint(s32 liRoundNumber, BrnWorld::ECounty leCounty)
     {
-        BrnTraffic::LightTriggerId lStartLightTriggerID;
-        lStartLightTriggerID.SetInvalid();
+        BrnTraffic::LightTriggerId lTriggerID;
+        lTriggerID.SetInvalid();
+
+        u32 luNumValidEvents = 0;
+        u32 luEventIndex;
 
         CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 943);
 
-        GuiEventUpdateSatNav::SatNavIconInfo lFirstCheckpointInfo;
-        mpGuiCache->GetLandmarkInfoFromIndex(maCheckpointData[1].maLandmarkIndex[miCurrentRound],
-                                             &lFirstCheckpointInfo);
-        const Vector4 lv4FirstCheckpoint = lFirstCheckpointInfo.GetPositionLane();
+        GuiEventUpdateSatNav::SatNavIconInfo lIconInfo;
+        mpGuiCache->GetLandmarkInfoFromIndex(maCheckpointData[1].maLandmarkIndex[miCurrentRound], &lIconInfo);
+        const Vector3 lFirstCheckpointPosition = Vector3(lIconInfo.GetPositionLane().GetVector());
 
         CgsNumeric::Random lRandom;
-        SeedFromGuiClock(lRandom, mpGuiCache);
+        lRandom.Construct();
+        lRandom.SetSeed(static_cast<u32>(mpGuiCache->GetTime() * 100.0f));   // 0x820049E0
 
-        const u32 luNumEventStarts = mpGuiCache->GetNumEventStarts();
+        const u32 luNumEvents = mpGuiCache->GetNumEventStarts();
 
         CgsContainers::FastBitArray<KU_MAX_EVENT_STARTS> lSelectedEvents;
         lSelectedEvents.Construct();
 
-        for (s32 liDraw = liRoundNumber; liDraw > 0; --liDraw)
+        for (s32 liRoundIndex = 0; liRoundIndex < liRoundNumber; ++liRoundIndex)
         {
-            lRandom.RandomUInt(0, luNumEventStarts - 1);
+            lRandom.RandomUInt(0, luNumEvents - 1);
         }
 
-        u32 luNumSelected = 0;
-        for (u32 luIndex = 0; luIndex < luNumEventStarts; ++luIndex)
+        for (luEventIndex = 0; luEventIndex < luNumEvents; ++luEventIndex)
         {
-            const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart = mpGuiCache->GetEventStartInfoFromIndex(luIndex);
+            const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart =
+                mpGuiCache->GetEventStartInfoFromIndex(luEventIndex);
             CGS_ASSERT_AT(lpEventStart, "lpEventStart", CGS_ARTIST_FILE, 964);
 
-            if ((static_cast<s32>(lpEventStart->GetCounty()) == static_cast<s32>(leCounty) ||
-                 leCounty == BrnWorld::E_COUNTY_COUNT) &&
-                Distance3(lpEventStart->GetPosition(), lv4FirstCheckpoint) >= KF_MIN_CHECKPOINT_DISTANCE)
+            const Vector3 lDistance = lpEventStart->GetPosition() - lFirstCheckpointPosition;
+
+            if ((static_cast<BrnWorld::ECounty>(lpEventStart->GetCounty()) == leCounty || leCounty == BrnWorld::E_COUNTY_COUNT) &&
+                rw::math::vpu::Magnitude(lDistance) >= KF_MIN_CHECKPOINT_DISTANCE)
             {
-                ++luNumSelected;
-                lSelectedEvents.SetBit(luIndex);
+                ++luNumValidEvents;
+                lSelectedEvents.SetBit(luEventIndex);
             }
         }
 
         CGS_ASSERT_AT(!lSelectedEvents.IsZero(), "!lSelectedEvents.IsZero()", CGS_ARTIST_FILE, 980);
 
-        const u32 luPick = lRandom.RandomUInt(0, luNumSelected - 1);
+        luEventIndex = lRandom.RandomUInt(0, luNumValidEvents - 1);
 
-        u32 luCandidate = 0;
-        for (CgsContainers::FastBitArray<KU_MAX_EVENT_STARTS>::Iterator lIt = lSelectedEvents.Begin();
-             lIt != lSelectedEvents.End();
-             ++lIt)
+        luNumValidEvents = 0;
+        for (CgsContainers::FastBitArray<KU_MAX_EVENT_STARTS>::Iterator lIterator = lSelectedEvents.Begin();
+             lIterator != lSelectedEvents.End(); ++lIterator)
         {
-            if (luCandidate == luPick)
+            if (lSelectedEvents.IsBitSet(lIterator))
             {
-                const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart =
-                    mpGuiCache->GetEventStartInfoFromIndex(static_cast<u32>(lIt.GetIndex()));
-                CGS_ASSERT_AT(lpEventStart, "lpEventStart", CGS_ARTIST_FILE, 992);
-                lStartLightTriggerID = lpEventStart->GetLightTriggerID();
-                break;
+                if (luNumValidEvents == luEventIndex)
+                {
+                    const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart =
+                        mpGuiCache->GetEventStartInfoFromIndex(lIterator.GetIndex());
+                    CGS_ASSERT_AT(lpEventStart, "lpEventStart", CGS_ARTIST_FILE, 992);
+                    lTriggerID = lpEventStart->GetLightTriggerID();
+                    break;
+                }
+                ++luNumValidEvents;
             }
-            ++luCandidate;
         }
 
-        return lStartLightTriggerID;
+        return lTriggerID;
     }
 
     namespace
@@ -441,16 +374,6 @@ namespace BrnGui
             lpStateInterface->GetOutputEventQueue()->AddEvent(
                 reinterpret_cast<const CgsModule::Event*>(&lWire), 40,
                 static_cast<s32>(sizeof(lWire)));
-        }
-
-        // The three per-round stores repeated by ARTIST's insert/remove loops.
-        // Other rounds in the same CheckpointData remain untouched.
-        void CopyCheckpointRound(SelectRoutes::CheckpointData& lrDestination,
-                                 const SelectRoutes::CheckpointData& lrSource, s32 liRound)
-        {
-            lrDestination.maeSelectedCounty[liRound] = lrSource.maeSelectedCounty[liRound];
-            lrDestination.maStartLightTriggerID[liRound] = lrSource.maStartLightTriggerID[liRound];
-            lrDestination.maLandmarkIndex[liRound] = lrSource.maLandmarkIndex[liRound];
         }
     }
 
@@ -585,112 +508,141 @@ namespace BrnGui
     // ARTIST 824262F8. The row text references dynamically formatted localisation IDs.
     void SelectRoutes::SetupMenuText()
     {
-        const s32 liCount = maiNumCheckpoints[miCurrentRound];
-        for (s32 liRow = 0; liRow < KI_NUM_DISPLAYABLE_CHECKPOINTS; ++liRow)
+        s32 liNumCheckpoints = GetNumberCheckpoints(miCurrentRound);
+
+        for (s32 liIndex = 0; liIndex < KI_NUM_DISPLAYABLE_CHECKPOINTS; ++liIndex)
         {
-            const s32 liItem = miStartItem + liRow;
-            const EMenuItemType leType = GetMenuItemType(liItem);
-            char lacStringID[64];
-            CgsCore::SPrintf(lacStringID, sizeof(lacStringID), "$ONLINE_SELECT_ROUTE_ADD_ROUND_%d", liRow);
-            switch (leType)
+            char lacCheckpointStringID[64];
+            s32 liCheckpointNumber = miStartItem + liIndex;
+            EMenuItemType leMenuItemType = GetMenuItemType(liCheckpointNumber);
+
+            CgsCore::SPrintf(lacCheckpointStringID, sizeof(lacCheckpointStringID), KAC_ROUND_STRING_FORMAT_ID, liIndex);
+
+            switch (leMenuItemType)
             {
             case E_MENU_ITEM_TYPE_START_POINT:
-                mpStateInterface->GetLanguageManager()->FormatAndAddText(
-                    lacStringID + 1, "ONLINE_SELECT_ROUTE_START_POINT");
+                mpStateInterface->GetLanguageManager()->FormatAndAddText(&lacCheckpointStringID[1], &KAC_START_POINT_TITLE_STRING_ID[1]);
                 break;
+
+            case E_MENU_ITEM_TYPE_FINISH_POINT:
+                mpStateInterface->GetLanguageManager()->FormatAndAddText(&lacCheckpointStringID[1], &KAC_FINISH_POINT_TITLE_STRING_ID[1]);
+                break;
+
+            case E_MENU_ITEM_TYPE_ADD_CHECKPOINT:
+                mpStateInterface->GetLanguageManager()->FormatAndAddText(&lacCheckpointStringID[1], KAC_ADD_ROUND_STRING_ID);
+                break;
+
+            case E_MENU_ITEM_TYPE_DONE:
+                mpStateInterface->GetLanguageManager()->FormatAndAddText(&lacCheckpointStringID[1], KAC_DONE_STRING_ID);
+                break;
+
             case E_MENU_ITEM_TYPE_CHECKPOINT:
             {
-                char lacCheckpoint[64];
-                char lacTotal[64];
-                CgsCore::SPrintf(lacCheckpoint, sizeof(lacCheckpoint), "%d", liItem);
-                const s32 liTotal = mpGuiCache->GetOnlineGameMode() ==
-                    BrnGameState::GameStateModuleIO::E_MODE_ONLINE_BURNING_HOME_RUN ? liCount - 1 : liCount - 2;
-                CgsCore::SPrintf(lacTotal, sizeof(lacTotal), "%d", liTotal);
+                char laacFormatBuffer[2][64];
+
+                CgsCore::SPrintf(laacFormatBuffer[0], sizeof(laacFormatBuffer[0]), "%d", liCheckpointNumber);
+                if (mpGuiCache->GetOnlineGameMode() == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_BURNING_HOME_RUN)
+                {
+                    CgsCore::SPrintf(laacFormatBuffer[1], sizeof(laacFormatBuffer[1]), "%d", maiNumCheckpoints[miCurrentRound] - 1);
+                }
+                else
+                {
+                    CgsCore::SPrintf(laacFormatBuffer[1], sizeof(laacFormatBuffer[1]), "%d", maiNumCheckpoints[miCurrentRound] - 2);
+                }
+
                 mpStateInterface->GetLanguageManager()->FormatAndAddText(
-                    lacStringID + 1, "ONLINE_SELECT_ROUTE_CHECKPOINT_NUM",
+                    &lacCheckpointStringID[1], KAC_ROUND_STRING_ID,
                     CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP, 2,
-                    lacCheckpoint, CgsLanguage::LanguageManager::E_FORMAT_INTEGER,
-                    lacTotal, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
+                    laacFormatBuffer[0], CgsLanguage::LanguageManager::E_FORMAT_INTEGER,
+                    laacFormatBuffer[1], CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
                 break;
             }
-            case E_MENU_ITEM_TYPE_ADD_CHECKPOINT:
-                mpStateInterface->GetLanguageManager()->FormatAndAddText(
-                    lacStringID + 1, "ONLINE_SELECT_ROUTE_ADD_ROUND");
-                break;
-            case E_MENU_ITEM_TYPE_FINISH_POINT:
-                mpStateInterface->GetLanguageManager()->FormatAndAddText(
-                    lacStringID + 1, "ONLINE_SELECT_ROUTE_FINISH_POINT");
-                break;
-            case E_MENU_ITEM_TYPE_DONE:
-                mpStateInterface->GetLanguageManager()->FormatAndAddText(
-                    lacStringID + 1, "ONLINE_GAME_OPTION_DONE");
-                break;
+
             default:
-            {
-                CGS_FAIL_STREAM_AT("invalid menu item type of " << static_cast<s32>(leType) << "\n", CGS_ARTIST_FILE, 1127);
+                CGS_FAIL_STREAM_AT("invalid menu item type of " << static_cast<s32>(leMenuItemType) << "\n", CGS_ARTIST_FILE, 1127);
                 break;
             }
+
+            mMenuOptions.SetText(liIndex, lacCheckpointStringID);
+
+            if ((liNumCheckpoints < KI_MAX_CHECKPOINTS && liCheckpointNumber <= liNumCheckpoints + 1) ||
+                (liNumCheckpoints == KI_MAX_CHECKPOINTS && liCheckpointNumber < KI_MAX_CHECKPOINTS + 1))
+            {
+                mMenuOptions.Enable(liIndex);
             }
-            mMenuOptions.SetText(liRow, lacStringID);
-            if ((liCount < KI_MAX_CHECKPOINTS && liItem <= liCount + 1) ||
-                (liCount == KI_MAX_CHECKPOINTS && liItem < KI_MAX_CHECKPOINTS + 1))
-                mMenuOptions.Enable(liRow);
             else
-                mMenuOptions.Disable(liRow);
+            {
+                mMenuOptions.Disable(liIndex);
+            }
         }
     }
 
     // ARTIST 82431400: seed missing routes, retaining an explicitly selected preset.
     void SelectRoutes::Setup(const GuiEventNetworkGameParams* lpGameParams, GuiCache* lpGuiCache)
     {
+        s32 liRandomEventIndex = 0;
+
         CGS_ASSERT_AT(lpGameParams, "lpGameParams", CGS_ARTIST_FILE, 469);
         CGS_ASSERT_AT(lpGuiCache, "lpGuiCache", CGS_ARTIST_FILE, 470);
         mpGuiCache = lpGuiCache;
         miStartItem = 0;
-        const u32 luPresetCount = static_cast<u32>(mpGuiCache->GetNumPresetEvents());
-        CGS_ASSERT_STREAM_AT(luPresetCount > 0, "There are no races to select from", CGS_ARTIST_FILE, 477);
-        CgsNumeric::Random lRandom;
-        SeedFromGuiClock(lRandom, mpGuiCache);
-        u32 luRandomPreset = 0;
-        for (s32 liRound = 0; liRound < lpGameParams->miNumRounds; ++liRound)
+        const u32 luNumEvents = static_cast<u32>(mpGuiCache->GetNumPresetEvents());
+        CGS_ASSERT_STREAM_AT(luNumEvents > 0, "There are no races to select from", CGS_ARTIST_FILE, 477);
+
+        CgsNumeric::Random lRandomNumber;
+        lRandomNumber.Construct();
+        lRandomNumber.SetSeed(static_cast<u32>(mpGuiCache->GetTime() * 100.0f));   // 0x820049E0
+
+        for (s32 liRoundNumber = 0; liRoundNumber < lpGameParams->miNumRounds; ++liRoundNumber)
         {
+            // Road rage plays its rounds in pairs: the second of a pair keeps the first one's event.
             if (mpGuiCache->GetOnlineGameMode() != BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE ||
-                (liRound % 2) == 0)
-                luRandomPreset = static_cast<u32>(lRandom.RandomInt(0, static_cast<s32>(luPresetCount) - 1));
-            const BrnGameState::GameStateModuleIO::SpecificGameModeEventInterface::Event* lpPreset = mpGuiCache->GetPresetEvent(static_cast<s32>(luRandomPreset));
-            const GuiEventNetworkGameParams::Event& lrRequested = lpGameParams->maEvents[liRound];
-            bool lbUseRequested = false;
-            for (u32 luPreset = 0; luPreset < luPresetCount; ++luPreset)
+                (liRoundNumber % 2) == 0)
             {
-                if (mpGuiCache->GetPresetEvent(static_cast<s32>(luPreset))->GetEventID() ==
-                    static_cast<u32>(lrRequested.GetEventID()))
+                liRandomEventIndex = lRandomNumber.RandomInt(0, luNumEvents - 1);
+            }
+
+            const BrnGameState::GameStateModuleIO::SpecificGameModeEventInterface::Event* lpSelectedEvent =
+                mpGuiCache->GetPresetEvent(liRandomEventIndex);
+
+            for (u32 luEventIndex = 0; luEventIndex < luNumEvents; ++luEventIndex)
+            {
+                const BrnGameState::GameStateModuleIO::SpecificGameModeEventInterface::Event* lpEvent =
+                    mpGuiCache->GetPresetEvent(luEventIndex);
+                if (lpEvent->GetEventID() == lpGameParams->maEvents[liRoundNumber].GetEventID())
                 {
-                    lbUseRequested = true;
+                    // The params carry the same 44-byte event record (ARTIST 0x8243179C mr r28, r23).
+                    lpSelectedEvent = reinterpret_cast<const BrnGameState::GameStateModuleIO::SpecificGameModeEventInterface::Event*>(
+                        &lpGameParams->maEvents[liRoundNumber]);
                     break;
                 }
             }
-            maiNumCheckpoints[liRound] =
-                (lbUseRequested ? lrRequested.GetNumLandmarks() : lpPreset->GetNumLandmarks()) + 1;
-            for (s32 liCheckpoint = 0; liCheckpoint < maiNumCheckpoints[liRound]; ++liCheckpoint)
+
+            maiNumCheckpoints[liRoundNumber] = lpSelectedEvent->GetNumLandmarks() + 1;
+
+            for (s32 liCheckpointIndex = 0; liCheckpointIndex < maiNumCheckpoints[liRoundNumber]; ++liCheckpointIndex)
             {
-                CheckpointData& lrCheckpoint = maCheckpointData[liCheckpoint];
-                if (GetMenuItemType(liCheckpoint) == E_MENU_ITEM_TYPE_START_POINT)
+                CheckpointData* lpCheckpointData = &maCheckpointData[liCheckpointIndex];
+
+                if (GetMenuItemType(liCheckpointIndex) == E_MENU_ITEM_TYPE_START_POINT)
                 {
-                    const BrnTraffic::LightTriggerId lStart = lbUseRequested ? lrRequested.GetTrafficLightTriggerId()
-                                                                              : lpPreset->GetTrafficLightTriggerId();
-                    lrCheckpoint.maStartLightTriggerID[liRound] = lStart;
-                    const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart = mpGuiCache->GetEventStartInfoFromLightTriggerID(lStart);
+                    lpCheckpointData->maStartLightTriggerID[liRoundNumber] = lpSelectedEvent->GetTrafficLightTriggerId();
+
+                    const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart =
+                        mpGuiCache->GetEventStartInfoFromLightTriggerID(
+                            lpCheckpointData->maStartLightTriggerID[liRoundNumber]);
                     CGS_ASSERT_AT(lpEventStart, "lpEventStart", CGS_ARTIST_FILE, 520);
-                    lrCheckpoint.maeSelectedCounty[liRound] = static_cast<BrnWorld::ECounty>(lpEventStart->GetCounty());
+
+                    lpCheckpointData->maeSelectedCounty[liRoundNumber] =
+                        static_cast<BrnWorld::ECounty>(lpEventStart->GetCounty());
                 }
                 else
                 {
-                    const BrnGameState::LandmarkIndex lLandmark = lbUseRequested
-                        ? lrRequested.GetLandmark(liCheckpoint - 1) : lpPreset->GetLandmark(liCheckpoint - 1);
-                    lrCheckpoint.maLandmarkIndex[liRound] = lLandmark;
-                    GuiEventUpdateSatNav::SatNavIconInfo lInfo;
-                    mpGuiCache->GetLandmarkInfoFromIndex(lLandmark, &lInfo);
-                    lrCheckpoint.maeSelectedCounty[liRound] = lInfo.GetCounty();
+                    lpCheckpointData->maLandmarkIndex[liRoundNumber] = lpSelectedEvent->GetLandmark(liCheckpointIndex - 1);
+
+                    GuiEventUpdateSatNav::SatNavIconInfo lIconInfo;
+                    mpGuiCache->GetLandmarkInfoFromIndex(lpCheckpointData->maLandmarkIndex[liRoundNumber], &lIconInfo);
+                    lpCheckpointData->maeSelectedCounty[liRoundNumber] = lIconInfo.GetCounty();
                 }
             }
         }
@@ -816,187 +768,283 @@ namespace BrnGui
     // explicit PC queue header. Keep this boundary separate from the event producer.
     SelectRoutes::EChangedItem SelectRoutes::HandleControllerInput(const CgsModule::Event* lpControllerEvent)
     {
+        // The state queue hands over the bare payload: the pad, then the button (ARTIST 0x8243B04C lwz r11, 4(r4)).
         struct ControllerButtonPayload
         {
             s32 miPadId;
             s32 miButtonId;
         };
-        CGS_STATIC_ASSERT((sizeof(ControllerButtonPayload) == 8), "state-queue controller payload");
-        ControllerButtonPayload lInput;
-        std::memcpy(&lInput, lpControllerEvent, sizeof(lInput));
-        EChangedItem leChanged = E_CHANGED_ITEM_COUNT;
-        switch (lInput.miButtonId)
+
+        EChangedItem leItemChanged = E_CHANGED_ITEM_COUNT;
+
+        switch (reinterpret_cast<const ControllerButtonPayload*>(lpControllerEvent)->miButtonId)
         {
-        case 41: // up
-        {
-            bool lbMoved = mMenuOptions.HighlightPrevious();
-            if (!lbMoved && miStartItem > 0)
-            {
-                --miStartItem;
-                SetupMenuText();
-                lbMoved = true;
-            }
-            if (lbMoved)
-            {
-                leChanged = E_CHANGED_ITEM_CHECKPOINT;
-                mUpArrowAnimator.Run(KPC_ARROW_ANIMATION_STATES[2]);
-                if (GetCurrentlySelectedCheckpointIndex() == 0)
-                    mUpArrowAnimator.Run(KPC_ARROW_ANIMATION_STATES[0]);
-                mDownArrowAnimator.Run(KPC_ARROW_ANIMATION_STATES[1]);
-                {
-                    GuiAudioTriggerEvent lAudioTrigger;
-                    lAudioTrigger.Construct(7, "", "MenuToggleDefault", "");
-                    mpStateInterface->OutputGuiEvent(lAudioTrigger);
-                }
-            }
-            break;
-        }
-        case 42: // down
-        {
-            bool lbMoved = mMenuOptions.HighlightNext();
-            if (!lbMoved)
-            {
-                const s32 liCount = maiNumCheckpoints[miCurrentRound];
-                if ((liCount < KI_MAX_CHECKPOINTS && miStartItem + 6 < liCount + 2) ||
-                    miStartItem + 6 < liCount + 1)
-                {
-                    ++miStartItem;
-                    SetupMenuText();
-                    lbMoved = true;
-                }
-            }
-            if (lbMoved)
-            {
-                leChanged = E_CHANGED_ITEM_CHECKPOINT;
-                mDownArrowAnimator.Run(KPC_ARROW_ANIMATION_STATES[2]);
-                const s32 liCount = maiNumCheckpoints[miCurrentRound];
-                if ((liCount < KI_MAX_CHECKPOINTS && GetCurrentlySelectedCheckpointIndex() == liCount + 1) ||
-                    (liCount == KI_MAX_CHECKPOINTS && GetCurrentlySelectedCheckpointIndex() == KI_MAX_CHECKPOINTS))
-                    mDownArrowAnimator.Run(KPC_ARROW_ANIMATION_STATES[0]);
-                mUpArrowAnimator.Run(KPC_ARROW_ANIMATION_STATES[1]);
-                {
-                    GuiAudioTriggerEvent lAudioTrigger;
-                    lAudioTrigger.Construct(7, "", "MenuToggleDefault", "");
-                    mpStateInterface->OutputGuiEvent(lAudioTrigger);
-                }
-            }
-            break;
-        }
         case 49: // accept
         {
-            const EMenuItemType leType = GetMenuItemType(GetCurrentlySelectedCheckpointIndex());
-            if (leType == E_MENU_ITEM_TYPE_ADD_CHECKPOINT)
+            const EMenuItemType leMenuItemType = GetCurrentMenuItemType();
+            if (leMenuItemType == E_MENU_ITEM_TYPE_ADD_CHECKPOINT)
             {
                 if (maiNumCheckpoints[miCurrentRound] < KI_MAX_CHECKPOINTS)
                 {
-                    for (s32 liCheckpoint = maiNumCheckpoints[miCurrentRound] - 1;
-                         liCheckpoint >= GetCurrentlySelectedCheckpointIndex(); --liCheckpoint)
+                    for (s32 liCheckpointIndex = maiNumCheckpoints[miCurrentRound] - 1;
+                         liCheckpointIndex >= GetCurrentlySelectedCheckpointIndex(); --liCheckpointIndex)
                     {
-                        CopyCheckpointRound(maCheckpointData[liCheckpoint + 1], maCheckpointData[liCheckpoint], miCurrentRound);
+                        maCheckpointData[liCheckpointIndex + 1].maeSelectedCounty[miCurrentRound] =
+                            maCheckpointData[liCheckpointIndex].maeSelectedCounty[miCurrentRound];
+                        maCheckpointData[liCheckpointIndex + 1].maStartLightTriggerID[miCurrentRound] =
+                            maCheckpointData[liCheckpointIndex].maStartLightTriggerID[miCurrentRound];
+                        maCheckpointData[liCheckpointIndex + 1].maLandmarkIndex[miCurrentRound] =
+                            maCheckpointData[liCheckpointIndex].maLandmarkIndex[miCurrentRound];
+
                         if (mpGuiCache->GetOnlineGameMode() == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE)
-                            CopyCheckpointRound(maCheckpointData[liCheckpoint + 1], maCheckpointData[liCheckpoint], miCurrentRound + 1);
+                        {
+                            maCheckpointData[liCheckpointIndex + 1].maeSelectedCounty[miCurrentRound + 1] =
+                                maCheckpointData[liCheckpointIndex].maeSelectedCounty[miCurrentRound + 1];
+                            maCheckpointData[liCheckpointIndex + 1].maStartLightTriggerID[miCurrentRound + 1] =
+                                maCheckpointData[liCheckpointIndex].maStartLightTriggerID[miCurrentRound + 1];
+                            maCheckpointData[liCheckpointIndex + 1].maLandmarkIndex[miCurrentRound + 1] =
+                                maCheckpointData[liCheckpointIndex].maLandmarkIndex[miCurrentRound + 1];
+                        }
                     }
+
                     ++maiNumCheckpoints[miCurrentRound];
                     if (mpGuiCache->GetOnlineGameMode() == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE)
+                    {
                         ++maiNumCheckpoints[miCurrentRound + 1];
+                    }
+
                     SelectRandomLandmark(GetCurrentlySelectedCheckpointIndex(), BrnWorld::E_COUNTY_COUNT);
                     SetupMenuText();
-                    leChanged = E_CHANGED_ITEM_EDIT_NEW_CHECKPOINT;
+                    leItemChanged = E_CHANGED_ITEM_EDIT_NEW_CHECKPOINT;
+
                     if (maiNumCheckpoints[miCurrentRound] < KI_MAX_CHECKPOINTS)
+                    {
                         mDownArrowAnimator.Run(KPC_ARROW_ANIMATION_STATES[1]);
+                    }
                 }
             }
-            else if (leType == E_MENU_ITEM_TYPE_DONE)
-                leChanged = E_CHANGED_ITEM_FINISHED_EDIT;
-            else if (leType == E_MENU_ITEM_TYPE_START_POINT || leType == E_MENU_ITEM_TYPE_CHECKPOINT ||
-                     leType == E_MENU_ITEM_TYPE_FINISH_POINT)
-                leChanged = E_CHANGED_ITEM_EDIT_CHECKPOINT;
+            else if (leMenuItemType == E_MENU_ITEM_TYPE_DONE)
             {
+                leItemChanged = E_CHANGED_ITEM_FINISHED_EDIT;
+            }
+            else if (leMenuItemType == E_MENU_ITEM_TYPE_START_POINT || leMenuItemType == E_MENU_ITEM_TYPE_CHECKPOINT ||
+                     leMenuItemType == E_MENU_ITEM_TYPE_FINISH_POINT)
+            {
+                leItemChanged = E_CHANGED_ITEM_EDIT_CHECKPOINT;
+            }
+
+            GuiAudioTriggerEvent lAudioTrigger;
+            lAudioTrigger.Construct(4, "", "B5MenuItem", "");
+            mpStateInterface->OutputGuiEvent(lAudioTrigger);
+            break;
+        }
+
+        case 41: // up
+        {
+            bool lbChanged = false;
+            if (mMenuOptions.HighlightPrevious())
+            {
+                leItemChanged = E_CHANGED_ITEM_CHECKPOINT;
+                mUpArrowAnimator.Run(KPC_ARROW_ANIMATION_STATES[2]);
+                lbChanged = true;
+            }
+            else if (miStartItem > 0)
+            {
+                --miStartItem;
+                SetupMenuText();
+                leItemChanged = E_CHANGED_ITEM_CHECKPOINT;
+                mUpArrowAnimator.Run(KPC_ARROW_ANIMATION_STATES[2]);
+                lbChanged = true;
+            }
+
+            if (lbChanged)
+            {
+                if (GetCurrentlySelectedCheckpointIndex() == 0)
+                {
+                    mUpArrowAnimator.Run(KPC_ARROW_ANIMATION_STATES[0]);
+                }
+                mDownArrowAnimator.Run(KPC_ARROW_ANIMATION_STATES[1]);
+
                 GuiAudioTriggerEvent lAudioTrigger;
-                lAudioTrigger.Construct(4, "", "B5MenuItem", "");
+                lAudioTrigger.Construct(7, "", "MenuToggleDefault", "");
                 mpStateInterface->OutputGuiEvent(lAudioTrigger);
             }
             break;
         }
-        case 51: // randomise current start/checkpoint/finish
+
+        case 42: // down
         {
-            const EMenuItemType leType = GetMenuItemType(GetCurrentlySelectedCheckpointIndex());
-            if (leType == E_MENU_ITEM_TYPE_CHECKPOINT || leType == E_MENU_ITEM_TYPE_FINISH_POINT ||
-                leType == E_MENU_ITEM_TYPE_START_POINT)
+            bool lbChanged = false;
+            if (mMenuOptions.HighlightNext())
             {
-                const s32 liCheckpoint = GetCurrentlySelectedCheckpointIndex() -
-                    (leType == E_MENU_ITEM_TYPE_FINISH_POINT && maiNumCheckpoints[miCurrentRound] < KI_MAX_CHECKPOINTS ? 1 : 0);
-                SelectRandomLandmark(liCheckpoint, BrnWorld::E_COUNTY_COUNT);
-                leChanged = E_CHANGED_ITEM_LANDMARK;
+                leItemChanged = E_CHANGED_ITEM_CHECKPOINT;
+                mDownArrowAnimator.Run(KPC_ARROW_ANIMATION_STATES[2]);
+                lbChanged = true;
             }
-            break;
-        }
-        case 52: // remove a selected checkpoint when at least one other route point remains
-        {
-            if (maiNumCheckpoints[miCurrentRound] > 2 &&
-                GetMenuItemType(GetCurrentlySelectedCheckpointIndex()) == E_MENU_ITEM_TYPE_CHECKPOINT)
+            else if ((maiNumCheckpoints[miCurrentRound] < KI_MAX_CHECKPOINTS &&
+                      miStartItem + KI_NUM_DISPLAYABLE_CHECKPOINTS < maiNumCheckpoints[miCurrentRound] + 2) ||
+                     miStartItem + KI_NUM_DISPLAYABLE_CHECKPOINTS < maiNumCheckpoints[miCurrentRound] + 1)
             {
-                for (s32 liCheckpoint = GetCurrentlySelectedCheckpointIndex();
-                     liCheckpoint < maiNumCheckpoints[miCurrentRound] - 1; ++liCheckpoint)
-                {
-                    CopyCheckpointRound(maCheckpointData[liCheckpoint], maCheckpointData[liCheckpoint + 1], miCurrentRound);
-                    if (mpGuiCache->GetOnlineGameMode() == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE)
-                        CopyCheckpointRound(maCheckpointData[liCheckpoint], maCheckpointData[liCheckpoint + 1], miCurrentRound + 1);
-                }
-                --maiNumCheckpoints[miCurrentRound];
-                if (mpGuiCache->GetOnlineGameMode() == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE)
-                    --maiNumCheckpoints[miCurrentRound + 1];
+                ++miStartItem;
                 SetupMenuText();
-                leChanged = E_CHANGED_ITEM_CHECKPOINT;
-                const s32 liCount = maiNumCheckpoints[miCurrentRound];
-                if ((liCount < KI_MAX_CHECKPOINTS && GetCurrentlySelectedCheckpointIndex() == liCount + 2) ||
-                    (liCount == KI_MAX_CHECKPOINTS && GetCurrentlySelectedCheckpointIndex() == 18))
+                lbChanged = true;
+                leItemChanged = E_CHANGED_ITEM_CHECKPOINT;
+                mDownArrowAnimator.Run(KPC_ARROW_ANIMATION_STATES[2]);
+            }
+
+            if (lbChanged)
+            {
+                if ((maiNumCheckpoints[miCurrentRound] < KI_MAX_CHECKPOINTS &&
+                     GetCurrentlySelectedCheckpointIndex() == maiNumCheckpoints[miCurrentRound] + 1) ||
+                    (maiNumCheckpoints[miCurrentRound] == KI_MAX_CHECKPOINTS &&
+                     GetCurrentlySelectedCheckpointIndex() == KI_MAX_CHECKPOINTS))
+                {
                     mDownArrowAnimator.Run(KPC_ARROW_ANIMATION_STATES[0]);
+                }
+                mUpArrowAnimator.Run(KPC_ARROW_ANIMATION_STATES[1]);
+
+                GuiAudioTriggerEvent lAudioTrigger;
+                lAudioTrigger.Construct(7, "", "MenuToggleDefault", "");
+                mpStateInterface->OutputGuiEvent(lAudioTrigger);
             }
             break;
         }
+
         case 57: // insert after the current row, or at the add-checkpoint row
         {
-            const EMenuItemType leType = GetMenuItemType(GetCurrentlySelectedCheckpointIndex());
+            const EMenuItemType leMenuItemType = GetCurrentMenuItemType();
             if (maiNumCheckpoints[miCurrentRound] < KI_MAX_CHECKPOINTS &&
-                (leType == E_MENU_ITEM_TYPE_CHECKPOINT || leType == E_MENU_ITEM_TYPE_ADD_CHECKPOINT ||
-                 leType == E_MENU_ITEM_TYPE_START_POINT))
+                (leMenuItemType == E_MENU_ITEM_TYPE_CHECKPOINT || leMenuItemType == E_MENU_ITEM_TYPE_ADD_CHECKPOINT ||
+                 leMenuItemType == E_MENU_ITEM_TYPE_START_POINT))
             {
-                for (s32 liCheckpoint = maiNumCheckpoints[miCurrentRound] - 1;
-                     liCheckpoint >= GetCurrentlySelectedCheckpointIndex(); --liCheckpoint)
+                for (s32 liCheckpointIndex = maiNumCheckpoints[miCurrentRound] - 1;
+                     liCheckpointIndex >= GetCurrentlySelectedCheckpointIndex(); --liCheckpointIndex)
                 {
-                    CopyCheckpointRound(maCheckpointData[liCheckpoint + 1], maCheckpointData[liCheckpoint], miCurrentRound);
+                    maCheckpointData[liCheckpointIndex + 1].maeSelectedCounty[miCurrentRound] =
+                        maCheckpointData[liCheckpointIndex].maeSelectedCounty[miCurrentRound];
+                    maCheckpointData[liCheckpointIndex + 1].maStartLightTriggerID[miCurrentRound] =
+                        maCheckpointData[liCheckpointIndex].maStartLightTriggerID[miCurrentRound];
+                    maCheckpointData[liCheckpointIndex + 1].maLandmarkIndex[miCurrentRound] =
+                        maCheckpointData[liCheckpointIndex].maLandmarkIndex[miCurrentRound];
+
                     if (mpGuiCache->GetOnlineGameMode() == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE)
-                        CopyCheckpointRound(maCheckpointData[liCheckpoint + 1], maCheckpointData[liCheckpoint], miCurrentRound + 1);
+                    {
+                        maCheckpointData[liCheckpointIndex + 1].maeSelectedCounty[miCurrentRound + 1] =
+                            maCheckpointData[liCheckpointIndex].maeSelectedCounty[miCurrentRound + 1];
+                        maCheckpointData[liCheckpointIndex + 1].maStartLightTriggerID[miCurrentRound + 1] =
+                            maCheckpointData[liCheckpointIndex].maStartLightTriggerID[miCurrentRound + 1];
+                        maCheckpointData[liCheckpointIndex + 1].maLandmarkIndex[miCurrentRound + 1] =
+                            maCheckpointData[liCheckpointIndex].maLandmarkIndex[miCurrentRound + 1];
+                    }
                 }
-                if (leType != E_MENU_ITEM_TYPE_ADD_CHECKPOINT)
+
+                if (leMenuItemType != E_MENU_ITEM_TYPE_ADD_CHECKPOINT)
                 {
-                    const s32 liNextVisibleRow = GetCurrentlySelectedCheckpointIndex() - miStartItem + 1;
-                    if (liNextVisibleRow < KI_NUM_DISPLAYABLE_CHECKPOINTS)
-                        mMenuOptions.HighlightIndex(liNextVisibleRow);
-                    else
+                    if (GetCurrentlySelectedCheckpointIndex() - miStartItem + 1 >= KI_NUM_DISPLAYABLE_CHECKPOINTS)
+                    {
                         ++miStartItem;
+                    }
+                    else
+                    {
+                        mMenuOptions.HighlightIndex(GetCurrentlySelectedCheckpointIndex() - miStartItem + 1);
+                    }
                 }
+
                 ++maiNumCheckpoints[miCurrentRound];
                 if (mpGuiCache->GetOnlineGameMode() == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE)
+                {
                     ++maiNumCheckpoints[miCurrentRound + 1];
+                }
+
                 SelectRandomLandmark(GetCurrentlySelectedCheckpointIndex(), BrnWorld::E_COUNTY_COUNT);
                 SetupMenuText();
-                leChanged = E_CHANGED_ITEM_EDIT_NEW_CHECKPOINT;
+                leItemChanged = E_CHANGED_ITEM_EDIT_NEW_CHECKPOINT;
+
                 if (maiNumCheckpoints[miCurrentRound] == KI_MAX_CHECKPOINTS &&
                     GetCurrentlySelectedCheckpointIndex() == KI_MAX_CHECKPOINTS - 1)
+                {
                     mDownArrowAnimator.Run(KPC_ARROW_ANIMATION_STATES[0]);
+                }
                 else
+                {
                     mDownArrowAnimator.Run(KPC_ARROW_ANIMATION_STATES[1]);
+                }
             }
             break;
         }
+
+        case 52: // remove a selected checkpoint when at least one other route point remains
+        {
+            const EMenuItemType leMenuItemType = GetCurrentMenuItemType();
+            if (maiNumCheckpoints[miCurrentRound] > 2 && leMenuItemType == E_MENU_ITEM_TYPE_CHECKPOINT)
+            {
+                for (s32 liCheckpointIndex = GetCurrentlySelectedCheckpointIndex();
+                     liCheckpointIndex < maiNumCheckpoints[miCurrentRound] - 1; ++liCheckpointIndex)
+                {
+                    maCheckpointData[liCheckpointIndex].maeSelectedCounty[miCurrentRound] =
+                        maCheckpointData[liCheckpointIndex + 1].maeSelectedCounty[miCurrentRound];
+                    maCheckpointData[liCheckpointIndex].maStartLightTriggerID[miCurrentRound] =
+                        maCheckpointData[liCheckpointIndex + 1].maStartLightTriggerID[miCurrentRound];
+                    maCheckpointData[liCheckpointIndex].maLandmarkIndex[miCurrentRound] =
+                        maCheckpointData[liCheckpointIndex + 1].maLandmarkIndex[miCurrentRound];
+
+                    if (mpGuiCache->GetOnlineGameMode() == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE)
+                    {
+                        maCheckpointData[liCheckpointIndex].maeSelectedCounty[miCurrentRound + 1] =
+                            maCheckpointData[liCheckpointIndex + 1].maeSelectedCounty[miCurrentRound + 1];
+                        maCheckpointData[liCheckpointIndex].maStartLightTriggerID[miCurrentRound + 1] =
+                            maCheckpointData[liCheckpointIndex + 1].maStartLightTriggerID[miCurrentRound + 1];
+                        maCheckpointData[liCheckpointIndex].maLandmarkIndex[miCurrentRound + 1] =
+                            maCheckpointData[liCheckpointIndex + 1].maLandmarkIndex[miCurrentRound + 1];
+                    }
+                }
+
+                --maiNumCheckpoints[miCurrentRound];
+                if (mpGuiCache->GetOnlineGameMode() == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE)
+                {
+                    --maiNumCheckpoints[miCurrentRound + 1];
+                }
+
+                SetupMenuText();
+                leItemChanged = E_CHANGED_ITEM_CHECKPOINT;
+
+                if ((maiNumCheckpoints[miCurrentRound] < KI_MAX_CHECKPOINTS &&
+                     GetCurrentlySelectedCheckpointIndex() == maiNumCheckpoints[miCurrentRound] + 2) ||
+                    (maiNumCheckpoints[miCurrentRound] == KI_MAX_CHECKPOINTS &&
+                     GetCurrentlySelectedCheckpointIndex() == KI_MAX_CHECKPOINTS + 1))
+                {
+                    mDownArrowAnimator.Run(KPC_ARROW_ANIMATION_STATES[0]);
+                }
+            }
+            break;
+        }
+
+        case 51: // randomise the current start / checkpoint / finish
+        {
+            const EMenuItemType leMenuItemType = GetCurrentMenuItemType();
+            if (leMenuItemType == E_MENU_ITEM_TYPE_CHECKPOINT || leMenuItemType == E_MENU_ITEM_TYPE_FINISH_POINT ||
+                leMenuItemType == E_MENU_ITEM_TYPE_START_POINT)
+            {
+                if (GetCurrentMenuItemType() == E_MENU_ITEM_TYPE_FINISH_POINT &&
+                    maiNumCheckpoints[miCurrentRound] < KI_MAX_CHECKPOINTS)
+                {
+                    SelectRandomLandmark(GetCurrentlySelectedCheckpointIndex() - 1, BrnWorld::E_COUNTY_COUNT);
+                }
+                else
+                {
+                    SelectRandomLandmark(GetCurrentlySelectedCheckpointIndex(), BrnWorld::E_COUNTY_COUNT);
+                }
+                leItemChanged = E_CHANGED_ITEM_LANDMARK;
+            }
+            break;
+        }
+
         default:
             break;
         }
-        return leChanged;
+
+        return leItemChanged;
     }
 
 }
 
-#undef CGS_ARTIST_FILE_BRNSELECTROUTES_H

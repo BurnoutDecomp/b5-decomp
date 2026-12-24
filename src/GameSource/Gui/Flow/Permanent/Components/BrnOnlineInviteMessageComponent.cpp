@@ -163,44 +163,52 @@ void OnlineInviteMessageComponent::Update()
         mpStateInterface->OutputGuiEvent(lFinished);
         mbOutputFinishEvent = false;
     }
-    if (!mpGuiCache)
+    if (mpGuiCache != 0)
     {
-        mpGuiCache = mpStateInterface->GetAccessPointers()->GetGuiCache();
-        return;
-    }
-    if (meMessagesAvailable == E_MESSAGING_AVAILABLE_STATE_PRE_WAIT)
-    {
-        if (!IsMessageAllowed())
+        switch (meMessagesAvailable)
         {
-            meMessagesAvailable = E_MESSAGING_AVAILABLE_STATE_UNAVAILABLE;
+        case E_MESSAGING_AVAILABLE_STATE_AVAILABLE:
+            if (!IsMessageAllowed())
+            {
+                DisallowMessages();
+                return;
+            }
+            break;
+
+        case E_MESSAGING_AVAILABLE_STATE_PRE_WAIT:
+            if (!IsMessageAllowed())
+            {
+                meMessagesAvailable = E_MESSAGING_AVAILABLE_STATE_UNAVAILABLE;
+                return;
+            }
+            if (mpGuiCache->GetTime() < mfTimeToAllowMessages)
+            {
+                return;
+            }
+            AllowMessages();
+            break;
+
+        default:
+            if (IsMessageAllowed() == true)
+            {
+                meMessagesAvailable = E_MESSAGING_AVAILABLE_STATE_PRE_WAIT;
+                mfTimeToAllowMessages = mpGuiCache->GetTime() + KF_TIME_DELAY_BEFORE_ALLOWING_MESSAGES;
+            }
             return;
         }
-        if (mpGuiCache->GetTime() < mfTimeToAllowMessages)
-            return;
-        AllowMessages();
-    }
-    else if (meMessagesAvailable == E_MESSAGING_AVAILABLE_STATE_AVAILABLE)
-    {
-        if (!IsMessageAllowed())
+
+        CGS_ASSERT_AT(meMessagesAvailable == E_MESSAGING_AVAILABLE_STATE_AVAILABLE,
+            "meMessagesAvailable == E_MESSAGING_AVAILABLE_STATE_AVAILABLE", CGS_ARTIST_FILE, 225);
+
+        if (meShowingState == E_SHOWINGSTATE_SHOWING && mpGuiCache->GetTime() > mfTimeToRemoveCurrentMessage)
         {
-            DisallowMessages();
-            return;
+            RemoveMessage();
         }
     }
     else
     {
-        if (IsMessageAllowed() == true)
-        {
-            meMessagesAvailable = E_MESSAGING_AVAILABLE_STATE_PRE_WAIT;
-            mfTimeToAllowMessages = mpGuiCache->GetTime() + KF_TIME_DELAY_BEFORE_ALLOWING_MESSAGES;
-        }
-        return;
+        mpGuiCache = mpStateInterface->GetAccessPointers()->GetGuiCache();
     }
-    CGS_ASSERT_AT(meMessagesAvailable == E_MESSAGING_AVAILABLE_STATE_AVAILABLE,
-        "meMessagesAvailable == E_MESSAGING_AVAILABLE_STATE_AVAILABLE", CGS_ARTIST_FILE, 225);
-    if (meShowingState == E_SHOWINGSTATE_SHOWING &&
-        mpGuiCache->GetTime() > mfTimeToRemoveCurrentMessage)
-        RemoveMessage();
 }
 
 

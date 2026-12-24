@@ -3,6 +3,7 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"        // CGS_ASSERT
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"   // CgsCore::SPrintf
 #include "SharedClasses/Gui/SatNav/BrnMapUtils.h"         // MapTransform::WorldToDevice / Unflatten
+#include "rw/math/vpu/vector2_operation.h"   // Vector2 operator+
 #define CGS_ARTIST_BRNCRASHNAVBOROUGH_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/Components/BrnCrashNavBorough.cpp"
 // ===================================================================================
 // BrnGui::CrashNavBorough
@@ -50,8 +51,8 @@ namespace BrnGui
         for (s32 liBorough = 0; liBorough < KI_NUM_BOROUGHS; ++liBorough)
         {
             BoroughPositions& lrBorough = maBoroughPositions[liBorough];
-            lrBorough.mv2CenterPosition.X() = lrBorough.mv2Position.X() + lrBorough.mv2WidthHeight.X() * 0.5f;
-            lrBorough.mv2CenterPosition.Y() = lrBorough.mv2Position.Y() + lrBorough.mv2WidthHeight.Y() * 0.5f;
+            lrBorough.mv2CenterPosition.SetX(lrBorough.mv2Position.X() + lrBorough.mv2WidthHeight.X() / 2.0f);
+            lrBorough.mv2CenterPosition.SetY(lrBorough.mv2Position.Y() + lrBorough.mv2WidthHeight.Y() / 2.0f);
         }
     }
 
@@ -62,35 +63,29 @@ namespace BrnGui
 
         AddOutputAptViewState(macIconState, BrnWorld::WorldRegion::CountyToString(leBorough), false);
 
-        const BoroughPositions& lrBorough = maBoroughPositions[meCurrentlySelectedBorough];
+        char lacFloatBuffer[KU_VIEW_STATE_BUFFER_LENGTH];
 
-        char lacValue[KU_VIEW_STATE_BUFFER_LENGTH];
+        Vector2 lv2DevicePosition = MapTransform::WorldToDevice(
+            MapTransform::Unflatten(maBoroughPositions[meCurrentlySelectedBorough].mv2Position), false);
 
-        const Vector2 lv2TopLeft =
-            MapTransform::WorldToDevice(MapTransform::Unflatten(lrBorough.mv2Position), false);
+        CgsCore::SPrintf(lacFloatBuffer, KU_VIEW_STATE_BUFFER_LENGTH - 1, "%f", static_cast<f32>(lv2DevicePosition.X()));
+        lacFloatBuffer[KU_VIEW_STATE_BUFFER_LENGTH - 1] = '\0';
+        AddOutputAptViewState(macXposVar, lacFloatBuffer, true);
 
-        CgsCore::SPrintf(lacValue, KU_VIEW_STATE_BUFFER_LENGTH - 1, "%f", lv2TopLeft.mV.x);
-        lacValue[KU_VIEW_STATE_BUFFER_LENGTH - 1] = '\0';
-        AddOutputAptViewState(macXposVar, lacValue, true);
+        CgsCore::SPrintf(lacFloatBuffer, KU_VIEW_STATE_BUFFER_LENGTH - 1, "%f", static_cast<f32>(lv2DevicePosition.Y()));
+        lacFloatBuffer[KU_VIEW_STATE_BUFFER_LENGTH - 1] = '\0';
+        AddOutputAptViewState(macYposVar, lacFloatBuffer, true);
 
-        CgsCore::SPrintf(lacValue, KU_VIEW_STATE_BUFFER_LENGTH - 1, "%f", lv2TopLeft.mV.y);
-        lacValue[KU_VIEW_STATE_BUFFER_LENGTH - 1] = '\0';
-        AddOutputAptViewState(macYposVar, lacValue, true);
+        Vector2 lv2DeviceWidthHeight = MapTransform::WorldToDevice(
+            MapTransform::Unflatten(maBoroughPositions[meCurrentlySelectedBorough].mv2Position
+                                    + maBoroughPositions[meCurrentlySelectedBorough].mv2WidthHeight), false) - lv2DevicePosition;
 
-        Vector2 lv2BottomRightWorld;
-        lv2BottomRightWorld.mV.x = lrBorough.mv2Position.mV.x + lrBorough.mv2WidthHeight.mV.x;
-        lv2BottomRightWorld.mV.y = lrBorough.mv2Position.mV.y + lrBorough.mv2WidthHeight.mV.y;
-        lv2BottomRightWorld.mV.z = lrBorough.mv2Position.mV.z + lrBorough.mv2WidthHeight.mV.z;
-        lv2BottomRightWorld.mV.w = lrBorough.mv2Position.mV.w + lrBorough.mv2WidthHeight.mV.w;
-        const Vector2 lv2BottomRight =
-            MapTransform::WorldToDevice(MapTransform::Unflatten(lv2BottomRightWorld), false);
+        CgsCore::SPrintf(lacFloatBuffer, KU_VIEW_STATE_BUFFER_LENGTH - 1, "%f", static_cast<f32>(lv2DeviceWidthHeight.X()));
+        lacFloatBuffer[KU_VIEW_STATE_BUFFER_LENGTH - 1] = '\0';
+        AddOutputAptViewState(macWidthposVar, lacFloatBuffer, true);
 
-        CgsCore::SPrintf(lacValue, KU_VIEW_STATE_BUFFER_LENGTH - 1, "%f", lv2BottomRight.mV.x - lv2TopLeft.mV.x);
-        lacValue[KU_VIEW_STATE_BUFFER_LENGTH - 1] = '\0';
-        AddOutputAptViewState(macWidthposVar, lacValue, true);
-
-        CgsCore::SPrintf(lacValue, KU_VIEW_STATE_BUFFER_LENGTH - 1, "%f", lv2BottomRight.mV.y - lv2TopLeft.mV.y);
-        lacValue[KU_VIEW_STATE_BUFFER_LENGTH - 1] = '\0';
-        AddOutputAptViewState(macHeightposVar, lacValue, true);
+        CgsCore::SPrintf(lacFloatBuffer, KU_VIEW_STATE_BUFFER_LENGTH - 1, "%f", static_cast<f32>(lv2DeviceWidthHeight.Y()));
+        lacFloatBuffer[KU_VIEW_STATE_BUFFER_LENGTH - 1] = '\0';
+        AddOutputAptViewState(macHeightposVar, lacFloatBuffer, true);
     }
 }

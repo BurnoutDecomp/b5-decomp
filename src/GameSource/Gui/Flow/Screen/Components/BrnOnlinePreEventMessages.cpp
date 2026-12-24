@@ -32,7 +32,7 @@ namespace
     const u32 KU_STRING_NAME_LENGTH = 32;
 }
 
-int OnlinePreEventMessages::SelectScreenKeyFrameForGameMode()
+void OnlinePreEventMessages::SelectScreenKeyFrameForGameMode()
 {
     // BrnOnlinePreEventMessages.h:116..:118: each hop asserts its own result and then re-walks the chain
     // from mpStateInterface (ARTIST 0x8241A020..0x8241A0DC reloads +0x88 for every hop); the accessors
@@ -44,18 +44,16 @@ int OnlinePreEventMessages::SelectScreenKeyFrameForGameMode()
     // Guest: r11 = *(guiCache + 40536) -- the active game-mode type.
     const s32 liGameModeType = mpStateInterface->GetAccessPointers()->GetGuiCache()->GetGameMode();
 
-    // Guest: v7 == 12 || v7 == 14 || v7 == 17 ? "anim1_StuntRun" : "anim1".
     namespace GM = BrnGameState::GameStateModuleIO;
-    const char* lpacViewState = (liGameModeType == GM::E_MODE_ONLINE_FUGITIVE || liGameModeType == GM::E_MODE_ONLINE_FREE_BURN
-                                 || liGameModeType == GM::E_MODE_ONLINE_MODE_END)   // 12 / 14 / 17: ARTIST 0x8241A198..0x8241A1AC
-                                    ? "anim1_StuntRun" : "anim1";
-
-    // Guest: CgsGui::GuiComponent::AddOutputAptViewState(this, "apt_state", v8, 0).
-    AddOutputAptViewState("apt_state", lpacViewState, false);
-
-    // AddOutputAptViewState is void in the committed base; the X360 r3 result the guest
-    // returns is unused by the Show/Hide callers, so return 0.
-    return 0;
+    if (liGameModeType == GM::E_MODE_ONLINE_FUGITIVE || liGameModeType == GM::E_MODE_ONLINE_FREE_BURN
+        || liGameModeType == GM::E_MODE_ONLINE_MODE_END)   // 12 / 14 / 17: ARTIST 0x8241A198..0x8241A1AC
+    {
+        AddOutputAptViewState("apt_state", "anim1_StuntRun", false);
+    }
+    else
+    {
+        AddOutputAptViewState("apt_state", "anim1", false);
+    }
 }
 
 // Build the component, then its three text fields "string0_mc".."string2_mc" under it.

@@ -274,8 +274,8 @@ namespace BrnGui
     {
         // Scan the used columns for the first score-bearing data type (a plain number, a time,
         // or a currency); the scoreboard's own GetColumn asserts the per-column index bounds.
-        s32 liColumn = 0;
-        while (liColumn < miColumnsUsed)
+        s32 liColumn;
+        for (liColumn = 0; liColumn < miColumnsUsed; ++liColumn)
         {
             const BrnNetwork::ScoreboardColumn::EDataType leType =
                 mScoreboard.GetColumn(liColumn)->GetType();
@@ -283,7 +283,6 @@ namespace BrnGui
                 leType == BrnNetwork::ScoreboardColumn::E_DATATYPE_TIME ||
                 leType == BrnNetwork::ScoreboardColumn::E_DATATYPE_CURRENCY)
                 break;
-            ++liColumn;
         }
         CGS_ASSERT_AT(liColumn < miColumnsUsed, "liColumn < miColumnsUsed", CGS_ARTIST_FILE, 431);
 
@@ -298,44 +297,40 @@ namespace BrnGui
     {
         CGS_ASSERT_AT(lpacPlayerName != 0, "lpPlayerName", CGS_ARTIST_FILE, 459);
 
-        // An empty target clears the local-player highlight and redraws.
-        if (*lpacPlayerName == 0)
+        if (*lpacPlayerName != 0)
         {
-            miLocalPlayer = -1;
-            DrawScoreboard();
-            return;
-        }
+            // Find the name column (GetColumn asserts the per-column index bounds).
+            s32 liColumn;
+            for (liColumn = 0; liColumn < miColumnsUsed; ++liColumn)
+            {
+                if (mScoreboard.GetColumn(liColumn)->GetType() ==
+                    BrnNetwork::ScoreboardColumn::E_DATATYPE_NAME)
+                    break;
+            }
 
-        // Find the name column (GetColumn asserts the per-column index bounds).
-        s32 liColumn = 0;
-        while (liColumn < miColumnsUsed)
+            if (liColumn < miColumnsUsed)
+            {
+                // Walk the used rows, matching each row's name cell against the target gamertag;
+                // miLocalPlayer doubles as the row cursor and lands on the matching index.
+                for (miLocalPlayer = 0; miLocalPlayer < miRowsUsed; ++miLocalPlayer)
+                {
+                    if (std::strcmp(mScoreboard.GetRow(miLocalPlayer)->GetData(liColumn), lpacPlayerName) == 0)
+                        break;
+                }
+
+                // Running off the end means no row matched: clear the highlight.
+                if (miLocalPlayer >= miRowsUsed)
+                    miLocalPlayer = -1;
+            }
+            else
+            {
+                miLocalPlayer = -1;   // no name column
+            }
+        }
+        else
         {
-            if (mScoreboard.GetColumn(liColumn)->GetType() ==
-                BrnNetwork::ScoreboardColumn::E_DATATYPE_NAME)
-                break;
-            ++liColumn;
+            miLocalPlayer = -1;   // an empty target
         }
-
-        // No name column: nothing to match against, so clear the highlight and redraw.
-        if (liColumn >= miColumnsUsed)
-        {
-            miLocalPlayer = -1;
-            DrawScoreboard();
-            return;
-        }
-
-        // Walk the used rows, matching each row's name cell against the target gamertag;
-        // miLocalPlayer doubles as the row cursor and lands on the matching index.
-        for (miLocalPlayer = 0; miLocalPlayer < miRowsUsed; miLocalPlayer = miLocalPlayer + 1)
-        {
-            const char* lpcName = mScoreboard.GetRow(miLocalPlayer)->GetData(liColumn);
-            if (std::strcmp(lpcName, lpacPlayerName) == 0)
-                break;
-        }
-
-        // Running off the end means no row matched: clear the highlight.
-        if (miLocalPlayer >= miRowsUsed)
-            miLocalPlayer = -1;
 
         DrawScoreboard();
     }

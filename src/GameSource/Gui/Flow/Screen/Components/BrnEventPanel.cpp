@@ -18,14 +18,6 @@
 //
 // Member access is BY NAME; the guest offsets in the comments are the proof, not the
 // mechanism. See the header banner for the full member run.
-//
-// DROPPED, deliberately, in the two score helpers: the `CgsDev::Message::gxMessageFilterFlags
-// & 1` debug-print blocks (seven / eight streamed lines each, plus -- in GetStuntRunScore --
-// a DUPLICATE BrnMath::RoundWithNumSignificantFigures call at 0x8242CBxx that exists only to
-// print its own result and is discarded). This is the SAME ruling the committed sibling
-// BrnProgressionManager.cpp's GetStuntRunScoreTarget banner records for its identical block.
-// No state depends on any of it. The local names below are the console's own -- they are the
-// literal strings those dropped blocks streamed.
 // ===================================================================================
 #include "GameSource/Gui/Flow/Screen/Components/BrnEventPanel.h"
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/Components/BrnEventPanel.cpp"
@@ -47,6 +39,8 @@
 #include "SharedClasses/Progression/BrnProgressionRankData.h"             // BrnProgression::ProgressionRankData
 
 #include <cmath>   // std::floor
+#include "GameShared/GameClasses/Development/Log/CgsLog.h"                // gpDebugPrint / gxMessageFilterFlags
+#include "rw/math/fpu/scalar_operation.h"                                 // rw::math::fpu::Round
 #include "GameSource/Gui/BrnGuiProvisionalConstants.h"
 
 // Asserts pass __FILE__; ARTIST's reads "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gui\\flow\\screen\\components\\BrnEventPanel.h".
@@ -99,17 +93,6 @@ namespace BrnGui
     // The apt states the panel pushes on ITSELF (all through IconComponent::SetState) are plain string literals: DWARF
     // lists no variable for them (it prints external-linkage variables only) and ARTIST addresses each pooled
     // literal directly (`addi r4,r11,-0x43c`), where a file-scope array is reached off one symbol anchor.
-
-    // Localisation keys SetEventData formats / looks up.
-    static const char KAC_EVENT_NAME_KEY_FORMAT[]  = "EV_%06u";
-    static const char KAC_EVENT_START_KEY_FORMAT[] = "ST_%06u";
-    static const char KAC_LANDMARK_KEY_FORMAT[]    = "LM_LOWER_%llu";
-    static const char KAC_GOAL_END[]               = "CN_PANEL_EVENTS_END";
-    static const char KAC_GOAL_TAKEDOWNS[]         = "CN_PANEL_EVENTS_TAKEDOWNS";
-    static const char KAC_GOAL_SCORE[]             = "CN_PANEL_EVENTS_SCORE";
-    static const char KAC_GOAL_TIME[]              = "CN_PANEL_EVENTS_TIME";
-    static const char KAC_VALUE_TD_COUNT[]         = "CV_PANEL_EVENTS_TD_COUNT";
-    static const char KAC_VALUE_SCORE[]            = "CV_PANEL_EVENTS_SCORE";
 
     // The scratch capacity the console hard-codes (SPrintf is always called with 32 and the
     // buffer's byte 31 is cleared right after).
@@ -243,12 +226,13 @@ namespace BrnGui
         }
 
         char lacScratch[KI_SCRATCH_LEN];
+        GuiEventUpdateSatNav::SatNavIconInfo lDestinationIconInfo;   // one slot for every arm (r1+0x90 at ARTIST 0x82431028 and 0x82431258)
 
-        CgsCore::SPrintf(lacScratch, KI_SCRATCH_LEN, KAC_EVENT_NAME_KEY_FORMAT, luEventId);
+        CgsCore::SPrintf(lacScratch, KI_SCRATCH_LEN, "EV_%06u", luEventId);
         lacScratch[KI_SCRATCH_LEN - 1] = 0;
         maTextfields[E_TEXTFIELD_EVENT_NAME].SetLocalisedText(lacScratch, CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
 
-        CgsCore::SPrintf(lacScratch, KI_SCRATCH_LEN, KAC_EVENT_START_KEY_FORMAT, luEventId);
+        CgsCore::SPrintf(lacScratch, KI_SCRATCH_LEN, "ST_%06u", luEventId);
         lacScratch[KI_SCRATCH_LEN - 1] = 0;
         maTextfields[E_TEXTFIELD_EVENT_START].SetLocalisedText(lacScratch, CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
 
@@ -268,17 +252,16 @@ namespace BrnGui
         case RaceEventData::E_MODE_RACE:
         {
             // The "get from A to B" mode shows the END LANDMARK's lower-case name as the goal.
-            maTextfields[E_TEXTFIELD_GOAL_TITLE].SetLocalisedText(KAC_GOAL_END, CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
+            maTextfields[E_TEXTFIELD_GOAL_TITLE].SetLocalisedText("CN_PANEL_EVENTS_END", CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
 
             const BrnProgression::CheckpointData* const lpEndCheckpoint =
                 lpEventData->GetCheckpointData(lpEventData->GetCheckpointCount() - 1);
             CGS_ASSERT_AT(lpEndCheckpoint != 0, "lpEndCheckpoint", CGS_ARTIST_FILE, 229);   // cpp:229
 
-            GuiEventUpdateSatNav::SatNavIconInfo lLandmarkInfo;
-            lpGuiCache->GetLandmarkInfoFromID(lpEndCheckpoint->GetLandmarkId(), &lLandmarkInfo);
+            lpGuiCache->GetLandmarkInfoFromID(lpEndCheckpoint->GetLandmarkId(), &lDestinationIconInfo);
 
-            CgsCore::SPrintf(lacScratch, KI_SCRATCH_LEN, KAC_LANDMARK_KEY_FORMAT,
-                             lLandmarkInfo.GetCgsId());
+            CgsCore::SPrintf(lacScratch, KI_SCRATCH_LEN, "LM_LOWER_%llu",
+                             lDestinationIconInfo.GetCgsId());
             lacScratch[KI_SCRATCH_LEN - 1] = 0;
             maTextfields[E_TEXTFIELD_GOAL_TEXT].SetLocalisedText(lacScratch, CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
 
@@ -290,17 +273,16 @@ namespace BrnGui
         case RaceEventData::E_MODE_SURVIVOR:
         {
             // The "get from A to B" mode shows the END LANDMARK's lower-case name as the goal.
-            maTextfields[E_TEXTFIELD_GOAL_TITLE].SetLocalisedText(KAC_GOAL_END, CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
+            maTextfields[E_TEXTFIELD_GOAL_TITLE].SetLocalisedText("CN_PANEL_EVENTS_END", CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
 
             const BrnProgression::CheckpointData* const lpEndCheckpoint =
                 lpEventData->GetCheckpointData(lpEventData->GetCheckpointCount() - 1);
             CGS_ASSERT_AT(lpEndCheckpoint != 0, "lpEndCheckpoint", CGS_ARTIST_FILE, 251);   // cpp:251
 
-            GuiEventUpdateSatNav::SatNavIconInfo lLandmarkInfo;
-            lpGuiCache->GetLandmarkInfoFromID(lpEndCheckpoint->GetLandmarkId(), &lLandmarkInfo);
+            lpGuiCache->GetLandmarkInfoFromID(lpEndCheckpoint->GetLandmarkId(), &lDestinationIconInfo);
 
-            CgsCore::SPrintf(lacScratch, KI_SCRATCH_LEN, KAC_LANDMARK_KEY_FORMAT,
-                             lLandmarkInfo.GetCgsId());
+            CgsCore::SPrintf(lacScratch, KI_SCRATCH_LEN, "LM_LOWER_%llu",
+                             lDestinationIconInfo.GetCgsId());
             lacScratch[KI_SCRATCH_LEN - 1] = 0;
             maTextfields[E_TEXTFIELD_GOAL_TEXT].SetLocalisedText(lacScratch, CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
 
@@ -313,21 +295,20 @@ namespace BrnGui
         {
             CGS_ASSERT_AT(miCurrentRoadRageRank >= 0, "0 <= miCurrentRoadRageRank", CGS_ARTIST_FILE, 269);   // cpp:269
 
-            maTextfields[E_TEXTFIELD_GOAL_TITLE].SetLocalisedText(KAC_GOAL_TAKEDOWNS,
+            maTextfields[E_TEXTFIELD_GOAL_TITLE].SetLocalisedText("CN_PANEL_EVENTS_TAKEDOWNS",
                                                                  CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
 
             // The console re-resolves the rank record purely to assert it before asking for the
             // target; the target helper resolves it again for itself.
-            const ProgressionData* const lpProgressionData =
-                lpWorldDataController->GetProgressionData();
-            CGS_ASSERT_AT(lpProgressionData->GetProgressionRankData(
-                           static_cast<u32>(miCurrentRoadRageRank)) != 0, "lpRankData", CGS_ARTIST_FILE, 276); // cpp:276
+            const ProgressionRankData* lpRankData =
+                lpWorldDataController->GetProgressionData()->GetProgressionRankData(miCurrentRoadRageRank);
+            CGS_ASSERT_AT(lpRankData != 0, "lpRankData", CGS_ARTIST_FILE, 276); // cpp:276
 
             CgsCore::SPrintf(lacScratch, KI_SCRATCH_LEN, "%d",
                              GetRoadRageTakedownScore(lpWorldDataController));
             lacScratch[KI_SCRATCH_LEN - 1] = 0;
             maTextfields[E_TEXTFIELD_GOAL_TEXT].SetLocalisedText(
-                KAC_VALUE_TD_COUNT, CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP, 1, lacScratch, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
+                "CV_PANEL_EVENTS_TD_COUNT", CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP, 1, lacScratch, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
 
             maTextfields[E_TEXTFIELD_ADDITIONAL_TITLE].ClearText();
             maTextfields[E_TEXTFIELD_ADDITIONAL_BODY].ClearText();
@@ -338,7 +319,7 @@ namespace BrnGui
         {
             CGS_ASSERT_AT(miCurrentStuntAttackRank >= 0, "0 <= miCurrentStuntAttackRank", CGS_ARTIST_FILE, 297); // cpp:297
 
-            maTextfields[E_TEXTFIELD_GOAL_TITLE].SetLocalisedText(KAC_GOAL_SCORE,
+            maTextfields[E_TEXTFIELD_GOAL_TITLE].SetLocalisedText("CN_PANEL_EVENTS_SCORE",
                                                                  CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
 
             // A challenged event carries the score to beat in its record's leading word; without
@@ -350,7 +331,7 @@ namespace BrnGui
             CgsCore::SPrintf(lacScratch, KI_SCRATCH_LEN, "%d", liScore);
             lacScratch[KI_SCRATCH_LEN - 1] = 0;
             maTextfields[E_TEXTFIELD_GOAL_TEXT].SetLocalisedText(
-                KAC_VALUE_SCORE, CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP, 1, lacScratch, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
+                "CV_PANEL_EVENTS_SCORE", CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP, 1, lacScratch, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
 
             maTextfields[E_TEXTFIELD_ADDITIONAL_TITLE].ClearText();
             maTextfields[E_TEXTFIELD_ADDITIONAL_BODY].ClearText();
@@ -360,22 +341,21 @@ namespace BrnGui
         case RaceEventData::E_MODE_BURNING_ROUTE:
         {
             // The only DETAILED arm: destination + target time + the required car.
-            maTextfields[E_TEXTFIELD_GOAL_TITLE].SetLocalisedText(KAC_GOAL_END,
+            maTextfields[E_TEXTFIELD_GOAL_TITLE].SetLocalisedText("CN_PANEL_EVENTS_END",
                                                                   CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
 
             const BrnProgression::CheckpointData* const lpEndCheckpoint =
                 lpEventData->GetCheckpointData(lpEventData->GetCheckpointCount() - 1);
             CGS_ASSERT_AT(lpEndCheckpoint != 0, "lpEndCheckpoint", CGS_ARTIST_FILE, 334);   // cpp:334
 
-            GuiEventUpdateSatNav::SatNavIconInfo lLandmarkInfo;
-            lpGuiCache->GetLandmarkInfoFromID(lpEndCheckpoint->GetLandmarkId(), &lLandmarkInfo);
+            lpGuiCache->GetLandmarkInfoFromID(lpEndCheckpoint->GetLandmarkId(), &lDestinationIconInfo);
 
-            CgsCore::SPrintf(lacScratch, KI_SCRATCH_LEN, KAC_LANDMARK_KEY_FORMAT,
-                             lLandmarkInfo.GetCgsId());
+            CgsCore::SPrintf(lacScratch, KI_SCRATCH_LEN, "LM_LOWER_%llu",
+                             lDestinationIconInfo.GetCgsId());
             lacScratch[KI_SCRATCH_LEN - 1] = 0;
             maTextfields[E_TEXTFIELD_GOAL_TEXT].SetLocalisedText(lacScratch, CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
 
-            maTextfields[E_TEXTFIELD_ADDITIONAL_TITLE].SetLocalisedText(KAC_GOAL_TIME,
+            maTextfields[E_TEXTFIELD_ADDITIONAL_TITLE].SetLocalisedText("CN_PANEL_EVENTS_TIME",
                                                                         CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
 
             // A challenged time arrives in MILLISECONDS in the record's leading word; the
@@ -393,7 +373,6 @@ namespace BrnGui
             // The car the burning route must be driven in (`ld r3, 0x10(event)`).
             char lacCarName[13];   // DWARF cpp:335
             CgsIDConvertToString(lpEventData->GetSpecialEventCarId(), lacCarName);
-            lacCarName[12] = 0;
             CgsCore::SPrintf(lacScratch, KI_SCRATCH_LEN, "CAR_%s", lacCarName);
             lacScratch[KI_SCRATCH_LEN - 1] = 0;
             mCarIcon.SetState(lacScratch);
@@ -416,101 +395,154 @@ namespace BrnGui
         }
     }
 
-// @ 0x8242CCB8 -----------------------------------------------------------------------
-    s32 EventPanel::GetRoadRageTakedownScore(const WorldDataController* lpWorldDataController) const
+// DWARF cpp:378, expanded at every call in ARTIST (0x8242C948, 0x8242CE3C) ------------------
+    s32 EventPanel::GetRankThresholdForEvent(s32 liProgressionRank,
+                                             BrnGameState::GameStateModuleIO::EGameModeType leGameModeType,
+                                             const WorldDataController* lpGuiWorldData) const
     {
-        const ProgressionData* const lpProgressionData = lpWorldDataController->GetProgressionData();
+        const ProgressionRankData* lpProgressionRankData =
+            lpGuiWorldData->GetProgressionData()->GetProgressionRankData(liProgressionRank);
+
+        switch (leGameModeType)
+        {
+        case BrnGameState::GameStateModuleIO::E_MODE_OFFLINE_RACE:
+            return lpProgressionRankData->GetNumWinsToRankUpRace();
+
+        case BrnGameState::GameStateModuleIO::E_MODE_ROAD_RAGE:
+            return lpProgressionRankData->GetNumWinsToRankUpRoadRage();
+
+        case BrnGameState::GameStateModuleIO::E_MODE_STUNT_ATTACK:
+            return lpProgressionRankData->GetNumWinsToRankUpStunt();
+
+        case BrnGameState::GameStateModuleIO::E_MODE_MARKED_MAN:
+            return lpProgressionRankData->GetNumWinsToRankUpMarkedMan();
+
+        default:
+            break;
+        }
+
+        return 0;
+    }
+
+// @ 0x8242CCB8 -----------------------------------------------------------------------
+    s32 EventPanel::GetRoadRageTakedownScore(const WorldDataController* lpGuiWorldData) const
+    {
+        const ProgressionData* lpProgressionData = lpGuiWorldData->GetProgressionData();
         CGS_ASSERT_AT(lpProgressionData != 0, "lpProgressionData != NULL", CGS_ARTIST_FILE, 511);   // cpp:511
 
-        const s32 liLastRank =
-            static_cast<s32>(lpProgressionData->GetProgressionRankCount()) - 1;
-        const ProgressionRankData* const lpProgressionRankDataLastRank =
-            lpProgressionData->GetProgressionRankData(static_cast<u32>(liLastRank));
+        const s8 liLastRankForGameMode = static_cast<s8>(lpProgressionData->GetProgressionRankCount() - 1);
+        const ProgressionRankData* lpProgressionRankDataLastRank =
+            lpProgressionData->GetProgressionRankData(liLastRankForGameMode);
         CGS_ASSERT_AT(lpProgressionRankDataLastRank != 0, "lpProgressionRankDataLastRank", CGS_ARTIST_FILE, 516); // cpp:516
 
         const s32 liCurrentRank = miCurrentRoadRageRank;
 
-        // Top rank: nothing above to interpolate towards, so that rank's own target IS the
-        // answer (`result = _restfpr_26(*(v13 + 80))`).
-        if (liCurrentRank >= liLastRank)
+        // Top rank: nothing above to interpolate towards, so that rank's own target IS the answer.
+        if (liCurrentRank >= liLastRankForGameMode)
         {
-            return static_cast<s32>(lpProgressionRankDataLastRank->GetRoadRageTakedownTarget());
+            return lpProgressionRankDataLastRank->GetRoadRageTakedownTarget();
         }
 
-        const ProgressionRankData* const lpProgressionRankDataThisRank =
-            lpProgressionData->GetProgressionRankData(static_cast<u32>(liCurrentRank));
+        const ProgressionRankData* lpProgressionRankDataThisRank = lpProgressionData->GetProgressionRankData(liCurrentRank);
         CGS_ASSERT_AT(lpProgressionRankDataThisRank != 0, "lpProgressionRankDataThisRank", CGS_ARTIST_FILE, 526);  // cpp:526
-        const ProgressionRankData* const lpProgressionRankDataNextRank =
-            lpProgressionData->GetProgressionRankData(static_cast<u32>(liCurrentRank + 1));
+
+        const ProgressionRankData* lpProgressionRankDataNextRank = lpProgressionData->GetProgressionRankData(liCurrentRank + 1);
         CGS_ASSERT_AT(lpProgressionRankDataNextRank != 0, "lpProgressionRankDataNextRank", CGS_ARTIST_FILE, 529);  // cpp:529
 
-        // How far the player is through this rank's road-rage win requirement (rank byte +0x62,
-        // muNumWinsToRankUpRoadRage -- the console re-reads it off the rank ARRAY rather than
-        // through the two pointers above, which is the same value).
-        const f32 lfTotalNumberOfWinsForThisRank =
-            static_cast<f32>(lpProgressionRankDataThisRank->GetNumWinsToRankUpRoadRage());
-        const f32 lfTotalNumberOfWinsForNextRank =
-            static_cast<f32>(lpProgressionRankDataNextRank->GetNumWinsToRankUpRoadRage());
-        const f32 lfCurrentEventWins = static_cast<f32>(miRoadRageRankWins);
+        const f32 lfTotalNumberOfWinsForThisRank = static_cast<f32>(
+            GetRankThresholdForEvent(liCurrentRank, BrnGameState::GameStateModuleIO::E_MODE_ROAD_RAGE, lpGuiWorldData));
+        const f32 lfTotalNumberOfWinsForNextRank = static_cast<f32>(
+            GetRankThresholdForEvent(liCurrentRank + 1, BrnGameState::GameStateModuleIO::E_MODE_ROAD_RAGE, lpGuiWorldData));
+        const f32 lfCurrentEventWins             = static_cast<f32>(miRoadRageRankWins);
+        const f32 lfCurrentRelativeEventRatio =
+            (lfCurrentEventWins - lfTotalNumberOfWinsForThisRank) /
+            (lfTotalNumberOfWinsForNextRank - lfTotalNumberOfWinsForThisRank);
 
-        const f32 lfThisRoadRageTakedownTarget =
-            static_cast<f32>(lpProgressionRankDataThisRank->GetRoadRageTakedownTarget());
-        const f32 lfNextRoadRageTakedownTarget =
-            static_cast<f32>(lpProgressionRankDataNextRank->GetRoadRageTakedownTarget());
+        const f32 lfThisRoadRageTakedownTarget = static_cast<f32>(lpProgressionRankDataThisRank->GetRoadRageTakedownTarget());
+        const f32 lfNextRoadRageTakedownTarget = static_cast<f32>(lpProgressionRankDataNextRank->GetRoadRageTakedownTarget());
 
-        // `((wins - thisWins) / (nextWins - thisWins)) * (nextTarget - thisTarget) + thisTarget`,
-        // then + 0.5f and the PPC fsel/floor idiom that closes the function -- i.e. round
-        // half-up to a whole takedown count.
-        const f32 lfRoadRageFinalTarget =
-            ((lfCurrentEventWins - lfTotalNumberOfWinsForThisRank) /
-             (lfTotalNumberOfWinsForNextRank - lfTotalNumberOfWinsForThisRank)) *
-                (lfNextRoadRageTakedownTarget - lfThisRoadRageTakedownTarget) +
-            lfThisRoadRageTakedownTarget + 0.5f;
+        const f32 lfRoadRageFinalTarget = rw::math::fpu::Round<f32>(
+            lfCurrentRelativeEventRatio * (lfNextRoadRageTakedownTarget - lfThisRoadRageTakedownTarget) +
+            lfThisRoadRageTakedownTarget);
 
-        return static_cast<s32>(std::floor(lfRoadRageFinalTarget));
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+            *CgsDev::Log::gpDebugPrint << "******************************\n";
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+            *CgsDev::Log::gpDebugPrint << "liCurrentRank: " << liCurrentRank << "\n";
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+            *CgsDev::Log::gpDebugPrint << "lfTotalNumberOfWinsForThisRank: " << lfTotalNumberOfWinsForThisRank << "\n";
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+            *CgsDev::Log::gpDebugPrint << "lfTotalNumberOfWinsForNextRank: " << lfTotalNumberOfWinsForNextRank << "\n";
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+            *CgsDev::Log::gpDebugPrint << "lfCurrentEventWins: " << lfCurrentEventWins << "\n";
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+            *CgsDev::Log::gpDebugPrint << "lfThisRoadRageTakedownTarget: " << lfThisRoadRageTakedownTarget << "\n";
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+            *CgsDev::Log::gpDebugPrint << "lfNextRoadRageTakedownTarget: " << lfNextRoadRageTakedownTarget << "\n";
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+            *CgsDev::Log::gpDebugPrint << "lfRoadRageFinalTarget: " << lfRoadRageFinalTarget << "\n";
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+            *CgsDev::Log::gpDebugPrint << "lfRoadRageFinalTarget: " << lfRoadRageFinalTarget << "\n";
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+            *CgsDev::Log::gpDebugPrint << "******************************\n";
+
+        return static_cast<s32>(lfRoadRageFinalTarget);
     }
 
 // @ 0x8242C888 -----------------------------------------------------------------------
-    s32 EventPanel::GetStuntRunScore(const WorldDataController* lpWorldDataController,
+    s32 EventPanel::GetStuntRunScore(const WorldDataController* lpGuiWorldData,
                                      const RaceEventData* lpEventData) const
     {
-        const ProgressionData* const lpProgressionData = lpWorldDataController->GetProgressionData();
+        const ProgressionData* lpProgressionData = lpGuiWorldData->GetProgressionData();
         CGS_ASSERT_AT(lpProgressionData != 0, "lpProgressionData != NULL", CGS_ARTIST_FILE, 460);   // cpp:460
 
-        const s32 liLastRank =
-            static_cast<s32>(lpProgressionData->GetProgressionRankCount()) - 1;
-        const s32 liCurrentRank = miCurrentStuntAttackRank;
+        const s8  liLastRankForGameMode = static_cast<s8>(lpProgressionData->GetProgressionRankCount() - 1);
+        const s32 liCurrentRank         = miCurrentStuntAttackRank;
 
-        // Top rank: the event's own score for that rank IS the target.
-        if (liCurrentRank >= liLastRank)
+        // Top rank: the event's own score IS the target. ARTIST passes the player's overall rank here
+        // (lwz r4, 0x8b4 at 0x8242C930), not the stunt rank it has just compared (0x8c0).
+        if (liCurrentRank >= liLastRankForGameMode)
         {
-            return lpEventData->GetRankScore(static_cast<u32>(miCurrentStuntAttackRank));
+            return lpEventData->GetRankScore(miPlayerRank);
         }
 
-        // How far the player is through this rank's stunt win requirement (rank byte +0x61,
-        // muNumWinsToRankUpStunt).
         const f32 lfTotalNumberOfWinsForThisRank = static_cast<f32>(
-            lpProgressionData->GetProgressionRankData(static_cast<u32>(liCurrentRank))
-                ->GetNumWinsToRankUpStunt());
+            GetRankThresholdForEvent(liCurrentRank, BrnGameState::GameStateModuleIO::E_MODE_STUNT_ATTACK, lpGuiWorldData));
         const f32 lfTotalNumberOfWinsForNextRank = static_cast<f32>(
-            lpProgressionData->GetProgressionRankData(static_cast<u32>(liCurrentRank + 1))
-                ->GetNumWinsToRankUpStunt());
-        const f32 lfCurrentEventWins = static_cast<f32>(miStuntAttackRankWins);
+            GetRankThresholdForEvent(liCurrentRank + 1, BrnGameState::GameStateModuleIO::E_MODE_STUNT_ATTACK, lpGuiWorldData));
+        const f32 lfCurrentEventWins             = static_cast<f32>(miStuntAttackRankWins);
+        const f32 lfCurrentRelativeEventRatio =
+            (lfCurrentEventWins - lfTotalNumberOfWinsForThisRank) /
+            (lfTotalNumberOfWinsForNextRank - lfTotalNumberOfWinsForThisRank);
 
-        // The same fraction applied to the EVENT's two neighbouring rank scores.
-        const f32 lfThisStuntRunScore =
-            static_cast<f32>(lpEventData->GetRankScore(static_cast<u32>(liCurrentRank)));
-        const f32 lfNextStuntRunScore =
-            static_cast<f32>(lpEventData->GetRankScore(static_cast<u32>(liCurrentRank + 1)));
+        const f32 lfThisStuntRunScore = static_cast<f32>(lpEventData->GetRankScore(liCurrentRank));
+        const f32 lfNextStuntRunScore = static_cast<f32>(lpEventData->GetRankScore(liCurrentRank + 1));
 
         const f32 lfStuntRunScoreFinalTarget =
-            ((lfCurrentEventWins - lfTotalNumberOfWinsForThisRank) /
-             (lfTotalNumberOfWinsForNextRank - lfTotalNumberOfWinsForThisRank)) *
-                (lfNextStuntRunScore - lfThisStuntRunScore) +
-            lfThisStuntRunScore;
+            rw::math::fpu::Lerp<f32>(lfThisStuntRunScore, lfNextStuntRunScore, lfCurrentRelativeEventRatio);
 
-        return BrnMath::RoundWithNumSignificantFigures(lfStuntRunScoreFinalTarget,
-                                                       2.0f);
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+            *CgsDev::Log::gpDebugPrint << "******************************\n";
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+            *CgsDev::Log::gpDebugPrint << "liCurrentRank: " << liCurrentRank << "\n";
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+            *CgsDev::Log::gpDebugPrint << "lfTotalNumberOfWinsForThisRank: " << lfTotalNumberOfWinsForThisRank << "\n";
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+            *CgsDev::Log::gpDebugPrint << "lfTotalNumberOfWinsForNextRank: " << lfTotalNumberOfWinsForNextRank << "\n";
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+            *CgsDev::Log::gpDebugPrint << "lfCurrentEventWins: " << lfCurrentEventWins << "\n";
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+            *CgsDev::Log::gpDebugPrint << "lfThisStuntRunScore: " << lfThisStuntRunScore << "\n";
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+            *CgsDev::Log::gpDebugPrint << "lfNextStuntRunScore: " << lfNextStuntRunScore << "\n";
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+            *CgsDev::Log::gpDebugPrint << "lfStuntRunScoreFinalTarget: " << lfStuntRunScoreFinalTarget << "\n";
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+            *CgsDev::Log::gpDebugPrint << "BrnMath::RoundWithNumSignificantFigures( lfStuntRunScoreFinalTarget, 2.0f ): " << BrnMath::RoundWithNumSignificantFigures(lfStuntRunScoreFinalTarget, 2.0f) << "\n";
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+            *CgsDev::Log::gpDebugPrint << "******************************\n";
+
+        return BrnMath::RoundWithNumSignificantFigures(lfStuntRunScoreFinalTarget, 2.0f);
     }
 
 // @ 0x82417BE0 -----------------------------------------------------------------------
@@ -566,27 +598,27 @@ namespace BrnGui
         if (muCurrentEventID == 0)
         {
             SetState("transInNone");
-            mbActive = true;
-            return;
         }
-
-        switch (meCurrentGameMode)
+        else
         {
-        case E_EVENT_TYPE_RACE:
-        case E_EVENT_TYPE_ROAD_RAGE:
-        case E_EVENT_TYPE_STUNT_ATTACK:
-        case E_EVENT_TYPE_SURVIVOR:
-        case E_EVENT_TYPE_ALL:
-            SetState("transInSimple");
-            break;
+            switch (meCurrentGameMode)
+            {
+            case E_EVENT_TYPE_RACE:
+            case E_EVENT_TYPE_ROAD_RAGE:
+            case E_EVENT_TYPE_STUNT_ATTACK:
+            case E_EVENT_TYPE_SURVIVOR:
+            case E_EVENT_TYPE_ALL:
+                SetState("transInSimple");
+                break;
 
-        case E_EVENT_TYPE_BURNING_ROUTE:
-            SetState("transInDetailed");
-            break;
+            case E_EVENT_TYPE_BURNING_ROUTE:
+                SetState("transInDetailed");
+                break;
 
-        default:
-            CGS_FAIL_STREAM_AT("Unknown type of event currently selected: Type " << meCurrentGameMode << "\n", CGS_ARTIST_FILE, 658);   // cpp:658
-            break;
+            default:
+                CGS_FAIL_STREAM_AT("Unknown type of event currently selected: Type " << meCurrentGameMode << "\n", CGS_ARTIST_FILE, 658);   // cpp:658
+                break;
+            }
         }
 
         // Every arm -- the assert arm included -- raises the active flag.

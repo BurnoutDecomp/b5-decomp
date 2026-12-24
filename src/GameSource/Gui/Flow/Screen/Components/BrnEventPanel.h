@@ -149,6 +149,10 @@ namespace BrnGui
         // requirement, rounded half-up. At (or past) the last rank it is that rank's own target.
         s32 GetRoadRageTakedownScore(const WorldDataController* lpWorldDataController) const;
 
+        // DWARF cpp:378 -- the wins one rank asks for in one game mode; ARTIST expands every call.
+        s32 GetRankThresholdForEvent(s32 liProgressionRank, BrnGameState::GameStateModuleIO::EGameModeType leGameModeType,
+                                     const WorldDataController* lpGuiWorldData) const;
+
         // @0x8242C888 (cpp:~455) -- the STUNT ATTACK score target: the same interpolation, but
         // between the EVENT's own two neighbouring rank scores, and rounded to two significant
         // figures. Identical in shape to the committed sibling

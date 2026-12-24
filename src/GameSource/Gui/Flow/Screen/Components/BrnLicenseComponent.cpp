@@ -188,29 +188,28 @@ namespace BrnGui
         // IconComponent::Construct(name, stateInterface, /*stateIdentifiers*/ NULL, parentName).
         IconComponent::Construct(lpacName, lpStateInterface, 0, lpacParentName);
 
-        mfRequiredWinsTickUpRate = KF_REQUIRED_WINS_TICK_UP_RATE;   // +0x7BC
         mpGuiCache               = 0;                               // +0xA8
-        mfTimeToNextWinIncrement = KF_REQUIRED_WINS_TICK_UP_RATE;   // +0x7C4
         mpProfile                = 0;                               // +0xAC
         mbAtTopRank              = false;                           // +0x7A0
         mbElite                  = false;                           // +0x7A1
-        mfTimeToShowNextRank     = 0.0f;                            // +0x7C0
         mbFinishedGame           = false;                           // +0x7A2
         miCurrentRank            = -1;                              // +0x7A4
         miWinsInCurrentRank      = -1;                              // +0x7A8
         miPercentComplete        = 0;                               // +0x7AC
-        mbShowUpgradePending     = true;                            // +0x7B8
-        mbShowPoints             = true;                            // +0x7B9
         mbVisible                = false;                           // +0x7B0
         mbHiding                 = false;                           // +0x7B1
+
         meCurrentLicenseState    = E_LICENSE_CONSTRUCTED;           // +0x7B4
+        mbShowUpgradePending     = true;                            // +0x7B8
+        mbShowPoints             = true;                            // +0x7B9
         mbForceCentred           = false;                           // +0x7BA
 
-        maLicenseResourcesToLoad[0].muId   = 0;                                  // +0x94
-        maLicenseResourcesToLoad[0].meType = CgsGui::E_GUI_RESOURCETYPE_START;   // +0x98
-        maLicenseResourcesToLoad[1].muId   = 0;                                  // +0x9C
-        maLicenseResourcesToLoad[1].meType = CgsGui::E_GUI_RESOURCETYPE_START;   // +0xA0
-        miNumResourcesToLoad               = 0;                                  // +0xA4
+        mfRequiredWinsTickUpRate = KF_REQUIRED_WINS_TICK_UP_RATE;   // +0x7BC
+        mfTimeToShowNextRank     = 0.0f;                            // +0x7C0
+        mfTimeToNextWinIncrement = KF_REQUIRED_WINS_TICK_UP_RATE;   // +0x7C4
+
+        std::memset(maLicenseResourcesToLoad, 0, sizeof(maLicenseResourcesToLoad));   // +0x94
+        miNumResourcesToLoad     = 0;                               // +0xA4
 
         // The six embedded fields are Constructed (virtual) parented on this component's name.
         mPlayerNameTextField.Construct(KAC_PLAYERNAME_TEXTFIELD_NAME, lpStateInterface, GetName());
@@ -582,14 +581,8 @@ namespace BrnGui
         {
             if (mbShowUpgradePending == false)
             {
-                if (mbAtTopRank)
-                {
-                    mNextRankTextField.SetLocalisedText(KAC_ONE_ELITE_UPGRADE_STRINGID, KE_FORMAT_ID_LOOKUP);
-                }
-                else
-                {
-                    mNextRankTextField.SetLocalisedText(KAC_ONE_UPGRADE_STRINGID, KE_FORMAT_ID_LOOKUP);
-                }
+                mNextRankTextField.SetLocalisedText(
+                    mbAtTopRank ? KAC_ONE_ELITE_UPGRADE_STRINGID : KAC_ONE_UPGRADE_STRINGID, KE_FORMAT_ID_LOOKUP);
             }
             else
             {

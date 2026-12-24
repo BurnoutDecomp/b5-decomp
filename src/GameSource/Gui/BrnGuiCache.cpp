@@ -139,6 +139,14 @@ namespace BrnGui
         };
         extern const s32 KI_NUM_MONTH_STRINGIDS = 12;
 
+        // DWARF BrnGuiShared.cpp:97 (declared in BrnGuiShared.h), .data 0x82F277A8: the audio action names.
+        const char* KAPC_AUDIO_ACTIONS[14] =
+        {
+            "ON_ENTER", "ON_LEAVE", "ON_FOCUS", "ON_LOSE_FOCUS",
+            "ON_ACCEPT", "ON_CANCEL", "ON_TICK", "ON_CHANGE", "ON_UP",
+            "ON_DOWN", "ON_LEFT", "ON_LEFTSWEEP", "ON_RIGHT", "ON_RIGHTSWEEP",
+        };
+
         // DWARF BrnGuiShared.cpp:184..:191 (declared in BrnGuiShared.h): non-const pointers in .data, in this order.
         const char* KPC_EVENT_JUNCTIONS_PLURAL       = "EVENT_JUNCTIONS_PLURAL";
         const char* KPC_EVENT_DRIVETHRUS_PLURAL      = "EVENT_DRIVETHRUS_PLURAL";

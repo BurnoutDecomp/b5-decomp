@@ -45,25 +45,13 @@ namespace BrnGui
     static const s32 KI_ROW_NAME_BUFFER   = 32;
 
     // Clip names Construct builds / passes.
-    static const char KAC_ROAD_SIGN_NAME[]   = "RoadSign";
-    static const char KAC_ROW_NAME_FORMAT[]  = "%s%d";
-    static const char KAC_ROW_NAME_STEM[]    = "Name";
-    static const char KAC_ROW_SCORE_STEM[]   = "Score";
-    static const char KAC_BACKING_ANIM_NAME[]= "BestTimeBackingAnimation";
+    const char RoadPanel::macRoadSignName[9]            = "RoadSign";                   // 0x8204C830
+    const char RoadPanel::macNameString[5]              = "Name";                       // 0x8204C83C
+    const char RoadPanel::macScoreString[6]             = "Score";                      // 0x8204C844
+    const char RoadPanel::macBestScoreBackingString[25] = "BestTimeBackingAnimation";   // 0x8204C84C
     const char RoadPanel::KAC_TARGET_CAPTION_NAME[14] = "BestScoreText";
 
-    // The apt view-state channel + values the backing animation is driven with.
-    static const char KAC_APT_TRANSITION[] = "apt_Transition";
-    static const char KAC_VIEW_VISIBLE[]   = "visible";
-    static const char KAC_VIEW_INVISIBLE[] = "invisible";
-
     // Named apt states the panel pushes on ITSELF.
-
-    // Localisation keys for the "best score" caption.
-    static const char KAC_CAPTION_BEAT_TIME[]    = "MAP_BEATTIME";
-    static const char KAC_CAPTION_BEAT_CRASH[]   = "MAP_BEATCRASH";
-    static const char KAC_CAPTION_FRIEND_TIME[]  = "MAP_FRIENDTIME";
-    static const char KAC_CAPTION_FRIEND_CRASH[] = "MAP_FRIENDCRASH";
 
     // Construct's initial road-sign icon selection (`li r11, 64; stw r11, 0x2A4`). The
     // BrnGui::ERoadIcon enumerator name for 64 is not attested in scope -- FLAG: the VALUE is
@@ -141,7 +129,7 @@ namespace BrnGui
         // Base IconComponent construct: no state-identifier table for the panel itself.
         IconComponent::Construct(lpacName, lpStateInterface, 0, lpacParentName);
 
-        mRoadSign.Construct(KAC_ROAD_SIGN_NAME, lpStateInterface, GetName(), true);
+        mRoadSign.Construct(macRoadSignName, lpStateInterface, GetName(), true);
 
         meIcon = KI_DEFAULT_ROAD_ICON;   // stw 64, 0x2A4 -- BEFORE the row loop, as the asm has it
 
@@ -151,18 +139,18 @@ namespace BrnGui
         char lacRowName[KI_ROW_NAME_BUFFER];
         for (s32 liRow = 0; liRow < E_ROW_COUNT; ++liRow)
         {
-            CgsCore::SPrintf(lacRowName, KI_ROW_NAME_CAPACITY, KAC_ROW_NAME_FORMAT,
-                             KAC_ROW_NAME_STEM, liRow + 1);
+            CgsCore::SPrintf(lacRowName, KI_ROW_NAME_CAPACITY, "%s%d",
+                             macNameString, liRow + 1);
             lacRowName[KI_ROW_NAME_BUFFER - 1] = 0;
             mNames[liRow].Construct(lacRowName, lpStateInterface, GetName());
 
-            CgsCore::SPrintf(lacRowName, KI_ROW_NAME_CAPACITY, KAC_ROW_NAME_FORMAT,
-                             KAC_ROW_SCORE_STEM, liRow + 1);
+            CgsCore::SPrintf(lacRowName, KI_ROW_NAME_CAPACITY, "%s%d",
+                             macScoreString, liRow + 1);
             lacRowName[KI_ROW_NAME_BUFFER - 1] = 0;
             mScores[liRow].Construct(lacRowName, lpStateInterface, GetName());
         }
 
-        mBestScoreBackingAnimation.Construct(KAC_BACKING_ANIM_NAME, lpStateInterface, GetName());
+        mBestScoreBackingAnimation.Construct(macBestScoreBackingString, lpStateInterface, GetName());
         mTargetCaption.Construct(KAC_TARGET_CAPTION_NAME, lpStateInterface, GetName());
 
         mRoadPanelData.Construct();
@@ -171,16 +159,12 @@ namespace BrnGui
         // from-state below the two real ones.
         meCurrentRule = KI_SCORE_TYPE_COUNT;   // stw 2, 0xD9C
 
-        CGS_ASSERT(mpStateInterface->GetAccessPointers() != 0, "mpAccessPointers != NULL");
-        CGS_ASSERT(mpStateInterface->GetAccessPointers()->GetGuiCache() != 0, "mpGuiCache");
-
-        // The panel adopts whichever scoring mode the cache is already in; the console asserts
-        // the cache's mode is not the COUNT sentinel (BrnGuiCache.h:4210) -- which is exactly
-        // what GuiCache::GetActiveRoadRuleScoringMode() @0x8240FC28 is (that read plus that
-        // assert), so it is called by name rather than re-poking +0xAC40.
-        mbActive           = false;   // stb 0, 0xDA4
+        // The panel adopts whichever scoring mode the cache is already in (the accessors carry their own
+        // asserts: CgsGuiStateInterface.h:344, CgsGuiShared.h:201, BrnGuiCache.h:4210).
         meCurrentScoreMode =
             mpStateInterface->GetAccessPointers()->GetGuiCache()->GetActiveRoadRuleScoringMode();
+
+        mbActive = false;   // stb 0, 0xDA4
     }
 
     // @ 0x82418410 -------------------------------------------------------------------
@@ -356,48 +340,63 @@ namespace BrnGui
     // player rows, the two opposing rows, and the sign colour.
     void RoadPanel::UpdateVisibleScores()
     {
-        const s32 liSignColour = GetSignColour();
+        RoadSignIcon::ESignColour leSignColour = static_cast<RoadSignIcon::ESignColour>(GetSignColour());
 
         // ---- the caption over the boxes ------------------------------------------------
         // Only the two REAL rules have a caption; while meCurrentRule is still COUNT the
         // console touches neither the caption nor its backing animation.
-        if (meCurrentRule == KI_SCORE_TYPE_TIME || meCurrentRule == KI_SCORE_TYPE_CRASH)
+        if (meCurrentRule == KI_SCORE_TYPE_TIME)
         {
-            const char* lpacCaptionKey = 0;
-
-            if (meCurrentScoreMode != KI_ROAD_PANEL_MODE_OFFLINE)
+            if (meCurrentScoreMode == KI_ROAD_PANEL_MODE_OFFLINE)
             {
-                CGS_ASSERT_AT(meCurrentScoreMode == KI_ROAD_PANEL_MODE_ONLINE,
-                           "GuiEventSetRoadRuleScoreMode::E_ROAD_PANEL_MODE_ONLINE == "
-                           "meCurrentScoreMode", CGS_ARTIST_FILE, 410);   // cpp:410 (time) / cpp:434 (crash)
-                lpacCaptionKey = (meCurrentRule == KI_SCORE_TYPE_TIME) ? KAC_CAPTION_FRIEND_TIME
-                                                                      : KAC_CAPTION_FRIEND_CRASH;
-            }
-            else if (liSignColour == KI_SIGN_COLOUR_NONE)
-            {
-                // Offline and nothing beaten yet -> "beat this".
-                lpacCaptionKey = (meCurrentRule == KI_SCORE_TYPE_TIME) ? KAC_CAPTION_BEAT_TIME
-                                                                      : KAC_CAPTION_BEAT_CRASH;
-            }
-
-            if (lpacCaptionKey != 0)
-            {
-                mTargetCaption.SetLocalisedText(lpacCaptionKey, CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
-                mBestScoreBackingAnimation.AddOutputAptViewState(KAC_APT_TRANSITION,
-                                                                 KAC_VIEW_VISIBLE, false);
+                if (leSignColour == KI_SIGN_COLOUR_NONE)
+                {
+                    // Offline and nothing beaten yet -> "beat this".
+                    mTargetCaption.SetLocalisedText("MAP_BEATTIME", CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
+                    mBestScoreBackingAnimation.Run("visible");
+                }
+                else
+                {
+                    mBestScoreBackingAnimation.Run("invisible");
+                    mTargetCaption.SetText("");
+                }
             }
             else
             {
-                mBestScoreBackingAnimation.AddOutputAptViewState(KAC_APT_TRANSITION,
-                                                                 KAC_VIEW_INVISIBLE, false);
-                mTargetCaption.SetText("");
+                CGS_ASSERT_AT(meCurrentScoreMode == KI_ROAD_PANEL_MODE_ONLINE,
+                           "GuiEventSetRoadRuleScoreMode::E_ROAD_PANEL_MODE_ONLINE == "
+                           "meCurrentScoreMode", CGS_ARTIST_FILE, 410);
+                mTargetCaption.SetLocalisedText("MAP_FRIENDTIME", CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
+                mBestScoreBackingAnimation.Run("visible");
+            }
+        }
+        else if (meCurrentRule == KI_SCORE_TYPE_CRASH)
+        {
+            if (meCurrentScoreMode == KI_ROAD_PANEL_MODE_OFFLINE)
+            {
+                if (leSignColour == KI_SIGN_COLOUR_NONE)
+                {
+                    // Offline and nothing beaten yet -> "beat this".
+                    mTargetCaption.SetLocalisedText("MAP_BEATCRASH", CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
+                    mBestScoreBackingAnimation.Run("visible");
+                }
+                else
+                {
+                    mBestScoreBackingAnimation.Run("invisible");
+                    mTargetCaption.SetText("");
+                }
+            }
+            else
+            {
+                CGS_ASSERT_AT(meCurrentScoreMode == KI_ROAD_PANEL_MODE_ONLINE,
+                           "GuiEventSetRoadRuleScoreMode::E_ROAD_PANEL_MODE_ONLINE == "
+                           "meCurrentScoreMode", CGS_ARTIST_FILE, 434);
+                mTargetCaption.SetLocalisedText("MAP_FRIENDCRASH", CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
+                mBestScoreBackingAnimation.Run("visible");
             }
         }
 
         // ---- the two LOCAL PLAYER rows -------------------------------------------------
-        CGS_ASSERT(mpStateInterface->GetAccessPointers() != 0, "mpAccessPointers != NULL");
-        CGS_ASSERT(mpStateInterface->GetAccessPointers()->GetGuiCache() != 0, "mpGuiCache");
-
         mNames[E_ROW_BOX0_PLAYER].SetLocalisedText(
             mpStateInterface->GetAccessPointers()->GetGuiCache()->GetPlayerName(),
             CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
@@ -412,7 +411,31 @@ namespace BrnGui
                                                     CgsLanguage::LanguageManager::E_FORMAT_MONEY);
 
         // ---- the two OPPOSING rows -----------------------------------------------------
-        if (meCurrentScoreMode != KI_ROAD_PANEL_MODE_OFFLINE)
+        if (meCurrentScoreMode == KI_ROAD_PANEL_MODE_OFFLINE)
+        {
+            if (leSignColour == KI_SIGN_COLOUR_NONE)
+            {
+                // Offline and not beaten yet: the ROAD RULER row.
+                mNames[E_ROW_BOX0_OPPONENT].SetText(mRoadPanelData.mPanels[0].mNames[KI_RULER_ROW]);
+                mNames[E_ROW_BOX1_OPPONENT].SetText(mRoadPanelData.mPanels[1].mNames[KI_RULER_ROW]);
+
+                mScores[E_ROW_BOX0_OPPONENT].SetLocalisedText(
+                    mRoadPanelData.mPanels[0].mScores[KI_RULER_ROW],
+                    CgsLanguage::LanguageManager::E_FORMAT_MINUTES_SECONDS_HUNDREDTHS);
+                mScores[E_ROW_BOX1_OPPONENT].SetLocalisedText(
+                    mRoadPanelData.mPanels[1].mScores[KI_RULER_ROW], CgsLanguage::LanguageManager::E_FORMAT_MONEY);
+            }
+            else
+            {
+                // Offline and already beaten: there is no one to chase, so the rows are blanked.
+                mNames[E_ROW_BOX0_OPPONENT].SetText("");
+                mNames[E_ROW_BOX1_OPPONENT].SetText("");
+
+                mScores[E_ROW_BOX0_OPPONENT].SetText("");
+                mScores[E_ROW_BOX1_OPPONENT].SetText("");
+            }
+        }
+        else
         {
             CGS_ASSERT_AT(meCurrentScoreMode == KI_ROAD_PANEL_MODE_ONLINE,
                        "GuiEventSetRoadRuleScoreMode::E_ROAD_PANEL_MODE_ONLINE == "
@@ -422,30 +445,12 @@ namespace BrnGui
             // strings, not localisation ids).
             mNames[E_ROW_BOX0_OPPONENT].SetText(mRoadPanelData.mPanels[0].mNames[KI_FRIEND_ROW]);
             mNames[E_ROW_BOX1_OPPONENT].SetText(mRoadPanelData.mPanels[1].mNames[KI_FRIEND_ROW]);
+
             mScores[E_ROW_BOX0_OPPONENT].SetLocalisedText(
                 mRoadPanelData.mPanels[0].mScores[KI_FRIEND_ROW],
                 CgsLanguage::LanguageManager::E_FORMAT_MINUTES_SECONDS_HUNDREDTHS);
             mScores[E_ROW_BOX1_OPPONENT].SetLocalisedText(
                 mRoadPanelData.mPanels[1].mScores[KI_FRIEND_ROW], CgsLanguage::LanguageManager::E_FORMAT_MONEY);
-        }
-        else if (liSignColour == KI_SIGN_COLOUR_NONE)
-        {
-            // Offline and not beaten yet: the ROAD RULER row.
-            mNames[E_ROW_BOX0_OPPONENT].SetText(mRoadPanelData.mPanels[0].mNames[KI_RULER_ROW]);
-            mNames[E_ROW_BOX1_OPPONENT].SetText(mRoadPanelData.mPanels[1].mNames[KI_RULER_ROW]);
-            mScores[E_ROW_BOX0_OPPONENT].SetLocalisedText(
-                mRoadPanelData.mPanels[0].mScores[KI_RULER_ROW],
-                CgsLanguage::LanguageManager::E_FORMAT_MINUTES_SECONDS_HUNDREDTHS);
-            mScores[E_ROW_BOX1_OPPONENT].SetLocalisedText(
-                mRoadPanelData.mPanels[1].mScores[KI_RULER_ROW], CgsLanguage::LanguageManager::E_FORMAT_MONEY);
-        }
-        else
-        {
-            // Offline and already beaten: there is no one to chase, so the rows are blanked.
-            mNames[E_ROW_BOX0_OPPONENT].SetText("");
-            mNames[E_ROW_BOX1_OPPONENT].SetText("");
-            mScores[E_ROW_BOX0_OPPONENT].SetText("");
-            mScores[E_ROW_BOX1_OPPONENT].SetText("");
         }
 
         // The colour is re-read (a second GetSignColour call in the asm, not the cached one).

@@ -486,23 +486,21 @@ void EventInfoComponent::MoveAnimation(const char* lpcAnimation)
             && (meCurrentEventType < KI_MODE_FRAME_NAME_COUNT),
                "( GsmIO::E_MODE_NONE < meCurrentEventType ) && ( GsmIO::E_MODE_COUNT > meCurrentEventType )", CGS_ARTIST_FILE, 523);   // cpp:523 (non-gating)
 
-    const char* lpcFrame;
-
     if (meCurrentEventType != BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY)
     {
-        lpcFrame = KAC_MODE_FRAME_NAMES[meCurrentEventType];
+        SetEventType(KAC_MODE_FRAME_NAMES[meCurrentEventType]);
+    }
+    // A challenge in flight, or the per-event panel not showing, keeps the plain
+    // lobby frame; only "no challenge AND the event panel showing" reaches the
+    // event frame.
+    else if ((mFreeburnChallengeID != 0) || !mbFreeBurnInfoShowing)
+    {
+        SetEventType(KAC_FREEBURN_LOBBY_FRAME_NAME);
     }
     else
     {
-        // A challenge in flight, or the per-event panel not showing, keeps the plain
-        // lobby frame; only "no challenge AND the event panel showing" reaches the
-        // event frame.
-        lpcFrame = ((mFreeburnChallengeID != 0) || !mbFreeBurnInfoShowing)
-                 ? KAC_FREEBURN_LOBBY_FRAME_NAME
-                 : KAC_FREEBURN_LOBBY_EVENT_FRAME_NAME;
+        SetEventType(KAC_FREEBURN_LOBBY_EVENT_FRAME_NAME);
     }
-
-    mAptRef.GotoAndPlayLabel(lpcFrame);              // sub_8246F3E8 on this+4
 
     // The X360 hands FindChildMovieClipOnFrame a stack MovieClipRef and then copies
     // BOTH words of the returned ref into mEventMovieClip (+0x0C/+0x10). Preserved.
@@ -512,7 +510,7 @@ void EventInfoComponent::MoveAnimation(const char* lpcAnimation)
 
     PrepareComponentsForGameMode();
 
-    mEventMovieClip.GotoAndPlayLabel(lpcAnimation);  // sub_8246F3E8 on this+0xC
+    SetEventState(lpcAnimation);
 }
 
 // ---------------------------------------------------------------------------

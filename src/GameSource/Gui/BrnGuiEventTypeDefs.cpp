@@ -15,6 +15,7 @@
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"
 #include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include "GameSource/Gui/BrnGuiDemangledEventTypes.h"
+#include "GameSource/Gui/BrnGuiShared.h"   // KAPC_AUDIO_ACTIONS
 #include "GameSource/Gui/BrnGuiRaceCarInfoEvent.h"
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"  // CgsCore::SPrintf / SnPrintf
 #include "GameShared/GameClasses/Development/Log/CgsLog.h" // CgsDev::Log
@@ -99,15 +100,10 @@ void GuiAudioTriggerEvent::Construct(const char* lpComponentName,
     const char* lpActionName, const char* lpLabel, const char* lpMovieName)
 {
     CGS_ASSERT(lpActionName != NULL, "lpActionName");
-    static const char* const KAPC_ACTION_NAMES[14] = {
-        "ON_ENTER", "ON_LEAVE", "ON_FOCUS", "ON_LOSE_FOCUS",
-        "ON_ACCEPT", "ON_CANCEL", "ON_TICK", "ON_CHANGE", "ON_UP",
-        "ON_DOWN", "ON_LEFT", "ON_LEFTSWEEP", "ON_RIGHT", "ON_RIGHTSWEEP"
-    };
     s32 liAction = 14;
     for (s32 liIndex = 0; liIndex < 14; ++liIndex)
     {
-        if (std::strcmp(lpActionName, KAPC_ACTION_NAMES[liIndex]) == 0)
+        if (std::strcmp(lpActionName, KAPC_AUDIO_ACTIONS[liIndex]) == 0)
         {
             liAction = liIndex;
             break;

@@ -276,9 +276,9 @@ const char ChallengeListComponent::KAC_APT_STATE_TEXT_FORMAT[12] = "apt_text_%d"
 
 // ARTIST 0x82434CC8. Skip unowned content while filling the five visible slots.
 // DWARF cpp:96..:103 / :138: lpChallenge, liChallengeIndex; liIndex, liActualChallengeIndex, lacBuffer[16];
-// lacText[64], lacStringID[64]. ARTIST walks two counters, the row (liIndex) and the filtered position
-// (liChallengeIndex): a position with no challenge repeats the row (`liIndex` decremented before the loop's
-// increment, 0x82434FE8), a position past the end hides the row.
+// lacText[64], lacStringID[64]. liChallengeIndex = miStartChallengeIndex + liIndex (PS3 :119). ARTIST counts the
+// row separately (X360 only: the second counter at 0x82434D74): a position with no challenge repeats the row
+// (decremented before the loop's increment, 0x82434FE8), a position past the end hides the row.
 void ChallengeListComponent::Update()
 {
     const BrnResource::ChallengeListEntry* lpChallenge;
@@ -292,39 +292,46 @@ void ChallengeListComponent::Update()
 
         CgsCore::SnPrintf(lacBuffer, sizeof(lacBuffer), "%d", miHighlightedIndex);
         AddOutputAptViewState("apt_HighlightedIndex", lacBuffer, false);
-        AddOutputAptViewState("apt_show_button", mbShowButton ? "1" : "0", false);
-
-        liChallengeIndex = 0;
-        for (liIndex = 0; liIndex < KI_MAX_DISPLAYABLE_CHALLENGES; ++liIndex)
+        if (mbShowButton)
         {
-            if (miStartChallengeIndex + liChallengeIndex < miNumChallenges)
+            AddOutputAptViewState("apt_show_button", "1", false);
+        }
+        else
+        {
+            AddOutputAptViewState("apt_show_button", "0", false);
+        }
+
+        liIndex = 0;
+        for (s32 liRow = 0; liRow < KI_MAX_DISPLAYABLE_CHALLENGES; ++liRow, ++liIndex)
+        {
+            liChallengeIndex = miStartChallengeIndex + liIndex;
+            if (liChallengeIndex >= miNumChallenges)
             {
-                lpChallenge = GetFilteredChallenge(miStartChallengeIndex + liChallengeIndex, &liActualChallengeIndex);
+                AddOutputAptViewState(maacAptState[liRow], KAC_STATE_NAMES[0], false);
+            }
+            else
+            {
+                lpChallenge = GetFilteredChallenge(liChallengeIndex, &liActualChallengeIndex);
                 if (lpChallenge != 0)
                 {
                     // FastBitArray<2000>::IsBitSet inlined with its own range assert (CgsFastBitArray.h:396,
                     // ARTIST 0x82434E1C..0x82434EF8); there is no separate index check.
-                    AddOutputAptViewState(
-                        maacAptState[liIndex],
-                        mEveryPlayerCompletionStatus.GetLocalPlayerCompletionStatus()->IsBitSet(liActualChallengeIndex)
-                            ? KAC_STATE_NAMES[2] : KAC_STATE_NAMES[1],
-                        false);
+                    if (mEveryPlayerCompletionStatus.GetLocalPlayerCompletionStatus()->IsBitSet(liActualChallengeIndex))
+                    {
+                        AddOutputAptViewState(maacAptState[liRow], KAC_STATE_NAMES[2], false);
+                    }
+                    else
+                    {
+                        AddOutputAptViewState(maacAptState[liRow], KAC_STATE_NAMES[1], false);
+                    }
 
                     char lacText[64];
                     char lacStringID[64];
-                    CgsCore::SnPrintf(lacStringID, sizeof(lacStringID), "$CHALLENGE_COMP_DESC_%d", liIndex);
+                    CgsCore::SnPrintf(lacStringID, sizeof(lacStringID), "$CHALLENGE_COMP_DESC_%d", liRow);
                     lacStringID[63] = 0;
-                    CgsCore::SnPrintf(lacText, sizeof(lacText), "%d", miStartChallengeIndex + liChallengeIndex + 1);
+                    CgsCore::SnPrintf(lacText, sizeof(lacText), "%d", liChallengeIndex + 1);
                     lacText[63] = 0;
-                    if (mpStateInterface->GetLanguageManager()->GetCurrentLanguage() == 10)
-                    {
-                        mpStateInterface->GetLanguageManager()->FormatAndAddText(
-                            lacStringID + 1, "%1 : %2",
-                            CgsLanguage::LanguageManager::E_FORMAT_TEXT, 2,
-                            lacText, CgsLanguage::LanguageManager::E_FORMAT_INTEGER,
-                            lpChallenge->GetTitleStringID(), CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
-                    }
-                    else
+                    if (mpStateInterface->GetLanguageManager()->GetCurrentLanguage() != 10)
                     {
                         mpStateInterface->GetLanguageManager()->FormatAndAddText(
                             lacStringID + 1, "%1: %2",
@@ -332,18 +339,21 @@ void ChallengeListComponent::Update()
                             lacText, CgsLanguage::LanguageManager::E_FORMAT_INTEGER,
                             lpChallenge->GetTitleStringID(), CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
                     }
-                    AddOutputAptViewState(maacAptStateText[liIndex], lacStringID, false);
+                    else
+                    {
+                        mpStateInterface->GetLanguageManager()->FormatAndAddText(
+                            lacStringID + 1, "%1 : %2",
+                            CgsLanguage::LanguageManager::E_FORMAT_TEXT, 2,
+                            lacText, CgsLanguage::LanguageManager::E_FORMAT_INTEGER,
+                            lpChallenge->GetTitleStringID(), CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
+                    }
+                    AddOutputAptViewState(maacAptStateText[liRow], lacStringID, false);
                 }
                 else
                 {
-                    --liIndex;
+                    --liRow;
                 }
             }
-            else
-            {
-                AddOutputAptViewState(maacAptState[liIndex], KAC_STATE_NAMES[0], false);
-            }
-            ++liChallengeIndex;
         }
         mbDirty = false;
     }

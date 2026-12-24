@@ -140,6 +140,9 @@ namespace BrnGui
         void Update(GuiCache* lpCache);
 
     private:
+        // DWARF :378 / :383, inlined by MoveAnimation (ARTIST 0x8242962C, 0x8242969C).
+        void SetEventType(const char* lpcEventType)   { mAptRef.GotoAndPlayLabel(lpcEventType); }
+        void SetEventState(const char* lpcEventState) { mEventMovieClip.GotoAndPlayLabel(lpcEventState); }
         // ---- statics (DWARF :127/:197/:194/:258) ----------------------------
         // X360 KI_TEXTFIELD_COUNT is 7 (the DWARF/PS3 build says 6 -- see the loop-bound
         // attestation in the banner). Component-local; nothing shared depends on it.

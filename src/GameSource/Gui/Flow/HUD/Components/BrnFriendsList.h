@@ -308,6 +308,9 @@ namespace BrnGui
         static EShortcutOptions seShortcutOption;                   // 0x82FB27F0
         static const char* KAC_STATE_NAMES[];                       // DWARF h:350, ARTIST .data 0x82F24D40
         static const char* KAC_BRANCH_STATE_NAMES[];                // DWARF h:353, ARTIST .data 0x82F24D68
+        static const char* KAC_BRANCH_TEXTFIELD_NAMES[];            // DWARF class static, ARTIST .data 0x82F24E1C
+        static const char* KAC_BRANCH_TEXTFIELDS[];                 // DWARF class static, ARTIST .data 0x82F24E7C
+        static const char macEntryNameBase[];                       // DWARF class static, ARTIST .rdata 0x8204C03C
         static const char* KPAC_LIST_TITLE_STRINGIDS[];             // DWARF h:362, ARTIST .data 0x82F24E0C
     };
 
