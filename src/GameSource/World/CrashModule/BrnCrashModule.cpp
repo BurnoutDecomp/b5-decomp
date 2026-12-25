@@ -14,6 +14,7 @@
 
 #include "GameSource/BurnoutConstants.h"                                   // E_ACTIVE_RACE_CAR_INDEX_COUNT
 #include "GameShared/GameClasses/Core/CgsAssert.h"                         // CGS_ASSERT
+#include "GameSource/World/CrashModule/BrnCrashModule_Constants.h"
 #include "GameSource/World/CrashModule/SharedIO/BrnCrashModuleIO.h"
 #include "GameSource/World/BrnEntityTypes.h"                                // E_ENTITYTYPE_RACECAR / _TRAFFIC_VEHICLE
 #include "GameSource/GameState/BrnGameActions.h"
@@ -23,16 +24,6 @@
 
 namespace BrnWorld
 {
-    // DWARF BrnCrashModule.cpp:35..:49; ARTIST's run is 0x820CA5A8..0x820CA5CC.
-    const f32 KF_NETWORK_CRASH_TIMEOUT           = 20.0f;     // 0x820CA5A8
-    const f32 KF_PLAYER_CAR_RESET_SECONDS_NORMAL = 4.0f;      // 0x820CA5AC
-    const f32 KF_PLAYER_CAR_RESET_SECONDS_SHORT  = 3.0f;      // 0x820CA5B0
-    const f32 KF_AI_CAR_RESET_SECONDS_NORMAL     = 4.5f;      // 0x820CA5B4
-    const f32 KF_AI_CAR_RESET_SECONDS_FAST       = 2.0f;      // 0x820CA5B8
-    const s32 KI_LIMITED_CRASH_TIME_EXTENSIONS   = 3;
-    const s32 KI_MAX_CRASH_TIME_EXTENSIONS       = 10;
-    const f32 KF_PLAYER_TOTALLED_CRASH_TIME      = 60.0f;     // 0x820CA5CC
-
     // ARTIST 0x827D08D0. Actions are handled even when the simulation update is paused.
     void CrashModule::HandleGameActions(const CrashIO::InputBuffer_PreScene* lpInput,
                                         CrashIO::OutputBuffer_PreScene* lpOutput)
@@ -259,7 +250,7 @@ namespace BrnWorld
         {
             // The X360 inlines RaceCarCrash::GetOwner here: read the crashing-race-car volume
             // instance entity index and assert it is a valid active-race-car slot (< 8).
-            if (mRaceCarCrashes.GetItem(luRaceCarCrash).GetOwner() == static_cast<s32>(leRaceCar))
+            if (mRaceCarCrashes.GetItem(luRaceCarCrash).GetOwner() == leRaceCar)
             {
                 return luRaceCarCrash;
             }
@@ -594,7 +585,7 @@ namespace
                                                    + BrnGui::ShowtimeInstantResultsState::KF_TRANS_OUT_DURATION
                                                    + 1.0f;   // == 15.0f
 
-    const f32 KF_MAXIMUM_CRASH_TIME = -20.0f;                 // :1776, 0x8207B9DC
+    const f32 KF_MAXIMUM_CRASH_TIME = 20.0f;                  // :1776, 0x820CA5D4; ClearupCrashes compares with its negation (0x8207B9DC)
 }
 
 // =================================================================================================
@@ -687,7 +678,7 @@ void CrashModule::ProcessCrashedRaceCarEvents( const CrashIO::InputBuffer_PostPh
             }
             else if( mbIsOnlineGameMode )
             {
-                lfSecondsBeforeCleanup = 5.0f /* 0x8200426C */;
+                lfSecondsBeforeCleanup = KF_PLAYER_NETWORK_CAR_RESET_SECONDS;
             }
             else
             {
@@ -802,20 +793,20 @@ void CrashModule::ClearupCrashes( const CrashIO::InputBuffer_PreScene* lpInput,
             if( lpCrash->GetSecondsBeforeCleanup() < 0.0f )
             {
                 if( mbIsInAGameMode &&
-                    lpInput->GetActiveRaceCarInterface()->IsRaceCarRival( static_cast<EActiveRaceCarIndex>( lpCrash->GetOwner() ) ) &&
-                    lpCrash->GetSecondsBeforeCleanup() > KF_MAXIMUM_CRASH_TIME )
+                    lpInput->GetActiveRaceCarInterface()->IsRaceCarRival( lpCrash->GetOwner() ) &&
+                    lpCrash->GetSecondsBeforeCleanup() > -KF_MAXIMUM_CRASH_TIME )
                 {
-                    Vector3 lJoiningVector = lpInput->GetActiveRaceCarInterface()->GetRaceCarState( static_cast<EActiveRaceCarIndex>( lpCrash->GetOwner() ) )->mTransform.Pos() - lPlayerPosition;
+                    Vector3 lJoiningVector = lpInput->GetActiveRaceCarInterface()->GetRaceCarState( lpCrash->GetOwner() )->mTransform.Pos() - lPlayerPosition;
                     VecFloat lvfDistanceSq = rw::math::vpu::MagnitudeSquared( lJoiningVector );
 
-                    // KVF_MIN_DIST_TO_RESPORN_AI_SQ (0x8300F3B0) and -KVF_DIST_TO_ALLOW_CLEANUP_BEHIND (0x8300E9C0).
-                    if( lvfDistanceSq < 1600.0f && rw::math::vpu::Dot( lJoiningVector, lPlayerDirection ) > -5.0f )
+                    if( lvfDistanceSq < KVF_MIN_DIST_TO_RESPORN_AI_SQ &&
+                        rw::math::vpu::Dot( lJoiningVector, lPlayerDirection ) > -KVF_DIST_TO_ALLOW_CLEANUP_BEHIND )
                     {
                         continue;
                     }
                 }
 
-                bool lbIsNetworkTimeout = lpInput->GetActiveRaceCarInterface()->IsRaceCarNetwork( static_cast<EActiveRaceCarIndex>( lpCrash->GetOwner() ) );
+                bool lbIsNetworkTimeout = lpInput->GetActiveRaceCarInterface()->IsRaceCarNetwork( lpCrash->GetOwner() );
                 ResetRaceCarFromCrashIndex( lpOutput, luRaceCarCrash, lbIsNetworkTimeout );
                 --luRaceCarCrash;
             }
@@ -829,8 +820,12 @@ void CrashModule::ClearupCrashes( const CrashIO::InputBuffer_PreScene* lpInput,
         if( lpTrafficCrash->IsAllowedToBeClearedUp() )
         {
             u32 luVehicle = lpTrafficCrash->GetVehicleIndex();
-            if( mbIsOnlineGameMode ||
-                ( !mTrafficRenderedLastFrame.IsBitSet( luVehicle ) && mTrafficFarFromCameraLastFrame.IsBitSet( luVehicle ) ) )
+            if( !mbIsOnlineGameMode &&                                                                                       // :1851
+                ( mTrafficRenderedLastFrame.IsBitSet( luVehicle ) || !mTrafficFarFromCameraLastFrame.IsBitSet( luVehicle ) ) )   // :1853
+            {
+                lpTrafficCrash->MarkVehicleAsOnscreen();
+            }
+            else
             {
                 CGS_ASSERT_AT( lpTrafficCrash->IsAllowedToBeClearedUp(), "lpTrafficCrash->IsAllowedToBeClearedUp()", CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 1861 );
                 EActiveRaceCarIndex leOwner = lpTrafficCrash->GetOwner();
@@ -838,10 +833,6 @@ void CrashModule::ClearupCrashes( const CrashIO::InputBuffer_PreScene* lpInput,
                 OnTrafficCarRemovedFromCrash( luVehicle, leOwner );
                 mTrafficCrashes.EraseFast( luTrafficCrash );
                 --luTrafficCrash;
-            }
-            else
-            {
-                lpTrafficCrash->MarkVehicleAsOnscreen();
             }
         }
     }
@@ -881,22 +872,6 @@ void CrashModule::ResetRaceCarFromCrashIndex( CrashIO::OutputBuffer_PreScene* lp
     // goes straight to UnSetBit: the PC-only "[crash-exit] CRASH COMPLETE" gpDebugPrint block is not in the console.
     mCrashingRaceCars.UnSetBit( lpCrash->GetOwner() );
     mRaceCarCrashes.EraseFast( luCrashIndex );
-}
-
-// =================================================================================================
-// RaceCarCrash::ResetNetworkTimeout / TrafficCrash::ResetNetworkTimeout  (DWARF BrnCrashModule.h:78
-// and :134, bodies BrnCrashModule.cpp:166 and :295). Neither has an out-of-line X360 symbol: both are
-// inlined into OnContactFromNetworkPlayer below, which is where their instructions are quoted.
-// =================================================================================================
-void RaceCarCrash::ResetNetworkTimeout()
-{
-    mfSecondsBeforeCleanup = KF_NETWORK_CRASH_TIMEOUT;   // 0x827C63B4/B8 lfs flt_820CA5A8 ; stfs 0xC
-}
-
-void TrafficCrash::ResetNetworkTimeout()
-{
-    CGS_ASSERT_AT( IsConfirmedNetwork(), "IsConfirmedNetwork()" , CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 297);   // 0x827C644C..0x827C6470 (:297)
-    mfTimeTillClearup = KF_NETWORK_CRASH_TIMEOUT;                 // 0x827C6474/78 stfs 4(item)
 }
 
 // =================================================================================================

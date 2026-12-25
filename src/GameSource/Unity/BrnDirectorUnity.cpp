@@ -9,6 +9,8 @@
 // This unit loads CgsResourcePtr.h by the relative include-directory spelling: ARTIST 0x82211C60 (ResourcePtr<TrafficData>::operator->)
 // and 0x82211D00 (GetMemoryResource) both reference ..\..\..\GameShared\GameClasses\System/Resource/CgsResourcePtr.h.
 #define CGS_RESOURCE_PTR_MATCH_RELATIVE_ASSERTS
+// CgsIOBuffer.h too: the out-of-line IOBuffer::Destruct 0x82216E60 names ..\..\..\GameShared\GameClasses\Module/CgsIOBuffer.h (0x82005ED8).
+#define CGS_IO_BUFFER_MATCH_RELATIVE_ASSERTS
 #include "../Director/Arbitrator/BrnDirectorArbitrator.cpp"
 #include "../Director/Arbitrator/BrnDirectorArbitratorSharedCameraContainer.cpp"
 #include "../Director/Arbitrator/BrnDirectorArbitratorStateContainer.cpp"

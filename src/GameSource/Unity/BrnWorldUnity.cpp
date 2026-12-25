@@ -4,7 +4,6 @@
 // Order: ARTIST's emission passes over the range (MSVC emits bottom-up over the call graph, each
 // level in definition order: 41/50 transitions forward);
 
-#include "../World/BrnShaderLodInfo.cpp"  // DWARF home of ShaderLodInfo::Construct / Update (BrnShaderLodInfo.cpp:34 / :28); ARTIST inlines both into WorldModule
 #include "../World/BrnWorldModule.cpp"
 #include "../World/BrnWorldModuleIO.cpp"
 #include "../World/BrnWorldModuleIO_UpdateOutputBuffer.cpp"  // holds functions of BrnWorldModuleIO.cpp (x360 tree split)
@@ -25,3 +24,4 @@
 #include "../World/DebugComponents/BrnSkyDebugComponent.cpp"
 #include "../World/EnvironmentMap/BrnEnvironmentMap.cpp"
 #include "../World/ShadowMap/BrnShadowMap.cpp"
+#include "../World/BrnShaderLodInfo.cpp"  // DWARF home of ShaderLodInfo::Construct / Update (BrnShaderLodInfo.cpp:34 / :28); ARTIST inlines both into WorldModule (after the crash module: the unit's first 20.0f is KF_NETWORK_CRASH_TIMEOUT 0x820CA5A8, which every later 20.0f shares)

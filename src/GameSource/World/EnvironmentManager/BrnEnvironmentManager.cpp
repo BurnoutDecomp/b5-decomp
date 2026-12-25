@@ -26,20 +26,28 @@
 #include <cstring>   // memset / memcpy / strcmp
 #include <cstdlib>   // strtod (ReadJunkyardLightingData)
 #undef CGS_RESOURCE_PTR_MATCH_ABSOLUTE_ASSERTS
+namespace BrnWorld
+{
+namespace EnvironmentSettings
+{
+    // ARTIST's run 0x820CA57C..0x820CA594. The first four have no DWARF name (the KF_DEF_ names are ours); Construct loads each of them with
+    // its own lis (0x827CA678..0x827CA68C) where it shares one base for the DWARF statics behind them, so they have external linkage.
+    extern const f32 KF_DEF_SEASON_BLEND_DELTA = 0.019999999f;   // 0x820CA57C (per frame)
+    extern const f32 KF_DEF_TIME_OF_DAY        = 46800.0f;       // 0x820CA580 (13:00)
+    extern const f32 KF_DEF_TIME_OF_DAY_DELTA  = 54.0f;          // 0x820CA584
+    extern const f32 KF_DEF_CLOUD_DELTA        = 15.0f;          // 0x820CA588
+    const f32 KF_SUN_RIG_ROTATION              = 45.0f;          // DWARF :61, 0x820CA58C (degrees)
+    const f32 KF_SUN_TILT_AT_HORIZON           = 20.0f;          // DWARF :62, 0x820CA590 (degrees)
+    const f32 KF_SUN_TILT_AT_MIDDAY            = 50.0f;          // DWARF :63, 0x820CA594 (degrees)
+}
+}
+
 namespace
 {
     // ---- X360 rodata, all dumped from BURNOUT_X360_ARTIST.XEX with headless IDA 9.3 --------
     // The times are SECONDS OF DAY and the sun-rig angles are DEGREES, which is what makes
     // these readable: 46800 = 13:00, 64800 = 18:00, 28800..61200 = 08:00..17:00,
     // 32400..57600 = 09:00..16:00.
-    const f32 KF_DEF_SEASON_BLEND_DELTA        = 0.019999999f;   // flt_82005574
-    const f32 KF_DEF_TIME_OF_DAY               = 46800.0f;       // flt_820CA580  (13:00)
-    const f32 KF_DEF_TIME_OF_DAY_DELTA         = 54.0f;          // flt_820CA584
-    const f32 KF_DEF_CLOUD_DELTA               = 15.0f;          // flt_820047C4
-    const f32 KF_SUN_RIG_ROTATION              = 45.0f;          // flt_820CA58C  (degrees)
-    const f32 KF_SUN_TILT_AT_HORIZON           = 20.0f;          // flt_820CA5A8  (degrees)
-    const f32 KF_SUN_TILT_AT_MIDDAY            = 50.0f;          // flt_820138DC  (degrees)
-    const f32 KF_DEF_WHITE_LEVEL               = 0.5f;           // flt_82001DA0
 
     // ARTIST CRT initializer 82C6AA08..AA44 writes unk_8300F410.
     // The Y lane comes from 820CBDB0 (BF7D2F1B); the other lanes are zero.
@@ -69,10 +77,6 @@ namespace
     // ---- rodata the blend slice loads, all dumped from the ARTIST image --------------------
     const f32 KF_ZERO               = 0.0f;         // flt_82001CC0
     const f32 KF_ONE                = 1.0f;         // flt_82001C98
-    const f32 KF_DEGREES_TO_RADIANS = 0.017453292f; // flt_820CA158 (Update's cloud-direction angle)
-    // Update's cloud-layer wind divisor: the console reciprocates flt_820CA5B0[0] == 3.0f with
-    // vrefp + two Newton-Raphson refinements and multiplies, which is a plain divide by 3 here.
-    const f32 KF_CLOUD_WIND_DIVISOR = 3.0f;         // flt_820CA5B0
 
     // ---- GenerateEffects @0x827BE698: the weights its "no keyframe / defaults" arm writes ---
     // A slot with no bracketing keyframe contributes NOTHING to the arbitrator's bloom /
@@ -612,7 +616,7 @@ void EnvironmentManager::Construct()
     miOverrideNextSeason    = 1;
     miOverrideKeyframe      = 1;
 
-    mfWhiteLevel = KF_DEF_WHITE_LEVEL;
+    mfWhiteLevel = 0.5f;   // 0x82001DA0
 
     mCloud0Disp = Vector2(0.0f, 0.0f);
 
@@ -916,12 +920,12 @@ void EnvironmentManager::Update( f32 lfPlayerCarSpeed, BrnWorldIO::UpdateOutputB
     {
         VecFloat lvfSinDirection;
         VecFloat lvfCosDirection;
-        rw::math::vpu::SinCos( mClouds.GetDirectionAngle() * KF_DEGREES_TO_RADIANS, lvfSinDirection, lvfCosDirection );
+        rw::math::vpu::SinCos( mClouds.GetDirectionAngle() * ::rw::math::fpu::DEGREES_TO_RADIANS, lvfSinDirection, lvfCosDirection );
 
         Vector2 lCloud0Delta = Vector2( lvfCosDirection, lvfSinDirection ) * mClouds.GetLayerSpeed( 0 ) * mfCloudDelta * mrTimeStep;
         mCloud0Disp += lCloud0Delta;
 
-        Vector2 lvCloudVelocity = lCloud0Delta / KF_CLOUD_WIND_DIVISOR;
+        Vector2 lvCloudVelocity = lCloud0Delta / 3.0f;   // 0x820CA5B0
         lEffectsInterface.SetWindVelocity( lvCloudVelocity );
 
         if ( mbJunkyardLightingSetup )
@@ -1262,9 +1266,6 @@ bool EnvironmentManager::SetupSeasonsBlend( BlendFrame& lBlendFrame,
 
 namespace
 {
-    // The X360 artist override file RequestNextSeason reads (0x820CC2C0).
-    const char* const KAC_SEASON_OVERRIDE_FILE = "d:\\Season.txt";
-
     // The two resource pools the environment assets live in (the `li r6` of each request).
     const s32 KI_POOL_POSTFX      = 10;
     const s32 KI_POOL_ENVIRONMENT = 16;
@@ -1679,7 +1680,7 @@ void EnvironmentManager::RequestNextSeason()
     Dictionary* lpDictionary = mDictionaryPtr.GetMemoryResource();
 
     // The artist override file (X360 only: PS3 has no such block).
-    std::FILE* lpSeasonFile = std::fopen( KAC_SEASON_OVERRIDE_FILE, "r" );
+    std::FILE* lpSeasonFile = std::fopen( "d:\\Season.txt" /* 0x820CC2C0 */, "r" );
     if ( lpSeasonFile != 0 )
     {
         char lacSeasonName[ 256 ];

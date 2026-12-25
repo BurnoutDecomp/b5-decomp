@@ -60,6 +60,7 @@ namespace BrnWorld
     const u32 KU_MAX_RACE_CAR_CRASHES        = 8;
     const u32 KU_MAX_TRAFFIC_CRASHES         = 160;
     const u32 KU_MAX_FROZEN_TRAFFIC_VEHICLES = 160;
+    const f32 KF_PLAYER_NETWORK_CAR_RESET_SECONDS = 5.0f;   // :42, 0x820CA524
 
     // BrnCrashModule.h:182 -- the world's crash module (single-buffered).
     // ------------------------------------------------------------------------

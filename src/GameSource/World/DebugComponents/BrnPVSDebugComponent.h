@@ -104,6 +104,9 @@ namespace BrnWorld
         virtual bool        IsSimple() const { return false; }
 
     private:
+        static const CgsDev::RGBA KU_SPHERE_COLOUR_PLAYER_ZONE;      // DWARF h:157, 0x82F30DF0
+        static const CgsDev::RGBA KU_SPHERE_COLOUR_NON_PLAYER_ZONE;  // DWARF h:158, 0x82F30DF4
+        static const CgsDev::RGBA KU_PLAYER_POSITION_COLOUR;         // DWARF h:159, 0x82F30DF8
         static const f32 KR_BOUNDING_SPHERE_TEXT_SIZE;       // DWARF :47, 20.0f
         static const s32 KI_BOUNDING_SPHERE_SEGMENTS = 32;   // DWARF :48
 

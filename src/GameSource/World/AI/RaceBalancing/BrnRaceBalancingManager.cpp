@@ -37,8 +37,9 @@ namespace BrnAI
 // -- 60 mph in m/s. The band limits are rodata, each read from image.bin at the address given.
 // .rdata 0x820C488C / 0x820C4890 / 0x820C4894, directly before KF_SPEED_DIFFERENCE_MULTIPLIER (0x820C4898). Their readers
 // load them without the unit's constant base, as external symbols; the first two are also the 5.0 and 20.0 of the whole unit.
-// The 20.0 at 0x820C4890 (RaceBalancingRoute::Construct's X360-only high penalty) has no DWARF name: it stays a literal (open).
+// OnRaceStart loads both penalties inside its loop (0x82789C04 / 0x82789C14), so the 20.0 is such an object too; no build names it.
 const f32 RaceBalancingRoute::KF_TAKEN_DOWN_TIME_PENALTY      = 5.0f;   // flt_820C488C
+const f32 RaceBalancingRoute::KF_HIGH_TAKEN_DOWN_TIME_PENALTY = 20.0f;  // flt_820C4890 (the name is ours)
 const f32 KF_TARGET_TIME_TOLERANCE               = 3.0f;               // flt_820C4894 (DWARF BrnRaceBalancingManager.h:103; no reader)
 const f32 KF_DEFAULT_SPEED                       = 60.0f * CgsCore::KF_MPH_TO_MPS;   // 26.8224 (.bss flt_8300D7F8 <- flt_820C4158 * CgsCore::KF_MPH_TO_MPS 0x82F31928, dyn-init 0x82C69488)
 const f32 KF_SPEED_DIFFERENCE_MULTIPLIER         = 0.1f;               // flt_820C424C
@@ -353,40 +354,22 @@ f32 RaceBalancingManager::ComputeTargetSpeed(GraphType leGraphType, const AICar*
         const RaceBalancingRoute& lrRoute =
             maRaceBalancingRoutes[static_cast<u32>(lpAICar->GetOpponentIndex())];
 
-        const f32 lfParSpeed = ComputeParSpeed(leGraphType, lpAICar, lpAISectionsData);
-        lfSpeed = lfParSpeed;
+        lfSpeed = ComputeParSpeed(leGraphType, lpAICar, lpAISectionsData);
 
         if (lrRoute.mbValid)
         {
-            const f32 lfTargetTime = lrRoute.GetTime(leGraphType, lpAICar->GetNextRouteNodeIndex());
-
-            // Wider band when the car is not in the player's range.
-            f32 lfMinMultiplier;
-            f32 lfMaxMultiplier;
-            if (lpAICar->GetState() != E_AI_CAR_STATE_IN_RANGE)
+            // Schedule offset to a bounded speed multiplier, with the wider band for a car out of the player's range (0x82791790..0x827917E4).
+            // DWARF predates the clamp and lists lfSpeed only.
+            f32 lfMultiplier = (mfRaceTime - lrRoute.GetTime(leGraphType, lpAICar->GetNextRouteNodeIndex())) * KF_SPEED_DIFFERENCE_MULTIPLIER + 1.0f;
+            if (lpAICar->GetState() == E_AI_CAR_STATE_IN_RANGE)
             {
-                lfMinMultiplier = KF_MIN_SPEED_MULTIPLIER_OUT_OF_RANGE; // 0.8
-                lfMaxMultiplier = KF_MAX_SPEED_MULTIPLIER_OUT_OF_RANGE; // 1.2
+                lfMultiplier = rw::math::fpu::Clamp(lfMultiplier, KF_MIN_SPEED_MULTIPLIER_IN_RANGE, KF_MAX_SPEED_MULTIPLIER_IN_RANGE);
             }
             else
             {
-                lfMinMultiplier = KF_MIN_SPEED_MULTIPLIER_IN_RANGE;     // 0.9
-                lfMaxMultiplier = KF_MAX_SPEED_MULTIPLIER_IN_RANGE;     // 1.1
+                lfMultiplier = rw::math::fpu::Clamp(lfMultiplier, KF_MIN_SPEED_MULTIPLIER_OUT_OF_RANGE, KF_MAX_SPEED_MULTIPLIER_OUT_OF_RANGE);
             }
-
-            // Schedule offset -> bounded speed multiplier: 1 + (raceTime - parTime)*0.1, clamped by
-            // the inlined fpu::Clamp<float> ladder: `fsubs t,min,m ; fsel m,t,min,m` 0x827917BC/
-            // 0x827917C0 (0x827917D4/0x827917D8 out of range) then `fsubs t,max,m ; fsel m,t,m,max`
-            // 0x827917E0/0x827917E4. fsel takes its THIRD operand on an unordered test, so a NaN
-            // multiplier is the max (crash parity FX-AINAN2; the old if/if kept the NaN).
-            // 0x827917AC `fmadds f0, f12, f0, f13` = (raceTime - parTime) * 0.1 + 1.0, ONE rounding (ROUNDING_RULE 3;
-            // the fsubs at 0x82791790 is rule 4; 0.1 @0x820C424C, 1.0 @0x82001C98).
-            f32 lfMultiplier = (mfRaceTime - lfTargetTime) * KF_SPEED_DIFFERENCE_MULTIPLIER + 1.0f;
-
-            lfMultiplier = ((lfMinMultiplier - lfMultiplier) >= 0.0f) ? lfMinMultiplier : lfMultiplier;
-            lfMultiplier = ((lfMaxMultiplier - lfMultiplier) >= 0.0f) ? lfMultiplier : lfMaxMultiplier;
-
-            lfSpeed = lfParSpeed * lfMultiplier;
+            lfSpeed *= lfMultiplier;
         }
 
         // Cap at the player's max speed, EXCEPT when an out-of-range car is NOT already ahead

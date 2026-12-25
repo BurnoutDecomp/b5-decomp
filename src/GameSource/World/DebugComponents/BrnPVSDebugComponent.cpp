@@ -46,7 +46,7 @@ namespace BrnWorld
     // DWARF BrnPVSDebugComponent.cpp:35 and :55: both are BrnWorld names.
     // ARTIST RenderPVS indexes off_82F30CF4 directly. The raw table pins these eight strings,
     // including the empty second entry and the abbreviated PENDLOAD / ABORTING / PENDUNLOAD.
-    const char* kacStreamerStatusStrings[8] =
+    static const char* kacStreamerStatusStrings[8] =
     {
         "UNKNOWN",
         "",
@@ -57,6 +57,10 @@ namespace BrnWorld
         "UNLOADING",
         "PENDUNLOAD",
     };
+
+    const CgsDev::RGBA PVSDebugComponent::KU_SPHERE_COLOUR_PLAYER_ZONE     = rw::RGBA(255, 0, 0, 255);       // 0x82F30DF0
+    const CgsDev::RGBA PVSDebugComponent::KU_SPHERE_COLOUR_NON_PLAYER_ZONE = rw::RGBA(255, 255, 0, 255);     // 0x82F30DF4
+    const CgsDev::RGBA PVSDebugComponent::KU_PLAYER_POSITION_COLOUR        = rw::RGBA(255, 255, 255, 255);   // 0x82F30DF8
 
     CgsDev::RGBA kauZoneColours[8] =
     {
@@ -257,7 +261,7 @@ namespace BrnWorld
 
                     if (lMin.X() >= 0.0f && lMin.X() <= 1000.0f && lMin.Y() >= 0.0f && lMin.Y() <= 1000.0f)
                     {
-                        CgsCore::SPrintf(lacBuffer, sizeof(lacBuffer), "%d: %s", lpZones[luIndex].GetId(), kacStreamerStatusStrings[leStatus]);
+                        CgsCore::SPrintf(lacBuffer, sizeof(lacBuffer), "%d: %s", static_cast<s32>(lpZones[luIndex].GetId()), kacStreamerStatusStrings[leStatus]);
                         lpRenderer->DrawText(lacBuffer, lMin.X(), lMin.Y(), 15.0f, rw::RGBA(255, 255, 255, 255));
                     }
                 }
@@ -342,7 +346,7 @@ namespace BrnWorld
         lBottomRight.SetX(lScreenCentre.X() + lPlayerBoxHalfDims.X());
         lBottomRight.SetY(lScreenCentre.Y() + lPlayerBoxHalfDims.Y());
 
-        // ARTIST 0x827BFC68 uses the scalar two-corner wrapper; the colour word is 0x82F30DF8.
-        lpRenderer->DrawBox(lTopLeft.X(), lTopLeft.Y(), lBottomRight.X(), lBottomRight.Y(), rw::RGBA(255, 255, 255, 255));
+        // ARTIST 0x827BFC68 uses the scalar two-corner wrapper.
+        lpRenderer->DrawBox(lTopLeft.X(), lTopLeft.Y(), lBottomRight.X(), lBottomRight.Y(), KU_PLAYER_POSITION_COLOUR);
     }
 }

@@ -37,9 +37,6 @@
 // reset-on-track path, and every one of them is an ABSENT function, not a dropped call.
 // DELETE-WHEN the AIDriver/AICar stack lands.
 //
-// ⚠️ THE PERF MONITOR (dword_82F30154 / dword_82F30168) IS NOT STARTED. Its AddMonitor never
-// runs on this build (AIModule::Construct's monitor block is parked), so starting a monitor on
-// handle 0 would time an unnamed row. Same disposition as ResetOnTrackManager::Construct's.
 // =================================================================================================
 
 #include "GameSource/World/AI/BrnAIModule.h"
@@ -54,12 +51,12 @@
 #include "GameShared/GameClasses/System/Timer/CgsTimerStatusInterface.h" // CgsSystem::TimerStatusInterface
 
 #include "GameSource/World/AI/Route/BrnRouteMapModuleIO.h"           // the transient "Route" IO pair
-#include "GameSource/World/AI/BrnAIModule_Routes.h"                   // AIModuleRoutes:: legs (lane A5)
 #include "GameShared/GameClasses/Module/CgsModuleIOHelper.h"           // CgsModule::IOHelper<T>
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"       // the game-event queue (event 113)
 #include "GameSource/GameState/BrnGameEvents.h"                         // RequestGameTrainingEvent (DWARF BrnAIModule.cpp:712 lTraining)
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameShared/GameClasses/Development/CgsStrStream.h"
+#include "GameShared/GameClasses/Module/CgsModuleUtils.h"   // LockBuffersForIO / UnlockBuffersForIO
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"
 #define CGS_ARTIST_FILE_BRNAIMODULE_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/AI/BrnAIModule.cpp"
 
@@ -85,35 +82,8 @@ AICar* AIModule::GetAICar(EGlobalRaceCarIndex leGlobalRaceCarIndex)
 }
 
 // =================================================================================================
-// Update @0x8279B478 -- THE MINIMAL-COMPLETE SLICE. See the file banner for what it does not run.
-//
-// Console order, with the reproduced steps starred:
-//   0x8279B4B0  if (lUpdateSet & 1) return PausedUpdate(..., lUpdateSet)         ⭐ (whole since 2026-09-22)
-//   0x8279B4C4  StartMonitor(dword_82F30154)                                     [PARKED]
-//   0x8279B4D0  assert(lpInputBufferStack)  ...  :611                          ⭐
-//   0x8279B4E4  assert(lpOutputBufferStack) ...  :612                          ⭐
-//   0x8279B4F0  assert(lpInputBuffer)       ...  :613                          ⭐
-//   0x8279B4F4  assert(lpOutputBuffer)      ...  :614                          ⭐
-//   0x8279B4F8  the transient RouteMapModuleIO "Route" input buffer              [PARKED]
-//   0x8279B558  lpInputBuffer->LockForRead(); lpOutputBuffer->LockForWrite()    ⭐
-//   0x8279B57C  if (lpInputBuffer->GetRaceCarAIInterface()->mbPlayerDataSet)    ⭐ THE GATE
-//   0x8279B5A4    dt = simTimer.mfTimeStepMultiplier * simTimer.mfBaseTimeStep   [PARKED with
-//                                                                                its consumers]
-//   0x8279B5C8    the player pose/direction reads                                [PARKED]
-//   0x8279B5F8    mePlayerActiveRaceCarIndex = ai->GetPlayerActiveRaceCarIndex()⭐
-//   0x8279B640    the AI-driver arm that writes mePlayerGlobalRaceCarIndex       [PARKED]
-//   ... fourteen legs ...                                                        [PARKED]
-//   0x8279B838    ProcessRequestInterface(lpInputBuffer, lpOutputBuffer, lUpdateSet)  ⭐
-//   0x8279B844    lfTime = (f32)simTimer.mTime.miSeconds + simTimer.mTime.mfFraction  ⭐
-//   0x8279B87C    UpdateResetOnTrackManager(lpOutputBuffer->GetAIModuleResultInterface(), lfTime) ⭐
-//   ... five more legs ...                                                       [PARKED]
-//   0x8279B9C0  UnlockForRead / UnlockForWrite / StopMonitor / DestroyIOBuffer  ⭐ (locks only)
-//
-// ⚠️ THE TIME ARGUMENT IS AN ABSOLUTE TIME, NOT A DELTA, and the two are three instructions
-// apart in the console. `lwz r10, 0x28(timer) ; lfs f0, 0x2C(timer) ; ... fcfid ; frsp ;
-// fadds f30, f13, f0` -- +0x28/+0x2C are the SIM TimerStatus's mTime.{miSeconds, mfFraction}
-// (the sim block starts at +24, mTime at +16). The manager uses it to age its recent-reset ring
-// against a 3.0 s window, so feeding it the frame delta instead would make that ring never age.
+// Update @0x8279B478. The time UpdateResetOnTrackManager gets is the simulation clock (TimerStatus::mTime,
+// 0x8279B844..0x8279B870), not a frame delta: the manager ages its recent resets with it.
 // =================================================================================================
 void AIModule::Update(CgsModule::IOBufferStack* lpInputBufferStack,
                       CgsModule::IOBufferStack* lpOutputBufferStack,
@@ -123,135 +93,90 @@ void AIModule::Update(CgsModule::IOBufferStack* lpInputBufferStack,
 {
     if ((lUpdateSet & 1) != 0)
     {
-        // 2026-09-16: PausedUpdate IS RECONSTRUCTED NOW (below). The banner that stood here
-        // said a request posted on a paused frame "waits for the next running frame" --
-        // THAT WAS WRONG, and it cost an assert in the owner's session: the management queue
-        // is a PER-FRAME buffer, so an event nobody drains is DESTROYED, not deferred.
-        // 0x8279B49C..0x8279B4B8: r8 (lUpdateSet) reaches PausedUpdate untouched.
         PausedUpdate(lpInputBufferStack, lpOutputBufferStack, lpInputBuffer, lpOutputBuffer, lUpdateSet);
         return;
     }
 
-    CGS_ASSERT_AT(lpInputBufferStack  != 0, "lpInputBufferStack != NULL", CGS_ARTIST_FILE_BRNAIMODULE_CPP, 611);    // X360 :611
-    CGS_ASSERT_AT(lpOutputBufferStack != 0, "lpOutputBufferStack != NULL", CGS_ARTIST_FILE_BRNAIMODULE_CPP, 612);   // X360 :612
-    CGS_ASSERT_AT(lpInputBuffer       != 0, "lpInputBuffer != NULL", CGS_ARTIST_FILE_BRNAIMODULE_CPP, 613);         // X360 :613
-    CGS_ASSERT_AT(lpOutputBuffer      != 0, "lpOutputBuffer != NULL", CGS_ARTIST_FILE_BRNAIMODULE_CPP, 614);        // X360 :614
+    CgsDev::PerfMonCpu::StartMonitor(miUpdatePM);
 
-    (void)lpInputBufferStack;    // used only by the parked "Route" IO-buffer pair
-    (void)lpOutputBufferStack;
+    Vector3 lPlayerPosition;     // :603
+    Vector3 lPlayerDirection;    // :604
+    f32     lfSimTimeStep;       // :605
+    bool    lbBuzzByOccurred;    // :606
 
-    if (lpInputBuffer == 0 || lpOutputBuffer == 0)
-    {
-        return;
-    }
+    CGS_ASSERT_AT(lpInputBufferStack  != 0, "lpInputBufferStack != NULL", CGS_ARTIST_FILE_BRNAIMODULE_CPP, 611);
+    CGS_ASSERT_AT(lpOutputBufferStack != 0, "lpOutputBufferStack != NULL", CGS_ARTIST_FILE_BRNAIMODULE_CPP, 612);
+    CGS_ASSERT_AT(lpInputBuffer       != 0, "lpInputBuffer != NULL", CGS_ARTIST_FILE_BRNAIMODULE_CPP, 613);
+    CGS_ASSERT_AT(lpOutputBuffer      != 0, "lpOutputBuffer != NULL", CGS_ARTIST_FILE_BRNAIMODULE_CPP, 614);
+
+    CgsModule::IOHelper<RouteMapModuleIO::InputBuffer> lpRouteInputBuffer(lpInputBufferStack, "Route");   // :616
 
     lpInputBuffer->LockForRead();
     lpOutputBuffer->LockForWrite();
 
-    const AIModuleIO::RaceCarAIInterface* lpRaceCarAI = lpInputBuffer->GetRaceCarAIInterface();
-
-    if (lpRaceCarAI != 0 && lpRaceCarAI->mbPlayerDataSet)
+    bool lbIsPlayerActive = lpInputBuffer->GetRaceCarAIInterface()->mbPlayerDataSet;                      // :622
+    if (lbIsPlayerActive == true)
     {
-        mePlayerActiveRaceCarIndex = lpRaceCarAI->GetPlayerActiveRaceCarIndex();
+        lfSimTimeStep = lpInputBuffer->GetTimerInterface()->GetSimTimerStatus()->GetCurrentTimeStep();
+        lPlayerPosition = lpInputBuffer->GetRaceCarAIInterface()->GetPlayerCarPosition();
+        lPlayerDirection = lpInputBuffer->GetRaceCarAIInterface()->GetPlayerCarDirection();
 
-        // ================================================================================
-        // ⭐ 2026-09-03 (aiwave): THE FULL CONSOLE SPINE, rows 7..37 of scratch/aiwave/A1_update_spine.md
-        // (AIModule::Update @0x8279B478). The reset pump (rows 29..31) keeps its place in the order.
-        // The transient "Route" IO buffer pair: IOHelper<InputBuffer> is created on the INPUT stack
-        // before the body (row 4, @0x8279B4F8) and destroyed at the tail (row 40); the OUTPUT one
-        // spans rows 19..27. Both are hoisted here, inside the mbPlayerDataSet gate, which is the
-        // only observable difference (an empty create/destroy pair on the frames the gate is shut).
-        // ================================================================================
-        const CgsSystem::TimerStatusInterface* lpTimers = lpInputBuffer->GetTimerInterface();
-        f32 lfSimTimeStep = 0.0f;                                                                   // row 7
-        if (lpTimers != 0)
+        mePlayerActiveRaceCarIndex = lpInputBuffer->GetRaceCarAIInterface()->GetPlayerActiveRaceCarIndex();
+        if (GetPlayerDriver() != 0 && GetPlayerDriver()->IsActive())
         {
-            const CgsSystem::TimerStatus* lpSim = lpTimers->GetSimTimerStatus();
-            lfSimTimeStep = lpSim->GetTimeStepMultiplier() * lpSim->GetBaseTimeStep();
+            mePlayerGlobalRaceCarIndex = GetPlayerDriver()->GetGlobalRaceCarIndex();
         }
-        const Vector3 lPlayerPosition = lpRaceCarAI->GetPlayerCarPosition();            // row 8 (v127)
-        (void)lpRaceCarAI->GetPlayerCarDirection();                                       // row 9 (dead)
 
-        // row 11: mePlayerGlobalRaceCarIndex from the player's active driver (0x8279B640..0x8279B6A0)
+        // The race clock (0x8279B678..0x8279B6C0).
+        mRaceBalancingManager.Update(GetPlayerCar(), lfSimTimeStep);
+
+        CgsModule::LockBuffersForIO(lpRouteInputBuffer);
+        HandleGameActions(lpInputBuffer, lpOutputBuffer, lpRouteInputBuffer);
+        CgsModule::UnlockBuffersForIO(lpRouteInputBuffer);
+
+        HandleManagementEvents(lpInputBuffer);
+        StoreDrivenCarData(lpInputBuffer);
+        SortTrafficIntoAICars(lpInputBuffer);
+
         {
-            AIDriver* lpPlayerDriver = GetAIDriver(mePlayerActiveRaceCarIndex);
-            if (lpPlayerDriver != 0 && lpPlayerDriver->IsActive())
-            {
-                mePlayerGlobalRaceCarIndex = (lpPlayerDriver->GetCar() != 0)
-                    ? static_cast<EGlobalRaceCarIndex>(lpPlayerDriver->GetCar()->GetRaceCarIndex())
-                    : E_GLOBAL_RACE_CAR_INDEX_INVALID;
-            }
+            CgsModule::IOHelper<RouteMapModuleIO::OutputBuffer> lpRouteOutputBuffer(lpOutputBufferStack, "Route");   // :657
+
+            CgsModule::LockBuffersForIO(lpRouteInputBuffer);
+            lpRouteInputBuffer->GetRaceRouteRequestQueue()->Append(*lpInputBuffer->GetRaceRouteRequestQueue());
+            UpdateCars(lfSimTimeStep, lpRouteInputBuffer, lpOutputBuffer);
+            mRouteRequestManager.Update(maAICars, GetPlayerCar(), GetAISectionsData(), lpRouteInputBuffer, &mBuzzBy);
+            CgsModule::UnlockBuffersForIO(lpRouteInputBuffer);
+
+            mRouteMapModule.Update(lpInputBufferStack, lpOutputBufferStack, lpRouteInputBuffer, lpRouteOutputBuffer);
+
+            lpRouteOutputBuffer->LockForRead();
+            UpdateCarRoutes(lpOutputBuffer, lpRouteOutputBuffer);
+            lpOutputBuffer->GetRouteMapResponseQueue()->Append(*static_cast<const RouteMapModuleIO::OutputBuffer*>(lpRouteOutputBuffer)->GetRouteResponseQueue());
+            lpRouteOutputBuffer->UnlockForRead();
         }
-        // row 12, 0x8279B66C..0x8279B674: `lwz r4, +0x3E9FC ; bl GetAICar` -- unconditional. The
-        // host's `== INVALID ? 0` mapping that stood here is gone (FX-NANPOL, 2026-09-24): the index
-        // is never INVALID (row 11 stores -1 only for an active driver without a car, and SetAICar
-        // raises mbIsActive and binds the car together), so it only ever fed a dead null guard.
-        AICar* lpPlayerCar = GetAICar(mePlayerGlobalRaceCarIndex);        // row 12
-        // row 12's tail, 0x8279B678..0x8279B6C0: RaceBalancingManager::Update inlined off
-        // `addis r11,r31,4 ; addi -0x2630` == &mRaceBalancingManager -- THE RACE CLOCK. It was
-        // misfiled as an AIDebugComponent accumulator (+270912 == 0x3D9D0 + 0x4870 == mfRaceTime)
-        // and dropped until 2026-09-22 (crash parity G05-D4).
-        mRaceBalancingManager.Update(lpPlayerCar, lfSimTimeStep);
 
+        UpdateDrivers(lpInputBuffer, lpOutputBuffer, lPlayerPosition, lfSimTimeStep);
+        ProcessRequestInterface(lpInputBuffer, lpOutputBuffer, lUpdateSet);
+        UpdateResetOnTrackManager(lpOutputBuffer->GetAIModuleResultInterface(),
+                                  lpInputBuffer->GetTimerInterface()->GetSimTimerStatus()->GetTime().GetFloatVal());
+
+        ProcessAIVehicleInputs(lpOutputBuffer);
+        ProcessOutOfRangeVehicles(lpOutputBuffer);
+        ProcessInRangeVehicles(lpOutputBuffer);
+        ExportCarData(lpOutputBuffer);
+
+        mBuzzBy.Update(lfSimTimeStep, GetPlayerCar(), mpClosestCar, &lbBuzzByOccurred);
+        if (lbBuzzByOccurred)
         {
-            CgsModule::IOHelper<RouteMapModuleIO::InputBuffer> lpRouteInputBuffer(lpInputBufferStack, "Route");   // row 4
-
-            lpRouteInputBuffer->LockForWrite();                                                    // row 13
-            HandleGameActions(lpInputBuffer, lpOutputBuffer, lpRouteInputBuffer);                  // row 14
-            lpRouteInputBuffer->UnlockForWrite();                                                  // row 15
-            HandleManagementEvents(lpInputBuffer);                                        // row 16
-            StoreDrivenCarData(lpInputBuffer);                                            // row 17
-            SortTrafficIntoAICars(lpInputBuffer);                                         // row 18
-
-            {
-                CgsModule::IOHelper<RouteMapModuleIO::OutputBuffer> lpRouteOutputBuffer(lpOutputBufferStack, "Route");   // row 19
-
-                lpRouteInputBuffer->LockForWrite();                                                // row 20
-                AIModuleRoutes::AppendRaceRouteRequests(lpRouteInputBuffer, lpInputBuffer);
-                UpdateCars(lfSimTimeStep, lpRouteInputBuffer, lpOutputBuffer);                              // row 21
-                mRouteRequestManager.Update(maAICars, lpPlayerCar, GetAISectionsData(),   // row 22
-                                            lpRouteInputBuffer, &mBuzzBy);
-                lpRouteInputBuffer->UnlockForWrite();                                              // row 23
-
-                mRouteMapModule.Update(lpInputBufferStack, lpOutputBufferStack, lpRouteInputBuffer, lpRouteOutputBuffer);   // row 24
-
-                lpRouteOutputBuffer->LockForRead();                                                // row 25 (0x8279B7D4)
-                UpdateCarRoutes(lpOutputBuffer, lpRouteOutputBuffer);                              // row 26 (0x8279B7E4)
-                AIModuleRoutes::AppendRouteResponses(lpOutputBuffer, lpRouteOutputBuffer);         // row 27 (0x8279B7E8..0x8279B800)
-                lpRouteOutputBuffer->UnlockForRead();                                              //        (0x8279B808)
-            }
-
-            UpdateDrivers(lpInputBuffer, lpOutputBuffer, lPlayerPosition, lfSimTimeStep);       // row 28
-
-            ProcessRequestInterface(lpInputBuffer, lpOutputBuffer, lUpdateSet);           // row 29
-            if (lpTimers != 0)                                                            // rows 30..31
-            {
-                const CgsSystem::Time lSimTime = lpTimers->GetSimTimerStatus()->GetTime();
-                const f32 lfTime = static_cast<f32>(lSimTime.GetSeconds()) + lSimTime.GetFraction();
-                UpdateResetOnTrackManager(
-                    lpOutputBuffer->GetAIModuleResultInterface(),
-                    lfTime);
-            }
-
-            ProcessAIVehicleInputs(lpOutputBuffer);                                       // row 32
-            ProcessOutOfRangeVehicles(lpOutputBuffer);                                    // row 33
-            ProcessInRangeVehicles(lpOutputBuffer);                                       // row 34
-            ExportCarData(lpOutputBuffer);                                                // row 35
-
-            bool lbBuzzByOccurred = false;                                                   // row 36
-            mBuzzBy.Update(lfSimTimeStep, lpPlayerCar, mpClosestCar, &lbBuzzByOccurred);
-            if (lbBuzzByOccurred)                                                            // row 37: event 113, payload 16
-            {
-                BrnGameState::GameStateModuleIO::RequestGameTrainingEvent lTraining;
-                lTraining.meTrainingType = 16;
-                lpOutputBuffer->GetGameEventQueue()
-                    ->AddEvent(&lTraining, 113, sizeof(lTraining));
-            }
-        }   // ~IOHelper<InputBuffer> -- row 40
+            BrnGameState::GameStateModuleIO::RequestGameTrainingEvent lTraining;   // :712
+            lTraining.meTrainingType = 16;
+            lpOutputBuffer->GetGameEventQueue()->AddGameEvent(lTraining);
+        }
     }
 
     lpInputBuffer->UnlockForRead();
     lpOutputBuffer->UnlockForWrite();
+    CgsDev::PerfMonCpu::StopMonitor(miUpdatePM);
 }
 
 // ================================================================================
@@ -316,23 +241,23 @@ void AIModule::PausedUpdate( CgsModule::IOBufferStack* lpInputBufferStack,
     lpInputBuffer->LockForRead();                                    // 0x8279A2F0
     lpOutputBuffer->LockForWrite();                                  // 0x8279A2F8
 
-    lpRouteInputBuffer->LockForWrite();                                       // 0x8279A334
+    CgsModule::LockBuffersForIO(lpRouteInputBuffer);
     HandleGameActions(lpInputBuffer, lpOutputBuffer, lpRouteInputBuffer);     // 0x8279A348
-    lpRouteInputBuffer->UnlockForWrite();                                     // 0x8279A370
+    CgsModule::UnlockBuffersForIO(lpRouteInputBuffer);
 
     HandleManagementEvents(lpInputBuffer);                           // 0x8279A37C
 
     {
         CgsModule::IOHelper<RouteMapModuleIO::OutputBuffer> lpRouteOutputBuffer(lpOutputBufferStack, "Route");   // 0x8279A390
 
-        lpRouteInputBuffer->LockForWrite();                                               // 0x8279A3DC
-        AIModuleRoutes::AppendRaceRouteRequests(lpRouteInputBuffer, lpInputBuffer);      // 0x8279A3FC
-        lpRouteInputBuffer->UnlockForWrite();                                             // 0x8279A424
+        CgsModule::LockBuffersForIO(lpRouteInputBuffer);
+        lpRouteInputBuffer->GetRaceRouteRequestQueue()->Append(*lpInputBuffer->GetRaceRouteRequestQueue());      // 0x8279A3FC
+        CgsModule::UnlockBuffersForIO(lpRouteInputBuffer);
 
         mRouteMapModule.Update(lpInputBufferStack, lpOutputBufferStack, lpRouteInputBuffer, lpRouteOutputBuffer);   // 0x8279A450
 
         lpRouteOutputBuffer->LockForRead();                                               // 0x8279A458
-        AIModuleRoutes::AppendRouteResponses(lpOutputBuffer, lpRouteOutputBuffer);        // 0x8279A474
+        lpOutputBuffer->GetRouteMapResponseQueue()->Append(*static_cast<const RouteMapModuleIO::OutputBuffer*>(lpRouteOutputBuffer)->GetRouteResponseQueue());        // 0x8279A474
         lpRouteOutputBuffer->UnlockForRead();                                             // 0x8279A47C
     }   // ~lpRouteOutputBuffer -- 0x8279A488
 
@@ -367,40 +292,39 @@ void AIModule::ProcessRequestInterface(const AIModuleIO::InputBuffer* lpInputBuf
     {
         mResetOnTrackManager.PushResetOnTrackRequest(&lpResetOnTrackRequestQueue->GetEvent(liEvent));
     }
-    // ---- the STUCK-DRIVER sweep, 0x8278A86C..0x8278A92C (landed 2026-09-04, lane R4's recovery) --------
-    // The park that stood here said GetAIDriver / IsStuck / the driver objects "do not exist in this
-    // tree"; all three do now. Per active slot: driver->mbIsActive && IsStuck() && !(updateSet & 1) &&
-    // car && !car->mbIsPlayer && mbEnableDrivingInput -> a synthetic STANDARD reset request
-    // (speed = race style ? flt_8300D9A4 : flt_8300DC60, distance = race style ? flt_820C488C : 0)
-    // pushed on the manager, then the driver's stuck timer is zeroed. The two .bss speeds are
-    // BrnAIModule_Constants.h's; flt_820C488C = 5.0.
-    if ((lUpdateSet & 1) == 0 && mbEnableDrivingInput)
+
+    // The stuck-driver sweep, 0x8278A814..0x8278A958: a standard reset request for every active AI car that is stuck while the simulation runs
+    // and AI cars take their driving input.
+    for (EActiveRaceCarIndex leDriverActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;          // :2066
+         leDriverActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
+         leDriverActiveRaceCarIndex++)
     {
-        const f32 KF_STUCK_RESET_DISTANCE_RACE = 5.0f;                // flt_820C488C
-        for (s32 liSlot = 0; liSlot < KI_MAX_ACTIVE_RACE_CARS; ++liSlot)
+        if (GetAIDriver(leDriverActiveRaceCarIndex)->IsActive() && GetAIDriver(leDriverActiveRaceCarIndex)->IsStuck())
         {
-            AIDriver* lpDriver = GetAIDriver(static_cast<EActiveRaceCarIndex>(liSlot));
-            if (lpDriver == 0 || !lpDriver->IsActive() || !lpDriver->IsStuck())
+            bool lbSimPaused = (lUpdateSet & 1) != 0;                                         // :2085
+
+            if (!lbSimPaused && !GetAIDriver(leDriverActiveRaceCarIndex)->GetCar()->IsPlayerCar() && mbEnableDrivingInput)
             {
-                continue;
+                AIModuleIO::ResetOnTrackRequest lRequest;                                     // :2092
+                const AICar* lpAICar = GetAIDriver(leDriverActiveRaceCarIndex)->GetCar();     // :2093
+                if (lpAICar != 0)
+                {
+                    if (lpAICar->IsInAggressiveGameMode())
+                    {
+                        lRequest.Construct(static_cast<EGlobalRaceCarIndex>(lpAICar->GetRaceCarIndex()), KF_AI_RESET_ON_TRACK_SPEED,
+                                           5.0f /* 0x820C488C */, E_RESET_TYPE_STANDARD);
+                    }
+                    else
+                    {
+                        lRequest.Construct(static_cast<EGlobalRaceCarIndex>(lpAICar->GetRaceCarIndex()), KF_AI_STUCK_RESET_ON_TRACK_SPEED,
+                                           0.0f, E_RESET_TYPE_STANDARD);
+                    }
+                    mResetOnTrackManager.PushResetOnTrackRequest(&lRequest);
+                    GetAIDriver(leDriverActiveRaceCarIndex)->ResetStuckTime();
+                }
             }
-            AICar* lpCar = lpDriver->GetCar();
-            if (lpCar == 0 || lpCar->IsPlayerCar())
-            {
-                continue;
-            }
-            const bool lbRace = (lpCar->GetRouteFindingStyle() == E_ROUTE_FINDING_RACE
-                                 || static_cast<s32>(lpCar->GetRouteFindingStyle()) == 6);
-            AIModuleIO::ResetOnTrackRequest lRequest;
-            lRequest.Construct(static_cast<EGlobalRaceCarIndex>(lpCar->GetRaceCarIndex()),
-                               lbRace ? KF_AI_RESET_ON_TRACK_SPEED : KF_AI_STUCK_RESET_ON_TRACK_SPEED,
-                               lbRace ? KF_STUCK_RESET_DISTANCE_RACE : 0.0f,
-                               E_RESET_TYPE_STANDARD);
-            mResetOnTrackManager.PushResetOnTrackRequest(&lRequest);
-            lpDriver->ResetStuckTime();
         }
     }
-
 }
 
 // ARTIST 8279ABB0: process resets, refresh aggression state for in-range

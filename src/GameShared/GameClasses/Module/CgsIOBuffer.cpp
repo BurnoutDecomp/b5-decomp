@@ -14,13 +14,6 @@
 // LockForWrite/UnlockForWrite/LockForRead/UnlockForRead (CgsIOBuffer.h:217-219 et al).
 namespace CgsModule
 {
-    // @ CgsIOBuffer.h:65
-    void IOBuffer::Destruct()
-    {
-        IO_ASSERT(!IsBufferLocked(), "!IsBufferLocked()", 157);
-        mxStatusFlags.Clear();
-    }
-
     // @ 0x82204A18 - take the exclusive write lock (must be constructed + not read/write locked).
     void IOBuffer::LockForWrite()
     {

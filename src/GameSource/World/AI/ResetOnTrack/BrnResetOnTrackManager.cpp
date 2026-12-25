@@ -37,40 +37,6 @@ namespace BrnAI
 
 namespace
 {
-        XMVECTOR WidthDot(XMVECTOR value)
-        {
-            XMVECTOR square = __vmulfp(value, value);
-            return __vaddfp(__vspltw(square, 0), __vspltw(square, 1));
-        }
-
-        XMVECTOR WidthReciprocalRoot(XMVECTOR value)
-        {
-            const XMVECTOR one = XMVectorReplicate(1.0f);
-            const XMVECTOR half = XMVectorReplicate(0.5f);
-            XMVECTOR estimate = __vrsqrtefp(value);
-            for (s32 i = 0; i < 2; ++i)
-            {
-                XMVECTOR square = __vmulfp(estimate, estimate);
-                XMVECTOR scaled = __vmulfp(estimate, half);
-                estimate = __vmaddfp(scaled, __vnmsubfp(value, square, one), estimate);
-            }
-            return estimate;
-        }
-
-        f32 WidthLength(XMVECTOR edge)
-        {
-            XMVECTOR dot = WidthDot(edge);
-            XMVECTOR zero = XMVectorZero();
-            return __vsel(__vmulfp(dot, WidthReciprocalRoot(dot)), zero, __vcmpeqfp(zero, dot)).x;
-        }
-
-        f32 WidthDirectionDot(XMVECTOR direction, XMVECTOR edge)
-        {
-            XMVECTOR normal = __vmulfp(edge, WidthReciprocalRoot(WidthDot(edge)));
-            XMVECTOR product = __vmulfp(direction, normal);
-            return __vaddfp(__vspltw(product, 0), __vspltw(product, 1)).x;
-        }
-
 }
     // File-scope static perf-mon handles (DWARF BrnResetOnTrackManager.h:349-351;
     // X360 dword_82F3026C / dword_82F30274 / dword_82F30270).
@@ -582,107 +548,74 @@ namespace
     // The original "ROT, Initial coordinates" monitor brackets the reset-type strategy
     // dispatch. Its registration and handle assignment are restored in Construct above.
     // ---------------------------------------------------------------------------------------------
-    bool ResetOnTrackManager::ComputeResetOnTrack(ResetData* lpOutCoords,
+    bool ResetOnTrackManager::ComputeResetOnTrack(ResetData* lpResetData,
                                                   const AIModuleIO::ResetOnTrackRequest* lpRequest)
     {
-        CGS_ASSERT_AT(lpRequest != 0, "lpRequest != NULL", CGS_ARTIST_UNITY_BRNRESETONTRACKMANAGER_CPP_FILE, 383);   // BrnResetOnTrackManager.cpp:383
-        if (lpRequest == 0)
-        {
-            return false;
-        }
-
-        bool lbFoundCoordinates = false;
-
         CgsDev::PerfMonCpu::StartMonitor(miInitialCoordinatesPM);
+
+        CGS_ASSERT_AT(lpRequest != 0, "lpRequest != NULL", CGS_ARTIST_UNITY_BRNRESETONTRACKMANAGER_CPP_FILE, 383);
+
+        bool lbSuccess = false;   // :385
+
         switch (lpRequest->GetResetType())
         {
             case E_RESET_TYPE_STANDARD:
+                lbSuccess = ComputeInitialCoordinatesStandard(lpResetData, lpRequest->GetGlobalRaceCarIndex());
+                break;
+
+            case E_RESET_TYPE_FROM_TURNINGS_ROAD_RAGE:
+                lbSuccess = ResetAheadFromSideTurnings(lpResetData);
+                break;
+
+            case E_RESET_TYPE_AHEAD_PLAYER_ON_COMING:
+                lbSuccess = ResetFixedDistanceAheadOfPlayer(lpResetData, lpRequest->GetResetDistance());
+                break;
+
+            case E_RESET_TYPE_BEHIND_PLAYER_ROAD_RAGE:
             {
-                lbFoundCoordinates =
-                    ComputeInitialCoordinatesStandard(lpOutCoords,
-                                                      lpRequest->GetGlobalRaceCarIndex());
+                f32 lfResetDistance = lpRequest->GetResetDistance();   // :409
+                if (PlayerIsLookingBackwards())
+                {
+                    lbSuccess = ResetAheadFromSideTurnings(lpResetData);
+                }
+                else
+                {
+                    lbSuccess = ResetFixedDistanceBehindPlayer(lpResetData, lfResetDistance);
+                }
                 break;
             }
 
             case E_RESET_TYPE_BEHIND_PLAYER:
-            {
-                lbFoundCoordinates =
-                    ResetFixedDistanceBehindPlayer(lpOutCoords, lpRequest->GetResetDistance());
+                lbSuccess = ResetFixedDistanceBehindPlayer(lpResetData, lpRequest->GetResetDistance());
                 break;
-            }
 
-            case E_RESET_TYPE_BEHIND_PLAYER_ROAD_RAGE:
-            {
-                // The console latches the distance into f31 BEFORE the branch (0x82797E5C), so the
-                // `looking backwards` arm still consumes it -- kept as one expression here.
-                if (PlayerIsLookingBackwards())
-                {
-                    lbFoundCoordinates = ResetAheadFromSideTurnings(lpOutCoords);
-                }
-                else
-                {
-                    lbFoundCoordinates =
-                        ResetFixedDistanceBehindPlayer(lpOutCoords, lpRequest->GetResetDistance());
-                }
-                break;
-            }
-
-            case E_RESET_TYPE_AHEAD_PLAYER_ON_COMING:
-            {
-                lbFoundCoordinates =
-                    ResetFixedDistanceAheadOfPlayer(lpOutCoords, lpRequest->GetResetDistance());
-                break;
-            }
-
-            case E_RESET_TYPE_FROM_TURNINGS_ROAD_RAGE:
-            {
-                lbFoundCoordinates = ResetAheadFromSideTurnings(lpOutCoords);
-                break;
-            }
-
+            // The third argument is the requesting car's index (0x82797EB0), which gives each rival its side of the starting grid.
             case E_RESET_TYPE_BEHIND_PLAYER_RACE_START:
-            {
-                // ⭐ The THIRD argument is the REQUESTING car's global index (X360 0x82797EB0
-                // `lwz r6, 0(r25)`), not the player's -- it is what gives each rival its own side
-                // of the starting grid. r5 is unset at the call site because f1 burns it.
-                lbFoundCoordinates =
-                    ResetFixedDistanceBehindPlayerAtStartOfRace(lpOutCoords,
-                                                                lpRequest->GetResetDistance(),
-                                                                lpRequest->GetGlobalRaceCarIndex());
+                lbSuccess = ResetFixedDistanceBehindPlayerAtStartOfRace(lpResetData, lpRequest->GetResetDistance(),
+                                                                        lpRequest->GetGlobalRaceCarIndex());
                 break;
-            }
 
             case E_RESET_TYPE_AWAY_FROM_PLAYER:
-            {
-                lbFoundCoordinates = ResetAwayFromPlayer(lpOutCoords);
+                lbSuccess = ResetAwayFromPlayer(lpResetData);
                 break;
-            }
 
             default:
-            {
-                CGS_FAIL("Bad reset type used !\n");   // :443
-                lbFoundCoordinates = false;
+                CGS_FAIL_STREAM_AT("Bad reset type used !\n", CGS_ARTIST_UNITY_BRNRESETONTRACKMANAGER_CPP_FILE, 443);
                 break;
-            }
         }
 
         CgsDev::PerfMonCpu::StopMonitor(miInitialCoordinatesPM);
 
-        if (!lbFoundCoordinates)
+        if (!lbSuccess)
         {
             return false;
         }
 
-        if (lpRequest->GetResetType() == E_RESET_TYPE_FROM_TURNINGS_ROAD_RAGE)
+        if (lpRequest->GetResetType() != E_RESET_TYPE_FROM_TURNINGS_ROAD_RAGE)
         {
-            return true;
+            return AvoidObstacles(lpRequest, lpResetData);
         }
-
-        // ⭐ 2026-09-03 (aiwave A11): AvoidObstacles @0x827941E0 is REAL now
-        // (BrnResetOnTrackManager_AvoidObstacles.cpp). It is not a tidy-up: it carries the
-        // console's own "is the AI even modelling this car" gate, so its answer IS
-        // ComputeResetOnTrack's answer for six of the seven reset types.
-        return AvoidObstacles(lpRequest, lpOutCoords);
+        return true;
     }
 
     // ARTIST 82783DD8: project the last good position onto the stored recovery
@@ -741,20 +674,22 @@ namespace
     // ARTIST 82768908: projection onto a finite 3D portal segment.
     Vector3 ResetOnTrackManager::ComputeNearestPositionInSegment(Vector3 lPosition, Vector3 lStart, Vector3 lEnd)
     {
-        using namespace rw::math::vpu;
-        // tolerance 2^-16 = flt_820C3B40 (0x37800000), splatted at 0x82768944..60
-        CGS_ASSERT_AT(!IsSimilar(lStart, lEnd, rw::math::vpu::VecFloat(1.5258789e-5f)), "!RwMath::IsSimilar( lLineStart, lLineEnd )", CGS_ARTIST_UNITY_BRNRESETONTRACKMANAGER_CPP_FILE, 666);
-        const ::Vector3 segment = lEnd - lStart;
-        const ::Vector3 direction = Normalize(segment);
-        const f32 distance = Dot(direction, lPosition - lStart);
-        // NaN polarity (FX-AINAN2): `fcmpu distance, 0.0 ; ble -> return lStart` @0x82768A08/
-        // 0x82768A0C is TAKEN on an unordered compare, so a NaN distance (a NaN position, or the
-        // vrsqrtefp of a zero segment) answers the segment START; `distance <= 0` let it through
-        // to `lStart + direction * NaN`. The end test (`vcmpgefp.` all-true @0x82768A3C) is false
-        // for a NaN on both spellings.
-        if (!(distance > 0.0f)) return lStart;
-        if (distance * distance >= MagnitudeSquared(segment)) return lEnd;
-        return lStart + direction * distance;
+        CGS_ASSERT_AT(!rw::math::vpu::IsSimilar(lStart, lEnd, rw::math::vpu::VecFloat(rw::math::fpu::SMALL_FLOAT)), "!RwMath::IsSimilar( lLineStart, lLineEnd )", CGS_ARTIST_UNITY_BRNRESETONTRACKMANAGER_CPP_FILE, 666);
+
+        Vector3 lLineDirection = rw::math::vpu::Normalize(lEnd - lStart);                 // :668
+        Vector3 lStartPositionVector = lPosition - lStart;                                // :669
+        f32 lfDistance = rw::math::vpu::Dot(lLineDirection, lStartPositionVector);        // :670
+
+        // An unordered compare answers the segment's start (0x82768A08 fcmpu ; ble).
+        if (!(lfDistance > 0.0f))
+        {
+            return lStart;
+        }
+        if (lfDistance * lfDistance >= rw::math::vpu::MagnitudeSquared(lEnd - lStart))
+        {
+            return lEnd;
+        }
+        return lStart + lLineDirection * lfDistance;
     }
 
     bool ResetOnTrackManager::UpdateResetOnTrackSectionUsingRoute(AICar* lpAICar)
@@ -857,29 +792,23 @@ namespace
     // ARTIST 82778250: the packed XZ corners form four oriented edges.
     f32 ResetOnTrackManager::ComputeAISectionWidth(const AISection* lpSection, Vector2 lDirection)
     {
-        const AISection::Vector2* corners = lpSection->mpaCorners;
-        const Vector2 c0(corners[0].x, corners[0].y);
-        const Vector2 c1(corners[1].x, corners[1].y);
-        const Vector2 c2(corners[2].x, corners[2].y);
-        const Vector2 c3(corners[3].x, corners[3].y);
-        XMVECTOR v0 = __lvx(&c0, 0), v1 = __lvx(&c1, 0);
-        XMVECTOR v2 = __lvx(&c2, 0), v3 = __lvx(&c3, 0);
-        XMVECTOR a = __vsubfp(v1, v0), b = __vsubfp(v2, v1);
-        XMVECTOR direction = lDirection.mV;
-        f32 da = std::fabs(WidthDirectionDot(direction, a));
-        f32 db = std::fabs(WidthDirectionDot(direction, b));
-        f32 first, second;
-        if (da > db)
+        const Vector2 lLine0 = lpSection->GetCorner(1) - lpSection->GetCorner(0);   // :2565
+        const Vector2 lLine1 = lpSection->GetCorner(2) - lpSection->GetCorner(1);   // :2566
+        const Vector2 lLine2 = lpSection->GetCorner(3) - lpSection->GetCorner(2);   // :2567
+        const Vector2 lLine3 = lpSection->GetCorner(0) - lpSection->GetCorner(3);   // :2568
+
+        const f32 lLine0Magnitude = rw::math::vpu::Magnitude(lLine0);               // :2570
+        const f32 lLine1Magnitude = rw::math::vpu::Magnitude(lLine1);               // :2571
+
+        const f32 lCos0 = rw::math::vpu::Dot(lDirection, rw::math::vpu::Normalize(lLine0));   // :2573
+        const f32 lCos1 = rw::math::vpu::Dot(lDirection, rw::math::vpu::Normalize(lLine1));   // :2574
+
+        // The two sides across the direction of travel.
+        if (rw::math::vpu::Abs(lCos0) > rw::math::vpu::Abs(lCos1))
         {
-            first = WidthLength(b);
-            second = WidthLength(__vsubfp(v0, v3));
+            return (lLine1Magnitude + rw::math::vpu::Magnitude(lLine3)) * 0.5f;
         }
-        else
-        {
-            first = WidthLength(a);
-            second = WidthLength(__vsubfp(v3, v2));
-        }
-        return (first + second) * 0.5f;
+        return (lLine0Magnitude + rw::math::vpu::Magnitude(lLine2)) * 0.5f;
     }
 
 }

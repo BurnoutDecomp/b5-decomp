@@ -118,6 +118,12 @@ struct AISection
     s32 GetHNGLineCount() const { return muNumNoGoLines; }
     u8  GetPortalCount() const { return mu8NumPortals; }     // DWARF AISectionsData.h dump line 251
 
+    // DWARF AISectionsData.h:308 (body :1094), header-inline without an assert: ResetOnTrackManager::ComputeAISectionWidth 0x82778250 expands it.
+    ::Vector2 GetCorner(s32 liCornerIndex) const
+    {
+        return ::Vector2(mpaCorners[liCornerIndex].x, mpaCorners[liCornerIndex].y);
+    }
+
     // DWARF AISectionsData.h:311 / :314 (bodies :1109/:1110 and :1125/:1126), header-inline: ARTIST inlines both in
     // AIDebugComponent::DrawAISectionEdge (0x8277F48C..0x8277F508). The packed corner's second word is the ground Z.
     f32 GetCornerX(s32 liCornerIndex) const

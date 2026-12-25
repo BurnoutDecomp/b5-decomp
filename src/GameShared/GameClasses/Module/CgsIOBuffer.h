@@ -2,6 +2,15 @@
 
 #include "types.hpp"
 #include "GameShared/GameClasses/Containers/CgsFlagSet.h"
+#include "GameShared/GameClasses/Core/CgsAssert.h"
+
+// The spelling of this header in Destruct's assert: the world unit reads the absolute path (0x82010F90, UpdateInputBuffer::Destruct
+// 0x827C4868), the director unit the relative one (the out-of-line copy 0x82216E60).
+#ifdef CGS_IO_BUFFER_MATCH_RELATIVE_ASSERTS
+#define CGS_ARTIST_CGSIOBUFFER_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Module/CgsIOBuffer.h"
+#else
+#define CGS_ARTIST_CGSIOBUFFER_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\module\\CgsIOBuffer.h"
+#endif
 
 // CgsModule::IOBuffer - the base for the per-frame IO payload buffers modules exchange. It
 // guards access with a status flag set: a buffer must be Construct()ed before use, and a
@@ -32,7 +41,12 @@ namespace CgsModule
             mxStatusFlags.Clear();
             mxStatusFlags.SetBit(eStatusConstructed);
         }
-        void Destruct();
+        // CgsIOBuffer.h:65; ARTIST expands it in BrnWorldIO::UpdateInputBuffer::Destruct 0x827C4868 and calls the copy 0x82216E60 elsewhere.
+        void Destruct()
+        {
+            CGS_ASSERT_AT(!IsBufferLocked(), "!IsBufferLocked()", CGS_ARTIST_CGSIOBUFFER_H_FILE, 157);
+            mxStatusFlags.Clear();
+        }
         void LockForWrite();
         void UnlockForWrite();
         void LockForRead() const;

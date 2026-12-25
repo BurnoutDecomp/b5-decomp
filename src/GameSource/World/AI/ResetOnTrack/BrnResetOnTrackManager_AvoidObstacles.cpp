@@ -262,33 +262,26 @@ bool ResetOnTrackManager::TestCarHNG(const AISection* lpAISection,
 bool ResetOnTrackManager::TestSectionHNG(const AISection* lpAISection,
                                           Vector2 lStartPos, Vector2 lEndPos)
 {
-    CGS_ASSERT_AT(lpAISection != 0, "lpAISection != NULL", CGS_ARTIST_FILE_BRNRESETONTRACKMANAGER_CPP, 2254);   // :2254
     CgsDev::PerfMonCpu::StartMonitor(muTestLineHNGPM);
-    bool lbHitHNG = LineTestSectionHNG(lpAISection, lStartPos, lEndPos);
+    CGS_ASSERT_AT(lpAISection != 0, "lpAISection != NULL", CGS_ARTIST_FILE_BRNRESETONTRACKMANAGER_CPP, 2254);
 
-    const AISectionsData* lpAISectionsData = mpAISectionData.operator->();
+    s32  liPortalIndex;                                                    // :2256
+    bool lbHit = LineTestSectionHNG(lpAISection, lStartPos, lEndPos);      // :2257
 
-    for (s32 liPortal = 0; liPortal < static_cast<s32>(lpAISection->mu8NumPortals); ++liPortal)
+    for (liPortalIndex = 0; liPortalIndex < lpAISection->GetPortalCount() && !lbHit; ++liPortalIndex)
     {
-        if (lbHitHNG)
+        const AISection* lpLinkAISection =                                 // :2265
+            mpAISectionData->GetAISection(lpAISection->GetPortal(static_cast<u8>(liPortalIndex))->GetLinkSectionIndex());
+
+        if (lpLinkAISection->PassesThrough(lStartPos, lEndPos))
         {
-            break;
-        }
-
-        const u16 luLinkSectionIndex =
-            lpAISection->GetPortal(static_cast<u8>(liPortal))->GetLinkSectionIndex();
-
-        const AISection* lpLinkedSection = lpAISectionsData->GetAISection(luLinkSectionIndex);
-
-        if (lpLinkedSection->PassesThrough(lStartPos, lEndPos))
-        {
-            lbHitHNG = LineTestSectionHNG(lpLinkedSection, lStartPos, lEndPos);
+            lbHit = LineTestSectionHNG(lpLinkAISection, lStartPos, lEndPos);
         }
     }
 
     CgsDev::PerfMonCpu::StopMonitor(muTestLineHNGPM);
-    mResetOnTrackDebugComponent.PushHngTestInfo(lStartPos, lEndPos, lbHitHNG);
-    return lbHitHNG;
+    mResetOnTrackDebugComponent.PushHngTestInfo(lStartPos, lEndPos, lbHit);
+    return lbHit;
 }
 
 // =================================================================================================
@@ -307,23 +300,12 @@ bool ResetOnTrackManager::TestSectionHNG(const AISection* lpAISection,
 // =================================================================================================
 bool ResetOnTrackManager::TestRecentResets(Vector3 lTestPosition)
 {
-    const s32 liLength = mRecentResets.GetLength();
-    if (liLength <= 0)
+    s32 liIndex;                                                                                            // :2309
+    f32 lfMinDistanceSquared = (2.0f * KF_VEHICLE_BOUNDING_SPHERE_RADIUS) * (2.0f * KF_VEHICLE_BOUNDING_SPHERE_RADIUS);   // :2310, 0x82093AB4
+
+    for (liIndex = 0; liIndex < mRecentResets.GetLength(); ++liIndex)
     {
-        return false;
-    }
-
-    for (s32 liIndex = 0; liIndex < mRecentResets.GetLength(); ++liIndex)
-    {
-        const RecentResetEntry& lrEntry = mRecentResets[static_cast<u32>(liIndex)];
-
-        const f32 lfDX = lTestPosition.mV.x - lrEntry.mPosition.mV.x;
-        const f32 lfDY = lTestPosition.mV.y - lrEntry.mPosition.mV.y;
-        const f32 lfDZ = lTestPosition.mV.z - lrEntry.mPosition.mV.z;
-
-        const f32 lfSeparationSquared = lfDX * lfDX + lfDY * lfDY + lfDZ * lfDZ;
-
-        if ((2.0f * KF_VEHICLE_BOUNDING_SPHERE_RADIUS) * (2.0f * KF_VEHICLE_BOUNDING_SPHERE_RADIUS) > lfSeparationSquared)
+        if (rw::math::vpu::MagnitudeSquared(lTestPosition - mRecentResets[liIndex].mPosition) < lfMinDistanceSquared)
         {
             return true;
         }

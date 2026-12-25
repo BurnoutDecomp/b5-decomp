@@ -162,24 +162,6 @@
 
 #include <cmath>
 
-// FOLDED FROM BrnAIModule_Routes.cpp
-// =================================================================================================
-// BrnAIModule_Routes.cpp -- the AI MODULE's side of the per-frame ROUTE round trip
-// (aiwave A5, 2026-09-03). Partfile of BrnAIModule.cpp.
-//
-//   BrnAI::AIModule::UpdateCarRoutes  @0x827955F0  (127 insns; DWARF BrnAIModule.cpp:1495
-//                                                   `void UpdateCarRoutes(OutputBuffer*, const OutputBuffer*)`)
-//   + the two queue appends AIModule::Update @0x8279B478 inlines around it (0x8279B744 and
-//     0x8279B800) and the read-lock bracket they share with it (0x8279B7D4 / 0x8279B808).
-//
-// ⭐ UpdateCarRoutes IS AN AIModule MEMBER (again, 2026-09-22): the console's body reads the two
-// private player cursors and the embedded RaceBalancingManager, and the aiwave free-function form
-// that took them as arguments could neither reach the manager (so the rubber-band route update was
-// an empty park) nor evaluate the console's own event-117 gate. The two queue appends stay free
-// functions in BrnAI::AIModuleRoutes -- they touch no module state -- and AIModule::Update /
-// PausedUpdate call them in the console's order.
-//
-// =================================================================================================
 // THE TRANSIENT "Route" IO BUFFER PAIR -- what AIModule::Update @0x8279B478 does, precisely
 // =================================================================================================
 // Two CgsModule::IOHelper<T> RAII objects (CgsModuleIOHelper.h: {mpStack, mpBuffer}, ctor =
@@ -232,7 +214,6 @@
 // =================================================================================================
 
 #include "GameSource/World/AI/BrnAIModule.h"                             // AIModule / AICar
-#include "GameSource/World/AI/BrnAIModule_Routes.h"                      // the two free appends
 #include "GameSource/World/AI/BrnAIDriver.h"                             // AIDriver::GetCar (event-117 gate)
 #include "GameSource/World/AI/SharedIO/BrnAIModuleIO.h"                  // AIModuleIO::InputBuffer
 #include "GameSource/World/AI/SharedIO/BrnAIModuleIO_OutputBuffer.h"     // AIModuleIO::OutputBuffer
@@ -312,70 +293,6 @@ namespace
 
 }
 
-namespace AIModuleRoutes
-{
-
-namespace
-{
-    // DWARF GameSource/GameState/BrnGameEvents.h:127 `E_EVENT_PLAYER_ROUTE_UPDATED = 117` (the
-    // `li r5, 0x75` at 0x827957D8). [FLAG header_request] the tree's BrnGameEvents.h enum does
-    // not carry 117 yet; DELETE-WHEN it does and use the enumerator.
-    const s32 KI_EVENT_PLAYER_ROUTE_UPDATED = 117;
-
-}
-
-// =================================================================================================
-// 0x8279B728..0x8279B744 -- the GUI / mode-manager race-route requests that arrived through the
-// AI module's own input buffer are copied onto the transient "Route" input's 1-slot queue.
-//   r29 = routeIn ; bl RouteMapModuleIO::InputBuffer::GetRaceRouteRequestQueue @0x8276AE00 (W)
-//   r28 = aiIn    ; bl AIModuleIO::InputBuffer::GetRaceRouteRequestQueue     @0x8276D488 (R)
-//   bl BaseEventQueue<RaceRouteRequest>::Append @0x8277B588  (the "Base event queue overflow"
-//   tripwire is the queue's own: the destination holds ONE request)
-// PRE: lpRouteInputBuffer write-locked (0x8279B724), lpInputBuffer read-locked (0x8279B580).
-// =================================================================================================
-void AppendRaceRouteRequests(RouteMapModuleIO::InputBuffer* lpRouteInputBuffer,
-                             const AIModuleIO::InputBuffer* lpInputBuffer)
-{
-    CGS_ASSERT(lpRouteInputBuffer != 0, "lpRouteInputBuffer != NULL");
-    CGS_ASSERT(lpInputBuffer      != 0, "lpInputBuffer != NULL");
-    if (lpRouteInputBuffer == 0 || lpInputBuffer == 0)
-    {
-        return;
-    }
-
-    RouteMapModuleIO::RaceRouteRequestQueue*       lpDestination = lpRouteInputBuffer->GetRaceRouteRequestQueue();
-    const RouteMapModuleIO::RaceRouteRequestQueue* lpSource      = lpInputBuffer->GetRaceRouteRequestQueue();
-
-    lpDestination->Append(*lpSource);
-}
-
-// =================================================================================================
-// 0x8279B7E8..0x8279B800 -- every RouteResponse of the frame (AI-owned or not) is copied onto the
-// AI module's OUTPUT buffer, where WorldModule::BridgeAIModuleToOutput (AppendRouteResponseQueue)
-// carries it to the game-state / GUI bridges (BridgeWorldToGameState, BridgeWorldRouteInformationToGui).
-//   bl 0x8276B148  routeOut->GetRouteResponseQueue()          (const, R; read lock asserted)
-//   bl 0x8276DB18  aiOut->GetRouteMapResponseQueue()      (W; the AI output is write-locked
-//                                                              by the spine at 0x8279B588)
-//   bl 0x8277B668  BaseEventQueue<RouteResponse>::Append
-// PRE: lpRouteOutputBuffer read-locked, lpOutputBuffer write-locked.
-// =================================================================================================
-void AppendRouteResponses(AIModuleIO::OutputBuffer* lpOutputBuffer,
-                          const RouteMapModuleIO::OutputBuffer* lpRouteOutputBuffer)
-{
-    CGS_ASSERT(lpOutputBuffer      != 0, "lpOutputBuffer != NULL");
-    CGS_ASSERT(lpRouteOutputBuffer != 0, "lpRouteOutputBuffer != NULL");
-    if (lpOutputBuffer == 0 || lpRouteOutputBuffer == 0)
-    {
-        return;
-    }
-
-    const RouteMapModuleIO::RouteResponseQueue* lpSource = lpRouteOutputBuffer->GetRouteResponseQueue();
-    AIModuleIO::OutputBuffer::RouteResponseQueue* lpDestination = lpOutputBuffer->GetRouteMapResponseQueue();
-
-    lpDestination->Append(*lpSource);
-}
-
-}
 
 // BrnAI::operator++(AIModule::EReleaseStage&, int), declared in BrnAIModule.h. The release-stage
 // twin of the EPrepareStage operator in BrnAIModule.cpp: caches the current stage, advances it

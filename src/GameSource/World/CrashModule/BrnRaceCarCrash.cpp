@@ -1,5 +1,6 @@
 #define CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/CrashModule/BrnCrashModule.cpp"
 #include "GameSource/World/CrashModule/BrnRaceCarCrash.h"
+#include "GameSource/World/CrashModule/BrnCrashModule_Constants.h"
 
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT
 #include "GameSource/World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleOutputInterface.h"
@@ -19,13 +20,6 @@
 
 namespace BrnWorld
 {
-    // DWARF BrnCrashModule.cpp:29 and :43..:48.
-    const f32 KF_CRASH_TIME_ENDING_THRESHOLD           = 0.25f;   // 0x820CA598
-    const f32 KF_MAX_CAR_IDLE_TIME_FOR_CRASH_EXTENSION = 1.0f;    // 0x820CA5BC
-    const f32 KF_MIN_SPEED_FOR_CRASH_TIME_EXTENSION    = 6.5f;    // 0x820CA5C0
-    const f32 KF_MIN_ANGULAR_SPEED_TIME_EXTENSION      = 1.5f;    // 0x820CA5C4
-    const f32 KF_TIME_EXTENSION_SECONDS                = 1.0f;    // 0x820CA5C8
-
     // GetOwner @ 0x827B1538
     //   ld    r11, 0(this)        ; read the 64-bit mRaceCarVolumeInstanceId
     //   srdi  r11, r11, 32        ; take the HIGH dword (embedded entity word)
@@ -35,12 +29,12 @@ namespace BrnWorld
     // (BrnCrashModule.cpp:174). The 14-bit extraction is exactly
     // VolumeInstanceId::GetEntityIDEntityIndex() (the canonical accessor the assert message names);
     // reuse it instead of open-coding the shift/mask.
-    s32 RaceCarCrash::GetOwner() const
+    EActiveRaceCarIndex RaceCarCrash::GetOwner() const
     {
         // ARTIST reads the id again for the return (0x827B1580..0x827B1588): no local.
         CGS_ASSERT_AT(mRaceCarVolumeInstanceId.GetEntityIDEntityIndex() < E_ACTIVE_RACE_CAR_INDEX_COUNT,
                    "mRaceCarVolumeInstanceId.GetEntityIDEntityIndex() < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 174);
-        return static_cast<s32>(mRaceCarVolumeInstanceId.GetEntityIDEntityIndex());
+        return static_cast<EActiveRaceCarIndex>(mRaceCarVolumeInstanceId.GetEntityIDEntityIndex());
     }
 
     // SetSecondsBeforeCleanup @ 0x827B15A0
@@ -117,7 +111,7 @@ namespace BrnWorld
         mfSecondsBeforeCleanup -= lfSimTimeStep;
         lbEndThresholdPassedThisFrame = mfSecondsBeforeCleanup < KF_CRASH_TIME_ENDING_THRESHOLD && lfTimeBeforeTick >= KF_CRASH_TIME_ENDING_THRESHOLD;
 
-        EActiveRaceCarIndex leCrashOwner = static_cast<EActiveRaceCarIndex>(GetOwner());
+        EActiveRaceCarIndex leCrashOwner = GetOwner();
         if (lbExtensionsAllowed && lpActiveRaceCarInterface->GetPlayerActiveRaceCarIndex() == leCrashOwner)
         {
             f32 lfPlayerCarSpeed  = rw::math::vpu::Abs(lpActiveRaceCarInterface->GetRaceCarState(leCrashOwner)->mfSpeedMPH);
@@ -143,6 +137,13 @@ namespace BrnWorld
     }
 
     // Layout pins (X360 accessor store offsets/widths).
+    // DWARF BrnCrashModule.cpp:166. Expanded in CrashModule::OnContactFromNetworkPlayer (0x827C63B4: lfs 0x820CA5A8 ; stfs 0xC). It stands
+    // here, not in that caller's file, because the unit's first 20.0f comes from it: ARTIST reads every later 20.0f from 0x820CA5A8.
+    void RaceCarCrash::ResetNetworkTimeout()
+    {
+        mfSecondsBeforeCleanup = KF_NETWORK_CRASH_TIMEOUT;
+    }
+
     void RaceCarCrash::_AssertLayout()
     {
         CGS_STATIC_ASSERT((offsetof(RaceCarCrash, mRaceCarVolumeInstanceId) == 0),    "mRaceCarVolumeInstanceId @0");

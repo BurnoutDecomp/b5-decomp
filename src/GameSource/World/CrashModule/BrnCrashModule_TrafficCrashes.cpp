@@ -1,4 +1,5 @@
 #include "GameSource/World/CrashModule/BrnCrashModule.h"
+#include "GameSource/World/CrashModule/BrnCrashModule_Constants.h"
 #include "GameSource/World/CrashModule/SharedIO/BrnCrashModuleIO.h"
 #include "GameSource/World/BrnEntityTypes.h"   // E_ENTITYTYPE_*
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"
@@ -9,11 +10,6 @@
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/CrashModule/BrnCrashModule.cpp"
 namespace BrnWorld
 {
-    // DWARF BrnCrashModule.cpp:30..:32.
-    const f32 KF_STANDARD_CRASH_REMAIN_SECONDS    = 3.5f;     // 0x820CA59C
-    const f32 KF_CHECK_CRASH_REMAIN_SECONDS       = 8.0f;     // 0x820CA5A0
-    const f32 KF_SPONTANEOUS_CRASH_REMAIN_SECONDS = 8.0f;     // 0x820CA5A4
-
     // ARTIST827C6BB0, DWARF const search. First matching record wins.
     u32 CrashModule::FindCrashForTrafficVehicle(u32 luVehicleIndex) const
     {

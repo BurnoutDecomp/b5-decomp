@@ -86,5 +86,8 @@ namespace BrnWorld
         static const f32 KF_VELOCITY_MIN;
         static const f32 KF_VELOCITY_MAX;
         static const f32 KF_VELOCITY_STEP;
+
+        static const char KAC_INACTIVE_TEXT[2][255];
+        static char KAC_ACTIVE_TEXT[5][255];
     };
 }

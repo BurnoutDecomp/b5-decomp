@@ -256,65 +256,22 @@ void ResetOnTrackDebugComponent::PushResetInfo(
     const AIModuleIO::ResetOnTrackRequest* lpRequest,
     const AIModuleIO::ResetOnTrackResult* lpResult)
 {
-    if (lpRequest->GetGlobalRaceCarIndex() !=
-            mpResetOnTrackManager->mePlayerGlobalRaceCarIndex &&
-        mbShowPlayerInfoOnly)
+    if (lpRequest->GetGlobalRaceCarIndex() == mpResetOnTrackManager->mePlayerGlobalRaceCarIndex || !mbShowPlayerInfoOnly)
     {
-        miLastHngTestCount = 0;
-        return;
+        ResetEntry lResetEntry;                                                                                        // :338
+        const AICar* lpAICar = mpResetOnTrackManager->GetAICar(lpRequest->GetGlobalRaceCarIndex());                    // :339
+        const AICar* lpPlayerCar = mpResetOnTrackManager->GetAICar(mpResetOnTrackManager->mePlayerGlobalRaceCarIndex); // :340
+        Vector3 lCarDirection = lpAICar->GetDirection();                                                               // :341
+
+        lResetEntry.mRequest = *lpRequest;
+        lResetEntry.mResult = *lpResult;
+        lResetEntry.mfAngle = rw::math::vpu::AngleBetweenVectors(lCarDirection, lpResult->GetResetDirection()) * rw::math::fpu::RADIANS_TO_DEGREES;   // 0x820C3B48
+        lResetEntry.miHngTestCount = miLastHngTestCount;
+        lResetEntry.mbHasDriver = lpAICar->GetState() == E_AI_CAR_STATE_IN_RANGE;
+        lResetEntry.mfDistanceToPlayer = rw::math::vpu::Magnitude(lpPlayerCar->GetPosition() - lpResult->GetResetPosition());
+        mResetRingBuffer.Push(&lResetEntry);
     }
 
-    const AICar* lpRequestCar =
-        mpResetOnTrackManager->GetAICar(lpRequest->GetGlobalRaceCarIndex());
-    const AICar* lpPlayerCar =
-        mpResetOnTrackManager->GetAICar(mpResetOnTrackManager->mePlayerGlobalRaceCarIndex);
-
-    const Vector3 lCarDirection = lpRequestCar->GetDirection();
-    const Vector3 lResetDirection = lpResult->GetResetDirection();
-    const f32 lfCarDirectionX = lCarDirection.GetX().GetFloat();
-    const f32 lfCarDirectionY = lCarDirection.GetY().GetFloat();
-    const f32 lfCarDirectionZ = lCarDirection.GetZ().GetFloat();
-    const f32 lfResetDirectionX = lResetDirection.GetX().GetFloat();
-    const f32 lfResetDirectionY = lResetDirection.GetY().GetFloat();
-    const f32 lfResetDirectionZ = lResetDirection.GetZ().GetFloat();
-    const f32 lfCarDirectionLength = sqrtf(
-        lfCarDirectionX * lfCarDirectionX +
-        lfCarDirectionY * lfCarDirectionY +
-        lfCarDirectionZ * lfCarDirectionZ);
-    const f32 lfResetDirectionLength = sqrtf(
-        lfResetDirectionX * lfResetDirectionX +
-        lfResetDirectionY * lfResetDirectionY +
-        lfResetDirectionZ * lfResetDirectionZ);
-    const f32 lfDirectionDot =
-        (lfCarDirectionX * lfResetDirectionX +
-         lfCarDirectionY * lfResetDirectionY +
-         lfCarDirectionZ * lfResetDirectionZ) /
-        (lfCarDirectionLength * lfResetDirectionLength);
-
-    f32 lfClampedDot = lfDirectionDot;
-    if (lfClampedDot < -1.0f)
-    {
-        lfClampedDot = -1.0f;
-    }
-    else if (lfClampedDot > 1.0f)
-    {
-        lfClampedDot = 1.0f;
-    }
-
-    const Vector3 lCarPosition = lpResult->GetResetPosition();
-    const Vector3 lPlayerPosition = lpPlayerCar->GetPosition();
-    const f32 lfDX = lCarPosition.GetX().GetFloat() - lPlayerPosition.GetX().GetFloat();
-    const f32 lfDY = lCarPosition.GetY().GetFloat() - lPlayerPosition.GetY().GetFloat();
-    const f32 lfDZ = lCarPosition.GetZ().GetFloat() - lPlayerPosition.GetZ().GetFloat();
-
-    ResetEntry lEntry;
-    lEntry.mRequest = *lpRequest;
-    lEntry.mResult = *lpResult;
-    lEntry.mfAngle = acosf(lfClampedDot) * rw::math::fpu::RADIANS_TO_DEGREES;   // 0x820C3B48
-    lEntry.mfDistanceToPlayer = sqrtf(lfDX * lfDX + lfDY * lfDY + lfDZ * lfDZ);
-    lEntry.miHngTestCount = miLastHngTestCount;
-    lEntry.mbHasDriver = lpRequestCar->meCarState == E_AI_CAR_STATE_IN_RANGE;
-    mResetRingBuffer.Push(&lEntry);
     miLastHngTestCount = 0;
 }
 

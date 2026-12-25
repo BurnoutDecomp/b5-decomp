@@ -25,24 +25,24 @@ const f32 WorldDebugComponent::KF_VELOCITY_MIN = 0.0f;   // object 0x820CA5F0
 const f32 WorldDebugComponent::KF_VELOCITY_MAX = 500.0f;   // object 0x820CA5F4
 const f32 WorldDebugComponent::KF_VELOCITY_STEP = 10.0f;   // object 0x820CA5F8
 
+const char WorldDebugComponent::KAC_INACTIVE_TEXT[2][255] =
+{
+    "- Vehicle Cannon -",
+    "Hold B or Circle to control cannnon"
+};
+
+char WorldDebugComponent::KAC_ACTIVE_TEXT[5][255] =
+{
+    "Press right shoulder button to prime",
+    "Press right trigger to fire",
+    "Left shoulder/trigger to control velocity",
+    "",
+    "Press d-pad down to clear"
+};
+
 namespace
 {
     // KU_WHITE retired (no DWARF name): its 2 use(s) spell rw::RGBA(255, 255, 255, 255), the immediate the u32 constant gave
-
-    const char KAC_INACTIVE_TEXT[2][255] =
-    {
-        "- Vehicle Cannon -",
-        "Hold B or Circle to control cannnon"
-    };
-
-    char KAC_ACTIVE_TEXT[5][255] =
-    {
-        "Press right shoulder button to prime",
-        "Press right trigger to fire",
-        "Left shoulder/trigger to control velocity",
-        "",
-        "Press d-pad down to clear"
-    };
 
     typedef BrnDirector::Camera::Utils::DebugController CameraDebugController;
 }
@@ -225,7 +225,7 @@ void WorldDebugComponent::DrawActiveMessage(CgsDev::Debug2DImmediateRender* lpDi
     // DWARF :381-382 locals; ARTIST pools the text constants as literals (30.0f 0x820CA5E4,
     // 10.0f 0x82004A20, 20.0f 0x820CA5A8, 70.0f 0x820051BC) instead of reading the KF_ objects.
     u8  luCount;
-    f32 lfScreenY = 70.0f;
+    f32 lfScreenY = KF_TEXT_POSITION_SCREEN_Y + KF_TEXT_LINE_HEIGHT * 2.0f;
     for (luCount = 0; luCount < 5; ++luCount)
     {
         lpDisplay->DrawText(KAC_ACTIVE_TEXT[luCount], KF_TEXT_POSITION_SCREEN_X,

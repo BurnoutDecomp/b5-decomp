@@ -32,6 +32,7 @@
 // exact). ADDITIVE GROW: appended after the existing fields; the +0/+0xC offsets and their
 // static_asserts are unchanged.
 #include "types.hpp"                                                  // f32, u32
+#include "GameSource/BurnoutConstants.h"                              // EActiveRaceCarIndex
 #include "GameShared/GameClasses/SceneManager/CgsVolumeInstanceId.h"  // CgsSceneManager::VolumeInstanceId
 
 namespace BrnWorld { namespace RaceCarEntityModuleIO { struct RCEntityActiveRaceCarOutputInterface; } }
@@ -44,7 +45,7 @@ namespace BrnWorld
         // X360 0x827B1538. Returns the active-race-car slot (the embedded 14-bit entity index of
         // mRaceCarVolumeInstanceId), asserting it is < E_ACTIVE_RACE_CAR_INDEX_COUNT (8).
         // Called by BrnWorld::CrashModule::ClearupCrashes.
-        s32 GetOwner() const;
+        EActiveRaceCarIndex GetOwner() const;
 
         // X360 0x827B14A0. Seat a brand-new crash record over the slot Array<RaceCarCrash,8>::Grow
         // just reserved: assert the volume instance really belongs to a race car, store the id and

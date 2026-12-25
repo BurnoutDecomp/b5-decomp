@@ -2834,11 +2834,13 @@ bool sbUseAggressiveLods = false;  // X360 byte_8300E115  (zero-init segment)
 s32  siFixedVehicleLod   = 0;      // X360 dword_8300E118 (zero-init segment, range [0,4])
 }   // namespace BrnWorld
 
-// The crowding-metric blend constants (X360 flt_82004744 / flt_820CC1CC, loaded by
-// the `fsubs f13,f31,f0` + `fmuls f0,f13,f0` pair @0x827C3930..0x827C3938).
-// 0.76923078f == 1/1.3.
-static const f32 KF_LOD_BLEND_BIAS  = 0.2f;
-static const f32 KF_LOD_BLEND_SCALE = 0.76923078f;
+// The crowding metric's budget (ARTIST 0x820CA574 / 0x820CA578; names and values DWARF). The blend divides by their difference, which
+// folds to the factor 0x820CC1CC (1 / 1.3) of 0x827C3930..0x827C3938.
+namespace BrnWorld
+{
+const f32 KF_VEHICLE_RENDER_BUDGET_MIN = 0.2f;   // 0x820CA574
+const f32 KF_VEHICLE_RENDER_BUDGET_MAX = 1.5f;   // 0x820CA578
+}   // namespace BrnWorld
 
 // The one console byte offset this body depends on that is not already pinned in its
 // owning TU (ActiveRaceCar::mRenderParams @+2016 and RenderParams::mLOD @+5120 --
@@ -2936,7 +2938,8 @@ WorldModule::CalculateVehicleLODs(
     float lfAlpha = 0.0f;
     if ( sbUseDynamicLods )
     {
-        lfAlpha = ( lfRenderingCostEstimate - KF_LOD_BLEND_BIAS ) * KF_LOD_BLEND_SCALE;
+        lfAlpha = ( lfRenderingCostEstimate - BrnWorld::KF_VEHICLE_RENDER_BUDGET_MIN )
+                / ( BrnWorld::KF_VEHICLE_RENDER_BUDGET_MAX - BrnWorld::KF_VEHICLE_RENDER_BUDGET_MIN );
     }
     else if ( sbUseAggressiveLods )
     {

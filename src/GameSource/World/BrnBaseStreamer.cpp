@@ -39,7 +39,6 @@
 
 namespace BrnWorld
 {
-
 // ---------------------------------------------------------------------------
 // Construct  @ 0x827C4A60
 //
@@ -85,6 +84,56 @@ void InternalBaseStreamer::Construct( StreamerTargetEntry*   lpTargetEntryList,
 }
 
 // ---------------------------------------------------------------------------
+// AddEntry  @ 0x827C4B58 -- put one wanted asset into the target list.
+// ---------------------------------------------------------------------------
+bool InternalBaseStreamer::AddEntry( CgsID lId, bool lbIsSafe, u64 luUserId )
+{
+    s32 liIndex = FindInTargetList( lId, luUserId );
+    if ( liIndex >= 0 )
+    {
+        CGS_ASSERT_STREAM_AT( mpTargetEntryList[liIndex].mbSafe == lbIsSafe,
+                              "Duplicate assets added to streamer with different safety levels",
+                              CGS_ARTIST_UNITY_BRNBASESTREAMER_CPP_FILE, 94 );
+    }
+    else
+    {
+        liIndex = FindInTargetList( 0 );
+        CGS_ASSERT_STREAM_AT( liIndex >= 0, "Could not find empty slot\n",
+                              CGS_ARTIST_UNITY_BRNBASESTREAMER_CPP_FILE, 100 );
+
+        // ARTIST 0x827C4CFC..0x827C4D24 reaches these stores after the full-list assert.
+        mpTargetEntryList[liIndex].mbSafe      = lbIsSafe;
+        mpTargetEntryList[liIndex].mResourceId = lId;
+        mpTargetEntryList[liIndex].muUserId    = luUserId;
+    }
+    return true;
+}
+
+// ---------------------------------------------------------------------------
+// RemoveEntry  @ 0x827BDC40 (the 2-argument form; the 1-argument form is the same
+// scan without the user-id match and was ICF-folded on the console).
+// ---------------------------------------------------------------------------
+bool InternalBaseStreamer::RemoveEntry( CgsID lId, u64 luUserId )
+{
+    const s32 liEntry = FindInTargetList( lId, luUserId );
+    if ( liEntry >= 0 )
+    {
+        mpTargetEntryList[liEntry].mResourceId = 0;
+    }
+    return true;
+}
+
+bool InternalBaseStreamer::RemoveEntry( CgsID lId )
+{
+    const s32 liEntry = FindInTargetList( lId );
+    if ( liEntry >= 0 )
+    {
+        mpTargetEntryList[liEntry].mResourceId = 0;
+    }
+    return true;
+}
+
+// ---------------------------------------------------------------------------
 // ClearTargetList  @ 0x827B0B50 -- empty every target slot (id 0 == "unused").
 // ---------------------------------------------------------------------------
 void InternalBaseStreamer::ClearTargetList()
@@ -108,6 +157,54 @@ void InternalBaseStreamer::ClearCurrentList()
         mpCurrentEntryList[liEntry].mResourceId = 0;
         mpCurrentEntryList[liEntry].meStatus    = StreamerCurrentEntry::E_STATUS_EMPTY;
     }
+}
+
+// ---------------------------------------------------------------------------
+// CalculatePotentialLoadList  @ 0x827BDCB0 -- every wanted entry that is not yet
+// in the current list. Fills mpPotentialList (the caller's "target buffer").
+// ---------------------------------------------------------------------------
+s32 InternalBaseStreamer::CalculatePotentialLoadList()
+{
+    miPotentialListLength = 0;
+
+    for ( s32 liEntry = 0; liEntry < miStreamListLength; liEntry++ )
+    {
+        const StreamerTargetEntry& lrTarget = mpTargetEntryList[liEntry];
+        if ( lrTarget.mResourceId == 0 )
+        {
+            continue;
+        }
+        if ( FindInCurrentList( lrTarget.mResourceId, lrTarget.muUserId ) == -1 )
+        {
+            mpPotentialList[miPotentialListLength] = lrTarget;
+            miPotentialListLength++;
+        }
+    }
+    return miPotentialListLength;
+}
+
+// ---------------------------------------------------------------------------
+// CalculatePotentialUnloadList  @ 0x827BDD88 -- every live entry that is no longer
+// wanted (and is not already unloading).
+// ---------------------------------------------------------------------------
+s32 InternalBaseStreamer::CalculatePotentialUnloadList()
+{
+    miPotentialListLength = 0;
+
+    for ( s32 liIndex = 0; liIndex < miStreamListLength; liIndex++ )
+    {
+        if ( mpCurrentEntryList[liIndex].mResourceId != 0
+             && mpCurrentEntryList[liIndex].meStatus != StreamerCurrentEntry::E_STATUS_UNLOADING
+             && FindInTargetList( mpCurrentEntryList[liIndex].mResourceId,
+                                  mpCurrentEntryList[liIndex].muUserId ) == -1 )
+        {
+            mpPotentialList[miPotentialListLength].mbSafe = mpCurrentEntryList[liIndex].mbSafe;
+            mpPotentialList[miPotentialListLength].muUserId = mpCurrentEntryList[liIndex].muUserId;
+            mpPotentialList[miPotentialListLength].mResourceId = mpCurrentEntryList[liIndex].mResourceId;
+            miPotentialListLength++;
+        }
+    }
+    return miPotentialListLength;
 }
 
 // ---------------------------------------------------------------------------
@@ -207,101 +304,80 @@ s32 InternalBaseStreamer::FindInCurrentList( CgsID lId, u64 luUserId ) const
 }
 
 // ---------------------------------------------------------------------------
-// AddEntry  @ 0x827C4B58 -- put one wanted asset into the target list.
+// Update  @ 0x827D5F50 -- one frame of the machine. The request queue is cleared
+// FIRST so the frame's requests are exactly what this call stages.
 // ---------------------------------------------------------------------------
-bool InternalBaseStreamer::AddEntry( CgsID lId, bool lbIsSafe, u64 luUserId )
+void InternalBaseStreamer::Update()
 {
-    s32 liIndex = FindInTargetList( lId, luUserId );
-    if ( liIndex >= 0 )
-    {
-        CGS_ASSERT_STREAM_AT( mpTargetEntryList[liIndex].mbSafe == lbIsSafe,
-                              "Duplicate assets added to streamer with different safety levels",
-                              CGS_ARTIST_UNITY_BRNBASESTREAMER_CPP_FILE, 94 );
-    }
-    else
-    {
-        liIndex = FindInTargetList( 0 );
-        CGS_ASSERT_STREAM_AT( liIndex >= 0, "Could not find empty slot\n",
-                              CGS_ARTIST_UNITY_BRNBASESTREAMER_CPP_FILE, 100 );
+    bool lbUpdateLoopFinished;
 
-        // ARTIST 0x827C4CFC..0x827C4D24 reaches these stores after the full-list assert.
-        mpTargetEntryList[liIndex].mbSafe      = lbIsSafe;
-        mpTargetEntryList[liIndex].mResourceId = lId;
-        mpTargetEntryList[liIndex].muUserId    = luUserId;
-    }
-    return true;
-}
+    mGDRequestInterface.Clear();
 
-// ---------------------------------------------------------------------------
-// RemoveEntry  @ 0x827BDC40 (the 2-argument form; the 1-argument form is the same
-// scan without the user-id match and was ICF-folded on the console).
-// ---------------------------------------------------------------------------
-bool InternalBaseStreamer::RemoveEntry( CgsID lId, u64 luUserId )
-{
-    const s32 liEntry = FindInTargetList( lId, luUserId );
-    if ( liEntry >= 0 )
+    switch ( meCurrentStreamMode )
     {
-        mpTargetEntryList[liEntry].mResourceId = 0;
-    }
-    return true;
-}
+    case E_STREAMMODE_IDLE:
+        meCurrentStreamMode = UpdateIdle();
+        break;
 
-bool InternalBaseStreamer::RemoveEntry( CgsID lId )
-{
-    const s32 liEntry = FindInTargetList( lId );
-    if ( liEntry >= 0 )
-    {
-        mpTargetEntryList[liEntry].mResourceId = 0;
-    }
-    return true;
-}
-
-// ---------------------------------------------------------------------------
-// CalculatePotentialLoadList  @ 0x827BDCB0 -- every wanted entry that is not yet
-// in the current list. Fills mpPotentialList (the caller's "target buffer").
-// ---------------------------------------------------------------------------
-s32 InternalBaseStreamer::CalculatePotentialLoadList()
-{
-    miPotentialListLength = 0;
-
-    for ( s32 liEntry = 0; liEntry < miStreamListLength; liEntry++ )
-    {
-        const StreamerTargetEntry& lrTarget = mpTargetEntryList[liEntry];
-        if ( lrTarget.mResourceId == 0 )
+    case E_STREAMMODE_LOADING:
+        lbUpdateLoopFinished = UpdateLoading();
+        if ( lbUpdateLoopFinished )
         {
-            continue;
+            meCurrentStreamMode = E_STREAMMODE_IDLE;
         }
-        if ( FindInCurrentList( lrTarget.mResourceId, lrTarget.muUserId ) == -1 )
+        break;
+
+    case E_STREAMMODE_UNLOADING:
+        lbUpdateLoopFinished = UpdateUnloading();
+        if ( lbUpdateLoopFinished )
         {
-            mpPotentialList[miPotentialListLength] = lrTarget;
-            miPotentialListLength++;
+            meCurrentStreamMode = E_STREAMMODE_IDLE;
         }
+        break;
+
+    default:
+        CGS_FAIL_STREAM_AT( "Invalid stream mode\n", CGS_ARTIST_UNITY_BRNBASESTREAMER_CPP_FILE, 472 );
+        break;
     }
-    return miPotentialListLength;
 }
 
 // ---------------------------------------------------------------------------
-// CalculatePotentialUnloadList  @ 0x827BDD88 -- every live entry that is no longer
-// wanted (and is not already unloading).
+// UpdateIdle  @ 0x827C4D38 -- nothing in flight: drain every possible unload into
+// the pending queue first, otherwise start one load.
 // ---------------------------------------------------------------------------
-s32 InternalBaseStreamer::CalculatePotentialUnloadList()
+InternalBaseStreamer::EStreamMode InternalBaseStreamer::UpdateIdle()
 {
-    miPotentialListLength = 0;
+    CGS_ASSERT_STREAM_AT( mPendingEntryQueue.GetLength() == 0, "Streamer is idle with pending entries\n", CGS_ARTIST_UNITY_BRNBASESTREAMER_CPP_FILE, 493 );
 
-    for ( s32 liIndex = 0; liIndex < miStreamListLength; liIndex++ )
+    s32 liIndexToUnload = AttemptUnload();
+    while ( liIndexToUnload >= 0 )
     {
-        if ( mpCurrentEntryList[liIndex].mResourceId != 0
-             && mpCurrentEntryList[liIndex].meStatus != StreamerCurrentEntry::E_STATUS_UNLOADING
-             && FindInTargetList( mpCurrentEntryList[liIndex].mResourceId,
-                                  mpCurrentEntryList[liIndex].muUserId ) == -1 )
-        {
-            mpPotentialList[miPotentialListLength].mbSafe = mpCurrentEntryList[liIndex].mbSafe;
-            mpPotentialList[miPotentialListLength].muUserId = mpCurrentEntryList[liIndex].muUserId;
-            mpPotentialList[miPotentialListLength].mResourceId = mpCurrentEntryList[liIndex].mResourceId;
-            miPotentialListLength++;
-        }
+        OnUnloadBegin( liIndexToUnload );
+        mPendingEntryQueue.Push( &liIndexToUnload );
+        liIndexToUnload = AttemptUnload();
     }
-    return miPotentialListLength;
+
+    if ( mPendingEntryQueue.GetLength() > 0 )
+    {
+        meUnloadStreamStage = E_UNLOADSTREAM_REQUEST;
+        return E_STREAMMODE_UNLOADING;
+    }
+
+    miCurrentEntryIndex = AttemptLoad();
+    if ( miCurrentEntryIndex >= 0 )
+    {
+        OnLoadBegin( miCurrentEntryIndex );
+        meLoadStreamStage = E_LOADSTREAM_REQUEST;
+
+        // Queue a second entry so the load stage can post both requests.
+        s32 liNewPendingIndex = AttemptLoad();
+        if ( liNewPendingIndex >= 0 )
+        {
+            mPendingEntryQueue.Push( &liNewPendingIndex );
+        }
+        return E_STREAMMODE_LOADING;
+    }
+    return E_STREAMMODE_IDLE;
 }
 
 // ---------------------------------------------------------------------------
@@ -347,45 +423,6 @@ s32 InternalBaseStreamer::AttemptUnload()
         }
     }
     return -1;
-}
-
-// ---------------------------------------------------------------------------
-// UpdateIdle  @ 0x827C4D38 -- nothing in flight: drain every possible unload into
-// the pending queue first, otherwise start one load.
-// ---------------------------------------------------------------------------
-InternalBaseStreamer::EStreamMode InternalBaseStreamer::UpdateIdle()
-{
-    CGS_ASSERT_STREAM_AT( mPendingEntryQueue.GetLength() == 0, "Streamer is idle with pending entries\n", CGS_ARTIST_UNITY_BRNBASESTREAMER_CPP_FILE, 493 );
-
-    s32 liIndexToUnload = AttemptUnload();
-    while ( liIndexToUnload >= 0 )
-    {
-        OnUnloadBegin( liIndexToUnload );
-        mPendingEntryQueue.Push( &liIndexToUnload );
-        liIndexToUnload = AttemptUnload();
-    }
-
-    if ( mPendingEntryQueue.GetLength() > 0 )
-    {
-        meUnloadStreamStage = E_UNLOADSTREAM_REQUEST;
-        return E_STREAMMODE_UNLOADING;
-    }
-
-    miCurrentEntryIndex = AttemptLoad();
-    if ( miCurrentEntryIndex >= 0 )
-    {
-        OnLoadBegin( miCurrentEntryIndex );
-        meLoadStreamStage = E_LOADSTREAM_REQUEST;
-
-        // Queue a second entry so the load stage can post both requests.
-        s32 liNewPendingIndex = AttemptLoad();
-        if ( liNewPendingIndex >= 0 )
-        {
-            mPendingEntryQueue.Push( &liNewPendingIndex );
-        }
-        return E_STREAMMODE_LOADING;
-    }
-    return E_STREAMMODE_IDLE;
 }
 
 // ---------------------------------------------------------------------------
@@ -579,70 +616,6 @@ bool InternalBaseStreamer::UpdateUnloading()
 }
 
 // ---------------------------------------------------------------------------
-// Update  @ 0x827D5F50 -- one frame of the machine. The request queue is cleared
-// FIRST so the frame's requests are exactly what this call stages.
-// ---------------------------------------------------------------------------
-void InternalBaseStreamer::Update()
-{
-    bool lbUpdateLoopFinished;
-
-    mGDRequestInterface.Clear();
-
-    switch ( meCurrentStreamMode )
-    {
-    case E_STREAMMODE_IDLE:
-        meCurrentStreamMode = UpdateIdle();
-        break;
-
-    case E_STREAMMODE_LOADING:
-        lbUpdateLoopFinished = UpdateLoading();
-        if ( lbUpdateLoopFinished )
-        {
-            meCurrentStreamMode = E_STREAMMODE_IDLE;
-        }
-        break;
-
-    case E_STREAMMODE_UNLOADING:
-        lbUpdateLoopFinished = UpdateUnloading();
-        if ( lbUpdateLoopFinished )
-        {
-            meCurrentStreamMode = E_STREAMMODE_IDLE;
-        }
-        break;
-
-    default:
-        CGS_FAIL_STREAM_AT( "Invalid stream mode\n", CGS_ARTIST_UNITY_BRNBASESTREAMER_CPP_FILE, 472 );
-        break;
-    }
-}
-
-// ---------------------------------------------------------------------------
-// IsStreamComplete  @ 0x827B0BE8 -- true when every wanted entry is live and READY.
-// ---------------------------------------------------------------------------
-bool InternalBaseStreamer::IsStreamComplete() const
-{
-    for ( s32 liEntry = 0; liEntry < miStreamListLength; liEntry++ )
-    {
-        const StreamerTargetEntry& lrTarget = mpTargetEntryList[liEntry];
-        if ( lrTarget.mResourceId == 0 )
-        {
-            continue;
-        }
-
-        const s32 liCurrent = FindInCurrentList( lrTarget.mResourceId, lrTarget.muUserId );
-        if ( liCurrent == -1 )
-        {
-            return false;
-        }
-        if ( mpCurrentEntryList[liCurrent].meStatus != StreamerCurrentEntry::E_STATUS_READY )
-        {
-            return false;
-        }
-    }
-    return true;
-}
-
-// ---------------------------------------------------------------------------
 // DebugGetAssetStatus  @ 0x827BE4C8 -- the debug-overlay status of one asset id.
 // ---------------------------------------------------------------------------
 InternalBaseStreamer::EAssetStatus InternalBaseStreamer::DebugGetAssetStatus( CgsID lId ) const
@@ -682,9 +655,32 @@ InternalBaseStreamer::EAssetStatus InternalBaseStreamer::DebugGetAssetStatus( Cg
     return E_AS_LOADING;
 }
 
-// IsAssetLoaded (0x822A1300: miStreamListLength @ +0x10, mpCurrentEntryList @ +0xC, entry stride 0x18, a match when
-// mResourceId == lId, muUserId == luUserData and meStatus == E_STATUS_READY) and IsEntryReady (0x827B0258: the
-// liIndex < miStreamListLength assert on BrnBaseStreamer.h:409, then meStatus == 3) are header-inline members of
-// InternalBaseStreamer (DWARF BrnBaseStreamer.h:390 / :409): see the header.
+// ---------------------------------------------------------------------------
+// IsStreamComplete  @ 0x827B0BE8 -- true when every wanted entry is live and READY.
+// ---------------------------------------------------------------------------
+bool InternalBaseStreamer::IsStreamComplete() const
+{
+    for ( s32 liEntry = 0; liEntry < miStreamListLength; liEntry++ )
+    {
+        const StreamerTargetEntry& lrTarget = mpTargetEntryList[liEntry];
+        if ( lrTarget.mResourceId == 0 )
+        {
+            continue;
+        }
 
-} // namespace BrnWorld
+        const s32 liCurrent = FindInCurrentList( lrTarget.mResourceId, lrTarget.muUserId );
+        if ( liCurrent == -1 )
+        {
+            return false;
+        }
+        if ( mpCurrentEntryList[liCurrent].meStatus != StreamerCurrentEntry::E_STATUS_READY )
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+}
+
+
