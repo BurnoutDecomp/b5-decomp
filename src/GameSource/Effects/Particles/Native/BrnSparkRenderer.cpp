@@ -199,22 +199,17 @@ void SparkArray::SparkBank::Construct(FXBucketManager* lpBucketManager, bool lbI
 //     their old values, so the recycled bucket keeps reporting a full particle count while its
 //     slots are overwritten from the start. That is the console's behaviour, not an omission.
 // =============================================================================================
-// [Remaining difference, 93.3: every instruction is the same except where the shared `li r3,0 ; b epilogue` block sits.
-//  ARTIST lays it right after the cap-reached arm's null test (0x82295528 `cmplwi r3,0 ; bne 0x82295538`, block at
-//  0x82295530), with the allocation failure branching forward to it (0x822954CC `beq 0x82295530`). The XDK keeps the
-//  FIRST `return 0` block it meets and merges the later test into it, so the block lands before the cap arm: the
-//  allocation arm's failure as `else { return 0; }` (this form) is the closest layout found; early-return, else-if,
-//  one-exit (`return cur != 0 ? cur->GetNewParticle(t) : 0;`, three call sites, 83.0) and recycle-arm-first forms
-//  score 91.1 / 91.1 / 83.0 / 65.2. DWARF lists lpCurrentBucket only (BrnSparkRenderer.cpp:160), no other local.]
+// Both arms can leave without a bucket, so the return tests for one once more (0x82295528..0x82295530).
 BrnSpark* SparkArray::SparkBank::GetNewSpark(f32 lfBirthTime)
 {
     SparkBucket* lpCurrentBucket = mpBuckets;                                // DWARF BrnSparkRenderer.cpp:160
 
     if (lpCurrentBucket != 0 && lpCurrentBucket->HasFreeParticles())
     {
-        // The head bucket has room.
+        return lpCurrentBucket->GetNewParticle(lfBirthTime);
     }
-    else if ((SparkBucket::KuMaxNumParticles * muNumBuckets) < muMaxNumSparks)
+
+    if ((SparkBucket::KuMaxNumParticles * muNumBuckets) < muMaxNumSparks)
     {
         // Room under the cap: borrow one more bucket and push it at the head.
         lpCurrentBucket = mpBucketManager->AllocateBucket<SparkBucket>();
@@ -223,10 +218,6 @@ BrnSpark* SparkArray::SparkBank::GetNewSpark(f32 lfBirthTime)
             lpCurrentBucket->InsertBefore(mpBuckets);
             mpBuckets = lpCurrentBucket;
             ++muNumBuckets;
-        }
-        else
-        {
-            return 0;
         }
     }
     else
@@ -246,6 +237,11 @@ BrnSpark* SparkArray::SparkBank::GetNewSpark(f32 lfBirthTime)
         lpCurrentBucket->InsertBefore(mpBuckets);
         mpBuckets = lpCurrentBucket;
         lpCurrentBucket->RecycleBucket();
+    }
+
+    if (lpCurrentBucket == 0)
+    {
+        return 0;
     }
 
     return lpCurrentBucket->GetNewParticle(lfBirthTime);
@@ -354,67 +350,6 @@ void SparkArray::FreeUnusedBuckets(f32 lfCurrentTime)
 
 // SparkArray::GetTexture is header-inline (BrnSparkRenderer.h:240, DWARF :221).
 
-
-// =============================================================================================
-// SparkArray::UpdateParams -- inlined into EffectsModule::Prepare @0x8229E910..0x8229E9E0 and
-// re-emitted every step by EffectsModule::Update @0x8229EFC4..0x8229F0A8.
-//
-// The console's copy reads one Attrib::Gen::sparkeffect data area (0x90 bytes, the same size as
-// this object) and writes the array through a cursor r11 == &maSparks[i] + 0x74, so every store
-// displacement below is relative to +0x74:
-//     stvx128 v11, r11, -0x74   maColours[0]   <- attrib +0x30
-//     stvx128 v12, r11, -0x64   maColours[1]   <- attrib +0x20
-//     stvx128 v13, r11, -0x54   maColours[2]   <- attrib +0x10
-//     stvx128 v0,  r11, -0x44   maColours[3]   <- attrib +0x00
-//     stfs f7/f8 -0x34/-0x30, f7/f8 -0x2C/-0x28   mafLifetimes[0..3] <- attrib +0x40 lanes 0..3
-//     stfs f9,   0(r11)         mfBounceStrength           <- attrib +0x88
-//     stfs f10,  4(r11)         mfMotionBlurTime           <- attrib +0x74
-//     stfs f11,  8(r11)         mfSparkRadius              <- attrib +0x68
-//     stfs f13, 0xC(r11)        mfDragInitialVelocityScale <- attrib +0x80
-//     stfs f0,  0x10(r11)       mfDragTerminalVelocityScale<- attrib +0x7C
-//     stfs f12, 0x14(r11)       mfDragDuration             <- attrib +0x84
-//     stfs f8,  -4(r11)         mfGravityStrength          <- attrib +0x78
-//     stw  r7,  0x18(r11)       mpcSparkTextureName        <- attrib +0x50
-//
-// ⭐ THE FOUR COLOURS ARE COPIED IN REVERSE. The four loads are v0<-+0x00, v13<-+0x10,
-//    v12<-+0x20, v11<-+0x30 and the four stores are +0x00<-v11 .. +0x30<-v0, so maColours[i]
-//    takes the attrib vector at (3 - i) * 0x10. That is the console's own pairing, checked
-//    register by register; it is reproduced by passing the caller's four colours in that order
-//    rather than by re-ordering here, which keeps this body a straight member-for-member publish.
-//
-// The lifetimes arrive as ONE Vector4 (the console stores attrib+0x40 to a stack slot and reads
-// its four lanes back with four lfs), which is why the DWARF signature carries five Vector4s for
-// four colours.
-// =============================================================================================
-void SparkArray::UpdateParams(f32 lfGravityStrength, f32 lfBounceStrength, f32 lfMotionBlurTime,
-                              f32 lfSparkRadius, f32 lfDragInitialVelocityScale,
-                              f32 lfDragTerminalVelocityScale, f32 lfDragDuration,
-                              rw::math::vpu::Vector4::InParam lColour0,
-                              rw::math::vpu::Vector4::InParam lColour1,
-                              rw::math::vpu::Vector4::InParam lColour2,
-                              rw::math::vpu::Vector4::InParam lColour3,
-                              rw::math::vpu::Vector4::InParam lLifetimes,
-                              const char* lpcSparkTextureName)
-{
-    maColours[0] = lColour0;
-    maColours[1] = lColour1;
-    maColours[2] = lColour2;
-    maColours[3] = lColour3;
-
-    mafLifetimes[0] = lLifetimes.GetX().GetFloat();
-    mafLifetimes[1] = lLifetimes.GetY().GetFloat();
-    mafLifetimes[2] = lLifetimes.GetZ().GetFloat();
-    mafLifetimes[3] = lLifetimes.GetW().GetFloat();
-
-    mfGravityStrength           = lfGravityStrength;
-    mfBounceStrength            = lfBounceStrength;
-    mfMotionBlurTime            = lfMotionBlurTime;
-    mfSparkRadius               = lfSparkRadius;
-    mfDragInitialVelocityScale  = lfDragInitialVelocityScale;
-    mfDragTerminalVelocityScale = lfDragTerminalVelocityScale;
-    mfDragDuration              = lfDragDuration;
-    mpcSparkTextureName         = lpcSparkTextureName;
-}
 
 // =============================================================================================
 // SparkArray::SpawnSpark @0x822955E0 (DWARF BrnSparkRenderer.cpp:411): launch one spark.

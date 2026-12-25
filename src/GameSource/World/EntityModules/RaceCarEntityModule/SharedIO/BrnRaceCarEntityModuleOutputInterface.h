@@ -390,10 +390,9 @@ namespace RaceCarEntityModuleIO
         // that split is INFERRED, the combined expression is asm-attested.
         bool IsRaceCarEngineOn(EActiveRaceCarIndex leActiveRaceCarIndex) const
         {
-            if (leActiveRaceCarIndex != mePlayerActiveRaceCarIndex)
-                return true;
-            return mePlayerActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID &&
-                   mePlayerEngineState == E_ACTIVE_RACE_CAR_ENGINE_STATE_RUNNING;
+            if (leActiveRaceCarIndex == mePlayerActiveRaceCarIndex)
+                return IsPlayerEngineOn();   // ARTIST UpdateActiveRaceCars 0x8229E0CC..0x8229E100
+            return true;
         }
         bool IsRaceCarEngineStarting(EActiveRaceCarIndex leActiveRaceCarIndex) const
         {

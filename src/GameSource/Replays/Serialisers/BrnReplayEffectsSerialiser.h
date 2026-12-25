@@ -132,6 +132,21 @@ namespace BrnReplays
         void GetCarContact(s32 liContactIndex, bool* lpbActive, u32* lpuField1, u32* lpuField2,
                            u16* lpaField3, Vector4* lpVecA, Vector4* lpVecB);
 
+        // PROVISIONAL NAME (no DWARF; ARTIST expands its one use and holds no copy, 0x82297F4C..0x82297FC4): append a contact unless the
+        // 32 records are full, reading the count again for every store.
+        void AddCarContact(u32 luEntityIdA, u32 luEntityIdB, u32 luCollisionTagB, const Vector3 lNormal, const Vector3 lPoint)
+        {
+            if (mNumCarContacts != 32)
+            {
+                maContactEntityA[mNumCarContacts] = luEntityIdA;
+                maContactEntityB[mNumCarContacts] = luEntityIdB;
+                maContactTagB[mNumCarContacts] = luCollisionTagB;
+                maContactNormals[mNumCarContacts].mV = lNormal.mV;
+                maContactPoints[mNumCarContacts].SetVector3(lPoint);
+                ++mNumCarContacts;
+            }
+        }
+
         // X360 0x822785F0. Replace the newest contact's point (v1) and set its car B flag.
         void UpdateCarContact(rw::math::vpu::Vector3::InParam lContactPoint);
 
@@ -178,6 +193,21 @@ namespace BrnReplays
         {
             GetStaticLayout()->GetGlassEventData(luEventIndex, lpuVehicleEntityId, lpTransform, lpCorner0, lpCorner1, lpCorner2,
                                                  lpCorner3, lpNormal, lpLinearVelocity);
+        }
+        // ProcessRaceCarContacts likewise (0x82297E0C..0x82297E28).
+        __forceinline void GetCarContact(s32 liContactIndex, bool* lpbActive, u32* lpuField1, u32* lpuField2, u16* lpaField3,
+                                         Vector4* lpVecA, Vector4* lpVecB)
+        {
+            GetStaticLayout()->GetCarContact(liContactIndex, lpbActive, lpuField1, lpuField2, lpaField3, lpVecA, lpVecB);
+        }
+        // UpdateActiveRaceCars likewise (0x8229E160..0x8229E188, 0x8229E1BC..0x8229E1E0).
+        __forceinline void GetBoostData(s32 liRaceCarIndex, bool& lrbActive, f32& lrfValue, s32& lriBoostType)
+        {
+            GetStaticLayout()->GetBoostData(liRaceCarIndex, reinterpret_cast<u8&>(lrbActive), lrfValue, lriBoostType);
+        }
+        __forceinline void WriteBoostData(s32 liRaceCarIndex, bool lbActive, f32 lfBoostValue, s32 liBoostType)
+        {
+            GetStaticLayout()->WriteBoostData(liRaceCarIndex, lbActive, lfBoostValue, liBoostType);
         }
         // BoostStateMachine::OnTick likewise has the car and the transforms ready before the call (0x82298C9C..0x82298CA4).
         __forceinline void GetBoostLocators(s32 liRaceCarIndex, u8& lruActiveMask, Matrix44Affine* lpLocators)

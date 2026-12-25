@@ -145,36 +145,39 @@ namespace Native
         const ::Vector3 lPosition = lContactPoint + kTrailHeightAdjustment;
         ::Vector3       lTangent;                                              // v127
         const f32       lrCurrentTime = lfCurrentTime;                         // DWARF :580
-        const s32     lnNumSegments = mn8NumSegments;
-
-        if (lnNumSegments != 0)
+        if (mn8NumSegments != 0)
         {
-            const s32     lnPrevIndex   = lnNumSegments - 1;
-            const ::Vector3 lPrevPos      = mpCurrentSegments->ReadSegmentPosition(lnPrevIndex);
-            const ::Vector3 lDirectionVec = lPosition - lPrevPos;
+            ::Vector3 lPrevPos;                                                // DWARF :588..:590
+            ::Vector3 lDirectionVec;
+            s32       lnPrevIndex;
+
+            lnPrevIndex   = mn8NumSegments - 1;
+            lPrevPos      = mpCurrentSegments->ReadSegmentPosition(lnPrevIndex);
+            lDirectionVec = lPosition - lPrevPos;
 
             // Too close to the previous segment: nothing laid (vcmpgefp 0.09 >= |d|^2, all lanes).
-            if (krTrailsMinSegmentLengthSquared >= MagnitudeSquared(lDirectionVec))
+            if (MagnitudeSquared(lDirectionVec) <= krTrailsMinSegmentLengthSquared)
             {
                 return false;
             }
 
             // The half-width axis is direction x normal (vrsqrtefp + two Newton steps, then the
             // two-multiply cross @0x8227AAE0-0x8227AAEC).
-            const ::Vector3 lUnitDirection = Normalize(lDirectionVec);
-            lTangent = Cross(lUnitDirection, lContactNormal);
+            lDirectionVec = Normalize(lDirectionVec);
+            lTangent = Cross(lDirectionVec, lContactNormal);
 
-            if (lnNumSegments != 1 || (mx8Flags & KX_TRAIL_EMITTER_CONTINUANCE) != 0)
+            if (mn8NumSegments != 1 || (mx8Flags & KX_TRAIL_EMITTER_CONTINUANCE) != 0)
             {
                 // The previous direction, from the previous two segments. For a 1-segment emitter
-                // carrying the continuance flag this reads segment index -1 (`addi r6, r7, -2;
-                // slwi r5, r6, 5; lvx128 v0, r5, r8` @0x8227AB1C): the console reads the 32 bytes
-                // BEFORE this collection, i.e. the preceding collection's segment 15. Reproduced
-                // as-is -- it is the binary's behaviour, not a reconstruction guess.
-                const ::Vector3 lPrevPrevPos      = mpCurrentSegments->ReadSegmentPosition(lnNumSegments - 2);
-                const ::Vector3 lPrevDirectionVec = Normalize(lPrevPos - lPrevPrevPos);
+                // carrying the continuance flag this reads segment index -1 (0x8227AB1C): the console
+                // reads the 32 bytes before this collection, that is the preceding collection's last segment.
+                ::Vector3 lPrevPrevPos;                                        // DWARF :613, :614
+                ::Vector3 lPrevDirectionVec;
 
-                if (Dot(lUnitDirection, lPrevDirectionVec) > 0.99949998f)   // 0x82010C18
+                lPrevPrevPos      = mpCurrentSegments->ReadSegmentPosition(mn8NumSegments - 2);
+                lPrevDirectionVec = Normalize(lPrevPos - lPrevPrevPos);
+
+                if (Dot(lDirectionVec, lPrevDirectionVec) > 0.99949998f)   // 0x82010C18
                 {
                     // Nearly collinear: extend the previous segment to the new point instead of
                     // spending a fresh one.
@@ -195,8 +198,8 @@ namespace Native
         }
         else
         {
-            // No direction yet: the first segment's tangent is the identity X axis (@0x8227AC14).
-            lTangent = ::Vector3(rw::math::vpu::detail::gIVector);   // .rdata 0x82181500 == {1,0,0,0}: the tangent a strip's very first segment is laid with, before any direction exists
+            // No direction yet: the first segment's tangent is the X axis (0x82181500, @0x8227AC14).
+            lTangent = rw::math::vpu::GetVector3_XAxis();
         }
 
         // Append (@0x8227AC20..).

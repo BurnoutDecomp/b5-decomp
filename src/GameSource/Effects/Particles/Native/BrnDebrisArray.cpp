@@ -98,11 +98,6 @@ namespace Native
     // static_assert below re-derives it, so a change to BrnDebris's layout cannot silently
     // move the budget.
     // ------------------------------------------------------------------------
-    // [Remaining difference, 93.5: the placement of the shared `li r3,0 ; b epilogue` block. ARTIST lays it after the
-    //  cap-reached arm's null test (0x82294D0C `cmplwi r3,0 ; bne 0x82294D1C`, block at 0x82294D14) with the allocation
-    //  failure branching forward to it (0x82294CB0 `beq 0x82294D14`); the XDK keeps the first `return 0` block it meets
-    //  and merges the later one into it, so ours sits before the cap arm. The allocation failure as the `else` of the
-    //  success test is the closest layout found (91.4 -> 93.5); see SparkBank::GetNewSpark, the same shape.]
     BrnDebris* BrnDebrisArray::GetNewDebris(f32 lfBirthTime)
     {
         CGS_STATIC_ASSERT(( DebrisBucket::KuMaxNumParticles == 96),
@@ -112,9 +107,10 @@ namespace Native
 
         if ( lpCurrentBucket && lpCurrentBucket->HasFreeParticles() )
         {
-            // The head bucket has room.
+            return lpCurrentBucket->GetNewParticle( lfBirthTime );
         }
-        else if ( ( DebrisBucket::KuMaxNumParticles * muNumBuckets ) < static_cast<u32>( mpParams->mnNumParticles ) )
+
+        if ( ( DebrisBucket::KuMaxNumParticles * muNumBuckets ) < static_cast<u32>( mpParams->mnNumParticles ) )
         {
             // (b) Room in the budget: take a fresh bucket from the pool.
             lpCurrentBucket = mpBucketManager->AllocateBucket<DebrisBucket>();
@@ -123,10 +119,6 @@ namespace Native
                 lpCurrentBucket->InsertBefore( mpBuckets );
                 mpBuckets = lpCurrentBucket;
                 ++muNumBuckets;
-            }
-            else
-            {
-                return 0;
             }
         }
         else
@@ -143,6 +135,10 @@ namespace Native
             mpBuckets = lpCurrentBucket;
             lpCurrentBucket->RecycleBucket();
         }
+
+        // Both arms can leave without a bucket (0x82294D0C..0x82294D14).
+        if ( !lpCurrentBucket )
+            return 0;
 
         return lpCurrentBucket->GetNewParticle( lfBirthTime );
     }

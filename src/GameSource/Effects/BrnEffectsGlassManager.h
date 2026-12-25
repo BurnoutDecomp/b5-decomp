@@ -22,6 +22,7 @@
 #include "types.hpp"
 #include "BrnCommonTypes.h"                          // Matrix44Affine
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
+#include "GameSource/Effects/Particles/ParticleModule.h"      // BrnParticle::LionEffect::KU_HANDLE_INVALID (Initialise)
 
 namespace BrnParticle { struct ParticleModule; }     // reached by-pointer by Reset
 
@@ -33,6 +34,16 @@ namespace BrnEffects
 
     struct BrnGlassSmashEffect
     {
+        // DWARF BrnEffectsGlassManager.h:35, header-inline: the idle state, for a slot that owns no effect yet.
+        void Initialise(u32 luEffectInstance)
+        {
+            mLocalTransform.SetIdentity();
+            mGlassEffectHandle = BrnParticle::LionEffect::KU_HANDLE_INVALID;
+            mVehicleID = CgsSceneManager::K_INVALID_ENTITY_ID;
+            mfEffectEndTime = 0.0f;
+            mbEffectActive = false;
+        }
+
         // Reset @0x8228F298 -- stop any LION effect this slot owns and clear it to idle.
         void Reset(u32 luEffectInstance, BrnParticle::ParticleModule* lpParticleModule);
 
@@ -61,7 +72,16 @@ namespace BrnEffects
     {
         // Construct(ParticleModule*)/Destruct()/Initialise land with their own TUs
         // (DWARF-declared; not in this batch -- GROW this home, do not fork).
-        void Construct(BrnParticle::ParticleModule* lpParticleModule);
+        // Expanded in EffectsModule::Construct (0x82290190..0x82290268): binds the module and puts every slot in the idle state.
+        void Construct(BrnParticle::ParticleModule* lpParticleModule)
+        {
+            mpParticleModule  = lpParticleModule;
+            for (u32 luEffect = 0; luEffect < KU_MAX_GLASS_EFFECTS; ++luEffect)
+            {
+                maGlassEffects[luEffect].Initialise(luEffect);
+            }
+            muNextGlassEffect = 0;
+        }
         void Destruct();
 
         // FireGlassEffect @0x82295D50 -- claim the next slot, start the glass LION effect,

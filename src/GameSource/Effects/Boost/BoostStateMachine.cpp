@@ -502,16 +502,14 @@ void BoostStateMachine::OnTick(CarState& lCarState, RaceCarParticleEffectHelper&
     // One bit and one world transform per boost effect. A replay supplies both; otherwise they come from the vehicle's four boost tag
     // points (types 0x29..0x2C, 0x82298D10..0x82298F1C), as many of them as the car has tags for.
 
-    // PROVISIONAL NAME luReplayMask (X360-only, no DWARF): the layout fills a byte in memory, zeroed before the test (0x50(r1),
-    // 0x82298C6C), and the mask itself stays in r31 (0x82298C64, 0x82298CBC).
+    // The PS3 build has no effects replay and keeps four bools here, lbFXPoint1Found to lbFXPoint4Found. ARTIST holds them as the
+    // bits of one byte, which the replay fills and records whole (0x50(r1) and r31, 0x82298C64..0x82298CBC). PROVISIONAL NAME.
     u8 luActiveMask = 0;
-    u8 luReplayMask = 0;
     Matrix44Affine laBoostTransforms[4];
 
     if (lCarState.mpEffectsSerialiser->IsPlaying())
     {
-        lCarState.mpEffectsSerialiser->GetBoostLocators(lCarState.muRaceCarIndex, luReplayMask, laBoostTransforms);
-        luActiveMask = luReplayMask;
+        lCarState.mpEffectsSerialiser->GetBoostLocators(lCarState.muRaceCarIndex, luActiveMask, laBoostTransforms);
     }
     else
     {

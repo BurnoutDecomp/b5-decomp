@@ -440,6 +440,13 @@ bool ParticleModule::Prepare(const BrnResource::GameDataIO::AllocatorList* lpAll
                                         static_cast<Native::ESparkArrayID>(lnCount));
         }
 
+        // DWARF :483, :484. The PS3 build hands them to the two frame histories itself (:487, :488); ARTIST calls
+        // ResetSparkFrameData, which builds its own pair, and nothing reads these any more.
+        rw::math::vpu::Matrix44Affine lViewIdentity;
+        rw::math::vpu::Matrix44       lProjIdentity;
+        lViewIdentity.SetIdentity();
+        lProjIdentity.SetIdentity();
+
         ResetSparkFrameData(0.0f);   // `lfs f1, flt_82001CC0` == 0.0
         for (s32 lnCount = 0; lnCount < static_cast<s32>(KU_NUM_SPARK_ARRAYS); ++lnCount)   // DWARF :491
         {

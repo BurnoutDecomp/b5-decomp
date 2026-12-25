@@ -325,7 +325,25 @@ namespace Native
                           rw::math::vpu::Vector4::InParam lColour2,
                           rw::math::vpu::Vector4::InParam lColour3,
                           rw::math::vpu::Vector4::InParam lLifetimes,
-                          const char* lpcSparkTextureName);
+                          const char* lpcSparkTextureName)
+        {
+            mfGravityStrength = lfGravityStrength;
+            mfBounceStrength = lfBounceStrength;
+            mfMotionBlurTime = lfMotionBlurTime;
+            mfSparkRadius = lfSparkRadius;
+            mfDragDuration = lfDragDuration;
+            mfDragInitialVelocityScale = lfDragInitialVelocityScale;
+            mfDragTerminalVelocityScale = lfDragTerminalVelocityScale;
+            maColours[0] = lColour0;
+            maColours[1] = lColour1;
+            maColours[2] = lColour2;
+            maColours[3] = lColour3;
+            mafLifetimes[0] = lLifetimes.GetX().GetFloat();
+            mafLifetimes[1] = lLifetimes.GetY().GetFloat();
+            mafLifetimes[2] = lLifetimes.GetZ().GetFloat();
+            mafLifetimes[3] = lLifetimes.GetW().GetFloat();
+            mpcSparkTextureName = lpcSparkTextureName;
+        }
     };
 
     // [DIAG] NOT IN THE X360 BINARY. DELETE-WHEN-STABLE. Which arm of SparkBank::GetNewSpark

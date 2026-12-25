@@ -126,13 +126,10 @@ namespace BrnEffects
             , mpRaceCarState(lpRaceCarState)
             , mpDebugComponent(lpDebugComponent)
             , muWorldIndex(luWorldIndex)
+            , mCarColour(lrCarColour)
             , meCurrentGameMode(leCurrentGameMode)
             , mpVehicleLocators(lpVehicleLocators)
         {
-            maCarColour[0] = lrCarColour.red;
-            maCarColour[1] = lrCarColour.green;
-            maCarColour[2] = lrCarColour.blue;
-            maCarColour[3] = lrCarColour.alpha;
         }
 
         // Accessors (DWARF :166..:210). Declared-only (bodies own their TU); the
@@ -163,7 +160,7 @@ namespace BrnEffects
         const BrnPhysics::Vehicle::RaceCarState*    mpRaceCarState;      //    mpRaceCarState
         const EffectsDebugComponent*                mpDebugComponent;    //    mpDebugComponent
         u32                                         muWorldIndex;        //    muWorldIndex
-        f32                                         maCarColour[4];      //    mCarColour (RwRGBAReal, 4 floats)
+        RwRGBAReal                                  mCarColour;          //    mCarColour
         BrnGameState::GameStateModuleIO::EGameModeType meCurrentGameMode;
         const BrnPhysics::Deformation::VehicleLocatorOutput* mpVehicleLocators; // mpVehicleLocators
     };

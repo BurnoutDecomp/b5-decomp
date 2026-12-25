@@ -136,9 +136,9 @@ namespace ParticleIO
         // embedded request ring down here).
         void Destruct() { CgsModule::IOBuffer::Destruct(); }
 
-        // ParticleModuleIO.h:126 / :129 — accessors; own TU.
-        ResourceRequestInterface*       GetResourceRequestInterface();
-        const ResourceRequestInterface* GetResourceRequestInterface() const;
+        // ParticleModuleIO.h:126 / :129 — accessors, header-inline.
+        ResourceRequestInterface*       GetResourceRequestInterface()       { return &mResourceRequestInterface; }   // ARTIST 0x8229E768
+        const ResourceRequestInterface* GetResourceRequestInterface() const { return &mResourceRequestInterface; }
 
     private:
         // ParticleModuleIO.h:133 — the only data member (after the IOBuffer base).

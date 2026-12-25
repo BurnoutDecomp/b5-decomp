@@ -43,10 +43,9 @@ namespace BrnEffects
             lpParticleModule->StopLionEffect(lpLionEffect);
         }
 
-        mGlassEffectHandle = BrnParticle::LionEffect::KU_HANDLE_INVALID;
         mLocalTransform.SetIdentity();
-        mGlassEffectHandle = BrnParticle::LionEffect::KU_HANDLE_INVALID;
         mVehicleID = CgsSceneManager::K_INVALID_ENTITY_ID;        // 0x82CDAFA0
+        mGlassEffectHandle = BrnParticle::LionEffect::KU_HANDLE_INVALID;
         mfEffectEndTime = 0.0f;
         mbEffectActive = false;
     }
@@ -171,33 +170,8 @@ namespace BrnEffects
         }
     }
 
-    // =====================================================================================
-    // Construct(ParticleModule*) / Destruct  (DWARF BrnEffectsGlassManager.h:63)
-    //
-    // No X360 export: both are INLINED into EffectsModule::Construct @0x8228FE98 /
-    // ::Destruct @0x8227FD78. Construct binds the module the slots start and stop their LION
-    // effects through and puts every slot in the idle state -- which is BrnGlassSmashEffect::
-    // Reset @0x8228F298 without the StopLionEffect leg, since a fresh slot owns no effect yet
-    // (its handle is not KU_HANDLE_INVALID until this runs). The round-robin cursor starts at 0.
-    // Destruct has nothing to release: the slot array is embedded and the module pointer is
-    // borrowed.
-    // =====================================================================================
-    void BrnEffectsGlassManager::Construct(BrnParticle::ParticleModule* lpParticleModule)
-    {
-        mpParticleModule  = lpParticleModule;
-        muNextGlassEffect = 0;
-
-        for (u32 luEffect = 0; luEffect < KU_MAX_GLASS_EFFECTS; ++luEffect)
-        {
-            BrnGlassSmashEffect& lrEffect = maGlassEffects[luEffect];
-            lrEffect.mLocalTransform.SetIdentity();
-            lrEffect.mGlassEffectHandle = BrnParticle::LionEffect::KU_HANDLE_INVALID;
-            lrEffect.mfEffectEndTime    = 0.0f;
-            lrEffect.mbEffectActive     = false;
-            lrEffect.mVehicleID = CgsSceneManager::K_INVALID_ENTITY_ID;
-        }
-    }
-
+    // Construct is header-inline: ARTIST expands it in EffectsModule::Construct (0x82290190..0x82290268). Destruct has nothing to
+    // release: the slot array is embedded and the module pointer is borrowed.
     void BrnEffectsGlassManager::Destruct()
     {
     }

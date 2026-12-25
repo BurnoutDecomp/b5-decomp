@@ -25,15 +25,6 @@ namespace BrnParticle
 {
 namespace ParticleIO
 {
-    PrepareOutputBuffer::ResourceRequestInterface* PrepareOutputBuffer::GetResourceRequestInterface()
-    {
-        return &mResourceRequestInterface;
-    }
-
-    const PrepareOutputBuffer::ResourceRequestInterface*
-    PrepareOutputBuffer::GetResourceRequestInterface() const
-    {
-        return &mResourceRequestInterface;
-    }
+    // GetResourceRequestInterface is header-inline (ParticleModuleIO.h).
 }
 }

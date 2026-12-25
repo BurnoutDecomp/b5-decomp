@@ -613,6 +613,20 @@ namespace BrnParticle
         // writes f1 and forwards it to SparkFrameDataSet::Reset; ParticleModule::Prepare
         // passes 0.0 (`lfs f1, flt_82001CC0`) and EffectsModule::Update passes the frame
         // time (`fmr f1, f31`). See the .cpp.
+        // DWARF ParticleModule.h:533, header-inline: ARTIST expands it in both of the effects module's loops
+        // (0x8229E910..0x8229E9E0 and 0x8229EFC4..0x8229F084).
+        void UpdateSparkParams(const Native::ESparkArrayID leType, const f32 lfGravity, const f32 lfBounceStrength, const f32 lfMotionBlurTime,
+                               const f32 lfSparkRadius, const f32 lfDragDuration, const f32 lfDragInitialVelocityScale,
+                               const f32 lfDragTerminalVelocityScale, const rw::math::vpu::Vector4 lvSparkColour1,
+                               const rw::math::vpu::Vector4 lvSparkColour2, const rw::math::vpu::Vector4 lvSparkColour3,
+                               const rw::math::vpu::Vector4 lvSparkColour4, const rw::math::vpu::Vector4 lvSparkLifetimes,
+                               const char* lcTextureName)
+        {
+            maSparks[leType].UpdateParams(lfGravity, lfBounceStrength, lfMotionBlurTime, lfSparkRadius, lfDragInitialVelocityScale,
+                                          lfDragTerminalVelocityScale, lfDragDuration, lvSparkColour1, lvSparkColour2, lvSparkColour3,
+                                          lvSparkColour4, lvSparkLifetimes, lcTextureName);
+        }
+
         void ResetSparkFrameData(f32 lfTimeStamp);
 
         // X360 0x8227A2B8 / 0x8228A320 -- the suspend/resume pair EffectsModule::Update's

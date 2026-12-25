@@ -66,7 +66,7 @@ namespace Gen
 
         rw::math::vpu::Vector4 Colour(u32 luIndex) const { return VectorAt(luIndex * 0x10u); }
         rw::math::vpu::Vector4 Lifetimes()         const { return VectorAt(0x40u); }
-        const char* SparkTextureName()             const { return TextAt(0x50u); }
+        const char* SparkTextureName()             const { return *static_cast<const char* const*>(SlotAt(0x50u)); }   // no test for a missing layout: ARTIST 0x8229E958
         f32 SparkRadius()                          const { return FloatAt(0x68u); }
         f32 MotionBlurTime()                       const { return FloatAt(0x74u); }
         f32 GravityStrength()                      const { return FloatAt(0x78u); }
