@@ -151,19 +151,9 @@ bool VehicleManager::ShouldRaceCarCrashOnCarImpact(EActiveRaceCarIndex leVictimA
                                                    const SimpleVehiclePhysics* lpOtherBody,
                                                    VecFloat lvfImpactSpeed, VecFloat lvfScale) const
 {
-    const f32 lfVictimMass = lpVictim->GetMass().GetFloat();
-    f32 lfOtherMass = lpOtherBody->GetMass().GetFloat();
-    if (lfOtherMass > KVF_MAX_MASS_FOR_CHECK_TRAFFIC_CALC.mV.x)
-        lfOtherMass = KVF_MAX_MASS_FOR_CHECK_TRAFFIC_CALC.mV.x;                       // vminfp against 5000
-
-    const f32 lfVulnerability =
-        mafVulnerabilityFactor[static_cast<s32>(leVictimActiveRaceCarIndex)];
-    const f32 lfThreshold =
-        lpVictim->GetAttribs()->mCollisionAttribs.GetCrashSpeedMPS().GetFloat() * lvfScale.GetFloat();
-
-    const f32 lfStress = (lvfImpactSpeed.GetFloat() * lfOtherMass / lfVictimMass) * lfVulnerability;
-
-    return lfStress > lfThreshold;
+    return lvfImpactSpeed * rw::math::vpu::Min(KVF_MAX_MASS_FOR_CHECK_TRAFFIC_CALC, lpOtherBody->GetMass()) / lpVictim->GetMass()
+             * mafVulnerabilityFactor[static_cast<s32>(leVictimActiveRaceCarIndex)]
+         > lpVictim->GetAttribs()->mCollisionAttribs.GetCrashSpeedMPS() * lvfScale;
 }
 
 // -------------------------------------------------------------------------------------------

@@ -17,6 +17,7 @@
 // the speed/crashing offsets it exposes (+0x5C/+0x60 speeds, +0x50/+0x51 crash flags) are the
 // ones the CheckForAllTypesOfImpacts X360 asm reads (a2+92/+96/+80/+81).
 
+#include "GameShared/GameClasses/Geometric/Primitives/CgsSphere.h"
 #include "types.hpp"
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleOutputInterface.h"
 #include <cstddef>                                                // offsetof (layout asserts)
@@ -1456,7 +1457,7 @@ namespace Vehicle
         // second argument is the CONTACT POINT in v1, and the test asks whether it falls inside
         // 80% of the victim's deformable-AABB footprint. Bodied in
         // BrnVehicleManager_ImpactHelpers.cpp.
-        bool CheckForVerticalTakedownSituation(RaceCarPhysics* lpVictim, Vector3 lvContactPoint);
+        bool CheckForVerticalTakedownSituation(const RaceCarPhysics* lpRaceCarPhysics, Vector3 lContactPosition);
 
         // The parallel-plane containment test (X360 @0x825C5660). SIGNATURE CORRECTED 2026-08-24
         // (wave B3b): the asm takes FOUR vector args -- the point, one point on each plane, and
@@ -2954,9 +2955,8 @@ namespace Vehicle
         // NEWLY PINNED, and it closes the class tail to the byte: Construct zero-stores 16 bytes
         // here (`stvx128 v127, r31, r11` @0x8263C664, r11 == 172592) and a zero byte at 172608 --
         // exactly the DWARF's adjacent `Sphere mStuckInCollisionTestCacheSphere` (:1087) +
-        // `bool mbPlayerCarStuckInCollision` (:1088) pair. Modelled as raw bytes because Sphere has
-        // no committed home; the 16-byte size is what the single stvx128 proves.
-        unsigned char        mStuckInCollisionTestCacheSphere[16];   // +172592 = {0,0,0,0} (ends 172608)
+        // `bool mbPlayerCarStuckInCollision` (:1088) pair.
+        CgsGeometric::Sphere mStuckInCollisionTestCacheSphere;       // +172592 (ends 172608)
         bool                 mbPlayerCarStuckInCollision;            // +172608 = false
         unsigned char        mPad2A241[172612 - (172608 + 1)];
         // Per-frame takedown-event cap counter @ +172612 (throttled < 32). FLAG: name still proposed

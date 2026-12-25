@@ -179,6 +179,7 @@ namespace Vehicle
 
         // @0x825D7190 (DWARF Wheel.cpp:963): clear the running state and start the wheel rolling at the given velocity.
         void Reset(Vector3 lInitialVelocityInMph);
+        void SetVelocity(VecFloat lfInitialSpeedInMps);   // DWARF Wheel.h:481
 
         // @0x825BDA10: validate + commit the wheel position (the X360 asserts the position is
         // finite, debug-only, then stores the supplied vector at +0x80 mPosition). Bodied in
@@ -444,6 +445,7 @@ namespace Vehicle
         // `vspltw` lane 3) as the airborne spring's mass.
         bool HasTraction() const { return mbHasTraction; }                       // DWARF Wheel.h
         bool HasBrokenAdhesiveLimit() const { return mbBrokenAdhesiveLimit; }   // DWARF Wheel.h
+        void SetBrokenAdhesiveLimit(bool lbBrokenAdhesiveLimit) { mbBrokenAdhesiveLimit = lbBrokenAdhesiveLimit; }   // DWARF Wheel.h:492
         void SetInertiaType(EWheelInertiaType leInertiaType);   // DWARF Wheel.cpp:605
         VecFloat GetMass() const { return mIntegrationVariables.GetW(); }
 
@@ -459,6 +461,10 @@ namespace Vehicle
         {
             mPosition.SetY(rw::math::vpu::Clamp(lfAttemptedHeight, GetMinSuspensionHeight(), GetMaxSuspensionHeight()));
         }
+
+        // DWARF Wheel.h `VecFloat GetDistToBottomOfSuspension() const`; ARTIST expands it in GetTractionLine 0x825D87BC..0x825D87F8 and
+        // AddTractionPoint 0x825D97B4..0x825D9834.
+        VecFloat GetDistToBottomOfSuspension() const { return mPosition.GetY() - GetMinSuspensionHeight(); }
 
         // DecFIGS Wheel.h:389, bodied in Wheel.cpp (DWARF Wheel.cpp:651).
         void MoveUpSuspension(VecFloat lfDisplacement);

@@ -413,12 +413,7 @@ namespace Vehicle
 
             // DecFIGS VehicleAttribs.h:1090 gives the genuine VecFloat return. Breaker's inlined
             // Race crash test @0x825C7054..60 loads this packed Vector4 and broadcasts lane X.
-            VecFloat GetCrashSpeedMPS() const
-            {
-                const f32 lfCrashSpeed =
-                    mvCrashSpeedMPS_CarAngularImpulseScale_Spare_Spare.mV.x;
-                { const rw::math::vpu::VectorIntrinsic lResultIntrinsic = { lfCrashSpeed, lfCrashSpeed, lfCrashSpeed, lfCrashSpeed }; const VecFloat lResult(lResultIntrinsic); return lResult; }
-            }
+            VecFloat GetCrashSpeedMPS() const { return mvCrashSpeedMPS_CarAngularImpulseScale_Spare_Spare.X(); }
 
             Vector4 mvCrashSpeedMPS_CarAngularImpulseScale_Spare_Spare;   // +0x00
         };

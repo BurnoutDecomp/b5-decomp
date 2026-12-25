@@ -390,7 +390,7 @@ inline VecFloat CheckedNormalizeReturnMagnitude(Vector3::InParam v, Vector3& res
     }
     magnitudeSufficientMask = __vcmpgtfp(magnitude, minMagnitude);
     result = Vector3(__vsel(zero, normalized, magnitudeSufficientMask));
-    magResult = __vsel(zero, magnitude, magnitudeSufficientMask);
+    magResult = __vand(magnitude, magnitudeSufficientMask);   // ARTIST UpdateTargetAssist 0x826200C8, 0x82620228
     return VecFloat(magResult);
 }
 

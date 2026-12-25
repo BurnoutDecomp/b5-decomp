@@ -492,265 +492,76 @@ namespace Deformation
 	// =============================================================================================
 
 	// =============================================================================================
-	// ApplyLocalImpulse -- X360 **sub_825E1320** (0x825E1320..0x825E1787, 1128 bytes == 282
-	// instructions). This is the CollidableBody override the sensor vtable needs (slot 0) and the
-	// HEAD of the ordinary wall-contact momentum path.
-	//
-	// ⭐ THE CHAIN THIS FUNCTION HEADS (verified by address, walls leg 7):
-	//   DeformableObject::ApplySensorImpulse's six-direction loop -> (vtable slot 0, @0x82607F5C)
-	//   -> THIS -> ImpulsePasser::PassOnImpulse -> impulse-passer slot 0 == the car's own
-	//   &mVehicleBody (bound in ResetDeformation @0x8263A598) -> VehicleRigidBody::
-	//   RecievePassedOnImpulse @0x8260DFA0 -> (not crashing + mbWorldContact) -> VehiclePhysics::
-	//   ApplyWallContactImpulse @0x825FEA18 -> ExternalPhysicsBody::AddWorldSpace{,Angular}Impulse.
-	// ⚠️ ApplySensorImpulse's OTHER impulse arm (step 5, post-loop) is gated behind IsCrashing()
-	// (+0x710): that is the CRASH response, not this one. Do not confuse the two.
-	//
-	// ================================ HOW THE BODY WAS SETTLED ===================================
-	// The X360 symbol is a genuine export hole (no 0x825E1320.json; the census neighbours
-	// 0x825E11F8 / 0x825E1788 both exist), so it was decoded FROM THE IMAGE, and cross-read against
-	// the PS3 twin @0x74D3A0, which IS exported with full mnemonics and NAMED globals.
-	// ⚠️ EARLIER WAVES DISMISSED THE PS3 TWIN FOR THE WRONG REASON: its Hex-Rays output opens
-	// "local variable allocation has failed", but that is the PSEUDOCODE only -- its ### ASSEMBLY ###
-	// is complete and names saaAbsorptionSets / savfCompressionLimitFactor / saDirectionSpeedModifier
-	// / KVF_60_HTZ and the assert strings. Both witnesses were used; they agree step for step.
-	// The 282-vs-569 instruction gap is fully explained: X360 calls the three AbsorptionTable
-	// accessors out-of-line and has hardware vlogefp / vexptefp / vmsum3fp128, where the PS3 inlines
-	// the accessors and spells the dot product as vsldoi/vaddfp/vspltw.
-	//
-	// ⭐ IDENTITY -- FOUR INDEPENDENT WITNESSES, not position:
-	//   1. the .pdata function census lists it unnamed between RecievePassedOnImpulse (0x825E11F8)
-	//      and ValidateAndAddContact (0x825E1788);
-	//   2. it is the only function in the image calling all three AbsorptionTable accessors
-	//      (GetAbsorption @0x825E1350, GetSpeedForMaxAbsorbtion @0x825E14D0,
-	//      GetProportionToSpeed @0x825E14E0);
-	//   3. ⭐ its own assert arms name the file: the string at 0x820928D8 is
-	//      ".../Physics/DeformationManager/DeformationPhysics/BrnDeformationSensor.cpp";
-	//   4. its two assert LINE numbers (319 @0x825E14B0 and 348 @0x825E16F8) match the PS3 twin's
-	//      (0x13F == 319, 0x15C == 348) exactly.
-	//
-	// ⭐⭐ TWO IDA PRINTING TRAPS THAT INVERT THE MATHS -- settled before anything was believed:
-	//   * `vmaddfp vD, vX, vY, vZ` as IDA prints it means **vD = vX*vZ + vY** (position 2 is the
-	//     ADDEND -- encoding order, not the spec's vD,vA,vC,vB syntax). Altivec has NO vmulfp, so
-	//     the compiler spells a plain vector multiply as vmaddfp against a zero vector held in a
-	//     stack slot; on the PS3 twin the zero sits in print position 2 in 10 of 10 occurrences,
-	//     and the Newton-Raphson reciprocal (vrefp; vnmsubfp; vmaddfp) only reads correctly this
-	//     way. Under the other reading the whole function is multiply-by-zero. ⭐ The X360 has a
-	//     real `vmulfp128`, which independently confirms it.
-	//   * an `rA == 0` field prints as `r0` but means the ISA's LITERAL ZERO, not r0's contents
-	//     (which here hold set*16). Proven on the X360 raw word 0x825E1390 == 7DA03C0E.
-	//
-	// ⭐ THE POWER LAW IS PROVEN NUMERICALLY, NOT ASSERTED. vlogefp @0x825E1598 / vexptefp
-	// @0x825E15FC are estimate instructions refined by minimax rows read off the image:
-	//   0x82014AD0 = { 1, -0.693147182, 0.240226462, -0.055503644 }  ==  the 2^-x series
-	//                { 1, -ln2, ln^2(2)/2, -ln^3(2)/6 } to six significant figures;
-	//   0x82014AC0 carries that same series' next four terms;
-	//   0x82014AF0 opens 1.44268966 == 1/ln2, the log2 series' leading coefficient.
-	// ⇒ the block is exp2(y*log2(x)) == powf(x, y), and is reconstructed as ONE std::pow call --
-	// which is what the source said before the compiler inlined it.
-	// ⭐⭐ THE EXPONENT IS `60.0f * mvfTimeStep`. At the console's 60 Hz it is exactly 1 and the
-	// absorption factor is exactly the table value: the pow is PURELY the frame-rate correction.
-	// That is why KVF_60_HTZ exists, and it is load-bearing for THIS build specifically, which is
-	// deliberately decoupled from the 60 fps lock.
-	//
-	// ⭐ EVERY OFFSET THE ASM TOUCHES LANDS ON A NAME THIS TREE'S HEADERS ALREADY GAVE IT (and the
-	// names came from DWARF independently of this body) -- params +0x00/+0x10/+0x40/+0x60/+0x70/
-	// +0x80/+0x90/+0xA0/+0xB0/+0xB4, spec +0x00/+0x10+4*dir/+0x2C+dir/+0x33, this +0x19C.
-	// ⭐ And the physics comes out DIMENSIONALLY COHERENT without being made so: `absorbed *
-	// mvfInverseInertia` is a velocity and `* mvfTimeStep` is a displacement -- which is exactly
-	// what is then added to a position. A wrong operand order does not produce that.
-	//
-	// ⭐ THE CHAIN FORWARD IS CONFIRMED BY BEHAVIOUR (it was flagged UNVERIFIED by walls leg 7,
-	// being merely positional). `bl 0x825BA400` @0x825E1770 is ImpulsePasser::PassOnImpulse: that
-	// callee (itself an export hole, so its body was decoded too) truncates arg1 to u8, asserts
-	// index < 25 (line 156), loads mapCollidableBodies[index], asserts it non-null (line 157), and
-	// calls VTABLE SLOT 1 on it -- exactly PassOnImpulse's shape, and the call site fills the same
-	// three slots the PS3 twin fills before its NAMED PassOnImpulse call.
-	//
-	// ⭐ ARGUMENT/RETURN REGISTER, MEASURED: GetAbsorption @0x825C0E70 ends `vspltw v1,v0,0; return`
-	// and PassOnImpulse reads its VecFloat argument out of v1 ⇒ on X360 v1 is both the vector
-	// return and the first vector argument. That is what makes `vmulfp128 v1, v0, v11` @0x825E173C
-	// the third argument -- and v11 there is `vcsxwfp128 v11, v126, 1` == 0.5f (the same instruction
-	// with immediate 0 earlier yields 1.0f; the PS3 spells the pair `vcfsx ..,1` / `vcfsx ..,0`).
-	// ⚠️⚠️ SO THE PASSED-ON MAGNITUDE IS **HALF THE ABSORBED IMPULSE**, not the remainder. Walls
-	// leg 7 recorded "the remainder is what passes on" from the params write-back alone; the actual
-	// argument is `absorbed * 0.5f`, and BOTH platforms agree on it.
-	//
-	// MODELLING (the established house idiom, cf. RecievePassedOnImpulse above): every scalar here
-	// is a splatted VecFloat, so the per-lane SIMD is modelled as explicit scalar lane math; only
-	// the hit direction and the sphere centre are genuine vectors. The null guards and the
-	// direction-range early-out are PC-side tripwires, not console behaviour -- the console
-	// dereferences unconditionally, and the direction cannot be out of range on the live path
-	// (ApplySensorImpulse's loop is `cmpwi r11,6`), so the guard is unreachable and documents the
-	// invariant. Asserts are non-gating tripwires: execution continues past a failure, as in the asm.
+	// ApplyLocalImpulse @0x825E1320 (1128 B, unnamed in the export; DWARF BrnDeformationSensor.cpp:268..:374, asserts :319 and :348).
+	// Slot 0 of the sensor's CollidableBody vtable and the head of the wall-contact momentum path: DeformableObject::ApplySensorImpulse
+	// calls it per direction (0x82607F5C); it dents the sensor, takes the absorbed part out of the impulse and hands the rest on through
+	// ImpulsePasser::PassOnImpulse (0x825BA400). The absorption is corrected to the frame rate: Pow(absorption, 60 Hz * time step).
 	// =============================================================================================
 	void DeformationSensor::ApplyLocalImpulse(ImpulseParams* lpImpulseParams)
 	{
-		// ---- (A) the three AbsorptionTable consults, in the asm's call order -------------------
-		const EAbsorptionSets leSet = lpImpulseParams->meAbsorptionSet;             // params +0xB4
-		const u8 lu8AbsorptionLevel = mpSpec ? mpSpec->GetAbsorptionLevel() : 0;    // spec   +0x33
+		Vector3              lDisplacement;                  // :270
+		Vector3              lDirection;                     // :271
+		Vector3              lLocalPosition;                 // :272
+		VecFloat             lvfCompressionLimit;            // :273
+		VecFloat             lvfCurrentCompression;          // :274
+		VecFloat             lvfRemainingCompression;        // :275
+		VecFloat             lvfDesiredCompression;          // :276
+		VecFloat             lvfVelocityFactor;              // :278
+		VecFloat             lvfAbsorption;                  // :279
+		VecFloat             lvfSpecAbsorption;              // :280
+		VecFloat             lvfAbsorbedImpulse;             // :281
+		VecFloat             lvfTimeStep;                    // :282
+		VecFloat             lvfRecievedImpulse;             // :283
+		VecFloat             lvfHierarchicalImpulse;         // :284
+		VecFloat             lvfRemainingBBoxCompression;    // :285
+		ENextSensorDirection leDirection;                    // :286
+		u8                   luAbsorptionLevel = mpSpec->GetAbsorptionLevel();    // :287
 
-		// bl GetAbsorption @0x825E1350 -> v1, parked in v124 (vmr128 v124,v1 @0x825E13AC).
-		const VecFloat lvfAbsorption = AbsorptionTable::GetAbsorption(leSet, lu8AbsorptionLevel);
+		lvfSpecAbsorption = AbsorptionTable::GetAbsorption(lpImpulseParams->meAbsorptionSet, luAbsorptionLevel);
+		leDirection = lpImpulseParams->meImpulseDirection;
+		lvfCompressionLimit = rw::math::vpu::Max(mpSpec->GetCompressionLimit(leDirection), VecFloat(0.01f));   // 0x82002138
+		lvfCompressionLimit *= AbsorptionTable::GetCompressionLimitFactor(lpImpulseParams->meAbsorptionSet);
+		lvfCompressionLimit *= lpImpulseParams->mvfAllowedCompressionFactor;
+		lLocalPosition = GetLocalPosition();
+		lDisplacement = lLocalPosition - mpSpec->GetInitialOffset();
+		lDirection = GetDirectionVector(leDirection);
+		lvfCurrentCompression = rw::math::vpu::Max(rw::math::vpu::Dot(lDirection, lDisplacement), rw::math::vpu::GetVecFloat_Zero());
+		lvfRemainingBBoxCompression = rw::math::vpu::Dot(lpImpulseParams->mLimitVector - lLocalPosition, lDirection);
+		lvfRemainingCompression = rw::math::vpu::Min(lvfCompressionLimit - lvfCurrentCompression, lvfRemainingBBoxCompression);
+		lvfRemainingCompression = rw::math::vpu::Max(lvfRemainingCompression, rw::math::vpu::GetVecFloat_Zero());
+		lvfTimeStep = lpImpulseParams->mvfTimeStep;
 
-		const ENextSensorDirection leDirection = lpImpulseParams->meImpulseDirection;   // params +0x00
-		const s32 liDir = static_cast<s32>(leDirection);
-		if ( liDir < 0 || liDir >= static_cast<s32>(E_NSD_NUM) )
-			return;   // PC-side tripwire only; ApplySensorImpulse's loop is 0..5.
+		CGS_ASSERT_STREAM_AT(lpImpulseParams->mvfVelocityAlongNormal >= rw::math::vpu::GetVecFloat_Zero(),
+		                     "Applying impulse with -ve velocity: " << lpImpulseParams->mvfVelocityAlongNormal.GetFloat() << "\n",
+		                     CGS_ARTIST_BRNDEFORMATIONSENSOR_FILE, 319);
 
-		// lvx128 v122, [&unk_82FB9680 + 16*dir] -- CollidableBody::GetDirectionVector INLINED by the
-		// X360 compiler (the PS3 twin calls it out of line @0x74D4AC). Same table either way.
-		const Vector3 lHitDir = KA_IMPULSE_DIRECTIONS[liDir];
+		VecFloat lvfMaxVelocityAbsorption;                   // :326
+		VecFloat lvfSpeedForMaxAbsorption = AbsorptionTable::GetSpeedForMaxAbsorbtion(lpImpulseParams->meAbsorptionSet, luAbsorptionLevel, leDirection);   // :327
+		VecFloat lvfProportionToSpeed = AbsorptionTable::GetProportionToSpeed(lpImpulseParams->meAbsorptionSet, luAbsorptionLevel);                       // :328
 
-		// ---- (B) how much compression room is left along this axis -----------------------------
-		Vector3 lFromRest(__vspltisw(0));
-		Vector3 lToLimit(__vspltisw(0));
-		if ( mpLocalSpaceSphere && mpSpec )
-		{
-			const Vector3Plus& lCentre = SphereVec(mpLocalSpaceSphere);
-			const Vector3 lCentre3(lCentre.mV.v[0], lCentre.mV.v[1], lCentre.mV.v[2]);
-			lFromRest = Sub3(lCentre3, mpSpec->mInitialOffset);                       // vsubfp v9,v0,v9
-			lToLimit  = Sub3(lpImpulseParams->mLimitVector, lCentre3);                // vsubfp v0,v11,v0
-		}
+		lvfVelocityFactor = rw::math::vpu::Min(lpImpulseParams->mvfVelocityAlongNormal / lvfSpeedForMaxAbsorption, rw::math::vpu::GetVecFloat_One());
+		lvfMaxVelocityAbsorption = lvfVelocityFactor * lvfSpecAbsorption * lvfProportionToSpeed;
+		lvfAbsorption = lvfSpecAbsorption * (rw::math::vpu::GetVecFloat_One() - lvfProportionToSpeed) + lvfMaxVelocityAbsorption;
+		lvfAbsorption = rw::math::vpu::Min(lpImpulseParams->mvfMaximumAllowedAbsorption, lvfAbsorption);
+		lvfAbsorption = rw::math::vpu::Pow(lvfAbsorption, KVF_60_HTZ * lvfTimeStep);                                  // :346
 
-		// max(spec per-direction compression limit, 0.01) * savfCompressionLimitFactor[set]
-		//                                               * mvfAllowedCompressionFactor
-		// (lvlx + vspltw @0x825E13E0/E4; vmaxfp @0x825E13F0; vmulfp128 @0x825E13F8 / @0x825E1400)
-		const f32 lfSpecLimit = mpSpec ? mpSpec->maDirectionParams[liDir].mCompressionLimits : 0.0f;
-		f32 lfCompressionLimit = lfSpecLimit > 0.01f /* 0x82002138 */ ? lfSpecLimit : 0.01f /* 0x82002138 */;
-		lfCompressionLimit *= AbsorptionTable::GetCompressionLimitFactor(leSet).mV.v[0];
-		lfCompressionLimit *= lpImpulseParams->mvfAllowedCompressionFactor.mV.v[0];
+		CGS_ASSERT_AT(lvfAbsorption < rw::math::vpu::GetVecFloat_One() && lvfAbsorption >= rw::math::vpu::GetVecFloat_Zero(),
+		              "lvfAbsorption < RwMathVPU::GetVecFloat_One() && lvfAbsorption >= RwMathVPU::GetVecFloat_Zero()",
+		              CGS_ARTIST_BRNDEFORMATIONSENSOR_FILE, 348);
 
-		// vmsum3fp128 v12 (@0x825E13FC) then vmaxfp128 v12,v12,v127 (@0x825E1404): how far the
-		// sphere has ALREADY travelled along this axis, floored at zero.
-		const f32 lfUsed = Dot3(lHitDir, lFromRest);
-		const f32 lfClampedUsed = lfUsed > 0.0f ? lfUsed : 0.0f;
+		lvfRecievedImpulse = lpImpulseParams->mvfImpulseMagnitude;                                                    // :350
+		lvfAbsorbedImpulse = lvfRecievedImpulse * lvfAbsorption;
+		lvfHierarchicalImpulse = lvfAbsorbedImpulse * rw::math::vpu::GetVecFloat_Half();
+		lvfDesiredCompression = lvfAbsorbedImpulse * lpImpulseParams->mvfInverseInertia * lpImpulseParams->mvfTimeStep;   // :354
+		lvfDesiredCompression = rw::math::vpu::Min(lvfDesiredCompression, lvfRemainingCompression);
 
-		// vmsum3fp128 v0 (@0x825E13F4): how far it may still travel before hitting mLimitVector.
-		const f32 lfToLimit = Dot3(lToLimit, lHitDir);
+		Vector3 lNewPosition = GetLocalPosition();                                                                    // :357
+		lNewPosition += lDirection * lvfDesiredCompression;
+		SetLocalPosition(lNewPosition);
 
-		// vsubfp v13 (@0x825E1408); vminfp v0 (@0x825E140C); vmaxfp128 v121,v0,v127 (@0x825E1410).
-		// ⭐ RE-DECODED FROM THE IMAGE 2026-09-07 (deformation-SHAPE wave, tools/re/ppcdis.py over
-		// 0x825E1320..0x825E1410) because "how much of the budget does one impact consume" is the
-		// crash-time half of the shape question. Every operand of the room ladder lands where this
-		// body puts it: 0x825E13F4 vmsum3fp128 v0 = dot3(mLimitVector - centre, axis); 0x825E13FC
-		// vmsum3fp128 v12 = dot3(axis, centre - mInitialOffset); 0x825E1404 vmaxfp128 floors that at
-		// zero; 0x825E1408 subtracts it from the compression limit; 0x825E140C takes the min against
-		// the box term; 0x825E1410 floors the result at zero. UNLIKE the pass-on arm above, THIS one
-		// does floor at zero -- so lfMove is never negative here -- and the difference between the two
-		// is real, not a slip. The absorption row that scales lfAbsorbed was re-verified in the same
-		// pass: GetAbsorption/GetSpeedForMaxAbsorbtion/GetProportionToSpeed all index
-		// unk_82FB9780 as 160*set + 16*value and splat word 0 / 1 / 2 respectively (0x825C0EF8/FC,
-		// 0x825C0FA4/A8, 0x825C1040/44), and the per-direction speed modifier is applied INSIDE
-		// GetSpeedForMaxAbsorbtion (vmulfp128 v1,v13,v0 @0x825C0FAC), never twice.
-		const f32 lfHeadroom = lfCompressionLimit - lfClampedUsed;
-		f32 lfRoom = lfHeadroom < lfToLimit ? lfHeadroom : lfToLimit;
-		if ( lfRoom < 0.0f )
-			lfRoom = 0.0f;
-
-		// vcmpgefp128. v11,v7,v127 @0x825E13D8 -> the assert arm @0x825E142C, source line 319. The
-		// console builds the message with the offending float appended; the static text is verbatim.
-		CGS_ASSERT(lpImpulseParams->mvfVelocityAlongNormal.mV.v[0] >= 0.0f,
-		           "Applying impulse with -ve velocity: ");
-
-		// ---- (C) the absorption fraction, made frame-rate independent --------------------------
-		// bl GetSpeedForMaxAbsorbtion(set, level, dir) @0x825E14D0 -- the accessor ITSELF applies
-		// saDirectionSpeedModifier[dir] (vmulfp128 v1,v13,v0 @0x825C0FAC), so it is not applied again
-		// here. bl GetProportionToSpeed(set, level) @0x825E14E0.
-		const VecFloat lvfSpeedForMax = AbsorptionTable::GetSpeedForMaxAbsorbtion(leSet, lu8AbsorptionLevel, leDirection);
-		const VecFloat lvfProportion  = AbsorptionTable::GetProportionToSpeed(leSet, lu8AbsorptionLevel);
-
-		// vrefp128 + two Newton-Raphson steps (@0x825E14EC..0x825E1544) converge to the reciprocal;
-		// vmulfp128 @0x825E1548 then vminfp @0x825E155C clamps the ratio at 1.
-		f32 lfSpeedRatio = lpImpulseParams->mvfVelocityAlongNormal.mV.v[0] / lvfSpeedForMax.mV.v[0];
-		if ( lfSpeedRatio > 1.0f )
-			lfSpeedRatio = 1.0f;
-
-		// vmulfp128 v13,v13,v124 / v13,v13,v1 then vmaddfp128 v13,v124,v3,v13 (@0x825E1560..0x825E156C),
-		// where v3 == 1 - proportion (vsubfp v3,v11,v1 @0x825E1538):
-		//     absorption*(1 - proportion)  +  absorption*proportion*speedRatio
-		const f32 lfFraction = lvfAbsorption.mV.v[0] * (1.0f - lvfProportion.mV.v[0])
-		                     + lvfAbsorption.mV.v[0] * lvfProportion.mV.v[0] * lfSpeedRatio;
-
-		// vminfp v9,v7,v13 @0x825E1570 -- v7 is params +0xA0.
-		const f32 lfMaxAllowed = lpImpulseParams->mvfMaximumAllowedAbsorption.mV.v[0];
-		const f32 lfBase = lfMaxAllowed < lfFraction ? lfMaxAllowed : lfFraction;
-
-		// the inlined powf (@0x825E14E4..0x825E16C0): base == lfBase, exponent == 60 * timeStep.
-		const f32 lfExponent = KVF_60_HTZ.mV.v[0] * lpImpulseParams->mvfTimeStep.mV.v[0];
-		const f32 lfAbsorbFactor = std::pow(lfBase, lfExponent);
-
-		// vcmpgtfp128. @0x825E16C4 and vcmpgefp128. @0x825E16DC -> the assert arm @0x825E16F0,
-		// source line 348. String verbatim from 0x82096020.
-		CGS_ASSERT(lfAbsorbFactor < 1.0f && lfAbsorbFactor >= 0.0f,
-		           "lvfAbsorption < RwMathVPU::GetVecFloat_One() && lvfAbsorption >= RwMathVPU::GetVecFloat_Zero()");
-
-		// ---- (D) absorb, deform, and hand the rest down the chain -------------------------------
-		// vmulfp128 v0,v0,v125 @0x825E1728 -- the part of the impulse this sensor takes.
-		const f32 lfAbsorbed = lpImpulseParams->mvfImpulseMagnitude.mV.v[0] * lfAbsorbFactor;
-
-		// vmulfp128 v12,v0,v12 (* mvfInverseInertia) then v13,v12,v13 (* mvfTimeStep)
-		// (@0x825E1738 / @0x825E1740): impulse -> velocity -> displacement this step.
-		// vminfp128 v13,v13,v121 @0x825E1744 clamps it to the room computed in (B).
-		f32 lfMove = lfAbsorbed * lpImpulseParams->mvfInverseInertia.mV.v[0] * lpImpulseParams->mvfTimeStep.mV.v[0];
-		if ( lfMove > lfRoom )
-			lfMove = lfRoom;
-
-		// vmaddfp128 v10,v122,v13,v10 @0x825E1748 then vrlimi128 v10,v9,1,1 @0x825E174C: move the
-		// local sphere centre along the hit direction, KEEPING the w lane (the radius) untouched.
-		if ( mpLocalSpaceSphere )
-		{
-			Vector3Plus& lCentre = SphereVec(mpLocalSpaceSphere);
-			lCentre.mV.v[0] += lHitDir.mV.v[0] * lfMove;
-			lCentre.mV.v[1] += lHitDir.mV.v[1] * lfMove;
-			lCentre.mV.v[2] += lHitDir.mV.v[2] * lfMove;
-			// w (radius) preserved -- vrlimi128 re-inserts it from the pre-update copy.
-		}
-
-		// vsubfp v0,v13,v0 then stvx128 @0x825E175C/0x825E1760 -- what this sensor took is removed
-		// from the magnitude the rest of the chain will see.
-		// ⭐⭐⭐ THIS LINE IS THE CAR'S CRUMPLE ZONE, AND IT IS THE ONLY WAY ABSORPTION REACHES THE
-		// RIGID BODY. VehicleRigidBody::RecievePassedOnImpulse DISCARDS the `absorbed * 0.5f`
-		// argument this function passes below -- `vmulfp128 v1, v13, v0` @0x8260E008 overwrites v1
-		// before any read -- and rebuilds its impulse from params->mvfImpulseMagnitude (+0x10), i.e.
-		// from the value THIS store leaves behind. Consequences, both measured (fdfda858):
-		//   * absorption set INVINCIBLE => the whole AbsorptionTable row is 0.0 => lfAbsorbed == 0
-		//     => this store is a no-op => the FULL shaped impulse arrives at the body (max|J| 45,248
-		//     in that window, against 1,202 with the same car absorbing normally).
-		//   * so "the car has no momentum after a crash" is, mechanically, "nothing was subtracted
-		//     here". The dial is the absorption SET, and the level is a per-sensor spec constant.
-		// ⛔⛔ BUT THE CONVERSE IS **NOT** MEASURED, and the next wave must not assume it. "Absorption
-		// preserves momentum" is true of ONE CONTACT and does NOT survive as a rule over a whole
-		// crash. Measured 2026-09-05 on the deterministic sweep, same wall, same angles:
-		//     just-reset car (invincible for the first ~0.7 s)   keep10 median 53.3 %, n=8
-		//     timer expired (the owner's situation, set 0 only)  keep10 median 20.9 %, n=4
-		// i.e. the absorbing car keeps LESS of its speed overall, not more. What absorption
-		// demonstrably changes is the SHAPE: a just-reset car dumps 41 % of its speed in a SINGLE
-		// frame (100 % -> 59.2 % between crash frames 0 and 1, run mwA_h220_s50_r1) where the
-		// absorbing car spreads the same loss over three frames and then holds a quarter more of it
-		// (keep60 40.3 % vs 30.9 % on the identical impact). Across the grid the ANGLE OF INCIDENCE
-		// dominates the total. So: no "absorption gives the body more/less momentum" claim in either
-		// direction -- exactly the instruction fdfda858 left, upheld for a different reason.
-		// ⚠️ NOTE WHICH VALUE IS SUBTRACTED: lfAbsorbed (v0), NOT the room-clamped lfMove (v13).
-		// The asm subtracts v0 -- the operand produced by `vmulfp128 v0,v0,v125` @0x825E1728 --
-		// while v13 is what moved the sphere. A sensor with NO ROOM LEFT therefore still removes its
-		// full share from the chain magnitude even though it cannot dent any further, which is why a
-		// fully-crushed panel does not suddenly start dumping momentum into the body.
-		lpImpulseParams->mvfImpulseMagnitude.mV.v[0] -= lfAbsorbed;
-		lpImpulseParams->mvfImpulseMagnitude.mV.v[1] -= lfAbsorbed;
-		lpImpulseParams->mvfImpulseMagnitude.mV.v[2] -= lfAbsorbed;
-		lpImpulseParams->mvfImpulseMagnitude.mV.v[3] -= lfAbsorbed;
-
-		// bl 0x825BA400 @0x825E1770 == ImpulsePasser::PassOnImpulse(spec.maNextSensor[dir], params,
-		// absorbed * 0.5f). ⭐ Slot 0 of the passer's body map is the car's own VehicleRigidBody,
-		// which is how an ordinary world contact reaches the momentum bank.
-		const u8 lu8NextSlot = mpSpec->maNextSensor[liDir];
-
-		const f32 lfPassedOn = lfAbsorbed * 0.5f;
-
-		// ARTIST 0x825E1754..0x825E1770 loads the passer and calls unconditionally.
-		const VecFloat lvPassedOn(lfPassedOn);
-		lpImpulseParams->mpImpulsePasser->PassOnImpulse(lu8NextSlot, lpImpulseParams, lvPassedOn);
-
+		// The absorbed part leaves the impulse whether or not the sensor still had room to move.
+		lpImpulseParams->mvfImpulseMagnitude = lpImpulseParams->mvfImpulseMagnitude - lvfAbsorbedImpulse;                                                   // :363
+		lpImpulseParams->mpImpulsePasser->PassOnImpulse(mpSpec->GetNextSensor(leDirection), lpImpulseParams, lvfHierarchicalImpulse);   // :373
 	}
 
 	void DeformationSensor::AddContactsToPenetrationSolver(PenetrationSolver* lpSolver,

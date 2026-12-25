@@ -384,15 +384,15 @@ namespace
         Vector3 lCurrentPlayerPos = lpPlayerCar->GetGraphicsVehicleTransform().wAxis;                    // PS3 :3364
 
         // BrnVehicleManager.h still models the DWARF Sphere as raw bytes, hence the casts.
-        reinterpret_cast<CgsGeometric::Sphere*>(mStuckInCollisionTestCacheSphere)->SetRadius(KVF_STUCK_IN_COLLISION_CACHE_SPHERE_RADIUS);   // PS3 :3367
+        mStuckInCollisionTestCacheSphere.SetRadius(KVF_STUCK_IN_COLLISION_CACHE_SPHERE_RADIUS);   // PS3 :3367
 
         Vector3 lDisplVec = lCurrentPlayerPos
-            - reinterpret_cast<const CgsGeometric::Sphere*>(mStuckInCollisionTestCacheSphere)->GetPosition();   // PS3 :3370
+            - mStuckInCollisionTestCacheSphere.GetPosition();   // PS3 :3370
         VecFloat lvfDisplMag = rw::math::vpu::Magnitude(lDisplVec);                                      // PS3 :3371
 
-        if (lvfDisplMag > reinterpret_cast<const CgsGeometric::Sphere*>(mStuckInCollisionTestCacheSphere)->GetRadius())   // PS3 :3374
+        if (lvfDisplMag > mStuckInCollisionTestCacheSphere.GetRadius())   // PS3 :3374
         {
-            reinterpret_cast<CgsGeometric::Sphere*>(mStuckInCollisionTestCacheSphere)->SetPosition(lCurrentPlayerPos);
+            mStuckInCollisionTestCacheSphere.SetPosition(lCurrentPlayerPos);
             lpPlayerCar->SetTimeUntilStuckInCollisionTest(KF_STUCK_IN_COLLISION_TEST_INTERVAL);
         }
         else

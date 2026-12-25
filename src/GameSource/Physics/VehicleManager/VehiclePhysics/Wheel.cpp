@@ -558,6 +558,14 @@ namespace Vehicle
     #undef BP_TIRE_ATTRIB_F
     #undef BP_TIRE_SRC_F
 
+    // DWARF Wheel.cpp:1006 (PS3 0x6BAE5C); no ARTIST copy, expanded four times in SimpleVehiclePhysics::SetCrashing 0x825D9938..0x825D9A4C.
+    void Wheel::SetVelocity(VecFloat lfInitialSpeedInMps)
+    {
+        SetTorque(rw::math::vpu::GetVecFloat_Zero());
+        SetAngularVelocity(lfInitialSpeedInMps / GetRadius());
+        SetBrokenAdhesiveLimit(false);
+    }
+
     // DWARF Wheel.cpp:605. ARTIST expands it at every call (VehiclePhysics::UpdateWheelInertia 0x825F6648). The assert is unreachable
     // there; its text is the PS3 build's (Wheel.cpp:632).
     void Wheel::SetInertiaType(EWheelInertiaType leInertiaType)

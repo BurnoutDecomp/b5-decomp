@@ -102,36 +102,20 @@ namespace Vehicle
         return SignOrZero(lfSideA) != SignOrZero(lfSideB);
     }
 
-    // ==============================================================================================
-    // CheckForVerticalTakedownSituation @0x825C56D8. Is the contact point inside 80% of the
-    // victim's deformable-AABB FOOTPRINT (fore-aft z and lateral x, in the victim's own frame)?
-    // 0x82FB9F70 = splat(0.8). Four vcmpgtfp gates, each early-outs false.
-    //   NB the old declared signature (lpVictim, lpOther) was FLAGGED inferred and was WRONG:
-    //   the second argument is the CONTACT POINT (v1), not the other car.
-    // ==============================================================================================
-    bool VehicleManager::CheckForVerticalTakedownSituation(RaceCarPhysics* lpVictim,
-                                                           Vector3 lvContactPoint)
+    // DWARF BrnVehicleManager.cpp:5319. Is the contact inside 80% of the car's deformed box, seen from above in the car's own frame?
+    bool VehicleManager::CheckForVerticalTakedownSituation(const RaceCarPhysics* lpRaceCarPhysics, Vector3 lContactPosition)
     {
-        // KF_VERTICAL_TAKEDOWN_BOX_OVERLAP (BrnVehicleManager.cpp:5248, 0x82FB9F70 <- splat(flt_8208F9C8)) is the 80% footprint.
+        const Matrix44Affine lTransform = lpRaceCarPhysics->GetTransform();                    // :5321
+        const CgsGeometric::AxisAlignedBox* lpBox = &lpRaceCarPhysics->GetDeformableAABB();    // :5322
+        const Vector3 lDiff = lContactPosition - lTransform.wAxis;                             // :5323
+        const VecFloat lProjectionZ = vpu::Dot(lDiff, lTransform.zAxis);                       // :5324
+        const VecFloat lProjectionX = vpu::Dot(lDiff, lTransform.xAxis);                       // :5325
 
-        const Matrix44Affine& lrTransform = lpVictim->mTransform;                    // +0x10
-        const CgsGeometric::AxisAlignedBox& lrAABB = lpVictim->GetDeformableAABB();  // +0x6D0
-
-        const Vector3 lvOffset = lvContactPoint - lrTransform.wAxis;   // vsubfp v1 - row3
-
-        const f32 lfForward = vpu::Dot(lvOffset, lrTransform.zAxis);   // vmsum3fp (row2)
-        const f32 lfLateral = vpu::Dot(lvOffset, lrTransform.xAxis);   // vmsum3fp (row0)
-
-        if (!(lrAABB.mMax.GetZ() * KF_VERTICAL_TAKEDOWN_BOX_OVERLAP.mV.x > lfForward))   // vcmpgtfp (max.z splat)
-            return false;
-        if (!(lfForward > lrAABB.mMin.GetZ() * KF_VERTICAL_TAKEDOWN_BOX_OVERLAP.mV.x))   // vcmpgtfp (min.z splat)
-            return false;
-        if (!(lrAABB.mMax.GetX() * KF_VERTICAL_TAKEDOWN_BOX_OVERLAP.mV.x > lfLateral))   // vcmpgtfp (max.x splat)
-            return false;
-        if (!(lfLateral > lrAABB.mMin.GetX() * KF_VERTICAL_TAKEDOWN_BOX_OVERLAP.mV.x))   // vcmpgtfp (min.x splat)
-            return false;
-
-        return true;
+        // KF_VERTICAL_TAKEDOWN_BOX_OVERLAP: BrnVehicleManager.cpp:5248, 0x82FB9F70.
+        return lProjectionZ < lpBox->mMax.GetZ() * KF_VERTICAL_TAKEDOWN_BOX_OVERLAP
+            && lProjectionZ > lpBox->mMin.GetZ() * KF_VERTICAL_TAKEDOWN_BOX_OVERLAP
+            && lProjectionX < lpBox->mMax.GetX() * KF_VERTICAL_TAKEDOWN_BOX_OVERLAP
+            && lProjectionX > lpBox->mMin.GetX() * KF_VERTICAL_TAKEDOWN_BOX_OVERLAP;
     }
 
     // ==============================================================================================

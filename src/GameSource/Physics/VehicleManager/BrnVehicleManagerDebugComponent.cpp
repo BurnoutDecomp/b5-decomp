@@ -375,8 +375,6 @@ namespace Vehicle
 
     void VehicleManagerDebugComponent::RenderHUD(CgsDev::Debug2DImmediateRender* lpRender)
     {
-        static const f32 KF_X          = 100.0f;
-        static const f32 KF_TEXT_SCALE = 20.0f;
         // KU_COLOUR retired (no DWARF name): its 2 use(s) spell rw::RGBA(255, 255, 255, 255), the immediate the u32 constant gave
 
         if (mbSlamDebugRenderEnabled)
@@ -386,40 +384,40 @@ namespace Vehicle
 
         if (mbDrawLastSlamInfo)
         {
-            CgsDev::SimpleStrStream lStream;
+            CgsDev::SimpleStrStream lStrStream;
 
             if (meLastSlamImpactSituation == E_IMPACT_SITUATION_INVALID)
             {
-                lStream << "Invalid";
+                lStrStream << "Invalid";
             }
             else
             {
-                lStream << "Slam " << KAPC_IMPACT_SITUATION_NAMES[meLastSlamImpactSituation] << ", ";
-                lStream << "Duration: " << mfLastSlamDuration << "s, ";
-                lStream << "(Base duration: " << mfLastSlamBaseDuration << ", ";
-                lStream << "Mass factor " << mfLastSlamMassFactor << ", ";
-                lStream << "Situation scale: " << KAF_SLAM_SITUATION_SCALES[meLastSlamImpactSituation] << ") ";
+                lStrStream << "Slam " << KAPC_IMPACT_SITUATION_NAMES[meLastSlamImpactSituation] << ", ";
+                lStrStream << "Duration: " << mfLastSlamDuration << "s, ";
+                lStrStream << "(Base duration: " << mfLastSlamBaseDuration << ", ";
+                lStrStream << "Mass factor " << mfLastSlamMassFactor << ", ";
+                lStrStream << "Situation scale: " << KAF_SLAM_SITUATION_SCALES[meLastSlamImpactSituation] << ") ";
             }
 
-            lpRender->DrawText(lStream.GetBuffer(), KF_X, 50.0f, KF_TEXT_SCALE, rw::RGBA(255, 255, 255, 255));
+            lpRender->DrawText(lStrStream.GetBuffer(), 100.0f, 50.0f, 20.0f, rw::RGBA(255, 255, 255, 255));
         }
 
         if (mbDrawLastShuntInfo)
         {
-            CgsDev::SimpleStrStream lStream;
+            CgsDev::SimpleStrStream lStrStream;
 
             if (meLastShuntImpactSituation == E_IMPACT_SITUATION_INVALID)
             {
-                lStream << "Invalid";
+                lStrStream << "Invalid";
             }
             else
             {
-                lStream << "Shunt " << KAPC_IMPACT_SITUATION_NAMES[meLastShuntImpactSituation] << ", ";
-                lStream << "Magnitude: " << mfLastShuntMagnitude;
-                lStream << "(Closing speed: " << mfLastShuntClosingSpeed << ")";
+                lStrStream << "Shunt " << KAPC_IMPACT_SITUATION_NAMES[meLastShuntImpactSituation] << ", ";
+                lStrStream << "Magnitude: " << mfLastShuntMagnitude;
+                lStrStream << "(Closing speed: " << mfLastShuntClosingSpeed << ")";
             }
 
-            lpRender->DrawText(lStream.GetBuffer(), KF_X, 80.0f, KF_TEXT_SCALE, rw::RGBA(255, 255, 255, 255));
+            lpRender->DrawText(lStrStream.GetBuffer(), 100.0f, 80.0f, 20.0f, rw::RGBA(255, 255, 255, 255));
         }
     }
 
@@ -458,56 +456,55 @@ namespace Vehicle
     // ========================================================================================
     void VehicleManagerDebugComponent::RenderGrind() const
     {
-        CgsDev::DebugInterface lDebugInterface;
-        CgsDev::DebugRender& lrRender = lDebugInterface.Get2dRender();
+        CgsDev::DebugInterface lDebugInterface;                                                             // :643
+        CgsDev::DebugRender& lDebugRender = lDebugInterface.Get2dRender();
         const CgsDev::DebugUI::Metrics lMetrics = lDebugInterface.GetUI().GetMetrics();
+        u8   luCarIndex;
+        char lacBuffer[64];
 
-        f32 lfGrindingDuration = 0.0f;
-        f32 lfGroundingDuration = 0.0f;
-        f32 lfRubbingDuration = 0.0f;
-        u32 luGrindingCar = 0;
-        u32 luGroundingCar = 0;
-        u32 luRubbingCar = 0;
-        const VehicleManager& lrManager = *mpVehicleManager;
+        f32 lafPlayerGrindingOtherSeconds = 0.0f;                                                           // :650
+        u8  luPlayerGrindingOtherIndex    = VehicleManager::KI_MAX_ACTIVE_RACE_CARS;
+        f32 lafOtherGrindingPlayerSeconds = 0.0f;
+        u8  luOtherGrindingPlayerIndex    = VehicleManager::KI_MAX_ACTIVE_RACE_CARS;
+        f32 lafRubbingSeconds             = 0.0f;
+        u8  luRubbingIndex                = VehicleManager::KI_MAX_ACTIVE_RACE_CARS;
 
-        for (s32 liCar = 0; liCar < VehicleManager::KI_MAX_ACTIVE_RACE_CARS; ++liCar)
+        for (luCarIndex = 0; luCarIndex < VehicleManager::KI_MAX_ACTIVE_RACE_CARS; ++luCarIndex)            // :656
         {
-            if (lrManager.mau8FramesSincePlayerGrindingOther[liCar] < 10)
+            if (mpVehicleManager->mau8FramesSincePlayerGrindingOther[luCarIndex] < 10)
             {
-                lfGrindingDuration = lrManager.mafPlayerGrindingOtherDurationSeconds[liCar];
-                luGrindingCar = static_cast<u32>(liCar);
+                lafPlayerGrindingOtherSeconds = mpVehicleManager->mafPlayerGrindingOtherDurationSeconds[luCarIndex];
+                luPlayerGrindingOtherIndex = luCarIndex;
             }
-            if (lrManager.mau8FramesSinceOtherGrindingPlayer[liCar] < 10)
+            if (mpVehicleManager->mau8FramesSinceOtherGrindingPlayer[luCarIndex] < 10)
             {
-                lfGroundingDuration = lrManager.mafOtherGrindingPlayerDurationSeconds[liCar];
-                luGroundingCar = static_cast<u32>(liCar);
+                lafOtherGrindingPlayerSeconds = mpVehicleManager->mafOtherGrindingPlayerDurationSeconds[luCarIndex];
+                luOtherGrindingPlayerIndex = luCarIndex;
             }
-            if (lrManager.mabRubbingThisUpdate[liCar])
+            if (mpVehicleManager->mabRubbingThisUpdate[luCarIndex])
             {
-                lfRubbingDuration = lrManager.mafRubbingDurationSeconds[liCar];
-                luRubbingCar = static_cast<u32>(liCar);
+                lafRubbingSeconds = mpVehicleManager->mafRubbingDurationSeconds[luCarIndex];
+                luRubbingIndex = luCarIndex;
             }
         }
 
-        char lacText[64];
-        const rw::math::vpu::Vector2 lPosition = MakeVector2(lMetrics.mfScreenWidth - 100.0f, 360.0f);
-        if (lfGrindingDuration > 0.0f)
+        if (lafPlayerGrindingOtherSeconds > 0.0f)                                                           // :676
         {
-            CgsCore::SPrintf(lacText, sizeof(lacText), "Grinding %u: %.1f", luGrindingCar, lfGrindingDuration);
-            lrRender.Draw2DTextJustified(lacText, lPosition, CgsDev::DebugRender::E_JUSTIFY_RIGHT,
-                                         16.0f, rw::RGBA(255, 255, 0, 255));
+            CgsCore::SPrintf(lacBuffer, sizeof(lacBuffer), "Grinding %u: %.1f", luPlayerGrindingOtherIndex, lafPlayerGrindingOtherSeconds);
+            lDebugRender.Draw2DTextJustified(lacBuffer, rw::math::vpu::Vector2(lMetrics.mfScreenWidth - 100.0f, 360.0f),   // 0x820049E0, 0x82004928
+                                             CgsDev::DebugRender::E_JUSTIFY_RIGHT, 16.0f, rw::RGBA(255, 255, 0, 255));
         }
-        if (lfGroundingDuration > 0.0f)
+        if (lafOtherGrindingPlayerSeconds > 0.0f)                                                           // :689
         {
-            CgsCore::SPrintf(lacText, sizeof(lacText), "Ground by %u! %.1f", luGroundingCar, lfGroundingDuration);
-            lrRender.Draw2DTextJustified(lacText, MakeVector2(lPosition.mV.x, 380.0f),
-                                         CgsDev::DebugRender::E_JUSTIFY_RIGHT, 16.0f, rw::RGBA(128, 255, 0, 255));
+            CgsCore::SPrintf(lacBuffer, sizeof(lacBuffer), "Ground by %u! %.1f", luOtherGrindingPlayerIndex, lafOtherGrindingPlayerSeconds);
+            lDebugRender.Draw2DTextJustified(lacBuffer, rw::math::vpu::Vector2(lMetrics.mfScreenWidth - 100.0f, 380.0f),   // 0x82091DD4
+                                             CgsDev::DebugRender::E_JUSTIFY_RIGHT, 16.0f, rw::RGBA(128, 255, 0, 255));
         }
-        if (lfRubbingDuration > 0.0f)
+        if (lafRubbingSeconds > 0.0f)                                                                       // :702
         {
-            CgsCore::SPrintf(lacText, sizeof(lacText), "Rubbing %u: %.1f", luRubbingCar, lfRubbingDuration);
-            lrRender.Draw2DTextJustified(lacText, MakeVector2(lPosition.mV.x, 400.0f),
-                                         CgsDev::DebugRender::E_JUSTIFY_RIGHT, 16.0f, rw::RGBA(0, 255, 128, 255));
+            CgsCore::SPrintf(lacBuffer, sizeof(lacBuffer), "Rubbing %u: %.1f", luRubbingIndex, lafRubbingSeconds);
+            lDebugRender.Draw2DTextJustified(lacBuffer, rw::math::vpu::Vector2(lMetrics.mfScreenWidth - 100.0f, 400.0f),   // 0x8200889C
+                                             CgsDev::DebugRender::E_JUSTIFY_RIGHT, 16.0f, rw::RGBA(0, 255, 128, 255));
         }
     }
 
@@ -518,12 +515,11 @@ namespace Vehicle
     // ========================================================================================
     namespace
     {
-        rw::RGBA WorldDebugColour(u32 luPackedColour)
-        {
-            rw::RGBA lColour;
-            lColour.m_rgba = luPackedColour;
-            return lColour;
-        }
+        // DWARF BrnVehicleManagerDebugComponent.cpp:59..:62; ARTIST 0x82F2A420..0x82F2A42C.
+        const rw::RGBA K_RACE_CAR_COLOUR(255, 0, 0, 255);
+        const rw::RGBA K_TRAFFIC_VEHICLE_COLOUR(0, 255, 0, 255);
+        const rw::RGBA K_ACTUAL_CONTACT_COLOUR(255, 255, 0, 255);
+        const rw::RGBA K_USED_CONTACT_COLOUR(0, 255, 0, 255);
     }
 
     void VehicleManagerDebugComponent::RenderWorldContactSpies(
@@ -599,49 +595,41 @@ namespace Vehicle
 
         const Vector3 lvFrontEnd = lvFrontStart + lrTransform.zAxis * lrManager.mfFrontRayLength;
         const Vector3 lvRearEnd = lvRearStart - lrTransform.zAxis * lrManager.mfRearRayLength;
-        lpRender->DrawLine(lvFrontStart, lvFrontEnd, WorldDebugColour(0xFFFFFFFFu));
-        lpRender->DrawLine(lvRearStart, lvRearEnd, WorldDebugColour(0xFFFFFFFFu));
+        lpRender->DrawLine(lvFrontStart, lvFrontEnd, rw::RGBA(255, 255, 255, 255));
+        lpRender->DrawLine(lvRearStart, lvRearEnd, rw::RGBA(255, 255, 255, 255));
     }
 
     // ========================================================================================
     // VehicleManagerDebugComponent::DrawLastRaceCarTrafficContact @0x825B74A0
     // ========================================================================================
-    void VehicleManagerDebugComponent::DrawLastRaceCarTrafficContact(
-        CgsDev::Debug3DImmediateRender* lpRender)
+    void VehicleManagerDebugComponent::DrawLastRaceCarTrafficContact(CgsDev::Debug3DImmediateRender* lpDisplay)
     {
-        CGS_ASSERT_AT(lpRender != 0, "lpDisplay != NULL", CGS_ARTIST_BRNVEHICLEMANAGERDEBUGCOMPONENT_FILE, 934); // :934
+        CGS_ASSERT_AT(lpDisplay != 0, "lpDisplay != NULL", CGS_ARTIST_BRNVEHICLEMANAGERDEBUGCOMPONENT_FILE, 934); // :934
 
-        const Vector3 lvRaceCarHalfExtent = mLastTrafficContact_RaceCarHalfExt;
-        const Vector3 lvTrafficHalfExtent = mLastTrafficContact_TrafficHalfExt;
-        const Vector3 lvRaceCarMinimum = MakeVector3FromLanes(
-            -lvRaceCarHalfExtent.GetVector().x, -lvRaceCarHalfExtent.GetVector().y,
-            -lvRaceCarHalfExtent.GetVector().z, -lvRaceCarHalfExtent.GetVector().w);
-        lpRender->DrawBox(lvRaceCarMinimum,
-                          lvRaceCarHalfExtent, mLastTrafficContact_RaceCarTransform, WorldDebugColour(0xFF0000FFu));
-        const Vector3 lvTrafficMinimum = MakeVector3FromLanes(
-            -lvTrafficHalfExtent.GetVector().x, -lvTrafficHalfExtent.GetVector().y,
-            -lvTrafficHalfExtent.GetVector().z, -lvTrafficHalfExtent.GetVector().w);
-        lpRender->DrawBox(lvTrafficMinimum,
-                          lvTrafficHalfExtent, mLastTrafficContact_TrafficTransform, WorldDebugColour(0xFF00FF00u));
+        // DWARF :936..:943; the guard and the colours are at 0x82FB9F80..0x82FB9F90, the floats at 0x82F2A4D8..0x82F2A4E0.
+        static const rw::RGBA K_RACE_CAR_COLOUR(255, 0, 0, 255);
+        static const rw::RGBA K_TRAFFIC_VEHICLE_COLOUR(0, 255, 0, 255);
+        static const rw::RGBA K_ACTUAL_CONTACT_COLOUR(255, 255, 0, 255);
+        static const rw::RGBA K_USED_CONTACT_COLOUR(0, 255, 0, 255);
+        static f32 KF_LABEL_TEXT_SIZE = 17.0f;      // 0x82F2A4D8
+        static f32 KF_LABEL_TEXT_OFFSET = 0.1f;     // 0x82F2A4DC
+        static f32 KF_VELOCITY_DIVIDER = 10.0f;     // 0x82F2A4E0
 
-        const CgsSceneManager::SceneManagerIO::PotentialContact& lrContact = mLastTrafficContact_Contact;
-        const Vector3 lvContactNormalEnd = lrContact.mPointOnB + lrContact.mNormal;
-        lpRender->DrawArrow(lrContact.mPointOnB, lvContactNormalEnd, WorldDebugColour(0xFF00FFFFu));
+        const Vector3 lActualContactEnd = mLastTrafficContact_Contact.mPointOnB + mLastTrafficContact_Contact.mNormal;    // :945
 
-        const Vector3 lvRaceCarVelocityOffset =
-            rw::math::vpu::Mult(mLastTrafficContact_RaceCarVelocity, 0.1f);
-        lpRender->DrawArrow(mLastTrafficContact_RaceCarTransform.wAxis,
-                            mLastTrafficContact_RaceCarTransform.wAxis + lvRaceCarVelocityOffset,
-                            WorldDebugColour(0xFF0000FFu));
-        const Vector3 lvTrafficVelocityOffset =
-            rw::math::vpu::Mult(mLastTrafficContact_TrafficVelocity, 0.1f);
-        lpRender->DrawArrow(mLastTrafficContact_TrafficTransform.wAxis,
-                            mLastTrafficContact_TrafficTransform.wAxis + lvTrafficVelocityOffset,
-                            WorldDebugColour(0xFF00FF00u));
-
-        const Vector3 lvWorldUp( 0.0f, 1.0f, 0.0f );
-        const Vector3 lvActualTextPosition = lvContactNormalEnd - lvWorldUp * 0.1f;
-        lpRender->DrawText(lvActualTextPosition, "actual", 17.0f);
+        lpDisplay->DrawBox(-mLastTrafficContact_RaceCarHalfExt, mLastTrafficContact_RaceCarHalfExt,
+                          mLastTrafficContact_RaceCarTransform, K_RACE_CAR_COLOUR);
+        lpDisplay->DrawBox(-mLastTrafficContact_TrafficHalfExt, mLastTrafficContact_TrafficHalfExt,
+                          mLastTrafficContact_TrafficTransform, K_TRAFFIC_VEHICLE_COLOUR);
+        lpDisplay->DrawArrow(mLastTrafficContact_Contact.mPointOnB, lActualContactEnd, K_ACTUAL_CONTACT_COLOUR);
+        lpDisplay->DrawArrow(mLastTrafficContact_RaceCarTransform.wAxis,
+                            mLastTrafficContact_RaceCarTransform.wAxis + mLastTrafficContact_RaceCarVelocity / KF_VELOCITY_DIVIDER,
+                            K_RACE_CAR_COLOUR);
+        lpDisplay->DrawArrow(mLastTrafficContact_TrafficTransform.wAxis,
+                            mLastTrafficContact_TrafficTransform.wAxis + mLastTrafficContact_TrafficVelocity / KF_VELOCITY_DIVIDER,
+                            K_TRAFFIC_VEHICLE_COLOUR);
+        lpDisplay->DrawText(lActualContactEnd - rw::math::vpu::GetVector3_YAxis() * KF_LABEL_TEXT_OFFSET, "actual", KF_LABEL_TEXT_SIZE,
+                           K_ACTUAL_CONTACT_COLOUR);
     }
 
     // ========================================================================================
@@ -651,117 +639,117 @@ namespace Vehicle
     {
         CGS_ASSERT_AT(lpDisplay != 0, "lpDisplay != NULL", CGS_ARTIST_BRNVEHICLEMANAGERDEBUGCOMPONENT_FILE, 1006); // :1006
 
+        const Vector3 lActualContactEnd = mLastCrashContact_Contact.mPointOnB + mLastCrashContact_Contact.mNormal;    // :1008
+
         lpDisplay->DrawBox(-mLastCrashContact_RaceCarHalfExt, mLastCrashContact_RaceCarHalfExt,                       // :1015
-                          mLastCrashContact_RaceCarTransform, WorldDebugColour(0xFF0000FFu));
-        lpDisplay->DrawArrow(mLastCrashContact_Contact.mPointOnB,                                                     // :1021
-                            mLastCrashContact_Contact.mPointOnB + mLastCrashContact_Contact.mNormal, WorldDebugColour(0xFF00FFFFu));
+                          mLastCrashContact_RaceCarTransform, K_RACE_CAR_COLOUR);
+        lpDisplay->DrawArrow(mLastCrashContact_Contact.mPointOnB, lActualContactEnd, K_ACTUAL_CONTACT_COLOUR);        // :1021
         lpDisplay->DrawArrow(mLastCrashContact_RaceCarTransform.wAxis,                                                // :1027
                             mLastCrashContact_RaceCarTransform.wAxis + mLastCrashContact_RaceCarVelocity / 10.0f,
-                            WorldDebugColour(0xFF0000FFu));
+                            K_RACE_CAR_COLOUR);
     }
 
     // ========================================================================================
     // VehicleManagerDebugComponent::DrawCatchupTargets @0x825EBF30
     // ========================================================================================
-    void VehicleManagerDebugComponent::DrawCatchupTargets(CgsDev::Debug3DImmediateRender* lpRender)
+    void VehicleManagerDebugComponent::DrawCatchupTargets(CgsDev::Debug3DImmediateRender* lpDisplay)
     {
-        CGS_ASSERT_AT(lpRender != 0, "lpDisplay != NULL", CGS_ARTIST_BRNVEHICLEMANAGERDEBUGCOMPONENT_FILE, 1093); // :1093
+        CGS_ASSERT_AT(lpDisplay != 0, "lpDisplay != NULL", CGS_ARTIST_BRNVEHICLEMANAGERDEBUGCOMPONENT_FILE, 1093); // :1093
 
-        const VehicleManager& lrManager = *mpVehicleManager;
-        for (s32 liCar = lrManager.mUsedRaceCars.GetFirstNonZeroBit(); liCar >= 0;
-             liCar = lrManager.mUsedRaceCars.GetNextNonZeroBit(liCar))
+        for (s32 liRaceCar = mpVehicleManager->mUsedRaceCars.GetFirstNonZeroBit(); liRaceCar >= 0;                 // :1096
+             liRaceCar = mpVehicleManager->mUsedRaceCars.GetNextNonZeroBit(liRaceCar))
         {
-            const VehicleDriver& lrDriver = lrManager.maRaceCarDrivers[liCar];
-            if (lrDriver.GetNumInterpSteps() <= 0)
-                continue;
+            const RaceCarPhysics* lpRaceCarPhysics = &mpVehicleManager->maRaceCarVehicles[liRaceCar];              // :1102
+            const VehicleDriver*  lpVehicleDriver = &mpVehicleManager->maRaceCarDrivers[liRaceCar];                // :1103
 
-            const RaceCarPhysics& lrCar = lrManager.maRaceCarVehicles[liCar];
-            Matrix44Affine lTargetTransform = lrDriver.GetCatchupTargetTransform();
-            const Vector3 lvCOMOffset = lrCar.GetSimpleAttribs()->mCOMOffset;
-            const Vector3 lvTargetCOMOffset =
-                lTargetTransform.zAxis * lvCOMOffset.GetVector().z
-                + lTargetTransform.xAxis * lvCOMOffset.GetVector().x
-                + lTargetTransform.yAxis * lvCOMOffset.GetVector().y;
-            lTargetTransform.wAxis = lTargetTransform.wAxis - lvTargetCOMOffset;
+            if (lpVehicleDriver->GetNumInterpSteps() > 0)                                                          // :1105
+            {
+                Matrix44Affine lTargetTransform = lpVehicleDriver->GetCatchupTargetTransform();                    // :1108
+                Vector3 lComOffset = lpRaceCarPhysics->GetSimpleAttribs()->mCOMOffset;                             // :1109
+                Vector3 lHalfExtent = lpRaceCarPhysics->GetHalfExtent();                                           // :1110
 
-            const Vector3 lvHalfExtent = lrCar.GetHalfExtent();
-            const Vector3 lvBoxMinimum = MakeVector3FromLanes(
-                -lvHalfExtent.GetVector().x, -lvHalfExtent.GetVector().y,
-                -lvHalfExtent.GetVector().z, -lvHalfExtent.GetVector().w);
-            const Vector3 lvBoxMaximum = lvHalfExtent;
-            lpRender->DrawBox(lvBoxMinimum, lvBoxMaximum, lTargetTransform, WorldDebugColour(0xFFFFFFFFu));
+                lTargetTransform.wAxis -= lTargetTransform.xAxis * lComOffset.GetX() + lTargetTransform.yAxis * lComOffset.GetY()
+                                        + lTargetTransform.zAxis * lComOffset.GetZ();
+                lpDisplay->DrawBox(-lHalfExtent, lHalfExtent, lTargetTransform, rw::RGBA(255, 255, 255, 255));     // :1119
+                lpDisplay->DrawArrow(lpRaceCarPhysics->GetGraphicsVehicleTransform().Pos(), lTargetTransform.Pos(), // :1123
+                                    rw::RGBA(255, 255, 255, 255));
 
-            const Vector3 lvCurrentPosition = lrCar.GetGraphicsVehicleTransform().wAxis;
-            lpRender->DrawArrow(lvCurrentPosition, lTargetTransform.wAxis, WorldDebugColour(0xFFFFFFFFu));
-
-            const Vector3 lvWorldUp( 0.0f, 1.0f, 0.0f );
-            const Vector3 lvTextPosition = lTargetTransform.wAxis + lvWorldUp * 1.5f;
-            lpRender->DrawText(lvTextPosition, lrCar.IsFrozen() ? "Frozen" : "Not frozen", 20.0f);
+                static f32 sfFrozenTextOffsetHeight = 1.5f;                                                        // :1126, 0x82F2A508
+                static f32 sfFrozenTextSize = 20.0f;                                                               // :1127, 0x82F2A50C
+                Vector3 lTextPos = lTargetTransform.wAxis + rw::math::vpu::GetVector3_YAxis() * sfFrozenTextOffsetHeight;   // :1129
+                if (lpRaceCarPhysics->IsFrozen())
+                {
+                    lpDisplay->DrawText(lTextPos, "Frozen", sfFrozenTextSize);                                     // :1136
+                }
+                else
+                {
+                    lpDisplay->DrawText(lTextPos, "Not frozen", sfFrozenTextSize);                                 // :1143
+                }
+            }
         }
     }
 
     // ========================================================================================
     // VehicleManagerDebugComponent::DrawPlayerStuckInCollisionLineTests @0x825C9C78
     // ========================================================================================
-    void VehicleManagerDebugComponent::DrawPlayerStuckInCollisionLineTests(
-        CgsDev::Debug3DImmediateRender* lpRender)
+    void VehicleManagerDebugComponent::DrawPlayerStuckInCollisionLineTests(CgsDev::Debug3DImmediateRender* lpDisplay)
     {
-        CGS_ASSERT_AT(lpRender != 0, "lpDisplay != NULL", CGS_ARTIST_BRNVEHICLEMANAGERDEBUGCOMPONENT_FILE, 782); // :782
+        CGS_ASSERT_AT(lpDisplay != 0, "lpDisplay != NULL", CGS_ARTIST_BRNVEHICLEMANAGERDEBUGCOMPONENT_FILE, 782); // :782
 
-        const VehicleManager& lrManager = *mpVehicleManager;
-        const s32 liPlayerIndex = static_cast<s32>(lrManager.mePlayerActiveRaceCarIndex);
-        if (liPlayerIndex == E_ACTIVE_RACE_CAR_INDEX_INVALID)
-            return;
-
-        const u32 luPlayerIndex = static_cast<u32>(liPlayerIndex);
-        if (!lrManager.mUsedRaceCars.IsBitSet(luPlayerIndex))
-            return;
-
-        Vector3 lvCacheSphere;
-        std::memcpy(&lvCacheSphere, lrManager.mStuckInCollisionTestCacheSphere, sizeof(lvCacheSphere));
-        const Vector3 lvSphereCentre = MakeVector3FromLanes(
-            lvCacheSphere.GetVector().x, lvCacheSphere.GetVector().y, lvCacheSphere.GetVector().z, 0.0f);
-        lpRender->DrawHollowSphere(lvSphereCentre, lvCacheSphere.GetVector().w, WorldDebugColour(0xFFFFFFFFu));
-
-        for (s32 liLine = 0; liLine < KI_MAX_WORLD_CONTACT_SPIES; ++liLine)
+        if (mpVehicleManager->mePlayerActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID
+            && mpVehicleManager->mUsedRaceCars.IsBitSet(mpVehicleManager->mePlayerActiveRaceCarIndex))
         {
-            lpRender->DrawLine(maStuckInCollisionLineTestStart[liLine],
-                               maStuckInCollisionLineTestEnd[liLine], WorldDebugColour(0xFFFFFFFFu));
-            if (mabStuckInCollisionIntersection[liLine])
-            {
-                lpRender->DrawSphere(maStuckInCollisionLineTestPoint[liLine], 0.15f, WorldDebugColour(0xFFFFFFFFu));
-            }
-        }
+            RaceCarPhysics* lpPlayerCar = &mpVehicleManager->maRaceCarVehicles[mpVehicleManager->mePlayerActiveRaceCarIndex];   // :791
 
-        const RaceCarPhysics& lrPlayerCar = lrManager.maRaceCarVehicles[liPlayerIndex];
-        lpRender->DrawAxis(lrPlayerCar.GetGraphicsVehicleTransform());
+            lpDisplay->DrawHollowSphere(mpVehicleManager->mStuckInCollisionTestCacheSphere.GetPosition(),
+                                       mpVehicleManager->mStuckInCollisionTestCacheSphere.GetRadius().GetFloat(), rw::RGBA(255, 255, 255, 255));
+
+            static const f32 KF_STUCK_INTERSECT_SPHERE_RADIUS = 0.15f;                                                   // :800, 0x82094574
+            for (s32 liI = 0; liI < KI_MAX_WORLD_CONTACT_SPIES; ++liI)                                            // :802
+            {
+                lpDisplay->DrawLine(maStuckInCollisionLineTestStart[liI], maStuckInCollisionLineTestEnd[liI], rw::RGBA(255, 255, 255, 255));
+                if (mabStuckInCollisionIntersection[liI])
+                {
+                    lpDisplay->DrawSphere(maStuckInCollisionLineTestPoint[liI], KF_STUCK_INTERSECT_SPHERE_RADIUS, rw::RGBA(255, 0, 0, 255));
+                }
+            }
+            lpDisplay->DrawAxis(lpPlayerCar->GetGraphicsVehicleTransform());
+        }
     }
 
     void VehicleManagerDebugComponent::RenderContact(CgsDev::Debug2DImmediateRender* lpRender) const
     {
         CgsDev::DebugInterface lDebugInterface;
         const CgsDev::DebugUI::Metrics lMetrics = lDebugInterface.GetUI().GetMetrics();
-        const f32 lfScreenWidth = lMetrics.mfScreenWidth;
 
-        rw::math::vpu::Vector2 lv2Position = MakeVector2(lfScreenWidth - 80.0f, 60.0f);
-        RenderCarDiagram(lpRender, lv2Position, rw::RGBA(0, 0, 255, 255),
-                         mbDisplayContact ? &mPlayerCarContactPosition : 0,
-                         mbDisplayContact ? &mClosingVelocityPlayerCarSpace : 0,
-                         mbDisplayContact ? &mPlayerCarVelocity : 0);
+        rw::math::vpu::Vector2 lPosCorner;                                                             // :540
+        lPosCorner = rw::math::vpu::Vector2(lMetrics.mfScreenWidth - 80.0f, 60.0f);                    // 0x82004A18, 0x82092BC4
+        if (mbDisplayContact)
+        {
+            RenderCarDiagram(lpRender, lPosCorner, rw::RGBA(0, 0, 255, 255), &mPlayerCarContactPosition, &mClosingVelocityPlayerCarSpace,
+                             &mPlayerCarVelocity);
+        }
+        else
+        {
+            RenderCarDiagram(lpRender, lPosCorner, rw::RGBA(0, 0, 255, 255), 0, 0, 0);
+        }
 
-        lv2Position.mV.y += 120.0f;
-        RenderCarDiagram(lpRender, lv2Position, rw::RGBA(0, 255, 0, 255),
-                         mbDisplayContact ? &mOtherCarContactPosition : 0,
-                         mbDisplayContact ? &mClosingVelocityOtherCarSpace : 0,
-                         mbDisplayContact ? &mOtherCarVelocity : 0);
+        lPosCorner.GetY() += 120.0f;   // 0x82092BC8
+        if (mbDisplayContact)
+        {
+            RenderCarDiagram(lpRender, lPosCorner, rw::RGBA(0, 255, 0, 255), &mOtherCarContactPosition, &mClosingVelocityOtherCarSpace,
+                             &mOtherCarVelocity);
+        }
+        else
+        {
+            RenderCarDiagram(lpRender, lPosCorner, rw::RGBA(0, 255, 0, 255), 0, 0, 0);
+        }
 
         if (mbDisplayContact)
         {
-            char lacAngleText[64];
-            CgsCore::SPrintf(lacAngleText, sizeof(lacAngleText), "%d deg",
-                             static_cast<s32>(mfOtherCarContactAngleRad * KF_RADIANS_TO_DEGREES));
-            lpRender->DrawText(lacAngleText, MakeVector2(lfScreenWidth - 100.0f, 330.0f), 16.0f,
-                               rw::RGBA(255, 128, 0, 255), false);
+            char lacBuffer[64];   // :566
+            CgsCore::SPrintf(lacBuffer, sizeof(lacBuffer), "%d deg", static_cast<s32>(mfOtherCarContactAngleRad * KF_RADIANS_TO_DEGREES));
+            lpRender->DrawText(lacBuffer, rw::math::vpu::Vector2(lMetrics.mfScreenWidth - 100.0f, 330.0f), 16.0f, rw::RGBA(255, 128, 0, 255), false);
         }
     }
 
@@ -769,56 +757,45 @@ namespace Vehicle
     // 5x20 boxes just outside its corners. The contact point maps the car-space x / -z in
     // [-0.5, 0.5] across the wheel-to-wheel span (45 x 40); each velocity line runs from
     // centre - (v.x, v.z) to the centre.
-    void VehicleManagerDebugComponent::RenderCarDiagram(CgsDev::Debug2DImmediateRender* lpRender,
-                                                        const rw::math::vpu::Vector2& lrPosition,
-                                                        CgsDev::RGBA lColour,
-                                                        const rw::math::vpu::Vector3* lpContactPosition,
+    void VehicleManagerDebugComponent::RenderCarDiagram(CgsDev::Debug2DImmediateRender* lpDisplay, const rw::math::vpu::Vector2& lPosition,
+                                                        CgsDev::RGBA lColour, const rw::math::vpu::Vector3* lpContactPosition,
                                                         const rw::math::vpu::Vector3* lpClosingVelocity,
                                                         const rw::math::vpu::Vector3* lpCarVelocity) const
     {
-        static const f32 KF_CAR_WIDTH      = 40.0f;
-        static const f32 KF_CAR_LENGTH     = 80.0f;
-        static const f32 KF_WHEEL_WIDTH    = 5.0f;
-        static const f32 KF_WHEEL_LENGTH   = 20.0f;
-        static const f32 KF_WHEEL_FRONT    = 10.0f;
-        static const f32 KF_WHEEL_REAR     = 30.0f;
-        static const f32 KF_VELOCITY_SCALE = 1.0f;
-        // KU_WHEEL_COLOUR retired (no DWARF name): its 4 use(s) spell rw::RGBA(0, 0, 0, 255), the immediate the u32 constant gave
+        const f32 KF_BOX_WIDTH = 40.0f, KF_BOX_HEIGHT = 80.0f;                              // :587, 0x8208FBD0, 0x82004A18
+        const rw::math::vpu::Vector2 K_SMALL_BOX_SIZE(5.0f, 20.0f);                         // :588, 0x8200426C, 0x8208F9D4
+        const f32 KF_LINE_SCALE = 1.0f;                                                     // :589, 0x82001C98
 
-        const rw::math::vpu::Vector2 lv2WheelSize = MakeVector2(KF_WHEEL_WIDTH, KF_WHEEL_LENGTH);
+        f32 lfLeftWheelX  = lPosition.GetX() - 5.0f;                                        // :592
+        f32 lfFrontWheelY = lPosition.GetY() + 10.0f;                                       // :593, 0x82004A20
+        f32 lfRightWheelX = lfLeftWheelX + KF_BOX_WIDTH + K_SMALL_BOX_SIZE.GetX();          // :594
+        f32 lfRearWheelY  = lPosition.GetY() + KF_BOX_HEIGHT - 30.0f;                       // :595, 0x82004F5C
 
-        const f32 lfLeftWheelX  = lrPosition.mV.x - KF_WHEEL_WIDTH;
-        const f32 lfFrontWheelY = lrPosition.mV.y + KF_WHEEL_FRONT;
-        const f32 lfRightWheelX = lfLeftWheelX + KF_CAR_WIDTH + KF_WHEEL_WIDTH;
-        const f32 lfRearWheelY  = lrPosition.mV.y + KF_CAR_LENGTH - KF_WHEEL_REAR;
+        lpDisplay->DrawBox(lPosition, rw::math::vpu::Vector2(KF_BOX_WIDTH, KF_BOX_HEIGHT), lColour);                                    // :598
+        lpDisplay->DrawBox(rw::math::vpu::Vector2(lfLeftWheelX, lfFrontWheelY), K_SMALL_BOX_SIZE, rw::RGBA(0, 0, 0, 255));
+        lpDisplay->DrawBox(rw::math::vpu::Vector2(lfRightWheelX, lfFrontWheelY), K_SMALL_BOX_SIZE, rw::RGBA(0, 0, 0, 255));
+        lpDisplay->DrawBox(rw::math::vpu::Vector2(lfLeftWheelX, lfRearWheelY), K_SMALL_BOX_SIZE, rw::RGBA(0, 0, 0, 255));
+        lpDisplay->DrawBox(rw::math::vpu::Vector2(lfRightWheelX, lfRearWheelY), K_SMALL_BOX_SIZE, rw::RGBA(0, 0, 0, 255));
 
-        lpRender->DrawBox(lrPosition, MakeVector2(KF_CAR_WIDTH, KF_CAR_LENGTH), lColour);
-        lpRender->DrawBox(MakeVector2(lfLeftWheelX, lfFrontWheelY), lv2WheelSize, rw::RGBA(0, 0, 0, 255));
-        lpRender->DrawBox(MakeVector2(lfRightWheelX, lfFrontWheelY), lv2WheelSize, rw::RGBA(0, 0, 0, 255));
-        lpRender->DrawBox(MakeVector2(lfLeftWheelX, lfRearWheelY), lv2WheelSize, rw::RGBA(0, 0, 0, 255));
-        lpRender->DrawBox(MakeVector2(lfRightWheelX, lfRearWheelY), lv2WheelSize, rw::RGBA(0, 0, 0, 255));
-
-        if (lpContactPosition != 0)
+        if (lpContactPosition != 0)                                                         // :605
         {
-            const f32 lfContactX = (lpContactPosition->GetVector().x + 0.5f) * (lfRightWheelX - lfLeftWheelX) + lfLeftWheelX;
-            const f32 lfContactY = (-lpContactPosition->GetVector().z + 0.5f) * (lfRearWheelY - lfFrontWheelY) + lfFrontWheelY;
-
-            lpRender->DrawBox(MakeVector2(lfContactX, lfContactY), lv2WheelSize, rw::RGBA(255, 0, 0, 255));
+            f32 lfContactX = lfLeftWheelX + (lpContactPosition->GetX() + 0.5f) * (lfRightWheelX - lfLeftWheelX);     // :610, 0x82001DA0
+            f32 lfContactY = lfFrontWheelY + (-lpContactPosition->GetZ() + 0.5f) * (lfRearWheelY - lfFrontWheelY);   // :611
+            lpDisplay->DrawBox(rw::math::vpu::Vector2(lfContactX, lfContactY), K_SMALL_BOX_SIZE, rw::RGBA(255, 0, 0, 255));
         }
 
-        if (lpClosingVelocity != 0)
+        if (lpClosingVelocity != 0)                                                         // :617
         {
             CGS_ASSERT_AT(lpCarVelocity != NULL, "lpCarVelocity != NULL", CGS_ARTIST_BRNVEHICLEMANAGERDEBUGCOMPONENT_FILE, 619);
 
-            const rw::math::vpu::Vector2 lv2Centre =
-                MakeVector2(lrPosition.mV.x + KF_CAR_WIDTH * 0.5f, lrPosition.mV.y + KF_CAR_LENGTH * 0.5f);
+            rw::math::vpu::Vector2 lLineEnd(lPosition.GetX() + 20.0f, lPosition.GetY() + 40.0f);                     // :621
+            rw::math::vpu::Vector2 lClosingLineStart(lLineEnd.GetX() - lpClosingVelocity->GetX() * KF_LINE_SCALE,    // :623
+                                                     lLineEnd.GetY() - lpClosingVelocity->GetZ() * KF_LINE_SCALE);
+            lpDisplay->DrawLine(lClosingLineStart, lLineEnd, rw::RGBA(0, 255, 255, 255));                            // :626
 
-            lpRender->DrawLine(MakeVector2(lv2Centre.mV.x - lpClosingVelocity->GetVector().x * KF_VELOCITY_SCALE,
-                                           lv2Centre.mV.y - lpClosingVelocity->GetVector().z * KF_VELOCITY_SCALE),
-                               lv2Centre, rw::RGBA(0, 255, 255, 255));
-            lpRender->DrawLine(MakeVector2(lv2Centre.mV.x - lpCarVelocity->GetVector().x * KF_VELOCITY_SCALE,
-                                           lv2Centre.mV.y - lpCarVelocity->GetVector().z * KF_VELOCITY_SCALE),
-                               lv2Centre, rw::RGBA(255, 255, 0, 255));
+            rw::math::vpu::Vector2 lCarLineStart(lLineEnd.GetX() - lpCarVelocity->GetX() * KF_LINE_SCALE,            // :628
+                                                 lLineEnd.GetY() - lpCarVelocity->GetZ() * KF_LINE_SCALE);
+            lpDisplay->DrawLine(lCarLineStart, lLineEnd, rw::RGBA(255, 255, 0, 255));                                // :630
         }
     }
 

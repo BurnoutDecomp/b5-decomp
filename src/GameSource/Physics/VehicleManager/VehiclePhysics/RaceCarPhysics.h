@@ -248,7 +248,7 @@ namespace Vehicle
         static const u8 KU8_MAX_STRENGTH = 11;   // asm-attested: Prepare's `cmplwi 0xB` guard
                                                  // (PS3 twin's `cmplwi 0xA ; ble` agrees)
 
-        virtual bool Prepare(Matrix44Affine lOnRoadTransform, Vector3 lLinearVelocity,
+        virtual bool Prepare(Matrix44Affine::InParam lOnRoadTransform, Vector3 lLinearVelocity,
                              Vector3 lAngularVelocity, Vector3 lHandlingBodyOffset,
                              Vector3 lHalfExtent,
                              const CgsGeometric::AxisAlignedBox& lrAABB,
@@ -514,12 +514,12 @@ namespace Vehicle
         // @0x8261FF50: showtime auto-aim. RE-SIGNATURED + REWRITTEN 2026-08-24 (showtime wave) to
         // the DWARF form (RaceCarPhysics.h:271: controls, VecFloat, VecFloat, Vector3). Register
         // map: r4 = lpControls (never read in the body), v1 = the sim timestep (drives the
-        // mAssistStrength envelope decay), v2 = the splatted enable (never read), v3 = the
+        // mvfTargetAssistLerpFactor envelope decay), v2 = the splatted enable (never read), v3 = the
         // stick-derived aim direction (built by UpdateAftertouch @0x8262F26C-F2C8 as
         // normalize(-(cameraX*yaw + cameraZ*pitch)), zero when degenerate). Gated on time-in-air
         // (+0x1060.z) > 0.5; candidates scored w = (2 - dot(aimDir, unitToTarget)) * distance
         // (argmin) behind an ALIGNMENT gate dot > 0.766, with a x0.5 stickiness for last frame's
-        // target; maintains the mAssistStrength envelope; past 2.0 m it pulls velocity toward the
+        // target; maintains the mvfTargetAssistLerpFactor envelope; past 2.0 m it pulls velocity toward the
         // ComputeIdealVelocity intercept and clears the queued air rams.
         void UpdateTargetAssist(const BrnPlayerDriverControls* lpControls,
                                 VecFloat lvfTimeStep, VecFloat lvfEnable, Vector3 lvAimDirection);
@@ -533,8 +533,7 @@ namespace Vehicle
         //   horizontal = unit2D(delta) * clamp(lfSpeed2D, 5.0, 20.0)
         //   vertical   = (2*delta.y + 9.81*t^2) / (2t)    (exact ballistic intercept; 9.81 =
         //                                                  flt_8208F83C, image-read)
-        Vector3* ComputeIdealVelocity(Vector3* lpResult, Vector3 lvTargetPosition,
-                                      f32 lfSpeed2D) const;
+        Vector3 ComputeIdealVelocity(Vector3 lTarget, f32 lfHorizontalSpeed) const;   // DWARF RaceCarPhysics.cpp:1584
 
         // @0x825B8B08: copy out the recent-bounce report (the bounce chain, the four bounce flags, the
         // impact entity and the contact point) and consume the bounce latch. Returns the "bounced
@@ -882,7 +881,7 @@ namespace Vehicle
         // max(env - dt * splat(0.01) [unk_82FB9320 <- flt_82002138, init @0x82C5D008],
         //     splat(0.001) [unk_82FB8AF0 <- flt_82013F90, init @0x82C5CFE0]).
         // Its .y lane scales the vertical intercept correction of the assist force.
-        Vector3 mAssistStrength;       // +0x100 unk_82FB8580
+        VecFloat mvfTargetAssistLerpFactor;   // +0x100 unk_82FB8580 (DWARF RaceCarPhysics.h:101)
 
         // ---- +0x110.. : bounce-sensor count ----
         u8    mu8NumBounceSensors;     // +0x110 byte_82FB8590 (Reset -> 0)

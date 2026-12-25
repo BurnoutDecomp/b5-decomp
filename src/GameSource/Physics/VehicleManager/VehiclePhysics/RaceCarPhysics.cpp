@@ -1,3 +1,4 @@
+#include "GameShared/GameClasses/Development/DebugSystem/Interface/CgsDebugInterface.h"   // UpdateTargetAssist
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/RaceCarPhysics.h"
 #include "rw/math/vpu/vector3_operation.h"   // rw::math::vpu::{Dot, Add, Subtract, Mult, Normalize, MagnitudeSquared}
 #include "rw/math/fpu/scalar_operation.h"   // original scalar fsel clamps
@@ -135,7 +136,7 @@ namespace Vehicle
     // call site) and NEVER READ on X360 -- see the header banner. Deliberately unnamed here
     // so a future reader cannot believe it is consumed.
     // ---------------------------------------------------------------------------------------
-    bool RaceCarPhysics::Prepare(Matrix44Affine lOnRoadTransform, Vector3 lLinearVelocity,
+    bool RaceCarPhysics::Prepare(Matrix44Affine::InParam lOnRoadTransform, Vector3 lLinearVelocity,
                                  Vector3 lAngularVelocity, Vector3 lHandlingBodyOffset,
                                  Vector3 lHalfExtent,
                                  const CgsGeometric::AxisAlignedBox& lrAABB,
@@ -154,11 +155,11 @@ namespace Vehicle
 
         SetTransformFromPositionOnRoad(lOnRoadTransform);
 
+        mPropCollisionImpulseSum.SetZero();                                          // first: 0x82639D20; stvx128 0x13F0
         mfSlamSteering                         = 0.0f;                               // stfs 0x1404
         mbIsWedgedInWorld                      = false;                              // stb  0x135F
         mfBeachedTime                          = 0.0f;                               // stfs 0x1408
         mbWroteIntoRWInSlowMo                  = false;                              // stb  0x1435
-        mPropCollisionImpulseSum.SetZero();                                          // stvx128 0x13F0
         mbAISlowMo                             = false;                              // stb  0x1434
         mbDeformedBeyondDriveTimeLimitsInCrash = false;                              // stb  0x1436
 
@@ -191,36 +192,55 @@ namespace Vehicle
     //   No caller existed until ValidateRaceCarWorldContact (walls leg 3) -- the wrong-arity body
     //   was latent, never load-bearing (grep witness: zero in-tree callers before this wave).
     // ---------------------------------------------------------------------------------------
-    VecFloat RaceCarPhysics::GetHeightAboveRoad(Vector3 lPoint)
+    VecFloat RaceCarPhysics::GetHeightAboveRoad(Vector3 lWorldPoint)
     {
-        static const f32 KF_SEED_MAX_HEIGHT         = 3.4028234663852886e+38f; // flt_8208F5EC == 0x7F7FFFFF == FLT_MAX (image-read)
-        static const f32 KF_ON_GROUND_DOT_THRESHOLD = 0.5f;                    // flt_82001DA0 (image-read)
+        VecFloat lvfMinPlaneDistSoFar(rw::math::fpu::MAX_FLOAT);                                                           // :443, 0x8208F5EC
 
-        const Vector3 lUpAxis = GetUpAxis();
-        f32 lfMinHeight = KF_SEED_MAX_HEIGHT;
-
-        static const EVehicleDrivenWheel KAE_WHEELS[eNumDrivenWheels] = {
-            eFrontLeftWheel, eFrontRightWheel, eRearLeftWheel, eRearRightWheel
-        };
-
-        for (s32 liWheel = 0; liWheel < eNumDrivenWheels; ++liWheel)
         {
-            const Wheel::RoadContact& lrContact = GetWheel(KAE_WHEELS[liWheel]).GetRoadContact();
-            if (!lrContact.mbLineTestIsValid)
-                continue;
-
-            const bool lbOnGround = vpu::Dot(lrContact.mNormal, lUpAxis) > KF_ON_GROUND_DOT_THRESHOLD;
-            if (!lbOnGround)
-                continue;
-
-            // Signed height of the QUERY POINT above this wheel's contact plane.
-            const Vector3 lDelta = vpu::Subtract(lPoint, lrContact.mPosition);
-            const f32 lfHeight = vpu::Dot(lDelta, lrContact.mNormal);
-            if (lfHeight < lfMinHeight)
-                lfMinHeight = lfHeight;
+            const Wheel::RoadContact lFrontLeftRoadContact = maWheels[eFrontLeftWheel].GetRoadContact();                       // :447
+            const Vector3 lFrontLeftPlaneNormal = lFrontLeftRoadContact.mNormal;
+            const Vector3 lFrontLeftPlanePoint = lFrontLeftRoadContact.mPosition;
+            const vpu::MaskScalar lFrontLeftValid(lFrontLeftRoadContact.mbLineTestIsValid
+                                                    && vpu::Dot(lFrontLeftPlaneNormal, mTransform.yAxis) > 0.5f);         // 0x82001DA0
+            const VecFloat lvfFrontLeftDistToPlane = vpu::Dot(lWorldPoint - lFrontLeftPlanePoint, lFrontLeftPlaneNormal);
+            const vpu::MaskScalar lFrontLeftClosestSoFar = vpu::CompLessThan(lvfFrontLeftDistToPlane, lvfMinPlaneDistSoFar);
+            lvfMinPlaneDistSoFar = vpu::Select(vpu::And(lFrontLeftClosestSoFar, lFrontLeftValid), lvfFrontLeftDistToPlane, lvfMinPlaneDistSoFar);
         }
 
-        { const VecFloat lResult(lfMinHeight); return lResult; }
+        {
+            const Wheel::RoadContact lFrontRightRoadContact = maWheels[eFrontRightWheel].GetRoadContact();                       // :462
+            const Vector3 lFrontRightPlaneNormal = lFrontRightRoadContact.mNormal;
+            const Vector3 lFrontRightPlanePoint = lFrontRightRoadContact.mPosition;
+            const vpu::MaskScalar lFrontRightValid(lFrontRightRoadContact.mbLineTestIsValid
+                                                    && vpu::Dot(lFrontRightPlaneNormal, mTransform.yAxis) > 0.5f);         // 0x82001DA0
+            const VecFloat lvfFrontRightDistToPlane = vpu::Dot(lWorldPoint - lFrontRightPlanePoint, lFrontRightPlaneNormal);
+            const vpu::MaskScalar lFrontRightClosestSoFar = vpu::CompLessThan(lvfFrontRightDistToPlane, lvfMinPlaneDistSoFar);
+            lvfMinPlaneDistSoFar = vpu::Select(vpu::And(lFrontRightClosestSoFar, lFrontRightValid), lvfFrontRightDistToPlane, lvfMinPlaneDistSoFar);
+        }
+
+        {
+            const Wheel::RoadContact lRearLeftRoadContact = maWheels[eRearLeftWheel].GetRoadContact();                       // :477
+            const Vector3 lRearLeftPlaneNormal = lRearLeftRoadContact.mNormal;
+            const Vector3 lRearLeftPlanePoint = lRearLeftRoadContact.mPosition;
+            const vpu::MaskScalar lRearLeftValid(lRearLeftRoadContact.mbLineTestIsValid
+                                                    && vpu::Dot(lRearLeftPlaneNormal, mTransform.yAxis) > 0.5f);         // 0x82001DA0
+            const VecFloat lvfRearLeftDistToPlane = vpu::Dot(lWorldPoint - lRearLeftPlanePoint, lRearLeftPlaneNormal);
+            const vpu::MaskScalar lRearLeftClosestSoFar = vpu::CompLessThan(lvfRearLeftDistToPlane, lvfMinPlaneDistSoFar);
+            lvfMinPlaneDistSoFar = vpu::Select(vpu::And(lRearLeftClosestSoFar, lRearLeftValid), lvfRearLeftDistToPlane, lvfMinPlaneDistSoFar);
+        }
+
+        {
+            const Wheel::RoadContact lRearRightRoadContact = maWheels[eRearRightWheel].GetRoadContact();                       // :492
+            const Vector3 lRearRightPlaneNormal = lRearRightRoadContact.mNormal;
+            const Vector3 lRearRightPlanePoint = lRearRightRoadContact.mPosition;
+            const vpu::MaskScalar lRearRightValid(lRearRightRoadContact.mbLineTestIsValid
+                                                    && vpu::Dot(lRearRightPlaneNormal, mTransform.yAxis) > 0.5f);         // 0x82001DA0
+            const VecFloat lvfRearRightDistToPlane = vpu::Dot(lWorldPoint - lRearRightPlanePoint, lRearRightPlaneNormal);
+            const vpu::MaskScalar lRearRightClosestSoFar = vpu::CompLessThan(lvfRearRightDistToPlane, lvfMinPlaneDistSoFar);
+            lvfMinPlaneDistSoFar = vpu::Select(vpu::And(lRearRightClosestSoFar, lRearRightValid), lvfRearRightDistToPlane, lvfMinPlaneDistSoFar);
+        }
+
+        return lvfMinPlaneDistSoFar;
     }
 
     // =========================================================================================
@@ -250,7 +270,7 @@ namespace Vehicle
     static f32 KF_LAUNCH_PUSH_SPEED        = 20.0f;        // flt_82F2A2A0 (launch impulse scale, m/s)
     static f32 KF_LAUNCH_AIRRAM_FACTOR     = 0.02f;        // flt_82F2A2AC
     static f32 KF_LAUNCH_AIRRAM_ARG        = 0.1f;         // flt_82F2A2B0
-    static f32 KF_DAMAGE_BUDGET_SCALE      = 0.06f;        // flt_82F2A2C8 (PlayerParameters::Reset seed)
+    static f32 KF_SHOWTIME_DEFORMATION_LIMIT      = 0.06f;        // flt_82F2A2C8 (PlayerParameters::Reset seed)
     static f32 KF_BOUNCE_AIRRAM_FACTOR     = 0.004f;       // flt_82F2A2F4
     static f32 KF_BOUNCE_AIRRAM_FACTOR_NB  = 0.001f;       // flt_82F2A2F0 (non-boosted bounce)
     static f32 KF_BOUNCE_VELOCITY_SCALE    = 3.0f;         // flt_82F2A2EC (+1.0 added inline)
@@ -280,37 +300,37 @@ namespace Vehicle
     static const f32 KF_BOUNCE_AIRRAM_FACTOR_DEV = 0.0f;         // flt_82FB7E2C: NO static-init writer
                                                                  // (dev-watch block, ships 0) -- the
                                                                  // not-boosting bounce AirRam factor
-    static f32 KF_IDEAL_SPEED_MIN          = 5.0f;         // flt_82F2A330 (was KF_IDEAL_T_BASE --
-                                                                 // it is a SPEED CLAMP low bound, not a
-                                                                 // "t base"; old name kept greppable)
-    static f32 KF_IDEAL_SPEED_MAX          = 20.0f;        // flt_82F2A334 (speed clamp high bound)
-    static f32 KF_AT_FORCE_YAW             = 12000.0f;     // flt_82F2A308 (negated at use)
-    static f32 KF_AT_FORCE_PITCH_UP        = 8000.0f;      // flt_82F2A30C (pitch >= 0; negated)
-    static f32 KF_AT_FORCE_PITCH_DOWN      = 20000.0f;     // flt_82F2A310 (pitch < 0; negated)
-    static f32 KF_AT_NONSHOWTIME_SCALE     = 1.5f;         // flt_82F2A2B4
+    // In ARTIST's .data order, 0x82F2A2F8..0x82F2A334.
+    static f32 KF_AIRTIME_GATE             = 0.5f;         // flt_82F2A2F8 (+0x1060.z compare, the
+                                                                 // aftertouch/assist "really airborne")
+    static f32 KF_AT_LEVER_IMPULSE_YAW     = 1400.0f;      // flt_82F2A2FC (|yaw| lever impulse)
+    static f32 KF_AT_LEVER_IMPULSE_PITCH   = 1400.0f;      // flt_82F2A300 (|pitch| lever impulse)
     static f32 KF_AT_ROLL_SCALAR           = -2000.0f;     // flt_82F2A304. RENAMED: this was
                                                                  // KF_AFTERTOUCH_LAT "lateral force
                                                                  // scale" -- MISBOUND. The asm consumes
                                                                  // it @0x8262F2E4 in the ANGULAR yaw-
                                                                  // impulse channel (x the aftertouch
                                                                  // scalar), never the lateral force.
-    static f32 KF_AT_LEVER_IMPULSE_YAW     = 1400.0f;      // flt_82F2A2FC (|yaw| lever impulse)
-    static f32 KF_AT_LEVER_IMPULSE_PITCH   = 1400.0f;      // flt_82F2A300 (|pitch| lever impulse)
+    static f32 KF_AT_FORCE_YAW             = 12000.0f;     // flt_82F2A308 (negated at use)
+    static f32 KF_AT_FORCE_PITCH_UP        = 8000.0f;      // flt_82F2A30C (pitch >= 0; negated)
+    static f32 KF_AT_FORCE_PITCH_DOWN      = 20000.0f;     // flt_82F2A310 (pitch < 0; negated)
+    static f32 KF_AT_TILT_GATE             = 0.2f;         // flt_82F2A314 (|SIXAXIS tilt| >=)
+    static f32 KF_AT_TILT_GAIN             = 0.2f;         // flt_82F2A318 (yaw += sign * gain)
+    static f32 KF_ASSIST_FORCE_PER_METRE   = 4000.0f;      // flt_82F2A31C
+    static f32 KF_ASSIST_FORCE_CAP         = 14000.0f;     // flt_82F2A320 (fsel min clamp)
+    static f32 KF_TARGET_MIN_DISTANCE      = 2.0f;         // flt_82F2A324 (assist-force gate)
+    static f32 KF_TARGET_SCORE_GATE        = 0.765999973f; // flt_82F2A328 (dot(aim,toTarget) >)
+    static f32 KF_TARGET_STICKINESS        = 0.5f;         // flt_82F2A32C (x weight when same id)
+    static f32 KF_IDEAL_SPEED_MIN          = 5.0f;         // flt_82F2A330 (was KF_IDEAL_T_BASE --
+                                                                 // it is a SPEED CLAMP low bound, not a
+                                                                 // "t base"; old name kept greppable)
+    static f32 KF_IDEAL_SPEED_MAX          = 20.0f;        // flt_82F2A334 (speed clamp high bound)
+    static f32 KF_AT_NONSHOWTIME_SCALE     = 1.5f;         // flt_82F2A2B4
     static const f32 KF_AT_LEVER_ARM             = 4.0f;         // flt_8208FA0C (+/-4 m lever offset)
     static f32 KF_AT_ENABLE_AIR_FACTOR     = 0.4f;         // flt_82F2A2D0 (time-in-air > gate)
     static f32 KF_AT_ENABLE_GROUND_FACTOR  = 0.1f;         // flt_82F2A2D4
-    static f32 KF_AT_TILT_GATE             = 0.2f;         // flt_82F2A314 (|SIXAXIS tilt| >=)
-    static f32 KF_AT_TILT_GAIN             = 0.2f;         // flt_82F2A318 (yaw += sign * gain)
-    static f32 KF_AIRTIME_GATE             = 0.5f;         // flt_82F2A2F8 (+0x1060.z compare, the
-                                                                 // aftertouch/assist "really airborne")
-    static f32 KF_TARGET_SCORE_GATE        = 0.765999973f; // flt_82F2A328 (dot(aim,toTarget) >)
-    static f32 KF_TARGET_STICKINESS        = 0.5f;         // flt_82F2A32C (x weight when same id)
-    static f32 KF_TARGET_MIN_DISTANCE      = 2.0f;         // flt_82F2A324 (assist-force gate)
-    static f32 KF_ASSIST_FORCE_PER_METRE   = 4000.0f;      // flt_82F2A31C
-    static f32 KF_ASSIST_FORCE_CAP         = 14000.0f;     // flt_82F2A320 (fsel min clamp)
     static const f32 KF_FORCESET_HEIGHT          = 2.5f;         // flt_82005548 (force-set bounce height gate)
     static const f32 KF_PITCH_NEAR_GROUND        = 2.0f;         // flt_82001D9C (pitch-up impulse height gate)
-    static const f32 KF_GRAVITY_RACECARPHYSICS                  = 9.8100004f;   // flt_8208F83C (ballistic arc)
     // UpdateAftertouch reads the separate CRT-initialized vector at 0x82FB9050.
     // Its original initializer 0x82C5C4B0 writes the four lanes {0,1,0,0}.
     static const Vector3 KV_AFTERTOUCH_WORLD_UP(0.0f, 1.0f, 0.0f);
@@ -322,47 +342,33 @@ namespace Vehicle
     //   and mfDamageBudget(+0x38)=flt_82F2A2C8; sets mbBounceBoostPending(+0x09)=1 and
     //   miCurrentTargetId(+0xF4)=-1.
     // ---------------------------------------------------------------------------------------
+    // Statement order: DecFIGS line table 0x6BB600, RaceCarPhysics.cpp:103..:126.
     void PlayerParameters::Reset()
     {
-        mbBounceBoosting     = false;   // +0x00 = 0
-        mbJustBounced        = false;   // +0x01 = 0
-        mbBouncedThisFrame   = false;   // +0x02 = 0
-        mbCarBounce          = false;   // +0x03 = 0
-        mbGoodImpact         = false;   // +0x04 = 0
-        muBounceChainCount   = 0;       // +0x06 = 0  (sth)
-        mbShouldBounceBoost  = false;   // +0x08 = 0
-        mbBounceBoostPending = true;    // +0x09 = 1  (stb r9=1)
-        mbSixaxisTiltApplied = false;   // +0x0A = 0
-        mbGoodImpactReport   = false;   // +0x0B = 0
-        miOtherEntityId      = 0;       // +0x0C = 0  (stw)
-        {
-            const Vector3 lAggregateValue(0.0f, 0.0f, 0.0f);
-            mBounceDirection = lAggregateValue;
-        }   // +0x10 stvx128 v0=0
-
-        mbDisableShowtime    = false;   // +0x30 = 0
-        mbBounceWasGood      = false;   // +0x31 = 0
-        mbLaunchActive       = false;   // +0x32 = 0
-        mbLaunchSpin         = false;   // +0x33 = 0
-        mfDeformationScale   = 0.0f;    // +0x34 = 0.0
-        mfDamageBudget       = KF_DAMAGE_BUDGET_SCALE;   // +0x38 = flt_82F2A2C8 (seed; FLAGGED)
-        mfUncappedSpeedTimer = 0.0f;    // +0x3C = 0.0
-        mfPlayerCarStrength  = 0.0f;    // +0x40 = 0.0 (stfs f0,0x40(r3) @0x825B89F4)
-        mfTimeUntilPush      = 0.0f;    // +0x44 = 0.0
-
-        miCurrentTargetId    = -1;      // +0xF4 = -1  (stw r8=-1)
-        mu8NumBounceSensors  = 0;       // +0x110 = 0
-
-        // THE DROPPED +0x100 STORE, RESTORED (2026-08-24 showtime wave). The console splats
-        // flt_82002138 = 0.01 into the assist envelope; the committed body left it to the {}
-        // zero-init with a comment calling it "target/sensor scratch". It is neither scratch nor
-        // reader-less: UpdateTargetAssist maintains it every frame and multiplies its .x into
-        // the assist force's vertical correction. A 0.0 seed is NOT the identity here -- it
-        // kills the vertical intercept pull until the first bounce re-seeds the envelope.
-        {
-            const Vector3 lAggregateValue(Vector4(0.01f, 0.01f, 0.01f, 0.01f).mV);
-            mAssistStrength = lAggregateValue;
-        }   // +0x100 splat(flt_82002138)
+        mbBouncedThisFrame   = false;                    // :103
+        mbGoodImpact         = false;                    // :104
+        mbCarBounce          = false;                    // :105
+        mbGoodImpactReport   = false;                    // :106
+        miOtherEntityId      = 0;                        // :107
+        mBounceDirection.SetZero();                      // :108
+        mbSixaxisTiltApplied = false;                    // :109
+        mbJustBounced        = false;                    // :110
+        mbLaunchSpin         = false;                    // :111
+        mfDeformationScale   = 0.0f;                     // :112
+        mfDamageBudget       = KF_SHOWTIME_DEFORMATION_LIMIT;   // :113, 0x82F2A2C8
+        muBounceChainCount   = 0;                        // :114
+        mbBounceBoosting     = false;                    // :115
+        mbShouldBounceBoost  = false;                    // :116
+        mbBounceBoostPending = true;                     // :117
+        mbDisableShowtime    = false;                    // :118
+        mbBounceWasGood      = false;                    // :119
+        mbLaunchActive       = false;                    // :120
+        mu8NumBounceSensors  = 0;                        // :121
+        mfUncappedSpeedTimer = 0.0f;                     // :122
+        mfPlayerCarStrength  = 0.0f;                     // :123
+        miCurrentTargetId    = -1;                       // :124
+        mvfTargetAssistLerpFactor      = 0.01f;                    // :125, 0x82002138: the splat ARTIST stores to +0x100 (0x825B8A60)
+        mfTimeUntilPush      = 0.0f;                     // :126
     }
 
 
@@ -811,73 +817,35 @@ namespace Vehicle
     const VecFloat KVF_PROP_IMPULSE_MODIFIER(0.05f);          // :1623 -> 0x82FB91C0
     const VecFloat K_MAX_SLOWDOWN(0.2f);                      // :1624 -> 0x82FB8430
 
+    // DWARF RaceCarPhysics.cpp:1626; locals and statement order from its entry and line table (0x6DFE28).
     void RaceCarPhysics::ApplyPropCollisionImpulseSum()
     {
-        static const f32 KF_MIN_SPEED_SQUARED     = 0.5f;  // flt_82001DA0
+        mPropCollisionImpulseSum *= KVF_PROP_IMPULSE_MODIFIER;                                                     // :1630
 
-        const __vector4 lvZero = __vspltisw(0);
-        const __vector4 lvOne = __vcfsx(__vspltisw(1), 0);
-        const __vector4 lvHalf = __vcfsx(__vspltisw(1), 1);
-        const __vector4 lvModifier = { KVF_PROP_IMPULSE_MODIFIER.mV.x, KVF_PROP_IMPULSE_MODIFIER.mV.x,
-                                      KVF_PROP_IMPULSE_MODIFIER.mV.x, KVF_PROP_IMPULSE_MODIFIER.mV.x };
-        const __vector4 lvMaxSlowdown = { K_MAX_SLOWDOWN.mV.x, K_MAX_SLOWDOWN.mV.x,
-                                         K_MAX_SLOWDOWN.mV.x, K_MAX_SLOWDOWN.mV.x };
-        const __vector4 lvMinSpeedSquared = { KF_MIN_SPEED_SQUARED, KF_MIN_SPEED_SQUARED,
-                                             KF_MIN_SPEED_SQUARED, KF_MIN_SPEED_SQUARED };
-        const __vector4 lvSpeedLower = { KVF_SPEED_MODIFIER_LOWER_LIMIT.mV.x, KVF_SPEED_MODIFIER_LOWER_LIMIT.mV.x,
-                                        KVF_SPEED_MODIFIER_LOWER_LIMIT.mV.x, KVF_SPEED_MODIFIER_LOWER_LIMIT.mV.x };
-        const __vector4 lvSpeedRange = { KVF_SPEED_MODIFIER_RANGE.mV.x, KVF_SPEED_MODIFIER_RANGE.mV.x,
-                                        KVF_SPEED_MODIFIER_RANGE.mV.x, KVF_SPEED_MODIFIER_RANGE.mV.x };
-        static const CGS_ALIGN(16) u32 kauMomentumPermute[4] = {
-            0x00010203, 0x14151617, 0x00010203, 0x00010203 // ARTIST 82CDA350
-        };
+        const Vector3 lUp = mTransform.yAxis;                                                                      // :1633
+        const VecFloat lvfUpwardImpulseSize = vpu::Max(vpu::Dot(lUp, mPropCollisionImpulseSum), vpu::GetVecFloat_Zero());
+        const Vector3 lUpwardImpulse = lUp * lvfUpwardImpulseSize;
+        mPropCollisionImpulseSum -= lUpwardImpulse;
 
-        __vector4 lvImpulse = __vmulfp(__lvx(&mPropCollisionImpulseSum, 0), lvModifier);
-        __stvx(lvImpulse, &mPropCollisionImpulseSum, 0);
-        const __vector4 lvWorldUp = __lvx(&GetWorldUpRow(), 0);
-        const __vector4 lvUpComponent = __vmaxfp(__vmsum3fp(lvWorldUp, lvImpulse), lvZero);
-        lvImpulse = __vsubfp(lvImpulse, __vmulfp(lvWorldUp, lvUpComponent));
-        __stvx(lvImpulse, &mPropCollisionImpulseSum, 0);
+        const Vector3 lMomentum = mLinearVelocity * GetMass();                                                     // :1639
+        const VecFloat lvfMomentumMagnitude = vpu::Magnitude(lMomentum);
+        const Vector3 lImpulseClamp = Vector3(lvfMomentumMagnitude, lvfMomentumMagnitude, lvfMomentumMagnitude) * K_MAX_SLOWDOWN;
+        mPropCollisionImpulseSum = vpu::Clamp(mPropCollisionImpulseSum, -lImpulseClamp, lImpulseClamp);
 
-        const __vector4 lvVelocity = __lvx(&GetLinearVelocity(), 0);
-        const VecFloat lvfMass = GetMass();
-        const __vector4 lvMomentum = __vmulfp(lvVelocity, __lvx(&lvfMass, 0));
-        const __vector4 lvMomentumSquared = __vmsum3fp(lvMomentum, lvMomentum);
-        __vector4 lvInverseMagnitude = __vrsqrtefp(lvMomentumSquared);
-        for (int liStep = 0; liStep < 2; ++liStep)
-        {
-            const __vector4 lvSquared = __vmulfp(lvInverseMagnitude, lvInverseMagnitude);
-            const __vector4 lvHalfEstimate = __vmulfp(lvInverseMagnitude, lvHalf);
-            const __vector4 lvResidual = __vnmsubfp(lvMomentumSquared, lvSquared, lvOne);
-            lvInverseMagnitude = __vmaddfp(lvHalfEstimate, lvResidual, lvInverseMagnitude);
-        }
-        const __vector4 lvMagnitude = __vsel(__vmulfp(lvMomentumSquared, lvInverseMagnitude),
-            lvZero, __vcmpeqfp(lvZero, lvMomentumSquared));
-        __vector4 lvMagnitudeRow = __vperm(lvMagnitude, lvMagnitude, __lvx(kauMomentumPermute, 0));
-        lvMagnitudeRow = __vrlimi(lvMagnitudeRow, lvMagnitude, 2, 0);
-        const __vector4 lvLimit = __vmulfp(lvMagnitudeRow, lvMaxSlowdown);
-        __vector4 lvSignMask = __vspltisw(-1);
-        lvSignMask = __vslw(lvSignMask, lvSignMask);
-        lvImpulse = __vminfp(__vmaxfp(lvImpulse, __vxor(lvLimit, lvSignMask)), lvLimit);
-        lvImpulse = __vsel(lvZero, lvImpulse,
-            __vcmpgtfp(__vmsum3fp(lvVelocity, lvVelocity), lvMinSpeedSquared));
-        __stvx(lvImpulse, &mPropCollisionImpulseSum, 0);
+        const vpu::MaskScalar lIsHardlyMoving = vpu::CompLessEqual(vpu::MagnitudeSquared(mLinearVelocity), 0.5f);  // :1645, 0x82001DA0
+        mPropCollisionImpulseSum = vpu::Select(lIsHardlyMoving, vpu::GetVector3_Zero(), mPropCollisionImpulseSum);
 
-        __vector4 lvReciprocal = __vrefp(lvSpeedRange);
-        for (int liStep = 0; liStep < 2; ++liStep)
-            lvReciprocal = __vmaddfp(lvReciprocal,
-                __vnmsubfp(lvReciprocal, lvSpeedRange, lvOne), lvReciprocal);
-        const VecFloat lvfSpeedMPH = GetSpeedMPH();
-        __vector4 lvSpeedFactor = __vmulfp(lvReciprocal,
-            __vsubfp(__lvx(&lvfSpeedMPH, 0), lvSpeedLower));
-        lvSpeedFactor = __vminfp(lvOne, __vmaxfp(lvZero, lvSpeedFactor));
-        lvImpulse = __vmulfp(lvImpulse, __vsubfp(lvOne, lvSpeedFactor));
-        __stvx(lvImpulse, &mPropCollisionImpulseSum, 0);
+        const VecFloat lvfSpeedMPH = GetSpeedMPH();                                                                // :1649
+        const VecFloat lvfSpeedScale = vpu::Clamp((lvfSpeedMPH - KVF_SPEED_MODIFIER_LOWER_LIMIT) / KVF_SPEED_MODIFIER_RANGE,
+                                                  vpu::GetVecFloat_Zero(), vpu::GetVecFloat_One());
+        mPropCollisionImpulseSum *= vpu::GetVecFloat_One() - lvfSpeedScale;
+
         if (!mbAllWheelsHaveTraction)
-            __stvx(lvZero, &mPropCollisionImpulseSum, 0);
-
+        {
+            mPropCollisionImpulseSum.SetZero();
+        }
         AddWorldSpaceImpulse(mPropCollisionImpulseSum);
-        __stvx(lvZero, &mPropCollisionImpulseSum, 0);
+        mPropCollisionImpulseSum.SetZero();
     }
 
     // ---------------------------------------------------------------------------------------
@@ -897,46 +865,26 @@ namespace Vehicle
     //   The < 1.0 m arm returns [a2+0x50] -- and since a2 == this, that is the car's own
     //   velocity: the previous FLAG on that arm is retired as accidentally-correct.
     // ---------------------------------------------------------------------------------------
-    Vector3* RaceCarPhysics::ComputeIdealVelocity(Vector3* lpResult, Vector3 lvTargetPosition,
-                                                  f32 lfSpeed2D) const
+    Vector3 RaceCarPhysics::ComputeIdealVelocity(Vector3 lTarget, f32 lfHorizontalSpeed) const
     {
-        // delta = targetPos - position (+0x40), kept unflattened for the vertical term.
-        const Vector3 lvDelta = vpu::Subtract(lvTargetPosition, mTransform.Pos());
+        Vector3 lToTargetPosition = lTarget - mTransform.Pos();                                                      // :1586
+        vpu::Vector2 l2ToTargetPosition = BrnMath::Flatten(lToTargetPosition);                                       // :1587
+        f32 lfFlatDistance = vpu::Magnitude(l2ToTargetPosition);                                                     // :1589
+        f32 lfFlatSpeed = rw::math::fpu::Clamp(lfHorizontalSpeed, KF_IDEAL_SPEED_MIN, KF_IDEAL_SPEED_MAX);           // :1590
 
-        // 2D (XZ) distance -- the asm calls BrnMath::Flatten then sums the two packed lanes'
-        // squares; MagnitudeSquared2D is that same x*x + z*z.
-        const f32 lfDistSq = BrnMath::MagnitudeSquared2D(lvDelta);
-        const f32 lfDist   = (lfDistSq > 0.0f) ? std::sqrt(lfDistSq) : 0.0f;   // vrsqrte + guard
-
-        // clamp(speed2D, 5.0, 20.0) -- the two fsels (flt_82F2A330 / flt_82F2A334).
-        f32 lfClampedSpeed = lfSpeed2D;
-        if (lfClampedSpeed < KF_IDEAL_SPEED_MIN) lfClampedSpeed = KF_IDEAL_SPEED_MIN;
-        if (lfClampedSpeed > KF_IDEAL_SPEED_MAX) lfClampedSpeed = KF_IDEAL_SPEED_MAX;
-
-        if (lfDist >= 1.0f)   // flt_82001C98 compare @0x8260061C
+        if (lfFlatDistance < 1.0f)
         {
-            const f32 lfT = lfDist / lfClampedSpeed;   // fdivs @0x82600650
-
-            // horizontal: unit2D(delta) * clampedSpeed. The asm zeroes the y lane (vrlimi mask 4
-            // of splat(0)) and normalizes the 3-lane vector -- identical to a 2D normalize.
-            Vector3 lvFlat = lvDelta;
-            lvFlat.mV.y = 0.0f;
-            const f32 lfFlatMagSq = vpu::MagnitudeSquared(lvFlat);
-            Vector3 lvUnit2D = vpu::Mult(lvFlat, 1.0f / std::sqrt(lfFlatMagSq));
-
-            Vector3 lvIdeal = vpu::Mult(lvUnit2D, lfClampedSpeed);
-
-            // vertical: (delta.y * 2.0 + 9.81 * t^2) / (2t)  == h/t + g*t/2.
-            lvIdeal.mV.y = (lvDelta.mV.y * 2.0f + KF_GRAVITY_RACECARPHYSICS * lfT * lfT) / (lfT * 2.0f);
-
-            *lpResult = lvIdeal;
+            return mLinearVelocity;
         }
-        else
-        {
-            // under 1.0 m of horizontal distance: the body's own velocity (a2 == this, +0x50).
-            *lpResult = GetLinearVelocity();
-        }
-        return lpResult;
+
+        f32 lfTimeUntilImpact = lfFlatDistance / lfFlatSpeed;                                                        // :1597
+        Vector3 lIdealVelocity = lToTargetPosition;                                                                  // :1600
+        lIdealVelocity.GetY() = 0.0f;
+        lIdealVelocity = vpu::Normalize(lIdealVelocity);
+        lIdealVelocity *= lfFlatSpeed;
+        lIdealVelocity.GetY() = (lToTargetPosition.GetY() * 2.0f + lfTimeUntilImpact * lfTimeUntilImpact * KF_GRAVITY)   // 0x8208F83C
+                              / (lfTimeUntilImpact * 2.0f);
+        return lIdealVelocity;
     }
 
     // ---------------------------------------------------------------------------------------
@@ -1022,7 +970,7 @@ namespace Vehicle
 
         CGS_ASSERT_AT(lfPlayerCarDamageLimit > 0.0f && lfPlayerCarDamageLimit < 100.0f,
                    "lfPlayerCarDamageLimit > 0.0f && lfPlayerCarDamageLimit < 100.0f", KAC_RACECARPHYSICS_FILE, 1356);   // :1356
-        msPlayerParams.mfDamageBudget = KF_DAMAGE_BUDGET_SCALE * lfPlayerCarDamageLimit;   // flt_82F2A2C8 * limit
+        msPlayerParams.mfDamageBudget = KF_SHOWTIME_DEFORMATION_LIMIT * lfPlayerCarDamageLimit;   // flt_82F2A2C8 * limit
     }
 
     // ---------------------------------------------------------------------------------------
@@ -1053,65 +1001,54 @@ namespace Vehicle
     // ---------------------------------------------------------------------------------------
     void RaceCarPhysics::CapShowtimeVelocities()
     {
-        if (!msPlayerParams.mbLaunchActive)   // byte_82FB84B2
-            return;
-
-        // assert(mbPlayerCarInShowtime) -- elided.
-        f32 lfAngularCap = KF_CAP_ANGULAR;   // flt_82F2A2D8
-        f32 lfLinearCap  = KF_CAP_LINEAR;    // flt_82F2A2E0
-        if (msPlayerParams.mbBounceBoosting)             // lbBounceBoosting
+        if (msPlayerParams.mbLaunchActive)
         {
-            lfAngularCap = KF_CAP_ANGULAR_BOOST;   // flt_82F2A2DC
-            lfLinearCap  = KF_CAP_LINEAR_BOOST;    // flt_82F2A2E4
-        }
+            const Vector3 lAngularVelocity = GetAngularVelocity();                                                   // :917
+            Vector3 lNormalizedAngularVelocity;
+            f32 lfAngularVelocityMagnitude = vpu::NormalizeReturnMagnitude(lAngularVelocity, lNormalizedAngularVelocity);   // :920
 
-        // ---- 1. angular velocity (this+0x60): plain magnitude clamp ----
-        Vector3 lvAngular = GetAngularVelocity();
-        const f32 lfAngSq  = vpu::MagnitudeSquared(lvAngular);
-        const f32 lfAngMag = (lfAngSq > 0.0f) ? std::sqrt(lfAngSq) : 0.0f;
-        if (lfAngMag > lfAngularCap)
-        {
-            lvAngular = vpu::Mult(vpu::Normalize(lvAngular), lfAngularCap);
-            SetAngularVelocity(lvAngular);   // stvx128 back to +0x60
-        }
-
-        // ---- 2. linear velocity (this+0x50): direction .y clamp, then magnitude clamp ----
-        Vector3 lvLinear = GetLinearVelocity();
-        const f32 lfLinSq  = vpu::MagnitudeSquared(lvLinear);
-        f32 lfLinMag = (lfLinSq > 0.0f) ? std::sqrt(lfLinSq) : 0.0f;
-        Vector3 lvUnit = vpu::Normalize(lvLinear);
-        bool lbChanged = false;
-
-        // The asm's zero-length guard: |magnitude| must exceed FLT_EPSILON (stru_8208F620) before
-        // the direction is worth touching -- a zero-length velocity has no meaningful unit vector.
-        static const f32 KF_LENGTH_EPSILON = 1.1920929e-07f;   // stru_8208F620 (== FLT_EPSILON)
-        if (std::fabs(lfLinMag) > KF_LENGTH_EPSILON && !IsPlayerVehicleWithUncappedShowtimeSpeed())
-        {
-            const f32 lfUnitYLimit = KF_CAP_VERTICAL_SPEED / lfLinearCap;   // 9 / (8 or 20)
-            if (lvUnit.mV.y > lfUnitYLimit)
+            f32 lfAngularVelocityMax = KF_CAP_ANGULAR;                                                               // :922, 0x82F2A2D8
+            f32 lfLinearVelocityMax = KF_CAP_LINEAR;                                                                 // :923, 0x82F2A2E0
+            if (IsBounceBoosting())
             {
-                lvUnit.mV.y  = lfUnitYLimit;
-                lbChanged = true;
+                lfAngularVelocityMax = KF_CAP_ANGULAR_BOOST;                                                         // 0x82F2A2DC
+                lfLinearVelocityMax = KF_CAP_LINEAR_BOOST;                                                           // 0x82F2A2E4
             }
-        }
 
-        if (lfLinMag > lfLinearCap)
-        {
-            lfLinMag  = lfLinearCap;
-            lbChanged = true;
-        }
+            if (lfAngularVelocityMagnitude > lfAngularVelocityMax)
+            {
+                SetAngularVelocity(lNormalizedAngularVelocity * lfAngularVelocityMax);
+            }
 
-        if (lbChanged)
-        {
-            Vector3 lvCapped = vpu::Mult(lvUnit, lfLinMag);   // vmulfp128 v0,v13,splat(mag') @0x825D7900
-            // 0x825D78C0..0x825D791C: a DESCENDING car keeps its ORIGINAL vertical speed --
-            // `vcmpgtfp. splat(0.0) > splat(v.y)` then `vrlimi128 v0, v12(original v), 4, 0` (lane y).
-            // So the caps only ever slow a falling car horizontally; the fall itself is untouched.
-            // (Crash parity G37-D1, 2026-09-23: the tree stored the rebuilt vector whole, so a
-            // Showtime car over the cap fell at 8 m/s -- 20 while boosting -- and hung in the air.)
-            if (0.0f > lvLinear.mV.y)
-                lvCapped.mV.y = lvLinear.mV.y;
-            SetLinearVelocity(lvCapped);                       // stvx128 back to +0x50 @0x825D7920
+            const Vector3 lLinearVelocity = GetLinearVelocity();                                                     // :937
+            Vector3 lNormalizedLinearVelocity;
+            f32 lfLinearVelocityMagnitude = vpu::NormalizeReturnMagnitude(lLinearVelocity, lNormalizedLinearVelocity);      // :940
+            bool lbNeedsCapping = false;                                                                             // :942
+
+            if (!vpu::IsZero(lfLinearVelocityMagnitude) && !IsPlayerVehicleWithUncappedShowtimeSpeed())
+            {
+                if (lNormalizedLinearVelocity.GetY() > KF_CAP_VERTICAL_SPEED / lfLinearVelocityMax)                  // 0x82F2A2E8
+                {
+                    lNormalizedLinearVelocity.SetY(KF_CAP_VERTICAL_SPEED / lfLinearVelocityMax);
+                    lbNeedsCapping = true;
+                }
+            }
+            if (lfLinearVelocityMagnitude > lfLinearVelocityMax)
+            {
+                lfLinearVelocityMagnitude = lfLinearVelocityMax;
+                lbNeedsCapping = true;
+            }
+
+            if (lbNeedsCapping)
+            {
+                Vector3 lNewLinearVelocity = lNormalizedLinearVelocity * lfLinearVelocityMagnitude;                  // :965
+                // A falling car keeps its own vertical speed.
+                if (lLinearVelocity.GetY() < 0.0f)
+                {
+                    lNewLinearVelocity.SetY(lLinearVelocity.GetY());
+                }
+                SetLinearVelocity(lNewLinearVelocity);
+            }
         }
     }
 
@@ -1289,11 +1226,11 @@ namespace Vehicle
     //   * flt_82F2A328 (0.766) gates the DOT, not the distance; the weight is
     //     (2 - dot) * DISTANCE (argmin prefers aligned-and-CLOSE; the old 1/dist inverted it);
     //     the stickiness for last frame's target MULTIPLIES by 0.5 (flt_82F2A32C), halving w.
-    //   * the mAssistStrength envelope (+0x100) is maintained here (seed 0.015 on a fresh
+    //   * the mvfTargetAssistLerpFactor envelope (+0x100) is maintained here (seed 0.015 on a fresh
     //     bounce, else decay 0.01/s to a 0.001 floor -- all three splats' init writers decoded)
     //     and its .y scales the vertical intercept correction.
     //   * the assist force: direction = unit(toTarget) with .y replaced by
-    //     mAssistStrength.x * (ideal.y - vel.y); magnitude = min(dist * 4000, 14000)
+    //     mvfTargetAssistLerpFactor.x * (ideal.y - vel.y); magnitude = min(dist * 4000, 14000)
     //     (flt_82F2A31C / flt_82F2A320, the fsel @0x826202C4); fired only past 2.0 m
     //     (flt_82F2A324 -- the constant the old comment called an "alignment" gate); then the
     //     queued air rams are cleared (`std r31(0), 0x1158` @0x826202F0 == mUsedAirRams).
@@ -1301,116 +1238,93 @@ namespace Vehicle
     //     10.0/red for the chosen target, 8.0/green otherwise) is dev-render-only and stays
     //     elided; the byte is modelled (RaceCarPhysics.h:+0x1454).
     // ---------------------------------------------------------------------------------------
-    void RaceCarPhysics::UpdateTargetAssist(const BrnPlayerDriverControls* lpControls,
-                                            VecFloat lvfTimeStep, VecFloat lvfEnable,
-                                            Vector3 lvAimDirection)
+    void RaceCarPhysics::UpdateTargetAssist(const BrnPlayerDriverControls* lpControls, VecFloat lvfTimeStep, VecFloat lvfEnable,
+                                            Vector3 lPlayerControlDirection)
     {
-        (void)lpControls;   // r4: in the DWARF signature, never read by the body
-        (void)lvfEnable;    // v2: in the DWARF signature, never read by the body
-        CGS_ASSERT_AT(mbPlayerCarInShowtime, "mbPlayerCarInShowtime", KAC_RACECARPHYSICS_FILE, 1036);   // :1036
+        Vector3 lTargetAssistForce;                                                                                  // :1030
+        f32 lfBestTargetScore = rw::math::fpu::MAX_FLOAT;                                                            // :1031, 0x8208F5EC
+        s32 liBestTargetIndex = -1;
+        s32 liTargetIndex;
+        Vector3 lToTargetPosition;
 
-        s32 liBest = -1;
-        f32 lfBestWeight = FLT_MAX;   // FLT_MAX seed
+        CGS_ASSERT_AT(mbPlayerCarInShowtime, "mbPlayerCarInShowtime", KAC_RACECARPHYSICS_FILE, 1036);
 
-        if (msPlayerParams.miNumTargets <= 0)   // dword_82FB8570
-            return;
-
-
-        // gate: really airborne -- time-without-traction (+0x1060.z) above 0.5 s.
-        if (!(mvTimeStandingStill_CoolDown_TimeWithoutTraction_TimeWithTraction.mV.z > KF_AIRTIME_GATE))
+        if (msPlayerParams.miNumTargets > 0 && GetTimeInAir() > KF_AIRTIME_GATE)                                     // 0x82F2A2F8
         {
-            return;
-        }
-
-        const Vector3 lvPosition = mTransform.Pos();   // lvx128 [this+0x40]
-
-        for (s32 liT = 0; liT < msPlayerParams.miNumTargets; ++liT)
-        {
-            Vector3 lvToTarget = vpu::Subtract(msPlayerParams.maTargetPositions[liT], lvPosition);
-            lvToTarget.mV.y = 0.0f;   // stfs f11(0.0) -> lane y @0x82620078 (crash parity G37-D3)
-            const f32 lfDistSq = vpu::MagnitudeSquared(lvToTarget);
-            const f32 lfDist   = (lfDistSq > 0.0f) ? std::sqrt(lfDistSq) : 0.0f;
-            const Vector3 lvUnit = (lfDist > 0.0f)
-                                 ? vpu::Mult(lvToTarget, 1.0f / lfDist)
-                                 : Vector3(0.0f, 0.0f, 0.0f);   // vsel zero guard
-
-            const f32 lfDot = vpu::Dot(lvAimDirection, lvUnit);   // vmsum3fp128 v127, v11
-            if (lfDot > KF_TARGET_SCORE_GATE)   // flt_82F2A328 (0.766) -- the DOT gate
+            for (liTargetIndex = 0; liTargetIndex < msPlayerParams.miNumTargets; ++liTargetIndex)
             {
-                f32 lfWeight = (2.0f - lfDot) * lfDist;   // aligned-and-close argmin
-                // the console compares the raw dwords (maTargetIds is EntityId-typed here).
-                if (static_cast<s32>(static_cast<u32>(msPlayerParams.maTargetIds[liT])) == msPlayerParams.miCurrentTargetId)
-                    lfWeight *= KF_TARGET_STICKINESS;     // x 0.5 (flt_82F2A32C)
-
-                // 0x82620104 fcmpu weight, best ; 0x82620108 bgt 0x82620114 (skip), else 0x8262010C
-                // takes it: bgt is not taken on an unordered compare, so a NaN weight (or a NaN best)
-                // is ACCEPTED -- `!(w > best)`, not `w <= best` (crash parity FX-GATE, REVIEW-J).
-                if (!(lfWeight > lfBestWeight))
+                lToTargetPosition = msPlayerParams.maTargetPositions[liTargetIndex] - mTransform.Pos();
+                lToTargetPosition.SetY(0.0f);
+                f32 lfScore = vpu::CheckedNormalizeReturnMagnitude(lToTargetPosition, lToTargetPosition);            // :1047
+                f32 lfDot = vpu::Dot(lPlayerControlDirection, lToTargetPosition);                                    // :1050
+                if (lfDot > KF_TARGET_SCORE_GATE)                                                                    // 0x82F2A328
                 {
-                    lfBestWeight = lfWeight;
-                    liBest = liT;
+                    lfScore *= 2.0f - lfDot;
+                    if (msPlayerParams.maTargetIds[liTargetIndex] == msPlayerParams.miCurrentTargetId)
+                    {
+                        lfScore *= KF_TARGET_STICKINESS;                                                             // 0x82F2A32C
+                    }
+                    if (lfScore <= lfBestTargetScore)
+                    {
+                        lfBestTargetScore = lfScore;
+                        liBestTargetIndex = liTargetIndex;
+                    }
+                }
+            }
+
+            if (liBestTargetIndex >= 0)
+            {
+                msPlayerParams.miCurrentTargetId = msPlayerParams.maTargetIds[liBestTargetIndex];
+            }
+            else
+            {
+                msPlayerParams.miCurrentTargetId = 0;
+            }
+
+            if (msPlayerParams.mbJustBounced)
+            {
+                msPlayerParams.mvfTargetAssistLerpFactor = KVF_TARGET_ASSIST_MAX_LERP_FACTOR;
+            }
+            else
+            {
+                msPlayerParams.mvfTargetAssistLerpFactor =
+                    vpu::Max(msPlayerParams.mvfTargetAssistLerpFactor - lvfTimeStep * KVF_TARGET_ASSIST_LERP_FALLOFF, KVF_TARGET_ASSIST_MIN_LERP_FACTOR);
+            }
+
+            if (liBestTargetIndex >= 0)
+            {
+                const Vector3 lTarget = msPlayerParams.maTargetPositions[liBestTargetIndex];                         // :1095
+                lToTargetPosition = lTarget - mTransform.Pos();
+                lToTargetPosition.SetY(0.0f);
+                VecFloat lfDistance = vpu::CheckedNormalizeReturnMagnitude(lToTargetPosition, lToTargetPosition);    // :1101
+                if (lfDistance > KF_TARGET_MIN_DISTANCE)                                                             // 0x82F2A324
+                {
+                    Vector3 lIdealVelocity = ComputeIdealVelocity(lTarget, BrnMath::Magnitude2D(mLinearVelocity));   // :1105
+                    lToTargetPosition.GetY() = msPlayerParams.mvfTargetAssistLerpFactor * (lIdealVelocity.GetY() - mLinearVelocity.GetY());
+                    lTargetAssistForce = lToTargetPosition;
+                    lTargetAssistForce *= rw::math::fpu::Min(lfDistance.GetFloat() * KF_ASSIST_FORCE_PER_METRE, KF_ASSIST_FORCE_CAP);   // 0x82F2A31C, 0x82F2A320
+                    AddWorldSpaceForce(lTargetAssistForce);
+                    mUsedAirRams.UnSetAll();
+                }
+            }
+
+            if (mbDebugShowTargetAssist)
+            {
+                CgsDev::DebugInterface lDebug;                                                                       // :1123
+                for (liTargetIndex = 0; liTargetIndex < msPlayerParams.miNumTargets; ++liTargetIndex)
+                {
+                    const Vector3 lTarget = msPlayerParams.maTargetPositions[liTargetIndex];                         // :1127
+                    if (liTargetIndex == liBestTargetIndex)
+                    {
+                        lDebug.GetRender().DrawCross(lTarget, 10.0f, rw::RGBA(255, 0, 0, 255));                    // 0x82004A20
+                    }
+                    else
+                    {
+                        lDebug.GetRender().DrawCross(lTarget, 8.0f, rw::RGBA(0, 255, 0, 255));                     // 0x82004C88
+                    }
                 }
             }
         }
-
-        msPlayerParams.miCurrentTargetId =
-            (liBest >= 0) ? static_cast<s32>(static_cast<u32>(msPlayerParams.maTargetIds[liBest])) : 0;  // dword_82FB8574
-
-        // maintain the assist-strength envelope (+0x100): fresh seed on a bounce, else decay
-        // toward the floor (asm 0x82620144-98; all three vectors' static-init writers decoded).
-        if (msPlayerParams.mbJustBounced)   // byte_82FB8481
-        {
-            {
-                const Vector3 lAggregateValue(Vector4(KVF_TARGET_ASSIST_MAX_LERP_FACTOR.mV.x, KVF_TARGET_ASSIST_MAX_LERP_FACTOR.mV.x, KVF_TARGET_ASSIST_MAX_LERP_FACTOR.mV.x, KVF_TARGET_ASSIST_MAX_LERP_FACTOR.mV.x).mV);
-                msPlayerParams.mAssistStrength = lAggregateValue;
-            }
-        }
-        else
-        {
-            const f32 lfDecay = lvfTimeStep.mV.x * KVF_TARGET_ASSIST_LERP_FALLOFF.mV.x;
-            Vector3 lvEnv = msPlayerParams.mAssistStrength;
-            lvEnv.mV.x = std::max(lvEnv.mV.x - lfDecay, KVF_TARGET_ASSIST_MIN_LERP_FACTOR.mV.x);   // vmaxfp lane-wise
-            lvEnv.mV.y = std::max(lvEnv.mV.y - lfDecay, KVF_TARGET_ASSIST_MIN_LERP_FACTOR.mV.x);
-            lvEnv.mV.z = std::max(lvEnv.mV.z - lfDecay, KVF_TARGET_ASSIST_MIN_LERP_FACTOR.mV.x);
-            lvEnv.mV.w = std::max(lvEnv.mV.w - lfDecay, KVF_TARGET_ASSIST_MIN_LERP_FACTOR.mV.x);
-            msPlayerParams.mAssistStrength = lvEnv;
-        }
-
-        if (liBest >= 0)
-        {
-            Vector3 lvToTarget = vpu::Subtract(msPlayerParams.maTargetPositions[liBest], lvPosition);
-            lvToTarget.mV.y = 0.0f;   // stfs f11(0.0) -> lane y @0x826201DC (crash parity G37-D3)
-            const f32 lfDistSq = vpu::MagnitudeSquared(lvToTarget);
-            const f32 lfDist   = (lfDistSq > 0.0f) ? std::sqrt(lfDistSq) : 0.0f;
-
-            if (lfDist > KF_TARGET_MIN_DISTANCE)   // flt_82F2A324 (2.0)
-            {
-                Vector3 lvUnit = (lfDist > 0.0f)
-                               ? vpu::Mult(lvToTarget, 1.0f / lfDist)
-                               : Vector3(0.0f, 0.0f, 0.0f);
-
-                // the intercept: 2D speed via BrnMath::Magnitude2D(mLinearVelocity).
-                const f32 lfSpeed2D = BrnMath::Magnitude2D(GetLinearVelocity());
-                Vector3 lvIdeal;
-                ComputeIdealVelocity(&lvIdeal, msPlayerParams.maTargetPositions[liBest], lfSpeed2D);
-
-                // 0x826202DC, raw 0x1BC407DC: mask 4 writes direction.y and
-                // rotate 3 takes product.x. The envelope is normally a splat,
-                // but the original lane selection is x even for unequal lanes.
-                lvUnit.mV.y = msPlayerParams.mAssistStrength.mV.x * (lvIdeal.mV.y - GetLinearVelocity().mV.y);
-
-                // magnitude: min(dist * 4000, 14000) (the fsel pair @0x826202BC-C4).
-                f32 lfForce = lfDist * KF_ASSIST_FORCE_PER_METRE;
-                if (lfForce > KF_ASSIST_FORCE_CAP)
-                    lfForce = KF_ASSIST_FORCE_CAP;
-
-                AddWorldSpaceForce(vpu::Mult(lvUnit, lfForce));
-
-                mUsedAirRams.UnSetAll();   // std r31(0), 0x1158(r28) -- drop the queued air rams
-
-            }
-        }
-
     }
 
     // ---------------------------------------------------------------------------------------
@@ -1664,7 +1578,7 @@ namespace Vehicle
         CGS_STATIC_ASSERT((offsetof(PlayerParameters, maTargetIds)          == 0xD0), "dword_82FB8550");
         CGS_STATIC_ASSERT((offsetof(PlayerParameters, miNumTargets)         == 0xF0), "dword_82FB8570");
         CGS_STATIC_ASSERT((offsetof(PlayerParameters, miCurrentTargetId)    == 0xF4), "dword_82FB8574");
-        CGS_STATIC_ASSERT((offsetof(PlayerParameters, mAssistStrength)      == 0x100), "unk_82FB8580 (assist envelope)");
+        CGS_STATIC_ASSERT((offsetof(PlayerParameters, mvfTargetAssistLerpFactor)      == 0x100), "unk_82FB8580 (assist envelope)");
         CGS_STATIC_ASSERT((offsetof(PlayerParameters, mu8NumBounceSensors)  == 0x110), "byte_82FB8590");
         CGS_STATIC_ASSERT((offsetof(PlayerParameters, maBounceSensors)      == 0x120), "unk_82FB85A0 (32B-stride sensor scratch)");
         CGS_STATIC_ASSERT((sizeof(PlayerParameters::BounceSensor)           == 0x20), "slwi r31, 5 -- 32-byte stride");

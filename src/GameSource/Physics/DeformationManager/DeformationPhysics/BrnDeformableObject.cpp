@@ -5575,7 +5575,7 @@ namespace Deformation
 	{
 		Matrix44Affine lTransform;
 		GetTransform(lTransform);
-		lTransform.Pos() += mpDeformationSpec->mCurrentCOMOffset;
+		lTransform.Pos() = lTransform.Pos() + mpDeformationSpec->mCurrentCOMOffset;
 		lpBoxOut->Set(lTransform, mpDeformationSpec->mHandlingBodyDimensions, 0.0f);
 	}
 

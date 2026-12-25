@@ -184,16 +184,20 @@ namespace Vehicle
 
         if (!mSimpleAttribs.IsValid())                  // lbz this+0x684
         {
-            for (int liWheel = 0; liWheel < eNumDrivenWheels; ++liWheel)
-                maWheels[liWheel].Reset(rw::math::vpu::GetVector3_Zero());
+            // ARTIST 0x825D9A84..0x825D9AB0: four calls, one per wheel, not a loop.
+            maWheels[eFrontLeftWheel].Reset(rw::math::vpu::GetVector3_Zero());
+            maWheels[eFrontRightWheel].Reset(rw::math::vpu::GetVector3_Zero());
+            maWheels[eRearLeftWheel].Reset(rw::math::vpu::GetVector3_Zero());
+            maWheels[eRearRightWheel].Reset(rw::math::vpu::GetVector3_Zero());
         }
 
         // DWARF's call list for Reset(Vector3) names four Vector3::SetZero instances (and VecFloat::operator= for the speed).
-        for (int liWheel = 0; liWheel < eNumDrivenWheels; ++liWheel)
-            maLocalTractionPoints[liWheel].SetZero();   // +0x530/+0x540/+0x550/+0x560
+        maLocalTractionPoints[eFrontLeftWheel].SetZero();    // +0x530
+        maLocalTractionPoints[eFrontRightWheel].SetZero();   // +0x540
+        maLocalTractionPoints[eRearLeftWheel].SetZero();     // +0x550
+        maLocalTractionPoints[eRearRightWheel].SetZero();    // +0x560
 
-        const VecFloat lvfZero(0.0f);
-        mfSpeedMPH = lvfZero;   // +1728 (VecFloat == Vector4)
+        mfSpeedMPH = 0.0f;   // +0x6C0
 
         mbCrashing               = false;               // +1808
         mbStartedFatallyCrashing = false;               // +1809
@@ -269,15 +273,11 @@ namespace Vehicle
         mbCrashing         = true;    // +0x710
         mbCrashedThisFrame = true;    // +0x713
 
-        const f32 lfForwardSpeed = vpu::Dot(mLinearVelocity, mTransform.zAxis);
-        for (s32 liWheel = 0; liWheel < eNumDrivenWheels; ++liWheel)
-        {
-            Wheel& lrWheel = maWheels[liWheel];
-            lrWheel.mIntegrationVariables.mV.v[1] = 0.0f; // wheel+0x30.y
-            lrWheel.mIntegrationVariables.mV.v[0] =
-                lfForwardSpeed / lrWheel.mSlipVariables.mV.v[3]; // wheel angular velocity = v/r
-            lrWheel.mbBrokenAdhesiveLimit = false;  // wheel+0xD5
-        }
+        VecFloat lvfRoadLongSpeed = vpu::Dot(mLinearVelocity, mTransform.zAxis);
+        maWheels[eFrontLeftWheel].SetVelocity(lvfRoadLongSpeed);
+        maWheels[eFrontRightWheel].SetVelocity(lvfRoadLongSpeed);
+        maWheels[eRearLeftWheel].SetVelocity(lvfRoadLongSpeed);
+        maWheels[eRearRightWheel].SetVelocity(lvfRoadLongSpeed);
     }
     // ===========================================================================================
     //  SimpleVehiclePhysics::AddTractionPoint   @0x825D9608  (185 insns)
@@ -320,46 +320,22 @@ namespace Vehicle
     // lane to the SAME three-term reach to size the suspension probe it shoots.
     //   0x825D98D0  Wheel::SetRoadContact(onGround, close, position, normal, tagHi, tagLo,
     //               lineDist)  -- f1 still holds the distance at the bl, v1/v2 pass through
-    void SimpleVehiclePhysics::AddTractionPoint(EVehicleDrivenWheel leWheel, Vector3 lvPosition,
-                                                Vector3 lvNormal, u32 lu32CollisionTag)
+    void SimpleVehiclePhysics::AddTractionPoint(EVehicleDrivenWheel leWheel, Vector3 lPosition, Vector3 lNormal, u32 lu32CollisionTag)
     {
-        Wheel& lrWheel = maWheels[leWheel];
+        if (maWheels[leWheel].mu8State != 2)
+        {
+            u16 luMaterialId = static_cast<u16>(lu32CollisionTag >> 16);                                             // :728
+            u16 luGroupId = static_cast<u16>(lu32CollisionTag & 0xFFFFu);                                            // :729
 
-        if (lrWheel.mu8State == 2)   // lbz +0x207 (wheel*0xE0 + 0xD7)
-            return;
+            Vector3 lWheelPosWorld = vpu::TransformPoint(maWheels[leWheel].GetPosition(), mTransform);               // :736
+            f32 lfDistanceToRoad = vpu::Magnitude(lWheelPosWorld - lPosition);                                       // :739
+            bool lbIsOnGround = maWheels[leWheel].GetDistToBottomOfSuspension()      // :740
+                              + maWheels[leWheel].GetRadius() > lfDistanceToRoad;
+            bool lbIsCloseToGround = maWheels[leWheel].GetDistToBottomOfSuspension() // :741
+                                   + maWheels[leWheel].GetRadius() + mSimpleAttribs.GetTractionLineLength() > lfDistanceToRoad;
 
-        const u16 lu16TagHi = static_cast<u16>(lu32CollisionTag >> 16);
-        const u16 lu16TagLo = static_cast<u16>(lu32CollisionTag & 0xFFFFu);
-
-        CGS_ASSERT_AT(lrWheel.mPosition.mV.v[0] == lrWheel.mPosition.mV.v[0] &&
-                   lrWheel.mPosition.mV.v[1] == lrWheel.mPosition.mV.v[1] &&
-                   lrWheel.mPosition.mV.v[2] == lrWheel.mPosition.mV.v[2],
-                   "Invalid wheel position: , please tell Graham D.", CGS_ARTIST_FILE_WHEEL_H, 412);   // vcmpeqfp NaN sweep
-
-        // world position of the wheel: the three rotation rows scaled by the local lanes,
-        // seeded with the translation row (exactly the console's vmaddfp cascade).
-        const Vector3 lvWorldWheelPos(mTransform.xAxis.mV.v[0] * lrWheel.mPosition.mV.v[0] + mTransform.yAxis.mV.v[0] * lrWheel.mPosition.mV.v[1]
-                + mTransform.zAxis.mV.v[0] * lrWheel.mPosition.mV.v[2] + mTransform.wAxis.mV.v[0], mTransform.xAxis.mV.v[1] * lrWheel.mPosition.mV.v[0] + mTransform.yAxis.mV.v[1] * lrWheel.mPosition.mV.v[1]
-                + mTransform.zAxis.mV.v[1] * lrWheel.mPosition.mV.v[2] + mTransform.wAxis.mV.v[1], mTransform.xAxis.mV.v[2] * lrWheel.mPosition.mV.v[0] + mTransform.yAxis.mV.v[2] * lrWheel.mPosition.mV.v[1]
-                + mTransform.zAxis.mV.v[2] * lrWheel.mPosition.mV.v[2] + mTransform.wAxis.mV.v[2]);
-
-        const Vector3 lvDelta(lvWorldWheelPos.mV.v[0] - lvPosition.mV.v[0], lvWorldWheelPos.mV.v[1] - lvPosition.mV.v[1], lvWorldWheelPos.mV.v[2] - lvPosition.mV.v[2]);
-        const f32 lfDistSq   = vpu::MagnitudeSquared(lvDelta);
-        const f32 lfLineDist = (lfDistSq > 0.0f) ? std::sqrt(lfDistSq) : 0.0f;   // vsel 0-guard
-
-        // the two reach tests: the wheel's local height minus its suspension seat plus its
-        // radius lane, against the measured line distance.
-        const f32 lfReach = lrWheel.mPosition.mV.v[1]
-                          - lrWheel.mSuspensionAndInertiaVariables.mV.v[0]
-                          + lrWheel.mSlipVariables.mV.v[3];
-        const bool lbIsOnGround      = lfReach > lfLineDist;
-        const bool lbIsCloseToGround =
-            (lfReach +
-             mSimpleAttribs.mvUpwardMovement_DownwardMovement_Mass_TractionLineLength.mV.v[3])
-            > lfLineDist;
-
-        lrWheel.SetRoadContact(lbIsOnGround, lbIsCloseToGround, lvPosition, lvNormal,
-                               lu16TagHi, lu16TagLo, lfLineDist);
+            maWheels[leWheel].SetRoadContact(lbIsOnGround, lbIsCloseToGround, lPosition, lNormal, luMaterialId, luGroupId, lfDistanceToRoad);
+        }
     }
 
     // ===========================================================================================
@@ -411,55 +387,26 @@ namespace Vehicle
     // AS SHIPPED, all four lanes travel: the console loads/stores with lvx128/stvx128 and this
     // tree's Vector3 is the same 16-byte four-lane register, so the w lane is carried rather
     // than dropped (it falls out as mTransform.wAxis.w, exactly as on the console).
-    void SimpleVehiclePhysics::GetTractionLine(EVehicleDrivenWheel leWheel,
-                                               Vector3& lOutSusLineStart,
-                                               Vector3& lOutSusLineEnd) const
+    void SimpleVehiclePhysics::GetTractionLine(EVehicleDrivenWheel leWheel, Vector3& lOutSusLineStart, Vector3& lOutSusLineEnd) const
     {
-        // 0x825D85E8 / 0x825D8610 -- the two range tripwires, baked lines 501 and 502.
-        CGS_ASSERT_AT(leWheel >= eFrontLeftWheel,  "leWheel >= eFrontLeftWheel", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 501);     // :501
-        CGS_ASSERT_AT(leWheel <  eNumDrivenWheels, "leWheel < eNumDrivenWheels", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 502);     // :502
+        Vector3 lSusLineStart;                                                                                       // :498
+        Vector3 lSusLineEnd;                                                                                         // :499
 
-        const Wheel& lrWheel = maWheels[leWheel];
+        CGS_ASSERT_AT(leWheel >= eFrontLeftWheel,  "leWheel >= eFrontLeftWheel", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 501);
+        CGS_ASSERT_AT(leWheel <  eNumDrivenWheels, "leWheel < eNumDrivenWheels", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 502);
 
-        // 0x825D8650..0x825D86B8 -- the same three-lane NaN sweep AddTractionPoint runs, with
-        // the same console-authored message (Wheel.h:368).
-        CGS_ASSERT_AT(lrWheel.mPosition.mV.v[0] == lrWheel.mPosition.mV.v[0] &&
-                   lrWheel.mPosition.mV.v[1] == lrWheel.mPosition.mV.v[1] &&
-                   lrWheel.mPosition.mV.v[2] == lrWheel.mPosition.mV.v[2],
-                   "Invalid wheel position: , please tell Graham D.", CGS_ARTIST_FILE_WHEEL_H, 412);
+        const f32 krAdditionalSuspensionHeight = 0.4f;                                                               // :508, 0x8200473C
+        const f32 krAdditionalSuspensionLength = 1.0f;                                                               // :509, 0x82001C98
+        lSusLineStart = vpu::Mult3x3(maWheels[leWheel].GetPosition(), mTransform);
+        lSusLineStart += mTransform.Pos();
+        CGS_ASSERT_AT(GetSimpleAttribs()->IsValid(), "GetSimpleAttribs()->IsValid()", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 511);
 
-        // 0x825D8774 `lbz r9, 1668(r26)` == mSimpleAttribs (+0x5A0) + mbIsValid (+0xE4).
-        CGS_ASSERT_AT(GetSimpleAttribs()->IsValid(), "GetSimpleAttribs()->IsValid()", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 511);  // :511
-
-        // 0x825D8778..0x825D8798 -- worldWheelPos = mTransform * wheel.mPosition. Same cascade
-        // as AddTractionPoint (three rows scaled by the local lanes, seeded with the wAxis row).
-        Vector3 lvWorldWheelPos(mTransform.xAxis.mV.v[0] * lrWheel.mPosition.mV.v[0] + mTransform.yAxis.mV.v[0] * lrWheel.mPosition.mV.v[1]
-                + mTransform.zAxis.mV.v[0] * lrWheel.mPosition.mV.v[2] + mTransform.wAxis.mV.v[0], mTransform.xAxis.mV.v[1] * lrWheel.mPosition.mV.v[0] + mTransform.yAxis.mV.v[1] * lrWheel.mPosition.mV.v[1]
-                + mTransform.zAxis.mV.v[1] * lrWheel.mPosition.mV.v[2] + mTransform.wAxis.mV.v[1], mTransform.xAxis.mV.v[2] * lrWheel.mPosition.mV.v[0] + mTransform.yAxis.mV.v[2] * lrWheel.mPosition.mV.v[1]
-                + mTransform.zAxis.mV.v[2] * lrWheel.mPosition.mV.v[2] + mTransform.wAxis.mV.v[2]); lvWorldWheelPos.mV.v[3] = mTransform.xAxis.mV.v[3] * lrWheel.mPosition.mV.v[0] + mTransform.yAxis.mV.v[3] * lrWheel.mPosition.mV.v[1]
-                + mTransform.zAxis.mV.v[3] * lrWheel.mPosition.mV.v[2] + mTransform.wAxis.mV.v[3];
-
-        // 0x825D87CC..0x825D8854 -- the probe length: the wheel's own reach (hub height above
-        // its lowest suspension seat, plus the tyre radius), plus the car's TractionLineLength
-        // attribute, plus one metre of margin.
-        const f32 lfProbeLength =
-            (lrWheel.mPosition.mV.v[1]
-             - lrWheel.mSuspensionAndInertiaVariables.mV.v[0]
-             + lrWheel.mSlipVariables.mV.v[3])
-            + mSimpleAttribs.mvUpwardMovement_DownwardMovement_Mass_TractionLineLength.mV.v[3]
-            + 1.0f;   // 0x82001C98
-
-        // 0x825D8850 `vmaddfp128 v8, v0, v9` : start = worldWheelPos + yAxis * 0.4
-        lOutSusLineStart.mV.v[0] = lvWorldWheelPos.mV.v[0] + mTransform.yAxis.mV.v[0] * 0.4f;   // 0x8200473C
-        lOutSusLineStart.mV.v[1] = lvWorldWheelPos.mV.v[1] + mTransform.yAxis.mV.v[1] * 0.4f;   // 0x8200473C
-        lOutSusLineStart.mV.v[2] = lvWorldWheelPos.mV.v[2] + mTransform.yAxis.mV.v[2] * 0.4f;   // 0x8200473C
-        lOutSusLineStart.mV.v[3] = lvWorldWheelPos.mV.v[3] + mTransform.yAxis.mV.v[3] * 0.4f;   // 0x8200473C
-
-        // 0x825D885C/0x825D8860 `vmulfp128` + `vsubfp128` : end = worldWheelPos - yAxis * length
-        lOutSusLineEnd.mV.v[0] = lvWorldWheelPos.mV.v[0] - mTransform.yAxis.mV.v[0] * lfProbeLength;
-        lOutSusLineEnd.mV.v[1] = lvWorldWheelPos.mV.v[1] - mTransform.yAxis.mV.v[1] * lfProbeLength;
-        lOutSusLineEnd.mV.v[2] = lvWorldWheelPos.mV.v[2] - mTransform.yAxis.mV.v[2] * lfProbeLength;
-        lOutSusLineEnd.mV.v[3] = lvWorldWheelPos.mV.v[3] - mTransform.yAxis.mV.v[3] * lfProbeLength;
+        lSusLineEnd = lSusLineStart;
+        lSusLineStart += mTransform.yAxis * krAdditionalSuspensionHeight;
+        lSusLineEnd -= mTransform.yAxis * (maWheels[leWheel].GetDistToBottomOfSuspension()
+                                           + GetSimpleAttribs()->GetTractionLineLength() + krAdditionalSuspensionLength + maWheels[leWheel].GetRadius());
+        lOutSusLineStart = lSusLineStart;
+        lOutSusLineEnd = lSusLineEnd;
     }
 
     // DWARF BrnSimpleVehiclePhysics.cpp:536 (locals :538 lSusLineStart / :539 lSusLineEnd, call
@@ -1219,7 +1166,7 @@ namespace Vehicle
     //               is called by name rather than re-spelled.
     //   0x8262FE94  li r3, 1   -> returns true.
     // ===============================================================================================
-    bool SimpleVehiclePhysics::Prepare(Matrix44Affine lTransform, Vector3 lLinearVelocity,
+    bool SimpleVehiclePhysics::Prepare(Matrix44Affine::InParam lTransform, Vector3 lLinearVelocity,
                                        Vector3 lAngularVelocity, Vector3 lHandlingBodyOffset,
                                        Vector3 lHalfExtent,
                                        const CgsGeometric::AxisAlignedBox& lrAABB,

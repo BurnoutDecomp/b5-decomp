@@ -2066,9 +2066,7 @@ namespace Vehicle
 
         // +172592 / +172608. One `stvx128 v127` (16 zero bytes) then one zero byte -- the DWARF's
         // adjacent `Sphere mStuckInCollisionTestCacheSphere` + `bool mbPlayerCarStuckInCollision`.
-        // Raw bytes because Sphere has no committed home; the 16-byte size is what the stvx128 proves.
-        for (s32 liByte = 0; liByte < 16; ++liByte)
-            mStuckInCollisionTestCacheSphere[liByte] = 0;
+        mStuckInCollisionTestCacheSphere.Set(rw::math::vpu::GetVector3_Zero(), rw::math::vpu::GetVecFloat_Zero());
         mbPlayerCarStuckInCollision = false;
     }
 }

@@ -331,7 +331,7 @@ namespace Vehicle
         //       failed" form and/or depends on un-homed rodata / sub-types owned by other TUs). They
         //       are DECLARED here (so the class is complete) and their structural skeletons are in the
         //       group's flags -- no fabricated math is committed. -----
-        bool Prepare(Matrix44Affine lTransform, Vector3 lLinearVelocity, Vector3 lAngularVelocity,
+        bool Prepare(Matrix44Affine::InParam lTransform, Vector3 lLinearVelocity, Vector3 lAngularVelocity,
                      Vector3 lHandlingBodyOffset, Vector3 lHalfExtent,
                      const CgsGeometric::AxisAlignedBox& lrAABB,
                      VehicleAttribs* lpAttribs, const Vector3* lpWheelPositions,

@@ -135,6 +135,9 @@ namespace Vehicle
     static VecFloat KF_SHOWTIME_HIGHEST_INPUT_MASS(3250.0f);     // :106 0x8209D714 -> 0x82FB9DC0
     static VecFloat KF_SHOWTIME_LOWEST_OUTPUT_MASS(1400.0f);     // :107 0x8209D718 -> 0x82FB9030
     static VecFloat KF_SHOWTIME_HIGHEST_OUTPUT_MASS(2100.0f);    // :108 0x8209D71C -> 0x82FB9EA0
+    // DWARF VehiclePhysics.cpp:110 and :118; ARTIST 0x8208FAEC and 0x8208FAFC: the same axle's other wheel, the other axle's wheel on that side.
+    const EVehicleDrivenWheel KAE_OPPOSITE_WHEEL[eNumDrivenWheels]  = { eFrontRightWheel, eFrontLeftWheel, eRearRightWheel, eRearLeftWheel };
+    const EVehicleDrivenWheel KAE_WHEEL_SAME_SIDE[eNumDrivenWheels] = { eRearLeftWheel, eRearRightWheel, eFrontLeftWheel, eFrontRightWheel };
     const Vector3 K_UP_VECTOR(0.0f, 1.0f, 0.0f);          // :126  0x82001CC0, 0x82001C98 -> 0x82FB9050 (initializer 0x82C5C4B0)
     const f32 KF_RESET_ON_TRACK_Y_OFFSET = 0.035f;        // :129  0x8208FB0C
     const f32 kfSuspensionImpulseRestitution = -0.7f;     // :132  0x8208FB10
@@ -3294,74 +3297,35 @@ namespace Vehicle
     // =============================================================================================
     void VehiclePhysics::SetupSuspension()
     {
-        // flt_8208F83C, read out of the X360 image this wave.
-        static const f32 KF_SETUP_SUSPENSION_GRAVITY = 9.8100004196167f;
-        // flt_82001C98, ditto (the `1 -` in each ratio).
-        static const f32 KF_ONE = 1.0f;
-
-        // dword_8208FAFC / dword_8208FAEC, read out of the X360 image this wave.
-        static const s32 KAI_OTHER_AXLE_SAME_SIDE[eNumDrivenWheels] = { 2, 3, 0, 1 };
-        static const s32 KAI_SAME_AXLE_OTHER_SIDE[eNumDrivenWheels] = { 1, 0, 3, 2 };
-
-        // ---- the prologue's four staged vectors: each wheel's streamed rest position, x in lane
-        //      0 and z in lane 1 (the two `vrlimi128` passes at 0x825CF76C..0x825CF80C).
-        f32 lafWheelX[eNumDrivenWheels];
-        f32 lafWheelZ[eNumDrivenWheels];
-        for (s32 liWheel = 0; liWheel < eNumDrivenWheels; ++liWheel)
         {
-            lafWheelX[liWheel] = maWheels[liWheel].mStreamedPositionPlusTwistAmount.mV.x;
-            lafWheelZ[liWheel] = maWheels[liWheel].mStreamedPositionPlusTwistAmount.mV.z;
-        }
-
-        // ---- LOOP 1: the per-wheel mass split into mvSpringMassScalers (this+0xED0).
-        for (s32 liWheel = 0; liWheel < eNumDrivenWheels; ++liWheel)
-        {
-            const s32 liAxlePartner = KAI_OTHER_AXLE_SAME_SIDE[liWheel];
-            const s32 liSidePartner = KAI_SAME_AXLE_OTHER_SIDE[liWheel];
-
-            const f32 lfDeltaZ = lafWheelZ[liAxlePartner] - lafWheelZ[liWheel];
-            const f32 lfDeltaX = lafWheelX[liSidePartner] - lafWheelX[liWheel];
-
-            // `vandc <value>, <0x80000000 splat>` is fabsf; the reciprocal is vrefp + 2 NR.
-            const f32 lfRatioZ = std::fabs(lafWheelZ[liWheel] / lfDeltaZ);
-            const f32 lfRatioX = std::fabs(lafWheelX[liWheel] / lfDeltaX);
-
-            const f32 lfScaler = (KF_ONE - lfRatioX) * (KF_ONE - lfRatioZ);
-
-            // the `vperm` lane insert at 0x825CF944 + the `stvx128 v0, r0, r28` at 0x825CF948.
-            switch (liWheel)
+            int32_t liWheel;                                                                                     // :462
+            vpu::Vector2 laWheelPositions2d[eNumDrivenWheels];                                                   // :464
+            for (liWheel = 0; liWheel < eNumDrivenWheels; ++liWheel)
             {
-            case 0: mvSpringMassScalers.mV.x = lfScaler; break;
-            case 1: mvSpringMassScalers.mV.y = lfScaler; break;
-            case 2: mvSpringMassScalers.mV.z = lfScaler; break;
-            default: mvSpringMassScalers.mV.w = lfScaler; break;
+                laWheelPositions2d[liWheel].SetX(maWheels[liWheel].GetStreamedPosition().GetX());                // :469
+                laWheelPositions2d[liWheel].SetY(maWheels[liWheel].GetStreamedPosition().GetZ());                // :470
+            }
+
+            for (liWheel = 0; liWheel < eNumDrivenWheels; ++liWheel)                                             // :474
+            {
+                EVehicleDrivenWheel leWheelSameSide = KAE_WHEEL_SAME_SIDE[liWheel];                              // :477
+                EVehicleDrivenWheel leWheelOpposite = KAE_OPPOSITE_WHEEL[liWheel];                               // :478
+                vpu::Vector2 lVecToWheelSameSide = laWheelPositions2d[leWheelSameSide] - laWheelPositions2d[liWheel];   // :481
+                vpu::Vector2 lVecToWheelOpposite = laWheelPositions2d[leWheelOpposite] - laWheelPositions2d[liWheel];   // :482
+                vpu::Vector2 lVecToComOffset = laWheelPositions2d[liWheel];                                      // :485
+                f32 lfScaleZ = 1.0f - vpu::Abs(lVecToComOffset.GetY() / lVecToWheelSameSide.GetY());             // :488
+                f32 lfScaleX = 1.0f - vpu::Abs(lVecToComOffset.GetX() / lVecToWheelOpposite.GetX());             // :489
+                mvSpringMassScalers.SetComponent(liWheel, VecFloat(lfScaleX * lfScaleZ));                                  // :493
             }
         }
 
-        // ---- LOOP 2: seed the four springs.
-        const f32 lfBodyMass =
-            mpAttribs->mBaseAttribs.mvMass_TimeForFullBrakeRecip_MaxSpeed_DownForce.mV.x;   // attribs+0x70 .x
-        const f32 lfRestDisplacement =
-            mpAttribs->mSuspensionAttribs
-                     .mvRestDisplacement_Dampening_UpwardMovement_DownwardMovement.mV.x;    // attribs+0x230 .x
-        const f32 lfDampening =
-            mpAttribs->mSuspensionAttribs
-                     .mvRestDisplacement_Dampening_UpwardMovement_DownwardMovement.mV.y;    // attribs+0x230 .y
-
-        for (s32 liSpring = 0; liSpring < eNumDrivenWheels; ++liSpring)
+        for (int32_t liWheel = 0; liWheel < eNumDrivenWheels; ++liWheel)                                         // :498
         {
-            // `vperm v0, <mvSpringMassScalers>, <same>, vspltw(lvsl(0, i*4), 0)` == lane i, splatted.
-            const f32 lfScaler = (liSpring == 0) ? mvSpringMassScalers.mV.x
-                               : (liSpring == 1) ? mvSpringMassScalers.mV.y
-                               : (liSpring == 2) ? mvSpringMassScalers.mV.z
-                                                 : mvSpringMassScalers.mV.w;
-
-            const f32 lfSpringMass = lfScaler * lfBodyMass;
-            const f32 lfStiffness  = (lfSpringMass * KF_SETUP_SUSPENSION_GRAVITY) / lfRestDisplacement;
-
-            maSprings[liSpring].Prepare(MakeVehicleVecFloat( lfStiffness, lfStiffness, lfStiffness, lfStiffness ),
-                                        MakeVehicleVecFloat( lfDampening, lfDampening, lfDampening, lfDampening ),
-                                        MakeVehicleVecFloat( lfSpringMass, lfSpringMass, lfSpringMass, lfSpringMass ));
+            f32 lfMassOnSpring = mpAttribs->mBaseAttribs.GetMass() * mvSpringMassScalers.GetComponent(liWheel);  // :502
+            f32 lfRestDisplacement = mpAttribs->mSuspensionAttribs.GetRestDisplacement();                                     // :503
+            f32 lfSpringConstant = (KF_GRAVITY * lfMassOnSpring) / lfRestDisplacement;                                 // :504, 0x8208F83C
+            f32 lfDampening = mpAttribs->mSuspensionAttribs.GetDampening();                                            // :505
+            maSprings[liWheel].Prepare(lfSpringConstant, lfDampening, lfMassOnSpring);                           // :510
         }
     }
 
@@ -3691,7 +3655,7 @@ namespace Vehicle
         // an inanimate-world recovery impulse at their streamed suspension point.
         if (mi8NumWorldCollisions == 0)
         {
-            const VecFloat lvfRestitution(-0.7f);
+            const VecFloat lvfRestitution(kfSuspensionImpulseRestitution);
 
             for (s32 liWheel = 0; liWheel < eNumDrivenWheels; ++liWheel)
             {
@@ -4126,7 +4090,7 @@ namespace Vehicle
     // @0x825D1C00  VehiclePhysics::SetTransformFromPositionOnRoad (DWARF VehiclePhysics.cpp:3362)
     //   Puts the car on a point of the road: up by the height of the front axle, less the 3.5 cm the tyres give, and along
     //   by the centre of mass's offset.
-    void VehiclePhysics::SetTransformFromPositionOnRoad(const Matrix44Affine lTransform)
+    void VehiclePhysics::SetTransformFromPositionOnRoad(Matrix44Affine::InParam lTransform)
     {
         CGS_ASSERT_AT(rw::math::vpu::IsValid(lTransform), "rw::math::IsValid( lTransform )", CGS_ARTIST_SURFACE_FILE, 3364);
         CGS_ASSERT_AT(mpAttribs != NULL, "mpAttribs != NULL", CGS_ARTIST_SURFACE_FILE, 3365);
@@ -5090,7 +5054,7 @@ namespace Vehicle
     }
 
     // @0x82637C80 (DWARF VehiclePhysics.cpp:536).
-    bool VehiclePhysics::Prepare(Matrix44Affine lTransform, Vector3 lLinearVelocity, Vector3 lAngularVelocity,
+    bool VehiclePhysics::Prepare(Matrix44Affine::InParam lTransform, Vector3 lLinearVelocity, Vector3 lAngularVelocity,
                                  Vector3 lHandlingBodyOffset, Vector3 lHalfExtent, const CgsGeometric::AxisAlignedBox& lAABB,
                                  VehicleAttribs* lpAttribs, const Vector3* lpaWheelPositions, const f32* lpafWheelRadii)
     {

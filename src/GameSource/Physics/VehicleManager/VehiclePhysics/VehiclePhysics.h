@@ -778,7 +778,7 @@ namespace Vehicle
         // StreamedDeformationSpec::GetBoundingBox. The former in-namespace duplicate type has been
         // removed, so this declaration and SimpleVehiclePhysics::Prepare cannot silently diverge.
         // ==========================================================================================
-        bool Prepare(Matrix44Affine lTransform, Vector3 lLinearVelocity, Vector3 lAngularVelocity,
+        bool Prepare(Matrix44Affine::InParam lTransform, Vector3 lLinearVelocity, Vector3 lAngularVelocity,
                      Vector3 lHandlingBodyOffset, Vector3 lHalfExtent,
                      const CgsGeometric::AxisAlignedBox& lrAABB, VehicleAttribs* lpAttribs,
                      const Vector3* lpaWheelPositions, const f32* lpafWheelRadii);
@@ -824,7 +824,7 @@ namespace Vehicle
         // slot +0x30 on maRaceCarPhysics[i] (VERIFIED in the pseudocode: `(*(vtbl+48))(...)` on the
         // 0x1460-stride array at VehicleManager+0x740).
         // ==========================================================================================
-        void SetTransformFromPositionOnRoad(const Matrix44Affine lTransform);
+        void SetTransformFromPositionOnRoad(Matrix44Affine::InParam lTransform);
 
         // ----- ADDITIVE GROW (C04 wheels/tire group): two per-frame wheel-geometry funcs bodied in
         //       VehiclePhysics.cpp (CalculateBodyVelocityAtWheelContact, StoreLocalWheelPositions).
