@@ -57,9 +57,8 @@ void TrafficJobEntry(EA::Jobs::Param, EA::Jobs::Param lJobData,
     if (luWorkerIndex >= BrnTraffic::KU_MAX_TRAFFIC_JOB_WORKERS)
     {
         CgsDev::StrStream lMessage(CgsCore::gacDebugPrintStringBuffer, sizeof(CgsCore::gacDebugPrintStringBuffer));
-        const u64 luReportedThreadId = static_cast<u64>(
-            reinterpret_cast<uintptr_t>(EA::Thread::GetThreadId()));
-        lMessage << "SPU Id out of range: " << luReportedThreadId << "\n";
+        const EA::Thread::ThreadId lReportedThreadId = EA::Thread::GetThreadId();
+        lMessage << "SPU Id out of range: " << static_cast<u64>(reinterpret_cast<uintptr_t>(lReportedThreadId)) << "\n";
         const char* lpcSource =
             "D:\\P4\\B5_MAIN\\Burnout\\MAIN\\Code\\GameSource\\Jobs\\Traffic\\Traffic.cpp";
         CgsDev::Assert::PrintStringed(lpcSource, 0, 57, lMessage.GetBuffer());

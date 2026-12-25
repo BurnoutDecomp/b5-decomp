@@ -31,32 +31,35 @@ namespace
 namespace CgsSceneManager
 {
 #define CGS_ARTIST_FRUSTUM_JOB_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\jobs\\frustumtest\\FrustumTestJob.h"
-    // Worker assertions use PrintStringed followed by the native MSR break twice.
-    static void FrustumJobAssert(const char* lpFile, int liLine, const char* lpMessage)
-    {
-        CgsDev::Assert::PrintStringed(lpFile, 0, liLine, lpMessage);
-        CGS_JOB_ASSERT_BREAK();
-        CgsDev::Assert::PrintStringed(lpFile, 0, liLine, lpMessage);
-        CGS_JOB_ASSERT_BREAK();
-    }
-
     // 0x82BDF7B8 and 0x82BDF848: resolve and enqueue entity indices.
     SpatialPartitionEntityNode& FrustumTestJob::GetEntityNode(u16 lu16Entity)
     {
         if (lu16Entity >= SpatialPartition::KI_MAX_NUM_ENTITIES)
-            FrustumJobAssert(CGS_ASSERT_LOCATION(CGS_ARTIST_FRUSTUM_JOB_FILE,
-                             317), "luIndex < KI_MAX_NUM_ENTITIES");
+        {
+            CGS_JOB_ASSERT_LOG(CGS_ARTIST_FRUSTUM_JOB_FILE, 317, "luIndex < KI_MAX_NUM_ENTITIES");
+            CGS_JOB_ASSERT_BREAK();
+            CGS_JOB_ASSERT_LOG(CGS_ARTIST_FRUSTUM_JOB_FILE, 317, "luIndex < KI_MAX_NUM_ENTITIES");
+            CGS_JOB_ASSERT_BREAK();
+        }
         return mpEntityArray[lu16Entity];
     }
 
     void FrustumTestJob::PushEntityForTesting(u16 lu16Entity)
     {
         if (lu16Entity >= SpatialPartition::KI_MAX_NUM_ENTITIES)
-            FrustumJobAssert(CGS_ASSERT_LOCATION(CGS_ARTIST_FRUSTUM_JOB_FILE,
-                             329), "lu16Index<KI_MAX_NUM_ENTITIES");
+        {
+            CGS_JOB_ASSERT_LOG(CGS_ARTIST_FRUSTUM_JOB_FILE, 329, "lu16Index<KI_MAX_NUM_ENTITIES");
+            CGS_JOB_ASSERT_BREAK();
+            CGS_JOB_ASSERT_LOG(CGS_ARTIST_FRUSTUM_JOB_FILE, 329, "lu16Index<KI_MAX_NUM_ENTITIES");
+            CGS_JOB_ASSERT_BREAK();
+        }
         if (muNumEntitiesToTest >= SpatialPartition::KI_MAX_NUM_ENTITIES)
-            FrustumJobAssert(CGS_ASSERT_LOCATION(CGS_ARTIST_FRUSTUM_JOB_FILE,
-                             330), "muNumEntitiesToTest<KI_MAX_NUM_ENTITIES");
+        {
+            CGS_JOB_ASSERT_LOG(CGS_ARTIST_FRUSTUM_JOB_FILE, 330, "muNumEntitiesToTest<KI_MAX_NUM_ENTITIES");
+            CGS_JOB_ASSERT_BREAK();
+            CGS_JOB_ASSERT_LOG(CGS_ARTIST_FRUSTUM_JOB_FILE, 330, "muNumEntitiesToTest<KI_MAX_NUM_ENTITIES");
+            CGS_JOB_ASSERT_BREAK();
+        }
         mau16EntitiesToTest[muNumEntitiesToTest] = lu16Entity;
         ++muNumEntitiesToTest;
     }
@@ -84,8 +87,12 @@ namespace CgsSceneManager
             mxCurrentEntityTypeFlags = mJobData.mQueryInfo.max32EntityTypeFlags[luQuery];
 
             if (mJobData.muNumNodes > KU_MAX_OCTREE_NODES)
-                FrustumJobAssert(CGS_ASSERT_LOCATION("D:\\P4\\B5_MAIN\\Burnout\\MAIN\\Code\\GameShared\\Jobs\\FrustumTest\\FrustumTestJob.cpp",
-                                 212), "KU_MAX_OCTREE_NODES >= mFrustumTestJobData.muNumNodes");
+            {
+                CGS_JOB_ASSERT_LOG("D:\\P4\\B5_MAIN\\Burnout\\MAIN\\Code\\GameShared\\Jobs\\FrustumTest\\FrustumTestJob.cpp", 212, "KU_MAX_OCTREE_NODES >= mFrustumTestJobData.muNumNodes");
+                CGS_JOB_ASSERT_BREAK();
+                CGS_JOB_ASSERT_LOG("D:\\P4\\B5_MAIN\\Burnout\\MAIN\\Code\\GameShared\\Jobs\\FrustumTest\\FrustumTestJob.cpp", 212, "KU_MAX_OCTREE_NODES >= mFrustumTestJobData.muNumNodes");
+                CGS_JOB_ASSERT_BREAK();
+            }
 
             JobCoarseResultBuffer* lpResultBuffer = mJobData.mpResultBuffer;
             lpResultBuffer->maQueryOffsets[lpResultBuffer->muNumQueries] = lpResultBuffer->muCurrentWriteOffset;
@@ -95,8 +102,12 @@ namespace CgsSceneManager
 
             lpResultBuffer = mJobData.mpResultBuffer;
             if (lpResultBuffer->muNumQueries >= KU_JOB_BUFFER_MAX_NUM_QUERIES)
-                FrustumJobAssert(CGS_ASSERT_LOCATION("..\\..\\GameClasses\\SceneManager/SpatialPartitionModule/CgsJobCoarseResultBuffer.h",
-                                 113), "muNumQueries < KU_JOB_BUFFER_MAX_NUM_QUERIES");
+            {
+                CGS_JOB_ASSERT_LOG("..\\..\\GameClasses\\SceneManager/SpatialPartitionModule/CgsJobCoarseResultBuffer.h", 113, "muNumQueries < KU_JOB_BUFFER_MAX_NUM_QUERIES");
+                CGS_JOB_ASSERT_BREAK();
+                CGS_JOB_ASSERT_LOG("..\\..\\GameClasses\\SceneManager/SpatialPartitionModule/CgsJobCoarseResultBuffer.h", 113, "muNumQueries < KU_JOB_BUFFER_MAX_NUM_QUERIES");
+                CGS_JOB_ASSERT_BREAK();
+            }
 
             ++lpResultBuffer->muNumQueries;
         }
@@ -328,11 +339,13 @@ void FrustumTestEntry(EA::Jobs::Param, EA::Jobs::Param lData,
     if (luIndex >= 6)
     {
         CgsDev::StrStream lMessage(CgsCore::gacDebugPrintStringBuffer, sizeof(CgsCore::gacDebugPrintStringBuffer));
-        const u64 luReportedThreadId = static_cast<u64>(reinterpret_cast<u32>(EA::Thread::GetThreadId()));
-        lMessage << "SPU Id out of range: " << luReportedThreadId << "\n";
-        CgsSceneManager::FrustumJobAssert(
-            CGS_ASSERT_LOCATION("D:\\P4\\B5_MAIN\\Burnout\\MAIN\\Code\\GameShared\\Jobs\\FrustumTest\\FrustumTest.cpp",
-            58), lMessage.GetBuffer());
+        const EA::Thread::ThreadId lReportedThreadId = EA::Thread::GetThreadId();
+        lMessage << "SPU Id out of range: " << static_cast<u64>(reinterpret_cast<uintptr_t>(lReportedThreadId)) << "\n";
+        const char* lpcSource = "D:\\P4\\B5_MAIN\\Burnout\\MAIN\\Code\\GameShared\\Jobs\\FrustumTest\\FrustumTest.cpp";
+        CGS_JOB_ASSERT_LOG(lpcSource, 58, lMessage.GetBuffer());
+        CGS_JOB_ASSERT_BREAK();
+        CGS_JOB_ASSERT_LOG(lpcSource, 58, lMessage.GetBuffer());
+        CGS_JOB_ASSERT_BREAK();
     }
     CgsSceneManager::gaFrustumTestJobs[static_cast<u32>(luIndex)].Execute(
         *static_cast<const CgsSceneManager::FrustumTestJobData*>(lData.mpValue));

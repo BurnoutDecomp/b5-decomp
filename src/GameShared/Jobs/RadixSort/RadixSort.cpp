@@ -18,8 +18,8 @@ void RadixSortEntry(EA::Jobs::Param, EA::Jobs::Param lParam1,
     if (luJobThreadIndex >= 6)
     {
         CgsDev::StrStream lMessage(CgsCore::gacDebugPrintStringBuffer, sizeof(CgsCore::gacDebugPrintStringBuffer));
-        const u64 luReportedThreadId = static_cast<u64>(reinterpret_cast<uintptr_t>(EA::Thread::GetThreadId()));
-        lMessage << "SPU Id out of range: " << luReportedThreadId << "\n";
+        const EA::Thread::ThreadId lReportedThreadId = EA::Thread::GetThreadId();
+        lMessage << "SPU Id out of range: " << static_cast<u64>(reinterpret_cast<uintptr_t>(lReportedThreadId)) << "\n";
         const char* lpcSource = "D:\\P4\\B5_MAIN\\Burnout\\MAIN\\Code\\GameShared\\Jobs\\RadixSort\\RadixSort.cpp";
         CGS_JOB_ASSERT_LOG(lpcSource, 59, lMessage.GetBuffer());
         CGS_JOB_ASSERT_BREAK();

@@ -19,8 +19,8 @@ void ContactGeneratorEntry(EA::Jobs::Param, EA::Jobs::Param lParam1,
     if (luJobThreadIndex >= KI_NUM_CONTACT_GENERATOR_JOBS)
     {
         CgsDev::StrStream lMessage(CgsCore::gacDebugPrintStringBuffer, sizeof(CgsCore::gacDebugPrintStringBuffer));
-        const u64 luReportedThreadId = static_cast<u64>(reinterpret_cast<uintptr_t>(EA::Thread::GetThreadId()));
-        lMessage << "SPU Id out of range: " << luReportedThreadId << "\n";
+        const EA::Thread::ThreadId lReportedThreadId = EA::Thread::GetThreadId();
+        lMessage << "SPU Id out of range: " << static_cast<u64>(reinterpret_cast<uintptr_t>(lReportedThreadId)) << "\n";
         const char* lpcSource = "D:\\P4\\B5_MAIN\\Burnout\\MAIN\\Code\\GameShared\\Jobs\\ContactGenerator\\ContactGenerator.cpp";
         CGS_JOB_ASSERT_LOG(lpcSource, 55, lMessage.GetBuffer());
         CGS_JOB_ASSERT_BREAK();

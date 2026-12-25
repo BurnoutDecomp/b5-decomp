@@ -16,8 +16,8 @@ void ObjectToMeshEntry(EA::Jobs::Param, EA::Jobs::Param param,
     if (index >= 6)
     {
         CgsDev::StrStream message(CgsCore::gacDebugPrintStringBuffer, sizeof(CgsCore::gacDebugPrintStringBuffer));
-        const u64 reported = static_cast<u64>(reinterpret_cast<uintptr_t>(EA::Thread::GetThreadId()));
-        message << "SPU Id out of range: " << reported << "\n";
+        const EA::Thread::ThreadId lReportedThreadId = EA::Thread::GetThreadId();
+        message << "SPU Id out of range: " << static_cast<u64>(reinterpret_cast<uintptr_t>(lReportedThreadId)) << "\n";
         const char* const file = "D:\\P4\\B5_MAIN\\Burnout\\MAIN\\Code\\GameShared\\Jobs\\ObjectToMesh\\ObjectToMesh.cpp";
         CGS_JOB_ASSERT_LOG(file, 59, message.GetBuffer());
         CGS_JOB_ASSERT_BREAK();

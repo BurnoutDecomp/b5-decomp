@@ -152,8 +152,8 @@ namespace CgsResource
         if (luJobThreadIndex >= 6)
         {
             CgsDev::StrStream lMessage(CgsCore::gacDebugPrintStringBuffer, sizeof(CgsCore::gacDebugPrintStringBuffer));
-            const u64 luReportedThreadId = static_cast<u64>(reinterpret_cast<u32>(EA::Thread::GetThreadId()));
-            lMessage << "SPU Id out of range: " << luReportedThreadId << "\n";
+            const EA::Thread::ThreadId lReportedThreadId = EA::Thread::GetThreadId();
+            lMessage << "SPU Id out of range: " << static_cast<u64>(reinterpret_cast<uintptr_t>(lReportedThreadId)) << "\n";
             const char* lpcSource =
                 "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\jobs\\decompressionjob\\DecompressionJob.cpp";
             CGS_JOB_ASSERT_LOG(lpcSource, 56, lMessage.GetBuffer());

@@ -18,8 +18,9 @@ void DXTCompressEntry(EA::Jobs::Param, EA::Jobs::Param lParam1, EA::Jobs::Param,
     if (luJobThreadIndex >= KI_NUM_DXT_COMPRESS_JOBS)
     {
         CgsDev::StrStream lMessage(CgsCore::gacDebugPrintStringBuffer, sizeof(CgsCore::gacDebugPrintStringBuffer));
+        const EA::Thread::ThreadId lReportedThreadId = EA::Thread::GetThreadId();
         lMessage << "SPU Id out of range: "
-                 << static_cast<u64>(reinterpret_cast<uintptr_t>(EA::Thread::GetThreadId())) << "\n";
+                 << static_cast<u64>(reinterpret_cast<uintptr_t>(lReportedThreadId)) << "\n";
         CGS_JOB_ASSERT_LOG("D:\\P4\\B5_MAIN\\Burnout\\MAIN\\Code\\GameShared\\Jobs\\DXTCompress\\DXTCompress.cpp", 55, lMessage.GetBuffer());
         CGS_JOB_ASSERT_BREAK();
         CGS_JOB_ASSERT_LOG("D:\\P4\\B5_MAIN\\Burnout\\MAIN\\Code\\GameShared\\Jobs\\DXTCompress\\DXTCompress.cpp", 55, lMessage.GetBuffer());
