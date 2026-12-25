@@ -34,6 +34,18 @@
 #include <cstring>
 #include <cstdlib>                                                  // std::getenv ([td-gui] switch)
 
+namespace BrnGui
+{
+// The table at 0x820654E4 points at the game unit's own strings 0x82034DEC, 0x82034DE0, 0x82034DD4 and 0x82034DC8.
+const char* const KAPC_INGAME_FSM_NAMES[E_GUI_HUD_NUMSFSMS] =
+{
+    "BRNBOOTFSM",
+    "BRNFBFSM",
+    "BRNEVENTFSM",
+    "BRNONHUDFSM",
+};
+}
+
 namespace BrnGame
 {
     // DWARF GameBridgeGameStateToX.cpp:318. The first valid blue-team car runs the burning home run

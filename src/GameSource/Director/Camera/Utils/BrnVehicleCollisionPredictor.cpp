@@ -39,8 +39,9 @@ void VehicleCollisionPredictor::Update(const AllVehicleData& lAllVehicleData, Ve
         CgsGeometric::Ellipsoid lEllipsoid;                             // :89
         lEllipsoid.Set(lTraffic.GetItem(luLoop).mLocalTransform, lHalfExtents);
 
-        // DWARF keeps the result in a bool, lbIntersection :91; ARTIST tests it where it is made (0x82223724..0x82223734).
-        if (CgsGeometric::TestInfiniteLineEllipsoid(lEllipsoid, lPosition, lVelocityToVehicle).GetBool())
+        // ARTIST branches on the test itself (0x82223724..0x82223734); with DWARF's bool the XDK makes the value first (one `nor`).
+        const bool lbIntersection = CgsGeometric::TestInfiniteLineEllipsoid(lEllipsoid, lPosition, lVelocityToVehicle).GetBool();   // :91
+        if (lbIntersection)
         {
             Vector3  lPositionToVehicleNormalised;                      // :98
             VecFloat lDistance;                                         // :99

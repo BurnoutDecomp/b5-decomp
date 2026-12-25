@@ -230,15 +230,9 @@ enum EHUDFSMs
 };
 
 // DWARF BrnGuiEventTypeDefs.h:925: the in-game HUD FSM resource names, one per EHUDFSMs
-// (X360 table @0x820654E4). One internal copy per unit: the game unit holds the four strings 0x82034DC8..0x82034DEC of a
-// table it never reads; ShowtimeInstantResultsState::OnLeave 0x824C6028 loads its name from it (`lwz r3, 4(r11)`).
-const char* const KAPC_INGAME_FSM_NAMES[E_GUI_HUD_NUMSFSMS] =
-{
-    "BRNBOOTFSM",
-    "BRNFBFSM",
-    "BRNEVENTFSM",
-    "BRNONHUDFSM",
-};
+// (X360 table @0x820654E4). Defined in the game unit (GameBridgeGameStateToX.cpp): the GUI screen unit sees only the declaration,
+// ShowtimeInstantResultsState::OnLeave loads its name from the table (0x824C6028 `lwz r3, 4(r11)`).
+extern const char* const KAPC_INGAME_FSM_NAMES[E_GUI_HUD_NUMSFSMS];
 
 // DecFIGS BrnGuiEventTypeDefs.h:3556; ARTIST BridgeGuiToGame
 //823CBA30..BA6C copies this raw16-byte event362 into SnapShotRequest.

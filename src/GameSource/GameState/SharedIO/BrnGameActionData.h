@@ -2,6 +2,7 @@
 
 #include "types.hpp"
 #include "BrnCommonTypes.h"   // CgsID (u64)
+#include "SharedClasses/World/BrnWorldRegion.h"   // BrnWorld::ECounty
 #include "SharedClasses/Progression/BrnRace.h"   // BrnProgression::Race (LandmarkVariableInfo)
 
 // Owning header for the BrnGameState::GameStateModuleIO value-record types reconstructed by the
