@@ -331,6 +331,8 @@ namespace Vehicle
 
     namespace
     {
+        const f32 KF_VELOCITY_DIVIDER = 10.0f;   // DWARF :66, 0x8208FAC4
+
         Vector3 MakeVector3FromLanes(f32 lfX, f32 lfY, f32 lfZ, f32 lfW)
         {
             Vector3 lResult;
@@ -644,7 +646,7 @@ namespace Vehicle
                           mLastCrashContact_RaceCarTransform, K_RACE_CAR_COLOUR);
         lpDisplay->DrawArrow(mLastCrashContact_Contact.mPointOnB, lActualContactEnd, K_ACTUAL_CONTACT_COLOUR);        // :1021
         lpDisplay->DrawArrow(mLastCrashContact_RaceCarTransform.wAxis,                                                // :1027
-                            mLastCrashContact_RaceCarTransform.wAxis + mLastCrashContact_RaceCarVelocity / 10.0f,
+                            mLastCrashContact_RaceCarTransform.wAxis + mLastCrashContact_RaceCarVelocity / KF_VELOCITY_DIVIDER,
                             K_RACE_CAR_COLOUR);
     }
 
