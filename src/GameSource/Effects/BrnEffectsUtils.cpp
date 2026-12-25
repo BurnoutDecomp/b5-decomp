@@ -48,47 +48,6 @@ namespace Utils
 // =============================================================================================
 // Vector3Randomiser::Prepare is header-inline now (BrnEffectsUtils.h, DWARF h:100).
 
-// The Vector-slot draw on its own: one float, refilled in place, index bumped past it.
-f32 Vector3Randomiser::DrawInterpolant(CgsNumeric::Random &lrRandom)
-{
-    const u32 luSlot = (lrRandom.muOldestBufferIndex + 3) & 4;
-    const f32 lfT    = lrRandom.mafFloatBuffer[luSlot] - 1.0f;   // the quad primed last call
-
-    const u32 luS0Hi = static_cast<u32>(lrRandom.muSeed >> 32);
-    lrRandom.muSeed  = lrRandom.muSeed * CgsNumeric::KU_RANDOM_MULTIPLIER + 1;
-    lrRandom.mauIntegerBuffer[luSlot] =
-        CgsNumeric::KU_IEEE_754_REPRESENTATION_FLOAT_ONE | (luS0Hi >> 9);
-    lrRandom.muOldestBufferIndex = luSlot + 1;
-
-    return lfT;
-}
-
-Vector3 Vector3Randomiser::RandomInterpolate(CgsNumeric::Random &lrRandom)
-{
-    // The Vector-slot draw: one float, splatted across the lerp.
-    const f32 lfT = DrawInterpolant(lrRandom);
-
-    Vector3 lvResult;
-    // `vmaddfp128 v13, v122, v0, v13` (0x8229A50C..0x8229A520): fused, as in RandomiseXYZ.
-    lvResult.mV = __vmaddfp(mVecB.mV, VecFloat(lfT).mV, mVecA.mV);
-    return lvResult;
-}
-
-// Vector4Randomiser::Prepare (DWARF BrnEffectsUtils.h:142) -- FX-CRASHVFX 2026-09-24. Header-inline
-// on the console like Vector3Randomiser::Prepare above, and the same base + range contract: the
-// crash-dust velocity randomiser ProcessRaceCarContacts builds on its stack is
-//     stvx128 v13 -> var_220 (== mVecA = the low bound (-6, 1, -6, 0.05))
-//     vsubfp  v13, v11, v13 ; stvx128 v13 -> var_210 (== mVecB = high - low)
-// (0x822989F4..0x82298A0C).
-void Vector4Randomiser::Prepare(Vector4 lvA, Vector4 lvB)
-{
-    mVecA = lvA;
-    mVecB.mV.x = lvB.mV.x - lvA.mV.x;
-    mVecB.mV.y = lvB.mV.y - lvA.mV.y;
-    mVecB.mV.z = lvB.mV.z - lvA.mV.z;
-    mVecB.mV.w = lvB.mV.w - lvA.mV.w;
-}
-
 // =============================================================================
 // The named constants of the file (DWARF BrnEffectsUtils.cpp:31..:43; BrnEffectsUtils.h:43..:49). Each is a
 // dynamically-initialised .bss splat on the console, recovered through its CRT init thunk --
@@ -228,14 +187,6 @@ namespace
     // and phase-shifted; the caller decides which lanes are sin and which are cos purely by
     // that shift. Reproduces vrfim / vsubfp / vsubfp / vminfp / vaddfp / two vmaddfp / vmulfp128
     // step for step.
-    const f32 KF_ONE_OVER_TWO_PI = 0.15915493667125702f;   // flt_82001C90
-    const f32 KF_SIN_PHASE       = -0.25f;                 // flt_8200D56C (unk_8307A590 lanes 0/2)
-    const f32 KF_COS_PHASE       = 0.0f;                   // flt_82001CC0 (unk_8307A590 lanes 1/3)
-    const f32 KF_FOLD_PERIOD     = 1.0f;                   // unk_8307A3C0
-    const f32 KF_FOLD_BIAS       = -0.25f;                 // unk_8307A560
-    const f32 KF_POLY_C1         = -6.278042793273926f;    // unk_8307A5F0
-    const f32 KF_POLY_C3         = 40.897369384765625f;    // unk_8307A3B0
-    const f32 KF_POLY_C5         = -71.17897033691406f;    // unk_8307A670
 
     // CgsNumeric::TrigBaseFunctions5::Cos4_UnitCycles, one lane. lfCycles is in TURNS.
     // ⚠ CORRECTED 2026-09-25 (FX-CRASHVFX, glass): the two polynomial steps are `vmaddfp` -- FUSED,
@@ -246,16 +197,16 @@ namespace
     {
         const f32 lfFraction = lfCycles - floorf(lfCycles);                       // vrfim/vsubfp
         f32 lfFolded = lfFraction;                                                // vsubfp/vminfp
-        const f32 lfComplement = KF_FOLD_PERIOD - lfFraction;
+        const f32 lfComplement = 1.0f /* 0x8307A3C0 */ - lfFraction;
         if (lfComplement < lfFolded)
         {
             lfFolded = lfComplement;
         }
-        const f32 lfT  = lfFolded + KF_FOLD_BIAS;                                 // vaddfp
+        const f32 lfT  = lfFolded + (-0.25f) /* 0x8307A560 */;                                 // vaddfp
         const f32 lfT2 = lfT * lfT;                                               // vmulfp128
         const __vector4 lvT2 = VecFloat(lfT2).mV;
-        const __vector4 lvInner = __vmaddfp(lvT2, VecFloat(KF_POLY_C5).mV, VecFloat(KF_POLY_C3).mV);
-        const __vector4 lvPolynomial = __vmaddfp(lvT2, lvInner, VecFloat(KF_POLY_C1).mV);
+        const __vector4 lvInner = __vmaddfp(lvT2, VecFloat((-71.17897033691406f) /* 0x8307A670 */).mV, VecFloat(40.897369384765625f /* 0x8307A3B0 */).mV);
+        const __vector4 lvPolynomial = __vmaddfp(lvT2, lvInner, VecFloat((-6.278042793273926f) /* 0x8307A5F0 */).mV);
         return __vmulfp(lvPolynomial, VecFloat(lfT).mV).x;
     }
 
@@ -269,9 +220,9 @@ void SinCosCycles(f32 lfRadians, f32& arSin, f32& arCos)
 {
     // ONE `vmaddfp` per lane: angle * (1/2pi) + the lane's phase, rounded once (see Cos4_UnitCycles).
     const __vector4 lvRadians = VecFloat(lfRadians).mV;
-    const __vector4 lvScale = VecFloat(KF_ONE_OVER_TWO_PI).mV;
-    arSin = Cos4_UnitCycles(__vmaddfp(lvRadians, lvScale, VecFloat(KF_SIN_PHASE).mV).x);
-    arCos = Cos4_UnitCycles(__vmaddfp(lvRadians, lvScale, VecFloat(KF_COS_PHASE).mV).x);
+    const __vector4 lvScale = VecFloat(0.15915493667125702f /* 0x82001C90 */).mV;
+    arSin = Cos4_UnitCycles(__vmaddfp(lvRadians, lvScale, VecFloat((-0.25f) /* 0x8200D56C */).mV).x);
+    arCos = Cos4_UnitCycles(__vmaddfp(lvRadians, lvScale, VecFloat(0.0f /* 0x82001CC0 */).mV).x);
 }
 
 Matrix33 FastMatrix33FromEulerXYZ(Vector3 lAnglesXYZ)

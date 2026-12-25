@@ -4,6 +4,7 @@
 
 #include "GameSource/Effects/Particles/Native/BrnIm3dTexPlusLighting.h" // the borrowed renderer
 #include "SharedClasses/Graphics/BrnVFXMeshCollectionResourceType.h"
+#include "rw/math/fpu/scalar_operation.h"                        // Floor
 #include "GameShared/GameClasses/Core/CgsAssert.h"                  // CGS_ASSERT
 #include "GameShared/GameClasses/Graphics/Dispatch/shadowingdevice.h" // shadow::Device
 #include "SDKs/RenderEngineClub/MAIN/components/src/states/blendstate.h" // renderengine::BlendState*
@@ -52,6 +53,15 @@ namespace Native
     // =====================================================================================
     // DWARF BrnDebrisRenderer.cpp:42..:69, in DWARF's order: the file's CRT-initialised constants, _cinit slots
     // 0x82CD0314..0x82CD0324 (the table :86 below is slot 0x82CD0328). DWARF declares them in BrnParticle::Native itself.
+    // :42..:50, in the image in this order at 0x8200DD38..0x8200DD50.
+    const f32 krDebrisLifetimeMin = 7.0f;
+    const f32 krDebrisLifetimeMax = 10.0f;
+    const f32 krRunningAt60LifetimeScale = 0.2f;
+    const f32 krDebrisFadeOutDuration = 0.8f;
+    const f32 kfMinNumberBounces = 2.0f;
+    const f32 kfMaxNumberBounces = 5.0f;
+    const f32 KF_DEBRIS_DEFAULT_DRAG_RESISTANCE = 0.8f;
+
     // :47 kvGravity -- thunk 0x82C4AB70: (0, -9.8, 0, 0), -9.8 = 0x82013FC8 (0xC11CCCCD). unk_82FABA70, no reader.
     const rw::math::vpu::Vector3 kvGravity(0.0f, -9.8f, 0.0f);
 
@@ -64,9 +74,9 @@ namespace Native
     }
 
     // :59 thunk 0x82C4ABF0 (unk_82FAB8F0): four stores of krRunningAt60LifetimeScale (:42, 0.2 = 0x8200DD40).
-    // RenderDebrisArray reads it. (krRunningAt60LifetimeScale / KAF_DEBRIS_LIFETIMES are not defined as named
-    // objects: a named const f32 / array changes the unity's .rdata layout and the other functions' addressing.)
-    const rw::math::vpu::Vector4 K_VECTOR4_LIFETIME_60HZ_SCALE(0.2f, 0.2f, 0.2f, 0.2f);
+    // RenderDebrisArray reads it.
+    const rw::math::vpu::Vector4 K_VECTOR4_LIFETIME_60HZ_SCALE(krRunningAt60LifetimeScale, krRunningAt60LifetimeScale,
+                                                               krRunningAt60LifetimeScale, krRunningAt60LifetimeScale);
 
     // :64 thunk 0x82C4AC20 (unk_82FAB910): the four full lifetimes, KAF_DEBRIS_LIFETIMES (:51), loaded as
     // 0x820054D0 / 0x82013FD0 / 0x82013FCC / 0x82004A20 (7, 9.000000954, 7.999999046, 10). RenderDebrisArray reads it.
@@ -93,6 +103,100 @@ namespace Native
         { "Glass_debris.rf3",      400, 50.0f, 50.0f,  1.0f, 0.6f,
           rw::math::vpu::Vector4(1.0f, 1.0f, 1.0f, 1.0f), KV_DEBRIS_BOUNCINESS * 0.8f,    0.001f, 0.8f },
     };
+
+    // ------------------------------------------------------------------------
+    // BrnDebrisArray::FreeExpiredBuckets @ 0x82281CE0
+    //
+    // maxLifetime is 10.0s when running at 30Hz, 2.0s otherwise; a bucket expires once its
+    // final particle birth time is no later than (lfCurrentTime - maxLifetime). Each expired
+    // bucket is unlinked from the used list and pushed onto the front of the pool free list.
+    // ------------------------------------------------------------------------
+    void BrnDebrisArray::FreeExpiredBuckets(f32 lfCurrentTime, bool lbIsRunningAt30Hz)
+    {
+        f32 lfDebrisMaxLifetime = krDebrisLifetimeMax;
+        if ( !lbIsRunningAt30Hz )
+            lfDebrisMaxLifetime = krDebrisLifetimeMax * krRunningAt60LifetimeScale;
+
+        const f32 lfCutOffTime = lfCurrentTime - lfDebrisMaxLifetime;
+
+        FXBucketBase* lpBucket = mpBuckets;
+        if ( lpBucket )
+        {
+            do
+            {
+                FXBucketBase* lpNextBucket = lpBucket->mpNextBucket;
+
+                if ( lpBucket->mfFinalParticleBirthTime <= lfCutOffTime )
+                {
+                    if ( lpBucket == mpBuckets )
+                        mpBuckets = static_cast<DebrisBucket*>( lpNextBucket );
+
+                    FXBucketManager* lpManager = mpBucketManager;
+
+                    // Unlink from the used list.
+                    if ( lpBucket->mpPreviousBucket )
+                        lpBucket->mpPreviousBucket->mpNextBucket = lpBucket->mpNextBucket;
+                    if ( lpBucket->mpNextBucket )
+                        lpBucket->mpNextBucket->mpPreviousBucket = lpBucket->mpPreviousBucket;
+
+                    // Push onto the front of the pool free list.
+                    lpBucket->mpNextBucket = lpManager->mpFreeList;
+                    if ( lpManager->mpFreeList )
+                        lpManager->mpFreeList->mpPreviousBucket = lpBucket;
+                    lpManager->mpFreeList     = lpBucket;
+                    lpBucket->mpPreviousBucket = 0;
+                    ++lpManager->muNumFreeBuckets;
+
+                    --muNumBuckets;
+                }
+
+                lpBucket = lpNextBucket;
+            }
+            while ( lpBucket );
+        }
+    }
+
+    // ------------------------------------------------------------------------
+    // BrnDebrisArray::SpawnDebris @ 0x82294DC8
+    //
+    // The X360 body passes the four vector arguments in v1..v4 and the three scalars in f1..f3,
+    // forwards the spawn time to GetNewDebris, and (when a slot is available) writes the packed
+    // Vector3Plus lanes through the SIMD scratch-swap idiom the compiler emitted for
+    // SetVector3()/SetPlus(). Reproduced here as the equivalent per-lane assignments:
+    //   mPositionPlusRotVel = (lPos,             w = lrRotationalVelocity)
+    //   mAxisPlusAngle      = (lRotationAxis,    w = mPositionPlusRotVel.w)   [SetPlus<VectorAxisW>]
+    //   mVelocityPlusScale  = (lLinearVelocity,  w = lrSizeScale)
+    //   mDiffuseColour      = lDiffuseColour * (df, df, df, 1)   df = mpParams->mfDiffuseFactor
+    // The bounce count hashes the two scalar spawn params into a seed, takes the fractional part
+    // of its square, maps that onto the bounce range and floors it to an integer.
+    // ------------------------------------------------------------------------
+    void BrnDebrisArray::SpawnDebris(rw::math::vpu::Vector3 lPos,
+                                     rw::math::vpu::Vector3 lLinearVelocity,
+                                     rw::math::vpu::Vector3 lRotationAxis,
+                                     rw::math::vpu::Vector4 lDiffuseColour,
+                                     f32 lrRotationalVelocity,
+                                     f32 lrSizeScale,
+                                     f32 lrSpawnTime)
+    {
+        BrnDebris* lpNewDebris = GetNewDebris( lrSpawnTime );
+        if ( lpNewDebris != 0 )
+        {
+            lpNewDebris->mPositionPlusRotVel.SetVector3( lPos );
+            lpNewDebris->mPositionPlusRotVel.SetPlus( lrRotationalVelocity );
+            lpNewDebris->mAxisPlusAngle.SetVector3( lRotationAxis );
+            lpNewDebris->mAxisPlusAngle.SetPlus( lpNewDebris->mPositionPlusRotVel.GetPlus() );
+            lpNewDebris->mVelocityPlusScale.SetVector3( lLinearVelocity );
+            lpNewDebris->mVelocityPlusScale.SetPlus( lrSizeScale );
+            lpNewDebris->mDiffuseColour = lDiffuseColour;
+            lpNewDebris->mDiffuseColour *= rw::math::vpu::Vector4( mpParams->mfDiffuseFactor, mpParams->mfDiffuseFactor, mpParams->mfDiffuseFactor, 1.0f );
+
+            // The bounce count is drawn from the piece's own numbers: 0x820132D0, 0x820132CC.
+            f32 lfPseudoRandom = ( lrRotationalVelocity + 2.468f ) * ( lrSizeScale + 1.357f );
+            lfPseudoRandom = lfPseudoRandom * lfPseudoRandom;
+            const f32 lfBounceCount = ( lfPseudoRandom - rw::math::fpu::Floor( lfPseudoRandom ) ) * ( kfMaxNumberBounces - kfMinNumberBounces ) + ( kfMinNumberBounces + 0.5f );
+            lpNewDebris->muBounceCount = static_cast<u8>( rw::math::fpu::IntFloor( lfBounceCount ) );
+        }
+    }
 
     void BrnDebrisRenderer::Construct(rw::IResourceAllocator* lpAllocator,
                                       BrnGraphics::Im3dTexPlusLighting* lpRenderer)

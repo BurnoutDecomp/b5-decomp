@@ -110,11 +110,10 @@ protected:
 
 inline void EffectsVertexBuffer::Construct(void* lpBuffer, u32 luBufferSize)
 {
-    u8* const lpBase = static_cast<u8*>(lpBuffer);
+    mpLockedBufferBaseAddress    = static_cast<u8*>(lpBuffer);
+    mpLockedBufferTopAddress     = mpLockedBufferBaseAddress + luBufferSize;
     mpLockedBufferCurrentAddress = 0;
     mxFlags                      = 0;   // neither locked nor in a batch
-    mpLockedBufferBaseAddress    = lpBase;
-    mpLockedBufferTopAddress     = lpBase + luBufferSize;
 }
 
 inline void EffectsVertexBuffer::Destruct()

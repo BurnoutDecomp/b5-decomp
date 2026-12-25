@@ -116,6 +116,8 @@ public:
     Type& Y() { return mY; }
     Type& Z() { return mZ; }
     // DecFIGS fpu/vector3.h:44..71 (SetX/SetY/SetZ, const and non-const GetX/GetY/GetZ).
+    Type& GetComponent(int liIndex) { return (&mX)[liIndex]; }                // DWARF vector3.h:113
+    const Type& GetComponent(int liIndex) const { return (&mX)[liIndex]; }
     void SetX(Type lX) { mX = lX; }
     void SetY(Type lY) { mY = lY; }
     void SetZ(Type lZ) { mZ = lZ; }

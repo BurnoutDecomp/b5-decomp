@@ -23,6 +23,7 @@
 #include "GameSource/Effects/BrnEffectsDebugComponent.h"
 
 #include <cmath>
+#include "GameShared/GameClasses/Numeric/CgsTrig.h"   // TrigFunctions::SinCos
 #include "SDKs/EATech/include/rw/math/vpu/trig.h"   // rw::math::vpu::ATan2 (DWARF call list of OnJunkyardEffectIndexChange)
 
 #include "GameSource/Effects/EffectsModule.h"
@@ -62,34 +63,6 @@ namespace BrnEffects
     // left the link short by 35 symbols (measured: it did).
     namespace
     {
-        // ARTIST82287D38..DCC uses the degree-five folded-cycle approximation,
-        // not the SDK Taylor sin/cos. Its BSS vectors are populated by CRT
-        // routines82C6EB00/EBC8/F100/F128/F150 from the cited rodata words.
-        f32 JunkyardSinCosLane(f32 lfRadians, f32 lfPhase)
-        {
-            // ARTIST 0x82287D38..0x82287DEC, in instruction order. Replicate the
-            // scalar inputs so each VMX intrinsic performs the original four-lane op.
-            const rw::math::vpu::VectorIntrinsic lRadians = { lfRadians, lfRadians, lfRadians, lfRadians };
-            const rw::math::vpu::VectorIntrinsic lScale = { 0.15915493667125702f, 0.15915493667125702f,
-                                                            0.15915493667125702f, 0.15915493667125702f };
-            const rw::math::vpu::VectorIntrinsic lPhaseVector = { lfPhase, lfPhase, lfPhase, lfPhase };
-            const rw::math::vpu::VectorIntrinsic lCycle = __vmaddfp(lRadians, lScale, lPhaseVector);
-            const rw::math::vpu::VectorIntrinsic lFraction = __vsubfp(lCycle, __vrfim(lCycle));
-            const rw::math::vpu::VectorIntrinsic lOne = { 1.0f, 1.0f, 1.0f, 1.0f };
-            const rw::math::vpu::VectorIntrinsic lMirror = __vsubfp(lOne, lFraction);
-            const rw::math::vpu::VectorIntrinsic lQuarter = { -0.25f, -0.25f, -0.25f, -0.25f };
-            const rw::math::vpu::VectorIntrinsic lFolded = __vaddfp(__vminfp(lFraction, lMirror), lQuarter);
-            const rw::math::vpu::VectorIntrinsic lSquare = __vmulfp(lFolded, lFolded);
-            const rw::math::vpu::VectorIntrinsic lPolynomialHigh = { 40.897369384765625f, 40.897369384765625f,
-                                                                     40.897369384765625f, 40.897369384765625f };
-            const rw::math::vpu::VectorIntrinsic lPolynomialMiddle = { -71.17897033691406f, -71.17897033691406f,
-                                                                       -71.17897033691406f, -71.17897033691406f };
-            const rw::math::vpu::VectorIntrinsic lPolynomialLow = { -6.278042793273926f, -6.278042793273926f,
-                                                                    -6.278042793273926f, -6.278042793273926f };
-            const rw::math::vpu::VectorIntrinsic lPolynomial = __vmaddfp(lSquare, lPolynomialMiddle, lPolynomialHigh);
-            const rw::math::vpu::VectorIntrinsic lPolynomial2 = __vmaddfp(lSquare, lPolynomial, lPolynomialLow);
-            return __vmulfp(lPolynomial2, lFolded).x;
-        }
 
         BrnCoronaTypeParams& CoronaParams(BrnCoronaType leType)
         {
@@ -570,25 +543,14 @@ namespace BrnEffects
         BrnParticle::LionEffect* lpLionEffect = lpModule->ParticleModule().GetLionEffect(luHandle);
         if (lpLionEffect)
         {
-            // ARTIST forms x=I*sin+K*cos and z=K*sin-I*cos, with each
-            // original VMX multiply/add/subtract boundary retained.
-            // The Pos() row's w-lane is the affine/unused lane: the X360 stores 0.0 there
-            // (stw r8=0 -> v26[3]=0.0, stvx128 into mTransform+0x30), matching
-            // Matrix44Affine::SetIdentity (wAxis.w = 0.0), not a homogeneous 1.0.
-            f32 lfHeadingRadians = lpThis->mfJunkyardVfxAngle * 0.017453292f; // deg -> rad
-            f32 lfSin = JunkyardSinCosLane(lfHeadingRadians, -0.25f);
-            f32 lfCos = JunkyardSinCosLane(lfHeadingRadians, 0.0f);
-
-            rw::math::vpu::Matrix44Affine lTransform;
-            const Vector3 lI(1.0f, 0.0f, 0.0f);
-            const Vector3 lK(0.0f, 0.0f, 1.0f);
-            lTransform.Up()    = rw::math::vpu::Vector3(0.0f, 1.0f, 0.0f);
-            lTransform.Pos()   = rw::math::vpu::Vector3(lpThis->mfJunkyardVfxPosX,
-                                                           lpThis->mfJunkyardVfxPosY,
-                                                           lpThis->mfJunkyardVfxPosZ);
-            lpLionEffect->mTransform = lTransform;
-
-            lpLionEffect->muFlags |= BrnParticle::LionEffect::EPPE_FLAG_CHANGED;
+            // The heading turns the I and K axes about Y: x = I * sin + K * cos, z = K * sin - I * cos (0x82287DD4..0x82287DE4).
+            const VecFloat lAngle(lpThis->mfJunkyardVfxAngle * 0.017453292f);   // 0x8200D964
+            const Vector4 lSinCos = CgsNumeric::TrigFunctions<CgsNumeric::TrigBaseFunctions5>::SinCos(lAngle);
+            const rw::math::vpu::Matrix44Affine lTransform(rw::math::vpu::GetVector3_XAxis() * lSinCos.X() + rw::math::vpu::GetVector3_ZAxis() * lSinCos.Y(),
+                                                           rw::math::vpu::GetVector3_YAxis(),
+                                                           rw::math::vpu::GetVector3_ZAxis() * lSinCos.X() - rw::math::vpu::GetVector3_XAxis() * lSinCos.Y(),
+                                                           Vector3(lpThis->mfJunkyardVfxPosX, lpThis->mfJunkyardVfxPosY, lpThis->mfJunkyardVfxPosZ));
+            lpLionEffect->SetTransform(lTransform);
         }
     }
 

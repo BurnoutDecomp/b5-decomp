@@ -50,7 +50,7 @@ namespace BrnEffects
         bool  IsForceJumping() const   { return mbForceJumping; }
         f32   LandingSparksTime() const{ return mfLandingSparksTime; }
         f32   VapourStartDelay() const { return mfVapourDelayTime; }
-        f32   VapourRampEndTime() const{ return mfVapourRampTime; }
+        f32   VapourRampEndTime() const{ return mfVapourRampTime + mfVapourDelayTime; }   // ARTIST 0x82288AC0
 
         bool  mbForceJumping;          // +0x00
         f32   mfJumpLandingSparkSpeed; // +0x04

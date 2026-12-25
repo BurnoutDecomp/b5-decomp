@@ -73,24 +73,14 @@ namespace BrnParticle
     // flt_82001D9C -- the reflection amount is doubled before it scales the frame's x axis
     // (`fmuls f0, f13, f0` at 0x82299D7C): a spark heading INTO the surface loses 2 * amount of its
     // into-the-surface speed, i.e. amount 1.0 is a mirror bounce.
-    static const f32 KF_SHOWER_REFLECTION_SCALE = 2.0f;                   // flt_82001D9C
     // flt_820139F8 -- one 60 Hz frame (0x3C888889): the burst's sparks are spread back in time over
     // it, each spawned (1/60) / count earlier than the one before (`fdivs f28, f0, f13`).
-    static const f32 KF_SHOWER_SPAWN_WINDOW = 0.0166666675f;              // flt_820139F8
     // The CgsNumeric::TrigBaseFunctions5 sin/cos polynomial the shower evaluates its two angles
     // with -- every one a CRT-initialised .bss splat (thunk cited), the same seven the simple-particle
     // quad builder reads (ShadedRotatingRenderMethod.cpp):
     //   0x8307A680 1/2pi (0x82C6EB00)   0x8307A590 (-0.25, 0, -0.25, 0) (0x82C6EBC8)
     //   0x8307A3C0 1.0   (0x82C6EB78)   0x8307A560 -0.25 (0x82C6EBA0)
     //   0x8307A670 C5    (0x82C6F150)   0x8307A3B0 C3    (0x82C6F128)   0x8307A5F0 C1 (0x82C6F100)
-    static const f32 KF_SHOWER_ONE_OVER_TWO_PI = 0.15915493667125702f;    // 0x3E22F983
-    static const f32 KF_SHOWER_SIN_PHASE       = -0.25f;                  // unk_8307A590 lanes 0 / 2
-    static const f32 KF_SHOWER_COS_PHASE       = 0.0f;                    // unk_8307A590 lanes 1 / 3
-    static const f32 KF_SHOWER_FOLD_PERIOD     = 1.0f;                    // unk_8307A3C0
-    static const f32 KF_SHOWER_FOLD_BIAS       = -0.25f;                  // unk_8307A560
-    static const f32 KF_SHOWER_POLY_C5         = -71.17897033691406f;     // unk_8307A670 (0xC28E5BA2)
-    static const f32 KF_SHOWER_POLY_C3         = 40.897369384765625f;     // unk_8307A3B0 (0x422396E8)
-    static const f32 KF_SHOWER_POLY_C1         = -6.278042793273926f;     // unk_8307A5F0 (0xC0C8E5BA)
 
     namespace
     {
@@ -149,12 +139,12 @@ namespace BrnParticle
         // Phase -0.25 gives sin(angle), phase 0 gives cos(angle).
         inline f32 ShowerSinCosLane(f32 lfAngle, f32 lfPhase)
         {
-            const f32 lfX        = BrnParticleMath::VpuMultiplyAdd(lfAngle, KF_SHOWER_ONE_OVER_TWO_PI, lfPhase);
+            const f32 lfX        = BrnParticleMath::VpuMultiplyAdd(lfAngle, 0.15915493667125702f, lfPhase);
             const f32 lfFraction = lfX - std::floor(lfX);
-            const f32 lfT        = ShowerVMin(lfFraction, KF_SHOWER_FOLD_PERIOD - lfFraction) + KF_SHOWER_FOLD_BIAS;
+            const f32 lfT        = ShowerVMin(lfFraction, 1.0f /* 0x8307A3C0 */ - lfFraction) + (-0.25f) /* 0x8307A560 */;
             const f32 lfT2       = lfT * lfT;
-            const f32 lfInner    = BrnParticleMath::VpuMultiplyAdd(lfT2, KF_SHOWER_POLY_C5, KF_SHOWER_POLY_C3);
-            const f32 lfPoly     = BrnParticleMath::VpuMultiplyAdd(lfT2, lfInner, KF_SHOWER_POLY_C1);
+            const f32 lfInner    = BrnParticleMath::VpuMultiplyAdd(lfT2, (-71.17897033691406f) /* 0x8307A670 */, 40.897369384765625f /* 0x8307A3B0 */);
+            const f32 lfPoly     = BrnParticleMath::VpuMultiplyAdd(lfT2, lfInner, (-6.278042793273926f) /* 0x8307A5F0 */);
             return lfPoly * lfT;
         }
 
@@ -632,7 +622,7 @@ namespace BrnParticle
 
         // v121 -- the reflection axis: x * (2 * amount).
         const Vector3 lvReflectionAxis =
-            ShowerScale(lrFrame.xAxis, lpEvent->mfReflectionAmount * KF_SHOWER_REFLECTION_SCALE);
+            ShowerScale(lrFrame.xAxis, lpEvent->mfReflectionAmount * 2.0f /* 0x82001D9C */);
 
         // The speed scale.
         const f32 lfSpeed      = ShowerGuardedLength3(lpEvent->mVelocityToInherit);
@@ -675,7 +665,7 @@ namespace BrnParticle
         const u32 luNumToSpawn = lpEvent->muNumToSpawn;
         CGS_ASSERT_AT(luNumToSpawn > 0, "luNumToSpawn > 0", CGS_ARTIST_UNITY_PARTICLEMODULE_CPP_FILE, 1230);
         // fcfid of the zero-extended count, frsp, then (1/60) / count.
-        const f32 lfTimeStep = KF_SHOWER_SPAWN_WINDOW / static_cast<f32>(static_cast<f64>(luNumToSpawn));
+        const f32 lfTimeStep = 0.0166666675f /* 0x820139F8 */ / static_cast<f32>(static_cast<f64>(luNumToSpawn));
         f32 lfSpawnTime = lpEvent->mfCurrentTime;                                      // f31
 
         Native::SparkArray& lrArray = maSparks[lpEvent->meSparkType];                // this + 0x94D0 + type*0x90
@@ -686,10 +676,10 @@ namespace BrnParticle
             const Vector4 lvOffsetDraw    = lOffsetRandomiser.RandomiseXYZW(mRandom);      // var_70
 
             // (sinL, cosL, sinF, cosF): vmrghw (lat, lat, fwd, fwd) against the phase splat.
-            const f32 lfSinLateral = ShowerSinCosLane(lvDirectionDraw.mV.x, KF_SHOWER_SIN_PHASE);
-            const f32 lfCosLateral = ShowerSinCosLane(lvDirectionDraw.mV.x, KF_SHOWER_COS_PHASE);
-            const f32 lfSinForward = ShowerSinCosLane(lvDirectionDraw.mV.y, KF_SHOWER_SIN_PHASE);
-            const f32 lfCosForward = ShowerSinCosLane(lvDirectionDraw.mV.y, KF_SHOWER_COS_PHASE);
+            const f32 lfSinLateral = ShowerSinCosLane(lvDirectionDraw.mV.x, (-0.25f) /* 0x8307A590 */);
+            const f32 lfCosLateral = ShowerSinCosLane(lvDirectionDraw.mV.x, 0.0f /* 0x8307A590 */);
+            const f32 lfSinForward = ShowerSinCosLane(lvDirectionDraw.mV.y, (-0.25f) /* 0x8307A590 */);
+            const f32 lfCosForward = ShowerSinCosLane(lvDirectionDraw.mV.y, 0.0f /* 0x8307A590 */);
 
             // direction = (x * sinL + y * cosL) * cosF + z * sinF (0x8229A078..0x8229A08C).
             const Vector3 lvAcross    = ShowerMulAdd(lrFrame.xAxis, lfSinLateral, ShowerScale(lrFrame.yAxis, lfCosLateral));
@@ -755,28 +745,11 @@ namespace BrnParticle
     // =============================================================================================
     namespace
     {
-        const f32 KF_DEBRIS_BURST_DEG_TO_RAD    = 0.0174532924f;   // flt_8200D964 (0x3C8EFA35)
-        const f32 KF_DEBRIS_BURST_TWO_PI        = 6.28318548f;     // flt_8200D970 (0x40C90FDB, `lfs f0, 0xC(r16)`)
-        const f32 KF_DEBRIS_BURST_CAMERA_SPEED  = 7.0f;            // flt_820054D0
-        const f32 KF_DEBRIS_BURST_SECONDS_PER_M = 0.142857149f;    // flt_82013AB4 (0x3E124925, 1/7)
-        const f32 KF_DEBRIS_BURST_HALF          = 0.5f;            // flt_82001DA0
-        const f32 KF_DEBRIS_BURST_GRAVITY       = -9.81000042f;    // flt_82013AB8 (0xC11CF5C3)
-        const f32 KF_DEBRIS_BURST_INHERIT_MIN   = 0.0509999990f;   // flt_82013AC0 (0x3D50E560)
-        const f32 KF_DEBRIS_BURST_INHERIT_RANGE = 0.149000004f;    // flt_82013ABC (0x3E189375)
-        const f32 KF_DEBRIS_BURST_SPIN_RANGE    = 3.5f;            // flt_82009BA0
-        const f32 KF_DEBRIS_BURST_SPIN_MIN      = 0.5f;            // flt_82001DA0
-        const f32 KF_DEBRIS_BURST_TWO           = 2.0f;            // flt_82001D9C (RandomUnitVector's 2r - 1 and 2 sqrt)
-        const f32 KF_DEBRIS_BURST_ONE           = 1.0f;            // flt_82001C98
         // The camera target's offset: unk_82181510, the image's (0, 1, 0, 0) row (`lwz r11, 0x8C(r1)` ->
         // `lvx128 v13`, then `vmaddfp v0, v13, 0.5, camera`).
         const f32 KAF_DEBRIS_BURST_CAMERA_UP[4] = { 0.0f, 1.0f, 0.0f, 0.0f };
         // The colour bounds: CRT-initialised .bss vectors (the image holds zeros; each init thunk was RUN
         // on emu64 to read them -- scratch/CRASHPARITY_0922/fxcrashvfx_vmxemu/crtinit.py).
-        const f32 KF_DEBRIS_BURST_GREY_WEIGHT     = 0.333330005f;  // unk_82FAB840 x/y/z (0x3EAAAA3B), w 0 <- thunk 0x82C49FD8
-        const f32 KF_DEBRIS_BURST_SATURATION_LOW  = 0.25f;         // unk_82FAB7F0 splat                     <- thunk 0x82C4A010
-        const f32 KF_DEBRIS_BURST_SATURATION_HIGH = 0.75f;         // unk_82FAB890 splat                     <- thunk 0x82C4A038
-        const f32 KF_DEBRIS_BURST_ALPHA_LOW       = 0.5f;          // unk_82FAB7D0 splat                     <- thunk 0x82C4A060
-        const f32 KF_DEBRIS_BURST_ALPHA_HIGH      = 0.899999976f;  // unk_82FACC10 splat (0x3F666666)       <- thunk 0x82C4A088
 
         // The debrisparams layout words the handler reads (the names are the attribute names the DWARF lists
         // for the class, matched to the offsets by the reverse-alphabetical layout rule; the offsets are the
@@ -834,19 +807,19 @@ namespace BrnParticle
             f32 lfX, lfY, lfLengthSquared;
             do
             {
-                lfX = BrnParticleMath::ScalarMultiplyAdd(lrRandom.RandomFloat(), KF_DEBRIS_BURST_TWO, -KF_DEBRIS_BURST_ONE);
+                lfX = BrnParticleMath::ScalarMultiplyAdd(lrRandom.RandomFloat(), 2.0f /* 0x82001D9C */, -1.0f /* 0x82001C98 */);
                 // ARTIST8229AE9C rounds x*x before8229AED4 fuses y*y+x*x.
                 // Materialize that scalar product: /O2 otherwise reassociates the
                 // inlined multiply-add and rounds y*y instead near the unit circle.
                 const volatile f32 lfXSquared = lfX * lfX;
-                lfY = BrnParticleMath::ScalarMultiplyAdd(lrRandom.RandomFloat(), KF_DEBRIS_BURST_TWO, -KF_DEBRIS_BURST_ONE);
+                lfY = BrnParticleMath::ScalarMultiplyAdd(lrRandom.RandomFloat(), 2.0f /* 0x82001D9C */, -1.0f /* 0x82001C98 */);
                 lfLengthSquared = BrnParticleMath::ScalarMultiplyAdd(lfY, lfY, lfXSquared);
-            } while (!(lfLengthSquared < KF_DEBRIS_BURST_ONE));   // `fcmpu ; bge` loops on a NaN too
-            const f32 lfScale = std::sqrt(KF_DEBRIS_BURST_ONE - lfLengthSquared) * KF_DEBRIS_BURST_TWO;
+            } while (!(lfLengthSquared < 1.0f /* 0x82001C98 */));   // `fcmpu ; bge` loops on a NaN too
+            const f32 lfScale = std::sqrt(1.0f /* 0x82001C98 */ - lfLengthSquared) * 2.0f /* 0x82001D9C */;
             Vector3 lv;
             lv.mV.x = lfScale * lfX;
             lv.mV.y = lfScale * lfY;
-            lv.mV.z = BrnParticleMath::ScalarMultiplyAdd(lfLengthSquared, KF_DEBRIS_BURST_TWO, -KF_DEBRIS_BURST_ONE);
+            lv.mV.z = BrnParticleMath::ScalarMultiplyAdd(lfLengthSquared, 2.0f /* 0x82001D9C */, -1.0f /* 0x82001C98 */);
             lv.mV.w = 0.0f;
             return lv;
         }
@@ -858,7 +831,7 @@ namespace BrnParticle
 
         const u8* const lpLayout =
             static_cast<const u8*>(((const Attrib::Instance&)lpEvent->mDebrisParams).GetLayoutPointer());
-        const f32 lfConeHalfAngle = BurstLayoutF32(lpLayout, KU_BURST_EMISSION_ANGLE_DEG) * KF_DEBRIS_BURST_DEG_TO_RAD;
+        const f32 lfConeHalfAngle = BurstLayoutF32(lpLayout, KU_BURST_EMISSION_ANGLE_DEG) * 0.0174532924f /* 0x8200D964 */;
         const f32 lfSpeedMin      = BurstLayoutF32(lpLayout, KU_BURST_VELOCITY_MIN);
         const f32 lfSpeedMax      = BurstLayoutF32(lpLayout, KU_BURST_VELOCITY_MAX);
 
@@ -899,18 +872,18 @@ namespace BrnParticle
             // The colour bounds: the grey of the base colour pushed 25% / 75% of the way back to it, alpha
             // 0.5 / 0.9 (vmsum4fp128, vsubfp128, two vmaddfp, two vrlimi128 of w -- 0x8229A8F0..0x8229A92C).
             Vector4 lvWeights;
-            lvWeights.mV.x = KF_DEBRIS_BURST_GREY_WEIGHT; lvWeights.mV.y = KF_DEBRIS_BURST_GREY_WEIGHT;
-            lvWeights.mV.z = KF_DEBRIS_BURST_GREY_WEIGHT; lvWeights.mV.w = 0.0f;
+            lvWeights.mV.x = 0.333330005f /* 0x82FAB840 */; lvWeights.mV.y = 0.333330005f /* 0x82FAB840 */;
+            lvWeights.mV.z = 0.333330005f /* 0x82FAB840 */; lvWeights.mV.w = 0.0f;
             const f32 lfGrey = BurstDot4(lvWeights, lvBaseColour);
             Vector4 lvLow, lvHigh;
-            lvLow.mV.x  = BrnParticleMath::VpuMultiplyAdd(lvBaseColour.mV.x - lfGrey, KF_DEBRIS_BURST_SATURATION_LOW, lfGrey);
-            lvLow.mV.y  = BrnParticleMath::VpuMultiplyAdd(lvBaseColour.mV.y - lfGrey, KF_DEBRIS_BURST_SATURATION_LOW, lfGrey);
-            lvLow.mV.z  = BrnParticleMath::VpuMultiplyAdd(lvBaseColour.mV.z - lfGrey, KF_DEBRIS_BURST_SATURATION_LOW, lfGrey);
-            lvLow.mV.w  = KF_DEBRIS_BURST_ALPHA_LOW;
-            lvHigh.mV.x = BrnParticleMath::VpuMultiplyAdd(lvBaseColour.mV.x - lfGrey, KF_DEBRIS_BURST_SATURATION_HIGH, lfGrey);
-            lvHigh.mV.y = BrnParticleMath::VpuMultiplyAdd(lvBaseColour.mV.y - lfGrey, KF_DEBRIS_BURST_SATURATION_HIGH, lfGrey);
-            lvHigh.mV.z = BrnParticleMath::VpuMultiplyAdd(lvBaseColour.mV.z - lfGrey, KF_DEBRIS_BURST_SATURATION_HIGH, lfGrey);
-            lvHigh.mV.w = KF_DEBRIS_BURST_ALPHA_HIGH;
+            lvLow.mV.x  = BrnParticleMath::VpuMultiplyAdd(lvBaseColour.mV.x - lfGrey, 0.25f /* 0x82FAB7F0 */, lfGrey);
+            lvLow.mV.y  = BrnParticleMath::VpuMultiplyAdd(lvBaseColour.mV.y - lfGrey, 0.25f /* 0x82FAB7F0 */, lfGrey);
+            lvLow.mV.z  = BrnParticleMath::VpuMultiplyAdd(lvBaseColour.mV.z - lfGrey, 0.25f /* 0x82FAB7F0 */, lfGrey);
+            lvLow.mV.w  = 0.5f /* 0x82FAB7D0 */;
+            lvHigh.mV.x = BrnParticleMath::VpuMultiplyAdd(lvBaseColour.mV.x - lfGrey, 0.75f /* 0x82FAB890 */, lfGrey);
+            lvHigh.mV.y = BrnParticleMath::VpuMultiplyAdd(lvBaseColour.mV.y - lfGrey, 0.75f /* 0x82FAB890 */, lfGrey);
+            lvHigh.mV.z = BrnParticleMath::VpuMultiplyAdd(lvBaseColour.mV.z - lfGrey, 0.75f /* 0x82FAB890 */, lfGrey);
+            lvHigh.mV.w = 0.899999976f /* 0x82FACC10 */;
             BrnEffects::Utils::DebrisColourRandomiser lColourRandomiser;
             lColourRandomiser.Prepare(lvLow, lvHigh);
 
@@ -942,13 +915,13 @@ namespace BrnParticle
                 {
                     // ---- the cone (0x8229AC14) ----
                     const f32 lfLateral = mRandom.RandomFloat(-lfConeHalfAngle, lfConeHalfAngle);
-                    const f32 lfAzimuth = mRandom.RandomFloat() * KF_DEBRIS_BURST_TWO_PI;
+                    const f32 lfAzimuth = mRandom.RandomFloat() * 6.28318548f /* 0x8200D970 */;
                     // One TrigBaseFunctions5 evaluation over (az, az, lat, lat) with the (sin, cos, sin, cos)
                     // phases (vmrghw, 0x8229ACCC..0x8229AD2C).
-                    const f32 lfSinAzimuth = ShowerSinCosLane(lfAzimuth, KF_SHOWER_SIN_PHASE);
-                    const f32 lfCosAzimuth = ShowerSinCosLane(lfAzimuth, KF_SHOWER_COS_PHASE);
-                    const f32 lfSinLateral = ShowerSinCosLane(lfLateral, KF_SHOWER_SIN_PHASE);
-                    const f32 lfCosLateral = ShowerSinCosLane(lfLateral, KF_SHOWER_COS_PHASE);
+                    const f32 lfSinAzimuth = ShowerSinCosLane(lfAzimuth, (-0.25f) /* 0x8307A590 */);
+                    const f32 lfCosAzimuth = ShowerSinCosLane(lfAzimuth, 0.0f /* 0x8307A590 */);
+                    const f32 lfSinLateral = ShowerSinCosLane(lfLateral, (-0.25f) /* 0x8307A590 */);
+                    const f32 lfCosLateral = ShowerSinCosLane(lfLateral, 0.0f /* 0x8307A590 */);
                     // (cos az sin lat, cos lat, sin az cos lat, cos az sin lat): the vperm of 0x82CDA350
                     // (00010203 14151617 00010203 00010203 -- A.x, B.y, A.x, A.x) and the vrlimi of z
                     // (0x8229AD68 / 0x8229AD8C), exactly as built -- z pairs sin az with cos lat, not sin lat.
@@ -958,8 +931,8 @@ namespace BrnParticle
                     lvDirection.mV.z = lfSinAzimuth * lfCosLateral;
                     lvDirection.mV.w = lvDirection.mV.x;
                     const f32 lfSpeed   = mRandom.RandomFloat(lfSpeedMin, lfSpeedMax);
-                    const f32 lfInherit = BrnParticleMath::ScalarMultiplyAdd(mRandom.RandomFloat(), KF_DEBRIS_BURST_INHERIT_RANGE,
-                                                   KF_DEBRIS_BURST_INHERIT_MIN);
+                    const f32 lfInherit = BrnParticleMath::ScalarMultiplyAdd(mRandom.RandomFloat(), 0.149000004f /* 0x82013ABC */,
+                                                   0.0509999990f /* 0x82013AC0 */);
                     // v127 = V * splat(inherit), then vmaddfp128 v127 = dir * splat(speed) + v127.
                     lvVelocity.mV.x = BrnParticleMath::VpuMultiplyAdd(lvDirection.mV.x, lfSpeed, lrInherit.mV.x * lfInherit);
                     lvVelocity.mV.y = BrnParticleMath::VpuMultiplyAdd(lvDirection.mV.y, lfSpeed, lrInherit.mV.y * lfInherit);
@@ -970,14 +943,14 @@ namespace BrnParticle
                 {
                     // ---- at the camera: 0.5 above it, 7 m/s, lifted by half a gravity drop (0x8229AB50) ----
                     Vector3 lvToTarget;
-                    lvToTarget.mV.x = BrnParticleMath::VpuMultiplyAdd(KAF_DEBRIS_BURST_CAMERA_UP[0], KF_DEBRIS_BURST_HALF, lrCamera.mV.x) - lvPosition.mV.x;
-                    lvToTarget.mV.y = BrnParticleMath::VpuMultiplyAdd(KAF_DEBRIS_BURST_CAMERA_UP[1], KF_DEBRIS_BURST_HALF, lrCamera.mV.y) - lvPosition.mV.y;
-                    lvToTarget.mV.z = BrnParticleMath::VpuMultiplyAdd(KAF_DEBRIS_BURST_CAMERA_UP[2], KF_DEBRIS_BURST_HALF, lrCamera.mV.z) - lvPosition.mV.z;
-                    lvToTarget.mV.w = BrnParticleMath::VpuMultiplyAdd(KAF_DEBRIS_BURST_CAMERA_UP[3], KF_DEBRIS_BURST_HALF, lrCamera.mV.w) - lvPosition.mV.w;
+                    lvToTarget.mV.x = BrnParticleMath::VpuMultiplyAdd(KAF_DEBRIS_BURST_CAMERA_UP[0], 0.5f /* 0x82001DA0 */, lrCamera.mV.x) - lvPosition.mV.x;
+                    lvToTarget.mV.y = BrnParticleMath::VpuMultiplyAdd(KAF_DEBRIS_BURST_CAMERA_UP[1], 0.5f /* 0x82001DA0 */, lrCamera.mV.y) - lvPosition.mV.y;
+                    lvToTarget.mV.z = BrnParticleMath::VpuMultiplyAdd(KAF_DEBRIS_BURST_CAMERA_UP[2], 0.5f /* 0x82001DA0 */, lrCamera.mV.z) - lvPosition.mV.z;
+                    lvToTarget.mV.w = BrnParticleMath::VpuMultiplyAdd(KAF_DEBRIS_BURST_CAMERA_UP[3], 0.5f /* 0x82001DA0 */, lrCamera.mV.w) - lvPosition.mV.w;
                     const f32 lfDistance   = ShowerGuardedLength3(lvToTarget);
-                    const f32 lfFlightTime = lfDistance * KF_DEBRIS_BURST_SECONDS_PER_M;   // fmuls
-                    const f32 lfSpeedScale = KF_DEBRIS_BURST_CAMERA_SPEED / lfDistance;    // fdivs
-                    const f32 lfLift       = (lfFlightTime * KF_DEBRIS_BURST_HALF) * KF_DEBRIS_BURST_GRAVITY;
+                    const f32 lfFlightTime = lfDistance * 0.142857149f /* 0x82013AB4 */;   // fmuls
+                    const f32 lfSpeedScale = 7.0f /* 0x820054D0 */ / lfDistance;    // fdivs
+                    const f32 lfLift       = (lfFlightTime * 0.5f /* 0x82001DA0 */) * (-9.81000042f) /* 0x82013AB8 */;
                     lvVelocity.mV.x = lvToTarget.mV.x * lfSpeedScale - lfLift;
                     lvVelocity.mV.y = lvToTarget.mV.y * lfSpeedScale - lfLift;
                     lvVelocity.mV.z = lvToTarget.mV.z * lfSpeedScale - lfLift;
@@ -990,7 +963,7 @@ namespace BrnParticle
                 Vector4 lvColour;
                 lvColour = lColourRandomiser.Randomise(mRandom);
                 lrArray.SpawnDebris(lvPosition, lvVelocity, lvAxis, lvColour,
-                                    BrnParticleMath::VpuMultiplyAdd(lfSpin, KF_DEBRIS_BURST_SPIN_RANGE, KF_DEBRIS_BURST_SPIN_MIN),
+                                    BrnParticleMath::VpuMultiplyAdd(lfSpin, 3.5f /* 0x82009BA0 */, 0.5f /* 0x82001DA0 */),
                                     lfSize, lpEvent->mfCurrentTime);
             }
         }

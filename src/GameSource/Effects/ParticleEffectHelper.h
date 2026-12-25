@@ -3,6 +3,7 @@
 
 #include "types.hpp"
 #include "BrnCommonTypes.h"                                  // Matrix44Affine
+#include "GameSource/Effects/BrnEffectsDebugComponent.h"    // SetDevStateBlend
 #include "GameSource/Effects/Particles/ParticleModule.h"    // BrnParticle::ParticleModule, LionEffect
 #include "GameSource/GameState/BrnGameStateSharedIO.h"        // BrnGameState::GameStateModuleIO::EGameModeType
 #include "rw/core/base/ostypes.h"                             // RwRGBAReal
@@ -125,7 +126,7 @@ namespace BrnEffects
             , mpRaceCarState(lpRaceCarState)
             , mpDebugComponent(lpDebugComponent)
             , muWorldIndex(luWorldIndex)
-            , meCurrentGameMode(static_cast<u32>(leCurrentGameMode))
+            , meCurrentGameMode(leCurrentGameMode)
             , mpVehicleLocators(lpVehicleLocators)
         {
             maCarColour[0] = lrCarColour.red;
@@ -141,8 +142,19 @@ namespace BrnEffects
         ActiveRaceCarData*                               ActiveRaceCar() const  { return mpActiveRaceCar; }
         EffectsModule*                                   GetEffectsModule() const { return mpEffectsModule; }
         u32                                              WorldIndex() const     { return muWorldIndex; }
-        u32                                              CurrentGameMode() const{ return meCurrentGameMode; }
+        BrnGameState::GameStateModuleIO::EGameModeType   CurrentGameMode() const{ return meCurrentGameMode; }   // DWARF :204
         const BrnPhysics::Deformation::VehicleLocatorOutput* VehicleLocators() const { return mpVehicleLocators; }
+
+        // DWARF ParticleEffectHelper.h:220: SetEffectStateBlend with the debug menu's forced value over the caller's
+        // (ARTIST expands it in JumpStateMachine::SetVapourBlend, 0x82288BE4..0x82288C08). PROVISIONAL parameter names.
+        void SetDevStateBlend(const u32* lpuHandles, u32 luCount, f32 lfBlend)
+        {
+            if (mpDebugComponent->IsForceStateBlend())
+            {
+                lfBlend = mpDebugComponent->ForceStateBlendValue();
+            }
+            SetEffectStateBlend(lpuHandles, luCount, lfBlend);
+        }
 
     private:
         // ---- data members (DWARF :235..:242) -------------------------------
@@ -152,7 +164,7 @@ namespace BrnEffects
         const EffectsDebugComponent*                mpDebugComponent;    //    mpDebugComponent
         u32                                         muWorldIndex;        //    muWorldIndex
         f32                                         maCarColour[4];      //    mCarColour (RwRGBAReal, 4 floats)
-        u32                                         meCurrentGameMode;   //    meCurrentGameMode (EGameModeType)
+        BrnGameState::GameStateModuleIO::EGameModeType meCurrentGameMode;
         const BrnPhysics::Deformation::VehicleLocatorOutput* mpVehicleLocators; // mpVehicleLocators
     };
 }

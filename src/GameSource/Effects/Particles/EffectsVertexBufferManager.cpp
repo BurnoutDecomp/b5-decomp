@@ -44,24 +44,22 @@ void EffectsVertexBufferManager::Construct(rw::IResourceAllocator* lpAllocator,
         rw::Resource lResource = lpAllocator->DoAllocate(
             reinterpret_cast<const rw::ResourceDescriptor&>(lVbResDesc), 0);
 
-        renderengine::VertexBuffer* const lpBuffer =
-            renderengine::VertexBuffer::Initialize(lResource, lVbParams);
-        mapVertexBuffer[luCount] = lpBuffer;
+        mapVertexBuffer[luCount] = renderengine::VertexBuffer::Initialize(lResource, lVbParams);
         CGS_ASSERT_AT(mapVertexBuffer[luCount], "mapVertexBuffer[luCount]", CGS_ARTIST_FILE, 73);
 
         renderengine::VertexBuffer::BatchIterator lIterator;
-        lpBuffer->Lock(0, lIterator);
+        mapVertexBuffer[luCount]->Lock(0, lIterator);
         CGS_ASSERT_AT(lIterator.GetLockedBufferSize() == luVertexBufferSize,
                    "lBatchIterator.GetLockedBufferSize() == luVertexBufferSize", CGS_ARTIST_FILE, 79);
         mapVertexBufferAddress[luCount] = lIterator.GetLockedBuffer();
         CGS_ASSERT_AT(mapVertexBufferAddress[luCount], "mapVertexBufferAddress[luCount]", CGS_ARTIST_FILE, 81);
-        lpBuffer->Unlock(lIterator);
+        mapVertexBuffer[luCount]->Unlock(lIterator);
     }
 
     muVertexBufferSize = luVertexBufferSize;
     muCurrentBuffer    = 0u;
     mbLocked           = false;
-    mCurrentBuffer     = EffectsVertexBuffer();   // zero base/current/top/mxFlags
+    mCurrentBuffer.Construct(NULL, 0);
 }
 
 // EffectsVertexBufferManager::Lock  X360 0x82279B18

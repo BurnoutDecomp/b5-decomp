@@ -13,8 +13,11 @@
 #define CGS_RESOURCE_PTR_MATCH_RELATIVE_ASSERTS
 #include "../Effects/BrnEffectsDebugComponent.cpp"
 #include "../Effects/BrnEffectsUtils.cpp"
+#include "../Effects/BrnEffectsBuildUVData.cpp"  // BrnEffectsUtils.cpp (x360 tree split)
+#include "../Effects/BrnEffectsDebrisColourRandomiser.cpp"  // BrnEffectsUtils.h (x360 tree split)
 #include "../Effects/ActiveRaceCarData.cpp"
 // ARTIST's `../Effects/BrnEffectsFrame.cpp` member (UNITY_MAP.md BrnEffectsUnity member 2; one function:
+#include "../Effects/ParticleEffectHelper.cpp"  // ParticleEffectHelper.h (x360 tree split)
 // BrnEffectsFrame::Construct 0x822791E8, DWARF Effects/BrnEffectsFrame.cpp:36). `../Graphics/BrnEffectsArbitrator.cpp`
 // stood in for it here until the XEX link of x360 84792887a: the EffectsArbitrator members (ARTIST 0x823F77C8 /
 // 0x824008C0, BrnGraphicsUnity member 8) were then defined in both unity objects (10 duplicate symbols).
@@ -33,14 +36,17 @@
 #include "../Effects/Particles/LionParticleRender.cpp"
 #include "../Effects/Particles/Native/BrnNativeParticleVertex.cpp"
 #include "../Effects/Particles/LionPerfMon.cpp"
+#include "../Effects/Particles/ParticleCpuMonitors.cpp"  // ParticleModule.cpp (x360 tree split)
 #include "../Effects/Particles/ParticleModule_InternalAllocator.cpp"  // ParticleModule.cpp (x360 tree split; DWARF ParticleModule.cpp:108)
 #include "../Effects/Particles/ParticleModule.cpp"
 #include "../Effects/Particles/ParticleModule_Lifecycle.cpp"  // ParticleModule.cpp (x360 tree split)
 #include "../Effects/Particles/ParticleModule_SparkEvents.cpp"  // ParticleModule.cpp (x360 tree split)
+#include "../Effects/Particles/ParticleModule_DebrisSpawn.cpp"  // ParticleModule.cpp (x360 tree split)
 #include "../Effects/Particles/Native/BrnDebrisRenderer.cpp"
 #include "../Effects/Particles/Native/BrnDebrisArray.cpp"  // BrnDebrisRenderer.cpp (x360 tree split)
 #include "../Effects/Particles/Native/BrnIm3dTexPlusLighting.cpp"
 #include "../Effects/Particles/Native/BrnIm3dSkidsRenderer.cpp"
+#include "../Effects/Particles/Native/BrnLionBlendVertex.cpp"  // BrnLionBlendVertex.h (x360 tree split)
 #include "../Effects/Particles/Native/BrnLionBlendIm3d.cpp"
 #include "../Effects/Particles/Native/BrnLionBlendRenderer.cpp"
 #include "../Effects/Particles/Native/BrnIm3dSmokeRenderer.cpp"

@@ -90,12 +90,6 @@ void VertexBuffer::Xbox2CheckPhysicalMemoryFlags()
     }
 }
 
-// The native inline Unlock is also emitted at 82B63FF0 by VertexBufferHelper.
-void VertexBuffer::Unlock(const BatchIterator&)
-{
-    D3DVertexBuffer_Unlock(this);
-}
-
 // ARTIST 82B62F70.
 void VertexBuffer::Destruct(VertexBuffer* buffer)
 {

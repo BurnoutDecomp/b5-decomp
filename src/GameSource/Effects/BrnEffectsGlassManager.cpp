@@ -43,11 +43,12 @@ namespace BrnEffects
             lpParticleModule->StopLionEffect(lpLionEffect);
         }
 
+        mGlassEffectHandle = BrnParticle::LionEffect::KU_HANDLE_INVALID;
         mLocalTransform.SetIdentity();
-        mGlassEffectHandle    = BrnParticle::LionEffect::KU_HANDLE_INVALID;  // -1
-        mfEffectEndTime       = 0.0f;
-        mbEffectActive        = false;
-        mVehicleID    = CgsSceneManager::K_INVALID_ENTITY_ID;        // dword_82CDAFA0
+        mGlassEffectHandle = BrnParticle::LionEffect::KU_HANDLE_INVALID;
+        mVehicleID = CgsSceneManager::K_INVALID_ENTITY_ID;        // 0x82CDAFA0
+        mfEffectEndTime = 0.0f;
+        mbEffectActive = false;
     }
 
     // FireGlassEffect inlines the affine inverse and product at 0x82295E70..0x82295FC0.

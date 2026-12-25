@@ -32,14 +32,7 @@ namespace BrnGraphics
     namespace
     {
         // SetConstants' literals (all rodata, read directly):
-        const f32 KF_HALF                 = 0.5f;                     // vcfsx(splat 1, 1)
-        const f32 KF_SCALE_X              = 0.5f;                     // flt_82001DA0
-        const f32 KF_SCALE_Y              = -0.5f;                    // flt_82004C78
-        const f32 KF_ZERO                 = 0.0f;                     // flt_82001CC0
         // The 24-bit depth rebuilt from three 8-bit channels: 255/256, 255/65536, 255/16777216.
-        const f32 KF_DEPTH_BYTE_HIGH      = 0.99609380960464478f;     // flt_82011668 (0x3F7F0001)
-        const f32 KF_DEPTH_BYTE_MID       = 0.0038909914437681437f;   // flt_82011664 (0x3B7F0001)
-        const f32 KF_DEPTH_BYTE_LOW       = 1.5199185327219311e-05f;  // flt_82011660 (0x377F0001)
 
     }
 
@@ -116,18 +109,18 @@ namespace BrnGraphics
         renderengine::FloatShaderStateIterator lIterator;
         renderengine::Device::BeginShaderStates(mOffsetHandle, lIterator);
         *lIterator.m_dest = rw::math::vpu::Vector4(
-            lvDepthUvOffset.mV.v[0] + KF_HALF, lvDepthUvOffset.mV.v[1] + KF_HALF, lfFarPlane, KF_ZERO);
+            lvDepthUvOffset.mV.v[0] + 0.5f, lvDepthUvOffset.mV.v[1] + 0.5f, lfFarPlane, 0.0f /* 0x82001CC0 */);
 
         renderengine::Device::BeginShaderStates(mScaleHandle, lIterator);
-        *lIterator.m_dest = rw::math::vpu::Vector4(KF_SCALE_X, KF_SCALE_Y, lfNearMinusFar, KF_ZERO);
+        *lIterator.m_dest = rw::math::vpu::Vector4(0.5f /* 0x82001DA0 */, (-0.5f) /* 0x82004C78 */, lfNearMinusFar, 0.0f /* 0x82001CC0 */);
 
         renderengine::Device::BeginShaderStates(mDepthConversionHandle, lIterator);
         *lIterator.m_dest = rw::math::vpu::Vector4(
-            lfNearMinusFar * KF_DEPTH_BYTE_HIGH, lfNearMinusFar * KF_DEPTH_BYTE_MID,
-            lfNearMinusFar * KF_DEPTH_BYTE_LOW, lfFarPlane);
+            lfNearMinusFar * 0.99609380960464478f /* 0x82011668 */, lfNearMinusFar * 0.0038909914437681437f /* 0x82011664 */,
+            lfNearMinusFar * 1.5199185327219311e-05f /* 0x82011660 */, lfFarPlane);
 
         renderengine::Device::BeginShaderStates(mDepthFadeConstantsHandle, lIterator);
-        *lIterator.m_dest = rw::math::vpu::Vector4(lfFadeConstant, KF_ZERO, KF_ZERO, KF_ZERO);
+        *lIterator.m_dest = rw::math::vpu::Vector4(lfFadeConstant, 0.0f /* 0x82001CC0 */, 0.0f /* 0x82001CC0 */, 0.0f /* 0x82001CC0 */);
     }
 }
 

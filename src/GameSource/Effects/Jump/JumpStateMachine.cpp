@@ -70,6 +70,14 @@ static const char* EFFECT_LANDING_IN_JUNKYARD =
 static const char* EFFECT_JUMP_WHEEL_LANDING =
     "gamedb://burnout5/Burnout/Effects/Cam_DustImpactL.lef.BurnoutFXLionEffectFile?ID=614063";
 
+// The speed ramp the burst count rides, and the count it maps onto. Below the low
+// speed the ramp is negative and the whole burst is skipped. DWARF JumpStateMachine.cpp:25..:28: not
+// const, so ARTIST reads them from .data (0x82CDAE64 / 0x82CDAE68 / 0x82CDAE6C / 0x82CDAE70, 0x82293A30..0x82293AD0).
+static f32 KF_JUMP_DEBRIS_MIN_RACECAR_VELOCITY            = 17.877777099609375f;
+static f32 KF_JUMP_DEBRIS_MAX_RACECAR_VELOCITY            = 53.63333511352539f;
+static f32 KF_JUMP_DEBRIS_NUM_TO_SPAWN_AT_MIN_VELOCITY    = 20.0f;
+static f32 KF_JUMP_DEBRIS_NUM_TO_SPAWN_AT_MAX_VELOCITY    = 40.0f;
+
 namespace BrnEffects
 {
 
@@ -79,36 +87,15 @@ namespace BrnEffects
 
 namespace
 {
-    // ---- SetVapourBlend literals (inlined at the call site; no named globals) ----
-    const f32 KF_VAPOUR_MIN_SPEED = 20.0f;          // flt_820054CC (speed gate)
-    const f32 KF_VAPOUR_DIR_LOW   = 0.70700002f;    // flt_82011C14 (dir smoothstep lower threshold)
-    const f32 KF_VAPOUR_DIR_MID   = 0.85350001f;    // flt_82011C10 (dir smoothstep mid threshold)
-
     // ---- OnDetermineNextState / OnChangeState literals ----
     // The squared landing speed above which the per-wheel dust effects are started
     // (flt_82013AF8 == 196.0, i.e. |mLinearVelocity| > 14 m/s). The X360 compares the
     // vmsum3fp128 self-dot against it directly, so the compare stays in the squared domain.
-    const f32 KF_LANDING_MIN_SPEED_SQ = 196.0f;
 
     // The accumulated fade time (seconds spent falling) above which the landing debris
     // burst fires (flt_82001C98 == 1.0).
-    const f32 KF_DEBRIS_FADE_TIME = 1.0f;
 
     // The LandedWaiting dwell before the machine finishes the jump (flt_8200DD24 == 3.0).
-    const f32 KF_LANDED_WAITING_TIME = 3.0f;
-
-    // ---- FireWheelDebris literals ------------------------------------------------
-    // The speed ramp the burst count rides, and the count it maps onto. Below the low
-    // speed the ramp is negative and the whole burst is skipped. DWARF JumpStateMachine.cpp:25..:28: not
-    // const, so ARTIST reads them from .data (0x82CDAE64 / 0x82CDAE68 / 0x82CDAE6C / 0x82CDAE70, 0x82293A30..0x82293AD0).
-    f32 KF_JUMP_DEBRIS_MIN_RACECAR_VELOCITY            = 17.877777099609375f;
-    f32 KF_JUMP_DEBRIS_MAX_RACECAR_VELOCITY            = 53.63333511352539f;
-    f32 KF_JUMP_DEBRIS_NUM_TO_SPAWN_AT_MIN_VELOCITY    = 20.0f;
-    f32 KF_JUMP_DEBRIS_NUM_TO_SPAWN_AT_MAX_VELOCITY    = 40.0f;
-
-    // The debris size: draw^2 scaled onto [0.04, 0.10].
-    const f32 KF_DEBRIS_SIZE_MIN   = 0.03999999910593033f;
-    const f32 KF_DEBRIS_SIZE_RANGE = 0.06000000238418579f;
 
     // The two ejection-cone bound PAIRS, lerped between by one shared draw: INF_MIN / SUP_MIN is the
     // pair used at interpolant 0 (narrow), INF_MAX / SUP_MAX at 1 (wide). Lateral spread widens from +-3 to +-7
@@ -124,91 +111,39 @@ namespace
     // _cinit slots 0x82CD0304 / 0x82CD0308: thunks 0x82C4AAA8 / 0x82C4AAD0, splats of 0x8200DD44 / 0x82004A1C).
     VecFloat K_JUMP_DEBRIS_MIN_INHERITED_VELOCITY(0.800000011920929f);
     VecFloat K_JUMP_DEBRIS_MAX_INHERITED_VELOCITY(1.100000023841858f);
-
-    __vector4 ReciprocalSqrt2(__vector4 squared)
-    {
-        const __vector4 one = __vcfsx(__vspltisw(1), 0);
-        const __vector4 half = __vcfsx(__vspltisw(1), 1);
-        __vector4 estimate = __vrsqrtefp(squared);
-        __vector4 error = __vnmsubfp(squared, __vmulfp(estimate, estimate), one);
-        estimate = __vmaddfp(__vmulfp(estimate, half), error, estimate);
-        error = __vnmsubfp(squared, __vmulfp(estimate, estimate), one);
-        return __vmaddfp(__vmulfp(estimate, half), error, estimate);
-    }
-
-    __vector4 Splat(f32 value)
-    {
-        return __vspltw(__lvlx(&value, 0), 0);
-    }
-
-    Vector3 CrossNative(const Vector3& a, const Vector3& b)
-    {
-        const __vector4 ayzx = __vpermwi(a.mV, 0x63);
-        const __vector4 byzx = __vpermwi(b.mV, 0x63);
-        return Vector3(__vpermwi(__vnmsubfp(ayzx, b.mV, __vmulfp(a.mV, byzx)), 0x63));
-    }
-
 }
 
 // @ 0x82288A58
-void JumpStateMachine::SetVapourBlend(f32 lfFadeTime,
-                                      RaceCarParticleEffectHelper& lHelper) const
+void JumpStateMachine::SetVapourBlend(f32 lTime,
+                                      RaceCarParticleEffectHelper& lEffectHelper) const
 {
-    const BrnPhysics::Vehicle::RaceCarState* lpCar   = lHelper.RaceCarState();
-    const EffectsDebugComponent*             lpDebug = lHelper.DebugComponent();
+    f32 lVapourDelayTime;
+    f32 lVapourRampTime;
+    const EffectsDebugJumping& params = lEffectHelper.DebugComponent()->JumpParams();
+    lVapourDelayTime = params.VapourStartDelay();
+    lVapourRampTime = params.VapourRampEndTime();
 
-    f32 lfBlend = 0.0f;
+    Vector3 lvMotionDir;
+    f32 lAmount = 0.0f;
+    Vector3 lvVelocity = lEffectHelper.RaceCarState()->mLinearVelocity;
+    VecFloat lvfSpeed = NormalizeReturnMagnitude(lvVelocity, lvMotionDir);
 
-    // speed = |mLinearVelocity| (X360: vmsum3fp128 + rsqrt Newton refine -> magnitude,
-    // vsel-guarded so |v|^2 == 0 yields 0).
-    const Vector3& lvVel = lpCar->mLinearVelocity;
-    const __vector4 squared = __vmsum3fp(lvVel.mV, lvVel.mV);
-    const __vector4 inverseSpeed = ReciprocalSqrt2(squared);
-    const __vector4 zero = __vspltisw(0);
-    const __vector4 speed = __vsel(__vmulfp(squared, inverseSpeed), zero, __vcmpeqfp(squared, zero));
-    const f32 lfSpeed = speed.x;
-
-    if (lfSpeed > KF_VAPOUR_MIN_SPEED)
+    if (static_cast<f32>(lvfSpeed) > 20.0f /* 0x820054CC */ && lvVelocity.GetY() >= 0.0f)
     {
-        unsigned int risingCR;
-        __vcmpgefpR(__vspltw(lvVel.mV, 1), zero, &risingCR);
-        if ((risingCR & 0x80u) != 0)
+        Vector3 lFacingDir = lEffectHelper.RaceCarState()->mTransform.GetZ();
+        f32 lAngle = Dot(lvMotionDir, lFacingDir);
+        if (lAngle > 0.0f)
         {
-            const Vector3& lvForward = lpCar->mTransform.zAxis;
-            const f32 lfDot = __vmsum3fp(__vmulfp(lvVel.mV, inverseSpeed), lvForward.mV).x;
-
-            if (lfDot > 0.0f)
-            {
-                const f32 lfVapourDelay = lpDebug->JumpParams().VapourStartDelay();   // +0x70
-                const f32 lfVapourEnd   = lpDebug->JumpParams().VapourRampEndTime()   // +0x74
-                                        + lfVapourDelay;
-
-                // Ramp 1: alignment dot -> [0,1] over [0.707, 1.0] (mid 0.8535).
-                const rw::math::fpu::Vector3Template<f32> lvDirParams(KF_VAPOUR_DIR_LOW, KF_VAPOUR_DIR_MID, 1.0f);
-                const rw::math::fpu::Vector2Template<f32> lvDirScale(0.0f, 1.0f);
-
-                // Ramp 2: fade time -> [0,0.5] over [delay, delay+ramp] (mid midpoint).
-                const rw::math::fpu::Vector3Template<f32> lvTimeParams(lfVapourDelay,
-                    (lfVapourEnd - lfVapourDelay) * 0.5f + lfVapourDelay, lfVapourEnd);
-                const rw::math::fpu::Vector2Template<f32> lvTimeScale(0.0f, 0.5f);
-
-                const f32 lfDirBlend  = BrnEffects::Curves::SmoothStep::Evaluate(lvDirParams, lvDirScale, lfDot);
-                const f32 lfTimeBlend = BrnEffects::Curves::SmoothStep::Evaluate(lvTimeParams, lvTimeScale, lfFadeTime);
-                lfBlend = lfDirBlend * lfTimeBlend;
-            }
+            // The alignment ramps over [0.707, 1.0] (mid 0.8535), the time over [delay, ramp end] up to a half.
+            // Literals: 0x82011C14, 0x82011C10, 0x82001C98, 0x82001CC0, 0x82001DA0.
+            lAmount = Curves::SmoothStep::Evaluate(Curves::SmoothStep::Vector3(0.707f, 0.8535f, 1.0f),
+                                                   Curves::SmoothStep::Vector2(0.0f, 1.0f), lAngle);
+            lAmount = lAmount * Curves::SmoothStep::Evaluate(Curves::SmoothStep::Vector2(lVapourDelayTime, lVapourRampTime),
+                                                    Curves::SmoothStep::Vector2(0.0f, 0.5f), lTime);
         }
     }
 
-    // Debug "Force State Blend" override.
-    if (lpDebug->IsForceStateBlend())
-    {
-        lfBlend = lpDebug->ForceStateBlendValue();
-    }
-
-    // Apply to the single jump-vapour effect handle-run in the active-race-car data
-    // (the console reaches it as mpActiveRaceCar + 0x114). One u32 handle, count == 1.
-    const u32* lpuVapourHandle = &lHelper.ActiveRaceCar()->mJumpEffectHandle;
-    lHelper.SetEffectStateBlend(lpuVapourHandle, 1, lfBlend);
+    lEffectHelper.SetDevStateBlend(&lEffectHelper.ActiveRaceCar()->mJumpEffectHandle, 1, lAmount);
 }
 
 // =============================================================================
@@ -230,36 +165,31 @@ void JumpStateMachine::SetVapourBlend(f32 lfFadeTime,
 //            state, ground, wheel 2's tag), then (..., posB, normalB, ..., wheel 3's tag)
 // =============================================================================
 void JumpStateMachine::FireWheelSparks(CarState& lCarState,
-                                       RaceCarParticleEffectHelper& lHelper) const
+                                       RaceCarParticleEffectHelper& lEffectHelper) const
 {
-    const BrnPhysics::Vehicle::RaceCarState* const lpCarState = lCarState.mpCarState;
-    const BrnPhysics::Vehicle::WheelLite& lRearLeftWheel  = lpCarState->maWheels[2];
-    const BrnPhysics::Vehicle::WheelLite& lRearRightWheel = lpCarState->maWheels[3];
-    if (!lRearLeftWheel.mRoadContact.mbIsOnGround || !lRearRightWheel.mRoadContact.mbIsOnGround)
+    const BrnPhysics::Vehicle::WheelLite& lRearLeftWheel  = lCarState.mpCarState->maWheels[2];
+    const BrnPhysics::Vehicle::WheelLite& lRearRightWheel = lCarState.mpCarState->maWheels[3];
+    if (lRearLeftWheel.mRoadContact.mbIsOnGround && lRearRightWheel.mRoadContact.mbIsOnGround)
     {
-        return;
+        const ActiveRaceCarData& lRaceCarData = *lEffectHelper.ActiveRaceCar();
+        const f32 lfGroundHeight = lRaceCarData.GetGroundPositionY();
+        CgsNumeric::Random& lRandom = lEffectHelper.GetEffectsModule()->RandomNumberGenerator();
+
+        const VecFloat lSparksLerpA = lRandom.RandomVecFloat() * rw::math::vpu::GetVecFloat_Half();
+        const VecFloat lSparksLerpB = rw::math::vpu::GetVecFloat_Half() + lRandom.RandomVecFloat() * rw::math::vpu::GetVecFloat_Half();
+
+        const Vector3 lSparksSpawnPosA = Lerp(lRearLeftWheel.mRoadContact.mPosition, lRearRightWheel.mRoadContact.mPosition, lSparksLerpA);
+        const Vector3 lSparksSpawnPosB = Lerp(lRearLeftWheel.mRoadContact.mPosition, lRearRightWheel.mRoadContact.mPosition, lSparksLerpB);
+        const Vector3 lSparksSpawnNormalA = Lerp(lRearLeftWheel.mRoadContact.mNormal, lRearRightWheel.mRoadContact.mNormal, lSparksLerpA);
+        const Vector3 lSparksSpawnNormalB = Lerp(lRearLeftWheel.mRoadContact.mNormal, lRearRightWheel.mRoadContact.mNormal, lSparksLerpB);
+
+        lEffectHelper.GetEffectsModule()->FireJumpSparks(lCarState.GetDt(), lCarState.GetTime(), lSparksSpawnPosA,
+                                                         lSparksSpawnNormalA, lEffectHelper.RaceCarState(), lfGroundHeight,
+                                                         lRearLeftWheel.mRoadContact.mCollisionTag);
+        lEffectHelper.GetEffectsModule()->FireJumpSparks(lCarState.GetDt(), lCarState.GetTime(), lSparksSpawnPosB,
+                                                         lSparksSpawnNormalB, lEffectHelper.RaceCarState(), lfGroundHeight,
+                                                         lRearRightWheel.mRoadContact.mCollisionTag);
     }
-
-    const ActiveRaceCarData& lRaceCarData = *lHelper.ActiveRaceCar();
-    const f32 lfGroundHeight = lRaceCarData.GetGroundPositionY();
-    CgsNumeric::Random& lRandom = lHelper.GetEffectsModule()->RandomNumberGenerator();
-
-    const __vector4 half = __vcfsx(__vspltisw(1), 1);
-    const __vector4 lerpA = __vmulfp(lRandom.RandomVecFloat().mV, half);
-    const __vector4 lerpB = __vmaddfp(lRandom.RandomVecFloat().mV, half, half);
-    const __vector4 posSpan = __vsubfp(lRearRightWheel.mRoadContact.mPosition.mV, lRearLeftWheel.mRoadContact.mPosition.mV);
-    const __vector4 normalSpan = __vsubfp(lRearRightWheel.mRoadContact.mNormal.mV, lRearLeftWheel.mRoadContact.mNormal.mV);
-    const Vector3 lSparksSpawnPosA(__vmaddfp(lerpA, posSpan, lRearLeftWheel.mRoadContact.mPosition.mV));
-    const Vector3 lSparksSpawnPosB(__vmaddfp(posSpan, lerpB, lRearLeftWheel.mRoadContact.mPosition.mV));
-    const Vector3 lSparksSpawnNormalA(__vmaddfp(lerpA, normalSpan, lRearLeftWheel.mRoadContact.mNormal.mV));
-    const Vector3 lSparksSpawnNormalB(__vmaddfp(normalSpan, lerpB, lRearLeftWheel.mRoadContact.mNormal.mV));
-
-    lHelper.GetEffectsModule()->FireJumpSparks(lCarState.GetDt(), lCarState.GetTime(), lSparksSpawnPosA,
-                                               lSparksSpawnNormalA, lHelper.RaceCarState(), lfGroundHeight,
-                                               lRearLeftWheel.mRoadContact.mCollisionTag);
-    lHelper.GetEffectsModule()->FireJumpSparks(lCarState.GetDt(), lCarState.GetTime(), lSparksSpawnPosB,
-                                               lSparksSpawnNormalB, lHelper.RaceCarState(), lfGroundHeight,
-                                               lRearRightWheel.mRoadContact.mCollisionTag);
 }
 
 // =============================================================================
@@ -292,92 +222,51 @@ void JumpStateMachine::FireWheelSparks(CarState& lCarState,
 // startup initialiser, which was located and disassembled to read the values off.
 // =============================================================================
 void JumpStateMachine::FireWheelDebris(CarState& lCarState,
-                                       RaceCarParticleEffectHelper& lHelper) const
+                                       RaceCarParticleEffectHelper& lEffectHelper) const
 {
-    const BrnPhysics::Vehicle::RaceCarState* lpCar = lHelper.RaceCarState();
-    CgsNumeric::Random& lrRandom = lHelper.GetEffectsModule()->RandomNumberGenerator();
+    const BrnPhysics::Vehicle::WheelLite& lRearLeftWheel  = lCarState.mpCarState->maWheels[2];
+    const BrnPhysics::Vehicle::WheelLite& lRearRightWheel = lCarState.mpCarState->maWheels[3];
+    const BrnPhysics::Vehicle::RaceCarState* const lpRaceCarState = lEffectHelper.RaceCarState();
+    CgsNumeric::Random& lRandom = lEffectHelper.GetEffectsModule()->RandomNumberGenerator();
 
-    // speed = |mLinearVelocity| (the original is a reciprocal-square-root approximation with
-    // two Newton refinements, guarded so |v|^2 == 0 yields 0).
-    const Vector3& lvVelocity = lpCar->mLinearVelocity;
-    const __vector4 speedSq = __vmsum3fp(lvVelocity.mV, lvVelocity.mV);
-    const __vector4 zero = __vspltisw(0);
-    const f32 lfSpeed = __vsel(__vmulfp(speedSq, ReciprocalSqrt2(speedSq)), zero, __vcmpeqfp(speedSq, zero)).x;
-
-    const f32 lfSpeedRamp = (1.0f / (KF_JUMP_DEBRIS_MAX_RACECAR_VELOCITY - KF_JUMP_DEBRIS_MIN_RACECAR_VELOCITY))
-                          * (lfSpeed - KF_JUMP_DEBRIS_MIN_RACECAR_VELOCITY);
-    if (lfSpeedRamp < 0.0f)
-    {
+    const f32 lfRaceCarVelocity = Magnitude(lpRaceCarState->mLinearVelocity);
+    const f32 lfBlend = (1.0f / (KF_JUMP_DEBRIS_MAX_RACECAR_VELOCITY - KF_JUMP_DEBRIS_MIN_RACECAR_VELOCITY))
+                      * (lfRaceCarVelocity - KF_JUMP_DEBRIS_MIN_RACECAR_VELOCITY);
+    if (lfBlend < 0.0f)
         return;
-    }
 
-    f32 lfBurstRamp = lrRandom.RandomFloat() * lfSpeedRamp;
-    if ((lfBurstRamp - 1.0f) >= 0.0f)
+    const f32 lfLerp = rw::math::fpu::Min(lRandom.RandomFloat() * lfBlend, 1.0f);
+    const f32 lfNumToSpawn = rw::math::fpu::Lerp(KF_JUMP_DEBRIS_NUM_TO_SPAWN_AT_MIN_VELOCITY, KF_JUMP_DEBRIS_NUM_TO_SPAWN_AT_MAX_VELOCITY, lfLerp);
+    const u32 luNumToSpawn = static_cast<u32>(lfNumToSpawn);
+
+    Utils::Vector3Randomiser lPosRandomiser;
+    Utils::Vector3Randomiser lVelocityRandomiser;
+    Utils::Vector3Randomiser lInheritedVelocityRandomiser;
+
+    lPosRandomiser.Prepare(lRearLeftWheel.mRoadContact.mPosition + lpRaceCarState->mTransform.GetY() * VecFloat(lRearLeftWheel.mfRadius),
+                           lRearRightWheel.mRoadContact.mPosition + lpRaceCarState->mTransform.GetY() * VecFloat(lRearRightWheel.mfRadius));
+    const VecFloat lVelocityLerp = lRandom.RandomVecFloat();
+    lVelocityRandomiser.Prepare(Lerp(KV_DEBRIS_CONE_MIN_NARROW, KV_DEBRIS_CONE_MIN_WIDE, lVelocityLerp),
+                                Lerp(KV_DEBRIS_CONE_MAX_NARROW, KV_DEBRIS_CONE_MAX_WIDE, lVelocityLerp));
+    const Vector3 lNormal = (lRearLeftWheel.mRoadContact.mNormal + lRearRightWheel.mRoadContact.mNormal) * rw::math::vpu::GetVecFloat_Half();
+    const Vector3 lRaceCarVelocityAlongGround = lpRaceCarState->mLinearVelocity - lNormal * Dot(lpRaceCarState->mLinearVelocity, lNormal);
+    lInheritedVelocityRandomiser.Prepare(lRaceCarVelocityAlongGround * K_JUMP_DEBRIS_MIN_INHERITED_VELOCITY,
+                                         lRaceCarVelocityAlongGround * K_JUMP_DEBRIS_MAX_INHERITED_VELOCITY);
+
+    const Vector4 lColour = rw::math::vpu::GetVector4_One();
+
+    for (u32 luCount = 0; luCount < luNumToSpawn; ++luCount)
     {
-        lfBurstRamp = 1.0f;
-    }
-    const s32 liBurstCount = static_cast<s32>(
-        lfBurstRamp * (KF_JUMP_DEBRIS_NUM_TO_SPAWN_AT_MAX_VELOCITY - KF_JUMP_DEBRIS_NUM_TO_SPAWN_AT_MIN_VELOCITY) + KF_JUMP_DEBRIS_NUM_TO_SPAWN_AT_MIN_VELOCITY);
+        const Vector3 lDebrisPos = lPosRandomiser.RandomInterpolate(lRandom);
+        const Vector3 lSpawnVelocity = lVelocityRandomiser.RandomiseXYZ(lRandom);
+        const Vector3 lInheritedVelocity = lInheritedVelocityRandomiser.RandomInterpolate(lRandom);
+        const Vector3 lDebrisVelocity = lSpawnVelocity + lInheritedVelocity;
+        const Vector3 lRotationAxis = lRandom.RandomUnitVector();
+        const f32 lfSizeRandom = lRandom.RandomFloat();
+        const f32 lfSize = rw::math::fpu::Lerp(0.04f, 0.1f, lfSizeRandom * lfSizeRandom);   // 0x82009B88, range 0x82013270
 
-    // ---- the spawn segment and the surface the inherited velocity flattens against ----
-    const BrnPhysics::Vehicle::WheelLite& lrRearLeft  = lpCar->maWheels[2];
-    const BrnPhysics::Vehicle::WheelLite& lrRearRight = lpCar->maWheels[3];
-    const Vector3& lvUp = lpCar->mTransform.yAxis;
-
-    const Vector3 lvSegmentStart(__vmaddfp(lvUp.mV, Splat(lrRearLeft.mfRadius), lrRearLeft.mRoadContact.mPosition.mV));
-    const Vector3 lvSegmentEnd(__vmaddfp(lvUp.mV, Splat(lrRearRight.mfRadius), lrRearRight.mRoadContact.mPosition.mV));
-    const __vector4 half = __vcfsx(__vspltisw(1), 1);
-    const Vector3 lvMeanNormal(__vmulfp(__vaddfp(lrRearLeft.mRoadContact.mNormal.mV, lrRearRight.mRoadContact.mNormal.mV), half));
-
-    const f32 lfConeWidth = Utils::Vector3Randomiser::DrawInterpolant(lrRandom);
-    const __vector4 coneWidth = Splat(lfConeWidth);
-    const Vector3 lvConeMin(__vmaddfp(__vsubfp(KV_DEBRIS_CONE_MIN_WIDE.mV, KV_DEBRIS_CONE_MIN_NARROW.mV), coneWidth, KV_DEBRIS_CONE_MIN_NARROW.mV));
-    const Vector3 lvConeMax(__vmaddfp(__vsubfp(KV_DEBRIS_CONE_MAX_WIDE.mV, KV_DEBRIS_CONE_MAX_NARROW.mV), coneWidth, KV_DEBRIS_CONE_MAX_NARROW.mV));
-    const __vector4 alongNormal = __vmsum3fp(lvVelocity.mV, lvMeanNormal.mV);
-    const Vector3 lvTangential(__vsubfp(lvVelocity.mV, __vmulfp(lvMeanNormal.mV, alongNormal)));
-
-    Utils::Vector3Randomiser lPositionRandomiser;
-    lPositionRandomiser.Prepare(lvSegmentStart, lvSegmentEnd);
-
-    Utils::Vector3Randomiser lEjectionRandomiser;
-    lEjectionRandomiser.Prepare(lvConeMin, lvConeMax);
-
-    Utils::Vector3Randomiser lInheritRandomiser;
-    lInheritRandomiser.Prepare(Vector3(__vmulfp(lvTangential.mV, K_JUMP_DEBRIS_MIN_INHERITED_VELOCITY.mV)),
-                               Vector3(__vmulfp(lvTangential.mV, K_JUMP_DEBRIS_MAX_INHERITED_VELOCITY.mV)));
-
-    for (s32 liBurst = 0; liBurst < liBurstCount; ++liBurst)
-    {
-        const Vector3 lvPosition  = lPositionRandomiser.RandomInterpolate(lrRandom);
-        const Vector3 lvEjection  = lEjectionRandomiser.RandomiseXYZ(lrRandom);
-        const Vector3 lvInherited = lInheritRandomiser.RandomInterpolate(lrRandom);
-        const Vector3 lvDebrisVelocity(__vaddfp(lvEjection.mV, lvInherited.mV));
-
-        // Marsaglia rejection: a uniform point on the unit sphere.
-        f32 lfU;
-        f32 lfV;
-        f32 lfRadiusSq;
-        do
-        {
-            lfU = lrRandom.RandomFloat(-1.0f, 1.0f);
-            lfV = lrRandom.RandomFloat(-1.0f, 1.0f);
-            lfRadiusSq = lfV * lfV + lfU * lfU;
-        }
-        while (lfRadiusSq >= 1.0f);
-
-        const f32 lfSphereScale = sqrtf(1.0f - lfRadiusSq) * 2.0f;
-        const Vector3 lvRotationAxis(lfSphereScale * lfU, lfSphereScale * lfV, lfRadiusSq * 2.0f - 1.0f);
-
-        const f32 lfSizeDraw = lrRandom.RandomFloat();
-        const f32 lfSize = (lfSizeDraw * lfSizeDraw) * KF_DEBRIS_SIZE_RANGE + KF_DEBRIS_SIZE_MIN;
-
-        lHelper.ParticleModule().SpawnDebris(BrnParticle::Native::eDebrisArray_Dark,
-                                             lvPosition,
-                                             lvDebrisVelocity,
-                                             lvRotationAxis,
-                                             Vector4(1.0f, 1.0f, 1.0f, 1.0f),
-                                             lfSize,
-                                             lCarState.GetTime());
+        lEffectHelper.ParticleModule().SpawnDebris(BrnParticle::Native::eDebrisArray_Dark, lDebrisPos, lDebrisVelocity,
+                                                   lRotationAxis, lColour, lfSize, lCarState.GetTime());
     }
 }
 
@@ -448,7 +337,7 @@ EffectsState JumpStateMachine::OnDetermineNextState(CarState& lCarState,
             // Landing speed gate, kept in the squared domain exactly as the console
             // (vmsum3fp128 self-dot of mLinearVelocity vs 196.0): DWARF's call list names
             // rw::math::vpu::MagnitudeSquared (:102).
-            bool lbMovingFastEnough = (static_cast<f32>(MagnitudeSquared(lCarState.mpCarState->mLinearVelocity)) > KF_LANDING_MIN_SPEED_SQ);
+            bool lbMovingFastEnough = (static_cast<f32>(MagnitudeSquared(lCarState.mpCarState->mLinearVelocity)) > 196.0f);
 
             if (lbMovingFastEnough || lbIsInJunkyard)
             {
@@ -516,7 +405,7 @@ EffectsState JumpStateMachine::OnDetermineNextState(CarState& lCarState,
             }
 
             // A long fall earns a debris burst, once, then the fall clock is reset.
-            if (mFadeTime > KF_DEBRIS_FADE_TIME)
+            if (mFadeTime > 1.0f)
             {
                 FireWheelDebris(lCarState, lEffectHelper);
                 mFadeTime = 0.0f;
@@ -626,7 +515,7 @@ void JumpStateMachine::OnChangeState(EffectsState leNewState,
         }
 
         case EffectsStateLandedWaiting:          // 12
-            mTime = KF_LANDED_WAITING_TIME;      // base +0x08 (flt_8200DD24 == 3.0)
+            mTime = 3.0f;      // base +0x08 (flt_8200DD24 == 3.0)
             break;
 
         default:

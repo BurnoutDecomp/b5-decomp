@@ -51,7 +51,6 @@ namespace Native
         const u32 KU_XENOS_QUADLIST = 13u;
 
         // Dispatch's soft-particle fade distance (flt_82004740 = 0.3, loaded into f3 at 0x8228CBA8).
-        const f32 KF_ZFADE_DISTANCE = 0.30000001192092896f;
 
     }
 
@@ -167,7 +166,7 @@ namespace Native
             else
             {
                 // flt_82004740 (0x8228CBA8: `lfs f3, 0x4740(r10)`).
-                const f32 lfFadeDistance = KF_ZFADE_DISTANCE;
+                const f32 lfFadeDistance = 0.30000001192092896f;
 
                 mpRenderer->BeginRendering(BrnGraphics::Im3dSmokeRenderer::KI8_PROGRAM_ZFADE);
                 mpRenderer->SetState(lpZFadeRenderTarget->GetRenderTarget()->GetDepthStencilTextureState(), 1);

@@ -38,13 +38,9 @@ namespace Native
     namespace
     {
         // flt_82010C1C == 0x3B808081 -- the 1/255 Initialize scales each RwRGBA byte by.
-        const f32 KF_COLOUR_BYTE_TO_UNIT = 0.0039215689f;
         // flt_82010C20 == 0x437F0000 -- the 255.0 UpdateParams scales each colour lane by.
-        const f32 KF_COLOUR_UNIT_TO_BYTE = 255.0f;
         // flt_8200D970 == 0x40C90FDB -- SpawnParticle's revolutions/s -> radians/s factor.
-        const f32 KF_TWO_PI = 6.2831855f;
         // flt_82001CC0 == 0.0f -- the zero lanes of the acceleration and the scale/alpha quads.
-        const f32 KF_ZERO = 0.0f;
         // The bank ring is sized in whole blocks of 16 (`addi r9, r11, 0xF ; clrrwi r9, r9, 4`).
         const u32 KU_BANK_GRANULE = 16u;
         // The heap alignment CB4ParticleBank::Construct asks for (`li r5, 0x10`).
@@ -55,10 +51,10 @@ namespace Native
         rw::math::vpu::Vector4 ConvertColour(const u8 laColour[4])
         {
             rw::math::vpu::Vector4 lResult;
-            lResult.mV.v[0] = static_cast<f32>(laColour[0]) * KF_COLOUR_BYTE_TO_UNIT;
-            lResult.mV.v[1] = static_cast<f32>(laColour[1]) * KF_COLOUR_BYTE_TO_UNIT;
-            lResult.mV.v[2] = static_cast<f32>(laColour[2]) * KF_COLOUR_BYTE_TO_UNIT;
-            lResult.mV.v[3] = static_cast<f32>(laColour[3]) * KF_COLOUR_BYTE_TO_UNIT;
+            lResult.mV.v[0] = static_cast<f32>(laColour[0]) * 0.0039215689f;
+            lResult.mV.v[1] = static_cast<f32>(laColour[1]) * 0.0039215689f;
+            lResult.mV.v[2] = static_cast<f32>(laColour[2]) * 0.0039215689f;
+            lResult.mV.v[3] = static_cast<f32>(laColour[3]) * 0.0039215689f;
             return lResult;
         }
 
@@ -68,10 +64,10 @@ namespace Native
         // modulo 256 rather than saturating; that is the console's store and it is kept.
         void ConvertColour(const rw::math::vpu::Vector4& lrColour, u8 laColour[4])
         {
-            laColour[0] = static_cast<u8>(lrColour.mV.v[0] * KF_COLOUR_UNIT_TO_BYTE);
-            laColour[1] = static_cast<u8>(lrColour.mV.v[1] * KF_COLOUR_UNIT_TO_BYTE);
-            laColour[2] = static_cast<u8>(lrColour.mV.v[2] * KF_COLOUR_UNIT_TO_BYTE);
-            laColour[3] = static_cast<u8>(lrColour.mV.v[3] * KF_COLOUR_UNIT_TO_BYTE);
+            laColour[0] = static_cast<u8>(lrColour.mV.v[0] * 255.0f);
+            laColour[1] = static_cast<u8>(lrColour.mV.v[1] * 255.0f);
+            laColour[2] = static_cast<u8>(lrColour.mV.v[2] * 255.0f);
+            laColour[3] = static_cast<u8>(lrColour.mV.v[3] * 255.0f);
         }
 
         // dword_82FACBA0 / dword_82FACBA4 -- the handle AcquireTexture publishes for an array
@@ -210,7 +206,7 @@ namespace Native
         mParticleData.mEndColour   = ConvertColour(lpParams->mEndColour);     // +0x50
 
         // ARTIST 0x8227AF84-0x8227AF98 constructs and stores a Vector3 with a zero padding lane.
-        mParticleData.mAcceleration = rw::math::vpu::Vector3(KF_ZERO, lpParams->mrGravity, KF_ZERO);
+        mParticleData.mAcceleration = rw::math::vpu::Vector3(0.0f, lpParams->mrGravity, 0.0f);
 
         mParticleData.mrLifeTime  = lpParams->mrLifeTime;    // +0x70 <- +0x08
         mParticleData.mrMidTime   = lpParams->mrMidTime;     // +0x74 <- +0x0C
@@ -290,11 +286,11 @@ namespace Native
         lpParticle->mPositionTime.SetPlus(lrSpawnTime);
 
         lpParticle->mVelocityRotation.SetVector3(lSpawnVelocity);
-        lpParticle->mVelocityRotation.SetPlus(lrRotationalVelocity * KF_TWO_PI);
+        lpParticle->mVelocityRotation.SetPlus(lrRotationalVelocity * 6.2831855f);
 
         // DecFIGS BrnSimpleParticleRenderer.cpp:1069 calls Vector4::Set.
         // ARTIST builds the four lanes at 0x8227B08C-0x8227B0B8 and stores them at 0x8227B114.
-        lpParticle->mScaleAlpha.Set(KF_ZERO, KF_ZERO, lrSizeScale, lrAlpha);
+        lpParticle->mScaleAlpha.Set(0.0f, 0.0f, lrSizeScale, lrAlpha);
 
         // DecFIGS names Max<float>, which supplies the fsel at ARTIST 0x8227B128.
         lpBank->mrLastSpawnTime = rw::math::vpu::Max<float>(lpBank->mrLastSpawnTime, lrSpawnTime);

@@ -62,7 +62,6 @@ namespace
 
     // The lateral road speed -> layer-2 skid-factor scale (rodata flt_82008714 == 0.025;
     // Hex-Rays: `-(fabs(mfRoadLatSpeed) * 0.025)`). |latSpeed| * this, clamped to [0,1].
-    const f32 KF_LATERAL_SKID_SPEED_SCALE = 0.025f;
 
     // The reverse-thrust ramp: below KF_WHEEL_REVERSE_THRUST_CUTOFF_SPEED the wheel
     // gets a backward velocity that fades to zero at the cutoff. The scale is exactly
@@ -194,7 +193,7 @@ void WheelStateMachine::Update(CarState& lCarState,
     // its lateral (sideways-scrub) road speed mapped through a scale + clamp.
     const f32 lfLongitudalSkidFactor = lWheel.mfSkidFactor;
     const f32 lfLatitudalSkidFactor =
-        rw::math::fpu::Clamp(rw::math::fpu::Abs(lWheel.mfRoadLatSpeed) * KF_LATERAL_SKID_SPEED_SCALE,
+        rw::math::fpu::Clamp(rw::math::fpu::Abs(lWheel.mfRoadLatSpeed) * 0.025f,
                              0.0f, 1.0f);
 
     // The wheel's road speed = max(|velocity|, tyre-surface speed). The distance the

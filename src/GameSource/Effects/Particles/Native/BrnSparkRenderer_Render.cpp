@@ -106,10 +106,8 @@ namespace
     // flt_82101590 -- the console's colour scale. 255.9, NOT 255: the fctidz truncation that
     // follows it rounds 1.0 down to 255 with a plain 255 multiplier, which is the standard
     // "just under 256" float->byte convention.
-    const f32 KF_COLOUR_SCALE = 255.89999389648438f;
 
     // unk_8210145C -- FLT_EPSILON, the degenerate-tangent guard in the normalise step.
-    const f32 KF_TANGENT_EPSILON = 1.1920928955078125e-07f;
 
     // The console's four-lane float->byte pack: fctidz per lane, then
     //   (alpha << 24) | (blue << 16) | (green << 8) | red
@@ -298,9 +296,9 @@ void SparkArray::RenderBank(NativeParticleVertex::VertexIterator& lrIterator,
     // ---- 2. the four packed colours ---------------------------------------------------------
     // colour * (wl*255.9, wl*255.9, wl*255.9, 255.9), clamped to (255.9, 255.9, 255.9, 255.9)
     // -- the alpha lane is NOT scaled by the white level, only the three colour lanes are.
-    const f32     lfWhiteScale = lfWhiteLevel * KF_COLOUR_SCALE;
-    const Vector4 lColourScale( lfWhiteScale, lfWhiteScale, lfWhiteScale, KF_COLOUR_SCALE );
-    const Vector4 lColourCeil(KF_COLOUR_SCALE, KF_COLOUR_SCALE, KF_COLOUR_SCALE, KF_COLOUR_SCALE);
+    const f32     lfWhiteScale = lfWhiteLevel * 255.89999389648438f;
+    const Vector4 lColourScale( lfWhiteScale, lfWhiteScale, lfWhiteScale, 255.89999389648438f );
+    const Vector4 lColourCeil(255.89999389648438f, 255.89999389648438f, 255.89999389648438f, 255.89999389648438f);
 
     f32 lafLifetimes[4];
     u32 lauPackedColours[4];
@@ -513,9 +511,9 @@ void SparkArray::RenderBank(NativeParticleVertex::VertexIterator& lrIterator,
                                    0.0f);
                 const f32 lfLenSquared = lCross.GetX().GetFloat() * lCross.GetX().GetFloat() + lCross.GetY().GetFloat() * lCross.GetY().GetFloat()
                                        + lCross.GetZ().GetFloat() * lCross.GetZ().GetFloat();
-                if (std::fabs(lCross.GetX().GetFloat()) > KF_TANGENT_EPSILON
-                    || std::fabs(lCross.GetY().GetFloat()) > KF_TANGENT_EPSILON
-                    || std::fabs(lCross.GetZ().GetFloat()) > KF_TANGENT_EPSILON)
+                if (std::fabs(lCross.GetX().GetFloat()) > 1.1920928955078125e-07f
+                    || std::fabs(lCross.GetY().GetFloat()) > 1.1920928955078125e-07f
+                    || std::fabs(lCross.GetZ().GetFloat()) > 1.1920928955078125e-07f)
                 {
                     if (lfLenSquared > 0.0f)
                         laPoints[luFrame].mTangent = VecScale(lCross, 1.0f / std::sqrt(lfLenSquared));

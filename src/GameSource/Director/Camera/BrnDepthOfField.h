@@ -77,6 +77,7 @@ public:
     f32  GetPerfectFocusEndDistanceMeters() const   { return mfPerfectFocusEndDistanceMeters; }     // +0x08
     f32  GetFocusEndDistanceMeters() const          { return mfFocusEndDistanceMeters; }            // +0x0C
     f32  GetBlurriness() const                      { return mfBlurriness; }                        // +0x10
+    bool IsActive() const                           { return mfBlurriness > 0.0f; }                 // DWARF :110, ARTIST 0x8227FF44..0x8227FF5C
 
     // DWARF :88, header-inline. INLINED on the X360 at every site (BrnLooker's Zoom path,
     // ArbStateCrashNav, the takedown players: `stfs f0, 0x134(camera)`); ARTIST holds no

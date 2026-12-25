@@ -481,10 +481,6 @@ void SparkArray::SpawnSpark(rw::math::vpu::Vector3::InParam lPosition,
     if (lpSpark == 0)
         return;
 
-    const f32 KF_HALF = 0.5f;   // flt_82001DA0
-    const f32 KF_TWO  = 2.0f;   // flt_82001D9C
-    const f32 KF_FOUR = 4.0f;   // flt_82004EF4
-    const f32 KF_ONE  = 1.0f;   // flt_82001C98
 
     const f32 lfInitialScale  = mfDragInitialVelocityScale;   // +0x80
     const f32 lfTerminalScale = mfDragTerminalVelocityScale;  // +0x84
@@ -497,21 +493,21 @@ void SparkArray::SpawnSpark(rw::math::vpu::Vector3::InParam lPosition,
     rw::math::vpu::Vector4 lPositionOut(lPosition, lPosition.GetY().GetFloat());
     rw::math::vpu::Vector4 lVelocityOut(lVelocity, lVelocity.GetY().GetFloat());
 
-    const f32 lfHalfGravity = lfGravity * KF_HALF;
+    const f32 lfHalfGravity = lfGravity * 0.5f /* 0x82001DA0 */;
 
-    const f32 lfRampA = ((lfScaleDelta * lfVelocityY) / (lfDragDuration * KF_TWO)) + lfHalfGravity;
+    const f32 lfRampA = ((lfScaleDelta * lfVelocityY) / (lfDragDuration * 2.0f /* 0x82001D9C */)) + lfHalfGravity;
     const f32 lfRampB = lfVelocityY * lfInitialScale;
     const f32 lfTermB = lfVelocityY * lfTerminalScale;
-    const f32 lfTermC = lfHeightAbovePlane - ((lfScaleDelta * lfVelocityY * lfDragDuration) * KF_HALF);
+    const f32 lfTermC = lfHeightAbovePlane - ((lfScaleDelta * lfVelocityY * lfDragDuration) * 0.5f /* 0x82001DA0 */);
 
-    const f32 lfRampDiscriminant = (lfRampB * lfRampB) - (KF_FOUR * (lfRampA * lfHeightAbovePlane));
-    const f32 lfTermDiscriminant = (lfTermB * lfTermB) - (KF_FOUR * (lfTermC * lfHalfGravity));
+    const f32 lfRampDiscriminant = (lfRampB * lfRampB) - (4.0f /* 0x82004EF4 */ * (lfRampA * lfHeightAbovePlane));
+    const f32 lfTermDiscriminant = (lfTermB * lfTermB) - (4.0f /* 0x82004EF4 */ * (lfTermC * lfHalfGravity));
 
     bool lbSolved = false;
 
     if (lfRampDiscriminant >= 0.0f)
     {
-        const f32 lfRampTime = (-lfRampB - std::sqrt(lfRampDiscriminant)) / (lfRampA * KF_TWO);
+        const f32 lfRampTime = (-lfRampB - std::sqrt(lfRampDiscriminant)) / (lfRampA * 2.0f /* 0x82001D9C */);
         if (!(lfRampTime > lfDragDuration))
         {
             // ---- phase 1: the bounce happens inside the drag ramp -------------------------
@@ -519,33 +515,33 @@ void SparkArray::SpawnSpark(rw::math::vpu::Vector3::InParam lPosition,
             const f32 lfScaleAtTime = (lfScaleDelta * lfRampTime) + (lfDragDuration * lfInitialScale);
 
             lVelocityOut.SetW((lfVelocityY * lfNegBounce)
-                           + ((((lfNegBounce - KF_ONE) * lfRampTime) * lfDragDuration * lfGravity)
+                           + ((((lfNegBounce - 1.0f /* 0x82001C98 */) * lfRampTime) * lfDragDuration * lfGravity)
                               / lfScaleAtTime));
 
             const f32 lfVelocityDelta = lfVelocityY - lVelocityOut.GetW().GetFloat();
             lPositionOut.SetW(lPosition.GetY().GetFloat()
                            + ((lfVelocityDelta * lfRampTime) * lfInitialScale)
                            + ((((lfVelocityDelta * lfScaleDelta) * lfRampTime) * lfRampTime)
-                              / (lfDragDuration * KF_TWO)));
+                              / (lfDragDuration * 2.0f /* 0x82001D9C */)));
             lbSolved = true;
         }
     }
 
     if (!lbSolved && lfTermDiscriminant >= 0.0f)
     {
-        const f32 lfTermTime = (-lfTermB - std::sqrt(lfTermDiscriminant)) / (lfHalfGravity * KF_TWO);
+        const f32 lfTermTime = (-lfTermB - std::sqrt(lfTermDiscriminant)) / (lfHalfGravity * 2.0f /* 0x82001D9C */);
         if (!(lfTermTime < lfDragDuration))
         {
             // ---- phase 2: the bounce happens after the drag ramp --------------------------
             const f32 lfNegBounce = -mfBounceStrength;
-            const f32 lfRampArea  = ((lfScaleDelta * lfDragDuration) * KF_HALF)
+            const f32 lfRampArea  = ((lfScaleDelta * lfDragDuration) * 0.5f /* 0x82001DA0 */)
                                   - (lfTermTime * lfTerminalScale);
 
             // fdivs f13, f13, f9 -- f9 is mfDragTerminalVelocityScale (loaded at 0x822956B4 and
             // untouched on this path), i.e. the velocity scale at t. Phase 1 spells the same
             // quantity as (scaleDelta*t + duration*init) / duration, so both arms are
             // (-bounce - 1) * t * gravity / scale(t).
-            lVelocityOut.SetW(((((lfNegBounce - KF_ONE) / lfTerminalScale) * lfTermTime) * lfGravity)
+            lVelocityOut.SetW(((((lfNegBounce - 1.0f /* 0x82001C98 */) / lfTerminalScale) * lfTermTime) * lfGravity)
                            + (lfVelocityY * lfNegBounce));
 
             lPositionOut.SetW(lPosition.GetY().GetFloat() + (lfRampArea * (lVelocityOut.GetW().GetFloat() - lfVelocityY)));

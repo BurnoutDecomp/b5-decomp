@@ -99,7 +99,8 @@ public:
         iterator.Initialize(data, size, this, flags);
         return true;
     }
-    void Unlock(const BatchIterator&);
+    // Expanded at every caller (EffectsVertexBufferManager::Construct 0x8228090C calls D3DVertexBuffer_Unlock itself).
+    void Unlock(const BatchIterator&) { D3DVertexBuffer_Unlock(this); }
     u32 GetType() const { return m_type; }
     u32 GetBufferSize() const { return m_bufferSize; }
     void Xbox2CheckPhysicalMemoryFlags();

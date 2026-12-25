@@ -37,6 +37,7 @@
 #include "GameSource/AttribSys/Generated/classes/b4blurasset.h"
 #include "GameSource/Graphics/BrnShaderConstantsFrame.h"                           // gBrnWorldShaderConstantsFrameBringUp -- the live world white level
 #include "GameSource/Game/BrnDispatchThreadInputBuffer.h"                          // BrnGame::DispatchThreadInputBuffer
+#include "GameShared/GameClasses/Numeric/CgsTrig.h"                                // TrigFunctions::SinCos
 #include "GameShared/GameClasses/Core/CgsAssert.h"                                 // CGS_ASSERT
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"                        // ARTIST assert lines
 #include "GameShared/GameClasses/Development/CgsStrStream.h"
@@ -139,10 +140,8 @@ namespace
     f32            sfLastUpdateTime = 0.0f;      // flt_82FAD28C (the last non-stalled update time)
 
     // flt_82001CC0 -- the 0.0f the timer branch loads when the sim timer is not running.
-    const f32 KF_ZERO_TIME_STEP = 0.0f;
     // PrepareResources @0x8229D8A8: the five default tint weights (flt_8200DD40 == 0.2f) and
     // the default blend count (`li r9, 5`).
-    const f32 KF_DEFAULT_TINT_FACTOR = 0.2f;
     const int KI_DEFAULT_TINT_BLEND_NUMBER = 5;
 
     // HandleConvoySlipStream @0x822926F8 loads off_82CDAE44 -> 0x8200D8C8.
@@ -189,8 +188,6 @@ namespace
     const f32 kfDetachedPartStressSparkStartThreshold = 0.004999999888241291f;
     // flt_82004A20 / flt_82001DA0 -- the two |mVelocity| gates the detached-part drain uses to
     // pick its arm: above 10 m/s a spark contact, above 0.5 m/s (and part type 91) a dust burst.
-    const f32 KF_DETACHED_SPARK_MIN_SPEED   = 10.0f;
-    const f32 KF_DETACHED_DUST_MIN_SPEED    = 0.5f;
     // ⭐ THE TWO EBodyParts IDS ProcessHingedPartContacts SPARKS ON ARE THE TWO EXHAUSTS
     // (`cmpwi r11, 0x54` / `0x55`). That is not this wave's inference: BrnDeformableObject_
     // Detach.cpp:188 already names 84/85 KI_BODY_PART_STRUCTURAL_A/B == "exhaust A/B", pinned
@@ -207,18 +204,12 @@ namespace
     // ---- the detached-part DUST arm (ProcessCarDetatchedPartContacts 0x82293150..0x8229333C) ----
     // flt_820054CC -- particles per second of scraping: the part's accumulator gains mDt * 20.0
     // each frame (`fmadds f0, f0, f26, f13`, f26 loaded at 0x8229304C).
-    const f32 KF_DETACHED_DUST_PER_SECOND   = 20.0f;
     // flt_8200DD28 / flt_8200DD24 -- every velocity lane's jitter is Random() * 6.0 - 3.0
     // (`fmsubs f13, f13, f30, f29`: f30 at 0x82293000, f29 at 0x82293008), uniform in [-3, 3).
-    const f32 KF_DETACHED_DUST_JITTER_SPAN  = 6.0f;
-    const f32 KF_DETACHED_DUST_JITTER_HALF  = 3.0f;
     // flt_82001DA0 / flt_8200DD40 -- the size scale is Random() * 0.5 + 0.2
     // (`fmadds f1, f0, f28, f27`: f28 at 0x82293054 -- the same cell as the 0.5 m/s speed gate --
     // f27 at 0x82293010).
-    const f32 KF_DETACHED_DUST_SIZE_RANGE   = 0.5f;
-    const f32 KF_DETACHED_DUST_SIZE_MIN     = 0.2f;
     // flt_82001C98 -- the alpha every dust particle is spawned with (`fmr f3, f31`, f31 at 0x82293028).
-    const f32 KF_DETACHED_DUST_ALPHA        = 1.0f;
 
 
     // ---- ProcessRaceCarContacts @0x82297C08 and its callees (FX-CRASHVFX 2026-09-24) ----------
@@ -227,54 +218,27 @@ namespace
     // 0x82181500 / 0x82181510 -- the identity rows (1,0,0,0) / (0,1,0,0) the world-grinding
     // shower crosses the contact normal with (rw::math::vpu::detail::gIVector's first two rows).
     // flt_8201371C -- the grinding-spark rate wobble's angular frequency: cos(time * 0.8 pi).
-    const f32 KF_GRINDING_WOBBLE_FREQUENCY = 2.51327419f;
     // flt_8200DD4C / flt_820054CC -- the wobble's amplitude and centre: rate factor cos*5 + 20.
-    const f32 KF_GRINDING_WOBBLE_AMPLITUDE = 5.0f;
-    const f32 KF_GRINDING_WOBBLE_CENTRE    = 20.0f;
     // flt_82013720 -- 4.4694443 m/s (10 mph): the slowest car that grinds sparks (world and
     // vehicle), and the zero of the crash shower's size ramp.
-    const f32 KF_GRINDING_MIN_SPEED = 4.46944427f;
     // flt_82013278 -- 6.7041669 m/s (15 mph): the crash shower's tangential-speed floor.
-    const f32 KF_CRASH_SHOWER_MIN_TANGENTIAL_SPEED = 6.70416689f;
     // flt_820138A4 -- the crash shower's size slope: (|vt| - 4.4694443) * 0.0559353642.
-    const f32 KF_CRASH_SHOWER_SIZE_SLOPE = 0.0559353642f;
     // flt_820138A0 / flt_82005574 -- the next crash shower comes Random() * 0.13000001 + 0.02 s later.
-    const f32 KF_CRASH_SHOWER_INTERVAL_RANGE = 0.13000001f;
-    const f32 KF_CRASH_SHOWER_INTERVAL_MIN   = 0.0199999996f;
     // flt_82006530 / flt_8201387C -- the crash shower's spark count: size * 150 + 100.5 (fctidz).
-    const f32 KF_CRASH_SHOWER_COUNT_RANGE = 150.0f;
-    const f32 KF_CRASH_SHOWER_COUNT_BASE  = 100.5f;
     // flt_82002138 -- a surface's grinding scale (visualfxsurface +0x50) must be above 0.01, and a
     // debris burst's speed-ramped scale too.
-    const f32 KF_MIN_EFFECT_SCALE = 0.00999999978f;
     const u32 KU_VFX_GRINDING_SCALE = 0x50;   // f32 (`lfs f27, 0x50(r11)`)
     // flt_8200DD4C -- a crashing car sheds impact dust above 5 m/s ...
-    const f32 KF_CRASH_DUST_MIN_SPEED = 5.0f;
     // ... flt_82005548 -- at 2.5 particles per metre it travels while the contact lasts.
-    const f32 KF_CRASH_DUST_PER_METRE = 2.5f;
     // The dust's two randomisers, built on the stack at 0x82298954..0x822989B8: position in the
     // box [point - (1, 0, 1), point + (1, 1, 1)], velocity lanes in [(-6, 1, -6), (6, 4, 6)] with a
     // w lane in [0.05, 0.15] -- the share of the car's own velocity each particle inherits.
     // (f31 1.0, f29 0.0, f20 -6.0 = flt_820138A8, f21 6.0 = flt_8200DD28, f19 4.0 = flt_82004EF4,
     //  0.05 = flt_820047C8, 0.15 = flt_82004E58.)
-    const f32 KF_CRASH_DUST_BOX_BELOW_X   = 1.0f;
-    const f32 KF_CRASH_DUST_BOX_BELOW_Y   = 0.0f;
-    const f32 KF_CRASH_DUST_BOX_BELOW_Z   = 1.0f;
-    const f32 KF_CRASH_DUST_BOX_ABOVE     = 1.0f;
-    const f32 KF_CRASH_DUST_VELOCITY_MIN_XZ = -6.0f;
-    const f32 KF_CRASH_DUST_VELOCITY_MIN_Y  = 1.0f;
-    const f32 KF_CRASH_DUST_VELOCITY_MAX_XZ = 6.0f;
-    const f32 KF_CRASH_DUST_VELOCITY_MAX_Y  = 4.0f;
-    const f32 KF_CRASH_DUST_INHERIT_MIN   = 0.0500000007f;
-    const f32 KF_CRASH_DUST_INHERIT_MAX   = 0.150000006f;
     // flt_820138AC / flt_8200DD44 -- dust size Random() * 0.400000036 + 0.8 (the 0.4 is the image's
     // own 0x3ECCCCCE, i.e. 1.2f - 0.8f folded in single precision, NOT 0.4f).
-    const f32 KF_CRASH_DUST_SIZE_RANGE = 0.400000036f;
-    const f32 KF_CRASH_DUST_SIZE_MIN   = 0.800000012f;
     // flt_82001C98 -- the dust's alpha (`fmr f3, f31`).
-    const f32 KF_CRASH_DUST_ALPHA = 1.0f;
     // flt_82001DA0 -- a random draw below 0.5 hands a takedown's debris to the lower-index car.
-    const f32 KF_TAKEDOWN_DEBRIS_COIN = 0.5f;
 
     // The debrisparams layout words ProcessRaceCarContacts and HandleShowtimeTrafficBounce still read by offset; the attribute names
     // are in debrisparams.h.
@@ -626,7 +590,7 @@ bool EffectsModule::PrepareResources(EffectsIO::OutputBuffer* lpOutputBuffer)
             msPostFx.SetTintBlendNumber(KI_DEFAULT_TINT_BLEND_NUMBER);
             for (int li = 0; li < KI_DEFAULT_TINT_BLEND_NUMBER; ++li)
             {
-                msPostFx.SetTintBlendFactor(li, KF_DEFAULT_TINT_FACTOR);
+                msPostFx.SetTintBlendFactor(li, 0.2f);
                 msPostFx.SetColourCube(li, lpDefaultCube);
             }
             mReceiverQueue.Clear();
@@ -892,29 +856,13 @@ void EffectsModule::PostWorldPreparePrepare()
     // Attrib::Collection* where the console passes an Attrib::RefSpec -- see visualfxsurface.h.
     //
     {
-        // Surface element 1's leading 4-vector must carry a magnitude: |lane| > epsilon in
-        // at least one lane (vandc sign-clear, vcmpgtfp against unk_8200D990, CR6 "all
-        // false" fires the assert).
-        //
-        // ⭐ SPELLING FOLLOWS THE CONSOLE, which distinguishes the two generated surface
-        // constructors: here it resolves the ref itself and calls the Collection* form
-        //     Collection = Attrib::RefSpec::GetCollection(AttributePointer);
-        //     Attrib::Gen::surface::surface(v47, Collection, 0);      // @0x8227FAB0
-        // whereas HandleWheels @0x82296C80 / WheelStateMachine::Update @0x82293EB8 call the
-        // RefSpec form (sub_8227FB58) directly. The two land in the same place; keeping the
-        // spellings distinct keeps each site mapped 1:1 onto the symbol it really calls.
-        void* lpSurfaceRef = mSurfaceList.Surfaces(1);
+        // The class reference of surface 1 must have a layout behind it: its first vector is never zero.
+        const void* lpSurfaceRef = mSurfaceList.Surfaces(1);
         if (!lpSurfaceRef)
             lpSurfaceRef = Attrib::DefaultDataArea(KU_SURFACE_REFSPEC_SIZE);
-        Attrib::Collection* lpSurfaceCollectionForRef = const_cast<Attrib::Collection*>(
-            static_cast<Attrib::RefSpec*>(lpSurfaceRef)->GetCollection());
-        Attrib::Gen::surface lSurface(lpSurfaceCollectionForRef, 0);
-        const f32* lpfLeading = reinterpret_cast<const f32*>(lSurface.GetAttributeData());
-        const f32 KF_EPSILON = 1.1920929e-07f;   // unk_8200D990 (FLT_EPSILON splat)
-        const bool lbAnyLane = std::fabs(lpfLeading[0]) > KF_EPSILON || std::fabs(lpfLeading[1]) > KF_EPSILON
-                            || std::fabs(lpfLeading[2]) > KF_EPSILON || std::fabs(lpfLeading[3]) > KF_EPSILON;
-        CGS_ASSERT_AT(lbAnyLane, "Surface list appears to be corrupt", CGS_ARTIST_UNITY_EFFECTSMODULE_CPP_FILE, 573);   // EffectsModule.cpp:573
-        (void)lbAnyLane;
+        Attrib::Gen::surface lSampleSurface(const_cast<Attrib::Collection*>(static_cast<const Attrib::RefSpec*>(lpSurfaceRef)->GetCollection()));
+        Vector4 lSampleColour = *static_cast<const Vector4*>(lSampleSurface.GetAttributeData());
+        CGS_ASSERT_STREAM_AT(!rw::math::vpu::IsZero(lSampleColour), "Surface list appears to be corrupt", CGS_ARTIST_UNITY_EFFECTSMODULE_CPP_FILE, 573);
     }
 
     // [skid-bind] ONE LINE PER SURFACE on the FIRST pass only, printing BOTH SIDES of every
@@ -931,9 +879,7 @@ void EffectsModule::PostWorldPreparePrepare()
         void* lpSurfaceRef = mSurfaceList.Surfaces(luSurface);
         if (!lpSurfaceRef)
             lpSurfaceRef = Attrib::DefaultDataArea(KU_SURFACE_REFSPEC_SIZE);
-        Attrib::Collection* lpElementCollection = const_cast<Attrib::Collection*>(
-            static_cast<Attrib::RefSpec*>(lpSurfaceRef)->GetCollection());
-        Attrib::Gen::surface lSurface(lpElementCollection, 0);
+        Attrib::Gen::surface lSurface(const_cast<Attrib::Collection*>(static_cast<Attrib::RefSpec*>(lpSurfaceRef)->GetCollection()));
         // The visualfxsurface REF embedded in the surface layout at +0x10 (console:
         // `visualfxsurface(v49, v52 + 16, 0)` with v52 == the surface instance's
         // mpAttributeData, into the ctor whose Instance overload is sub_8280A248).
@@ -1159,7 +1105,7 @@ void EffectsModule::Update(CgsModule::IOBufferStack* /*lpInputBufferStack*/,
     const f32 lfTimeStepMultiplier = lpSimTimer->GetTimeStepMultiplier();
     const f32 lfDt = lpSimTimer->IsRunning()
                    ? (lpSimTimer->GetBaseTimeStep() * lfTimeStepMultiplier)
-                   : KF_ZERO_TIME_STEP;
+                   : 0.0f;
     const CgsSystem::Time lTime = lpSimTimer->GetTime();
     const f32 lfTime = static_cast<f32>(lTime.GetSeconds()) + lTime.GetFraction();
 
@@ -1764,90 +1710,95 @@ void EffectsModule::DispatchThreadUpdate(const BrnGame::DispatchThreadInputBuffe
 // input read lock. This is the original base-effects producer; the renderer
 // lends its external effects frame through BridgeRendererToEffects.
 // =============================================================================
-void EffectsModule::GenerateRenderRequests(const EffectsIO::DispatchInputBuffer* lpDispatchInputBuffer)
+void EffectsModule::GenerateRenderRequests(const EffectsIO::DispatchInputBuffer* lpInput)
 {
-    BrnEffectsFrame* const lpFrame = lpDispatchInputBuffer->GetBaseEffectsFrame();
-    const BrnDirector::Camera::Camera& lrCamera = *lpDispatchInputBuffer->GetCameraInput();
-    const BrnDirector::Camera::CameraEffects& lrCameraFx = lrCamera.GetEffects();
-    const BrnDirector::Camera::MotionBlurData& lrCameraBlur = lrCameraFx.mMotionBlurData;
-    const BrnDirector::Camera::DepthOfField& lrCameraDof = lrCamera.GetDepthOfField();
-    const EffectsDebugComponent& lDebug = mDebugComponent;
+    BrnEffectsFrame* lpEffectsFrame = lpInput->GetBaseEffectsFrame();
+    const BrnDirector::Camera::Camera* lpCamera = lpInput->GetCameraInput();
 
-    const bool lbUseBlur = lrCameraBlur.IsActive()
-        || (lDebug.mbMotionBlurEnableUserSettings && lDebug.mbMotionBlur);
-    const bool lbUseDof = lrCameraDof.GetBlurriness() > 0.0f && lDebug.mbDepthOfField;
-    lpFrame->SetUseBloom(lDebug.mbBloom);
-    lpFrame->SetUseVignette(lDebug.mbVignette);
-    lpFrame->SetUseDepthOfField(lbUseDof);
-    lpFrame->SetUseBlur(lbUseBlur);
-    lpFrame->SetUseTint(lDebug.mbTint);
-    lpFrame->SetUseTint2d(lDebug.mbTint2d);
+    bool lbCameraWantsBlur = lpCamera->GetEffects().mMotionBlurData.IsActive();
+    bool lUseDepthOfField = lpCamera->GetDepthOfField().IsActive();
+    // Joined without a branch (0x8227FFB8 `or`).
+    lbCameraWantsBlur |= mDebugComponent.mbMotionBlurEnableUserSettings && mDebugComponent.mbMotionBlur;
+    bool lUseVignette = mDebugComponent.mbVignette;
+    bool lUseBloom = mDebugComponent.mbBloom;
+    bool lUseTint = mDebugComponent.mbTint;
+    bool lUseTint2D = mDebugComponent.mbTint2d;
+    lUseDepthOfField = lUseDepthOfField && mDebugComponent.mbDepthOfField;
+
+    lpEffectsFrame->SetUseTint(lUseTint);
+    lpEffectsFrame->SetUseTint2d(lUseTint2D);
+    lpEffectsFrame->SetUseVignette(lUseVignette);
+    lpEffectsFrame->SetUseBloom(lUseBloom);
+    lpEffectsFrame->SetUseBlur(lbCameraWantsBlur);
+    lpEffectsFrame->SetUseDepthOfField(lUseDepthOfField);
 
     static const u64 KU_VIGNETTE_ASSET = Attrib::StringToKey("198102");
-    if (lDebug.mbVignette)
+    if (lUseVignette)
     {
-        VignetteData lVignette;
-        lVignette.Construct(KU_VIGNETTE_ASSET);
-        lpFrame->SetVignetteData(lVignette, 1.0f);
+        VignetteData lVignetteData;
+        lVignetteData.Construct(KU_VIGNETTE_ASSET);
+        lpEffectsFrame->SetVignetteData(lVignetteData, 1.0f);
     }
 
     static const u64 KU_BLOOM_ASSET = Attrib::StringToKey("191270");
-    if (lDebug.mbBloom)
+    if (lUseBloom)
     {
-        BloomData lBloom;
-        lBloom.Construct(KU_BLOOM_ASSET);
-        lBloom.mfLuminance += lrCameraFx.GetBloomLuminanceModifier();
-        lBloom.mfThreshold += lrCameraFx.GetBloomThresholdModifier();
-        lpFrame->SetBloomData(lBloom, 1.0f);
+        BloomData lBloomData;
+        lBloomData.Construct(KU_BLOOM_ASSET);
+        lBloomData.mfLuminance += lpCamera->GetEffects().GetBloomLuminanceModifier();
+        lBloomData.mfThreshold += lpCamera->GetEffects().GetBloomThresholdModifier();
+        lpEffectsFrame->SetBloomData(lBloomData, 1.0f);
     }
 
     static const u64 KU_TINT2D_ASSET = Attrib::StringToKey("374388");
-    if (lDebug.mbTint2d)
+    if (lUseTint2D)
     {
-        TintData2d lTint;
-        lTint.Construct(KU_TINT2D_ASSET);
-        lpFrame->SetTintData2d(lTint, 1.0f);
+        TintData2d lTint2dData;
+        lTint2dData.Construct(KU_TINT2D_ASSET);
+        lpEffectsFrame->SetTintData2d(lTint2dData, 1.0f);
     }
 
-    if (lbUseDof)
+    if (lUseDepthOfField)
     {
-        DepthOfFieldData lDof;
-        lDof.mfNearPlane = lrCameraDof.GetFocusStartDistanceMeters();
-        lDof.mfFocalPlane = lrCameraDof.GetPerfectFocusStartDistanceMeters();
-        lDof.mfFocalPlane2 = lrCameraDof.GetPerfectFocusEndDistanceMeters();
-        lDof.mfFarPlane = lrCameraDof.GetFocusEndDistanceMeters();
-        lDof.mfDofAmount = lrCameraDof.GetBlurriness();
-        lpFrame->SetDepthOfFieldData(lDof, 1.0f);
+        const BrnDirector::Camera::DepthOfField& lCameraDof = lpCamera->GetDepthOfField();
+        DepthOfFieldData lDepthOfFieldData;
+        lDepthOfFieldData.mfNearPlane = lCameraDof.GetFocusStartDistanceMeters();
+        lDepthOfFieldData.mfFocalPlane = lCameraDof.GetPerfectFocusStartDistanceMeters();
+        lDepthOfFieldData.mfFocalPlane2 = lCameraDof.GetPerfectFocusEndDistanceMeters();
+        lDepthOfFieldData.mfFarPlane = lCameraDof.GetFocusEndDistanceMeters();
+        lDepthOfFieldData.mfDofAmount = lCameraDof.GetBlurriness();
+        lpEffectsFrame->SetDepthOfFieldData(lDepthOfFieldData, 1.0f);
     }
 
     static const u64 KU_BLUR_ASSET = Attrib::StringToKey("218901");
     // ARTIST82280218 constructs this attrib instance even when blur is off;
     // its destructor is the function's final side effect (822803AC).
-    Attrib::Gen::b4blurasset lBlurAsset(KU_BLUR_ASSET, 0);
-    if (lbUseBlur)
+    Attrib::Gen::b4blurasset lB4BlurAsset(KU_BLUR_ASSET, 0);
+    if (lbCameraWantsBlur)
     {
-        BlurData lBlur;
-        lBlur.Construct(KU_BLUR_ASSET);
-        lpFrame->SetBlurData(lBlur, 1.0f);
+        BlurData lBlurData;
+        lBlurData.Construct(KU_BLUR_ASSET);
+        lpEffectsFrame->SetBlurData(lBlurData, 1.0f);
     }
 
-    BrnDirector::Camera::MotionBlurData lMotionBlur;
-    if (lDebug.mbMotionBlurEnableUserSettings)
-        lMotionBlur.Set(lDebug.mbMotionBlur, lDebug.mbMotionBlurUserHighQuality,
-                       lDebug.mfMotionBlurUserAmountCars, lDebug.mfMotionBlurUserAmountWorld);
+    const BrnDirector::Camera::MotionBlurData& lOriginalMotionBlurData = lpCamera->GetEffects().mMotionBlurData;
+    BrnDirector::Camera::MotionBlurData lMotionBlurData;
+    if (mDebugComponent.mbMotionBlurEnableUserSettings)
+        lMotionBlurData.Set(mDebugComponent.mbMotionBlur, mDebugComponent.mbMotionBlurUserHighQuality,
+                       mDebugComponent.mfMotionBlurUserAmountCars, mDebugComponent.mfMotionBlurUserAmountWorld);
     else
-        lMotionBlur.Set(lDebug.mbMotionBlur && lrCameraBlur.IsActive(),
-                       lrCameraBlur.IsExpensiveMotionBlur(),
-                       lrCameraBlur.GetCarsBlendAmount(), lrCameraBlur.GetWorldBlendAmount());
-    lpFrame->SetMotionBlurData(lMotionBlur);
+        lMotionBlurData.Set(mDebugComponent.mbMotionBlur && lOriginalMotionBlurData.IsActive(),
+                       lOriginalMotionBlurData.IsExpensiveMotionBlur(),
+                       lOriginalMotionBlurData.GetCarsBlendAmount(), lOriginalMotionBlurData.GetWorldBlendAmount());
+    lpEffectsFrame->SetMotionBlurData(lMotionBlurData);
 
-    lpFrame->SetLinearVelocity(mCarStateCache.GetLinearVelocity());
-    lpFrame->SetAngularVelocity(mCarStateCache.GetAngularVelocity());
-    lpFrame->SetSpeedMPH(mCarStateCache.GetSpeedMPH());
-    lpFrame->SetSteering(mCarStateCache.GetSteering());
-    lpFrame->SetCarTransform(mCarStateCache.GetCarTransform());
-    lpFrame->SetIsRacingGameplayCamera(mCarStateCache.GetIsRacingGameplayCamera());
-    lpFrame->SetCameraTransform(mCarStateCache.GetCameraTransform());
+    lpEffectsFrame->SetLinearVelocity(mCarStateCache.GetLinearVelocity());
+    lpEffectsFrame->SetAngularVelocity(mCarStateCache.GetAngularVelocity());
+    lpEffectsFrame->SetSpeedMPH(mCarStateCache.GetSpeedMPH());
+    lpEffectsFrame->SetSteering(mCarStateCache.GetSteering());
+    lpEffectsFrame->SetCarTransform(mCarStateCache.GetCarTransform());
+    lpEffectsFrame->SetIsRacingGameplayCamera(mCarStateCache.GetIsRacingGameplayCamera());
+    lpEffectsFrame->SetCameraTransform(mCarStateCache.GetCameraTransform());
 }
 
 // HandleCrashingTrail @0x82290D30 lives in THE CRASHING TRAIL region below (after HandleQADebugTests): it uses the
@@ -2249,7 +2200,7 @@ void EffectsModule::HandleBurstDebris(const RCEntityActiveRaceCarOutputInterface
                                  + lDebrisParams.Burst_MidPointPercentage();
     }
 
-    if (lfBurstDebrisScaleFactor > KF_MIN_EFFECT_SCALE)
+    if (lfBurstDebrisScaleFactor > 0.00999999978f)
     {
         mParticleModule.FireDebrisBurst(lvSpawnPosition,
                                         lpCamera->GetTransform().wAxis,
@@ -2346,12 +2297,12 @@ void EffectsModule::ProcessRaceCarContacts(
 
                 const Vector3& lrVelocity = lpStateA->mLinearVelocity;  // v126
                 const f32 lfSpeed = GuardedLength3(lrVelocity);
-                if (!(lfSurfaceScale > KF_MIN_EFFECT_SCALE) || lfSpeed < KF_GRINDING_MIN_SPEED)
+                if (!(lfSurfaceScale > 0.00999999978f) || lfSpeed < 4.46944427f)
                     continue;
 
                 const f32 lfTime   = lrParams.mTime;
-                const f32 lfWobble = static_cast<f32>(std::cos(static_cast<f64>(lfTime * KF_GRINDING_WOBBLE_FREQUENCY)));
-                const f32 lfRate   = ((lfWobble) * (KF_GRINDING_WOBBLE_AMPLITUDE) + (KF_GRINDING_WOBBLE_CENTRE));
+                const f32 lfWobble = static_cast<f32>(std::cos(static_cast<f64>(lfTime * 2.51327419f)));
+                const f32 lfRate   = ((lfWobble) * (5.0f) + (20.0f));
                 BurstAccumulator& lrBurst = lrCarA.GetBurstAccumulatorWorldGrinding();
                 const u32 luNumSparks = lrBurst.Update(((lfSpeed * lrParams.mDt) * lfRate) * lfSurfaceScale,
                                                        lfTime, mRandom);
@@ -2402,7 +2353,7 @@ void EffectsModule::ProcessRaceCarContacts(
                 if (IsReplayPlayback(mEffectsSerialiser.GetMode()))
                     lbCarB = lbRecordedCarB;
                 else
-                    lbCarB = !(mRandom.RandomFloat() < KF_TAKEDOWN_DEBRIS_COIN);
+                    lbCarB = !(mRandom.RandomFloat() < 0.5f);
 
                 EActiveRaceCarIndex leDebrisCar;
                 const RaceCarState* lpDebrisState;
@@ -2474,17 +2425,17 @@ void EffectsModule::ProcessRaceCarContacts(
             const u8* const lpVfxData = static_cast<const u8*>(lVfx.GetAttributeData());
 
             if (lpVfxData[KU_VFX_SPARKS_ENABLED] != 0
-                && lfTangentialSpeed > KF_CRASH_SHOWER_MIN_TANGENTIAL_SPEED
-                && !(*reinterpret_cast<const f32*>(lpVfxData + KU_VFX_GRINDING_SCALE) < KF_MIN_EFFECT_SCALE)
+                && lfTangentialSpeed > 6.70416689f
+                && !(*reinterpret_cast<const f32*>(lpVfxData + KU_VFX_GRINDING_SCALE) < 0.00999999978f)
                 && !(mafTimeUntilNextSparksBurst[leIndexA] > 0.0f))
             {
-                const f32 lfRamp      = (lfTangentialSpeed - KF_GRINDING_MIN_SPEED) * KF_CRASH_SHOWER_SIZE_SLOPE;
+                const f32 lfRamp      = (lfTangentialSpeed - 4.46944427f) * 0.0559353642f;
                 const f32 lfFloored   = (-lfRamp >= 0.0f) ? 0.0f : lfRamp;
                 const f32 lfSaturated = (1.0f - lfFloored >= 0.0f) ? lfFloored : 1.0f;
                 mafTimeUntilNextSparksBurst[leIndexA] =
-                    ((mRandom.RandomFloat()) * (KF_CRASH_SHOWER_INTERVAL_RANGE) + (KF_CRASH_SHOWER_INTERVAL_MIN));
+                    ((mRandom.RandomFloat()) * (0.13000001f) + (0.0199999996f));
                 const f32 lfSize  = (lfSaturated * (mRandom.RandomFloat() + 1.0f)) * 0.5f;
-                const u32 luCount = FctidzLowWord(((lfSize) * (KF_CRASH_SHOWER_COUNT_RANGE) + (KF_CRASH_SHOWER_COUNT_BASE)));
+                const u32 luCount = FctidzLowWord(((lfSize) * (150.0f) + (100.5f)));
 
                 DoSparkShower(gSparkShowerControllerCrashing, VecFloat(lfSize * lfSize), lFrame, lvTangential,
                               lrParams.mTime, lrCarA.GetGroundPositionY(), luCount);
@@ -2503,24 +2454,24 @@ void EffectsModule::ProcessRaceCarContacts(
         // ---- CRASH IMPACT DUST: a crashing car against the WORLD above 5 m/s ----
         const Vector3& lrVelocity = lpStateA->mLinearVelocity;          // v127 (the normal is done)
         const f32 lfSpeed = GuardedLength3(lrVelocity);
-        if (!(lfSpeed > KF_CRASH_DUST_MIN_SPEED) || luOwnerB != 0u)
+        if (!(lfSpeed > 5.0f) || luOwnerB != 0u)
             continue;
 
         f32& lrfAccumulated = mafAccumulatedParticleCountCrash[leIndexA];
-        lrfAccumulated = ((lfSpeed * lrParams.mDt) * (KF_CRASH_DUST_PER_METRE) + (lrfAccumulated));
+        lrfAccumulated = ((lfSpeed * lrParams.mDt) * (2.5f) + (lrfAccumulated));
         const u32 luNumParticles = FctidzLowWord(lrfAccumulated);
 
-        const Vector3 boxBelow(KF_CRASH_DUST_BOX_BELOW_X, KF_CRASH_DUST_BOX_BELOW_Y, KF_CRASH_DUST_BOX_BELOW_Z);
-        const Vector3 boxAbove(KF_CRASH_DUST_BOX_ABOVE, KF_CRASH_DUST_BOX_ABOVE, KF_CRASH_DUST_BOX_ABOVE);
+        const Vector3 boxBelow(1.0f, 0.0f, 1.0f);
+        const Vector3 boxAbove(1.0f, 1.0f, 1.0f);
         const Vector3 lvBoxLow(__vsubfp(lvPoint.mV, boxBelow.mV));
         const Vector3 lvBoxHigh(__vaddfp(lvPoint.mV, boxAbove.mV));
         Utils::Vector3Randomiser lPositionRandomiser;
         lPositionRandomiser.Prepare(lvBoxLow, lvBoxHigh);
 
-        const Vector4 lvVelocityLow(KF_CRASH_DUST_VELOCITY_MIN_XZ, KF_CRASH_DUST_VELOCITY_MIN_Y,
-                                    KF_CRASH_DUST_VELOCITY_MIN_XZ, KF_CRASH_DUST_INHERIT_MIN);
-        const Vector4 lvVelocityHigh(KF_CRASH_DUST_VELOCITY_MAX_XZ, KF_CRASH_DUST_VELOCITY_MAX_Y,
-                                     KF_CRASH_DUST_VELOCITY_MAX_XZ, KF_CRASH_DUST_INHERIT_MAX);
+        const Vector4 lvVelocityLow((-6.0f), 1.0f,
+                                    (-6.0f), 0.0500000007f);
+        const Vector4 lvVelocityHigh(6.0f, 4.0f,
+                                     6.0f, 0.150000006f);
         Utils::Vector4Randomiser lVelocityRandomiser;
         lVelocityRandomiser.Prepare(lvVelocityLow, lvVelocityHigh);
 
@@ -2540,8 +2491,8 @@ void EffectsModule::ProcessRaceCarContacts(
             // + the draw, all four lanes, fused.
             const Vector3 lvVelocity(__vmaddfp(lrVelocity.mV, __vspltw(lvVelocity4.mV, 3), lvVelocity4.mV));
             mParticleModule.SpawnSimple(lvPosition, lvVelocity, BrnParticle::Native::eParticleArray_CrashImpactDust,
-                                        ((lfSizeFraction) * (KF_CRASH_DUST_SIZE_RANGE) + (KF_CRASH_DUST_SIZE_MIN)),
-                                        lrParams.mTime, KF_CRASH_DUST_ALPHA);
+                                        ((lfSizeFraction) * (0.400000036f) + (0.800000012f)),
+                                        lrParams.mTime, 1.0f);
         }
     }
 }
@@ -2563,7 +2514,7 @@ void EffectsModule::FireJumpSparks(const f32 lfCurrentTimeStep,
     const Attrib::Gen::surface lSurface(*static_cast<const Attrib::RefSpec*>(lpSurfaceRef), 0);
     const Attrib::Gen::visualfxsurface lVFXSurface(lSurface.VisualFXSurface(), 0);
     const f32 lfGrindingRate = lVFXSurface.GrindingCrashGrindingRateFactor();
-    if (lfGrindingRate < KF_MIN_EFFECT_SCALE)
+    if (lfGrindingRate < 0.00999999978f)
     {
         return;
     }
@@ -2625,9 +2576,9 @@ void EffectsModule::ProcessCarDetatchedPartContacts(
 
         if (lDetachedPartContact.meType == KI_DETACHED_DUST_PART_TYPE)
         {
-            if (Magnitude(lDetachedPartContact.mVelocity) > KF_DETACHED_DUST_MIN_SPEED)
+            if (Magnitude(lDetachedPartContact.mVelocity) > 0.5f)
             {
-                const f32 lfNumTypeParticlesToSpawnThisFrame = lEffectsModuleParams.mDt * KF_DETACHED_DUST_PER_SECOND;
+                const f32 lfNumTypeParticlesToSpawnThisFrame = lEffectsModuleParams.mDt * 20.0f;
                 mafAccumulatedParticleCountTyres[lu16ActiveRaceCarIndex] += lfNumTypeParticlesToSpawnThisFrame;
 
                 const s32 lnTyreParticleCount = static_cast<s32>(rw::math::fpu::Floor(mafAccumulatedParticleCountTyres[lu16ActiveRaceCarIndex]));
@@ -2637,24 +2588,24 @@ void EffectsModule::ProcessCarDetatchedPartContacts(
 
                     for (s32 lnTyreEffectLoop = 0; lnTyreEffectLoop < lnTyreParticleCount; ++lnTyreEffectLoop)
                     {
-                        const f32 lfParticleSize = mRandom.RandomFloat() * KF_DETACHED_DUST_SIZE_RANGE + KF_DETACHED_DUST_SIZE_MIN;
+                        const f32 lfParticleSize = mRandom.RandomFloat() * 0.5f + 0.2f;
                         mParticleModule.SpawnSimple(
                             lDetachedPartContact.mPointOnA,
                             lDetachedPartContact.mNormal
-                                + Vector3(mRandom.RandomFloat() * KF_DETACHED_DUST_JITTER_SPAN - KF_DETACHED_DUST_JITTER_HALF,
-                                          mRandom.RandomFloat() * KF_DETACHED_DUST_JITTER_SPAN - KF_DETACHED_DUST_JITTER_HALF,
-                                          mRandom.RandomFloat() * KF_DETACHED_DUST_JITTER_SPAN - KF_DETACHED_DUST_JITTER_HALF),
+                                + Vector3(mRandom.RandomFloat() * 6.0f - 3.0f,
+                                          mRandom.RandomFloat() * 6.0f - 3.0f,
+                                          mRandom.RandomFloat() * 6.0f - 3.0f),
                             BrnParticle::Native::eParticleArray_CrashImpactDust,
                             lfParticleSize,
                             lEffectsModuleParams.mTime,
-                            KF_DETACHED_DUST_ALPHA);
+                            1.0f);
                     }
                 }
             }
         }
         else
         {
-            if (Magnitude(lDetachedPartContact.mVelocity) > KF_DETACHED_SPARK_MIN_SPEED)
+            if (Magnitude(lDetachedPartContact.mVelocity) > 10.0f)
             {
                 const u8 lSurfaceID = lDetachedPartContact.mCollisionTagB.GetSurfaceId();
                 const void* lpSurfaceRef = mSurfaceList.Surfaces(lSurfaceID);
@@ -2710,11 +2661,6 @@ void EffectsModule::ProcessCarDetatchedPartContacts(
 namespace
 {
     // ---- HandleGlassSmashEventsForAllCars' literals ----
-    const f32 KF_GLASS_DEBRIS_SIZE_MIN      = 1.0f;     // flt_82001C98 (f2 at 0x82297888)
-    const f32 KF_GLASS_DEBRIS_SIZE_MAX      = 1.75f;    // flt_82004F68 (f3 at 0x82297884)
-    const f32 KF_GLASS_DEBRIS_DENSITY       = 320.0f;   // flt_820137D4 (f4 at 0x82297880)
-    const f32 KF_GLASS_SHATTER_ANGLE_RANGE  = 6.28f;    // flt_820137D8
-    const f32 KF_GLASS_SHATTER_ANGLE_OFFSET = 3.14f;    // flt_820137DC
 
     Vector3 Add4(const Vector3& a, const Vector3& b) { return Vector3(__vaddfp(a.mV, b.mV)); }
     Vector3 Sub4(const Vector3& a, const Vector3& b) { return Vector3(__vsubfp(a.mV, b.mV)); }
@@ -2890,7 +2836,7 @@ void EffectsModule::HandleGlassSmashEventsForAllCars(const EffectsIO::InputBuffe
         {
             BurstAreaEmitParticles(lEvent.maCorners, lEvent.mNormal, lEvent.mLinearVelocity,
                                    BrnParticle::Native::eDebrisArray_Glass, lfTime,
-                                   KF_GLASS_DEBRIS_SIZE_MIN, KF_GLASS_DEBRIS_SIZE_MAX, KF_GLASS_DEBRIS_DENSITY);
+                                   1.0f /* 0x82001C98 */, 1.75f /* 0x82004F68 */, 320.0f /* 0x820137D4 */);
         }
 
         // ---- the shatter effects: floor(min(area * 3, 3) + 0.5) ----
@@ -2930,7 +2876,7 @@ void EffectsModule::HandleGlassSmashEventsForAllCars(const EffectsIO::InputBuffe
 
         do
         {
-            const f32 lfAngle = ((mRandom.RandomFloat()) * (KF_GLASS_SHATTER_ANGLE_RANGE) + (-KF_GLASS_SHATTER_ANGLE_OFFSET));          // fmsubs
+            const f32 lfAngle = ((mRandom.RandomFloat()) * (6.28f /* 0x820137D8 */) + (-3.14f /* 0x820137DC */));          // fmsubs
             f32 lfSin, lfCos;
             Utils::SinCosCycles(lfAngle, lfSin, lfCos);
 
@@ -3078,10 +3024,6 @@ void EffectsModule::HandleQADebugTests(f32 /*lfDt*/, f32 /*lfTime*/, const RaceC
 namespace
 {
     // ---- HandleCrashingTrail's literals ----
-    const f32 KF_CRASH_TRAIL_INHERIT_MIN     = 0.1f;   // flt_82004014 (f18 of `fmadds f0, f0, f19, f18`)
-    const f32 KF_CRASH_TRAIL_INHERIT_RANGE   = 0.3f;   // flt_82004740 (f19)
-    const f32 KF_CRASH_TRAIL_SMOKE_THRESHOLD = 0.0f;   // flt_82001CC0 (f22: `fcmpu f0, f22 ; blt` at 0x822913F8)
-    const f32 KF_CRASH_TRAIL_SMOKE_ALPHA     = 1.0f;   // flt_82001C98 (f3 = f31 at 0x82291688)
 
     // The debrisparams words (debrisparams exposes no accessor -- DebrisParamsLayout). The names are the DWARF's
     // attribute list in the layout's reverse-alphabetical order, Smoke / Shiny / HighDetail / GlassChunk / Dark /
@@ -3137,7 +3079,7 @@ namespace
         lvPosition = MaddSplat4(lrLastTransform.yAxis, lvOffset.mV.y, lvPosition);
         lvPosition = MaddSplat4(lrLastTransform.zAxis, lvOffset.mV.z, lvPosition);
         const f32 lfVelocityScale = lrRandom.RandomFloat(lfVelocityMin, lfVelocityMax);
-        const f32 lfInherit       = ((lrRandom.RandomFloat()) * (KF_CRASH_TRAIL_INHERIT_RANGE) + (KF_CRASH_TRAIL_INHERIT_MIN));
+        const f32 lfInherit       = ((lrRandom.RandomFloat()) * (0.3f /* 0x82004740 */) + (0.1f /* 0x82004014 */));
         lrVelocity = MaddSplat4(Sub4(lvPosition, lrCentre), lfVelocityScale, Scale4(lrInheritedVelocity, lfInherit));
         lrPosition = lvPosition;
     }
@@ -3236,7 +3178,7 @@ void EffectsModule::HandleCrashingTrail(ActiveRaceCarData& /*lrActiveRaceCar*/, 
         const f32 lfReciprocal         = 1.0f / lfNumParticlesToEmit;
         const Vector3 lPosStep         = Scale4(lvStep, lfReciprocal);
         u32 luNumberOfParticlesToEmit  = 0u;
-        if (!(lfNumParticlesToEmit < KF_CRASH_TRAIL_SMOKE_THRESHOLD))
+        if (!(lfNumParticlesToEmit < 0.0f /* 0x82001CC0 */))
             luNumberOfParticlesToEmit = CrashTrailToU32(lfNumParticlesToEmit);
         const f32 lfTimeDelta = lfReciprocal * lfCurrentTimeStep;
         lrAccumulator = lfNumParticlesToEmit - static_cast<f32>(static_cast<f64>(luNumberOfParticlesToEmit));
@@ -3256,7 +3198,7 @@ void EffectsModule::HandleCrashingTrail(ActiveRaceCarData& /*lrActiveRaceCar*/, 
                 (void)mRandom.RandomUnitVector();   // lvRotationAxis: drawn, unused by SpawnSimple (0x822915D8..0x82291670)
                 const f32 lfRandomSize = mRandom.RandomFloat(lfSizeMin, lfSizeMax);
                 mParticleModule.SpawnSimple(lvPosition, lvVelocity, BrnParticle::Native::eParticleArray_ImpactSmoke,
-                                            lfRandomSize, lfLastEmissionTime, KF_CRASH_TRAIL_SMOKE_ALPHA);
+                                            lfRandomSize, lfLastEmissionTime, 1.0f /* 0x82001C98 */);
                 lfLastEmissionTime = lfTimeDelta + lfLastEmissionTime;
                 lvCentre = Add4(lvCentre, lPosStep);
             }
@@ -3292,12 +3234,6 @@ void EffectsModule::HandleCrashingTrail(ActiveRaceCarData& /*lrActiveRaceCar*/, 
 namespace
 {
     // ---- HandleShowtimeTrafficBounce's literals ----
-    const f32 KF_SHOWTIME_BOUNCE_MIN_INTERVAL   = 0.5f;          // flt_82001DA0 (`fcmpu ; blt` at 0x82292990)
-    const f32 KF_SHOWTIME_BOUNCE_DEBRIS_SCALE   = 1.0f;          // flt_82001C98 (f2 = f30 at 0x82292CB0)
-    const f32 KF_SHOWTIME_BOUNCE_GLASS_SIZE_MIN = 1.25f;         // flt_820092CC (f2 at 0x82292D3C)
-    const f32 KF_SHOWTIME_BOUNCE_GLASS_SIZE_MAX = 2.75f;         // flt_82013104 (f3 at 0x82292D28)
-    const f32 KF_SHOWTIME_BOUNCE_GLASS_DENSITY  = 100.0f;        // flt_820049E0 (f4 at 0x82292D20)
-    const f32 KF_SHOWTIME_BOUNCE_GROUND_Y       = -1000.0f;      // flt_8200D4F8 (f2 at 0x82292D80)
     // luSmallBurstSize / luLargeBurstSize (:2746 / :2747): the reduction is `% 151` (the magic 0x36406C81 and
     // `mulli r11, r11, 0x97` at 0x82292D84 / 0x82292DF4) plus 150 (`addi r8, r11, 0x96` at 0x82292E10).
     const s32 KI_SHOWTIME_BOUNCE_SMALL_BURST    = 150;
@@ -3339,17 +3275,16 @@ void EffectsModule::HandleShowtimeTrafficBounce(
 
     // (f32)seconds + fraction (`fcfid ; frsp ; fadds` 0x8229296C..0x8229297C).
     const f32 lfCurrentTime = lpTimerStatus->GetTime().GetFloatVal();
-    const bool lbPlaying    = IsReplayPlayback(mEffectsSerialiser.GetMode());
 
     // `fabs ; fcmpu ; blt` to the exit (0x82292984..0x82292990): only a gap BELOW 0.5 s skips, so a NaN gap goes on.
-    if (std::fabs(lfCurrentTime - mfLastShowtimeBounceEffectTime) < KF_SHOWTIME_BOUNCE_MIN_INTERVAL)
+    if (std::fabs(lfCurrentTime - mfLastShowtimeBounceEffectTime) < 0.5f /* 0x82001DA0 */)
     {
         return;
     }
 
     // :2690 -- 0x82292994..0x822929FC: playback, or a bounce on a car with a good impact.
-    const bool lbVehicleImpact = lbPlaying
-                              || (lpJustBouncedAction->mbOnCar && lpJustBouncedAction->mu8EventByte7 != 0);
+    const bool lbVehicleImpact = IsReplayPlayback(mEffectsSerialiser.GetMode())
+                              ? true : (lpJustBouncedAction->mbOnCar && lpJustBouncedAction->mu8EventByte7 != 0);
     if (!lbVehicleImpact)
     {
         return;
@@ -3359,89 +3294,70 @@ void EffectsModule::HandleShowtimeTrafficBounce(
                "lpActiveRaceCarInterface->IsPlayerCarActive() && lpActiveRaceCarInterface->IsPlayerCarCrashing()", CGS_ARTIST_UNITY_EFFECTSMODULE_CPP_FILE, 2896);   // :2896
     const EActiveRaceCarIndex lePlayerCarIndex = lpActiveRaceCarInterface->GetPlayerActiveRaceCarIndex();       // :2696
     const RaceCarState* const lpRaceCarState   = lpActiveRaceCarInterface->GetRaceCarState(lePlayerCarIndex);   // :2697
-    const Vector3& lrVelocity = lpRaceCarState->mLinearVelocity;                                                // +0x330
 
-    // :2700 / :2701 -- the contact point and the angle: recorded (playback) or the record's and a fresh draw.
+    // A replay supplies the bounce's place and angle; a live bounce draws the angle and, when recording, hands both over.
     EffectsStaticLayout* const lpLayout = mEffectsSerialiser.GetStaticLayout();
     Vector3 lContactPosition;
-    Vector3 lAngle;
-    if (lbPlaying)
+    VecFloat lAngle;
+    if (IsReplayPlayback(mEffectsSerialiser.GetMode()))
     {
         lContactPosition = lpLayout->mShowtimeBouncePosition;
-        lAngle = lpLayout->mShowtimeBounceAngle;
+        lAngle = VecFloat(lpLayout->mShowtimeBounceAngle.mV);
     }
     else
     {
-        lContactPosition = lpJustBouncedAction->mContactPoint;                                  // record +0x00
-        // RandomVecFloat() (0x82292AE0..0x82292B48) is a splat: one ring lane in all four lanes of the product.
-        lAngle.mV = __vmulfp(mRandom.RandomVecFloat().mV, K_VECFLOAT_TWOPI.mV);                   // vmulfp128
+        lContactPosition = lpJustBouncedAction->mContactPoint;
+        lAngle = mRandom.RandomVecFloat() * K_VECFLOAT_TWOPI;
         if (IsReplayRecording(mEffectsSerialiser.GetMode()))
         {
             lpLayout->mShowtimeBouncePosition = lContactPosition;
-            lpLayout->mShowtimeBounceAngle = lAngle;
+            lpLayout->mShowtimeBounceAngle = Vector3(lAngle.mV);
             lpLayout->mbShowtimeBouncePending = true;
         }
     }
 
-    // :2702 lSinCos = TrigFunctions<TrigBaseFunctions5>::SinCos(lAngle). The phase vector (-0.25, 0, -0.25, 0)
-    // (unk_8307A590) makes lanes 0 / 2 the sine and 1 / 3 the cosine; the frame takes lane 0 (`vspltw v0, v0, 0`) and
-    // lane 1 (`vspltw v11, v0, 1`), so the sine is of the angle's x and the cosine of its y.
-    f32 lfSin = 0.0f, lfCos = 0.0f, lfUnusedLane = 0.0f;
-    Utils::SinCosCycles(lAngle.mV.x, lfSin, lfUnusedLane);
-    Utils::SinCosCycles(lAngle.mV.y, lfUnusedLane, lfCos);
-
-    // :2703 lContactTransform (0x82292C64..0x82292C74): x = X sin + Z cos (`vmulfp128 v125, Z, cos` then ONE
-    // `vmaddfp128 v125, X, sin, v125`), y = unk_82181510, z = Z sin - X cos, w = the contact point.
-    const Vector3 lvAxisX = AxisX();                                    // gIVector 0x82181500
-    const Vector3 lvAxisZ = MakeVector3(0.0f, 0.0f, 1.0f, 0.0f);        // unk_82181520
-    Matrix44Affine lContactTransform;
-    lContactTransform.xAxis = MaddSplat4(lvAxisX, lfSin, Scale4(lvAxisZ, lfCos));
-    lContactTransform.yAxis = AxisY();                                  // unk_82181510
-    lContactTransform.zAxis = Sub4(Scale4(lvAxisZ, lfSin), Scale4(lvAxisX, lfCos));
-    lContactTransform.wAxis = lContactPosition;
+    const Vector4 lSinCos = CgsNumeric::TrigFunctions<CgsNumeric::TrigBaseFunctions5>::SinCos(lAngle);     // :2702
+    const Matrix44Affine lContactTransform(rw::math::vpu::GetVector3_XAxis() * lSinCos.X() + rw::math::vpu::GetVector3_ZAxis() * lSinCos.Y(),
+                                           rw::math::vpu::GetVector3_YAxis(),
+                                           rw::math::vpu::GetVector3_ZAxis() * lSinCos.X() - rw::math::vpu::GetVector3_XAxis() * lSinCos.Y(),
+                                           lContactPosition);
 
     // :2711 / :2712 -- the burst of the car's debris, in the player's paint.
     const RwRGBAReal& lCarColourRGBA = lpActiveRaceCarInterface->GetRaceCarColour(lePlayerCarIndex);
     const Vector4 lCarColour(lCarColourRGBA.red, lCarColourRGBA.green, lCarColourRGBA.blue, lCarColourRGBA.alpha);
-    Vector3 lvEmitterHalfExtents;
-    std::memcpy(&lvEmitterHalfExtents, DebrisParamsLayout(mCrashingDebrisParams) + KU_DEBRIS_EMITTER_HALF_EXTENTS,
-                sizeof(lvEmitterHalfExtents));                          // `lwzx r10 (this + 0x2D38C) ; lvx128 v3`
-    mParticleModule.FireDebrisBurst(lContactPosition, lpCamera->GetTransform().wAxis, lvEmitterHalfExtents, lrVelocity,
-                                    lfCurrentTime, KF_SHOWTIME_BOUNCE_DEBRIS_SCALE, mCrashingDebrisParams, lCarColour);
+    mParticleModule.FireDebrisBurst(lContactPosition, lpCamera->GetTransform().wAxis, mCrashingDebrisParams.EmitterHalfExtents(), lpRaceCarState->mLinearVelocity,
+                                    lfCurrentTime, 1.0f /* 0x82001C98 */, mCrashingDebrisParams, lCarColour);
 
     // :2727 laGlassPaneVerts (0x82292D00..0x82292D60): (w - x) - z, (w + x) - z, (w + x) + z, (w - x) + z.
-    const Vector3 lvWMinusX = Sub4(lContactTransform.wAxis, lContactTransform.xAxis);
-    const Vector3 lvWPlusX  = Add4(lContactTransform.wAxis, lContactTransform.xAxis);
     Vector3 laGlassPaneVerts[4];
-    laGlassPaneVerts[0] = Sub4(lvWMinusX, lContactTransform.zAxis);
-    laGlassPaneVerts[1] = Sub4(lvWPlusX, lContactTransform.zAxis);
-    laGlassPaneVerts[2] = Add4(lvWPlusX, lContactTransform.zAxis);
-    laGlassPaneVerts[3] = Add4(lvWMinusX, lContactTransform.zAxis);
-    BurstAreaEmitParticles(laGlassPaneVerts, lContactTransform.yAxis, lrVelocity, BrnParticle::Native::eDebrisArray_Glass,
-                           lfCurrentTime, KF_SHOWTIME_BOUNCE_GLASS_SIZE_MIN, KF_SHOWTIME_BOUNCE_GLASS_SIZE_MAX,
-                           KF_SHOWTIME_BOUNCE_GLASS_DENSITY);
+    laGlassPaneVerts[0] = lContactTransform.GetW() - lContactTransform.GetX() - lContactTransform.GetZ();
+    laGlassPaneVerts[1] = lContactTransform.GetW() + lContactTransform.GetX() - lContactTransform.GetZ();
+    laGlassPaneVerts[2] = lContactTransform.GetW() + lContactTransform.GetX() + lContactTransform.GetZ();
+    laGlassPaneVerts[3] = lContactTransform.GetW() - lContactTransform.GetX() + lContactTransform.GetZ();
+    BurstAreaEmitParticles(laGlassPaneVerts, lContactTransform.yAxis, lpRaceCarState->mLinearVelocity, BrnParticle::Native::eDebrisArray_Glass,
+                           lfCurrentTime, 1.25f /* 0x820092CC */, 2.75f /* 0x82013104 */,
+                           100.0f /* 0x820049E0 */);
 
     // :2746..:2750 -- the spark shower. The count takes the OLD seed's high word (0x82292D94..0x82292DAC) and the size
     // lerp the NEXT one (its ring refill, 0x82292DF0), so the count is drawn first. The DWARF names
     // RandomUInt(luMin, luMax) (CgsRandom.h:302 luMod = max - min + 1); on this tree that reduction is RandomInt's --
     // CgsRandom.cpp's RandomUInt(min, max) reduces by max - min, one short (a FLAG there, not this lane's file).
     const u32 luNumToSpawn = static_cast<u32>(mRandom.RandomInt(KI_SHOWTIME_BOUNCE_SMALL_BURST, KI_SHOWTIME_BOUNCE_LARGE_BURST));
-    const VecFloat lfSparkShowerControllerLerp = VecFloat(mRandom.RandomVecFloat().GetFloat());
-    DoSparkShower(gSparkShowerControllerShowtimeBounce, lfSparkShowerControllerLerp, lContactTransform, lrVelocity,
-                  lfCurrentTime, KF_SHOWTIME_BOUNCE_GROUND_Y, luNumToSpawn);
+    const VecFloat lfSparkShowerControllerLerp = mRandom.RandomVecFloat();
+    DoSparkShower(gSparkShowerControllerShowtimeBounce, lfSparkShowerControllerLerp, lContactTransform, lpRaceCarState->mLinearVelocity,
+                  lfCurrentTime, (-1000.0f) /* 0x8200D4F8 */, luNumToSpawn);
 
     // :2763..:2771 -- the ExploShort LION effect in the next slot, the slot's old effect stopped first.
-    const u32 luSlot = muNextShowtimeBounceEffect;                                        // `lwz r11, 0(r26)` (+0x2F51C)
-    BrnParticle::LionEffect* const lpOldLionEffect = mParticleModule.GetLionEffect(maShowtimeBounceEffectHandles[luSlot]);
+    BrnParticle::LionEffect* const lpOldLionEffect = mParticleModule.GetLionEffect(maShowtimeBounceEffectHandles[muNextShowtimeBounceEffect]);
     if (lpOldLionEffect != 0)
         mParticleModule.StopLionEffect(lpOldLionEffect);
-    maShowtimeBounceEffectHandles[luSlot] = mParticleModule.StartLionEffect(
+    maShowtimeBounceEffectHandles[muNextShowtimeBounceEffect] = mParticleModule.StartLionEffect(
         BrnParticle::ParticleDescription::HashString(KAC_SHOWTIME_BOUNCE_EFFECT), KAC_SHOWTIME_BOUNCE_EFFECT, 0u);
-    BrnParticle::LionEffect* const lpNewLionEffect = mParticleModule.GetLionEffect(maShowtimeBounceEffectHandles[luSlot]);
+    BrnParticle::LionEffect* const lpNewLionEffect = mParticleModule.GetLionEffect(maShowtimeBounceEffectHandles[muNextShowtimeBounceEffect]);
     if (lpNewLionEffect != 0)
     {
         lpNewLionEffect->SetTransform(lContactTransform);             // +0x10..+0x4F, then muFlags |= 4
-        lpNewLionEffect->SetVelocity(lrVelocity);                     // +0x50 / +0x54 / +0x58, then muFlags |= 0x24
+        lpNewLionEffect->SetVelocity(lpRaceCarState->mLinearVelocity);                     // +0x50 / +0x54 / +0x58, then muFlags |= 0x24
         lpNewLionEffect->SetStateBlendFactor(mRandom.RandomFloat());  // +0x0C, then muFlags |= 4
         muNextShowtimeBounceEffect = (muNextShowtimeBounceEffect + 1u) % KU_MAX_SHOWTIME_BOUNCE_EFFECTS;   // `% 3`
     }

@@ -63,7 +63,7 @@ namespace CgsNumeric
     struct TrigBaseFunctions5
     {
         // DWARF :379 (locals :382..:390). Cosine of four phases in turns (ARTIST 0x8227E7F4..0x8227E860).
-        static rw::math::vpu::Vector4 Cos4_UnitCycles(rw::math::vpu::Vector4::InParam lCycles)
+        static __forceinline rw::math::vpu::Vector4 Cos4_UnitCycles(rw::math::vpu::Vector4::InParam lCycles)
         {
             rw::math::vpu::Vector4 lX = lCycles - rw::math::vpu::Vector4(__vrfim(lCycles.mV));
             const rw::math::vpu::Vector4 lOneMinusX = K_TRIG_VECTOR4_ONE - lX;
@@ -77,11 +77,12 @@ namespace CgsNumeric
         }
     };
 
+    // Forced inline: ARTIST expands every call (0x82287CE8..0x82287DC8, 0x8227E7A8, 0x82292A54) and holds no copy of these.
     template<class BASE>
     struct TrigFunctions
     {
         // DWARF :574 (locals :577, :578): (sin, cos, sin, cos) of one angle.
-        static rw::math::vpu::Vector4 SinCos(rw::math::vpu::VecFloat::InParam lAngle)
+        static __forceinline rw::math::vpu::Vector4 SinCos(rw::math::vpu::VecFloat::InParam lAngle)
         {
             const rw::math::vpu::Vector4 lCycles =
                 rw::math::vpu::MultAdd(rw::math::vpu::Vector4(lAngle.mV), K_TRIG_VECTOR4_ONEOVERTWOPI, K_TRIG_VECTOR4_MINUS_QUARTER_IN_XZ);
@@ -90,7 +91,7 @@ namespace CgsNumeric
         }
 
         // DWARF :594 (locals :597..:600): (sin x, cos x, sin y, cos y).
-        static rw::math::vpu::Vector4 SinCos2(rw::math::vpu::Vector2::InParam lAnglesInXY)
+        static __forceinline rw::math::vpu::Vector4 SinCos2(rw::math::vpu::Vector2::InParam lAnglesInXY)
         {
             const rw::math::vpu::Vector4 lAngles(rw::math::vpl::VecMergeHigh_Word(lAnglesInXY.mV, lAnglesInXY.mV));
             const rw::math::vpu::Vector4 lCycles =

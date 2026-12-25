@@ -45,6 +45,12 @@
 static const char* EXHAUST_EFFECT =
     "gamedb://burnout5/Burnout/Effects/ExhaustSmoke.lef.BurnoutFXLionEffectFile?ID=323059";
 
+// DWARF BoostStateMachine.cpp:22..:25, in the global namespace; ARTIST holds them at 0x8200DD20..0x8200DD2C.
+static const f32 gfBoostStopTime = 0.75f;
+static const f32 gBoostTransitionMin = 3.0f;
+static const f32 gBoostTransitionMax = 6.0f;
+static const f32 gfExhaustPopTime = 0.5f;
+
 // BOOST_EFFECTS[3], indexed by CarState::meBoostType (BrnWorld::EBoostType: 0=Danger, 1=Aggression, 2=Stunt).
 // The count is the number of boost TYPES (3), distinct from KU_MAX_BOOST_EFFECTS (the 4 effect SLOTS).
 //
@@ -95,15 +101,6 @@ namespace BrnEffects
 
 namespace
 {
-    // The default boost-transition smoothstep input range (rodata flt_8200DD24 /
-    // flt_8200DD28) used when the debug component is NOT overriding it.
-    const f32 KF_BOOST_TRANSITION_MIN_DEFAULT = 3.0f;
-    const f32 KF_BOOST_TRANSITION_MAX_DEFAULT = 6.0f;
-
-    // The exhaust-smoke intensity scale applied to the max of (vehicle speed, wheel
-    // surface speeds) in the ExhaustSmokeOn state (rodata flt_820119C8).
-    const f32 KF_EXHAUST_SMOKE_SPEED_SCALE = 0.074564546f;
-
     // The number of boost nozzle locators (E_TAGPOINT_FXBOOSTPOINT1..4).
     const u32 KU_NUM_BOOST_LOCATORS = 4;
 
@@ -274,7 +271,7 @@ void BoostStateMachine::OnChangeState(EffectsState leNewState,
             break;
 
         case EffectsStateBoostStopping:          // 4
-            mTime = 0.75f;                       // +0x08 (flt_82004018)
+            mTime = gfBoostStopTime;
             SetEnabled(lHelper, false);
             break;
 
@@ -305,7 +302,7 @@ void BoostStateMachine::OnChangeState(EffectsState leNewState,
         }
 
         case EffectsStateExhaustPop:             // 6
-            mTime = 0.5f;                         // +0x08 (flt_82001DA0)
+            mTime = gfExhaustPopTime;
             break;
 
         default:
@@ -319,172 +316,150 @@ void BoostStateMachine::OnChangeState(EffectsState leNewState,
 //   The boost effects transition table. Returns the next EffectsState.
 // =============================================================================
 EffectsState BoostStateMachine::OnDetermineNextState(CarState& lCarState,
-                                                     bool lbStateTimerExpired,
-                                                     EffectsState leCurrentState,
-                                                     RaceCarParticleEffectHelper& lHelper)
+                                                     bool lbTimeSignal,
+                                                     EffectsState lCurrentState,
+                                                     RaceCarParticleEffectHelper& lEffectHelper)
 {
-    // Early-out: once the car is fully drivable again after a crash, all boost
-    // effects are forced off (asm: mpRaceCarState->mbFullyDrivableFromCrash @ +0x452).
-    if (lHelper.RaceCarState()->mbFullyDrivableFromCrash)
+    EffectsState lNextState = lCurrentState;
+
+    // A hidden car shows no boost effect (0x82288254 reads +0x452).
+    if (lEffectHelper.RaceCarState()->mbIsHidden)
     {
         return EffectsStateAllOff;
     }
 
-    switch (leCurrentState)
+    switch (lCurrentState)
     {
         case EffectsStateAllOff:                 // 0
             if (lCarState.mbIsBoosting)
             {
-                return EffectsStateBoosting;
+                lNextState = EffectsStateBoosting;
             }
-            if (lCarState.mbExhaustPopThisFrame)   // +0x4C (`*(a2 + 76)`)
+            else if (lCarState.mbExhaustPopThisFrame)
             {
-                return EffectsStateExhaustPopRestart;
+                lNextState = EffectsStateExhaustPopRestart;
             }
-            // Engine running, below the exhaust-pop speed cap, not jumping -> start the
-            // exhaust smoke; otherwise stay put.
-            if (lCarState.mbEngineRunning
-                && lCarState.mfSpeedMPH < KF_EXHAUST_MAX_VEHICLE_SPEED
-                && !lCarState.mbCrashing)   // +0x4D (`*(a2 + 77)`)
+            else if (lCarState.mbEngineRunning
+                     && lCarState.mfSpeedMPH < KF_EXHAUST_MAX_VEHICLE_SPEED
+                     && !lCarState.mbCrashing)
             {
-                return EffectsStateExhaustSmokeOn;
+                lNextState = EffectsStateExhaustSmokeOn;
             }
-            return leCurrentState;
-
-        case EffectsStateBoosting:               // 1
-        {
-            // Stay boosting while still boosting and (not jumping, or in one of the two
-            // game modes where jumping keeps boost VFX: game mode 16 or 2).
-            const bool lbKeepBoosting =
-                (!lCarState.mbCrashing   // +0x4D (`*(a2 + 77)`)
-                 || lHelper.CurrentGameMode() == 16
-                 || lHelper.CurrentGameMode() == 2)
-                && lCarState.mbIsBoosting;
-            if (!lbKeepBoosting)
-            {
-                return EffectsStateBoostStopping;
-            }
-
-            // The boost-transition smoothstep maps the boost-transition progress to the
-            // exhaust-smoke blend; the debug component can override the input range.
-            f32 lfMin = KF_BOOST_TRANSITION_MIN_DEFAULT;
-            f32 lfMax = KF_BOOST_TRANSITION_MAX_DEFAULT;
-            const EffectsDebugComponent* lpDebug = lHelper.DebugComponent();
-            if (lpDebug != NULL && lpDebug->IsBoostTransitionEditing())
-            {
-                lfMin = lpDebug->BoostTransitionMin();
-                lfMax = lpDebug->BoostTransitionMax();
-            }
-
-            const rw::math::fpu::Vector3Template<f32> lvParams(lfMin,
-                BrnParticleMath::ScalarMultiplyAdd(lfMax - lfMin, 0.5f, lfMin), lfMax);
-            const rw::math::fpu::Vector2Template<f32> lvScale(0.0f, 1.0f);
-            const f32 lfBlend = 1.0f - BrnEffects::Curves::SmoothStep::Evaluate(lvParams, lvScale,
-                                                       lCarState.mfBoostAmount);   // CarState +0x3C (`v14 = *(a2 + 60)`)
-            SetBlendValue(lHelper, lfBlend);
-            return leCurrentState;
-        }
-
-        case EffectsStateExhaustSmokeOn:         // 2
-        {
-            if (lCarState.mbIsBoosting)
-            {
-                return EffectsStateBoosting;
-            }
-            if (lCarState.mbExhaustPopThisFrame)   // +0x4C (`*(a2 + 76)`)
-            {
-                return EffectsStateExhaustPopRestart;
-            }
-            // Over the speed cap, engine off, or jumping -> begin stopping the smoke.
-            if (!(lCarState.mfSpeedMPH < KF_EXHAUST_MAX_VEHICLE_SPEED)
-                || !lCarState.mbEngineRunning
-                || lCarState.mbCrashing)   // +0x4D (`*(a2 + 77)`)
-            {
-                return EffectsStateExhaustSmokeStopping;
-            }
-
-            // Exhaust-smoke intensity = clamp(max(|linearVelocity|, per-wheel surface
-            // speed) * KF_EXHAUST_SMOKE_SPEED_SCALE, 0, 1). The X360 inlines the vector
-            // magnitude (vmsum3fp128 + rsqrt refine) and the running max via fsel.
-            const BrnPhysics::Vehicle::RaceCarState& lCar = *lCarState.mpCarState;
-            const Vector3& lvVel = lCar.mLinearVelocity;
-            const __vector4 lvV = __lvx(&lvVel, 0);
-            const __vector4 lvLengthSquared = __vmsum3fp(lvV, lvV);
-            const __vector4 lvZero = XMVectorZero();
-            const __vector4 lvOne = XMVectorReplicate(1.0f);
-            const __vector4 lvHalf = XMVectorReplicate(0.5f);
-            __vector4 lvEstimate = __vrsqrtefp(lvLengthSquared);
-            for (u32 luStep = 0; luStep < 2; ++luStep)
-            {
-                const __vector4 lvSquare = __vmulfp(lvEstimate, lvEstimate);
-                const __vector4 lvHalfEstimate = __vmulfp(lvEstimate, lvHalf);
-                const __vector4 lvError = __vnmsubfp(lvLengthSquared, lvSquare, lvOne);
-                lvEstimate = __vmaddfp(lvHalfEstimate, lvError, lvEstimate);
-            }
-            f32 lfMax = __vsel(__vmulfp(lvLengthSquared, lvEstimate), lvZero,
-                               __vcmpeqfp(lvZero, lvLengthSquared)).x;
-            for (int liWheel = 0; liWheel < 4; ++liWheel)
-            {
-                const f32 lfWheelSurfaceSpeed =
-                    lCar.maWheels[liWheel].mfRadiansPerSecond * lCar.maWheels[liWheel].mfRadius;
-                // Scalar fsubs/fsel: unordered differences select the wheel operand.
-                const f32 lfDifference = lfMax - lfWheelSurfaceSpeed;
-                lfMax = lfDifference >= 0.0f ? lfMax : lfWheelSurfaceSpeed;
-            }
-
-            f32 lfIntensity = lfMax * KF_EXHAUST_SMOKE_SPEED_SCALE;
-            lfIntensity = -lfIntensity >= 0.0f ? 0.0f : lfIntensity;
-            lfIntensity = 1.0f - lfIntensity >= 0.0f ? lfIntensity : 1.0f;
-            mfExhaustSmokeBlend = lfIntensity;   // +0x20
-            SetBlendValue(lHelper, lfIntensity);
-            return leCurrentState;
-        }
-
-        case EffectsStateExhaustSmokeStopping:   // 3
-            if (lCarState.mbIsBoosting)
-            {
-                return EffectsStateBoosting;
-            }
-            if (lCarState.mbExhaustPopThisFrame)   // +0x4C (`*(a2 + 76)`)
-            {
-                return EffectsStateExhaustPopRestart;
-            }
-            // Fade the smoke out; once fully blended (>= 1.0) the effects are all off.
-            mfExhaustSmokeBlend += lCarState.GetDt();   // `*(a1+32) = *(a2+16) + *(a1+32)` == CarState +0x10
-            SetBlendValue(lHelper, mfExhaustSmokeBlend);
-            if (mfExhaustSmokeBlend < 1.0f)
-            {
-                return leCurrentState;
-            }
-            return EffectsStateAllOff;
+            break;
 
         case EffectsStateBoostStopping:          // 4
             if (lCarState.mbIsBoosting)
             {
-                return EffectsStateBoosting;
+                lNextState = EffectsStateBoosting;
             }
-            // Otherwise: timer-expired -> AllOff, else stay.
-            return lbStateTimerExpired ? EffectsStateAllOff : leCurrentState;
+            else if (lbTimeSignal)
+            {
+                lNextState = EffectsStateAllOff;
+            }
+            break;
+
+        case EffectsStateBoosting:               // 1
+            if ((!lCarState.mbCrashing
+                 || lEffectHelper.CurrentGameMode() == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_SHOWTIME
+                 || lEffectHelper.CurrentGameMode() == BrnGameState::GameStateModuleIO::E_MODE_OFFLINE_SHOWTIME)
+                && lCarState.mbIsBoosting)
+            {
+                f32 lTransitionPointMin = gBoostTransitionMin;
+                f32 lTransitionPointMax = gBoostTransitionMax;
+                if (lEffectHelper.DebugComponent()->IsBoostTransitionEditing())
+                {
+                    lTransitionPointMin = lEffectHelper.DebugComponent()->BoostTransitionMin();
+                    lTransitionPointMax = lEffectHelper.DebugComponent()->BoostTransitionMax();
+                }
+
+                f32 lCurrentBoost = lCarState.mfBoostAmount;
+                f32 lBlendAmount = 1.0f - Curves::SmoothStep::Evaluate(Curves::SmoothStep::Vector2(lTransitionPointMin, lTransitionPointMax),
+                                                                       Curves::SmoothStep::Vector2(0.0f, 1.0f), lCurrentBoost);
+                SetBlendValue(lEffectHelper, lBlendAmount);
+            }
+            else
+            {
+                lNextState = EffectsStateBoostStopping;
+            }
+            break;
+
+        case EffectsStateExhaustSmokeOn:         // 2
+            if (lCarState.mbIsBoosting)
+            {
+                lNextState = EffectsStateBoosting;
+            }
+            else if (lCarState.mbExhaustPopThisFrame)
+            {
+                lNextState = EffectsStateExhaustPopRestart;
+            }
+            else if (lCarState.mfSpeedMPH < KF_EXHAUST_MAX_VEHICLE_SPEED
+                     && lCarState.mbEngineRunning
+                     && !lCarState.mbCrashing)
+            {
+                // The smoke thins out with the faster of the car and its four wheel edges.
+                const f32 lfVehicleVelocity = Magnitude(lCarState.mpCarState->mLinearVelocity);
+                f32 lfMaxVelocity = lfVehicleVelocity;
+                for (u32 luWheel = 0; luWheel < 4; ++luWheel)
+                {
+                    const BrnPhysics::Vehicle::WheelLite& lWheel = lCarState.mpCarState->maWheels[luWheel];
+                    const f32 lfWheelEdgeVelocity = lWheel.mfRadiansPerSecond * lWheel.mfRadius;
+                    lfMaxVelocity = rw::math::fpu::Max(lfMaxVelocity, lfWheelEdgeVelocity);
+                }
+
+                mfExhaustSmokeBlend = rw::math::fpu::Clamp(lfMaxVelocity / KF_EXHAUST_MAX_VEHICLE_SPEED, 0.0f, 1.0f);
+                SetBlendValue(lEffectHelper, mfExhaustSmokeBlend);
+            }
+            else
+            {
+                lNextState = EffectsStateExhaustSmokeStopping;
+            }
+            break;
+
+        case EffectsStateExhaustSmokeStopping:   // 3
+            if (lCarState.mbIsBoosting)
+            {
+                lNextState = EffectsStateBoosting;
+            }
+            else if (lCarState.mbExhaustPopThisFrame)
+            {
+                lNextState = EffectsStateExhaustPopRestart;
+            }
+            else
+            {
+                mfExhaustSmokeBlend += lCarState.GetDt();
+                SetBlendValue(lEffectHelper, mfExhaustSmokeBlend);
+                if (mfExhaustSmokeBlend >= 1.0f)
+                {
+                    lNextState = EffectsStateAllOff;
+                }
+            }
+            break;
 
         case EffectsStateExhaustPopRestart:      // 5
-            return EffectsStateExhaustPop;
+            lNextState = EffectsStateExhaustPop;
+            break;
 
         case EffectsStateExhaustPop:             // 6
             if (lCarState.mbIsBoosting)
             {
-                return EffectsStateBoosting;
+                lNextState = EffectsStateBoosting;
             }
-            if (lCarState.mbExhaustPopThisFrame)   // +0x4C (`*(a2 + 76)`)
+            else if (lCarState.mbExhaustPopThisFrame)
             {
-                return EffectsStateExhaustPopRestart;
+                lNextState = EffectsStateExhaustPopRestart;
             }
-            // (the EffectsStateBoostStopping fall-through): timer -> AllOff, else stay.
-            return lbStateTimerExpired ? EffectsStateAllOff : leCurrentState;
+            else if (lbTimeSignal)
+            {
+                lNextState = EffectsStateAllOff;
+            }
+            break;
 
         default:
             CGS_FAIL_AT("Unknown state", CGS_ARTIST_UNITY_BOOSTSTATEMACHINE_CPP_FILE, 281);
-            return leCurrentState;
+            break;
     }
+
+    return lNextState;
 }
 
 // DWARF TaggedEffect::AddTag: a tag slot drops the effect it still held.
@@ -526,20 +501,22 @@ void BoostStateMachine::OnTick(CarState& lCarState, RaceCarParticleEffectHelper&
 
     // One bit and one world transform per boost effect. A replay supplies both; otherwise they come from the vehicle's four boost tag
     // points (types 0x29..0x2C, 0x82298D10..0x82298F1C), as many of them as the car has tags for.
+    // The replay layout fills a byte in memory (0x50(r1)); the mask itself stays in a register (r31, 0x82298C64..0x82298CBC).
     u8 luActiveMask = 0;
+    u8 luRecordedMask = 0;
     Matrix44Affine laBoostTransforms[4];
 
     if (lCarState.mpEffectsSerialiser->IsPlaying())
     {
-        lCarState.mpEffectsSerialiser->GetStaticLayout()->GetBoostLocators(lCarState.muRaceCarIndex, luActiveMask, laBoostTransforms);
+        lCarState.mpEffectsSerialiser->GetStaticLayout()->GetBoostLocators(lCarState.muRaceCarIndex, luRecordedMask, laBoostTransforms);
+        luActiveMask = luRecordedMask;
     }
     else
     {
         const BrnPhysics::Deformation::VehicleLocatorData* lpData = lEffectHelper.VehicleLocators()->mpLocatorData;
         const Matrix44Affine lRaceCarTransform = lEffectHelper.RaceCarState()->mTransform;
 
-        const s32 liNumLocators = lpData->miNumGenericLocators;
-        for (s32 lnLocatorLoop = 0; lnLocatorLoop < liNumLocators; ++lnLocatorLoop)
+        for (s32 lnLocatorLoop = 0; lnLocatorLoop < lpData->miNumGenericLocators; ++lnLocatorLoop)
         {
             if (lpData->maGenericLocatorTypes[lnLocatorLoop] == BrnPhysics::Deformation::E_TAGPOINT_FXBOOSTPOINT1 && muNumBoostTags > 0)
             {

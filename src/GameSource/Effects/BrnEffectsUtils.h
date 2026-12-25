@@ -155,16 +155,12 @@ public:
         mVecA = lvA;
         mVecB = lvB - lvA;
     }
-    // DWARF BrnEffectsUtils.h:109. Other-TU body.
-    Vector3 RandomInterpolate(CgsNumeric::Random &lrRandom);
-
-    // The bare one-slot ring draw RandomInterpolate is built on, exposed because the console
-    // inlines that draw at sites which lerp TWO vectors from ONE interpolant and so cannot be
-    // spelled as two RandomInterpolate calls (JumpStateMachine::FireWheelDebris draws once and
-    // lerps both cone bounds with it). Static, and here rather than on Random,
-    // because the ring members it touches are reachable only through this struct's friendship.
-    // Returns the interpolant in [0, 1) -- the value primed by the PREVIOUS draw.
-    static f32 DrawInterpolant(CgsNumeric::Random &lrRandom);
+    // DWARF BrnEffectsUtils.h:109, header-inline like Prepare: one draw for all three lanes (JumpStateMachine::
+    // FireWheelDebris 0x82293C88..0x82293CEC and 0x82293D04..0x82293D4C, both expanded).
+    Vector3 RandomInterpolate(CgsNumeric::Random &lrRandom)
+    {
+        return mVecA + mVecB * lrRandom.RandomVecFloat();
+    }
 
     // DWARF BrnEffectsUtils.h:121 (local lRandomVec :123): header-inline, one draw per lane. ARTIST keeps one
     // out-of-line copy, 0x82277EC8: RandomVector3 expanded, then `vmaddfp` mVecB * lRandomVec + mVecA (0x82277FA8).
