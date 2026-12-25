@@ -9,26 +9,26 @@ extern "C" const char* DirtyErrGetName(u32 uError);
 extern "C" char* ds_strnzcpy(char*, const char*, s32);
 
 // ARTIST 0x82B11CE0.
-s32 NetConnX360AddressStatus(NetConnX360State* pState, u32 uStatus)
+s32 _NetConnUpdateIspStatus(NetConnX360State* pState, s32 iStatus)
 {
     if ((pState->bSyslink != 0) && (XNetGetEthernetLinkStatus() != 0))
     {
         pState->bAddressReady = 1;
         return 0x2b697370;
     }
-    if (uStatus == 0) return 0x7e696e69;
-    if ((uStatus & 1) != 0) return 0x2d696e69;
-    if ((uStatus & 0x8000) != 0) return 0x2d747262;
-    if ((uStatus & 0x60) != 0)
+    if (iStatus == 0) return 0x7e696e69;
+    if ((iStatus & 1) != 0) return 0x2d696e69;
+    if ((iStatus & 0x8000) != 0) return 0x2d747262;
+    if ((iStatus & 0x60) != 0)
     {
         pState->bAddressReady = 1;
         return 0x2b697370;
     }
-    if ((uStatus & 2) != 0) return 0x7e657468;
-    if ((uStatus & 0x40) != 0) return 0x7e646e73;
-    if ((uStatus & 4) != 0) return 0x7e737461;
-    if ((uStatus & 8) != 0) return 0x7e646870;
-    if ((uStatus & 0x10) != 0) return 0x7e707070;
+    if ((iStatus & 2) != 0) return 0x7e657468;
+    if ((iStatus & 0x40) != 0) return 0x7e646e73;
+    if ((iStatus & 4) != 0) return 0x7e737461;
+    if ((iStatus & 8) != 0) return 0x7e646870;
+    if ((iStatus & 0x10) != 0) return 0x7e707070;
     return 0x3f3f2d3f;
 }
 
@@ -100,7 +100,7 @@ static void NetConnX360FinishUserInfo(NetConnX360State* pState, NetConnX360User*
 }
 
 // ARTIST 0x82B12068: one in-flight request, no synthetic success.
-s32 NetConnX360UpdateUserInfo(NetConnX360State* pState)
+s32 _NetConnUpdateAccountInfo(NetConnX360State* pState)
 {
     s32 i;
     for (i = 0; i < 4; ++i)
@@ -108,19 +108,20 @@ s32 NetConnX360UpdateUserInfo(NetConnX360State* pState)
         NetConnX360User* pUser = &pState->aUsers[i];
         if ((pUser->iInfoState == 1) && (pState->bAccountBusy == 0))
         {
+            s32 iResult;
             if (pUser->pInfo == 0)
             {
-                pUser->pInfo = static_cast<GET_USER_INFO_RESPONSE*>(DirtyMemAlloc(0x5de, 0x6e636f6e, pState->iMemGroup));
-            }
-            if (pUser->pInfo == 0)
-            {
-                NetPrintfCode("netconnxenon: could not allocate user info buffer\n");
-                pUser->iInfoState = -1;
-                break;
+                if ((pUser->pInfo = static_cast<GET_USER_INFO_RESPONSE*>(DirtyMemAlloc(0x5de, 0x6e636f6e, pState->iMemGroup))) == 0)
+                {
+                    NetPrintfCode("netconnxenon: could not allocate user info buffer\n");
+                    pUser->iInfoState = -1;
+                    break;
+                }
             }
             memset(&pState->AccountOverlapped, 0, sizeof(pState->AccountOverlapped));
             memset(pUser->pInfo, 0, 0x5de);
-            if (_XAccountGetUserInfo(i, 0x5de, pUser->pInfo, &pState->AccountOverlapped) == ERROR_IO_PENDING)
+            iResult = _XAccountGetUserInfo(i, 0x5de, pUser->pInfo, &pState->AccountOverlapped);
+            if (iResult == ERROR_IO_PENDING)
             {
                 pUser->iInfoState = 2;
                 pState->bAccountBusy = 1;

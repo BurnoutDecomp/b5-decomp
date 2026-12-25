@@ -7,7 +7,7 @@
 #include "voip_x360_internal.h"
 
 // X360 ARTIST callees whose bodies are in the private worker / XHV mode lane.
-extern "C" void _VoipThread(void* pVoip);                 // sub_82B28E80
+extern "C" void _VoipThread(void* pArg);                 // sub_82B28E80
 extern "C" void VoipIncomingVoice(VoipUserT*, VoipPacketT*, void*); // sub_82B28A28
 extern "C" void _VoipRegisterRemoteTalkerCb(VoipUserT*, void*, u32);    // sub_82B28A98
 extern "C" void _VoipRegisterRemoteTalkers(VoipRefT*, s32);  // sub_82B28B48
@@ -16,32 +16,187 @@ extern "C" void _VoipUpdatePrivileges(VoipRefT*);                    // sub_82B2
 extern "C" void _VoipUpdateMuteStatus(VoipRefT*);                      // sub_82B28798
 extern "C" void _VoipUpdateFriendsStatus(VoipRefT*);                    // sub_82B28688
 
+// ARTIST 0x821465E8: a null mode of this module, whose address stands for the 47-byte quality level of the preview voice
+// library (VoipControl('qual') says it is missing); _VoipUpdate compares the running mode with it. No build gives its name.
+static const LPVOID _VoipHighQualityMode = 0;
+
+static PFNMICRAWDATAREADY gVoipMicRawDataReady = 0;   // ARTIST 0x8324EAC4
+static VoipRefT* gVoipRef = 0;                        // ARTIST 0x8324EAC8
+
 namespace
 {
-VoipRefT* gVoipRef;
-
-PFNMICRAWDATAREADY gVoipMicRawDataReady;
-
 // The ARTIST target at 0x82AD5078 is the actual one-instruction no-op used by
 // VoipStartup as its initial event callback.
 void VoipDefaultEventCallback(VoipRefT*, s32, s32, void*)
 {
 }
-
-u64 VoipDecodeXuid(const char* pUserID)
-{
-    u64 xuid = 0;
-    for (s32 i = 0; i < 16; ++i)
-    {
-        const s32 character = static_cast<s8>(pUserID[i + 1]);
-        s32 base = 0x57;
-        if (character >= '0' && character < ':')
-            base = '0';
-        const s64 digit = static_cast<s8>(character - base);
-        xuid = (xuid << 4) | static_cast<u64>(digit);
-    }
-    return xuid;
 }
+
+// The unpooled texts of ARTIST (0x821465EC..0x82146A18) keep the order of the original's functions. They show four small
+// ones the compiler expanded (the headset poll, the local voice, the quality level and the XUID text); no build has their names.
+
+// Inlined in VoipSetLocalUser (0x82B29104) and VoipConnect4 (0x82B29288): the 16 digits of a user id text.
+static __forceinline XUID _VoipXuidFromText(const char* pText)
+{
+    s32 iDigit;
+    XUID Xuid;
+
+    for (iDigit = 0, Xuid = 0; iDigit < 16; ++iDigit)
+    {
+        char cDigit = pText[iDigit + 1];
+        Xuid <<= 4;
+        cDigit -= ((cDigit >= '0') && (cDigit < '0' + 10)) ? '0' : 'a' - 10;
+        Xuid |= cDigit;
+    }
+    return Xuid;
+}
+
+// Inlined at ARTIST 0x82B28D48
+static void _VoipUpdateHeadsetStatus(VoipRefT* pVoip)
+{
+    s32 iUserIndex;
+    u32 uHeadsetMask;
+
+    for (iUserIndex = 0, uHeadsetMask = 0; iUserIndex < 4; ++iUserIndex)
+    {
+        uHeadsetMask |= pVoip->pXhvEngine->IsHeadsetPresent(iUserIndex) << iUserIndex;
+        if ((pVoip->Connectionlist.uHeadsetMask ^ uHeadsetMask) & (1 << iUserIndex))
+        {
+            NetPrintf(("voip: headset in port %d %s\n", iUserIndex, (uHeadsetMask & (1 << iUserIndex)) ? "inserted" : "removed"));
+        }
+    }
+    if (uHeadsetMask & (1 << pVoip->Connectionlist.iLocalTalker))
+    {
+        pVoip->Connectionlist.uLocalStatus |= 0x40;
+    }
+    else
+    {
+        pVoip->Connectionlist.uLocalStatus &= ~0x40;
+    }
+    pVoip->Connectionlist.uHeadsetMask = uHeadsetMask;
+
+}
+
+// ARTIST 0x82B28688
+extern "C" void _VoipUpdateFriendsStatus(VoipRefT* pVoip)
+{
+    s32 iConnID;
+    s32 iUserIndex;
+
+    if (pVoip->Connectionlist.iLastNetConnStatus == NetConnStatus('frnv', 0, 0, 0))
+    {
+        return;
+    }
+    pVoip->Connectionlist.uFriendsOnlyMask = ~(0xffffffff << pVoip->Connectionlist.iMaxConnections);
+    for (iConnID = 0; iConnID < pVoip->Connectionlist.iMaxConnections; ++iConnID)
+    {
+        VoipConnectionT* pConnection = &pVoip->Connectionlist.pConnections[iConnID];
+        u32 uConnMask = 1 << iConnID;
+        for (iUserIndex = 0; iUserIndex < 4; ++iUserIndex)
+        {
+            BOOL bFriendsOnly;
+            if ((XUserCheckPrivilege(iUserIndex, static_cast<XPRIVILEGE_TYPE>(XPRIVILEGE_COMMUNICATIONS_FRIENDS_ONLY), &bFriendsOnly) == ERROR_SUCCESS) && bFriendsOnly)
+            {
+                if (NetConnStatus('isfr', iUserIndex, VoipUserForConnection(pConnection), 0) == 0)
+                {
+                    pVoip->Connectionlist.uFriendsOnlyMask &= ~uConnMask;
+                }
+            }
+        }
+    }
+    pVoip->Connectionlist.iLastNetConnStatus = NetConnStatus('frnv', 0, 0, 0);
+}
+
+// ARTIST 0x82B28798
+extern "C" void _VoipUpdateMuteStatus(VoipRefT* pVoip)
+{
+    s32 iConnID;
+
+    if (!pVoip->Connectionlist.bMuteListDirty)
+    {
+        return;
+    }
+    for (iConnID = 0; iConnID < pVoip->Connectionlist.iMaxConnections; ++iConnID)
+    {
+        VoipConnectionT* pConnection = &pVoip->Connectionlist.pConnections[iConnID];
+        if (pConnection->eState == 2)
+        {
+            BOOL bMuted;
+            XUserMuteListQuery(pVoip->Connectionlist.iLocalTalker, *reinterpret_cast<XUID*>(VoipUserForConnection(pConnection)), &bMuted);
+            if (pConnection->bMuted != bMuted)
+            {
+                NetPrintf(("voip: %d) muting is %s\n", iConnID, bMuted ? "enabled" : "disabled"));
+                pConnection->bMuted = bMuted;
+            }
+        }
+    }
+    pVoip->Connectionlist.bMuteListDirty = 0;
+}
+
+// ARTIST 0x82B28858
+extern "C" void _VoipUpdatePrivileges(VoipRefT* pVoip)
+{
+    DWORD dwResult;
+
+    if ((dwResult = XUserCheckPrivilege(255, static_cast<XPRIVILEGE_TYPE>(XPRIVILEGE_COMMUNICATIONS), reinterpret_cast<PBOOL>(&pVoip->Connectionlist.bVoiceAllowed))) != ERROR_SUCCESS)
+    {
+        NetPrintf(("voip: error 0x%08x trying to get XPRIVILEGE_COMMUNICATIONS\n", dwResult));
+    }
+    if ((dwResult = XUserCheckPrivilege(255, static_cast<XPRIVILEGE_TYPE>(XPRIVILEGE_COMMUNICATIONS_FRIENDS_ONLY), reinterpret_cast<PBOOL>(&pVoip->Connectionlist.bFriendsOnly))) != ERROR_SUCCESS)
+    {
+        NetPrintf(("voip: error 0x%08x trying to get XPRIVILEGE_COMMUNICATIONS_FRIENDS_ONLY\n", dwResult));
+    }
+    NetPrintf(("voip: voice is %s\n", pVoip->Connectionlist.bVoiceAllowed ? "enabled" : (pVoip->Connectionlist.bFriendsOnly ? "friends only" : "disabled")));
+}
+
+// ARTIST 0x82B288F0 (locals of the PS3 sibling, DWARF voipps3.c:191)
+static void _VoipUpdateRemoteStatus(VoipRefT* pVoip)
+{
+    u32 uSendMask, uRecvMask, uChannelMask, bEnabled;
+    s32 iChannel;
+    VoipConnectionT* pConnection;
+
+    for (iChannel = 0; iChannel < pVoip->Connectionlist.iMaxConnections; ++iChannel)
+    {
+        pConnection = &pVoip->Connectionlist.pConnections[iChannel];
+        if (pConnection->eState == 2)
+        {
+            DWORD dwPriority;
+
+            uChannelMask = 1 << iChannel;
+            bEnabled = !pConnection->bMuted && (pVoip->Connectionlist.bVoiceAllowed ||
+                (pVoip->Connectionlist.bFriendsOnly && (pVoip->Connectionlist.uFriendsOnlyMask & uChannelMask)));
+
+            if (bEnabled && (pVoip->Connectionlist.uUserSendMask & uChannelMask))
+            {
+                uSendMask = pVoip->Connectionlist.uSendMask | uChannelMask;
+            }
+            else
+            {
+                uSendMask = pVoip->Connectionlist.uSendMask & ~uChannelMask;
+            }
+            if (bEnabled && (pVoip->Connectionlist.uUserRecvMask & uChannelMask))
+            {
+                uRecvMask = pVoip->Connectionlist.uRecvMask | uChannelMask;
+                dwPriority = XHV_PLAYBACK_PRIORITY_MAX;
+            }
+            else
+            {
+                uRecvMask = pVoip->Connectionlist.uRecvMask & ~uChannelMask;
+                dwPriority = XHV_PLAYBACK_PRIORITY_NEVER;
+            }
+
+            if (uSendMask != pVoip->Connectionlist.uSendMask)
+            {
+                VoipConnectionSetSendMask(&pVoip->Connectionlist, uSendMask);
+            }
+            if (uRecvMask != pVoip->Connectionlist.uRecvMask)
+            {
+                VoipConnectionSetRecvMask(&pVoip->Connectionlist, uRecvMask);
+            }
+            pVoip->pXhvEngine->SetPlaybackPriority(*reinterpret_cast<XUID*>(VoipUserForConnection(pConnection)), pVoip->Connectionlist.iLocalTalker, dwPriority);
+        }
+    }
 }
 
 extern "C" void VoipIncomingVoice(VoipUserT* pRemoteUser,
@@ -51,7 +206,7 @@ extern "C" void VoipIncomingVoice(VoipUserT* pRemoteUser,
     VoipRefT* pVoip = static_cast<VoipRefT*>(pUserData);
     const u8* pPacketBytes = reinterpret_cast<const u8*>(pPacket);
     u64 remoteXuid = 0;
-    std::memcpy(&remoteXuid, pRemoteUser->data, sizeof(remoteXuid));
+    memcpy(&remoteXuid, pRemoteUser->data, sizeof(remoteXuid));
     DWORD dataSize = static_cast<DWORD>(pPacketBytes[16] * 10);
     const HRESULT result = pVoip->pXhvEngine->SubmitIncomingChatData(
         remoteXuid, pPacketBytes + 17, &dataSize);
@@ -62,262 +217,145 @@ extern "C" void VoipIncomingVoice(VoipUserT* pRemoteUser,
     }
 }
 
-extern "C" void _VoipRegisterRemoteTalkerCb(VoipUserT* pRemoteUser,
-                                           void* pUserData,
-                                           u32 bRegister)
+// Inlined at ARTIST 0x82B28DCC
+static void _VoipSendLocalVoice(VoipRefT* pVoip)
+{
+    u8 aVoiceData[47];
+    DWORD dwSize;
+
+    dwSize = (pVoip->Connectionlist.pStartedLocalMode == (void*)&_VoipHighQualityMode) ? 47 : XHV_VOICECHAT_MODE_PACKET_SIZE;
+    if (pVoip->Connectionlist.iLocalTalker >= 0)
+    {
+        while (pVoip->pXhvEngine->GetLocalChatData(pVoip->Connectionlist.iLocalTalker, aVoiceData, &dwSize, 0) >= 0)
+        {
+            if (pVoip->Connectionlist.pStartedLocalMode == (void*)&_VoipHighQualityMode)
+            {
+                if (dwSize != 47)
+                {
+                    NetPrintf(("voip: invalid voice data size %d (should be %d)\n", dwSize, 47));
+                    break;
+                }
+            }
+            else if (dwSize != XHV_VOICECHAT_MODE_PACKET_SIZE)
+            {
+                NetPrintf(("voip: invalid voice data size %d (should be %d)\n", dwSize, XHV_VOICECHAT_MODE_PACKET_SIZE));
+                break;
+            }
+            VoipConnectionSend(&pVoip->Connectionlist, aVoiceData, dwSize);
+        }
+    }
+}
+
+// ARTIST 0x82B28A98: a peer joined or left. A user id is the XUID itself (0x82B28AAC loads it as one doubleword).
+extern "C" void _VoipRegisterRemoteTalkerCb(VoipUserT* pRemoteUser, void* pUserData, u32 bRegister)
 {
     VoipRefT* pVoip = static_cast<VoipRefT*>(pUserData);
-    VoipConnectionListT& list = pVoip->Connectionlist;
-    u64 remoteXuid = 0;
-    std::memcpy(&remoteXuid, pRemoteUser->data, sizeof(remoteXuid));
-    if (remoteXuid == 0)
-        return;
+    IXHVEngine* pXhvEngine = pVoip->pXhvEngine;
 
+    if (*reinterpret_cast<XUID*>(pRemoteUser) == 0)
+    {
+        return;
+    }
     if (bRegister)
     {
-        pVoip->pXhvEngine->RegisterRemoteTalker(remoteXuid, 0, 0, 0);
-        pVoip->pXhvEngine->StartRemoteProcessingModes(
-            remoteXuid, (PXHV_PROCESSING_MODE)list.pVoiceChatMode, 1);
+        pXhvEngine->RegisterRemoteTalker(*reinterpret_cast<XUID*>(pRemoteUser), 0, 0, 0);
+        pXhvEngine->StartRemoteProcessingModes(*reinterpret_cast<XUID*>(pRemoteUser),
+            (PXHV_PROCESSING_MODE)pVoip->Connectionlist.pVoiceChatMode, 1);
     }
     else
     {
-        pVoip->pXhvEngine->SetPlaybackPriority(
-            remoteXuid, static_cast<DWORD>(list.iLocalTalker),
-            XHV_PLAYBACK_PRIORITY_NEVER);
-        pVoip->pXhvEngine->UnregisterRemoteTalker(remoteXuid);
+        pXhvEngine->SetPlaybackPriority(*reinterpret_cast<XUID*>(pRemoteUser), pVoip->Connectionlist.iLocalTalker, XHV_PLAYBACK_PRIORITY_NEVER);
+        pXhvEngine->UnregisterRemoteTalker(*reinterpret_cast<XUID*>(pRemoteUser));
     }
-    list.bMuteListDirty = 1;
+    pVoip->Connectionlist.bMuteListDirty = 1;
 }
 
-extern "C" void _VoipRegisterRemoteTalkers(VoipRefT* pVoip,
-                                                    s32 bStart)
+// ARTIST 0x82B28B48
+extern "C" void _VoipRegisterRemoteTalkers(VoipRefT* pVoip, s32 bStart)
 {
-    VoipConnectionListT& list = pVoip->Connectionlist;
-    for (s32 index = 0; index < list.iMaxConnections; ++index)
+    s32 iConnID;
+
+    for (iConnID = 0; iConnID < pVoip->Connectionlist.iMaxConnections; ++iConnID)
     {
-        VoipConnectionT* pConnection = &list.pConnections[index];
+        VoipConnectionT* pConnection = &pVoip->Connectionlist.pConnections[iConnID];
         if (pConnection->eState == 2)
-            _VoipRegisterRemoteTalkerCb(VoipUserForConnection(pConnection), pVoip,
-                                     static_cast<u32>(bStart));
+        {
+            _VoipRegisterRemoteTalkerCb(VoipUserForConnection(pConnection), pVoip, bStart);
+        }
     }
 }
 
+// ARTIST 0x82B28BC0
 extern "C" s32 _VoipRegisterLocalTalker(VoipRefT* pVoip, u32 dwUserIndex)
 {
-    VoipConnectionListT& list = pVoip->Connectionlist;
-    if (list.iLocalTalker != -1)
+    if (pVoip->Connectionlist.iLocalTalker != -1)
     {
-        pVoip->pXhvEngine->StopLocalProcessingModes(
-            static_cast<DWORD>(list.iLocalTalker),
-            (PXHV_PROCESSING_MODE)list.pStartedLocalMode, 1);
-        pVoip->pXhvEngine->UnregisterLocalTalker(
-            static_cast<DWORD>(list.iLocalTalker));
-        list.uLocalStatus &= ~0x50u;
-        list.iLocalTalker = -1;
+        pVoip->pXhvEngine->StopLocalProcessingModes(pVoip->Connectionlist.iLocalTalker, (PXHV_PROCESSING_MODE)pVoip->Connectionlist.pStartedLocalMode, 1);
+        pVoip->pXhvEngine->UnregisterLocalTalker(pVoip->Connectionlist.iLocalTalker);
+        pVoip->Connectionlist.iLocalTalker = -1;
+        pVoip->Connectionlist.uLocalStatus &= ~0x50;
     }
 
-    NetPrintfCode("voip: registering local talker to port %d\n", dwUserIndex);
+    NetPrintf(("voip: registering local talker to port %d\n", dwUserIndex));
     if (pVoip->pXhvEngine->RegisterLocalTalker(dwUserIndex) == 0)
     {
-        pVoip->pXhvEngine->StartLocalProcessingModes(
-            dwUserIndex, (PXHV_PROCESSING_MODE)list.pVoiceChatMode, 1);
-        list.iLocalTalker = static_cast<s32>(dwUserIndex);
-        list.iLocalUserIndex = static_cast<s32>(dwUserIndex);
-        list.pStartedLocalMode = list.pVoiceChatMode;
+        pVoip->pXhvEngine->StartLocalProcessingModes(dwUserIndex, (PXHV_PROCESSING_MODE)pVoip->Connectionlist.pVoiceChatMode, 1);
+        pVoip->Connectionlist.iLocalTalker = dwUserIndex;
+        pVoip->Connectionlist.iLocalUserIndex = dwUserIndex;
+        pVoip->Connectionlist.pStartedLocalMode = pVoip->Connectionlist.pVoiceChatMode;
     }
-    return list.iLocalTalker == static_cast<s32>(dwUserIndex);
+    return pVoip->Connectionlist.iLocalTalker == static_cast<s32>(dwUserIndex);
 }
 
-extern "C" void _VoipUpdatePrivileges(VoipRefT* pVoip)
+// Inlined in VoipControl (0x82B295B8)
+static s32 _VoipSetQualityLevel(VoipRefT* pVoip, s32 iQuality)
 {
-    VoipConnectionListT& list = pVoip->Connectionlist;
-    DWORD result = XUserCheckPrivilege(255,
-                                       static_cast<XPRIVILEGE_TYPE>(XPRIVILEGE_COMMUNICATIONS),
-                                       reinterpret_cast<PBOOL>(&list.bVoiceAllowed));
-    if (result)
-        NetPrintfCode("voip: error 0x%08x trying to get XPRIVILEGE_COMMUNICATIONS\n",
-                      result);
-    result = XUserCheckPrivilege(255,
-                                 static_cast<XPRIVILEGE_TYPE>(XPRIVILEGE_COMMUNICATIONS_FRIENDS_ONLY),
-                                 reinterpret_cast<PBOOL>(&list.bFriendsOnly));
-    if (result)
-        NetPrintfCode("voip: error 0x%08x trying to get XPRIVILEGE_COMMUNICATIONS_FRIENDS_ONLY\n",
-                      result);
-
-    const char* status = list.bVoiceAllowed ? "enabled" :
-        (list.bFriendsOnly ? "friends only" : "disabled");
-    NetPrintfCode("voip: voice is %s\n", status);
+    NetPrintf(("voip: SetQualityLevel not supported without XHV_PREVIEW_LIB\n"));
+    return 1;
 }
 
-extern "C" void _VoipUpdateMuteStatus(VoipRefT* pVoip)
+// ARTIST 0x82B28CC0: one pass of the voice thread.
+static void _VoipUpdate(VoipRefT* pVoip)
 {
-    VoipConnectionListT& list = pVoip->Connectionlist;
-    if (!list.bMuteListDirty)
-        return;
-    for (s32 index = 0; index < list.iMaxConnections; ++index)
+    DWORD dwMsgFilter;
+    ULONG_PTR ulParam;
+
+    if (XNotifyGetNext(pVoip->hNotifyListener, 17, &dwMsgFilter, &ulParam))
     {
-        VoipConnectionT* pConnection = &list.pConnections[index];
-        if (pConnection->eState != 2)
-            continue;
-        VoipUserT* pRemoteUser = VoipUserForConnection(pConnection);
-        u64 remoteXuid = 0;
-        std::memcpy(&remoteXuid, pRemoteUser->data, sizeof(remoteXuid));
-        BOOL bMuted = FALSE;
-        XUserMuteListQuery(static_cast<DWORD>(list.iLocalTalker), remoteXuid,
-                           &bMuted);
-        if (pConnection->bMuted != static_cast<u32>(bMuted))
-        {
-            NetPrintfCode("voip: %d) muting is %s\n", index,
-                          bMuted ? "enabled" : "disabled");
-            pConnection->bMuted = static_cast<u32>(bMuted);
-        }
+        NetPrintf(("voip: mutelist change->0x%02x\n", ulParam));
+        pVoip->Connectionlist.bMuteListDirty = 1;
     }
-    list.bMuteListDirty = 0;
-}
-
-extern "C" void _VoipUpdateFriendsStatus(VoipRefT* pVoip)
-{
-    VoipConnectionListT& list = pVoip->Connectionlist;
-    s32 status = NetConnStatus(1718775414, 0, 0, 0);
-    if (list.iLastNetConnStatus == status)
-        return;
-
-    const u32 maxPeers = static_cast<u32>(list.iMaxConnections);
-    list.uFriendsOnlyMask = maxPeers >= 32
-        ? 0xffffffffu : (1u << maxPeers) - 1;
-    for (s32 iConnID = 0; iConnID < list.iMaxConnections; ++iConnID)
+    if (XNotifyGetNext(pVoip->hNotifyListener, 10, &dwMsgFilter, &ulParam))
     {
-        VoipConnectionT* pConnection = &list.pConnections[iConnID];
-        const u32 bit = 1u << (static_cast<u32>(iConnID) & 31);
-        for (DWORD userIndex = 0; userIndex < 4; ++userIndex)
-        {
-            BOOL bFriendsOnly = FALSE;
-            if (XUserCheckPrivilege(userIndex,
-                                    static_cast<XPRIVILEGE_TYPE>(XPRIVILEGE_COMMUNICATIONS_FRIENDS_ONLY),
-                                    reinterpret_cast<PBOOL>(&bFriendsOnly)) == 0 &&
-                bFriendsOnly &&
-                NetConnStatus(1769170546, static_cast<s32>(userIndex),
-                              VoipUserForConnection(pConnection), 0) == 0)
-                list.uFriendsOnlyMask &= ~bit;
-        }
-    }
-    list.iLastNetConnStatus = NetConnStatus(1718775414, 0, 0, 0);
-}
-
-namespace
-{
-void _VoipUpdateRemoteStatus(VoipRefT* pVoip)
-{
-    VoipConnectionListT& list = pVoip->Connectionlist;
-    for (s32 index = 0; index < list.iMaxConnections; ++index)
-    {
-        VoipConnectionT* pConnection = &list.pConnections[index];
-        if (pConnection->eState != 2)
-            continue;
-
-        const u32 bit = 1u << (static_cast<u32>(index) & 31);
-        const bool bAllowed = !pConnection->bMuted &&
-            (list.bVoiceAllowed ||
-             (list.bFriendsOnly && (list.uFriendsOnlyMask & bit) != 0));
-        const u32 sendMask = bAllowed && (list.uUserSendMask & bit)
-            ? list.uSendMask | bit : list.uSendMask & ~bit;
-        const u32 recvMask = bAllowed && (list.uUserRecvMask & bit)
-            ? list.uRecvMask | bit : list.uRecvMask & ~bit;
-        if (sendMask != list.uSendMask)
-            VoipConnectionSetSendMask(&list, sendMask);
-        if (recvMask != list.uRecvMask)
-            VoipConnectionSetRecvMask(&list, recvMask);
-
-        VoipUserT* pRemoteUser = VoipUserForConnection(pConnection);
-        u64 remoteXuid = 0;
-        std::memcpy(&remoteXuid, pRemoteUser->data, sizeof(remoteXuid));
-        const DWORD priority = (recvMask & bit)
-            ? XHV_PLAYBACK_PRIORITY_MAX : XHV_PLAYBACK_PRIORITY_NEVER;
-        pVoip->pXhvEngine->SetPlaybackPriority(
-            remoteXuid, static_cast<DWORD>(list.iLocalTalker), priority);
-    }
-}
-}
-
-namespace
-{
-void _VoipUpdate(VoipRefT* pVoip)
-{
-    VoipConnectionListT& list = pVoip->Connectionlist;
-    ULONG_PTR notificationData[2] = {0, 0};
-    DWORD notificationId = 0;
-    if (XNotifyGetNext(pVoip->hNotifyListener, 17, &notificationId,
-                       notificationData))
-    {
-        NetPrintfCode("voip: mutelist change->0x%02x\n", notificationData[0]);
-        list.bMuteListDirty = 1;
-    }
-    if (XNotifyGetNext(pVoip->hNotifyListener, 10, &notificationId,
-                       notificationData))
         _VoipUpdatePrivileges(pVoip);
+    }
     _VoipUpdateMuteStatus(pVoip);
     _VoipUpdateFriendsStatus(pVoip);
     _VoipUpdateRemoteStatus(pVoip);
 
-    u32 headsetMask = 0;
-    for (DWORD userIndex = 0; userIndex < 4; ++userIndex)
-    {
-        const u32 bit = 1u << userIndex;
-        if (pVoip->pXhvEngine->IsHeadsetPresent(userIndex))
-            headsetMask |= bit;
-        if ((list.uHeadsetMask ^ headsetMask) & bit)
-            NetPrintfCode("voip: headset in port %d %s\n", userIndex,
-                          (headsetMask & bit) ? "inserted" : "removed");
-    }
-    const u32 localBit = 1u << (static_cast<u32>(list.iLocalTalker) & 31);
-    if (headsetMask & localBit)
-        list.uLocalStatus |= 0x40;
-    else
-        list.uLocalStatus &= ~0x40u;
-    list.uHeadsetMask = headsetMask;
-
-    const bool bLoopbackMode = list.pStartedLocalMode ==
-        (void*)&XHV_LOOPBACK_MODE;
-    const DWORD initialSize = bLoopbackMode ? 47 : 10;
-    if (list.iLocalTalker >= 0)
-    {
-        u8 localVoiceData[96];
-        DWORD dataSize = initialSize;
-        while (pVoip->pXhvEngine->GetLocalChatData(
-                   static_cast<DWORD>(list.iLocalTalker), localVoiceData,
-                   &dataSize, 0) >= 0)
-        {
-            const DWORD expectedSize = list.pStartedLocalMode ==
-                (void*)&XHV_LOOPBACK_MODE ? 47 : 10;
-            if (dataSize != expectedSize)
-            {
-                NetPrintfCode("voip: invalid voice data size %d (should be %d)\n",
-                              dataSize, expectedSize);
-                break;
-            }
-            VoipConnectionSend(&list, localVoiceData,
-                               static_cast<s32>(dataSize));
-        }
-    }
-    VoipConnectionUpdate(&list);
-}
+    _VoipUpdateHeadsetStatus(pVoip);
+    _VoipSendLocalVoice(pVoip);
+    VoipConnectionUpdate(&pVoip->Connectionlist);
 }
 
-extern "C" void _VoipThread(void* pData)
+// ARTIST 0x82B28E80
+extern "C" void _VoipThread(void* pArg)
 {
-    VoipRefT* pVoip = static_cast<VoipRefT*>(pData);
-    VoipConnectionListT& list = pVoip->Connectionlist;
-    while (!list.iThreadActive)
-        Sleep(1);
-    list.iThreadActive = 2;
-    while (list.iThreadActive)
+    VoipRefT* pVoip = static_cast<VoipRefT*>(pArg);
+
+    while (!pVoip->Connectionlist.iThreadActive)
     {
-        RtlEnterCriticalSection(&list.ThreadCrit);
+        Sleep(1);
+    }
+    pVoip->Connectionlist.iThreadActive = 2;
+    while (pVoip->Connectionlist.iThreadActive)
+    {
+        RtlEnterCriticalSection(&pVoip->Connectionlist.ThreadCrit);
         _VoipUpdate(pVoip);
-        RtlLeaveCriticalSection(&list.ThreadCrit);
+        RtlLeaveCriticalSection(&pVoip->Connectionlist.ThreadCrit);
         Sleep(20);
     }
-    list.hThread = 0;
+    pVoip->Connectionlist.hThread = 0;
 }
 
 extern "C" VoipRefT* VoipGetRef(void)
@@ -327,28 +365,27 @@ extern "C" VoipRefT* VoipGetRef(void)
 
 // ARTIST 0x82B28F18. NetConn passes the current tick as a second argument; the
 // console body observes only the ref and the status transitions below.
-extern "C" void _VoipIdle(void* pData, u32)
+extern "C" void _VoipIdle(void* pData, u32 uTick)
 {
     VoipRefT* pVoip = static_cast<VoipRefT*>(pData);
-    VoipConnectionListT& list = pVoip->Connectionlist;
-    if (list.uLastModeState != list.uHeadsetMask)
+
+    if (pVoip->Connectionlist.uLastModeState != pVoip->Connectionlist.uHeadsetMask)
     {
-        list.pCallback(pVoip, 0, static_cast<s32>(list.uHeadsetMask),
-                       list.pCallbackUserData);
-        list.uLastModeState = list.uHeadsetMask;
+        pVoip->Connectionlist.pCallback(pVoip, 0, pVoip->Connectionlist.uHeadsetMask, pVoip->Connectionlist.pCallbackUserData);
+        pVoip->Connectionlist.uLastModeState = pVoip->Connectionlist.uHeadsetMask;
     }
-    if (list.uLastRecvVoice != list.uRecvVoice)
+    if (pVoip->Connectionlist.uLastRecvVoice != pVoip->Connectionlist.uRecvVoice)
     {
-        list.pCallback(pVoip, 1, static_cast<s32>(list.uRecvVoice),
-                       list.pCallbackUserData);
-        list.uLastRecvVoice = list.uRecvVoice;
+        pVoip->Connectionlist.pCallback(pVoip, 1, pVoip->Connectionlist.uRecvVoice, pVoip->Connectionlist.pCallbackUserData);
+        pVoip->Connectionlist.uLastRecvVoice = pVoip->Connectionlist.uRecvVoice;
     }
-    if (list.uLastLocalStatus != list.uLocalStatus)
+    if (pVoip->Connectionlist.uLastLocalStatus != pVoip->Connectionlist.uLocalStatus)
     {
-        if ((list.uLastLocalStatus ^ list.uLocalStatus) & 0x100)
-            list.pCallback(pVoip, 2, static_cast<s32>(list.uLocalStatus & 0x100),
-                           list.pCallbackUserData);
-        list.uLastLocalStatus = list.uLocalStatus;
+        if ((pVoip->Connectionlist.uLastLocalStatus ^ pVoip->Connectionlist.uLocalStatus) & 0x100)
+        {
+            pVoip->Connectionlist.pCallback(pVoip, 2, pVoip->Connectionlist.uLocalStatus & 0x100, pVoip->Connectionlist.pCallbackUserData);
+        }
+        pVoip->Connectionlist.uLastLocalStatus = pVoip->Connectionlist.uLocalStatus;
     }
 }
 
@@ -356,6 +393,7 @@ extern "C" void _VoipIdle(void* pData, u32)
 // retained as direct providers so this TU preserves the real XHV/transport edges.
 extern "C" VoipRefT* VoipStartup(s32 iMaxPeers)
 {
+    u64 initialLocalXuid = 0;
     const s32 iMemGroup = DirtyMemGroupQuery();
     if (gVoipRef)
     {
@@ -370,13 +408,12 @@ extern "C" VoipRefT* VoipStartup(s32 iMaxPeers)
         NetPrintfCode("voip: unable to allocate module state\n");
         return 0;
     }
-    std::memset(pVoip, 0, sizeof(*pVoip));
+    memset(pVoip, 0, sizeof(*pVoip));
     VoipMemGroupSet(iMemGroup);
+    pVoip->Connectionlist.uLocalStatus = 0x20;
     pVoip->Connectionlist.uUserSendMask = 0xffffffffu;
     pVoip->Connectionlist.uUserRecvMask = 0xffffffffu;
-    pVoip->Connectionlist.uLocalStatus = 0x20;
 
-    u64 initialLocalXuid = 0;
     if (VoipConnectionStartup(&pVoip->Connectionlist,
                               reinterpret_cast<VoipUserT*>(&initialLocalXuid),
                               iMaxPeers) < 0)
@@ -386,25 +423,24 @@ extern "C" VoipRefT* VoipStartup(s32 iMaxPeers)
         return 0;
     }
 
-    const XHV_PROCESSING_MODE processingModes[2] = {
-        XHV_VOICECHAT_MODE,
-        XHV_LOOPBACK_MODE
-    };
+    LPVOID processingModes[2];
     XHV_INIT_PARAMS params;
-    std::memset(&params, 0, sizeof(params));
+    memset(&params, 0, sizeof(params));
     params.dwMaxRemoteTalkers = static_cast<DWORD>(iMaxPeers);
     params.dwMaxLocalTalkers = 1;
-    params.localTalkerEnabledModes = processingModes;
+    processingModes[0] = XHV_VOICECHAT_MODE;
+    processingModes[1] = XHV_LOOPBACK_MODE;
     params.dwNumLocalTalkerEnabledModes = 2;
+    params.localTalkerEnabledModes = processingModes;
     params.remoteTalkerEnabledModes = processingModes;
     params.dwNumRemoteTalkerEnabledModes = 1;
     if (gVoipMicRawDataReady)
     {
-        params.bCustomVADProvided = TRUE;
         params.pfnMicrophoneRawDataReady = gVoipMicRawDataReady;
+        params.bCustomVADProvided = TRUE;
     }
-    HANDLE hXhvWorkerThread = 0;
-    IXHVEngine* pXhvEngine = 0;
+    HANDLE hXhvWorkerThread;
+    IXHVEngine* pXhvEngine;
     const HRESULT hrXhv = XHVCreateEngine(&params, &hXhvWorkerThread,
                                           &pXhvEngine);
     if (hrXhv < 0)
@@ -428,9 +464,9 @@ extern "C" VoipRefT* VoipStartup(s32 iMaxPeers)
     SetThreadPriority(pVoip->Connectionlist.hThread, 2);
     VoipConnectionSetCallbacks(&pVoip->Connectionlist, VoipIncomingVoice,
                                _VoipRegisterRemoteTalkerCb, pVoip);
+    pVoip->pXhvEngine = pXhvEngine;
     pVoip->Connectionlist.pVoiceChatMode = (void*)&XHV_VOICECHAT_MODE;
     pVoip->Connectionlist.pStartedLocalMode = (void*)&XHV_VOICECHAT_MODE;
-    pVoip->pXhvEngine = pXhvEngine;
     pVoip->Connectionlist.iLockPort = -1;
     pVoip->Connectionlist.iLocalTalker = -1;
     pVoip->hNotifyListener = XNotifyCreateListener(111);
@@ -476,75 +512,69 @@ extern "C" void VoipShutdown(VoipRefT* pVoip)
 // ARTIST 0x82B290F0; the XUID text is parsed and compared to the four signed-in users.
 extern "C" void VoipSetLocalUser(VoipRefT* pVoip, const char* pUserID)
 {
-    const u64 xuid = VoipDecodeXuid(pUserID);
-    s32 localIndex = 0;
-    XUID signedInXuid = 0;
-    for (; localIndex < 4; ++localIndex)
-    {
-        XUserGetXUID(static_cast<DWORD>(localIndex), &signedInXuid);
-        if (signedInXuid == xuid)
-            break;
-    }
-    if (localIndex == 4)
-    {
-        NetPrintfCode("voip: could not find user with XUID=%s\n", pUserID);
-        return;
-    }
+    XUID Xuid = _VoipXuidFromText(pUserID);
+    XUID LocalXuid;
+    s32 iUserIndex;
 
-    NetPrintfCode("voip: setting local user to '%s' (idx=%d)\n", pUserID, localIndex);
-    pVoip->Connectionlist.aLocalXuids[localIndex] = xuid;
-    if (pVoip->Connectionlist.iLocalTalker != localIndex)
+    for (iUserIndex = 0; iUserIndex < 4; ++iUserIndex)
     {
-        _VoipRegisterRemoteTalkers(pVoip, 0);
-        _VoipRegisterLocalTalker(pVoip, static_cast<u32>(localIndex));
-        _VoipRegisterRemoteTalkers(pVoip, 1);
+        XUserGetXUID(iUserIndex, &LocalXuid);
+        if (LocalXuid == Xuid)
+        {
+            NetPrintf(("voip: setting local user to '%s' (idx=%d)\n", pUserID, iUserIndex));
+            pVoip->Connectionlist.aLocalXuids[iUserIndex] = Xuid;
+            if (pVoip->Connectionlist.iLocalTalker != iUserIndex)
+            {
+                _VoipRegisterRemoteTalkers(pVoip, 0);
+                _VoipRegisterLocalTalker(pVoip, iUserIndex);
+                _VoipRegisterRemoteTalkers(pVoip, 1);
+            }
+            _VoipUpdatePrivileges(pVoip);
+            return;
+        }
     }
-    _VoipUpdatePrivileges(pVoip);
+    NetPrintf(("voip: could not find user with XUID=%s\n", pUserID));
 }
 
-// ARTIST 0x82B291F0; connection start/stop stays delegated to the real list providers.
+// ARTIST 0x82B291F0; the console passes the game port in both port slots (0x82B292E8, 0x82B2932C).
 extern "C" s32 VoipConnect4(VoipRefT* pVoip, s32 iConnID, const char* pUserID,
                             u32 uAddress, u32 uManglePort, u32 uGamePort,
                             u32 uClientId, u32 uSessionId)
 {
-    VoipConnectionListT& list = pVoip->Connectionlist;
     if (iConnID == -1)
     {
-        iConnID = VoipConnectionAllocate(&list);
+        iConnID = VoipConnectionAllocate(&pVoip->Connectionlist);
         if (iConnID < 0)
+        {
             return -3;
+        }
+    }
+    else if ((iConnID < 0) || (iConnID >= pVoip->Connectionlist.iMaxConnections))
+    {
+        NetPrintf(("voip: connect with iConnID=%d is invalid\n", iConnID));
+        return -4;
+    }
+    else if (pVoip->Connectionlist.pSocket != 0)
+    {
+        RtlEnterCriticalSection(&pVoip->Connectionlist.ThreadCrit);
+        VoipConnectionStop(&pVoip->Connectionlist, iConnID);
+        RtlLeaveCriticalSection(&pVoip->Connectionlist.ThreadCrit);
+    }
+
+    if (pUserID != 0)
+    {
+        XUID Xuid = _VoipXuidFromText(pUserID);
+        RtlEnterCriticalSection(&pVoip->Connectionlist.ThreadCrit);
+        VoipConnectionStart(&pVoip->Connectionlist, iConnID, reinterpret_cast<VoipUserT*>(&Xuid), uAddress, uGamePort, uGamePort, uClientId, uSessionId);
+        RtlLeaveCriticalSection(&pVoip->Connectionlist.ThreadCrit);
+        _VoipUpdateMuteStatus(pVoip);
     }
     else
     {
-        if (iConnID < 0 || iConnID >= list.iMaxConnections)
-        {
-            NetPrintfCode("voip: connect with iConnID=%d is invalid\n", iConnID);
-            return -4;
-        }
-        if (list.pConnections)
-        {
-            RtlEnterCriticalSection(&list.ThreadCrit);
-            VoipConnectionStop(&list, iConnID);
-            RtlLeaveCriticalSection(&list.ThreadCrit);
-        }
+        RtlEnterCriticalSection(&pVoip->Connectionlist.ThreadCrit);
+        VoipConnectionStart(&pVoip->Connectionlist, iConnID, 0, uAddress, uGamePort, uGamePort, uClientId, uSessionId);
+        RtlLeaveCriticalSection(&pVoip->Connectionlist.ThreadCrit);
     }
-
-    u64 xuid = 0;
-    VoipUserT* pUser = 0;
-    if (pUserID)
-    {
-        xuid = VoipDecodeXuid(pUserID);
-        // The X360 caller supplies a pointer to the parsed 64-bit XUID in the
-        // opaque user's first bytes; the connection helper owns the record copy.
-        pUser = reinterpret_cast<VoipUserT*>(&xuid);
-    }
-    RtlEnterCriticalSection(&list.ThreadCrit);
-    // ARTIST 82B292E8-EC and 82B2932C-30 pass the game port in both port slots.
-    VoipConnectionStart(&list, iConnID, pUser, uAddress, uGamePort,
-                        uGamePort, uClientId, uSessionId);
-    RtlLeaveCriticalSection(&list.ThreadCrit);
-    if (pUserID)
-        _VoipUpdateMuteStatus(pVoip);
     return iConnID;
 }
 
@@ -639,10 +669,7 @@ extern "C" s32 VoipControl(VoipRefT* pVoip, s32 iControl, s32 iValue)
         return 1;
     }
     if (iControl == 0x7175616c) // qual
-    {
-        NetPrintfCode("voip: SetQualityLevel not supported without XHV_PREVIEW_LIB\n");
-        return 1;
-    }
+        return _VoipSetQualityLevel(pVoip, iValue);
     if (iControl == 0x73657276) // serv
     {
         NetPrintfCode("voip: setting server mode = %d\n", iValue);

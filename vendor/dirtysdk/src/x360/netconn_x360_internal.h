@@ -114,8 +114,8 @@ void NetConnX360RefreshFriends(NetConnX360State* pState, u32 uTick);
 void NetConnX360CloseWorker(NetConnX360State* pState);
 DWORD WINAPI NetConnX360CloseThread(LPVOID pContext);
 void NetConnX360Idle(void* pState, u32 uTick);
-s32 NetConnX360AddressStatus(NetConnX360State* pState, u32 uAddressStatus);
+s32 _NetConnUpdateIspStatus(NetConnX360State* pState, s32 iStatus);
 void NetConnX360RefreshUsers(NetConnX360State* pState);
-s32 NetConnX360UpdateUserInfo(NetConnX360State* pState);
+s32 _NetConnUpdateAccountInfo(NetConnX360State* pState);
 
 #endif

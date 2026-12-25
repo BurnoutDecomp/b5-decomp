@@ -17,7 +17,8 @@
 // Opaque link handle (defined by the backend).
 typedef struct NetGameLinkRefT NetGameLinkRefT;
 
-// Largest payload one packet carries.
+// Payload of an ordinary packet and of the largest one (DWARF netgamepkt.h:94 and :109).
+#define NETGAME_DATAPKT_DEFSIZE 240
 #define NETGAME_DATAPKT_MAXSIZE 1200
 
 // Packet header. head.size is written by the link on send and read back on receive: the whole
@@ -36,13 +37,25 @@ typedef struct NetGamePacketT
     NetGamePacketHeadT head;                              // +0x000
     union
     {
-        u8 data[NETGAME_DATAPKT_MAXSIZE];                 // +0x008
+        u8 data[NETGAME_DATAPKT_DEFSIZE];                 // +0x008
     } body;
     // Trailer counted in head.size; the link keeps its bookkeeping here, the game never reads it.
-    u8 trailer[12];                                       // +0x4B8
-} NetGamePacketT;                                         // 0x4C4 (1220) bytes
+    u8 tail[12];                                          // +0x0F8
+} NetGamePacketT;                                         // 0x104 (260) bytes: ARTIST 0x82B1D738 has room for one
 
-CGS_STATIC_ASSERT((sizeof(NetGamePacketT) == 1220), "NetGamePacketT is the 1220-byte packet block");
+// The largest packet (DWARF netgamepkt.h:103), the one the game sends and receives.
+typedef struct NetGameMaxPacketT
+{
+    NetGamePacketHeadT head;                              // +0x000
+    union
+    {
+        u8 data[NETGAME_DATAPKT_MAXSIZE];                 // +0x008
+    } body;
+    u8 tail[12];                                          // +0x4B8
+} NetGameMaxPacketT;                                      // 0x4C4 (1220) bytes
+
+CGS_STATIC_ASSERT((sizeof(NetGamePacketT) == 260), "NetGamePacketT is the 260-byte packet block");
+CGS_STATIC_ASSERT((sizeof(NetGameMaxPacketT) == 1220), "NetGameMaxPacketT is the 1220-byte packet block");
 
 // Link statistics (NetGameLinkStatus). The per-second rates are recomputed once a second from
 // the bytes and packets sent since the previous sample.

@@ -9,7 +9,7 @@ extern "C" {
 #endif
 ProtoSSLRefT* ProtoSSLCreate(void);
 void ProtoSSLDestroy(ProtoSSLRefT* pState);
-ProtoSSLRefT* ProtoSSLAccept(ProtoSSLRefT* pState, s32 iSecure, sockaddr* pAddr, s32* pAddrLen);
+ProtoSSLRefT* ProtoSSLAccept(ProtoSSLRefT* pState, s32 iSecure, struct sockaddr* pAddr, s32* pAddrLen);
 s32 ProtoSSLConnect(ProtoSSLRefT* pState, s32 iSecure, const char* pAddr, u32 uAddr, s32 iPort);
 s32 ProtoSSLDisconnect(ProtoSSLRefT* pState);
 void ProtoSSLUpdate(ProtoSSLRefT* pState);

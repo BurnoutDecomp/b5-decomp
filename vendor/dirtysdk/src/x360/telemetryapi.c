@@ -66,6 +66,8 @@ s32 ProtoAriesRecv(ProtoAriesRefT*, s32*, s32*, char*, s32);
 // The characters a module, a group and the entry prepender may hold (PS3 lines 1662, 1800, 1823; ARTIST tests each range in turn).
 #define TELEMETRY_ALPHANUMERIC(_c) ((((_c) >= '0') && ((_c) <= '9')) || (((_c) >= 'A') && ((_c) <= 'Z')) || (((_c) >= 'a') && ((_c) <= 'z')))
 
+#define TELEMETRY_FILTERCHAR(_c) (((_c) == '*') || TELEMETRY_ALPHANUMERIC(_c))
+
 // DWARF telemetryapi.c:230 (inlined at every ARTIST call site).
 static void _TelemetryApiTriggerCallback(TelemetryApiRefT* pTelemetryRef, TelemetryApiCBTypeE eType)
 {
@@ -73,11 +75,23 @@ static void _TelemetryApiTriggerCallback(TelemetryApiRefT* pTelemetryRef, Teleme
         pTelemetryRef->callbacks[eType].pCallback(pTelemetryRef, pTelemetryRef->callbacks[eType].pUserData);
 }
 
-static u32 _TelemetryApiNumEvents(const TelemetryApiRefT* pTelemetryRef)
+// ARTIST 82B101F8 (DWARF telemetryapi.c:316): how many events the ring holds.
+static u32 _TelemetryApiNumEvents(TelemetryApiRefT* pTelemetryRef)
 {
-    if (!pTelemetryRef || (pTelemetryRef->uEventState & 1)) return 0;
-    if (pTelemetryRef->uEventState & 2) return pTelemetryRef->uEventBufSize;
-    return (pTelemetryRef->uEventTail < pTelemetryRef->uEventHead ? pTelemetryRef->uEventBufSize - pTelemetryRef->uEventHead + pTelemetryRef->uEventTail : pTelemetryRef->uEventTail - pTelemetryRef->uEventHead) + 1;
+    if (pTelemetryRef == 0)
+    {
+        return 0;
+    }
+    if (pTelemetryRef->uEventState & 1)
+    {
+        return 0;
+    }
+    if (pTelemetryRef->uEventState & 2)
+    {
+        return pTelemetryRef->uEventBufSize;
+    }
+    return ((pTelemetryRef->uEventTail >= pTelemetryRef->uEventHead) ? pTelemetryRef->uEventTail - pTelemetryRef->uEventHead :
+        pTelemetryRef->uEventBufSize - pTelemetryRef->uEventHead + pTelemetryRef->uEventTail) + 1;
 }
 
 // DWARF telemetryapi.c:363 (pRule, bEnabled, uLoop), expanded in TelemetryApiEvent (ARTIST 0x82B11AB8..0x82B11B10).
@@ -105,192 +119,314 @@ static void _TelemetryApiSendData(TelemetryApiRefT* pTelemetryRef, s32 iKind)
     ProtoAriesSend(pTelemetryRef->pAries, iKind, 0, pTelemetryRef->pTagString, -1);
 }
 
+// ARTIST 82B11498 (DWARF telemetryapi.c:435): send up to 21 events in one message.
 static void _TelemetryApiTrySendToServer(TelemetryApiRefT* pTelemetryRef)
 {
-    u32 uNow;
-    char* pOut;
-    u32 i;
-    if (!pTelemetryRef) { NetPrintfCode("TelemetryApi: error - module reference is NULL\n"); return; }
-    if (!pTelemetryRef->strAuth[0]) return;
-    uNow = NetTick();
-    if (!_TelemetryApiNumEvents(pTelemetryRef)) { pTelemetryRef->uLastServerSendTime = uNow; return; }
-    if (!pTelemetryRef->uAddr || !pTelemetryRef->iPort) return;
-    if (!pTelemetryRef->bCanConnect || !pTelemetryRef->pAries)
+    u32 uLoop, uCurrentTime, uCurrentNumOfMessages, uCharsWritten;
+    TelemetryApiEventT TempEvent;
+    char* pBufPtr;
+
+    if (pTelemetryRef == 0)
     {
-        NetPrintfCode("telemetryapi: TrySendToServer not allowed to connect; try calling TelemetryApiConnect");
+        NetPrintf(("TelemetryApi: error - module reference is NULL\n"));
         return;
     }
-    pOut = pTelemetryRef->pServerString;
-    for (i = 0; i < 21; ++i)
+    if (strlen(pTelemetryRef->strAuth) == 0)
     {
-        const u32 uStartSeconds = pTelemetryRef->uTickStartTime / 1000;
-        TelemetryApiEventT event;
-        const char* pText;
-        s32 iLength;
-        NetTick();
-        if (!TelemetryApiPopFront(pTelemetryRef, &event)) break;
-        event.iTimestamp -= uStartSeconds;
-        pText = event.strEvent[0] ? event.strEvent : "-";
-        iLength = ds_snzprintf(pOut, 38, "%08X/%c/%c%c%c%c/%c%c%c%c/%s",
-            event.iTimestamp, pTelemetryRef->cEntryPrepender ? pTelemetryRef->cEntryPrepender : '-',
-            (signed char)(event.uModuleID >> 24), (signed char)(event.uModuleID >> 16),
-            (signed char)(event.uModuleID >> 8), (signed char)event.uModuleID,
-            (signed char)(event.uGroupID >> 24), (signed char)(event.uGroupID >> 16),
-            (signed char)(event.uGroupID >> 8), (signed char)event.uGroupID, pText);
-        pOut[iLength] = ',';
-        pOut += iLength + 1;
+        return;
     }
-    pOut[-1] = 0;
-    pTelemetryRef->pTagString[0] = 0;
+
+    uCurrentTime = NetTick();
+    uCurrentNumOfMessages = _TelemetryApiNumEvents(pTelemetryRef);
+    if (uCurrentNumOfMessages == 0)
+    {
+        pTelemetryRef->uLastServerSendTime = uCurrentTime;
+        return;
+    }
+    if ((pTelemetryRef->uAddr == 0) || (pTelemetryRef->iPort == 0))
+    {
+        return;
+    }
+    if (!pTelemetryRef->bCanConnect || (pTelemetryRef->pAries == 0))
+    {
+        NetPrintf(("telemetryapi: TrySendToServer not allowed to connect; try calling TelemetryApiConnect"));
+        return;
+    }
+
+    pBufPtr = pTelemetryRef->pServerString;
+    for (uLoop = 0; uLoop < 21; ++uLoop)
+    {
+        u32 uServerTimeStart = pTelemetryRef->uTickStartTime / 1000;
+        u32 uCurrentLocalTime = NetTick() / 1000;
+        s32 iDiffTime;
+
+        if (TelemetryApiPopFront(pTelemetryRef, &TempEvent) == 0)
+        {
+            break;
+        }
+        iDiffTime = uCurrentLocalTime - TempEvent.iTimestamp;
+        TempEvent.iTimestamp -= uServerTimeStart;
+
+        uCharsWritten = ds_snzprintf(pBufPtr, 38, "%08X/%c/%c%c%c%c/%c%c%c%c/%s",
+            TempEvent.iTimestamp,
+            pTelemetryRef->cEntryPrepender ? pTelemetryRef->cEntryPrepender : '-',
+            (char)(TempEvent.uModuleID >> 24), (char)(TempEvent.uModuleID >> 16), (char)(TempEvent.uModuleID >> 8), (char)TempEvent.uModuleID,
+            (char)(TempEvent.uGroupID >> 24), (char)(TempEvent.uGroupID >> 16), (char)(TempEvent.uGroupID >> 8), (char)TempEvent.uGroupID,
+            (strlen(TempEvent.strEvent) == 0) ? "-" : TempEvent.strEvent);
+        pBufPtr += uCharsWritten;
+        *pBufPtr++ = ',';
+    }
+    *(pBufPtr - 1) = '\0';
+
+    pTelemetryRef->pTagString[0] = '\0';
     TagFieldSetString(pTelemetryRef->pTagString, pTelemetryRef->uTagStringSize, "STR", pTelemetryRef->pServerString);
-    _TelemetryApiSendData(pTelemetryRef, 0x266c6772);
-    NetPrintfCode("telemetryapi: sending [%u] telemetry entries to the server.\n", i);
-    pTelemetryRef->uLastServerSendTime = uNow;
+    _TelemetryApiSendData(pTelemetryRef, '&lgr');
+    NetPrintf(("telemetryapi: sending [%u] telemetry entries to the server.\n", uLoop));
+    pTelemetryRef->uLastServerSendTime = uCurrentTime;
 }
 
-// Filter token parser and event-buffer compaction: ARTIST 82B102E8/82B10480/82B10710.
-static s32 _TelemetryApiGetFilterTokenFromChars(const char* pChars, u32* pToken)
+// ARTIST 82B102E8 (DWARF telemetryapi.c:549): read a four-character module or group.
+static s32 _TelemetryApiGetFilterTokenFromChars(const char* pChars, u32* pDestToken)
 {
-    u32 uValue;
-    s32 bWildcard;
-    s32 i;
-    *pToken = 0;
-    uValue = 0;
-    bWildcard = 0;
-    for (i = 0; i < 4; ++i)
+    const char* pChar1 = pChars;
+    const char* pChar2 = pChars + 1;
+    const char* pChar3 = pChars + 2;
+    const char* pChar4 = pChars + 3;
+
+    *pDestToken = 0;
+    if ((*pChar1 == '\0') || (*pChar2 == '\0') || (*pChar3 == '\0') || (*pChar4 == '\0'))
     {
-        const signed char c = pChars[i];
-        if (!c) return -1;
-        if (c != '*' && !TELEMETRY_ALPHANUMERIC(c)) return -2;
-        if (c == '*') bWildcard = 1;
-        uValue = (uValue << 8) + c;
+        return -1;
     }
-    *pToken = uValue;
-    return bWildcard && uValue != 0x2a2a2a2a ? -3 : 0;
+    if (!TELEMETRY_FILTERCHAR(*pChar1) || !TELEMETRY_FILTERCHAR(*pChar2) || !TELEMETRY_FILTERCHAR(*pChar3) || !TELEMETRY_FILTERCHAR(*pChar4))
+    {
+        return -2;
+    }
+    *pDestToken = (*pChar1 << 24) + (*pChar2 << 16) + (*pChar3 << 8) + *pChar4;
+    if (((*pChar1 == '*') || (*pChar2 == '*') || (*pChar3 == '*') || (*pChar4 == '*')) && (*pDestToken != '****'))
+    {
+        return -3;
+    }
+    return 0;
 }
 
-static s32 TelemetryFilterCharacter(char c)
+// ARTIST 82B10480 (DWARF telemetryapi.c:610): replace the filter rules by those of a string such as "+MODU/GROU,-MODU/****".
+static void _TelemetryApiSetFilter(TelemetryApiRefT* pTelemetryRef, const char* pFilterRule)
 {
-    return c == '*' || TELEMETRY_ALPHANUMERIC(c);
-}
+    TelemetryApiFilterRuleT TempRule;
+    const char* pRule = pFilterRule;
+    u32 uToken, uDone = 0;
+    enum
+    {
+        TELEMETRY_FILTERPARSE_IDLE = 0,
+        TELEMETRY_FILTERPARSE_PLUSMINUS,
+        TELEMETRY_FILTERPARSE_MODULEID,
+        TELEMETRY_FILTERPARSE_SLASH,
+        TELEMETRY_FILTERPARSE_GROUPID,
+        TELEMETRY_FILTERPARSE_BUFFERFULL
+    } eState = TELEMETRY_FILTERPARSE_IDLE;
 
-static void _TelemetryApiSetFilter(TelemetryApiRefT* pTelemetryRef, const char* pRule)
-{
-    s32 iState;
-    TelemetryApiFilterRuleT rule = {0, 0, 0};
-    if (!pRule || !*pRule) { pTelemetryRef->uNumFilters = 0; memset(pTelemetryRef->Filters, 0, sizeof(pTelemetryRef->Filters)); }
+    if (pTelemetryRef == 0)
+    {
+        return;
+    }
+    if ((pFilterRule == 0) || (strlen(pFilterRule) == 0))
+    {
+        pTelemetryRef->uNumFilters = 0;
+        memset(pTelemetryRef->Filters, 0, sizeof(pTelemetryRef->Filters));
+    }
+
     pTelemetryRef->uNumFilters = 0;
-    iState = 0;
-    while (*pRule)
+    while ((*pRule != '\0') && !uDone)
     {
-        if (iState == 0)
+        switch (eState)
         {
-            while (*pRule && *pRule != '+' && *pRule != '-') ++pRule;
-            if (!*pRule) break;
-            if (pTelemetryRef->uNumFilters >= 32) { NetPrintfCode("Too many server rules.  Remaining rules dropped: [%s]\n", pRule); break; }
-            rule.iEnable = 0; rule.uModuleID = rule.uGroupID = 0;
-            iState = 1;
-        }
-        else if (iState == 1)
-        {
-            rule.iEnable = *pRule == '+' ? 1 : -1;
-            while (*pRule && !TelemetryFilterCharacter(*pRule)) ++pRule;
-            if (*pRule) iState = 2;
-        }
-        else if (iState == 2)
-        {
-            if (_TelemetryApiGetFilterTokenFromChars(pRule, &rule.uModuleID)) iState = 0;
-            else { pRule += 4; if (*pRule) iState = 3; }
-        }
-        else if (iState == 3)
-        {
-            while (*pRule && !TelemetryFilterCharacter(*pRule)) ++pRule;
-            if (*pRule) iState = 4;
-        }
-        else
-        {
-            if (!_TelemetryApiGetFilterTokenFromChars(pRule, &rule.uGroupID))
-            {
-                pRule += 4;
-                pTelemetryRef->Filters[pTelemetryRef->uNumFilters++] = rule;
-                while (*pRule) { const char c = *pRule++; if (c == ',') break; }
-            }
-            iState = 0;
+            case TELEMETRY_FILTERPARSE_IDLE:
+                while (*pRule != '\0')
+                {
+                    if ((*pRule == '+') || (*pRule == '-'))
+                    {
+                        if (pTelemetryRef->uNumFilters >= 32)
+                        {
+                            eState = TELEMETRY_FILTERPARSE_BUFFERFULL;
+                        }
+                        else
+                        {
+                            memset(&TempRule, 0, sizeof(TempRule));
+                            eState = TELEMETRY_FILTERPARSE_PLUSMINUS;
+                        }
+                        break;
+                    }
+                    ++pRule;
+                }
+                break;
+
+            case TELEMETRY_FILTERPARSE_PLUSMINUS:
+                TempRule.iEnable = (*pRule == '+') ? 1 : -1;
+                while (*pRule != '\0')
+                {
+                    if (TELEMETRY_FILTERCHAR(*pRule))
+                    {
+                        eState = TELEMETRY_FILTERPARSE_MODULEID;
+                        break;
+                    }
+                    ++pRule;
+                }
+                break;
+
+            case TELEMETRY_FILTERPARSE_MODULEID:
+                if (_TelemetryApiGetFilterTokenFromChars(pRule, &uToken) == 0)
+                {
+                    TempRule.uModuleID = uToken;
+                    pRule += 4;
+                    while (*pRule != '\0')
+                    {
+                        // Always true, as in the original: any character ends the wait for the slash.
+                        if ((*pRule != '/') || (*pRule != '\\'))
+                        {
+                            eState = TELEMETRY_FILTERPARSE_SLASH;
+                            break;
+                        }
+                        ++pRule;
+                    }
+                }
+                else
+                {
+                    eState = TELEMETRY_FILTERPARSE_IDLE;
+                }
+                break;
+
+            case TELEMETRY_FILTERPARSE_SLASH:
+                while (*pRule != '\0')
+                {
+                    if (TELEMETRY_FILTERCHAR(*pRule))
+                    {
+                        eState = TELEMETRY_FILTERPARSE_GROUPID;
+                        break;
+                    }
+                    ++pRule;
+                }
+                break;
+
+            case TELEMETRY_FILTERPARSE_GROUPID:
+                if (_TelemetryApiGetFilterTokenFromChars(pRule, &uToken) == 0)
+                {
+                    TempRule.uGroupID = uToken;
+                    pRule += 4;
+                    memcpy(&pTelemetryRef->Filters[pTelemetryRef->uNumFilters], &TempRule, sizeof(TempRule));
+                    pTelemetryRef->uNumFilters += 1;
+                    while (*pRule != '\0')
+                    {
+                        if (*pRule == ',')
+                        {
+                            ++pRule;
+                            eState = TELEMETRY_FILTERPARSE_IDLE;
+                            break;
+                        }
+                        ++pRule;
+                    }
+                }
+                else
+                {
+                    eState = TELEMETRY_FILTERPARSE_IDLE;
+                }
+                break;
+
+            case TELEMETRY_FILTERPARSE_BUFFERFULL:
+                NetPrintf(("Too many server rules.  Remaining rules dropped: [%s]\n", pRule));
+                uDone = 1;
+                break;
         }
     }
 }
 
+// ARTIST 82B10710 (DWARF telemetryapi.c:783): drop the buffered events the rules disable, and close the gaps.
 static void _TelemetryApiEventBufferApplyFilter(TelemetryApiRefT* pTelemetryRef)
 {
-    s32 bKept = 0, bRemoved = 0;
-    u32 uCapacity = pTelemetryRef->uEventBufSize, uRead = pTelemetryRef->uEventHead, uWrite = uCapacity;
-    u32 n;
-    for (n = 0; n < uCapacity; ++n)
+    TelemetryApiEventT* pEvent;
+    u32 uLoop, uEntry, uCopyToSlot, bKeptAnEntry, bKilledAnEntry;
+
+    bKeptAnEntry = 0;
+    bKilledAnEntry = 0;
+    uCopyToSlot = pTelemetryRef->uEventBufSize;
+    uEntry = pTelemetryRef->uEventHead;
+    for (uLoop = 0; uLoop < pTelemetryRef->uEventBufSize; ++uLoop)
     {
-        TelemetryApiEventT* pEvent = &pTelemetryRef->Events[uRead];
-        s32 iEnabled = 1;
-        u32 i;
-        for (i = 0; i < pTelemetryRef->uNumFilters; ++i)
+        pEvent = &pTelemetryRef->Events[uEntry];
+        if (!_TelemetryApiFilterEvent(pTelemetryRef, pEvent->uModuleID, pEvent->uGroupID))
         {
-            const TelemetryApiFilterRuleT* r = &pTelemetryRef->Filters[i];
-            if ((r->uModuleID == 0x2a2a2a2a || r->uModuleID == pEvent->uModuleID) &&
-                (r->uGroupID == 0x2a2a2a2a || r->uGroupID == pEvent->uGroupID)) iEnabled = r->iEnable;
-        }
-        if (iEnabled == 1)
-        {
-            if (uWrite != uCapacity)
+            if (uCopyToSlot == pTelemetryRef->uEventBufSize)
             {
-                memcpy(&pTelemetryRef->Events[uWrite], pEvent, sizeof(*pEvent));
-                if (++uWrite == pTelemetryRef->uEventBufSize) uWrite = 0;
-                memset(pEvent, 0, sizeof(*pEvent));
+                uCopyToSlot = uEntry;
             }
-            bKept = 1;
+            bKilledAnEntry = 1;
+            memset(pEvent, 0, sizeof(*pEvent));
         }
         else
         {
-            if (uWrite == uCapacity) uWrite = uRead;
-            bRemoved = 1;
-            memset(pEvent, 0, sizeof(*pEvent));
+            if (uCopyToSlot != pTelemetryRef->uEventBufSize)
+            {
+                memcpy(&pTelemetryRef->Events[uCopyToSlot], pEvent, sizeof(*pEvent));
+                if (++uCopyToSlot == pTelemetryRef->uEventBufSize)
+                {
+                    uCopyToSlot = 0;
+                }
+                memset(pEvent, 0, sizeof(*pEvent));
+            }
+            bKeptAnEntry = 1;
         }
-        if (uRead == pTelemetryRef->uEventTail) break;
-        uCapacity = pTelemetryRef->uEventBufSize;
-        if (++uRead == uCapacity) uRead = 0;
+
+        if (uEntry == pTelemetryRef->uEventTail)
+        {
+            break;
+        }
+        if (++uEntry == pTelemetryRef->uEventBufSize)
+        {
+            uEntry = 0;
+        }
     }
-    if (bRemoved)
+
+    if (bKilledAnEntry)
     {
-        pTelemetryRef->uEventState &= ~2u;
-        if (!uWrite) uWrite = pTelemetryRef->uEventBufSize;
-        pTelemetryRef->uEventTail = uWrite - 1;
+        pTelemetryRef->uEventState &= ~2;
+        if (uCopyToSlot == 0)
+        {
+            uCopyToSlot = pTelemetryRef->uEventBufSize;
+        }
+        pTelemetryRef->uEventTail = uCopyToSlot - 1;
     }
-    if (!bKept)
+    if (!bKeptAnEntry)
     {
-        pTelemetryRef->uEventHead = pTelemetryRef->uEventTail = 0;
+        pTelemetryRef->uEventTail = pTelemetryRef->uEventHead = 0;
         pTelemetryRef->uEventState |= 1;
         _TelemetryApiTriggerCallback(pTelemetryRef, TELEMETRY_CBTYPE_SENDCOMPLETE);
     }
 }
 
+// ARTIST 82B108B8 (DWARF telemetryapi.c:882): look the user's country up in the list of disabled ones.
 static void _TelemetryApiSetCountryDisabledFlag(TelemetryApiRefT* pTelemetryRef)
 {
-    if (!pTelemetryRef->strUserLocale[0])
-        NetPrintfCode("telemetryapi: user locale has not been set.\n");
-    else
+    char* pCountry = pTelemetryRef->strDisabledCountries;
+    char strCountry[3];
+
+    if (strlen(pTelemetryRef->strUserLocale) == 0)
     {
-        const char* pCountry = pTelemetryRef->strDisabledCountries;
-        while (*pCountry)
-        {
-            char strCountry[3];
-            TagFieldGetString(pCountry, strCountry, sizeof(strCountry), "");
-            if (!ds_strnicmp(pTelemetryRef->strUserLocale, strCountry, 2))
-            {
-                NetPrintfCode("telemetryapi: user locale found in list of disabled countries; telemetry is disabled.\n");
-                pTelemetryRef->bCountryDisabled = 1;
-                return;
-            }
-            pCountry += 3;
-        }
-        NetPrintfCode("telemetryapi: user locale is not restricted.\n");
+        NetPrintf(("telemetryapi: user locale has not been set.\n"));
+        pTelemetryRef->bCountryDisabled = 0;
+        return;
     }
+    while ((pCountry != 0) && (*pCountry != '\0'))
+    {
+        TagFieldGetString(pCountry, strCountry, sizeof(strCountry), "");
+        if (ds_strnicmp(pTelemetryRef->strUserLocale, strCountry, 2) == 0)
+        {
+            NetPrintf(("telemetryapi: user locale found in list of disabled countries; telemetry is disabled.\n"));
+            pTelemetryRef->bCountryDisabled = 1;
+            return;
+        }
+        pCountry += 3;
+    }
+    NetPrintf(("telemetryapi: user locale is not restricted.\n"));
     pTelemetryRef->bCountryDisabled = 0;
 }
 
@@ -758,5 +894,89 @@ s32 TelemetryApiPushBack(TelemetryApiRefT* pTelemetryRef, const TelemetryApiEven
         pTelemetryRef->uEventState |= 2;
         _TelemetryApiTriggerCallback(pTelemetryRef, TELEMETRY_CBTYPE_BUFFERFULL);
     }
+    return 0;
+}
+
+// The transaction calls. Nothing in the game calls them and the linker dropped their code, but the original module had them:
+// their unpooled texts lie at the end of its data (ARTIST 0x82F7A750..0x82F7A7E2), and the call from TelemetryApiBeginTransaction
+// is why _TelemetryApiSendData (0x82B10250) stays a function. Bodies after DWARF telemetryapi.c:2465..2619 and the PS3 build.
+s32 TelemetryApiBeginTransaction(TelemetryApiRefT* pTelemetryRef, TelemetryApiBeginTransactionCBT* pCallback, void* pUserData)
+{
+    if (pTelemetryRef == 0)
+    {
+        return 'invp';
+    }
+    if (pTelemetryRef->bTransactionBegPending)
+    {
+        return 'busy';
+    }
+    if (strlen(pTelemetryRef->strAuth) == 0)
+    {
+        NetPrintf(("TelemetryApi: Auth string not set, try calling TelemetryApiAuthent\n"));
+        return 'miss';
+    }
+    if (!pTelemetryRef->bCanConnect || (pTelemetryRef->pAries == 0))
+    {
+        return 'econ';
+    }
+    pTelemetryRef->bTransactionBegPending = 1;
+    pTelemetryRef->pTransactionBegCB = pCallback;
+    pTelemetryRef->pTransactionBegUserData = pUserData;
+    pTelemetryRef->pTagString[0] = '\0';
+    _TelemetryApiSendData(pTelemetryRef, '&beg');
+    return 0;
+}
+
+s32 TelemetryApiSendTransactionData(TelemetryApiRefT* pTelemetryRef, s32 iTransactionId, const char* strData, s32 iDataLength)
+{
+    s32 iSendLength;
+
+    NetPrintf(("TelemetryApi: start TelemetryApiSendTransactionData\n"));
+    if (pTelemetryRef == 0)
+    {
+        return 0;
+    }
+    if (!pTelemetryRef->bCanConnect || (pTelemetryRef->pAries == 0))
+    {
+        return 'econ';
+    }
+    iSendLength = (iDataLength > 7168) ? 7168 : iDataLength;
+    if (ProtoAriesSend(pTelemetryRef->pAries, '&dat', iTransactionId, strData, iSendLength) != 0)
+    {
+        return 0;
+    }
+    return iSendLength;
+}
+
+s32 TelemetryApiCancelTransaction(TelemetryApiRefT* pTelemetryRef, s32 iTransactionId)
+{
+    if (pTelemetryRef == 0)
+    {
+        return 'invp';
+    }
+    if (!pTelemetryRef->bCanConnect || (pTelemetryRef->pAries == 0))
+    {
+        return 'econ';
+    }
+    pTelemetryRef->pTagString[0] = '\0';
+    TagFieldSetNumber(pTelemetryRef->pTagString, pTelemetryRef->uTagStringSize, "IDENT", iTransactionId);
+    TagFieldSetNumber(pTelemetryRef->pTagString, pTelemetryRef->uTagStringSize, "DISCARD", 1);
+    ProtoAriesSend(pTelemetryRef->pAries, '&end', 0, pTelemetryRef->pTagString, -1);
+    return 0;
+}
+
+s32 TelemetryApiEndTransaction(TelemetryApiRefT* pTelemetryRef, s32 iTransactionId)
+{
+    if (pTelemetryRef == 0)
+    {
+        return 'invp';
+    }
+    if (!pTelemetryRef->bCanConnect || (pTelemetryRef->pAries == 0))
+    {
+        return 'econ';
+    }
+    pTelemetryRef->pTagString[0] = '\0';
+    TagFieldSetNumber(pTelemetryRef->pTagString, pTelemetryRef->uTagStringSize, "IDENT", iTransactionId);
+    ProtoAriesSend(pTelemetryRef->pAries, '&end', 0, pTelemetryRef->pTagString, -1);
     return 0;
 }

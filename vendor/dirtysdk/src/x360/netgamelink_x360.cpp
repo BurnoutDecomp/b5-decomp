@@ -64,15 +64,15 @@ extern "C" u16 SocketNtohs(u16);
 namespace {
 struct PacketSync { u32 repl, echo; s16 late; };
 
-s32 SendPacket(NetGameLinkRefT* ref, NetGamePacketT* pkt, u32 tick)
+s32 _NetGameLinkSendPacket(NetGameLinkRefT* ref, NetGamePacketT* pkt, u32 tick)
 {
+    s32 iSynced = 0;
     if (!ref->m_sendenabled) return 1;
     if (pkt->head.len > ref->m_port->maxwid)
     {
         NetPrintfCode("netgamelink: oversized packet send (%d bytes)\n", pkt->head.len);
         return -1;
     }
-    bool synced = false;
     if ((pkt->head.kind & 0x40) || tick - ref->m_lastsync > 250)
     {
         PacketSync sync;
@@ -82,7 +82,7 @@ s32 SendPacket(NetGameLinkRefT* ref, NetGamePacketT* pkt, u32 tick)
         std::memcpy(pkt->body.data + pkt->head.len, &sync, 10);
         pkt->head.len += 10;
         pkt->head.kind |= 0x40;
-        synced = true;
+        iSynced = 1;
     }
     pkt->body.data[pkt->head.len] = pkt->head.kind;
     u32 kind = pkt->head.kind & ~0x40u;
@@ -90,15 +90,15 @@ s32 SendPacket(NetGameLinkRefT* ref, NetGamePacketT* pkt, u32 tick)
         NetPrintfCode("netgamelink: warning -- send unrecognized packet kind %d\n", pkt->head.kind);
     u32 flags = kind == 7 ? 1 : (kind == 8 ? 3 : 0);
     s32 result = ref->m_port->Send(ref->m_port, pkt->body.data, pkt->head.len + 1, flags);
-    if (synced) { pkt->head.kind ^= 0x40; pkt->head.len -= 10; }
+    if (iSynced) { pkt->head.len -= 10; pkt->head.kind ^= 0x40; }
     if (result > 0)
     {
         ref->m_lastsend = tick;
-        if (synced) ref->m_lastsync = tick;
+        if (iSynced) ref->m_lastsync = tick;
         ref->m_inpbyte += pkt->head.len;
         ++ref->m_inppack;
-        ref->m_stats.sentlast = tick;
         ref->m_stats.sent += pkt->head.len;
+        ref->m_stats.sentlast = tick;
         if (ref->m_stats.sentshow && tick - ref->m_stats.sentshow > 100)
         { ref->m_stats.sentshow = 0; ref->m_stats.senthide = tick; }
         if (ref->m_stats.senthide && tick - ref->m_stats.senthide > 100)
@@ -107,7 +107,7 @@ s32 SendPacket(NetGameLinkRefT* ref, NetGamePacketT* pkt, u32 tick)
     return result;
 }
 
-s32 RecvPacket(NetGameLinkRefT* ref, u32 tick)
+s32 _NetGameLinkRecvPacket0(NetGameLinkRefT* ref, u32 tick)
 {
     s32 capacity = ref->m_bufmax - ref->m_buflen - 8;
     if (capacity <= 0) return 0;
@@ -145,11 +145,10 @@ s32 RecvPacket(NetGameLinkRefT* ref, u32 tick)
         ref->m_lastrecv = when;
         ref->m_lastecho = SocketNtohl(sync.echo);
         ref->m_stats.late = SocketNtohs(static_cast<u16>(sync.late));
-        s32 delta = static_cast<s16>(ref->m_lastrecv - SocketNtohl(sync.repl));
+        s16 delta = static_cast<s16>(ref->m_lastrecv - SocketNtohl(sync.repl));
         if (delta >= 0 && delta <= 2500)
         {
-            if (elapsed >= 1024) { ref->m_rttavg = delta; ref->m_rttdev = 0; }
-            else
+            if (elapsed < 1024)
             {
                 s32 weight = 1024 - elapsed;
                 s32 deviate = delta - ref->m_rttavg;
@@ -157,30 +156,36 @@ s32 RecvPacket(NetGameLinkRefT* ref, u32 tick)
                 ref->m_rttdev = (ref->m_rttdev * weight + deviate * elapsed) / 1024;
                 ref->m_rttavg = (ref->m_rttavg * weight + delta * elapsed) / 1024;
             }
+            else { ref->m_rttavg = delta; ref->m_rttdev = 0; }
             ref->m_stats.ping = ref->m_rttavg + ref->m_rttdev;
             NetGameLinkHistT* history;
-            if (when - ref->m_lasthist < 250)
-            {
-                history = &ref->m_stats.pinghist[ref->m_stats.pingslot];
-                if (delta < history->min) history->min = static_cast<u16>(delta);
-                if (delta > history->max) history->max = static_cast<u16>(delta);
-                s32 count = history->cnt;
-                history->cnt = static_cast<u16>(count + 1);
-                history->avg = static_cast<u16>((history->avg * count + delta) / (count + 1));
-            }
-            else
+            if (when - ref->m_lasthist >= 250)
             {
                 ref->m_lasthist = when;
                 ref->m_stats.pingslot = (ref->m_stats.pingslot + 1) & 31;
                 history = &ref->m_stats.pinghist[ref->m_stats.pingslot];
-                history->min = history->max = history->avg = static_cast<u16>(delta);
+                history->min = delta;
+                history->max = delta;
+                history->avg = delta;
                 history->cnt = 1;
+            }
+            else
+            {
+                history = &ref->m_stats.pinghist[ref->m_stats.pingslot];
+                if (delta < history->min) history->min = delta;
+                if (delta > history->max) history->max = delta;
+                history->avg = (history->avg * history->cnt + delta) / (history->cnt + 1);
+                ++history->cnt;
             }
             ref->m_stats.pingtick = when;
         }
     }
-    if (pkt->head.kind == 2) ref->m_port->Unconnect(ref->m_port);
-    else if (pkt->head.kind)
+    if (pkt->head.kind == 2)
+    {
+        ref->m_port->Unconnect(ref->m_port);
+        return 1;
+    }
+    if (pkt->head.kind)
     {
         pkt->head.size = (pkt->head.len + 11) & 0x7ffc;
         ref->m_buflen += pkt->head.size;
@@ -188,35 +193,39 @@ s32 RecvPacket(NetGameLinkRefT* ref, u32 tick)
     return 1;
 }
 
-void Process(NetGameLinkRefT* ref, u32 tick)
+// DWARF netgamelink.c:465; ARTIST has it inlined at 0x82B1D748..0x82B1D770.
+static s32 _NetGameLinkRecvPacket(NetGameLinkRefT* ref, u32 tick)
 {
-    while (ref->m_recvprocct <= 0)
-    {
-        ref->m_recvprocct = 1;
-        s32 result = RecvPacket(ref, tick);
-        ref->m_recvprocct = 0;
-        if (result <= 0) break;
+    s32 retval;
+    if (ref->m_recvprocct > 0) return 0;
+    ref->m_recvprocct = 1;
+    retval = _NetGameLinkRecvPacket0(ref, tick);
+    ref->m_recvprocct = 0;
+    return retval;
+}
+
+void _NetGameLinkProcess(NetGameLinkRefT* ref, u32 tick)
+{
+    while (_NetGameLinkRecvPacket(ref, tick) > 0)
         ++ref->m_callpend;
-    }
     u32 range = tick - ref->m_stats.stattick;
     ref->m_stats.tick = tick;
     ref->m_process = 0;
     ++ref->m_stats.tickseqn;
     if (range >= 1000)
     {
-        const u32 bytes = static_cast<u32>(ref->m_port->datasent) - static_cast<u32>(ref->m_inprawb);
-        const u32 packets = static_cast<u32>(ref->m_port->packsent) - static_cast<u32>(ref->m_inprawp);
-        ref->m_stats.outbps = (1000u * static_cast<u32>(ref->m_inpbyte)) / range;
-        ref->m_stats.outrps = (1000u * bytes) / range;
-        ref->m_stats.outnps = (1000u * (bytes - static_cast<u32>(ref->m_overhead) + static_cast<u32>(ref->m_port->overhead))) / range;
-        ref->m_stats.outpps = (1000u * static_cast<u32>(ref->m_inppack) + 500u) / range;
-        ref->m_stats.outrpps = (1000u * packets + 500u) / range;
-        ref->m_inppack = 0;
-        ref->m_inpbyte = 0;
+        ref->m_stats.outbps = (1000u * ref->m_inpbyte) / range;
+        ref->m_stats.outrps = 1000 * (ref->m_port->datasent - ref->m_inprawb);
+        ref->m_stats.outnps = 1000 * ((ref->m_port->datasent - ref->m_inprawb) + (ref->m_port->overhead - ref->m_overhead));
+        ref->m_stats.outrps = static_cast<u32>(ref->m_stats.outrps) / range;
+        ref->m_stats.outnps = static_cast<u32>(ref->m_stats.outnps) / range;
+        ref->m_stats.outpps = (1000u * ref->m_inppack + 500u) / range;
+        ref->m_stats.outrpps = (1000u * (ref->m_port->packsent - ref->m_inprawp) + 500u) / range;
+        ref->m_inpbyte = ref->m_inppack = 0;
         ref->m_inprawb = ref->m_port->datasent;
         ref->m_inprawp = ref->m_port->packsent;
-        ref->m_stats.stattick = tick;
         ref->m_overhead = ref->m_port->overhead;
+        ref->m_stats.stattick = tick;
     }
     if (ref->m_stats.sentshow && tick - ref->m_stats.sentshow > 100)
     { ref->m_stats.sentshow = 0; ref->m_stats.senthide = tick; }
@@ -234,7 +243,7 @@ void Process(NetGameLinkRefT* ref, u32 tick)
             NetGamePacketT pkt;
             pkt.head.len = 0;
             pkt.head.kind = 0x40;
-            SendPacket(ref, &pkt, tick);
+            _NetGameLinkSendPacket(ref, &pkt, tick);
         }
     }
 }
@@ -245,7 +254,7 @@ void NetGameLinkNotify(CommRef* port, s32)
     NetGameLinkRefT* ref = static_cast<NetGameLinkRefT*>(port->refptr);
     if (NetCritTry(&ref->crit))
     {
-        Process(ref, NetTick());
+        _NetGameLinkProcess(ref, NetTick());
         if (ref->m_buflen > 0 && ref->m_callproc && ref->m_callpend > 0)
         {
             ref->m_callpend = 0;
@@ -332,7 +341,7 @@ extern "C" s32 NetGameLinkSend(NetGameLinkRefT* ref, NetGamePacketT* pkt, s32 le
         if (pkt->head.kind == 2) ref->m_port->Unconnect(ref->m_port);
         else
         {
-            s32 result = SendPacket(ref, pkt, tick);
+            s32 result = _NetGameLinkSendPacket(ref, pkt, tick);
             if (result <= 0)
             {
                 if (result) NetPrintfCode("netgamelink: error %d sending packet\n", result);
@@ -349,24 +358,10 @@ extern "C" s32 NetGameLinkSend(NetGameLinkRefT* ref, NetGamePacketT* pkt, s32 le
     if (ref->m_process > 0)
     {
         NetPrintfCode("netgamelink: processing missed event\n");
-        Process(ref, tick);
+        _NetGameLinkProcess(ref, tick);
     }
     NetCritLeave(&ref->crit);
     return consumed;
-}
-
-// DWARF netgamelink.c:465 (local retval): one receive at a time.
-static s32 _NetGameLinkRecvPacket(NetGameLinkRefT* ref, u32 currtick)
-{
-    s32 retval;
-    if (ref->m_recvprocct > 0)
-    {
-        return 0;
-    }
-    ref->m_recvprocct = 1;
-    retval = RecvPacket(ref, currtick);
-    ref->m_recvprocct = 0;
-    return retval;
 }
 
 // ARTIST 0x82B1DD78; PS3 lines 982..1047.

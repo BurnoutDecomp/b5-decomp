@@ -87,7 +87,7 @@ NetworkAdapterBase::ENetworkStatus NetworkAdapterBase::Prepare(NetworkAdapterPre
         "mpHeapMalloc",
         CGS_ARTIST_FILE, 92 /* ARTIST 0x82870F5C */);
 
-    mpRecvBuffer = static_cast<u8*>(mpHeapMalloc->Malloc(static_cast<s32>(sizeof(NetGamePacketT)), 4));
+    mpRecvBuffer = static_cast<u8*>(mpHeapMalloc->Malloc(static_cast<s32>(sizeof(NetGameMaxPacketT)), 4));
 
     CGS_ASSERT_AT(mpNetworkManager,
         "mpNetworkManager",
@@ -132,7 +132,7 @@ bool NetworkAdapterBase::SendTo(void* lpData, s32 liLength, ConnectionData lConn
         "lConnectionData.IsValid()",
         CGS_ARTIST_FILE, 206 /* ARTIST 0x828710EC */);
 
-    NetGamePacketT lPacket;
+    NetGameMaxPacketT lPacket;
     CGS_ASSERT_AT((liLength) <= static_cast<int32_t>( sizeof(lPacket.body.data) ),
         "(liLength) <= static_cast<int32_t>( sizeof(lPacket.body.data) )",
         CGS_ARTIST_FILE, 208 /* ARTIST 0x82871110 */);
@@ -143,7 +143,7 @@ bool NetworkAdapterBase::SendTo(void* lpData, s32 liLength, ConnectionData lConn
     CgsCore::MemCpy(lPacket.body.data, lpData, static_cast<size_t>(liLength));
 
     CgsDev::PerfMonCpu::StartMonitor(miSendPerfMon);
-    s32 liRC = NetGameLinkSend(lConnectionData.mpNetGameLink, &lPacket, 1);
+    s32 liRC = NetGameLinkSend(lConnectionData.mpNetGameLink, reinterpret_cast<NetGamePacketT*>(&lPacket), 1);
     CgsDev::PerfMonCpu::StopMonitor(miSendPerfMon);
 
     if (liRC <= 0)
@@ -167,7 +167,7 @@ bool NetworkAdapterBase::SendTo(void* lpData, s32 liLength, ConnectionData lConn
 s32 NetworkAdapterBase::ReceiveFrom(void** lppData, ConnectionData lConnectionData)
 {
     s32 liLength = 0;
-    NetGamePacketT* lpPacket = reinterpret_cast<NetGamePacketT*>(mpRecvBuffer);
+    NetGameMaxPacketT* lpPacket = reinterpret_cast<NetGameMaxPacketT*>(mpRecvBuffer);
 
     CGS_ASSERT_AT(lppData,
         "lppData", CGS_ARTIST_FILE, 262 /* ARTIST 0x8287122C */);
@@ -179,7 +179,7 @@ s32 NetworkAdapterBase::ReceiveFrom(void** lppData, ConnectionData lConnectionDa
         return 0;
     }
 
-    if (NetGameLinkRecv(lConnectionData.mpNetGameLink, lpPacket, 1) > 0)
+    if (NetGameLinkRecv(lConnectionData.mpNetGameLink, reinterpret_cast<NetGamePacketT*>(lpPacket), 1) > 0)
     {
         liLength = lpPacket->head.len;
         *lppData = lpPacket->body.data;

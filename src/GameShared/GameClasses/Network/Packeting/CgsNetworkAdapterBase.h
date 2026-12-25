@@ -30,7 +30,7 @@
 #include "GameShared/GameClasses/Network/CgsNetworkConstants.h"   // CgsNetwork::EServerType
 #include "GameShared/GameClasses/Network/ServerInterface/DirtySock/CgsServerInterfaceDirtySock.h"   // CgsNetwork::ServerInterfaceDirtySock (mpServerInterface's real type)
 
-#include "netgamelink.h"   // NetGameLinkRefT, NetGamePacketT
+#include "netgamelink.h"   // NetGameLinkRefT, NetGameMaxPacketT
 
 namespace CgsMemory
 {
@@ -190,7 +190,7 @@ namespace CgsNetwork
         bool            mbDuplicateLogin;    // +0x1C
         u8              mPad1D[3];           // +0x1D  pad to word
         CgsMemory::HeapMalloc* mpHeapMalloc;   // +0x20
-        u8*             mpRecvBuffer;        // +0x24  one NetGamePacketT
+        u8*             mpRecvBuffer;        // +0x24  one NetGameMaxPacketT
         // ...concrete adapter members continue from +0x28.
     };
 

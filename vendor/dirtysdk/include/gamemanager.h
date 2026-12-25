@@ -10,6 +10,7 @@
 // PC body: ../src/pc/gamemanagerpc.cpp.
 
 // The ConnApi ref as connapi.h declares it (the same type; connapi.h is not pulled in here).
+#ifdef __cplusplus
 namespace CgsNetwork
 {
     namespace DirtySock
@@ -18,6 +19,9 @@ namespace CgsNetwork
     }
 }
 typedef CgsNetwork::DirtySock::ConnApiRefT ConnApiRefT;
+#elif !defined(DIRTYSDK_CONNAPI_H)
+typedef struct ConnApiRefT ConnApiRefT;
+#endif
 
 typedef struct GameManagerRefT GameManagerRefT;   // DirtySDK is C
 struct GameManagerRefT;   // opaque

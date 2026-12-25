@@ -58,7 +58,7 @@ void NetConnX360Idle(void* pContext, u32 uTick)
 
     if (pState->iConnectionState == 1)
     {
-        pState->iConnectionStatus = NetConnX360AddressStatus(pState, pState->uAddressStatus);
+        pState->iConnectionStatus = _NetConnUpdateIspStatus(pState, pState->uAddressStatus);
         if ((pState->bSyslink == 1) && (pState->iConnectionStatus == 0x2b697370) &&
             (pState->bKeyRegistered == 0))
         {
@@ -122,7 +122,7 @@ void NetConnX360Idle(void* pContext, u32 uTick)
     if (static_cast<u32>(pState->iConnectionState) >= 5) return;
     if (pState->iConnectionState == 4)
     {
-        s32 iResult = NetConnX360UpdateUserInfo(pState);
+        s32 iResult = _NetConnUpdateAccountInfo(pState);
         if (iResult > 0) pState->iConnectionStatus = 0x2b6f6e6c;
         if (iResult == 0) return;
         pState->iConnectionState = 0;
@@ -159,7 +159,7 @@ void NetConnX360Idle(void* pContext, u32 uTick)
         NetPrintfCode("netconnxenon: profile change->0x%02x\n", uParam);
         NetConnX360RefreshUsers(pState);
     }
-    if (NetConnX360UpdateUserInfo(pState) < 0) return;
+    if (_NetConnUpdateAccountInfo(pState) < 0) return;
     if (pState->pQos != 0)
     {
         XNQOSINFO* pInfo = &pState->pQos->axnqosinfo[0];

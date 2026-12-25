@@ -21,10 +21,19 @@
 //   ConnApiClientT (0xBC): user info, then the game and voice connection states, then the
 //   connection objects.
 
+#ifdef __cplusplus
 namespace CgsNetwork
 {
     namespace DirtySock
     {
+#else   // DirtySDK is C
+typedef struct ConnApiRefT ConnApiRefT;
+typedef struct ConnApiConnInfoT ConnApiConnInfoT;
+typedef struct ConnApiUserInfoT ConnApiUserInfoT;
+typedef struct ConnApiClientT ConnApiClientT;
+typedef struct ConnApiClientListT ConnApiClientListT;
+typedef struct ConnApiCbInfoT ConnApiCbInfoT;
+#endif
         // Connection status (GameInfo.eStatus / VoipInfo.eStatus, and the status pair a
         // callback reports).
         enum ConnApiConnStatusE
@@ -105,13 +114,9 @@ namespace CgsNetwork
         struct ConnApiRefT;     // opaque (defined by the backend)
 
         typedef void (ConnApiCallbackT)(ConnApiRefT* pConnApi, ConnApiCbInfoT* pCbInfo, void* pUserData);
+#ifdef __cplusplus
     }
 }
-
-#if !defined(_WIN64)
-CGS_STATIC_ASSERT((sizeof(CgsNetwork::DirtySock::ConnApiUserInfoT) == 0x90), "ConnApiUserInfoT is 0x90 console bytes");
-CGS_STATIC_ASSERT((sizeof(CgsNetwork::DirtySock::ConnApiClientT) == 0xBC), "ConnApiClientT is 0xBC console bytes");
-#endif
 
 typedef CgsNetwork::DirtySock::ConnApiRefT        ConnApiRefT;
 typedef CgsNetwork::DirtySock::ConnApiConnInfoT   ConnApiConnInfoT;
@@ -120,6 +125,12 @@ typedef CgsNetwork::DirtySock::ConnApiClientT     ConnApiClientT;
 typedef CgsNetwork::DirtySock::ConnApiClientListT ConnApiClientListT;
 typedef CgsNetwork::DirtySock::ConnApiCbInfoT     ConnApiCbInfoT;
 typedef CgsNetwork::DirtySock::ConnApiCallbackT   ConnApiCallbackT;
+#endif
+
+#if !defined(_WIN64)
+CGS_STATIC_ASSERT((sizeof(ConnApiUserInfoT) == 0x90), "ConnApiUserInfoT is 0x90 console bytes");
+CGS_STATIC_ASSERT((sizeof(ConnApiClientT) == 0xBC), "ConnApiClientT is 0xBC console bytes");
+#endif
 
 #ifdef __cplusplus
 extern "C" {

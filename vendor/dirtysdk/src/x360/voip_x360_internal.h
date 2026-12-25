@@ -2,7 +2,7 @@
 #define DIRTYSDK_X360_VOIP_X360_INTERNAL_H
 
 // Private X360 voice types shared by the voice owner (voip_x360.cpp) and the voice-connection
-// module (voipconnection_x360.cpp), which the original builds as separate modules (DWARF
+// module (voipconnection.c), which the original builds as separate modules (DWARF
 // voip/voipconnection.c; ARTIST keeps them apart: Voip* at 0x82B28688.., VoipConnection* at
 // 0x82B39908..). The memory-group accessors live in voippriv_x360.c.
 
@@ -17,15 +17,37 @@
 #include <xaudio.h>
 #include <xonline.h>
 #include <xhv.h>
-#include <cstddef>
-#include <cstring>
+#include <stddef.h>
+#include <string.h>
 
-struct SocketT;
-struct VoipPacketT;
+typedef struct SocketT SocketT;   // DirtySDK is C
+typedef struct VoipPacketT VoipPacketT;
+typedef struct VoipConnectionT VoipConnectionT;
+typedef struct VoipConnectionListT VoipConnectionListT;
+typedef struct VoipUserT VoipUserT;
 
 struct VoipUserT
 {
     u8 data[20];
+};
+
+// voippacket.h:34..63. The X360 packets open with the size of what follows the size word, and carry the sequence number where
+// the PS3 has its broadband flag (ARTIST 0x82B39714).
+typedef struct VoipPacketHeadT
+{
+    u16 uDataSize;
+    u8 aType[3];
+    u8 uSeqn;
+    u8 aClientId[4];
+} VoipPacketHeadT;
+
+struct VoipPacketT
+{
+    VoipPacketHeadT Head;
+    u8 aSendMask[4];
+    u8 _pad0E[2];
+    u8 uNumPackets;
+    u8 aData[5 * 47];
 };
 
 typedef void VoipConnectRecvVoiceCbT(VoipUserT* pRemoteUser,
@@ -47,10 +69,8 @@ struct VoipConnectionT
     u32 uRemoteStatus;                               // +0x3c
     // DWARF voipconnection.h:54: an anonymous enum (signed: ARTIST 0x82B39A70 cmpwi).
     enum { ST_DISC = 0, ST_CONN = 1, ST_ACTV = 2 } eState; // +0x40
-    u8 aPacketHeader[0x10];                          // +0x44
-    u8 uNumDataPackets;                              // +0x54
-    u8 aVoicePayload[0xeb];                          // +0x55
-    u32 bBroadband;                                  // +0x140
+    VoipPacketT VoipPacket;                          // +0x44
+    s32 bBroadband;                                  // +0x140
     u32 uLastVoiceSend;                              // +0x144
     u32 uLastSend;                                   // +0x148
     u32 uLastRecv;                                   // +0x14c
@@ -60,7 +80,7 @@ struct VoipConnectionT
     s32 iRecvPackets;                                // +0x15c
     s32 iRecvData;                                   // +0x160
     s32 iLastSendResult;                             // +0x164
-    u32 bMuted;                                      // +0x168
+    s32 bMuted;                                      // +0x168
     u32 uReserved16C;                                // +0x16c
 };
 
@@ -108,9 +128,9 @@ struct VoipConnectionListT
     void* pVoiceChatMode;                             // +0xe0 / VoipRef +0xe8
     void* pStartedLocalMode;                          // +0xe4 / VoipRef +0xec
     u32 uHeadsetMask;                                 // +0xe8 / VoipRef +0xf0
-    u32 bVoiceAllowed;                                // +0xec / VoipRef +0xf4
-    u32 bFriendsOnly;                                 // +0xf0 / VoipRef +0xf8
-    u32 bMuteListDirty;                               // +0xf4 / VoipRef +0xfc
+    s32 bVoiceAllowed;                                // +0xec / VoipRef +0xf4
+    s32 bFriendsOnly;                                 // +0xf0 / VoipRef +0xf8
+    s32 bMuteListDirty;                               // +0xf4 / VoipRef +0xfc
     s32 iLastNetConnStatus;                           // +0xf8 / VoipRef +0x100
     u32 uReservedFC;                                  // +0xfc / VoipRef +0x104
 };
@@ -128,7 +148,7 @@ CGS_STATIC_ASSERT((sizeof(SOCKADDR_IN) == 0x10), "X360 IPv4 socket address size"
 CGS_STATIC_ASSERT((offsetof(VoipConnectionT, aRemoteXuids) == 0x10), "X360 remote XUID array offset");
 CGS_STATIC_ASSERT((offsetof(VoipConnectionT, uRemoteStatus) == 0x3c), "X360 remote status offset");
 CGS_STATIC_ASSERT((offsetof(VoipConnectionT, eState) == 0x40), "X360 connection state offset");
-CGS_STATIC_ASSERT((offsetof(VoipConnectionT, uNumDataPackets) == 0x54), "X360 packet count offset");
+CGS_STATIC_ASSERT((offsetof(VoipConnectionT, VoipPacket) + offsetof(VoipPacketT, uNumPackets) == 0x54), "X360 packet count offset");
 CGS_STATIC_ASSERT((offsetof(VoipConnectionT, bBroadband) == 0x140), "X360 broadband flag offset");
 CGS_STATIC_ASSERT((offsetof(VoipConnectionT, iChangePort) == 0x154), "X360 port-change count offset");
 CGS_STATIC_ASSERT((offsetof(VoipConnectionT, iChangeAddr) == 0x158), "X360 address-change count offset");
@@ -148,56 +168,51 @@ CGS_STATIC_ASSERT((offsetof(VoipConnectionListT, iLocalTalker) == 0xd8), "X360 l
 CGS_STATIC_ASSERT((offsetof(VoipRefT, Connectionlist) == 0x08), "X360 connection list offset");
 CGS_STATIC_ASSERT((sizeof(VoipRefT) == 0x108), "X360 VoipRefT allocation size");
 
-extern "C" s32 VoipConnectionStartup(VoipConnectionListT*, VoipUserT*, s32);
-extern "C" void VoipConnectionShutdown(VoipConnectionListT*);
-extern "C" void VoipConnectionSetCallbacks(VoipConnectionListT*,
+#ifdef __cplusplus
+extern "C" {
+#endif
+s32 VoipConnectionStartup(VoipConnectionListT*, VoipUserT*, s32);
+void VoipConnectionShutdown(VoipConnectionListT*);
+void VoipConnectionSetCallbacks(VoipConnectionListT*,
                                             VoipConnectRecvVoiceCbT*,
                                             VoipConnectRegUserCbT*, void*);
-extern "C" s32 VoipConnectionAllocate(VoipConnectionListT*);
-extern "C" void VoipConnectionStop(VoipConnectionListT*, s32);
-extern "C" s32 VoipConnectionStart(VoipConnectionListT*, s32, VoipUserT*,
+s32 VoipConnectionAllocate(VoipConnectionListT*);
+void VoipConnectionStop(VoipConnectionListT*, s32);
+s32 VoipConnectionStart(VoipConnectionListT*, s32, VoipUserT*,
                                      u32, u32, u32, u32, u32);
-extern "C" s32 VoipConnectionFlush(VoipConnectionListT*, s32);
-extern "C" void VoipConnectionRemove(VoipConnectionListT*, s32);
-extern "C" u32 VoipConnectionRemoveConnFromMask(u32, u32);
-extern "C" void VoipConnectionSetRecvMask(VoipConnectionListT*, u32);
-extern "C" void VoipConnectionSetSendMask(VoipConnectionListT*, u32);
-extern "C" s32 VoipConnectionSend(VoipConnectionListT*, const void*, s32);
-extern "C" void VoipConnectionUpdate(VoipConnectionListT*);
+s32 VoipConnectionFlush(VoipConnectionListT*, s32);
+void VoipConnectionRemove(VoipConnectionListT*, s32);
+u32 VoipConnectionRemoveConnFromMask(u32, u32);
+void VoipConnectionSetRecvMask(VoipConnectionListT*, u32);
+void VoipConnectionSetSendMask(VoipConnectionListT*, u32);
+void VoipConnectionSend(VoipConnectionListT*, const void*, s32);
+void VoipConnectionUpdate(VoipConnectionListT*);
 
 typedef s32 VoipSocketCallbackT(SocketT*, s32, void*);
-extern "C" SocketT* SocketOpen(s32, s32, s32);
-extern "C" s32 SocketBind(SocketT*, const void*, s32);
-extern "C" s32 SocketInfo(SocketT*, s32, s32, void*, s32);
-extern "C" s32 SocketCallback(SocketT*, s32, s32, void*, VoipSocketCallbackT*);
-extern "C" s32 SocketSendto(SocketT*, const void*, s32, s32, const void*, s32);
-extern "C" s32 SocketRecvfrom(SocketT*, void*, s32, s32, void*, s32*);
-extern "C" s32 SocketClose(SocketT*);
-extern "C" u16 SocketHtons(u16);
-extern "C" u32 SocketHtonl(u32);
-extern "C" u16 SocketNtohs(u16);
-extern "C" u32 SocketNtohl(u32);
-extern "C" const char* SocketInAddrGetText(u32);
-extern "C" const char* DirtyErrGetName(s32);
-
-// Receive/dispatch at ARTIST 0x82B3A360 is defined with its protocol helpers below.
-extern "C" s32 VoipConnectionReceivePackets(VoipConnectionListT*);
-extern "C" s32 VoipConnectionSendQueuedPacket(VoipConnectionListT*,
-                                               VoipConnectionT*, u32, s32);
+SocketT* SocketOpen(s32, s32, s32);
+s32 SocketBind(SocketT*, const void*, s32);
+s32 SocketInfo(SocketT*, s32, s32, void*, s32);
+s32 SocketCallback(SocketT*, s32, s32, void*, VoipSocketCallbackT*);
+s32 SocketSendto(SocketT*, const void*, s32, s32, const void*, s32);
+s32 SocketRecvfrom(SocketT*, void*, s32, s32, void*, s32*);
+s32 SocketClose(SocketT*);
+u16 SocketHtons(u16);
+u32 SocketHtonl(u32);
+u16 SocketNtohs(u16);
+u32 SocketNtohl(u32);
+const char* SocketInAddrGetText(u32);
+const char* DirtyErrGetName(s32);
 
 // The voice module's memory group (voippriv_x360.c).
-extern "C" s32 VoipMemGroupQuery(void);
-extern "C" void VoipMemGroupSet(s32 iMemGroup);
-
-static const s32 kVoipMemModule = 0x766f6970;
-
-// A connection's user record: the 8-byte slot after the remote XUIDs that iLocalUserIndex
-// selects (an address computation both modules make).
-inline VoipUserT* VoipUserForConnection(VoipConnectionT* pConnection)
-{
-    const u32 userSlot = static_cast<u32>(pConnection->iLocalUserIndex + 2);
-    return reinterpret_cast<VoipUserT*>(
-        reinterpret_cast<u8*>(pConnection) + userSlot * 8);
+s32 VoipMemGroupQuery(void);
+void VoipMemGroupSet(s32 iMemGroup);
+#ifdef __cplusplus
 }
+#endif
+
+#define kVoipMemModule ('voip')
+
+// A connection's user record: the XUID that iLocalUserIndex selects.
+#define VoipUserForConnection(pConnection) ((VoipUserT*)&(pConnection)->aRemoteXuids[(pConnection)->iLocalUserIndex])
 
 #endif // DIRTYSDK_X360_VOIP_X360_INTERNAL_H
