@@ -11,6 +11,9 @@
 // per-TU `cl /c` gate does not link, so a real declaration is all a not-yet-done callee
 // needs).
 
+#define CGS_ARTIST_CAMERAUTILS_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\director\\camera\\Utils/CameraUtils.h"
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+#include "rw/math/vpu/matrix44affine_operation.h"
 #include "types.hpp"
 #include "BrnCommonTypes.h"   // Vector2/Vector3/Vector4(VecFloat)/Matrix44/Matrix44Affine aliases
 
@@ -101,15 +104,15 @@ namespace Utils
     // lfVerticalComparisonEpsilon is the near-vertical tolerance. Used by
     // TrafficLaneTruck::Update (the camera BANK) and BehaviourDebugFlyWorld::WarpToLookAt /
     // ::Update. BODIED in CameraUtils.cpp.
-    Vector3 EulerAnglesZXYFromMatrix44Affine(Matrix44Affine lIn, Vector3* lpLastAngles = 0,
+    Vector3 EulerAnglesZXYFromMatrix44Affine(const Matrix44Affine& lIn, Vector3* lpLastAngles = 0,
                                              f32 lfVerticalComparisonEpsilon = 0.0099999998f);
 
     // DWARF CameraUtils.cpp:44. The projected on-screen size (width/height in screen units)
     // of an AABB as seen by the camera transform. Used by Zoom.
-    Vector2 GetSizeOnScreen(Matrix44Affine lCameraTransform,
+    Vector2 GetSizeOnScreen(const Matrix44Affine& lCameraTransform,
                             VecFloat lvFOV,
                             VecFloat lvAspect,
-                            Matrix44Affine lTargetTransform,
+                            const Matrix44Affine& lTargetTransform,
                             AABBox lAABB);
 
     // DWARF CameraUtils.cpp:50. The FOV (degrees) needed to make an object of the given
@@ -224,18 +227,15 @@ namespace Utils
     // frame, so successive frames never flip to the antipodal axis mid-blend. lrLastAxis and
     // lrbWasInvertedLastTime are that memory -- they are Utils::Interpolater's two members,
     // which is why the console passes them as two loose pointers 16 bytes apart.
-    Matrix33 DirectionPreservingSLerp(const Matrix33& lrFrom, const Matrix33& lrTo,
-                                      Vector3& lrLastAxis, bool& lrbWasInvertedLastTime,
-                                      VecFloat lvT);
+    Matrix33 DirectionPreservingSLerp(const Matrix33& lFrom, const Matrix33& lTo, const VecFloat lT,
+                                      Vector3& lLastAxis, bool* lpbWasInvertedLastTime);
 
     // @0x82217C08 (DWARF CameraUtils.h:821). The AFFINE overload: same axis memory, but it
     // also carries a translation row (a PLAIN LERP, never slerped) and it has NO
     // small-angle shortcut. This is the one CameraInterpolationController::Update selects
     // for interpolation method 0, the plain camera slerp.
-    Matrix44Affine DirectionPreservingSLerp(const Matrix44Affine& lrFrom,
-                                            const Matrix44Affine& lrTo,
-                                            Vector3& lrLastAxis, bool& lrbWasInvertedLastTime,
-                                            VecFloat lvT);
+    Matrix44Affine DirectionPreservingSLerp(const Matrix44Affine& lFrom, const Matrix44Affine& lTo, const VecFloat lT,
+                                            Vector3& lLastAxis, bool* lpbWasInvertedLastTime);
 
     // @0x822183E0 (DWARF CameraUtils.h:87 / :1231). Pitch a transform about a world pivot by an
     // elevation (radians), in the pivot's own yaw frame: M = ((M - pivot) * Y^-1 * Rx(e)) * Y + pivot,
@@ -266,25 +266,17 @@ namespace Utils
         PostBox<CgsSceneManager::SceneManagerIO::OutEventLineTestNearestResult>& lPostBox,
         Vector3 lTestPoint, Vector3& lPosition, Vector3 lVector, VecFloat lvMinDistance);
 
-    // @0x821F25B8. The FOUR near-clip-plane corner positions for a camera transform (a2..a5
-    // are the four out-corners, written in asm store order r30/r29/r28/r27). Used by
-    // BehaviourRoadRunner::Update.
-    // FLAG (declaration-only): heavy XMVectorTan + VMX add/sub corner lattice; the corner
-    // packing / lane order is not safely reconstructable store-for-store. Left unbodied.
-    void CalcNearClipCorners(Matrix44Affine lrCameraTransform,
-                             Vector3& lrCorner0,
-                             Vector3& lrCorner1,
-                             Vector3& lrCorner2,
-                             Vector3& lrCorner3);
+    // @0x821F25B8 (DWARF CameraUtils.h:1269): the four corners of the near clip plane of a camera transform.
+    void CalcNearClipCorners(const Matrix44Affine& lTransform, const VecFloat lNearClipDistance, const VecFloat lHorizontalFovDegs,
+                             const VecFloat lAspectRatioReciprocal, Vector3* lpNearTopLeft, Vector3* lpNearTopRight,
+                             Vector3* lpNearBottomLeft, Vector3* lpNearBottomRight);
 
     // @0x822171B0. A fixed basis vector guaranteed non-parallel to lVector. Used by SafeSLerp.
     // FLAG (declaration-only): one of the two returned constants is the raw rodata sentinel
     // unk_82181510 (an unrecovered basis vector) -- not fabricated. Left unbodied.
     Vector3 FindNonParallelNormalisedVectorTo(Vector3 lVector);
-    Vector3 SafeSLerp(Vector3 lV0, Vector3 lV1, VecFloat lAmount);
-    bool PointWillLeaveFrustrum(const Matrix44Affine& lTransform, Vector3 lPoint,
-                               Vector3 lVelocity, f32 lfHorizontalFOV, f32 lfVerticalFOV,
-                               f32* lpfTimeBeforeLeavingSecs);
+    bool PointWillLeaveFrustrum(Vector3 lPoint, Vector3 lVelocity, const Matrix44Affine& lFustrumTransform,
+                               f32 lfHorizontalFOVDegs, f32 lfVerticalFOVDegs, f32* lpfTimeBeforeLeavingSecs);
 
     // Will two points moving at constant velocity close on each other: true when the gap is
     // shrinking along the line between them, with lfEstimatedTimeOut the time until they meet
@@ -328,6 +320,193 @@ private:
     f32 mfLerpAmountLerpAmount;       // :142  +0x10
     f32 mfSimilarityToleranceScale;   // :143  +0x14
 };
+
+    // The functions below are header inlines on the console (DWARF CameraUtils.h:737..:1278). RotateMatrix44AffineByEulerAnglesZXY
+    // is one too: CameraShake::Update keeps its matrix pointer in r31 across the call although the callee leaves r4 alone
+    // (0x82221324, 0x82221714), which the compiler does when the linker may pick another copy.
+    // ARTIST 0x82204F98. The rotations about y, x and z are built in that order (0x82204F9C, 0x82205134, 0x82205328) and all
+    // four rows of the matrix go through their product, so a position swings about the origin.
+    inline void RotateMatrix44AffineByEulerAnglesZXY(Matrix44Affine& lMatrixInOut, Vector3 lAnglesIn)
+    {
+        lMatrixInOut = lMatrixInOut * (rw::math::vpu::Matrix44AffineFromZRotationAngle(lAnglesIn.Z())
+                                       * (rw::math::vpu::Matrix44AffineFromXRotationAngle(lAnglesIn.X())
+                                          * rw::math::vpu::Matrix44AffineFromYRotationAngle(lAnglesIn.Y())));
+    }
+
+    // ARTIST 0x822183E0 (DWARF CameraUtils.h:1234, :1235): the transform taken into the pivot's own yaw frame, pitched there
+    // and brought back.
+    inline void ApplyPitchAboutPointRads(Matrix44Affine& lTransformInOut, Vector3 lCentreOfRotation, VecFloat lElevationRads)
+    {
+        lTransformInOut.Pos() -= lCentreOfRotation;
+
+        const Vector3        lFlatForward    = -Vector3(lTransformInOut.Pos().X(), rw::math::vpu::GetVecFloat_Zero(), lTransformInOut.Pos().Z());
+        const Matrix44Affine lWorldYRotation = CreateLookAt(rw::math::vpu::GetVector3_Zero(), lFlatForward);
+
+        lTransformInOut = lTransformInOut * rw::math::vpu::InverseOfMatrixWithOrthonormal3x3(lWorldYRotation);
+        lTransformInOut = lTransformInOut * rw::math::vpu::Matrix44AffineFromXRotationAngle(lElevationRads);
+        lTransformInOut = lTransformInOut * lWorldYRotation;
+
+        lTransformInOut.Pos() += lCentreOfRotation;
+    }
+
+    // ARTIST 0x821F25B8 (DWARF CameraUtils.h:1271..:1278): the four corners of the near clip plane of a camera transform.
+    inline void CalcNearClipCorners(const Matrix44Affine& lTransform, const VecFloat lNearClipDistance, const VecFloat lHorizontalFovDegs,
+                             const VecFloat lAspectRatioReciprocal, Vector3* lpNearTopLeft, Vector3* lpNearTopRight,
+                             Vector3* lpNearBottomLeft, Vector3* lpNearBottomRight)
+    {
+        const VecFloat lHorizontalHalfFOV  = rw::math::vpu::Tan(lHorizontalFovDegs * rw::math::fpu::DEGREES_TO_RADIANS * rw::math::vpu::GetVecFloat_Half());
+        const VecFloat lViewportHalfWidth  = lHorizontalHalfFOV * lNearClipDistance;
+        const VecFloat lViewportHalfHeight = lHorizontalHalfFOV * lAspectRatioReciprocal * lNearClipDistance;
+
+        const Vector3 lForward = lTransform.zAxis * lNearClipDistance;
+        const Vector3 lUp      = lTransform.yAxis * lViewportHalfHeight;
+        const Vector3 lLeft    = lTransform.xAxis * lViewportHalfWidth;
+        const Vector3 lPos     = lTransform.wAxis;
+
+        *lpNearTopLeft     = lPos + lForward + lLeft + lUp;
+        *lpNearTopRight    = lPos + lForward - lLeft + lUp;
+        *lpNearBottomLeft  = lPos + lForward + lLeft - lUp;
+        *lpNearBottomRight = lPos + lForward - lLeft - lUp;
+    }
+
+    // ARTIST 0x82205558 (DWARF CameraUtils.h, locals :737..:740). The blend of two rotations that keeps turning about the axis
+    // of the last frame: when the axis has flipped and the angle is past a quarter turn, it goes the long way round.
+    inline Matrix33 DirectionPreservingSLerp(const Matrix33& lFrom, const Matrix33& lTo, const VecFloat lT, Vector3& lLastAxis,
+                                      bool* lpbWasInvertedLastTime)
+    {
+        Matrix33 lReturnmatrix;
+        Matrix33 lScratch;
+        Vector3  lAxis;
+        VecFloat lrAngle;
+
+        CGS_ASSERT_AT(lpbWasInvertedLastTime != 0, "lpbWasInvertedLastTime != NULL", CGS_ARTIST_CAMERAUTILS_FILE, 742);
+
+        if (lT <= 0.0f)
+        {
+            return lFrom;
+        }
+        else if (lT >= 1.0f)
+        {
+            return lTo;
+        }
+
+        lScratch = rw::math::vpu::Transpose(lFrom);
+        lScratch = rw::math::vpu::Mult(lScratch, lTo);
+
+        rw::math::vpu::QueryRotate(lScratch, lAxis, lrAngle);
+
+        if (lrAngle < rw::math::fpu::MATRIX_MIN_SLERP_ANGLE)
+        {
+            Matrix33 lLerpmat(lTo.XAxis() - lFrom.XAxis(), lTo.YAxis() - lFrom.YAxis(), lTo.ZAxis() - lFrom.ZAxis());
+            lLerpmat *= lT;
+
+            lReturnmatrix.xAxis = rw::math::vpu::Normalize(lFrom.xAxis + lLerpmat.xAxis);
+            lReturnmatrix.yAxis = rw::math::vpu::Normalize(lFrom.yAxis + lLerpmat.yAxis);
+            lReturnmatrix.zAxis = rw::math::vpu::Normalize(lFrom.zAxis + lLerpmat.zAxis);
+
+            lLastAxis = lAxis;
+        }
+        else
+        {
+            if (rw::math::vpu::Dot(lLastAxis, lAxis) < rw::math::vpu::GetVecFloat_Zero()
+                && (lrAngle > rw::math::fpu::HALF_PI || *lpbWasInvertedLastTime))
+            {
+                lLastAxis     = -lAxis;
+                lReturnmatrix = rw::math::vpu::Mult(lFrom, rw::math::vpu::Matrix33FromAxisRotationAngle(lAxis, (lrAngle - rw::math::fpu::TWO_PI) * lT));
+                *lpbWasInvertedLastTime = true;
+            }
+            else
+            {
+                lLastAxis     = lAxis;
+                lReturnmatrix = rw::math::vpu::Mult(lFrom, rw::math::vpu::Matrix33FromAxisRotationAngle(lAxis, lrAngle * lT));
+                *lpbWasInvertedLastTime = false;
+            }
+        }
+
+        return lReturnmatrix;
+    }
+
+    // ARTIST 0x82217C08 (DWARF CameraUtils.h, locals :815..:819). The same for a transform: no small-angle case, and the
+    // position is lerped.
+    inline Matrix44Affine DirectionPreservingSLerp(const Matrix44Affine& lFrom, const Matrix44Affine& lTo, const VecFloat lT,
+                                            Vector3& lLastAxis, bool* lpbWasInvertedLastTime)
+    {
+        Matrix44Affine lReturnmatrix;
+        Matrix44Affine lScratch;
+        Vector3        lAxis;
+        Vector3        lCentre;
+        VecFloat       lrAngle;
+
+        CGS_ASSERT_AT(lpbWasInvertedLastTime != 0, "lpbWasInvertedLastTime != NULL", CGS_ARTIST_CAMERAUTILS_FILE, 821);
+
+        if (lT <= 0.0f)
+        {
+            return lFrom;
+        }
+        else if (lT >= 1.0f)
+        {
+            return lTo;
+        }
+
+        lScratch = rw::math::vpu::Mult(rw::math::vpu::Transpose(lFrom), lTo);
+
+        rw::math::vpu::QueryRotate(lScratch, lAxis, lrAngle, lCentre);
+
+        lReturnmatrix = lFrom;
+        lReturnmatrix.wAxis.SetZero();
+
+        if (rw::math::vpu::Dot(lLastAxis, lAxis) < rw::math::vpu::GetVecFloat_Zero()
+            && (lrAngle > rw::math::fpu::HALF_PI || *lpbWasInvertedLastTime))
+        {
+            lLastAxis     = -lAxis;
+            lReturnmatrix = rw::math::vpu::Mult(lReturnmatrix, rw::math::vpu::Matrix44AffineFromAxisRotationAngle(lAxis, (lrAngle - rw::math::fpu::TWO_PI) * lT));
+            *lpbWasInvertedLastTime = true;
+        }
+        else
+        {
+            lLastAxis     = lAxis;
+            lReturnmatrix = rw::math::vpu::Mult(lReturnmatrix, rw::math::vpu::Matrix44AffineFromAxisRotationAngle(lAxis, lrAngle * lT));
+            *lpbWasInvertedLastTime = false;
+        }
+
+        lReturnmatrix.wAxis = lFrom.wAxis + (lTo.wAxis - lFrom.wAxis) * lT;
+
+        return lReturnmatrix;
+    }
+
+    // DWARF CameraUtils.h:593.
+    inline bool IsUnit(Vector3 lV)
+    {
+        return rw::math::vpu::IsSimilar(rw::math::vpu::MagnitudeSquared(lV), VecFloat(1.0f));
+    }
+
+    // ARTIST 0x82217270 (DWARF CameraUtils.h:653). The great circle between two unit vectors. Nearly opposed vectors have no
+    // one circle, so the path is bent over a perpendicular: two offset arcs, blended by the same amount.
+    inline Vector3 SafeSLerp(Vector3 lV0, Vector3 lV1, VecFloat lT)
+    {
+        CGS_ASSERT_STREAM_AT(IsUnit(lV0), "lV0 is not of unit length: " << lV0, CGS_ARTIST_CAMERAUTILS_FILE, 655);
+        CGS_ASSERT_STREAM_AT(IsUnit(lV1), "lV1 is not of unit length: " << lV1, CGS_ARTIST_CAMERAUTILS_FILE, 656);
+
+        lT = rw::math::vpu::Clamp(lT, VecFloat(0.0f), VecFloat(1.0f));
+
+        VecFloat lDot = rw::math::vpu::Dot(lV0, lV1);
+        if (lDot > rw::math::vpu::Cos(VecFloat(3.0543263f)))   // 0x82007C1C
+        {
+            return rw::math::vpu::SLerp(lV0, lV1, lT);
+        }
+
+        Vector3 lNonParallel            = FindNonParallelNormalisedVectorTo(lV0);
+        Vector3 lNormalisedPerpendicular = rw::math::vpu::Normalize(rw::math::vpu::Cross(lV0, lNonParallel));
+
+        VecFloat lGuaranteedToNotBeParallelT = rw::math::vpu::Cos(VecFloat(2.0f) * rw::math::fpu::VECTOR_MIN_SLERP_ANGLE);
+        Vector3  lOffetV0 = rw::math::vpu::SLerp(lV0, lNormalisedPerpendicular, lGuaranteedToNotBeParallelT);
+        Vector3  lOffetV1 = rw::math::vpu::SLerp(lV1, lNormalisedPerpendicular, lGuaranteedToNotBeParallelT);
+
+        Vector3 lV2FromlOffetV1 = rw::math::vpu::SLerp(lV0, lOffetV1, lT);
+        Vector3 lV2FromlOffetV0 = rw::math::vpu::SLerp(lOffetV0, lV1, lT);
+
+        return rw::math::vpu::SLerp(lV2FromlOffetV1, lV2FromlOffetV0, lT);
+    }
 
 } // namespace Utils
 } // namespace Camera

@@ -516,11 +516,11 @@ bool BehaviourRotateAboutVehicle::Update(Camera& lrCamera, const BehaviourShared
     //   returns those four and nothing else. mfShakeBlending0to1 stays 0.0f on the console
     //   too, so THIS CAMERA HAS NO SHAKE BY DESIGN and the SLerp is a no-op on the shipped
     //   path. The code stays because the console runs it.
-    Vector3 lUnusedAngle(XMVectorSet( 0.0f, 0.0f, 0.0f, 0.0f ));
+    VecFloat lUnusedAngle;
     mLastShakeTransform = rw::math::vpu::SLerp(mLastShakeTransform,
                                                lShakeTransform,
                                                mpParameters->mfShakeBlending0to1,
-                                               &lUnusedAngle);
+                                               lUnusedAngle);
 
     const Matrix44Affine lShakenCamera = rw::math::vpu::Mult(mLastShakeTransform,
                                                              lrCamera.mTransform);

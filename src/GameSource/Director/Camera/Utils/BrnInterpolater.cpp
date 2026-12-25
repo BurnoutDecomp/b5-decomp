@@ -50,9 +50,9 @@ void Interpolater::Construct()
 // ----------------------------------------------------------------------------
 // Interpolate(Matrix33) -- DWARF BrnInterpolater.h:57.
 // ----------------------------------------------------------------------------
-Matrix33 Interpolater::Interpolate(Matrix33 lFrom, Matrix33 lTo, VecFloat lvT)
+Matrix33 Interpolater::Interpolate(const Matrix33& lFrom, const Matrix33& lTo, VecFloat lvT)
 {
-    return DirectionPreservingSLerp(lFrom, lTo, mLastAxis, mbWasInvertedLastTime, lvT);
+    return DirectionPreservingSLerp(lFrom, lTo, lvT, mLastAxis, &mbWasInvertedLastTime);
 }
 
 // ----------------------------------------------------------------------------
@@ -66,9 +66,9 @@ Matrix33 Interpolater::Interpolate(Matrix33 lFrom, Matrix33 lTo, VecFloat lvT)
 // affine through the Matrix33 path would additionally have taken a shortcut the console
 // does not take here. Both are now handled by calling the right overload.
 // ----------------------------------------------------------------------------
-Matrix44Affine Interpolater::Interpolate(Matrix44Affine lFrom, Matrix44Affine lTo, VecFloat lvT)
+Matrix44Affine Interpolater::Interpolate(const Matrix44Affine& lFrom, const Matrix44Affine& lTo, VecFloat lvT)
 {
-    return DirectionPreservingSLerp(lFrom, lTo, mLastAxis, mbWasInvertedLastTime, lvT);
+    return DirectionPreservingSLerp(lFrom, lTo, lvT, mLastAxis, &mbWasInvertedLastTime);
 }
 } // namespace Utils
 } // namespace Camera

@@ -25,88 +25,6 @@
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"
 #include <cmath>     // std::fabs / std::sqrt
 #include <cstdlib>
-namespace
-{
-
-    // KF_SMALL_FLOAT: rwmath's SMALL_FLOAT (fpu/constants.h:53; the unity's copy 0x82001740)
-    // KF_DEGS_TO_RADS: rwmath's DEGREES_TO_RADIANS (fpu/constants.h:56; the unity's copy 0x82001744)
-
-    // The console's vector IsZero: the three lanes' magnitudes compared `> tolerance` by one
-    // vcmpgtfp. (x copied into w), true when no lane is above it -- a NaN lane counts as zero.
-    bool IsZeroVmx(const Vector3& lrVector, f32 lfTolerance)
-    {
-        return !(std::fabs(lrVector.mV.x) > lfTolerance
-                 || std::fabs(lrVector.mV.y) > lfTolerance
-                 || std::fabs(lrVector.mV.z) > lfTolerance);
-    }
-
-    // The same test on a Vector2 taken from lanes x and z (a vperm of x and z), one lane at a time.
-    bool IsZeroXZ(f32 lfX, f32 lfZ, f32 lfTolerance)
-    {
-        return !(std::fabs(lfX) > lfTolerance) && !(std::fabs(lfZ) > lfTolerance);
-    }
-
-    // The vrsqrtefp estimate refined by TWO Newton-Raphson steps:
-    //   e2 = e * e ; h = e * 0.5 ; r = -(x * e2 - 1) fused ; e = h * r + e fused.
-    // FLAG (model, rule 5): the hardware estimate is taken as the correctly rounded 1 / sqrt(x).
-    f32 RefinedReciprocalSqrt(f32 lfValue)
-    {
-        f32 lfEstimate = static_cast<f32>(1.0 / std::sqrt(static_cast<f64>(lfValue)));
-        for (s32 liStep = 0; liStep < 2; ++liStep)
-        {
-            const f32 lfEstimateSquared = lfEstimate * lfEstimate;
-            const f32 lfHalfEstimate    = lfEstimate * 0.5f;
-            const f32 lfResidual = BrnDirector::Camera::Utils::ConsoleVpu::NegativeMultiplySubtract(
-                lfValue, lfEstimateSquared, 1.0f);
-            lfEstimate = BrnDirector::Camera::Utils::ConsoleVpu::MultiplyAdd(lfHalfEstimate, lfResidual, lfEstimate);
-        }
-        return lfEstimate;
-    }
-
-    // x * the refined 1 / sqrt(x), with the vcmpeqfp / vsel guard that turns a zero x into 0.
-    f32 GuardedRoot(f32 lfValue)
-    {
-        return (lfValue == 0.0f) ? 0.0f : lfValue * RefinedReciprocalSqrt(lfValue);
-    }
-
-    // vmulfp of every lane by one scalar.
-    Vector3 Scale(const Vector3& lrVector, f32 lfScalar)
-    {
-        return Vector3(__vmulfp(lrVector.mV, XMVectorReplicate(lfScalar)));
-    }
-
-    // rw::math::vpu::Matrix44AffineFromXRotationAngle with the XDK sine and cosine: rows
-    // (1,0,0) / (0,c,s) / (0,-s,c) / 0, packed with vperm / vrlimi128 (no arithmetic). The
-    // console's w lanes carry copies; Mult reads x, y and z only.
-    Matrix44Affine RotationX(f32 lfAngleRads)
-    {
-        f32 lfSin;
-        f32 lfCos;
-        XboxMath::XMVectorSinCos(&lfSin, &lfCos, lfAngleRads);
-        Matrix44Affine lResult;
-        {
-            const Vector3 lAggregateValue(1.0f, 0.0f, 0.0f);
-            lResult.xAxis = lAggregateValue;
-        }
-        {
-            const Vector3 lAggregateValue(0.0f, lfCos, lfSin);
-            lResult.yAxis = lAggregateValue;
-        }
-        {
-            const Vector3 lAggregateValue(0.0f, -lfSin, lfCos);
-            lResult.zAxis = lAggregateValue;
-        }
-        {
-            const Vector3 lAggregateValue(0.0f, 0.0f, 0.0f);
-            lResult.wAxis = lAggregateValue;
-        }
-        return lResult;
-    }
-
-    s32 siCamBodyDiagLinesLeft = 64;
-    s32 siCamBodyDiagFrame     = 0;
-}
-
 namespace BrnDirector
 {
 namespace Camera
@@ -376,144 +294,115 @@ Vector3 BehaviourAftertouchCam::CalculateDesiredTargetPos(const BehaviourSharedI
 // ----------------------------------------------------------------------------
 bool BehaviourAftertouchCam::Update(Camera& lrCamera, const BehaviourSharedInfo& lrSharedInfo)
 {
-    CGS_ASSERT_AT(mpParameters != 0, "mpParameters != NULL", CGS_ARTIST_FILE, 310);                                              // :310
-    CGS_ASSERT_AT(mParameters.IsValid(), "mParameters.IsValid()", CGS_ARTIST_FILE, 311);                                         // :311
+    CGS_ASSERT_AT(mpParameters != 0, "mpParameters != NULL", CGS_ARTIST_FILE, 310);
+    CGS_ASSERT_AT(mParameters.IsValid(), "mParameters.IsValid()", CGS_ARTIST_FILE, 311);
 
-    const BrnPhysics::Vehicle::RaceCarState& lrCarState = lrSharedInfo.mPlayerInfo.mRaceCarState;
-    const f32 lfTimestep = lrSharedInfo.GetTimestep(BrnDirector::Timestep::E_WORLD);
+    Matrix44Affine lPlayerTransform = lrSharedInfo.mPlayerInfo.mRaceCarState.mTransform;
+    Vector3        lNormalisedPlayerVel;
+    f32            lfPlayerSpeed = rw::math::vpu::NormalizeReturnMagnitude(lrSharedInfo.mPlayerInfo.mRaceCarState.mLinearVelocity, lNormalisedPlayerVel);
 
-    const f32     lfPlayerSpeedSquared = Utils::ConsoleVpu::Dot3(lrCarState.mLinearVelocity, lrCarState.mLinearVelocity);
-    const f32     lfPlayerSpeedRecip   = RefinedReciprocalSqrt(lfPlayerSpeedSquared);
-    const f32     lfPlayerSpeed        = (lfPlayerSpeedSquared == 0.0f) ? 0.0f : lfPlayerSpeedSquared * lfPlayerSpeedRecip;
-    const Vector3 lNormalisedPlayerVel = Scale(lrCarState.mLinearVelocity, lfPlayerSpeedRecip);
-
-    Matrix44Affine lPlayerTransform = lrCarState.mTransform;
-    mPositionLag.Update(mpParameters->mLagParams, lfTimestep, lPlayerTransform);
-    const Vector3 lCarPosition = lPlayerTransform.wAxis;
+    mPositionLag.Update(mpParameters->mLagParams, lrSharedInfo.GetTimestep(BrnDirector::Timestep::E_WORLD), lPlayerTransform);
 
     if (!IsPrepared())
     {
         mDesiredWorldSpaceNormalizedVectorFromCar = lPlayerTransform.zAxis;
-        mWorldSpaceNormalizedVectorFromCar        = lPlayerTransform.zAxis;
+        mWorldSpaceNormalizedVectorFromCar        = mDesiredWorldSpaceNormalizedVectorFromCar;
 
-        const Vector3 lOneMetreDown(0.0f, -1.0f, 0.0f);
-        mCrashPoint       = lCarPosition + lOneMetreDown;
-        mCurrentTargetPos = lCarPosition + lOneMetreDown;
+        mCrashPoint       = lPlayerTransform.Pos() + Vector3(0.0f, -1.0f, 0.0f);
+        mCurrentTargetPos = mCrashPoint;
 
-        SetPrepared();
         mfTimeSinceLastDecision = mpParameters->mfTimeBetweenDecisions;
+        SetPrepared();
     }
 
-    // `fcmpu ; blt` past the call: a NaN clock re-decides too.
-    if (!(mfTimeSinceLastDecision < mpParameters->mfTimeBetweenDecisions))
+    if (mfTimeSinceLastDecision >= mpParameters->mfTimeBetweenDecisions)
     {
         mCurrentTargetPos = CalculateDesiredTargetPos(lrSharedInfo, mCurrentTargetPos);
     }
+    mfTimeSinceLastDecision += lrSharedInfo.GetTimestep(BrnDirector::Timestep::E_WORLD_NO_SLOMO);
 
-    Vector3 lDesiredVector = mCurrentTargetPos - lCarPosition;
-    mfTimeSinceLastDecision = lrSharedInfo.GetTimestep(BrnDirector::Timestep::E_WORLD_NO_SLOMO)
-                            + mfTimeSinceLastDecision;
-    lDesiredVector.mV.y = std::fabs(lDesiredVector.mV.y);
+    Vector3 lDesiredVector = mCurrentTargetPos - lPlayerTransform.Pos();
+    lDesiredVector.Y()     = rw::math::vpu::Abs(lDesiredVector.Y());
 
-    if (!IsZeroVmx(lDesiredVector, rw::math::fpu::EPSILON))
+    if (!rw::math::vpu::IsZero(lDesiredVector))
     {
-        mDesiredWorldSpaceNormalizedVectorFromCar = -Scale(lDesiredVector,
-            RefinedReciprocalSqrt(Utils::ConsoleVpu::Dot3(lDesiredVector, lDesiredVector)));
-        CGS_ASSERT_AT(!IsZeroVmx(mDesiredWorldSpaceNormalizedVectorFromCar, rw::math::fpu::EPSILON),
-                   "!IsZero(mDesiredWorldSpaceNormalizedVectorFromCar)", CGS_ARTIST_FILE, 348);                                // :348
+        mDesiredWorldSpaceNormalizedVectorFromCar = -rw::math::vpu::Normalize(lDesiredVector);
+        CGS_ASSERT_AT(!rw::math::vpu::IsZero(mDesiredWorldSpaceNormalizedVectorFromCar),
+                      "!IsZero(mDesiredWorldSpaceNormalizedVectorFromCar)", CGS_ARTIST_FILE, 348);
     }
 
     if (lfPlayerSpeed < mpParameters->mfHeightDistanceVelocityRange)
     {
-        // value = ((max - min) / range * speed + min - value) * blend + value: fsubs, fdivs, fmadds,
-        // fsubs, fmadds.
-        const f32 lfRange = mpParameters->mfHeightDistanceVelocityRange;
-        const f32 lfBlend = mpParameters->mfHeightDistanceBlendFactor;
-
-        const f32 lfHeightTarget = Utils::ConsoleVpu::MultiplyAdd(
-            (mParameters.MaxHeight() - mParameters.MinHeight()) / lfRange, lfPlayerSpeed, mParameters.MinHeight());
-        mfHeight = Utils::ConsoleVpu::MultiplyAdd(lfHeightTarget - mfHeight, lfBlend, mfHeight);
-
-        const f32 lfDistanceTarget = Utils::ConsoleVpu::MultiplyAdd(
-            (mParameters.MaxDistance() - mParameters.MinDistance()) / lfRange, lfPlayerSpeed, mParameters.MinDistance());
-        mfDistance = Utils::ConsoleVpu::MultiplyAdd(lfDistanceTarget - mfDistance, lfBlend, mfDistance);
+        mfHeight   += (((mParameters.MaxHeight() - mParameters.MinHeight()) / mpParameters->mfHeightDistanceVelocityRange * lfPlayerSpeed
+                        + mParameters.MinHeight()) - mfHeight) * mpParameters->mfHeightDistanceBlendFactor;
+        mfDistance += (((mParameters.MaxDistance() - mParameters.MinDistance()) / mpParameters->mfHeightDistanceVelocityRange * lfPlayerSpeed
+                        + mParameters.MinDistance()) - mfDistance) * mpParameters->mfHeightDistanceBlendFactor;
     }
 
-    const f32 lfDesiredVectorLength = GuardedRoot(Utils::ConsoleVpu::Dot3(lDesiredVector, lDesiredVector));
-
-    if (!IsZeroVmx(mWorldSpaceNormalizedVectorFromCar - mDesiredWorldSpaceNormalizedVectorFromCar, rw::math::fpu::SMALL_FLOAT))
+    f32 lfDesiredVectorLength = rw::math::vpu::Magnitude(lDesiredVector);
+    if (!rw::math::vpu::IsSimilar(mWorldSpaceNormalizedVectorFromCar, mDesiredWorldSpaceNormalizedVectorFromCar))
     {
-        // `fcmpu len, 2.0 ; bge` -> the maximum (a NaN length too), else the minimum.
-        const f32 lfTargetBlend = (lfDesiredVectorLength < 2.0f) ? mpParameters->mfMinimumBlendFactor
-                                                                 : mpParameters->mfMaximumBlendFactor;
-        mfBlendFactor = Utils::ConsoleVpu::MultiplyAdd(lfTargetBlend - mfBlendFactor,
-                                                       mpParameters->mfBlendFactorBlendFactor, mfBlendFactor);
-        const f32 lfT = mfBlendFactor;
-
-        // The car's velocity in the camera's frame (the camera's orthonormal inverse), and both
-        // velocities as (x, z) pairs.
-        const Vector3 lCameraSpaceCarVelocity = Utils::ConsoleVpu::TransformVector(
-            Utils::ConsoleVpu::InverseOfMatrixWithOrthonormal3x3(lrCamera.GetTransform()), lrCarState.mLinearVelocity);
-
-        if (IsZeroXZ(lCameraSpaceCarVelocity.mV.x, lCameraSpaceCarVelocity.mV.z, rw::math::fpu::EPSILON)
-            || IsZeroXZ(lrCarState.mLinearVelocity.mV.x, lrCarState.mLinearVelocity.mV.z, rw::math::fpu::EPSILON))
+        if (lfDesiredVectorLength < 2.0f)   // 0x82001D9C
         {
-            mWorldSpaceNormalizedVectorFromCar = Utils::SafeSLerp(
-                mWorldSpaceNormalizedVectorFromCar, mDesiredWorldSpaceNormalizedVectorFromCar, lfT);
-            CGS_ASSERT(!IsZeroVmx(mWorldSpaceNormalizedVectorFromCar, rw::math::fpu::EPSILON),
-                       "!IsZero(mWorldSpaceNormalizedVectorFromCar)");                                   // :425
+            mfBlendFactor += (mpParameters->mfMinimumBlendFactor - mfBlendFactor) * mpParameters->mfBlendFactorBlendFactor;
         }
         else
         {
-            // Normalize(Vector2): x * x + z * z (two vmulfp, one vaddfp), the refined estimate.
-            const f32 lfLengthSquared = lCameraSpaceCarVelocity.mV.x * lCameraSpaceCarVelocity.mV.x
-                                      + lCameraSpaceCarVelocity.mV.z * lCameraSpaceCarVelocity.mV.z;
-            const f32 lfRecip  = RefinedReciprocalSqrt(lfLengthSquared);
-            const f32 lfNormX  = lCameraSpaceCarVelocity.mV.x * lfRecip;
-            const f32 lfNormZ  = lCameraSpaceCarVelocity.mV.z * lfRecip;
-            const f32 lfControlAgreementWithCamera = lrSharedInfo.mCarModifier.mV.x * lfNormX
-                                                   + lrSharedInfo.mCarModifier.mV.y * lfNormZ;
+            mfBlendFactor += (mpParameters->mfMaximumBlendFactor - mfBlendFactor) * mpParameters->mfBlendFactorBlendFactor;
+        }
+        VecFloat lT = mfBlendFactor;
+
+        // How far the stick asks the car along its own way, seen from the camera.
+        Vector3 lCameraSpaceCarVelocity = rw::math::vpu::TransformVector(lrSharedInfo.mPlayerInfo.mRaceCarState.mLinearVelocity,
+            rw::math::vpu::InverseOfMatrixWithOrthonormal3x3(lrCamera.GetTransform()));
+        Vector2 l2DCameraSpaceCarVelocity(lCameraSpaceCarVelocity.X(), lCameraSpaceCarVelocity.Z());
+        Vector2 l2DCarVelocity(lrSharedInfo.mPlayerInfo.mRaceCarState.mLinearVelocity.X(), lrSharedInfo.mPlayerInfo.mRaceCarState.mLinearVelocity.Z());
+
+        if (!rw::math::vpu::IsZero(l2DCameraSpaceCarVelocity) && !rw::math::vpu::IsZero(l2DCarVelocity))
+        {
+            Vector2 lNormalized2DCameraSpaceCarVelocity = rw::math::vpu::Normalize(l2DCameraSpaceCarVelocity);
+            f32     lfControlAgreementWithCamera        = rw::math::vpu::Dot(lrSharedInfo.mCarModifier, lNormalized2DCameraSpaceCarVelocity);
 
             if (lfControlAgreementWithCamera > 0.0f)
             {
-                const f32 lfAgreement = (lfControlAgreementWithCamera > 1.0f) ? 1.0f : lfControlAgreementWithCamera;
+                if (lfControlAgreementWithCamera > 1.0f)
+                {
+                    lfControlAgreementWithCamera = 1.0f;
+                }
 
-                CGS_ASSERT_AT(!IsZeroVmx(lNormalisedPlayerVel, rw::math::fpu::EPSILON), "!IsZero(lNormalisedPlayerVel)", CGS_ARTIST_FILE, 404);     // :404
-                mWorldSpaceNormalizedVectorFromCar = Utils::SafeSLerp(
-                    mWorldSpaceNormalizedVectorFromCar, -lNormalisedPlayerVel, lfT * lfAgreement);
-                mWorldSpaceNormalizedVectorFromCar = Utils::SafeSLerp(
-                    mWorldSpaceNormalizedVectorFromCar, mDesiredWorldSpaceNormalizedVectorFromCar,
-                    lfT * (1.0f - lfAgreement));
-                CGS_ASSERT(!IsZeroVmx(mWorldSpaceNormalizedVectorFromCar, rw::math::fpu::EPSILON),
-                           "!IsZero(mWorldSpaceNormalizedVectorFromCar)");                               // :412
+                CGS_ASSERT_AT(!rw::math::vpu::IsZero(lNormalisedPlayerVel), "!IsZero(lNormalisedPlayerVel)", CGS_ARTIST_FILE, 404);
+                mWorldSpaceNormalizedVectorFromCar = Utils::SafeSLerp(mWorldSpaceNormalizedVectorFromCar, -lNormalisedPlayerVel,
+                                                                      lT * lfControlAgreementWithCamera);
+                mWorldSpaceNormalizedVectorFromCar = Utils::SafeSLerp(mWorldSpaceNormalizedVectorFromCar, mDesiredWorldSpaceNormalizedVectorFromCar,
+                                                                      lT * (1.0f - lfControlAgreementWithCamera));
+                CGS_ASSERT_AT(!rw::math::vpu::IsZero(mWorldSpaceNormalizedVectorFromCar), "!IsZero(mWorldSpaceNormalizedVectorFromCar)", CGS_ARTIST_FILE, 412);
             }
             else
             {
-                mWorldSpaceNormalizedVectorFromCar = Utils::SafeSLerp(
-                    mWorldSpaceNormalizedVectorFromCar, mDesiredWorldSpaceNormalizedVectorFromCar, lfT);
-                CGS_ASSERT(!IsZeroVmx(mWorldSpaceNormalizedVectorFromCar, rw::math::fpu::EPSILON),
-                           "!IsZero(mWorldSpaceNormalizedVectorFromCar)");                               // :418
+                mWorldSpaceNormalizedVectorFromCar = Utils::SafeSLerp(mWorldSpaceNormalizedVectorFromCar, mDesiredWorldSpaceNormalizedVectorFromCar, lT);
+                CGS_ASSERT_AT(!rw::math::vpu::IsZero(mWorldSpaceNormalizedVectorFromCar), "!IsZero(mWorldSpaceNormalizedVectorFromCar)", CGS_ARTIST_FILE, 418);
             }
         }
+        else
+        {
+            mWorldSpaceNormalizedVectorFromCar = Utils::SafeSLerp(mWorldSpaceNormalizedVectorFromCar, mDesiredWorldSpaceNormalizedVectorFromCar, lT);
+            CGS_ASSERT_AT(!rw::math::vpu::IsZero(mWorldSpaceNormalizedVectorFromCar), "!IsZero(mWorldSpaceNormalizedVectorFromCar)", CGS_ARTIST_FILE, 425);
+        }
 
-        mWorldSpaceNormalizedVectorFromCar = Scale(mWorldSpaceNormalizedVectorFromCar,
-            RefinedReciprocalSqrt(Utils::ConsoleVpu::Dot3(mWorldSpaceNormalizedVectorFromCar,
-                                                          mWorldSpaceNormalizedVectorFromCar)));
+        mWorldSpaceNormalizedVectorFromCar = rw::math::vpu::Normalize(mWorldSpaceNormalizedVectorFromCar);
     }
 
-    CGS_ASSERT(!IsZeroVmx(mWorldSpaceNormalizedVectorFromCar, rw::math::fpu::EPSILON),
-               "!IsZero(mWorldSpaceNormalizedVectorFromCar)");                                           // :432
-    // `fcmpu d, eps ; bgt` then `fcmpu d, -eps ; bge`: a NaN distance fires it, as on the console.
-    CGS_ASSERT_AT(mfDistance > rw::math::fpu::EPSILON || mfDistance < -rw::math::fpu::EPSILON, "!rw::math::fpu::IsZero(mfDistance)", CGS_ARTIST_FILE, 433); // :433
-    CGS_ASSERT_AT(!IsZeroVmx(Scale(mWorldSpaceNormalizedVectorFromCar, mfDistance), rw::math::fpu::EPSILON),
-               "!IsZero(mWorldSpaceNormalizedVectorFromCar * mfDistance)", CGS_ARTIST_FILE, 434);                             // :434
+    CGS_ASSERT_AT(!rw::math::vpu::IsZero(mWorldSpaceNormalizedVectorFromCar), "!IsZero(mWorldSpaceNormalizedVectorFromCar)", CGS_ARTIST_FILE, 432);
+    CGS_ASSERT_AT(!rw::math::fpu::IsZero(mfDistance), "!rw::math::fpu::IsZero(mfDistance)", CGS_ARTIST_FILE, 433);
+    CGS_ASSERT_AT(!rw::math::vpu::IsZero(mWorldSpaceNormalizedVectorFromCar * mfDistance),
+                  "!IsZero(mWorldSpaceNormalizedVectorFromCar * mfDistance)", CGS_ARTIST_FILE, 434);
 
-    Matrix44Affine lTransform = Utils::CreateLookAt(
-        Utils::ConsoleVpu::MultiplyAdd(mWorldSpaceNormalizedVectorFromCar, mfDistance, lCarPosition), lCarPosition);
-    lTransform.wAxis.mV.y += mfHeight;
-    lTransform = Utils::ConsoleVpu::Mult(RotationX(mParameters.Pitch() * rw::math::fpu::DEGREES_TO_RADIANS), lTransform);
+    Matrix44Affine lTransform;
+    lTransform = Utils::CreateLookAt(lPlayerTransform.Pos() + mWorldSpaceNormalizedVectorFromCar * mfDistance, lPlayerTransform.Pos());
+    lTransform.Pos().Y() += mfHeight;
+    lTransform = rw::math::vpu::Matrix44AffineFromXRotationAngle(mParameters.Pitch() * rw::math::fpu::DEGREES_TO_RADIANS) * lTransform;
 
-    mShake.Update(lTransform, mpParameters->mShakeParams, mRandom, lfTimestep, 1.0f);
+    mShake.Update(lTransform, mpParameters->mShakeParams, mRandom, lrSharedInfo.GetTimestep(BrnDirector::Timestep::E_WORLD), 1.0f);
 
     lrCamera.SetTransform(lTransform);
     lrCamera.ValidateTransformWithDebugInfo();

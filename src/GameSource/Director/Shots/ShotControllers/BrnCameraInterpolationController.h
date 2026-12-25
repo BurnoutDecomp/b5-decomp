@@ -71,24 +71,18 @@ public:
     // ------------------------------------------------------------------------
     struct RotateAboutPivotParams
     {
-        // @0x8221E9D0. Blend two pivot-relative descriptions by lfT. The two rotations go
-        // through DIRECTION-PRESERVING slerps (one Interpolater each, so neither flips to
-        // the antipodal axis mid-blend) and the radius is an ordinary scalar lerp.
-        static RotateAboutPivotParams Interpolate(const RotateAboutPivotParams& lrFrom,
-                                                  const RotateAboutPivotParams& lrTo,
-                                                  Camera::Utils::Interpolater& lrRotationInterpolater,
-                                                  Camera::Utils::Interpolater& lrLookAtInterpolater,
-                                                  f32 lfT);
+        // DWARF :88, @0x8221E9D0. The two rotations go through direction-preserving slerps, one Interpolater
+        // each, and the radius through an ordinary lerp.
+        static void Interpolate(const RotateAboutPivotParams& lFrom,
+                                const RotateAboutPivotParams& lTo,
+                                VecFloat                      lT,
+                                Camera::Utils::Interpolater&  lInterpolaterA,
+                                Camera::Utils::Interpolater&  lInterpolaterB,
+                                RotateAboutPivotParams*       lpOut);
 
-        // ⚠️ These three are the console's members under RECONSTRUCTION names, in
-        // Matrix44Affine storage. The DWARF (h:76/77/79) names and types them
-        // `Matrix33 mLookatLocalRotation` / `Matrix33 mLookAtRotation` / `f32 mfRadius`, which
-        // is the 0x70-byte record the offsets below quote. Nothing here crosses an ABI or
-        // serialisation boundary and every access is by name, so the widening is inert -- but
-        // the DWARF names/types are the ones to converge on.
-        Matrix44Affine mRotation;    // console +0x00 (rows 0..2 used; row 3 is scratch)
-        Matrix44Affine mLookAt;      // console +0x30 (rows 0..2 used)
-        f32            mfDistance;   // console +0x60
+        Matrix33 mLookatLocalRotation;   // :76  +0x00  the camera's rotation in the look-at frame
+        Matrix33 mLookAtRotation;        // :77  +0x30  the look-at basis from the eye to the pivot
+        f32      mfRadius;               // :79  +0x60
     };
 
     // Reset both remembered-axis states. The console INLINES this at
@@ -109,18 +103,18 @@ public:
     // @0x8223DA28. Blend lrFrom -> lrTo by lfT as an ORBIT ABOUT lrPivot: invert the pivot
     // transform, describe both cameras relative to it, blend those descriptions, and rebuild
     // a world transform. Asserts lfT in [0, 1] (cpp:212).
-    Matrix44Affine RotateAboutPivot(const Matrix44Affine& lrPivot,
-                                    const Camera::Camera& lrFrom,
-                                    const Camera::Camera& lrTo,
-                                    Camera::Utils::Interpolater& lrRotationInterpolater,
-                                    Camera::Utils::Interpolater& lrLookAtInterpolater,
-                                    f32 lfT);
+    Matrix44Affine RotateAboutPivot(const Matrix44Affine& lPivot,
+                                    const Matrix44Affine& lFrom,
+                                    const Matrix44Affine& lTo,
+                                    VecFloat lT,
+                                    Camera::Utils::Interpolater& lInterpolaterA,
+                                    Camera::Utils::Interpolater& lInterpolaterB);
 
     // @0x8221EAC0. Describe lrCamera relative to a pivot whose INVERSE is lrInversePivot.
     // (RotateAboutPivot builds that inverse itself and passes it to both extractions.)
-    void ExtractRotateAboutPivotParams(const Matrix44Affine& lrCameraTransform,
-                                       const Matrix44Affine& lrInversePivot,
-                                       RotateAboutPivotParams& lrOut) const;
+    void ExtractRotateAboutPivotParams(const Matrix44Affine& lTransform,
+                                       const Matrix44Affine& lWorldToPivot,
+                                       RotateAboutPivotParams* lpParams);
 
     // @0x821F8220. The inverse of the extraction: rebuild a world transform from a
     // pivot-relative description and the pivot's own transform. (The X360 ledger identity for
@@ -128,7 +122,7 @@ public:
     // progress/identity.json; the DWARF spells it in full as
     // Matrix44AffineFromRotateAboutPivotParams, h:109.)
     Matrix44Affine Matrix44AffineFromRota(const RotateAboutPivotParams& lrParams,
-                                          const Matrix44Affine& lrPivot) const;
+                                          const Matrix44Affine& lrPivot);
 
 private:
     Camera::Utils::Interpolater mRotationInterpolater;   // +0x00

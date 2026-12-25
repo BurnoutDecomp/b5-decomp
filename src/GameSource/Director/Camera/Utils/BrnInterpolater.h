@@ -38,8 +38,8 @@ namespace Utils
 
         // DWARF h:57 / h:63 -- direction-preserving slerp between two orientations by
         // lvT, updating the remembered axis state.
-        Matrix33       Interpolate(Matrix33 lFrom, Matrix33 lTo, VecFloat lvT);
-        Matrix44Affine Interpolate(Matrix44Affine lFrom, Matrix44Affine lTo, VecFloat lvT);
+        Matrix33       Interpolate(const Matrix33& lFrom, const Matrix33& lTo, VecFloat lvT);
+        Matrix44Affine Interpolate(const Matrix44Affine& lFrom, const Matrix44Affine& lTo, VecFloat lvT);
 
         // The console reaches these two as LOOSE POINTERS -- CameraInterpolationController::
         // Update hands DirectionPreservingSLerp this object and this+0x10 directly rather

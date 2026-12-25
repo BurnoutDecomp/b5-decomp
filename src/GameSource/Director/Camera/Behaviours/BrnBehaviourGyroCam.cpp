@@ -125,6 +125,28 @@ void AttachmentTruck::Update(const rw::math::vpu::Vector3 lPosition, const rw::m
     mPosition.Y() = lPosition.Y();
 }
 
+// ARTIST 0x82244B20.
+void BehaviourGyroCam::Construct()
+{
+    Behaviour::Construct();
+    mpParameters = 0;
+    mVisibilityCollisionPolicy.Construct();
+    mVehicleAttachmentCollisionPolicy.Construct(false);
+    mVehicleAttachmentCollisionPolicy.SetTestAgainstWorldOnly(true);
+    mPositionLag.Construct();
+    mRandom.Construct();
+    mLooker.Construct();
+    mShake.Construct();
+
+    mAttachedTo.SetToPlayer();
+    mAttachmentTruck.Construct();
+
+    mbIsWorldSpaceVectorSet         = false;
+    mbIsPlanted                     = false;
+    mbIsFirstFrameOfPlanted         = false;
+    mbUseVehicleAttachmentCollision = false;
+}
+
 // ARTIST 82244E40. Camera output is produced on every valid frame, even while
 // the arbitrator is blending to this rig or deciding whether it can cut to it.
 bool BehaviourGyroCam::Update(Camera& lrCamera, const BehaviourSharedInfo& lrInfo)
@@ -178,7 +200,7 @@ bool BehaviourGyroCam::Update(Camera& lrCamera, const BehaviourSharedInfo& lrInf
     mPositionLag.Update(mpParameters->mLagParams, lfTimestep, lAttachedToTransform);
 
     mVisibilityCollisionPolicy.SetTarget(mAttachedTo.GetTransform(lrInfo), mAttachedTo.GetVehicle(lrInfo).mAABB,
-                                         CgsSceneManager::EntityId(static_cast<u32>(mAttachedTo.GetVehicle(lrInfo).mRaceCarState.mEntityId)));
+                                         mAttachedTo.GetVehicle(lrInfo).mRaceCarState.mEntityId);
     mVehicleAttachmentCollisionPolicy.SetVehicleRef(mAttachedTo);
 
     CGS_ASSERT_AT(!rw::math::fpu::IsZero(mpParameters->mfHeightDistanceVelocityRange),
@@ -333,9 +355,9 @@ bool BehaviourGyroCam::Update(Camera& lrCamera, const BehaviourSharedInfo& lrInf
         if (mpParameters->mbUseTruck)
         {
             f32  lfTimeBeforeLeavingFrustrum;
-            bool lbPointWillLeaveFrustrum = Utils::PointWillLeaveFrustrum(lrCamera.mTransform, mAttachedTo.GetTransform(lrInfo).Pos(),
+            bool lbPointWillLeaveFrustrum = Utils::PointWillLeaveFrustrum(mAttachedTo.GetTransform(lrInfo).Pos(),
                 mAttachedTo.GetVehicle(lrInfo).mRaceCarState.mLinearVelocity - mAttachmentTruck.GetVelocity(),
-                lrCamera.mfFOV, lrCamera.mfFOV, &lfTimeBeforeLeavingFrustrum);
+                lrCamera.GetTransform(), lrCamera.GetFOV(), lrCamera.GetFOV(), &lfTimeBeforeLeavingFrustrum);
             if (lbPointWillLeaveFrustrum && lfTimeBeforeLeavingFrustrum < 1.0f)
             {
                 SetCantSwitchToMeNow(lrCamera, ValidityAccount::E_NOCUTTO_SUBJECT_ABOUT_TO_LEAVE_FRAME);

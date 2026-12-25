@@ -562,7 +562,7 @@ void TrafficLaneTruck::MoveAlongTrafficLane(BrnTraffic::Directions lePreferredDi
 //   MoveAlongTrafficLane(E_DIR_LEFT, lWorldMap, lfDistToMove + lfBlendDistance,  &lLanePositionB, &lTransformB);
 //   lNewTransform = SLerp(mTransform,                                             (:126)
 //                         Utils::CreateLookAt(lTransformA.GetW(), lTransformB.GetW()),
-//                         mfTransformBlendAmount, &lUnusedAngle);                (:125)
+//                         mfTransformBlendAmount, lUnusedAngle);                (:125)
 //   if (!rw::math::fpu::IsZero(lfTimestep))
 //   {
 //       lFramesPerSec   = 1.0f / lfTimestep;                        (:130)
@@ -616,10 +616,10 @@ void TrafficLaneTruck::Update(const BrnDirector::WorldMap& lWorldMap, f32 lfTime
         MoveAlongTrafficLane(BrnTraffic::E_DIR_LEFT, lWorldMap, lfDistToMove + lfBlendDistance, &lLanePositionB,
                              &lTransformB);
 
-        rw::math::vpu::Vector3 lUnusedAngle;
+        VecFloat lUnusedAngle;
         const rw::math::vpu::Matrix44Affine lNewTransform =
             rw::math::vpu::SLerp(mTransform, Utils::CreateLookAt(lTransformA.wAxis, lTransformB.wAxis),
-                                 mfTransformBlendAmount, &lUnusedAngle);
+                                 mfTransformBlendAmount, lUnusedAngle);
 
         if (!rw::math::fpu::IsZero(lfTimestep))
         {

@@ -26,35 +26,12 @@ namespace math
 {
 namespace vpu
 {
-    // matrix33_operation_platform_inline.h:173 (DWARF): Rodrigues' rotation about a unit axis.
-    __forceinline Matrix33 Matrix33FromAxisRotationAngle(Vector3::InParam axis, VecFloat::InParam angle)   // always_inline in the SDK (LegacySrc matrix33_operation_platform_inline.h: `inline __attribute__ ((always_inline))`)
+    // matrix33_operation_platform_inline.h:173 (DWARF): the rotation about a unit axis.
+    __forceinline Matrix33 Matrix33FromAxisRotationAngle(Vector3::InParam axis, VecFloat::InParam angle)
     {
-        VecFloat s, c;
-
-        SinCos(angle, s, c);
-        VecFloat t = GetVecFloat_One() - c;
-        VecFloat tx = t * axis.X();
-        VecFloat ty = t * axis.Y();
-        VecFloat tz = t * axis.Z();
-        VecFloat sx = s * axis.X();
-        VecFloat sy = s * axis.Y();
-        VecFloat sz = s * axis.Z();
-
-        return Matrix33(
-
-            tx * axis.X() + c,
-            tx * axis.Y() + sz,
-            tx * axis.Z() - sy,
-
-            ty * axis.X() - sz,
-            ty * axis.Y() + c,
-            ty * axis.Z() + sx,
-
-            tz * axis.X() + sy,
-            tz * axis.Y() - sx,
-            tz * axis.Z() + c
-
-            );
+        // The Xenon form: XDK XMMatrixRotationAxis (ARTIST 0x82203610), whose first three rows are the result
+        // (DirectionPreservingSLerp 0x82205950, 0x822059D8).
+        return reinterpret_cast<const Matrix33&>(static_cast<const XMMATRIX&>(XMMatrixRotationAxis(axis.mV, static_cast<float>(angle))));
     }
 
     // matrix33_operation_platform_inline.h:203 (DWARF)
@@ -143,7 +120,7 @@ namespace vpu
         VecFloat twoSinTheta = Magnitude(twoSinThetaAxis);
         if (twoSinTheta > GetVecFloat_Zero())
         {
-            const VecFloat lrRecipLength = GetVecFloat_One() / twoSinTheta;
+            const VecFloat lrRecipLength = Reciprocal(twoSinTheta);
             unitAxis = twoSinThetaAxis * lrRecipLength;
         }
         else

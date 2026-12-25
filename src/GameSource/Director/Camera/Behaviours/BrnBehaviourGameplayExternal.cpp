@@ -201,8 +201,8 @@ void BehaviourGameplayExternal::Construct()
     mCollisionPolicy.SetSmoothRadiusChanges(true);
 
     mLastCarPos.SetZero();
-    mLastPlayerTransform.SetIdentity();
     mLastDisplacement.SetZero();
+    mLastPlayerTransform.SetIdentity();
     mfCenteringFactor       = 0.0f;
     mbLastCarPosInitialised = false;
 
@@ -621,9 +621,8 @@ void BehaviourGameplayExternal::InterpolateLastPlayerTransform(const Matrix44Aff
                         << " lvfAngleToRotateClamped: " << static_cast<f32>(lvfAngleToRotateClamped) << "\n",
         CGS_ARTIST_FILE, 666);
 
-    Vector3 lvUnusedAngleOut;   // ARTIST reuses lvfAngleToRotateClamped's slot for SLerp's angle (0x82224EC0)
     mLastPlayerTransform = rw::math::vpu::SLerp(mLastPlayerTransform, lPlayerTransform,
-        rw::math::vpu::Clamp(lvfSpeedMod, rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One()), &lvUnusedAngleOut);
+        rw::math::vpu::Clamp(lvfSpeedMod, rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One()), lvfOutAngle);
     CGS_ASSERT_AT(rw::math::vpu::IsValid(mLastPlayerTransform), "IsValid( mLastPlayerTransform )", CGS_ARTIST_FILE, 673);
 }
 
@@ -1508,7 +1507,7 @@ bool BehaviourGameplayExternal::Update(Camera& lCamera, const BehaviourSharedInf
         lPlayerVelocityTransform.Pos() = lrSharedInfo.mPlayerInfo.mRaceCarState.mTransform.Pos();
 
         // In reverse the car's frame is turned round.
-        Vector3        lvfOutAngle;
+        VecFloat       lvfOutAngle;
         Matrix44Affine lPlayerCarTransformReverse = lrSharedInfo.mPlayerInfo.mRaceCarState.mTransform;
         if (lrSharedInfo.mPlayerInfo.mRaceCarState.mi8Gear == 0)
         {
@@ -1517,9 +1516,9 @@ bool BehaviourGameplayExternal::Update(Camera& lCamera, const BehaviourSharedInf
         }
 
         Matrix44Affine lPlayerTransform = rw::math::vpu::SLerp(lPlayerCarTransformReverse, lPlayerVelocityTransform,
-            rw::math::vpu::Clamp((lvfPlayerSpeed - rw::math::vpu::GetVecFloat_One()) * kvfVelocityTransformSlerpSpeed, rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One()), &lvfOutAngle);
+            rw::math::vpu::Clamp((lvfPlayerSpeed - rw::math::vpu::GetVecFloat_One()) * kvfVelocityTransformSlerpSpeed, rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One()), lvfOutAngle);
         lPlayerTransform = rw::math::vpu::OrthoNormalize3x3(lPlayerTransform);
-        lPlayerTransform = rw::math::vpu::SLerp(lPlayerTransform, lrSharedInfo.mPlayerInfo.mRaceCarState.mTransform, mfDriftScale, &lvfOutAngle);
+        lPlayerTransform = rw::math::vpu::SLerp(lPlayerTransform, lrSharedInfo.mPlayerInfo.mRaceCarState.mTransform, mfDriftScale, lvfOutAngle);
         lPlayerTransform.Pos() -= lrSharedInfo.mPlayerInfo.mRaceCarState.mLinearVelocity * mfTimeDelta;
 
         if (mbSnapToCar)

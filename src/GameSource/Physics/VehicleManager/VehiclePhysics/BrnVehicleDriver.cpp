@@ -398,10 +398,10 @@ namespace Vehicle
 
             Matrix44Affine lIdentity;
             lIdentity.SetIdentity();
-            Vector3 lUnusedAngle;
+            VecFloat lvfDummyAngleOut;
             mSlerpTransform = vpu::SLerp(lIdentity, mSlerpTransform,
                                          1.0f / static_cast<f32>(ki8NumNetworkSlerpSteps),
-                                         &lUnusedAngle);                                            // 0x825FF6C4
+                                         lvfDummyAngleOut);                                            // 0x825FF6C4
             mSlerpTransform = vpu::OrthoNormalize3x3(mSlerpTransform);                              // 0x825FF6F4
             CGS_ASSERT_AT(vpu::IsValid(mSlerpTransform), "RwMathVPU::IsValid( mSlerpTransform )", CGS_ARTIST_BRNVEHICLEDRIVER_FILE, 325);     // :325
         }

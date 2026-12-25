@@ -122,68 +122,48 @@ void Looker::Parameters::Construct()
 // offset flag (lParams.mbInitialiseToLookingAtTarget at +0x5D, asm 0x822226C8) AND the
 // looker's first-frame latch (mbFirstFrame at +0x1C, asm 0x822226D8).
 // ---------------------------------------------------------------------------------------
-void Looker::Track(VecFloat lvTimeStep,
+void Looker::Track(const VecFloat lTimeStep,
                    Random lRandom,
-                   const Parameters& lrParams,
-                   Camera& lrCamera,
-                   Matrix44Affine lTarget,
-                   Vector3 lTargetVel)
+                   const Parameters& lParams,
+                   Camera& lCamera,
+                   const Matrix44Affine& lTarget,
+                   const Vector3 lTargetVel)
 {
-    (void)lvTimeStep;
-    (void)lRandom;
-    (void)lTargetVel;
+    Matrix44Affine lLookAt;
+    VecFloat       lAngle;
 
-    // The eye position is the camera position; the look point is the target's position. The
-    // look offset (initial X/Y look-offset range) seeds CreateLookAt's randomised offset.
-    const Matrix44Affine& lrCameraTransform = lrCamera.GetTransform();
-    const Vector3 lEye    = lrCameraTransform.Pos();
-    const Vector3 lTargetPos = lTarget.Pos();
-
-    Matrix44Affine lLookAt = CreateLookAt(lEye, lTargetPos);
-
-    // Adjust the look-at by the configured screen offset (target subject X/Y screen offset).
-    const Vector2 lScreenOffset =
-        Vector2(lrParams.mfTargetSubjectXScreenOffset, lrParams.mfTargetSubjectYScreenOffset);
-    // asm 0x822226FC/0x8222270C: both the FOV and aspect args come from the camera's own
-    // fields (camera+0x58 / camera+0x5C), not a hardcoded 1.0f aspect.
-    const VecFloat lvFOV    = VecFloat(lrCamera.GetFOV());
-    const VecFloat lvAspect = VecFloat(lrCamera.mfAspectRatio);
-    Matrix44Affine lAdjustedLookAt = CreateAdjustedLookAt(lLookAt, lvFOV, lvAspect, lScreenOffset);
-
-    if (lrParams.mbInitialiseToLookingAtTarget && mbFirstFrame)
+    if (!(lParams.mbInitialiseToLookingAtTarget && mbFirstFrame))
     {
-        // Fixed-offset path: rotate the adjusted look-at by the explicit ZXY Euler offsets
-        // (the initial X/Y look-offset ranges, converted degrees->radians) and install it.
-        const Vector3 lEulerAngles =
-            Vector3(lrParams.mfInitialXLookOffsetRange * rw::math::fpu::DEGREES_TO_RADIANS,
-                    lrParams.mfInitialYLookOffsetRange * rw::math::fpu::DEGREES_TO_RADIANS, 0.0f);
-        RotateMatrix44AffineByEulerAnglesZXY(lAdjustedLookAt, lEulerAngles);
-        lrCamera.SetTransform(lAdjustedLookAt);
+        const f32 lfCosAngleTolerance = rw::math::fpu::Cos(lParams.mfTrackingTolerance * lCamera.GetFOV() * KF_HALF_DEG_TO_RADS);
+
+        lLookAt = CreateAdjustedLookAt(CreateLookAt(lCamera.GetTransform().Pos(), lTarget.Pos()),
+                                       lCamera.GetFOV(), lCamera.GetAspectRatio(),
+                                       Vector2(lParams.mfTargetSubjectXScreenOffset, lParams.mfTargetSubjectYScreenOffset));
+
+        if (rw::math::vpu::Dot(lCamera.GetTransform().zAxis, lLookAt.zAxis) < lfCosAngleTolerance)
+        {
+            mfSlerpFactor += (lParams.mfTrackingSpeed - mfSlerpFactor) * lParams.mfTrackingAcceleration;
+        }
+        else
+        {
+            mfSlerpFactor += (-mfSlerpFactor) * lParams.mfTrackingAcceleration;
+        }
+
+        lCamera.SetTransform(rw::math::vpu::SLerp(lCamera.GetTransform(), lLookAt, VecFloat(mfSlerpFactor), lAngle));
     }
     else
     {
-        // Follow path: adapt mfSlerpFactor's first-order approach rate depending on whether the
-        // camera's current forward is still within the tolerance cone of the adjusted look-at's
-        // forward (asm 0x82222990..0x822229E4: dot(camera.At(), lAdjustedLookAt.At()) compared
-        // against cos(mfTrackingTolerance * cameraFOV * halfDegToRad)), THEN SLerp toward the
-        // look-at by the (now updated) mfSlerpFactor.
-        const f32 lfCosAngleTolerance =
-            rw::math::fpu::Cos(lrParams.mfTrackingTolerance * lrCamera.GetFOV() * KF_HALF_DEG_TO_RADS);
-        const f32 lfForwardDot = rw::math::vpu::Dot(lrCameraTransform.At(), lAdjustedLookAt.At());
+        // The camera starts on the target, turned off it by a random angle inside the authored range.
+        lCamera.SetTransform(CreateAdjustedLookAt(CreateLookAt(lCamera.GetTransform().Pos(), lTarget.Pos()),
+                                                  lCamera.GetFOV(), lCamera.GetAspectRatio(),
+                                                  Vector2(lParams.mfTargetSubjectXScreenOffset, lParams.mfTargetSubjectYScreenOffset)));
 
-        // asm 0x822229E8..0x82222A10: outside the tolerance cone, approach mfTrackingSpeed;
-        // inside it, decay mfSlerpFactor toward 0. Both via mfTrackingAcceleration.
-        if (lfCosAngleTolerance > lfForwardDot)
-            mfSlerpFactor += (lrParams.mfTrackingSpeed - mfSlerpFactor) * lrParams.mfTrackingAcceleration;
-        else
-            mfSlerpFactor += (-mfSlerpFactor) * lrParams.mfTrackingAcceleration;
-
-        // SLerp's fourth argument is the OUT parameter (the rotation remaining after the
-        // blend); the console hands it a stack slot it never reads back.
-        Vector3 lUnusedAngle;
-        Matrix44Affine lBlended =
-            rw::math::vpu::SLerp(lrCameraTransform, lAdjustedLookAt, mfSlerpFactor, &lUnusedAngle);
-        lrCamera.SetTransform(lBlended);
+        const Vector3 lRotationAngles = lRandom.RandomVector(
+            Vector3(lParams.mfInitialXLookOffsetRange * -rw::math::fpu::DEGREES_TO_RADIANS,
+                    lParams.mfInitialYLookOffsetRange * -rw::math::fpu::DEGREES_TO_RADIANS, 0.0f),
+            Vector3(lParams.mfInitialXLookOffsetRange * rw::math::fpu::DEGREES_TO_RADIANS,
+                    lParams.mfInitialYLookOffsetRange * rw::math::fpu::DEGREES_TO_RADIANS, 0.0f));
+        RotateMatrix44AffineByEulerAnglesZXY(lCamera.mTransform, lRotationAngles);
     }
 }
 
@@ -195,86 +175,51 @@ void Looker::Track(VecFloat lvTimeStep,
 // stored target FOV toward it through an assessment + overshoot + velocity band, optionally
 // ramping the depth-of-field blurriness, and finally write the FOV back to the camera.
 // ---------------------------------------------------------------------------------------
-void Looker::Zoom(VecFloat lvTimeStep,
+void Looker::Zoom(const VecFloat lvTimeStep,
                   Random lRandom,
                   const Parameters& lrParams,
                   Camera& lrCamera,
-                  Matrix44Affine lTarget,
-                  Vector3 lTargetVel,
-                  AABBox lAABB)
+                  const Matrix44Affine& lTarget,
+                  const Vector3 lTargetVel,
+                  const AABBox lAABB)
 {
-    (void)lRandom;
+    const Matrix44Affine& lCameraInOut = lrCamera.GetTransform();
+    f32                   lfFOV        = lrCamera.GetFOV();
 
-    const f32 lfTimeStep = lvTimeStep;
+    Vector3 lToTarget           = lTarget.Pos() - lCameraInOut.Pos();
+    Vector3 lToTargetNormalized = rw::math::vpu::NormalizeFast(lToTarget);
+    f32     lDistanceToTarget   = rw::math::vpu::Dot(lToTarget, lToTargetNormalized);
 
-    // Distance from the camera to the target (used by the perceived-distance zoom type and
-    // the screen-fit helpers). NormalizeFast was applied to the to-target direction in the asm.
-    const Vector3 lToTarget = rw::math::vpu::Subtract(lTarget.Pos(), lrCamera.GetTransform().Pos());
-    const f32 lfDistanceToTarget = rw::math::vpu::Magnitude(lToTarget);
-
-    // ---- the ideal FOV (degrees) for the configured zoom type --------------------------
     f32 lfIdealFOV;
     switch (lrParams.meZoomType)
     {
-    case Parameters::E_ZOOM_SCREEN_AREA:
-    {
-        // asm 0x82222C18..C50: GetSizeOnScreen's (lvFOV, lvAspect) args are the camera's own
-        // FOV/aspect (camera+0x58 / camera+0x5C), NOT any Parameters field.
-        const Vector2 lSizeOnScreen =
-            GetSizeOnScreen(lrCamera.GetTransform(),
-                            lrCamera.GetFOV(),
-                            lrCamera.mfAspectRatio,
-                            lTarget, lAABB);
-        // asm 0x82222C60..C78: lvDistance is the camera's FOV re-read (camera+0x58), NOT
-        // lfDistanceToTarget (that value is only consumed by the perceived-distance case).
-        const Vector2 lTargetArea =
-            Vector2(lrParams.mfTargetSubjectSize, 0.0f);
-        const VecFloat lvFOV =
-            GetFOVDegsToFitObjectToScreenArea(lrCamera.GetFOV(),
-                                              lSizeOnScreen,
-                                              lTargetArea.mV.x);
-        lfIdealFOV = lvFOV;
+    default:
+        CGS_FAIL_AT("Unhandled case", CGS_ARTIST_FILE, 210);
+    case Parameters::E_ZOOM_PERCEIVED_DISTANCE:
+        lfIdealFOV = GetFOVDegsFromZoom(lDistanceToTarget / lrParams.mfDesiredPerceivedDistance);
         break;
-    }
+
     case Parameters::E_ZOOM_SCREEN_REGION:
     {
-        // asm 0x82222B90..BC8: same (lvFOV, lvAspect) pairing as the SCREEN_AREA case above
-        // (camera+0x58 / camera+0x5C); not swapped, not a Parameters field.
-        const Vector2 lSizeOnScreen =
-            GetSizeOnScreen(lrCamera.GetTransform(),
-                            lrCamera.GetFOV(),
-                            lrCamera.mfAspectRatio,
-                            lTarget, lAABB);
-        // asm 0x82222BCC..C04: lvDistance is again the camera's FOV re-read (camera+0x58).
-        const Vector2 lTargetSize =
-            Vector2(lrParams.mfTargetSubjectXSize, lrParams.mfTargetSubjectYSize);
-        const VecFloat lvFOV =
-            GetFOVDegsToFitObjectToScreenSize(lrCamera.GetFOV(),
-                                              lSizeOnScreen, lTargetSize);
-        lfIdealFOV = lvFOV;
+        Vector2 lSizeOnScreen = GetSizeOnScreen(lCameraInOut, lfFOV, lrCamera.GetAspectRatio(), lTarget, lAABB);
+        lfIdealFOV = GetFOVDegsToFitObjectToScreenSize(lrCamera.GetFOV(), lSizeOnScreen,
+                                                       Vector2(lrParams.mfTargetSubjectXSize, lrParams.mfTargetSubjectYSize));
         break;
     }
-    case Parameters::E_ZOOM_PERCEIVED_DISTANCE:
-    default:
+
+    case Parameters::E_ZOOM_SCREEN_AREA:
     {
-        // The asm asserts ONLY for an out-of-range zoom type (meZoomType >= 3, the
-        // `cmplwi r11,3 / blt` at 0x82222B0C); type 0 (perceived distance) is silently
-        // valid and falls into the same path the >=3 case fails through to.
-        CGS_ASSERT_AT(lrParams.meZoomType < 3, "Unhandled case", CGS_ARTIST_FILE, 210);
-        // Perceived-distance: the ideal FOV is derived from the ratio of the actual distance
-        // to the desired perceived distance (LABEL_5 in the asm).
-        lfIdealFOV = GetFOVDegsFromZoom(lfDistanceToTarget / lrParams.mfDesiredPerceivedDistance);
+        Vector2 lSizeOnScreen = GetSizeOnScreen(lCameraInOut, lfFOV, lrCamera.GetAspectRatio(), lTarget, lAABB);
+        lfIdealFOV = GetFOVDegsToFitObjectToScreenArea(lrCamera.GetFOV(), lSizeOnScreen, lrParams.mfTargetSubjectSize);
         break;
     }
     }
 
-    // Clamp the ideal into the sensible band [10, 90] degrees (the Zoom LABEL_6 fsel pair).
     lfIdealFOV = rw::math::fpu::Clamp(lfIdealFOV, KF_MIN_SENSIBLE_FOV_DEGS, KF_MAX_SENSIBLE_FOV_DEGS);
 
     // The running FOV is the CAMERA's CURRENT FOV, read at entry (asm 0x82222AB4
     // `lfs f31,0x58(r29)` -> mfFOV) and written back at the end (0x82222FA4 `stfs f31,0x58`).
     // mfTargetFOV (+0x04) is a SEPARATE stored band target the camera FOV chases.
-    f32 lfFOV = lrCamera.GetFOV();
 
     // Seed the FOV band on the first frame (mbFirstFrame). Either snap to the ideal (when the
     // parameters request initialise-to-zoomed-to-target / +0x5E in the asm), or seed the
@@ -310,10 +255,10 @@ void Looker::Zoom(VecFloat lvTimeStep,
 
     // The per-frame FOV ideal-velocity smoothing requires a non-zero timestep (asm 0x82222D38,
     // BrnLooker.cpp:273).
-    CGS_ASSERT_AT(!rw::math::fpu::IsZero(lfTimeStep), "!rw::math::fpu::IsZero(lTimeStep.GetFloat())", CGS_ARTIST_FILE, 273);
+    CGS_ASSERT_AT(!rw::math::fpu::IsZero(lvTimeStep.GetFloat()), "!rw::math::fpu::IsZero(lTimeStep.GetFloat())", CGS_ARTIST_FILE, 273);
 
     // Smooth the ideal-FOV velocity (the d(idealFOV)/dt lerped by mfIdealFOVVelocityLerpAmount).
-    const f32  lfIdealVelocity      = (lfIdealFOV - mfLastIdealFOV) / lfTimeStep;
+    const f32  lfIdealVelocity      = (lfIdealFOV - mfLastIdealFOV) / lvTimeStep.GetFloat();
     mfLastIdealFOV                  = lfIdealFOV;
     mfSmoothedIdealFOVVelocity      = ((lfIdealVelocity - mfSmoothedIdealFOVVelocity)
                                        * lrParams.mfIdealFOVVelocityLerpAmount)
@@ -339,7 +284,7 @@ void Looker::Zoom(VecFloat lvTimeStep,
     // The assessment window countdown / re-arm.
     if (mbAssessingFOV)
     {
-        mfAssessmentTime -= lfTimeStep;
+        mfAssessmentTime -= lvTimeStep.GetFloat();
         if (mfAssessmentTime < 0.0f)
             mbAssessingFOV = false;
     }
@@ -399,9 +344,9 @@ void Looker::Zoom(VecFloat lvTimeStep,
             // two differ when the velocity step is NaN (Max keeps the finite t - F).
             f32 lfStep;
             if (!(lfFOV > mfTargetFOV))
-                lfStep = rw::math::fpu::Min(mfMaxFOVVelocity * lfTimeStep, mfTargetFOV - lfFOV);
+                lfStep = rw::math::fpu::Min(mfMaxFOVVelocity * lvTimeStep.GetFloat(), mfTargetFOV - lfFOV);
             else
-                lfStep = rw::math::fpu::Max(-(mfMaxFOVVelocity * lfTimeStep), mfTargetFOV - lfFOV);
+                lfStep = rw::math::fpu::Max(-(mfMaxFOVVelocity * lvTimeStep.GetFloat()), mfTargetFOV - lfFOV);
             lfFOV += lfStep;
 
             lfDofRate  = KF_DOF_BLUR_RATE;
@@ -431,7 +376,6 @@ void Looker::Zoom(VecFloat lvTimeStep,
     CGS_ASSERT_AT(lfFOV > 0.0f, "lfFOV > 0.0f", "..\\..\\..\\GameSource\\Director/Camera/Camera.h", 424);
     lrCamera.SetFOV(lfFOV);
 
-    (void)lTargetVel;
 }
 
 // ---------------------------------------------------------------------------------------

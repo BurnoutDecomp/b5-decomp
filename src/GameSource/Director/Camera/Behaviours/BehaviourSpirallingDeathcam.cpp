@@ -75,29 +75,30 @@ void BehaviourSpirallingDeathcam::Construct()
     Behaviour::Construct();
 
     mCollisionPolicy.Construct(false);                  // bl ..., r4 == 0
-    mCollisionPolicy.SetAutoElevate(false);             // policy +0x248
-    mCollisionPolicy.SetSmoothRadiusChanges(true);      // policy +0x249
-    mCollisionPolicy.SetTestAgainstWorldOnly(true);     // policy +0x24C
     mCollisionPolicy.SetUseFrustrumResolver(true);      // policy +0x24D
+    mCollisionPolicy.SetAutoElevate(false);             // policy +0x248
+    mCollisionPolicy.SetTestAgainstWorldOnly(true);     // policy +0x24C
+    mCollisionPolicy.SetSmoothRadiusChanges(true);      // policy +0x249
 
-    // The native constructor clears X and Z while preserving Y and W.
-    const __vector4 lvZero = __vspltisw(0);
-    mVectorData.mVector1.mV = __vrlimi(mVectorData.mVector1.mV, lvZero, 10, 0);
-    mVectorData.mVector2.mV = __vrlimi(mVectorData.mVector2.mV, lvZero, 10, 0);
+    mAttachment.Construct();
+    mAttachment.SetToPlayer();
+
+    mVectorData.Height()           = 0.0f;
+    mVectorData.YRotationDegs()    = 0.0f;
+    mVectorData.Radius()           = 0.0f;
+    mVectorData.LookOffsetAmount() = 0.0f;
     // mAttachmentPos (+0x290) is not written by Construct; the first Update seeds it from the car.
 
     mLooker.Construct();                                // +0x2A0: 0.0 / 0.2 / 1,1,1,0
     mShake.Construct();                                 // +0x2C0..+0x2CC: 0.0 x4
-
-    mpParameters = 0;                                   // stw 0, +0x2D0
-    mAttachment.Set(BrnDirector::VehicleRef::E_PLAYER_CAR,
-                    E_ACTIVE_RACE_CAR_INDEX_INVALID, 0u);   // {E_PLAYER_CAR, -1, 0, set}
 
     mfBlurAmount       = 0.0f;                          // stfs +0x2E4
     mfShakeAmount      = 0.0f;                          // stfs +0x2E8
     mfLookOffsetFactor = 0.0f;                          // stfs +0x2EC
     mfRunningTime      = 0.0f;                          // stfs +0x2F0
     mbStarted          = false;                         // stb 0, +0x2F4
+
+    mpParameters = 0;                                   // stw 0, +0x2D0
 }
 
 // ----------------------------------------------------------------------------

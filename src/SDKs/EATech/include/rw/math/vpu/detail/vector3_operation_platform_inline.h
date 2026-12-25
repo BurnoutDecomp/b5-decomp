@@ -5,7 +5,7 @@
 // the SDK's own (LegacySrc rwmath 1.02.00 vpu/detail/vector3_operation_platform_inline.h:12): the cosine of the angle
 // between the inputs is compared with the cosine of VECTOR_MIN_SLERP_ANGLE, a nearer pair is a NLerp, and otherwise the two
 // inputs are weighted by sin((1 - t) theta) / sin(theta) and sin(t theta) / sin(theta). It names VECTOR_MIN_SLERP_ANGLE,
-// one of the 13 rwmath constants ARTIST's units hold (the run at 0x820DE388); nothing in the tree calls it yet.
+// one of the 13 rwmath constants ARTIST's units hold (the run at 0x820DE388).
 // Included at the end of rw/math/vpu/types.h, once every vector type, Cos / ACos / Sin and GetVecFloat_One() exist.
 
 #include "SDKs/EATech/include/rw/math/vpu/vector3.h"
@@ -19,7 +19,8 @@ namespace math
 {
 namespace vpu
 {
-    inline Vector3 SLerp(Vector3::InParam v0, Vector3::InParam v1, VecFloat::InParam t)
+    // ARTIST expands each of the seven calls in SafeSLerp (0x82217270) and holds no copy of this function.
+    __forceinline Vector3 SLerp(Vector3::InParam v0, Vector3::InParam v1, VecFloat::InParam t)
     {
         VecFloat dp = Dot(v0, v1);
 

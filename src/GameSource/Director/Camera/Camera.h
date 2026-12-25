@@ -213,6 +213,7 @@ namespace BrnDirector
             // (Camera.h:424 in the X360 source). FLAG: these are Camera's own offset-authoritative
             // API; declared additively for the BrnLooker consumer.
             f32  GetFOV() const { return mfFOV; }
+            f32  GetAspectRatio() const { return mfAspectRatio; }   // DWARF Camera.h, header-inline
             // Header-inline: ARTIST's SetFOV assert names Camera.h (not Camera.cpp) at line 424
             // (assert_kind: plain, line 424, file Camera.h), the standalone copy 0x821F26B8 plus
             // inlined copies (ICE::ICECameraMover::UpdateLens 0x8252E548 inlines it through
@@ -228,7 +229,20 @@ namespace BrnDirector
             // the per-camera custom override when one is set, else the small/default constant
             // selected by the camera-state flag. Body: Camera.cpp. (CameraInterpolationController
             // ::Update reads it.)
-            f32  GetNearClipDistance() const;
+            // ARTIST 0x82205B68. A header inline: CameraInterpolationController::Update keeps the first
+            // distance in f30 across the second call (0x82251720), which this body does not touch.
+            f32  GetNearClipDistance() const
+            {
+                if (mbHasCustomNearClipDistance)
+                {
+                    return mfCustomNearClipDistance;
+                }
+                if (mState.IsFlagSet(CameraState::E_FLAG_SMALL_NEAR_CLIP))
+                {
+                    return KF_SMALL_NEAR_CLIP_DISTANCE;
+                }
+                return KF_DEFAULT_NEAR_CLIP_DISTANCE;
+            }
 
             const rw::math::vpu::Matrix44Affine& GetTransform() const { return mTransform; }
 

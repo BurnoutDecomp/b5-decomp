@@ -596,58 +596,6 @@ private:
 };
 
 // ----------------------------------------------------------------------------
-// CollisionPolicyAttachedToVehicle::Construct @0x82224890 -- every store the console makes, grouped by
-// member (the console interleaves them; each is a plain store to a distinct address). COMPLETED
-// 2026-09-28 (owner's list, L1 piece 7a): with the DWARF members in place the resolver, the two line
-// tests and the pitch mover are seeded too -- until then the minimum elevation (+0x238) and the line
-// tests' states were whatever the memory held.
-// ⚠️ Construct does NOT write +0x00 -- the vptr is installed by the C++ constructor, not here.
-// ⚠️ Construct does NOT write mfTrafficCollisionResolution (+0x244), mbResetVehicleCollision
-// (+0x24E) or mPitchMover.mfCenteringRate (+0x230) -- faithful: the console leaves the first two to the
-// behaviour's Prepare (ResetTrafficCollision()), and the centering rate is never read (UpdateMinElevation's
-// parameters have mbUseCentering false).
-// ----------------------------------------------------------------------------
-inline void CollisionPolicyAttachedToVehicle::Construct(bool lbDoVehicleCollision)
-{
-    // 0x822248D0  stb 0, 4(this)  -- the CollisionPolicy base's own failure flag.
-    ClearFailed();
-
-    // 0x822248D4..0x822248E4 -- an inlined VehicleRef::Construct() followed by the
-    // E_PLAYER_CAR arm of VehicleRef::Set: byte-for-byte the same four stores, same order.
-    mAttachedTo.Construct();
-    mAttachedTo.Set(BrnDirector::VehicleRef::E_PLAYER_CAR,
-                    static_cast<EActiveRaceCarIndex>(0), 0u);
-
-    // 0x822248E8  stw 0, 0x170(this)                        -- the car-to-camera box emptied.
-    mCarToCamera.Construct();
-
-    // 0x822248EC  stfs flt_820037C8 (-1.0f), 0x210(this)   -- GroundConstraint::Construct, inlined:
-    // 0x822248F0  stw 0, 0x1C0(this)                          its height, then its box emptied.
-    mGroundConstraint.Construct();
-
-    // 0x822248F4..0x82224908 (r10 = this + 0x10)            -- FrustrumCollisionResolver::Construct, inlined.
-    mFrustrumCollisionResolver.Construct();
-
-    // 0x8222490C..0x82224928 -- the bool block, in the console's (scrambled) store order.
-    mbFailOnContact       = 0;                    // 0x8222490C stb 0, 0x24A
-    mbTestAgainstWorldOnly= 0;                    // 0x82224910 stb 0, 0x24C
-    mbUseGroundConstraint = 0;                    // 0x82224914 stb 0, 0x24B
-    mbUseFrustrumResolver = 0;                    // 0x82224918 stb 0, 0x24D
-    mbSmoothRadiusChanges = 0;                    // 0x8222491C stb 0, 0x249
-    mbDoVehicleCollision  = lbDoVehicleCollision;   // 0x82224924 stb r4, 0x24F  <- THE ARGUMENT
-    mbAutoElevate         = 1;                    // 0x82224928 stb 1, 0x248
-
-    // The minimum elevation starts at -89 degrees (flt_82008610), i.e. no floor. DWARF h:74, inlined.
-    mPitchMover.Construct(-89.0f);                // 0x8222492C / 0x82224930 stfs 0x238, 0x234
-
-    // 0x82224934 / 0x8222493C -- the two tail floats Construct seeds.
-    // +0x23C is loaded from the .data global 0x82CDA560, not from an immediate: Camera::KF_DEFAULT_NEAR_CLIP_DISTANCE,
-    // the cell Camera::GetNearClipDistance returns (0x82205BB0) and the director's "Clipping" debug page tunes.
-    mfMaxRadius          = rw::math::fpu::MAX_FLOAT;   // 0x82224934 stfs flt_8200173C, 0x240
-    mfDesiredNearClip    = Camera::KF_DEFAULT_NEAR_CLIP_DISTANCE;   // 0x8222493C stfs flt_82CDA560, 0x23C
-}
-
-// ----------------------------------------------------------------------------
 // CollisionPolicyAttachedToVehicle::SetVehicleRef -- BODIED 2026-08-01. A whole-record
 // assignment: the console copies all four aligned words (@0x82247598..0x822475A4), not a
 // partial write, so this is memberwise VehicleRef assignment.
@@ -760,7 +708,7 @@ public:
 
     // DWARF :545 -- inlined (BehaviourIceAnim::Update 0x82247204..0x82247258 re-targets the policy
     // at the player every frame: mbTargetSet, the transform, the bounds, the entity id).
-    void SetTarget(Matrix44Affine lTargetTransform, AABBox lTargetAABB,
+    void SetTarget(const Matrix44Affine& lTargetTransform, AABBox lTargetAABB,
                    CgsSceneManager::EntityId lTargetEntityId);
 
     // DWARF :404. The owners' "can't cut to me" gate (BehaviourFixedCam / BehaviourGyroCam /

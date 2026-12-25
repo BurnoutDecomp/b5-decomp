@@ -490,129 +490,85 @@ namespace vpu
 
     // -- orthonormalisation -------------------------------------------------------------
 
-    // OrthoNormalize3x3(m): rebuild the three rotation rows (xAxis/yAxis/zAxis) as a genuinely
-    // ORTHONORMAL right-handed basis, leaving the translation row untouched.
-    //
-    // ⭐⭐⭐ CORRECTED 2026-09-07 (issue #15). Until this commit the body here was three
-    // independent Normalize() calls, with a comment claiming that was enough "because the caller
-    // feeds three mutually-orthogonal axes". ONE OF THE CALLERS DOES NOT:
-    // ExternalPhysicsBody::IntegrateTransform @0x825A7930 -- the only place a car's pose advances
-    // -- feeds it the result of the first-order spin step `row += (omega*dt) x row`, whose rows
-    // are NOT mutually orthogonal. For rows a,b that step leaves a.b == (omega x a).(omega x b)
-    // dt^2 exactly, i.e. a SHEAR proportional to the product of two DIFFERENT angular-velocity
-    // components. Normalisation cannot remove a shear, so with the rebuild missing the vehicle
-    // basis sheared without bound and was only ever repaired by a path that overwrote the
-    // transform outright (a crash reset, PlaceCarOnTrack, flydebug). Measured on the jump ladder
-    // before the fix: |cos| between rows reached 0.106 (6.1 deg) with the car in the air, against
-    // < 2e-4 on the ground, and the console has no such term at all.
-    //
-    // THE CONSOLE'S ALGORITHM, read off X360 0x82203B28 instruction by instruction (868 bytes;
-    // the raw words were re-decoded with tools/re/vmx128.py rather than trusted from IDA's text,
-    // and the vperm control word at 0x82CDA350 -- 00 01 02 03 | 14 15 16 17 | 00 01 02 03 |
-    // 00 01 02 03 -- was read out of the image with tools/re/x360rd.py):
-    //
-    //   1. NORMALISE ALL THREE ROWS into three stack slots (0x82203B2C..0x82203C44). Each is
-    //      vmsum3fp128 for the magnitude-squared, vrsqrtefp refined by two Newton-Raphson steps,
-    //      then a 4-lane vmulfp128; a zero-length row is selected to ZERO by vcmpeqfp/vsel
-    //      (0x82203C64/0x82203C88/0x82203CB0). Normalize() below already reproduces exactly that,
-    //      exact-1/sqrt in place of the estimate+refinement, zero guard included.
-    //   2. CHOOSE A PIVOT ROW -- the one row that is kept, and from which the other two are
-    //      rebuilt (0x82203CBC..0x82203DB8). First on LENGTH: a row of length <= 0 is never the
-    //      pivot (len0 dead -> pivot row1; len1 dead -> pivot row2; len2 dead -> pivot row0). If
-    //      all three have length, on the pairwise |cos| of the normalised rows
-    //          a = |n1.n2|,  b = |n2.n0|,  c = |n0.n1|          (0x82203D0C..0x82203D34, the
-    //                                                            vandc against the 0x80000000
-    //                                                            splat is the absolute value)
-    //      the pivot is the FIRST row of the most orthogonal pair: a smallest -> row1,
-    //      b smallest -> row2, c smallest -> row0. The console's own branch order is reproduced
-    //      literally below so the ties fall the same way it does.
-    //   3. REBUILD THE OTHER TWO BY CROSS PRODUCT (0x82203DBC..0x82203E68), with the pivot i:
-    //          row[i+2] = normalize( cross( row[i],   row[i+1] ) )
-    //          row[i+1] = normalize( cross( row[i+2], row[i]   ) )
-    //      Both are the VMX shifted-cross idiom -- `B*A.yzx - B.yzx*A` followed by one more
-    //      `vpermwi128 ..., 0x63` -- and each result is put through the same rsqrt pipeline.
-    //      For a right-handed input (z == x cross y) this reproduces the input exactly: with
-    //      pivot 0 it is z = cross(x,y) then y = cross(z,x).
-    //   4. The translation row is copied through unchanged (`lvx128 v8, r0, r8` where r8 is
-    //      src+0x30, `stvx128 v8, r3, 0x30`), and slots 0/1/2 are written to xAxis/yAxis/zAxis
-    //      (0x82203E6C..0x82203E8C).
-    //
-    // FLAG (VMX -> portable, this vendor home's standing convention): the vrsqrtefp estimate plus
-    // two Newton steps is reconstructed as an exact 1/sqrt inside Normalize, exactly as Normalize
-    // / SLerp / Inverse already are. Numerically tighter, never a placeholder.
-    //
-    // FLAG (degenerate inputs only): the console's zero guard sits on the LENGTHS the pivot test
-    // reads (the vcmpeqfp/vsel at 0x82203C64/C88/CB0 force an exactly-zero length), NOT on the
-    // three inline normalisations themselves and not on the two cross-product normalisations
-    // (0x82203DDC..0x82203E0C, 0x82203E34..0x82203E64 have no vsel at all). So on the console a
-    // zero-length row normalises to NaN -- harmlessly, because the length test routes that row
-    // into the write-only slot and it is rebuilt before it is ever read -- while TWO dead rows, or
-    // two parallel live ones, make the whole result NaN. Routing through the vendor Normalize
-    // below substitutes ZERO for those NaNs. The two agree on every input with three independent
-    // non-zero rows, i.e. on everything a caller can reach without already being broken; they
-    // differ only in which flavour of garbage a broken basis produces.
-    //
-    // The decode above was re-derived a second time, blind, from the raw words alone (a fresh
-    // reader given only the address and the VMX rules, told nothing of this reconstruction). It
-    // returned the same two cross products, the same cyclic keep/rebuild rule, the same
-    // slot-to-row map for all three branch targets and the same argmin pivot with the same tie
-    // order (C, then B) -- which is the order the branch structure below reproduces literally.
-    inline Matrix44Affine OrthoNormalize3x3(const Matrix44Affine& lrMatrix)
+    // OrthoNormalize3x3(m): the three rows normalised, then the pair of them closest to a right angle kept and the
+    // other row and its partner rebuilt by cross product; a row of zero length is rebuilt from the other two. The
+    // translation passes through. DWARF matrix44affine_operation_platform_inline.h:413, locals :415..:432 (vpU, vpV,
+    // vpW, right, up, at, pos, vInner, vOuter). ARTIST 0x82203B28.
+    inline Matrix44Affine OrthoNormalize3x3(Matrix44Affine::InParam matrix)
     {
-        // ---- 1. the three normalised rows (zero-length -> zero, the console's vsel) ----------
-        Vector3 laRows[3];
-        laRows[0] = Normalize(lrMatrix.xAxis);
-        laRows[1] = Normalize(lrMatrix.yAxis);
-        laRows[2] = Normalize(lrMatrix.zAxis);
+        Vector3 *vpU, *vpV, *vpW;
 
-        const float lafLength[3] = { Magnitude(lrMatrix.xAxis),
-                                     Magnitude(lrMatrix.yAxis),
-                                     Magnitude(lrMatrix.zAxis) };
+        Vector3 right = Normalize(matrix.xAxis);
+        Vector3 up    = Normalize(matrix.yAxis);
+        Vector3 at    = Normalize(matrix.zAxis);
+        const Vector3& pos = matrix.wAxis;
 
-        // ---- 2. the pivot row -----------------------------------------------------------------
-        int liPivot;
-        if (!(lafLength[0] > 0.0f))        // 0x82203CC0 vcmpgtfp. len0 > 0  -> 0x82203DB0
-        {
-            liPivot = 1;
-        }
-        else if (!(lafLength[1] > 0.0f))   // 0x82203CDC vcmpgtfp. len1 > 0  -> 0x82203DA0
-        {
-            liPivot = 2;
-        }
-        else if (!(lafLength[2] > 0.0f))   // 0x82203CF8 vcmpgtfp. len2 > 0  -> 0x82203D7C
-        {
-            liPivot = 0;
-        }
-        else
-        {
-            // the vandc against the 0x80000000 splat == std::fabs
-            const float lfA = std::fabs(Dot(laRows[1], laRows[2]));   // 0x82203D14 |n1.n2|
-            const float lfB = std::fabs(Dot(laRows[2], laRows[0]));   // 0x82203D0C |n2.n0|
-            const float lfC = std::fabs(Dot(laRows[0], laRows[1]));   // 0x82203D1C |n0.n1|
+        Vector3 vInner(Magnitude(matrix.xAxis), Magnitude(matrix.yAxis), Magnitude(matrix.zAxis));
 
-            if (lfB > lfA)                          // 0x82203D4C / 0x82203D64
+        if (vInner.X() > GetVecFloat_Zero())
+        {
+            if (vInner.Y() > GetVecFloat_Zero())
             {
-                liPivot = (lfC > lfA) ? 1 : 0;      // 0x82203D68 / 0x82203D78
+                if (vInner.Z() > GetVecFloat_Zero())
+                {
+                    Vector3 vOuter(Abs(Dot(up, at)), Abs(Dot(at, right)), Abs(Dot(right, up)));
+
+                    if (vOuter.X() < vOuter.Y())
+                    {
+                        if (vOuter.X() < vOuter.Z())
+                        {
+                            vpU = &up;
+                            vpV = &at;
+                            vpW = &right;
+                        }
+                        else
+                        {
+                            vpU = &right;
+                            vpV = &up;
+                            vpW = &at;
+                        }
+                    }
+                    else
+                    {
+                        if (vOuter.Y() < vOuter.Z())
+                        {
+                            vpU = &at;
+                            vpV = &right;
+                            vpW = &up;
+                        }
+                        else
+                        {
+                            vpU = &right;
+                            vpV = &up;
+                            vpW = &at;
+                        }
+                    }
+                }
+                else
+                {
+                    vpU = &right;
+                    vpV = &up;
+                    vpW = &at;
+                }
             }
             else
             {
-                liPivot = (lfC > lfB) ? 2 : 0;      // 0x82203D8C / 0x82203D9C
+                vpU = &at;
+                vpV = &right;
+                vpW = &up;
             }
         }
+        else
+        {
+            vpU = &up;
+            vpV = &at;
+            vpW = &right;
+        }
 
-        // ---- 3. rebuild the other two by cross product ----------------------------------------
-        const int liNext = (liPivot + 1) % 3;
-        const int liPrev = (liPivot + 2) % 3;
-        laRows[liPrev] = Normalize(Cross(laRows[liPivot], laRows[liNext]));
-        laRows[liNext] = Normalize(Cross(laRows[liPrev], laRows[liPivot]));
+        *vpW = Normalize(Cross(*vpU, *vpV));
+        *vpV = Normalize(Cross(*vpW, *vpU));
 
-        // ---- 4. publish ------------------------------------------------------------------------
-        Matrix44Affine lResult;
-        lResult.xAxis = laRows[0];
-        lResult.yAxis = laRows[1];
-        lResult.zAxis = laRows[2];
-        lResult.wAxis = lrMatrix.wAxis;
-        return lResult;
+        return Matrix44Affine(right, up, at, pos);
     }
 
     // -- transpose ----------------------------------------------------------------------
@@ -766,463 +722,100 @@ namespace vpu
                        IsValid(lrMatrix.wAxis) );
     }
 
-    // -- SLerp's console arithmetic (FX-GATE, crash parity 2026-09-25) -------------------------------------------------
-    // The helpers below are SLerp's own: the ROUNDING of the words at 0x82216858 (SLerp), 0x82216510 (its axis / angle
-    // query) and 0x82203768 (QueryRotateDegenerateUnitAxis), per the campaign rule (ROUNDING_RULE.md). IDA prints the
-    // classic vmaddfp operands in the raw field order D, A, B, C, which computes D = A * C + B; vnmsubfp D = -(A * C - B);
-    // vmaddcfp128 D = A * D + B.
-    namespace SLerpDetail
+    // -- the axis, angle and centre of an affine rotation, and the blend of two transforms ------------------------------
+
+    // DWARF matrix44affine_operation_inline.h: the Matrix33 query over the affine's three rotation rows (ARTIST copies
+    // the three rows to the stack for it, 0x82216758..0x82216780).
+    __forceinline Vector3 QueryRotateDegenerateUnitAxis(Matrix44Affine::InParam matrix)
     {
-        inline bool Greater(float a, float b)
-        { return ::XMVector4Greater(::XMVectorReplicate(a), ::XMVectorReplicate(b)) != 0; }
-        inline bool GreaterOrEqual(float a, float b)
-        { return ::XMVector4GreaterOrEqual(::XMVectorReplicate(a), ::XMVectorReplicate(b)) != 0; }
-        inline bool Equal(float a, float b)
-        { return ::XMVector4Equal(::XMVectorReplicate(a), ::XMVectorReplicate(b)) != 0; }
-        inline float Add(float a, float b)
-        { return __vaddfp(::XMVectorReplicate(a), ::XMVectorReplicate(b)).x; }
-        inline float Subtract(float a, float b)
-        { return __vsubfp(::XMVectorReplicate(a), ::XMVectorReplicate(b)).x; }
-        inline float Multiply(float a, float b)
-        { return __vmulfp(::XMVectorReplicate(a), ::XMVectorReplicate(b)).x; }
-
-        inline float MultiplyAdd(float lfA, float lfB, float lfC)
-        {
-            return __vmaddfp(::XMVectorReplicate(lfA), ::XMVectorReplicate(lfB),
-                             ::XMVectorReplicate(lfC)).x;
-        }
-        inline float CopySign(float lfMagnitude, float lfSign)
-        {
-            XMVECTOR mask = __vspltisw(-1);
-            mask = __vslw(mask, mask);
-            return __vsel(::XMVectorReplicate(lfMagnitude), ::XMVectorReplicate(lfSign), mask).x;
-        }
-
-        // Rule 1 -- vmsum3fp128: the f32 products exact in f64, summed left to right in f64, cast ONCE; a finite sum
-        // that overflows f32 is a QNaN. FLAG (model): vmsum = one rounding of the f64 sum (xenia DOT_PRODUCT_3).
-        // ROUNDING_RULE 6 IS MODELLED HERE, and only here: the VMX flushes a denormal vmsum3fp128 result to a zero of
-        // its sign. Unflushed, QueryRotation's |a|^2 in (0, 2.9e-39) survives as a denormal, the two-step estimate's
-        // e * e overflows (1 / |a|^2 > FLT_MAX) and the Newton step turns it into a NaN -- the whole blend is NaN where
-        // the console sees |a|^2 == 0 and takes the lerp arm. A yaw frame converging on an axis-aligned target at 0.20
-        // per frame (AllVehicleData's heading space, whose look-at is exactly axis-aligned once the flattened forward
-        // rounds away against the car position) crosses that window after about 163 frames; the NaN is then sticky.
-        inline float Dot3(const Vector3& lrA, const Vector3& lrB)
-        {
-            return __vmsum3fp(__lvx(&lrA, 0), __lvx(&lrB, 0)).x;
-        }
-
-        // vnmsubfp lane (rule 3): -(a * c - b) rounded ONCE; a NaN comes back un-negated.
-        inline float NegativeMultiplySubtract(float lfA, float lfC, float lfB)
-        {
-            return __vnmsubfp(::XMVectorReplicate(lfA), ::XMVectorReplicate(lfC),
-                              ::XMVectorReplicate(lfB)).x;
-        }
-
-        // Native vrsqrtefp refined by liSteps Newton-Raphson steps, each e2 = e * e (vmulfp128), h = e * 0.5
-        // (vmulfp128), r = -(x * e2 - 1) (vnmsubfp), e = h * r + e (vmaddfp).
-        inline float RefinedReciprocalSqrt(float lfValue, int liSteps)
-        {
-            const XMVECTOR value = ::XMVectorReplicate(lfValue);
-            const XMVECTOR one = __vcfsx(__vspltisw(1), 0);
-            const XMVECTOR half = __vcfsx(__vspltisw(1), 1);
-            XMVECTOR estimate = __vrsqrtefp(value);
-            for (int step = 0; step < liSteps; ++step)
-            {
-                const XMVECTOR squared = __vmulfp(estimate, estimate);
-                const XMVECTOR halfEstimate = __vmulfp(estimate, half);
-                estimate = __vmaddfp(halfEstimate, __vnmsubfp(value, squared, one), estimate);
-            }
-            return estimate.x;
-        }
-
-        // Native vrefp refined by liSteps steps: e = e * -(e * x - 1) + e.
-        inline float RefinedReciprocal(float lfValue, int liSteps)
-        {
-            const XMVECTOR value = ::XMVectorReplicate(lfValue);
-            const XMVECTOR one = __vcfsx(__vspltisw(1), 0);
-            XMVECTOR estimate = __vrefp(value);
-            for (int step = 0; step < liSteps; ++step)
-                estimate = __vmaddfp(estimate, __vnmsubfp(estimate, value, one), estimate);
-            return estimate.x;
-        }
-
-        inline Vector3 Scale(const Vector3& lrVector, float lfScale)
-        {
-            Vector3 result;
-            __stvx(__vmulfp(__lvx(&lrVector, 0), ::XMVectorReplicate(lfScale)), &result, 0);
-            return result;
-        }
-
-        // vmaxfp / vminfp: a NaN in either operand gives a NaN (vA's when both are), and -0 < +0.
-        inline float VectorMax(float lfA, float lfB)
-        {
-            return __vmaxfp(::XMVectorReplicate(lfA), ::XMVectorReplicate(lfB)).x;
-        }
-        inline float VectorMin(float lfA, float lfB)
-        {
-            return __vminfp(::XMVectorReplicate(lfA), ::XMVectorReplicate(lfB)).x;
-        }
-
-        // The SDK's row transform as a vmaddfp cascade, four lanes: v.x * m.x, then + v.y * m.y, then + v.z * m.z.
-        inline Vector3 CascadeTransformVector(const Matrix44Affine& lrMatrix, const Vector3& lrVector)
-        {
-            XMVECTOR result = __vmulfp(__lvx(&lrMatrix.xAxis, 0), ::XMVectorReplicate(lrVector.mV.x));
-            result = __vmaddfp(__lvx(&lrMatrix.yAxis, 0), ::XMVectorReplicate(lrVector.mV.y), result);
-            result = __vmaddfp(__lvx(&lrMatrix.zAxis, 0), ::XMVectorReplicate(lrVector.mV.z), result);
-            Vector3 vector;
-            __stvx(result, &vector, 0);
-            return vector;
-        }
-
-        // rw::math::vpu::QueryRotateDegenerateUnitAxis @0x82203768 as SLerp's axis query calls it (the vendor
-        // QueryRotateDegenerateUnitAxis below keeps its exact Normalize for its own callers). The branch structure and
-        // the squared dominant term are the vendor's; the console's rounding is: the three sums and 1 + m_ii single
-        // (vaddfp), (1 + m_ii)^2 one vmulfp128, packed by vperm unk_82CDA350 / vrlimi128 -- the w lane is the x lane
-        // (0x822037FC / 0x82203864 / 0x822038AC) -- then |v|^2 by vmsum3fp128 0x822038B8 and the refined estimate
-        // with TWO steps, NO zero guard (0x822038C4..0x822038E8).
-        inline Vector3 DegenerateUnitAxis(const Matrix44Affine& lrMatrix)
-        {
-            const float lfM00 = lrMatrix.xAxis.mV.x;
-            const float lfM11 = lrMatrix.yAxis.mV.y;
-            const float lfM22 = lrMatrix.zAxis.mV.z;
-            Vector3 lAxis;
-            if (Greater(lfM00, lfM11) && Greater(lfM00, lfM22))
-            {
-                const float lfDominant = 1.0f + lfM00;
-                lAxis.mV.x = lfDominant * lfDominant;
-                lAxis.mV.y = lrMatrix.xAxis.mV.y + lrMatrix.yAxis.mV.x;
-                lAxis.mV.z = lrMatrix.xAxis.mV.z + lrMatrix.zAxis.mV.x;
-            }
-            else if (Greater(lfM11, lfM22))
-            {
-                const float lfDominant = 1.0f + lfM11;
-                lAxis.mV.x = lrMatrix.yAxis.mV.x + lrMatrix.xAxis.mV.y;
-                lAxis.mV.y = lfDominant * lfDominant;
-                lAxis.mV.z = lrMatrix.yAxis.mV.z + lrMatrix.zAxis.mV.y;
-            }
-            else
-            {
-                const float lfDominant = 1.0f + lfM22;
-                lAxis.mV.x = lrMatrix.zAxis.mV.x + lrMatrix.xAxis.mV.z;
-                lAxis.mV.y = lrMatrix.zAxis.mV.y + lrMatrix.yAxis.mV.z;
-                lAxis.mV.z = lfDominant * lfDominant;
-            }
-            lAxis.mV.w = lAxis.mV.x;
-            return Scale(lAxis, RefinedReciprocalSqrt(Dot3(lAxis, lAxis), 2));
-        }
-
-        // SLerp's axis / angle query, sub_82216510 (the SDK's QueryRotate inlined into its own body; it also writes a
-        // third output SLerp never reads, 0x82216788..0x82216844, not reproduced). For the relative rotation m:
-        //   a     = (m12 - m21, m20 - m02, m01 - m10)            vsubfp, packed by vrlimi128 (0x8221657C..0x822165BC)
-        //   t     = (m00 + m11) + m22 - 1                        vaddfp, vaddfp, vsubfp128 (0x822165B0..0x822165D0)
-        //   s     = |a|^2 * refined 1/sqrt(|a|^2) (two steps), 0 where |a|^2 == 0   (0x822165CC..0x82216608)
-        //   axis  = s > 0 ? a * refined 1/s (vrefp, two steps, no guard, then * 1.0) : 0   (0x8221660C..0x8221667C)
-        //   angle = XMVectorATan(s * refined 1/t (vrefp, ONE step) + 0)                   (0x82216680..0x822166DC)
-        //           t < 0 -> +-pi + that (the sign of s, vand / vor), t == 0 -> +-pi/2     (0x822166E4..0x82216720)
-        //   s <= 0 and t <= 0 (a half turn) -> axis = QueryRotateDegenerateUnitAxis(m)     (0x82216724..0x82216784)
-        // The half-turn test compares s against the constant at 0x8200176C, 0x00200000: a denormal that the VMX
-        // flushes to zero, so it is spelled against 0 here (ROUNDING_RULE 6).
-        inline void QueryRotation(const Matrix44Affine& lrMatrix, Vector3& lrAxisOut, float& lrfAngleOut)
-        {
-            const VectorIntrinsic lAntisymmetricIntrinsic = { lrMatrix.yAxis.mV.z - lrMatrix.zAxis.mV.y, lrMatrix.zAxis.mV.x - lrMatrix.xAxis.mV.z,
-                                             lrMatrix.xAxis.mV.y - lrMatrix.yAxis.mV.x, 0.0f }; const Vector3 lAntisymmetric(lAntisymmetricIntrinsic);
-            const float lfTraceMinusOne = Subtract(Add(Add(lrMatrix.xAxis.mV.x, lrMatrix.yAxis.mV.y), lrMatrix.zAxis.mV.z), 1.0f);
-
-            const float lfLengthSquared = Dot3(lAntisymmetric, lAntisymmetric);
-            const float lfRoot = Multiply(lfLengthSquared, RefinedReciprocalSqrt(lfLengthSquared, 2));
-            const float lfSin = Equal(lfLengthSquared, 0.0f) ? 0.0f : lfRoot;          // vcmpeqfp128 / vsel128
-
-            if (Greater(lfSin, 0.0f))
-            {
-                lrAxisOut = Scale(lAntisymmetric, RefinedReciprocal(lfSin, 2) * 1.0f);
-            }
-            else
-            {
-                {
-                    const VectorIntrinsic lAggregateValueIntrinsic = { 0.0f, 0.0f, 0.0f, 0.0f }; const Vector3 lAggregateValue(lAggregateValueIntrinsic);
-                    lrAxisOut = lAggregateValue;
-                }
-            }
-
-            const float lfRatio = SLerpDetail::MultiplyAdd(lfSin, RefinedReciprocal(lfTraceMinusOne, 1), 0.0f);   // vmaddcfp128
-            const float lfArcTan = XboxMath::XMVectorATan(lfRatio);
-            const float lfSignedPi     = SLerpDetail::CopySign(rw::math::fpu::PI, lfSin);       // 0x8200174C | sign(s)
-            const float lfSignedHalfPi = SLerpDetail::CopySign(rw::math::fpu::HALF_PI, lfSin);  // 0x82001754 | sign(s)
-            float lfAngle = Greater(0.0f, lfTraceMinusOne) ? Add(lfSignedPi, lfArcTan) : lfArcTan;
-            if (Equal(0.0f, lfTraceMinusOne))
-            {
-                lfAngle = lfSignedHalfPi;
-            }
-            lrfAngleOut = lfAngle;
-
-            if (GreaterOrEqual(0.0f, lfSin) && GreaterOrEqual(0.0f, lfTraceMinusOne))
-            {
-                lrAxisOut = DegenerateUnitAxis(lrMatrix);
-            }
-        }
+        return QueryRotateDegenerateUnitAxis(Matrix33(matrix.xAxis, matrix.yAxis, matrix.zAxis));
     }
 
-    // SLerp(from, to, amount, &angleOut) -- X360 0x82216858, the SDK's spherical-linear blend between two affine
-    // transforms, ported arm by arm from the console's words (FX-GATE, crash parity 2026-09-25). r3 = the sret,
-    // r4 = lrFrom, r5 = lrTo, v1 = the amount (a splat), r6 = the required angle-out slot.
-    //   0x8221688C  0 >= amount (vcmpgefp128.; a NaN falls through): out = from, and *angleOut = the angle between
-    //               the two z rows -- each normalised with ONE Newton step (0x822168BC..0x82216900), Dot3, clamped
-    //               vmaxfp -1 / vminfp +1, XMVectorACos (bl 0x821F0980).
-    //   0x8221694C  amount >= 1: out = to, *angleOut = 0.
-    //   otherwise   rel = transpose(from) * to (0x822169B8..0x82216A70: vmrghw / vmrglw columns, each row a vmaddfp
-    //               cascade of to's rows; its translation fma(0, .., to.w)), then the axis / angle query
-    //               (bl 0x82216510, SLerpDetail::QueryRotation), and
-    //     0x82216A94  angle < flt_82001764 (2 degrees; NaN takes the arc): every row lerped from + (to - from) * t
-    //                 (vsubfp, vmulfp128, vaddfp), the three axis rows re-normalised (Dot3, TWO steps, no guard);
-    //     0x82216BB4  else the arc: R = the rotation by angle * t about the axis -- the inlined XMVectorSinCos, then
-    //                 Rodrigues rows { tx ax + c, tx ay + sz, tx az - sy } ... with every "+" one vmaddfp and every
-    //                 "-" a vmulfp128 + vsubfp (w lane = x, vperm unk_82CDA350 / vrlimi128) -- each from row through
-    //                 R's vmaddfp cascade, and the translation fma(t, to.w - from.w, from.w) (vmaddcfp128 0x82216DFC).
-    //   0x82216E20  *angleOut = angle - angle * t (vmulfp128, vsubfp).
-    // The whole function, run on emu64 from its first word to its return (every callee interpreted), matches this
-    // bit for bit on every lane of the result and of the angle on 246 frame pairs covering every arm and all three
-    // degenerate-axis branches (run_fxgate_slerp.py); the previous body missed 239 of them. It evaluated the angle
-    // with an exact Normalize for every arm, weighted the rows by std::sin((1 - t) a) / std::sin(a) and
-    // std::sin(t a) / std::sin(a), and re-normalised the arc's rows -- not what the console runs.
-    // Native comparisons retain the VMX non-Java handling of denormals and NaNs.
-    // Keep separate multiply/subtract operations in the three Rodrigues cross terms.
-    inline Matrix44Affine SLerp(const Matrix44Affine& lrFrom, const Matrix44Affine& lrTo,
-                                float lfAmount, Vector3* lpvAngleOut)
+    // DWARF matrix44affine_operation_platform_inline.h:276, locals :278..:298. ARTIST 0x82216510: the unit axis, the angle
+    // and the point of the axis nearest the origin.
+    inline void QueryRotate(Matrix44Affine::InParam matrix, Vector3& unitAxis, VecFloat& angle, Vector3& centre)
     {
-        if (SLerpDetail::GreaterOrEqual(0.0f, lfAmount))
+        Vector3 twoSinThetaAxis;
+        VecFloat twoCosTheta = matrix.xAxis.X() + matrix.yAxis.Y() + matrix.zAxis.Z() - GetVecFloat_One();
+        twoSinThetaAxis.X() = matrix.yAxis.Z() - matrix.zAxis.Y();
+        twoSinThetaAxis.Y() = matrix.zAxis.X() - matrix.xAxis.Z();
+        twoSinThetaAxis.Z() = matrix.xAxis.Y() - matrix.yAxis.X();
+        VecFloat twoSinTheta = Magnitude(twoSinThetaAxis);
+        if (twoSinTheta > GetVecFloat_Zero())
         {
-            const Vector3 lToAt   = SLerpDetail::Scale(lrTo.zAxis, SLerpDetail::RefinedReciprocalSqrt(SLerpDetail::Dot3(lrTo.zAxis, lrTo.zAxis), 1));
-            const Vector3 lFromAt = SLerpDetail::Scale(lrFrom.zAxis, SLerpDetail::RefinedReciprocalSqrt(SLerpDetail::Dot3(lrFrom.zAxis, lrFrom.zAxis), 1));
-            const float lfCos = SLerpDetail::VectorMin(SLerpDetail::VectorMax(SLerpDetail::Dot3(lFromAt, lToAt), -1.0f), 1.0f);
-            const float lfAngle = XboxMath::XMVectorACos(lfCos);
-            {
-            const VectorIntrinsic lAnglesIntrinsic = { lfAngle, lfAngle, lfAngle, lfAngle }; const Vector3 lAngles(lAnglesIntrinsic);
-            *lpvAngleOut = lAngles;
-        }
-            return lrFrom;
-        }
-
-        if (SLerpDetail::GreaterOrEqual(lfAmount, 1.0f))
-        {
-            {
-            const VectorIntrinsic lAnglesIntrinsic = { 0.0f, 0.0f, 0.0f, 0.0f }; const Vector3 lAngles(lAnglesIntrinsic);
-            *lpvAngleOut = lAngles;
-        }
-            return lrTo;
-        }
-
-        // rel = transpose(from) * to: row i is to's rows weighted by from's column i.
-        const VectorIntrinsic lColumnXIntrinsic = { lrFrom.xAxis.mV.x, lrFrom.yAxis.mV.x, lrFrom.zAxis.mV.x, lrFrom.wAxis.mV.x }; const Vector3 lColumnX(lColumnXIntrinsic);
-        const VectorIntrinsic lColumnYIntrinsic = { lrFrom.xAxis.mV.y, lrFrom.yAxis.mV.y, lrFrom.zAxis.mV.y, lrFrom.wAxis.mV.y }; const Vector3 lColumnY(lColumnYIntrinsic);
-        const VectorIntrinsic lColumnZIntrinsic = { lrFrom.xAxis.mV.z, lrFrom.yAxis.mV.z, lrFrom.zAxis.mV.z, lrFrom.wAxis.mV.z }; const Vector3 lColumnZ(lColumnZIntrinsic);
-        Matrix44Affine lRelative;
-        lRelative.xAxis = SLerpDetail::CascadeTransformVector(lrTo, lColumnX);
-        lRelative.yAxis = SLerpDetail::CascadeTransformVector(lrTo, lColumnY);
-        lRelative.zAxis = SLerpDetail::CascadeTransformVector(lrTo, lColumnZ);
-        {
-            const VectorIntrinsic lAggregateValueIntrinsic = { SLerpDetail::MultiplyAdd(0.0f, lrTo.zAxis.mV.x, SLerpDetail::MultiplyAdd(0.0f, lrTo.yAxis.mV.x, SLerpDetail::MultiplyAdd(0.0f, lrTo.xAxis.mV.x, lrTo.wAxis.mV.x))),
-                                   SLerpDetail::MultiplyAdd(0.0f, lrTo.zAxis.mV.y, SLerpDetail::MultiplyAdd(0.0f, lrTo.yAxis.mV.y, SLerpDetail::MultiplyAdd(0.0f, lrTo.xAxis.mV.y, lrTo.wAxis.mV.y))),
-                                   SLerpDetail::MultiplyAdd(0.0f, lrTo.zAxis.mV.z, SLerpDetail::MultiplyAdd(0.0f, lrTo.yAxis.mV.z, SLerpDetail::MultiplyAdd(0.0f, lrTo.xAxis.mV.z, lrTo.wAxis.mV.z))),
-                                   SLerpDetail::MultiplyAdd(0.0f, lrTo.zAxis.mV.w, SLerpDetail::MultiplyAdd(0.0f, lrTo.yAxis.mV.w, SLerpDetail::MultiplyAdd(0.0f, lrTo.xAxis.mV.w, lrTo.wAxis.mV.w))) }; const Vector3 lAggregateValue(lAggregateValueIntrinsic);
-            lRelative.wAxis = lAggregateValue;
-        }
-
-        Vector3 lAxis;
-        float lfAngle;
-        SLerpDetail::QueryRotation(lRelative, lAxis, lfAngle);
-
-        Matrix44Affine lResult;
-        // ARTIST 0x82216A8C..0x82216AA4 compares the angle against a broadcast threshold.
-        // The threshold is rwmath's MATRIX_MIN_SLERP_ANGLE (fpu/constants.h:113, 2 * DEGREES_TO_RADIANS: flt_82001764).
-        if (VecFloat(lfAngle) < VecFloat(::rw::math::fpu::MATRIX_MIN_SLERP_ANGLE))
-        {
-            const Vector3 lX = lrFrom.xAxis + SLerpDetail::Scale(lrTo.xAxis - lrFrom.xAxis, lfAmount);
-            const Vector3 lY = lrFrom.yAxis + SLerpDetail::Scale(lrTo.yAxis - lrFrom.yAxis, lfAmount);
-            const Vector3 lZ = lrFrom.zAxis + SLerpDetail::Scale(lrTo.zAxis - lrFrom.zAxis, lfAmount);
-            lResult.xAxis = SLerpDetail::Scale(lX, SLerpDetail::RefinedReciprocalSqrt(SLerpDetail::Dot3(lX, lX), 2));
-            lResult.yAxis = SLerpDetail::Scale(lY, SLerpDetail::RefinedReciprocalSqrt(SLerpDetail::Dot3(lY, lY), 2));
-            lResult.zAxis = SLerpDetail::Scale(lZ, SLerpDetail::RefinedReciprocalSqrt(SLerpDetail::Dot3(lZ, lZ), 2));
-            lResult.wAxis = lrFrom.wAxis + SLerpDetail::Scale(lrTo.wAxis - lrFrom.wAxis, lfAmount);
+            unitAxis = twoSinThetaAxis * (GetVecFloat_One() / twoSinTheta);
         }
         else
         {
-            float lfSin;
-            float lfCos;
-            XboxMath::XMVectorSinCos(&lfSin, &lfCos, SLerpDetail::Multiply(lfAngle, lfAmount));
-            const float lfT = SLerpDetail::Subtract(1.0f, lfCos);
-            const float lfTX = SLerpDetail::Multiply(lfT, lAxis.mV.x);
-            const float lfTY = SLerpDetail::Multiply(lfT, lAxis.mV.y);
-            const float lfTZ = SLerpDetail::Multiply(lfT, lAxis.mV.z);
-            const float lfSX = SLerpDetail::Multiply(lfSin, lAxis.mV.x);
-            const float lfSY = SLerpDetail::Multiply(lfSin, lAxis.mV.y);
-            const float lfSZ = SLerpDetail::Multiply(lfSin, lAxis.mV.z);
-            Matrix44Affine lRotation;
-            lRotation.xAxis.mV.x = SLerpDetail::MultiplyAdd(lfTX, lAxis.mV.x, lfCos);
-            lRotation.xAxis.mV.y = SLerpDetail::MultiplyAdd(lfTX, lAxis.mV.y, lfSZ);
-            lRotation.xAxis.mV.z = SLerpDetail::Subtract(SLerpDetail::Multiply(lfTX, lAxis.mV.z), lfSY);
-            lRotation.yAxis.mV.x = SLerpDetail::Subtract(SLerpDetail::Multiply(lfTY, lAxis.mV.x), lfSZ);
-            lRotation.yAxis.mV.y = SLerpDetail::MultiplyAdd(lfTY, lAxis.mV.y, lfCos);
-            lRotation.yAxis.mV.z = SLerpDetail::MultiplyAdd(lfTY, lAxis.mV.z, lfSX);
-            lRotation.zAxis.mV.x = SLerpDetail::MultiplyAdd(lfTZ, lAxis.mV.x, lfSY);
-            lRotation.zAxis.mV.y = SLerpDetail::Subtract(SLerpDetail::Multiply(lfTZ, lAxis.mV.y), lfSX);
-            lRotation.zAxis.mV.z = SLerpDetail::MultiplyAdd(lfTZ, lAxis.mV.z, lfCos);
-            lRotation.xAxis.mV.w = lRotation.xAxis.mV.x;   // the packing copies lane x into w
-            lRotation.yAxis.mV.w = lRotation.yAxis.mV.x;
-            lRotation.zAxis.mV.w = lRotation.zAxis.mV.x;
-            {
-                const VectorIntrinsic lAggregateValueIntrinsic = { 0.0f, 0.0f, 0.0f, 0.0f }; const Vector3 lAggregateValue(lAggregateValueIntrinsic);
-                lRotation.wAxis = lAggregateValue;
-            }
-            lResult.xAxis = SLerpDetail::CascadeTransformVector(lRotation, lrFrom.xAxis);
-            lResult.yAxis = SLerpDetail::CascadeTransformVector(lRotation, lrFrom.yAxis);
-            lResult.zAxis = SLerpDetail::CascadeTransformVector(lRotation, lrFrom.zAxis);
-            const Vector3 lDelta = lrTo.wAxis - lrFrom.wAxis;
-            const VectorIntrinsic lWAxisIntrinsic = { SLerpDetail::MultiplyAdd(lfAmount, lDelta.mV.x, lrFrom.wAxis.mV.x), SLerpDetail::MultiplyAdd(lfAmount, lDelta.mV.y, lrFrom.wAxis.mV.y),
-                                     SLerpDetail::MultiplyAdd(lfAmount, lDelta.mV.z, lrFrom.wAxis.mV.z), SLerpDetail::MultiplyAdd(lfAmount, lDelta.mV.w, lrFrom.wAxis.mV.w) }; const Vector3 lWAxis(lWAxisIntrinsic);
-            lResult.wAxis = lWAxis;
+            unitAxis = Vector3(0.0f, 0.0f, 0.0f);
+        }
+        angle = ATan2(twoSinTheta, twoCosTheta);
+        if ((twoSinTheta <= VecFloat(::rw::math::fpu::MINIMUM_RECIPROCAL)) && (twoCosTheta <= GetVecFloat_Zero()))
+        {
+            unitAxis = QueryRotateDegenerateUnitAxis(matrix);
         }
 
-        const float lfRemaining = SLerpDetail::Subtract(lfAngle, SLerpDetail::Multiply(lfAngle, lfAmount));
-        {
-            const VectorIntrinsic lAnglesIntrinsic = { lfRemaining, lfRemaining, lfRemaining, lfRemaining }; const Vector3 lAngles(lAnglesIntrinsic);
-            *lpvAngleOut = lAngles;
-        }
-        return lResult;
+        Vector3 axisXpos = Cross(unitAxis, matrix.wAxis);
+        centre = Cross(axisXpos, unitAxis) * 0.5f + axisXpos * ((0.5f * twoSinTheta) / (2.0f - twoCosTheta));
     }
 
-    // -- axis/angle extraction ------------------------------------------------------------
-
-    // QueryRotateDegenerateUnitAxis @0x82203768 (98 asm lines).
-    //
-    // The axis of a rotation that is (very nearly) HALF A TURN. At theta == pi the
-    // antisymmetric part of R vanishes, so QueryRotate below cannot recover the axis from it
-    // and falls through to here, which reads the SYMMETRIC part instead.
-    //
-    // The console picks the largest diagonal element and builds an unnormalised vector whose
-    // dominant lane is (1 + m_ii) SQUARED and whose other two lanes are the symmetric sums,
-    // then normalises. All three branches are the same shape (asm 0x822037C8 / 0x82203870 /
-    // 0x82203824, each assembled through the same vperm control at unk_82CDA350 =
-    // 00 01 02 03 | 14 15 16 17 | 00 01 02 03 | 00 01 02 03 -- take lane0 of the first
-    // operand then lane1 of the second, with a vrlimi128 supplying the third lane):
-    //     m00 largest ->  ( (1+m00)^2 ,  m01+m10  ,  m02+m20  )
-    //     m11 largest ->  (  m10+m01  , (1+m11)^2 ,  m12+m21  )
-    //     m22 largest ->  (  m20+m02  ,  m21+m12  , (1+m22)^2 )
-    //
-    // WARNING -- REPRODUCED, NOT CORRECTED. The squared term is mathematically wrong: at
-    // theta == pi, R = 2*a*a^T - I, so (1 + m_ii) == 2*a_i^2 while the off-diagonal sums are
-    // 4*a_i*a_j. Dividing through by 4*a_i leaves (a_i^3, a_j, a_k) -- proportional to the
-    // true axis only when the axis is ~exactly a principal axis (a_i ~= 1), which is also
-    // when this branch is most likely to be taken. Squaring is what the ARTIST image does
-    // (raw asm `vaddfp v10, v0, v11` then `vmulfp128 v12, v10, v10`, checked at all three
-    // sites), so it is what is written here. DO NOT "fix" it to (1 + m_ii) without
-    // re-reading 0x822037F8 -- that would be a divergence, not a repair.
-    inline Vector3 QueryRotateDegenerateUnitAxis(const Matrix44Affine& lrMatrix)
+    // DWARF matrix44affine_operation_platform_inline.h:303, locals :305..:309. ARTIST 0x82216858. The angle left after the
+    // blend goes to lprAngle; the translation is lerped.
+    inline Matrix44Affine SLerp(Matrix44Affine::InParam lFrom, Matrix44Affine::InParam lTo, VecFloat::InParam lrParam,
+                                VecFloat& lprAngle)
     {
-        const float lfM00 = lrMatrix.xAxis.mV.x;
-        const float lfM11 = lrMatrix.yAxis.mV.y;
-        const float lfM22 = lrMatrix.zAxis.mV.z;
+        Matrix44Affine lReturnmatrix;
+        Matrix44Affine lScratch;
+        Vector3 axis;
+        Vector3 lCentre;
+        VecFloat lrAngle;
 
-        Vector3 lAxis;
-        if (lfM00 > lfM11 && lfM00 > lfM22)
+        if (lrParam <= GetVecFloat_Zero())
         {
-            const float lfDominant = 1.0f + lfM00;
-            lAxis.mV.x = lfDominant * lfDominant;
-            lAxis.mV.y = lrMatrix.xAxis.mV.y + lrMatrix.yAxis.mV.x;   // m01 + m10
-            lAxis.mV.z = lrMatrix.xAxis.mV.z + lrMatrix.zAxis.mV.x;   // m02 + m20
+            lprAngle = AngleBetweenVectors(lFrom.zAxis, lTo.zAxis);
+            return lFrom;
         }
-        else if (lfM11 > lfM22)
+        else if (lrParam >= GetVecFloat_One())
         {
-            const float lfDominant = 1.0f + lfM11;
-            lAxis.mV.x = lrMatrix.yAxis.mV.x + lrMatrix.xAxis.mV.y;   // m10 + m01
-            lAxis.mV.y = lfDominant * lfDominant;
-            lAxis.mV.z = lrMatrix.yAxis.mV.z + lrMatrix.zAxis.mV.y;   // m12 + m21
+            lprAngle = GetVecFloat_Zero();
+            return lTo;
+        }
+
+        lScratch = Mult(Transpose(lFrom), lTo);
+
+        QueryRotate(lScratch, axis, lrAngle, lCentre);
+
+        if (lrAngle < VecFloat(::rw::math::fpu::MATRIX_MIN_SLERP_ANGLE))
+        {
+            Matrix44Affine lLerpmat(lTo.xAxis - lFrom.xAxis, lTo.yAxis - lFrom.yAxis, lTo.zAxis - lFrom.zAxis,
+                                    lTo.wAxis - lFrom.wAxis);
+
+            lLerpmat.xAxis = lLerpmat.xAxis * lrParam;
+            lLerpmat.yAxis = lLerpmat.yAxis * lrParam;
+            lLerpmat.zAxis = lLerpmat.zAxis * lrParam;
+            lLerpmat.wAxis = lLerpmat.wAxis * lrParam;
+
+            lReturnmatrix.xAxis = Normalize(lFrom.xAxis + lLerpmat.xAxis);
+            lReturnmatrix.yAxis = Normalize(lFrom.yAxis + lLerpmat.yAxis);
+            lReturnmatrix.zAxis = Normalize(lFrom.zAxis + lLerpmat.zAxis);
+            lReturnmatrix.wAxis = lFrom.wAxis + lLerpmat.wAxis;
         }
         else
         {
-            const float lfDominant = 1.0f + lfM22;
-            lAxis.mV.x = lrMatrix.zAxis.mV.x + lrMatrix.xAxis.mV.z;   // m20 + m02
-            lAxis.mV.y = lrMatrix.zAxis.mV.y + lrMatrix.yAxis.mV.z;   // m21 + m12
-            lAxis.mV.z = lfDominant * lfDominant;
-        }
-        lAxis.mV.w = 0.0f;
+            Matrix44Affine lRotatematrix;
 
-        return Normalize(lAxis);
+            lReturnmatrix = lFrom;
+            lReturnmatrix.wAxis = GetVector3_Zero();
+
+            lRotatematrix = Matrix44AffineFromAxisRotationAngle(axis, (lrAngle * lrParam));
+            lReturnmatrix = Mult(lReturnmatrix, lRotatematrix);
+            lReturnmatrix.wAxis = lFrom.wAxis + (lTo.wAxis - lFrom.wAxis) * lrParam;
+        }
+
+        lprAngle = lrAngle - (lrAngle * lrParam);
+        return lReturnmatrix;
     }
 
-    // QueryRotate @0x822038F0 (142 asm lines).
-    //
-    // Decompose an orthonormal 3x3 into a UNIT AXIS and an ANGLE IN RADIANS. This is the
-    // primitive Camera::Utils::DirectionPreservingSLerp is built on.
-    //
-    // asm walk (r3 = the matrix, r4 = the axis out, r5 = the angle out):
-    //   0x82203910..0x82203978  the antisymmetric part, assembled lane by lane through three
-    //                           vrlimi128 inserts:  ( m12-m21 , m20-m02 , m01-m10 ),
-    //                           whose length is 2*sin(theta).
-    //   0x8220397C  vmsum3fp128 -> its squared length; vrsqrtefp + TWO Newton refinements;
-    //               multiplied back by the input to give the length itself; a vsel forces
-    //               exactly 0 when the square was 0.
-    //   0x82203980  vsubfp128 v125, trace, 1.0        -- 2*cos(theta)
-    //   0x822039C4  if (length > 0) axis = antisym * (1/length)  else axis = (0,0,0,0)
-    //   0x82203A30..0x82203A50  angle = XMVectorATan( (2 sin) / (2 cos) ), then the QUADRANT
-    //               fix: += pi when the cosine is negative, and exactly pi/2 when it is zero.
-    //   0x82203A80  if (length <= unk_8200176C && cos <= 0) the rotation is a half turn:
-    //               overwrite the axis from QueryRotateDegenerateUnitAxis.
-    //
-    // THE DEGENERACY THRESHOLD IS A DENORMAL. unk_8200176C is 0x00200000 ==
-    // 2.938735877055719e-39, NOT the 1.1920929e-7 epsilon its immediate neighbour
-    // flt_82001770 holds. Both dumped from the decrypted image; taking the neighbour by
-    // mistake would widen the half-turn branch by thirty-odd orders of magnitude.
-    // NOT std::atan2: the console reconstructs the quadrant by hand from the sign of the
-    // cosine and hands back exactly pi/2 when the cosine is zero, regardless of the
-    // numerator's sign -- the same convention CameraUtils' own atan sites document.
-    inline void QueryRotate(const Matrix44Affine& lrMatrix, Vector3& lrOutAxis,
-                            float& lrOutAngleRads)
-    {
-        // The antisymmetric part: length 2*sin(theta), direction along the rotation axis.
-        Vector3 lAntisymmetric;
-        lAntisymmetric.mV.x = lrMatrix.yAxis.mV.z - lrMatrix.zAxis.mV.y;   // m12 - m21
-        lAntisymmetric.mV.y = lrMatrix.zAxis.mV.x - lrMatrix.xAxis.mV.z;   // m20 - m02
-        lAntisymmetric.mV.z = lrMatrix.xAxis.mV.y - lrMatrix.yAxis.mV.x;   // m01 - m10
-        lAntisymmetric.mV.w = 0.0f;
-
-        const float lfTwoSin = Magnitude(lAntisymmetric);
-        const float lfTwoCos = (lrMatrix.xAxis.mV.x + lrMatrix.yAxis.mV.y + lrMatrix.zAxis.mV.z) - 1.0f;
-
-        if (lfTwoSin > 0.0f)
-        {
-            lrOutAxis = Mult(lAntisymmetric, 1.0f / lfTwoSin);
-        }
-        else
-        {
-            {
-                const VectorIntrinsic lAggregateValueIntrinsic = { 0.0f, 0.0f, 0.0f, 0.0f }; const Vector3 lAggregateValue(lAggregateValueIntrinsic);
-                lrOutAxis = lAggregateValue;
-            }
-        }
-
-        float lfAngle;
-        if (lfTwoCos == 0.0f)
-        {
-            lfAngle = rw::math::fpu::HALF_PI;     // v33[0] in the frame, dumped
-        }
-        else
-        {
-            lfAngle = std::atan(lfTwoSin / lfTwoCos);
-            if (lfTwoCos < 0.0f)
-            {
-                lfAngle = rw::math::fpu::PI + lfAngle;   // v29 in the frame, dumped
-            }
-        }
-        lrOutAngleRads = lfAngle;
-
-        // The half-turn fall-back: no usable antisymmetric part AND a non-positive cosine.
-        // unk_8200176C is rwmath's MINIMUM_RECIPROCAL (fpu/constants.h:128, 1 / MAX_FLOAT: 0x00200000), the SDK's own
-        // `twoSinTheta <= VecFloat(MINIMUM_RECIPROCAL)` (LegacySrc matrix44_operation_platform_inline.h:290).
-        if (::rw::math::fpu::MINIMUM_RECIPROCAL >= lfTwoSin && lfTwoCos <= 0.0f)
-        {
-            lrOutAxis = QueryRotateDegenerateUnitAxis(lrMatrix);
-        }
-    }
     // DecFIGS matrix44affine_operation_inline.h:535-541. ARTIST 8223D7D0, 8223F610
     // and 822BB944 use gSqrt2s and the same three row permutation controls.
     __forceinline Matrix44Affine Matrix44AffineFromQuaternion(const Quaternion& q)
@@ -1287,7 +880,7 @@ namespace vpu
     {
         VecFloat s, c;
         SinCos(angle, s, c);
-        return Matrix44Affine(m.xAxis * c + m.yAxis * s, m.yAxis * c - m.xAxis * s, m.zAxis, m.wAxis);
+        return Matrix44Affine(m.yAxis * s + m.xAxis * c, m.yAxis * c - m.xAxis * s, m.zAxis, m.wAxis);
     }
 
 }

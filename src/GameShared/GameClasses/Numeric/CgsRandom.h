@@ -250,7 +250,7 @@ public:
     // ring slots at the Vector slot ((muOldestBufferIndex + 3) & 4), returning the quad primed
     // by the PREVIOUS call). Bodies land with the full CgsRandom TU.
     rw::math::vpu::Vector2 RandomVector(rw::math::vpu::Vector2 lMin, rw::math::vpu::Vector2 lMax);
-    rw::math::vpu::Vector3 RandomVector(rw::math::vpu::Vector3 lMin, rw::math::vpu::Vector3 lMax);
+    __forceinline rw::math::vpu::Vector3 RandomVector(rw::math::vpu::Vector3 lMin, rw::math::vpu::Vector3 lMax);
     rw::math::vpu::Vector4 RandomVector(rw::math::vpu::Vector4 lMin, rw::math::vpu::Vector4 lMax);
 
 private:
@@ -339,6 +339,13 @@ __forceinline rw::math::vpu::Vector3 Random::RandomVector3()
     mauIntegerBuffer[muOldestBufferIndex + 2] = ConvertUnsignedFixed32ToFloatRepresentation(luRandomA);
     muOldestBufferIndex += 3;
     return lvResultPlusOne - rw::math::vpu::GetVector3_One();
+}
+
+// DWARF CgsRandom.h:148: RandomVector3 scaled into the range. ARTIST keeps no out-of-line copy and expands it at each site
+// (Looker::Track 0x82222774..0x822228C4, CameraShake::Update 0x82221528..0x82221628).
+__forceinline rw::math::vpu::Vector3 Random::RandomVector(rw::math::vpu::Vector3 lMin, rw::math::vpu::Vector3 lMax)
+{
+    return RandomVector3() * (lMax - lMin) + lMin;
 }
 
 // DWARF CgsRandom.h:102 declares RandomVector4 in the class and its body sits below it in the header (locals :404

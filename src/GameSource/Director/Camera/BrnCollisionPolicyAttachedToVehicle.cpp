@@ -141,6 +141,50 @@ const f32 CollisionPolicyAttachedToVehicle::kfSpeedLimitForTrafficCollision = 35
 const f32 CollisionPolicyAttachedToVehicle::kfTrafficCollisionRampUp        = 0.05f;  // flt_820047C8 == 0x3D4CCCCD
 const f32 CollisionPolicyAttachedToVehicle::kfTrafficCollisionRampDown      = 0.01f;  // flt_82002138 == 0x3C23D70A
 
+// CollisionPolicyAttachedToVehicle::Construct (0x82224890). A plain function of this file, not a header inline: its callers
+// keep values in r5 and r6 across the call (0x822295FC, 0x8222C0C8, 0x82244BF8), which the compiler does only when the
+// callee's code is known and the linker cannot replace it. It leaves mfTrafficCollisionResolution,
+// mbResetVehicleCollision and mPitchMover.mfCenteringRate alone, as ARTIST does.
+void CollisionPolicyAttachedToVehicle::Construct(bool lbDoVehicleCollision)
+{
+    // 0x822248D0  stb 0, 4(this)  -- the CollisionPolicy base's own failure flag.
+    ClearFailed();
+
+    // 0x822248D4..0x822248E4 -- an inlined VehicleRef::Construct() followed by the
+    // E_PLAYER_CAR arm of VehicleRef::Set: byte-for-byte the same four stores, same order.
+    mAttachedTo.Construct();
+    mAttachedTo.Set(BrnDirector::VehicleRef::E_PLAYER_CAR,
+                    static_cast<EActiveRaceCarIndex>(0), 0u);
+
+    // 0x822248E8  stw 0, 0x170(this)                        -- the car-to-camera box emptied.
+    mCarToCamera.Construct();
+
+    // 0x822248EC  stfs flt_820037C8 (-1.0f), 0x210(this)   -- GroundConstraint::Construct, inlined:
+    // 0x822248F0  stw 0, 0x1C0(this)                          its height, then its box emptied.
+    mGroundConstraint.Construct();
+
+    // 0x822248F4..0x82224908 (r10 = this + 0x10)            -- FrustrumCollisionResolver::Construct, inlined.
+    mFrustrumCollisionResolver.Construct();
+
+    // 0x8222490C..0x82224928 -- the bool block, in the console's (scrambled) store order.
+    mbFailOnContact       = 0;                    // 0x8222490C stb 0, 0x24A
+    mbTestAgainstWorldOnly= 0;                    // 0x82224910 stb 0, 0x24C
+    mbUseGroundConstraint = 0;                    // 0x82224914 stb 0, 0x24B
+    mbUseFrustrumResolver = 0;                    // 0x82224918 stb 0, 0x24D
+    mbSmoothRadiusChanges = 0;                    // 0x8222491C stb 0, 0x249
+    mbDoVehicleCollision  = lbDoVehicleCollision;   // 0x82224924 stb r4, 0x24F  <- THE ARGUMENT
+    mbAutoElevate         = 1;                    // 0x82224928 stb 1, 0x248
+
+    // The minimum elevation starts at -89 degrees (flt_82008610), i.e. no floor. DWARF h:74, inlined.
+    mPitchMover.Construct(-89.0f);                // 0x8222492C / 0x82224930 stfs 0x238, 0x234
+
+    // 0x82224934 / 0x8222493C -- the two tail floats Construct seeds.
+    // +0x23C is loaded from the .data global 0x82CDA560, not from an immediate: Camera::KF_DEFAULT_NEAR_CLIP_DISTANCE,
+    // the cell Camera::GetNearClipDistance returns (0x82205BB0) and the director's "Clipping" debug page tunes.
+    mfMaxRadius          = rw::math::fpu::MAX_FLOAT;   // 0x82224934 stfs flt_8200173C, 0x240
+    mfDesiredNearClip    = Camera::KF_DEFAULT_NEAR_CLIP_DISTANCE;   // 0x8222493C stfs flt_82CDA560, 0x23C
+}
+
 // ----------------------------------------------------------------------------
 // BrnDirector::Camera::CollisionPolicyAttachedToVehicle::SetDesiredHeight @0x821F3950
 //   li    r10, 1

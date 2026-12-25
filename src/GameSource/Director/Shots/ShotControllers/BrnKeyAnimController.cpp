@@ -292,66 +292,43 @@ void KeyAnimController::UpdateCameraFromICE(const ICE::ICETake& lrTake,
 // space, build the look-at frame, roll it by the authored dutch angle, and publish the look
 // point as the camera's subject.
 // ============================================================================
-void KeyAnimController::UpdateTransformationMatrix(const ICE::ICETake& lrTake,
-                                                   const ICE::CameraSpaceHandler& lrSpaces,
+void KeyAnimController::UpdateTransformationMatrix(const ICE::ICETake& lPlaybackTake,
+                                                   const ICE::CameraSpaceHandler& lCameraSpaceHandler,
                                                    Camera::Camera* lpCamera)
 {
-    rw::math::vpu::Vector3 lEyePosition;
-    lEyePosition.mV.v[0] = lrTake.GetValueFloat(E_ICE_EYE_X);
-    lEyePosition.mV.v[1] = lrTake.GetValueFloat(E_ICE_EYE_Y);
-    lEyePosition.mV.v[2] = lrTake.GetValueFloat(E_ICE_EYE_Z);
-    lEyePosition.mV.v[3] = 0.0f;
+    f32 lfEyeX = lPlaybackTake.GetValueFloat(E_ICE_EYE_X);
+    f32 lfEyeY = lPlaybackTake.GetValueFloat(E_ICE_EYE_Y);
+    f32 lfEyeZ = lPlaybackTake.GetValueFloat(E_ICE_EYE_Z);
+    rw::math::vpu::Vector3 lvEye(lfEyeX, lfEyeY, lfEyeZ);
 
-    rw::math::vpu::Vector3 lLookPosition;
-    lLookPosition.mV.v[0] = lrTake.GetValueFloat(E_ICE_LOOK_X);
-    lLookPosition.mV.v[1] = lrTake.GetValueFloat(E_ICE_LOOK_Y);
-    lLookPosition.mV.v[2] = lrTake.GetValueFloat(E_ICE_LOOK_Z);
-    lLookPosition.mV.v[3] = 0.0f;
+    f32 lfLookX = lPlaybackTake.GetValueFloat(E_ICE_LOOK_X);
+    f32 lfLookY = lPlaybackTake.GetValueFloat(E_ICE_LOOK_Y);
+    f32 lfLookZ = lPlaybackTake.GetValueFloat(E_ICE_LOOK_Z);
+    rw::math::vpu::Vector3 lvLookAt(lfLookX, lfLookY, lfLookZ);
 
-    const ICE::eICESpace leEyeSpace =
-        static_cast<ICE::eICESpace>(lrTake.GetValueInt(E_ICE_SPACE_EYE));
-    const rw::math::vpu::Vector3 lWorldEyePosition =
-        lrSpaces.TransformToWorld(lEyePosition, leEyeSpace);
+    ICE::eICESpace leEyeSpace = static_cast<ICE::eICESpace>(lPlaybackTake.GetValueInt(E_ICE_SPACE_EYE));
+    lvEye = lCameraSpaceHandler.TransformToWorld(lvEye, leEyeSpace);
 
-    const ICE::eICESpace leLookSpace =
-        static_cast<ICE::eICESpace>(lrTake.GetValueInt(E_ICE_SPACE_LOOK));
-    const rw::math::vpu::Vector3 lWorldLookPosition =
-        lrSpaces.TransformToWorld(lLookPosition, leLookSpace);
+    ICE::eICESpace leLookSpace = static_cast<ICE::eICESpace>(lPlaybackTake.GetValueInt(E_ICE_SPACE_LOOK));
+    lvLookAt = lCameraSpaceHandler.TransformToWorld(lvLookAt, leLookSpace);
 
-    // A shot authored against the SCENE space is a world-anchored shot.
-    lpCamera->GetState().SetFlag(Camera::CameraState::E_FLAG_DONT_UPDATE_SCENESPACE,
-                                 leEyeSpace == ICE::eICE_SCENE_SPACE
-                                 || leLookSpace == ICE::eICE_SCENE_SPACE);
+    if (leEyeSpace != ICE::eICE_SCENE_SPACE && leLookSpace != ICE::eICE_SCENE_SPACE)
+    {
+        lpCamera->GetState().SetFlag(Camera::CameraState::E_FLAG_DONT_UPDATE_SCENESPACE, false);
+    }
+    else
+    {
+        lpCamera->GetState().SetFlag(Camera::CameraState::E_FLAG_DONT_UPDATE_SCENESPACE, true);
+    }
 
-    const rw::math::vpu::Matrix44Affine lLookAt =
-        Camera::Utils::CreateLookAt(lWorldEyePosition, lWorldLookPosition);
+    rw::math::vpu::Matrix44Affine lCameraXform = Camera::Utils::CreateLookAt(lvEye, lvLookAt);
 
-    // The dutch (roll) angle, authored in turns over [-0.25, +0.25].
-    //
-    // The console does NOT call sin/cos here: it inlines the X360 XMVectorSinCos pair --
-    // range-reduce the angle by 2*pi against the {pi, 2*pi, 1/pi, 1/(2*pi)} block at
-    // unk_82000C60, then two 12-term minimax polynomials whose coefficient blocks
-    // (unk_82000BD0.. = {1, -1/6, 1/120, -1/5040, ...} and unk_82000C00.. =
-    // {1, -1/2, 1/24, -1/720, ...}) are exactly the odd sine and even cosine series. Read
-    // out of the image and confirmed term by term; de-optimised here to the scalar pair.
-    const f32 lfDutchRadians = lrTake.GetValueFloat(E_ICE_DUTCH) * KF_TURNS_TO_RADIANS;
-    const f32 lfSin = rw::math::fpu::Sin(lfDutchRadians);
-    const f32 lfCos = rw::math::fpu::Cos(lfDutchRadians);
-
-    // Roll the look-at frame about its own at-axis:
-    //   right' = right*cos + up*sin        up' = up*cos - right*sin
-    // (the at/position rows pass through untouched).
-    rw::math::vpu::Matrix44Affine& lrTransform = lpCamera->mTransform;
-    lrTransform.zAxis = lLookAt.zAxis;
-    lrTransform.wAxis = lLookAt.wAxis;
-    lrTransform.xAxis = lLookAt.xAxis * lfCos + lLookAt.yAxis * lfSin;
-    lrTransform.yAxis = lLookAt.yAxis * lfCos - lLookAt.xAxis * lfSin;
-
+    f32 lfDutch = lPlaybackTake.GetValueFloat(E_ICE_DUTCH) * rw::math::fpu::TWO_PI;
+    lpCamera->SetTransform(rw::math::vpu::RotateAroundZAxis(lCameraXform, lfDutch));
     lpCamera->ValidateTransformWithDebugInfo();
 
-    // The take's look point IS the camera's subject.
     lpCamera->mbHasSubject = true;
-    lpCamera->mSubject = lWorldLookPosition;
+    lpCamera->mSubject     = lvLookAt;
 }
 
 // ============================================================================

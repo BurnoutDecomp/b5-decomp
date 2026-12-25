@@ -436,20 +436,7 @@ void Camera::SetRequestedTimeDilation(f32 lfTimeScale)
 // single 0x10000 bit.) FLAG: the two constant magnitudes are un-recovered rodata -- see
 // the KF_*_NEAR_CLIP_DISTANCE definitions above; the branch logic here is X360-exact.
 // ----------------------------------------------------------------------------
-f32 Camera::GetNearClipDistance() const
-{
-    if (mbHasCustomNearClipDistance)
-    {
-        return mfCustomNearClipDistance;
-    }
-    // CameraState::IsFlagSet's materialised bool (ARTIST 0x82205B88..0x82205B98).
-    if (mState.IsFlagSet(CameraState::E_FLAG_SMALL_NEAR_CLIP))
-    {
-        return KF_SMALL_NEAR_CLIP_DISTANCE;
-    }
-    return KF_DEFAULT_NEAR_CLIP_DISTANCE;
-}
-
+// Inline in Camera.h.
 // ----------------------------------------------------------------------------
 // BrnDirector::Camera::Camera::Clear @0x8223CE70 (destub wave 2026-07-26)
 //

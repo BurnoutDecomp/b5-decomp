@@ -7,7 +7,6 @@
 #include "rw/math/vpu/matrix44_operation.h"          // TransformPoint(Vector3, Matrix44) (ProjectWorldSpacePointToScreen)
 #include "rw/math/vpu/matrix44affine_operation.h"    // Mult / TransformPoint /
                                                      //   InverseOfMatrixWithOrthonormal3x3
-#define CGS_ARTIST_CAMERAUTILS_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\director\\camera\\Utils/CameraUtils.h"
 #include "GameSource/Director/Utils/BrnDirectorPostOfficeTypes.h"   // LineTestNearestPostBox (ResolveLineTestNearest...)
 #include "SDKs/XboxMath/XMVectorSinCos.h"                        // XboxMath::XMVectorSinCos (ApplyPitchAboutPointRads)
 #include "SDKs/EATech/include/rw/math/vpu/trig.h"                 // rw::math::vpu::ACos (GetPitchAboutPointRads)
@@ -425,216 +424,47 @@ Matrix44Affine CreateLookAt(Vector3 lEyePosition, Vector3 lTargetPosition, Vecto
     return lLookAt;
 }
 
-// ----------------------------------------------------------------------------------------
-// ⭐ @0x82222180 -- CameraUtils.cpp:453. The ZXY Euler angles (radians) of an affine's
-// rotation. THE gate that was holding the fly-by's camera BANK: TrafficLaneTruck::Update
-// feeds it the frame-to-frame relative rotation and the road-runner behaviour rolls the
-// camera by the resulting yaw rate.
-//
-// Read off the raw instruction stream (the pseudocode fuses the two degenerate arms):
-//
-//   0x822221A4..0x82222218  the three ROTATION rows are each clamped lane-wise into
-//                             [-1, +1]: vmaxfp against {-1,-1,-1,0} (flt_820037C8) then
-//                             vminfp against {+1,+1,+1,0} (flt_82001C98). The translation
-//                             row is never loaded.
-//   0x8222221C..0x82222264  the "keep last frame" arm: only when lpLastAngles is non-null
-//                             AND | |zAxis.y| - 1 | < lfVerticalComparisonEpsilon, i.e. the
-//                             frame is within epsilon of straight up/down, where the yaw and
-//                             roll are not separable. Returns *lpLastAngles VERBATIM.
-//   0x82222268..0x82222294  pitch = XMVectorASin(-zAxis.y)   -> lane x  (vrlimi128 mask 8)
-//   0x822222BC / 0x822222FC the two-sided gate on that pitch: pi/2 > pitch > -pi/2
-//                             (flt_82001754 / flt_82005560, both dumped).
-//   0x8222232C..0x822223E8    normal arm, yaw : atan2(zAxis.x, zAxis.z) -> lane y (mask 4/3)
-//   0x822223EC..0x8222243C    normal arm, roll: atan2(xAxis.y, yAxis.y) -> lane z (mask 2/2)
-//   0x82222440 / 0x822224B0   the two DEGENERATE arms -- the compiler duplicated one body
-//                             into two stack-slot allocations; both compute the identical
-//                             pair: yaw = atan2(xAxis.z, xAxis.x) and roll = 0
-//                             (flt_82001CC0). At the poles the roll is folded into the yaw,
-//                             which is exactly what that substitution says.
-//
-// ⚠️ VMX128 OPERAND-ORDER NOTE (a correction to the rule this tree recorded with SLerp):
-// IDA prints the PLAIN VMX `vnmsubfp` in architectural order, so 0x82222470's
-// `vnmsubfp v13, v0, v13, v12` really is `vB - vA*vC`. The VMX128 forms are NOT the same
-// shape -- `vnmsubfp128 vD, vA, vB` is `vD -= vA*vB` and `vmaddcfp128 vD, vA, vB` is
-// `vD = vA*vD + vB`, with IDA printing the implied vD as an extra operand. Both are pinned
-// by the reciprocal idiom at 0x82222364/0x8222236C, which only reads as `t = 1 - e*d` and
-// `num * (1/den)` under that reading.
-//
-// FLAG (PC-platform, numeric): XMVectorASin is the console's minimax polynomial; std::asin
-// is the exact form, the same de-optimisation the rest of this file already applies. The
-// clamp above guarantees the argument is in range, so there is no domain risk.
-// FLAG (lane w): the console never writes the fourth lane -- it loads the result register
-// from an uninitialised stack slot and vrlimi128s only lanes x/y/z into it, so the w lane is
-// whatever residue was there. Pinned to 0 here rather than propagating indeterminate bits;
-// every consumer reads xyz only (IsValid / GetLocalAngularVelocity().y).
-Vector3 EulerAnglesZXYFromMatrix44Affine(Matrix44Affine lIn, Vector3* lpLastAngles,
-                                         f32 lfVerticalComparisonEpsilon)
+// ARTIST 0x82222180 (DWARF CameraUtils.cpp:455..:459). When the view is close to vertical and the caller has last frame's
+// angles, those are returned unchanged.
+Vector3 EulerAnglesZXYFromMatrix44Affine(const Matrix44Affine& lIn, Vector3* lpLastAngles, f32 lfVerticalComparisonEpsilon)
 {
-    const Vector3 lXaxis = rw::math::vpu::Min(rw::math::vpu::Max(lIn.xAxis, Vector3(__lvx(KA_KV_MINUS_ONE, 0))),
-                                              Vector3(__lvx(KA_KV_PLUS_ONE, 0)));
-    const Vector3 lYaxis = rw::math::vpu::Min(rw::math::vpu::Max(lIn.yAxis, Vector3(__lvx(KA_KV_MINUS_ONE, 0))),
-                                              Vector3(__lvx(KA_KV_PLUS_ONE, 0)));
-    const Vector3 lZaxis = rw::math::vpu::Min(rw::math::vpu::Max(lIn.zAxis, Vector3(__lvx(KA_KV_MINUS_ONE, 0))),
-                                              Vector3(__lvx(KA_KV_PLUS_ONE, 0)));
+    Vector3        lAngles;
+    Matrix44Affine lMatrix;
+    Vector3        lMinValue(-1.0f, -1.0f, -1.0f);
+    Vector3        lMaxValue(1.0f, 1.0f, 1.0f);
+
+    lMatrix.xAxis = rw::math::vpu::Min(rw::math::vpu::Max(lIn.xAxis, lMinValue), lMaxValue);
+    lMatrix.yAxis = rw::math::vpu::Min(rw::math::vpu::Max(lIn.yAxis, lMinValue), lMaxValue);
+    lMatrix.zAxis = rw::math::vpu::Min(rw::math::vpu::Max(lIn.zAxis, lMinValue), lMaxValue);
 
     if (lpLastAngles != 0
-        && std::fabs(std::fabs(lZaxis.mV.y) - 1.0f) < lfVerticalComparisonEpsilon)
+        && rw::math::fpu::IsSimilar(rw::math::vpu::Abs(lMatrix.zAxis.Y()), 1.0f, lfVerticalComparisonEpsilon))
     {
         return *lpLastAngles;
     }
 
-    Vector3 lEulerAngles;
-    lEulerAngles.mV.x = std::asin(-lZaxis.mV.y);
-    lEulerAngles.mV.w = 0.0f;
+    lAngles.X() = rw::math::vpu::ASin(-lMatrix.zAxis.Y());
 
-    if (rw::math::fpu::HALF_PI > lEulerAngles.mV.x && lEulerAngles.mV.x > -rw::math::fpu::HALF_PI)
+    if (lAngles.X() < rw::math::fpu::HALF_PI)
     {
-        lEulerAngles.mV.y = ATan2(lZaxis.mV.x, lZaxis.mV.z);
-        lEulerAngles.mV.z = ATan2(lXaxis.mV.y, lYaxis.mV.y);
+        if (lAngles.X() > -rw::math::fpu::HALF_PI)
+        {
+            lAngles.Y() = rw::math::vpu::ATan2(lMatrix.zAxis.X(), lMatrix.zAxis.Z());
+            lAngles.Z() = rw::math::vpu::ATan2(lMatrix.xAxis.Y(), lMatrix.yAxis.Y());
+        }
+        else
+        {
+            lAngles.Y() = rw::math::vpu::ATan2(lMatrix.xAxis.Z(), lMatrix.xAxis.X());
+            lAngles.Z() = 0.0f;
+        }
     }
     else
     {
-        lEulerAngles.mV.y = ATan2(lXaxis.mV.z, lXaxis.mV.x);
-        lEulerAngles.mV.z = 0.0f;
+        lAngles.Y() = rw::math::vpu::ATan2(lMatrix.xAxis.Z(), lMatrix.xAxis.X());
+        lAngles.Z() = 0.0f;
     }
 
-    return lEulerAngles;
-}
-
-// ----------------------------------------------------------------------------
-// RotateMatrix44AffineByEulerAnglesZXY  @0x82204F98 / PS3 @0xA9780   (368 asm lines)
-//
-// Callers: BehaviourGameplayExternal's CalculateCameraTransform (twice) and ApplyJumpEffects
-// (once), BrnCameraShake.cpp, and BrnPerlinShakeController / BrnBehaviourDebugFlyWorld /
-// BrnLooker.
-//
-// The console body is almost entirely an inlined XMVectorSinCos minimax polynomial. The
-// coefficients are an implementation detail OF sin and cos, and de-optimising a console
-// minimax to the exact libm form is the standing convention of this file -- already applied
-// to XMVectorASin and XMVectorATan inside EulerAnglesZXYFromMatrix44Affine directly above,
-// and to vrsqrtefp/vrefp in Normalize and OrthoNormalize3x3.
-//
-// WHAT THE ASM ACTUALLY IS, and how each claim below was settled:
-//
-//   * THE ANGLE LANES. Three SinCos evaluations, in source order Y, X, Z -- the console
-//     splats lane 1 first (0x82204F9C), lane 0 second (0x82205134), lane 2 third
-//     (0x82205328). So lEulerAngles is {x = pitch, y = yaw, z = roll}, which is also what
-//     the two DebugFlyWorld call sites pass ({0, mfYaw, 0} and {mfPitch, mfYaw, mfRoll}).
-//
-//   * THE RANGE REDUCTION IS DUMPED, not inferred: v30/v29 are lanes 3 and 1 of the 16-byte
-//     row at 0x82000C60, read out of the shipped image as
-//         {3.1415927, 6.2831855, 0.31830987, 0.15915494} == {pi, 2pi, 1/pi, 1/(2pi)}
-//     and the idiom at 0x82204FD0..0x82205024 is `x - 2pi * vrfin(x * (1/(2pi)))`. std::sin
-//     and std::cos do their own (better) argument reduction, so this drops out.
-//     ⚠️ Only the reduction row is attested; 0x82000BD0..0x82000C50 (the minimax
-//     coefficients themselves) read as UNMAPPED in the .id1 -- which is exactly why they are
-//     not transcribed and exactly why they do not need to be.
-//
-//   * THE THREE ELEMENTARY MATRICES, read off the vperm/vrlimi128 packing store-for-store:
-//         Ry rows: ( cosY, 0, -sinY ) ( 0, 1, 0 ) ( sinY, 0, cosY )    0x82205190..0x822051B8
-//         Rx rows: ( 1, 0, 0 ) ( 0, cosX, sinX ) ( 0, -sinX, cosX )    0x822052B0..0x822052F0
-//         Rz rows: ( cosZ, sinZ, 0 ) ( -sinZ, cosZ, 0 ) ( 0, 0, 1 )    0x82205454..0x8220549C
-//     Every one of the three has a ZERO fourth row (each is built by vperm-ing the zero
-//     register), which is why the composed rotation contributes no translation below.
-//
-//   * THE COMPOSITION ORDER, which is the only thing in here that was ever real work:
-//         lRotation = Mult(Rz, Mult(Rx, Ry))          [row-major, i.e. Z applied first]
-//         lrMatrix  = Mult(lrMatrix, lRotation)
-//     The inner product is at 0x822052EC..0x82205378 (Rx's rows broadcast against Ry's rows)
-//     and the outer at 0x8220547C..0x822054E8 (Rz's rows against that product).
-//
-//   * ⭐ AND IT ROUND-TRIPS. EulerAnglesZXYFromMatrix44Affine directly above is this
-//     function's exact inverse, so the order is TESTABLE rather than arguable. Composing the
-//     three rows above in this order gives
-//         zAxis = ( cosX*sinY, -sinX, cosX*cosY )
-//         xAxis.y = sinZ*cosX ,  yAxis.y = cosZ*cosX
-//     and the inverse reads back exactly pitch = asin(-zAxis.y), yaw = atan2(zAxis.x,
-//     zAxis.z), roll = atan2(xAxis.y, yAxis.y) -- which is, line for line, what the
-//     committed decomposition does. No other ordering of the three closes that loop.
-//
-// ⚠️ THE TRANSLATION ROW IS ROTATED TOO, AND THAT IS NOT A TRANSCRIPTION SLIP. The console
-//   loads all FOUR rows (r3, r3+0x10, r3+0x20, r3+0x30 at 0x82205440..0x822054F4) and stores
-//   all four back (0x822054F8..0x8220554C); the w row goes through the same
-//   `row.x*R0 + row.y*R1 + row.z*R2 + R3` cascade as the other three, with R3 == 0. So this
-//   is the plain affine product `lrMatrix * lRotation`, and a matrix with a non-zero
-//   position has that position swung about the WORLD ORIGIN. Callers that want an in-place
-//   re-orientation must hand it a matrix whose Pos() is zero (DebugFlyWorld does exactly
-//   that: it SetIdentity()s a scratch frame first). Preserved deliberately -- it is the
-//   console's own behaviour, and Looker's fixed-look-offset path depends on whatever it
-//   produces.
-//
-// The implementation below uses the original SDK VMX SinCos and full four-lane row operations.
-// ----------------------------------------------------------------------------
-namespace
-{
-    struct NativeAffineRows { __vector4 x, y, z, w; };
-
-    __vector4 RotateDirectionRow(__vector4 row, const NativeAffineRows& right)
-    {
-        __vector4 v = __vmulfp(__vspltw(row, 0), right.x);
-        v = __vmaddfp(__vspltw(row, 1), right.y, v);
-        return __vmaddfp(__vspltw(row, 2), right.z, v);
-    }
-
-    NativeAffineRows MultiplyNativeRows(const NativeAffineRows& left, const NativeAffineRows& right)
-    {
-        NativeAffineRows out;
-        out.x = RotateDirectionRow(left.x, right);
-        out.y = RotateDirectionRow(left.y, right);
-        out.z = RotateDirectionRow(left.z, right);
-        __vector4 v = __vmaddfp(__vspltw(left.w, 0), right.x, right.w);
-        v = __vmaddfp(__vspltw(left.w, 1), right.y, v);
-        out.w = __vmaddfp(__vspltw(left.w, 2), right.z, v);
-        return out;
-    }
-}
-
-// ARTIST 0x82204F98 uses three SDK VMX SinCos kernels, then multiplies
-// the Y, X and Z rotation rows and the input in the observed fused order.
-void RotateMatrix44AffineByEulerAnglesZXY(Matrix44Affine& lrMatrix, Vector3 lEulerAngles)
-{
-    __vector4 sy, cy, sx, cx, sz, cz;
-    XMVectorSinCos(&sy, &cy, __vspltw(lEulerAngles.mV, 1));
-    XMVectorSinCos(&sx, &cx, __vspltw(lEulerAngles.mV, 0));
-    XMVectorSinCos(&sz, &cz, __vspltw(lEulerAngles.mV, 2));
-    const __vector4 zero = __vspltisw(0);
-    const __vector4 ones = __vspltisw(-1);
-    const __vector4 sign = __vslw(ones, ones);
-    const __vector4 one = __vcfsx(__vspltisw(1), 0);
-    CGS_ALIGN(16) static const u32 sMask[4] = {
-        0x00010203u, 0x14151617u, 0x00010203u, 0x00010203u
-    };
-    const __vector4 mask = __lvx(sMask, 0);
-
-    NativeAffineRows y;
-    y.x = __vrlimi(__vperm(cy, zero, mask), __vxor(sy, sign), 2, 0);
-    y.y = __vrlimi(__vperm(zero, one, mask), zero, 2, 0);
-    y.z = __vrlimi(__vperm(sy, zero, mask), cy, 2, 0);
-    y.w = zero;
-
-    NativeAffineRows x;
-    x.x = __vrlimi(__vperm(one, zero, mask), zero, 2, 0);
-    x.y = __vrlimi(__vperm(zero, cx, mask), sx, 2, 0);
-    x.z = __vrlimi(__vperm(zero, __vxor(sx, sign), mask), cx, 2, 0);
-    x.w = zero;
-
-    NativeAffineRows z;
-    z.x = __vrlimi(__vperm(cz, sz, mask), zero, 2, 0);
-    z.y = __vrlimi(__vperm(__vxor(sz, sign), cz, mask), zero, 2, 0);
-    z.z = __vrlimi(__vperm(zero, zero, mask), one, 2, 0);
-    z.w = zero;
-
-    const NativeAffineRows rotation = MultiplyNativeRows(z, MultiplyNativeRows(x, y));
-    NativeAffineRows input;
-    input.x = lrMatrix.xAxis.mV;
-    input.y = lrMatrix.yAxis.mV;
-    input.z = lrMatrix.zAxis.mV;
-    input.w = lrMatrix.wAxis.mV;
-    const NativeAffineRows out = MultiplyNativeRows(input, rotation);
-    lrMatrix.xAxis.mV = out.x;
-    lrMatrix.yAxis.mV = out.y;
-    lrMatrix.zAxis.mV = out.z;
-    lrMatrix.wAxis.mV = out.w;
+    return lAngles;
 }
 
 // ============================================================================
@@ -971,246 +801,6 @@ f32 ExponentialLerp(f32 lfFrom, f32 lfTo, f32 lfParameter)
 }
 
 // ----------------------------------------------------------------------------
-// DirectionPreservingSLerp @0x82205558   (322 asm lines, DWARF CameraUtils.h:742)
-//
-// The orientation blend the whole camera-interpolation family sits on. An ordinary slerp
-// re-derives the rotation axis every frame from the CURRENT pair of orientations; when the
-// blend passes through a half turn that axis flips sign and the camera visibly snaps to the
-// short way round. This one remembers the axis it used last frame and, when the freshly
-// extracted one points the other way, deliberately takes the LONG way (angle - 2*pi) so the
-// rotation keeps going in the same direction.
-//
-// asm walk (r3 = sret, r4 = lrFrom, r5 = lrTo, r6 = lrLastAxis, r7 = lrbWasInverted, v1 = t):
-//   0x822055A8  assert lpbWasInvertedLastTime != NULL                  (CameraUtils.h:742)
-//   0x822055D8  vcmpgefp128. 0, t   -> t <= 0: copy lrFrom's three rows out and return
-//   0x82205618  vcmpgefp128. t, 1   -> t >= 1: copy lrTo's three rows out and return
-//   0x82205660..0x822056D8  a vmrghw/vmrglw TRANSPOSE of lrFrom, then a row cascade against
-//                           lrTo == R = lrFrom^T * lrTo, the relative rotation
-//   0x822056E0  QueryRotate(R, &axis, &angle)
-//   0x82205708  vcmpgtfp. 0.034906585, angle   -> the SMALL-ANGLE arm
-//   ... otherwise the axis-memory arm, then out = lrFrom * RotationAxis(axis, angle')
-//   0x822058xx  store the three result rows to the sret
-//
-// ⭐ THE ROUND TRIP IS THE PROOF OF THE DECODE, and it is exact at both ends:
-//   t == 0 -> lrFrom (the early-out), and the general path also gives lrFrom * I.
-//   t == 1 -> lrTo   (the early-out), and the general path gives
-//             lrFrom * R == lrFrom * lrFrom^T * lrTo == lrTo.
-// Getting the multiply order backwards (R = lrTo * lrFrom^T, or out = M * lrFrom) breaks
-// one of those two, which is what pinned the order rather than pattern-matching.
-//
-// ⚠️ THE SMALL-ANGLE ARM IS NOT A SLERP AT ALL. Under ~2 degrees the console abandons the
-// axis/angle form entirely and does a COMPONENTWISE LERP of the three basis rows, then
-// re-normalises each one (three separate vmsum3fp128 + vrsqrtefp + two-Newton pipelines).
-// That is cheaper and better conditioned than an axis extracted from a near-identity matrix,
-// where the antisymmetric part is all rounding noise. It also means the axis memory is NOT
-// consulted on this path.
-// ⚠️ THE INVERSION TEST HAS TWO CLAUSES AND BOTH MATTER: the axis is only inverted when it
-// has flipped relative to the remembered one (dot < 0) AND EITHER the rotation is more than
-// a quarter turn OR it was already inverted last frame. The second disjunct is the latch
-// that keeps a long blend consistent once it has committed to the long way round; dropping
-// it makes the camera flip back mid-transition, which is exactly the artefact this function
-// is named for.
-// ⚠️ THE THREE ANGLE CONSTANTS ARE DUMPED, not derived: 0.034906585 (2 degrees in radians,
-// the same threshold rw's own Matrix44Affine SLerp uses), 1.5707964 (pi/2) and 6.2831855
-// (2*pi).
-// ----------------------------------------------------------------------------
-Matrix33 DirectionPreservingSLerp(const Matrix33& lrFrom, const Matrix33& lrTo,
-                                  Vector3& lrLastAxis, bool& lrbWasInvertedLastTime,
-                                  VecFloat lvT)
-{
-    const f32 KF_FULL_TURN        = 6.2831855f;     // 2*pi
-
-    CGS_ASSERT_AT(&lrbWasInvertedLastTime != 0, "lpbWasInvertedLastTime != NULL", CGS_ARTIST_CAMERAUTILS_FILE, 742);   // h:742
-
-    // The genuine SDK VecFloat exposes the broadcast scalar through operator f32().
-    const f32 lfT = lvT;
-
-    // 0x822055D8 / 0x82205618 -- the two early-outs, both plain three-row copies.
-    if (0.0f >= lfT)
-    {
-        return lrFrom;
-    }
-    if (lfT >= 1.0f)
-    {
-        return lrTo;
-    }
-
-    // R = lrFrom^T * lrTo -- the rotation that carries lrFrom onto lrTo.
-    Matrix44Affine lFromAffine;
-    lFromAffine.xAxis = lrFrom.xAxis;
-    lFromAffine.yAxis = lrFrom.yAxis;
-    lFromAffine.zAxis = lrFrom.zAxis;
-    {
-        const Vector3 lAggregateValue(0.0f, 0.0f, 0.0f);
-        lFromAffine.wAxis = lAggregateValue;
-    }
-
-    Matrix44Affine lToAffine;
-    lToAffine.xAxis = lrTo.xAxis;
-    lToAffine.yAxis = lrTo.yAxis;
-    lToAffine.zAxis = lrTo.zAxis;
-    {
-        const Vector3 lAggregateValue(0.0f, 0.0f, 0.0f);
-        lToAffine.wAxis = lAggregateValue;
-    }
-
-    // The console's transpose is the vmrghw/vmrglw lane merge; for an orthonormal basis the
-    // SDK's orthonormal inverse is the same 3x3 (its translation lane is computed from a zero
-    // position here and then never read).
-    const Matrix44Affine lFromTranspose =
-        rw::math::vpu::InverseOfMatrixWithOrthonormal3x3(lFromAffine);
-    const Matrix44Affine lRelative = rw::math::vpu::Mult(lFromTranspose, lToAffine);
-
-    Vector3 lAxis;
-    f32     lfAngle = 0.0f;
-    rw::math::vpu::QueryRotate(lRelative, lAxis, lfAngle);
-
-    Matrix33 lResult;
-
-    if (rw::math::fpu::MATRIX_MIN_SLERP_ANGLE > lfAngle)
-    {
-        // 0x82205720..0x822057F0 -- componentwise lerp of the three rows, each renormalised.
-        lResult.xAxis = Normalize(Lerp(lrFrom.xAxis, lrTo.xAxis, lfT));
-        lResult.yAxis = Normalize(Lerp(lrFrom.yAxis, lrTo.yAxis, lfT));
-        lResult.zAxis = Normalize(Lerp(lrFrom.zAxis, lrTo.zAxis, lfT));
-
-        // The console still refreshes the remembered axis on this path (`stvx128 v11, r0,
-        // r22`), so a later frame that leaves the small-angle band has something to compare
-        // against rather than a stale axis from before the blend.
-        lrLastAxis = lAxis;
-        return lResult;
-    }
-
-    // ---- the axis-memory arm -------------------------------------------------------------
-    const f32 lfDotWithLast = rw::math::vpu::Dot(lrLastAxis, lAxis);
-
-    f32 lfBlendedAngle;
-    if (0.0f > lfDotWithLast &&
-        (lfAngle > rw::math::fpu::HALF_PI || lrbWasInvertedLastTime))
-    {
-        // Take the long way round, and remember that we did.
-        lrLastAxis              = rw::math::vpu::Mult(lAxis, -1.0f);   // the vxor sign flip
-        lfBlendedAngle          = (lfAngle - KF_FULL_TURN) * lfT;
-        lrbWasInvertedLastTime  = true;
-    }
-    else
-    {
-        lrLastAxis              = lAxis;
-        lfBlendedAngle          = lfAngle * lfT;
-        lrbWasInvertedLastTime  = false;
-    }
-
-    const Matrix44Affine lStep = rw::math::vpu::Matrix44AffineFromAxisRotationAngle(
-        lAxis, Vector4(lfBlendedAngle, lfBlendedAngle, lfBlendedAngle, lfBlendedAngle));
-
-    const Matrix44Affine lRotated = rw::math::vpu::Mult(lFromAffine, lStep);
-
-    lResult.xAxis = lRotated.xAxis;
-    lResult.yAxis = lRotated.yAxis;
-    lResult.zAxis = lRotated.zAxis;
-    return lResult;
-}
-
-// ----------------------------------------------------------------------------
-// DirectionPreservingSLerp(Matrix44Affine) @0x82217C08   (501 asm lines, CameraUtils.h:821)
-//
-// The AFFINE overload of the direction-preserving slerp -- the one
-// CameraInterpolationController::Update selects for interpolation METHOD 0 (the plain camera
-// slerp, as opposed to method 1's rotate-about-pivot). It is the same idea as the Matrix33
-// overload above and shares its axis memory, but it differs in two ways that matter:
-//
-//   1. IT CARRIES A TRANSLATION. Four rows in, four rows out, and the fourth is a PLAIN
-//      LERP -- never slerped, never normalised (asm 0x82218xxx tail:
-//          lvx128 v11, From+0x30 ; lvx128 v10, To+0x30
-//          vsubfp v0, v10, v11 ; vmaddcfp128 v0, t, v0, v11 ; stvx128 v0, out+0x30
-//      i.e. From.wAxis + t * (To.wAxis - From.wAxis)).
-//   2. THERE IS NO SMALL-ANGLE ARM. The Matrix33 overload drops to a componentwise row lerp
-//      under ~2 degrees; this one has no such branch at all (the 0.034906585 constant does
-//      not appear anywhere in the function). Every non-degenerate blend goes through
-//      axis/angle. Adding the shortcut "for consistency" would be a divergence.
-//
-// Everything else matches the Matrix33 overload store for store: the same
-// lpbWasInvertedLastTime assert (at :821 rather than :742), the same two early-outs (t <= 0
-// copies From, t >= 1 copies To -- all FOUR rows in this overload), the same
-// R = From^T * To relative rotation, and the same inversion latch (dot against the
-// remembered axis < 0, AND either the angle exceeds pi/2 or we were already inverted, then
-// take angle - 2*pi and remember it).
-//
-// ⚠️ THE CONSOLE REACHES THE AXIS/ANGLE EXTRACTION THROUGH sub_82216510 @0x82216510
-// (210 asm lines), NOT through QueryRotate. That helper has the same two callees as
-// QueryRotate (XMVectorATan and rw::math::vpu::QueryRotateDegenerateUnitAxis) and publishes
-// THREE outputs -- the axis, the angle, and a third value this call site never reads (its
-// other caller, rw::math::vpu::SLerp @0x82216858, is what consumes it). Since the two values
-// this path does use are exactly QueryRotate's pair, the extraction is expressed through
-// QueryRotate here rather than duplicating it. FLAG: if sub_82216510's third output is ever
-// found to differ from QueryRotate's arithmetic on some input, this is the site to revisit.
-//
-// ⚠️ THE ROTATION MATRIX IS BUILT INLINE at the console (the vsubfp 1-cos / three T*axis
-// multiplies / vperm+vrlimi assembly near the tail) rather than through a call. That is the
-// standard axis-angle-to-matrix construction, which is what
-// Matrix44AffineFromAxisRotationAngle already is; using it changes no arithmetic.
-// ----------------------------------------------------------------------------
-Matrix44Affine DirectionPreservingSLerp(const Matrix44Affine& lrFrom, const Matrix44Affine& lrTo,
-                                        Vector3& lrLastAxis, bool& lrbWasInvertedLastTime,
-                                        VecFloat lvT)
-{
-    const f32 KF_FULL_TURN    = 6.2831855f;     // 2*pi
-
-    CGS_ASSERT(&lrbWasInvertedLastTime != 0, "lpbWasInvertedLastTime != NULL");   // h:821
-
-    const f32 lfT = lvT;
-
-    // The two early-outs copy all FOUR rows (asm 0x82217C70 / 0x82217CC0).
-    if (0.0f >= lfT)
-    {
-        return lrFrom;
-    }
-    if (lfT >= 1.0f)
-    {
-        return lrTo;
-    }
-
-    // R = lrFrom^T * lrTo, the relative rotation. (Only the 3x3 of R is consulted below;
-    // the console computes a fourth row here too and then never reads it.)
-    const Matrix44Affine lFromTranspose =
-        rw::math::vpu::InverseOfMatrixWithOrthonormal3x3(lrFrom);
-    const Matrix44Affine lRelative = rw::math::vpu::Mult(lFromTranspose, lrTo);
-
-    Vector3 lAxis;
-    f32     lfAngle = 0.0f;
-    rw::math::vpu::QueryRotate(lRelative, lAxis, lfAngle);
-
-    const f32 lfDotWithLast = rw::math::vpu::Dot(lrLastAxis, lAxis);
-
-    f32 lfBlendedAngle;
-    if (0.0f > lfDotWithLast &&
-        (lfAngle > rw::math::fpu::HALF_PI || lrbWasInvertedLastTime))
-    {
-        lrLastAxis             = rw::math::vpu::Mult(lAxis, -1.0f);
-        lfBlendedAngle         = (lfAngle - KF_FULL_TURN) * lfT;
-        lrbWasInvertedLastTime = true;
-    }
-    else
-    {
-        lrLastAxis             = lAxis;
-        lfBlendedAngle         = lfAngle * lfT;
-        lrbWasInvertedLastTime = false;
-    }
-
-    const Matrix44Affine lStep = rw::math::vpu::Matrix44AffineFromAxisRotationAngle(
-        lAxis, Vector4(lfBlendedAngle, lfBlendedAngle, lfBlendedAngle, lfBlendedAngle));
-
-    Matrix44Affine lResult = rw::math::vpu::Mult(lrFrom, lStep);
-
-    // The fourth row is a PLAIN LERP -- see the banner. Mult above already wrote a wAxis
-    // (lrFrom's translation put through lStep); this overwrites it, which is what the
-    // console's separate tail store does.
-    lResult.wAxis = Lerp(lrFrom.wAxis, lrTo.wAxis, lfT);
-
-    return lResult;
-}
-
-// ----------------------------------------------------------------------------
 // GetSizeOnScreen @0x82221918   (360 asm lines)
 //
 // The on-screen footprint of an oriented AABB, in NORMALISED SCREEN FRACTIONS: project all
@@ -1242,10 +832,10 @@ Matrix44Affine DirectionPreservingSLerp(const Matrix44Affine& lrFrom, const Matr
 //   rejected -- it is projected with a negative divisor and lands mirrored through the
 //   origin. Also the console's own behaviour; also reproduced.
 // ----------------------------------------------------------------------------
-Vector2 GetSizeOnScreen(Matrix44Affine lCameraToWorld,
+Vector2 GetSizeOnScreen(const Matrix44Affine& lCameraToWorld,
                         VecFloat lHorizontalFOVDegs,
                         VecFloat lAspectRatio,
-                        Matrix44Affine lAABBToWorld,
+                        const Matrix44Affine& lAABBToWorld,
                         AABBox lAABB)
 {
     // DWARF _compile/BrnDirectorUnity.cpp:7285..:7405 (CameraUtils.cpp:57..:110): lWidthToZRatio, lHeightToZRatio,
@@ -1431,58 +1021,57 @@ Vector3 FindNonParallelNormalisedVectorTo(Vector3 lV)
 }
 
 namespace {
-Vector3 SphericalBlend(Vector3 a, Vector3 b, f32 t)
-{
-    using namespace rw::math::vpu;
-    const f32 dot = Dot(a, b);
-    if (dot > std::cos(0.087266468f)) return Normalize(a + (b - a) * t);
-    const f32 angle = std::acos(dot);
-    return a * (std::sin((1.0f - t) * angle) / std::sin(angle))
-         + b * (std::sin(t * angle) / std::sin(angle));
-}
 }
 
-Vector3 SafeSLerp(Vector3 lV0, Vector3 lV1, VecFloat lAmount)
+// ARTIST 0x8220D150 (DWARF CameraUtils.cpp:1196..:1223). The point and its velocity in the frustum's space, against the
+// frustum's width at the point's depth; the time is the first side it crosses.
+bool PointWillLeaveFrustrum(Vector3 lPoint, Vector3 lVelocity, const Matrix44Affine& lFustrumTransform,
+                            f32 lfHorizontalFOVDegs, f32 lfVerticalFOVDegs, f32* lpfTimeBeforeLeavingSecs)
 {
-    using namespace rw::math::vpu;
-    CGS_ASSERT(std::fabs(MagnitudeSquared(lV0) - 1.0f) <= rw::math::fpu::SMALL_FLOAT, "lV0 is not of unit length");
-    CGS_ASSERT(std::fabs(MagnitudeSquared(lV1) - 1.0f) <= rw::math::fpu::SMALL_FLOAT, "lV1 is not of unit length");
-    const f32 t = __vminfp(XMVectorReplicate(1.0f), __vmaxfp(XMVectorReplicate(static_cast<f32>(lAmount)), XMVectorReplicate(0.0f))).x;
-    if (Dot(lV0, lV1) > std::cos(3.0543263f)) return SphericalBlend(lV0, lV1, t);
-    const ::Vector3 perpendicular = Normalize(Cross(lV0, FindNonParallelNormalisedVectorTo(lV0)));
-    const f32 bend = std::cos(2.0f * 0.087266468f);
-    const ::Vector3 fromControl = SphericalBlend(lV0, perpendicular, bend);
-    const ::Vector3 toControl = SphericalBlend(lV1, perpendicular, bend);
-    return SphericalBlend(SphericalBlend(lV0, toControl, t), SphericalBlend(fromControl, lV1, t), t);
-}
-
-// ARTIST 8220D150: project to the current eye-space cross section, then
-// predict the first horizontal/vertical boundary crossing. Z velocity is not used.
-bool PointWillLeaveFrustrum(const Matrix44Affine& lTransform, Vector3 lPoint,
-                           Vector3 lVelocity, f32 lfHorizontalFOV, f32 lfVerticalFOV,
-                           f32* lpfTimeBeforeLeavingSecs)
-{
-    using namespace rw::math::vpu;
     CGS_ASSERT_AT(lpfTimeBeforeLeavingSecs != 0, "lpfTimeBeforeLeavingSecs != NULL", CGS_ARTIST_FILE, 1196);
-    CGS_ASSERT_AT(IsOrthogonal3x3(lTransform, rw::math::fpu::EPSILON), "IsOrthogonal3x3(lFustrumTransform)", CGS_ARTIST_FILE, 1197);
-    const ::Vector3 offset = lPoint - lTransform.Pos();
-    const ::Vector3 point(Dot(offset,lTransform.xAxis), Dot(offset,lTransform.yAxis), Dot(offset,lTransform.zAxis));
-    const ::Vector3 vel(Dot(lVelocity,lTransform.xAxis), Dot(lVelocity,lTransform.yAxis), Dot(lVelocity,lTransform.zAxis));
-    const f32 width = std::tan(lfHorizontalFOV * 0.0087266462f) * point.mV.z;
-    const f32 height = std::tan(lfVerticalFOV * 0.0087266462f) * point.mV.z;
-    if (std::fabs(point.mV.x) >= width || std::fabs(point.mV.y) >= height)
+    CGS_ASSERT_AT(rw::math::vpu::IsOrthogonal3x3(lFustrumTransform, rw::math::fpu::EPSILON), "IsOrthogonal3x3(lFustrumTransform)", CGS_ARTIST_FILE, 1197);
+
+    const Matrix44Affine lToFrustrumLocalSpace = rw::math::vpu::InverseOfMatrixWithOrthonormal3x3(lFustrumTransform);
+
+    const Vector3 lLocalPoint    = rw::math::vpu::TransformPoint(lPoint, lToFrustrumLocalSpace);
+    const Vector3 lLocalVelocity = rw::math::vpu::TransformVector(lVelocity, lToFrustrumLocalSpace);
+
+    const VecFloat lXWidthAtDisplacement = rw::math::vpu::Tan(lfHorizontalFOVDegs * (0.5f * rw::math::fpu::DEGREES_TO_RADIANS)) * lLocalPoint.Z();
+    const VecFloat lYWidthAtDisplacement = rw::math::vpu::Tan(lfVerticalFOVDegs * (0.5f * rw::math::fpu::DEGREES_TO_RADIANS)) * lLocalPoint.Z();
+
+    if (rw::math::vpu::Abs(lLocalPoint.X()) >= lXWidthAtDisplacement || rw::math::vpu::Abs(lLocalPoint.Y()) >= lYWidthAtDisplacement)
     {
         *lpfTimeBeforeLeavingSecs = 0.0f;
         return true;
     }
-    if (std::fabs(vel.mV.x) <= rw::math::fpu::EPSILON && std::fabs(vel.mV.y) <= rw::math::fpu::EPSILON)
+
+    if (rw::math::vpu::IsZero(lLocalVelocity.X()) && rw::math::vpu::IsZero(lLocalVelocity.Y()))
+    {
         return false;
-    f32 xTime = 10000.0f, yTime = 10000.0f;
-    if (vel.mV.x > 0.0f) xTime = (width - point.mV.x) / vel.mV.x;
-    else if (vel.mV.x < 0.0f) xTime = (-width - point.mV.x) / vel.mV.x;
-    if (vel.mV.y > 0.0f) yTime = (height - point.mV.y) / vel.mV.y;
-    else if (vel.mV.y < 0.0f) yTime = (-height - point.mV.y) / vel.mV.y;
-    *lpfTimeBeforeLeavingSecs = __vminfp(XMVectorReplicate(xTime), XMVectorReplicate(yTime)).x;
+    }
+
+    VecFloat lTimeToXIntersection = 10000.0f;   // 0x82005D9C
+    VecFloat lTimeToYIntersection = 10000.0f;   // 0x82005D9C
+
+    if (lLocalVelocity.X() > rw::math::vpu::GetVecFloat_Zero())
+    {
+        lTimeToXIntersection = (lXWidthAtDisplacement - lLocalPoint.X()) / lLocalVelocity.X();
+    }
+    else if (lLocalVelocity.X() < rw::math::vpu::GetVecFloat_Zero())
+    {
+        lTimeToXIntersection = (-lXWidthAtDisplacement - lLocalPoint.X()) / lLocalVelocity.X();
+    }
+
+    if (lLocalVelocity.Y() > rw::math::vpu::GetVecFloat_Zero())
+    {
+        lTimeToYIntersection = (lYWidthAtDisplacement - lLocalPoint.Y()) / lLocalVelocity.Y();
+    }
+    else if (lLocalVelocity.Y() < rw::math::vpu::GetVecFloat_Zero())
+    {
+        lTimeToYIntersection = (-lYWidthAtDisplacement - lLocalPoint.Y()) / lLocalVelocity.Y();
+    }
+
+    *lpfTimeBeforeLeavingSecs = rw::math::vpu::Min(lTimeToXIntersection, lTimeToYIntersection);
     return true;
 }
 
@@ -1514,142 +1103,6 @@ bool PointsWillPassEachOther(Vector3 lPointA, Vector3 lVelocityA, Vector3 lPoint
         }
     }
     return false;
-}
-
-// ============================================================================
-// ApplyPitchAboutPointRads @0x822183E0 and ResolveLineTestNearestUsingNormalStrict @0x8220CD58 -- BODIED
-// 2026-09-28 (owner's list, lane L2 CAMCOLLIDE): the two camera utils CollisionPolicyAttachedToVehicle's
-// scene-query pair calls (GenerateSceneQueries @0x82252734, ResolveCollisions @0x82224990).
-// Transcribed operation for operation from the raw instruction stream, the rounding chosen per instruction
-// (scratch/CRASHPARITY_0922/ROUNDING_RULE.md): vmulfp / vsubfp / vaddfp round on their own (rule 4), vmaddfp /
-// vmaddfp128 round ONCE (rule 3), vmsum3fp128 is one rounding of the f64 sum (rule 1). IDA prints the classic
-// vmaddfp in field order D, A, B, C, which computes D = A * C + B.
-// Native VMX operations retain their hardware rounding and non-Java behavior.
-// ============================================================================
-namespace
-{
-    Vector3 LaneVector(f32 x, f32 y, f32 z, f32 w)
-    {
-        return Vector3(XMVectorSet(x, y, z, w));
-    }
-
-    Vector3 LaneSplat(const Vector3& v, u32 lane)
-    {
-        if (lane == 0u) return Vector3(__vspltw(v.mV, 0));
-        if (lane == 1u) return Vector3(__vspltw(v.mV, 1));
-        if (lane == 2u) return Vector3(__vspltw(v.mV, 2));
-        return Vector3(__vspltw(v.mV, 3));
-    }
-
-    Vector3 LaneMul(const Vector3& a, const Vector3& b) { return Vector3(__vmulfp(a.mV, b.mV)); }
-    Vector3 LaneSub(const Vector3& a, const Vector3& b) { return Vector3(__vsubfp(a.mV, b.mV)); }
-    Vector3 LaneAdd(const Vector3& a, const Vector3& b) { return Vector3(__vaddfp(a.mV, b.mV)); }
-    Vector3 LaneMadd(const Vector3& a, const Vector3& c, const Vector3& b)
-    { return Vector3(__vmaddfp(a.mV, c.mV, b.mV)); }
-    Vector3 MergeHigh(const Vector3& a, const Vector3& b) { return Vector3(__vmrghw(a.mV, b.mV)); }
-    Vector3 MergeLow(const Vector3& a, const Vector3& b) { return Vector3(__vmrglw(a.mV, b.mV)); }
-    f32 Dot3OneRounding(const Vector3& a, const Vector3& b) { return __vmsum3fp(a.mV, b.mV).x; }
-
-    // A row times the three direction rows of a basis (the row's w lane unread), the console's chain:
-    //   vmulfp128 r.x * b0 ; vmaddfp r.y * b1 + . ; vmaddfp r.z * b2 + .
-    Vector3 RowTimesBasis(const Vector3& lrRow, const Vector3& lrB0, const Vector3& lrB1, const Vector3& lrB2)
-    {
-        const Vector3 lv0 = LaneMul(LaneSplat(lrRow, 0u), lrB0);
-        const Vector3 lv1 = LaneMadd(LaneSplat(lrRow, 1u), lrB1, lv0);
-        return LaneMadd(LaneSplat(lrRow, 2u), lrB2, lv1);
-    }
-
-    // The translation row: vmaddfp r.x * b0 + t ; vmaddfp r.y * b1 + . ; vmaddfp r.z * b2 + .
-    Vector3 PointTimesAffine(const Vector3& lrRow, const Vector3& lrB0, const Vector3& lrB1, const Vector3& lrB2,
-                             const Vector3& lrT)
-    {
-        const Vector3 lv0 = LaneMadd(LaneSplat(lrRow, 0u), lrB0, lrT);
-        const Vector3 lv1 = LaneMadd(LaneSplat(lrRow, 1u), lrB1, lv0);
-        return LaneMadd(LaneSplat(lrRow, 2u), lrB2, lv1);
-    }
-}
-
-// ----------------------------------------------------------------------------------------
-// @ 0x822183E0 -- DWARF CameraUtils.h:87 (body :1231; locals lFlatForward :1234, lWorldYRotation :1235).
-// Pitch lTransformInOut about lCentreOfRotation by lElevationRads, about the horizontal axis of the
-// frame that looks from the pivot along the transform's flattened position:
-//   0x82218420..0x82218428  M.w -= pivot (written back to the transform)
-//   0x8221842C..0x82218448  lFlatForward = -(M.w.x, 0, M.w.z, M.w.x): the vperm128 against unk_82CDA350
-//                           {A.x, B.y, A.x, A.x} of splat(M.w.x) and zero, lane z inserted from splat(M.w.z)
-//                           (vrlimi128 mask 2), then vxor with vslw(-1,-1) == 0x80000000 (the sign flip)
-//   0x8221844C              lWorldYRotation = CreateLookAt(0, lFlatForward)
-//   0x82218450..0x822184C8  its inverse: the rotation transposed (vmrghw / vmrglw against zero, w lanes 0) and
-//                           the translation (0 - t) * R^T (vmulfp128 z, vmaddfp y, vmaddfp x)
-//   0x822184CC..0x82218534  M = M * inverse, every row stored
-//   0x82218538..0x822186E0  the XDK XMVectorSinCos, inlined (XboxMath::XMVectorSinCos: the same range
-//                           reduction, powers and eleven-term sums, instruction for instruction)
-//   0x822186E4..0x82218754  the X rotation, rows (1,0,0,1) (0,cos,sin,0) (0,-sin,cos,0), translation 0
-//                           (vperm128 against the same control, lane z by vrlimi128), and M = M * it
-//   0x82218758..0x822187C4  M = M * lWorldYRotation, every row stored
-//   0x822187C8..0x822187CC  M.w += pivot
-// The w lanes are carried as the console computes them (the X rotation's first row has w = 1.0).
-// FLAG (PC-platform): CreateLookAt on this build is the de-optimised form (exact normalise, the cross's w lane
-// cleared -- see its banner), so the look-at rows may differ from the console's by an ulp; this body is exact
-// given them.
-void ApplyPitchAboutPointRads(Matrix44Affine& lTransformInOut, Vector3 lCentreOfRotation, VecFloat lElevationRads)
-{
-    const Vector3 lvZero = LaneVector(0.0f, 0.0f, 0.0f, 0.0f);                  // vspltisw128 v127, 0
-
-    lTransformInOut.wAxis = LaneSub(lTransformInOut.wAxis, lCentreOfRotation);  // 0x82218424
-
-    const Vector3& lrRelative = lTransformInOut.wAxis;
-    const Vector3 lFlatForward = LaneVector(-lrRelative.mV.x, -0.0f, -lrRelative.mV.z, -lrRelative.mV.x);   // 0x82218448
-
-    const Matrix44Affine lWorldYRotation = CreateLookAt(lvZero, lFlatForward);   // 0x8221844C
-
-    // The inverse of lWorldYRotation (0x82218470..0x822184C8).
-    const Vector3 lvLowXZ   = MergeLow(lWorldYRotation.xAxis, lWorldYRotation.zAxis);    // vmrglw    v11
-    const Vector3 lvHighXZ  = MergeHigh(lWorldYRotation.xAxis, lWorldYRotation.zAxis);   // vmrghw    v9
-    const Vector3 lvLowY    = MergeLow(lWorldYRotation.yAxis, lvZero);                   // vmrglw128 v10
-    const Vector3 lvHighY   = MergeHigh(lWorldYRotation.yAxis, lvZero);                  // vmrghw128 v7
-    const Vector3 lvInvRow2 = MergeHigh(lvLowXZ, lvLowY);                                // (x.z, y.z, z.z, 0)
-    const Vector3 lvInvRow1 = MergeLow(lvHighXZ, lvHighY);                               // (x.y, y.y, z.y, 0)
-    const Vector3 lvInvRow0 = MergeHigh(lvHighXZ, lvHighY);                              // (x.x, y.x, z.x, 0)
-    const Vector3 lvNegT    = LaneSub(lvZero, lWorldYRotation.wAxis);                    // vsubfp128 v8
-    Vector3 lvInvT = LaneMul(LaneSplat(lvNegT, 2u), lvInvRow2);                          // 0x822184AC
-    lvInvT = LaneMadd(LaneSplat(lvNegT, 1u), lvInvRow1, lvInvT);                         // 0x822184C0
-    lvInvT = LaneMadd(LaneSplat(lvNegT, 0u), lvInvRow0, lvInvT);                         // 0x822184C8
-
-    // M = M * inverse (0x822184CC..0x82218534; every row read before the first store).
-    Matrix44Affine lLocal;
-    lLocal.xAxis = RowTimesBasis(lTransformInOut.xAxis, lvInvRow0, lvInvRow1, lvInvRow2);
-    lLocal.yAxis = RowTimesBasis(lTransformInOut.yAxis, lvInvRow0, lvInvRow1, lvInvRow2);
-    lLocal.zAxis = RowTimesBasis(lTransformInOut.zAxis, lvInvRow0, lvInvRow1, lvInvRow2);
-    lLocal.wAxis = PointTimesAffine(lTransformInOut.wAxis, lvInvRow0, lvInvRow1, lvInvRow2, lvInvT);
-    lTransformInOut = lLocal;
-
-    // The elevation's sine and cosine (0x82218538..0x822186E0; the VecFloat is a splat).
-    f32 lfSin = 0.0f;
-    f32 lfCos = 0.0f;
-    XboxMath::XMVectorSinCos(&lfSin, &lfCos, static_cast<f32>(lElevationRads));
-
-    const Vector3 lvRot0 = LaneVector(1.0f, 0.0f, 0.0f, 1.0f);       // vperm128(1.0, 0), lane z <- 0   0x8221870C
-    const Vector3 lvRot1 = LaneVector(0.0f, lfCos, lfSin, 0.0f);     // vperm128(0, cos), lane z <- sin 0x82218704
-    const Vector3 lvRot2 = LaneVector(0.0f, -lfSin, lfCos, 0.0f);    // vperm128(0, -sin), lane z <- cos 0x82218710
-    const Vector3 lvRot3 = lvZero;                                   // vperm128(0, 0), lane z <- 0     0x822186D0
-
-    // M = M * the X rotation (0x8221871C..0x82218754).
-    Matrix44Affine lPitched;
-    lPitched.xAxis = RowTimesBasis(lLocal.xAxis, lvRot0, lvRot1, lvRot2);
-    lPitched.yAxis = RowTimesBasis(lLocal.yAxis, lvRot0, lvRot1, lvRot2);
-    lPitched.zAxis = RowTimesBasis(lLocal.zAxis, lvRot0, lvRot1, lvRot2);
-    lPitched.wAxis = PointTimesAffine(lLocal.wAxis, lvRot0, lvRot1, lvRot2, lvRot3);
-
-    // M = M * lWorldYRotation (0x82218758..0x822187C4), then back about the pivot (vaddfp128 0x822187C8).
-    lTransformInOut.xAxis = RowTimesBasis(lPitched.xAxis, lWorldYRotation.xAxis, lWorldYRotation.yAxis,
-                                          lWorldYRotation.zAxis);
-    lTransformInOut.yAxis = RowTimesBasis(lPitched.yAxis, lWorldYRotation.xAxis, lWorldYRotation.yAxis,
-                                          lWorldYRotation.zAxis);
-    lTransformInOut.zAxis = RowTimesBasis(lPitched.zAxis, lWorldYRotation.xAxis, lWorldYRotation.yAxis,
-                                          lWorldYRotation.zAxis);
-    lTransformInOut.wAxis = LaneAdd(PointTimesAffine(lPitched.wAxis, lWorldYRotation.xAxis, lWorldYRotation.yAxis,
-                                                     lWorldYRotation.zAxis, lWorldYRotation.wAxis),
-                                    lCentreOfRotation);
 }
 
 // ----------------------------------------------------------------------------------------

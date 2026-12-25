@@ -153,6 +153,20 @@ __forceinline Matrix33 Subtract(Matrix33::InParam a, Matrix33::InParam b)
                     Subtract(a.zAxis, b.zAxis));
 }
 
+// Mult(Matrix33, VecFloat) and its compound form, both in the DWARF call list of DirectionPreservingSLerp(Matrix33)
+// (ARTIST 0x822057D4..0x822057DC expands them).
+__forceinline Matrix33 Mult(Matrix33::InParam m, VecFloat::InParam a)
+{
+    return Matrix33(Mult(m.xAxis, a), Mult(m.yAxis, a), Mult(m.zAxis, a));
+}
+
+// ARTIST 0x822057D4..0x822057DC.
+__forceinline Matrix33& operator*=(Matrix33& m, VecFloat::InParam a)
+{
+    m = Mult(m, a);
+    return m;
+}
+
 // DecFIGS matrix33_operation_inline.h:159; always_inline in the SDK (the reference header's :180), ARTIST keeps no
 // out-of-line copy.
 __forceinline void SelfSubtract(Matrix33& a, Matrix33::InParam b)

@@ -599,7 +599,7 @@ bool BehaviourIceAnim::Update(Camera& lrCamera, const BehaviourSharedInfo& lrSha
     // QueryResults open with the "mbTargetSet" tripwire (BrnCollisionPolicy.cpp:807 / :867).
     mCollisionPolicy.SetTarget(lrSharedInfo.mPlayerInfo.mRaceCarState.mTransform,
                                lrSharedInfo.mPlayerInfo.mAABB,
-                               CgsSceneManager::EntityId(static_cast<u32>(lrSharedInfo.mPlayerInfo.mRaceCarState.mEntityId)));
+                               lrSharedInfo.mPlayerInfo.mRaceCarState.mEntityId);
 
     // Heading-space look-at: build it for the secondary (look-at) vehicle, then SLerp the
     // behaviour's own heading-space frame towards it. (⚠️ CORRECTED 2026-07-31: the console
@@ -620,9 +620,9 @@ bool BehaviourIceAnim::Update(Camera& lrCamera, const BehaviourSharedInfo& lrSha
     // &mHeadingSpaceTransform (this+0x610) -- FROM, r5 = CreateLookAt's sret -- TO, v1 = v127 = the 0.2 splat, r6 = r22 =
     // var_390 -- an angle-out slot Update never reads (the looker block re-uses var_390 as scratch). The four result rows
     // go back into mHeadingSpaceTransform.
-    rw::math::vpu::Vector3 lUnusedAngle;
+    VecFloat lUnused;
     mHeadingSpaceTransform =
-        rw::math::vpu::SLerp(mHeadingSpaceTransform, lLookAt, KF_HEADING_SPACE_2_SLERP_AMOUNT, &lUnusedAngle);
+        rw::math::vpu::SLerp(mHeadingSpaceTransform, lLookAt, KF_HEADING_SPACE_2_SLERP_AMOUNT, lUnused);
 
     // The take evaluator resolves its reference spaces through its own copy of the shared
     // per-frame handler (through its copy constructor, 0x82247384 into var_2B0).

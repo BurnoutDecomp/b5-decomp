@@ -163,60 +163,45 @@ void BehaviourDebugOrbitPlayer::SetupTweaker(Utils::Tweaker& lrTweaker)
 // ----------------------------------------------------------------------------
 bool BehaviourDebugOrbitPlayer::Update(Camera& lrCamera, const BehaviourSharedInfo& lrInfo)
 {
-    // (1) Flag the produced camera as a live following camera this frame.
     lrCamera.GetState().SetFlag(BrnDirector::Camera::CameraState::E_FLAG_VALID, true);
 
-    // (2) Clamp the three tweakable rig values (store order follows the original build:
-    //     pitch, then distance, then FOV; each is a lower clamp followed by an upper one).
-    mfPitch    = (mfPitch    < -1.5533431f) ? -1.5533431f : mfPitch;
-    mfPitch    = (mfPitch    >  1.5533431f) ?  1.5533431f : mfPitch;
+    mfPitch    = rw::math::fpu::Clamp(mfPitch, -1.5533431f, 1.5533431f);   // 0x8200A0C4, 0x8200A0C0
+    mfDistance = rw::math::fpu::Clamp(mfDistance, 0.1f, 20.0f);   // 0x82004014, 0x820054CC
+    mfFOV      = rw::math::fpu::Clamp(mfFOV, 30.0f, 120.0f);   // 0x82004F5C, 0x82004A28
 
-    mfDistance = (mfDistance <  0.1f)  ?  0.1f  : mfDistance;
-    mfDistance = (mfDistance > 20.0f)  ? 20.0f  : mfDistance;
-
-    mfFOV      = (mfFOV      < 30.0f)  ? 30.0f  : mfFOV;
-    mfFOV      = (mfFOV      > 120.0f) ? 120.0f : mfFOV;
-
-    // (3) The orbit orientation: identity rotated by the primary pitch/yaw, roll pinned to 0.
-    Matrix44Affine lOrbitRotation;
-    lOrbitRotation.SetIdentity();
-    Utils::RotateMatrix44AffineByEulerAnglesZXY(lOrbitRotation, Vector3(mfPitch, mfYaw, 0.0f));
-
-    // (4) The eye: the orbit frame's BACKWARD axis, pushed out by distance SQUARED (the squaring
-    //     is what makes the stick-driven distance slider feel linear across its [0.1, 20] band).
-    const Vector3 lEye =
-        rw::math::vpu::Mult(
-            rw::math::vpu::TransformPoint(lOrbitRotation, Vector3(0.0f, 0.0f, -1.0f)),
-            mfDistance * mfDistance);
-
-    // (5) Look from that eye back at the orbit centre (the frame's own origin).
-    const Matrix44Affine lLookAt = Utils::CreateLookAt(lEye, Vector3(0.0f, 0.0f, 0.0f));
-
-    // (6) Re-base onto the tracked car: shift the look-at frame's origin to the car's world AABB
-    //     centre, then compose it with the car's world transform so the whole rig orbits the car.
-    Matrix44Affine lOrbitFrame = lLookAt;
-    lOrbitFrame.wAxis = lLookAt.wAxis
-                      + rw::math::vpu::Lerp(lrInfo.mPlayerInfo.mAABB.mMin,
-                                            lrInfo.mPlayerInfo.mAABB.mMax,
-                                            0.5f);
-
-    const Matrix44Affine lCarRelative =
-        rw::math::vpu::Mult(lOrbitFrame, lrInfo.mPlayerInfo.mRaceCarState.mTransform);
-
-    // (7) The secondary pitch/yaw/roll rides on top of the finished orbit frame.
-    Matrix44Affine lSecondaryRotation;
-    lSecondaryRotation.SetIdentity();
-    Utils::RotateMatrix44AffineByEulerAnglesZXY(
-        lSecondaryRotation, Vector3(mfSecondaryPitch, mfSecondaryYaw, mfSecondaryRoll));
-
-    // (8) Publish + validate the transform, then publish the clamped FOV (SetFOV carries the
-    //     "FOV > 0" assert, which the clamp above already guarantees).
-    lrCamera.SetTransform(rw::math::vpu::Mult(lSecondaryRotation, lCarRelative));
-    lrCamera.ValidateTransformWithDebugInfo();
+    Update(lrCamera, lrInfo.mPlayerInfo.mRaceCarState.mTransform, lrInfo.mPlayerInfo.mAABB, mfDistance * mfDistance, mfYaw, mfPitch);
 
     lrCamera.SetFOV(mfFOV);
-
     return true;
+}
+
+// The private overload (DWARF BrnBehaviourDebugOrbitPlayer.cpp:132), ARTIST 0x8222C208: the orbit about the centre of the
+// box, in the space of the transform, with the second set of angles applied to the finished camera.
+void BehaviourDebugOrbitPlayer::Update(Camera& lrCamera, const Matrix44Affine& lrTransform, AABBox lAABB, f32 lfDistance, f32 lfYaw, f32 lfPitch)
+{
+    Vector3        lCameraPos(0.0f, 0.0f, -1.0f);
+    Matrix44Affine lRotationMatrix;
+    Vector3        lEulerRotationAngles(lfPitch, lfYaw, 0.0f);
+
+    lRotationMatrix.SetIdentity();
+    Utils::RotateMatrix44AffineByEulerAnglesZXY(lRotationMatrix, lEulerRotationAngles);
+    lCameraPos = rw::math::vpu::TransformPoint(lCameraPos, lRotationMatrix);
+
+    Vector3 lSize = lAABB.mMax - lAABB.mMin;
+    Vector3 lShellExtents(lfDistance, lfDistance, lfDistance);
+    lCameraPos = rw::math::vpu::Mult(lCameraPos, lShellExtents);
+
+    Matrix44Affine lCameraTransform = Utils::CreateLookAt(lCameraPos, Vector3(0.0f, 0.0f, 0.0f));
+    lCameraTransform.Pos() += lAABB.mMin + lSize * 0.5f;
+
+    Matrix44Affine lNewTransform = lCameraTransform * lrTransform;
+    Vector3        lEulerRotationAnglesSecondary(mfSecondaryPitch, mfSecondaryYaw, mfSecondaryRoll);
+
+    lRotationMatrix.SetIdentity();
+    Utils::RotateMatrix44AffineByEulerAnglesZXY(lRotationMatrix, lEulerRotationAnglesSecondary);
+
+    lrCamera.SetTransform(lRotationMatrix * lNewTransform);
+    lrCamera.ValidateTransformWithDebugInfo();
 }
 
 } // namespace Camera

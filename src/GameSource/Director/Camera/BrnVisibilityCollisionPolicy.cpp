@@ -92,7 +92,7 @@ void VisibilityCollisionPolicy::Construct()
     mbUseGroundConstraint = false;
 }
 
-void VisibilityCollisionPolicy::SetTarget(Matrix44Affine lTargetTransform, AABBox lTargetAABB,
+void VisibilityCollisionPolicy::SetTarget(const Matrix44Affine& lTargetTransform, AABBox lTargetAABB,
                                           CgsSceneManager::EntityId lTargetEntityId)
 {
     mbTargetSet      = true;

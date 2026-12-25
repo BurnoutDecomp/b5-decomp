@@ -273,37 +273,6 @@ private:
 };
 
 // ----------------------------------------------------------------------------
-// BrnDirector::Camera::BehaviourGyroCam::Construct
-//   li   r5, 0 ; li r31, 1
-//   stb  r5, 8..0xC(r6) ; stw r5, 4(r6)                      ; the inlined Behaviour::Construct
-//   stw  r5, 0x14(r6)                                        ; mpParameters = 0
-//   ... ~40 stores across +0x20..+0x25F                      ; VisibilityCollisionPolicy::Construct,
-//                                                              inlined
-//   bl   CollisionPolicyAttachedToVehicle::Construct(r6+0x260, 0)
-//   stb  r31(=1), 0x4AC(r6)                                  ; policy-relative +0x24C ==
-//                                                              mbTestAgainstWorldOnly
-//   ... the Random / Looker / PositionLag / shake / truck seeds inside +0x4B0..+0x61F
-//   stw  r5,  0x510(r6) ; stw r11(=-1), 0x514(r6) ; stw r5, 0x518(r6) ; stb r31(=1), 0x51C(r6)
-//   stb  r5,  0x630/0x631/0x632/0x633(r6)
-// ----------------------------------------------------------------------------
-inline void
-BehaviourGyroCam::Construct()
-{
-    Behaviour::Construct();
-    mpParameters = 0;
-    mVisibilityCollisionPolicy.Construct();
-    mVehicleAttachmentCollisionPolicy.Construct(false);
-    mVehicleAttachmentCollisionPolicy.SetTestAgainstWorldOnly(true);
-    mPositionLag.Construct();
-    mRandom.Construct();
-    mLooker.Construct();
-    mShake.Construct();
-    mAttachmentTruck.Construct();
-    mAttachedTo.Set(BrnDirector::VehicleRef::E_PLAYER_CAR, E_ACTIVE_RACE_CAR_INDEX_INVALID, 0);
-    mbIsPlanted = mbIsFirstFrameOfPlanted = mbIsWorldSpaceVectorSet = mbUseVehicleAttachmentCollision = false;
-}
-
-// ----------------------------------------------------------------------------
 // BrnDirector::Camera::BehaviourGyroCam::Prepare
 //   li   r11, 0 ; stb r11, 8(r31)     ; SetNotPrepared()  (the store precedes the assert)
 //   lwz  r10, 0x14(r31)               ; mpParameters

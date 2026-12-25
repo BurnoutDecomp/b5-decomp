@@ -264,90 +264,66 @@ void BehaviourDebugFlyWorld::SetupTweaker(Utils::Tweaker& lrTweaker)
 // ----------------------------------------------------------------------------
 bool BehaviourDebugFlyWorld::Update(Camera& lrCamera, const BehaviourSharedInfo& lrInfo)
 {
-    // (1) Flag the produced camera as a live following camera this frame.
     lrCamera.GetState().SetFlag(BrnDirector::Camera::CameraState::E_FLAG_VALID, true);
 
-    // (2) Clamp the rig field-of-view into the sensible [5, 120] degrees band.
-    mfFOV = (mfFOV < 5.0f)   ? 5.0f   : mfFOV;
-    mfFOV = (mfFOV > 120.0f) ? 120.0f : mfFOV;
+    mfFOV = rw::math::fpu::Clamp(mfFOV, 5.0f, 120.0f);   // 0x8200426C, 0x82004A28
 
-    // (3) Move the eye by the accumulated local translate input, rotated into world space through
-    //     a yaw-only frame; then ease the produced eye toward the target eye (lerp 0.2) and
-    //     consume the input.
-    Matrix44Affine lYawFrame;
-    lYawFrame.SetIdentity();
-    Utils::RotateMatrix44AffineByEulerAnglesZXY(lYawFrame, Vector3(0.0f, mfYaw, 0.0f));
+    // The move is along the heading alone.
+    {
+        Matrix44Affine lTransformPrePitchRoll;
+        lTransformPrePitchRoll.SetIdentity();
+        Utils::RotateMatrix44AffineByEulerAnglesZXY(lTransformPrePitchRoll, Vector3(0.0f, mfYaw, 0.0f));
 
-    const Vector3 lLocalMove(mfX, mfY, mfZ);
-    mPosition        = mPosition + rw::math::vpu::TransformVector(lYawFrame, lLocalMove);
-    mCurrentPosition = rw::math::vpu::Lerp(mCurrentPosition, mPosition, 0.2f);
+        mPosition += lTransformPrePitchRoll.xAxis * mfX;
+        mPosition += lTransformPrePitchRoll.yAxis * mfY;
+        mPosition += lTransformPrePitchRoll.zAxis * mfZ;
+    }
+    mCurrentPosition = rw::math::vpu::Lerp(mCurrentPosition, mPosition, VecFloat(0.2f));   // 0x82004744
 
     mfX = 0.0f;
     mfY = 0.0f;
     mfZ = 0.0f;
 
-    // (4) Build the full rig orientation.
-    Matrix44Affine lOrientation;
-    lOrientation.SetIdentity();
-    Utils::RotateMatrix44AffineByEulerAnglesZXY(lOrientation, Vector3(mfPitch, mfYaw, mfRoll));
+    Matrix44Affine lNewTransform;
+    lNewTransform.SetIdentity();
+    Utils::RotateMatrix44AffineByEulerAnglesZXY(lNewTransform, Vector3(mfPitch, mfYaw, mfRoll));
+    lNewTransform.SetW(mCurrentPosition);
 
-    // (5) Warp-to-car request: clear it and snap the eye 4m behind the car along the rig's forward
-    //     axis: if (mbWarpToCar) { clear it; eye = forward * -4.0 + carPos }.
     if (mbWarpToCar)
     {
         mbWarpToCar = false;
-        const Vector3 lCarPosition = lrInfo.mPlayerInfo.mRaceCarState.mTransform.Pos();
-        // ARTIST 0x8222C928..0x8222C948: the -4.0 stored as a `const float&` operand ({f,0,0,0},
-        // vspltw 0) and fused into the car position: rwmath's Vector3 * float, then +.
-        mPosition = lOrientation.At() * -4.0f + lCarPosition;
+        mPosition   = lrInfo.mPlayerInfo.mRaceCarState.mTransform.Pos() + lNewTransform.zAxis * -4.0f;   // 0x820089E0
     }
 
-    // (6) Attach-to-car request: add the tracked car's implicit velocity, scaled by this frame's
-    //     world delta, into both the target and the produced eye. The original build reads the
-    //     tracker's implicit velocity twice, once per eye, each a multiply-add by the broadcast
-    //     scale.
     if (mbAttachedToCar)
     {
-        const VehicleTracker* const lpTracker = lrInfo.mpPlayerTracker;
-
-        const f32 lfScaleA = lrInfo.mTimestep.Get(BrnDirector::Timestep::E_WORLD);
-        const Vector3 lVelocityA = lpTracker->GetImplicitVelocity();
-        mPosition = lVelocityA * lfScaleA + mPosition;   // ARTIST 0x8222C970..0x8222C99C, the same form
-
-        const f32 lfScaleB = lrInfo.mTimestep.Get(BrnDirector::Timestep::E_WORLD);   // re-read
-        const Vector3 lVelocityB = lpTracker->GetImplicitVelocity();     // re-read
-        mCurrentPosition = lVelocityB * lfScaleB + mCurrentPosition;
+        mPosition        += lrInfo.mpPlayerTracker->GetImplicitVelocity() * lrInfo.GetTimestep(BrnDirector::Timestep::E_WORLD);
+        mCurrentPosition += lrInfo.mpPlayerTracker->GetImplicitVelocity() * lrInfo.GetTimestep(BrnDirector::Timestep::E_WORLD);
     }
 
-    // (7) Look-at-car request: re-derive the rig yaw/pitch/roll from a look-at frame that points
-    //     the eye at the car. Angle split matches WarpToLookAt: angles[0]->mfPitch,
-    //     angles[1]->mfYaw, angles[2]->mfRoll (near-vertical epsilon 0.0099999998).
     if (mbLookAtCar)
     {
-        const Vector3 lCarPosition = lrInfo.mPlayerInfo.mRaceCarState.mTransform.Pos();
-        const Matrix44Affine lLookAt = Utils::CreateLookAt(mPosition, lCarPosition);
-        const Vector3 lAngles = Utils::EulerAnglesZXYFromMatrix44Affine(lLookAt, 0, 0.0099999998f);
+        Matrix44Affine lTransform;
+        lTransform = Utils::CreateLookAt(mPosition, lrInfo.mPlayerInfo.mRaceCarState.mTransform.Pos());
 
-        mfPitch = lAngles.GetX().GetFloat();
-        mfYaw   = lAngles.GetY().GetFloat();
-        mfRoll  = lAngles.GetZ().GetFloat();
+        Vector3 lEulerAngles = Utils::EulerAnglesZXYFromMatrix44Affine(lTransform, 0, 0.01f);   // 0x82002138
+        mfPitch = lEulerAngles.X();
+        mfYaw   = lEulerAngles.Y();
+        mfRoll  = lEulerAngles.Z();
     }
-    // (8) Publish the clamped FOV (SetFOV carries the "FOV > 0" assert the clamp already
-    //     the clamp above already guarantees it), publish the produced transform (orientation rows +
-    //     the smoothed eye as the translation) and validate it.
-    Matrix44Affine lCameraTransform;
-    lCameraTransform.Right() = lOrientation.Right();   // -> camera +0x00
-    lCameraTransform.Up()    = lOrientation.Up();      // -> camera +0x10
-    lCameraTransform.At()    = lOrientation.At();      // -> camera +0x20
-    lCameraTransform.Pos()   = mCurrentPosition;       // -> camera +0x30
 
     lrCamera.SetFOV(mfFOV);
-    lrCamera.SetTransform(lCameraTransform);
-    lrCamera.ValidateTransformWithDebugInfo();         // bl
+    lrCamera.SetTransform(lNewTransform);
+    lrCamera.ValidateTransformWithDebugInfo();
 
-    // (9) Request the slo-mo time-dilation (the original build: mbUseSloMo ? 1/30 : 1.0 -> cam +0x104 ==
-    //     mEffects+0x9C == SetRequestedTimeDilation).
-    lrCamera.SetRequestedTimeDilation(mbUseSloMo ? KF_SUPER_SLO_MO_FACTOR : 1.0f);   // CameraEffects' header constant, 0x3D088889
+    if (mbUseSloMo)
+    {
+        lrCamera.SetRequestedTimeDilation(KF_SUPER_SLO_MO_FACTOR);
+    }
+    else
+    {
+        lrCamera.SetRequestedTimeDilation(1.0f);
+    }
 
     return true;
 }

@@ -33,8 +33,6 @@ namespace Camera
 namespace
 {
     // Update's constants, each read from the image at its load site.
-    const f32 KF_TIME_AHEAD            = 1.0f;          // lTimeAhead    flt_82001C98 (0x3F800000)
-    const f32 KF_MIN_DISTANCE          = 5.0f;          // lMinDistance  flt_8200426C (0x40A00000)
     // KF_DEGREES_TO_RADIANS: rwmath's DEGREES_TO_RADIANS (fpu/constants.h:56; the unity's copy 0x82001744)
 
     // The validity-account flags Update raises (names from the account's recovered table).
@@ -121,40 +119,39 @@ bool BehaviourFixedCam::Update(Camera& lrCamera, const BehaviourSharedInfo& lrIn
 {
     using namespace rw::math::vpu;
 
-    const BrnPhysics::Vehicle::RaceCarState& lrTarget = lrInfo.mPlayerInfo.mRaceCarState;
 
-    mCollisionPolicy.SetTarget(lrTarget.mTransform, lrInfo.mPlayerInfo.mAABB,
-                               CgsSceneManager::EntityId(static_cast<u32>(lrTarget.mEntityId)));
+    mCollisionPolicy.SetTarget(lrInfo.mPlayerInfo.mRaceCarState.mTransform, lrInfo.mPlayerInfo.mAABB,
+                               lrInfo.mPlayerInfo.mRaceCarState.mEntityId);
 
     if (!mbPositionSet)
     {
-        rw::math::vpu::Vector3 lOffset = lrTarget.mLinearVelocity;
-        lOffset.SetY(0.0f);
-        lOffset = lOffset * KF_TIME_AHEAD;
+        VecFloat lTimeAhead   = 1.0f;   // 0x82001C98
+        VecFloat lMinDistance = 5.0f;   // 0x8200426C
+
+        rw::math::vpu::Vector3 lOffset = lrInfo.mPlayerInfo.mRaceCarState.mLinearVelocity;
+        lOffset.Y() *= GetVecFloat_Zero();
+        lOffset = lOffset * lTimeAhead;
 
         if (MagnitudeSquared(lOffset) > 400.0f)   // 0x8200889C
         {
             Fail(lrCamera, ValidityAccount::E_FAILED_POSITION_TOO_FAR_FROM_SUBJECT);
         }
 
-        if (!IsZero(lOffset, rw::math::fpu::EPSILON) &&
-            MagnitudeSquared(lOffset) < KF_MIN_DISTANCE * KF_MIN_DISTANCE)
+        if (!IsZero(lOffset) && MagnitudeSquared(lOffset) < lMinDistance * lMinDistance)
         {
-            lOffset = NormalizeFast(lOffset) * KF_MIN_DISTANCE;
+            lOffset = NormalizeFast(lOffset) * lMinDistance;
         }
-        else if (IsZero(lOffset, rw::math::fpu::EPSILON))
+        else if (IsZero(lOffset))
         {
-            lOffset = lrTarget.mTransform.zAxis * KF_MIN_DISTANCE;
+            lOffset = lrInfo.mPlayerInfo.mRaceCarState.mTransform.zAxis * lMinDistance;
         }
 
-        const rw::math::vpu::Vector3 lTargetPosition = lrTarget.mTransform.wAxis;
-        mBaseTranform = Utils::CreateLookAt(lTargetPosition + lOffset, lTargetPosition);
+        mBaseTranform = Utils::CreateLookAt(lrInfo.mPlayerInfo.mRaceCarState.mTransform.wAxis + lOffset, lrInfo.mPlayerInfo.mRaceCarState.mTransform.wAxis);
 
         mfDutch = lrInfo.GetRandom()->RandomFloat(-mpParameters->mfMaxDutch, mpParameters->mfMaxDutch);
-
         if (!IsTweakerAttached())
         {
-            mBaseTranform = Mult(MakeRotationZ(mfDutch * rw::math::fpu::DEGREES_TO_RADIANS), mBaseTranform);
+            mBaseTranform = Mult(Matrix44AffineFromZRotationAngle(mfDutch * rw::math::fpu::DEGREES_TO_RADIANS), mBaseTranform);
         }
 
         mbPositionSet = true;
@@ -176,8 +173,7 @@ bool BehaviourFixedCam::Update(Camera& lrCamera, const BehaviourSharedInfo& lrIn
 
     if (IsTweakerAttached())
     {
-        lrCamera.mTransform = Mult(MakeRotationZ(mpParameters->mfMaxDutch * rw::math::fpu::DEGREES_TO_RADIANS),
-                                   mBaseTranform);
+        lrCamera.SetTransform(Mult(Matrix44AffineFromZRotationAngle(mpParameters->mfMaxDutch * rw::math::fpu::DEGREES_TO_RADIANS), mBaseTranform));
     }
 
     return true;

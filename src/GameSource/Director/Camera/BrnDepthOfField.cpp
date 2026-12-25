@@ -30,5 +30,17 @@ void DepthOfField::Construct()
     mfBlurriness                      = 0.0f;   // +0x10
 }
 
+// DWARF BrnDepthOfField.cpp:60, expanded in CameraInterpolationController::Update (0x82251674..0x822516F8).
+DepthOfField DepthOfField::Interpolate(const DepthOfField& lFrom, const DepthOfField& lTo, f32 lfParametric0To1)
+{
+    DepthOfField lTemp;
+    lTemp.mfFocusStartDistanceMeters        = lFrom.mfFocusStartDistanceMeters + (lTo.mfFocusStartDistanceMeters - lFrom.mfFocusStartDistanceMeters) * lfParametric0To1;
+    lTemp.mfPerfectFocusStartDistanceMeters = lFrom.mfPerfectFocusStartDistanceMeters + (lTo.mfPerfectFocusStartDistanceMeters - lFrom.mfPerfectFocusStartDistanceMeters) * lfParametric0To1;
+    lTemp.mfPerfectFocusEndDistanceMeters   = lFrom.mfPerfectFocusEndDistanceMeters + (lTo.mfPerfectFocusEndDistanceMeters - lFrom.mfPerfectFocusEndDistanceMeters) * lfParametric0To1;
+    lTemp.mfFocusEndDistanceMeters          = lFrom.mfFocusEndDistanceMeters + (lTo.mfFocusEndDistanceMeters - lFrom.mfFocusEndDistanceMeters) * lfParametric0To1;
+    lTemp.mfBlurriness                      = lFrom.mfBlurriness + (lTo.mfBlurriness - lFrom.mfBlurriness) * lfParametric0To1;
+    return lTemp;
+}
+
 } // namespace Camera
 } // namespace BrnDirector

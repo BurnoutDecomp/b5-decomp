@@ -99,26 +99,6 @@ namespace
     // @+0x60), while this one is 0x84. Every access here is BY NAME and the struct never
     // crosses an ABI boundary or a serialised blob, so the widening is inert -- but do not
     // quote these offsets as the console's.
-    inline Matrix33 To33(const Matrix44Affine& lrMatrix)
-    {
-        Matrix33 lResult;
-        lResult.xAxis = lrMatrix.xAxis;
-        lResult.yAxis = lrMatrix.yAxis;
-        lResult.zAxis = lrMatrix.zAxis;
-        return lResult;
-    }
-    inline Matrix44Affine ToAffine(const Matrix33& lrMatrix)
-    {
-        Matrix44Affine lResult;
-        lResult.xAxis = lrMatrix.xAxis;
-        lResult.yAxis = lrMatrix.yAxis;
-        lResult.zAxis = lrMatrix.zAxis;
-        {
-            const Vector3 lAggregateValue(__vspltisw(0));
-            lResult.wAxis = lAggregateValue;
-        }
-        return lResult;
-    }
     // The console emits every scalar lerp inline as (to - from) * t + from.
     inline f32 KLerp(f32 lfFrom, f32 lfTo, f32 lfT) { return (lfTo - lfFrom) * lfT + lfFrom; }
 }
@@ -147,20 +127,14 @@ namespace
 // console, which dispatches it as one.
 // ----------------------------------------------------------------------------
 Matrix44Affine CameraInterpolationController::Matrix44AffineFromRota(
-        const RotateAboutPivotParams& lrParams,
-        const Matrix44Affine&         lrPivot) const
+        const RotateAboutPivotParams& lParams,
+        const Matrix44Affine&         lCarTransform)
 {
-    // R = mRotation3x3 * mLookAt3x3. Mult's wAxis lane is scratch here -- it is overwritten
-    // on the next line, exactly as the console's row cascade never computes one.
-    Matrix44Affine lRota = rw::math::vpu::Mult(lrParams.mRotation, lrParams.mLookAt);
+    Matrix33 lCarLocalRotation = rw::math::vpu::Mult(lParams.mLookatLocalRotation, lParams.mLookAtRotation);
 
-    // The eye offset in the look-at frame: straight back along its forward axis.
-    lRota.wAxis = rw::math::vpu::Mult(lrParams.mLookAt.zAxis, -lrParams.mfDistance);
-
-    // Into world space. Mult transforms the three axes as VECTORS and wAxis as a POINT,
-    // which is exactly the console's split (three vmaddfp cascades against lrPivot's rows,
-    // and a fourth that folds in lrPivot's own translation row).
-    return rw::math::vpu::Mult(lRota, lrPivot);
+    return rw::math::vpu::Mult(Matrix44Affine(lCarLocalRotation.xAxis, lCarLocalRotation.yAxis, lCarLocalRotation.zAxis,
+                                              lParams.mLookAtRotation.zAxis * -lParams.mfRadius),
+                               lCarTransform);
 }
 
 // ----------------------------------------------------------------------------
@@ -195,30 +169,21 @@ Matrix44Affine CameraInterpolationController::Matrix44AffineFromRota(
 // never reads one).
 // ----------------------------------------------------------------------------
 void CameraInterpolationController::ExtractRotateAboutPivotParams(
-        const Matrix44Affine&   lrCameraTransform,
-        const Matrix44Affine&   lrInversePivot,
-        RotateAboutPivotParams& lrOut) const
+        const Matrix44Affine&   lIn,
+        const Matrix44Affine&   lInverseCarTransform,
+        RotateAboutPivotParams* lpRotateParamsOut)
 {
-    // The camera, expressed in pivot space.
-    const Matrix44Affine lCameraInPivotSpace =
-        rw::math::vpu::Mult(lrCameraTransform, lrInversePivot);
+    Matrix44Affine lLocalTransform = rw::math::vpu::Mult(lIn, lInverseCarTransform);
+    Matrix44Affine lLookAt;
+    Vector3        lFromCar = lLocalTransform.Pos();
 
-    // The look-at basis for that eye position, aimed at the pivot -- which is the origin of
-    // this space. (Utils::CreateLookAt's two-argument overload, @0x8220C4F8.)
-    const Vector3 lOrigin(__vspltisw(0));
-    const Matrix44Affine lLookAt =
-        Camera::Utils::CreateLookAt(lCameraInPivotSpace.wAxis, lOrigin);
+    lLookAt = Camera::Utils::CreateLookAt(lFromCar, Vector3(0.0f, 0.0f, 0.0f));
 
-    lrOut.mLookAt = lLookAt;
-
-    // The camera's orientation expressed IN that look-at frame: M3x3 * lookAt^T.
-    const Matrix44Affine lLookAtTranspose =
-        rw::math::vpu::InverseOfMatrixWithOrthonormal3x3(lLookAt);
-    lrOut.mRotation = rw::math::vpu::Mult(lCameraInPivotSpace, lLookAtTranspose);
-
-    // The orbit radius. Magnitude() is the SDK's own rsqrt-with-Newton pipeline and carries
-    // the same zero-length guard the console's vsel provides.
-    lrOut.mfDistance = rw::math::vpu::Magnitude(lCameraInPivotSpace.wAxis);
+    lpRotateParamsOut->mLookatLocalRotation = Matrix33(lLocalTransform.xAxis, lLocalTransform.yAxis, lLocalTransform.zAxis);
+    lpRotateParamsOut->mLookAtRotation      = Matrix33(lLookAt.xAxis, lLookAt.yAxis, lLookAt.zAxis);
+    lpRotateParamsOut->mLookatLocalRotation = rw::math::vpu::Mult(lpRotateParamsOut->mLookatLocalRotation,
+                                                                  rw::math::vpu::Transpose(lpRotateParamsOut->mLookAtRotation));
+    lpRotateParamsOut->mfRadius             = rw::math::vpu::Magnitude(lFromCar);
 }
 
 // ----------------------------------------------------------------------------
@@ -241,36 +206,17 @@ void CameraInterpolationController::ExtractRotateAboutPivotParams(
 // (mLastAxis) and +0x10 (mbWasInvertedLastTime) -- reached by offset on the console because
 // DirectionPreservingSLerp takes them as loose pointers.
 // ----------------------------------------------------------------------------
-CameraInterpolationController::RotateAboutPivotParams
-CameraInterpolationController::RotateAboutPivotParams::Interpolate(
-        const RotateAboutPivotParams&      lrFrom,
-        const RotateAboutPivotParams&      lrTo,
-        Camera::Utils::Interpolater&       lrRotationInterpolater,
-        Camera::Utils::Interpolater&       lrLookAtInterpolater,
-        f32                                lfT)
+void CameraInterpolationController::RotateAboutPivotParams::Interpolate(
+        const RotateAboutPivotParams& lFrom,
+        const RotateAboutPivotParams& lTo,
+        VecFloat                      lT,
+        Camera::Utils::Interpolater&  lInterpolaterA,
+        Camera::Utils::Interpolater&  lInterpolaterB,
+        RotateAboutPivotParams*       lpOut)
 {
-    RotateAboutPivotParams lResult;
-
-    // The console keeps the parametric time in v1 as a SPLATTED lane for the whole function
-    // (`vmr128 v127, v1` on entry, `vmr128 v1, v127` before each call), which is what
-    // Interpolater::Interpolate's VecFloat parameter is. BrnDirector::VecFloat -- the one
-    // BrnInterpolater.h now pins -- broadcasts a scalar in its converting constructor, so
-    // this IS the splat, not a narrowing.
-    const VecFloat lvT = VecFloat(lfT);
-
-    // ⚠️ THE Matrix33 OVERLOAD, DELIBERATELY. The console hands DirectionPreservingSLerp
-    // @0x82205558 (the THREE-row one, CameraUtils.h:742) three-row blocks here and stores
-    // exactly three rows back (asm 0x8221EA34..0x8221EA50 / 0x8221EA60..0x8221EA80). Letting
-    // overload resolution pick the AFFINE version instead would silently add a translation
-    // lerp these params do not have and drop the small-angle arm this path does use.
-    lResult.mRotation = ToAffine(lrRotationInterpolater.Interpolate(To33(lrFrom.mRotation),
-                                                                   To33(lrTo.mRotation), lvT));
-    lResult.mLookAt   = ToAffine(lrLookAtInterpolater.Interpolate(To33(lrFrom.mLookAt),
-                                                                 To33(lrTo.mLookAt), lvT));
-
-    lResult.mfDistance = lrFrom.mfDistance + (lrTo.mfDistance - lrFrom.mfDistance) * lfT;
-
-    return lResult;
+    lpOut->mLookatLocalRotation = lInterpolaterA.Interpolate(lFrom.mLookatLocalRotation, lTo.mLookatLocalRotation, lT);
+    lpOut->mLookAtRotation      = lInterpolaterB.Interpolate(lFrom.mLookAtRotation, lTo.mLookAtRotation, lT);
+    lpOut->mfRadius             = rw::math::vpu::Lerp(VecFloat(lFrom.mfRadius), VecFloat(lTo.mfRadius), lT);
 }
 
 // ----------------------------------------------------------------------------
@@ -295,28 +241,26 @@ CameraInterpolationController::RotateAboutPivotParams::Interpolate(
 // would be numerically identical but is not the console's shape.
 // ----------------------------------------------------------------------------
 Matrix44Affine CameraInterpolationController::RotateAboutPivot(
-        const Matrix44Affine&        lrPivot,
-        const Camera::Camera&        lrFrom,
-        const Camera::Camera&        lrTo,
-        Camera::Utils::Interpolater& lrRotationInterpolater,
-        Camera::Utils::Interpolater& lrLookAtInterpolater,
-        f32                          lfT)
+        const Matrix44Affine&        lCarTransform,
+        const Matrix44Affine&        lFrom,
+        const Matrix44Affine&        lTo,
+        VecFloat                     lT,
+        Camera::Utils::Interpolater& lInterpolaterA,
+        Camera::Utils::Interpolater& lInterpolaterB)
 {
-    CGS_ASSERT_AT(lfT >= 0.0f && lfT <= 1.0f, "lT >= 0.0f && lT <= 1.0f", "..\\..\\..\\GameSource\\Director/Shots/ShotControllers/BrnCameraInterpolationController.cpp", 212);   // cpp:212
+    CGS_ASSERT_AT(lT >= 0.0f && lT <= 1.0f, "lT >= 0.0f && lT <= 1.0f", "..\\..\\..\\GameSource\\Director/Shots/ShotControllers/BrnCameraInterpolationController.cpp", 212);   // cpp:212
 
-    const Matrix44Affine lInversePivot =
-        rw::math::vpu::InverseOfMatrixWithOrthonormal3x3(lrPivot);
+    Matrix44Affine lInverseCarTransform = rw::math::vpu::InverseOfMatrixWithOrthonormal3x3(lCarTransform);
 
     RotateAboutPivotParams lFromParams;
     RotateAboutPivotParams lToParams;
-    ExtractRotateAboutPivotParams(lrFrom.mTransform, lInversePivot, lFromParams);
-    ExtractRotateAboutPivotParams(lrTo.mTransform,   lInversePivot, lToParams);
+    ExtractRotateAboutPivotParams(lFrom, lInverseCarTransform, &lFromParams);
+    ExtractRotateAboutPivotParams(lTo, lInverseCarTransform, &lToParams);
 
-    const RotateAboutPivotParams lBlended =
-        RotateAboutPivotParams::Interpolate(lFromParams, lToParams,
-                                            lrRotationInterpolater, lrLookAtInterpolater, lfT);
+    RotateAboutPivotParams lInterpolated;
+    RotateAboutPivotParams::Interpolate(lFromParams, lToParams, lT, lInterpolaterA, lInterpolaterB, &lInterpolated);
 
-    return Matrix44AffineFromRota(lBlended, lrPivot);
+    return Matrix44AffineFromRota(lInterpolated, lCarTransform);
 }
 
 
@@ -367,28 +311,27 @@ void CameraInterpolationController::Update(Camera::Camera&       lrCamera,
                                            const Camera::Camera& lrTo,
                                            const Matrix44Affine& lrEyeTarget)
 {
-    const f32 lfRawBlend = lrCamera.GetEffects().mfGameCameraBlend;
-    if (lfRawBlend == 0.0f)
+    f32 lfMappedT = lrCamera.GetEffects().mfGameCameraBlend;
+    if (lfMappedT == 0.0f)
     {
         return;
     }
 
     // ---- the easing curve (mu8BlendCurve) ------------------------------------------------
-    f32 lfT = lfRawBlend;
     switch (lrCamera.GetEffects().mu8BlendCurve)
     {
     case KU_MAPPING_LINEAR:
         break;
     case KU_MAPPING_SINE:
-        lfT = Camera::Utils::SineLerp(0.0f, 1.0f, lfRawBlend);
+        lfMappedT = Camera::Utils::SineLerp(0.0f, 1.0f, lfMappedT);
         break;
     case KU_MAPPING_EXPONENTIAL:
-        lfT = Camera::Utils::ExponentialLerp(0.0f, 1.0f, lfRawBlend);
+        lfMappedT = Camera::Utils::ExponentialLerp(0.0f, 1.0f, lfMappedT);
         break;
     case KU_MAPPING_CUBIC_POWER:
     {
-        const f64 ldExponent = static_cast<f64>((lfRawBlend * lfRawBlend) * lfRawBlend) * 100.0;
-        lfT = 1.0f - static_cast<f32>(std::pow(static_cast<f64>(0.9f), ldExponent));
+        const f32 lfBase = 0.9f;   // the double at 0x8200AA20
+        lfMappedT = 1.0f - rw::math::fpu::Pow(lfBase, lfMappedT * lfMappedT * lfMappedT * 100.0f);   // 0x820049E0
         break;
     }
     default:
@@ -400,75 +343,51 @@ void CameraInterpolationController::Update(Camera::Camera&       lrCamera,
 
     // ---- the "do not interpolate me" cut -------------------------------------------------
     // asm reads camera+320 (== mState_uFlags, the current-flag low word) and tests mask 4.
-    if (lrCamera.GetState().IsFlagSet(Camera::CameraState::E_FLAG_HIDE_PLAYER) ||
-        lrTo.GetState().IsFlagSet(Camera::CameraState::E_FLAG_HIDE_PLAYER))
+    VecFloat lMappedT = lfMappedT;
+    if (!lrCamera.GetState().IsFlagSet(Camera::CameraState::E_FLAG_HIDE_PLAYER) &&
+        !lrTo.GetState().IsFlagSet(Camera::CameraState::E_FLAG_HIDE_PLAYER))
     {
-        if (lfT >= 0.5f)
+        // ---- the transform (mu8InterpolateType) ----------------------------------------------
+        switch (lrCamera.GetEffects().mu8InterpolateType)
         {
-            lrCamera = lrTo;
+        case KU_METHOD_SLERP:
+            lrCamera.SetTransform(mRotationInterpolater.Interpolate(lrCamera.GetTransform(), lrTo.GetTransform(), lMappedT));
+            lrCamera.ValidateTransformWithDebugInfo();
+            break;
+        case KU_METHOD_ROTATE_ABOUT_PLAYER_CAR:
+            lrCamera.SetTransform(RotateAboutPivot(lrEyeTarget, lrCamera.GetTransform(), lrTo.GetTransform(), lMappedT,
+                                                   mRotationInterpolater, mPivotInterpolater));
+            lrCamera.ValidateTransformWithDebugInfo();
+            break;
+        default:
+            CGS_FAIL_AT("Unknown interpolation method", KAC_CIC_FILE, 156);
+            break;
         }
-        lrCamera.GetEffects().mfGameCameraBlend = 0.0f;
-        return;
+
+        // ---- everything else blends regardless of method -------------------------------------
+        lrCamera.GetState() =
+            Camera::CameraState::Interpolate(lrCamera.GetState(), lrTo.GetState(), lfMappedT);
+
+        lrCamera.GetEffects() =
+            Camera::CameraEffects::Interpolate(lrCamera.GetEffects(), lrTo.GetEffects(), lfMappedT);
+
+        // The five DepthOfField floats at camera+292..+308, each a plain lerp (asm 0x822515E8:
+        // five `(to - from) * t + from` in a row, then a 5-word copy loop back into the camera).
+        lrCamera.GetDepthOfField() =
+            Camera::DepthOfField::Interpolate(lrCamera.GetDepthOfField(), lrTo.GetDepthOfField(), lfMappedT);
+
+        lrCamera.SetFOV(KLerp(lrCamera.GetFOV(), lrTo.GetFOV(), lfMappedT));
+
+        // asm 0x82251650: the custom-near-clip LATCH is raised first (camera+349 ==
+        // mbHasCustomNearClipDistance), then the distance itself (camera+336) is written from the
+        // lerp of the two GetNearClipDistance() results -- note it reads the ACCESSOR on both
+        // sides, which already resolves the custom-vs-default selection, rather than the fields.
+        lrCamera.SetCustomNearClipDistance(KLerp(lrCamera.GetNearClipDistance(), lrTo.GetNearClipDistance(), lfMappedT));
     }
-
-    // ---- the transform (mu8InterpolateType) ----------------------------------------------
-    const u8 lu8Method = lrCamera.GetEffects().mu8InterpolateType;
-    if (lu8Method == KU_METHOD_ROTATE_ABOUT_PLAYER_CAR)
+    else if (lfMappedT >= 0.5f)
     {
-        lrCamera.mTransform = RotateAboutPivot(lrEyeTarget, lrCamera, lrTo,
-                                               mRotationInterpolater, mPivotInterpolater, lfT);
-        lrCamera.ValidateTransformWithDebugInfo();
+        lrCamera = lrTo;
     }
-    else if (lu8Method == KU_METHOD_SLERP)
-    {
-        // The console's method-0 arm, now real: DirectionPreservingSLerp's AFFINE overload
-        // @0x82217C08, handed this controller's FIRST interpolater as its two loose state
-        // pointers (asm `a1`, `a1 + 16` == mLastAxis and mbWasInvertedLastTime).
-        lrCamera.mTransform = Camera::Utils::DirectionPreservingSLerp(
-            lrCamera.mTransform, lrTo.mTransform,
-            mRotationInterpolater.GetLastAxis(),
-            mRotationInterpolater.GetWasInvertedLastTime(), lfT);
-        lrCamera.ValidateTransformWithDebugInfo();    }
-    else
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("Unknown interpolation method", CGS_ASSERT_LOCATION(KAC_CIC_FILE, 156));
-        CgsDev::Assert::EndAssert();
-    }
-
-    // ---- everything else blends regardless of method -------------------------------------
-    lrCamera.GetState() =
-        Camera::CameraState::Interpolate(lrCamera.GetState(), lrTo.GetState(), lfT);
-
-    lrCamera.GetEffects() =
-        Camera::CameraEffects::Interpolate(lrCamera.GetEffects(), lrTo.GetEffects(), lfT);
-
-    // The five DepthOfField floats at camera+292..+308, each a plain lerp (asm 0x822515E8:
-    // five `(to - from) * t + from` in a row, then a 5-word copy loop back into the camera).
-    const Camera::DepthOfField& lrFromDof = lrCamera.GetDepthOfField();
-    const Camera::DepthOfField& lrToDof   = lrTo.GetDepthOfField();
-    const f32 lfFocusStart   = KLerp(lrFromDof.GetFocusStartDistanceMeters(),
-                                     lrToDof.GetFocusStartDistanceMeters(), lfT);
-    const f32 lfPerfectStart = KLerp(lrFromDof.GetPerfectFocusStartDistanceMeters(),
-                                     lrToDof.GetPerfectFocusStartDistanceMeters(), lfT);
-    const f32 lfPerfectEnd   = KLerp(lrFromDof.GetPerfectFocusEndDistanceMeters(),
-                                     lrToDof.GetPerfectFocusEndDistanceMeters(), lfT);
-    const f32 lfFocusEnd     = KLerp(lrFromDof.GetFocusEndDistanceMeters(),
-                                     lrToDof.GetFocusEndDistanceMeters(), lfT);
-    const f32 lfBlurriness   = KLerp(lrFromDof.GetBlurriness(),
-                                     lrToDof.GetBlurriness(), lfT);
-    lrCamera.GetDepthOfField().SetParams(lfFocusStart, lfPerfectStart, lfPerfectEnd,
-                                         lfFocusEnd, lfBlurriness);
-
-    lrCamera.SetFOV(KLerp(lrCamera.GetFOV(), lrTo.GetFOV(), lfT));
-
-    // asm 0x82251650: the custom-near-clip LATCH is raised first (camera+349 ==
-    // mbHasCustomNearClipDistance), then the distance itself (camera+336) is written from the
-    // lerp of the two GetNearClipDistance() results -- note it reads the ACCESSOR on both
-    // sides, which already resolves the custom-vs-default selection, rather than the fields.
-    const f32 lfNearClip = KLerp(lrCamera.GetNearClipDistance(), lrTo.GetNearClipDistance(), lfT);
-    lrCamera.mbHasCustomNearClipDistance = true;
-    lrCamera.mfCustomNearClipDistance    = lfNearClip;
 
     // The handshake: consume the blend so a frame without a producer is inert.
     lrCamera.GetEffects().mfGameCameraBlend = 0.0f;

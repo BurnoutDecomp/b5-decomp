@@ -116,72 +116,41 @@ namespace
 //   committed BrnEffects::Utils::Vector3Randomiser::RandomiseXYZ @0x82277EC8, which is what
 //   identifies it. Called BY NAME here; nothing is poked into the Random by offset.
 // ============================================================================
-void CameraShake::Update(Matrix44Affine& lrTransform, const Parameters& lrParams,
-                         Random& lrRandom, f32 lfTimestep, f32 lfSpeedRatio)
+void CameraShake::Update(Matrix44Affine& lMatrixInOut, const Parameters& lParameters,
+                         Random& lRandom, f32 lfTimestep, f32 lfEffectScale)
 {
-    // ---- the per-frame angular jitter, in degrees ---------------------------
-    // Three independent draws; the vrlimi128 masks put them in Euler lanes 0, 1 and 2 (the
-    // ZXY convention's pitch, yaw and roll). The w lane is Vector3's don't-care.
-    Vector3 lShakeAngles;
-    lShakeAngles.mV.x = lrRandom.RandomFloat(-lrParams.mfXYShakeMagnitudeDegs,   // vrlimi128 v13, v0,  8, 0
-                                           lrParams.mfXYShakeMagnitudeDegs);
-    lShakeAngles.mV.y = lrRandom.RandomFloat(-lrParams.mfXYShakeMagnitudeDegs,   // vrlimi128 v13, v12, 4, 3
-                                           lrParams.mfXYShakeMagnitudeDegs);
-    lShakeAngles.mV.z = lrRandom.RandomFloat(-lrParams.mfZShakeMagnitudeDegs,    // vrlimi128 v13, v10, 2, 2
-                                           lrParams.mfZShakeMagnitudeDegs);
+    VecFloat lDegsToRads = rw::math::fpu::DEGREES_TO_RADIANS;
+    VecFloat lTimestep   = lfTimestep;
+    Vector3  lShakeAngles;
 
-    // ---- the carried wobble: a critically-ish damped random walk ------------
-    // The four live f32 are lifted into two Vector3 temporaries with the z/w lanes zeroed
-    // (the asm's stfs 0.0 into the third slot of each 16-byte stack block) -- the wobble only
-    // ever has pitch and yaw, never roll.
-    const Vector3 lWobble(mfCurrentWobbleX, mfCurrentWobbleY, 0.0f);
-    const Vector3 lWobbleVel(mfCurrentWobbleXVel, mfCurrentWobbleYVel, 0.0f);
+    lShakeAngles.X() = lRandom.RandomFloat(-lParameters.mfXYShakeMagnitudeDegs, lParameters.mfXYShakeMagnitudeDegs);
+    lShakeAngles.Y() = lRandom.RandomFloat(-lParameters.mfXYShakeMagnitudeDegs, lParameters.mfXYShakeMagnitudeDegs);
+    lShakeAngles.Z() = lRandom.RandomFloat(-lParameters.mfZShakeMagnitudeDegs, lParameters.mfZShakeMagnitudeDegs);
 
-    // ARTIST flips all four sign bits, including the zero lanes.
-    const Vector3 lWobbleMax(lrParams.mfXYWobbleMagnitudeDegs,
-                             lrParams.mfXYWobbleMagnitudeDegs, 0.0f);
-    const __vector4 lvOnes = __vspltisw(-1);
-    const __vector4 lvSign = __vslw(lvOnes, lvOnes);
-    const Vector3 lWobbleMin(__vxor(lWobbleMax.mV, lvSign));
-    const Vector3 lImpulse = lrRandom.RandomVector(lWobbleMin, lWobbleMax);
-    const Vector3 lRestoring(__vsubfp(__vxor(lWobble.mV, lvSign), lWobbleVel.mV));
-    const Vector3 lAcceleration = ShakeScaleAdd(lRestoring, lrParams.mfWobbleCenteringFactor, lImpulse);
+    // The wobble is a damped spring about zero, kicked by a random jitter every frame.
+    Vector3 lCurrentWobbleAngles(mfCurrentWobbleX, mfCurrentWobbleY, 0.0f);
+    Vector3 lCurrentWobbleVelocity(mfCurrentWobbleXVel, mfCurrentWobbleYVel, 0.0f);
 
-    // The velocity takes the acceleration WHOLE (no timestep on this edge -- the console's
-    // `vaddfp v0, v10, v0`); only the position integrates over lfTimestep.
-    const Vector3 lNewWobbleVel = ShakeAdd(lWobbleVel, lAcceleration);
-    const Vector3 lNewWobble    = ShakeScaleAdd(lNewWobbleVel, lfTimestep, lWobble);   // vmaddfp v0, v0, v9, v5
+    Vector3  lJitterMagnitude(lParameters.mfXYWobbleMagnitudeDegs, lParameters.mfXYWobbleMagnitudeDegs, 0.0f);
+    Vector3  lJitter      = lRandom.RandomVector(-lJitterMagnitude, lJitterMagnitude);
+    VecFloat lEffectScale = lfEffectScale;
 
-    mfCurrentWobbleXVel = lNewWobbleVel.mV.x;   // stfs f13, 8(r10)
-    mfCurrentWobbleYVel = lNewWobbleVel.mV.y;   // stfs f0, 0xC(r10)
-    mfCurrentWobbleX    = lNewWobble.mV.x;      // stfs f0, 0(r10)
-    mfCurrentWobbleY    = lNewWobble.mV.y;      // stfs f0, 4(r10)
+    lJitter                += (-lCurrentWobbleAngles - lCurrentWobbleVelocity) * lParameters.mfWobbleCenteringFactor;
+    lCurrentWobbleVelocity += lJitter;
+    lCurrentWobbleAngles   += lCurrentWobbleVelocity * lTimestep;
 
-    // ---- degrees -> radians, scaled by the caller's amount ------------------
-    // ⚠️ lfSpeedRatio is the COMMITTED parameter name and is INFERRED, not attested: the asm
-    // only shows it multiplying the final angle. The two call sites that were read
-    // (BehaviourGameplayBumper::Update @0x82227134 passes a behaviour f32 * 3.0f;
-    // ImpactShakeController::Update @0x822438AC passes *this * 15.0f) both read as a shake
-    // AMOUNT rather than a speed ratio. Left alone rather than churned.
-    const Vector3 lEulerAnglesRads = ShakeScale(ShakeAdd(lShakeAngles, lNewWobble),
-                                           rw::math::fpu::DEGREES_TO_RADIANS * lfSpeedRatio);
+    mfCurrentWobbleX    = lCurrentWobbleAngles.X();
+    mfCurrentWobbleY    = lCurrentWobbleAngles.Y();
+    mfCurrentWobbleXVel = lCurrentWobbleVelocity.X();
+    mfCurrentWobbleYVel = lCurrentWobbleVelocity.Y();
 
-    // ---- build the rotation and pre-multiply --------------------------------
-    // The console materialises an IDENTITY on the stack (three 1.0f from flt_82001C98 on the
-    // diagonal, a zero wAxis) and rotates it IN PLACE -- r3 is both the argument and the
-    // buffer it reads back from afterwards.
-    Matrix44Affine lShakeRotation;
-    lShakeRotation.SetIdentity();
-    RotateMatrix44AffineByEulerAnglesZXY(lShakeRotation, lEulerAnglesRads);
+    lShakeAngles += lCurrentWobbleAngles;
 
-    // lrTransform = lShakeRotation * lrTransform (row-vector convention). Only the wAxis row
-    // picks up the transform's own translation, which is why a pure rotation leaves the camera
-    // position exactly where it was.
-    const Matrix44Affine lOriginal = lrTransform;
-    lrTransform.xAxis = TransformRow(lShakeRotation.xAxis, lOriginal);
-    lrTransform.yAxis = TransformRow(lShakeRotation.yAxis, lOriginal);
-    lrTransform.zAxis = TransformRow(lShakeRotation.zAxis, lOriginal);
-    lrTransform.wAxis = TransformPosition(lShakeRotation.wAxis, lOriginal);
+    Matrix44Affine lTransform;
+    lTransform.SetIdentity();
+    RotateMatrix44AffineByEulerAnglesZXY(lTransform, lShakeAngles * (lDegsToRads * lEffectScale));
+
+    lMatrixInOut = lTransform * lMatrixInOut;
 }
 
 // DWARF BrnCameraShake.h:111. No X360 symbol -- BehaviourAftertouchCrash::Construct @0x822461F8

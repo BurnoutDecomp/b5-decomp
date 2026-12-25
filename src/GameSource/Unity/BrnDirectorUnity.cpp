@@ -69,6 +69,7 @@
 #include "../Director/Utils/BrnICEMoviePlayerSerialise.cpp"  // holds functions of BrnICEMoviePlayer.cpp (x360 tree split)
 #include "../Director/Utils/BrnDirectorAllVehicleData.cpp"
 #include "../Director/Utils/BrnDirectorEffectTrigger.cpp"
+#include "../Director/Camera/BrnDepthOfField.cpp"  // no ARTIST body of its own; Interpolate is expanded in the next file
 #include "../Director/Shots/ShotControllers/BrnCameraInterpolationController.cpp"
 #include "../Director/Shots/ShotControllers/BrnInertiaController.cpp"
 #include "../Director/Camera/Camera.cpp"
@@ -77,7 +78,6 @@
 #include "../Director/Camera/BrnBehaviourParameterBank.cpp"
 #include "../Director/Camera/BrnCameraState.cpp"
 #include "../Director/Camera/BrnCameraEffects.cpp"
-#include "../Director/Camera/BrnDepthOfField.cpp"  // DWARF/PS3 member, no ARTIST body of its own (position not pinned)
 #include "../Director/Camera/Utils/BrnCameraRig.cpp"
 #include "../Director/Camera/Utils/BrnCameraRigConstruct.cpp"  // holds functions of BrnCameraRig.cpp (x360 tree split)
 #include "../Director/Camera/Utils/BrnCameraRigParams.cpp"  // DWARF member (BrnCameraRigParams.cpp:21..:287): the 20 CameraRig::Params* presets, ARTIST CRT slots 0x82CD0100..0x82CD014C (between AllVehicleData 00F8/00FC and Tweaker 0150)
@@ -114,6 +114,7 @@
 #include "../Director/Camera/Behaviours/BrnBehaviourInterpolate.cpp"
 #include "../Director/Camera/Behaviours/BrnBehaviourGyroCam.cpp"
 #include "../Director/Camera/Behaviours/BrnBehaviourAftertouchCam.cpp"
+#include "../Director/Camera/Behaviours/BrnBehaviourAftertouchCrash.cpp"
 #include "../Director/Camera/Behaviours/BrnBehaviourLooseAttachment.cpp"
 #include "../Director/Camera/Behaviours/BrnBehaviourFailsafe.cpp"
 #include "../Director/Camera/Behaviours/BrnBehaviourIceAnim.cpp"
@@ -149,8 +150,3 @@
 #include "../Director/Camera/Utils/BrnCameraImpactEffect.cpp"
 #include "../Director/Camera/Behaviours/BrnAttachmentTruck.cpp"
 #include "../Director/Camera/Behaviours/BrnBehaviourFixedCamSerialise.cpp"
-// Left out until its duplicates are resolved: Camera/Behaviours/BrnBehaviourAftertouchCrash.cpp (member 84)
-// repeats the TU-local helpers BrnBehaviourAftertouchCam.cpp defines (IsZeroVmx, RefinedReciprocalSqrt, GuardedRoot,
-// VecFloatMax/Min/Clamp, RotationX/Z, MakeVector3WithLanes) instead of the rwmath calls ARTIST makes: the vector
-// IsZero (ARTIST 0x822284E8..0x82228518: vandc sign mask, x copied into w, one vcmpgtfp. against the splatted
-// tolerance) is declared but has no Xenon body in rw/math/vpu/detail/vector3_operation_inline.h yet.

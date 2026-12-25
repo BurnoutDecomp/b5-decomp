@@ -42,28 +42,23 @@ namespace Utils
     {
         CGS_ASSERT_AT(mpParameters != NULL, "mpParameters != NULL", CGS_ARTIST_CPP, 60);
 
-        if (mbFirstFrame)
+        if (!mbFirstFrame)
         {
-            mLastTransform = lrTransform;
-            mbFirstFrame   = false;
-        }
-        else if (mpParameters->mbUseSlerpSpring)
-        {
-            // Spherically blend the held orientation toward the new transform by the
-            // slerp spring; the translation row snaps to the new transform. The frame
-            // delta plays no part in the blend -- see the banner.
-            (void)lfTimestep;
-            rw::math::vpu::Vector3 lUnusedAngle;
-            const rw::math::vpu::Matrix44Affine lBlended =
-                rw::math::vpu::SLerp(mLastTransform, lrTransform,
-                                     mpParameters->mfSlerpSpring, &lUnusedAngle);
-
-            mLastTransform       = lBlended;
-            mLastTransform.wAxis = lrTransform.wAxis;
+            if (mpParameters->mbUseSlerpSpring)
+            {
+                VecFloat lAngle;
+                mLastTransform = rw::math::vpu::SLerp(mLastTransform, lrTransform, mpParameters->mfSlerpSpring, lAngle);
+                mLastTransform.SetW(lrTransform.wAxis);
+            }
+            else
+            {
+                mLastTransform = lrTransform;
+            }
         }
         else
         {
             mLastTransform = lrTransform;
+            mbFirstFrame   = false;
         }
     }
 

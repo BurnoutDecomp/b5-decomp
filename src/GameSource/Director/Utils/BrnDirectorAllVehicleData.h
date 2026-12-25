@@ -89,17 +89,18 @@ namespace BrnDirector
         // and the rest of the zero stores).
         void Construct()
         {
+            // The members in the order of the PS3 line table (:38..), the matrices last.
+            mpTrafficVehicleArray            = 0;
+            mpRaceCars                       = 0;
+            mePlayerRaceCarIndex             = static_cast<EActiveRaceCarIndex>(0);
+            maNearestRaceCarsToPlayer.Clear();
+            mUsedRaceCars.UnSetAll();
+            mbShouldUpdateNearestRaceCars    = true;
+            mbSorteddNearestRaceCarsToPlayer = false;
+
             mPlayerImpactSpace.SetIdentity();
             mPlayerHeadingSpace.SetIdentity();
             mPlayerLooseHeadingSpace.SetIdentity();
-
-            mpRaceCars                       = 0;
-            mePlayerRaceCarIndex             = static_cast<EActiveRaceCarIndex>(0);
-            mUsedRaceCars.UnSetAll();
-            mpTrafficVehicleArray            = 0;
-            maNearestRaceCarsToPlayer.Clear();
-            mbSorteddNearestRaceCarsToPlayer = false;
-            mbShouldUpdateNearestRaceCars    = true;
         }
 
         // ====================================================================================
@@ -303,16 +304,16 @@ namespace BrnDirector
 
             // SLerp's fourth argument is its remaining-rotation OUT parameter; the console
             // passes a stack slot it never reads (the DWARF names such a local lUnusedAngle).
-            Vector3 lUnusedAngle;
+            VecFloat lUnusedAngle;
 
             mPlayerHeadingSpace.wAxis = lvCarPosition;
             mPlayerHeadingSpace = rw::math::vpu::SLerp(
-                mPlayerHeadingSpace, lHeadingLookAt, KVF_HEADING_SPACE_BLEND_AMOUNT, &lUnusedAngle);
+                mPlayerHeadingSpace, lHeadingLookAt, KVF_HEADING_SPACE_BLEND_AMOUNT, lUnusedAngle);
 
             mPlayerLooseHeadingSpace.wAxis = lvCarPosition;
             mPlayerLooseHeadingSpace = rw::math::vpu::SLerp(
                 mPlayerLooseHeadingSpace, lHeadingLookAt, KVF_LOOSE_HEADING_SPACE_BLEND_AMOUNT,
-                &lUnusedAngle);
+                lUnusedAngle);
         }
 
         // ⭐ GetPlayer @0x82205C58 / GetRaceCar @0x82205DE8 -- BODIED INLINE HERE, which is

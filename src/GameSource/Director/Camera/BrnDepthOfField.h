@@ -39,6 +39,7 @@ public:
     // the DOF sub-object at camera +0x124..+0x134 (no SetParams range asserts emitted),
     // so it is a plain default-init, NOT a SetParams call. Body: BrnDepthOfField.cpp.
     void Construct();
+    static DepthOfField Interpolate(const DepthOfField& lFrom, const DepthOfField& lTo, f32 lfParametric0To1);
 
     // Set the depth-of-field parameters. @0x821F1AC8 (standalone copy). Validates the band is
     // ordered and the blurriness is in [0,1] (asserts only), then stores all five f32 values.
