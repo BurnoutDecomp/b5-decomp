@@ -441,6 +441,10 @@ bool ParticleModule::Prepare(const BrnResource::GameDataIO::AllocatorList* lpAll
         }
 
         ResetSparkFrameData(0.0f);   // `lfs f1, flt_82001CC0` == 0.0
+        for (s32 lnCount = 0; lnCount < static_cast<s32>(KU_NUM_SPARK_ARRAYS); ++lnCount)   // DWARF :491
+        {
+            maSparks[lnCount].Prepare();
+        }
 
         // --- the trail system: the tyre-mark spine ----------------------------------------
         // TrailSystem::Construct is inlined here on the console -- four stores:

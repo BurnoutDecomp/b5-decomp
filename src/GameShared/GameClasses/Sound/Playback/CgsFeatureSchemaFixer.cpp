@@ -127,7 +127,9 @@ void EntityFixer<FeatureSchema>::DoRelocate(Entity& arEntity, u8* apu8Base,
     CGS_ASSERT_AT(lrEntity.mTypeName.GetValue() == FeatureSchema::SK_TYPE_NAME.GetValue(), "FeatureSchema::SK_TYPE_NAME == lEntity.GetTypeName()",
                   CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 1150);
 
-    for (u32 lu32I = 0; lu32I < lrEntity.GetParameterSchemaCount(); ++lu32I)
+    // One index for both walks: with an index of its own the second one adds in the other order (0x826AC404).
+    u32 lu32I;
+    for (lu32I = 0; lu32I < lrEntity.GetParameterSchemaCount(); ++lu32I)
     {
         CGS_ASSERT_AT(lu32I < lrEntity.GetParameterSchemaCount(), "lu32I < mu32ParameterSchemaCount",
                   CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 1053);
@@ -135,7 +137,7 @@ void EntityFixer<FeatureSchema>::DoRelocate(Entity& arEntity, u8* apu8Base,
             lrEntity.GetParameterSchemaAddress(lu32I), apu8Base, arTo, arFrom);
     }
 
-    for (u32 lu32I = 0; lu32I < lrEntity.GetSlotSchemaCount(); ++lu32I)
+    for (lu32I = 0; lu32I < lrEntity.GetSlotSchemaCount(); ++lu32I)
     {
         CGS_ASSERT_AT(lu32I < lrEntity.GetSlotSchemaCount(), "lu32I < mu32SlotSchemaCount",
                   CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 1066);

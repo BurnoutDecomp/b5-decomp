@@ -86,9 +86,22 @@ void ChallengeListEntryAction::FixUp( void* lpBase )
 
     for ( liIndex = 0; liIndex < muNumLocations; ++liIndex )
     {
-        liDistrict = maLocationData[liIndex].meDistrict;
-        rw::EndianSwap( liDistrict );
-        maLocationData[liIndex].meDistrict = liDistrict;
+        // One case per kind of location, each with the member it uses (PS3 line table: :84 / :141 to :118 / :174 is one loop body).
+        // Nothing is left of it on a big-endian target except the operand order of the callers' add (0x8267DEAC, 0x8267DE08).
+        switch ( mauLocationType[liIndex] )
+        {
+        case E_LOCATION_TYPE_DISTRICT:
+            liDistrict = maLocationData[liIndex].meDistrict;
+            rw::EndianSwap( liDistrict );
+            maLocationData[liIndex].meDistrict = liDistrict;
+            break;
+        case E_LOCATION_TYPE_TRIGGER:
+            rw::EndianSwap( maLocationData[liIndex].mTriggerID );
+            break;
+        case E_LOCATION_TYPE_ROAD:
+            rw::EndianSwap( maLocationData[liIndex].mRoadID );
+            break;
+        }
     }
 
     for ( liIndex = 0; liIndex < muNumTargets; ++liIndex )
@@ -105,9 +118,20 @@ void ChallengeListEntryAction::FixDown( void* lpBase )
 
     for ( liIndex = 0; liIndex < muNumLocations; ++liIndex )
     {
-        liDistrict = maLocationData[liIndex].meDistrict;
-        rw::EndianSwap( liDistrict );
-        maLocationData[liIndex].meDistrict = liDistrict;
+        switch ( mauLocationType[liIndex] )
+        {
+        case E_LOCATION_TYPE_DISTRICT:
+            liDistrict = maLocationData[liIndex].meDistrict;
+            rw::EndianSwap( liDistrict );
+            maLocationData[liIndex].meDistrict = liDistrict;
+            break;
+        case E_LOCATION_TYPE_TRIGGER:
+            rw::EndianSwap( maLocationData[liIndex].mTriggerID );
+            break;
+        case E_LOCATION_TYPE_ROAD:
+            rw::EndianSwap( maLocationData[liIndex].mRoadID );
+            break;
+        }
     }
 
     for ( liIndex = 0; liIndex < muNumTargets; ++liIndex )

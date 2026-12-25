@@ -208,10 +208,13 @@ namespace Native
             // at the two call sites rather than deriving them here.
             void Construct(FXBucketManager* lpBucketManager, bool lbIsCrashBank);
 
-            // :268 / :272 / :276 -- Destruct / Prepare / Release. The X360 build has no
-            // out-of-line body for any of the three (nothing in the ledger, no xref), so
-            // they are not declared here; the bank owns no memory of its own -- every
-            // bucket goes back to the manager through FreeUnusedBuckets.
+            // :272 -- empty (DWARF BrnSparkRenderer.cpp:124 lists no call and no local for it).
+            void Prepare();
+
+            // :268 / :276 -- Destruct / Release. The X360 build has no out-of-line body for
+            // either (nothing in the ledger, no xref), so they are not declared here; the
+            // bank owns no memory of its own -- every bucket goes back to the manager
+            // through FreeUnusedBuckets.
 
             // :280 -- X360 @0x82295478. Return a slot for a spark born at lfBirthTime,
             // claiming another bucket from the manager when the current head is full and
@@ -247,6 +250,10 @@ namespace Native
         // console writes nothing else here (no colour, no scalar, no name): every other
         // member is published by UpdateParams before the first frame.
         void Construct(FXBucketManager* lpBucketManager, ESparkArrayID leArrayId);
+
+        // :186 -- inlined into ParticleModule::Prepare, whose walk over the four arrays
+        // (PS3 line table :491, a counted loop with nothing in it) is all that is left of it.
+        bool Prepare();
 
         // :195 -- inlined into BeginParticleRenderJob @0x8228A7C0, which computes the
         // longest of the four lifetimes with three fsels and passes it to both banks.

@@ -612,7 +612,10 @@ int CRequestObject::SkipField(unsigned char bFieldType)
     if (bFieldType < 0xC8)
         return 0;
 
-    mnPosition += ReadU32();  // ReadU32 consumes the size dword, then skip it
+    // The size dword is read first and the cursor after it (bl 0x82BCF9EC, lwz 0x82BCF9F0), with the cursor as the first operand of
+    // the add at 0x82BCF9FC: the size is a value of its own.
+    unsigned int nSize = ReadU32();
+    mnPosition += nSize;
     return 1;
 }
 

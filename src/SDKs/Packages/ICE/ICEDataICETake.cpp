@@ -302,7 +302,8 @@ namespace ICE
         {
             const ICEElementDescription& lrDesc = ICEElementDescriptions[liElement];
             const s32  liElementChannel = lrDesc.miChannelNumber;
-            const bool lbIsKey = liElement < 28;
+            bool lbIsKey;   // assigned, not initialised: it decides the operand order of the mullw at 0x8253C1F8
+            lbIsKey = liElement < 28;
             const s32  liCount = lbIsKey ? lpNewData->GetNumKeys(liElementChannel)
                                          : lpNewData->GetNumIntervals(liElementChannel);
 

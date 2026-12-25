@@ -49,8 +49,8 @@ s32 CEALayer3DecF::Decode(f32 **pDstBuf, s32 numSamples)
             }
 
             mInputData += mDecoder.miFrameSize + 1;
-            mInputSize -= mDecoder.miFrameSize + 1;
             mDecodedStart = 0;
+            mInputSize -= mDecoder.miFrameSize + 1;
             mDecodedCount = mDecoder.miDecodeSize / (mDecoder.mucChannelCount * sizeof(f32));
 
             u8 *pInput = mInputData;

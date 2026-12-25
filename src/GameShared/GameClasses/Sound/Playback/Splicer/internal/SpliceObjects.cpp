@@ -556,7 +556,7 @@ void SpliceSample::Update( rw::audio::core::System* lpRwacSystem,
                 gpSpliceManager->GetAssertCallbackFunction()( "No Voice Plug-in pair" );
         }
 
-        mtTimeIntoPlayback += lastPitchMult * tDelta;                       // :426
+        mtTimeIntoPlayback = mtTimeIntoPlayback + (lastPitchMult * tDelta);                       // :426
         GetEnvelopeVolume( lVol );                                          // :428
 
         float lDuration = GetData()->mfBasePitch / mLocPitch * GetData()->mfEnvLength;   // :434

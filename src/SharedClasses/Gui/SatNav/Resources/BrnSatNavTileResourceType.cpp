@@ -1,4 +1,5 @@
 #include "SharedClasses/Gui/SatNav/Resources/BrnSatNavTileResourceType.h"
+#include "rw/core/base/endianswap.h"   // rw::EndianSwap
 #include "rw/core/base/rwptr/ptrnative.h"   // rw::RwPtrSubtractBasePtr / RwPtrAddOffset
 #include "rw/rwcore_structs.h"   // rw::Resource + rw::BaseResourceDescriptors<5> complete for the bodies
 #include "GameShared/GameClasses/System/Resource/CgsResourceLoadBase.h"
@@ -102,7 +103,14 @@ namespace CgsResource
     {
         BrnGui::SatNavTile* lpTileResource = static_cast<BrnGui::SatNavTile*>(lpResource);
         const u32 luBaseValue = CgsResource::GetLoadBase(lBaseResource);
-        for (u32 luIndex = 0; luIndex < lpTileResource->muTextureCount; ++luIndex)
+        // PS3 line table :189 / :197: two walks over the table with the one luIndex DWARF declares at :188. The first swaps
+        // the entries' byte order, which is nothing on a big-endian target; ARTIST keeps the second only.
+        u32 luIndex;
+        for (luIndex = 0; luIndex < lpTileResource->muTextureCount; ++luIndex)
+        {
+            rw::EndianSwap(lpTileResource->mpapTextures[luIndex]);
+        }
+        for (luIndex = 0; luIndex < lpTileResource->muTextureCount; ++luIndex)
         {
             // ARTIST 0x8244F5A8–0x8244F5C4 rebases each 32-bit texture pointer.
             lpTileResource->mpapTextures[luIndex] = rw::RwPtrAddOffset(lpTileResource->mpapTextures[luIndex], luBaseValue);

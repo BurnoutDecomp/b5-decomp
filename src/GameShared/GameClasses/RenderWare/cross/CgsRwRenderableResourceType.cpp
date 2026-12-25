@@ -60,8 +60,9 @@ namespace CgsResource
 
         if (lpRenderable->mpObjectScopeTextureInfo != 0)
         {
-            Renderable::ObjectScopeTextureInfo* lpOstInfo = FixUpPointer(lpRenderable->mpObjectScopeTextureInfo, lpBaseData);
-            lpRenderable->mpObjectScopeTextureInfo = lpOstInfo;
+            // The member first (PS3 :500 stores it), then the local that names it (DWARF :501).
+            lpRenderable->mpObjectScopeTextureInfo = FixUpPointer(lpRenderable->mpObjectScopeTextureInfo, lpBaseData);
+            Renderable::ObjectScopeTextureInfo* lpOstInfo = lpRenderable->mpObjectScopeTextureInfo;
             lpOstInfo->mpi16PurposeToIndexMapping = FixUpPointer(lpOstInfo->mpi16PurposeToIndexMapping, lpBaseData);
             lpOstInfo->mppTextures = FixUpPointer(lpOstInfo->mppTextures, lpBaseData);
             lpOstInfo->mppcTextureNames = FixUpPointer(lpOstInfo->mppcTextureNames, lpBaseData);

@@ -111,7 +111,7 @@ void SurvivorMode::PreWorldUpdate(GameStateModuleIO::OutputBuffer* lpOutput,
         {
             // The two fctiwz conversions happen BEFORE their integer sum.
             // (count * ratio, the order of the line above: it decides the operand order of the fadds at 0x8234D3D8.)
-            const f32 lfDistanceToFinishOpponentRatio = 1.0f - lfPlayerDistanceToFinish / 2000.0f;   // * 0.0005, 0x82029250
+            const f32 lfDistanceToFinishOpponentRatio = -(lfPlayerDistanceToFinish / 2000.0f) + 1.0f;   // a sum in PS3 :198; * 0.0005, 0x82029250
             liAllowedOpponentCount += static_cast<s32>(static_cast<f32>(miMaxOpponentCount + 1)
                                                          * lfDistanceToFinishOpponentRatio);
         }

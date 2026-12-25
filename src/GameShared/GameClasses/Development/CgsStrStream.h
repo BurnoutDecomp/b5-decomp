@@ -269,20 +269,25 @@ namespace CgsDev
     // (used to build assert/log messages on the stack).
     struct StrStream : public StrStreamBase
     {
+        // DWARF CgsStrStream.h:455; PS3 line table :457 / :458 / :460: the two members, then the terminator through the member.
+        // Written through the parameter instead, the terminator changes the operand order of later adds in the function
+        // (DrawTextWithOffsets 0x8235A2C4, ModelResourceType::FixUp 0x828A8658).
         StrStream(char* lpcBuffer, s32 liBufferSize)
-            : mpcCharBuffer(lpcBuffer)
-            , miBufferSize(liBufferSize)
         {
-            lpcBuffer[0] = '\0';
+            mpcCharBuffer = lpcBuffer;
+            miBufferSize = liBufferSize;
+
+            mpcCharBuffer[0] = '\0';
         }
 
         // ARTIST's inline assert setup constructs the stream directly in decimal mode.
         StrStream(char* lpcBuffer, s32 liBufferSize, PrintMode leMode)
             : StrStreamBase(leMode)
-            , mpcCharBuffer(lpcBuffer)
-            , miBufferSize(liBufferSize)
         {
-            lpcBuffer[0] = '\0';
+            mpcCharBuffer = lpcBuffer;
+            miBufferSize = liBufferSize;
+
+            mpcCharBuffer[0] = '\0';
         }
 
         char* GetBuffer() { return mpcCharBuffer; }

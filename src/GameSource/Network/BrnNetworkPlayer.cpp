@@ -1332,7 +1332,8 @@ namespace BrnNetwork
         CGS_ASSERT_AT(miPastLatenciesCount <= KI_LATENCY_FRAMES_TO_AVERAGE_OVER,
                    "miPastLatenciesCount <= KI_LATENCY_FRAMES_TO_AVERAGE_OVER", CGS_ARTIST_FILE, 671);
 
-        miLatencyFrames = static_cast<s32>(lfLatencyTime / static_cast<f32>(miPastLatenciesCount) * lfFPS + 0.5f);
+        // The rate is the first factor, as in PS3 :657 (`fmadds f0, lfFPS, f0, f13`).
+        miLatencyFrames = static_cast<s32>(lfFPS * (lfLatencyTime / static_cast<f32>(miPastLatenciesCount)) + 0.5f);
         miLatencyFrames = rw::core::stdc::Min(miLatencyFrames, static_cast<s32>(lfFPS));
     }
 

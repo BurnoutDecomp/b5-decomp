@@ -313,6 +313,19 @@ void SparkArray::Construct(FXBucketManager* lpBucketManager, ESparkArrayID leArr
     mCrashBank.Construct(lpBucketManager, true);
 }
 
+// DWARF BrnSparkRenderer.cpp:124.
+void SparkArray::SparkBank::Prepare()
+{
+}
+
+// DWARF BrnSparkRenderer.cpp:324.
+bool SparkArray::Prepare()
+{
+    mRegularBank.Prepare();
+    mCrashBank.Prepare();
+    return true;
+}
+
 // =============================================================================================
 // SparkArray::FreeUnusedBuckets -- inlined into BeginParticleRenderJob @0x8228A7C0, which walks
 // the four arrays from `module + 38160` (== +0x9510 == &maSparks[0].mafLifetimes[0]) with a 144

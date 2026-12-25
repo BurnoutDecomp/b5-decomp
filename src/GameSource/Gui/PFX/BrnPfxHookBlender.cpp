@@ -254,21 +254,21 @@ namespace BrnGui
             // No forced fade-out: place the node by the hook's absolute time.
             if (lfTime < lfStartTime)
             {
+                meState       = E_WAITING;
                 mfExpiredTime = lfTime;
                 mfWeight      = 0.0f;
-                meState       = E_WAITING;
             }
             else if (lfTime < lfFadeIn + lfStartTime)
             {
-                mfExpiredTime = lfTime - lfStartTime;
                 meState       = E_FADEIN;
+                mfExpiredTime = lfTime - lfStartTime;
                 mfWeight      = mfExpiredTime / lfFadeIn;
             }
             else if ((lfDuration < 0.01f && lfDuration > -0.01f) || lfTime < (lfDuration + lfFadeIn) + lfStartTime)
             {
-                mfWeight      = 1.0f;
                 meState       = E_HOLD;
                 mfExpiredTime = (lfTime - lfStartTime) - lfFadeIn;
+                mfWeight      = 1.0f;
             }
             else if (lfTime < ((lfFadeOut + lfDuration) + lfFadeIn) + lfStartTime)
             {
@@ -278,8 +278,8 @@ namespace BrnGui
             }
             else
             {
-                mfExpiredTime = 0.0f;
                 meState       = E_FINISHED;
+                mfExpiredTime = 0.0f;
                 mfWeight      = 0.0f;
             }
         }
@@ -292,8 +292,8 @@ namespace BrnGui
                 mfExpiredTime += lfTimeStep;
                 if (mfExpiredTime > lfStartTime)
                 {
-                    mfExpiredTime = 0.0f;
                     meState       = E_FADEIN;
+                    mfExpiredTime = 0.0f;
                     mfWeight      = 0.0f;
                 }
                 break;
@@ -302,28 +302,28 @@ namespace BrnGui
                 mfExpiredTime += lfTimeStep;
                 if (mfExpiredTime > lfFadeIn || mfWeight >= 1.0f)
                 {
-                    mfWeight      = 1.0f;
-                    mfExpiredTime = 0.0f;
                     meState       = E_HOLD;
+                    mfExpiredTime = 0.0f;
+                    mfWeight      = 1.0f;
                 }
                 break;
             case E_HOLD:
                 mfExpiredTime += lfTimeStep;
                 if (mfExpiredTime > lfDuration && !(lfDuration < 0.01f && lfDuration > -0.01f))
                 {
-                    mfExpiredTime = 0.0f;
                     meState       = E_FADEOUT;
+                    mfExpiredTime = 0.0f;
                     mfWeight      = 1.0f;
                 }
                 break;
             case E_FADEOUT:
-                mfExpiredTime += lfTimeStep;
                 mfWeight      -= lfTimeStep / lfFadeOut;
+                mfExpiredTime += lfTimeStep;
                 if (mfExpiredTime > lfFadeOut || mfWeight <= 0.0f)
                 {
+                    meState       = E_FINISHED;
                     mfExpiredTime = 0.0f;
                     mfWeight      = 0.0f;
-                    meState       = E_FINISHED;
                 }
                 break;
             case E_FINISHED:

@@ -12,7 +12,7 @@ public:
     static bool IsInited();
     static int Lock();
     static int Unlock();
-    static int Subscribe(SystemContent*);
-    static int Unsubscribe(SystemContent*);
+    static int Subscribe(void*); // _ZN4Csis6System9SubscribeEPv (DecFIGS)
+    static int Unsubscribe(void*); // _ZN4Csis6System11UnsubscribeEPv
 };
 }

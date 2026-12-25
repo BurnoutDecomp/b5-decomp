@@ -142,7 +142,8 @@ namespace CgsDev
         {
             // DWARF CgsLogWindow.cpp:237 lists lfHeight only: the metrics are read through GetMetrics()
             // at each use (ARTIST 0x8282F130 reloads the screen height for the clamp).
-            f32 lfHeight = static_cast<f32>(miLineCount - 1) * GetMetrics().mfTextSize + mfVerticalIndent;
+            f32 lfHeight = static_cast<f32>(miLineCount - 1) * GetMetrics().mfTextSize;
+            lfHeight += mfVerticalIndent;   // a statement of its own: PS3 :238
             if (lfHeight > GetMetrics().mfScreenHeight)
                 lfHeight = GetMetrics().mfScreenHeight;
             return lfHeight;

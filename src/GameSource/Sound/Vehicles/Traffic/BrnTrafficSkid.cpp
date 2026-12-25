@@ -164,8 +164,8 @@ void TrafficSkid::UpdateParams( f32 lf32TimeStep )
 
     if ( !lpTrafficSoundEntity->mbIsPhysical )
     {
-        mfTimeAsPhysical = 0.0f;
         mfDriftFactor = 0.0f;
+        mfTimeAsPhysical = 0.0f;
         return;
     }
 

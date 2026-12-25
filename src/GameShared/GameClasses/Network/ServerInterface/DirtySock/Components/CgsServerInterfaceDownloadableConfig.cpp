@@ -291,7 +291,7 @@ namespace CgsNetwork
         char*       lpcValue;
         f32*  lpfValue;
         bool*       lpbValue;
-        char        lacBoolValue[6] = { 0 };
+        char        lacBoolValue[6] = "";   // PS3 :400 copies the first byte from the empty literal
         const char* lpacStringValue;
 
         CGS_ASSERT_AT(lpacConfigData != 0,

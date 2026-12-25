@@ -91,7 +91,7 @@ protected:
         mpCsisData = lpData;
         CGS_ASSERT_STREAM_AT(mpCsisData != 0, "Ran out of memory trying to load some CSIS data.",
                              CGS_ARTIST_CGSAEMSCONTENT_H_FILE, 70);
-        const s32 lResult = Csis::System::Subscribe(static_cast<Csis::SystemContent*>(mpCsisData));
+        const s32 lResult = Csis::System::Subscribe(mpCsisData);
         CGS_ASSERT_AT(Csis::RESULT_OK == lResult, "Csis::RESULT_OK == lResult", CGS_ARTIST_CGSAEMSCONTENT_H_FILE, 76);
         return true;
     }
@@ -100,7 +100,7 @@ protected:
     virtual bool  DoOnPreUnload()
     {
         CGS_ASSERT_AT(mpCsisData != 0, "mpCsisData", CGS_ARTIST_CGSAEMSCONTENT_H_FILE, 83);
-        const s32 lResult = Csis::System::Unsubscribe(static_cast<Csis::SystemContent*>(mpCsisData));
+        const s32 lResult = Csis::System::Unsubscribe(mpCsisData);
         CGS_ASSERT_AT(Csis::RESULT_OK == lResult, "Csis::RESULT_OK == lResult", CGS_ARTIST_CGSAEMSCONTENT_H_FILE, 88);
         mpCsisData = 0;
         return true;

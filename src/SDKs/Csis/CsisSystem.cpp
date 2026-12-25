@@ -52,8 +52,9 @@ int System::Lock() { ::WaitForSingleObject(gMutexHandle, 0xFFFFFFFFu); return 0;
 int System::Unlock() { ::ReleaseMutex(gMutexHandle); return 0; }
 
 // ARTIST 82B0F2A8: native header +28hex followed by 12/12/16-byte records.
-int System::Subscribe(SystemContent* content)
+int System::Subscribe(void* data)
 {
+    SystemContent* content = static_cast<SystemContent*>(data);
     char* lp = reinterpret_cast<char*>(content + 1);
     content->pFunctionDesc = reinterpret_cast<CsisDef::FunctionDesc*>(lp);
     lp += content->numFunctions * sizeof(CsisDef::FunctionDesc);
@@ -84,8 +85,9 @@ int System::Subscribe(SystemContent* content)
     gSystemList.Push(&content->linkNode);
     return 0;
 }
-int System::Unsubscribe(SystemContent* content)
+int System::Unsubscribe(void* data)
 {
+    SystemContent* content = static_cast<SystemContent*>(data);
     for (int i = 0; i < content->numFunctions; ++i) content->pFunctionDesc[i].u.key = -1;
     for (int i = 0; i < content->numClasses; ++i) content->pClassDesc[i].u.key = -1;
     for (int i = 0; i < content->numGlobalVariables; ++i) content->pGlobalVariableDesc[i].u.key = -1;

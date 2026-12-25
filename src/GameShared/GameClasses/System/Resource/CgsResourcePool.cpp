@@ -1178,10 +1178,11 @@ namespace CgsResource
     bool Pool::AddResourceToScratchPool(u32 luRelocationIndex)
     {
         CGS_ASSERT_STREAM_AT(mbIsValid, "Pool is not valid\n", CGS_ARTIST_POOL_FILE, 2358);
-        Entry* lpEntry = &mpResourceEntries[reinterpret_cast<uintptr_t>(mpRelocateSources[luRelocationIndex].mpOwner)];
-        void* lpTempLocation = maHeaps[miDefragMemType].GetBaseAddress() + mpRelocateRequests[luRelocationIndex].muDestOffset;
+        // PS3 line table: the index at :2366, the entry it selects at :2369, the destination inside the call at :2376.
         s32 liEntryIndex = static_cast<s32>(reinterpret_cast<uintptr_t>(mpRelocateSources[luRelocationIndex].mpOwner));
-        if (mpCurrentScratchPool->AddEntry(lpEntry, liEntryIndex, miDefragMemType, lpTempLocation) == 0)
+        Entry* lpEntry = &mpResourceEntries[liEntryIndex];
+        if (mpCurrentScratchPool->AddEntry(lpEntry, liEntryIndex, miDefragMemType,
+                maHeaps[miDefragMemType].GetBaseAddress() + mpRelocateRequests[luRelocationIndex].muDestOffset) == 0)
             return false;
         lpEntry->mauHeapIndices[miDefragMemType] = mpRelocateRequests[luRelocationIndex].muNode;
         return true;

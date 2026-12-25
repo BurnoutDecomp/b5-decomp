@@ -856,8 +856,10 @@ namespace CgsGui
         // No component, or the component is not renderable -> draw nothing at all (ARTIST 0x8285C1A8 beq).
         if (lpTexture != 0)
         {
+            // DWARF CgsAptAux.cpp:1025: one luMeshIndex for the two passes.
+            u32 luMeshIndex;
             // Pass 1: bind the substituted texture into every mesh (ARTIST 0x8285C22C stw r18,0xC(r19)).
-            for (u32 luMeshIndex = 0; luMeshIndex < lpGuiGeometry->muNumberOfMeshes; ++luMeshIndex)
+            for (luMeshIndex = 0; luMeshIndex < lpGuiGeometry->muNumberOfMeshes; ++luMeshIndex)
             {
                 CgsResource::GuiGeometryMesh* lpGuiMesh = lpGuiGeometry->mppGeometryMeshes[luMeshIndex];
                 CGS_ASSERT_STREAM_AT(lpGuiMesh != 0, "Invalid gui Mesh in AptCallbackCustom::ControlRender", CGS_ARTIST_FILE, 1030);
@@ -867,7 +869,7 @@ namespace CgsGui
             // Pass 2: stamp the standard full-quad UVs, six Vector2 Set calls on the mesh's vertex table, each
             // reloading the mesh through the geometry (ARTIST 0x8285C26C..0x8285C330; 0.0f is 0x82001CC0 and
             // 1.0f is 0x82001C98). The vertex count is asserted to be exactly 6 first (plain, line 1039).
-            for (u32 luMeshIndex = 0; luMeshIndex < lpGuiGeometry->muNumberOfMeshes; ++luMeshIndex)
+            for (luMeshIndex = 0; luMeshIndex < lpGuiGeometry->muNumberOfMeshes; ++luMeshIndex)
             {
                 CGS_ASSERT_AT(lpGuiGeometry->mppGeometryMeshes[luMeshIndex]->muNumberOfVerticies == 6, "Flash custom component geometry without exactly 6 vertices", CGS_ARTIST_FILE, 1039);
                 lpGuiGeometry->mppGeometryMeshes[luMeshIndex]->mppVerticies[0]->mv2Tex0UV.Set(0.0f, 1.0f);
