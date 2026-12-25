@@ -48,6 +48,7 @@
 #include "SDKs/XAudio/XmaHardware.h"              // XMACreateContext / XMADisableContext / XMAReleaseContext
 
 #include "types.hpp" // uintptr_t
+#include <cstdio>  // printf
 #include <cstring> // memcpy
 #include <new>     // placement new
 
@@ -112,6 +113,14 @@ static u8 *AlignUp8(u8 *pAddress)
 {
     return reinterpret_cast<u8 *>(
         (reinterpret_cast<uintptr_t>(pAddress) + 7) & ~static_cast<uintptr_t>(7));
+}
+
+// ARTIST 0x82B8F540. Reports a stall when the System's fifth debug feature is on (+0x10FF); the text is at 0x8215A758.
+void DefaultStallEventHandler(EaXmaDec *pThis, int context, int time, int tries, HardwareStallEventType type)
+{
+    if (System::GetInstance()->maucDebugFeatures[4])
+        printf("rw::audio::core::DefaultStallEventHandler(): pThis: 0x%X, context: %d, stalltime: %d, retries: %d, type: %d\n",
+               pThis, context, time, tries, type);
 }
 
 // -------------------------------------------------------------------------------------
@@ -553,22 +562,6 @@ void EaXmaDec::ReleaseEvent(Decoder *pDecoder)
         mXmaContextFreeList.PushTail(&pSelf->mpPairs[i].mpRecord->mNode);
     }
     spPoolMutex->Unlock();
-}
-
-// -------------------------------------------------------------------------------------
-// ~EaXmaDec @0x82B93ED0 (exported as `vector deleting destructor', vtable slot [1])
-// The X360 thunk reinstalls the Decoder base vtable (off_8214B1CC -- the inlined trivial
-// ~Decoder) and, when the deleting flag is set, calls operator delete. Per the
-// Decoder-family convention already applied in Decoder.cpp and HELPER_CMpegBase.cpp
-// (native-C++ codecs, as opposed to the PlugIn family's explicit VectorDeletingDestructor
-// members), that whole thunk is compiler-generated from this virtual destructor, so only
-// the source destructor is written -- and its body is empty in the binary.
-//
-// In particular the pool records are NOT returned here: the asm's only stores are the
-// vtable word and the conditional free. Handing the records back is ReleaseEvent's job.
-// -------------------------------------------------------------------------------------
-EaXmaDec::~EaXmaDec()
-{
 }
 
 } // namespace core

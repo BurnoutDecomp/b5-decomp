@@ -1534,9 +1534,9 @@ void* wavePlayMem(PlayerState* apPlayerState, unsigned char* apMem, int aiMemSiz
         SNDMEMI_alloc("Wave Player decode buffers", 0x4000)); // 0x8214B4AC
     for (int liIndex = 0; liIndex < 4; ++liIndex)
     {
-        lpState->pCodaBuffer[liIndex] = &lpState->pCodaBuffer[0][liIndex * 0x1000];
         lpState->pChunkBeingProcessed[liIndex] = 0;
         lpState->codaBufferStatus[liIndex] = CODA_BUFFER_READY;
+        lpState->pCodaBuffer[liIndex] = &lpState->pCodaBuffer[0][liIndex * 0x1000];
     }
     lpState->streamerChunkSize = lpState->sampleSize << 11;
     if (lpState->sampleSize == 1)
@@ -1625,9 +1625,9 @@ void* wavePlayFile(PlayerState* apPlayerState, unsigned char* apMem, int aiMemSi
     rw::audio::core::System::GetInstance()->Unlock();
     for (int liIndex = 0; liIndex < 4; ++liIndex)
     {
-        lpState->pCodaBuffer[liIndex] = lpState->pCodaBuffer[0] + liIndex * 0x1000;
         lpState->pChunkBeingProcessed[liIndex] = 0;
         lpState->codaBufferStatus[liIndex] = CODA_BUFFER_READY;
+        lpState->pCodaBuffer[liIndex] = lpState->pCodaBuffer[0] + liIndex * 0x1000;
     }
     lpState->packetHandle = SNDPKTPLAY_create(waveFilePacketRelease, 0, lpState, lpState + 1, 0x218);
     // The X360 audio PDB declares findchunk(char* pMem, unsigned findid, int memsize); the player's buffer is `unsigned char*` (call at ARTIST 0x82B84970 / 0x82B84404).
@@ -1789,9 +1789,9 @@ void* aiffPlayMem(PlayerState* apPlayerState, unsigned char* apMem, int aiMemSiz
         SNDMEMI_alloc("Aiff Player decode buffers", 0x4000)); // 0x8214B414
     for (int liIndex = 0; liIndex < 4; ++liIndex)
     {
-        lpState->pCodaBuffer[liIndex] = &lpState->pCodaBuffer[0][liIndex * 0x1000];
         lpState->pChunkBeingProcessed[liIndex] = 0;
         lpState->codaBufferStatus[liIndex] = AIFF_CODA_BUFFER_READY;
+        lpState->pCodaBuffer[liIndex] = &lpState->pCodaBuffer[0][liIndex * 0x1000];
     }
     lpState->streamerChunkSize = lpState->sampleSize << 11;
     if (lpState->sampleSize == 1)
@@ -1877,9 +1877,9 @@ void* aiffPlayFile(PlayerState* apPlayerState, unsigned char* apMem, int aiMemSi
     rw::audio::core::System::GetInstance()->Unlock();
     for (int liIndex = 0; liIndex < 4; ++liIndex)
     {
-        lpState->pCodaBuffer[liIndex] = lpState->pCodaBuffer[0] + liIndex * 0x1000;
         lpState->pChunkBeingProcessed[liIndex] = 0;
         lpState->codaBufferStatus[liIndex] = AIFF_CODA_BUFFER_READY;
+        lpState->pCodaBuffer[liIndex] = lpState->pCodaBuffer[0] + liIndex * 0x1000;
     }
     lpState->packetHandle = SNDPKTPLAY_create(aiffFilePacketRelease, 0, lpState, lpState + 1, 0x218);
     // The X360 audio PDB declares findchunk(char* pMem, unsigned findid, int memsize); the player's buffer is `unsigned char*`

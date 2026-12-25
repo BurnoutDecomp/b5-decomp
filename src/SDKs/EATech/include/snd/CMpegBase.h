@@ -103,9 +103,17 @@ static const f32 cos4_0 = 0.70710677f;
 // and appends its own Decode slot. The declaration order below mirrors the
 // X360 slot order so MSVC lays the vtable out the same way.
 // ----------------------------------------------------------------------------
+extern int MPEGuse_MMX; // ARTIST 0x83277C9C
+
 class CMpegBase
 {
 public:
+    CMpegBase()
+    {
+        mucIsOpen = 0;
+        muHeaderWord = 0;
+    }
+
     // @0x82B7E688 (X360 vtable +0x00) -- scalar deleting destructor: reinstall the
     // CMpegBase vtable (compiler-emitted), call Close() when a stream is open, and
     // (on the deleting variant) operator delete `this`. Modelled as the real virtual
@@ -123,7 +131,8 @@ public:
     // Returns 0 on success, -1 on a null stream or a malformed first header.
     // VIRTUAL (measured): it occupies vtable slot +0x08 and the derived CEALayer3
     // overrides it with its own Open @0x82B76520.
-    virtual s32 Open(u8* apData);
+    // PDB: (void*, int); the callers pass a second zero (ARTIST 0x82B8046C) that no body reads.
+    virtual s32 Open(void* mybuf, s32 filesize);
 
     // @0x82B74CF0 (X360 vtable +0x0C) -- close the stream: when open, release
     // mpPolySynthHistory through the paired Snd free hook (dword_83277834), zero
@@ -152,7 +161,37 @@ public:
 
     // @0x82B73378 -- read `aiNumBits` bits MSB-first from the byte stream, refilling
     // the accumulator a byte at a time; returns the bits right-justified.
-    u32 GetBits(s32 aiNumBits);
+    // Defined in the class (PDB: libmpeg's header): ARTIST's callers keep nothing in volatile registers across it, which
+    // the compiler does only for a callee it may not look into. No zero-count guard on the console: `srw` by 32 gives 0.
+    u32 GetBits(s32 n)
+    {
+        while (miBitsAvailable < n)
+        {
+            muBitBuffer |= static_cast<u32>(*mpBitPointer) << (24 - miBitsAvailable);
+            ++mpBitPointer;
+            miBitsAvailable += 8;
+        }
+
+        const u32 bits = muBitBuffer;
+        miBitsAvailable -= n;
+        muBitBuffer = bits << n;
+        return bits >> (32 - n);
+    }
+
+    // The stream position in bits, and the way back over n bits (PDB; inlined everywhere in ARTIST).
+    u32 GetBitPos()
+    {
+        return (mpBitPointer - mpStreamStart) * 8 - miBitsAvailable;
+    }
+
+    void RewindBits(s32 n)
+    {
+        miBitsAvailable += n;
+        mpBitPointer -= static_cast<u32>(miBitsAvailable) >> 3;
+        miBitsAvailable &= 7;
+        if (miBitsAvailable)
+            muBitBuffer = static_cast<u32>(mpBitPointer[-1]) << (32 - miBitsAvailable);
+    }
 
     // @0x82B749C0 -- allocate the poly-synth history (float[2][288] per channel) through the CODANew hook and zero it,
     // unless MPEGuse_MMX is set.

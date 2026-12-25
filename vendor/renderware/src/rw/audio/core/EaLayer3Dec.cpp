@@ -1,3 +1,4 @@
+#include "rw/audio/core/ibase.h" // LinearAlloc
 #include "rw/audio/core/EaLayer3Dec.h"
 
 #include "rw/audio/core/CMpegBase.h"
@@ -233,6 +234,115 @@ CGS_STATIC_ASSERT(sizeof(EALayer3Core) == 0x2DC, "ARTIST core instance size");
 CGS_STATIC_ASSERT(sizeof(Decoder) == 0x34, "ARTIST decoder base size");
 CGS_STATIC_ASSERT(sizeof(EaLayer3DecBase) == 0x58, "ARTIST core table offset");
 
+// ARTIST 0x821591F0
+const HuffEntry gHuffTableCount0[64] =
+{
+    { 11, 6 }, { 15, 6 }, { 13, 6 }, { 14, 6 }, { 7, 6 }, { 5, 6 }, { 9, 5 }, { 9, 5 },
+    { 6, 5 }, { 6, 5 }, { 3, 5 }, { 3, 5 }, { 10, 5 }, { 10, 5 }, { 12, 5 }, { 12, 5 },
+    { 2, 4 }, { 2, 4 }, { 2, 4 }, { 2, 4 }, { 1, 4 }, { 1, 4 }, { 1, 4 }, { 1, 4 },
+    { 4, 4 }, { 4, 4 }, { 4, 4 }, { 4, 4 }, { 8, 4 }, { 8, 4 }, { 8, 4 }, { 8, 4 },
+    { 0, 1 }, { 0, 1 }, { 0, 1 }, { 0, 1 }, { 0, 1 }, { 0, 1 }, { 0, 1 }, { 0, 1 },
+    { 0, 1 }, { 0, 1 }, { 0, 1 }, { 0, 1 }, { 0, 1 }, { 0, 1 }, { 0, 1 }, { 0, 1 },
+    { 0, 1 }, { 0, 1 }, { 0, 1 }, { 0, 1 }, { 0, 1 }, { 0, 1 }, { 0, 1 }, { 0, 1 },
+    { 0, 1 }, { 0, 1 }, { 0, 1 }, { 0, 1 }, { 0, 1 }, { 0, 1 }, { 0, 1 }, { 0, 1 },
+};
+
+// ARTIST 0x82159270
+const HuffEntry gHuffTableCount1[16] =
+{
+    { 15, 4 }, { 14, 4 }, { 13, 4 }, { 12, 4 }, { 11, 4 }, { 10, 4 }, { 9, 4 }, { 8, 4 },
+    { 7, 4 }, { 6, 4 }, { 5, 4 }, { 4, 4 }, { 3, 4 }, { 2, 4 }, { 1, 4 }, { 0, 4 },
+};
+
+// Global gain has 256 floats at 0x82159300.
+const f32 CMpegLayer3Base::sTwoToNegativeQuarterPower[256] =
+{
+    2.435496094e+03f, 2.048000000e+03f, 1.722155884e+03f, 1.448154663e+03f,
+    1.217748047e+03f, 1.024000000e+03f, 8.610779419e+02f, 7.240773315e+02f,
+    6.088740234e+02f, 5.120000000e+02f, 4.305389709e+02f, 3.620386658e+02f,
+    3.044370117e+02f, 2.560000000e+02f, 2.152694855e+02f, 1.810193329e+02f,
+    1.522185059e+02f, 1.280000000e+02f, 1.076347427e+02f, 9.050966644e+01f,
+    7.610925293e+01f, 6.400000000e+01f, 5.381737137e+01f, 4.525483322e+01f,
+    3.805462646e+01f, 3.200000000e+01f, 2.690868568e+01f, 2.262741661e+01f,
+    1.902731323e+01f, 1.600000000e+01f, 1.345434284e+01f, 1.131370831e+01f,
+    9.513656616e+00f, 8.000000000e+00f, 6.727171421e+00f, 5.656854153e+00f,
+    4.756828308e+00f, 4.000000000e+00f, 3.363585711e+00f, 2.828427076e+00f,
+    2.378414154e+00f, 2.000000000e+00f, 1.681792855e+00f, 1.414213538e+00f,
+    1.189207077e+00f, 1.000000000e+00f, 8.408964276e-01f, 7.071067691e-01f,
+    5.946035385e-01f, 5.000000000e-01f, 4.204482138e-01f, 3.535533845e-01f,
+    2.973017693e-01f, 2.500000000e-01f, 2.102241069e-01f, 1.767766923e-01f,
+    1.486508846e-01f, 1.250000000e-01f, 1.051120535e-01f, 8.838834614e-02f,
+    7.432544231e-02f, 6.250000000e-02f, 5.255602673e-02f, 4.419417307e-02f,
+    3.716272116e-02f, 3.125000000e-02f, 2.627801336e-02f, 2.209708653e-02f,
+    1.858136058e-02f, 1.562500000e-02f, 1.313900668e-02f, 1.104854327e-02f,
+    9.290680289e-03f, 7.812500000e-03f, 6.569503341e-03f, 5.524271633e-03f,
+    4.645340145e-03f, 3.906250000e-03f, 3.284751670e-03f, 2.762135817e-03f,
+    2.322670072e-03f, 1.953125000e-03f, 1.642375835e-03f, 1.381067908e-03f,
+    1.161335036e-03f, 9.765625000e-04f, 8.211879176e-04f, 6.905339542e-04f,
+    5.806675181e-04f, 4.882812500e-04f, 4.105939588e-04f, 3.452669771e-04f,
+    2.903337590e-04f, 2.441406250e-04f, 2.052969794e-04f, 1.726334885e-04f,
+    1.451668795e-04f, 1.220703125e-04f, 1.026484897e-04f, 8.631674427e-05f,
+    7.258343976e-05f, 6.103515625e-05f, 5.132424485e-05f, 4.315837214e-05f,
+    3.629171988e-05f, 3.051757812e-05f, 2.566212243e-05f, 2.157918607e-05f,
+    1.814585994e-05f, 1.525878906e-05f, 1.283106121e-05f, 1.078959303e-05f,
+    9.072929970e-06f, 7.629394531e-06f, 6.415530606e-06f, 5.394796517e-06f,
+    4.536464985e-06f, 3.814697266e-06f, 3.207765303e-06f, 2.697398259e-06f,
+    2.268232492e-06f, 1.907348633e-06f, 1.603882652e-06f, 1.348699129e-06f,
+    1.134116246e-06f, 9.536743164e-07f, 8.019413258e-07f, 6.743495646e-07f,
+    5.670581231e-07f, 4.768371582e-07f, 4.009706629e-07f, 3.371747823e-07f,
+    2.835290616e-07f, 2.384185791e-07f, 2.004853314e-07f, 1.685873912e-07f,
+    1.417645308e-07f, 1.192092896e-07f, 1.002426657e-07f, 8.429369558e-08f,
+    7.088226539e-08f, 5.960464478e-08f, 5.012133286e-08f, 4.214684779e-08f,
+    3.544113270e-08f, 2.980232239e-08f, 2.506066643e-08f, 2.107342389e-08f,
+    1.772056635e-08f, 1.490116119e-08f, 1.253033322e-08f, 1.053671195e-08f,
+    8.860283174e-09f, 7.450580597e-09f, 6.265166608e-09f, 5.268355974e-09f,
+    4.430141587e-09f, 3.725290298e-09f, 3.132583304e-09f, 2.634177987e-09f,
+    2.215070793e-09f, 1.862645149e-09f, 1.566291652e-09f, 1.317088993e-09f,
+    1.107535397e-09f, 9.313225746e-10f, 7.831458260e-10f, 6.585444967e-10f,
+    5.537676984e-10f, 4.656612873e-10f, 3.915729130e-10f, 3.292722484e-10f,
+    2.768838492e-10f, 2.328306437e-10f, 1.957864565e-10f, 1.646361242e-10f,
+    1.384419246e-10f, 1.164153218e-10f, 9.789322825e-11f, 8.231806209e-11f,
+    6.922096230e-11f, 5.820766091e-11f, 4.894661412e-11f, 4.115903104e-11f,
+    3.461048115e-11f, 2.910383046e-11f, 2.447330706e-11f, 2.057951552e-11f,
+    1.730524057e-11f, 1.455191523e-11f, 1.223665353e-11f, 1.028975776e-11f,
+    8.652620287e-12f, 7.275957614e-12f, 6.118326765e-12f, 5.144878881e-12f,
+    4.326310143e-12f, 3.637978807e-12f, 3.059163383e-12f, 2.572439440e-12f,
+    2.163155072e-12f, 1.818989404e-12f, 1.529581691e-12f, 1.286219720e-12f,
+    1.081577536e-12f, 9.094947018e-13f, 7.647908457e-13f, 6.431098601e-13f,
+    5.407887679e-13f, 4.547473509e-13f, 3.823954228e-13f, 3.215549300e-13f,
+    2.703943840e-13f, 2.273736754e-13f, 1.911977114e-13f, 1.607774650e-13f,
+    1.351971920e-13f, 1.136868377e-13f, 9.559885571e-14f, 8.038873251e-14f,
+    6.759859599e-14f, 5.684341886e-14f, 4.779942785e-14f, 4.019436625e-14f,
+    3.379929800e-14f, 2.842170943e-14f, 2.389971393e-14f, 2.009718313e-14f,
+    1.689964900e-14f, 1.421085472e-14f, 1.194985696e-14f, 1.004859156e-14f,
+    8.449824499e-15f, 7.105427358e-15f, 5.974928482e-15f, 5.024295782e-15f,
+    4.224912249e-15f, 3.552713679e-15f, 2.987464241e-15f, 2.512147891e-15f,
+    2.112456125e-15f, 1.776356839e-15f, 1.493732120e-15f, 1.256073945e-15f,
+    1.056228062e-15f, 8.881784197e-16f, 7.468660602e-16f, 6.280369727e-16f,
+    5.281140312e-16f, 4.440892099e-16f, 3.734330301e-16f, 3.140184864e-16f,
+    2.640570156e-16f, 2.220446049e-16f, 1.867165151e-16f, 1.570092432e-16f,
+};
+
+// The escape bits by table number (0x82159290).
+const u8 CMpegLayer3Base::sHuffTableLinearBits[32] =
+{
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    1, 2, 3, 4, 6, 8, 10, 13, 4, 5, 6, 7, 8, 9, 11, 13,
+};
+
+// n^(4/3) of the first 32 values (0x821597C8).
+const f32 CMpegLayer3Base::sToPowerOf4over3Coefficients0To31[32] =
+{
+    0.0f, 1.0f, 2.519842f, 4.326749f, 6.349604f, 8.54988f, // 0x821597C8
+    10.902724f, 13.390518f, 16.0f, 18.720755f, 21.544348f, 24.463781f, // 0x821597E0
+    27.473143f, 30.56735f, 33.741993f, 36.99318f, 40.317474f, 43.71179f, // 0x821597F8
+    47.173344f, 50.69963f, 54.288353f, 57.93741f, 61.644863f, 65.40894f, // 0x82159810
+    69.22798f, 73.10044f, 77.024895f, 81.0f, 85.02449f, 89.09719f, // 0x82159828
+    93.21697f, 97.3828f, // 0x82159840
+};
+
+HuffCountTable CMpegLayer3Base::sHuffCountTables[2]; // 0x82F89378
+
 CMpegBase::CMpegBase()
 {
     mResetSynthRequired = 0;
@@ -245,8 +355,8 @@ CMpegBase::CMpegBase()
 // ARTIST 0x82B93A98
 CMpegLayer3Base::CMpegLayer3Base()
 {
-    mpTwoToNegativeQuarterPower = kGlobalGain;
-    mTwoToNegativeQuarterPowerTableSize = sizeof(kGlobalGain);
+    mpTwoToNegativeQuarterPower = sTwoToNegativeQuarterPower;
+    mTwoToNegativeQuarterPowerTableSize = sizeof(sTwoToNegativeQuarterPower);
     mpLoadedTwoToNegativeQuarterPower = 0;
     HuffmanTableSetup();
     mpLoadedTableSelect[0] = 0;
@@ -1419,6 +1529,186 @@ void FrequencyInversionX4(f32 (*samples)[18][4])
     }
 }
 
+// ARTIST 0x82B89A28 (folded with Snd::ReorderForVectoring). From 32 sub-bands of 18 lines to the interleaved layout.
+void ReorderForVectoring(f32* source, f32 (*dest)[18][4])
+{
+    f32* const end = source + 18;
+    f32 (*dst)[4] = dest[0];
+    for (f32* src = source; src < end; ++src, ++dst)
+    {
+        {
+            const f32 a = src[0];
+            const f32 b = src[18];
+            const f32 c = src[36];
+            const f32 d = src[54];
+            dst[18 * 0][0] = a;
+            dst[18 * 0][1] = b;
+            dst[18 * 0][2] = c;
+            dst[18 * 0][3] = d;
+        }
+        {
+            const f32 a = src[72];
+            const f32 b = src[90];
+            const f32 c = src[108];
+            const f32 d = src[126];
+            dst[18 * 1][0] = a;
+            dst[18 * 1][1] = b;
+            dst[18 * 1][2] = c;
+            dst[18 * 1][3] = d;
+        }
+        {
+            const f32 a = src[144];
+            const f32 b = src[162];
+            const f32 c = src[180];
+            const f32 d = src[198];
+            dst[18 * 2][0] = a;
+            dst[18 * 2][1] = b;
+            dst[18 * 2][2] = c;
+            dst[18 * 2][3] = d;
+        }
+        {
+            const f32 a = src[216];
+            const f32 b = src[234];
+            const f32 c = src[252];
+            const f32 d = src[270];
+            dst[18 * 3][0] = a;
+            dst[18 * 3][1] = b;
+            dst[18 * 3][2] = c;
+            dst[18 * 3][3] = d;
+        }
+        {
+            const f32 a = src[288];
+            const f32 b = src[306];
+            const f32 c = src[324];
+            const f32 d = src[342];
+            dst[18 * 4][0] = a;
+            dst[18 * 4][1] = b;
+            dst[18 * 4][2] = c;
+            dst[18 * 4][3] = d;
+        }
+        {
+            const f32 a = src[360];
+            const f32 b = src[378];
+            const f32 c = src[396];
+            const f32 d = src[414];
+            dst[18 * 5][0] = a;
+            dst[18 * 5][1] = b;
+            dst[18 * 5][2] = c;
+            dst[18 * 5][3] = d;
+        }
+        {
+            const f32 a = src[432];
+            const f32 b = src[450];
+            const f32 c = src[468];
+            const f32 d = src[486];
+            dst[18 * 6][0] = a;
+            dst[18 * 6][1] = b;
+            dst[18 * 6][2] = c;
+            dst[18 * 6][3] = d;
+        }
+        {
+            const f32 a = src[504];
+            const f32 b = src[522];
+            const f32 c = src[540];
+            const f32 d = src[558];
+            dst[18 * 7][0] = a;
+            dst[18 * 7][1] = b;
+            dst[18 * 7][2] = c;
+            dst[18 * 7][3] = d;
+        }
+    }
+}
+
+// ARTIST 0x82B8A9B0 (folded with Snd::ReorderForFPolySynth). From the interleaved layout to 18 time slots of 32 samples.
+void ReorderForFPolySynth(f32 (*source)[18][4], f32 (*dest)[32])
+{
+    f32 (*const end)[32] = dest + 18;
+    f32 (*src)[4] = source[0];
+    for (f32 (*dst)[32] = dest; dst < end; ++src, ++dst)
+    {
+        {
+            const f32 a = src[18 * 0][0];
+            const f32 b = src[18 * 0][1];
+            const f32 c = src[18 * 0][2];
+            const f32 d = src[18 * 0][3];
+            (*dst)[0] = a;
+            (*dst)[1] = b;
+            (*dst)[2] = c;
+            (*dst)[3] = d;
+        }
+        {
+            const f32 a = src[18 * 1][0];
+            const f32 b = src[18 * 1][1];
+            const f32 c = src[18 * 1][2];
+            const f32 d = src[18 * 1][3];
+            (*dst)[4] = a;
+            (*dst)[5] = b;
+            (*dst)[6] = c;
+            (*dst)[7] = d;
+        }
+        {
+            const f32 a = src[18 * 2][0];
+            const f32 b = src[18 * 2][1];
+            const f32 c = src[18 * 2][2];
+            const f32 d = src[18 * 2][3];
+            (*dst)[8] = a;
+            (*dst)[9] = b;
+            (*dst)[10] = c;
+            (*dst)[11] = d;
+        }
+        {
+            const f32 a = src[18 * 3][0];
+            const f32 b = src[18 * 3][1];
+            const f32 c = src[18 * 3][2];
+            const f32 d = src[18 * 3][3];
+            (*dst)[12] = a;
+            (*dst)[13] = b;
+            (*dst)[14] = c;
+            (*dst)[15] = d;
+        }
+        {
+            const f32 a = src[18 * 4][0];
+            const f32 b = src[18 * 4][1];
+            const f32 c = src[18 * 4][2];
+            const f32 d = src[18 * 4][3];
+            (*dst)[16] = a;
+            (*dst)[17] = b;
+            (*dst)[18] = c;
+            (*dst)[19] = d;
+        }
+        {
+            const f32 a = src[18 * 5][0];
+            const f32 b = src[18 * 5][1];
+            const f32 c = src[18 * 5][2];
+            const f32 d = src[18 * 5][3];
+            (*dst)[20] = a;
+            (*dst)[21] = b;
+            (*dst)[22] = c;
+            (*dst)[23] = d;
+        }
+        {
+            const f32 a = src[18 * 6][0];
+            const f32 b = src[18 * 6][1];
+            const f32 c = src[18 * 6][2];
+            const f32 d = src[18 * 6][3];
+            (*dst)[24] = a;
+            (*dst)[25] = b;
+            (*dst)[26] = c;
+            (*dst)[27] = d;
+        }
+        {
+            const f32 a = src[18 * 7][0];
+            const f32 b = src[18 * 7][1];
+            const f32 c = src[18 * 7][2];
+            const f32 d = src[18 * 7][3];
+            (*dst)[28] = a;
+            (*dst)[29] = b;
+            (*dst)[30] = c;
+            (*dst)[31] = d;
+        }
+    }
+}
+
 // ARTIST inlines the base cleanup into the derived destructor and its own deleting thunk.
 CMpegBase::~CMpegBase()
 {
@@ -1440,36 +1730,45 @@ EALayer3Core::EALayer3Core(s32 channels)
     AllocateHybrid(channels);
 }
 
-// ARTIST 0x82B953A0
-s32 EaLayer3DecBase::CreateInstance(u8 version)
+// ARTIST 0x82B92E60
+u32 EaLayer3DecBase::GetSize(u32 numChannels, u32 *pAlignment)
 {
-    mVersion = version;
-    mRemainingSamples = 0;
-    mpEncodedSample = 0;
-    mTotalChannels = mucChannelCount;
-    mNumEaLayer3CoreInstances = (mTotalChannels + 1) / 2;
-    mppEaLayer3Core = reinterpret_cast<EALayer3Core **>(this + 1);
+    *pAlignment = 16;
+    return sizeof(EaLayer3DecBase) + (numChannels + 1) / 2 * sizeof(EALayer3Core *);
+}
 
-    const usize stride = AlignCore(sizeof(EALayer3Core));
-    const usize bytes = mNumEaLayer3CoreInstances == 0
-        ? 0 : (mNumEaLayer3CoreInstances - 1) * stride + sizeof(EALayer3Core);
-    u8 *storage = static_cast<u8 *>(
-        mpSystemUseGetSystemAccessor->Alloc(bytes, "EALayer3Core Instances", kCoreAlignment, 0));
+// ARTIST 0x82B953A0. The core pointers lie behind this object; the cores share one block.
+bool EaLayer3DecBase::CreateInstance(Decoder *pDecoder, char version)
+{
+    EaLayer3DecBase *self = static_cast<EaLayer3DecBase *>(pDecoder);
 
-    for (s32 core = 0; core < mNumEaLayer3CoreInstances; ++core)
+    unsigned int bytes = 0;
+    self->mVersion = version;
+    self->mRemainingSamples = 0;
+    self->mpEncodedSample = 0;
+    self->mTotalChannels = self->mucChannelCount;
+    self->mNumEaLayer3CoreInstances = (self->mTotalChannels + 1) / 2;
+    self->mppEaLayer3Core = reinterpret_cast<EALayer3Core **>(self + 1);
+
+    for (s32 i = 0; i < self->mNumEaLayer3CoreInstances; ++i)
+        bytes = AlignCore(bytes) + sizeof(EALayer3Core);
+
+    u32 storage = reinterpret_cast<u32>(
+        self->mpSystemUseGetSystemAccessor->Alloc(bytes, "EALayer3Core Instances", kCoreAlignment, 0));
+
+    for (s32 i = 0; i < self->mNumEaLayer3CoreInstances; ++i)
     {
-        u8 *aligned = reinterpret_cast<u8 *>(AlignCore(reinterpret_cast<usize>(storage)));
-        storage = aligned + sizeof(EALayer3Core);
-        mppEaLayer3Core[core] = reinterpret_cast<EALayer3Core *>(aligned);
-        std::memset(aligned, 0, sizeof(EALayer3Core));
-        const s32 channels = core == mTotalChannels / 2 ? 1 : 2;
-        mppEaLayer3Core[core] = aligned ? ::new (aligned) EALayer3Core(channels) : 0;
+        const s32 numChannels = i == self->mTotalChannels / 2 ? 1 : 2;
+        LinearAlloc(self->mppEaLayer3Core[i], storage, sizeof(EALayer3Core), kCoreAlignment);
+
+        std::memset(self->mppEaLayer3Core[i], 0, sizeof(EALayer3Core));
+        self->mppEaLayer3Core[i] = new (self->mppEaLayer3Core[i]) EALayer3Core(numChannels);
     }
 
-    mNewFeed = 0;
-    mSkipSamples = 0;
-    mLatency = 1105;
-    return 1;
+    self->mNewFeed = false;
+    self->mSkipSamples = 0;
+    self->mLatency = 1105;
+    return true;
 }
 
 } // namespace core

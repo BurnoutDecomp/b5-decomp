@@ -356,6 +356,7 @@ namespace Snd
 {
     class CEAXABLKDecf;
     class CMTBLKDecf;
+    class CEALayer3DecF;
 }
 
 struct SNDDRVVOICE
@@ -660,6 +661,69 @@ struct UNPACKMTPFSTATE
     Snd::CMTBLKDecf* pDecoder;
     unsigned char samplechan;
     char pad[3];
+};
+
+// The EALayer3 filters (PDB): one decoder shared by the two channels of a stereo voice; the first requester decodes both and
+// parks the second one's frames in pRightBuf, requestdecoded counts what each took.
+struct EALAYER3_DECODESTATE
+{
+    Snd::CEALayer3DecF* decoder;
+    float* pRightBuf;
+    int rightBufSize;
+    unsigned short requestdecoded[2];
+    int curframe;
+    int totalframes;
+    unsigned char numchannels;
+    unsigned char refCount;
+};
+
+struct UNPACKEALAYER3STATE
+{
+    SFILTERNODE sfn;
+    EALAYER3_DECODESTATE* pdecstate;
+};
+
+struct EALAYER3L_DECODESTATE
+{
+    Snd::CEALayer3DecF* decoder;
+    float* pRightBuf;
+    int rightBufSize;
+    unsigned short requestdecoded[2];
+    int refCount;
+};
+
+struct UNPACKEALAYER3LSTATE
+{
+    SFILTERNODE sfn;
+    EALAYER3L_DECODESTATE* pdecstate;
+    int curframe;
+    int numchannels;
+    int loopstart;
+    int loopend;
+    unsigned char* ploop;
+};
+
+struct EALAYER3P_DECODESTATE
+{
+    Snd::CEALayer3DecF* decoder;
+    float* pRightBuf;
+    int rightBufSize;
+    unsigned short requestdecoded[6];
+    int refCount;
+};
+
+struct UNPACKEALAYER3PSTATE
+{
+    SFILTERNODE sfn;
+    EALAYER3P_DECODESTATE* pdecstate;
+    int totalframes;
+    int curframe;
+    int prevframesunpacked;
+    int packetinstancehandle;
+    unsigned char* psample;
+    unsigned char numchannels;
+    unsigned char samplechan;
+    char pad[2];
 };
 
 // The resampler's state (RSFSTATE, 0x3C): the pitch step in 16.16 source samples per output, the fractional phase at

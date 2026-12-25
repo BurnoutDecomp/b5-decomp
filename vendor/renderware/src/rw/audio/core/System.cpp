@@ -94,20 +94,13 @@ static u8 *AlignUp8(u8 *pAddress)
 }
 
 // -------------------------------------------------------------------------------------
-// System_ctor @0x82B6DD20 -- the placement constructor. Clears the two list heads,
+// System::System @0x82B6DD20 -- the placement constructor. Clears the two list heads,
 // default-constructs the embedded TimerManager, zeroes + points at the shared object table.
 // -------------------------------------------------------------------------------------
-System *System::System_ctor(System *self)
+System::System()
+    : mpTimerListHead(0)
 {
-    self->mExpelledVoiceList.Reset();   // +0x10
-    self->mpTimerListHead = 0;       // +0x5C
-    new (&self->mTimerManager) TimerManager;
-    skSystemStackAllocator.mpSystem = 0;
-    skSystemStackAllocator.mpUpperLimit = 0;
-    skSystemStackAllocator.mpLowerLimit = 0;
-    skSystemStackAllocator.mpTop = 0;
-    self->mpObjectTable = &skSystemStackAllocator; // +0x00
-    return self;
+    mpObjectTable = new (&skSystemStackAllocator) StackAllocator(); // +0x00; its four words are zeroed (0x82B6DD50..0x82B6DD5C)
 }
 
 // -------------------------------------------------------------------------------------
@@ -149,7 +142,7 @@ System *System::CreateInstance(EA::Allocator::ICoreAllocator *allocator, u32 com
     if (!lpBlock)
         return 0;
 
-    System *lpSelf = System_ctor(static_cast<System *>(lpBlock));
+    System *lpSelf = new (lpBlock) System;
 
     lpSelf->mfCpuClockRate = 1.0f; // flt_82001C98
     lpSelf->mpDeferredRingBase = 0;

@@ -242,8 +242,7 @@ bool Dac::CreateInstance(PlugIn *pPlugIn, void * /*pConstructorParams*/)
         return false;
 
     self->mpMixer = static_cast<Mixer *>(self->mpSystemUseGetSystemAccessor->Alloc(sizeof(Mixer), 0, 128, 0));
-    if (self->mpMixer)
-        self->mpMixer = Mixer::Mixer_ctor(self->mpMixer);
+    self->mpMixer = new (self->mpMixer) Mixer;
     if (!self->mpMixer)
         return false;
 

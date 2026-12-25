@@ -81,25 +81,32 @@ s32 CMpegBase::AllocateSynth(s32 iChannelCount)
     return 0;
 }
 
-// -------------------------------------------------------------------------------------
-// GetBits @0x82B8AAE8
-// Read `iNumBits` bits MSB-first from the byte stream. The accumulator (muBitBuffer) is
-// left-justified: bytes are shifted into the top as they are consumed, and the result is
-// taken from the high `iNumBits` bits, then the accumulator is shifted up by that many.
-// -------------------------------------------------------------------------------------
-u32 CMpegBase::GetBits(s32 iNumBits)
+// ARTIST 0x82B8F350
+s32 CMpegBase::DecodeHeader()
 {
-    while (miBitsAvailable < iNumBits)
+    muBitBuffer = 0;
+    miBitsAvailable = 0;
+    mpBitPointer = mpFrameStart;
+
+    u32 hdr;
+    if (!mpBitPointer)
     {
-        muBitBuffer |= static_cast<u32>(*mpBitPointer) << (24 - miBitsAvailable);
-        ++mpBitPointer;
-        miBitsAvailable += 8;
+        hdr = muHeaderWord;
+    }
+    else
+    {
+        hdr = mpBitPointer[0];
+        hdr = (hdr << 8) | mpBitPointer[1];
+        hdr = (hdr << 8) | mpBitPointer[2];
+        hdr = (hdr << 8) | mpBitPointer[3];
     }
 
-    const u32 uBits = muBitBuffer;
-    miBitsAvailable -= iNumBits;
-    muBitBuffer = uBits << iNumBits;
-    return uBits >> (32 - iNumBits);
+    if (ProcessHeader(hdr) == -1)
+        return -1;
+
+    mpBitPointer += 4;
+    mpFrameStart = mpBitPointer + miFrameSize;
+    return 0;
 }
 
 // -------------------------------------------------------------------------------------

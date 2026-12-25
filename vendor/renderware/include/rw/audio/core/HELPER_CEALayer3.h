@@ -15,14 +15,17 @@ namespace core
 class HELPER_CEALayer3 : public HELPER_CMpegLayer3Base
 {
 public:
-    HELPER_CEALayer3();
+    HELPER_CEALayer3()
+    {
+        mpDecodedFrame = 0;
+    }
     // ARTIST 0x82B94AC8
     virtual ~HELPER_CEALayer3();
 
     // ARTIST 0x82B88650
     virtual s32 ProcessHeader(u32 hdr);
     // ARTIST 0x82B88718
-    virtual s32 Open(u8 *mybuf);
+    virtual s32 Open(void *mybuf, s32 filesize);
     // ARTIST 0x82B92D30
     virtual s32 Decode();
 

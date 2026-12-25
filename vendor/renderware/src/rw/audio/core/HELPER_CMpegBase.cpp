@@ -105,16 +105,16 @@ HELPER_CMpegBase::~HELPER_CMpegBase()
 // -buffer guard, matching the asm. On success the open hook runs and the bit reader is
 // reset to the frame start.
 // -------------------------------------------------------------------------------------
-s32 HELPER_CMpegBase::Open(u8 *pData)
+s32 HELPER_CMpegBase::Open(void *mybuf, s32)
 {
     if (mucIsOpen)
         Close();
 
-    mpBitPointer = pData;
-    mpDataStart = pData;
+    mpBitPointer = static_cast<u8 *>(mybuf);
+    mpDataStart = static_cast<u8 *>(mybuf);
     mucIsOpen = 1;
 
-    if (!pData)
+    if (!mybuf)
         return -1;
     if (GetHeader() != 0)
         return -1;
@@ -161,27 +161,6 @@ void HELPER_CMpegBase::Seek(u8 *pData)
     mpFrameStart = pData;
     muBitBuffer = 0;
     miBitsAvailable = 0;
-}
-
-// -------------------------------------------------------------------------------------
-// GetBits @0x82B85FE0
-// Read `iNumBits` bits MSB-first from the byte stream. The accumulator (muBitBuffer) is
-// left-justified: bytes are shifted into the top as they are consumed, and the result is
-// taken from the high `iNumBits` bits, then the accumulator is shifted up by that many.
-// -------------------------------------------------------------------------------------
-u32 HELPER_CMpegBase::GetBits(s32 iNumBits)
-{
-    while (miBitsAvailable < iNumBits)
-    {
-        muBitBuffer |= static_cast<u32>(*mpBitPointer) << (24 - miBitsAvailable);
-        ++mpBitPointer;
-        miBitsAvailable += 8;
-    }
-
-    const u32 uBits = muBitBuffer;
-    miBitsAvailable -= iNumBits;
-    muBitBuffer = uBits << iNumBits;
-    return uBits >> (32 - iNumBits);
 }
 
 // -------------------------------------------------------------------------------------
@@ -336,14 +315,14 @@ s32 HELPER_CMpegBase::ProcessHeader(u32 uHeader)
 // rw::audio::core::HELPER_CMpegBase -- part-file 01: the TU's one remaining ledger body,
 //
 //   rw::audio::core::HELPER_CMpegBase::PolySynth  @0x82B87080  (poly-phase synthesis)
-//   <file-static> Dct32                           @sub_82B86488 (its 32-point DCT helper)
+//   <file-static> HELPER_Dct32                           @sub_82B86488 (its 32-point DCT helper)
 //
 // It lands in this part-file rather than in the committed HELPER_CMpegBase.cpp because
 // that file is owned by another worker this wave. Everything the two bodies need beyond
-// the class itself (the two const tables, the .data scratch and Dct32) therefore lives in
+// the class itself (the two const tables, the .data scratch and HELPER_Dct32) therefore lives in
 // THIS translation unit's anonymous namespace -- internal linkage, so there is no ODR
 // interaction with the sibling CMpegBase part-file, which defines its own copies of the
-// same-shaped tables and its own Dct32 for sub_82B8E258.
+// same-shaped tables and its own HELPER_Dct32 for sub_82B8E258.
 //
 // NAMING NOTE: the wave brief named this part-file MpegBase_wM_01.cpp, but that exact path
 // was already taken by the sibling TU's worker (it holds rw::audio::core::CMpegBase::
@@ -360,7 +339,7 @@ s32 HELPER_CMpegBase::ProcessHeader(u32 uHeader)
 //     and the rodata dumps. Every literal in the two tables below was re-checked against
 //     the raw big-endian dwords in scratchpad/waveM/probe_mpeg/probe.txt: all 544 window
 //     entries and all 31 cosine entries round-trip to the identical IEEE-754 f32 bits.
-//   * Dct32's shape was verified, not assumed: sub_82B86488 is branch-free (766
+//   * HELPER_Dct32's shape was verified, not assumed: sub_82B86488 is branch-free (766
 //     instructions; only fadds/fsubs/fmuls/fmr/lfs/stfs plus the __savefpr_14 /
 //     __restfpr helper calls), so it was executed numerically over 94 inputs -- 60 random,
 //     all-zero, all-one and the 32 unit impulses -- and compared against the C++ below.
@@ -513,13 +492,13 @@ static const s32 KAI_Dct32CosStage[5] = { 0, 16, 24, 28, 30 };
 //
 // This is genuinely a global in the image, not a stack frame, so it is reproduced as one:
 // it is written before it is read on every call, so it carries no state between calls, but
-// -- exactly like the console build -- this makes Dct32 non-reentrant. The sibling helper
+// -- exactly like the console build -- this makes HELPER_Dct32 non-reentrant. The sibling helper
 // owns the adjacent block at 0x8327A428.
 // -------------------------------------------------------------------------------------
 static f32 s_afDct32Scratch[64]; // == flt_8327A328 on the console
 
 // -------------------------------------------------------------------------------------
-// Dct32Split -- one level of the Lee fast-DCT decomposition, in place over
+// HELPER_Dct32Split -- one level of the Lee fast-DCT decomposition, in place over
 // apBlock[0 .. iCount-1], staging through apTemp (iCount floats):
 //
 //     s[i] = x[i] + x[n-1-i]                                    i = 0 .. n/2-1
@@ -532,7 +511,7 @@ static f32 s_afDct32Scratch[64]; // == flt_8327A328 on the console
 // unrolled and software-pipelined across all five stages -- the recursion is the compact
 // encoding of that measured dataflow, not a guess at the original source's shape.
 // -------------------------------------------------------------------------------------
-void Dct32Split(f32 *apBlock, s32 iCount, s32 iStage, f32 *apTemp)
+void HELPER_Dct32Split(f32 *apBlock, s32 iCount, s32 iStage, f32 *apTemp)
 {
     if (iCount < 2)
         return;
@@ -550,8 +529,8 @@ void Dct32Split(f32 *apBlock, s32 iCount, s32 iStage, f32 *apTemp)
     for (s32 i = 0; i < iCount; ++i)
         apBlock[i] = apTemp[i];
 
-    Dct32Split(apBlock, iHalf, iStage + 1, apTemp);
-    Dct32Split(apBlock + iHalf, iHalf, iStage + 1, apTemp);
+    HELPER_Dct32Split(apBlock, iHalf, iStage + 1, apTemp);
+    HELPER_Dct32Split(apBlock + iHalf, iHalf, iStage + 1, apTemp);
 
     for (s32 i = 0; i < iHalf; ++i)
     {
@@ -565,7 +544,7 @@ void Dct32Split(f32 *apBlock, s32 iCount, s32 iStage, f32 *apTemp)
 }
 
 // -------------------------------------------------------------------------------------
-// Dct32 -- sub_82B86488, called ONLY by PolySynth below (its sole code xref; the other
+// HELPER_Dct32 -- sub_82B86488, called ONLY by PolySynth below (its sole code xref; the other
 // xref, into .pdata, is the unwind table). The 32-point MPEG matrixing DCT-II
 //
 //     dct[k] = sum(n = 0 .. 31) pIn[n] * cos((2n+1) * k * pi / 64)
@@ -588,7 +567,7 @@ void HELPER_dct64(f32 *pOutA, f32 *pOutB, f32 *pIn) // the PDB's name and protot
     for (s32 n = 0; n < 32; ++n)
         s_afDct32Scratch[n] = pIn[n];
 
-    Dct32Split(s_afDct32Scratch, 32, 0, &s_afDct32Scratch[32]);
+    HELPER_Dct32Split(s_afDct32Scratch, 32, 0, &s_afDct32Scratch[32]);
 
     for (s32 r = 0; r <= 16; ++r)
         pOutA[16 * r] = s_afDct32Scratch[16 - r];

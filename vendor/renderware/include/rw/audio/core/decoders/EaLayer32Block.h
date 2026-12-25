@@ -17,14 +17,14 @@
 // A granule is 576 samples (0x240); a full Layer-3 block is two granules (1152).
 //
 // LAYOUT (grounded in the asm offsets; fields are 32-bit):
-//   +0x00  muReserved   -- not touched by either entry point
-//   +0x04  muState      -- granule decode state (0 / 2 / 6); 0 when no payload precedes
-//   +0x08  muGranuleLen -- payload length field (bits 0..9 of the long header)
-//   +0x0C  muNextOffset -- byte offset of the following block's data
-//   +0x10  muUsedCount  -- usable-sample count field (bits 10..19 of the long header)
-//   +0x14  muChannels   -- 1 + ((header >> 14) & 1)  (mono = 1, stereo = 2)
-//   +0x18  muFreeOffset -- bits 20..29 of the long header
-//   +0x1C  muMode       -- 2-bit block mode (bits 30..31 of the long header)
+//   +0x00  mpSystem   -- not touched by either entry point
+//   +0x04  mGranuleOffset      -- granule decode state (0 / 2 / 6); 0 when no payload precedes
+//   +0x08  mGranuleSize -- payload length field (bits 0..9 of the long header)
+//   +0x0C  mPcmDataOffset -- byte offset of the following block's data
+//   +0x10  mPcmSamples  -- usable-sample count field (bits 10..19 of the long header)
+//   +0x14  mNumChannels   -- 1 + ((header >> 14) & 1)  (mono = 1, stereo = 2)
+//   +0x18  mOffsetSamples -- bits 20..29 of the long header
+//   +0x1C  mBlockOffsetMode       -- 2-bit block mode (bits 30..31 of the long header)
 // =====================================================================================
 
 #include "types.hpp" // u8, u16, u32, s16, s32
@@ -36,6 +36,8 @@ namespace audio
 namespace core
 {
 
+class System;
+
 class EaLayer32Block
 {
 public:
@@ -43,17 +45,17 @@ public:
     enum { KU_BLOCK_SAMPLES   = 1152 }; // LAYER3_BLOCKSAMPLES (declayer3.h:32)
     enum { KU_DECEALAYER31_GUID = 1162621745u };
 
-    u32 muReserved;   // +0x00 -- untouched by these entry points
-    u32 muState;      // +0x04 -- granule decode state (0 / 2 / 6)
-    u32 muGranuleLen; // +0x08 -- payload length field
-    u32 muNextOffset; // +0x0C -- byte offset to the next block's data
-    u32 muUsedCount;  // +0x10 -- usable-sample count field
-    u32 muChannels;   // +0x14 -- 1 or 2
-    u32 muFreeOffset; // +0x18
-    u32 muMode;       // +0x1C -- 2-bit block mode
+    System *mpSystem; // +0x00 -- untouched by these entry points
+    s32 mGranuleOffset;      // +0x04 -- granule decode state (0 / 2 / 6)
+    s32 mGranuleSize; // +0x08 -- payload length field
+    s32 mPcmDataOffset; // +0x0C -- byte offset to the next block's data
+    s32 mPcmSamples;  // +0x10 -- usable-sample count field
+    s32 mNumChannels;   // +0x14 -- 1 or 2
+    s32 mOffsetSamples; // +0x18
+    s32 mBlockOffsetMode;       // +0x1C -- 2-bit block mode
 
     // @ 0x82B8ABD0 -- how many output samples this block currently yields, keyed off
-    // muMode and whether muState has been advanced. Returns a sample count.
+    // mBlockOffsetMode and whether mGranuleOffset has been advanced. Returns a sample count.
     s32 GetUsableSamples();
 
     // @ 0x82B94E88 -- parse the block header at `pData` into this block's fields. The

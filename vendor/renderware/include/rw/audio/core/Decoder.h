@@ -160,10 +160,28 @@ protected:
 
     // @0x82B92050 -- return the request at the read cursor (advancing it), or null when
     // that slot is empty.
-    DecoderRequest *GetCurrentRequestDesc();
+    DecoderRequest *GetCurrentRequestDesc()
+    {
+        DecoderRequest *request = RequestAt(mucRequestReadIndex);
+        if (!request->miEndSample)
+            return 0;
+
+        AdvanceSlot(&mucRequestReadIndex);
+        return request;
+    }
+
+    // PDB: the request being decoded, or null when that slot is empty (inlined in EaLayer3DecBase::SkipBlocks 0x82B94C18).
+    DecoderRequest *GetDecodingRequestDesc()
+    {
+        DecoderRequest *request = RequestAt(mucRequestDecodeIndex);
+        if (!request->miEndSample)
+            request = 0;
+        return request;
+    }
 
 public:
-    virtual ~Decoder();
+    // Empty; its deleting destructor is 0x82B678D8 and ARTIST expands it in the derived ones (EaXmaDec 0x82B93ED0).
+    virtual ~Decoder() {}
 
     // @0x82691528 -- run the teardown callback, free the owned block, free `this`.
     // Header-inline, as the reference header defines it (decoder.h:222): the X360 audio MAP

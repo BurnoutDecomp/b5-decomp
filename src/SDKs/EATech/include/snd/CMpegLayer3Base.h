@@ -69,6 +69,25 @@ struct SBI
     u8  s[14];                 // +0x2E
 };
 
+// One big-values Huffman tree (PDB sizeof 4) and one count1 code table (PDB sizeof 8).
+struct HuffTable
+{
+    const s16 *pEntries;
+};
+
+struct HuffEntry
+{
+    u8 value;
+    u8 length;
+};
+
+struct HuffCountTable
+{
+    const HuffEntry *pEntries;
+    u16 maxCodeBits;
+    u16 maxCodeShifter;
+};
+
 // The alias-reduction butterfly coefficients (PDB Snd::AntiAliasCoefficients, sizeof 0x40).
 struct AntiAliasCoefficients
 {
@@ -82,6 +101,11 @@ struct Layer3Temp;
 class CMpegLayer3Base : public CMpegBase
 {
 public:
+    CMpegLayer3Base()
+    {
+        mpPrevBlockX4 = 0;
+    }
+
     // Free mpPrevBlockX4 through the Snd free hook when it was allocated; the base
     // destructor then closes an open stream.
     virtual ~CMpegLayer3Base();
@@ -110,6 +134,11 @@ public:
     // table io_type, written to k[0][i] / k[1][i].
     void i_stereo_k_values(u32 is_pos, u32 io_type, u32 i, f32 (*k)[576]);
 
+    static const HuffTable sHuffTables[32];              // ARTIST 0x8214D548
+    static const u8 sHuffTableLinearBits[32];            // ARTIST 0x8214D5C8
+    static const HuffCountTable sHuffCountTables[2];     // ARTIST 0x8214D688
+    static const f32 sTwoToNegativeQuarterPower[256];    // ARTIST 0x8214D718
+    static const f32 sToPowerOf4over3[8207];             // ARTIST 0x8214DB18
     static const SBI sfBandIndex[9];
     static AntiAliasCoefficients sAntiAliasCoefficients;
     static const f32 *spTwoToNegativeQuarterPower2;   // PDB: the gain table's unit entry (&sTwoToNegativeQuarterPower[45])

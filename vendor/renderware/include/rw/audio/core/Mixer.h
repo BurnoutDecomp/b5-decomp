@@ -132,8 +132,8 @@ public:
 
     // @0x82B6D880 -- placement ctor over the Dac-allocated block: zero the four header
     // stat fields and seed the static StackAllocator over the static scratch arena
-    // (linking the System singleton). Returns `self` (the console r3 passthrough).
-    static Mixer *Mixer_ctor(Mixer *self);
+    // (linking the System singleton).
+    Mixer();
 
     // @0x82B6D900 -- the per-audio-frame mix walk. Re-seeds the three SampleBuffer
     // descriptors over the sample regions (resetting the src/dst ping-pong), then

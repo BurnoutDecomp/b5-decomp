@@ -41,6 +41,25 @@ struct HELPER_Layer3ScaleFactors
     s16 shortBlock[3][13];     // +0x2E
 };
 
+// One big-values Huffman tree (PDB sizeof 4) and one count1 code table (PDB sizeof 8).
+struct HELPER_HuffTable
+{
+    const s16 *pEntries;
+};
+
+struct HELPER_HuffEntry
+{
+    u8 value;
+    u8 length;
+};
+
+struct HELPER_HuffCountTable
+{
+    const HELPER_HuffEntry *pEntries;
+    u16 maxCodeBits;
+    u16 maxCodeShifter;
+};
+
 // The alias-reduction butterfly coefficients (PDB sizeof 0x40).
 struct HELPER_AntiAliasCoefficients
 {
@@ -73,6 +92,9 @@ struct HELPER_Layer3Temp
 class HELPER_CMpegLayer3Base : public HELPER_CMpegBase
 {
 public:
+    static const HELPER_HuffTable sHuffTables[32];              // ARTIST 0x821585E0
+    static const u8 sHuffTableLinearBits[32];                   // ARTIST 0x82158660
+    static const HELPER_HuffCountTable sHuffCountTables[2];     // ARTIST 0x82158720
     static const char slen[2][16];                              // ARTIST 0x82158730
     static const f32 sTwoToNegativeQuarterPower[256];           // ARTIST 0x821587B0
     static const f32 sToPowerOf4over3Coefficients0To31[32];     // ARTIST 0x82158BF8
@@ -94,6 +116,13 @@ protected:
             muBitBuffer |= static_cast<u32>(*mpBitPointer++) << (24 - miBitsAvailable);
             miBitsAvailable += 8;
         }
+    }
+
+    // One byte into the accumulator.
+    void LoadByte()
+    {
+        muBitBuffer |= static_cast<u32>(*mpBitPointer++) << (24 - miBitsAvailable);
+        miBitsAvailable += 8;
     }
 
     static const f32 *spTwoToNegativeQuarterPower2;             // ARTIST 0x82F89320: &sTwoToNegativeQuarterPower[45]
@@ -125,6 +154,9 @@ public:
 
 // ARTIST 0x82B8A878
 void HELPER_FrequencyInversionX4(f32 (*samples)[18][4]);
+// ARTIST folds these two with the SND API's copies (0x82B89A28, 0x82B8A9B0).
+void HELPER_ReorderForVectoring(f32 *source, f32 (*dest)[18][4]);
+void HELPER_ReorderForFPolySynth(f32 (*source)[18][4], f32 (*dest)[32]);
 
 } // namespace core
 } // namespace audio

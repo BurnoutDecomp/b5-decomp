@@ -70,6 +70,19 @@ struct DecoderDesc;
 // (Decoder) carries the request ring and streaming state; EaXmaDec appends the per-pair
 // decode state and owns the shared hardware-context pool statics.
 // -------------------------------------------------------------------------------------
+class EaXmaDec;
+
+// PDB: why the hardware was found stalled.
+enum HardwareStallEventType
+{
+    STALL_NONE = 0,
+    STALL_TIMEOUT_EXPIRED = 1,
+    STALL_CONTEXT_IN_ERROR_STATE = 2
+};
+
+// ARTIST 0x82B8F540
+void DefaultStallEventHandler(EaXmaDec *pThis, int context, int time, int tries, HardwareStallEventType type);
+
 class EaXmaDec : public Decoder
 {
 public:
@@ -156,7 +169,7 @@ public:
     // conditionally frees. Per the Decoder-family convention (Decoder.cpp,
     // HELPER_CMpegBase.cpp) the thunk is compiler-generated from this (empty) virtual
     // destructor; the pool records are NOT returned here -- that is ReleaseEvent's job.
-    virtual ~EaXmaDec();
+    virtual ~EaXmaDec() {}
 
 private:
     // ----- internal pump / hardware management -----------------------------------------

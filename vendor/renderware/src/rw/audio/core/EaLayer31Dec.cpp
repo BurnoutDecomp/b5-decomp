@@ -8,9 +8,9 @@ namespace core
 {
 
 // ARTIST 0x82B95EA0
-s32 EaLayer31Dec::CreateInstanceEvent(EaLayer31Dec *self)
+bool EaLayer31Dec::CreateInstanceEvent(Decoder *pDecoder)
 {
-    return self->CreateInstance(0);
+    return CreateInstance(pDecoder, 0);
 }
 
 } // namespace core

@@ -68,17 +68,6 @@ CGS_STATIC_ASSERT((sizeof(DecoderRequest) >= 2 * sizeof(void *) + 3 * sizeof(u32
               "DecoderRequest: two pointers plus the sample range and flags must all fit");
 
 // -------------------------------------------------------------------------------------
-// ~Decoder @0x82B678D8
-// The X360 'vector deleting destructor' thunk simply reinstalls the Decoder vtable and,
-// when the deleting flag is set, calls operator delete. That whole thunk is compiler-
-// generated from this virtual destructor (per the project convention of dropping
-// deleting-destructor thunks), so only the (empty) source destructor is written here.
-// -------------------------------------------------------------------------------------
-Decoder::~Decoder()
-{
-}
-
-// -------------------------------------------------------------------------------------
 // AdvanceDecodeState @0x82B679D8
 // Advance the decode cursor by `iCount`. When it reaches the end of the current request
 // slot, clear that slot, step the ring cursor (wrapping at mucRequestCount), and reseed
@@ -172,22 +161,6 @@ s32 Decoder::Decode(DecoderBuffer *pDecodedSampleBuffer, s32 numSamples)
     }
 
     return samplesDecoded;
-}
-
-// -------------------------------------------------------------------------------------
-// GetCurrentRequestDesc @0x82B92050
-// Return the request at the read cursor. If that slot is empty, return null (leaving the
-// cursor put); otherwise advance the read cursor (wrapping at mucRequestCount) and return
-// the (original) request.
-// -------------------------------------------------------------------------------------
-DecoderRequest *Decoder::GetCurrentRequestDesc()
-{
-    DecoderRequest *request = RequestAt(mucRequestReadIndex);
-    if (!request->miEndSample)
-        return 0;
-
-    AdvanceSlot(&mucRequestReadIndex);
-    return request;
 }
 
 // -------------------------------------------------------------------------------------

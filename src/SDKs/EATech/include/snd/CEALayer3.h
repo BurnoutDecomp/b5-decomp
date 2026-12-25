@@ -4,6 +4,7 @@
 // signatures from the X360 audio PDB). Its bit readers are the twins of rw::audio::core::EALayer3Core's.
 
 #include "CMpegLayer3Base.h"
+#include "sndmix.h" // CODANew, CODADelete
 
 namespace Snd
 {
@@ -25,6 +26,21 @@ struct Layer3Temp
 
 class CEALayer3 : public CMpegLayer3Base
 {
+public:
+    CEALayer3()
+    {
+        mpDecodedFrame = 0;
+    }
+    // ARTIST 0x82B80AF8
+    virtual ~CEALayer3();
+
+    // ARTIST 0x82B76458
+    virtual s32 ProcessHeader(u32 hdr);
+    // ARTIST 0x82B76520
+    virtual s32 Open(void *mybuf, s32 filesize);
+    // ARTIST 0x82B7EB98
+    virtual s32 Decode();
+
 protected:
     // PDB: LoadBitRegister and sNumSfbBlock are CMpegBase's, slen is CMpegLayer3Base's; they stay here until those headers
     // take them.
@@ -59,7 +75,61 @@ protected:
     // ARTIST 0x82B75DA8
     void GetLsfScaleFactors(s32 ch, s32 gr);
 
+    // ARTIST 0x82B75F28
+    void DecodeHuffman(s32 ch, s32 gr, f32 *output, s32 part2_start);
+    // ARTIST 0x82B7E7A8
+    s32 DecodeMono(f32 *pOutputSamples);
+    // ARTIST 0x82B7E958
+    s32 DecodeStereo(f32 *pOutputSamples);
+
+public:
     f32 *mpDecodedFrame;                     // +0x1B8
+};
+
+// The sample decoder over it: whole blocks in, any number of frames out (PDB sizeof 0x1D8).
+class CEALayer3DecF
+{
+public:
+    static void *operator new(size_t size) { return CODANew(size); }
+    static void operator delete(void *ptr) { CODADelete(ptr); }
+
+    CEALayer3DecF()
+    {
+        Reset();
+    }
+
+    s32 Feed(void *pSampleData, s32, s32 numSamples)
+    {
+        if (mMaxSamples >= 0 ? mMaxSamples > 0 : mInputSize > 0)
+            return -1;
+
+        mInputData = static_cast<u8 *>(pSampleData);
+        mMaxSamples = numSamples;
+        mInputSize = 0x7FFFFFFF;
+        mDecodedCount = 0;
+        return 0;
+    }
+
+    // ARTIST 0x82B803E0
+    s32 Decode(f32 **pDstBuf, s32 numSamples);
+
+    void Reset()
+    {
+        mInputSize = 0;
+        mMaxSamples = 0;
+        mDecodedCount = 0;
+        mReset = true;
+    }
+
+private:
+    CEALayer3 mDecoder;                      // +0x000
+    u8 *mInputData;                          // +0x1BC
+    s32 mInputSize;                          // +0x1C0
+    s32 mMaxSamples;                         // +0x1C4
+    s32 mDecodedCount;                       // +0x1C8
+    s32 mDecodedStart;                       // +0x1CC
+    s32 mLatency;                            // +0x1D0
+    bool mReset;                             // +0x1D4
 };
 
 } // namespace Snd

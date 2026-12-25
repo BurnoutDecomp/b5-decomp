@@ -15,6 +15,35 @@ namespace audio
 namespace core
 {
 
+#include "HELPER_HuffmanTables.inl"
+
+// The big-values trees by table number (0x821585E0).
+const HELPER_HuffTable HELPER_CMpegLayer3Base::sHuffTables[32] =
+{
+    { 0 }, { HELPER_gHuffTable1 }, { HELPER_gHuffTable2 }, { HELPER_gHuffTable3 },
+    { 0 }, { HELPER_gHuffTable5 }, { HELPER_gHuffTable6 }, { HELPER_gHuffTable7 },
+    { HELPER_gHuffTable8 }, { HELPER_gHuffTable9 }, { HELPER_gHuffTable10 }, { HELPER_gHuffTable11 },
+    { HELPER_gHuffTable12 }, { HELPER_gHuffTable13 }, { 0 }, { HELPER_gHuffTable15 },
+    { HELPER_gHuffTable16 }, { HELPER_gHuffTable16 }, { HELPER_gHuffTable16 }, { HELPER_gHuffTable16 },
+    { HELPER_gHuffTable16 }, { HELPER_gHuffTable16 }, { HELPER_gHuffTable16 }, { HELPER_gHuffTable16 },
+    { HELPER_gHuffTable24 }, { HELPER_gHuffTable24 }, { HELPER_gHuffTable24 }, { HELPER_gHuffTable24 },
+    { HELPER_gHuffTable24 }, { HELPER_gHuffTable24 }, { HELPER_gHuffTable24 }, { HELPER_gHuffTable24 },
+};
+
+// The escape bits by table number (0x82158660).
+const u8 HELPER_CMpegLayer3Base::sHuffTableLinearBits[32] =
+{
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    1, 2, 3, 4, 6, 8, 10, 13, 4, 5, 6, 7, 8, 9, 11, 13,
+};
+
+// The count1 tables (0x82158720).
+const HELPER_HuffCountTable HELPER_CMpegLayer3Base::sHuffCountTables[2] =
+{
+    { HELPER_gHuffTableCount0, 6, 26 },
+    { HELPER_gHuffTableCount1, 4, 28 },
+};
+
 // Scale-factor bit lengths per scaleFacCompress (0x82158730).
 const char HELPER_CMpegLayer3Base::slen[2][16] =
 {
@@ -1133,6 +1162,201 @@ void HELPER_FrequencyInversionX4(f32 (*samples)[18][4])
         (*pBlock)[17][1] *= -1.0f;
         (*pBlock)[17][3] *= -1.0f;
     }
+}
+
+// ARTIST 0x82B89A28 (folded with Snd::ReorderForVectoring). From 32 sub-bands of 18 lines to the interleaved layout.
+void HELPER_ReorderForVectoring(f32* source, f32 (*dest)[18][4])
+{
+    f32* const end = source + 18;
+    f32 (*dst)[4] = dest[0];
+    for (f32* src = source; src < end; ++src, ++dst)
+    {
+        {
+            const f32 a = src[0];
+            const f32 b = src[18];
+            const f32 c = src[36];
+            const f32 d = src[54];
+            dst[18 * 0][0] = a;
+            dst[18 * 0][1] = b;
+            dst[18 * 0][2] = c;
+            dst[18 * 0][3] = d;
+        }
+        {
+            const f32 a = src[72];
+            const f32 b = src[90];
+            const f32 c = src[108];
+            const f32 d = src[126];
+            dst[18 * 1][0] = a;
+            dst[18 * 1][1] = b;
+            dst[18 * 1][2] = c;
+            dst[18 * 1][3] = d;
+        }
+        {
+            const f32 a = src[144];
+            const f32 b = src[162];
+            const f32 c = src[180];
+            const f32 d = src[198];
+            dst[18 * 2][0] = a;
+            dst[18 * 2][1] = b;
+            dst[18 * 2][2] = c;
+            dst[18 * 2][3] = d;
+        }
+        {
+            const f32 a = src[216];
+            const f32 b = src[234];
+            const f32 c = src[252];
+            const f32 d = src[270];
+            dst[18 * 3][0] = a;
+            dst[18 * 3][1] = b;
+            dst[18 * 3][2] = c;
+            dst[18 * 3][3] = d;
+        }
+        {
+            const f32 a = src[288];
+            const f32 b = src[306];
+            const f32 c = src[324];
+            const f32 d = src[342];
+            dst[18 * 4][0] = a;
+            dst[18 * 4][1] = b;
+            dst[18 * 4][2] = c;
+            dst[18 * 4][3] = d;
+        }
+        {
+            const f32 a = src[360];
+            const f32 b = src[378];
+            const f32 c = src[396];
+            const f32 d = src[414];
+            dst[18 * 5][0] = a;
+            dst[18 * 5][1] = b;
+            dst[18 * 5][2] = c;
+            dst[18 * 5][3] = d;
+        }
+        {
+            const f32 a = src[432];
+            const f32 b = src[450];
+            const f32 c = src[468];
+            const f32 d = src[486];
+            dst[18 * 6][0] = a;
+            dst[18 * 6][1] = b;
+            dst[18 * 6][2] = c;
+            dst[18 * 6][3] = d;
+        }
+        {
+            const f32 a = src[504];
+            const f32 b = src[522];
+            const f32 c = src[540];
+            const f32 d = src[558];
+            dst[18 * 7][0] = a;
+            dst[18 * 7][1] = b;
+            dst[18 * 7][2] = c;
+            dst[18 * 7][3] = d;
+        }
+    }
+}
+
+// ARTIST 0x82B8A9B0 (folded with Snd::ReorderForFPolySynth). From the interleaved layout to 18 time slots of 32 samples.
+void HELPER_ReorderForFPolySynth(f32 (*source)[18][4], f32 (*dest)[32])
+{
+    f32 (*const end)[32] = dest + 18;
+    f32 (*src)[4] = source[0];
+    for (f32 (*dst)[32] = dest; dst < end; ++src, ++dst)
+    {
+        {
+            const f32 a = src[18 * 0][0];
+            const f32 b = src[18 * 0][1];
+            const f32 c = src[18 * 0][2];
+            const f32 d = src[18 * 0][3];
+            (*dst)[0] = a;
+            (*dst)[1] = b;
+            (*dst)[2] = c;
+            (*dst)[3] = d;
+        }
+        {
+            const f32 a = src[18 * 1][0];
+            const f32 b = src[18 * 1][1];
+            const f32 c = src[18 * 1][2];
+            const f32 d = src[18 * 1][3];
+            (*dst)[4] = a;
+            (*dst)[5] = b;
+            (*dst)[6] = c;
+            (*dst)[7] = d;
+        }
+        {
+            const f32 a = src[18 * 2][0];
+            const f32 b = src[18 * 2][1];
+            const f32 c = src[18 * 2][2];
+            const f32 d = src[18 * 2][3];
+            (*dst)[8] = a;
+            (*dst)[9] = b;
+            (*dst)[10] = c;
+            (*dst)[11] = d;
+        }
+        {
+            const f32 a = src[18 * 3][0];
+            const f32 b = src[18 * 3][1];
+            const f32 c = src[18 * 3][2];
+            const f32 d = src[18 * 3][3];
+            (*dst)[12] = a;
+            (*dst)[13] = b;
+            (*dst)[14] = c;
+            (*dst)[15] = d;
+        }
+        {
+            const f32 a = src[18 * 4][0];
+            const f32 b = src[18 * 4][1];
+            const f32 c = src[18 * 4][2];
+            const f32 d = src[18 * 4][3];
+            (*dst)[16] = a;
+            (*dst)[17] = b;
+            (*dst)[18] = c;
+            (*dst)[19] = d;
+        }
+        {
+            const f32 a = src[18 * 5][0];
+            const f32 b = src[18 * 5][1];
+            const f32 c = src[18 * 5][2];
+            const f32 d = src[18 * 5][3];
+            (*dst)[20] = a;
+            (*dst)[21] = b;
+            (*dst)[22] = c;
+            (*dst)[23] = d;
+        }
+        {
+            const f32 a = src[18 * 6][0];
+            const f32 b = src[18 * 6][1];
+            const f32 c = src[18 * 6][2];
+            const f32 d = src[18 * 6][3];
+            (*dst)[24] = a;
+            (*dst)[25] = b;
+            (*dst)[26] = c;
+            (*dst)[27] = d;
+        }
+        {
+            const f32 a = src[18 * 7][0];
+            const f32 b = src[18 * 7][1];
+            const f32 c = src[18 * 7][2];
+            const f32 d = src[18 * 7][3];
+            (*dst)[28] = a;
+            (*dst)[29] = b;
+            (*dst)[30] = c;
+            (*dst)[31] = d;
+        }
+    }
+}
+
+// ARTIST 0x82B92DA8
+HELPER_CMpegLayer3Base::HELPER_CMpegLayer3Base()
+{
+    mpPrevBlockX4 = 0;
+    for (s32 i = 0; i < 9; ++i)
+        sToPowerOf4over3Coefficients[i] = HELPER_sToPowerOf4over3CoefficientsTable[i];
+}
+
+// ARTIST 0x82B92DF0
+HELPER_CMpegLayer3Base::~HELPER_CMpegLayer3Base()
+{
+    if (mpPrevBlockX4)
+        System::GetInstance()->Free(mpPrevBlockX4, 0);
 }
 
 } // namespace core

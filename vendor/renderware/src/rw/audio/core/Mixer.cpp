@@ -70,12 +70,12 @@ namespace
 // ctor-touched (Dac::CreateInstance links mpSystem; Execute writes the rest) --
 // decode-attested.
 // -------------------------------------------------------------------------------------
-Mixer *Mixer::Mixer_ctor(Mixer *self)
+Mixer::Mixer()
 {
-    self->muMixerCpuCycles = 0;   // stwx 0 -> +0x3001C
-    self->mbChannelCount = 0;     // stbx 0 -> +0x3002C
-    self->mNumSamples = 0;        // stwx 0 -> +0x30020
-    self->mfSampleRate = 0.0f;    // stfsx flt_82001CC0 -> +0x30024
+    muMixerCpuCycles = 0;   // stwx 0 -> +0x3001C
+    mbChannelCount = 0;     // stbx 0 -> +0x3002C
+    mNumSamples = 0;        // stwx 0 -> +0x30020
+    mfSampleRate = 0.0f;    // stfsx flt_82001CC0 -> +0x30024
 
     // table = (*off_83271928)->mpObjectTable; table->mpSystem = the singleton. The
     // arena bounds are the console's own clrrwi(.,7) alignment arithmetic at host
@@ -89,7 +89,6 @@ Mixer *Mixer::Mixer_ctor(Mixer *self)
     lpStack->mpUpperLimit = lpUpper;   // stw -> slot [1]
     lpStack->mpTop = lpUpper;          // stw -> slot [3] (the live top starts at upper)
     lpStack->mpLowerLimit = AlignDown128(sMixerScratchArena + 0x7F); // slot [2]
-    return self;
 }
 
 // -------------------------------------------------------------------------------------

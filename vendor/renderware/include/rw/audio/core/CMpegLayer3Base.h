@@ -33,6 +33,20 @@ struct HuffTable
     s16 *pEntries;
 };
 
+// One count1 code (PDB sizeof 2) and one count1 code table (PDB sizeof 8).
+struct HuffEntry
+{
+    u8 value;
+    u8 length;
+};
+
+struct HuffCountTable
+{
+    const HuffEntry *pEntries;
+    u16 maxCodeBits;
+    u16 maxCodeShifter;
+};
+
 // Layer III granule side information (PDB rw::audio::core::GranuleInfo, sizeof 0x18).
 struct GranuleInfo
 {
@@ -96,6 +110,10 @@ public:
     // Scale-factor bit lengths per scaleFacCompress (PDB: slen[][16] of char; ARTIST 0x82159700).
     static const char slen[2][16];
     static const SBI sfBandIndex[6];
+    static const f32 sTwoToNegativeQuarterPower[256];           // ARTIST 0x82159300
+    static const u8 sHuffTableLinearBits[32];                   // ARTIST 0x82159290
+    static const f32 sToPowerOf4over3Coefficients0To31[32];     // ARTIST 0x821597C8
+    static HuffCountTable sHuffCountTables[2];                  // ARTIST 0x82F89378
     static AntiAliasCoefficients sAntiAliasCoefficients;
 
     CMpegLayer3Base();
@@ -132,6 +150,14 @@ public:
     s32 mFrameStart;                                 // 0x2D4
     u16 mTwoToNegativeQuarterPowerTableSize;         // 0x2D8
 };
+
+// ARTIST 0x821591F0, 0x82159270
+extern const HuffEntry gHuffTableCount0[64];
+extern const HuffEntry gHuffTableCount1[16];
+
+// ARTIST folds these two with the SND API's copies (0x82B89A28, 0x82B8A9B0).
+void ReorderForVectoring(f32 *source, f32 (*dest)[18][4]);
+void ReorderForFPolySynth(f32 (*source)[18][4], f32 (*dest)[32]);
 
 // ARTIST 0x82B8E120
 void FrequencyInversionX4(f32 (*samples)[18][4]);

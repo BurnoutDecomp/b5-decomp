@@ -1,8 +1,10 @@
 // rw::audio::core::HELPER_CEALayer3: the bitstream half of the older EALayer3 decoder (granule side information, scale factors,
-// frame header, open). The twins of EALayer3Core's functions (EALayer3Core.cpp) on this class's layout.
+// frame header, open), the Huffman decoding and the granule decoder. The twins of EALayer3Core's functions (EALayer3Core.cpp) on this class's layout.
 
 #include "rw/audio/core/HELPER_CEALayer3.h"
 #include "rw/audio/core/PlugIn.h" // System
+
+#include <xtl.h>
 
 namespace rw
 {
@@ -436,13 +438,13 @@ s32 HELPER_CEALayer3::ProcessHeader(u32 hdr)
 }
 
 // ARTIST 0x82B88718
-s32 HELPER_CEALayer3::Open(u8 *mybuf)
+s32 HELPER_CEALayer3::Open(void *mybuf, s32)
 {
     if (mucIsOpen)
         Close();
 
-    mpBitPointer = mybuf;
-    mpDataStart = mybuf;
+    mpBitPointer = static_cast<u8 *>(mybuf);
+    mpDataStart = static_cast<u8 *>(mybuf);
     mucIsOpen = 1;
 
     if (ProcessHeader(mpBitPointer[0]) == -1)
@@ -465,6 +467,389 @@ s32 HELPER_CEALayer3::Open(u8 *mybuf)
     muBitBuffer = 0;
     miBitsAvailable = 0;
     return 0;
+}
+
+// ARTIST 0x82B92218
+void HELPER_CEALayer3::DecodeHuffman(s32 ch, s32 gr, f32 *output, s32 part2_start)
+{
+    f32 SToPowerOf4over3Results[32];
+    s16 SToPowerOf4over3Index[32];
+    s16 SToPowerOf4over3Input[32];
+    s32 SToPowerOf4over3Count = 0;
+    const HELPER_GranuleInfo *pGranuleInfo = &mGranuleInfo[ch][gr];
+    const s32 part2_3_end = part2_start + pGranuleInfo->part2And3Length;
+    s32 region1Start;
+    s32 region2Start;
+
+    if (pGranuleInfo->windowSwitchingFlag && pGranuleInfo->blockType == 2)
+    {
+        region1Start = 36;
+        region2Start = 576;
+    }
+    else
+    {
+        region1Start = sfBandIndex[mucSampleRateIndex2].l[pGranuleInfo->region0Count + 1];
+        region2Start = sfBandIndex[mucSampleRateIndex2].l[pGranuleInfo->region0Count + pGranuleInfo->region1Count + 2];
+    }
+
+    const f32 globalGain = sTwoToNegativeQuarterPower[255 - mGranuleInfo[ch][gr].globalGain];
+    const f32 negativeGlobalGain = -globalGain;
+    const s32 bigValues = mGranuleInfo[ch][gr].bigValues * 2;
+
+    s16 line = 0;
+    for (s32 i = 0; i < bigValues; i += 2)
+    {
+        s32 tableIndex;
+        if (i < region1Start)
+            tableIndex = mGranuleInfo[ch][gr].tableSelect[0];
+        else if (i < region2Start)
+            tableIndex = mGranuleInfo[ch][gr].tableSelect[1];
+        else
+            tableIndex = mGranuleInfo[ch][gr].tableSelect[2];
+
+        const HELPER_HuffTable *pHuffTable = &sHuffTables[tableIndex];
+        const s32 linearBits = sHuffTableLinearBits[tableIndex];
+
+        if (pHuffTable->pEntries)
+        {
+            const s32 bitPos = GetBitPos();
+            while (miBitsAvailable < 24 && bitPos + miBitsAvailable < part2_3_end)
+                LoadByte();
+
+            const s16 *pEntry = pHuffTable->pEntries;
+            s32 y;
+            while ((y = *pEntry) < 0)
+            {
+                ++pEntry;
+                if (static_cast<s32>(muBitBuffer) < 0)
+                    pEntry -= y;
+                muBitBuffer <<= 1;
+                --miBitsAvailable;
+            }
+
+            s32 x = y >> 4;
+            y &= 15;
+
+            if (x == 15 && linearBits)
+                x += GetBits(linearBits);
+
+            if (x)
+            {
+                if (static_cast<s32>(muBitBuffer) < 0)
+                    output[line] = negativeGlobalGain;
+                else
+                    output[line] = globalGain;
+
+                if (x < 32)
+                {
+                    output[line] *= sToPowerOf4over3Coefficients0To31[x];
+                }
+                else
+                {
+                    SToPowerOf4over3Index[SToPowerOf4over3Count] = line;
+                    SToPowerOf4over3Input[SToPowerOf4over3Count] = x;
+                    ++SToPowerOf4over3Count;
+                    if (SToPowerOf4over3Count >= 32)
+                    {
+                        SToPowerOf4over3(SToPowerOf4over3Count, SToPowerOf4over3Input, SToPowerOf4over3Results);
+                        for (s32 j = 0; j < SToPowerOf4over3Count; ++j)
+                            output[SToPowerOf4over3Index[j]] = SToPowerOf4over3Results[j] * output[SToPowerOf4over3Index[j]];
+                        SToPowerOf4over3Count = 0;
+                    }
+                }
+
+                --miBitsAvailable;
+                muBitBuffer <<= 1;
+            }
+            else
+            {
+                output[line] = 0.0f;
+            }
+
+            if (y == 15 && linearBits)
+                y += GetBits(linearBits);
+
+            if (y)
+            {
+                if (static_cast<s32>(muBitBuffer) < 0)
+                    output[line + 1] = negativeGlobalGain;
+                else
+                    output[line + 1] = globalGain;
+
+                if (y < 32)
+                {
+                    output[line + 1] *= sToPowerOf4over3Coefficients0To31[y];
+                }
+                else
+                {
+                    SToPowerOf4over3Index[SToPowerOf4over3Count] = line + 1;
+                    SToPowerOf4over3Input[SToPowerOf4over3Count] = y;
+                    ++SToPowerOf4over3Count;
+                    if (SToPowerOf4over3Count >= 32)
+                    {
+                        SToPowerOf4over3(SToPowerOf4over3Count, SToPowerOf4over3Input, SToPowerOf4over3Results);
+                        for (s32 j = 0; j < SToPowerOf4over3Count; ++j)
+                            output[SToPowerOf4over3Index[j]] = SToPowerOf4over3Results[j] * output[SToPowerOf4over3Index[j]];
+                        SToPowerOf4over3Count = 0;
+                    }
+                }
+
+                --miBitsAvailable;
+                muBitBuffer <<= 1;
+            }
+            else
+            {
+                output[line + 1] = 0.0f;
+            }
+
+        }
+        else
+        {
+            output[line] = 0.0f;
+            output[line + 1] = 0.0f;
+        }
+
+        line += 2;
+    }
+
+    SToPowerOf4over3(SToPowerOf4over3Count, SToPowerOf4over3Input, SToPowerOf4over3Results);
+    for (s32 j = 0; j < SToPowerOf4over3Count; ++j)
+        output[SToPowerOf4over3Index[j]] = SToPowerOf4over3Results[j] * output[SToPowerOf4over3Index[j]];
+
+    const HELPER_HuffCountTable *pCountTable = &sHuffCountTables[mGranuleInfo[ch][gr].count1TableSelect];
+    s32 bitPos = GetBitPos();
+    while (bitPos < part2_3_end && line < 576)
+    {
+        while (miBitsAvailable < 24 && bitPos + miBitsAvailable < part2_3_end)
+            LoadByte();
+
+        const HELPER_HuffEntry *pEntry = &pCountTable->pEntries[muBitBuffer >> pCountTable->maxCodeShifter];
+        miBitsAvailable -= pEntry->length;
+        muBitBuffer <<= pEntry->length;
+
+        if (pEntry->value & 8)
+        {
+            if (static_cast<s32>(muBitBuffer) < 0)
+                output[line] = negativeGlobalGain;
+            else
+                output[line] = globalGain;
+            muBitBuffer <<= 1;
+            --miBitsAvailable;
+        }
+        else
+        {
+            output[line] = 0.0f;
+        }
+
+        if (pEntry->value & 4)
+        {
+            if (static_cast<s32>(muBitBuffer) < 0)
+                output[line + 1] = negativeGlobalGain;
+            else
+                output[line + 1] = globalGain;
+            muBitBuffer <<= 1;
+            --miBitsAvailable;
+        }
+        else
+        {
+            output[line + 1] = 0.0f;
+        }
+
+        if (pEntry->value & 2)
+        {
+            if (static_cast<s32>(muBitBuffer) < 0)
+                output[line + 2] = negativeGlobalGain;
+            else
+                output[line + 2] = globalGain;
+            muBitBuffer <<= 1;
+            --miBitsAvailable;
+        }
+        else
+        {
+            output[line + 2] = 0.0f;
+        }
+
+        if (pEntry->value & 1)
+        {
+            if (static_cast<s32>(muBitBuffer) < 0)
+                output[line + 3] = negativeGlobalGain;
+            else
+                output[line + 3] = globalGain;
+            muBitBuffer <<= 1;
+            --miBitsAvailable;
+        }
+        else
+        {
+            output[line + 3] = 0.0f;
+        }
+
+        line += 4;
+        bitPos = GetBitPos();
+    }
+
+    if (bitPos > part2_3_end)
+    {
+        RewindBits(bitPos - part2_3_end);
+        line -= 4;
+    }
+
+    bitPos = GetBitPos();
+    if (bitPos < part2_3_end)
+        GetBits(part2_3_end - bitPos);
+
+    if (line < 576)
+        XMemSet(&output[line], 0, (576 - line) * sizeof(f32));
+}
+
+// ARTIST 0x82B92940
+s32 HELPER_CEALayer3::DecodeMono(f32 *pOutputSamples)
+{
+    struct HELPER_TempMemory
+    {
+        s32 temp2304Bytes[2][576];
+    };
+
+    HELPER_Layer3Temp layer3Temp;
+    HELPER_TempMemory tempMemory;
+    f32 *pTemp0 = reinterpret_cast<f32 *>(tempMemory.temp2304Bytes[0]);
+    f32 *pTemp1 = reinterpret_cast<f32 *>(tempMemory.temp2304Bytes[1]);
+
+    mpTemp = &layer3Temp;
+
+    const s32 gr = GetBits(1);
+    GetSideInfo(gr);
+
+    const s32 part2_start = GetBitPos();
+    if (mucVersionLowBit == 1)
+        GetScaleFactors(0, gr);
+    else
+        GetLsfScaleFactors(0, gr);
+
+    DecodeHuffman(0, gr, pTemp0, part2_start);
+    Dequantize(0, gr, pTemp0);
+
+    const HELPER_GranuleInfo *pGranuleInfo = &mGranuleInfo[0][gr];
+    if (pGranuleInfo->windowSwitchingFlag && pGranuleInfo->blockType == 2)
+    {
+        Reorder(0, gr, pTemp0, pTemp1);
+        pTemp0 = reinterpret_cast<f32 *>(tempMemory.temp2304Bytes[1]);
+        pTemp1 = reinterpret_cast<f32 *>(tempMemory.temp2304Bytes[0]);
+    }
+
+    AntiAlias(0, gr, pTemp0);
+    HELPER_ReorderForVectoring(pTemp0, reinterpret_cast<f32 (*)[18][4]>(pTemp1));
+    Hybrid(0, gr, reinterpret_cast<f32 (*)[18][4]>(pTemp1));
+    HELPER_FrequencyInversionX4(reinterpret_cast<f32 (*)[18][4]>(pTemp1));
+
+    if (!HELPER_MPEGuse_MMX)
+    {
+        HELPER_ReorderForFPolySynth(reinterpret_cast<f32 (*)[18][4]>(pTemp1), reinterpret_cast<f32 (*)[32]>(pTemp0));
+        f32 *pBand = pTemp0;
+        for (s32 i = 0; i < 18; ++i)
+        {
+            PolySynth(0, pOutputSamples, pBand);
+            pOutputSamples += 32;
+            pBand += 32;
+        }
+    }
+
+    const s32 bits = GetBitPos() & 7;
+    if (bits)
+        GetBits(8 - bits);
+    miFrameSize = GetBitPos() / 8;
+    return 0;
+}
+
+// ARTIST 0x82B92AF0
+s32 HELPER_CEALayer3::DecodeStereo(f32 *pOutputSamples)
+{
+    struct HELPER_TempMemory
+    {
+        s32 temp2304Bytes[3][576];
+    };
+
+    HELPER_Layer3Temp layer3Temp;
+    HELPER_TempMemory tempMemory;
+    f32 *p2304Bytes[3];
+
+    p2304Bytes[0] = reinterpret_cast<f32 *>(tempMemory.temp2304Bytes[0]);
+    p2304Bytes[1] = reinterpret_cast<f32 *>(tempMemory.temp2304Bytes[1]);
+    p2304Bytes[2] = reinterpret_cast<f32 *>(tempMemory.temp2304Bytes[2]);
+
+    mpTemp = &layer3Temp;
+
+    const s32 gr = GetBits(1);
+    GetSideInfo(gr);
+
+    for (u32 ch = 0; ch < mucChannelCount; ++ch)
+    {
+        const s32 part2_start = GetBitPos();
+        if (mucVersionLowBit == 1)
+            GetScaleFactors(ch, gr);
+        else
+            GetLsfScaleFactors(ch, gr);
+
+        DecodeHuffman(ch, gr, p2304Bytes[ch], part2_start);
+        Dequantize(ch, gr, p2304Bytes[ch]);
+    }
+
+    Stereo(gr, reinterpret_cast<f32 (*)[32][18]>(tempMemory.temp2304Bytes[0]));
+
+    for (u32 ch = 0; ch < mucChannelCount; ++ch)
+    {
+        if (mGranuleInfo[ch][gr].windowSwitchingFlag && mGranuleInfo[ch][gr].blockType == 2)
+        {
+            Reorder(ch, gr, p2304Bytes[ch], p2304Bytes[2]);
+        }
+        else
+        {
+            f32 *pTemp = p2304Bytes[ch];
+            p2304Bytes[ch] = p2304Bytes[2];
+            p2304Bytes[2] = pTemp;
+        }
+
+        AntiAlias(ch, gr, p2304Bytes[2]);
+        HELPER_ReorderForVectoring(p2304Bytes[2], reinterpret_cast<f32 (*)[18][4]>(p2304Bytes[ch]));
+        Hybrid(ch, gr, reinterpret_cast<f32 (*)[18][4]>(p2304Bytes[ch]));
+        HELPER_FrequencyInversionX4(reinterpret_cast<f32 (*)[18][4]>(p2304Bytes[ch]));
+
+        if (!HELPER_MPEGuse_MMX)
+        {
+            HELPER_ReorderForFPolySynth(reinterpret_cast<f32 (*)[18][4]>(p2304Bytes[ch]), reinterpret_cast<f32 (*)[32]>(p2304Bytes[2]));
+            f32 *pBand = p2304Bytes[2];
+            for (s32 i = 0; i < 18; ++i)
+            {
+                PolySynth(ch, pOutputSamples, pBand);
+                pOutputSamples += 32;
+                pBand += 32;
+            }
+        }
+    }
+
+    const s32 bits = GetBitPos() & 7;
+    if (bits)
+        GetBits(8 - bits);
+    miFrameSize = GetBitPos() / 8;
+    return 0;
+}
+
+// ARTIST 0x82B92D30
+s32 HELPER_CEALayer3::Decode()
+{
+    mpDataStart = mpBitPointer;
+    ProcessHeader(GetBits(8));
+
+    if (mucChannelCount == 1)
+        return DecodeMono(mpDecodedFrame);
+    else
+        return DecodeStereo(mpDecodedFrame);
+}
+
+// ARTIST 0x82B94AC8
+HELPER_CEALayer3::~HELPER_CEALayer3()
+{
+    if (mpDecodedFrame)
+        System::GetInstance()->Free(mpDecodedFrame, 0);
 }
 
 } // namespace core

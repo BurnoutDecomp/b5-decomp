@@ -50,13 +50,48 @@ public:
     u32 mCacheData;                  // +0x0C -- current word, next bit is bit 31
     u8  mBuffer[KU_BUFFER_BYTES];    // +0x10 -- 2048-byte ring buffer
 
+    Bit_Reserve()
+    {
+        reset();
+    }
+
+    void reset()
+    {
+        mInPtr = 0;
+        mOutPtr = 0;
+        mCached = 0;
+    }
+
+    // The read position in bits (PDB).
+    u32 hsstell()
+    {
+        return mOutPtr * 8 - mCached;
+    }
+
+    // @ 0x82B90360 -- the next `N` bits, MSB first.
+    u32 hgetbits(u32 N);
+
+    // One byte into the ring (PDB).
+    void hputbuf(s32 val)
+    {
+        mBuffer[mInPtr] = val;
+        mInPtr = (mInPtr + 1) & (KU_BUFFER_BYTES - 1);
+    }
+
+    // Back over one whole ring once the read cursor has passed it (PDB).
+    void rewindNbytes()
+    {
+        mOutPtr -= KU_BUFFER_BYTES;
+        if (mCached)
+            mCacheData = mBuffer[(mOutPtr - 1) & (KU_BUFFER_BYTES - 1)] << (32 - mCached);
+    }
+
     // @ 0x82B90408 -- read and return the next single bit (0 or 1), MSB-first,
     // refilling mCacheData a byte at a time as it drains.
     u32 hget1bit();
 
-    // @ 0x82B90460 -- rewind the read cursor by `nBits` bits. Returns `this`
-    // (the asm returns r3 unchanged) so callers can chain.
-    Bit_Reserve* rewindNbits(s32 nBits);
+    // @ 0x82B90460 -- rewind the read cursor by `nBits` bits.
+    void rewindNbits(s32 nBits);
 };
 
 } // namespace core

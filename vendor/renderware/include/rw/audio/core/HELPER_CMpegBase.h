@@ -44,8 +44,7 @@
 //     slot 4 (+0x10)  OpenLayer                     @0x82B863F8  (Open dispatches here)
 // The X360 audio PDB manglings agree: ??1 / ProcessHeader / Open / Seek are `UAA`
 // (public virtual) and OpenLayer is `MAA` (protected virtual) -- everything else in the
-// class is non-virtual. (The audio PDB's Open takes (void*, int); the ARTIST asm takes only
-// the buffer pointer -- version drift, ARTIST wins.)
+// class is non-virtual. (Open takes (void*, int): the caller passes a zero, 0x82B94500, that no body reads.)
 //
 // LAYOUT NOTE (X360 byte offsets, from the asm; names cross-checked against the
 // X360 audio PDB layout, sizeof = 0x48 there). The compile target is x64 PC, so the
@@ -121,6 +120,11 @@ public:
     // @0x82B92100 from this virtual destructor: it reinstalls the base vtable, calls
     // Close() when the decoder is open, and (when the thunk's flags bit 0 is set) deletes.
     virtual ~HELPER_CMpegBase();
+    HELPER_CMpegBase()
+    {
+        mucIsOpen = 0;
+        muHeaderWord = 0;
+    }
 
     // vtable slot 1 (+0x04) @0x82B86150 -- decode a 32-bit MPEG sync word into the header
     // fields and derive the sample rate, bitrate and frame size. Returns the
@@ -131,7 +135,7 @@ public:
     // vtable slot 2 (+0x08) @0x82B92168 -- open the decoder over the caller's byte
     // buffer: (re-)close, arm the cursor, read the first header, allocate the synth, run
     // the OpenLayer hook and reset the bit reader. Returns 0 on success, -1 on failure.
-    virtual s32 Open(u8 *pData);
+    virtual s32 Open(void *mybuf, s32 filesize);
 
     // vtable slot 3 (+0x0C) @0x82B860A8 -- point the bit reader at `pData` (cursor,
     // data-start and frame-start all reset to it) and clear the accumulator/bit count.
@@ -150,9 +154,37 @@ public:
     // free the poly-synth history through the shared rwaudio System allocator. Returns 0.
     s32 Close();
 
-    // @0x82B85FE0 -- read `iNumBits` bits (MSB-first) from the byte stream, refilling the
-    // accumulator a byte at a time; returns the bits right-justified.
-    u32 GetBits(s32 iNumBits);
+    // @0x82B85FE0 -- the next `n` bits (MSB first), right-justified. Defined in the class, as the PDB's MPEG header does: ARTIST's
+    // callers keep nothing in volatile registers across it, which the compiler does only for a callee it may not look into.
+    u32 GetBits(s32 n)
+    {
+        while (miBitsAvailable < n)
+        {
+            muBitBuffer |= static_cast<u32>(*mpBitPointer) << (24 - miBitsAvailable);
+            ++mpBitPointer;
+            miBitsAvailable += 8;
+        }
+
+        const u32 bits = muBitBuffer;
+        miBitsAvailable -= n;
+        muBitBuffer = bits << n;
+        return bits >> (32 - n);
+    }
+
+    // The stream position in bits, and the way back over n bits (PDB; inlined everywhere in ARTIST).
+    u32 GetBitPos()
+    {
+        return (mpBitPointer - mpDataStart) * 8 - miBitsAvailable;
+    }
+
+    void RewindBits(s32 n)
+    {
+        miBitsAvailable += n;
+        mpBitPointer -= static_cast<u32>(miBitsAvailable) >> 3;
+        miBitsAvailable &= 7;
+        if (miBitsAvailable)
+            muBitBuffer = static_cast<u32>(mpBitPointer[-1]) << (32 - miBitsAvailable);
+    }
 
     // @0x82B86378 -- read the next 32-bit frame header (big-endian from mpBitPointer, or
     // the pre-stored muHeaderWord when the cursor is null) and process it (virtual

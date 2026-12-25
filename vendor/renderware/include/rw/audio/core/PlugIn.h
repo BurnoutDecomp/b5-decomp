@@ -329,10 +329,10 @@ public:
     // the timer-task list head, default-construct the embedded TimerManager, and wire the
     // object table pointer. (The full CreateInstance allocate-and-init path is a separate
     // ledger function.) X360 @0x82B6DD20.
-    static System *System_ctor(System *self);
+    System();
 
     // Allocate the singleton System (align 16) through `allocator`, placement-construct it
-    // (System_ctor), carve the two mutexes + the two thread-id slots from the allocation
+    // (System()), carve the two mutexes + the two thread-id slots from the allocation
     // tail, allocate the first VoiceListNode entry and the deferred-command ring
     // (`commandBufferSize` bytes), and seed every field. Publishes spInstance (BEFORE
     // the mutexes are initialised, and it is NOT cleared on the failure path -- both

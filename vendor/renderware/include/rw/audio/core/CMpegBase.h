@@ -58,6 +58,7 @@
 // =====================================================================================
 
 #include "types.hpp" // u8, u16, u32, s32
+#include <xtl.h>     // XMemSet
 
 namespace rw
 {
@@ -78,9 +79,62 @@ public:
     // store it at mpPolySynthHistory and zero it. Returns 0 on success, -1 on failure.
     s32 AllocateSynth(s32 iChannelCount);
 
-    // @0x82B8AAE8 -- read `iNumBits` bits (MSB-first) from the byte stream, refilling the
-    // accumulator a byte at a time; returns the bits right-justified.
-    u32 GetBits(s32 iNumBits);
+    // @0x82B8AAE8 -- the next `n` bits (MSB first), right-justified. Defined in the class, as the PDB's MPEG header does: ARTIST's
+    // callers keep nothing in volatile registers across it, which the compiler does only for a callee it may not look into.
+    u32 GetBits(s32 n)
+    {
+        while (miBitsAvailable < n)
+        {
+            muBitBuffer |= static_cast<u32>(*mpBitPointer) << (24 - miBitsAvailable);
+            ++mpBitPointer;
+            miBitsAvailable += 8;
+        }
+
+        const u32 bits = muBitBuffer;
+        miBitsAvailable -= n;
+        muBitBuffer = bits << n;
+        return bits >> (32 - n);
+    }
+
+    // One byte into the accumulator.
+    void LoadByte()
+    {
+        muBitBuffer |= static_cast<u32>(*mpBitPointer++) << (24 - miBitsAvailable);
+        miBitsAvailable += 8;
+    }
+
+    // PDB: Close, Seek, Reset and ResetSynth (inlined everywhere in ARTIST).
+    s32 Close()
+    {
+        if (mOpened)
+        {
+            muHeaderWord = 0;
+            mOpened = 0;
+        }
+        return 0;
+    }
+
+    void Seek(void *buf)
+    {
+        mpBitPointer = static_cast<u8 *>(buf);
+        mpDataStart = static_cast<u8 *>(buf);
+        mpFrameStart = static_cast<u8 *>(buf);
+        muBitBuffer = 0;
+        miBitsAvailable = 0;
+    }
+
+    void Reset()
+    {
+        mpFrameStart = mpBitPointer;
+        muBitBuffer = 0;
+        miBitsAvailable = 0;
+    }
+
+    void ResetSynth()
+    {
+        if (mpPolySynthWork)
+            XMemSet(mpPolySynthWork, 0, mucChannelCount * 2304);
+    }
 
     // Refill the accumulator until it holds more than 24 bits (PDB name; inlined in EALayer3Core::GetSideInfo
     // 0x82B8AC30 and in the Huffman decoder).
@@ -97,6 +151,10 @@ public:
     // the pre-stored muHeaderWord when the cursor is null) and process it. Returns 0 on a
     // valid header, -1 on a malformed one.
     s32 GetHeader();
+
+    // @0x82B8F350 -- read the next frame's header at mpFrameStart and find the frame after it. Returns 0, or -1 on a
+    // malformed header.
+    s32 DecodeHeader();
 
     // @0x82B8F128 -- decode a 32-bit MPEG sync word into the header fields and derive the
     // sample rate, bitrate and frame size. Returns the samples-per-frame count (384 / 1152
@@ -124,14 +182,15 @@ public:
     u32   muSampleRateCopy;         // +0x08
     s32   miBitRate;                // +0x0C
     s32   miFrameSize;              // +0x10
-    u8    mPad14[2];                // +0x14 .. +0x15  (opaque)
+    u16   muFrameSamples;           // +0x14 (PDB mFrameSamples)
     u8    mucLayerValue;            // +0x16
     u8    mOpened;                  // +0x17
     u8    mucChannelCount;          // +0x18
     u8    mPad19[3];                // +0x19 .. +0x1B  (opaque)
     u32   muHeaderWord;             // +0x1C
     u8   *mpBitPointer;             // +0x20
-    u8    mPad24[8];                // +0x24 .. +0x2B  (opaque)
+    u8   *mpDataStart;              // +0x24 (PDB mBufPtrBase)
+    u8   *mpFrameStart;             // +0x28 (PDB mBufPtrNext)
     u32   muBitBuffer;              // +0x2C
     s32   miBitsAvailable;          // +0x30
     s32   mResetSynthRequired;      // +0x34

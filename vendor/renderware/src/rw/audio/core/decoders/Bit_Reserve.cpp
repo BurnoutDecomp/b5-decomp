@@ -20,6 +20,37 @@ namespace core
 {
 
 // ---------------------------------------------------------------------------
+// Bit_Reserve::hgetbits @ 0x82B90360
+// ---------------------------------------------------------------------------
+u32 Bit_Reserve::hgetbits(u32 N)
+{
+    u32 val = 0;
+
+    while (N)
+    {
+        if (mCached == 0)
+        {
+            const u32 luRefill = static_cast<u32>(mBuffer[mOutPtr++ & (KU_BUFFER_BYTES - 1u)]) << 24;
+            mCached = 8;
+            mCacheData = luRefill;
+        }
+
+        if (N < mCached)
+        {
+            const u32 cacheData = mCacheData;
+            mCached -= N;
+            mCacheData <<= N;
+            return (val << N) | (cacheData >> (32 - N));
+        }
+
+        val = (val << mCached) | (mCacheData >> (32 - mCached));
+        N -= mCached;
+        mCached = 0;
+    }
+    return val;
+}
+
+// ---------------------------------------------------------------------------
 // Bit_Reserve::hget1bit @ 0x82B90408
 //
 // r3/r11=this. When mCached is 0, refill: load the byte at mBuffer[mOutPtr &
@@ -50,19 +81,18 @@ u32 Bit_Reserve::hget1bit()
 // mOutPtr -= total >> 3. If the rewind did not land on a byte boundary (total & 7 !=
 // 0), reload mCacheData from the byte just before the (masked) cursor, left-shifted so the
 // remaining unconsumed bits sit at the top: mBuffer[(mOutPtr - 1) & 0x7FF] <<
-// (32 - (total & 7)). Returns `this`.
+// (32 - (total & 7)).
 // ---------------------------------------------------------------------------
-Bit_Reserve* Bit_Reserve::rewindNbits(s32 nBits)
+void Bit_Reserve::rewindNbits(s32 nBits)
 {
-    u32 total = mCached + static_cast<u32>(nBits);
-    mCached = total & 7u;
-    mOutPtr -= total >> 3;
+    mCached += nBits;
+    mOutPtr -= mCached >> 3;
+    mCached &= 7;
 
-    if (mCached != 0)
+    if (mCached)
     {
         mCacheData = static_cast<u32>(mBuffer[(mOutPtr - 1u) & 0x7FFu]) << (32u - mCached);
     }
-    return this;
 }
 
 } // namespace core

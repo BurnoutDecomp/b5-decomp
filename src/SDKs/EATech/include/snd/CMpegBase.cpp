@@ -11,7 +11,6 @@
 //   OpenLayer        @0x82B74C98
 //   Open             @0x82B7E6F0
 //   GetHeader        @0x82B74C18
-//   GetBits          @0x82B73378
 //   OpenSynth        @0x82B749C0
 //   Seek             @0x82B749A0
 //   PolySynth        @0x82B771D8
@@ -50,31 +49,6 @@ CMpegBase::~CMpegBase()
 {
     if (mucIsOpen)
         Close();
-}
-
-// ----------------------------------------------------------------------------
-// GetBits @0x82B73378
-// Read `aiNumBits` bits MSB-first from the byte stream. muBitBuffer is left-
-// justified: bytes are shifted into the top as they are consumed, the result is
-// taken from the high `aiNumBits` bits, then the accumulator is shifted up.
-// ----------------------------------------------------------------------------
-u32 CMpegBase::GetBits(s32 aiNumBits)
-{
-    // No zero-count guard on the console (0x82B73378 enters the refill loop test): for
-    // aiNumBits == 0 the tail `srw r3, r11, r10` shifts by 32, which PPC srw turns into 0.
-    // The guard the PC tree needs (x64 masks the count) is a host adaptation.
-
-    while (miBitsAvailable < aiNumBits)
-    {
-        muBitBuffer |= static_cast<u32>(*mpBitPointer) << (24 - miBitsAvailable);
-        ++mpBitPointer;
-        miBitsAvailable += 8;
-    }
-
-    const u32 luBits = muBitBuffer;
-    miBitsAvailable -= aiNumBits;
-    muBitBuffer = luBits << aiNumBits;
-    return luBits >> (32 - aiNumBits);
 }
 
 // ----------------------------------------------------------------------------
@@ -225,16 +199,16 @@ void CMpegBase::OpenSynth()
 // the output (virtual OpenLayer) and reset the bit reader. Returns 0 on success,
 // -1 on a null stream or a malformed first header.
 // ----------------------------------------------------------------------------
-s32 CMpegBase::Open(u8* apData)
+s32 CMpegBase::Open(void* mybuf, s32)
 {
     if (mucIsOpen)
         Close();
 
-    mpBitPointer = apData;
-    mpStreamStart = apData;
+    mpBitPointer = static_cast<u8*>(mybuf);
+    mpStreamStart = static_cast<u8*>(mybuf);
     mucIsOpen = 1;
 
-    if (!apData)
+    if (!mybuf)
         return -1;
     if (GetHeader() != 0)
         return -1;
