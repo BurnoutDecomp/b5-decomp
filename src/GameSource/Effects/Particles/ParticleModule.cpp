@@ -949,18 +949,18 @@ namespace BrnParticle
         {
             CgsDev::PerfMonCpu::StartMonitor(lCpuMonitors.miLionRender);
 
-            CgsGraphics::CameraRwFrustum lCameraFrustum;
+            rw::collision::Frustum lCameraFrustum;
             lRenderData.mCgsCamera.GetFrustum(lCameraFrustum);
 
-            const rw::math::vpu::Vector4 lRwPlane0 = lCameraFrustum.maPlanes[2];
-            const rw::math::vpu::Vector4 lRwPlane1 = lCameraFrustum.maPlanes[3];
-            const rw::math::vpu::Vector4 lRwPlane2 = lCameraFrustum.maPlanes[4];
-            const rw::math::vpu::Vector4 lRwPlane3 = lCameraFrustum.maPlanes[5];
-            const rw::math::vpu::Vector4 lPackedFrustumLRTBxxxx(lRwPlane0.GetX(), lRwPlane1.GetX(), lRwPlane2.GetX(), lRwPlane3.GetX());
-            const rw::math::vpu::Vector4 lPackedFrustumLRTByyyy(lRwPlane0.GetY(), lRwPlane1.GetY(), lRwPlane2.GetY(), lRwPlane3.GetY());
-            const rw::math::vpu::Vector4 lPackedFrustumLRTBzzzz(lRwPlane0.GetZ(), lRwPlane1.GetZ(), lRwPlane2.GetZ(), lRwPlane3.GetZ());
-            const rw::math::vpu::Vector4 lPackedFrustumLRTBdddd(static_cast<f32>(lRwPlane0.GetW()), static_cast<f32>(lRwPlane1.GetW()),
-                                                              static_cast<f32>(lRwPlane2.GetW()), static_cast<f32>(lRwPlane3.GetW()));
+            const rw::collision::Plane lRwPlane0 = lCameraFrustum.GetPlane(2);
+            const rw::collision::Plane lRwPlane1 = lCameraFrustum.GetPlane(3);
+            const rw::collision::Plane lRwPlane2 = lCameraFrustum.GetPlane(4);
+            const rw::collision::Plane lRwPlane3 = lCameraFrustum.GetPlane(5);
+            const rw::math::vpu::Vector4 lPackedFrustumLRTBxxxx(lRwPlane0.GetNormal().GetX(), lRwPlane1.GetNormal().GetX(), lRwPlane2.GetNormal().GetX(), lRwPlane3.GetNormal().GetX());
+            const rw::math::vpu::Vector4 lPackedFrustumLRTByyyy(lRwPlane0.GetNormal().GetY(), lRwPlane1.GetNormal().GetY(), lRwPlane2.GetNormal().GetY(), lRwPlane3.GetNormal().GetY());
+            const rw::math::vpu::Vector4 lPackedFrustumLRTBzzzz(lRwPlane0.GetNormal().GetZ(), lRwPlane1.GetNormal().GetZ(), lRwPlane2.GetNormal().GetZ(), lRwPlane3.GetNormal().GetZ());
+            const rw::math::vpu::Vector4 lPackedFrustumLRTBdddd(lRwPlane0.GetDistance(), lRwPlane1.GetDistance(),
+                                                              lRwPlane2.GetDistance(), lRwPlane3.GetDistance());
             const Matrix44 lPackedFrustumLRTB(lPackedFrustumLRTBxxxx, lPackedFrustumLRTByyyy,
                                               lPackedFrustumLRTBzzzz, lPackedFrustumLRTBdddd);
 

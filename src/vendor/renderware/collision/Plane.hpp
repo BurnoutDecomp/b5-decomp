@@ -26,6 +26,14 @@ namespace collision
 
         math::vpu::Vector3 GetNormal() const { return m_data.GetVector3(); }
         f32 GetDistance() const { return m_data.GetPlus().GetFloat(); }
+        // plane.h:40 / :41. ARTIST Camera::GetFrustumPerspective 0x827F113C..0x827F1180: the negated distance as a VecFloat
+        // inserted in the fourth lane, then the negated normal with that lane kept.
+        void SetDistance(f32 lfDistance)
+        {
+            // Lane X of the scalar vector into the fourth lane: mask 1, rotation 1 (0x827F116C).
+            m_data.mV = __vrlimi(m_data.mV, math::vpu::RW_MATH_VPU_CreateVectorFromScalar_R(lfDistance), 1, 1);
+        }
+        void SetNormal(math::vpu::Vector3 lNormal) { m_data.SetVector3(lNormal); }
 
     private:
         math::vpu::Vector3Plus m_data;

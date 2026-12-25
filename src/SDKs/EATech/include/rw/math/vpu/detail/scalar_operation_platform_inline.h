@@ -96,6 +96,13 @@ namespace vpu
         return IsZero(a - b, tolerance);
     }
 
+    // DWARF _compile/CgsGraphicsUnity.cpp:703 `IsSimilar(VecFloatRefIndex, const float &, VecFloat)`: the element minus the float,
+    // then IsZero. ARTIST Camera::GetViewProjectionMatrixModified 0x827EC8A8..0x827EC910, once per assert.
+    inline bool IsSimilar(VecFloatRefIndex::InParam a, const float& b, VecFloat::InParam epsilon = VecFloat(::rw::math::fpu::SMALL_FLOAT))
+    {
+        return IsZero(Subtract(a, b), epsilon);
+    }
+
     // rwmath 1.02.00 vpu/scalar.h:108 / ps3/ppu/scalar_operation_platform_inline.h:137 `IsSimilar(VecFloat, const float&,
     // VecFloat)`: IsZero(Subtract(a, b), epsilon). ARTIST BehaviourGyroCam::SetWorldSpaceNormalizedVectorFromCar
     // 0x822067D0 asserts IsSimilar(MagnitudeSquared(v), 1.0f) (BrnBehaviourGyroCam.h:287): the 1.0f is splatted by

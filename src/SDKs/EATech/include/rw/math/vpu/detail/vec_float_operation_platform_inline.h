@@ -46,6 +46,19 @@ namespace vpu
         return VecFloat(ret);
     }
 
+    // DWARF _compile/CgsGraphicsUnity.cpp:707 `Subtract(VecFloatRefIndex, const float &)`: the referenced lane broadcast (aVF, through
+    // permConstant), the float splatted (bVec), then vsubfp. ARTIST Camera::GetViewProjectionMatrixModified 0x827EC8A8..0x827EC8E8.
+    inline VecFloat Subtract(VecFloatRefIndex::InParam a, const float& b)
+    {
+        VectorIntrinsic ret;
+        VectorIntrinsic aVF;
+        VectorIntrinsic bVec;
+        { VectorIntrinsic permConstant = __vspltw(__lvsl(0, (4*(int)(a.mIndex))), 0); aVF = __vperm(a.mV, a.mV, permConstant); }
+        { VectorIntrinsic u = { b }; bVec = __vspltw(u, 0); }
+        ret = __vsubfp(aVF, bVec);
+        return VecFloat(ret);
+    }
+
     inline VecFloat Mult(VecFloat::InParam a, VecFloat::InParam b)
     {
         return VecFloat(__vmulfp(a.mV, b.mV));

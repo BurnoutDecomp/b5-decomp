@@ -84,206 +84,119 @@ namespace CgsGraphics
     // reproduced as such.
     // ========================================================================
 
-    namespace
+    // CgsGraphics::Camera::GetFrustumParallel @0x827F11A8 (DWARF CgsCamera.h:170, .cpp:382). The planes, in this order: near, far,
+    // left (2), top (4), right (3), bottom (5); normals point into the volume and the distance is dot(normal, point on plane).
+    void Camera::GetFrustumParallel(rw::collision::Frustum& frustum) const
     {
-        inline Vector3 Cross3(const Vector3& lrA, const Vector3& lrB)
-        {
-            return rw::math::vpu::Cross(lrA, lrB);
-        }
-
-        inline f32 Dot3(const Vector3& lrA, const Vector3& lrB)
-        {
-            return static_cast<f32>(rw::math::vpu::Dot(lrA, lrB));
-        }
-
-        inline Vector3 Sub3(const Vector3& lrA, const Vector3& lrB)
-        {
-            return rw::math::vpu::Subtract(lrA, lrB);
-        }
-
-        inline Vector3 Normalize3(const Vector3& lrA)
-        {
-            return rw::math::vpu::Normalize(lrA);
-        }
-
-        // The shared inlined head of both frustum writers (see the banner):
-        // world right/up/dir basis + eye from the view matrix inverse.
-        struct CameraWorldBasis { Vector3 mRight, mUp, mDir, mEye; };
-
-        CameraWorldBasis ComputeWorldBasisAndEye(const Matrix44Affine& lrView)
-        {
-            const Vector3 lvRow0 = lrView.xAxis;
-            const Vector3 lvRow1 = lrView.yAxis;
-            const Vector3 lvRow2 = lrView.zAxis;
-            const Vector3 lvRowW = lrView.wAxis;
-
-            const Vector3 lvC12 = Cross3(lvRow1, lvRow2);
-            const Vector3 lvC20 = Cross3(lvRow2, lvRow0);
-            const Vector3 lvC01 = Cross3(lvRow0, lvRow1);
-            const Vector3 lvOne(1.0f, 1.0f, 1.0f);
-            const Vector3 lvInvDet = rw::math::vpu::Divide(
-                lvOne, rw::math::vpu::Dot(lvRow0, lvC12));  // vrefp + two fused refinements
-            const Vector3 lvC12Scaled = rw::math::vpu::Mult(lvC12, lvInvDet);
-            const Vector3 lvC20Scaled = rw::math::vpu::Mult(lvC20, lvInvDet);
-            const Vector3 lvC01Scaled = rw::math::vpu::Mult(lvC01, lvInvDet);
-
-            CameraWorldBasis lBasis;
-            // inverse rows == transposed crosses * 1/det (the vmrghw/vmrglw block)
-            lBasis.mRight.SetX(lvC12Scaled.GetX());
-            lBasis.mRight.SetY(lvC20Scaled.GetX());
-            lBasis.mRight.SetZ(lvC01Scaled.GetX());
-            lBasis.mUp.SetX(lvC12Scaled.GetY());
-            lBasis.mUp.SetY(lvC20Scaled.GetY());
-            lBasis.mUp.SetZ(lvC01Scaled.GetY());
-            lBasis.mDir.SetX(lvC12Scaled.GetZ());
-            lBasis.mDir.SetY(lvC20Scaled.GetZ());
-            lBasis.mDir.SetZ(lvC01Scaled.GetZ());
-
-            // eye = -(w-row through the inverse) -- the vmaddfp accumulate + vxor sign flip
-            const rw::math::vpu::VectorIntrinsic lvNegW = rw::math::vpu::Negate(lvRowW).GetVector();
-            rw::math::vpu::VectorIntrinsic lvEye = __vmulfp(
-                lBasis.mRight.GetVector(), __vspltw(lvNegW, 0));
-            lvEye = __vmaddfp(lBasis.mUp.GetVector(), __vspltw(lvNegW, 1), lvEye);
-            lvEye = __vmaddfp(lBasis.mDir.GetVector(), __vspltw(lvNegW, 2), lvEye);
-            lBasis.mEye.SetVector(lvEye);
-            return lBasis;
-        }
-
-        inline void StorePlane(Vector4& lrOut, const Vector3& lrN, f32 lfD)
-        {
-            lrOut.SetX(lrN.GetX());
-            lrOut.SetY(lrN.GetY());
-            lrOut.SetZ(lrN.GetZ());
-            lrOut.SetW(lfD);
-        }
-    }
-
-    // ------------------------------------------------------------------------
-    // CgsGraphics::Camera::GetFrustumParallel @0x827F11A8 (DWARF CgsCamera.h:170)
-    //
-    // World-space planes of the orthogonal view volume. The X360:
-    //   1. inverse-basis head (see the banner above);
-    //   2. half extents sx = 1/mProjection[0][0], sy = 1/mProjection[1][1]
-    //      (fdivs of flt_82001C98 == 1.0), near/far from scalars [7]/[8];
-    //   3. near-face corners walked (+r+u) -> (-r+u) -> (-r-u) -> (+r-u)
-    //      (corner0 = eye + sx*right + sy*up + near*dir, then the two
-    //      2*sx*right / 2*sy*up edge subtractions), far corners = the
-    //      4-iteration loop adding (far-near)*dir (@0x827F1434..0x827F146C);
-    //   4. planes (write order == CameraRwFrustum order):
-    //        near  [ dir, dot3(dir, c0n)]     (dir NOT normalised)
-    //        far   [-dir, -dot3(dir, c0f)]    (vxor sign flips)
-    //        left  n=norm(cross(c1n-c1f, c2f-c1f)), d=dot3(n, c1n)
-    //        right n=norm(cross(c3n-c3f, c0f-c3f)), d=dot3(n, c3n)
-    //        top   n=norm(cross(c0n-c0f, c1f-c0f)), d=dot3(n, c0n)
-    //        bottom n=norm(cross(c2n-c2f, c3f-c2f)), d=dot3(n, c2n)
-    // ------------------------------------------------------------------------
-    void Camera::GetFrustumParallel(CameraRwFrustum& lrOut) const
-    {
-        const CameraWorldBasis lBasis = ComputeWorldBasisAndEye(mView);
-        const Vector3& lrRight = lBasis.mRight;
-        const Vector3& lrUp    = lBasis.mUp;
-        const Vector3& lrDir   = lBasis.mDir;
-
-        // DWARF CgsCamera.cpp:389..:396 / :409 names the locals lrNear / lrFar (GetNearClipPlane / GetFarClipPlane),
-        // lfViewWindowX / lfViewWindowY and lfNearToFar.
-        const f32 lfViewWindowX = 1.0f / static_cast<f32>(mProjection.xAxis.GetX());   // fdivs 1.0 / [0][0]
-        const f32 lfViewWindowY = 1.0f / static_cast<f32>(mProjection.yAxis.GetY());   // fdivs 1.0 / [1][1]
-        const f32 lrNear = GetNearClipPlane();       // lfs 0x15C
-        const f32 lrFar  = GetFarClipPlane();       // lfs 0x160
-        const f32 lfNearToFar = lrFar - lrNear;
-
-        // near corners: (+r+u), (-r+u), (-r-u), (+r-u); far = +span*dir.
-        Vector3 laNear[4], laFar[4];
-        laNear[0] = rw::math::vpu::MultAdd(
-            lrDir, Vector3(lrNear, lrNear, lrNear),
-            rw::math::vpu::MultAdd(lrUp, Vector3(lfViewWindowY, lfViewWindowY, lfViewWindowY),
-                rw::math::vpu::MultAdd(lrRight, Vector3(lfViewWindowX, lfViewWindowX, lfViewWindowX), lBasis.mEye)));
-        laNear[1] = rw::math::vpu::Subtract(
-            laNear[0], rw::math::vpu::Mult(lrRight, 2.0f * lfViewWindowX));
-        laNear[2] = rw::math::vpu::Subtract(
-            laNear[1], rw::math::vpu::Mult(lrUp, 2.0f * lfViewWindowY));
-        laNear[3] = rw::math::vpu::Add(
-            laNear[2], rw::math::vpu::Mult(lrRight, 2.0f * lfViewWindowX));
-        for (int liCorner = 0; liCorner < 4; ++liCorner)   // the 4x far loop
-        {
-            laFar[liCorner] = rw::math::vpu::MultAdd(lrDir, Vector3(lfNearToFar, lfNearToFar, lfNearToFar), laNear[liCorner]);
-        }
-
-        StorePlane(lrOut.maPlanes[0], lrDir, Dot3(lrDir, laNear[0]));                       // near
-        const Vector3 lvNegDir = rw::math::vpu::Negate(lrDir);                              // vxor
-        StorePlane(lrOut.maPlanes[1], lvNegDir, -Dot3(lrDir, laFar[0]));                    // far
-        const Vector3 lvLeft   = Normalize3(Cross3(Sub3(laNear[1], laFar[1]), Sub3(laFar[2], laFar[1])));
-        StorePlane(lrOut.maPlanes[2], lvLeft, Dot3(lvLeft, laNear[1]));                     // left
-        const Vector3 lvRightN = Normalize3(Cross3(Sub3(laNear[3], laFar[3]), Sub3(laFar[0], laFar[3])));
-        StorePlane(lrOut.maPlanes[3], lvRightN, Dot3(lvRightN, laNear[3]));                 // right
-        const Vector3 lvTop    = Normalize3(Cross3(Sub3(laNear[0], laFar[0]), Sub3(laFar[1], laFar[0])));
-        StorePlane(lrOut.maPlanes[4], lvTop, Dot3(lvTop, laNear[0]));                       // top
-        const Vector3 lvBottom = Normalize3(Cross3(Sub3(laNear[2], laFar[2]), Sub3(laFar[3], laFar[2])));
-        StorePlane(lrOut.maPlanes[5], lvBottom, Dot3(lvBottom, laNear[2]));                 // bottom
-    }
-
-    // ------------------------------------------------------------------------
-    // CgsGraphics::Camera::GetFrustumPerspective @0x827F0AD8 (DWARF CgsCamera.h:166)
-    //
-    // Same construction as the parallel writer with the corner spreads coming
-    // from the cached tan-half-fov scalars ([2]/[5], lfs 0x148/0x154): the four
-    // corner RAYS are dir +/- tanH*right +/- tanV*up (sign order (+,+), (-,+),
-    // (-,-), (+,-)), corners = eye + near*ray / eye + far*ray (the 4x loop
-    // @0x827F0D00..0x827F0D4C). When lbNegateNearFar is set the X360 fnegs both
-    // clip distances on entry (@0x827EC0C..) and fully negates ALL SIX result
-    // planes on exit (the 6-iteration vxor/vrlimi loop @0x827F1104..0x827F1194).
-    // ------------------------------------------------------------------------
-    void Camera::GetFrustumPerspective(CameraRwFrustum& lrOut, bool lbNegateNearFar) const
-    {
-        const CameraWorldBasis lBasis = ComputeWorldBasisAndEye(mView);
-        const Vector3& lrRight = lBasis.mRight;
-        const Vector3& lrUp    = lBasis.mUp;
-        const Vector3& lrDir   = lBasis.mDir;
-
-        // DWARF CgsCamera.cpp:289 / :290 / :300 / :301: lrNear, lrFar, lrTanHalfFovX, lrTanHalfFovY.
-        const f32 lrTanHalfFovX = GetTanHalfFovHorizontal();   // lfs 0x148 (m_tanHalfFovHorizontal)
-        const f32 lrTanHalfFovY = GetTanHalfFovVertical();   // lfs 0x154 (m_tanHalfFovVertical)
+        Matrix44Affine transform = mView;
         f32 lrNear = GetNearClipPlane();
-        f32 lrFar  = GetFarClipPlane();
-        if (lbNegateNearFar)                         // the two fnegs @0x827F0C0C
+        f32 lrFar = GetFarClipPlane();
+        transform = rw::math::vpu::Inverse(transform);
+        Vector3 frustumVerts[8];
+        f32 lfViewWindowX = 1.0f / mProjection.GetElem(0, 0);
+        f32 lfViewWindowY = 1.0f / mProjection.GetElem(1, 1);
+        Vector3 lRightVec = transform.xAxis * lfViewWindowX;
+        Vector3 lUpVec = transform.yAxis * lfViewWindowY;
+        Vector3 lAtVec = transform.zAxis;
+        frustumVerts[0] = transform.wAxis + lRightVec + lUpVec + lAtVec * lrNear;
+        lRightVec *= 2.0f;
+        lUpVec *= 2.0f;
+        frustumVerts[1] = frustumVerts[0] - lRightVec;
+        frustumVerts[2] = frustumVerts[1] - lUpVec;
+        frustumVerts[3] = frustumVerts[2] + lRightVec;
+        f32 lfNearToFar = lrFar - lrNear;
+        u32 index;
+        for (index = 0; index < 4; ++index)
+        {
+            frustumVerts[index + 4] = frustumVerts[index] + lAtVec * lfNearToFar;
+        }
+
+        frustum.SetPlane(1, rw::collision::Plane(-transform.zAxis, -rw::math::vpu::Dot(transform.zAxis, frustumVerts[4])));
+        frustum.SetPlane(0, rw::collision::Plane(transform.zAxis, rw::math::vpu::Dot(transform.zAxis, frustumVerts[0])));
+        Vector3 line1 = frustumVerts[1] - frustumVerts[5];
+        Vector3 line2 = frustumVerts[6] - frustumVerts[5];
+        Vector3 cross = rw::math::vpu::Cross(line1, line2);
+        cross = rw::math::vpu::Normalize(cross);
+        frustum.SetPlane(2, rw::collision::Plane(cross, rw::math::vpu::Dot(cross, frustumVerts[1])));
+        line2 = frustumVerts[5] - frustumVerts[4];
+        cross = rw::math::vpu::Cross(line1, line2);
+        cross = rw::math::vpu::Normalize(cross);
+        frustum.SetPlane(4, rw::collision::Plane(cross, rw::math::vpu::Dot(cross, frustumVerts[1])));
+        line1 = frustumVerts[3] - frustumVerts[7];
+        line2 = frustumVerts[4] - frustumVerts[7];
+        cross = rw::math::vpu::Cross(line1, line2);
+        cross = rw::math::vpu::Normalize(cross);
+        frustum.SetPlane(3, rw::collision::Plane(cross, rw::math::vpu::Dot(cross, frustumVerts[3])));
+        line2 = frustumVerts[7] - frustumVerts[6];
+        cross = rw::math::vpu::Cross(line1, line2);
+        cross = rw::math::vpu::Normalize(cross);
+        frustum.SetPlane(5, rw::collision::Plane(cross, rw::math::vpu::Dot(cross, frustumVerts[3])));
+    }
+
+    // CgsGraphics::Camera::GetFrustumPerspective @0x827F0AD8 (DWARF CgsCamera.h:166, .cpp:279). lbFlipped negates the two clip
+    // distances (0x827F0C0C / 0x827F0C14) and, at the end, both halves of all six planes (the loop 0x827F1104..0x827F1194).
+    void Camera::GetFrustumPerspective(rw::collision::Frustum& frustum, bool lbFlipped) const
+    {
+        Matrix44Affine transform = mView;
+        transform = rw::math::vpu::Inverse(transform);
+        Vector3 frustumVerts[8];
+        f32 lrNear = GetNearClipPlane();
+        f32 lrFar = GetFarClipPlane();
+        if (lbFlipped)
         {
             lrNear = -lrNear;
-            lrFar  = -lrFar;
+            lrFar = -lrFar;
+        }
+        f32 lrTanHalfFovX = GetTanHalfFovHorizontal();
+        f32 lrTanHalfFovY = GetTanHalfFovVertical();
+        Vector3 lRightVec = transform.xAxis * lrTanHalfFovX;
+        Vector3 lUpVec = transform.yAxis * lrTanHalfFovY;
+        frustumVerts[0] = lRightVec + lUpVec + transform.zAxis;
+        lRightVec *= 2.0f;
+        lUpVec *= 2.0f;
+        frustumVerts[1] = frustumVerts[0] - lRightVec;
+        frustumVerts[2] = frustumVerts[1] - lUpVec;
+        frustumVerts[3] = frustumVerts[2] + lRightVec;
+        Vector3 tmpVec3;
+        u32 index;
+        for (index = 0; 4 > index; ++index)
+        {
+            tmpVec3 = frustumVerts[index];
+            frustumVerts[index] = transform.wAxis;
+            frustumVerts[index + 4] = transform.wAxis;
+            frustumVerts[index] += tmpVec3 * VecFloat(lrNear);
+            frustumVerts[index + 4] += tmpVec3 * VecFloat(lrFar);
         }
 
-        static const f32 KAF_SIGNS[4][2] = { { 1.0f, 1.0f }, { -1.0f, 1.0f }, { -1.0f, -1.0f }, { 1.0f, -1.0f } };
-        Vector3 laNear[4], laFar[4];
-        for (int liCorner = 0; liCorner < 4; ++liCorner)
-        {
-            const Vector3 lvRay = rw::math::vpu::MultAdd(
-                lrUp, Vector3(KAF_SIGNS[liCorner][1] * lrTanHalfFovY, KAF_SIGNS[liCorner][1] * lrTanHalfFovY,
-                              KAF_SIGNS[liCorner][1] * lrTanHalfFovY),
-                rw::math::vpu::MultAdd(lrRight, Vector3(KAF_SIGNS[liCorner][0] * lrTanHalfFovX, KAF_SIGNS[liCorner][0] * lrTanHalfFovX,
-                                                        KAF_SIGNS[liCorner][0] * lrTanHalfFovX), lrDir));
-            laNear[liCorner] = rw::math::vpu::MultAdd(
-                lvRay, Vector3(lrNear, lrNear, lrNear), lBasis.mEye);
-            laFar[liCorner] = rw::math::vpu::MultAdd(
-                lvRay, Vector3(lrFar, lrFar, lrFar), lBasis.mEye);
-        }
+        frustum.SetPlane(1, rw::collision::Plane(-transform.zAxis, -rw::math::vpu::Dot(transform.zAxis, frustumVerts[4])));
+        frustum.SetPlane(0, rw::collision::Plane(transform.zAxis, rw::math::vpu::Dot(transform.zAxis, frustumVerts[0])));
+        Vector3 line1 = frustumVerts[1] - frustumVerts[5];
+        Vector3 line2 = frustumVerts[6] - frustumVerts[5];
+        Vector3 cross = rw::math::vpu::Cross(line1, line2);
+        cross = rw::math::vpu::Normalize(cross);
+        frustum.SetPlane(2, rw::collision::Plane(cross, rw::math::vpu::Dot(cross, frustumVerts[1])));
+        line2 = frustumVerts[5] - frustumVerts[4];
+        cross = rw::math::vpu::Cross(line1, line2);
+        cross = rw::math::vpu::Normalize(cross);
+        frustum.SetPlane(4, rw::collision::Plane(cross, rw::math::vpu::Dot(cross, frustumVerts[1])));
+        line1 = frustumVerts[3] - frustumVerts[7];
+        line2 = frustumVerts[4] - frustumVerts[7];
+        cross = rw::math::vpu::Cross(line1, line2);
+        cross = rw::math::vpu::Normalize(cross);
+        frustum.SetPlane(3, rw::collision::Plane(cross, rw::math::vpu::Dot(cross, frustumVerts[3])));
+        line2 = frustumVerts[7] - frustumVerts[6];
+        cross = rw::math::vpu::Cross(line1, line2);
+        cross = rw::math::vpu::Normalize(cross);
+        frustum.SetPlane(5, rw::collision::Plane(cross, rw::math::vpu::Dot(cross, frustumVerts[3])));
 
-        StorePlane(lrOut.maPlanes[0], lrDir, Dot3(lrDir, laNear[0]));                       // near
-        const Vector3 lvNegDir = rw::math::vpu::Negate(lrDir);
-        StorePlane(lrOut.maPlanes[1], lvNegDir, -Dot3(lrDir, laFar[0]));                    // far
-        const Vector3 lvLeft   = Normalize3(Cross3(Sub3(laNear[1], laFar[1]), Sub3(laFar[2], laFar[1])));
-        StorePlane(lrOut.maPlanes[2], lvLeft, Dot3(lvLeft, laNear[1]));                     // left
-        const Vector3 lvRightN = Normalize3(Cross3(Sub3(laNear[3], laFar[3]), Sub3(laFar[0], laFar[3])));
-        StorePlane(lrOut.maPlanes[3], lvRightN, Dot3(lvRightN, laNear[3]));                 // right
-        const Vector3 lvTop    = Normalize3(Cross3(Sub3(laNear[0], laFar[0]), Sub3(laFar[1], laFar[0])));
-        StorePlane(lrOut.maPlanes[4], lvTop, Dot3(lvTop, laNear[0]));                       // top
-        const Vector3 lvBottom = Normalize3(Cross3(Sub3(laNear[2], laFar[2]), Sub3(laFar[3], laFar[2])));
-        StorePlane(lrOut.maPlanes[5], lvBottom, Dot3(lvBottom, laNear[2]));                 // bottom
-
-        if (lbNegateNearFar)   // the 6-plane negate loop @0x827F1104
+        if (lbFlipped)
         {
-            for (int liPlane = 0; liPlane < 6; ++liPlane)
+            for (u32 luI = 0; 6 > luI; ++luI)
             {
-                Vector4& lrPlane = lrOut.maPlanes[liPlane];
-                lrPlane = rw::math::vpu::Negate(lrPlane);
+                rw::collision::Plane lPlane = frustum.GetPlane(luI);
+                lPlane.SetDistance(-lPlane.GetDistance());
+                lPlane.SetNormal(-lPlane.GetNormal());
+                frustum.SetPlane(luI, lPlane);
             }
         }
     }
@@ -297,15 +210,15 @@ namespace CgsGraphics
     // [3][3]; equal -> parallel, else perspective with the negate flag FALSE
     // (li r5, 0 @0x82277314).
     // ------------------------------------------------------------------------
-    void Camera::GetFrustum(CameraRwFrustum& lrOut) const
+    void Camera::GetFrustum(rw::collision::Frustum& frustum) const
     {
         if (mProjection.wAxis.GetComponent(rw::math::vpu::VectorAxisW) == 1.0f)
         {
-            GetFrustumParallel(lrOut);
+            GetFrustumParallel(frustum);
         }
         else
         {
-            GetFrustumPerspective(lrOut, false);
+            GetFrustumPerspective(frustum, false);
         }
     }
 
@@ -333,7 +246,8 @@ namespace CgsGraphics
     // ========================================================================
     void Camera::GetFrustumPerspectiveVertices(Vector3* frustumVerts) const
     {
-        Matrix44Affine transform = rw::math::vpu::Inverse(mView);
+        Matrix44Affine transform = mView;
+        transform = rw::math::vpu::Inverse(transform);
         f32 lrNear = m_nearClipPlane;
         f32 lrFar = m_farClipPlane;
         f32 lrTanHalfFovX = GetTanHalfFovHorizontal();
@@ -348,7 +262,7 @@ namespace CgsGraphics
         frustumVerts[3] = frustumVerts[2] + lRightVec;
         Vector3 tmpVec3;
         u32 index;
-        for (index = 0; index < 4; ++index)
+        for (index = 0; 4 > index; ++index)
         {
             tmpVec3 = frustumVerts[index];
             frustumVerts[index] = transform.wAxis;
@@ -365,49 +279,16 @@ namespace CgsGraphics
     // ------------------------------------------------------------------------
     void Camera::GetCgsFrustum(CgsGeometric::Frustum& lrOut) const
     {
-        CameraRwFrustum lRwFrustum;
+        rw::collision::Frustum lRwFrustum;
         GetFrustum(lRwFrustum);
         lrOut.SetFromRwFrustum(lRwFrustum);
     }
 
     void Camera::GetCgsFrustumParallel(CgsGeometric::Frustum& lrOut) const
     {
-        CameraRwFrustum lRwFrustum;
+        rw::collision::Frustum lRwFrustum;
         GetFrustumParallel(lRwFrustum);
         lrOut.SetFromRwFrustum(lRwFrustum);
-    }
-
-    // ------------------------------------------------------------------------
-    // PC-ADDITIVE no-arg bridges (see the header FLAG): run the REAL writer
-    // into a function-local static (POD, zero-init) so the committed
-    // BrnWorldModule call shape keeps X360 semantics.
-    // ------------------------------------------------------------------------
-    const CgsGeometric::Frustum& Camera::GetFrustumParallel() const
-    {
-        static CgsGeometric::Frustum sFrustum;
-        CameraRwFrustum lRwFrustum;
-        GetFrustumParallel(lRwFrustum);
-        sFrustum.SetFromRwFrustum(lRwFrustum);
-        return sFrustum;
-    }
-
-    const CgsGeometric::Frustum& Camera::GetFrustumPerspective() const
-    {
-        static CgsGeometric::Frustum sFrustum;
-        CameraRwFrustum lRwFrustum;
-        GetFrustumPerspective(lRwFrustum, false);
-        sFrustum.SetFromRwFrustum(lRwFrustum);
-        return sFrustum;
-    }
-
-    const CgsGeometric::Frustum& Camera::GetFrustum()
-    {
-        // the @0x82277298 dispatch through the bridge pair
-        if (static_cast<f32>(mProjection.wAxis.GetW()) == 1.0f)
-        {
-            return GetFrustumParallel();
-        }
-        return GetFrustumPerspective();
     }
 
     // ARTIST 0x821F13F4, 0x821F1470 and 0x821F14B0 use the VecFloat Tan
@@ -596,18 +477,6 @@ namespace CgsGraphics
     //          (the projection z/w coefficient quartet: the consumer rebuilds
     //           clip.z = viewZ*row3.x + row3.y, clip.w = viewZ*row3.z + row3.w)
     //
-    // The X360 assembles rows 0/1/2 with the vmrghw/vmrglw transpose ladder and
-    // row3 with two vperm+vsldoi combines whose lane controls live in the
-    // UN-DUMPED rodata pair unk_82CDA3C0 / unk_82CDA400. DERIVATION (no silent
-    // guess): both vperm sources are single-element SPLATS (vperm(splat(p22),
-    // splat(p32), ctlA) / vperm(splat(p23), splat(p33), ctlB)) and the vsldoi
-    // #8 keeps ctlA's lanes 2,3 and ctlB's lanes 0,1 -- so the only observable
-    // freedom is "lane from source A vs source B", and the surviving lane
-    // pattern is forced to [A,B] / [A,B] by what the consumer must read back
-    // (the z/w reconstruction above): row3 == {p22, p32, p23, p33} exactly.
-    // The initial whole-mViewProjection copy into the return slot is fully
-    // overwritten (dead stores @0x827ECBD0..0x827ECBF0) and is not reproduced.
-    //
     // The four leading dev asserts check the projection has no off-axis z/w
     // terms in its x/y rows: RwMath::IsSimilar(GetElem, 0) on [0][2], [1][2],
     // [0][3] and (the fourth block re-checks [1][2] with the same assert
@@ -642,31 +511,13 @@ namespace CgsGraphics
         CGS_ASSERT_AT(rw::math::vpu::IsSimilar(mProjection.GetElem(1, 2), 0.0f),
                    "RwMath::IsSimilar( m_projectionMatrix.GetElem(1, 2), 0.0f )", CGS_ARTIST_CGSCAMERA_FILE, 185);
 
-        Matrix44 lResult;
-        // row0/row1 = VP columns 0/1 (the vmrghw ladder)
-        {
-            const Vector4 lAggregateValue ( mViewProjection.xAxis.GetX(), mViewProjection.yAxis.GetX(),
-                                            mViewProjection.zAxis.GetX(), mViewProjection.wAxis.GetX() );
-            lResult.xAxis = lAggregateValue;
-        }
-        {
-            const Vector4 lAggregateValue ( mViewProjection.xAxis.GetY(), mViewProjection.yAxis.GetY(),
-                                            mViewProjection.zAxis.GetY(), mViewProjection.wAxis.GetY() );
-            lResult.yAxis = lAggregateValue;
-        }
-        // row2 = mView column 2 (the vmrglw pair over the view rows)
-        {
-            const Vector4 lAggregateValue ( mView.xAxis.GetZ(), mView.yAxis.GetZ(),
-                                            mView.zAxis.GetZ(), mView.wAxis.GetZ() );
-            lResult.zAxis = lAggregateValue;
-        }
-        // row3 = the projection z/w coefficient quartet (vperm/vsldoi combine)
-        {
-            const Vector4 lAggregateValue ( mProjection.zAxis.GetZ(), mProjection.wAxis.GetZ(),
-                                            mProjection.zAxis.GetW(), mProjection.wAxis.GetW() );
-            lResult.wAxis = lAggregateValue;
-        }
-        return lResult;
+        Matrix44 lViewProjectionMatrixModified = mViewProjection;
+        lViewProjectionMatrixModified.SetX(mViewProjection.GetXColumn());
+        lViewProjectionMatrixModified.SetY(mViewProjection.GetYColumn());
+        lViewProjectionMatrixModified.SetZ(mView.GetZColumn());
+        lViewProjectionMatrixModified.SetW(Vector4(mProjection.GetElem(2, 2), mProjection.GetElem(3, 2),
+                                                   mProjection.GetElem(2, 3), mProjection.GetElem(3, 3)));
+        return lViewProjectionMatrixModified;
     }
 
     // ------------------------------------------------------------------------

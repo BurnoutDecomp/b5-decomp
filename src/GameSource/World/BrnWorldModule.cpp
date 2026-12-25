@@ -3112,7 +3112,7 @@ WorldModule::GenerateFrustumQueries(
         lpSceneInputBuffer_Query->LockForWrite();
 
         {
-            CgsGraphics::CameraRwFrustum lFrustum;
+            rw::collision::Frustum lFrustum;
             CgsGeometric::Frustum lCgsFrustum;
 
             // ---- the main camera query ----------------------------------------
@@ -3139,7 +3139,7 @@ WorldModule::GenerateFrustumQueries(
             // ---- the six environment-map face queries --------------------------
             if ( lpInput->GetRenderSwitches()->mbRenderEnvironmentMap )
             {
-                CgsGraphics::CameraRwFrustum laFaceFrusta[ 6 ];
+                rw::collision::Frustum laFaceFrusta[ 6 ];
 
                 // Every rendered face's frustum first (lbNegateNearFar = true, ARTIST 0x827DB100
                 // `li r5, 1` against the main view's `li r5, 0`)...

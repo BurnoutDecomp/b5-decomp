@@ -12,6 +12,7 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "BrnCommonTypes.h"  // Vector4 (16-byte SIMD lane)
 #include "vendor/renderware/collision/Plane.hpp"  // rw::collision::Plane (VectorToPlane return)
+#include "vendor/renderware/collision/Frustum.hpp"  // rw::collision::Frustum (SetFromRwFrustum argument)
 #include "GameShared/GameClasses/Geometric/Primitives/CgsSphere.h"  // CgsGeometric::Sphere (IsSphereInFrustum arg)
 #include "SDKs/EATech/include/rw/math/vpu/constants.h"             // GetVector4_Zero (IsSphereInFrustum)
 #include "rw/math/vpu/vector4_operation.h"                         // GetVector4_One (IsSphereInFrustum)
@@ -22,11 +23,6 @@
 #ifndef CGS_ARTIST_CGSFRUSTUM_GETPLANE_FILE
 #define CGS_ARTIST_CGSFRUSTUM_GETPLANE_FILE CGS_ARTIST_CGSFRUSTUM_FILE
 #endif
-
-namespace CgsGraphics
-{
-    struct CameraRwFrustum;   // GameShared/GameClasses/Graphics/CgsCamera.h
-}
 
 namespace CgsGeometric
 {
@@ -44,12 +40,12 @@ namespace CgsGeometric
         };
 
         // SetFromRwFrustum @ 0x82839FA8 -- build the 6-plane frustum from the
-        // RW-side snapshot Camera::GetFrustum(CameraRwFrustum&) wrote.
+        // RW-side snapshot Camera::GetFrustum(rw::collision::Frustum&) wrote.
         // ⚠ IT PERMUTES: RW (near, far, left, right, top, bottom) lands in stored
         // slots (5, 4, 0, 2, 1, 3) -- i.e. the stored slot IS the PlaneId below --
         // and slots 6/7 duplicate far/near. Proven from the @0x82839FA8 vperm
         // masks; do NOT "simplify" it back to identity. Body in CgsFrustum.cpp.
-        void SetFromRwFrustum(const CgsGraphics::CameraRwFrustum& lrRw);
+        void SetFromRwFrustum(const rw::collision::Frustum& lFrustum);
 
         // CalcVertices @ 0x82840DF8 -- solve the eight frustum corners as
         // plane-triple intersections and write them to lapVerts[0..7].

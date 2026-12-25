@@ -32,6 +32,7 @@
 #include "types.hpp"
 #include "BrnCommonTypes.h"                                          // rw::math::vpu Vector4 / Matrix44
 #include "GameShared/GameClasses/Geometric/Primitives/CgsFrustum.h"  // CgsGeometric::Frustum
+#include "vendor/renderware/collision/Frustum.hpp"                    // rw::collision::Frustum (the camera frustum writers)
 #include "GameShared/GameClasses/RenderWare/Math/RwMathVectorTemplates.h"  // rw::math::fpu::Matrix44_64 (DWARF matrix44.h:339)
 #include "rw/math/fpu/constants.h"                                   // rw::math::fpu::HALF_PI
 
@@ -55,25 +56,6 @@ static const f32 KF_DEFAULT_DEPTHOFFIELD = 1.0f;
 
 namespace CgsGraphics
 {
-    // The RW-side frustum snapshot the Camera frustum writers produce and
-    // CgsGeometric::Frustum::SetFromRwFrustum consumes. DECODED (camera-frustum
-    // wave 2026-07-27) from the X360 GetFrustumParallel @0x827F11A8 /
-    // GetFrustumPerspective @0x827F0AD8 store streams (the stack slot is 96
-    // bytes: 6 stvx128 rows copied out through the ld/std pairs -- the old
-    // 128-byte opaque placeholder is RETIRED): SIX world-space planes, each
-    // stored [Nx, Ny, Nz, D] with D == dot3(N, PointOnPlane) (i.e. the plane
-    // satisfies dot3(N, p) == D; N points INTO the view volume; the near/far
-    // normals are the UN-normalised world view direction, the four side
-    // normals are unit-normalised face-edge crosses).
-    //
-    // Plane order (attested by the write order of both writers):
-    //   [0] near   [1] far   [2] left(-right face)   [3] right(+right face)
-    //   [4] top(+up face)    [5] bottom(-up face)
-    struct CameraRwFrustum
-    {
-        Vector4 maPlanes[6];
-    };
-
     class Camera
     {
     public:
@@ -90,9 +72,7 @@ namespace CgsGraphics
         // RECONCILE NOTES vs the previously-committed shapes:
         //   * the real GetFrustum/GetFrustumParallel/GetFrustumPerspective take the
         //     RW-side 6-plane OUT-PARAM (DWARF `void GetFrustum(Frustum&) const` --
-        //     the unqualified "Frustum" is the rw-side type, modelled here as
-        //     CameraRwFrustum); the old committed no-arg `const CgsGeometric::
-        //     Frustum&` accessors are PC-ADDITIVE bridges (kept below, now bodied).
+        //     the unqualified "Frustum" is the rw-side type, rw::collision::Frustum).
         //   * GetFrustumPerspective carries the DWARF bool (negate-near/far: the
         //     X360 fnegs both clip planes on entry and fully negates all six
         //     result planes on exit) the committed decl had dropped.
@@ -106,17 +86,17 @@ namespace CgsGraphics
         // CgsGraphics::Camera::GetFrustum @0x82277298 (DWARF CgsCamera.h:158) --
         // dispatch on the projection type: wAxis.w == 1.0 -> parallel, else
         // perspective (with the negate flag false).
-        void GetFrustum(CameraRwFrustum& lrOut) const;
+        void GetFrustum(rw::collision::Frustum& frustum) const;
 
         // CgsGraphics::Camera::GetFrustumParallel @0x827F11A8 (DWARF :170) --
         // write the 6 world-space planes of the orthogonal view volume.
-        void GetFrustumParallel(CameraRwFrustum& lrOut) const;
+        void GetFrustumParallel(rw::collision::Frustum& frustum) const;
 
         // CgsGraphics::Camera::GetFrustumPerspective @0x827F0AD8 (DWARF :166) --
         // write the 6 world-space planes of the perspective view volume;
-        // lbNegateNearFar negates the near/far clip distances for the corner
+        // lbFlipped negates the near/far clip distances for the corner
         // build and negates every result plane.
-        void GetFrustumPerspective(CameraRwFrustum& lrOut, bool lbNegateNearFar) const;
+        void GetFrustumPerspective(rw::collision::Frustum& frustum, bool lbFlipped) const;
 
         // ADDITIVE (L3 RACEINTRO, 2026-09-27) -- CgsGraphics::Camera::GetFrustumPerspectiveVertices @0x827E70E0
         // (DWARF :174, `void GetFrustumPerspectiveVertices(Vector3*) const`): the eight world-space corners of the
@@ -251,19 +231,6 @@ namespace CgsGraphics
         void UpdatePerspectiveProjectionMatrix();
 
     public:
-        // PROMOTED 2026-07-24: WorldModule::GenerateFrustumQueries @0x827DADF8 reads the
-        // cached perspective frustum from CONST cameras (the six env-map face cameras and
-        // the shadow cascades), so this accessor is public + const, matching its real use.
-        // FLAG (PC-additive bridge, re-bodied 2026-07-27): the DWARF camera has NO no-arg
-        // frustum accessors and NO cached CgsGeometric::Frustum member -- the real X360
-        // shape is the out-param family above. These bridges run the REAL writer into a
-        // function-local static CgsGeometric::Frustum (via Frustum::SetFromRwFrustum) so
-        // the committed BrnWorldModule call shape keeps X360 semantics; reconcile those
-        // call sites to the out-param family when that TU is next reworked.
-        const CgsGeometric::Frustum& GetFrustumParallel() const;
-        const CgsGeometric::Frustum& GetFrustumPerspective() const;
-        const CgsGeometric::Frustum& GetFrustum();
-
         // The cached view-projection the frustum-test events carry.
         const Matrix44& GetViewProjectionMatrix() const { return mViewProjection; }
 

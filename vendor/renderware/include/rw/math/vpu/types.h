@@ -279,6 +279,23 @@ namespace vpu
             zAxis.mV = __vrlimi(zAxis.mV, v.mV, (0x8 >> (VectorAxisZ)), (((int)(VectorAxisZ)) - (VectorAxisZ)) & 3);
             wAxis.mV = __vrlimi(wAxis.mV, v.mV, (0x8 >> (VectorAxisZ)), (((int)(VectorAxisW)) - (VectorAxisZ)) & 3);
         }
+        // DecFIGS matrix44.h SetRow / SetX / SetY / SetZ / SetW: a row by index and by name, as the affine's below. ARTIST
+        // Camera::GetViewProjectionMatrixModified stores through the four row addresses, 0x827ECBF4..0x827ECC0C.
+        void SetRow(int i, Vector4::InParam v) { GetRow(i) = v; }
+        void SetX(Vector4::InParam v) { SetRow(0, v); }
+        void SetY(Vector4::InParam v) { SetRow(1, v); }
+        void SetZ(Vector4::InParam v) { SetRow(2, v); }
+        void SetW(Vector4::InParam v) { SetRow(3, v); }
+        // DecFIGS matrix44.h:163 / :166: a column as a vector, two word merges of rows 0 / 2 and 1 / 3, then one of the two. ARTIST
+        // expands both in CgsGraphics::Camera::GetViewProjectionMatrixModified, 0x827ECB70..0x827ECBA8 and 0x827ECB90..0x827ECBE4.
+        __forceinline Vector4 GetXColumn() const
+        {
+            return Vector4(__vmrghw(__vmrghw(xAxis.mV, zAxis.mV), __vmrghw(yAxis.mV, wAxis.mV)));
+        }
+        __forceinline Vector4 GetYColumn() const
+        {
+            return Vector4(__vmrglw(__vmrghw(xAxis.mV, zAxis.mV), __vmrghw(yAxis.mV, wAxis.mV)));
+        }
         VecFloatRefIndex GetElem(int row, int column) { return GetRow(row).GetComponent(column); }
         const VecFloatRefIndex GetElem(int row, int column) const { return GetRow(row).GetComponent(column); }
         // rwmath matrix44_type_inline.h:78 (DecFIGS the same line; always_inline in the SDK): the four
@@ -383,6 +400,12 @@ namespace vpu
         // runtime lane reference, row then column (the Matrix44 GetElem above). StrStreamBase::operator<<(Matrix44Affine)
         // reads its twelve floats through it: ARTIST 0x821F0FC0 spills the row for each element (the union copy of
         // VecFloatRefIndex::operator float) and loads the lane back.
+        // DecFIGS matrix44affine.h:199: the z column of the four rows. ARTIST expands it in
+        // CgsGraphics::Camera::GetViewProjectionMatrixModified, 0x827ECB48..0x827ECB7C.
+        __forceinline Vector4 GetZColumn() const
+        {
+            return Vector4(__vmrghw(__vmrglw(xAxis.mV, zAxis.mV), __vmrglw(yAxis.mV, wAxis.mV)));
+        }
         VecFloatRefIndex GetElem(int row, int column) { return GetRow(row).GetComponent(column); }
         const VecFloatRefIndex GetElem(int row, int column) const { return GetRow(row).GetComponent(column); }
         VecFloatRefIndex operator()(int row, int column) { return GetElem(row, column); }

@@ -23,21 +23,6 @@ namespace
     }
 }
 
-void Frustum::SetPlane(u32 luIndex, const Plane& lrPlane)
-{
-    m_planes[luIndex] = lrPlane;
-}
-
-const Plane& Frustum::GetPlane(u32 luIndex) const
-{
-    return m_planes[luIndex];
-}
-
-Plane Frustum::GetPlane(u32 luIndex)
-{
-    return m_planes[luIndex];
-}
-
 int Frustum::IsBoxInFrustum(const Vector3* lapCorners)
 {
     const Plane* plane = m_planes;

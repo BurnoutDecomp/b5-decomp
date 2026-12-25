@@ -35,9 +35,10 @@ public:
     Frustum() {}
 
     // DecFIGS frustum.h API; each operation addresses one of the six owned lanes.
-    void SetPlane(u32 luIndex, const Plane& lrPlane);
-    const Plane& GetPlane(u32 luIndex) const;
-    Plane GetPlane(u32 luIndex);
+    // Header-inline (frustum.h:51..53): ARTIST expands them in Camera::GetFrustumPerspective 0x827F0AD8.
+    void SetPlane(u32 luIndex, const Plane& lrPlane) { m_planes[luIndex] = lrPlane; }
+    const Plane& GetPlane(u32 luIndex) const { return m_planes[luIndex]; }
+    Plane GetPlane(u32 luIndex) { return m_planes[luIndex]; }
 
     // ARTIST 0x82BA7FA0. This is the member form: r3 is the six-plane Frustum and
     // r4 is the array of eight four-lane box corners.
@@ -45,7 +46,7 @@ public:
 
     // Source-compatible helper retained for the existing Director camera caller.
     // It takes an explicit plane array because that caller stores the planes in a
-    // CameraRwFrustum snapshot rather than a Frustum object.
+    // plane array snapshot rather than a Frustum object.
     //
     // @ 0x82BA7FA0 -- test the 8 box corners against the 6 frustum planes.
     // Returns 0 when some plane fully separates the box (every corner lies on

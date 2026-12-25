@@ -2,7 +2,7 @@
 #include "GameShared/GameClasses/Geometric/Primitives/CgsFrustum.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
 #include "SDKs/EATech/rwcollision/volume_debug_access.h"   // ARTIST: VEC_EPSILON ahead of the debug renderer's defaults (0x82CD2CB8)
-#include "GameShared/GameClasses/Graphics/CgsCamera.h"   // CgsGraphics::CameraRwFrustum (SetFromRwFrustum source)
+#include "GameShared/GameClasses/Graphics/CgsCamera.h"   // CgsGraphics::rw::collision::Frustum (SetFromRwFrustum source)
 #include "GameShared/GameClasses/Development/DebugSystem/Interface/CgsDebugInterface.h"
 #include "GameShared/GameClasses/Development/DebugSystem/Render/CgsDebugRender.h"
 #include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"   // ARTIST: NULLResourcePtr between them and K_VERY_SMALL (0x82CD2CCC)
@@ -115,7 +115,7 @@ namespace CgsGeometric
     // ------------------------------------------------------------------------
     // SetFromRwFrustum @ 0x82839FA8
     //
-    // Transpose the SIX world-space camera planes (CameraRwFrustum, each stored
+    // Transpose the SIX world-space camera planes (rw::collision::Frustum, each stored
     // [Nx, Ny, Nz, D] with `dot3(N, p) == D` and N pointing INTO the view volume)
     // into the EIGHT swizzled SoA lanes this class stores, negated (S = -plane,
     // the form VectorToPlane @0x82840DB0 un-negates).
@@ -172,18 +172,18 @@ namespace CgsGeometric
     // equivalent for GetPlaneByIndex(6)/(7), which on console returns a real
     // plane. Reproduce the binary.
     // ------------------------------------------------------------------------
-    void Frustum::SetFromRwFrustum(const CgsGraphics::CameraRwFrustum& lrRw)
+    void Frustum::SetFromRwFrustum(const rw::collision::Frustum& lFrustum)
     {
         // DWARF CgsFrustum.cpp:73 `Vector4 laPlaneVec[6]`, in PlaneId order (CgsFrustum.h:50): the camera's
         // planes (near, far, left, right, top, bottom) negated. ARTIST 0x82839FF4..0x8283A050 xors them in
         // exactly this order (camera planes 2, 4, 3, 5, 1, 0 with the 0x80000000 splat).
         Vector4 laPlaneVec[6];
-        laPlaneVec[PlaneLeft]   = -lrRw.maPlanes[2];
-        laPlaneVec[PlaneTop]    = -lrRw.maPlanes[4];
-        laPlaneVec[PlaneRight]  = -lrRw.maPlanes[3];
-        laPlaneVec[PlaneBottom] = -lrRw.maPlanes[5];
-        laPlaneVec[PlaneFar]    = -lrRw.maPlanes[1];
-        laPlaneVec[PlaneNear]   = -lrRw.maPlanes[0];
+        laPlaneVec[PlaneLeft]   = PlaneToVector(lFrustum.GetPlane(2));
+        laPlaneVec[PlaneTop]    = PlaneToVector(lFrustum.GetPlane(4));
+        laPlaneVec[PlaneRight]  = PlaneToVector(lFrustum.GetPlane(3));
+        laPlaneVec[PlaneBottom] = PlaneToVector(lFrustum.GetPlane(5));
+        laPlaneVec[PlaneFar]    = PlaneToVector(lFrustum.GetPlane(1));
+        laPlaneVec[PlaneNear]   = PlaneToVector(lFrustum.GetPlane(0));
 
         // Each stored SoA lane is one Vector4::Set<A, A, A, A> (DWARF lists eight, two per axis): the same
         // component of four planes, batch 0 of left / top / right / bottom and batch 1 of far / near

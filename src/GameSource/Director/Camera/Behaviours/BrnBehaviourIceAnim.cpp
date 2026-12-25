@@ -1,7 +1,7 @@
 #include "GameSource/Director/Camera/Behaviours/BrnBehaviourIceAnim.h"
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"            // CgsDev::Assert (BeginAssert/FireAssert/EndAssert)
-#include "GameShared/GameClasses/Graphics/CgsCamera.h"        // CgsGraphics::Camera + CameraRwFrustum (IsLookingAtTarget)
+#include "GameShared/GameClasses/Graphics/CgsCamera.h"        // CgsGraphics::Camera (IsLookingAtTarget)
 #include "vendor/renderware/collision/Frustum.hpp"            // rw::collision::Frustum::IsBoxInFrustum
 #include "rw/math/vpu/matrix44affine_operation.h"             // rw::math::vpu::SLerp (X360 0x82216858), the heading blend
 #include "GameSource/Director/Camera/Utils/CameraUtils.h"     // Camera::Utils::CreateLookAt (the real home)
@@ -211,7 +211,7 @@ namespace Camera
         CgsGraphics::Camera lCgsCamera;
         lrCamera.CopyToCgsCamera(&lCgsCamera);
 
-        CgsGraphics::CameraRwFrustum lFrustum;
+        rw::collision::Frustum lFrustum;
         lCgsCamera.GetFrustumPerspective(lFrustum, false);
 
         static f32 sfBoxScale = 0.75f;   // 0x82CDAD44
@@ -228,8 +228,8 @@ namespace Camera
         laCorners[6] = lTransform.wAxis + lTransform.xAxis * lAABB.mMax.X() + lTransform.yAxis * lAABB.mMin.Y() + lTransform.zAxis * lAABB.mMin.Z();
         laCorners[7] = lTransform.wAxis + lTransform.xAxis * lAABB.mMin.X() + lTransform.yAxis * lAABB.mMin.Y() + lTransform.zAxis * lAABB.mMin.Z();
 
-        // 0x82233354: the member IsBoxInFrustum 0x82BA7FA0 on the six planes (CameraRwFrustum is that array in this tree).
-        return reinterpret_cast<rw::collision::Frustum&>(lFrustum).IsBoxInFrustum(laCorners) != 0;
+        // 0x82233354: the member IsBoxInFrustum 0x82BA7FA0 on the six planes .
+        return lFrustum.IsBoxInFrustum(laCorners) != 0;
     }
 
 } // namespace Camera

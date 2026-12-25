@@ -359,7 +359,7 @@ namespace BrnWorld
         lWorldToLight2d.SetZColumn(rw::math::vpu::GetVector4_Zero());
 
         {
-            CgsGraphics::CameraRwFrustum lRwFrustum;                           // :867
+            rw::collision::Frustum lRwFrustum;                           // :867
             lTsmBBInfo.mCamera.GetFrustum(lRwFrustum);
             lFrustum.SetFromRwFrustum(lRwFrustum);
         }
@@ -1058,7 +1058,7 @@ namespace BrnWorld
 
         const Matrix44& lWorldToLight = lTsmBBInfo.mWorldToLight;              // :1246
         {
-            CgsGraphics::CameraRwFrustum lRwFrustum;                           // :1248
+            rw::collision::Frustum lRwFrustum;                           // :1248
             lTsmBBInfo.mCamera.GetFrustumPerspective(lRwFrustum, false);
             lFrustum.SetFromRwFrustum(lRwFrustum);
         }
