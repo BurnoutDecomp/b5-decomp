@@ -35,6 +35,7 @@
 // entry already holding the given ARCI or claims the first free (mNetworkPlayerID == -1) slot.
 #pragma once
 
+#include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "types.hpp"
 #include "GameSource/BurnoutConstants.h"                            // ::EActiveRaceCarIndex enumerators (E_ACTIVE_RACE_CAR_INDEX_COUNT == 8) -- the count the asserts spell
 #include "GameSource/Network/SharedIO/BrnNetworkSharedIO.h"         // BrnNetwork::NetworkPlayerID, EActiveRaceCarIndex, DirtyTrickEvent
@@ -260,3 +261,78 @@ namespace BrnNetwork
         };
     } // namespace BrnNetworkModuleIO
 } // namespace BrnNetwork
+
+
+namespace BrnNetwork { namespace BrnNetworkModuleIO {
+        // Merge another interface onto this one: assert the source, append its dirty-trick
+        // queue first, then the other four queues in member order (no length reset, so this
+        // interface's own events stay in front), then take its frame counter.
+        inline void NetworkToGameStateInterface::Append(const NetworkToGameStateInterface* lpCopyFrom)
+        {
+            CGS_ASSERT_AT(lpCopyFrom != 0,
+                "lpCopyFrom", CGS_ARTIST_BRNNETWORKMODULEGAMESTATEIOINTERFACES_H_FILE, 621 /* ARTIST 0x823C94DC */);
+
+            mDirtyTrickEventQueue.Append(lpCopyFrom->mDirtyTrickEventQueue);
+            mRoadRulesReceivedQueue.Append(lpCopyFrom->mRoadRulesReceivedQueue);
+            mRoadRulesDownloadedQueue.Append(lpCopyFrom->mRoadRulesDownloadedQueue);
+            mLocalRoadRulesDownloadedQueue.Append(lpCopyFrom->mLocalRoadRulesDownloadedQueue);
+            mCompletedChallengesQueue.Append(lpCopyFrom->mCompletedChallengesQueue);
+            miNetworkFrameSinceStart = lpCopyFrom->miNetworkFrameSinceStart;
+        }
+
+        // @ 0x82542190 -- map a network-player id to its active-race-car-index slot. Asserts the id
+        // is not the invalid sentinel (non-gating), then linearly searches the mapping table for the
+        // row whose mNetworkPlayerID matches and returns its paired meActiveRaceCarIndex; returns
+        // INVALID (-1) when no row matches.
+        inline const EActiveRaceCarIndex GameStateToNetworkInterface::GetActiveRaceCarIndex(
+                NetworkPlayerID lNetworkPlayerID) const
+        {
+            if (lNetworkPlayerID == -1)
+            {
+                CGS_ASSERT_AT(lNetworkPlayerID != -1,
+                           "lNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID",
+                                                 CGS_ARTIST_BRNNETWORKMODULEGAMESTATEIOINTERFACES_H_FILE, 495 /* ARTIST 0x825421BC */);
+            }
+
+            for (s32 li = 0; li < KI_MAX_ACTIVE_RACE_CARS; ++li)
+            {
+                if (maMapping[li].mNetworkPlayerID == lNetworkPlayerID)
+                {
+                    return maMapping[li].meActiveRaceCarIndex;
+                }
+            }
+            return static_cast<EActiveRaceCarIndex>(-1);
+        }
+
+        // @ 0x82542228 -- inverse of GetActiveRaceCarIndex: map an active-race-car-index back to its
+        // network-player id. Asserts the index is in [0, COUNT) (both non-gating tripwires), then
+        // linearly searches the mapping table for the row whose meActiveRaceCarIndex matches and
+        // returns its paired mNetworkPlayerID; returns INVALID (-1) when no row matches.
+        inline const NetworkPlayerID GameStateToNetworkInterface::GetNetworkPlayerID(
+                EActiveRaceCarIndex leActiveRaceCarIndex) const
+        {
+            if (leActiveRaceCarIndex < 0)
+            {
+                CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
+                    "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0",
+                        CGS_ARTIST_BRNNETWORKMODULEGAMESTATEIOINTERFACES_H_FILE, 520 /* ARTIST 0x82542254 */);
+
+            }
+            if (leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_COUNT)
+            {
+                CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                    "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT",
+                        CGS_ARTIST_BRNNETWORKMODULEGAMESTATEIOINTERFACES_H_FILE, 521 /* ARTIST 0x82542278 */);
+
+            }
+
+            for (s32 li = 0; li < KI_MAX_ACTIVE_RACE_CARS; ++li)
+            {
+                if (maMapping[li].meActiveRaceCarIndex == leActiveRaceCarIndex)
+                {
+                    return maMapping[li].mNetworkPlayerID;
+                }
+            }
+            return -1;
+        }
+}}

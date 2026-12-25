@@ -1,5 +1,6 @@
 #pragma once
 
+#include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "types.hpp"
 #include "GameShared/GameClasses/Memory/CgsMemoryBank.h"
 #include "GameShared/GameClasses/Memory/CgsMemoryModuleIO.h"
@@ -170,4 +171,56 @@ namespace CgsMemory
         MemoryMapRWLinearAllocator*  mpRWLinearAllocators;  // :143  dword 14 (relocated)
         MemoryMapRWGeneralAllocator* mpRWGeneralAllocators; // :144  dword 15 (relocated)
     };
+}
+
+#ifndef CGS_ARTIST_CGSMEMORYMAP_H_FILE
+#define CGS_ARTIST_CGSMEMORYMAP_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Memory/MemoryMap/CgsMemoryMap.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace CgsMemory {
+// CgsMemoryMap.h:66 / X360 @ 0x82663C88 (BrnResource::GameDataModule::CreateBanks)
+// Return the bank record at liIndex. The X360 bounds-checks against (muNumBanks - 1) and
+// indexes the array at (liIndex + 1): bank slot 0 is the reserved root, so the public
+// indices map to mpBanks[1 .. muNumBanks-1]. The out-of-range message embeds the index, so
+// it is rendered through a CgsDev::StrStream and fired with the Begin/Fire/End triad
+// (matching FixUp above), NOT CGS_ASSERT.
+inline const MemoryMapBank* MemoryMap::GetBank(s32 liIndex) const
+{
+    if (liIndex >= static_cast<s32>(muNumBanks) - 1)
+    {
+        CgsDev::Assert::BeginAssert();
+        CgsDev::StrStream lStrStream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
+        lStrStream << "Bank index " << liIndex << " is out of range\n";
+        CgsDev::Assert::FireAssert(
+            CgsDev::Assert::gpcMessageBuffer,
+            CGS_ASSERT_LOCATION(CGS_ARTIST_CGSMEMORYMAP_H_FILE,
+            175)); // ARTIST 0x82663D40
+        CgsDev::Assert::EndAssert();
+    }
+
+    // result = 84 * (liIndex + 1) + mpBanks  (X360: mulli 0x54 then add the array base)
+    return mpBanks + (liIndex + 1);
+}
+
+// CgsMemoryMap.h:188 / X360 @ 0x82663D60 (BrnResource::GameDataModule::CreatePools)
+// Return the pool record at liIndex. The X360 bounds-checks against muNumPools and indexes
+// the array directly. Same StrStream-formatted assert idiom as GetBank.
+inline const MemoryMapPool* MemoryMap::GetPool(s32 liIndex) const
+{
+    if (liIndex >= static_cast<s32>(muNumPools))
+    {
+        CgsDev::Assert::BeginAssert();
+        CgsDev::StrStream lStrStream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
+        lStrStream << "Pool index " << liIndex << " is out of range\n";
+        CgsDev::Assert::FireAssert(
+            CgsDev::Assert::gpcMessageBuffer,
+            CGS_ASSERT_LOCATION(CGS_ARTIST_CGSMEMORYMAP_H_FILE,
+            188)); // ARTIST 0x82663E14
+        CgsDev::Assert::EndAssert();
+    }
+
+    // result = mpPools + liIndex. X360 rows stride 0xAC; native rows follow the
+    // canonical CreatePoolRequest size, including the widened queue pointer on PC.
+    return mpPools + liIndex;
+}
 }

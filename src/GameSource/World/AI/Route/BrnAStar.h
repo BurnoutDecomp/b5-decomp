@@ -12,6 +12,7 @@
 // (the DWARF "Basic2dColouredVertex::Vector2" prefix is a namespace-merge
 // artifact -- the underlying type is the rw fpu 2-component vector).
 
+#include "GameShared/GameClasses/Core/CgsAssert.h"
 #include <cmath>
 #include "types.hpp"
 #include "GameShared/GameClasses/RenderWare/Math/RwMathVectorTemplates.h"
@@ -295,5 +296,35 @@ inline void AStar::AddBlockSectionId(u32 lSectionId)
 }
 
 #undef CGS_BRNASTAR_H_BODY
+
+#ifndef CGS_ARTIST_BRNASTAR_H_FILE
+#define CGS_ARTIST_BRNASTAR_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\ai\\route\\BrnAStar.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace BrnAI {
+// BrnAI::AStarNodePool::GetNode @0x82765530.
+//
+// Returns a pointer to the luNodeIndex'th node in the flat maNodes[] array. The pool
+// partitions its 1024-node capacity into KU_PARTITION_COUNT buckets of
+// KU_MAX_PARTITION_NODES (256) nodes each; mauNodeCount[partition] tracks how many
+// nodes are live in each bucket. The X360 build asserts:
+//   - luNodeIndex < KU_MAX_NODES                                    (BrnAStar.h:483)
+//   - luNodeIndex % KU_MAX_PARTITION_NODES
+//        < mauNodeCount[luNodeIndex / KU_MAX_PARTITION_NODES]       (BrnAStar.h:484)
+// then returns &maNodes[luNodeIndex] (asm: r3 = 24 * luNodeIndex + this, i.e. the
+// 24-byte AStarNode stride). The baked d:\p4 file/line are dropped in favour of
+// __FILE__/__LINE__ by CGS_ASSERT. Called by ExtractBestOpenNode and FindNode.
+inline AStarNode* AStarNodePool::GetNode(u16 luNodeIndex)
+{
+    CGS_ASSERT_AT(luNodeIndex < KU_MAX_NODES,
+        "luIndex < KU_MAX_NODES", CGS_ARTIST_BRNASTAR_H_FILE, 483 /* ARTIST 0x8276555C */);
+    CGS_ASSERT_AT(luNodeIndex % KU_MAX_PARTITION_NODES
+                   < mauNodeCount[luNodeIndex / KU_MAX_PARTITION_NODES],
+        "luIndex % KU_MAX_PARTITION_NODES < mauNodeCount[luIndex / KU_MAX_PARTITION_NODES]",
+            CGS_ARTIST_BRNASTAR_H_FILE, 484 /* ARTIST 0x827655A0 */);
+
+    return &maNodes[luNodeIndex];
+}
+}
 
 #endif

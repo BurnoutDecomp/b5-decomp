@@ -20,34 +20,6 @@ namespace BrnWorld
 namespace PropEntityIO
 {
 
-// X360 0x827A1578 (W) -- latch the frame's replay status into the prop pre-scene input
-// buffer. Sole caller: WorldModule::BridgeInputToEntityModules @0x827ADF88, whose asm
-// reads `BrnWorldIO::UpdateInputBuffer::GetReplayStatusInter(worldInput)` a SECOND time
-// (bl @0x827AE04C) and feeds it straight here (bl @0x827AE058) -- the line right after the
-// identical hand-off into RaceCarEntityModuleIO::InputBuffer_PreScene::SetReplayStatusInterface.
-//
-// [EVIDENCE NOTE / PARK] 0x827A1578 is a HOLE in the .ida-exports dump: the bridge's xref
-// table gives its address and its fully-qualified name, but no per-function json was
-// emitted for it, and the PS3 DecFIGS DWARF for this buffer has neither this method nor a
-// replay-status member (an X360-only merge-window addition). So the body below is NOT
-// transcribed from its own disassembly. What IS pinned:
-//   * the signature (from the X360 xref name + the call site's argument, a
-//     const BrnReplays::ReplayIO::StatusInterface* straight off the world input buffer);
-//   * the lock kind (every Set* on every IO buffer in the image asserts the WRITE lock);
-//   * the effect (a snapshot copy of the source interface into the member) -- taken from
-//     the two bodied siblings that take the very same pointer:
-//       BrnWorld::RaceCarEntityModuleIO::InputBuffer_PreScene::SetReplayStatusInterface
-//         @0x8279D258  -> StatusInterface::operator= into a BY-VALUE member
-//       BrnWorldIO::UpdateInputBuffer::SetReplayStatusInterface @0x823B4DF0 -> same.
-// The member's console byte offset inside this buffer is unrecovered and is NOT claimed
-// (see the member's [FLAG] note in the header); the copy is by name.
-void
-InputBuffer_PreScene::SetReplayStatusInterface(const BrnReplays::ReplayIO::StatusInterface* lpReplayStatusInterface)
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 462);
-    mReplayStatusInterface = *lpReplayStatusInterface;
-}
-
 // ============================================================================
 // ADDITIVE GROW 2026-08-12 (prop-spawn wave, agent B5) -- the four remaining
 // out-of-line InputBuffer_PreScene bodies the X360 ARTIST build emitted.
@@ -104,60 +76,6 @@ InputBuffer_PreScene::Construct()
     mPlayerPos.SetZero();
 
     mReplayStatusInterface.Construct();
-}
-
-// X360 0x822B90A8 (`sub_822B90A8`, unnamed in IDA): read-lock handle, returns this + 0x4C.
-// Its baked tripwire is "Not locked for reading\n" at BrnPropEntityModuleIO.h:452, which
-// is DecFIGS :449 GetPropGraphicsLoadedQueue() const (the X360 file is 3 lines longer).
-// Sole caller: PropEntityModule::PreSceneUpdate's graphics-LOADED queue drain.
-const InputBuffer_PreScene::PropGraphicsLoadedQueue*
-InputBuffer_PreScene::GetPropGraphicsLoadedQueue() const
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 452);
-    return &mPropGraphicsLoadedQueue;
-}
-
-// :450 -- the non-const twin (no separate X360 symbol; the producer bridge inlines it).
-InputBuffer_PreScene::PropGraphicsLoadedQueue*
-InputBuffer_PreScene::GetPropGraphicsLoadedQueue()
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 453);
-    return &mPropGraphicsLoadedQueue;
-}
-
-// X360 0x822B9150 (`sub_822B9150`): read-lock handle, returns this + 0x8C; baked
-// tripwire line 455 == DecFIGS :452 GetPropGraphicsUnloadedQueue() const.
-const InputBuffer_PreScene::PropGraphicsUnloadedQueue*
-InputBuffer_PreScene::GetPropGraphicsUnloadedQueue() const
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 455);
-    return &mPropGraphicsUnloadedQueue;
-}
-
-// :453 -- the non-const twin.
-InputBuffer_PreScene::PropGraphicsUnloadedQueue*
-InputBuffer_PreScene::GetPropGraphicsUnloadedQueue()
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 456);
-    return &mPropGraphicsUnloadedQueue;
-}
-
-// X360 0x822B91F8 (`sub_822B91F8`): read-lock handle, returns this + 4; baked tripwire
-// line 458 == DecFIGS :455 GetPropInstancesNeededForZoneQueue() const. This is the queue
-// PropEntityModule::UpdateInstanceStreaming walks to decide which zones to stream.
-const InputBuffer_PreScene::PropInstancesNeededForZoneQueue*
-InputBuffer_PreScene::GetPropInstancesNeededForZoneQueue() const
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 458);
-    return &mPropInstancesNeededForZoneQueue;
-}
-
-// :456 -- the non-const twin.
-InputBuffer_PreScene::PropInstancesNeededForZoneQueue*
-InputBuffer_PreScene::GetPropInstancesNeededForZoneQueue()
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 459);
-    return &mPropInstancesNeededForZoneQueue;
 }
 
 // ----------------------------------------------------------------------------

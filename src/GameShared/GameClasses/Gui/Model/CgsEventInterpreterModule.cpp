@@ -523,40 +523,9 @@ bool EventInterpreterModule::StopPriorityEventBlocking(EventObserver* lpEventObs
 // {liEventType, mask} into the next pool element and sorted-insert it into the override map.
 // The pool only grows here; UnRegisterForEvent shrinks the count without compacting it.
 // ---------------------------------------------------------------------------------------
-void EventInterpreterModule::PriorityObjectEventObserver::RegisterForEvent(
-    s32 liEventType, const s32* lpaEventTypeOverrides, u32& lruOverrideCount)
-{
-    CGS_ASSERT_STREAM_AT((liEventType > E_GUI_INVALID) &&
-                         (liEventType <= KI_MAX_EVENTS_PER_OBSERVER),
-                         "Cannot register for invalid events", CGS_ARTIST_CGSEVENT_INTERPRETER_H, 419);
-    mEventListBitArray.SetBit(static_cast<u32>(liEventType));
-
-    const sMapEntry lMapEntry(lpaEventTypeOverrides, lruOverrideCount);
-
-    CGS_ASSERT_AT(muHashElementPoolCount < KU_MAX_HASH_ELEMENTS,
-                  "muHashElementPoolCount < KU_MAX_HASH_ELEMENTS", CGS_ARTIST_CGSEVENT_INTERPRETER_H, 424);
-    maHashElementPool[muHashElementPoolCount].Set(liEventType, lMapEntry);
-    mEventOverrideHashTable.Insert(&maHashElementPool[muHashElementPoolCount]);
-    ++muHashElementPoolCount;
-}
-
-// ---------------------------------------------------------------------------------------
 // PriorityObjectEventObserver::UnRegisterForEvent
 // Drop the subscription bit, remove liEventType's entry from the override map and count the
 // pool element back down.
-// ---------------------------------------------------------------------------------------
-void EventInterpreterModule::PriorityObjectEventObserver::UnRegisterForEvent(s32 liEventType)
-{
-    CGS_ASSERT_STREAM_AT((liEventType > E_GUI_INVALID) &&
-                         (liEventType <= KI_MAX_EVENTS_PER_OBSERVER),
-                         "Cannot register for invalid events", CGS_ARTIST_CGSEVENT_INTERPRETER_H, 444);
-    mEventListBitArray.UnSetBit(static_cast<u32>(liEventType));
-
-    CGS_ASSERT_AT(muHashElementPoolCount > 0, "muHashElementPoolCount > 0", CGS_ARTIST_CGSEVENT_INTERPRETER_H, 447);
-    mEventOverrideHashTable.Remove(liEventType);
-    --muHashElementPoolCount;
-}
-
 // ---------------------------------------------------------------------------------------
 // RegisterForEvent
 // Find (or claim the next free) plain slot for lpEventObserver and set liEventType in its

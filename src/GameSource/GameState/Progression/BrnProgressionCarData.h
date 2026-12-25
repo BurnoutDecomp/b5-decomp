@@ -17,6 +17,7 @@
 // All access is by name.
 // ===================================================================================
 
+#include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "types.hpp"
 #include "BrnCommonTypes.h"   // CgsID (GetId return)
 
@@ -88,4 +89,24 @@ namespace BrnProgression
     };
 
     CGS_STATIC_ASSERT((sizeof(CarData) == 0x18), "CarData must be the 0x18 SplitArray stride");
+}
+
+#ifndef CGS_ARTIST_BRNPROFILE_H_FILE
+#define CGS_ARTIST_BRNPROFILE_H_FILE "..\\..\\..\\GameSource\\GameState/Progression/BrnProfile.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace BrnProgression {
+inline void CarData::SetColourIndex(s32 liColour)
+{
+    CGS_ASSERT_AT((u32)liColour < 256,
+        "luColourIndex < 256", CGS_ARTIST_BRNPROFILE_H_FILE, 1560 /* ARTIST 0x823548BC */);
+    mu8ColourIndex = (u8)liColour;
+}
+
+inline void CarData::SetPaletteIndex(s32 liPalette)
+{
+    CGS_ASSERT_AT((u32)liPalette < 256,
+        "luPaletteIndex < 256", CGS_ARTIST_BRNPROFILE_H_FILE, 1568 /* ARTIST 0x8235491C */);
+    mu8PaletteIndex = (u8)liPalette;
+}
 }

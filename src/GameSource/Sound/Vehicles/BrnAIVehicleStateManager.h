@@ -1,6 +1,7 @@
 #ifndef BRN_SOUND_VEHICLES_AI_VEHICLE_STATE_MANAGER_H
 #define BRN_SOUND_VEHICLES_AI_VEHICLE_STATE_MANAGER_H
 
+#include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "types.hpp"
 #include "GameSource/BurnoutConstants.h"                                 // EActiveRaceCarIndex
 #include "GameSource/Sound/Vehicles/BrnVehicleStateManager.h"           // BrnSound::Vehicles::VehicleStateManager (the DWARF base)
@@ -125,5 +126,54 @@ extern const s32   KAI_DEBUG_AI_EXHAUST_ENTITY_KEY[AIVehicleStateManager::KI_NUM
 
 } // namespace Vehicles
 } // namespace BrnSound
+
+#ifndef CGS_ARTIST_BRNAIVEHICLESTATEMANAGER_H_FILE
+#define CGS_ARTIST_BRNAIVEHICLESTATEMANAGER_H_FILE "..\\..\\..\\GameSource\\Sound/Vehicles/BrnAIVehicleStateManager.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace BrnSound { namespace Vehicles {
+inline const CgsSound::Logic::Content* AIVehicleStateManager::GetLoopModelContent( s32 liAIEngineIndex, u32 lLoopIndex )
+{
+    CGS_ASSERT_AT( liAIEngineIndex >= 0 && liAIEngineIndex < KI_NUMBER_OF_AUDIO_AI_ENGINES,
+        "liAIEngineIndex >= 0 && liAIEngineIndex < KI_NUMBER_OF_AUDIO_AI_ENGINES",
+            CGS_ARTIST_BRNAIVEHICLESTATEMANAGER_H_FILE, 150 /* ARTIST 0x826987E0 */);
+
+    CGS_ASSERT_AT( lLoopIndex < static_cast<u32>( KI_MAX_LOOPS ),
+        "lLoopIndex < BrnSound::Vehicles::Engines::DualGinsuEffect::KI_MAX_LOOPS",
+            CGS_ARTIST_BRNAIVEHICLESTATEMANAGER_H_FILE, 151 /* ARTIST 0x82698804 */);
+
+    const CgsSound::Logic::Content* lpContent = &maLoopContentSpecs[liAIEngineIndex][lLoopIndex];
+    CGS_ASSERT_AT( lpContent->IsLoaded(),
+        "maLoopContentSpecs[liAIEngineIndex][lLoopIndex].IsLoaded()",
+            CGS_ARTIST_BRNAIVEHICLESTATEMANAGER_H_FILE, 152 /* ARTIST 0x82698858 */);
+
+    return lpContent;
+}
+
+inline const CgsSound::Logic::Content* AIVehicleStateManager::GetAccelGinsuContent( s32 liAIEngineIndex )
+{
+    CGS_ASSERT_AT( liAIEngineIndex >= 0 && liAIEngineIndex < KI_NUMBER_OF_AUDIO_AI_ENGINES,
+                   "liAIEngineIndex >= 0 && liAIEngineIndex < KI_NUMBER_OF_AUDIO_AI_ENGINES",
+                   CGS_ARTIST_BRNAIVEHICLESTATEMANAGER_H_FILE, 170 );   // ARTIST 0x826988AC
+    const CgsSound::Logic::Content* lpContent = &maGinsuAccelContentSpecs[liAIEngineIndex];
+    CGS_ASSERT_AT( lpContent->IsLoaded(), "maGinsuAccelContentSpecs[liAIEngineIndex].IsLoaded()",
+                   CGS_ARTIST_BRNAIVEHICLESTATEMANAGER_H_FILE, 171 );   // ARTIST 0x826988F0
+    return lpContent;
+}
+
+inline const CgsSound::Logic::Content* AIVehicleStateManager::GetDecelGinsuContent( s32 liAIEngineIndex )
+{
+    CGS_ASSERT_AT( liAIEngineIndex >= 0 && liAIEngineIndex < KI_NUMBER_OF_AUDIO_AI_ENGINES,
+        "liAIEngineIndex >= 0 && liAIEngineIndex < KI_NUMBER_OF_AUDIO_AI_ENGINES",
+            CGS_ARTIST_BRNAIVEHICLESTATEMANAGER_H_FILE, 188 /* ARTIST 0x82698944 */);
+
+    const CgsSound::Logic::Content* lpContent = &maGinsuDecelContentSpecs[liAIEngineIndex];
+    CGS_ASSERT_AT( lpContent->IsLoaded(),
+        "maGinsuDecelContentSpecs[liAIEngineIndex].IsLoaded()",
+            CGS_ARTIST_BRNAIVEHICLESTATEMANAGER_H_FILE, 189 /* ARTIST 0x82698988 */);
+
+    return lpContent;
+}
+}}
 
 #endif // BRN_SOUND_VEHICLES_AI_VEHICLE_STATE_MANAGER_H

@@ -23,7 +23,6 @@
 // (the file-path array is the CGS_ARTIST_FILE macro above: one definition per path)
 
 
-
 namespace BrnProgression
 {
 
@@ -61,24 +60,8 @@ void CarData::Construct(CgsID lId)
 // CarData::SetColourIndex -- X360 0x82354890. Range-assert the index fits in a byte,
 // then store the low byte to mu8ColourIndex (+0x08).
 // ------------------------------------------------------------------------------------
-void CarData::SetColourIndex(s32 liColour)
-{
-    CGS_ASSERT_AT((u32)liColour < 256,
-        "luColourIndex < 256", CGS_ARTIST_FILE_BRNPROFILE, 1560 /* ARTIST 0x823548BC */);
-    mu8ColourIndex = (u8)liColour;
-}
-
-// ------------------------------------------------------------------------------------
 // CarData::SetPaletteIndex -- X360 0x823548F0. Range-assert the index fits in a byte,
 // then store the low byte to mu8PaletteIndex (+0x09).
-// ------------------------------------------------------------------------------------
-void CarData::SetPaletteIndex(s32 liPalette)
-{
-    CGS_ASSERT_AT((u32)liPalette < 256,
-        "luPaletteIndex < 256", CGS_ARTIST_FILE_BRNPROFILE, 1568 /* ARTIST 0x8235491C */);
-    mu8PaletteIndex = (u8)liPalette;
-}
-
 // ------------------------------------------------------------------------------------
 // RivalData::Construct -- initialise one rival record (X360 inlines this in AddRival:
 // keep the two ids, zero everything else).
@@ -796,48 +779,6 @@ s32 Profile::DeleteMugshot(BrnGameState::GameStateModuleIO::EImageGalleryType le
 // its capacity, return the corresponding trophy type. Car parks record discovery
 // without awarding a trophy.
 // ====================================================================================
-TrophyUnlockData::UnlockType Profile::AddDriveThru(CgsID lId, BrnTrigger::GenericRegion::Type leType)
-{
-    switch (leType)
-    {
-    case BrnTrigger::GenericRegion::E_TYPE_JUNK_YARD:
-        mJunkYardsDriveThruSet.Insert(lId);
-        if (mJunkYardsDriveThruSet.GetLength() == 5)
-            return TrophyUnlockData::E_UNLOCKTYPE_FIND_ALL_JUNKYARDS;
-        break;
-
-    case BrnTrigger::GenericRegion::E_TYPE_BODY_SHOP:
-        mBodyShopsDriveThruSet.Insert(lId);
-        if (mBodyShopsDriveThruSet.GetLength() == 11)
-            return TrophyUnlockData::E_UNLOCKTYPE_FIND_ALL_BODYSHOPS;
-        break;
-
-    case BrnTrigger::GenericRegion::E_TYPE_PAINT_SHOP:
-        mPaintShopsDriveThruSet.Insert(lId);
-        if (mPaintShopsDriveThruSet.GetLength() == 5)
-            return TrophyUnlockData::E_UNLOCKTYPE_FIND_ALL_PAINTSHOPS;
-        break;
-
-    case BrnTrigger::GenericRegion::E_TYPE_GAS_STATION:
-        mGasStationsDriveThruSet.Insert(lId);
-        if (mGasStationsDriveThruSet.GetLength() == 14)
-            return TrophyUnlockData::E_UNLOCKTYPE_FIND_ALL_GASSTATIONS;
-        break;
-
-    case BrnTrigger::GenericRegion::E_TYPE_CAR_PARK:
-        mCarParksDriveThruSet.Insert(lId);
-        return TrophyUnlockData::E_UNLOCKTYPE_NONE;
-
-    default:
-        CGS_FAIL_STREAM_AT("We must know what type of drive through this is! Right now we don't\n",
-                             CGS_ARTIST_FILE_BRNPROFILE, 2436);
-        break;
-    }
-
-    return TrophyUnlockData::E_UNLOCKTYPE_NONE;
-}
-
-// ====================================================================================
 // Profile::IsDriveThruDiscoverd  @ 0x8236ABA8   [sic -- the console's own spelling]
 // The read twin of AddDriveThru: has this id already been recorded in its category's set?
 // Same five-case switch over the drive-thru GenericRegion types, each arm a Set::Contains
@@ -851,35 +792,6 @@ TrophyUnlockData::UnlockType Profile::AddDriveThru(CgsID lId, BrnTrigger::Generi
 // `this + 42520`). The link-time mangled form is
 // `IsDriveThruDiscoverd(unsigned __int64, BrnTrigger::GenericRegion::Type) const`, which
 // matches the header declaration; the switch is on the TYPE, the id is what Contains tests.
-// ====================================================================================
-bool Profile::IsDriveThruDiscoverd(CgsID lId, BrnTrigger::GenericRegion::Type leType) const
-{
-    switch (leType)
-    {
-    case BrnTrigger::GenericRegion::E_TYPE_JUNK_YARD:
-        return mJunkYardsDriveThruSet.Contains(lId);
-
-    case BrnTrigger::GenericRegion::E_TYPE_BODY_SHOP:
-        return mBodyShopsDriveThruSet.Contains(lId);
-
-    case BrnTrigger::GenericRegion::E_TYPE_PAINT_SHOP:
-        return mPaintShopsDriveThruSet.Contains(lId);
-
-    case BrnTrigger::GenericRegion::E_TYPE_GAS_STATION:
-        return mGasStationsDriveThruSet.Contains(lId);
-
-    case BrnTrigger::GenericRegion::E_TYPE_CAR_PARK:
-        return mCarParksDriveThruSet.Contains(lId);
-
-    default:
-        CGS_FAIL_STREAM_AT("We must know what type of drive through this is! Right now we don't\n",
-                             CGS_ARTIST_FILE_BRNPROFILE, 2587);
-        break;
-    }
-
-    return false;   // X360 `result = 0` on the assert arm
-}
-
 // ====================================================================================
 // THE THREE CALLER-NAMED ALIASES DriveThruManager::UnlockCarChallengeForCar NEEDS.
 //
@@ -948,8 +860,6 @@ void ProfileEvent::SetFound(bool lbFound)
 // unlocks. The sibling discovery arm in GameStateModule_gSR_00.cpp:395 makes the same call with
 // the mode read from the event instead of folded, and already spells it
 // AddGameModeTypeToDiscovered -- which is now what the drive-thru arm spells too.
-// ====================================================================================
-
 // ====================================================================================
 // Profile::FindProfileEventByRaceEventId
 //
@@ -1087,40 +997,10 @@ void Profile::AddWinForGameMode(GsmIO::EGameModeType leGameModeType)
 // Profile::AddTakedown  @ 0x82354C00
 // Bump the total takedown count and the per-type tally.
 // ====================================================================================
-void Profile::AddTakedown(BrnGameState::ETakedownType leTakedownType)
-{
-    CGS_ASSERT_AT(leTakedownType > BrnGameState::E_TAKEDOWN_NONE,
-        "leTakedownType > BrnGameState::E_TAKEDOWN_NONE",
-            CGS_ARTIST_FILE_BRNPROFILE, 2285 /* ARTIST 0x82354C2C */);
-
-
-    ++miTotalTakedownCount;
-    ++maiTakedownTypeCounts[leTakedownType];
-}
-
-// ====================================================================================
 // Profile::AddStuntElement  @ 0x8236AB00
 // Record one completed stunt element. If the element was not already recorded and the
 // county is valid, bump the per-county tally first; then insert into the type's set
 // (Set<>::Insert is a no-op on a duplicate).
-// ====================================================================================
-void Profile::AddStuntElement(BrnGameState::StuntElementType leStuntElementType, CgsID lId,
-                              BrnWorld::ECounty leCounty)
-{
-    CGS_ASSERT_AT(leStuntElementType < BrnGameState::E_STUNT_ELEMENT_TYPE_COUNT,
-               "leStuntElementType < BrnGameState::E_STUNT_ELEMENT_TYPE_COUNT", CGS_ARTIST_FILE_BRNPROFILE, 2328);
-
-    // ARTIST 0x8236AB4C copies the key for Find, while Insert uses the argument slot.
-    const CgsID lStuntID = lId;
-    if (maStuntElements[leStuntElementType].Find(lStuntID) == CgsContainers::Set<CgsID, 512u>::KU_INVALID &&
-        leCounty < BrnWorld::E_COUNTY_VALID_COUNT)
-    {
-        ++maaiStuntCountsByCounty[leStuntElementType][leCounty];
-    }
-
-    maStuntElements[leStuntElementType].Insert(lId);
-}
-
 // ====================================================================================
 // Profile::IsStuntElementDone  @ 0x823619B0
 // True when the stunt element is already in its type's completed set.
@@ -1142,23 +1022,6 @@ s32 Profile::GetStuntElementCount(BrnGameState::StuntElementType leStuntElementT
 // ====================================================================================
 // Profile::GetStuntElementCountByCounty  @ 0x82354D10
 // The per-county tally for one stunt-element type (s16 slot, sign-extended on return).
-// ====================================================================================
-s32 Profile::GetStuntElementCountByCounty(BrnGameState::StuntElementType leStuntElementType,
-                                          BrnWorld::ECounty leCounty) const
-{
-    CGS_ASSERT_AT(leStuntElementType < BrnGameState::E_STUNT_ELEMENT_TYPE_COUNT,
-        "leStuntElementType < BrnGameState::E_STUNT_ELEMENT_TYPE_COUNT",
-            CGS_ARTIST_FILE_BRNPROFILE, 2487 /* ARTIST 0x82354D40 */);
-
-    CGS_ASSERT_AT(leCounty < BrnWorld::E_COUNTY_VALID_COUNT,
-        "leCounty < BrnWorld::E_COUNTY_VALID_COUNT",
-            CGS_ARTIST_FILE_BRNPROFILE, 2488 /* ARTIST 0x82354D64 */);
-
-
-    return maaiStuntCountsByCounty[leStuntElementType][leCounty];
-}
-
-
 // ====================================================================================
 // Profile::GetTotalCarsToShutDown  @ 0x823549D0
 // Count the rivals still in the E_STATE_UNLOCKED(1) state (the X360 walks all 64 rival
@@ -1208,87 +1071,18 @@ s32 Profile::GetMedalAchievedForEventWithID(s32 liEventID) const
 // Clear the stored deform/damage of the just-repaired owned car (the X360 inlines the
 // FindCar loop, asserts the record exists, then zeroes the deform amount @ +0x0C).
 // ====================================================================================
-void Profile::RepairUnlockedVehicle(CgsID lCarId)
-{
-    CarData* lpCarData = FindCar(lCarId);
-
-    CGS_ASSERT_AT(lpCarData, "lpCarData", CGS_ARTIST_FILE_BRNPROFILE, 3154);  // ARTIST 0x82361F1C..0x82361F28
-    lpCarData->mfUnlockDeformedAmount = 0.0f;
-}
-
-// ====================================================================================
 // Profile::RecordPropHit  @ 0x82361C48
 // Set the hit bit for one prop (bit index = 600 * zone + prop) in the 300000-bit prop
 // bit array. ARTIST checks both coordinates, then the computed BitArray index.
 // ====================================================================================
-void Profile::RecordPropHit(s32 liZoneIndex, s32 liPropIndex)
-{
-    CGS_ASSERT_STREAM_AT(liZoneIndex < 500, "Zone Index: " << liZoneIndex << " Prop index: " << liPropIndex << "\n",
-                         CGS_ARTIST_FILE_BRNPROFILE, 3137);
-    CGS_ASSERT_STREAM_AT(liPropIndex < 600, "Zone Index: " << liZoneIndex << " Prop index: " << liPropIndex << "\n",
-                         CGS_ARTIST_FILE_BRNPROFILE, 3138);
-
-    const u32 luBitIndex = static_cast<u32>(600 * liZoneIndex + liPropIndex);
-    HitPropsBitArray& lrHitProps = mabHitPropBitArray;
-    lrHitProps.SetBit(luBitIndex);
-}
-
-// ====================================================================================
 // Profile::GetSeenAllEventTypeWonMessage  @ 0x82361F58
 // Reads the persisted completion-message flag for an authored race-event mode.
-// ====================================================================================
-bool Profile::GetSeenAllEventTypeWonMessage(RaceEventData::EModeType leModeType) const
-{
-    CGS_ASSERT_AT(leModeType > RaceEventData::E_MODE_INVALID, "leModeType > RaceEventData::E_MODE_INVALID", CGS_ARTIST_FILE_BRNPROFILE, 3320);   // :3320
-    CGS_ASSERT_AT(leModeType < RaceEventData::E_MODE_COUNT, "leModeType < RaceEventData::E_MODE_COUNT", CGS_ARTIST_FILE_BRNPROFILE, 3321);     // :3321
-    const u32 luIndex = static_cast<u32>(leModeType);
-
-    return mSeenCompleteAllEventTypeArray.IsBitSet(luIndex);
-}
-
-// ====================================================================================
-// Profile::SetSeenAllEventTypeWonMessage  @ 0x823620A8
-// ====================================================================================
-void Profile::SetSeenAllEventTypeWonMessage(RaceEventData::EModeType leModeType)
-{
-    CGS_ASSERT_AT(leModeType > RaceEventData::E_MODE_INVALID, "leModeType > RaceEventData::E_MODE_INVALID", CGS_ARTIST_FILE_BRNPROFILE, 3336);   // :3336
-    CGS_ASSERT_AT(leModeType < RaceEventData::E_MODE_COUNT, "leModeType < RaceEventData::E_MODE_COUNT", CGS_ARTIST_FILE_BRNPROFILE, 3337);     // :3337
-    CgsContainers::BitArray<6u>& lrFlags = mSeenCompleteAllEventTypeArray;
-    const u32 luIndex = static_cast<u32>(leModeType);
-
-    lrFlags.SetBit(luIndex);
-}
-
 // ====================================================================================
 // Profile::GetSeenTrophyUnlockSequence  @ 0x82475A30
 // Reads the persisted unlock-sequence flag for the supplied trophy.
 // ====================================================================================
-bool Profile::GetSeenTrophyUnlockSequence(TrophyUnlockData::UnlockType leUnlockType) const
-{
-    CGS_ASSERT_AT(leUnlockType > TrophyUnlockData::E_UNLOCKTYPE_NONE, "leUnlockType > BrnProgression::TrophyUnlockData::E_UNLOCKTYPE_NONE", CGS_ARTIST_FILE_BRNPROFILE, 3287);  // :3287
-    CGS_ASSERT_AT(leUnlockType < TrophyUnlockData::E_UNLOCKTYPE_COUNT, "leUnlockType < BrnProgression::TrophyUnlockData::E_UNLOCKTYPE_COUNT", CGS_ARTIST_FILE_BRNPROFILE, 3288); // :3288
-    const u32 luIndex = static_cast<u32>(leUnlockType);
-
-    return mSeenTrophyAwardBitArray.IsBitSet(luIndex);
-}
-
-
-// ====================================================================================
 // Profile::SetTrainingAlreadySeen  @ 0x82361B20
 // Mark one training tip as seen in the 256-bit training bit array.
-// ====================================================================================
-void Profile::SetTrainingAlreadySeen(ETrainingType leTrainingType)
-{
-    CGS_ASSERT_AT(leTrainingType >= 0 && leTrainingType < E_TRAINING_TYPE_COUNT,
-               "leTrainingType >= 0 && leTrainingType < E_TRAINING_TYPE_COUNT", CGS_ARTIST_FILE_BRNPROFILE, 2761);  // :2761
-    CgsContainers::BitArray<256u>& lrFlags = maHasPlayerSeenTraining;
-    const u32 luIndex = static_cast<u32>(leTrainingType);
-
-    lrFlags.SetBit(luIndex);
-}
-
-
-
 // ====================================================================================
 // Profile::GetTargetEvent  @ 0x82371458
 // The target-event-score record for the given event id, or NULL (the X360 re-reads the
@@ -1447,8 +1241,6 @@ void Profile::RemoveEventScoreToUpload(CgsID lEventId)
 // (Car/Livery/Rival) classify a record as DLC via ProfileDLC1::IsDLCCarId (the packed 64-bit
 // id at record +0); events classify by an id threshold. De-optimised from the X360 (which
 // open-codes the per-record copies); each arm assigns the whole record (0x18 / 0x18 / 0x38 / 0x08).
-// ====================================================================================
-
 // ------------------------------------------------------------------------------------
 // SplitArray<CarData, BrnGuiSaveLoad::CarData>  @ 0x823696F0
 // ------------------------------------------------------------------------------------
@@ -1601,7 +1393,6 @@ void Profile::SetChosenLiveryIdForBaseCar(CgsID lBaseCarId)
 {
     SetChosenLiveryIdForBaseCar(lBaseCarId, lBaseCarId);
 }
-
 
 
 // ====================================================================================

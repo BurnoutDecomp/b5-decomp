@@ -1,5 +1,6 @@
 #pragma once
 
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include "types.hpp"
 #include "BrnCommonTypes.h"   // Vector3, Vector3Plus, VecFloat, Matrix44Affine
 #include "SharedClasses/Physics/Deformation/BrnIKBodyPartSpec.h"                              // IKBodyPartSpec, DeformationJointSpec (fwd)
@@ -242,3 +243,149 @@ namespace Deformation
 }
 
 #undef CGS_ARTIST_FILE_BRNIKBODYPART_H
+
+
+namespace BrnPhysics { namespace Deformation {
+    inline void IKBodyPart::Construct(const IKBodyPartSpec* lpSpec, IKDrivenPoint* lpDrivenPointArrayBase,
+                               TagPoint* lpTagPointArrayBase)
+    {
+        CGS_ASSERT_AT(lpSpec->GetStartIndexOfDrivenPoints() < 128,
+            "lpData->GetStartIndexOfDrivenPoints() < KI_MAX_NUM_DRIVEN_POINTS_PER_DEFORMABLE_OBJECT",
+                BRN_IKBODYPART_H_ASSERT_FILE, 216 /* ARTIST 0x825B3F20 */);
+
+        CGS_ASSERT_AT(lpSpec->GetStartIndexOfDrivenPoints() >= 0,
+            "lpData->GetStartIndexOfDrivenPoints() >= 0",
+                BRN_IKBODYPART_H_ASSERT_FILE, 217 /* ARTIST 0x825B3F48 */);
+
+        CGS_ASSERT_AT(lpSpec->GetNumberOfDrivenPoints() >= 0,
+            "lpData->GetNumberOfDrivenPoints() >= 0",
+                BRN_IKBODYPART_H_ASSERT_FILE, 218 /* ARTIST 0x825B3F70 */);
+
+        CGS_ASSERT_AT(lpSpec->GetStartIndexOfDrivenPoints() + lpSpec->GetNumberOfDrivenPoints() < 128,
+            "lpData->GetStartIndexOfDrivenPoints() + lpData->GetNumberOfDrivenPoints() < KI_MAX_NUM_DRIVEN_POINTS_PER_DEFORMABLE_OBJECT",
+                BRN_IKBODYPART_H_ASSERT_FILE, 219 /* ARTIST 0x825B3FA0 */);
+
+        CGS_ASSERT_AT(lpSpec->GetStartIndexOfTagPoints() < 128,
+            "lpData->GetStartIndexOfTagPoints() < KI_MAX_NUM_TAG_POINTS_PER_DEFORMABLE_OBJECT",
+                BRN_IKBODYPART_H_ASSERT_FILE, 220 /* ARTIST 0x825B3FC8 */);
+
+        CGS_ASSERT_AT(lpSpec->GetStartIndexOfTagPoints() >= 0,
+            "lpData->GetStartIndexOfTagPoints() >= 0",
+                BRN_IKBODYPART_H_ASSERT_FILE, 221 /* ARTIST 0x825B3FF0 */);
+
+        CGS_ASSERT_AT(lpSpec->GetNumberOfTagPoints() >= 0,
+            "lpData->GetNumberOfTagPoints() >= 0",
+                BRN_IKBODYPART_H_ASSERT_FILE, 222 /* ARTIST 0x825B4018 */);
+
+        CGS_ASSERT_AT(lpSpec->GetStartIndexOfTagPoints() + lpSpec->GetNumberOfTagPoints() < 128,
+            "lpData->GetStartIndexOfTagPoints() + lpData->GetNumberOfTagPoints() < KI_MAX_NUM_TAG_POINTS_PER_DEFORMABLE_OBJECT",
+                BRN_IKBODYPART_H_ASSERT_FILE, 223 /* ARTIST 0x825B4048 */);
+
+
+        // *v5 = 48*GetStartIndexOfDrivenPoints() + a3 (pointer stride sizeof(IKDrivenPoint)==48).
+        maDrivenPoints = lpDrivenPointArrayBase + lpSpec->GetStartIndexOfDrivenPoints();
+        // v5[1] = 32*GetStartIndexOfTagPoints() + a4 (pointer stride sizeof(TagPoint)==32).
+        maTagPoints = lpTagPointArrayBase + lpSpec->GetStartIndexOfTagPoints();
+        mpSpec = lpSpec;
+        miPartPoolIndex = -1;                          // *(v5+6) = -1
+        mu8ActiveJointIndex = KU8_NO_ACTIVE_JOINT;     // *(v5+14) = -1 (0xFF)
+    }
+
+    inline void IKBodyPart::Update()
+    {
+        const s32 liNumDrivenPoints = mpSpec->GetNumberOfDrivenPoints();   // v3 = *(spec+464)
+        s32 liIndex = 0;
+        if ( liNumDrivenPoints > 0 )
+        {
+            do
+            {
+                CGS_ASSERT_AT(liIndex < mpSpec->GetNumberOfDrivenPoints(),
+                    "liIndex < GetNumberOfDrivenPoints()",
+                        BRN_IKBODYPART_H_ASSERT_FILE, 236 /* ARTIST 0x825E773C */);
+
+                maDrivenPoints[liIndex].Update();          // IKDrivenPoint::Update(v4 + *v1)
+                ++liIndex;
+            }
+            while ( liIndex < liNumDrivenPoints );
+        }
+    }
+
+    inline void IKBodyPart::SetActiveJointIndex(s32 liActiveJointIndex)
+    {
+        CGS_ASSERT_AT(liActiveJointIndex < 256,
+            "liActiveJointIndex < 256", BRN_IKBODYPART_H_ASSERT_FILE, 553 /* ARTIST 0x825B40CC */);
+
+        CGS_ASSERT_AT(liActiveJointIndex >= 0,
+            "liActiveJointIndex >= 0", BRN_IKBODYPART_H_ASSERT_FILE, 554 /* ARTIST 0x825B40F0 */);
+
+        mu8ActiveJointIndex = static_cast<u8>(liActiveJointIndex);
+    }
+
+    inline const DeformationJointSpec* IKBodyPart::GetActiveJointSpec() const
+    {
+        CGS_ASSERT_AT(mu8ActiveJointIndex != KU8_NO_ACTIVE_JOINT,
+                      "mu8ActiveJointIndex != KU8_NO_ACTIVE_JOINT", BRN_IKBODYPART_H_ASSERT_FILE, 566);   // h:566
+        // *(mpSpec+448) + mu8ActiveJointIndex*sizeof(DeformationJointSpec) == &mpaJointSpecs[idx].
+        return mpSpec->GetJointSpec(static_cast<s32>(mu8ActiveJointIndex));
+    }
+
+    // ARTIST 0x825C14B0 (DWARF BrnIKBodyPart.cpp:376). A part may leave the car once one of its tag points is stretched past its
+    // detach threshold; the jointed tag point stretched least is handed back as the hinge. A part with no such joint, and the
+    // part types 1 to 3, also need this frame's biggest sensor impulse inside the detachment band.
+    inline bool IKBodyPart::CheckForDetachment(f32 lfTimeStep, s32& liOutJointsTagIndex) const
+    {
+        const TagPoint* lpTagPoint;
+        f32 lfLowestDeformation = 100000.0f;       // ARTIST 0x820080E8
+        f32 lfHighestDeformation = -100000.0f;     // ARTIST 0x820936E0
+        s32 liLowestDeformedTagIndex = -1;
+        f32 lfSquaredDeformation;
+        f32 lfModifiedDeformation;
+        VecFloat lvfBiggestSensorImpulse = rw::math::vpu::GetVecFloat_Zero();
+
+        for (s32 liPointIndex = 0; liPointIndex < GetNumberOfTagPoints(); ++liPointIndex)
+        {
+            lpTagPoint = GetTagPoint(liPointIndex);
+            lfSquaredDeformation = rw::math::vpu::MagnitudeSquared(lpTagPoint->GetOffsetFromInitialPosition());
+            lfModifiedDeformation = lfSquaredDeformation - lpTagPoint->GetDetachThresholdSquared();
+            lvfBiggestSensorImpulse = rw::math::vpu::Max(lvfBiggestSensorImpulse, lpTagPoint->GetDeformationSensorA()->GetBiggestImpulseThisFrame());
+            lvfBiggestSensorImpulse = rw::math::vpu::Max(lvfBiggestSensorImpulse, lpTagPoint->GetDeformationSensorB()->GetBiggestImpulseThisFrame());
+            lfHighestDeformation = rw::math::fpu::Max(lfHighestDeformation, lfModifiedDeformation);
+            if (lfModifiedDeformation < lfLowestDeformation && lpTagPoint->HasJoint())
+            {
+                lfLowestDeformation = lfModifiedDeformation;
+                liLowestDeformedTagIndex = liPointIndex;
+            }
+        }
+
+        if (lfHighestDeformation > 0.0f)
+        {
+            CGS_ASSERT_AT(liLowestDeformedTagIndex == -1 || GetTagPoint( liLowestDeformedTagIndex )->HasJoint(),
+                          "liLowestDeformedTagIndex == -1 || GetTagPoint( liLowestDeformedTagIndex )->HasJoint()", BRN_IKBODYPART_H_ASSERT_FILE, 409);
+            CGS_ASSERT_STREAM_AT(liLowestDeformedTagIndex == -1
+                                 || (GetTagPoint( liLowestDeformedTagIndex )->GetJointIndex() < GetNumberOfJoints()
+                                     && GetTagPoint( liLowestDeformedTagIndex )->GetJointIndex() >= 0),
+                                 liLowestDeformedTagIndex << "," << GetTagPoint( liLowestDeformedTagIndex )->GetJointIndex(),
+                                 BRN_IKBODYPART_H_ASSERT_FILE, 412);
+            liOutJointsTagIndex = liLowestDeformedTagIndex;
+
+            VecFloat lvfMaxImpulse;
+            if (IsToughenedPart())
+            {
+                lvfMaxImpulse = KVF_MAX_IMPULSE_FOR_DETACHMENT_TOUGH;
+            }
+            else
+            {
+                lvfMaxImpulse = KVF_MAX_IMPULSE_FOR_DETACHMENT;
+            }
+
+            if ((liLowestDeformedTagIndex == -1 || GetPartType() == 3 || GetPartType() == 1 || GetPartType() == 2)
+                && (lvfBiggestSensorImpulse < KVF_MIN_IMPULSE_FOR_DETACHMENT || lvfBiggestSensorImpulse > lvfMaxImpulse))
+            {
+                return false;
+            }
+            return true;
+        }
+        liOutJointsTagIndex = liLowestDeformedTagIndex;
+        return false;
+    }
+}}

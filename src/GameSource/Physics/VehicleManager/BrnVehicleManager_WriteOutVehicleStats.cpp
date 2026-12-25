@@ -112,34 +112,6 @@ namespace Vehicle
 //               and must not be the local player (`0x2A0AC` == +172204 ==
 //               mePlayerActiveRaceCarIndex).
 // -------------------------------------------------------------------------------------------------
-bool VehicleManager::IsRaceCarHidden(s32 liRaceCarIndex)
-{
-    // Header-inline on the original: ARTIST asserts on BrnVehicleManager.h:1941/1948/1949 (string
-    // 0x82090FC8). The bitset read's bound check is IsBitSet's own streamed assert; ARTIST has no
-    // early-out for a bad index (the PC-era "invalid index" assert and guard are gone).
-    CGS_ASSERT_AT(liRaceCarIndex >= 0 && liRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                  "liRaceCarIndex >= 0 && liRaceCarIndex < BrnWorld::KI_MAX_ACTIVE_RACE_CARS",
-                  KAC_BRNVEHICLEMANAGER_H, 1941);
-
-
-
-    const bool lbIsHidden = mHiddenRaceCars.IsBitSet(static_cast<u32>(liRaceCarIndex));
-
-
-
-    if (lbIsHidden)
-    {
-        CGS_ASSERT_AT(maeRaceCarTypes[liRaceCarIndex] == BrnWorld::E_RACE_CAR_TYPE_NETWORK,
-                      "maeRaceCarTypes[liRaceCarIndex] == BrnWorld::E_RACE_CAR_TYPE_NETWORK",
-                      KAC_BRNVEHICLEMANAGER_H, 1948);
-        CGS_ASSERT_AT(liRaceCarIndex != static_cast<s32>(mePlayerActiveRaceCarIndex),
-                      "leRaceCarIndex != mePlayerActiveRaceCarIndex", KAC_BRNVEHICLEMANAGER_H, 1949);
-    }
-
-    return lbIsHidden;
-}
-
-// -------------------------------------------------------------------------------------------------
 // @0x8263F460  VehicleManager::WriteOutVehicleStats   (DWARF BrnVehicleManager.cpp:7246)
 // -------------------------------------------------------------------------------------------------
 void VehicleManager::WriteOutVehicleStats(VehicleOutputInterface* lpOutputInterface)

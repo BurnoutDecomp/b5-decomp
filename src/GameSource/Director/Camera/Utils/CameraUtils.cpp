@@ -194,33 +194,6 @@ namespace
     }
 } // namespace
 
-// @ 0x821F22A0 -- CameraUtils.h:157/:160 range tripwires (both non-gating; the
-// stores land in the asm order: data/target first, then the ideal amount and the
-// zeroed live amount between the two guards).
-void TransitionSmoother::Set(f32 lfValue, f32 lfLerpAmount0to1,
-                             f32 lfLerpAmountLerpAmount0to1,
-                             f32 lfSimilarityToleranceScale)
-{
-    mfData   = lfValue;
-    mfTarget = lfValue;
-
-    CGS_ASSERT_AT(lfLerpAmount0to1 >= 0.0f && lfLerpAmount0to1 <= 1.0f,
-        "lfLerpAmount0to1 >= 0.0f && lfLerpAmount0to1 <= 1.0f",
-            CGS_ARTIST_CAMERAUTILS_FILE, 157 /* ARTIST 0x821F2304 */);   // :157
-
-
-    mfIdealLerpAmount = lfLerpAmount0to1;
-    mfLerpAmount      = 0.0f;
-
-    CGS_ASSERT_AT(lfLerpAmountLerpAmount0to1 >= 0.0f && lfLerpAmountLerpAmount0to1 <= 1.0f,
-        "lfLerpAmountLerpAmount0to1 >= 0.0f && lfLerpAmountLerpAmount0to1 <= 1.0f",
-            CGS_ARTIST_CAMERAUTILS_FILE, 160 /* ARTIST 0x821F2338 */);   // :160
-
-
-    mfLerpAmountLerpAmount     = lfLerpAmountLerpAmount0to1;
-    mfSimilarityToleranceScale = lfSimilarityToleranceScale;
-}
-
 // @ 0x821F2378 -- wrap a value into [lo, hi) after adding a step (unsigned modular cycle).
 // Guards lo < hi (CameraUtils.h:340). The __twllei on (hi-lo)==0 is the compiler-inserted
 // divide-by-zero trap for the modulo below, not a separate assert.
@@ -463,8 +436,6 @@ Vector3 EulerAnglesZXYFromMatrix44Affine(const Matrix44Affine& lIn, Vector3* lpL
 // BehaviourRotateAboutVehicle::Update calls GetSizeOnScreen and
 // GetFOVDegsToFitObjectToScreenSize twice each and CreateAdjustedLookAt once, per frame.
 // (Looker::Zoom is the console's other caller of the first two.)
-// ============================================================================
-
 // ----------------------------------------------------------------------------
 // GetSmallestDifferenceBetweenDegsAngles @0x821F8868   (71 asm lines)
 //

@@ -1,6 +1,7 @@
 #ifndef CGS_TRIANGLE4_H
 #define CGS_TRIANGLE4_H
 
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include "types.hpp"
 #include "BrnCommonTypes.h"   // Vector3 / Vector4 / VecFloat (rw::math::vpu aliases)
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // IsUsed's assert
@@ -121,5 +122,39 @@ namespace CgsGeometric
 }
 
 #undef CGS_ARTIST_FILE_CGSTRIANGLE4_H
+
+#ifndef CGS_ARTIST_CGSTRIANGLE4_H_FILE
+#define CGS_ARTIST_CGSTRIANGLE4_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Geometric/Primitives/CgsTriangle4.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace CgsGeometric {
+    inline void Triangle4::AOSTriangle::AssertIsValid() const
+    {
+        CGS_ASSERT_STREAM_AT(IsValid(),
+            " Edge Cos 0: " << mfEdgeCosine0 << " Edge Cos 1: " << mfEdgeCosine1 << " Edge Cos 2: " << mfEdgeCosine2
+            << " Normal: " << mNormal << " Vert 0: " << mVertex0 << " Vert 1: " << mVertex1
+            << " Vert 2: " << mVertex2 << "\n",
+            CGS_ARTIST_CGSTRIANGLE4_H_FILE, 229);   // CgsTriangle4.h:229
+    }
+
+    inline void Triangle4::AssertIsValid() const
+    {
+        for (s32 liIndex = 0; liIndex < 4; ++liIndex)
+        {
+            CGS_ASSERT_AT(liIndex < 4, "liIndex < 4", CGS_ARTIST_CGSTRIANGLE4_H_FILE, 131);   // CgsTriangle4.h:131
+
+            // The lane splat (lvsl / vspltw / vperm) compared against the zero register (vcmpeqfp128.):
+            // an all-zero lane mask means the lane carries no triangle, and the console skips it.
+            if (rw::math::vpu::Vector4(mValidMasks.mV).GetComponent(liIndex) == rw::math::vpu::GetVecFloat_Zero())
+            {
+                continue;
+            }
+
+            AOSTriangle lTriangle;
+            GetAOSTriangle(liIndex, &lTriangle);
+            lTriangle.AssertIsValid();
+        }
+    }
+}
 
 #endif // CGS_TRIANGLE4_H

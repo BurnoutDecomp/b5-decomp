@@ -515,48 +515,6 @@ void Vehicle::OnPhysical(BrnPhysics::Vehicle::eCrashTrafficType leCrashTrafficTy
     }
 }
 
-// DWARF BrnTrafficVehicle.h:1440, ARTIST 0x82757768: rebuild the transform from the two axles.
-void Vehicle::UpdateMatrix(const VehicleAxles* lpAxles,
-                           Matrix44Affine& lOutMatrix,
-                           const VehicleTypeRuntime* lpVehicleTypeRuntime,
-                           Vector3 lOldUp)
-{
-    Vector3 lAt;
-    Vector3 lUp;
-    Vector3 lRight;
-    Vector3 lPos;
-
-    CGS_ASSERT_AT(lpAxles != 0, "lpAxles", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 1447);
-    CGS_ASSERT_AT(rw::math::vpu::IsValid(lOldUp), "IsValid(lOldUp)", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 1448);
-
-    const Vector3& lFrontAxlePos = lpAxles->mFrontAxle.mPosAndWheelRadius.GetVector3();
-    const Vector3& lBackAxlePos = lpAxles->mBackAxle.mPosAndWheelRadius.GetVector3();
-    lAt = lFrontAxlePos - lBackAxlePos;
-    CGS_ASSERT_STREAM_AT(!rw::math::vpu::IsZero(lAt),
-                         "Bad AT vector in traffic. Vehicle type = " << muVehicleType << ", front axle = " << lFrontAxlePos
-                             << ", back axle = " << lBackAxlePos,
-                         CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 1454);
-
-    lAt = rw::math::vpu::Normalize(lAt);
-    const Vector3 lFrontAxleDiff = lAt * lpVehicleTypeRuntime->GetForwardAxleOffset();
-    lPos = lFrontAxlePos - lFrontAxleDiff;
-
-    lUp = rw::math::vpu::Normalize(lpAxles->mFrontAxle.GetUp() + lpAxles->mBackAxle.GetUp()
-                                   + lOldUp * KF_VEHICLE_UPDATE_MATRIX_OLD_UP_FACTOR);
-    CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lUp),
-                         "Invalid UP calculating traffic matrix: " << lUp << " (front axle UP = " << lpAxles->mFrontAxle.GetUp()
-                             << ", rear axle UP = " << lpAxles->mBackAxle.GetUp() << " )",
-                         CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 1461);
-
-    lRight = rw::math::vpu::Normalize(rw::math::vpu::Cross(lUp, lAt));
-    lUp = rw::math::vpu::Normalize(rw::math::vpu::Cross(lAt, lRight));
-    lOutMatrix.Set(lRight, lUp, lAt, lPos);
-    CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lOutMatrix), "Invalid traffic vehicle transform: " << lOutMatrix,
-                         CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 1470);
-
-    mLinearVelocity = lAt * GetSpeed();
-}
-
 // Vehicle::UpdateEffects (X360 @0x82756D48, DWARF BrnTrafficVehicle.h:302) -- one blink step
 // for the headlight-flash pattern, the indicators and the two bulb-warmth ramps.
 //
@@ -657,9 +615,6 @@ void Vehicle::UpdateEffects(f32 lfTimeDelta, s32 liBulbWarmthDelta, CgsNumeric::
 
 // GetPhysicalTime / GetManoeuvreTime / AddPhysicalTime / AddManoeuvreTime / ResetManoeuvreTime: header-inline
 // (BrnTrafficVehicle.h); ARTIST has no function for any of them.
-
-// ---- effect-state bit predicates (mxEffectState @+7) ----
-
 
 // ---- crash/physical classifiers. IsCrashing/IsRecoveringFromSlam/IsBeingChecked test
 // ---- single-lane vector setters: scalar input or ARTIST VecFloat input, as declared ----

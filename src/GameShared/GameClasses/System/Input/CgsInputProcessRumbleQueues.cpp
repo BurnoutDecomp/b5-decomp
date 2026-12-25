@@ -57,26 +57,5 @@ namespace CgsInput
 namespace InputIO
 {
 
-// @ 0x828E67E8 - read-lock accessor returning the play-rumble-effect event queue (this+256).
-// asm: lbz r11,0(this); extrwi r11,r11,1,27 (bit 4 = read-lock); bne skip;
-//      <Begin/Fire("Not locked for reading\n", CgsInputModuleIO.h, 927)/End>;
-//      addi r3,this,0x100 (== this+256). Mirrors GetTimerStatusInt @0x828E69E0 (this+868,
-//      line 969). Caller: CgsInput::InputModule::ProcessRumbleRequests.
-// (FX-RUMBLE3 2026-09-24: the "+868 stride" static_assert that stood here pinned a PADDING GAP the
-// header held in place of the ChangeVolume / Stop queues and the three flags; the buffer now carries
-// all of them by name, in the DWARF order, so the PC offsets are simply the PC widths -- see the
-// header banner. The member ORDER is what matches the console, not the byte offset.)
-const PreWorldInputBuffer::PlayRumbleEffectEventQueue*
-PreWorldInputBuffer::GetPlayRumbleEffectEventQueue() const
-{
-    CGS_STATIC_ASSERT((offsetof(PreWorldInputBuffer, mPlayJoltEffectEventQueue) < offsetof(PreWorldInputBuffer, mPlayRumbleEffectEventQueue)
-                  && offsetof(PreWorldInputBuffer, mPlayRumbleEffectEventQueue) < offsetof(PreWorldInputBuffer, mChangeVolumeRumbleEffectEventQueue)
-                  && offsetof(PreWorldInputBuffer, mChangeVolumeRumbleEffectEventQueue) < offsetof(PreWorldInputBuffer, mStopRumbleEffectEventQueue)
-                  && offsetof(PreWorldInputBuffer, mStopRumbleEffectEventQueue) < offsetof(PreWorldInputBuffer, mTimerStatusInterface)),
-                  "PreWorldInputBuffer keeps the console member order (+0x4 / +0x100 / +0x21C / +0x328 / +0x364)");
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_CGSINPUTMODULEIO_H_FILE, 927);
-    return &mPlayRumbleEffectEventQueue;
-}
-
 }
 }

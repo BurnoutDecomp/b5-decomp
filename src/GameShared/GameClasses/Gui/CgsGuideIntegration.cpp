@@ -86,22 +86,6 @@ namespace CgsGui
         }
     }
 
-    // X360 0x824F7720. Bind lrListener as the profile listener; asserts if one is already
-    // attached. When the profile is already live (miState==1) the new listener is immediately
-    // primed (sign-in state, current user name, current profile settings).
-    void SystemUserProfile::AttachListener(Listener& lListener)
-    {
-        CGS_ASSERT_STREAM_AT(mpListener == 0, "SystemUserProfile::AttachListener: listener already attached", CGS_ARTIST_CGSGUIDEINTEGRATION_H_FILE, 241);
-
-        mpListener = &lListener;            // stw r27,0x20(this)
-        if (miState == E_USERSIGNINSTATE_SIGNEDIN)
-        {
-            lListener.SigninStateChanged(E_USERSIGNINSTATE_SIGNEDIN); // vtable +8
-            mpListener->UserNameChanged(macUserName);                 // vtable +0
-            UpdateProfileSettings();
-        }
-    }
-
     // X360 0x824EAC10. Unbind lrListener. If it does not match the attached listener this is
     // asserted, but the field is cleared either way (both asm branches store 0 to mpListener).
     void SystemUserProfile::DetachListener(Listener& lListener)

@@ -24,11 +24,6 @@ namespace PoolIO
     // InputBuffer lifecycle + accessors (mirror of OutputBuffer; one embedded request queue at +4).
     void InputBuffer::Construct() { CgsModule::IOBuffer::Construct(); mPoolInputQueue.Construct(); }
     void InputBuffer::Destruct()  { CgsModule::IOBuffer::Destruct(); mPoolInputQueue.Destruct(); }
-    const InputBuffer::PoolInputQueue* InputBuffer::GetPoolInputQueue() const
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 233);
-        return &mPoolInputQueue;
-    }
     void OutputBuffer::_AssertLayout()
     {
         CGS_STATIC_ASSERT((offsetof(OutputBuffer, mPoolOutputQueue)          == 0x0004), "mPoolOutputQueue @0x0004");
@@ -51,39 +46,6 @@ namespace PoolIO
         mPoolOutputQueue.Destruct();
     }
 
-    // X360 0x828E1AA8: read-lock; return this + 4.
-    const OutputBuffer::PoolOutputQueue* OutputBuffer::GetPoolOutputQueue() const
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(),
-            "Not locked for reading\n",
-            CGS_ARTIST_FILE, 262);
-        return &mPoolOutputQueue;
-    }
-
-    // X360 0x828E1B50: read-lock; return this + 8212.
-    const OutputBuffer::PoolResourceRequestQueueStorage* OutputBuffer::GetPoolResourceRequestQueue() const
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 263);
-        return &mPoolResourceRequestQueue;
-    }
-
-    // X360 0x828E1BF8: write-lock; return this + 4.
-    OutputBuffer::PoolOutputQueue* OutputBuffer::GetPoolOutputQueue()
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(),
-            "Not locked for writing\n",
-            CGS_ARTIST_FILE, 264);
-        return &mPoolOutputQueue;
-    }
-
-    // X360 0x828E1CA0: write-lock; return this + 8212.
-    OutputBuffer::PoolResourceRequestQueueStorage* OutputBuffer::GetPoolResourceRequestQueue()
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(),
-            "Not locked for writing\n",
-            CGS_ARTIST_FILE, 265);
-        return &mPoolResourceRequestQueue;
-    }
 }
 }
 

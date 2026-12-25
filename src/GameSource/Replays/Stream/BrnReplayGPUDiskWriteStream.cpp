@@ -63,28 +63,6 @@ namespace BrnReplays
     }
 
     // =====================================================================================
-    // AllocateGlobalBlock -- pop a free global-block index off the free-list.
-    // =====================================================================================
-    s32 GPUDiskWriteStream::AllocateGlobalBlock()
-    {
-        CGS_ASSERT_AT(miGlobalBlocksFree > 0, "miGlobalBlocksFree > 0", CGS_ARTIST_BRNREPLAYGPUDISKWRITESTREAM_FILE, 252);
-        --miGlobalBlocksFree;
-        ++miGlobalBlocksUsed;
-        return maGlobalBlockFreeList[miGlobalBlocksFree];
-    }
-
-    // =====================================================================================
-    // FreeGlobalBlock -- push a global-block index back onto the free-list.
-    // =====================================================================================
-    void GPUDiskWriteStream::FreeGlobalBlock(s32 liGlobalBlock)
-    {
-        CGS_ASSERT_AT(miGlobalBlocksUsed > 0, "miGlobalBlocksUsed > 0", CGS_ARTIST_BRNREPLAYGPUDISKWRITESTREAM_FILE, 270);
-        maGlobalBlockFreeList[miGlobalBlocksFree] = liGlobalBlock;
-        ++miGlobalBlocksFree;
-        --miGlobalBlocksUsed;
-    }
-
-    // =====================================================================================
     // AddBlock -- queue liDataSize bytes (a multiple of 64 KiB) of frunk data from
     // lpData at on-disk offset liFilePosition into the primary ring. Returns false if the pool is
     // full. Called by BrnReplays::WriteStream::AddFrunk. The parameter and the two block-count locals

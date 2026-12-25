@@ -45,15 +45,6 @@ namespace PropEntityIO
     // miLength, so there is no separate Clear pass here and none is invented.
     // (The body is header-inline now: BrnPropToTrafficInterface.h.)
 
-    // X360 0x822CD378 (:117) -- queue a knock-down request for the given traffic-light instance.
-    void PropToTrafficInterface::RequestTrafficLightKnockDown(u32 luInstanceID)
-    {
-        CGS_ASSERT_AT(luInstanceID != 0, "luInstanceID != 0", CGS_ARTIST_FILE, 149);
-
-        TrafficLightKnockDownEvent lEvent = { luInstanceID };
-        mTrafficLightKnockDownQueue.AddEvent(lEvent);
-    }
-
 }
 }
 

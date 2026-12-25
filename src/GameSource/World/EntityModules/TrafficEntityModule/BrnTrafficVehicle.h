@@ -1,5 +1,6 @@
 #pragma once
 #define CGS_ARTIST_BRNTRAFFICVEHICLE_FILE "..\\..\\..\\GameSource\\World/EntityModules/TrafficEntityModule/BrnTrafficVehicle.h"
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include "BrnCommonTypes.h"
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficTweakConstants.h"   // ARTIST: its constants run before this header's in every unity
 #include "GameShared/GameClasses/Containers/CgsFastBitArray.h"
@@ -1326,3 +1327,51 @@ inline Vector3 Vehicle::CalcFrontAxlePos(Matrix44Affine::InParam lTransform,
 }
 
 #undef CGS_BRNTRAFFICVEHICLE_H_BODY
+
+#ifndef CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE
+#define CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE "..\\..\\..\\GameSource\\World/EntityModules/TrafficEntityModule/BrnTrafficVehicle.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace BrnTraffic {
+// DWARF BrnTrafficVehicle.h:1440, ARTIST 0x82757768: rebuild the transform from the two axles.
+inline void Vehicle::UpdateMatrix(const VehicleAxles* lpAxles,
+                           Matrix44Affine& lOutMatrix,
+                           const VehicleTypeRuntime* lpVehicleTypeRuntime,
+                           Vector3 lOldUp)
+{
+    Vector3 lAt;
+    Vector3 lUp;
+    Vector3 lRight;
+    Vector3 lPos;
+
+    CGS_ASSERT_AT(lpAxles != 0, "lpAxles", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 1447);
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(lOldUp), "IsValid(lOldUp)", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 1448);
+
+    const Vector3& lFrontAxlePos = lpAxles->mFrontAxle.mPosAndWheelRadius.GetVector3();
+    const Vector3& lBackAxlePos = lpAxles->mBackAxle.mPosAndWheelRadius.GetVector3();
+    lAt = lFrontAxlePos - lBackAxlePos;
+    CGS_ASSERT_STREAM_AT(!rw::math::vpu::IsZero(lAt),
+                         "Bad AT vector in traffic. Vehicle type = " << muVehicleType << ", front axle = " << lFrontAxlePos
+                             << ", back axle = " << lBackAxlePos,
+                         CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 1454);
+
+    lAt = rw::math::vpu::Normalize(lAt);
+    const Vector3 lFrontAxleDiff = lAt * lpVehicleTypeRuntime->GetForwardAxleOffset();
+    lPos = lFrontAxlePos - lFrontAxleDiff;
+
+    lUp = rw::math::vpu::Normalize(lpAxles->mFrontAxle.GetUp() + lpAxles->mBackAxle.GetUp()
+                                   + lOldUp * KF_VEHICLE_UPDATE_MATRIX_OLD_UP_FACTOR);
+    CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lUp),
+                         "Invalid UP calculating traffic matrix: " << lUp << " (front axle UP = " << lpAxles->mFrontAxle.GetUp()
+                             << ", rear axle UP = " << lpAxles->mBackAxle.GetUp() << " )",
+                         CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 1461);
+
+    lRight = rw::math::vpu::Normalize(rw::math::vpu::Cross(lUp, lAt));
+    lUp = rw::math::vpu::Normalize(rw::math::vpu::Cross(lAt, lRight));
+    lOutMatrix.Set(lRight, lUp, lAt, lPos);
+    CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lOutMatrix), "Invalid traffic vehicle transform: " << lOutMatrix,
+                         CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 1470);
+
+    mLinearVelocity = lAt * GetSpeed();
+}
+}

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include "types.hpp"
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT (queue-full tripwire)
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"   // Push's queue-full print
@@ -144,4 +145,26 @@ private:
     s32 maiEntryPriorities[KU_MAX_ENTRIES];   // h:136
     T   maEntries[KU_MAX_ENTRIES];            // h:137
 };
+}
+
+#ifndef CGS_ARTIST_CGSPRIORITYQUEUE_H_FILE
+#define CGS_ARTIST_CGSPRIORITYQUEUE_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Containers/CgsPriorityQueue.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace CgsContainers {
+// X360 0x828D6490. Read the stored entry-index at slot liIndex (parallel index array). Bounds
+// check is against the live-entry count (muNumEntries), not capacity. CgsPriorityQueue.h:220.
+inline u32 BasePriorityQueue::GetEntryIndex(s32 liIndex) const
+{
+    CGS_ASSERT_STREAM_AT(liIndex < static_cast<s32>(muNumEntries), "Index out of range\n", CGS_ARTIST_CGSPRIORITYQUEUE_H_FILE, 220);
+    return mpuEntryIndices[liIndex];
+}
+
+// X360 0x828D6540. Read the stored priority at slot liIndex (parallel priority array). Same
+// live-count bounds check as GetEntryIndex. CgsPriorityQueue.h:236.
+inline s32 BasePriorityQueue::GetEntryPriority(s32 liIndex) const
+{
+    CGS_ASSERT_STREAM_AT(liIndex < static_cast<s32>(muNumEntries), "Index out of range\n", CGS_ARTIST_CGSPRIORITYQUEUE_H_FILE, 236);
+    return mpiEntryPriorities[liIndex];
+}
 }

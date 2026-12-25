@@ -22,6 +22,7 @@
 // miLength=0.
 #pragma once
 
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"
 #include "types.hpp"          // u32, s32
 #include "BrnCommonTypes.h"   // Matrix44Affine (rw::math::vpu::Matrix44Affine)
@@ -1157,3 +1158,491 @@ namespace PropEntityIO
 }
 
 #undef CGS_ARTIST_FILE_BRNPROPENTITYMODULEIO_H
+
+#ifndef CGS_ARTIST_BRNPROPENTITYMODULEIO_H_FILE
+#define CGS_ARTIST_BRNPROPENTITYMODULEIO_H_FILE "..\\..\\..\\GameSource\\World/EntityModules/PropEntityModule/BrnPropEntityModuleIO.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace BrnWorld { namespace PropEntityIO {
+    // X360 0x822B8EA8 (R, :295) -- read-lock; return the dispatch frame (console word @this+4).
+    inline CgsGraphics::DispatchFrame* InputBuffer_Dispatch::GetDispatchFrame() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNPROPENTITYMODULEIO_H_FILE, 295);
+        return mpDispatchFrame;
+    }
+
+    // X360 0x827A1180 (W, :296) -- write-lock; set the dispatch frame (console word @this+4).
+    inline void InputBuffer_Dispatch::SetDispatchFrame(CgsGraphics::DispatchFrame* lpDispatchFrame)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNPROPENTITYMODULEIO_H_FILE, 296);
+        mpDispatchFrame = lpDispatchFrame;
+    }
+
+    // X360 0x822B8F50 (R, :301) -- read-lock; return the shadow map (console word @this+8).
+    inline ShadowMap* InputBuffer_Dispatch::GetShadowMap() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNPROPENTITYMODULEIO_H_FILE, 301);
+        return mpShadowMap;
+    }
+
+    // X360 0x827A1228 (W, :302) -- write-lock; set the shadow map (console word @this+8).
+    inline void InputBuffer_Dispatch::SetShadowMap(ShadowMap* lpShadowMap)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNPROPENTITYMODULEIO_H_FILE, 302);
+        mpShadowMap = lpShadowMap;
+    }
+
+    // X360 0x827BB1E0 (W, :296) -- write-lock; return the scene-query-results queue (this+0xC).
+    // Called by BrnWorld::PropEntityModule::GenerateDispatchLists /
+    // GenerateShadowMapDispatchLists (WorldModule::GenerateDispatchLists path).
+    inline InputBuffer_Dispatch::SceneResultQueueStorage* InputBuffer_Dispatch::GetSceneResultQueue()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNPROPENTITYMODULEIO_H_FILE, 299);
+        return &mSceneResultQueue;
+    }
+
+    // X360 0x822B8FF8 (R, :304) -- read-lock; return the corona-submission interface handle
+    // (this+0x801C).
+    inline BrnCoronaManager::BrnSubmissionInterface* InputBuffer_Dispatch::GetCoronaSubmissionInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNPROPENTITYMODULEIO_H_FILE, 304);
+        return mpCoronaSubmissionInterface;
+    }
+
+    // X360 0x827A12D0 (W, :305) -- write-lock; set the corona-submission interface handle
+    // (this+0x801C).
+    inline void InputBuffer_Dispatch::SetCoronaSubmissionInterface(
+            BrnCoronaManager::BrnSubmissionInterface* lpCoronaSubmissionInterface)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNPROPENTITYMODULEIO_H_FILE, 305);
+        mpCoronaSubmissionInterface = lpCoronaSubmissionInterface;
+    }
+}}
+
+
+namespace BrnWorld { namespace PropEntityIO {
+    // X360 0x822B93F0 (R, :569) -- read-lock; return the embedded contact-spy interface (this+4).
+    // Called by BrnWorld::PropEntityModule::ProcessContacts. (class:BrnWorld::PropEntityIO TU; no \n.)
+    inline const InputBuffer_PostPhysics::ContactSpyInterface* InputBuffer_PostPhysics::GetContactSpyInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNPROPENTITYMODULEIO_H_FILE, 576);
+        return &mContactSpyInterface;
+    }
+
+    // X360 0x827A1628 (:572) -- write-lock; return the mutable contact-spy interface handle
+    // (this+0x04). This is the NON-const overload: it tests the WRITE-lock bit
+    // (`extrwi r11,r11,1,28` == bit 3 == IsBufferLockedForWriting()) -- reproduced as attested.
+    // The rodata assert string carries a trailing newline (VERBATIM).
+    inline InputBuffer_PostPhysics::ContactSpyInterface* InputBuffer_PostPhysics::GetContactSpyInterface()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNPROPENTITYMODULEIO_H_FILE, 579);
+        return &mContactSpyInterface;
+    }
+
+    // X360 0x827AA2D8 (:573) -- write-lock; append the source update-prop queue onto the embedded
+    // mUpdatedPropQueue (this+0x10). Append is the BaseEventQueue<UpdatePropEvent> generic.
+    // The rodata assert string carries a trailing newline (VERBATIM).
+    inline void InputBuffer_PostPhysics::AppendUpdatedPropQueue(const UpdatePropEventQueue* lpQueue)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNPROPENTITYMODULEIO_H_FILE, 580);
+        mUpdatedPropQueue.Append(*lpQueue);
+    }
+
+    // X360 0x822B9498 (R, :577) -- read-lock; return the update-prop event queue (this+0x10).
+    // Const overload of the mUpdatedPropQueue accessor (mContactSpyInterface@+4,
+    // mUpdatedPropQueue@+0x10). Called by BrnWorld::PropEntityModule::PostPhysicsUpdate.
+    // Rodata carries a trailing newline (VERBATIM, per LegacySrc reference source).
+    inline const InputBuffer_PostPhysics::UpdatePropEventQueue* InputBuffer_PostPhysics::GetUpdatedPropQueue() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNPROPENTITYMODULEIO_H_FILE, 577);
+        return &mUpdatedPropQueue;
+    }
+}}
+
+
+namespace BrnWorld { namespace PropEntityIO {
+    // X360 0x827AA170 (:541) -- write-lock; append the source potential-contact queue onto the
+    // embedded mPotentialContactQueue (this+0x10).
+    inline void InputBuffer_PrePhysics::AppendPotentialContactQueue(const OutPotentialContactQueue* lpQueue)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNPROPENTITYMODULEIO_H_FILE, 548);
+        mPotentialContactQueue.Append(*lpQueue);
+    }
+
+    inline const InputBuffer_PrePhysics::OutPotentialContactQueue* InputBuffer_PrePhysics::GetPotentialContactQueue() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNPROPENTITYMODULEIO_H_FILE, 547);
+        return &mPotentialContactQueue;
+    }
+
+    inline void InputBuffer_PrePhysics::AppendResetOnTrackResultQueue(const ResetOnTrackResultQueue* lpQueue)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNPROPENTITYMODULEIO_H_FILE, 551);
+        mResetOnTrackResultQueue.Append(*lpQueue);
+    }
+
+    // X360 0x822B9348 (R, :550) -- read-lock; return the reset-on-track result queue (this+163872).
+    // mResetOnTrackResultQueue sits after mPotentialContactQueue (EventQueue<PotentialContact,2048>:
+    // +0x10 base + 16 header + 2048*80 = +163872). Called by BrnWorld::PropEntityModule::PrePhysicsUpdate.
+    // Rodata carries a trailing newline (VERBATIM, per LegacySrc reference source).
+    inline const InputBuffer_PrePhysics::ResetOnTrackResultQueue* InputBuffer_PrePhysics::GetResetOnTrackResultQueue() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNPROPENTITYMODULEIO_H_FILE, 550);
+        return &mResetOnTrackResultQueue;
+    }
+}}
+
+
+namespace BrnWorld { namespace PropEntityIO {
+// X360 0x827A1578 (W) -- latch the frame's replay status into the prop pre-scene input
+// buffer. Sole caller: WorldModule::BridgeInputToEntityModules @0x827ADF88, whose asm
+// reads `BrnWorldIO::UpdateInputBuffer::GetReplayStatusInter(worldInput)` a SECOND time
+// (bl @0x827AE04C) and feeds it straight here (bl @0x827AE058) -- the line right after the
+// identical hand-off into RaceCarEntityModuleIO::InputBuffer_PreScene::SetReplayStatusInterface.
+//
+// [EVIDENCE NOTE / PARK] 0x827A1578 is a HOLE in the .ida-exports dump: the bridge's xref
+// table gives its address and its fully-qualified name, but no per-function json was
+// emitted for it, and the PS3 DecFIGS DWARF for this buffer has neither this method nor a
+// replay-status member (an X360-only merge-window addition). So the body below is NOT
+// transcribed from its own disassembly. What IS pinned:
+//   * the signature (from the X360 xref name + the call site's argument, a
+//     const BrnReplays::ReplayIO::StatusInterface* straight off the world input buffer);
+//   * the lock kind (every Set* on every IO buffer in the image asserts the WRITE lock);
+//   * the effect (a snapshot copy of the source interface into the member) -- taken from
+//     the two bodied siblings that take the very same pointer:
+//       BrnWorld::RaceCarEntityModuleIO::InputBuffer_PreScene::SetReplayStatusInterface
+//         @0x8279D258  -> StatusInterface::operator= into a BY-VALUE member
+//       BrnWorldIO::UpdateInputBuffer::SetReplayStatusInterface @0x823B4DF0 -> same.
+// The member's console byte offset inside this buffer is unrecovered and is NOT claimed
+// (see the member's [FLAG] note in the header); the copy is by name.
+inline void
+InputBuffer_PreScene::SetReplayStatusInterface(const BrnReplays::ReplayIO::StatusInterface* lpReplayStatusInterface)
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNPROPENTITYMODULEIO_H_FILE, 462);
+    mReplayStatusInterface = *lpReplayStatusInterface;
+}
+
+// X360 0x822B90A8 (`sub_822B90A8`, unnamed in IDA): read-lock handle, returns this + 0x4C.
+// Its baked tripwire is "Not locked for reading\n" at BrnPropEntityModuleIO.h:452, which
+// is DecFIGS :449 GetPropGraphicsLoadedQueue() const (the X360 file is 3 lines longer).
+// Sole caller: PropEntityModule::PreSceneUpdate's graphics-LOADED queue drain.
+inline const InputBuffer_PreScene::PropGraphicsLoadedQueue*
+InputBuffer_PreScene::GetPropGraphicsLoadedQueue() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNPROPENTITYMODULEIO_H_FILE, 452);
+    return &mPropGraphicsLoadedQueue;
+}
+
+// :450 -- the non-const twin (no separate X360 symbol; the producer bridge inlines it).
+inline InputBuffer_PreScene::PropGraphicsLoadedQueue*
+InputBuffer_PreScene::GetPropGraphicsLoadedQueue()
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNPROPENTITYMODULEIO_H_FILE, 453);
+    return &mPropGraphicsLoadedQueue;
+}
+
+// X360 0x822B9150 (`sub_822B9150`): read-lock handle, returns this + 0x8C; baked
+// tripwire line 455 == DecFIGS :452 GetPropGraphicsUnloadedQueue() const.
+inline const InputBuffer_PreScene::PropGraphicsUnloadedQueue*
+InputBuffer_PreScene::GetPropGraphicsUnloadedQueue() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNPROPENTITYMODULEIO_H_FILE, 455);
+    return &mPropGraphicsUnloadedQueue;
+}
+
+// :453 -- the non-const twin.
+inline InputBuffer_PreScene::PropGraphicsUnloadedQueue*
+InputBuffer_PreScene::GetPropGraphicsUnloadedQueue()
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNPROPENTITYMODULEIO_H_FILE, 456);
+    return &mPropGraphicsUnloadedQueue;
+}
+
+// X360 0x822B91F8 (`sub_822B91F8`): read-lock handle, returns this + 4; baked tripwire
+// line 458 == DecFIGS :455 GetPropInstancesNeededForZoneQueue() const. This is the queue
+// PropEntityModule::UpdateInstanceStreaming walks to decide which zones to stream.
+inline const InputBuffer_PreScene::PropInstancesNeededForZoneQueue*
+InputBuffer_PreScene::GetPropInstancesNeededForZoneQueue() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNPROPENTITYMODULEIO_H_FILE, 458);
+    return &mPropInstancesNeededForZoneQueue;
+}
+
+// :456 -- the non-const twin.
+inline InputBuffer_PreScene::PropInstancesNeededForZoneQueue*
+InputBuffer_PreScene::GetPropInstancesNeededForZoneQueue()
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNPROPENTITYMODULEIO_H_FILE, 459);
+    return &mPropInstancesNeededForZoneQueue;
+}
+}}
+
+
+namespace BrnWorld { namespace PropEntityIO {
+    // X360 0x822B9B28 (W, line 741) -- write-lock; return the scene input interface
+    // (console this+0x860). Rodata carries a trailing newline (VERBATIM).
+    inline OutputBuffer_PostPhysics::SceneInputInterface* OutputBuffer_PostPhysics::GetSceneInputInterface()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNPROPENTITYMODULEIO_H_FILE, 741);
+        return &mSceneInputInterface;
+    }
+
+    // X360 0x822B9BD0 (W, line 742) -- write-lock; return the prop-manager input interface
+    // (console this+0xC86B0). Its sole decompiled caller is
+    // BrnWorld::PropEntityModule::ProcessContacts @0x822FA944, which immediately clears that
+    // interface -- the independent confirmation that this getter is the PROP one.
+    inline OutputBuffer_PostPhysics::PropInputInterface* OutputBuffer_PostPhysics::GetPropInputInterface()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(),
+            "Not locked for writing\n",
+            CGS_ARTIST_BRNPROPENTITYMODULEIO_H_FILE, 742);
+        return &mPropInputInterface;
+    }
+
+    // X360 0x822B9C78 (W, line 743) -- write-lock; return the hit-overhead-sign event queue
+    // (console this+0x7B0).
+    inline OutputBuffer_PostPhysics::HitOverheadSignQueue* OutputBuffer_PostPhysics::GetHitOverheadSignQueue()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNPROPENTITYMODULEIO_H_FILE, 743);
+        return &mHitOverheadSignQueue;
+    }
+
+    // X360 0x822B9D20 (W, line 744) -- write-lock; return the broken-prop event queue
+    // (console this+0x820).
+    inline OutputBuffer_PostPhysics::BrokenPropQueue* OutputBuffer_PostPhysics::GetBrokenPropQueue()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNPROPENTITYMODULEIO_H_FILE, 744);
+        return &mBrokenPropQueue;
+    }
+
+    // X360 0x822B9DC8 (W, line 745) -- write-lock; return the prop-VFX-locator event queue
+    // (console this+0xCB2C0).
+    inline OutputBuffer_PostPhysics::PropVFXLocatorQueue* OutputBuffer_PostPhysics::GetPropVFXLocatorQueue()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNPROPENTITYMODULEIO_H_FILE, 745);
+        return &mPropVFXLocatorQueue;
+    }
+
+    // X360 0x822B9E70 (W, line 746) -- write-lock; return the record-hit-prop event queue
+    // (console this+0x160).
+    inline OutputBuffer_PostPhysics::RecordHitPropQueue* OutputBuffer_PostPhysics::GetRecordHitPropQueue()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNPROPENTITYMODULEIO_H_FILE, 746);
+        return &mRecordHitPropQueue;
+    }
+
+    // X360 0x822B9F18 (W, line 747) -- write-lock; return the prop-became-physical event queue
+    // (console this+0x10).
+    inline OutputBuffer_PostPhysics::PropBecamePhysicalEventQueue* OutputBuffer_PostPhysics::GetPropBecamePhysicalEventQueue()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNPROPENTITYMODULEIO_H_FILE, 747);
+        return &mPropBecamePhysicalEventQueue;
+    }
+
+    // X360 0x822B9FC0 (W, line 748) -- write-lock; return the X360-only replay request
+    // interface (console this+0xCB5F0). PostPhysicsUpdate @0x823032A0 calls exactly this
+    // getter and hands the result to ReplayIO::RequestInterface::RegisterSerialiser.
+    inline OutputBuffer_PostPhysics::ReplayRequestInterface* OutputBuffer_PostPhysics::GetReplayRequestInterface()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(),
+            "Not locked for writing\n",
+            CGS_ARTIST_BRNPROPENTITYMODULEIO_H_FILE, 748);
+        return &mReplayRequestInterface;
+    }
+
+    // X360 0x827A1CB8 (R, line 732) -- read-lock; the scene input interface (console +0x860).
+    inline const OutputBuffer_PostPhysics::SceneInputInterface* OutputBuffer_PostPhysics::GetSceneInputInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNPROPENTITYMODULEIO_H_FILE, 732);
+        return &mSceneInputInterface;
+    }
+
+    // X360 0x827A1D60 (R, line 734) -- read-lock; the hit-overhead-sign queue (console +0x7B0).
+    inline const OutputBuffer_PostPhysics::HitOverheadSignQueue* OutputBuffer_PostPhysics::GetHitOverheadSignQueue() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNPROPENTITYMODULEIO_H_FILE, 734);
+        return &mHitOverheadSignQueue;
+    }
+
+    // X360 0x827A1E08 (R, line 736) -- read-lock; the prop-VFX-locator queue (console +0xCB2C0).
+    inline const OutputBuffer_PostPhysics::PropVFXLocatorQueue* OutputBuffer_PostPhysics::GetPropVFXLocatorQueue() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNPROPENTITYMODULEIO_H_FILE, 736);
+        return &mPropVFXLocatorQueue;
+    }
+
+    // X360 0x827A1EB0 (R, line 737) -- read-lock; the record-hit-prop queue (console +0x160).
+    // ⭐ THE gateui SEAM. PropEntityModule::ProcessContacts fills this queue through the WRITE
+    // getter above (PropEntityModule_wQ2_03.cpp :: ProcessContacts); the world->output bridge
+    // drains it through THIS one and re-posts every element into the world update-output's
+    // GameEventQueue as game event 111 (E_EVENT_RECORD_PROP_HIT), which is the only path by
+    // which a smashed prop reaches GameStateModule::ProcessGameEvents -> StuntManager::OnPropHit.
+    inline const OutputBuffer_PostPhysics::RecordHitPropQueue* OutputBuffer_PostPhysics::GetRecordHitPropQueue() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNPROPENTITYMODULEIO_H_FILE, 737);
+        return &mRecordHitPropQueue;
+    }
+
+    // X360 0x827A1F58 (R, line 738) -- read-lock; the prop-became-physical queue (console +0x10).
+    inline const OutputBuffer_PostPhysics::PropBecamePhysicalEventQueue* OutputBuffer_PostPhysics::GetPropBecamePhysicalEventQueue() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNPROPENTITYMODULEIO_H_FILE, 738);
+        return &mPropBecamePhysicalEventQueue;
+    }
+
+    // X360 0x827A2000 (R, line 739) -- read-lock; the const twin of the getter above, same member.
+    inline const OutputBuffer_PostPhysics::ReplayRequestInterface* OutputBuffer_PostPhysics::GetReplayRequestInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNPROPENTITYMODULEIO_H_FILE, 739);
+        return &mReplayRequestInterface;
+    }
+}}
+
+
+namespace BrnWorld { namespace PropEntityIO {
+    // X360 0x827A1B68 (own TU): read-lock; return this + 4.
+    inline const OutputBuffer_PrePhysics::PropInputInterfaceStorage* OutputBuffer_PrePhysics::GetPropInputInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNPROPENTITYMODULEIO_H_FILE, 701);
+        return &mPropInputInterface;
+    }
+
+    // X360 0x822B99D8 (own TU): write-lock; return this + 4.
+    inline OutputBuffer_PrePhysics::PropInputInterfaceStorage* OutputBuffer_PrePhysics::GetPropInputInterface()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNPROPENTITYMODULEIO_H_FILE, 703);
+        return &mPropInputInterface;
+    }
+
+    // X360 0x827A1C10 (R, :698) -- read-lock; return the prop-to-traffic interface (this+11296).
+    // Called by WorldModule::BridgePropModuleToTrafficModule_PrePhysics.
+    inline const OutputBuffer_PrePhysics::PropToTrafficInterfaceStorage* OutputBuffer_PrePhysics::GetPropToTrafficInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNPROPENTITYMODULEIO_H_FILE, 705);
+        return &mPropToTrafficInterface;
+    }
+
+    // X360 0x822B9A80 (W, :699) -- write-lock; return the prop-to-traffic interface (this+11296).
+    // Called by BrnWorld::PropZoneManager::SendTrafficLightRestoreEvents,
+    //           BrnWorld::PropEntityModule::ChangePropState.
+    inline OutputBuffer_PrePhysics::PropToTrafficInterfaceStorage* OutputBuffer_PrePhysics::GetPropToTrafficInterface()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNPROPENTITYMODULEIO_H_FILE, 706);
+        return &mPropToTrafficInterface;
+    }
+}}
+
+
+namespace BrnWorld { namespace PropEntityIO {
+    // X360 0x827A1A18 (R, :640) -- read-lock; return the resource-request interface (this+4).
+    // Called by WorldModule::BridgePropToOutput_PreScene.
+    inline const OutputBuffer_PreScene::ResourceRequestInterfaceStorage* OutputBuffer_PreScene::GetResourceRequestInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNPROPENTITYMODULEIO_H_FILE, 647);
+        return &mResourceRequestInterface;
+    }
+
+    // X360 0x827A1AC0 (R, :643) -- read-lock; return the visible-overhead-sign array (this+831104).
+    // Called by WorldModule::BridgePropToOutput_PreScene.
+    inline const OutputBuffer_PreScene::VisibleOverheadSignArrayStorage* OutputBuffer_PreScene::GetVisibleOverheadSignArray() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNPROPENTITYMODULEIO_H_FILE, 650);
+        return &mVisibleOverheadSignArray;
+    }
+
+    // X360 0x822B9930 (W, :644) -- write-lock; return the visible-overhead-sign array (this+831104).
+    // Called by BrnWorld::PropEntityModule::PreSceneUpdate.
+    inline OutputBuffer_PreScene::VisibleOverheadSignArrayStorage* OutputBuffer_PreScene::GetVisibleOverheadSignArray()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNPROPENTITYMODULEIO_H_FILE, 651);
+        return &mVisibleOverheadSignArray;
+    }
+
+    // X360 0x822B9888: write-lock; return this + 4.
+    inline OutputBuffer_PreScene::ResourceRequestInterfaceStorage* OutputBuffer_PreScene::GetResourceRequestInterface()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNPROPENTITYMODULEIO_H_FILE, 648);
+        return &mResourceRequestInterface;
+    }
+
+    // X360 0x827A1970: read-lock; return this + 819824.
+    inline const OutputBuffer_PreScene::PropInputInterfaceStorage* OutputBuffer_PreScene::GetPropInputInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNPROPENTITYMODULEIO_H_FILE, 642);
+        return &mPropInputInterface;
+    }
+
+    // X360 0x822B97E0: write-lock; return this + 819824.
+    inline OutputBuffer_PreScene::PropInputInterfaceStorage* OutputBuffer_PreScene::GetPropInputInterface()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNPROPENTITYMODULEIO_H_FILE, 645);
+        return &mPropInputInterface;
+    }
+
+    // X360 0x827A18C8 (IDA `sub_827A18C8`, :634): read-lock; return this + 1056.
+    // The const twin of the write-lock getter below. Called by
+    // WorldModule::BridgeEntityModulesToSceneModule_PreScene (the prop leg of the per-frame
+    // scene merge) -- see the header note.
+    inline const OutputBuffer_PreScene::SceneInputInterfaceStorage* OutputBuffer_PreScene::GetSceneInputInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNPROPENTITYMODULEIO_H_FILE, 641);
+        return &mSceneInputInterface;
+    }
+
+    // X360 0x822B9738 (IDA `sub_822B9738`): write-lock; return this + 1056.
+    // Reconstructed store-for-store: the body is the write-lock tripwire followed by
+    // `return a1 + 1056`.
+    inline OutputBuffer_PreScene::SceneInputInterfaceStorage* OutputBuffer_PreScene::GetSceneInputInterface()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNPROPENTITYMODULEIO_H_FILE, 644);
+        return &mSceneInputInterface;
+    }
+}}
+
+
+namespace BrnWorld { namespace PropEntityIO {
+    // X360 0x827A1820 (R, :605) -- read-lock; return the resource-request interface (this+4).
+    // Called by WorldModule::BridgePropResourceRequestsToOutput_Prepare.
+    inline const OutputBuffer_Prepare::ResourceRequestInterfaceStorage* OutputBuffer_Prepare::GetResourceRequestInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNPROPENTITYMODULEIO_H_FILE, 612);
+        return &mResourceRequestInterface;
+    }
+
+    // X360 0x827A16D0 (R, :599) -- read-lock; return the scene-input interface (this+1056).
+    // Called by WorldModule::BridgePropModuleToSceneModule_Prepare.
+    inline const OutputBuffer_Prepare::SceneInputInterfaceStorage* OutputBuffer_Prepare::GetSceneInputInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNPROPENTITYMODULEIO_H_FILE, 606);
+        return &mSceneInputInterface;
+    }
+
+    // X360 0x822B9540 (W, :602) -- write-lock; return the scene-input interface (this+1056).
+    // Called by BrnWorld::PropEntityModule::InitializePropPhysicsData.
+    inline OutputBuffer_Prepare::SceneInputInterfaceStorage* OutputBuffer_Prepare::GetSceneInputInterface()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNPROPENTITYMODULEIO_H_FILE, 609);
+        return &mSceneInputInterface;
+    }
+
+    // X360 0x822B9690: write-lock; return this + 4.
+    inline OutputBuffer_Prepare::ResourceRequestInterfaceStorage* OutputBuffer_Prepare::GetResourceRequestInterface()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNPROPENTITYMODULEIO_H_FILE, 613);
+        return &mResourceRequestInterface;
+    }
+
+    // X360 0x827A1778: read-lock; return this + 819824.
+    inline const OutputBuffer_Prepare::PropInputInterfaceStorage* OutputBuffer_Prepare::GetPropInputInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNPROPENTITYMODULEIO_H_FILE, 607);
+        return &mPropInputInterface;
+    }
+
+    // X360 0x822B95E8: write-lock; return this + 819824.
+    inline OutputBuffer_Prepare::PropInputInterfaceStorage* OutputBuffer_Prepare::GetPropInputInterface()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNPROPENTITYMODULEIO_H_FILE, 610);
+        return &mPropInputInterface;
+    }
+}}

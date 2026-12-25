@@ -26,6 +26,7 @@
 // GetOutputQueue() const body (return &mOutputQueue) keeps compiling unchanged.
 #pragma once
 
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include "types.hpp"
 
 #include "GameShared/GameClasses/Module/CgsIOBuffer.h"            // CgsModule::IOBuffer
@@ -60,3 +61,41 @@ namespace LiveUpdateIO
     };
 }
 }
+
+#ifndef CGS_ARTIST_CGSLIVEUPDATEMODULEIO_H_FILE
+#define CGS_ARTIST_CGSLIVEUPDATEMODULEIO_H_FILE "..\\..\\..\\GameShared\\GameClasses\\System/Resource/CgsLiveUpdateModuleIO.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace CgsResource { namespace LiveUpdateIO {
+    // X360 0x826642D8: read-lock (bit 4); return this + 4 (the request queue), const.
+    inline const OutputBuffer::OutputQueue* OutputBuffer::GetOutputQueue() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_CGSLIVEUPDATEMODULEIO_H_FILE, 111);
+        return &mOutputQueue;
+    }
+
+    // X360 0x828E64A0: write-lock (bit 3); return this + 4 (the request queue). This is the
+    // write-locked handle LiveUpdateModule::Update obtains to AddEvent its LoadBundleRequest.
+    inline OutputBuffer::OutputQueue* OutputBuffer::Get()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_CGSLIVEUPDATEMODULEIO_H_FILE, 113);
+        return &mOutputQueue;
+    }
+
+    // X360 0x82664230: read-lock (bit 4); return this + 0x214 (the 1-byte status). Read-locked
+    // const accessor to the live-update in-progress status byte. DWARF CgsLiveUpdateModuleIO.h:108.
+    inline const u8* OutputBuffer::GetSt() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_CGSLIVEUPDATEMODULEIO_H_FILE, 108);
+        return &mStatus;
+    }
+
+    // X360 0x828E63F0: write-lock (bit 3); copy *lpStatus into the +0x214 status byte. Called by
+    // LiveUpdateModule::Update at end-of-frame with the address of (miUpdateState != 0) to publish
+    // whether a live-update is still in flight. DWARF CgsLiveUpdateModuleIO.h:109.
+    inline void OutputBuffer::SetStatus(const u8* lpStatus)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_CGSLIVEUPDATEMODULEIO_H_FILE, 109);
+        mStatus = *lpStatus;   // lbz r11,0(a2) ; stb r11,0x214(this)
+    }
+}}

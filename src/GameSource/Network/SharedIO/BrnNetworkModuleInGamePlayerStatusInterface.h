@@ -252,3 +252,59 @@ namespace BrnNetwork
 } // namespace BrnNetwork
 
 #undef CGS_ARTIST_FILE_BRNNETWORKMODULEINGAMEPLAYERSTATUSINTERFACE_H
+
+#ifndef CGS_ARTIST_BRNNETWORKMODULEINGAMEPLAYERSTATUSINTERFACE_H_FILE
+#define CGS_ARTIST_BRNNETWORKMODULEINGAMEPLAYERSTATUSINTERFACE_H_FILE "..\\..\\..\\GameSource\\Network/SharedIO/BrnNetworkModuleInGamePlayerStatusInterface.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace BrnNetwork { namespace BrnNetworkModuleIO {
+        // Returns whether the aggressor's currently-marked-man victim (as recorded in this
+        // per-aggressor table) equals the supplied victim slot -- i.e. this takedown was of the
+        // aggressor's marked man. Both car slots are range-asserted (> INVALID && < COUNT) as on the
+        // X360; the baked assert-message strings are reproduced verbatim (file path + line dropped per
+        // convention). The equality return is the X360 cntlzw/extrwi BOOL idiom.
+        inline bool MarkedManInterface::CheckForMarkedManTakedown(
+                ::EActiveRaceCarIndex leAggressorActiveRaceCarIndex,
+                ::EActiveRaceCarIndex leVictimActiveRaceCarIndex) const
+        {
+            CGS_ASSERT_AT((leAggressorActiveRaceCarIndex > ::E_ACTIVE_RACE_CAR_INDEX_INVALID) &&
+                       (leAggressorActiveRaceCarIndex < ::E_ACTIVE_RACE_CAR_INDEX_COUNT),
+                "( leAggressorActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID ) && ( leAggressorActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT )",
+                    CGS_ARTIST_BRNNETWORKMODULEINGAMEPLAYERSTATUSINTERFACE_H_FILE, 511 /* ARTIST 0x82355790 */);
+
+            CGS_ASSERT_AT((leVictimActiveRaceCarIndex > ::E_ACTIVE_RACE_CAR_INDEX_INVALID) &&
+                       (leVictimActiveRaceCarIndex < ::E_ACTIVE_RACE_CAR_INDEX_COUNT),
+                "( leVictimActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID ) && ( leVictimActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT )",
+                    CGS_ARTIST_BRNNETWORKMODULEINGAMEPLAYERSTATUSINTERFACE_H_FILE, 512 /* ARTIST 0x823557BC */);
+
+
+            return maMarkedManActiveRaceCarIndex[leAggressorActiveRaceCarIndex] == leVictimActiveRaceCarIndex;
+        }
+
+        // Rebuilds this per-aggressor marked-man table from an in-game player-status interface: for
+        // each of the interface's miNumPlayers records, indexes this table by that player's own
+        // active-race-car slot and stores that player's marked-man target slot. The X360 body walks
+        // the record array by raw offset (record.meActiveRaceCarIndex @ +276,
+        // record.meMarkedManActiveRaceCarIndex @ +292, stride 312) and reads miNumPlayers @ +0x9E4;
+        // reversed here into the named accessors -- identical bytes. The loop index and each record's
+        // active-race-car slot are range-asserted exactly as on the X360; assert strings reproduced
+        // verbatim. The store static_casts the BrnNetwork:: field into the global ::EActiveRaceCarIndex
+        // table element. Returns nothing (the console epilogue does not set r3).
+        inline void MarkedManInterface::SetFromPlayerStatusInterface(
+                const InGamePlayerStatusInterface& lPlayerStatusInterface)
+        {
+            // GetPlayerStatusData (header-inline) carries the two index asserts.
+            for (s32 liIndex = 0; liIndex < lPlayerStatusInterface.GetNumPlayers(); ++liIndex)
+            {
+                const InGamePlayerStatusData* lpPlayerStatusData =
+                        lPlayerStatusInterface.GetPlayerStatusData(liIndex);
+
+                CGS_ASSERT_AT((lpPlayerStatusData->meActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID) &&
+                           (lpPlayerStatusData->meActiveRaceCarIndex < ::E_ACTIVE_RACE_CAR_INDEX_COUNT),
+                           "( lpPlayerStatusData->meActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID ) && ( lpPlayerStatusData->meActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT )", CGS_ARTIST_BRNNETWORKMODULEINGAMEPLAYERSTATUSINTERFACE_H_FILE, 492);
+
+                maMarkedManActiveRaceCarIndex[lpPlayerStatusData->meActiveRaceCarIndex] =
+                        lpPlayerStatusData->meMarkedManActiveRaceCarIndex;
+            }
+        }
+}}

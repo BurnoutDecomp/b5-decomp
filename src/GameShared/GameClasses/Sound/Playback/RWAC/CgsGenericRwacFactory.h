@@ -1,6 +1,7 @@
 #ifndef CGS_SOUND_PLAYBACK_RWAC_CGSGENERICRWACFACTORY_H
 #define CGS_SOUND_PLAYBACK_RWAC_CGSGENERICRWACFACTORY_H
 
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include "types.hpp"
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"
@@ -198,5 +199,43 @@ private:
 // CgsGenericRwacFactory.cpp:89. Record the submix the Snd9 system initialises onto (its
 // submix plug-in slot); the handle's reference is released on return.
 void HACK_SetSnd9InitSubmix(CgsSound::Playback::Handle<CgsSound::Playback::SubmixVoice> ahSubmix);
+
+#ifndef CGS_ARTIST_CGSGENERICRWACFACTORY_H_FILE
+#define CGS_ARTIST_CGSGENERICRWACFACTORY_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/Rwac/CgsGenericRwacFactory.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace CgsSound { namespace Playback {
+// @ 0x826C7AD0. The console lowers the 16-byte spec BY VALUE in r5:r6 (unlike the
+// AEMS/Splicer ref-spec creates); the hidden return-storage handle receives the
+// object pointer + one explicit refcount increment (+0x04 -- the Factory-at-offset-
+// zero Object count).
+inline Handle<GenericRwacFactory> GenericRwacFactory::Create(Environment& arEnvironment,
+                                                      GenericRwacFactorySpec aSpec)
+{
+    // Null-system resolution: System::GetInstance() (0x83271928), asserted (console "lSpec.mpSystem",
+    // CgsGenericRwacFactory.h:906).
+    if (aSpec.mpSystem == 0)
+    {
+        aSpec.mpSystem = rw::audio::core::System::GetInstance();
+        CGS_ASSERT_AT(aSpec.mpSystem != 0, "lSpec.mpSystem", CGS_ARTIST_CGSGENERICRWACFACTORY_H_FILE, 906);
+    }
+
+    void* lpvMem = arEnvironment.Allocate(static_cast<u32>(GetAllocationSize(aSpec)), 4, "GenericRwacFactory");   // DWARF h:909
+    return Handle<GenericRwacFactory>(::new (lpvMem) GenericRwacFactory(arEnvironment, aSpec));
+}
+
+// CgsGenericRwacFactory.h. Look the feature implementation up in the factory
+// registry by name; a miss fires the streamed "Rwac Factory: Can't find
+// implementation for <name>" assert (CgsGenericRwacFactory.h).
+inline const GenericRwacFeatureImplementation&
+GenericRwacFactory::GetFeatureImplementation(Name aName)
+{
+    const GenericRwacFeatureImplementation* lpImplementation =
+        mpRegistry->GetEntity<GenericRwacFeatureImplementation>(aName);
+    CGS_ASSERT_STREAM_AT(lpImplementation != 0, "Rwac Factory: Can't find implementation for " << aName << "\n",
+                         CGS_ARTIST_CGSGENERICRWACFACTORY_H_FILE, 939);
+    return *lpImplementation;
+}
+}}
 
 #endif // CGS_SOUND_PLAYBACK_RWAC_CGSGENERICRWACFACTORY_H

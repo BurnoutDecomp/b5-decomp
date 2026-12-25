@@ -102,69 +102,6 @@ namespace PropEntityIO
         mVisibleOverheadSignArray.Clear();
     }
 
-    // X360 0x827A1A18 (R, :640) -- read-lock; return the resource-request interface (this+4).
-    // Called by WorldModule::BridgePropToOutput_PreScene.
-    const OutputBuffer_PreScene::ResourceRequestInterfaceStorage* OutputBuffer_PreScene::GetResourceRequestInterface() const
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 647);
-        return &mResourceRequestInterface;
-    }
-
-    // X360 0x827A1AC0 (R, :643) -- read-lock; return the visible-overhead-sign array (this+831104).
-    // Called by WorldModule::BridgePropToOutput_PreScene.
-    const OutputBuffer_PreScene::VisibleOverheadSignArrayStorage* OutputBuffer_PreScene::GetVisibleOverheadSignArray() const
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 650);
-        return &mVisibleOverheadSignArray;
-    }
-
-    // X360 0x822B9930 (W, :644) -- write-lock; return the visible-overhead-sign array (this+831104).
-    // Called by BrnWorld::PropEntityModule::PreSceneUpdate.
-    OutputBuffer_PreScene::VisibleOverheadSignArrayStorage* OutputBuffer_PreScene::GetVisibleOverheadSignArray()
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 651);
-        return &mVisibleOverheadSignArray;
-    }
-
-    // X360 0x822B9888: write-lock; return this + 4.
-    OutputBuffer_PreScene::ResourceRequestInterfaceStorage* OutputBuffer_PreScene::GetResourceRequestInterface()
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 648);
-        return &mResourceRequestInterface;
-    }
-
-    // X360 0x827A1970: read-lock; return this + 819824.
-    const OutputBuffer_PreScene::PropInputInterfaceStorage* OutputBuffer_PreScene::GetPropInputInterface() const
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 642);
-        return &mPropInputInterface;
-    }
-
-    // X360 0x822B97E0: write-lock; return this + 819824.
-    OutputBuffer_PreScene::PropInputInterfaceStorage* OutputBuffer_PreScene::GetPropInputInterface()
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 645);
-        return &mPropInputInterface;
-    }
-
-    // X360 0x827A18C8 (IDA `sub_827A18C8`, :634): read-lock; return this + 1056.
-    // The const twin of the write-lock getter below. Called by
-    // WorldModule::BridgeEntityModulesToSceneModule_PreScene (the prop leg of the per-frame
-    // scene merge) -- see the header note.
-    const OutputBuffer_PreScene::SceneInputInterfaceStorage* OutputBuffer_PreScene::GetSceneInputInterface() const
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 641);
-        return &mSceneInputInterface;
-    }
-
-    // X360 0x822B9738 (IDA `sub_822B9738`): write-lock; return this + 1056.
-    // Reconstructed store-for-store: the body is the write-lock tripwire followed by
-    // `return a1 + 1056`.
-    OutputBuffer_PreScene::SceneInputInterfaceStorage* OutputBuffer_PreScene::GetSceneInputInterface()
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 644);
-        return &mSceneInputInterface;
-    }
 }
 }
 

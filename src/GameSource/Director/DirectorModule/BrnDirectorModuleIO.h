@@ -1,3 +1,5 @@
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
+#include <cstring>
 #include "GameSource/Director/SharedIO/BrnDirectorControllerInfo.h"
 #pragma once
 
@@ -679,5 +681,246 @@ namespace BrnDirector { namespace DirectorIO {
     {
         CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
         mbFinished100PercentSequence = true;
+    }
+}}
+
+#ifndef CGS_ARTIST_BRNDIRECTORMODULEIO_H_FILE
+#define CGS_ARTIST_BRNDIRECTORMODULEIO_H_FILE "..\\..\\..\\GameSource\\Director/DirectorModule/BrnDirectorModuleIO.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace BrnDirector { namespace DirectorIO {
+    inline const InputBuffer::ContactSpyInterface* InputBuffer::GetContacts() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(),
+            "Not locked for reading\n", CGS_ARTIST_BRNDIRECTORMODULEIO_H_FILE, 848);
+        return &mContacts;
+    }
+
+    inline const CgsContainers::BitArray<8u>* InputBuffer::GetUsedRaceCars() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNDIRECTORMODULEIO_H_FILE, 714);
+        return &mUsedRaceCars;
+    }
+
+    inline const u32* InputBuffer::GetVehicleInfoArray() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(),
+            "Not locked for reading\n",
+            CGS_ARTIST_BRNDIRECTORMODULEIO_H_FILE, 649);
+        // @0x82206EF0 (`addi r3, this, 0x3238`): the eight per-car TEAM words SetVehicleTeam writes
+        // (see the header) -- AllVehicleData::Update's fifth argument, lpaVehicleTeams.
+        return maVehicleInfoArray;
+    }
+
+    // X360 0x822070E8: the 224-byte controller snapshot SetControllerInfo stores (this+0x3260).
+    inline const ControllerInfo* InputBuffer::GetControllerInfo() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNDIRECTORMODULEIO_H_FILE, 742);   // ARTIST 0x82207178
+        return &mControllerInfo;
+    }
+
+    // The X360 de-inlined accessor (sub_82207040) whose result UpdateArbitrator indexes as
+    // `1264 * playerCarIndex + base` -- i.e. the published VehicleInfo array at @0x0990.
+    inline const BrnDirector::Camera::VehicleInfo* InputBuffer::GetRaceCarInfo() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNDIRECTORMODULEIO_H_FILE, 723);   // ARTIST 0x822070D0
+        return mRaceCarInfo;
+    }
+
+    // The console body is exactly: assert the read lock, then `return this + 0x3340`.
+    inline const CgsModule::VariableEventQueue<13312, 16>* InputBuffer::GetGameActionQueue() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNDIRECTORMODULEIO_H_FILE, 583);
+        return &mGameActionQueue;
+    }
+
+    // The WRITE-side overload BrnGameModule::BridgeGameStateToDirector @0x823CD170 uses to
+    // Append the GameStateModule's own queue in under the buffer's write lock. (The X360
+    // emits one accessor and lets the caller write through it; splitting it into a const/
+    // non-const pair is the same shape every other member of this class already uses.)
+    inline CgsModule::VariableEventQueue<13312, 16>* InputBuffer::GetGameActionQueue()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNDIRECTORMODULEIO_H_FILE, 574);   // ARTIST 0x823B2740 li r5,0x23e
+        return &mGameActionQueue;
+    }
+
+    // @0x7AC0 / @0x7AAC -- the takedown pair (producer: BridgeGameStateToDirector @0x823CD170).
+    // @0x7AB0 -- the player's team (see the header): copied verbatim into GameState +0x1CC by
+    // ProcessInputQueue.
+    inline const CgsSystem::TimerStatusInterface* InputBuffer::GetTimerStatusInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(),
+            "Not locked for reading\n",
+            CGS_ARTIST_BRNDIRECTORMODULEIO_H_FILE, 601);
+        return &mTimerInterface;
+    }
+
+    // X360 @0x823B27E8 -- the write-side overload (BrnGameModule::BridgeTimers takes the write
+    // lock, calls this, and copies the game module's 48-byte snapshot over it).
+    inline CgsSystem::TimerStatusInterface* InputBuffer::GetTimerStatusInterface()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNDIRECTORMODULEIO_H_FILE, 592);
+        return &mTimerInterface;
+    }
+
+    // X360 0x82206DA0 -- read-lock-asserted (:618, "Not locked for reading"), returns
+    // `this + 0x6780`. Its only console caller is MainDirector::ProcessNewVehicleEvents.
+    inline const BrnDirectorVehicleInputInterface* InputBuffer::GetVehicleInputInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNDIRECTORMODULEIO_H_FILE, 618);
+        return &mVehicleDriverInputInterface;
+    }
+
+    inline BrnDirectorVehicleInputInterface* InputBuffer::GetVehicleInputInterface()
+    {
+        // X360 0x823B2890: the non-const (write-side) handle tests bit 3 (write-lock),
+        // unlike the const read-lock overload above.
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(),
+            "Not locked for writing\n",
+            CGS_ARTIST_BRNDIRECTORMODULEIO_H_FILE, 609);
+        return &mVehicleDriverInputInterface;
+    }
+
+    inline const BrnGui::GuiPFXHookEnumeration* InputBuffer::GetHookEnumeration() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNDIRECTORMODULEIO_H_FILE, 887);
+        CGS_ASSERT_AT(mbHasGotHookEnumeration, "mbHasGotHookEnumeration", CGS_ARTIST_BRNDIRECTORMODULEIO_H_FILE, 888);
+        return &mHookEnumeration;
+    }
+
+    inline EActiveRaceCarIndex InputBuffer::GetPlayerCarIndex() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNDIRECTORMODULEIO_H_FILE, 629);
+        return mePlayerCarIndex;
+    }
+
+    inline bool InputBuffer::GetShortcutMenuState() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNDIRECTORMODULEIO_H_FILE, 830);
+        return mbShortcutMenuState;
+    }
+
+    inline bool InputBuffer::HasGotHookEnumeration() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNDIRECTORMODULEIO_H_FILE, 878);
+        return mbHasGotHookEnumeration;
+    }
+
+    inline bool InputBuffer::HasGotShortcutMenuEvent() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNDIRECTORMODULEIO_H_FILE, 814);
+        return mbGotShortcutMenuEvent;
+    }
+
+    inline bool InputBuffer::HasGotCrashNavShownEvent() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNDIRECTORMODULEIO_H_FILE, 760);
+        return mbGotCrashNavShownEvent;
+    }
+
+    inline bool InputBuffer::HasGotCrashNavHiddenEvent() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNDIRECTORMODULEIO_H_FILE, 778);
+        return mbGotCrashNavHiddenEvent;
+    }
+
+    inline bool InputBuffer::HasGotColourCalibrationShownEvent() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNDIRECTORMODULEIO_H_FILE, 796);
+        return mbGotColourCalibrationShownEvent;
+    }
+
+    inline bool InputBuffer::HasGotColourCalibrationHiddenEvent() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNDIRECTORMODULEIO_H_FILE, 839);
+        return mbGotColourCalibrationHiddenEvent;
+    }
+
+    inline void InputBuffer::AppendContacts(const ContactSpyInterface* lpContacts)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNDIRECTORMODULEIO_H_FILE, 858);
+        mContacts = *lpContacts;
+    }
+
+    inline void InputBuffer::SetControllerInfo(const void* lpControllerInfo)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNDIRECTORMODULEIO_H_FILE, 733);
+        std::memcpy(&mControllerInfo, lpControllerInfo, sizeof(mControllerInfo)); // 224 bytes
+    }
+
+    inline void InputBuffer::SetHookEnumeration(const BrnGui::GuiPFXHookEnumeration* lpHookEnumeration)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNDIRECTORMODULEIO_H_FILE, 868);
+        std::memcpy(&mHookEnumeration, lpHookEnumeration, sizeof(mHookEnumeration));
+        mbHasGotHookEnumeration = true;
+    }
+
+    inline void InputBuffer::SetRaceCarInfo(u32 luIndex, const BrnDirector::Camera::VehicleInfo& lrInfo)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNDIRECTORMODULEIO_H_FILE, 674);
+        mUsedRaceCars.SetBit(luIndex);
+        mRaceCarInfo[luIndex] = lrInfo;
+    }
+
+    inline void InputBuffer::SetCrashingCentreOfMass(u32 luIndex, const Matrix44Affine& lrCentreOfMass)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNDIRECTORMODULEIO_H_FILE, 686);
+        // X360 copies the 4-row affine (4 * 16-byte VMX stores) into the indexed VehicleInfo's
+        // mCrashingCentreOfMass (element+0x460) then sets mbHasCrashingCenterOfMass (element+0x4E5).
+        mRaceCarInfo[luIndex].mCrashingCentreOfMass     = lrCentreOfMass;
+        mRaceCarInfo[luIndex].mbHasCrashingCenterOfMass = true;
+    }
+
+    inline void InputBuffer::SetVehicleTeam(EActiveRaceCarIndex leIndex, s32 liTeam)
+    {
+        CGS_ASSERT_AT(leIndex >= E_ACTIVE_RACE_CAR_INDEX_INVALID, "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_INVALID", CGS_ARTIST_BRNDIRECTORMODULEIO_H_FILE, 638);
+        CGS_ASSERT_AT(leIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,    "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_BRNDIRECTORMODULEIO_H_FILE, 639);
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNDIRECTORMODULEIO_H_FILE, 641);
+        // X360 @0x823B2938: `stw team, 0x3238 + 4 * index` -- the index'th per-car team word
+        // (BridgeGameStateToDirector's last leg passes OnlineScoringOutputInterface::maePlayerTeam[i]).
+        maVehicleInfoArray[leIndex] = static_cast<u32>(liTeam);
+    }
+
+    // ADDITIVE setters for the two published fields MainDirector::GetLivePlayerCarIndex reads
+    // (see the header). Same write-lock assert as every other mutator in this TU.
+    inline void InputBuffer::SetPlayerCarIndex(EActiveRaceCarIndex leIndex)
+    {
+        // ARTIST 0x823B2A38: the two range asserts (header lines 660 / 661, plain strings), then the
+        // streamed write-lock assert on line 663.
+        CGS_ASSERT_AT(leIndex >= E_ACTIVE_RACE_CAR_INDEX_INVALID, "lePlayerCarIndex >= E_ACTIVE_RACE_CAR_INDEX_INVALID", CGS_ARTIST_BRNDIRECTORMODULEIO_H_FILE, 660);
+        CGS_ASSERT_AT(leIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,    "lePlayerCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_BRNDIRECTORMODULEIO_H_FILE, 661);
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNDIRECTORMODULEIO_H_FILE, 663);
+        mePlayerCarIndex = leIndex;
+    }
+
+    inline void InputBuffer::SetShortcutMenuEvent(bool lbState)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNDIRECTORMODULEIO_H_FILE, 822);
+        mbShortcutMenuState    = lbState;
+        mbGotShortcutMenuEvent = true;
+    }
+
+    inline void InputBuffer::SetGotCrashNavShownEvent()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNDIRECTORMODULEIO_H_FILE, 751);
+        mbGotCrashNavShownEvent = true;
+    }
+
+    inline void InputBuffer::SetGotCrashNavHiddenEvent()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNDIRECTORMODULEIO_H_FILE, 769);
+        mbGotCrashNavHiddenEvent = true;
+    }
+
+    inline void InputBuffer::SetGotColourCalibrationShownEvent()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNDIRECTORMODULEIO_H_FILE, 787);
+        mbGotColourCalibrationShownEvent = true;
+    }
+
+    inline void InputBuffer::SetGotColourCalibrationHiddenEvent()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNDIRECTORMODULEIO_H_FILE, 805);
+        mbGotColourCalibrationHiddenEvent = true;
     }
 }}

@@ -46,26 +46,6 @@ namespace Playback
 // re-reads the count from this->mu32FeatureSchemaCount each iteration, exactly as
 // the asm reloads 8(r31) in the loop.
 // ---------------------------------------------------------------------------
-VoiceSchema::VoiceSchema(u32 au32FeatureSchemaCount)
-    : Entity(VoiceSchema::SK_TYPE_NAME)
-{
-    mu32FeatureSchemaCount = au32FeatureSchemaCount;    // 8(this)
-    mu32SlotCount        = 0;                           // 0xC(this)
-    mu32ParameterCount   = 0;                           // 0x10(this)
-    mu32OutputParamCount = 0;                           // 0x14(this)
-
-    // A plain `for` over the stored count (the entry test folds to `cmplwi r4,0 ; beq`); the loop bound is
-    // the member, reloaded on every pass (0x82691EE8 / 0x82691F14), as is the slot's bounds assert
-    // (the private accessor GetFeatureSchemaAddress, DWARF CgsDataStructures.h:1362, assert :1364).
-    for (u32 lu32I = 0; lu32I < mu32FeatureSchemaCount; ++lu32I)
-    {
-        CGS_ASSERT_AT(lu32I < mu32FeatureSchemaCount,
-                   "lu32I < mu32FeatureSchemaCount", CGS_ARTIST_VOICE_SCHEMA_HEADER, 1364);
-        mapFeatureSchema[lu32I] = 0;                    // stw r28, 0(r29) ; slot = null
-    }
-}
-
-// ---------------------------------------------------------------------------
 // VoiceSchema::SetFeatureSchema(u32 au32Index, const FeatureSchema& arSchema)
 //   @ 0x82692058
 //
@@ -91,29 +71,6 @@ VoiceSchema::VoiceSchema(u32 au32FeatureSchemaCount)
 // unresolved slot holds a tagged index rather than a live FeatureSchema*, so its
 // contribution was never folded into the running totals and must not be backed
 // out. We reproduce the tag test on the raw pointer bits.
-// ---------------------------------------------------------------------------
-void VoiceSchema::SetFeatureSchema(u32 au32Index, const FeatureSchema& arSchema)
-{
-    CGS_ASSERT_AT(au32Index < mu32FeatureSchemaCount, "lu32I < mu32FeatureSchemaCount",
-        CGS_ARTIST_VOICE_SCHEMA_HEADER, 1364);
-
-    const FeatureSchema** lppSlot = GetFeatureSchemaAddress(au32Index);  // &v3[a2+6]
-    CGS_ASSERT_AT(lppSlot, "lpSchema", CGS_ARTIST_VOICE_SCHEMA_HEADER, 1292);
-
-    const FeatureSchema* lpOld = *lppSlot;
-    if (lpOld != 0 && (reinterpret_cast<uintptr_t>(lpOld) & 1) == 0)
-    {
-        mu32SlotCount        -= (*lppSlot)->GetSlotSchemaCount();             // -= *(old+12)
-        mu32ParameterCount   -= (*lppSlot)->GetParameterSchemaCount();       // -= *(old+8)
-        mu32OutputParamCount -= (*lppSlot)->GetOutputParamCount();           // -= *(old+16)
-    }
-
-    *lppSlot = &arSchema;                                                // stw r29, 0(r30)
-    mu32SlotCount        += (*lppSlot)->GetSlotSchemaCount();            // += *(new+12)
-    mu32ParameterCount   += (*lppSlot)->GetParameterSchemaCount();       // += *(new+8)
-    mu32OutputParamCount += (*lppSlot)->GetOutputParamCount();          // += *(new+16)
-}
-
 }
 }
 #undef CGS_ARTIST_VOICE_SCHEMA_HEADER

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include "types.hpp"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameShared/GameClasses/Core/CgsID.h"
@@ -327,5 +328,36 @@ inline void OptionsDataProfile::AddReceivedOnlineGameOptions(GuiCache* lpCache,
 
     if (miNumReceivedOnlineGameOptions < KI_MAX_RECEIVED_ONLINE_GAME_OPTIONS)
         ++miNumReceivedOnlineGameOptions;
+}
+}
+
+
+namespace BrnGui {
+inline void OptionsDataProfile::OnlineSaveRoute::OnlineSaveRouteEvent::Construct(
+    s32 liEventID, u32 luJunctionID, CgsID* lpaLandmarks, s32 liNumLandmarks)
+{
+    CGS_ASSERT_AT(liNumLandmarks <= KI_MAX_LANDMARKS_IN_MODE,
+        "liNumLandmarks <= KI_MAX_LANDMARKS_IN_MODE",
+            CGS_ARTIST_BRNGUIOPTIONSDATAPROFILE_H_FILE, 798 /* ARTIST 0x824EBD48 */);
+
+
+    miEventID      = liEventID;      // +0x88
+    mJunctionId    = luJunctionID;   // +0x80
+    miNumLandmarks = liNumLandmarks; // +0x84
+
+    for (s32 liIndex = 0; liIndex < miNumLandmarks; ++liIndex)
+    {
+        maLandmarkIndices[liIndex] = lpaLandmarks[liIndex];
+    }
+}
+
+inline CgsID OptionsDataProfile::OnlineSaveRoute::OnlineSaveRouteEvent::GetLandmark(s32 liIndex) const
+{
+    // ARTIST 0x824EBDA8: header lines 877 / 878 (DWARF h:748 / :749 each hold a StrStream local).
+    CGS_ASSERT_STREAM_AT(liIndex >= 0, "liIndex=" << liIndex, CGS_ARTIST_BRNGUIOPTIONSDATAPROFILE_H_FILE, 877);
+    CGS_ASSERT_STREAM_AT(liIndex < GetNumLandmarks(),
+                         "liIndex=" << liIndex << " GetNumLandmarks()=" << GetNumLandmarks(), CGS_ARTIST_BRNGUIOPTIONSDATAPROFILE_H_FILE, 878);
+
+    return maLandmarkIndices[liIndex]; // +0x00 + liIndex*8
 }
 }

@@ -148,31 +148,6 @@ void ValidityAccount::Print(DebugLog& lrDebugLog) const
     }
 }
 
-// @ 0x82204028 -- range-check the failure reason (h:219; the streamed
-// CgsBitArray.h:222 index guard is restored), then raise its bit
-// in the u64-backed set (the X360 inlines the BitArray 64-bit-field SetBit).
-void ValidityAccount::SetFlag(EFailedFlag leFlag)
-{
-    CGS_ASSERT_AT(leFlag >= E_FIRST_FAILED_FLAG && leFlag < E_END_FAILED_FLAG,
-               "leFlag >= E_FIRST_FAILED_FLAG && leFlag < E_END_FAILED_FLAG", CGS_ARTIST_VALIDITY_ACCOUNT_FILE, 219);   // h:219 (non-gating)
-    mFlags.SetBit(static_cast<u32>(leFlag));
-}
-
-// @ 0x82204148 -- the no-cut-FROM twin of SetFlag. Same shape: range-check the reason
-// against [E_FIRST_NOCUTFROM_FLAG, E_END_NOCUTFROM_FLAG) (asm `cmpwi 0x1B` / `cmpwi 0x1F`,
-// assert text at BrnCameraValidityAccount.h:245), then raise its bit in the same u64 set
-// (the X360 inlines the BitArray 64-bit-field SetBit exactly as SetFlag does, with the
-// streamed CgsBitArray.h index guard).
-// Identified from its single caller, Behaviour::SetCantSwitchFromMeNow @0x82206388, which
-// hands it `camera + 0x138` -- this account.
-void ValidityAccount::SetFlag(ENoCutFromFlag leFlag)
-{
-    CGS_ASSERT_AT(leFlag >= E_FIRST_NOCUTFROM_FLAG && leFlag < E_END_NOCUTFROM_FLAG,
-               "leFlag >= E_FIRST_NOCUTFROM_FLAG && leFlag < E_END_NOCUTFROM_FLAG",
-                                     CGS_ARTIST_VALIDITY_ACCOUNT_FILE, 245);
-    mFlags.SetBit(static_cast<u32>(leFlag));
-}
-
 // The no-cut-TO counterpart of the function above. It has no standalone symbol in the
 // available ARTIST dumps (inlined at every call site), so what IS attested is only the shape
 // its twin proves: raise the caller's reason bit in the same 32-slot set.

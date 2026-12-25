@@ -345,21 +345,6 @@ namespace Deformation
     // retail zero-angle joints (6458 surveyed) never reach it for breaking (gate 1, thresh -1 < -0.9);
     // UpdateAndOutputJointStates publishes the NaN for a hung part on both builds now.
     // =========================================================================================
-    // ARTIST 0x825C1B68: the header-inline body's assert (BrnPhysicalBodyPart.h:743), then
-    // Reciprocal(maxAngle) * rotation -- the rwmath two-Newton-step Reciprocal (vrefp, vnmsubfp / vmaddfp
-    // twice, each with its own vcfsx one) and the vmulfp128 against the splatted rotation.
-    VecFloat PhysicalBodyPart::GetJointRotationProportion() const
-    {
-        CGS_ASSERT_AT(mbJoinedToVehicle, "IsJoinedToVehicle()", KAC_BRNPHYSICALBODYPART_H, 743);
-
-        const VecFloat lvfMaxJointAngle = mLocalInitialComPositionPlusMaxJointAngle.GetPlus();
-        const VecFloat lvfJointRotation = mLocalJointPositionPlusRotation.GetPlus();
-        return rw::math::vpu::Reciprocal(lvfMaxJointAngle) * lvfJointRotation;
-    }
-
-
-
-    // =========================================================================================
     // GetGlobalEntityId (DWARF BrnPhysicalBodyPart.h:164; bodied 2026-08-24, deform-land wave).
     // The owning vehicle's global entity id (part+0x1D8 = mGlobalVehicleId -- the `lwz r10,
     // 0x1D8(r31)` both detached-part output events copy into their id field).

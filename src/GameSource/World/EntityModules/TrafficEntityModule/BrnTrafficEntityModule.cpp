@@ -269,7 +269,6 @@ namespace
     // NOT IN THE X360 BINARY.
 
 
-
     // LAYOUT: mReceiverQueue (BrnTrafficEntityModule.h:751) and mTrafficLightManager (:816) are
     // ordinary named members, so the compiler places them and declaration order is the whole
     // fact. What _AssertLayout pins is the ORDER of the ten-member state block this ladder
@@ -349,10 +348,6 @@ namespace
         lrOut.mV.w = lfW;
     }
 }
-
-// ============================================================================
-// SECTION 3 -- density.
-// ============================================================================
 
 // ----------------------------------------------------------------------------
 // TrafficEntityModule::UpdateDensity  @ 0x82716318
@@ -639,8 +634,6 @@ namespace
     //   flt_820BA5E4 == 10.0f  mfTimeNotDriving after which the car gives up
     //   flt_820BA8BC == 0.3f   per-frame gas ramp on the Showtime divergent-behaviour leg
     //   flt_82001C98 == 1.0f (f30)   flt_82001CC0 == 0.0f (f31)
-
-
 
 
     // ---- the normal-physical driving leg's own RODATA (headless idat) --------
@@ -1598,10 +1591,6 @@ extern u32 giWheelsToRender;
 namespace BrnTraffic
 {
 
-// ============================================================================
-// FILE-SCOPE CONSTANTS
-// ============================================================================
-
 // ---- the four unrecovered dyn-init constants (see the file banner) ----------------------
 // ---- RECOVERED 2026-08-23 (wheel-blur bug wave) -----------------------------------------
 // All four do read zero in the shipped image and ARE written by unnamed dyn-init thunks in
@@ -2551,10 +2540,6 @@ void TrafficEntityModule::Reset()
     mbInPictureParadise                    = false;
 }
 
-// ============================================================================
-// SECTION 1 -- the state machine's leaf transitions.
-// ============================================================================
-
 // ----------------------------------------------------------------------------
 // TrafficEntityModule::EnterStartingUpState  @ 0x82708038
 //
@@ -2634,10 +2619,6 @@ void TrafficEntityModule::EnterTearingDownState()
     // (BurnoutDecomp/b5-decomp#22). One line per state entry, so a run's log shows whether the
     // wipe reached Reset() and RUNNING again. Siblings in Reset() and EnterRunningState().
 }
-
-// ============================================================================
-// SECTION 8 -- the per-frame driver.
-// ============================================================================
 
 // ----------------------------------------------------------------------------
 // TrafficEntityModule::PostPhysicsUpdate  @ 0x8274E6D0   PARTIAL
@@ -5223,8 +5204,6 @@ void TrafficEntityModule::KillDyingVehicleEntity(
 // StopVehicleBeingPhysical's base is this+0x57F7C and CleanUpCrashedVehiclePhysics reads its
 // count at +0x140 (160 u16 elements). 0x57F7C + 324 + 324 + 12 bytes of padding == 0x58210 ==
 // maTrafficPhysicsInfoList, so exactly one Array<u16,160> sits between them.
-// =================================================================================================
-
 // --------------------------------------------------------------------------------------------
 // TrafficEntityModule::StopVehicleBeingPhysical  @0x8271FED0  (88 insns)
 // --------------------------------------------------------------------------------------------
@@ -5828,8 +5807,6 @@ void TrafficEntityModule::GenerateCrashedVehicleEvents(
 //
 // Gated: the replay serialiser, the 102,800-byte maTrafficPhysicsInfoList memset, and the
 // debug-render stream reader. The DebugComponent allocation is restored below.
-// ----------------------------------------------------------------------------
-
 // ----------------------------------------------------------------------------
 // TrafficEntityModule::GenerateRemovedVehicleEvents  @ 0x827206E8
 //
@@ -7305,8 +7282,6 @@ void TrafficEntityModule::DEBUG_RenderContactPoint(const BrnPhysics::ContactSpy:
 // UpdateParam_CheckIfNeedToSlow and DoesParamNeedToStopForStopline are all landed below, so
 // maParamNeedToSlowData carries a real behaviour and UpdateParams_UpdateBehaviour copies it.
 // ----------------------------------------------------------------------------
-
-// ----------------------------------------------------------------------------
 // ARTIST 0x82716040. UpdateParams_PrecalcBehaviourParams calls this after scoring every param;
 // the original body gates ring writes by the menu toggle and distance from the saved camera.
 void TrafficEntityModule::DEBUG_AddFuzzyLogicData(u32 luVehicle, VecFloat* lpafFuzzyOutputs)
@@ -8375,10 +8350,6 @@ void TrafficEntityModule::UpdateRaceCarHulls(const BrnTrafficIO::InputBuffer_Pos
     }
 }
 
-// ============================================================================
-// SECTION 1 -- the generator list.
-// ============================================================================
-
 // ----------------------------------------------------------------------------
 // TrafficEntityModule::RebuildGeneratorList  @ 0x82742DD0
 //
@@ -9010,9 +8981,6 @@ void TrafficEntityModule::AddVehiclesToTargetList()
 // ============================================================================
 
 
-
-
-
 void TrafficEntityModule::UpdateDensity(const BrnTrafficIO::InputBuffer_PostPhysics* lpInput)
 {
     mfTrafficAmountScale = mfGameModeDensityScale;
@@ -9256,10 +9224,6 @@ void TrafficEntityModule::SpawnShowtimeTraffic()
     }
 }
 
-// ============================================================================
-// SECTION 6 -- filling a hull.
-// ============================================================================
-
 // ----------------------------------------------------------------------------
 // TrafficEntityModule::FillNewHull  @ 0x82743600
 //
@@ -9407,10 +9371,6 @@ void TrafficEntityModule::StaticVehicles_Generate(u8 luVehicleType, u16 luHull, 
         }
     }
 }
-
-// ============================================================================
-// SECTION 4 -- the static (parked) vehicle sub-system.
-// ============================================================================
 
 // ----------------------------------------------------------------------------
 // TrafficEntityModule::StaticVehicles_UpdatePurgatory  @ 0x827228A8
@@ -9758,10 +9718,6 @@ void TrafficEntityModule::GenerateNewVehicle(u32 luVehicleTypeId,
     }
 }
 
-// ============================================================================
-// SECTION 2 -- birth of one driving vehicle.
-// ============================================================================
-
 // ----------------------------------------------------------------------------
 // TrafficEntityModule::TryAllocateParamId  @ 0x82723370
 //
@@ -9823,10 +9779,6 @@ u32 TrafficEntityModule::TryAllocateTrailerId()
 
     return KU_INVALID_VEHICLE;
 }
-
-// ============================================================================
-// SECTION 5 -- picking what to spawn.
-// ============================================================================
 
 // ----------------------------------------------------------------------------
 // TrafficEntityModule::PickVehicleToSpawn  @ 0x827235F8   (.cpp 9152 / 9163)
@@ -9948,14 +9900,6 @@ u32 TrafficEntityModule::FindNextParam(u32 luHull, u32 luSection, f32 lfParamAlo
     }
     return luStartingParam;
 }
-
-    // DWARF :1602 (BrnTrafficUnity.cpp:18527, .cpp 9146). Every X360 caller inlines it to the
-    // list node's muPrevParam.
-    u32 TrafficEntityModule::GetParamBehind(u32 luParam) const
-    {
-        CGS_ASSERT_AT(luParam < KU_MAX_PARAMS, "luParam < KU_MAX_PARAMS", BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE, 2619);
-        return maParamListNodes[luParam].muPrevParam;
-    }
 
 // ----------------------------------------------------------------------------
 // TrafficEntityModule::FindNextParamRelative  @0x82708400  (.cpp 9290..9313)
@@ -10342,10 +10286,6 @@ void TrafficEntityModule::UpdateEventStarts()
     }
 }
 
-// ============================================================================
-// SECTION 9 -- construction / reset.
-// ============================================================================
-
 // ----------------------------------------------------------------------------
 // TrafficEntityModule::ResetEventData  @ 0x827088B8
 //
@@ -10520,10 +10460,6 @@ void TrafficEntityModule::UpdateParams_UpdateDead()
         }
     }
 }
-
-// ============================================================================
-// SECTION 4 -- death.
-// ============================================================================
 
 // ----------------------------------------------------------------------------
 // TrafficEntityModule::PutParamInPurgatory  @ 0x82716510   (.cpp 9821, .h 2350)
@@ -12978,10 +12914,6 @@ void TrafficEntityModule::UpdateParams_UpdateLinkedList()
     }
 }
 
-// ============================================================================
-// SECTION 3 -- the per-section ordered param list.
-// ============================================================================
-
 // ----------------------------------------------------------------------------
 // TrafficEntityModule::InsertParamIntoList  @ 0x82725CB8
 // ----------------------------------------------------------------------------
@@ -14304,8 +14236,6 @@ void TrafficEntityModule::ProcessNearbyTrafficSceneQueryResults(
 // Their ORDER matters and the console encodes it as an assert: the PreScene drain fires
 // "We forgot to tell the crash module about ..." on any record still flagged, which can only
 // happen if the PostPhysics drain did not run first.
-// ============================================================================================
-
 // --------------------------------------------------------------------------------------------
 // TrafficEntityModule::GenerateVehicleCrashedEvents  @0x82727768  (273 insns)
 //   DWARF `void GenerateVehicleCrashedEvents(OutputBuffer_PostPhysics*)` (BrnTrafficUnity.cpp
@@ -15613,8 +15543,6 @@ void TrafficEntityModule::ClearupCrashedTraffic()
 // The normal-physical driving leg. UpdateNormalPhysical is the manoeuvre arm GenerateDriverInputs
 // dispatches to for a car promoted with E_PHYSICALREASON_NORMAL; everything below it is the
 // shared "drive at Vehicle::GetTargetPos" machinery.
-// ============================================================================================
-
 // --------------------------------------------------------------------------------------------
 // TrafficEntityModule::CalculateDriverGasBrake  @0x82718CD8  (.cpp 16109..16130)
 //
@@ -15959,7 +15887,6 @@ bool TrafficEntityModule::GetSympCrashingTargetPos(CgsSceneManager::EntityId lTa
 }
 
     // (GetVehicle(u32 luIndex) const is header-inline: BrnTrafficEntityModule.h.)
-
 
 
 // --------------------------------------------------------------------------------------------
@@ -16685,16 +16612,6 @@ TrafficEntityModule::FindVehicleTypeAttribKey_EXPENSIVE( u32 luVehicleType ) con
     }
 
     // (GetVehicleTransform(u32 luIndex) const is header-inline: BrnTrafficEntityModule.h.)
-
-    // =========================================================================================
-    // State / flag book-keeping.
-    // =========================================================================================
-
-
-
-
-
-
 
 // ----------------------------------------------------------------------------
 // TrafficEntityModule::UpdatePressure_Reset  @0x8272BB88

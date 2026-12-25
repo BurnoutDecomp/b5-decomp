@@ -1,6 +1,7 @@
 #ifndef BRN_GLOBAL_IRRADIANCE_MANAGER_H
 #define BRN_GLOBAL_IRRADIANCE_MANAGER_H
 
+#include "GameShared/GameClasses/Core/CgsAssert.h"
 #include <cstddef>            // offsetof (the layout pins below)
 
 #include "types.hpp"
@@ -134,6 +135,20 @@ public:
                       "GlobalIrradianceManager is 0x160 (EnvironmentManager +0x700 .. +0x860)");
     }
 };
+}
+
+#ifndef CGS_ARTIST_BRNGLOBALIRRADIANCEMANAGER_H_FILE
+#define CGS_ARTIST_BRNGLOBALIRRADIANCEMANAGER_H_FILE "..\\..\\..\\GameSource\\World/EnvironmentManager/BrnGlobalIrradianceManager.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace BrnWorld {
+inline Matrix44
+GlobalIrradianceManager::GetIrradianceMatrix( u8 lu8Colour ) const
+{
+    CGS_ASSERT_AT( lu8Colour < E_NUM_COLOURS, "lu8Colour < 3" , CGS_ARTIST_BRNGLOBALIRRADIANCEMANAGER_H_FILE, 100);
+
+    return maIrradianceMatrix[lu8Colour];
+}
 }
 
 #endif // BRN_GLOBAL_IRRADIANCE_MANAGER_H

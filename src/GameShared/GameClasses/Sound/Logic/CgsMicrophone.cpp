@@ -55,19 +55,6 @@ void MicrophoneSystem::UpdateMicrophones(f32 lfTimeStep)
 //   then writes the source into the current half -- i.e. mMicrophoneMatrix.Update(lrMatrix)
 //   (previous <- old current, current <- source), NOT Flush (which seeds both halves).
 // ---------------------------------------------------------------------------
-void MicrophoneSystem::Microphone::SetMicrophoneMatrix(const rw::math::vpu::Matrix44Affine& lMicrophoneMatrix)
-{
-    // rw::math::vpu::IsValid(Matrix44Affine) is the SDK's own four-row test (matrix44affine_operation.h), which ARTIST
-    // expands here (0x826AB8C0..0x826ABA60: lvx128 per row, vspltw + vcmpeqfp. per lane).
-    CGS_ASSERT_AT(rw::math::vpu::IsValid(lMicrophoneMatrix), "rw::math::IsValid( lMicrophoneMatrix )", CGS_ARTIST_CGSMICROPHONE_H_FILE, 146);
-
-    // Double-buffer push, NOT Reset: the asm stores the OLD current rows into the
-    // previous half (this+0x40..0x7F) before overwriting the current half with the
-    // source (this+0x00..0x3F).
-    mMicrophoneMatrix.Update(lMicrophoneMatrix);   // shift current->previous, store new current (canonical DataPoint::Update)
-}
-
-// ---------------------------------------------------------------------------
 // MicrophoneSystem::Microphone::GetMicrophoneMatrix()  @ 0x826ABAE8
 //   Validate that the CURRENT microphone matrix is finite, then return it by const
 //   reference. The asm loads the four rows of the current matrix (this+0x00, +0x10,
@@ -77,13 +64,5 @@ void MicrophoneSystem::Microphone::SetMicrophoneMatrix(const rw::math::vpu::Matr
 //   "rw::math::IsValid( mMicrophoneMatrix )" (DWARF CgsMicrophone.h:155). It then
 //   returns r3 == this unchanged: the current matrix half lives at this+0x00, so the
 //   returned reference is &mMicrophoneMatrix.GetCurrent().
-// ---------------------------------------------------------------------------
-const CgsSound::Utils::DataPoint<rw::math::vpu::Matrix44Affine>& MicrophoneSystem::Microphone::GetMicrophoneMatrix() const
-{
-    CGS_ASSERT_AT(rw::math::vpu::IsValid(rw::math::vpu::Matrix44Affine(mMicrophoneMatrix.GetCurrent())), "rw::math::IsValid( mMicrophoneMatrix )", CGS_ARTIST_CGSMICROPHONE_H_FILE, 155);
-
-    return mMicrophoneMatrix;
-}
-
 } // namespace Logic
 } // namespace CgsSound

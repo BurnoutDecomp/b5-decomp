@@ -74,42 +74,6 @@ namespace BrnTrafficIO
         mpShadowMap                 = 0;       // *(this+0x8020) = 0 @0x8275CF40
     }
 
-    // ARTIST 827BB138: write-lock assertion followed by the named queue address.
-    InputBuffer_Dispatch::SceneResultQueue* InputBuffer_Dispatch::GetSceneResultQueue()
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 486);
-        return &mSceneResultQueue;
-    }
-
-    // X360 0x827A0EC0 (asm-line :483) -- write-lock; set the dispatch frame (console word @this+0x8014).
-    void InputBuffer_Dispatch::SetDispatchFrame(CgsGraphics::DispatchFrame* lpDispatchFrame)
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 483);
-        mpDispatchFrame = lpDispatchFrame;
-    }
-
-    // X360 0x827A0F70 (asm-line :489) -- write-lock; set the blobby-shadow buffer (console word @this+0x8018).
-    void InputBuffer_Dispatch::SetBlobbyShadowBuffer(
-        BrnBlobbyShadowManager::BrnBlobbyShadowBuffer* lpBlobbyShadowBuffer)
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 489);
-        mpBlobbyShadowBuffer = lpBlobbyShadowBuffer;
-    }
-
-    // X360 0x827A1020 (asm-line :492) -- write-lock; set the corona-submission interface (console word @this+0x801C).
-    void InputBuffer_Dispatch::SetCoronaSubmissionInterface(
-        BrnCoronaManager::BrnSubmissionInterface* lpCoronaSubmissionInterface)
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 492);
-        mpCoronaSubmissionInterface = lpCoronaSubmissionInterface;
-    }
-
-    // X360 0x827A10D0 (asm-line :495) -- write-lock; set the shadow map (console word @this+0x8020).
-    void InputBuffer_Dispatch::SetShadowMap(BrnWorld::ShadowMap* lpShadowMap)
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 495);
-        mpShadowMap = lpShadowMap;
-    }
 }
 }
 

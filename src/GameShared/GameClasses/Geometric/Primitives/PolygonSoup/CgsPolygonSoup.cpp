@@ -32,26 +32,5 @@ namespace CgsGeometric
             0.f };
         return Vector3(lResult);
     }
-    // GetPolygon @ 0x8283A978
-    // X360: `v3 = a2; if (a2 >= *(this+0x1A)) Assert(...); return 12*v3 + *(this+0x10);`
-    // Index widened from u8 (clrlwi r,24); stride 12 (slwi/add/slwi == index*3*4).
-    u8* PolygonSoup::GetPolygon(u8 lu8PolyIndex) const
-    {
-        CGS_ASSERT_AT(lu8PolyIndex < mu8NumPolygons,
-            "lu8PolyIndex < GetNumPolygons()", KAC_ARTIST_ASSERT_FILE, 183 /* ARTIST 0x8283A9A8 */);
 
-        return mpPolygons + KI_POLYGON_STRIDE * static_cast<s32>(lu8PolyIndex);
-    }
-
-    // GetVertex @ 0x8283A9F0
-    // X360: `v3 = a2; if (a2 >= *(this+0x1C)) Assert(...); return 6*v3 + *(this+0x14);`
-    // Index widened from u16 (clrlwi r,16), compared against the u8 vertex count;
-    // stride 6 (slwi/add/slwi == index*3*2).
-    const PolygonSoupVertex* PolygonSoup::GetVertex(u16 lu16VertexIndex) const
-    {
-        CGS_ASSERT_AT(lu16VertexIndex < mu8NumVertices,
-            "lu8VertexIndex < GetNumVertices()", KAC_ARTIST_ASSERT_FILE, 192 /* ARTIST 0x8283AA20 */);
-
-        return reinterpret_cast<const PolygonSoupVertex*>(mpVertices) + lu16VertexIndex;
-    }
 }

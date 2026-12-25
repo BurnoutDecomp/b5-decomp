@@ -157,25 +157,6 @@ void ArticulatedJointPool::Construct()
     mfMaxTwistVelocityDegrees = 10.0f;   // @828 (same f0 reg/value reused from @820 in the asm)
 }
 
-// GetJoint @ 0x825C2B40 : bounds-/in-use-asserted accessor; returns &maJoints[liJointIndex]
-// (the tail slwi/add/slwi computes this + liJointIndex*80). Both asserts are non-gating tripwires.
-ArticulatedJoint* ArticulatedJointPool::GetJoint(s32 liJointIndex)
-{
-    // Streamed: 0x82093A44 "Invalid joint index: " << liJointIndex (ARTIST 0x825C2B6C..0x825C2BD4, li r5,0xBC).
-    CGS_ASSERT_STREAM_AT(liJointIndex >= 0 && liJointIndex < KI_NUM_JOINTS, "Invalid joint index: " << liJointIndex, CGS_ARTIST_BRNARTICULATEDJOINTPOOL_H_FILE, 188);
-    CGS_ASSERT_AT(IsJointInUse(liJointIndex), "IsJointInUse( liJointIndex )", CGS_ARTIST_BRNARTICULATEDJOINTPOOL_H_FILE, 189);
-    return &maJoints[liJointIndex];
-}
-
-// IsJointInUse @ 0x825C29C8 (const) : reads the u64 mUsedJoints word at +800 and bit-tests
-// (1 << (index & 63)). Two bounds asserts precede it (signed [0,10) 'Invalid joint index: ';
-// inlined CgsBitArray bound 'invalid index : ') -- both non-gating.
-bool ArticulatedJointPool::IsJointInUse(s32 liJointIndex) const
-{
-    CGS_ASSERT_STREAM_AT(liJointIndex >= 0 && liJointIndex < KI_NUM_JOINTS, "Invalid joint index: " << liJointIndex, CGS_ARTIST_BRNARTICULATEDJOINTPOOL_H_FILE, 179);
-    return mUsedJoints.IsBitSet(static_cast<u32>(liJointIndex));
-}
-
 // ---------------------------------------------------------------------------------------
 // ArticulatedJointPool::CreateJoint @ 0x826009C8 (named ARTIST export hole)
 //

@@ -1,4 +1,5 @@
 #pragma once
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include "types.hpp"
 #include "GameShared/GameClasses/Gui/CgsSaveLoad.h"
 #include "GameShared/GameClasses/Gui/CgsImageFileInfo.h"
@@ -183,4 +184,27 @@ private:
 };
 CGS_STATIC_ASSERT(sizeof(MemcardAllocator) == 8, "ARTIST MemcardAllocator size");
 CGS_STATIC_ASSERT(sizeof(SaveLoadSystem) == 0x250, "ARTIST SaveLoadSystem extent");
+}
+
+
+namespace CgsGui {
+    // X360 0x8284BD88.
+    inline s32 XenonFileInputStream::GetSize() const
+    {
+        CGS_ASSERT_STREAM_AT(mhFile != INVALID_HANDLE_VALUE, "File open failed!", CGS_ARTIST_SAVELOAD_H_FILE, 596);
+        return miSize;
+    }
+
+    // X360 0x8284BE28.
+    inline s32 XenonFileInputStream::Read(void* lpBuffer, u32 luBytesToRead)
+    {
+        CGS_ASSERT_STREAM_AT(mhFile != INVALID_HANDLE_VALUE, "File open failed!", CGS_ARTIST_SAVELOAD_H_FILE, 611);
+
+        DWORD luBytesRead = static_cast<DWORD>(luBytesToRead);
+        // The BOOL is compared unsigned (`cmplwi r3,0` at 0x8284BEE4), hence `!= 0u`.
+        CGS_ASSERT_STREAM_AT(::ReadFile(mhFile, lpBuffer, static_cast<DWORD>(luBytesToRead), &luBytesRead, 0) != 0u,
+                             "File read failed!", CGS_ARTIST_SAVELOAD_H_FILE, 614);
+
+        return static_cast<s32>(luBytesRead);
+    }
 }

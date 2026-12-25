@@ -48,6 +48,7 @@
 #ifndef CGS_SOUND_LOGIC_CGSVOICEPOOL_H
 #define CGS_SOUND_LOGIC_CGSVOICEPOOL_H
 
+#include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "types.hpp"
 
 #include "GameShared/GameClasses/Sound/Logic/CgsVoice.h"          // CgsSound::Logic::Voice
@@ -204,5 +205,27 @@ private:
 
 } // namespace Logic
 } // namespace CgsSound
+
+#ifndef CGS_ARTIST_CGSVOICEPOOL_H_FILE
+#define CGS_ARTIST_CGSVOICEPOOL_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Logic/CgsVoicePool.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace CgsSound { namespace Logic {
+inline bool VoicePoolBase::Prepare(PooledVoice* lpaPooledVoices, u32 luNumVoiceProxies)
+{
+    CGS_ASSERT_AT(luNumVoiceProxies != 0, "luNumVoiceProxies > 0", CGS_ARTIST_CGSVOICEPOOL_H_FILE, 170);
+    CGS_ASSERT_AT(lpaPooledVoices, "lapPooledVoices", CGS_ARTIST_CGSVOICEPOOL_H_FILE, 171);
+
+    mpaPooledVoices = lpaPooledVoices;
+
+    for (u32 luIndex = 0; luNumVoiceProxies > luIndex; ++luIndex)
+    {
+        mpaPooledVoices[luIndex].Prepare();
+    }
+
+    muPooledVoiceCount = luNumVoiceProxies;
+    return true;
+}
+}}
 
 #endif // CGS_SOUND_LOGIC_CGSVOICEPOOL_H

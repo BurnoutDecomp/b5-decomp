@@ -1,5 +1,6 @@
 #pragma once
 
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include "types.hpp"
 #include "GameShared/GameClasses/Graphics/ImmediateMode/ImRenderBuffer/CgsIm2dRenderBuffer.h"
 #include "GameShared/GameClasses/Gui/View/AptInterface/CgsAptString.h"
@@ -260,4 +261,17 @@ namespace CgsGui
         ImRendererSet* mpImRenderers;
         CgsGraphics::TextRenderer* mpTextRenderer;
     };
+}
+
+#ifndef CGS_ARTIST_CGSAPTRENDER_H_FILE
+#define CGS_ARTIST_CGSAPTRENDER_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Gui/View/AptInterface/CgsAptRender.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace CgsGui {
+    inline void AptRenderHandler::SetWhiteTexture(renderengine::Texture* lpWhiteTexture)
+    {
+        CGS_ASSERT_STREAM_AT(lpWhiteTexture != 0, "Invalid texture pointer sent to AptRenderHandler::SetWhiteTexture", CGS_ARTIST_CGSAPTRENDER_H_FILE, 314);
+
+        mpWhiteTexture = lpWhiteTexture;
+    }
 }

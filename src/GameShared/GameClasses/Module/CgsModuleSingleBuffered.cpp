@@ -208,22 +208,6 @@ void CgsModule::ModuleSingleBuffered::UnlockForOutput()
     UnlockOutputForRead();
 }
 
-CgsModule::DataStructure* CgsModule::ModuleSingleBuffered::GetInputStructure() const
-{
-    CGS_ASSERT_STREAM_AT(!mbIsNewModule,
-        "This is an old module type - must use old lock/unlock etc etc\n",
-        KAC_CGS_MODULE_SINGLE_BUFFERED_ASSERT_HEADER, 354);
-    return mpInputStructure;
-}
-
-CgsModule::DataStructure* CgsModule::ModuleSingleBuffered::GetOutputStructure() const
-{
-    CGS_ASSERT_STREAM_AT(!mbIsNewModule,
-        "This is an old module type - must use old lock/unlock etc etc\n",
-        KAC_CGS_MODULE_SINGLE_BUFFERED_ASSERT_HEADER, 370);
-    return mpOutputStructure;
-}
-
 CgsModule::DataStructure* CgsModule::ModuleSingleBuffered::CreateInputDataStructure()
 {
     CGS_ASSERT_STREAM_AT(mbIsNewModule,
@@ -276,25 +260,6 @@ bool CgsModule::ModuleSingleBuffered::ReleaseDataStructures(DataStructure* lpInp
         KAC_CGS_MODULE_SINGLE_BUFFERED_PRIVATE_HEADER, 145);
 
     return false;
-}
-
-CgsModule::DataStructure *CgsModule::ModuleSingleBuffered::LockOutputForWrite()
-{
-    CGS_ASSERT_STREAM_AT(!mbIsNewModule,
-        "This is an old module type - must use old lock/unlock etc etc\n",
-        KAC_CGS_MODULE_SINGLE_BUFFERED_ASSERT_HEADER, 284);
-    mOutputBuffer.LockForWrite();
-    mpOutputStructure = mOutputBuffer.GetDataStructure();
-    return mpOutputStructure;
-}
-
-void CgsModule::ModuleSingleBuffered::UnlockOutputForWrite()
-{
-    CGS_ASSERT_STREAM_AT(!mbIsNewModule,
-        "This is an old module type - must use old lock/unlock etc etc\n",
-        KAC_CGS_MODULE_SINGLE_BUFFERED_ASSERT_HEADER, 320);
-    mOutputBuffer.UnlockForWrite();
-    mpOutputStructure = 0;
 }
 
 CgsModule::DataStructure *CgsModule::ModuleSingleBuffered::LockInputForWrite()

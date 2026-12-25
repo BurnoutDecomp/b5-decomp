@@ -194,47 +194,6 @@ namespace
             "ROT, test HNG", CgsDev::E_PMP_7, false, 1.0f, true);
     }
 
-    // X360 0x82765878. Private helper; called by 17 sites (PlayerIsLookingBackwards,
-    // ComputeInitialCoordinatesStandard, ResetAwayFromPlayer, ...).
-    //
-    // Two range asserts (E_GLOBAL_RACE_CAR_INDEX_0 <= index < E_GLOBAL_RACE_CAR_INDEX_COUNT ==
-    // 35), then return &mpaAICars[index]: the X360 forms 0x1560*index + mpaAICars
-    // (sizeof(AICar) == 0x1560 == 5472). AICar is opaque here (its full layout is another TU's),
-    // so the element address is computed by the X360-attested byte stride rather than by
-    // pointer subscript on the incomplete type -- the result is the same &mpaAICars[index].
-    //
-    // ⚠️ CORRECTION 2026-08-26 (aimodule wave) -- THE PREVIOUS NOTE HERE WAS WRONG, AND IT WAS
-    // WRONG IN THE EXPENSIVE DIRECTION: it asserted "an x64 AICar is not 0x1560 bytes" and told
-    // the next wave to rewrite this as `&mpaAICars[index]`. MEASURED, not reasoned:
-    //     sizeof(BrnAI::AICar) == 5472 == 0x1560 on this host, exactly the console stride.
-    // The committed BrnAICar.h is an explicitly-padded reproduction of the 32-bit layout whose
-    // last member ends at 0x1551, and Vector3's 16-byte alignment rounds the object to 0x1560.
-    // So the console constant below is byte-correct here and must NOT be "fixed".
-    // ⛔ It is correct BY ACCIDENT OF THAT PAD MODEL, not by construction -- carve a pointer out
-    // of one of BrnAICar.h's pads and it stops being true, silently, because every address the
-    // wrong pitch produces is still inside the allocation. That is why BrnAICar.h now carries a
-    // `static_assert(sizeof(AICar) == 0x1560)`: the compile gate is the tripwire, and if it ever
-    // fires THEN this becomes `&mpaAICars[index]`.
-    // ⚠️ CORRECTED 2026-08-26 (aicar_reset wave): the note that used to end this block said
-    // "AIModule::Prepare passes this manager a NULL array today, so every caller of this helper
-    // is unreachable until the array lands". THE ARRAY LANDED -- AIModule::maAICars[35] is a real
-    // member and Prepare stage 3 passes it. This helper now returns a real object every call.
-    AICar* ResetOnTrackManager::GetAICar(EGlobalRaceCarIndex leGlobalRaceCarIndex)
-    {
-        CGS_ASSERT_AT(leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0,
-            "leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0",
-                CGS_ARTIST_FILE_BRNRESETONTRACKMANAGER_H, 419 /* ARTIST 0x827658A4 */);
-
-        CGS_ASSERT_AT(leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT,
-            "leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT",
-                CGS_ARTIST_FILE_BRNRESETONTRACKMANAGER_H, 420 /* ARTIST 0x827658C8 */);
-
-
-        static const u32 KU_AI_CAR_STRIDE = 0x1560;  // sizeof(AICar) == 5472 (X360-attested)
-        return reinterpret_cast<AICar*>(
-            reinterpret_cast<u8*>(mpaAICars) + KU_AI_CAR_STRIDE * static_cast<u32>(leGlobalRaceCarIndex));
-    }
-
     // ---------------------------------------------------------------------------------------------
     // Update @0x8279A890
     //
@@ -357,8 +316,6 @@ namespace
     // ring -- and that is what recovers a CRASHED car whose AI pose could not be computed. What
     // it cannot do is place a car that has never been on the road: a rival being put on the
     // STARTING GRID has an empty ring, which is why the type-6 strategy had to be real.
-    // =============================================================================================
-
     // ---------------------------------------------------------------------------------------------
     // PushResetOnTrackRequest @0x82783CE8
     //

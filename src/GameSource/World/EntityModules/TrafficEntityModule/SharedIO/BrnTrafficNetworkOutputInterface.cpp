@@ -47,30 +47,6 @@ namespace BrnTrafficIO
         mbHullSyncDivergence = false;   // 0x7E
     }
 
-    // X360 0x8271D238. Validates the request (three non-gating tripwire asserts, verbatim X360
-    // strings) then packs an ActivateHullEvent on the stack (s32 race-car index, u16 hull, u32
-    // frame) and AddEvent's it onto the embedded queue. Unlike the INPUT interface (AddEventSafe),
-    // the output interface appends unconditionally via AddEvent.
-    void TrafficNetworkOutputInterface::ActivateHull(
-        EActiveRaceCarIndex leActiveRaceCarIndex, u32 luNewActiveHull, u32 luUpdateFrame)
-    {
-        // Header-inline in the original (DWARF decl h:129, body lines 310/311/312 baked at
-        // 0x8271D26C/0x8271D290/0x8271D2B4).
-        CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
-                   "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE_BRNTRAFFICNETWORKINTERFACES_H, 310);
-        CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                   "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE_BRNTRAFFICNETWORKINTERFACES_H, 311);
-        CGS_ASSERT_AT(luNewActiveHull < KU_MAX_HULLS,
-                   "luNewActiveHull < BrnTraffic::KU_MAX_HULLS", CGS_ARTIST_FILE_BRNTRAFFICNETWORKINTERFACES_H, 312);
-
-        ActivateHullEvent lEvent;
-        lEvent.meActiveRaceCarIndex = leActiveRaceCarIndex;
-        lEvent.muNewActiveHull      = static_cast<u16>(luNewActiveHull);
-        lEvent.muUpdateFrame        = luUpdateFrame;
-
-        mActivateHullQueue.AddEvent(lEvent);
-    }
-
     // ---- ADDITIVE (crash parity FX-NETCRASH, 2026-09-25): two setters the header declared with no
     // body. No out-of-line console copy of either: their one caller,
     // TrafficEntityModule::GenerateNetworkUpdateEvents @0x827287A8, inlines both, and the bodies

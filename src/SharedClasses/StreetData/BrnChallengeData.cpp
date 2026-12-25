@@ -78,19 +78,6 @@ namespace BrnStreetData
         mDirty.UnSetBit( static_cast<u32>( leScoreType ) );
     }
 
-    // The owning car id of one score type; only a recorded score has one.
-    ::CgsID ChallengePlayerScoreEntry::GetCarID( ScoreType leScoreType ) const
-    {
-        // ARTIST 0x8254E604, 0x8254E628 and 0x8254E64C name BrnChallengeData.h.
-        CGS_ASSERT_AT( mValidScores.IsBitSet( static_cast<u32>( leScoreType ) ),
-            "mValidScores.IsBitSet( leScoreType )", CGS_ARTIST_HEADER, 470 );
-        CGS_ASSERT_AT( leScoreType >= E_SCORE_TYPE_START,
-            "leScoreType >= E_SCORE_TYPE_START", CGS_ARTIST_HEADER, 471 );
-        CGS_ASSERT_AT( leScoreType < E_SCORE_TYPE_COUNT,
-            "leScoreType < E_SCORE_TYPE_COUNT", CGS_ARTIST_HEADER, 472 );
-        return maCarIDs[ leScoreType ];
-    }
-
     // ChallengePlayerScoreEntry is now defined in the shared BrnChallengeData.h home (above);
     // only its method bodies live here.
     void ChallengePlayerScoreEntry::Construct()
@@ -129,8 +116,6 @@ namespace BrnStreetData
     // both are named in the measured link residue of the scoring mount
     // (scratch/stuntrace_scout/datafeed/objs/undef_demangled.txt). Both are real
     // out-of-line X360 functions, so these are transcriptions.
-    // ========================================================================
-
     // ------------------------------------------------------------------------
     // The per-score-type comparator table (DWARF BrnChallengeData.h:191
     // `mapComparisonFunctions`, X360 off_820A765C). Its two

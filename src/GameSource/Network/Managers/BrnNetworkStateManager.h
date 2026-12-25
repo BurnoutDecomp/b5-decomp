@@ -44,6 +44,7 @@
 // auto-login flow tests meState against it (IsIdle).
 // ===================================================================================
 
+#include "GameShared/GameClasses/Core/CgsAssert.h"
 #include <cstddef>                                                                  // offsetof (_AssertLayout)
 #include "types.hpp"
 #include "BrnCommonTypes.h"                                                         // CgsID
@@ -338,3 +339,40 @@ namespace BrnNetwork
         bool mbRefreshingFreeburnLobbyThisFrame;        // +0xF2
     };
 } // namespace BrnNetwork
+
+#ifndef CGS_ARTIST_BRNNETWORKSTATEMANAGER_H_FILE
+#define CGS_ARTIST_BRNNETWORKSTATEMANAGER_H_FILE "..\\..\\..\\GameSource\\Network/Managers/BrnNetworkStateManager.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace BrnNetwork {
+    inline void StateManager::CurrentPlayerXUIDs::SetXUID(s32 liPlayerId, u64 lqXUID)
+    {
+        s32 liSlot;
+        for (liSlot = 0; liSlot < KI_NUM_SLOTS; ++liSlot)
+        {
+            if (maSlots[liSlot].miPlayerId == KI_FREE_SLOT)
+            {
+                maSlots[liSlot].miPlayerId = liPlayerId;
+                maSlots[liSlot].mu64XUID   = lqXUID;
+                return;
+            }
+        }
+        CGS_FAIL_AT("No free slots!\n", CGS_ARTIST_BRNNETWORKSTATEMANAGER_H_FILE, 600);
+    }
+
+    inline void StateManager::CurrentPlayerXUIDs::GetXUID(s32 liPlayerId, u64* lpXUID)
+    {
+        CGS_ASSERT_AT(lpXUID != 0, "lpXUID", CGS_ARTIST_BRNNETWORKSTATEMANAGER_H_FILE, 608);
+
+        s32 liSlot;
+        for (liSlot = 0; liSlot < KI_NUM_SLOTS; ++liSlot)
+        {
+            if (maSlots[liSlot].miPlayerId == liPlayerId)
+            {
+                *lpXUID = maSlots[liSlot].mu64XUID;
+                return;
+            }
+        }
+        CGS_FAIL_AT("Couldn't find player!\n", CGS_ARTIST_BRNNETWORKSTATEMANAGER_H_FILE, 620);
+    }
+}

@@ -1,6 +1,7 @@
 #ifndef GAMESOURCE_RESOURCE_BRNDLCMANAGER_H
 #define GAMESOURCE_RESOURCE_BRNDLCMANAGER_H
 
+#include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "types.hpp"
 #include "GameShared/GameClasses/Development/DebugSystem/Core/CgsDebugComponent.h"  // CgsDev::DebugComponent (base of DLCDebugComponent)
 #include "GameShared/GameClasses/Module/CgsBaseEventReceiverQueue.h"
@@ -346,5 +347,84 @@ private:
 };
 
 } // namespace BrnResource
+
+#ifndef CGS_ARTIST_BRNDLCMANAGER_H_FILE
+#define CGS_ARTIST_BRNDLCMANAGER_H_FILE "..\\..\\..\\GameSource\\Resource/BrnDLCManager.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace BrnResource {
+    // X360 0x82661628. Returns the bit the given data pack contributes to the availability
+    // mask: mauPackMask[liPack]. The asm indexes *(this + 4*(lPack+2)), i.e. mauPackMask at +0x08.
+    inline u32 DLCFeatureAvailability::GetPackMask(s32 liPack) const
+    {
+        CGS_ASSERT_AT(liPack >= E_DLC_DATA_PACK_START,
+            "lPack >= E_DLC_DATA_PACK_START", CGS_ARTIST_BRNDLCMANAGER_H_FILE, 351 /* ARTIST 0x82661654 */);
+
+        CGS_ASSERT_AT(liPack < E_DLC_DATA_PACK_COUNT,
+            "lPack < E_DLC_DATA_PACK_COUNT", CGS_ARTIST_BRNDLCMANAGER_H_FILE, 352 /* ARTIST 0x82661678 */);
+
+
+        return mauPackMask[liPack];
+    }
+
+    // X360 0x826616A0. When lbAvailable, OR the pack's bit into the running mask. Otherwise the asm
+    // computes (mask == 0) via cntlzw/extrwi and ANDs the running mask with that 0-or-1 boolean -- so
+    // clearing any real (non-zero-mask) pack zeroes the whole availability mask. Reproduced faithfully.
+    inline void DLCFeatureAvailability::SetPackAvailabilityState(s32 liPack, bool lbAvailable)
+    {
+        CGS_ASSERT_AT(liPack >= E_DLC_DATA_PACK_START, "lPack >= E_DLC_DATA_PACK_START", CGS_ARTIST_BRNDLCMANAGER_H_FILE, 362);
+        CGS_ASSERT_AT(liPack < E_DLC_DATA_PACK_COUNT,  "lPack < E_DLC_DATA_PACK_COUNT", CGS_ARTIST_BRNDLCMANAGER_H_FILE, 363);
+
+        // ARTIST 0x8266171C / 0x82661734 calls GetPackMask once in each arm (the flag is tested first).
+        if (lbAvailable)
+        {
+            muAvailabilityMask |= GetPackMask(liPack);
+        }
+        else
+        {
+            muAvailabilityMask &= (GetPackMask(liPack) == 0u);
+        }
+    }
+
+    // X360 0x82472CA8 (store-for-store). Writes mbIsEnabled (@+0x01) unconditionally, then --
+    // only when enabling -- asserts that the content is actually available: the invariant is
+    // "you may not enable a Beat The Team game that is not available". The X360 stores the flag
+    // first (stb r4, 1(r3)) and the assert is non-fatal (it logs and returns the object).
+    inline void DLCBeatTheTeamGame::SetEnabledState(bool lbEnabled)
+    {
+        mbIsEnabled = lbEnabled;
+
+        if (lbEnabled && !mbIsAvailable)
+        {
+            CgsDev::Assert::BeginAssert();
+            CgsDev::Assert::FireAssert("!(mbIsEnabled && !mbIsAvailable)",
+                CGS_ASSERT_LOCATION(CGS_ARTIST_BRNDLCMANAGER_H_FILE, 405));
+            CgsDev::Assert::EndAssert();
+        }
+    }
+
+    // X360 0x82661550. Bounds-checked access into the inline DLC package array: asserts the index
+    // is in [0, muPackageCount) and returns &maPackages[liPackage] (array base == the object, so
+    // the asm computes 76*index + this). The X360 formats the assert message at runtime by
+    // streaming the index between the two baked literals "Package " and " is out of range\n"
+    // through a CgsDev::StrStream, then fires the Begin/Fire/End triad -- the message embeds the
+    // index so it CANNOT collapse to CGS_ASSERT (mirrors CgsMemoryMap::GetBank).
+    inline DLCManager::DLCPackage* DLCManager::GetPackage(s32 liPackage)
+    {
+        if (liPackage < 0 || liPackage >= static_cast<s32>(muPackageCount))
+        {
+            CgsDev::Assert::BeginAssert();
+            CgsDev::StrStream lStrStream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
+            lStrStream << "Package " << liPackage << " is out of range\n";
+            CgsDev::Assert::FireAssert(
+                CgsDev::Assert::gpcMessageBuffer,
+                CGS_ASSERT_LOCATION(CGS_ARTIST_BRNDLCMANAGER_H_FILE,
+                332)); // ARTIST 0x8266160C
+            CgsDev::Assert::EndAssert();
+        }
+
+        return &maPackages[liPackage];   // mulli r11,liPackage,0x4C; add r3,r11,this
+    }
+}
 
 #endif // GAMESOURCE_RESOURCE_BRNDLCMANAGER_H

@@ -9345,7 +9345,9 @@ void RaceCarEntityModule::HandleSelectionRequestStreamingAction(
                         }
                     }
 
-                    mRaceCarStreamer.SetDesiredVehicleData( liSlotIndex, lCarId, mpWheelList->GetWheelData( liWheelIndex )->mID,
+                    // DWARF lists lWheelId by value; ARTIST's registers (r27, r26) come out only from a reference or from the call written in place.
+                    const CgsID lWheelId = mpWheelList->GetWheelData( liWheelIndex )->mID;   // :7623
+                    mRaceCarStreamer.SetDesiredVehicleData( liSlotIndex, lCarId, lWheelId,
                                                             lpAction->maiPriorities[liRequestIndex] );
 
                     if( ( lpAction->mauExtraInfoFlags[liRequestIndex] & 4 ) != 0 )

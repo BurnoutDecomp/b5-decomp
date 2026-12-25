@@ -1,5 +1,6 @@
 #pragma once
 
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include "types.hpp"
 #include "GameShared/GameClasses/System/Resource/CgsResourceIOEvents.h"
 #include "GameShared/GameClasses/System/Resource/CgsResourceRequestQueue.h"
@@ -171,4 +172,140 @@ namespace CgsResource
         bool mbPatchRequestPending;
         Events::AddPatchRequest mAddPatchRequest;
     };
+}
+
+#ifndef CGS_ARTIST_CGSRESOURCEMODULE_H_FILE
+#define CGS_ARTIST_CGSRESOURCEMODULE_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\resource\\CgsResourceModule.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace CgsResource {
+    // ARTIST828FD5C8 retains the complete request until its background scan finishes.
+    inline bool ResourceModule::AddAddPatchRequest(const Events::AddPatchRequest* lpRequest)
+    {
+        if (mbPatchRequestPending)
+        {
+            CgsDev::Assert::BeginAssert();
+            CgsDev::StrStream lMessage(CgsDev::Assert::gpcMessageBuffer,
+                                      CgsDev::Assert::giMessageBufferSize);
+            lMessage << "Can only add 1 patch at a time\n";
+            CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer,
+                CGS_ASSERT_LOCATION("d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\resource\\CgsResourceModule.h", 1028));
+            CgsDev::Assert::EndAssert();
+        }
+        mFileSystem.GetPatchManager()->AddPatch(lpRequest->macFileName, lpRequest->miPriority);
+        mAddPatchRequest = *lpRequest;
+        mbPatchRequestPending = true;
+        return true;
+    }
+
+    // ARTIST828F3D30: open first, allocate the response, then retain it.
+    inline bool ResourceModule::AddOpenFileRequest(const Events::OpenFileRequest* lpRequest)
+    {
+        const s32 liFileId = mFileSystem.Open(lpRequest->GetFileName(), lpRequest->GetFileAccess(),
+                                              lpRequest->GetPriority(), lpRequest->GetUseHDCache());
+        CgsFileSystem::FileHandle lFile;
+        if (liFileId >= 0)
+            lFile.Construct(&mFileSystem, static_cast<u32>(liFileId));
+        else
+            lFile.Construct(0, 0);
+        Events::OpenFileResponse* lpResponse;
+        FileSystemAlloc(&lpResponse);
+        CGS_ASSERT_STREAM_AT(lpResponse != 0,
+            "Failed to allocate temporary memory for file system request\n", CGS_ARTIST_CGSRESOURCEMODULE_H_FILE, 937);
+        lpResponse->Construct(lpRequest->GetUser(), lpRequest->GetEventId());
+        lpResponse->SetFileHandle(lFile);
+        PendingFileResponse* lpPending = mPendingFileResponses.Pop();
+        CGS_ASSERT_STREAM_AT(lpPending != 0,
+            "Failed to allocate record for file system request\n", CGS_ARTIST_CGSRESOURCEMODULE_H_FILE, 941);
+        lpPending->mpResponse = lpResponse;
+        lpPending->meEvent = ResourceIO::EVENT_OPENFILE;
+        lpPending->muFileId = liFileId;
+        return true;
+    }
+
+    // ARTIST 828F3EE0: build the response, close the handle, and queue completion.
+    inline bool ResourceModule::AddCloseFileRequest(const Events::CloseFileRequest* lpRequest)
+    {
+        Events::CloseFileResponse* lpResponse;
+        FileSystemAlloc(&lpResponse);
+        CGS_ASSERT_STREAM_AT(lpResponse != 0,
+            "Failed to allocate temporary memory for file system request\n", CGS_ARTIST_CGSRESOURCEMODULE_H_FILE, 965);
+        const CgsFileSystem::FileHandle lFile = lpRequest->GetFileHandle();
+        lpResponse->Construct(lpRequest->GetUser(), lpRequest->GetEventId());
+        lpResponse->SetFileHandle(lFile);
+        mFileSystem.Close(lpRequest->GetFileHandle().GetFileId());
+        PendingFileResponse* lpPending = mPendingFileResponses.Pop();
+        CGS_ASSERT_STREAM_AT(lpPending != 0,
+            "Failed to allocate record for file system request\n", CGS_ARTIST_CGSRESOURCEMODULE_H_FILE, 971);
+        lpPending->mpResponse = lpResponse;
+        lpPending->meEvent = ResourceIO::EVENT_CLOSEFILE;
+        lpPending->muFileId = lpRequest->GetFileHandle().GetFileId();
+        return true;
+    }
+
+    // ARTIST @0x829070B0. Start the asynchronous read-stream open, build the
+    // response carrying the returned handle, and retain it in the 16-slot
+    // pending pool until FileSystem reports the stream OPEN.
+    inline bool ResourceModule::AddOpenReadStreamRequest(
+        const Events::OpenReadStreamRequest* lpRequest)
+    {
+        Events::OpenReadStreamResponse* lpResponse;
+        const CgsFileSystem::ReadStream lStream = mFileSystem.OpenReadStream(
+            lpRequest->GetFileName(), lpRequest->GetBuffer(),
+            lpRequest->GetBufferSize(), lpRequest->GetNumBlocks(),
+            lpRequest->GetNormalPriority(), lpRequest->GetHighPriority(),
+            lpRequest->GetUseHDCache());
+
+        FileSystemAlloc(&lpResponse);
+        CGS_ASSERT_STREAM_AT(lpResponse != 0,
+            "Failed to allocate temporary memory for file system request\n", CGS_ARTIST_CGSRESOURCEMODULE_H_FILE, 784);
+        const CgsFileSystem::ReadStream lOpenedStream = lStream;
+        lpResponse->Construct(lpRequest->GetUser(), lpRequest->GetEventId(), lOpenedStream);
+
+        PendingFileResponse* lpPending = mPendingFileResponses.Pop();
+        CGS_ASSERT_STREAM_AT(lpPending != 0,
+            "Failed to allocate record for file system request\n", CGS_ARTIST_CGSRESOURCEMODULE_H_FILE, 788);
+        lpPending->mpResponse = lpResponse;
+        lpPending->meEvent = ResourceIO::EVENT_OPENREADSTREAM;
+        lpPending->muFileId = 0xFFFFFFFFu;
+        return lStream.IsValid();
+    }
+
+    // ARTIST @0x82905428. Retain the close response and its stream-table index,
+    // then begin the asynchronous close. Completion is published only after the
+    // FileSystem slot reaches CLOSED.
+    inline bool ResourceModule::AddCloseReadStreamRequest(
+        const Events::CloseReadStreamRequest* lpRequest)
+    {
+        Events::CloseReadStreamResponse* lpResponse;
+        FileSystemAlloc(&lpResponse);
+        CGS_ASSERT_STREAM_AT(lpResponse != 0,
+            "Failed to allocate temporary memory for file system request\n", CGS_ARTIST_CGSRESOURCEMODULE_H_FILE, 860);
+        lpResponse->Construct(lpRequest->GetUser(), lpRequest->GetEventId(), lpRequest->GetStream());
+
+        PendingFileResponse* lpPending = mPendingFileResponses.Pop();
+        CGS_ASSERT_STREAM_AT(lpPending != 0,
+            "Failed to allocate record for file system request\n", CGS_ARTIST_CGSRESOURCEMODULE_H_FILE, 864);
+        lpPending->mpResponse = lpResponse;
+        lpPending->meEvent = ResourceIO::EVENT_CLOSEREADSTREAM;
+        lpPending->muFileId = mFileSystem.GetReadStreamIndex(lpRequest->GetStream());
+        mFileSystem.CloseReadStream(lpRequest->GetStream());
+        return true;
+    }
+
+    // @ 0x828D8310 - write streams are deprecated: unconditionally assert and reject. The
+    // request param is unused (ARTIST streams the rejection diagnostic and returns false).
+    inline bool ResourceModule::AddOpenWriteStreamRequest(const Events::OpenWriteStreamRequest* /*lpRequest*/)
+    {
+        CGS_FAIL_STREAM_AT("Write streams deprecated\n", CGS_ARTIST_CGSRESOURCEMODULE_H_FILE, 840);
+        return false;
+    }
+
+    // @ 0x828D83A0 - write streams are deprecated: unconditionally assert and reject. The
+    // request param is unused (ARTIST streams the rejection diagnostic and returns false).
+    inline bool ResourceModule::AddCloseWriteStreamRequest(const Events::CloseWriteStreamRequest* /*lpRequest*/)
+    {
+        CGS_FAIL_STREAM_AT("Write streams deprecated\n", CGS_ARTIST_CGSRESOURCEMODULE_H_FILE, 903);
+        return false;
+    }
 }

@@ -24,6 +24,8 @@
 // SEQUENCE. GROW additively.
 // ============================================================================
 
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
+#include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "types.hpp"           // s32, u8, u16, u32, f32
 #include "BrnCommonTypes.h"    // Vector3, Matrix44Affine, VecFloat, EntityId, RigidBodyId
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
@@ -209,3 +211,31 @@ namespace Deformation
     };
 }
 }
+
+#ifndef CGS_ARTIST_BRNPHYSICALBODYPARTPOOL_H_FILE
+#define CGS_ARTIST_BRNPHYSICALBODYPARTPOOL_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\deformationmanager\\deformationphysics\\BrnPhysicalBodyPartPool.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace BrnPhysics { namespace Deformation {
+    inline const PhysicalBodyPart* PhysicalBodyPartPool::GetPart(s16 li16Index) const
+    {
+        const u32 luIndex = static_cast<u32>(li16Index);
+        CGS_ASSERT_AT(static_cast<s32>(li16Index) < static_cast<s32>(KU_MAX_DETACHED_PARTS),
+                      "liPartIndex < (int32_t)KU_MAX_DETACHED_PARTS", CGS_ARTIST_BRNPHYSICALBODYPARTPOOL_H_FILE, 176);
+        CGS_ASSERT_AT(mUsedParts.IsBitSet(luIndex), "mUsedParts.IsBitSet( liPartIndex )", CGS_ARTIST_BRNPHYSICALBODYPARTPOOL_H_FILE, 177);
+        return &maParts[luIndex];
+    }
+}}
+
+
+namespace BrnPhysics { namespace Deformation {
+    inline PhysicalBodyPart* PhysicalBodyPartPool::GetPart(s16 li16Index)
+    {
+        CGS_ASSERT_STREAM_AT(li16Index < static_cast<s32>(KU_MAX_DETACHED_PARTS),
+                             "Part index out of range: " << li16Index << "\n",
+                             CGS_ARTIST_BRNPHYSICALBODYPARTPOOL_H_FILE, 162);
+        const u32 luIndex = static_cast<u32>(li16Index);
+        CGS_ASSERT_AT(mUsedParts.IsBitSet(luIndex), "mUsedParts.IsBitSet( liPartIndex )", CGS_ARTIST_BRNPHYSICALBODYPARTPOOL_H_FILE, 163);
+        return &maParts[luIndex];
+    }
+}}

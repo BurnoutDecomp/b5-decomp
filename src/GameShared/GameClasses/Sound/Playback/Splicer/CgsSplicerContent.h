@@ -1,6 +1,7 @@
 #ifndef CGS_SOUND_PLAYBACK_SPLICER_CGSSPLICERCONTENT_H
 #define CGS_SOUND_PLAYBACK_SPLICER_CGSSPLICERCONTENT_H
 
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include "types.hpp"
 
 #include "GameShared/GameClasses/Sound/Playback/CgsContent.h"                 // Content / Factory / ContentSpec
@@ -101,5 +102,44 @@ struct SplicerContentSlot : public ISlotImplementation
 
 } // namespace Playback
 } // namespace CgsSound
+
+#ifndef CGS_ARTIST_CGSSPLICERCONTENT_H_FILE
+#define CGS_ARTIST_CGSSPLICERCONTENT_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/Splicer/CgsSplicerContent.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace CgsSound { namespace Playback {
+// @ 0x826D5AB0. Claim the first of eight bank slots, resolve the endian-mapped
+// v1 Splicer image through the owning factory's manager, then attach the bank's
+// play-count statistics.
+// DWARF locals: lpData (:198), lManager (:203), lbResult (:211); both checks stream their text and neither returns.
+inline bool SplicerContent::DoOnPostLoad()
+{
+    void* lpData = Content::GetData(E_CONTENT_STATE_LOADING);
+    CGS_ASSERT_AT(0 == mpSplicerData, "0 == mpSplicerData", CGS_ARTIST_CGSSPLICERCONTENT_H_FILE, 200);
+    mpSplicerData = lpData;
+
+    SpliceManager& lManager = GetSplicerFactory().GetSpliceManager();
+    meType = lManager.FindFreeSpliceType();
+    CGS_ASSERT_STREAM_AT(meType != -1, "No more Splicer Banks available!", CGS_ARTIST_CGSSPLICERCONTENT_H_FILE, 207);
+
+    bool lbResult = lManager.LoadSplice(mpSplicerData, meType);
+    CGS_ASSERT_STREAM_AT(lbResult, "Splicer Bank failed to Load\n", CGS_ARTIST_CGSSPLICERCONTENT_H_FILE, 214);
+
+    ::new (&mStatistics) SpliceBankStatistics(lManager.GetSpliceContainer(meType), this, meType);
+    return true;
+}
+
+// @ 0x826D5998. Unregister statistics, release the selected bank and clear the
+// loaded-data latch before ContentLoader drops the BinaryFileResource.
+inline bool SplicerContent::DoOnPreUnload()
+{
+    mStatistics.~SpliceBankStatistics();
+    CGS_ASSERT_AT(mpSplicerData != 0, "mpSplicerData", CGS_ARTIST_CGSSPLICERCONTENT_H_FILE, 229);
+
+    GetSplicerFactory().GetSpliceManager().ClearSplice(meType);
+    mpSplicerData = 0;
+    return true;
+}
+}}
 
 #endif // CGS_SOUND_PLAYBACK_SPLICER_CGSSPLICERCONTENT_H

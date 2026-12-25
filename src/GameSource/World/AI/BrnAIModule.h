@@ -1,5 +1,6 @@
 #pragma once
 
+#include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "types.hpp"
 #include "GameShared/GameClasses/Containers/CgsArray.h"
 #include "SharedClasses/BrnSharedConstants.h"   // BrnUpdateSet
@@ -396,4 +397,22 @@ inline AIModule::EPrepareStage operator++(AIModule::EPrepareStage& leEnumIndex, 
     return leOldValue;
 }
 AIModule::EReleaseStage operator++(AIModule::EReleaseStage& leEnumIndex, int);   // the release-stage twin
+}
+
+
+namespace BrnAI {
+inline AIDriver* AIModule::GetAIDriver(EActiveRaceCarIndex leActiveRaceCarIndex)
+{
+    // Both bounds, signed (cmpwi 0 / blt, cmpwi 8 / blt at 0x82765BA4..0x82765BB0).
+    if (!(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0 && leActiveRaceCarIndex < KI_MAX_ACTIVE_RACE_CARS))
+    {
+        CgsDev::Assert::BeginAssert();
+        CgsDev::StrStream lMessage(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
+        lMessage << "Invalid driver index: " << static_cast<s32>(leActiveRaceCarIndex);
+        CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer,
+                                  CGS_ASSERT_LOCATION("d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\ai\\BrnAIModule.h", 453));
+        CgsDev::Assert::EndAssert();
+    }
+    return &maAIDrivers[static_cast<s32>(leActiveRaceCarIndex)];
+}
 }

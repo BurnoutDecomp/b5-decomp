@@ -44,38 +44,6 @@
 namespace CgsNetwork
 {
 
-    // ARTIST 0x8286F658.
-    void SignalMessage::PrepareAck(Message* lpMessage,
-                                   NetworkPlayerID lSendingPlayerID,
-                                   NetworkPlayerID lRecvingPlayerID)
-    {
-        CGS_ASSERT_AT(!IsMessageValid(),
-            "!IsMessageValid()", CGS_ARTIST_SIGNAL_MESSAGE, 98);
-        SetSendingPlayerID(lSendingPlayerID);
-        SetRecvingPlayerID(lRecvingPlayerID);
-        CGS_ASSERT_AT(lpMessage->GetU16Frame() != KU16_INVALID_FRAME,
-            "lpMessage->GetU16Frame() != KU16_INVALID_FRAME", CGS_ARTIST_SIGNAL_MESSAGE, 103);
-
-        Message::PrepareAck(lpMessage->GetType(), lpMessage->GetU16Frame(), lpMessage->GetGameID());
-    }
-
-    // ARTIST 0x8286F758.
-    void SignalMessage::PrepareNack(Message* lpMessage,
-                                    NetworkPlayerID lSendingPlayerID,
-                                    NetworkPlayerID lRecvingPlayerID)
-    {
-        CGS_ASSERT_AT(!IsMessageValid(),
-            "!IsMessageValid()", CGS_ARTIST_SIGNAL_MESSAGE, 126);
-        CGS_ASSERT_AT(lSendingPlayerID != KI_INVALID_PLAYER_ID,
-            "lSendingPlayerID != K_INVALID_PLAYER_ID", CGS_ARTIST_SIGNAL_MESSAGE, 127);
-        CGS_ASSERT_AT(lRecvingPlayerID != KI_INVALID_PLAYER_ID,
-            "lRecvingPlayerID != K_INVALID_PLAYER_ID", CGS_ARTIST_SIGNAL_MESSAGE, 128);
-        SetSendingPlayerID(lSendingPlayerID);
-        SetRecvingPlayerID(lRecvingPlayerID);
-
-        Message::PrepareNack(lpMessage->GetType(), lpMessage->GetU16Frame(), lpMessage->GetGameID());
-    }
-
     // A signal carries the header of the message it acknowledges, so every base scalar
     // travels: the game id and flag byte as full u8s, the type in
     // [0, E_MESSAGE_TYPE_COUNT], the frame in [0, 65534], then both player ids in

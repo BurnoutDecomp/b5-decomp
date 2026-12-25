@@ -228,16 +228,6 @@ void Cgs3dEffectControl::UpdateDoppler(f32 lfFrameTime, s32 liPlayerNum)
 // input block are asserted non-null before the store (assert strings are the source
 // local-variable spellings: "lpNicotineData").
 // ---------------------------------------------------------------------------
-void Cgs3dEffectControl::SetMixerInputValueUnbound(s32 aiSlot, s32 aiValue)
-{
-    Nicotine::DMixIO* lpNicotineData = GetDMixIOPtr();   // asserts: header path 0x820AB7E8, h:225/226
-    CGS_ASSERT_AT(lpNicotineData, "lpNicotineData", KAC_CGS3DEFFECTCONTROL_H, 225);
-    CGS_ASSERT_AT(lpNicotineData->GetDMixInputPtr(), "lpNicotineData->GetDMixInputPtr()", KAC_CGS3DEFFECTCONTROL_H, 226);
-
-    lpNicotineData->GetDMixInputPtr()[aiSlot] = aiValue;
-}
-
-// ---------------------------------------------------------------------------
 // Cgs3dEffectControl::Generate3DParams  @ 0x826EA7D8
 //
 // Recompute the mixer 3D input slots from the sound-logic microphone system.

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "GameShared/GameClasses/Core/CgsStringUtils.h"
 #include "types.hpp"
 #include "BrnCommonTypes.h"               // Vector2/Vector3/Vector3Plus/Vector4/Matrix44/Matrix44Affine aliases
 #include "rw/math/vpu/types.h"            // rw::math::vpu::Vector4 (qualified member type)
@@ -457,3 +458,134 @@ struct ShaderConstantsCPU
 CGS_STATIC_ASSERT((sizeof(ShaderConstantsCPU) == 16), "Serialized CPU constants");
 
 namespace CgsGraphics { extern ShaderConstantTable mShaderConstantTable; }
+
+
+
+// ARTIST 822A08F8 copies whole vector registers in groups of eight.
+inline void ShaderConstantTable::FastNonOverlappedVectorMemcpy(Vector4* lpDest,
+    const rw::math::vpu::Vector4* lpSrc, u32 luNumQw)
+{
+    CGS_ASSERT_AT(luNumQw > 0, "luNumConstants > 0", CGS_ARTIST_ABS_CGSSHADERCONSTANTS_H_FILE, 233);
+
+    u32 luGroups = (luNumQw + 7) >> 3;
+    switch (luNumQw & 7)
+    {
+    case 0:
+        do
+        {
+            *lpDest++ = *lpSrc++;
+        case 7:
+            *lpDest++ = *lpSrc++;
+        case 6:
+            *lpDest++ = *lpSrc++;
+        case 5:
+            *lpDest++ = *lpSrc++;
+        case 4:
+            *lpDest++ = *lpSrc++;
+        case 3:
+            *lpDest++ = *lpSrc++;
+        case 2:
+            *lpDest++ = *lpSrc++;
+        case 1:
+            *lpDest++ = *lpSrc++;
+        }
+        while (--luGroups);
+    }
+}
+
+// DecFIGS CgsShaderConstants.h:472 and the BrnEntityModuleUnity/BrnTrafficUnity
+// call lists identify the Vector3Plus overload at ARTIST 0x822B3458.
+inline void ShaderConstantTable::SetShaderConstantArrayData(u32 luIndex, const rw::math::vpu::Vector3Plus* lpVectors)
+{
+    CGS_ASSERT_AT(luIndex < mu8NumUsedConstants,
+        "luIndex < mu8NumUsedConstants", CGS_ARTIST_ABS_CGSSHADERCONSTANTS_H_FILE, 474 /* ARTIST 0x822B348C */);
+
+    Vector4* lpDest = UpdateShaderChangeTableAndGetConstantDestination(luIndex);
+    CGS_ASSERT_AT(lpDest,
+        "lpDest", CGS_ARTIST_ABS_CGSSHADERCONSTANTS_H_FILE, 478 /* ARTIST 0x822B34C0 */);
+
+    const u32 luNumEntries = maConstants[luIndex].GetNumEntries();
+    // ARTIST 0x822B34D8/0x822B34F4 forwards the unchanged Vector3Plus pointer
+    // to the Vector4 quad-word copy (DecFIGS CgsShaderConstants.h:229).
+    FastNonOverlappedVectorMemcpy(lpDest,
+        reinterpret_cast<const rw::math::vpu::Vector4*>(lpVectors), luNumEntries);
+}
+
+// ARTIST 0x827BAE60 copies the declared array of full matrices into the dispatch bin.
+inline void ShaderConstantTable::SetShaderConstantArrayData(u32 luIndex, const rw::math::vpu::Matrix44* lpaValues)
+{
+    CGS_ASSERT_AT(luIndex < mu8NumUsedConstants, "luIndex < mu8NumUsedConstants",
+                  CGS_ARTIST_ABS_CGSSHADERCONSTANTS_H_FILE, 526);
+
+    Vector4* lpDest = UpdateShaderChangeTableAndGetConstantDestination(luIndex);
+    Matrix44* lpDestMatrix = reinterpret_cast<Matrix44*>(lpDest);
+    for (u32 luIndexInArray = 0; luIndexInArray < maConstants[luIndex].GetNumEntries(); ++luIndexInArray)
+    {
+        lpDestMatrix[luIndexInArray] = lpaValues[luIndexInArray];
+    }
+}
+
+// ARTIST 0x827FB918 converts each entry in the declared affine matrix array.
+inline void ShaderConstantTable::SetShaderConstantArrayData(u32 luIndex, const rw::math::vpu::Matrix44Affine* lpaValues)
+{
+    CGS_ASSERT_AT(luIndex < mu8NumUsedConstants, "luIndex < mu8NumUsedConstants",
+                  "..\\..\\..\\GameShared\\GameClasses\\Graphics\\CgsShaderConstants.h", 508);
+
+    Vector4* lpDest = UpdateShaderChangeTableAndGetConstantDestination(luIndex);
+    Matrix44* lpDestMatrix = reinterpret_cast<Matrix44*>(lpDest);
+    for (u32 luIndexInArray = 0; luIndexInArray < maConstants[luIndex].GetNumEntries(); ++luIndexInArray)
+    {
+        SetMatrixFromAffine(lpDestMatrix[luIndexInArray], lpaValues[luIndexInArray]);
+    }
+}
+
+// @ 0x822B33B8 (the X360's `sub_822B33B8`, called as the world transform setter from
+// WorldEntityModule::RenderInstance) -- SetShaderConstantData(u32, Matrix44Affine).
+// Widens the three-row affine into a full Matrix44: rows 0..2 get their w lane forced
+// to 0 and row 3 (the translation) gets w = 1. That is exactly the asm's four
+// vrlimi128 inserts (a zero vector into rows 0..2, vcfsx-produced 1.0f into row 3).
+inline void ShaderConstantTable::SetShaderConstantData(u32 luIndex, Matrix44Affine::InParam lValue)
+{
+    if (!(luIndex < mu8NumUsedConstants))
+    {
+        CgsDev::Assert::BeginAssert();
+        CgsDev::Assert::FireAssert("luIndex < mu8NumUsedConstants", CGS_ASSERT_LOCATION(CGS_ARTIST_ABS_CGSSHADERCONSTANTS_H_FILE, 443));
+        CgsDev::Assert::EndAssert();
+    }
+
+    Vector4* lpDest = UpdateShaderChangeTableAndGetConstantDestination(luIndex);
+
+    SetMatrixFromAffine(*reinterpret_cast<Matrix44*>(lpDest), lValue);
+}
+
+
+
+// CgsShaderConstants.cpp:141 (decl) / X360 @ 0x823F4170
+// Set the per-entry size in bytes, then recompute the cached array size in quadwords.
+// luNumQwInArray = (mu8NumEntries * mu8SizeInBytes) / 16 (1 qw == 16 bytes). The u8*u8
+// product promotes to signed int, so the X360 emits a signed /16 (the v4<0 && (v4&0xF)
+// round-toward-zero adjust in the pseudocode); plain `/ 16` reproduces it exactly. Assert
+// the result fits the u16 cache field, then store it.
+inline void ShaderConstantTableElement::SetSize(u8 lu8SizeInBytes)
+{
+    mu8SizeInBytes = lu8SizeInBytes;
+
+    const u32 luNumQwInArray = (mu8NumEntries * mu8SizeInBytes) / 16;
+    CGS_ASSERT_AT(luNumQwInArray <= 0xFFFF,
+        "luNumQwInArray <= 0xFFFF", CGS_ARTIST_ABS_CGSSHADERCONSTANTS_H_FILE, 148);
+    mu16SizeOfArrayInQw = static_cast<u16>(luNumQwInArray);
+}
+
+// CgsShaderConstants.cpp:171 (decl) / X360 @ 0x823F41E8
+// Set the entry count, then recompute the cached array size in quadwords. Identical body to
+// SetSize except for which byte field is written first; same signed (mu8NumEntries *
+// mu8SizeInBytes) / 16 idiom, same u16 fit assert, same store.
+inline void ShaderConstantTableElement::SetNumEntries(u8 lu8NumEntries)
+{
+    mu8NumEntries = lu8NumEntries;
+
+    const u32 luNumQwInArray = (mu8NumEntries * mu8SizeInBytes) / 16;
+    CGS_ASSERT_AT(luNumQwInArray <= 0xFFFF,
+        "luNumQwInArray <= 0xFFFF", CGS_ARTIST_ABS_CGSSHADERCONSTANTS_H_FILE, 178);
+    mu16SizeOfArrayInQw = static_cast<u16>(luNumQwInArray);
+}

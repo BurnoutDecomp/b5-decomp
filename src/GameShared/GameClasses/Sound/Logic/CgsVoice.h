@@ -1,6 +1,7 @@
 #ifndef CGS_SOUND_LOGIC_CGSVOICE_H
 #define CGS_SOUND_LOGIC_CGSVOICE_H
 
+#include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "types.hpp"
 
 #include "GameShared/GameClasses/Sound/Playback/CgsHandle.h"   // CgsSound::Playback::Handle<T>
@@ -202,5 +203,19 @@ private:
 
 } // namespace Logic
 } // namespace CgsSound
+
+#ifndef CGS_ARTIST_CGSVOICE_H_FILE2
+#define CGS_ARTIST_CGSVOICE_H_FILE2 "..\\..\\..\\GameShared\\GameClasses\\Sound/Logic/CgsVoice.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace CgsSound { namespace Logic {
+// @ 0x826AD8C0 (DWARF CgsVoice.h:609; its asserts name the header).
+inline void Voice::SetParameter(s32 liParameterIndex, f32 lfValue, Playback::Name lParamName)
+{
+    CGS_ASSERT_AT(liParameterIndex >= 0, "liParameterIndex >= 0", CGS_ARTIST_CGSVOICE_H_FILE2, 611);
+    CGS_ASSERT_AT(mVoiceHandle, "Voice not yet created!", CGS_ARTIST_CGSVOICE_H_FILE2, 612);
+    mVoiceHandle->SetParameter(liParameterIndex, lfValue, lParamName);
+}
+}}
 
 #endif // CGS_SOUND_LOGIC_CGSVOICE_H

@@ -376,3 +376,17 @@ namespace Native
     };
 }
 }
+
+#ifndef CGS_ARTIST_BRNSPARKRENDERER_H_FILE2
+#define CGS_ARTIST_BRNSPARKRENDERER_H_FILE2 "..\\..\\..\\GameSource\\Effects/Particles/Native/BrnSparkRenderer.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace BrnParticle { namespace Native {
+inline void SparkArray::AcquireTexture(CgsResource::SafeResourceHandle<renderengine::Texture> lTexture,
+                                ESparkArrayID leArrayId)
+{
+    CGS_ASSERT_AT((leArrayId >= 0) && (leArrayId < eSparkArray_Max),
+               "( leArrayId >= 0 ) && ( leArrayId < eSparkArray_Max )", CGS_ARTIST_BRNSPARKRENDERER_H_FILE2, 229);
+    maTextures[leArrayId] = lTexture;
+}
+}}

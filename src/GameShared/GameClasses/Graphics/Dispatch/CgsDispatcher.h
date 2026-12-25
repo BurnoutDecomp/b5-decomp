@@ -1,5 +1,7 @@
 #pragma once
 
+#include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include <cstddef>   // offsetof
 #include "GameShared/Jobs/RadixSort/RadixSort.h"
 #include "types.hpp"
@@ -372,3 +374,177 @@ CGS_STATIC_ASSERT((sizeof(DispatchFrame) == 0x180), "ARTIST dispatch frame exten
 CGS_STATIC_ASSERT((__alignof(DispatchFrame) == 0x80), "ARTIST dispatch frame alignment");
 
 } // namespace CgsGraphics
+
+#ifndef CGS_ARTIST_CGSDISPATCHER_H_FILE
+#define CGS_ARTIST_CGSDISPATCHER_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Graphics\\Dispatch\\CgsDispatcher.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace CgsGraphics {
+// @ 0x827F9168
+// Reserve (luNumExtraQwords + 1) quad-words for a command at the current write
+// head, returning the command and recording it as the packet's last command.
+inline DispatchCommand* DispatchBin::AllocateCommand(u32 luNumExtraQwords)
+{
+    CGS_ASSERT_AT(m_pPacketStart != NULL,
+        "m_pPacketStart != NULL", CGS_ARTIST_CGSDISPATCHER_H_FILE, 476);
+    CGS_ASSERT_AT(m_pActiveAllocateMemoryBlock == NULL,
+        "m_pActiveAllocateMemoryBlock == NULL", CGS_ARTIST_CGSDISPATCHER_H_FILE, 477);
+
+    const u32 luNumQwords = luNumExtraQwords + 1;
+    if (static_cast<u32>(m_pNextWord - m_pBin) + luNumQwords >= m_uSize)
+    {
+        HandleMemoryOverflow(luNumQwords);
+    }
+
+    CGS_ASSERT_AT(m_pLastCommandInPacket == NULL
+                   || m_pLastCommandInPacket->GetPacketLength() == m_uSizeUsedLastTime,
+        "m_pLastCommandInPacket->GetPacketLength() == m_uLastAllocationSize",
+            CGS_ARTIST_CGSDISPATCHER_H_FILE, 489);
+
+    DispatchCommand* lpCommand = m_pNextWord;
+    m_uSizeUsedLastTime = luNumExtraQwords;
+    m_pLastCommandInPacket = lpCommand;
+    m_pNextWord = lpCommand + (luNumExtraQwords + 1);
+    return lpCommand;
+}
+
+// @ 0x822A0620
+// Fast path used outside packet building: bump the write head by luQwords
+// quad-words and return the old head. Must not be called mid-packet.
+inline void* DispatchBin::AllocateMemoryFast(u32 luQwords)
+{
+    CGS_ASSERT_AT(m_pPacketStart == NULL,
+        "m_pPacketStart == NULL",
+            "..\\..\\..\\GameShared\\GameClasses\\Graphics\\Dispatch\\CgsDispatcher.h", 437 /* ARTIST 0x822A0650 */);
+
+
+    if (static_cast<u32>(m_pNextWord - m_pBin) + luQwords >= m_uSize)
+    {
+        HandleMemoryOverflow(luQwords);
+    }
+
+    DispatchCommand* lpResult = m_pNextWord;
+    m_pNextWord = lpResult + luQwords;
+    return lpResult;
+}
+
+// @ 0x827F9260
+// Begin a variable-size memory allocation: reserve up to luMaxQwords quad-words
+// and mark the active block at the current write head.
+inline void* DispatchBin::BeginAllocateMemory(u32 luMaxQwords)
+{
+    if (static_cast<u32>(m_pNextWord - m_pBin) + luMaxQwords >= m_uSize)
+    {
+        HandleMemoryOverflow(luMaxQwords);
+    }
+
+    CGS_ASSERT_AT(m_pActiveAllocateMemoryBlock == NULL,
+        "m_pActiveAllocateMemoryBlock == NULL",
+            CGS_ARTIST_CGSDISPATCHER_H_FILE, 522 /* ARTIST 0x827F92B8 */);
+
+    CGS_ASSERT_AT(reinterpret_cast<void*>(m_pPacketStart) == reinterpret_cast<void*>(m_pNextWord),
+        "m_pPacketStart == m_pNextWord",
+            CGS_ARTIST_CGSDISPATCHER_H_FILE, 525 /* ARTIST 0x827F92E4 */);
+
+
+    m_pActiveAllocateMemoryBlock = m_pNextWord;
+    return m_pActiveAllocateMemoryBlock;
+}
+
+// @ 0x822A06C0
+// Open a packet: stamp the packet start at the current write head.
+inline void DispatchBin::BeginPacket()
+{
+    CGS_ASSERT_AT(m_pNextWord != NULL,
+        "m_pNextWord != NULL", CGS_ARTIST_CGSDISPATCHER_H_FILE, 455 /* ARTIST 0x822A06F4 */);
+    CGS_ASSERT_AT(m_pPacketStart == NULL,
+        "m_pPacketStart == NULL", CGS_ARTIST_CGSDISPATCHER_H_FILE, 456 /* ARTIST 0x822A071C */);
+    CGS_ASSERT_AT(static_cast<u32>(m_pNextWord - m_pBin) < m_uSize,
+        "uint32_t( m_pNextWord - m_pBin ) < m_uSize",
+            CGS_ARTIST_CGSDISPATCHER_H_FILE, 457 /* ARTIST 0x822A0754 */);
+
+
+    m_pPacketStart = m_pNextWord;
+}
+
+// @ 0x827E6660
+// Close a variable-size allocation: commit luActualQwords quad-words by
+// advancing both the packet start and the write head past the block.
+inline void DispatchBin::EndAllocateMemory(u32 luActualQwords)
+{
+    CGS_ASSERT_AT(m_pActiveAllocateMemoryBlock != NULL,
+        "m_pActiveAllocateMemoryBlock != NULL",
+            CGS_ARTIST_CGSDISPATCHER_H_FILE, 535 /* ARTIST 0x827E6690 */);
+
+    CGS_ASSERT_AT(reinterpret_cast<void*>(m_pPacketStart) == reinterpret_cast<void*>(m_pNextWord),
+        "m_pPacketStart == m_pNextWord",
+            CGS_ARTIST_CGSDISPATCHER_H_FILE, 540 /* ARTIST 0x827E66BC */);
+
+    CGS_ASSERT_AT(reinterpret_cast<void*>(m_pPacketStart) == m_pActiveAllocateMemoryBlock,
+        "m_pPacketStart == m_pActiveAllocateMemoryBlock",
+            CGS_ARTIST_CGSDISPATCHER_H_FILE, 541 /* ARTIST 0x827E66E8 */);
+
+
+    DispatchPacket* lpEnd = m_pPacketStart + luActualQwords;
+    m_pActiveAllocateMemoryBlock = NULL;
+    m_pPacketStart = lpEnd;
+    m_pNextWord    = lpEnd;
+}
+
+// ARTIST 822A0530: index the native dispatch list array.
+// The bounds diagnostic streams the invalid list ID.
+inline DispatchList* DispatchFrame::GetList(u32 luListId)
+{
+    CGS_ASSERT_AT(m_paLists != NULL, "m_paLists != NULL", CGS_ARTIST_CGSDISPATCHER_H_FILE, 412);
+    CGS_ASSERT_STREAM_AT(luListId < muNumDispatchLists, "Invalid List ID = " << luListId,
+                         CGS_ARTIST_CGSDISPATCHER_H_FILE, 413);
+    return &m_paLists[luListId];
+}
+}
+
+
+namespace CgsGraphics {
+// @ 0x822A0788
+// Ensure the tail key block can hold one more record: allocate a fresh block when
+// the tail is missing or full, then assert the tail exists.
+inline void DispatchList::ReserveKey()
+{
+    if (mpBlockListTail == NULL || mpBlockListTail->muKeyCount >= mpBlockListTail->muKeyCapacity)
+    {
+        AllocateKeyBlock();
+    }
+
+    CGS_ASSERT_AT(mpBlockListTail != NULL, "mpBlockListTail != NULL", CGS_ARTIST_CGSDISPATCHER_H_FILE, 559);
+}
+
+// @ 0x822A0808
+// Submit a packet under a sort key: pack (sortKey << 20 | packetLocalOffset) into
+// the tail block's next slot, then advance the block and list counts.
+inline void DispatchList::Submit(u64 lu64SortKey, DispatchCommand* lpPacket)
+{
+    CGS_ASSERT_AT(lpPacket != NULL, "lpPacket != NULL", CGS_ARTIST_CGSDISPATCHER_H_FILE, 567);
+
+    ReserveKey();
+
+    CGS_ASSERT_AT(mpBlockListTail != NULL, "mpBlockListTail != NULL", CGS_ARTIST_CGSDISPATCHER_H_FILE, 571);
+
+    // Packet offset within the bin, in quad-words (DispatchCommand pointer diff
+    // already scales by sizeof(DispatchCommand) == 16 == the PPC `>> 4`).
+    const s32 liPacketLocalOffset = lpPacket - m_pBinBase;
+
+    const u64 luKey =
+        (lu64SortKey << SortKey::KU_SHIFT_KEY)
+        | (static_cast<u64>(liPacketLocalOffset) & SortKey::KU_MASK_OFFSET);
+
+    // Store the record first, then range-check the offset (matches the asm order).
+    SortKeyBlock* lpTail = mpBlockListTail;
+    lpTail->mpKeyArray[lpTail->muKeyCount].mu64Whole = luKey;
+
+    CGS_ASSERT_AT(static_cast<u32>(liPacketLocalOffset) <= SortKey::KU_MASK_OFFSET,
+                  "uint32_t(liPacketLocalOffset) <= SortKey::KU_MASK_OFFSET",
+                  CGS_ARTIST_CGSDISPATCHER_H_FILE, 588);
+
+    ++mpBlockListTail->muKeyCount;
+    ++muCount;
+}
+}

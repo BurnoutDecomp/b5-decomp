@@ -70,8 +70,6 @@ namespace Deformation
     // (historic) a MEASURED trial link (task #116, M2) put it at 9 unresolved
     // externals, all from CreatePart / UpdateRWBodies / UpdateJoinedParts. NONE were referenced
     // from Construct. TO RE-MERGE: mount this TU and move the body back.
-    // ==========================================================================================
-
     // ------------------------------------------------------------------------------------------
     // Create @ 0x826269A0
     //   Find the first free slot (the asm walks the used-mask fields skipping any all-ones field
@@ -140,14 +138,6 @@ namespace Deformation
     //   used-bit assert "mUsedParts.IsBitSet( liPartIndex )" (BrnPhysicalBodyPartPool.h:177). All
     //   non-gating; returns &maParts[index].
     // ------------------------------------------------------------------------------------------
-    const PhysicalBodyPart* PhysicalBodyPartPool::GetPart(s16 li16Index) const
-    {
-        const u32 luIndex = static_cast<u32>(li16Index);
-        CGS_ASSERT_AT(static_cast<s32>(li16Index) < static_cast<s32>(KU_MAX_DETACHED_PARTS),
-                      "liPartIndex < (int32_t)KU_MAX_DETACHED_PARTS", CGS_ARTIST_BRNPHYSICALBODYPARTPOOL_H_FILE, 176);
-        CGS_ASSERT_AT(mUsedParts.IsBitSet(luIndex), "mUsedParts.IsBitSet( liPartIndex )", CGS_ARTIST_BRNPHYSICALBODYPARTPOOL_H_FILE, 177);
-        return &maParts[luIndex];
-    }
 
 #undef CGS_ARTIST_BRNPHYSICALBODYPARTPOOL_H_FILE
 
@@ -314,8 +304,6 @@ namespace Deformation
     // EventQueue header, so the reinterpret is byte-exact). Queue indices [7] (vs car) / [8]
     // (vs world) are the real interface's own attested accessors. Retire with the model when
     // UpdateJoinedParts re-types onto the real interface. Dead at runtime today (0 hinged parts).
-    // =============================================================================================
-
 }
 }
 namespace BrnPhysics

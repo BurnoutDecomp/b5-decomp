@@ -467,3 +467,106 @@ namespace SceneManagerIO
     };
 }
 }
+
+
+namespace CgsSceneManager { namespace SceneManagerIO {
+    inline const InputBuffer_Query::InSmCoarseQueryQueue* InputBuffer_Query::GetCoarseQueryQueue() const   // @0x828AF270 :509
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_SCENEMANAGERMODULEIO_FILE2, 509);
+        return &mCoarseQueryQueue;
+    }
+
+    inline const InputBuffer_Query::InFineLineTestQueue* InputBuffer_Query::GetFineLineTestQueue() const   // @0x828AF318 :511
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_SCENEMANAGERMODULEIO_FILE2, 511);
+        return &mFineLineTestQueue;
+    }
+
+    inline const InputBuffer_Query::InFineLineTestNearestQueue* InputBuffer_Query::GetFineLineTestNearestQueue() const   // @0x828AF3C0 :512
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_SCENEMANAGERMODULEIO_FILE2, 512);
+        return &mFineLineTestNearestQueue;
+    }
+
+    inline const InputBuffer_Query::InFineLineTestFastDoubleSidedQueue* InputBuffer_Query::GetFineLineTestFastDoubleSidedQueue() const   // @0x828AF468 :513
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_SCENEMANAGERMODULEIO_FILE2, 513);
+        return &mFineLineTestFastDoubleSidedQueue;
+    }
+
+    inline const InputBuffer_Query::InFineSphereTestFastQueue* InputBuffer_Query::GetFineSphereTestFastQueue() const   // @0x828AF510 :514
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_SCENEMANAGERMODULEIO_FILE2, 514);
+        return &mFineSphereTestFastQueue;
+    }
+
+    inline const InputBuffer_Query::InFineVolumeTestDeepestQueue* InputBuffer_Query::GetFineVolumeTestDeepestQueue() const   // @0x828AF5B8 :515
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_SCENEMANAGERMODULEIO_FILE2, 515);
+        return &mFineVolumeTestDeepestQueue;
+    }
+
+    inline const InputBuffer_Query::InFineVolumeTestQueue* InputBuffer_Query::GetFineVolumeTestQueue() const   // @0x828AF660 :516
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_SCENEMANAGERMODULEIO_FILE2, 516);
+        return &mFineVolumeTestQueue;
+    }
+
+    inline const InputBuffer_Query::InTriangleCollisionLineTestQueue* InputBuffer_Query::GetTriangleCollisionLineTestQueue() const   // @0x828AF708 :517
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_SCENEMANAGERMODULEIO_FILE2, 517);
+        return &mTriangleCollisionLineTestQueue;
+    }
+
+    inline const InputBuffer_Query::InTriangleCollisionLineTestNearestQueue* InputBuffer_Query::GetTriangleCollisionLineTestNearestQueue() const   // @0x828AF7B0 :518
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_SCENEMANAGERMODULEIO_FILE2, 518);
+        return &mTriangleCollisionLineTestNearestQueue;
+    }
+
+    inline const InputBuffer_Query::InTriangleCollisionSphereTestQueue* InputBuffer_Query::GetTriangleCollisionSphereTestQueue() const   // @0x828AF858 :519
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_SCENEMANAGERMODULEIO_FILE2, 519);
+        return &mTriangleCollisionSphereTestQueue;
+    }
+
+    inline InputBuffer_Query::InTriangleCollisionLineTestQueue* TriCacheQueryBuffer::GetTriangleCollisionLineTestQueue()   // @0x828AFBA0 :678
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_SCENEMANAGERMODULEIO_FILE2, 678);
+        return &mTriangleCollisionLineTestQueue;
+    }
+
+    inline InputBuffer_Query::InTriangleCollisionLineTestNearestQueue* TriCacheQueryBuffer::GetTriangleCollisionLineTestNearestQueue()   // @0x828AFC48 :679
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_SCENEMANAGERMODULEIO_FILE2, 679);
+        return &mTriangleCollisionLineTestNearestQueue;
+    }
+
+    inline InputBuffer_Query::InTriangleCollisionSphereTestQueue* TriCacheQueryBuffer::GetTriangleCollisionSphereTestQueue()   // @0x828AFCF0 :680
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_SCENEMANAGERMODULEIO_FILE2, 680);
+        return &mTriangleCollisionSphereTestQueue;
+    }
+}}
+
+
+namespace CgsSceneManager { namespace SceneManagerIO {
+    // X360 0x825BD8C0: write-lock (bit 3) handle to the embedded scene-update input aggregate (this+16).
+    inline InSceneUpdateInterface* InputBuffer_Update::GetInSceneUpdateInterface()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(),
+            "Not locked for writing\n",
+            "..\\..\\..\\GameShared\\GameClasses\\SceneManager/CgsSceneManagerModuleIO.h", 463);
+        return &mInSceneUpdateInterface;
+    }
+
+    // X360 0x828AF1C8: the CONST twin -- READ-lock (bit 4) handle to the same aggregate.
+    // Same `return this + 16`, different tripwire; see the header for why the pair exists and
+    // which caller takes which. StartUpdateTriangleCache @0x828C73D8 is the read-lock caller.
+    inline const InSceneUpdateInterface* InputBuffer_Update::GetInSceneUpdateInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(),
+            "Not locked for reading\n", CGS_ARTIST_SCENEMANAGERMODULEIO_FILE2, 462);
+        return &mInSceneUpdateInterface;
+    }
+}}

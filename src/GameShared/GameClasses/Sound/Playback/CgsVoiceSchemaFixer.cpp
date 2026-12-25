@@ -21,18 +21,6 @@ namespace CgsSound
 namespace Playback
 {
 
-const FeatureSchema& VoiceSchema::GetFeatureSchema(u32 lu32I) const
-{
-    CGS_ASSERT_AT(lu32I < mu32FeatureSchemaCount, "lu32I < mu32FeatureSchemaCount", CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 1364);
-    const FeatureSchema* lpSchema = mapFeatureSchema[lu32I];
-    CGS_ASSERT_AT(lpSchema, "lpSchema", CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 1281);
-    CGS_ASSERT_STREAM_AT((reinterpret_cast<uintptr_t>(lpSchema) & 1) == 0,
-        "This Data Structure is not resolved. (Name "
-            << Name::PointerToName(lpSchema) << " found in a pointer context.)",
-        CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 1282);
-    return *lpSchema;
-}
-
 template <>
 void EntityFixer<VoiceSchema>::DoFixDown(Entity& arEntity) const
 {

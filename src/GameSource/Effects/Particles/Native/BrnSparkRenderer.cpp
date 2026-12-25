@@ -351,19 +351,8 @@ void SparkArray::FreeUnusedBuckets(f32 lfCurrentTime)
 // strings are "( leArrayId >= 0 ) && ( leArrayId < eSparkArray_Max )" at BrnSparkRenderer.h:229
 // (the publish, `li r5, 0xE5`) and :240 (the read, `li r5, 0xF0`).
 // =============================================================================================
-void SparkArray::AcquireTexture(CgsResource::SafeResourceHandle<renderengine::Texture> lTexture,
-                                ESparkArrayID leArrayId)
-{
-    CGS_ASSERT_AT((leArrayId >= 0) && (leArrayId < eSparkArray_Max),
-               "( leArrayId >= 0 ) && ( leArrayId < eSparkArray_Max )", CGS_ARTIST_FILE_BRNSPARKRENDERER_H, 229);
-    maTextures[leArrayId] = lTexture;
-}
 
 // SparkArray::GetTexture is header-inline (BrnSparkRenderer.h:240, DWARF :221).
-
-
-
-
 
 
 // =============================================================================================

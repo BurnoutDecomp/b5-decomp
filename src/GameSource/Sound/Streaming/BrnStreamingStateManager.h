@@ -1,6 +1,7 @@
 #ifndef BRN_SOUND_LOGIC_STREAMING_STREAMING_STATE_MANAGER_H
 #define BRN_SOUND_LOGIC_STREAMING_STREAMING_STATE_MANAGER_H
 
+#include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "types.hpp"
 #include "GameSource/Sound/Module/LogicModule/BrnStateManager.h"   // BrnSound::Logic::BrnStateManager (committed base)
 
@@ -160,5 +161,73 @@ private:
 } // namespace Streaming
 } // namespace Logic
 } // namespace BrnSound
+
+#ifndef CGS_ARTIST_BRNSTREAMINGSTATEMANAGER_H_FILE
+#define CGS_ARTIST_BRNSTREAMINGSTATEMANAGER_H_FILE "..\\..\\..\\GameSource\\Sound/Streaming/BrnStreamingStateManager.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace BrnSound { namespace Logic { namespace Streaming {
+inline void StreamingStateManager::PostStreamRequest( const StreamRequest& lStreamRequest )
+{
+    CGS_ASSERT_AT( muPlayRequestCount < E_MAX_STREAM_REQUESTS,
+        "muPlayRequestCount < E_MAX_STREAM_REQUESTS",
+            CGS_ARTIST_BRNSTREAMINGSTATEMANAGER_H_FILE, 257 /* ARTIST 0x82683520 */);
+
+
+    maPlayRequests[muPlayRequestCount] = lStreamRequest;
+
+    maPlayRequests[muPlayRequestCount].mfTimeStamp  = mfCurrentTime;
+    maPlayRequests[muPlayRequestCount].mu32UniqueId = muUniqueId;
+    ++muUniqueId;
+
+    ++muPlayRequestCount;
+
+    // [DIAG] NOT IN THE X360 BINARY (BRN_STREAM_DIAG=1). Witnesses the PLAY request
+    // as posted: which user, which ContentSpec, what priority, which ring slot.
+
+}
+
+inline void StreamingStateManager::PostStreamRequestInternal( const StreamRequest& arRequest )
+{
+    CGS_ASSERT_AT( muPlayRequestCount < E_MAX_STREAM_REQUESTS,
+        "muPlayRequestCount < E_MAX_STREAM_REQUESTS",
+            CGS_ARTIST_BRNSTREAMINGSTATEMANAGER_H_FILE, 307 /* ARTIST 0x826836D8 */);
+
+
+    maPlayRequests[muPlayRequestCount] = arRequest;
+    ++muPlayRequestCount;
+}
+
+inline void StreamingStateManager::RePostStreamRequest( const StreamRequest& request )
+{
+    CGS_ASSERT_AT( muNumRePostRequests < E_MAX_REQUEST_RE_POSTS,
+        "muNumRePostRequests < E_MAX_REQUEST_RE_POSTS",
+            CGS_ARTIST_BRNSTREAMINGSTATEMANAGER_H_FILE, 349 /* ARTIST 0x82683780 */);
+
+
+    maRePostRequests[muNumRePostRequests] = request;
+    ++muNumRePostRequests;
+}
+
+inline void StreamingStateManager::PostStreamRequest(const StreamStopRequest& lStopRequest)
+{
+    CGS_ASSERT_AT(muStopRequestCount < E_MAX_STREAM_REQUESTS,
+               "muStopRequestCount < E_MAX_STREAM_REQUESTS", CGS_ARTIST_BRNSTREAMINGSTATEMANAGER_H_FILE, 282);
+    // ARTIST 0x82683620..0x8268368C copies the request to its slot before
+    // stamping the current time and request identifier there.
+    maStopRequests[muStopRequestCount] = lStopRequest;
+    maStopRequests[muStopRequestCount].mfTimeStamp = mfCurrentTime;
+    maStopRequests[muStopRequestCount].mu32UniqueId = muUniqueId;
+    ++muUniqueId;
+    ++muStopRequestCount;
+}
+
+inline void StreamingStateManager::PostStreamRequestInternal(const StreamStopRequest& arRequest)
+{
+    CGS_ASSERT_AT(muStopRequestCount < E_MAX_STREAM_REQUESTS,
+               "muStopRequestCount < E_MAX_STREAM_REQUESTS", CGS_ARTIST_BRNSTREAMINGSTATEMANAGER_H_FILE, 328);
+    maStopRequests[muStopRequestCount++] = arRequest;
+}
+}}}
 
 #endif // BRN_SOUND_LOGIC_STREAMING_STREAMING_STATE_MANAGER_H

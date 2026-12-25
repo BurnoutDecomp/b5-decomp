@@ -1,5 +1,6 @@
 #pragma once
 
+#include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "SharedClasses/DataLists/VehicleList.h"   // as in LegacySrc
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameShared/GameClasses/Development/CgsStrStream.h"
@@ -5075,5 +5076,32 @@ inline void OnlineGameResults::Clear()
         maiRoundStuntScores[liRound]      = 0;
         maiRoundStuntMultipliers[liRound] = 0;
     }
+}
+}}
+
+
+namespace BrnGameState { namespace GameStateModuleIO {
+// X360 0x82355088. Initialise a setup-network-car action payload (7 members). The three asserts
+// bound the race-car index and reject the null model id (expression/file/line byte-exact).
+inline void SetupNetworkCarAction::Construct(EPlayerScoringIndex lePlayerScoringIndex,
+                                      EActiveRaceCarIndex leActiveRaceCarIndex,
+                                      Vector3             lPos,
+                                      Vector3             lAt,
+                                      CgsID               lModelId,
+                                      CgsID               lWheelModelId,
+                                      f32                 lfBaseDeformationAmount)
+{
+    CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0, "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_BRNGAMEACTIONS_H_FILE_RELATIVE, 783);
+    CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT, "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_BRNGAMEACTIONS_H_FILE_RELATIVE, 784);
+    CGS_ASSERT_AT(lModelId != 0, "lModelId != kCGSID_NULL", CGS_ARTIST_BRNGAMEACTIONS_H_FILE_RELATIVE, 785);
+
+    mfBaseDeformationAmount = lfBaseDeformationAmount;   // stfs f31, 0x38(r31) @0x82355140
+    mWorldSpacePosition  = lPos;
+    // ARTIST 0x82355148-0x82355158 stores the indices before the model IDs and orientation.
+    mePlayerScoringIndex = lePlayerScoringIndex;
+    meActiveRaceCarIndex = leActiveRaceCarIndex;
+    mModelId             = lModelId;
+    mWheelModelId        = lWheelModelId;
+    mAt                  = lAt;
 }
 }}

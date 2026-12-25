@@ -238,27 +238,6 @@ bool StreamingStateManager::Release()
 // The X360 6-word straight-line copy is expressed as a struct assignment. Assert
 // message is X360 rodata reproduced VERBATIM (no trailing \n; path/line dropped).
 // ---------------------------------------------------------------------------
-void StreamingStateManager::PostStreamRequest( const StreamRequest& lStreamRequest )
-{
-    CGS_ASSERT_AT( muPlayRequestCount < E_MAX_STREAM_REQUESTS,
-        "muPlayRequestCount < E_MAX_STREAM_REQUESTS",
-            KAC_ARTIST_ASSERT_FILE, 257 /* ARTIST 0x82683520 */);
-
-
-    maPlayRequests[muPlayRequestCount] = lStreamRequest;
-
-    maPlayRequests[muPlayRequestCount].mfTimeStamp  = mfCurrentTime;
-    maPlayRequests[muPlayRequestCount].mu32UniqueId = muUniqueId;
-    ++muUniqueId;
-
-    ++muPlayRequestCount;
-
-    // [DIAG] NOT IN THE X360 BINARY (BRN_STREAM_DIAG=1). Witnesses the PLAY request
-    // as posted: which user, which ContentSpec, what priority, which ring slot.
-
-}
-
-// ---------------------------------------------------------------------------
 // StreamingStateManager::PostStreamRequestInternal(const StreamRequest&)  @ 0x826836A8
 //   DWARF (BrnStreamingStateManager.h:305): private void (const StreamRequest&).
 //
@@ -267,18 +246,6 @@ void StreamingStateManager::PostStreamRequest( const StreamRequest& lStreamReque
 // of cmplwi>=6 join at the copy+increment), so it collapses to a single non-gating
 // CGS_ASSERT. The raw 6-word copy is expressed as a struct assignment. Message VERBATIM
 // (no trailing \n).
-// ---------------------------------------------------------------------------
-void StreamingStateManager::PostStreamRequestInternal( const StreamRequest& arRequest )
-{
-    CGS_ASSERT_AT( muPlayRequestCount < E_MAX_STREAM_REQUESTS,
-        "muPlayRequestCount < E_MAX_STREAM_REQUESTS",
-            KAC_ARTIST_ASSERT_FILE, 307 /* ARTIST 0x826836D8 */);
-
-
-    maPlayRequests[muPlayRequestCount] = arRequest;
-    ++muPlayRequestCount;
-}
-
 // ---------------------------------------------------------------------------
 // StreamingStateManager::RePostStreamRequest(const StreamRequest&)  @ 0x82683750
 //   DWARF (BrnStreamingStateManager.h:347): private void (const StreamRequest&).
@@ -291,36 +258,6 @@ void StreamingStateManager::PostStreamRequestInternal( const StreamRequest& arRe
 // muNumRePostRequests. Assert collapses the BeginAssert/FireAssert/EndAssert triple ->
 // one CGS_ASSERT; message reproduced VERBATIM from FireAssert rodata (no trailing \n).
 // ---------------------------------------------------------------------------
-void StreamingStateManager::RePostStreamRequest( const StreamRequest& request )
-{
-    CGS_ASSERT_AT( muNumRePostRequests < E_MAX_REQUEST_RE_POSTS,
-        "muNumRePostRequests < E_MAX_REQUEST_RE_POSTS",
-            KAC_ARTIST_ASSERT_FILE, 349 /* ARTIST 0x82683780 */);
-
-
-    maRePostRequests[muNumRePostRequests] = request;
-    ++muNumRePostRequests;
-}
-
-void StreamingStateManager::PostStreamRequest(const StreamStopRequest& lStopRequest)
-{
-    CGS_ASSERT_AT(muStopRequestCount < E_MAX_STREAM_REQUESTS,
-               "muStopRequestCount < E_MAX_STREAM_REQUESTS", KAC_ARTIST_ASSERT_FILE, 282);
-    // ARTIST 0x82683620..0x8268368C copies the request to its slot before
-    // stamping the current time and request identifier there.
-    maStopRequests[muStopRequestCount] = lStopRequest;
-    maStopRequests[muStopRequestCount].mfTimeStamp = mfCurrentTime;
-    maStopRequests[muStopRequestCount].mu32UniqueId = muUniqueId;
-    ++muUniqueId;
-    ++muStopRequestCount;
-}
-
-void StreamingStateManager::PostStreamRequestInternal(const StreamStopRequest& arRequest)
-{
-    CGS_ASSERT_AT(muStopRequestCount < E_MAX_STREAM_REQUESTS,
-               "muStopRequestCount < E_MAX_STREAM_REQUESTS", KAC_ARTIST_ASSERT_FILE, 328);
-    maStopRequests[muStopRequestCount++] = arRequest;
-}
 
 void StreamingStateManager::RemoveRequestsForUser(const StreamStopRequest& arRequest)
 {

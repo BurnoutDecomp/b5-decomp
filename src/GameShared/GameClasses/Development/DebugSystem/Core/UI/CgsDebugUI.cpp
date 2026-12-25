@@ -33,14 +33,6 @@ namespace CgsDev
         // The accessors are header-inline: neither ARTIST nor PS3 DecFIGS holds a body for any of them.
 
 
-
-
-
-
-
-
-
-
         // X360 0x8282FA50. Copy the default palette/metrics, seed the cascade position, construct the
         // controller and managers, initialize the console/script/command members, then register the
         // built-in Text Size variable. ScriptInterface::Construct and CommandWindow::Construct retain
@@ -501,15 +493,6 @@ namespace CgsDev
             // ARTIST 82817A60 draws an active window last whenever one is set.
             if (mpActiveWindow)
                 mpActiveWindow->Render(mp2dRender);
-        }
-
-        // X360 0x828221A8 (CgsDebugUI.h:246). Asserts the 2D immediate renderer has been wired
-        // (DebugManager::ConstructRenderer calls Set2DRenderer at boot) then returns it. Every
-        // window/menu/log ComputeSize-style measure path reaches the font metrics through here.
-        Debug2DImmediateRender* const DebugUI::Get2DRenderer() const
-        {
-            CGS_ASSERT_AT(mp2dRender != NULL, "mp2dRender != NULL", CGS_ARTIST_CGSDEBUGUI_HEADER, 246);
-            return mp2dRender;
         }
 
         void DebugUI::Set2DRenderer(Debug2DImmediateRender* lpRender)  { mp2dRender = lpRender; }

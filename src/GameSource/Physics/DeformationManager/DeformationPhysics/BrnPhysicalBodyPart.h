@@ -561,3 +561,18 @@ namespace Deformation
     void ReadJointBreakCensusDiag(JointBreakCensusDiag& lrOut);
 }
 }
+
+
+namespace BrnPhysics { namespace Deformation {
+    // ARTIST 0x825C1B68: the header-inline body's assert (BrnPhysicalBodyPart.h:743), then
+    // Reciprocal(maxAngle) * rotation -- the rwmath two-Newton-step Reciprocal (vrefp, vnmsubfp / vmaddfp
+    // twice, each with its own vcfsx one) and the vmulfp128 against the splatted rotation.
+    inline VecFloat PhysicalBodyPart::GetJointRotationProportion() const
+    {
+        CGS_ASSERT_AT(mbJoinedToVehicle, "IsJoinedToVehicle()", CGS_ARTIST_BRNPHYSICALBODYPART_H_FILE, 743);
+
+        const VecFloat lvfMaxJointAngle = mLocalInitialComPositionPlusMaxJointAngle.GetPlus();
+        const VecFloat lvfJointRotation = mLocalJointPositionPlusRotation.GetPlus();
+        return rw::math::vpu::Reciprocal(lvfMaxJointAngle) * lvfJointRotation;
+    }
+}}

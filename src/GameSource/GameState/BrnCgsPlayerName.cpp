@@ -18,15 +18,6 @@
 namespace CgsNetwork
 {
 
-void PlayerName::Construct(const char* lpcPlayerName)
-{
-    CGS_ASSERT_AT(lpcPlayerName, "lpcPlayerName", CGS_ARTIST_FILE, 86);
-    CGS_ASSERT_STREAM_AT(std::strlen(lpcPlayerName) < static_cast<u32>(KI_USERNAME_LENGTH),
-                         "Player name '" << lpcPlayerName << "' too long. Max length=" << static_cast<s32>(KI_USERNAME_LENGTH),
-                         CGS_ARTIST_FILE, 87);
-    CgsCore::StrnCpy(macName, lpcPlayerName, KI_USERNAME_LENGTH);
-}
-
 }
 
 #undef CGS_ARTIST_FILE

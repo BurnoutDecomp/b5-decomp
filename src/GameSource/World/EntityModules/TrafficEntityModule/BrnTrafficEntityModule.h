@@ -2296,3 +2296,14 @@ namespace BrnTrafficIO { class TrafficTypeResponse; }
         }
     }
 }
+
+
+namespace BrnTraffic {
+    // DWARF :1602 (BrnTrafficUnity.cpp:18527, .cpp 9146). Every X360 caller inlines it to the
+    // list node's muPrevParam.
+    inline u32 TrafficEntityModule::GetParamBehind(u32 luParam) const
+    {
+        CGS_ASSERT_AT(luParam < KU_MAX_PARAMS, "luParam < KU_MAX_PARAMS", BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE, 2619);
+        return maParamListNodes[luParam].muPrevParam;
+    }
+}

@@ -21,44 +21,6 @@ namespace CgsFileSystem
     {
     }
 
-    // ARTIST 0x826610A8. Assertion continuation still returns the copied handle.
-    Handle AsyncOp::GetLastOperationHandle()
-    {
-        if (mbOperating)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::StrStream lAssertMessage(
-                CgsDev::Assert::gpcMessageBuffer,
-                CgsDev::Assert::giMessageBufferSize);
-            lAssertMessage << "Last operation has not been waited before\n";
-            CgsDev::Assert::FireAssert(
-                CgsDev::Assert::gpcMessageBuffer,
-                CGS_ASSERT_LOCATION(CGS_ARTIST_FILE,
-                152));
-            CgsDev::Assert::EndAssert();
-        }
-        return mHandle;
-    }
-
-    // ARTIST 0x82661160. Assertion continuation still returns the stored result.
-    s32 AsyncOp::GetLastOperationResult()
-    {
-        if (mbOperating)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::StrStream lAssertMessage(
-                CgsDev::Assert::gpcMessageBuffer,
-                CgsDev::Assert::giMessageBufferSize);
-            lAssertMessage << "Last operation has not been waited before\n";
-            CgsDev::Assert::FireAssert(
-                CgsDev::Assert::gpcMessageBuffer,
-                CGS_ASSERT_LOCATION(CGS_ARTIST_FILE,
-                159));
-            CgsDev::Assert::EndAssert();
-        }
-        return miResult;
-    }
-
 } // namespace CgsFileSystem
 
 #undef CGS_ARTIST_FILE

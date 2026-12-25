@@ -15,6 +15,7 @@
 // @+0xA04, miCurrentCheckpointIndex @+0xA08, mfDistance @+0xA0C,
 // mfTakenDownTimePenalty @+0xA10, mbValid @+0xA14.
 
+#include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "types.hpp"
 #include "BrnCommonTypes.h"                              // Vector3
 #include "SharedClasses/AI/AISectionsResourceType.h"     // BrnAI::AISection / AISectionsData
@@ -145,6 +146,36 @@ private:
     // up to the 0xA18 stride are trailing pad.
     u8   maPad0xA15[3];                               // +0xA15 .. +0xA17
 };
+}
+
+#ifndef CGS_ARTIST_BRNRACEBALANCINGROUTE_H_FILE
+#define CGS_ARTIST_BRNRACEBALANCINGROUTE_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\ai\\racebalancing\\BrnRaceBalancingRoute.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace BrnAI {
+// @0x827658F0
+// Returns the par time for the (graph,index) cell, biased by the racer's
+// take-down count: a take-down adds mfTakenDownTimePenalty seconds to every par
+// time (asm: result = mafTimes[gt][idx] + (f32)miTakenDownCount * (*+0xA10)).
+// The four ordered asserts fire when the table is invalid or the indices are out
+// of range; their messages are taken verbatim from the X360 FireAssert calls.
+inline f32 RaceBalancingRoute::GetTime(GraphType leGraphType, s32 liTimeIndex) const
+{
+    CGS_ASSERT_AT(mbValid,
+        "mbValid", CGS_ARTIST_BRNRACEBALANCINGROUTE_H_FILE, 203 /* ARTIST 0x82765924 */);
+    CGS_ASSERT_AT(liTimeIndex >= 0,
+        "liTimeIndex >= 0", CGS_ARTIST_BRNRACEBALANCINGROUTE_H_FILE, 204 /* ARTIST 0x82765948 */);
+    CGS_ASSERT_AT(liTimeIndex < miTimeCount,
+        "liTimeIndex < miTimeCount", CGS_ARTIST_BRNRACEBALANCINGROUTE_H_FILE, 205 /* ARTIST 0x82765970 */);
+    CGS_ASSERT_AT(leGraphType >= 0,
+        "leGraphType >= 0", CGS_ARTIST_BRNRACEBALANCINGROUTE_H_FILE, 206 /* ARTIST 0x82765994 */);
+    CGS_ASSERT_AT(leGraphType < E_GRAPH_TYPE_COUNT,
+        "leGraphType < E_GRAPH_TYPE_COUNT", CGS_ARTIST_BRNRACEBALANCINGROUTE_H_FILE, 207 /* ARTIST 0x827659B8 */);
+
+
+    return mafTimes[leGraphType][liTimeIndex]
+           + static_cast<f32>(miTakenDownCount) * mfTakenDownTimePenalty;
+}
 }
 
 #endif

@@ -1,6 +1,7 @@
 #ifndef BRN_SOUND_MODULE_LOGIC_MODULE_BRN_SOUND_LOGIC_MODULE_IO_H
 #define BRN_SOUND_MODULE_LOGIC_MODULE_BRN_SOUND_LOGIC_MODULE_IO_H
 
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include <cstddef>   // offsetof (buffer layout asserts)
 #include "types.hpp"
 #include "GameShared/GameClasses/Module/CgsIOBuffer.h"   // CgsModule::IOBuffer (base; lock state machine)
@@ -141,5 +142,65 @@ namespace Io
 } // namespace Io
 } // namespace Module
 } // namespace BrnSound
+
+#ifndef CGS_ARTIST_BRNSOUNDLOGICMODULEIO_H_FILE
+#define CGS_ARTIST_BRNSOUNDLOGICMODULEIO_H_FILE "..\\..\\..\\GameSource\\Sound/Module/LogicModule/BrnSoundLogicModuleIo.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace BrnSound { namespace Module { namespace Io {
+// X360 0x82695518 (IDA-truncated "BrnSound::Module::Io::LogicOut"). Read-lock accessor for
+// the AttribSys request interface at this+0x04 (DWARF BrnSoundLogicModuleIo.h:81
+// mAttribSysRequestInterface, the FIRST member; getter decl :69).
+//   lbz r11,0(this) ; extrwi r11,r11,1,27 -> read-lock bit 4 ; assert if clear
+//   addi r3, this, 4 -> return &mAttribSysRequestInterface
+inline const RootOutputBuffer::AttribSysRequestInterface* LogicOutputBuffer::GetAttribSysRequestInterface() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNSOUNDLOGICMODULEIO_H_FILE, 120);
+    return &mAttribSysRequestInterface;
+}
+
+// X360 0x82695668 (IDA-truncated "BrnSound::Module::Io::LogicOutputBuf"). Write-lock
+// accessor for the SAME AttribSys request interface at this+0x04 (getter decl :77).
+//   lbz r11,0(this) ; extrwi r11,r11,1,28 -> write-lock bit 3 ; assert if clear
+//   addi r3, this, 4 -> return &mAttribSysRequestInterface
+inline RootOutputBuffer::AttribSysRequestInterface* LogicOutputBuffer::GetAttribSysRequestInterface()
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNSOUNDLOGICMODULEIO_H_FILE, 135);
+    return &mAttribSysRequestInterface;
+}
+
+// The resource-interface pair (DWARF :65/:73; the IDA-truncated
+// "BrnSound::Module::Io::LogicOutputBuffer::" read the BridgeLogicToRoot
+// @0x826EBF18 caller dispatches) -- &mResourceRequestInterface at +0x814, the
+// sibling lock discipline. Bodied 2026-08-25, faithful-audio-engine phase C1.
+inline const RootOutputBuffer::SoundResourceRequestInterface* LogicOutputBuffer::GetResourceRequestInterface() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNSOUNDLOGICMODULEIO_H_FILE, 113);
+    return &mResourceRequestInterface;
+}
+
+inline RootOutputBuffer::SoundResourceRequestInterface* LogicOutputBuffer::GetResourceRequestInterface()
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(),
+        "Not locked for writing\n",
+        CGS_ARTIST_BRNSOUNDLOGICMODULEIO_H_FILE, 128);
+    return &mResourceRequestInterface;
+}
+
+// The replay-interface pair (the IDA-truncated "LogicOutputBuffer::GetReplay"
+// BridgeLogicToRoot reads) -- &mReplayRequestInterface at +0x1824 (phase C1:
+// the identified 11-slot BrnReplays::ReplayIO::RequestInterface).
+inline const RootOutputBuffer::ReplayRequestInterface* LogicOutputBuffer::GetReplayRequestInterface() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNSOUNDLOGICMODULEIO_H_FILE, 79);
+    return &mReplayRequestInterface;
+}
+
+inline RootOutputBuffer::ReplayRequestInterface* LogicOutputBuffer::GetReplayRequestInterface()
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNSOUNDLOGICMODULEIO_H_FILE, 80);
+    return &mReplayRequestInterface;
+}
+}}}
 
 #endif // BRN_SOUND_MODULE_LOGIC_MODULE_BRN_SOUND_LOGIC_MODULE_IO_H

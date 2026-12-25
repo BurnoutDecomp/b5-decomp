@@ -55,20 +55,6 @@ namespace BrnGui
 
     void MovieManager::VideoDefinition::Release() { mVideoResourceId.SetHash(0); }
 
-    // VideoDefinition::Copy -- X360 ARTIST @0x824EAFD8. Asserts src non-null (the streamed assert carries the
-    // header's path and line 961), then copies member by member in ARTIST's store order: id, name, vector,
-    // the two crossfade words swapped, then the three bools from the last to the first.
-    void MovieManager::VideoDefinition::Copy(const VideoDefinition* lpOther)
-    {
-        if (lpOther == 0)
-        {
-            CGS_FAIL_STREAM_AT("null src defined", CGS_ARTIST_MOVIEMANAGER_H_FILE, 961);
-        }
-        Prepare(lpOther->mVideoResourceId, lpOther->mSoundStreamName, lpOther->mbPreload,
-            lpOther->mbKeepMemoryWhenFinished, lpOther->mbDisableCustomSoundtracks, lpOther->mv4Rectangle,
-            lpOther->miCrossfadeOutFrames, lpOther->miCrossfadeInFrames);
-    }
-
     // ---- lifecycle (ARTIST Construct 0x824F9598 / Prepare 0x82514780) --------------------------------
     void MovieManager::Construct()
     {
@@ -192,9 +178,6 @@ namespace BrnGui
     // These four only flip the state to the transitional value (INVALIDATE/VALIDATE); the X360 subsystem
     // (collision-world swap-out / car-pool free) then advances it to INVALID/VALID asynchronously. The PC
     // replies advance the state only after the corresponding resource operation completes.
-
-
-
 
 
     // Inlined at ARTIST82519894..825198B0; the method records the returned block backing.

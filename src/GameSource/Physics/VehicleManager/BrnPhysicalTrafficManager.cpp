@@ -89,43 +89,11 @@ bool KB_DO_NOT_FAIL_IF_RIGID_BODY_NOT_FOUND = false;
 // The X360 word math (8*((idx>>6)+13069)+this) is mUsedTrafficVehicles.maxBits[idx/64];
 // (4*(idx+25840)+this) is &maTrafficEntityIDs[idx]. Both reproduced BY NAME below.
 // ---------------------------------------------------------------------------------------
-CgsSceneManager::EntityId PhysicalTrafficManager::GetGlobalTrafficEntityId(u16 lu16TrafficCarIndex) const
-{
-    // CgsBitArray.h:203 bounds assert ("invalid index : <i> < 20"), built by the inlined
-    // StrStream in the X360; the house CGS_ASSERT carries the stringized condition.
-
-    // Header-inline in the original: ARTIST asserts on BrnPhysicalTrafficManager.h:796 (0x825C2D48).
-    CGS_ASSERT_AT(mUsedTrafficVehicles.IsBitSet(lu16TrafficCarIndex),
-                  "mUsedTrafficVehicles.IsBitSet( lu16TrafficCarIndex )", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_FILE, 796);
-
-    return maTrafficEntityIDs[lu16TrafficCarIndex];
-}
-
-// ---------------------------------------------------------------------------------------
 // AllocateInternalBuffers   @ 0x82615958
 // X360: assert lpInputBufferStack/lpOutputBufferStack != NULL and mpArticulatedJointCreateBuffer
 //       == NULL; then CreateIOBuffer<ArticulatedJointCreateBuffer>(&mpArticulatedJointCreateBuffer)
 //       on the INPUT stack (r3 = lpInputBufferStack); assert it came back non-NULL.
 // (lpOutputBufferStack is only NULL-checked here; the deallocate path uses it.)
-// ---------------------------------------------------------------------------------------
-void PhysicalTrafficManager::AllocateInternalBuffers(CgsModule::IOBufferStack* lpInputBufferStack,
-                                                      CgsModule::IOBufferStack* lpOutputBufferStack)
-{
-    // The original body is a header inline: its asserts name BrnPhysicalTrafficManager.h:849..856.
-    CGS_ASSERT_AT(lpInputBufferStack != 0, "lpInputBufferStack != NULL",
-        CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_FILE, 849 /* ARTIST 0x82615988 */);
-    CGS_ASSERT_AT(lpOutputBufferStack != 0, "lpOutputBufferStack != NULL",
-        CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_FILE, 850 /* ARTIST 0x826159AC */);
-    CGS_ASSERT_AT(mpArticulatedJointCreateBuffer == 0, "mpArticulatedJointCreateBuffer == NULL",
-        CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_FILE, 851 /* ARTIST 0x826159DC */);
-
-    lpInputBufferStack->CreateIOBuffer<ArticulatedJointCreateBuffer>(
-        &mpArticulatedJointCreateBuffer, "ArticulatedJointBuffer");
-
-    CGS_ASSERT_AT(mpArticulatedJointCreateBuffer != 0, "mpArticulatedJointCreateBuffer != NULL",
-        CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_FILE, 856 /* ARTIST 0x82615A18 */);
-}
-
 // ---------------------------------------------------------------------------------------
 // BridgeArticulatedJointRequestsToSim   @ 0x82615B10
 // X360: assert lpOutputRequestInterface != NULL and mpArticulatedJointCreateBuffer != NULL;
@@ -133,21 +101,6 @@ void PhysicalTrafficManager::AllocateInternalBuffers(CgsModule::IOBufferStack* l
 //                                                          mpArticulatedJointCreateBuffer).
 // (X360 r3 = this+103616 == &mArticulatedJointPool, r4 = lpOutputRequestInterface,
 //  r5 = mpArticulatedJointCreateBuffer.)
-// ---------------------------------------------------------------------------------------
-void PhysicalTrafficManager::BridgeArticulatedJointRequestsToSim(
-        VehicleOutputRequestInterface* lpOutputRequestInterface)
-{
-    CGS_ASSERT_AT(lpOutputRequestInterface != 0,
-        "lpOutputRequestInterface != NULL", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_FILE, 880 /* ARTIST 0x82615B3C */);
-
-    CGS_ASSERT_AT(mpArticulatedJointCreateBuffer != 0,
-        "mpArticulatedJointCreateBuffer != NULL", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_FILE, 881 /* ARTIST 0x82615B6C */);
-
-
-    mArticulatedJointPool.SendCreateRemoveJointEvents(lpOutputRequestInterface,
-                                                      mpArticulatedJointCreateBuffer);
-}
-
 // ---------------------------------------------------------------------------------------
 // PhysicalTrafficManager (constructor)   @ 0x827E42E8  -- MOVED, NOT DELETED.
 //
@@ -158,8 +111,6 @@ void PhysicalTrafficManager::BridgeArticulatedJointRequestsToSim(
 // TU is still unmounted (two live ODR forks). Defining it here as well would be a duplicate symbol
 // the day this TU is mounted, so there is exactly one definition and it is the inline one.
 // Nothing was dropped: same eight member initialisers, same three FLAG notes.
-// ---------------------------------------------------------------------------------------
-
 // ---------------------------------------------------------------------------------------
 // PhysicalTrafficManager::Construct   @ 0x82636CA8   (99 instructions)
 // DWARF BrnPhysicalTrafficManager.h:475 -- `void Construct()`. Its ONLY caller in the image is
@@ -419,86 +370,6 @@ void PhysicalTrafficManager::ProcessAddAirRamEvent(const CreateAirRamEvent* lpEv
 // once into the enum local leType (the assert text), so the range test is signed (cmpwi at
 // 0x825B33CC).
 // Header-inline now (BrnPhysicalTrafficManager.h).
-
-// PhysicalTrafficVehicle::HasNonBrokenJoint (const)   @0x825B3418
-//   Range-assert meArticulatedJointState (+0x28); then validate the joint invariants per state:
-//   NONE -> miJointIndex (+0x2C) must be the -1 sentinel; ATTACHED -> miJointIndex >= 0 and the
-//   articulated vehicle type is CAB or TRAILER; any other state fires the "Invalid joint state"
-//   assert. Returns true only for the ATTACHED state. Pure member reads -- no body type needed.
-bool PhysicalTrafficVehicle::HasNonBrokenJoint() const
-{
-    // Asserts at BrnPhysicalTrafficVehicle.h lines 515 / 615 / 621 / 622 / 628 (ARTIST li r5 0x203, 0x267,
-    // 0x26D, 0x26E, 0x274): a switch on the state (`cmplwi 1; blt; beq`), the invalid state streamed.
-    CGS_ASSERT_AT(meArticulatedJointState >= E_ARTICULATE_JOINT_NONE
-                      && meArticulatedJointState < E_ARTICULATE_JOINT_COUNT,
-                  "meArticulatedJointState >= E_ARTICULATE_JOINT_NONE && meArticulatedJointState < E_ARTICULATE_JOINT_COUNT",
-                  CGS_ARTIST_FILE, 515);
-
-    switch (meArticulatedJointState)
-    {
-        case E_ARTICULATE_JOINT_NONE:
-            CGS_ASSERT_AT(miJointIndex == -1, "miJointIndex == -1", CGS_ARTIST_FILE, 615);
-            break;
-        case E_ARTICULATE_JOINT_ATTACHED:
-            CGS_ASSERT_AT(miJointIndex >= 0, "miJointIndex >= 0", CGS_ARTIST_FILE, 621);
-            CGS_ASSERT_AT(GetArticulatedVehicleType() == E_ARTICULATE_VEHICLE_CAB
-                              || GetArticulatedVehicleType() == E_ARTICULATE_VEHICLE_TRAILER,
-                          "GetArticulatedVehicleType() == E_ARTICULATE_VEHICLE_CAB || GetArticulatedVehicleType() == E_ARTICULATE_VEHICLE_TRAILER",
-                          CGS_ARTIST_FILE, 622);
-            break;
-        default:
-            CGS_FAIL_STREAM_AT("Invalid joint state: " << meArticulatedJointState, CGS_ARTIST_FILE, 628);
-            break;
-    }
-
-    return meArticulatedJointState == E_ARTICULATE_JOINT_ATTACHED;
-}
-
-// PhysicalTrafficVehicle::SetCheckOwner   @0x825C01B8
-//   Assert the car has not already been checked (miCheckOwner at +0x33 == 0xFF sentinel) ->
-//   '!HasBeenChecked()'; store the owner byte.
-void PhysicalTrafficVehicle::SetCheckOwner(EActiveRaceCarIndex leCheckOwner)
-{
-    CGS_ASSERT_AT(!HasBeenChecked(),
-        "!HasBeenChecked()",
-            CGS_ARTIST_FILE, 458 /* ARTIST 0x825C01E8 */);
-
-    miCheckOwner = static_cast<s8>(leCheckOwner);
-}
-
-// PhysicalTrafficVehicle::GetArticulationPointLocalSpace (const)   @0x825C0538
-//   DWARF BrnPhysicalTrafficVehicle.h:208, body on the header's lines 554 / 555 (the asserts name that header).
-//   The CAB / TRAILER test is two GetArticulatedVehicleType() calls: ARTIST inlines the first (with its range assert,
-//   h:506) and calls the out-of-line copy for the second.
-Vector3 PhysicalTrafficVehicle::GetArticulationPointLocalSpace() const
-{
-    CGS_ASSERT_AT(GetArticulatedVehicleType() == E_ARTICULATE_VEHICLE_CAB
-                      || GetArticulatedVehicleType() == E_ARTICULATE_VEHICLE_TRAILER,
-                  "GetArticulatedVehicleType() == E_ARTICULATE_VEHICLE_CAB || GetArticulatedVehicleType() == E_ARTICULATE_VEHICLE_TRAILER",
-                  CGS_ARTIST_FILE, 554);
-    CGS_ASSERT_AT(rw::math::vpu::IsValid(mArticulationPointLocal),
-                  "RwMathVPU::IsValid( mArticulationPointLocal )", CGS_ARTIST_FILE, 555);
-    return mArticulationPointLocal;
-}
-
-// PhysicalTrafficVehicle::GetArticulationPointWorldSpace (const)   @0x825C0220
-//   Asserts on the header's lines 543 / 544 / 545 (type, local point, the body transform), then transforms
-//   mArticulationPointLocal by the body's transform (vmaddfp cascade == TransformPoint). GetPhysics() returns
-//   *(this+0x1C)=mpVehicleBody.
-Vector3 PhysicalTrafficVehicle::GetArticulationPointWorldSpace() const
-{
-    CGS_ASSERT_AT(GetArticulatedVehicleType() == E_ARTICULATE_VEHICLE_CAB
-                      || GetArticulatedVehicleType() == E_ARTICULATE_VEHICLE_TRAILER,
-                  "GetArticulatedVehicleType() == E_ARTICULATE_VEHICLE_CAB || GetArticulatedVehicleType() == E_ARTICULATE_VEHICLE_TRAILER",
-                  CGS_ARTIST_FILE, 543);
-    CGS_ASSERT_AT(rw::math::vpu::IsValid(mArticulationPointLocal),
-                  "RwMathVPU::IsValid( mArticulationPointLocal )", CGS_ARTIST_FILE, 544);
-
-    CGS_ASSERT_AT(rw::math::vpu::IsValid(GetPhysics()->GetTransform()),
-                  "RwMathVPU::IsValid( GetPhysics()->GetTransform() )", CGS_ARTIST_FILE, 545);
-
-    return rw::math::vpu::TransformPoint(mArticulationPointLocal, GetPhysics()->GetTransform());
-}
 
 // =========================================================================================
 // PhysicalTrafficVehicle wave-8 methods (their own ledger funcs, homed here alongside the

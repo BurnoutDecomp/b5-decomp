@@ -155,77 +155,6 @@ namespace PropEntityIO
         mbShouldRequestProgression = false;
     }
 
-    // X360 0x822B9B28 (W, line 741) -- write-lock; return the scene input interface
-    // (console this+0x860). Rodata carries a trailing newline (VERBATIM).
-    OutputBuffer_PostPhysics::SceneInputInterface* OutputBuffer_PostPhysics::GetSceneInputInterface()
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 741);
-        return &mSceneInputInterface;
-    }
-
-    // X360 0x822B9BD0 (W, line 742) -- write-lock; return the prop-manager input interface
-    // (console this+0xC86B0). Its sole decompiled caller is
-    // BrnWorld::PropEntityModule::ProcessContacts @0x822FA944, which immediately clears that
-    // interface -- the independent confirmation that this getter is the PROP one.
-    OutputBuffer_PostPhysics::PropInputInterface* OutputBuffer_PostPhysics::GetPropInputInterface()
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(),
-            "Not locked for writing\n",
-            CGS_ARTIST_FILE, 742);
-        return &mPropInputInterface;
-    }
-
-    // X360 0x822B9C78 (W, line 743) -- write-lock; return the hit-overhead-sign event queue
-    // (console this+0x7B0).
-    OutputBuffer_PostPhysics::HitOverheadSignQueue* OutputBuffer_PostPhysics::GetHitOverheadSignQueue()
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 743);
-        return &mHitOverheadSignQueue;
-    }
-
-    // X360 0x822B9D20 (W, line 744) -- write-lock; return the broken-prop event queue
-    // (console this+0x820).
-    OutputBuffer_PostPhysics::BrokenPropQueue* OutputBuffer_PostPhysics::GetBrokenPropQueue()
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 744);
-        return &mBrokenPropQueue;
-    }
-
-    // X360 0x822B9DC8 (W, line 745) -- write-lock; return the prop-VFX-locator event queue
-    // (console this+0xCB2C0).
-    OutputBuffer_PostPhysics::PropVFXLocatorQueue* OutputBuffer_PostPhysics::GetPropVFXLocatorQueue()
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 745);
-        return &mPropVFXLocatorQueue;
-    }
-
-    // X360 0x822B9E70 (W, line 746) -- write-lock; return the record-hit-prop event queue
-    // (console this+0x160).
-    OutputBuffer_PostPhysics::RecordHitPropQueue* OutputBuffer_PostPhysics::GetRecordHitPropQueue()
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 746);
-        return &mRecordHitPropQueue;
-    }
-
-    // X360 0x822B9F18 (W, line 747) -- write-lock; return the prop-became-physical event queue
-    // (console this+0x10).
-    OutputBuffer_PostPhysics::PropBecamePhysicalEventQueue* OutputBuffer_PostPhysics::GetPropBecamePhysicalEventQueue()
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 747);
-        return &mPropBecamePhysicalEventQueue;
-    }
-
-    // X360 0x822B9FC0 (W, line 748) -- write-lock; return the X360-only replay request
-    // interface (console this+0xCB5F0). PostPhysicsUpdate @0x823032A0 calls exactly this
-    // getter and hands the result to ReplayIO::RequestInterface::RegisterSerialiser.
-    OutputBuffer_PostPhysics::ReplayRequestInterface* OutputBuffer_PostPhysics::GetReplayRequestInterface()
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(),
-            "Not locked for writing\n",
-            CGS_ARTIST_FILE, 748);
-        return &mReplayRequestInterface;
-    }
-
     // ========================================================================================
     // ⭐ THE READ-LOCK (const) TWINS -- ADDED 2026-08-20 (gateui wave, owner `wire`).
     //
@@ -252,54 +181,6 @@ namespace PropEntityIO
     // Their only console consumer is WorldModule::BridgeEntityModulesToOutput_PostPhysics
     // @0x827AEEB0, which runs with this buffer READ-locked -- see that bridge's banner in
     // GameSource/World/Bridges/WorldBridgeEntityModulesToOutput.cpp.
-    // ========================================================================================
-
-    // X360 0x827A1CB8 (R, line 732) -- read-lock; the scene input interface (console +0x860).
-    const OutputBuffer_PostPhysics::SceneInputInterface* OutputBuffer_PostPhysics::GetSceneInputInterface() const
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 732);
-        return &mSceneInputInterface;
-    }
-
-    // X360 0x827A1D60 (R, line 734) -- read-lock; the hit-overhead-sign queue (console +0x7B0).
-    const OutputBuffer_PostPhysics::HitOverheadSignQueue* OutputBuffer_PostPhysics::GetHitOverheadSignQueue() const
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 734);
-        return &mHitOverheadSignQueue;
-    }
-
-    // X360 0x827A1E08 (R, line 736) -- read-lock; the prop-VFX-locator queue (console +0xCB2C0).
-    const OutputBuffer_PostPhysics::PropVFXLocatorQueue* OutputBuffer_PostPhysics::GetPropVFXLocatorQueue() const
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 736);
-        return &mPropVFXLocatorQueue;
-    }
-
-    // X360 0x827A1EB0 (R, line 737) -- read-lock; the record-hit-prop queue (console +0x160).
-    // ⭐ THE gateui SEAM. PropEntityModule::ProcessContacts fills this queue through the WRITE
-    // getter above (PropEntityModule_wQ2_03.cpp :: ProcessContacts); the world->output bridge
-    // drains it through THIS one and re-posts every element into the world update-output's
-    // GameEventQueue as game event 111 (E_EVENT_RECORD_PROP_HIT), which is the only path by
-    // which a smashed prop reaches GameStateModule::ProcessGameEvents -> StuntManager::OnPropHit.
-    const OutputBuffer_PostPhysics::RecordHitPropQueue* OutputBuffer_PostPhysics::GetRecordHitPropQueue() const
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 737);
-        return &mRecordHitPropQueue;
-    }
-
-    // X360 0x827A1F58 (R, line 738) -- read-lock; the prop-became-physical queue (console +0x10).
-    const OutputBuffer_PostPhysics::PropBecamePhysicalEventQueue* OutputBuffer_PostPhysics::GetPropBecamePhysicalEventQueue() const
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 738);
-        return &mPropBecamePhysicalEventQueue;
-    }
-
-    // X360 0x827A2000 (R, line 739) -- read-lock; the const twin of the getter above, same member.
-    const OutputBuffer_PostPhysics::ReplayRequestInterface* OutputBuffer_PostPhysics::GetReplayRequestInterface() const
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 739);
-        return &mReplayRequestInterface;
-    }
 }
 }
 

@@ -97,16 +97,6 @@ namespace CgsGui
     }
 
     // -------------------------------------------------------------------------
-    // SetWhiteTexture - X360 0x828466E0.
-    // -------------------------------------------------------------------------
-    void AptRenderHandler::SetWhiteTexture(renderengine::Texture* lpWhiteTexture)
-    {
-        CGS_ASSERT_STREAM_AT(lpWhiteTexture != 0, "Invalid texture pointer sent to AptRenderHandler::SetWhiteTexture", CGS_ARTIST_FILE, 314);
-
-        mpWhiteTexture = lpWhiteTexture;
-    }
-
-    // -------------------------------------------------------------------------
     // GetIm2dRendererType - X360 0x82846780. Asserts the renderer-set pointer (guest +108588) is
     // non-null, then returns **(this+108588) -- the set's leading slot, i.e. the active 2D renderer
     // (Im2dRenderBuffer) BASE POINTER (NOT a type word; the name is the verbatim EA symbol). The

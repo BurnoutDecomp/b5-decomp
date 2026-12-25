@@ -291,18 +291,6 @@ void Module::DetachBuffers()
 // The two asserts are the console's own (source path + line reproduced from its
 // FireAssert rodata) and are non-gating tripwires: the increment runs regardless.
 // ---------------------------------------------------------------------------
-u32 Module::GetUniqueId()
-{
-    CGS_ASSERT_AT(muInstanceIndex == 0,
-        "muInstanceIndex == 0", KAC_ARTIST_ASSERT_FILE, 379 /* ARTIST 0x827E10AC */);
-    CGS_ASSERT_AT(muUniqueId != 0xFFFFFFFFu,
-        "muUniqueId != 0xffffffff", KAC_ARTIST_ASSERT_FILE, 380 /* ARTIST 0x827E10D4 */);
-
-    ++muUniqueId;
-    return muUniqueId;
-}
-
-// ---------------------------------------------------------------------------
 // operator++(Module::EModulePrepareStage&, int)  @ 0x82681D30
 //   v1 = *a1; *a1 = v1 + 1; if (v1 + 1 > 6) <assert>; return v1;
 // The store of the incremented value happens before the guard, so the increment

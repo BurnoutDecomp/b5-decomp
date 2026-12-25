@@ -1,5 +1,6 @@
 #pragma once
 
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include "types.hpp"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameShared/GameClasses/Memory/CgsHeapMalloc.h"
@@ -138,4 +139,91 @@ private:
     s32                    miFreeTotal;       // +0x10
     s32                    miAlignment;       // +0x14
 };
+}
+
+#ifndef CGS_ARTIST_CGSATTRIBSYSPACKAGEALLOCATOR_H_FILE
+#define CGS_ARTIST_CGSATTRIBSYSPACKAGEALLOCATOR_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\attribsys\\CgsAttribSysPackageAllocator.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace CgsAttribSys {
+// @ 0x828041B0 - adopt the supplied heap + alignment and clear the running totals.
+// Asserts (mbHasAllocator == false), (lpHeapAllocator != NULL) and a resolvable
+// package name, then stores: mpHeapAllocator, miAlignment, clears miAllocTotal,
+// sets mbHasAllocator = true, clears miFreeTotal. (X360 store order: +0x00, +0x14,
+// +0x0C=0, +0x04=1, +0x10=0; returns 1.)
+inline bool AttribSysPackageAllocator::Prepare(CgsMemory::HeapMalloc* lpHeapAllocator, s32 liAlignment)
+{
+    CGS_ASSERT_AT(mbHasAllocator == false,
+        "mbHasAllocator == false", CGS_ARTIST_CGSATTRIBSYSPACKAGEALLOCATOR_H_FILE, 214 /* ARTIST 0x828041E4 */);
+    CGS_ASSERT_AT(lpHeapAllocator != NULL,
+        "lpHeapAllocator != NULL", CGS_ARTIST_CGSATTRIBSYSPACKAGEALLOCATOR_H_FILE, 215 /* ARTIST 0x82804208 */);
+    CGS_ASSERT_AT(GetUserPackageName(),
+        "GetUserPackageName()", CGS_ARTIST_CGSATTRIBSYSPACKAGEALLOCATOR_H_FILE, 216 /* ARTIST 0x82804234 */);
+
+    mpHeapAllocator = lpHeapAllocator;
+    miAlignment     = liAlignment;
+    miAllocTotal    = 0;
+    mbHasAllocator  = true;
+    miFreeTotal     = 0;
+    return true;
+}
+
+// @ 0x821F0358 - allocate liSize bytes from the adopted heap at miAlignment.
+// X360 calls HeapMalloc::Malloc(this->mpHeapAllocator, liSize, this->miAlignment)
+// (r3=heap, r4=size, r5=miAlignment). On NULL return the original streams
+// "<package> memory overload.\n" into the assert message buffer and fires the
+// assert; the running miAllocTotal is bumped by liSize regardless. (liFlags is
+// part of the AttribSys allocator interface but unused on this path.)
+inline void* AttribSysPackageAllocator::Malloc(size_t liSize, int /*liFlags*/)
+{
+    CGS_ASSERT_AT(mbHasAllocator, "mbHasAllocator", CGS_ARTIST_CGSATTRIBSYSPACKAGEALLOCATOR_H_FILE, 245);
+
+    void* lpMemory = mpHeapAllocator->Malloc(liSize, miAlignment);
+    CGS_ASSERT_STREAM_AT(lpMemory, GetUserPackageName() << " memory overload.\n", CGS_ARTIST_CGSATTRIBSYSPACKAGEALLOCATOR_H_FILE, 249);
+    miAllocTotal += liSize;
+    return lpMemory;
+}
+
+// DWARF CgsAttribSysPackageAllocator.h:122 (members :300..:304). ARTIST holds no copy of this function
+// and no out-of-line eastl::allocate_memory<AttribSysPackageAllocator> (allocator.h:115) either: the
+// package allocator refuses aligned requests, allocate_memory reaches it only for alignment > 8, and
+// ARTIST's calls are inlined with their constant alignment, so the aligned branch never survives to the
+// image. The body is the DecFIGS PS3 build's, inlined in its allocate_memory (0xB035F8): the allocator-live
+// assert (:300), then an always-failing assert naming the package (:302), then a null return (DWARF local
+// lpNull, :304). Our objects emit allocate_memory's COMDAT, which references this symbol; a strict link
+// without the body reports it unresolved (CgsAttribSysUnity.cpp).
+inline void* AttribSysPackageAllocator::MallocAligned(size_t /*liSize*/, size_t /*liAlignment*/, size_t /*liOffset*/,
+                                                int /*liFlags*/)
+{
+    CGS_ASSERT_AT(mbHasAllocator, "mbHasAllocator",
+        "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\attribsys\\CgsAttribSysPackageAllocator.h",
+        300);
+    CGS_FAIL_STREAM_AT(GetUserPackageName() << " tried to make an aligned allocation.\n",
+        "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\attribsys\\CgsAttribSysPackageAllocator.h",
+        302);
+    void* lpNull = NULL;
+    return lpNull;
+}
+
+// @ 0x821F0200 - the diagnostic name for meUserPackage. Returns NULL (with an
+// assert) for an id outside the known E_PACKAGE_* range. (X360 compares the raw
+// +0x08 word: 0->"AttribSys", 1->"GameTalk", <3->"EASTL", else assert+NULL.)
+inline const char* AttribSysPackageAllocator::GetUserPackageName()
+{
+    switch (meUserPackage)
+    {
+    case E_PACKAGE_ATTRIBSYS:
+        return "AttribSys";
+    case E_PACKAGE_GAMETALK:
+        return "GameTalk";
+    case E_PACKAGE_EASTL:
+        return "EASTL";
+    default:
+        break;
+    }
+
+    CGS_FAIL_AT(
+        "Unknown package.\n", CGS_ARTIST_CGSATTRIBSYSPACKAGEALLOCATOR_H_FILE, 450 /* ARTIST 0x821F022C */);
+    return NULL;
+}
 }

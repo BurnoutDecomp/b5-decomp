@@ -32,25 +32,6 @@ namespace BrnAI
 {
 namespace AIModuleIO
 {
-    u16 AICarOutputInterface::GetAISectionIndex(s32 liAICarIndex) const
-    {
-        CGS_ASSERT_AT(liAICarIndex >= 0 && liAICarIndex < BrnWorld::KI_MAX_OUT_OF_RANGE_RACE_CARS,
-            "liAICarIndex >= 0 && liAICarIndex < BrnWorld::KI_MAX_OUT_OF_RANGE_RACE_CARS",
-                "..\\..\\..\\GameSource\\World/AI/SharedIO/BrnAICarOutputInterface.h", 229 /* ARTIST 0x8230F8BC */);
-
-        return mauAISections[liAICarIndex];
-    }
-
-    void AICarOutputInterface::SetAICarDistanceToCheckpoint(s32 liAICarIndex, f32 lfDistanceToCheckpoint)
-    {
-        CGS_ASSERT_AT(liAICarIndex >= 0 && liAICarIndex < BrnWorld::KI_MAX_OUT_OF_RANGE_RACE_CARS,
-                   "liAICarIndex >= 0 && liAICarIndex < BrnWorld::KI_MAX_OUT_OF_RANGE_RACE_CARS", CGS_ARTIST_BRNAICAROUTPUTINTERFACE_H_FILE, 212);
-        // `fcmpu d, 0.0 ; bge -> skip` @0x82764548/0x8276454C is taken on an unordered compare, so
-        // a NaN distance skips the assert (FX-AINAN2); `d >= 0` fired it -- every frame, per car.
-        CGS_ASSERT_STREAM_AT(!(lfDistanceToCheckpoint < 0.0f),
-                   "The lfDistToRouteEnd  is less than 0! Mental!\n", CGS_ARTIST_BRNAICAROUTPUTINTERFACE_H_FILE, 213);
-        mafDistanceToCheckpoint[liAICarIndex] = lfDistanceToCheckpoint;
-    }
 
     // Construct is header-inline (DWARF BrnAICarOutputInterface.h:53; see the header).
     // SetPlayerRoute is header-inline (DWARF BrnAICarOutputInterface.h:82; see the header).

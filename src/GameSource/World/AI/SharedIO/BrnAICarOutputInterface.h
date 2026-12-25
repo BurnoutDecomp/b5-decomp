@@ -29,6 +29,7 @@
 // ckpoint / mauAISections pinned at their true offsets. Replace the slice with
 // the real BrnRoute.h type (without moving anything) when that TU lands.
 
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include "types.hpp" // s32/u16/u8/f32
 #include <cfloat>    // FLT_MAX (Construct's per-car distance seed)
 #include "GameShared/GameClasses/Core/CgsAssert.h" // CGS_ASSERT
@@ -123,3 +124,29 @@ namespace AIModuleIO
 }
 
 #undef CGS_ARTIST_FILE_BRNAICAROUTPUTINTERFACE_H
+
+#ifndef CGS_ARTIST_BRNAICAROUTPUTINTERFACE_H_FILE
+#define CGS_ARTIST_BRNAICAROUTPUTINTERFACE_H_FILE "..\\..\\..\\GameSource\\World/AI/SharedIO/BrnAICarOutputInterface.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace BrnAI { namespace AIModuleIO {
+    inline u16 AICarOutputInterface::GetAISectionIndex(s32 liAICarIndex) const
+    {
+        CGS_ASSERT_AT(liAICarIndex >= 0 && liAICarIndex < BrnWorld::KI_MAX_OUT_OF_RANGE_RACE_CARS,
+            "liAICarIndex >= 0 && liAICarIndex < BrnWorld::KI_MAX_OUT_OF_RANGE_RACE_CARS",
+                "..\\..\\..\\GameSource\\World/AI/SharedIO/BrnAICarOutputInterface.h", 229 /* ARTIST 0x8230F8BC */);
+
+        return mauAISections[liAICarIndex];
+    }
+
+    inline void AICarOutputInterface::SetAICarDistanceToCheckpoint(s32 liAICarIndex, f32 lfDistanceToCheckpoint)
+    {
+        CGS_ASSERT_AT(liAICarIndex >= 0 && liAICarIndex < BrnWorld::KI_MAX_OUT_OF_RANGE_RACE_CARS,
+                   "liAICarIndex >= 0 && liAICarIndex < BrnWorld::KI_MAX_OUT_OF_RANGE_RACE_CARS", CGS_ARTIST_BRNAICAROUTPUTINTERFACE_H_FILE, 212);
+        // `fcmpu d, 0.0 ; bge -> skip` @0x82764548/0x8276454C is taken on an unordered compare, so
+        // a NaN distance skips the assert (FX-AINAN2); `d >= 0` fired it -- every frame, per car.
+        CGS_ASSERT_STREAM_AT(!(lfDistanceToCheckpoint < 0.0f),
+                   "The lfDistToRouteEnd  is less than 0! Mental!\n", CGS_ARTIST_BRNAICAROUTPUTINTERFACE_H_FILE, 213);
+        mafDistanceToCheckpoint[liAICarIndex] = lfDistanceToCheckpoint;
+    }
+}}

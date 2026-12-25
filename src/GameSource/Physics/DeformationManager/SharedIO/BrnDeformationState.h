@@ -182,3 +182,22 @@ namespace Deformation
     };
 }
 }
+
+
+namespace BrnPhysics { namespace Deformation {
+    inline const CarStateRecord* DeformationState::GetCarStateFromEntityId(CgsSceneManager::EntityId lId) const
+    {
+        s32 liSlot = mxLiveSlots.GetFirstNonZeroBit();
+        while (liSlot >= 0)
+        {
+            CGS_ASSERT_AT(liSlot < static_cast<s32>(KU_MAX_DEFORMATION_MODELS),
+                       "liCarLoop < (int32_t)KU_MAX_DEFORMATION_MODELS", CGS_ARTIST_BRNDEFORMATIONSTATE_H_FILE, 109);
+            if (maCarIds[liSlot] == static_cast<u32>(lId))
+            {
+                return &maCarStates[liSlot];
+            }
+            liSlot = mxLiveSlots.GetNextNonZeroBit(liSlot);
+        }
+        return 0;
+    }
+}}

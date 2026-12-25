@@ -47,37 +47,6 @@ void CgsSceneManager::SceneManagerIO::SceneQueryInterface::LineTestFine(
 }
 
 // -----------------------------------------------------------------------------
-// CgsSceneManager::SceneManagerIO::SceneQueryInterface::VolumeTestDeepest  @ 0x822170B0
-//
-// DecFIGS CgsSceneManagerModuleIO.h:390 and the ARTIST caller at 0x82233128.
-void CgsSceneManager::SceneManagerIO::SceneQueryInterface::VolumeTestDeepest(
-    SceneQueryId lQueryId,
-    u32 lx32EntityTypeFlags,
-    u8 lxVolumeTypeFlags,
-    const rw::collision::Volume* lpVolume,
-    const Matrix44Affine& lrTransform,
-    EntityId lExcludeEntityId,
-    EExclusionMode leExclusionMode)
-{
-#define KAC_ARTIST_FILE "..\\..\\..\\GameShared\\GameClasses\\SceneManager/CgsSceneManagerModuleIO.h"
-
-    CGS_ASSERT_AT(leExclusionMode == E_EXCLUDE_ALL_CHILD_PARTS || leExclusionMode == E_EXCLUDE_ENTITY_ONLY,
-               "leExclusionMode == E_EXCLUDE_ALL_CHILD_PARTS || leExclusionMode == E_EXCLUDE_ENTITY_ONLY",
-                                     KAC_ARTIST_FILE, 1094);
-    CGS_ASSERT_AT(mpFineVolumeTestDeepestQueue,
-               "mpFineVolumeTestDeepestQueue", KAC_ARTIST_FILE, 1095);
-
-    InEventVolumeTestDeepest lEvent;
-    lEvent.mQueryId = lQueryId;
-    lEvent.mx32EntityTypeFlags = lx32EntityTypeFlags;
-    lEvent.mTransform = lrTransform;
-    lEvent.mxVolumeTypeFlags = lxVolumeTypeFlags;
-    lEvent.mExcludeEntityId = lExcludeEntityId;
-    lEvent.meExclusionMode = leExclusionMode;
-    // DecFIGS volume.h:39 aliases the SDK Volume type to rw::collision::Volume.
-    lEvent.mVolumeBuffer.SetVolume(lpVolume);
-    mpFineVolumeTestDeepestQueue->AddEvent(lEvent);
-}
 
 // -----------------------------------------------------------------------------
 // CgsSceneManager::SceneManagerIO::SceneQueryInterface::Append  @ 0x823C4FF8

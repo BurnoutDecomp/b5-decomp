@@ -27,17 +27,5 @@ namespace FineIntersectionTestIO
         return &mEntityBuffer;
     }
 
-    OutputBuffer::LineTestIntersectionArray* OutputBuffer::GetLineTestIntersectionArray()   // :191
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", KAC_FINE_IO_ARTIST_FILE, 191);
-        return &mLineTestIntersectionArray;
-    }
-
-    // GetEntityBuffer() @ 0x828B0A88
-    OutputBuffer::EntityBuffer* OutputBuffer::GetEntityBuffer()   // :192
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", KAC_FINE_IO_ARTIST_FILE, 192);
-        return &mEntityBuffer;
-    }
 }
 }

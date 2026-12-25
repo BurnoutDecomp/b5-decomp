@@ -90,17 +90,6 @@ const IEntityFixer* IEntityFixer::GetFixer(Name aName)
 // that Name into the original message.
 // Called by Slot::Attach.
 // ============================================================================
-const ContentClass& ContentType::GetContentClass() const
-{
-    CGS_ASSERT_AT(mpContentClass, "mpContentClass", CGS_ARTIST_FILE, 499);
-    CGS_ASSERT_STREAM_AT((reinterpret_cast<uintptr_t>(mpContentClass) & 1) == 0,
-        "This Data Structure is not resolved. (Name "
-            << Name(reinterpret_cast<uintptr_t>(mpContentClass)) << " found in a pointer context.)",
-        CGS_ARTIST_FILE, 500);
-    return *mpContentClass;
-}
-
-// ============================================================================
 // EntityFixer<ContentType> fix hooks  (X360 @ 0x826918C8 / 0x82691878 /
 // 0x826ABE58 / 0x826ABD78 / 0x826ABDF0). Each asserts the fixed entity's mTypeName
 // equals ContentType::SK_TYPE_NAME; the relocate/resolve/unresolve hooks then

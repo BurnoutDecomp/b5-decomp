@@ -1,6 +1,8 @@
 #ifndef GAMESOURCE_REPLAYS_SERIALISERS_BRNREPLAYSOUNDSERIALISER_H
 #define GAMESOURCE_REPLAYS_SERIALISERS_BRNREPLAYSOUNDSERIALISER_H
 
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
+#include <cstring>
 #include "types.hpp"
 #include "GameSource/Replays/BrnReplayBaseSerialiser.h"
 #include "GameSource/Replays/Serialisers/BrnReplaySoundSerialiserFrame.h"
@@ -103,6 +105,85 @@ namespace BrnReplays
         // active-delta-chain flag (set on a key frame; cleared by the skip-mode path).
         bool mbExtraFlag;
     };
+}
+
+#ifndef CGS_ARTIST_BRNREPLAYSOUNDSERIALISER_H_FILE
+#define CGS_ARTIST_BRNREPLAYSOUNDSERIALISER_H_FILE "..\\..\\..\\GameSource\\Replays/Serialisers/BrnReplaySoundSerialiser.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace BrnReplays {
+    // @ 0x82682340 -- return the serialiser's static buffer viewed as the structured
+    // SoundSerialiser static layout (asserting the buffer is large enough).
+    inline SoundSerialiserStaticLayout* SoundSerialiser::GetStaticLayout()
+    {
+        CGS_ASSERT_STREAM_AT(GetStaticBufferSize() >= SoundSerialiserStaticLayout::KI_MIN_STATIC_BUFFER_SIZE, "Static buffer size is too small\n", CGS_ARTIST_BRNREPLAYSOUNDSERIALISER_H_FILE, 294);
+
+        return reinterpret_cast<SoundSerialiserStaticLayout*>(GetStaticBuffer());
+    }
+
+    // @ 0x82695AC8 -- append one collision record (224 bytes) at index GetNumCollisions() into
+    // the static layout's collision array (record base +0, stride 224), then bump the count.
+    inline SoundSerialiserStaticLayout* SoundSerialiser::AddCollision(const void* lpCollision)
+    {
+        CGS_ASSERT_AT(GetNumCollisions() >= 0,
+            "GetNumCollisions() >= 0",
+                CGS_ARTIST_BRNREPLAYSOUNDSERIALISER_H_FILE, 375 /* ARTIST 0x82695AFC */);
+
+        CGS_ASSERT_AT(GetNumCollisions() < SoundSerialiserStaticLayout::KI_MAX_COLLISIONS,
+            "GetNumCollisions() < SoundSerialiserStaticLayout::KI_MAX_COLLISIONS",
+                CGS_ARTIST_BRNREPLAYSOUNDSERIALISER_H_FILE, 376 /* ARTIST 0x82695B2C */);
+
+
+        const s32 liIndex = GetStaticLayout()->GetNumCollisions();
+
+        u8* lpDest = reinterpret_cast<u8*>(GetStaticLayout())
+                   + SoundSerialiserStaticLayout::KU_COLLISION_STRIDE * liIndex;
+        std::memcpy(lpDest, lpCollision, SoundSerialiserStaticLayout::KU_COLLISION_STRIDE);
+
+        SoundSerialiserStaticLayout* lpResult = GetStaticLayout();
+        ++lpResult->miNumCollisions;
+        return lpResult;
+    }
+
+    // @ 0x826959B8 -- append one scrape (a ScrapeInfo, copied as ARTIST's 48-byte doubleword loop at
+    // 0x82695A74) into the scrape array (base +0x710, stride 48), plus its position into the parallel
+    // position array (base +0x7D0, stride 16; the vector arrives in v1 and is stored with one stvx128),
+    // then bump the count.
+    inline SoundSerialiserStaticLayout* SoundSerialiser::AddScrape(const BrnSound::Logic::Collision::ScrapeInfo& lrScrape, ::Vector3 lvPosition)
+    {
+        CGS_ASSERT_AT(GetNumScrapes() >= 0, "GetNumScrapes() >= 0", CGS_ARTIST_BRNREPLAYSOUNDSERIALISER_H_FILE, 317);
+        CGS_ASSERT_AT(GetNumScrapes() < SoundSerialiserStaticLayout::KI_MAX_SCRAPES,
+                   "GetNumScrapes() < SoundSerialiserStaticLayout::KI_MAX_SCRAPES", CGS_ARTIST_BRNREPLAYSOUNDSERIALISER_H_FILE, 318);
+
+        const s32 liIndex = GetStaticLayout()->GetNumScrapes();
+
+        GetStaticLayout()->maScrapes[liIndex] = lrScrape;
+        GetStaticLayout()->maScrapePositions[liIndex] = lvPosition;
+
+        SoundSerialiserStaticLayout* lpResult = GetStaticLayout();
+        ++lpResult->miNumScrapes;
+        return lpResult;
+    }
+
+    // @ 0x82695B88 -- append one traffic entity into the current frame's entity array (frame +0, stride
+    // 0x50, so +0xA30 of the layout), reset that entity's state float (+0xC18, stride 12) to 0.0, then
+    // bump the frame's count. The entity is the DWARF TrafficSoundEntity (BrnTrafficSoundInterfaces.h:46):
+    // ARTIST copies it member by member (0x82695C1C..0x82695CA4), the form of its implicit operator=.
+    inline SoundSerialiserStaticLayout* SoundSerialiser::AddTrafficEntity(const BrnTraffic::BrnTrafficIO::TrafficSoundEntity& lrEntity)
+    {
+        CGS_ASSERT_AT(GetNumTrafficEntities() >= 0, "GetNumTrafficEntities() >= 0", CGS_ARTIST_BRNREPLAYSOUNDSERIALISER_H_FILE, 411);
+        CGS_ASSERT_AT(GetNumTrafficEntities() < SoundSerialiserFrame::KI_MAX_TRAFFIC_ENTITIES,
+                   "GetNumTrafficEntities() < SoundSerialiserFrame::KI_MAX_TRAFFIC_ENTITIES", CGS_ARTIST_BRNREPLAYSOUNDSERIALISER_H_FILE, 412);
+
+        const s32 liIndex = GetStaticLayout()->GetNumTrafficEntities();
+
+        GetStaticLayout()->mCurrentFrame.maTrafficEntities[liIndex] = lrEntity;
+        GetStaticLayout()->mCurrentFrame.maTrafficEntityStates[liIndex].mfDriftFactor = 0.0f;
+
+        SoundSerialiserStaticLayout* lpResult = GetStaticLayout();
+        ++lpResult->mCurrentFrame.miNumTrafficEntities;
+        return lpResult;
+    }
 }
 
 #endif // GAMESOURCE_REPLAYS_SERIALISERS_BRNREPLAYSOUNDSERIALISER_H

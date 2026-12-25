@@ -181,3 +181,97 @@ namespace BrnTraffic
 }
 
 #undef CGS_BRNTRAFFICLIGHTCOLLECTION_H_BODY
+
+
+namespace BrnTraffic {
+    // -- CalcInstanceTransform @ 0x82753910 ---------------------------------------
+    inline Matrix44Affine TrafficLightCollection::CalcInstanceTransform(u32 luInstance) const
+    {
+        CGS_ASSERT_AT(luInstance < muNumTrafficLights,
+            "luInstance < muNumTrafficLights", CGS_ARTIST_TRAFFIC_LIGHT_COLLECTION_H_FILE, 248 /* ARTIST 0x82753944 */);
+
+        CGS_ASSERT_AT(mpaPosAndYRotations,
+            "mpaPosAndYRotations", CGS_ARTIST_TRAFFIC_LIGHT_COLLECTION_H_FILE, 249 /* ARTIST 0x8275396C */);
+
+        return ExpandPosPlusYRotToTransform(mpaPosAndYRotations[luInstance]);
+    }
+
+    // -- GetCoronaState @ 0x8274F510 (32 insns) -----------------------------------
+    // NOT a console header inline as this header's own
+    // banner assumed: it is a real out-of-line symbol, found via xrefs_from of
+    // RenderCoronasForInstance @0x827571B8 and dumped with headless idat on a private
+    // .i64 copy (scratchpad/waveQ7/ida_q7t/). It has no .ida-exports JSON and no ledger
+    // row -- an exporter-run gap. Its two baked assert lines 0xDE == 222 and 0xDF == 223
+    // are already listed in this header's banner, which is what confirms the home.
+    //   lhz  r11,4(this) ; cmplw luCorona,r11 ; blt -> assert "luCorona < muNumCoronas"  :222
+    //   lwz  r11,0x18(this) ; lbzx r11,r11,luCorona ; cmplwi r11,3 ; blt
+    //        -> assert "mpaCoronaTypes[luCorona] < E_TRAFFICLIGHTSTATE_COUNT"            :223
+    //   lwz  r11,0x18(this) ; lbzx r3,r11,luCorona ; return
+    // The console RE-LOADS mpaCoronaTypes for the return (0x8274F554 and 0x8274F580 are
+    // two separate `lwz 0x18`), so the two subscripts are written out rather than cached.
+    inline ETrafficLightState TrafficLightCollection::GetCoronaState(u32 luCorona) const
+    {
+        CGS_ASSERT_AT(luCorona < muNumCoronas, "luCorona < muNumCoronas",
+                      CGS_ARTIST_TRAFFIC_LIGHT_COLLECTION_H_FILE, 222);
+        CGS_ASSERT_AT(mpaCoronaTypes[luCorona] < E_TRAFFICLIGHTSTATE_COUNT,
+                      "mpaCoronaTypes[luCorona] < E_TRAFFICLIGHTSTATE_COUNT",
+                      CGS_ARTIST_TRAFFIC_LIGHT_COLLECTION_H_FILE, 223);
+
+        return static_cast<ETrafficLightState>(mpaCoronaTypes[luCorona]);
+    }
+
+    // -- GetInstanceIndexForInstanceID @ 0x8274F590 -------------------------------
+    // Resolve a persistent instance ID to its dense index via the ID hash table.
+    // Returns -1 if the ID is not present. mauInstanceHashOffsets is a u16[129] at
+    // member offset 0x20 (u16 index 16), which is why the asm addresses the two
+    // bucket offsets as this[luHash+16]/[luHash+17].
+    inline s32 TrafficLightCollection::GetInstanceIndexForInstanceID(u32 luInstanceID) const
+    {
+        const u32 luHash = luInstanceID & KU_INSTANCE_ID_HASH_MASK;
+        CGS_ASSERT_AT((luHash + 1) < KU_INSTANCE_ID_HASH_TABLE_SIZE,
+            "(luHash + 1) < KU_INSTANCE_ID_HASH_TABLE_SIZE",
+                CGS_ARTIST_TRAFFIC_LIGHT_COLLECTION_H_FILE, 288 /* ARTIST 0x8274F5C4 */);
+
+
+        const u32 luBeginIndex = mauInstanceHashOffsets[luHash];
+        const u32 luEndIndex   = mauInstanceHashOffsets[luHash + 1];
+        CGS_ASSERT_AT(luEndIndex >= luBeginIndex,
+            "luEndIndex >= luBeginIndex",
+                CGS_ARTIST_TRAFFIC_LIGHT_COLLECTION_H_FILE, 294 /* ARTIST 0x8274F600 */);
+
+        CGS_ASSERT_AT(luEndIndex <= muNumTrafficLights,
+            "luEndIndex <= muNumTrafficLights",
+                CGS_ARTIST_TRAFFIC_LIGHT_COLLECTION_H_FILE, 295 /* ARTIST 0x8274F628 */);
+
+
+        for (u32 luIndex = luBeginIndex; luIndex < luEndIndex; ++luIndex)
+        {
+            if (mpauInstanceHashTable[luIndex] == luInstanceID)
+            {
+                return mpauInstanceHashToIndexLookup[luIndex];
+            }
+        }
+
+        return -1;
+    }
+
+    // -- GetInstanceType @ 0x8274F438 ---------------------------------------------
+    inline u32 TrafficLightCollection::GetInstanceType(u32 luInstance) const
+    {
+        CGS_ASSERT_AT(luInstance < muNumTrafficLights,
+            "luInstance < muNumTrafficLights", CGS_ARTIST_TRAFFIC_LIGHT_COLLECTION_H_FILE, 208 /* ARTIST 0x8274F468 */);
+
+
+        return mpauInstanceTypes[luInstance];
+    }
+
+    // -- GetTrafficLightType @ 0x8274F4A0 -----------------------------------------
+    inline const TrafficLightType* TrafficLightCollection::GetTrafficLightType(u32 luType) const
+    {
+        CGS_ASSERT_AT(luType < muNumTrafficLightTypes,
+            "luType < muNumTrafficLightTypes", CGS_ARTIST_TRAFFIC_LIGHT_COLLECTION_H_FILE, 215 /* ARTIST 0x8274F4D0 */);
+
+
+        return &mpaTrafficLightTypes[luType];
+    }
+}

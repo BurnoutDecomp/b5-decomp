@@ -38,6 +38,7 @@
 // Only the two asserted accessors run in these TUs; the Polygon (12-byte) and packed
 // Vertex (6-byte) record types are consumed elsewhere and are referenced here purely
 // by byte stride, so they are not defined in this home.
+#include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "types.hpp"
 #include "BrnCommonTypes.h"
 #include "GameShared/GameClasses/Geometric/Primitives/PolygonSoup/CgsPolygonSoupVertex.h"
@@ -108,4 +109,33 @@ namespace CgsGeometric
         u8 GetNumTriangles() const { return mu8NumPolygons - mu8NumQuads; }   // DWARF :136 (ARTIST 0x82844CC0..0x82844CC8)
         u8 GetNumVertices() const { return mu8NumVertices; }
     };
+}
+
+#ifndef CGS_ARTIST_CGSPOLYGONSOUP_H_FILE
+#define CGS_ARTIST_CGSPOLYGONSOUP_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\geometric\\primitives\\polygonsoup\\CgsPolygonSoup.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace CgsGeometric {
+    // GetPolygon @ 0x8283A978
+    // X360: `v3 = a2; if (a2 >= *(this+0x1A)) Assert(...); return 12*v3 + *(this+0x10);`
+    // Index widened from u8 (clrlwi r,24); stride 12 (slwi/add/slwi == index*3*4).
+    inline u8* PolygonSoup::GetPolygon(u8 lu8PolyIndex) const
+    {
+        CGS_ASSERT_AT(lu8PolyIndex < mu8NumPolygons,
+            "lu8PolyIndex < GetNumPolygons()", CGS_ARTIST_CGSPOLYGONSOUP_H_FILE, 183 /* ARTIST 0x8283A9A8 */);
+
+        return mpPolygons + KI_POLYGON_STRIDE * static_cast<s32>(lu8PolyIndex);
+    }
+
+    // GetVertex @ 0x8283A9F0
+    // X360: `v3 = a2; if (a2 >= *(this+0x1C)) Assert(...); return 6*v3 + *(this+0x14);`
+    // Index widened from u16 (clrlwi r,16), compared against the u8 vertex count;
+    // stride 6 (slwi/add/slwi == index*3*2).
+    inline const PolygonSoupVertex* PolygonSoup::GetVertex(u16 lu16VertexIndex) const
+    {
+        CGS_ASSERT_AT(lu16VertexIndex < mu8NumVertices,
+            "lu8VertexIndex < GetNumVertices()", CGS_ARTIST_CGSPOLYGONSOUP_H_FILE, 192 /* ARTIST 0x8283AA20 */);
+
+        return reinterpret_cast<const PolygonSoupVertex*>(mpVertices) + lu16VertexIndex;
+    }
 }

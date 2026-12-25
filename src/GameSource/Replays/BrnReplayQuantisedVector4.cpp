@@ -32,27 +32,6 @@ namespace BrnReplays
                       "sizeof QuantisedVector4Compression == 0x30");
     }
 
-    QuantisedVector4Compression::QuantisedVector4Compression(
-        Vector4 lrMin, Vector4 lrMax,
-        u8 luBitsX, u8 luBitsY, u8 luBitsZ, u8 luBitsW)
-    {
-        // +0..+3: stb r4..r7, 0..3(r31)
-        maBitCounts[0] = luBitsX;
-        maBitCounts[1] = luBitsY;
-        maBitCounts[2] = luBitsZ;
-        maBitCounts[3] = luBitsW;
-
-        // Per-lane range sanity: lMin[i] < lMax[i] (X360: vcmpgtfp lMax[i] > lMin[i]).
-        CGS_ASSERT_AT(lrMin[0] < lrMax[0], "lMin[0] < lMax[0]", CGS_ARTIST_FILE, 132);
-        CGS_ASSERT_AT(lrMin[1] < lrMax[1], "lMin[1] < lMax[1]", CGS_ARTIST_FILE, 133);
-        CGS_ASSERT_AT(lrMin[2] < lrMax[2], "lMin[2] < lMax[2]", CGS_ARTIST_FILE, 134);
-        CGS_ASSERT_AT(lrMin[3] < lrMax[3], "lMin[3] < lMax[3]", CGS_ARTIST_FILE, 135);
-
-        // +16 / +32: stvx128 v127(lMin)/v126(lMax)
-        mMin = lrMin;
-        mMax = lrMax;
-    }
-
     // ---------------------------------------------------------------------------------------------
     // The vec4 quantiser free functions (Pack @0x8265AB58, UnPack @0x8265ACC8,
     // PrintVector4 @0x82653340). Reconstructed from BURNOUT_X360_ARTIST.XEX.

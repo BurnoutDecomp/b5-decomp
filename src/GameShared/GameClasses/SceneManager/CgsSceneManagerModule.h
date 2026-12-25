@@ -31,6 +31,7 @@
 //   CullingGroupManager::CreateCullingTable                   @ 0x828BAB48 (in CgsCullingGroupManager.h)
 // ===========================================================================
 
+#include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "types.hpp"
 
 #include "GameShared/GameClasses/Module/CgsModuleSingleBuffered.h"  // CgsModule::ModuleSingleBuffered (base)
@@ -512,4 +513,46 @@ namespace CgsSceneManager
         // evidence for member order only.
         SceneManagerDebugComponent mSceneManagerDebugComponent;
     };
+}
+
+#ifndef CGS_ARTIST_CGSSCENEMANAGERMODULE_H_FILE
+#define CGS_ARTIST_CGSSCENEMANAGERMODULE_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\CgsSceneManagerModule.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace CgsSceneManager {
+inline void SceneManagerModule::AddBody(OverlapGenerationIO::InputBuffer* lpOverlapGenerationInputBuffer,
+                                 u32                          luObjectIndex,
+                                 const rw::collision::AABBox* lpAabb,
+                                 OverlapGenerationIO::InAddBody::CullingGroup lCullingGroup,
+                                 rw::physics::BodyState       leBodyState,
+                                 VolumeInstanceId             lVolumeInstanceId)
+{
+    // ⭐ REWRITTEN 2026-08-18 (wave Q5 cluster D1, OverlapGenerationModuleIO owner).
+    // What used to be here was a hand-assembled 64-byte image poked through a u8* view
+    // (four qword copies, then `*(u32*)(bytes + 0x20) = luCullingGroup`), because the
+    // event type was a stand-in whose `u8 maAABBox[0x24]` swallowed the culling-group
+    // word. That stand-in is retired: OverlapGenerationIO::InAddBody now has the DWARF
+    // field set (mAabb / mCullGroup / muIndex / meBodyState / mVolumeInstanceID) and the
+    // assembly itself lives where the console put it -- InputBuffer::AddBody
+    // (CgsOverlapGenerationModuleIO.h:200), which the X360 inlines into THIS function.
+    // So this body is now the console's own two halves, in order: the producer call, then
+    // the culling-group bookkeeping.
+    //
+    // ⭐ SIGNATURE RETYPED 2026-08-19 (wave Q5 cluster E1a), taking up the request D1 left
+    // here: the last three parameters were pre-recovery placeholders that this body had to
+    // undo by cast (`const void*` / a u32 misnamed luVolumeHandle / a bare u64). They are
+    // now the DWARF's and the X360 register usage's own types, so the casts are gone and
+    // the compiler -- not a comment -- enforces that a BodyState never arrives where a
+    // culling group belongs. See the declaration in CgsSceneManagerModule.h.
+    lpOverlapGenerationInputBuffer->AddBody(luObjectIndex, lpAabb, lCullingGroup,
+                                            leBodyState, lVolumeInstanceId);
+
+    // Record the object's culling group (non-gating index tripwire, then the store
+    // runs unconditionally -- X360 stbx sits past the assert's branch).
+    CGS_ASSERT_AT(luObjectIndex < static_cast<u32>(SceneSweeper::KU_MAX_NUM_OBJECTS),
+                  "luObjectIndex < (uint32_t)SceneSweeper::KU_MAX_NUM_OBJECTS",
+                  CGS_ARTIST_CGSSCENEMANAGERMODULE_H_FILE, 758);
+    mCullingGroupManager.GetVolumeInstanceCullingGroup()[luObjectIndex] =
+        static_cast<u8>(lCullingGroup);
+}
 }

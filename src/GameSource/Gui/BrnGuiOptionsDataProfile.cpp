@@ -396,7 +396,6 @@ bool OptionsDataProfile::GetTips()
 }
 
 
-
 // ---------------------------------------------------------------------------
 // Compile-time layout pin: every offset here is X360-asm-authoritative.
 // ---------------------------------------------------------------------------
@@ -435,37 +434,9 @@ void OptionsDataProfile::_AssertLayout()
 //   Store the event id / junction id / landmark count and copy liNumLandmarks
 //   CgsID (u64) landmark indices into maLandmarkIndices[].
 // ---------------------------------------------------------------------------
-void OptionsDataProfile::OnlineSaveRoute::OnlineSaveRouteEvent::Construct(
-    s32 liEventID, u32 luJunctionID, CgsID* lpaLandmarks, s32 liNumLandmarks)
-{
-    CGS_ASSERT_AT(liNumLandmarks <= KI_MAX_LANDMARKS_IN_MODE,
-        "liNumLandmarks <= KI_MAX_LANDMARKS_IN_MODE",
-            CGS_ARTIST_BRNGUIOPTIONSDATAPROFILE_H_FILE, 798 /* ARTIST 0x824EBD48 */);
-
-
-    miEventID      = liEventID;      // +0x88
-    mJunctionId    = luJunctionID;   // +0x80
-    miNumLandmarks = liNumLandmarks; // +0x84
-
-    for (s32 liIndex = 0; liIndex < miNumLandmarks; ++liIndex)
-    {
-        maLandmarkIndices[liIndex] = lpaLandmarks[liIndex];
-    }
-}
-
-// ---------------------------------------------------------------------------
 // OnlineSaveRoute::OnlineSaveRouteEvent::GetLandmark  @0x824EBDA8
 //   Bounds-checked read of maLandmarkIndices[liIndex].
 // ---------------------------------------------------------------------------
-CgsID OptionsDataProfile::OnlineSaveRoute::OnlineSaveRouteEvent::GetLandmark(s32 liIndex) const
-{
-    // ARTIST 0x824EBDA8: header lines 877 / 878 (DWARF h:748 / :749 each hold a StrStream local).
-    CGS_ASSERT_STREAM_AT(liIndex >= 0, "liIndex=" << liIndex, CGS_ARTIST_BRNGUIOPTIONSDATAPROFILE_H_FILE, 877);
-    CGS_ASSERT_STREAM_AT(liIndex < GetNumLandmarks(),
-                         "liIndex=" << liIndex << " GetNumLandmarks()=" << GetNumLandmarks(), CGS_ARTIST_BRNGUIOPTIONSDATAPROFILE_H_FILE, 878);
-
-    return maLandmarkIndices[liIndex]; // +0x00 + liIndex*8
-}
 
 // ARTIST824FF7AC..824FF868 inlines this DWARF-declared constructor
 // for each created/received slot. Landmark storage remains untouched.

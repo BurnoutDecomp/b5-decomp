@@ -19,58 +19,6 @@
 
 namespace CgsGraphics
 {
-    // GetChunkDef @ 0x827E9F48. Bounds-checks luIndex against muCurrentChunk (a1[18],
-    // offset 0x48) and -- when reading the in-progress current chunk -- that its header
-    // has been fully read (muCurrentChunkRead, a1[19] @0x4C, >= 8 bytes). Returns the
-    // chunk header at mpcBuffer + mauChunkOffsets[luIndex]:
-    //   result = a1[luIndex + 2] + a1[1]  ==  mauChunkOffsets[luIndex] + mpcBuffer.
-    EacChunkDef* ChunkBuffer::GetChunkDef(u32 luIndex)
-    {
-        CGS_ASSERT_STREAM_AT(luIndex <= muCurrentChunk,
-            "Chunk index " << luIndex << " has not been read\n", CGS_ARTIST_MOVIE_CHUNK_FILE, 467);
-        CGS_ASSERT_STREAM_AT(!(luIndex == muCurrentChunk && muCurrentChunkRead < sizeof(EacChunkDef)),
-            "Chunk " << luIndex << " is being read, but header has not been completed\n",
-            CGS_ARTIST_MOVIE_CHUNK_FILE, 471);
-
-        return reinterpret_cast<EacChunkDef*>(mpcBuffer + mauChunkOffsets[luIndex]);
-    }
-
-    // ARTIST 827EA0A0 validates the decoded size before returning the payload.
-    void* ChunkBuffer::GetChunkData(u32 luIndex)
-    {
-        CGS_ASSERT_STREAM_AT(GetChunkSize(luIndex) != 0,
-            "NULL Chunk", CGS_ARTIST_MOVIE_CHUNK_FILE, 493);
-        return mpcBuffer + mauChunkOffsets[luIndex] + sizeof(EacChunkDef);
-    }
-
-    // The plain allocation: every movie-player block comes out of the RenderWare allocator as a
-    // single main-memory lane at 16-byte alignment (the other lanes keep the identity {0, 1}).
-    // Logged under message filter bit 0; counts the outstanding blocks.
-    void* MoviePlayerCoreAllocator::Alloc(size_t nSize, const char* /*pName*/, unsigned int /*nFlags*/)
-    {
-        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-            *CgsDev::Log::gpDebugPrint << "Allocate " << static_cast<u32>(nSize) << " bytes\n";
-
-        CGS_ASSERT_AT(mpAllocator != 0, "mpAllocator", CGS_ARTIST_MOVIE_PLAYER_FILE, 127);
-
-        void* lpAlloc = mpAllocator->AllocateMemoryResource(nSize, 16, 0);
-        CGS_ASSERT_AT(lpAlloc != 0, "lpAlloc", CGS_ARTIST_MOVIE_PLAYER_FILE, 129);
-
-        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-            *CgsDev::Log::gpDebugPrint << "    " << lpAlloc << "\n";
-
-        ++miAllocations;
-        return lpAlloc;
-    }
-
-    // The aligned allocation is not supported by the movie player: it fires the (non-gating)
-    // assert and hands back null.
-    void* MoviePlayerCoreAllocator::Alloc(size_t /*nSize*/, const char* /*pName*/, unsigned int /*nFlags*/,
-                                          unsigned int /*nAlignment*/, unsigned int /*nAlignmentOffset*/)
-    {
-        CGS_FAIL_STREAM_AT("Invalid allocation\n", CGS_ARTIST_MOVIE_PLAYER_FILE, 137);
-        return 0;
-    }
 
     // Return a block to the RenderWare allocator as a main-memory-lane resource (the other lanes
     // null). Logged under message filter bit 0. The outstanding count is not touched here.

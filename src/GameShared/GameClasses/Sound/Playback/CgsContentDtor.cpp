@@ -36,15 +36,6 @@ namespace Playback
             arFactory.GetEnvironment().GetAllocator()->Free(lpMemory);
     }
 
-    Content::~Content()
-    {
-        // ARTIST 0x82680B2C..0x82680B38 compares the whole state byte.
-        CGS_ASSERT_AT(mu8ContentState == E_CONTENT_STATE_UNLOADED,
-                   "Destroying content while it's still loaded. This is a Bad thing.", CGS_ARTIST_CGSCONTENT_H_FILE, 360);
-        // ARTIST 0x82680B5C..0x82680B90 installs Object's vtable and asserts refcount
-        // at CgsObject.h:104 once, in the compiler-emitted Object::~Object() call.
-    }
-
     void Content::OnAttach(Voice& arVoice, Slot& arSlot)
     {
         // Two increments: ARTIST 0x826A23C8 branches a non-zero count straight to the shared

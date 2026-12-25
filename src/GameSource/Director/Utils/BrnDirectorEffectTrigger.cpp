@@ -66,58 +66,11 @@ void EffectInterface::Update(bool* lpbRequestEnumerationOut)
 // ============================================================================
 namespace BrnDirector
 {
-    // Non-gating guard, then the staged blend.
-    f32 BackgroundEffectRequest::GetBackgroundStartRequestBlendAmount() const
-    {
-        CGS_ASSERT_AT(HasBackgroundStartRequest(), "HasBackgroundStartRequest()", CGS_ARTIST_FILE, 249);   // non-gating
-        return mfBlendAmount;
-    }
-
-    // Apply the pending request against the live interface: a stop request stops the
-    // named background hook; a start request registers it (the console inlines
-    // RegisterStartingBackgroundEffectWithName's three stores).
-    // NOTE (attested): the pending flag clears ONLY when the hook does NOT exist yet --
-    // an applied request stays pending and re-applies each frame.
-    void BackgroundEffectRequest::RegisterAndUpdateRequest(EffectInterface* lpEffectInterface)
-    {
-        CGS_ASSERT_AT(lpEffectInterface != 0,
-            "lpEffectInterface != NULL", CGS_ARTIST_FILE, 361 /* ARTIST 0x82232EB8 */);
-
-
-        if (mbStartRequested)
-        {
-            if (mbStopRequest)
-            {
-                if (lpEffectInterface->HookExists(mHookName.mHookNameString))
-                {
-                    lpEffectInterface->RegisterStoppingBackgroundEffectWithName(mHookName);
-                    return;
-                }
-            }
-            else
-            {
-                if (lpEffectInterface->HookExists(mHookName.mHookNameString))
-                {
-                    lpEffectInterface->RegisterStartingBackgroundEffectWithName(mHookName, mfBlendAmount);
-                    return;
-                }
-            }
-            mbStartRequested = false;
-        }
-    }
 
 // ============================================================================
 // The EffectInterface current-effect surface (class:BrnDirector::EffectInterface,
 // batch 15): the blend accessor and the three register entry points.
 // ============================================================================
-
-// The tripwire (non-gating), then the blend.
-f32 EffectInterface::GetCurrentEffectBlendAmount() const
-{
-    CGS_ASSERT_AT(mbHasCurrentEffectName,
-        "HasCurrentEffectName()", CGS_ARTIST_FILE, 115 /* ARTIST 0x821F1840 */);   // non-gating
-    return mfCurrentEffectBlendAmount;
-}
 
 // Adopt a starting camera-PFX effect: drop the id form, raise the name form, copy the
 // name, store the blend -- in the console's own store order.

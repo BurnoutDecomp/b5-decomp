@@ -1,5 +1,7 @@
 #pragma once
 
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
+#include <cstring>
 #include "types.hpp"
 #include "GameShared/GameClasses/Network/CgsNetworkUtils.h"   // CgsNetwork::UsernameCompare (IsEqualTo)
 
@@ -44,4 +46,19 @@ namespace CgsNetwork
 
         const char* GetPlayerName() const { return macName; }
     };
+}
+
+#ifndef CGS_ARTIST_CGSPLAYERNAME_H_FILE
+#define CGS_ARTIST_CGSPLAYERNAME_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Network/Players/CgsPlayerName.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace CgsNetwork {
+inline void PlayerName::Construct(const char* lpcPlayerName)
+{
+    CGS_ASSERT_AT(lpcPlayerName, "lpcPlayerName", CGS_ARTIST_CGSPLAYERNAME_H_FILE, 86);
+    CGS_ASSERT_STREAM_AT(std::strlen(lpcPlayerName) < static_cast<u32>(KI_USERNAME_LENGTH),
+                         "Player name '" << lpcPlayerName << "' too long. Max length=" << static_cast<s32>(KI_USERNAME_LENGTH),
+                         CGS_ARTIST_CGSPLAYERNAME_H_FILE, 87);
+    CgsCore::StrnCpy(macName, lpcPlayerName, KI_USERNAME_LENGTH);
+}
 }

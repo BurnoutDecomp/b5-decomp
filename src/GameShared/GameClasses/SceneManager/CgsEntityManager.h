@@ -32,6 +32,7 @@
 //   EntityManager::SetVolumePadding              @ 0x828BA088
 // ===========================================================================
 
+#include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "types.hpp"
 #include "BrnCommonTypes.h"                                           // Vector3 / Matrix44Affine
 
@@ -290,4 +291,156 @@ namespace CgsSceneManager
         CgsContainers::IndexedHashTable<VolumeInstanceId, u32, 509>    mVolumeInstanceIdToIndex; // h:246 (X360 +0x123B20)
         VolumeManager*                                                 mpVolumeManager;      // h:248 (X360 +0x125300)
     };
+}
+
+#ifndef CGS_ARTIST_CGSENTITYMANAGER_H_FILE
+#define CGS_ARTIST_CGSENTITYMANAGER_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\CgsEntityManager.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace CgsSceneManager {
+// @ 0x828C5DC0 -- const per DWARF h:189 AND per the asm: it reaches the entity pool
+// through the CONST operator[] (`CgsSceneManager::Scen`) and forwards to the CONST
+// GetVolumeInstance @0x828B9F28.
+inline const VolumeInstance* EntityManager::GetFirstEntityVolumeInstance(
+    u16 lu16EntityIndex, s32* lpiFirstVolumeInstanceIndex) const
+{
+    CGS_ASSERT_AT(static_cast<s32>(lu16EntityIndex) < KI_MAX_NUM_ENTITIES,
+                  "(int32_t)lu16EntityIndex < KI_MAX_NUM_ENTITIES", CGS_ARTIST_CGSENTITYMANAGER_H_FILE, 439);
+    CGS_ASSERT_AT(mEntityPool.IsObjectAllocated(lu16EntityIndex),
+                  "mEntityPool.IsObjectAllocated( lu16EntityIndex )", CGS_ARTIST_CGSENTITYMANAGER_H_FILE, 440);
+
+    const s32 liFirstVolumeInstance = mEntityPool[lu16EntityIndex].miFirstVolumeInstance;
+    if (lpiFirstVolumeInstanceIndex != NULL)
+    {
+        *lpiFirstVolumeInstanceIndex = liFirstVolumeInstance;
+    }
+
+    return GetVolumeInstance(liFirstVolumeInstance);
+}
+
+inline s32 EntityManager::GetVolumeInstanceIndexByID(VolumeInstanceId lVolumeInstanceId) const
+{
+    const u32* lpuIndex = mVolumeInstanceIdToIndex.Get(lVolumeInstanceId);
+    if (lpuIndex == NULL)
+    {
+        CgsDev::Assert::BeginAssert();
+        CgsDev::StrStream lMessage(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
+        lMessage << "Volume instance not found: ";
+        lMessage << CgsDev::E_PRINTMODE_HEX << lVolumeInstanceId.muId;
+        CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer,
+                                  CGS_ASSERT_LOCATION(CGS_ARTIST_CGSENTITYMANAGER_H_FILE, 324));
+        CgsDev::Assert::EndAssert();
+        return KI_INVALID_VOLUME_INSTANCE_INDEX;
+    }
+    return static_cast<s32>(*lpuIndex);
+}
+
+inline const VolumeInstance* EntityManager::GetVolumeInstance(s32 liViIndex) const
+{
+    CGS_ASSERT_AT(liViIndex < KI_MAX_NUM_VOLUME_INSTANCES,
+               "liViIndex < KI_MAX_NUM_VOLUME_INSTANCES", CGS_ARTIST_CGSENTITYMANAGER_H_FILE, 488);
+
+    if (liViIndex == KI_INVALID_VOLUME_INSTANCE_INDEX)
+    {
+        return NULL;
+    }
+
+    CGS_ASSERT_AT(liViIndex >= 0, "liViIndex >= 0", CGS_ARTIST_CGSENTITYMANAGER_H_FILE, 493);
+
+    if (!mVolumeInstancePool.IsObjectAllocated(liViIndex))
+    {
+        return NULL;
+    }
+
+    return &mVolumeInstancePool[liViIndex];
+}
+
+inline VolumeInstance* EntityManager::GetVolumeInstance(s32 liViIndex)
+{
+    CGS_ASSERT_AT(liViIndex < KI_MAX_NUM_VOLUME_INSTANCES,
+                  "liViIndex < KI_MAX_NUM_VOLUME_INSTANCES", CGS_ARTIST_CGSENTITYMANAGER_H_FILE, 518);
+
+    if (liViIndex == KI_INVALID_VOLUME_INSTANCE_INDEX)
+    {
+        return NULL;
+    }
+
+    CGS_ASSERT_AT(liViIndex >= 0, "liViIndex >= 0", CGS_ARTIST_CGSENTITYMANAGER_H_FILE, 523);
+
+    if (!mVolumeInstancePool.IsObjectAllocated(liViIndex))
+    {
+        return NULL;
+    }
+
+    return &mVolumeInstancePool[liViIndex];
+}
+
+// @ 0x828CD658 -- DWARF h:165 returns void; the Hex-Rays `_DWORD *result` is just the
+// pool pointer left in r3 by the tail (the asm never builds a return value, and the
+// miss arm falls straight out of CgsDev::Assert::EndAssert).
+inline void EntityManager::SetVolumeForCollision(VolumeInstanceId lVolumeInstanceId, bool lbCollidable)
+{
+    int32_t liIndex = GetVolumeInstanceIndexByID(lVolumeInstanceId);
+    if (liIndex != KI_INVALID_VOLUME_INSTANCE_INDEX)
+    {
+        mVolumeInstancePool[liIndex].SetCollidable(lbCollidable);
+    }
+    else
+    {
+        CGS_FAIL_AT("Volume instance not found", CGS_ARTIST_CGSENTITYMANAGER_H_FILE, 403);
+    }
+}
+
+// @ 0x828B9E80 -- the by-index twin (no id lookup; -1 is the only rejected input).
+inline void EntityManager::SetVolumeForCollisionByIndex(int32_t liVolumeIndex, bool lbCollidable)
+{
+    if (liVolumeIndex != KI_INVALID_VOLUME_INSTANCE_INDEX)
+    {
+        mVolumeInstancePool[liVolumeIndex].SetCollidable(lbCollidable);
+    }
+    else
+    {
+        CGS_FAIL_AT("Volume instance not found", CGS_ARTIST_CGSENTITYMANAGER_H_FILE, 418);
+    }
+}
+
+// @ 0x828CD580
+inline Vector3 EntityManager::SetVolumeInstanceTransform(VolumeInstanceId lVolumeInstanceId,
+                                                  const Matrix44Affine& lTransform)
+{
+    Vector3 lDisp;
+
+    int32_t liIndex = GetVolumeInstanceIndexByID(lVolumeInstanceId);
+    if (liIndex != KI_INVALID_VOLUME_INSTANCE_INDEX)
+    {
+        // Movement delta (new translation - old translation) computed BEFORE the
+        // world transform is overwritten: ARTIST 0x828CD5E8 `vsubfp128 v127, v13, v0` of the two +0x30
+        // rows, with a second pool lookup (0x828CD5EC) for the transform store.
+        lDisp = lTransform.Pos() - mVolumeInstancePool[liIndex].mWorldSpaceTransform.Pos();
+        mVolumeInstancePool[liIndex].mWorldSpaceTransform = lTransform;
+    }
+    else
+    {
+        lDisp.SetZero();
+        CGS_FAIL_AT("Volume instance not found", CGS_ARTIST_CGSENTITYMANAGER_H_FILE, 377);
+    }
+
+    return lDisp;
+}
+
+// @ 0x828BA088 -- DWARF h:132 returns void (the X360 leaves the pool pointer in r3
+// after the padding store; nothing consumes it). Its asserts name CgsEntityManager.h
+// 548-551 (string 0x820F5030): the header-inline body, emitted out of line.
+inline void EntityManager::SetVolumePadding(s32 liIndex, Vector3 lPadding)
+{
+    CGS_ASSERT_AT(liIndex < KI_MAX_NUM_VOLUME_INSTANCES,
+                  "liIndex < KI_MAX_NUM_VOLUME_INSTANCES", CGS_ARTIST_CGSENTITYMANAGER_H_FILE, 548);
+    CGS_ASSERT_AT(liIndex != KI_INVALID_VOLUME_INSTANCE_INDEX,
+                  "liIndex != KI_INVALID_VOLUME_INSTANCE_INDEX", CGS_ARTIST_CGSENTITYMANAGER_H_FILE, 549);
+    CGS_ASSERT_AT(liIndex >= 0, "liIndex >= 0", CGS_ARTIST_CGSENTITYMANAGER_H_FILE, 550);
+    CGS_ASSERT_AT(mVolumeInstancePool.IsObjectAllocated(liIndex),
+                  "mVolumeInstancePool.IsObjectAllocated( liIndex )", CGS_ARTIST_CGSENTITYMANAGER_H_FILE, 551);
+
+    mVolumeInstancePool[liIndex].mPadding = lPadding;
+}
 }

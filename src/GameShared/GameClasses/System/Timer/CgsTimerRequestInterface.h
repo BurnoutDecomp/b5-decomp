@@ -1,5 +1,6 @@
 #pragma once
 
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include "types.hpp"
 
 // CgsSystem::TimerRequests / TimerRequestInterface - the per-frame start/stop/
@@ -95,4 +96,51 @@ namespace CgsSystem
         TimerRequests mGameTimer;   // +0x00 (DWARF h:120)
         TimerRequests mSimTimer;    // +0x08 (DWARF h:121)
     };
+}
+
+#ifndef CGS_ARTIST_CGSTIMERREQUESTINTERFACE_H_FILE
+#define CGS_ARTIST_CGSTIMERREQUESTINTERFACE_H_FILE "..\\..\\..\\GameShared\\GameClasses\\System/Timer/CgsTimerRequestInterface.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+#ifndef CGS_ARTIST_CGSTIMERREQUESTINTERFACE_H_FILE2
+#define CGS_ARTIST_CGSTIMERREQUESTINTERFACE_H_FILE2 "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\timer\\CgsTimerRequestInterface.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace CgsSystem {
+// @ 0x821F4588 -- record a slowmo multiplier for this frame and raise its request
+// bit. The guard asserts we haven't already queued a change this frame (bit2 set).
+inline void TimerRequests::SetTimestepMultiplier(f32 lfMultiplier)
+{
+    CGS_ASSERT_STREAM_AT((muFlags & KU_FLAG_MULTIPLIER) == 0,
+               "Attempt to change slowmo multiple times - we arn't allowing this cos it's dodgy\n", CGS_ARTIST_CGSTIMERREQUESTINTERFACE_H_FILE, 156);
+
+    mfMultiplier = lfMultiplier;
+    muFlags |= KU_FLAG_MULTIPLIER;
+}
+
+// @ 0x828D73C0 -- read back the queued multiplier; asserts one was actually set.
+inline f32 TimerRequests::GetMultiplier() const
+{
+    CGS_ASSERT_STREAM_AT(IsMultiplierRequested(), "Attempt to get multiplier when it hasn't been set\n", CGS_ARTIST_CGSTIMERREQUESTINTERFACE_H_FILE2, 182);
+
+    return mfMultiplier;
+}
+
+// @ 0x823A5FB0 -- fold another frame's request into this one. Two guards reject
+// conflicting combinations (start/stop from both, or a second slowmo); the
+// OR-merge means a pending flag on either side survives, and other's multiplier
+// overwrites ours (the multiplier store precedes the flag OR, matching the asm).
+inline void TimerRequests::Append(const TimerRequests& lrOther)
+{
+    CGS_ASSERT_STREAM_AT(
+        !((IsStartRequested() || IsStopRequested()) &&
+          (lrOther.IsStartRequested() || lrOther.IsStopRequested())),
+        "Attempting to combine conflicting interfaces - only 1 start/stop request can be made per frame\n", CGS_ARTIST_CGSTIMERREQUESTINTERFACE_H_FILE, 194);
+
+    CGS_ASSERT_STREAM_AT(
+        !(IsMultiplierRequested() && lrOther.IsMultiplierRequested()),
+        "Attempting to combine conflicting interfaces - only 1 slowmo request can be made per frame\n", CGS_ARTIST_CGSTIMERREQUESTINTERFACE_H_FILE, 199);
+
+    mfMultiplier = lrOther.mfMultiplier;
+    muFlags |= lrOther.muFlags;
+}
 }

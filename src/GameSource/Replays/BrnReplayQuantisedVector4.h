@@ -24,6 +24,7 @@
 // X360) plus four char bit-counts, and asserts lMin[i] < lMax[i] for each lane i. The
 // X360 body expresses each indexed SDK lane comparison as a vperm-extract + vcmpgtfp.
 
+#include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "types.hpp"
 #include "BrnCommonTypes.h"   // Vector4 (== rw::math::vpu::Vector4)
 
@@ -71,4 +72,31 @@ namespace BrnReplays
         Vector4 mMin;             // +0x10  per-lane quantisation range minimum
         Vector4 mMax;             // +0x20  per-lane quantisation range maximum
     };
+}
+
+#ifndef CGS_ARTIST_BRNREPLAYQUANTISEDVECTOR4_H_FILE
+#define CGS_ARTIST_BRNREPLAYQUANTISEDVECTOR4_H_FILE "..\\..\\..\\GameSource\\Replays/BrnReplayQuantisedVector4.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace BrnReplays {
+    inline QuantisedVector4Compression::QuantisedVector4Compression(
+        Vector4 lrMin, Vector4 lrMax,
+        u8 luBitsX, u8 luBitsY, u8 luBitsZ, u8 luBitsW)
+    {
+        // +0..+3: stb r4..r7, 0..3(r31)
+        maBitCounts[0] = luBitsX;
+        maBitCounts[1] = luBitsY;
+        maBitCounts[2] = luBitsZ;
+        maBitCounts[3] = luBitsW;
+
+        // Per-lane range sanity: lMin[i] < lMax[i] (X360: vcmpgtfp lMax[i] > lMin[i]).
+        CGS_ASSERT_AT(lrMin[0] < lrMax[0], "lMin[0] < lMax[0]", CGS_ARTIST_BRNREPLAYQUANTISEDVECTOR4_H_FILE, 132);
+        CGS_ASSERT_AT(lrMin[1] < lrMax[1], "lMin[1] < lMax[1]", CGS_ARTIST_BRNREPLAYQUANTISEDVECTOR4_H_FILE, 133);
+        CGS_ASSERT_AT(lrMin[2] < lrMax[2], "lMin[2] < lMax[2]", CGS_ARTIST_BRNREPLAYQUANTISEDVECTOR4_H_FILE, 134);
+        CGS_ASSERT_AT(lrMin[3] < lrMax[3], "lMin[3] < lMax[3]", CGS_ARTIST_BRNREPLAYQUANTISEDVECTOR4_H_FILE, 135);
+
+        // +16 / +32: stvx128 v127(lMin)/v126(lMax)
+        mMin = lrMin;
+        mMax = lrMax;
+    }
 }

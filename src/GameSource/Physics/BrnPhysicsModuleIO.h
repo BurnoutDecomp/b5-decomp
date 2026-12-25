@@ -45,6 +45,8 @@
 // types additively when their homes land.
 #pragma once
 
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
+#include <cstring>
 #include "types.hpp"
 
 #include "GameShared/GameClasses/Module/CgsIOBuffer.h"  // CgsModule::IOBuffer
@@ -517,3 +519,328 @@ namespace PhysicsModuleIO
     };
 }
 }
+
+#ifndef CGS_ARTIST_BRNPHYSICSMODULEIO_H_FILE
+#define CGS_ARTIST_BRNPHYSICSMODULEIO_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\BrnPhysicsModuleIO.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+#ifndef CGS_ARTIST_BRNPHYSICSMODULEIO_H_FILE2
+#define CGS_ARTIST_BRNPHYSICSMODULEIO_H_FILE2 "..\\..\\..\\GameSource\\Physics/BrnPhysicsModuleIO.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace BrnPhysics { namespace PhysicsModuleIO {
+    // X360 0x8259F7F8 (DWARF :272): read-lock; return &mCameraInput (this+16).
+    inline const InputBuffer::CameraStorage* InputBuffer::GetCameraInput() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNPHYSICSMODULEIO_H_FILE, 272);
+        return &mCameraInput;
+    }
+
+    // X360 0x8259F8A0 (DWARF :275): read-lock; return &mVehicleInputInterface (this+368).
+    inline const InputBuffer::VehicleInputInterfaceStorage* InputBuffer::GetVehicleInputInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNPHYSICSMODULEIO_H_FILE, 275);
+        return &mVehicleInputInterface;
+    }
+
+    // X360 0x8259FC90 (DWARF :295): read-lock; return &mTimerInterface (this+327152).
+    inline const InputBuffer::TimerStatusInterfaceStorage* InputBuffer::GetTimerInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNPHYSICSMODULEIO_H_FILE, 295);
+        return &mTimerInterface;
+    }
+
+    // X360 0x8259FD38 (DWARF :298): read-lock; return &mSolverMaxIterations (this+327200).
+    inline const u32* InputBuffer::GetSolverMaxIterations() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNPHYSICSMODULEIO_H_FILE, 298);
+        return &mSolverMaxIterations;
+    }
+
+    // X360 0x8259FDE0 (DWARF :301): read-lock; return &mPropManagerInputInterface (this+327216).
+    inline const InputBuffer::PropInputInterfaceStorage* InputBuffer::GetPropManagerInputInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNPHYSICSMODULEIO_H_FILE, 301);
+        return &mPropManagerInputInterface;
+    }
+
+    // X360 0x8279ED28 (DWARF :276): write-lock; return &mVehicleInputInterface (this+368).
+    inline InputBuffer::VehicleInputInterfaceStorage* InputBuffer::GetVehicleInputInterface()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNPHYSICSMODULEIO_H_FILE2, 276);
+        return &mVehicleInputInterface;
+    }
+
+    // X360 0x8279EE78 (DWARF :282): write-lock; return &mVehicleEffectsInputInterface (this+147840).
+    inline InputBuffer::VehicleEffectsInputInterfaceStorage* InputBuffer::GetVehicleEffectsInputInterface()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNPHYSICSMODULEIO_H_FILE2, 282);
+        return &mVehicleEffectsInputInterface;
+    }
+
+    // X360 0x8279F2F8 (DWARF :302): write-lock; return &mPropManagerInputInterface (this+327216).
+    inline InputBuffer::PropInputInterfaceStorage* InputBuffer::GetPropManagerInputInterface()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNPHYSICSMODULEIO_H_FILE2, 302);
+        return &mPropManagerInputInterface;
+    }
+
+    // X360 0x827A9D30 (DWARF :273): write-lock; mCameraInput = *lpCamera through Camera::operator=
+    // (ARTIST calls it out of line, 0x82233A80).
+    inline void InputBuffer::SetCameraInput(const CameraStorage* lpCamera)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNPHYSICSMODULEIO_H_FILE2, 273);
+        mCameraInput = *lpCamera;
+    }
+
+    // X360 0x8279EF20 (DWARF :285): write-lock; XMemCpy 0x28F0 (10480) bytes into
+    // mRCEntityOutputInterface (this+149632).
+    inline void InputBuffer::SetRCEntityOutputInterface(const RCEntityOutputInterfaceStorage* lpInterface)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNPHYSICSMODULEIO_H_FILE2, 285);
+        // ARTIST copies the 0x28F0 bytes through the XDK's XMemCpy (bl 0x82926BA0 at 0x8279EFCC); a
+        // struct assignment would compile to the CRT memcpy.
+        XMemCpy(&mRCEntityOutputInterface, lpInterface, sizeof(RCEntityOutputInterfaceStorage));
+    }
+
+    // X360 0x8279F128 (DWARF :296): write-lock; mTimerInterface = *lpTimer through the header-inline
+    // TimerStatusInterface::operator= (CgsTimerStatusInterface.h:98), which ARTIST expands member-wise.
+    inline void InputBuffer::SetTimerInterface(const TimerStatusInterfaceStorage* lpTimer)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNPHYSICSMODULEIO_H_FILE2, 296);
+        mTimerInterface = *lpTimer;
+    }
+
+    // X360 0x8279F240 (DWARF :299): write-lock; store one word into mSolverMaxIterations (this+327200).
+    inline void InputBuffer::SetSolverMaxIterations(const u32* lpValue)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNPHYSICSMODULEIO_H_FILE2, 299);
+        mSolverMaxIterations = *lpValue;
+    }
+}}
+
+
+namespace BrnPhysics { namespace PhysicsModuleIO {
+    // X360 0x8259F948 (DWARF :278): read-lock; return &mVehicleDriverInterface (this+142544).
+    inline const InputBuffer::VehicleDriverInputInterfaceStorage* InputBuffer::GetVehicleDriverInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNPHYSICSMODULEIO_H_FILE, 278);
+        return &mVehicleDriverInterface;
+    }
+
+    // X360 0x8279EDD0 (DWARF :279): write-lock; return &mVehicleDriverInterface (this+142544).
+    // This function is a HOLE in the IDA export set -- it is
+    // named at its one call site (WorldModule::BridgeInputToPhysicsModule @0x827AB830,
+    // `bl 0x8279EDD0`) but has no per-function export; the body below was recovered by
+    // disassembling the image bytes directly: status bit 3 test (`rlwinm r11,r11,0x1d,0x1f,0x1f`),
+    // FireAssert line 0x117 == 279, then `addis r3,r28,2 / addi r3,r3,0x2CD0` == this+142544.
+    inline InputBuffer::VehicleDriverInputInterfaceStorage* InputBuffer::GetVehicleDriverInterface()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNPHYSICSMODULEIO_H_FILE2, 279);
+        return &mVehicleDriverInterface;
+    }
+
+    // X360 0x8259F9F0 (DWARF :281): read-lock; return &mVehicleEffectsInputInterface (this+147840).
+    inline const InputBuffer::VehicleEffectsInputInterfaceStorage* InputBuffer::GetVehicleEffectsInputInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNPHYSICSMODULEIO_H_FILE, 281);
+        return &mVehicleEffectsInputInterface;
+    }
+
+    // X360 0x8259FE88 (DWARF :304): read-lock; return &mGameActionQueue (this+338496).
+    inline const InputBuffer::GameActionQueueStorage* InputBuffer::GetGameActionQueue() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNPHYSICSMODULEIO_H_FILE, 304);
+        return &mGameActionQueue;
+    }
+
+    // X360 0x8279F3A0 (DWARF :305): write-lock; return &mGameActionQueue (this+338496).
+    inline InputBuffer::GameActionQueueStorage* InputBuffer::GetGameActionQueue()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNPHYSICSMODULEIO_H_FILE2, 305);
+        return &mGameActionQueue;
+    }
+
+    // X360 0x8259FA98: read-lock; return
+    // &mRCEntityOutputInterface (this+149632). Both facts are read off the image rather than
+    // inferred from the neighbours: the lock test is `rlwinm r11,r11,0x1c,0x1f,0x1f` (bit 4 ==
+    // READ, with the "Not locked for reading\n" literal), the assert line is `li r5, 0x11C` ==
+    // DWARF BrnPhysicsModuleIO.h:284, and the return is
+    // `addis r3,r28,2 / addi r3,r3,0x4880` == 131072 + 18560 == 149632.
+    // Its only console caller is PhysicsModule::PostSceneUpdate @0x825ABC10, which calls it
+    // three times (the player-index read, the re-read inside the active arm, and the
+    // entity-id fetch) -- each one a separate lock check on the console, reproduced as such.
+    // ARTIST 0x8259FA98: assert h:284 (the FireAssert at 0x8259FB28).
+    inline const InputBuffer::RCEntityOutputInterfaceStorage* InputBuffer::GetRCEntityOutputInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNPHYSICSMODULEIO_H_FILE, 284);
+        return &mRCEntityOutputInterface;
+    }
+
+    // X360 0x8259FB40 (DWARF :289): read-lock; return &mPotentialContactQueue (console
+    // this+160208 -- `addis r3,r28,2 ; addi r3,r3,0x71D0`).
+    inline const CgsModule::EventQueue<CgsSceneManager::SceneManagerIO::PotentialContact, 2048>*
+    InputBuffer::GetPotentialContactQueue() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNPHYSICSMODULEIO_H_FILE, 289);
+        return &mPotentialContactQueue;
+    }
+
+    // X360 0x8259FBE8 (DWARF :292): read-lock; return &mOverlapPairsQueue (console
+    // this+324064 -- `addis r3,r28,5 ; addi r3,r3,-0xE20`).
+    inline const CgsModule::EventQueue<CgsSceneManager::SceneManagerIO::OutOverlapPair, 128>*
+    InputBuffer::GetOverlapPairsQueue() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNPHYSICSMODULEIO_H_FILE, 292);
+        return &mOverlapPairsQueue;
+    }
+
+    // X360 0x8279EFD8 (DWARF :290): write-lock (h:290 relative path, li r5,0x122); return
+    // &mPotentialContactQueue (this+160208, the const twin's seat).
+    inline CgsModule::EventQueue<CgsSceneManager::SceneManagerIO::PotentialContact, 2048>*
+    InputBuffer::GetPotentialContactQueue()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNPHYSICSMODULEIO_H_FILE2, 290);
+        return &mPotentialContactQueue;
+    }
+
+    // X360 0x8279F080 (DWARF :293): write-lock (h:293 relative path, li r5,0x125); return
+    // &mOverlapPairsQueue (this+324064).
+    inline CgsModule::EventQueue<CgsSceneManager::SceneManagerIO::OutOverlapPair, 128>*
+    InputBuffer::GetOverlapPairsQueue()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNPHYSICSMODULEIO_H_FILE2, 293);
+        return &mOverlapPairsQueue;
+    }
+}}
+
+
+namespace BrnPhysics { namespace PhysicsModuleIO {
+    // X360 0x8279F4F0 (read sibling block): read-lock (h:351, li r5,0x15F at 0x8279F574); return
+    // this + 41952.
+    inline const Vehicle::VehicleManagerOutputInterface* OutputBuffer::GetVehicleManagerOutputInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNPHYSICSMODULEIO_H_FILE2, 351);
+        return &mVehicleManagerOutputInterface;
+    }
+
+    // X360 0x8259FFD8: write-lock; return this + 41952. The accessor
+    // PhysicsModule::Update @0x825B0640 calls five times per frame (DoCrashPrediction /
+    // UpdateDrivers / ProcessResetEvents / ProcessContactSpies / WriteOut seats).
+    inline Vehicle::VehicleManagerOutputInterface* OutputBuffer::GetVehicleManagerOutputInterface()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNPHYSICSMODULEIO_H_FILE, 352);
+        return &mVehicleManagerOutputInterface;
+    }
+
+    // X360 0x825A01D0 (DWARF :364): write-lock; return this + 159648 (`addis 2; addi 28576`).
+    // Consumed by PhysicsModule::Update's OutputData leg.
+    inline OutputBuffer::DeformationOutputInterfaceForEntityModulesStorage*
+    OutputBuffer::GetDeformationOutputInterfaceForEntityModules()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNPHYSICSMODULEIO_H_FILE, 364);
+        return &mDeformationOutputInterfaceForEntityModules;
+    }
+
+    // X360 0x8259FF30: write-lock; return this + 16.
+    inline OutputBuffer::VehicleOutputRequestInterfaceStorage* OutputBuffer::GetVehicleOutputRequestInterface()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNPHYSICSMODULEIO_H_FILE, 349);
+        return &mVehicleOutputRequestInterface;
+    }
+
+    // X360 0x8279F598: read-lock; return this + 44128.
+    inline const OutputBuffer::VehicleOutputInterfaceStorage* OutputBuffer::GetVehicleOutputInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNPHYSICSMODULEIO_H_FILE2, 354);
+        return &mVehicleOutputInterface;
+    }
+
+    // X360 0x825A0080: write-lock; return this + 44128.
+    inline OutputBuffer::VehicleOutputInterfaceStorage* OutputBuffer::GetVehicleOutputInterface()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNPHYSICSMODULEIO_H_FILE, 355);
+        return &mVehicleOutputInterface;
+    }
+
+    // X360 0x8279F640: read-lock; return this + 71792.
+    // (Return RETYPED 2026-08-19 with the member promotion: PropOutputInterfaceStorage is a
+    // typedef of the real Props::PropOutputInterface now, so both overloads hand out a typed
+    // interface and the callers' reinterpret_cast seams retire. Signature text unchanged.)
+    inline const OutputBuffer::PropOutputInterfaceStorage* OutputBuffer::GetPropManagerOutputInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNPHYSICSMODULEIO_H_FILE2, 357);
+        return &mPropManagerOutputInterface;
+    }
+
+    // X360 0x825C0DC8: write-lock; return this + 71792.
+    inline OutputBuffer::PropOutputInterfaceStorage* OutputBuffer::GetPropManagerOutputInterface()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNPHYSICSMODULEIO_H_FILE2, 358);
+        return &mPropManagerOutputInterface;
+    }
+
+    // X360 0x825A0128: write-lock; return this + 148656.
+    inline OutputBuffer::DeformationOutputInterfaceStorage* OutputBuffer::GetDeformationOutputInterface()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNPHYSICSMODULEIO_H_FILE, 361);
+        return &mDeformationOutputInterface;
+    }
+
+    // X360 0x825A0320: write-lock; return this + 998192.
+    // (Return RETYPED 2026-08-06 with the member promotion to the real ContactSpyInterface.)
+    inline ContactSpy::ContactSpyInterface* OutputBuffer::GetContactSpyInterface()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNPHYSICSMODULEIO_H_FILE, 370);
+        return &mContactSpyInterface;
+    }
+
+    // X360 0x8279F640's sibling @0x8279F8E0 (DWARF :369): read-lock; return this + 998192.
+    // ADDITIVE 2026-08-18 (wave Q4, prop bridges) -- the const twin of the accessor above.
+    // The consumers are the two post-physics bridges that carry the contact-spy handle out of
+    // the physics module; both hold a `const OutputBuffer*` because their callers read-lock the
+    // source buffer. See the declaration's banner in BrnPhysicsModuleIO.h for why this was a
+    // standing two-line follow-up rather than a new finding.
+    inline const ContactSpy::ContactSpyInterface* OutputBuffer::GetContactSpyInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNPHYSICSMODULEIO_H_FILE2, 369);
+        return &mContactSpyInterface;
+    }
+
+    // X360 0x8279F448 (DWARF :298): read-lock; return this + 16.
+    inline const OutputBuffer::VehicleOutputRequestInterfaceStorage* OutputBuffer::GetVehicleOutputRequestInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNPHYSICSMODULEIO_H_FILE2, 348);
+        return &mVehicleOutputRequestInterface;
+    }
+
+    // X360 0x8279F6E8 (DWARF :322): read-lock; return this + 148656.
+    inline const OutputBuffer::DeformationOutputInterfaceStorage* OutputBuffer::GetDeformationOutputInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNPHYSICSMODULEIO_H_FILE2, 360);
+        return &mDeformationOutputInterface;
+    }
+
+    // X360 0x8279F790 (DWARF :363): read-lock; return this + 159648. ADDITIVE 2026-08-24
+    // (deform-land wave, P1(b)) -- the const twin the two post-physics bridges' deformation-
+    // for-entity-modules legs call.
+    inline const OutputBuffer::DeformationOutputInterfaceForEntityModulesStorage*
+    OutputBuffer::GetDeformationOutputInterfaceForEntityModules() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNPHYSICSMODULEIO_H_FILE2, 363);
+        return &mDeformationOutputInterfaceForEntityModules;
+    }
+
+    // X360 0x8279F838 (DWARF :366): read-lock; return this + 179424.
+    inline const OutputBuffer::SceneInputInterfaceStorage* OutputBuffer::GetSceneInputInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNPHYSICSMODULEIO_H_FILE2, 366);
+        return &mSceneInputInterface;
+    }
+
+    // X360 0x825A0278 (DWARF :337): write-lock; return this + 179424.
+    inline OutputBuffer::SceneInputInterfaceStorage* OutputBuffer::GetSceneInputInterface()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNPHYSICSMODULEIO_H_FILE, 367);
+        return &mSceneInputInterface;
+    }
+}}

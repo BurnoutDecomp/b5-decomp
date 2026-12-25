@@ -181,4 +181,21 @@ Module::EModuleReleaseStage operator++(Module::EModuleReleaseStage& leEnumIndex,
 }
 }
 
+#ifndef CGS_ARTIST_CGSSOUNDLOGICMODULE_H_FILE
+#define CGS_ARTIST_CGSSOUNDLOGICMODULE_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Logic/CgsSoundLogicModule.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace CgsSound { namespace Logic {
+inline u32 Module::GetUniqueId()
+{
+    CGS_ASSERT_AT(muInstanceIndex == 0,
+        "muInstanceIndex == 0", CGS_ARTIST_CGSSOUNDLOGICMODULE_H_FILE, 379 /* ARTIST 0x827E10AC */);
+    CGS_ASSERT_AT(muUniqueId != 0xFFFFFFFFu,
+        "muUniqueId != 0xffffffff", CGS_ARTIST_CGSSOUNDLOGICMODULE_H_FILE, 380 /* ARTIST 0x827E10D4 */);
+
+    ++muUniqueId;
+    return muUniqueId;
+}
+}}
+
 #endif // CGS_SOUND_LOGIC_CGSSOUNDLOGICMODULE_H

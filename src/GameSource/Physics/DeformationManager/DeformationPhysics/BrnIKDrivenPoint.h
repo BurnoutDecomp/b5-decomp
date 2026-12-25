@@ -1,5 +1,6 @@
 #pragma once
 
+#include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "types.hpp"
 #include "BrnCommonTypes.h"   // Vector3, Vector3Plus
 #include "rw/math/vpu/vector3_operation.h"
@@ -96,3 +97,43 @@ namespace Deformation
     };
 }
 }
+
+#ifndef CGS_ARTIST_BRNIKDRIVENPOINT_H_FILE
+#define CGS_ARTIST_BRNIKDRIVENPOINT_H_FILE "..\\..\\..\\GameSource\\Physics/DeformationManager/DeformationPhysics/BrnIKDrivenPoint.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace BrnPhysics { namespace Deformation {
+// DWARF BrnIKDrivenPoint.h:52 (ARTIST 0x82615468), locals h:114..:135; PS3 h:119..:145 gives the statements.
+inline void IKDrivenPoint::Construct(const IKDrivenPointSpec* lpData, const TagPoint* lpaTagPoints)
+{
+    Vector3 lvDirectionToB;
+    Vector3 lTagPointAInitialPosition;
+    Vector3 lTagPointBInitialPosition;
+    VecFloat lvfProjectedDistFromA;
+
+    mpSpec = lpData;
+    mpTagPointA = &lpaTagPoints[lpData->GetTagPointAIndex()];
+    mpTagPointB = &lpaTagPoints[lpData->GetTagPointBIndex()];
+    mPositionPlusDistanceToA.SetVector3(lpData->GetInitialPos());
+    mPositionPlusDistanceToA.SetPlus(lpData->GetDesiredDistanceFromTagPointA());
+
+    lTagPointAInitialPosition = mpTagPointA->GetInitialPosition();
+    lTagPointBInitialPosition = mpTagPointB->GetInitialPosition();
+    lvDirectionToB = lTagPointBInitialPosition - lTagPointAInitialPosition;
+    CGS_ASSERT_AT(!rw::math::vpu::IsZero(rw::math::vpu::MagnitudeSquared(lvDirectionToB) - rw::math::vpu::GetVecFloat_One()),
+               "!IsZero( RwMathVPU::MagnitudeSquared( lvDirectionToB ) - RwMathVPU::GetVecFloat_One() )", CGS_ARTIST_BRNIKDRIVENPOINT_H_FILE, 130);
+    lvDirectionToB = rw::math::vpu::Normalize(lvDirectionToB);
+    lvfProjectedDistFromA = rw::math::vpu::Dot(GetPosition() - lTagPointAInitialPosition, lvDirectionToB);
+
+    Vector3 lDirection = GetPosition() - (lTagPointAInitialPosition + lvDirectionToB * lvfProjectedDistFromA);
+    if (!rw::math::vpu::IsZero(lDirection))
+    {
+        lDirection = rw::math::vpu::Normalize(lDirection);
+    }
+
+    mDirectionPlusDistanceToB.SetVector3(lDirection);
+    mDirectionPlusDistanceToB.SetPlus(mpSpec->GetDesiredDistanceFromTagPointB());
+
+    Update();
+}
+}}

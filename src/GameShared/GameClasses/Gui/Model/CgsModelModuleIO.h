@@ -1,5 +1,6 @@
 #pragma once
 
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include "types.hpp"
 
 #include "GameShared/GameClasses/Module/CgsIOBuffer.h"   // CgsModule::IOBuffer (1-byte FlagSet base)
@@ -160,3 +161,70 @@ namespace ModelIO
     };
 }
 }
+
+#ifndef CGS_ARTIST_CGSMODELMODULEIO_H_FILE
+#define CGS_ARTIST_CGSMODELMODULEIO_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Gui/Model/CgsModelModuleIO.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace CgsGui { namespace ModelIO {
+    // X360 0x823B1590: read-lock (bit 4) const handle to the GUI out-event queue (this+0x814).
+    inline const OutputBuffer::GuiEventQueue* OutputBuffer::GetGuiOutEvents() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(),
+            "Not locked for reading\n",
+            CGS_ARTIST_CGSMODELMODULEIO_H_FILE, 248);
+        return &mGuiOutEvents;
+    }
+
+    // X360 0x8284E148: read-lock (bit 4) const handle to the view-event queue (this+0x5024).
+    inline const OutputBuffer::GuiViewEventQueue* OutputBuffer::GetViewOutEvents() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(),
+            "Not locked for reading\n",
+            CGS_ARTIST_CGSMODELMODULEIO_H_FILE, 282);
+        return &mViewOutEvents;
+    }
+
+    // X360 0x824F7538: read-lock (bit 4) const handle to the load-notification queue (this+0x15034).
+    inline const OutputBuffer::GuiNotificationQueue* OutputBuffer::GetLoadNotifications() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(),
+            "Not locked for reading\n",
+            CGS_ARTIST_CGSMODELMODULEIO_H_FILE, 315);
+        return &mLoadNotifications;
+    }
+
+    // X360 0x824F75E0: write-lock (bit 3) handle to the load-notification queue (this+0x15034)
+    // -- the accessor GuiModule::Update @0x82527A58 uses for its single-record notification
+    // forwards (events 14/16/481) and the update-tail Clear.
+    inline OutputBuffer::GuiNotificationQueue* OutputBuffer::GetLoadNotifications()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_CGSMODELMODULEIO_H_FILE, 331);
+        return &mLoadNotifications;
+    }
+
+    // X360 0x8285ACC0: bulk-append into mGuiOutEvents (VariableEventQueue<18432,16>::Append<18432,16>).
+    inline void OutputBuffer::AddGuiOutEvents(const GuiEventQueue* lpSourceQueue)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n",
+            CGS_ARTIST_CGSMODELMODULEIO_H_FILE, 232);
+        mGuiOutEvents.Append(*lpSourceQueue);
+    }
+
+    // X360 0x8285AD70: bulk-append into mViewOutEvents (VariableEventQueue<65536,16>::Append<65536,16>).
+    inline void OutputBuffer::AddViewOutEvents(const GuiViewEventQueue* lpSourceQueue)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n",
+            CGS_ARTIST_CGSMODELMODULEIO_H_FILE, 265);
+        mViewOutEvents.Append(*lpSourceQueue);
+    }
+
+    // X360 0x8285DB70: bulk-append an 18432-byte source into mLoadNotifications
+    // (VariableEventQueue<4096,16>::Append<18432,16>).
+    inline void OutputBuffer::AddLoadNotifications(const GuiEventQueue* lpSourceQueue)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n",
+            CGS_ARTIST_CGSMODELMODULEIO_H_FILE, 299);
+        mLoadNotifications.Append(*lpSourceQueue);
+    }
+}}

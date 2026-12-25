@@ -1,5 +1,6 @@
 #pragma once
 
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include "types.hpp"
 #include "SDKs/EATech/eathread/eathread_atomic.h"
 // Real instance layout: the 16 file handles, the 8 read-stream engines, the embedded log + lock.
@@ -171,4 +172,41 @@ namespace CgsFileSystem
         RemapDevice mX360RemapDVDDrive;
         RemapDevice mX360RemapHardDrive;
     };
+}
+
+#ifndef CGS_ARTIST_CGSFILESYSTEM_H_FILE
+#define CGS_ARTIST_CGSFILESYSTEM_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\filesystem\\CgsFileSystem.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace CgsFileSystem {
+    inline FileState FileSystem::GetStatus(u32 luFileId)
+    {
+        CGS_ASSERT_STREAM_AT(luFileId < KU_MAXNOOFFILES, "Invalid file id\n",
+            CGS_ARTIST_CGSFILESYSTEM_H_FILE, 581);
+        return maFiles[luFileId].GetStatus();
+    }
+
+    inline s32 FileSystem::GetReadStreamIndex(ReadStream lStream) const
+    {
+        const s32 liIndex = lStream.mpStreamDevice - maReadStreams;
+        CGS_ASSERT_STREAM_AT(liIndex >= 0 && liIndex < static_cast<s32>(KU_MAX_READ_STREAMS),
+            "Index " << liIndex << " out of range\n", CGS_ARTIST_CGSFILESYSTEM_H_FILE, 730);
+        return liIndex;
+    }
+
+    inline bool FileSystem::IsReadStreamOpen(ReadStream lStream)
+    {
+        StreamDeviceDiskRead* lpDevice = lStream.mpStreamDevice;
+        CGS_ASSERT_STREAM_AT(lpDevice != 0, "No device found\n", CGS_ARTIST_CGSFILESYSTEM_H_FILE, 653);
+        return lpDevice->GetStatus() == StreamDeviceDiskRead::E_STATUS_OPEN;
+    }
+
+    inline bool FileSystem::IsReadStreamClosed(s32 liIndex)
+    {
+        CGS_ASSERT_STREAM_AT(liIndex >= 0 && liIndex < static_cast<s32>(KU_MAX_READ_STREAMS),
+            "Index " << liIndex << " out of range\n", CGS_ARTIST_CGSFILESYSTEM_H_FILE, 710);
+        StreamDeviceDiskRead* lpDevice = &maReadStreams[liIndex];
+        CGS_ASSERT_STREAM_AT(lpDevice != 0, "No device found\n", CGS_ARTIST_CGSFILESYSTEM_H_FILE, 712);
+        return lpDevice->GetStatus() == StreamDeviceDiskRead::E_STATUS_CLOSED;
+    }
 }

@@ -39,6 +39,7 @@
 // when those X360-ledger TUs land; do NOT fork the type.
 // ============================================================================
 
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include "types.hpp"                                          // u8, f32
 #include "GameShared/GameClasses/Module/CgsIOBuffer.h"        // CgsModule::IOBuffer base
 #include "rw/math/vpu/types.h"                                // rw::math::vpu::Vector3
@@ -127,3 +128,79 @@ namespace EffectsIO
     };
 }
 }
+
+#ifndef CGS_ARTIST_EFFECTSMODULEIO_H_FILE
+#define CGS_ARTIST_EFFECTSMODULEIO_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\effects\\EffectsModuleIO.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace BrnEffects { namespace EffectsIO {
+// X360 0x8227E328: read-lock handle to the base effects frame.
+inline BrnEffectsFrame* DispatchInputBuffer::GetBaseEffectsFrame() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_EFFECTSMODULEIO_H_FILE, 373);
+    return mpBaseEffectsFrame;
+}
+
+// X360 0x8227DE80: read-lock handle to the embedded director camera (this+0x50).
+inline const BrnDirector::Camera::Camera* DispatchInputBuffer::GetCameraInput() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_EFFECTSMODULEIO_H_FILE, 244);
+    return &mCameraInput;
+}
+
+// X360 0x8227DF28: read-lock handle to the environment-map texture (this+0x1B0).
+inline const renderengine::Texture* DispatchInputBuffer::GetEnvironmentMap() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_EFFECTSMODULEIO_H_FILE, 247);
+    return mpEnvironmentMap;
+}
+
+// X360 0x8227DFD0: read-lock read of the white-level scalar (this+0x1B4). The asm
+// tail `lfs f1,0x1B4(r28)` returns the float in f1 (Hex-Rays mistyped the fall-through).
+inline f32 DispatchInputBuffer::GetWhiteLevel() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_EFFECTSMODULEIO_H_FILE, 250);
+    return mfWhiteLevel;
+}
+
+// X360 0x823BADE8: write-lock store of the base effects frame.
+inline void DispatchInputBuffer::SetBaseEffectsFrame(BrnEffectsFrame* lpFrame)
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_EFFECTSMODULEIO_H_FILE, 366);
+    mpBaseEffectsFrame = lpFrame;
+}
+
+// X360 0x823BAE90: write-lock store of an FX-events effects frame. The X360 range-asserts
+// the slot (<2) ahead of the lock check, then writes mapFXEventsEffectsFrames[luSlot]
+// (X360 store at this + (slot+2)*4 == +0x8 + slot*4). The "Invalid slot for Fx Layer" rodata
+// carries NO trailing \n.
+inline void DispatchInputBuffer::SetFXEventsEffectsFrame(u8 luSlot, BrnEffectsFrame* lpFrame)
+{
+    CGS_ASSERT_AT(luSlot < 2, "Invalid slot for Fx Layer", CGS_ARTIST_EFFECTSMODULEIO_H_FILE, 381);
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_EFFECTSMODULEIO_H_FILE, 382);
+    mapFXEventsEffectsFrames[luSlot] = lpFrame;
+}
+
+// X360 0x823C9988: write-lock copy into the embedded director camera (this+0x50,
+// Camera::operator=).
+inline void DispatchInputBuffer::SetCameraInput(const BrnDirector::Camera::Camera* lpCamera)
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_EFFECTSMODULEIO_H_FILE, 242);
+    mCameraInput = *lpCamera;
+}
+
+// X360 0x823BAA98: write-lock store of the environment-map texture (this+0x1B0).
+inline void DispatchInputBuffer::SetEnvironmentMap(const renderengine::Texture* lpTexture)
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_EFFECTSMODULEIO_H_FILE, 246);
+    mpEnvironmentMap = lpTexture;
+}
+
+// X360 0x823BAB40: write-lock store of the white-level scalar (this+0x1B4). The X360
+// spills the incoming f1 to f31 across the assert call, then stfs it.
+inline void DispatchInputBuffer::SetWhiteLevel(f32 lfWhiteLevel)
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_EFFECTSMODULEIO_H_FILE, 249);
+    mfWhiteLevel = lfWhiteLevel;
+}
+}}

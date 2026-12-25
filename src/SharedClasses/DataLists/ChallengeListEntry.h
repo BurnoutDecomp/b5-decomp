@@ -674,3 +674,61 @@ __forceinline CgsID ChallengeListEntryAction::GetCgsIDTarget( int32_t liTargetIn
 } // namespace BrnResource
 
 #undef CGS_ARTIST_CHALLENGELISTENTRY_FILE
+
+#ifndef CGS_ARTIST_CHALLENGELISTENTRY_H_FILE
+#define CGS_ARTIST_CHALLENGELISTENTRY_H_FILE "..\\..\\..\\SharedClasses\\DataLists/ChallengeListEntry.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace BrnResource {
+// GetConvoyTime @ 0x8230EE20  (DWARF: f32 GetConvoyTime() const, ChallengeListEntry.h:175)
+inline f32 ChallengeListEntryAction::GetConvoyTime() const
+{
+    CGS_ASSERT_AT( HasConvoyTime(), "HasConvoyTime()",
+        CGS_ARTIST_CHALLENGELISTENTRY_H_FILE, 686 /* ARTIST 0x8230EE64 */);
+
+    return mfConvoyTime;
+}
+
+// GetDistrict @ 0x8230EF78  (DWARF: BrnWorld::EDistrict GetDistrict(u8) const,
+// ChallengeListEntry.h:210; modeled with int32_t return to match the committed header,
+// which stores meDistrict as int32_t.) lwzx == 32-bit read at 0x10+8*index.
+inline int32_t ChallengeListEntryAction::GetDistrict( uint8_t lu8Index ) const
+{
+    CGS_ASSERT_AT( lu8Index < KU_MAX_LOCATIONS_PER_ACTION,
+        "luLocationIndex < KU_MAX_LOCATIONS_PER_ACTION",
+            CGS_ARTIST_CHALLENGELISTENTRY_H_FILE, 772 /* ARTIST 0x8230EFA4 */);
+
+    CGS_ASSERT_AT( (ELocationType)mauLocationType[ lu8Index ] == E_LOCATION_TYPE_DISTRICT,
+        "(ELocationType) mauLocationType[luLocationIndex] == E_LOCATION_TYPE_DISTRICT",
+            CGS_ARTIST_CHALLENGELISTENTRY_H_FILE, 773 /* ARTIST 0x8230EFD0 */);
+
+
+    return maLocationData[ lu8Index ].meDistrict;
+}
+
+// GetRoadID @ 0x8230F078  (DWARF: CgsID GetRoadID(u8) const, ChallengeListEntry.h:218)
+// ldx == 64-bit read of mRoadID at 0x10+8*index.
+inline CgsID ChallengeListEntryAction::GetRoadID( uint8_t lu8Index ) const
+{
+    CGS_ASSERT_AT( lu8Index < KU_MAX_LOCATIONS_PER_ACTION,
+        "luLocationIndex < KU_MAX_LOCATIONS_PER_ACTION",
+            CGS_ARTIST_CHALLENGELISTENTRY_H_FILE, 812 /* ARTIST 0x8230F0A4 */);
+
+    CGS_ASSERT_AT( (ELocationType)mauLocationType[ lu8Index ] == E_LOCATION_TYPE_ROAD,
+        "(ELocationType) mauLocationType[luLocationIndex] == E_LOCATION_TYPE_ROAD",
+            CGS_ARTIST_CHALLENGELISTENTRY_H_FILE, 813 /* ARTIST 0x8230F0D0 */);
+
+
+    return maLocationData[ lu8Index ].mRoadID;
+}
+
+// GetTimeLimit @ 0x8231BD80  (DWARF: f32 GetTimeLimit() const, ChallengeListEntry.h:169)
+// lfs 0x40 == mfTimeLimit.
+inline f32 ChallengeListEntryAction::GetTimeLimit() const
+{
+    CGS_ASSERT_AT( HasTimeLimit(), "HasTimeLimit()",
+        CGS_ARTIST_CHALLENGELISTENTRY_H_FILE, 667 /* ARTIST 0x8231BDC4 */);
+
+    return mfTimeLimit;
+}
+}

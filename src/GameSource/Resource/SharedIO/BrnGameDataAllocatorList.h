@@ -1,6 +1,7 @@
 #ifndef BRN_GAMEDATA_ALLOCATOR_LIST_H
 #define BRN_GAMEDATA_ALLOCATOR_LIST_H
 
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include "types.hpp"
 #include "GameShared/GameClasses/Memory/MemoryMap/CgsMemoryMap.h"   // CgsMemory::MemoryMap::EAllocatorType
 
@@ -98,5 +99,25 @@ namespace BrnResource
         };
     }
 }
+
+#ifndef CGS_ARTIST_BRNGAMEDATAALLOCATORLIST_H_FILE
+#define CGS_ARTIST_BRNGAMEDATAALLOCATORLIST_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\resource\\SharedIO/BrnGameDataAllocatorList.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace BrnResource { namespace GameDataIO {
+        __forceinline s32 AllocatorList::GetAllocatorSlot(s32 liBankId,
+            CgsMemory::MemoryMap::EAllocatorType leExpectedType, const char* lpcTypeMessage, int liFirstAssertLine) const
+        {
+            CGS_ASSERT_STREAM_AT(liBankId >= 0 && liBankId < KI_NUM_BANKS, "Bank id is out of range\n",
+                CGS_ARTIST_BRNGAMEDATAALLOCATORLIST_H_FILE, liFirstAssertLine);
+            CGS_ASSERT_STREAM_AT(maiAllocatorMap[liBankId] >= 0,
+                "Bank " << static_cast<u32>(liBankId) << " is not an allocator\n",
+                CGS_ARTIST_BRNGAMEDATAALLOCATORLIST_H_FILE, liFirstAssertLine + 1);
+            CGS_ASSERT_STREAM_AT(maeAllocatorType[liBankId] == leExpectedType,
+                "Bank " << static_cast<u32>(liBankId) << lpcTypeMessage,
+                CGS_ARTIST_BRNGAMEDATAALLOCATORLIST_H_FILE, liFirstAssertLine + 2);
+            return maiAllocatorMap[liBankId];
+        }
+}}
 
 #endif

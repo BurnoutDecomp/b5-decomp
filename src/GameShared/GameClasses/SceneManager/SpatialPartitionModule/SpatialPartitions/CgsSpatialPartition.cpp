@@ -13,26 +13,6 @@
 namespace CgsSceneManager
 {
 
-// 0x828BA3B0 -- AddEntity: fill the entity's pool record, then splice it into the
-// broad-phase graph. The X360 passes this(r3) + lu16Id(r4) untouched into AllocEntity
-// (sub_828B1078); on a successful allocation it dispatches the virtual
-// AddEntityToGraph (vtable slot +0x38) with the same id. A null return trips the assert.
-void SpatialPartition::AddEntity(u16 lu16Id, u32 lxTypeFlags, Vector3 lPosition, float32_t lfRadius)
-{
-    SpatialPartitionEntityNode* lpNewEntity =
-        AllocEntity(lu16Id, lxTypeFlags, lPosition, lfRadius);
-
-    if (lpNewEntity == 0)
-    {
-        CGS_ASSERT_AT(lpNewEntity != 0,
-                   "lpNewEntity != NULL", CGS_ARTIST_ASSERT_FILE, 461);
-    }
-    else
-    {
-        AddEntityToGraph(lu16Id);
-    }
-}
-
 // 0x828B1078 -- AllocEntity: stamp the entity's pool record. The record IS the pool
 // slot at the caller-supplied index (the entity-manager slot the scene module just
 // allocated -- the partition never picks an index of its own), so "allocate" here means

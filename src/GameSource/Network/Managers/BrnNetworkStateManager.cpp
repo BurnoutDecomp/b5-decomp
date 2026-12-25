@@ -18,36 +18,6 @@
 #define CGS_ARTIST_FILE_BRNGAMEEVENTS_H "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\BrnGameEvents.h"
 namespace BrnNetwork
 {
-    void StateManager::CurrentPlayerXUIDs::SetXUID(s32 liPlayerId, u64 lqXUID)
-    {
-        s32 liSlot;
-        for (liSlot = 0; liSlot < KI_NUM_SLOTS; ++liSlot)
-        {
-            if (maSlots[liSlot].miPlayerId == KI_FREE_SLOT)
-            {
-                maSlots[liSlot].miPlayerId = liPlayerId;
-                maSlots[liSlot].mu64XUID   = lqXUID;
-                return;
-            }
-        }
-        CGS_FAIL_AT("No free slots!\n", CGS_ARTIST_BRNNETWORKSTATEMANAGER_H_FILE, 600);
-    }
-
-    void StateManager::CurrentPlayerXUIDs::GetXUID(s32 liPlayerId, u64* lpXUID)
-    {
-        CGS_ASSERT_AT(lpXUID != 0, "lpXUID", CGS_ARTIST_BRNNETWORKSTATEMANAGER_H_FILE, 608);
-
-        s32 liSlot;
-        for (liSlot = 0; liSlot < KI_NUM_SLOTS; ++liSlot)
-        {
-            if (maSlots[liSlot].miPlayerId == liPlayerId)
-            {
-                *lpXUID = maSlots[liSlot].mu64XUID;
-                return;
-            }
-        }
-        CGS_FAIL_AT("Couldn't find player!\n", CGS_ARTIST_BRNNETWORKSTATEMANAGER_H_FILE, 620);
-    }
 
     // StateManager::TeamSelectionFinishedCallback
     //
@@ -3788,11 +3758,6 @@ namespace BrnNetwork
         const s32 KI_GUI_EVENT_NETWORK_CONNECT                 = 272;
 
         // The bare 4-byte GUI payloads carry one word.
-
-
-
-
-
 
 
         template <typename TGuiEvent>

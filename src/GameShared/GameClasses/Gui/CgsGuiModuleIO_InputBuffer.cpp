@@ -62,44 +62,6 @@ namespace CgsGuiModuleIO
         CgsModule::IOBuffer::Destruct();
     }
 
-    // X360 0x8284E3D8: read-lock (bit 4) handle to the immediate-mode renderer set. The
-    // pseudocode tests ((*a1 >> 4) & 1) == read-lock bit, then returns this+0x8020 (32800).
-    const ImRendererSet& InputBuffer::GetImRenderers() const
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 360);
-        return mRendererSet;
-    }
-
-    // X360 0x823C86C0: write-lock (bit 3); assigns the source renderer set into mRendererSet but
-    // preserves the destination's existing camera. The X360 body:
-    //   1. saves the current mRendererSet.mCamera into a stack temp (Camera copy-ctor),
-    //   2. copies the source set's 5-dword head (20 bytes) into mRendererSet,
-    //   3. assigns the source camera (lrRenderers.mCamera) into mRendererSet.mCamera,
-    //   4. re-assigns the saved temp back into mRendererSet.mCamera.
-    // Net: the head is taken from the source; the camera is left unchanged (the original source
-    // does `Camera c = mRendererSet.mCamera; mRendererSet = lRenderers; mRendererSet.mCamera = c;`).
-    void InputBuffer::SetImRenderers(const ImRendererSet& lRenderers)
-    {
-        // Streamed assert on CgsGuiModuleIO.h:378 (ARTIST 0x823C8754, the same header path as GetImRenderers / SetCamera).
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 378);
-
-        // DWARF h:380 `Camera lCamera` (references/DecFIGS/dwarfdump/_compile/BrnGameUnity.cpp:7713, the compile-unit entry of this
-        // function, which also names the parameter lRenderers; the per-file dump lists lRendererSet): the destination's camera is
-        // saved (Camera::Camera, ARTIST 0x823C876C), the whole set is
-        // assigned through ImRendererSet's own operator= (five pointers, then Camera::operator=, 0x823C8784..0x823C87A8),
-        // and the saved camera is put back (0x823C87B4): the destination keeps its camera.
-        CgsGraphics::Camera lCamera = mRendererSet.mCamera;
-        mRendererSet = lRenderers;
-        mRendererSet.mCamera = lCamera;
-    }
-
-    // X360 0x823C5318: write-lock (bit 3); assigns lrCamera into mRendererSet.mCamera (this+0x8040)
-    // via CgsGraphics::Camera::operator=. This is the function owned by the CgsGuiModuleIO.h TU.
-    void InputBuffer::SetCamera(CgsGraphics::Camera& lrCamera)
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 389);
-        mRendererSet.mCamera = lrCamera;
-    }
 }
 }
 

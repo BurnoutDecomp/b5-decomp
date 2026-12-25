@@ -20,26 +20,6 @@ namespace BrnTraffic
 {
 namespace BrnTrafficIO
 {
-    // DWARF declares ActivateHull at BrnTrafficNetworkInterfaces.h:83 and ARTIST bakes the body's
-    // header lines 218/219/220 into its asserts (li r5 at 0x82558AEC/0x82558B10/0x82558B34), so
-    // the original defined it inline in the header; the asserts carry that file and those lines.
-    void TrafficNetworkInputInterface::ActivateHull(
-        EActiveRaceCarIndex leActiveRaceCarIndex, u32 luNewActiveHull, u32 luUpdateFrame)
-    {
-        CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
-                   "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 218);
-        CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                   "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 219);
-        CGS_ASSERT_AT(luNewActiveHull < BrnTraffic::KU_INVALID_HULL,
-                   "luNewActiveHull < BrnTraffic::KU_INVALID_HULL", CGS_ARTIST_FILE, 220);
-
-        ActivateHullEvent lEvent;
-        lEvent.meActiveRaceCarIndex = leActiveRaceCarIndex;
-        lEvent.muNewActiveHull      = static_cast<u16>(luNewActiveHull);
-        lEvent.muUpdateFrame        = luUpdateFrame;
-
-        mActivateHullQueue.AddEventSafe(lEvent);
-    }
 
     // Construct / GetActivateHullQueue / SetDiverged / HasDiverged (DWARF h:76/:88/:92/:95) are
     // header inline: ARTIST has no out-of-line copy of any of them.

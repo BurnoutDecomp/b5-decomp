@@ -47,21 +47,6 @@ namespace Vehicle
         CgsModule::IOBuffer::Destruct();
     }
 
-    // X360 0x825A0FB0: read-lock; return this + 16.
-    const VehicleOutputRequestInterface*
-    VehicleManagerOutputBuffer::GetVehicleOutputRequestInterface() const
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 60);
-        return &mVehicleOutputRequestInterface;
-    }
-
-    // X360 0x825A1058: write-lock; return this + 16.
-    VehicleOutputRequestInterface*
-    VehicleManagerOutputBuffer::GetVehicleOutputRequestInterface()
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 61);
-        return &mVehicleOutputRequestInterface;
-    }
 }
 }
 

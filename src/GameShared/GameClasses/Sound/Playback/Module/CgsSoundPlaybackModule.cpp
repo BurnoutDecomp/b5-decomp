@@ -444,69 +444,6 @@ void Module::DumpRegistries()
 //                      i.e. base = (const char*)a2 + (a2[1] + 7) * 4 + a2[2]
 //   size = end - start  (v6, the byte length to copy)
 // ---------------------------------------------------------------------------
-void Module::ImportStringTable(const Registry& lRegistry)
-{
-    size_t luStringTableSize = lRegistry.GetUsedStringTable();
-    if (luStringTableSize != 0)
-    {
-        Module::StringTable* lpStringTable = static_cast<Module::StringTable*>(
-            (*mhEnvironment).Allocate(luStringTableSize + offsetof(Module::StringTable, macData),
-                                    4, "StringTable"));
-        if (lpStringTable != 0)
-        {
-            lpStringTable->mpNext = mpStringTable;
-            mpStringTable = lpStringTable;
-
-            char* lpcString = lpStringTable->macData;
-            std::memcpy(lpcString, lRegistry.GetStringTableStart(), luStringTableSize);
-
-            // Intern every string of the copy.
-            do
-            {
-                size_t luStringLen = std::strlen(lpcString) + 1;
-                CGS_ASSERT_AT(luStringTableSize >= luStringLen, "luStringTableSize >= luStringLen",
-                              CGS_ARTIST_CGSSOUNDPLAYBACKMODULE_H_FILE, 614);
-                Name lName(lpcString);
-                luStringTableSize -= luStringLen;
-                lpcString += luStringLen;
-            } while (luStringTableSize != 0);
-        }
-    }
-}
-
-void Module::AddRegistry(Registry& lRegistry, ERegistryDestination leDestination)
-{
-    lRegistry.FixUp();
-    lRegistry.Resolve(lRegistry);
-    ImportStringTable(lRegistry);
-
-    switch (leDestination)
-    {
-    case E_REG_DEST_MODULE:
-        GetEnvironment().GetRegistry() += lRegistry;
-        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-        {
-            *CgsDev::Log::gpDebugPrint
-                << "[>>] Main Sound Registry Usage:\n\t"
-                << GetEnvironment().GetRegistry().GetEntityCount() << " entities used:\n\t"
-                << GetEnvironment().GetRegistry().GetAvailableEntityCount() << " entities available\n\t"
-                << GetEnvironment().GetRegistry().GetUsedSpace() << " bytes used\n\t"
-                << GetEnvironment().GetRegistry().GetAvailableSpace() << " bytes available\n";
-        }
-        break;
-    case E_REG_DEST_AEMS_FACTORY:
-        mhAemsFactory->AddRegistry(lRegistry);
-        break;
-    case E_REG_DEST_RWAC_FACTORY:
-        mhRwacFactory->AddRegistry(lRegistry);
-        break;
-    default:
-        CGS_FAIL_AT("", CGS_ARTIST_CGSSOUNDPLAYBACKMODULE_H_FILE, 585);
-        break;
-    }
-}
-
-// ---------------------------------------------------------------------------
 // Module::AttachVoice  @ 0x826D7D80  (DWARF h:345)
 // Attaches lphContent to the named slot lu32SlotName on lphVoice (the real
 // Voice::Attach(Name, Handle<Content>&) -- the u32 the asm builds on the stack and

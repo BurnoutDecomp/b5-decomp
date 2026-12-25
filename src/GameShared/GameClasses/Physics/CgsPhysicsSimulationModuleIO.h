@@ -492,3 +492,299 @@ namespace PhysicsSimulationIO
     };
 }
 }
+
+
+namespace CgsPhysics { namespace PhysicsSimulationIO {
+    // X360 0x8289E338. Read-lock guard, then asserts muMaxIterations > 0 before returning it.
+    inline u32 InputBuffer::GetMaxIterations() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", KAC_PHYSICS_SIMULATION_IO_FILE, 880);
+        CGS_ASSERT_AT(muMaxIterations > 0, "muMaxIterations > 0", KAC_PHYSICS_SIMULATION_IO_FILE, 881);
+        return muMaxIterations;
+    }
+
+    // X360 0x8259ECD8. Write-lock guard (faithful to the asm's bit-3 test), then asserts the
+    // stored time step is positive before returning it in f1. NON-const since 2026-08-05 --
+    // see the overload note in CgsPhysicsSimulationModuleIO.h.
+    inline f32 InputBuffer::GetTimeStep()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", KAC_PHYSICS_SIMULATION_IO_FILE, 848);
+        CGS_ASSERT_AT(mfTimeStep > 0.0f, "mfTimeStep > 0.0f", KAC_PHYSICS_SIMULATION_IO_FILE, 849);
+        return mfTimeStep;
+    }
+
+    // X360 0x8289E260 (54 instructions) -- the READ-lock const twin (`lbz 0(r27)` +
+    // `extrwi r11,r11,1,27` == LSB bit 4 == eStatusLockedForRead; both asserts cite
+    // d:\p4 CgsPhysicsSimulationModuleIO.h:833/:834 in the image). This is the flavour
+    // PhysicsSimulationModule::Update @0x828A74D0 calls between LockForRead/UnlockForRead
+    // to fetch the step it feeds rw::physics::Simulation::SimulationUpdate.
+    inline f32 InputBuffer::GetTimeStep() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", KAC_PHYSICS_SIMULATION_IO_FILE, 833);
+        CGS_ASSERT_AT(mfTimeStep > 0.0f, "mfTimeStep > 0.0f", KAC_PHYSICS_SIMULATION_IO_FILE, 834);
+        return mfTimeStep;
+    }
+
+    // X360 0x8259EDB0. Write-lock guarded setter for muMaxIterations.
+    inline void InputBuffer::SetMaxIterations(u32 luMaxIterations)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", KAC_PHYSICS_SIMULATION_IO_FILE, 865);
+        CGS_ASSERT_AT(luMaxIterations > 0, "luMaxIterations > 0", KAC_PHYSICS_SIMULATION_IO_FILE, 866);
+        muMaxIterations = luMaxIterations;
+    }
+
+    // X360 0x8259EBF8. Write-lock guarded setter for mfTimeStep.
+    inline void InputBuffer::SetTimeStep(f32 lfTimeStep)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", KAC_PHYSICS_SIMULATION_IO_FILE, 818);
+        CGS_ASSERT_AT(lfTimeStep > 0.0f, "lfTimeStep > 0.0f", KAC_PHYSICS_SIMULATION_IO_FILE, 819);
+        mfTimeStep = lfTimeStep;
+    }
+
+    // X360 0x825BCE08. Write-lock guarded (bit 3; faithful to the asm) accessor returning the
+    // embedded add-rigid-body request queue (this + 0x10, the first embedded queue member). No
+    // bounds check. Consumed by Deformation/Props AddToSim / AddPropToSim / CreatePart.
+    inline InputBuffer::InAddRigidBodyQueue* InputBuffer::GetAddRigidBodyQueue()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", KAC_PHYSICS_SIMULATION_IO_RELATIVE_FILE, 1059);
+        return &mAddRigidBodyQueue;
+    }
+
+    // X360 0x8289E408 (41 instructions) -- the CONST overload, and an .ida-exports HOLE
+    // recovered headless out of BURNOUT_X360_ARTIST.XEX.i64 (task #140). Note the lock bit
+    // DIFFERS from the non-const twin above: `lbz 0(r28)` + `extrwi r11,r11,1,27` is
+    // MSB0 bit 27 == LSB bit 4 == eStatusLockedForRead, and the rodata string it fires is
+    // "Not locked for reading\n" (CgsPhysicsSimulationModuleIO.h:893). Then the identical
+    // `addi r3, r28, 0x10`. Consumed by ProcessAddRigidBodyQueue @0x828A2708.
+    inline const InputBuffer::InAddRigidBodyQueue* InputBuffer::GetAddRigidBodyQueue() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", KAC_PHYSICS_SIMULATION_IO_FILE, 893);
+        return &mAddRigidBodyQueue;
+    }
+
+    // One per input queue, in the image's own address order. Each is the identical
+    // 42-instruction body: read-lock guard firing "Not locked for reading\n", then return the
+    // member's address. Sixteen were read out of .ida-exports; @0x8289E6A8 and @0x8289EE88 are
+    // holes and were pulled headless from BURNOUT_X360_ARTIST.XEX.i64.
+    //
+    // ⚠️ These are the drains' entry points and nothing calls them YET -- ProcessInputBuffers
+    // and eighteen of the nineteen drains are still unwritten. /OPT:REF will strip every one of
+    // them out of the exe until a drain lands. That is stated plainly rather than implied: this
+    // is link-level completeness, not execution.
+    inline const InputBuffer::InUpdateRigidBodyQueue* InputBuffer::GetUpdateRigidBodyQueue() const
+    { CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", KAC_PHYSICS_SIMULATION_IO_FILE, 900); return &mUpdateRigidBodyQueue; }
+
+    // ⭐ ADDED 2026-08-18 (wave Q round 2, shared-header owner). The WRITE-side twin
+    // @0x825BCCB8 -- the accessor PropManager::ClampAcceleration @0x82627F00 and
+    // PropManager::ReadUpdatedBodies @0x82632918 call before posting an InUpdateRigidBody.
+    // MEASURED from .ida-exports/BURNOUT_X360_ARTIST.XEX/0x825BCCB8.json (42 instructions,
+    // 0x825BCCB8..0x825BCD5C, counted): the guard is `lbz r11,0(r28)` + `extrwi r11,r11,1,28`
+    // -- MSB0 bit 28 == LSB bit 3 == eStatusLockedForWrite, the opposite bit from the const
+    // read-lock block above (`,1,27`) -- and the string it fires is "Not locked for writing\n"
+    // with the console source line baked in as `li r5,0x414` (== 1044). The return is
+    // `addis r3,r28,1 ; addi r3,r3,-0x69E0` == this + 0x9620 == +38432, which is exactly the
+    // mUpdateRigidBodyQueue offset pinned in _AssertLayout above. No bounds check, no other
+    // work. (Console offset quoted for provenance only -- the host returns the member's own
+    // address, whose byte offset differs wherever an element type widened on LLP64.)
+    inline InputBuffer::InUpdateRigidBodyQueue* InputBuffer::GetUpdateRigidBodyQueue()
+    { CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", KAC_PHYSICS_SIMULATION_IO_RELATIVE_FILE, 1044); return &mUpdateRigidBodyQueue; }
+
+    inline const InputBuffer::InApplyForceQueue* InputBuffer::GetApplyForceQueue() const
+    { CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", KAC_PHYSICS_SIMULATION_IO_FILE, 907); return &mApplyForceQueue; }
+
+    // ⭐ ADDED 2026-08-18 (same wave/owner). The WRITE-side twin @0x825BCD60 -- an UNNAMED
+    // `sub_825BCD60` in the export set (no identity.json entry, no ledger row: an export-set
+    // NAMING hole, the function itself is fully exported). MEASURED from
+    // .ida-exports/BURNOUT_X360_ARTIST.XEX/0x825BCD60.json (42 instructions,
+    // 0x825BCD60..0x825BCE04, counted): the same write-lock guard and the same
+    // "Not locked for writing\n" string, source line baked as `li r5,0x41B` (== 1051), then
+    // `addis r3,r28,1 ; addi r3,r3,0x2C30` == this + 0x12C30 == +76848 == &mApplyForceQueue
+    // (BOTH instructions matter: 0x2C30 by itself is 11312). Callers per the image's own
+    // xrefs_to: PropManager::ApplyAntiHerdingForce @0x826113F8 (AddEventSafe post) and
+    // PropManager::ReadUpdatedBodies @0x82632918 (AddEvent post).
+    inline InputBuffer::InApplyForceQueue* InputBuffer::GetApplyForceQueue()
+    { CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", KAC_PHYSICS_SIMULATION_IO_RELATIVE_FILE, 1051); return &mApplyForceQueue; }
+
+    inline const InputBuffer::InSetRigidBodySpyQueue* InputBuffer::GetSetRigidBodySpyQueue() const
+    { CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", KAC_PHYSICS_SIMULATION_IO_FILE, 921); return &mSetRigidBodySpyQueue; }
+
+    inline const InputBuffer::InRemoveRigidBodyQueue* InputBuffer::GetRemoveRigidBodyQueue() const
+    { CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", KAC_PHYSICS_SIMULATION_IO_FILE, 928); return &mRemoveRigidBodyQueue; }
+
+    // ⭐ ADDED 2026-08-14 (deformation-mount wave). The WRITE-side twin @0x825BCF58 (an unnamed
+    // sub in the exports; pulled + decoded this wave): write-lock guard firing "Not locked for
+    // writing\n" (CgsPhysicsSimulationModuleIO.h:1080, the address baked in its own assert),
+    // then `addi r3, this, 0x196A0` == &mRemoveRigidBodyQueue (+104096). Same shape as the
+    // GetAddContactQueue write-side twin above. Caller: PhysicalBodyPartPool::RemovePart
+    // @0x8260CA6C.
+    inline InputBuffer::InRemoveRigidBodyQueue* InputBuffer::GetRemoveRigidBodyQueue()
+    { CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", KAC_PHYSICS_SIMULATION_IO_RELATIVE_FILE, 1080); return &mRemoveRigidBodyQueue; }
+
+    inline const InputBuffer::InRemoveAllRigidBodiesQueue* InputBuffer::GetRemoveAllRigidBodiesQueue() const
+    { CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", KAC_PHYSICS_SIMULATION_IO_FILE, 935); return &mRemoveAllRigidBodiesQueue; }
+
+    // ⭐ ADDED 2026-08-19 (wave Q6). The WRITE-side twin @0x825BD000, dumped with headless idat
+    // this wave (an unnamed `sub_` -- no per-address JSON): write-lock guard firing
+    // "Not locked for writing\n" (`li r5, 0x43F` == CgsPhysicsSimulationModuleIO.h:1087, the
+    // line baked into its own assert), then `addis r3,r28,2 ; addi r3,r3,-0x5CD0` ==
+    // &mRemoveAllRigidBodiesQueue (+0x1A330 == 107312). Same shape as the two write-side twins
+    // above it. Sole caller: PropManager::RemoveAllPropsAndParts @0x8260F010.
+    inline InputBuffer::InRemoveAllRigidBodiesQueue* InputBuffer::GetRemoveAllRigidBodiesQueue()
+    { CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", KAC_PHYSICS_SIMULATION_IO_RELATIVE_FILE, 1087); return &mRemoveAllRigidBodiesQueue; }
+
+    inline const InputBuffer::InAddContactQueue* InputBuffer::GetAddContactQueue() const
+    { CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", KAC_PHYSICS_SIMULATION_IO_FILE, 942); return &mAddContactQueue; }
+
+    // ⭐ ADDED 2026-08-06 (BridgeContactsToSimulation wave). The WRITE-side accessor
+    // @0x8259EF28: same 42-instruction accessor shape as the const block above but guarded on
+    // the WRITE lock bit -- the PS3 DecFIGS twin's assert path bakes "Not locked for writing\n"
+    // + CgsPhysicsSimulationModuleIO.h:1073, and the X360 body's `extrwi` picks status bit 3.
+    inline InputBuffer::InAddContactQueue* InputBuffer::GetAddContactQueue()
+    { CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", KAC_PHYSICS_SIMULATION_IO_FILE, 1073); return &mAddContactQueue; }
+
+    inline const InputBuffer::InAddJointQueue* InputBuffer::GetAddJointQueue() const
+    { CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", KAC_PHYSICS_SIMULATION_IO_FILE, 949); return &mAddJointQueue; }
+
+    inline const InputBuffer::InRemoveJointQueue* InputBuffer::GetRemoveJointQueue() const
+    { CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", KAC_PHYSICS_SIMULATION_IO_FILE, 963); return &mRemoveJointQueue; }
+
+    inline const InputBuffer::InUpdateJointFramesQueue* InputBuffer::GetUpdateJointFramesQueue() const
+    { CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", KAC_PHYSICS_SIMULATION_IO_FILE, 977); return &mUpdateJointFramesQueue; }
+
+    inline const InputBuffer::InUpdateJointLimitsQueue* InputBuffer::GetUpdateJointLimitsQueue() const
+    { CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", KAC_PHYSICS_SIMULATION_IO_FILE, 984); return &mUpdateJointLimitsQueue; }
+
+    inline const InputBuffer::InSetJointSpyQueue* InputBuffer::GetSetJointSpyQueue() const
+    { CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", KAC_PHYSICS_SIMULATION_IO_FILE, 991); return &mSetJointSpyQueue; }
+
+    inline const InputBuffer::InAddDriveQueue* InputBuffer::GetAddDriveQueue() const
+    { CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", KAC_PHYSICS_SIMULATION_IO_FILE, 998); return &mAddDriveQueue; }
+
+    inline const InputBuffer::InRemoveDriveQueue* InputBuffer::GetRemoveDriveQueue() const
+    { CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", KAC_PHYSICS_SIMULATION_IO_FILE, 1005); return &mRemoveDriveQueue; }
+
+    inline const InputBuffer::InUpdateDriveFramesQueue* InputBuffer::GetUpdateDriveFramesQueue() const
+    { CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", KAC_PHYSICS_SIMULATION_IO_FILE, 1012); return &mUpdateDriveFramesQueue; }
+
+    inline const InputBuffer::InUpdateDriveDynamicsQueue* InputBuffer::GetUpdateDriveDynamicsQueue() const
+    { CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", KAC_PHYSICS_SIMULATION_IO_FILE, 1019); return &mUpdateDriveDynamicsQueue; }
+
+    inline const InputBuffer::InSetDriveSpyQueue* InputBuffer::GetSetDriveSpyQueue() const
+    { CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", KAC_PHYSICS_SIMULATION_IO_FILE, 1026); return &mSetDriveSpyQueue; }
+
+    inline const InputBuffer::InUpdateExternalBodyQueue* InputBuffer::GetUpdateExternalBodyQueue() const
+    { CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", KAC_PHYSICS_SIMULATION_IO_FILE, 1033); return &mUpdateExternalBodyQueue; }
+
+    // ARTIST 0x825BCEB0: status bit 3 requires the write lock; return this+0x31C50.
+    inline InputBuffer::InUpdateExternalBodyQueue* InputBuffer::GetUpdateExternalBodyQueue()
+    { CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", KAC_PHYSICS_SIMULATION_IO_RELATIVE_FILE, 1066); return &mUpdateExternalBodyQueue; }
+
+    // ⭐ 2026-08-05 (the rigid-body drain group): the NINETEENTH const accessor, whose
+    // committed nonexistence claim was retracted -- see the header. Its body @0x8259EE80 is
+    // the same 42-instruction shape as the eighteen above (read-lock guard, this header's
+    // line 914, then `addis r3,r28,1 / addi r3,r3,0x4B80` == &mChangeRigidBodyInertiaQueue);
+    // it merely was not EMITTED inside the uniform 0x8289E408+k*0xA8 block.
+    inline const InputBuffer::InChangeRigidBodyInertiaQueue* InputBuffer::GetChangeRigidBodyInertiaQueue() const
+    { CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", KAC_PHYSICS_SIMULATION_IO_FILE, 914); return &mChangeRigidBodyInertiaQueue; }
+}}
+
+
+namespace CgsPhysics { namespace PhysicsSimulationIO {
+    // X360 0x825BD0A8. Read-lock guarded; returns the post-step time-step-used scalar (this+4).
+    inline f32 OutputBuffer::GetTimeStepUsed() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", KAC_PHYSICS_SIMULATION_IO_RELATIVE_FILE, 1317);
+        return mfTimeStepUsed;
+    }
+
+    // X360 0x8289F088. Write-lock guarded setter for muMaxIterationsUsed (this+8).
+    inline void OutputBuffer::SetMaxIterationsUsed(u32 luMaxIterationsUsed)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", KAC_PHYSICS_SIMULATION_IO_FILE, 1333);
+        muMaxIterationsUsed = luMaxIterationsUsed;
+    }
+
+    // X360 0x8289EFD8. Write-lock guarded setter for mfTimeStepUsed (this+4).
+    inline void OutputBuffer::SetTimeStepUsed(f32 fTimeStepUsed)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", KAC_PHYSICS_SIMULATION_IO_FILE, 1303);
+        mfTimeStepUsed = fTimeStepUsed;
+    }
+
+    // X360 0x8259F120. Write-lock guarded (bit 3; faithful to the asm) accessor returning the
+    // embedded contact-spy output queue (this + 0x9620 == +38432, the second embedded queue,
+    // sitting right after mUpdateRigidBodyQueue == EventQueue<OutUpdateRigidBody,200> which
+    // occupies [16, 16+16+200*192)=[16,38432)). No bounds check. Consumed by PhysicsModule::Update
+    // / DeformationSensor::OutputContactSpy / AddContactSpiesToOutputQueue.
+    inline OutputBuffer::OutContactSpyQueue* OutputBuffer::GetContactSpyQueue()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", KAC_PHYSICS_SIMULATION_IO_FILE, 1394);
+        return &mContactSpyQueue;
+    }
+
+    // X360 0x8259F078. READ-lock (bit 4) guarded const twin of the accessor above -- it sits
+    // one 0xA8 slot BEFORE 0x8259F120 in the uniform spy-accessor block and returns the same
+    // &mContactSpyQueue (`return a1 + 38432`), with the read-side "Not locked for reading\n"
+    // tripwire (CgsPhysicsSimulationModuleIO.h:1366). ADDED 2026-08-06 (bridge de-facade wave):
+    // its one caller is PhysicsModule::BridgeSimulationToOutput @0x825B0540, which drains the
+    // spy queue out of the CONST sim-module output buffer.
+    inline const OutputBuffer::OutContactSpyQueue* OutputBuffer::GetContactSpyQueue() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", KAC_PHYSICS_SIMULATION_IO_FILE, 1366);
+        return &mContactSpyQueue;
+    }
+
+    // X360 0x8289F130. Write-lock (bit 3) guarded accessor returning the first embedded
+    // output queue, &mUpdateRigidBodyQueue (+0x10). Both OutUpdateRigidBody emitters
+    // (AddActiveBodiesToOutputQueue @0x828A6CDC, ActivateAndFreezeAsNeeded @0x828A6DE8)
+    // open with `bl sub_8289F130`.
+    inline OutputBuffer::OutUpdateRigidBodyQueue* OutputBuffer::GetUpdateRigidBodyQueue()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", KAC_PHYSICS_SIMULATION_IO_FILE, 1387);
+        return &mUpdateRigidBodyQueue;
+    }
+
+    // ⭐ X360 0x8259EFD0. READ-lock (bit 4) guarded const twin of the accessor above,
+    // returning the same &mUpdateRigidBodyQueue (+0x10) with the "Not locked for reading\n"
+    // tripwire (CgsPhysicsSimulationModuleIO.h:1359 -- seven lines above the 1366 the const
+    // contact-spy twin cites, and 0xA8 below it in the uniform accessor block).
+    // ADDED 2026-08-10 (root-cause wave): its console callers are the post-step CONSUMERS,
+    // which run with the sim output buffer read-locked -- PhysicsModule::Update @0x825B0640
+    // ahead of both ReadUpdatedBodies calls, plus DetachedPart/DetachedWheelManager::
+    // UpdatePostPhysics. Those sites were calling the write-locked overload and asserting.
+    inline const OutputBuffer::OutUpdateRigidBodyQueue* OutputBuffer::GetUpdateRigidBodyQueue() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", KAC_PHYSICS_SIMULATION_IO_FILE, 1359);
+        return &mUpdateRigidBodyQueue;
+    }
+
+    // X360 0x8259F1C8. Write-lock (bit 3) guarded accessor returning &mJointSpyQueue
+    // (console +0x1F430 -- the middle entry of the 0x8259F120 + k*0xA8 spy-accessor block).
+    // Sole in-scope caller: AddJointSpiesToOutputQueue @0x828A5900.
+    inline OutputBuffer::OutJointSpyQueue* OutputBuffer::GetJointSpyQueue()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", KAC_PHYSICS_SIMULATION_IO_FILE, 1401);
+        return &mJointSpyQueue;
+    }
+
+    // READ-lock (bit 4) guarded const twin of the accessor above. Its caller,
+    // PhysicalTrafficManager::ProcessJointSpys, is a post-step consumer that runs with the sim
+    // output buffer read-locked.
+    inline const OutputBuffer::OutJointSpyQueue* OutputBuffer::GetJointSpyQueue() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", KAC_PHYSICS_SIMULATION_IO_RELATIVE_FILE, 1373);
+        return &mJointSpyQueue;
+    }
+
+    // X360 0x8259F270. Write-lock (bit 3) guarded accessor returning &mDriveSpyQueue
+    // (console +0x20040). ⭐ RETYPED 2026-08-06 from the raw-byte-offset GetOutDriveSpyQueue
+    // -- see the header note; the console offset stopped being the host offset the moment
+    // OutUpdateRigidBody's payload widened, and the adjacency pin in _AssertLayout now
+    // carries what the 0x20040 literal used to claim. (Sibling OutputBuffer::Destruct clears
+    // console +131144 == this queue's miLength, confirming the base.)
+    inline OutputBuffer::OutDriveSpyQueue* OutputBuffer::GetDriveSpyQueue()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", KAC_PHYSICS_SIMULATION_IO_FILE, 1408);
+        return &mDriveSpyQueue;
+    }
+}}

@@ -115,36 +115,6 @@ namespace CgsDev
     // ARTIST821F1198 checks the allocated capacity, rather than the registered count.
 #define CGS_ARTIST_PERFMON_CPU_X360_FILE "..\\..\\..\\GameShared\\GameClasses\\Development/PerfMon/Cpu/X360/CgsPerfMonCpuX360.h"
 
-    void PerfMonCpu::StartMonitor(s32 liMonitorID)
-    {
-        CGS_ASSERT_AT(liMonitorID >= 0 && liMonitorID < miMaxMonitorCount,
-                      "liMonitorID >= 0 && liMonitorID < miMaxMonitorCount",
-                      CGS_ARTIST_PERFMON_CPU_X360_FILE, 61);
-        CGS_ASSERT_STREAM_AT(!mpMonitorsArray[liMonitorID].mbActive,
-                             "Monitor already started: " << mpMonitorsArray[liMonitorID].macName << "\n",
-                             CGS_ARTIST_PERFMON_CPU_X360_FILE, 64);
-        LARGE_INTEGER lNow;
-        QueryPerformanceCounter(&lNow);
-        u64 lu64Counter = lNow.QuadPart;
-        // ARTIST 0x821F12D0-0x821F12FC reloads the array for each update.
-        mpMonitorsArray[liMonitorID].mbActive = true;
-        mpMonitorsArray[liMonitorID].mu64StartValue = lu64Counter;
-        ++mpMonitorsArray[liMonitorID].miNumCalls;
-    }
-
-    // ARTIST821F1308 performs no capacity/count guard on this path.
-    void PerfMonCpu::StopMonitor(s32 liMonitorID)
-    {
-        CGS_ASSERT_AT(mpMonitorsArray[liMonitorID].mbActive == true,
-                      "mpMonitorsArray[liMonitorID].mbActive == true", CGS_ARTIST_PERFMON_CPU_X360_FILE, 97);
-        LARGE_INTEGER lNow;
-        QueryPerformanceCounter(&lNow);
-        // ARTIST reads the start value (0x821F1378) ahead of clearing the flag (0x821F137C).
-        u64 lu64Counter = lNow.QuadPart - mpMonitorsArray[liMonitorID].mu64StartValue;
-        mpMonitorsArray[liMonitorID].mbActive = false;
-        mpMonitorsArray[liMonitorID].mu64Value += lu64Counter;
-    }
-
 #undef CGS_ARTIST_PERFMON_CPU_X360_FILE
 
     // ARTIST828251D0 queries the timer frequency on every profiling frame.

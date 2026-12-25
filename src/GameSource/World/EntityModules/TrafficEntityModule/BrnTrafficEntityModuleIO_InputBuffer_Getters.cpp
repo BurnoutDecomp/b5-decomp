@@ -63,29 +63,6 @@ namespace BrnTrafficIO
         mActiveRaceCarOutputInterface.Clear();
     }
 
-    // InputBuffer_PostScene::SetRaceCarToTrafficInterface (:235) -- write-lock tripwire
-    // ("Not locked for writing"), then publish the source interface onto the member seat
-    // (+12128): Clear+Append on each of the two rival queues, then the flag word and the
-    // showtime density scale. Those four stores live in RaceCarToTrafficInterface::operator=,
-    // where the queues are members. Producer:
-    // WorldModule::BridgeRaceCarModuleToTrafficModule_PostScene.
-    void InputBuffer_PostScene::SetRaceCarToTrafficInterface(const RaceCarToTrafficInterface* lpRaceCarToTrafficInterface)
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE_REL, 239);
-        mRaceCarToTrafficInterface = *lpRaceCarToTrafficInterface;
-    }
-
-    // X360 0x827118F8 (:365, IDA truncates the symbol to `BrnTraffic::BrnTraffi`) -- read-lock
-    // (`lbz r11,0(this); extrwi 1,27`); return &mDeformationOutputInterfaceForEntityModules
-    // (`addi r3, r31, 0x151B0` == 86448). Consumer: TrafficEntityModule::PostPhysicsUpdate
-    // @0x8274E898, whose result goes straight into ProcessDeformationData's r4.
-    const InputBuffer_PostPhysics::DeformationOutputInterfaceForEntityModules*
-    InputBuffer_PostPhysics::GetDeformationOutputInterfaceForEntityModules() const
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 365);
-        return &mDeformationOutputInterfaceForEntityModules;
-    }
-
 }
 }
 

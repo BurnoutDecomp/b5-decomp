@@ -21,6 +21,7 @@
 //   OutputBuffer_PrePhysics: TriggerEntityModuleOutputInterface == VariableEventQueue<1024,16>
 #pragma once
 
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include "types.hpp"
 
 #include "GameShared/GameClasses/Module/CgsIOBuffer.h"                    // CgsModule::IOBuffer
@@ -190,3 +191,119 @@ namespace TriggerEntityModuleIO
     };
 }
 }
+
+#ifndef CGS_ARTIST_BRNTRIGGERENTITYMODULEIO_H_FILE
+#define CGS_ARTIST_BRNTRIGGERENTITYMODULEIO_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\entitymodules\\triggerentitymodule\\BrnTriggerEntityModuleIO.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace BrnWorld { namespace TriggerEntityModuleIO {
+    // X360 0x827A31C8 (R, :90) -- const scene-input-interface accessor; returns
+    // &mSceneInputInterface (this + 16).
+    inline const OutputBuffer_PreScene::SceneInputInterface*
+    OutputBuffer_PreScene::GetSceneInputInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNTRIGGERENTITYMODULEIO_H_FILE, 90);
+        return &mSceneInputInterface;
+    }
+
+    // X360 0x822BCF38 (W, :91) -- mutable scene-input-interface accessor; returns
+    // &mSceneInputInterface (this + 16).
+    inline OutputBuffer_PreScene::SceneInputInterface*
+    OutputBuffer_PreScene::GetSceneInputInterface()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNTRIGGERENTITYMODULEIO_H_FILE, 91);
+        return &mSceneInputInterface;
+    }
+
+    // X360 0x827A3120 (W, :65) -- mutable input-interface accessor; returns &mInputInterface
+    // (this + 4). ARTIST li r5,0x41 (DWARF BrnTriggerEntityModuleIO.h:65).
+    inline InputBuffer_PreScene::InputInterface*
+    InputBuffer_PreScene::GetInputInterface()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNTRIGGERENTITYMODULEIO_H_FILE, 65);
+        return &mInputInterface;
+    }
+}}
+
+
+namespace BrnWorld { namespace TriggerEntityModuleIO {
+    // X360 0x822BCFE0 (R, :118) -- const trigger-query input queue accessor; read-lock guarded,
+    // returns &mQueryInputInterface (this + 4). Read by ProcessTriggerQueryEvents.
+    // ARTIST li r5,0x76 (DWARF BrnTriggerEntityModuleIO.h:118).
+    inline const TriggerQueryQueue* InputBuffer_PostScene::GetQueryInputInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNTRIGGERENTITYMODULEIO_H_FILE, 118);
+        return &mQueryInputInterface;
+    }
+
+    // X360 0x827A3270 (W, :119) -- mutable trigger-query input queue accessor; write-lock guarded,
+    // returns &mQueryInputInterface (this + 4). Its only caller is
+    // WorldModule::BridgeInputToEntityModules' post-scene query append.
+    // ARTIST li r5,0x77 (DWARF BrnTriggerEntityModuleIO.h:119).
+    inline TriggerQueryQueue* InputBuffer_PostScene::GetQueryInputInterface()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNTRIGGERENTITYMODULEIO_H_FILE, 119);
+        return &mQueryInputInterface;
+    }
+
+    // X360 0x822BD130 (R, :172) -- const scene-result queue accessor; read-lock guarded, returns
+    // &mSceneResultQueue (this + 4). Read by ProcessSceneQueryResults.
+    inline const SceneResultQueue* InputBuffer_PrePhysics::GetSceneResultQueue() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNTRIGGERENTITYMODULEIO_H_FILE, 172);
+        return &mSceneResultQueue;
+    }
+
+    // X360 0x827A3318 (R, :144) -- const scene fine-query queue accessor; read-lock guarded (streamed 'Not
+    // locked for reading' at the header's line 144), returns &mSceneFineQueryQueue (this + 4).
+    // BridgeTriggerModuleToSceneModule_PostScene calls it out of line. The mutable overload (:145) has no
+    // out-of-line copy in ARTIST and stays header-inline.
+    inline const SceneFineQueryQueue* OutputBuffer_PostScene::GetSceneFineQueryQueue() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNTRIGGERENTITYMODULEIO_H_FILE, 144);
+        return &mSceneFineQueryQueue;
+    }
+
+    // X360 0x822BD088 (W, :145) -- the mutable twin TriggerEntityModule::ProcessTriggerQueryEvents fills.
+    inline SceneFineQueryQueue* OutputBuffer_PostScene::GetSceneFineQueryQueue()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNTRIGGERENTITYMODULEIO_H_FILE, 145);
+        return &mSceneFineQueryQueue;
+    }
+
+    // X360 0x827A33C0 (W, :173) -- mutable scene-result queue accessor; write-lock guarded (streamed
+    // 'Not locked for writing' at the header's line 173, ARTIST's assert_kind.py read), returns
+    // &mSceneResultQueue (this + 4). BridgeSceneQueryResultsToTriggerModule_PrePhysics calls it out of line.
+    inline SceneResultQueue* InputBuffer_PrePhysics::GetSceneResultQueue()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNTRIGGERENTITYMODULEIO_H_FILE, 173);
+        return &mSceneResultQueue;
+    }
+
+    // X360 0x827A3468 (R, :198) -- const trigger-overlap output queue accessor; read-lock guarded,
+    // returns &mOutputInterface (this + 4). Read by BridgeEntityModulesToOutput_PrePhysics.
+    inline const TriggerEntityModuleOutputInterface* OutputBuffer_PrePhysics::GetOutputInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNTRIGGERENTITYMODULEIO_H_FILE, 198);
+        return &mOutputInterface;
+    }
+
+    // X360 0x822BD1D8 (W, :199) -- mutable trigger-overlap output queue accessor; write-lock
+    // guarded, returns &mOutputInterface (this + 4). Filled by ProcessLineTestFineResult.
+    inline TriggerEntityModuleOutputInterface* OutputBuffer_PrePhysics::GetOutputInterface()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNTRIGGERENTITYMODULEIO_H_FILE, 199);
+        return &mOutputInterface;
+    }
+
+    // X360 0x822BCE90 (R, :64) -- const pre-scene input-interface accessor; read-lock guarded,
+    // returns &mInputInterface (this + 4). Read by PreSceneUpdate. Const overload of
+    // GetInputInterface (DWARF h:64 GetManagementInputInterface() const; the write overload
+    // @0x827A3120 :65 is in BrnTriggerEntityModuleIO_Accessors.cpp).
+    inline const InputBuffer_PreScene::InputInterface*
+    InputBuffer_PreScene::GetInputInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNTRIGGERENTITYMODULEIO_H_FILE, 64);
+        return &mInputInterface;
+    }
+}}

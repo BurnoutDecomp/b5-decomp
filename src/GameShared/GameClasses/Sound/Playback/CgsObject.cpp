@@ -44,16 +44,6 @@ namespace Playback
 const Name Content::SK_WAVE_DATA_CLASS("~Content::SK_WAVE_DATA_CLASS~");
 const Name Content::SK_REVERB_IR_DATA_CLASS("~Content::SK_REVERB_IR_DATA_CLASS~");
 
-void* Content::GetData(EContentState aeExpectedState)
-{
-    // DWARF CgsContent.h:530 local lStrStream. ARTIST 0x82692AD0..0x82692B98: the raw state byte (lbz 0x1e, no mask) compared
-    // signed (cmpw) with the argument; the message streams "Content : ", the content spec's inline path (spec + 0x10, 0x820AE3F4
-    // and the null-substituting operator<<) and a newline (0x82001CC4).
-    CGS_ASSERT_STREAM_AT(aeExpectedState == mu8ContentState,
-                         "Content : " << GetContentSpec().macFullPath << "\n", CGS_ARTIST_FILE_CGSCONTENT_H, 530);
-    return DoGetData();
-}
-
 void Content::DoDispose()
 {
     // Snapshot the owning factory BEFORE destroying ourselves.

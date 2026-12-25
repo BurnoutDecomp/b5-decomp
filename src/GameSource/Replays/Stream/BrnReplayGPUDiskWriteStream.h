@@ -236,3 +236,25 @@ namespace BrnReplays
         CgsFileSystem::Handle mHandle;     // +0x35E0  device file handle
     };
 }
+
+#ifndef CGS_ARTIST_BRNREPLAYGPUDISKWRITESTREAM_H_FILE
+#define CGS_ARTIST_BRNREPLAYGPUDISKWRITESTREAM_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\replays\\stream\\BrnReplayGPUDiskWriteStream.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace BrnReplays {
+    inline s32 GPUDiskWriteStream::AllocateGlobalBlock()
+    {
+        CGS_ASSERT_AT(miGlobalBlocksFree > 0, "miGlobalBlocksFree > 0", CGS_ARTIST_BRNREPLAYGPUDISKWRITESTREAM_H_FILE, 252);
+        --miGlobalBlocksFree;
+        ++miGlobalBlocksUsed;
+        return maGlobalBlockFreeList[miGlobalBlocksFree];
+    }
+
+    inline void GPUDiskWriteStream::FreeGlobalBlock(s32 liGlobalBlock)
+    {
+        CGS_ASSERT_AT(miGlobalBlocksUsed > 0, "miGlobalBlocksUsed > 0", CGS_ARTIST_BRNREPLAYGPUDISKWRITESTREAM_H_FILE, 270);
+        maGlobalBlockFreeList[miGlobalBlocksFree] = liGlobalBlock;
+        ++miGlobalBlocksFree;
+        --miGlobalBlocksUsed;
+    }
+}

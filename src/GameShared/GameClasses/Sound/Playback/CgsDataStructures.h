@@ -1,6 +1,9 @@
 #ifndef CGS_SOUND_PLAYBACK_CGSDATASTRUCTURES_H
 #define CGS_SOUND_PLAYBACK_CGSDATASTRUCTURES_H
 
+#include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
+#include "GameShared/GameClasses/Development/Log/CgsLog.h"
 #include "types.hpp"
 
 #include "GameShared/GameClasses/Sound/Playback/CgsCommon.h"
@@ -643,5 +646,159 @@ template <> void EntityFixer<ContentSpec>::DoFixDown(Entity&) const;
 
 }
 }
+
+namespace CgsSound { namespace Playback {
+inline const ContentClass& ContentType::GetContentClass() const
+{
+    CGS_ASSERT_AT(mpContentClass, "mpContentClass", CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 499);
+    CGS_ASSERT_STREAM_AT((reinterpret_cast<uintptr_t>(mpContentClass) & 1) == 0,
+        "This Data Structure is not resolved. (Name "
+            << Name(reinterpret_cast<uintptr_t>(mpContentClass)) << " found in a pointer context.)",
+        CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 500);
+    return *mpContentClass;
+}
+}}
+
+namespace CgsSound { namespace Playback {
+// @ 0x82691AB8.
+inline const ParameterSchema* FeatureSchema::GetParameterSchema(u32 lu32I) const
+{
+    CGS_ASSERT_AT(lu32I < mu32ParameterSchemaCount,
+               "lu32I < mu32ParameterSchemaCount", CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 1053);
+
+    const ParameterSchema* lpSchema = reinterpret_cast<const ParameterSchema*>(mapSchema[lu32I]);
+    CGS_ASSERT_AT(lpSchema, "lpSchema", CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 946);
+    CGS_ASSERT_STREAM_AT((reinterpret_cast<uintptr_t>(lpSchema) & 1) == 0,
+        "This Data Structure is not resolved. (Name "
+            << Name::PointerToName(lpSchema) << " found in a pointer context.)",
+        CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 947);
+    return lpSchema;
+}
+
+// @ 0x82691BE0.
+inline const SlotSchema* FeatureSchema::GetSlotSchema(u32 lu32I) const
+{
+    const SlotSchema* lpSchema = *GetSlotSchemaAddress(lu32I);
+    CGS_ASSERT_AT(lpSchema, "lpSchema", CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 1007);
+    CGS_ASSERT_STREAM_AT((reinterpret_cast<uintptr_t>(lpSchema) & 1) == 0,
+        "This Data Structure is not resolved. (Name "
+            << Name::PointerToName(lpSchema) << " found in a pointer context.)",
+        CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 1008);
+    return lpSchema;
+}
+
+// @ 0x82680A30. Const address of slot au32Index (dereferenced by GetSlotSchema).
+// Slots follow the parameter sub-array: slot i lives at dword
+// (5 + mu32ParameterSchemaCount + i) == mapSchema[mu32ParameterSchemaCount + i].
+inline const SlotSchema* const* FeatureSchema::GetSlotSchemaAddress(u32 au32Index) const
+{
+    CGS_ASSERT_AT(au32Index < mu32SlotSchemaCount,
+        "lu32I < mu32SlotSchemaCount",
+            "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/CgsDataStructures.h", 1066 /* ARTIST 0x82680A60 */);
+
+
+    return reinterpret_cast<const SlotSchema* const*>(
+               &mapSchema[mu32ParameterSchemaCount + au32Index]);
+}
+}}
+
+namespace CgsSound { namespace Playback {
+inline VoiceSchema::VoiceSchema(u32 au32FeatureSchemaCount)
+    : Entity(VoiceSchema::SK_TYPE_NAME)
+{
+    mu32FeatureSchemaCount = au32FeatureSchemaCount;    // 8(this)
+    mu32SlotCount        = 0;                           // 0xC(this)
+    mu32ParameterCount   = 0;                           // 0x10(this)
+    mu32OutputParamCount = 0;                           // 0x14(this)
+
+    // A plain `for` over the stored count (the entry test folds to `cmplwi r4,0 ; beq`); the loop bound is
+    // the member, reloaded on every pass (0x82691EE8 / 0x82691F14), as is the slot's bounds assert
+    // (the private accessor GetFeatureSchemaAddress, DWARF CgsDataStructures.h:1362, assert :1364).
+    for (u32 lu32I = 0; lu32I < mu32FeatureSchemaCount; ++lu32I)
+    {
+        CGS_ASSERT_AT(lu32I < mu32FeatureSchemaCount,
+                   "lu32I < mu32FeatureSchemaCount", CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 1364);
+        mapFeatureSchema[lu32I] = 0;                    // stw r28, 0(r29) ; slot = null
+    }
+}
+
+inline void VoiceSchema::SetFeatureSchema(u32 au32Index, const FeatureSchema& arSchema)
+{
+    CGS_ASSERT_AT(au32Index < mu32FeatureSchemaCount, "lu32I < mu32FeatureSchemaCount",
+        CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 1364);
+
+    const FeatureSchema** lppSlot = GetFeatureSchemaAddress(au32Index);  // &v3[a2+6]
+    CGS_ASSERT_AT(lppSlot, "lpSchema", CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 1292);
+
+    const FeatureSchema* lpOld = *lppSlot;
+    if (lpOld != 0 && (reinterpret_cast<uintptr_t>(lpOld) & 1) == 0)
+    {
+        mu32SlotCount        -= (*lppSlot)->GetSlotSchemaCount();             // -= *(old+12)
+        mu32ParameterCount   -= (*lppSlot)->GetParameterSchemaCount();       // -= *(old+8)
+        mu32OutputParamCount -= (*lppSlot)->GetOutputParamCount();           // -= *(old+16)
+    }
+
+    *lppSlot = &arSchema;                                                // stw r29, 0(r30)
+    mu32SlotCount        += (*lppSlot)->GetSlotSchemaCount();            // += *(new+12)
+    mu32ParameterCount   += (*lppSlot)->GetParameterSchemaCount();       // += *(new+8)
+    mu32OutputParamCount += (*lppSlot)->GetOutputParamCount();          // += *(new+16)
+}
+}}
+
+namespace CgsSound { namespace Playback {
+inline const FeatureSchema& VoiceSchema::GetFeatureSchema(u32 lu32I) const
+{
+    CGS_ASSERT_AT(lu32I < mu32FeatureSchemaCount, "lu32I < mu32FeatureSchemaCount", CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 1364);
+    const FeatureSchema* lpSchema = mapFeatureSchema[lu32I];
+    CGS_ASSERT_AT(lpSchema, "lpSchema", CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 1281);
+    CGS_ASSERT_STREAM_AT((reinterpret_cast<uintptr_t>(lpSchema) & 1) == 0,
+        "This Data Structure is not resolved. (Name "
+            << Name::PointerToName(lpSchema) << " found in a pointer context.)",
+        CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 1282);
+    return *lpSchema;
+}
+}}
+
+namespace CgsSound { namespace Playback {
+inline const VoiceSchema& VoiceSpec::GetVoiceSchema() const
+{
+    CGS_ASSERT_AT(mpVoiceSchema, "mpVoiceSchema", CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 1548);
+    CGS_ASSERT_STREAM_AT((reinterpret_cast<uintptr_t>(mpVoiceSchema) & 1) == 0,
+        "This Data Structure is not resolved. (Name "
+            << Name(reinterpret_cast<uintptr_t>(mpVoiceSchema)) << " found in a pointer context.)",
+        CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 1549);
+    return *mpVoiceSchema;
+}
+
+inline u32 VoiceSpec::GetSlotCount() const
+{
+    CGS_ASSERT_AT(mpVoiceSchema, "mpVoiceSchema", CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 1631);
+    CGS_ASSERT_STREAM_AT((reinterpret_cast<uintptr_t>(mpVoiceSchema) & 1) == 0,
+        "This Data Structure is not resolved. (Name "
+            << Name(reinterpret_cast<uintptr_t>(mpVoiceSchema)) << " found in a pointer context.)",
+        CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 1632);
+    return mpVoiceSchema->GetSlotCount();
+}
+
+inline u32 VoiceSpec::GetParameterCount() const
+{
+    CGS_ASSERT_AT(mpVoiceSchema, "mpVoiceSchema", CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 1639);
+    CGS_ASSERT_STREAM_AT((reinterpret_cast<uintptr_t>(mpVoiceSchema) & 1) == 0,
+        "This Data Structure is not resolved. (Name "
+            << Name(reinterpret_cast<uintptr_t>(mpVoiceSchema)) << " found in a pointer context.)",
+        CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 1640);
+    return mpVoiceSchema->GetParameterCount();
+}
+
+inline u32 VoiceSpec::GetOutputParameterCount() const
+{
+    CGS_ASSERT_AT(mpVoiceSchema, "mpVoiceSchema", CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 1647);
+    CGS_ASSERT_STREAM_AT((reinterpret_cast<uintptr_t>(mpVoiceSchema) & 1) == 0,
+        "This Data Structure is not resolved. (Name "
+            << Name(reinterpret_cast<uintptr_t>(mpVoiceSchema)) << " found in a pointer context.)",
+        CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 1648);
+    return mpVoiceSchema->GetOutputParamCount();
+}
+}}
 
 #endif // CGS_SOUND_PLAYBACK_CGSDATASTRUCTURES_H

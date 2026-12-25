@@ -89,36 +89,6 @@ void ContactSpyData::AddContact(const RaceCarContact& lrContact)
     }
 }
 
-// BrnPhysics::ContactSpy::ContactSpyData::IsEmpty() const @ 0x825A50E0.
-// Returns true iff all five resolved-contact queues are empty (race car / traffic / physical
-// car part / hinged part / prop). The discarded-contact queue is deliberately NOT consulted
-// (matches the X360 body -- only five miLength loads). When empty, the four contact run-lists
-// must also be empty; each is guarded by its own assert (X360 de-inlined
-// BeginAssert/FireAssert/EndAssert -> one CGS_ASSERT apiece).
-bool ContactSpyData::IsEmpty() const
-{
-    bool lbIsEmpty =
-        mRaceCarContactQueue.GetLength() == 0 &&
-        mTrafficContactQueue.GetLength() == 0 &&
-        mPhysicalCarPartContactQueue.GetLength() == 0 &&
-        mHingedPartContactQueue.GetLength() == 0 &&
-        mPropContactQueue.GetLength() == 0;
-
-    if (lbIsEmpty)
-    {
-        CGS_ASSERT_AT(mRaceCarContactRunList.GetLength() == 0,
-                   "mRaceCarContactRunList.GetLength() == 0", KAC_CONTACT_SPY_DATA_HEADER, 247);
-        CGS_ASSERT_AT(mTrafficContactRunList.GetLength() == 0,
-                   "mTrafficContactRunList.GetLength() == 0", KAC_CONTACT_SPY_DATA_HEADER, 248);
-        CGS_ASSERT_AT(mPhysicalCarPartContactRunList.GetLength() == 0,
-                   "mPhysicalCarPartContactRunList.GetLength() == 0", KAC_CONTACT_SPY_DATA_HEADER, 249);
-        CGS_ASSERT_AT(mPropContactRunList.GetLength() == 0,
-                   "mPropContactRunList.GetLength() == 0", KAC_CONTACT_SPY_DATA_HEADER, 250);
-    }
-
-    return lbIsEmpty;
-}
-
 // ============================================================================================
 // The remaining typed AddContact overloads -- ADDED 2026-08-06 (bridge de-facade wave), each
 // read from its own X360 emission (all three are bl targets of PhysicsModule::StoreContact

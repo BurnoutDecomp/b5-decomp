@@ -45,25 +45,6 @@ namespace Vehicle
     // Number of race-car slots (BitArray<8> width).
     static const s32 KI_NUM_RACE_CARS = 8;
 
-    // @0x822B4860  VehicleOutputInterface::GetRaceCarState (const, DWARF h:343; IDA truncates the
-    //   name to "GetRaceCar"). Its callers hold a const interface (CrashingRaceCarInterface::
-    //   SetFromVehicleOutputInterface 0x823625C0, DWARF const VehicleOutputInterface*).
-    const RaceCarState* VehicleOutputInterface::GetRaceCarState(s32 liRaceCarIndex) const
-    {
-        CGS_ASSERT_AT(mUsedRaceCars.IsBitSet(static_cast<u32>(liRaceCarIndex)),
-                      "mUsedRaceCars.IsBitSet( liRaceCarIndex )", BRN_VEHICLEOUTPUTINTERFACE_H_FILE_REL, 834);
-        return &maRaceCarStates[liRaceCarIndex];
-    }
-
-    // @0x825C08D0  VehicleOutputInterface::GetRaceCarState (non-const, DWARF h:347): called by the
-    //   writers VehicleManager::UpdateFatalCrashFlags / WriteOutVehicleStats.
-    RaceCarState* VehicleOutputInterface::GetRaceCarState(s32 liRaceCarIndex)
-    {
-        CGS_ASSERT_AT(mUsedRaceCars.IsBitSet(static_cast<u32>(liRaceCarIndex)),
-                      "mUsedRaceCars.IsBitSet( liRaceCarIndex )", BRN_VEHICLEOUTPUTINTERFACE_H_FILE_ABS, 842);
-        return &maRaceCarStates[liRaceCarIndex];
-    }
-
     // VehicleOutputInterface::Append is header-inline (BrnVehicleOutputInterface.h, DWARF h:61).
 
     // ---------------------------------------------------------------------------------------
@@ -164,20 +145,6 @@ namespace Vehicle
     // The two sentinels are the module-global invalid handles (qword_82F2A3B0 == invalid JointId,
     // qword_82F2A3A8 == CgsPhysics::K_INVALID_RIGID_BODY_ID).
     // ---------------------------------------------------------------------------------------
-    void VehicleOutputRequestInterface::AddJoint(const InAddJoint& lAddJointEvent)
-    {
-        CGS_ASSERT_AT(!lAddJointEvent.mu64Id.IsInvalid(),
-                   "!lAddJointEvent.mId.IsInvalid()", BRN_VEHICLEOUTPUTINTERFACE_H_FILE_ABS, 718);
-        // X360 qword_82F2A3A8 == CgsPhysics::K_INVALID_RIGID_BODY_ID (CgsRigidBody.h:41, ~0ull);
-        // the RigidBodyId -> u64 conversion is the class's own `operator u64() const` (:35), which
-        // is what the console's bare `ld`/`cmpld` pair is.
-        CGS_ASSERT_AT(lAddJointEvent.mu64ParentBodyId != CgsPhysics::K_INVALID_RIGID_BODY_ID,
-                   "lAddJointEvent.mParentBodyId != CgsPhysics::K_INVALID_RIGID_BODY_ID", BRN_VEHICLEOUTPUTINTERFACE_H_FILE_ABS, 719);
-        CGS_ASSERT_AT(lAddJointEvent.mu64ChildBodyId != CgsPhysics::K_INVALID_RIGID_BODY_ID,
-                   "lAddJointEvent.mChildBodyId != CgsPhysics::K_INVALID_RIGID_BODY_ID", BRN_VEHICLEOUTPUTINTERFACE_H_FILE_ABS, 720);
-
-        mAddJointQueue.AddEvent(lAddJointEvent);
-    }
 
     // VehicleOutputRequestInterface::Construct (DWARF :204) is header-inline now: see the header.
 

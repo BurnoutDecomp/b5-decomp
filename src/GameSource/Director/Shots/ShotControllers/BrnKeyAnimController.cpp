@@ -450,51 +450,7 @@ f32 KeyAnimController::GetParametricTime0To1() const
 }
 
 // ============================================================================
-// GetEyeSpace @0x821F4138  (h:107)
-// ============================================================================
-ICE::eICESpace KeyAnimController::GetEyeSpace() const
-{
-    CGS_ASSERT_AT(mbPrepared,
-        "mbPrepared", CGS_ARTIST_BRNKEYANIMCONTROLLER_FILE, 107 /* ARTIST 0x821F4160 */);
-    return mEyeSpace;
-}
-
-// ============================================================================
-// GetLookSpace @0x821F4190  (h:110)
-// ============================================================================
-ICE::eICESpace KeyAnimController::GetLookSpace() const
-{
-    CGS_ASSERT_AT(mbPrepared,
-        "mbPrepared", CGS_ARTIST_BRNKEYANIMCONTROLLER_FILE, 110 /* ARTIST 0x821F41B8 */);
-    return mLookSpace;
-}
-
-// ============================================================================
 // GetLookPos @0x821F41E8  (h:113)
-// ----------------------------------------------------------------------------
-// Returned BY VALUE -- the console copies the 16-byte lane into the caller's sret slot.
-// ============================================================================
-rw::math::vpu::Vector3 KeyAnimController::GetLookPos() const
-{
-    CGS_ASSERT_AT(mbPrepared,
-        "mbPrepared", CGS_ARTIST_BRNKEYANIMCONTROLLER_FILE, 113 /* ARTIST 0x821F4218 */);
-    return mLookPos;
-}
-
-// ============================================================================
-// HasFinished @0x821F4258  (h:155)
-// ============================================================================
-bool KeyAnimController::HasFinished() const
-{
-    CGS_ASSERT_AT(mbPrepared, "mbPrepared", CGS_ARTIST_BRNKEYANIMCONTROLLER_FILE, 157);
-
-    // Forward playback is the fall-through arm (ARTIST 0x821F42A0 `bne` jumps to the reversed test, laid out last).
-    if (!mbReversed)
-        return mfPlaybackTimer >= GetLength();
-
-    return mfPlaybackTimer <= 0.0f;
-}
-
 } // namespace BrnDirector
 
 #undef CGS_ARTIST_FILE

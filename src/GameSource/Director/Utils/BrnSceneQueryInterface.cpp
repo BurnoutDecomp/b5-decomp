@@ -18,13 +18,6 @@
 // (D12, asserts lane); the explicit noinline instantiations that stood here are gone.
 
 
-
-
-
-
-
-
-
 namespace BrnDirector
 {
     // -------------------------------------------------------------------------
@@ -79,26 +72,6 @@ namespace BrnDirector
     //   id = mpLineTestNearestPostOffice->AddPostBox(lrPostBox)   (0x8222D288)
     //   producer->LineTestNearest((id & 0xFFFF) | 0x10000, ...)   (0x82216FD0)
     // -------------------------------------------------------------------------
-    void SceneQueryInterface::LineTestNearest(LineTestNearestPostBox&                          lrPostBox,
-                                              u32                                              lx32EntityTypeFlags,
-                                              u8                                               lxVolumeTypeFlags,
-                                              Vector3                                          lLineStart,
-                                              Vector3                                          lLineEnd,
-                                              CgsSceneManager::EntityId                        lExcludeEntityId,
-                                              CgsSceneManager::SceneManagerIO::EExclusionMode leExclusionMode) const
-    {
-        CGS_ASSERT_AT(mpSceneQueryInterface != 0,       "mpSceneQueryInterface != NULL", CGS_ARTIST_FILE, 216);        // h:216
-        CGS_ASSERT_AT(mpLineTestNearestPostOffice != 0, "mpLineTestNearestPostOffice != NULL", CGS_ARTIST_FILE, 217);  // h:217
-
-        CgsSceneManager::SceneQueryId lQueryId;
-        lQueryId.Set(KU_DIRECTOR_QUERY_OWNER, mpLineTestNearestPostOffice->AddPostBox(lrPostBox));
-
-        mpSceneQueryInterface->LineTestNearest(
-            lQueryId, lx32EntityTypeFlags, lxVolumeTypeFlags, lLineStart, lLineEnd, lExcludeEntityId,
-            leExclusionMode);
-    }
-
-    // -------------------------------------------------------------------------
     // VolumeTestDeepest @ 0x82233128
     //   assert mpSceneQueryInterface != NULL          (h:316, 0x13C)
     //   assert mpVolumeTestDeepestPostOffice != NULL  (h:317, 0x13D)
@@ -106,23 +79,6 @@ namespace BrnDirector
     //   producer->VolumeTestDeepest((id & 0xFFFF) | 0x10000, flags, vflags, volume, transform,
     //                               exclude, mode)                    (0x822170B0)
     // -------------------------------------------------------------------------
-    void SceneQueryInterface::VolumeTestDeepest(VolumeTestDeepestPostBox&                        lrPostBox,
-                                                u32                                              lx32EntityTypeFlags,
-                                                u8                                               lxVolumeTypeFlags,
-                                                const rw::collision::Volume* lpVolume,
-                                                const Matrix44Affine&                            lrTransform,
-                                                CgsSceneManager::EntityId                        lExcludeEntityId,
-                                                CgsSceneManager::SceneManagerIO::EExclusionMode leExclusionMode) const
-    {
-        CGS_ASSERT_AT(mpSceneQueryInterface != 0,         "mpSceneQueryInterface != NULL", CGS_ARTIST_FILE, 316);          // h:316
-        CGS_ASSERT_AT(mpVolumeTestDeepestPostOffice != 0, "mpVolumeTestDeepestPostOffice != NULL", CGS_ARTIST_FILE, 317);  // h:317
-
-        CgsSceneManager::SceneQueryId lQueryId;
-        lQueryId.Set(KU_DIRECTOR_QUERY_OWNER, mpVolumeTestDeepestPostOffice->AddPostBox(lrPostBox));
-
-        mpSceneQueryInterface->VolumeTestDeepest(lQueryId, lx32EntityTypeFlags, lxVolumeTypeFlags,
-                                                 lpVolume, lrTransform, lExcludeEntityId, leExclusionMode);
-    }
 }
 
 #undef CGS_ARTIST_FILE

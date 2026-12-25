@@ -53,6 +53,8 @@
 // meId at +0x28 (not the DWARF's +0x20) is the same X360-extension shift, and is corroborated
 // twice: RegisterSerialiser @0x821F34A0 reads `lwz 0x28(r31)`, and Construct stores arg 1 there.
 
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
+#include <cstring>
 #include "types.hpp"
 #include "GameSource/Replays/BrnReplayShared.h"
 #include "rw/math/fpu/quatpos.h"   // rw::math::fpu::QuatPos
@@ -456,5 +458,184 @@ namespace BrnReplays
             Write(lpEvent, liEventSize);
             lpQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
         }
+    }
+}
+
+#ifndef CGS_ARTIST_BRNREPLAYBASESERIALISER_H_FILE
+#define CGS_ARTIST_BRNREPLAYBASESERIALISER_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\replays\\BrnReplayBaseSerialiser.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+#ifndef CGS_ARTIST_BRNREPLAYBASESERIALISERDATAFUNCTIONS_H_FILE
+#define CGS_ARTIST_BRNREPLAYBASESERIALISERDATAFUNCTIONS_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\replays\\BrnReplayBaseSerialiserDataFunctions.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace BrnReplays {
+    // @ 0x823A6718
+    // Take the buffer lock. Asserts the serialiser is not already locked, then
+    // raises mbLocked. Returns true (the X360 body always returns 1).
+    inline bool BaseSerialiser::Lock()
+    {
+        CGS_ASSERT_STREAM_AT(!mbLocked, "Already locked\n", CGS_ARTIST_BRNREPLAYBASESERIALISER_H_FILE, 342);
+
+        mbLocked = true;
+        return true;
+    }
+
+    // @ 0x823A67C0
+    // Release the buffer lock. Asserts the serialiser is currently locked, then
+    // clears mbLocked. Returns true (the X360 body always returns 1).
+    inline bool BaseSerialiser::Unlock()
+    {
+        CGS_ASSERT_STREAM_AT(mbLocked, "Not locked\n", CGS_ARTIST_BRNREPLAYBASESERIALISER_H_FILE, 350);
+
+        mbLocked = false;
+        return true;
+    }
+
+    // @ 0x8264B0F8
+    // Change the serialiser mode. Mode may only be changed while the buffer is
+    // locked.
+    inline void BaseSerialiser::SetMode(EMode leMode)
+    {
+        CGS_ASSERT_STREAM_AT(mbLocked, "Can not change mode while not locked\n", CGS_ARTIST_BRNREPLAYBASESERIALISER_H_FILE, 364);
+
+        meMode = leMode;
+    }
+
+    // @ 0x8264C188
+    // Pop liSize bytes off the playback buffer into lpData. Validates that the
+    // serialiser is playing, locked, has an allocated buffer, and holds enough
+    // unread data; copies from mpBuffer + miBufferRead and advances the read
+    // cursor. Returns the number of bytes read.
+    inline s32 BaseSerialiser::Read(void* lpData, s32 liSize)
+    {
+        CGS_ASSERT_AT(meMode == E_MODE_PLAYING,
+            "Not playing\n", CGS_ARTIST_BRNREPLAYBASESERIALISERDATAFUNCTIONS_H_FILE, 173 /* ARTIST 0x8264C1BC */);
+        CGS_ASSERT_AT(mbLocked,
+            "Not locked\n", CGS_ARTIST_BRNREPLAYBASESERIALISERDATAFUNCTIONS_H_FILE, 174 /* ARTIST 0x8264C1E4 */);
+        CGS_ASSERT_AT(mpBuffer != 0,
+            "Buffer not allocated\n",
+                CGS_ARTIST_BRNREPLAYBASESERIALISERDATAFUNCTIONS_H_FILE, 175 /* ARTIST 0x8264C20C */);
+
+        CGS_ASSERT_AT(miBufferUsed - miBufferRead >= liSize,
+            "Not enough data in buffer\n",
+                CGS_ARTIST_BRNREPLAYBASESERIALISERDATAFUNCTIONS_H_FILE, 176 /* ARTIST 0x8264C23C */);
+
+
+        std::memcpy(lpData,
+                    static_cast<u8*>(mpBuffer) + miBufferRead,
+                    liSize);
+        miBufferRead += liSize;
+        return liSize;
+    }
+
+    // @ 0x8264C050
+    // Append liSize bytes from lpData to the record buffer. Validates that the
+    // serialiser is recording, locked, has an allocated buffer, and holds enough
+    // free space. The bytes are only actually committed (and the used cursor
+    // advanced) while meMode == E_MODE_RECORDING; in the other recording
+    // sub-states the call validates but writes nothing and returns 0.
+    inline s32 BaseSerialiser::Write(const void* lpData, s32 liSize)
+    {
+        CGS_ASSERT_AT(IsRecording(),
+            "Not recording\n", CGS_ARTIST_BRNREPLAYBASESERIALISERDATAFUNCTIONS_H_FILE, 132 /* ARTIST 0x8264C0A8 */);
+        CGS_ASSERT_AT(mbLocked,
+            "Not locked\n", CGS_ARTIST_BRNREPLAYBASESERIALISERDATAFUNCTIONS_H_FILE, 133 /* ARTIST 0x8264C0D0 */);
+        CGS_ASSERT_AT(mpBuffer != 0,
+            "Buffer not allocated\n", CGS_ARTIST_BRNREPLAYBASESERIALISERDATAFUNCTIONS_H_FILE, 134 /* ARTIST 0x8264C0F8 */);
+        CGS_ASSERT_AT(miBufferSize - miBufferUsed >= liSize,
+            "Not enough space in buffer\n", CGS_ARTIST_BRNREPLAYBASESERIALISERDATAFUNCTIONS_H_FILE, 135 /* ARTIST 0x8264C128 */);
+
+        if (meMode == E_MODE_RECORDING)
+        {
+            std::memcpy(static_cast<u8*>(mpBuffer) + miBufferUsed,
+                        lpData,
+                        liSize);
+            miBufferUsed += liSize;
+            return liSize;
+        }
+
+        return 0;
+    }
+
+    // Read(uint8_t&) @ 0x8264FCF0. The 1-byte read primitive: same four guards as the block read
+    // (streamed, lines 247 / 248 / 249 / 251 of BrnReplayBaseSerialiserDataFunctions.h), with the
+    // space test an unsigned compare against sizeof(u8) (ARTIST 0x8264FE60: cmplwi); then one byte is
+    // popped from the playback buffer at the read cursor and the cursor advances. Returns 1 (the byte
+    // count), unconditionally -- unlike the write there is no mode gate on the copy itself, because
+    // the "Not playing" assert already pinned the mode.
+    inline s32 BaseSerialiser::Read(u8& liIntValue)
+    {
+        CGS_ASSERT_STREAM_AT(meMode == E_MODE_PLAYING, "Not playing\n", CGS_ARTIST_BRNREPLAYBASESERIALISERDATAFUNCTIONS_H_FILE, 247);
+        CGS_ASSERT_STREAM_AT(mbLocked, "Not locked\n", CGS_ARTIST_BRNREPLAYBASESERIALISERDATAFUNCTIONS_H_FILE, 248);
+        CGS_ASSERT_STREAM_AT(mpBuffer != 0, "Buffer not allocated\n", CGS_ARTIST_BRNREPLAYBASESERIALISERDATAFUNCTIONS_H_FILE, 249);
+        CGS_ASSERT_STREAM_AT(static_cast<u32>(miBufferUsed - miBufferRead) >= sizeof(u8),
+                             "Not enough data in buffer\n", CGS_ARTIST_BRNREPLAYBASESERIALISERDATAFUNCTIONS_H_FILE, 251);
+
+        liIntValue = static_cast<const u8*>(mpBuffer)[miBufferRead];
+        ++miBufferRead;
+        return 1;
+    }
+
+    // Write(const uint8_t&) @ 0x8264FBC8 (DWARF BrnReplayBaseSerialiserDataFunctions.h:106, parameter
+    // liIntValue), the record mirror of Read(u8&). Same four guards as the block write (plain asserts,
+    // lines 207..210); the byte is only committed (and the used cursor advanced) while meMode is exactly
+    // E_MODE_RECORDING -- in the other two recording sub-states the call validates, writes nothing and
+    // returns 0.
+    inline s32 BaseSerialiser::Write(const u8& liIntValue)
+    {
+        CGS_ASSERT_AT(IsRecording(), "Not recording\n", CGS_ARTIST_BRNREPLAYBASESERIALISERDATAFUNCTIONS_H_FILE, 207);
+        CGS_ASSERT_AT(mbLocked, "Not locked\n", CGS_ARTIST_BRNREPLAYBASESERIALISERDATAFUNCTIONS_H_FILE, 208);
+        CGS_ASSERT_AT(mpBuffer != 0, "Buffer not allocated\n", CGS_ARTIST_BRNREPLAYBASESERIALISERDATAFUNCTIONS_H_FILE, 209);
+        CGS_ASSERT_AT(static_cast<u32>(miBufferSize - miBufferUsed) >= sizeof(u8),
+                      "Not enough space in buffer\n", CGS_ARTIST_BRNREPLAYBASESERIALISERDATAFUNCTIONS_H_FILE, 210);
+
+        if (meMode == E_MODE_RECORDING)
+        {
+            static_cast<u8*>(mpBuffer)[miBufferUsed] = liIntValue;
+            ++miBufferUsed;
+            return 1;
+        }
+
+        return 0;
+    }
+
+    // Read(float32_t&) @ 0x82650130. The float read primitive: the read cursor is rounded up to 4
+    // bytes first (the guards, streamed lines 325 / 326 / 327 / 329, test the space left after the
+    // rounding) and the value is read in the native PPC representation. Returns the bytes consumed
+    // including the alignment.
+    inline s32 BaseSerialiser::Read(f32& lfFloatValue)
+    {
+        CGS_ASSERT_STREAM_AT(meMode == E_MODE_PLAYING, "Not playing\n", CGS_ARTIST_BRNREPLAYBASESERIALISERDATAFUNCTIONS_H_FILE, 325);
+        CGS_ASSERT_STREAM_AT(mbLocked, "Not locked\n", CGS_ARTIST_BRNREPLAYBASESERIALISERDATAFUNCTIONS_H_FILE, 326);
+        CGS_ASSERT_STREAM_AT(mpBuffer != 0, "Buffer not allocated\n", CGS_ARTIST_BRNREPLAYBASESERIALISERDATAFUNCTIONS_H_FILE, 327);
+        CGS_ASSERT_STREAM_AT(static_cast<u32>(miBufferSize - ((miBufferRead + 3) & ~3)) >= sizeof(f32),
+                             "Not enough data in buffer\n", CGS_ARTIST_BRNREPLAYBASESERIALISERDATAFUNCTIONS_H_FILE, 329);
+
+        const s32 liOld = miBufferRead;
+        miBufferRead = (miBufferRead + 3) & ~3;
+        lfFloatValue = *reinterpret_cast<const f32*>(static_cast<const u8*>(mpBuffer) + miBufferRead);
+        miBufferRead += 4;
+        return miBufferRead - liOld;
+    }
+
+    // Write(const float32_t&) @ 0x8264FEE8 (DWARF h:169, parameter lfFloatValue); the guards (streamed,
+    // lines 281..284) run even for recording preparing / stalled.
+    inline s32 BaseSerialiser::Write(const f32& lfFloatValue)
+    {
+        CGS_ASSERT_STREAM_AT(IsRecording(), "Not recording\n", CGS_ARTIST_BRNREPLAYBASESERIALISERDATAFUNCTIONS_H_FILE, 281);
+        CGS_ASSERT_STREAM_AT(mbLocked, "Not locked\n", CGS_ARTIST_BRNREPLAYBASESERIALISERDATAFUNCTIONS_H_FILE, 282);
+        CGS_ASSERT_STREAM_AT(mpBuffer != 0, "Buffer not allocated\n", CGS_ARTIST_BRNREPLAYBASESERIALISERDATAFUNCTIONS_H_FILE, 283);
+        CGS_ASSERT_STREAM_AT(static_cast<u32>(miBufferSize - ((miBufferUsed + 3) & ~3)) >= sizeof(f32),
+                             "Not enough space in buffer\n", CGS_ARTIST_BRNREPLAYBASESERIALISERDATAFUNCTIONS_H_FILE, 284);
+
+        if (meMode == E_MODE_RECORDING)
+        {
+            const s32 liOld = miBufferUsed;
+            miBufferUsed = (miBufferUsed + 3) & ~3;
+            *reinterpret_cast<f32*>(static_cast<u8*>(mpBuffer) + miBufferUsed) = lfFloatValue;
+            miBufferUsed += 4;
+            return miBufferUsed - liOld;
+        }
+        return 0;
     }
 }

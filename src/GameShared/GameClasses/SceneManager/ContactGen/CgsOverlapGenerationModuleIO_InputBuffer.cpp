@@ -123,53 +123,5 @@ void InputBuffer::UpdateBody(u32 luIndex, const rw::collision::AABBox* lpAabb,
 // ---------------------------------------------------------------------------------
 #define KAC_OVERLAP_IO_ASSERT_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\contactgen\\CgsOverlapGenerationModuleIO.h"
 
-const InAddBodyQueue* InputBuffer::GetAddBodyQueue() const
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", KAC_OVERLAP_IO_ASSERT_FILE, 222);
-    return &mAddBodyQueue;
-}
-
-const InUpdateBodyQueue* InputBuffer::GetUpdateBodyQueue() const
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", KAC_OVERLAP_IO_ASSERT_FILE, 223);
-    return &mUpdateBodyQueue;
-}
-
-const InRemoveBodyQueue* InputBuffer::GetRemoveBodyQueue() const
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", KAC_OVERLAP_IO_ASSERT_FILE, 224);
-    return &mRemoveBodyQueue;
-}
-
-const InForceNoPaddingQueue* InputBuffer::GetForceNoPaddingQueue() const
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", KAC_OVERLAP_IO_ASSERT_FILE, 225);
-    return &mForceNoPaddingQueue;
-}
-
-InAddBodyQueue* InputBuffer::GetAddBodyQueue()
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", KAC_OVERLAP_IO_ASSERT_FILE, 227);
-    return &mAddBodyQueue;
-}
-
-InUpdateBodyQueue* InputBuffer::GetUpdateBodyQueue()
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", KAC_OVERLAP_IO_ASSERT_FILE, 228);
-    return &mUpdateBodyQueue;
-}
-
-InRemoveBodyQueue* InputBuffer::GetRemoveBodyQueue()
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", KAC_OVERLAP_IO_ASSERT_FILE, 229);
-    return &mRemoveBodyQueue;
-}
-
-InForceNoPaddingQueue* InputBuffer::GetForceNoPaddingQueue()
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", KAC_OVERLAP_IO_ASSERT_FILE, 230);
-    return &mForceNoPaddingQueue;
-}
-
 } // namespace OverlapGenerationIO
 } // namespace CgsSceneManager

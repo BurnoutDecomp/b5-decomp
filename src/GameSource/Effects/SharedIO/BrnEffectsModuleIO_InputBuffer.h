@@ -47,6 +47,8 @@
 // module's DoUpdate (the console arg is the "return to front end / loading" gate).
 // ============================================================================
 
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
+#include <cstring>
 #include "types.hpp"
 #include "GameShared/GameClasses/Module/CgsIOBuffer.h"                                     // CgsModule::IOBuffer
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"                           // CgsModule::VariableEventQueue
@@ -150,3 +152,169 @@ namespace EffectsIO
     };
 }
 }
+
+#ifndef CGS_ARTIST_EFFECTSMODULEIO_H_FILE
+#define CGS_ARTIST_EFFECTSMODULEIO_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\effects\\EffectsModuleIO.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace BrnEffects { namespace EffectsIO {
+inline const InputBuffer::GameActionQueue* InputBuffer::GetGameActionQueue() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_EFFECTSMODULEIO_H_FILE, 138);
+    return &mGameActionQueue;
+}
+
+inline const InputBuffer::InTriangleCacheInterface* InputBuffer::GetTriangleCacheInterface() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_EFFECTSMODULEIO_H_FILE, 152);
+    return &mTriangleCacheInterface;
+}
+
+inline const BrnDirector::Camera::Camera* InputBuffer::GetCameraInput() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_EFFECTSMODULEIO_H_FILE, 119);
+    return &mCameraInput;
+}
+
+inline const CgsSystem::TimerStatusInterface* InputBuffer::GetTimerStatusInterface() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_EFFECTSMODULEIO_H_FILE, 123);
+    return &mTimerStatusInterface;
+}
+
+inline const BrnPhysics::ContactSpy::ContactSpyInterface* InputBuffer::GetContactSpyInterface() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_EFFECTSMODULEIO_H_FILE, 127);
+    return &mContactSpyInterface;
+}
+
+inline const BrnPhysics::Deformation::DeformationOutputInterface* InputBuffer::GetDeformationInterface() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_EFFECTSMODULEIO_H_FILE, 131);   // ARTIST 0x8227DBBC `li r5,0x83`
+    return &mDeformationInterface;
+}
+
+inline const InputBuffer::AudioEffectsMessageQueue* InputBuffer::GetAudioEffectsMessageQueue() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(),
+        "Not locked for reading\n",
+        CGS_ARTIST_EFFECTSMODULEIO_H_FILE, 156);
+    return &mAudioEffectsMessageQueue;
+}
+
+inline const InputBuffer::RCEntityActiveRaceCarOutputInterface* InputBuffer::GetActiveRaceCarInterface() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_EFFECTSMODULEIO_H_FILE, 111);
+    return &mActiveRaceCarInterface;
+}
+
+inline const InputBuffer::PhysicalTrafficStateQueue* InputBuffer::GetVehiclePhysicalStateQueue() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_EFFECTSMODULEIO_H_FILE, 115);
+    return &mVehiclePhysicalStateQueue;
+}
+
+inline const InputBuffer::PropVFXLocatorQueue* InputBuffer::GetPropVFXLocatorQueue() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_EFFECTSMODULEIO_H_FILE, 149);
+    return &mPropVFXLocatorQueue;
+}
+
+inline const InputBuffer::ReplayStatusInterface* InputBuffer::GetReplayStatusInterface() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_EFFECTSMODULEIO_H_FILE, 140);
+    return &mReplayStatusInterface;
+}
+
+inline const EffectsEnvironmentInterface* InputBuffer::GetEffectsEnvironmentInterface() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_EFFECTSMODULEIO_H_FILE, 145);
+    return &mEffectsEnvironmentInterface;
+}
+
+// X360 0x823BA708 (:142) -- the game-action queue for the bridge's Append.
+inline InputBuffer::GameActionQueue* InputBuffer::GetGameActionQueue()
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_EFFECTSMODULEIO_H_FILE, 137);
+    return &mGameActionQueue;
+}
+
+// X360 0x823BA490 (:82) -- XMemCpy(&mActiveRaceCarInterface, lpInterface, 0x28F0): the
+// console copies the interface bitwise; the host copy is the same object bitwise.
+inline void InputBuffer::SetActiveRaceCarInterface(const RCEntityActiveRaceCarOutputInterface* lpInterface)
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_EFFECTSMODULEIO_H_FILE, 109);
+    mActiveRaceCarInterface = *lpInterface;   // the header-inline operator=: XMemCpy (0x823BA538)
+}
+
+// X360 0x823C96B8 (:91) -- `stw 0, 8(queue)` (Clear) then BaseEventQueue::Append(source).
+inline void InputBuffer::SetVehiclePhysicalStateQueue(const PhysicalTrafficStateQueue* lpQueue)
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_EFFECTSMODULEIO_H_FILE, 113);
+    mVehiclePhysicalStateQueue = *lpQueue;   // EventQueue::operator= (DWARF CgsEventQueue.h:194)
+}
+
+// X360 0x823C9770 (:100) -- mCameraInput = *lpCameraInput (Camera::operator=).
+inline void InputBuffer::SetCameraInput(const BrnDirector::Camera::Camera* lpCameraInput)
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_EFFECTSMODULEIO_H_FILE, 117);
+    mCameraInput = *lpCameraInput;
+}
+
+// X360 0x823BA548 (:109) -- the 48-byte (two 24-byte TimerStatus) copy.
+inline void InputBuffer::SetTimerStatusInterface(const CgsSystem::TimerStatusInterface* lpTimer)
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_EFFECTSMODULEIO_H_FILE, 121);
+    mTimerStatusInterface = *lpTimer;
+}
+
+// X360 0x823BA658 (:118) -- one word: the interface IS its ContactSpyData pointer.
+inline void InputBuffer::SetContactSpyInterface(const BrnPhysics::ContactSpy::ContactSpyInterface* lpInterface)
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_EFFECTSMODULEIO_H_FILE, 125);
+    mContactSpyInterface = *lpInterface;
+}
+
+// X360 0x823C9820 (:127) -- mDeformationInterface = *lpInterface (its operator=).
+inline void InputBuffer::SetDeformationInterface(const BrnPhysics::Deformation::DeformationOutputInterface* lpInterface)
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_EFFECTSMODULEIO_H_FILE, 129);
+    mDeformationInterface = *lpInterface;
+}
+
+// X360 0x823BA7B0 (:151) -- mReplayStatusInterface = *lpStatus (its operator=).
+inline void InputBuffer::SetReplayStatusInterface(const ReplayStatusInterface* lpStatus)
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_EFFECTSMODULEIO_H_FILE, 141);
+    mReplayStatusInterface = *lpStatus;
+}
+
+// X360 0x823BA868 (:154) -- the 16-byte (one Vector2) copy.
+inline void InputBuffer::SetEffectsEnvironmentInterface(const EffectsEnvironmentInterface* lpEnv)
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_EFFECTSMODULEIO_H_FILE, 143);
+    mEffectsEnvironmentInterface = *lpEnv;
+}
+
+// X360 0x823C98D0 (:163) -- `stw 0, 8(queue)` (Clear) then BaseEventQueue::Append(source).
+inline void InputBuffer::SetPropVFXLocatorQueue(const PropVFXLocatorQueue* lpQueue)
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_EFFECTSMODULEIO_H_FILE, 147);
+    mPropVFXLocatorQueue = *lpQueue;   // EventQueue::operator= (DWARF CgsEventQueue.h:194)
+}
+
+// X360 0x823BA928 (:172) -- one word: the interface IS its TriangleCacheManager pointer.
+inline void InputBuffer::SetTriangleCacheInterface(const InTriangleCacheInterface* lpInterface)
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_EFFECTSMODULEIO_H_FILE, 151);
+    mTriangleCacheInterface = *lpInterface;
+}
+
+// X360 0x823BA9E0 (:178) -- memcpy(&mAudioEffectsMessageQueue, lpQueue, 0x90): a bitwise
+// copy of the whole VariableEventQueue<128,16> (its buffer is inline -- no pointer to alias).
+inline void InputBuffer::SetAudioEffectsMessageQueue(const AudioEffectsMessageQueue* lpQueue)
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_EFFECTSMODULEIO_H_FILE, 154);
+    std::memcpy(&mAudioEffectsMessageQueue, lpQueue, sizeof(mAudioEffectsMessageQueue));
+}
+}}

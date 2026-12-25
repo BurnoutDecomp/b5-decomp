@@ -49,6 +49,7 @@
 // Native field layout and 0x1CD0 array stride are pinned by AssertNativeLayout.
 // ============================================================================
 
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include "types.hpp"
 #include "GameSource/BurnoutConstants.h"   // EActiveRaceCarIndex
 #include "BrnCommonTypes.h"                 // Matrix44Affine, Vector2/3/4, Vector3Plus
@@ -1864,4 +1865,19 @@ inline const Matrix44Affine& ActiveRaceCar::RenderParams::GetWheelTransform(u32 
                       BRN_ACTIVERACECAR_H_ASSERT_FILE, 2081 /* ARTIST 0x822D4BC8 */);
         maAxlePositions[luWheel] = lPosition;
     }
+}
+
+
+namespace BrnWorld {
+inline void ActiveRaceCar::CalcBodyTransform(Matrix44Affine* lpOutTransform) const
+{
+    CGS_ASSERT_AT(IsActive(), "IsActive()", BRN_ACTIVERACECAR_H_ASSERT_FILE, 1585);
+    CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(mPhysicsState.mTransform),
+                         "Invalid racecar physics transform for racecar " << meActiveRaceCarIndex << ": "
+                             << mPhysicsState.mTransform,
+                         BRN_ACTIVERACECAR_H_ASSERT_FILE, 1587);
+
+    Matrix44Affine lBodyTransform = mPhysicsState.mTransform;
+    *lpOutTransform = rw::math::vpu::Mult(mCentreOfMassTransform, lBodyTransform);
+}
 }

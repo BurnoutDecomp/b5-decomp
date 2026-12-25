@@ -22,6 +22,7 @@
 // game-action queue retains the existing typed-storage boundary below.
 #pragma once
 
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include "types.hpp"
 
 #include "GameShared/GameClasses/System/Resource/CgsResourceRequestQueue.h"
@@ -201,3 +202,91 @@ namespace CgsGuiModuleIO
     };
 }
 }
+
+
+namespace CgsGui { namespace CgsGuiModuleIO {
+    // X360 0x8284E3D8: read-lock (bit 4) handle to the immediate-mode renderer set. The
+    // pseudocode tests ((*a1 >> 4) & 1) == read-lock bit, then returns this+0x8020 (32800).
+    inline const ImRendererSet& InputBuffer::GetImRenderers() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_CGSGUIMODULEIO_H_FILE, 360);
+        return mRendererSet;
+    }
+
+    // X360 0x823C86C0: write-lock (bit 3); assigns the source renderer set into mRendererSet but
+    // preserves the destination's existing camera. The X360 body:
+    //   1. saves the current mRendererSet.mCamera into a stack temp (Camera copy-ctor),
+    //   2. copies the source set's 5-dword head (20 bytes) into mRendererSet,
+    //   3. assigns the source camera (lrRenderers.mCamera) into mRendererSet.mCamera,
+    //   4. re-assigns the saved temp back into mRendererSet.mCamera.
+    // Net: the head is taken from the source; the camera is left unchanged (the original source
+    // does `Camera c = mRendererSet.mCamera; mRendererSet = lRenderers; mRendererSet.mCamera = c;`).
+    inline void InputBuffer::SetImRenderers(const ImRendererSet& lRenderers)
+    {
+        // Streamed assert on CgsGuiModuleIO.h:378 (ARTIST 0x823C8754, the same header path as GetImRenderers / SetCamera).
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_CGSGUIMODULEIO_H_FILE, 378);
+
+        // DWARF h:380 `Camera lCamera` (references/DecFIGS/dwarfdump/_compile/BrnGameUnity.cpp:7713, the compile-unit entry of this
+        // function, which also names the parameter lRenderers; the per-file dump lists lRendererSet): the destination's camera is
+        // saved (Camera::Camera, ARTIST 0x823C876C), the whole set is
+        // assigned through ImRendererSet's own operator= (five pointers, then Camera::operator=, 0x823C8784..0x823C87A8),
+        // and the saved camera is put back (0x823C87B4): the destination keeps its camera.
+        CgsGraphics::Camera lCamera = mRendererSet.mCamera;
+        mRendererSet = lRenderers;
+        mRendererSet.mCamera = lCamera;
+    }
+
+    // X360 0x823C5318: write-lock (bit 3); assigns lrCamera into mRendererSet.mCamera (this+0x8040)
+    // via CgsGraphics::Camera::operator=. This is the function owned by the CgsGuiModuleIO.h TU.
+    inline void InputBuffer::SetCamera(CgsGraphics::Camera& lrCamera)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_CGSGUIMODULEIO_H_FILE, 389);
+        mRendererSet.mCamera = lrCamera;
+    }
+}}
+
+
+namespace CgsGui { namespace CgsGuiModuleIO {
+    // X360 0x823B4130: read-lock handle to the out-event queue. Tests ((*a1 >> 4) & 1) ==
+    // read-lock bit; returns this + 2068.
+    inline const OutputBuffer::GuiEventQueue* OutputBuffer::GetOutEventQueue() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(),
+            "Not locked for reading\n",
+            CGS_ARTIST_CGSGUIMODULEIO_H_FILE, 303);
+        return &mOutEvents;
+    }
+
+    // X360 0x8250C718: write-lock; asserts the source queue ptr is non-null, then bulk-appends
+    // it into mOutEvents (VariableEventQueue<18432,16>::Append<4096,16>). The X360 emits both
+    // asserts before the Append call, then returns the Append result.
+    inline void OutputBuffer::AddGuiOutEvents(const GuiEventQueueSmall* lpSourceQueue)
+    {
+        // DWARF h:36: void. Both asserts are streamed on the header's lines 268 / 269 (ARTIST 0x8250C7B0 / 0x8250C810).
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_CGSGUIMODULEIO_H_FILE, 268);
+        CGS_ASSERT_STREAM_AT(lpSourceQueue != 0,
+                             "Invalid event queue pointer sent to OutputBuffer::AddGuiOutEvents", CGS_ARTIST_CGSGUIMODULEIO_H_FILE, 269);
+        mOutEvents.Append(*lpSourceQueue);
+    }
+
+    // ARTIST8285DC28..DD38, absent from exports. Both assertions precede
+    // Append<256,16>; no null guard or derived success contract is added.
+    inline void OutputBuffer::AddGuiOutEvents(const GuiEventQueueTiny* lpSourceQueue)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_CGSGUIMODULEIO_H_FILE, 285);
+        CGS_ASSERT_STREAM_AT(lpSourceQueue != 0,
+                             "Invalid event queue pointer sent to OutputBuffer::AddGuiOutEvents", CGS_ARTIST_CGSGUIMODULEIO_H_FILE, 286);
+        mOutEvents.Append<256, 16>(*lpSourceQueue);
+    }
+
+    // X360 0x8285AE20: the GuiModule publication path uses the full-size source
+    // queue. Its body is otherwise identical to the small-queue overload above.
+    inline void OutputBuffer::AddGuiOutEvents(const GuiEventQueue* lpSourceQueue)
+    {
+        // DWARF h:33: void. Streamed asserts on the header's lines 251 / 252 (ARTIST 0x8285AEB8 / 0x8285AF18).
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_CGSGUIMODULEIO_H_FILE, 251);
+        CGS_ASSERT_STREAM_AT(lpSourceQueue != 0,
+                             "Invalid event queue pointer sent to OutputBuffer::AddGuiOutEvents", CGS_ARTIST_CGSGUIMODULEIO_H_FILE, 252);
+        mOutEvents.Append(*lpSourceQueue);
+    }
+}}

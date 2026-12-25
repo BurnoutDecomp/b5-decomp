@@ -102,3 +102,28 @@ namespace BrnNetworkModuleIO
     CGS_STATIC_ASSERT((offsetof(NetworkOutScoreboardHeadingList, mb807) == 0x807), "mb807 @+0x807");
 }
 }
+
+#ifndef CGS_ARTIST_BRNNETWORKOUTEVENTTYPEDEFS_H_FILE
+#define CGS_ARTIST_BRNNETWORKOUTEVENTTYPEDEFS_H_FILE "..\\..\\..\\GameSource\\Network/BrnNetworkOutEventTypeDefs.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace BrnNetwork { namespace BrnNetworkModuleIO {
+    inline void NetworkOutScoreboardHeadingList::AddHeading(const char* lpcHeading)
+    {
+        // strlen(lpcHeading) < KI_MAX_CAT_VAR_INDEX_NAME_LENGTH (first guard, 0x82541EE8).
+        CGS_ASSERT_AT(std::strlen(lpcHeading) < static_cast<u32>(KI_MAX_CAT_VAR_INDEX_NAME_LENGTH),
+                   "strlen(lpcHeading) < static_cast<uint32_t>(CgsNetwork::KI_MAX_CAT_VAR_INDEX_NAME_LENGTH)", CGS_ARTIST_BRNNETWORKOUTEVENTTYPEDEFS_H_FILE, 1742);
+
+        // 0 <= miLength (0x82541F14) and miLength < KI_MAX_CAT_VAR_INDEX_COUNT (0x82541F3C).
+        CGS_ASSERT_AT(miLength >= 0, "miLength >= 0", CGS_ARTIST_BRNNETWORKOUTEVENTTYPEDEFS_H_FILE, 1743);
+        CGS_ASSERT_AT(miLength < KI_MAX_CAT_VAR_INDEX_COUNT, "miLength < CgsNetwork::KI_MAX_CAT_VAR_INDEX_COUNT", CGS_ARTIST_BRNNETWORKOUTEVENTTYPEDEFS_H_FILE, 1744);
+
+        // Destination slot = &maHeadings[miLength] (base + 8 + miLength*31), then post-increment
+        // miLength -- exactly the X360 r27 = base + 8 + len*31 / stw len+1, 0(base) sequence.
+        char* lpcSlot = maHeadings[miLength];
+        ++miLength;
+
+        // CgsCore::StrnCpy (CgsStringUtils.h:55; ARTIST 0x82542048 asserts at that line).
+        CgsCore::StrnCpy(lpcSlot, lpcHeading, KI_MAX_CAT_VAR_INDEX_NAME_LENGTH);
+    }
+}}

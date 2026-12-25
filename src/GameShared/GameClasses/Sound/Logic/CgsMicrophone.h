@@ -176,4 +176,25 @@ CGS_STATIC_ASSERT((sizeof(MicrophoneSystem) == 0x290), "MicrophoneSystem layout 
 } // namespace Logic
 } // namespace CgsSound
 
+namespace CgsSound { namespace Logic {
+inline void MicrophoneSystem::Microphone::SetMicrophoneMatrix(const rw::math::vpu::Matrix44Affine& lMicrophoneMatrix)
+{
+    // rw::math::vpu::IsValid(Matrix44Affine) is the SDK's own four-row test (matrix44affine_operation.h), which ARTIST
+    // expands here (0x826AB8C0..0x826ABA60: lvx128 per row, vspltw + vcmpeqfp. per lane).
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(lMicrophoneMatrix), "rw::math::IsValid( lMicrophoneMatrix )", CGS_ARTIST_CGSMICROPHONE_H_FILE, 146);
+
+    // Double-buffer push, NOT Reset: the asm stores the OLD current rows into the
+    // previous half (this+0x40..0x7F) before overwriting the current half with the
+    // source (this+0x00..0x3F).
+    mMicrophoneMatrix.Update(lMicrophoneMatrix);   // shift current->previous, store new current (canonical DataPoint::Update)
+}
+
+inline const CgsSound::Utils::DataPoint<rw::math::vpu::Matrix44Affine>& MicrophoneSystem::Microphone::GetMicrophoneMatrix() const
+{
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(rw::math::vpu::Matrix44Affine(mMicrophoneMatrix.GetCurrent())), "rw::math::IsValid( mMicrophoneMatrix )", CGS_ARTIST_CGSMICROPHONE_H_FILE, 155);
+
+    return mMicrophoneMatrix;
+}
+}}
+
 #endif // CGS_SOUND_LOGIC_CGSMICROPHONE_H

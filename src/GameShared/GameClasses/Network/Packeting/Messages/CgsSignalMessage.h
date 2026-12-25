@@ -25,6 +25,7 @@
 // them by name.
 // ===================================================================================
 
+#include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "types.hpp"
 #include "GameShared/GameClasses/Network/Packeting/Messages/CgsMessage.h"
 #include "GameShared/GameClasses/Network/Packeting/Messages/CgsMessageWithPlayerIDs.h"
@@ -55,3 +56,41 @@ namespace CgsNetwork
     CGS_STATIC_ASSERT((sizeof(void*) != 4 || sizeof(SignalMessage) == 0x28), "sizeof(SignalMessage) == 0x28");
 
 } // namespace CgsNetwork
+
+#ifndef CGS_ARTIST_CGSSIGNALMESSAGE_H_FILE
+#define CGS_ARTIST_CGSSIGNALMESSAGE_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Network/Packeting/Messages/CgsSignalMessage.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace CgsNetwork {
+    // ARTIST 0x8286F658.
+    inline void SignalMessage::PrepareAck(Message* lpMessage,
+                                   NetworkPlayerID lSendingPlayerID,
+                                   NetworkPlayerID lRecvingPlayerID)
+    {
+        CGS_ASSERT_AT(!IsMessageValid(),
+            "!IsMessageValid()", CGS_ARTIST_CGSSIGNALMESSAGE_H_FILE, 98);
+        SetSendingPlayerID(lSendingPlayerID);
+        SetRecvingPlayerID(lRecvingPlayerID);
+        CGS_ASSERT_AT(lpMessage->GetU16Frame() != KU16_INVALID_FRAME,
+            "lpMessage->GetU16Frame() != KU16_INVALID_FRAME", CGS_ARTIST_CGSSIGNALMESSAGE_H_FILE, 103);
+
+        Message::PrepareAck(lpMessage->GetType(), lpMessage->GetU16Frame(), lpMessage->GetGameID());
+    }
+
+    // ARTIST 0x8286F758.
+    inline void SignalMessage::PrepareNack(Message* lpMessage,
+                                    NetworkPlayerID lSendingPlayerID,
+                                    NetworkPlayerID lRecvingPlayerID)
+    {
+        CGS_ASSERT_AT(!IsMessageValid(),
+            "!IsMessageValid()", CGS_ARTIST_CGSSIGNALMESSAGE_H_FILE, 126);
+        CGS_ASSERT_AT(lSendingPlayerID != KI_INVALID_PLAYER_ID,
+            "lSendingPlayerID != K_INVALID_PLAYER_ID", CGS_ARTIST_CGSSIGNALMESSAGE_H_FILE, 127);
+        CGS_ASSERT_AT(lRecvingPlayerID != KI_INVALID_PLAYER_ID,
+            "lRecvingPlayerID != K_INVALID_PLAYER_ID", CGS_ARTIST_CGSSIGNALMESSAGE_H_FILE, 128);
+        SetSendingPlayerID(lSendingPlayerID);
+        SetRecvingPlayerID(lRecvingPlayerID);
+
+        Message::PrepareNack(lpMessage->GetType(), lpMessage->GetU16Frame(), lpMessage->GetGameID());
+    }
+}

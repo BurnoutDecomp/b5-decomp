@@ -35,50 +35,6 @@ namespace
 static const char KAC_ARTIST_ASSERT_CPP[] = "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\graphics\\Dispatch/CgsDispatcher.cpp";
 static const char KAC_ARTIST_ASSERT_HEADER[] = "..\\..\\..\\GameShared\\GameClasses\\Graphics\\Dispatch\\CgsDispatcher.h";
 
-// @ 0x822A0788
-// Ensure the tail key block can hold one more record: allocate a fresh block when
-// the tail is missing or full, then assert the tail exists.
-void DispatchList::ReserveKey()
-{
-    if (mpBlockListTail == NULL || mpBlockListTail->muKeyCount >= mpBlockListTail->muKeyCapacity)
-    {
-        AllocateKeyBlock();
-    }
-
-    CGS_ASSERT_AT(mpBlockListTail != NULL, "mpBlockListTail != NULL", KAC_ARTIST_ASSERT_HEADER, 559);
-}
-
-// @ 0x822A0808
-// Submit a packet under a sort key: pack (sortKey << 20 | packetLocalOffset) into
-// the tail block's next slot, then advance the block and list counts.
-void DispatchList::Submit(u64 lu64SortKey, DispatchCommand* lpPacket)
-{
-    CGS_ASSERT_AT(lpPacket != NULL, "lpPacket != NULL", KAC_ARTIST_ASSERT_HEADER, 567);
-
-    ReserveKey();
-
-    CGS_ASSERT_AT(mpBlockListTail != NULL, "mpBlockListTail != NULL", KAC_ARTIST_ASSERT_HEADER, 571);
-
-    // Packet offset within the bin, in quad-words (DispatchCommand pointer diff
-    // already scales by sizeof(DispatchCommand) == 16 == the PPC `>> 4`).
-    const s32 liPacketLocalOffset = lpPacket - m_pBinBase;
-
-    const u64 luKey =
-        (lu64SortKey << SortKey::KU_SHIFT_KEY)
-        | (static_cast<u64>(liPacketLocalOffset) & SortKey::KU_MASK_OFFSET);
-
-    // Store the record first, then range-check the offset (matches the asm order).
-    SortKeyBlock* lpTail = mpBlockListTail;
-    lpTail->mpKeyArray[lpTail->muKeyCount].mu64Whole = luKey;
-
-    CGS_ASSERT_AT(static_cast<u32>(liPacketLocalOffset) <= SortKey::KU_MASK_OFFSET,
-                  "uint32_t(liPacketLocalOffset) <= SortKey::KU_MASK_OFFSET",
-                  KAC_ARTIST_ASSERT_HEADER, 588);
-
-    ++mpBlockListTail->muKeyCount;
-    ++muCount;
-}
-
 // @ 0x827FA730
 // Append a fresh 64-record SortKeyBlock to the chain and make it the tail. The block
 // is carved from the list's bin: X360 allocates 33 quad-words (= the 16-byte block

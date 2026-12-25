@@ -75,6 +75,7 @@
 // the read bit, some the write bit; reproduced verbatim (not "fixed"). The
 // X360-baked file path + line-number assert args are dropped per project policy.
 
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include "GameSource/World/AI/Route/BrnRouteMapModuleIO.h"            // RouteResponseQueue
 #include "GameSource/World/AI/SharedIO/BrnAICarOutputInterface.h"     // AICarOutputInterface
 #include "GameSource/World/AI/SharedIO/BrnRaceCarAIInterfaces.h"      // AIRaceCarInterface (mAIRaceCarInterface, DWARF :240)
@@ -184,3 +185,114 @@ namespace AIModuleIO
     };
 }
 }
+
+#ifndef CGS_ARTIST_BRNAIMODULEIO_H_FILE
+#define CGS_ARTIST_BRNAIMODULEIO_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\ai\\BrnAIModuleIO.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+#ifndef CGS_ARTIST_BRNAIMODULEIO_H_FILE2
+#define CGS_ARTIST_BRNAIMODULEIO_H_FILE2 "..\\..\\..\\GameSource\\World/AI/BrnAIModuleIO.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace BrnAI { namespace AIModuleIO {
+    // X360 0x8276DA70 (W) -- write-lock handle at this+0x4 (the AI resource request
+    // interface; the 0x1010 size match pins it, see the header). AIModule::LoadMapData
+    // LockForWrite()s the buffer and posts its LoadBundle/AcquireResource through this twin.
+    inline BrnResource::GameDataIO::RequestInterface<4096>* OutputBuffer::GetAIResourceRequestInterface()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(),
+            "Not locked for writing\n",
+            CGS_ARTIST_BRNAIMODULEIO_H_FILE, 416);
+        return &mAIResourceRequestInterface;
+    }
+
+    inline const BrnResource::GameDataIO::RequestInterface<4096>*
+    OutputBuffer::GetAIResourceRequestInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(),
+            "Not locked for reading\n",
+            CGS_ARTIST_BRNAIMODULEIO_H_FILE2, 423);
+        return &mAIResourceRequestInterface;
+    }
+
+    // X360 0x8279CB50 (R, :437) -- read-lock handle at this+0x1014.
+    inline const OutputBuffer::RouteResponseQueue* OutputBuffer::GetRouteMapResponseQueue() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNAIMODULEIO_H_FILE2, 437);
+        return &mRouteResponseQueue;
+    }
+
+    // X360 0x8276D9C8 (W, :402) -- write-lock handle at this+0x15120.
+    inline OutputBuffer::VehicleDriverInputInterface* OutputBuffer::GetVehicleDriverInterface()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNAIMODULEIO_H_FILE, 402);
+        return &mVehicleDriverInterface;
+    }
+
+    // X360 0x8279CA00 (R, :409) -- read-lock handle at this+0x15120, TYPED const (DWARF :200).
+    // Consumer: WorldModule::BridgeAIModuleToPhysicsModule @0x827AAAA8 (0x827AAAF0).
+    inline const OutputBuffer::VehicleDriverInputInterface* OutputBuffer::GetVehicleDriverInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNAIMODULEIO_H_FILE2, 409);
+        return &mVehicleDriverInterface;
+    }
+
+    // X360 0x8276DBC0 (W, :444) -- write-lock handle at this+0x165D0.
+    inline AIRaceCarInterface* OutputBuffer::GetAIRaceCarInterface()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNAIMODULEIO_H_FILE, 444);
+        return &mAIRaceCarInterface;
+    }
+
+    // X360 0x8279CBF8 (R, :451) -- read-lock handle at this+0x165D0. An ARTIST export HOLE
+    // (no JSON); disassembled from the image: `rlwinm r11,r11,0x1c,31,31` (bit 4),
+    // "Not locked for reading\n" @0x820062AC, FireAssert(..., BrnAIModuleIO.h @0x820C9258,
+    // 0x1C3 == 451), `addis r3,r28,1 ; addi r3,r3,0x65D0`. Consumer: WorldModule::
+    // BridgeAIToEntityModules_PostPhysics @0x827A4F58 (0x827A4F80).
+    inline const AIRaceCarInterface* OutputBuffer::GetAIRaceCarInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNAIMODULEIO_H_FILE2, 451);
+        return &mAIRaceCarInterface;
+    }
+
+    // X360 0x8276DC68 (W, :458) -- write-lock handle at this+0x16A60.
+    inline AICarOutputInterface* OutputBuffer::GetAICarOutputInterface()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNAIMODULEIO_H_FILE, 458);
+        return &mAICarOutputInterface;
+    }
+
+    // X360 0x8279CCA0 (R, :465) -- read-lock handle at this+0x16A60.
+    inline const AICarOutputInterface* OutputBuffer::GetAICarOutputInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNAIMODULEIO_H_FILE2, 465);
+        return &mAICarOutputInterface;
+    }
+
+    // X360 0x8276DD10 (W, :472) -- write-lock handle at this+0x17F50.
+    inline AIModuleResultInterface* OutputBuffer::GetAIModuleResultInterface()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNAIMODULEIO_H_FILE, 472);
+        return &mAIModuleResultInterface;
+    }
+
+    // X360 0x8279CD48 (R, :479) -- read-lock handle at this+0x17F50.
+    inline const AIModuleResultInterface* OutputBuffer::GetAIModuleResultInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNAIMODULEIO_H_FILE2, 479);
+        return &mAIModuleResultInterface;
+    }
+
+    // X360 0x8279C658 (R, :232) -- read-lock handle at this+0x1AF30.
+    inline const OutputBuffer::GameEventQueue* OutputBuffer::GetGameEventQueue() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNAIMODULEIO_H_FILE2, 232);
+        return &mGameEventQueue;
+    }
+
+    // X360 0x8276D680 (W, :233) -- write-lock handle at this+0x1AF30.
+    inline OutputBuffer::GameEventQueue* OutputBuffer::GetGameEventQueue()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNAIMODULEIO_H_FILE, 233);
+        return &mGameEventQueue;
+    }
+}}

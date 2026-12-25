@@ -38,27 +38,6 @@ namespace CgsFileSystem
     }
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
     // ARTIST829033C0: native per-instance DVD/HDD devices and their logical remaps.
     void FileSystem::Construct(rw::IResourceAllocator* lpAllocator, rw::IResourceAllocator* lpDebugAllocator, const char* lpcSearchPath, DiskLayout* lpDiskLayout, const char* /*lpcDiskCacheDrive*/)
     {
@@ -83,65 +62,6 @@ namespace CgsFileSystem
         CgsCore::StrCpy(maFilePrefix, sizeof(maFilePrefix), lpcSearchPath);
         mDiskCache.Construct();
     }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
     // File and memory-driver methods are inlined by the original system unity.
@@ -194,63 +114,6 @@ namespace CgsFileSystem
         }
         return true;
     }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
     // Both concrete close operations belong to the original system unity.
@@ -367,71 +230,6 @@ namespace CgsFileSystem
     }
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
     // The original system unity compiles the file reset with its filesystem caller.
     void File::Destruct()
     {
@@ -453,108 +251,6 @@ namespace CgsFileSystem
     {
         for (u32 lu = 0; lu < KU_MAXNOOFFILES; ++lu) maFiles[lu].Destruct();
     }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
     // ARTIST828F0718 selects the first effectively closed file.
@@ -583,20 +279,6 @@ namespace CgsFileSystem
     }
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
     // ARTIST @0x828F07F8. The native bounds assertion is non-terminal; execution then indexes maFiles.
     bool FileSystem::ReadInternal(u32 luFileID, void* lpOutputBuffer, u64 luFilePosition, u64 luSizeToRead)
     {
@@ -605,16 +287,6 @@ namespace CgsFileSystem
         maFiles[luFileID].Read(lpOutputBuffer, luFilePosition, luSizeToRead);
         return true;
     }
-
-
-
-
-
-
-
-
-
-
 
 
     // ARTIST @0x828E8B50. As above, keep the assertion non-terminal and return the native constant 1.
@@ -627,17 +299,6 @@ namespace CgsFileSystem
     }
 
 
-
-
-
-
-
-
-
-
-
-
-
     // ARTIST @0x828F08C8.
     bool FileSystem::CloseInternal(u32 luFileID)
     {
@@ -646,52 +307,6 @@ namespace CgsFileSystem
         maFiles[luFileID].Close();
         return true;
     }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
     // ARTIST @0x82906950. Apply the patch overlay before choosing a stream slot.
@@ -722,28 +337,10 @@ namespace CgsFileSystem
         }
 
 
-
-
-
-
-
-
-
-
-
         CGS_ASSERT_STREAM_AT(lNewStream.IsValid(), "Failed to set device on stream\n",
             CGS_FILE_SYSTEM_ARTIST_SOURCE, 608);
         return lNewStream;
     }
-
-
-
-
-
-
-
-
-
 
 
     // ARTIST @0x82903EC8. Only a handle into the owned eight-stream table is
@@ -761,29 +358,6 @@ namespace CgsFileSystem
     }
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
     // ARTIST @0x828E8C20 (unnamed in the ledger).
     bool FileSystem::RegisterMemFileInternal(const char* lpcFileName, void* lpData, u64 luSize)
     {
@@ -791,16 +365,6 @@ namespace CgsFileSystem
             CGS_FILE_SYSTEM_ARTIST_SOURCE, 663);
         return mpMemFileSystem->RegisterMemFile(lpcFileName, lpData, luSize);
     }
-
-
-
-
-
-
-
-
-
-
 
 
     // ARTIST @0x828E8CE0.
@@ -811,42 +375,6 @@ namespace CgsFileSystem
         return mpMemFileSystem->UnregisterMemFile(lpcFileName);
     }
 
-
-
-
-
-
-
-    FileState FileSystem::GetStatus(u32 luFileId)
-    {
-        CGS_ASSERT_STREAM_AT(luFileId < KU_MAXNOOFFILES, "Invalid file id\n",
-            CGS_FILE_SYSTEM_ARTIST_HEADER, 581);
-        return maFiles[luFileId].GetStatus();
-    }
-
-    s32 FileSystem::GetReadStreamIndex(ReadStream lStream) const
-    {
-        const s32 liIndex = lStream.mpStreamDevice - maReadStreams;
-        CGS_ASSERT_STREAM_AT(liIndex >= 0 && liIndex < static_cast<s32>(KU_MAX_READ_STREAMS),
-            "Index " << liIndex << " out of range\n", CGS_FILE_SYSTEM_ARTIST_HEADER, 730);
-        return liIndex;
-    }
-
-    bool FileSystem::IsReadStreamOpen(ReadStream lStream)
-    {
-        StreamDeviceDiskRead* lpDevice = lStream.mpStreamDevice;
-        CGS_ASSERT_STREAM_AT(lpDevice != 0, "No device found\n", CGS_FILE_SYSTEM_ARTIST_HEADER, 653);
-        return lpDevice->GetStatus() == StreamDeviceDiskRead::E_STATUS_OPEN;
-    }
-
-    bool FileSystem::IsReadStreamClosed(s32 liIndex)
-    {
-        CGS_ASSERT_STREAM_AT(liIndex >= 0 && liIndex < static_cast<s32>(KU_MAX_READ_STREAMS),
-            "Index " << liIndex << " out of range\n", CGS_FILE_SYSTEM_ARTIST_HEADER, 710);
-        StreamDeviceDiskRead* lpDevice = &maReadStreams[liIndex];
-        CGS_ASSERT_STREAM_AT(lpDevice != 0, "No device found\n", CGS_FILE_SYSTEM_ARTIST_HEADER, 712);
-        return lpDevice->GetStatus() == StreamDeviceDiskRead::E_STATUS_CLOSED;
-    }
 
     void FileSystem::AssertNativeLayout()
     {

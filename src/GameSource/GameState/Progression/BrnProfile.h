@@ -1,6 +1,7 @@
 #ifndef BRN_PROFILE_H
 #define BRN_PROFILE_H
 
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include <cstddef>  // offsetof (Profile::_AssertLayout)
 #include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include "types.hpp"
@@ -1505,6 +1506,178 @@ inline s32 Profile::GetNumDriveThrusDiscovered(BrnTrigger::GenericRegion::Type l
     }
 
     return 0;   // X360 `result = 0` on the assert arm
+}
+}
+
+namespace BrnProgression {
+inline TrophyUnlockData::UnlockType Profile::AddDriveThru(CgsID lId, BrnTrigger::GenericRegion::Type leType)
+{
+    switch (leType)
+    {
+    case BrnTrigger::GenericRegion::E_TYPE_JUNK_YARD:
+        mJunkYardsDriveThruSet.Insert(lId);
+        if (mJunkYardsDriveThruSet.GetLength() == 5)
+            return TrophyUnlockData::E_UNLOCKTYPE_FIND_ALL_JUNKYARDS;
+        break;
+
+    case BrnTrigger::GenericRegion::E_TYPE_BODY_SHOP:
+        mBodyShopsDriveThruSet.Insert(lId);
+        if (mBodyShopsDriveThruSet.GetLength() == 11)
+            return TrophyUnlockData::E_UNLOCKTYPE_FIND_ALL_BODYSHOPS;
+        break;
+
+    case BrnTrigger::GenericRegion::E_TYPE_PAINT_SHOP:
+        mPaintShopsDriveThruSet.Insert(lId);
+        if (mPaintShopsDriveThruSet.GetLength() == 5)
+            return TrophyUnlockData::E_UNLOCKTYPE_FIND_ALL_PAINTSHOPS;
+        break;
+
+    case BrnTrigger::GenericRegion::E_TYPE_GAS_STATION:
+        mGasStationsDriveThruSet.Insert(lId);
+        if (mGasStationsDriveThruSet.GetLength() == 14)
+            return TrophyUnlockData::E_UNLOCKTYPE_FIND_ALL_GASSTATIONS;
+        break;
+
+    case BrnTrigger::GenericRegion::E_TYPE_CAR_PARK:
+        mCarParksDriveThruSet.Insert(lId);
+        return TrophyUnlockData::E_UNLOCKTYPE_NONE;
+
+    default:
+        CGS_FAIL_STREAM_AT("We must know what type of drive through this is! Right now we don't\n",
+                             CGS_ARTIST_FILE_BRNPROFILE, 2436);
+        break;
+    }
+
+    return TrophyUnlockData::E_UNLOCKTYPE_NONE;
+}
+
+inline bool Profile::IsDriveThruDiscoverd(CgsID lId, BrnTrigger::GenericRegion::Type leType) const
+{
+    switch (leType)
+    {
+    case BrnTrigger::GenericRegion::E_TYPE_JUNK_YARD:
+        return mJunkYardsDriveThruSet.Contains(lId);
+
+    case BrnTrigger::GenericRegion::E_TYPE_BODY_SHOP:
+        return mBodyShopsDriveThruSet.Contains(lId);
+
+    case BrnTrigger::GenericRegion::E_TYPE_PAINT_SHOP:
+        return mPaintShopsDriveThruSet.Contains(lId);
+
+    case BrnTrigger::GenericRegion::E_TYPE_GAS_STATION:
+        return mGasStationsDriveThruSet.Contains(lId);
+
+    case BrnTrigger::GenericRegion::E_TYPE_CAR_PARK:
+        return mCarParksDriveThruSet.Contains(lId);
+
+    default:
+        CGS_FAIL_STREAM_AT("We must know what type of drive through this is! Right now we don't\n",
+                             CGS_ARTIST_FILE_BRNPROFILE, 2587);
+        break;
+    }
+
+    return false;   // X360 `result = 0` on the assert arm
+}
+
+inline void Profile::AddTakedown(BrnGameState::ETakedownType leTakedownType)
+{
+    CGS_ASSERT_AT(leTakedownType > BrnGameState::E_TAKEDOWN_NONE,
+        "leTakedownType > BrnGameState::E_TAKEDOWN_NONE",
+            CGS_ARTIST_FILE_BRNPROFILE, 2285 /* ARTIST 0x82354C2C */);
+
+
+    ++miTotalTakedownCount;
+    ++maiTakedownTypeCounts[leTakedownType];
+}
+
+inline void Profile::AddStuntElement(BrnGameState::StuntElementType leStuntElementType, CgsID lId,
+                              BrnWorld::ECounty leCounty)
+{
+    CGS_ASSERT_AT(leStuntElementType < BrnGameState::E_STUNT_ELEMENT_TYPE_COUNT,
+               "leStuntElementType < BrnGameState::E_STUNT_ELEMENT_TYPE_COUNT", CGS_ARTIST_FILE_BRNPROFILE, 2328);
+
+    // ARTIST 0x8236AB4C copies the key for Find, while Insert uses the argument slot.
+    const CgsID lStuntID = lId;
+    if (maStuntElements[leStuntElementType].Find(lStuntID) == CgsContainers::Set<CgsID, 512u>::KU_INVALID &&
+        leCounty < BrnWorld::E_COUNTY_VALID_COUNT)
+    {
+        ++maaiStuntCountsByCounty[leStuntElementType][leCounty];
+    }
+
+    maStuntElements[leStuntElementType].Insert(lId);
+}
+
+inline s32 Profile::GetStuntElementCountByCounty(BrnGameState::StuntElementType leStuntElementType,
+                                          BrnWorld::ECounty leCounty) const
+{
+    CGS_ASSERT_AT(leStuntElementType < BrnGameState::E_STUNT_ELEMENT_TYPE_COUNT,
+        "leStuntElementType < BrnGameState::E_STUNT_ELEMENT_TYPE_COUNT",
+            CGS_ARTIST_FILE_BRNPROFILE, 2487 /* ARTIST 0x82354D40 */);
+
+    CGS_ASSERT_AT(leCounty < BrnWorld::E_COUNTY_VALID_COUNT,
+        "leCounty < BrnWorld::E_COUNTY_VALID_COUNT",
+            CGS_ARTIST_FILE_BRNPROFILE, 2488 /* ARTIST 0x82354D64 */);
+
+
+    return maaiStuntCountsByCounty[leStuntElementType][leCounty];
+}
+
+inline void Profile::RepairUnlockedVehicle(CgsID lCarId)
+{
+    CarData* lpCarData = FindCar(lCarId);
+
+    CGS_ASSERT_AT(lpCarData, "lpCarData", CGS_ARTIST_FILE_BRNPROFILE, 3154);  // ARTIST 0x82361F1C..0x82361F28
+    lpCarData->mfUnlockDeformedAmount = 0.0f;
+}
+
+inline void Profile::RecordPropHit(s32 liZoneIndex, s32 liPropIndex)
+{
+    CGS_ASSERT_STREAM_AT(liZoneIndex < 500, "Zone Index: " << liZoneIndex << " Prop index: " << liPropIndex << "\n",
+                         CGS_ARTIST_FILE_BRNPROFILE, 3137);
+    CGS_ASSERT_STREAM_AT(liPropIndex < 600, "Zone Index: " << liZoneIndex << " Prop index: " << liPropIndex << "\n",
+                         CGS_ARTIST_FILE_BRNPROFILE, 3138);
+
+    const u32 luBitIndex = static_cast<u32>(600 * liZoneIndex + liPropIndex);
+    HitPropsBitArray& lrHitProps = mabHitPropBitArray;
+    lrHitProps.SetBit(luBitIndex);
+}
+
+inline bool Profile::GetSeenAllEventTypeWonMessage(RaceEventData::EModeType leModeType) const
+{
+    CGS_ASSERT_AT(leModeType > RaceEventData::E_MODE_INVALID, "leModeType > RaceEventData::E_MODE_INVALID", CGS_ARTIST_FILE_BRNPROFILE, 3320);   // :3320
+    CGS_ASSERT_AT(leModeType < RaceEventData::E_MODE_COUNT, "leModeType < RaceEventData::E_MODE_COUNT", CGS_ARTIST_FILE_BRNPROFILE, 3321);     // :3321
+    const u32 luIndex = static_cast<u32>(leModeType);
+
+    return mSeenCompleteAllEventTypeArray.IsBitSet(luIndex);
+}
+
+inline void Profile::SetSeenAllEventTypeWonMessage(RaceEventData::EModeType leModeType)
+{
+    CGS_ASSERT_AT(leModeType > RaceEventData::E_MODE_INVALID, "leModeType > RaceEventData::E_MODE_INVALID", CGS_ARTIST_FILE_BRNPROFILE, 3336);   // :3336
+    CGS_ASSERT_AT(leModeType < RaceEventData::E_MODE_COUNT, "leModeType < RaceEventData::E_MODE_COUNT", CGS_ARTIST_FILE_BRNPROFILE, 3337);     // :3337
+    CgsContainers::BitArray<6u>& lrFlags = mSeenCompleteAllEventTypeArray;
+    const u32 luIndex = static_cast<u32>(leModeType);
+
+    lrFlags.SetBit(luIndex);
+}
+
+inline bool Profile::GetSeenTrophyUnlockSequence(TrophyUnlockData::UnlockType leUnlockType) const
+{
+    CGS_ASSERT_AT(leUnlockType > TrophyUnlockData::E_UNLOCKTYPE_NONE, "leUnlockType > BrnProgression::TrophyUnlockData::E_UNLOCKTYPE_NONE", CGS_ARTIST_FILE_BRNPROFILE, 3287);  // :3287
+    CGS_ASSERT_AT(leUnlockType < TrophyUnlockData::E_UNLOCKTYPE_COUNT, "leUnlockType < BrnProgression::TrophyUnlockData::E_UNLOCKTYPE_COUNT", CGS_ARTIST_FILE_BRNPROFILE, 3288); // :3288
+    const u32 luIndex = static_cast<u32>(leUnlockType);
+
+    return mSeenTrophyAwardBitArray.IsBitSet(luIndex);
+}
+
+inline void Profile::SetTrainingAlreadySeen(ETrainingType leTrainingType)
+{
+    CGS_ASSERT_AT(leTrainingType >= 0 && leTrainingType < E_TRAINING_TYPE_COUNT,
+               "leTrainingType >= 0 && leTrainingType < E_TRAINING_TYPE_COUNT", CGS_ARTIST_FILE_BRNPROFILE, 2761);  // :2761
+    CgsContainers::BitArray<256u>& lrFlags = maHasPlayerSeenTraining;
+    const u32 luIndex = static_cast<u32>(leTrainingType);
+
+    lrFlags.SetBit(luIndex);
 }
 }
 

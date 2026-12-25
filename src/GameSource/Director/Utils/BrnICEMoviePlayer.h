@@ -418,4 +418,57 @@ namespace CgsContainers
     template <> inline ObjectPool<BrnDirector::ICEMoviePlaylist::DebugMenuRemoveData, 20, s32>::ObjectPool() {}
 }
 
+#ifndef CGS_ARTIST_BRNICEMOVIEPLAYER_H_FILE
+#define CGS_ARTIST_BRNICEMOVIEPLAYER_H_FILE "..\\..\\..\\GameSource\\Director/Utils/BrnICEMoviePlayer.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace BrnDirector {
+inline const ICEMoviePlaylist&
+SharedPlaylists::GetPausePlaylist() const
+{
+    CGS_ASSERT_AT(muCurrentPausePlaylist < KU_NUM_PAUSE_PLAYLISTS,
+        "muCurrentPausePlaylist < KI_NUM_PAUSE_PLAYLISTS",
+            CGS_ARTIST_BRNICEMOVIEPLAYER_H_FILE, 629 /* ARTIST 0x821F5A20 */);
+
+    return maPausePlaylists[muCurrentPausePlaylist];
+}
+
+inline const Camera::Camera& ICEMoviePlayer::GetCamera() const
+{
+    CGS_ASSERT_AT(mbIsPlaying,
+        "mbIsPlaying",
+            CGS_ARTIST_BRNICEMOVIEPLAYER_H_FILE, 434 /* ARTIST 0x821F59C8 */);
+
+    return mCamera;
+}
+
+inline void ICEMoviePlayer::InterpolateFrom(Camera::BehaviourManager& lBehaviourController,
+                                     Camera::BehaviourHelperIndex lFromBehaviourHelperIndex,
+                                     f32 lfDuration,
+                                     const Camera::BehaviourInterpolate::Parameters* lpInterpolateParams,
+                                     bool lbUpdateDuringPause)
+{
+    CGS_ASSERT_AT(!mbIsPlaying, "Asking to interpolate while already playing", CGS_ARTIST_BRNICEMOVIEPLAYER_H_FILE, 448);
+    CGS_ASSERT_AT(!mbInterpolateIn, "Already interpolating in", CGS_ARTIST_BRNICEMOVIEPLAYER_H_FILE, 449);
+
+    mFromBehaviourHelperIndex = lFromBehaviourHelperIndex;
+    mfInterpolateInDuration   = lfDuration;
+    mpInterpolateInParams     = lpInterpolateParams;
+
+    lBehaviourController.NewBehaviourInterpolate(mInInterpolator, 0, 0, 1);
+    lBehaviourController.SetBehaviourUpdatesDuringPause(mInInterpolator, lbUpdateDuringPause);
+
+    mInInterpolator.Get()->SetInterpolationMode(lbUpdateDuringPause ? 2 : 0);
+    mInInterpolator.Get()->SetParameters(mpInterpolateInParams);
+    mInInterpolator.Get()->SetupDuration(mfInterpolateInDuration);
+    // ARTIST 0x82263C8C reads the helper index at +0x678 (mToBehaviourHelperIndex) here, while 0x82263ACC stored
+    // the parameter at +0x674 (mFromBehaviourHelperIndex): the console's own pairing, kept as measured.
+    mInInterpolator.Get()->GetCameraAForSetup().Setup(mToBehaviourHelperIndex, &lBehaviourController);
+    mInInterpolator.Get()->GetCameraBForSetup().Setup(mpICEWrapper);
+    mInInterpolator.Get()->Setup();
+
+    mbInterpolateIn = true;
+}
+}
+
 #endif // GAMESOURCE_DIRECTOR_UTILS_BRN_ICE_MOVIE_PLAYER_H

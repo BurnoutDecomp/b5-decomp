@@ -382,3 +382,68 @@ namespace shadow
         // mpLast* reader now uses the single slot.
     };
 }
+
+
+namespace shadow {
+    // @0x823F3250: open a force-stencil-write window.
+    inline void Device::BeginForceStencilWrite(u32 luStencilValueToWrite)
+    {
+        CGS_ASSERT_AT(!mbForceStencilWrite,
+            "!mbForceStencilWrite", CGS_ARTIST_SHADOWINGDEVICE_FILE, 1246);
+        CGS_ASSERT_AT(luStencilValueToWrite <= 255,
+            "luStencilValueToWrite <= 255", CGS_ARTIST_SHADOWINGDEVICE_FILE, 1247);
+        muForceStencilWriteValue = luStencilValueToWrite;
+        mbForceStencilWrite = true;
+        m_Shadow.m_pDepthStencilState = 0;   // dword_83010A28 = 0 @0x823F32D4
+    }
+
+    // @0x823F32E0: close a force-stencil-write window.
+    inline void Device::EndForceStencilWrite()
+    {
+        CGS_ASSERT_AT(mbForceStencilWrite,
+            "mbForceStencilWrite", CGS_ARTIST_SHADOWINGDEVICE_FILE, 1256);
+        mbForceStencilWrite = false;
+        m_Shadow.m_pDepthStencilState = 0;   // dword_83010A28 = 0
+    }
+
+    // @0x823F3190: lock the rasteriser state.
+    inline void Device::LockRasteriserState()
+    {
+        CGS_ASSERT_AT(false == mbRasteriserStateLocked,
+            "false == mbRasteriserStateLocked", CGS_ARTIST_SHADOWINGDEVICE_FILE, 1215);
+        mbRasteriserStateLocked = true;
+    }
+
+    // @0x823F31F0: unlock the rasteriser state.
+    inline void Device::UnlockRasteriserState()
+    {
+        CGS_ASSERT_AT(true == mbRasteriserStateLocked,
+            "true == mbRasteriserStateLocked", CGS_ARTIST_SHADOWINGDEVICE_FILE, 1220);
+        mbRasteriserStateLocked = false;
+    }
+
+    // The depth/stencil twins of the pair above. INLINED on the X360 -- no standalone symbol --
+    // and recovered from BrnRendererModule::Render @0x8240BFA8's env-map face loop, where the
+    // compiler emitted them with their asserts intact (0x8240CC6C-0x8240CCAC and
+    // 0x8240CCF4-0x8240CD30; the two assert strings are "false == mbDepthStencilStateLocked" at
+    // shadowingdevice.h:1235 and "true == mbDepthStencilStateLocked" at :1240). See the declarations
+    // in the header for the export-set census that establishes the inlining.
+    //
+    // NOTHING ELSE IS DONE, and the omission is the asm's: unlike BeginForceStencilWrite, neither
+    // body nulls m_Shadow.m_pDepthStencilState. Locking is not a state change -- it is a promise that the
+    // state on the device is the one the caller just applied and must not be replaced -- so
+    // invalidating the shadow here would force a redundant rebind on the next unlocked setter.
+    inline void Device::LockDepthStencilState()
+    {
+        CGS_ASSERT_AT(false == mbDepthStencilStateLocked,
+            "false == mbDepthStencilStateLocked", CGS_ARTIST_SHADOWINGDEVICE_FILE, 1235);
+        mbDepthStencilStateLocked = true;
+    }
+
+    inline void Device::UnlockDepthStencilState()
+    {
+        CGS_ASSERT_AT(true == mbDepthStencilStateLocked,
+            "true == mbDepthStencilStateLocked", CGS_ARTIST_SHADOWINGDEVICE_FILE, 1240);
+        mbDepthStencilStateLocked = false;
+    }
+}

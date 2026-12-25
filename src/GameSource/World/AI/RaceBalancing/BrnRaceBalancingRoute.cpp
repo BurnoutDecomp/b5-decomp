@@ -62,30 +62,6 @@ f32 RaceBalancingRoute::ComputeRaceCompletionRatio(f32 lfDistanceToNextCheckpoin
     return 0.0f;
 }
 
-// @0x827658F0
-// Returns the par time for the (graph,index) cell, biased by the racer's
-// take-down count: a take-down adds mfTakenDownTimePenalty seconds to every par
-// time (asm: result = mafTimes[gt][idx] + (f32)miTakenDownCount * (*+0xA10)).
-// The four ordered asserts fire when the table is invalid or the indices are out
-// of range; their messages are taken verbatim from the X360 FireAssert calls.
-f32 RaceBalancingRoute::GetTime(GraphType leGraphType, s32 liTimeIndex) const
-{
-    CGS_ASSERT_AT(mbValid,
-        "mbValid", CGS_ARTIST_FILE_BRNRACEBALANCINGROUTE_H, 203 /* ARTIST 0x82765924 */);
-    CGS_ASSERT_AT(liTimeIndex >= 0,
-        "liTimeIndex >= 0", CGS_ARTIST_FILE_BRNRACEBALANCINGROUTE_H, 204 /* ARTIST 0x82765948 */);
-    CGS_ASSERT_AT(liTimeIndex < miTimeCount,
-        "liTimeIndex < miTimeCount", CGS_ARTIST_FILE_BRNRACEBALANCINGROUTE_H, 205 /* ARTIST 0x82765970 */);
-    CGS_ASSERT_AT(leGraphType >= 0,
-        "leGraphType >= 0", CGS_ARTIST_FILE_BRNRACEBALANCINGROUTE_H, 206 /* ARTIST 0x82765994 */);
-    CGS_ASSERT_AT(leGraphType < E_GRAPH_TYPE_COUNT,
-        "leGraphType < E_GRAPH_TYPE_COUNT", CGS_ARTIST_FILE_BRNRACEBALANCINGROUTE_H, 207 /* ARTIST 0x827659B8 */);
-
-
-    return mafTimes[leGraphType][liTimeIndex]
-           + static_cast<f32>(miTakenDownCount) * mfTakenDownTimePenalty;
-}
-
 // DecFIGS BrnRaceBalancingRoute.h declares OnTakenDown. The body is inlined at
 // ARTIST 0x8278A788..0x8278A790, incrementing the route tally at +0xA04.
 void RaceBalancingRoute::OnTakenDown()

@@ -97,21 +97,6 @@ namespace Deformation
 
     }
 
-    // X360 @ 0x825B32D8 (Hex-Rays emitted the symbol with an empty short-name; identified as
-    // GetGlassPaneSpec from BrnStreamedDeformationSpec.h:230 -- stride 112 == sizeof(GlassPaneSpec),
-    // bound miNumGlassPanes, asserts at source lines 397/398).
-    //   asm: cmpw liIndex, miNumGlassPanes (@+32); blt skip assert "liIndex < miNumGlassPanes" (:18D=397)
-    //        cmpwi liIndex, 0; bge skip assert "liIndex >= 0" (:18E=398)
-    //        result = 112 * liIndex + maGlassPaneData (@+28)
-    const GlassPaneSpec* StreamedDeformationSpec::GetGlassPaneSpec(s32 liIndex) const
-    {
-        CGS_ASSERT_AT(liIndex < miNumGlassPanes, "liIndex < miNumGlassPanes", CGS_ARTIST_FILE_BRNSTREAMEDDEFORMATIONSPEC_H, 397);   // BrnStreamedDeformationSpec.h:397
-        CGS_ASSERT_AT(liIndex >= 0, "liIndex >= 0", CGS_ARTIST_FILE_BRNSTREAMEDDEFORMATIONSPEC_H, 398);                             // BrnStreamedDeformationSpec.h:398
-        return &maGlassPaneData[liIndex];
-    }
-
-
-
 
     // ---- LocatorPointSpecList batch accessors ---------------------------------------------------
 

@@ -9,6 +9,7 @@
 // homed in other TUs are embedded by value using their real committed types where those exist,
 // or as FLAGged opaque stand-ins sized to the X360 spans so the pinned offsets stay exact.
 
+#include <cstring>
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 #include "GameShared/GameClasses/Containers/CgsArray.h"
 #include "GameSource/Resource/SharedIO/BrnGameDataRequestQueue.h"   // RequestInterface<4096>
@@ -1509,3 +1510,247 @@ inline void OutputBuffer_PreScene::AddPotentialScoree(Vector3 lPosition, f32 lfD
 
 } // namespace BrnTrafficIO
 } // namespace BrnTraffic
+
+
+namespace BrnTraffic { namespace BrnTrafficIO {
+    // X360 0x8279FAD8: SetTimerStatusInterface. Write-lock (status bit 3), then copy the source
+    // timer status into mTimerStatusInterface (this+4). The X360 body copies field-for-field in two
+    // 6-field blocks (word@0, float@4, float@8, byte@0xC, word@0x10, float@0x14 -- at base and
+    // base+0x18): that is CgsSystem::TimerStatusInterface::operator= (two CgsSystem::TimerStatus,
+    // 24B each, 48B total), NOT a raw 48-byte memcpy (which would drag the bool's trailing pad).
+    // DWARF :151 (param const CgsSystem::TimerStatusInterface*).
+    inline void InputBuffer_PreScene::SetTimerStatusInterface(
+        const CgsSystem::TimerStatusInterface* lpTimerStatusInterface)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNTRAFFICENTITYMODULEIO_H_REL, 155);
+        mTimerStatusInterface = *lpTimerStatusInterface;
+    }
+
+    // X360 0x8279FBE8: SetActiveRaceCarOutputInterface. Write-lock (status bit 3), then
+    // XMemCpy the 10480-byte race-car output payload into mActiveRaceCarOutputInterface (this+0x40).
+    // The X360 XMemCpy(this+0x40, src, 0x28F0) is the flat member copy == the committed
+    // RCEntityActiveRaceCarOutputInterface::operator= (mirrors UpdateOutputBuffer::
+    // SetActiveRaceCarOutputInterface). DWARF :154; element type RCEntityActiveRaceCarOutputInterface.
+    inline void InputBuffer_PreScene::SetActiveRaceCarOutputInterface(
+        const ActiveRaceCarOutputInterface* lpInterface)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNTRAFFICENTITYMODULEIO_H_REL, 158);
+        mActiveRaceCarOutputInterface = *lpInterface;
+    }
+
+    // X360 0x8279FCA0: SetGlobalRaceCarOutputInterface. Write-lock (status bit 3), then
+    // XMemCpy the 2416-byte global race-car output payload into mGlobalRaceCarOutputInterface
+    // (this+0x2930). XMemCpy(this+0x2930, src, 0x970) == the flat member copy modelled as the
+    // committed RCEntityGlobalRaceCarOutputInterface::operator=. DWARF :157.
+    inline void InputBuffer_PreScene::SetGlobalRaceCarOutputInterface(
+        const GlobalRaceCarOutputInterface* lpInterface)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNTRAFFICENTITYMODULEIO_H_REL, 161);
+        mGlobalRaceCarOutputInterface = *lpInterface;
+    }
+
+    // X360 0x827ACD28: SetTrafficNetworkInputInterface. Write-lock (status bit 3). r31 = this+0x32A0
+    // (&mTrafficNetworkInputInterface, whose mActivateHullQueue is at offset 0). `stw 0,8(r31)`
+    // zeroes the queue's miLength (BaseEventQueue::miLength @+8) == Clear(); then Append merges the
+    // source queue; then `lbz/stb 0x6C` copies mbDiverged (@ +0x6C, right after the 108-byte
+    // EventQueue<ActivateHullEvent,8>). DWARF :160.
+    inline void InputBuffer_PreScene::SetTrafficNetworkInputInterface(
+        const TrafficNetworkInputInterface* lpTrafficNetworkInputInterface)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNTRAFFICENTITYMODULEIO_H_REL, 164);
+        // The interface's implicit copy assignment (DWARF BrnWorldBridgesUnity lists its
+        // operator= inlined): EventQueue::operator= (Clear + Append), then mbDiverged.
+        mTrafficNetworkInputInterface = *lpTrafficNetworkInputInterface;
+    }
+
+    // BrnTraffic::BrnTrafficIO::InputBuffer_PostScene::SetActiveRaceCarOutputInterface @ 0x8279FEA8.
+    // Write-lock (status bit 3), then block-copies the source active-race-car output interface into
+    // the embedded member (X360 XMemCpy(this+0x670, src, 0x28F0) == a 10480-byte copy into
+    // &mActiveRaceCarOutputInterface). Producer: WorldModule::BridgeRaceCarModuleToTrafficModule_PreScene.
+    inline void InputBuffer_PostScene::SetActiveRaceCarOutputInterface(
+            const InputBuffer_PostScene::ActiveRaceCarOutputInterface* lpInterface)
+    {
+        // The 1648 offset is load-bearing (the X360 memcpy dest is this+0x670); pinned so offsetof
+        // can see the private member. sizeof(RCEntityActiveRaceCarOutputInterface) == 0x28F0 == 10480.
+        CGS_STATIC_ASSERT((offsetof(InputBuffer_PostScene, mActiveRaceCarOutputInterface) == 1648),
+                      "mActiveRaceCarOutputInterface @1648");
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNTRAFFICENTITYMODULEIO_H_REL, 236);
+        mActiveRaceCarOutputInterface = *lpInterface;   // header-inline operator=: XMemCpy (0x8279FF50)
+    }
+
+    // BrnTraffic::BrnTrafficIO::InputBuffer_PostScene::SetCrashTrafficOutputInterface @ 0x827ACDE8.
+    // Write-lock (status bit 3), then refreshes the embedded crash-traffic output interface from the
+    // source: for EACH of its two event queues the X360 zeroes miLength (@+8, i.e. Clear()) then
+    // Appends the source queue's live events. queue1 = mCleanupTrafficEventQueue (this+8), queue2 =
+    // mStartCrashingNetworkTrafficQueue (this+0x518). Producer: WorldModule::BridgeCrashModuleToTrafficModule_PostScene.
+    inline void InputBuffer_PostScene::SetCrashTrafficOutputInterface(
+            const InputBuffer_PostScene::CrashTrafficOutputInterface* lpInterface)
+    {
+        // mCrashTrafficOutputInterface is the first buffer member (X360 places it at this+8, right
+        // after the 1-byte IOBuffer status). Pinned so the +8 base of both queues is exact.
+        CGS_STATIC_ASSERT((offsetof(InputBuffer_PostScene, mCrashTrafficOutputInterface) == 8),
+                      "mCrashTrafficOutputInterface @8");
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNTRAFFICENTITYMODULEIO_H_REL, 233);
+
+        // The implicit TrafficOutputInterface::operator= (the DWARF type declares none): each queue's
+        // EventQueue::operator= (length store + BaseEventQueue::Append, CgsEventQueue.h:194) on the queue's
+        // own this (ARTIST 0x827ACE84 `addi r31, r26, 8`, 0x827ACE98 `addi r3, r31, 0x510` before each store).
+        mCrashTrafficOutputInterface = *lpInterface;
+    }
+
+    inline void InputBuffer_PrePhysics::SetPotentialContactQueue(const PotentialContactQueue* lpPotentialContactQueue)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNTRAFFICENTITYMODULEIO_H_REL, 282);
+        mPotentialContactQueue = *lpPotentialContactQueue;   // EventQueue::operator= (DWARF CgsEventQueue.h:194): Clear + Append
+    }
+
+    // X360 0x827A9E98: write-lock; reset the queue then merge the source overlap-pair queue
+    // onto it. The X360 stores 0 to miLength (&mOverlapPairsQueue+8) then forwards to
+    // BaseEventQueue<OutOverlapPair>::Append (committed instantiation @0x827A6FE8, 24B stride).
+    inline void InputBuffer_PrePhysics::SetOverlapPairsQueue(const OverlapPairsQueue* lpOverlapPairsQueue)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNTRAFFICENTITYMODULEIO_H_REL, 285);
+        mOverlapPairsQueue = *lpOverlapPairsQueue;   // EventQueue::operator= (DWARF CgsEventQueue.h:194): Clear + Append
+    }
+
+    // X360 0x827A0158: write-lock; copy the 32-byte race-car player-reset interface into the
+    // buffer (the X360 does 4 QWORD load/store pairs -> a whole-struct assignment; the struct is
+    // 32B: alignas(16) Vector3 mRestPos + bool, padded up).
+    inline void InputBuffer_PrePhysics::SetPlayerResetInterface(const RCEntityPlayerResetInterface* lpPlayerResetInterface)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNTRAFFICENTITYMODULEIO_H_REL, 288);
+        mPlayerResetInterface = *lpPlayerResetInterface;
+    }
+
+    // X360 0x827A00B0 (asserts BrnTrafficEntityModuleIO.h:262, DWARF :258): read-lock tripwire
+    // then `addis r3,this,1 ; addi r3,r3,-0x840` == this + 63424 == &mTrafficToRaceCarInterface_
+    // PostScene (the member after the 47,008-byte mTrafficAIInterface at +16416). The tripwire is
+    // the standard non-gating one: the console falls through and returns the member either way.
+    //
+    // Its ONE xref in the image is WorldModule::BridgeTrafficToRaceCar_PrePhysics @0x827A51F0
+    // (`bl BrnTraffic__BrnTrafficIO__O` at 0x827A5258, whose r3 goes straight into
+    // RaceCarEntityModuleIO::InputBuffer_PrePhysics::SetTrafficToRaceCarInterface_PostScene) --
+    // i.e. this getter WAS the last unresolved external keeping that bridge's home TU,
+    // World/Bridges/WorldBridgeEntityModulesToEntityModules.cpp, off the build list.
+    inline const OutputBuffer_PostScene::TrafficToRaceCarInterface_PostScene*
+    OutputBuffer_PostScene::GetTrafficToRaceCarInterface_PostScene() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(),
+            "Not locked for reading\n",
+            CGS_ARTIST_BRNTRAFFICENTITYMODULEIO_H_REL, 262);
+        return &mTrafficToRaceCarInterface_PostScene;
+    }
+
+    // X360 0x827A0420 (:313): read-lock; return &mVehicleEffectsInterface (this + 142192).
+    inline const OutputBuffer_PrePhysics::VehicleEffectsInputInterface* OutputBuffer_PrePhysics::GetVehicleEffectsInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNTRAFFICENTITYMODULEIO_H_REL, 317);
+        return &mVehicleEffectsInterface;
+    }
+}}
+
+
+namespace BrnTraffic { namespace BrnTrafficIO {
+    // ARTIST 827BB138: write-lock assertion followed by the named queue address.
+    inline InputBuffer_Dispatch::SceneResultQueue* InputBuffer_Dispatch::GetSceneResultQueue()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNTRAFFICENTITYMODULEIO_H_REL, 486);
+        return &mSceneResultQueue;
+    }
+
+    // X360 0x827A0EC0 (asm-line :483) -- write-lock; set the dispatch frame (console word @this+0x8014).
+    inline void InputBuffer_Dispatch::SetDispatchFrame(CgsGraphics::DispatchFrame* lpDispatchFrame)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNTRAFFICENTITYMODULEIO_H_REL, 483);
+        mpDispatchFrame = lpDispatchFrame;
+    }
+
+    // X360 0x827A0F70 (asm-line :489) -- write-lock; set the blobby-shadow buffer (console word @this+0x8018).
+    inline void InputBuffer_Dispatch::SetBlobbyShadowBuffer(
+        BrnBlobbyShadowManager::BrnBlobbyShadowBuffer* lpBlobbyShadowBuffer)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNTRAFFICENTITYMODULEIO_H_REL, 489);
+        mpBlobbyShadowBuffer = lpBlobbyShadowBuffer;
+    }
+
+    // X360 0x827A1020 (asm-line :492) -- write-lock; set the corona-submission interface (console word @this+0x801C).
+    inline void InputBuffer_Dispatch::SetCoronaSubmissionInterface(
+        BrnCoronaManager::BrnSubmissionInterface* lpCoronaSubmissionInterface)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNTRAFFICENTITYMODULEIO_H_REL, 492);
+        mpCoronaSubmissionInterface = lpCoronaSubmissionInterface;
+    }
+
+    // X360 0x827A10D0 (asm-line :495) -- write-lock; set the shadow map (console word @this+0x8020).
+    inline void InputBuffer_Dispatch::SetShadowMap(BrnWorld::ShadowMap* lpShadowMap)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNTRAFFICENTITYMODULEIO_H_REL, 495);
+        mpShadowMap = lpShadowMap;
+    }
+}}
+
+
+namespace BrnTraffic { namespace BrnTrafficIO {
+    // InputBuffer_PostScene::SetRaceCarToTrafficInterface (:235) -- write-lock tripwire
+    // ("Not locked for writing"), then publish the source interface onto the member seat
+    // (+12128): Clear+Append on each of the two rival queues, then the flag word and the
+    // showtime density scale. Those four stores live in RaceCarToTrafficInterface::operator=,
+    // where the queues are members. Producer:
+    // WorldModule::BridgeRaceCarModuleToTrafficModule_PostScene.
+    inline void InputBuffer_PostScene::SetRaceCarToTrafficInterface(const RaceCarToTrafficInterface* lpRaceCarToTrafficInterface)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNTRAFFICENTITYMODULEIO_H_REL, 239);
+        mRaceCarToTrafficInterface = *lpRaceCarToTrafficInterface;
+    }
+
+    // X360 0x827118F8 (:365, IDA truncates the symbol to `BrnTraffic::BrnTraffi`) -- read-lock
+    // (`lbz r11,0(this); extrwi 1,27`); return &mDeformationOutputInterfaceForEntityModules
+    // (`addi r3, r31, 0x151B0` == 86448). Consumer: TrafficEntityModule::PostPhysicsUpdate
+    // @0x8274E898, whose result goes straight into ProcessDeformationData's r4.
+    inline const InputBuffer_PostPhysics::DeformationOutputInterfaceForEntityModules*
+    InputBuffer_PostPhysics::GetDeformationOutputInterfaceForEntityModules() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNTRAFFICENTITYMODULEIO_H_ABS, 365);
+        return &mDeformationOutputInterfaceForEntityModules;
+    }
+}}
+
+
+namespace BrnTraffic { namespace BrnTrafficIO {
+    // X360 0x827A9F50 (:347): write-lock; VehicleOutputInterface::operator= on this+0x10.
+    inline void InputBuffer_PostPhysics::SetVehicleOutputInterface(const VehicleOutputInterface* lpVehicleOutputInterface)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNTRAFFICENTITYMODULEIO_H_REL, 351);
+        mVehicleOutputInterface = *lpVehicleOutputInterface;
+    }
+
+    // X360 0x827AA000 (:353): write-lock; VehicleManagerOutputInterface::operator= on this+0xEC30.
+    inline void InputBuffer_PostPhysics::SetVehicleManagerOutputInterface(const VehicleManagerOutputInterface* lpVehicleManagerOutputInterface)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNTRAFFICENTITYMODULEIO_H_REL, 357);
+        mVehicleManagerOutputInterface = *lpVehicleManagerOutputInterface;
+    }
+
+    // X360 0x827A06C0 (:359): write-lock; XMemCpy(this+0x128C0, src, 0x28F0 == 10480) reversed
+    // into RCEntityActiveRaceCarOutputInterface::operator=.
+    inline void InputBuffer_PostPhysics::SetActiveRaceCarOutputInterface(const ActiveRaceCarOutputInterface* lpActiveRaceCarOutputInterface)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNTRAFFICENTITYMODULEIO_H_REL, 363);
+        mActiveRaceCarOutputInterface = *lpActiveRaceCarOutputInterface;
+    }
+
+    // X360 0x827AA0B8 (:362): write-lock; DeformationOutputInterfaceForEntityModules::operator= on this+0x151B0.
+    inline void InputBuffer_PostPhysics::SetDeformationOutputInterfaceForEntityModules(const DeformationOutputInterfaceForEntityModules* lpDeformationOutputInterface)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNTRAFFICENTITYMODULEIO_H_REL, 366);
+        mDeformationOutputInterfaceForEntityModules = *lpDeformationOutputInterface;
+    }
+
+    // X360 0x827A0778 (:366): write-lock; single-word store of the source into mContactSpyInterface
+    // (this+0x19EF0). ContactSpyInterface is a 4-byte type, so the store is the whole memberwise copy.
+    inline void InputBuffer_PostPhysics::SetContactSpyInterface(const ContactSpyInterface* lpContactSpyInterface)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNTRAFFICENTITYMODULEIO_H_REL, 370);
+        mContactSpyInterface = *lpContactSpyInterface;
+    }
+}}

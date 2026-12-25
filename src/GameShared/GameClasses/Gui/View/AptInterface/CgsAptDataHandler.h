@@ -1,5 +1,6 @@
 #pragma once
 
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include "types.hpp"
 #include "GameShared/GameClasses/Memory/CgsHeapMalloc.h"   // CgsMemory::HeapMalloc (mpAllocator)
 
@@ -84,4 +85,33 @@ namespace CgsGui
         sAptDataHeaderInfo  maAptDataHeaderInfo[KI_MAX_LOADED_APT_HEADERS]; // +0x004 (h:105)
         CgsMemory::HeapMalloc* mpAllocator;                          // +0x404 (h:108, == +1028)
     };
+}
+
+#ifndef CGS_ARTIST_CGSAPTDATAHANDLER_H_FILE
+#define CGS_ARTIST_CGSAPTDATAHANDLER_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Gui/View/AptInterface/CgsAptDataHandler.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace CgsGui {
+    // X360 0x82847250; DWARF CgsAptDataHandler.h:128 lpMemory, :130 / :140 lStrStream.
+    inline void* AptDataHandler::AptAlloc(size_t lnSize)
+    {
+        CGS_ASSERT_STREAM_AT(mpAllocator != 0, "Apts data allocator is invalid in AptDataHandler::AptAlloc",
+                             CGS_ARTIST_CGSAPTDATAHANDLER_H_FILE, 130);
+
+        void* lpMemory = mpAllocator->Malloc(static_cast<s32>(lnSize), CgsMemory::HeapMalloc::KI_DEFAULT_ALIGNMENT);
+        CGS_ASSERT_STREAM_AT(lpMemory != 0, "AptDataHandler::AptAlloc Failed to allocate memory! Allocating "
+                             << static_cast<u32>(lnSize) << " bytes", CGS_ARTIST_CGSAPTDATAHANDLER_H_FILE, 140);
+        return lpMemory;
+    }
+
+    // X360 0x82847390.
+    inline void AptDataHandler::AptFree(void* lpBlock)
+    {
+        CGS_ASSERT_STREAM_AT(mpAllocator != 0, "Apts data allocator is invalid in AptDataHandler::AptFree",
+                             CGS_ARTIST_CGSAPTDATAHANDLER_H_FILE, 156);
+        CGS_ASSERT_STREAM_AT(lpBlock != 0, "AptDataHandler::AptFree passed a null pointer to free",
+                             CGS_ARTIST_CGSAPTDATAHANDLER_H_FILE, 157);
+
+        mpAllocator->Free(lpBlock);
+    }
 }

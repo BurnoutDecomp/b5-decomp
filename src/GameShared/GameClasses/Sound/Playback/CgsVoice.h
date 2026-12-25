@@ -1,6 +1,7 @@
 #ifndef CGS_SOUND_PLAYBACK_CGSVOICE_H
 #define CGS_SOUND_PLAYBACK_CGSVOICE_H
 
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include "types.hpp"
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"
@@ -581,5 +582,125 @@ ISlotImplementation* SlotFactory<T>::DoCreateSlot(Voice& lVoice) const
 
 } // namespace Playback
 } // namespace CgsSound
+
+namespace CgsSound { namespace Playback {
+// @ 0x82693428.
+inline bool Slot::Play(PlayerVoice& arVoice, u32 au32Param)
+{
+    CGS_ASSERT_AT(mpImpl, "mpImpl", CGS_ARTIST_CGSVOICE_H_FILE, 254);
+
+    if (!mu8Playing)
+    {
+        if (mpImpl->DoPlay(*this, arVoice, *mhContent, au32Param))
+            mu8Playing = 1;
+    }
+    return mu8Playing != 0;
+}
+
+// @ 0x826934F8.
+inline bool Slot::Stop(PlayerVoice& arVoice)
+{
+    CGS_ASSERT_AT(mpImpl, "mpImpl", CGS_ARTIST_CGSVOICE_H_FILE, 268);
+
+    if (mu8Playing)
+    {
+        if (mpImpl->DoStop(*this, arVoice, *mhContent))
+            mu8Playing = 0;
+    }
+    return mu8Playing == 0;
+}
+
+// @ 0x826935D0.
+inline void Slot::HandleAttach(Voice& arVoice)
+{
+    CGS_ASSERT_AT(mpImpl, "mpImpl", CGS_ARTIST_CGSVOICE_H_FILE, 282);
+
+    if (mu8Attach != 2)
+    {
+        mpImpl->DoPostAttach(*this, arVoice, *mhContent);
+        mu8Attach = 2;
+    }
+}
+
+// @ 0x82693690.
+inline void Slot::HandleDetach(Voice& arVoice)
+{
+    CGS_ASSERT_AT(mpImpl, "mpImpl", CGS_ARTIST_CGSVOICE_H_FILE, 304);
+
+    if (mu8Attach == 2)
+    {
+        mpImpl->DoPreDetach(*this, arVoice, *mhContent);
+        mu8Attach = 0;
+    }
+}
+
+// @ 0x82693A20. Random-access the output-parameter table (bounds-checked). The table
+// is embedded in the Voice tail allocation at mOffsets.muOutputParameterOffset; element
+// stride is sizeof(OutputParameter)==12 (Name + 2 floats).
+inline OutputParameter& Voice::GetOutputParameter(u32 au32Index) const
+{
+    // ARTIST streams both operands (CgsVoice.h:1539, strings 0x820AE51C / 0x820AE554).
+    CGS_ASSERT_STREAM_AT(au32Index < mu32OutputParameterCount,
+        "lu32Index" << au32Index << " mu32OutputParameterCount" << mu32OutputParameterCount,
+        CGS_ARTIST_CGSVOICE_H_FILE, 1539);
+
+    u8* lpu8Table = const_cast<u8*>(reinterpret_cast<const u8*>(this))
+                    + mOffsets.muOutputParameterOffset;
+    return reinterpret_cast<OutputParameter*>(lpu8Table)[au32Index];
+}
+
+// The three sibling tail-table accessors (bodied 2026-08-25, faithful-audio-
+// engine phase B5): the identical GetOffsetObject pattern over the Offsets
+// words the header pins (muSlotOffset/muSendOffset/muInputParameterOffset --
+// Voice +0x24/+0x26/+0x28), each against its own count word, exactly as
+// GetOutputParameter above.
+inline Slot& Voice::GetSlot(u32 au32Index) const
+{
+    // ARTIST streams both operands (CgsVoice.h:1509, strings 0x820AE51C / 0x820AE50C).
+    CGS_ASSERT_STREAM_AT(au32Index < mu32SlotCount,
+        "lu32Index" << au32Index << " mu32SlotCount" << mu32SlotCount, CGS_ARTIST_CGSVOICE_H_FILE, 1509);
+    u8* lpu8Table = const_cast<u8*>(reinterpret_cast<const u8*>(this))
+                    + mOffsets.muSlotOffset;
+    return reinterpret_cast<Slot*>(lpu8Table)[au32Index];
+}
+
+inline Send& Voice::GetSend(u32 au32Index) const
+{
+    // ARTIST streams both operands (CgsVoice.h:1519, strings 0x820AE51C / 0x820AE528).
+    CGS_ASSERT_STREAM_AT(au32Index < mu32SendCount,
+        "lu32Index" << au32Index << " mu32SendCount" << mu32SendCount, CGS_ARTIST_CGSVOICE_H_FILE, 1519);
+    u8* lpu8Table = const_cast<u8*>(reinterpret_cast<const u8*>(this))
+                    + mOffsets.muSendOffset;
+    return reinterpret_cast<Send*>(lpu8Table)[au32Index];
+}
+
+inline InputParameter& Voice::GetInputParameter(u32 au32Index) const
+{
+    // ARTIST streams both operands (CgsVoice.h:1529, strings 0x820AE51C / 0x820AE538).
+    CGS_ASSERT_STREAM_AT(au32Index < mu32InputParameterCount,
+        "lu32Index" << au32Index << " mu32InputParameterCount" << mu32InputParameterCount,
+        CGS_ARTIST_CGSVOICE_H_FILE, 1529);
+    u8* lpu8Table = const_cast<u8*>(reinterpret_cast<const u8*>(this))
+                    + mOffsets.muInputParameterOffset;
+    return reinterpret_cast<InputParameter*>(lpu8Table)[au32Index];
+}
+
+// @ 0x826ACD38. Set the value of the input parameter at as32Index (the caller passes its
+// name for an integrity assert). Marks the parameter changed iff the value moved.
+inline void Voice::SetParameter(s32 as32Index, f32 af32Value, Name akParamName)
+{
+    InputParameter& lrParam = GetInputParameter(static_cast<u32>(as32Index));
+
+    // *a5 == *result : the caller's name must equal the resolved parameter's name.
+    CGS_ASSERT_AT(lrParam.GetName() == akParamName,
+        "lParam.GetName() == lParamName",
+            CGS_ARTIST_CGSVOICE_H_FILE, 1288 /* ARTIST 0x826ACD78 */);
+
+
+    bool lbChanged = (lrParam.GetValueRaw() != af32Value);   // fcmpu mf32Value(@0xC) vs value
+    lrParam.SetValueRaw(af32Value);                          // stfs @0xC
+    lrParam.SetChanged(lbChanged);                           // stb  @0x10
+}
+}}
 
 #endif // CGS_SOUND_PLAYBACK_CGSVOICE_H

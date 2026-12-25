@@ -36,34 +36,6 @@ namespace CgsMemory
         miNumAddedCommands = 0;
     }
 
-    // X360 0x8280FFF0.
-    // Computes the two backing-buffer sizes a producer needs for the requested
-    // geometry, both rounded up to a 128-byte boundary:
-    //   *lpuOutCommandBufferSize = round128(liMaxCommands * liCommandSize)
-    //   *lpuOutResultBufferSize  = round128(round128(liResultSize) * liMaxResults)
-    // The command size must be a positive multiple of 16; otherwise the assert
-    // tripwire fires ("Invalid command size:" + the offending value).
-    //
-    // Asm: r29=liCommandSize validated as (liCommandSize % 16 == 0 && liCommandSize > 0);
-    // command size = ((liMaxCommands*liCommandSize)+0x7F) & ~0x7F stored to r24;
-    // result size = (((liResultSize+0x7F)&~0x7F)*liMaxResults + 0x7F) & ~0x7F stored to r23.
-    void SimpleDataStreamProducer::GetRequiredBufferSizes(
-            s32 liMaxCommands, s32 liCommandSize,
-            s32 liMaxResults, s32 liResultSize,
-            s32* lpiOutCommandBufferSize, s32* lpiOutResultBufferSize)
-    {
-        CGS_ASSERT_STREAM_AT(liCommandSize % 16 == 0 && liCommandSize > 0,
-                             "Invalid command size: " << liCommandSize << "\n",
-                             CGS_ARTIST_CGSSIMPLEDATASTREAMPRODUCER_FILE, 182);
-
-        const u32 luAlignedResultSize =
-            (static_cast<u32>(liResultSize) + 0x7Fu) & ~0x7Fu;
-
-        *lpiOutCommandBufferSize =
-            (static_cast<u32>(liMaxCommands * liCommandSize) + 0x7Fu) & ~0x7Fu;
-        *lpiOutResultBufferSize =
-            (luAlignedResultSize * static_cast<u32>(liMaxResults) + 0x7Fu) & ~0x7Fu;
-    }
 }
 
 // FOLDED FROM CgsSimpleDataStreamProducer_ResultIterator.cpp
@@ -84,33 +56,6 @@ namespace CgsMemory
 
 namespace CgsMemory
 {
-    // X360 0x825B29A0.
-    // Returns a pointer to the result record the iterator currently points at.
-    // The record address is mpResultBuffer + miAlignedResultSize * miResultIndex
-    // (results are stored at the aligned stride). If the cursor has reached the
-    // end (miResultIndex >= parent->miNumAddedCommands) the cursor is clamped to
-    // the count and a null pointer is returned.
-    //
-    // Asm: a1[1]=mpParent checked non-null ('No parent'); mpParent+0x100=mbIsStreaming
-    // checked false ('Parent is streaming'); then compares miResultIndex (a1[0]) with
-    // mpParent[0x104]=miNumAddedCommands; else-branch computes
-    // miAlignedResultSize(0x30)*miResultIndex + mpResultBuffer(0x34).
-    const void* SimpleDataStreamResultIterator::GetCurrent()
-    {
-        CGS_ASSERT_STREAM_AT(mpParent != 0, "No parent\n", CGS_ARTIST_CGSSIMPLEDATASTREAMPRODUCER_FILE, 287);
-        CGS_ASSERT_STREAM_AT(!mpParent->mbIsStreaming, "Parent is streaming\n",
-                             CGS_ARTIST_CGSSIMPLEDATASTREAMPRODUCER_FILE, 288);
-
-        SimpleDataStreamProducer* const lpParent = mpParent;
-        const s32 liNumAddedCommands = lpParent->miNumAddedCommands;
-
-        if (miResultIndex < liNumAddedCommands)
-            return reinterpret_cast<const char*>(lpParent->mpResultBuffer)
-                 + lpParent->miAlignedResultSize * miResultIndex;
-
-        miResultIndex = liNumAddedCommands;
-        return 0;
-    }
 }
 
 #undef CGS_ARTIST_CGSSIMPLEDATASTREAMPRODUCER_FILE

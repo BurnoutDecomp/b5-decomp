@@ -37,6 +37,7 @@
 // ============================================================================
 #pragma once
 
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include "types.hpp"
 
 #include "GameShared/GameClasses/Module/CgsIOBuffer.h"  // CgsModule::IOBuffer
@@ -74,3 +75,25 @@ namespace Vehicle
     };
 }
 }
+
+#ifndef CGS_ARTIST_BRNVEHICLEMANAGERIO_H_FILE
+#define CGS_ARTIST_BRNVEHICLEMANAGERIO_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\VehicleManager/BrnVehicleManagerIO.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace BrnPhysics { namespace Vehicle {
+    // X360 0x825A0FB0: read-lock; return this + 16.
+    inline const VehicleOutputRequestInterface*
+    VehicleManagerOutputBuffer::GetVehicleOutputRequestInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNVEHICLEMANAGERIO_H_FILE, 60);
+        return &mVehicleOutputRequestInterface;
+    }
+
+    // X360 0x825A1058: write-lock; return this + 16.
+    inline VehicleOutputRequestInterface*
+    VehicleManagerOutputBuffer::GetVehicleOutputRequestInterface()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNVEHICLEMANAGERIO_H_FILE, 61);
+        return &mVehicleOutputRequestInterface;
+    }
+}}

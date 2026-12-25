@@ -22,6 +22,7 @@
 // (`4*(index+160)` == +0x280, `4*(index+200)` == +0x320, `lwz 0x3C0(rN)`).
 // ============================================================================
 
+#include "GameShared/GameClasses/Core/CgsStringUtils.h"
 #include "types.hpp"
 #include "BrnCommonTypes.h"   // committed home of `typedef u64 CgsID`
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT (inline row accessors)
@@ -194,3 +195,79 @@ namespace BrnNetwork
 }
 
 #undef CGS_ARTIST_BRNNETWORKROADRULESDATA_H_FILE
+
+#ifndef CGS_ARTIST_BRNNETWORKROADRULESDATA_H_FILE2
+#define CGS_ARTIST_BRNNETWORKROADRULESDATA_H_FILE2 "..\\..\\..\\GameSource\\Network/Parameters/BrnNetworkRoadRulesData.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace BrnNetwork {
+// X360 0x82541708.
+inline void RoadRulesDownloadData::GetRoadRulesDataForDownloadIndex(s32 liDownloadIndex, char* lpName,
+                                                             s32* lpScoreType, s32* lpQuantisedScore)
+{
+    // Three index preconditions (the X360 fires each independently before any read).
+    CGS_ASSERT_AT(liDownloadIndex >= 0, "liDownloadIndex >= 0", CGS_ARTIST_BRNNETWORKROADRULESDATA_H_FILE2, 400);
+    CGS_ASSERT_AT(liDownloadIndex < KI_MAX_DOWNLOAD_DATA, "liDownloadIndex < KI_MAX_DOWNLOAD_DATA", CGS_ARTIST_BRNNETWORKROADRULESDATA_H_FILE2, 401);
+    CGS_ASSERT_AT(liDownloadIndex < mData.miNumScores, "liDownloadIndex < mData.miNumScores", CGS_ARTIST_BRNNETWORKROADRULESDATA_H_FILE2, 402);
+
+    // Score words first (the X360 stores *a4/*a5 before the name copy):
+    //   *lpScoreType      = maiScoreTypes[index]     (+0x280 array)
+    //   *lpQuantisedScore = maiQuantisedScore[index] (+0x320 array)
+    *lpScoreType      = mData.maiScoreTypes[liDownloadIndex];
+    *lpQuantisedScore = mData.maiQuantisedScore[liDownloadIndex];
+
+    // Name copy: assert the stored name fits the 16-byte slot, then strncpy 16 bytes.
+    char* lpStored = mData.maPlayerNames[liDownloadIndex];
+    CgsCore::StrnCpy(lpName, lpStored, KI_ROAD_RULES_NAME_LENGTH);   // CgsStringUtils.h:55 (ARTIST 0x82541890)
+}
+
+// X360 0x82580810.
+inline void RoadRulesDownloadData::SetDownloadedRoadRulesData(char* lpName, s32 liScoreType, s32 liQuantisedScore)
+{
+    // Room precondition.
+    CGS_ASSERT_AT(mData.miNumScores < KI_MAX_DOWNLOAD_DATA, "mData.miNumScores < KI_MAX_DOWNLOAD_DATA", CGS_ARTIST_BRNNETWORKROADRULESDATA_H_FILE2, 425);
+
+    // The X360 computes the name-slot pointer (16 * miNumScores + base) BEFORE the
+    // strlen/assert; the strncpy of the incoming name happens before the score stores.
+    char* lpSlot = mData.maPlayerNames[mData.miNumScores];
+    CgsCore::StrnCpy(lpSlot, lpName, KI_ROAD_RULES_NAME_LENGTH);   // CgsStringUtils.h:55
+
+    // Score stores into the two parallel arrays at the current count, then bump it.
+    mData.maiScoreTypes[mData.miNumScores]     = liScoreType;
+    mData.maiQuantisedScore[mData.miNumScores] = liQuantisedScore;
+    ++mData.miNumScores;
+}
+
+// X360 0x825418B0.
+inline void RoadRulesLocalPlayerDownloadedScores::GetRoadRulesDataForDownloadIndex(s32 liDownloadIndex,
+                                                                            s32* lpScoreType, s32* lpScore)
+{
+    CGS_ASSERT_AT(liDownloadIndex >= 0,
+        "liDownloadIndex >= 0", CGS_ARTIST_BRNNETWORKROADRULESDATA_H_FILE2, 481 /* ARTIST 0x825418E4 */);
+    CGS_ASSERT_AT(liDownloadIndex < KI_MAX_DOWNLOAD_DATA,
+        "liDownloadIndex < KI_MAX_DOWNLOAD_DATA", CGS_ARTIST_BRNNETWORKROADRULESDATA_H_FILE2, 482 /* ARTIST 0x82541908 */);
+
+    CGS_ASSERT_AT(liDownloadIndex < miNumScores,
+        "liDownloadIndex < miNumScores", CGS_ARTIST_BRNNETWORKROADRULESDATA_H_FILE2, 483 /* ARTIST 0x82541930 */);
+
+
+    // *lpScoreType = maiScoreTypes[index] (the +0xA0 array == v5[index+40]);
+    // *lpScore     = maiScores[index]     (the +0x00 array == v5[index]).
+    *lpScoreType = maiScoreTypes[liDownloadIndex];
+    *lpScore     = maiScores[liDownloadIndex];
+}
+
+// X360 0x82580978.
+inline void RoadRulesLocalPlayerDownloadedScores::SetDownloadedRoadRulesData(s32 liScoreType, s32 liScore)
+{
+    CGS_ASSERT_AT(miNumScores < KI_MAX_DOWNLOAD_DATA,
+        "miNumScores < KI_MAX_DOWNLOAD_DATA", CGS_ARTIST_BRNNETWORKROADRULESDATA_H_FILE2, 503 /* ARTIST 0x825809A4 */);
+
+
+    // v3[v3[82]+40] = a2 -> maiScoreTypes[miNumScores] = liScoreType;
+    // v3[v3[82]++]  = a3 -> maiScores[miNumScores]     = liScore; then bump the count.
+    maiScoreTypes[miNumScores] = liScoreType;
+    maiScores[miNumScores]     = liScore;
+    ++miNumScores;
+}
+}

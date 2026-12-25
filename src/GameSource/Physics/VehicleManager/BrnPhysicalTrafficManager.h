@@ -178,6 +178,7 @@
 //     definition, and cannot decay into an empty body later.
 // ============================================================================================
 
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include "types.hpp"
 #include "BrnCommonTypes.h"                                            // EntityId, Vector3, CgsID, ResourceHandle
 #include "GameShared/GameClasses/Containers/CgsBitArray.h"             // CgsContainers::BitArray<N>
@@ -1297,3 +1298,133 @@ inline TrafficPhysics* PhysicalTrafficManager::GetFullTrafficPhysics(s32 liIndex
 
 }   // namespace Vehicle
 }   // namespace BrnPhysics
+
+#ifndef CGS_ARTIST_BRNPHYSICALTRAFFICVEHICLE_H_FILE
+#define CGS_ARTIST_BRNPHYSICALTRAFFICVEHICLE_H_FILE "..\\..\\..\\GameSource\\Physics/VehicleManager/BrnPhysicalTrafficVehicle.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace BrnPhysics { namespace Vehicle {
+inline CgsSceneManager::EntityId PhysicalTrafficManager::GetGlobalTrafficEntityId(u16 lu16TrafficCarIndex) const
+{
+    // CgsBitArray.h:203 bounds assert ("invalid index : <i> < 20"), built by the inlined
+    // StrStream in the X360; the house CGS_ASSERT carries the stringized condition.
+
+    // Header-inline in the original: ARTIST asserts on BrnPhysicalTrafficManager.h:796 (0x825C2D48).
+    CGS_ASSERT_AT(mUsedTrafficVehicles.IsBitSet(lu16TrafficCarIndex),
+                  "mUsedTrafficVehicles.IsBitSet( lu16TrafficCarIndex )", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 796);
+
+    return maTrafficEntityIDs[lu16TrafficCarIndex];
+}
+
+inline void PhysicalTrafficManager::AllocateInternalBuffers(CgsModule::IOBufferStack* lpInputBufferStack,
+                                                      CgsModule::IOBufferStack* lpOutputBufferStack)
+{
+    // The original body is a header inline: its asserts name BrnPhysicalTrafficManager.h:849..856.
+    CGS_ASSERT_AT(lpInputBufferStack != 0, "lpInputBufferStack != NULL",
+        CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 849 /* ARTIST 0x82615988 */);
+    CGS_ASSERT_AT(lpOutputBufferStack != 0, "lpOutputBufferStack != NULL",
+        CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 850 /* ARTIST 0x826159AC */);
+    CGS_ASSERT_AT(mpArticulatedJointCreateBuffer == 0, "mpArticulatedJointCreateBuffer == NULL",
+        CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 851 /* ARTIST 0x826159DC */);
+
+    lpInputBufferStack->CreateIOBuffer<ArticulatedJointCreateBuffer>(
+        &mpArticulatedJointCreateBuffer, "ArticulatedJointBuffer");
+
+    CGS_ASSERT_AT(mpArticulatedJointCreateBuffer != 0, "mpArticulatedJointCreateBuffer != NULL",
+        CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 856 /* ARTIST 0x82615A18 */);
+}
+
+inline void PhysicalTrafficManager::BridgeArticulatedJointRequestsToSim(
+        VehicleOutputRequestInterface* lpOutputRequestInterface)
+{
+    CGS_ASSERT_AT(lpOutputRequestInterface != 0,
+        "lpOutputRequestInterface != NULL", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 880 /* ARTIST 0x82615B3C */);
+
+    CGS_ASSERT_AT(mpArticulatedJointCreateBuffer != 0,
+        "mpArticulatedJointCreateBuffer != NULL", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 881 /* ARTIST 0x82615B6C */);
+
+
+    mArticulatedJointPool.SendCreateRemoveJointEvents(lpOutputRequestInterface,
+                                                      mpArticulatedJointCreateBuffer);
+}
+
+// PhysicalTrafficVehicle::HasNonBrokenJoint (const)   @0x825B3418
+//   Range-assert meArticulatedJointState (+0x28); then validate the joint invariants per state:
+//   NONE -> miJointIndex (+0x2C) must be the -1 sentinel; ATTACHED -> miJointIndex >= 0 and the
+//   articulated vehicle type is CAB or TRAILER; any other state fires the "Invalid joint state"
+//   assert. Returns true only for the ATTACHED state. Pure member reads -- no body type needed.
+inline bool PhysicalTrafficVehicle::HasNonBrokenJoint() const
+{
+    // Asserts at BrnPhysicalTrafficVehicle.h lines 515 / 615 / 621 / 622 / 628 (ARTIST li r5 0x203, 0x267,
+    // 0x26D, 0x26E, 0x274): a switch on the state (`cmplwi 1; blt; beq`), the invalid state streamed.
+    CGS_ASSERT_AT(meArticulatedJointState >= E_ARTICULATE_JOINT_NONE
+                      && meArticulatedJointState < E_ARTICULATE_JOINT_COUNT,
+                  "meArticulatedJointState >= E_ARTICULATE_JOINT_NONE && meArticulatedJointState < E_ARTICULATE_JOINT_COUNT",
+                  CGS_ARTIST_BRNPHYSICALTRAFFICVEHICLE_H_FILE, 515);
+
+    switch (meArticulatedJointState)
+    {
+        case E_ARTICULATE_JOINT_NONE:
+            CGS_ASSERT_AT(miJointIndex == -1, "miJointIndex == -1", CGS_ARTIST_BRNPHYSICALTRAFFICVEHICLE_H_FILE, 615);
+            break;
+        case E_ARTICULATE_JOINT_ATTACHED:
+            CGS_ASSERT_AT(miJointIndex >= 0, "miJointIndex >= 0", CGS_ARTIST_BRNPHYSICALTRAFFICVEHICLE_H_FILE, 621);
+            CGS_ASSERT_AT(GetArticulatedVehicleType() == E_ARTICULATE_VEHICLE_CAB
+                              || GetArticulatedVehicleType() == E_ARTICULATE_VEHICLE_TRAILER,
+                          "GetArticulatedVehicleType() == E_ARTICULATE_VEHICLE_CAB || GetArticulatedVehicleType() == E_ARTICULATE_VEHICLE_TRAILER",
+                          CGS_ARTIST_BRNPHYSICALTRAFFICVEHICLE_H_FILE, 622);
+            break;
+        default:
+            CGS_FAIL_STREAM_AT("Invalid joint state: " << meArticulatedJointState, CGS_ARTIST_BRNPHYSICALTRAFFICVEHICLE_H_FILE, 628);
+            break;
+    }
+
+    return meArticulatedJointState == E_ARTICULATE_JOINT_ATTACHED;
+}
+
+// PhysicalTrafficVehicle::SetCheckOwner   @0x825C01B8
+//   Assert the car has not already been checked (miCheckOwner at +0x33 == 0xFF sentinel) ->
+//   '!HasBeenChecked()'; store the owner byte.
+inline void PhysicalTrafficVehicle::SetCheckOwner(EActiveRaceCarIndex leCheckOwner)
+{
+    CGS_ASSERT_AT(!HasBeenChecked(),
+        "!HasBeenChecked()",
+            CGS_ARTIST_BRNPHYSICALTRAFFICVEHICLE_H_FILE, 458 /* ARTIST 0x825C01E8 */);
+
+    miCheckOwner = static_cast<s8>(leCheckOwner);
+}
+
+// PhysicalTrafficVehicle::GetArticulationPointLocalSpace (const)   @0x825C0538
+//   DWARF BrnPhysicalTrafficVehicle.h:208, body on the header's lines 554 / 555 (the asserts name that header).
+//   The CAB / TRAILER test is two GetArticulatedVehicleType() calls: ARTIST inlines the first (with its range assert,
+//   h:506) and calls the out-of-line copy for the second.
+inline Vector3 PhysicalTrafficVehicle::GetArticulationPointLocalSpace() const
+{
+    CGS_ASSERT_AT(GetArticulatedVehicleType() == E_ARTICULATE_VEHICLE_CAB
+                      || GetArticulatedVehicleType() == E_ARTICULATE_VEHICLE_TRAILER,
+                  "GetArticulatedVehicleType() == E_ARTICULATE_VEHICLE_CAB || GetArticulatedVehicleType() == E_ARTICULATE_VEHICLE_TRAILER",
+                  CGS_ARTIST_BRNPHYSICALTRAFFICVEHICLE_H_FILE, 554);
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(mArticulationPointLocal),
+                  "RwMathVPU::IsValid( mArticulationPointLocal )", CGS_ARTIST_BRNPHYSICALTRAFFICVEHICLE_H_FILE, 555);
+    return mArticulationPointLocal;
+}
+
+// PhysicalTrafficVehicle::GetArticulationPointWorldSpace (const)   @0x825C0220
+//   Asserts on the header's lines 543 / 544 / 545 (type, local point, the body transform), then transforms
+//   mArticulationPointLocal by the body's transform (vmaddfp cascade == TransformPoint). GetPhysics() returns
+//   *(this+0x1C)=mpVehicleBody.
+inline Vector3 PhysicalTrafficVehicle::GetArticulationPointWorldSpace() const
+{
+    CGS_ASSERT_AT(GetArticulatedVehicleType() == E_ARTICULATE_VEHICLE_CAB
+                      || GetArticulatedVehicleType() == E_ARTICULATE_VEHICLE_TRAILER,
+                  "GetArticulatedVehicleType() == E_ARTICULATE_VEHICLE_CAB || GetArticulatedVehicleType() == E_ARTICULATE_VEHICLE_TRAILER",
+                  CGS_ARTIST_BRNPHYSICALTRAFFICVEHICLE_H_FILE, 543);
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(mArticulationPointLocal),
+                  "RwMathVPU::IsValid( mArticulationPointLocal )", CGS_ARTIST_BRNPHYSICALTRAFFICVEHICLE_H_FILE, 544);
+
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(GetPhysics()->GetTransform()),
+                  "RwMathVPU::IsValid( GetPhysics()->GetTransform() )", CGS_ARTIST_BRNPHYSICALTRAFFICVEHICLE_H_FILE, 545);
+
+    return rw::math::vpu::TransformPoint(mArticulationPointLocal, GetPhysics()->GetTransform());
+}
+}}

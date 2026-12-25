@@ -34,6 +34,7 @@
 // (CgsSceneManagerIO_SceneQueryInterface.cpp, CgsSceneManagerIO_SceneQueryInterface_LineTestNearest.cpp);
 // HasData lives in CgsSceneManagerModuleIO.cpp. This header only declares the class + pins offsets.
 
+#include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "types.hpp"
 #include "BrnCommonTypes.h"                                                       // Vector3
 #include "GameShared/GameClasses/Module/CgsBaseEventQueue.h"                      // CgsModule::BaseEventQueue<T>
@@ -137,4 +138,41 @@ namespace SceneManagerIO
         void Append(const SceneQueryInterface& lOther);
     };
 }
+}
+
+#ifndef CGS_ARTIST_CGSSCENEMANAGERMODULEIO_H_FILE2
+#define CGS_ARTIST_CGSSCENEMANAGERMODULEIO_H_FILE2 "..\\..\\..\\GameShared\\GameClasses\\SceneManager/CgsSceneManagerModuleIO.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+
+// CgsSceneManager::SceneManagerIO::SceneQueryInterface::VolumeTestDeepest  @ 0x822170B0
+//
+// DecFIGS CgsSceneManagerModuleIO.h:390 and the ARTIST caller at 0x82233128.
+inline void CgsSceneManager::SceneManagerIO::SceneQueryInterface::VolumeTestDeepest(
+    SceneQueryId lQueryId,
+    u32 lx32EntityTypeFlags,
+    u8 lxVolumeTypeFlags,
+    const rw::collision::Volume* lpVolume,
+    const Matrix44Affine& lrTransform,
+    EntityId lExcludeEntityId,
+    EExclusionMode leExclusionMode)
+{
+#define CGS_ARTIST_CGSSCENEMANAGERMODULEIO_H_FILE2 "..\\..\\..\\GameShared\\GameClasses\\SceneManager/CgsSceneManagerModuleIO.h"
+
+    CGS_ASSERT_AT(leExclusionMode == E_EXCLUDE_ALL_CHILD_PARTS || leExclusionMode == E_EXCLUDE_ENTITY_ONLY,
+               "leExclusionMode == E_EXCLUDE_ALL_CHILD_PARTS || leExclusionMode == E_EXCLUDE_ENTITY_ONLY",
+                                     CGS_ARTIST_CGSSCENEMANAGERMODULEIO_H_FILE2, 1094);
+    CGS_ASSERT_AT(mpFineVolumeTestDeepestQueue,
+               "mpFineVolumeTestDeepestQueue", CGS_ARTIST_CGSSCENEMANAGERMODULEIO_H_FILE2, 1095);
+
+    InEventVolumeTestDeepest lEvent;
+    lEvent.mQueryId = lQueryId;
+    lEvent.mx32EntityTypeFlags = lx32EntityTypeFlags;
+    lEvent.mTransform = lrTransform;
+    lEvent.mxVolumeTypeFlags = lxVolumeTypeFlags;
+    lEvent.mExcludeEntityId = lExcludeEntityId;
+    lEvent.meExclusionMode = leExclusionMode;
+    // DecFIGS volume.h:39 aliases the SDK Volume type to rw::collision::Volume.
+    lEvent.mVolumeBuffer.SetVolume(lpVolume);
+    mpFineVolumeTestDeepestQueue->AddEvent(lEvent);
 }

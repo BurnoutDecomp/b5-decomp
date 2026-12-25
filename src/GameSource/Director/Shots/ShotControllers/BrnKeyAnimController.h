@@ -215,4 +215,42 @@ private:
 
 } // namespace BrnDirector
 
+#ifndef CGS_ARTIST_BRNKEYANIMCONTROLLER_H_FILE
+#define CGS_ARTIST_BRNKEYANIMCONTROLLER_H_FILE "..\\..\\..\\GameSource\\Director/Shots/ShotControllers/BrnKeyAnimController.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace BrnDirector {
+inline ICE::eICESpace KeyAnimController::GetEyeSpace() const
+{
+    CGS_ASSERT_AT(mbPrepared,
+        "mbPrepared", CGS_ARTIST_BRNKEYANIMCONTROLLER_H_FILE, 107 /* ARTIST 0x821F4160 */);
+    return mEyeSpace;
+}
+
+inline ICE::eICESpace KeyAnimController::GetLookSpace() const
+{
+    CGS_ASSERT_AT(mbPrepared,
+        "mbPrepared", CGS_ARTIST_BRNKEYANIMCONTROLLER_H_FILE, 110 /* ARTIST 0x821F41B8 */);
+    return mLookSpace;
+}
+
+inline rw::math::vpu::Vector3 KeyAnimController::GetLookPos() const
+{
+    CGS_ASSERT_AT(mbPrepared,
+        "mbPrepared", CGS_ARTIST_BRNKEYANIMCONTROLLER_H_FILE, 113 /* ARTIST 0x821F4218 */);
+    return mLookPos;
+}
+
+inline bool KeyAnimController::HasFinished() const
+{
+    CGS_ASSERT_AT(mbPrepared, "mbPrepared", CGS_ARTIST_BRNKEYANIMCONTROLLER_H_FILE, 157);
+
+    // Forward playback is the fall-through arm (ARTIST 0x821F42A0 `bne` jumps to the reversed test, laid out last).
+    if (!mbReversed)
+        return mfPlaybackTimer >= GetLength();
+
+    return mfPlaybackTimer <= 0.0f;
+}
+}
+
 #endif // GAMESOURCE_DIRECTOR_SHOTS_SHOTCONTROLLERS_BRN_KEY_ANIM_CONTROLLER_H

@@ -1,6 +1,7 @@
 #ifndef GAMESOURCE_DIRECTOR_DIRECTORMODULE_BRN_DIRECTOR_MODULE_IO_SCENEQUERY_H
 #define GAMESOURCE_DIRECTOR_DIRECTORMODULE_BRN_DIRECTOR_MODULE_IO_SCENEQUERY_H
 
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include "types.hpp"
 #include "GameShared/GameClasses/Module/CgsIOBuffer.h"                                     // CgsModule::IOBuffer base
 #include "GameShared/GameClasses/Module/CgsEventQueue.h"                                   // CgsModule::EventQueue<T,N>
@@ -84,5 +85,40 @@ namespace DirectorIO
     };
 }
 }
+
+#ifndef CGS_ARTIST_BRNDIRECTORMODULEIO_H_FILE
+#define CGS_ARTIST_BRNDIRECTORMODULEIO_H_FILE "..\\..\\..\\GameSource\\Director/DirectorModule/BrnDirectorModuleIO.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace BrnDirector { namespace DirectorIO {
+    // X360 0x823B25F0 (BrnDirectorModuleIO.h:510): read-lock; return &mSceneQueryInterface.
+    inline const CgsSceneManager::SceneManagerIO::SceneQueryInterface* SceneQueryOutputBuffer::GetSceneQueryInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNDIRECTORMODULEIO_H_FILE, 510);   // ARTIST 0x823B25F0 li r5,0x1fe
+        return &mSceneQueryInterface;
+    }
+
+    // X360 0x82206B00 (BrnDirectorModuleIO.h:511): write-lock; return &mSceneQueryInterface.
+    inline CgsSceneManager::SceneManagerIO::SceneQueryInterface* SceneQueryOutputBuffer::GetSceneQueryInterface()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNDIRECTORMODULEIO_H_FILE, 511);   // ARTIST 0x82206B00 li r5,0x1ff
+        return &mSceneQueryInterface;
+    }
+
+    // X360 0x823B2698 (BrnDirectorModuleIO.h:558): write-lock; return &mResultsQueue.
+    inline SceneQueryInputBuffer::ResultsQueue* SceneQueryInputBuffer::GetResultsQueue()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNDIRECTORMODULEIO_H_FILE, 558);   // ARTIST 0x823B2698 li r5,0x22e
+        return &mResultsQueue;
+    }
+
+    // X360 0x82206BA8 (BrnDirectorModuleIO.h:557): read-lock; return &mResultsQueue. The rodata
+    // carries the trailing newline (aNotLockedForRe) -- kept verbatim.
+    inline const SceneQueryInputBuffer::ResultsQueue* SceneQueryInputBuffer::GetResultsQueue() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNDIRECTORMODULEIO_H_FILE, 557);   // ARTIST 0x82206BA8 li r5,0x22d
+        return &mResultsQueue;
+    }
+}}
 
 #endif // GAMESOURCE_DIRECTOR_DIRECTORMODULE_BRN_DIRECTOR_MODULE_IO_SCENEQUERY_H

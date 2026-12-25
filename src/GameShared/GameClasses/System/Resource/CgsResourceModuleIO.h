@@ -1,5 +1,6 @@
 #pragma once
 
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include "types.hpp"
 
 #include "GameShared/GameClasses/Module/CgsIOBuffer.h"                       // CgsModule::IOBuffer base (+ protected IsBufferLockedForReading)
@@ -61,3 +62,53 @@ namespace CgsResource
         };
     }
 }
+
+#ifndef CGS_ARTIST_CGSRESOURCEMODULEIO_H_FILE
+#define CGS_ARTIST_CGSRESOURCEMODULEIO_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\resource\\CgsResourceModuleIO.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace CgsResource { namespace ResourceIO {
+        // Read-lock gate, then return the embedded request queue (X360 this+4).
+        inline const ResourceRequestQueue<16384>* InputBuffer::GetResourceQueue() const
+        {
+            CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n",
+                                 "..\\..\\..\\GameShared\\GameClasses\\System/Resource/CgsResourceModuleIO.h", 80);
+            return &mResourceQueue;
+        }
+
+        // ARTIST8266BFD8. DecFIGS h82 declares void; the Append return in r3
+        // is residue, not an additional success contract. Assert, then continue.
+        inline void InputBuffer::AppendResourceQueue(const ResourceRequestQueue<16384>* lpResourceQueue)
+        {
+            if (!IsBufferLockedForWriting())
+            {
+                CgsDev::Assert::BeginAssert();
+                CgsDev::StrStream lStream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
+                lStream << "Not locked for writing\n";
+                CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer,
+                    CGS_ASSERT_LOCATION(CGS_ARTIST_CGSRESOURCEMODULEIO_H_FILE, 82));
+                CgsDev::Assert::EndAssert();
+            }
+            mResourceQueue.Append<16384, 16>(*lpResourceQueue);
+        }
+
+        // Read-lock gate, then return the embedded status interface (X360 this+1).
+        inline const FileSystemStatusInterface* OutputBuffer::GetFileSystemStatusInterface() const
+        {
+            CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(),
+                "Not locked for reading\n",
+                CGS_ARTIST_CGSRESOURCEMODULEIO_H_FILE, 110);
+            return &mFileSystemStatusInterface;
+        }
+
+        // Non-const, WRITE-lock gate (X360 tests status bit 3), then return the embedded status
+        // interface (X360 this+1) so the producing module can fill it. Asserts "Not locked for
+        // writing\n" at CgsResourceModuleIO.h:111 when the buffer is not write-locked.
+        inline FileSystemStatusInterface* OutputBuffer::GetFileSystemStatusInterface()
+        {
+            CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(),
+                "Not locked for writing\n",
+                "..\\..\\..\\GameShared\\GameClasses\\System/Resource/CgsResourceModuleIO.h", 111);
+            return &mFileSystemStatusInterface;
+        }
+}}

@@ -571,50 +571,6 @@ CgsSound::Logic::State* AIVehicleStateManager::GetFreeState( void* lpvObjectPtr 
 // ---------------------------------------------------------------------------
 // GetLoopModelContent @ 0x826987A8 / GetDecelGinsuContent @ 0x82698910 /
 // GetAccelGinsuContent (DWARF h:168, the "12*(i+63)" row of the same pattern).
-// ---------------------------------------------------------------------------
-const CgsSound::Logic::Content* AIVehicleStateManager::GetLoopModelContent( s32 liAIEngineIndex, u32 lLoopIndex )
-{
-    CGS_ASSERT_AT( liAIEngineIndex >= 0 && liAIEngineIndex < KI_NUMBER_OF_AUDIO_AI_ENGINES,
-        "liAIEngineIndex >= 0 && liAIEngineIndex < KI_NUMBER_OF_AUDIO_AI_ENGINES",
-            KAC_ARTIST_ASSERT_FILE, 150 /* ARTIST 0x826987E0 */);
-
-    CGS_ASSERT_AT( lLoopIndex < static_cast<u32>( KI_MAX_LOOPS ),
-        "lLoopIndex < BrnSound::Vehicles::Engines::DualGinsuEffect::KI_MAX_LOOPS",
-            KAC_ARTIST_ASSERT_FILE, 151 /* ARTIST 0x82698804 */);
-
-    const CgsSound::Logic::Content* lpContent = &maLoopContentSpecs[liAIEngineIndex][lLoopIndex];
-    CGS_ASSERT_AT( lpContent->IsLoaded(),
-        "maLoopContentSpecs[liAIEngineIndex][lLoopIndex].IsLoaded()",
-            KAC_ARTIST_ASSERT_FILE, 152 /* ARTIST 0x82698858 */);
-
-    return lpContent;
-}
-
-const CgsSound::Logic::Content* AIVehicleStateManager::GetAccelGinsuContent( s32 liAIEngineIndex )
-{
-    CGS_ASSERT_AT( liAIEngineIndex >= 0 && liAIEngineIndex < KI_NUMBER_OF_AUDIO_AI_ENGINES,
-                   "liAIEngineIndex >= 0 && liAIEngineIndex < KI_NUMBER_OF_AUDIO_AI_ENGINES",
-                   KAC_ARTIST_ASSERT_FILE, 170 );   // ARTIST 0x826988AC
-    const CgsSound::Logic::Content* lpContent = &maGinsuAccelContentSpecs[liAIEngineIndex];
-    CGS_ASSERT_AT( lpContent->IsLoaded(), "maGinsuAccelContentSpecs[liAIEngineIndex].IsLoaded()",
-                   KAC_ARTIST_ASSERT_FILE, 171 );   // ARTIST 0x826988F0
-    return lpContent;
-}
-
-const CgsSound::Logic::Content* AIVehicleStateManager::GetDecelGinsuContent( s32 liAIEngineIndex )
-{
-    CGS_ASSERT_AT( liAIEngineIndex >= 0 && liAIEngineIndex < KI_NUMBER_OF_AUDIO_AI_ENGINES,
-        "liAIEngineIndex >= 0 && liAIEngineIndex < KI_NUMBER_OF_AUDIO_AI_ENGINES",
-            KAC_ARTIST_ASSERT_FILE, 188 /* ARTIST 0x82698944 */);
-
-    const CgsSound::Logic::Content* lpContent = &maGinsuDecelContentSpecs[liAIEngineIndex];
-    CGS_ASSERT_AT( lpContent->IsLoaded(),
-        "maGinsuDecelContentSpecs[liAIEngineIndex].IsLoaded()",
-            KAC_ARTIST_ASSERT_FILE, 189 /* ARTIST 0x82698988 */);
-
-    return lpContent;
-}
-
 } // namespace Vehicles
 } // namespace BrnSound
 

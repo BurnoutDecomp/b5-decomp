@@ -1,5 +1,6 @@
 #pragma once
 
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include "types.hpp"
 
 #include "GameShared/GameClasses/Module/CgsIOBuffer.h"          // CgsModule::IOBuffer base + read/write lock-state queries
@@ -186,3 +187,93 @@ namespace DirectorIO
     };
 }
 }
+
+#ifndef CGS_ARTIST_BRNDIRECTORMODULEIO_H_FILE
+#define CGS_ARTIST_BRNDIRECTORMODULEIO_H_FILE "..\\..\\..\\GameSource\\Director/DirectorModule/BrnDirectorModuleIO.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace BrnDirector { namespace DirectorIO {
+    // X360 0x823B33B0: return &mResourceInterface (this+0x2E0), read-lock asserted.
+    inline const BrnResource::GameDataIO::RequestInterface<512>* OutputBuffer::GetResourceRequestInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNDIRECTORMODULEIO_H_FILE, 978);
+        return &mResourceInterface;
+    }
+
+    // DecFIGS 0x33E0D0 / ARTIST 0x823B3458: typed const read getter; assert the read lock.
+    inline const BrnDirector::DirectorOutputInterface* OutputBuffer::GetDirectorOutputInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNDIRECTORMODULEIO_H_FILE, 987);
+        return &mDirectorOutputInterface;
+    }
+
+    // X360 0x823B3500: return &mTimerRequestInterface (this+0x500), read-lock asserted.
+    inline const CgsSystem::TimerRequestInterface* OutputBuffer::GetTimerRequestInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNDIRECTORMODULEIO_H_FILE, 1005);
+        return &mTimerRequestInterface;
+    }
+
+    // X360 0x822077A0: return &mResourceInterface (this+0x2E0). Tests the WRITE lock (bit 3).
+    inline BrnResource::GameDataIO::RequestInterface<512>* OutputBuffer::GetResourceRequestInterface()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNDIRECTORMODULEIO_H_FILE, 969);
+        return &mResourceInterface;
+    }
+
+    // ARTIST 0x82207848: typed mutable view of mDirectorOutputInterface under the WRITE lock.
+    inline BrnDirector::DirectorOutputInterface* OutputBuffer::GetDirectorOutputInterface()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNDIRECTORMODULEIO_H_FILE, 996);
+        return &mDirectorOutputInterface;
+    }
+
+    // X360 0x822078F0: return &mTimerRequestInterface (this+0x500). Tests the WRITE lock (bit 3).
+    inline CgsSystem::TimerRequestInterface* OutputBuffer::GetTimerRequestInterface()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNDIRECTORMODULEIO_H_FILE, 1014);
+        return &mTimerRequestInterface;
+    }
+
+    // X360 0x823B24A0 (BrnDirectorModuleIO.h:469): read-lock; return this+0x510.
+    inline const CgsAttribSys::AttribSysIO::AttribSysRequestInterface<512>*
+        OutputBuffer::GetVaultRequestInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNDIRECTORMODULEIO_H_FILE, 469);
+        return &mVaultRequestInterface;
+    }
+
+    // X360 0x822069B0 (BrnDirectorModuleIO.h:470): write-lock; return this+0x510.
+    inline CgsAttribSys::AttribSysIO::AttribSysRequestInterface<512>* OutputBuffer::GetVaultRequestInterface()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNDIRECTORMODULEIO_H_FILE, 470);
+        return &mVaultRequestInterface;
+    }
+
+    // X360 0x82233BA0: write-lock copy into the embedded CgsGraphics camera (this+16), forwarding
+    // CgsGraphics::Camera::operator= and returning its result.
+    inline CgsGraphics::Camera& OutputBuffer::SetCgsCamera(const CgsGraphics::Camera& lrCamera)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNDIRECTORMODULEIO_H_FILE, 960);
+        return mCgsCamera = lrCamera;
+    }
+
+    // X360 0x8224EF70: write-lock copy into the embedded director camera (this+384), forwarding
+    // BrnDirector::Camera::Camera::operator= and returning its result.
+    inline BrnDirector::Camera::Camera& OutputBuffer::SetCameraOutput(const BrnDirector::Camera::Camera& lrCamera)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNDIRECTORMODULEIO_H_FILE, 941);
+        return mCameraOutput = lrCamera;
+    }
+
+    // The read-lock twin of SetCameraOutput over the same member. The consumer side is the
+    // renderer/world dispatch bridge (X360 BridgeRendererToWorld @0x823CDD20 reads the director
+    // output's camera under LockForRead and hands it to the world dispatch input), which is the
+    // path that turns a published director camera into the camera the world is drawn from.
+    // Same read-lock assert as every other read-side getter in this TU.
+    inline const BrnDirector::Camera::Camera* OutputBuffer::GetCameraOutput() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNDIRECTORMODULEIO_H_FILE, 931);
+        return &mCameraOutput;
+    }
+}}

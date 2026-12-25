@@ -43,20 +43,6 @@ namespace BrnResource
             mpAudioStreamAllocator = 0;
         }
 
-        __forceinline s32 AllocatorList::GetAllocatorSlot(s32 liBankId,
-            CgsMemory::MemoryMap::EAllocatorType leExpectedType, const char* lpcTypeMessage, int liFirstAssertLine) const
-        {
-            CGS_ASSERT_STREAM_AT(liBankId >= 0 && liBankId < KI_NUM_BANKS, "Bank id is out of range\n",
-                KPC_ALLOCATOR_LIST_ASSERT_FILE, liFirstAssertLine);
-            CGS_ASSERT_STREAM_AT(maiAllocatorMap[liBankId] >= 0,
-                "Bank " << static_cast<u32>(liBankId) << " is not an allocator\n",
-                KPC_ALLOCATOR_LIST_ASSERT_FILE, liFirstAssertLine + 1);
-            CGS_ASSERT_STREAM_AT(maeAllocatorType[liBankId] == leExpectedType,
-                "Bank " << static_cast<u32>(liBankId) << lpcTypeMessage,
-                KPC_ALLOCATOR_LIST_ASSERT_FILE, liFirstAssertLine + 2);
-            return maiAllocatorMap[liBankId];
-        }
-
         rw::Resource* AllocatorList::GetRawResource(s32 liBankId) const
         {
             return mapRawResources[GetAllocatorSlot(liBankId, CgsMemory::MemoryMap::E_ALLOCATORTYPE_RAW,

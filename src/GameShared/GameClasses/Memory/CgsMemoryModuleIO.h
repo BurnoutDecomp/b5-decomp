@@ -1,5 +1,6 @@
 #pragma once
 
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "types.hpp"
 #include <cstring>
@@ -423,3 +424,45 @@ namespace MemoryIO
 }
 
 #undef CGS_ARTIST_MEMORY_MODULE_IO_HEADER
+
+#ifndef CGS_ARTIST_CGSMEMORYMODULEIO_H_FILE
+#define CGS_ARTIST_CGSMEMORYMODULEIO_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\memory\\CgsMemoryModuleIO.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+#ifndef CGS_ARTIST_CGSMEMORYMODULEIO_H_FILE2
+#define CGS_ARTIST_CGSMEMORYMODULEIO_H_FILE2 "..\\..\\..\\GameShared\\GameClasses\\Memory/CgsMemoryModuleIO.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace CgsMemory { namespace MemoryIO {
+    // X360 0x82869248 (const): assert read-locked (status bit 4), then hand back the queue.
+    inline const InputBuffer::MemoryRequestQueue* InputBuffer::GetMemoryRequestQueue() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(),
+            "Not locked for reading\n",
+            CGS_ARTIST_CGSMEMORYMODULEIO_H_FILE, 753);
+        return &mMemoryRequestQueue;
+    }
+
+    // X360 0x828E1040 (non-const): assert write-locked (status bit 3), then hand back the queue.
+    inline InputBuffer::MemoryRequestQueue* InputBuffer::GetMemoryRequestQueue()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_CGSMEMORYMODULEIO_H_FILE2, 754);
+        return &mMemoryRequestQueue;
+    }
+
+    // OutputBuffer accessors -- mirror of InputBuffer (the response queue lives at this+4).
+    inline const OutputBuffer::MemoryResponseQueue* OutputBuffer::GetMemoryResponseQueue() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(),
+            "Not locked for reading\n",
+            CGS_ARTIST_CGSMEMORYMODULEIO_H_FILE2, 785);
+        return &mMemoryResponseQueue;
+    }
+
+    inline OutputBuffer::MemoryResponseQueue* OutputBuffer::GetMemoryResponseQueue()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(),
+            "Not locked for writing\n",
+            CGS_ARTIST_CGSMEMORYMODULEIO_H_FILE, 786);
+        return &mMemoryResponseQueue;
+    }
+}}

@@ -28,6 +28,7 @@
 //   OutputBuffer_PreScene::SetPlayerZoneNumber              (miPlayerZoneNumber :152,
 //     the X360 UpdateStream store @ buffer+821764)
 
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include "types.hpp"
 #include "GameShared/GameClasses/Module/CgsIOBuffer.h"            // CgsModule::IOBuffer
 #include "GameShared/GameClasses/Module/CgsEventQueue.h"          // CgsModule::EventQueue<T,N>
@@ -369,3 +370,337 @@ namespace WorldEntityIO
     };
 }
 }
+
+#ifndef CGS_ARTIST_BRNWORLDENTITYMODULEIO_H_FILE
+#define CGS_ARTIST_BRNWORLDENTITYMODULEIO_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\entitymodules\\worldentitymodule\\BrnWorldEntityModuleIO.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace BrnWorld { namespace WorldEntityIO {
+    // X360 0x822BAA08: read-lock; return muDispatchFrame (this+4).
+    inline CgsGraphics::DispatchFrame* InputBuffer_GenerateDispatchLists::GetDispatchFrame() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNWORLDENTITYMODULEIO_H_FILE, 278);
+        return mpDispatchFrame;
+    }
+
+    // X360 0x827A2FC8: write-lock; set muDispatchFrame (this+4).
+    inline void InputBuffer_GenerateDispatchLists::SetDispatchFrame(CgsGraphics::DispatchFrame* lpDispatchFrame)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNWORLDENTITYMODULEIO_H_FILE, 279);
+        mpDispatchFrame = lpDispatchFrame;
+    }
+
+    // X360 0x822BAAB0: read-lock; return muShadowMap (this+0x8018).
+    inline BrnWorld::ShadowMap* InputBuffer_GenerateDispatchLists::GetShadowMap() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNWORLDENTITYMODULEIO_H_FILE, 281);
+        return mpShadowMap;
+    }
+
+    // X360 0x827A3070: write-lock; set muShadowMap (this+0x8018).
+    inline void InputBuffer_GenerateDispatchLists::SetShadowMap(BrnWorld::ShadowMap* lpShadowMap)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNWORLDENTITYMODULEIO_H_FILE, 282);
+        mpShadowMap = lpShadowMap;
+    }
+
+    // X360 0x827BBCF8: write-lock; return the scene-result queue (this+8). The assert is
+    // `li r5, 0x114` (0x827BBD7C) = line 276 of the header, with the header's own path (0x820194B0).
+    inline InputBuffer_GenerateDispatchLists::SceneResultQueue* InputBuffer_GenerateDispatchLists::GetSceneResultQueue()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNWORLDENTITYMODULEIO_H_FILE, 276);
+        return &mSceneResultQueue;
+    }
+}}
+
+
+namespace BrnWorld { namespace WorldEntityIO {
+    // X360 0x822BA768: read-lock; return this + 4.
+    inline const InputBuffer_PostPhysics::GameActionQueue*
+    InputBuffer_PostPhysics::GetGameActionQueue() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNWORLDENTITYMODULEIO_H_FILE, 223);
+        return &mGameActionQueue;
+    }
+
+    // X360 0x827A2D28: write-lock; return this + 4.
+    inline InputBuffer_PostPhysics::GameActionQueue*
+    InputBuffer_PostPhysics::GetGameActionQueue()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNWORLDENTITYMODULEIO_H_FILE, 224);
+        return &mGameActionQueue;
+    }
+}}
+
+
+namespace BrnWorld { namespace WorldEntityIO {
+    // X360 0x822BA228 (R, :96) -- read-lock; return &mActiveRaceCarInterface (this + 16). DWARF
+    // BrnWorldEntityModuleIO.h:96 (const). Called by BrnWorld::WorldEntityModule::PreSceneUpdate.
+    inline const InputBuffer_PreScene::ActiveRaceCarInterface*
+    InputBuffer_PreScene::GetActiveRaceCarInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNWORLDENTITYMODULEIO_H_FILE, 96);
+        return &mActiveRaceCarInterface;
+    }
+
+    // X360 0x822BA2D0 (R, :100) -- read-lock; return &mRequestInterface (this + 10496).
+    inline const RequestInterface* InputBuffer_PreScene::GetRequestInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNWORLDENTITYMODULEIO_H_FILE, 100);
+        return &mRequestInterface;
+    }
+
+    // X360 0x827A2888 (W, :99) -- write-lock; merge lrOther into mRequestInterface
+    // (RequestInterface::Append OR-merges the two collision-world request flags).
+    inline void InputBuffer_PreScene::AppendRequestInterface(const RequestInterface& lrOther)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNWORLDENTITYMODULEIO_H_FILE, 99);
+        mRequestInterface.Append(lrOther);
+    }
+
+    // X360 0x827A27D0 (W, :97) -- write-lock; block-copy the 10480-byte race-car input payload
+    // into mActiveRaceCarInterface (this + 16). The X360 XMemCpy(this+16, src, 0x28F0) is a plain
+    // 10480-byte block copy.
+    inline void InputBuffer_PreScene::SetActiveRaceCarInterface(const ActiveRaceCarInterface& lrInterface)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNWORLDENTITYMODULEIO_H_FILE, 97);
+        mActiveRaceCarInterface = lrInterface;   // header-inline operator=: XMemCpy (0x827A2878)
+    }
+}}
+
+
+namespace BrnWorld { namespace WorldEntityIO {
+    // X360 0x822BA810: write-lock; return this + 4.
+    inline ResourceRequestInterface*
+    OutputBuffer_PostPhysics::GetResourceRequestInterface()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNWORLDENTITYMODULEIO_H_FILE, 246);
+        return &mResourceRequestInterface;
+    }
+
+    // X360 0x827A2DD0, the read-lock const twin (WorldModule::BridgeEntityModulesToOutput_PostPhysics
+    // @0x827AEEB0 drains the streamer's staged requests through it).
+    inline const ResourceRequestInterface*
+    OutputBuffer_PostPhysics::GetResourceRequestInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNWORLDENTITYMODULEIO_H_FILE, 245);
+        return &mResourceRequestInterface;
+    }
+
+    // X360 0x827A2E78: read-lock; return this + 822896.
+    inline const StatusInterface*
+    OutputBuffer_PostPhysics::GetStatusInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNWORLDENTITYMODULEIO_H_FILE, 248);
+        return &mStatusInterface;
+    }
+
+    // X360 0x822BA8B8: write-lock; return this + 822896.
+    inline StatusInterface*
+    OutputBuffer_PostPhysics::GetStatusInterface()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNWORLDENTITYMODULEIO_H_FILE, 249);
+        return &mStatusInterface;
+    }
+
+    // X360 0x822BA960: write-lock; return &mSceneInputInterface (X360 this + 0x1020 == 4128).
+    // Called by BrnWorld::WorldEntityModule::UpdateCollisionValidation.
+    inline SceneInputInterface*
+    OutputBuffer_PostPhysics::GetSceneInputInterface()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNWORLDENTITYMODULEIO_H_FILE, 252);
+        return &mSceneInputInterface;
+    }
+
+    // ⭐ X360 0x827A2F20: READ-lock; return &mSceneInputInterface (X360 this + 0x1020 == 4128).
+    // BODIED 2026-08-19 (wave Q5 cluster F3) -- this overload had never been modelled, and its
+    // absence is what parked the post-physics world-entity leg of
+    // WorldModule::BridgeEntityModulesToScene_PostPhysics @0x827AB608. That leg's FLAG said the
+    // getter "guards on the WRITE lock while the bridge runs read-locked (the X360 orders its
+    // locks differently across the post-physics spine)". THAT WAS A HYPOTHESIS AND IT IS FALSE:
+    // the console emits BOTH overloads for this member, the bridge calls the read one, and the
+    // lock order is the ordinary LockBuffersForIO(dest-for-write, sources-for-read).
+    // Everything below is off the raw asm (per-address JSON 0x827A2F20, re-dumped this cluster):
+    //   * `lbz r11,0(r28); extrwi r11,r11,1,27` -- bit 4 (eStatusLockedForRead) =>
+    //     IsBufferLockedForReading(), i.e. the CONST overload (its writer twin 0x822BA960
+    //     tests bit 3, `extrwi r11,r11,1,28`);
+    //   * the baked assert cites BrnWorldEntityModuleIO.h line 0xFB == 251, three lines BELOW
+    //     the read GetStatusInterface (0x827A2E78, baked line 0xF8 == 248) on the same ladder,
+    //     which is what the recovered ladder 245 -> +4 / 248 -> +822896 / 251 -> +4128 shows,
+    //     and consistent with the member roll-call :257/:258/:259 below;
+    //   * epilogue `addi r3, r28, 0x1020` == this + 4128 -- the same displacement the writer
+    //     returns and the one the header records for mSceneInputInterface. Returned BY NAME.
+    // Caller: WorldModule::BridgeEntityModulesToScene_PostPhysics (`bl sub_827A2F20` @0x827AB718,
+    // the fourth and last Append leg).
+    inline const SceneInputInterface*
+    OutputBuffer_PostPhysics::GetSceneInputInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNWORLDENTITYMODULEIO_H_FILE, 251);
+        return &mSceneInputInterface;
+    }
+}}
+
+
+namespace BrnWorld { namespace WorldEntityIO {
+    // X360 0x827A2938: read-lock; return this + 208.
+    inline const SceneInputInterface*
+    OutputBuffer_PreScene::GetSceneInputInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNWORLDENTITYMODULEIO_H_FILE, 120);
+        return &mSceneInputInterface;
+    }
+
+    // X360 0x822BA378: write-lock; return this + 208.
+    inline SceneInputInterface*
+    OutputBuffer_PreScene::GetSceneInputInterface()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNWORLDENTITYMODULEIO_H_FILE, 121);
+        return &mSceneInputInterface;
+    }
+
+    // X360 0x822BA420: write-lock; return &mGameEventQueue (this + 818976). Called by
+    // BrnWorld::WorldEntityModule::UpdateStream.
+    inline OutputBuffer_PreScene::GameEventQueue* OutputBuffer_PreScene::GetGameEventQueue()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNWORLDENTITYMODULEIO_H_FILE, 124);
+        return &mGameEventQueue;
+    }
+
+    // X360 0x827A29E0: read-lock const twin (WorldModule::BridgeWorldEntityInfoToOutput
+    // @0x827ADD78 appends the queue into the world update output's game event queue).
+    inline const OutputBuffer_PreScene::GameEventQueue* OutputBuffer_PreScene::GetGameEventQueue() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNWORLDENTITYMODULEIO_H_FILE, 123);
+        return &mGameEventQueue;
+    }
+
+    // X360 0x827A2C80: read-lock const twin (BridgeWorldEntityInfoToOutput @0x827ADD78
+    // forwards the sound world-load events into the world update output).
+    inline const OutputBuffer_PreScene::SoundWorldLoadInterface* OutputBuffer_PreScene::GetSoundWorldLoadInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(),
+            "Not locked for reading\n",
+            CGS_ARTIST_BRNWORLDENTITYMODULEIO_H_FILE, 135);
+        return &mSoundWorldLoadInterface;
+    }
+
+    // X360 0x822BA4C8: write-lock; return &mPropGraphicsLoadedQueue (this + 76). DWARF
+    // BrnWorldEntityModuleIO.h:127 (non-const). Called by
+    // BrnWorld::WorldEntityModule::OnWorldGraphicsLoadComplete.
+    inline OutputBuffer_PreScene::PropGraphicsLoadedQueue*
+    OutputBuffer_PreScene::GetPropGraphicsLoadedQueue()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNWORLDENTITYMODULEIO_H_FILE, 127);
+        return &mPropGraphicsLoadedQueue;
+    }
+
+    // X360 0x822BA618: write-lock; return &mPropGraphicsUnloadedQueue (this + 140). DWARF
+    // BrnWorldEntityModuleIO.h:133 (non-const). Called by
+    // BrnWorld::WorldEntityModule::OnWorldGraphicsUnloadBegin.
+    inline OutputBuffer_PreScene::PropGraphicsUnloadedQueue*
+    OutputBuffer_PreScene::GetPropGraphicsUnloadedQueue()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNWORLDENTITYMODULEIO_H_FILE, 133);
+        return &mPropGraphicsUnloadedQueue;
+    }
+
+    // X360 0x822BA6C0: write-lock; return &mSoundWorldLoadInterface (this + 820528). DWARF
+    // BrnWorldEntityModuleIO.h:136 (non-const). The +820528 (0xC8570) member address is
+    // computed by the asm as `addis r3,this,0xD; addi r3,r3,-0x7AD0`. Called by
+    // BrnWorld::WorldEntityModule::OnWorldGraphicsLoadComplete and OnWorldGraphicsUnloadBegin.
+    inline OutputBuffer_PreScene::SoundWorldLoadInterface*
+    OutputBuffer_PreScene::GetSoundWorldLoadInterface()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNWORLDENTITYMODULEIO_H_FILE, 136);
+        return &mSoundWorldLoadInterface;
+    }
+
+    // X360 0x822BA570: write-lock; returns this + 4. UpdateStream calls it at 0x822F999C.
+    inline OutputBuffer_PreScene::PropInstancesNeededForZoneQueue*
+    OutputBuffer_PreScene::GetPropInstancesNeededForZoneQueue()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNWORLDENTITYMODULEIO_H_FILE, 130);
+        return &mPropInstancesNeededForZoneQueue;
+    }
+
+    // X360 0x827A2B30 (BrnWorldEntityModuleIO.h:129 baked): read-lock; `addi r3, this, 4`.
+    inline const OutputBuffer_PreScene::PropInstancesNeededForZoneQueue*
+    OutputBuffer_PreScene::GetPropInstancesNeededForZoneQueue() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNWORLDENTITYMODULEIO_H_FILE, 129);
+        return &mPropInstancesNeededForZoneQueue;
+    }
+
+    // X360 0x827A2A88 (BrnWorldEntityModuleIO.h:126 baked): read-lock; `addi r3, this, 0x4C`.
+    inline const OutputBuffer_PreScene::PropGraphicsLoadedQueue*
+    OutputBuffer_PreScene::GetPropGraphicsLoadedQueue() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNWORLDENTITYMODULEIO_H_FILE, 126);
+        return &mPropGraphicsLoadedQueue;
+    }
+
+    // X360 0x827A2BD8 (BrnWorldEntityModuleIO.h:132 baked): read-lock; `addi r3, this, 0x8C`.
+    inline const OutputBuffer_PreScene::PropGraphicsUnloadedQueue*
+    OutputBuffer_PreScene::GetPropGraphicsUnloadedQueue() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNWORLDENTITYMODULEIO_H_FILE, 132);
+        return &mPropGraphicsUnloadedQueue;
+    }
+}}
+
+
+namespace BrnWorld { namespace WorldEntityIO {
+    // X360 0x822BA180: write-lock; return this + 4.
+    inline ResourceRequestInterface*
+    OutputBuffer_Prepare::GetResourceRequestInterface()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNWORLDENTITYMODULEIO_H_FILE, 73);
+        return &mResourceRequestInterface;
+    }
+
+    // X360 0x827A2728: read-lock; return this + 4. DWARF BrnWorldEntityModuleIO.h:72 -- the
+    // const overload; the asm tests the read-lock bit (`extrwi r11,r11,1,27` == bit 4 ==
+    // IsBufferLockedForReading()) and fires "Not locked for reading". Called by
+    // WorldModule::BridgeWorldResourceRequestsToOutput_Prepare.
+    inline const ResourceRequestInterface*
+    OutputBuffer_Prepare::GetResourceRequestInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNWORLDENTITYMODULEIO_H_FILE, 72);
+        return &mResourceRequestInterface;
+    }
+
+    // X360 0x827BBC50: write-lock; return this + 0x1020. DWARF BrnWorldEntityModuleIO.h:76.
+    // ⭐ DE-FUDGED 2026-08-10. This accessor used to be a SINGLE overload guarded
+    // `IsBufferLockedForReading() || IsBufferLockedForWriting()`, on the reasoning that the
+    // one attested call site (WorldModule::Prepare's stage-8 fail path) reads under a read
+    // lock. The const twin was inferred to exist and then merged away. It DOES exist, and
+    // 0x827BBC50 is the non-const one: IDA has no export record for it at all (an export
+    // hole -- cf. the standing "missing-from-JSON != nonexistent" rule), so it was lifted
+    // straight out of the image after proving the decoder 41/41 against its exported
+    // neighbour. `rlwinm r11,r11,29,31,31` == bit 3 == IsBufferLockedForWriting(), the
+    // string pointer is exactly 24 bytes below the "reading" one
+    // (len("Not locked for writing\n")+1), and it fires against :76.
+    // This is the THIRD time this const/non-const accessor family has been met here; the
+    // previous wave's 927-assert regression was calling the wrong twin of the scene-manager
+    // pair. Both overloads are now real, with the console's own per-overload tripwire.
+    inline SceneInputInterface*
+    OutputBuffer_Prepare::GetSceneInputInterface()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(),
+            "Not locked for writing\n",
+            CGS_ARTIST_BRNWORLDENTITYMODULEIO_H_FILE, 76);
+        return &mSceneInputInterface;
+    }
+
+    // X360 0x827BBBA8: read-lock; return this + 0x1020. DWARF BrnWorldEntityModuleIO.h:75 --
+    // the const overload (`rlwinm r11,r11,28,31,31` == bit 4 == IsBufferLockedForReading(),
+    // "Not locked for reading"). Called by WorldModule::PrepareWorldCollision @0x827C9478
+    // under the scene-input/world-entity LockBuffersForIO bracket, and by
+    // WorldModule::Prepare's stage-8 fail path.
+    inline const SceneInputInterface*
+    OutputBuffer_Prepare::GetSceneInputInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNWORLDENTITYMODULEIO_H_FILE, 75);
+        return &mSceneInputInterface;
+    }
+}}

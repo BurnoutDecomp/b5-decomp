@@ -1,6 +1,7 @@
 #ifndef BRN_SOUND_LOGIC_WORLD_SOUND_WORLD_SCENE_H
 #define BRN_SOUND_LOGIC_WORLD_SOUND_WORLD_SCENE_H
 
+#include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "types.hpp"
 #include "BrnCommonTypes.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
@@ -119,5 +120,14 @@ inline void SoundWorldScene::ResetLoader()
 } // namespace World
 } // namespace Logic
 } // namespace BrnSound
+
+namespace BrnSound { namespace Logic { namespace World {
+inline void StaticSoundMapZone::SetPackedMinAndMax(const rw::math::fpu::Vector4Template<float>& lrBounds)
+{
+    CGS_ASSERT_AT(!HasPackedMinAndMax(), "!HasPackedMinAndMax()", CGS_ARTIST_FILE_BRNSOUNDWORLDSCENE_H, 410);
+    mPackedMinAndMax = lrBounds;
+    mbPackedMinAndMax = true;
+}
+}}}
 
 #endif

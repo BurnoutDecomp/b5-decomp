@@ -74,59 +74,6 @@ namespace PropEntityIO
         mSceneResultQueue.Clear();
     }
 
-    // X360 0x822B8EA8 (R, :295) -- read-lock; return the dispatch frame (console word @this+4).
-    CgsGraphics::DispatchFrame* InputBuffer_Dispatch::GetDispatchFrame() const
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 295);
-        return mpDispatchFrame;
-    }
-
-    // X360 0x827A1180 (W, :296) -- write-lock; set the dispatch frame (console word @this+4).
-    void InputBuffer_Dispatch::SetDispatchFrame(CgsGraphics::DispatchFrame* lpDispatchFrame)
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 296);
-        mpDispatchFrame = lpDispatchFrame;
-    }
-
-    // X360 0x822B8F50 (R, :301) -- read-lock; return the shadow map (console word @this+8).
-    ShadowMap* InputBuffer_Dispatch::GetShadowMap() const
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 301);
-        return mpShadowMap;
-    }
-
-    // X360 0x827A1228 (W, :302) -- write-lock; set the shadow map (console word @this+8).
-    void InputBuffer_Dispatch::SetShadowMap(ShadowMap* lpShadowMap)
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 302);
-        mpShadowMap = lpShadowMap;
-    }
-
-    // X360 0x827BB1E0 (W, :296) -- write-lock; return the scene-query-results queue (this+0xC).
-    // Called by BrnWorld::PropEntityModule::GenerateDispatchLists /
-    // GenerateShadowMapDispatchLists (WorldModule::GenerateDispatchLists path).
-    InputBuffer_Dispatch::SceneResultQueueStorage* InputBuffer_Dispatch::GetSceneResultQueue()
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 299);
-        return &mSceneResultQueue;
-    }
-
-    // X360 0x822B8FF8 (R, :304) -- read-lock; return the corona-submission interface handle
-    // (this+0x801C).
-    BrnCoronaManager::BrnSubmissionInterface* InputBuffer_Dispatch::GetCoronaSubmissionInterface() const
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 304);
-        return mpCoronaSubmissionInterface;
-    }
-
-    // X360 0x827A12D0 (W, :305) -- write-lock; set the corona-submission interface handle
-    // (this+0x801C).
-    void InputBuffer_Dispatch::SetCoronaSubmissionInterface(
-            BrnCoronaManager::BrnSubmissionInterface* lpCoronaSubmissionInterface)
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 305);
-        mpCoronaSubmissionInterface = lpCoronaSubmissionInterface;
-    }
 }
 }
 

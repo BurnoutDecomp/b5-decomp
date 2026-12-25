@@ -151,8 +151,6 @@ namespace
 // console itself does with stores (mCrashData, mPrevTransforms' three ring-buffer counters)
 // and FLAGGED where they need an absent type (the VolumeInstanceId pair). Nothing is
 // paraphrased.
-// ============================================================================
-
 // ----------------------------------------------------------------------------
 // Construct @ 0x822EA9C0. Every store in the console body, in asm order, by name.
 //
@@ -1878,8 +1876,6 @@ void ActiveRaceCar::RemoveFromCollision( CgsSceneManager::SceneManagerIO::InScen
 // These four are the consumer end of the crash module's RaceCarCrashCompleteEvent: once the crash
 // module says a wreck is finished, RaceCarEntityModule::ProcessRaceCarCrashCompleteEvents lands
 // here (or on RaceCar::RequestResetOnTrack) and the car becomes drivable again.
-// =================================================================================================
-
 // ----------------------------------------------------------------------------
 // SendAddedRemovedNetworkCarForCollisionEvents (35 insns). Only caller: Update.
 //
@@ -2183,8 +2179,6 @@ void ActiveRaceCar::UpdateCarSelectStateOnline( bool lbInCarSelect )
 //
 // AboveGroundTestResult::mCollisionTag is a BrnWorld::CollisionTag: the +0x24 halfword is the GROUP
 // tag (the section index), the +0x26 halfword the MATERIAL tag (the DRIVEABLE flag).
-// =================================================================================================
-
 // ============================================================================
 // RequestPlaceOnTrack @ 0x822BFB58   (drivable wave 2026-08-01)
 //
@@ -2879,19 +2873,6 @@ void ActiveRaceCar::UpdateWheelPhysicsState(const BrnPhysics::Deformation::Wheel
 // over mPhysicsState.mTransform ("Invalid racecar physics transform for racecar <n>: ")
 // plus the final vmaddfp chain, which is the plain affine product of the two matrices
 // with mCentreOfMassTransform on the left.
-// ----------------------------------------------------------------------------
-void ActiveRaceCar::CalcBodyTransform(Matrix44Affine* lpOutTransform) const
-{
-    CGS_ASSERT_AT(IsActive(), "IsActive()", CGS_ARTIST_ABS_BRNACTIVERACECAR_H_FILE, 1585);
-    CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(mPhysicsState.mTransform),
-                         "Invalid racecar physics transform for racecar " << meActiveRaceCarIndex << ": "
-                             << mPhysicsState.mTransform,
-                         CGS_ARTIST_ABS_BRNACTIVERACECAR_H_FILE, 1587);
-
-    Matrix44Affine lBodyTransform = mPhysicsState.mTransform;
-    *lpOutTransform = rw::math::vpu::Mult(mCentreOfMassTransform, lBodyTransform);
-}
-
 }
 
 #undef CGS_ARTIST_FILE

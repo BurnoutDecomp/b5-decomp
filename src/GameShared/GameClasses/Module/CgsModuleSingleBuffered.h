@@ -1,5 +1,6 @@
 #pragma once
 
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include "CgsModule.h"
 #include "CgsDataBuffer.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
@@ -100,3 +101,43 @@ namespace CgsModule
 
 }
 #undef CGS_ARTIST_MODULE_SINGLE_BUFFERED_HEADER
+
+#ifndef CGS_ARTIST_CGSMODULESINGLEBUFFERED_H_FILE
+#define CGS_ARTIST_CGSMODULESINGLEBUFFERED_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Module/CgsModuleSingleBuffered.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+
+inline CgsModule::DataStructure* CgsModule::ModuleSingleBuffered::GetInputStructure() const
+{
+    CGS_ASSERT_STREAM_AT(!mbIsNewModule,
+        "This is an old module type - must use old lock/unlock etc etc\n",
+        CGS_ARTIST_CGSMODULESINGLEBUFFERED_H_FILE, 354);
+    return mpInputStructure;
+}
+
+inline CgsModule::DataStructure* CgsModule::ModuleSingleBuffered::GetOutputStructure() const
+{
+    CGS_ASSERT_STREAM_AT(!mbIsNewModule,
+        "This is an old module type - must use old lock/unlock etc etc\n",
+        CGS_ARTIST_CGSMODULESINGLEBUFFERED_H_FILE, 370);
+    return mpOutputStructure;
+}
+
+inline CgsModule::DataStructure *CgsModule::ModuleSingleBuffered::LockOutputForWrite()
+{
+    CGS_ASSERT_STREAM_AT(!mbIsNewModule,
+        "This is an old module type - must use old lock/unlock etc etc\n",
+        CGS_ARTIST_CGSMODULESINGLEBUFFERED_H_FILE, 284);
+    mOutputBuffer.LockForWrite();
+    mpOutputStructure = mOutputBuffer.GetDataStructure();
+    return mpOutputStructure;
+}
+
+inline void CgsModule::ModuleSingleBuffered::UnlockOutputForWrite()
+{
+    CGS_ASSERT_STREAM_AT(!mbIsNewModule,
+        "This is an old module type - must use old lock/unlock etc etc\n",
+        CGS_ARTIST_CGSMODULESINGLEBUFFERED_H_FILE, 320);
+    mOutputBuffer.UnlockForWrite();
+    mpOutputStructure = 0;
+}

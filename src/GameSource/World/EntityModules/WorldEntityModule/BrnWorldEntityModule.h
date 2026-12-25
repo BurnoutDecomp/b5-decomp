@@ -45,6 +45,7 @@
 //   +0x79E8 muNumZonesLoadedThisFrame   +0x79EC muNumZonesUnloadedThisFrame
 // =============================================================================
 
+#include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "types.hpp"
 #include "BrnCommonTypes.h"                       // Vector3/Matrix44/Matrix44Affine typedefs
 #include "rw/math/vpu/vector3_operation.h"
@@ -492,5 +493,25 @@ WorldEntityModule::GetPlayerZone() const
 }
 
 } // namespace BrnWorld
+
+namespace BrnWorld {
+// ARTIST822BB150; DecFIGS BrnWorldEntityModule.h:632. The Surfaces element
+// is a 24-byte RefSpec; ld8 reads its full collection key, not the low word.
+inline void WorldEntityModule::GetSurface(u8 luSurfaceId, Attrib::Gen::surface* lpOutSurface) const
+{
+    if (lpOutSurface == 0)
+    {
+        CgsDev::Assert::BeginAssert();
+        CgsDev::Assert::FireAssert(
+            "lpOutSurface != NULL",
+            CGS_ASSERT_LOCATION("d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\EntityModules/WorldEntityModule/BrnWorldEntityModule.h",
+            634));
+        CgsDev::Assert::EndAssert();
+    }
+    Attrib::Collection* lpCollection = Attrib::FindCollectionWithDefault(
+        0x68428A3C7836CF50ull, mSurfaceList.Surfaces(luSurfaceId).GetCollectionKey());
+    lpOutSurface->Change(lpCollection);
+}
+}
 
 #endif // BRN_WORLD_WORLD_ENTITY_MODULE_H

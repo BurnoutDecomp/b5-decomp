@@ -16,6 +16,8 @@
 // ============================================================================
 
 // LegacySrc includes CgsSceneManagerTypes.h here. Order from ARTIST: 0x82CD1528..0x82CD1560 in BrnPhysicsUnity2.
+#include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include "GameSource/Physics/VehicleManager/BrnVehicleConstants.h"
 #include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsDefaultValues.h"
 #include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"
@@ -769,3 +771,143 @@ namespace Vehicle
 }
 
 #undef CGS_ARTIST_FILE_BRNVEHICLEOUTPUTINTERFACE_H
+
+#ifndef CGS_ARTIST_BRNVEHICLEOUTPUTINTERFACE_H_FILE
+#define CGS_ARTIST_BRNVEHICLEOUTPUTINTERFACE_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\vehiclemanager\\SharedIO/BrnVehicleOutputInterface.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace BrnPhysics { namespace Vehicle {
+    // @0x825C0658  VehicleManagerOutputInterface::AddCrashedTrafficEvent
+    //   Queue a "physical-traffic vehicle crashed" event and return its slot index. The
+    //   VolumeInstanceId's embedded entity word (high 32 bits) is the crashing vehicle's own entity
+    //   id; lCrasherEntityID is the "other" party. If they are equal the vehicle crashed into
+    //   itself -- a diagnostic-only dev-assert (non-gating: the event is queued either way). The
+    //   event is always appended to the FIRST member, mCrashedTrafficEventQueue (offset 0), and the
+    //   freshly-added slot index (miLength - 1) is returned.
+    //
+    inline s32 VehicleManagerOutputInterface::AddCrashedTrafficEvent(VolumeInstanceId lVolumeInstanceID,
+                                                              CgsSceneManager::EntityId         lCrasherEntityID)
+    {
+        TrafficCrashedEvent lEvent;                                                             // :443
+        CGS_ASSERT_STREAM_AT(static_cast<u32>(lVolumeInstanceID.muId >> 32) != static_cast<u32>(lCrasherEntityID),
+                             "Traffic entity " << CgsDev::E_PRINTMODE_HEX << lVolumeInstanceID.muId
+                                 << " crashed into itself. Other=" << static_cast<u32>(lCrasherEntityID),
+                             CGS_ARTIST_BRNVEHICLEOUTPUTINTERFACE_H_FILE, 445);
+
+        lEvent.mTrafficVolumeInstanceID = lVolumeInstanceID;
+        lEvent.mCrasherEntityID         = lCrasherEntityID;
+        mCrashedTrafficEventQueue.AddEvent(lEvent);
+
+        // return miLength - 1 (index of the just-added event).
+        return mCrashedTrafficEventQueue.GetLength() - 1;
+    }
+
+    // @0x825C0758 (25 insns) VehicleManagerOutputInterface::AddTrafficRemovedEvent
+    // This function was ABSENT from
+    //   .ida-exports/BURNOUT_X360_ARTIST.XEX (no per-function JSON); the body below is a direct
+    //   transcription of a headless-idat dump taken for this wave, not an inference. DWARF
+    //   BrnVehicleOutputInterface.h:217.
+    //
+    //   Three asserts in order, then one append. The queue seat is the console's +0x7A0 == 1952
+    //   (`addi r3, r29, 0x7A0` @0x825C08B4), reached BY NAME here; the length/max reads at +0x7A8
+    //   and +0x7A4 are the same member's miLength/miMaxLength.
+    // The FIRST assert is the console's own capacity tripwire and it is NOT gating -- the
+    //   append happens either way, exactly as shipped (25 slots, one frame).
+    inline s32 VehicleManagerOutputInterface::AddTrafficRemovedEvent(CgsSceneManager::EntityId     lRemovedVehicleEntityId,
+                                                              ETrafficType leTrafficType)
+    {
+        CGS_ASSERT_STREAM_AT(mRemovedTrafficEventQueue.GetLength() < mRemovedTrafficEventQueue.GetMaxLength(),
+                             "Trying to recycle more than " << mRemovedTrafficEventQueue.GetMaxLength()
+                                 << " traffic vehicles in a single frame",
+                             CGS_ARTIST_BRNVEHICLEOUTPUTINTERFACE_H_FILE, 481);
+        CGS_ASSERT_STREAM_AT(lRemovedVehicleEntityId.GetOwner() == KU_ENTITYTYPE_TRAFFIC_VEHICLE,
+                             "Trying to remove non-traffic vehicle in AddTrafficRemovedEvent()",
+                             CGS_ARTIST_BRNVEHICLEOUTPUTINTERFACE_H_FILE, 482);
+        CGS_ASSERT_AT(leTrafficType < E_TRAFFIC_TYPE_COUNT, "leTrafficType < E_TRAFFIC_TYPE_COUNT", CGS_ARTIST_BRNVEHICLEOUTPUTINTERFACE_H_FILE, 484); // :484
+
+        TrafficRemovedEvent lEvent;
+        lEvent.mRemovedVehicleEntityId = lRemovedVehicleEntityId;
+        lEvent.meTrafficType           = leTrafficType;
+        mRemovedTrafficEventQueue.AddEvent(lEvent);
+
+        return mRemovedTrafficEventQueue.GetLength() - 1;
+    }
+
+inline s32 VehicleManagerOutputInterface::AddRaceCarCrashEvent(VolumeInstanceId lRaceCarID,
+                                                        CgsSceneManager::EntityId lCrasherID,
+                                                        Vector3 lCollisionNormal,
+                                                        Vector3 lContactPoint,
+                                                        f32 lfSpeedMPH,
+                                                        bool lbIsPrimaryCrash,
+                                                        bool lbRemoveHandlingVolumeFromScene,
+                                                        bool lbCarIsAI,
+                                                        bool lbCarIsNetwork,
+                                                        BrnGameState::ETakedownType leInstantTakedownType)
+{
+    RaceCarCrashEvent lEvent;                                                                  // :511
+    EActiveRaceCarIndex leActiveRaceCarIndex =
+        static_cast<EActiveRaceCarIndex>(lRaceCarID.GetEntityIDEntityIndex());                // :512
+    CGS_ASSERT_STREAM_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
+                         "Invalid race car index in AddRaceCarCrashEvent, volume inst. ID = " << CgsDev::E_PRINTMODE_HEXONCE << lRaceCarID.muId << ", race car index = " << leActiveRaceCarIndex,
+                         CGS_ARTIST_BRNVEHICLEOUTPUTINTERFACE_H_FILE, 516);                                                // :516
+    CGS_ASSERT_STREAM_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                         "Invalid race car index in AddRaceCarCrashEvent, volume inst. ID = " << CgsDev::E_PRINTMODE_HEXONCE << lRaceCarID.muId << ", race car index = " << leActiveRaceCarIndex,
+                         CGS_ARTIST_BRNVEHICLEOUTPUTINTERFACE_H_FILE, 517);                                                // :517
+
+    lEvent.mRaceCarVolumeInstanceID      = lRaceCarID;
+    lEvent.mCrasherEntityID              = lCrasherID;
+    lEvent.mCollisionNormal              = lCollisionNormal;
+    lEvent.mContactPoint                 = lContactPoint;
+    lEvent.mfSpeedMPH                    = lfSpeedMPH;
+    lEvent.mbIsPrimaryCrash              = lbIsPrimaryCrash;
+    lEvent.mbRemoveHandlingVolumeFromScene = lbRemoveHandlingVolumeFromScene;
+    lEvent.mbCarIsNetwork                = lbCarIsNetwork;
+    lEvent.mbCarIsAI                     = lbCarIsAI;
+    lEvent.meInstantTakedownType         = leInstantTakedownType;
+
+    mRaceCarCrashEventQueue.AddEvent(lEvent);
+
+    // return miLength - 1 (the just-added slot), as AddCrashedTrafficEvent does.
+    return mRaceCarCrashEventQueue.GetLength() - 1;
+}
+}}
+
+#ifndef CGS_ARTIST_BRNVEHICLEOUTPUTINTERFACE_H_FILE2
+#define CGS_ARTIST_BRNVEHICLEOUTPUTINTERFACE_H_FILE2 "..\\..\\..\\GameSource\\Physics/VehicleManager/SharedIO/BrnVehicleOutputInterface.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace BrnPhysics { namespace Vehicle {
+    // @0x822B4860  VehicleOutputInterface::GetRaceCarState (const, DWARF h:343; IDA truncates the
+    //   name to "GetRaceCar"). Its callers hold a const interface (CrashingRaceCarInterface::
+    //   SetFromVehicleOutputInterface 0x823625C0, DWARF const VehicleOutputInterface*).
+    inline const RaceCarState* VehicleOutputInterface::GetRaceCarState(s32 liRaceCarIndex) const
+    {
+        CGS_ASSERT_AT(mUsedRaceCars.IsBitSet(static_cast<u32>(liRaceCarIndex)),
+                      "mUsedRaceCars.IsBitSet( liRaceCarIndex )", CGS_ARTIST_BRNVEHICLEOUTPUTINTERFACE_H_FILE2, 834);
+        return &maRaceCarStates[liRaceCarIndex];
+    }
+
+    // @0x825C08D0  VehicleOutputInterface::GetRaceCarState (non-const, DWARF h:347): called by the
+    //   writers VehicleManager::UpdateFatalCrashFlags / WriteOutVehicleStats.
+    inline RaceCarState* VehicleOutputInterface::GetRaceCarState(s32 liRaceCarIndex)
+    {
+        CGS_ASSERT_AT(mUsedRaceCars.IsBitSet(static_cast<u32>(liRaceCarIndex)),
+                      "mUsedRaceCars.IsBitSet( liRaceCarIndex )", CGS_ARTIST_BRNVEHICLEOUTPUTINTERFACE_H_FILE, 842);
+        return &maRaceCarStates[liRaceCarIndex];
+    }
+
+    inline void VehicleOutputRequestInterface::AddJoint(const InAddJoint& lAddJointEvent)
+    {
+        CGS_ASSERT_AT(!lAddJointEvent.mu64Id.IsInvalid(),
+                   "!lAddJointEvent.mId.IsInvalid()", CGS_ARTIST_BRNVEHICLEOUTPUTINTERFACE_H_FILE, 718);
+        // X360 qword_82F2A3A8 == CgsPhysics::K_INVALID_RIGID_BODY_ID (CgsRigidBody.h:41, ~0ull);
+        // the RigidBodyId -> u64 conversion is the class's own `operator u64() const` (:35), which
+        // is what the console's bare `ld`/`cmpld` pair is.
+        CGS_ASSERT_AT(lAddJointEvent.mu64ParentBodyId != CgsPhysics::K_INVALID_RIGID_BODY_ID,
+                   "lAddJointEvent.mParentBodyId != CgsPhysics::K_INVALID_RIGID_BODY_ID", CGS_ARTIST_BRNVEHICLEOUTPUTINTERFACE_H_FILE, 719);
+        CGS_ASSERT_AT(lAddJointEvent.mu64ChildBodyId != CgsPhysics::K_INVALID_RIGID_BODY_ID,
+                   "lAddJointEvent.mChildBodyId != CgsPhysics::K_INVALID_RIGID_BODY_ID", CGS_ARTIST_BRNVEHICLEOUTPUTINTERFACE_H_FILE, 720);
+
+        mAddJointQueue.AddEvent(lAddJointEvent);
+    }
+}}

@@ -32,6 +32,7 @@
 // are DEFINED in-tree (BrnContactSpyData.cpp). The remaining DWARF methods are
 // declared for ODR/layout fidelity; each is filled by its own ledger TU.
 
+#include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "BrnCommonTypes.h"
 #include "GameShared/GameClasses/Module/CgsEventQueue.h"
 #include "GameSource/Physics/ContactSpies/BrnContactSpyEvents.h"      // RaceCarContact, TrafficContact, PhysicalCarPartContact, HingedPartContact, PropContact, DiscardedContact
@@ -186,3 +187,39 @@ namespace BrnPhysics
         };
     }
 }
+
+#ifndef CGS_ARTIST_BRNCONTACTSPYDATA_H_FILE
+#define CGS_ARTIST_BRNCONTACTSPYDATA_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\contactspies\\BrnContactSpyData.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace BrnPhysics { namespace ContactSpy {
+// BrnPhysics::ContactSpy::ContactSpyData::IsEmpty() const @ 0x825A50E0.
+// Returns true iff all five resolved-contact queues are empty (race car / traffic / physical
+// car part / hinged part / prop). The discarded-contact queue is deliberately NOT consulted
+// (matches the X360 body -- only five miLength loads). When empty, the four contact run-lists
+// must also be empty; each is guarded by its own assert (X360 de-inlined
+// BeginAssert/FireAssert/EndAssert -> one CGS_ASSERT apiece).
+inline bool ContactSpyData::IsEmpty() const
+{
+    bool lbIsEmpty =
+        mRaceCarContactQueue.GetLength() == 0 &&
+        mTrafficContactQueue.GetLength() == 0 &&
+        mPhysicalCarPartContactQueue.GetLength() == 0 &&
+        mHingedPartContactQueue.GetLength() == 0 &&
+        mPropContactQueue.GetLength() == 0;
+
+    if (lbIsEmpty)
+    {
+        CGS_ASSERT_AT(mRaceCarContactRunList.GetLength() == 0,
+                   "mRaceCarContactRunList.GetLength() == 0", CGS_ARTIST_BRNCONTACTSPYDATA_H_FILE, 247);
+        CGS_ASSERT_AT(mTrafficContactRunList.GetLength() == 0,
+                   "mTrafficContactRunList.GetLength() == 0", CGS_ARTIST_BRNCONTACTSPYDATA_H_FILE, 248);
+        CGS_ASSERT_AT(mPhysicalCarPartContactRunList.GetLength() == 0,
+                   "mPhysicalCarPartContactRunList.GetLength() == 0", CGS_ARTIST_BRNCONTACTSPYDATA_H_FILE, 249);
+        CGS_ASSERT_AT(mPropContactRunList.GetLength() == 0,
+                   "mPropContactRunList.GetLength() == 0", CGS_ARTIST_BRNCONTACTSPYDATA_H_FILE, 250);
+    }
+
+    return lbIsEmpty;
+}
+}}

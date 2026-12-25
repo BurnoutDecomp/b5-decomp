@@ -30,15 +30,6 @@ namespace Deformation
     //   trailing "\n"; the test is the signed halfword against 50), then the inlined CgsBitArray "invalid index" assert of
     //   IsBitSet and the used-bit assert "mUsedParts.IsBitSet( liPartIndex )"; all non-gating. Returns &maParts[index].
     // ------------------------------------------------------------------------------------------
-    PhysicalBodyPart* PhysicalBodyPartPool::GetPart(s16 li16Index)
-    {
-        CGS_ASSERT_STREAM_AT(li16Index < static_cast<s32>(KU_MAX_DETACHED_PARTS),
-                             "Part index out of range: " << li16Index << "\n",
-                             CGS_ARTIST_BRNPHYSICALBODYPARTPOOL_H_FILE, 162);
-        const u32 luIndex = static_cast<u32>(li16Index);
-        CGS_ASSERT_AT(mUsedParts.IsBitSet(luIndex), "mUsedParts.IsBitSet( liPartIndex )", CGS_ARTIST_BRNPHYSICALBODYPARTPOOL_H_FILE, 163);
-        return &maParts[luIndex];
-    }
 
     // GetPart (const) @ 0x825C1BE0 is defined in BrnPhysicalBodyPartPool.cpp (nested CgsBitArray.h spelling).
 

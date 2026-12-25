@@ -3108,3 +3108,120 @@ namespace Vehicle
     const u8 knVehicleRoundRobinFrontSensorToTest  = 8;    // :1097
 }
 }
+
+#ifndef CGS_ARTIST_BRNVEHICLEMANAGER_H_FILE2
+#define CGS_ARTIST_BRNVEHICLEMANAGER_H_FILE2 "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\VehicleManager/BrnVehicleManager.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace BrnPhysics { namespace Vehicle {
+    inline void* VehicleManager::GetVehiclePhysi(CgsSceneManager::EntityId lPhysicsVehicleId)
+    {
+        // The owner is read through the EntityId each time (ARTIST re-tests it after the assert, 0x825B4F98
+        // `cmplwi r30,1 ; bne`); the owner-1 arm comes first (0x825B4FA0), the traffic arm is the fall-away branch.
+        CGS_ASSERT_AT(lPhysicsVehicleId.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR ||
+                      lPhysicsVehicleId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE,
+                      "lPhysicsVehicleId.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR || lPhysicsVehicleId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", CGS_ARTIST_BRNVEHICLEMANAGER_H_FILE, 1888);
+
+        if (lPhysicsVehicleId.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR)
+        {
+            // asm: extrwi index ; mulli 0x1460 ; add this ; addi 0x740 == &maRaceCarVehicles[index].
+            return &maRaceCarVehicles[lPhysicsVehicleId.GetEntityIndex()];
+        }
+
+        // 0x825B4FB8..0x825B4FC4: this + 44768 == &mPhysicalTrafficManager, the packed id verbatim (not the index).
+        // An id whose owner is neither 1 nor 2 falls through to here after the non-returning assert.
+        return mPhysicalTrafficManager.GetVehiclePhysics(lPhysicsVehicleId);
+    }
+
+    inline bool VehicleManager::HasRaceCarHadRecentImpact(s32 liActiveRaceCarIndex)
+    {
+        CGS_ASSERT_AT(liActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
+            "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_BRNVEHICLEMANAGER_H_FILE, 1840 /* ARTIST 0x825B4EE4 */);
+
+        CGS_ASSERT_AT(liActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+            "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_BRNVEHICLEMANAGER_H_FILE, 1841 /* ARTIST 0x825B4F08 */);
+
+
+        return mafNoImpactTimeSeconds[liActiveRaceCarIndex] > 0.0f;
+    }
+
+    inline void VehicleManager::SetNetworkRaceCarHidden(EActiveRaceCarIndex leActiveRaceCarIndex, s32 liMinNumHiddenFrames)
+    {
+        // (asm: assert maeRaceCarTypes[idx] == 2 -- the "this slot is a NETWORK race car" check;
+        // the same per-car word the takedown TU names maeRaceCarTypes, value 2 == network/fatal.)
+        CGS_ASSERT_AT(maeRaceCarTypes[leActiveRaceCarIndex] == 2,
+                   "maeRaceCarTypes[leActiveRaceCarIndex] == BrnWorld::E_RACE_CAR_TYPE_NETWORK", CGS_ARTIST_BRNVEHICLEMANAGER_H_FILE, 2063);
+
+        // DWARF BrnVehicleManager.h:2064 names the local `liRaceCar`; :2066 `using namespace CgsDev::Message`
+        // opens the HIDE_ONLINE log gated on gxMessageFilterFlags & 1 (ARTIST 0x825C3090..0x825C3128: the
+        // debug stream's `HIDE_ONLINE: ` prefix, the text, the car index and frame count as ints).
+        const s32 liRaceCar = static_cast<s32>(leActiveRaceCarIndex);
+        if (CgsDev::Message::gxMessageFilterFlags & 1)
+        {
+            *CgsDev::Log::gpDebugPrint << "HIDE_ONLINE: " << "Making network race car "
+                << liRaceCar << " hidden for at least "
+                << liMinNumHiddenFrames << " frames\n";
+        }
+
+        mHiddenRaceCars.SetBit(static_cast<u32>(leActiveRaceCarIndex));   // asm: 64-bit word @ +44704, set bit idx
+        mauNetworkCarHiddenFramesRemaining[leActiveRaceCarIndex] = liMinNumHiddenFrames;   // asm: stwx @ 4*idx + 44736
+    }
+
+    // The original body is a header inline (its assert names BrnVehicleManager.h:1691); the enum
+    // range test is signed (cmpwi 0 / cmpwi 3 at 0x8259C0B4..0x8259C0BC).
+    inline void VehicleManager::SetShowtimeBehaviour(BrnGameState::EShowtimeBehaviour leShowtimeBehaviour)
+    {
+        CGS_ASSERT_AT(leShowtimeBehaviour >= 0 && leShowtimeBehaviour < BrnGameState::E_SHOWTIME_MODE_COUNT,
+                   "leShowtimeBehaviour >= 0 && leShowtimeBehaviour < BrnGameState::E_SHOWTIME_MODE_COUNT",
+                       CGS_ARTIST_BRNVEHICLEMANAGER_H_FILE2, 1691);
+
+
+        meShowtimeBehaviour = leShowtimeBehaviour;   // asm: stwx @ +172456
+    }
+
+    inline void VehicleManager::SetPlayerCarToShowtimeMode(bool lbInShowtime)
+    {
+        // DWARF declares it at BrnVehicleManager.h:473 and ARTIST's asserts sit on h:1708/1709 (the
+        // header's inline definitions): the member is read afresh for each test and for the index.
+        CGS_ASSERT_AT(mePlayerActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
+                      "mePlayerActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_BRNVEHICLEMANAGER_H_FILE2, 1708);
+        CGS_ASSERT_AT(mePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                      "mePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_BRNVEHICLEMANAGER_H_FILE2, 1709);
+
+        maRaceCarVehicles[mePlayerActiveRaceCarIndex].SetPlayerVehicleInShowtime(lbInShowtime,
+                                                                                mfPlayerStatStrength,
+                                                                                mfPlayerStatDamageLimit);
+
+        VehiclePhysics::msbInShowtime = lbInShowtime;   // asm: stb r29, byte_82FB7DF2
+    }
+}}
+
+
+namespace BrnPhysics { namespace Vehicle {
+inline bool VehicleManager::IsRaceCarHidden(s32 liRaceCarIndex)
+{
+    // Header-inline on the original: ARTIST asserts on BrnVehicleManager.h:1941/1948/1949 (string
+    // 0x82090FC8). The bitset read's bound check is IsBitSet's own streamed assert; ARTIST has no
+    // early-out for a bad index (the PC-era "invalid index" assert and guard are gone).
+    CGS_ASSERT_AT(liRaceCarIndex >= 0 && liRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                  "liRaceCarIndex >= 0 && liRaceCarIndex < BrnWorld::KI_MAX_ACTIVE_RACE_CARS",
+                  CGS_ARTIST_BRNVEHICLEMANAGER_H_FILE, 1941);
+
+
+
+    const bool lbIsHidden = mHiddenRaceCars.IsBitSet(static_cast<u32>(liRaceCarIndex));
+
+
+
+    if (lbIsHidden)
+    {
+        CGS_ASSERT_AT(maeRaceCarTypes[liRaceCarIndex] == BrnWorld::E_RACE_CAR_TYPE_NETWORK,
+                      "maeRaceCarTypes[liRaceCarIndex] == BrnWorld::E_RACE_CAR_TYPE_NETWORK",
+                      CGS_ARTIST_BRNVEHICLEMANAGER_H_FILE, 1948);
+        CGS_ASSERT_AT(liRaceCarIndex != static_cast<s32>(mePlayerActiveRaceCarIndex),
+                      "leRaceCarIndex != mePlayerActiveRaceCarIndex", CGS_ARTIST_BRNVEHICLEMANAGER_H_FILE, 1949);
+    }
+
+    return lbIsHidden;
+}
+}}

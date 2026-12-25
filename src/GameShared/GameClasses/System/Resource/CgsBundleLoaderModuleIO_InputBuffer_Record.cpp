@@ -32,20 +32,6 @@ namespace BundleLoaderIO
     // receive queue's VariableEventQueue<4096,16>::Destruct at +4 (0x824FC060).
     void InputBuffer_Record::Destruct() { IOBuffer::Destruct(); mPoolReceiveQueue.Destruct(); }
 
-    const InputBuffer_Record::PoolReceiveQueue* InputBuffer_Record::GetPoolReceiveQueue() const
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(),
-            "Not locked for reading\n", CGS_ARTIST_FILE, 112);
-        return &mPoolReceiveQueue;
-    }
-
-    InputBuffer_Record::PoolReceiveQueue* InputBuffer_Record::GetPoolReceiveQueue()
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(),
-            "Not locked for writing\n", CGS_ARTIST_FILE, 113);
-        return &mPoolReceiveQueue;
-    }
-
     // X360 0x828E1FE8: read-lock; return this + 4.
     const InputBuffer_Record::RecordStorage* InputBuffer_Record::GetRecord() const
     {

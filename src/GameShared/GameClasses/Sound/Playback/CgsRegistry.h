@@ -1,6 +1,7 @@
 #ifndef CGS_SOUND_PLAYBACK_CGSREGISTRY_H
 #define CGS_SOUND_PLAYBACK_CGSREGISTRY_H
 
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include "types.hpp"
 
 #include <cstddef>
@@ -420,5 +421,88 @@ void RelocateMemberPointer(const T** appMember, u8* apu8Base,
 
 }
 }
+
+namespace CgsSound { namespace Playback {
+inline Registry::Registry(const RegistrySpec& lSpec)
+{
+    // *a1 = 0; a1[1] = *a2; a1[2] = a2[1]; a1[4] = a2[2].
+    mu32EntityCount    = 0;
+    mu32EntityCapacity = lSpec.mu32EntityCount;
+    muDataSize         = lSpec.muDataSize;
+    muStringTableSize  = lSpec.muStringTableSize;
+
+    // Zero every hash-table slot. X360: the `do { *v3 = 0; ... } while (v4 <
+    // capacity)` loop over a1[7..7+capacity).
+    const Entity** lppSlot = GetFirstEntity();
+    for (u32 luI = 0; luI < mu32EntityCapacity; ++luI)
+    {
+        lppSlot[luI] = 0;
+    }
+
+    // mpu8Data = address just past the slot array (X360: this + (capacity + 7)
+    // words). FLAG (host-width): derived from the named slot array end rather than
+    // the X360 `4 * (capacity + 7)` byte offset.
+    mpu8Data = GetDataStart();
+
+    // mpcStringTable = mpu8Data + muDataSize when a string table exists, else null.
+    // X360: `if (muStringTableSize) v9 = a1 + muDataSize + v7; else v9 = 0`.
+    mpcStringTable = GetStringTableStart();   // null when there is no string table (the accessor's own test)
+
+    // assert rw::IsMemAligned(mpu8Data, KU32_DEFAULT_ALIGNMENT) (CgsRegistry.h:289).
+    // X360: `(v8 & 3) != 0` -> the data pointer must be 4-byte aligned. FLAG: the
+    // rw::IsMemAligned/KU32_DEFAULT_ALIGNMENT pair is not yet homed in src; the
+    // low-2-bits test below is the faithful X360 predicate for the default
+    // (4-byte) alignment it was instantiated with.
+    CGS_ASSERT_AT((reinterpret_cast<uintptr_t>(mpu8Data) & 3u) == 0u,
+               "rw::IsMemAligned(mpu8Data, KU32_DEFAULT_ALIGNMENT)", CGS_ARTIST_CGSREGISTRY_H_FILE, 289);
+
+    // assert capacity > 0 and a power of two (CgsRegistry.h:293).
+    // X360: fail when `!v10 || ((v10 - 1) & v10) != 0`.
+    CGS_ASSERT_STREAM_AT(mu32EntityCapacity != 0 &&
+                   ((mu32EntityCapacity - 1) & mu32EntityCapacity) == 0,
+               "Length of hash table must be more than 0 and a power of 2\n", CGS_ARTIST_CGSREGISTRY_H_FILE, 293);
+
+    // a1[6] = capacity - 1.
+    muNameHashMask = mu32EntityCapacity - 1;
+}
+
+inline bool Registry::AddEntity(const Entity& lEntity)
+{
+    if (mu32EntityCount < mu32EntityCapacity)
+    {
+        CGS_ASSERT_STREAM_AT(lEntity.mTypeName.GetValue() != 0, "Improperly initialized Entity.",
+                             CGS_ARTIST_CGSREGISTRY_H_FILE, 305);
+
+        uintptr_t luNameHash = lEntity.mName.GetValue();
+        uintptr_t luMaskedHash = (luNameHash >> 1) & muNameHashMask;
+        CGS_ASSERT_STREAM_AT(luMaskedHash < mu32EntityCapacity, "Masked hash has gone out of range\n",
+                             CGS_ARTIST_CGSREGISTRY_H_FILE, 311);
+
+        // The first empty slot from the masked hash on, wrapping round to the start.
+        u32 luStart = static_cast<u32>(luMaskedHash);
+        u32 luIndex;
+        const Entity** lppEntity = GetFirstEntity();
+        for (luIndex = luStart; luIndex < mu32EntityCapacity; ++luIndex)
+        {
+            if (lppEntity[luIndex] == 0)
+            {
+                lppEntity[luIndex] = &lEntity;
+                ++mu32EntityCount;
+                return true;
+            }
+        }
+        for (luIndex = 0; luIndex < luStart; ++luIndex)
+        {
+            if (lppEntity[luIndex] == 0)
+            {
+                lppEntity[luIndex] = &lEntity;
+                ++mu32EntityCount;
+                return true;
+            }
+        }
+    }
+    return false;
+}
+}}
 
 #endif // CGS_SOUND_PLAYBACK_CGSREGISTRY_H

@@ -24,6 +24,7 @@
 // by name.
 // ============================================================================
 
+#include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "types.hpp"
 #include "BrnCommonTypes.h"                                                                // Vector3, Matrix44Affine
 #include "GameShared/GameClasses/SceneManager/CgsSceneManagerIO_SceneQueryInterface.h"   // the producer + EExclusionMode
@@ -107,4 +108,47 @@ namespace BrnDirector
         VolumeTestFinePostOffice*          mpVolumeTestFinePostOffice;           // :168  +0x14
         VolumeTestDeepestPostOffice*       mpVolumeTestDeepestPostOffice;        // :169  +0x18
     };
+}
+
+#ifndef CGS_ARTIST_BRNSCENEQUERYINTERFACE_H_FILE
+#define CGS_ARTIST_BRNSCENEQUERYINTERFACE_H_FILE "..\\..\\..\\GameSource\\Director/Utils/BrnSceneQueryInterface.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace BrnDirector {
+    inline void SceneQueryInterface::LineTestNearest(LineTestNearestPostBox&                          lrPostBox,
+                                              u32                                              lx32EntityTypeFlags,
+                                              u8                                               lxVolumeTypeFlags,
+                                              Vector3                                          lLineStart,
+                                              Vector3                                          lLineEnd,
+                                              CgsSceneManager::EntityId                        lExcludeEntityId,
+                                              CgsSceneManager::SceneManagerIO::EExclusionMode leExclusionMode) const
+    {
+        CGS_ASSERT_AT(mpSceneQueryInterface != 0,       "mpSceneQueryInterface != NULL", CGS_ARTIST_BRNSCENEQUERYINTERFACE_H_FILE, 216);        // h:216
+        CGS_ASSERT_AT(mpLineTestNearestPostOffice != 0, "mpLineTestNearestPostOffice != NULL", CGS_ARTIST_BRNSCENEQUERYINTERFACE_H_FILE, 217);  // h:217
+
+        CgsSceneManager::SceneQueryId lQueryId;
+        lQueryId.Set(KU_DIRECTOR_QUERY_OWNER, mpLineTestNearestPostOffice->AddPostBox(lrPostBox));
+
+        mpSceneQueryInterface->LineTestNearest(
+            lQueryId, lx32EntityTypeFlags, lxVolumeTypeFlags, lLineStart, lLineEnd, lExcludeEntityId,
+            leExclusionMode);
+    }
+
+    inline void SceneQueryInterface::VolumeTestDeepest(VolumeTestDeepestPostBox&                        lrPostBox,
+                                                u32                                              lx32EntityTypeFlags,
+                                                u8                                               lxVolumeTypeFlags,
+                                                const rw::collision::Volume* lpVolume,
+                                                const Matrix44Affine&                            lrTransform,
+                                                CgsSceneManager::EntityId                        lExcludeEntityId,
+                                                CgsSceneManager::SceneManagerIO::EExclusionMode leExclusionMode) const
+    {
+        CGS_ASSERT_AT(mpSceneQueryInterface != 0,         "mpSceneQueryInterface != NULL", CGS_ARTIST_BRNSCENEQUERYINTERFACE_H_FILE, 316);          // h:316
+        CGS_ASSERT_AT(mpVolumeTestDeepestPostOffice != 0, "mpVolumeTestDeepestPostOffice != NULL", CGS_ARTIST_BRNSCENEQUERYINTERFACE_H_FILE, 317);  // h:317
+
+        CgsSceneManager::SceneQueryId lQueryId;
+        lQueryId.Set(KU_DIRECTOR_QUERY_OWNER, mpVolumeTestDeepestPostOffice->AddPostBox(lrPostBox));
+
+        mpSceneQueryInterface->VolumeTestDeepest(lQueryId, lx32EntityTypeFlags, lxVolumeTypeFlags,
+                                                 lpVolume, lrTransform, lExcludeEntityId, leExclusionMode);
+    }
 }

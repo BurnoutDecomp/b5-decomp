@@ -3,6 +3,8 @@
 // Replay phase IO buffers and their native accessors. ARTIST allocates the phase
 // buffers separately; OutputBuffer_PostSim is 0x614 bytes (823AE66C).
 
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
+#include <cstring>
 #include "types.hpp"
 
 #include "GameShared/GameClasses/Module/CgsIOBuffer.h"            // CgsModule::IOBuffer
@@ -182,3 +184,125 @@ namespace ReplayIO
 
 }
 }
+
+#ifndef CGS_ARTIST_BRNREPLAYMODULEIO_H_FILE
+#define CGS_ARTIST_BRNREPLAYMODULEIO_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\replays\\BrnReplayModuleIO.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace BrnReplays { namespace ReplayIO {
+    // X360 0x8265A798: write-lock the post-sim buffer, then append the source game-event
+    // queue into mGameEventQueue (VariableEventQueue<1536,16>::Append<1536,16>). The X360
+    // body returns the Append result (int/bool).
+    inline void OutputBuffer_PostSim::AppendGameEventQueue(const GameEventQueue* lpSourceQueue)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNREPLAYMODULEIO_H_FILE, 176);
+        mGameEventQueue.Append(*lpSourceQueue);
+    }
+
+    // X360 0x823BB478, called at 0x823E93D0 from DoUpdate_GameStatePostWorld.
+    // DecFIGS declares OutputBuffer_PostSim::GetGameEventQueue() const; the ARTIST body
+    // is an ICF-shared +4 read accessor.
+    inline const OutputBuffer_PostSim::GameEventQueue* OutputBuffer_PostSim::GetGameEventQueue() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNREPLAYMODULEIO_H_FILE, 175);
+        return &mGameEventQueue;
+    }
+
+    // X360 0x823BB080: read-lock; returns &mStatusInterface (this+4).
+    inline const StatusInterface* OutputBuffer_PreSim::GetStatusInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNREPLAYMODULEIO_H_FILE, 103);
+        return &mStatusInterface;
+    }
+
+    // X360 0x8264E1D0: write-lock; returns &mStatusInterface (this+4).
+    inline StatusInterface* OutputBuffer_PreSim::GetStatusInterface()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNREPLAYMODULEIO_H_FILE, 104);
+        return &mStatusInterface;
+    }
+
+    // X360 0x823BB128: read-lock; ICF-shared accessor called by DoUpdate at 0x823F1F3C.
+    inline const OutputBuffer_PreSim::GameDataRequestInterface* OutputBuffer_PreSim::GetGameDataRequestInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNREPLAYMODULEIO_H_FILE, 107);
+        return &mGameDataRequestInterface;
+    }
+
+    // X360 0x8264E278: write-lock; returns &mGameDataRequestInterface (this+0x61C).
+    inline OutputBuffer_PreSim::GameDataRequestInterface* OutputBuffer_PreSim::GetGameDataRequestInterface()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNREPLAYMODULEIO_H_FILE, 108);
+        return &mGameDataRequestInterface;
+    }
+
+    // X360 0x823BB1D0: read-lock; returns &mGuiEventQueue (this+0xA2C).
+    inline const OutputBuffer_PreSim::GuiEventQueue* OutputBuffer_PreSim::GetGuiEventQueue() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNREPLAYMODULEIO_H_FILE, 110);
+        return &mGuiEventQueue;
+    }
+
+    // X360 0x823C9A38: write-lock; bulk-append the source game-action queue into
+    // mGameActionQueue (VariableEventQueue<13312,16>::Append<13312,16>).
+    inline void InputBuffer_PreSim::AppendGameActionQueue(const GameActionQueue* lpSourceQueue)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNREPLAYMODULEIO_H_FILE, 72);
+        mGameActionQueue.Append(*lpSourceQueue);
+    }
+
+    // X360 0x8264E128: read-lock; returns &mTimerStatusInterface (this+0x3414).
+    inline const CgsSystem::TimerStatusInterface* InputBuffer_PreSim::GetTimerStatusInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNREPLAYMODULEIO_H_FILE, 74);
+        return &mTimerStatusInterface;
+    }
+
+    // X360 0x823BAF70: write-lock; assign the source TimerStatusInterface (the game and sim TimerStatus
+    // blocks) to mTimerStatusInterface (this+0x3414) through CgsSystem::TimerStatusInterface::operator=
+    // (DWARF CgsTimerStatusInterface.h:98, header-inline): ARTIST copies it member by member, two 24-byte
+    // runs of lwz / lfs / lfs / lbz / lwz / lfs (0x823BB00C..0x823BB074), which a memcpy does not reproduce.
+    inline void InputBuffer_PreSim::SetTimerStatusInterface(const CgsSystem::TimerStatusInterface* lpSource)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNREPLAYMODULEIO_H_FILE, 75);
+        mTimerStatusInterface = *lpSource;
+    }
+
+    // X360 0x823BB278: write-lock; returns &mRequestInterface (this+4).
+    inline RequestInterface* InputBuffer_PostSim::GetRequestInterface()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNREPLAYMODULEIO_H_FILE, 142);
+        return &mRequestInterface;
+    }
+
+    // ARTIST 8264E320..E3C0, consumed by ReplayModule::Update_PostSim.
+    inline const RequestInterface* InputBuffer_PostSim::GetRequestInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNREPLAYMODULEIO_H_FILE, 141);   // ARTIST 0x8264E3A0..0x8264E3B0: streamed, line 0x8d, string 0x820062AC
+        return &mRequestInterface;
+    }
+
+    // X360 0x823BB320: write-lock; merge the source request interface's serialiser slots into
+    // mRequestInterface (this+4). The X360 body tail-calls RequestInterface::Append and returns
+    // its result; Append is void here, so the merge is performed and 0 returned (parity is the
+    // merge behaviour, not the residual return register).
+    inline void InputBuffer_PostSim::AppendRequestInterface(const RequestInterface* lpSource)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNREPLAYMODULEIO_H_FILE, 143);
+        mRequestInterface.Append(lpSource);
+    }
+
+    // X360 0x8264E3C8: read-lock; returns &mGuiEventQueue (this+0x30).
+    inline const InputBuffer_PostSim::GuiEventQueue* InputBuffer_PostSim::GetGuiEvent() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNREPLAYMODULEIO_H_FILE, 145);
+        return &mGuiEventQueue;
+    }
+
+    // X360 0x823BB3D0: write-lock; returns &mGuiEventQueue (this+0x30).
+    inline InputBuffer_PostSim::GuiEventQueue* InputBuffer_PostSim::GetGuiEventQueue()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNREPLAYMODULEIO_H_FILE, 146);
+        return &mGuiEventQueue;
+    }
+}}

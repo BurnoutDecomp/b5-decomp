@@ -1,5 +1,6 @@
 #pragma once
 
+#include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "types.hpp"
 #include "GameShared/GameClasses/Development/DebugSystem/Core/CgsDebugComponent.h"   // CgsDev::DebugComponent (real base)
 #include "GameShared/GameClasses/Geometric/Primitives/CgsTriangle4.h"   // CgsGeometric::Triangle4::AOSTriangle
@@ -186,3 +187,20 @@ namespace Vehicle
     };
 }
 }
+
+
+namespace BrnPhysics { namespace Vehicle {
+    // BrnPhysics::Vehicle::DebugComponent::SetLastWallTriangle
+    //   Record the collision triangle of the last wall the car scraped (for the
+    //   DrawLastWallTriangle debug overlay). The console asserts lpTriangle != NULL then copies the
+    //   whole 80-byte AOSTriangle, which is exactly the member assign.
+    inline void DebugComponent::SetLastWallTriangle(const CgsGeometric::Triangle4::AOSTriangle* lpTriangle)
+    {
+        CGS_ASSERT_AT(lpTriangle != 0,
+            "lpTriangle != NULL",
+                "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\vehiclemanager\\VehiclePhysics/B5PhysicsHandlingDebugComponent.h", 762 /* ARTIST 0x825B4D8C */);
+
+
+        mLastWallTriangle = *lpTriangle;
+    }
+}}

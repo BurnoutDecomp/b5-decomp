@@ -1,6 +1,7 @@
 #ifndef CGS_SOUND_LOGIC_CGS3DEFFECTCONTROL_H
 #define CGS_SOUND_LOGIC_CGS3DEFFECTCONTROL_H
 
+#include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "types.hpp"
 #include "GameShared/GameClasses/Sound/Logic/CgsEffectBase.h"      // CgsSound::Logic::EffectControl (base) + EffectBase members (mpLogicModule +0x28 / mpDynamicMixIo +0x30)
 #include "GameShared/GameClasses/Sound/Logic/CgsMicrophone.h"      // CgsSound::Logic::MicrophoneSystem + Utils::DataPoint
@@ -132,5 +133,20 @@ protected:
 
 } // namespace Logic
 } // namespace CgsSound
+
+#ifndef CGS_ARTIST_CGS3DEFFECTCONTROL_H_FILE
+#define CGS_ARTIST_CGS3DEFFECTCONTROL_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Logic/Cgs3dEffectControl.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace CgsSound { namespace Logic {
+inline void Cgs3dEffectControl::SetMixerInputValueUnbound(s32 aiSlot, s32 aiValue)
+{
+    Nicotine::DMixIO* lpNicotineData = GetDMixIOPtr();   // asserts: header path 0x820AB7E8, h:225/226
+    CGS_ASSERT_AT(lpNicotineData, "lpNicotineData", CGS_ARTIST_CGS3DEFFECTCONTROL_H_FILE, 225);
+    CGS_ASSERT_AT(lpNicotineData->GetDMixInputPtr(), "lpNicotineData->GetDMixInputPtr()", CGS_ARTIST_CGS3DEFFECTCONTROL_H_FILE, 226);
+
+    lpNicotineData->GetDMixInputPtr()[aiSlot] = aiValue;
+}
+}}
 
 #endif // CGS_SOUND_LOGIC_CGS3DEFFECTCONTROL_H

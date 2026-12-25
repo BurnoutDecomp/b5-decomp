@@ -38,27 +38,11 @@ namespace BundleLoaderIO
         mUnloadBundleRequestQueue.Destruct();
     }
 
-    const InputBuffer_Update::LoadBundleRequestQueue* InputBuffer_Update::GetLoadBundleRequestQueue() const
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(),
-            "Not locked for reading\n", CGS_ARTIST_FILE, 78);
-        return &mLoadBundleRequestQueue;
-    }
-
     const InputBuffer_Update::EventQueueStorage* InputBuffer_Update::GetEventQueue() const
     {
         return GetLoadBundleRequestQueue();
     }
 
-    // X360 0x828E1E98: read-lock; return &mUnloadBundleRequestQueue (this + 0x9410).
-    // (DWARF CgsBundleLoaderModuleIO.h:81, const overload.) Consumed by
-    // CgsResource::BundleLoaderModule::ProcessBundleLoadRequests.
-    const InputBuffer_Update::UnloadBundleRequestQueue* InputBuffer_Update::GetUnloadBundleRequestQueue() const
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(),
-            "Not locked for reading\n", CGS_ARTIST_FILE, 81);
-        return &mUnloadBundleRequestQueue;
-    }
 }
 }
 

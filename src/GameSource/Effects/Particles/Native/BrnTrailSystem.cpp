@@ -96,34 +96,6 @@ namespace Native
         return true;
     }
 
-    void EmitterArray::AddEntry(TrailEmitter* lpEmitter)
-    {
-        CGS_ASSERT_AT(mnCurrentSize < KN_TRAIL_EMITTER_POOL_SIZE,
-            "mnCurrentSize < knTrailEmitterPoolSize",
-                K_TRAIL_SYSTEM_ASSERT_FILE, 134 /* ARTIST 0x82277D80 */);
-
-
-        mapEmitters[mnCurrentSize] = lpEmitter;
-        ++mnCurrentSize;
-    }
-
-    void EmitterArray::RemoveEntry(s32 liIndex)
-    {
-        CGS_ASSERT_AT(liIndex < mnCurrentSize, "Element not found in array",
-                      K_TRAIL_SYSTEM_ASSERT_FILE, 165); // ARTIST 0x82277DF8.
-
-        if (liIndex == mnCurrentSize - 1)
-        {
-            mapEmitters[liIndex] = 0;
-        }
-        else
-        {
-            mapEmitters[liIndex] = mapEmitters[mnCurrentSize - 1];
-            mapEmitters[mnCurrentSize - 1] = 0;
-        }
-        --mnCurrentSize;
-    }
-
 
     // DWARF BrnTrailSystem.cpp:472: no locals and no calls; its loop in TrailSystem::Construct is empty in the PS3 build.
     void TrailEmitter::Construct()

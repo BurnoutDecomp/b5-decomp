@@ -46,70 +46,6 @@ void ShaderConstantTable::AddShaderConstantArray(u32 luIndex, const char* lpcNam
                   "mu8NumUsedConstants < KU_MAX_SHADER_CONSTANTS", CGS_ARTIST_CGSSHADERCONSTANTTABLE_FILE, 318);
 }
 
-// ARTIST 822A08F8 copies whole vector registers in groups of eight.
-void ShaderConstantTable::FastNonOverlappedVectorMemcpy(Vector4* lpDest,
-    const rw::math::vpu::Vector4* lpSrc, u32 luNumQw)
-{
-    CGS_ASSERT_AT(luNumQw > 0, "luNumConstants > 0", CGS_ARTIST_CGSSHADERCONSTANTTABLE_FILE, 233);
-
-    u32 luGroups = (luNumQw + 7) >> 3;
-    switch (luNumQw & 7)
-    {
-    case 0:
-        do
-        {
-            *lpDest++ = *lpSrc++;
-        case 7:
-            *lpDest++ = *lpSrc++;
-        case 6:
-            *lpDest++ = *lpSrc++;
-        case 5:
-            *lpDest++ = *lpSrc++;
-        case 4:
-            *lpDest++ = *lpSrc++;
-        case 3:
-            *lpDest++ = *lpSrc++;
-        case 2:
-            *lpDest++ = *lpSrc++;
-        case 1:
-            *lpDest++ = *lpSrc++;
-        }
-        while (--luGroups);
-    }
-}
-
-// DecFIGS CgsShaderConstants.h:472 and the BrnEntityModuleUnity/BrnTrafficUnity
-// call lists identify the Vector3Plus overload at ARTIST 0x822B3458.
-void ShaderConstantTable::SetShaderConstantArrayData(u32 luIndex, const rw::math::vpu::Vector3Plus* lpVectors)
-{
-    CGS_ASSERT_AT(luIndex < mu8NumUsedConstants,
-        "luIndex < mu8NumUsedConstants", CGS_ARTIST_CGSSHADERCONSTANTTABLE_FILE, 474 /* ARTIST 0x822B348C */);
-
-    Vector4* lpDest = UpdateShaderChangeTableAndGetConstantDestination(luIndex);
-    CGS_ASSERT_AT(lpDest,
-        "lpDest", CGS_ARTIST_CGSSHADERCONSTANTTABLE_FILE, 478 /* ARTIST 0x822B34C0 */);
-
-    const u32 luNumEntries = maConstants[luIndex].GetNumEntries();
-    // ARTIST 0x822B34D8/0x822B34F4 forwards the unchanged Vector3Plus pointer
-    // to the Vector4 quad-word copy (DecFIGS CgsShaderConstants.h:229).
-    FastNonOverlappedVectorMemcpy(lpDest,
-        reinterpret_cast<const rw::math::vpu::Vector4*>(lpVectors), luNumEntries);
-}
-
-// ARTIST 0x827BAE60 copies the declared array of full matrices into the dispatch bin.
-void ShaderConstantTable::SetShaderConstantArrayData(u32 luIndex, const rw::math::vpu::Matrix44* lpaValues)
-{
-    CGS_ASSERT_AT(luIndex < mu8NumUsedConstants, "luIndex < mu8NumUsedConstants",
-                  CGS_ARTIST_CGSSHADERCONSTANTTABLE_FILE, 526);
-
-    Vector4* lpDest = UpdateShaderChangeTableAndGetConstantDestination(luIndex);
-    Matrix44* lpDestMatrix = reinterpret_cast<Matrix44*>(lpDest);
-    for (u32 luIndexInArray = 0; luIndexInArray < maConstants[luIndex].GetNumEntries(); ++luIndexInArray)
-    {
-        lpDestMatrix[luIndexInArray] = lpaValues[luIndexInArray];
-    }
-}
-
 // The shader consumes four float4 rows. Preserve the affine matrix's XYZ lanes
 // and supply the implicit fourth column (0, 0, 0, 1).
 inline void ShaderConstantTable::SetMatrixFromAffine(
@@ -121,20 +57,6 @@ inline void ShaderConstantTable::SetMatrixFromAffine(
     lrDest.yAxis.mV = __vrlimi(lrAffine.yAxis.mV, lvZero, 1, 0);
     lrDest.zAxis.mV = __vrlimi(lrAffine.zAxis.mV, lvZero, 1, 0);
     lrDest.wAxis.mV = __vrlimi(lrAffine.wAxis.mV, lvOne, 1, 0);
-}
-
-// ARTIST 0x827FB918 converts each entry in the declared affine matrix array.
-void ShaderConstantTable::SetShaderConstantArrayData(u32 luIndex, const rw::math::vpu::Matrix44Affine* lpaValues)
-{
-    CGS_ASSERT_AT(luIndex < mu8NumUsedConstants, "luIndex < mu8NumUsedConstants",
-                  "..\\..\\..\\GameShared\\GameClasses\\Graphics\\CgsShaderConstants.h", 508);
-
-    Vector4* lpDest = UpdateShaderChangeTableAndGetConstantDestination(luIndex);
-    Matrix44* lpDestMatrix = reinterpret_cast<Matrix44*>(lpDest);
-    for (u32 luIndexInArray = 0; luIndexInArray < maConstants[luIndex].GetNumEntries(); ++luIndexInArray)
-    {
-        SetMatrixFromAffine(lpDestMatrix[luIndexInArray], lpaValues[luIndexInArray]);
-    }
 }
 
 // Record that constant luIndex changed this frame and hand back a fresh destination for its
@@ -220,25 +142,6 @@ void ShaderConstantTable::AddShaderConstant(u32 luIndex, const char* lpcName, u8
 
 // SetShaderConstantData(u32, Vector4) 0x822B32E8, (u32, Vector3) 0x827BACA8 and (u32, Matrix44) 0x827BAD78 are
 // defined in CgsShaderConstants.h, where DWARF places them (:366 / :394 / :424).
-
-// @ 0x822B33B8 (the X360's `sub_822B33B8`, called as the world transform setter from
-// WorldEntityModule::RenderInstance) -- SetShaderConstantData(u32, Matrix44Affine).
-// Widens the three-row affine into a full Matrix44: rows 0..2 get their w lane forced
-// to 0 and row 3 (the translation) gets w = 1. That is exactly the asm's four
-// vrlimi128 inserts (a zero vector into rows 0..2, vcfsx-produced 1.0f into row 3).
-void ShaderConstantTable::SetShaderConstantData(u32 luIndex, Matrix44Affine::InParam lValue)
-{
-    if (!(luIndex < mu8NumUsedConstants))
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("luIndex < mu8NumUsedConstants", CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 443));
-        CgsDev::Assert::EndAssert();
-    }
-
-    Vector4* lpDest = UpdateShaderChangeTableAndGetConstantDestination(luIndex);
-
-    SetMatrixFromAffine(*reinterpret_cast<Matrix44*>(lpDest), lValue);
-}
 
 // ARTIST 827E8E50. Clear both stage shadows for each used constant.
 void ShaderConstantTable::ResetShadowingForDispatch()

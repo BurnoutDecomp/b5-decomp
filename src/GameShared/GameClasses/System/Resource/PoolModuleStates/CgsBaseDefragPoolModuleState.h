@@ -1,5 +1,6 @@
 #pragma once
 
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include "types.hpp"
 #include "GameShared/GameClasses/System/Resource/CgsResourceHeap.h"   // AllocRequestAddressed / RelocateRequest / RelocateSource / LinearHeapNode / EBatchAllocResult
 #include "GameShared/GameClasses/Memory/CgsDistributionStream.h"
@@ -101,4 +102,44 @@ namespace CgsResource
         u16                    muNumLinearHeapNodes;         // +0x44  :146
         s32                    miMaxToMove;                  // +0x48  :148
     };
+}
+
+#ifndef CGS_ARTIST_CGSBASEDEFRAGPOOLMODULESTATE_H_FILE
+#define CGS_ARTIST_CGSBASEDEFRAGPOOLMODULESTATE_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\resource\\poolmodulestates\\CgsBaseDefragPoolModuleState.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace CgsResource {
+    // Append one relocate request (a linear-heap node index + its destination offset) to the
+    // mpRelocateRequests array, returning the index it was written at and advancing the count.
+    // Asserts the array is not already full (muRelocationCount < muMaxRelocateRequests). The X360
+    // walks to the slot with an 8-byte stride (slwi r11,r11,3) from mpRelocateRequests; we index
+    // by element. The u16 node is stored at +0 (sthx) and the u32 dest offset at +4 (stw).
+    inline u32 BaseDefragPoolModuleState::AddRelocateRequest(u16 luNode, u32 luDestOffset)
+    {
+        CGS_ASSERT_STREAM_AT(muRelocationCount < muMaxRelocateRequests, "Out of relocation space\n",
+                             CGS_ARTIST_CGSBASEDEFRAGPOOLMODULESTATE_H_FILE, 205);
+
+        mpRelocateRequests[muRelocationCount].muNode = luNode;
+        mpRelocateRequests[muRelocationCount].muDestOffset = luDestOffset;
+
+        u32 luIndex = muRelocationCount;       // result = *(a1+0x40)
+        muRelocationCount = luIndex + 1;       // *(a1+0x40) = result + 1
+        return luIndex;
+    }
+
+    // ARTIST 828D7F08: r4=size, r5=offset, r6=owner; assert capacity, append,
+    // and return the old count. The original diagnostic is at 820F81C0.
+    inline u32 BaseDefragPoolModuleState::AddAddressedAllocRequest(u32 luSize, u32 luOffset, void* lpOwner)
+    {
+        CGS_ASSERT_STREAM_AT(muAddressedAllocCount < muMaxAddressedAllocRequests,
+                             "Out of addressed alloc space\n", CGS_ARTIST_CGSBASEDEFRAGPOOLMODULESTATE_H_FILE, 183);
+
+        mpAddressedAllocRequests[muAddressedAllocCount].muSize = luSize;
+        mpAddressedAllocRequests[muAddressedAllocCount].muOffset = luOffset;
+        mpAddressedAllocRequests[muAddressedAllocCount].mpOwner = lpOwner;
+
+        const u32 luIndex = muAddressedAllocCount;
+        muAddressedAllocCount = luIndex + 1;
+        return luIndex;
+    }
 }

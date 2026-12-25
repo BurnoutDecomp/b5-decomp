@@ -197,26 +197,6 @@ bool VehicleState::Detach()
 //   cmpwi r30,8 ; blt skip-assert     (index >= 8 fires the range assert)
 //   cmplwi r28,0 ; bne skip-assert    (asset == 0 fires the non-null assert)
 //   stw r28,0 ; std r27,8 ; stw r30,4 ; return this(r31)
-// =============================================================================
-// The original body is a header inline (its asserts name BrnVehicleState.h:275/276); ARTIST
-// stores the index, the token, then the asset (0x8268203C..0x82682044).
-void VehicleState::AttachInfo::Construct(
-    CgsID lVehicleID, const BrnResource::VehicleListEntry* lpVehicleAsset, s32 liVehicleIndex )
-{
-    // Signed bounds check -- the X360 compares as a signed int (blt/cmpwi).
-    CGS_ASSERT_AT(
-        liVehicleIndex >= 0 && liVehicleIndex < static_cast<s32>(KI_MAX_ACTIVE_RACE_CARS),
-        "liVehicleIndex >= 0 && liVehicleIndex < static_cast<int32_t>(BrnWorld::KI_MAX_ACTIVE_RACE_CARS)",
-            CGS_ARTIST_FILE, 275);
-
-
-    CGS_ASSERT_AT(lpVehicleAsset != 0, "lpVehicleAsset", CGS_ARTIST_FILE, 276);
-
-    miVehicleIndex = liVehicleIndex; // stw r30, 0x04
-    mAssetID       = lVehicleID;     // std r27, 0x08
-    mpVehicleAsset = lpVehicleAsset; // stw r28, 0x00
-}
-
 } // namespace Vehicles
 } // namespace BrnSound
 

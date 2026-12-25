@@ -141,17 +141,6 @@ GlobalIrradianceManager::ComputeIrradiance( const Vector3 lKeyLightDirection,
 }
 
 // ---------------------------------------------------------------------------------------------
-// GetIrradianceMatrix @0x827B0500 (DWARF h:57)
-// ---------------------------------------------------------------------------------------------
-Matrix44
-GlobalIrradianceManager::GetIrradianceMatrix( u8 lu8Colour ) const
-{
-    CGS_ASSERT_AT( lu8Colour < E_NUM_COLOURS, "lu8Colour < 3" , CGS_ARTIST_BRNGLOBALIRRADIANCEMANAGER_H_FILE, 100);
-
-    return maIrradianceMatrix[lu8Colour];
-}
-
-// ---------------------------------------------------------------------------------------------
 // ComputeFrameCoeffs @0x827C5188 (DWARF cpp:211; locals lUpDirection :215, lSunFillDirection :220,
 // lRightDirection :225)
 //

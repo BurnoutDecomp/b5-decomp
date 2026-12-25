@@ -59,74 +59,6 @@ namespace GameDataIO
         Clear();
     }
 
-    // ARTIST823B16E0 /82663EE0: read/write lock gates, one status byte at +9.
-    const CgsResource::ResourceIO::FileSystemStatusInterface* OutputBuffer::GetFileSystemStatusInterface() const
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(),
-            "Not locked for reading\n", CGS_ARTIST_FILE, 178);
-        return &mFileSystemStatusInterface;
-    }
-
-    void OutputBuffer::SetFileSystemStatusInterface(const CgsResource::ResourceIO::FileSystemStatusInterface* lpStatus)
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNGAMEDATAMODULEIO_FILE, 179);
-        mFileSystemStatusInterface = *lpStatus;
-    }
-
-    // @ 0x82663F90 -- read-locked accessor (asserts at DWARF h:211).
-    const RequestInterface<InputBuffer::knRequestInterfaceQueueSize>* InputBuffer::GetRequestInterface() const
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNGAMEDATAMODULEIO_FILE, 211);
-        return &mRequestInterface;
-    }
-
-    // @ 0x823B1788 -- write-locked accessor (asserts at DWARF h:218).
-    RequestInterface<InputBuffer::knRequestInterfaceQueueSize>* InputBuffer::GetRequestInterface()
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(),
-            "Not locked for writing\n",
-            CGS_ARTIST_FILE, 218);
-        return &mRequestInterface;
-    }
-
-    // @ 0x823B1830 -- write-locked AttribSys accessor (fires assert at DWARF h:226). Returns this+32788
-    // (= &mAttribSysRequestInterface -- the real committed templated interface).
-    CgsAttribSys::AttribSysIO::AttribSysRequestInterface<InputBuffer::kiAttribSysRequestInterfaceQueueSize>*
-    InputBuffer::GetAttribSysRequestInterface()
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 226);
-        return &mAttribSysRequestInterface;
-    }
-
-    // @ 0x82664038 -- read-locked AttribSys accessor (fires assert at DWARF h:233). Returns this+32788
-    // (= &mAttribSysRequestInterface, right after the 4-byte IOBuffer base + RequestInterface<32768>
-    // (32784 bytes)).
-    const CgsAttribSys::AttribSysIO::AttribSysRequestInterface<InputBuffer::kiAttribSysRequestInterfaceQueueSize>*
-    InputBuffer::GetAttribSysRequestInterface() const
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNGAMEDATAMODULEIO_FILE, 233);
-        return &mAttribSysRequestInterface;
-    }
-
-    // @ 0x823B18D8 -- read-locked accessor. Tests IOBuffer status bit 4 (read-lock); on failure fires
-    // the assert. Returns mpAllocatorList (this+4; asm `lwz r3,4(r28)` loads the POINTER value stored
-    // there, right after the 4-byte CgsModule::IOBuffer status base).
-    const AllocatorList* OutputBuffer::GetAllocatorList() const
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(),
-            "Not locked for reading\n",
-            CGS_ARTIST_FILE, 258);
-        return mpAllocatorList;
-    }
-
-    // @ 0x826640E0 -- write-locked mutator. Tests IOBuffer status bit 3 (write-lock); on failure fires
-    // the assert. Stores the list pointer into mpAllocatorList (this+4; asm `stw r27,4(r28)`).
-    void OutputBuffer::SetAllocatorList(const AllocatorList* lpAllocatorList)
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNGAMEDATAMODULEIO_FILE, 265);
-        mpAllocatorList = lpAllocatorList;
-    }
-
     // @ 0x823B1638 -- read-locked accessor. Tests IOBuffer status bit 4 (read-lock); on failure fires
     // the assert. Returns &mbLiveUpdateStatus (this+8; asm `addi r3,r28,8`; IDA return type
     // unsigned __int8*). X360 symbol GetLive[UpdateStatus]; the PS3 DWARF drifts this slot into
@@ -143,15 +75,6 @@ namespace GameDataIO
     {
         CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading\n");
         return &mbLiveUpdateStatus;
-    }
-
-    // @ 0x82663E30 -- write-locked mutator. Tests IOBuffer status bit 3 (write-lock); on failure fires
-    // the assert. Copies a single status byte from *lpStatus into mbLiveUpdateStatus (this+8; asm
-    // `lbz r11,0(r27); stb r11,8(r28)`). X360 symbol SetLiveUpdateStatus.
-    void OutputBuffer::SetLiveUpdateStatus(const u8* lpStatus)
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNGAMEDATAMODULEIO_FILE, 175);
-        mbLiveUpdateStatus = *lpStatus;
     }
 
     // -------- explicit instantiations: InputBuffer::AppendRequestInterface<N> --------

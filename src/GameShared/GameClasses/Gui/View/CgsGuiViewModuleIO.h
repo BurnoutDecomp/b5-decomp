@@ -22,6 +22,7 @@
 // == VariableEventQueue<18432,16>); the X360 Construct/Destruct targets prove the size here.
 #pragma once
 
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include "types.hpp"
 
 #include "GameShared/GameClasses/Module/CgsIOBuffer.h"  // CgsModule::IOBuffer (1-byte FlagSet base)
@@ -116,3 +117,63 @@ namespace ViewIO
     };
 }
 }
+
+#ifndef CGS_ARTIST_CGSGUIVIEWMODULEIO_H_FILE
+#define CGS_ARTIST_CGSGUIVIEWMODULEIO_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\gui\\view\\CgsGuiViewModuleIO.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace CgsGui { namespace ViewIO {
+    // X360 0x8284F040: read-lock handle to the embedded GUI event queue (this+4).
+    inline const OutputBuffer::GuiEventQueue* OutputBuffer::GetGuiEventQueue() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_CGSGUIVIEWMODULEIO_H_FILE, 237);
+        return &mGuiEvents;
+    }
+
+    // X360 0x8284F0E8: the write twin (GuiModule::Update @0x828602C8 fetches it before
+    // appending the AptCommunicator trigger queue into this buffer).
+    inline OutputBuffer::GuiEventQueue* OutputBuffer::GetGuiEventQueue()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_CGSGUIVIEWMODULEIO_H_FILE, 253);
+        return &mGuiEvents;
+    }
+
+    // X360 0x824F7A10: read-lock (bit 4) handle to the immediate-mode renderer set. Returns
+    // this + 0x10020 == &mRendererSet.
+    inline const ImRendererSet& InputBuffer::GetImRenderers() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_CGSGUIVIEWMODULEIO_H_FILE, 156);
+        return mRendererSet;
+    }
+
+    // X360 0x824F7AB8: write-lock (bit 3) handle to the embedded view-state event queue. A Get*
+    // that checks the WRITE lock (the AddViewState writers acquire it before Append'ing);
+    // reproduced verbatim. Returns this + 4 == &mViewStateQueue.
+    inline InputBuffer::ViewStateQueue& InputBuffer::GetViewStateQueue()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_CGSGUIVIEWMODULEIO_H_FILE, 188);
+        return mViewStateQueue;
+    }
+
+    // X360 0x8284EF98 (baked CgsGuiViewModuleIO.h:172): read-lock (bit 4) handle to the
+    // view-state queue -- the ViewModule::Update-side reader.
+    inline const InputBuffer::ViewStateQueue* InputBuffer::GetViewStateQueue() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_CGSGUIVIEWMODULEIO_H_FILE, 172);
+        return &mViewStateQueue;
+    }
+
+    // X360 0x82856EC8: write-lock (bit 3); assigns the source renderer set into mRendererSet.
+    // Copies the source set's 5 renderer-pointer slots (console: a 20-byte 5-dword head copy)
+    // into mRendererSet, then assigns the source camera (src+0x20) into the embedded mCamera.
+    // Unlike the CgsGuiModuleIO::InputBuffer sibling there is NO old-camera save/restore: both
+    // head and camera are taken from the source.
+    // DWARF CgsGuiViewModuleIO.h:140 (streamed assert, ARTIST 0x82856EEC; lStrStream is the only local). The set is
+    // assigned whole: ARTIST copies the five renderer slots and calls Camera::operator= (0x82218ED0) on the member.
+    inline void InputBuffer::SetImRenderers(const ImRendererSet& lRendererSet)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_CGSGUIVIEWMODULEIO_H_FILE, 140);
+
+        mRendererSet = lRendererSet;
+    }
+}}

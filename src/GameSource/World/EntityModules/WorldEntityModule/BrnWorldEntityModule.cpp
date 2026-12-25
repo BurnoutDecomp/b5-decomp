@@ -1352,24 +1352,6 @@ WorldEntityModule::DEBUG_RenderAdvertLineTest( Vector3::InParam lAdvertPosition,
     }
 }
 
-// ARTIST822BB150; DecFIGS BrnWorldEntityModule.h:632. The Surfaces element
-// is a 24-byte RefSpec; ld8 reads its full collection key, not the low word.
-void WorldEntityModule::GetSurface(u8 luSurfaceId, Attrib::Gen::surface* lpOutSurface) const
-{
-    if (lpOutSurface == 0)
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert(
-            "lpOutSurface != NULL",
-            CGS_ASSERT_LOCATION("d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\EntityModules/WorldEntityModule/BrnWorldEntityModule.h",
-            634));
-        CgsDev::Assert::EndAssert();
-    }
-    Attrib::Collection* lpCollection = Attrib::FindCollectionWithDefault(
-        0x68428A3C7836CF50ull, mSurfaceList.Surfaces(luSurfaceId).GetCollectionKey());
-    lpOutSurface->Change(lpCollection);
-}
-
 // =============================================================================
 // QueryWorldGraphicsUnload (DWARF cpp:1631)
 //
@@ -2051,8 +2033,6 @@ WorldEntityModule::HandleExternalRequests( const WorldEntityIO::InputBuffer_Post
 //  WorldModule::FilterFrustumTestResults hands the visible ids to
 //  GenerateDispatchLists above. The streamer-walking stand-in that fed the real
 //  feed while the scene manager was an inert gate has no callers left.)
-// =============================================================================
-
 // =============================================================================
 // ValidateCollision  @ 0x82306A48  (cpp:2430)
 // =============================================================================

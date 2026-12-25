@@ -255,4 +255,54 @@ namespace BrnDirector
     }
 }
 
+namespace BrnDirector {
+    // Non-gating guard, then the staged blend.
+    inline f32 BackgroundEffectRequest::GetBackgroundStartRequestBlendAmount() const
+    {
+        CGS_ASSERT_AT(HasBackgroundStartRequest(), "HasBackgroundStartRequest()", CGS_ARTIST_BRNDIRECTOREFFECTTRIGGER_FILE, 249);   // non-gating
+        return mfBlendAmount;
+    }
+
+    // Apply the pending request against the live interface: a stop request stops the
+    // named background hook; a start request registers it (the console inlines
+    // RegisterStartingBackgroundEffectWithName's three stores).
+    // NOTE (attested): the pending flag clears ONLY when the hook does NOT exist yet --
+    // an applied request stays pending and re-applies each frame.
+    inline void BackgroundEffectRequest::RegisterAndUpdateRequest(EffectInterface* lpEffectInterface)
+    {
+        CGS_ASSERT_AT(lpEffectInterface != 0,
+            "lpEffectInterface != NULL", CGS_ARTIST_BRNDIRECTOREFFECTTRIGGER_FILE, 361 /* ARTIST 0x82232EB8 */);
+
+
+        if (mbStartRequested)
+        {
+            if (mbStopRequest)
+            {
+                if (lpEffectInterface->HookExists(mHookName.mHookNameString))
+                {
+                    lpEffectInterface->RegisterStoppingBackgroundEffectWithName(mHookName);
+                    return;
+                }
+            }
+            else
+            {
+                if (lpEffectInterface->HookExists(mHookName.mHookNameString))
+                {
+                    lpEffectInterface->RegisterStartingBackgroundEffectWithName(mHookName, mfBlendAmount);
+                    return;
+                }
+            }
+            mbStartRequested = false;
+        }
+    }
+
+// The tripwire (non-gating), then the blend.
+inline f32 EffectInterface::GetCurrentEffectBlendAmount() const
+{
+    CGS_ASSERT_AT(mbHasCurrentEffectName,
+        "HasCurrentEffectName()", CGS_ARTIST_BRNDIRECTOREFFECTTRIGGER_FILE, 115 /* ARTIST 0x821F1840 */);   // non-gating
+    return mfCurrentEffectBlendAmount;
+}
+}
+
 #endif // GAMESOURCE_DIRECTOR_UTILS_BRN_DIRECTOR_EFFECT_TRIGGER_H

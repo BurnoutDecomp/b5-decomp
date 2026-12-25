@@ -770,4 +770,39 @@ private:
 } // namespace Camera
 } // namespace BrnDirector
 
+#ifndef CGS_ARTIST_BRNCOLLISIONPOLICY_H_FILE
+#define CGS_ARTIST_BRNCOLLISIONPOLICY_H_FILE "..\\..\\..\\GameSource\\Director/Camera/BrnCollisionPolicy.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace BrnDirector { namespace Camera {
+// @ 0x821F38E0 -- h:489. The latch is raised BEFORE the assert (the asm's stb 1,0x23C precedes the
+// compare); NaN heights fire the assert like the X360's fcmpu (bgt-only skip). The height is the
+// embedded ground constraint's (+0x210 == mGroundConstraint +0x50).
+inline void VisibilityCollisionPolicy::SetDesiredHeight(f32 lfDesiredHeight)
+{
+    mbUseGroundConstraint = true;
+    CGS_ASSERT_AT(lfDesiredHeight > 0.0f,
+        "lfDesiredHeight > 0.0f",
+            CGS_ARTIST_BRNCOLLISIONPOLICY_H_FILE, 489 /* ARTIST 0x821F391C */);   // :489 (non-gating)
+
+    mGroundConstraint.SetDesiredHeight(lfDesiredHeight);
+}
+
+// @ 0x821F37C8 -- h:425 wrapper assert, then the embedded geometry predictor's accessor (its own
+// :206 "mbWillCollide" tripwire, exactly the X360's second inlined assert).
+inline f32 VisibilityCollisionPolicy::TimeUntilCollisionWithGeometry() const
+{
+    CGS_ASSERT_AT(WillCollideWithGeometry(), "WillCollideWithGeometry()", CGS_ARTIST_BRNCOLLISIONPOLICY_H_FILE, 425);   // :425 (non-gating)
+    return mGeometryCollisionPredictor.GetTimeUntilCollision();
+}
+
+// @ 0x821F3858 -- h:431 wrapper assert, then the embedded vehicle predictor's accessor
+// GetSoonestPredictedCollision (its own BrnVehicleCollisionPredictor.h:69 "HasPredictedCollision()" tripwire).
+inline f32 VisibilityCollisionPolicy::TimeUntilCollisionWithVehicle() const
+{
+    CGS_ASSERT_AT(WillCollideWithVehicle(), "WillCollideWithVehicle()", CGS_ARTIST_BRNCOLLISIONPOLICY_H_FILE, 431);     // :431 (non-gating)
+    return mVehicleCollisionPredictor.GetSoonestPredictedCollision().mfTimeUntilCollision;
+}
+}}
+
 #endif // GAMESOURCE_DIRECTOR_CAMERA_BRN_COLLISION_POLICY_H

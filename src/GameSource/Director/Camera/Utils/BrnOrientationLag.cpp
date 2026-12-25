@@ -73,19 +73,6 @@ namespace Utils
         CGS_ASSERT_AT(mpParameters != NULL, "mpParameters != NULL", CGS_ARTIST_CPP, 50);   // ARTIST 0x821F984C: li r5, 0x32
     }
 
-    // The lagged output transform (DWARF BrnOrientationLag.h:65). Inlined at its one read site,
-    // BehaviourRig::Update @0x822427C0, as the header's own tripwire and then the four row loads:
-    //     lbz r11, 0x44(lag) ; beq skip        -- mbFirstFrame
-    //     assert "!mbFirstFrame"                 (BrnOrientationLag.h:103, 0x82242C80..0x82242C9C)
-    //     lvx128 x4 off lag+0x00                 (mLastTransform)
-    // [FX-DIRECTOR2 2026-09-25] the tripwire was missing. It fires when the lag is read before
-    // the first Update has seeded it.
-    const rw::math::vpu::Matrix44Affine& OrientationLag::GetTransform() const
-    {
-        CGS_ASSERT_AT(!mbFirstFrame, "!mbFirstFrame", CGS_ARTIST_H, 103);
-        return mLastTransform;
-    }
-
     // DWARF BrnOrientationLag.h:53. The PS3 build keeps an out-of-line body
     // (._ZN11BrnDirector6Camera5Utils14OrientationLag9ConstructEv @0x168C8: +64 = 0, +68 = 1); the
     // X360 inlines the same two stores into BehaviourRig::Construct @0x82242488 on the lag at rig

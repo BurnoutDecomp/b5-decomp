@@ -1,5 +1,7 @@
 #pragma once
 
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
+#include "GameShared/GameClasses/Development/Log/CgsLog.h"
 #include "types.hpp"
 #include "rw/rwcore_structs.h"                  // rw::IResourceAllocator (base), rw::Resource, rw::ResourceDescriptor
 #include <eathread/eathread_mutex.h>            // EA::Thread::Mutex (mMutex)
@@ -159,3 +161,115 @@ namespace TestBed
 // CgsTestBedAllocator.cpp:10 - the optional "tag the next allocation with this string" debug hook.
 extern const char* gpcDebugAllocString;
 extern bool        gbRemoveDebugStringAfterUse;
+
+#ifndef CGS_ARTIST_CGSTESTBEDALLOCATOR_H_FILE
+#define CGS_ARTIST_CGSTESTBEDALLOCATOR_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/CgsTestBedAllocator.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace CgsSound { namespace TestBed {
+    inline void Allocator::SetAllocator(rw::IResourceAllocator* lpAllocator)
+    {
+        CGS_ASSERT_STREAM_AT(!mpAllocator || lpAllocator == mpAllocator,
+                             "Testbed::Allocator::SetAllocator(): mpAllocator is already set\n",
+                             CGS_ARTIST_CGSTESTBEDALLOCATOR_H_FILE, 247);
+        mpAllocator = lpAllocator;
+    }
+
+    inline void Allocator::SanityCheck()
+    {
+        Header* lpHeader = mpFirstHeader;
+        while (lpHeader)
+        {
+            lpHeader->SanityCheck(mHistory, mpcName);
+            lpHeader = lpHeader->mpNext;
+            if (mpFirstHeader == lpHeader)
+            {
+                CGS_FAIL_STREAM_AT(
+                                     "Cycle in allocation list. Makes no bloody sense whatsoever, but there it is...\n",
+                                     CGS_ARTIST_CGSTESTBEDALLOCATOR_H_FILE, 287);
+            }
+        }
+    }
+
+    inline void Allocator::SafeDump()
+    {
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Dumping all allocations [" << mpcName << "]:\n";
+        }
+
+        // DWARF locals lpHeader (h:298) and size_t luCount (h:299); the streamed assert's lStrStream (h:309).
+        Header* lpHeader = mpFirstHeader;
+        size_t  luCount  = 0;
+        while (lpHeader)
+        {
+            lpHeader->Dump(mHistory);
+            lpHeader = lpHeader->mpNext;
+            ++luCount;
+            if (mpFirstHeader == lpHeader)
+            {
+                CGS_FAIL_STREAM_AT(
+                                     "Cycle in allocation list. Makes no bloody sense whatsoever, but there it is...\n",
+                                     CGS_ARTIST_CGSTESTBEDALLOCATOR_H_FILE, 309);
+            }
+        }
+
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Total of "
+                                       << muBytesAllocated
+                                       << " bytes of user memory allocated in "
+                                       << luCount
+                                       << " allocations.\n";
+        }
+    }
+
+    inline void Allocator::Header::SanityCheck(History& lHistoryOfAllocs, const char* lpcName)
+    {
+        if (!mStartGuard.IsValid() || (mpNext && !IsValidMemoryAddress(mpNext)))
+        {
+            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                *CgsDev::Log::gpDebugPrint << "ERROR START GUEARD TRAMPLE:";
+            goto ErrorMessage;
+        }
+
+        if (!GetEndGuard().IsValid())
+        {
+            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                *CgsDev::Log::gpDebugPrint << "ERROR END GUARD TRAMPLE:";
+
+ErrorMessage:
+            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                *CgsDev::Log::gpDebugPrint << "<" << GetClientAddress() << ">";
+
+            if (IsValidMemoryAddress(lpcName))
+            {
+                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                    *CgsDev::Log::gpDebugPrint << "[" << lpcName << "]";
+            }
+            else
+            {
+                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                    *CgsDev::Log::gpDebugPrint << "[" << static_cast<void*>(const_cast<char*>(lpcName)) << "]";
+            }
+
+            if (IsValidMemoryAddress(mpcName))
+            {
+                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                    *CgsDev::Log::gpDebugPrint << "\"" << mpcName << "\" ";
+            }
+            else
+            {
+                void* lpPtr = const_cast<char*>(mpcName);
+                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                    *CgsDev::Log::gpDebugPrint << "Name [BadPtr]" << lpPtr;
+            }
+
+            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                *CgsDev::Log::gpDebugPrint << " which is " << (u32)muSize << " bytes in size.\n";
+
+            lHistoryOfAllocs.DumpAllPossibleDanglers(static_cast<u8*>(GetClientAddress()));
+            CGS_FAIL_AT("Error", CGS_ARTIST_CGSTESTBEDALLOCATOR_H_FILE, 761);
+        }
+    }
+}}

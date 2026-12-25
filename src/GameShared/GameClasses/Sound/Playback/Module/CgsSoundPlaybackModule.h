@@ -1,6 +1,7 @@
 #ifndef GAMESHARED_GAMECLASSES_SOUND_PLAYBACK_MODULE_CGSSOUNDPLAYBACKMODULE_H
 #define GAMESHARED_GAMECLASSES_SOUND_PLAYBACK_MODULE_CGSSOUNDPLAYBACKMODULE_H
 
+#include <cstring>
 #include "types.hpp"
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"
@@ -449,5 +450,73 @@ Module::EReleaseStage operator++(Module::EReleaseStage& leEnumIndex, int);
 } // namespace Module
 } // namespace Playback
 } // namespace CgsSound
+
+#ifndef CGS_ARTIST_CGSSOUNDPLAYBACKMODULE_H_FILE
+#define CGS_ARTIST_CGSSOUNDPLAYBACKMODULE_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/Module/CgsSoundPlaybackModule.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace CgsSound { namespace Playback { namespace Module {
+inline void Module::ImportStringTable(const Registry& lRegistry)
+{
+    size_t luStringTableSize = lRegistry.GetUsedStringTable();
+    if (luStringTableSize != 0)
+    {
+        Module::StringTable* lpStringTable = static_cast<Module::StringTable*>(
+            (*mhEnvironment).Allocate(luStringTableSize + offsetof(Module::StringTable, macData),
+                                    4, "StringTable"));
+        if (lpStringTable != 0)
+        {
+            lpStringTable->mpNext = mpStringTable;
+            mpStringTable = lpStringTable;
+
+            char* lpcString = lpStringTable->macData;
+            std::memcpy(lpcString, lRegistry.GetStringTableStart(), luStringTableSize);
+
+            // Intern every string of the copy.
+            do
+            {
+                size_t luStringLen = std::strlen(lpcString) + 1;
+                CGS_ASSERT_AT(luStringTableSize >= luStringLen, "luStringTableSize >= luStringLen",
+                              CGS_ARTIST_CGSSOUNDPLAYBACKMODULE_H_FILE, 614);
+                Name lName(lpcString);
+                luStringTableSize -= luStringLen;
+                lpcString += luStringLen;
+            } while (luStringTableSize != 0);
+        }
+    }
+}
+
+inline void Module::AddRegistry(Registry& lRegistry, ERegistryDestination leDestination)
+{
+    lRegistry.FixUp();
+    lRegistry.Resolve(lRegistry);
+    ImportStringTable(lRegistry);
+
+    switch (leDestination)
+    {
+    case E_REG_DEST_MODULE:
+        GetEnvironment().GetRegistry() += lRegistry;
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint
+                << "[>>] Main Sound Registry Usage:\n\t"
+                << GetEnvironment().GetRegistry().GetEntityCount() << " entities used:\n\t"
+                << GetEnvironment().GetRegistry().GetAvailableEntityCount() << " entities available\n\t"
+                << GetEnvironment().GetRegistry().GetUsedSpace() << " bytes used\n\t"
+                << GetEnvironment().GetRegistry().GetAvailableSpace() << " bytes available\n";
+        }
+        break;
+    case E_REG_DEST_AEMS_FACTORY:
+        mhAemsFactory->AddRegistry(lRegistry);
+        break;
+    case E_REG_DEST_RWAC_FACTORY:
+        mhRwacFactory->AddRegistry(lRegistry);
+        break;
+    default:
+        CGS_FAIL_AT("", CGS_ARTIST_CGSSOUNDPLAYBACKMODULE_H_FILE, 585);
+        break;
+    }
+}
+}}}
 
 #endif // GAMESHARED_GAMECLASSES_SOUND_PLAYBACK_MODULE_CGSSOUNDPLAYBACKMODULE_H

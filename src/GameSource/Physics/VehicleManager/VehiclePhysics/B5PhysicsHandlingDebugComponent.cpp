@@ -804,20 +804,6 @@ namespace Vehicle
                                            lpacRearWheels);
     }
 
-    // BrnPhysics::Vehicle::DebugComponent::SetLastWallTriangle
-    //   Record the collision triangle of the last wall the car scraped (for the
-    //   DrawLastWallTriangle debug overlay). The console asserts lpTriangle != NULL then copies the
-    //   whole 80-byte AOSTriangle, which is exactly the member assign.
-    void DebugComponent::SetLastWallTriangle(const CgsGeometric::Triangle4::AOSTriangle* lpTriangle)
-    {
-        CGS_ASSERT_AT(lpTriangle != 0,
-            "lpTriangle != NULL",
-                "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\vehiclemanager\\VehiclePhysics/B5PhysicsHandlingDebugComponent.h", 762 /* ARTIST 0x825B4D8C */);
-
-
-        mLastWallTriangle = *lpTriangle;
-    }
-
     // BrnPhysics::Vehicle::DebugComponent::Update
     //   The per-car debug tick VehicleManager::UpdateVehiclePhysics calls once per live car with
     //   the sim timestep. It samples, it never drives anything: it accumulates time into the

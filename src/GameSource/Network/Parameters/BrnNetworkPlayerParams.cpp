@@ -111,52 +111,7 @@ namespace BrnNetwork
         return &mData;
     }
 
-    // GetFreeBurnCarID @ 0x82541D50 -- read the stored car-id string, translate the
-    // '?' placeholders back to spaces, compress it to a CgsID, and hand it out
-    // through *lpCarId. DWARF-declared return type is void.
-    void PlayerParamsBase::GetFreeBurnCarID(CgsID* lpCarId)
-    {
-        CGS_ASSERT_AT(lpCarId != 0, "lpCarId", CGS_ARTIST_PLAYERPARAMS_H_FILE, 358);
-
-        // The stored string uses '?' where a space would otherwise sit: copy it through
-        // CgsCore::StrnCpy (CgsStringUtils.h:55, ARTIST 0x82541E58).
-        char laCarId[KI_CGSID_STRING_LEN];
-        CgsCore::StrnCpy(laCarId, mData.macCarId, KI_CGSID_STRING_LEN);
-        for (int i = 0; i < KI_CGSID_STRING_LEN; ++i)
-        {
-            if (laCarId[i] == '?')
-                laCarId[i] = ' ';
-        }
-
-        *lpCarId = CgsIDCompress(laCarId);
-    }
-
     // GetPlayerTeam @ 0x82541BA0 is header-inline now (BrnNetworkPlayerParams.h).
-
-    // SetConsoleFrameRate @ 0x82541C38 -- record the 50Hz flag from the requested
-    // console frame rate. UNKNOWN(-1) leaves the flag cleared; 50 sets it; 60 clears
-    // it; any other value is invalid.
-    void PlayerParamsBase::SetConsoleFrameRate(CgsSystem::EFrameRate leFrameRate)
-    {
-        mData.mxFlags &= static_cast<s8>(~CLobbyPlayerParamsData::KX_IS_50HZ);
-
-        switch (leFrameRate)
-        {
-        case CgsSystem::E_FRAMERATE_UNKNOWN:
-            break;
-
-        case CgsSystem::E_FRAMERATE_50HZ:
-            mData.mxFlags |= CLobbyPlayerParamsData::KX_IS_50HZ;
-            break;
-
-        case CgsSystem::E_FRAMERATE_60HZ:
-            break;
-
-        default:
-            CGS_FAIL_STREAM_AT("Invalid frame rate " << leFrameRate, CGS_ARTIST_PLAYERPARAMS_H_FILE, 317);
-            break;
-        }
-    }
 
     // SetFreeBurnCarID @ 0x82541CF0 -- un-compress a CgsID into the stored car-id
     // string, then translate spaces to '?' placeholders so the field never carries a

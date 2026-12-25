@@ -27,6 +27,7 @@
 // are accessed BY NAME.
 // ===================================================================================
 
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include "types.hpp"
 
 namespace BrnGui { class GuiModule; struct GuiDebugComponent; class ProfileManager; }
@@ -132,4 +133,26 @@ namespace CgsGui
         u8        maPad001D[3];      // +0x1D  alignment to +0x20
         Listener* mpListener;        // +0x20
     };
+}
+
+#ifndef CGS_ARTIST_CGSGUIDEINTEGRATION_H_FILE
+#define CGS_ARTIST_CGSGUIDEINTEGRATION_H_FILE "..\\..\\..\\GameShared\\GameClasses\\GUi/CgsGuideIntegration.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace CgsGui {
+    // X360 0x824F7720. Bind lrListener as the profile listener; asserts if one is already
+    // attached. When the profile is already live (miState==1) the new listener is immediately
+    // primed (sign-in state, current user name, current profile settings).
+    inline void SystemUserProfile::AttachListener(Listener& lListener)
+    {
+        CGS_ASSERT_STREAM_AT(mpListener == 0, "SystemUserProfile::AttachListener: listener already attached", CGS_ARTIST_CGSGUIDEINTEGRATION_H_FILE, 241);
+
+        mpListener = &lListener;            // stw r27,0x20(this)
+        if (miState == E_USERSIGNINSTATE_SIGNEDIN)
+        {
+            lListener.SigninStateChanged(E_USERSIGNINSTATE_SIGNEDIN); // vtable +8
+            mpListener->UserNameChanged(macUserName);                 // vtable +0
+            UpdateProfileSettings();
+        }
+    }
 }

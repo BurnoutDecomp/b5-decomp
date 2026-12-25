@@ -70,6 +70,7 @@
 // identical on both targets, and the input buffer's total.
 // ===========================================================================
 
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include "types.hpp"
 #include "BrnCommonTypes.h"                                                     // Vector3 (InUpdateBody::mPadding)
 
@@ -343,3 +344,74 @@ namespace OverlapGenerationIO
     CGS_STATIC_ASSERT((sizeof(InputBuffer) == 2359888), "sizeof(OverlapGenerationIO::InputBuffer) == 2,359,888 (DestroyIOBuffer 0x828C53F0)");
 }
 }
+
+#ifndef CGS_ARTIST_CGSOVERLAPGENERATIONMODULEIO_H_FILE
+#define CGS_ARTIST_CGSOVERLAPGENERATIONMODULEIO_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\contactgen\\CgsOverlapGenerationModuleIO.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace CgsSceneManager { namespace OverlapGenerationIO {
+inline const InAddBodyQueue* InputBuffer::GetAddBodyQueue() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_CGSOVERLAPGENERATIONMODULEIO_H_FILE, 222);
+    return &mAddBodyQueue;
+}
+
+inline const InUpdateBodyQueue* InputBuffer::GetUpdateBodyQueue() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_CGSOVERLAPGENERATIONMODULEIO_H_FILE, 223);
+    return &mUpdateBodyQueue;
+}
+
+inline const InRemoveBodyQueue* InputBuffer::GetRemoveBodyQueue() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_CGSOVERLAPGENERATIONMODULEIO_H_FILE, 224);
+    return &mRemoveBodyQueue;
+}
+
+inline const InForceNoPaddingQueue* InputBuffer::GetForceNoPaddingQueue() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_CGSOVERLAPGENERATIONMODULEIO_H_FILE, 225);
+    return &mForceNoPaddingQueue;
+}
+
+inline InAddBodyQueue* InputBuffer::GetAddBodyQueue()
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_CGSOVERLAPGENERATIONMODULEIO_H_FILE, 227);
+    return &mAddBodyQueue;
+}
+
+inline InUpdateBodyQueue* InputBuffer::GetUpdateBodyQueue()
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_CGSOVERLAPGENERATIONMODULEIO_H_FILE, 228);
+    return &mUpdateBodyQueue;
+}
+
+inline InRemoveBodyQueue* InputBuffer::GetRemoveBodyQueue()
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_CGSOVERLAPGENERATIONMODULEIO_H_FILE, 229);
+    return &mRemoveBodyQueue;
+}
+
+inline InForceNoPaddingQueue* InputBuffer::GetForceNoPaddingQueue()
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_CGSOVERLAPGENERATIONMODULEIO_H_FILE, 230);
+    return &mForceNoPaddingQueue;
+}
+}}
+
+
+namespace CgsSceneManager { namespace OverlapGenerationIO {
+inline const OutOverlappingPairQueue* OutputBuffer::GetOverlappingPairQueue() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(),
+               "Not locked for reading\n", CGS_ARTIST_CGSOVERLAPGENERATIONMODULEIO_H_FILE, 266);
+    return &mOverlappingPairQueue;
+}
+
+inline OutOverlappingPairQueue* OutputBuffer::GetOverlappingPairQueue()
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(),
+               "Not locked for writing\n", CGS_ARTIST_CGSOVERLAPGENERATIONMODULEIO_H_FILE, 267);
+    return &mOverlappingPairQueue;
+}
+}}

@@ -14,6 +14,9 @@
 // in the RaceCarEntityModuleIO / WorldModuleIO buffers.
 // ============================================================================
 
+#include "GameSource/World/BrnEntityTypes.h"
+#include "rw/math/vpu/vector3_operation.h"
+#include "rw/math/vpu/matrix44affine_operation.h"
 #include "types.hpp"
 #include "GameShared/GameClasses/Core/CgsAssert.h"                                // CGS_ASSERT (SetRaceCarsAddedForCollision's tripwire)
 #include "GameShared/GameClasses/Module/CgsEventQueue.h"                          // CgsModule::EventQueue<T,N>
@@ -463,3 +466,150 @@ namespace Vehicle
     };
 }
 }
+
+
+namespace BrnPhysics { namespace Vehicle {
+    // @0x8271C600  VehicleInputInterface::CreatePhysicalTraffic
+    //   Fill the spawn event and append it to mCreateTrafficEventQueue. Field order is the
+    //   parameter order (DWARF BrnVehicleInputInterface.h:141); the event layout is
+    //   BrnVehicleEvents.h:223 (sizeof 144, key @0x70, handle @0x78, type @0x80, cab @0x84,
+    //   CgsID @0x88), and the asm stores land on exactly those seats.
+    //   PPC: r4/r5/r6(ptr)/r7/r8/r9/r10 + v1/v2 + one 8-byte stack slot (arg_70 = lCgsID);
+    //   the floats ride VMX, so they cost no GPR.
+    inline void VehicleInputInterface::CreatePhysicalTraffic(
+            VolumeInstanceId lVolumeInstanceId,
+            CgsSceneManager::EntityId         lCrasherId,
+            Matrix44Affine::InParam lInitialTransform,
+            Vector3          lInitialVelocity,
+            Vector3          lAngularVelocity,
+            u64              lCarAssetAttribKey,
+            ResourceHandle   lModelHandle,
+            ETrafficType     leTrafficType,
+            bool             lbIsCab,
+            CgsID            lCgsID)
+    {
+        // Header-inline on the original: ARTIST asserts on BrnVehicleInputInterface.h:483..486.
+        CGS_ASSERT_AT(leTrafficType < E_TRAFFIC_TYPE_COUNT,
+                   "leTrafficType < BrnPhysics::Vehicle::E_TRAFFIC_TYPE_COUNT", CGS_ARTIST_FILE_BRNVEHICLEINPUTINTERFACE_H, 483);
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(lInitialTransform),
+                   "rw::math::IsValid( lInitialTransform )", CGS_ARTIST_FILE_BRNVEHICLEINPUTINTERFACE_H, 484);
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(lInitialVelocity),
+                   "rw::math::IsValid( lInitialVelocity )", CGS_ARTIST_FILE_BRNVEHICLEINPUTINTERFACE_H, 485);
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(lAngularVelocity),
+                   "rw::math::IsValid( lAngularVelocity )", CGS_ARTIST_FILE_BRNVEHICLEINPUTINTERFACE_H, 486);
+        CreatePhysicalTrafficEvent lEvent;
+        lEvent.mVolumeInstanceID  = lVolumeInstanceId;
+        lEvent.mCrasherID         = lCrasherId;
+        lEvent.mInitialTransform  = lInitialTransform;
+        lEvent.mInitialVelocity   = lInitialVelocity;
+        lEvent.mAngularVelocity   = lAngularVelocity;
+        lEvent.mCarAssetAttribKey = lCarAssetAttribKey;
+        lEvent.mModelHandle       = lModelHandle;
+        lEvent.meTrafficType      = leTrafficType;
+        lEvent.mbIsCab            = lbIsCab;
+        lEvent.mCgsID             = lCgsID;
+
+        mCreateTrafficEventQueue.AddEvent(lEvent);
+    }
+
+    // @0x8271C9C0 (478) VehicleInputInterface::CreateArticulatedTraffic.
+    // Validate and enqueue the cab/trailer spawn payload in the original field order.
+    inline void VehicleInputInterface::CreateArticulatedTraffic(
+            VolumeInstanceId lVolumeInstanceId_Cab,
+            Matrix44Affine::InParam lInitialTransform_Cab,
+            Vector3 lInitialVelocity_Cab,
+            Vector3 lAngularVelocity_Cab,
+            u64 lAssetAttribKey_Cab,
+            ResourceHandle lModelHandle_Cab,
+            CgsID lCgsId_Cab,
+            VolumeInstanceId lVolumeInstanceId_Trailer,
+            Matrix44Affine::InParam lInitialTransform_Trailer,
+            Vector3 lInitialVelocity_Trailer,
+            Vector3 lAngularVelocity_Trailer,
+            u64 lAssetAttribKey_Trailer,
+            ResourceHandle lModelHandle_Trailer,
+            CgsID lCgsId_Trailer,
+            ETrafficType leTrafficType)
+    {
+        CGS_ASSERT_AT(lVolumeInstanceId_Cab != CgsSceneManager::K_INVALID_VOLUME_INSTANCE_ID,
+                   "lVolumeInstanceID_Cab != CgsSceneManager::K_INVALID_VOLUME_INSTANCE_ID", CGS_ARTIST_FILE_BRNVEHICLEINPUTINTERFACE_H, 525);
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(lInitialTransform_Cab),
+                   "RwMathVPU::IsValid( lInitialTransform_Cab )", CGS_ARTIST_FILE_BRNVEHICLEINPUTINTERFACE_H, 526);
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(lInitialVelocity_Cab),
+                   "RwMathVPU::IsValid( lInitialVelocity_Cab )", CGS_ARTIST_FILE_BRNVEHICLEINPUTINTERFACE_H, 527);
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(lAngularVelocity_Cab),
+                   "RwMathVPU::IsValid( lAngularVelocity_Cab )", CGS_ARTIST_FILE_BRNVEHICLEINPUTINTERFACE_H, 528);
+        CGS_ASSERT_AT(lCgsId_Cab != 0, "lCgsId_Cab != kCGSID_NULL", CGS_ARTIST_FILE_BRNVEHICLEINPUTINTERFACE_H, 529);
+
+        CGS_ASSERT_AT(lVolumeInstanceId_Trailer != CgsSceneManager::K_INVALID_VOLUME_INSTANCE_ID,
+                   "lVolumeInstanceID_Trailer != CgsSceneManager::K_INVALID_VOLUME_INSTANCE_ID", CGS_ARTIST_FILE_BRNVEHICLEINPUTINTERFACE_H, 530);
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(lInitialTransform_Trailer),
+                   "RwMathVPU::IsValid( lInitialTransform_Trailer )", CGS_ARTIST_FILE_BRNVEHICLEINPUTINTERFACE_H, 531);
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(lInitialVelocity_Trailer),
+                   "RwMathVPU::IsValid( lInitialVelocity_Trailer )", CGS_ARTIST_FILE_BRNVEHICLEINPUTINTERFACE_H, 532);
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(lAngularVelocity_Trailer),
+                   "RwMathVPU::IsValid( lAngularVelocity_Trailer )", CGS_ARTIST_FILE_BRNVEHICLEINPUTINTERFACE_H, 533);
+        CGS_ASSERT_AT(lCgsId_Trailer != 0, "lCgsId_Trailer != kCGSID_NULL", CGS_ARTIST_FILE_BRNVEHICLEINPUTINTERFACE_H, 534);
+        CGS_ASSERT_AT(leTrafficType >= E_TRAFFIC_TYPE_POTENTIAL
+                       && leTrafficType < E_TRAFFIC_TYPE_COUNT,
+                   "leTrafficType >= E_TRAFFIC_TYPE_POTENTIAL && leTrafficType < E_TRAFFIC_TYPE_COUNT", CGS_ARTIST_FILE_BRNVEHICLEINPUTINTERFACE_H, 535);
+
+        CreateArticulatedTrafficEvent lEvent;
+        lEvent.mVolumeInstanceID_Cab = lVolumeInstanceId_Cab;
+        lEvent.mInitialTransform_Cab = lInitialTransform_Cab;
+        lEvent.mInitialVelocity_Cab = lInitialVelocity_Cab;
+        lEvent.mAngularVelocity_Cab = lAngularVelocity_Cab;
+        lEvent.mAssetAttribKey_Cab = lAssetAttribKey_Cab;
+        lEvent.mModelHandle_Cab = lModelHandle_Cab;
+        lEvent.mCgsId_Cab = lCgsId_Cab;
+        lEvent.mVolumeInstanceID_Trailer = lVolumeInstanceId_Trailer;
+        lEvent.mInitialTransform_Trailer = lInitialTransform_Trailer;
+        lEvent.mInitialVelocity_Trailer = lInitialVelocity_Trailer;
+        lEvent.mAngularVelocity_Trailer = lAngularVelocity_Trailer;
+        lEvent.mAssetAttribKey_Trailer = lAssetAttribKey_Trailer;
+        lEvent.mModelHandle_Trailer = lModelHandle_Trailer;
+        lEvent.mCgsId_Trailer = lCgsId_Trailer;
+        lEvent.meTrafficType = leTrafficType;
+
+        mCreateArticulatedTrafficEventQueue.AddEvent(lEvent);
+    }
+
+    // @0x8271D138  VehicleInputInterface::SetTrafficCrashing
+    //   Enqueues a 'traffic vehicle is now crashing' event. Asserts the entity is a traffic vehicle
+    //   (owner byte == 2), then appends a SetTrafficCrashingEvent with mbCrashing = true.
+    inline void VehicleInputInterface::SetTrafficCrashing(CgsSceneManager::EntityId lEntityId)
+    {
+        const CgsSceneManager::EntityId lSceneEntityId(static_cast<u32>(lEntityId));
+        CGS_ASSERT_AT(lSceneEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE,
+                      "lEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE",
+                      CGS_ARTIST_FILE_BRNVEHICLEINPUTINTERFACE_H, 565);
+
+        SetTrafficCrashingEvent lEvent;
+        lEvent.mEntityId  = lEntityId;
+        lEvent.mbCrashing = true;
+        mSetTrafficCrashingEventQueue.AddEvent(lEvent);
+    }
+
+    // @0x8271D1B8  VehicleInputInterface::SetTrafficNotCrashing
+    //   As SetTrafficCrashing but with mbCrashing = false, routed through the SAME queue.
+    inline void VehicleInputInterface::SetTrafficNotCrashing(CgsSceneManager::EntityId lEntityId)
+    {
+        const CgsSceneManager::EntityId lSceneEntityId(static_cast<u32>(lEntityId));
+        CGS_ASSERT_AT(lSceneEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE,
+                      "lEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE",
+                      CGS_ARTIST_FILE_BRNVEHICLEINPUTINTERFACE_H, 579);
+
+        SetTrafficCrashingEvent lEvent;
+        lEvent.mEntityId  = lEntityId;
+        lEvent.mbCrashing = false;
+        mSetTrafficCrashingEventQueue.AddEvent(lEvent);
+    }
+
+    inline void VehicleInputInterface::AppendTriangleCacheInterface(
+        const InTriangleCacheInterface* lpTriangleCacheInterface)
+    {
+        CGS_ASSERT_AT(lpTriangleCacheInterface != 0, "lpTriangleCacheInterface != NULL",
+                      CGS_ARTIST_FILE_BRNVEHICLEINPUTINTERFACE_H, 627);   // inline in the header on the original: li r5,0x273
+        mTriangleCacheInterface.Append(lpTriangleCacheInterface);
+    }
+}}

@@ -279,17 +279,6 @@ void SharedPlaylists::Construct()
 // maPausePlaylists[0] sits at +0x09D0 and each pause slot is one playlist further on.
 // Reached BY NAME here.
 // ----------------------------------------------------------------------------
-const ICEMoviePlaylist&
-SharedPlaylists::GetPausePlaylist() const
-{
-    CGS_ASSERT_AT(muCurrentPausePlaylist < KU_NUM_PAUSE_PLAYLISTS,
-        "muCurrentPausePlaylist < KI_NUM_PAUSE_PLAYLISTS",
-            CGS_ARTIST_BRNICEMOVIEPLAYER_FILE, 629 /* ARTIST 0x821F5A20 */);
-
-    return maPausePlaylists[muCurrentPausePlaylist];
-}
-
-// ----------------------------------------------------------------------------
 // BrnDirector::ICEMoviePlayer::Construct
 //
 // Build the player: construct the embedded playlist and camera, default-construct the
@@ -549,16 +538,6 @@ void ICEMoviePlayer::Update(Camera::BehaviourManager& lBehaviourController)
 // The player's current camera. Asserts playback is active (the camera is only meaningful
 // while a movie is playing).
 // ----------------------------------------------------------------------------
-const Camera::Camera& ICEMoviePlayer::GetCamera() const
-{
-    CGS_ASSERT_AT(mbIsPlaying,
-        "mbIsPlaying",
-            CGS_ARTIST_BRNICEMOVIEPLAYER_FILE, 434 /* ARTIST 0x821F59C8 */);
-
-    return mCamera;
-}
-
-// ----------------------------------------------------------------------------
 // BrnDirector::ICEMoviePlayer::InterpolateFrom
 //
 // Begin blending the camera IN from the given source over a duration: only valid when
@@ -571,35 +550,6 @@ const Camera::Camera& ICEMoviePlayer::GetCamera() const
 // (BrnBehaviourManager.h:589, ARTIST 0x82263B40..0x82263D0C) are BehaviourHandle::Get's own, and the
 // "Can't setup ... after Setup() has been called" asserts (BrnBehaviourInterpolate.h:304 / :313 / :322) are
 // the Setup* members' own: neither is written here.
-// ----------------------------------------------------------------------------
-void ICEMoviePlayer::InterpolateFrom(Camera::BehaviourManager& lBehaviourController,
-                                     Camera::BehaviourHelperIndex lFromBehaviourHelperIndex,
-                                     f32 lfDuration,
-                                     const Camera::BehaviourInterpolate::Parameters* lpInterpolateParams,
-                                     bool lbUpdateDuringPause)
-{
-    CGS_ASSERT_AT(!mbIsPlaying, "Asking to interpolate while already playing", CGS_ARTIST_BRNICEMOVIEPLAYER_FILE, 448);
-    CGS_ASSERT_AT(!mbInterpolateIn, "Already interpolating in", CGS_ARTIST_BRNICEMOVIEPLAYER_FILE, 449);
-
-    mFromBehaviourHelperIndex = lFromBehaviourHelperIndex;
-    mfInterpolateInDuration   = lfDuration;
-    mpInterpolateInParams     = lpInterpolateParams;
-
-    lBehaviourController.NewBehaviourInterpolate(mInInterpolator, 0, 0, 1);
-    lBehaviourController.SetBehaviourUpdatesDuringPause(mInInterpolator, lbUpdateDuringPause);
-
-    mInInterpolator.Get()->SetInterpolationMode(lbUpdateDuringPause ? 2 : 0);
-    mInInterpolator.Get()->SetParameters(mpInterpolateInParams);
-    mInInterpolator.Get()->SetupDuration(mfInterpolateInDuration);
-    // ARTIST 0x82263C8C reads the helper index at +0x678 (mToBehaviourHelperIndex) here, while 0x82263ACC stored
-    // the parameter at +0x674 (mFromBehaviourHelperIndex): the console's own pairing, kept as measured.
-    mInInterpolator.Get()->GetCameraAForSetup().Setup(mToBehaviourHelperIndex, &lBehaviourController);
-    mInInterpolator.Get()->GetCameraBForSetup().Setup(mpICEWrapper);
-    mInInterpolator.Get()->Setup();
-
-    mbInterpolateIn = true;
-}
-
 } // namespace BrnDirector
 
 #undef CGS_ARTIST_FILE

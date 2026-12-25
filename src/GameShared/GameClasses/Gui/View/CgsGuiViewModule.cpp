@@ -597,40 +597,6 @@ namespace CgsGui
     // 32*1783, stride 32); DWARF declares the const char* return.
     // Its body is in the header (the assert names CgsGuiViewModule.h).
 
-    void ViewModule::SetClearScreenAlpha(f32 lfAlpha)
-    {
-        CGS_ASSERT_AT(lfAlpha >= 0.0f && lfAlpha <= 1.0f,
-            "lfAlpha>=0.0f && lfAlpha <= 1.0f",
-                CGS_ARTIST_FILE, 482 /* ARTIST 0x82847544 */);
-        mfClearScreenAlpha = lfAlpha;
-    }
-
-    // SetCustomRendererManager @0x824EBBF8. Install the manager, wire the module
-    // sub-systems into it (three vtable dispatches, the manager pointer re-read from
-    // the member slot before each call, matching the asm `lwz r3,0(r31)`), then mirror
-    // the pointer into the render handler's slot (guest +58596 == mRenderHandler+0xB4).
-    void ViewModule::SetCustomRendererManager(CustomRendererManager* lpCustomRendererManager,
-                                              int liArg3, void* lpReplaySerialiser)
-    {
-        (void)liArg3;   // guest r5: never read by the X360 body (GuiModule passes 10)
-
-        // ARTIST 0x824EBC10..0x824EBC38: the failed assert falls through to the stores (the epilogue is
-        // shared; there is no early return after EndAssert 0x824EBC34).
-        CGS_ASSERT_AT(lpCustomRendererManager != 0, "lpCustomRendererManager", CGS_ARTIST_FILE, 376);
-
-        mpCustomRendererManager = lpCustomRendererManager;
-
-        // Guest re-reads the member slot before each call (`lwz r3, 0(r31)`), so the three
-        // dispatches all go through mpCustomRendererManager, not the argument.
-        mpCustomRendererManager->SetTextRenderer(&mTextRenderer);           // +0x38
-        mpCustomRendererManager->SetLanguageManager(&mLanguageManager);     // +0x3C
-        mpCustomRendererManager->SetReplaySerialiser(lpReplaySerialiser);   // +0x40
-
-        // Mirror into the render handler (guest +58596 == mRenderHandler+0xB4). ⭐ THIS is
-        // the store AptCallbackCustom::ControlRender reads on every custom-control draw.
-        mAptAux.mRenderHandler.SetCustomRendererManager(mpCustomRendererManager);
-    }
-
     // RenderBlackScreen @0x82858988 -- when the clear screen is enabled (+0xE000), draw
     // the alpha-modulated black clear quad through the Im2d command buffer: open a render
     // block, install the shared transform at flt_830112D0, bind the frame states from the

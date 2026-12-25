@@ -1,6 +1,7 @@
 #ifndef CGS_SOUND_PLAYBACK_AEMS_CGSAEMSPLAYERVOICE_H
 #define CGS_SOUND_PLAYBACK_AEMS_CGSAEMSPLAYERVOICE_H
 
+#include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "types.hpp"
 
 #include "GameShared/GameClasses/Sound/Playback/CgsRegistry.h"
@@ -88,5 +89,25 @@ private:
 
 } // namespace Playback
 } // namespace CgsSound
+
+#ifndef CGS_ARTIST_CGSAEMSPLAYERVOICE_H_FILE
+#define CGS_ARTIST_CGSAEMSPLAYERVOICE_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/AEMS/CgsAemsPlayerVoice.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace CgsSound { namespace Playback {
+// ARTIST 0x826A2B58 (DWARF CgsAemsPlayerVoice.h:242, locals lpCsis :244, lu32ParamCount :248): the
+// voice's CSIS class from the factory registry (the voice schema's name), then the object plus one
+// word per AEMS parameter (the class's user parameters and the AEMS feature's parameters).
+inline size_t AemsPlayerVoice::GetClientAllocationSize(
+    Factory& lFactory, const VoiceSpec& lVoiceSpec)
+{
+    const AemsVoiceCsisClass* lpCsis = static_cast<AemsFactory*>(&lFactory)->GetRegistry().
+        GetEntity<AemsVoiceCsisClass>(lVoiceSpec.GetVoiceSchema().GetName());
+    CGS_ASSERT_AT(lpCsis, "lpCsis", CGS_ARTIST_CGSAEMSPLAYERVOICE_H_FILE, 246);
+    uint32_t lu32ParamCount = lpCsis->GetUserParameterStart() +
+        lVoiceSpec.GetVoiceSchema().GetFeatureSchema(0).GetParameterSchemaCount();
+    return sizeof(AemsPlayerVoice) + sizeof(uint32_t) * lu32ParamCount;
+}
+}}
 
 #endif

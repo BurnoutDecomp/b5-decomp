@@ -207,3 +207,95 @@ namespace CgsGraphics
     template <> void ImRenderer<BasicColouredVertex>::Render(
         renderengine::PrimitiveType lePrimitiveType, const BasicColouredVertex* lpVertices, u32 luCount);
 }
+
+
+namespace CgsGraphics {
+inline void ImRendererBase::SetState(const renderengine::TextureState* lpTextureState, u32 luStage)
+{
+    CGS_ASSERT_AT(mgpActiveRenderer == this, "mgpActiveRenderer == this", CGS_ARTIST_CGSIMRENDERER_H_FILE, 881);
+    shadow::Device::SetState(lpTextureState, luStage);
+}
+
+inline void ImRendererBase::SetTexture(renderengine::Texture* lpTexture, u32 luStage)
+{
+    CGS_ASSERT_AT(mgpActiveRenderer == this, "mgpActiveRenderer == this", CGS_ARTIST_CGSIMRENDERER_H_FILE, 919);
+    shadow::Device::SetResource(lpTexture, luStage);
+}
+}
+
+
+namespace CgsGraphics {
+inline void ImRendererBase::SetState(const BlendState* lpState)
+{
+    CGS_ASSERT_AT(mgpActiveRenderer == this, "mgpActiveRenderer == this", CGS_ARTIST_CGSIMRENDERER_H_FILE, 711);
+    shadow::Device::SetState(lpState);
+}
+
+inline void ImRendererBase::SetState(const DepthStencilState* lpState)
+{
+    CGS_ASSERT_AT(mgpActiveRenderer == this, "mgpActiveRenderer == this", CGS_ARTIST_CGSIMRENDERER_H_FILE, 732);
+    shadow::Device::SetState(reinterpret_cast<const renderengine::DepthStencilState*>(lpState));
+}
+
+// ARTIST 827DB558: renderengine::Device::SetState (82B61B50) applies the complete depth state with an
+// explicit stencil reference, then the ordinary shadow cache is invalidated.
+inline void ImRendererBase::SetState(const DepthStencilState* p, u32 luStencilRef)
+{
+    CGS_ASSERT_AT(mgpActiveRenderer == this, "mgpActiveRenderer == this", CGS_ARTIST_CGSIMRENDERER_H_FILE, 754);
+    renderengine::Device::SetState(p, luStencilRef);
+    shadow::Device::m_Shadow.m_pDepthStencilState = 0;
+}
+
+// ARTIST827DB5D8 and 823A6118 share the existing shadow state homes.
+inline void ImRendererBase::SetState(const RenderTargetState* lpState)
+{
+    if (mgpActiveRenderer != this)
+    {
+        CgsDev::Assert::BeginAssert();
+        CgsDev::Assert::FireAssert("mgpActiveRenderer == this",
+            CGS_ASSERT_LOCATION(CGS_ARTIST_CGSIMRENDERER_H_FILE, 797));
+        CgsDev::Assert::EndAssert();
+    }
+    shadow::Device::SetState(lpState);
+}
+
+inline void ImRendererBase::SetState(const SamplerState* lpState)
+{
+    if (mgpActiveRenderer != this)
+    {
+        CgsDev::Assert::BeginAssert();
+        CgsDev::Assert::FireAssert("mgpActiveRenderer == this",
+            CGS_ASSERT_LOCATION(CGS_ARTIST_CGSIMRENDERER_H_FILE, 818));
+        CgsDev::Assert::EndAssert();
+    }
+    shadow::Device::SetState(lpState, 0);
+}
+
+// X360 CgsGraphics::ImRendererBase::SetState(const RasterizerState*) @0x82276E48.
+// Its active-renderer assertion is followed by the shadow device's rasterizer lock,
+// compare, low-level apply, and cache update (the same stages as shadow::Device::SetState
+// @0x82276B38).
+inline void ImRendererBase::SetState(const RasterizerState* lpState)
+{
+    CGS_ASSERT_AT(mgpActiveRenderer == this, "mgpActiveRenderer == this", CGS_ARTIST_CGSIMRENDERER_H_FILE, 776);
+
+    shadow::Device::SetState(reinterpret_cast<const renderengine::RasterizerState*>(lpState));
+}
+
+inline void ImRendererBase::SetTexture(renderengine::Texture* lpTexture)
+{
+    CGS_ASSERT_AT(mgpActiveRenderer == this, "mgpActiveRenderer == this", CGS_ARTIST_CGSIMRENDERER_H_FILE, 900);
+
+    // Sampler 0 -- `li r4, 0` @0x82276F54. SetResource re-derives the same 0x80000000 bind mask and
+    // caches into the same two slots.
+    shadow::Device::SetResource(lpTexture, 0);
+}
+
+// ARTIST 8240625C..82406298 inlines the stage-zero TextureState overload.
+// The indexed twin is homed in CgsIm2d_wBT_01.cpp; both reach the one shadow.
+inline void ImRendererBase::SetState(const renderengine::TextureState* lpTextureState)
+{
+    CGS_ASSERT_AT(mgpActiveRenderer == this, "mgpActiveRenderer == this", CGS_ARTIST_CGSIMRENDERER_H_FILE, 859);
+    shadow::Device::SetState(lpTextureState, 0);
+}
+}

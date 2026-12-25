@@ -53,29 +53,6 @@ namespace CgsGui
     // 0x820E0D98): the original's __FILE__ for the header, as a literal at each use.
     #define CGS_ARTIST_FILE_CGSAPTDATAHANDLER_H "..\\..\\..\\GameShared\\GameClasses\\Gui/View/AptInterface/CgsAptDataHandler.h"
 
-    // X360 0x82847250; DWARF CgsAptDataHandler.h:128 lpMemory, :130 / :140 lStrStream.
-    void* AptDataHandler::AptAlloc(size_t lnSize)
-    {
-        CGS_ASSERT_STREAM_AT(mpAllocator != 0, "Apts data allocator is invalid in AptDataHandler::AptAlloc",
-                             CGS_ARTIST_FILE_CGSAPTDATAHANDLER_H, 130);
-
-        void* lpMemory = mpAllocator->Malloc(static_cast<s32>(lnSize), CgsMemory::HeapMalloc::KI_DEFAULT_ALIGNMENT);
-        CGS_ASSERT_STREAM_AT(lpMemory != 0, "AptDataHandler::AptAlloc Failed to allocate memory! Allocating "
-                             << static_cast<u32>(lnSize) << " bytes", CGS_ARTIST_FILE_CGSAPTDATAHANDLER_H, 140);
-        return lpMemory;
-    }
-
-    // X360 0x82847390.
-    void AptDataHandler::AptFree(void* lpBlock)
-    {
-        CGS_ASSERT_STREAM_AT(mpAllocator != 0, "Apts data allocator is invalid in AptDataHandler::AptFree",
-                             CGS_ARTIST_FILE_CGSAPTDATAHANDLER_H, 156);
-        CGS_ASSERT_STREAM_AT(lpBlock != 0, "AptDataHandler::AptFree passed a null pointer to free",
-                             CGS_ARTIST_FILE_CGSAPTDATAHANDLER_H, 157);
-
-        mpAllocator->Free(lpBlock);
-    }
-
     // =========================================================================
     // FindAptData @0x828518F0 -- look up a loaded AptDataHeader by its movie name.
     // DECOMPILED FAITHFULLY from BURNOUT_X360_ARTIST.XEX. Hash the name (CgsHash::

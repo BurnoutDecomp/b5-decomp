@@ -17,24 +17,7 @@ namespace BrnWorld
 {
 namespace CrashIO
 {
-    // ARTIST sub_827BBA68: bit3 write-lock assertion, return member at console+0x7A0.
-    OutputBuffer_PostPhysics::GameEventQueue* OutputBuffer_PostPhysics::GetGameEventQueue()
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 211);
-        return &mGameEventQueue;
-    }
 
-    NetworkOutputInterface* OutputBuffer_PostPhysics::GetNetworkOutputInterface()
-    {
-        // The interface offset is load-bearing for this getter (the X360 returns this+0x10).
-        // Pinned from inside the member so offsetof can see the private member.
-        CGS_STATIC_ASSERT((offsetof(OutputBuffer_PostPhysics, mNetworkOutputInterface) == 0x10),
-                      "mNetworkOutputInterface @0x10");
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(),
-            "Not locked for writing\n",
-            CGS_ARTIST_FILE, 208);
-        return &mNetworkOutputInterface;
-    }
 }
 }
 

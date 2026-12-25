@@ -21,6 +21,7 @@
 // access here is BY NAME, and the layout gate in the .cpp asserts the
 // pointer-width-independent relationships (see _AssertLayout).
 
+#include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Physics/JointId.h"   // CgsPhysics::JointId
 #include "types.hpp"
 #include "GameShared/GameClasses/Containers/CgsBitArray.h"           // CgsContainers::BitArray<200>
@@ -1015,4 +1016,114 @@ namespace CgsPhysics
     // PREPARESTAGE_DONE", CgsPhysicsSimulationModule.h:565.
     PhysicsSimulationModule::EPrepareStage
     operator++(PhysicsSimulationModule::EPrepareStage& leEnumIndex, int);
+}
+
+
+namespace CgsPhysics {
+    // X360 @0x8289D168. Checked slot read returning maRWJoints[liIndex].
+    inline rw_physics::Joint* JointData::GetJoint(s32 liIndex)
+    {
+        CGS_ASSERT_AT(liIndex < KI_SIZE,
+            "liIndex < knSize", CGS_ARTIST_CGSPHYSICSSIMULATIONMODULE_H_FILE, 621 /* ARTIST 0x8289D194 */);          // h:621 tripwire (blt skips)
+        CGS_ASSERT_AT(mabUsedSlot[liIndex],
+            "mabUsedSlot[liIndex]", CGS_ARTIST_CGSPHYSICSSIMULATIONMODULE_H_FILE, 622 /* ARTIST 0x8289D1C0 */);   // h:622 tripwire (bne skips)
+        return maRWJoints[liIndex];
+    }
+
+    // DWARF h:165. ⭐ ADDED 2026-08-05 (the rigid-body drain group). No out-of-line symbol --
+    // the console inlines it into ProcessRemoveRigidBodyQueue's "Removing jointed body"
+    // diagnostic at 0x828A30B0..0x828A3108: asserts h:612 (`cmpwi r24,0x24` == liIndex <
+    // knSize) and h:613 (`lbz 0x15F0(this+liIndex)` == mabUsedSlot), then the 8-byte
+    // `ldx` off maGameIDs (+0x14D0). Same checked-accessor shape as its three siblings; the
+    // four assert-line pairs run 612/613, 621/622, 630/631, 639/640 -- nine header lines
+    // apart each, which is the arithmetic that identifies every one of them.
+    inline JointId JointData::GetGameID(s32 liIndex)
+    {
+        CGS_ASSERT_AT(liIndex < KI_SIZE,
+            "liIndex < knSize", CGS_ARTIST_CGSPHYSICSSIMULATIONMODULE_H_FILE, 612);       // h:612 tripwire (blt skips)
+        CGS_ASSERT_AT(mabUsedSlot[liIndex],
+            "mabUsedSlot[liIndex]", CGS_ARTIST_CGSPHYSICSSIMULATIONMODULE_H_FILE, 613);   // h:613 tripwire (bne skips)
+        return maGameIDs[liIndex];
+    }
+
+    // Checked slot accessors. No out-of-line symbols -- inlined at every call site -- but their
+    // asserts identify them unambiguously: these two carry h:630/631 and h:639/640 respectively,
+    // against GetJoint's h:621/622 (which the out-of-line GetJoint @0x8289D168 confirms).
+    inline JointFrames* JointData::GetJointFrames(s32 liIndex)
+    {
+        CGS_ASSERT_AT(liIndex < KI_SIZE, "liIndex < knSize", CGS_ARTIST_CGSPHYSICSSIMULATIONMODULE_H_FILE, 630);          // h:630 tripwire (blt skips)
+        CGS_ASSERT_AT(mabUsedSlot[liIndex], "mabUsedSlot[liIndex]", CGS_ARTIST_CGSPHYSICSSIMULATIONMODULE_H_FILE, 631);   // h:631 tripwire (bne skips)
+        return &maFrames[liIndex];
+    }
+
+    inline JointLimits* JointData::GetJointLimits(s32 liIndex)
+    {
+        CGS_ASSERT_AT(liIndex < KI_SIZE, "liIndex < knSize", CGS_ARTIST_CGSPHYSICSSIMULATIONMODULE_H_FILE, 639);          // h:639 tripwire (blt skips)
+        CGS_ASSERT_AT(mabUsedSlot[liIndex], "mabUsedSlot[liIndex]", CGS_ARTIST_CGSPHYSICSSIMULATIONMODULE_H_FILE, 640);   // h:640 tripwire (bne skips)
+        return &maLimits[liIndex];
+    }
+
+    // X360 @0x8289D1E8. Checked slot read returning &maFrames[liIndex].
+    inline DriveFrames* DriveData::GetDriveFrames(s32 liIndex)
+    {
+        CGS_ASSERT_AT(liIndex < KI_SIZE,
+            "liIndex < knSize", CGS_ARTIST_CGSPHYSICSSIMULATIONMODULE_H_FILE, 666 /* ARTIST 0x8289D214 */);          // h:666 tripwire (blt skips)
+        CGS_ASSERT_AT(mabUsedSlot[liIndex],
+            "mabUsedSlot[liIndex]", CGS_ARTIST_CGSPHYSICSSIMULATIONMODULE_H_FILE, 667 /* ARTIST 0x8289D240 */);   // h:667 tripwire (bne skips)
+        return &maFrames[liIndex];
+    }
+
+    // X360 @0x8289D268. Checked slot read returning &maScaledDynamics[liIndex].
+    inline DriveDynamics* DriveData::GetScaledDriveDynamics(s32 liIndex)
+    {
+        CGS_ASSERT_AT(liIndex < KI_SIZE,
+            "liIndex < knSize", CGS_ARTIST_CGSPHYSICSSIMULATIONMODULE_H_FILE, 684 /* ARTIST 0x8289D294 */);          // h:684 tripwire (blt skips)
+        CGS_ASSERT_AT(mabUsedSlot[liIndex],
+            "mabUsedSlot[liIndex]", CGS_ARTIST_CGSPHYSICSSIMULATIONMODULE_H_FILE, 685 /* ARTIST 0x8289D2C0 */);   // h:685 tripwire (bne skips)
+        return &maScaledDynamics[liIndex];
+    }
+
+    // DecFIGS names the checked accessor in both drive drains. ARTIST
+    // 828A0048/828A0070 and 8289FF30/8289FF58 record its diagnostics.
+    // AllocateMemoryAndInitialiseRW already guards slot zero before calling it.
+    inline rw_physics::Drive* DriveData::GetDrive(s32 liIndex)
+    {
+        CGS_ASSERT_AT(liIndex < KI_SIZE, "liIndex < knSize", CGS_ARTIST_CGSPHYSICSSIMULATIONMODULE_H_FILE, 657);
+        CGS_ASSERT_AT(mabUsedSlot[liIndex], "mabUsedSlot[liIndex]", CGS_ARTIST_CGSPHYSICSSIMULATIONMODULE_H_FILE, 658);
+        return maRWDrives[liIndex];
+    }
+
+    // DWARF h:249. The UNSCALED sibling of GetScaledDriveDynamics: a DIFFERENT array
+    // (maDynamics @+0x40, not maScaledDynamics @+0x60). Inlined into
+    // ProcessUpdateDriveDynamicsQueue @0x8289FE44 as `(liIndex+2)<<5` + this, which is
+    // 32*liIndex + 0x40 exactly, behind the same two tripwires.
+    inline DriveDynamics* DriveData::GetDriveDynamics(s32 liIndex)
+    {
+        CGS_ASSERT_AT(liIndex < KI_SIZE, "liIndex < knSize", CGS_ARTIST_CGSPHYSICSSIMULATIONMODULE_H_FILE, 675);          // h:675 tripwire (blt skips)
+        CGS_ASSERT_AT(mabUsedSlot[liIndex], "mabUsedSlot[liIndex]", CGS_ARTIST_CGSPHYSICSSIMULATIONMODULE_H_FILE, 676);   // h:676 tripwire (bne skips)
+        return &maDynamics[liIndex];
+    }
+
+    // X360 @0x8289CF78. Checked slot read returning maGameIDs[liIndex] (by value; the X360 ABI
+    // returns the 8-byte RigidBodyId via a hidden sret ptr).
+    inline RigidBodyId RigidBodyData::GetGameID(s32 liIndex)
+    {
+        CGS_ASSERT_AT(liIndex < KI_SIZE,
+            "liIndex < knSize", CGS_ARTIST_CGSPHYSICSSIMULATIONMODULE_H_FILE, 585 /* ARTIST 0x8289CFA8 */);                              // h:585 tripwire (blt skips)
+        CGS_ASSERT_AT(!maGameIDs[liIndex].IsInvalid(),
+            "!maGameIDs[liIndex].IsInvalid()", CGS_ARTIST_CGSPHYSICSSIMULATIONMODULE_H_FILE, 586 /* ARTIST 0x8289CFF4 */); // h:586 tripwire
+
+        return maGameIDs[liIndex];
+    }
+
+    // X360 @0x8289D0C0. Checked slot read returning &maInertias[liIndex].
+    inline Inertia* RigidBodyData::GetInertia(s32 liIndex)
+    {
+        CGS_ASSERT_AT(liIndex < KI_SIZE,
+            "liIndex < knSize", CGS_ARTIST_CGSPHYSICSSIMULATIONMODULE_H_FILE, 603 /* ARTIST 0x8289D0EC */);                              // h:603 tripwire (blt skips)
+        CGS_ASSERT_AT(!maGameIDs[liIndex].IsInvalid(),
+            "!maGameIDs[liIndex].IsInvalid()", CGS_ARTIST_CGSPHYSICSSIMULATIONMODULE_H_FILE, 604 /* ARTIST 0x8289D138 */); // h:604 tripwire
+
+        return &maInertias[liIndex];
+    }
 }

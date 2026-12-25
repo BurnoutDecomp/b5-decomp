@@ -49,32 +49,6 @@ namespace TriggerEntityModuleIO
                       "mInputInterface must be the buffer's only payload member");
     }
 
-    // X360 0x827A31C8 (R, :90) -- const scene-input-interface accessor; returns
-    // &mSceneInputInterface (this + 16).
-    const OutputBuffer_PreScene::SceneInputInterface*
-    OutputBuffer_PreScene::GetSceneInputInterface() const
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 90);
-        return &mSceneInputInterface;
-    }
-
-    // X360 0x822BCF38 (W, :91) -- mutable scene-input-interface accessor; returns
-    // &mSceneInputInterface (this + 16).
-    OutputBuffer_PreScene::SceneInputInterface*
-    OutputBuffer_PreScene::GetSceneInputInterface()
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 91);
-        return &mSceneInputInterface;
-    }
-
-    // X360 0x827A3120 (W, :65) -- mutable input-interface accessor; returns &mInputInterface
-    // (this + 4). ARTIST li r5,0x41 (DWARF BrnTriggerEntityModuleIO.h:65).
-    InputBuffer_PreScene::InputInterface*
-    InputBuffer_PreScene::GetInputInterface()
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 65);
-        return &mInputInterface;
-    }
 }
 }
 

@@ -164,14 +164,6 @@ f32 Voice::GetGain(const s32* lpSendName) const
     return lfGain;
 }
 
-// @ 0x826AD8C0 (DWARF CgsVoice.h:609; its asserts name the header).
-void Voice::SetParameter(s32 liParameterIndex, f32 lfValue, Playback::Name lParamName)
-{
-    CGS_ASSERT_AT(liParameterIndex >= 0, "liParameterIndex >= 0", CGS_VOICE_ARTIST_H, 611);
-    CGS_ASSERT_AT(mVoiceHandle, "Voice not yet created!", CGS_VOICE_ARTIST_H, 612);
-    mVoiceHandle->SetParameter(liParameterIndex, lfValue, lParamName);
-}
-
 // ----------------------------------------------------------------------------
 // Voice::~Voice  (compiler-synthesized `scalar deleting destructor')  @ 0x826C7E18
 //   X360 sequence:

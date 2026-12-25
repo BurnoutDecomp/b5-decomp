@@ -71,14 +71,6 @@ namespace PropEntityIO
         CgsModule::IOBuffer::Destruct();
     }
 
-    // X360 0x827AA170 (:541) -- write-lock; append the source potential-contact queue onto the
-    // embedded mPotentialContactQueue (this+0x10).
-    void InputBuffer_PrePhysics::AppendPotentialContactQueue(const OutPotentialContactQueue* lpQueue)
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 548);
-        mPotentialContactQueue.Append(*lpQueue);
-    }
-
     // ========================================================================
     // InputBuffer_PrePhysics::GetPotentialContactQueue() const   @ 0x822B92A0   (DWARF :540)
     // ------------------------------------------------------------------------
@@ -91,11 +83,6 @@ namespace PropEntityIO
     // BrnPropEntityModuleIO.h line 0x223 == 547, then `addi r3, r28, 0x10` --
     // &mPotentialContactQueue, the same +0x10 seat AppendPotentialContactQueue writes.
     // ========================================================================
-    const InputBuffer_PrePhysics::OutPotentialContactQueue* InputBuffer_PrePhysics::GetPotentialContactQueue() const
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 547);
-        return &mPotentialContactQueue;
-    }
 
     // ========================================================================
     // InputBuffer_PrePhysics::AppendResetOnTrackResultQueue   @ 0x827AA220   (DWARF :544)
@@ -115,22 +102,6 @@ namespace PropEntityIO
     // this+0x28020 is mResetOnTrackResultQueue: the sibling read handle @0x822B9348 returns
     // the same +163872 == 0x28020 seat. Like AppendPotentialContactQueue, the DWARF declares
     // it void and the console's tail-call merely forwards the callee frame.
-    // ========================================================================
-    void InputBuffer_PrePhysics::AppendResetOnTrackResultQueue(const ResetOnTrackResultQueue* lpQueue)
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 551);
-        mResetOnTrackResultQueue.Append(*lpQueue);
-    }
-
-    // X360 0x822B9348 (R, :550) -- read-lock; return the reset-on-track result queue (this+163872).
-    // mResetOnTrackResultQueue sits after mPotentialContactQueue (EventQueue<PotentialContact,2048>:
-    // +0x10 base + 16 header + 2048*80 = +163872). Called by BrnWorld::PropEntityModule::PrePhysicsUpdate.
-    // Rodata carries a trailing newline (VERBATIM, per LegacySrc reference source).
-    const InputBuffer_PrePhysics::ResetOnTrackResultQueue* InputBuffer_PrePhysics::GetResetOnTrackResultQueue() const
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 550);
-        return &mResetOnTrackResultQueue;
-    }
 }
 }
 

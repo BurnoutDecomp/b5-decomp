@@ -27,6 +27,8 @@
 
 #pragma once
 
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
+#include "GameShared/GameClasses/Core/X360/CgsCoreX360.h"
 #include <cstddef>
 #include "types.hpp"
 #include "GameShared/GameClasses/Module/CgsIOBuffer.h"                          // CgsModule::IOBuffer (base; 1-byte status flags @ +0)
@@ -391,3 +393,423 @@ namespace BrnNetworkModuleIO
     };
 }
 }
+
+#ifndef CGS_ARTIST_BRNNETWORKMODULEIO_H_FILE
+#define CGS_ARTIST_BRNNETWORKMODULEIO_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\network\\BrnNetworkModuleIO.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace BrnNetwork { namespace BrnNetworkModuleIO {
+    inline const CgsSystem::TimerStatusInterface* PreSimulationInputBuffer::GetTimerStatusInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNNETWORKMODULEIO_H_FILE, 507);
+        return &mTimerInterface;
+    }
+
+    // The console body is the flat field-for-field copy of the two 24-byte TimerStatus blocks
+    // (the inlined TimerStatusInterface assignment).
+    inline void PreSimulationInputBuffer::SetTimerStatusInterface(const CgsSystem::TimerStatusInterface* lpTimerStatusInterface)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNNETWORKMODULEIO_H_FILE, 515);
+        mTimerInterface = *lpTimerStatusInterface;
+    }
+
+    inline void PreSimulationInputBuffer::SetPadIdle(bool lbPadIdle)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNNETWORKMODULEIO_H_FILE, 478);
+        mbPadIdle = lbPadIdle;
+    }
+
+    inline bool PreSimulationInputBuffer::IsPadIdle() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNNETWORKMODULEIO_H_FILE, 485);
+        return mbPadIdle;
+    }
+
+    inline s32 PreSimulationInputBuffer::GetControllerPort() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNNETWORKMODULEIO_H_FILE, 500);
+        return miControllerPort;
+    }
+
+    inline void PreSimulationInputBuffer::SetControllerPort(s32 liControllerPort)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNNETWORKMODULEIO_H_FILE, 493);
+        miControllerPort = liControllerPort;
+    }
+
+    inline void PreSimulationInputBuffer::SetSysMenuOnScreen(bool lbSysMenuOnScreen)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNNETWORKMODULEIO_H_FILE, 523);
+        mbSysMenuOnScreen = lbSysMenuOnScreen;
+    }
+
+    inline bool PreSimulationInputBuffer::IsSysMenuOnScreen() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNNETWORKMODULEIO_H_FILE, 530);
+        return mbSysMenuOnScreen;
+    }
+
+    inline const PostSimulationInputBuffer::TakedownEventQueue* PostSimulationInputBuffer::GetTakedownEventInputQueue() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNNETWORKMODULEIO_H_FILE, 550);
+        return &mTakedownEventInputQueue;
+    }
+
+    inline PostSimulationInputBuffer::GuiEventQueue* PostSimulationInputBuffer::GetGuiEventQueue()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNNETWORKMODULEIO_H_FILE, 558);
+        return &mGuiEventQueue;
+    }
+
+    inline const PostSimulationInputBuffer::GuiEventQueue* PostSimulationInputBuffer::GetGuiEventQueue() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNNETWORKMODULEIO_H_FILE, 566);
+        return &mGuiEventQueue;
+    }
+
+    inline BrnGameState::GameStateModuleIO::GameActionQueue* PostSimulationInputBuffer::GetGameActionQueue()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNNETWORKMODULEIO_H_FILE, 574);
+        return &mGameActionQueue;
+    }
+
+    inline const BrnGameState::GameStateModuleIO::GameActionQueue* PostSimulationInputBuffer::GetGameActionQueue() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNNETWORKMODULEIO_H_FILE, 582);
+        return &mGameActionQueue;
+    }
+
+    inline const BrnPhysics::Vehicle::VehicleOutputInterface* PostSimulationInputBuffer::GetVehicleOutputInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNNETWORKMODULEIO_H_FILE, 589);
+        return &mVehicleOutputInterface;
+    }
+
+    inline const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface*
+    PostSimulationInputBuffer::GetActiveRaceCarInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNNETWORKMODULEIO_H_FILE, 596);
+        return &mActiveRaceCarInterface;
+    }
+
+    inline const BrnWorld::CrashIO::NetworkOutputInterface* PostSimulationInputBuffer::GetCrashNetworkOutputInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNNETWORKMODULEIO_H_FILE, 603);
+        return &mCrashNetworkOutputInterface;
+    }
+
+    inline const BrnTraffic::BrnTrafficIO::TrafficNetworkOutputInterface*
+    PostSimulationInputBuffer::GetTrafficNetworkOutputInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNNETWORKMODULEIO_H_FILE, 610);
+        return &mTrafficNetworkOutputInterface;
+    }
+
+    inline const GameStateToNetworkInterface* PostSimulationInputBuffer::GetGameStateToNetworkInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNNETWORKMODULEIO_H_FILE, 617);
+        return &mGameStateToNetworkInterface;
+    }
+
+    inline BrnWorld::PlayerVehicleControls* PostSimulationInputBuffer::GetPlayerVehicleControls()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(),
+            "Not locked for writing\n",
+            CGS_ARTIST_BRNNETWORKMODULEIO_H_FILE, 624);
+        return &mPlayerVehicleControls;
+    }
+
+    inline const BrnWorld::PlayerVehicleControls* PostSimulationInputBuffer::GetPlayerVehicleControls() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNNETWORKMODULEIO_H_FILE, 631);
+        return &mPlayerVehicleControls;
+    }
+
+    inline const StatsInputInterface* PostSimulationInputBuffer::GetStatsInputInterface() const
+    {
+        // ARTIST's copy 0x8254ECC8 (IDA name truncated) streams the text at line 687.
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNNETWORKMODULEIO_H_FILE, 687);
+        return &mStatsInputInterface;
+    }
+
+    inline NetworkEventQueue* PostSimulationInputBuffer::GetNetworkEventQueue()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNNETWORKMODULEIO_H_FILE, 701);
+        return &mNetworkEventQueue;
+    }
+
+    inline const NetworkEventQueue* PostSimulationInputBuffer::GetNetworkEventQueue() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNNETWORKMODULEIO_H_FILE, 708);
+        return &mNetworkEventQueue;
+    }
+
+    // Asserts the source (direct assert, no stream) and the write lock, then block-copies the
+    // whole 10480-byte interface with CgsCore::MemCpy: ARTIST calls XMemCpy there (0x823BBAF0),
+    // the call every CgsCore::MemCpy site makes.
+    inline void PostSimulationInputBuffer::SetActiveRaceCarInterface(
+            const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpInterface)
+    {
+        CGS_ASSERT_AT(lpInterface != 0, "lpInterface", CGS_ARTIST_BRNNETWORKMODULEIO_H_FILE, 647);
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNNETWORKMODULEIO_H_FILE, 648);
+        CgsCore::MemCpy(&mActiveRaceCarInterface, lpInterface, sizeof(mActiveRaceCarInterface));
+    }
+
+    // Write lock, then VehicleOutputInterface::Append (inlined on the console): the three queue
+    // Appends, the used-cars bitset and the eight race-car states.
+    inline void PostSimulationInputBuffer::AppendVehicleOutputInterface(
+            const BrnPhysics::Vehicle::VehicleOutputInterface* lpVehicleOutputInterface)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNNETWORKMODULEIO_H_FILE, 639);
+        mVehicleOutputInterface.Append(lpVehicleOutputInterface);
+    }
+
+    // The console runs TrafficNetworkOutputInterface::operator= BEFORE the lock assert; the
+    // order is kept.
+    inline void PostSimulationInputBuffer::SetTrafficOutputInterface(
+            const BrnTraffic::BrnTrafficIO::TrafficNetworkOutputInterface* lpInterface)
+    {
+        mTrafficNetworkOutputInterface = *lpInterface;
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNNETWORKMODULEIO_H_FILE, 657);
+    }
+
+    // Write lock, then the interface's replace-merge: the queue length reset and the
+    // EventQueue<CrashingTrafficUpdateEvent,24>::Append of the source queue
+    // (NetworkOutputInterface::Append is exactly that pair).
+    inline void PostSimulationInputBuffer::SetCrashOutputInterface(const BrnWorld::CrashIO::NetworkOutputInterface* lpInterface)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNNETWORKMODULEIO_H_FILE, 664);
+        mCrashNetworkOutputInterface.Append(lpInterface);
+    }
+
+    // Write lock, then BaseEventQueue<TakedownEvent>::Append (no length reset).
+    inline void PostSimulationInputBuffer::AppendTakedownQueue(const TakedownEventQueue* lpQueue)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNNETWORKMODULEIO_H_FILE, 672);
+        mTakedownEventInputQueue.Append(*lpQueue);
+    }
+
+    // Write lock, then GameStateToNetworkInterface::Append.
+    inline void PostSimulationInputBuffer::AppendGameStateToNetworkInterface(const GameStateToNetworkInterface* lpInterface)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNNETWORKMODULEIO_H_FILE, 680);
+        mGameStateToNetworkInterface.Append(lpInterface);
+    }
+
+    inline EActiveRaceCarIndex OutputBuffer::GetPlayerActiveRaceCarIndex() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNNETWORKMODULEIO_H_FILE, 719);
+        return mePlayerActiveRaceCarIndex;
+    }
+
+    inline BrnGameState::GameStateModuleIO::GameEventQueue* OutputBuffer::GetGameEventQueue()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNNETWORKMODULEIO_H_FILE, 737);
+        return reinterpret_cast<BrnGameState::GameStateModuleIO::GameEventQueue*>(&maGameEventQueueStorage[0]);
+    }
+
+    inline const BrnGameState::GameStateModuleIO::GameEventQueue* OutputBuffer::GetGameEventQueue() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNNETWORKMODULEIO_H_FILE, 745);
+        return reinterpret_cast<const BrnGameState::GameStateModuleIO::GameEventQueue*>(&maGameEventQueueStorage[0]);
+    }
+
+    inline CgsGui::GuiEventQueueSmall* OutputBuffer::GetGuiEventQueue()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(),
+            "Not locked for writing\n",
+            CGS_ARTIST_BRNNETWORKMODULEIO_H_FILE, 767);
+        return &mGuiEventQueue;
+    }
+
+    inline const CgsGui::GuiEventQueueSmall* OutputBuffer::GetGuiEventQueue() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNNETWORKMODULEIO_H_FILE, 775);
+        return &mGuiEventQueue;
+    }
+
+    inline OutputBuffer::TakedownEventQueue* OutputBuffer::GetTakedownEventOutputQueue()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNNETWORKMODULEIO_H_FILE, 752);
+        return &mTakedownEventOutputQueue;
+    }
+
+    inline const OutputBuffer::TakedownEventQueue* OutputBuffer::GetTakedownEventOutputQueue() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNNETWORKMODULEIO_H_FILE, 759);
+        return &mTakedownEventOutputQueue;
+    }
+
+    inline void OutputBuffer::SetIsPlaying(bool lbIsPlaying)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNNETWORKMODULEIO_H_FILE, 783);
+        mbIsPlaying = lbIsPlaying;
+    }
+
+    inline bool OutputBuffer::IsPlaying() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNNETWORKMODULEIO_H_FILE, 790);
+        return mbIsPlaying;
+    }
+
+    inline void OutputBuffer::SetConnected(bool lbIsConnected)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNNETWORKMODULEIO_H_FILE, 798);
+        mbIsConnected = lbIsConnected;
+    }
+
+    inline bool OutputBuffer::IsConnected() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNNETWORKMODULEIO_H_FILE, 805);
+        return mbIsConnected;
+    }
+
+    inline void OutputBuffer::SetIsInInvite(bool lbIsInInvite)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNNETWORKMODULEIO_H_FILE, 813);
+        mbIsInInvite = lbIsInInvite;
+    }
+
+    inline bool OutputBuffer::IsInInvite() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNNETWORKMODULEIO_H_FILE, 820);
+        return mbIsInInvite;
+    }
+
+    inline const BrnPhysics::Vehicle::VehicleInputInterface* OutputBuffer::GetVehicleInputInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNNETWORKMODULEIO_H_FILE, 827);
+        return &mVehicleInputInterface;
+    }
+
+    inline const BrnPhysics::Vehicle::VehicleDriverInputInterface* OutputBuffer::GetVehicleDriverInputInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNNETWORKMODULEIO_H_FILE, 834);
+        return &mVehicleDriverInputInterface;
+    }
+
+    inline BrnPhysics::Vehicle::VehicleInputInterface* OutputBuffer::GetVehicleInputInterface()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(),
+            "Not locked for writing\n",
+            CGS_ARTIST_BRNNETWORKMODULEIO_H_FILE, 841);
+        return &mVehicleInputInterface;
+    }
+
+    inline BrnPhysics::Vehicle::VehicleDriverInputInterface* OutputBuffer::GetVehicleDriverInputInterface()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNNETWORKMODULEIO_H_FILE, 848);
+        return &mVehicleDriverInputInterface;
+    }
+
+    inline const BrnWorld::CrashIO::NetworkInputInterface* OutputBuffer::GetCrashNetworkInputInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNNETWORKMODULEIO_H_FILE, 855);
+        return &mCrashNetworkInputInterface;
+    }
+
+    inline BrnWorld::CrashIO::NetworkInputInterface* OutputBuffer::GetCrashNetworkInputInterface()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(),
+            "Not locked for writing\n",
+            CGS_ARTIST_BRNNETWORKMODULEIO_H_FILE, 862);
+        return &mCrashNetworkInputInterface;
+    }
+
+    inline const BrnTraffic::BrnTrafficIO::TrafficNetworkInputInterface* OutputBuffer::GetTrafficNetworkInputInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNNETWORKMODULEIO_H_FILE, 869);
+        return &mTrafficNetworkInputInterface;
+    }
+
+    inline BrnTraffic::BrnTrafficIO::TrafficNetworkInputInterface* OutputBuffer::GetTrafficNetworkInputInterface()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNNETWORKMODULEIO_H_FILE, 876);
+        return &mTrafficNetworkInputInterface;
+    }
+
+    inline NetworkToGameStateInterface* OutputBuffer::GetNetworkToGameStateInterface()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNNETWORKMODULEIO_H_FILE, 883);
+        return &mNetworkToGameStateInterface;
+    }
+
+    inline const NetworkToGameStateInterface* OutputBuffer::GetNetworkToGameStateInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNNETWORKMODULEIO_H_FILE, 890);
+        return &mNetworkToGameStateInterface;
+    }
+
+    inline const OutputBuffer::NetworkGameDataRequestInterface* OutputBuffer::GetGameDataRequestInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNNETWORKMODULEIO_H_FILE, 911);
+        return &mGameDataRequestInterface;
+    }
+
+    inline StatsOutputInterface* OutputBuffer::GetStatsOutputInterface()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNNETWORKMODULEIO_H_FILE, 925);
+        return &mStatsOutputInterface;
+    }
+
+    inline const InGamePlayerStatusInterface* OutputBuffer::GetInGamePlayerStatusInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNNETWORKMODULEIO_H_FILE, 932);
+        return &mInGamePlayerStatusInterface;
+    }
+
+    inline InGamePlayerStatusInterface* OutputBuffer::GetInGamePlayerStatusInterface()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNNETWORKMODULEIO_H_FILE, 939);
+        return &mInGamePlayerStatusInterface;
+    }
+
+    inline const PlayerResultsInterface* OutputBuffer::GetPlayerResultsInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNNETWORKMODULEIO_H_FILE, 948);
+        return &mPlayerResultsInterface;
+    }
+
+    inline PlayerResultsInterface* OutputBuffer::GetPlayerResultsInterface()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(),
+            "Not locked for writing\n", CGS_ARTIST_BRNNETWORKMODULEIO_H_FILE, 957 /* ARTIST 0x82588528 */);
+        return &mPlayerResultsInterface;
+    }
+
+    inline const NetworkToGuiInterface* OutputBuffer::GetNetworkToGuiInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNNETWORKMODULEIO_H_FILE, 964);
+        return &mNetworkToGuiInterface;
+    }
+
+    inline NetworkToGuiInterface* OutputBuffer::GetNetworkToGuiInterface()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNNETWORKMODULEIO_H_FILE, 971);
+        return &mNetworkToGuiInterface;
+    }
+
+    inline OnlineLobbyPlayerStatusInterface* OutputBuffer::GetOnlineLobbyPlayerStatusInterface()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNNETWORKMODULEIO_H_FILE, 979);
+        return &mOnlineLobbyPlayerStatusInterface;
+    }
+
+    inline const OnlineLobbyPlayerStatusInterface* OutputBuffer::GetOnlineLobbyPlayerStatusInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNNETWORKMODULEIO_H_FILE, 987);
+        return &mOnlineLobbyPlayerStatusInterface;
+    }
+
+    inline NetworkEventQueue* OutputBuffer::GetNetworkEventQueue()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNNETWORKMODULEIO_H_FILE, 994);
+        return &mNetworkEventQueue;
+    }
+
+    inline const NetworkEventQueue* OutputBuffer::GetNetworkEventQueue() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNNETWORKMODULEIO_H_FILE, 1001);
+        return &mNetworkEventQueue;
+    }
+}}

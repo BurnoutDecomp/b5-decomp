@@ -89,20 +89,6 @@ namespace DirectorIO
         CgsModule::IOBuffer::Destruct();
     }
 
-    // X360 0x823B25F0 (BrnDirectorModuleIO.h:510): read-lock; return &mSceneQueryInterface.
-    const CgsSceneManager::SceneManagerIO::SceneQueryInterface* SceneQueryOutputBuffer::GetSceneQueryInterface() const
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_HEADER_FILE, 510);   // ARTIST 0x823B25F0 li r5,0x1fe
-        return &mSceneQueryInterface;
-    }
-
-    // X360 0x82206B00 (BrnDirectorModuleIO.h:511): write-lock; return &mSceneQueryInterface.
-    CgsSceneManager::SceneManagerIO::SceneQueryInterface* SceneQueryOutputBuffer::GetSceneQueryInterface()
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_HEADER_FILE, 511);   // ARTIST 0x82206B00 li r5,0x1ff
-        return &mSceneQueryInterface;
-    }
-
     // ---- SceneQueryInputBuffer ---------------------------------------------------------------
 
     // X360 0x8221B310 (CreateIOBuffer<SceneQueryInputBuffer> @0x823AF318 calls it):
@@ -133,20 +119,6 @@ namespace DirectorIO
         CgsModule::IOBuffer::Destruct();
     }
 
-    // X360 0x823B2698 (BrnDirectorModuleIO.h:558): write-lock; return &mResultsQueue.
-    SceneQueryInputBuffer::ResultsQueue* SceneQueryInputBuffer::GetResultsQueue()
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_HEADER_FILE, 558);   // ARTIST 0x823B2698 li r5,0x22e
-        return &mResultsQueue;
-    }
-
-    // X360 0x82206BA8 (BrnDirectorModuleIO.h:557): read-lock; return &mResultsQueue. The rodata
-    // carries the trailing newline (aNotLockedForRe) -- kept verbatim.
-    const SceneQueryInputBuffer::ResultsQueue* SceneQueryInputBuffer::GetResultsQueue() const
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_HEADER_FILE, 557);   // ARTIST 0x82206BA8 li r5,0x22d
-        return &mResultsQueue;
-    }
 }
 }
 

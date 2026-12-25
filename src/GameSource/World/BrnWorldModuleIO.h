@@ -716,3 +716,958 @@ namespace BrnWorldIO
         static void _AssertLayout();
     };
 }
+
+
+namespace BrnWorldIO {
+// X360 0x823A8340 (:203) -- store colour index + mark valid.
+inline void UpdateInputBuffer::SetRaceCarColourIndex(EActiveRaceCarIndex leActiveRaceCarIndex, u16 lu16ColourIndex)
+{
+    CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
+        "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 677 /* ARTIST 0x823A8370 */);
+    CGS_ASSERT_AT(leActiveRaceCarIndex <  E_ACTIVE_RACE_CAR_INDEX_COUNT,
+        "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 678 /* ARTIST 0x823A8394 */);
+    mau16RaceCarColourIndex[leActiveRaceCarIndex]    = lu16ColourIndex;
+    mabRaceCarColourIndexValid[leActiveRaceCarIndex] = true;
+}
+
+// X360 0x823A83C8 (:216) -- store paint-finish index + mark valid.
+inline void UpdateInputBuffer::SetRaceCarPaintFinishIndex(EActiveRaceCarIndex leActiveRaceCarIndex, u16 lu16PaintIndex)
+{
+    CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
+        "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 733 /* ARTIST 0x823A83F8 */);
+    CGS_ASSERT_AT(leActiveRaceCarIndex <  E_ACTIVE_RACE_CAR_INDEX_COUNT,
+        "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 734 /* ARTIST 0x823A841C */);
+    mau16RaceCarPaintFinishIndex[leActiveRaceCarIndex]    = lu16PaintIndex;
+    mabRaceCarPaintFinishIndexValid[leActiveRaceCarIndex] = true;
+}
+
+// X360 0x823A8450 (:228) -- flag lost-contact for this active race car.
+inline void UpdateInputBuffer::SetLostContact(EActiveRaceCarIndex leActiveRaceCarIndex)
+{
+    CGS_ASSERT_AT((leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT) && (leActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID),
+        "( leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT ) && ( leActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID )",
+            CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 782 /* ARTIST 0x823A8484 */);
+    mabLostContactThisFrame[leActiveRaceCarIndex] = true;
+}
+
+// X360 0x823A84C0 (:236) -- flag regained-contact for this active race car.
+inline void UpdateInputBuffer::SetRegainedContact(EActiveRaceCarIndex leActiveRaceCarIndex)
+{
+    CGS_ASSERT_AT((leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT) && (leActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID),
+        "( leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT ) && ( leActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID )",
+            CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 800 /* ARTIST 0x823A84F4 */);
+    mabRegainedContactThisFrame[leActiveRaceCarIndex] = true;
+}
+
+// X360 0x823A8530 (:245) -- store car-select status + mark valid. Unlike its SetLostContact/
+// SetRegainedContact siblings (one combined assert), the X360 body fires two SEPARATE asserts
+// here (bge then blt, each its own BeginAssert/FireAssert/EndAssert) -- modelled as two
+// CGS_ASSERTs to match.
+inline void UpdateInputBuffer::SetCarSelectStatus(EActiveRaceCarIndex leActiveRaceCarIndex, bool lbStatus)
+{
+    CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
+        "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 818 /* ARTIST 0x823A856C */);
+    CGS_ASSERT_AT(leActiveRaceCarIndex <  E_ACTIVE_RACE_CAR_INDEX_COUNT,
+        "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 819 /* ARTIST 0x823A8590 */);
+    mabCarSelectStatus[leActiveRaceCarIndex]      = lbStatus;
+    mabCarSelectStatusValid[leActiveRaceCarIndex] = true;
+}
+
+// (:259 R) const vehicle-input accessor (inlined on X360; provided for completeness).
+inline const VehicleInputInterface* UpdateInputBuffer::GetVehicleInputInterface() const
+{
+    // The bridge calls 0x827A35B8 at 0x827AB868. Its FireAssert at 0x827A3648 uses line 259.
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n",
+                        CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 259);
+    return &mVehicleInputInterface;
+}
+
+// X360 0x823C8AD0 (:260 W) -- merge the source vehicle-input interface into ours (+96).
+// 2026-08-09 (feed wave): the member is the REAL BrnPhysics::Vehicle::VehicleInputInterface now
+// and its Append @0x823C87C0 is bodied, so this dispatches to the X360's own symbol rather than
+// to the retired slice's memcpy stand-in.
+inline void UpdateInputBuffer::AppendVehicleInputInterface(const VehicleInputInterface* lpInterface)
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 260);
+    mVehicleInputInterface.Append(*lpInterface);
+}
+
+// X360 0x827A3660 (:262 R, GetVehicl) -- const vehicle-driver-input accessor (+142272).
+inline const VehicleDriverInputInterface* UpdateInputBuffer::GetVehicleDriverInputInterface() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 262);
+    return &mVehicleDriverInputInterface;
+}
+
+// X360 0x823DB6C0 (:263 W) -- merge the source vehicle-driver-input interface (+142272).
+// After the write-lock assert the X360 makes ONE call, VehicleDriverInputInterface::Append @0x823DB640
+// on the member (0x823DB75C..0x823DB768 `addis r3,r28,2 ; addi r3,r3,0x2BC0 ; bl 0x823DB640`): the
+// update-driver queue merge, the :164 "miTargetAssistCount==0 || ...GetTargetAssistCount()==0" assert,
+// and the adoption of the source's target-assist list when the member holds none.
+// FIXED 2026-09-25 (crash parity FX-FOLLOWUPS): the body merged the queue only, so the target-assist
+// half of the call never ran. Test: run_fxfollowups_world_driver_append.py.
+inline void UpdateInputBuffer::AppendVehicleDriverInputInterface(const VehicleDriverInputInterface* lpInterface)
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 263);
+    mVehicleDriverInputInterface.Append(lpInterface);
+}
+
+// X360 0x823B4738 (:266 W, GetG) -- mutable game-action queue accessor (+147572).
+inline GameActionQueue* UpdateInputBuffer::GetGameActionQueue()
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 266);
+    return &mGameActionQueue;
+}
+
+// X360 0x823C8B80 (:267 W) -- merge a source game-action queue into ours (+147572).
+// The X360 dispatches VariableEventQueue<13312,16>::Append<13312,16>(this->mGameActionQueue, src)
+// directly (a single bulk memcpy of the source's packed bytes + one overflow check), with no
+// null/self guard. Call the committed bulk Append by name instead of re-walking events one by one.
+inline void UpdateInputBuffer::AppendGameActionQueue(const GameActionQueue* lpQueue)
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 267);
+    mGameActionQueue.Append(*lpQueue);
+}
+
+// X360 0x827A37B0 (:271 R) -- read-lock; return &mTimerStatusInterface (this+160900).
+// ⭐ ADDED 2026-08-09 (feed wave): this accessor was DECLARATION-ONLY. Recovered from the image
+// (`lbz r11,0(r28)` / `rlwinm r11,r11,0x1c,0x1f,0x1f` == read-lock bit 4, FireAssert line 0x10D,
+// then `addis r3,r28,2 / addi r3,r3,0x7484` == this+160900). Its one caller is
+// WorldModule::BridgeInputToPhysicsModule @0x827AB830.
+inline const TimerStatusInterface* UpdateInputBuffer::GetTimerStatusInterface() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 269);
+    return &mTimerStatusInterface;
+}
+
+// X360 0x823B47E0 (:270 W) -- copy the source timer-status block into +160900..+160948.
+inline void UpdateInputBuffer::SetTimerStatusInterface(const TimerStatusInterface* lpInterface)
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 270);
+    mTimerStatusInterface = *lpInterface;   // store-for-store (12-word block)
+}
+
+// X360 0x823C8C38 (:273 W) -- merge a source takedown-event queue into ours (+160952).
+// The X360 dispatches BrnGameState::TakedownEvent_::Append, the committed
+// CgsModule::EventQueue<TakedownEvent,8> (== BaseEventQueue<TakedownEvent>) instantiation's own
+// Append merge -- called by name.
+inline void UpdateInputBuffer::AppendTakedownEventQueue(const TakedownEventQueue* lpQueue)
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 273);
+    mTakedownEventQueue.Append(*lpQueue);
+}
+
+// X360 0x823DB778 (:276 W) -- merge a source trigger-management interface into ours (+161288).
+// The console body is the aggregate's own two-queue merge, spelled out:
+//     VariableEventQueue<131072,16>::Append<131072,16>(this + 161288, src)
+//     BrnWorld::TriggerEntityModuleIO::InRemoveTriggerEvent_::Append(this + 292376, src + 131088)
+// and +292376 == +161288 + 131088 == the member's own remove-queue offset, i.e. exactly
+// TriggerManagementInputInterface::Append. Sole producer: BridgeGameStateToWorld @0x823E1890.
+inline void UpdateInputBuffer::AppendTriggerManagementInputInterface(const TriggerManagementInputInterface* lpInterface)
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 276);
+    mTriggerManagementInputInterface.Append(*lpInterface);
+}
+
+// X360 0x823C8CF0 (:279 W) -- merge a source trigger-query queue into ours (+293412).
+// The X360 dispatches VariableEventQueue<4096,16>::Append<4096,16>(this->mTriggerQueryInputInterface,
+// src) directly (a single bulk memcpy + one overflow check), with no null/self guard. Call the
+// committed bulk Append by name instead of re-walking events one by one.
+inline void UpdateInputBuffer::AppendTriggerQueryInputInterface(const TriggerQueryInputInterface* lpQueue)
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 279);
+    mTriggerQueryInputInterface.Append(*lpQueue);
+}
+
+// X360 0x827A3AF8 (:284 R, Get) -- const traffic-network accessor (+301644).
+inline const TrafficNetworkInputInterface* UpdateInputBuffer::GetTrafficNetworkInterface() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 284);
+    return &mTrafficNetworkInterface;
+}
+
+// (:285 W) -- update the traffic-network interface (member +301644): zero
+// the activate-hull queue length, append the source queue, copy mbDiverged: one assignment of
+// the whole interface (the traffic pre-scene buffer's SetTrafficNetworkInputInterface does the same).
+inline void UpdateInputBuffer::SetTrafficNetworkInterface(const TrafficNetworkInputInterface* lpInterface)
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 285);
+    // The interface's implicit copy assignment (DWARF lists TrafficNetworkInputInterface::operator=
+    // inlined here): the queue's EventQueue::operator= (Clear + Append, CgsEventQueue.h:194),
+    // then mbDiverged (ARTIST 0x823C8E54..0x823C8E60).
+    mTrafficNetworkInterface = *lpInterface;
+}
+
+// X360 0x827A3BA0 (:287 R, GetCrashNetworkIn) -- const crash-network accessor (+301760).
+inline const CrashNetworkInputInterface* UpdateInputBuffer::GetCrashNetworkInterface() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 287);
+    return &mCrashNetworkInterface;
+}
+
+// X360 0x823C8E70 (:288 W) -- set the crash-network interface (+301760).
+// The X360 forwards to BrnWorld::CrashIO::NetworkInputInterface::operator= (bitset copy + a
+// clear+merge per race-car crashing-traffic queue), the committed type's own operator=.
+inline void UpdateInputBuffer::SetCrashNetworkInterface(const CrashNetworkInputInterface* lpInterface)
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 288);
+    mCrashNetworkInterface = *lpInterface;
+}
+
+// X360 0x827BBE48 (:290 R, GetDebugContro) -- const debug-controller accessor (+317324).
+inline const DebugController* UpdateInputBuffer::GetDebugController() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 290);
+    return &mDebugController;
+}
+
+// X360 0x823B49B0 (:291 W) -- mutable debug-controller accessor (+317324).
+inline DebugController* UpdateInputBuffer::GetDebugController()
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 291);
+    return &mDebugController;
+}
+
+// X360 0x823B4A58 (:295 W) -- copy the source race-distance block into the member.
+inline void UpdateInputBuffer::SetRaceCarRaceDistanceInterface(const RaceCarRaceDistanceInterface* lpInterface)
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 295);
+    mRaceCarRaceDistanceInterface = *lpInterface;   // store-for-store (10-word block)
+}
+
+// X360 0x827A3CF0 (:297 R, Ge) -- const scoring accessor (+317536).
+inline const ScoringInterface* UpdateInputBuffer::GetScoringInterface() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 297);
+    return &mScoringInterface;
+}
+
+// X360 0x823B4B28 (:298 W) -- copy the source scoring block (2736 bytes) into +317536.
+inline void UpdateInputBuffer::SetScoringInterface(const ScoringInterface* lpInterface)
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 298);
+    // ARTIST copies through the XDK's XMemCpy (bl 0x82926BA0 at 0x823B4BD4), not the CRT memcpy.
+    XMemCpy(&mScoringInterface, lpInterface, sizeof(ScoringInterface));
+}
+
+// X360 0x823B4BE0 (:301 W) -- copy the source online-scoring block (164 bytes) into +322384.
+inline void UpdateInputBuffer::SetOnlineScoringInterface(const OnlineScoringInterface* lpInterface)
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 301);
+    std::memcpy(&mOnlineScoringInterface, lpInterface, sizeof(OnlineScoringInterface));
+}
+
+// X360 0x827A3E40 (:303 R) -- const controller-active read (+320272).
+inline bool UpdateInputBuffer::GetControllerActive() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 303);
+    return mbControllerActive;
+}
+
+// X360 0x823B4C98 (:304 W) -- set controller-active (+320272).
+inline void UpdateInputBuffer::SetControllerActive(bool lbActive)
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 304);
+    mbControllerActive = lbActive;
+}
+
+// X360 0x823B4D48 (:307 W, GetWorldEntityRequestI) -- mutable request accessor (+320273).
+inline WorldEntityRequestInterface* UpdateInputBuffer::GetWorldEntityRequestInterface()
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 307);
+    return &mWorldEntityRequestInterface;
+}
+
+// X360 0x827A3EF0 (:308 R, GetWorldEntityRe) -- const request accessor (+320273).
+inline const WorldEntityRequestInterface* UpdateInputBuffer::GetWorldEntityRequestInterface() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 308);
+    return &mWorldEntityRequestInterface;
+}
+
+// X360 0x827A3F98 (:310 R, GetReplayStatusInter) -- const replay-status accessor (+320276).
+inline const ReplayStatusInterface* UpdateInputBuffer::GetReplayStatusInterface() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 310);
+    return &mReplayStatusInterface;
+}
+
+// X360 0x823B4DF0 (:311 W) -- set the replay-status interface (+320276).
+// The X360 forwards to BrnReplays::ReplayIO::StatusInterface::operator= (member-wise copy: status
+// flags, all 6 reels, the two current-reel indices, and the trailing debug alpha), the committed
+// type's own operator=.
+inline void UpdateInputBuffer::SetReplayStatusInterface(const ReplayStatusInterface* lpInterface)
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 311);
+    mReplayStatusInterface = *lpInterface;
+}
+
+// X360 0x823B48F8 (:282 W) -- copy the source player-vehicle-controls (60 bytes) into +317264.
+inline void UpdateInputBuffer::SetPlayerVehicleControls(const PlayerVehicleControls* lpControls)
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 282);
+    std::memcpy(&mPlayerVehicleControls, lpControls, sizeof(PlayerVehicleControls));
+}
+
+// The read twin (X360 read-lock accessor): the controls block Update copies into the
+// world spine. Homed here beside its writer.
+inline const PlayerVehicleControls* UpdateInputBuffer::GetPlayerVehicleControls() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 281);
+    return &mPlayerVehicleControls;
+}
+
+// X360 0x823B4F50 (:317 W) -- set the active payback type.
+inline void UpdateInputBuffer::SetActivePaybackType(BrnNetwork::EPaybackType lePaybackType)
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 317);
+    meActivePaybackType = lePaybackType;
+}
+
+// X360 0x823B5000 (:319 W) -- set the active payback aggressor.
+inline void UpdateInputBuffer::SetActivePaybackAggressor(EActiveRaceCarIndex leAggressor)
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 320);
+    meActivePaybackAggressor = leAggressor;
+}
+
+// X360 0x827A3708 (:265 R, IDA "UpdateInputBuffer") -- const game-action queue accessor (+147572).
+inline const GameActionQueue* UpdateInputBuffer::GetGameActionQueue() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 265);
+    return &mGameActionQueue;
+}
+
+// X360 0x827A4040 (IDA sub_827A4040) -- const audio-car-data-loaded queue accessor (+321840).
+// The X360 body is the read-lock assert citing "..\..\..\GameSource\World/BrnWorldModuleIO.h"
+// then `return a1 + 321840`. Consumer: WorldModule::BridgeActionsToRaceCarModule @0x827ABF40.
+inline const UpdateInputBuffer::AudioCarLoadedDataQueue*
+UpdateInputBuffer::GetAudioCarDataLoadedQueue() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 313);
+    return &mAudioCarDataLoadedQueue;
+}
+
+// X360 sub_823B4EA8 (the IDA-truncated write twin; phase C3) -- the write-lock
+// accessor BrnGameModule::BridgeSoundToWorld @0x823CDC98 appends through.
+inline UpdateInputBuffer::AudioCarLoadedDataQueue*
+UpdateInputBuffer::GetAudioCarDataLoadedQueue()
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 314);
+    return &mAudioCarDataLoadedQueue;
+}
+
+// X360 0x827A3858 (:272 R, IDA "UpdateInputBuffer_") -- const takedown-event queue accessor (+160952).
+inline const TakedownEventQueue* UpdateInputBuffer::GetTakedownEventQueue() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 272);
+    return &mTakedownEventQueue;
+}
+
+// X360 0x827A3900 (:276 R, IDA "UpdateInputB") -- const trigger-management-input accessor (+161288).
+inline const TriggerManagementInputInterface* UpdateInputBuffer::GetTriggerManagementInputInterface() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 275);
+    return &mTriggerManagementInputInterface;
+}
+
+// X360 0x827A3C48 (:294 R, IDA "UpdateInputBuff") -- const race-car race-distance accessor (+317496).
+inline const RaceCarRaceDistanceInterface* UpdateInputBuffer::GetRaceCarRaceDistanceInterface() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 294);
+    return &mRaceCarRaceDistanceInterface;
+}
+
+// X360 0x827A40E8 (:316 R) -- const active-payback-type read.
+// Body: `lbz r11,0(r28) / extrwi r11,r11,1,27` == read-lock bit 4 ("Not locked for
+// reading", FireAssert line 0x13C == 316), then `lis r11,4 / ori r11,r11,0x8A34 /
+// lwzx r3,r28,r11` == the 4-byte load at this+0x48A34 (297524) == meActivePaybackType
+// (the slot UpdateInputBuffer::Construct seeds to the literal 3).
+inline BrnNetwork::EPaybackType UpdateInputBuffer::GetActivePaybackType() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 316);
+    return meActivePaybackType;
+}
+
+// X360 0x827A4198 (:319 R) -- const active-payback-aggressor read.
+// Identical shape (FireAssert line 0x13F == 319); the tail loads this+0x48A38 (297528)
+// == meActivePaybackAggressor, i.e. the word right after the payback type.
+// (The declaration comment in the header cited the PS3 DWARF line :318; the X360 body's
+// own baked line is 319 -- the X360 header is one line further on for this decl.)
+inline EActiveRaceCarIndex UpdateInputBuffer::GetActivePaybackAggressor() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 319);
+    return meActivePaybackAggressor;
+}
+
+// X360 0x827A39A8 (:278 R, IDA leaves it sub_827A39A8) -- const trigger-query queue
+// accessor. Read-lock bit 4 ("Not locked for reading", FireAssert line 278 citing THIS
+// header), then `return this + 293412` == &mTriggerQueryInputInterface (the same
+// VariableEventQueue<4096,16> UpdateInputBuffer::Construct brings up at +293412 and
+// AppendTriggerQueryInputInterface @0x823C8CF0 merges into).
+inline const TriggerQueryInputInterface* UpdateInputBuffer::GetTriggerQueryInputInterface() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 278);
+    return &mTriggerQueryInputInterface;
+}
+
+// X360 0x827A3D98 (:300 R) -- const online-scoring accessor (+322384).
+// [EVIDENCE NOTE] 0x827A3D98 is a HOLE in the .ida-exports dump (no per-function json;
+// the bridge's xref table names it only as sub_827A3D98). It is pinned three ways:
+//   * it is the exact midpoint of the uniform 0xA8-stride run of this buffer's read-lock
+//     accessors -- 0x827A3CF0 GetScoringInterface (:297) + 0xA8 == 0x827A3D98,
+//     + 0xA8 == 0x827A3E40 GetControllerActive (:303);
+//   * :300 is the only remaining const getter slot in that run, and it pairs with
+//     SetOnlineScoringInterface (:301, X360 0x823B4BE0, member +322384);
+//   * BridgeInputToEntityModules feeds its result straight into
+//     RaceCarEntityModuleIO::InputBuffer_PrePhysics::SetOnlineScoringInterface
+//     @0x8279DCF8, whose body memcpys 164 bytes -- exactly this member's size.
+// ARTIST 0x827A3DB8-0x827A3E2C streams the read-lock diagnostic from the header.
+inline const OnlineScoringInterface* UpdateInputBuffer::GetOnlineScoringInterface() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n",
+                        CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 300);
+    return &mOnlineScoringInterface;
+}
+
+// X360 0x827A3510 (:255 R, IDA "Upda") -- const AI race-route-request-queue accessor (+322240).
+// Returns &mRaceRouteRequestQueue (DWARF member :353 == BrnAI::RouteMapModuleIO::RaceRouteRequestQueue
+// == CgsModule::EventQueue<RaceRouteRequest,1>). Consumed by WorldModule::BridgeInputToAIModule.
+// (Host LLP64 offset differs from X360 +322240; parity is by named member.)
+inline const UpdateInputBuffer::RaceRouteRequestQueue* UpdateInputBuffer::GetRaceRouteRequestQueue() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 255);
+    return &mRaceRouteRequestQueue;
+}
+}
+
+
+namespace BrnWorldIO {
+// X360 0x823B6E58 (:514 R) -- read-locked player global race-car index. The X360 body
+// inlines RCEntityGlobalRaceCarOutputInterface::GetPlayerGlobalRaceCarIndex (the
+// member word at interface+0x968 plus the "Player car index hasn't been set" != -1
+// tripwire, baked file BrnRaceCarEntityModuleOutputInterface.h:1444); reversed here
+// into the committed accessor call.
+inline EGlobalRaceCarIndex UpdateOutputBuffer::GetPlayerGlobalRaceCarIndex() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 906);
+    return mRaceCarGlobalOutputInterface.GetPlayerGlobalRaceCarIndex();
+}
+
+// X360 0x8279BAF8 (:518) -- adopt the vehicle input's triangle-cache interface.
+// NO lock-bit test in the binary (the only lock-free mutator in this buffer): a
+// pointer-null tripwire on the argument, then the inlined
+// TriangleCacheInterface::Append (its own manager-null tripwire + the single
+// pointer store into mTriangleCacheInterface, X360 this+216112).
+inline void UpdateOutputBuffer::AppendTriangleCacheInterface(const OutTriangleCacheInterface* lpTriangleCacheInterface)
+{
+    // h:914 (li r5,0x392 at 0x8279BB24).
+    CGS_ASSERT_AT(lpTriangleCacheInterface != 0, "lpTriangleCacheInterface != NULL", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 914);
+    mTriangleCacheInterface.Append(lpTriangleCacheInterface);
+}
+
+// X360 0x823B5780 (:520 R, "GetResour") -- const resource-request accessor (+146660).
+inline const UpdateOutputBuffer::WorldResourceRequestInterface* UpdateOutputBuffer::GetResourceRequestResourceInterface() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 520);
+    return &mResourceRequestInterface;
+}
+
+// X360 0x827A4440 (:521 W) -- mutable resource-request accessor (+146660).
+inline UpdateOutputBuffer::WorldResourceRequestInterface* UpdateOutputBuffer::GetResourceRequestResourceInterface()
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 521);
+    return &mResourceRequestInterface;
+}
+
+// X360 0x827AD0E8 (:522 W) -- merge a source resource-request interface into ours.
+// The X360 dispatches CgsModule::VariableEventQueue<4096,16>::Append<4096,16> on the
+// interface's leading request queue (the interface IS its queue at offset 0).
+inline void UpdateOutputBuffer::AppendResourceRequestInterface(const WorldResourceRequestInterface* lpInterface)
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 522);
+    mResourceRequestInterface.mRequestQueue.Append<KI_WORLD_EVENT_QUEUE_MAX_SIZE, 16>(lpInterface->mRequestQueue);
+}
+
+// X360 0x827BCAD0 (:525 W, "GetA") -- mutable attrib-sys vault request accessor (+150832).
+inline UpdateOutputBuffer::AttribSysVaultRequestInterface* UpdateOutputBuffer::GetAttribSysVaultRequestInterface()
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 525);
+    return &mAttribSysVaultRequestInterface;
+}
+
+// X360 0x823B58D0 (:528 R, "GetVehicleOut") -- const vehicle-output accessor (+16).
+inline const UpdateOutputBuffer::VehicleOutputInterface* UpdateOutputBuffer::GetVehicleOutputInterface() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 528);
+    return &mVehicleOutputInterface;
+}
+
+// X360 0x827A44E8 (:529 W, "GetVehicleOutputInt") -- mutable vehicle-output accessor (+16).
+inline UpdateOutputBuffer::VehicleOutputInterface* UpdateOutputBuffer::GetVehicleOutputInterface()
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 529);
+    return &mVehicleOutputInterface;
+}
+
+// X360 0x823B5978 (:531 R, "GetVeh") -- const vehicle-manager-output accessor (+27680).
+inline const UpdateOutputBuffer::VehicleManagerOutputInterface* UpdateOutputBuffer::GetVehicleManagerOutputInterface() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 531);
+    return &mVehicleManagerOutputInterface;
+}
+
+// ARTIST 0x827A4590, called by BridgePhysicsToOutput at 0x827AEBB0.
+inline UpdateOutputBuffer::VehicleManagerOutputInterface* UpdateOutputBuffer::GetVehicleManagerOutputInterface()
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 532);
+    return &mVehicleManagerOutputInterface;
+}
+
+// X360 0x823B5A20 (:535 R, "GetDirector") -- const director-vehicle-input accessor (+51856).
+inline const UpdateOutputBuffer::DirectorVehicleInputInterface* UpdateOutputBuffer::GetDirectorVehicleInputInterface() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 535);
+    return &mDirectorVehicleInputInterface;
+}
+
+// X360 0x827AD1A0 (:536 W) -- replace-merge the source's pending new-vehicle events
+// (+51856). The X360 inlines BrnDirectorVehicleInputInterface::Append: queue length
+// reset (`stw 0, +8`) then the out-of-line EventQueue<NewVehicleEvent,50>::Append.
+inline void UpdateOutputBuffer::SetDirectorVehicleInputInterface(const DirectorVehicleInputInterface* lpInterface)
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 536);
+    mDirectorVehicleInputInterface.Append(lpInterface);
+}
+
+// X360 0x827A4638 (:539 W) -- copy the source global race-car interface (+52672).
+// The X360 inlines the interface's flat copy as XMemCpy(dst, src, 0x970 == 2416): the
+// header-inline RCEntityGlobalRaceCarOutputInterface::operator= (DWARF :483).
+inline void UpdateOutputBuffer::SetRaceCarGlobalOutputInterface(const RCEntityGlobalOutputInterface* lpInterface)
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 539);
+    mRaceCarGlobalOutputInterface = *lpInterface;   // XMemCpy 0x827A46E4
+}
+
+// X360 0x827A46F0 (:542 W) -- copy the source trigger-entity output (+50816).
+// The X360 emits memcpy(dst, src, 0x410 == 1040) == the whole VariableEventQueue<1024,16>
+// (the committed TriggerEntityModuleOutputInterface typedef); a plain block assignment.
+inline void UpdateOutputBuffer::SetTriggerEntityOutputInterface(const TriggerEntityModuleOutputInterface* lpInterface)
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 542);
+    mTriggerEntityOutputInterface = *lpInterface;
+}
+
+// X360 0x827A47A8 (:545 W) -- copy the source active-race-car interface (+29856).
+// X360 inlines the flat copy as XMemCpy(dst, src, 0x28F0 == 10480): the header-inline
+// RCEntityActiveRaceCarOutputInterface::operator= (DWARF :213).
+inline void UpdateOutputBuffer::SetActiveRaceCarOutputInterface(const RCEntityActiveRaceCarOutputInterface* lpInterface)
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 545);
+    mActiveRaceCarOutputInterface = *lpInterface;   // XMemCpy 0x827A4850
+}
+
+// X360 0x827A4860 (:548 W) -- copy the source replay active-race-car interface (+40336;
+// same XMemCpy(0x28F0) flat copy as :545, on the replay member).
+inline void UpdateOutputBuffer::SetReplayActiveRaceCarOutputInterface(const RCEntityActiveRaceCarOutputInterface* lpInterface)
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 548);
+    mReplayActiveRaceCarOutputInterface = *lpInterface;   // operator=: XMemCpy 0x827A490C
+}
+
+// X360 0x823B5C18 (h:544 R) -- const active-race-car interface accessor (+29856).
+// WorldModule::Update's player-car tail reads through this when the update set does
+// NOT carry 0x100.
+inline const UpdateOutputBuffer::RCEntityActiveRaceCarOutputInterface*
+UpdateOutputBuffer::GetActiveRaceCarOutputInterface() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 544);
+    return &mActiveRaceCarOutputInterface;
+}
+
+// X360 0x823B6D80 (h:511 R) -- the player's active-race-car slot. The console reads the
+// embedded interface's own member directly (`lwz` at this+40184 == 29856 + 10328) and
+// carries the interface's OWN "Player car index hasn't been set" assert
+// (BrnRaceCarEntityModuleOutputInterface.h:980) inlined behind the buffer's read-lock
+// tripwire (BrnWorldModuleIO.h:898) -- i.e. it is the forward written below.
+// Bodied 2026-08-01: it had stayed declaration-only until BrnGameModule::BridgeWorldToDirector
+// became its first caller.
+inline EActiveRaceCarIndex UpdateOutputBuffer::GetPlayerActiveRaceCarIndex() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 898);
+    return mActiveRaceCarOutputInterface.GetPlayerActiveRaceCarIndex();
+}
+
+// X360 0x823B5CC0 (h:547 R) -- const replay active-race-car interface accessor (+40336;
+// selected by WorldModule::Update when the update set carries 0x100).
+inline const UpdateOutputBuffer::RCEntityActiveRaceCarOutputInterface*
+UpdateOutputBuffer::GetReplayActiveRaceCarOutputInterface() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 547);
+    return &mReplayActiveRaceCarOutputInterface;
+}
+
+// X360 0x823B5D68 (:550 R, "GetContactSpy") -- const contact-spy accessor (+146656).
+inline const UpdateOutputBuffer::ContactSpyInterface* UpdateOutputBuffer::GetContactSpyInterface() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 550);
+    return &mContactSpyInterface;
+}
+
+// X360 0x827A4918 (:551 W, "GetContactSpyInterf") -- mutable contact-spy accessor (+146656).
+inline UpdateOutputBuffer::ContactSpyInterface* UpdateOutputBuffer::GetContactSpyInterface()
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 551);
+    return &mContactSpyInterface;
+}
+
+// X360 0x823B5E10 (:554 R, "GetAICarOutputInt") -- const AI-car-output accessor (+55088).
+inline const UpdateOutputBuffer::AICarOutputInterface* UpdateOutputBuffer::GetAICarOutputInterface() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 554);
+    return &mAICarOutputInterface;
+}
+
+// X360 0x827A49C0 (:555 W) -- copy the source AI-car-output interface (+55088).
+// X360 emits memcpy(dst, src, 0x14E8 == 5352) -- the interface's flat (trivially
+// copyable) image; a plain assignment reproduces the block copy.
+inline void UpdateOutputBuffer::SetAICarOutputInterface(const AICarOutputInterface* lpInterface)
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 555);
+    mAICarOutputInterface = *lpInterface;
+}
+
+// X360 0x823B5EB8 (:557 R) -- const player-vehicle-controls accessor (+150772).
+inline const PlayerVehicleControls* UpdateOutputBuffer::GetPlayerVehicleControls() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 557);
+    return &mPlayerVehicleControls;
+}
+
+// X360 0x827BCB78 (:558 W) -- copy the source player-vehicle-controls (60 bytes) into
+// +150772 (memcpy(dst, src, 0x3C) -- same shape as the UpdateInputBuffer setter).
+inline void UpdateOutputBuffer::SetPlayerVehicleControls(const PlayerVehicleControls* lpControls)
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 558);
+    std::memcpy(&mPlayerVehicleControls, lpControls, sizeof(PlayerVehicleControls));
+}
+
+// X360 0x827AA5A0 (:561 W) -- merge a source route-response queue into ours (+60440;
+// dispatches the committed BaseEventQueue<RouteResponse>::Append).
+inline void UpdateOutputBuffer::AppendRouteResponseQueue(const RouteResponseQueue* lpQueue)
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 561);
+    mRouteResponseQueue.Append(*lpQueue);
+}
+
+// X360 0x823B6008 (:563 R, "G") -- const traffic-network-output accessor (+152896).
+inline const UpdateOutputBuffer::TrafficNetworkOutputInterface* UpdateOutputBuffer::GetTrafficNetworkOutputInterface() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 563);
+    return &mTrafficNetworkOutputInterface;
+}
+
+// X360 0x827AD258 (:564 W) -- copy the source traffic-network output (+152896).
+// The X360 calls the out-of-line compiler-emitted copy-assignment
+// (BrnTraffic::BrnTrafficIO::TrafficNetworkOutputInterface::operator= @ 0x823C8FD8,
+// ledger-truncated to "TrafficNetwor"); a plain assignment reproduces it.
+inline void UpdateOutputBuffer::SetTrafficNetworkOutputInterface(const TrafficNetworkOutputInterface* lpInterface)
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 564);
+    mTrafficNetworkOutputInterface = *lpInterface;
+}
+
+// X360 0x823B60B0 (:566 R, "Get") -- const traffic-sound-output accessor (+153040).
+inline const UpdateOutputBuffer::TrafficSoundOutputInterface* UpdateOutputBuffer::GetTrafficSoundOutputInterface() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 566);
+    return &mTrafficSoundOutputInterface;
+}
+
+// X360 0x827A4A78 (:567 W) -- copy the source traffic-sound output (+153040) via the
+// out-of-line compiler-emitted copy-assignment (TrafficSoundOutputInterface::operator=
+// @ 0x823A7F18, ledger-truncated to "TrafficSoundOut").
+inline void UpdateOutputBuffer::SetTrafficSoundOutputInterface(const TrafficSoundOutputInterface* lpInterface)
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 567);
+    mTrafficSoundOutputInterface = *lpInterface;
+}
+
+// X360 0x823B6158 (:569 R, ledger name fully truncated) -- const traffic-director-output
+// accessor (+143040).
+inline const UpdateOutputBuffer::TrafficDirectorOutputInterface* UpdateOutputBuffer::GetTrafficDirectorOutputInterface() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 569);
+    return &mTrafficDirectorOutputInterface;
+}
+
+// X360 0x827A8AB0 (:570 W) -- copy the source traffic-director output (+143040).
+// The X360 emits the memberwise copy inline: `lhz/sth` of mu16EntityCount (+0) then the
+// compiler-emitted Array<TrafficDirectorEntity,32u> copy helper (sub_823B2368) on the
+// +16 entity array == this struct's implicit copy-assignment.
+inline void UpdateOutputBuffer::SetTrafficDirectorOutputInterface(const TrafficDirectorOutputInterface* lpInterface)
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 570);
+    mTrafficDirectorOutputInterface = *lpInterface;
+}
+
+// X360 0x823B6200 (:572 R, "GetCrashNetwork") -- const crash-network-output accessor (+156144).
+inline const UpdateOutputBuffer::CrashNetworkOutputInterface* UpdateOutputBuffer::GetCrashNetworkOutputInterface() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 572);
+    return &mCrashNetworkOutputInterface;
+}
+
+// X360 0x827AD310 (:573 W) -- replace-merge the source's pending crashing-traffic updates
+// (+156144). The X360 inlines NetworkOutputInterface::Append: queue length reset
+// (`stw 0, +8`) then the out-of-line EventQueue<CrashingTrafficUpdateEvent,24>::Append.
+inline void UpdateOutputBuffer::SetCrashNetworkOutputInterface(const CrashNetworkOutputInterface* lpInterface)
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 573);
+    mCrashNetworkOutputInterface.Append(lpInterface);
+}
+
+// X360 0x823B62A8 (:575 R, "GetGameEv") -- const game-event-queue accessor (+216116).
+inline const UpdateOutputBuffer::GameEventQueue* UpdateOutputBuffer::GetGameEventQueue() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 575);
+    return &mGameEventQueue;
+}
+
+// X360 0x827A4B30 (:576 W, "GetGameEventQue") -- mutable game-event-queue accessor (+216116).
+inline UpdateOutputBuffer::GameEventQueue* UpdateOutputBuffer::GetGameEventQueue()
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 576);
+    return &mGameEventQueue;
+}
+
+// X360 0x827AD3C8 (:577 W) -- merge a source game-event queue into ours (+216116;
+// dispatches VariableEventQueue<1536,16>::Append<1536,16>).
+inline void UpdateOutputBuffer::AppendGameEventQueue(const GameEventQueue* lpQueue)
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 577);
+    mGameEventQueue.Append(*lpQueue);
+}
+
+// X360 0x823B6350 (:579 R, "GetDe") -- const deformation-output accessor (+158080).
+inline const UpdateOutputBuffer::DeformationOutputInterface* UpdateOutputBuffer::GetDeformationOutputInterface() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 579);
+    return &mDeformationOutputInterface;
+}
+
+// X360 sub_823B6938 (the unnamed read half; same read-lock assert as its siblings) -- the
+// triangle-cache interface the effects bridge hands EffectsIO::InputBuffer::
+// SetTriangleCacheInterface (BridgeEntityToEffects @0x823CDF00).
+inline const UpdateOutputBuffer::OutTriangleCacheInterface* UpdateOutputBuffer::GetTriangleCacheInterface() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 610);
+    return &mTriangleCacheInterface;
+}
+
+// X360 0x827AA658 (:580 W) -- copy the source deformation output (+158080) via the
+// hand-written DeformationOutputInterface::operator= (DWARF :154; X360 @ 0x823C8900,
+// ledger-truncated to "DeformationOutputI"; bodied by its own TU).
+inline void UpdateOutputBuffer::SetDeformationOutputInterface(const DeformationOutputInterface* lpInterface)
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 580);
+    mDeformationOutputInterface = *lpInterface;
+}
+
+// X360 0x827AA710 (:586 W) -- merge a source traffic-type-response queue into ours (+155616;
+// dispatches the committed BaseEventQueue<TrafficTypeResponse>::Append).
+inline void UpdateOutputBuffer::AppendTrafficTypeResponseQueue(const TrafficTypeResponseQueue* lpQueue)
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 586);
+    mTrafficTypeResponseQueue.Append(*lpQueue);
+}
+
+// [takedown wave 2026-09-02] X360 0x823B63F8 -- read-lock accessor for the traffic-type response queue (+155616).
+inline const UpdateOutputBuffer::TrafficTypeResponseQueue* UpdateOutputBuffer::GetTrafficTypeResponseQueue() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 585);
+    return &mTrafficTypeResponseQueue;
+}
+
+// X360 0x823B64A0 (:588 R, "GetEffectsEnviron") -- const effects-environment accessor (+169072).
+inline const UpdateOutputBuffer::EffectsEnvironmentInterface* UpdateOutputBuffer::GetEffectsEnvironmentInterface() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 588);
+    return &mEffectsEnvironmentInterface;
+}
+
+// X360 0x827BCC30 (:589 W, "GetEffectsEnvironmentIn") -- mutable effects-environment accessor (+169072).
+inline UpdateOutputBuffer::EffectsEnvironmentInterface* UpdateOutputBuffer::GetEffectsEnvironmentInterface()
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 589);
+    return &mEffectsEnvironmentInterface;
+}
+
+// X360 0x823B6548 (:591 R, "GetWorldEntitySt") -- const world-entity-status accessor (+169088).
+inline const UpdateOutputBuffer::StatusInterface* UpdateOutputBuffer::GetWorldEntityStatusInterface() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 591);
+    return &mWorldEntityStatusInterface;
+}
+
+// X360 0x827A4BD8 (:592 W) -- copy the source world-entity status (+169088). The X360
+// emits the memberwise copy as a 5-iteration byte loop (the interface is exactly the
+// five status bools) == this struct's implicit copy-assignment.
+inline void UpdateOutputBuffer::SetWorldEntityStatusInterface(const StatusInterface* lpInterface)
+{
+    if (!IsBufferLockedForWriting())
+    {
+        CgsDev::Assert::BeginAssert();
+        CgsDev::StrStream lStream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
+        lStream << "Not locked for writing\n";
+        CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 592));
+        CgsDev::Assert::EndAssert();
+    }
+    mWorldEntityStatusInterface = *lpInterface;
+}
+
+// X360 0x827AA7C8 (:595 W) -- merge a source sound-world-load queue into ours (+169096;
+// dispatches the committed BaseEventQueue<SoundWorldLoadEvent>::Append).
+inline void UpdateOutputBuffer::AppendSoundWorldLoadInterface(const SoundWorldLoadInterface* lpInterface)
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 595);
+    mSoundWorldLoadInterface.Append(*lpInterface);
+}
+
+// X360 0x823B6698 (:597 R, "GetReplayRequestIn") -- const replay-request accessor (+169308).
+inline const UpdateOutputBuffer::ReplayRequestInterface* UpdateOutputBuffer::GetReplayRequestInterface() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 597);
+    return &mReplayRequestInterface;
+}
+
+// X360 0x827A4CA8 (:598 W) -- merge the source's registered serialisers into ours
+// (+169308; dispatches the committed BrnReplays::ReplayIO::RequestInterface::Append
+// @ 0x823A6868).
+inline void UpdateOutputBuffer::AppendReplayRequestInterface(const ReplayRequestInterface* lpInterface)
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 598);
+    mReplayRequestInterface.Append(lpInterface);
+}
+
+// X360 0x827AA880 (:600 W) -- replace-merge the source's pending prop-VFX locator events
+// (+169360): queue length reset (`stw 0, +8` == Clear) then the out-of-line
+// EventQueue<PropVFXLocatorEvent,10>::Append. Both ops are on our own member queue,
+// so the clear+merge lives here (contrast the director/crash interfaces, whose queues
+// are private behind their interface types).
+inline void UpdateOutputBuffer::SetPropVFXLocatorQueue(const PropVFXLocatorQueue* lpQueue)
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 600);
+    mPropVFXLocatorQueue = *lpQueue;   // EventQueue::operator= (DWARF CgsEventQueue.h:194)
+}
+
+// X360 0x827A4E08 checks the write lock and returns mGuiEventQueue at +170176.
+inline UpdateOutputBuffer::GuiEventInputQueue* UpdateOutputBuffer::GetGuiEventQueue()
+{
+    if (!IsBufferLockedForWriting())
+    {
+        CgsDev::Assert::BeginAssert();
+        CgsDev::StrStream lStream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
+        lStream << "Not locked for writing\n";
+        CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 608));
+        CgsDev::Assert::EndAssert();
+    }
+    return &mGuiEventQueue;
+}
+
+// X360 0x827AA938 (:614 W) -- merge a source prop-became-physical queue into ours (+202960;
+// dispatches the committed BaseEventQueue<PropBecamePhysicalEvent>::Append).
+// X360 0x823B67E8 (read-lock; h:604; exported unnamed) -- the audio-car-loaded queue @ +142632.
+// BridgeWorldToSound @0x823CD580 appends it into the root sound input each frame (phase C3b).
+inline const UpdateOutputBuffer::AudioCarLoadedDataQueue* UpdateOutputBuffer::GetAudioCarLoadedDataQueue() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 604);
+    return &mAudioCarLoadedDataQueue;
+}
+
+// X360 0x827A4D60 (write-lock; h:605) -- mutable twin used by
+// BridgeRaceCarEntityInfoToOutput_PreScene to merge the race-car streamer's requests.
+inline UpdateOutputBuffer::AudioCarLoadedDataQueue* UpdateOutputBuffer::GetAudioCarLoadedDataQueue()
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 605);
+    return &mAudioCarLoadedDataQueue;
+}
+
+// X360 0x823B69E0 (read-lock; h:612; the IDA-truncated "BrnWorldI") -- the prop-became-
+// physical event queue @ +202960; same BridgeWorldToSound consumer (phase C3b).
+inline const UpdateOutputBuffer::PropBecamePhysicalEventQueue* UpdateOutputBuffer::GetPropBecamePhysicalEventQueue() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 612);
+    return &mPropBecamePhysicalEventQueue;
+}
+
+inline void UpdateOutputBuffer::AppendPropBecamePhysicalEventQueue(const PropBecamePhysicalEventQueue* lpQueue)
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 614);
+    mPropBecamePhysicalEventQueue.Append(*lpQueue);
+}
+
+// X360 0x827AA9F0 (:618 W) -- merge a source prop-update-notification queue into ours
+// (+203296; dispatches the committed BaseEventQueue<PropUpdateNotification>::Append
+// @ 0x823C3DA8).
+inline void UpdateOutputBuffer::AppendPropUpdateNotificationQueue(const PropUpdateNotificationQueue* lpQueue)
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 618);
+    mPropUpdateNotificationQueue.Append(*lpQueue);
+}
+
+// X360 0x823B5828 (:524 R, IDA "UpdateOutputBuffer") -- const attrib-sys vault request accessor
+// (+150832). The read-lock const overload paired with the committed mutable :525 getter (0x827BCAD0).
+// (Slot-mapping corrected by the verifier: this body returns &mAttribSysVaultRequestInterface, not
+// the trigger-entity member.)
+inline const UpdateOutputBuffer::AttribSysVaultRequestInterface* UpdateOutputBuffer::GetAttribSysVaultRequestInterface() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 524);
+    return &mAttribSysVaultRequestInterface;
+}
+
+// X360 0x823B5AC8 (:538 R, IDA "UpdateO") -- const global race-car output accessor (+52672).
+inline const UpdateOutputBuffer::RCEntityGlobalOutputInterface* UpdateOutputBuffer::GetRaceCarGlobalOutputInterface() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 538);
+    return &mRaceCarGlobalOutputInterface;
+}
+
+// X360 0x823B5B70 (:541 R, IDA "UpdateOut") -- const trigger-entity output accessor (+50816). The
+// mutable-side operation for this member is the committed Set (:542 W, 0x827A46F0); this is the
+// const read accessor. (Slot-mapping corrected by the verifier: this body returns
+// &mTriggerEntityOutputInterface, not the attrib-sys member.)
+inline const UpdateOutputBuffer::TriggerEntityModuleOutputInterface* UpdateOutputBuffer::GetTriggerEntityOutputInterface() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 541);
+    return &mTriggerEntityOutputInterface;
+}
+
+// X360 0x823B5F60 (:560 R, IDA "Update") -- const AI route-response queue accessor (+60440).
+inline const UpdateOutputBuffer::RouteResponseQueue* UpdateOutputBuffer::GetRouteResponseQueue() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 560);
+    return &mRouteResponseQueue;
+}
+
+// X360 0x823B65F0 (:694 R, IDA "Upd") -- const sound-world-load-interface accessor (+169096).
+inline const UpdateOutputBuffer::SoundWorldLoadInterface* UpdateOutputBuffer::GetSoundWorldLoadInterface() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 594);
+    return &mSoundWorldLoadInterface;
+}
+
+// X360 0x823B6740 (:712 R, IDA "U") -- const prop-VFX-locator-queue accessor (+169360).
+inline const UpdateOutputBuffer::PropVFXLocatorQueue* UpdateOutputBuffer::GetPropVFXLocatorQueue() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 602);
+    return &mPropVFXLocatorQueue;
+}
+
+// X360 0x823B6A88 (:739 R, IDA "Up") -- const prop-update-notification-queue accessor (+203296).
+inline const UpdateOutputBuffer::PropUpdateNotificationQueue* UpdateOutputBuffer::GetPropUpdateNotificationQueue() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 616);
+    return &mPropUpdateNotificationQueue;
+}
+}

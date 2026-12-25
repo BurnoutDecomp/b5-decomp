@@ -12,6 +12,7 @@
 // needs).
 
 #define CGS_ARTIST_CAMERAUTILS_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\director\\camera\\Utils/CameraUtils.h"
+#include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameShared/GameClasses/Development/CgsStrStream.h"   // CGS_ASSERT_STREAM_AT (SafeSLerp)
 #include "rw/math/vpu/matrix44affine_operation.h"
@@ -521,5 +522,34 @@ private:
 } // namespace Utils
 } // namespace Camera
 } // namespace BrnDirector
+
+namespace BrnDirector { namespace Camera { namespace Utils {
+// @ 0x821F22A0 -- CameraUtils.h:157/:160 range tripwires (both non-gating; the
+// stores land in the asm order: data/target first, then the ideal amount and the
+// zeroed live amount between the two guards).
+inline void TransitionSmoother::Set(f32 lfValue, f32 lfLerpAmount0to1,
+                             f32 lfLerpAmountLerpAmount0to1,
+                             f32 lfSimilarityToleranceScale)
+{
+    mfData   = lfValue;
+    mfTarget = lfValue;
+
+    CGS_ASSERT_AT(lfLerpAmount0to1 >= 0.0f && lfLerpAmount0to1 <= 1.0f,
+        "lfLerpAmount0to1 >= 0.0f && lfLerpAmount0to1 <= 1.0f",
+            CGS_ARTIST_CAMERAUTILS_FILE, 157 /* ARTIST 0x821F2304 */);   // :157
+
+
+    mfIdealLerpAmount = lfLerpAmount0to1;
+    mfLerpAmount      = 0.0f;
+
+    CGS_ASSERT_AT(lfLerpAmountLerpAmount0to1 >= 0.0f && lfLerpAmountLerpAmount0to1 <= 1.0f,
+        "lfLerpAmountLerpAmount0to1 >= 0.0f && lfLerpAmountLerpAmount0to1 <= 1.0f",
+            CGS_ARTIST_CAMERAUTILS_FILE, 160 /* ARTIST 0x821F2338 */);   // :160
+
+
+    mfLerpAmountLerpAmount     = lfLerpAmountLerpAmount0to1;
+    mfSimilarityToleranceScale = lfSimilarityToleranceScale;
+}
+}}}
 
 #endif // GAMESOURCE_DIRECTOR_CAMERA_UTILS_CAMERA_UTILS_H

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // GetMovieNameByLevel
 #include "types.hpp"
 #include "GameShared/GameClasses/Module/CgsModuleSingleBuffered.h"
@@ -254,4 +255,44 @@ namespace CgsGui
 
     // ARTIST 0x828474A0: post-increment of the release stage with the overrun dev assert, the header's line 340.
     ViewModule::EReleaseStage operator++(ViewModule::EReleaseStage& lreStage, int);
+}
+
+#ifndef CGS_ARTIST_CGSGUIVIEWMODULE_H_FILE
+#define CGS_ARTIST_CGSGUIVIEWMODULE_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Gui/View/CgsGuiViewModule.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace CgsGui {
+    inline void ViewModule::SetClearScreenAlpha(f32 lfAlpha)
+    {
+        CGS_ASSERT_AT(lfAlpha >= 0.0f && lfAlpha <= 1.0f,
+            "lfAlpha>=0.0f && lfAlpha <= 1.0f",
+                CGS_ARTIST_CGSGUIVIEWMODULE_H_FILE, 482 /* ARTIST 0x82847544 */);
+        mfClearScreenAlpha = lfAlpha;
+    }
+
+    // SetCustomRendererManager @0x824EBBF8. Install the manager, wire the module
+    // sub-systems into it (three vtable dispatches, the manager pointer re-read from
+    // the member slot before each call, matching the asm `lwz r3,0(r31)`), then mirror
+    // the pointer into the render handler's slot (guest +58596 == mRenderHandler+0xB4).
+    inline void ViewModule::SetCustomRendererManager(CustomRendererManager* lpCustomRendererManager,
+                                              int liArg3, void* lpReplaySerialiser)
+    {
+        (void)liArg3;   // guest r5: never read by the X360 body (GuiModule passes 10)
+
+        // ARTIST 0x824EBC10..0x824EBC38: the failed assert falls through to the stores (the epilogue is
+        // shared; there is no early return after EndAssert 0x824EBC34).
+        CGS_ASSERT_AT(lpCustomRendererManager != 0, "lpCustomRendererManager", CGS_ARTIST_CGSGUIVIEWMODULE_H_FILE, 376);
+
+        mpCustomRendererManager = lpCustomRendererManager;
+
+        // Guest re-reads the member slot before each call (`lwz r3, 0(r31)`), so the three
+        // dispatches all go through mpCustomRendererManager, not the argument.
+        mpCustomRendererManager->SetTextRenderer(&mTextRenderer);           // +0x38
+        mpCustomRendererManager->SetLanguageManager(&mLanguageManager);     // +0x3C
+        mpCustomRendererManager->SetReplaySerialiser(lpReplaySerialiser);   // +0x40
+
+        // Mirror into the render handler (guest +58596 == mRenderHandler+0xB4). ⭐ THIS is
+        // the store AptCallbackCustom::ControlRender reads on every custom-control draw.
+        mAptAux.mRenderHandler.SetCustomRendererManager(mpCustomRendererManager);
+    }
 }

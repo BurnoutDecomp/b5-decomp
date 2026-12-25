@@ -55,23 +55,6 @@ bool VoicePoolBase::IsPlaying() const
 //   +0x04..+0x2C words) with the +0x30 name word := -1 (== VoiceWrapper::Prepare, the
 //   same store set by name); muAge (+0x54) := 0; mbInUse (+0x58) := 0. Always true.
 // ----------------------------------------------------------------------------
-bool VoicePoolBase::Prepare(PooledVoice* lpaPooledVoices, u32 luNumVoiceProxies)
-{
-    CGS_ASSERT_AT(luNumVoiceProxies != 0, "luNumVoiceProxies > 0", CGS_ARTIST_CGSVOICEPOOL_H_FILE, 170);
-    CGS_ASSERT_AT(lpaPooledVoices, "lapPooledVoices", CGS_ARTIST_CGSVOICEPOOL_H_FILE, 171);
-
-    mpaPooledVoices = lpaPooledVoices;
-
-    for (u32 luIndex = 0; luNumVoiceProxies > luIndex; ++luIndex)
-    {
-        mpaPooledVoices[luIndex].Prepare();
-    }
-
-    muPooledVoiceCount = luNumVoiceProxies;
-    return true;
-}
-
-// ----------------------------------------------------------------------------
 // VoicePoolBase::Release  @ 0x826CF9C0
 //   Tear the pool down: Release() every pooled voice's wrapper and clear its mbInUse
 //   (+0x58) / muAge (+0x54), then unbind (muPooledVoiceCount := 0, mpaPooledVoices

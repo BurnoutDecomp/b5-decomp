@@ -1,5 +1,6 @@
 #pragma once
 
+#include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "types.hpp"
 #include "BrnCommonTypes.h"                                    // Matrix44Affine (rw::math::vpu)
 #include "GameSource/Director/Camera/Utils/CameraUtils.h"      // Utils::VersionNumber
@@ -72,3 +73,22 @@ namespace Utils
 }
 }
 }
+
+#ifndef CGS_ARTIST_BRNORIENTATIONLAG_H_FILE
+#define CGS_ARTIST_BRNORIENTATIONLAG_H_FILE "..\\..\\..\\GameSource\\Director/Camera/Utils/BrnOrientationLag.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace BrnDirector { namespace Camera { namespace Utils {
+    // The lagged output transform (DWARF BrnOrientationLag.h:65). Inlined at its one read site,
+    // BehaviourRig::Update @0x822427C0, as the header's own tripwire and then the four row loads:
+    //     lbz r11, 0x44(lag) ; beq skip        -- mbFirstFrame
+    //     assert "!mbFirstFrame"                 (BrnOrientationLag.h:103, 0x82242C80..0x82242C9C)
+    //     lvx128 x4 off lag+0x00                 (mLastTransform)
+    // [FX-DIRECTOR2 2026-09-25] the tripwire was missing. It fires when the lag is read before
+    // the first Update has seeded it.
+    inline const rw::math::vpu::Matrix44Affine& OrientationLag::GetTransform() const
+    {
+        CGS_ASSERT_AT(!mbFirstFrame, "!mbFirstFrame", CGS_ARTIST_BRNORIENTATIONLAG_H_FILE, 103);
+        return mLastTransform;
+    }
+}}}

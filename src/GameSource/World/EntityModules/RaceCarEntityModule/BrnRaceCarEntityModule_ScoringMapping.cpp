@@ -50,32 +50,6 @@ void RaceCarEntityModule::ClearAllActiveRaceCarToPlayerScoringMappings()
     }
 }
 
-// X360 0x822A37C8. Find the (single) player slot currently mapped to
-// leActiveRaceCarIndex and reset it to the sentinel. The X360 scans the array for the
-// first cell equal to the index; if none matches it falls out of the loop and stores
-// nothing. (asm: `cmpw r11,r27` / `beq` -> store 8 at the matching slot.)
-void RaceCarEntityModule::ClearActiveRaceCarToPlayerScoringMapping(
-    EActiveRaceCarIndex leActiveRaceCarIndex)
-{
-    CGS_ASSERT_AT(leActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID &&
-                   leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-               "(leActiveRaceCarIndex>E_ACTIVE_RACE_CAR_INDEX_INVALID) && "
-               "(leActiveRaceCarIndex<E_ACTIVE_RACE_CAR_INDEX_COUNT)", CGS_ARTIST_FILE, 1182);
-
-    for (BrnGameState::GameStateModuleIO::EPlayerScoringIndex lePlayerScoringIndex =
-             BrnGameState::GameStateModuleIO::E_PLAYER_SCORING_INDEX_0;
-         lePlayerScoringIndex < BrnGameState::GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT;
-         lePlayerScoringIndex++)
-    {
-        if (maActiveRaceCarForPlayerScoringIndex[lePlayerScoringIndex] == leActiveRaceCarIndex)
-        {
-            maActiveRaceCarForPlayerScoringIndex[lePlayerScoringIndex] =
-                E_ACTIVE_RACE_CAR_INDEX_COUNT;
-            return;
-        }
-    }
-}
-
 // X360 0x822A3918 (DWARF BrnRaceCarEntityModule.h:1221, local lePlayerScoringIndex at :1223). Copy the
 // whole player-scoring mapping into the active-race-car output interface: one SetActiveRaceCarIndex per
 // slot, its value read through GetActiveRaceCarFromPlayerScoringIndex. ARTIST inlines both accessors

@@ -101,50 +101,6 @@ namespace PropEntityIO
         mSceneInputInterface.Clear();
     }
 
-    // X360 0x827A1820 (R, :605) -- read-lock; return the resource-request interface (this+4).
-    // Called by WorldModule::BridgePropResourceRequestsToOutput_Prepare.
-    const OutputBuffer_Prepare::ResourceRequestInterfaceStorage* OutputBuffer_Prepare::GetResourceRequestInterface() const
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 612);
-        return &mResourceRequestInterface;
-    }
-
-    // X360 0x827A16D0 (R, :599) -- read-lock; return the scene-input interface (this+1056).
-    // Called by WorldModule::BridgePropModuleToSceneModule_Prepare.
-    const OutputBuffer_Prepare::SceneInputInterfaceStorage* OutputBuffer_Prepare::GetSceneInputInterface() const
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 606);
-        return &mSceneInputInterface;
-    }
-
-    // X360 0x822B9540 (W, :602) -- write-lock; return the scene-input interface (this+1056).
-    // Called by BrnWorld::PropEntityModule::InitializePropPhysicsData.
-    OutputBuffer_Prepare::SceneInputInterfaceStorage* OutputBuffer_Prepare::GetSceneInputInterface()
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 609);
-        return &mSceneInputInterface;
-    }
-
-    // X360 0x822B9690: write-lock; return this + 4.
-    OutputBuffer_Prepare::ResourceRequestInterfaceStorage* OutputBuffer_Prepare::GetResourceRequestInterface()
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 613);
-        return &mResourceRequestInterface;
-    }
-
-    // X360 0x827A1778: read-lock; return this + 819824.
-    const OutputBuffer_Prepare::PropInputInterfaceStorage* OutputBuffer_Prepare::GetPropInputInterface() const
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 607);
-        return &mPropInputInterface;
-    }
-
-    // X360 0x822B95E8: write-lock; return this + 819824.
-    OutputBuffer_Prepare::PropInputInterfaceStorage* OutputBuffer_Prepare::GetPropInputInterface()
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 610);
-        return &mPropInputInterface;
-    }
 }
 }
 

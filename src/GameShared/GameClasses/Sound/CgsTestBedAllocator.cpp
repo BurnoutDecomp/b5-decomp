@@ -85,72 +85,12 @@ namespace TestBed
     // SetAllocator @ 0x826825F0 - install the backing allocator. Asserts (non-fatally) if one is
     // already set to a different allocator, then stores the new one regardless.
     // -------------------------------------------------------------------------------------------
-    void Allocator::SetAllocator(rw::IResourceAllocator* lpAllocator)
-    {
-        CGS_ASSERT_STREAM_AT(!mpAllocator || lpAllocator == mpAllocator,
-                             "Testbed::Allocator::SetAllocator(): mpAllocator is already set\n",
-                             CGS_TESTBEDALLOCATOR_H_FILE, 247);
-        mpAllocator = lpAllocator;
-    }
-
-    // -------------------------------------------------------------------------------------------
     // SanityCheck @ 0x826ADED8 - walk the live-allocation list, validating each block's guards.
     // Detects a corrupt/cyclic list (a node whose next loops back to the head) and asserts.
-    // -------------------------------------------------------------------------------------------
-    void Allocator::SanityCheck()
-    {
-        Header* lpHeader = mpFirstHeader;
-        while (lpHeader)
-        {
-            lpHeader->SanityCheck(mHistory, mpcName);
-            lpHeader = lpHeader->mpNext;
-            if (mpFirstHeader == lpHeader)
-            {
-                CGS_FAIL_STREAM_AT(
-                                     "Cycle in allocation list. Makes no bloody sense whatsoever, but there it is...\n",
-                                     CGS_TESTBEDALLOCATOR_H_FILE, 287);
-            }
-        }
-    }
-
     // -------------------------------------------------------------------------------------------
     // SafeDump @ 0x826ADFA8 - log every live allocation (in list order), bracketed by a header line
     // and a total-bytes/total-count summary. The logging is gated on the message filter; the same
     // cyclic-list guard as SanityCheck fires if the list is corrupt.
-    // -------------------------------------------------------------------------------------------
-    void Allocator::SafeDump()
-    {
-        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-        {
-            *CgsDev::Log::gpDebugPrint << "Dumping all allocations [" << mpcName << "]:\n";
-        }
-
-        // DWARF locals lpHeader (h:298) and size_t luCount (h:299); the streamed assert's lStrStream (h:309).
-        Header* lpHeader = mpFirstHeader;
-        size_t  luCount  = 0;
-        while (lpHeader)
-        {
-            lpHeader->Dump(mHistory);
-            lpHeader = lpHeader->mpNext;
-            ++luCount;
-            if (mpFirstHeader == lpHeader)
-            {
-                CGS_FAIL_STREAM_AT(
-                                     "Cycle in allocation list. Makes no bloody sense whatsoever, but there it is...\n",
-                                     CGS_TESTBEDALLOCATOR_H_FILE, 309);
-            }
-        }
-
-        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-        {
-            *CgsDev::Log::gpDebugPrint << "Total of "
-                                       << muBytesAllocated
-                                       << " bytes of user memory allocated in "
-                                       << luCount
-                                       << " allocations.\n";
-        }
-    }
-
     // -------------------------------------------------------------------------------------------
     // Header::Dump @ 0x826961E8 - sanity-check this one block, then (gated on the message filter)
     // log one line: "  <blockAddr>: <size> bytes allocated.\"<name>\" \n". The block base address is
@@ -183,56 +123,6 @@ namespace TestBed
     // trample, log the block (client address, allocator name, block name, size), dump every
     // recent allocation that bracketed the client address, and assert. PS3 lines :718..:761; DWARF's
     // label ErrorMessage (h:732) is where the start-guard arm joins the end-guard arm.
-    // -------------------------------------------------------------------------------------------
-    void Allocator::Header::SanityCheck(History& lHistoryOfAllocs, const char* lpcName)
-    {
-        if (!mStartGuard.IsValid() || (mpNext && !IsValidMemoryAddress(mpNext)))
-        {
-            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-                *CgsDev::Log::gpDebugPrint << "ERROR START GUEARD TRAMPLE:";
-            goto ErrorMessage;
-        }
-
-        if (!GetEndGuard().IsValid())
-        {
-            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-                *CgsDev::Log::gpDebugPrint << "ERROR END GUARD TRAMPLE:";
-
-ErrorMessage:
-            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-                *CgsDev::Log::gpDebugPrint << "<" << GetClientAddress() << ">";
-
-            if (IsValidMemoryAddress(lpcName))
-            {
-                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-                    *CgsDev::Log::gpDebugPrint << "[" << lpcName << "]";
-            }
-            else
-            {
-                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-                    *CgsDev::Log::gpDebugPrint << "[" << static_cast<void*>(const_cast<char*>(lpcName)) << "]";
-            }
-
-            if (IsValidMemoryAddress(mpcName))
-            {
-                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-                    *CgsDev::Log::gpDebugPrint << "\"" << mpcName << "\" ";
-            }
-            else
-            {
-                void* lpPtr = const_cast<char*>(mpcName);
-                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-                    *CgsDev::Log::gpDebugPrint << "Name [BadPtr]" << lpPtr;
-            }
-
-            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-                *CgsDev::Log::gpDebugPrint << " which is " << (u32)muSize << " bytes in size.\n";
-
-            lHistoryOfAllocs.DumpAllPossibleDanglers(static_cast<u8*>(GetClientAddress()));
-            CGS_FAIL_AT("Error", CGS_TESTBEDALLOCATOR_H_FILE, 761);
-        }
-    }
-
     // -------------------------------------------------------------------------------------------
     // History::DumpAllPossibleDanglers - walk the whole ring, starting at the most recent record,
     // and log every recorded allocation whose [start, end] range contains lpAddress.

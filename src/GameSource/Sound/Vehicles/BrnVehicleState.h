@@ -1,6 +1,7 @@
 #ifndef BRN_SOUND_VEHICLES_VEHICLE_STATE_H
 #define BRN_SOUND_VEHICLES_VEHICLE_STATE_H
 
+#include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "types.hpp"
 #include <cstring>   // strcmp (GetEngineComponentName's assert)
 
@@ -183,5 +184,30 @@ private:
 
 } // namespace Vehicles
 } // namespace BrnSound
+
+#ifndef CGS_ARTIST_BRNVEHICLESTATE_H_FILE
+#define CGS_ARTIST_BRNVEHICLESTATE_H_FILE "..\\..\\..\\GameSource\\Sound/Vehicles/BrnVehicleState.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace BrnSound { namespace Vehicles {
+// The original body is a header inline (its asserts name BrnVehicleState.h:275/276); ARTIST
+// stores the index, the token, then the asset (0x8268203C..0x82682044).
+inline void VehicleState::AttachInfo::Construct(
+    CgsID lVehicleID, const BrnResource::VehicleListEntry* lpVehicleAsset, s32 liVehicleIndex )
+{
+    // Signed bounds check -- the X360 compares as a signed int (blt/cmpwi).
+    CGS_ASSERT_AT(
+        liVehicleIndex >= 0 && liVehicleIndex < static_cast<s32>(KI_MAX_ACTIVE_RACE_CARS),
+        "liVehicleIndex >= 0 && liVehicleIndex < static_cast<int32_t>(BrnWorld::KI_MAX_ACTIVE_RACE_CARS)",
+            CGS_ARTIST_BRNVEHICLESTATE_H_FILE, 275);
+
+
+    CGS_ASSERT_AT(lpVehicleAsset != 0, "lpVehicleAsset", CGS_ARTIST_BRNVEHICLESTATE_H_FILE, 276);
+
+    miVehicleIndex = liVehicleIndex; // stw r30, 0x04
+    mAssetID       = lVehicleID;     // std r27, 0x08
+    mpVehicleAsset = lpVehicleAsset; // stw r28, 0x00
+}
+}}
 
 #endif // BRN_SOUND_VEHICLES_VEHICLE_STATE_H

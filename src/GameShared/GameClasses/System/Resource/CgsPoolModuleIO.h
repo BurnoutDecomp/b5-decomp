@@ -22,6 +22,7 @@
 // X360 member offset (+8212) is exact. Adopt the named type additively when its home lands.
 #pragma once
 
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include "types.hpp"
 
 #include "GameShared/GameClasses/Module/CgsIOBuffer.h"            // CgsModule::IOBuffer
@@ -194,3 +195,49 @@ namespace PoolIO
     };
 }
 }
+
+#ifndef CGS_ARTIST_CGSPOOLMODULEIO_H_FILE
+#define CGS_ARTIST_CGSPOOLMODULEIO_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\resource\\CgsPoolModuleIO.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace CgsResource { namespace PoolIO {
+    inline const InputBuffer::PoolInputQueue* InputBuffer::GetPoolInputQueue() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_CGSPOOLMODULEIO_H_FILE, 233);
+        return &mPoolInputQueue;
+    }
+
+    // X360 0x828E1AA8: read-lock; return this + 4.
+    inline const OutputBuffer::PoolOutputQueue* OutputBuffer::GetPoolOutputQueue() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(),
+            "Not locked for reading\n",
+            CGS_ARTIST_CGSPOOLMODULEIO_H_FILE, 262);
+        return &mPoolOutputQueue;
+    }
+
+    // X360 0x828E1B50: read-lock; return this + 8212.
+    inline const OutputBuffer::PoolResourceRequestQueueStorage* OutputBuffer::GetPoolResourceRequestQueue() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_CGSPOOLMODULEIO_H_FILE, 263);
+        return &mPoolResourceRequestQueue;
+    }
+
+    // X360 0x828E1BF8: write-lock; return this + 4.
+    inline OutputBuffer::PoolOutputQueue* OutputBuffer::GetPoolOutputQueue()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(),
+            "Not locked for writing\n",
+            CGS_ARTIST_CGSPOOLMODULEIO_H_FILE, 264);
+        return &mPoolOutputQueue;
+    }
+
+    // X360 0x828E1CA0: write-lock; return this + 8212.
+    inline OutputBuffer::PoolResourceRequestQueueStorage* OutputBuffer::GetPoolResourceRequestQueue()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(),
+            "Not locked for writing\n",
+            CGS_ARTIST_CGSPOOLMODULEIO_H_FILE, 265);
+        return &mPoolResourceRequestQueue;
+    }
+}}

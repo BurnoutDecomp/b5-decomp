@@ -1,5 +1,6 @@
 #pragma once
 
+#include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "types.hpp"
 #include "GameShared/GameClasses/Development/DebugSystem/Core/CgsDebugCollections.h"
 #include "GameShared/GameClasses/Development/DebugSystem/Controller/CgsDebugController.h"
@@ -140,3 +141,18 @@ namespace CgsDev
         // drive it (e.g. the GameTalk "ExecuteScript" handler) include that header directly.
     }
 }
+
+#ifndef CGS_ARTIST_CGSDEBUGUI_H_FILE
+#define CGS_ARTIST_CGSDEBUGUI_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Development/DebugSystem/Core/UI/CgsDebugUI.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace CgsDev { namespace DebugUI {
+        // X360 0x828221A8 (CgsDebugUI.h:246). Asserts the 2D immediate renderer has been wired
+        // (DebugManager::ConstructRenderer calls Set2DRenderer at boot) then returns it. Every
+        // window/menu/log ComputeSize-style measure path reaches the font metrics through here.
+        inline Debug2DImmediateRender* const DebugUI::Get2DRenderer() const
+        {
+            CGS_ASSERT_AT(mp2dRender != NULL, "mp2dRender != NULL", CGS_ARTIST_CGSDEBUGUI_H_FILE, 246);
+            return mp2dRender;
+        }
+}}

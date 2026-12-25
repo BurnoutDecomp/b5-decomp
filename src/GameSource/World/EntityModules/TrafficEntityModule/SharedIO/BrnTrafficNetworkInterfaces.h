@@ -1,6 +1,8 @@
 #pragma once
 
 // Traffic network IO event payloads. Reconstructed from the DecFIGS DWARF.
+#include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficStaticParam.h"
 #include "types.hpp"
 #include "GameSource/BurnoutConstants.h"                  // EActiveRaceCarIndex
 #include "GameShared/GameClasses/Module/CgsEventQueue.h"  // CgsModule::EventQueue<T,N>
@@ -150,3 +152,54 @@ namespace BrnTrafficIO
     }
 }
 }
+
+
+namespace BrnTraffic { namespace BrnTrafficIO {
+    // DWARF declares ActivateHull at BrnTrafficNetworkInterfaces.h:83 and ARTIST bakes the body's
+    // header lines 218/219/220 into its asserts (li r5 at 0x82558AEC/0x82558B10/0x82558B34), so
+    // the original defined it inline in the header; the asserts carry that file and those lines.
+    inline void TrafficNetworkInputInterface::ActivateHull(
+        EActiveRaceCarIndex leActiveRaceCarIndex, u32 luNewActiveHull, u32 luUpdateFrame)
+    {
+        CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
+                   "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_BRNTRAFFICNETWORKINTERFACES_H_FILE, 218);
+        CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                   "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_BRNTRAFFICNETWORKINTERFACES_H_FILE, 219);
+        CGS_ASSERT_AT(luNewActiveHull < BrnTraffic::KU_INVALID_HULL,
+                   "luNewActiveHull < BrnTraffic::KU_INVALID_HULL", CGS_ARTIST_BRNTRAFFICNETWORKINTERFACES_H_FILE, 220);
+
+        ActivateHullEvent lEvent;
+        lEvent.meActiveRaceCarIndex = leActiveRaceCarIndex;
+        lEvent.muNewActiveHull      = static_cast<u16>(luNewActiveHull);
+        lEvent.muUpdateFrame        = luUpdateFrame;
+
+        mActivateHullQueue.AddEventSafe(lEvent);
+    }
+}}
+
+
+namespace BrnTraffic { namespace BrnTrafficIO {
+    // X360 0x8271D238. Validates the request (three non-gating tripwire asserts, verbatim X360
+    // strings) then packs an ActivateHullEvent on the stack (s32 race-car index, u16 hull, u32
+    // frame) and AddEvent's it onto the embedded queue. Unlike the INPUT interface (AddEventSafe),
+    // the output interface appends unconditionally via AddEvent.
+    inline void TrafficNetworkOutputInterface::ActivateHull(
+        EActiveRaceCarIndex leActiveRaceCarIndex, u32 luNewActiveHull, u32 luUpdateFrame)
+    {
+        // Header-inline in the original (DWARF decl h:129, body lines 310/311/312 baked at
+        // 0x8271D26C/0x8271D290/0x8271D2B4).
+        CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
+                   "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_ABS_BRNTRAFFICNETWORKINTERFACES_H_FILE, 310);
+        CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                   "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_ABS_BRNTRAFFICNETWORKINTERFACES_H_FILE, 311);
+        CGS_ASSERT_AT(luNewActiveHull < KU_MAX_HULLS,
+                   "luNewActiveHull < BrnTraffic::KU_MAX_HULLS", CGS_ARTIST_ABS_BRNTRAFFICNETWORKINTERFACES_H_FILE, 312);
+
+        ActivateHullEvent lEvent;
+        lEvent.meActiveRaceCarIndex = leActiveRaceCarIndex;
+        lEvent.muNewActiveHull      = static_cast<u16>(luNewActiveHull);
+        lEvent.muUpdateFrame        = luUpdateFrame;
+
+        mActivateHullQueue.AddEvent(lEvent);
+    }
+}}

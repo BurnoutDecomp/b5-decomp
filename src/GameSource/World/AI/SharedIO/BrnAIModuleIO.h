@@ -51,6 +51,8 @@
 // and the mutable Get() now return the DWARF pointer type instead; a typed pointer
 // converts to the old void* implicitly, so existing callers still compile.
 
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
+#include <cstring>
 #include "types.hpp"
 #include "GameShared/GameClasses/Module/CgsIOBuffer.h"                       // CgsModule::IOBuffer
 #include "GameShared/GameClasses/Module/CgsEventQueue.h"                     // CgsModule::EventQueue<T,N>
@@ -166,3 +168,154 @@ namespace AIModuleIO
     };
 }
 }
+
+#ifndef CGS_ARTIST_BRNAIMODULEIO_H_FILE
+#define CGS_ARTIST_BRNAIMODULEIO_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\ai\\BrnAIModuleIO.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+#ifndef CGS_ARTIST_BRNAIMODULEIO_H_FILE2
+#define CGS_ARTIST_BRNAIMODULEIO_H_FILE2 "..\\..\\..\\GameSource\\World/AI/BrnAIModuleIO.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace BrnAI { namespace AIModuleIO {
+    // X360 0x8276D728 (R, :124) -- the pre-scene race-car AI view (console +0x10).
+    inline const RaceCarAIInterface* InputBuffer::GetRaceCarAIInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNAIMODULEIO_H_FILE, 366);
+        return &mRaceCarAIInterface;
+    }
+
+    // X360 0x8276D7D0 (R, :127) -- the traffic-AI interface (console +0x43E0).
+    inline const InputBuffer::TrafficAIInterface* InputBuffer::GetTrafficAIInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNAIMODULEIO_H_FILE, 373);
+        return &mTrafficAIInterface;
+    }
+
+    // X360 0x8276D920 (R, :130) -- the timer-status interface (console +0xFB80).
+    inline const CgsSystem::TimerStatusInterface* InputBuffer::GetTimerInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNAIMODULEIO_H_FILE, 394);
+        return &mTimerInterface;
+    }
+
+    // X360 0x8276D878 (R, :133) -- the AI-module request interface (console +0xFBB0).
+    inline const AIModuleRequestInterface* InputBuffer::GetAIModuleRequestInterface() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNAIMODULEIO_H_FILE, 387);
+        return &mAIModuleRequestInterface;
+    }
+
+    // X360 0x8276D488 (R, :138) -- the race-route request queue (console +0x137D0).
+    // Callers: BrnAI::AIModule::PausedUpdate / Update.
+    inline const InputBuffer::RaceRouteRequestQueue* InputBuffer::GetRaceRouteRequestQueue() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNAIMODULEIO_H_FILE, 138);
+        return &mRaceRouteRequestQueue;
+    }
+
+    // X360 0x8276D530 (R, :148) -- the game-action queue (console +0x103BC).
+    inline const InputBuffer::GameActionQueue* InputBuffer::GetGameActionQueue() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNAIMODULEIO_H_FILE, 148);
+        return &mGameActionQueue;
+    }
+
+    // X360 0x8279C4F8 (W, :149) -- the MUTABLE game-action queue. Asserts the WRITE lock
+    // (`extrwi r11, r11, 1,28` == bit 3, "Not locked for writing\n"), reproduced verbatim.
+    // IDA truncates this symbol to "InputBuffer::Get"; Get() below is that spelling.
+    inline InputBuffer::GameActionQueue* InputBuffer::GetGameActionQueue()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNAIMODULEIO_H_FILE2, 149);
+        return &mGameActionQueue;
+    }
+
+    // X360 0x8276D5D8 (R, :154) -- the player vehicle controls block (console +0x1B9E8).
+    inline const InputBuffer::PlayerVehicleControls* InputBuffer::GetPlayerVehicleControls() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNAIMODULEIO_H_FILE, 154);
+        return &mPlayerVehicleControls;
+    }
+
+    // X360 0x8279C700 (W, :108) -- copies a RaceCarAIInterface (console XMemCpy 0x43D0) into
+    // the member. The type is pointer-free apart from its embedded VariableEventQueue, which
+    // is itself an inline byte image, so the member copy IS the console block copy.
+    // ARTIST: the streamed write-lock assert (h:322), the pointer assert (h:324), then
+    // XMemCpy(&member, src, 0x43D0) (0x8279C7C4..0x8279C7D0); RaceCarAIInterface declares no
+    // operator= (DWARF BrnRaceCarAIInterfaces.h), so the copy is the setter's own XMemCpy.
+    inline void InputBuffer::SetRaceCarAIInterface(const RaceCarAIInterface* lpInterface)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNAIMODULEIO_H_FILE2, 322);
+        CGS_ASSERT_AT(lpInterface != 0, "lpInterface != NULL", CGS_ARTIST_BRNAIMODULEIO_H_FILE2, 324);
+        XMemCpy(&mRaceCarAIInterface, lpInterface, sizeof(RaceCarAIInterface));
+    }
+
+    // X360 0x8279C7E0 (W, :112) -- copies the traffic-AI interface (console XMemCpy 0xB7A0).
+    // NOTE the copied EventQueue<RivalInTrafficUpdateEvent,34> keeps the SOURCE's mpEvents,
+    // exactly as the console's byte copy does; readers see the source buffer's ring.
+    inline void InputBuffer::SetTrafficAIInterface(const TrafficAIInterface* lpInterface)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNAIMODULEIO_H_FILE2, 333);
+        CGS_ASSERT_AT(lpInterface != 0, "lpInterface != NULL", CGS_ARTIST_BRNAIMODULEIO_H_FILE2, 335);
+        XMemCpy(&mTrafficAIInterface, lpInterface, sizeof(TrafficAIInterface));   // 0x8279C8B4
+    }
+
+    // X360 0x827AC960 (W, :116) -- `Clear(); Append(src);` on the 128-deep ResetOnTrackRequest
+    // queue, the request interface's only member (DWARF BrnAIModuleRequestInterface.h:109).
+    inline void InputBuffer::AppendAIModuleRequestInterface(const AIModuleRequestInterface* lpRequestInterface)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNAIMODULEIO_H_FILE2, 344);
+        CGS_ASSERT_AT(lpRequestInterface != 0, "lpRequestInterface != NULL", CGS_ARTIST_BRNAIMODULEIO_H_FILE2, 346);
+
+        typedef AIModuleRequestInterface::ResetOnTrackRequestQueue Queue;
+        Queue& lDest = *mAIModuleRequestInterface.GetResetOnTrackRequestQueue();
+        const Queue& lSource = *lpRequestInterface->GetResetOnTrackRequestQueue();
+
+        lDest.Clear();
+        lDest.Append(lSource);
+    }
+
+    // X360 0x8279C8C0 (W, :120) -- copies the 48-byte timer block (two 24-byte TimerStatus
+    // runs: word/float/float/byte/word/float each, 0x8279C984..0x8279CA00): the type's own member-wise copy.
+    inline void InputBuffer::SetTimerInterface(const CgsSystem::TimerStatusInterface* lpTimerInterface)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNAIMODULEIO_H_FILE2, 355);
+        CGS_ASSERT_AT(lpTimerInterface != 0, "lpTimerInterface != NULL", CGS_ARTIST_BRNAIMODULEIO_H_FILE2, 357);
+        CGS_STATIC_ASSERT((sizeof(CgsSystem::TimerStatusInterface) == 48),
+                      "TimerStatusInterface is the console's two 24-byte TimerStatus runs");
+        mTimerInterface = *lpTimerInterface;
+    }
+
+    // X360 0x827A9560 (W, :140) -- Append the race-route request queue (console +0x137D0).
+    inline void InputBuffer::AppendRaceRouteRequestQueue(const RaceRouteRequestQueue* lpQueue)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNAIMODULEIO_H_FILE2, 140);
+        mRaceRouteRequestQueue.Append(*lpQueue);
+    }
+
+    // X360 0x8279C428 (W, :143) -- the 10-word copy (`li r9, 0xA ; mtctr ; lwz/stw` loop,
+    // 0x8279C4D0..0x8279C4E8) into the race-distance block (console +0x13860).
+    inline void InputBuffer::SetRaceCarRaceDistanceInterface(const RaceCarRaceDistanceInterface* lpObject)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNAIMODULEIO_H_FILE2, 143);
+        CGS_STATIC_ASSERT((sizeof(RaceCarRaceDistanceInterface) == 40),
+                      "RaceCarRaceDistanceInterface is the console's 10-word block");
+        mRaceCarRaceDistanceInterface = *lpObject;
+    }
+
+    // X360 0x827A9618 (W, :152) -- `stw 0, 8(queue)` (the inlined Clear) then
+    // EventQueue<TakedownEvent,8>::Append (console +0x1B898).
+    inline void InputBuffer::SetTakedownEventQueue(const TakedownEventQueue* lpQueue)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNAIMODULEIO_H_FILE2, 152);
+        mTakedownEventQueue = *lpQueue;   // EventQueue::operator= (DWARF CgsEventQueue.h:194)
+    }
+
+    // X360 0x8279C5A0 (W, :155) -- memcpy(60) into the player vehicle controls (console +0x1B9E8).
+    inline void InputBuffer::SetPlayerVehicleControls(const PlayerVehicleControls* lpControls)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNAIMODULEIO_H_FILE2, 155);
+        CGS_STATIC_ASSERT((sizeof(PlayerVehicleControls) == 60),
+                      "PlayerVehicleControls is the console's 60-byte block");
+        mPlayerVehicleControls = *lpControls;
+    }
+}}

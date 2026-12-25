@@ -1,5 +1,6 @@
 #pragma once
 
+#include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "types.hpp"          // s32 / f32
 #include "BrnCommonTypes.h"   // Vector3
 #include "GameShared/GameClasses/SceneManager/SharedIO/CgsPotentialContact.h" // CgsSceneManager::SceneManagerIO::PotentialContact
@@ -54,4 +55,31 @@ namespace BrnPhysics
         ContactEntry maContactEntries[KI_MAX_CONTACTS]; // +0x00
         s32          miNumEntries;                       // +0x3C
     };
+}
+
+#ifndef CGS_ARTIST_POTENTIALCONTACTORDERER_H_FILE
+#define CGS_ARTIST_POTENTIALCONTACTORDERER_H_FILE "..\\..\\..\\GameSource\\Physics/PhysicsUtilities/PotentialContactOrderer.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace BrnPhysics {
+// X360 0x825B37B8 (asm symbol truncated to 'Ge'; DWARF PotentialContactOrderer.h:56
+// gives the true shape GetContact(int32_t)->const PotentialContact*). Returns the
+// liIndex-th VALID contact (mbValid set), skipping invalidated entries. If no such
+// valid entry exists it fires the tripwire and returns null.
+inline const PotentialContact* PotentialContactOrderer::GetContact(s32 liIndex)
+{
+    s32 liValid = 0;
+    for (s32 liEntry = 0; liEntry < miNumEntries; ++liEntry)
+    {
+        if (maContactEntries[liEntry].mbValid)
+        {
+            if (liValid == liIndex)
+                return maContactEntries[liEntry].mpContact;
+            ++liValid;
+        }
+    }
+
+    CGS_FAIL_AT("Couldn't find contact at specified index\n", CGS_ARTIST_POTENTIALCONTACTORDERER_H_FILE, 186);
+    return 0;
+}
 }

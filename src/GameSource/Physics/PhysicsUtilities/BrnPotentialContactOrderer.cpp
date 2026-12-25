@@ -46,27 +46,6 @@ void PotentialContactOrderer::AddContact(const PotentialContact* lpContact, f32 
     }
 }
 
-// X360 0x825B37B8 (asm symbol truncated to 'Ge'; DWARF PotentialContactOrderer.h:56
-// gives the true shape GetContact(int32_t)->const PotentialContact*). Returns the
-// liIndex-th VALID contact (mbValid set), skipping invalidated entries. If no such
-// valid entry exists it fires the tripwire and returns null.
-const PotentialContact* PotentialContactOrderer::GetContact(s32 liIndex)
-{
-    s32 liValid = 0;
-    for (s32 liEntry = 0; liEntry < miNumEntries; ++liEntry)
-    {
-        if (maContactEntries[liEntry].mbValid)
-        {
-            if (liValid == liIndex)
-                return maContactEntries[liEntry].mpContact;
-            ++liValid;
-        }
-    }
-
-    CGS_FAIL_AT("Couldn't find contact at specified index\n", CGS_ARTIST_POTENTIALCONTACTORDERER_H_FILE, 186);
-    return 0;
-}
-
 // X360 0x825B36E8: prune the ordered contact list. Walking from the earliest impact
 // outward, an entry is kept only if it is not "behind" any earlier kept entry --
 // tested by dot(this.mPointOnB - prior.mPointOnB, prior.mNormal): a negative dot means

@@ -16,6 +16,7 @@
 // (The DWARF names the events' single member muInstanceID with a Construct/GetInstanceID pair;
 //  the committed tree spells it muPayload and several EventQueue/BaseEventQueue TUs already
 //  reference that spelling, so it is kept -- a later slice may reconcile the naming.)
+#include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "types.hpp"                                     // u32
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT_AT
 #include "GameShared/GameClasses/Module/CgsEventQueue.h" // CgsModule::EventQueue
@@ -104,3 +105,18 @@ namespace PropEntityIO
     };
 }
 }
+
+#ifndef CGS_ARTIST_BRNPROPTOTRAFFICINTERFACE_H_FILE
+#define CGS_ARTIST_BRNPROPTOTRAFFICINTERFACE_H_FILE "..\\..\\..\\GameSource\\World/EntityModules/PropEntityModule/SharedIO/BrnPropToTrafficInterface.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace BrnWorld { namespace PropEntityIO {
+    // X360 0x822CD378 (:117) -- queue a knock-down request for the given traffic-light instance.
+    inline void PropToTrafficInterface::RequestTrafficLightKnockDown(u32 luInstanceID)
+    {
+        CGS_ASSERT_AT(luInstanceID != 0, "luInstanceID != 0", CGS_ARTIST_BRNPROPTOTRAFFICINTERFACE_H_FILE, 149);
+
+        TrafficLightKnockDownEvent lEvent = { luInstanceID };
+        mTrafficLightKnockDownQueue.AddEvent(lEvent);
+    }
+}}

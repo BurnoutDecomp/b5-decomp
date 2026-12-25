@@ -65,33 +65,6 @@ void PostWorldInputBuffer::Destruct()
     CgsModule::IOBuffer::Destruct();
 }
 
-// X360 0x828E6A88 - read-lock accessor for the bind-request queue (this+4).
-// Caller: CgsInput::InputModule::ProcessBindRequestQueue.
-const PostWorldInputBuffer::BindRequestQueue* PostWorldInputBuffer::GetBindRequestQueue() const
-{
-    // ARTIST 0x828E6B0C `li r5, 0x438`: the streamed assert of the header's accessor (CgsInputModuleIO.h:1080).
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 1080);
-    return &mBindRequestQueue;
-}
-
-// Read-lock accessor for the unbind-request queue (this+80, assert).
-// Caller: CgsInput::InputModule::ProcessUnbindRequestQueue.
-const PostWorldInputBuffer::UnBindRequestQueue* PostWorldInputBuffer::GetUnBindRequestQueue() const
-{
-    // ARTIST 0x828E6BB4 `li r5, 0x446` (CgsInputModuleIO.h:1094).
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 1094);
-    return &mUnBindRequestQueue;
-}
-
-// X360 0x828E6BD8 - read-lock accessor for the pad-mapping queue (this+156).
-// Caller: CgsInput::InputModule::ProcessMappingQueue.
-const PostWorldInputBuffer::PadMappingQueue* PostWorldInputBuffer::GetPadMappingQueue() const
-{
-    // ARTIST 0x828E6C5C `li r5, 0x454` (CgsInputModuleIO.h:1108).
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 1108);
-    return &mPadMappingQueue;
-}
-
 // Write-locked (assert): queue a {player, port} bind request.
 // Callers: BrnGameModule::BindInputToPort / BridgeGameStateToController.
 void PostWorldInputBuffer::PostBindRequest(s32 liPlayer, s32 liPort)
@@ -127,23 +100,6 @@ void PostWorldInputBuffer::PostMappingRequest(const ActionMapping* lpMapping, s3
     mPadMappingQueue.AddEvent(lMapping);
 }
 
-// X360 0x828E6C80 - read-lock accessor returning the published wheel FFB spring (this+632).
-// Caller: CgsInput::InputModule::PostWorldUpdate (copies the two spring words into its module state).
-const CgsInput::Device::WheelFFSpring* PostWorldInputBuffer::GetWheelFFSpring() const
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 1122);
-    return &mWheelFFSpring;
-}
-
-// X360 0x823B0F80 - write-lock accessor that copies a WheelFFSpring into the buffer (this+632).
-// Caller: BrnGame::BrnGameModule::DoUpdate_InputPostWorld (passes the vehicle output interface's
-// WheelFFSpring sub-record). The X360 body copies the two source words verbatim into this+632/+636.
-void PostWorldInputBuffer::SetWheelFFSpring(const CgsInput::Device::WheelFFSpring& lSpring)
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 1137);
-    mWheelFFSpring = lSpring;
-}
-
 // =====================  OutputBuffer  =====================
 
 // X360 0x828F85E0 - bring the buffer up. Store-for-store:
@@ -174,55 +130,6 @@ void OutputBuffer::Destruct()
     mUnBindResultQueue.Destruct();
     mBindResultQueue.Destruct();
     CgsModule::IOBuffer::Destruct();
-}
-
-// X360 0x823B1038 (ledger "OutputBuf") - read-lock accessor for the bind-result queue (this+4).
-const OutputBuffer::BindResultQueue* OutputBuffer::GetBindResultQueue() const
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 1153);   // ARTIST 0x823B10BC li r5,0x481
-    return &mBindResultQueue;
-}
-
-// X360 0x828E6D28 (export hole; ppcdis) - write-lock accessor for the bind-result queue (this+4):
-// `lbz r11,0(this) ; rlwinm ..,0x1d,0x1f,0x1f` (bit 3, write lock) -> "Not locked for writing\n"
-// (CgsInputModuleIO.h:1223) -> `addi r3,this,4`. Caller: CgsInput::InputModule::PreWorldUpdate
-// @0x82903328 (0x82903388), which Appends the module's bind results into it.
-OutputBuffer::BindResultQueue* OutputBuffer::GetBindResultQueue()
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 1223);   // ARTIST 0x828E6DAC li r5,0x4c7
-    return &mBindResultQueue;
-}
-
-// X360 0x823B10E0 (ledger "OutputB") - read-lock accessor for the unbind-result queue (this+112).
-const OutputBuffer::UnBindResultQueue* OutputBuffer::GetUnbindResultQueue() const
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 1169);   // ARTIST 0x823B1164 li r5,0x491
-    return &mUnBindResultQueue;
-}
-
-// X360 0x823B1188 (ledger "Outpu") - read-lock accessor for the pad-disconnected queue (this+220).
-const OutputBuffer::PadDisconnectedQueue* OutputBuffer::GetPadDisconnectedQueue() const
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(),
-        "Not locked for reading\n",
-        CGS_ARTIST_FILE, 1185);
-    return &mPadDisconnectedQueue;
-}
-
-// X360 0x828E6DD0 (ledger "OutputBuffer_") - write-lock accessor for the unbind-result queue (this+112).
-// Caller: CgsInput::InputModule::PreWorldUpdate. (DWARF spells the name "Unbind".)
-OutputBuffer::UnBindResultQueue* OutputBuffer::GetUnbindResultQueue()
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 1239);   // ARTIST 0x828E6E54 li r5,0x4d7
-    return &mUnBindResultQueue;
-}
-
-// X360 0x828E6E78 (ledger "OutputBuffe") - write-lock accessor for the pad-disconnected queue (this+220).
-// Caller: CgsInput::InputPads::Update.
-OutputBuffer::PadDisconnectedQueue* OutputBuffer::GetPadDisconnectedQueue()
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 1255);   // ARTIST 0x828E6EFC li r5,0x4e7
-    return &mPadDisconnectedQueue;
 }
 
 // X360 0x823B1230 - read-lock accessor returning the iPort-th pad output record (this+296+932*iPort).
@@ -379,54 +286,6 @@ void PreWorldInputBuffer::PostStopRumbleEffectByPlayer(s32 liPlayer, s32 liRumbl
     lEvent.miPort     = -1;
     lEvent.miRumbleId = liRumbleId;
     mStopRumbleEffectEventQueue.AddEvent(lEvent);
-}
-
-// X360 0x828E6740 - read-lock accessor for the play-jolt-effect event queue (this+4).
-// Caller chain: CgsInput::InputModule::ProcessRumbleRequests.
-const PreWorldInputBuffer::PlayJoltEffectEventQueue* PreWorldInputBuffer::GetPlayJoltEffectEventQueue() const
-{
-    // ARTIST 0x828E67C4 `li r5, 0x391` (CgsInputModuleIO.h:913).
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 913);
-    return &mPlayJoltEffectEventQueue;
-}
-
-// X360 0x828E6890 - read-lock accessor for the change-volume queue (this+540; CgsInputModuleIO.h:941).
-// Caller: CgsInput::InputModule::ProcessRumbleRequests (0x828FFFCC / 0x828FFFEC).
-const PreWorldInputBuffer::ChangeVolumeRumbleEffectEventQueue*
-PreWorldInputBuffer::GetChangeVolumeRumbleEffectEventQueue() const
-{
-    // ARTIST 0x828E6914 `li r5, 0x3AD` (CgsInputModuleIO.h:941).
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 941);
-    return &mChangeVolumeRumbleEffectEventQueue;
-}
-
-// X360 0x828E6938 - read-lock accessor for the stop queue (this+808; CgsInputModuleIO.h:955).
-// Caller: CgsInput::InputModule::ProcessRumbleRequests (0x828FFEB4 / 0x828FFED0).
-const PreWorldInputBuffer::StopRumbleEffectEventQueue*
-PreWorldInputBuffer::GetStopRumbleEffectEventQueue() const
-{
-    // ARTIST 0x828E69BC `li r5, 0x3BB` (CgsInputModuleIO.h:955).
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 955);
-    return &mStopRumbleEffectEventQueue;
-}
-
-// X360 0x828E69E0 - read-lock accessor returning the published timer snapshot (this+868).
-// Caller: CgsInput::InputModule::ProcessRumbleRequests. (DWARF abbreviates the name to
-// "GetTimerStatusInt"; it returns the TimerStatusInterface pointer at this+868.)
-const CgsSystem::TimerStatusInterface* PreWorldInputBuffer::GetTimerStatusInt() const
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 969);
-    return &mTimerStatusInterface;
-}
-
-// X360 0x82362418 - write-lock accessor copying a TimerStatusInterface into the buffer (this+868).
-// Caller: BrnGameState::RumbleManager::BridgeRumbleToInput. The X360 body copies the source
-// interface's game and simulation TimerStatus blocks through their memberwise assignment.
-void PreWorldInputBuffer::SetTimerStatusInterface(const CgsSystem::TimerStatusInterface& lTimerStatus)
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n",
-                         "..\\..\\..\\GameShared\\GameClasses\\System/Input/CgsInputModuleIO.h", 984);
-    mTimerStatusInterface = lTimerStatus;
 }
 
 }

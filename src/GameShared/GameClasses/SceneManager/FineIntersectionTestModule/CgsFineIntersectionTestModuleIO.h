@@ -31,6 +31,7 @@
 //     (The previous slice here called that getter "GetResults()" over an opaque store; the DWARF
 //     names both arrays, so the slice is RETIRED -- scene-query wave 1, 2026-09-02.)
 
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include "types.hpp"
 #include "BrnCommonTypes.h"                                             // Vector3 / Matrix44Affine
 #include "GameShared/GameClasses/Containers/CgsArray.h"                 // Array<T,N>
@@ -165,3 +166,22 @@ namespace FineIntersectionTestIO
     };
 }
 }
+
+#ifndef CGS_ARTIST_CGSFINEINTERSECTIONTESTMODULEIO_H_FILE
+#define CGS_ARTIST_CGSFINEINTERSECTIONTESTMODULEIO_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\fineintersectiontestmodule\\CgsFineIntersectionTestModuleIO.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace CgsSceneManager { namespace FineIntersectionTestIO {
+    inline OutputBuffer::LineTestIntersectionArray* OutputBuffer::GetLineTestIntersectionArray()   // :191
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_CGSFINEINTERSECTIONTESTMODULEIO_H_FILE, 191);
+        return &mLineTestIntersectionArray;
+    }
+
+    // GetEntityBuffer() @ 0x828B0A88
+    inline OutputBuffer::EntityBuffer* OutputBuffer::GetEntityBuffer()   // :192
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_CGSFINEINTERSECTIONTESTMODULEIO_H_FILE, 192);
+        return &mEntityBuffer;
+    }
+}}

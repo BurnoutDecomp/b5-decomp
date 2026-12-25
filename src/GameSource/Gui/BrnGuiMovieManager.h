@@ -1,6 +1,7 @@
 #ifndef BRN_GUI_MOVIE_MANAGER_H
 #define BRN_GUI_MOVIE_MANAGER_H
 
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include "types.hpp"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "rw/math/vpu/types.h"
@@ -374,6 +375,22 @@ namespace BrnGui {
                 reinterpret_cast<const u8*>(""))));
         }
         return lId;
+    }
+}
+
+namespace BrnGui {
+    // VideoDefinition::Copy -- X360 ARTIST @0x824EAFD8. Asserts src non-null (the streamed assert carries the
+    // header's path and line 961), then copies member by member in ARTIST's store order: id, name, vector,
+    // the two crossfade words swapped, then the three bools from the last to the first.
+    inline void MovieManager::VideoDefinition::Copy(const VideoDefinition* lpOther)
+    {
+        if (lpOther == 0)
+        {
+            CGS_FAIL_STREAM_AT("null src defined", CGS_ARTIST_BRNGUIMOVIEMANAGER_H_FILE, 961);
+        }
+        Prepare(lpOther->mVideoResourceId, lpOther->mSoundStreamName, lpOther->mbPreload,
+            lpOther->mbKeepMemoryWhenFinished, lpOther->mbDisableCustomSoundtracks, lpOther->mv4Rectangle,
+            lpOther->miCrossfadeOutFrames, lpOther->miCrossfadeInFrames);
     }
 }
 

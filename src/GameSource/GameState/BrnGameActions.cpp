@@ -30,52 +30,11 @@ bool ResetPlayerCarAction::HasToChangeLocation() const
 }
 
 
-
-
-// X360 0x82355088. Initialise a setup-network-car action payload (7 members). The three asserts
-// bound the race-car index and reject the null model id (expression/file/line byte-exact).
-void SetupNetworkCarAction::Construct(EPlayerScoringIndex lePlayerScoringIndex,
-                                      EActiveRaceCarIndex leActiveRaceCarIndex,
-                                      Vector3             lPos,
-                                      Vector3             lAt,
-                                      CgsID               lModelId,
-                                      CgsID               lWheelModelId,
-                                      f32                 lfBaseDeformationAmount)
-{
-    CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0, "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 783);
-    CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT, "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 784);
-    CGS_ASSERT_AT(lModelId != 0, "lModelId != kCGSID_NULL", CGS_ARTIST_FILE, 785);
-
-    mfBaseDeformationAmount = lfBaseDeformationAmount;   // stfs f31, 0x38(r31) @0x82355140
-    mWorldSpacePosition  = lPos;
-    // ARTIST 0x82355148-0x82355158 stores the indices before the model IDs and orientation.
-    mePlayerScoringIndex = lePlayerScoringIndex;
-    meActiveRaceCarIndex = leActiveRaceCarIndex;
-    mModelId             = lModelId;
-    mWheelModelId        = lWheelModelId;
-    mAt                  = lAt;
-}
-
-
-
-
-
-
 // PrepareForModeAction::GetGameModeParams is header-inline (DWARF BrnGameActions.h:874): the
 // console's mGameModeParams sits at action+0x30 (WorldModule::BridgeInputToEntityModules 0x827ADF88
 // reads `lwz r11,0x178(r31)` = GameModeParams +0x148, the EGameModeType GameModeParams::Construct
 // 0x8231C374 stores, and `ld r11,0x890(r31)` = +0x860, the muFlags GameModeParams::GetFlag 0x821F2C88
 // loads).
-
-
-
-
-// ===== OnlineGameResults (re-homed here from BrnGameStateSharedIO; DWARF home BrnGameActions.h:5153) =====
-
-
-
-
-
 
 
 // =============================================================================
@@ -115,8 +74,6 @@ void SetupNetworkCarAction::Construct(EPlayerScoringIndex lePlayerScoringIndex,
 // is a header inline beside the other four; GetPlayerScoringIndex and GetPlayerBoostEarning
 // still have no mounted caller, so they stay declared-only -- a body with no live consumer is a
 // body whose member mapping nothing can check.
-// =============================================================================
-
 // -----------------------------------------------------------------------------
 }
 }

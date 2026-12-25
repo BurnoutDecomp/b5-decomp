@@ -53,13 +53,6 @@ bool StaticSoundMapZone::IsPrepared() const
     return mHandle.GetResource() != 0;
 }
 
-void StaticSoundMapZone::SetPackedMinAndMax(const rw::math::fpu::Vector4Template<float>& lrBounds)
-{
-    CGS_ASSERT_AT(!HasPackedMinAndMax(), "!HasPackedMinAndMax()", CGS_ARTIST_FILE_BRNSOUNDWORLDSCENE_H, 410);
-    mPackedMinAndMax = lrBounds;
-    mbPackedMinAndMax = true;
-}
-
 void SoundWorldScene::Construct()
 {
     ResetLoader();

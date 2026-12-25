@@ -1888,3 +1888,31 @@ inline void ScoringSystem::IncreaseTimeLimit(f32 lfSeconds)
         }
     }
 }
+
+
+namespace BrnGameState {
+// X360 0x8231E340 (BrnScoringSystem.h:3351 / :3356; DWARF's locals are lePlayerIndex and leCheckPlayerIndex). Claim a
+// free slot via the no-arg AddPlayer(), assert the id is not already registered on any live slot (the scoring-slot
+// iterator's inlined postfix ++ fires BrnGameStateSharedEnums.h:155 after each increment, 0x8231E3C8), then stamp the
+// slot's team, round-start team and network id straight through maCarData. Returns the new scoring index.
+inline GameStateModuleIO::EPlayerScoringIndex ScoringSystem::AddPlayer(BrnNetwork::NetworkPlayerID lNetworkPlayerID,
+                                                                GameStateModuleIO::EPlayerTeam leTeam)
+{
+    GameStateModuleIO::EPlayerScoringIndex lePlayerIndex = AddPlayer();
+
+    for (GameStateModuleIO::EPlayerScoringIndex leCheckPlayerIndex = GameStateModuleIO::E_PLAYER_SCORING_INDEX_0;
+         leCheckPlayerIndex < GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT; leCheckPlayerIndex++)
+    {
+        CGS_ASSERT_AT((maCarData[leCheckPlayerIndex].GetActiveRaceCarIndex() == E_ACTIVE_RACE_CAR_INDEX_COUNT) ||
+                          (lNetworkPlayerID != maCarData[leCheckPlayerIndex].GetNetworkPlayerID()),
+                      "lNetworkPlayerID != maCarData[leCheckPlayerIndex].GetNetworkPlayerID()",
+                      CGS_ARTIST_BRNSCORINGSYSTEM_H_ABS_FILE, 3260);
+    }
+
+    maCarData[lePlayerIndex].SetTeam(leTeam);
+    maCarData[lePlayerIndex].SetRoundStartTeam(leTeam);
+    maCarData[lePlayerIndex].SetNetworkPlayerID(lNetworkPlayerID);
+
+    return lePlayerIndex;
+}
+}

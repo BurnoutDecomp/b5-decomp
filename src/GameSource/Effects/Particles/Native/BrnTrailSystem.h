@@ -234,3 +234,37 @@ namespace Native
     };
 }
 }
+
+#ifndef CGS_ARTIST_BRNTRAILSYSTEM_H_FILE
+#define CGS_ARTIST_BRNTRAILSYSTEM_H_FILE "..\\..\\..\\GameSource\\Effects/Particles/Native/BrnTrailSystem.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace BrnParticle { namespace Native {
+    inline void EmitterArray::AddEntry(TrailEmitter* lpEmitter)
+    {
+        CGS_ASSERT_AT(mnCurrentSize < KN_TRAIL_EMITTER_POOL_SIZE,
+            "mnCurrentSize < knTrailEmitterPoolSize",
+                CGS_ARTIST_BRNTRAILSYSTEM_H_FILE, 134 /* ARTIST 0x82277D80 */);
+
+
+        mapEmitters[mnCurrentSize] = lpEmitter;
+        ++mnCurrentSize;
+    }
+
+    inline void EmitterArray::RemoveEntry(s32 liIndex)
+    {
+        CGS_ASSERT_AT(liIndex < mnCurrentSize, "Element not found in array",
+                      CGS_ARTIST_BRNTRAILSYSTEM_H_FILE, 165); // ARTIST 0x82277DF8.
+
+        if (liIndex == mnCurrentSize - 1)
+        {
+            mapEmitters[liIndex] = 0;
+        }
+        else
+        {
+            mapEmitters[liIndex] = mapEmitters[mnCurrentSize - 1];
+            mapEmitters[mnCurrentSize - 1] = 0;
+        }
+        --mnCurrentSize;
+    }
+}}

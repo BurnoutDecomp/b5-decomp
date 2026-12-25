@@ -58,8 +58,6 @@ namespace CgsGeometric
     // a full 46-instruction body, and its two collaborators GetAOSTriangle @0x825B2808
     // and AOSTriangle::IsValid @0x825BD208 were ALREADY BODIED in this very file --
     // the TU was simply never on the build list. Fourth stale "absent" banner.
-    // ============================================================================
-
     // ------------------------------------------------------------------------
     // Triangle4::AOSTriangle::AssertIsValid @0x825BD648 (112)
     //
@@ -71,16 +69,6 @@ namespace CgsGeometric
     // (0x821F0F40), then the normal and the three vertices through
     // operator<<(Vector3) (0x82203F70), each behind its label (the string literals
     // 0x82092EC0 .. 0x82092E80).
-    // ------------------------------------------------------------------------
-    void Triangle4::AOSTriangle::AssertIsValid() const
-    {
-        CGS_ASSERT_STREAM_AT(IsValid(),
-            " Edge Cos 0: " << mfEdgeCosine0 << " Edge Cos 1: " << mfEdgeCosine1 << " Edge Cos 2: " << mfEdgeCosine2
-            << " Normal: " << mNormal << " Vert 0: " << mVertex0 << " Vert 1: " << mVertex1
-            << " Vert 2: " << mVertex2 << "\n",
-            CGS_ARTIST_FILE_CGSTRIANGLE4_H, 229);   // CgsTriangle4.h:229
-    }
-
     // ------------------------------------------------------------------------
     // Triangle4::AssertIsValid @0x825BD808 (46)
     //
@@ -98,24 +86,6 @@ namespace CgsGeometric
     // hoisting a loop-invariant check out of the inlined lane accessor; the SOURCE
     // shape is the assert inside the loop, which is what is written here.
     // ------------------------------------------------------------------------
-    void Triangle4::AssertIsValid() const
-    {
-        for (s32 liIndex = 0; liIndex < 4; ++liIndex)
-        {
-            CGS_ASSERT_AT(liIndex < 4, "liIndex < 4", CGS_ARTIST_FILE_CGSTRIANGLE4_H, 131);   // CgsTriangle4.h:131
-
-            // The lane splat (lvsl / vspltw / vperm) compared against the zero register (vcmpeqfp128.):
-            // an all-zero lane mask means the lane carries no triangle, and the console skips it.
-            if (rw::math::vpu::Vector4(mValidMasks.mV).GetComponent(liIndex) == rw::math::vpu::GetVecFloat_Zero())
-            {
-                continue;
-            }
-
-            AOSTriangle lTriangle;
-            GetAOSTriangle(liIndex, &lTriangle);
-            lTriangle.AssertIsValid();
-        }
-    }
 }
 
 #undef CGS_ARTIST_FILE_CGSTRIANGLE4_H

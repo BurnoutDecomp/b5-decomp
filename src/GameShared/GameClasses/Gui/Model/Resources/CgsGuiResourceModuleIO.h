@@ -1,5 +1,6 @@
 #pragma once
 
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include "types.hpp"
 
 #include "GameShared/GameClasses/Module/CgsIOBuffer.h"            // CgsModule::IOBuffer (1-byte FlagSet base)
@@ -247,3 +248,30 @@ namespace CgsGui
         };
     }
 }
+
+#ifndef CGS_ARTIST_CGSGUIRESOURCEMODULEIO_H_FILE
+#define CGS_ARTIST_CGSGUIRESOURCEMODULEIO_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Gui/Model/Resources/CgsGuiResourceModuleIO.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace CgsGui { namespace GuiResourceModuleIO {
+    // X360 0x8285DA58.
+    inline bool InputBuffer::AddResourceRequests(const GuiEventQueueSmall* lpRequests)
+    {
+        // The streamed asserts name the header (ARTIST 0x8285DAA0 / 0x8285DB00: CgsGuiResourceModuleIO.h lines 280 / 281);
+        // the second text keeps the "OutputBuffer" wording it was copied with.
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_CGSGUIRESOURCEMODULEIO_H_FILE, 280);
+        CGS_ASSERT_STREAM_AT(lpRequests != 0, "Invalid queue sent to OutputBuffer::AddResourceRequests", CGS_ARTIST_CGSGUIRESOURCEMODULEIO_H_FILE, 281);
+        return mLoadRequests.Append(*lpRequests);
+    }
+
+    // X360 0x8284DE00: read-lock (bit 4) const handle to the load-request queue (this+4). ARTIST's assert is the
+    // streamed form and names the HEADER (CgsGuiResourceModuleIO.h line 297, assert_kind.py 0x8284DE00), so the original
+    // defined it in the header; ARTIST keeps this one out-of-line copy and calls it from ProcessIncomingLoadRequests.
+    // The streamed form is what keeps the XDK from inlining this body here (the plain assert was inlined). Moving the
+    // body into the header at its line 297 is the remaining header-inline step (not tried: every includer recompiles).
+    inline const InputBuffer::GuiEventQueue* InputBuffer::GetLoadRequests() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_CGSGUIRESOURCEMODULEIO_H_FILE, 297);
+        return &mLoadRequests;
+    }
+}}

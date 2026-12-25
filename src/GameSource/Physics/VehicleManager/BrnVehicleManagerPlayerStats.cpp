@@ -111,26 +111,6 @@ namespace Vehicle
     // in tension -- one of them was simply wrong. The manager is embedded by name now and this
     // branch delegates, as the X360 does.
     // -------------------------------------------------------------------------------------------
-    void* VehicleManager::GetVehiclePhysi(CgsSceneManager::EntityId lPhysicsVehicleId)
-    {
-        // The owner is read through the EntityId each time (ARTIST re-tests it after the assert, 0x825B4F98
-        // `cmplwi r30,1 ; bne`); the owner-1 arm comes first (0x825B4FA0), the traffic arm is the fall-away branch.
-        CGS_ASSERT_AT(lPhysicsVehicleId.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR ||
-                      lPhysicsVehicleId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE,
-                      "lPhysicsVehicleId.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR || lPhysicsVehicleId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", CGS_ARTIST_BRNVEHICLEMANAGER_H_FILE, 1888);
-
-        if (lPhysicsVehicleId.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR)
-        {
-            // asm: extrwi index ; mulli 0x1460 ; add this ; addi 0x740 == &maRaceCarVehicles[index].
-            return &maRaceCarVehicles[lPhysicsVehicleId.GetEntityIndex()];
-        }
-
-        // 0x825B4FB8..0x825B4FC4: this + 44768 == &mPhysicalTrafficManager, the packed id verbatim (not the index).
-        // An id whose owner is neither 1 nor 2 falls through to here after the non-returning assert.
-        return mPhysicalTrafficManager.GetVehiclePhysics(lPhysicsVehicleId);
-    }
-
-    // -------------------------------------------------------------------------------------------
     // HasRaceCarHadRecentImpact  @0x825B4EB8
     //
     // Recency throttle: true while this car's post-impact cooldown is still running, i.e. while
@@ -143,64 +123,15 @@ namespace Vehicle
     // tuning constant mfMinSecondsBetweenImpacts. The slot was always a float; only the model was
     // wrong. Same bytes, one fewer reinterpretation.
     // -------------------------------------------------------------------------------------------
-    bool VehicleManager::HasRaceCarHadRecentImpact(s32 liActiveRaceCarIndex)
-    {
-        CGS_ASSERT_AT(liActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
-            "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_ASSERT_HEADER, 1840 /* ARTIST 0x825B4EE4 */);
-
-        CGS_ASSERT_AT(liActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-            "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_ASSERT_HEADER, 1841 /* ARTIST 0x825B4F08 */);
-
-
-        return mafNoImpactTimeSeconds[liActiveRaceCarIndex] > 0.0f;
-    }
-
-    // -------------------------------------------------------------------------------------------
     // SetNetworkRaceCarHidden  @0x825C3040
     //
     // Mark a NETWORK race car hidden for at least liFrames frames: set its bit in the
     // mHiddenRaceCars bitset and store the frame count into mauNetworkCarHiddenFramesRemaining[index].
     // (asm: stdx the per-index bit into the 64-bit word @ this+44704; stwx liFrames @ 4*idx+44736.)
     // -------------------------------------------------------------------------------------------
-    void VehicleManager::SetNetworkRaceCarHidden(EActiveRaceCarIndex leActiveRaceCarIndex, s32 liMinNumHiddenFrames)
-    {
-        // (asm: assert maeRaceCarTypes[idx] == 2 -- the "this slot is a NETWORK race car" check;
-        // the same per-car word the takedown TU names maeRaceCarTypes, value 2 == network/fatal.)
-        CGS_ASSERT_AT(maeRaceCarTypes[leActiveRaceCarIndex] == 2,
-                   "maeRaceCarTypes[leActiveRaceCarIndex] == BrnWorld::E_RACE_CAR_TYPE_NETWORK", CGS_ARTIST_BRNVEHICLEMANAGER_H_FILE, 2063);
-
-        // DWARF BrnVehicleManager.h:2064 names the local `liRaceCar`; :2066 `using namespace CgsDev::Message`
-        // opens the HIDE_ONLINE log gated on gxMessageFilterFlags & 1 (ARTIST 0x825C3090..0x825C3128: the
-        // debug stream's `HIDE_ONLINE: ` prefix, the text, the car index and frame count as ints).
-        const s32 liRaceCar = static_cast<s32>(leActiveRaceCarIndex);
-        if (CgsDev::Message::gxMessageFilterFlags & 1)
-        {
-            *CgsDev::Log::gpDebugPrint << "HIDE_ONLINE: " << "Making network race car "
-                << liRaceCar << " hidden for at least "
-                << liMinNumHiddenFrames << " frames\n";
-        }
-
-        mHiddenRaceCars.SetBit(static_cast<u32>(leActiveRaceCarIndex));   // asm: 64-bit word @ +44704, set bit idx
-        mauNetworkCarHiddenFramesRemaining[leActiveRaceCarIndex] = liMinNumHiddenFrames;   // asm: stwx @ 4*idx + 44736
-    }
-
-    // -------------------------------------------------------------------------------------------
     // SetShowtimeBehaviour  @0x8259C098
     //
     // Store the current showtime behaviour mode (gated 0..2 against E_SHOWTIME_MODE_COUNT == 3).
-    // -------------------------------------------------------------------------------------------
-    // The original body is a header inline (its assert names BrnVehicleManager.h:1691); the enum
-    // range test is signed (cmpwi 0 / cmpwi 3 at 0x8259C0B4..0x8259C0BC).
-    void VehicleManager::SetShowtimeBehaviour(BrnGameState::EShowtimeBehaviour leShowtimeBehaviour)
-    {
-        CGS_ASSERT_AT(leShowtimeBehaviour >= 0 && leShowtimeBehaviour < BrnGameState::E_SHOWTIME_MODE_COUNT,
-                   "leShowtimeBehaviour >= 0 && leShowtimeBehaviour < BrnGameState::E_SHOWTIME_MODE_COUNT",
-                       CGS_ARTIST_FILE, 1691);
-
-
-        meShowtimeBehaviour = leShowtimeBehaviour;   // asm: stwx @ +172456
-    }
-
     // -------------------------------------------------------------------------------------------
     // SetPlayerCarToShowtimeMode  @0x8259C108
     //
@@ -214,23 +145,6 @@ namespace Vehicle
     //   f1   = *(this+172320) == mfPlayerStatStrength,
     //   f2   = *(this+172324) == mfPlayerStatDamageLimit ).
     // The Hex-Rays `a5` parameter is a SIMD-spill artefact and is not a real argument.
-    // -------------------------------------------------------------------------------------------
-    void VehicleManager::SetPlayerCarToShowtimeMode(bool lbInShowtime)
-    {
-        // DWARF declares it at BrnVehicleManager.h:473 and ARTIST's asserts sit on h:1708/1709 (the
-        // header's inline definitions): the member is read afresh for each test and for the index.
-        CGS_ASSERT_AT(mePlayerActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
-                      "mePlayerActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 1708);
-        CGS_ASSERT_AT(mePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                      "mePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 1709);
-
-        maRaceCarVehicles[mePlayerActiveRaceCarIndex].SetPlayerVehicleInShowtime(lbInShowtime,
-                                                                                mfPlayerStatStrength,
-                                                                                mfPlayerStatDamageLimit);
-
-        VehiclePhysics::msbInShowtime = lbInShowtime;   // asm: stb r29, byte_82FB7DF2
-    }
-
     // -------------------------------------------------------------------------------------------
     // _AssertLayoutPlayerStats -- pin the wave-10 member offsets (never called).
     // -------------------------------------------------------------------------------------------
@@ -274,8 +188,6 @@ namespace Vehicle
     // executed only this constructor of the nine; the observable scalar flag stores it makes -- the
     // eight per-record +132 == 1 bytes, +172036 == 1, and the four +172364..+172376 zero-inits -- are
     // documented here and will be reproduced when the records become real typed members.)
-    // -------------------------------------------------------------------------------------------
-
     // ===============================================================================================
     // ⭐ ADDED 2026-08-27 (showtime S3 wave) -- the five game-action leaves.
     //
@@ -283,8 +195,6 @@ namespace Vehicle
     // and that had no declaration anywhere in the tree. Together they are 32 X360 instructions. They
     // are grouped here rather than in a TU of their own because every one of them touches only the
     // player-index / mode / impact-time block this TU already owns.
-    // ===============================================================================================
-
     // -------------------------------------------------------------------------------------------
     // SwitchPlayerAIDonuttingAttribs  @0x8262AEC8  (7 insns)
     //
@@ -385,8 +295,6 @@ namespace Vehicle
     //       holds a hidden NETWORK car hidden while the player is in a junkyard.
     // Both readers act on E_RACE_CAR_TYPE_NETWORK cars only, so single player observes nothing
     // but the HIDE_ONLINE log lines (gxMessageFilterFlags bit 0, which the PC build keeps set).
-    // ===============================================================================================
-
     // -------------------------------------------------------------------------------------------
     // OnPrepareGameMode  @0x825B5770  (50 insns; an ARTIST export HOLE -- read with ppcdis)
     //

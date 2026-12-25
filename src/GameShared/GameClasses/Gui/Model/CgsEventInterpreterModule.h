@@ -25,6 +25,7 @@
 // This header is the canonical full-class home the DWARF cites
 // (CgsEventInterpreterModule.h:53); it is self-contained and the single class home used by the Model and legacy include path.
 
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include "types.hpp"
 
 #include "GameShared/GameClasses/Module/CgsModuleSingleBuffered.h"   // CgsModule::ModuleSingleBuffered (base)
@@ -292,4 +293,36 @@ namespace CgsGui
     // @ 0x82847130 (CgsEventInterpreterModule.h:304). The release-stage counterpart.
     EventInterpreterModule::EventInterpreterReleaseStage operator++(
         EventInterpreterModule::EventInterpreterReleaseStage& lrStage, int);
+}
+
+
+namespace CgsGui {
+inline void EventInterpreterModule::PriorityObjectEventObserver::RegisterForEvent(
+    s32 liEventType, const s32* lpaEventTypeOverrides, u32& lruOverrideCount)
+{
+    CGS_ASSERT_STREAM_AT((liEventType > E_GUI_INVALID) &&
+                         (liEventType <= KI_MAX_EVENTS_PER_OBSERVER),
+                         "Cannot register for invalid events", CGS_ARTIST_CGSEVENT_INTERPRETER_H, 419);
+    mEventListBitArray.SetBit(static_cast<u32>(liEventType));
+
+    const sMapEntry lMapEntry(lpaEventTypeOverrides, lruOverrideCount);
+
+    CGS_ASSERT_AT(muHashElementPoolCount < KU_MAX_HASH_ELEMENTS,
+                  "muHashElementPoolCount < KU_MAX_HASH_ELEMENTS", CGS_ARTIST_CGSEVENT_INTERPRETER_H, 424);
+    maHashElementPool[muHashElementPoolCount].Set(liEventType, lMapEntry);
+    mEventOverrideHashTable.Insert(&maHashElementPool[muHashElementPoolCount]);
+    ++muHashElementPoolCount;
+}
+
+inline void EventInterpreterModule::PriorityObjectEventObserver::UnRegisterForEvent(s32 liEventType)
+{
+    CGS_ASSERT_STREAM_AT((liEventType > E_GUI_INVALID) &&
+                         (liEventType <= KI_MAX_EVENTS_PER_OBSERVER),
+                         "Cannot register for invalid events", CGS_ARTIST_CGSEVENT_INTERPRETER_H, 444);
+    mEventListBitArray.UnSetBit(static_cast<u32>(liEventType));
+
+    CGS_ASSERT_AT(muHashElementPoolCount > 0, "muHashElementPoolCount > 0", CGS_ARTIST_CGSEVENT_INTERPRETER_H, 447);
+    mEventOverrideHashTable.Remove(liEventType);
+    --muHashElementPoolCount;
+}
 }

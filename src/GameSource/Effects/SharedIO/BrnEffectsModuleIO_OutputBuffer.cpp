@@ -29,64 +29,6 @@ void OutputBuffer::Construct()
     mReplayRequestInterface.Construct();
 }
 
-// ============================== getters (read-lock, status bit 4) ==============================
-
-// X360 0x823BABF0 (:291): read-lock handle to the resource-request interface.
-const OutputBuffer::EffectsModuleResourceQueue* OutputBuffer::GetResourceRequestInterface() const
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 291);
-    return &mResourceRequestInterface;
-}
-
-// X360 0x823BAC98 (:296): read-lock handle to the vault-request interface.
-const OutputBuffer::VaultRequestInterface* OutputBuffer::GetVaultRequestInterface() const
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 295);
-    return &mVaultRequestInterface;
-}
-
-// X360 0x823BAD40 (:298): read-lock handle to the replay-request interface.
-const OutputBuffer::ReplayRequestInterface* OutputBuffer::GetReplayRequestInterface() const
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 298);
-    return &mReplayRequestInterface;
-}
-
-// ============================== write-lock getters (status bit 3) ==============================
-
-// X360 0x8227E130 (:292).
-OutputBuffer::EffectsModuleResourceQueue* OutputBuffer::GetResourceRequestInterface()
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 292);
-    return &mResourceRequestInterface;
-}
-
-// X360 0x8227E1D8 (:295).
-OutputBuffer::VaultRequestInterface* OutputBuffer::GetVaultRequestInterface()
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 296);
-    return &mVaultRequestInterface;
-}
-
-// X360 0x8227E280 (:300).
-OutputBuffer::ReplayRequestInterface* OutputBuffer::GetReplayRequestInterface()
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 300);
-    return &mReplayRequestInterface;
-}
-
-// ============================== setter (write-lock) ==============================
-
-// X360 0x8227E078 (:290): write-lock store of the resource-request interface -- the console
-// memcpy's the whole 0x1010-byte RequestInterface<4096>; on the host the same object is
-// copied whole (its queue buffer is inline, nothing to alias). EffectsModule::Prepare hands
-// the particle module's PrepareOutputBuffer queue through here while the FX bundle loads.
-void OutputBuffer::SetResourceRequestInterface(const EffectsModuleResourceQueue* lpInterface)
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 290);
-    mResourceRequestInterface = *lpInterface;
-}
-
 }   // namespace EffectsIO
 }   // namespace BrnEffects
 

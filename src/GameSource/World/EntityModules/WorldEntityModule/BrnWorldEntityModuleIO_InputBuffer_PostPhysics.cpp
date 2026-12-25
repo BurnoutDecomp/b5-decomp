@@ -31,21 +31,6 @@ namespace WorldEntityIO
         // -> semantic-by-NAME layout; the X360 offsets live as comments in the header.
     }
 
-    // X360 0x822BA768: read-lock; return this + 4.
-    const InputBuffer_PostPhysics::GameActionQueue*
-    InputBuffer_PostPhysics::GetGameActionQueue() const
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 223);
-        return &mGameActionQueue;
-    }
-
-    // X360 0x827A2D28: write-lock; return this + 4.
-    InputBuffer_PostPhysics::GameActionQueue*
-    InputBuffer_PostPhysics::GetGameActionQueue()
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 224);
-        return &mGameActionQueue;
-    }
 }
 }
 

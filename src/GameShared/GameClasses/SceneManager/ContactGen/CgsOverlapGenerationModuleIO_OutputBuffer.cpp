@@ -66,19 +66,5 @@ namespace OverlapGenerationIO
 // ARTIST assertion source path at 0x820F3FB0.
 #define KAC_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\contactgen\\CgsOverlapGenerationModuleIO.h"
 
-const OutOverlappingPairQueue* OutputBuffer::GetOverlappingPairQueue() const
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(),
-               "Not locked for reading\n", KAC_FILE, 266);
-    return &mOverlappingPairQueue;
-}
-
-OutOverlappingPairQueue* OutputBuffer::GetOverlappingPairQueue()
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(),
-               "Not locked for writing\n", KAC_FILE, 267);
-    return &mOverlappingPairQueue;
-}
-
 } // namespace OverlapGenerationIO
 } // namespace CgsSceneManager
