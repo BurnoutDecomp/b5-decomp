@@ -61,7 +61,7 @@ namespace vpu
 
     // DecFIGS matrix44affine_operation_inline.h:600 (locals row0 .. row3, :602 .. :605): the scale's lanes on the diagonal of a
     // zero matrix. ARTIST expands both calls in BrnTraffic::TrafficEntityModule::RenderTrafficCar (0x8272B294 on, vrlimi128
-    // masks 8, 4 and 2) and keeps no copy.
+    // masks 8, 4 and 2) and in MainDirector::ProcessInputQueue (0x82238C38..0x82238C60, 0x82238D68..0x82238D88), and keeps no copy.
     __forceinline Matrix44Affine Matrix44AffineFromScale(Vector3::InParam scale)
     {
         VectorIntrinsic row0 = __vspltisw(0);
@@ -648,17 +648,6 @@ namespace vpu
     }
 
     // -- inverse ------------------------------------------------------------------------
-
-    // DWARF matrix44affine_operation_inline.h:600 (rows :602-:605). Inlined twice by MainDirector::ProcessInputQueue
-    // (0x82238C38..0x82238C60, the box's scale, and 0x82238D68..0x82238D88, its reciprocal).
-    inline Matrix44Affine Matrix44AffineFromScale(Vector3 scale)
-    {
-        VectorIntrinsic row0 = __vrlimi(__vspltisw(0), scale.mV, 8, 0);
-        VectorIntrinsic row1 = __vrlimi(__vspltisw(0), scale.mV, 4, 0);
-        VectorIntrinsic row2 = __vrlimi(__vspltisw(0), scale.mV, 2, 0);
-        VectorIntrinsic row3 = __vspltisw(0);
-        return Matrix44Affine(Vector3(row0), Vector3(row1), Vector3(row2), Vector3(row3));
-    }
 
     // InverseOfMatrixWithOrthonormal3x3(m): the affine inverse when the upper 3x3 is
     // orthonormal (a pure rotation): the transposed 3x3 and the transpose applied to the
