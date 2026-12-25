@@ -12,6 +12,9 @@
 
 struct AptRenderItemButton : public AptRenderItemSprite
 {
+    static void* operator new(size_t size)            { return gpNonGCPoolManager->Allocate(size); }
+    static void  operator delete(void* p, size_t size) { gpNonGCPoolManager->Deallocate(p, size); }
+
     AptRenderItemButton(AptCharacter* pCharacter, int nCreatedOnTick);   // @0x814B58
     // Clone copy-ctor (PS3 0x814BE8): sprite copy then re-stamp the button render-type flag.
     AptRenderItemButton(const AptRenderItemButton* pSource, int nCreatedOnTick, bool bCopyExtended);

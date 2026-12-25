@@ -31,6 +31,7 @@
 // EA SDK identifiers kept verbatim (CXX_NAMING_CONVENTIONS external-API exception).
 // ===========================================================================
 
+#include "SDKs/EATech/include/Apt/AptExport.h"
 #include <cstddef>   // offsetof (_AssertLayout)
 #include <xtl.h>
 #include "types.hpp"
@@ -91,15 +92,8 @@ struct AptRenderItem
 
     static int sItemsAllocated;
 
-    // Pool-backed sized delete (render items live in gpNonGCPoolManager); the
-    // virtual deleting destructor supplies the dynamic subtype's size.
-    static void* operator new(size_t size)
-    {
-        return gpNonGCPoolManager->Allocate(size);
-    }
-
-    static void* operator new(size_t, void* pStorage) { return pStorage; }
-    static void operator delete(void* p, size_t sz) { gpNonGCPoolManager->Deallocate(p, sz); }
+    // The pool operators belong to the concrete items: the base's own deleting destructor frees through the
+    // global operator delete (0x82AEF2DC), each item's through the pool (0x82AEC930 and its siblings).
 
     AptRenderItem(AptCharacter* pCharacter, int nCreatedOnTick);   // @0x7E47A0
 
@@ -150,8 +144,8 @@ struct AptRenderItem
 
     virtual ~AptRenderItem();                                       // @0x80F860
 
-    int32_t GetDepth() const { return mDepth; }       void SetDepth(int nDepth) { mDepth = static_cast<int16_t>(nDepth); }          // @0x7DEE14/0x7DEEA0 (x64 ?SetDepth@...@@QEAAXH@Z: void)
-    int32_t GetClipDepth() const { return mClipDepth; }   void SetClipDepth(int nClipDepth) { mClipDepth = static_cast<int16_t>(nClipDepth); }  // @0x7DEDF8/0x7DEEA8 (x64 ?SetClipDepth@...@@QEAAXH@Z: void)
+    APT_EXPORT int32_t GetDepth() const { return mDepth; }       APT_EXPORT void SetDepth(int nDepth) { mDepth = static_cast<int16_t>(nDepth); }          // @0x7DEE14/0x7DEEA0 (x64 ?SetDepth@...@@QEAAXH@Z: void)
+    APT_EXPORT int32_t GetClipDepth() const { return mClipDepth; }   APT_EXPORT void SetClipDepth(int nClipDepth) { mClipDepth = static_cast<int16_t>(nClipDepth); }  // @0x7DEDF8/0x7DEEA8 (x64 ?SetClipDepth@...@@QEAAXH@Z: void)
 
     // SetIsVisible @0x82AE0708 -- set the is-visible flag (x64 bit 0) + recompute the
     // subtree's mask-driven visibility (PropagateTreeIsVisible) when the bit changes.
@@ -230,16 +224,16 @@ struct AptRenderItem
 
     // True when this item is already the writable revision for nTick (its
     // creation tick matches, or it is flagged the current/highest revision). @0x7DEF54
-    bool IsWritableForThisTick(int nTick) const { return nTick == mCreatedOnTick || (mFlags & 0x02000000u) == 0x02000000u; }
+    APT_EXPORT bool IsWritableForThisTick(int nTick) const { return nTick == mCreatedOnTick || (mFlags & 0x02000000u) == 0x02000000u; }
     bool Manager_IsDeletionMark() const;            // @0x7DEEBC (x64 mFlags bit 3)
     void Manager_SetNextRevision(AptRenderItem* pNext);   // @0x7DEF00
     void Manager_SetDeletionMark(bool bMark);             // @0x82ADB138 (full link-release form)
 
     // Manager_GetMask @0x82AD4F48 -- the mask render item (manager-side accessor).
-    AptRenderItem* Manager_GetMask() const { return mpMask; }
+    APT_EXPORT AptRenderItem* Manager_GetMask() const { return mpMask; }
     // IsHighestRevisionItem @0x82AD4FF0 -- this item is the latest revision in the
     // manager's double-buffered chain (no newer revision linked).
-    bool IsHighestRevisionItem() const { return mpManagerNextRevision == 0; }
+    APT_EXPORT bool IsHighestRevisionItem() const { return mpManagerNextRevision == 0; }
     // IsRenderableForThisTick @0x82AD4FC8 -- drawable on nTick: aged in (created on or
     // before nTick) AND the committed (non-writable) revision (x64 mFlags bit 6 clear).
     bool IsRenderableForThisTick(int nTick) const;

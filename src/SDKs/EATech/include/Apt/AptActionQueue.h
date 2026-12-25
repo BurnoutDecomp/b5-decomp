@@ -52,6 +52,7 @@
 // exception): AptActionQueueC, AddActionBack, ClearActions, ...
 // ===========================================================================
 
+#include "SDKs/EATech/include/Apt/AptExport.h"
 #include <cstddef>   // offsetof (_AssertLayout)
 
 #include "types.hpp"
@@ -164,7 +165,7 @@ public:
 
     // @ 0x82AD5E68 -- the slot one position before `pSlot`, wrapping to the last
     // slot when stepping below mpBegin.
-    AptAnimationPoolData* DecrementDequeLocation(AptAnimationPoolData* pSlot)
+    APT_EXPORT AptAnimationPoolData* DecrementDequeLocation(AptAnimationPoolData* pSlot)
     {
         AptAnimationPoolData* lpPrev = pSlot - 1;
         if (lpPrev < mpBegin)
@@ -176,7 +177,7 @@ public:
 
     // @ 0x82ADC5E0 -- the slot one position after `pSlot`, wrapping to mpBegin
     // when stepping past the last slot.
-    AptAnimationPoolData* GetNextItem(AptAnimationPoolData* pSlot)
+    APT_EXPORT AptAnimationPoolData* GetNextItem(AptAnimationPoolData* pSlot)
     {
         AptAnimationPoolData* lpNext = pSlot + 1;
         if (lpNext == mpBegin + mnCapacity)
@@ -185,7 +186,7 @@ public:
     }
 
     // @ 0x82AD5E08 -- true iff `pSlot` is exactly the back of the queue.
-    bool IsLastItem(AptAnimationPoolData* pSlot) const
+    APT_EXPORT bool IsLastItem(AptAnimationPoolData* pSlot) const
     {
         return pSlot == mpBack;
     }

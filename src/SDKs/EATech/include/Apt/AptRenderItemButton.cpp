@@ -25,10 +25,7 @@ AptRenderItemButton::AptRenderItemButton(const AptRenderItemButton* pSource, int
 // one (null on pool exhaustion). Mirrors AptRenderItemAnimation::Clone.
 AptRenderItem* AptRenderItemButton::Clone(int nCreatedOnTick, bool bCopyExtended)
 {
-    void* p = gpNonGCPoolManager->Allocate(sizeof(AptRenderItemButton));
-    if (!p)
-        return 0;
-    return new (p) AptRenderItemButton(this, nCreatedOnTick, bCopyExtended);
+    return new AptRenderItemButton(this, nCreatedOnTick, bCopyExtended);
 }
 
 void AptRenderItemButton::Render(AptRenderingContext*, AptMaskRenderOperation, int) const {}

@@ -17,6 +17,7 @@
 // EA SDK identifiers kept verbatim (CXX_NAMING_CONVENTIONS external-API exception).
 // ===========================================================================
 
+#include "SDKs/EATech/include/Apt/AptExport.h"
 #include <cstring>
 
 #include "types.hpp"
@@ -30,24 +31,24 @@ class EAStringC
 public:
     // The shared empty block is not reference counted on construction: x64 0x1400C1490 and
     // ARTIST's inlined copies (AptString::sMethod_toLowerCase 0x82AFC9F0) only store it.
-    EAStringC() : m_pData(reinterpret_cast<DebugDataC*>(&s_EmptyInternalData))
+    APT_EXPORT EAStringC() : m_pData(reinterpret_cast<DebugDataC*>(&s_EmptyInternalData))
     {
     }
 
     explicit EAStringC(const uint32_t uReservedLength);
     EAStringC(const uint32_t cChar, const uint32_t uLength);
 
-    EAStringC(const char* const pStrText)
+    APT_EXPORT EAStringC(const char* const pStrText)
     {
         InitFromBuffer(pStrText);
     }
 
-    EAStringC(const EAStringC& strText) : m_pData(strText.m_pData)
+    APT_EXPORT EAStringC(const EAStringC& strText) : m_pData(strText.m_pData)
     {
         IncreaseInternalRefCount();
     }
 
-    ~EAStringC()
+    APT_EXPORT ~EAStringC()
     {
         DecreaseInternalRefCount(m_pData);
     }
@@ -70,7 +71,7 @@ private:
         char m_strText[256];
     };
 
-    char* GetInternalBuffer() const
+    APT_EXPORT char* GetInternalBuffer() const
     {
         return reinterpret_cast<char*>(m_pData) + sizeof(StringDataC);
     }
@@ -85,7 +86,7 @@ public:
     const char* GetBuffer() const;   // out of line for the other libraries: CgsGui calls ARTIST 0x82AD4980
     operator const char*() const  { return GetBuffer(); }
 
-    bool IsConstantString() { return m_pData->m_uSize > m_pData->m_uMaxSize; }
+    APT_EXPORT bool IsConstantString() { return m_pData->m_uSize > m_pData->m_uMaxSize; }
 
     uint32_t  operator[](const int32_t index) const;
 
@@ -115,7 +116,7 @@ public:
 
     EAStringC& Duplicate(const EAStringC& strText);
 
-    uint32_t GetLength() const { return GetInternalSize(); }
+    APT_EXPORT uint32_t GetLength() const { return GetInternalSize(); }
     void     Clear();
     void     ClearConstantValue();
 
@@ -127,7 +128,7 @@ public:
     void       Format(const char* const pStrFormat, ...);
     void       vsFormat(const char* const pStrFormat, va_list Args);
 
-    bool Equal(const char* const pStrText) const
+    APT_EXPORT bool Equal(const char* const pStrText) const
     {
         return strcmp(GetBuffer(), pStrText) == 0;
     }
@@ -198,7 +199,7 @@ public:
     static const char* UTF8_ReadCharacter(const char* const pBuffer, int32_t* const iCharacter);
     static bool        UTF8_IsValid(const int32_t iCharacter);
 
-    bool        IsEmpty() const
+    APT_EXPORT bool        IsEmpty() const
     {
         return m_pData == reinterpret_cast<DebugDataC*>(&s_EmptyInternalData);
     }
@@ -206,27 +207,27 @@ public:
     int         Size() const;
     void        Reserve(int32_t iSize);
 
-    static void MemInitialize(AptUserFunctions* const callbacks) { sAptCallbacks = callbacks; }
+    APT_EXPORT static void MemInitialize(AptUserFunctions* const callbacks) { sAptCallbacks = callbacks; }
     static void MemUninitialize();
 
     void Invalidate();
     void Validate();
     void Validate(const EAStringC& strText);
-    bool IsValid() const { return m_pData != 0; }
+    APT_EXPORT bool IsValid() const { return m_pData != 0; }
 
     uint16_t        GetHashValue() const;
     uint16_t        UpdateHashValue() const;
     void            CalculateHashValue() const;
     static uint16_t CalculateHashValue(const char* const pText);
 
-    uint32_t GetInternalSize() const { return m_pData->m_uSize; }
+    APT_EXPORT uint32_t GetInternalSize() const { return m_pData->m_uSize; }
     uint32_t GetInternalMaxSize() const;
     uint32_t GetInternalRefCount() const;
 
 private:
     enum EmptyString { EMPTY_STRING };
 
-    explicit EAStringC(const EmptyString) : m_pData(reinterpret_cast<DebugDataC*>(&s_EmptyInternalData))
+    APT_EXPORT explicit EAStringC(const EmptyString) : m_pData(reinterpret_cast<DebugDataC*>(&s_EmptyInternalData))
     {
         IncreaseInternalRefCount();
     }

@@ -17,11 +17,3 @@ AptMathObj::AptMathObj() : AptObject(AptVFT_Math, 8)
 {
 }
 
-// @0x82AF0AD8 -- the X360 dtor stores this object's vtable (off_82145B4C, the
-// AptMathObj vtable) then tail-calls AptObject::~AptObject. AptMathObj adds no
-// data members (sizeof == 32 == sizeof(AptObject), pinned by the deleting-dtor
-// thunk's `operator delete(this, 32)`), so the body is empty: the compiler
-// regenerates the vtable-set + base-destructor chain.
-AptMathObj::~AptMathObj()
-{
-}

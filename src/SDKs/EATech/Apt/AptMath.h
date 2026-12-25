@@ -1,6 +1,7 @@
 #pragma once
 
 #include "types.hpp"
+#include "SDKs/EATech/include/Apt/AptExport.h"
 #include "SDKs/EATech/include/Apt/AptStd/AptCXForm.h"
 
 class AptMath
@@ -27,6 +28,9 @@ public:
     static void ClipStackShutdown();
     static ClipTransformT* ClipStackGetTop();
     static ClipTransformT* ClipStackPush();
+    // 0x82AD5D28 (export 0x02D, between ClipStackGetTop and ClipStackPop) tests the count against zero. No build
+    // keeps its name; the order allows only ClipStackG.. to ClipStackP...
+    APT_EXPORT static bool ClipStackIsEmpty() { return m_nStackCount == 0; }
     static ClipTransformT* ClipStackPop();
     static void ClipStackMakeUnit();
 

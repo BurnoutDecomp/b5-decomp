@@ -44,6 +44,7 @@
 // external/middleware API and kept verbatim.
 // ===========================================================================
 
+#include "SDKs/EATech/include/Apt/AptExport.h"
 #include <cstddef>   // size_t
 
 #include "SDKs/EATech/include/Apt/AptValueWithHash.h"   // AptValueWithHash base + AptVFT_Prototype
@@ -71,7 +72,7 @@ public:
     // AddRef = vtbl[0], Release = vtbl[1]).
     void SetSuperConstructor(AptValue* pSuperConstructor);
 
-    AptValue* GetSuperConstructor() const { return mpSuperConstructor; }
+    APT_EXPORT AptValue* GetSuperConstructor() const { return mpSuperConstructor; }
 
     // ---- AptValue object-model virtual overrides -------------------------
     // The prototype exposes exactly one native member, "__constructor__":

@@ -39,6 +39,7 @@
 // EA SDK identifiers kept verbatim (CXX_NAMING_CONVENTIONS external-API exception).
 // ===========================================================================
 
+#include "SDKs/EATech/include/Apt/AptExport.h"
 #include <cstddef>   // size_t
 
 #include "SDKs/EATech/include/Apt/AptValue/AptValue.h"   // AptValueNoGC base + AptNativeString
@@ -59,15 +60,19 @@ class AptExtern : public AptValueNoGC
 public:
     // Pool new/delete route through the shared Apt pool (off_8324D808) -- the pool
     // the X360 allocates the singleton from and the deleting destructor frees back
-    // to. Guarded for null until the Apt runtime wires the pool.
-    static void* operator new(size_t size)
+    // to. ARTIST does not test the pool (0x82AE64B4). The array form keeps the size in front of the
+    // block, as AptLookup's does (0x82AE6480-0x82AE6494).
+    static void* operator new(size_t size)              { return gpAptSharedPtrPool->Allocate(size); }
+    static void  operator delete(void* p, size_t size)  { gpAptSharedPtrPool->Deallocate(p, size); }
+    static void* operator new[](size_t size)
     {
-        return (gpAptSharedPtrPool != 0) ? gpAptSharedPtrPool->Allocate(size) : 0;
+        size_t* lpBlock = static_cast<size_t*>(gpAptSharedPtrPool->Allocate(size + sizeof(size_t)));
+        *lpBlock = size;
+        return lpBlock + 1;
     }
-    static void operator delete(void* p, size_t size)
+    static void operator delete[](void* p)
     {
-        if (gpAptSharedPtrPool != 0)
-            gpAptSharedPtrPool->Deallocate(p, size);
+        gpAptSharedPtrPool->Deallocate(static_cast<size_t*>(p) - 1, static_cast<size_t*>(p)[-1] + sizeof(size_t));
     }
 
     // @0x82AE63D8 -- construct the extern singleton: AptValue(AptVFT_Extern), pin it
@@ -80,5 +85,5 @@ public:
                                  const AptNativeString* const pName,
                                  AptValue* const pValue);
 
-    virtual ~AptExtern() {}
+    APT_EXPORT virtual ~AptExtern() {}
 };

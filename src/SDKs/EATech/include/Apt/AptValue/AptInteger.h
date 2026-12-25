@@ -9,6 +9,7 @@
 // EA SDK identifiers kept verbatim (CXX_NAMING_CONVENTIONS).
 // ===========================================================================
 
+#include "SDKs/EATech/include/Apt/AptExport.h"
 #include <cstddef>   // size_t
 #include "SDKs/EATech/include/Apt/AptValue/AptValue.h"   // AptValueNoGC
 #include "SDKs/EATech/include/Apt/AptDefine.h"           // gpNonGCPoolManager + AptNonGC*SaveSize
@@ -28,7 +29,7 @@ public:
     static void* operator new[](size_t size)            { return AptNonGCAllocSaveSize(size); }
     static void  operator delete[](void* p)             { AptValueNoGC::VerifyAptValueNoGC(); AptNonGCFreeSavedSize(p); }
 
-    int GetInt() const { return mnValue; }
+    APT_EXPORT int GetInt() const { return mnValue; }
 
     static AptInteger* Create(const int nValue);
 
@@ -49,7 +50,7 @@ private:
     };
 
     AptInteger();
-    explicit AptInteger(const int nValue)
+    APT_EXPORT explicit AptInteger(const int nValue)
         : AptValueNoGC(AptVFT_Integer)
         , mnValue(nValue)
     {

@@ -35,6 +35,7 @@
 // EA SDK identifiers kept verbatim (CXX_NAMING_CONVENTIONS external-API exception).
 // ===========================================================================
 
+#include "SDKs/EATech/include/Apt/AptExport.h"
 #include <cstddef>   // size_t
 
 #include "SDKs/EATech/include/Apt/AptObject.h"
@@ -51,7 +52,7 @@ struct AptGlobalExtensionObject : public AptObject
     static void  operator delete(void* p, size_t size);
 
     AptGlobalExtensionObject();          // @0x82AF0688
-    virtual ~AptGlobalExtensionObject(); // (dtor: base teardown only; vector
+    APT_EXPORT virtual ~AptGlobalExtensionObject() {} // (dtor: base teardown only; vector
                                          //  deleting destructor thunk @0x82AF0750)
 
     // Register / unregister a native extension member by name. Thin forwarders

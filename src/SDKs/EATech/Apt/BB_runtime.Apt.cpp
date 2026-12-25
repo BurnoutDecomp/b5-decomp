@@ -18,6 +18,9 @@
 // forward (406 of 547; first member DogmaAllocator.cpp, the object's first functions at
 // 0x82AD4898); members with no function ARTIST places in the range follow alphabetically.
 
+// This unit builds the library: its inline functions are exported (AptExport.h).
+#define APT_EXPORT __declspec(dllexport)
+
 #include "DogmaAllocator.cpp"
 #include "../include/Apt/AptRenderItemAnimation.cpp"
 #include "../include/Apt/AptCharacterInst.cpp"

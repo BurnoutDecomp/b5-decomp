@@ -323,7 +323,7 @@ void AptCIH::Remove(bool bClearGCRoots)
     {
         // ARTIST's older form (0x82AFC108..0x82AFC130): the render tree hears about this node's links being
         // cleared; the manager is read from the target at each call, with no null test.
-        GetTargetSim()->GetRenderManager()->Update_ItemNextSiblingChanged(this, gnCurrUpdateTick);
+        AptCharacterInst::ItemNextSiblingChanged(this);
         AptCharacterInst::ItemFirstChildChanged(this);
 
         if (GetCIHState() == 0)

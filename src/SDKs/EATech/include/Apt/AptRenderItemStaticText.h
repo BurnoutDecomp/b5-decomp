@@ -22,6 +22,9 @@ enum AptMaskRenderOperation ;
 
 struct AptRenderItemStaticText : public AptRenderItem
 {
+    static void* operator new(size_t size)            { return gpNonGCPoolManager->Allocate(size); }
+    static void  operator delete(void* p, size_t size) { gpNonGCPoolManager->Deallocate(p, size); }
+
     // Factory ctor (Manager_CreateItem case 10 inlines: base ctor + the static-text
     // render-type flag).
     AptRenderItemStaticText(AptCharacter* pCharacter, int nCreatedOnTick);

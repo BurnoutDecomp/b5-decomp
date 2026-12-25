@@ -312,6 +312,15 @@ void AptCharacterInst::ItemInserted(AptCIH* pNode)
 }
 
 // ---------------------------------------------------------------------------
+// ItemNextSiblingChanged @0x82AE1C30 -- as ItemMoved, for the manager's
+// Update_ItemNextSiblingChanged (0x82AE0A70).
+// ---------------------------------------------------------------------------
+void AptCharacterInst::ItemNextSiblingChanged(AptCIH* pNode)
+{
+    GetTargetSim()->GetRenderManager()->Update_ItemNextSiblingChanged(pNode, gnCurrUpdateTick);
+}
+
+// ---------------------------------------------------------------------------
 // ItemMoved @0x82AECD50
 //   return AptRenderTreeManager::Update_ItemMoved(gpCurrentTargetSim[11], a1,
 //                                                 dword_8324E520);

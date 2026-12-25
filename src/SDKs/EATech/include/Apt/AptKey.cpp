@@ -135,15 +135,6 @@ AptKey::AptKey()
 }
 
 // ---------------------------------------------------------------------------
-// dtor @ 0x82AF0A38 -- empty: the X360 stores the vtable then tail-calls the base
-// teardown (~AptObject). The
-// embedded property hash destroys itself.
-// ---------------------------------------------------------------------------
-AptKey::~AptKey()
-{
-}
-
-// ---------------------------------------------------------------------------
 // CleanNativeFunctions @ 0x82AD6188 -- Release the cached native-method
 // singletons and clear the slots (Apt shutdown / pool clear). The X360 walks the
 // nine method-singleton globals in their .data order (E394, E398, E39C, E3A4,

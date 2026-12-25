@@ -43,6 +43,7 @@
 // EA SDK identifiers kept verbatim (CXX_NAMING_CONVENTIONS external-API exception).
 // ===========================================================================
 
+#include "SDKs/EATech/include/Apt/AptExport.h"
 #include <cstddef>   // size_t
 
 #include "types.hpp"
@@ -138,7 +139,7 @@ struct AptTextFormat : public AptObject
                   s32 nUnderline, s32 nUrl, s32 nTarget, AptValue* pAlign, s32 nLeftMargin,
                   s32 nRightMargin, s32 nIndent, s32 nLeading);   // @0x82AFB2A8
     AptTextFormat() : AptObject(AptVFT_TextFormat, 8) {}
-    virtual ~AptTextFormat() {}                          // @0x82AF17F8
+    APT_EXPORT virtual ~AptTextFormat() {}                          // @0x82AF17F8
 
     // objectMemberLookup @0x82AF18E0 -- resolve a scriptable TextFormat property name
     // (align / bold / color / font / indent / italic / leftMargin / rightMargin /

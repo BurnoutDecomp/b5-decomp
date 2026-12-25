@@ -21,9 +21,3 @@
 
 #include "SDKs/EATech/include/Apt/AptDate.h"
 
-// @ 0x82AF2AA0
-AptDate::~AptDate()
-{
-    // No own members: the vtable reset + the AptObject base-destructor chain
-    // (which releases the property hash) are compiler-emitted.
-}

@@ -33,6 +33,7 @@
 // ClearList/Insert/Remove/FindInst) are kept verbatim.
 // ===========================================================================
 
+#include "SDKs/EATech/include/Apt/AptExport.h"
 #include "types.hpp"
 
 #include "SDKs/EATech/include/Apt/AptPseudoCIH.h"   // AptPseudoCIH_t (the node), gpAptPseudoDataPool
@@ -111,8 +112,8 @@ public:
 
     // The reference's GetFirstItem / GetParentSprite: the head node's successor and the owning node. mergeState reads
     // them as lwz 0(r26) / lwz 0xc(head) (0x82B0B460..0x82B0B468) and 4(r26) (0x82B0B660).
-    AptPseudoCIH_t* GetFirstItem() const { return mpHead->mpNext; }
-    AptCIH*         GetParentSprite() const { return mpOwner; }
+    APT_EXPORT AptPseudoCIH_t* GetFirstItem() const { return mpHead->mpNext; }
+    APT_EXPORT AptCIH*         GetParentSprite() const { return mpOwner; }
 
     AptPseudoCIH_t* mpHead;    // +0x00 zeroed sentinel/head node
     AptCIH*         mpOwner;   // +0x04 owning node (ctor arg)

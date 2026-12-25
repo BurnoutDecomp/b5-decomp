@@ -16,6 +16,7 @@
 // EA SDK identifiers kept verbatim (CXX_NAMING_CONVENTIONS external-API exception).
 // ===========================================================================
 
+#include "SDKs/EATech/include/Apt/AptExport.h"
 #include "SDKs/EATech/include/Apt/AptCIH.h"
 #include "SDKs/EATech/include/Apt/AptPseudoCIH.h"
 
@@ -39,7 +40,7 @@ struct AptDisplayListState
 
     AptDisplayListState() : mpFirst(0) {}   // @0x7E3E7C
 
-    AptCIH* GetFirstItem() const { return mpFirst; }   // @0x7DEFC8
+    APT_EXPORT AptCIH* GetFirstItem() const { return mpFirst; }   // @0x7DEFC8
     int     getLength() const;                          // @0x7E6890
     AptCIH* getValue(int nIndex) const;                 // @0x7E68B8
 

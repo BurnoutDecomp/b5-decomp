@@ -26,6 +26,7 @@
 // EA SDK identifiers kept verbatim (CXX_NAMING_CONVENTIONS external-API exception).
 // ===========================================================================
 
+#include "SDKs/EATech/include/Apt/AptExport.h"
 #include "types.hpp"
 #include "SDKs/EATech/include/Apt/AptValue/AptValueVector.h"
 #include "SDKs/EATech/include/Apt/AptValue/AptValuePtrStack.h"
@@ -119,14 +120,14 @@ public:
     // ---- operand stack (PS3 EXTERNAL ELF) --------------------------------
     // Push: store + advance, AddRef the value (the stack owns a counted ref).
     // ARTIST emits this helper inline in the Push0 through PushDWord opcodes.
-    void stackPush(AptValue* pValue)
+    APT_EXPORT void stackPush(AptValue* pValue)
     {
         mOperandStack.mppItems[mOperandStack.mnTop] = pValue;
         ++mOperandStack.mnTop;
         pValue->AddRef();
     }
     // Push without taking a reference (the caller's ref transfers to the stack).
-    void stackPushNoInc(AptValue* pValue)
+    APT_EXPORT void stackPushNoInc(AptValue* pValue)
     {
         mOperandStack.mppItems[mOperandStack.mnTop] = pValue;
         ++mOperandStack.mnTop;
@@ -147,13 +148,13 @@ public:
         }
     }
     // As stackPop(nCount) but with the extra nCount>0 guard (bounds-safe form).
-    void       stackSafePop(int nCount);              // @0x7DF7F8
+    APT_EXPORT void stackSafePop(int nCount) { mOperandStack.SafePop(nCount); }   // @0x82ADC128
 
     // Pop and return the top value WITHOUT releasing it (the caller takes over the
     // reference). No bounds check, matching the console.
     AptValue*  stackGetPop();                         // @0x7DF7B4
     // Lower the top slot without releasing the value (its ref is kept elsewhere).
-    void stackPopNoDec()
+    APT_EXPORT void stackPopNoDec()
     {
         if (mOperandStack.mnTop > 0)
             --mOperandStack.mnTop;
@@ -171,7 +172,7 @@ public:
     // _FunctionAptActionCallMethod), so no per-stack pop shim is needed.
 
     // stackAt @0x82ADC060 -- the operand nDepth slots below the top (0 = top).
-    AptValue*  stackAt(int nDepth) const { return mOperandStack.mppItems[mOperandStack.mnTop - nDepth - 1]; }
+    APT_EXPORT AptValue*  stackAt(int nDepth) const { return mOperandStack.mppItems[mOperandStack.mnTop - nDepth - 1]; }
 
     // ---- abort / thrown value (the AS Throw/try-catch abort latch) --------
     // The interpreter aborts the current run when mpAbortValue is set (Throw 0x2A
@@ -179,10 +180,10 @@ public:
     // are the reference's trivial accessors over mpAbortValue.
     // getThrownValue @0x82AD52B0 / doUnwindStack @0x82AD5298 / throwValue
     // @0x82AD52B8 / clearThrownValue @0x82AD5308.
-    AptValue*  getThrownValue() const { return mpAbortValue; }
-    bool       doUnwindStack() const  { return mpAbortValue != 0; }
-    void       throwValue(AptValue* pValue) { pValue->AddRef(); mpAbortValue = pValue; }
-    void       clearThrownValue() { mpAbortValue->Release(); mpAbortValue = 0; }
+    APT_EXPORT AptValue*  getThrownValue() const { return mpAbortValue; }
+    APT_EXPORT bool       doUnwindStack() const  { return mpAbortValue != 0; }
+    APT_EXPORT void       throwValue(AptValue* pValue) { pValue->AddRef(); mpAbortValue = pValue; }
+    APT_EXPORT void       clearThrownValue() { mpAbortValue->Release(); mpAbortValue = 0; }
 
     // stackPushIndirect @0x7ECE34 -- push a value, first resolving an indirection:
     // an AptVFT_Lookup value (tag 8) indexes the interpreter's string-constant

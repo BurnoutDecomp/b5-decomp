@@ -33,10 +33,11 @@
 // EA SDK identifiers kept verbatim (CXX_NAMING_CONVENTIONS external-API exception).
 // ===========================================================================
 
+#include "SDKs/EATech/include/Apt/AptExport.h"
 #include "SDKs/EATech/include/Apt/AptObject.h"
 
 struct AptSound : public AptObject
 {
     AptSound();           // construct the Sound object (AptVFT_Sound, property hash)
-    virtual ~AptSound();  // @0x82AF1690
+    APT_EXPORT virtual ~AptSound() {}  // @0x82AF1690
 };

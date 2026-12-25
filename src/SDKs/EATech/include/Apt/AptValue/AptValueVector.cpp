@@ -76,17 +76,6 @@ void AptValueVector::pop()
 }
 
 // ---------------------------------------------------------------------------
-// PopValue -- the x64 export's pop-WITHOUT-Release twin of pop @0x82ADBBD0
-// (phase-0 signature-parity item): pre-decrement the live top and hand the
-// popped value to the caller, who now owns the reference (no vtbl Release call
-// -- the ONE difference from pop()). No bounds check, matching pop().
-// ---------------------------------------------------------------------------
-AptValue* AptValueVector::PopValue()
-{
-    return mppItems[--mnTop];
-}
-
-// ---------------------------------------------------------------------------
 // Shutdown @ 0x82AE14F0
 //
 // asm:

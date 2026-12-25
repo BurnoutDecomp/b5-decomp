@@ -11,6 +11,9 @@
 
 struct AptRenderItemAnimation : public AptRenderItemSprite
 {
+    static void* operator new(size_t size)            { return gpNonGCPoolManager->Allocate(size); }
+    static void  operator delete(void* p, size_t size) { gpNonGCPoolManager->Deallocate(p, size); }
+
     AptRenderItemAnimation(AptCharacter* pCharacter, int nCreatedOnTick);   // @0x814004
     // Clone copy-ctor: the shared sprite copy + the animation render-type flag.
     AptRenderItemAnimation(const AptRenderItemAnimation* pSource, int nCreatedOnTick, bool bCopyExtended);

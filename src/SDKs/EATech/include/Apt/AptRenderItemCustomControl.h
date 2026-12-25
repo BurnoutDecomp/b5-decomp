@@ -31,6 +31,7 @@
 // EA SDK identifiers kept verbatim (CXX_NAMING_CONVENTIONS external-API exception).
 // ===========================================================================
 
+#include "SDKs/EATech/include/Apt/AptExport.h"
 #include "types.hpp"
 
 #include "SDKs/EATech/include/Apt/AptRenderItemSprite.h"
@@ -39,6 +40,9 @@
 
 struct AptRenderItemCustomControl : public AptRenderItemSprite
 {
+    static void* operator new(size_t size)            { return gpNonGCPoolManager->Allocate(size); }
+    static void  operator delete(void* p, size_t size) { gpNonGCPoolManager->Deallocate(p, size); }
+
     EAStringC mTypeStr;              // [14] +0x38 -- the control type name
     EAStringC mTargetStr;           // [15] +0x3C -- the control target name
     EAStringC mCustomPropertiesStr; // [16] +0x40 -- free-form properties blob
@@ -81,17 +85,17 @@ struct AptRenderItemCustomControl : public AptRenderItemSprite
     virtual void PushRenderData(AptRenderingContext* pCtx, AptMaskRenderOperation eOp, int nTick) const ;   // @0x82ADB4F8 (shared body)
 
     // ---- descriptor accessors --------------------------------------------
-    const EAStringC& GetTypeStr() const   { return mTypeStr; }     // @0x82AD5038
-    const EAStringC& GetTargetStr() const { return mTargetStr; }   // @0x82AD5040
+    APT_EXPORT const EAStringC& GetTypeStr() const   { return mTypeStr; }     // @0x82AD5038
+    APT_EXPORT const EAStringC& GetTargetStr() const { return mTargetStr; }   // @0x82AD5040
 
     // x64 ?SetTypeStr@ @0x140843470 / ?SetCustomPropertiesStr@ @0x140841250:
     // both QEAAXAEBVEAStringC@@@Z -- void returns.
-    void SetTypeStr(const EAStringC& strType)             { mTypeStr = strType; }              // @0x82AE5A90
-    void SetTargetStr(const EAStringC& strTarget)         { mTargetStr = strTarget; }          // x64 ?SetTargetStr@ @0x140843060 (same QEAAXAEBVEAStringC@@@Z shape)
-    void SetCustomPropertiesStr(const EAStringC& strProp) { mCustomPropertiesStr = strProp; }  // @0x82AE5A88
+    APT_EXPORT void SetTypeStr(const EAStringC& strType)             { mTypeStr = strType; }              // @0x82AE5A90
+    APT_EXPORT void SetTargetStr(const EAStringC& strTarget)         { mTargetStr = strTarget; }          // x64 ?SetTargetStr@ @0x140843060 (same QEAAXAEBVEAStringC@@@Z shape)
+    APT_EXPORT void SetCustomPropertiesStr(const EAStringC& strProp) { mCustomPropertiesStr = strProp; }  // @0x82AE5A88
 
     // ---- render-data handle (Z-id) ---------------------------------------
-    AptAssetCustomControlZId GetZId() const { return mZId; }   // @0x82AD5048 (XB1: 8-byte load)
+    APT_EXPORT AptAssetCustomControlZId GetZId() const { return mZId; }   // @0x82AD5048 (XB1: 8-byte load)
     // x64 ?SetZId@...@@QEAAXPEAX@Z @0x1408436B0 (`mov [rcx+78h],rdx / retn`): void return.
-    void SetZId(AptAssetCustomControlZId nZId) { mZId = nZId; }   // @0x82AD5050
+    APT_EXPORT void SetZId(AptAssetCustomControlZId nZId) { mZId = nZId; }   // @0x82AD5050
 };

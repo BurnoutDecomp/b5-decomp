@@ -31,6 +31,7 @@
 // kept verbatim; the reconstructed members follow the mpX/mnX prefixes.
 // ===========================================================================
 
+#include "SDKs/EATech/include/Apt/AptExport.h"
 #include <cstddef>   // offsetof (_AssertLayout)
 #include "types.hpp"
 
@@ -74,11 +75,9 @@ public:
     // (unconditional; no bounds check).
     void pop();
 
-    // PopValue -- the x64 export's pop-WITHOUT-Release twin of pop() (phase-0
-    // signature-parity item): pre-decrement the live top and hand the popped
-    // value to the caller, who now owns the reference. No bounds check,
-    // matching pop(). Body in AptValueVector.cpp.
-    AptValue* PopValue();
+    // PopValue @ 0x82AD5350 (export 0x13D) -- take the last value without releasing it; the caller owns the
+    // reference. The live count is family (B)'s word at +0x04 (0x82AD5350 loads and stores it).
+    APT_EXPORT AptValue* PopValue() { return mppItems[--mnCapacity]; }
 
     // Shutdown @ 0x82AE14F0 -- free the backing array and clear the vector.
     void Shutdown();
@@ -135,12 +134,12 @@ public:
     void      SetAt(int32_t nIndex, AptValue* pValue);
 
     // GetNumValues @0x82AD5228 -- the live count (+0x04 == mnCapacity member).
-    int32_t GetNumValues() const { return mnCapacity; }
+    APT_EXPORT int32_t GetNumValues() const { return mnCapacity; }
 
     // IsVectorFull @0x82ADC130 -- full when live-count(+4) >= capacity(+0); i.e.
     // mnCapacity (the +4 top) >= mnTop (the +0 capacity). x64 signature parity:
     // returns int (the export's i32 result), not bool.
-    int     IsVectorFull() const { return (mnCapacity >= mnTop) ? 1 : 0; }
+    APT_EXPORT int     IsVectorFull() const { return (mnCapacity >= mnTop) ? 1 : 0; }
 
     void PushValue(AptValue* pValue)
     {

@@ -19,6 +19,7 @@
 // EA SDK identifiers kept verbatim (CXX_NAMING_CONVENTIONS external-API exception).
 // ===========================================================================
 
+#include "SDKs/EATech/include/Apt/AptExport.h"
 #include "eathread/eathread_atomic.h"
 #include "SDKs/EATech/include/Apt/AptString/EAString.h"   // EAStringC saConstant
 
@@ -86,7 +87,7 @@ public:
 
     // GetString @PS3 0x7DF664 -- `return &saConstant[code]` (the StringCode
     // accessor the engine indexes handler names through).
-    static const EAStringC* GetString(int nCode) { return &saConstant[nCode]; }
+    APT_EXPORT static const EAStringC* GetString(int nCode) { return &saConstant[nCode]; }
 
     // Initialize @0x82AE3630 -- intern the 88 AS names into saConstant + allocate
     // the string-pool bucket array (sized to the config's string-pool count).

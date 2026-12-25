@@ -24,6 +24,7 @@
 // EA SDK identifiers kept verbatim (CXX_NAMING_CONVENTIONS external-API exception).
 // ===========================================================================
 
+#include "SDKs/EATech/include/Apt/AptExport.h"
 #include <cstddef>   // offsetof (_AssertLayout)
 #include "types.hpp"
 
@@ -129,7 +130,7 @@ struct AptCIH : public AptValueGC
                                  AptValue* const pValue) ;
 
     // ---- name -------------------------------------------------------------
-    const EAStringC& GetInstanceName() const { return mInstanceName; }   // @0x7DF0A8
+    APT_EXPORT const EAStringC& GetInstanceName() const { return mInstanceName; }   // @0x7DF0A8
     void SetInstanceName(const EAStringC& strName) { mInstanceName = strName; }  // @0x7F56B4
 
     // CIHNone resolves to level zero. Other handles follow their display-list
@@ -137,11 +138,11 @@ struct AptCIH : public AptValueGC
     AptCIH* GetRootAnimation();
 
     // ---- character instance / delegated visual reads ----------------------
-    AptCharacterInst* GetCharacterInst() const { return mpCharacterInst; }  // @0x7DF174
+    APT_EXPORT AptCharacterInst* GetCharacterInst() const { return mpCharacterInst; }  // @0x7DF174
     // Reference AptCIH::GetSpriteInstBase: the character instance as the sprite base the node is (callers test
     // IsSpriteInstBase() first).
-    AptCharacterSpriteInstBase* GetSpriteInstBase() const { return static_cast<AptCharacterSpriteInstBase*>(mpCharacterInst); }
-    int32_t GetDepth() const { return mpCharacterInst->GetDepth(); }
+    APT_EXPORT AptCharacterSpriteInstBase* GetSpriteInstBase() const { return static_cast<AptCharacterSpriteInstBase*>(mpCharacterInst); }
+    APT_EXPORT int32_t GetDepth() const { return mpCharacterInst->GetDepth(); }
 
     // ---- delegated mask / property reads (through the char inst) -----------
     AptNativeHash* GetNativeHash() const;   // @0x82AD5B28 (char inst's property hash)
@@ -207,9 +208,10 @@ struct AptCIH : public AptValueGC
     // AptCIH.cpp (need the full AptCharacterInst type).
     bool IsShapeInst() const;          // @0x82AD5A30  type 1
     bool IsDynamicTextInst() const;    // @0x82AD5A50  type 2
+    APT_EXPORT bool IsStaticTextInst() const { return mpCharacterInst->GetTypeTag() == 10; }  // @0x82AD5A70  type 10
     bool IsButtonInst() const;         // @0x82AD5A10  type 4
     bool IsSpriteInst() const;         // @0x82AD59B0  type 5 or 16
-    bool IsSpriteInstBase() const
+    APT_EXPORT bool IsSpriteInstBase() const
     {
         return mpCharacterInst->IsSpriteInstBase();
     }
@@ -228,12 +230,12 @@ struct AptCIH : public AptValueGC
     bool IsNone() const;               // @0x82AD5AF0  AptValue vtable index 37 (AptCIHNone)
 
     // ---- display-list links -----------------------------------------------
-    AptCIH* GetDisplayListPrevious() const { return mpDisplayListPrevious; }  // @0x7DF184
-    AptCIH* GetDisplayListNext() const     { return mpDisplayListNext; }      // @0x7DF17C
-    AptCIH* GetDisplayListParent() const   { return mpDisplayListParent; }    // @0x7DF1B4
-    void SetDisplayListPrevious(AptCIH* p) { mpDisplayListPrevious = p; }     // @0x7DF1C4
-    void SetDisplayListNext(AptCIH* p)     { mpDisplayListNext = p; }         // @0x7DF1BC
-    void SetDisplayListParent(AptCIH* p)   { mpDisplayListParent = p; }       // @0x7DF1CC
+    APT_EXPORT AptCIH* GetDisplayListPrevious() const { return mpDisplayListPrevious; }  // @0x7DF184
+    APT_EXPORT AptCIH* GetDisplayListNext() const     { return mpDisplayListNext; }      // @0x7DF17C
+    APT_EXPORT AptCIH* GetDisplayListParent() const   { return mpDisplayListParent; }    // @0x7DF1B4
+    APT_EXPORT void SetDisplayListPrevious(AptCIH* p) { mpDisplayListPrevious = p; }     // @0x7DF1C4
+    APT_EXPORT void SetDisplayListNext(AptCIH* p)     { mpDisplayListNext = p; }         // @0x7DF1BC
+    APT_EXPORT void SetDisplayListParent(AptCIH* p)   { mpDisplayListParent = p; }       // @0x7DF1CC
 
     // GetFirstChild @0x82ADC938 -- the first placed child of a movie-clip/animation
     // node (only sprite-base instances own a child display list); null otherwise.
@@ -290,26 +292,26 @@ struct AptCIH : public AptValueGC
     // ---- packed state / flags (mFlagsA bit-fields) -----------------------
     uint32_t GetCIHState() const;       void SetCIHState(uint32_t eState);    // @0x7DF12C/0x7DF110
     int32_t GetZombieCount() const;
-    void IncZombieCount() { ++mInstanceFlags.mnZombieCount; }
+    APT_EXPORT void IncZombieCount() { ++mInstanceFlags.mnZombieCount; }
     void DecZombieCount();
     bool     IsInCtor() const;          void SetInCtor(uint32_t b);           // @0x7DF0E8/0x7DF0F4
     int      GetCreatedOnFrame() const; void SetCreatedOnFrame(int nFrame);   // @0x7DF1D4/0x7DF1E4
 
     // ActionScript-changed flag, ARTIST @0x82AD50E8/0x82AD50C8.
-    bool GetASChanged() const  { return mInstanceFlags.mbASChanged; }
+    APT_EXPORT bool GetASChanged() const  { return mInstanceFlags.mbASChanged; }
     // The reference's `SetASChanged(int bASChanged) { mbASChange = (bASChanged) ? 1 : 0; }` (AptCIH.h:270, APT_INLINE); ARTIST's
     // standalone copy 0x82AD50C8 builds the bit with cntlzw from the unmasked int argument.
-    void SetASChanged(int b)   { mInstanceFlags.mbASChanged = (b) ? 1 : 0; }
+    APT_EXPORT void SetASChanged(int b)   { mInstanceFlags.mbASChanged = (b) ? 1 : 0; }
     // Dirty-state flag, ARTIST @0x82AD5C10 / @0x82AD76B8.
-    bool GetDirtyState() const { return mInstanceFlags.mbDirty; }
+    APT_EXPORT bool GetDirtyState() const { return mInstanceFlags.mbDirty; }
     // SetDirtyState @0x82AD76B8 -- set/clear the dirty bit; container/leaf types
     // (shape/dyn-text/static-text) and the empty placeholder never carry it. When
     // dirtying with bPropagate, mark up the parent chain to the first dirty ancestor.
     void SetDirtyState(bool bDirty, bool bPropagate);
     // In-remove-list flag, ARTIST @0x82AD5188/0x82AD5170.
     // The reference's bit-field stores (AptCIH.h: mbInRemList / mbHasClass; SetInRemList and SetHasClass assign them).
-    bool GetInRemList() const  { return mInstanceFlags.mbInRemList; }
-    void SetInRemList(bool b)  { mInstanceFlags.mbInRemList = b; }
+    APT_EXPORT bool GetInRemList() const  { return mInstanceFlags.mbInRemList; }
+    APT_EXPORT void SetInRemList(bool b)  { mInstanceFlags.mbInRemList = b; }
 
     // ---- AptValue object-model overrides ---------------------------------
     // @0x82AD7438/0x82AD7418 -- whether this CIH has an attached AS class.

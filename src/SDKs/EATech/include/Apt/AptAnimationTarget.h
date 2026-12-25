@@ -42,6 +42,7 @@
 // EA SDK identifiers kept verbatim (CXX_NAMING_CONVENTIONS external-API exception).
 // ===========================================================================
 
+#include "SDKs/EATech/include/Apt/AptExport.h"
 #include "types.hpp"
 
 #include "SDKs/EATech/include/Apt/AptCIH.h"             // IsMaskedFromInput walks the clip's parents
@@ -146,19 +147,19 @@ struct AptAnimationTarget
     AptDisplayList* GetRootDisplayList() { return &mDisplayList; }
 
     // ---- instance accessors (X360 ARTIST one-liners; offsets above) ------------
-    AptDisplayList* GetDisplayList()              { return &mDisplayList; }            // @0x82AD5F18
-    AptAnimationListenerSet* GetListenerSet() { return &mListenerSet; } // @0x82AD5F08
-    AptAnimationInputSet*    GetInputSet()    { return &mInputSet; }    // @0x82AD5F10
-    AptMatrix*      GetDragPos()                  { return &mDragPos; }                // @0x82AD5F38 (the +0x40 slot)
-    AptValue*       GetDragMC()                   { return mpDragMC; }                 // @0x82AD5F30
-    void            SetDragMC(AptValue* pClip)    { mpDragMC = pClip; }                // @0x82AD5F28
+    APT_EXPORT AptDisplayList* GetDisplayList()              { return &mDisplayList; }            // @0x82AD5F18
+    APT_EXPORT AptAnimationListenerSet* GetListenerSet() { return &mListenerSet; } // @0x82AD5F08
+    APT_EXPORT AptAnimationInputSet*    GetInputSet()    { return &mInputSet; }    // @0x82AD5F10
+    APT_EXPORT AptMatrix*      GetDragPos()                  { return &mDragPos; }                // @0x82AD5F38 (the +0x40 slot)
+    APT_EXPORT AptValue*       GetDragMC()                   { return mpDragMC; }                 // @0x82AD5F30
+    APT_EXPORT void            SetDragMC(AptValue* pClip)    { mpDragMC = pClip; }                // @0x82AD5F28
     // The reference's GetOnPressObject / GetOnRollOverObject (AptAnimationTarget.h:530 / :538, APT_INLINE): ARTIST reads the slots
     // in ClearCIH (0x82AF6080 / 0x82AF60A0); the tree keeps the slots as void*.
-    void*           GetOnPressObject()            { return mpOnPressObject; }
-    void*           GetOnRollOverObject()         { return mpOnRollOverObject; }
-    void            SetOnPressObject(void* p)     { mpOnPressObject = p; }             // @0x82AD5F40
-    void            SetOnRollOverObject(void* p)  { mpOnRollOverObject = p; }          // @0x82AD5F48
-    void            SetQueuedInputsSize(int nSize){ mnQueuedInputsCount = nSize; }// @0x82AD4FC0
+    APT_EXPORT void*           GetOnPressObject()            { return mpOnPressObject; }
+    APT_EXPORT void*           GetOnRollOverObject()         { return mpOnRollOverObject; }
+    APT_EXPORT void            SetOnPressObject(void* p)     { mpOnPressObject = p; }             // @0x82AD5F40
+    APT_EXPORT void            SetOnRollOverObject(void* p)  { mpOnRollOverObject = p; }          // @0x82AD5F48
+    APT_EXPORT void            SetQueuedInputsSize(int nSize){ mnQueuedInputsCount = nSize; }// @0x82AD4FC0
 
     // ---- per-frame input pump (bodies in AptAnimationTarget.cpp) ---------------
     // AddInput @0x82AD93B0 -- append one packed input event to the queued-input ring

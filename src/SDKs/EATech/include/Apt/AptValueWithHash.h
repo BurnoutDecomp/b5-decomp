@@ -17,6 +17,7 @@
 // EA SDK identifiers kept verbatim (CXX_NAMING_CONVENTIONS external-API exception).
 // ===========================================================================
 
+#include "SDKs/EATech/include/Apt/AptExport.h"
 #include "SDKs/EATech/include/Apt/AptValue/AptValue.h"   // AptValueGC
 #include "SDKs/EATech/include/Apt/AptNativeHash.h"        // the embedded property table
 #include "SDKs/EATech/include/Apt/AptString/EAString.h"   // EAStringC keys
@@ -57,7 +58,7 @@ public:
 
     // ---- property access (non-virtual; delegate to the hash) --------------
     void      Set(const EAStringC& key, AptValue* pValue) { mHash.Set(key, pValue); } // @0x8042A0
-    AptValue* Lookup(const EAStringC& key) const { return mHash.Lookup(key); }        // @0x7F9A68
+    APT_EXPORT AptValue* Lookup(const EAStringC& key) const { return mHash.Lookup(key); }        // @0x7F9A68
 
     AptValue* Get__Proto__() const { return mHash.Get__Proto__(); }
     AptValue* GetPrototype() const { return mHash.GetPrototype(); }

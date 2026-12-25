@@ -36,6 +36,7 @@
 // EA SDK identifiers kept verbatim (CXX_NAMING_CONVENTIONS external-API exception).
 // ===========================================================================
 
+#include "SDKs/EATech/include/Apt/AptExport.h"
 #include "types.hpp"
 
 #include "SDKs/EATech/include/Apt/AptRenderTreeManager.h"   // _AptRenderItemRootList (mppRenderRootAnchor)
@@ -78,19 +79,19 @@ struct AptTarget
 
     // GetAnimationTarget @0x82AD5770 -- the active animation director (+0x18).
     // X360 body: `lwz r3,0x18(r3); blr`.
-    AptAnimationTarget* GetAnimationTarget() const { return mpAnimationTarget; }
+    APT_EXPORT AptAnimationTarget* GetAnimationTarget() const { return mpAnimationTarget; }
 
     // GetRenderManager -- the reference's AptTarget::GetRenderManager (AptTarget.h:119): the target's render-tree
     // manager. ARTIST reads it as `gpAptTarget->+0x2C` with no null test at every caller (0x82AE1C8C, 0x82AE66B4,
     // 0x82AECD64, 0x82AEE73C); that slot is the render-root anchor cell, which the manager's leading member
     // (mpRootList) aliases (AptCurrentRenderTreeManager, AptRenderTreeManager.cpp), hence the cast.
-    AptRenderTreeManager* GetRenderManager() const { return reinterpret_cast<AptRenderTreeManager*>(mppRenderRootAnchor); }
+    APT_EXPORT AptRenderTreeManager* GetRenderManager() const { return reinterpret_cast<AptRenderTreeManager*>(mppRenderRootAnchor); }
 
     // SetNext (x64 @0x1408426E0, void return) -- store the next instance-list link.
-    void SetNext(AptTarget* pNext) { mpNext = pNext; }
-    AptTarget* GetNext() const { return mpNext; }                 // x64 @0x1408394B0
-    void SetPrevious(AptTarget* pPrev) { mpPrevious = pPrev; }    // x64 @0x140842710
-    AptTarget* GetPrevious() const { return mpPrevious; }         // x64 @0x140839800
+    APT_EXPORT void SetNext(AptTarget* pNext) { mpNext = pNext; }
+    APT_EXPORT AptTarget* GetNext() const { return mpNext; }                 // x64 @0x1408394B0
+    APT_EXPORT void SetPrevious(AptTarget* pPrev) { mpPrevious = pPrev; }    // x64 @0x140842710
+    APT_EXPORT AptTarget* GetPrevious() const { return mpPrevious; }         // x64 @0x140839800
 
     // GetLoader @PS3 _ZN9AptTarget9GetLoaderEv @0xF15E60 -- the loader the target
     // holds at +0x1C (`return *(this + 7);`). Body in AptTarget.cpp.

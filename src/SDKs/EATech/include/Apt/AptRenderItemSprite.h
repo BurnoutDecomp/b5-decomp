@@ -23,6 +23,9 @@
 
 struct AptRenderItemSprite : public AptRenderItem
 {
+    static void* operator new(size_t size)            { return gpNonGCPoolManager->Allocate(size); }
+    static void  operator delete(void* p, size_t size) { gpNonGCPoolManager->Deallocate(p, size); }
+
     EAStringC mInstanceName;   // [13] -- render-data tracking name (default: empty)
 
     AptRenderItemSprite(AptCharacter* pCharacter, int nCreatedOnTick);   // @0x810B6C

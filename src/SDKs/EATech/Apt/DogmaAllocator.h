@@ -34,6 +34,7 @@
 // Burnout_External_Xbox_One sub_140827C60.
 // ===========================================================================
 
+#include "SDKs/EATech/include/Apt/AptExport.h"
 #include <cstddef>
 #include "types.hpp"
 
@@ -75,7 +76,7 @@ private:
 
 typedef struct _DOGMA_MemPool
 {
-    void SetupPool(struct _DOGMA_MemPool* pNextPool, size_t nSize)
+    APT_EXPORT void SetupPool(struct _DOGMA_MemPool* pNextPool, size_t nSize)
     {
         mnPoolFree = mnPoolSize = (nSize - sizeof(struct _DOGMA_MemPool) + 1);
         mpNextPool = pNextPool;
@@ -86,24 +87,24 @@ typedef struct _DOGMA_MemPool
         return mpNextPool;
     }
 
-    bool CanFitBytes(size_t nBytes) const
+    APT_EXPORT bool CanFitBytes(size_t nBytes) const
     {
         return (mnPoolFree >= nBytes);
     }
 
-    void* ConsumeBytes(size_t nBytes)
+    APT_EXPORT void* ConsumeBytes(size_t nBytes)
     {
         size_t mOldFree = mnPoolFree;
         mnPoolFree -= nBytes;
         return &(&mPoolStart)[mnPoolSize - mOldFree];
     }
 
-    void* GetFirstItem()
+    APT_EXPORT void* GetFirstItem()
     {
         return &mPoolStart;
     }
 
-    bool PtrIsInThisPool(const void* ptr) const
+    APT_EXPORT bool PtrIsInThisPool(const void* ptr) const
     {
         if (ptr >= &mPoolStart && ptr < &((&mPoolStart)[mnPoolSize - mnPoolFree]))
             return true;
@@ -111,7 +112,7 @@ typedef struct _DOGMA_MemPool
             return false;
     }
 
-    size_t GetBytesUsed()
+    APT_EXPORT size_t GetBytesUsed()
     {
         return mnPoolSize - mnPoolFree;
     }
@@ -206,12 +207,12 @@ protected:
         struct _OutsideAllocationT* pNext;
         struct _OutsideAllocationT* pPrev;
 
-        void* GetReturnedPointer()
+        APT_EXPORT void* GetReturnedPointer()
         {
             return &returnedMemory[0];
         }
 
-        static size_t GetStructOverHead()
+        APT_EXPORT static size_t GetStructOverHead()
         {
             return 2 * sizeof(struct _OutsideAllocationT*);
         }
@@ -226,7 +227,7 @@ protected:
             return (struct _OutsideAllocationT*)(((uint8_t*)pReturned) - GetStructOverHead());
         }
 
-        static struct _OutsideAllocationT* GetStructPointerFromReturnedPointer(const void* pReturned)
+        APT_EXPORT static struct _OutsideAllocationT* GetStructPointerFromReturnedPointer(const void* pReturned)
         {
             return (struct _OutsideAllocationT*)(((uint8_t*)pReturned) - GetStructOverHead());
         }

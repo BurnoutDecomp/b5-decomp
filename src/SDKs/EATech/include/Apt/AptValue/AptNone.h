@@ -26,6 +26,7 @@
 // EA SDK identifiers kept verbatim (CXX_NAMING_CONVENTIONS external-API exception).
 // ===========================================================================
 
+#include "SDKs/EATech/include/Apt/AptExport.h"
 #include <cstddef>   // size_t
 #include "SDKs/EATech/include/Apt/AptValue/AptValue.h"   // AptValueNoGC
 #include "SDKs/EATech/include/Apt/AptDefine.h"           // gpNonGCPoolManager + AptNonGC*SaveSize
@@ -51,5 +52,5 @@ protected:
     // singleton is never freed. Body in AptNone.cpp.
     AptNone();
 
-    virtual ~AptNone() {}
+    APT_EXPORT virtual ~AptNone() {}
 };

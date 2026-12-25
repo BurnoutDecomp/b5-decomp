@@ -470,7 +470,7 @@ namespace BrnReplays
             GlobalBlock& lGlobal = maGlobalBlocks[lpLocal->miGlobalBlockIndex];
             CGS_ASSERT_STREAM_AT(lGlobal.miStatus == KI_STATUS_WRITING,
                                  "Invalid block status when writing: LocalBlock=" << static_cast<s32>(lpLocal - maTertiaryBlocks)
-                                 << ", GlobalBlock=" << static_cast<s32>(&lGlobal - maGlobalBlocks) << "\n",
+                                 << ", GlobalBlock=" << static_cast<s32>(&lGlobal - maGlobalBlocks) << "" /* 0x82001CC4, both messages */,
                                  CGS_ARTIST_FILE, 743);
 
             // The same 4-byte .bss scratch + inlined byte compare as SubmitWriteRequest (ARTIST 0x82FFA7DC).
@@ -478,7 +478,7 @@ namespace BrnReplays
             std::memcpy(sacFrunk, mpTertiaryData + lpLocal->miOffset, 4);
             CGS_ASSERT_STREAM_AT(std::memcmp(sacFrunk, lGlobal.maFrunk, 4) == 0,
                                  "Invalid frunk has been written: LocalBlock=" << static_cast<s32>(lpLocal - maTertiaryBlocks)
-                                 << ", GlobalBlock=" << static_cast<s32>(&lGlobal - maGlobalBlocks) << "\n",
+                                 << ", GlobalBlock=" << static_cast<s32>(&lGlobal - maGlobalBlocks) << "" /* 0x82001CC4, both messages */,
                                  CGS_ARTIST_FILE, 746);
 
             std::memset(mpTertiaryData + lpLocal->miOffset, 0xCD, KI_BLOCK_SIZE);

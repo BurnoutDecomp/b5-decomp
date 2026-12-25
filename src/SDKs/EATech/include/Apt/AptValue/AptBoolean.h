@@ -8,6 +8,7 @@
 // are no-ops. Bodies in AptBoolean.cpp (X360 AptBoolean::Create @0x82AD5390).
 // ===========================================================================
 
+#include "SDKs/EATech/include/Apt/AptExport.h"
 #include <cstddef>   // size_t
 #include "SDKs/EATech/include/Apt/AptValue/AptValue.h"   // AptValueNoGC
 #include "SDKs/EATech/include/Apt/AptDefine.h"           // gpNonGCPoolManager + AptNonGC*SaveSize
@@ -32,7 +33,7 @@ public:
     static void* operator new[](size_t size)            { return AptNonGCAllocSaveSize(size); }
     static void  operator delete[](void* p)             { AptValueNoGC::VerifyAptValueNoGC(); AptNonGCFreeSavedSize(p); }
 
-    bool GetBool() const { return mbValue; }
+    APT_EXPORT bool GetBool() const { return mbValue; }
     // Out of line in AptBoolean.cpp (D12 record, gui r51): ARTIST keeps one 36 B copy (0x82AD5390) whose only
     // callers are the two Gui calls (0x82849960, 0x8284ADD8); every Apt caller inlines it because the unity
     // (BB_runtime.Apt.cpp) includes AptBoolean.cpp before them (D12 record: the inline-or-call split is the unity's).
@@ -53,7 +54,7 @@ protected:
     virtual void AddRef()  {}
     virtual void Release() {}
 
-    virtual ~AptBoolean() {}
+    APT_EXPORT virtual ~AptBoolean() {}
 
 private:
     bool mbValue;

@@ -16,7 +16,3 @@
 
 #include "SDKs/EATech/include/Apt/AptStage.h"
 
-// @ 0x82AF2B40
-AptStage::~AptStage()
-{
-}

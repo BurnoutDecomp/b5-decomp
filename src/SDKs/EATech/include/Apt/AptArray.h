@@ -17,6 +17,7 @@
 // EA SDK identifiers kept verbatim (CXX_NAMING_CONVENTIONS external-API exception).
 // ===========================================================================
 
+#include "SDKs/EATech/include/Apt/AptExport.h"
 #include <cstddef>   // size_t
 #include "types.hpp"
 
@@ -51,7 +52,7 @@ struct AptArray : public AptObject
     virtual void RegisterReferences();   // @0x7E7CB0
     virtual void DestroyGCPointers();    // @0x7F8660
 
-    int32_t   length() const { return mnLength; }            // @0x7DF380
+    APT_EXPORT int32_t   length() const { return mnLength; }            // @0x7DF380
     AptValue* GetAt(int32_t nIndex) const;                   // @0x7E094C
     AptValue* get(int32_t nIndex) const;                     // @0x7E14F4 (bounds-checked -> undefined)
     void      SetAt(int32_t nIndex, AptValue* pValue);       // @0x7E11B0 (AddRef/Release)

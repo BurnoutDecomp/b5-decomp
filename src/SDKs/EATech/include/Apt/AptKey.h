@@ -42,6 +42,7 @@
 // EA SDK identifiers kept verbatim (CXX_NAMING_CONVENTIONS external-API exception).
 // ===========================================================================
 
+#include "SDKs/EATech/include/Apt/AptExport.h"
 #include <cstddef>   // size_t
 #include "types.hpp"
 
@@ -65,7 +66,7 @@ public:
 
     // dtor -- empty: the X360 stores the vtable then tail-calls the base teardown
     // (the embedded property hash destroys itself). @ 0x82AF0A38
-    virtual ~AptKey();
+    APT_EXPORT virtual ~AptKey() {}
 
     // ---- AptValue object-model virtual override ---------------------------
     // Resolve a member of `Key`: a key-code constant (boxed AptInteger) or one of

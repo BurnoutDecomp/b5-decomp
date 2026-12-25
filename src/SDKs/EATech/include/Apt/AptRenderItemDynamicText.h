@@ -58,6 +58,9 @@ class AptValue;   // mpTextFormat -- the TextFormat object (opaque pass-through 
 
 struct AptRenderItemDynamicText : public AptRenderItem
 {
+    static void* operator new(size_t size)            { return gpNonGCPoolManager->Allocate(size); }
+    static void  operator delete(void* p, size_t size) { gpNonGCPoolManager->Deallocate(p, size); }
+
     EAStringC mTextValue;             // [c:0x34] the displayed text
     EAStringC mVarValue;              // [c:0x38] the bound AS variable name
     AptAssetString mZID;              // [c:0x3C] the host render-data handle (XB1 GetZID returns void* const)
@@ -159,6 +162,7 @@ struct AptRenderItemDynamicText : public AptRenderItem
     void SetBounds(const AptRect& rBounds) { mBounds = rBounds; }      // @0x82AE1FD0
 
     // ---- state flags ------------------------------------------------------
+    uint32_t GetStateFlags() const { return mStateFlags; }
     void SetStateFlags(uint32_t uFlags) { mStateFlags |= uFlags; }                 // @0x82AE20B0
     void ClearStateFlags(uint32_t uFlags) { mStateFlags &= ~uFlags; }              // @0x82AE2078
 

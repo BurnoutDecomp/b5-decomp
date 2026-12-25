@@ -42,19 +42,6 @@ void AptActionInterpreter::stackPop()
 }
 
 // ---------------------------------------------------------------------------
-// stackSafePop @0x7DF7F8 -- stackPop(nCount) with the additional nCount>0 guard.
-// ---------------------------------------------------------------------------
-void AptActionInterpreter::stackSafePop(int nCount)
-{
-    if (nCount > 0 && mOperandStack.mnTop >= nCount)
-    {
-        for (int i = 1; i <= nCount; ++i)
-            mOperandStack.mppItems[mOperandStack.mnTop - i]->Release();
-        mOperandStack.mnTop -= nCount;
-    }
-}
-
-// ---------------------------------------------------------------------------
 // stackGetPop @0x7DF7B4 -- pop + return the top value WITHOUT releasing it (the
 // caller takes over the reference). No bounds check (matches the console).
 // ---------------------------------------------------------------------------

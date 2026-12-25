@@ -29,6 +29,7 @@
 // than fabricated.
 // ===========================================================================
 
+#include "SDKs/EATech/include/Apt/AptExport.h"
 #include <cstddef>   // offsetof (_AssertLayout)
 #include "types.hpp"
 
@@ -154,42 +155,42 @@ public:
     static bool sbSuspendRefcountDeletions;
 
     // ---- reference inline accessors (kept verbatim for the GC siblings) -------
-    uint32_t getRefCount() const
+    APT_EXPORT uint32_t getRefCount() const
     {
         return mValueBitfield.mnReferenceCount;
     }
 
-    AptVirtualFunctionTable_Indices getVtblIndex() const
+    APT_EXPORT AptVirtualFunctionTable_Indices getVtblIndex() const
     {
         return mValueBitfield.meValueType;
     }
 
-    bool getIsDefined() const
+    APT_EXPORT bool getIsDefined() const
     {
         return mValueBitfield.mbIsDefined != 0;
     }
 
-    bool getGCMark() const
+    APT_EXPORT bool getGCMark() const
     {
         return mValueBitfield.mbHasRegisterReferenceMark != 0;
     }
 
-    uint32_t getGCRoot() const
+    APT_EXPORT uint32_t getGCRoot() const
     {
         return mValueBitfield.mnGCRootCount;
     }
 
-    bool GetMaxRefCountHit() const
+    APT_EXPORT bool GetMaxRefCountHit() const
     {
         return mValueBitfield.mnMaxRefCountHit;
     }
 
-    void SetMaxRefCountHit(bool bFlag)
+    APT_EXPORT void SetMaxRefCountHit(bool bFlag)
     {
         mValueBitfield.mnMaxRefCountHit = (uint32_t)(bFlag ? 1 : 0);
     }
 
-    bool IsReleaseAtEnd() const
+    APT_EXPORT bool IsReleaseAtEnd() const
     {
         return mValueBitfield.mbIsInDeferredVector != 0;
     }
@@ -214,121 +215,137 @@ public:
     // ---- value-type predicates ----
     // Each tests meValueType (+ mbIsDefined where the asm reads it). Reconstructed
     // from the X360 ARTIST pseudocode/asm; bit math folded back to named members.
-    bool isString() const
+    APT_EXPORT bool isString() const
     {
         return (getVtblIndex() == AptVFT_StringValue || getVtblIndex() == AptVFT_StringObject)
             && getIsDefined();
     }
 
-    bool isInteger() const
+    APT_EXPORT bool isInteger() const
     {
         return getVtblIndex() == AptVFT_Integer && getIsDefined();
     }
 
-    bool isFloat() const
+    APT_EXPORT bool isFloat() const
     {
         return getVtblIndex() == AptVFT_Float && getIsDefined();
     }
 
-    bool isRegister() const
+    APT_EXPORT bool isRegister() const
     {
         return getVtblIndex() == AptVFT_Register && getIsDefined();
     }
 
-    bool isLookup() const
+    APT_EXPORT bool isLookup() const
     {
         return getVtblIndex() == AptVFT_Lookup && getIsDefined();
     }
 
-    bool isNativeFunction() const
+    APT_EXPORT bool isNativeFunction() const
     {
         return getVtblIndex() == AptVFT_NativeFunction && getIsDefined();
     }
 
-    bool isFrameStack() const
+    APT_EXPORT bool isFrameStack() const
     {
         return getVtblIndex() == AptVFT_FrameStack && getIsDefined();
     }
 
-    bool isExtern() const
+    APT_EXPORT bool isExtern() const
     {
         return getVtblIndex() == AptVFT_Extern && getIsDefined();
     }
 
+    // 0x82AD4AC0 (export 0x1C3), 0x82AD4CA8 (0x1D5) and 0x82846940 (0x1DB): exported without a caller.
+    APT_EXPORT bool isBoolean() const
+    {
+        return getVtblIndex() == AptVFT_Boolean && getIsDefined();
+    }
+
+    APT_EXPORT bool isScriptColour() const
+    {
+        return getVtblIndex() == AptVFT_ScriptColour && getIsDefined();
+    }
+
+    APT_EXPORT bool isUndefined() const
+    {
+        return !getIsDefined();
+    }
+
     // ARTIST 0x82ADA320–0x82ADA344 accepts defined handles and CIHNone.
-    bool isCIH(bool bUndefOK = false) const
+    APT_EXPORT bool isCIH(bool bUndefOK = false) const
     {
         const AptVirtualFunctionTable_Indices eType = getVtblIndex();
         return (eType == AptVFT_CharacterInstHandle && (bUndefOK || getIsDefined()))
             || eType == AptVFT_CIHNone;
     }
 
-    bool isSound() const
+    APT_EXPORT bool isSound() const
     {
         return getVtblIndex() == AptVFT_Sound && getIsDefined();
     }
 
-    bool isArray() const
+    APT_EXPORT bool isArray() const
     {
         return getVtblIndex() == AptVFT_Array && getIsDefined();
     }
 
-    bool isMath() const
+    APT_EXPORT bool isMath() const
     {
         return getVtblIndex() == AptVFT_Math && getIsDefined();
     }
 
-    bool isKey() const
+    APT_EXPORT bool isKey() const
     {
         return getVtblIndex() == AptVFT_Key && getIsDefined();
     }
 
-    bool isMouse() const
+    APT_EXPORT bool isMouse() const
     {
         return getVtblIndex() == AptVFT_Mouse && getIsDefined();
     }
 
-    bool isXmlNode() const
+    APT_EXPORT bool isXmlNode() const
     {
         return getVtblIndex() == AptVFT_XmlNode;
     }
 
-    bool isXml() const
+    APT_EXPORT bool isXml() const
     {
         return getVtblIndex() == AptVFT_Xml;
     }
 
-    bool isXmlAttributes() const
+    APT_EXPORT bool isXmlAttributes() const
     {
         return getVtblIndex() == AptVFT_XmlAttributes;
     }
 
-    bool isLoadVars() const
+    APT_EXPORT bool isLoadVars() const
     {
         return getVtblIndex() == AptVFT_LoadVars;
     }
 
-    bool isPrototype() const
+    APT_EXPORT bool isPrototype() const
     {
         return getVtblIndex() == AptVFT_Prototype && getIsDefined();
     }
 
-    bool isObject() const
+    APT_EXPORT bool isObject() const
     {
         return getVtblIndex() == AptVFT_Object && getIsDefined();
     }
 
-    bool isDate() const
+    APT_EXPORT bool isDate() const
     {
         return getVtblIndex() == AptVFT_Date && getIsDefined();
     }
 
-    bool isMovieClip() const
+    APT_EXPORT bool isMovieClip() const
     {
         return getVtblIndex() == AptVFT_MovieClip && getIsDefined();
     }
 
-    bool isStage() const
+    APT_EXPORT bool isStage() const
     {
         return getVtblIndex() == AptVFT_Stage && getIsDefined();
     }
@@ -336,7 +353,7 @@ public:
     // isTextFormat @0x82AD4D60 -- a defined TextFormat value (meValueType 0x1C/28
     // AND mbIsDefined). getVtblIndex()==AptVFT_TextFormat
     // && !isUndefined(); the X360 reads (field & 0x7F)==0x1C then (field>>27)&1.
-    bool isTextFormat() const
+    APT_EXPORT bool isTextFormat() const
     {
         return getVtblIndex() == AptVFT_TextFormat && getIsDefined();
     }
@@ -348,12 +365,12 @@ public:
     // AptValue.cpp. Xrefed by findChild + AptActionInterpreter::_FunctionAptActionCallMethod.
     int isMCInParentChain() const;
 
-    bool isNone() const
+    APT_EXPORT bool isNone() const
     {
         return getVtblIndex() == AptVFT_None;
     }
 
-    bool isScriptFunction() const
+    APT_EXPORT bool isScriptFunction() const
     {
         const AptVirtualFunctionTable_Indices eType = getVtblIndex();
         return eType >= AptVFT_ScriptFunction1 && eType <= AptVFT_ScriptFunctionByteCodeBlock && getIsDefined();
@@ -491,7 +508,7 @@ protected:
     AptValue(AptVirtualFunctionTable_Indices eType);
     AptValue(AptVirtualFunctionTable_Indices eType, const CIH_ONLY eCIH);
 
-    virtual ~AptValue()
+    APT_EXPORT virtual ~AptValue()
     {
     }
 };
@@ -506,6 +523,11 @@ protected:
 // ---------------------------------------------------------------------------
 class AptValueGC : public AptValue
 {
+public:
+    // Collected values never live in arrays: the array path of the nine vector deleting destructors ARTIST
+    // keeps (AptGlobal 0x82AF05F8, AptTextFormat 0x82AF1840, ...) runs the destructors and frees nothing.
+    static void operator delete[](void*) {}
+
 protected:
     AptValueGC(AptVirtualFunctionTable_Indices eType) : AptValue(eType) {}
     AptValueGC(AptVirtualFunctionTable_Indices eType, const CIH_ONLY eCIH) : AptValue(eType, eCIH) {}

@@ -35,6 +35,9 @@ enum AptMaskRenderOperation ;
 
 struct AptRenderItemMorph : public AptRenderItem
 {
+    static void* operator new(size_t size)            { return gpNonGCPoolManager->Allocate(size); }
+    static void  operator delete(void* p, size_t size) { gpNonGCPoolManager->Deallocate(p, size); }
+
     f32 mfRatio;   // [+0x34] morph blend ratio (0 = start shape, 1 = end shape)
 
     // Normal ctor (factory case 8 inlines: base render item + the morph

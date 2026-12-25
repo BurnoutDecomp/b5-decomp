@@ -6,6 +6,7 @@
 // AptInteger). Bodies in AptFloat.cpp (X360 AptFloat::Create @0x82AE7C08).
 // ===========================================================================
 
+#include "SDKs/EATech/include/Apt/AptExport.h"
 #include <cstddef>   // size_t
 #include "SDKs/EATech/include/Apt/AptValue/AptValue.h"   // AptValueNoGC
 #include "SDKs/EATech/include/Apt/AptDefine.h"           // gpNonGCPoolManager + AptNonGC*SaveSize
@@ -25,7 +26,7 @@ public:
     static void* operator new[](size_t size)            { return AptNonGCAllocSaveSize(size); }
     static void  operator delete[](void* p)             { AptValueNoGC::VerifyAptValueNoGC(); AptNonGCFreeSavedSize(p); }
 
-    float GetFloat() const { return mfValue; }
+    APT_EXPORT float GetFloat() const { return mfValue; }
 
     static AptFloat* Create(const float fValue);
 
@@ -46,7 +47,7 @@ private:
     };
 
     AptFloat();
-    explicit AptFloat(const float fValue)
+    APT_EXPORT explicit AptFloat(const float fValue)
         : AptValueNoGC(AptVFT_Float)
         , mfValue(fValue)
     {

@@ -21,6 +21,7 @@
 // EA SDK identifiers kept verbatim (CXX_NAMING_CONVENTIONS external-API exception).
 // ===========================================================================
 
+#include "SDKs/EATech/include/Apt/AptExport.h"
 #include <cstddef>   // offsetof (_AssertLayout)
 #include "types.hpp"
 
@@ -101,12 +102,13 @@ struct AptCharacterInst
     // (the X360 passes it in r3, no `this`) and route through AptCurrentRenderTreeManager().
     static void CloneItem(const AptCIH* pSrc, AptCIH* pDst);  // @0x82AE1C98 (x64 ?CloneItem@@SAXPEBVAptCIH@@PEAV2@@Z: void return, BOTH params CIH pointers; the old `int` came from the X360 r4 and truncates a pointer on x64)
     static void ItemFirstChildChanged(AptCIH* pNode);             // @0x82AE1C78
+    APT_EXPORT static void ItemNextSiblingChanged(AptCIH* pNode);  // @0x82AE1C30
     static void ItemMoved(AptCIH* pNode);                         // @0x82AECD50
     static void SetMaskedItem(AptCIH* pNode, bool bIsMask);       // @0x82AE1C50
     static void SetRootItem(AptCIH* pNode);                       // @0x82AE66A0
     // GetRenderItemDynamicTextWritable @0x82AE1BF8 -- ICF-folded thunk: identical body
     // to GetRenderItemWritable (the X360 linker folded the duplicate).
-    AptRenderItem*       GetRenderItemDynamicTextWritable() { return GetRenderItemWritable(); }
+    APT_EXPORT AptRenderItem*       GetRenderItemDynamicTextWritable() { return GetRenderItemWritable(); }
     void                 SetRenderItem(AptRenderItem* pItem);   // @0x82ADF518
 
     // The character type tag (x64: mTypeFlags LOW 6 bits -- every IsXxxInst does
@@ -163,19 +165,19 @@ struct AptCharacterInst
 
     // SetHasMask @0x82AE1D50 / SetIsMask @0x82AECDC0 -- delegate to the writable
     // render item's mask flags (a3 is the mask item / mask matrix respectively).
-    void SetHasMask(bool bHasMask, AptRenderItem* pMask)
+    APT_EXPORT void SetHasMask(bool bHasMask, AptRenderItem* pMask)
     {
         GetRenderItemWritable()->SetHasMask(bHasMask, pMask);
     }
-    void SetIsMask(bool bIsMask, const AptMatrix* pMaskMatrix)
+    APT_EXPORT void SetIsMask(bool bIsMask, const AptMatrix* pMaskMatrix)
     {
         GetRenderItemWritable()->SetIsMask(bIsMask, pMaskMatrix);
     }
 
     // ---- const reads (straight through the render item) -------------------
     const AptCharacter* GetCharacterConst() const;       // @0x7E8784
-    int32_t GetDepth() const { return mpRenderItem->GetDepth(); }
-    int32_t GetClipDepth() const { return mpRenderItem->GetClipDepth(); }
+    APT_EXPORT int32_t GetDepth() const { return mpRenderItem->GetDepth(); }
+    APT_EXPORT int32_t GetClipDepth() const { return mpRenderItem->GetClipDepth(); }
     bool     GetIsVisible() const;                       // @0x7E83C4
     bool     GetIsMask() const;                          // @0x7E8790
     bool     GetHasMask() const;                         // @0x7EABA0

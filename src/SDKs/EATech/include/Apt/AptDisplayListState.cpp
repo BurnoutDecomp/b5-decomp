@@ -138,7 +138,7 @@ AptCIH* AptDisplayListState::removeItem(AptCIH* pItem)
 
     if (pPrev)
     {
-        GetTargetSim()->GetRenderManager()->Update_ItemNextSiblingChanged(pPrev, gnCurrUpdateTick);
+        AptCharacterInst::ItemNextSiblingChanged(pPrev);
     }
     else if (pParent)
     {
@@ -151,7 +151,7 @@ AptCIH* AptDisplayListState::removeItem(AptCIH* pItem)
 
     pItem->SetDisplayListPrevious(NULL);
     pItem->SetDisplayListNext(NULL);
-    GetTargetSim()->GetRenderManager()->Update_ItemNextSiblingChanged(pItem, gnCurrUpdateTick);
+    AptCharacterInst::ItemNextSiblingChanged(pItem);
 
     // NB: NO Release here. The arbiter (XB1 sub_140856360; X360 0x82AEB088) only unlinks and notifies:
     // the insert AddRef is balanced by AptCIH::Remove's tail Release (the display list's own reference
@@ -300,7 +300,7 @@ AptCIH* AptDisplayListState::ChangeDepth(int nDepth, AptCIH* pItem)
     // Update RI states
     if (pPrev1)
     {
-        GetTargetSim()->GetRenderManager()->Update_ItemNextSiblingChanged(pPrev1, gnCurrUpdateTick);
+        AptCharacterInst::ItemNextSiblingChanged(pPrev1);
     }
     else if (pParent)
     {

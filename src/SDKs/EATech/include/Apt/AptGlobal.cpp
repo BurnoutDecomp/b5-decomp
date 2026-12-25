@@ -71,16 +71,6 @@ AptGlobal::AptGlobal()
 }
 
 // ---------------------------------------------------------------------------
-// dtor @ 0x82AF05E8
-//
-// Empty: the X360 stores the vtable then tail-calls ~AptObject (which tears down
-// the property hash). The C++ compiler emits that chain for an empty body.
-// ---------------------------------------------------------------------------
-AptGlobal::~AptGlobal()
-{
-}
-
-// ---------------------------------------------------------------------------
 // objectMemberLookup @0x82AE23B8 -- query native globals under their shared
 // reservation lock, then consult the fallback scope only on a null/undefined miss.
 // ---------------------------------------------------------------------------

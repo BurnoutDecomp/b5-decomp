@@ -17,11 +17,3 @@ AptSound::AptSound() : AptObject(AptVFT_Sound, 8)
 {
 }
 
-// @0x82AF1690 -- the X360 dtor stores this object's vtable (off_82145DDC, the
-// AptSound vtable) then tail-calls AptObject::~AptObject. AptSound adds no data
-// members (sizeof == 32 == sizeof(AptObject), pinned by the deleting-dtor thunk's
-// `operator delete(this, 32)`), so the body is empty: the compiler regenerates the
-// vtable-set + base-destructor chain.
-AptSound::~AptSound()
-{
-}

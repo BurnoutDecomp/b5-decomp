@@ -21,6 +21,9 @@ struct AptCharacter;
 
 struct AptRenderItemLevel : public AptRenderItem
 {
+    static void* operator new(size_t size)            { return gpNonGCPoolManager->Allocate(size); }
+    static void  operator delete(void* p, size_t size) { gpNonGCPoolManager->Deallocate(p, size); }
+
     // Factory ctor (Manager_CreateItem null-character case inlines: base ctor +
     // the level render-type flag). pCharacter is null on that path.
     AptRenderItemLevel(AptCharacter* pCharacter, int nCreatedOnTick);

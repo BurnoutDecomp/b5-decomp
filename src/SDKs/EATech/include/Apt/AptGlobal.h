@@ -32,6 +32,7 @@
 // EA SDK identifiers kept verbatim (CXX_NAMING_CONVENTIONS external-API exception).
 // ===========================================================================
 
+#include "SDKs/EATech/include/Apt/AptExport.h"
 #include "eathread/eathread_atomic.h"
 #include <cstddef>   // size_t
 #include <xtl.h>
@@ -53,7 +54,7 @@ struct AptGlobal : public AptObject
     static void  operator delete(void* p, size_t size);   // @0x82AF0590
 
     AptGlobal();                               // @0x82AF0530
-    virtual ~AptGlobal();                      // @0x82AF05E8
+    APT_EXPORT virtual ~AptGlobal() {}                      // @0x82AF05E8
 
     // ---- AptValue object-model virtual overrides --------------------------
     // Resolve a member of _global: the native-globals table first, then the

@@ -37,6 +37,7 @@
 // EA SDK identifiers kept verbatim (CXX_NAMING_CONVENTIONS external-API exception).
 // ===========================================================================
 
+#include "SDKs/EATech/include/Apt/AptExport.h"
 #include <cstddef>   // offsetof (_AssertLayout)
 #include "types.hpp"
 #include "SDKs/EATech/Apt/DogmaAllocator.h"
@@ -128,8 +129,8 @@ struct AptNativeHash
 
     // ---- packed AS event-handler bitmask ------------------------------------
     int32_t HasEventHandler(int32_t nMask) const;         // @0x82AD5200
-    void    SetEventHandler(int32_t nMask) { mnEventHandlerMask |= nMask; }
-    void    RemoveEventHandler(int32_t nMask) { mnEventHandlerMask &= ~nMask; }
+    APT_EXPORT void    SetEventHandler(int32_t nMask) { mnEventHandlerMask |= nMask; }
+    APT_EXPORT void    RemoveEventHandler(int32_t nMask) { mnEventHandlerMask &= ~nMask; }
     // Maintain the event-handler mask from a member name being set/cleared.
     void    UpdateObjectMethods(const AptValue* pContext, const EAStringC* pKeyName,
                                 int bRemoving);            // @0x82ADA2F8

@@ -70,16 +70,3 @@ AptMovieClip::AptMovieClip()
 {
 }
 
-// ---------------------------------------------------------------------------
-// ~AptMovieClip @0x82AF31D8
-//   *this = off_82145F44;                         // reset the AptMovieClip vtable
-//   return AptObject::~AptObject(this);           // chain to the base teardown
-// Empty: the X360 destructor resets the vtable then tail-chains to
-// AptObject::~AptObject (which releases the embedded property hash). AptMovieClip
-// owns no destructor work of its own, so the body is the codegen of an empty user
-// destructor. The `vector deleting destructor' thunk @0x82AF31E8 is
-// compiler-generated and intentionally not hand-written.
-// ---------------------------------------------------------------------------
-AptMovieClip::~AptMovieClip()
-{
-}

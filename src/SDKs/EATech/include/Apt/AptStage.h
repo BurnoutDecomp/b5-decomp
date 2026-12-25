@@ -27,6 +27,7 @@
 // EA SDK identifiers kept verbatim (CXX_NAMING_CONVENTIONS external-API exception).
 // ===========================================================================
 
+#include "SDKs/EATech/include/Apt/AptExport.h"
 #include "SDKs/EATech/include/Apt/AptObject.h"
 
 struct AptStage : public AptObject
@@ -43,5 +44,5 @@ struct AptStage : public AptObject
     // @ 0x82AF2B40 -- sets the AptStage vtable pointer then chains to the base
     // AptObject destructor (the property hash is released by the AptValueWithHash
     // member teardown). The X360 body is the codegen of an empty user destructor.
-    virtual ~AptStage();
+    APT_EXPORT virtual ~AptStage() {}
 };

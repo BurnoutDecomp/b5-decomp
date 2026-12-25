@@ -17,6 +17,9 @@
 
 struct AptRenderItemShape : public AptRenderItem
 {
+    static void* operator new(size_t size)            { return gpNonGCPoolManager->Allocate(size); }
+    static void  operator delete(void* p, size_t size) { gpNonGCPoolManager->Deallocate(p, size); }
+
     AptRenderItemShape(AptCharacter* pCharacter, int nCreatedOnTick);   // @0x80FDF4
     // Clone copy-ctor: base copy + the shape render-type flag.
     AptRenderItemShape(const AptRenderItemShape* pSource, int nCreatedOnTick, bool bCopyExtended);

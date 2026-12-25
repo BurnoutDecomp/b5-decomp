@@ -31,10 +31,11 @@
 // EA SDK identifiers kept verbatim (CXX_NAMING_CONVENTIONS external-API exception).
 // ===========================================================================
 
+#include "SDKs/EATech/include/Apt/AptExport.h"
 #include "SDKs/EATech/include/Apt/AptObject.h"
 
 struct AptMathObj : public AptObject
 {
     AptMathObj();           // construct the Math object (AptVFT_Math, property hash)
-    virtual ~AptMathObj();  // @0x82AF0AD8
+    APT_EXPORT virtual ~AptMathObj() {}  // @0x82AF0AD8
 };

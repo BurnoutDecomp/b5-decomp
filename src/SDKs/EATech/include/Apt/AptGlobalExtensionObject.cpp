@@ -61,17 +61,6 @@ AptGlobalExtensionObject::AptGlobalExtensionObject()
 }
 
 // ---------------------------------------------------------------------------
-// destructor -- the `vector deleting destructor' thunk @0x82AF0750 sets this
-// object's vtable then calls AptObject::~AptObject (and, with the delete flag,
-// operator delete(this, 32)); i.e. AptGlobalExtensionObject adds nothing to the
-// base teardown. The body is therefore empty; the base destructor releases the
-// property hash.
-// ---------------------------------------------------------------------------
-AptGlobalExtensionObject::~AptGlobalExtensionObject()
-{
-}
-
-// ---------------------------------------------------------------------------
 // Set @0x82AF5488 -- `addi r3,r3,8 ; b AptNativeHash::Set`: tail-forward to the
 // inherited property hash (mHash sits at +8 in AptValueWithHash), passing the
 // key (r4) and value (r5) through unchanged.

@@ -24,6 +24,7 @@
 // EA SDK identifiers kept verbatim (CXX_NAMING_CONVENTIONS external-API exception).
 // ===========================================================================
 
+#include "SDKs/EATech/include/Apt/AptExport.h"
 #include "SDKs/EATech/include/Apt/AptObject.h"
 
 struct AptDate : public AptObject
@@ -32,7 +33,7 @@ struct AptDate : public AptObject
     // AptDate owns no members, so the body is empty (the AptValueWithHash member
     // destructor tears down the property hash; the vtable store + base chain are
     // compiler-emitted). Declared virtual to override the AptValue vtable slot.
-    virtual ~AptDate();
+    APT_EXPORT virtual ~AptDate() {}
 
 protected:
     // The AptObject base ctor is protected and requires (eType, nHashCapacity);

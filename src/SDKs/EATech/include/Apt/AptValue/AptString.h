@@ -23,6 +23,7 @@
 // EA SDK identifiers kept verbatim (CXX_NAMING_CONVENTIONS external-API exception).
 // ===========================================================================
 
+#include "SDKs/EATech/include/Apt/AptExport.h"
 #include <cstddef>   // size_t
 #include "SDKs/EATech/include/Apt/AptValue/AptValue.h"   // AptValueNoGC
 #include "SDKs/EATech/include/Apt/AptString/EAString.h"  // EAStringC / AptNativeString
@@ -43,12 +44,12 @@ public:
 
     // reference: hand back the embedded EAStringC (the value-conversion + String-method
     // layers read/parse it).
-    AptNativeString* GetInternalString() { return &str; }
+    APT_EXPORT AptNativeString* GetInternalString() { return &str; }
 
     // reference: pooled construction (recycled via the StringPool free list). Body in
     // AptString.cpp (@0x82AEDC18); the StringPool recycler is AptStringPool.cpp.
     static AptString* Create(const char* szValue);
-    static AptString* Create() { return Create(""); }
+    APT_EXPORT static AptString* Create() { return Create(""); }
 
     // CleanNativeFunctions @0x82AD7A78 -- drop (Release) every cached AS String
     // native-method value (the 13 globals lazily built by objectMemberLookup) at
@@ -58,11 +59,14 @@ public:
     // cat @0x82AECD10 / cpy @0x82AE64E8 -- the engine's string-value mutators: the
     // embedded EAStringC `str += rhs` / `str = rhs` (the X360 tail-calls
     // EAStringC::operator+= / operator= on &str).
-    EAStringC& cat(const EAStringC& strText) { return str += strText; }
-    void cpy(const AptNativeString* pString) { str = *pString; }
+    // Like cpy's, the by-text overload of cat (0x82AECD18, export 0x1AF) sorts before the by-string one (0x1B0),
+    // so both take a pointer.
+    APT_EXPORT void cat(const AptNativeString* pString) { str += *pString; }
+    APT_EXPORT void cat(const char* szValue) { str += szValue; }
+    APT_EXPORT void cpy(const AptNativeString* pString) { str = *pString; }
     // The by-text overload (ARTIST 0x82AE64F0 holds the out-of-line copy; split expands it at 0x82AFC674:
     // InitFromBuffer into a temporary, operator= into str, then the temporary's count drop).
-    void cpy(const char* szValue) { str = EAStringC(szValue); }
+    APT_EXPORT void cpy(const char* szValue) { str = EAStringC(szValue); }
 
     // ---- ActionScript String native methods (sMethod_*) -- bodies in AptString.cpp.
     // Static natives (AptExtFunctionPtr): the VM calls f(thisString[, argCount]);
@@ -131,7 +135,7 @@ private:
     // IsConstantString @0x82AD5370 -- whether the embedded string is a constant
     // (its StringDataC m_uSize exceeds m_uMaxSize: the X360 reads str.m_pData and
     // compares maxsize < size, exactly EAStringC::IsConstantString).
-    bool IsConstantString() { return str.IsConstantString(); }
+    APT_EXPORT bool IsConstantString() { return str.IsConstantString(); }
 
     // ---- layout -- the embedded string + the free-list link.
     AptNativeString str;       // the EAStringC contents

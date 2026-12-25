@@ -33,6 +33,7 @@
 // EA SDK identifiers kept verbatim (CXX_NAMING_CONVENTIONS external-API exception).
 // ===========================================================================
 
+#include "SDKs/EATech/include/Apt/AptExport.h"
 #include "types.hpp"
 
 #include "SDKs/EATech/include/Apt/AptCharacterInst.h"             // base AptCharacterInst (16 bytes)
@@ -62,19 +63,22 @@ struct AptCharacterTextInst : public AptCharacterInst
     static void  operator delete(void* p, size_t size) { gpAptSharedPtrPool->Deallocate(p, size); }
 
     // ---- own cached layout scalars (read/written directly on the instance) ----
-    float GetTextWidth() const { return mTextWidth; }            // @0x82AD58D0
-    void  SetTextWidth(float fWidth) { mTextWidth = fWidth; }    // @0x82AD58D8
-    float GetTextHeight() const { return mTextHeight; }          // @0x82AD58E0
-    void  SetTextHeight(float fHeight) { mTextHeight = fHeight; }// @0x82AD58E8
-    float GetLength() const { return mLength; }                  // @0x82AD58F0
-    void  SetLength(float fLength) { mLength = fLength; }        // @0x82AD58F8
-    void  SetMaxScroll(int nMaxScroll) { mMaxScroll = nMaxScroll; }  // @0x82AD5858
+    APT_EXPORT float GetTextWidth() const { return mTextWidth; }            // @0x82AD58D0
+    APT_EXPORT void  SetTextWidth(float fWidth) { mTextWidth = fWidth; }    // @0x82AD58D8
+    APT_EXPORT float GetTextHeight() const { return mTextHeight; }          // @0x82AD58E0
+    APT_EXPORT void  SetTextHeight(float fHeight) { mTextHeight = fHeight; }// @0x82AD58E8
+    APT_EXPORT float GetLength() const { return mLength; }                  // @0x82AD58F0
+    APT_EXPORT void  SetLength(float fLength) { mLength = fLength; }        // @0x82AD58F8
+    APT_EXPORT void  SetMaxScroll(int nMaxScroll) { mMaxScroll = nMaxScroll; }  // @0x82AD5858
 
     // ---- const reads (straight through the render item) -----------------------
     int  GetTextColor() const;                  // @0x82AD5840
     uint32_t GetBackgroundColor() const;        // @0x82AD5870
     uint32_t GetBorderColor() const;            // @0x82AD5888
     int  GetAlignment() const;                  // @0x82AD58B8
+    APT_EXPORT int GetBoxAlignment() const { return GetTextItemConst()->GetBoxAlignment(); }      // @0x82AD58A0
+    // The flags word at +0x6C, whose setters are SetStateFlags and ClearStateFlags (export 0x0E6, between GetSize and GetString).
+    APT_EXPORT uint32_t GetStateFlags() const { return GetTextItemConst()->GetStateFlags(); }     // @0x82AD5940
     int  GetScroll() const;                     // @0x82AD5860
     AptAssetString GetZID() const;                    // @0x82AD5830 (pointer-width handle on x64; XB1-verified)
     int  GetFontID() const;                     // @0x82AD5920
@@ -118,7 +122,7 @@ struct AptCharacterTextInst : public AptCharacterInst
     // Header-inline in the reference (AptCharacterInst.inl:1753: GetRenderItemDynamicTextWritable()->
     // SetCreatedDynamic); ARTIST expands it into createTextField (0x82B0BB64: GetRenderItemWritable, then the
     // created-dynamic bit, mFlags bit 27).
-    void SetCreatedDynamic(bool bDynamic) { GetTextItemWritable()->SetCreatedDynamic(bDynamic); }
+    APT_EXPORT void SetCreatedDynamic(bool bDynamic) { GetTextItemWritable()->SetCreatedDynamic(bDynamic); }
     void SetStateFlags(uint32_t uFlags);        // @0x82AE20B0
     void ClearStateFlags(uint32_t uFlags);      // @0x82AE2078
 

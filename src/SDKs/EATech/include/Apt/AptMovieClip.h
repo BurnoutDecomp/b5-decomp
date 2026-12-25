@@ -46,6 +46,7 @@
 // EA SDK identifiers kept verbatim (CXX_NAMING_CONVENTIONS external-API exception).
 // ===========================================================================
 
+#include "SDKs/EATech/include/Apt/AptExport.h"
 #include <cstddef>   // size_t
 
 #include "SDKs/EATech/include/Apt/AptObject.h"   // AptObject base (transitively:
@@ -75,5 +76,5 @@ struct AptMovieClip : public AptObject
     // then chains to AptObject::~AptObject (which releases the property hash). The
     // MovieClip adds nothing of its own, so the body is empty. The `vector
     // deleting destructor' thunk @0x82AF31E8 is compiler-generated and dropped.
-    virtual ~AptMovieClip();   // @0x82AF31D8
+    APT_EXPORT virtual ~AptMovieClip() {}   // @0x82AF31D8
 };
