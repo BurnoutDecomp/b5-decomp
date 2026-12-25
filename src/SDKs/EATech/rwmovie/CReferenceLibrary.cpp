@@ -244,7 +244,8 @@ void CReferenceLibrary::CloseReferenceLibrary()
         while (lpFrame)
         {
             PictureCYUV420_Clean(static_cast<PictureCYUV420*>(lpFrame));
-            delete static_cast<PictureCYUV420*>(lpFrame);
+            if (lpFrame)   // a test of its own (0x82A040F0)
+                delete static_cast<PictureCYUV420*>(lpFrame);
             mpQueue->RemoveElement(&lpFrame, 0);
         }
 

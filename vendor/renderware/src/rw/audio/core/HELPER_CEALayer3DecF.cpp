@@ -61,7 +61,7 @@ s32 HELPER_CEALayer3DecF::Feed(void *pSampleData, s32 numSamples, s32 numChannel
     if (!mppResidueArrays)
     {
         mNumChannels = numChannels;
-        if (numChannels % 2)
+        if (mNumChannels % 2)   // the member just stored: it decides the operand order at 0x82B95E34..0x82B95E78
             mResidueArrayInstances = numChannels + 1;
         else
             mResidueArrayInstances = numChannels;

@@ -207,8 +207,8 @@ void CLocalHuffmanEncoder::encodeHeader(void* lpStream)
     }
 
     // Two symbols per packed byte, each nibble holding the code length minus one.
-    const u8* lpPack = mpNextByte + ((miNumSymbols + 1) >> 1) * miCurrentCode;
     int       liSym  = 0;
+    const u8* lpPack = mpNextByte + ((miNumSymbols + 1) >> 1) * miCurrentCode;
     miEmittedCode = miCurrentCode;
 
     while (liSym < miNumSymbols - 1)
@@ -333,7 +333,8 @@ int CLocalHuffmanEncoder::checkInMV(void* lpContext)
                 liShiftY -= (liIndexY == 5);
 
             lpSymbol->muExtraBits = liShiftY + liShiftX;
-            lpSymbol->muExtra     = (liCodeX << liShiftY) | liCodeY;
+            liCodeX = (liCodeX << liShiftY) | liCodeY;   // merged first, then placed (0x82A7E4FC, 0x82A7E640)
+            lpSymbol->muExtra     = liCodeX;
         }
     }
 
@@ -388,7 +389,8 @@ int CLocalHuffmanEncoder::checkInRTCMV(void* lpContext)
             EncodeRtcmvComponent(lpMotion->miY, &liIndexY, &liCodeY, &liShiftY, liBits);
 
             lpSymbol->muExtraBits = liShiftY + liShiftX;
-            lpSymbol->muExtra     = (liCodeX << liShiftY) | liCodeY;
+            liCodeX = (liCodeX << liShiftY) | liCodeY;   // merged first, then placed (0x82A7E4FC, 0x82A7E640)
+            lpSymbol->muExtra     = liCodeX;
             liSymbol = 6 * liIndexY + liIndexX;
         }
     }

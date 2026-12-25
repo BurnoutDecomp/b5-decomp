@@ -250,9 +250,10 @@ int SFILTER_unpackxapf(void* pstate, int framestoup, void*, void* pdstp, int)
         if (frames < framestoup)
         {
             framestoup -= frames;
-            pfs->psample = static_cast<unsigned char*>(SNDPKTPLAYI_get(pfs->packetinstancehandle, pfs->samplechan,
-                                                                       &pfs->totalframes, &continuation));
-            if (pfs->psample)
+            unsigned char* psample = static_cast<unsigned char*>(SNDPKTPLAYI_get(pfs->packetinstancehandle, pfs->samplechan,
+                                                                                 &pfs->totalframes, &continuation));
+            pfs->psample = psample;
+            if (psample)
             {
                 pfs->curframe = 0;
                 pfs->pDecoder->Feed(pfs->psample, pfs->totalframes * 4, pfs->totalframes);

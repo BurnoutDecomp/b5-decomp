@@ -142,43 +142,37 @@ void CVideoAnalyst::setTemporal(u32 uIndex, s32 iValue)
 // each term a 32-bit product zero-extended -- exactly as the asm (mullw + clrldi + cmpld).
 int CVideoFrameAnalyst::detectHighTextureBand(s32* pOutBand)
 {
-    const s32* lpHistogram = maActivityHistogram;
+    // The window starts on bins 1..9 (weights 1..9), summed into it first (0x82A47364..0x82A473C4); the total and the
+    // best window start as copies of it.
+    u64 luWindow = 0;
+    int liPos;
+    for (liPos = 1; liPos < 10; ++liPos)
+        luWindow += liPos * static_cast<u32>(maActivityHistogram[liPos]);
 
-    // Seed the running total and the window with bins 1..9 (weights 1..9).
-    u64 luTotal = 0;
-    for (u32 luWeight = 1; luWeight <= 9; ++luWeight)
+    u64 luBest    = luWindow;
+    u64 luTotal   = luWindow;
+    int liBestPos = 10;
+
+    // The count runs on from the first loop. The constant-first bound keeps the loop rolled, as in ARTIST.
+    for (; 3072 > liPos; ++liPos)
     {
-        luTotal += static_cast<u64>(static_cast<u32>(luWeight * static_cast<u32>(lpHistogram[luWeight])));
-    }
-
-    u64 luWindow   = luTotal;
-    u64 luBest     = luTotal;
-    s32 liBestPos  = 10;
-
-    for (u32 luPos = 10; luPos < 3072; ++luPos)
-    {
-        u64 luAdd = static_cast<u64>(static_cast<u32>(luPos * static_cast<u32>(lpHistogram[luPos])));
-        luTotal  += luAdd;
-        luWindow += luAdd - static_cast<u64>(static_cast<u32>((luPos - 10) * static_cast<u32>(lpHistogram[luPos - 10])));
+        luTotal  += liPos * static_cast<u32>(maActivityHistogram[liPos]);
+        luWindow += static_cast<u64>(liPos * static_cast<u32>(maActivityHistogram[liPos]))
+                  - static_cast<u64>((liPos - 10) * static_cast<u32>(maActivityHistogram[liPos - 10]));
         if (luWindow > luBest)
         {
             luBest    = luWindow;
-            liBestPos = static_cast<s32>(luPos);
+            liBestPos = liPos;
         }
     }
 
-    s32 liBand = liBestPos - 10;
-    if (static_cast<u32>(liBand) <= 30u)
+    const u32 luBand = liBestPos - 10;
+    if (luBand > 30 && luBest * 10 > luTotal)
     {
-        return 0;
+        *pOutBand = luBand;
+        return 1;
     }
-    if (static_cast<u64>(10) * luBest <= luTotal)
-    {
-        return 0;
-    }
-
-    *pOutBand = liBand;
-    return 1;
+    return 0;
 }
 
 // ARTIST 0x82A47450: per-macroblock Y, U and V means.
@@ -551,26 +545,6 @@ int CWMVideoPerceptionModel::IsMBDominatedByTexture(int iMBRow, int iMBCol, int*
     return (liTexture >= KI_TEXTURE_SAMPLES_FOR_MB) ? 1 : 0;
 }
 
-// One plane of ShiftPixels: move the image down/right by iShift in place (rows from the
-// bottom up), fill each row's iShift left columns with its first moved sample, then copy
-// row iShift over the top iShift rows.
-static void ShiftPlane(u8* pPlane, u32 uWidth, u32 uHeight, s32 iShift)
-{
-    u8* lpRow = pPlane + (uHeight - 1) * uWidth;
-    for (s32 liCount = static_cast<s32>(uHeight - iShift); liCount > 0; --liCount)
-    {
-        std::memcpy(lpRow + iShift, lpRow - iShift * uWidth, uWidth - iShift);
-        std::memset(lpRow, lpRow[iShift], iShift);
-        lpRow -= uWidth;
-    }
-
-    const u8* lpSourceRow = pPlane + iShift * uWidth;
-    for (s32 liRow = 0; liRow < iShift; ++liRow)
-    {
-        std::memcpy(pPlane + liRow * uWidth, lpSourceRow, uWidth);
-    }
-}
-
 void CWMVideoPerceptionModel::ShiftPixels(u8* pY, u8* pU, u8* pV)
 {
     if (!pY || !pU || !pV)
@@ -578,18 +552,76 @@ void CWMVideoPerceptionModel::ShiftPixels(u8* pY, u8* pU, u8* pV)
         return;
     }
 
-    const u32 luWidth  = static_cast<u32>(miWidth);
-    const u32 luHeight = static_cast<u32>(miHeight);
+    const int liWidth        = miWidth;
+    const int liHeight       = miHeight;
+    const int liChromaWidth  = static_cast<u32>(liWidth) >> 1;
+    const int liChromaHeight = static_cast<u32>(liHeight) >> 1;
 
-    s32 liShift = KI_SHIFT_PIXELS_DEFAULT;
+    int liShift = KI_SHIFT_PIXELS_DEFAULT;
     if (mpVideoInfo && mpVideoInfo->miField7B34 >= KI_SHIFT_PIXELS_WIDE_MODE)
     {
         liShift = KI_SHIFT_PIXELS_WIDE;
     }
 
-    ShiftPlane(pY, luWidth, luHeight, liShift);
-    ShiftPlane(pU, luWidth >> 1, luHeight >> 1, liShift >> 1);
-    ShiftPlane(pV, luWidth >> 1, luHeight >> 1, liShift >> 1);
+    // Each plane moves down and right by the shift, from the bottom row up; the columns this uncovers take the row's
+    // first moved sample, and the rows it uncovers a copy of the first moved row. ARTIST has the three planes in line
+    // (0x82A48F08, 0x82A48F9C, 0x82A49044) and no helper.
+    u8*       lpDest;
+    const u8* lpSource;
+    int       liRow;
+
+    lpDest   = pY + (liHeight - 1) * liWidth + liShift;
+    lpSource = pY + (liHeight - liShift - 1) * liWidth;
+    for (liRow = 0; liRow < liHeight - liShift; ++liRow)
+    {
+        std::memcpy(lpDest, lpSource, liWidth - liShift);
+        std::memset(lpDest - liShift, *lpDest, liShift);
+        lpDest   -= liWidth;
+        lpSource -= liWidth;
+    }
+    lpDest   = pY;
+    lpSource = pY + liShift * liWidth;
+    for (liRow = 0; liRow < liShift; ++liRow)
+    {
+        std::memcpy(lpDest, lpSource, liWidth);
+        lpDest += liWidth;
+    }
+
+    liShift >>= 1;
+
+    lpDest   = pU + (liChromaHeight - 1) * liChromaWidth + liShift;
+    lpSource = pU + (liChromaHeight - liShift - 1) * liChromaWidth;
+    for (liRow = 0; liRow < liChromaHeight - liShift; ++liRow)
+    {
+        std::memcpy(lpDest, lpSource, liChromaWidth - liShift);
+        std::memset(lpDest - liShift, *lpDest, liShift);
+        lpDest   -= liChromaWidth;
+        lpSource -= liChromaWidth;
+    }
+    lpDest   = pU;
+    lpSource = pU + liShift * liChromaWidth;
+    for (liRow = 0; liRow < liShift; ++liRow)
+    {
+        std::memcpy(lpDest, lpSource, liChromaWidth);
+        lpDest += liChromaWidth;
+    }
+
+    lpDest   = pV + (liChromaHeight - 1) * liChromaWidth + liShift;
+    lpSource = pV + (liChromaHeight - liShift - 1) * liChromaWidth;
+    for (liRow = 0; liRow < liChromaHeight - liShift; ++liRow)
+    {
+        std::memcpy(lpDest, lpSource, liChromaWidth - liShift);
+        std::memset(lpDest - liShift, *lpDest, liShift);
+        lpDest   -= liChromaWidth;
+        lpSource -= liChromaWidth;
+    }
+    lpDest   = pV;
+    lpSource = pV + liShift * liChromaWidth;
+    for (liRow = 0; liRow < liShift; ++liRow)
+    {
+        std::memcpy(lpDest, lpSource, liChromaWidth);
+        lpDest += liChromaWidth;
+    }
 }
 
 // CVideoAnalyst::Clean @0x82A491D8.
@@ -625,8 +657,8 @@ void CVideoAnalyst::Init(s32 iWidth, s32 iHeight, u32 uNumAnalysts, u32 uMaxRef)
         miWidth  = iWidth;
         miHeight = iHeight;
         // Four 8x8 blocks per macro-block, both sides rounded up to 16 pixels.
-        miMacroBlockArea     = 4 * (static_cast<u32>(iWidth + 15) >> 4) * (static_cast<u32>(iHeight + 15) >> 4);
-        muWidthInBlocks      = static_cast<u32>(iWidth) >> 4;
+        miMacroBlockArea     = 4 * (static_cast<u32>(miWidth + 15) >> 4) * (static_cast<u32>(miHeight + 15) >> 4);
+        muWidthInBlocks      = static_cast<u32>(miWidth) >> 4;   // the members just stored, not the arguments
         miMacroBlockAreaHalf = miMacroBlockArea >> 1;
     }
 
@@ -739,12 +771,14 @@ int CWMVideoPerceptionModel::decideApplyDquan(int* piOutDeltaQP)
         s32 liBand;
         if (lpAnalyst && lpAnalyst->detectHighTextureBand(&liBand))
         {
-            u32 luThreshold = static_cast<u32>(liBand) >> 1;
-            if (luThreshold > KU_TEXTURE_THRESHOLD_MIN && luThreshold > KU_TEXTURE_THRESHOLD_MAX)
-                luThreshold = KU_TEXTURE_THRESHOLD_MAX;
-            else if (luThreshold <= KU_TEXTURE_THRESHOLD_MIN)
-                luThreshold = KU_TEXTURE_THRESHOLD_MIN;
-            muTextureThreshold = luThreshold;
+            // A min of a max, both spelled out as the macros expand: ARTIST tests the lower bound twice (0x82A4969C,
+            // 0x82A496B4).
+            muTextureThreshold = ((static_cast<u32>(liBand) / 2 > KU_TEXTURE_THRESHOLD_MIN) ? static_cast<u32>(liBand) / 2
+                                                                                            : KU_TEXTURE_THRESHOLD_MIN)
+                                         > KU_TEXTURE_THRESHOLD_MAX
+                                     ? KU_TEXTURE_THRESHOLD_MAX
+                                     : ((static_cast<u32>(liBand) / 2 > KU_TEXTURE_THRESHOLD_MIN) ? static_cast<u32>(liBand) / 2
+                                                                                                  : KU_TEXTURE_THRESHOLD_MIN);
         }
     }
 

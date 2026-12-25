@@ -277,7 +277,7 @@ CLocalHuffman::CLocalHuffman(int liBits, int* lpiError)
 {
     mpiBuffer = 0;
     miBits = liBits;
-    miTableSize = 1 << liBits;
+    miTableSize = 1 << miBits;   // from the member just stored: it decides the operand order at 0x82AC1AAC
 
     if (liBits < 4)
     {

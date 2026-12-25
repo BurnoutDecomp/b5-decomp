@@ -168,7 +168,7 @@ int SFILTER_unpackealayer3l(void* pstate, int framestoup, void*, void* pdstp, in
         {
             std::memcpy(pdst, pfs->pdecstate->pRightBuf + pfs->pdecstate->requestdecoded[1], framestoup * sizeof(float));
             frames = framestoup;
-            total = framestoup;
+            total = frames;
             framestoup = 0;
         }
         else

@@ -1914,12 +1914,10 @@ void CollisionStateManager::UpdateHingingBodyParts(
         HingeStateCache::CacheNode* lpCached = mHingeCache.FindInCache(lEvent);              // :3108
         if (lpCached)
         {
-            CgsSound::Utils::DataPoint<bool> lHingeOpen(lpCached->mbHingeOpen);              // :3114
-            CgsSound::Utils::DataPoint<bool> lHingeClose(lpCached->mbHingeClose);            // :3115
-            CgsSound::Utils::DataPoint<f32> lVelocity(lpCached->mEvent.mfHingeVelocity);     // :3116
-            lHingeOpen.Update(lbHingeOpen);
-            lHingeClose.Update(lbHingeClosed);
-            lVelocity.Update(lEvent.mfHingeVelocity);
+            // PS3: each line expands the two-value constructor (CgsSoundUtils.h:437), the event's value read first.
+            CgsSound::Utils::DataPoint<bool> lHingeOpen(lbHingeOpen, lpCached->mbHingeOpen);              // :3114
+            CgsSound::Utils::DataPoint<bool> lHingeClose(lbHingeClosed, lpCached->mbHingeClose);          // :3115
+            CgsSound::Utils::DataPoint<f32> lVelocity(lEvent.mfHingeVelocity, lpCached->mEvent.mfHingeVelocity);   // :3116
             f32 lfVelocityDelta = lVelocity.GetDelta();                                      // :3106
 
             if (lCachedID == lpCached->mEvent.mVehicleId || FindEntity(lpCached->mEvent.mVehicleId, lCachedEntity))

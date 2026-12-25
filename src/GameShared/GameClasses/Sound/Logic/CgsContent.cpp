@@ -69,7 +69,9 @@ bool Content::IsLoaded() const
     bool lbResult = false;
     if (IsCreated())
     {
-        lbResult = mContentHandle->GetContentState() == CgsSound::Playback::E_CONTENT_STATE_LOADED;
+        // The constant stands first, as in Playback::Content::Unload: where ARTIST expands this it subtracts it from
+        // the state by register (DualGinsuEffect::Attach 0x826F1DFC).
+        lbResult = CgsSound::Playback::E_CONTENT_STATE_LOADED == mContentHandle->GetContentState();
     }
     return lbResult;
 }

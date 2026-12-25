@@ -12,7 +12,8 @@
 // attributes 0x248C8000. No build names the header that declared them.
 static const DWORD KU_WMV_XMEM_ATTRIBUTES = 0x248C8000u;
 
-// Inline: ARTIST has no copy of its own.
+// Inline: ARTIST has no copy of its own. The two deletes pass a null pointer on: the vector deleting destructor frees
+// without a test of its own (0x82A49188, 0x82A491B4).
 inline void* __cdecl operator new(size_t luSize)
 {
     return XMemAlloc(luSize, KU_WMV_XMEM_ATTRIBUTES);
@@ -25,12 +26,10 @@ inline void* __cdecl operator new[](size_t luSize)
 
 inline void __cdecl operator delete(void* lpMemory)
 {
-    if (lpMemory)
-        XMemFree(lpMemory, KU_WMV_XMEM_ATTRIBUTES);
+    XMemFree(lpMemory, KU_WMV_XMEM_ATTRIBUTES);
 }
 
 inline void __cdecl operator delete[](void* lpMemory)
 {
-    if (lpMemory)
-        XMemFree(lpMemory, KU_WMV_XMEM_ATTRIBUTES);
+    XMemFree(lpMemory, KU_WMV_XMEM_ATTRIBUTES);
 }
