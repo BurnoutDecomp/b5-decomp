@@ -203,36 +203,23 @@ namespace BrnGraphics
 
         // BrnLionBlendRenderer.h:99 / :109 / :119 -- emit the particle geometry for the
         // selected draw shape.
-        //
-        // ⚠⚠ THESE THREE PROTOTYPES ARE RECOVERED FROM THE CALL SITE, NOT FROM THE CALLEE.
-        // Hex-Rays gives all three as `int RenderSprites()` -- ZERO parameters -- because the
-        // bodies pull every argument out of saved registers inside an inline-asm region it
-        // cannot type. LionParticleRender::Render @0x82289050 sets up the identical six-register
-        // argument frame before all three (asm words 25-31 / 32-38 / 39-45):
-        //     r3 = mpCurrentRenderer   (`lwz r3, 0x164(r26)`)   the implicit this
-        //     r4 = its own r4          arIterator   EffectsVertexBufferIterator&
-        //     r5 = its own r5          apParticle   RenderedParticle*
-        //     r6 = its own r6          apMatrix     const cMatrix*
-        //     r7 = its own r7          auCount      U32   (`cmplwi r30,0` -> early-out at 0)
-        //     r8 = its own r9          apEmitter    const cParticleEmitter*
-        //     r9 = [sp + arg_54]       arTime       const cTime&
-        // which is exactly the DWARF's :99/:109/:119 signature, so the two agree independently.
-        void RenderSprites(EffectsVertexBufferIterator& arIterator, RenderedParticle* apParticle,
-                           const cMatrix* apMatrix, U32 auCount,
-                           const cParticleEmitter* apEmitter, const cTime& arTime);
-        void RenderQuads(EffectsVertexBufferIterator& arIterator, RenderedParticle* apParticle,
-                         const cMatrix* apMatrix, U32 auCount,
-                         const cParticleEmitter* apEmitter, const cTime& arTime);
-        void RenderTilts(EffectsVertexBufferIterator& arIterator, RenderedParticle* apParticle,
-                         const cMatrix* apMatrix, U32 auCount,
-                         const cParticleEmitter* apEmitter, const cTime& arTime);
+        void RenderSprites(EffectsVertexBufferIterator& lVertexIterator, RenderedParticle* const apParticles,
+                           const cMatrix* const pMatrices, const U32 aParticleCount,
+                           const cParticleEmitter* apEmitter, const cTime& lCurrentLocatorTime);
+        void RenderQuads(EffectsVertexBufferIterator& lVertexIterator, RenderedParticle* const apParticles,
+                         const cMatrix* const pMatrices, const U32 aParticleCount,
+                         const cParticleEmitter* apEmitter, const cTime& lCurrentLocatorTime);
+        void RenderTilts(EffectsVertexBufferIterator& lVertexIterator, RenderedParticle* const apParticles,
+                         const cMatrix* const pMatrices, const U32 aParticleCount,
+                         const cParticleEmitter* apEmitter, const cTime& lCurrentLocatorTime);
 
     private:
-        // BrnLionBlendRenderer.h:138 (DWARF) -- build the camera-facing basis the three
-        // Render* shapes billboard their geometry against. X360 @0x8227A478.
-        // RECONSTRUCTED (BrnLionBlendRenderer.cpp).
-        void BuildCameraOrientatedLocator(cMatrix& arOut, const cParticleEmitter* apEmitter,
-                                          const cMatrix& arCameraTransform, const cTime& arTime);
+        // BrnLionBlendRenderer.h:130, expanded in all three shapes.
+        void MatrixConvert(const cMatrix& lMatIn, rw::math::vpu::Matrix44Affine& lmatOut);
+
+        // BrnLionBlendRenderer.h:138. ARTIST 0x8227A478.
+        void BuildCameraOrientatedLocator(cMatrix& aLocator, const cParticleEmitter* const apEmitter,
+                                          const cMatrix& lCamera, const cTime& lCurrentLocatorTime);
 
         // ---- MEMBERS (DWARF order; see the console byte table at the head of this file) -----
         Im3dBlend                     mRenderer;          // console +0x000, sizeof 0xE0

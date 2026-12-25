@@ -4,6 +4,12 @@
 
 #include "GameSource/Effects/Particles/Native/BrnIm3dTexPlusLighting.h" // the borrowed renderer
 #include "SharedClasses/Graphics/BrnVFXMeshCollectionResourceType.h"
+#include "GameSource/Effects/BrnEffectsUtils.h"
+#include "GameShared/GameClasses/Numeric/CgsTrig.h"
+#include "SDKs/EATech/include/rw/math/vpu/mask4_operation.h"
+#include "SDKs/EATech/include/rw/math/vpu/matrix33_operation.h"
+#include "rw/math/vpu/vector3_operation.h"
+#include "rw/math/vpu/vector4_operation.h"
 #include "rw/math/fpu/scalar_operation.h"                        // Floor
 #include "GameShared/GameClasses/Core/CgsAssert.h"                  // CGS_ASSERT
 #include "GameShared/GameClasses/Graphics/Dispatch/shadowingdevice.h" // shadow::Device
@@ -255,197 +261,150 @@ namespace Native
         mpRenderer->SetLightColour(lvSunColour);
     }
 
-    namespace
+    CGS_STATIC_ASSERT((sizeof(BrnDebris) == 0x50), "ARTIST debris particle stride");
+    CGS_STATIC_ASSERT((offsetof(BrnDebrisArray::DebrisBucket, maParticleBirthTimes) == 0x10), "ARTIST debris birth times");
+    CGS_STATIC_ASSERT((offsetof(BrnDebrisArray::DebrisBucket, maParticleData) == 0x190), "ARTIST debris particle array");
+    CGS_STATIC_ASSERT((BrnDebrisArray::DebrisBucket::KuMaxNumParticles == 96), "ARTIST debris bucket capacity");
+    typedef CgsNumeric::TrigFunctions<CgsNumeric::TrigBaseFunctions5> TrigFunctions;
+
+    // ARTIST 0x8228B078 (DWARF BrnDebrisRenderer.cpp:520). Each batch of 32 matrices is built four debris at a time; a debris that
+    // is not born yet, has outlived its lifetime or lies past the bucket's count gets a zero scale.
+    void BrnDebrisRenderer::RenderDebrisArray(const f32 lfTime, const BrnDebrisArray* const lpArray,
+                                              const EDebrisArrayID leArrayId, const bool lbIsRunningAt30Hz)
     {
-#define kDebrisRendererSource CGS_ARTIST_UNITY_BRNDEBRISRENDERER_CPP_FILE
-#define kBucketSource "..\\..\\..\\GameSource\\Effects/Particles/Native/FXBuckets.h"
-        CGS_STATIC_ASSERT((sizeof(BrnDebris) == 0x50), "ARTIST debris particle stride");
-        CGS_STATIC_ASSERT((offsetof(BrnDebrisArray::DebrisBucket, maParticleBirthTimes) == 0x10),
-            "ARTIST debris birth times");
-        CGS_STATIC_ASSERT((offsetof(BrnDebrisArray::DebrisBucket, maParticleData) == 0x190),
-            "ARTIST debris particle array");
-        CGS_STATIC_ASSERT((BrnDebrisArray::DebrisBucket::KuMaxNumParticles == 96),
-            "ARTIST debris bucket capacity");
+        Matrix44 laTransforms[BrnGraphics::Im3dTexPlusLighting::KU_NUM_TRANSFORMS];
 
-        void DebrisAssert(bool condition, const char* expression, const char* file, s32 line)
+        CGS_ASSERT_AT(lpArray != NULL, "lpArray != NULL", CGS_ARTIST_UNITY_BRNDEBRISRENDERER_CPP_FILE, 524);
+
+        if (!lpArray->Buckets())
         {
-            if (!condition)
-            {
-                CgsDev::Assert::BeginAssert();
-                CgsDev::Assert::FireAssert(expression, file, line);
-                CgsDev::Assert::EndAssert();
-            }
-        }
-
-        __vector4 SplatFloat(f32 value)
-        {
-            return __vspltw(__lvlx(&value, 0), 0);
-        }
-
-        // ARTIST 8228B5xx. Cos4_UnitCycles, shared by the cosine and
-        // quarter-turn-shifted sine lanes of the same minimax polynomial.
-        __vector4 DebrisCosine(__vector4 cycles)
-        {
-            const __vector4 fraction = __vsubfp(cycles, __vrfim(cycles));
-            const __vector4 folded = __vaddfp(__vminfp(fraction, __vsubfp(SplatFloat(1.0f), fraction)),
-                SplatFloat(-0.25f));
-            const __vector4 squared = __vmulfp(folded, folded);
-            const __vector4 inner =
-                __vmaddfp(squared, SplatFloat(-71.17897033691406f), SplatFloat(40.897369384765625f));
-            return __vmulfp(__vmaddfp(squared, inner, SplatFloat(-6.278042793273926f)), folded);
-        }
-
-        template<u32 Lane>
-        void SetDebrisTransform(Matrix44& transform, const BrnDebris& particle, __vector4 axis,
-            __vector4 sineLanes, __vector4 cosineLanes, __vector4 fadeInLanes, __vector4 fadeOutLanes,
-            __vector4 visible)
-        {
-            const __vector4 sine = __vspltw(sineLanes, Lane);
-            const __vector4 cosine = __vspltw(cosineLanes, Lane);
-            const __vector4 fadeIn = __vspltw(fadeInLanes, Lane);
-            const __vector4 fadeOut = __vspltw(fadeOutLanes, Lane);
-            const __vector4 zero = __vspltisw(0);
-            const __vector4 one = SplatFloat(1.0f);
-            const __vector4 sign = __vslw(__vspltisw(-1), __vspltisw(-1));
-            const __vector4 axisSine = __vmulfp(axis, sine);
-            const __vector4 negativeSine = __vxor(axisSine, sign);
-            const __vector4 axisComplement = __vmulfp(axis, __vsubfp(one, cosine));
-
-            const Vector4 xTerm(cosine.x, axisSine.z, negativeSine.y, 0.0f);
-            const Vector4 yTerm(negativeSine.z, cosine.x, axisSine.x, 0.0f);
-            const Vector4 zTerm(axisSine.y, negativeSine.x, cosine.x, 0.0f);
-            const __vector4 size = __vsel(zero, __vspltw(particle.mVelocityPlusScale.mV, 3), visible);
-            const __vector4 scale = __vmulfp(fadeIn, size);
-            const __vector4 color = particle.mDiffuseColour.mV;
-
-            const __vector4 rowX = __vmaddfp(axis, __vspltw(axisComplement, 0), xTerm.mV);
-            const __vector4 rowY = __vmaddfp(axis, __vspltw(axisComplement, 1), yTerm.mV);
-            const __vector4 rowZ = __vmaddfp(axis, __vspltw(axisComplement, 2), zTerm.mV);
-            transform.xAxis.mV = __vrlimi(__vmulfp(rowX, scale), __vspltw(color, 0), 1, 0);
-            transform.yAxis.mV = __vrlimi(__vmulfp(rowY, scale), __vspltw(color, 1), 1, 0);
-            transform.zAxis.mV = __vrlimi(__vmulfp(rowZ, scale), __vspltw(color, 2), 1, 0);
-            const __vector4 alpha = __vmulfp(fadeOut, __vspltw(color, 3));
-            transform.wAxis.mV = __vrlimi(particle.mPositionPlusRotVel.mV, alpha, 1, 0);
-        }
-    }
-
-    // ARTIST 8228B078. The array ID is passed in r6 and unused.
-    void BrnDebrisRenderer::RenderDebrisArray(f32 currentTime, const BrnDebrisArray* array,
-        EDebrisArrayID, bool fullLifetime)
-    {
-        DebrisAssert(array != 0, "lpArray != NULL", CGS_ASSERT_LOCATION(kDebrisRendererSource, 524));
-        if (!array->Buckets())
             return;
+        }
 
-        const BrnDebrisArrayParams* const params = array->Params();
-        DebrisAssert(params != 0, "lpParams != NULL", CGS_ASSERT_LOCATION(kDebrisRendererSource, 538));
-        mpRenderer->SetShinyParams(0.0f, params->mfAmbientFactor, params->mfSpecularPower,
-            params->mfSpecularIntensity);
-        mpRenderer->SetTexture(const_cast<renderengine::Texture*>(array->Texture()), 0);
+        const BrnDebrisArrayParams* const lpParams = lpArray->Params();
+        CGS_ASSERT_AT(lpParams != NULL, "lpParams != NULL", CGS_ARTIST_UNITY_BRNDEBRISRENDERER_CPP_FILE, 538);
 
-        const BrnVFXMeshCollection* const collection = array->MeshCollection();
-        shadow::Device::SetState(collection->GetMeshHelper());
+        mpRenderer->SetShinyParams(0.0f, lpParams->mfAmbientFactor, lpParams->mfSpecularPower, lpParams->mfSpecularIntensity);
+
+        const renderengine::Texture* const lpTexture = lpArray->Texture();
+        mpRenderer->SetTexture(const_cast<renderengine::Texture*>(lpTexture), 0);
+
+        const BrnVFXMeshCollection* const lpMeshCollection = lpArray->MeshCollection();
+        const renderengine::MeshHelper* const lpMeshHelper = lpMeshCollection->GetMeshHelper();
+        shadow::Device::SetState(lpMeshHelper);
         shadow::Device::FlushVertexProgramState();
-        const shadow::Device::DrawIndexedParameters draw = {
-            D3DPT_TRIANGLELIST, 0, 0, collection->GetNumIndices()
-        };
 
-        const __vector4 time = SplatFloat(currentTime);
-        const __vector4 inverseFadeIn = SplatFloat(1.0f / params->mfFadeInTime);
-        const __vector4 fadeOutRate = SplatFloat(1.0f / krDebrisFadeOutDuration);
-        const __vector4 radiansToCycles = SplatFloat(0.15915493667125702f);
-        const __vector4 one = SplatFloat(1.0f);
-        const __vector4 zero = __vspltisw(0);
-        const Vector4 defaultAxis(0.0f, 1.0f, 0.0f, 0.0f);
-        const Vector4 firstIndices = K_VECTOR4_INITIALINDICES;
-        const __vector4 step = __vcfsx(__vspltisw(4), 0);
-        const __vector4 lifetime = fullLifetime ? K_VECTOR4_DEBRIS_LIFETIMES.mV
-            : __vmulfp(K_VECTOR4_DEBRIS_LIFETIMES.mV, K_VECTOR4_LIFETIME_60HZ_SCALE.mV);
+        renderengine::DrawIndexedParameters lDrawParams;
+        lDrawParams.SetPrimitiveType(static_cast<renderengine::PrimitiveType>(D3DPT_TRIANGLELIST));
+        lDrawParams.SetStartIndex(0);
+        lDrawParams.SetIndexCount(lpMeshCollection->GetNumIndices());
 
-        Matrix44 transforms[BrnGraphics::Im3dTexPlusLighting::KU_NUM_TRANSFORMS];
-        for (const BrnDebrisArray::DebrisBucket* bucket = array->Buckets(); bucket;
-             bucket = static_cast<const BrnDebrisArray::DebrisBucket*>(bucket->mpNextBucket))
+        const VecFloat lCurrentTime(lfTime);
+        const VecFloat lRecipFadeInTime(1.0f / lpParams->mfFadeInTime);
+        const VecFloat lRecipFadeOutTime(1.0f / krDebrisFadeOutDuration);
+        const Vector4 lDefaultAxisPlusAngle(rw::math::vpu::GetVector3_YAxis(), rw::math::vpu::GetVecFloat_Zero());
+        const VecFloat lFour = rw::math::vpu::GetVecFloat_Two() + rw::math::vpu::GetVecFloat_Two();
+
+        Vector4 lDebrisLifetimesMaxCorrected = K_VECTOR4_DEBRIS_LIFETIMES;
+        if (!lbIsRunningAt30Hz)
         {
-            DebrisAssert((reinterpret_cast<uintptr_t>(bucket) & 15u) == 0,
-                "(((uint32_t)lpCurrentBucket) & 0xf) == 0", CGS_ASSERT_LOCATION(kDebrisRendererSource, 587));
-            const u32 count = bucket->mu16NumberOfParticlesInBucket;
-            const u32 capacity = BrnDebrisArray::DebrisBucket::KuMaxNumParticles;
-            DebrisAssert(count <= capacity,
-                "mu16NumberOfParticlesInBucket <= KuMaxNumParticles", CGS_ASSERT_LOCATION(kBucketSource, 152));
-            DebrisAssert((reinterpret_cast<uintptr_t>(bucket->maParticleBirthTimes) & 15u) == 0,
-                "( ( (uint32_t)maParticleBirthTimes ) & 15 ) == 0", CGS_ASSERT_LOCATION(kBucketSource, 123));
-            DebrisAssert(count != 0, "luNumParticles != 0", CGS_ASSERT_LOCATION(kDebrisRendererSource, 598));
+            lDebrisLifetimesMaxCorrected = lDebrisLifetimesMaxCorrected * K_VECTOR4_LIFETIME_60HZ_SCALE;
+        }
 
-            const __vector4 countLimit = SplatFloat(static_cast<f32>(count));
-            __vector4 indices = firstIndices.mV;
-            u32 first = 0;
+        const BrnDebrisArray::DebrisBucket* lpCurrentBucket = lpArray->Buckets();
+        while (lpCurrentBucket != NULL)
+        {
+            CGS_ASSERT_AT((((uint32_t)lpCurrentBucket) & 0xf) == 0, "(((uint32_t)lpCurrentBucket) & 0xf) == 0",
+                          CGS_ARTIST_UNITY_BRNDEBRISRENDERER_CPP_FILE, 587);
+
+            const uint32_t luNumParticles = lpCurrentBucket->NumParticlesInBucket();
+            const Vector4* const lpaParticleSpawnTimes = lpCurrentBucket->GetParticleBirthTimesAsArrayOfVector4();
+            const Vector4* lpSpawnTimes = lpaParticleSpawnTimes;
+
+            uint32_t luParticleIndex = 0;
+
+            const Vector4 lMaxIndex(VecFloat(static_cast<f32>(luNumParticles)));
+            Vector4 lParticleIndices = K_VECTOR4_INITIALINDICES;
+
+            CGS_ASSERT_AT(luNumParticles != 0, "luNumParticles != 0", CGS_ARTIST_UNITY_BRNDEBRISRENDERER_CPP_FILE, 598);
+
             do
             {
-                __vector4 batchVisible = zero;
-                for (u32 slot = 0; slot < BrnGraphics::Im3dTexPlusLighting::KU_NUM_TRANSFORMS; slot += 4)
+                rw::math::vpu::Mask4 lRenderBatchMask;
+                lRenderBatchMask.SetFalse();
+
+                for (uint32_t luCount = 0; luCount < BrnGraphics::Im3dTexPlusLighting::KU_NUM_TRANSFORMS; luCount += 4)
                 {
-                    const __vector4 born = __lvx(bucket->maParticleBirthTimes + first, 0);
-                    const __vector4 age = __vsubfp(time, born);
-                    const __vector4 remaining = __vsubfp(lifetime, age);
-                    const __vector4 bornMask = __vcmpgefp(age, zero);
-                    const __vector4 expired = __vcmpgefp(age, lifetime);
-                    const __vector4 beyondBucket = __vcmpgefp(indices, countLimit);
-                    const __vector4 visible = __vandc(bornMask, __vor(expired, beyondBucket));
-                    batchVisible = __vor(batchVisible, visible);
-                    const __vector4 fadeIn = __vminfp(one, __vmulfp(age, inverseFadeIn));
-                    const __vector4 fadeOut = __vminfp(one, __vmulfp(remaining, fadeOutRate));
+                    const Vector4 lBirthTimes4 = *lpSpawnTimes;
 
-                    for (u32 lane = 0; lane < 4; ++lane)
-                        DebrisAssert(first + lane < capacity, "luParticle < KuMaxNumParticles", CGS_ASSERT_LOCATION(kBucketSource, 133));
+                    const Vector4 lDebrisAge4 = lCurrentTime - lBirthTimes4;
+                    const rw::math::vpu::Mask4 lAgesGeZero4 = CompGreaterEqual(lDebrisAge4, rw::math::vpu::GetVector4_Zero());
+                    const rw::math::vpu::Mask4 lAgesLtLife4 = CompLessThan(lDebrisAge4, lDebrisLifetimesMaxCorrected);
+                    const rw::math::vpu::Mask4 lValidAge4 = And(lAgesGeZero4, lAgesLtLife4);
 
-                    const BrnDebris* const particle = bucket->maParticleData + first;
-                    const __vector4 mask0 = __vspltw(visible, 0);
-                    const __vector4 mask1 = __vspltw(visible, 1);
-                    const __vector4 mask2 = __vspltw(visible, 2);
-                    const __vector4 mask3 = __vspltw(visible, 3);
-                    const __vector4 axis0 = __vsel(defaultAxis.mV, particle[0].mAxisPlusAngle.mV, mask0);
-                    const __vector4 axis1 = __vsel(defaultAxis.mV, particle[1].mAxisPlusAngle.mV, mask1);
-                    const __vector4 axis2 = __vsel(defaultAxis.mV, particle[2].mAxisPlusAngle.mV, mask2);
-                    const __vector4 axis3 = __vsel(defaultAxis.mV, particle[3].mAxisPlusAngle.mV, mask3);
+                    const rw::math::vpu::Mask4 lValidIndex4 = CompLessThan(lParticleIndices, lMaxIndex);
+                    const rw::math::vpu::Mask4 lRenderMask4 = And(lValidAge4, lValidIndex4);
+                    lRenderBatchMask = Or(lRenderBatchMask, lRenderMask4);
 
-                    __vector4 firstAngles;
-                    firstAngles.u[0] = firstAngles.u[1] = 0x00010203u;
-                    firstAngles.u[2] = 0x0C0D0E0Fu;
-                    firstAngles.u[3] = 0x1C1D1E1Fu;
-                    __vector4 secondAngles;
-                    secondAngles.u[0] = 0x0C0D0E0Fu;
-                    secondAngles.u[1] = 0x1C1D1E1Fu;
-                    secondAngles.u[2] = secondAngles.u[3] = 0x00010203u;
-                    const __vector4 angles = __vsldoi(__vperm(axis0, axis1, firstAngles),
-                        __vperm(axis2, axis3, secondAngles), 8);
-                    const __vector4 sine = DebrisCosine(__vmaddfp(angles, radiansToCycles, SplatFloat(-0.25f)));
-                    const __vector4 cosine = DebrisCosine(__vmulfp(angles, radiansToCycles));
-                    SetDebrisTransform<0>(transforms[slot], particle[0], axis0,
-                        sine, cosine, fadeIn, fadeOut, mask0);
-                    SetDebrisTransform<1>(transforms[slot + 1], particle[1], axis1,
-                        sine, cosine, fadeIn, fadeOut, mask1);
-                    SetDebrisTransform<2>(transforms[slot + 2], particle[2], axis2,
-                        sine, cosine, fadeIn, fadeOut, mask2);
-                    SetDebrisTransform<3>(transforms[slot + 3], particle[3], axis3,
-                        sine, cosine, fadeIn, fadeOut, mask3);
+                    const Vector4 lFadeIn4 = Min(rw::math::vpu::GetVector4_One(), lDebrisAge4 * lRecipFadeInTime);
+                    const Vector4 lFadeOut4 = Min(rw::math::vpu::GetVector4_One(), (lDebrisLifetimesMaxCorrected - lDebrisAge4) * lRecipFadeOutTime);
 
-                    first += 4;
-                    indices = __vaddfp(indices, step);
+                    const BrnDebris& lDebris0 = lpCurrentBucket->GetParticleData(static_cast<u8>(luParticleIndex + 0));
+                    const BrnDebris& lDebris1 = lpCurrentBucket->GetParticleData(static_cast<u8>(luParticleIndex + 1));
+                    const BrnDebris& lDebris2 = lpCurrentBucket->GetParticleData(static_cast<u8>(luParticleIndex + 2));
+                    const BrnDebris& lDebris3 = lpCurrentBucket->GetParticleData(static_cast<u8>(luParticleIndex + 3));
+                    const Vector3Plus lAxisPlusAngle0(Select(lRenderMask4.GetX(), Vector4(lDebris0.mAxisPlusAngle.mV), lDefaultAxisPlusAngle).mV);
+                    const Vector3Plus lAxisPlusAngle1(Select(lRenderMask4.GetY(), Vector4(lDebris1.mAxisPlusAngle.mV), lDefaultAxisPlusAngle).mV);
+                    const Vector3Plus lAxisPlusAngle2(Select(lRenderMask4.GetZ(), Vector4(lDebris2.mAxisPlusAngle.mV), lDefaultAxisPlusAngle).mV);
+                    const Vector3Plus lAxisPlusAngle3(Select(lRenderMask4.GetW(), Vector4(lDebris3.mAxisPlusAngle.mV), lDefaultAxisPlusAngle).mV);
+                    const VecFloat lScale0 = Select(lRenderMask4.GetX(), VecFloat(lDebris0.mVelocityPlusScale.GetPlus()), rw::math::vpu::GetVecFloat_Zero());
+                    const VecFloat lScale1 = Select(lRenderMask4.GetY(), VecFloat(lDebris1.mVelocityPlusScale.GetPlus()), rw::math::vpu::GetVecFloat_Zero());
+                    const VecFloat lScale2 = Select(lRenderMask4.GetZ(), VecFloat(lDebris2.mVelocityPlusScale.GetPlus()), rw::math::vpu::GetVecFloat_Zero());
+                    const VecFloat lScale3 = Select(lRenderMask4.GetW(), VecFloat(lDebris3.mVelocityPlusScale.GetPlus()), rw::math::vpu::GetVecFloat_Zero());
+                    const Vector4 lRotationAngles(lAxisPlusAngle0.GetPlus(), lAxisPlusAngle1.GetPlus(), lAxisPlusAngle2.GetPlus(), lAxisPlusAngle3.GetPlus());
+                    const Vector4 lFourSines = TrigFunctions::Sin(lRotationAngles);
+                    const Vector4 lFourCosines = TrigFunctions::Cos(lRotationAngles);
+                    const Matrix33 lDebrisTransform0 = BrnEffects::Utils::FastMatrix33FromAxisAngle(lAxisPlusAngle0.GetVector3(), lFourSines.GetX(), lFourCosines.GetX());
+                    const Matrix33 lDebrisTransform1 = BrnEffects::Utils::FastMatrix33FromAxisAngle(lAxisPlusAngle1.GetVector3(), lFourSines.GetY(), lFourCosines.GetY());
+                    const Matrix33 lDebrisTransform2 = BrnEffects::Utils::FastMatrix33FromAxisAngle(lAxisPlusAngle2.GetVector3(), lFourSines.GetZ(), lFourCosines.GetZ());
+                    const Matrix33 lDebrisTransform3 = BrnEffects::Utils::FastMatrix33FromAxisAngle(lAxisPlusAngle3.GetVector3(), lFourSines.GetW(), lFourCosines.GetW());
+                    const Matrix33 lScaledTransform0 = lDebrisTransform0 * (lScale0 * lFadeIn4.GetX());
+                    const Matrix33 lScaledTransform1 = lDebrisTransform1 * (lScale1 * lFadeIn4.GetY());
+                    const Matrix33 lScaledTransform2 = lDebrisTransform2 * (lScale2 * lFadeIn4.GetZ());
+                    const Matrix33 lScaledTransform3 = lDebrisTransform3 * (lScale3 * lFadeIn4.GetW());
+                    const Vector4 lXAxis0(lScaledTransform0.xAxis, VecFloat(lDebris0.mDiffuseColour.GetX()));
+                    const Vector4 lYAxis0(lScaledTransform0.yAxis, VecFloat(lDebris0.mDiffuseColour.GetY()));
+                    const Vector4 lZAxis0(lScaledTransform0.zAxis, VecFloat(lDebris0.mDiffuseColour.GetZ()));
+                    const Vector4 lWAxis0(lDebris0.mPositionPlusRotVel.GetVector3(), lFadeOut4.GetX() * lDebris0.mDiffuseColour.GetW());
+                    const Vector4 lXAxis1(lScaledTransform1.xAxis, VecFloat(lDebris1.mDiffuseColour.GetX()));
+                    const Vector4 lYAxis1(lScaledTransform1.yAxis, VecFloat(lDebris1.mDiffuseColour.GetY()));
+                    const Vector4 lZAxis1(lScaledTransform1.zAxis, VecFloat(lDebris1.mDiffuseColour.GetZ()));
+                    const Vector4 lWAxis1(lDebris1.mPositionPlusRotVel.GetVector3(), lFadeOut4.GetY() * lDebris1.mDiffuseColour.GetW());
+                    const Vector4 lXAxis2(lScaledTransform2.xAxis, VecFloat(lDebris2.mDiffuseColour.GetX()));
+                    const Vector4 lYAxis2(lScaledTransform2.yAxis, VecFloat(lDebris2.mDiffuseColour.GetY()));
+                    const Vector4 lZAxis2(lScaledTransform2.zAxis, VecFloat(lDebris2.mDiffuseColour.GetZ()));
+                    const Vector4 lWAxis2(lDebris2.mPositionPlusRotVel.GetVector3(), lFadeOut4.GetZ() * lDebris2.mDiffuseColour.GetW());
+                    const Vector4 lXAxis3(lScaledTransform3.xAxis, VecFloat(lDebris3.mDiffuseColour.GetX()));
+                    const Vector4 lYAxis3(lScaledTransform3.yAxis, VecFloat(lDebris3.mDiffuseColour.GetY()));
+                    const Vector4 lZAxis3(lScaledTransform3.zAxis, VecFloat(lDebris3.mDiffuseColour.GetZ()));
+                    const Vector4 lWAxis3(lDebris3.mPositionPlusRotVel.GetVector3(), lFadeOut4.GetW() * lDebris3.mDiffuseColour.GetW());
+                    laTransforms[luCount + 0] = Matrix44(lXAxis0, lYAxis0, lZAxis0, lWAxis0);
+                    laTransforms[luCount + 1] = Matrix44(lXAxis1, lYAxis1, lZAxis1, lWAxis1);
+                    laTransforms[luCount + 2] = Matrix44(lXAxis2, lYAxis2, lZAxis2, lWAxis2);
+                    laTransforms[luCount + 3] = Matrix44(lXAxis3, lYAxis3, lZAxis3, lWAxis3);
+                    ++lpSpawnTimes;
+                    lParticleIndices += lFour;
+                    luParticleIndex += 4;
                 }
 
-                // ARTIST 8327F110 packs each lane's high mask byte into a word.
-                __vector4 permute;
-                permute.u[0] = permute.u[1] = permute.u[2] = permute.u[3] = 0x0004080Cu;
-                const __vector4 packed = __vperm(batchVisible, batchVisible, permute);
-                const __vector4 empty = __vcmpequw(packed, zero);
-                unsigned int comparison;
-                __vcmpeqfpR(__vnor(empty, empty), zero, &comparison);
-                if (!XMComparisonAllTrue(comparison))
+                if (CompAnyTrue(lRenderBatchMask).GetBool())
                 {
-                    mpRenderer->SetTransformArray(transforms);
-                    shadow::Device::DrawIndexedMultipleStreams_Custom(draw);
+                    mpRenderer->SetTransformArray(laTransforms);
+                    shadow::Device::DrawIndexedMultipleStreams_Custom(lDrawParams);
                 }
-            } while (first < count);
+            } while (luParticleIndex < luNumParticles);
+
+            lpCurrentBucket = lpCurrentBucket->GetNextBucket();
         }
     }
 }

@@ -22,8 +22,6 @@
 //                                  uint32_t GetStride() const; ... }
 //   The concrete engine iterator is renderengine::VertexIterator3<VertexTypeFloat4,
 //   VertexTypePS3Color(RGBA8), VertexTypeFloat4> (Write<Vector4,RGBA8,Vector4>).
-//   VertexIteratorBaseClass is the committed shared base (BrnNativeParticleVertex.h);
-//   only the surface Write touches (GetStride / GetVerticesFree) is modelled here.
 //   Mirrors the committed BrnParticle::NativeParticleVertex::VertexIterator sibling.
 //
 // STRIDE = 36 (0x24): asserted by Write @ 0x8227E568 (cmplwi r11, 0x24), and equals
@@ -34,14 +32,14 @@
 // are 32-bit and widen on the 64-bit host, so absolute offsets are NOT assertable;
 // members are pinned BY NAME/ORDER. GROW additively.
 //
-// FLAG: EffectsVertexBufferIterator's canonical home is EffectsVertexBuffer.h (DWARF);
-// it is not committed yet, so a minimal compilable stand-in is defined here. Committed
-// users (LionParticleRender.h, BrnLionBlendRenderer.h, ParticleRender.h) only forward-
-// declare / reference it, so this is the sole definition -- no ODR clash today.
+// EffectsVertexBufferIterator is defined in EffectsVertexBuffer.h, as DWARF has it.
 // ============================================================================
 
 #include "types.hpp"
 #include "SDKs/RenderEngineClub/MAIN/components/src/states/vertexdescriptor.h"
+#include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "SDKs/EATech/include/cmn/renderengine/types.h"
+#include "SDKs/EATech/include/cmn/renderengine/vertexiterator.h"
 #include "rw/math/vpu/types.h" // rw::math::vpu::Vector4
 // VertexIteratorBaseClass (cursor/base/top/stride bookkeeping) -- committed home is the
 // NativeParticle sibling header.
@@ -50,18 +48,6 @@
 // of FillVertexDescriptorParameters below, so the full descriptor type must be visible.
 #include "GameSource/Effects/Particles/EffectsVertexBuffer.h"  // EffectsVertexBufferIterator -- the ONE definition
 
-namespace renderengine { struct RGBA8; }
-
-// EffectsVertexBufferIterator comes from its committed home, NOT from a local stand-in.
-// This header used to define a second one (`: public VertexIteratorBaseClass`, no members)
-// labelled "additive stand-in until EffectsVertexBuffer.h is committed". That header is
-// committed, and its definition is deliberately a FLAT four-member struct -- it does not
-// inherit VertexIteratorBaseClass, because the committed stand-in for that base already
-// absorbs the same four members and inheriting would double them and break the attested
-// offsets (current @+0x00, start @+0x04, top @+0x08, stride @+0x0C). Two structurally
-// different types under one name is an ODR violation the linker resolves in silence; it
-// only surfaced when ParticleModule.h began including the Lion blend renderer and finally
-// put both definitions in one TU.
 
 namespace BrnGraphics {
 
@@ -89,5 +75,27 @@ struct LionBlendVertex
                    rw::math::vpu::Vector4 lv4Uv);
     };
 };
+
+
+#define CGS_ARTIST_BRNLIONBLENDVERTEX_H_FILE "..\\..\\..\\GameSource\\Effects/Particles/Native/BrnLionBlendVertex.h"
+
+// ARTIST 0x8227E568 (DWARF BrnLionBlendVertex.h:114).
+inline void LionBlendVertex::VertexIterator::Write(
+        rw::math::vpu::Vector4 lv4Position,
+        const renderengine::RGBA8& lrColour,
+        rw::math::vpu::Vector4 lv4Uv)
+{
+    // cmplwi r11(=muStride), 0x24 -> assert stride == LionBlendVertex::GetStride() (36).
+    CGS_ASSERT_AT( GetStride() == LionBlendVertex::GetStride(),
+                "GetStride() == LionBlendVertex::GetStride()" , CGS_ARTIST_BRNLIONBLENDVERTEX_H_FILE, 117);
+    // (top - current) / stride != 0.
+    CGS_ASSERT_AT( GetVerticesFree() != 0, "GetVerticesFree() != 0" , CGS_ARTIST_BRNLIONBLENDVERTEX_H_FILE, 118);
+
+    typedef renderengine::VertexIterator3<renderengine::VertexTypeFloat4, renderengine::VertexTypePS3Color,
+                                          renderengine::VertexTypeFloat4> LionBlendVertexIterator;
+    reinterpret_cast<LionBlendVertexIterator*>(this)->Write(lv4Position, lrColour, lv4Uv);
+}
+
+#undef CGS_ARTIST_BRNLIONBLENDVERTEX_H_FILE
 
 } // namespace BrnGraphics

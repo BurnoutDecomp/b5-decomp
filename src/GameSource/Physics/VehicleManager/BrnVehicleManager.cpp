@@ -1585,10 +1585,6 @@ namespace
 {
     // The element index of the surface the corruption check samples.
     const u32 KU_SAMPLE_SURFACE_INDEX = 1u;
-
-    // The null-element fallback size for a RefSpec array slot (the console passes the byte
-    // literal 0x18; sizeof is the host-correct spelling of the same record).
-    const u32 KU_REF_SPEC_DATA_AREA_BYTES = static_cast<u32>(sizeof(Attrib::RefSpec));
 }
 
 // The surface-property bank loader. Called from WorldModule::Prepare's world-entity stage with
@@ -1600,13 +1596,8 @@ void VehicleManager::ReadSurfaceProperties(u64 luSurfaceListKey)
 
     // ---- the corruption check on element 1 -----------------------------------------------
     {
-        void* lpSampleRefData = lSurfaceList.Surfaces(KU_SAMPLE_SURFACE_INDEX);
-        if (!lpSampleRefData)
-            lpSampleRefData = Attrib::DefaultDataArea(KU_REF_SPEC_DATA_AREA_BYTES);
-
-        Attrib::RefSpec* lpSampleRef = static_cast<Attrib::RefSpec*>(lpSampleRefData);
         Attrib::Gen::surface lSampleSurface(
-            const_cast<Attrib::Collection*>(lpSampleRef->GetCollection()), 0);
+            const_cast<Attrib::Collection*>(lSurfaceList.Surfaces(KU_SAMPLE_SURFACE_INDEX).GetCollection()), 0);
 
         // A componentwise fabs compared against a splatted epsilon; the branch is taken on
         // "NONE of the four lanes greater", so the assert condition is "at least one lane
@@ -1620,10 +1611,8 @@ void VehicleManager::ReadSurfaceProperties(u64 luSurfaceListKey)
 
     for (s32 liSurface = 0; liSurface < KI_NUM_USED_SURFACES; ++liSurface)
     {
-        // The generated accessor's choice between the element and the zeroed default area (ARTIST 0x825C7D88..0x825C7DA0).
-        const void* lpSurfaceRef = lSurfaceList.Surfaces(liSurface);
-        Attrib::Gen::surface lSurface(
-            *static_cast<const Attrib::RefSpec*>(lpSurfaceRef ? lpSurfaceRef : Attrib::DefaultDataArea(KU_REF_SPEC_DATA_AREA_BYTES)), 0);
+        // The generated accessor falls back on the zeroed default area (ARTIST 0x825C7D88..0x825C7DA0).
+        Attrib::Gen::surface lSurface(lSurfaceList.Surfaces(liSurface), 0);
         // Construction order is gameplay-then-physics, as emitted; the refs are the surface
         // layout's +0x58 and +0x40 RefSpecs.
         Attrib::Gen::gameplaysurface lGameplaySurface(lSurface.GameplaySurface(), 0);

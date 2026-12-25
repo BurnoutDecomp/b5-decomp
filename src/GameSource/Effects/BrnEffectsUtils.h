@@ -30,15 +30,13 @@
 // =============================================================================
 
 #include "BrnCommonTypes.h"   // Vector3, Vector4, Matrix33, VecFloat (rw::math::vpu float lanes)
-#include "GameShared/GameClasses/Numeric/CgsRandom.h"  // CgsNumeric::Random (+ LCG constants)
+#include "GameShared/GameClasses/Numeric/CgsRandom.h"
+#include "GameShared/GameClasses/Numeric/CgsTrig.h"  // CgsNumeric::Random (+ LCG constants)
 #include "SDKs/EATech/include/rw/math/vpu/detail/scalar_operation_inline.h"  // MaskScalar CompGreaterEqual / Select (BuildMultiFrameUV)
 #include "SDKs/EATech/include/rw/math/vpl/vec_operation.h"                 // VecMult / VecMin / the fixed-point converts
-#include "SDKs/Packages/Lion/Final/eauk_common/Common/Colour.h"            // cColour8
-
-// The Lion particle material BuildUVData::SetupFromMaterial reads. Reference-only here (the
-// full record lives in the Lion SDK header, which this general-purpose Effects header must not
-// drag into every consumer) -- BrnEffectsBuildUVData.cpp includes the real one.
-class cParticleMaterial;
+#include "rw/core/base/detail/hosttype.h"  // rw::RGBA
+#include "SDKs/Packages/Lion/Final/eauk_common/Common/Colour.h"  // cColour8
+#include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/ParticleMaterial.h"
 
 namespace BrnEffects
 {
@@ -110,6 +108,45 @@ inline cColour8 ConvertVectorToLionColour(rw::math::vpl::VectorIntrinsicInParam 
                                static_cast<u8>(lConversionUnion.maIntegers[2]),
                                static_cast<u8>(lConversionUnion.maIntegers[3]));
     return lLionColour;
+}
+
+// DWARF BrnEffectsUtils.h:299: Rodrigues' rotation about a unit axis. ARTIST expands it four times in
+// BrnDebrisRenderer::RenderDebrisArray (0x8228B6C0..0x8228B8D4).
+inline Matrix33 FastMatrix33FromAxisAngle(const Vector3 lAxis, const VecFloat lSinAngle, const VecFloat lCosAngle)
+{
+    const VecFloat lOneMinusCos = rw::math::vpu::GetVecFloat_One() - lCosAngle;
+    const Vector3 lAxisTimesOneMinusCos = lAxis * lOneMinusCos;
+    const Vector3 lAxisTimesSin = lAxis * lSinAngle;
+    const Vector3 lX(lCosAngle, VecFloat(lAxisTimesSin.GetZ()), -lAxisTimesSin.GetY());
+    const Vector3 lY(-lAxisTimesSin.GetZ(), lCosAngle, VecFloat(lAxisTimesSin.GetX()));
+    const Vector3 lZ(VecFloat(lAxisTimesSin.GetY()), -lAxisTimesSin.GetX(), lCosAngle);
+    Vector3 lRow0 = lAxis * lAxisTimesOneMinusCos.GetX();
+    lRow0 += lX;
+    Vector3 lRow1 = lAxis * lAxisTimesOneMinusCos.GetY();
+    lRow1 += lY;
+    Vector3 lRow2 = lAxis * lAxisTimesOneMinusCos.GetZ();
+    lRow2 += lZ;
+    const Matrix33 lMatrix(lRow0, lRow1, lRow2);
+    return lMatrix;
+}
+
+// DWARF BrnEffectsUtils.h:326 (the union read out at :336). ARTIST expands it once, in QuadDraw 0x82282354..0x822823E0: scale by
+// K_VECTOR4_511_511_511_255 (0x82FAC210), clamp to K_VECFLOAT_255 (0x82FAC220), convert.
+inline rw::RGBA ConvertVector4ToRwRgbaOverbright(rw::math::vpl::VectorIntrinsicInParam lColour)
+{
+    union
+    {
+        uint32_t maIntegers[4];
+        rw::math::vpl::VectorIntrinsic mVector;
+    } lConversionUnion;
+    const rw::math::vpl::VectorIntrinsic lColourTimesTwo = rw::math::vpl::VecMult(lColour, K_VECTOR4_511_511_511_255.mV);
+    const rw::math::vpl::VectorIntrinsic lColourClamped = rw::math::vpl::VecMin(lColourTimesTwo, K_VECFLOAT_255.mV);
+    lConversionUnion.mVector = rw::math::vpl::VecConvertFloatToUnsignedFixedPoint<0>(lColourClamped);
+    const rw::RGBA lRGBA8(static_cast<u8>(lConversionUnion.maIntegers[0]),
+                          static_cast<u8>(lConversionUnion.maIntegers[1]),
+                          static_cast<u8>(lConversionUnion.maIntegers[2]),
+                          static_cast<u8>(lConversionUnion.maIntegers[3]));
+    return lRGBA8;
 }
 
 // DWARF BrnEffectsUtils.h:62: the one-float randomiser (members :88 / :89, Prepare :69, RandomInterpolate
@@ -206,14 +243,8 @@ public:
 // setup block the three LionBlendRenderer draw halves fill once per call and then hand to
 // BuildUVs for every particle.
 //
-// ⭐ THE MEMBER NAMES ARE THE DWARF'S, NOT INFERRED. The first version of this struct lived
-// inside BrnEffectsBuildUVData.cpp (so no caller could name the type at all) with guessed
-// names -- "texel count", "texture width/height", "frame columns/rows". The DWARF names them
-// mvfMaterialFrameCount / mvfMaterialNumXFrames / mvfMaterialOneOverNumXFrames /
-// mvfMaterialOneOverNumYFrames / muMaterialFlags / muMaterialUCoordOption /
-// muMaterialVCoordOption, and cParticleMaterial's own attested layout agrees field for field
-// (+0x34 mFrameCount, +0x38 mXFrames, +0x39 mYFrames, +0x24 mFlags, +0x3F mUCoordOption,
-// +0x40 mVCoordOption). It is a FRAME-ATLAS descriptor, not a texel-size one.
+// The member names are DWARF's; cParticleMaterial's layout agrees (+0x34 mFrameCount, +0x38 mXFrames, +0x39 mYFrames,
+// +0x24 mFlags, +0x3F mUCoordOption, +0x40 mVCoordOption).
 // =============================================================================
 struct BuildUVData
 {
@@ -239,7 +270,7 @@ struct BuildUVData
     static const u32 KU_MATERIAL_FLAG_MULTIFRAME       = 0x1u;
     static const u32 KU_MATERIAL_FLAG_INTERFRAMEBLEND  = 0x2u;
 
-    // DWARF BrnEffectsUtils.h:398 / X360 @0x822780C8. Defined in BrnEffectsBuildUVData.cpp.
+    // DWARF BrnEffectsUtils.h:398 / X360 @0x822780C8.
     void SetupFromMaterial(const cParticleMaterial& arMaterial);
 };
 
@@ -266,24 +297,45 @@ inline void BuildMultiFrameUV(const BuildUVData& lUVData, const VecFloat lvfFram
     lvfOutV1 = lvfOutV0 + lvfMaterialOneOverNumYFrames;
 }
 
-// 0x822781E0 (DWARF BrnEffectsUtils.h:453) -- build the four UV-corner vectors for one
-// particle's quad from the material's frame-atlas data and the particle's current/next frame.
-// RECONSTRUCTED (BrnEffectsUtils.cpp).
-//
-// ⚠ EACH OUTPUT IS TWO UV PAIRS, NOT ONE. The DWARF calls QuadDraw's local `laUvUv`, and the
-// asm says why: every `vsldoi ..., 8` at the tail welds the CURRENT frame's (u,v) into lanes
-// x/y and the NEXT frame's into lanes z/w. The vertex shader blends between them using the
-// weight QuadDraw puts in the position's w lane.
-//
-// ⚠ THE SIGNATURE WAS WRONG until 2026-09-05: this was declared
-// `BuildUVs(const Vector4* lpQuad, Vector4* lpaUVsOut)`, which loses the two VecFloat frame
-// arguments entirely. The X360 call site inside QuadDraw @0x822823E4 sets r3 = &lUVData,
-// r4 = &laUvUv[0], v1 = splat(aPart.Frame()) and v2 = splat(aPart.NextFrame()) -- the two
-// vector registers are arguments 2 and 3, which is exactly the DWARF's declaration. An f32/
-// vector argument does not consume a GPR slot here, so reading the prototype off the GPRs
-// alone dropped them.
-void BuildUVs(const BuildUVData& lUVData, const VecFloat lvfCurrentFrame, const VecFloat lvfNextFrame,
-              Vector4* laOutputUVs);
+// ARTIST 0x822780C8 (DWARF BrnEffectsUtils.h:398).
+inline void BuildUVData::SetupFromMaterial(const cParticleMaterial& lMaterial)
+{
+    mvfMaterialFrameCount = VecFloat(static_cast<f32>(lMaterial.mFrameCount));
+    mvfMaterialNumXFrames.SetFloat(static_cast<f32>(lMaterial.mXFrames));
+    mvfMaterialOneOverNumXFrames.SetFloat(1.0f / static_cast<f32>(lMaterial.mXFrames));
+    mvfMaterialOneOverNumYFrames.SetFloat(1.0f / static_cast<f32>(lMaterial.mYFrames));
+
+    muMaterialFlags        = lMaterial.mFlags;
+    muMaterialUCoordOption = lMaterial.mUCoordOption;
+    muMaterialVCoordOption = lMaterial.mVCoordOption;
+}
+
+// ARTIST 0x822781E0 (DWARF BrnEffectsUtils.h:453): the four UV corners of one particle's quad. Each output carries the current
+// frame's pair in x, y and the next frame's in z, w; the vertex shader blends them by the weight QuadDraw stores in the position's
+// w. The corners stand in the order (left, bottom), (left, top), (right, bottom), (right, top).
+inline void BuildUVs(const BuildUVData& lUVData, const VecFloat lvfCurrentFrame, const VecFloat lvfNextFrame,
+              Vector4* laOutputUVs)
+{
+    if ((lUVData.muMaterialFlags & BuildUVData::KU_MATERIAL_FLAG_MULTIFRAME) != 0)
+    {
+        VecFloat lU0Set1, lU1Set1, lV0Set1, lV1Set1;   // DWARF h:457..460
+        VecFloat lU0Set2, lU1Set2, lV0Set2, lV1Set2;   // DWARF h:461..464
+        BuildMultiFrameUV(lUVData, lvfCurrentFrame, lU0Set1, lV0Set1, lU1Set1, lV1Set1);
+        BuildMultiFrameUV(lUVData, lvfNextFrame, lU0Set2, lV0Set2, lU1Set2, lV1Set2);
+
+        laOutputUVs[0] = Vector4(lU0Set1, lV1Set1, lU0Set2, lV1Set2);
+        laOutputUVs[1] = Vector4(lU0Set1, lV0Set1, lU0Set2, lV0Set2);
+        laOutputUVs[2] = Vector4(lU1Set1, lV1Set1, lU1Set2, lV1Set2);
+        laOutputUVs[3] = Vector4(lU1Set1, lV0Set1, lU1Set2, lV0Set2);
+    }
+    else
+    {
+        laOutputUVs[0] = K_VECTOR4_0101;   // 0x82FABA60
+        laOutputUVs[1] = rw::math::vpu::GetVector4_Zero();
+        laOutputUVs[2] = rw::math::vpu::GetVector4_One();
+        laOutputUVs[3] = K_VECTOR4_1010;   // 0x82FAB880
+    }
+}
 
 // The outlined CgsNumeric::TrigFunctions<CgsNumeric::TrigBaseFunctions5>::SinCos the DWARF names
 // inside FastMatrix33FromEulerXYZ and inside both draw halves' z-only rotation path. The X360
@@ -292,15 +344,45 @@ void BuildUVs(const BuildUVData& lUVData, const VecFloat lvfCurrentFrame, const 
 // matching sine and cosine out; see the .cpp for the seven recovered coefficients.
 void SinCosCycles(f32 lfRadians, f32& arSin, f32& arCos);
 
-// 0x8227E7A8 (DWARF BrnEffectsUtils.h:259) -- the 3x3 rotation matrix Rx*Ry*Rz built from
-// packed Euler XYZ angles through a minimax polynomial sin/cos. RECONSTRUCTED
-// (BrnEffectsUtils.cpp).
-//
-// ⚠ IT RETURNS BY VALUE. The X360 passes the 48-byte result through the hidden r3 pointer
-// (the three `stvx128 v0, r3, {0,0x10,0x20}` at 0x8227E964/0x8227E990/0x8227E998) and takes
-// the angles in v1 -- i.e. exactly the DWARF's `Matrix33 FastMatrix33FromEulerXYZ(Vector3)`,
-// not the `(Matrix33*, Vector3)` this file used to declare.
-Matrix33 FastMatrix33FromEulerXYZ(Vector3 lv3EulerAngles);
+// ARTIST 0x8227E7A8 (DWARF BrnEffectsUtils.h:259): the rotation Rx * Ry * Rz for row vectors, from angles in radians. The lanes
+// of a SinCos result are (sin, cos, sin, cos).
+inline Matrix33 FastMatrix33FromEulerXYZ(Vector3 lAnglesXYZ)
+{
+    // Locals as DWARF BrnEffectsUtils.h:261..:288; the lanes of a SinCos result are (sin, cos, sin, cos).
+    typedef CgsNumeric::TrigFunctions<CgsNumeric::TrigBaseFunctions5> TrigFunctions;
+
+    const Vector4 lSinCosXY = TrigFunctions::SinCos2(Vector2(lAnglesXYZ.mV));
+    const Vector4 lSinCosZ  = TrigFunctions::SinCos(lAnglesXYZ.GetZ());
+
+    const VecFloat lCh = lSinCosZ.GetY();
+    const VecFloat lSh = lSinCosZ.GetX();
+    const VecFloat lCj = lSinCosXY.GetW();
+    const VecFloat lSj = lSinCosXY.GetZ();
+
+    const Vector4 lA = lSinCosXY * lCh;
+    const Vector4 lB = lSinCosXY * lSh;
+    const Vector4 lC = lSinCosXY * lCj;
+    const Vector4 lD = lA * lSj;
+    const Vector4 lE = lB * lSj;
+
+    const VecFloat lCiCh   = lA.GetY();
+    const VecFloat lCiSh   = lB.GetY();
+    const VecFloat lSiCh   = lA.GetX();
+    const VecFloat lSiSh   = lB.GetX();
+    const VecFloat lCjCh   = lA.GetW();
+    const VecFloat lCjSh   = lB.GetW();
+    const VecFloat lSiSjCh = lD.GetX();
+    const VecFloat lCiSjCh = lD.GetY();
+    const VecFloat lSiSjSh = lE.GetX();
+    const VecFloat lCiSjSh = lE.GetY();
+    const VecFloat lSiCj   = lC.GetX();
+    const VecFloat lCiCj   = lC.GetY();
+
+    const Matrix33 lMatrix(lCjCh,           lCjSh,           -lSj,
+                           lSiSjCh - lCiSh, lSiSjSh + lCiCh, lSiCj,
+                           lCiSjCh + lSiSh, lCiSjSh - lSiCh, lCiCj);
+    return lMatrix;
+}
 
 } // namespace Utils
 } // namespace BrnEffects

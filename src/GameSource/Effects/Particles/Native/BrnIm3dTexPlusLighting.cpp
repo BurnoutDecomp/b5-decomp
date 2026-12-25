@@ -62,25 +62,4 @@ namespace BrnGraphics
             reinterpret_cast<const renderengine::ProgramBufferData*>(GetPixelProgram(0)),
             reinterpret_cast<const u8*>("gShinyParams"), &mShinyParamsStateHandle);
     }
-
-    // SetTransformArray is header-inline in DWARF (BrnIm3dTexPlusLighting.h:118) like its five siblings, which now live
-    // in the header; ARTIST expands it in RenderDebrisArray (0x8228B078: BeginShaderStates, then a 0x800-byte _blkmov
-    // at 0x8228BB74..0x8228BB7C). Its body stays here until RenderDebrisArray is rewritten around it.
-    void Im3dTexPlusLighting::SetTransformArray(const Matrix44* lpTransforms)
-    {
-        renderengine::FloatShaderStateIterator lIterator;
-        renderengine::Device::BeginShaderStates(mTransformArrayStateHandle, lIterator);
-        if (lpTransforms == 0)
-        {
-            return;
-        }
-
-        // The console copies the whole 32-matrix batch in one block move (0x800 bytes).
-        const u8* const lpSrc = reinterpret_cast<const u8*>(lpTransforms);
-        u8* const       lpDst = reinterpret_cast<u8*>(lIterator.m_dest);
-        for (u32 luByte = 0; luByte < KU_NUM_TRANSFORMS * 64u; ++luByte)
-        {
-            lpDst[luByte] = lpSrc[luByte];
-        }
-    }
 }

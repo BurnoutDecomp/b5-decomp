@@ -75,7 +75,6 @@ namespace BrnGameState
     // Attrib::DefaultDataArea(0x18) -- the zeroed RefSpec UpdateSurfaceRumble falls back to when the
     // surface list has no element at an index (`li r3, 0x18` @0x82378B60 / 0x82378CF4 / 0x82378EC8 /
     // 0x82379174). sizeof(Attrib::RefSpec) on both builds.
-    static const u32 KU_SURFACE_REFSPEC_BYTES = 0x18;
 
     // A wheel's surface id is bits 4..9 of the LOW half of its road contact's collision tag: `lhz -2(r27)`
     // (wheel +0x26, the low half of the big-endian tag word at +0x24) ; `srwi 4` ; `clrlwi 26`
@@ -334,13 +333,8 @@ namespace BrnGameState
         mSurfaceList.ChangeWithDefault(BrnWorld::K_SURFACE_LIST_KEY);
 
         {
-            void* lpSampleSurfaceRef = mSurfaceList.Surfaces(1);
-            if (lpSampleSurfaceRef == 0)
-            {
-                lpSampleSurfaceRef = Attrib::DefaultDataArea(KU_SURFACE_REFSPEC_BYTES);
-            }
             Attrib::Gen::surface lSampleSurface(
-                const_cast<Attrib::Collection*>(static_cast<Attrib::RefSpec*>(lpSampleSurfaceRef)->GetCollection()), 0);
+                const_cast<Attrib::Collection*>(mSurfaceList.Surfaces(1).GetCollection()), 0);
             const Vector4 lSampleColour = lSampleSurface.DebugRenderColor();
             const bool lbSampleColourIsZero = rw::math::vpu::IsZero(lSampleColour);
             // ARTIST 0x82378BC8..0x82378C28: the message is streamed into the assert buffer, line 376.
@@ -363,12 +357,7 @@ namespace BrnGameState
             {
                 const u8 lu8SurfaceId = lrRoadContact.mCollisionTag.GetSurfaceId();
 
-                void* lpSurfaceRef = mSurfaceList.Surfaces(lu8SurfaceId);
-                if (lpSurfaceRef == 0)
-                {
-                    lpSurfaceRef = Attrib::DefaultDataArea(KU_SURFACE_REFSPEC_BYTES);
-                }
-                Attrib::Gen::surface       lSurface(*static_cast<const Attrib::RefSpec*>(lpSurfaceRef), 0);
+                Attrib::Gen::surface       lSurface(mSurfaceList.Surfaces(lu8SurfaceId), 0);
                 Attrib::Gen::rumblesurface lRumbleSurface(lSurface.RumbleSurface(), 0);
 
                 if (lRumbleSurface.RumblePriority() >= 0)
@@ -418,12 +407,7 @@ namespace BrnGameState
                 }
                 else
                 {
-                    void* lpSurfaceRef = mSurfaceList.Surfaces(static_cast<u32>(manRumbleID[leRumbleListIndex]));
-                    if (lpSurfaceRef == 0)
-                    {
-                        lpSurfaceRef = Attrib::DefaultDataArea(KU_SURFACE_REFSPEC_BYTES);
-                    }
-                    Attrib::Gen::surface       lSurface(*static_cast<const Attrib::RefSpec*>(lpSurfaceRef), 0);
+                    Attrib::Gen::surface       lSurface(mSurfaceList.Surfaces(static_cast<u32>(manRumbleID[leRumbleListIndex])), 0);
                     Attrib::Gen::rumblesurface lRumbleSurface(lSurface.RumbleSurface(), 0);
 
                     const f32 lfSpeed           = rw::math::fpu::Abs(lpRaceCarState->mfSpeedMPH);
@@ -479,12 +463,7 @@ namespace BrnGameState
 
                         manRumbleID[leRumbleListIndex] = mau8SurfaceID[leSurfaceListIndex];
 
-                        void* lpSurfaceRef = mSurfaceList.Surfaces(mau8SurfaceID[leSurfaceListIndex]);
-                        if (lpSurfaceRef == 0)
-                        {
-                            lpSurfaceRef = Attrib::DefaultDataArea(KU_SURFACE_REFSPEC_BYTES);
-                        }
-                        Attrib::Gen::surface       lSurface(*static_cast<const Attrib::RefSpec*>(lpSurfaceRef), 0);
+                        Attrib::Gen::surface       lSurface(mSurfaceList.Surfaces(mau8SurfaceID[leSurfaceListIndex]), 0);
                         Attrib::Gen::rumblesurface lRumbleSurface(lSurface.RumbleSurface(), 0);
 
                         const f32 lfSpeed           = rw::math::fpu::Abs(lpRaceCarState->mfSpeedMPH);

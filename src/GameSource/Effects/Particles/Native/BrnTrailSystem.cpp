@@ -125,6 +125,11 @@ namespace Native
     }
 
 
+    // DWARF BrnTrailSystem.cpp:472: no locals and no calls; its loop in TrailSystem::Construct is empty in the PS3 build.
+    void TrailEmitter::Construct()
+    {
+    }
+
     // =========================================================================================
     // TrailEmitter::Prepare  (DWARF BrnTrailSystem.cpp:498; no out-of-line copy in ARTIST: inlined into
     // TrailSystem::Prepare @0x8228BE78, stores 0x8228BED0..0x8228BEE8; mrTimeLastSegmentAdded is the rodata
@@ -239,11 +244,14 @@ namespace Native
     //   *(this+102556) = 0        mnCurrentBuffer
     //   *(this+102560) = renderer mRenderer.mpRenderer   (TrailRenderer::Construct)
     //   *(this+102648) = 0        mbIsReady
-    // The DWARF's per-emitter loop (TrailEmitter::Construct) has no stores in the X360.
     // =========================================================================================
     void TrailSystem::Construct(CgsMemory::HeapMalloc* lpHeapMalloc, BrnGraphics::Im3dSkidsRenderer* lpRenderer)
     {
         mFreeEmitters.Construct();
+        for (s32 lnIndex = 0; lnIndex < KN_TRAIL_EMITTER_POOL_SIZE; ++lnIndex)   // DWARF :86; PS3 line :90 is the empty loop
+        {
+            maEmitterPool[lnIndex].Construct();
+        }
         mnCurrentBuffer = 0;
         mRenderer.Construct(lpHeapMalloc, lpRenderer);
         mbIsReady = false;

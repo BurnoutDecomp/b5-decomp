@@ -173,7 +173,6 @@ namespace
     // @0x8227FC00); see visualfxsurface.h for the asm.
     const u32 KU_SURFACE_ID_SHIFT           = 4;      // (tag >> 4) & 0x3F
     const u32 KU_SURFACE_ID_MASK            = 0x3F;
-    const u32 KU_SURFACE_REFSPEC_SIZE       = 24;     // Attrib::DefaultDataArea(24) fallback
 
     // ---- the contact-spark drains (2026-09-06) -------------------------------------------------
     // DWARF EffectsModule.cpp:99..:115, held at 0x8200DD04..0x8200DD1C.
@@ -845,10 +844,7 @@ void EffectsModule::PostWorldPreparePrepare()
     //
     {
         // The class reference of surface 1 must have a layout behind it: its first vector is never zero.
-        const void* lpSurfaceRef = mSurfaceList.Surfaces(1);
-        if (!lpSurfaceRef)
-            lpSurfaceRef = Attrib::DefaultDataArea(KU_SURFACE_REFSPEC_SIZE);
-        Attrib::Gen::surface lSampleSurface(const_cast<Attrib::Collection*>(static_cast<const Attrib::RefSpec*>(lpSurfaceRef)->GetCollection()));
+        Attrib::Gen::surface lSampleSurface(const_cast<Attrib::Collection*>(mSurfaceList.Surfaces(1).GetCollection()));
         Vector4 lSampleColour = *static_cast<const Vector4*>(lSampleSurface.GetAttributeData());
         CGS_ASSERT_STREAM_AT(!rw::math::vpu::IsZero(lSampleColour), "Surface list appears to be corrupt", CGS_ARTIST_UNITY_EFFECTSMODULE_CPP_FILE, 573);
     }
@@ -864,10 +860,7 @@ void EffectsModule::PostWorldPreparePrepare()
 
     for (u32 luSurface = 0; luSurface < static_cast<u32>(mSurfaceList.Num_Surfaces()); ++luSurface)
     {
-        void* lpSurfaceRef = mSurfaceList.Surfaces(luSurface);
-        if (!lpSurfaceRef)
-            lpSurfaceRef = Attrib::DefaultDataArea(KU_SURFACE_REFSPEC_SIZE);
-        Attrib::Gen::surface lSurface(const_cast<Attrib::Collection*>(static_cast<Attrib::RefSpec*>(lpSurfaceRef)->GetCollection()));
+        Attrib::Gen::surface lSurface(const_cast<Attrib::Collection*>(mSurfaceList.Surfaces(luSurface).GetCollection()));
         // The visualfxsurface REF embedded in the surface layout at +0x10 (console:
         // `visualfxsurface(v49, v52 + 16, 0)` with v52 == the surface instance's
         // mpAttributeData, into the ctor whose Instance overload is sub_8280A248).
@@ -1023,10 +1016,7 @@ void EffectsModule::Update(CgsModule::IOBufferStack* /*lpInputBufferStack*/,
         siEffectsSuspendState = 0;
         for (u32 luSurface = 0; luSurface < static_cast<u32>(mSurfaceList.Num_Surfaces()); ++luSurface)
         {
-            void* lpSurfaceRef = mSurfaceList.Surfaces(luSurface);
-            if (!lpSurfaceRef)
-                lpSurfaceRef = Attrib::DefaultDataArea(KU_SURFACE_REFSPEC_SIZE);
-            Attrib::Gen::surface lSurface(*static_cast<const Attrib::RefSpec*>(lpSurfaceRef), 0);
+            Attrib::Gen::surface lSurface(mSurfaceList.Surfaces(luSurface), 0);
             Attrib::Gen::visualfxsurface lVfx(lSurface.VisualFXSurface(), 0);
             const void* lpVfxData = lVfx.GetAttributeData();
             mParticleModule.TrailSystem().UpdateTrailType(
@@ -1422,10 +1412,7 @@ void EffectsModule::HandleWheels(CarState& lCarState, RaceCarParticleEffectHelpe
             else
             {
                 const u8 lSurfaceID = lWheel.mRoadContact.mCollisionTag.GetSurfaceId();
-                const void* lpSurfaceRef = mSurfaceList.Surfaces(lSurfaceID);
-                if (!lpSurfaceRef)
-                    lpSurfaceRef = Attrib::DefaultDataArea(KU_SURFACE_REFSPEC_SIZE);
-                Attrib::Gen::surface lSurface(*static_cast<const Attrib::RefSpec*>(lpSurfaceRef), 0);
+                Attrib::Gen::surface lSurface(mSurfaceList.Surfaces(lSurfaceID), 0);
                 Attrib::Gen::visualfxsurface lVFXSurface(lSurface.VisualFXSurface(), 0);
 
                 if (lVFXSurface.IsSkidMarkEffectEnabled() && lWheel.mfSkidFactor > lVFXSurface.SkidMarkSkidStartThreshold())
@@ -1884,10 +1871,7 @@ void EffectsModule::ProcessHingedPartContacts(
             if (Magnitude(lHingedContact.mFrictionStress) > VecFloat(kfHingedPartStressSparkStartThreshold))
             {
                 const u8 lSurfaceID = lHingedContact.mCollisionTagB.GetSurfaceId();
-                const void* lpSurfaceRef = mSurfaceList.Surfaces(lSurfaceID);
-                if (!lpSurfaceRef)
-                    lpSurfaceRef = Attrib::DefaultDataArea(KU_SURFACE_REFSPEC_SIZE);
-                Attrib::Gen::surface lSurface(*static_cast<const Attrib::RefSpec*>(lpSurfaceRef), 0);
+                Attrib::Gen::surface lSurface(mSurfaceList.Surfaces(lSurfaceID), 0);
                 Attrib::Gen::visualfxsurface lVFXSurface(lSurface.VisualFXSurface(), 0);
 
                 HandleSparkContacts(lHingedContact,
@@ -2275,10 +2259,7 @@ void EffectsModule::ProcessRaceCarContacts(
                 // ---- against the world: the world-grinding shower (0x82298344..0x822985DC) ----
                 const u32 luSurfaceId =
                     (lContact.mCollisionTagB.GetMaterialTag() >> KU_SURFACE_ID_SHIFT) & KU_SURFACE_ID_MASK;
-                void* lpSurfaceRef = mSurfaceList.Surfaces(luSurfaceId);
-                if (!lpSurfaceRef)
-                    lpSurfaceRef = Attrib::DefaultDataArea(KU_SURFACE_REFSPEC_SIZE);
-                Attrib::Gen::surface lSurface(*static_cast<const Attrib::RefSpec*>(lpSurfaceRef), 0);
+                Attrib::Gen::surface lSurface(mSurfaceList.Surfaces(luSurfaceId), 0);
                 Attrib::Gen::visualfxsurface lVfx(lSurface.VisualFXSurface(), 0);
                 const f32 lfSurfaceScale = *reinterpret_cast<const f32*>(
                     static_cast<const u8*>(lVfx.GetAttributeData()) + KU_VFX_GRINDING_SCALE);
@@ -2405,10 +2386,7 @@ void EffectsModule::ProcessRaceCarContacts(
 
             const u32 luSurfaceId =
                 (lContact.mCollisionTagB.GetMaterialTag() >> KU_SURFACE_ID_SHIFT) & KU_SURFACE_ID_MASK;
-            void* lpSurfaceRef = mSurfaceList.Surfaces(luSurfaceId);
-            if (!lpSurfaceRef)
-                lpSurfaceRef = Attrib::DefaultDataArea(KU_SURFACE_REFSPEC_SIZE);
-            Attrib::Gen::surface lSurface(*static_cast<const Attrib::RefSpec*>(lpSurfaceRef), 0);
+            Attrib::Gen::surface lSurface(mSurfaceList.Surfaces(luSurfaceId), 0);
             Attrib::Gen::visualfxsurface lVfx(lSurface.VisualFXSurface(), 0);
             const u8* const lpVfxData = static_cast<const u8*>(lVfx.GetAttributeData());
 
@@ -2496,10 +2474,7 @@ void EffectsModule::FireJumpSparks(const f32 lfCurrentTimeStep,
                                    const BrnWorld::CollisionTag& lCollisionTag)
 {
     const u8 lSurfaceID = lCollisionTag.GetSurfaceId();
-    const void* lpSurfaceRef = mSurfaceList.Surfaces(lSurfaceID);
-    if (!lpSurfaceRef)
-        lpSurfaceRef = Attrib::DefaultDataArea(KU_SURFACE_REFSPEC_SIZE);
-    const Attrib::Gen::surface lSurface(*static_cast<const Attrib::RefSpec*>(lpSurfaceRef), 0);
+    const Attrib::Gen::surface lSurface(mSurfaceList.Surfaces(lSurfaceID), 0);
     const Attrib::Gen::visualfxsurface lVFXSurface(lSurface.VisualFXSurface(), 0);
     const f32 lfGrindingRate = lVFXSurface.GrindingCrashGrindingRateFactor();
     if (lfGrindingRate < 0.00999999978f)
@@ -2596,10 +2571,7 @@ void EffectsModule::ProcessCarDetatchedPartContacts(
             if (Magnitude(lDetachedPartContact.mVelocity) > 10.0f)
             {
                 const u8 lSurfaceID = lDetachedPartContact.mCollisionTagB.GetSurfaceId();
-                const void* lpSurfaceRef = mSurfaceList.Surfaces(lSurfaceID);
-                if (!lpSurfaceRef)
-                    lpSurfaceRef = Attrib::DefaultDataArea(KU_SURFACE_REFSPEC_SIZE);
-                Attrib::Gen::surface lSurface(*static_cast<const Attrib::RefSpec*>(lpSurfaceRef), 0);
+                Attrib::Gen::surface lSurface(mSurfaceList.Surfaces(lSurfaceID), 0);
                 Attrib::Gen::visualfxsurface lVFXSurface(lSurface.VisualFXSurface(), 0);
 
                 if (lVFXSurface.IsGrindingEffectEnabled())

@@ -8,8 +8,10 @@ namespace renderengine
 {
     // DWARF cmn/renderengine/types.h:76. ARTIST82282414..8228245C packs the
     // four channels into this word before passing its address to the writer.
-    struct RGBA8
+    // A class: ARTIST mangles it VRGBA8 (0x8227C2E8).
+    class RGBA8
     {
+    public:
         // DWARF types.h:79..:82.
         static const u32 RedShift   = 24;
         static const u32 GreenShift = 16;

@@ -207,13 +207,13 @@ namespace shadow
     }
 
     void Device::DrawIndexedMultipleStreams_Custom(
-        const DrawIndexedParameters& lrParameters)
+        const renderengine::DrawIndexedParameters& lrParameters)
     {
         D3DDevice_DrawIndexedVertices(gpD3DDevice,
-                                      static_cast<D3DPRIMITIVETYPE>(lrParameters.mePrimitiveType),
-                                      lrParameters.muBaseVertexIndex,
-                                      lrParameters.muMinVertexIndex,
-                                      lrParameters.muNumVertices);
+                                      static_cast<D3DPRIMITIVETYPE>(lrParameters.GetPrimitiveType()),
+                                      lrParameters.GetBaseVertexIndex(),
+                                      lrParameters.GetStartIndex(),
+                                      lrParameters.GetIndexCount());
     }
 
     // ARTIST 827E68A0. The SDK sets the buffer addresses first; the

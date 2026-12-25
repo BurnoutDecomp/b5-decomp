@@ -8,7 +8,6 @@ target_sources(${PROJECT_NAME}
         BrnIm3dTexPlusLighting.cpp
         BrnLionBlendIm3d.cpp
         BrnLionBlendRenderer.cpp
-        BrnLionBlendVertex.cpp
         BrnNativeParticleVertex.cpp
         BrnSimpleParticleArray.cpp
         BrnSimpleParticleArray_CB4ParticleBank_Render.cpp

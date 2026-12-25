@@ -2,7 +2,6 @@ target_sources(${PROJECT_NAME}
     PRIVATE
         ActiveRaceCarData.cpp
         BrnCrashTriangleCache.cpp
-        BrnEffectsBuildUVData.cpp
         BrnEffectsDebugComponent.cpp
         BrnEffectsGlassManager.cpp
         BrnEffectsUtils.cpp

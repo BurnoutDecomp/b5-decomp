@@ -35,7 +35,7 @@ namespace BrnParticle {
 // ⭐⭐ FIXED 2026-09-06 (spark wave). THE TWO UV FLOATS WERE WRITTEN FOUR BYTES EARLY --
 // uv.u landed on the colour word and uv.v on uv.u's slot, leaving the vertex's last float
 // never written at all. This is the same one-word cursor defect the boost-exhaust wave
-// found in LionBlendVertex::Write (BrnLionBlendVertex.cpp), in the other direction, and it
+// found in LionBlendVertex::Write (BrnLionBlendVertex.h), in the other direction, and it
 // was latent only because nothing called this function yet: its two console callers are
 // SparkArray::RenderBank and BrnSimpleParticleArray::CB4ParticleBank::Render, neither of
 // which had a body.

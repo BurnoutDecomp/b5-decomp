@@ -216,15 +216,10 @@ void WheelStateMachine::Update(CarState& lCarState,
     u8 lSurfaceID = lWheel.mRoadContact.mCollisionTag.GetSurfaceId();
 
     Attrib::Gen::surfacelist& lSurfaceList = lEffectHelper.GetEffectsModule()->SurfaceList();
-    void* lpSurfaceRef = lSurfaceList.Surfaces(lSurfaceID);
-    if (!lpSurfaceRef)
-    {
-        lpSurfaceRef = Attrib::DefaultDataArea(0x18u);
-    }
 
     // sub_8227FB58 is the surface ctor's RefSpec overload -- Surfaces() hands back an
     // Attrib::RefSpec element of the "Surfaces" array, never a collection.
-    Attrib::Gen::surface lSurface(*static_cast<const Attrib::RefSpec*>(lpSurfaceRef), NULL);
+    Attrib::Gen::surface lSurface(lSurfaceList.Surfaces(lSurfaceID), NULL);
     Attrib::Gen::visualfxsurface lVFXSurface(lSurface.VisualFXSurface(), NULL);
 
 

@@ -13,7 +13,6 @@
 #define CGS_RESOURCE_PTR_MATCH_RELATIVE_ASSERTS
 #include "../Effects/BrnEffectsDebugComponent.cpp"
 #include "../Effects/BrnEffectsUtils.cpp"
-#include "../Effects/BrnEffectsBuildUVData.cpp"  // BrnEffectsUtils.cpp (x360 tree split)
 #include "../Effects/ActiveRaceCarData.cpp"
 // ARTIST's `../Effects/BrnEffectsFrame.cpp` member (UNITY_MAP.md BrnEffectsUnity member 2; one function:
 #include "../Effects/ParticleEffectHelper.cpp"  // ParticleEffectHelper.h (x360 tree split)
@@ -45,7 +44,6 @@
 #include "../Effects/Particles/Native/BrnDebrisArray.cpp"  // BrnDebrisRenderer.cpp (x360 tree split)
 #include "../Effects/Particles/Native/BrnIm3dTexPlusLighting.cpp"
 #include "../Effects/Particles/Native/BrnIm3dSkidsRenderer.cpp"
-#include "../Effects/Particles/Native/BrnLionBlendVertex.cpp"  // BrnLionBlendVertex.h (x360 tree split)
 #include "../Effects/Particles/Native/BrnLionBlendIm3d.cpp"
 #include "../Effects/Particles/Native/BrnLionBlendRenderer.cpp"
 #include "../Effects/Particles/Native/BrnIm3dSmokeRenderer.cpp"

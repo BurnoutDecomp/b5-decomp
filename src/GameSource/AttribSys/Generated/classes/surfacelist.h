@@ -60,10 +60,13 @@ namespace Gen
         // array. Inlined at its call sites in the X360 build (e.g. WheelStateMachine::
         // Update 0x82293EB8: GetAttributePointer(0x0ADCE56E_F3DA7F1F, surfaceId)); the
         // key is the 64-bit "Surfaces" attribute key.
-        void* Surfaces(u32 luIndex) const
+        // DWARF surfacelist.h:82. An index past the end gives the shared zero block, 0x18 bytes, a RefSpec (ARTIST
+        // RaceCarEntityModule::UpdateRaceCarContacts 0x822F5AD4..0x822F5B04).
+        const RefSpec& Surfaces(unsigned int luIndex) const
         {
             static const u64 KU_SURFACES_ATTRIBUTE_KEY = 0x0ADCE56EF3DA7F1Full;
-            return GetAttributePointer(KU_SURFACES_ATTRIBUTE_KEY, luIndex);
+            const void* lpData = GetAttributePointer(KU_SURFACES_ATTRIBUTE_KEY, luIndex);
+            return *static_cast<const RefSpec*>(lpData ? lpData : DefaultDataArea(sizeof(RefSpec)));
         }
     };
 

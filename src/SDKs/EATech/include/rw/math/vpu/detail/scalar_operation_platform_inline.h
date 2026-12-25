@@ -77,6 +77,14 @@ namespace vpu
         return lacResult[0] == 0;
     }
 
+    // DecFIGS vpu/detail/ps3/ppu/scalar_operation_platform_inline.h:14, :17, :20 `IsZero<INDEX>(VecFloatRef<INDEX>, VecFloat)`: the
+    // tolerance is built before the lane is read (ARTIST LionBlendRenderer::RenderQuads 0x82282C08 / 0x82282C30).
+    template<VectorAxis INDEX>
+    inline bool IsZero(VecFloatRef<INDEX> a, VecFloat::InParam tolerance = VecFloat(::rw::math::fpu::EPSILON))
+    {
+        return IsZero(VecFloat(a), tolerance);
+    }
+
     // DecFIGS vpu/detail/ps3/ppu/scalar_operation_platform_inline.h:203 `IsSimilar(const float &, const float &, VecFloat)`, which
     // DWARF _compile/CgsNetworkUnity.cpp:2771 lists beside Subtract(const float &, const float &) and IsZero(VecFloat, VecFloat):
     // |a - b| is not above the tolerance. ARTIST CgsNetwork::Message::GetAnglesFromVector 0x82881A50..0x82881A84: the float

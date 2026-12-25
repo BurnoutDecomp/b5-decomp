@@ -30,6 +30,7 @@
 
 #include "types.hpp"
 #include <vectorintrinsics.h>
+#include <math.h>
 
 struct CGS_ALIGN(16) cVector
 {
@@ -161,6 +162,34 @@ struct CGS_ALIGN(16) cVector
         return Dot(*this);
     }
 
+    // DWARF Vector.h:133, vector_ps3.inl:655 (local `len`), and Vector.h:137. ARTIST expands both twice in
+    // LionBlendRenderer::BuildCameraOrientatedLocator (0x8227A4F8..0x8227A53C, 0x8227A554..0x8227A588): the length is
+    // compared with 0.0 (0x82001CC0) and only a non-zero one is inverted, then the vector is scaled by the result.
+    f32 RecipLength() const
+    {
+        const f32 len = sqrtf(SquaredLength());
+        if (len != 0.0f)
+        {
+            return 1.0f / len;
+        }
+        return len;
+    }
+    // ARTIST 0x8227A4F8 and 0x8227A554: both calls expanded, no copy kept.
+    __forceinline cVector& Normalise()
+    {
+        Mul(*this, RecipLength());
+        return *this;
+    }
+
+    // DWARF Vector.h:131. ARTIST 0x8227A540..0x8227A554 and 0x8227A5C4..0x8227A5D8.
+    cVector& Cross(cVector aVec0, cVector aVec1)
+    {
+        SetX(aVec0.GetY() * aVec1.GetZ() - aVec0.GetZ() * aVec1.GetY());
+        SetY(aVec0.GetZ() * aVec1.GetX() - aVec0.GetX() * aVec1.GetZ());
+        SetZ(aVec0.GetX() * aVec1.GetY() - aVec0.GetY() * aVec1.GetX());
+        return *this;
+    }
+
     // Vector.h:120 -- the THREE-lane add: `fadds` on x/y/z only (0x8290B268..0x8290B294).
     void Add(cVector arA, cVector arB)
     {
@@ -181,7 +210,7 @@ struct CGS_ALIGN(16) cVector
         SetZ(arA.GetZ() - arB.GetZ());
     }
 
-    void Mul(cVector arA, const f32 afScale)
+    void Mul(const cVector& arA, const f32 afScale)
     {
         SetX(arA.GetX() * afScale);
         SetY(arA.GetY() * afScale);

@@ -93,12 +93,8 @@ void WorldEntityModule::GetSurface(u8 luSurfaceId, Attrib::Gen::surface* lpOutSu
             634));
         CgsDev::Assert::EndAssert();
     }
-    const Attrib::RefSpec* lpRef =
-        static_cast<const Attrib::RefSpec*>(mSurfaceList.Surfaces(luSurfaceId));
-    if (lpRef == 0)
-        lpRef = static_cast<const Attrib::RefSpec*>(Attrib::DefaultDataArea(0x18u));
     Attrib::Collection* lpCollection = Attrib::FindCollectionWithDefault(
-        0x68428A3C7836CF50ull, lpRef->GetCollectionKey());
+        0x68428A3C7836CF50ull, mSurfaceList.Surfaces(luSurfaceId).GetCollectionKey());
     lpOutSurface->Change(lpCollection);
 }
 
@@ -1069,13 +1065,8 @@ WorldEntityModule::PrepareSurfaceList( WorldEntityIO::OutputBuffer_Prepare* lpOu
             // Breaker loads the first four floats of surface element 1 as a genuine
             // Vector4 sample colour. The comparison threshold is the scalar epsilon
             // splatted by vspltw; CR6.EQ is set only when no lane exceeds it.
-            void* lpSampleRefData = mSurfaceList.Surfaces( 1 );
-            if ( !lpSampleRefData )
-                lpSampleRefData = Attrib::DefaultDataArea( sizeof( Attrib::RefSpec ) );
-
-            Attrib::RefSpec* lpSampleRef = static_cast<Attrib::RefSpec*>( lpSampleRefData );
             Attrib::Gen::surface lSampleSurface(
-                const_cast<Attrib::Collection*>( lpSampleRef->GetCollection() ), 0 );
+                const_cast<Attrib::Collection*>( mSurfaceList.Surfaces( 1 ).GetCollection() ), 0 );
             Vector4 lSampleColour = lSampleSurface.DebugRenderColor();
             // IsZero's default tolerance, VecFloat(EPSILON) = 0x82014460.
             CGS_ASSERT_STREAM_AT( !rw::math::vpu::IsZero( lSampleColour ),

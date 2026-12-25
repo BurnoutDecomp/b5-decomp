@@ -3,6 +3,7 @@
 
 #include "types.hpp"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+#include "SDKs/RenderEngineClub/MAIN/components/src/drvvertexiterator.h"  // VertexIteratorBaseClass (the write cursor)
 
 // =============================================================================
 // GameSource/Effects/Particles/EffectsVertexBuffer.h
@@ -47,36 +48,28 @@ public:
 // here would double the members and break offsets. This iterator is therefore
 // modelled as a flat 4-member struct to keep the offsets exact; FLAG: it does not
 // share the committed base type.
-struct EffectsVertexBufferIterator
+struct EffectsVertexBufferIterator : public renderengine::VertexIteratorBaseClass
 {
 public:
     u32 GetStride() const { return muStride; }
 
     const u8* GetBaseAddress() const    { return mpStartAddress; }
     const u8* GetTopAddress() const     { return mpTopAddress; }
-    const u8* GetCurrentAddress() const { return mpCurrentAddress; }
+    const u8* GetCurrentAddress() const { return static_cast<const u8*>(m_dest); }
 
-    // Vertices still writable in this batch: (top - current) / stride. The X360 inlines
-    // this into LionBlendVertex::VertexIterator::Write, where it is one of the two values
-    // the asm asserts on before emitting a 36-byte vertex. Guarded against a zero stride
-    // (an unconstructed iterator reads 0 here) so the assert reports empty rather than
-    // dividing by zero.
-    u32 GetVerticesFree() const
+    // Vertices still writable in this batch. ARTIST divides without a guard (0x8227E5BC..0x8227E5D0,
+    // 0x8228261C..0x82282650).
+    u32 GetVerticesFree()
     {
-        if (muStride == 0u || mpTopAddress <= mpCurrentAddress)
-        {
-            return 0u;
-        }
-        return static_cast<u32>(mpTopAddress - mpCurrentAddress) / muStride;
+        return static_cast<u32>(mpTopAddress - static_cast<const u8*>(m_dest)) / muStride;
     }
 
     void SetBaseAddress(const u8* lpAddress)    { mpStartAddress = lpAddress; }
     void SetTopAddress(const u8* lpAddress)     { mpTopAddress = lpAddress; }
-    void SetCurrentAddress(u8* lpAddress)       { mpCurrentAddress = lpAddress; }
+    void SetCurrentAddress(u8* lpAddress)       { m_dest = lpAddress; }
     void SetStride(u32 luStride)                { muStride = luStride; }
 
 private:
-    const u8* mpCurrentAddress; // +0x00 (renderengine::VertexIteratorBaseClass cursor)
     const u8* mpStartAddress;   // +0x04
     const u8* mpTopAddress;     // +0x08
     u32       muStride;         // +0x0C

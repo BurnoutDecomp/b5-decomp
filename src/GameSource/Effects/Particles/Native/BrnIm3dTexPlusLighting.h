@@ -56,7 +56,12 @@ namespace BrnGraphics
 
         // Write the KU_NUM_TRANSFORMS per-instance world matrices the vertex program indexes as
         // gaWorldTransforms. The per-instance RGBA rides each matrix's fourth column.
-        void SetTransformArray(const Matrix44* lpTransforms);
+        void SetTransformArray(const Matrix44* laDebrisTransforms)
+        {
+            renderengine::FloatShaderStateIterator lShaderStateIterator;
+            renderengine::Device::BeginShaderStates(mTransformArrayStateHandle, lShaderStateIterator);
+            memcpy(lShaderStateIterator.m_dest, laDebrisTransforms, KU_NUM_TRANSFORMS * sizeof(Matrix44));
+        }
 
         // DWARF BrnIm3dTexPlusLighting.h:139 / :152 / :167 / :181 / :199 declare these five and no .cpp dump defines
         // them: header-inline. ARTIST expands each one in its callers (BrnDebrisRenderer::BeginRender 0x82281FA4..

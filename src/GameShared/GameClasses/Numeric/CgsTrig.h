@@ -81,6 +81,22 @@ namespace CgsNumeric
     template<class BASE>
     struct TrigFunctions
     {
+        // Four sines and four cosines (DWARF CgsTrig.h:476..:478, locals lCycles, lResult). ARTIST BrnDebrisRenderer::
+        // RenderDebrisArray 0x8228B664 (the quarter turn off every lane) and 0x8228B694 (the scale alone).
+        static __forceinline rw::math::vpu::Vector4 Sin(rw::math::vpu::Vector4::InParam lAngles)
+        {
+            const rw::math::vpu::Vector4 lCycles =
+                rw::math::vpu::MultAdd(lAngles, K_TRIG_VECTOR4_ONEOVERTWOPI, K_TRIG_VECTOR4_MINUS_QUARTER);
+            const rw::math::vpu::Vector4 lResult = BASE::Cos4_UnitCycles(lCycles);
+            return lResult;
+        }
+        static __forceinline rw::math::vpu::Vector4 Cos(rw::math::vpu::Vector4::InParam lAngles)
+        {
+            const rw::math::vpu::Vector4 lCycles = lAngles * K_TRIG_VECTOR4_ONEOVERTWOPI;
+            const rw::math::vpu::Vector4 lResult = BASE::Cos4_UnitCycles(lCycles);
+            return lResult;
+        }
+
         // DWARF :574 (locals :577, :578): (sin, cos, sin, cos) of one angle.
         static __forceinline rw::math::vpu::Vector4 SinCos(rw::math::vpu::VecFloat::InParam lAngle)
         {

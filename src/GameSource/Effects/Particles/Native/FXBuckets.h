@@ -34,6 +34,7 @@
 
 #include "types.hpp"
 #include "GameShared/GameClasses/Core/CgsAssert.h" // CGS_ASSERT_AT (FXBucket template bodies)
+#include "rw/math/vpu/types.h"
 #include "rw/math/fpu/scalar_operation.h"          // rw::math::fpu::Min<u16> / Max<f32> (GetNewParticle, DWARF call list)
 
 // The header's baked __FILE__ (string 0x82010D58 in ARTIST: the FXBucket asserts at h:178 / :193).
@@ -93,6 +94,29 @@ namespace BrnParticle
         f32           maParticleBirthTimes[KuMaxNumParticles]; // FXBuckets.h:326 -- @ +0x10
         TParticleType maParticleData[KuMaxNumParticles];       // FXBuckets.h:329 -- @ +0x280
 
+        // DWARF FXBuckets.h:121. ARTIST 0x8228B39C (line 123).
+        const rw::math::vpu::Vector4* GetParticleBirthTimesAsArrayOfVector4() const
+        {
+            CGS_ASSERT_AT( ( ( (uint32_t)maParticleBirthTimes ) & 15 ) == 0, "( ( (uint32_t)maParticleBirthTimes ) & 15 ) == 0",
+                           CGS_ARTIST_FXBUCKETS_H_FILE, 123 );
+            return reinterpret_cast<const rw::math::vpu::Vector4*>( maParticleBirthTimes );
+        }
+
+        // DWARF FXBuckets.h:131. ARTIST 0x8228B460..0x8228B4E4 (line 133): the index is a byte.
+        const TParticleType& GetParticleData( u8 luParticle ) const
+        {
+            CGS_ASSERT_AT( luParticle < KuMaxNumParticles, "luParticle < KuMaxNumParticles", CGS_ARTIST_FXBUCKETS_H_FILE, 133 );
+            return maParticleData[luParticle];
+        }
+
+        // DWARF FXBuckets.h:150. ARTIST 0x8228B370..0x8228B398 (line 152).
+        u16 NumParticlesInBucket() const
+        {
+            CGS_ASSERT_AT( mu16NumberOfParticlesInBucket <= KuMaxNumParticles, "mu16NumberOfParticlesInBucket <= KuMaxNumParticles",
+                           CGS_ARTIST_FXBUCKETS_H_FILE, 152 );
+            return mu16NumberOfParticlesInBucket;
+        }
+
         // FXBuckets.h:166 -- room left in this bucket (the ARTIST test is `lhz 0xE ; cmplwi 0x9C`).
         bool HasFreeParticles() const
         {
@@ -130,6 +154,12 @@ namespace BrnParticle
         FXBucket* GetNextBucket()
         {
             return static_cast<FXBucket*>( mpNextBucket );
+        }
+
+        // DWARF FXBuckets.h:208.
+        const FXBucket* GetNextBucket() const
+        {
+            return static_cast<const FXBucket*>( mpNextBucket );
         }
 
         // FXBuckets.h:224 -- unlink this bucket from its neighbours and clear its own links

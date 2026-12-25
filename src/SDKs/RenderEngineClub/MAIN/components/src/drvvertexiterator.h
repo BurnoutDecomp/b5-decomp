@@ -2,7 +2,8 @@
 
 #include "types.hpp"
 #include <vectorintrinsics.h>
-#include "rw/math/vpu/types.h"   // rw::math::vpu::Vector3 / Vector2
+#include "rw/math/vpu/types.h"
+#include "SDKs/EATech/include/cmn/renderengine/types.h"  // RGBA8   // rw::math::vpu::Vector3 / Vector2
 
 // The X360 half of renderengine's vertex iterators. DWARF's driver header (ps3 drvvertexiterator.h, the same
 // declarations on every platform) gives VertexIteratorBaseClass (:57) one protected `void * m_dest` (:67) and
@@ -38,6 +39,18 @@ namespace renderengine
         u8 pad[12];
     };
 
+    class VertexTypeFloat4
+    {
+        u8 pad[16];
+    };
+
+    // The packed colour element. DWARF is the PS3 build's and calls it VertexTypePS3Color; ARTIST's own symbol is cut before
+    // this name (0x8227C2E8).
+    class VertexTypePS3Color
+    {
+        u8 pad[4];
+    };
+
     // DWARF drvvertexiterator.h:76.
     template<class DT>
     class VertexIterator : public VertexIteratorBaseClass
@@ -71,5 +84,26 @@ namespace renderengine
         __stvewx(__vspltw(v, 0), vbData, 4);
         m_dest = vbData + 8;
         __stvewx(__vspltw(v, 1), m_dest, 0);
+    }
+
+    // ARTIST 0x8227C2F0..0x8227C34C: the cursor is read again for every lane, then advanced.
+    template<> template<>
+    inline void VertexIterator<VertexTypeFloat4>::Write<rw::math::vpu::Vector4>(const rw::math::vpu::Vector4& val)
+    {
+        const __vector4 v = val.mV;
+        __stvewx(__vspltw(v, 0), m_dest, 4);
+        __stvewx(__vspltw(v, 1), m_dest, 8);
+        __stvewx(__vspltw(v, 2), m_dest, 12);
+        __stvewx(__vspltw(v, 3), m_dest, 16);
+        m_dest = static_cast<u8*>(m_dest) + 16;
+    }
+
+    // ARTIST 0x8227C348..0x8227C358; DWARF drvvertexiterator.h:580.
+    template<> template<>
+    inline void VertexIterator<VertexTypePS3Color>::Write<RGBA8>(const RGBA8& rgba)
+    {
+        const RGBA8 v = rgba;
+        m_dest = static_cast<u8*>(m_dest) + 4;
+        *static_cast<RGBA8*>(m_dest) = v;
     }
 }

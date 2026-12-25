@@ -3299,15 +3299,9 @@ void RaceCarEntityModule::CheckForResetOnTrackConditions( RaceCarEntityModuleIO:
 
         // The attribute key the asm builds at 0x822CEA28..0x822CEA40 is surfacelist::Surfaces' array key; the
         // `DefaultDataArea(0x18)` fallback is the null-element area for one RefSpec (0x822CEA48).
-        void* lpEntry = mSurfaceList.Surfaces( 1 );
-        if( lpEntry == 0 )
-        {
-            lpEntry = Attrib::DefaultDataArea( sizeof( Attrib::RefSpec ) );
-        }
 
-        Attrib::RefSpec* lpRefSpec = static_cast<Attrib::RefSpec*>( lpEntry );
         Attrib::Gen::surface lSampleSurface(
-            const_cast<Attrib::Collection*>( lpRefSpec->GetCollection() ), 0 );
+            const_cast<Attrib::Collection*>( mSurfaceList.Surfaces( 1 ).GetCollection() ), 0 );
 
         // DWARF :2470 lSampleColour (Vector4). ARTIST 0x822CEA70..0x822CEAA8: `vspltisw -1 ; vslw` sign mask,
         // `vandc` of the sample's four floats (lvx128 from the surface's data), `vcmpgtfp.` against the splat of
@@ -5683,15 +5677,9 @@ void RaceCarEntityModule::UpdateRaceCarContacts(
 
     // A development check of the surface list (0x822F5AD4..0x822F5BD0), the same as CheckForResetOnTrackConditions'.
     {
-        void* lpEntry = mSurfaceList.Surfaces( 1 );
-        if( lpEntry == 0 )
-        {
-            lpEntry = Attrib::DefaultDataArea( sizeof( Attrib::RefSpec ) );
-        }
 
-        Attrib::RefSpec* lpRefSpec = static_cast<Attrib::RefSpec*>( lpEntry );
         Attrib::Gen::surface lSampleSurface(
-            const_cast<Attrib::Collection*>( lpRefSpec->GetCollection() ), 0 );
+            const_cast<Attrib::Collection*>( mSurfaceList.Surfaces( 1 ).GetCollection() ), 0 );
 
         Vector4 lSampleColour = lSampleSurface.DebugRenderColor();
         CGS_ASSERT_STREAM_AT( !rw::math::vpu::IsZero( lSampleColour ),
@@ -6852,10 +6840,9 @@ void RaceCarEntityModule::ReadUpdatedActiveRaceCarDataFromPhysics(
 
         if( lCurrentEvent.mVehicleEntityId.GetOwner() == E_ENTITYTYPE_RACECAR )
         {
-            const u32      luEntityIndex   = lCurrentEvent.mVehicleEntityId.GetEntityIndex();
-            ActiveRaceCar* lpActiveRaceCar = &maActiveRaceCars[luEntityIndex];    // :5526
+            ActiveRaceCar* lpActiveRaceCar = &maActiveRaceCars[lCurrentEvent.mVehicleEntityId.GetEntityIndex()];    // :5526
 
-            if( lpActiveRaceCar != 0 && lpActiveRaceCar->IsActive() && !mabResetThisFrame.IsBitSet( luEntityIndex ) )
+            if( lpActiveRaceCar != 0 && lpActiveRaceCar->IsActive() && !mabResetThisFrame.IsBitSet( lCurrentEvent.mVehicleEntityId.GetEntityIndex() ) )
             {
                 ActiveRaceCar::RenderParams* lpRenderParams = lpActiveRaceCar->GetRenderParams();       // :5538
                 const u32                    luOffset       = lCurrentEvent.meGlassPart - 16;           // :5537, 0x822E8AE0
@@ -6900,12 +6887,15 @@ void RaceCarEntityModule::ReadUpdatedActiveRaceCarDataFromPhysics(
     const BrnPhysics::Deformation::DeformationOutputInterfaceForEntityModules* lpDeformationOutputInterfaceForEntityModules =
         lpInput->GetDeformationOutputInterfaceForEntityModules();                                                                          // :5584
 
+    u32 luCount;          // :5587, one index for the four loops below
+    u32 luEntityIndex;    // :5588
+
     // The wheel states (0x822E8D78..0x822E8E4C).
-    for( u32 luCount = 0; luCount < lpDeformationOutputInterfaceForEntityModules->GetNumEntries(); ++luCount )                             // :5587
+    for( luCount = 0; luCount < lpDeformationOutputInterfaceForEntityModules->GetNumEntries(); ++luCount )
     {
         if( CgsSceneManager::VolumeInstanceId( lpDeformationOutputInterfaceForEntityModules->GetBaseId( luCount ) ).GetEntityIDOwner() == E_ENTITYTYPE_RACECAR )
         {
-            const u32 luEntityIndex = CgsSceneManager::VolumeInstanceId( lpDeformationOutputInterfaceForEntityModules->GetBaseId( luCount ) ).GetEntityIDEntityIndex();    // :5588
+            luEntityIndex = CgsSceneManager::VolumeInstanceId( lpDeformationOutputInterfaceForEntityModules->GetBaseId( luCount ) ).GetEntityIDEntityIndex();
             CGS_ASSERT_STREAM_AT( luEntityIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT, "Entity index out of range", CGS_ARTIST_FILE, 5697 );
 
             maActiveRaceCars[luEntityIndex].UpdateWheelPhysicsState(
@@ -6914,13 +6904,13 @@ void RaceCarEntityModule::ReadUpdatedActiveRaceCarDataFromPhysics(
     }
 
     // The skinned models' verlet offsets (0x822E8E54..0x822E8F84).
-    for( u32 luCount = 0; luCount < static_cast<u32>( lpDeformationOutputInterfaceForEntityModules->GetNumSkinnedModels() ); ++luCount )
+    for( luCount = 0; luCount < static_cast<u32>( lpDeformationOutputInterfaceForEntityModules->GetNumSkinnedModels() ); ++luCount )
     {
         const BrnPhysics::Deformation::SkinData* lpSkinData = &lpDeformationOutputInterfaceForEntityModules->GetSkinData( luCount );       // :5603
 
         if( lpSkinData->mEntityId.GetOwner() == E_ENTITYTYPE_RACECAR )
         {
-            const u32 luEntityIndex = lpSkinData->mEntityId.GetEntityIndex();
+            luEntityIndex = lpSkinData->mEntityId.GetEntityIndex();
             CGS_ASSERT_STREAM_AT( luEntityIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT, "Entity index out of range", CGS_ARTIST_FILE, 5712 );
 
             for( u32 luOffset = 0; luOffset < 128; ++luOffset )    // :5613
@@ -6932,13 +6922,13 @@ void RaceCarEntityModule::ReadUpdatedActiveRaceCarDataFromPhysics(
     }
 
     // The light locators (0x822E8F8C..0x822E90BC).
-    for( u32 luCount = 0; luCount < static_cast<u32>( lpDeformationOutputInterfaceForEntityModules->GetNumLocatorOutputs() ); ++luCount )
+    for( luCount = 0; luCount < static_cast<u32>( lpDeformationOutputInterfaceForEntityModules->GetNumLocatorOutputs() ); ++luCount )
     {
         const BrnPhysics::Deformation::VehicleLocatorOutput* lpLocatorOutput = &lpDeformationOutputInterfaceForEntityModules->GetLocatorOutput( luCount );    // :5622
 
         if( lpLocatorOutput->mEntityId.GetOwner() == E_ENTITYTYPE_RACECAR )
         {
-            const u32 luEntityIndex = lpLocatorOutput->mEntityId.GetEntityIndex();
+            luEntityIndex = lpLocatorOutput->mEntityId.GetEntityIndex();
             CGS_ASSERT_STREAM_AT( luEntityIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT, "Entity index out of range", CGS_ARTIST_FILE, 5731 );
 
             maActiveRaceCars[luEntityIndex].GetRenderParams()->SetLightLocators( lpLocatorOutput->mpLocatorData );
@@ -6946,7 +6936,7 @@ void RaceCarEntityModule::ReadUpdatedActiveRaceCarDataFromPhysics(
     }
 
     // The detached parts (0x822E90C4..0x822E9164).
-    for( u32 luCount = 0; luCount < static_cast<u32>( lpDeformationOutputInterfaceForEntityModules->GetDetachedPartRenderQueue().GetLength() ); ++luCount )
+    for( luCount = 0; luCount < static_cast<u32>( lpDeformationOutputInterfaceForEntityModules->GetDetachedPartRenderQueue().GetLength() ); ++luCount )
     {
         DetachedPartRenderEvent                                  lRenderEvent;                                                             // :5638
         const BrnPhysics::Deformation::DetachedPartRenderEvent* lpPhysicsEvent =

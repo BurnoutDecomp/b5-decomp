@@ -147,6 +147,9 @@ namespace Native
         bool AddTrailSegment(f32 lfCurrentTime, Vector3 lContactPoint, Vector3 lContactNormal,
                              f32 lfSkidStrength);
 
+        // Defined empty in BrnTrailSystem.cpp (:472).
+        void Construct();
+
         // :230; defined in BrnTrailSystem.cpp (:498), inlined into TrailSystem::Prepare @0x8228BE78.
         bool Prepare();
 

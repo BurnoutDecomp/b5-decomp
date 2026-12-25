@@ -42,14 +42,6 @@ namespace shadow
     {
         friend struct CgsGraphics::ImRendererBase;
     public:
-        struct DrawIndexedParameters
-        {
-            u32 mePrimitiveType;
-            u32 muBaseVertexIndex;
-            u32 muMinVertexIndex;
-            u32 muNumVertices;
-        };
-
         // The number of texture sampler / sampler-state slots the shadow cache mirrors
         // (X360 asserts luSamplerId < MaxTextureStates with 0x10).
         static const u32 KU_MAX_TEXTURE_STATES = 16;
@@ -64,7 +56,7 @@ namespace shadow
         static void DrawInstancedIndexedPrimitive_Custom(renderengine::DrawIndexedParameters& lrParameters,
             s32 luInstanceCount, s32 luInstanceMax);
         static void DrawIndexedMultipleStreams_Custom(
-            const DrawIndexedParameters& lrParameters);
+            const renderengine::DrawIndexedParameters& lrParameters);
 
         // Reset the entire shadow cache (X360 0x82276970): clears the bound stream/index/descriptor
         // pointers, the vertex/pixel program shadows, the per-sampler state/texture caches and marks

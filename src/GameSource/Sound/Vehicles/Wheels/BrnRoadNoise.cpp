@@ -196,11 +196,7 @@ bool RoadnoiseEffect::Attach()
     mSurfaceList.ChangeWithDefault(BrnWorld::K_SURFACE_LIST_KEY);                           // :387
     {
         // The generated accessor returns the default area for a missing element (ARTIST 0x826F4A04..0x826F4A10).
-        const void* lpSampleRef = mSurfaceList.Surfaces(1);
-        if (lpSampleRef == 0)
-            lpSampleRef = Attrib::DefaultDataArea(sizeof(Attrib::RefSpec));
-        Attrib::Gen::surface lSampleSurface(
-            const_cast<Attrib::Collection*>(static_cast<const Attrib::RefSpec*>(lpSampleRef)->GetCollection()), 0);   // :391
+        Attrib::Gen::surface lSampleSurface(const_cast<Attrib::Collection*>(mSurfaceList.Surfaces(1).GetCollection()), 0);   // :391
         rw::math::vpu::Vector4 lSampleColour = lSampleSurface.DebugRenderColor();           // :392
         CGS_ASSERT_STREAM_AT(!rw::math::vpu::IsZero(lSampleColour), "Surface list appears to be corrupt",
                              CGS_ARTIST_BRNROADNOISE_CPP_FILE, 393);
@@ -251,10 +247,7 @@ void RoadnoiseEffect::UpdateParams(f32 lf32TimeStep)
             u8 lOntoSurface = lWheelChanging.GetCurrent();                                  // :170 (ARTIST 0x826E5C90: no sign extension)
             u8 lOffOfSurface = lWheelChanging.GetPrevious();
             {
-                const void* lpSurfaceRef = mSurfaceList.Surfaces(lOntoSurface);
-                if (lpSurfaceRef == 0)
-                    lpSurfaceRef = Attrib::DefaultDataArea(sizeof(Attrib::RefSpec));
-                Attrib::Gen::surface lSurface(*static_cast<const Attrib::RefSpec*>(lpSurfaceRef));   // :177
+                Attrib::Gen::surface lSurface(mSurfaceList.Surfaces(lOntoSurface));   // :177
                 Attrib::Gen::audiosurface lAudioSurface(lSurface.AudioSurface());           // :178
                 mpWheelControl->SetRoadnoiseLoop(muRoadnoiseLoop[liSideIndex] = lAudioSurface.mRoadnoiseLoop(),
                                                  static_cast<u8>(liSideIndex));             // :180 / :181
@@ -264,10 +257,7 @@ void RoadnoiseEffect::UpdateParams(f32 lf32TimeStep)
                 mafLoopBaseVolume[liSideIndex] = lAudioSurface.SurfaceLoopVolume();         // :189
             }
             {
-                const void* lpSurfaceRef = mSurfaceList.Surfaces(lOffOfSurface);
-                if (lpSurfaceRef == 0)
-                    lpSurfaceRef = Attrib::DefaultDataArea(sizeof(Attrib::RefSpec));
-                Attrib::Gen::surface lSurface(*static_cast<const Attrib::RefSpec*>(lpSurfaceRef));   // :194
+                Attrib::Gen::surface lSurface(mSurfaceList.Surfaces(lOffOfSurface));   // :194
                 Attrib::Gen::audiosurface lAudioSurface(lSurface.AudioSurface());           // :195
             }
             muSurfaceID[liSideIndex] = lOntoSurface;                       // :201

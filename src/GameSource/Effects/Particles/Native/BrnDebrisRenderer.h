@@ -60,10 +60,8 @@ namespace Native
         // ARGUMENT ORDER IS THE CONSOLE'S and looks odd on purpose: the float is the FIRST
         // declared parameter, which is why the pointer parameters start one general-purpose
         // register late.
-        void RenderDebrisArray(f32                   lfCurrentTime,
-                               const BrnDebrisArray* lpArray,
-                               EDebrisArrayID        leArrayId,
-                               bool                  lbFullLifetime);
+        void RenderDebrisArray(const f32 lfTime, const BrnDebrisArray* const lpArray,
+                               const EDebrisArrayID leArrayId, const bool lbIsRunningAt30Hz);
 
     private:
         BrnGraphics::Im3dTexPlusLighting* mpRenderer;   // this[0] @ +0x00

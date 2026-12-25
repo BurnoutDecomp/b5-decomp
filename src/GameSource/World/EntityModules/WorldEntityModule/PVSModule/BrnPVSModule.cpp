@@ -335,7 +335,8 @@ f32 mfDirectionalScoreMultiplier = 1.0f;
                             lfTotalScore = mfSecondaryZoneBaseScore;
                         }
 
-                        rw::math::vpu::Vector2  lCentre    = lapZones[ liIndex ]->CalculateCentre();                      // :426
+                        rw::math::vpu::Vector2  lCentre;                                                                  // :426
+                        lCentre = lapZones[ liIndex ]->CalculateCentre();
                         rw::math::vpu::Vector2  lCentreDir = rw::math::vpu::Normalize( lCentre - lZonePos );              // :427
                         rw::math::vpu::VecFloat lfScore    = rw::math::vpu::Max( rw::math::vpu::GetVecFloat_Zero(),       // :428
                                                                                  rw::math::vpu::Dot( lCentreDir, lDir ) );

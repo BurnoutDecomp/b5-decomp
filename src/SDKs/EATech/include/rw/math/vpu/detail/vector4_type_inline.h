@@ -251,7 +251,8 @@ inline Vector4::Vector4(Vector3::InParam v3, VecFloat::InParam w)
     // mV(v3.mV); then VectorPermuteConstant copies w into lane W: one vrlimi128, the SetW(VecFloat) body below
     // (ARTIST BrnDebrisRenderer::BeginRender 0x82282008 / 0x8228202C / 0x82282044: vspltisw / vcfsx for the w value,
     // vrlimi128 into the Vector3 row).
-    mV = __vrlimi(v3.mV, w.mV, (0x8 >> (VectorAxisW)), (((int)(VectorAxisW)) - (VectorAxisW)) & 3);
+    mV = v3.mV;
+    mV = __vrlimi(mV, w.mV, (0x8 >> (VectorAxisW)), (((int)(VectorAxisW)) - (VectorAxisW)) & 3);
 }
 
 inline Vector4::Vector4(Vector3::InParam v3, const float w)

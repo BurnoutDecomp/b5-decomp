@@ -167,6 +167,13 @@ __forceinline Matrix33 Mult(Matrix33::InParam m, VecFloat::InParam a)
     return Matrix33(Mult(m.xAxis, a), Mult(m.yAxis, a), Mult(m.zAxis, a));
 }
 
+// DecFIGS _compile/BrnEffectsUnity.cpp `Matrix33 operator*(const Matrix33&, VecFloat)`, a forward to Mult. ARTIST
+// BrnDebrisRenderer::RenderDebrisArray 0x8228B8C8..0x8228B950 expands it.
+__forceinline Matrix33 operator*(Matrix33::InParam m, VecFloat::InParam a)
+{
+    return Mult(m, a);
+}
+
 // ARTIST 0x822057D4..0x822057DC.
 __forceinline Matrix33& operator*=(Matrix33& m, VecFloat::InParam a)
 {
