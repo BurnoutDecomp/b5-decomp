@@ -75,6 +75,11 @@ namespace CgsCollision
 
         // DWARF CgsCollisionResultList.h:103 / :107: the results-buffer base (the generators seed and fill it through the non-const form).
         const void* GetResultsMemory() const { return mpResults; }
+        // DWARF CgsCollisionResultList.h lists GetNumResults, GetMaxNumResults and the two AddResult overloads. ARTIST has no copy
+        // of them: the contact generator job expands each. A full list keeps its last slot open and overwrites it.
+        u16 GetNumResults() const { return mu16NumResults; }
+        u16 GetMaxNumResults() const { return mu16MaxNumResults; }
+        inline void AddResult(const PrimitiveTestResult* lpResult);
         void* GetResultsMemory() { return mpResults; }
 
         // DWARF CgsCollisionResultList.h, header-inline. FLAG: no build at hand calls them, so the bodies are inferred from the names and
@@ -141,6 +146,13 @@ namespace CgsCollision
     CGS_STATIC_ASSERT((sizeof(PrimitiveTestResult) == 80),
                   "PrimitiveTestResult is the 80-byte result-list record "
                   "(pointer-free; the list stride is a contract)");
+
+    inline void CollisionResultList::AddResult(const PrimitiveTestResult* lpResult)
+    {
+        static_cast<PrimitiveTestResult*>(mpResults)[mu16NumResults] = *lpResult;
+        ++mu16NumResults;
+        mu16NumResults = mu16NumResults < mu16MaxNumResults ? mu16NumResults : mu16MaxNumResults - 1;
+    }
 
     inline const PrimitiveTestResult& CollisionResultList::GetPrimitiveTestResult(u16 lu16Index) const
     {

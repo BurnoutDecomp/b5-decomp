@@ -64,14 +64,10 @@ namespace CgsSceneManager
         ++muNumEntitiesToTest;
     }
 
-    // CgsSceneManager::FrustumTestJob::Execute @ 0x82BE0158
-    //
-    // Runs every live query in mJobData.mQueryInfo. For each query: snapshot the VP matrix +
-    // swizzled frustum + entity-type mask into the working slots, reset the candidate list,
-    // open a result-buffer slot, descend the octree, run the narrow sphere test, then advance
-    // the buffer to the next query slot. The X360 caches mpRootNodeInfo(header[1]) and
-    // mpEntityArray(header[2]) into +0x5680/+0x5684 once before the loop.
-    void* FrustumTestJob::Execute(const FrustumTestJobData& lrJobData)
+    // CgsSceneManager::FrustumTestJob::Execute, ARTIST 0x82BE0158: every query of the job in turn. It takes the query's matrix,
+    // frustum and type mask, opens its run in the result buffer, walks the octree from the root, tests the entities gathered on
+    // the way and closes the run.
+    void FrustumTestJob::Execute(const FrustumTestJobData& lrJobData)
     {
         mJobData = lrJobData;
         mpNodeEntityInfoArray = mJobData.mpRootNodeInfo;
@@ -79,12 +75,10 @@ namespace CgsSceneManager
 
         for (u32 luQuery = 0; luQuery < mJobData.mQueryInfo.muNumQueries; ++luQuery)
         {
-            std::memcpy(&mCurrentViewProjection, &mJobData.mQueryInfo.maViewProjection[luQuery],
-                        sizeof(Matrix44));
-            std::memcpy(&mCurrentFrustum, &mJobData.mQueryInfo.maFrustum[luQuery], 0x80);
-
-            muNumEntitiesToTest = 0;
+            mCurrentViewProjection = mJobData.mQueryInfo.maViewProjection[luQuery];
+            mCurrentFrustum = mJobData.mQueryInfo.maFrustum[luQuery];
             mxCurrentEntityTypeFlags = mJobData.mQueryInfo.max32EntityTypeFlags[luQuery];
+            muNumEntitiesToTest = 0;
 
             if (mJobData.muNumNodes > KU_MAX_OCTREE_NODES)
             {
@@ -94,13 +88,11 @@ namespace CgsSceneManager
                 CGS_JOB_ASSERT_BREAK();
             }
 
-            JobCoarseResultBuffer* lpResultBuffer = mJobData.mpResultBuffer;
-            lpResultBuffer->maQueryOffsets[lpResultBuffer->muNumQueries] = lpResultBuffer->muCurrentWriteOffset;
-
+            mJobData.mpResultBuffer->maQueryOffsets[mJobData.mpResultBuffer->muNumQueries] = mJobData.mpResultBuffer->muCurrentWriteOffset;
             FrustumTestRecursive(0);
             TestEntitiesBulk();
 
-            lpResultBuffer = mJobData.mpResultBuffer;
+            JobCoarseResultBuffer* lpResultBuffer = mJobData.mpResultBuffer;
             if (lpResultBuffer->muNumQueries >= KU_JOB_BUFFER_MAX_NUM_QUERIES)
             {
                 CGS_JOB_ASSERT_LOG("..\\..\\GameClasses\\SceneManager/SpatialPartitionModule/CgsJobCoarseResultBuffer.h", 113, "muNumQueries < KU_JOB_BUFFER_MAX_NUM_QUERIES");
@@ -108,217 +100,165 @@ namespace CgsSceneManager
                 CGS_JOB_ASSERT_LOG("..\\..\\GameClasses\\SceneManager/SpatialPartitionModule/CgsJobCoarseResultBuffer.h", 113, "muNumQueries < KU_JOB_BUFFER_MAX_NUM_QUERIES");
                 CGS_JOB_ASSERT_BREAK();
             }
-
             ++lpResultBuffer->muNumQueries;
         }
-
-        return mJobData.mpResultBuffer;
     }
 
-    // 0x828B19E8: classify a node's box in homogeneous view-projection space.
-    int FrustumTestJob::NodeInsideFrustumVp(const LooseOctreeNode* lpNode, const Matrix44* lpViewProjection)
+    // The body of LooseOctree::NodeInsideFrustumVp: the linker folded the two, both calls here go to 0x828B19E8.
+    int FrustumTestJob::NodeInsideFrustumVp(LooseOctreeNode* lpNode, const Matrix44& lViewProjection) const
     {
-        const __vector4 lvOne = __vcfsx(__vspltisw(1), 0);
-        const __vector4 lvPosition = __vrlimi(__lvx(&lpNode->mPosition, 0), lvOne, 1, 0);
-        const __vector4 lvHalf = __lvx(&lpNode->mHalfDimensions, 0);
-        const __vector4 lvRow0 = __lvx(lpViewProjection, 0);
-        const __vector4 lvRow1 = __lvx(lpViewProjection, 16);
-        const __vector4 lvRow2 = __lvx(lpViewProjection, 32);
-        const __vector4 lvRow3 = __lvx(lpViewProjection, 48);
-        const __vector4 lvExtent0 = __vmulfp(lvRow0, __vspltw(lvHalf, 0));
-        const __vector4 lvExtent1 = __vmulfp(lvRow1, __vspltw(lvHalf, 1));
-        const __vector4 lvExtent2 = __vmulfp(lvRow2, __vspltw(lvHalf, 2));
-        __vector4 lvCentre = __vmulfp(lvRow0, __vspltw(lvPosition, 0));
-        lvCentre = __vmaddfp(lvRow1, __vspltw(lvPosition, 1), lvCentre);
-        lvCentre = __vmaddfp(lvRow2, __vspltw(lvPosition, 2), lvCentre);
-        lvCentre = __vmaddfp(lvRow3, __vspltw(lvPosition, 3), lvCentre);
-        __vector4 lvSign = __vspltisw(-1);
-        lvSign = __vslw(lvSign, lvSign);
-        const __vector4 lvMin0 = __vandc(__vsubfp(lvExtent0, __vspltw(lvExtent0, 3)), lvSign);
-        const __vector4 lvMin1 = __vandc(__vsubfp(lvExtent1, __vspltw(lvExtent1, 3)), lvSign);
-        const __vector4 lvMin2 = __vandc(__vsubfp(lvExtent2, __vspltw(lvExtent2, 3)), lvSign);
-        const __vector4 lvMax0 = __vandc(__vaddfp(lvExtent0, __vspltw(lvExtent0, 3)), lvSign);
-        const __vector4 lvMax1 = __vandc(__vaddfp(lvExtent1, __vspltw(lvExtent1, 3)), lvSign);
-        const __vector4 lvMax2 = __vandc(__vaddfp(lvExtent2, __vspltw(lvExtent2, 3)), lvSign);
-        const __vector4 lvMinRadius = __vaddfp(__vaddfp(lvMin2, lvMin1), lvMin0);
-        const __vector4 lvMaxRadius = __vaddfp(__vaddfp(lvMax0, lvMax1), lvMax2);
-        const __vector4 lvLow = __vsubfp(lvCentre, __vspltw(lvCentre, 3));
-        const __vector4 lvHigh = __vaddfp(lvCentre, __vspltw(lvCentre, 3));
-        const __vector4 lvOutside = __vor(__vcmpgtfp(lvLow, lvMinRadius),
-                                          __vnor(__vcmpgefp(lvHigh, __vxor(lvMaxRadius, lvSign)),
-                                                 __vcmpgefp(lvHigh, __vxor(lvMaxRadius, lvSign))));
-        const __vector4 lvPartial = __vor(__vcmpgtfp(lvLow, __vxor(lvMinRadius, lvSign)),
-                                          __vnor(__vcmpgefp(lvHigh, lvMaxRadius),
-                                                 __vcmpgefp(lvHigh, lvMaxRadius)));
-        CGS_ALIGN(16) u32 lauOutside[4];
-        CGS_ALIGN(16) u32 lauPartial[4];
-        __stvx(lvOutside, lauOutside, 0);
-        __stvx(lvPartial, lauPartial, 0);
-        if ((lauOutside[0] | lauOutside[1] | lauOutside[2] | lauOutside[3]) != 0)
-            return 0;
-        return (lauPartial[0] | lauPartial[1] | lauPartial[2] | lauPartial[3]) == 0 ? 1 : 2;
+        using rw::math::vpu::GetVecFloat_One;
+        using rw::math::vpu::GetVector4_One;
+        using rw::math::vpu::GetVector4_Zero;
+        using rw::math::vpu::Mask4;
+
+        const VecFloat lDimsX = lpNode->GetHalfDimensions().GetX();
+        const VecFloat lDimsY = lpNode->GetHalfDimensions().GetY();
+        const VecFloat lDimsZ = lpNode->GetHalfDimensions().GetZ();
+        const Vector4 I = lViewProjection.GetRow(0) * lDimsX;
+        const Vector4 J = lViewProjection.GetRow(1) * lDimsY;
+        const Vector4 K = lViewProjection.GetRow(2) * lDimsZ;
+        const Vector4 T = Vector4(lpNode->GetPosition(), GetVecFloat_One()) * lViewProjection;
+        const VecFloat IW = I.GetW();
+        const VecFloat JW = J.GetW();
+        const VecFloat KW = K.GetW();
+        const VecFloat TW = T.GetW();
+
+        const Vector4 lOffsetForMinimum = Abs(I - IW) + Abs(J - JW) + Abs(K - KW);
+        const Vector4 lOffsetForMaximum = Abs(I + IW) + Abs(J + JW) + Abs(K + KW);
+        Mask4 lvIsAllOutsidePositive = CompGreaterThan(T - TW, lOffsetForMinimum);
+        Mask4 lvIsAllOutsideNegative = CompLessThan(T + TW, -lOffsetForMaximum);
+        Mask4 lvIsAllOutsideAny = Or(lvIsAllOutsidePositive, lvIsAllOutsideNegative);
+        Mask4 lvIsAnyOutsidePositive = CompGreaterThan(T - TW, -lOffsetForMinimum);
+        Mask4 lvIsAnyOutsideNegative = CompLessThan(T + TW, lOffsetForMaximum);
+        Mask4 lvIsAnyOutsideAny = Or(lvIsAnyOutsidePositive, lvIsAnyOutsideNegative);
+
+        Vector4 lvAllOutsideResult = Select(lvIsAllOutsideAny, GetVector4_One(), GetVector4_Zero());
+        Vector4 lvAnyOutsideResult = Select(lvIsAnyOutsideAny, GetVector4_One(), GetVector4_Zero());
+        bool lbAllOutside = lvAllOutsideResult == GetVector4_Zero();
+        bool lbAnyOutside = lvAnyOutsideResult == GetVector4_Zero();
+        if (!lbAllOutside)
+            return E_INTERSECTIONRESULT_OUTSIDE;
+        return lbAnyOutside ? E_INTERSECTIONRESULT_INSIDE : E_INTERSECTIONRESULT_PARTIAL;
     }
 
-    // CgsSceneManager::FrustumTestJob::FrustumTestRecursive @ 0x82BDFFC8
-    //
-    // Descends the loose octree for the current query. NodeInsideFrustumVp -> 1 (fully inside)
-    // hands the whole subtree to TrivialAcceptRecursive; -> 2 (partial) tests this node's own
-    // entities then recurses into any child octant whose subtree flags intersect the mask;
-    // -> 0 prunes. The +3 octant is folded into the outer loop.
-    int FrustumTestJob::FrustumTestRecursive(u16 lu16NodeIndex)
+    // CgsSceneManager::FrustumTestJob::FrustumTestRecursive, ARTIST 0x82BDFFC8: a node inside the frustum hands its whole subtree
+    // to TrivialAcceptRecursive; a node that crosses it queues its own entities and visits the children whose subtree holds
+    // a wanted type. The fourth child's call is the loop back to 0x82BE0008.
+    void FrustumTestJob::FrustumTestRecursive(u16 lu16NodeIndex)
     {
-        const LooseOctreeNode* lpRootNode = mJobData.mpRootNode;
-        const LooseOctreeNode* lpNode = lpRootNode + lu16NodeIndex;
-
-        int liResult = NodeInsideFrustumVp(lpNode, &mCurrentViewProjection);
-
-        while (liResult != 1)
+        LooseOctreeNode* lpNode = &mJobData.mpRootNode[lu16NodeIndex];
+        int liResult = NodeInsideFrustumVp(lpNode, mCurrentViewProjection);
+        if (liResult == E_INTERSECTIONRESULT_INSIDE)
         {
-            if (liResult != 2)
-                return liResult;
-
-            const u32 lxNodeEntityFlags = lpNode->mxNodeEntityFlags;
-            const int liEntityCount     = lpNode->mEntityList.CountElements();
-            if ((lxNodeEntityFlags & mxCurrentEntityTypeFlags) != 0 && liEntityCount > 0)
-            {
-                for (u16 lu16Entity = lpNode->mEntityList.GetHeadIndex();
-                     lu16Entity != 0xFFFF;)
-                {
-                    SpatialPartitionEntityNode& lrEntityNode = GetEntityNode(lu16Entity);
-                    if ((lrEntityNode->mxTypeFlags & mxCurrentEntityTypeFlags) != 0)
-                        PushEntityForTesting(lu16Entity);
-                    lu16Entity = lrEntityNode.GetNextIndex();
-                }
-            }
-
-            const u16 lu16FirstChild = lpNode->muFirstChildIndex;
-            if (lu16FirstChild == 0xFFFF)
-                return liResult;
-
-            const LooseOctreeNodeEntityInfo* lpChildInfo = mpNodeEntityInfoArray + lu16FirstChild;
-            if ((mxCurrentEntityTypeFlags & lpChildInfo[0].mxSubTreeEntityFlags) != 0)
-                liResult = FrustumTestRecursive(lu16FirstChild);
-            if ((lpChildInfo[1].mxSubTreeEntityFlags & mxCurrentEntityTypeFlags) != 0)
-                liResult = FrustumTestRecursive(static_cast<u16>(lu16FirstChild + 1));
-            if ((lpChildInfo[2].mxSubTreeEntityFlags & mxCurrentEntityTypeFlags) != 0)
-                liResult = FrustumTestRecursive(static_cast<u16>(lu16FirstChild + 2));
-            if ((lpChildInfo[3].mxSubTreeEntityFlags & mxCurrentEntityTypeFlags) == 0)
-                return liResult;
-
-            lpNode = lpRootNode + (lu16FirstChild + 3);
-            liResult = NodeInsideFrustumVp(lpNode, &mCurrentViewProjection);
+            TrivialAcceptRecursive(lpNode);
+            return;
+        }
+        if (liResult != E_INTERSECTIONRESULT_PARTIAL)
+        {
+            return;
         }
 
-        // liResult == 1 (fully inside): hand the subtree to the trivial-accept walk. The X360
-        // tail-calls TrivialAcceptRecursive and returns its (pointer) value, which every caller
-        // ignores; we run it for its result-buffer side effects and return the fully-inside
-        // classification (1), which is behaviourally faithful and type-correct.
-        TrivialAcceptRecursive(lpNode);
-        return liResult;
-    }
-
-    // The two swizzled plane batches in 0x82BDFE70 use VMX multiply, fused
-    // multiply-add, subtract and ordered greater-than; any set lane rejects.
-    bool FrustumTestJob::SphereInsideCurrentFrustum(const CgsGeometric::Sphere* lpSphere) const
-    {
-        const __vector4 lvSphere = __lvx(&lpSphere->mData, 0);
-        const __vector4 lvX = __vspltw(lvSphere, 0);
-        const __vector4 lvY = __vspltw(lvSphere, 1);
-        const __vector4 lvZ = __vspltw(lvSphere, 2);
-        const __vector4 lvRadius = __vspltw(lvSphere, 3);
-        const Vector4* lpPlanes = mCurrentFrustum.maSwizzledPlanes;
-        __vector4 lv0 = __vmulfp(__lvx(&lpPlanes[1], 0), lvY);
-        __vector4 lv1 = __vmulfp(__lvx(&lpPlanes[5], 0), lvY);
-        lv0 = __vmaddfp(__lvx(&lpPlanes[0], 0), lvX, lv0);
-        lv1 = __vmaddfp(__lvx(&lpPlanes[4], 0), lvX, lv1);
-        lv0 = __vmaddfp(__lvx(&lpPlanes[2], 0), lvZ, lv0);
-        lv1 = __vmaddfp(__lvx(&lpPlanes[6], 0), lvZ, lv1);
-        lv0 = __vsubfp(lv0, __lvx(&lpPlanes[3], 0));
-        lv1 = __vsubfp(lv1, __lvx(&lpPlanes[7], 0));
-        const __vector4 lvOutside = __vor(__vcmpgtfp(lv0, lvRadius), __vcmpgtfp(lv1, lvRadius));
-        CGS_ALIGN(16) u32 lauOutside[4];
-        __stvx(lvOutside, lauOutside, 0);
-        return (lauOutside[0] | lauOutside[1] | lauOutside[2] | lauOutside[3]) == 0;
-    }
-
-    // CgsSceneManager::FrustumTestJob::TestEntitiesBulk @ 0x82BDFE70
-    //
-    // Narrow sphere-vs-frustum test over the candidate list gathered by the recursive descent.
-    // The sphere comparison uses the original swizzled VMX plane operations.
-    // A debug bit (mJobData trailer[2] & 1) suppresses the whole pass.
-    void* FrustumTestJob::TestEntitiesBulk()
-    {
-        if ((mJobData.miDebugMode & 1) == 0) // miDebugMode @ 0x5658
+        if ((lpNode->mxNodeEntityFlags & mxCurrentEntityTypeFlags) != 0 && lpNode->mEntityList.CountElements() > 0)
         {
-            const CgsGeometric::Sphere* lpSpheres =
-                mJobData.mpEntityBoundingSphereArray; // 0x4E8C
-            for (u32 lu = 0; lu < muNumEntitiesToTest; ++lu)
+            u16 lu16Entity = lpNode->mEntityList.GetHeadIndex();
+            while (lu16Entity != 0xFFFF)
             {
-                const u16 lu16Entity = mau16EntitiesToTest[lu];
-                const CgsGeometric::Sphere* lpSphere = &lpSpheres[lu16Entity]; // stride 16
-
-                if (SphereInsideCurrentFrustum(lpSphere))
+                SpatialPartitionEntityNode& lrEntityNode = GetEntityNode(lu16Entity);
+                if ((lrEntityNode->mxTypeFlags & mxCurrentEntityTypeFlags) != 0)
                 {
-                    JobCoarseResultBuffer* lpBuf = mJobData.mpResultBuffer;
-                    lpBuf->mpu16Buffer[lpBuf->muCurrentWriteOffset] = lu16Entity;
-                    ++lpBuf->maQueryNumResults[lpBuf->muNumQueries];
-                    ++lpBuf->muCurrentWriteOffset;
+                    PushEntityForTesting(lu16Entity);
+                }
+                lu16Entity = lrEntityNode.GetNextIndex();
+            }
+        }
+
+        if (lpNode->HasChildren())
+        {
+            u16 lu16FirstChild = lpNode->GetFirstChildIndex();
+            LooseOctreeNodeEntityInfo* lpChildInfo = &mpNodeEntityInfoArray[lu16FirstChild];
+            if ((lpChildInfo[0].mxSubTreeEntityFlags & mxCurrentEntityTypeFlags) != 0)
+            {
+                FrustumTestRecursive(lu16FirstChild);
+            }
+            if ((lpChildInfo[1].mxSubTreeEntityFlags & mxCurrentEntityTypeFlags) != 0)
+            {
+                FrustumTestRecursive(lu16FirstChild + 1);
+            }
+            if ((lpChildInfo[2].mxSubTreeEntityFlags & mxCurrentEntityTypeFlags) != 0)
+            {
+                FrustumTestRecursive(lu16FirstChild + 2);
+            }
+            if ((lpChildInfo[3].mxSubTreeEntityFlags & mxCurrentEntityTypeFlags) != 0)
+            {
+                FrustumTestRecursive(lu16FirstChild + 3);
+            }
+        }
+    }
+
+    // CgsSceneManager::FrustumTestJob::TestEntitiesBulk, ARTIST 0x82BDFE70: Frustum::IsSphereInFrustum on every queued entity
+    // (expanded, on a copy of its sphere). Bit 0 of the job's debug mode turns the pass off.
+    void FrustumTestJob::TestEntitiesBulk()
+    {
+        if ((mJobData.miDebugMode & 1) == 0)
+        {
+            for (u32 luEntity = 0; luEntity < muNumEntitiesToTest; ++luEntity)
+            {
+                u16 lu16Entity = mau16EntitiesToTest[luEntity];
+                CgsGeometric::Sphere lSphere = mJobData.mpEntityBoundingSphereArray[lu16Entity];
+                if (mCurrentFrustum.IsSphereInFrustum(lSphere))
+                {
+                    JobCoarseResultBuffer* lpResultBuffer = mJobData.mpResultBuffer;
+                    lpResultBuffer->mpu16Buffer[lpResultBuffer->muCurrentWriteOffset] = lu16Entity;
+                    ++lpResultBuffer->maQueryNumResults[lpResultBuffer->muNumQueries];
+                    ++lpResultBuffer->muCurrentWriteOffset;
                 }
             }
             muNumEntitiesToTest = 0;
         }
-        return this;
     }
 
-    // CgsSceneManager::FrustumTestJob::TrivialAcceptRecursive @ 0x82BDFCD8
-    //
-    // Reached when a node is fully inside the frustum: every entity in the subtree passes the
-    // frustum test, so no per-sphere narrow test runs -- each entity that also passes the type
-    // filter is written straight into the current query's result slot. Recurses into every
-    // child octant whose subtree flags intersect the mask; the +3 octant is the tail loop.
-    void* FrustumTestJob::TrivialAcceptRecursive(const LooseOctreeNode* lpNodeIn)
+    // CgsSceneManager::FrustumTestJob::TrivialAcceptRecursive, ARTIST 0x82BDFCD8: a node inside the frustum. Its entities of a
+    // wanted type are results without a test, and so are its children's; the fourth child's call is the loop back to 0x82BDFCEC.
+    void FrustumTestJob::TrivialAcceptRecursive(LooseOctreeNode* lpNode)
     {
-        void* lpResult = this;
-        const LooseOctreeNode* lpRootNode = mJobData.mpRootNode;
-        const LooseOctreeNode* lpNode = lpNodeIn;
-
-        for (;;)
+        if ((lpNode->mxNodeEntityFlags & mxCurrentEntityTypeFlags) != 0 && lpNode->mEntityList.CountElements() > 0)
         {
-            const u32 lxNodeEntityFlags = lpNode->mxNodeEntityFlags;
-            const int liEntityCount     = lpNode->mEntityList.CountElements();
-            if ((lxNodeEntityFlags & mxCurrentEntityTypeFlags) != 0 && liEntityCount > 0)
+            u16 lu16Entity = lpNode->mEntityList.GetHeadIndex();
+            while (lu16Entity != 0xFFFF)
             {
-                for (u16 lu16Entity = lpNode->mEntityList.GetHeadIndex();
-                     lu16Entity != 0xFFFF;)
+                SpatialPartitionEntityNode& lrEntityNode = GetEntityNode(lu16Entity);
+                if ((lrEntityNode->mxTypeFlags & mxCurrentEntityTypeFlags) != 0)
                 {
-                    SpatialPartitionEntityNode& lrEntityNode = GetEntityNode(lu16Entity);
-                    lpResult = &lrEntityNode;
-                    if ((lrEntityNode->mxTypeFlags & mxCurrentEntityTypeFlags) != 0)
-                    {
-                        JobCoarseResultBuffer* lpBuf = mJobData.mpResultBuffer;
-                        lpBuf->mpu16Buffer[lpBuf->muCurrentWriteOffset] = lu16Entity;
-                        ++lpBuf->maQueryNumResults[lpBuf->muNumQueries];
-                        ++lpBuf->muCurrentWriteOffset;
-                    }
-                    lu16Entity = lrEntityNode.GetNextIndex();
+                    JobCoarseResultBuffer* lpResultBuffer = mJobData.mpResultBuffer;
+                    lpResultBuffer->mpu16Buffer[lpResultBuffer->muCurrentWriteOffset] = lu16Entity;
+                    ++lpResultBuffer->maQueryNumResults[lpResultBuffer->muNumQueries];
+                    ++lpResultBuffer->muCurrentWriteOffset;
                 }
+                lu16Entity = lrEntityNode.GetNextIndex();
             }
+        }
 
-            const u16 lu16FirstChild = lpNode->muFirstChildIndex;
-            if (lu16FirstChild == 0xFFFF)
-                return lpResult;
-
-            const LooseOctreeNodeEntityInfo* lpChildInfo = mpNodeEntityInfoArray + lu16FirstChild;
+        if (lpNode->HasChildren())
+        {
+            u16 lu16FirstChild = lpNode->GetFirstChildIndex();
+            LooseOctreeNodeEntityInfo* lpChildInfo = &mpNodeEntityInfoArray[lu16FirstChild];
             if ((lpChildInfo[0].mxSubTreeEntityFlags & mxCurrentEntityTypeFlags) != 0)
-                lpResult = TrivialAcceptRecursive(lpRootNode + lu16FirstChild);
+            {
+                TrivialAcceptRecursive(&mJobData.mpRootNode[lu16FirstChild]);
+            }
             if ((lpChildInfo[1].mxSubTreeEntityFlags & mxCurrentEntityTypeFlags) != 0)
-                lpResult = TrivialAcceptRecursive(lpRootNode + (lu16FirstChild + 1));
+            {
+                TrivialAcceptRecursive(&mJobData.mpRootNode[lu16FirstChild + 1]);
+            }
             if ((lpChildInfo[2].mxSubTreeEntityFlags & mxCurrentEntityTypeFlags) != 0)
-                lpResult = TrivialAcceptRecursive(lpRootNode + (lu16FirstChild + 2));
-            if ((lpChildInfo[3].mxSubTreeEntityFlags & mxCurrentEntityTypeFlags) == 0)
-                return lpResult;
-
-            lpNode = lpRootNode + (lu16FirstChild + 3);
+            {
+                TrivialAcceptRecursive(&mJobData.mpRootNode[lu16FirstChild + 2]);
+            }
+            if ((lpChildInfo[3].mxSubTreeEntityFlags & mxCurrentEntityTypeFlags) != 0)
+            {
+                TrivialAcceptRecursive(&mJobData.mpRootNode[lu16FirstChild + 3]);
+            }
         }
     }
 }

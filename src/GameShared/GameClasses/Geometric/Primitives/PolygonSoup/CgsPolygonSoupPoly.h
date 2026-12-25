@@ -4,6 +4,12 @@
 #include "types.hpp"
 #include "BrnCommonTypes.h"   // VecFloat (rw::math::vpu::Vector4)
 #include "SDKs/EATech/include/rw/math/vpu/vector_intrinsic.h"
+#include "SDKs/EATech/include/rw/math/vpu/scalar.h"                                   // IsValid(VecFloat)
+#include "SDKs/EATech/include/rw/math/vpl/detail/xenon/vec_operation_inline.h"       // VecPermute, VecAnd, VecSplat_Word
+#include "rw/math/fpu/scalar_operation.h"                                             // fpu::IsValid / IsZero
+#include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"                          // the streamed asserts
+#include "GameShared/GameClasses/Numeric/CgsReciprocal.h"                             // NewtonRaphsonReciprocal2
 
 // ============================================================================
 // GameShared/GameClasses/Geometric/Primitives/PolygonSoup/CgsPolygonSoupPoly.h
@@ -58,6 +64,8 @@
 // 0x82844EC0, 0x82844F20 and 0x82844F80.
 // ============================================================================
 
+#define CGS_ARTIST_CGSPOLYGONSOUPPOLY_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\geometric\\primitives\\polygonsoup\\CgsPolygonSoupPoly.h"   // ARTIST 0x820DF680
+
 namespace CgsGeometric
 {
     // DWARF CgsPolygonSoupPoly.h:43..:47, defined in CgsPolygonSoupPoly.cpp:33..:37.
@@ -105,6 +113,68 @@ namespace CgsGeometric
         rw::math::vpu::VectorIntrinsic LoadTagAndIndicesAndCompressedCosines() const { return __loadunalignedvector(this); }
         rw::math::vpu::VectorIntrinsic LoadTag() const { return __vspltw(LoadTagAndIndicesAndCompressedCosines(), 0); }
     };
+
+    // GetEdgeCosineUncompressed, ARTIST 0x82839568, DWARF CgsPolygonSoupPoly.h:155 (its assert names this header). The low five
+    // bits of an edge's byte are a shift of 8, and the cosine is 1 - 9.8696051 / (8 << shift): a logarithmic angle quantisation,
+    // fine near cos 1 (nearly flat edges) and coarse for sharp ones. The numerator is the word at 0x820DF65C (0x411DE9E7), one ulp
+    // above pi squared. The shift is 64 bits wide, so codes 29..31 do not wrap here; LoadEdgeCosines clamps them at 28.
+    inline f32 PolygonSoupPoly::GetEdgeCosineUncompressed(s32 liEdge) const
+    {
+        CGS_ASSERT_AT(liEdge >= 0 && liEdge < 4, "liEdge >= 0 && liEdge < 4", CGS_ARTIST_CGSPOLYGONSOUPPOLY_H_FILE, 156);
+        u64 lu64ComprEdgeCos = mauCompressedEdgeCosines[liEdge] & 0x1F;
+        u64 lu64Shifted = static_cast<u64>(8) << lu64ComprEdgeCos;
+        return 1.0f - 9.86960506439209f / static_cast<f32>(lu64Shifted);
+    }
+
+    // LoadEdgeCosines, ARTIST 0x8283A120, DWARF CgsPolygonSoupPoly.h:187: the four cosines at once, then checked against the
+    // scalar form above. Lines 244..247 stream the constant 0.01f (0x82002138), not the difference: 0x8283A580, 0x8283A624.
+    inline void PolygonSoupPoly::LoadEdgeCosines(VecFloat& lOutEdge0, VecFloat& lOutEdge1, VecFloat& lOutEdge2, VecFloat& lOutEdge3) const
+    {
+        using namespace rw::math::vpl;
+        using rw::math::vpu::VectorIntrinsic;
+
+        // The code bytes 8..11 gathered into the four lanes.
+        VectorIntrinsic lPoly = LoadTagAndIndicesAndCompressedCosines();
+        VectorIntrinsic lPermuted = VecPermute(lPoly, lPoly, gPolygonSoupPoly_EdgePermuteMask);
+        VectorIntrinsic lEdgeCompressed = __vminuw(VecAnd(lPermuted, gPolygonSoupPoly_EdgeAngleMask), gPolygonSoupPoly_MaxShift);
+        VectorIntrinsic lFixedPointEdgeCosines = __vslw(gPolygonSoupPoly_Eight, lEdgeCompressed);
+        VectorIntrinsic lFloatEdgeCosines = VecConvertUnsignedFixedPointToFloat<0>(lFixedPointEdgeCosines);
+        VectorIntrinsic lRecip = CgsNumeric::NewtonRaphsonReciprocal2(lFloatEdgeCosines);
+        VectorIntrinsic lDivided = VecMult(gPolygonSoupPoly_EdgeDecompressScale, lRecip);
+        VectorIntrinsic lResult = VecSub(VecGetOne(), lDivided);
+
+        lOutEdge0 = VecFloat(VecSplat_Word<0>(lResult));
+        lOutEdge1 = VecFloat(VecSplat_Word<1>(lResult));
+        lOutEdge2 = VecFloat(VecSplat_Word<2>(lResult));
+        lOutEdge3 = VecFloat(VecSplat_Word<3>(lResult));
+
+        f32 lUnOptimisedEdge0 = GetEdgeCosineUncompressed(0);
+        f32 lUnOptimisedEdge1 = GetEdgeCosineUncompressed(1);
+        f32 lUnOptimisedEdge2 = GetEdgeCosineUncompressed(2);
+        f32 lUnOptimisedEdge3 = GetEdgeCosineUncompressed(3);
+
+        CGS_ASSERT_STREAM_AT(rw::math::fpu::IsValid(lUnOptimisedEdge0), lUnOptimisedEdge0, CGS_ARTIST_CGSPOLYGONSOUPPOLY_H_FILE, 238);
+        CGS_ASSERT_STREAM_AT(rw::math::fpu::IsValid(lUnOptimisedEdge1), lUnOptimisedEdge1, CGS_ARTIST_CGSPOLYGONSOUPPOLY_H_FILE, 239);
+        CGS_ASSERT_STREAM_AT(rw::math::fpu::IsValid(lUnOptimisedEdge2), lUnOptimisedEdge2, CGS_ARTIST_CGSPOLYGONSOUPPOLY_H_FILE, 240);
+        CGS_ASSERT_STREAM_AT(rw::math::fpu::IsValid(lUnOptimisedEdge3), lUnOptimisedEdge3, CGS_ARTIST_CGSPOLYGONSOUPPOLY_H_FILE, 241);
+
+        CGS_ASSERT_STREAM_AT(rw::math::fpu::IsZero(lOutEdge0 - lUnOptimisedEdge0), 0.01f, CGS_ARTIST_CGSPOLYGONSOUPPOLY_H_FILE, 244);
+        CGS_ASSERT_STREAM_AT(rw::math::fpu::IsZero(lOutEdge1 - lUnOptimisedEdge1), 0.01f, CGS_ARTIST_CGSPOLYGONSOUPPOLY_H_FILE, 245);
+        CGS_ASSERT_STREAM_AT(rw::math::fpu::IsZero(lOutEdge2 - lUnOptimisedEdge2), 0.01f, CGS_ARTIST_CGSPOLYGONSOUPPOLY_H_FILE, 246);
+        CGS_ASSERT_STREAM_AT(rw::math::fpu::IsZero(lOutEdge3 - lUnOptimisedEdge3), 0.01f, CGS_ARTIST_CGSPOLYGONSOUPPOLY_H_FILE, 247);
+
+        VecFloat lvfFloatEdgeCosines(lFloatEdgeCosines);
+        CGS_ASSERT_STREAM_AT(IsValid(lvfFloatEdgeCosines), lvfFloatEdgeCosines.GetFloat(), CGS_ARTIST_CGSPOLYGONSOUPPOLY_H_FILE, 251);
+        CGS_ASSERT_STREAM_AT(lvfFloatEdgeCosines == lvfFloatEdgeCosines, lvfFloatEdgeCosines.GetFloat(), CGS_ARTIST_CGSPOLYGONSOUPPOLY_H_FILE, 252);
+
+        VecFloat lvfRecip(lRecip);
+        CGS_ASSERT_STREAM_AT(IsValid(lvfRecip), lvfRecip.GetFloat(), CGS_ARTIST_CGSPOLYGONSOUPPOLY_H_FILE, 256);
+        CGS_ASSERT_STREAM_AT(lvfRecip == lvfRecip, lvfRecip.GetFloat(), CGS_ARTIST_CGSPOLYGONSOUPPOLY_H_FILE, 257);
+
+        VecFloat lvfResult(lResult);
+        CGS_ASSERT_STREAM_AT(IsValid(lvfResult), lvfResult.GetFloat(), CGS_ARTIST_CGSPOLYGONSOUPPOLY_H_FILE, 261);
+        CGS_ASSERT_STREAM_AT(lvfResult == lvfResult, lvfResult.GetFloat(), CGS_ARTIST_CGSPOLYGONSOUPPOLY_H_FILE, 262);
+    }
 }
 
 #endif // CGS_POLYGON_SOUP_POLY_H

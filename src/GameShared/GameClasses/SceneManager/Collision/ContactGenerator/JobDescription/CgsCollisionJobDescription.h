@@ -131,6 +131,7 @@ namespace CgsCollision
         // X360 0x82916EB0: `lwz r3, 0xF0(r3)` — return the job's results list.
         // Called by PolygonSoupTesterJob::ExecuteFillTriangleCache.
         CollisionResultList* GetResultsList() const { return mpResultsList; }
+        f32 GetPadding() const { return mfRadius; }   // DWARF lists it beside the member (its mfPadding); ARTIST 0x829226F4 expands it
 
         // GetType @0x82916E98 (6): `lbz r11, 0xFF(r11)` — the job-type id the tester's
         // Execute switches on. ⭐ ADDED 2026-08-10 (fill-worker wave 2): this is the

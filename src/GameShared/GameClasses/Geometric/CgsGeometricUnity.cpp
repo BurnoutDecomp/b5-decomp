@@ -6,6 +6,9 @@
 // level in definition order: 12/16 transitions forward);
 // first member: the one PS3's static constructor names (_GLOBAL__I_ of CgsGeometric::CubicSpline::BuildCatmullRom).
 
+// The path this unit's copies of CgsPolygonSoupList.h's asserts carry (ARTIST 0x820DF728).
+#define CGS_ARTIST_FILE_CGSPOLYGONSOUPLIST_H "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\geometric\\primitives\\polygonsoup\\CgsPolygonSoupList.h"
+
 #include "Intersection/CgsIntersectionPerfMon.cpp"  // PS3 B54E08 (RegisterPerformanceMonitors), ahead of the first anchor B54E0C
 #include "Primitives/CgsHermiteSpline.cpp"  // ARTIST's first two start-up constants (0x82CD2CB0, 0x82CD2CB4)
 #include "Primitives/CgsFrustum.cpp"

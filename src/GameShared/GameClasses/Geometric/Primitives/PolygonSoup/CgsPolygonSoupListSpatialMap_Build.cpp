@@ -1,468 +1,234 @@
 #include "GameShared/GameClasses/Geometric/Primitives/PolygonSoup/CgsPolygonSoupListSpatialMap.h"
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"
 #include "GameShared/GameClasses/Memory/CgsLinearMalloc.h"
-#include "GameShared/GameClasses/Geometric/Primitives/CgsAxisAlignedBox4.h"
 #include "GameShared/GameClasses/Geometric/Primitives/PolygonSoup/CgsPolygonSoup.h"
 #include "GameShared/GameClasses/Geometric/Primitives/PolygonSoup/CgsPolygonSoupList.h"
 #include "GameShared/GameClasses/Geometric/Primitives/PolygonSoup/CgsPolygonSoupSpacialNode.h"
-#define CGS_ARTIST_FILE_CGSPOLYGONSOUPLIST_H "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\geometric\\primitives\\polygonsoup\\CgsPolygonSoupList.h"
 
-// ============================================================================
-// CgsGeometric::PolygonSoupListSpatialMap::BuildSpacialPartition @0x82841740
-//   -- reconstructed from BURNOUT_X360_ARTIST.XEX (2,255 instructions).
+#define CGS_ARTIST_SPATIAL_MAP_BUILD_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\geometric\\Primitives/PolygonSoup/CgsPolygonSoupListSpatialMap.cpp"
+
+// CgsGeometric::PolygonSoupListSpatialMap::BuildSpacialPartition, ARTIST 0x82841740 (9,020 bytes),
+// DWARF CgsPolygonSoupListSpatialMap.cpp:167. Locals and their scopes are DWARF's; the statement order is
+// the PS3 line table's (line numbers below); every message and assert line is read from ARTIST.
 //
-// This is the function that turns the registered PolygonSoupLists into the
-// queryable structure everything downstream needs. Until it runs, mpLeafNodes is
-// null and TriangleCacheManager::StartUpdateTriangleCaches @0x828BECF8 returns at
-// its own first guard (`lwz r11, 0x48(r29) ; beq epilogue`), so no triangle cache
-// is ever filled.
-//
-// ARITY / PARAMETER NAMES are DWARF, not guessed. IDA's X360 prototype prints
-// EIGHTEEN int parameters under "local variable allocation has failed" and is
-// garbage. The PS3 mangle @0xB605EC settles it:
-//   ._ZN12CgsGeometric25PolygonSoupListSpatialMap21BuildSpacialPartition
-//     EPN9CgsMemory12LinearMallocEii
-//   void BuildSpacialPartition(CgsMemory::LinearMalloc* lpAllocator,
-//                              int32_t liNumLevels, int32_t liQueryBufferSize)
-// ⚠️ The declaration this replaces named the last two `liListsPerNode` /
-// `liItemBudget` and described them as a per-node list cap and an item budget.
-// That reading was wrong: DWARF names them liNumLevels / liQueryBufferSize, the
-// body's own assert is "Num levels must be between 1 and 8", and the sole call
-// site passes (…, 8, 2048) -- 8 == KI_MAX_LEVELS, 2048 == miQueryBufferSize.
-//
-// WHAT IT BUILDS: a UNIFORM QUADTREE OVER XZ (full extent kept in Y). Level L
-// holds a (1<<L) x (1<<L) grid of 48-byte PolygonSoupSpacialNode, laid out
-// row-major as [liX * levelSize + liZ]; a node's four children in level L+1 are
-// (2liX, 2liZ), (2liX+1, 2liZ), (2liX, 2liZ+1), (2liX+1, 2liZ+1). The BOTTOM
-// level's nodes instead index the flat PolygonSoupLeafNode array -- one leaf per
-// polygon soup -- and are filled by a two-pass counting sort. Finally every
-// node's box is refitted bottom-up from its children.
-//
-// ⚠️⚠️ EVERY node/array carve below uses sizeof(), never a console byte literal.
-// The nodes are CARVED AT RUNTIME (not deserialised), so their pointer slots
-// widen 4->8 on x64; sizeof happens to stay 48 because Vector4's alignas(16)
-// absorbs it, and that coincidence is GATED in
-// CgsPolygonSoupSpacialNode_embed_check.cpp rather than trusted.
-//
-// FAITHFULNESS NOTE (flagged, not hidden): the console computes each grid index
-// with `vrefp` + two Newton-Raphson steps followed by `fctiwz`. A single-precision
-// divide is at least as accurate as that refined reciprocal, so the truncation
-// agrees everywhere except possibly on an exact cell boundary, where the console
-// itself is at the mercy of its estimate. Written as a plain divide, with the same
-// truncating (toward-zero) conversion. This is the same faithful-not-bit-exact
-// call the cache-manager wave made for vrsqrtefp.
-// ============================================================================
+// It builds a uniform quadtree over XZ with the full extent in Y. Level L is a (1 << L) x (1 << L) grid of
+// nodes laid out [liX * width + liZ]; a node's four children in the next level are (2X, 2Z), (2X+1, 2Z),
+// (2X, 2Z+1), (2X+1, 2Z+1). The bottom level's nodes index the leaves instead (one leaf per polygon soup),
+// filled in two passes: count, then store. Every box is then refitted from the bottom level up, starting
+// from the node's own centre, so a node without children collapses to a point.
+// The grid pass gives the bottom nodes four child indices too, so the counting pass adds to that four (0x828421C8
+// stores it, 0x82842F58..0x82842F60 increments it) and every bottom array has four entries to spare.
 
 namespace CgsGeometric
 {
-    // ------------------------------------------------------------------------
-    // Small helpers kept local to this TU: the console does all of this with
-    // vminfp / vmaxfp / vspltw on whole registers.
-    // ------------------------------------------------------------------------
-    namespace
+    void PolygonSoupListSpatialMap::BuildSpacialPartition(CgsMemory::LinearMalloc* lpAllocator, s32 liNumLevels, s32 liQueryBufferSize)
     {
-        // Keep all four box lanes in the console's native min/max operations.
-        inline void AccumulateMin(Vector3& lrAccum, const Vector3& lrValue)
-        {
-            lrAccum = rw::math::vpu::Min(lrAccum, lrValue);
-        }
-
-        inline void AccumulateMax(Vector3& lrAccum, const Vector3& lrValue)
-        {
-            lrAccum = rw::math::vpu::Max(lrAccum, lrValue);
-        }
-
-        // The console seeds each refit accumulator with the node's own box CENTRE
-        // (vaddfp of the two corners, times vcsxwfp128(1,1) == 0.5), all four lanes.
-        inline Vector3 BoxCentre(const AxisAlignedBox& lrBox)
-        {
-            const rw::math::vpu::VectorIntrinsic lvHalf = __vcfsx(__vspltisw(1), 1);
-            const rw::math::vpu::VectorIntrinsic lvSum = __vaddfp(lrBox.mMin.GetVector(), lrBox.mMax.GetVector());
-            return Vector3(__vmulfp(lvSum, lvHalf));
-        }
-
-        inline void SetZero(Vector3& lrVector)
-        {
-            lrVector.SetZero();
-        }
-    }
-
-    void PolygonSoupListSpatialMap::BuildSpacialPartition(
-        CgsMemory::LinearMalloc* lpAllocator, s32 liNumLevels, s32 liQueryBufferSize)
-    {
-        // -- 0. Guards + the opening banner --------------------------------------
-        // :172 / :173, both strings read out of the X360 image.
-        CGS_ASSERT(lpAllocator != 0, "No allocator specified\n");
-        CGS_ASSERT(liNumLevels >= 1 && liNumLevels <= KI_MAX_LEVELS,
-                   "Num levels must be between 1 and 8\n");
+        CGS_ASSERT_STREAM_AT(lpAllocator != NULL, "No allocator specified\n", CGS_ARTIST_SPATIAL_MAP_BUILD_FILE, 172);
+        CGS_ASSERT_STREAM_AT(liNumLevels >= 1 && liNumLevels <= KI_MAX_LEVELS, "Num levels must be between 1 and 8\n", CGS_ARTIST_SPATIAL_MAP_BUILD_FILE, 173);
 
         if (CgsDev::Message::gxMessageFilterFlags & 1)
+        {
             *CgsDev::Log::gpDebugPrint << "Building spacial partition\n";
+        }
 
-        // The running world bounds over every polygon soup. The console zeroes two
-        // stack vectors here and folds every leaf box into them, so an EMPTY map
-        // legitimately keeps the degenerate {0,0,0}..{0,0,0} box -- reproduced.
-        Vector3 lvGlobalMin;
-        Vector3 lvGlobalMax;
-        SetZero(lvGlobalMin);
-        SetZero(lvGlobalMax);
+        s32 liSoupList;
+        s32 liTotalSoups;
+        s32 liLevelSize;
+        s32 liLevelIndex;
+        s32 liSoupIndex;
+        s32 liLevelWidth;
+        PolygonSoupSpacialNode* lpNodes;
+        s32 liNode;
+        PolygonSoupLeafNode* lpLeafNodes;
+        Vector3 lMin;
+        Vector3 lMax;
+
+        lMin.SetZero();
+        lMax.SetZero();
 
         lpAllocator->SetAlignment(16);
 
-        // -- 1. How many leaves will there be? -----------------------------------
-        // One leaf per polygon soup, summed over every registered list.
-        s32 liTotalPolygonSoups = 0;
-        for (s32 liList = 0; liList < miNumSoupLists; ++liList)
-            liTotalPolygonSoups += GetPolySoupList(liList)->miNumPolySoups;
-
-        // -- 2. One parent-node grid per level -----------------------------------
-        // Level L has (1<<L)^2 == 4^L nodes; the console tracks that with `slwi r28, r28, 2`.
+        // :196, one leaf per polygon soup.
+        liTotalSoups = 0;
+        for (liSoupList = 0; liSoupList < miNumSoupLists; ++liSoupList)
         {
-            s32 liLevelNodes = 1;
-            for (s32 liLevel = 0; liLevel < liNumLevels; ++liLevel)
+            liTotalSoups += GetPolySoupList(liSoupList)->GetNumPolygonSoups();
+        }
+
+        // :202, one grid of nodes per level.
+        for (liLevelIndex = 0, liLevelSize = 1; liLevelIndex < liNumLevels; ++liLevelIndex, liLevelSize *= 4)
+        {
+            mapParentNodes[liLevelIndex] = lpAllocator->MallocArray<PolygonSoupSpacialNode>(liLevelSize);
+            maiParentNodeCounts[liLevelIndex] = liLevelSize;
+            CGS_ASSERT_STREAM_AT(mapParentNodes[liLevelIndex] != NULL, "Failed to allocate parent node array " << liLevelIndex << "\n", CGS_ARTIST_SPATIAL_MAP_BUILD_FILE, 206);
+            if (CgsDev::Message::gxMessageFilterFlags & 1)
             {
-                mapParentNodes[liLevel] = static_cast<PolygonSoupSpacialNode*>(
-                    lpAllocator->Malloc(sizeof(PolygonSoupSpacialNode) *
-                                        static_cast<size_t>(liLevelNodes)));
-                maiParentNodeCounts[liLevel] = liLevelNodes;
-
-                // :206 "Failed to allocate parent node array "
-                CGS_ASSERT(mapParentNodes[liLevel] != 0,
-                           "Failed to allocate parent node array ");
-
-                if (CgsDev::Message::gxMessageFilterFlags & 1)
-                {
-                    *CgsDev::Log::gpDebugPrint
-                        << "Allocated parent node level " << liLevel
-                        << ", Used: "  << static_cast<u32>(lpAllocator->GetUsage())
-                        << ", Free: "  << static_cast<u32>(lpAllocator->GetFreeMemory())
-                        << "\n";
-                }
-
-                liLevelNodes <<= 2;
+                *CgsDev::Log::gpDebugPrint << "Allocated parent node level " << liLevelIndex << ", Used: " << lpAllocator->GetUsage() << ", Free: " << lpAllocator->GetFreeMemory() << "\n";
             }
         }
 
-        // -- 3. The flat leaf array ----------------------------------------------
-        PolygonSoupLeafNode* lpaLeafNodes = static_cast<PolygonSoupLeafNode*>(
-            lpAllocator->Malloc(sizeof(PolygonSoupLeafNode) *
-                                static_cast<size_t>(liTotalPolygonSoups)));
-        miLeafNodeCount = liTotalPolygonSoups;
-
-        // :213 "Failed to allocate " <n> " leaf nodes\n"
-        CGS_ASSERT(lpaLeafNodes != 0, "Failed to allocate  leaf nodes\n");
-
+        lpLeafNodes = lpAllocator->MallocArray<PolygonSoupLeafNode>(liTotalSoups);
+        miLeafNodeCount = liTotalSoups;
+        CGS_ASSERT_STREAM_AT(lpLeafNodes != NULL, "Failed to allocate " << liTotalSoups << " leaf nodes\n", CGS_ARTIST_SPATIAL_MAP_BUILD_FILE, 213);
         if (CgsDev::Message::gxMessageFilterFlags & 1)
         {
-            *CgsDev::Log::gpDebugPrint
-                << "Allocated " << liTotalPolygonSoups
-                << " leaf nodes, Used: " << static_cast<u32>(lpAllocator->GetUsage())
-                << ", Free: "            << static_cast<u32>(lpAllocator->GetFreeMemory())
-                << "\n";
+            *CgsDev::Log::gpDebugPrint << "Allocated " << liTotalSoups << " leaf nodes, Used: " << lpAllocator->GetUsage() << ", Free: " << lpAllocator->GetFreeMemory() << "\n";
         }
 
-        // -- 4. Fill the leaves, and learn the world bounds while doing it -------
-        s32 liLeaf = 0;
-        for (s32 liList = 0; liList < miNumSoupLists; ++liList)
+        // :218, fill the leaves and grow the world box. The leaves are counted again (0x82841E48, 0x82841F74).
+        liTotalSoups = 0;
+        for (liSoupList = 0; liSoupList < miNumSoupLists; ++liSoupList)
         {
-            const PolygonSoupList* lpList = GetPolySoupList(liList);
-
-            // The soup pointer table and the box array, both relocated by FixUp.
-            // ⚠️ The table entry width is the HOST pointer width (8 on x64): the PC
-            // porter emits a u64 table ('<%dQ'), which is why this indexes as
-            // PolygonSoup* const* and not by the console's 4-byte step.
-            const PolygonSoup* const* lpapSoups =
-                reinterpret_cast<const PolygonSoup* const*>(lpList->mpapPolySoups);
-            const AxisAlignedBox4* lpaBoxes =
-                reinterpret_cast<const AxisAlignedBox4*>(lpList->mpaPolySoupBoxes);
-
-            for (s32 liSoup = 0; liSoup < lpList->miNumPolySoups; ++liSoup)
+            const PolygonSoupList* lpList = GetPolySoupList(liSoupList);
+            for (liSoupIndex = 0; liSoupIndex < lpList->GetNumPolygonSoups(); ++liSoupIndex)
             {
-                // The boxes are packed four to an AxisAlignedBox4 block.
-                const s32 li4BoxIndex = liSoup / 4;
-                const s32 liBoxLane   = liSoup % 4;
-
-                // :196, from CgsPolygonSoupList.h -- an INLINED accessor assert. The
-                // console's bound is (miNumPolySoups + 3) >> 2, i.e. the block count.
-                CGS_ASSERT_AT(li4BoxIndex >= 0 && li4BoxIndex < ((lpList->miNumPolySoups + 3) >> 2),
-                           "li4BoxIndex >= 0 && li4BoxIndex < GetNum4Boxes()", CGS_ARTIST_FILE_CGSPOLYGONSOUPLIST_H, 196);
-
-                PolygonSoupLeafNode& lrLeaf = lpaLeafNodes[liLeaf];
-                lrLeaf.mBox = lpaBoxes[li4BoxIndex].GetAxisAlignedBox(
-                    static_cast<u32>(liBoxLane));
-
-                // :167, likewise an inlined CgsPolygonSoupList.h accessor assert.
-                CGS_ASSERT(liSoup >= 0 && liSoup < lpList->miNumPolySoups,
-                           "liPolySoupIndex >= 0 && liPolySoupIndex < GetNumPolySoups()");
-
-                lrLeaf.mpPolygonSoup = lpapSoups[liSoup];
-                // The soup's own serialised byte size (CgsPolygonSoup.h mu16SoupSize,
-                // X360 +0x18, x64 +0x20 -- reached BY NAME so the widening is automatic).
-                // The leaf carries it so the tester job knows how much to fetch.
-                lrLeaf.mu16PolygonSoupSize = lrLeaf.mpPolygonSoup->mu16SoupSize;
-
-                AccumulateMin(lvGlobalMin, lrLeaf.mBox.mMin);
-                AccumulateMax(lvGlobalMax, lrLeaf.mBox.mMax);
-
-                ++liLeaf;
+                PolygonSoupLeafNode& lNode = lpLeafNodes[liTotalSoups];
+                lNode.mBox = lpList->GetAxisAlignedBox(liSoupIndex);
+                lNode.mpPolygonSoup = lpList->GetPolygonSoup(liSoupIndex);
+                lNode.mu16PolygonSoupSize = lNode.mpPolygonSoup->mu16SoupSize;
+                ++liTotalSoups;
+                lMin = rw::math::vpu::Min(lNode.mBox.GetMin(), lMin);
+                lMax = rw::math::vpu::Max(lNode.mBox.GetMax(), lMax);
             }
         }
 
-        // -- 5. Lay out every level's grid, and wire the child indices -----------
+        Vector3 lBoxSize;
+
+        // :243, lay out every level's grid and its child indices.
+        for (liLevelIndex = 0, liLevelWidth = 1; liLevelIndex < liNumLevels; ++liLevelIndex, liLevelWidth *= 2)
         {
-            s32 liLevelSize = 1;   // nodes per axis at this level
-            for (s32 liLevel = 0; liLevel < liNumLevels; ++liLevel)
+            lBoxSize = Vector3((lMax.GetX() - lMin.GetX()) / static_cast<f32>(liLevelWidth),
+                               lMax.GetY() - lMin.GetY(),
+                               (lMax.GetZ() - lMin.GetZ()) / static_cast<f32>(liLevelWidth));
+
+            PolygonSoupSpacialNode* lpNode = mapParentNodes[liLevelIndex];
+            for (s32 liX = 0; liX < liLevelWidth; ++liX)
             {
-                // The cell spans the world bounds on X and Z; Y keeps the FULL extent,
-                // so this is a 2D partition of a 3D world (the console only divides
-                // lanes 0 and 2 -- lane 1 goes through the vperm untouched).
-                const f32 lfInvLevelSize = 1.0f / static_cast<f32>(liLevelSize);
-                const Vector3 lvWorldExtent = rw::math::vpu::Subtract(lvGlobalMax, lvGlobalMin);
-                const Vector4 lvCellScale(lfInvLevelSize, 1.0f, lfInvLevelSize, lfInvLevelSize);
-                Vector3 lvCell(__vmulfp(lvWorldExtent.GetVector(), lvCellScale.GetVector()));
-                lvCell.GetVector().v[3] = lvCell.GetVector().v[0];   // the vperm's spare lane
-
-                // The next finer level, which the child indices address.
-                const s32 liChildLevelSize  = liLevelSize * 2;
-                const s32 liChildNodeCount  = liChildLevelSize * liChildLevelSize;
-
-                PolygonSoupSpacialNode* lpaNodes = mapParentNodes[liLevel];
-                s32 liNode = 0;
-
-                for (s32 liX = 0; liX < liLevelSize; ++liX)
+                for (s32 liZ = 0; liZ < liLevelWidth; ++liZ)
                 {
-                    for (s32 liZ = 0; liZ < liLevelSize; ++liZ, ++liNode)
-                    {
-                        PolygonSoupSpacialNode& lrNode = lpaNodes[liNode];
-
-                        const VecFloat lvXIndex(static_cast<f32>(liX));
-                        const VecFloat lvZIndex(static_cast<f32>(liZ));
-                        Vector3 lvXOffset(__vmulfp(lvCell.GetVector(), lvXIndex.GetVector()));
-                        lvXOffset.GetVector().v[1] = 0.0f;
-                        lvXOffset.GetVector().v[2] = 0.0f;
-                        lvXOffset.GetVector().v[3] = 0.0f;
-                        Vector3 lvZOffset(__vmulfp(lvCell.GetVector(), lvZIndex.GetVector()));
-                        lvZOffset.GetVector().v[0] = 0.0f;
-                        lvZOffset.GetVector().v[1] = 0.0f;
-                        lvZOffset.GetVector().v[3] = 0.0f;
-                        lrNode.mBox.mMin = rw::math::vpu::Add(
-                            rw::math::vpu::Add(lvGlobalMin, lvXOffset), lvZOffset);
-                        lrNode.mBox.mMin.GetVector().v[3] = lrNode.mBox.mMin.GetVector().v[0];
-
-                        // vaddfp128 v0, v127, v126 -- max = min + cell, all four lanes.
-                        lrNode.mBox.mMax = rw::math::vpu::Add(lrNode.mBox.mMin, lvCell);
-
-                        // Four child indices, carved one 8-byte block per node.
-                        lrNode.mpaIndices = static_cast<u16*>(
-                            lpAllocator->Malloc(4u * sizeof(u16)));
-                        lrNode.mu16NumIndices = 4;
-
-                        // Row-major [liX * levelSize + liZ] at the finer level:
-                        //   (2liX, 2liZ) (2liX+1, 2liZ) (2liX, 2liZ+1) (2liX+1, 2liZ+1)
-                        const s32 liChild0 = (2 * liX)     * liChildLevelSize + (2 * liZ);
-                        const s32 liChild1 = (2 * liX + 1) * liChildLevelSize + (2 * liZ);
-
-                        lrNode.mpaIndices[0] = static_cast<u16>(liChild0);
-                        lrNode.mpaIndices[1] = static_cast<u16>(liChild1);
-                        lrNode.mpaIndices[2] = static_cast<u16>(liChild0 + 1);
-                        lrNode.mpaIndices[3] = static_cast<u16>(liChild1 + 1);
-
-                        // :268 .. :271 -- one per child. The console re-reads each index
-                        // back out of the freshly-stored array (lhz) before comparing, so
-                        // these are genuinely u16 comparisons.
-                        CGS_ASSERT(lrNode.mpaIndices[0] < liChildNodeCount,
-                                   "Index 0 is out of range: Index=");
-                        CGS_ASSERT(lrNode.mpaIndices[1] < liChildNodeCount,
-                                   "Index 1 is out of range: Index=");
-                        CGS_ASSERT(lrNode.mpaIndices[2] < liChildNodeCount,
-                                   "Index 2 is out of range: Index=");
-                        CGS_ASSERT(lrNode.mpaIndices[3] < liChildNodeCount,
-                                   "Index 3 is out of range: Index=");
-                    }
+                    Vector3 lBoxMin = Vector3(lMin.GetX() + lBoxSize.GetX() * static_cast<f32>(liX),
+                                              lMin.GetY(),
+                                              lMin.GetZ() + lBoxSize.GetZ() * static_cast<f32>(liZ));
+                    Vector3 lBoxMax = lBoxMin + lBoxSize;
+                    lpNode->mu16NumIndices = 4;
+                    lpNode->mpaIndices = lpAllocator->MallocArray<u16>(4);
+                    lpNode->mBox.Set(lBoxMin, lBoxMax);
+                    s32 liSubLevelWidth = liLevelWidth * 2;
+                    lpNode->mpaIndices[0] = static_cast<u16>((liX * 2) * liSubLevelWidth + (liZ * 2));
+                    lpNode->mpaIndices[1] = static_cast<u16>((liX * 2 + 1) * liSubLevelWidth + (liZ * 2));
+                    lpNode->mpaIndices[2] = static_cast<u16>((liX * 2) * liSubLevelWidth + (liZ * 2 + 1));
+                    lpNode->mpaIndices[3] = static_cast<u16>((liX * 2 + 1) * liSubLevelWidth + (liZ * 2 + 1));
+                    CGS_ASSERT_STREAM_AT(lpNode->mpaIndices[0] < liSubLevelWidth * liSubLevelWidth, "Index 0 is out of range: Index=" << lpNode->mpaIndices[0] << ", Level Size=" << liSubLevelWidth * liSubLevelWidth << "\n", CGS_ARTIST_SPATIAL_MAP_BUILD_FILE, 268);
+                    CGS_ASSERT_STREAM_AT(lpNode->mpaIndices[1] < liSubLevelWidth * liSubLevelWidth, "Index 1 is out of range: Index=" << lpNode->mpaIndices[1] << ", Level Size=" << liSubLevelWidth * liSubLevelWidth << "\n", CGS_ARTIST_SPATIAL_MAP_BUILD_FILE, 269);
+                    CGS_ASSERT_STREAM_AT(lpNode->mpaIndices[2] < liSubLevelWidth * liSubLevelWidth, "Index 2 is out of range: Index=" << lpNode->mpaIndices[2] << ", Level Size=" << liSubLevelWidth * liSubLevelWidth << "\n", CGS_ARTIST_SPATIAL_MAP_BUILD_FILE, 270);
+                    CGS_ASSERT_STREAM_AT(lpNode->mpaIndices[3] < liSubLevelWidth * liSubLevelWidth, "Index 3 is out of range: Index=" << lpNode->mpaIndices[3] << ", Level Size=" << liSubLevelWidth * liSubLevelWidth << "\n", CGS_ARTIST_SPATIAL_MAP_BUILD_FILE, 271);
+                    ++lpNode;
                 }
-
-                if (CgsDev::Message::gxMessageFilterFlags & 1)
-                {
-                    *CgsDev::Log::gpDebugPrint
-                        << "Allocated indices for level " << liLevel
-                        << ", Used: " << static_cast<u32>(lpAllocator->GetUsage())
-                        << ", Free: " << static_cast<u32>(lpAllocator->GetFreeMemory())
-                        << "\n";
-                }
-
-                liLevelSize <<= 1;
+            }
+            if (CgsDev::Message::gxMessageFilterFlags & 1)
+            {
+                *CgsDev::Log::gpDebugPrint << "Allocated indices for level " << liLevelIndex << ", Used: " << lpAllocator->GetUsage() << ", Free: " << lpAllocator->GetFreeMemory() << "\n";
             }
         }
 
-        // -- 6. Bucket every leaf into the BOTTOM level, counting-sort style -----
-        const s32 liLevelWidth = 1 << (liNumLevels - 1);
-        const s32 liNodeCount  = liLevelWidth * liLevelWidth;
-        PolygonSoupSpacialNode* lpaBottom = mapParentNodes[liNumLevels - 1];
+        // :282, bucket the leaves into the bottom level.
+        liLevelWidth = 1 << (liNumLevels - 1);
+        liLevelSize = liLevelWidth * liLevelWidth;
+        lBoxSize = Vector3((lMax.GetX() - lMin.GetX()) / static_cast<f32>(liLevelWidth),
+                           lMax.GetY() - lMin.GetY(),
+                           (lMax.GetZ() - lMin.GetZ()) / static_cast<f32>(liLevelWidth));
+        lpNodes = mapParentNodes[liNumLevels - 1];
 
-        // The bottom level's cell, recomputed exactly as the console does (it does not
-        // reuse the loop's last value; it re-derives from liNumLevels - 1).
-        Vector3 lvBottomCell;
+        for (liSoupIndex = 0; liSoupIndex < liTotalSoups; ++liSoupIndex)
         {
-            const f32 lfInvWidth = 1.0f / static_cast<f32>(liLevelWidth);
-            const Vector3 lvWorldExtent = rw::math::vpu::Subtract(lvGlobalMax, lvGlobalMin);
-            const Vector4 lvCellScale(lfInvWidth, 1.0f, lfInvWidth, lfInvWidth);
-            lvBottomCell = Vector3(__vmulfp(lvWorldExtent.GetVector(), lvCellScale.GetVector()));
-            lvBottomCell.GetVector().v[3] = lvBottomCell.GetVector().v[0];
+            s32 liX = static_cast<s32>(static_cast<f32>((lpLeafNodes[liSoupIndex].mBox.GetCentrePos().GetX() - lMin.GetX()) / lBoxSize.GetX()));
+            s32 liZ = static_cast<s32>(static_cast<f32>((lpLeafNodes[liSoupIndex].mBox.GetCentrePos().GetZ() - lMin.GetZ()) / lBoxSize.GetZ()));
+            liNode = liX * liLevelWidth + liZ;
+            CGS_ASSERT_STREAM_AT(liX >= 0 && liX < liLevelWidth, "X is out of range: liX=" << liX << ", liLevelWidth=" << liLevelWidth << "\n", CGS_ARTIST_SPATIAL_MAP_BUILD_FILE, 296);
+            CGS_ASSERT_STREAM_AT(liZ >= 0 && liZ < liLevelWidth, "Z is out of range: liZ=" << liZ << ", liLevelWidth=" << liLevelWidth << "\n", CGS_ARTIST_SPATIAL_MAP_BUILD_FILE, 297);
+            CGS_ASSERT_STREAM_AT(liNode >= 0 && liNode < liLevelSize, "Node Index is out of range: liNode=" << liNode << ", liLevelSize=" << liLevelSize << "\n", CGS_ARTIST_SPATIAL_MAP_BUILD_FILE, 298);
+            ++lpNodes[liNode].mu16NumIndices;
         }
 
-        // PASS 1 -- count. :296 / :297 / :298.
-        for (s32 li = 0; li < miLeafNodeCount; ++li)
+        for (liNode = 0; liNode < liLevelSize; ++liNode)
         {
-            const PolygonSoupLeafNode& lrLeaf = lpaLeafNodes[li];
-
-            // centre = (min + max) * 0.5  (vaddfp then vmulfp by vcsxwfp128(1,1))
-            const Vector3 lvCentre = BoxCentre(lrLeaf.mBox);
-            const f32 lfCentreX = static_cast<f32>(lvCentre.GetX());
-            const f32 lfCentreZ = static_cast<f32>(lvCentre.GetZ());
-
-            const s32 liX = static_cast<s32>((lfCentreX - static_cast<f32>(lvGlobalMin.GetX()))
-                                              / static_cast<f32>(lvBottomCell.GetX()));
-            const s32 liZ = static_cast<s32>((lfCentreZ - static_cast<f32>(lvGlobalMin.GetZ()))
-                                              / static_cast<f32>(lvBottomCell.GetZ()));
-            const s32 liNode = liX * liLevelWidth + liZ;
-
-            CGS_ASSERT(liX >= 0 && liX < liLevelWidth, "X is out of range: liX=");
-            CGS_ASSERT(liZ >= 0 && liZ < liLevelWidth, "Z is out of range: liZ=");
-            CGS_ASSERT(liNode >= 0 && liNode < liNodeCount, "Node Index is out of range: liNode=");
-
-            ++lpaBottom[liNode].mu16NumIndices;
+            if (lpNodes[liNode].mu16NumIndices != 0)
+            {
+                lpNodes[liNode].mpaIndices = lpAllocator->MallocArray<u16>(lpNodes[liNode].mu16NumIndices);
+                CGS_ASSERT_STREAM_AT(lpNodes[liNode].mpaIndices != NULL, "Failed to allocate indices for bottom level node\n", CGS_ARTIST_SPATIAL_MAP_BUILD_FILE, 311);
+                lpNodes[liNode].mu16NumIndices = 0;
+            }
         }
 
-        // ALLOCATE -- one index array per non-empty bottom node, then rewind the
-        // count so pass 2 can use it as the write cursor. ⚠️ A node with no leaves
-        // keeps the mpaIndices its level-5 pass gave it (the 4-entry child block) and
-        // a count of zero; the console does exactly this, so the stale pointer is
-        // as-shipped, not an oversight of mine.
-        for (s32 liNode = 0; liNode < liNodeCount; ++liNode)
+        for (liSoupIndex = 0; liSoupIndex < liTotalSoups; ++liSoupIndex)
         {
-            PolygonSoupSpacialNode& lrNode = lpaBottom[liNode];
-            if (lrNode.mu16NumIndices == 0)
-                continue;
-
-            lrNode.mpaIndices = static_cast<u16*>(
-                lpAllocator->Malloc(static_cast<size_t>(lrNode.mu16NumIndices) * sizeof(u16)));
-
-            // :311
-            CGS_ASSERT(lrNode.mpaIndices != 0,
-                       "Failed to allocate indices for bottom level");
-
-            lrNode.mu16NumIndices = 0;
+            s32 liX = static_cast<s32>(static_cast<f32>((lpLeafNodes[liSoupIndex].mBox.GetCentrePos().GetX() - lMin.GetX()) / lBoxSize.GetX()));
+            s32 liZ = static_cast<s32>(static_cast<f32>((lpLeafNodes[liSoupIndex].mBox.GetCentrePos().GetZ() - lMin.GetZ()) / lBoxSize.GetZ()));
+            liNode = liX * liLevelWidth + liZ;
+            CGS_ASSERT_STREAM_AT(liX >= 0 && liX < liLevelWidth, "X is out of range: liX=" << liX << ", liLevelWidth=" << liLevelWidth << "\n", CGS_ARTIST_SPATIAL_MAP_BUILD_FILE, 323);
+            CGS_ASSERT_STREAM_AT(liZ >= 0 && liZ < liLevelWidth, "Z is out of range: liZ=" << liZ << ", liLevelWidth=" << liLevelWidth << "\n", CGS_ARTIST_SPATIAL_MAP_BUILD_FILE, 324);
+            CGS_ASSERT_STREAM_AT(liNode >= 0 && liNode < liLevelSize, "Node Index is out of range: liNode=" << liNode << ", liLevelSize=" << liLevelSize << "\n", CGS_ARTIST_SPATIAL_MAP_BUILD_FILE, 325);
+            lpNodes[liNode].mpaIndices[lpNodes[liNode].mu16NumIndices] = static_cast<u16>(liSoupIndex);
+            ++lpNodes[liNode].mu16NumIndices;
         }
-
-        // PASS 2 -- fill. Identical index math; :323 / :324 / :325.
-        for (s32 li = 0; li < miLeafNodeCount; ++li)
-        {
-            const PolygonSoupLeafNode& lrLeaf = lpaLeafNodes[li];
-
-            const Vector3 lvCentre = BoxCentre(lrLeaf.mBox);
-            const f32 lfCentreX = static_cast<f32>(lvCentre.GetX());
-            const f32 lfCentreZ = static_cast<f32>(lvCentre.GetZ());
-
-            const s32 liX = static_cast<s32>((lfCentreX - static_cast<f32>(lvGlobalMin.GetX()))
-                                              / static_cast<f32>(lvBottomCell.GetX()));
-            const s32 liZ = static_cast<s32>((lfCentreZ - static_cast<f32>(lvGlobalMin.GetZ()))
-                                              / static_cast<f32>(lvBottomCell.GetZ()));
-            const s32 liNode = liX * liLevelWidth + liZ;
-
-            CGS_ASSERT(liX >= 0 && liX < liLevelWidth, "X is out of range: liX=");
-            CGS_ASSERT(liZ >= 0 && liZ < liLevelWidth, "Z is out of range: liZ=");
-            CGS_ASSERT(liNode >= 0 && liNode < liNodeCount, "Node Index is out of range: liNode=");
-
-            PolygonSoupSpacialNode& lrNode = lpaBottom[liNode];
-            lrNode.mpaIndices[lrNode.mu16NumIndices] = static_cast<u16>(li);
-            ++lrNode.mu16NumIndices;
-        }
-
         if (CgsDev::Message::gxMessageFilterFlags & 1)
         {
-            *CgsDev::Log::gpDebugPrint
-                << "Allocated bottom level indices, Used: " << static_cast<u32>(lpAllocator->GetUsage())
-                << ", Free: " << static_cast<u32>(lpAllocator->GetFreeMemory())
-                << "\n";
+            *CgsDev::Log::gpDebugPrint << "Allocated bottom level indices, Used: " << lpAllocator->GetUsage() << ", Free: " << lpAllocator->GetFreeMemory() << "\n";
         }
 
-        // -- 7. Refit every node's box, bottom-up --------------------------------
-        // The console writes this twice because the element types differ: the bottom
-        // level unions LEAF boxes, every level above it unions child NODE boxes.
-        // ⭐ Both seed the accumulator with the node's OWN CENTRE, so a childless node
-        // collapses to a point rather than to an inverted/infinite box.
+        // :336, refit the bottom level to its leaves.
+        lpNodes = mapParentNodes[liNumLevels - 1];
+        liLevelSize = 1 << ((liNumLevels - 1) * 2);
+        for (liNode = 0; liNode < liLevelSize; ++liNode)
         {
-            for (s32 liNode = 0; liNode < liNodeCount; ++liNode)
+            Vector3 lBoxMin = lpNodes[liNode].mBox.GetCentrePos();
+            Vector3 lBoxMax = lpNodes[liNode].mBox.GetCentrePos();
+            for (u16 luSubNode = 0; luSubNode < lpNodes[liNode].mu16NumIndices; ++luSubNode)
             {
-                PolygonSoupSpacialNode& lrNode = lpaBottom[liNode];
-
-                Vector3 lvMin = BoxCentre(lrNode.mBox);
-                Vector3 lvMax = lvMin;
-
-                for (u16 lu16 = 0; lu16 < lrNode.mu16NumIndices; ++lu16)
-                {
-                    const PolygonSoupLeafNode& lrLeaf = lpaLeafNodes[lrNode.mpaIndices[lu16]];
-                    AccumulateMin(lvMin, lrLeaf.mBox.mMin);
-                    AccumulateMax(lvMax, lrLeaf.mBox.mMax);
-                }
-
-                lrNode.mBox.mMin = lvMin;
-                lrNode.mBox.mMax = lvMax;
+                lBoxMin = rw::math::vpu::Min(lBoxMin, lpLeafNodes[lpNodes[liNode].mpaIndices[luSubNode]].mBox.mMin);
+                lBoxMax = rw::math::vpu::Max(lBoxMax, lpLeafNodes[lpNodes[liNode].mpaIndices[luSubNode]].mBox.mMax);
             }
+            lpNodes[liNode].mBox.SetMin(lBoxMin);
+            lpNodes[liNode].mBox.SetMax(lBoxMax);
+        }
 
-            for (s32 liLevel = liNumLevels - 2; liLevel >= 0; --liLevel)
+        // :358, then every level above it to its child nodes.
+        for (liLevelIndex = liNumLevels - 2, liLevelSize = 1 << ((liNumLevels - 2) * 2); liLevelIndex >= 0; --liLevelIndex, liLevelSize /= 4)
+        {
+            lpNodes = mapParentNodes[liLevelIndex];
+            for (liNode = 0; liNode < liLevelSize; ++liNode)
             {
-                PolygonSoupSpacialNode*       lpaLevel = mapParentNodes[liLevel];
-                const PolygonSoupSpacialNode* lpaChild = mapParentNodes[liLevel + 1];
-                const s32 liLevelNodes = 1 << (2 * liLevel);   // slw r30, 1, 2*liLevel
-
-                for (s32 liNode = 0; liNode < liLevelNodes; ++liNode)
+                Vector3 lBoxMin = lpNodes[liNode].mBox.GetCentrePos();
+                Vector3 lBoxMax = lpNodes[liNode].mBox.GetCentrePos();
+                u16 luSubNode;
+                PolygonSoupSpacialNode* lpSubNodes = mapParentNodes[liLevelIndex + 1];
+                for (luSubNode = 0; luSubNode < lpNodes[liNode].mu16NumIndices; ++luSubNode)
                 {
-                    PolygonSoupSpacialNode& lrNode = lpaLevel[liNode];
-
-                    Vector3 lvMin = BoxCentre(lrNode.mBox);
-                    Vector3 lvMax = lvMin;
-
-                    for (u16 lu16 = 0; lu16 < lrNode.mu16NumIndices; ++lu16)
-                    {
-                        const PolygonSoupSpacialNode& lrChild = lpaChild[lrNode.mpaIndices[lu16]];
-                        AccumulateMin(lvMin, lrChild.mBox.mMin);
-                        AccumulateMax(lvMax, lrChild.mBox.mMax);
-                    }
-
-                    lrNode.mBox.mMin = lvMin;
-                    lrNode.mBox.mMax = lvMax;
+                    lBoxMin = rw::math::vpu::Min(lBoxMin, lpSubNodes[lpNodes[liNode].mpaIndices[luSubNode]].mBox.mMin);
+                    lBoxMax = rw::math::vpu::Max(lBoxMax, lpSubNodes[lpNodes[liNode].mpaIndices[luSubNode]].mBox.mMax);
                 }
+                lpNodes[liNode].mBox.SetMin(lBoxMin);
+                lpNodes[liNode].mBox.SetMax(lBoxMax);
             }
         }
 
-        // -- 8. The query scratch, and publish the partition ---------------------
-        mapQueryBuffers[0] = static_cast<u16*>(
-            lpAllocator->Malloc(static_cast<size_t>(liQueryBufferSize) * sizeof(u16)));
-        CGS_ASSERT(mapQueryBuffers[0] != 0, "Failed to allocate query buffer 0\n");   // :382
+        mapQueryBuffers[0] = lpAllocator->MallocArray<u16>(liQueryBufferSize);
+        CGS_ASSERT_STREAM_AT(mapQueryBuffers[0] != NULL, "Failed to allocate query buffer 0\n", CGS_ARTIST_SPATIAL_MAP_BUILD_FILE, 382);
+        mapQueryBuffers[1] = lpAllocator->MallocArray<u16>(liQueryBufferSize);
+        CGS_ASSERT_STREAM_AT(mapQueryBuffers[1] != NULL, "Failed to allocate query buffer 0\n", CGS_ARTIST_SPATIAL_MAP_BUILD_FILE, 384);
 
-        mapQueryBuffers[1] = static_cast<u16*>(
-            lpAllocator->Malloc(static_cast<size_t>(liQueryBufferSize) * sizeof(u16)));
-        CGS_ASSERT(mapQueryBuffers[1] != 0, "Failed to allocate query buffer 1\n");   // :384
-
-        // ⚠️ FLAG, as-shipped: mpOutputQueryBuffer (+0x58) is NOT written here. There
-        // are exactly six Mallocs in the whole function and none is for it, so after a
-        // Clear()/BuildSpacialPartition() cycle it stays null. Reproduced faithfully;
-        // whoever lands RunQuery @0x82843A80 needs to know this.
-        miNumLevels       = liNumLevels;        // +0x5C
-        mpLeafNodes       = lpaLeafNodes;       // +0x48 -- the "is there a partition?" flag
-        miQueryBufferSize = liQueryBufferSize;  // +0x60
-
+        // ARTIST leaves mpOutputQueryBuffer alone here (0x8284393C..0x82843944).
+        miNumLevels = liNumLevels;
+        mpLeafNodes = lpLeafNodes;
+        miQueryBufferSize = liQueryBufferSize;
         if (CgsDev::Message::gxMessageFilterFlags & 1)
         {
-            *CgsDev::Log::gpDebugPrint
-                << "Spacial map complete, Used: " << static_cast<u32>(lpAllocator->GetUsage())
-                << ", Free: " << static_cast<u32>(lpAllocator->GetFreeMemory())
-                << "\n";
+            *CgsDev::Log::gpDebugPrint << "Spacial map complete, Used: " << lpAllocator->GetUsage() << ", Free: " << lpAllocator->GetFreeMemory() << "\n";
         }
     }
 }
 
-#undef CGS_ARTIST_FILE_CGSPOLYGONSOUPLIST_H
+#undef CGS_ARTIST_SPATIAL_MAP_BUILD_FILE

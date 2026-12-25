@@ -243,8 +243,8 @@ struct CGS_ALIGN(16) ContactGeneratorJob
         const rw::collision::GPInstance* lpGPInstance0,
         const rw::collision::GPInstance* lpGPInstance1,
         f32                              lfPadding,
-        u16                              lu16Primitive0Index,
-        u16                              lu16Primitive1Index,
+        s32                              liPrimitive0Index,
+        s32                              liPrimitive1Index,
         u16                              lu16TestIndex,
         CgsSceneManager::CgsCollision::CollisionResultList* lpResultsList); // @0x829253C8
 

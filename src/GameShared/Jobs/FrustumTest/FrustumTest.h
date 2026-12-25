@@ -68,20 +68,19 @@ namespace CgsSceneManager
     class FrustumTestJob
     {
     public:
-        // @ 0x82BE0158 -- run every live query in mJobData.mQueryInfo. Returns the result buffer.
-        void* Execute(const FrustumTestJobData& lrJobData);
-        // @ 0x82BDFFC8 -- classify+descend a node against the current query frustum. Returns last test result.
-        int   FrustumTestRecursive(u16 lu16NodeIndex);
-        // @ 0x82BDFE70 -- SIMD sphere-vs-frustum narrow test over the candidate list. Returns this.
-        void* TestEntitiesBulk();
-        // @ 0x82BDFCD8 -- accept a fully-inside subtree with no per-sphere test. Node passed as raw byte ptr.
-        void* TrivialAcceptRecursive(const LooseOctreeNode* lpNode);
+        // @ 0x82BE0158 -- run every live query in mJobData.mQueryInfo. 
+        void Execute(const FrustumTestJobData& lrJobData);
+        // @ 0x82BDFFC8 -- classify+descend a node against the current query frustum.
+        void FrustumTestRecursive(u16 lu16NodeIndex);
+        // @ 0x82BDFE70 -- SIMD sphere-vs-frustum narrow test over the candidate list.
+        void TestEntitiesBulk();
+        // @ 0x82BDFCD8 -- accept a fully-inside subtree with no per-sphere test.
+        void TrivialAcceptRecursive(LooseOctreeNode* lpNode);
 
     private:
-        int  NodeInsideFrustumVp(const LooseOctreeNode* lpNode, const Matrix44* lpViewProjection);
+        int  NodeInsideFrustumVp(LooseOctreeNode* lpNode, const Matrix44& lViewProjection) const;
         void PushEntityForTesting(u16 lu16Entity);
         SpatialPartitionEntityNode& GetEntityNode(u16 lu16Entity);
-        bool SphereInsideCurrentFrustum(const CgsGeometric::Sphere* lpSphere) const;
 
         // ---- attested layout (byte offsets pinned by the four job methods) ------------------
         u16                mau16EntitiesToTest[(0x4E20) / 2];   // +0x0000  candidate index scratch list

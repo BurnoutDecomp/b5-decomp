@@ -6,7 +6,9 @@
 #include "types.hpp"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Geometric/Primitives/CgsAxisAlignedBox4.h"
+#ifndef CGS_ARTIST_FILE_CGSPOLYGONSOUPLIST_H   // the path differs by unit: CgsGeometricUnity.cpp sets its own
 #define CGS_ARTIST_FILE_CGSPOLYGONSOUPLIST_H "..\\..\\..\\GameShared\\GameClasses\\Geometric/Primitives/PolygonSoup/CgsPolygonSoupList.h"
+#endif
 
 namespace CgsGeometric
 {

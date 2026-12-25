@@ -92,6 +92,8 @@
 
 #include "GameShared/Jobs/ContactGenerator/ContactGeneratorJob.h"
 
+#include "GameShared/Jobs/CgsJobAssertBuffer.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"                          // CGS_ASSERT
 #include "GameShared/GameClasses/Geometric/Primitives/CgsSphere.h"          // Sphere (16B centre+radius)
 #include "GameShared/GameClasses/Geometric/Primitives/CgsSweptSphere.h"      // SweptSphere (the swept arm)
@@ -145,6 +147,9 @@ using CgsSceneManager::CgsCollision::SphereListWithTriangleListStreamJobDesc;
 using CgsSceneManager::CgsCollision::SweptSphereListWithTriangleListJobDesc;
 using CgsSceneManager::CgsCollision::SweptSphereListWithTriangleListStreamJobDesc;
 using CgsSceneManager::CgsCollision::TriangleList;
+
+#define CGS_ARTIST_CONTACT_JOB_FILE "D:\\P4\\B5_MAIN\\Burnout\\MAIN\\Code\\GameShared\\Jobs\\ContactGenerator\\ContactGeneratorJob.cpp"   // ARTIST 0x82101940
+#define CGS_ARTIST_CONTACT_JOB_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\jobs\\contactgenerator\\ContactGeneratorJob.h"
 
 namespace
 {
@@ -222,183 +227,6 @@ namespace
         return luBits;
     }
 
-    // =======================================================================================
-    // ⭐⭐ THE PROP NARROW PHASE'S TRIANGLE SIDE (wave Q6, cluster pvt).
-    //
-    // rw::collision::Vec4 (vendor/renderware/collision/FeatureEdge.hpp) and this tree's
-    // Vector3 (rw::math::vpu::Vector3) are the SAME 16 bytes -- one VMX register, xyzw -- under
-    // two C++ names, because the collision vocabulary was recovered in its own vendor home.
-    // The console moves them with a single lvx128/stvx128 and never converts. These three
-    // helpers are that move, written out; they are lowering scaffolding, not behaviour.
-    // ---------------------------------------------------------------------------------------
-    inline rw::collision::Vec4 ToVec4(const Vector3& lrV)
-    {
-        rw::collision::Vec4 lOut;
-        lOut.x = lrV.mV.x;
-        lOut.y = lrV.mV.y;
-        lOut.z = lrV.mV.z;
-        lOut.w = lrV.mV.w;   // the AOS rows carry w == 0 (GetAOSTriangle writes it); vsubfp/vmulfp
-                          // below run on all four lanes, so w rides along exactly as on VMX.
-        return lOut;
-    }
-
-    inline rw::collision::Vec4 SubVec4(const rw::collision::Vec4& lrA,
-                                       const rw::collision::Vec4& lrB)
-    {
-        rw::collision::Vec4 lOut;
-        lOut.x = lrA.x - lrB.x;
-        lOut.y = lrA.y - lrB.y;
-        lOut.z = lrA.z - lrB.z;
-        lOut.w = lrA.w - lrB.w;
-        return lOut;
-    }
-
-    inline rw::collision::Vec4 ScaleVec4(const rw::collision::Vec4& lrV, f32 lfScale)
-    {
-        rw::collision::Vec4 lOut;
-        lOut.x = lrV.x * lfScale;
-        lOut.y = lrV.y * lfScale;
-        lOut.z = lrV.z * lfScale;
-        lOut.w = lrV.w * lfScale;
-        return lOut;
-    }
-
-    // vmsum3fp128 -- the three-lane dot product, broadcast on the console.
-    inline f32 Dot3(const rw::collision::Vec4& lrA, const rw::collision::Vec4& lrB)
-    {
-        return (lrA.x * lrB.x) + (lrA.y * lrB.y) + (lrA.z * lrB.z);
-    }
-
-    // flt_82001CC0 == 00 00 00 00 == 0.0f. The GP triangle image the narrow phase builds
-    // carries NO surface fatness -- the padding it collides with rides in the pair record's
-    // mfPadding instead (the f1 argument of CollideGPInstances). Re-measured this wave off a
-    // private .i64 copy with headless IDA 9.3 (scratchpad/waveQ6/ida_pvt/out.json), not
-    // inherited from a banner.
-    const f32 KF_GP_TRIANGLE_FATNESS = 0.0f;
-
-    // flt_82004014 == 3D CC CC CD == 0.1f -- the tolerance the four per-lane unit-length
-    // asserts compare |MagnitudeSquared(normal) - 1| against. DOUBLE-WITNESSED: the rodata
-    // word, and the assert message text below, which literally ends "< 0.1f".
-    const f32 KF_GP_TRIANGLE_NORMAL_TOLERANCE = 0.1f;
-
-    // The four assert message strings, recovered whole (IDA truncates them to 39 characters in
-    // the operand comment; these are the full bytes from the same private-.i64 run):
-    //   0x82101C78 / 0x82101CE8 / 0x82101D58 / 0x82101DC8, fired at
-    //   ContactGeneratorJob.cpp:1052 / :1059 / :1066 / :1073.
-    // ⚠️ THEY ARE WHY THE FOUR LANES ARE NOT A COMPILER UNROLL: each names a DIFFERENT source
-    // local (lGPTriangle0..lGPTriangle3), so the console SOURCE was hand-unrolled with four
-    // named GP triangles. The reconstruction re-rolls the lane loop -- every other operand is
-    // a pure lane index -- and keeps the four texts in this table so no message is lost. (The
-    // sibling swept worker collapsed its four to one; this does not.)
-    const char* const KAPC_GP_TRIANGLE_NORMAL_ASSERTS[4] =
-    {
-        "RwMathVPU::Abs(RwMathVPU::MagnitudeSquared(lGPTriangle0.Normal()) - RwMathVPU::GetVecFloat_One()) < 0.1f",
-        "RwMathVPU::Abs(RwMathVPU::MagnitudeSquared(lGPTriangle1.Normal()) - RwMathVPU::GetVecFloat_One()) < 0.1f",
-        "RwMathVPU::Abs(RwMathVPU::MagnitudeSquared(lGPTriangle2.Normal()) - RwMathVPU::GetVecFloat_One()) < 0.1f",
-        "RwMathVPU::Abs(RwMathVPU::MagnitudeSquared(lGPTriangle3.Normal()) - RwMathVPU::GetVecFloat_One()) < 0.1f",
-    };
-
-    // ---------------------------------------------------------------------------------------
-    // BuildGPTriangleInstance -- the OUTLINED rw::collision::GPTriangle::Initialize
-    // (canonical rwccore.h:1360, `always_inline`) that the X360 compiler folded FOUR TIMES into
-    // ExecutePrimitiveListWithTriangleList @0x82925908 (0x82925A48..0x829261B8, i.e. more than
-    // half the function's 849 instructions). It is reconstructed store for store against that
-    // asm, and it agrees field for field with the committed second witness in this tree,
-    // rw::collision::TriangleVolume::CreateGPInstance @0x82BBAA00
-    // (vendor/renderware/collision/TriangleVolume_wN_01.cpp:192) -- same edge triple, same
-    // (L0,L1,L2,L0) mDimensions gather, same store set.
-    //
-    // The X360 store set, verbatim -- lane 0's copy is the one cited, and every address below is
-    // the STORE instruction itself, not the `addi` that computed its address (offsets from
-    // GP + 0x00, which is r1+0xE0 for lane 0):
-    //   0x82925A94  stvx128 -> +0x00  mPos               = V0
-    //   0x82925AC8  stvx128 -> +0x10  mFaceNormals[0]    = the AOS face normal
-    //   0x82925AA4  stvx128 -> +0x20  mFaceNormals[1]    = V1   } the GPTriangle vertex
-    //   0x82925AB8  stvx128 -> +0x30  mFaceNormals[2]    = V2   } aliasing
-    //   0x82925C58  stvx128 -> +0x40  mEdgeDirections[0] = (V2-V0)/L0
-    //   0x82925C68  stvx128 -> +0x50  mEdgeDirections[1] = (V1-V2)/L1
-    //   0x82925C70  stvx128 -> +0x60  mEdgeDirections[2] = (V0-V1)/L2
-    //   0x82925C9C  stvx128 -> +0x70  mDimensions        = (L0, L1, L2, L0)
-    //   0x82925A9C  stfs    -> +0x80  mFatness           = flt_82001CC0 == 0.0f
-    //   0x82925A64  stw     -> +0x84  mVolumeTag         = 0
-    //   0x82925A74  stw     -> +0x88  mUserTag           = 0
-    //   0x82925A54  stb     -> +0x8C  mNumFaceNormals    = 1
-    //   0x82925A5C  stb     -> +0x8D  mNumEdgeDirections = 3
-    //   0x82925A4C  stw     -> +0x90  mVolumeType        = 3 (GPInstance::TRIANGLE)
-    //   0x82925ACC  stw     -> +0x94  mFlags             = 0x1F0
-    //   0x82925AC0/AD4/AE4 stfs -> +0x98/+0x9C/+0xA0  mEdgeData[0..2] = the AOS edge cosines
-    //   0x82925CA4..CB4  four stw -> +0xA4  mMethods = off_82F91920, i.e. the TRIANGLE row of
-    //                    unk_82F918F0 == rw::collision::g_aGPVolumeMethods[TRIANGLE]
-    //
-    // ⚠️ THE EDGE TRIPLE'S ORDER AND DIRECTIONS ARE ASM-ATTESTED, NOT CONVENTIONAL:
-    // e0 = V2-V0, e1 = V1-V2, e2 = V0-V1, and mDimensions lane w repeats L0 (the console
-    // gathers the three lengths through the perm control unk_82CDA350, dumped this wave as
-    // 00 01 02 03 | 14 15 16 17 | 00 01 02 03 | 00 01 02 03 == (vA.x, vB.y, vA.x, vA.x), then
-    // a `vrlimi128 ...,2,0` overwrites lane z). Swapping any two of them would still compile
-    // and would still produce contacts -- with the wrong edge convexity flags applied.
-    //
-    // ⚠️ NO DEGENERATE GUARD. The console divides by a zero edge length here exactly as
-    // TriangleVolume::CreateGPInstance does (vrsqrtefp(0) == +inf); none is invented.
-    // The console's `vrsqrtefp` + 1 Newton-Raphson round and `vrefp` + 2 rounds lower to
-    // std::sqrt and a divide, which is this family's standing precedent (CgsTriangle4.cpp,
-    // FeatureEdge.cpp, TriangleVolume_wN_01.cpp) and is strictly more accurate.
-    //
-    // FOLLOW-UP (not this owner's file): its real home is
-    // vendor/renderware/collision/GPInstance.hpp as `GPTriangle::Initialize`, beside the three
-    // GPTriangle callbacks -- the canonical header declares exactly this signature's 11-argument
-    // form. It sits here only because this cluster owns no vendor file.
-    // ---------------------------------------------------------------------------------------
-    void BuildGPTriangleInstance(rw::collision::GPInstance&                  arInst,
-                                 const CgsGeometric::Triangle4::AOSTriangle& arTriangle)
-    {
-        using rw::collision::GPInstance;
-        using rw::collision::Vec4;
-
-        const Vec4 lvP0 = ToVec4(arTriangle.mVertex0);
-        const Vec4 lvP1 = ToVec4(arTriangle.mVertex1);
-        const Vec4 lvP2 = ToVec4(arTriangle.mVertex2);
-
-        const Vec4 lvE0 = SubVec4(lvP2, lvP0);
-        const Vec4 lvE1 = SubVec4(lvP1, lvP2);
-        const Vec4 lvE2 = SubVec4(lvP0, lvP1);
-
-        std::memcpy(&arInst.mPos, &lvP0, sizeof(lvP0));
-        arInst.mFaceNormals[0] = arTriangle.mNormal;
-        std::memcpy(&arInst.mFaceNormals[1], &lvP1, sizeof(lvP1));
-        std::memcpy(&arInst.mFaceNormals[2], &lvP2, sizeof(lvP2));
-
-        arInst.mFatness           = KF_GP_TRIANGLE_FATNESS;
-        arInst.mVolumeTag         = 0;
-        arInst.mUserTag           = 0;
-        arInst.mNumFaceNormals    = 1;
-        arInst.mNumEdgeDirections = 3;
-        arInst.mVolumeType        = GPInstance::TRIANGLE;
-
-        // 0x1F0 == FLAG_TRIANGLEDEFAULT (use-edge-cos + the three edge-convex bits) plus
-        // FLAG_TRIANGLEONESIDED -- the console's `li r24, 0x1F0`, hoisted out of all four lanes.
-        arInst.mFlags = static_cast<u32>(GPInstance::FLAG_TRIANGLEDEFAULT
-                                       | GPInstance::FLAG_TRIANGLEONESIDED);
-
-        arInst.mEdgeData[0]       = arTriangle.mfEdgeCosine0;
-        arInst.mEdgeData[1]       = arTriangle.mfEdgeCosine1;
-        arInst.mEdgeData[2]       = arTriangle.mfEdgeCosine2;
-
-        const f32 lfLength0 = std::sqrt(Dot3(lvE0, lvE0));
-        const f32 lfLength1 = std::sqrt(Dot3(lvE1, lvE1));
-        const f32 lfLength2 = std::sqrt(Dot3(lvE2, lvE2));
-
-        arInst.mDimensions.mV.x = lfLength0;
-        arInst.mDimensions.mV.y = lfLength1;
-        arInst.mDimensions.mV.z = lfLength2;
-        arInst.mDimensions.mV.w = lfLength0;   // the perm control's fourth lane, measured
-
-        { const Vec4 v = ScaleVec4(lvE0, 1.0f / lfLength0); std::memcpy(&arInst.mEdgeDirections[0], &v, sizeof(v)); }
-        { const Vec4 v = ScaleVec4(lvE1, 1.0f / lfLength1); std::memcpy(&arInst.mEdgeDirections[1], &v, sizeof(v)); }
-        { const Vec4 v = ScaleVec4(lvE2, 1.0f / lfLength2); std::memcpy(&arInst.mEdgeDirections[2], &v, sizeof(v)); }
-
-        arInst.mMethods = rw::collision::g_aGPVolumeMethods[GPInstance::TRIANGLE];
-    }
-
     // ---------------------------------------------------------------------------------------
     // The pair-list header KIND that ExecutePrimitivePairList @0x82925798 requires of every
     // record it walks. The console compares the cached header's mu8HeaderType against the
@@ -429,16 +257,19 @@ namespace
 // -------------------------------------------------------------------------------------------
 void* ContactGeneratorJob::AllocateMemory(s32 liNumBytes, s32 liAlignment)
 {
-    const s32 liMask         = ~(liAlignment - 1);
-    const s32 liAlignedSize  = (liNumBytes + liAlignment - 1) & liMask;
-    const s32 liAlignedStart = (miAllocCursor + liAlignment - 1) & liMask;
+    liNumBytes = (liNumBytes + liAlignment - 1) & ~(liAlignment - 1);
+    if (((miAllocCursor + liAlignment - 1) & ~(liAlignment - 1)) + liNumBytes >= KI_ARENA_BYTES)
+    {
+        CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 1720, "Trying to use too much memory");
+        CGS_JOB_ASSERT_BREAK();
+        CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 1720, "Trying to use too much memory");
+        CGS_JOB_ASSERT_BREAK();
+    }
 
-    CGS_ASSERT(liAlignedStart + liAlignedSize < KI_ARENA_BYTES,
-               "Trying to use too much memory");                       // :1720
-
-    miAllocCursor = liAlignedStart + liAlignedSize;
-
-    return &maArena[liAlignedStart];
+    miAllocCursor = (miAllocCursor + liAlignment - 1) & ~(liAlignment - 1);
+    void* lpMemory = &maArena[miAllocCursor];
+    miAllocCursor += liNumBytes;
+    return lpMemory;
 }
 
 // -------------------------------------------------------------------------------------------
@@ -448,7 +279,13 @@ void* ContactGeneratorJob::AllocateMemory(s32 liNumBytes, s32 liAlignment)
 // -------------------------------------------------------------------------------------------
 void ContactGeneratorJob::RestoreMemory()
 {
-    CGS_ASSERT(miMemoryRestorePoint != -1, "miMemoryRestorePoint != -1");   // h:167
+    if (!(miMemoryRestorePoint != -1))
+    {
+        CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_H_FILE, 167, "miMemoryRestorePoint != -1");
+        CGS_JOB_ASSERT_BREAK();
+        CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_H_FILE, 167, "miMemoryRestorePoint != -1");
+        CGS_JOB_ASSERT_BREAK();
+    }
 
     miAllocCursor = miMemoryRestorePoint;
 }
@@ -464,58 +301,54 @@ void ContactGeneratorJob::RestoreMemory()
 //     are types 5..16 with 15 absent -- exactly the table below.
 //   default: assert "Unsupported collision job"   ; :135
 // -------------------------------------------------------------------------------------------
+// The arms stand in ARTIST's order (0x82926870..0x829268C0). The three list arms take the description as their parameter.
 void ContactGeneratorJob::Execute(void* lpvJobData)
 {
-    mpJobDescription     = static_cast<const CollisionJobDescription*>(lpvJobData);
-    miAllocCursor        = 0;
+    mpJobDescription = static_cast<const CollisionJobDescription*>(lpvJobData);
+    miAllocCursor = 0;
     miMemoryRestorePoint = -1;
 
     switch (mpJobDescription->GetCollisionType())
     {
-        // Case 5's `bl` leaves r4 = lpvJobData untouched: the non-stream worker takes the
-        // descriptor as its parameter (the stream arm passes a stack-local one instead).
-        case 5:
-            ExecuteSphereListWithTriangleList(
-                static_cast<const SphereListWithTriangleListJobDesc*>(mpJobDescription));
-            break;
-        case 6:  ExecuteSphereListWithTriangleListStream();     break;
-        // Case 2 of the jump table (0x82926890). Like cases 5/11/13 the `bl` leaves r4 ==
-        // lpvJobData untouched, and unlike the no-arg arms this worker READS it -- 0x829215C4
-        // `mr r18, r4` is its fourth instruction and every descriptor field it touches comes
-        // through r18. (Corrected with the body, wave Q7 cluster ss; this case used to call a
-        // no-arg gate.)
-        case 7:
-            ExecuteSphereListWithSphereList(
-                static_cast<const SphereListWithSphereListJobDesc*>(mpJobDescription));
-            break;
-        case 8:  ExecuteSphereListWithSphereListStream();       break;
-        // Cases 4 and 5 of the jump table (0x829268A0 / 0x829268B8). Both leave r4 == lpvJobData
-        // live too, and both bodies IGNORE it: each opens with `mr r31, r3` and re-reads
-        // `lwz 0x10(r31)` == mpJobDescription. No-arg is the measured spelling.
-        case 9:  ExecuteBoxListWithTriangleList();              break;
-        case 10: ExecutePrimitivePairList();                    break;
-        // Case 6 of the jump table (0x829268A8): the `bl` leaves r4 == lpvJobData untouched,
-        // exactly as cases 5 and 13 do -- this worker takes the descriptor as its parameter.
-        case 11:
-            ExecutePrimitiveListWithTriangleList(
-                static_cast<const PrimitiveListWithTriangleListJobDesc*>(mpJobDescription));
-            break;
-        case 12: ExecutePrimitiveListWithTriangleListStream();  break;
-        // Case 13's `bl` at 0x82926880 leaves r4 = lpvJobData untouched, exactly as case 5's
-        // does: the swept worker takes the descriptor as its parameter too.
-        case 13:
-            ExecuteSweptSphereListWithTriangleList(
-                static_cast<const SweptSphereListWithTriangleListJobDesc*>(mpJobDescription));
-            break;
-        case 14: ExecuteSweptSphereListWithTriangleListStream();break;
-
-        case CgsSceneManager::CgsCollision::E_COLLISIONJOB_LINE_WITH_TRIANGLE_LIST_STREAM:
-            ExecuteLineWithTriangleListStream();
-            break;
-
-        default:
-            CGS_FAIL("Unsupported collision job");     // :135
-            break;
+    case 5:
+        ExecuteSphereListWithTriangleList(static_cast<const SphereListWithTriangleListJobDesc*>(mpJobDescription));
+        break;
+    case 6:
+        ExecuteSphereListWithTriangleListStream();
+        break;
+    case 13:
+        ExecuteSweptSphereListWithTriangleList(static_cast<const SweptSphereListWithTriangleListJobDesc*>(mpJobDescription));
+        break;
+    case 14:
+        ExecuteSweptSphereListWithTriangleListStream();
+        break;
+    case 7:
+        ExecuteSphereListWithSphereList(static_cast<const SphereListWithSphereListJobDesc*>(mpJobDescription));
+        break;
+    case 8:
+        ExecuteSphereListWithSphereListStream();
+        break;
+    case 9:
+        ExecuteBoxListWithTriangleList();
+        break;
+    case 11:
+        ExecutePrimitiveListWithTriangleList(static_cast<const PrimitiveListWithTriangleListJobDesc*>(mpJobDescription));
+        break;
+    case 12:
+        ExecutePrimitiveListWithTriangleListStream();
+        break;
+    case 10:
+        ExecutePrimitivePairList();
+        break;
+    case CgsSceneManager::CgsCollision::E_COLLISIONJOB_LINE_WITH_TRIANGLE_LIST_STREAM:
+        ExecuteLineWithTriangleListStream();
+        break;
+    default:
+        CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 135, "Unsupported collision job");
+        CGS_JOB_ASSERT_BREAK();
+        CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 135, "Unsupported collision job");
+        CGS_JOB_ASSERT_BREAK();
+        break;
     }
 }
 
@@ -555,8 +388,20 @@ void ContactGeneratorJob::ExecuteLineWithTriangleListStream()
 
     const Desc* lpDesc = static_cast<const Desc*>(mpJobDescription);
 
-    CGS_ASSERT(lpDesc != NULL, "No job description\n");                      // :1151
-    CGS_ASSERT(lpDesc->GetStreamProducer() != NULL, "No stream producer\n"); // :1152
+    if (lpDesc == NULL)
+    {
+        CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 1151, "No job description\n");
+        CGS_JOB_ASSERT_BREAK();
+        CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 1151, "No job description\n");
+        CGS_JOB_ASSERT_BREAK();
+    }
+    if (lpDesc->GetStreamProducer() == NULL)
+    {
+        CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 1152, "No stream producer\n");
+        CGS_JOB_ASSERT_BREAK();
+        CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 1152, "No stream producer\n");
+        CGS_JOB_ASSERT_BREAK();
+    }
 
     CgsMemory::SimpleDataStreamConsumer lConsumer;
     lConsumer.Construct(lpDesc->GetStreamProducer(), NULL, 0);
@@ -570,7 +415,7 @@ void ContactGeneratorJob::ExecuteLineWithTriangleListStream()
     // per-command restore returns to here and not to zero.
     miMemoryRestorePoint = miAllocCursor;
 
-    u32 luCommandIndex = 0;
+    u32 luCommandIndex;
     while (lConsumer.ReadCo(lpCommand, &luCommandIndex) == 0)
     {
         const s32 liNumBatches  = lpCommand->miNumTriangleBatches;    // command +0xA4 (BLOCKS of 4)
@@ -817,8 +662,20 @@ void ContactGeneratorJob::ExecuteLineWithTriangleListStream()
 void ContactGeneratorJob::LoadPrimitives(const TriangleList* lpSourceTriangleList,
                                          TriangleList*       lpDestinationTriangleList)
 {
-    CGS_ASSERT(lpSourceTriangleList != NULL, "lpSourceTriangleList != NULL");           // :1405
-    CGS_ASSERT(lpDestinationTriangleList != NULL, "lpDestinationTriangleList != NULL"); // :1406
+    if (lpSourceTriangleList == NULL)
+    {
+        CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 1405, "lpSourceTriangleList != NULL");
+        CGS_JOB_ASSERT_BREAK();
+        CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 1405, "lpSourceTriangleList != NULL");
+        CGS_JOB_ASSERT_BREAK();
+    }
+    if (lpDestinationTriangleList == NULL)
+    {
+        CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 1406, "lpDestinationTriangleList != NULL");
+        CGS_JOB_ASSERT_BREAK();
+        CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 1406, "lpDestinationTriangleList != NULL");
+        CGS_JOB_ASSERT_BREAK();
+    }
 
     *lpDestinationTriangleList = *lpSourceTriangleList;   // {base, count}, 2 dwords on console
 }
@@ -833,145 +690,149 @@ void ContactGeneratorJob::LoadResultList(const CollisionResultList* lpSourceResu
 {
     *lpDestinationResultList = *lpSourceResultList;
 
-    CGS_ASSERT(lpDestinationResultList->mpResults != NULL,
-               "lpDestinationResultList->GetResultsMemory() != NULL");                  // :1552
+    if (!(lpDestinationResultList->GetResultsMemory() != NULL))
+    {
+        CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 1552, "lpDestinationResultList->GetResultsMemory() != NULL");
+        CGS_JOB_ASSERT_BREAK();
+        CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 1552, "lpDestinationResultList->GetResultsMemory() != NULL");
+        CGS_JOB_ASSERT_BREAK();
+    }
 }
 
-// =============================================================================================
-// ContactGeneratorJob::ExecuteSphereListWithTriangleList @0x829226A8 (967) ⭐⭐⭐ THE CONTACT
-// WORKER -- runs the narrow-phase kernel and queues the results.
-//
-// SHAPE (all offsets read from the asm, not the pseudocode -- IDA typed the u16 header loads
-// as words; `lhz r25, numResults` / `lhz r11, maxNumResults` at 0x82922730/0x829227B8 settle
-// them):
-//   ld/std the descriptor's SphereList; LoadPrimitives(&desc->mTriangleList, local);
-//   LoadResultList(desc->mpResultsList, localHeader); splat desc->mfRadius (the padding);
-//   for each Triangle4 batch (stride 0xE0, triangle index base r15 = 2 so lane L is 4*batch+L):
-//     for each sphere (stride 0x10, index r22 resets per batch, base reloaded per batch):
-//       assert numResults < maxNumResults (:182, per iteration, BEFORE the kernel);
-//       mask = IntersectTriangle4Sphere_HackyBurnoutVersion(sphere, batch, padding, 4 groups);
-//       for each hit lane (vspltw + vcmpeqfp vs zero):
-//         tail-fill the lane's 80-byte record: muPrimitive0Tag = batch's surface tag lane
-//         (stw), muPrimitive1Tag = 0 (stw), muPrimitive0Index = 4*batch+lane (sth),
-//         muPrimitive1Index = sphere index (sth);
-//         copy the record to results[numResults] (10 ld/std = 80 bytes);
-//         numResults = min(numResults + 1, max - 1); localHeader.mu16NumResults = numResults;
-//         if (!record.IsValid()) -> the console builds a 0x2000-byte StrStream dump
-//         ("Invalid normal generated: \n" + sphere/normal/triangle points via GetAOSTriangle)
-//         and PrintStringed's it (:233/:273/:313/:353 per lane). Lowered to CGS_ASSERT with
-//         the console's own message; the dump scaffolding (StrStream + GetAOSTriangle) is
-//         dev-assert-path only and is NOT reconstructed here.
-//   write the 16-byte local header back to desc->mpResultsList (unconditional, 0x8292358C).
-//
-// ⚠️ mu16TestIndex/muPad are NOT written by the console (stack garbage travels into the queued
-// copy); zero-initialised here once per record instead -- deterministic, flagged.
-// ⚠️ The results array is the meResultType==0 / 80-byte-stride carve
-// (PrepareNewPrimitiveTestResultsList Mallocs 80*max), so the base pointer is reinterpreted as
-// PrimitiveTestResult[] -- CollisionResult's 112-byte stride belongs to the OTHER record type.
-// =============================================================================================
-void ContactGeneratorJob::ExecuteSphereListWithTriangleList(
-    const SphereListWithTriangleListJobDesc* lpDesc)
+// ARTIST 0x829226A8.
+void ContactGeneratorJob::ExecuteSphereListWithTriangleList(const SphereListWithTriangleListJobDesc* lpDesc)
 {
     using CgsGeometric::Sphere;
     using CgsGeometric::Triangle4;
 
-    const CgsSceneManager::CgsCollision::SphereList lSpheres = lpDesc->GetSphereList();
-
-    TriangleList lTriangles;
-    LoadPrimitives(&lpDesc->GetTriangleList(), &lTriangles);
-
-    CollisionResultList lHeader;
-    LoadResultList(lpDesc->mpResultsList, &lHeader);
-
-    // stfs f0 -> vspltw128 v124: the padding reach, broadcast.
+    CgsSceneManager::CgsCollision::SphereList lSphereList = lpDesc->GetSphereList();
+    TriangleList lTriangleList;
+    LoadPrimitives(&lpDesc->GetTriangleList(), &lTriangleList);
+    CollisionResultList lResultsList;
+    LoadResultList(lpDesc->mpResultsList, &lResultsList);
     VecFloat lPadding;
-    lPadding.mV.x = lPadding.mV.y = lPadding.mV.z = lPadding.mV.w = lpDesc->mfRadius;
+    lPadding = lpDesc->GetPadding();
 
-    PrimitiveTestResult* lpaResults =
-        reinterpret_cast<PrimitiveTestResult*>(lHeader.mpResults);
-
-    u16 lu16NumResults = lHeader.mu16NumResults;
-    const u16 lu16MaxResults = lHeader.mu16MaxNumResults;
-
-    for (s32 liBatch = 0; liBatch < lTriangles.miNumTriangles; ++liBatch)
+    for (s32 liTriangle = 0; liTriangle < lTriangleList.miNumTriangles; ++liTriangle)
     {
-        const Triangle4& lrBlock = lTriangles.mpTriangles[liBatch];
-
-        const Sphere* lpSphere =
-            reinterpret_cast<const Sphere*>(lSpheres.mpSpheres);   // base reloaded per batch
-
-        for (s32 liSphere = 0; liSphere < lSpheres.miNumSpheres; ++liSphere, ++lpSphere)
+        const Triangle4& lTriangles = lTriangleList.mpTriangles[liTriangle];
+        for (s32 liSphere = 0; liSphere < lSphereList.miNumSpheres; ++liSphere)
         {
-            CGS_ASSERT(lu16NumResults < lu16MaxResults,
-                       "lResultsList.GetNumResults() < lResultsList.GetMaxNumResults()"); // :182
-
-            // The four per-lane result records the kernel writes its groups into. The
-            // console carves these on its stack; the tail fields are filled only for
-            // lanes that hit.
-            PrimitiveTestResult laRecord[4] = {};
-
-            const Triangle4::Mask4 lHitMask =
-                CgsGeometric::IntersectTriangle4Sphere_HackyBurnoutVersion(
-                    *lpSphere, lrBlock, lPadding,
-                    // group per lane: ContactNormal(+0x10 mPrimitive1Normal),
-                    // TriangleNormal(+0x00 mPrimitive0Normal), SphereContactPoint
-                    // (+0x30 mPrimitive1Contact), TriangleContactPoint(+0x20
-                    // mPrimitive0Contact) -- offsets from the X360 call site.
-                    laRecord[0].mPrimitive1Normal, laRecord[0].mPrimitive0Normal,
-                    laRecord[0].mPrimitive1Contact, laRecord[0].mPrimitive0Contact,
-                    laRecord[1].mPrimitive1Normal, laRecord[1].mPrimitive0Normal,
-                    laRecord[1].mPrimitive1Contact, laRecord[1].mPrimitive0Contact,
-                    laRecord[2].mPrimitive1Normal, laRecord[2].mPrimitive0Normal,
-                    laRecord[2].mPrimitive1Contact, laRecord[2].mPrimitive0Contact,
-                    laRecord[3].mPrimitive1Normal, laRecord[3].mPrimitive0Normal,
-                    laRecord[3].mPrimitive1Contact, laRecord[3].mPrimitive0Contact);
-
-            for (s32 liLane = 0; liLane < 4; ++liLane)
+            if (lResultsList.GetNumResults() >= lResultsList.GetMaxNumResults())
             {
-                // vspltw v0, mask, lane + vcmpeqfp vs zero: a zero lane is a miss.
-                if (LaneBits(lHitMask, liLane) == 0u)
+                CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 182, "lResultsList.GetNumResults() < lResultsList.GetMaxNumResults()");
+                CGS_JOB_ASSERT_BREAK();
+                CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 182, "lResultsList.GetNumResults() < lResultsList.GetMaxNumResults()");
+                CGS_JOB_ASSERT_BREAK();
+            }
+
+            PrimitiveTestResult lResult0;
+            PrimitiveTestResult lResult1;
+            PrimitiveTestResult lResult2;
+            PrimitiveTestResult lResult3;
+            const Sphere& lSphere = lSphereList.mpSpheres[liSphere];
+            Triangle4::Mask4 lMask = CgsGeometric::IntersectTriangle4Sphere_HackyBurnoutVersion(
+                lSphere, lTriangles, lPadding,
+                lResult0.mPrimitive1Normal, lResult0.mPrimitive0Normal, lResult0.mPrimitive1Contact, lResult0.mPrimitive0Contact,
+                lResult1.mPrimitive1Normal, lResult1.mPrimitive0Normal, lResult1.mPrimitive1Contact, lResult1.mPrimitive0Contact,
+                lResult2.mPrimitive1Normal, lResult2.mPrimitive0Normal, lResult2.mPrimitive1Contact, lResult2.mPrimitive0Contact,
+                lResult3.mPrimitive1Normal, lResult3.mPrimitive0Normal, lResult3.mPrimitive1Contact, lResult3.mPrimitive0Contact);
+
+            // One word per lane, read back as integers.
+            rw::math::vpu::detail::VectorIntrinsicUnion lSurfaceTags;
+            lSurfaceTags.vector = lTriangles.mSurfaceTags.mV;
+
+            if (lMask.GetX().GetBool())
+            {
+                lResult0.muPrimitive0Index = static_cast<u16>(liTriangle * 4);
+                lResult0.muPrimitive1Index = static_cast<u16>(liSphere);
+                lResult0.muPrimitive0Tag = lSurfaceTags.scalarUInt[0];
+                lResult0.muPrimitive1Tag = 0;
+                lResultsList.AddResult(&lResult0);
+                if (!lResult0.IsValid())
                 {
-                    continue;
+                    Triangle4::AOSTriangle lTriangle;
+                    lTriangles.GetAOSTriangle(0, &lTriangle);
+                    CgsDev::StrStream lStrStream(CgsCore::gacDebugPrintStringBuffer, sizeof(CgsCore::gacDebugPrintStringBuffer));
+                    lStrStream << "Invalid normal generated: \n"
+                               << "Sphere size and normal: " << lSphereList.mpSpheres[liSphere].GetPosition() << lSphereList.mpSpheres[liSphere].GetRadius().GetFloat() << "\n"
+                               << "Triangle points: " << lTriangle.mVertex0 << "\n" << lTriangle.mVertex1 << "\n" << lTriangle.mVertex2 << "\n";
+                    CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 233, lStrStream.GetBuffer());
+                    CGS_JOB_ASSERT_BREAK();
+                    CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 233, lStrStream.GetBuffer());
+                    CGS_JOB_ASSERT_BREAK();
                 }
+            }
 
-                PrimitiveTestResult& lrRecord = laRecord[liLane];
-                lrRecord.muPrimitive0Tag   = LaneBits(lrBlock.mSurfaceTags, liLane);
-                lrRecord.muPrimitive1Tag   = 0;
-                lrRecord.muPrimitive0Index = static_cast<u16>((4 * liBatch) + liLane);
-                lrRecord.muPrimitive1Index = static_cast<u16>(liSphere);
-
-                lpaResults[lu16NumResults] = lrRecord;   // 80-byte copy at 80*index
-
-                // idx+1, clamped to max-1: an overflowing list overwrites its last slot
-                // (the assert above already fired once per overflowing iteration).
-                u16 lu16Next = static_cast<u16>(lu16NumResults + 1);
-                if (lu16Next >= lu16MaxResults)
+            if (lMask.GetY().GetBool())
+            {
+                lResult1.muPrimitive0Index = static_cast<u16>(liTriangle * 4 + 1);
+                lResult1.muPrimitive1Index = static_cast<u16>(liSphere);
+                lResult1.muPrimitive0Tag = lSurfaceTags.scalarUInt[1];
+                lResult1.muPrimitive1Tag = 0;
+                lResultsList.AddResult(&lResult1);
+                if (!lResult1.IsValid())
                 {
-                    lu16Next = static_cast<u16>(lu16MaxResults - 1);
+                    Triangle4::AOSTriangle lTriangle;
+                    lTriangles.GetAOSTriangle(1, &lTriangle);
+                    CgsDev::StrStream lStrStream(CgsCore::gacDebugPrintStringBuffer, sizeof(CgsCore::gacDebugPrintStringBuffer));
+                    lStrStream << "Invalid normal generated: \n"
+                               << "Sphere size and normal: " << lSphereList.mpSpheres[liSphere].GetPosition() << lSphereList.mpSpheres[liSphere].GetRadius().GetFloat() << "\n"
+                               << "Triangle points: " << lTriangle.mVertex0 << "\n" << lTriangle.mVertex1 << "\n" << lTriangle.mVertex2 << "\n";
+                    CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 273, lStrStream.GetBuffer());
+                    CGS_JOB_ASSERT_BREAK();
+                    CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 273, lStrStream.GetBuffer());
+                    CGS_JOB_ASSERT_BREAK();
                 }
-                lu16NumResults = lu16Next;
-                lHeader.mu16NumResults = lu16NumResults;
+            }
 
-                CGS_ASSERT(lrRecord.IsValid(), "Invalid normal generated: \n"); // :233/:273/:313/:353
+            if (lMask.GetZ().GetBool())
+            {
+                lResult2.muPrimitive0Index = static_cast<u16>(liTriangle * 4 + 2);
+                lResult2.muPrimitive1Index = static_cast<u16>(liSphere);
+                lResult2.muPrimitive0Tag = lSurfaceTags.scalarUInt[2];
+                lResult2.muPrimitive1Tag = 0;
+                lResultsList.AddResult(&lResult2);
+                if (!lResult2.IsValid())
+                {
+                    Triangle4::AOSTriangle lTriangle;
+                    lTriangles.GetAOSTriangle(2, &lTriangle);
+                    CgsDev::StrStream lStrStream(CgsCore::gacDebugPrintStringBuffer, sizeof(CgsCore::gacDebugPrintStringBuffer));
+                    lStrStream << "Invalid normal generated: \n"
+                               << "Sphere size and normal: " << lSphereList.mpSpheres[liSphere].GetPosition() << lSphereList.mpSpheres[liSphere].GetRadius().GetFloat() << "\n"
+                               << "Triangle points: " << lTriangle.mVertex0 << "\n" << lTriangle.mVertex1 << "\n" << lTriangle.mVertex2 << "\n";
+                    CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 313, lStrStream.GetBuffer());
+                    CGS_JOB_ASSERT_BREAK();
+                    CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 313, lStrStream.GetBuffer());
+                    CGS_JOB_ASSERT_BREAK();
+                }
+            }
+
+            if (lMask.GetW().GetBool())
+            {
+                lResult3.muPrimitive0Index = static_cast<u16>(liTriangle * 4 + 3);
+                lResult3.muPrimitive1Index = static_cast<u16>(liSphere);
+                lResult3.muPrimitive0Tag = lSurfaceTags.scalarUInt[3];
+                lResult3.muPrimitive1Tag = 0;
+                lResultsList.AddResult(&lResult3);
+                if (!lResult3.IsValid())
+                {
+                    Triangle4::AOSTriangle lTriangle;
+                    lTriangles.GetAOSTriangle(3, &lTriangle);
+                    CgsDev::StrStream lStrStream(CgsCore::gacDebugPrintStringBuffer, sizeof(CgsCore::gacDebugPrintStringBuffer));
+                    lStrStream << "Invalid normal generated: \n"
+                               << "Sphere size and normal: " << lSphereList.mpSpheres[liSphere].GetPosition() << lSphereList.mpSpheres[liSphere].GetRadius().GetFloat() << "\n"
+                               << "Triangle points: " << lTriangle.mVertex0 << "\n" << lTriangle.mVertex1 << "\n" << lTriangle.mVertex2 << "\n";
+                    CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 353, lStrStream.GetBuffer());
+                    CGS_JOB_ASSERT_BREAK();
+                    CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 353, lStrStream.GetBuffer());
+                    CGS_JOB_ASSERT_BREAK();
+                }
             }
         }
     }
 
-    // The unconditional 16-byte header write-back (0x8292358C..0x829235B0) -- this is what
-    // publishes mu16NumResults to the harvest.
-    *lpDesc->mpResultsList = lHeader;
-
-    // ⭐ THE WITNESS (PC boot gate mechanism, log-once): the first time this worker leaves a
-    // non-empty result list, say so with the count. Not the console's; deleted when the
-    // harvest (EndVehicleContactGeneration -- REAL as of walls leg 3) makes contacts visible downstream.
-    if (lu16NumResults > 0)
-    {
-        static bool s_bLoggedFirstContacts = false;
-        if (!s_bLoggedFirstContacts)
-        {
-            s_bLoggedFirstContacts = true;
-        }
-    }
+    *lpDesc->GetResultsList() = lResultsList;
 }
 
 // =============================================================================================
@@ -996,8 +857,20 @@ void ContactGeneratorJob::ExecuteSphereListWithTriangleListStream()
 
     const Desc* lpDesc = static_cast<const Desc*>(mpJobDescription);
 
-    CGS_ASSERT(lpDesc != NULL, "No job description\n");                      // :381
-    CGS_ASSERT(lpDesc->GetStreamProducer() != NULL, "No stream producer\n"); // :382
+    if (lpDesc == NULL)
+    {
+        CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 381, "No job description\n");
+        CGS_JOB_ASSERT_BREAK();
+        CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 381, "No job description\n");
+        CGS_JOB_ASSERT_BREAK();
+    }
+    if (lpDesc->GetStreamProducer() == NULL)
+    {
+        CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 382, "No stream producer\n");
+        CGS_JOB_ASSERT_BREAK();
+        CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 382, "No stream producer\n");
+        CGS_JOB_ASSERT_BREAK();
+    }
 
     CgsMemory::SimpleDataStreamConsumer lConsumer;
     lConsumer.Construct(lpDesc->GetStreamProducer(), NULL, 0);
@@ -1007,7 +880,7 @@ void ContactGeneratorJob::ExecuteSphereListWithTriangleListStream()
 
     miMemoryRestorePoint = miAllocCursor;
 
-    u32 luCommandIndex = 0;
+    u32 luCommandIndex;
     while (lConsumer.ReadCo(lpCommand, &luCommandIndex) == 0)
     {
         SphereListWithTriangleListJobDesc lLocalDesc;
@@ -1022,148 +895,170 @@ void ContactGeneratorJob::ExecuteSphereListWithTriangleListStream()
     lConsumer.Destruct();
 }
 
-// =============================================================================================
-// ⭐⭐⭐ THE SWEPT (CONTINUOUS) CONTACT ARMS — swept leg, 2026-08-16.
-//
-// Chain: DoRaceCarWorldContactGeneration sees IsUsingSweptSpheres() (forward speed above
-// ~6 m/s and not crashing) and posts a SweptSphereList command instead of a SphereList one ->
-// RunCollideSweptSphereListWithTriangleListStream @0x828118A8 wires a batch with desc type 14
-// -> Execute case 14 -> the stream arm below -> per command the non-stream worker ->
-// IntersectTriangle4SweptSphere @0x8283EF50 per (Triangle4 batch x swept sphere) -> one
-// 80-byte PrimitiveTestResult per hit lane into the command's CollisionResultList, harvested
-// by EndVehicleContactGeneration -> AddContactResultsToQueue exactly as the in-place arm's are.
-//
-// ⚠️ THIS IS NOT A SECOND ROUTE TO THE IN-PLACE WORKER AND MUST NEVER BECOME ONE. The console
-// chooses swept above walking pace precisely because an in-place test tunnels: at 30 m/s a
-// sensor sphere moves ~0.5 m per frame, so testing it where it happens to be at the end of the
-// step misses every wall it passed through. Routing fast cars down the sphere arm would be an
-// invented arm, and it would look like it worked right up until a wall.
-// =============================================================================================
-
-// ---------------------------------------------------------------------------------------------
-// ContactGeneratorJob::ExecuteSweptSphereListWithTriangleList @0x829238E8
-//
-// SHAPE — the sphere worker @0x829226A8's twin, with three differences, all read from the asm:
-//   * the primitive stride is 0x20, not 0x10 (`slwi r11, r22, 5` at 0x82923A74) — a SweptSphere
-//     is two packed Vector3Plus lanes;
-//   * the kernel takes NO padding argument (see CgsTriangleSphere.h), so the descriptor's
-//     mfRadius is loaded by Prepare and then never read by this worker. That is not an omission
-//     here: there is no `lfs` of +0xF4 anywhere in the 1620-instruction body;
-//   * the four `IsValid` asserts carry their own line numbers, one per unrolled lane.
-//
-//   0x82923910  ld  r11, 0(r30)         -> the SweptSphereList {base,count} pair
-//   0x82923904  addi r4, r30, 8         -> LoadPrimitives(&desc->mTriangleList, local)
-//   0x82923920  lwz r4, 0xF0(r30)       -> LoadResultList(desc->mpResultsList, localHeader)
-//   0x829239E4  outer: batch < lTriangles.miNumTriangles   (`lwz r11, var_474`)
-//   0x82923A0C  inner: sphere < lSpheres.miNumSpheres      (`lwz r11, var_488+4`)
-//   0x82923A1C  assert :497  "lResultsList.GetNumResults() < lResultsList.GetMaxNumResults()"
-//   0x82923AEC  bl  CgsGeometric::IntersectTriangle4SweptSphere
-//   per hit lane: IsValid assert FIRST (:513/:539/:565/:591), then the four tail fields, then
-//   the ten ld/std that copy the 80-byte record to results[numResults], then the clamp.
-//   0x829251FC  the unconditional 16-byte header write-back to desc->mpResultsList
-//
-// ⚠️ THE ORDER IS THE CONSOLE'S, AND IT DIFFERS FROM THE SPHERE WORKER'S: here `IsValid` is
-// checked BEFORE the tag/index fields are written and before the copy (0x82923B24 vs
-// 0x82923B88). Reproduced as read rather than harmonised with the sibling.
-//
-// ⚠️ The console builds a 0x2000-byte StrStream dump on the assert path (GetAOSTriangle +
-// "Invalid normal generated: \n" + "Sphere direction and length" + AppendFormat x8 per lane).
-// That scaffolding is dev-assert-path only and is NOT reconstructed, same call as the sphere
-// worker's; the assert keeps the console's own expression text as its message.
-// ---------------------------------------------------------------------------------------------
-void ContactGeneratorJob::ExecuteSweptSphereListWithTriangleList(
-    const SweptSphereListWithTriangleListJobDesc* lpDesc)
+// ARTIST 0x829238E8. It checks each result before it is stored and again after.
+void ContactGeneratorJob::ExecuteSweptSphereListWithTriangleList(const SweptSphereListWithTriangleListJobDesc* lpDesc)
 {
     using CgsGeometric::SweptSphere;
     using CgsGeometric::Triangle4;
 
-    const CgsSceneManager::CgsCollision::SweptSphereList lSpheres = lpDesc->GetSweptSphereList();
+    CgsSceneManager::CgsCollision::SweptSphereList lSphereList = lpDesc->GetSweptSphereList();
+    TriangleList lTriangleList;
+    LoadPrimitives(&lpDesc->GetTriangleList(), &lTriangleList);
+    CollisionResultList lResultsList;
+    LoadResultList(lpDesc->mpResultsList, &lResultsList);
 
-    TriangleList lTriangles;
-    LoadPrimitives(&lpDesc->GetTriangleList(), &lTriangles);
-
-    CollisionResultList lHeader;
-    LoadResultList(lpDesc->mpResultsList, &lHeader);
-
-    PrimitiveTestResult* lpaResults =
-        reinterpret_cast<PrimitiveTestResult*>(lHeader.mpResults);
-
-    u16 lu16NumResults = lHeader.mu16NumResults;
-    const u16 lu16MaxResults = lHeader.mu16MaxNumResults;
-
-    for (s32 liBatch = 0; liBatch < lTriangles.miNumTriangles; ++liBatch)
+    for (s32 liTriangle = 0; liTriangle < lTriangleList.miNumTriangles; ++liTriangle)
     {
-        const Triangle4& lrBlock = lTriangles.mpTriangles[liBatch];
-
-        const SweptSphere* lpSphere =
-            reinterpret_cast<const SweptSphere*>(lSpheres.mpaSweptSpheres);
-
-        for (s32 liSphere = 0; liSphere < lSpheres.miNumSpheres; ++liSphere, ++lpSphere)
+        for (s32 liSphere = 0; liSphere < lSphereList.miNumSpheres; ++liSphere)
         {
-            CGS_ASSERT(lu16NumResults < lu16MaxResults,
-                       "lResultsList.GetNumResults() < lResultsList.GetMaxNumResults()"); // :497
-
-            PrimitiveTestResult laRecord[4] = {};
-
-            const Triangle4::Mask4 lHitMask =
-                CgsGeometric::IntersectTriangle4SweptSphere(
-                    *lpSphere, lrBlock,
-                    // group per lane, same order and same record offsets as the sphere
-                    // worker's: ContactNormal(+0x10), TriangleNormal(+0x00),
-                    // SphereContactPoint(+0x30), TriangleContactPoint(+0x20) — resolved from
-                    // the X360 call site's register/stack argument slots at 0x82923A70.
-                    laRecord[0].mPrimitive1Normal, laRecord[0].mPrimitive0Normal,
-                    laRecord[0].mPrimitive1Contact, laRecord[0].mPrimitive0Contact,
-                    laRecord[1].mPrimitive1Normal, laRecord[1].mPrimitive0Normal,
-                    laRecord[1].mPrimitive1Contact, laRecord[1].mPrimitive0Contact,
-                    laRecord[2].mPrimitive1Normal, laRecord[2].mPrimitive0Normal,
-                    laRecord[2].mPrimitive1Contact, laRecord[2].mPrimitive0Contact,
-                    laRecord[3].mPrimitive1Normal, laRecord[3].mPrimitive0Normal,
-                    laRecord[3].mPrimitive1Contact, laRecord[3].mPrimitive0Contact);
-
-            for (s32 liLane = 0; liLane < 4; ++liLane)
+            if (lResultsList.GetNumResults() >= lResultsList.GetMaxNumResults())
             {
-                // vspltw + vcmpeqfp against zero: a zero lane is a miss.
-                if (LaneBits(lHitMask, liLane) == 0u)
+                CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 497, "lResultsList.GetNumResults() < lResultsList.GetMaxNumResults()");
+                CGS_JOB_ASSERT_BREAK();
+                CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 497, "lResultsList.GetNumResults() < lResultsList.GetMaxNumResults()");
+                CGS_JOB_ASSERT_BREAK();
+            }
+
+            PrimitiveTestResult lResult0;
+            PrimitiveTestResult lResult1;
+            PrimitiveTestResult lResult2;
+            PrimitiveTestResult lResult3;
+            const SweptSphere& lSphere = lSphereList.mpaSweptSpheres[liSphere];
+            Triangle4::Mask4 lMask = CgsGeometric::IntersectTriangle4SweptSphere(
+                lSphere, lTriangleList.mpTriangles[liTriangle],
+                lResult0.mPrimitive1Normal, lResult0.mPrimitive0Normal, lResult0.mPrimitive1Contact, lResult0.mPrimitive0Contact,
+                lResult1.mPrimitive1Normal, lResult1.mPrimitive0Normal, lResult1.mPrimitive1Contact, lResult1.mPrimitive0Contact,
+                lResult2.mPrimitive1Normal, lResult2.mPrimitive0Normal, lResult2.mPrimitive1Contact, lResult2.mPrimitive0Contact,
+                lResult3.mPrimitive1Normal, lResult3.mPrimitive0Normal, lResult3.mPrimitive1Contact, lResult3.mPrimitive0Contact);
+
+            // One word per lane, read back as integers.
+            rw::math::vpu::detail::VectorIntrinsicUnion lSurfaceTags;
+            lSurfaceTags.vector = lTriangleList.mpTriangles[liTriangle].mSurfaceTags.mV;
+
+            if (lMask.GetX().GetBool())
+            {
+                if (!lResult0.IsValid())
                 {
-                    continue;
+                    CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 513, "lResult0.IsValid()");
+                    CGS_JOB_ASSERT_BREAK();
+                    CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 513, "lResult0.IsValid()");
+                    CGS_JOB_ASSERT_BREAK();
                 }
-
-                PrimitiveTestResult& lrRecord = laRecord[liLane];
-
-                CGS_ASSERT(lrRecord.IsValid(), "lResult0.IsValid()"); // :513/:539/:565/:591
-
-                lrRecord.muPrimitive0Tag   = LaneBits(lrBlock.mSurfaceTags, liLane);
-                lrRecord.muPrimitive1Tag   = 0;
-                lrRecord.muPrimitive0Index = static_cast<u16>((4 * liBatch) + liLane);
-                lrRecord.muPrimitive1Index = static_cast<u16>(liSphere);
-
-                lpaResults[lu16NumResults] = lrRecord;   // 80-byte copy at 80*index
-
-                u16 lu16Next = static_cast<u16>(lu16NumResults + 1);
-                if (lu16Next >= lu16MaxResults)
+                lResult0.muPrimitive0Index = static_cast<u16>(liTriangle * 4);
+                lResult0.muPrimitive1Index = static_cast<u16>(liSphere);
+                lResult0.muPrimitive1Tag = 0;
+                lResult0.muPrimitive0Tag = lSurfaceTags.scalarUInt[0];
+                lResultsList.AddResult(&lResult0);
+                if (!(IsValid(lResult0.mPrimitive0Normal) && IsValid(lResult0.mPrimitive1Normal) && !IsZero(lResult0.mPrimitive0Normal) && !IsZero(lResult0.mPrimitive1Normal)))
                 {
-                    lu16Next = static_cast<u16>(lu16MaxResults - 1);
+                    Triangle4::AOSTriangle lTriangle;
+                    lTriangleList.mpTriangles[liTriangle].GetAOSTriangle(0, &lTriangle);
+                    CgsDev::StrStream lStrStream(CgsCore::gacDebugPrintStringBuffer, sizeof(CgsCore::gacDebugPrintStringBuffer));
+                    lStrStream << "Invalid normal generated: \n"
+                               << "Sphere size and normal: " << lSphereList.mpaSweptSpheres[liSphere].GetPosition() << lSphereList.mpaSweptSpheres[liSphere].GetRadius().GetFloat() << "\n"
+                               << "Sphere direction and length" << lSphereList.mpaSweptSpheres[liSphere].GetDirection() << lSphereList.mpaSweptSpheres[liSphere].GetLength().GetFloat() << "\n"
+                               << "Triangle points: " << lTriangle.mVertex0 << "\n" << lTriangle.mVertex1 << "\n" << lTriangle.mVertex2 << "\n";
+                    CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 533, lStrStream.GetBuffer());
+                    CGS_JOB_ASSERT_BREAK();
+                    CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 533, lStrStream.GetBuffer());
+                    CGS_JOB_ASSERT_BREAK();
                 }
-                lu16NumResults = lu16Next;
-                lHeader.mu16NumResults = lu16NumResults;
+            }
+
+            if (lMask.GetY().GetBool())
+            {
+                if (!lResult1.IsValid())
+                {
+                    CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 539, "lResult1.IsValid()");
+                    CGS_JOB_ASSERT_BREAK();
+                    CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 539, "lResult1.IsValid()");
+                    CGS_JOB_ASSERT_BREAK();
+                }
+                lResult1.muPrimitive0Index = static_cast<u16>(liTriangle * 4 + 1);
+                lResult1.muPrimitive1Index = static_cast<u16>(liSphere);
+                lResult1.muPrimitive0Tag = lSurfaceTags.scalarUInt[1];
+                lResult1.muPrimitive1Tag = 0;
+                lResultsList.AddResult(&lResult1);
+                // ARTIST tests lResult0 for zero in all four lanes (0x82924280, 0x8292483C and 0x82924DF8 read its two normals).
+                if (!(IsValid(lResult1.mPrimitive0Normal) && IsValid(lResult1.mPrimitive1Normal) && !IsZero(lResult0.mPrimitive0Normal) && !IsZero(lResult0.mPrimitive1Normal)))
+                {
+                    Triangle4::AOSTriangle lTriangle;
+                    lTriangleList.mpTriangles[liTriangle].GetAOSTriangle(1, &lTriangle);
+                    CgsDev::StrStream lStrStream(CgsCore::gacDebugPrintStringBuffer, sizeof(CgsCore::gacDebugPrintStringBuffer));
+                    lStrStream << "Invalid normal generated: \n"
+                               << "Sphere size and normal: " << lSphereList.mpaSweptSpheres[liSphere].GetPosition() << lSphereList.mpaSweptSpheres[liSphere].GetRadius().GetFloat() << "\n"
+                               << "Sphere direction and length" << lSphereList.mpaSweptSpheres[liSphere].GetDirection() << lSphereList.mpaSweptSpheres[liSphere].GetLength().GetFloat() << "\n"
+                               << "Triangle points: " << lTriangle.mVertex0 << "\n" << lTriangle.mVertex1 << "\n" << lTriangle.mVertex2 << "\n";
+                    CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 559, lStrStream.GetBuffer());
+                    CGS_JOB_ASSERT_BREAK();
+                    CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 559, lStrStream.GetBuffer());
+                    CGS_JOB_ASSERT_BREAK();
+                }
+            }
+
+            if (lMask.GetZ().GetBool())
+            {
+                if (!lResult2.IsValid())
+                {
+                    CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 565, "lResult2.IsValid()");
+                    CGS_JOB_ASSERT_BREAK();
+                    CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 565, "lResult2.IsValid()");
+                    CGS_JOB_ASSERT_BREAK();
+                }
+                lResult2.muPrimitive0Index = static_cast<u16>(liTriangle * 4 + 2);
+                lResult2.muPrimitive1Index = static_cast<u16>(liSphere);
+                lResult2.muPrimitive1Tag = 0;
+                lResult2.muPrimitive0Tag = lSurfaceTags.scalarUInt[2];
+                lResultsList.AddResult(&lResult2);
+                if (!(IsValid(lResult2.mPrimitive0Normal) && IsValid(lResult2.mPrimitive1Normal) && !IsZero(lResult0.mPrimitive0Normal) && !IsZero(lResult0.mPrimitive1Normal)))
+                {
+                    Triangle4::AOSTriangle lTriangle;
+                    lTriangleList.mpTriangles[liTriangle].GetAOSTriangle(2, &lTriangle);
+                    CgsDev::StrStream lStrStream(CgsCore::gacDebugPrintStringBuffer, sizeof(CgsCore::gacDebugPrintStringBuffer));
+                    lStrStream << "Invalid normal generated: \n"
+                               << "Sphere size and normal: " << lSphereList.mpaSweptSpheres[liSphere].GetPosition() << lSphereList.mpaSweptSpheres[liSphere].GetRadius().GetFloat() << "\n"
+                               << "Sphere direction and length" << lSphereList.mpaSweptSpheres[liSphere].GetDirection() << lSphereList.mpaSweptSpheres[liSphere].GetLength().GetFloat() << "\n"
+                               << "Triangle points: " << lTriangle.mVertex0 << "\n" << lTriangle.mVertex1 << "\n" << lTriangle.mVertex2 << "\n";
+                    CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 585, lStrStream.GetBuffer());
+                    CGS_JOB_ASSERT_BREAK();
+                    CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 585, lStrStream.GetBuffer());
+                    CGS_JOB_ASSERT_BREAK();
+                }
+            }
+
+            if (lMask.GetW().GetBool())
+            {
+                if (!lResult3.IsValid())
+                {
+                    CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 592, "lResult3.IsValid()");
+                    CGS_JOB_ASSERT_BREAK();
+                    CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 592, "lResult3.IsValid()");
+                    CGS_JOB_ASSERT_BREAK();
+                }
+                lResult3.muPrimitive0Index = static_cast<u16>(liTriangle * 4 + 3);
+                lResult3.muPrimitive1Index = static_cast<u16>(liSphere);
+                lResult3.muPrimitive1Tag = 0;
+                lResult3.muPrimitive0Tag = lSurfaceTags.scalarUInt[3];
+                lResultsList.AddResult(&lResult3);
+                if (!(IsValid(lResult3.mPrimitive0Normal) && IsValid(lResult3.mPrimitive1Normal) && !IsZero(lResult0.mPrimitive0Normal) && !IsZero(lResult0.mPrimitive1Normal)))
+                {
+                    Triangle4::AOSTriangle lTriangle;
+                    lTriangleList.mpTriangles[liTriangle].GetAOSTriangle(3, &lTriangle);
+                    CgsDev::StrStream lStrStream(CgsCore::gacDebugPrintStringBuffer, sizeof(CgsCore::gacDebugPrintStringBuffer));
+                    lStrStream << "Invalid normal generated: \n"
+                               << "Sphere size and normal: " << lSphereList.mpaSweptSpheres[liSphere].GetPosition() << lSphereList.mpaSweptSpheres[liSphere].GetRadius().GetFloat() << "\n"
+                               << "Sphere direction and length" << lSphereList.mpaSweptSpheres[liSphere].GetDirection() << lSphereList.mpaSweptSpheres[liSphere].GetLength().GetFloat() << "\n"
+                               << "Triangle points: " << lTriangle.mVertex0 << "\n" << lTriangle.mVertex1 << "\n" << lTriangle.mVertex2 << "\n";
+                    CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 612, lStrStream.GetBuffer());
+                    CGS_JOB_ASSERT_BREAK();
+                    CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 612, lStrStream.GetBuffer());
+                    CGS_JOB_ASSERT_BREAK();
+                }
             }
         }
     }
 
-    *lpDesc->mpResultsList = lHeader;
-
-    // ⭐ THE WITNESS (PC boot gate mechanism, log-once) — the twin of the sphere worker's, and
-    // the line that proves the swept branch is no longer a hole. Not the console's; delete it
-    // once world collision is proven map-wide.
-    if (lu16NumResults > 0)
-    {
-        static bool s_bLoggedFirstSweptContacts = false;
-        if (!s_bLoggedFirstSweptContacts)
-        {
-            s_bLoggedFirstSweptContacts = true;
-        }
-    }
+    *lpDesc->GetResultsList() = lResultsList;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1189,8 +1084,20 @@ void ContactGeneratorJob::ExecuteSweptSphereListWithTriangleListStream()
 
     const Desc* lpDesc = static_cast<const Desc*>(mpJobDescription);
 
-    CGS_ASSERT(lpDesc != NULL, "No job description\n");                      // :642
-    CGS_ASSERT(lpDesc->GetStreamProducer() != NULL, "No stream producer\n"); // :643
+    if (lpDesc == NULL)
+    {
+        CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 642, "No job description\n");
+        CGS_JOB_ASSERT_BREAK();
+        CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 642, "No job description\n");
+        CGS_JOB_ASSERT_BREAK();
+    }
+    if (lpDesc->GetStreamProducer() == NULL)
+    {
+        CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 643, "No stream producer\n");
+        CGS_JOB_ASSERT_BREAK();
+        CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 643, "No stream producer\n");
+        CGS_JOB_ASSERT_BREAK();
+    }
 
     CgsMemory::SimpleDataStreamConsumer lConsumer;
     lConsumer.Construct(lpDesc->GetStreamProducer(), NULL, 0);
@@ -1200,7 +1107,7 @@ void ContactGeneratorJob::ExecuteSweptSphereListWithTriangleListStream()
 
     miMemoryRestorePoint = miAllocCursor;
 
-    u32 luCommandIndex = 0;
+    u32 luCommandIndex;
     while (lConsumer.ReadCo(lpCommand, &luCommandIndex) == 0)
     {
         SweptSphereListWithTriangleListJobDesc lLocalDesc;
@@ -1273,8 +1180,20 @@ void ContactGeneratorJob::ExecutePrimitiveListWithTriangleListStream()
 
     const Desc* lpDesc = static_cast<const Desc*>(mpJobDescription);
 
-    CGS_ASSERT(lpDesc != NULL, "No job description\n");                           // :1104
-    CGS_ASSERT(lpDesc->GetDataStreamProducer() != NULL, "No stream producer\n");  // :1105
+    if (lpDesc == NULL)
+    {
+        CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 1104, "No job description\n");
+        CGS_JOB_ASSERT_BREAK();
+        CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 1104, "No job description\n");
+        CGS_JOB_ASSERT_BREAK();
+    }
+    if (lpDesc->GetDataStreamProducer() == NULL)
+    {
+        CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 1105, "No stream producer\n");
+        CGS_JOB_ASSERT_BREAK();
+        CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 1105, "No stream producer\n");
+        CGS_JOB_ASSERT_BREAK();
+    }
 
     CgsMemory::SimpleDataStreamConsumer lConsumer;
     lConsumer.Construct(lpDesc->GetDataStreamProducer(), NULL, 0);
@@ -1284,7 +1203,7 @@ void ContactGeneratorJob::ExecutePrimitiveListWithTriangleListStream()
 
     miMemoryRestorePoint = miAllocCursor;
 
-    u32 luCommandIndex = 0;
+    u32 luCommandIndex;
     while (lConsumer.ReadCo(lpCommand, &luCommandIndex) == 0)
     {
         PrimitiveListWithTriangleListJobDesc lLocalDesc;
@@ -1299,173 +1218,120 @@ void ContactGeneratorJob::ExecutePrimitiveListWithTriangleListStream()
     lConsumer.Destruct();
 }
 
-// =============================================================================================
-// ⭐⭐⭐ ContactGeneratorJob::ExecutePrimitiveListWithTriangleList @0x82925908 (849)
-// THE PROP NARROW PHASE. Wave Q6, cluster pvt (2026-08-19).
-//
-// This is the kernel at the bottom of the whole breakable-prop world-collision leg:
-//   PropManager::BeginPropWorldContactGeneration
-//     -> CreateCollidePrimitiveListWithTriangleListStream
-//     -> Do{Part,PropInstance}WorldContactGeneration
-//          -> PrimitivePairListBuilder::AddPrimitive (the prop's volumes -> pair records)
-//          -> BaseCollisionGenerator::AddPrimitiveListWithTriangleListToStream
-//     -> RunCollidePrimitiveListWithTriangleListStream  (descriptor type 12)
-//          -> ContactGeneratorJob::Execute case 12 -> ExecutePrimitiveListWithTriangleListStream
-//               -> THIS FUNCTION, once per stream command
-// While it was a gate, a smashed prop's parts generated NO world contacts and free-fell until
-// PropManager::ReadUpdatedBodies printed "prop fell out of the world" and deleted them.
-//
-// GROUNDING: the RAW `assembly` array of .ida-exports/BURNOUT_X360_ARTIST.XEX/0x82925908.json
-// (849 lines == (0x8292664C-0x82925908)/4), dumped to scratchpad/waveQ6/asm_82925908.txt.
-// Hex-Rays pseudocode NOT consulted. Rodata and the four assert strings were read out of a
-// PRIVATE copy of the .i64 with headless IDA 9.3 this wave (scratchpad/waveQ6/ida_pvt/).
-//
-// SHAPE (every citation is an address in that listing):
-//   0x82925944  the descriptor's PrimitivePairList copied word for word (3 console dwords)
-//   0x82925960  LoadPrimitives(&desc->mTriangleList, &lTriangles)      (r4 = desc + 0x0C)
-//   0x82925970  LoadResultList(desc->mpResultsList, &lResultsList)     (r4 = desc + 0xF0)
-//   0x8292597C  ⚠️ the batch count is TRUNCATED TO 16 BITS (`clrlwi r11,r11,16`) and compared
-//               unsigned against a 16-bit index that is re-masked on every increment
-//               (0x829265E8) -- both loop variables are u16 in the console source, and that is
-//               reproduced rather than widened.
-//   0x8292598C  a zero batch count skips STRAIGHT to the header write-back (loc_829265FC), so
-//               the write-back is unconditional -- reproduced.
-//   per Triangle4 batch (stride 0xE0, `mulli r11, r27, 0xE0` @0x82925A00):
-//     0x82925A08..44  GetAOSTriangle(lane, &laAOSTriangles[lane]) x4
-//     0x82925A48..0x829261B8  the four GP triangle images, built inline (see
-//                             BuildGPTriangleInstance above -- over half the function)
-//     0x829261BC  PrimitivePairList::Itterator::Prepare(&lIterator, &lPairList)
-//     0x829261C0  r25 = &block.mValidMasks  (Triangle4 + 0x90), hoisted out of the pair loop
-//     per pair record (a DO-WHILE: the body runs before MoveToNextHeader decides):
-//       0x829261C8  the cached header's type byte      -> Itterator::GetTypeA()
-//       0x829261CC  the cached header's A tag halfword -> Itterator::GetPrimitiveTagA()
-//       0x829261D4  Itterator::GetPrimativeA()
-//       0x829261EC  BuildGPInstance(typeA, primA, &lGPPrimitive, tagA)
-//       per lane 0..3 (0x829261F0 / 0x829262E8 / 0x829263E0 / 0x829264D8):
-//         `vspltw v0, validMasks, lane ; vcmpeqfp. v0, v0, 0` and SKIP when all-equal --
-//         i.e. run the lane only when its valid-mask word is non-zero.
-//         assert |MagnitudeSquared(gpTriangle.mFaceNormals[0]) - 1| < 0.1f   (:1052/:1059/
-//           :1066/:1073; `vandc` against 0x80000000 is the fabs, `vcmpgtfp.` the compare)
-//         CollideGPInstances(&lGPPrimitive, &laGPTriangles[lane], iterator.GetPadding(),
-//                            iterator.GetCurrentTestIndex(), 4*batch + lane, collisionIndex,
-//                            &lResultsList)
-//         collisionIndex = (u16)(collisionIndex + 1)                    (0x829262DC..E4)
-//     0x829265D4  } while (Itterator::MoveToNextHeader())
-//   0x829265FC..0x82926620  the 16-byte CollisionResultList header written back through
-//                           desc->mpResultsList -- this is what publishes mu16NumResults.
-//
-// ⚠️ THE RESULT RECORDS ARE NOT WRITTEN HERE. CollideGPInstances appends each 80-byte
-// PrimitiveTestResult into the list itself (`lhz 0xC(r10)` / `lwz 0(r10)` / 80-byte stride /
-// clamp-to-max-1 @0x829256F0..0x82925784), which is why this worker keeps no local count the
-// way the sphere and swept workers do. Do not "harmonise" it with them.
-//
-// ⚠️ Primitive0 IS THE PAIR-LIST PRIMITIVE AND Primitive1 IS THE TRIANGLE here -- the OPPOSITE
-// of the sphere worker's convention. Proven by CollideGPInstances' three `sth`s: r7
-// (Itterator::GetCurrentTestIndex) lands at result +0x48 muPrimitive0Index and r8 (4*batch +
-// lane) at +0x4A muPrimitive1Index.
-//
-// ⚠️ f1 IS THE THIRD ARGUMENT AND r6 IS UNUSED at all four call sites (AGENTS gotcha 3). The
-// value is the pair record's mfPadding, re-read from the iterator per lane exactly as the
-// console does.
-// =============================================================================================
-void ContactGeneratorJob::ExecutePrimitiveListWithTriangleList(
-    const PrimitiveListWithTriangleListJobDesc* lpDesc)
+// ARTIST 0x82925908.
+void ContactGeneratorJob::ExecutePrimitiveListWithTriangleList(const PrimitiveListWithTriangleListJobDesc* lpDesc)
 {
     using CgsGeometric::Triangle4;
     using rw::collision::GPInstance;
+    using rw::collision::GPTriangle;
 
-    // 0x82925944..0x8292595C -- the three dwords of the descriptor's pair list, copied to a
-    // local. The Itterator is prepared against THIS copy, once per triangle batch.
-    const PrimitivePairList lPairList = lpDesc->GetPrimativePairList();
-
-    TriangleList lTriangles;
-    LoadPrimitives(&lpDesc->GetTriangleList(), &lTriangles);
-
+    PrimitivePairList lPrimitiveList = lpDesc->GetPrimativePairList();
+    TriangleList lTriangleList;
+    LoadPrimitives(&lpDesc->GetTriangleList(), &lTriangleList);
     CollisionResultList lResultsList;
     LoadResultList(lpDesc->mpResultsList, &lResultsList);
 
-    // 0x8292597C `clrlwi r11, r11, 16` -- see the banner: both the bound and the index are u16.
-    const u16 lu16NumTriangleBatches = static_cast<u16>(lTriangles.miNumTriangles);
-
-    // r28: a running count of GP-instance collisions attempted across the WHOLE call (it is
-    // never reset per batch or per pair record), handed to CollideGPInstances as the result
-    // record's mu16TestIndex.
-    u16 lu16CollisionIndex = 0;
-
-    for (u16 lu16Batch = 0; lu16Batch < lu16NumTriangleBatches; ++lu16Batch)
+    // Counts the collisions over the whole job: it goes into every result as its test index.
+    u16 lu16TestIndex = 0;
+    u16 lu16NumTriangles = static_cast<u16>(lTriangleList.miNumTriangles);
+    for (u16 lu16Triangle = 0; lu16Triangle < lu16NumTriangles; ++lu16Triangle)
     {
-        const Triangle4& lrBlock = lTriangles.mpTriangles[lu16Batch];
+        const Triangle4& lTriangles = lTriangleList.mpTriangles[lu16Triangle];
+        Triangle4::AOSTriangle lTriangle0;
+        Triangle4::AOSTriangle lTriangle1;
+        Triangle4::AOSTriangle lTriangle2;
+        Triangle4::AOSTriangle lTriangle3;
+        lTriangles.GetAOSTriangle(0, &lTriangle0);
+        lTriangles.GetAOSTriangle(1, &lTriangle1);
+        lTriangles.GetAOSTriangle(2, &lTriangle2);
+        lTriangles.GetAOSTriangle(3, &lTriangle3);
 
-        // The four lanes, unpacked to AOS and then to GP triangle images. On the console these
-        // are eight separate stack objects, not two arrays: the GP images sit at r1+0xE0 /
-        // 0x1A0 / 0x320 / 0x260 for lanes 0/1/2/3 (0xC0 apart, but NOT in lane order -- lane 3's
-        // is BELOW lane 2's) and the AOS triangles at r1+0x480 / 0x3E0 / 0x4D0 / 0x430 (0x50
-        // apart, likewise scrambled). That is stack-allocation order and nothing reads them by
-        // stride, so they become arrays here -- every use is a lane index.
-        Triangle4::AOSTriangle laAOSTriangles[4];
-        GPInstance             laGPTriangles[4];
-
-        for (s32 liLane = 0; liLane < 4; ++liLane)
-        {
-            lrBlock.GetAOSTriangle(liLane, &laAOSTriangles[liLane]);
-            BuildGPTriangleInstance(laGPTriangles[liLane], laAOSTriangles[liLane]);
-        }
+        GPTriangle lGPTriangle0;
+        GPTriangle lGPTriangle1;
+        GPTriangle lGPTriangle2;
+        GPTriangle lGPTriangle3;
+        lGPTriangle0.Initialize(lTriangle0.mVertex0, lTriangle0.mVertex1, lTriangle0.mVertex2, 0.0f, 0,
+                                lTriangle0.mfEdgeCosine0, lTriangle0.mfEdgeCosine1, lTriangle0.mfEdgeCosine2, 0,
+                                GPInstance::FLAG_TRIANGLEDEFAULT | GPInstance::FLAG_TRIANGLEONESIDED, lTriangle0.mNormal);
+        lGPTriangle1.Initialize(lTriangle1.mVertex0, lTriangle1.mVertex1, lTriangle1.mVertex2, 0.0f, 0,
+                                lTriangle1.mfEdgeCosine0, lTriangle1.mfEdgeCosine1, lTriangle1.mfEdgeCosine2, 0,
+                                GPInstance::FLAG_TRIANGLEDEFAULT | GPInstance::FLAG_TRIANGLEONESIDED, lTriangle1.mNormal);
+        lGPTriangle2.Initialize(lTriangle2.mVertex0, lTriangle2.mVertex1, lTriangle2.mVertex2, 0.0f, 0,
+                                lTriangle2.mfEdgeCosine0, lTriangle2.mfEdgeCosine1, lTriangle2.mfEdgeCosine2, 0,
+                                GPInstance::FLAG_TRIANGLEDEFAULT | GPInstance::FLAG_TRIANGLEONESIDED, lTriangle2.mNormal);
+        lGPTriangle3.Initialize(lTriangle3.mVertex0, lTriangle3.mVertex1, lTriangle3.mVertex2, 0.0f, 0,
+                                lTriangle3.mfEdgeCosine0, lTriangle3.mfEdgeCosine1, lTriangle3.mfEdgeCosine2, 0,
+                                GPInstance::FLAG_TRIANGLEDEFAULT | GPInstance::FLAG_TRIANGLEONESIDED, lTriangle3.mNormal);
 
         PrimitivePairList::Itterator lIterator;
-        lIterator.Prepare(&lPairList);
-
-        // ⚠️ A DO-WHILE, NOT A WHILE, AND THAT IS THE CONSOLE'S SHAPE, NOT A TRANSCRIPTION SLIP.
-        // The loop top loc_829261C4 is reached by FALLTHROUGH from Prepare (0x829261BC), and
-        // Itterator::Prepare @0x82812128 has NO empty-list guard -- it caches the blob's first
-        // 16 bytes and asserts their checksum whatever mu16NumTests says. So an EMPTY pair list
-        // still runs this body once, with a zeroed header, and BuildGPInstance then takes its
-        // default "false" assert arm (:1699). Reproduced as read; do not invent a
-        // `GetNumTests() != 0` guard to quiet it -- the tripwire is the console's own, and
-        // silencing it would hide an empty pair list, which is exactly the failure this leg has.
+        lIterator.Prepare(&lPrimitiveList);
         do
         {
-            // Read the cached header BEFORE the primitive pointer, as the console does.
-            const PrimitivePairList::EVolumeType leTypeA = lIterator.GetTypeA();
-            const u16                            lu16TagA = lIterator.GetPrimitiveTagA();
+            PrimitivePairList::EVolumeType leType = lIterator.GetTypeA();
+            u16 lu16Tag = lIterator.GetPrimitiveTagA();
+            GPInstance lGPInstance;
+            BuildGPInstance(leType, lIterator.GetPrimativeA(), &lGPInstance, lu16Tag);
 
-            GPInstance lGPPrimitive;
-            BuildGPInstance(leTypeA, lIterator.GetPrimativeA(), &lGPPrimitive, lu16TagA);
-
-            for (s32 liLane = 0; liLane < 4; ++liLane)
+            if (lTriangles.mValidMasks.GetX().GetBool())
             {
-                // vspltw the lane out of Triangle4::mValidMasks and compare against 0.0f: a
-                // zero word means "this lane holds no real triangle".
-                if (LaneBits(lrBlock.mValidMasks, liLane) == 0u)
+                if (!(Abs(MagnitudeSquared(lGPTriangle0.Normal()) - rw::math::vpu::GetVecFloat_One()) < 0.1f))
                 {
-                    continue;
+                    CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 1052, "RwMathVPU::Abs(RwMathVPU::MagnitudeSquared(lGPTriangle0.Normal()) - RwMathVPU::GetVecFloat_One()) < 0.1f");
+                    CGS_JOB_ASSERT_BREAK();
+                    CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 1052, "RwMathVPU::Abs(RwMathVPU::MagnitudeSquared(lGPTriangle0.Normal()) - RwMathVPU::GetVecFloat_One()) < 0.1f");
+                    CGS_JOB_ASSERT_BREAK();
                 }
+                CollideGPInstances(&lGPInstance, &lGPTriangle0, lIterator.GetPadding(), lIterator.GetCurrentTestIndex(), lu16Triangle * 4,
+                                   lu16TestIndex, &lResultsList);
+                ++lu16TestIndex;
+            }
 
-                const GPInstance& lrGPTriangle = laGPTriangles[liLane];
+            if (lTriangles.mValidMasks.GetY().GetBool())
+            {
+                if (!(Abs(MagnitudeSquared(lGPTriangle1.Normal()) - rw::math::vpu::GetVecFloat_One()) < 0.1f))
+                {
+                    CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 1059, "RwMathVPU::Abs(RwMathVPU::MagnitudeSquared(lGPTriangle1.Normal()) - RwMathVPU::GetVecFloat_One()) < 0.1f");
+                    CGS_JOB_ASSERT_BREAK();
+                    CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 1059, "RwMathVPU::Abs(RwMathVPU::MagnitudeSquared(lGPTriangle1.Normal()) - RwMathVPU::GetVecFloat_One()) < 0.1f");
+                    CGS_JOB_ASSERT_BREAK();
+                }
+                CollideGPInstances(&lGPInstance, &lGPTriangle1, lIterator.GetPadding(), lIterator.GetCurrentTestIndex(), lu16Triangle * 4 + 1,
+                                   lu16TestIndex, &lResultsList);
+                ++lu16TestIndex;
+            }
 
-                // |MagnitudeSquared(n) - 1| < 0.1f, all four lanes (the operand is a broadcast,
-                // so the console's all-lanes `vcmpgtfp.` is one scalar test here).
-                const f32 lfNormalMagnitudeSquared = Dot3(ToVec4(lrGPTriangle.mFaceNormals[0]),
-                                                          ToVec4(lrGPTriangle.mFaceNormals[0]));
-                CGS_ASSERT(std::fabs(lfNormalMagnitudeSquared - 1.0f)
-                               < KF_GP_TRIANGLE_NORMAL_TOLERANCE,
-                           KAPC_GP_TRIANGLE_NORMAL_ASSERTS[liLane]);   // :1052/:1059/:1066/:1073
+            if (lTriangles.mValidMasks.GetZ().GetBool())
+            {
+                if (!(Abs(MagnitudeSquared(lGPTriangle2.Normal()) - rw::math::vpu::GetVecFloat_One()) < 0.1f))
+                {
+                    CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 1066, "RwMathVPU::Abs(RwMathVPU::MagnitudeSquared(lGPTriangle2.Normal()) - RwMathVPU::GetVecFloat_One()) < 0.1f");
+                    CGS_JOB_ASSERT_BREAK();
+                    CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 1066, "RwMathVPU::Abs(RwMathVPU::MagnitudeSquared(lGPTriangle2.Normal()) - RwMathVPU::GetVecFloat_One()) < 0.1f");
+                    CGS_JOB_ASSERT_BREAK();
+                }
+                CollideGPInstances(&lGPInstance, &lGPTriangle2, lIterator.GetPadding(), lIterator.GetCurrentTestIndex(), lu16Triangle * 4 + 2,
+                                   lu16TestIndex, &lResultsList);
+                ++lu16TestIndex;
+            }
 
-                CollideGPInstances(&lGPPrimitive,
-                                   &lrGPTriangle,
-                                   lIterator.GetPadding(),
-                                   lIterator.GetCurrentTestIndex(),
-                                   static_cast<u16>((4 * lu16Batch) + liLane),
-                                   lu16CollisionIndex,
-                                   &lResultsList);
-
-                lu16CollisionIndex = static_cast<u16>(lu16CollisionIndex + 1);
+            if (lTriangles.mValidMasks.GetW().GetBool())
+            {
+                if (!(Abs(MagnitudeSquared(lGPTriangle3.Normal()) - rw::math::vpu::GetVecFloat_One()) < 0.1f))
+                {
+                    CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 1073, "RwMathVPU::Abs(RwMathVPU::MagnitudeSquared(lGPTriangle3.Normal()) - RwMathVPU::GetVecFloat_One()) < 0.1f");
+                    CGS_JOB_ASSERT_BREAK();
+                    CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 1073, "RwMathVPU::Abs(RwMathVPU::MagnitudeSquared(lGPTriangle3.Normal()) - RwMathVPU::GetVecFloat_One()) < 0.1f");
+                    CGS_JOB_ASSERT_BREAK();
+                }
+                CollideGPInstances(&lGPInstance, &lGPTriangle3, lIterator.GetPadding(), lIterator.GetCurrentTestIndex(), lu16Triangle * 4 + 3,
+                                   lu16TestIndex, &lResultsList);
+                ++lu16TestIndex;
             }
         }
         while (lIterator.MoveToNextHeader());
     }
 
-    // 0x829265FC..0x82926620 -- the unconditional 16-byte header write-back.
-    *lpDesc->mpResultsList = lResultsList;
+    *lpDesc->GetResultsList() = lResultsList;
 }
 
 // =============================================================================================
@@ -1528,9 +1394,12 @@ void ContactGeneratorJob::ExecuteBoxListWithTriangleList()
     // (CollisionJobDescription::mpResultsList). The copy's destination is dead too;
     // LoadResultList's :1552 assert is its whole effect.
     CollisionResultList lResultsList;
-    LoadResultList(mpJobDescription->GetResultsList(), &lResultsList);
+    LoadResultList(lpDesc->GetResultsList(), &lResultsList);
 
-    CGS_FAIL("Not implemented");                                            // :841
+    CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 841, "Not implemented");
+    CGS_JOB_ASSERT_BREAK();
+    CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 841, "Not implemented");
+    CGS_JOB_ASSERT_BREAK();
 }
 
 // =============================================================================================
@@ -1653,8 +1522,13 @@ void ContactGeneratorJob::ExecutePrimitivePairList()
         // out of the branch); kept in the console's order.
         const u16 lu16TagB = lIterator.GetPrimitiveTagB();
 
-        CGS_ASSERT(lIterator.mCurrentHeader.mu8HeaderType == KU8_LIST_TYPE_PRIMATIVE_PAIR,
-                   "mCurrentHeader.mu8HeaderType == E_LIST_TYPE_PRIMATIVE_PAIR");
+        if (lIterator.mCurrentHeader.mu8HeaderType != KU8_LIST_TYPE_PRIMATIVE_PAIR)
+        {
+            CGS_JOB_ASSERT_LOG("..\\..\\GameClasses\\SceneManager\\Collision\\Primitives\\CgsPrimitivePairList.h", 107, "mCurrentHeader.mu8HeaderType == E_LIST_TYPE_PRIMATIVE_PAIR");
+            CGS_JOB_ASSERT_BREAK();
+            CGS_JOB_ASSERT_LOG("..\\..\\GameClasses\\SceneManager\\Collision\\Primitives\\CgsPrimitivePairList.h", 107, "mCurrentHeader.mu8HeaderType == E_LIST_TYPE_PRIMATIVE_PAIR");
+            CGS_JOB_ASSERT_BREAK();
+        }
                                                               // CgsPrimitivePairList.h:107
 
         const PrimitivePairList::EVolumeType leTypeB = lIterator.GetTypeB();
@@ -1669,14 +1543,14 @@ void ContactGeneratorJob::ExecutePrimitivePairList()
                            &lGPInstanceB,
                            lIterator.GetPadding(),
                            lu16TestIndex,
-                           static_cast<u16>(lu16TestIndex + 1),
+                           lu16TestIndex + 1,
                            lu16TestIndex,
                            &lResultsList);
     }
     while (lIterator.MoveToNextHeader());
 
     // 0x829258D8..0x829258FC -- the unconditional 16-byte header write-back.
-    *lpDesc->mpResultsList = lResultsList;
+    *lpDesc->GetResultsList() = lResultsList;
 }
 
 // =============================================================================================
@@ -1929,14 +1803,6 @@ using rw::collision::GPInstance;
 
 namespace
 {
-    // The inlined `rw::math::IsValid( <Vector3> )` the three CollideGPInstances asserts spell.
-    // vcmpeqfp. self-compare per lane, lanes x/y/z only (the console never splats lane 3).
-    inline bool IsValidVector(const Vector3& arVector)
-    {
-        return arVector.mV.x == arVector.mV.x
-            && arVector.mV.y == arVector.mV.y
-            && arVector.mV.z == arVector.mV.z;
-    }
 
     // X360 flt_82001CC0 -- the fatness the CYLINDER arm stores (`lfs f0, flt_82001CC0@l(r10)`).
     // The four bytes at that address are 00 00 00 00, measured twice and independently: this
@@ -1951,11 +1817,6 @@ namespace
     // value here; there is none to read.
     const f32 KF_GP_CYLINDER_FATNESS = 0.0f;
 
-    // The console's assert bound, spelled as the assert string spells it (ContactGeneratorJob.cpp
-    // :1279): sizeof(pointPairs) / sizeof(PointPair). `cmplwi cr6, r31, 0x10 ; ble` -> 16.
-    const u32 KU_MAX_CONTACT_POINT_PAIRS =
-        static_cast<u32>(sizeof(((GPInstance::ContactPoints*)0)->pointPairs)
-                         / sizeof(GPInstance::ContactPoints::PointPair));
 }
 
 // =================================================================================================
@@ -2029,7 +1890,10 @@ void ContactGeneratorJob::BuildGPInstance(PrimitivePairList::EVolumeType leVolum
         case PrimitivePairList::E_VOLUME_TYPE_4TRIANGLES:        // jumptable case 2 -> 0x829224F4
         {
             // Assert and return; the instance is left exactly as the caller had it.
-            CGS_FAIL("Are you mad? Triangle-Triangle collision");            // :1660
+            CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 1660, "Are you mad? Triangle-Triangle collision");
+            CGS_JOB_ASSERT_BREAK();
+            CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 1660, "Are you mad? Triangle-Triangle collision");
+            CGS_JOB_ASSERT_BREAK();
             break;
         }
 
@@ -2103,95 +1967,72 @@ void ContactGeneratorJob::BuildGPInstance(PrimitivePairList::EVolumeType leVolum
         {
             // E_VOLUME_TYPE_INVALID and anything past CYLINDER. The console's expression text is
             // literally "false" -- an unconditional CGS_ASSERT( false ) in the source.
-            CGS_ASSERT(false, "false");                                               // :1699
+            if (!(false))
+            {
+                CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 1699, "false");
+                CGS_JOB_ASSERT_BREAK();
+                CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 1699, "false");
+                CGS_JOB_ASSERT_BREAK();
+            }
             break;
         }
     }
 }
 
-// =================================================================================================
-// ContactGeneratorJob::CollideGPInstances @0x829253C8 (244)
-//
-// Run the narrow-phase contact kernel over one GPInstance pair and queue one 80-byte
-// PrimitiveTestResult per contact point pair into the caller's CollisionResultList.
-// =================================================================================================
-void ContactGeneratorJob::CollideGPInstances(const GPInstance*    lpGPInstance0,
-                                             const GPInstance*    lpGPInstance1,
-                                             f32                  lfPadding,
-                                             u16                  lu16Primitive0Index,
-                                             u16                  lu16Primitive1Index,
-                                             u16                  lu16TestIndex,
+// ARTIST 0x829253C8.
+void ContactGeneratorJob::CollideGPInstances(const GPInstance* lpGPInstance0, const GPInstance* lpGPInstance1, f32 lfPadding,
+                                             s32 liPrimitive0Index, s32 liPrimitive1Index, u16 lu16TestIndex,
                                              CollisionResultList* lpResultsList)
 {
-    // The record is carved ONCE: the console writes its three index halfwords BEFORE the kernel
-    // call (0x829253E0/E8/F0) and only refreshes the vectors and the two tag words per pair.
-    // ⚠️ The `= {}` also zeroes muPad (+0x4E), which the console never writes -- see the banner.
-    PrimitiveTestResult lRecord = {};
-    lRecord.muPrimitive0Index = lu16Primitive0Index;   // sth r7
-    lRecord.muPrimitive1Index = lu16Primitive1Index;   // sth r8
-    lRecord.mu16TestIndex     = lu16TestIndex;         // sth r9
+    PrimitiveTestResult lResult;
+    lResult.muPrimitive0Index = static_cast<u16>(liPrimitive0Index);
+    lResult.muPrimitive1Index = static_cast<u16>(liPrimitive1Index);
+    lResult.mu16TestIndex = lu16TestIndex;
 
-    // The console's own local name, recovered from the assert strings. Deliberately NOT
-    // zero-initialised: it is a 560-byte stack local on the hot path and the kernel fills every
-    // field it publishes, exactly as on the console. Nothing below reads it unless the kernel
-    // returned a non-zero count, which is the guard that makes that safe.
     GPInstance::ContactPoints lStackResult;
-
-    const u32 luNumContacts = rw::collision::ComputeContactPoints(*lpGPInstance0, *lpGPInstance1,
-                                                                  lfPadding, lStackResult);
-
-    // The console compares against 16 and asserts on GREATER; the `>= 0` half of the source
-    // expression is vacuous on an unsigned count and emits no code.
-    CGS_ASSERT(luNumContacts <= KU_MAX_CONTACT_POINT_PAIRS,
-               "luNumContacts >= 0 && luNumContacts <= sizeof( lStackResult.pointPairs ) / "
-               "sizeof(rw::collision::GPInstance::ContactPoints::PointPair)");        // :1279
-
-    if (luNumContacts == 0)
+    u32 luNumContacts = rw::collision::ComputeContactPoints(*lpGPInstance0, *lpGPInstance1, lfPadding, lStackResult);
+    if (luNumContacts > sizeof(lStackResult.pointPairs) / sizeof(GPInstance::ContactPoints::PointPair))
     {
-        return;
+        CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 1279, "luNumContacts >= 0 && luNumContacts <= sizeof( lStackResult.pointPairs ) / sizeof(rw::collision::GPInstance::ContactPoints::PointPair)");
+        CGS_JOB_ASSERT_BREAK();
+        CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 1279, "luNumContacts >= 0 && luNumContacts <= sizeof( lStackResult.pointPairs ) / sizeof(rw::collision::GPInstance::ContactPoints::PointPair)");
+        CGS_JOB_ASSERT_BREAK();
     }
 
-    // The console rotates this into `if (numPoints) do { ... } while (i < numPoints)` and
-    // RELOADS the bound every pass; a plain for-loop is the same thing.
-    for (u32 luCurrentContactPoint = 0;
-         luCurrentContactPoint < lStackResult.numPoints;
-         ++luCurrentContactPoint)
+    if (luNumContacts != 0)
     {
-        const GPInstance::ContactPoints::PointPair& lrPair =
-            lStackResult.pointPairs[luCurrentContactPoint];
-
-        CGS_ASSERT(IsValidVector(lrPair.p1),
-                   "rw::math::IsValid( lStackResult.pointPairs[liCurrentContactPoint].p1 )"); // :1286
-        CGS_ASSERT(IsValidVector(lrPair.p2),
-                   "rw::math::IsValid( lStackResult.pointPairs[liCurrentContactPoint].p2 )"); // :1287
-        CGS_ASSERT(IsValidVector(lStackResult.normal),
-                   "rw::math::IsValid( lStackResult.normal )");                               // :1288
-
-        // Both normal slots get the SAME contact normal (one v0, two stvx128) -- the same shape
-        // the sphere kernel produces, where the two "sides" share one contact direction.
-        lRecord.mPrimitive0Normal  = lStackResult.normal;
-        lRecord.mPrimitive1Normal  = lStackResult.normal;
-        lRecord.mPrimitive0Contact = Vector3Plus(lrPair.p1.mV);
-        lRecord.mPrimitive1Contact = Vector3Plus(lrPair.p2.mV);
-        lRecord.muPrimitive0Tag    = lStackResult.volumeTag1;
-        lRecord.muPrimitive1Tag    = lStackResult.volumeTag2;
-
-        // The 80-byte carve, not CollisionResult's 112 -- see the banner.
-        PrimitiveTestResult* lpaResults =
-            reinterpret_cast<PrimitiveTestResult*>(lpResultsList->mpResults);
-
-        lpaResults[lpResultsList->mu16NumResults] = lRecord;   // 10 x ld/std at base + 80*index
-
-        // idx+1 published first, then clamped to max-1: an overflowing list keeps overwriting
-        // its last slot. Two halfword stores, exactly as the console emits them.
-        u16 lu16Next = static_cast<u16>(lpResultsList->mu16NumResults + 1);
-        lpResultsList->mu16NumResults = lu16Next;
-        if (lu16Next >= lpResultsList->mu16MaxNumResults)
+        for (u32 luCurrentContactPoint = 0; luCurrentContactPoint < lStackResult.numPoints; ++luCurrentContactPoint)
         {
-            lu16Next = static_cast<u16>(lpResultsList->mu16MaxNumResults - 1);
-        }
-        lpResultsList->mu16NumResults = lu16Next;
+            if (!IsValid(lStackResult.pointPairs[luCurrentContactPoint].p1))
+            {
+                CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 1286, "rw::math::IsValid( lStackResult.pointPairs[liCurrentContactPoint].p1 )");
+                CGS_JOB_ASSERT_BREAK();
+                CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 1286, "rw::math::IsValid( lStackResult.pointPairs[liCurrentContactPoint].p1 )");
+                CGS_JOB_ASSERT_BREAK();
+            }
+            if (!IsValid(lStackResult.pointPairs[luCurrentContactPoint].p2))
+            {
+                CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 1287, "rw::math::IsValid( lStackResult.pointPairs[liCurrentContactPoint].p2 )");
+                CGS_JOB_ASSERT_BREAK();
+                CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 1287, "rw::math::IsValid( lStackResult.pointPairs[liCurrentContactPoint].p2 )");
+                CGS_JOB_ASSERT_BREAK();
+            }
+            if (!IsValid(lStackResult.normal))
+            {
+                CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 1288, "rw::math::IsValid( lStackResult.normal )");
+                CGS_JOB_ASSERT_BREAK();
+                CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 1288, "rw::math::IsValid( lStackResult.normal )");
+                CGS_JOB_ASSERT_BREAK();
+            }
 
+            lResult.mPrimitive0Contact = Vector3Plus(lStackResult.pointPairs[luCurrentContactPoint].p1.mV);
+            lResult.mPrimitive1Contact = Vector3Plus(lStackResult.pointPairs[luCurrentContactPoint].p2.mV);
+            lResult.muPrimitive0Tag = lStackResult.volumeTag1;
+            lResult.muPrimitive1Tag = lStackResult.volumeTag2;
+            lResult.mPrimitive0Normal = lStackResult.normal;
+            lResult.mPrimitive1Normal = lStackResult.normal;
+            lpResultsList->AddResult(&lResult);
+        }
     }
 }
 
@@ -2503,7 +2344,13 @@ void ContactGeneratorJob::ExecuteSphereListWithSphereList(
 
             // 0x82921788 — the console's only assert in this worker. Its message is the source
             // expression, read whole out of the image at 0x821019D0.
-            CGS_ASSERT(lRecord.IsValid(), "lResult.IsValid()");                          // :721
+            if (!(lRecord.IsValid()))
+            {
+                CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 721, "lResult.IsValid()");
+                CGS_JOB_ASSERT_BREAK();
+                CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 721, "lResult.IsValid()");
+                CGS_JOB_ASSERT_BREAK();
+            }
 
             // 0x829217EC / 0x829217F0 / 0x829217FC / 0x82921800 — the four tail fields.
             lRecord.muPrimitive0Index = lu16SphereA;   // sth r27
@@ -2529,7 +2376,7 @@ void ContactGeneratorJob::ExecuteSphereListWithSphereList(
 
     // 0x8292187C..0x829218A0 — the unconditional 16-byte header write-back. This is what publishes
     // mu16NumResults to whoever harvests the command's result list.
-    *lpDesc->mpResultsList = lResultsList;
+    *lpDesc->GetResultsList() = lResultsList;
 }
 
 // =================================================================================================
@@ -2593,8 +2440,20 @@ void ContactGeneratorJob::ExecuteSphereListWithSphereListStream()
 
     const Desc* lpDesc = static_cast<const Desc*>(mpJobDescription);
 
-    CGS_ASSERT(lpDesc != NULL, "No job description\n");                      // :429
-    CGS_ASSERT(lpDesc->GetStreamProducer() != NULL, "No stream producer\n"); // :430
+    if (lpDesc == NULL)
+    {
+        CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 429, "No job description\n");
+        CGS_JOB_ASSERT_BREAK();
+        CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 429, "No job description\n");
+        CGS_JOB_ASSERT_BREAK();
+    }
+    if (lpDesc->GetStreamProducer() == NULL)
+    {
+        CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 430, "No stream producer\n");
+        CGS_JOB_ASSERT_BREAK();
+        CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 430, "No stream producer\n");
+        CGS_JOB_ASSERT_BREAK();
+    }
 
     CgsMemory::SimpleDataStreamConsumer lConsumer;
     lConsumer.Construct(lpDesc->GetStreamProducer(), NULL, 0);
@@ -2604,7 +2463,7 @@ void ContactGeneratorJob::ExecuteSphereListWithSphereListStream()
 
     miMemoryRestorePoint = miAllocCursor;
 
-    u32 luCommandIndex = 0;
+    u32 luCommandIndex;
     while (lConsumer.ReadCo(lpCommand, &luCommandIndex) == 0)
     {
         SphereListWithSphereListJobDesc lLocalDesc;

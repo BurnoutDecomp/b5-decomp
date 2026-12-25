@@ -1040,7 +1040,7 @@ namespace CgsGeometric
         using rw::math::vpu::MaskScalar;
 
         const Vector2 lOffset = lCirclePos - lVertex;
-        VecFloat lVertexSolution0, lVertexSolution1, lVertexSolution, lEdgeSolution0, lEdgeSolution1, lEdgeSolution;
+        VecFloat lVertexSolution0, lVertexSolution1, lVertexSolution, lEdgeSolution0, lEdgeSolution1, lEdgeSolution, lTemp;
 
         MaskScalar lGotVertexSolution = SolveSweptCircleEquation(lOffset, lCircleTranslation, lfR1, lfR2, lfR3, lVertexSolution0, lVertexSolution1);
         lVertexSolution = Min(lVertexSolution0, lVertexSolution1);
@@ -1117,6 +1117,7 @@ namespace CgsGeometric
         const Vector3 lBasisY = Normalize(Cross(lBasisX, lTriangleNormal));
 
         const VecFloat lProjectPosOntoPlaneNormal = Dot(lSpherePos, lTriangleNormal);
+        const VecFloat lProjectDirOntoPlaneNormal = Dot(lSphereDir, lTriangleNormal);
         const VecFloat lProjectTranslationOntoPlaneNormal = Dot(lSphereTranslation, lTriangleNormal);
 
         // The times at which the sphere enters and leaves the slab of its radius around the plane.
@@ -1143,6 +1144,8 @@ namespace CgsGeometric
         const Vector2 l2DEdge01 = l2DTriangleV1 - l2DTriangleV0;
         const Vector2 l2DEdge12 = l2DTriangleV2 - l2DTriangleV1;
         const Vector2 l2DEdge20 = l2DTriangleV0 - l2DTriangleV2;
+        const Vector2 l2DPointT0 = Transform3DTo2D(lBasisOrigin, lBasisX, lBasisY, lSpherePos + lSphereTranslation * lT0);
+        const Vector2 l2DPointT1 = Transform3DTo2D(lBasisOrigin, lBasisX, lBasisY, lSpherePos + lSphereTranslation * lT1);
         const Vector2 l2DCirclePos = Transform3DTo2D(lBasisOrigin, lBasisX, lBasisY, lSpherePos);
         const Vector2 l2DTranslation = Transform3DVectorTo2D(lBasisX, lBasisY, lSphereTranslation);
 
@@ -1150,7 +1153,6 @@ namespace CgsGeometric
         const VecFloat l2DEdge01Magnitude = NormalizeReturnMagnitude(l2DEdge01, l2DEdge01Dir);
         const VecFloat l2DEdge12Magnitude = NormalizeReturnMagnitude(l2DEdge12, l2DEdge12Dir);
         const VecFloat l2DEdge20Magnitude = NormalizeReturnMagnitude(l2DEdge20, l2DEdge20Dir);
-        const Vector2 l2DPointT0 = Transform3DTo2D(lBasisOrigin, lBasisX, lBasisY, lSpherePos + lSphereTranslation * lT0);
 
         // Where the sphere first touches the plane, it cuts the plane in a circle.
         const VecFloat lDistanceAtT0 = Dot(lSpherePos + lSphereTranslation * lT0, lTriangleNormal) - lfPlaneOffset;
