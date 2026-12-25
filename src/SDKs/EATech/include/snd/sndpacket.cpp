@@ -163,11 +163,10 @@ extern "C" void* SNDPKTPLAYI_get(s32 aiHandle, s32 aiChannel, s32* apFrames, s32
         lrChan.playpacket[aiChannel] = 0;
     --lrChan.outstandingpackets[aiChannel];
 
-    void* lpSamples = lrEntry.psamples[aiChannel];
     // An entry with no sample pointer returns the all-ones pointer: ARTIST 0x82B7437C (li r3, -1 when r3 is null).
-    if (!lpSamples)
+    if (!lrEntry.psamples[aiChannel])
         return reinterpret_cast<void*>(~uintptr_t(0));
-    return lpSamples;
+    return lrEntry.psamples[aiChannel];
 }
 
 // ARTIST 0x82B74388.

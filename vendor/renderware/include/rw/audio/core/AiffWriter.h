@@ -47,6 +47,7 @@
 
 #include <cstdio> // std::FILE (mpFile)
 
+#include "rw/audio/core/Mixer.h" // BufferStatus
 #include "rw/audio/core/PlugIn.h"
 #include "rw/audio/core/TimerHandle.h" // rw::audio::core::TimerHandle -- embedded by value (+0x24)
 
@@ -59,7 +60,6 @@ namespace core
 
 struct Command;
 class System;                // owning sub-system (pointer member; full def in PlugIn.h)
-class Mixer;                             // the stage process context (unified; Mixer.h)
 typedef Mixer AudioProcessContext;       // pointer param only
 
 // -------------------------------------------------------------------------------------
@@ -67,6 +67,12 @@ typedef Mixer AudioProcessContext;       // pointer param only
 // -------------------------------------------------------------------------------------
 class AiffWriter : public PlugIn
 {
+public:
+    // Audio PDB: the start event's parameters and its queued command.
+    struct StartParams { const char *pFileName; };
+    struct StartCommand;
+
+private:
     static void RwacTimerClient(void *context, f32 time);
 
     // Writes the AIFF COMM sample rate as a ten-byte big-endian extended float.
@@ -94,7 +100,7 @@ public:
     // Interleave one block's channels of the graph context's source buffer to signed-16-bit
     // PCM in mpBuf (via a System scratch reservation), when recording is live. Returns 1.
     // @0x82BA2168.
-    static int Process(AiffWriter *self, AudioProcessContext *ctx);
+    static BufferStatus Process(PlugIn *pPlugIn, Mixer *pMixer, bool discontinuity);
 
     // Finalise a recording: run StopHandler to flush + close, then free the PCM buffer.
     // @0x82BA53F8.

@@ -186,21 +186,11 @@ struct FeatureSchema : public Entity
     const ParameterSchema* GetParameterSchema(u32 au32Index) const;
     const SlotSchema*      GetSlotSchema(u32 au32Index) const;
 
-    // Address-of accessors the resolve/unresolve fixers index BY NAME. Parameters
-    // start at dword [5]; slots start at [5 + mu32ParameterSchemaCount].
-    const ParameterSchema** GetParameterSchemaAddress(u32 au32Index)
-    {
-        return reinterpret_cast<const ParameterSchema**>(&mapSchema[au32Index]);
-    }
-    const SlotSchema** GetSlotSchemaAddress(u32 au32Index)
-    {
-        return reinterpret_cast<const SlotSchema**>(
-            &mapSchema[mu32ParameterSchemaCount + au32Index]);
-    }
-
-private:
-    // @ 0x82680A30. Const address of slot au32Index, used by GetSlotSchema.
-    const SlotSchema* const* GetSlotSchemaAddress(u32 au32Index) const;
+    // CgsDataStructures.h:1051 / :1064. Address of one entry, with the range assert; the fixers and the two
+    // accessors above share them. Parameters start at mapSchema[0], slots after the last parameter.
+    const ParameterSchema** GetParameterSchemaAddress(u32 lu32I) const;
+    // @ 0x82680A30.
+    const SlotSchema** GetSlotSchemaAddress(u32 lu32I) const;
 };
 
 // CgsDataStructures.h:1233. A playback voice schema: an Entity carrying a count
@@ -663,10 +653,7 @@ namespace CgsSound { namespace Playback {
 // @ 0x82691AB8.
 inline const ParameterSchema* FeatureSchema::GetParameterSchema(u32 lu32I) const
 {
-    CGS_ASSERT_AT(lu32I < mu32ParameterSchemaCount,
-               "lu32I < mu32ParameterSchemaCount", CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 1053);
-
-    const ParameterSchema* lpSchema = reinterpret_cast<const ParameterSchema*>(mapSchema[lu32I]);
+    const ParameterSchema* lpSchema = *GetParameterSchemaAddress(lu32I);
     CGS_ASSERT_AT(lpSchema, "lpSchema", CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 946);
     CGS_ASSERT_STREAM_AT((reinterpret_cast<uintptr_t>(lpSchema) & 1) == 0,
         "This Data Structure is not resolved. (Name "
@@ -687,18 +674,26 @@ inline const SlotSchema* FeatureSchema::GetSlotSchema(u32 lu32I) const
     return lpSchema;
 }
 
-// @ 0x82680A30. Const address of slot au32Index (dereferenced by GetSlotSchema).
-// Slots follow the parameter sub-array: slot i lives at dword
-// (5 + mu32ParameterSchemaCount + i) == mapSchema[mu32ParameterSchemaCount + i].
-inline const SlotSchema* const* FeatureSchema::GetSlotSchemaAddress(u32 au32Index) const
+// CgsDataStructures.h:1051.
+inline const ParameterSchema** FeatureSchema::GetParameterSchemaAddress(u32 lu32I) const
 {
-    CGS_ASSERT_AT(au32Index < mu32SlotSchemaCount,
-        "lu32I < mu32SlotSchemaCount",
-            "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/CgsDataStructures.h", 1066 /* ARTIST 0x82680A60 */);
+    CGS_ASSERT_AT(lu32I < mu32ParameterSchemaCount,
+               "lu32I < mu32ParameterSchemaCount", CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 1053);
 
+    const ParameterSchema** lppSchema = reinterpret_cast<const ParameterSchema**>(
+               const_cast<const void**>(&mapSchema[lu32I]));
+    return lppSchema;
+}
 
-    return reinterpret_cast<const SlotSchema* const*>(
-               &mapSchema[mu32ParameterSchemaCount + au32Index]);
+// @ 0x82680A30, CgsDataStructures.h:1064. Slots follow the parameters in the one array.
+inline const SlotSchema** FeatureSchema::GetSlotSchemaAddress(u32 lu32I) const
+{
+    CGS_ASSERT_AT(lu32I < mu32SlotSchemaCount,
+               "lu32I < mu32SlotSchemaCount", CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 1066);
+
+    const SlotSchema** lppSchema = reinterpret_cast<const SlotSchema**>(
+               const_cast<const void**>(&mapSchema[mu32ParameterSchemaCount + lu32I]));
+    return lppSchema;
 }
 }}
 

@@ -26,6 +26,23 @@ struct StackAllocator
 {
     static const int ALLOC_ALIGNMENT_SIZE = 128;
 
+    // Inline in Mixer's constructor (0x82B6D8BC..0x82B6D8F8). The upper limit is null when the arena ends below the
+    // first 128-byte boundary (0x82B6D8CC).
+    void Init(void *pLowerLimit, void *pUpperLimit, System *pSystem)
+    {
+        const uintptr_t upper = reinterpret_cast<uintptr_t>(pUpperLimit);
+        mpSystem = pSystem;
+        mpUpperLimit = reinterpret_cast<u8 *>(upper < ALLOC_ALIGNMENT_SIZE ? 0 : upper & ~(ALLOC_ALIGNMENT_SIZE - 1));
+        mpTop = mpUpperLimit;
+        SetLowerLimit(pLowerLimit);
+    }
+
+    void SetLowerLimit(void *pLowerLimit)
+    {
+        mpLowerLimit = reinterpret_cast<u8 *>(
+            (reinterpret_cast<uintptr_t>(pLowerLimit) + ALLOC_ALIGNMENT_SIZE - 1) & ~(ALLOC_ALIGNMENT_SIZE - 1));
+    }
+
     // stackallocator.h:124
     void Alloc(StackMemoryHandle *pHandle, int size)
     {

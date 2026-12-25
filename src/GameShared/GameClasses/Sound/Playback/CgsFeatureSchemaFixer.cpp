@@ -77,10 +77,6 @@ void EntityFixer<FeatureSchema>::DoResolve(Entity& arEntity, const Registry& arR
 
     for (u32 lu32I = 0; lu32I < lrEntity.GetParameterSchemaCount(); ++lu32I)
     {
-        CGS_ASSERT_AT(lu32I < lrEntity.GetParameterSchemaCount(),
-                      "lu32I < mu32ParameterSchemaCount",
-                      CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 1053);
-
         const ParameterSchema** lppParameter = lrEntity.GetParameterSchemaAddress(lu32I);
         ResolveMemberPointer<ParameterSchema>(lppParameter, arRegistry);  // free fn (DWARF :178)
 
@@ -95,23 +91,7 @@ void EntityFixer<FeatureSchema>::DoResolve(Entity& arEntity, const Registry& arR
 
     for (u32 lu32I = 0; lu32I < lrEntity.GetSlotSchemaCount(); ++lu32I)
     {
-        CGS_ASSERT_AT(lu32I < lrEntity.GetSlotSchemaCount(),
-                      "lu32I < mu32SlotSchemaCount",
-                      CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 1066);
-
-        const SlotSchema** lppEntity = lrEntity.GetSlotSchemaAddress(lu32I);
-        // The inlined Entity::ResolveMemberPointer<SlotSchema> (CgsRegistry.h:758/759).
-        CGS_ASSERT_AT(lppEntity != 0, "lppEntity", CGS_ARTIST_CGSREGISTRY_H_FILE, 758);
-        CGS_ASSERT_AT(*lppEntity != 0, "*lppEntity", CGS_ARTIST_CGSREGISTRY_H_FILE, 759);
-
-        if ((reinterpret_cast<uintptr_t>(*lppEntity) & 1) != 0)            // still tagged?
-        {
-            Name lNameTag(reinterpret_cast<uintptr_t>(*lppEntity));        // var_60 = *v10
-            const SlotSchema* lpResolved =
-                arRegistry.GetEntity<SlotSchema>(lNameTag);
-            if (lpResolved != 0)
-                *lppEntity = lpResolved;                                   // stw r3, 0(r31)
-        }
+        ResolveMemberPointer<SlotSchema>(lrEntity.GetSlotSchemaAddress(lu32I), arRegistry);
     }
 }
 
@@ -131,16 +111,12 @@ void EntityFixer<FeatureSchema>::DoRelocate(Entity& arEntity, u8* apu8Base,
     u32 lu32I;
     for (lu32I = 0; lu32I < lrEntity.GetParameterSchemaCount(); ++lu32I)
     {
-        CGS_ASSERT_AT(lu32I < lrEntity.GetParameterSchemaCount(), "lu32I < mu32ParameterSchemaCount",
-                  CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 1053);
         RelocateMemberPointer<ParameterSchema>(
             lrEntity.GetParameterSchemaAddress(lu32I), apu8Base, arTo, arFrom);
     }
 
     for (lu32I = 0; lu32I < lrEntity.GetSlotSchemaCount(); ++lu32I)
     {
-        CGS_ASSERT_AT(lu32I < lrEntity.GetSlotSchemaCount(), "lu32I < mu32SlotSchemaCount",
-                  CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 1066);
         RelocateMemberPointer<SlotSchema>(
             lrEntity.GetSlotSchemaAddress(lu32I), apu8Base, arTo, arFrom);
     }
@@ -156,8 +132,6 @@ void EntityFixer<FeatureSchema>::DoUnresolve(Entity& arEntity) const
 
     for (u32 lu32I = 0; lu32I < lrEntity.GetParameterSchemaCount(); ++lu32I)
     {
-        CGS_ASSERT_AT(lu32I < lrEntity.GetParameterSchemaCount(), "lu32I < mu32ParameterSchemaCount",
-                  CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 1053);
         UnresolveMemberPointer<ParameterSchema>(
             lrEntity.GetParameterSchemaAddress(lu32I));
     }
@@ -166,8 +140,6 @@ void EntityFixer<FeatureSchema>::DoUnresolve(Entity& arEntity) const
 
     for (u32 lu32I = 0; lu32I < lrEntity.GetSlotSchemaCount(); ++lu32I)
     {
-        CGS_ASSERT_AT(lu32I < lrEntity.GetSlotSchemaCount(), "lu32I < mu32SlotSchemaCount",
-                  CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 1066);
         UnresolveMemberPointer<SlotSchema>(
             lrEntity.GetSlotSchemaAddress(lu32I));
     }

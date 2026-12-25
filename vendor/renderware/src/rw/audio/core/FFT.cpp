@@ -1,6 +1,5 @@
 #include "rw/audio/core/FastFirEngine.h"
 #include "rw/audio/core/PlugIn.h"
-#include "rw/audio/core/private/pbase.h" // PI
 #include <cmath>
 #include <cstddef>
 
@@ -71,8 +70,8 @@ namespace rw { namespace audio { namespace core
 
         for (s32 i = 0; i < tableLength; ++i)
         {
-            pCos[i] = static_cast<f32>(std::cos(static_cast<f64>(static_cast<f32>(i) * PI / static_cast<f32>(size))));
-            pSin[i] = static_cast<f32>(std::sin(static_cast<f64>(static_cast<f32>(i) * PI / static_cast<f32>(size))));
+            pCos[i] = cosf(i * 3.14159265f / size);
+            pSin[i] = sinf(i * 3.14159265f / size);
         }
 
         for (s32 i = 0; i < size; ++i)
@@ -81,7 +80,8 @@ namespace rw { namespace audio { namespace core
             pBitReverse[i] = 0;
             for (s32 j = 0; j < log2Size; ++j)
             {
-                pBitReverse[i] = (pBitReverse[i] << 1) | (bits & 1);
+                pBitReverse[i] <<= 1;
+                pBitReverse[i] |= bits & 1;
                 bits >>= 1;
             }
         }
@@ -90,291 +90,509 @@ namespace rw { namespace audio { namespace core
         return 0;
     }
 
-    namespace
+    // The instance as the transforms use it: the header with its table offsets turned into pointers.
+    struct FFTInstance
     {
-        const f32 kDiagonal = 0.7071067690849304f; // ARTIST 0x8214B1D4
+        s32 nOrder;
+        s32 tableLength;
+        s32 nLength;
+        f32* pCosTable;
+        f32* pSinTable;
+        s32* pBitRevTable;
 
-        const f32* GetTwiddles(const FFTState* pState, u32 offset)
+        FFTInstance(void* pInstance)
         {
-            return reinterpret_cast<const f32*>(reinterpret_cast<const u8*>(pState) + offset);
+            const FFTState* pHeader = static_cast<const FFTState*>(pInstance);
+            nOrder = pHeader->miSizeLog2;
+            tableLength = pHeader->miTwiddleCount;
+            nLength = pHeader->miTransformSize;
+            pCosTable = reinterpret_cast<f32*>(static_cast<u8*>(pInstance) + pHeader->muCosOffset);
+            pSinTable = reinterpret_cast<f32*>(static_cast<u8*>(pInstance) + pHeader->muSinOffset);
+            pBitRevTable = reinterpret_cast<s32*>(static_cast<u8*>(pInstance) + pHeader->muPermutationOffset);
         }
+    };
 
-        void SumDifference(f32* low, f32* high, f32 real, f32 imag)
+    #define K_DIAGONAL 0.70710678f
+
+    // ARTIST 0x82B689C8. In place, decimation in time: bit reversal, the first three radix-2 passes written
+    // out, then the general passes, four symmetric butterflies per twiddle.
+    void FFT_ForwardComplex(void* pInstance, f32* pData)
+    {
+        FFTInstance f(pInstance);
+        f32 fSin, fCos;
+        f32 fLowReal, fLowImag, fHighReal, fHighImag, fTempReal, fTempImag;
+        s32 i, i1, i2;
+        s32 nLength = 1 << f.nOrder;
+
+        for (i = 0; i < nLength; ++i)
         {
-            const f32 lowReal = low[0];
-            const f32 lowImag = low[1];
-            low[0] = real + lowReal;
-            low[1] = imag + lowImag;
-            high[0] = lowReal - real;
-            high[1] = lowImag - imag;
-        }
-
-        template<bool Inverse>
-        void QuarterTurn(f32* low, f32* high)
-        {
-            const f32 lowReal = low[0];
-            const f32 lowImag = low[1];
-            const f32 highReal = high[0];
-            const f32 highImag = high[1];
-            if (Inverse)
+            const s32 nOther = f.pBitRevTable[i];
+            if (i < nOther)
             {
-                low[0] = lowReal - highImag;
-                low[1] = highReal + lowImag;
-                high[0] = highImag + lowReal;
-                high[1] = lowImag - highReal;
-            }
-            else
-            {
-                low[0] = highImag + lowReal;
-                low[1] = lowImag - highReal;
-                high[0] = lowReal - highImag;
-                high[1] = highReal + lowImag;
-            }
-        }
-
-        template<bool Inverse>
-        void Diagonals(f32* low, s32 quarter)
-        {
-            f32* high = low + 4 * quarter;
-            f32* lowOther = low + 2 * quarter;
-            f32* highOther = high + 2 * quarter;
-            const f32 real = high[0] * kDiagonal;
-            const f32 imag = high[1] * kDiagonal;
-            const f32 otherReal = highOther[0] * kDiagonal;
-            const f32 otherImag = highOther[1] * kDiagonal;
-            if (Inverse)
-            {
-                SumDifference(low, high, real - imag, imag + real);
-                const f32 sum = otherImag + otherReal;
-                const f32 difference = otherReal - otherImag;
-                const f32 lowReal = lowOther[0];
-                const f32 lowImag = lowOther[1];
-                lowOther[0] = lowReal - sum;
-                lowOther[1] = difference + lowImag;
-                highOther[0] = sum + lowReal;
-                highOther[1] = lowImag - difference;
-            }
-            else
-            {
-                const f32 sum = imag + real;
-                const f32 difference = real - imag;
-                const f32 lowReal = low[0];
-                const f32 lowImag = low[1];
-                low[0] = sum + lowReal;
-                low[1] = lowImag - difference;
-                high[0] = lowReal - sum;
-                high[1] = difference + lowImag;
-
-                const f32 otherSum = otherImag + otherReal;
-                const f32 otherDifference = otherReal - otherImag;
-                const f32 lowOtherReal = lowOther[0];
-                const f32 lowOtherImag = lowOther[1];
-                lowOther[0] = lowOtherReal - otherDifference;
-                lowOther[1] = lowOtherImag - otherSum;
-                highOther[0] = otherDifference + lowOtherReal;
-                highOther[1] = otherSum + lowOtherImag;
+                fLowReal = pData[2 * i];
+                fLowImag = pData[2 * i + 1];
+                pData[2 * i] = pData[2 * nOther];
+                pData[2 * i + 1] = pData[2 * nOther + 1];
+                pData[2 * nOther] = fLowReal;
+                pData[2 * nOther + 1] = fLowImag;
             }
         }
 
-        // ARTIST uses one sine/cosine pair for the four octant-related butterflies.
-        // Each product outside the multiply-add is rounded before the fused operation.
-        template<bool Inverse>
-        void OctantButterflies(f32* group, s32 span, s32 j, f32 cosine, f32 sine)
+        const s32 nFloats = 2 * nLength;
+        for (i = 0; i < nFloats; i += 4)
         {
-            const s32 quarter = span / 4;
-            f32* low = group + 2 * j;
-            f32* high = low + span;
-            const f32 real = high[0];
-            const f32 imag = high[1];
-            if (Inverse)
-                SumDifference(low, high, real * cosine - imag * sine, imag * cosine + real * sine);
-            else
-                SumDifference(low, high, real * cosine + imag * sine, imag * cosine - real * sine);
-
-            low = group + span - 2 * j;
-            high = low + span;
-            const f32 mirrorReal = high[0];
-            const f32 mirrorImag = high[1];
-            if (Inverse)
-            {
-                // Materialize the addend to keep XDK from fusing the other product.
-                const f32 mirrorRealCosine = mirrorReal * cosine;
-                SumDifference(low, high, -(mirrorImag * sine + mirrorRealCosine),
-                    mirrorReal * sine - mirrorImag * cosine);
-            }
-            else
-            {
-                const f32 mirrorImagCosine = mirrorImag * cosine;
-                SumDifference(low, high, mirrorImag * sine - mirrorReal * cosine,
-                    -(mirrorReal * sine + mirrorImagCosine));
-            }
-
-            low = group + 2 * (quarter - j);
-            high = low + span;
-            const f32 belowReal = high[0];
-            const f32 belowImag = high[1];
-            if (Inverse)
-            {
-                const f32 belowRealCosine = belowReal * cosine;
-                SumDifference(low, high, belowReal * sine - belowImag * cosine,
-                    belowImag * sine + belowRealCosine);
-            }
-            else
-                SumDifference(low, high, belowImag * cosine + belowReal * sine,
-                    belowImag * sine - belowReal * cosine);
-
-            low = group + 2 * (quarter + j);
-            high = low + span;
-            const f32 aboveReal = high[0];
-            const f32 aboveImag = high[1];
-            if (Inverse)
-                SumDifference(low, high, -(aboveImag * cosine + aboveReal * sine),
-                    aboveReal * cosine - aboveImag * sine);
-            else
-                SumDifference(low, high, aboveImag * cosine - aboveReal * sine,
-                    -(aboveReal * cosine + aboveImag * sine));
+            fLowReal = pData[i];
+            fLowImag = pData[i + 1];
+            fHighReal = pData[i + 2];
+            fHighImag = pData[i + 2 + 1];
+            pData[i] = fLowReal + fHighReal;
+            pData[i + 1] = fLowImag + fHighImag;
+            pData[i + 2] = fLowReal - fHighReal;
+            pData[i + 2 + 1] = fLowImag - fHighImag;
         }
 
-        template<bool Inverse>
-        void TransformComplex(FFTState* pState, f32* pBuffer)
+        for (i = 0; i < nFloats; i += 8)
         {
-            const s32 count = 1 << pState->miSizeLog2;
-            const f32* cosine = GetTwiddles(pState, pState->muCosOffset);
-            const f32* sine = GetTwiddles(pState, pState->muSinOffset);
-            const u32* permutation = reinterpret_cast<const u32*>(
-                reinterpret_cast<const u8*>(pState) + pState->muPermutationOffset);
-            const f32 scale = Inverse ? 1.0f / static_cast<f32>(count) : 1.0f;
-            for (s32 i = 0; i < count; ++i)
+            fLowReal = pData[i];
+            fLowImag = pData[i + 1];
+            fHighReal = pData[i + 4];
+            fHighImag = pData[i + 4 + 1];
+            pData[i] = fLowReal + fHighReal;
+            pData[i + 1] = fLowImag + fHighImag;
+            pData[i + 4] = fLowReal - fHighReal;
+            pData[i + 4 + 1] = fLowImag - fHighImag;
+
+            fLowReal = pData[i + 2];
+            fLowImag = pData[i + 2 + 1];
+            fHighReal = pData[i + 6];
+            fHighImag = pData[i + 6 + 1];
+            pData[i + 2] = fLowReal + fHighImag;
+            pData[i + 2 + 1] = fLowImag - fHighReal;
+            pData[i + 6] = fLowReal - fHighImag;
+            pData[i + 6 + 1] = fLowImag + fHighReal;
+        }
+
+        for (i = 0; i < nFloats; i += 16)
+        {
+            fLowReal = pData[i];
+            fLowImag = pData[i + 1];
+            fHighReal = pData[i + 8];
+            fHighImag = pData[i + 8 + 1];
+            pData[i] = fLowReal + fHighReal;
+            pData[i + 1] = fLowImag + fHighImag;
+            pData[i + 8] = fLowReal - fHighReal;
+            pData[i + 8 + 1] = fLowImag - fHighImag;
+
+            fLowReal = pData[i + 4];
+            fLowImag = pData[i + 4 + 1];
+            fHighReal = pData[i + 12];
+            fHighImag = pData[i + 12 + 1];
+            pData[i + 4] = fLowReal + fHighImag;
+            pData[i + 4 + 1] = fLowImag - fHighReal;
+            pData[i + 12] = fLowReal - fHighImag;
+            pData[i + 12 + 1] = fLowImag + fHighReal;
+
+            fTempReal = pData[i + 10] * K_DIAGONAL;
+            fTempImag = pData[i + 10 + 1] * K_DIAGONAL;
+            fHighReal = fTempReal + fTempImag;
+            fHighImag = fTempReal - fTempImag;
+            fLowReal = pData[i + 2];
+            fLowImag = pData[i + 2 + 1];
+            pData[i + 2] = fLowReal + fHighReal;
+            pData[i + 2 + 1] = fLowImag - fHighImag;
+            pData[i + 10] = fLowReal - fHighReal;
+            pData[i + 10 + 1] = fLowImag + fHighImag;
+
+            fTempReal = pData[i + 14] * K_DIAGONAL;
+            fTempImag = pData[i + 14 + 1] * K_DIAGONAL;
+            fHighReal = fTempReal - fTempImag;
+            fHighImag = fTempReal + fTempImag;
+            fLowReal = pData[i + 6];
+            fLowImag = pData[i + 6 + 1];
+            pData[i + 6] = fLowReal - fHighReal;
+            pData[i + 6 + 1] = fLowImag - fHighImag;
+            pData[i + 14] = fLowReal + fHighReal;
+            pData[i + 14 + 1] = fLowImag + fHighImag;
+        }
+
+        s32 nGroups = nLength >> 4;
+        s32 nSpan = 16;
+        for (s32 nStage = 0; nStage < f.nOrder - 3; ++nStage)
+        {
+            i = 0;
+            for (s32 nGroup = 0; nGroup < nGroups; ++nGroup)
             {
-                const u32 other = permutation[i];
-                if (static_cast<u32>(i) < other)
+                const s32 nQuarter = nSpan >> 2;
+                const s32 nHalf = nSpan >> 1;
+                const s32 j = i + nSpan;
+
+                fLowReal = pData[i];
+                fLowImag = pData[i + 1];
+                fHighReal = pData[i + nSpan];
+                fHighImag = pData[i + nSpan + 1];
+                pData[i] = fLowReal + fHighReal;
+                pData[i + 1] = fLowImag + fHighImag;
+                pData[i + nSpan] = fLowReal - fHighReal;
+                pData[i + nSpan + 1] = fLowImag - fHighImag;
+
+                fLowReal = pData[i + nHalf];
+                fLowImag = pData[i + nHalf + 1];
+                fHighReal = pData[j + nHalf];
+                fHighImag = pData[j + nHalf + 1];
+                pData[i + nHalf] = fLowReal + fHighImag;
+                pData[i + nHalf + 1] = fLowImag - fHighReal;
+                pData[j + nHalf] = fLowReal - fHighImag;
+                pData[j + nHalf + 1] = fLowImag + fHighReal;
+
+                fTempReal = pData[j + nQuarter] * K_DIAGONAL;
+                fTempImag = pData[j + nQuarter + 1] * K_DIAGONAL;
+                fHighReal = fTempReal + fTempImag;
+                fHighImag = fTempReal - fTempImag;
+                fLowReal = pData[i + nQuarter];
+                fLowImag = pData[i + nQuarter + 1];
+                pData[i + nQuarter] = fLowReal + fHighReal;
+                pData[i + nQuarter + 1] = fLowImag - fHighImag;
+                pData[j + nQuarter] = fLowReal - fHighReal;
+                pData[j + nQuarter + 1] = fLowImag + fHighImag;
+
+                fTempReal = pData[j + nHalf + nQuarter] * K_DIAGONAL;
+                fTempImag = pData[j + nHalf + nQuarter + 1] * K_DIAGONAL;
+                fHighReal = fTempReal - fTempImag;
+                fHighImag = fTempReal + fTempImag;
+                fLowReal = pData[i + nHalf + nQuarter];
+                fLowImag = pData[i + nHalf + nQuarter + 1];
+                pData[i + nHalf + nQuarter] = fLowReal - fHighReal;
+                pData[i + nHalf + nQuarter + 1] = fLowImag - fHighImag;
+                pData[j + nHalf + nQuarter] = fLowReal + fHighReal;
+                pData[j + nHalf + nQuarter + 1] = fLowImag + fHighImag;
+
+                for (s32 k = 2; k < nQuarter; k += 2)
                 {
-                    f32* low = pBuffer + 2 * i;
-                    f32* high = pBuffer + 2 * other;
-                    const f32 real = low[0];
-                    const f32 imag = low[1];
-                    low[0] = high[0];
-                    low[1] = high[1];
-                    high[0] = real;
-                    high[1] = imag;
-                }
-            }
+                    fCos = f.pCosTable[k * nGroups];
+                    fSin = f.pSinTable[k * nGroups];
 
-            // The inverse normalizes the first radix-2 pass, before the later stages.
-            for (s32 i = 0; i < count; i += 2)
-            {
-                f32* low = pBuffer + 2 * i;
-                f32* high = low + 2;
-                if (Inverse)
-                {
-                    const f32 lowReal = low[0];
-                    const f32 lowImag = low[1];
-                    const f32 highReal = high[0];
-                    const f32 highImag = high[1];
-                    low[0] = (highReal + lowReal) * scale;
-                    high[0] = (lowReal - highReal) * scale;
-                    low[1] = (highImag + lowImag) * scale;
-                    high[1] = (lowImag - highImag) * scale;
-                }
-                else
-                    SumDifference(low, high, high[0], high[1]);
-            }
-            for (s32 i = 0; i < count; i += 4)
-            {
-                f32* group = pBuffer + 2 * i;
-                SumDifference(group, group + 4, group[4], group[5]);
-                QuarterTurn<Inverse>(group + 2, group + 6);
-            }
-            for (s32 i = 0; i < count; i += 8)
-            {
-                f32* group = pBuffer + 2 * i;
-                SumDifference(group, group + 8, group[8], group[9]);
-                QuarterTurn<Inverse>(group + 4, group + 12);
-                Diagonals<Inverse>(group + 2, 2);
-            }
+                    fTempReal = pData[i + nSpan + k];
+                    fTempImag = pData[i + nSpan + k + 1];
+                    fHighReal = fTempImag * fSin + fTempReal * fCos;
+                    fHighImag = fTempImag * fCos - fTempReal * fSin;
+                    fLowReal = pData[i + k];
+                    fLowImag = pData[i + k + 1];
+                    pData[i + k] = fLowReal + fHighReal;
+                    pData[i + k + 1] = fLowImag + fHighImag;
+                    pData[i + nSpan + k] = fLowReal - fHighReal;
+                    pData[i + nSpan + k + 1] = fLowImag - fHighImag;
 
-            for (s32 span = 16, groups = count / 16; groups > 0; span *= 2, groups /= 2)
-            {
-                const s32 eighth = span / 8;
-                for (s32 i = 0; i < count; i += span)
-                {
-                    f32* group = pBuffer + 2 * i;
-                    SumDifference(group, group + span, group[span], group[span + 1]);
-                    QuarterTurn<Inverse>(group + 4 * eighth, group + span + 4 * eighth);
-                    Diagonals<Inverse>(group + 2 * eighth, 2 * eighth);
-                    for (s32 j = 1, twiddle = 2 * groups; j < eighth; ++j, twiddle += 2 * groups)
-                        OctantButterflies<Inverse>(group, span, j, cosine[twiddle], sine[twiddle]);
+                    fTempReal = pData[i + 2 * nSpan - k];
+                    fTempImag = pData[i + 2 * nSpan - k + 1];
+                    fHighReal = fTempImag * fSin - fTempReal * fCos;
+                    fHighImag = -(fTempImag * fCos) - fTempReal * fSin;
+                    fLowReal = pData[i + nSpan - k];
+                    fLowImag = pData[i + nSpan - k + 1];
+                    pData[i + nSpan - k] = fLowReal + fHighReal;
+                    pData[i + nSpan - k + 1] = fLowImag + fHighImag;
+                    pData[i + 2 * nSpan - k] = fLowReal - fHighReal;
+                    pData[i + 2 * nSpan - k + 1] = fLowImag - fHighImag;
+
+                    fTempReal = pData[i + nSpan + nHalf - k];
+                    fTempImag = pData[i + nSpan + nHalf - k + 1];
+                    fHighReal = fTempImag * fCos + fTempReal * fSin;
+                    fHighImag = fTempImag * fSin - fTempReal * fCos;
+                    fLowReal = pData[i + nHalf - k];
+                    fLowImag = pData[i + nHalf - k + 1];
+                    pData[i + nHalf - k] = fLowReal + fHighReal;
+                    pData[i + nHalf - k + 1] = fLowImag + fHighImag;
+                    pData[i + nSpan + nHalf - k] = fLowReal - fHighReal;
+                    pData[i + nSpan + nHalf - k + 1] = fLowImag - fHighImag;
+
+                    fTempReal = pData[i + nSpan + nHalf + k];
+                    fTempImag = pData[i + nSpan + nHalf + k + 1];
+                    fHighReal = fTempImag * fCos - fTempReal * fSin;
+                    fHighImag = -(fTempImag * fSin) - fTempReal * fCos;
+                    fLowReal = pData[i + nHalf + k];
+                    fLowImag = pData[i + nHalf + k + 1];
+                    pData[i + nHalf + k] = fLowReal + fHighReal;
+                    pData[i + nHalf + k + 1] = fLowImag + fHighImag;
+                    pData[i + nSpan + nHalf + k] = fLowReal - fHighReal;
+                    pData[i + nSpan + nHalf + k + 1] = fLowImag - fHighImag;
                 }
+                i += 2 * nSpan;
             }
+            nSpan *= 2;
+            nGroups >>= 1;
         }
     }
 
-    // ARTIST 0x82B689C8 and 0x82B69098. Both take an interleaved complex buffer.
-    void FFT_ForwardComplex(void* pContext, f32* pBuffer)
+    // ARTIST 0x82B69098. The first pass also scales by 1 / length.
+    void FFT_InverseComplex(void* pInstance, f32* pData)
     {
-        TransformComplex<false>(static_cast<FFTState*>(pContext), pBuffer);
-    }
+        FFTInstance f(pInstance);
+        f32 fSin, fCos;
+        f32 fLowReal, fLowImag, fHighReal, fHighImag, fTempReal, fTempImag;
+        s32 i, i1, i2;
+        s32 nLength = 1 << f.nOrder;
+        const f32 fScale = 1.0f / static_cast<f32>(nLength);
 
-    void FFT_InverseComplex(void* pContext, f32* pBuffer)
-    {
-        TransformComplex<true>(static_cast<FFTState*>(pContext), pBuffer);
+        for (i = 0; i < nLength; ++i)
+        {
+            const s32 nOther = f.pBitRevTable[i];
+            if (i < nOther)
+            {
+                fLowReal = pData[2 * i];
+                fLowImag = pData[2 * i + 1];
+                pData[2 * i] = pData[2 * nOther];
+                pData[2 * i + 1] = pData[2 * nOther + 1];
+                pData[2 * nOther] = fLowReal;
+                pData[2 * nOther + 1] = fLowImag;
+            }
+        }
+
+        const s32 nFloats = 2 * nLength;
+        for (i = 0; i < nFloats; i += 4)
+        {
+            fLowReal = pData[i];
+            fLowImag = pData[i + 1];
+            fHighReal = pData[i + 2];
+            fHighImag = pData[i + 3];
+            pData[i] = (fLowReal + fHighReal) * fScale;
+            pData[i + 1] = (fLowImag + fHighImag) * fScale;
+            pData[i + 2] = (fLowReal - fHighReal) * fScale;
+            pData[i + 3] = (fLowImag - fHighImag) * fScale;
+        }
+
+        for (i = 0; i < nFloats; i += 8)
+        {
+            fLowReal = pData[i];
+            fLowImag = pData[i + 1];
+            fHighReal = pData[i + 4];
+            fHighImag = pData[i + 4 + 1];
+            pData[i] = fLowReal + fHighReal;
+            pData[i + 1] = fLowImag + fHighImag;
+            pData[i + 4] = fLowReal - fHighReal;
+            pData[i + 4 + 1] = fLowImag - fHighImag;
+
+            fLowReal = pData[i + 2];
+            fLowImag = pData[i + 2 + 1];
+            fHighReal = pData[i + 6];
+            fHighImag = pData[i + 6 + 1];
+            pData[i + 2] = fLowReal - fHighImag;
+            pData[i + 2 + 1] = fLowImag + fHighReal;
+            pData[i + 6] = fLowReal + fHighImag;
+            pData[i + 6 + 1] = fLowImag - fHighReal;
+        }
+
+        for (i = 0; i < nFloats; i += 16)
+        {
+            fLowReal = pData[i];
+            fLowImag = pData[i + 1];
+            fHighReal = pData[i + 8];
+            fHighImag = pData[i + 8 + 1];
+            pData[i] = fLowReal + fHighReal;
+            pData[i + 1] = fLowImag + fHighImag;
+            pData[i + 8] = fLowReal - fHighReal;
+            pData[i + 8 + 1] = fLowImag - fHighImag;
+
+            fLowReal = pData[i + 4];
+            fLowImag = pData[i + 4 + 1];
+            fHighReal = pData[i + 12];
+            fHighImag = pData[i + 12 + 1];
+            pData[i + 4] = fLowReal - fHighImag;
+            pData[i + 4 + 1] = fLowImag + fHighReal;
+            pData[i + 12] = fLowReal + fHighImag;
+            pData[i + 12 + 1] = fLowImag - fHighReal;
+
+            fTempReal = pData[i + 10] * K_DIAGONAL;
+            fTempImag = pData[i + 10 + 1] * K_DIAGONAL;
+            fHighReal = fTempReal - fTempImag;
+            fHighImag = fTempReal + fTempImag;
+            fLowReal = pData[i + 2];
+            fLowImag = pData[i + 2 + 1];
+            pData[i + 2] = fLowReal + fHighReal;
+            pData[i + 2 + 1] = fLowImag + fHighImag;
+            pData[i + 10] = fLowReal - fHighReal;
+            pData[i + 10 + 1] = fLowImag - fHighImag;
+
+            fTempReal = pData[i + 14] * K_DIAGONAL;
+            fTempImag = pData[i + 14 + 1] * K_DIAGONAL;
+            fHighReal = fTempReal + fTempImag;
+            fHighImag = fTempReal - fTempImag;
+            fLowReal = pData[i + 6];
+            fLowImag = pData[i + 6 + 1];
+            pData[i + 6] = fLowReal - fHighReal;
+            pData[i + 6 + 1] = fLowImag + fHighImag;
+            pData[i + 14] = fLowReal + fHighReal;
+            pData[i + 14 + 1] = fLowImag - fHighImag;
+        }
+
+        s32 nGroups = nLength >> 4;
+        s32 nSpan = 16;
+        for (s32 nStage = 0; nStage < f.nOrder - 3; ++nStage)
+        {
+            i = 0;
+            for (s32 nGroup = 0; nGroup < nGroups; ++nGroup)
+            {
+                const s32 nQuarter = nSpan >> 2;
+                const s32 nHalf = nSpan >> 1;
+                const s32 j = i + nSpan;
+
+                fLowReal = pData[i];
+                fLowImag = pData[i + 1];
+                fHighReal = pData[i + nSpan];
+                fHighImag = pData[i + nSpan + 1];
+                pData[i] = fLowReal + fHighReal;
+                pData[i + 1] = fLowImag + fHighImag;
+                pData[i + nSpan] = fLowReal - fHighReal;
+                pData[i + nSpan + 1] = fLowImag - fHighImag;
+
+                fLowReal = pData[i + nHalf];
+                fLowImag = pData[i + nHalf + 1];
+                fHighReal = pData[j + nHalf];
+                fHighImag = pData[j + nHalf + 1];
+                pData[i + nHalf] = fLowReal - fHighImag;
+                pData[i + nHalf + 1] = fLowImag + fHighReal;
+                pData[j + nHalf] = fLowReal + fHighImag;
+                pData[j + nHalf + 1] = fLowImag - fHighReal;
+
+                fTempReal = pData[j + nQuarter] * K_DIAGONAL;
+                fTempImag = pData[j + nQuarter + 1] * K_DIAGONAL;
+                fHighReal = fTempReal - fTempImag;
+                fHighImag = fTempReal + fTempImag;
+                fLowReal = pData[i + nQuarter];
+                fLowImag = pData[i + nQuarter + 1];
+                pData[i + nQuarter] = fLowReal + fHighReal;
+                pData[i + nQuarter + 1] = fLowImag + fHighImag;
+                pData[j + nQuarter] = fLowReal - fHighReal;
+                pData[j + nQuarter + 1] = fLowImag - fHighImag;
+
+                fTempReal = pData[j + nHalf + nQuarter] * K_DIAGONAL;
+                fTempImag = pData[j + nHalf + nQuarter + 1] * K_DIAGONAL;
+                fHighReal = fTempReal + fTempImag;
+                fHighImag = fTempReal - fTempImag;
+                fLowReal = pData[i + nHalf + nQuarter];
+                fLowImag = pData[i + nHalf + nQuarter + 1];
+                pData[i + nHalf + nQuarter] = fLowReal - fHighReal;
+                pData[i + nHalf + nQuarter + 1] = fLowImag + fHighImag;
+                pData[j + nHalf + nQuarter] = fLowReal + fHighReal;
+                pData[j + nHalf + nQuarter + 1] = fLowImag - fHighImag;
+
+                for (s32 k = 2; k < nQuarter; k += 2)
+                {
+                    fCos = f.pCosTable[k * nGroups];
+                    fSin = f.pSinTable[k * nGroups];
+
+                    fTempReal = pData[i + nSpan + k];
+                    fTempImag = pData[i + nSpan + k + 1];
+                    fHighReal = fTempReal * fCos - fTempImag * fSin;
+                    fHighImag = fTempImag * fCos + fTempReal * fSin;
+                    fLowReal = pData[i + k];
+                    fLowImag = pData[i + k + 1];
+                    pData[i + k] = fLowReal + fHighReal;
+                    pData[i + k + 1] = fLowImag + fHighImag;
+                    pData[i + nSpan + k] = fLowReal - fHighReal;
+                    pData[i + nSpan + k + 1] = fLowImag - fHighImag;
+
+                    fTempReal = pData[i + 2 * nSpan - k];
+                    fTempImag = pData[i + 2 * nSpan - k + 1];
+                    fHighReal = -(fTempReal * fCos) - fTempImag * fSin;
+                    fHighImag = fTempReal * fSin - fTempImag * fCos;
+                    fLowReal = pData[i + nSpan - k];
+                    fLowImag = pData[i + nSpan - k + 1];
+                    pData[i + nSpan - k] = fLowReal + fHighReal;
+                    pData[i + nSpan - k + 1] = fLowImag + fHighImag;
+                    pData[i + 2 * nSpan - k] = fLowReal - fHighReal;
+                    pData[i + 2 * nSpan - k + 1] = fLowImag - fHighImag;
+
+                    fTempReal = pData[i + nSpan + nHalf - k];
+                    fTempImag = pData[i + nSpan + nHalf - k + 1];
+                    fHighReal = fTempReal * fSin - fTempImag * fCos;
+                    fHighImag = fTempImag * fSin + fTempReal * fCos;
+                    fLowReal = pData[i + nHalf - k];
+                    fLowImag = pData[i + nHalf - k + 1];
+                    pData[i + nHalf - k] = fLowReal + fHighReal;
+                    pData[i + nHalf - k + 1] = fLowImag + fHighImag;
+                    pData[i + nSpan + nHalf - k] = fLowReal - fHighReal;
+                    pData[i + nSpan + nHalf - k + 1] = fLowImag - fHighImag;
+
+                    fTempReal = pData[i + nSpan + nHalf + k];
+                    fTempImag = pData[i + nSpan + nHalf + k + 1];
+                    fHighReal = -(fTempReal * fSin) - fTempImag * fCos;
+                    fHighImag = fTempReal * fCos - fTempImag * fSin;
+                    fLowReal = pData[i + nHalf + k];
+                    fLowImag = pData[i + nHalf + k + 1];
+                    pData[i + nHalf + k] = fLowReal + fHighReal;
+                    pData[i + nHalf + k + 1] = fLowImag + fHighImag;
+                    pData[i + nSpan + nHalf + k] = fLowReal - fHighReal;
+                    pData[i + nSpan + nHalf + k + 1] = fLowImag - fHighImag;
+                }
+                i += 2 * nSpan;
+            }
+            nSpan *= 2;
+            nGroups >>= 1;
+        }
     }
 
     // ARTIST 0x82B68F98. The packed real transform includes a complex endpoint
     // at float index 2 * count. Copy it before recombining inward through the center.
-    void FFT_ForwardReal(void* pContext, f32* pBuffer)
+    void FFT_ForwardReal(void* pInstance, f32* pData)
     {
-        FFTState* pState = static_cast<FFTState*>(pContext);
-        const s32 log2Size = pState->miSizeLog2;
-        const f32* cosine = GetTwiddles(pState, pState->muCosOffset);
-        const f32* sine = GetTwiddles(pState, pState->muSinOffset);
-        FFT_ForwardComplex(pContext, pBuffer);
+        FFTInstance f(pInstance);
+        const s32 log2Size = f.nOrder;
+        const f32* cosine = f.pCosTable;
+        const f32* sine = f.pSinTable;
+        FFT_ForwardComplex(pInstance, pData);
 
         const s32 size = 1 << (log2Size + 1);
-        pBuffer[size] = pBuffer[0];
-        pBuffer[size + 1] = pBuffer[1];
-        for (s32 i = 0; i <= (size >> 1); i += 2)
+        pData[size] = pData[0];
+        pData[size + 1] = pData[1];
+        for (s32 i = 0, j = 0; i <= (size >> 1); i += 2, ++j)
         {
-            const f32 deltaReal = pBuffer[i] - pBuffer[size - i];
-            const f32 sumReal = pBuffer[size - i] + pBuffer[i];
-            const f32 sumImag = pBuffer[size - i + 1] + pBuffer[i + 1];
-            const f32 deltaImag = pBuffer[i + 1] - pBuffer[size - i + 1];
-            const f32 sineReal = sine[i >> 1] * deltaReal;
-            const f32 cosineReal = cosine[i >> 1] * deltaReal;
-            const f32 sineImag = sine[i >> 1] * sumImag;
-            const f32 cosineImag = cosine[i >> 1] * sumImag;
-            pBuffer[i] = ((sumReal - sineReal) + cosineImag) * 0.5f;
-            pBuffer[i + 1] = ((deltaImag - cosineReal) - sineImag) * 0.5f;
-            pBuffer[size - i] = ((sineReal + sumReal) - cosineImag) * 0.5f;
-            pBuffer[size - i + 1] = ((-deltaImag - cosineReal) - sineImag) * 0.5f;
+            const f32 highReal = pData[size - i];
+            const f32 highImag = pData[size - i + 1];
+            const f32 lowReal = pData[i];
+            const f32 lowImag = pData[i + 1];
+            const f32 deltaReal = lowReal - highReal;
+            const f32 sumReal = lowReal + highReal;
+            const f32 sumImag = lowImag + highImag;
+            const f32 deltaImag = lowImag - highImag;
+            const f32 sineReal = sine[j] * deltaReal;
+            const f32 cosineReal = cosine[j] * deltaReal;
+            const f32 cosineImag = cosine[j] * sumImag;
+            const f32 sineImag = sine[j] * sumImag;
+            pData[i] = ((sumReal - sineReal) + cosineImag) * 0.5f;
+            pData[i + 1] = ((deltaImag - cosineReal) - sineImag) * 0.5f;
+            pData[size - i] = ((sineReal + sumReal) - cosineImag) * 0.5f;
+            pData[size - i + 1] = ((-deltaImag - cosineReal) - sineImag) * 0.5f;
         }
     }
 
     // ARTIST 0x82B69698. Recombine the same endpoint-inclusive spectrum before
     // the complex inverse. The complex first pass supplies the normalization.
-    void FFT_InverseReal(void* pContext, f32* pBuffer)
+    void FFT_InverseReal(void* pInstance, f32* pData)
     {
-        FFTState* pState = static_cast<FFTState*>(pContext);
-        const s32 log2Size = pState->miSizeLog2;
-        const f32* cosine = GetTwiddles(pState, pState->muCosOffset);
-        const f32* sine = GetTwiddles(pState, pState->muSinOffset);
+        FFTInstance f(pInstance);
+        const s32 log2Size = f.nOrder;
+        const f32* cosine = f.pCosTable;
+        const f32* sine = f.pSinTable;
         const s32 size = 1 << (log2Size + 1);
         for (s32 i = 0; i <= (size >> 1); i += 2)
         {
-            const f32 deltaReal = pBuffer[i] - pBuffer[size - i];
-            const f32 sumReal = pBuffer[size - i] + pBuffer[i];
-            const f32 sumImag = pBuffer[size - i + 1] + pBuffer[i + 1];
-            const f32 deltaImag = pBuffer[i + 1] - pBuffer[size - i + 1];
+            const f32 highReal = pData[size - i];
+            const f32 highImag = pData[size - i + 1];
+            const f32 lowReal = pData[i];
+            const f32 lowImag = pData[i + 1];
+            const f32 deltaReal = lowReal - highReal;
+            const f32 sumReal = lowReal + highReal;
+            const f32 sumImag = lowImag + highImag;
+            const f32 deltaImag = lowImag - highImag;
             const f32 cosineReal = cosine[i >> 1] * deltaReal;
             const f32 sineReal = sine[i >> 1] * deltaReal;
             const f32 cosineImag = cosine[i >> 1] * sumImag;
             const f32 sineImag = sine[i >> 1] * sumImag;
-            pBuffer[i + 1] = (cosineReal + deltaImag) - sineImag;
-            pBuffer[i] = (sumReal - sineReal) - cosineImag;
-            pBuffer[size - i] = (cosineImag + sineReal) + sumReal;
-            pBuffer[size - i + 1] = (cosineReal - deltaImag) - sineImag;
+            pData[i + 1] = (cosineReal + deltaImag) - sineImag;
+            pData[i] = (sumReal - sineReal) - cosineImag;
+            pData[size - i] = (cosineImag + sineReal) + sumReal;
+            pData[size - i + 1] = (cosineReal - deltaImag) - sineImag;
         }
-        FFT_InverseComplex(pContext, pBuffer);
+        FFT_InverseComplex(pInstance, pData);
     }
 
     // ARTIST 0x82B6D618

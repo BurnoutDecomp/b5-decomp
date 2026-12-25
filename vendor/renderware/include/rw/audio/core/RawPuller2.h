@@ -53,87 +53,46 @@ namespace core
 // parameter POSITIONS and had the last two swapped.)
 typedef bool (*RawPuller2FillFn)(int luFrameCount, float* lpDst, f32 lfArg, void* lpContext);
 
-class RawPuller2; // fwd -- the ring records carry the RawPuller2 instance
 
-// The 4-word play event payload EventEvent receives and copies into the ring record
-// (event words 0..3 -> command words 2..5 on the X360). Words 0/1 are floats (PlayHandler
-// reads them with lfs; word 0 is fctidz-truncated to the byte channel count); words 2/3
-// are the callback context and the fill callback. On the host the pointer words widen,
-// so the payload is typed.
-struct RawPuller2PlayEvent
-{
-    f32              mfNumChannels; // event word 0 -- channel count (float-carried)
-    f32              mfSampleRate;  // event word 1 -- pull rate
-    void            *mpContext;     // event word 2 -- callback context/userdata
-    RawPuller2FillFn mpCallback;    // event word 3 -- the PCM fill callback
-};
-
-// A queued Play command pushed into the System command ring by EventEvent (24 bytes /
-// 6 words on the X360): handler / puller / then the 4-word play event payload.
-// RECORD-STRIDE RULE (X360-literal trap): the producer's cursor advance and the handler's
-// return are BOTH this record's size, and on the host that is
-// sizeof(RawPuller2PlayCommand) (40 on x64 -- four pointers widened), never the console
-// literal 24. The ring consumer (System::ExecuteCommands) calls the leading field through
-// int (*)(void *), so the handler slot carries exactly that type.
-struct RawPuller2PlayCommand : Command
-{
-    f32              mfNumChannels; // +0x08 (X360) -- play event word 0 (float channels)
-    f32              mfSampleRate;  // +0x0C (X360) -- play event word 1 (pull rate)
-    void            *mpContext;     // +0x10 (X360) -- play event word 2 (context)
-    RawPuller2FillFn mpCallback;    // +0x14 (X360) -- play event word 3 (fill callback)
-};
-
-// The matching queued Stop command (8 bytes / 2 words on the X360): handler / puller.
-// Host size = sizeof(Command) (16 on x64), same stride rule as above.
-
-class RawPuller2
+// Layout and prototypes from the audio PDB (size 0x38). ARTIST: CreateInstance 0x82BA3798, EventEvent 0x82B9F358,
+// PlayHandler 0x82B9A540, StopHandler 0x82B9A5B0.
+class RawPuller2 : public PlugIn
 {
 public:
-    // ---- bodied in RawPuller2.cpp (X360 offsets above are authoritative) ----
+    enum EventId
+    {
+        EVENT_PLAY,
+        EVENT_STOP
+    };
 
-    // Placement-construct: install the vtable, clear the callback + frame count, and
-    // mark the puller for a restart. X360 @0x82B3798. Returns 1.
-    static int CreateInstance(RawPuller2* self);
+    struct PlayParams
+    {
+        f32              numChannels;
+        f32              sampleRate;
+        void            *pContext;
+        RawPuller2FillFn pPullCallback;
+    };
 
-    // sizeof(RawPuller2) == 56. X360 @0x82B97348.
     static int GetSize();
+    static bool CreateInstance(PlugIn *pPlugIn, void *pConstructorParams);
+    static BufferStatus Process(PlugIn *pPlugIn, Mixer *pMixer, bool discontinuity);
+    static int PreProcess(PlugIn *pPlugIn, Mixer *pMixer, bool discontinuity, int outputSamples);
+    virtual void EventEvent(int event, void *pParameterBuffer);
 
-    // Queue a Play (bStop == 0) or Stop (bStop != 0) command into the owning System's
-    // deferred-command ring. pEvent is the 4-word play event payload (typed host-side --
-    // see RawPuller2PlayEvent; unused on the Stop path). Returns self (the X360 r3
-    // passthrough). X360 @0x82B9F358.
-    static RawPuller2 *EventEvent(RawPuller2 *self, int bStop, const RawPuller2PlayEvent *pEvent);
+private:
+    struct PlayCommand : Command, PlayParams
+    {
+    };
 
-    // Deferred command handlers replayed off the ring (the consumer calls each through
-    // int (*)(void *) with the record's own address). Each returns its record's byte size
-    // -- host sizeof(RawPuller2PlayCommand) / sizeof(Command) (X360: 24 / 8).
-    // X360 @0x82B9A540 / @0x82B9A5B0.
-    static int PlayHandler(Command *cmd);
-    static int StopHandler(Command *cmd);
+    static int PlayHandler(Command *pCommand);
+    static int StopHandler(Command *pCommand);
 
-    // Per-frame setup + render. PreProcess stows the requested frame count; Process pulls
-    // the callback and copies the produced channels into the output node. X360
-    // @0x82B9A5C8 / @0x82B9A5D8.
-    static int PreProcess(PlugIn* plugIn, Mixer* mixer, bool discontinuity, int outputSamples);
-    static BufferStatus Process(PlugIn* plugIn, Mixer* mixer, bool discontinuity);
-
-    // FLAG (rwaudio PDB reconcile): the X360 audio PDB confirms this exact layout
-    // (sizeof=56, field order matches). Member names below are the authoritative PDB names;
-    // the X360 ARTIST "+0xNN" offset comments are retained. The PlugIn base body (+0x08..0x23)
-    // is left opaque here -- PlugIn is reconciled in its own header. Note: the PDB declares the
-    // callback as `bool(*)(int, float*, float, void*)`, which the typedef below now matches
-    // (frames, dst, context, arg) is kept ASM-correct per the bctrl reg setup, so the .cpp call
-    // order is unchanged.
-    void*            mpVTable;          // +0x00
-    System*          mpSystem;          // +0x04
-    char             mGap08[0x24 - 0x08]; // +0x08 .. +0x23 -- opaque PlugIn base body
-    RawPuller2FillFn mpPullCallback;    // +0x24 (PDB: mpPullCallback)
-    void*            mpContext;         // +0x28 (PDB: mpContext)
-    f32              mPlaySampleRate;   // +0x2C (PDB: mPlaySampleRate)
-    int              mSamplesRequested; // +0x30 (PDB: mSamplesRequested, int)
-    u8               mFormatChanged;    // +0x34 (PDB: mFormatChanged)
-    u8               mPlayNumChannels;  // +0x35 (PDB: mPlayNumChannels)
-    char             mPad36[0x38 - 0x36]; // +0x36 .. +0x37 -- tail pad (sizeof == 0x38)
+    RawPuller2FillFn mpPullCallback;    // +0x24
+    void            *mpContext;         // +0x28
+    f32              mPlaySampleRate;   // +0x2C
+    int              mSamplesRequested; // +0x30
+    u8               mFormatChanged;    // +0x34
+    u8               mPlayNumChannels;  // +0x35
 };
 
 } // namespace core

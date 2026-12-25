@@ -41,8 +41,10 @@ static const f32 KF_DENORMAL_FLUSH = 1.0e-18f;
 // The audio PDB's PreventDenormalFloat (ibase.h:156); ARTIST inlines it four times in AllPassFilterFunc.
 inline f32 PreventDenormalFloat(f32 &value)
 {
-    value += KF_DENORMAL_FLUSH;
-    value -= KF_DENORMAL_FLUSH;
+    f32 temp = value;
+    temp += KF_DENORMAL_FLUSH;
+    temp -= KF_DENORMAL_FLUSH;
+    value = temp;
     return value;
 }
 

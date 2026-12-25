@@ -585,15 +585,14 @@ int parseLayer3(const unsigned char* apData, MP3STATE* apState)
     }
     unsigned int luBitrateIndex = (liResult >> 12) & 0xF;
     int luPadding = (liResult >> 9) & 1;
-    int liVersion = (liResult >> 19) & 3;
     unsigned int luRateIndex = (liResult >> 10) & 3;
     unsigned int luLayer = 4 - ((liResult >> 17) & 3);
-    apState->version = liVersion;
+    apState->version = (liResult >> 19) & 3;
     if (luLayer == 4)
         return 0;
     if (luBitrateIndex == 0xF)
         return 0;
-    if (liVersion == 1)
+    if (((liResult >> 19) & 3) == 1)
         return 0;
     if (luRateIndex == 3)
         return 0;
@@ -601,7 +600,7 @@ int parseLayer3(const unsigned char* apData, MP3STATE* apState)
         return 0;
     apState->ssf.channels = (liResult & 0xC0) == 0xC0 ? 1 : 2;
     apState->ssf.samplerate = layer3samplerate[luRateIndex];
-    switch (liVersion)
+    switch ((liResult >> 19) & 3)
     {
     case 3:
         apState->bitRate = layer3bitRate[1][luBitrateIndex];
@@ -801,7 +800,7 @@ void mp3MemPacketRelease(void* apBuffer, void* apState)
         int liFrameBytes = parseLayer3(lpData, lpState);
         lPacket.numframes = lpState->numframes;
         if (liFrameBytes > 0
-            || (liFrameBytes == 0 && (lpData = FindSyncHeader(lpData, lpState->pMem + lpState->memSize - lpData)) != 0
+            || (liFrameBytes == 0 && (lpData = FindSyncHeader(lpData, lpState->memSize - (lpData - lpState->pMem))) != 0
                 && (liFrameBytes = parseLayer3(lpData, lpState)) > 0))
         {
             lPacket.continuation = 1;
@@ -1186,8 +1185,8 @@ void mp3FileSubmitChunk(ChunkInfo* apChunk, MP3STATE* apState)
     const unsigned int luChunkSize = apChunk->muSize;
     SNDPACKET lPacket = {};
     lPacket.continuation = 1;
-    lPacket.numframes = apState->numframes;
     lPacket.psamples[0] = apChunk->mpData;
+    lPacket.numframes = apState->numframes;
     if (apState->sHandle == -1)
     {
         const u8* lpRow = gAzimuthSpacingsLut[apState->ssf.channels - 1];

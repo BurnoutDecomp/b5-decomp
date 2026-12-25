@@ -113,11 +113,10 @@ Decoder *DecoderRegistry::DecoderFactory(DecoderHandle decoderHandle,
 
     u32 decoderAlignment;
     const u32 decoderSize = pDesc->pGetSize(numChannels, &decoderAlignment);
-    const bool isBlockBased = pDesc->muMaxBlockSize != 0;
 
     u32 alignment = decoderAlignment;
     u32 instanceSize = AlignUpDecoderFactory(decoderSize, 8u) + maxRequests * sizeof(DecoderRequest);
-    if (isBlockBased)
+    if (pDesc->muMaxBlockSize != 0)
     {
         instanceSize = AlignUpDecoderFactory(instanceSize, 16u) + sizeof(DecoderBuffer);
         if (alignment <= 16u)
@@ -146,13 +145,13 @@ Decoder *DecoderRegistry::DecoderFactory(DecoderHandle decoderHandle,
         pDecoder->mucRequestReadIndex = 0;
         pDecoder->mucRequestDecodeIndex = 0;
         pDecoder->mucRequestCount = static_cast<u8>(maxRequests);
-        pDecoder->mucUsesSourceBuffer = isBlockBased;
+        pDecoder->mucUsesSourceBuffer = (pDesc->muMaxBlockSize != 0);
 
         u8 *pMemory = reinterpret_cast<u8 *>(AlignUpDecoderFactoryPointer(
             reinterpret_cast<uintptr_t>(pDecoder) + decoderSize, 8u));
         pDecoder->muRequestQueueOffset = static_cast<u32>(pMemory - reinterpret_cast<u8 *>(pDecoder));
 
-        if (isBlockBased)
+        if (pDesc->muMaxBlockSize != 0)
         {
             pMemory += maxRequests * sizeof(DecoderRequest);
             DecoderBuffer *pSampleBuffer = reinterpret_cast<DecoderBuffer *>(

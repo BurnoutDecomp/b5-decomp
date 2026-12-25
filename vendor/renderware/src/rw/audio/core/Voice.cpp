@@ -220,8 +220,8 @@ void Voice::ExpelImmediate(ExpelReason reason)
 {
     if (mucState != 2)
     {
-        mucExpelImmediate = static_cast<u8>(reason);
         mucState = 2;
+        mucExpelImmediate = static_cast<u8>(reason);
         miLastFrameCpuTicks = 0;
         mfAverageCpuTicks = 0.0f;
         mafCpuTickHistory[0] = 0.0f;

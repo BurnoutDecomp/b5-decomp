@@ -27,14 +27,12 @@ u32 iSNDrandom()
     SNDIrandseed[5] = luWord5 + 1;
     SNDIrandseed[3] = luSum3;
 
-    const u32 luWord2 = SNDIrandseed[2];
-    const u32 luSum2 = luWord2 + luSum3 + luCarry;
-    luCarry = luSum2 < luWord2;
+    const u32 luSum2 = SNDIrandseed[2] + luSum3 + luCarry;
+    luCarry = luSum2 < SNDIrandseed[2];
     SNDIrandseed[2] = luSum2;
 
-    const u32 luWord1 = SNDIrandseed[1];
-    const u32 luSum1 = luWord1 + luSum2 + luCarry;
-    luCarry = luSum1 < luWord1;
+    const u32 luSum1 = SNDIrandseed[1] + luSum2 + luCarry;
+    luCarry = luSum1 < SNDIrandseed[1];
     SNDIrandseed[1] = luSum1;
 
     const u32 luSum0 = SNDIrandseed[0] + luSum1 + luCarry;

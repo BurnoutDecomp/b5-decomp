@@ -54,17 +54,11 @@ public:
     }
 
     // The audio MAP lists RemoveVariableTimerClient as an inline function (`f i`); ARTIST keeps no copy and expands it in
-    // its callers (mp3Stop 0x82B81E68..0x82B81EA8). The client leaves the list; the caller tests and clears it.
+    // its callers (mp3Stop 0x82B81E68..0x82B81EA8). The client leaves the list (the 68 bytes the PDB gives it); the caller
+    // tests and clears it.
     static void RemoveVariableTimerClient(VariableTimerClient* apClient)
     {
-        if (apClient->pClientFunc != 0)
-        {
-            gVariableTimerList.Remove(&apClient->ln);
-            apClient->ln.SetNext(0);
-            apClient->ln.SetPrev(0);
-            apClient->pClientFunc = 0;
-            apClient->pClientData = 0;
-        }
+        gVariableTimerList.Remove(&apClient->ln);
     }
 };
 

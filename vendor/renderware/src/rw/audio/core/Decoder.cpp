@@ -147,12 +147,11 @@ s32 Decoder::Decode(DecoderBuffer *pDecodedSampleBuffer, s32 numSamples)
     {
         while (samplesDecoded < numSamples)
         {
-            DecoderRequest *pRequest = RequestAt(mucRequestDecodeIndex);
-            if (pRequest->miEndSample == 0)
+            if (RequestAt(mucRequestDecodeIndex)->miEndSample == 0)
                 break;
 
             const s32 samplesWanted = numSamples - samplesDecoded;
-            const s32 samplesLeft = pRequest->miEndSample - miCurrentSampleOffset;
+            const s32 samplesLeft = RequestAt(mucRequestDecodeIndex)->miEndSample - miCurrentSampleOffset;
             const s32 samplesToDecode = samplesWanted < samplesLeft ? samplesWanted : samplesLeft;
             mpDecodeCallback(this, pDecodedSampleBuffer, samplesToDecode);
             samplesDecoded += samplesToDecode;

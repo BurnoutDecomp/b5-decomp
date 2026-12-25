@@ -38,19 +38,6 @@ namespace
     // descriptor [0] is the master output the Dac interleaves.
     SampleBuffer sSampleBuffers[Mixer::KU_NUM_REGIONS];
 
-    // The static mixer scratch arena (X360 unk_83271D00..0x83277500 == 0x5800 bytes;
-    // the .bss block the console's clrrwi bounds arithmetic carves). Mixer::Mixer
-    // seeds the StackAllocator's limits over it.
-    u8 sMixerScratchArena[0x5800];
-
-    // The console's `clrrwi rN, rN, 7` -- round an arena address down to 128 -- on the
-    // host's own pointer width (the same original bounds arithmetic, not offset access).
-    u8 *AlignDown128(u8 *apAddress)
-    {
-        return reinterpret_cast<u8 *>(
-            reinterpret_cast<uintptr_t>(apAddress) & ~static_cast<uintptr_t>(0x7F));
-    }
-
     // The stage process callback shape Execute dispatches out of the copied
     // VoiceStageData::mpProcess slot: (plugin, mixer, alreadyProcessedThisFrame).
     // Cast at the call site -- the console's own generic-dispatch site (bctrl
@@ -77,18 +64,10 @@ Mixer::Mixer()
     mNumSamples = 0;        // stwx 0 -> +0x30020
     mfSampleRate = 0.0f;    // stfsx flt_82001CC0 -> +0x30024
 
-    // table = (*off_83271928)->mpObjectTable; table->mpSystem = the singleton. The
-    // arena bounds are the console's own clrrwi(.,7) alignment arithmetic at host
-    // width: upper/top = align-down of the arena END, lower = align-down of base+0x7F
-    // (== align-UP of the unaligned base). (The asm's `cmplwi 0x80` guard on the end
-    // address is constant-true on the console image and folds away.)
-    System *lpSystem = System::GetInstance();
-    StackAllocator *lpStack = static_cast<StackAllocator *>(lpSystem->mpObjectTable);
-    lpStack->mpSystem = lpSystem;
-    u8 *lpUpper = AlignDown128(sMixerScratchArena + sizeof(sMixerScratchArena));
-    lpStack->mpUpperLimit = lpUpper;   // stw -> slot [1]
-    lpStack->mpTop = lpUpper;          // stw -> slot [3] (the live top starts at upper)
-    lpStack->mpLowerLimit = AlignDown128(sMixerScratchArena + 0x7F); // slot [2]
+    // The scratch arena the plug-ins allocate from (0x83271D00..0x83277500).
+    static char gStackMemory[22528];
+    static_cast<StackAllocator *>(System::GetInstance()->mpObjectTable)->Init(
+        gStackMemory, gStackMemory + sizeof(gStackMemory), System::GetInstance());
 }
 
 // -------------------------------------------------------------------------------------

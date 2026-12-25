@@ -383,10 +383,9 @@ void FastFirEngine::Filter(SampleBuffer *pSrcSampleBuffer, SampleBuffer *pDstSam
 // -------------------------------------------------------------------------------------
 void FastFirEngine::LoadDistributionCalc(FastFirEngine *self, s32 fftOrder, s32 blocks)
 {
-    const f32 fftCost = static_cast<f32>(fftOrder - 1) * K_FFT;
-    const f32 oaddCost = static_cast<f32>(self->miOutputChannels) * K_OADD / fftCost;
+    const f32 oaddCost = static_cast<f32>(self->miOutputChannels) * K_OADD / (static_cast<f32>(fftOrder - 1) * K_FFT);
     const f32 macCost = (1.0f - self->mfField60 * 0.01f) * static_cast<f32>(blocks)
-                      * static_cast<f32>(self->miOutputChannels) * K_MAC / fftCost;
+                      * static_cast<f32>(self->miOutputChannels) * K_MAC / (static_cast<f32>(fftOrder - 1) * K_FFT);
     const f32 blockCost = macCost / static_cast<f32>(blocks);
     f32 totalCost = oaddCost + static_cast<f32>(self->miInputChannels)
                   + static_cast<f32>(self->miOutputChannels) + macCost;

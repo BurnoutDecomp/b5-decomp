@@ -445,7 +445,6 @@ void EALayer3Core::DecodeHuffman(s32 ch, s32 gr, f32 *output, s32 part2_start)
     const s32 part2_3_end = part2_start + pGranuleInfo->part2And3Length;
     s32 region1Start;
     s32 region2Start;
-    s32 regionEnd[3];
 
     if (pGranuleInfo->windowSwitchingFlag && pGranuleInfo->blockType == 2)
     {
@@ -460,13 +459,10 @@ void EALayer3Core::DecodeHuffman(s32 ch, s32 gr, f32 *output, s32 part2_start)
 
     s16 line = 0;
     const s32 bigValues = pGranuleInfo->bigValues * 2;
-    regionEnd[0] = region1Start;
-    if (region1Start >= bigValues)
-        regionEnd[0] = bigValues;
-    regionEnd[1] = region2Start;
-    if (regionEnd[1] >= bigValues)
-        regionEnd[1] = bigValues;
-    regionEnd[2] = bigValues;
+    const s32 regionEnd[3] = {
+        region1Start < bigValues ? region1Start : bigValues,
+        region2Start < bigValues ? region2Start : bigValues,
+        bigValues };
 
     const f32 globalGain = mpLoadedTwoToNegativeQuarterPower[255 - pGranuleInfo->globalGain];
     const f32 negativeGlobalGain = -globalGain;

@@ -379,6 +379,10 @@ public:
     // X360 audio PDB system.h:2607 (header-inline): queue a command that holds only its handler and object.
     void SetHandler(int (*pHandler)(Command *), void *pThis);
 
+    // X360 audio PDB system.h:2618 (header-inline): the same with the event's parameters behind the record.
+    template <class T>
+    void SetParamHandler(T *pParams, int (*pHandler)(Command *), void *pThis);
+
     // X360 audio PDB system.h:2631 (header-inline): a handler's object and its own command record.
     template <class T, class TCommand>
     static void HandlerGetThis(Command *pCommand, T **ppThis, TCommand **ppThisCommand);
@@ -613,6 +617,15 @@ inline void System::SetHandler(int (*pHandler)(Command *), void *pThis)
     Command *pCommand = GetCommandSlot(sizeof(Command));
     pCommand->handler = pHandler;
     pCommand->pObject = pThis;
+}
+
+template <class T>
+inline void System::SetParamHandler(T *pParams, int (*pHandler)(Command *), void *pThis)
+{
+    Command *pCommand = GetCommandSlot(sizeof(Command) + sizeof(T));
+    pCommand->handler = pHandler;
+    pCommand->pObject = pThis;
+    *reinterpret_cast<T *>(pCommand + 1) = *pParams;
 }
 
 template <class T, class TCommand>

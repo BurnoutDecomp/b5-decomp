@@ -36,16 +36,11 @@ static bool XasDecCreateThunk(Decoder *decoder)
     return XasDec::CreateInstanceEvent(static_cast<XasDec *>(decoder)) != 0;
 }
 
-static s32 XasDecDecodeThunk(Decoder *decoder, DecoderBuffer *buffer, s32 /*count*/)
-{
-    return static_cast<XasDec *>(decoder)->DecodeEvent(buffer);
-}
-
 DecoderDesc XasDec::sDecoderDesc = {   // ARTIST 0x82F8A528 (IDA off_82F8A528)
     &XasDec::GetSize,
     &XasDecCreateThunk,
     0,
-    &XasDecDecodeThunk,
+    &XasDec::DecodeEvent,
     0,
     0x58617330u, // 'Xas0'
     32
@@ -99,7 +94,7 @@ DecoderDesc *XasDec::GetDecoderDesc()
 // [i][0] multiplies out[n-1], [i][1] multiplies out[n-2]. Entry count 4 is MEASURED:
 // the table runs exactly up to the scale ladder at +0x20 (0x8215A810), and the
 // Xas1Dec duplicate at 0x8215A844 has the same 0x20-byte span.
-static const f32 KF_XAS0_FILTER_COEF[4][2] =
+const f32 XasDec::sFilterPairs[4][2] =
 {
     { 0.0f,      0.0f      }, // 0x00000000, 0x00000000
     { 0.9375f,   0.0f      }, // 0x3F700000, 0x00000000   ( 240/256, 0)
@@ -114,7 +109,7 @@ static const f32 KF_XAS0_FILTER_COEF[4][2] =
 // 0x8215A844 = 0x8215A810 + 13*4; (b) the Xas1Dec duplicate's own scale copy at
 // 0x8215A864 is bounded by the pointer table off_8215A898 at exactly +13 entries;
 // (c) the exact 2^-n geometric ladder stops after 13 steps (2^-31 .. 2^-43).
-static const f32 KF_XAS0_RESIDUAL_SCALE[13] =
+const f32 XasDec::sShiftMulLut[13] =
 {
     4.65661287e-10f, // 0x30000000  2^-31
     2.32830644e-10f, // 0x2F800000  2^-32
@@ -133,7 +128,6 @@ static const f32 KF_XAS0_RESIDUAL_SCALE[13] =
 
 // Seed-sample dequantisation constant (flt_820ADBE8 = 0x38000000 = 2^-15 = 1/32768,
 // shared image-wide): the two 16-bit seed samples per block are normalised to [-1, 1).
-static const f32 KF_XAS0_SEED_SCALE = 3.0517578125e-05f;
 
 // -------------------------------------------------------------------------------------
 // DecodeEvent @0x82B94118
@@ -167,78 +161,60 @@ static const f32 KF_XAS0_SEED_SCALE = 3.0517578125e-05f;
 // never encode them. The nibble extraction is reproduced as-is here, so malformed
 // input indexes out of range exactly as the console build would.
 // -------------------------------------------------------------------------------------
-s32 XasDec::DecodeEvent(DecoderBuffer *pOutput)
+s32 XasDec::DecodeEvent(Decoder *pDecoder, DecoderBuffer *pSampleBuffer, s32)
 {
-    if (miRemainingSamples <= 0)
-    {
-        DecoderRequest *lpDesc = GetCurrentRequestDesc();
+    XasDec *pThis = static_cast<XasDec *>(pDecoder);
 
-        // Flag byte at Request+0x10: when clear, reset the streaming state for a fresh
-        // request. Both stores are re-written just below -- dead on this path, but they
-        // are the binary's shape (stw @0x82B9414C/0x82B94150) and are kept.
-        if (!lpDesc->mucContinue)
+    if (pThis->miRemainingSamples <= 0)
+    {
+        DecoderRequest *pRequest = pThis->GetCurrentRequestDesc();
+
+        if (!pRequest->mucContinue)
         {
-            miRemainingSamples = 0;
-            mpEncodedCursor = 0;
+            pThis->miRemainingSamples = 0;
+            pThis->mpEncodedCursor = 0;
         }
 
-        // Request+0x00 holds the base pointer of this request's encoded XAS0 data;
-        // Request+0x0C seeds the remaining-sample counter directly (no start-sample
-        // arithmetic -- the asm never reads Request+0x08).
-        mpEncodedCursor = const_cast<u8 *>(static_cast<const u8 *>(lpDesc->mpFedData));
-        miRemainingSamples = lpDesc->miEndSample;
+        pThis->mpEncodedCursor = const_cast<u8 *>(static_cast<const u8 *>(pRequest->mpFedData));
+        pThis->miRemainingSamples = pRequest->miEndSample;
     }
 
-    const u32 luChannels = mucChannelCount;
-    for (u32 luChannel = 0; luChannel < luChannels; ++luChannel)
+    const u32 numChannels = pThis->mucChannelCount;
+    for (u32 channel = 0; channel < numChannels; ++channel)
     {
-        f32      *lpOut   = pOutput->mpData + pOutput->muStride * luChannel;
-        const u8 *lpFrame = mpEncodedCursor;
+        f32 *pDst = pSampleBuffer->mpData + pSampleBuffer->muStride * channel;
+        const u8 *pSrc = pThis->mpEncodedCursor;
 
-        // header0: seed sample out[0] + this channel's filter selector.
-        const u8  lucByte0     = lpFrame[2 * luChannel];
-        const s8  lscByte1     = static_cast<s8>(lpFrame[2 * luChannel + 1]);
-        const u32 luCoefIndex  = lucByte0 & 0x0F;
-        const f32 lfCoefPrev1  = KF_XAS0_FILTER_COEF[luCoefIndex][0];
-        const f32 lfCoefPrev2  = KF_XAS0_FILTER_COEF[luCoefIndex][1];
-        lpOut[0] = static_cast<f32>((lscByte1 << 8) + (lucByte0 & 0xF0)) *
-                   KF_XAS0_SEED_SCALE;
+        s32 seed = (static_cast<s8>(pSrc[channel * 2 + 1]) << 8) + (pSrc[channel * 2] & 0xF0);
+        s32 filter = pSrc[channel * 2] & 0xF;
+        const f32 c0 = sFilterPairs[filter][0];
+        const f32 c1 = sFilterPairs[filter][1];
+        *pDst++ = static_cast<f32>(seed) * 3.0517578125e-05f; // ARTIST 0x820ADBE8
+        pSrc += numChannels * 2;
+        seed = (static_cast<s8>(pSrc[channel * 2 + 1]) << 8) + (pSrc[channel * 2] & 0xF0);
+        filter = pSrc[channel * 2] & 0xF;
+        const f32 shiftMul = sShiftMulLut[filter];
+        *pDst++ = static_cast<f32>(seed) * 3.0517578125e-05f; // ARTIST 0x820ADBE8
+        pSrc += numChannels * 2;
+        pSrc += channel;
 
-        // header1: seed sample out[1] + this channel's residual scale exponent.
-        const u8  lucByte2 = lpFrame[2 * luChannels + 2 * luChannel];
-        const s8  lscByte3 = static_cast<s8>(lpFrame[2 * luChannels + 2 * luChannel + 1]);
-        const f32 lfScale  = KF_XAS0_RESIDUAL_SCALE[lucByte2 & 0x0F];
-        lpOut[1] = static_cast<f32>((lscByte3 << 8) + (lucByte2 & 0xF0)) *
-                   KF_XAS0_SEED_SCALE;
-
-        // 15 residual bytes per channel -> 30 predicted samples (out[2] .. out[31]).
-        // Each nibble is planted at bit 28 (nibble<<28, sign carried by nibble bit 3)
-        // before the int->float convert, exactly as the asm's rlwinm+extsw+fcfid does.
-        const u8 *lpResidual = lpFrame + 4 * luChannels + luChannel;
-        u32 luSample = 2;
-        for (s32 liPair = 15; liPair != 0; --liPair)
+        // Fifteen bytes a channel, two residuals each, planted in the top nibble.
+        for (s32 i = 0; i < 15; ++i)
         {
-            const u32 luByte = *lpResidual;
-            lpResidual += luChannels;
+            const s32 packed = *pSrc;
+            const s32 high = static_cast<s32>((packed << 24) & 0xF0000000);
+            const s32 low = packed << 28;
+            pSrc += numChannels;
 
-            const s32 liHi = static_cast<s32>((luByte << 24) & 0xF0000000u);
-            const s32 liLo = static_cast<s32>(luByte << 28);
-
-            lpOut[luSample] = lpOut[luSample - 1] * lfCoefPrev1 +
-                              lpOut[luSample - 2] * lfCoefPrev2 +
-                              static_cast<f32>(liHi) * lfScale;
-            ++luSample;
-            lpOut[luSample] = lpOut[luSample - 1] * lfCoefPrev1 +
-                              lpOut[luSample - 2] * lfCoefPrev2 +
-                              static_cast<f32>(liLo) * lfScale;
-            ++luSample;
+            *pDst = pDst[-1] * c0 + pDst[-2] * c1 + static_cast<f32>(high) * shiftMul;
+            ++pDst;
+            *pDst = (pDst[-1] * c0 + pDst[-2] * c1) + static_cast<f32>(low) * shiftMul;
+            ++pDst;
         }
     }
 
-    // Consume the block: 0x13 (19) bytes per channel (`mulli r10, r25, 0x13`), and a
-    // fixed 32 samples off the remaining count. Runs even with zero channels.
-    mpEncodedCursor += 19 * luChannels;
-    miRemainingSamples -= 32;
+    pThis->mpEncodedCursor += numChannels * 19;
+    pThis->miRemainingSamples -= 32;
     return 32;
 }
 

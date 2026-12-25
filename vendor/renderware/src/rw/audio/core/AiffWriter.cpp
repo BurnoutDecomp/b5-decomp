@@ -19,6 +19,8 @@
 
 #include "rw/audio/core/AiffWriter.h"
 #include "rw/audio/core/PlugIn.h"       // rw::audio::core::System (Alloc/Free/RemoveTimer, ring)
+#include "rw/audio/core/Mixer.h"
+#include "rw/audio/core/StackAllocator.h"
 #include "rw/audio/core/TimerManager.h" // rw::audio::core::TimerManager::AddTimer
 #include "rw/audio/core/Iir2Filters.h"  // AudioProcessContext / AudioChannelBuffer / AudioFormat
 
@@ -79,10 +81,10 @@ enum { KI_AIFF_SCRATCH_BYTES = 3072, KI_AIFF_BLOCK_SAMPLES = 256 };
 //   +0x04  mpWriter      (the AiffWriter this)
 //   +0x08  muRecordSize  (the rounded record byte size, returned by StartHandler)
 //   +0x0C  maPath[]      (the NUL-terminated output path)
-struct AiffCommandRecord : Command
+struct AiffWriter::StartCommand : Command
 {
-    u32         muRecordSize;
-    char        maPath[1];
+    int  mSize;
+    char mFileName[1];
 };
 
 // Stop record (X360 sizeof 8; host 16) -- header only. StopHandler reads just mpWriter and
@@ -167,55 +169,25 @@ bool AiffWriter::CreateInstance(PlugIn* instance, void* /*context*/)
 //   }
 //   return self;
 // -------------------------------------------------------------------------------------
-void AiffWriter::EventEvent(int event, void* parameters)
+void AiffWriter::EventEvent(int event, void *pParameterBuffer)
 {
-    System* sys = mpSystemUseGetSystemAccessor;
-    char** pName = static_cast<char**>(parameters);
+    System *pSystem = mpSystemUseGetSystemAccessor;
 
-    if (event)
+    if (event == 0)
     {
-        // Stop record: header only (handler + writer).
-        u32 cursor = sys->muDeferredRingCursor;                 // *(v3+4280)
-        Command *rec =
-            reinterpret_cast<Command *>(sys->mpDeferredRingBase + cursor);
-        sys->muDeferredRingCursor =
-            cursor + static_cast<u32>(sizeof(Command)); // X360: +8 @0x82BA54E4
-        rec->handler = &AiffWriter::StopHandler;
-        rec->pObject    = this;
+        StartParams *pParams = static_cast<StartParams *>(pParameterBuffer);
+        // The record carries the path and its terminator, rounded up to a word.
+        const int size = (strlen(pParams->pFileName) + 1 + sizeof(int) + sizeof(Command) + 3) & ~3;
+        Command *pCommand = pSystem->GetCommandSlot(size);
+        pCommand->handler = &AiffWriter::StartHandler;
+        pCommand->pObject = this;
+        int *pRecordSize = reinterpret_cast<int *>(pCommand + 1);
+        *pRecordSize = size;
+        strcpy(reinterpret_cast<char *>(pRecordSize + 1), pParams->pFileName);
     }
     else
     {
-        // ARTIST rounds the start record, including its terminated path, to four bytes.
-        const char *name = *pName; // v4 = *a3
-
-        u32 nameLen = 0;
-        while (name[nameLen])
-            ++nameLen; // strlen via the asm's byte walk
-
-        // X360: `(strlen + 16) & ~3` (addi 0x10 @0x82BA5488 / clrrwi 2 @0x82BA548C) == a
-        // 12-byte header + NUL, 4-aligned for the console's 4-byte pointers. On the host the
-        // StartHandler uses the recorded size to advance the ring.
-        const u32 recordSize =
-            (static_cast<u32>(offsetof(AiffCommandRecord, maPath)) + nameLen + 4) & ~3u;
-
-        u32 cursor = sys->muDeferredRingCursor;                 // *(v3+4280)
-        AiffCommandRecord *rec =
-            reinterpret_cast<AiffCommandRecord *>(sys->mpDeferredRingBase + cursor);
-        sys->muDeferredRingCursor = cursor + recordSize;
-
-        rec->handler  = &AiffWriter::StartHandler;
-        rec->pObject     = this;
-        rec->muRecordSize = recordSize;
-
-        // Copy the path (including its NUL terminator) into the record body.
-        char *dst = rec->maPath;
-        const char *src = name;
-        char c;
-        do
-        {
-            c = *src++;
-            *dst++ = c;
-        } while (c);
+        pSystem->SetHandler(&AiffWriter::StopHandler, this);
     }
 }
 
@@ -268,51 +240,44 @@ void AiffWriter::IntToExtended(u8 *pExtended, u32 uValue)
 // (Note: the block's frame count is metered into muSampleFrameCount by RwacTimerClient, not
 // here -- Process only flushes the interleaved PCM.)
 // -------------------------------------------------------------------------------------
-int AiffWriter::Process(AiffWriter *self, AudioProcessContext *ctx)
+BufferStatus AiffWriter::Process(PlugIn *pPlugIn, Mixer *pMixer, bool)
 {
-    if (!self->mpFile) // *(a1+60)
-        return 1;
+    AiffWriter *pThis = static_cast<AiffWriter *>(pPlugIn);
 
-    if (!self->muSampleRate) // *(a1+72)
-        self->muSampleRate = static_cast<u32>(ctx->mpFormat->mfSampleRate);
-
-    // Reserve a 3072-byte interleave region off the System object table's scratch cursor
-    // (word[3]); the value is restored at the tail. (Same idiom as Delay::Process.)
-    System *pSystem = self->mpSystemUseGetSystemAccessor;
-    u8 **ppScratchTable = reinterpret_cast<u8 **>(pSystem->mpObjectTable); // **(a1+4)
-    u8 *pScratchTop = ppScratchTable[3];                                   // objectTable[3]
-    u8 *pScratch = pScratchTop - KI_AIFF_SCRATCH_BYTES;                    // top - 3072
-    ppScratchTable[3] = pScratch;
-
-    AudioChannelBuffer *pSrc = ctx->mpSrcBuffer; // *(a2+0x3000C)
-    s16 *pInterleaved = reinterpret_cast<s16 *>(pScratch);
-    const u32 uChannels = self->mInputChannels;
-
-    for (u32 c = 0; c < uChannels; ++c)
+    if (pThis->mpFile)
     {
-        const f32 *pSamples = pSrc->mpSamples + pSrc->muStride * c; // base + 4*stride*c bytes
-        for (int s = 0; s < KI_AIFF_BLOCK_SAMPLES; ++s)
+        if (pThis->muSampleRate == 0)
+            pThis->muSampleRate = static_cast<u32>(pMixer->mpFormat->mfSampleRate);
+
+        SampleBuffer *pSrc = pMixer->mpSrcBuffer;
+        StackMemoryHandle handle;
+        StackAllocator *pStack = pThis->mpSystemUseGetSystemAccessor->GetStackAllocator();
+        pStack->Alloc(&handle, KI_AIFF_SCRATCH_BYTES);
+        s16 *pBuf = static_cast<s16 *>(handle.pMem);
+
+        for (unsigned channel = 0; channel < pThis->mInputChannels; channel++)
         {
-            f32 sample = pSamples[s];
-            if (sample <= KF_ONE)
+            f32 *pSamples = pSrc->LockChannel(channel);
+            for (int i = 0; i < 256; i++)
             {
-                if (sample < KF_MINUS_ONE)
-                    sample = KF_MINUS_ONE;
+                f32 sample = pSamples[i];
+                if (sample > 1.0f)
+                    sample = 1.0f;
+                else if (sample < -1.0f)
+                    sample = -1.0f;
+                sample *= 32767.0f;
+                s16 temp = static_cast<s16>(sample);
+                char *pDest = reinterpret_cast<char *>(&pBuf[i * pThis->mInputChannels + channel]);
+                pDest[0] = reinterpret_cast<char *>(&temp)[0];
+                pDest[1] = reinterpret_cast<char *>(&temp)[1];
             }
-            else
-            {
-                sample = KF_ONE;
-            }
-            pInterleaved[uChannels * static_cast<u32>(s) + c] =
-                static_cast<s16>(sample * KF_S16_SCALE);
         }
+
+        XMemCpy(pThis->mpBuf, pBuf, pThis->mInputChannels * 256 * sizeof(s16));
+        pThis->mpSystemUseGetSystemAccessor->GetStackAllocator()->Free(&handle);
+        pThis->mbDataWritten = 1;
     }
-
-    XMemCpy(self->mpBuf, pScratch, uChannels << 9); // memcpy(mpBuf, scratch, channels*512)
-
-    ppScratchTable[3] = pScratchTop; // restore the scratch cursor
-    self->mbDataWritten = 1;         // *(a1+76) = 1
-    return 1;
+    return BUFFERSTATUS_AVAILABLE;
 }
 
 // -------------------------------------------------------------------------------------
@@ -334,7 +299,7 @@ int AiffWriter::Process(AiffWriter *self, AudioProcessContext *ctx)
 // -------------------------------------------------------------------------------------
 int AiffWriter::StartHandler(Command *pCommandRecord)
 {
-    AiffCommandRecord *record = static_cast<AiffCommandRecord *>(pCommandRecord);
+    StartCommand *record = static_cast<StartCommand *>(pCommandRecord);
     AiffWriter *self = static_cast<AiffWriter *>(record->pObject); // v1 = *(a1+4)
 
     // The 82-byte header placeholder: a 12-byte "PlaceHolder\0" tag then 70 zero bytes.
@@ -348,7 +313,7 @@ int AiffWriter::StartHandler(Command *pCommandRecord)
         self->muSampleFrameCount = 0; // *(v1+68) = 0
         self->muSampleRate       = 0; // *(v1+72) = 0
 
-        self->mpFile = std::fopen(record->maPath, "wb");
+        self->mpFile = std::fopen(record->mFileName, "wb");
         if (self->mpFile)
         {
             std::fwrite(header, 1, 82, self->mpFile);
@@ -365,7 +330,7 @@ int AiffWriter::StartHandler(Command *pCommandRecord)
         }
     }
 
-    return static_cast<int>(record->muRecordSize); // result = *(a1+8)
+    return static_cast<int>(record->mSize); // result = *(a1+8)
 }
 
 // -------------------------------------------------------------------------------------
@@ -377,85 +342,130 @@ int AiffWriter::StartHandler(Command *pCommandRecord)
 // The 82-byte header is FORM(8) + "AIFF"(4) + COMM(8+18) + INST(8+20) + SSND(8+8). All size
 // / count fields are big-endian (the asm builds them MSB-first).
 // -------------------------------------------------------------------------------------
-int AiffWriter::StopHandler(Command *pCommandRecord)
+struct AIFCCHUNK { char form[4]; };
+struct AIFCCHUNKHDR { char id[4]; char size[4]; };
+struct AIFCCOMMONCHUNK { char numchannels[2]; char numframes[4]; char bitspersample[2]; u8 samplerate[10]; };
+struct AIFCSOUNDCHUNK { char offset[4]; char blocksize[4]; };
+struct AIFCLOOP { char playmode[2]; char beginloop[2]; char endloop[2]; };
+struct InstrumentChunkStruct
 {
-    AiffWriter *self = static_cast<AiffWriter *>(pCommandRecord->pObject); // v1 = *(a1+4)
+    char basenote[1]; char detune[1]; char lownote[1]; char highnote[1]; char lowvelocity[1]; char highvelocity[1];
+    char gain[2]; AIFCLOOP sustainloop; AIFCLOOP releaseloop;
+};
 
-    std::FILE *file = self->mpFile; // v2 = *(v1+60)
-    if (file)
+// Copies a word or a half word in memory order: AIFF is big-endian, as the console is.
+inline void CopyBytes4(void *pDst, const void *pSrc)
+{
+    static_cast<char *>(pDst)[0] = static_cast<const char *>(pSrc)[0];
+    static_cast<char *>(pDst)[1] = static_cast<const char *>(pSrc)[1];
+    static_cast<char *>(pDst)[2] = static_cast<const char *>(pSrc)[2];
+    static_cast<char *>(pDst)[3] = static_cast<const char *>(pSrc)[3];
+}
+inline void CopyBytes2(void *pDst, const void *pSrc)
+{
+    static_cast<char *>(pDst)[0] = static_cast<const char *>(pSrc)[0];
+    static_cast<char *>(pDst)[1] = static_cast<const char *>(pSrc)[1];
+}
+
+int AiffWriter::StopHandler(Command *pCommand)
+{
+    AiffWriter *pThis = static_cast<AiffWriter *>(pCommand->pObject);
+
+    if (!pThis->mpFile)
+        goto abort;
+
+    fseek(pThis->mpFile, 0, SEEK_SET);
     {
-        std::fseek(file, 0, SEEK_SET);
+        AIFCCHUNK ac;
+        AIFCSOUNDCHUNK asc;
+        AIFCCOMMONCHUNK acc;
+        AIFCCHUNKHDR ach;
+        InstrumentChunkStruct aic;
 
-        // Sample-data byte count = 2 bytes/sample * channels * frame count.
-        const u32 dataBytes = 2u * self->mInputChannels * self->muSampleFrameCount; // v3
-
-        u8 chunkHeader[8];
-
-        // FORM chunk header: "FORM" + (dataBytes + 74) -- everything after the size field.
-        std::memcpy(chunkHeader, "FORM", 4);
-        StoreBE32(&chunkHeader[4], dataBytes + 74);
-        std::fwrite(chunkHeader, 1, 8, file);
-
-        // Form type.
-        std::fwrite("AIFF", 1, 4, file);
-
-        // COMM chunk header: "COMM" + 18.
-        std::memcpy(chunkHeader, "COMM", 4);
-        StoreBE32(&chunkHeader[4], 18);
-        std::fwrite(chunkHeader, 1, 8, file);
-
-        // COMM body (18 bytes): numChannels(u16) + numSampleFrames(u32) + sampleSize(u16) +
-        // sampleRate(80-bit extended). All big-endian.
-        u8 comm[18];
-        // numChannels is a u8 channel count stored into the 16-bit COMM field (the asm's
-        // `sth` of a `lbz` byte -> high byte 0); widen before the split to keep it a u16.
-        const u32 uNumChannels = self->mInputChannels;
-        comm[0] = static_cast<u8>(uNumChannels >> 8); // numChannels (BE u16), high byte
-        comm[1] = static_cast<u8>(uNumChannels);
-        StoreBE32(&comm[2], self->muSampleFrameCount);        // numSampleFrames (BE u32)
-        comm[6] = 0;                                          // sampleSize (BE u16) = 16
-        comm[7] = 16;
-        AiffWriter::IntToExtended(&comm[8], self->muSampleRate); // sampleRate (10 bytes)
-        std::fwrite(comm, 1, 18, file);
-
-        // INST chunk header: "INST" + 20.
-        std::memcpy(chunkHeader, "INST", 4);
-        StoreBE32(&chunkHeader[4], 20);
-        std::fwrite(chunkHeader, 1, 8, file);
-
-        // INST body (20 bytes): baseNote 60, detune 0, lowNote 0, highNote 127,
-        // lowVelocity 0, highVelocity 127, then 14 zero bytes (gain + the two loops).
-        u8 inst[20];
-        std::memset(inst, 0, sizeof(inst));
-        inst[0] = 0x3C; // baseNote == 60 (middle C); "<" in the asm's strcpy
-        inst[3] = 127;  // highNote
-        inst[5] = 127;  // highVelocity
-        std::fwrite(inst, 1, 20, file);
-
-        // SSND chunk header: "SSND" + (dataBytes + 8) -- the 8-byte offset/blockSize plus the
-        // already-written sample data.
-        std::memcpy(chunkHeader, "SSND", 4);
-        StoreBE32(&chunkHeader[4], dataBytes + 8);
-        std::fwrite(chunkHeader, 1, 8, file);
-
-        // SSND body prefix: offset(u32) + blockSize(u32), both 0. The sample data itself was
-        // streamed in during recording and already follows on disk.
-        u8 ssndPrefix[8];
-        std::memset(ssndPrefix, 0, sizeof(ssndPrefix));
-        std::fwrite(ssndPrefix, 1, 8, file);
-
-        std::fclose(self->mpFile);
-
-        const u8 timerCreated = self->mbTimerCreated; // *(v1+77)
-        self->mpFile = 0;                       // *(v1+60) = 0
-        if (timerCreated)
+        const int dataSize = pThis->muSampleFrameCount * pThis->mInputChannels * sizeof(s16);
         {
-            System::RemoveTimer(self->mpSystemUseGetSystemAccessor, &self->mTimerHandle);
-            self->mbTimerCreated = 0; // *(v1+77) = 0
+            int aifcDataSize = dataSize + 74;
+            strncpy(ach.id, "FORM", 4);
+            CopyBytes4(ach.size, &aifcDataSize);
         }
+        fwrite(&ach, 1, sizeof(ach), pThis->mpFile);
+        strncpy(ac.form, "AIFF", 4);
+        fwrite(&ac, 1, sizeof(ac), pThis->mpFile);
+
+        strncpy(ach.id, "COMM", 4);
+        {
+            const u32 value = sizeof(acc);
+            CopyBytes4(ach.size, &value);
+        }
+        fwrite(&ach, 1, sizeof(ach), pThis->mpFile);
+        IntToExtended(acc.samplerate, pThis->muSampleRate);
+        {
+            const u16 valueshort = 16;
+            CopyBytes2(acc.bitspersample, &valueshort);
+        }
+        {
+            const u16 valueshort = pThis->mInputChannels;
+            CopyBytes2(acc.numchannels, &valueshort);
+        }
+        CopyBytes4(acc.numframes, &pThis->muSampleFrameCount);
+        fwrite(&acc, 1, sizeof(acc), pThis->mpFile);
+
+        strncpy(ach.id, "INST", 4);
+        {
+            const u32 value = sizeof(aic);
+            CopyBytes4(ach.size, &value);
+        }
+        fwrite(&ach, 1, sizeof(ach), pThis->mpFile);
+        aic.basenote[0] = 60;
+        aic.detune[0] = 0;
+        aic.lownote[0] = 0;
+        aic.highnote[0] = 127;
+        aic.lowvelocity[0] = 0;
+        aic.highvelocity[0] = 127;
+        aic.gain[0] = 0;
+        aic.gain[1] = 0;
+        aic.sustainloop.playmode[0] = 0;
+        aic.sustainloop.playmode[1] = 0;
+        aic.sustainloop.beginloop[0] = 0;
+        aic.sustainloop.beginloop[1] = 0;
+        aic.sustainloop.endloop[0] = 0;
+        aic.sustainloop.endloop[1] = 0;
+        aic.releaseloop.playmode[0] = 0;
+        aic.releaseloop.playmode[1] = 0;
+        aic.releaseloop.beginloop[0] = 0;
+        aic.releaseloop.beginloop[1] = 0;
+        aic.releaseloop.endloop[0] = 0;
+        aic.releaseloop.endloop[1] = 0;
+        fwrite(&aic, 1, sizeof(aic), pThis->mpFile);
+
+        strncpy(ach.id, "SSND", 4);
+        {
+            u32 value = dataSize + 8;
+            CopyBytes4(ach.size, &value);
+        }
+        fwrite(&ach, 1, sizeof(ach), pThis->mpFile);
+        asc.offset[0] = 0;
+        asc.offset[1] = 0;
+        asc.offset[2] = 0;
+        asc.offset[3] = 0;
+        asc.blocksize[0] = 0;
+        asc.blocksize[1] = 0;
+        asc.blocksize[2] = 0;
+        asc.blocksize[3] = 0;
+        fwrite(&asc, 1, sizeof(asc), pThis->mpFile);
     }
 
-    return static_cast<int>(sizeof(Command)); // X360: li r3, 8 @0x82BA215C
+    fclose(pThis->mpFile);
+    pThis->mpFile = 0;
+
+    if (pThis->mbTimerCreated)
+    {
+        System::RemoveTimer(pThis->mpSystemUseGetSystemAccessor, &pThis->mTimerHandle);
+        pThis->mbTimerCreated = 0;
+    }
+
+abort:
+    return sizeof(Command);
 }
 
 // -------------------------------------------------------------------------------------

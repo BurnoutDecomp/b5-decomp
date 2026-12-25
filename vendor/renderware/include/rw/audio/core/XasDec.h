@@ -67,6 +67,8 @@ private:
     // ?sDecoderDesc@XasDec@core@audio@rw@@0UDecoderDesc@234@A (private static); PS3 _ZN2rw5audio4core6XasDec12sDecoderDescE;
     // ARTIST 0x82F8A528 (IDA off_82F8A528). Defined in XasDec.cpp.
     static DecoderDesc sDecoderDesc;
+    static const f32 sFilterPairs[4][2]; // ARTIST 0x8215A7F0
+    static const f32 sShiftMulLut[13];   // ARTIST 0x8215A810
 
 public:
 
@@ -77,7 +79,7 @@ public:
     // coefficient rodata it indexes (flt_8215A7F0 -- filter-coefficient pairs;
     // flt_8215A810 -- per-exponent residual scales) is dumped and carried as `static
     // const` tables in XasDec.cpp.
-    s32 DecodeEvent(DecoderBuffer *pOutput);
+    static s32 DecodeEvent(Decoder *pDecoder, DecoderBuffer *pSampleBuffer, s32 numSamples);
 
 private:
     u8  *mpEncodedCursor;      // +0x34
