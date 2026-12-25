@@ -147,7 +147,16 @@ public:
         {
         }
 
-        Passby() {}
+        // ARTIST PassbyStateManager::PassbyStateManager 0x826FFF40..0x82700018 expands it eight times.
+        Passby()
+            : mStaticPos( rw::math::vpu::GetVector3_Zero() )
+            , mp3dControl( 0 )
+            , mfRelativeVelocityMagnitude( 0.0f )
+            , meType( AttribSys::Enums::ePassbyTypes::TrafficSmall )
+            , mfVolumeModifier( 1.0f )
+            , mbSuppressBoostBys( false )
+        {
+        }
 
         Vector3                                  mStaticPos;                 // h:111
         const CgsSound::Logic::Cgs3dEffectControl* mp3dControl;             // h:112

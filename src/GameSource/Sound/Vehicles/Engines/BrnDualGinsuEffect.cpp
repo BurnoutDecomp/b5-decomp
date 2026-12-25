@@ -442,8 +442,6 @@ bool DualGinsuEffect::Attach()
             miCarSubmixPeakingGain = 1;
             miCarSubmixPeakingQ = 2;
             mSubmixIdent = static_cast<u32>(mCarSubmix.GetIdent());
-            meDualGinsuPrepareState = E_GINSU_PREPARE_STATE_CREATE_VOICES;
-            return false;
         }
         else if (GetStateId() == 2)
         {
@@ -530,7 +528,8 @@ bool DualGinsuEffect::Attach()
         }
 
         {
-            CgsResource::ResourcePtr<LoopModelData> lLoopModelData(mLoopModelResource);
+            CgsResource::ResourcePtr<LoopModelData> lLoopModelData;
+            lLoopModelData = mLoopModelResource;
             miNumberOfLoops = lLoopModelData->muNumOfPartials;
             CGS_ASSERT_AT(miNumberOfLoops <= KI_MAX_LOOPS && miNumberOfLoops > 0,
                           "miNumberOfLoops <= KI_MAX_LOOPS && miNumberOfLoops > 0", BRN_DUALGINSUEFFECT_CPP_FILE, 629);

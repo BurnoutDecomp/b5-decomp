@@ -157,7 +157,13 @@ namespace BrnPhysics
             Vector3 GetAngularVelocity() const;                            // :153
             // X360 0x826944E0: asserts the owner byte (mEntityId+0, bits[24..31]) == 3 then
             // returns mEntityId by value -- the inlined PropEntityID::AssertIsProp tripwire.
-            BrnWorld::PropEntityID GetEntityId() const;                    // :156 / 0x826944E0
+            // Header-inline (PS3 h:211): ARTIST expands it in PassbyStateManager::UpdateDynamicPropBys (0x826A0EF4) and
+            // keeps the copy at 0x826944E0 for the calls it does not expand.
+            BrnWorld::PropEntityID GetEntityId() const                     // :156
+            {
+                mEntityId.AssertIsProp();
+                return mEntityId;
+            }
         };
     }
 }

@@ -6,6 +6,9 @@
 #include "GameShared/GameClasses/Sound/Playback/Module/CgsSoundPlaybackModule.h"
 #include "GameShared/GameClasses/Sound/Playback/RWAC/CgsGenericRwacFactory.h" // GenericRwacFactory::SK_NAME (ARTIST reads the static, 0x83008650)
 #include "GameShared/GameClasses/Sound/Playback/Splicer/CgsSplicerFactory.h"
+#include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h"
+#include "GameSource/Sound/BrnAutoGenDefaultEntitesSendIndexes.h"
+#include "GameSource/Sound/Module/LogicModule/BrnLogicConstants.h"   // K_ReverbSendName
 
 // =============================================================================
 // BrnSound::Logic::GlobalStateManager -- out-of-line bodies.
@@ -32,6 +35,8 @@ namespace BrnSound
 {
 namespace Logic
 {
+
+const char* KPC_GLOBAL_WAVES_BUNDLE = "sound\\globalwaves.bundle";   // DWARF :25, ARTIST .data 0x82F2CE2C
 
 // ---------------------------------------------------------------------------
 // GlobalStateManager::GlobalStateManager()  ctor @ 0x826FBB50
@@ -148,98 +153,67 @@ const char* GlobalStateManager::GetTypeName() const
 // ---------------------------------------------------------------------------
 // GlobalStateManager::Prepare()  @ 0x826F5BF8   (vtable +0x0C)
 //
-// X360 body: a switch on the +0x24 prepare-state (cases 0/5 -> 0, 1, 2, 3, 4):
-//   state 1: Content::Construct + LoadAsset the global content banks;
-//            Voice::Construct + Voice::Connect + Voice::SetGain the global voices;
-//   state 2: if (!Content::IsLoaded(...) || !Voice::IsReady(...)) return 0;
-//            mCpuMonitor = PerfMonCpu::AddMonitor(...)
-//   state 3: if (!StateManager::PrepareStates(...)) return 0;
-//   state 4: return 1;
-//
-// FLAG (stub -- Voice/Content domain cascade): the real body cascades into
-//   * CgsSound::Logic::Voice::Construct / Voice::Connect / Voice::SetGain /
-//     Voice::IsReady (the global-voice graph -- the deferred Voice sub-objects),
-//   * CgsSound::Logic::Content::IsLoaded (the global content banks),
-//   * CgsSound::Playback::Name::MakeHash (the content/voice-name hasher),
-//   * BrnSound::Logic::IResourceRequester::LoadAsset (the streaming-resource broker),
-//   * CgsDev::PerfMonCpu::AddMonitor (the CPU perf monitor), and
-//   * CgsSound::Logic::StateManager::PrepareStates @ 0x826EAD30 (the State machine,
-//     itself a declared-only stub in the foundation).
-// None reconstructed in this slice. PrepareStateManagersOnBoot (0x826837F8) only needs
-// Prepare() to return true to advance boot, so this stub returns true (boot-ready)
-// WITHOUT the global voice/content bring-up. NOT an X360-faithful body -- the prepare
-// state machine + global Voice/Content domain are deferred. X360 addr above.
+// The assets and the two submix voices on state 1, their sends once the resources arrive on state 2, the states on state 3.
 // ---------------------------------------------------------------------------
 bool GlobalStateManager::Prepare()
 {
-    switch (GetPrepareState())
+    switch (mePrepareState)
     {
     case E_PREPARE_NONE:
     case E_PREPARE_RELEASED:
         mePrepareState = E_PREPARE_NONE;
         // fall through
     case E_PREPARE_BEGIN:
-    {
         mePrepareState = E_PREPARE_BEGIN;
-        LoadAsset("Sound\\Splicer\\PresentationAsset.bundle", "PresentationAsset",
-                  ResourceRegistrar::E_DATA);
-        LoadAsset("Sound\\Splicer\\FX_SPLICE.bundle", "FX_splice",
-                  ResourceRegistrar::E_DATA);
-        LoadAsset("sound\\globalwaves.bundle", 0, ResourceRegistrar::E_DATA);
+        LoadAsset("Sound\\Splicer\\PresentationAsset.bundle", "PresentationAsset", ResourceRegistrar::E_DATA);
+        LoadAsset("Sound\\Splicer\\FX_SPLICE.bundle", "FX_splice", ResourceRegistrar::E_DATA);
+        LoadAsset(KPC_GLOBAL_WAVES_BUNDLE, 0, ResourceRegistrar::E_DATA);
 
-        CgsSound::Logic::Module* lpModule = GetLogicModule();
-        const u32 luFactoryName = static_cast<u32>(
-            CgsSound::Playback::GenericRwacFactory::SK_NAME.GetValue());
-        maSubmixVoices[0].Construct(
-            lpModule, lpModule->GetUniqueId(), luFactoryName,
-            static_cast<u32>(CgsSound::Playback::Name::MakeHash(
-                "CollisionSubmixVoiceSpec")));
-        maSubmixVoices[1].Construct(
-            lpModule, lpModule->GetUniqueId(), luFactoryName,
-            static_cast<u32>(CgsSound::Playback::Name::MakeHash(
-                "SubmixVoiceSpec")));
+        maSubmixVoices[0].Construct(GetLogicModule(), CgsSound::Playback::GenericRwacFactory::SK_NAME.GetValue(),
+                                    CgsSound::Playback::Name("CollisionSubmixVoiceSpec").GetValue());
+        maSubmixVoices[1].Construct(GetLogicModule(), CgsSound::Playback::GenericRwacFactory::SK_NAME.GetValue(),
+                                    CgsSound::Playback::Name("SubmixVoiceSpec").GetValue());
         // fall through
-    }
     case E_PREPARE_UPDATING:
-    {
         mePrepareState = E_PREPARE_UPDATING;
         if (!mbResourcesAreLoaded || !mPresentationSpliceBank.IsLoaded())
+        {
             return false;
+        }
 
-        // The console probes both voices before wiring them, but deliberately
-        // proceeds after the probe pass; readiness is advanced by playback update.
-        for (s32 liVoice = 0; liVoice < 2; ++liVoice)
+        // A voice that is not ready ends the walk, not the arm (0x826F5D84): both are wired either way.
+        for (s32 liVoiceIndex = 0; liVoiceIndex < 2; ++liVoiceIndex)
         {
-            if (!maSubmixVoices[liVoice].IsReady())
+            if (!maSubmixVoices[liVoiceIndex].IsReady())
+            {
                 break;
+            }
         }
 
-        const u32 luSend01 = static_cast<u32>(
-            CgsSound::Playback::Name::MakeHash("Send01"));
-        const u32 luReverbSend = static_cast<u32>(
-            CgsSound::Playback::Name::MakeHash("ReverbSend"));
-        for (s32 liVoice = 0; liVoice < 2; ++liVoice)
-        {
-            maSubmixVoices[liVoice].Connect(
-                static_cast<u32>(CgsSound::Playback::K_DefaultSendName.GetValue()), 1);
-            maSubmixVoices[liVoice].Connect(luReverbSend, 2);
-            maSubmixVoices[liVoice].SetGain(1, 0.0f, &luReverbSend);
-            maSubmixVoices[liVoice].SetGain(0, 1.0f, &luSend01);
-        }
-        // The profiling monitor has no gameplay semantics on the PC host.
+        maSubmixVoices[0].Connect(CgsSound::Playback::K_DefaultSendName.GetValue(), 1);
+        maSubmixVoices[0].Connect(K_ReverbSendName.GetValue(), 2);
+        maSubmixVoices[0].SetGain(1, 0.0f, SendIndexes::CollisionSubmixVoiceSpec::gaCollisionSubmixVoiceSpecSendNames[1]);
+        maSubmixVoices[0].SetGain(0, 1.0f, SendIndexes::CollisionSubmixVoiceSpec::gaCollisionSubmixVoiceSpecSendNames[0]);
+
+        maSubmixVoices[1].Connect(CgsSound::Playback::K_DefaultSendName.GetValue(), 1);
+        maSubmixVoices[1].Connect(K_ReverbSendName.GetValue(), 2);
+        maSubmixVoices[1].SetGain(1, 0.0f, SendIndexes::SubmixVoiceSpec::gaSubmixVoiceSpecSendNames[1]);
+        maSubmixVoices[1].SetGain(0, 1.0f, SendIndexes::SubmixVoiceSpec::gaSubmixVoiceSpecSendNames[0]);
+
+        SetCpuMonitor(CgsDev::PerfMonCpu::AddMonitor("Global", CgsDev::E_PMP_14, false, 10.0f, true));   // ARTIST 0x82004A20
         // fall through
-    }
     case E_PREPARE_STATES:
         mePrepareState = E_PREPARE_STATES;
         if (!PrepareStates(0x7f, 1, 3))
+        {
             return false;
+        }
         // fall through
     case E_PREPARE_FINISHED:
         mePrepareState = E_PREPARE_FINISHED;
         return true;
-    default:
-        return false;
     }
+    return false;
 }
 
 // ---------------------------------------------------------------------------

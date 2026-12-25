@@ -176,7 +176,7 @@ void Snd9Service::RwacTimerClient(void *pContext, f32)
         MIX_audio(pmixbuf, samples);
         SNDPKTPLAYI_flushcallbackdata();
 
-        for (int i = 0; i < OUTPUT_CHANNELS; i++)
+        for (int i = 0; OUTPUT_CHANNELS > i; i++)
             pmixbuf[i] = static_cast<f32 *>(pmixbuf[i]) + samples;
     }
 }

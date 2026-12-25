@@ -11,6 +11,10 @@
 #include "rw/math/vpu/types.h"               // rw::math::vpu::Vector3, Matrix44Affine
 #include "rw/math/vpu/vector3_operation.h"   // rw::math::vpu::operator- / operator/ / Normalize / IsValid
 #include "rw/math/vpu/matrix44affine_operation.h"   // rw::math::vpu::GetMatrix44Affine_Identity (Microphone::Reset)
+#include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"   // CGS_ASSERT_STREAM_AT
+
+#define CGS_ARTIST_CGSMICROPHONE_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Logic/CgsMicrophone.h"
 
 // =============================================================================
 // CgsSound::Logic::MicrophoneSystem family
@@ -147,8 +151,15 @@ public:
     // ARTIST Generate3DParams @ 0x826EA7D8 reads this member inline.
     s32 GetNumberOfPlayers() const { return miNumPlayers; }
 
-    // @ 0x826804E0. Address-of accessor into the 2x2 microphone grid.
-    Microphone* GetMicrophone(EMicPositions leMicpos, s32 liPlayerID);
+    // DWARF CgsMicrophone.h:191, header-inline: ARTIST expands it in PassbyStateManager::UpdateDynamicPropBys (0x826A0E04) and
+    // keeps the copy at 0x826804E0. DWARF returns a Microphone&; the pointer compiles to the same address.
+    Microphone* GetMicrophone(EMicPositions leMicpos, s32 liPlayerID)
+    {
+        CGS_ASSERT_STREAM_AT(leMicpos < E_MIC_MAX_NUM_POSITIONS, leMicpos, CGS_ARTIST_CGSMICROPHONE_H_FILE, 237);
+        CGS_ASSERT_STREAM_AT(liPlayerID < E_MAX_NUM_PLAYERS, liPlayerID, CGS_ARTIST_CGSMICROPHONE_H_FILE, 238);
+
+        return &maMicrophones[leMicpos][liPlayerID];
+    }
 
 private:
     s32        miNumPlayers;

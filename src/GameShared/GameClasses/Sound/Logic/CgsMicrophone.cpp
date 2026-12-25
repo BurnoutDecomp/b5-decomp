@@ -4,7 +4,6 @@
 // Bodied from BURNOUT_X360_ARTIST.XEX:
 //   MicrophoneSystem::MicrophoneSystem()                         (ctor)
 //   MicrophoneSystem::UpdateMicrophones(f32)
-//   MicrophoneSystem::GetMicrophone(EMicPositions, EPlayer)  @ 0x826804E0
 //   MicrophoneSystem::Microphone::SetMicrophoneMatrix(...)   @ 0x826AB8A8
 //
 // Class layout + the two-frame DataPoint/Microphone vocabulary live in the shared
@@ -18,7 +17,6 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Development/CgsStrStream.h"   // CGS_ASSERT_STREAM_AT (GetMicrophone)
 #include "rw/math/vpu/matrix44affine_operation.h"             // rw::math::vpu::IsValid(Matrix44Affine) (SetMicrophoneMatrix)
-#define CGS_ARTIST_CGSMICROPHONE_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Logic/CgsMicrophone.h"
 namespace CgsSound
 {
 namespace Logic
@@ -45,26 +43,6 @@ void MicrophoneSystem::UpdateMicrophones(f32 lfTimeStep)
         maMicrophones[E_MIC_CAMERA][liCount].Update(lfTimeStep);
         maMicrophones[E_MIC_PLAYER][liCount].Update(lfTimeStep);
     }
-}
-
-// ---------------------------------------------------------------------------
-// MicrophoneSystem::GetMicrophone(aePosition, aePlayer)  @ 0x826804E0
-//   Asserts the position/player indices are in range, then returns the address
-//   of the requested microphone in the 2x2 grid.
-//   (asm tail: r11 = 2*aePosition + aePlayer; r11 = 5*r11; r11 <<= 5  -> 0xA0*idx;
-//    r3 = this + r11 + 0x10  == &maMicrophones[aePosition][aePlayer])
-//   The X360 asserts cite CgsMicrophone.h:237 (position) / :238 (player); the
-//   asserted bound is E_MIC_MAX_NUM_POSITIONS == E_MAX_NUM_PLAYERS == 2.
-// ---------------------------------------------------------------------------
-// DWARF CgsMicrophone.h:191 takes (EMicPositions leMicpos, int32_t liPlayerID) and has two streamed asserts, h:237 / h:238
-// (ARTIST 0x82680524 / 0x82680574: the argument streamed through operator<<, FireAssert lines 0xed / 0xee). DWARF returns a
-// Microphone&; the pointer return compiles to the same `addi r3,r11,0x10`, and its callers still dereference it.
-MicrophoneSystem::Microphone* MicrophoneSystem::GetMicrophone(EMicPositions leMicpos, s32 liPlayerID)
-{
-    CGS_ASSERT_STREAM_AT(leMicpos < E_MIC_MAX_NUM_POSITIONS, leMicpos, CGS_ARTIST_CGSMICROPHONE_H_FILE, 237);
-    CGS_ASSERT_STREAM_AT(liPlayerID < E_MAX_NUM_PLAYERS, liPlayerID, CGS_ARTIST_CGSMICROPHONE_H_FILE, 238);
-
-    return &maMicrophones[leMicpos][liPlayerID];
 }
 
 // ---------------------------------------------------------------------------

@@ -375,7 +375,8 @@ bool Module::Release()
     case 5:
         if (!mDeferredResourceRequestQueue.Release())
             return false;
-        mResourceReceiverQueue.Clear();
+        if (!mResourceReceiverQueue.Release())
+            return false;
         if (!CgsModule::ModuleSingleBuffered::Release())
             return false;
         meReleaseStage++;

@@ -133,7 +133,9 @@ void HUDMessageLogic::Construct()
     mTeamChangedBits.Construct();                               // std 0, 0x240
     mTeamChangedBits.Prepare();                                 // std 0, 0x240
     mBufferedCrashingCars.Construct();                          // std 0, 0x1B8
-    mBufferedCrashingCars.Prepare();                            // 0x8236F580..0x8236F5AC
+    // DWARF lists Prepare here; ARTIST's first run is unrolled like the second, which its Prepare copies never are
+    // (0x8223DBF8, 0x82338B68), so both are Clear's.
+    mBufferedCrashingCars.Clear();                              // 0x8236F580..0x8236F5AC
     mBufferedCrashingCars.Clear();                              // 0x8236F5B0..0x8236F5D4
     meCurrentGameModeType = GameStateModuleIO::E_MODE_NONE;     // stw -1, 0x1C0
 

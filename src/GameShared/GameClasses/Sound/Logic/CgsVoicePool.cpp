@@ -62,7 +62,7 @@ bool VoicePoolBase::Prepare(PooledVoice* lpaPooledVoices, u32 luNumVoiceProxies)
 
     mpaPooledVoices = lpaPooledVoices;
 
-    for (u32 luIndex = 0; luIndex < luNumVoiceProxies; ++luIndex)
+    for (u32 luIndex = 0; luNumVoiceProxies > luIndex; ++luIndex)
     {
         mpaPooledVoices[luIndex].Prepare();
     }

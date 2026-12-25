@@ -175,7 +175,7 @@ namespace CgsModule
     // here (matches the GuiShared.h forward decl `template <s32,s32> class EventReceiverQueue;`). DWARF also
     // declares a default constructor (:157), a copy constructor (:176), Prepare (:238), Release (:255) and
     // Destruct (:272): the first two are trivial in ARTIST (ResourceRegistrar's constructor 0x827E2918 builds its
-    // 36 QueuedResource pool nodes with no per-node code) and nothing in the image calls the other three, so only
+    // 36 QueuedResource pool nodes with no per-node code) and nothing in the image calls Prepare or Destruct, so only
     // the members with a body to cite are written.
     template <s32 BUFSIZE, s32 ALIGN>
     class EventReceiverQueue : public BaseEventReceiverQueue
@@ -192,6 +192,14 @@ namespace CgsModule
             miAlignment  = ALIGN;
             mpcData      = macData;
             Clear();
+        }
+
+        // DWARF h:255. Playback::Module::Module::Release (ARTIST 0x826C0FB8) expands it: the call to Clear at
+        // 0x826C1208 with no test of a result behind it.
+        bool Release()
+        {
+            Clear();
+            return true;
         }
 
         // DWARF h:197. The compiler-generated QueuedResource::operator= (ARTIST 0x826AA860) inlines it as: the

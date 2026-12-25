@@ -499,15 +499,15 @@ namespace Logic
                       BRN_RESOURCEREGISTRAR_CPP_FILE, 367);
 
         // DWARF :369 lpIterator, :373 lpData; the AddNodeToRemoveResourceCandidateList call is inlined here by ARTIST.
-        for (RequestedNode* lpIterator = mLoadedResourceList.GetHead();
-             lpIterator;
-             lpIterator = static_cast<RequestedNode*>(lpIterator->GetNextNode()))
+        RequestedNode* lpIterator = mLoadedResourceList.GetHead();
+        while (lpIterator)
         {
-            RequestedResource* lpData = &lpIterator->mData;
+            RequestedResource* lpData = lpIterator->GetData();
             if (lpData->ClearReferencesToResource(lpRequester))
             {
                 AddNodeToRemoveResourceCandidateList(lpIterator);
             }
+            lpIterator = lpIterator->GetNext();
         }
     }
 

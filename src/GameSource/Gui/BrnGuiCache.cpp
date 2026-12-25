@@ -4328,12 +4328,13 @@ namespace BrnGui
                    "liSetBit != CgsContainers::BitArray<KI_MAX_FINISH_POINTS>"
                    "::KI_INVALID_BITINDEX", CGS_ARTIST_FILE, 3699);                                   // cpp:3699
 
-        for (; liCurrentIndex > 0; --liCurrentIndex)
+        while (liCurrentIndex > 0)
         {
             liSetBit = mEventsWithUniqueFinishPoints.GetNextNonZeroBit(liSetBit);
             CGS_ASSERT_AT(liSetBit != CgsContainers::BitArray<256>::KI_INVALID_BITINDEX,
                        "liSetBit != CgsContainers::BitArray<KI_MAX_FINISH_POINTS>"
                        "::KI_INVALID_BITINDEX", CGS_ARTIST_BRNGUICACHE_FILE_RELATIVE, 3703);                               // cpp:3703
+            --liCurrentIndex;
         }
 
         // DWARF lists SpecificGameModeEventInterface::GetEvent here, not GuiCache::GetPresetEvent; ARTIST calls 0x8241E430 directly (0x82506DA8).

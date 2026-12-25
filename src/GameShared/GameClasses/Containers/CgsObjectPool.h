@@ -35,14 +35,9 @@ class ObjectPool : private ObjectPoolAlignment<T, N, TIndex>
 public:
     static const s32 KI_CAPACITY = N;
 
-    // The generic constructor initializes the pool. Callers with an attested
-    // different native constructor can specialize it for their instantiation.
-    // StateManager relies on the all-free post-state when its resource
-    // callbacks register their Content objects.
-    ObjectPool()
-    {
-        Clear();
-    }
+    // DWARF CgsObjectPool.h:55: constructs the elements and nothing else; the owner runs Construct and Prepare
+    // (StateManager::StateManager 0x826FAA18, whose PS3 copy calls both after its own assignments).
+    ObjectPool() {}
 
     // Reset the pool to its all-free state. X360 (SceneManagerEntity<10000,s32>::Clear
     // @0x828B8E30 / VolumeInstance<5048,s32>::Clear, both called by EntityManager::Prepare
@@ -83,9 +78,17 @@ public:
     // DWARF CgsObjectPool.h:157 `bool Prepare()` (:143 Construct, :150 Destruct, :165 Release, :172 Clear). The
     // pass ARTIST runs between Construct and Clear in HUDMessageLogic::Construct (0x8236F580..0x8236F5AC: the
     // occupancy clear, the descending free-queue refill and the free count) is Clear()'s own sequence.
+    // Written out rather than calling Clear: where an owner runs Prepare, ARTIST keeps the fill as a loop however small N
+    // is (4 at 0x826FAA98, 7 at 0x82338B68, 8 at 0x8223DBF8), while every Clear of a small pool is unrolled into N stores
+    // (0x8232D0AC, 0x82366558). The XDK leaves a loop alone when its bound stands on the left of the comparison.
     bool Prepare()
     {
-        Clear();
+        mObjectsAllocated.UnSetAll();
+        for (s32 liI = 0; N > liI; ++liI)
+        {
+            maiObjectFreeQueue[liI] = static_cast<TIndex>(N - 1 - liI);
+        }
+        miNumObjectsFree = N;
         return true;
     }
 

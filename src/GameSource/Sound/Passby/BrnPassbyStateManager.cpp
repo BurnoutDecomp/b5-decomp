@@ -11,6 +11,7 @@
 #include "GameShared/GameClasses/Sound/Logic/CgsState.h"                    // State::Attach (UpdateParams' dispatch)
 #include "GameSource/Physics/PropManager/SharedIO/BrnPropEvents.h"          // BrnPhysics::Props::PropUpdateNotification
 #include "GameSource/World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleOutputInterface.h"
+#include "GameShared/GameClasses/Core/CgsCoreConstants.h"   // CgsCore::KF_MPH_TO_MPS
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -94,9 +95,7 @@ namespace
 // ---------------------------------------------------------------------------
 PassbyStateManager::DynamicPropByCache::Item::Item()
     : mbActive( false )
-    , mfTimeStamp( 0.0f )
 {
-    mId = 0;
 }
 
 // =============================================================================
@@ -434,20 +433,6 @@ PassbyStateManager::DynamicPropByCache::Insert( f32 lfTimeStamp, const CgsSceneM
     return 0;
 }
 
-namespace
-{
-// |a - b| over x / y / z: `vsubfp ; vmsum3fp`, vrsqrtefp with two Newton steps, and the
-// `vcmpeqfp / vsel` guard that makes a zero vector 0 instead of 0 * infinity.
-f32 DistanceBetween( const Vector3& lrA, const Vector3& lrB )
-{
-    const f32 lfX = lrA.mV.x - lrB.mV.x;
-    const f32 lfY = lrA.mV.y - lrB.mV.y;
-    const f32 lfZ = lrA.mV.z - lrB.mV.z;
-    const f32 lfSquared = lfX * lfX + lfY * lfY + lfZ * lfZ;
-    return lfSquared == 0.0f ? 0.0f : std::sqrt( lfSquared );
-}
-}
-
 // ---------------------------------------------------------------------------
 // PassbyStateManager::UpdateDynamicPropBys(f32)  @ 0x826A0DD0  (DWARF cpp:~230)
 //
@@ -470,47 +455,49 @@ f32 DistanceBetween( const Vector3& lrA, const Vector3& lrB )
 // ---------------------------------------------------------------------------
 void PassbyStateManager::UpdateDynamicPropBys( f32 /*lfTimeStep*/ )
 {
-    static const f32 KF_MIN_PROP_SPEED = 0.44704f * 25.0f;     // flt_82F31928 * flt_820AA53C (0x826A0FD4)
-    static const f32 KF_PROP_TIME_TO_LISTENER = 0.15f;         // flt_82004E58
-
-    BrnSound::Module::SoundLogicModule* lpModule =
-        static_cast<BrnSound::Module::SoundLogicModule*>( GetLogicModule() );
-    const CgsSound::Logic::MicrophoneSystem::Microphone* lpListener =
-        lpModule->GetEnvironment().GetMicrophoneSystem().GetMicrophone(
+    // ARTIST 0x826A0DD0; the locals are DWARF's (BrnPassbyStateManager.cpp:270..:318).
+    const CgsSound::Logic::MicrophoneSystem::Microphone& lMicrophone =
+        *GetBrnLogicModule()->GetEnvironment().GetMicrophoneSystem().GetMicrophone(
             CgsSound::Logic::MicrophoneSystem::E_MIC_CAMERA, CgsSound::Logic::MicrophoneSystem::E_PLAYER_1 );
-    const Vector3 lListenerPosition = lpListener->GetMicrophoneMatrix().GetCurrent().Pos();
-    const Vector3 lListenerVelocity = lpListener->GetVelocity();
+    Vector3 lCameraPosition = lMicrophone.GetCurPosition();
+    Vector3 lCameraVelocity = lMicrophone.GetVelocity();
 
-    // The input buffer's attested-width queue storage, viewed through the world's typed queue
-    // -- the identity BrnGameModule::BridgeWorldToSound's Append already relies on.
-    typedef CgsModule::EventQueue<BrnPhysics::Props::PropUpdateNotification, 200> NotificationQueue;
-    const NotificationQueue& lrNotifications = *reinterpret_cast<const NotificationQueue*>(
-        static_cast<const BrnSound::Module::Io::LogicInputBuffer*>( lpModule->GetBrnInputStructure() )
-            ->GetPropUpdateNotificationQueue() );
+    const BrnSound::Module::Io::LogicInputBuffer* lpInputBuffer = GetBrnLogicModule()->GetBrnInputStructure();
+    // The input buffer declares the queue's storage; this is the world's typed queue in it.
+    typedef CgsModule::EventQueue<BrnPhysics::Props::PropUpdateNotification, 200> PropUpdateNotificationQueue;
+    const PropUpdateNotificationQueue* lpPropUpdateQueue =
+        reinterpret_cast<const PropUpdateNotificationQueue*>( lpInputBuffer->GetPropUpdateNotificationQueue() );
 
-    const f32 lfCurrentTime = mfCurrentTime;
-    mDynamicPropCache.Update( lfCurrentTime );
-    for( s32 liNotification = 0; liNotification < lrNotifications.GetLength(); ++liNotification )
+    f32 lfTime = GetCurTime();
+    mDynamicPropCache.Update( lfTime );
+
+    for( s32 i = 0; i < lpPropUpdateQueue->GetLength(); ++i )
     {
-        const BrnPhysics::Props::PropUpdateNotification& lrNotification =
-            lrNotifications.GetEvent( liNotification );
-        DynamicPropByCache::Item* lpItem = mDynamicPropCache.Find( lrNotification.GetEntityId().mEntityId );
-        if( lpItem )
+        static const VecFloat KF_PROPBY_SAMPLE_TIME_TO_APEX = 0.15f;   // ARTIST 0x82004E58
+        const BrnPhysics::Props::PropUpdateNotification& lEvent = lpPropUpdateQueue->GetEvent( i );
+        DynamicPropByCache::Item* lpCachedItem = mDynamicPropCache.Find( lEvent.GetEntityId().mEntityId );
+        if( !lpCachedItem )
         {
-            lpItem->mfTimeStamp = lfCurrentTime;
-            continue;
+            Vector3 lRelativeVelocity = lEvent.mLinearVelocity - lCameraVelocity;
+            VecFloat lfRelativeSpeedMPS = rw::math::vpu::Magnitude( lRelativeVelocity );
+            static const VecFloat KF_MIN_RELATIVE_VELOCITY = 25.0f * CgsCore::KF_MPH_TO_MPS;   // ARTIST 0x820AA53C, 0x82F31928
+            if( lfRelativeSpeedMPS > KF_MIN_RELATIVE_VELOCITY )
+            {
+                VecFloat lfDistanceToTrigger = lfRelativeSpeedMPS * KF_PROPBY_SAMPLE_TIME_TO_APEX;
+                Vector3 lClosingDistance = lEvent.mPosition - lCameraPosition;
+                VecFloat lfClosingDistanceInMeters = rw::math::vpu::Magnitude( lClosingDistance );
+                if( lfClosingDistanceInMeters < lfDistanceToTrigger )
+                {
+                    Passby lPassBy( lEvent.mPosition, lfRelativeSpeedMPS, AttribSys::Enums::ePassbyTypes::Camera, false, 1.0f );
+                    PostPassby( lPassBy );
+                    mDynamicPropCache.Insert( lfTime, lEvent.GetEntityId().mEntityId );
+                }
+            }
         }
-
-        const f32 lfSpeed = DistanceBetween( lrNotification.mLinearVelocity, lListenerVelocity );
-        if( !( lfSpeed > KF_MIN_PROP_SPEED ) )
-            continue;
-        if( !( lfSpeed * KF_PROP_TIME_TO_LISTENER > DistanceBetween( lrNotification.mPosition, lListenerPosition ) ) )
-            continue;
-
-        const Passby lPassby( lrNotification.mPosition, lfSpeed,
-                              AttribSys::Enums::ePassbyTypes::Camera, false, 1.0f );
-        PostPassby( lPassby );
-        mDynamicPropCache.Insert( lfCurrentTime, lrNotification.GetEntityId().mEntityId );
+        else
+        {
+            lpCachedItem->mfTimeStamp = lfTime;
+        }
     }
 }
 

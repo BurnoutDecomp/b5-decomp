@@ -68,38 +68,22 @@ ClassTypeInfo<StateManager> StateManager::sTypeInfo(-1, "StateManager", 0, 0);
 //   *(this+0x70..0x7C) = 3,2,1,0          ; pool free-index queue (descending)
 //   *(this+0x80) = 4                      ; pool free count
 //
-// Reproduced BY NAME: the four floats + meMapState + the four zeroed scalar pairs are
-// member-initialised; the four RegisteredContent sub-objects, their vtables, and their
-// nulled content pointers are produced by the default construction of the
-// mContentPool member (each RegisteredContent's default ctor nulls mpContent and the
-// compiler installs its vtable).
-//
-// FLAG (free-queue seed gap): the X360 ctor ALSO leaves the pool FULL (free queue
-// 3,2,1,0 / count 4 / BitArray 0). The shared generic ObjectPool has no constructor
-// and its public API cannot externally set the free queue to {3,2,1,0} with count 4,
-// so mContentPool is left default-constructed (uninitialised free-queue/count/bitarray)
-// -- identical to how the sibling views (CgsStateManagerDtor.cpp,
-// BrnEmitterStateManager.cpp) construct this same member. The correct fix is an
-// ObjectPool constructor in the containers group (see header FLAG); NOT done here to
-// avoid touching shared infra. Until then, a freshly-constructed StateManager's
-// content pool must be treated as "not yet seeded" rather than "full".
+// The assignments follow the PS3 line table (CgsStateManager.cpp:68..76); miStateManId and mpLogicModule are not set here.
 // ---------------------------------------------------------------------------
 StateManager::StateManager()
-    : CgsSound::MemBase()
-    , mfCurrentTime(0.0f)        // +0x04
-    , mfDeltaTime(0.0f)          // +0x08
-    , mfTimeStepGame(0.0f)       // +0x0C
-    , mfTimeStepSimulation(0.0f) // +0x10
-    , meMapState(-1)             // +0x14  (the X360 li r10,-1 ; stw r10,0x14(r3))
-    , mpHeadState(0)             // +0x18
-    , miNumStates(0)             // +0x1C
-    , miStateManId(0)            // +0x20 (left semantically unused until stamped by a leaf)
-    , mePrepareState(E_PREPARE_NONE) // +0x24
-    , meStatePrepareState(E_STATE_PREPARE_STATE_CREATE) // +0x28
-    , mpLogicModule(0)           // +0x2C  (stamped later by CreateStateMan)
-    // mContentPool: default-constructed (the four RegisteredContent vtable+null
-    // sub-objects). Free-queue/count/bitarray seed gap -- see FLAG above.
 {
+    meMapState = -1;
+    miNumStates = 0;
+    mfCurrentTime = 0.0f;
+    mfDeltaTime = 0.0f;
+    mfTimeStepGame = 0.0f;
+    mfTimeStepSimulation = 0.0f;
+    mpHeadState = 0;
+    mePrepareState = E_PREPARE_NONE;
+    meStatePrepareState = E_STATE_PREPARE_STATE_CREATE;
+
+    mContentPool.Construct();
+    mContentPool.Prepare();
 }
 
 const Content* StateManager::GetContent(CgsSound::Playback::Name lName) const

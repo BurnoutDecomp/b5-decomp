@@ -250,21 +250,18 @@ void SoundLogicModule::Construct()
     CgsSound::Logic::Module::Construct();
     mResourceRegistrar.Construct();
     mSoundSerialiser.Construct();
-    mpBrnLogicInputBuffer = 0;
-    mpBrnLogicOutputBuffer = 0;
     meBrnPrepareStage = E_PREPSTAGE_PERFMON;
     meBrnReleaseStage = E_BRN_RELEASE_START;
     mpBrnAllocator = 0;
-    maTriggerActions.Clear();
+    mpBrnLogicInputBuffer = 0;
     muBrnUniqueId = 3;
+    mpBrnLogicOutputBuffer = 0;
+    maTriggerActions.Construct();
     mRandomGenerator.Construct();
     mRandomGenerator.SetSeed(static_cast<u32>(CgsSystem::GetSystemTimerBaseTime()));
-    mPreUpdateOutput.mGuiOutEventQueue.Construct();
-    mPreUpdateOutput.mAudioCarDataLoadedQueue.Construct();
-    mPreUpdateOutput.mAudioEffectsMessageQueue.Construct();
+    mPreUpdateOutput.Construct();
 
-    Io::EaTraxHelper lEaTraxHelper;
-    lEaTraxHelper.SetGlobalDataKey(Attrib::StringToKey(KPC_GLOBAL_DATA_KEY));
+    Io::EaTraxHelper::SetGlobalDataKey(Attrib::StringToKey(KPC_GLOBAL_DATA_KEY));
     miCommandStreamUsage = 0;
     mFreedStreamBufferIds.Clear();
     mbSeenAnyRivals = false;

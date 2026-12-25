@@ -198,7 +198,10 @@ void TrafficHorn::ProcessUpdate()
 bool TrafficHorn::Attach()
 {
     mHornFunctionPointer.Construct( this, &TrafficHorn::OnPostInitVoice );
-    CgsSound::Logic::EffectBase::Attach();
+    if (!CgsSound::Logic::EffectBase::Attach())
+    {
+        return false;
+    }
     mfAemsPatchMode = 0.0f;
     mbPrevHornState = false;
 

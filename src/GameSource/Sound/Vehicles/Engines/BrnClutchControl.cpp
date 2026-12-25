@@ -51,21 +51,6 @@ f32 KF_DAMAGE_THROTTLE_WINDOW_OFF_TIME_MIN_HIGHDAMAGE = 0.0f;             // :60
 f32 KF_DAMAGE_THROTTLE_WINDOW_OFF_TIME_MAX_HIGHDAMAGE = 0.0f;             // :61
 f32 KF_DAMAGE_DEBUG = -1.0f;                                              // :68
 
-namespace
-{
-
-f32 Component(const Vector4& lrValue, s32 liIndex)
-{
-    switch (liIndex)
-    {
-    case 1: return lrValue.mV.y;
-    case 2: return lrValue.mV.z;
-    case 3: return lrValue.mV.w;
-    default: return lrValue.mV.x;
-    }
-}
-}
-
 // ARTIST 0x82F2F5C8: {0x10030, "ClutchControl", BrnEffectControl, CreateObject}, registered by
 // its startup thunk through ClassTypeInfo<EffectControl>::AddToClassTypeInfoArray.
 CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::EffectControl> ClutchControl::sTypeInfo(
@@ -255,14 +240,11 @@ bool ClutchControl::ShouldBeginInfiniteGearRise()
     return true;
 }
 
-void ClutchControl::UpdateParams(f32 afTimeStep)
+void ClutchControl::UpdateParams(f32 lf32TimeStep)
 {
-    if (!mpPhysicsControl || !mpEngineControl || !mpShiftControl)
-        return;
+    // ARTIST 0x826FC448.
+    meDrivingState = mpPhysicsControl->GetPhysicsData().IsBoosting.GetCurrent() ? E_DRIVING_STATE_BOOST : E_DRIVING_STATE_REGULAR;
 
-    const PhysicsControl::PhysicsData& lrPhysics = mpPhysicsControl->GetPhysicsData();
-    meDrivingState = lrPhysics.IsBoosting.GetCurrent()
-        ? E_DRIVING_STATE_BOOST : E_DRIVING_STATE_REGULAR;
     SetMixerInputValue(0, 0);
     SetMixerInputValue(1, 0);
     SetMixerInputValue(2, IsInfiniteGears() ? 0x7FFF : 0);
@@ -273,19 +255,17 @@ void ClutchControl::UpdateParams(f32 afTimeStep)
         {
             meClutchState = E_CLUTCH_STATE_ATTACK_BEGIN;
             SetMixerInputValue(1, 0x7FFF);
-            if (KI_DEBUG_PRINT_ENGINE_INFO != 0 && GetStateId() == 1)
+            if (KI_DEBUG_PRINT_ENGINE_INFO && GetStateId() == 1)
             {
-                BrnSound::Debug::DebugComponent::mLogCombined
-                    << "<----- meClutchState: E_CLUTCH_STATE_ATTACK_BEGIN   ----->\n";
+                BrnSound::Debug::DebugComponent::mLogCombined << "<----- meClutchState: E_CLUTCH_STATE_ATTACK_BEGIN   ----->\n";
             }
         }
         else if (ShouldBeginIdleClutch())
         {
             meClutchState = E_CLUTCH_STATE_IDLE_BEGIN;
-            if (KI_DEBUG_PRINT_ENGINE_INFO != 0 && GetStateId() == 1)
+            if (KI_DEBUG_PRINT_ENGINE_INFO && GetStateId() == 1)
             {
-                BrnSound::Debug::DebugComponent::mLogCombined
-                    << "<----- meClutchState: E_CLUTCH_STATE_IDLE_BEGIN   ----->\n";
+                BrnSound::Debug::DebugComponent::mLogCombined << "<----- meClutchState: E_CLUTCH_STATE_IDLE_BEGIN   ----->\n";
             }
         }
     }
@@ -295,159 +275,170 @@ void ClutchControl::UpdateParams(f32 afTimeStep)
         meClutchState = E_CLUTCH_STATE_BOOST;
         mpShiftControl->BeginDownShift(this);
         SetMixerInputValue(0, 0x7FFF);
-        if (KI_DEBUG_PRINT_ENGINE_INFO != 0 && GetStateId() == 1)
+        if (KI_DEBUG_PRINT_ENGINE_INFO && GetStateId() == 1)
         {
-            BrnSound::Debug::DebugComponent::mLogCombined
-                << "<----- meClutchState: E_CLUTCH_STATE_BOOST   ----->\n";
+            BrnSound::Debug::DebugComponent::mLogCombined << "<----- meClutchState: E_CLUTCH_STATE_BOOST   ----->\n";
         }
     }
 
-    const bool lbInfinite = ShouldBeginInfiniteGearRise();
-    if (lbInfinite && meClutchState == E_CLUTCH_STATE_NONE)
+    if (ShouldBeginInfiniteGearRise() && meClutchState == E_CLUTCH_STATE_NONE)
     {
         meClutchState = E_CLUTCH_STATE_INIFINITE_GEAR;
-        const s32 liDrive = static_cast<s32>(meDrivingState);
-        const f32 lfTimeMultiplier = mRandom.RandomFloat(1.0f,
-            Component(mVehicleEngineAttributes.INF_TimeMulti(), liDrive));
-        const f32 lfReachTime = Component(
-            mVehicleEngineAttributes.INF_TimeBeforeReachingMaxSpeed(), liDrive);
-        mfMaxIncrement = lfTimeMultiplier * lfReachTime * 3000.0f;
-        mfRandomTarget = Component(mVehicleEngineAttributes.INF_MaxRpmBeforeShift(), liDrive);
-        const f32 lfRpm = lrPhysics.mNormalizedRpm.GetCurrent();
-        mInterpRPM.Initialize(lfRpm, lfRpm, 10.0f, CgsSound::Utils::Curve::E_LINEAR);
-        mfElapsedTimeOfInfiniteGears = 0.0f;
-        if (KI_DEBUG_PRINT_ENGINE_INFO != 0 && GetStateId() == 1)
+
+        f32 lfTimeMultiplier = mRandom.RandomFloat(1.0f, mVehicleEngineAttributes.INF_TimeMulti()[meDrivingState]);
+        f32 lfRpmTimeBeforeReachingMaxSpeed = mVehicleEngineAttributes.INF_TimeBeforeReachingMaxSpeed()[meDrivingState];
+        mfMaxIncrement = lfTimeMultiplier * lfRpmTimeBeforeReachingMaxSpeed * 3000.0f;   // ARTIST 0x82058954
+
+        f32 lfCurrentRPM = mpPhysicsControl->GetPhysicsData().mNormalizedRpm.GetCurrent();
+        mInterpRPM.Initialize(lfCurrentRPM, lfCurrentRPM, 10.0f, CgsSound::Utils::Curve::E_LINEAR);
+        mfRPMBeforeShift = mVehicleEngineAttributes.INF_MaxRpmBeforeShift()[meDrivingState];
+
+        if (KI_DEBUG_PRINT_ENGINE_INFO && GetStateId() == 1)
         {
-            BrnSound::Debug::DebugComponent::mLogCombined
-                << "<----- meClutchState: E_CLUTCH_STATE_INIFINITE_GEAR ----->\n";
+            BrnSound::Debug::DebugComponent::mLogCombined << "<----- meClutchState: E_CLUTCH_STATE_INIFINITE_GEAR ----->\n";
         }
     }
-    else if (!lbInfinite && IsInfiniteGears())
+    else if (!ShouldBeginInfiniteGearRise() && meClutchState == E_CLUTCH_STATE_INIFINITE_GEAR)
     {
         meClutchState = E_CLUTCH_STATE_NONE;
     }
 
-    UpdateClutchState(afTimeStep);
-    UpdateDamagedEngine(afTimeStep);
+    UpdateClutchState(lf32TimeStep);
+    UpdateDamagedEngine(lf32TimeStep);
 }
 
-void ClutchControl::UpdateClutchState(f32 afTimeStep)
+void ClutchControl::UpdateClutchState(f32 lf32TimeStep)
 {
-    const PhysicsControl::PhysicsData& lrPhysics = mpPhysicsControl->GetPhysicsData();
+    // ARTIST 0x826CD830. Every arm but NONE stores its own state first; ATTACK_BEGIN, IDLE_BEGIN and IDLE_REVING run on
+    // into the next arm.
+    if (meClutchState == E_CLUTCH_STATE_NONE)
+    {
+        return;
+    }
+
     switch (meClutchState)
     {
     case E_CLUTCH_STATE_ATTACK_BEGIN:
+    {
+        meClutchState = E_CLUTCH_STATE_ATTACK_BEGIN;
         mfLastClutchAttack = mfRunningTime;
-        mInterpThrottle.Initialize(1.0f, 0.0f, 10.0f, CgsSound::Utils::Curve::E_LINEAR);
-        mInterpRPM.Initialize(rw::math::fpu::Clamp(mpEngineControl->GetAudioRPM().GetCurrent() + 1000.0f, 1000.0f, 10000.0f),
-            lrPhysics.mNormalizedRpm.GetCurrent(), 190.0f, CgsSound::Utils::Curve::E_POWER);
+        mInterpThrottle.Initialize(1.0f, 1.0f, 10.0f, CgsSound::Utils::Curve::E_LINEAR);
+        f32 lfRpmToStart = rw::math::fpu::Clamp(mpEngineControl->GetAudioRPM().GetCurrent() + 1000.0f, 1000.0f, 10000.0f);
+        mInterpRPM.Initialize(lfRpmToStart, mpPhysicsControl->GetPhysicsData().mNormalizedRpm.GetCurrent(), 190.0f,
+                              CgsSound::Utils::Curve::E_POWER);
         mInterpVol.Initialize(1.4f, 1.0f, 190.0f, CgsSound::Utils::Curve::E_ONE_MINUS_EQPWR);
-        meClutchState = E_CLUTCH_STATE_ATTACK_UPDATE;
-        // ARTIST deliberately falls through and advances the newly-created ramps.
+    }
     case E_CLUTCH_STATE_ATTACK_UPDATE:
-        mInterpRPM.Update(afTimeStep, lrPhysics.mNormalizedRpm.GetCurrent());
-        mInterpThrottle.Update(afTimeStep);
-        mInterpVol.Update(afTimeStep);
-        if (mInterpRPM.IsFinished() && mInterpThrottle.IsFinished() && mInterpVol.IsFinished())
-            meClutchState = E_CLUTCH_STATE_NONE;
-        break;
-
-    case E_CLUTCH_STATE_IDLE_BEGIN:
-        mfLastIdleClutch = mfRunningTime;
-        mInterpThrottle.Initialize(lrPhysics.mThrottle.GetCurrent(), 1.0f, 200.0f,
-            CgsSound::Utils::Curve::E_LINEAR);
-        mInterpRPM.Initialize(mpEngineControl->GetAudioRPM().GetCurrent(),
-            rw::math::fpu::Clamp(mpEngineControl->GetAudioRPM().GetCurrent() + 7000.0f, 1000.0f, 10000.0f),
-            350.0f, CgsSound::Utils::Curve::E_EQ_PWR_SQ);
-        mInterpVol.Initialize(1.3f, 1.0f, 100.0f, CgsSound::Utils::Curve::E_LINEAR);
-        meClutchState = E_CLUTCH_STATE_IDLE_REVING;
-        // fall through
-    case E_CLUTCH_STATE_IDLE_REVING:
-        mInterpRPM.Update(afTimeStep);
-        mInterpThrottle.Update(afTimeStep);
-        mInterpVol.Update(afTimeStep);
+        meClutchState = E_CLUTCH_STATE_ATTACK_UPDATE;
+        mInterpRPM.Update(lf32TimeStep, mpPhysicsControl->GetPhysicsData().mNormalizedRpm.GetCurrent());
+        mInterpThrottle.Update(lf32TimeStep);
+        mInterpVol.Update(lf32TimeStep);
         if (mInterpRPM.IsFinished() && mInterpThrottle.IsFinished() && mInterpVol.IsFinished())
         {
-            mInterpThrottle.Initialize(1.0f, lrPhysics.mThrottle.GetCurrent(), 100.0f,
-                CgsSound::Utils::Curve::E_LINEAR);
-            mInterpRPM.Initialize(mInterpRPM.GetValueFloat(),
-                lrPhysics.mNormalizedRpm.GetCurrent(), 700.0f,
-                CgsSound::Utils::Curve::E_EQ_PWR_SQ);
-            mInterpVol.Initialize(mInterpVol.GetValueFloat(), 1.0f, 100.0f,
-                CgsSound::Utils::Curve::E_LINEAR);
-            meClutchState = E_CLUTCH_STATE_IDLE_DISENGAGE;
+            meClutchState = E_CLUTCH_STATE_NONE;
         }
         break;
 
+    case E_CLUTCH_STATE_IDLE_BEGIN:
+    {
+        meClutchState = E_CLUTCH_STATE_IDLE_BEGIN;
+        mInterpThrottle.Initialize(mpPhysicsControl->GetPhysicsData().mThrottle.GetCurrent(), 1.0f, 200.0f,
+                                   CgsSound::Utils::Curve::E_LINEAR);
+        f32 lfRpmToTarget = rw::math::fpu::Clamp(mpEngineControl->GetAudioRPM().GetCurrent() + KF_CLUTCH_FROM_IDLE_RPM_SPIKE,
+                                                 1000.0f, 10000.0f);
+        mInterpRPM.Initialize(mpEngineControl->GetAudioRPM().GetCurrent(), lfRpmToTarget, KF_CLUTCH_FROM_IDLE_RPM_SPIKE_TIME,
+                              CgsSound::Utils::Curve::E_EQ_PWR_SQ);
+        mInterpVol.Initialize(1.0f, 1.3f, 100.0f, CgsSound::Utils::Curve::E_LINEAR);
+    }
+    case E_CLUTCH_STATE_IDLE_REVING:
+        meClutchState = E_CLUTCH_STATE_IDLE_REVING;
+        mInterpRPM.Update(lf32TimeStep);
+        mInterpThrottle.Update(lf32TimeStep);
+        mInterpVol.Update(lf32TimeStep);
+        if (!mInterpRPM.IsFinished() || !mInterpThrottle.IsFinished() || !mInterpVol.IsFinished())
+        {
+            break;
+        }
+        mInterpThrottle.Initialize(1.0f, mpPhysicsControl->GetPhysicsData().mThrottle.GetCurrent(), 100.0f,
+                                   CgsSound::Utils::Curve::E_LINEAR);
+        mInterpRPM.Initialize(mInterpRPM.GetValueFloat(), mpPhysicsControl->GetPhysicsData().mNormalizedRpm.GetCurrent(),
+                              KF_CLUTCH_FROM_IDLE_RPM_RESUME_TIME, CgsSound::Utils::Curve::E_EQ_PWR_SQ);
+        mInterpVol.Initialize(mInterpVol.GetValueFloat(), 1.0f, 100.0f, CgsSound::Utils::Curve::E_LINEAR);
+
     case E_CLUTCH_STATE_IDLE_DISENGAGE:
-        mInterpRPM.Update(afTimeStep, lrPhysics.mNormalizedRpm.GetCurrent());
-        mInterpThrottle.Update(afTimeStep, lrPhysics.mThrottle.GetCurrent());
-        mInterpVol.Update(afTimeStep);
+        meClutchState = E_CLUTCH_STATE_IDLE_DISENGAGE;
+        mInterpRPM.Update(lf32TimeStep, mpPhysicsControl->GetPhysicsData().mNormalizedRpm.GetCurrent());
+        mInterpThrottle.Update(lf32TimeStep, mpPhysicsControl->GetPhysicsData().mThrottle.GetCurrent());
+        mInterpVol.Update(lf32TimeStep);
         if (mInterpRPM.IsFinished() && mInterpThrottle.IsFinished() && mInterpVol.IsFinished())
+        {
             meClutchState = E_CLUTCH_STATE_NONE;
+        }
         break;
 
     case E_CLUTCH_STATE_INTERRUPT:
+        meClutchState = E_CLUTCH_STATE_INTERRUPT;
         break;
 
     case E_CLUTCH_STATE_INIFINITE_GEAR:
     {
-        mfElapsedTimeOfInfiniteGears += afTimeStep;
-        f32 lfRpm = mInterpRPM.GetValueFloat();
+        meClutchState = E_CLUTCH_STATE_INIFINITE_GEAR;
+
+        f32 lfNewRpm;
         if (mpShiftControl->IsActive())
         {
-            lfRpm = mpShiftControl->GetShiftingRPM();
+            lfNewRpm = mpShiftControl->GetShiftingRPM();
         }
         else
         {
-            const f32 lfIncrement = (1.0f - lrPhysics.mDrifting.GetCurrent()) *
-                                    mfMaxIncrement * afTimeStep;
-            lfRpm += (std::min)(999.0f, (std::max)(0.0f, lfIncrement));
+            f32 lfIncrementToUse = (1.0f - mpPhysicsControl->GetPhysicsData().mDrifting.GetCurrent()) * mfMaxIncrement * lf32TimeStep;
+            if (lfIncrementToUse + mInterpRPM.GetValueFloat() - mInterpRPM.GetValueFloat() <= lfIncrementToUse &&
+                lfIncrementToUse > 999.0f)   // ARTIST 0x820AF234
+            {
+                lfNewRpm = mInterpRPM.GetValueFloat() - 999.0f;
+            }
+            else
+            {
+                lfNewRpm = lfIncrementToUse + mInterpRPM.GetValueFloat();
+            }
         }
-        mInterpRPM.Reset(lfRpm);
-        mInterpThrottle.Reset(lrPhysics.mThrottle.GetCurrent());
-        mInterpVol.Reset(1.0f);
 
-        if (lfRpm > mfRandomTarget && !mpShiftControl->IsActive() &&
-            mpShiftControl->GetLastUpShiftTime() + 3.0f < mfRunningTime &&
-            lrPhysics.mDrifting.GetCurrent() < 1.0f)
+        mInterpRPM.Initialize(lfNewRpm, lfNewRpm, 10.0f, CgsSound::Utils::Curve::E_LINEAR);
+        mInterpThrottle.Initialize(mpPhysicsControl->GetPhysicsData().mThrottle.GetCurrent(),
+                                   mpPhysicsControl->GetPhysicsData().mThrottle.GetCurrent(), 10.0f, CgsSound::Utils::Curve::E_LINEAR);
+        mInterpVol.Initialize(1.0f, 1.0f, 10.0f, CgsSound::Utils::Curve::E_LINEAR);
+
+        if (lfNewRpm > mfRPMBeforeShift &&
+            !mpShiftControl->IsActive() &&
+            mpShiftControl->GetLastUpShiftTime() + KF_MIN_TIME_BETWEEN_UPSHIFTS < mfRunningTime &&
+            mpPhysicsControl->GetPhysicsData().mDrifting.GetCurrent() < KF_MIN_DRIFTING_FACTOR_FOR_SHIFT)
         {
-            const s32 liDrive = static_cast<s32>(meDrivingState);
-            const f32 lfTimeMultiplier = mRandom.RandomFloat(1.0f,
-                Component(mVehicleEngineAttributes.INF_TimeMulti(), liDrive));
-            const f32 lfReachTime = meDrivingState == E_DRIVING_STATE_BOOST
-                ? 0.08f
-                : Component(mVehicleEngineAttributes.INF_TimeBeforeReachingMaxSpeed(), liDrive);
-            mfMaxIncrement = lfTimeMultiplier * lfReachTime * 3000.0f;
+            f32 lfTimeMultiplier = mRandom.RandomFloat(1.0f, mVehicleEngineAttributes.INF_TimeMulti()[meDrivingState]);
+            f32 lfRpmTimeBeforeReachingMaxSpeed = meDrivingState == E_DRIVING_STATE_REGULAR
+                ? static_cast<f32>(mVehicleEngineAttributes.INF_TimeBeforeReachingMaxSpeed()[meDrivingState])
+                : KF_CLIMB_TIME_DURING_BOOST;
+            mfMaxIncrement = lfRpmTimeBeforeReachingMaxSpeed * lfTimeMultiplier * 3000.0f;   // ARTIST 0x82058954
 
-            const f32 lfDropPercent = Component(
-                mVehicleEngineAttributes.INF_RpmDropPercentage(), liDrive);
-            const f32 lfDropRpm = Component(mVehicleEngineAttributes.INF_RpmDrop(), liDrive);
-            const f32 lfMaxRpm = Component(
-                mVehicleEngineAttributes.INF_MaxRpmBeforeShift(), liDrive);
-
-            // ARTIST @ 0x826CDEE4..0x826CE084.  The artificial upshift falls to
-            // a randomized point in the authored drop band, then starts the next
-            // rise at another randomized point near INF_MaxRpmBeforeShift.  Wheel
-            // audio RPM is added to the fall point exactly as in the original.
-            const f32 lfDropToMin = lfMaxRpm - lfDropRpm;
-            const f32 lfDropToMax = lfDropToMin + lfDropRpm * lfDropPercent;
-            const f32 lfWheelRpm = mpWheelControl ? mpWheelControl->GetAudioRPM() : 0.0f;
-            mfRPMBeforeShift = lfWheelRpm +
-                mRandom.RandomFloat(lfDropToMin, lfDropToMax);
-            mfRandomTarget = mRandom.RandomFloat(
-                lfMaxRpm - lfDropRpm * lfDropPercent, lfMaxRpm);
-            mInterpRPM.Reset(mfRPMBeforeShift);
+            f32 lfDropToRPM = mVehicleEngineAttributes.INF_MaxRpmBeforeShift()[meDrivingState]
+                            - mVehicleEngineAttributes.INF_RpmDrop()[meDrivingState];
+            mfRandomTarget = mRandom.RandomFloat(lfDropToRPM,
+                mVehicleEngineAttributes.INF_RpmDrop()[meDrivingState] * mVehicleEngineAttributes.INF_RpmDropPercentage()[meDrivingState] + lfDropToRPM);
+            mfRandomTarget += mpWheelControl->GetAudioRPM();
+            mfRPMBeforeShift = mRandom.RandomFloat(mVehicleEngineAttributes.INF_MaxRpmBeforeShift()[meDrivingState],
+                mVehicleEngineAttributes.INF_MaxRpmBeforeShift()[meDrivingState]
+                    - mVehicleEngineAttributes.INF_RpmDropPercentage()[meDrivingState + E_MAX_DRIVING_STATES] * mVehicleEngineAttributes.INF_RpmDrop()[meDrivingState]);
+            mInterpRPM.Reset(mfRandomTarget);
             mpShiftControl->BeginUpShift(this);
         }
         break;
     }
 
     case E_CLUTCH_STATE_BOOST:
+        meClutchState = E_CLUTCH_STATE_BOOST;
         if (!mpShiftControl->IsActive())
+        {
             meClutchState = E_CLUTCH_STATE_NONE;
-        break;
-    default:
+        }
         break;
     }
 }

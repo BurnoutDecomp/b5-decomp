@@ -424,8 +424,8 @@ CgsSound::Logic::State* StreamingStateManager::GetFreeState(void* lpvObjectPtr)
     int32_t liFreeStreamIdx = 0;
     {
         CgsSound::Logic::State* lpResultState = 0;
-        for (CgsSound::Logic::State* lpCurrentState = mpHeadState; lpCurrentState;
-             lpCurrentState = lpCurrentState->GetNextState())
+        CgsSound::Logic::State* lpCurrentState = mpHeadState;
+        while (lpCurrentState)
         {
             if (!lpCurrentState->IsAttached() &&
                 (!lpResultState || lpCurrentState->GetUpdateState().GetCurrent() == CgsSound::Logic::State::E_UPDATE_UNATTACHED))
@@ -434,6 +434,7 @@ CgsSound::Logic::State* StreamingStateManager::GetFreeState(void* lpvObjectPtr)
                 lpResultState = lpCurrentState;
             }
             ++liStreamIdx;
+            lpCurrentState = lpCurrentState->GetNextState();
         }
         if (lpResultState)
         {
@@ -453,8 +454,8 @@ CgsSound::Logic::State* StreamingStateManager::GetFreeState(void* lpvObjectPtr)
     const StreamRequest* lpRequest = static_cast<const StreamRequest*>(lpvObjectPtr);
     StreamingState* lpResultState = 0;
     liStreamIdx = 0;
-    for (CgsSound::Logic::State* lpCurrentState = mpHeadState; lpCurrentState;
-         lpCurrentState = lpCurrentState->GetNextState())
+    CgsSound::Logic::State* lpCurrentState = mpHeadState;
+    while (lpCurrentState)
     {
         StreamingState* lpStreamingState = static_cast<StreamingState*>(lpCurrentState);
         CGS_ASSERT_AT(lpStreamingState->IsAttached(), "lpStreamingState->IsAttached()", KAC_STREAMING_STATE_MANAGER_FILE, 304);
@@ -465,6 +466,7 @@ CgsSound::Logic::State* StreamingStateManager::GetFreeState(void* lpvObjectPtr)
             lpResultState = lpStreamingState;
         }
         ++liStreamIdx;
+        lpCurrentState = lpCurrentState->GetNextState();
     }
 
     if (lpResultState)

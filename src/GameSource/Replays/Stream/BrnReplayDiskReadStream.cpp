@@ -323,7 +323,8 @@ namespace BrnReplays
         if (lpData != 0)
         {
             char* lpcBuffer = static_cast<char*>(lpData);
-            for (liIndex = 0; liIndex < liDataSize; liIndex += miBlockSize)
+            liIndex = 0;
+            while (liIndex < liDataSize)
             {
                 void* lpBlockData;
                 s32   liBlockSize;
@@ -334,6 +335,7 @@ namespace BrnReplays
                 XMemCpy(lpcBuffer, lpBlockData, static_cast<size_t>(miBlockSize));
                 lpcBuffer += miBlockSize;
                 StopAsyncReadInternal(miBlockSize);
+                liIndex += miBlockSize;
             }
         }
 

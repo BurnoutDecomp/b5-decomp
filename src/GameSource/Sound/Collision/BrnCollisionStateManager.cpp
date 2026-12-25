@@ -925,7 +925,8 @@ bool MapPositionToOrientation(const Matrix44Affine& /*lTransform*/, Vector3 lPos
 ScrapeInfo::ScrapeInfo(InputContactSpy lSpy,
                        AttribSys::Enums::eOrientation::eOrientation leOrientation,
                        f32 lfTimeStamp, f32 lfIntensity)
-    : mEntityIdA(lSpy.mEntityIdA)
+    : mRelativeVelocity(0.0f, 0.0f, 0.0f)
+    , mEntityIdA(lSpy.mEntityIdA)
     , mEntityIdB(lSpy.mEntityIdB)
     , mfTimeStamp(lfTimeStamp)
     , mCollisionTagB(lSpy.mCollisionTagB)
@@ -934,7 +935,6 @@ ScrapeInfo::ScrapeInfo(InputContactSpy lSpy,
     , mbCrashing(false)
     , mbValid(true)
 {
-    mRelativeVelocity.SetZero();
 }
 
 // ---------------------------------------------------------------------------
@@ -943,34 +943,28 @@ ScrapeInfo::ScrapeInfo(InputContactSpy lSpy,
 // ---------------------------------------------------------------------------
 void InputCollision::SwapEntityIds(InputContactSpy& lSpy)
 {
-    std::swap(lSpy.mEntityIdA, lSpy.mEntityIdB);
-    std::swap(lSpy.mPointOnA, lSpy.mPointOnB);
+    if (lSpy.mEntityIdA.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR && lSpy.mEntityIdB.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR)
+    {
+        if (lSpy.mEntityIdA.GetEntityIndex() > lSpy.mEntityIdB.GetEntityIndex())
+        {
+            // The PS3 line table splits each exchange into its three statements (cpp:909..911, cpp:913..915).
+            CgsSceneManager::EntityId lTempId = lSpy.mEntityIdB;
+            lSpy.mEntityIdB = lSpy.mEntityIdA;
+            lSpy.mEntityIdA = lTempId;
+
+            Vector3 lTempPoint = lSpy.mPointOnB;
+            lSpy.mPointOnB = lSpy.mPointOnA;
+            lSpy.mPointOnA = lTempPoint;
+        }
+    }
 }
 
 namespace
 {
-// ARTIST flt_830083E0 = KF_BIGGEST_THING_MASS (1600, 0x82F2CEFC) * KF_FASTEST_COLLISION (200,
-// 0x82F2CEF8), computed by the CRT thunk 0x82C63230..0x82C63248: KF_BIGGEST_COLLISION_IN_SECOND
-// (DWARF cpp:74), the stress-to-per-second normalisation of every contact builder.
-
-f32 Dot3(const Vector3& lrA, const Vector3& lrB)
-{
-    return lrA.GetVector().x * lrB.GetVector().x + lrA.GetVector().y * lrB.GetVector().y + lrA.GetVector().z * lrB.GetVector().z;
-}
-
 VecFloat Splat(f32 lfValue)
 {
     const VecFloat lSplat(XMVectorSet( lfValue, lfValue, lfValue, lfValue ));
     return lSplat;
-}
-
-// The impulse lane both contact builders store in maParameter[0]: 1 / (K * dt) FIRST (fmuls,
-// fdivs), then |stress| (vmsum3fp + the two-step rsqrte refinement, a zero length selected to
-// zero by vsel), multiplied in the vector unit. There is no guard on dt.
-f32 NormalisedImpulse(const Vector3& lrNormalStress, f32 lfTimeStep)
-{
-    const f32 lfInverseSecond = 1.0f / (KF_BIGGEST_COLLISION_IN_SECOND * lfTimeStep);
-    return lfInverseSecond * std::sqrt(Dot3(lrNormalStress, lrNormalStress));
 }
 }
 
@@ -999,71 +993,55 @@ f32 NormalisedImpulse(const Vector3& lrNormalStress, f32 lfTimeStep)
 InputCollision::InputCollision(const CameraInfo& lCamera, CollisionStateManager& lMgr,
                                const InputContactSpy& lSpy, const LogicInputBuffer& lInput,
                                f32 lfTimeStamp, f32 lfTimeStep)
-    : mfPriorityAddition(0.0f)
+    : mPosition(lSpy.mPointOnA)
+    , mfPriorityAddition(0.0f)
     , meAction(AttribSys::Enums::eAction::Collision)
     , meOrientation(AttribSys::Enums::eOrientation::Front)
     , mePipeline(E_REGULAR)
     , mbCull(false)
 {
-    maMaterial[0] = maMaterial[1] = 0;
-    maEntityID[0] = maEntityID[1] = 0;
-    mScrapeInfo.mbValid = false;
-    mPosition = lSpy.mPointOnA;
-
     InputContactSpy lSpyModified = lSpy;
-    if (GetEntityOwner(lSpyModified.mEntityIdA) == KU_ENTITY_OWNER_RACE_CAR &&
-        GetEntityOwner(lSpyModified.mEntityIdB) == KU_ENTITY_OWNER_RACE_CAR &&
-        GetEntityIndex(lSpyModified.mEntityIdA) > GetEntityIndex(lSpyModified.mEntityIdB))
-    {
-        SwapEntityIds(lSpyModified);
-    }
+    SwapEntityIds(lSpyModified);
     maEntityID[0] = lSpyModified.mEntityIdA;
     maEntityID[1] = lSpyModified.mEntityIdB;
 
-    maParameter[0] = Splat(NormalisedImpulse(lSpyModified.mNormalStress, lfTimeStep));
+    maParameter[0] = rw::math::vpu::Magnitude(lSpyModified.mNormalStress) / (KF_BIGGEST_COLLISION_IN_SECOND * lfTimeStep);
 
-    const BrnSound::Logic::FrameInformation& lrFrame = lMgr.GetFrameInformation();
-    if (MapPositionToOrientation(lrFrame.mPlayerTransform, lSpyModified.mPointOnA,
-                                 lSpyModified.mNormal, lSpyModified.mEntityIdA,
-                                 lSpyModified.mEntityIdB, lMgr, meOrientation))
+    if (!MapPositionToOrientation(lMgr.GetFrameInformation().mPlayerTransform, lSpyModified.mPointOnA,
+                                 lSpyModified.mNormal, lSpyModified.mEntityIdA, lSpyModified.mEntityIdB, lMgr, meOrientation))
     {
-        mScrapeInfo = ScrapeInfo(lSpyModified, meOrientation, lfTimeStamp, maParameter[0].GetVector().x);
+        maEntityID[0] = lSpyModified.mEntityIdB;
+        maEntityID[1] = lSpyModified.mEntityIdA;
+
+        InputContactSpy lNewSpy = lSpyModified;
+        lNewSpy.mEntityIdA = lSpyModified.mEntityIdB;
+        lNewSpy.mEntityIdB = lSpyModified.mEntityIdA;
+        lNewSpy.mPointOnA = lSpyModified.mPointOnB;
+        lNewSpy.mPointOnB = lSpyModified.mPointOnA;
+        MapPositionToOrientation(lMgr.GetFrameInformation().mPlayerTransform, lNewSpy.mPointOnA,
+                                 lNewSpy.mNormal, lNewSpy.mEntityIdA, lNewSpy.mEntityIdB, lMgr, meOrientation);
+        mScrapeInfo = ScrapeInfo(lNewSpy, meOrientation, lfTimeStamp, maParameter[0].GetFloat());
     }
     else
     {
-        InputContactSpy lNewSpy = lSpyModified;
-        SwapEntityIds(lNewSpy);
-        maEntityID[0] = lNewSpy.mEntityIdA;
-        maEntityID[1] = lNewSpy.mEntityIdB;
-        MapPositionToOrientation(lrFrame.mPlayerTransform, lNewSpy.mPointOnA, lNewSpy.mNormal,
-                                 lNewSpy.mEntityIdA, lNewSpy.mEntityIdB, lMgr, meOrientation);
-        mScrapeInfo = ScrapeInfo(lNewSpy, meOrientation, lfTimeStamp, maParameter[0].GetVector().x);
+        mScrapeInfo = ScrapeInfo(lSpyModified, meOrientation, lfTimeStamp, maParameter[0].GetFloat());
     }
 
-    // The EeMaterialType is a 32-bit enum; `extsw` widens it (0x826D3BA4 / 0x826D3BE8).
-    maMaterial[0] = static_cast<u64>(static_cast<s64>(MapEntityIdToMaterial(
-        maEntityID[0], lInput.GetVehicleInterface().GetPlayerActiveRaceCarIndex(), lInput)));
-    maMaterial[1] = static_cast<u64>(static_cast<s64>(MapEntityIdToMaterial(
-        maEntityID[1], lInput.GetVehicleInterface().GetPlayerActiveRaceCarIndex(), lInput)));
+    maMaterial[0] = MapEntityIdToMaterial(maEntityID[0], lInput.GetVehicleInterface().GetPlayerActiveRaceCarIndex(), lInput);
+    maMaterial[1] = MapEntityIdToMaterial(maEntityID[1], lInput.GetVehicleInterface().GetPlayerActiveRaceCarIndex(), lInput);
 
-    const Vector3 lSpyToCamera(XMVectorSet( mPosition.GetVector().x - lCamera.mTransform.Pos().GetVector().x,
-                                   mPosition.GetVector().y - lCamera.mTransform.Pos().GetVector().y,
-                                   mPosition.GetVector().z - lCamera.mTransform.Pos().GetVector().z, 0.0f ));
-    const f32 lfDistanceSquared = Dot3(lSpyToCamera, lSpyToCamera);
-    maParameter[1] = Splat(lfDistanceSquared);
-    const f32 lfInverseDistance = 1.0f / std::sqrt(lfDistanceSquared);
-    const Vector3 lDirection(XMVectorSet( lSpyToCamera.GetVector().x * lfInverseDistance,
-                                 lSpyToCamera.GetVector().y * lfInverseDistance,
-                                 lSpyToCamera.GetVector().z * lfInverseDistance, 0.0f ));
-    maParameter[2] = Splat(Dot3(lDirection, lCamera.mTransform.At()));
+    Vector3 lSpyToCamera = mPosition - lCamera.mTransform.Pos();
+    maParameter[1] = rw::math::vpu::MagnitudeSquared(lSpyToCamera);
+    maParameter[2] = rw::math::vpu::Dot(rw::math::vpu::Normalize(lSpyToCamera), lCamera.mTransform.At());
 
-    if (lrFrame.meImpactTime.GetCurrent() != AttribSys::Enums::eImpactTime::False)
+    BrnSound::Logic::FrameInformation lFrameInfo = lMgr.GetFrameInformation();
+    if (lFrameInfo.meImpactTime.GetCurrent() != AttribSys::Enums::eImpactTime::False)
     {
-        const ScrapeInfo* lpScrape = lMgr.FindInScrapeHistory(mScrapeInfo);   // bl 0x826889E0
+        const ScrapeInfo* lpScrape = lMgr.FindInScrapeHistory(mScrapeInfo);
         if (lpScrape)
         {
-            const f32 lfAge = lfTimeStamp - lpScrape->mfTimeStamp;
-            if (lfAge < 5.0f)
+            f32 lfAge = lfTimeStamp - lpScrape->mfTimeStamp;
+            if (lfAge < 5.0f)   // ARTIST 0x820ABCD8
             {
                 mbCull = true;
                 if (KI_DEBUG_CULL_AGAINST_PLAYING)
@@ -1099,42 +1077,31 @@ InputCollision::InputCollision(const CameraInfo& lCamera, CollisionStateManager&
 InputCollision::InputCollision(const CameraInfo& lCamera, CollisionStateManager& lMgr,
                                const InputPropSpy& lSpy, const LogicInputBuffer& lInput,
                                f32 lfTimeStamp, f32 lfTimeStep)
-    : mfPriorityAddition(0.0f)
+    : mPosition(lSpy.mPointOnA)
+    , mfPriorityAddition(0.0f)
     , meAction(AttribSys::Enums::eAction::Collision)
-    , meOrientation(AttribSys::Enums::eOrientation::Front)
     , mePipeline(E_PROP)
     , mbCull(false)
 {
-    maMaterial[0] = maMaterial[1] = 0;
-    maEntityID[0] = maEntityID[1] = 0;
-    mScrapeInfo.mbValid = false;
-    mPosition = lSpy.mPointOnA;
     maEntityID[0] = lSpy.mEntityIdA;
     maEntityID[1] = lSpy.mEntityIdB;
 
     MapPositionToOrientation(lMgr.GetFrameInformation().mPlayerTransform, lSpy.mPointOnB,
                              lSpy.mNormal, lSpy.mEntityIdB, lSpy.mEntityIdA, lMgr, meOrientation);
 
-    maMaterial[1] = static_cast<u64>(static_cast<s64>(MapEntityIdToMaterial(
-        lSpy.mEntityIdB, lInput.GetVehicleInterface().GetPlayerActiveRaceCarIndex(), lInput)));
+    maMaterial[1] = MapEntityIdToMaterial(lSpy.mEntityIdB, lInput.GetVehicleInterface().GetPlayerActiveRaceCarIndex(), lInput);
 
-    maParameter[0] = Splat(NormalisedImpulse(lSpy.mNormalStress, lfTimeStep));
-    const Vector3 lSpyToCamera(XMVectorSet( mPosition.GetVector().x - lCamera.mTransform.Pos().GetVector().x,
-                                   mPosition.GetVector().y - lCamera.mTransform.Pos().GetVector().y,
-                                   mPosition.GetVector().z - lCamera.mTransform.Pos().GetVector().z, 0.0f ));
-    const f32 lfDistanceSquared = Dot3(lSpyToCamera, lSpyToCamera);
-    maParameter[1] = Splat(lfDistanceSquared);
-    const f32 lfInverseDistance = 1.0f / std::sqrt(lfDistanceSquared);
-    const Vector3 lDirection(XMVectorSet( lSpyToCamera.GetVector().x * lfInverseDistance,
-                                 lSpyToCamera.GetVector().y * lfInverseDistance,
-                                 lSpyToCamera.GetVector().z * lfInverseDistance, 0.0f ));
-    maParameter[2] = Splat(Dot3(lDirection, lCamera.mTransform.At()));
+    Vector3 lSpyToCamera = mPosition - lCamera.mTransform.Pos();
+    maParameter[0] = rw::math::vpu::Magnitude(lSpy.mNormalStress) / (KF_BIGGEST_COLLISION_IN_SECOND * lfTimeStep);
+    maParameter[1] = rw::math::vpu::MagnitudeSquared(lSpyToCamera);
+    maParameter[2] = rw::math::vpu::Dot(rw::math::vpu::Normalize(lSpyToCamera), lCamera.mTransform.At());
 
     u64 luMaterial = 0;
     mbCull = !lMgr.MapPropTypeToMaterial(lSpy.muType, luMaterial);
-    if (lSpy.muBeganMoving == 1u)
+    if (lSpy.muBeganMoving == 1)
+    {
         mfPriorityAddition = 1.0f;
-    // The target prints before copying the mapped material into this record.
+    }
     if (mbCull && KI_DEBUG_CULL_AGAINST_PLAYING >= 2)
     {
         BrnSound::Debug::DebugComponent::mLogCombined << "Prop Material invalid.";
@@ -1142,7 +1109,7 @@ InputCollision::InputCollision(const CameraInfo& lCamera, CollisionStateManager&
     }
     maMaterial[0] = luMaterial;
 
-    if (GetEntityOwner(lSpy.mEntityIdB) == KU_ENTITY_OWNER_PROP)
+    if (lSpy.mEntityIdB.GetOwner() == BrnWorld::E_ENTITYTYPE_PROP)
     {
         maEntityID[1] = 0;
         maMaterial[1] = AttribSys::Enums::eMaterialType::World;
@@ -1550,47 +1517,6 @@ void CollisionStateManager::UpdateScrapes(const BrnSound::Logic::FrameInformatio
 static f32 KF_HINGING_VELOCITY_MIN_TOLERANCE = 6.0f;
 static f32 KF_HINGING_VELOCITY_DELTA_TOLERANCE = 0.1f;
 
-namespace
-{
-// The regular builders' camera lanes (maParameter[1] = the distance squared to the camera, [2] = how
-// much the camera faces the point). The glass and hinge builders dot the RAW offset with the camera's
-// At row (0x826BE52C..0x826BE540 / 0x826BDF60's tail -- no normalisation); the contact-spy builders
-// normalise it first (the rsqrte refinement, 0x826BE204..0x826BE240).
-VecFloat CameraDistanceSquared(const Vector3& lrPosition, const CameraInfo& lrCamera)
-{
-    const Vector3 lOffset(XMVectorSet( lrPosition.GetVector().x - lrCamera.mTransform.Pos().GetVector().x,
-                              lrPosition.GetVector().y - lrCamera.mTransform.Pos().GetVector().y,
-                              lrPosition.GetVector().z - lrCamera.mTransform.Pos().GetVector().z, 0.0f ));
-    return Splat(Dot3(lOffset, lOffset));
-}
-
-VecFloat CameraFacingRaw(const Vector3& lrPosition, const CameraInfo& lrCamera)
-{
-    const Vector3 lOffset(XMVectorSet( lrPosition.GetVector().x - lrCamera.mTransform.Pos().GetVector().x,
-                              lrPosition.GetVector().y - lrCamera.mTransform.Pos().GetVector().y,
-                              lrPosition.GetVector().z - lrCamera.mTransform.Pos().GetVector().z, 0.0f ));
-    return Splat(Dot3(lOffset, lrCamera.mTransform.At()));
-}
-
-VecFloat CameraFacingNormalised(const Vector3& lrPosition, const CameraInfo& lrCamera)
-{
-    const Vector3 lOffset(XMVectorSet( lrPosition.GetVector().x - lrCamera.mTransform.Pos().GetVector().x,
-                              lrPosition.GetVector().y - lrCamera.mTransform.Pos().GetVector().y,
-                              lrPosition.GetVector().z - lrCamera.mTransform.Pos().GetVector().z, 0.0f ));
-    const f32 lfInverseDistance = 1.0f / std::sqrt(Dot3(lOffset, lOffset));
-    const Vector3 lDirection(XMVectorSet( lOffset.GetVector().x * lfInverseDistance, lOffset.GetVector().y * lfInverseDistance,
-                                 lOffset.GetVector().z * lfInverseDistance, 0.0f ));
-    return Splat(Dot3(lDirection, lrCamera.mTransform.At()));
-}
-
-// The sound input the builders read the player index from: the collision manager's module's
-// (`lwz 0x2C(mgr) ; lwz 0x4C94` -- SoundLogicModule::GetBrnInputStructure, asserted h:432).
-const LogicInputBuffer& ModuleInput(const CollisionStateManager& lrMgr)
-{
-    return *static_cast<BrnSound::Module::SoundLogicModule*>(lrMgr.GetLogicModule())->GetBrnInputStructure();
-}
-}
-
 // ---------------------------------------------------------------------------
 // MapBodyPartEnumToMateral(EBodyParts)  @ 0x82688CF8  (DWARF cpp:3677, the console's spelling)
 //
@@ -1717,57 +1643,50 @@ EeMaterialType MapBodyPartEnumToMateral(BrnPhysics::Deformation::EBodyParts leBo
 //                           normalised, exactly as the regular builder
 // ---------------------------------------------------------------------------
 InputCollision::InputCollision(const CameraInfo& lCamera, CollisionStateManager& lMgr,
-                               const BrnPhysics::ContactSpy::PhysicalCarPartContact& lContact,
+                               const BrnPhysics::ContactSpy::PhysicalCarPartContact& lSpy,
                                const LogicInputBuffer& lInput, f32 /*lfTimeStamp*/, f32 lfTimeStep)
-    : mfPriorityAddition(0.0f)
+    : mPosition(lSpy.mPointOnA)
+    , mfPriorityAddition(0.0f)
     , meAction(AttribSys::Enums::eAction::Collision)
-    , meOrientation(AttribSys::Enums::eOrientation::Front)
     , mePipeline(E_REGULAR)
     , mbCull(false)
 {
-    maMaterial[0] = maMaterial[1] = 0;
-    maEntityID[0] = maEntityID[1] = 0;
-    mScrapeInfo.mbValid = false;
-    mPosition = lContact.mPointOnA;
-    maEntityID[0] = lContact.mEntityIdA;
-    maEntityID[1] = lContact.mEntityIdB;
-    MapPositionToOrientation(lMgr.GetFrameInformation().mPlayerTransform, lContact.mPointOnA,
-                             lContact.mNormal, lContact.mEntityIdA, lContact.mEntityIdB, lMgr,
-                             meOrientation);
-    if (lContact.mbIsHinged)
+    maEntityID[0] = lSpy.mEntityIdA;
+    maEntityID[1] = lSpy.mEntityIdB;
+
+    MapPositionToOrientation(lMgr.GetFrameInformation().mPlayerTransform, lSpy.mPointOnA,
+                             lSpy.mNormal, lSpy.mEntityIdA, lSpy.mEntityIdB, lMgr, meOrientation);
+    if (lSpy.mbIsHinged)
     {
         mbCull = true;
         return;
     }
 
-    const u32 luTypeA = GetEntityOwner(lContact.mEntityIdA);
-    const u32 luTypeB = GetEntityOwner(lContact.mEntityIdB);
-    CGS_ASSERT((luTypeA == BrnWorld::E_ENTITYTYPE_RACECAR_DEFORMABLE_PART ||
-                luTypeB == BrnWorld::E_ENTITYTYPE_RACECAR_DEFORMABLE_PART) ||
-               (luTypeA == BrnWorld::E_ENTITYTYPE_TRAFFIC_DEFORMABLE_PART ||
-                luTypeB == BrnWorld::E_ENTITYTYPE_TRAFFIC_DEFORMABLE_PART) ||
-               (luTypeA == BrnWorld::E_ENTITYTYPE_DETACHED_RACECAR_WHEEL ||
-                luTypeB == BrnWorld::E_ENTITYTYPE_DETACHED_RACECAR_WHEEL) ||
-               (luTypeA == BrnWorld::E_ENTITYTYPE_DETACHED_TRAFFIC_WHEEL ||
-                luTypeB == BrnWorld::E_ENTITYTYPE_DETACHED_TRAFFIC_WHEEL),
-               "(leIdA == E_ENTITYTYPE_RACECAR_DEFORMABLE_PART || leIdB == E_ENTITYTYPE_RACECAR_DEFORMABLE_PART) || "
-               "(leIdA == E_ENTITYTYPE_TRAFFIC_DEFORMABLE_PART || leIdB == E_ENTITYTYPE_TRAFFIC_DEFORMABLE_PART) || "
-               "(leIdA == E_ENTITYTYPE_DETACHED_RACECAR_WHEEL || leIdB == E_ENTITYTYPE_DETACHED_RACECAR_WHEEL) || "
-               "(leIdA == E_ENTITYTYPE_DETACHED_TRAFFIC_WHEEL || leIdB == E_ENTITYTYPE_DETACHED_TRAFFIC_WHEEL)");
+    BrnWorld::EEntityTypeID leIdA = static_cast<BrnWorld::EEntityTypeID>(lSpy.mEntityIdA.GetOwner());
+    BrnWorld::EEntityTypeID leIdB = static_cast<BrnWorld::EEntityTypeID>(lSpy.mEntityIdB.GetOwner());
+    CGS_ASSERT_AT((leIdA == BrnWorld::E_ENTITYTYPE_RACECAR_DEFORMABLE_PART || leIdB == BrnWorld::E_ENTITYTYPE_RACECAR_DEFORMABLE_PART) ||
+                  (leIdA == BrnWorld::E_ENTITYTYPE_TRAFFIC_DEFORMABLE_PART || leIdB == BrnWorld::E_ENTITYTYPE_TRAFFIC_DEFORMABLE_PART) ||
+                  (leIdA == BrnWorld::E_ENTITYTYPE_DETACHED_RACECAR_WHEEL || leIdB == BrnWorld::E_ENTITYTYPE_DETACHED_RACECAR_WHEEL) ||
+                  (leIdA == BrnWorld::E_ENTITYTYPE_DETACHED_TRAFFIC_WHEEL || leIdB == BrnWorld::E_ENTITYTYPE_DETACHED_TRAFFIC_WHEEL),
+                  "(leIdA == E_ENTITYTYPE_RACECAR_DEFORMABLE_PART || leIdB == E_ENTITYTYPE_RACECAR_DEFORMABLE_PART) || (leIdA == E_ENTITYTYPE_TRAFFIC_DEFORMABLE_PART || leIdB == E_ENTITYTYPE_TRAFFIC_DEFORMABLE_PART) || (leIdA == E_ENTITYTYPE_DETACHED_RACECAR_WHEEL || leIdB == E_ENTITYTYPE_DETACHED_RACECAR_WHEEL) || (leIdA == E_ENTITYTYPE_DETACHED_TRAFFIC_WHEEL || leIdB == E_ENTITYTYPE_DETACHED_TRAFFIC_WHEEL)", KAC_BRNCOLLISIONSTATEMANAGER_CPP, 1320);
 
-    maMaterial[0] = static_cast<u64>(static_cast<s64>(MapBodyPartEnumToMateral(
-        static_cast<BrnPhysics::Deformation::EBodyParts>(lContact.meType))));
-    const bool lbPartIsA = luTypeA == BrnWorld::E_ENTITYTYPE_RACECAR_DEFORMABLE_PART ||
-                           luTypeA == BrnWorld::E_ENTITYTYPE_TRAFFIC_DEFORMABLE_PART ||
-                           luTypeA == BrnWorld::E_ENTITYTYPE_DETACHED_RACECAR_WHEEL ||
-                           luTypeA == BrnWorld::E_ENTITYTYPE_DETACHED_TRAFFIC_WHEEL;
-    const CgsSceneManager::EntityId lOther = lbPartIsA ? lContact.mEntityIdB : lContact.mEntityIdA;
-    maMaterial[1] = static_cast<u64>(static_cast<s64>(MapEntityIdToMaterial(
-        lOther, lInput.GetVehicleInterface().GetPlayerActiveRaceCarIndex(), lInput)));
+    maMaterial[0] = MapBodyPartEnumToMateral(static_cast<BrnPhysics::Deformation::EBodyParts>(lSpy.meType));
+    if (leIdA == BrnWorld::E_ENTITYTYPE_RACECAR_DEFORMABLE_PART ||
+        leIdA == BrnWorld::E_ENTITYTYPE_TRAFFIC_DEFORMABLE_PART ||
+        leIdA == BrnWorld::E_ENTITYTYPE_DETACHED_RACECAR_WHEEL ||
+        leIdA == BrnWorld::E_ENTITYTYPE_DETACHED_TRAFFIC_WHEEL)
+    {
+        maMaterial[1] = MapEntityIdToMaterial(lSpy.mEntityIdB, lInput.GetVehicleInterface().GetPlayerActiveRaceCarIndex(), lInput);
+    }
+    else
+    {
+        maMaterial[1] = MapEntityIdToMaterial(lSpy.mEntityIdA, lInput.GetVehicleInterface().GetPlayerActiveRaceCarIndex(), lInput);
+    }
 
-    maParameter[0] = Splat(NormalisedImpulse(lContact.mNormalStress, lfTimeStep));
-    maParameter[1] = CameraDistanceSquared(mPosition, lCamera);
-    maParameter[2] = CameraFacingNormalised(mPosition, lCamera);
+    maParameter[0] = rw::math::vpu::Magnitude(lSpy.mNormalStress) / (KF_BIGGEST_COLLISION_IN_SECOND * lfTimeStep);
+    Vector3 lSpyToCamera = mPosition - lCamera.mTransform.Pos();
+    maParameter[1] = rw::math::vpu::MagnitudeSquared(lSpyToCamera);
+    maParameter[2] = rw::math::vpu::Dot(rw::math::vpu::Normalize(lSpyToCamera), lCamera.mTransform.At());
 }
 
 // ---------------------------------------------------------------------------
@@ -1786,47 +1705,47 @@ InputCollision::InputCollision(const CameraInfo& lCamera, CollisionStateManager&
 InputCollision::InputCollision(const CameraInfo& lCamera, CollisionStateManager& lMgr,
                                const BrnPhysics::Deformation::BrokenJointNotificationEvent& lEvent,
                                const LogicInputBuffer& lInput, f32 /*lfTimeStamp*/, f32 /*lfTimeStep*/)
-    : mfPriorityAddition(0.0f)
+    : mPosition(lEvent.mPointOnA)
+    , mfPriorityAddition(0.0f)
     , meAction(AttribSys::Enums::eAction::Detach)
     , meOrientation(AttribSys::Enums::eOrientation::Front)
     , mePipeline(E_REGULAR)
     , mbCull(false)
 {
-    maMaterial[0] = maMaterial[1] = 0;
-    maEntityID[0] = maEntityID[1] = 0;
-    mScrapeInfo.mbValid = false;
-    mPosition = lEvent.mPointOnA;
-    maEntityID[1] = 0;
     maEntityID[0] = lEvent.mVehicleId;
-    maMaterial[0] = static_cast<u64>(static_cast<s64>(MapEntityIdToMaterial(
-        lEvent.mVehicleId, ModuleInput(lMgr).GetPlayerActiveRaceCarIndex(), lInput)));
-    maMaterial[1] = static_cast<u64>(static_cast<s64>(MapBodyPartEnumToMateral(lEvent.meType)));
+    maEntityID[1] = 0;
+
+    maMaterial[0] = MapEntityIdToMaterial(
+        lEvent.mVehicleId, lMgr.GetBrnLogicModule()->GetBrnInputStructure()->GetPlayerActiveRaceCarIndex(), lInput);
+    maMaterial[1] = MapBodyPartEnumToMateral(lEvent.meType);
+
+    Vector3 lSpyToCamera = mPosition - lCamera.mTransform.Pos();
     maParameter[0] = KF_MAX_IMPULSE;
-    maParameter[1] = CameraDistanceSquared(mPosition, lCamera);
-    maParameter[2] = CameraFacingNormalised(mPosition, lCamera);
+    maParameter[1] = rw::math::vpu::MagnitudeSquared(lSpyToCamera);
+    maParameter[2] = rw::math::vpu::Dot(rw::math::vpu::Normalize(lSpyToCamera), lCamera.mTransform.At());
 }
 
 InputCollision::InputCollision(const CameraInfo& lCamera, CollisionStateManager& lMgr,
                                const BrnPhysics::Deformation::DetachedPartNotificationEvent& lEvent,
                                const LogicInputBuffer& lInput, f32 /*lfTimeStamp*/, f32 /*lfTimeStep*/)
-    : mfPriorityAddition(0.0f)
+    : mPosition(lEvent.mPointOnA)
+    , mfPriorityAddition(0.0f)
     , meAction(AttribSys::Enums::eAction::Detach)
     , meOrientation(AttribSys::Enums::eOrientation::Front)
     , mePipeline(E_REGULAR)
     , mbCull(false)
 {
-    maMaterial[0] = maMaterial[1] = 0;
-    maEntityID[0] = maEntityID[1] = 0;
-    mScrapeInfo.mbValid = false;
-    mPosition = lEvent.mPointOnA;
-    maEntityID[1] = 0;
     maEntityID[0] = lEvent.mVehicleId;
-    maMaterial[0] = static_cast<u64>(static_cast<s64>(MapEntityIdToMaterial(
-        lEvent.mVehicleId, ModuleInput(lMgr).GetPlayerActiveRaceCarIndex(), lInput)));
-    maMaterial[1] = static_cast<u64>(static_cast<s64>(MapBodyPartEnumToMateral(lEvent.meType)));
+    maEntityID[1] = 0;
+
+    maMaterial[0] = MapEntityIdToMaterial(
+        lEvent.mVehicleId, lMgr.GetBrnLogicModule()->GetBrnInputStructure()->GetPlayerActiveRaceCarIndex(), lInput);
+    maMaterial[1] = MapBodyPartEnumToMateral(lEvent.meType);
+
+    Vector3 lSpyToCamera = mPosition - lCamera.mTransform.Pos();
     maParameter[0] = KF_MAX_IMPULSE;
-    maParameter[1] = CameraDistanceSquared(mPosition, lCamera);
-    maParameter[2] = CameraFacingNormalised(mPosition, lCamera);
+    maParameter[1] = rw::math::vpu::MagnitudeSquared(lSpyToCamera);
+    maParameter[2] = rw::math::vpu::Dot(rw::math::vpu::Normalize(lSpyToCamera), lCamera.mTransform.At());
 }
 
 // ---------------------------------------------------------------------------
@@ -1840,30 +1759,29 @@ InputCollision::InputCollision(const CameraInfo& lCamera, CollisionStateManager&
 // index (CgsSceneManager::EntityId::SetPartIndex, asserted < 1 << 10), maEntityID[1] = the vehicle;
 // maParameter[0] = splat |velocity|; the camera lanes from the manager's camera, NOT normalised.
 // ---------------------------------------------------------------------------
-InputCollision::InputCollision(CollisionStateManager& lMgr, BrnPhysics::Deformation::EBodyParts leBodyPart,
+InputCollision::InputCollision(CollisionStateManager& lMgr, BrnPhysics::Deformation::EBodyParts lePart,
                                CgsSceneManager::EntityId lEntityId, const GenericEntity& lEntity,
-                               AttribSys::Enums::eAction::eAction leAction, f32 lfVelocity)
-    : mfPriorityAddition(0.0f)
+                               AttribSys::Enums::eAction::eAction leAction, f32 lfImpulse)
+    : mPosition(lEntity.mPosition)
+    , mfPriorityAddition(0.0f)
     , meAction(leAction)
     , meOrientation(AttribSys::Enums::eOrientation::Front)
     , mePipeline(E_REGULAR)
     , mbCull(false)
 {
-    maMaterial[0] = maMaterial[1] = 0;
-    maEntityID[0] = maEntityID[1] = 0;
-    mScrapeInfo.mbValid = false;
-    mPosition = lEntity.mPosition;
-    maMaterial[0] = static_cast<u64>(static_cast<s64>(MapBodyPartEnumToMateral(leBodyPart)));
-    const LogicInputBuffer& lrInput = ModuleInput(lMgr);
-    maMaterial[1] = static_cast<u64>(static_cast<s64>(MapEntityIdToMaterial(
-        lEntityId, lrInput.GetPlayerActiveRaceCarIndex(), lrInput)));
-    CgsSceneManager::EntityId lPartId(static_cast<u32>(lEntityId));
-    lPartId.SetPartIndex(static_cast<u32>(leBodyPart));
-    maEntityID[0] = lPartId;
+    maMaterial[0] = MapBodyPartEnumToMateral(lePart);
+    maMaterial[1] = MapEntityIdToMaterial(
+        lEntityId, lMgr.GetBrnLogicModule()->GetBrnInputStructure()->GetPlayerActiveRaceCarIndex(),
+        *lMgr.GetBrnLogicModule()->GetBrnInputStructure());
+
+    maEntityID[0] = lEntityId;
+    maEntityID[0].SetPartIndex(lePart);
     maEntityID[1] = lEntityId;
-    maParameter[0] = Splat(std::fabs(lfVelocity));
-    maParameter[1] = CameraDistanceSquared(mPosition, lMgr.mCameraInfo);
-    maParameter[2] = CameraFacingRaw(mPosition, lMgr.mCameraInfo);
+
+    maParameter[0] = std::fabs(lfImpulse);
+    Vector3 lSpyToCamera = lEntity.mPosition - lMgr.mCameraInfo.mTransform.Pos();
+    maParameter[1] = rw::math::vpu::MagnitudeSquared(lSpyToCamera);
+    maParameter[2] = rw::math::vpu::Dot(lSpyToCamera, lMgr.mCameraInfo.mTransform.At());
 }
 
 // ---------------------------------------------------------------------------
@@ -1883,29 +1801,30 @@ InputCollision::InputCollision(CollisionStateManager& lMgr, BrnPhysics::Deformat
 InputCollision::InputCollision(CollisionStateManager& lMgr,
                                const BrnPhysics::Deformation::GlassSmashOrCrackEvent& lEvent,
                                const GenericEntity& lEntity)
-    : mfPriorityAddition(0.0f)
+    : mPosition(lEntity.mPosition)
+    , mfPriorityAddition(0.0f)
     , meAction(AttribSys::Enums::eAction::Collision)
     , meOrientation(AttribSys::Enums::eOrientation::Front)
     , mePipeline(E_REGULAR)
     , mbCull(false)
 {
-    maMaterial[0] = maMaterial[1] = 0;
-    maEntityID[0] = maEntityID[1] = 0;
-    mScrapeInfo.mbValid = false;
-    mPosition = lEntity.mPosition;
-    CGS_ASSERT(lEvent.meNewState < BrnPhysics::Deformation::NUM_GLASS_STATES,
-               "lEvent.meNewState < BrnPhysics::Deformation::NUM_GLASS_STATES");
-    const LogicInputBuffer& lrInput = ModuleInput(lMgr);
-    maMaterial[0] = static_cast<u64>(static_cast<s64>(MapEntityIdToMaterial(
-        lEvent.mVehicleEntityId, lrInput.GetPlayerActiveRaceCarIndex(), lrInput)));
-    maMaterial[1] = static_cast<u64>(static_cast<s64>(MapBodyPartEnumToMateral(lEvent.meGlassPart)));
-    CgsSceneManager::EntityId lPartId(static_cast<u32>(lEvent.mVehicleEntityId));
-    lPartId.SetPartIndex(static_cast<u32>(lEvent.meNewState));
-    maEntityID[0] = lPartId;
+    CGS_ASSERT_AT(lEvent.meNewState < BrnPhysics::Deformation::NUM_GLASS_STATES,
+                  "lEvent.meNewState < BrnPhysics::Deformation::NUM_GLASS_STATES", KAC_BRNCOLLISIONSTATEMANAGER_CPP, 1525);
+
+    maMaterial[0] = MapEntityIdToMaterial(
+        lEvent.mVehicleEntityId, lMgr.GetBrnLogicModule()->GetBrnInputStructure()->GetPlayerActiveRaceCarIndex(),
+        *lMgr.GetBrnLogicModule()->GetBrnInputStructure());
+    maMaterial[1] = MapBodyPartEnumToMateral(lEvent.meGlassPart);
+
+    maEntityID[0] = lEvent.mVehicleEntityId;
+    maEntityID[0].SetPartIndex(lEvent.meNewState);
     maEntityID[1] = lEvent.mVehicleEntityId;
+
     maParameter[0] = KF_MAX_IMPULSE;
-    maParameter[1] = CameraDistanceSquared(lEntity.mPosition, lMgr.mCameraInfo);
-    maParameter[2] = CameraFacingRaw(lEntity.mPosition, lMgr.mCameraInfo);
+    Vector3 lSpyToCamera = lEntity.mPosition - lMgr.mCameraInfo.mTransform.Pos();
+    maParameter[1] = rw::math::vpu::MagnitudeSquared(lSpyToCamera);
+    maParameter[2] = rw::math::vpu::Dot(lSpyToCamera, lMgr.mCameraInfo.mTransform.At());
+
     if (lEvent.meNewState != BrnPhysics::Deformation::E_GLASS_STATE_SMASHED || lEvent.mbDontPlaySmashEffect)
     {
         mbCull = true;
@@ -1915,7 +1834,8 @@ InputCollision::InputCollision(CollisionStateManager& lMgr,
             DebugPrint(lMgr);
         }
     }
-    if (maMaterial[0] == static_cast<u64>(AttribSys::Enums::eMaterialType::AiCar))
+
+    if (maMaterial[0] == AttribSys::Enums::eMaterialType::AiCar)
     {
         if (KI_DEBUG_CULL_AGAINST_PLAYING >= 4)
         {
@@ -1992,11 +1912,7 @@ void CollisionStateManager::UpdateHingingBodyParts(
         bool lbHingeOpen = rw::math::fpu::IsSimilar(lfOrientationClamped, 1.0f, KF_HINGE_ORIENTATION_TOLERANCE);     // :3104
 
         HingeStateCache::CacheNode* lpCached = mHingeCache.FindInCache(lEvent);              // :3108
-        if (lpCached == 0)
-        {
-            lpCached = mHingeCache.Insert(lEvent);
-        }
-        else
+        if (lpCached)
         {
             CgsSound::Utils::DataPoint<bool> lHingeOpen(lpCached->mbHingeOpen);              // :3114
             CgsSound::Utils::DataPoint<bool> lHingeClose(lpCached->mbHingeClose);            // :3115
@@ -2032,6 +1948,10 @@ void CollisionStateManager::UpdateHingingBodyParts(
                     AddInputCollision(lHingeCollision);
                 }
             }
+        }
+        else
+        {
+            lpCached = mHingeCache.Insert(lEvent);
         }
 
         if (lpCached)

@@ -107,7 +107,7 @@ bool StuntModeScoringOnline::Prepare()
     // X360 0x82338B50 (vtable slot 1): the pool's Clear image -- std 0 @0x23E0, the descending
     // free queue 6..0 @0x23C0.. and 7 @0x23DC -- then stb 0 @0x2515. No base call. (The +0x23E0 store
     // is the pool's occupancy word, not mCarsAroundPlayerAtTakeoff @+0x22D0 as this body read it.)
-    mStoredLeapingDataPool.Clear();
+    mStoredLeapingDataPool.Prepare();
     mbStuntModeEndedCached = false;        // *(a1 + 0x2515) = 0
     return true;
 }

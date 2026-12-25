@@ -520,12 +520,14 @@ namespace BrnReplays
 
         if (meState == E_STREAM_STATE_IDLE)
         {
-            for (s32 liId = 0; liId < KI_NUM_SERIALISERS; ++liId)
+            s32 liId = 0;
+            while (liId < KI_NUM_SERIALISERS)
             {
                 if (mapSerialisers[liId] != 0)
                 {
                     mapSerialisers[liId]->ClearBuffer();
                 }
+                ++liId;
             }
         }
 
@@ -540,15 +542,19 @@ namespace BrnReplays
             UpdatePlaying_PreSim(lpInputBuffer, lpOutputBuffer, lUpdateSet);
             break;
         case E_STREAM_STATE_RESTORING:
-            for (s32 liId = 0; liId < KI_NUM_SERIALISERS; ++liId)
+        {
+            s32 liId = 0;
+            while (liId < KI_NUM_SERIALISERS)
             {
                 if (mapSerialisers[liId] != 0)
                 {
                     mapSerialisers[liId]->SetMode(BaseSerialiser::E_MODE_RESTORING);
                     mapSerialisers[liId]->SetDataRestored(false);
                 }
+                ++liId;
             }
             break;
+        }
         default:
             CGS_FAIL_STREAM_AT("Invalid update state for replay module\n", CGS_ARTIST_FILE, 355);
             break;

@@ -18,6 +18,9 @@
 #include <cstdlib>
 #include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include "GameShared/GameClasses/Sound/Playback/Splicer/CgsSplicerFactory.h"
+#include "GameSource/Sound/BrnAutoGenDefaultEntitesSendIndexes.h"
+#include "GameSource/Sound/BrnAutoGenDefaultEntitesParameterIndexes.h"
+#include "rw/math/fpu/scalar_operation.h"   // rw::math::fpu::Min
 
 // ARTIST compiled this file through the GameSource unity file; its asserts carry this path.
 #define BRN_PASSBYEFFECT_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Passby/BrnPassbyEffect.cpp"
@@ -61,18 +64,16 @@ s32 KI_SPEW_PASSBY_INFO = 0; // ARTIST dword_82FFB934
 s32 KI_SPEW_PASSBY_INFO_VERBOSE = 0; // ARTIST dword_82FFB938
 bool KB_DRAW_PASSBY_INFO = false; // ARTIST byte_82FFB93C
 
-namespace
-{
 // BrnPassbyEffect.cpp:30 / :31 (DWARF `extern float32_t`): the relative-speed range the pitch
 // and volume slopes map onto their curves. KF_MIN_CAR_SPEED is the .bss word 0x82FFB940 (read
 // at 0x826D51C4 and written by nothing -- 0.0); KF_MAX_CAR_SPEED is the .data word 0x82F2CF08
 // (0x42A00000, read at 0x826D51D0 only).
-const f32 KF_MIN_CAR_SPEED = 0.0f;
-const f32 KF_MAX_CAR_SPEED = 80.0f;
+f32 KF_MIN_CAR_SPEED = 0.0f;
+f32 KF_MAX_CAR_SPEED = 80.0f;
 
 // BrnPassbyEffect.cpp:33 (DWARF `extern int32_t[19]`): the ducking level Attach sends on mixer
 // input 1, per ePassbyTypes -- the .data words at 0x82F2CF20..0x82F2CF68.
-const s32 KAI_PASSBY_DUCKING_ARRAY[AttribSys::Enums::ePassbyTypes::MaxPassbyTypes] =
+s32 KAI_PASSBY_DUCKING_ARRAY[AttribSys::Enums::ePassbyTypes::MaxPassbyTypes] =
 {
     0,      0,      0,          // PassbyAzimuth, PassbyPitch, PassbyCutoff
     15000,  15000,  15000,      // TrafficSmall, TrafficMedium, TrafficLarge
@@ -83,23 +84,6 @@ const s32 KAI_PASSBY_DUCKING_ARRAY[AttribSys::Enums::ePassbyTypes::MaxPassbyType
     20000,  8000,   20000,      // Alley, StaticMetal, LargeOverheadObject
     0,                          // PassbyBoostOffset
 };
-
-// The mixer-output scales ProcessUpdate applies inline (0x826F9A7C / 0x826F9ABC): the azimuth
-// in degrees (flt_820AA8EC, 0x3BB400B4) and the Q12 pitch multiplier (flt_820AA8F4, 0x39800000).
-const f32 KF_MIXER_AZIMUTH_TO_DEGREES = 0.0054932479f;
-const f32 KF_MIXER_Q12_TO_PITCH = 0.000244140625f;
-
-// ProcessUpdate's collision-pass-by pitch bend (0x826F9B08..0x826F9B40): the record's
-// relative speed clamped to flt_820047C4 (15.0), times flt_820AA540 (0x3D888889, 1/15), then
-// `fmadds` with flt_820138AC (0x3ECCCCCE -- one ulp above 0.4f) and flt_820054C8 (0.8).
-const f32 KF_COLLISION_SPEED_MAX = 15.0f;
-const f32 KF_COLLISION_SPEED_SCALE = 0.06666667f;
-const f32 KF_COLLISION_PITCH_RANGE = 0.40000003576278687f;
-const f32 KF_COLLISION_PITCH_MIN = 0.8f;
-
-// [DIAG] NOT IN THE X360 BINARY -- BRN_PASSBY_SOUND_DIAG (any value but "0"), the same switch
-// the manager's prepare witnesses use. Every line is capped by its caller.
-} // namespace
 
 u32 PassbyEffect::smuSampleIndex = 0;
 
@@ -358,21 +342,19 @@ const PassbyStateManager::Passby& PassbyEffect::GetPassbyData() const
 // ---------------------------------------------------------------------------
 bool PassbyEffect::Attach()
 {
-    CgsSound::Logic::EffectBase::Attach();
-    const PassbyStateManager::Passby& lrPassby = GetPassbyData();
-    CGS_ASSERT_AT(lrPassby.meType >= 0 && lrPassby.meType < AttribSys::Enums::ePassbyTypes::PassbyBoostOffset,
-               "lPassby.meType >= 0 && lPassby.meType < AttribSys::Enums::ePassbyTypes::PassbyBoostOffset", BRN_PASSBYEFFECT_CPP_FILE, 441);
-
-    BrnSound::Module::SoundLogicModule* lpModule =
-        static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule());
-    mAttribs.ChangeWithDefault(
-        lpModule->GetGlobalData().mPassbyBins(static_cast<u32>(lrPassby.meType)));
-
-    const CgsSound::Logic::Cgs3dEffectControl* lpControl = lrPassby.mp3dControl;
-    if (lpControl != 0 &&
-        lpControl->GetAttachState() == CgsSound::Logic::EffectBase::E_ATTACH_STATE_FINISHED)
+    if (!CgsSound::Logic::EffectBase::Attach())
     {
-        mu16AttachCount = lpControl->GetAttachCount();
+        return false;
+    }
+
+    const PassbyStateManager::Passby& lPassby = GetPassbyData();
+    CGS_ASSERT_AT(lPassby.meType >= 0 && lPassby.meType < AttribSys::Enums::ePassbyTypes::PassbyBoostOffset,
+               "lPassby.meType >= 0 && lPassby.meType < AttribSys::Enums::ePassbyTypes::PassbyBoostOffset", BRN_PASSBYEFFECT_CPP_FILE, 441);
+    mAttribs.ChangeWithDefault(GetBrnLogicModule()->GetGlobalData().mPassbyBins(lPassby.meType));
+
+    if (lPassby.mp3dControl && lPassby.mp3dControl->GetAttachState() == CgsSound::Logic::EffectBase::E_ATTACH_STATE_FINISHED)
+    {
+        mu16AttachCount = lPassby.mp3dControl->GetAttachCount();
     }
 
     if (!UpdatePosition())
@@ -382,30 +364,26 @@ bool PassbyEffect::Attach()
     }
     mpPassby3DControl->AttachEmitterPosition(&mPosition);
 
-    const BrnSound::Module::Io::RootInputBuffer::VehicleInterface& lrVehicles =
-        lpModule->GetBrnInputStructure()->GetVehicleInterface();
-    if (lrVehicles.IsPlayerCarActive())
-        mbPlayerIsBoosting =
-            lrVehicles.GetBoostOutputInfoN(lrVehicles.GetPlayerActiveRaceCarIndex())->mbIsBoosting;
+    if (GetBrnLogicModule()->GetBrnInputStructure()->GetVehicleInterface().IsPlayerCarActive())
+    {
+        mbPlayerIsBoosting = GetBrnLogicModule()->GetBrnInputStructure()->GetVehicleInterface().GetBoostOutputInfo().mbIsBoosting;
+    }
     else
+    {
         mbPlayerIsBoosting = false;
-    mbPlayerIsBoosting = lrPassby.mbSuppressBoostBys ? false : mbPlayerIsBoosting;
+    }
+    mbPlayerIsBoosting = lPassby.mbSuppressBoostBys ? false : mbPlayerIsBoosting;
 
-    muSampleId = ChooseSampleId(lrPassby, mbPlayerIsBoosting);
-    mVoice.Play(static_cast<s32>(muSampleId));
-    // ARTIST loads the shared default send name (dword_8300866C, K_DefaultSendName, DWARF
-    // CgsSubmixVoice.h:6) at 0x826D541C instead of hashing "Send01" here.
-    const u32 luSend01 = static_cast<u32>(CgsSound::Playback::K_DefaultSendName.GetValue());
-    mVoice.SetGain(0, 0.0f, &luSend01);
+    muSampleId = ChooseSampleId(lPassby, mbPlayerIsBoosting);
+    mVoice.Play(muSampleId);
+    mVoice.SetGain(0, 0.0f, SendIndexes::SplicerVoiceSpec::gaSplicerVoiceSpecSendNames[0]);
 
     meLifetime = E_NOT_PLAYED;
     mfPitchScale = 1.0f;
     mfVolumeScale = 1.0f;
     SetMixerInputValue(0, 0x7FFF);
-    SetMixerInputValue(1, KAI_PASSBY_DUCKING_ARRAY[lrPassby.meType]);
+    SetMixerInputValue(1, KAI_PASSBY_DUCKING_ARRAY[lPassby.meType]);
     mbFirstUpdate = true;
-
-    // [DIAG] NOT IN THE X360 BINARY (BRN_PASSBY_SOUND_DIAG): what the voice was started with.
     return true;
 }
 
@@ -513,39 +491,54 @@ f32 PassbyEffect::GetRelativeVelocityMag() const
 //       mfPitchScale  <- PitchCurveBoost (+0x30) / PitchCurveNormal (+0x20) by mbPlayerIsBoosting
 //       mfVolumeScale <- VolumeBoost (+0x10) / VolumeNormal (+0x00)
 // ---------------------------------------------------------------------------
-void PassbyEffect::UpdateParams(f32 /*afDeltaTime*/)
+void PassbyEffect::UpdateParams(f32 /*lf32TimeStep*/)
 {
     if (!UpdatePosition())
-        return;
-
-    const f32 lfRelativeVelocity = GetRelativeVelocityMag();
-    if (lfRelativeVelocity < mAttribs.VelocityThreshold_Min() && meLifetime != E_CULLED && mVoice.IsPlaying())
     {
-        const u32 luSend01 = static_cast<u32>(CgsSound::Playback::Name::MakeHash("Send01"));
-        mVoice.SetGain(0, 0.0f, &luSend01);
+        return;
+    }
+
+    f32 lfRelativeVelocityMagnitude = GetRelativeVelocityMag();
+    if (lfRelativeVelocityMagnitude < mAttribs.VelocityThreshold_Min() && meLifetime != E_CULLED && mVoice.IsPlaying())
+    {
+        mVoice.SetGain(0, 0.0f, SendIndexes::SplicerVoiceSpec::gaSplicerVoiceSpecSendNames[0]);
         meLifetime = E_CULLED;
-        if (KI_SPEW_PASSBY_INFO_VERBOSE
-            && !static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule())->GetFrameInformation().IsPaused())
+        if (KI_SPEW_PASSBY_INFO_VERBOSE && !GetBrnLogicModule()->GetFrameInformation().IsPaused())
         {
             BrnSound::Debug::DebugComponent::mLogCombined
-                << "[Passby][" << ((GetId() >> 11) & 0x1F) << "]\tT["
-                << static_cast<PassbyState*>(GetStateBase())->GetTimeOutTimer()
-                << "]\tCulled with a velocity of " << lfRelativeVelocity << "\n";
+                << "[Passby][" << GetInstanceId() << "]\t" << "T[" << static_cast<PassbyState*>(GetStateBase())->GetTimeOutTimer()
+                << "]\t" << "Culled with a velocity of " << lfRelativeVelocityMagnitude << "\n";
         }
     }
 
-    const Attrib::Gen::passbybin::RwVector2& lrPitchCurve =
-        mbPlayerIsBoosting ? mAttribs.PitchCurveBoost() : mAttribs.PitchCurveNormal();
-    CgsSound::Utils::SlopeParams lParams(KF_MIN_CAR_SPEED, KF_MAX_CAR_SPEED, lrPitchCurve.x, lrPitchCurve.y);
-    mfPitchScale = CgsSound::Utils::Slope(lParams).GetValue(
-        lfRelativeVelocity, CgsSound::Utils::Curve::E_ONE_MINUS_EQPWR);
+    CgsSound::Utils::SlopeParams lSlopeParams;
+    lSlopeParams.mfMinInput = KF_MIN_CAR_SPEED;
+    lSlopeParams.mfMaxInput = KF_MAX_CAR_SPEED;
+    if (!mbPlayerIsBoosting)
+    {
+        lSlopeParams.mfMinOutput = mAttribs.PitchCurveNormal().x;
+        lSlopeParams.mfMaxOutput = mAttribs.PitchCurveNormal().y;
+    }
+    else
+    {
+        lSlopeParams.mfMinOutput = mAttribs.PitchCurveBoost().x;
+        lSlopeParams.mfMaxOutput = mAttribs.PitchCurveBoost().y;
+    }
+    CgsSound::Utils::Slope lPitchSlops(lSlopeParams);
+    mfPitchScale = lPitchSlops.GetValue(lfRelativeVelocityMagnitude, CgsSound::Utils::Curve::E_ONE_MINUS_EQPWR);
 
-    const Attrib::Gen::passbybin::RwVector2& lrVolumeCurve =
-        mbPlayerIsBoosting ? mAttribs.VolumeBoost() : mAttribs.VolumeNormal();
-    lParams.mfMinOutput = lrVolumeCurve.x;
-    lParams.mfMaxOutput = lrVolumeCurve.y;
-    mfVolumeScale = CgsSound::Utils::Slope(lParams).GetValue(
-        lfRelativeVelocity, CgsSound::Utils::Curve::E_ONE_MINUS_EQPWR);
+    if (!mbPlayerIsBoosting)
+    {
+        lSlopeParams.mfMinOutput = mAttribs.VolumeNormal().x;
+        lSlopeParams.mfMaxOutput = mAttribs.VolumeNormal().y;
+    }
+    else
+    {
+        lSlopeParams.mfMinOutput = mAttribs.VolumeBoost().x;
+        lSlopeParams.mfMaxOutput = mAttribs.VolumeBoost().y;
+    }
+    CgsSound::Utils::Slope lVolumeSlope(lSlopeParams);
+    mfVolumeScale = lVolumeSlope.GetValue(lfRelativeVelocityMagnitude, CgsSound::Utils::Curve::E_ONE_MINUS_EQPWR);
 }
 
 // ---------------------------------------------------------------------------
@@ -570,84 +563,73 @@ void PassbyEffect::UpdateParams(f32 /*afDeltaTime*/)
 // ---------------------------------------------------------------------------
 void PassbyEffect::ProcessUpdate()
 {
-    if (GetDMixIOPtr())
-        GetDMixIOPtr()->SetDMixInput(0, 0);
-    const PassbyStateManager::Passby& lrPassby = GetPassbyData();
+    SetMixerInputValue(0, 0);
 
+    const PassbyStateManager::Passby& lPassby = GetPassbyData();
     if (mVoice.IsPlaying())
     {
         if (meLifetime == E_NOT_PLAYED)
-            meLifetime = E_HAS_PLAYED;
-
-        f32 lfAzimuth = 0.0f;
-        if (GetDMixIOPtr())
-            lfAzimuth = static_cast<f32>(GetDMixIOPtr()->GetDMixOutput(0, 3)) * KF_MIXER_AZIMUTH_TO_DEGREES;
-        f32 lfPitch = 0.0f;
-        if (GetDMixIOPtr())
-            lfPitch = static_cast<f32>(GetDMixIOPtr()->GetDMixOutput(1, 1)) * KF_MIXER_Q12_TO_PITCH;
-
-        const f32 lfGain = mfVolumeScale * GetRWACMixerOutputValue(lrPassby.meType, Nicotine::DMixIO::DMX_VOL) * lrPassby.mfVolumeModifier;
-        lfPitch = mfPitchScale * lfPitch;
-        if (lrPassby.meType == AttribSys::Enums::ePassbyTypes::Collision)
         {
-            lfAzimuth = 0.0f;
-            const f32 lfSpeed = (lrPassby.mfRelativeVelocityMagnitude - KF_COLLISION_SPEED_MAX >= 0.0f)
-                                    ? KF_COLLISION_SPEED_MAX
-                                    : lrPassby.mfRelativeVelocityMagnitude;
-            const f32 lfScaledSpeed = lfSpeed * KF_COLLISION_SPEED_SCALE;
-            const f32 lfCollisionPitch = lfScaledSpeed * KF_COLLISION_PITCH_RANGE + KF_COLLISION_PITCH_MIN;
-            lfPitch = lfCollisionPitch * lfPitch;
+            meLifetime = E_HAS_PLAYED;
         }
 
-        const u32 luSend01 = static_cast<u32>(CgsSound::Playback::Name::MakeHash("Send01"));
-        const u32 luPitch = static_cast<u32>(CgsSound::Playback::Name::MakeHash("~SplicerPlayerVoice::Pitch~"));
-        const u32 luAzimuth = static_cast<u32>(CgsSound::Playback::Name::MakeHash("~SplicerPlayerVoice::Azimuth~"));
-        mVoice.SetGain(0, lfGain, &luSend01);
-        mVoice.SetParameter(0, lfPitch, &luPitch);
-        mVoice.SetParameter(1, lfAzimuth, &luAzimuth);
+        f32 lfAzimuth = GetRWACMixerOutputValue(0, Nicotine::DMixIO::DMX_AZIM);
+        f32 lfPitch = GetRWACMixerOutputValue(1, Nicotine::DMixIO::DMX_PITCH);
+        f32 lfGain = GetRWACMixerOutputValue(lPassby.meType, Nicotine::DMixIO::DMX_VOL);
+        lfGain = lfGain * mfVolumeScale;
+        lfGain = lfGain * lPassby.mfVolumeModifier;
+        lfPitch = mfPitchScale * lfPitch;
 
-        if (KI_SPEW_PASSBY_INFO && mbFirstUpdate
-            && !static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule())->GetFrameInformation().IsPaused())
+        if (lPassby.meType == AttribSys::Enums::ePassbyTypes::Collision)
         {
+            const f32 KF_MAX_VEL = 15.0f;     // ARTIST 0x820047C4
+            const f32 KF_MIN_PITCH = 0.8f;    // ARTIST 0x820054C8
+            const f32 KF_MAX_PITCH = 1.2f;    // folded into the range at ARTIST 0x820138AC
+            f32 lfVelocityNormalised = rw::math::fpu::Min(lPassby.mfRelativeVelocityMagnitude, KF_MAX_VEL) / KF_MAX_VEL;
+            f32 lfPitchMultipler = lfVelocityNormalised * (KF_MAX_PITCH - KF_MIN_PITCH) + KF_MIN_PITCH;
+            lfPitch = lfPitchMultipler * lfPitch;
+            lfAzimuth = 0.0f;
+        }
+
+        mVoice.SetGain(0, lfGain, SendIndexes::SplicerVoiceSpec::gaSplicerVoiceSpecSendNames[0]);
+        mVoice.SetParameter(0, lfPitch, ParameterIndexes::SplicerVoiceSpec::gaSplicerVoiceSpecParameterNames[0]);
+        mVoice.SetParameter(1, lfAzimuth, ParameterIndexes::SplicerVoiceSpec::gaSplicerVoiceSpecParameterNames[1]);
+
+        if (KI_SPEW_PASSBY_INFO && mbFirstUpdate && !GetBrnLogicModule()->GetFrameInformation().IsPaused())
+        {
+            PassbyState* lpState = static_cast<PassbyState*>(GetStateBase());
             mbFirstUpdate = false;
             BrnSound::Debug::DebugComponent::mLogCombined
-                << "[" << mfRunningTime << "][Passby][" << ((GetId() >> 11) & 0x1F) << "] \tT["
-                << static_cast<PassbyState*>(GetStateBase())->GetTimeOutTimer() << "]\tType: "
-                << AttribSys::Enums::ePassbyTypes::gaNames[lrPassby.meType]
-                << "\tVol: " << lfGain << "\tPitch: " << mfPitchScale
-                << "\tRelVelMag: " << GetRelativeVelocityMag() << "\tBoost: " << mbPlayerIsBoosting
-                << "\tSampleID: " << muSampleId << "\n";
+                << "[" << mfRunningTime << "]" << "[Passby][" << GetInstanceId() << "] " << "\t"
+                << "T[" << lpState->GetTimeOutTimer() << "]\t"
+                << "Type: " << AttribSys::Enums::ePassbyTypes::gaNames[lPassby.meType] << "\t"
+                << "Vol: " << lfGain << "\t"
+                << "Pitch: " << mfPitchScale << "\t"
+                << "RelVelMag: " << GetRelativeVelocityMag() << "\t"
+                << "Boost: " << mbPlayerIsBoosting << "\t"
+                << "SampleID: " << muSampleId << "\n";
         }
 
         if (KB_DRAW_PASSBY_INFO)
         {
-            Brn3DEffectControl::DrawSphere lSphere;
-            lSphere.mfHeightOffset = 0.0f;
-            lSphere.mfRadius = 2.0f;
-            lSphere.mfDurationVisible = 0.5f;
-            lSphere.mpDebugString = 0;
             CgsSound::Io::Message<Brn3DEffectControl::DrawSphere> lMessage;
-            lMessage.Construct(1, static_cast<u16>((GetId() >> 16) & 0xFF),
-                static_cast<u16>((GetId() >> 11) & 0x1F), 0,
-                CgsSound::Io::MessageHeader::E_EFFECT_TYPE_CONTROL);
-            lMessage.mData = lSphere;
-            GetLogicModule()->PostMessage(lMessage);
+            lMessage.Construct(1, GetStateId(), GetInstanceId(), 0, CgsSound::Io::MessageHeader::E_EFFECT_TYPE_CONTROL);
+            lMessage.mData.mfHeightOffset = 0.0f;
+            lMessage.mData.mfRadius = 2.0f;            // ARTIST 0x82001D9C
+            lMessage.mData.mfDurationVisible = 0.5f;   // ARTIST 0x82001DA0
+            lMessage.mData.mpDebugString = 0;
+            GetBrnLogicModule()->PostMessage(lMessage);
         }
-
-        // [DIAG] NOT IN THE X360 BINARY (BRN_PASSBY_SOUND_DIAG): what a playing pass-by sends.
-        return;
     }
-
-    if (meLifetime == E_HAS_PLAYED || meLifetime == E_CULLED)
+    else if (meLifetime == E_HAS_PLAYED || meLifetime == E_CULLED)
     {
         if (KI_SPEW_PASSBY_INFO_VERBOSE)
         {
+            PassbyState* lpState = static_cast<PassbyState*>(GetStateBase());
             BrnSound::Debug::DebugComponent::mLogCombined
-                << "[Passby][" << ((GetId() >> 11) & 0x1F) << "] \tT["
-                << static_cast<PassbyState*>(GetStateBase())->GetTimeOutTimer() << "]\tType["
-                << AttribSys::Enums::ePassbyTypes::gaNames[lrPassby.meType] << "]\tDetach. \n";
+                << "[Passby][" << GetInstanceId() << "] " << "\t" << "T[" << lpState->GetTimeOutTimer() << "]\t"
+                << "Type[" << AttribSys::Enums::ePassbyTypes::gaNames[lPassby.meType] << "]\t" << "Detach. \n";
         }
-        // [DIAG] NOT IN THE X360 BINARY (BRN_PASSBY_SOUND_DIAG): the voice ended; the state lets go.
         GetStateBase()->Detach();
     }
 }

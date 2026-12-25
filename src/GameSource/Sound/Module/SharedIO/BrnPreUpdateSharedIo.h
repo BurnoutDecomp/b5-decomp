@@ -92,7 +92,8 @@ namespace Io
         // The X360 has no out-of-line symbol for this: the one writer inlines the
         // store (`std r3, -0x47E0(r11)` @0x826C9788, inside the unnamed
         // SoundLogicModule body at 0x826C9330).
-        void SetGlobalDataKey(u64 luGlobalDataKey) { mGlobalDataKey = luGlobalDataKey; }
+        // Static: PS3 0x855CA0 calls it with the key itself in r3 and no object.
+        static void SetGlobalDataKey(u64 luGlobalDataKey) { mGlobalDataKey = luGlobalDataKey; }
 
     private:
         // @0x82697AB8 -- the RefSpec of song liSongIndex, i.e. songlist::Songs with

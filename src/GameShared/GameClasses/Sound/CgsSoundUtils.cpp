@@ -197,14 +197,14 @@ void InterpolateLine::Reset(f32 lfValue)
 {
     mfElapsedTime = 0.0f;
     mbComplete = false;
-    if (lfValue == 0.0f)
-    {
-        mfCurrentValue = mfStart;
-    }
-    else
+    if (lfValue != 0.0f)
     {
         mfStart = lfValue;
         mfCurrentValue = lfValue;
+    }
+    else
+    {
+        mfCurrentValue = mfStart;
     }
 }
 
