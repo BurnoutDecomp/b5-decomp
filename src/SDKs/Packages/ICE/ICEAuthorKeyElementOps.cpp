@@ -79,12 +79,9 @@ bool ICEAuthor::CopyKeyElements()
     for (s32 liIndex = 0; liIndex < liNumKeyElements; ++liIndex)
     {
         const s32 liElement = lrChannel.maiKeyElements[liIndex];
-        if (ElementEnabled(liElement))
+        if (ElementEnabled(liElement) && !mEditTake.CopyElement(&mScratchTake, miCurrentChannel, IsEndKeyState(-1), liElement))
         {
-            if (!mEditTake.CopyElement(&mScratchTake, miCurrentChannel, IsEndKeyState(-1), liElement))
-            {
-                return false;
-            }
+            return false;
         }
     }
     return true;
@@ -108,12 +105,9 @@ bool ICEAuthor::PasteKeyElements()
     for (s32 liIndex = 0; liIndex < liNumKeyElements; ++liIndex)
     {
         const s32 liElement = lrChannel.maiKeyElements[liIndex];
-        if (ElementEnabled(liElement))
+        if (ElementEnabled(liElement) && !mEditTake.PasteElement(&mScratchTake, miCurrentChannel, IsEndKeyState(-1), liElement))
         {
-            if (!mEditTake.PasteElement(&mScratchTake, miCurrentChannel, IsEndKeyState(-1), liElement))
-            {
-                return false;
-            }
+            return false;
         }
     }
     return true;

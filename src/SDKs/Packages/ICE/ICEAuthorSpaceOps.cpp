@@ -12,22 +12,13 @@
 //   GetWorldTransformationMatrix, TransformSpace, SwitchEyeSpace, SwitchLookSpace,
 //   AdvanceAnimation, AdvanceAssemblyAnimation.
 //
-// These methods drive the take through the camera-space handler: a point or a
-// matrix is projected through the per-frame reference-space transforms cached in
-// mpCameraSpaceHandler (@0x08). The matrix math the build collapsed into 16-byte
-// vector row moves (load/store of each Matrix4 row) and lane-broadcast multiply-
-// add accumulation is reconstructed here as explicit row copies and an explicit
-// homogeneous matrix * point transform over the named Vector4 lanes. The eye/look
-// space switches re-project the take's stored eye/look position keys from their
-// current reference spaces into a new pair of spaces and write the results back
-// into the take. The two Advance entries step the take playback parameter forward
-// by a time step scaled by the take length.
 // ============================================================================
 
 #include "SDKs/Packages/ICE/ICEAuthor.hpp"
 #include "SDKs/Packages/ICE/ICEData.hpp"               // ICE::ICETake (SetParameter/SetValue/GetValueFloat/GetValueInt); ICEElementDescription
 #include "SDKs/Packages/ICE/ICEMath.hpp"               // ICE::Matrix4 / Identity / InvertTransformationMatrix
 #include "SDKs/Packages/ICE/ICECameraSpaceHandler.hpp" // ICE::CameraSpaceHandler::GetTransformToWorld (real type behind mpCameraSpaceHandler)
+#include "rw/math/vpu/matrix44affine_operation.h"      // Mult(Vector4, Matrix44Affine)
 #include "GameShared/GameClasses/Core/CgsAssert.h"     // CGS_ASSERT
 #include "rw/core/stdc/stdc.h"                          // rw::core::stdc (string/memory helpers shared by the ICE TUs)
 
@@ -35,125 +26,43 @@ namespace ICE
 {
 
 // ---------------------------------------------------------------------------
-// File-local: copy one 4x4 affine's four rows into an ICE Matrix4.
+// GetWorldTransformationMatrix  @0x825382B8
 //
-// The camera-space handler returns the reference-space transform as a
-// Matrix44Affine (four Vector3 rows, 16-byte aligned). ICE::Matrix4 is four
-// Vector4 rows. Both rows are the same 16-byte (x,y,z,w) lane layout, so each row
-// copies whole-lane -- this is the four 16-byte row load/store moves the build
-// emitted to splice the affine into the Matrix4 the inverse operates on.
+// The world-to-space matrix of one reference space: the inverse of the space-to-world affine. The avatar comes in r6
+// (TransformSpace 0x825383E0, FromBubble 0x8253A92C) and is not read.
 // ---------------------------------------------------------------------------
-static void AffineToMatrix4(Matrix4* lpDst, const Matrix44Affine& lrSrc)
-{
-    lpDst->maRows[0].SetVector(lrSrc.xAxis.GetVector());
-    lpDst->maRows[1].SetVector(lrSrc.yAxis.GetVector());
-    lpDst->maRows[2].SetVector(lrSrc.zAxis.GetVector());
-    lpDst->maRows[3].SetVector(lrSrc.wAxis.GetVector());
-}
-
-// ---------------------------------------------------------------------------
-// File-local: transform a POINT by an ICE Matrix4 (affine point transform).
-//
-// Reconstructs the lane-broadcast multiply-add accumulation the build emitted:
-// each of the point's four lanes (x,y,z,w) is splatted across a vector and
-// multiply-added with the matching matrix row, giving
-//   x*row0 + y*row1 + z*row2 + w*row3
-// then row3 (the affine translation row, matrix+0x30) is added UNCONDITIONALLY
-// to that chain (the trailing add of the row3 vector after the multiply-add
-// run, present in both the source->world and world->destination transforms). So
-// the point is moved as
-//   result = x*row0 + y*row1 + z*row2 + w*row3 + row3
-// The callers force w == 0 just before each transform, so the w*row3 term drops
-// and the unconditional row3 add supplies the affine translation (w == 1
-// behaviour). The written-back w lane is don't-care -- callers read only x/y/z.
-// ---------------------------------------------------------------------------
-static void TransformPoint(f32* lpfPoint, const Matrix4& lrMatrix)
-{
-    const f32 lfX = lpfPoint[0];
-    const f32 lfY = lpfPoint[1];
-    const f32 lfZ = lpfPoint[2];
-    const f32 lfW = lpfPoint[3];
-
-    for (s32 liLane = 0; liLane < 4; ++liLane)
-    {
-        const f32* lpfRow0 = &lrMatrix.maRows[0].mV.x;
-        const f32* lpfRow1 = &lrMatrix.maRows[1].mV.x;
-        const f32* lpfRow2 = &lrMatrix.maRows[2].mV.x;
-        const f32* lpfRow3 = &lrMatrix.maRows[3].mV.x;
-        lpfPoint[liLane] = lfX * lpfRow0[liLane]
-                         + lfY * lpfRow1[liLane]
-                         + lfZ * lpfRow2[liLane]
-                         + lfW * lpfRow3[liLane]
-                         + lpfRow3[liLane];
-    }
-}
-
-// ---------------------------------------------------------------------------
-// GetWorldTransformationMatrix
-//
-// Build the world->space transform for a single reference space: ask the camera-
-// space handler for that space's space->world affine, splice it into an ICE
-// Matrix4, invert the affine (the world->space matrix is the inverse of the
-// space->world transform), and write the inverted matrix to *lpMatrix.
-//
-// The Identity seed is written before the affine is spliced in (a defensive
-// init); the spliced affine then overwrites all four rows before the inverse runs.
-// ---------------------------------------------------------------------------
-void ICEAuthor::GetWorldTransformationMatrix(Matrix4* lpMatrix, u8 lu8Space) const
+void ICEAuthor::GetWorldTransformationMatrix(Matrix4* lpMatrix, u8 lu8Space, u8 /*lu8Avatar*/) const
 {
     Matrix4 lWorld;
     ICEMath::Identity(&lWorld);
-
-    const Matrix44Affine lToWorld =
-        mpCameraSpaceHandler->GetTransformToWorld((eICESpace)lu8Space);
-    AffineToMatrix4(&lWorld, lToWorld);
-
+    mpCameraSpaceHandler->GetSpaceTransformationMatrix(&lWorld, lu8Space);
     ICEMath::InvertTransformationMatrix(&lWorld, &lWorld);
     *lpMatrix = lWorld;
 }
 
 // ---------------------------------------------------------------------------
-// TransformSpace
+// TransformSpace  @0x82538370
 //
-// Re-express a point from a source reference space into a destination reference
-// space. The point is first carried from the source space into world space via
-// the source space->world affine (lu8SrcA), then from world space into the
-// destination space via the world->destination matrix (the inverse built by
-// GetWorldTransformationMatrix for lu8DstA). The point is transformed in place.
-//
-// FLAG (B-space args unused on this path): the declared signature carries a
-// source-B and destination-B space (lu8SrcB / lu8DstB) for the blended six-space
-// TransformToWorld overload. This path uses only the single-space space->world
-// affine (lu8SrcA) and the single-space world->space matrix (lu8DstA); lu8SrcB /
-// lu8DstB are accepted (the eye/look switch callers pass the resolved B spaces)
-// but not consumed here -- the build's body reads only the A space for each of the
-// two transforms. Marked unused to keep the call shape the callers rely on.
+// Re-express a point from a source reference space into a destination one, in place: out of the source space into the
+// world, then through the world-to-space matrix of the destination. Each step is the vector with a zero w lane times the
+// affine (rwmath's Mult(Vector4, Matrix44Affine)) plus the affine's translation row (0x82538450, 0x825384BC). The source
+// avatar (r6) is not read.
 // ---------------------------------------------------------------------------
-void ICEAuthor::TransformSpace(Vector3* lpPointVector, u8 lu8SrcA, u8 /*lu8SrcB*/,
-                               u8 lu8DstA, u8 /*lu8DstB*/) const
+void ICEAuthor::TransformSpace(Vector3* lpPoint, u8 lu8SrcA, u8 /*lu8SrcB*/, u8 lu8DstA, u8 lu8DstB) const
 {
-    f32* const lpPoint = reinterpret_cast<f32*>(lpPointVector);
-    // Source space -> world. Identity-seed the matrix (overwritten by the affine
-    // splice), fetch the source space->world affine, and project the point with
-    // its w lane forced to 0; TransformPoint then adds the row3 translation
-    // unconditionally (the affine point transform).
-    Matrix4 lSrcToWorld;
-    ICEMath::Identity(&lSrcToWorld);
-    const Matrix44Affine lToWorld =
-        mpCameraSpaceHandler->GetTransformToWorld((eICESpace)lu8SrcA);
-    AffineToMatrix4(&lSrcToWorld, lToWorld);
+    Matrix4 lMatrix;
+    ICEMath::Identity(&lMatrix);
+    mpCameraSpaceHandler->GetSpaceTransformationMatrix(&lMatrix, lu8SrcA);
 
-    lpPoint[3] = 0.0f;
-    TransformPoint(lpPoint, lSrcToWorld);
+    Vector4 lPoint;
+    ICEMath::Vector3ToVector4(*lpPoint, lPoint, 0.0f);
+    lPoint = rw::math::vpu::Mult(lPoint, lMatrix);
+    *lpPoint = Vector3(lPoint.mV) + lMatrix.wAxis;
 
-    // World -> destination space (the inverse the destination space's
-    // GetWorldTransformationMatrix yields), then project the world point again,
-    // with its w lane again forced to 0 (TransformPoint adds row3 unconditionally).
-    Matrix4 lWorldToDst;
-    GetWorldTransformationMatrix(&lWorldToDst, lu8DstA);
-
-    lpPoint[3] = 0.0f;
-    TransformPoint(lpPoint, lWorldToDst);
+    GetWorldTransformationMatrix(&lMatrix, lu8DstA, lu8DstB);
+    ICEMath::Vector3ToVector4(*lpPoint, lPoint, 0.0f);
+    lPoint = rw::math::vpu::Mult(lPoint, lMatrix);
+    *lpPoint = Vector3(lPoint.mV) + lMatrix.wAxis;
 }
 
 // ---------------------------------------------------------------------------

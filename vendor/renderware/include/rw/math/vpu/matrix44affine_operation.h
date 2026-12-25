@@ -186,6 +186,22 @@ namespace vpu
         return Vector3(result);
     }
 
+    // DecFIGS matrix44affine_operation_platform_inline.h:65 `Vector4 Mult(Vector4, Matrix44Affine)`: the row vector times the affine, whose
+    // rows hold no w, so the vector keeps its own (always_inline in the SDK). ARTIST expands it in ICE::ICEAuthor::TransformSpace
+    // (0x82538410..0x8253844C: four splats, vmaddfp row * splat onto zero, then the vector's w lane by vrlimi128).
+    __forceinline Vector4 Mult(Vector4::InParam v, Matrix44Affine::InParam m)
+    {
+        const VectorIntrinsic x = __vspltw(v.mV, 0);
+        const VectorIntrinsic y = __vspltw(v.mV, 1);
+        const VectorIntrinsic z = __vspltw(v.mV, 2);
+        const VectorIntrinsic w = __vspltw(v.mV, 3);
+        VectorIntrinsic result = __vmaddfp(m.xAxis.mV, x, __vspltisw(0));
+        result = __vmaddfp(m.yAxis.mV, y, result);
+        result = __vmaddfp(m.zAxis.mV, z, result);
+        result = __vmaddfp(m.wAxis.mV, w, result);
+        return Vector4(__vrlimi(result, v.mV, 1, 0));
+    }
+
     // -- composition --------------------------------------------------------------------
 
     // Mult(m, b): the affine matrix product `m * b` (row-major), rwmath 1.02.00's body (DecFIGS

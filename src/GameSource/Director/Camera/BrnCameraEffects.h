@@ -65,7 +65,6 @@ struct CameraEffects
     //   this+0 / this+0x21 and read the has-flags at +0xB7/+0xB8).
     HookNameStringWrapper mStartHookNameString;   // +0x00 (33 bytes)
     HookNameStringWrapper mStopHookNameString;    // +0x21 (33 bytes -> ends +0x42)
-    u8  maReserved42[0x44 - 0x42];                // +0x42 .. +0x43
 
     // +0x44: the embedded motion-blur parameter block (the Construct asm zeroes its two
     //   blur amounts at +0x44/+0x48 and its two bool flags at +0x4C/+0x4D). Shared type
@@ -108,7 +107,7 @@ struct CameraEffects
     // word and stores it with `stw r10, 0x100(r3)` -- ICECamera +0x100 == its embedded Camera (+0x10)
     // + mEffects (+0x68) + 0x88. DWARF name and type: BrnCameraEffects.h:306 `uint32_t muFadeColor`.
     u32 muFadeColor;                   // +0x88
-    u8  maReserved8C[0x90 - 0x8C];     // +0x8C meOverlay (DWARF :307; no consumer attested yet)
+    s32 meOverlay;                     // +0x8C (DWARF :307, BrnDirector::OverlayEnums::EOverlay, whose values no build lists)
 
     // +0x90 / +0x94: the per-camera BLOOM MODIFIERS (DWARF :309 mfBloomThreshold, :310
     //   mfBloomLuminance). CARVED 2026-08-16 out of the old maReserved84 span, X360-attested by
@@ -208,8 +207,8 @@ struct CameraEffects
     bool mbSetTimeOfDay;                          // +0xB9
 
     // DWARF :330; ARTIST Renderer::Update 82405FA8..5FC8 reads +0xBA.
-    bool mbRequestingScreenshot;                  // +0xBA
-    u8   maReservedBB[1];                         // +0xBB final padding byte
+    bool mbRequestingScreenshot;                  // +0xBA; the padding after it, at +0x42 and in the request block is not
+                                                  // copied by the assignment (ARTIST 0x82218DA8)
 
     // The shake-request read accessors (DWARF: CameraEffects::GetShakeAmplitude is named
     // by the PerlinShakeController::Update hint; GetShakeFrequency by symmetry).

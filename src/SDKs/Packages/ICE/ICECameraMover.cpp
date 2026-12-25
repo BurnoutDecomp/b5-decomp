@@ -292,10 +292,10 @@ void ICECameraMover::UpdateTransformationMatrix(f32 /*lfTimeStep*/)
     rw::math::vpu::VecFloat lvSin, lvCos;
     rw::math::vpu::SinCos(rw::math::vpu::VecFloat(lfDutch), lvSin, lvCos);
 
-    mWorldToCamera.maRows[2].mV = lCameraXform.zAxis.mV;
-    mWorldToCamera.maRows[3].mV = lCameraXform.wAxis.mV;
-    mWorldToCamera.maRows[0].mV = __vmaddfp(lCameraXform.yAxis.mV, lvSin.mV, __vmulfp(lCameraXform.xAxis.mV, lvCos.mV));
-    mWorldToCamera.maRows[1].mV =
+    mWorldToCamera.zAxis.mV = lCameraXform.zAxis.mV;
+    mWorldToCamera.wAxis.mV = lCameraXform.wAxis.mV;
+    mWorldToCamera.xAxis.mV = __vmaddfp(lCameraXform.yAxis.mV, lvSin.mV, __vmulfp(lCameraXform.xAxis.mV, lvCos.mV));
+    mWorldToCamera.yAxis.mV =
         __vsubfp(__vmulfp(lCameraXform.yAxis.mV, lvCos.mV), __vmulfp(lCameraXform.xAxis.mV, lvSin.mV));
 }
 

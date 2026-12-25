@@ -8,6 +8,8 @@
 
 #include "SDKs/EATech/include/rw/math/vpu/detail/quaternion_operation_inline.h"
 #include "SDKs/EATech/include/rw/math/vpu/trig.h"
+#include "SDKs/EATech/include/rw/math/vpu/constants.h"   // GetVecFloat_Zero / One
+#include "rw/math/vpu/vector4_operation.h"               // Normalize(Quaternion)
 #include "rw/math/fpu/trig.h"
 #include "rw/math/fpu/constants.h"
 
@@ -17,6 +19,40 @@ namespace math
 {
 namespace vpu
 {
+    // DecFIGS quaternion_operation_platform_inline.h:39: the normalised blend along the shorter arc. ARTIST expands it in
+    // CameraShakeICEController::Update 0x8223F50C..0x8223F56C: both blends, the select on the sign of the dot product, then
+    // Normalize.
+    __forceinline Quaternion Lerp(Quaternion::InParam quat1, Quaternion::InParam quat2, VecFloat::InParam t)
+    {
+        const VectorIntrinsic negative = __vnmsubfp(__vaddfp(quat2.mV, quat1.mV), t.mV, quat1.mV);
+        const VectorIntrinsic positive = __vmaddfp(__vsubfp(quat2.mV, quat1.mV), t.mV, quat1.mV);
+        const VectorIntrinsic mask = __vcmpgtfp(__vmsum4fp(quat1.mV, quat2.mV), __vspltisw(0));
+        return Normalize(Quaternion(__vsel(negative, positive, mask)));
+    }
+
+    // DecFIGS quaternion_operation_platform_inline.h:66: the great-circle interpolation along the shorter arc, a Lerp when the
+    // two are less than VECTOR_MIN_SLERP_ANGLE apart. ARTIST expands it in CameraShakeICEController::Update
+    // 0x8223F4B4..0x8223F60C.
+    __forceinline Quaternion SLerp(Quaternion::InParam quat1, Quaternion::InParam quat2, VecFloat::InParam t)
+    {
+        Quaternion from = quat1;
+        VecFloat cosTheta = Dot(quat1, quat2);
+        if (cosTheta < GetVecFloat_Zero())
+        {
+            from = Negate(from);
+            cosTheta = -cosTheta;
+        }
+        if (cosTheta > Cos(VecFloat(::rw::math::fpu::VECTOR_MIN_SLERP_ANGLE)))
+        {
+            return Lerp(from, quat2, t);
+        }
+        const VecFloat theta = ACos(cosTheta);
+        const VecFloat sinTheta = Sin(theta);
+        const VecFloat beta = Sin((GetVecFloat_One() - t) * theta) / sinTheta;
+        const VecFloat alpha = Sin(t * theta) / sinTheta;
+        return Quaternion(__vaddfp(__vmulfp(from.mV, beta.mV), __vmulfp(quat2.mV, alpha.mV)));
+    }
+
     // quaternion_operation_platform_inline.h:99: the interpolation without the shortest-arc and near-parallel tests of
     // SLerp: below QUATERNION_SLERP_DOT_TOLERANCE the weights are sin((1 - t) theta) / sin(theta) and sin(t theta) /
     // sin(theta), otherwise t and 1 - t as they are (a Lerp).

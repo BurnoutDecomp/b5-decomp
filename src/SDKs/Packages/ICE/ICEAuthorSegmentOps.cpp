@@ -109,8 +109,9 @@ bool ICEAuthor::InsertTakeSegment(f32 lfTangent, f32 lfSegmentLength)
     else
     {
         const u16 lu16Interval = mEditTake.GetCurrentInterval(KI_ICE_ASSEMBLY_CHANNEL);
-        if (ICEMath::Abs(lfParameter - GetIntervalStart(KI_ICE_ASSEMBLY_CHANNEL, lu16Interval))
-            > ICEMath::Abs(lfParameter - GetIntervalStart(KI_ICE_ASSEMBLY_CHANNEL, lu16Interval + 1)))
+        const s32 liInterval = lu16Interval;
+        if (ICEMath::Abs(lfParameter - GetIntervalStart(KI_ICE_ASSEMBLY_CHANNEL, liInterval))
+            > ICEMath::Abs(lfParameter - GetIntervalStart(KI_ICE_ASSEMBLY_CHANNEL, liInterval + 1)))
             liFirstKey = GetIntervalKey(KI_ICE_ASSEMBLY_CHANNEL, lu16Interval + 1);
         else
             liFirstKey = GetIntervalKey(KI_ICE_ASSEMBLY_CHANNEL, lu16Interval);
@@ -126,8 +127,9 @@ bool ICEAuthor::InsertTakeSegment(f32 lfTangent, f32 lfSegmentLength)
     else
     {
         const u16 lu16Interval = mEditTake.GetCurrentInterval(KI_ICE_ASSEMBLY_CHANNEL);
-        if (ICEMath::Abs(lfParameter - GetIntervalStart(KI_ICE_ASSEMBLY_CHANNEL, lu16Interval))
-            > ICEMath::Abs(lfParameter - GetIntervalStart(KI_ICE_ASSEMBLY_CHANNEL, lu16Interval + 1)))
+        const s32 liInterval = lu16Interval;
+        if (ICEMath::Abs(lfParameter - GetIntervalStart(KI_ICE_ASSEMBLY_CHANNEL, liInterval))
+            > ICEMath::Abs(lfParameter - GetIntervalStart(KI_ICE_ASSEMBLY_CHANNEL, liInterval + 1)))
             liLastKey = GetIntervalKey(KI_ICE_ASSEMBLY_CHANNEL, lu16Interval + 1);
         else
             liLastKey = GetIntervalKey(KI_ICE_ASSEMBLY_CHANNEL, lu16Interval);
@@ -139,9 +141,9 @@ bool ICEAuthor::InsertTakeSegment(f32 lfTangent, f32 lfSegmentLength)
 
     JumpToPreviousKey();
 
-    mEditTake.SetValue(KI_ICE_ELEMENT_TAKE_START, liFirstKey, lfTangent);
-    mEditTake.SetValue(KI_ICE_ELEMENT_TAKE_NUMBER, liFirstKey, miSubTakeGuid);
-    mEditTake.SetValue(KI_ICE_ELEMENT_CONTAINS_SUBTAKE, liFirstKey, 1);
+    mEditTake.SetValue(KI_ICE_ELEMENT_TAKE_START, liFirstKey, ICEValue(lfTangent));
+    mEditTake.SetValue(KI_ICE_ELEMENT_TAKE_NUMBER, liFirstKey, ICEValue(miSubTakeGuid));
+    mEditTake.SetValue(KI_ICE_ELEMENT_CONTAINS_SUBTAKE, liFirstKey, ICEValue(1));
 
     mEditTake.SetParameter(lfParameter, true, false);
     return true;

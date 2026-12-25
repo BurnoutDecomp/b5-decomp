@@ -638,7 +638,7 @@ namespace BrnDirector
         {
             if (mbWaitingForOnlinePostEventFinish)
             {
-                std::memcpy(&mSavedPrepareForModeAction, lpPrepareAction, sizeof(mSavedPrepareForModeAction));
+                mSavedPrepareForModeAction = *lpPrepareAction;
                 mbSavedPrepareForModeAction = true;
             }
             else

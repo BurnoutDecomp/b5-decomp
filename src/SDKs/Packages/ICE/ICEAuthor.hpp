@@ -307,7 +307,7 @@ struct ICEAuthor
     f32  GetIntervalStart(s32 liChannel, u16 lu16Interval) const { return mEditTake.GetIntervalStart(liChannel, lu16Interval); }
 
     // --- transform / space ---
-    void GetWorldTransformationMatrix(Matrix4* lpMatrix, u8 lu8Space) const;
+    void GetWorldTransformationMatrix(Matrix4* lpMatrix, u8 lu8Space, u8 lu8Avatar) const;
     void TransformSpace(Vector3* lpPoint, u8 lu8SrcA, u8 lu8SrcB, u8 lu8DstA, u8 lu8DstB) const;
     void SwitchEyeSpace(u16 lu16Interval, u8 lu8SpaceA, u8 lu8SpaceB);
     void SwitchLookSpace(u16 lu16Interval, u8 lu8SpaceA, u8 lu8SpaceB);

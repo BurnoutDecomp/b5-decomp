@@ -47,10 +47,10 @@ namespace ICE
         // 1. Copy the take matrix into the director camera's transform (this+0x10): four
         //    lvx128/stvx128 row moves, 0x82531ADC..0x82531B08.
         rw::math::vpu::Matrix44Affine lCamera;
-        lCamera.xAxis.mV = lpMatrix->maRows[0].mV;
-        lCamera.yAxis.mV = lpMatrix->maRows[1].mV;
-        lCamera.zAxis.mV = lpMatrix->maRows[2].mV;
-        lCamera.wAxis.mV = lpMatrix->maRows[3].mV;
+        lCamera.xAxis.mV = lpMatrix->xAxis.mV;
+        lCamera.yAxis.mV = lpMatrix->yAxis.mV;
+        lCamera.zAxis.mV = lpMatrix->zAxis.mV;
+        lCamera.wAxis.mV = lpMatrix->wAxis.mV;
         mCamera.mTransform = lCamera;
 
         // 2. Revalidate the freshly-installed transform.

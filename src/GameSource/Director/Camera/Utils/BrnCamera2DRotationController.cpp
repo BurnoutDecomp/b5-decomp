@@ -3,7 +3,8 @@
 #include "GameSource/Director/Camera/Utils/CameraUtils.h"   // GetSmallestDifferenceBetweenDegsAngles
 #include "rw/math/fpu/scalar_operation.h"                   // rw::math::fpu::Clamp
 
-#include <cmath>
+#include "rw/math/fpu/trig.h"                               // rw::math::fpu::ACos
+#include "rw/math/vpu/vector2_operation.h"                  // Magnitude / Normalize / Dot
 
 namespace BrnDirector
 {
@@ -30,72 +31,52 @@ namespace Utils
         mbIsLookback = false;
     }
 
-    // @ 0x8220BFE0
-    // Fold this frame's 2D look-stick input into the rotation controller: age the
-    // rotation timer, latch the look-back edge, and drive mfRotationAngleDegs toward
-    // the stick heading (or back toward centre once the stick is released past its
-    // hold time). Store-for-store from BURNOUT_X360_ARTIST.XEX.
-    void Camera2DRotationController::Update(f32 lfTimestep, Vector2 lStick, bool lbLookback, bool lbPaused)
+    // ARTIST 0x8220BFE0; the line numbers are the PS3 line table's.
+    void Camera2DRotationController::Update(f32 lfTimestep, const Vector2 lStick, bool lbLookback, bool lbPaused)
     {
-        // Age the rotation timer and latch the look-back state for edge detection.
-        mfTimeSinceRotation += lfTimestep;
+        mfTimeSinceRotation += lfTimestep;                 // :57
         mbIsLookbackLastFrame = mbIsLookback;
-        mbIsLookback          = lbLookback;
+        mbIsLookback = lbLookback;
 
-        // Dead-zone test: the stick counts as "pushed" once its magnitude reaches the
-        // dead-zone radius (kfDeadZoneRadius == 0.5, flt_82001DA0). The console works
-        // over the x/y lanes only (the packed scratch vector is {0.5, 0}).
-        const f32 lfStickMagnitude =
-            std::sqrt(lStick.mV.v[0] * lStick.mV.v[0] + lStick.mV.v[1] * lStick.mV.v[1]);
-
-        if (lfStickMagnitude >= kfDeadZoneRadius)
+        if (rw::math::vpu::Magnitude(lStick) >= kfDeadZoneRadius)     // :63
         {
-            // Entering (or holding) a rotation: reset the hold timer on the leading edge.
             if (!mbIsRotated)
             {
                 mfTimeSinceRotation = 0.0f;
-                mbIsRotated         = true;
+                mbIsRotated = true;
             }
-
-            // Snapshot the normalised stick direction (rsqrt-Newton normalise on console).
-            const f32 lfInvMagnitude = 1.0f / lfStickMagnitude;
-            const f32 lfNormalisedX = lStick.mV.v[0] * lfInvMagnitude;
-            const f32 lfNormalisedY = lStick.mV.v[1] * lfInvMagnitude;
-            mStickVector = rw::math::vpu::Vector2(lfNormalisedX, lfNormalisedY);
+            mStickVector = rw::math::vpu::Normalize(lStick);
         }
-        else if (mbIsRotated && !lbPaused && mfTimeSinceRotation > mfMinRotationTime)
+        else if (mbIsRotated && !lbPaused)                 // :76
         {
-            // Stick released past the minimum-hold time: drop the rotation and clear
-            // the held direction; the angle then eases back to centre next frames.
-            mbIsRotated = false;
-            mStickVector.SetZero();
-            return;
+            if (mfTimeSinceRotation > mfMinRotationTime)
+            {
+                mbIsRotated = false;
+                mStickVector.SetZero();
+                return;
+            }
         }
 
-        // Target angle for this frame (degrees). Zero (centre) unless actively rotated.
-        f32 lfTargetAngleDegs = 0.0f;
+        // The held stick's angle from straight up, negative to the left.
+        f32 lfTargetAngleDegs = 0.0f;                      // :90
         if (mbIsRotated)
         {
-            // Angle of the held stick direction away from straight-up (0,1). Dot with
-            // {0,1} == mStickVector.y.
-            const f32 lfDot = rw::math::fpu::Clamp(mStickVector.mV.v[1], -1.0f, 1.0f);
-            lfTargetAngleDegs = static_cast<f32>(std::acos(lfDot)) * rw::math::fpu::RADIANS_TO_DEGREES;
-            // Negate when the stick is pushed to the LEFT (x lane below zero). The
-            // console test is vcmpgtfp. 0.0 > mStickVector.x, i.e. x < 0.
-            if (mStickVector.mV.v[0] < 0.0f)
+            lfTargetAngleDegs = rw::math::fpu::ACos(rw::math::fpu::Clamp(
+                rw::math::vpu::Dot(Vector2(0.0f, 1.0f), mStickVector).GetFloat(), -1.0f, 1.0f)) * rw::math::fpu::RADIANS_TO_DEGREES;
+            if (mStickVector.X() < 0.0f)                   // :96
             {
-                lfTargetAngleDegs = lfTargetAngleDegs * -1.0f;
+                lfTargetAngleDegs *= -1.0f;
             }
         }
 
-        // Blend the stored angle toward the target along the shortest arc. Use the
-        // active blend factor while rotated, the return blend factor while easing back.
-        const f32 lfDelta =
-            GetSmallestDifferenceBetweenDegsAngles(mfRotationAngleDegs, lfTargetAngleDegs);
-        const f32 lfBlendFactor = mbIsRotated ? mfRotationBlendFactor : mfRotationReturnBlendFactor;
-        mfRotationAngleDegs = lfDelta * lfBlendFactor + mfRotationAngleDegs;
-
-        // Wrap the accumulated angle back into (-180, 180].
+        if (mbIsRotated)                                   // :104
+        {
+            mfRotationAngleDegs += GetSmallestDifferenceBetweenDegsAngles(mfRotationAngleDegs, lfTargetAngleDegs) * mfRotationBlendFactor;
+        }
+        else
+        {
+            mfRotationAngleDegs += GetSmallestDifferenceBetweenDegsAngles(mfRotationAngleDegs, lfTargetAngleDegs) * mfRotationReturnBlendFactor;
+        }
         mfRotationAngleDegs = GetSmallestDifferenceBetweenDegsAngles(0.0f, mfRotationAngleDegs);
     }
 }

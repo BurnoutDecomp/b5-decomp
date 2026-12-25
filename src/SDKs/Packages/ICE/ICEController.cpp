@@ -190,26 +190,22 @@ void ICEController::MoveCursor()
     f32 lfParameter = mEditTake.GetParameter();
     const f32 lfSpeed = GetShuttleSpeed();
     mfCursorRatio = lfSpeed;
-    mfCursorParam = lfParameter;
-
     const f32 lfDelta = (JoyVelocity(34) - JoyVelocity(33)) * mpMenuB->GetTimestep() * mfBarFade * lfSpeed;
-    const bool lbApply = JoyVelocity(18) > KF_ICE_PARAM_ENGAGE_THRESHOLD;
-    SetParameterChange(lfDelta, lbApply);
+    mfCursorParam = lfParameter;
+    SetParameterChange(lfDelta, JoyVelocity(18) > KF_ICE_PARAM_ENGAGE_THRESHOLD);
 
     // The visible range follows the cursor over either edge.
     lfParameter = mEditTake.GetParameter();
     f32* lpfRange = (miState == E_ICE_AUTHOR_STATE_ASSEMBLY_MARK) ? &mfZoomLo : &mfRangeLo;
     if (lfParameter < lpfRange[0])
     {
-        const f32 lfShift = lpfRange[0] - lfParameter;
+        lpfRange[1] -= lpfRange[0] - lfParameter;
         lpfRange[0] = lfParameter;
-        lpfRange[1] -= lfShift;
     }
     else if (lfParameter > lpfRange[1])
     {
-        const f32 lfShift = lfParameter - lpfRange[1];
+        lpfRange[0] += lfParameter - lpfRange[1];
         lpfRange[1] = lfParameter;
-        lpfRange[0] += lfShift;
     }
 }
 

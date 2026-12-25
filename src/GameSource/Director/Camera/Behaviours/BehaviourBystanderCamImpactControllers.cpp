@@ -59,15 +59,6 @@ const ::VecFloat ImpactSlomoController::K_MIN_VELOCITY_SQUARED_MPS((CgsCore::KF_
 
 namespace
 {
-    // ---- ImpactSlomoController constants, read from the X360 .rdata ----------------------
-    const f32 KF_SLOMO_DURATION          = 2.0f;        // flt_82CDAD34 -- burst length, seconds
-    const f32 KF_MIN_TIME_BETWEEN_SLOMOS = 2.0f;        // flt_82CDAD30 -- cool-down, seconds
-    // The in-burst sim-time scale 0.2857143 is CameraEffects' header constant KF_SLO_MO_FACTOR (DWARF BrnCameraEffects.h:37,
-    // image word 0x3E924925 at 0x8200177C, next to KF_SUPER_SLO_MO_FACTOR's 1/30 at 0x82001778 in the unity's header-constant
-    // block): ARTIST reads both uses from that slot.
-    const f32 KF_REAL_TIME_SCALE         = 1.0f;        // flt_82001C98 -- normal real time
-    const f32 KF_MIN_AIR_HEIGHT_M        = 1.0f;        // flt_82001C98 -- the vertical-distance gate
-
     // ---- ImpactShakeController constants ------------------------------------------------
     // ImpactShakeController::Update's five tunables are function locals in DWARF (BehaviourBystanderCam.cpp
     // :144 kfScale, :145 kfMaxImpactOutput, :146 kfImpactDampeningSpeedRange, :157 sfMinDistanceSq, :158
@@ -78,34 +69,11 @@ namespace
 }
 
 // ============================================================================
-// BrnDirector::Camera::ImpactSlomoController::Update @0x82227230
+// BrnDirector::Camera::ImpactSlomoController::Update @0x82227230 (DWARF BehaviourBystanderCam.cpp:46)
 //
-// A three-armed slow-motion timer, state held in two floats plus the first-frame latch:
-//
-//   mbFirstFrameOfSlomo = false
-//   if (mfTimeInSlomo <= 0)                         // not currently in a burst
-//       lbShouldDoSlomo = |linVel.current|^2 > 30MPH^2
-//                      && linVel.previous.y > 0 && linVel.current.y < 0   // a vertical flip
-//                      && (no ground under the car || more than 1 m above it)
-//       if (mfTimeSinceLastSlomo >= 2.0 && lbShouldDoSlomo)
-//            enter:   mfTimeInSlomo += dt; simTimeScale = 0.2857143; firstFrame = true
-//       else if (!lbDontSetRealTime)
-//            simTimeScale = 1.0
-//       mfTimeSinceLastSlomo += dt
-//   else if (mfTimeInSlomo < 2.0)                   // sustaining
-//       mfTimeInSlomo += dt; simTimeScale = 0.2857143
-//   else                                            // expired
-//       mfTimeInSlomo = 0; mfTimeSinceLastSlomo = 0
-//       if (!lbDontSetRealTime) simTimeScale = 1.0
-//
-// ⚠️ CORRECTED HERE (2026-08-29): the two player-record probes at +0x1E8 and +0x1E0 were
-// previously read as "isOnGround" and "airTime". They are neither. RaceCarState::
-// mAboveGroundTestResult sits at +0x1C0 (mIntersectionPosition +0x1C0, mIntersectionNormal
-// +0x1D0), so +0x1E0 is mfVerticalDistance and +0x1E8 is mbValid -- the car's height above the
-// ground and whether the ground test found anything at all. The gate is "airborne", expressed
-// as "no ground beneath, or more than a metre above it", which is what a slow-motion trigger on
-// a downward flip should read. The old names would have sent the next reader looking for an
-// air-time field on the published record; there isn't one at that offset.
+// A burst of slow motion when the car, faster than 30 mph and more than a metre above the ground (or above none), starts to
+// fall. The impact force and speed the function sets up (:79..:84, the shake controller's own) are not used: ARTIST keeps
+// their two GetPlayer calls, 0x822272D0 / 0x822272D8.
 // ============================================================================
 void ImpactSlomoController::Update(Camera& lrCamera, f32 lfTimestep,
                                    const AllVehicleData& lrVehicles,
@@ -113,70 +81,58 @@ void ImpactSlomoController::Update(Camera& lrCamera, f32 lfTimestep,
                                    DebugPrinter& /*lrDebugPrinter*/,
                                    bool lbDontSetRealTime)
 {
-    mbFirstFrameOfSlomo = false;                       // stb 0, 8(this)
+    static f32 sfSlomoDuration        = 2.0f;   // :48  0x82CDAD34
+    static f32 sfMinTimeBetweenSlomos = 2.0f;   // :49  0x82CDAD30
 
-    if (mfTimeInSlomo <= 0.0f)                         // not currently in a burst
+    mbFirstFrameOfSlomo = false;                // :51
+
+    if (mfTimeInSlomo > 0.0f)                   // :53
     {
-        bool lbShouldDoSlomo = false;
-
-        // The velocity journal of the tracked car (asm: the callee is handed tracker + 0x90,
-        // which is VehicleTracker::mLinearVelocityJournal).
-        const VehicleTracker::Vector3Journal& lrLinearVelocity =
-            lrPlayerTracker.GetLinearVelocityJournal();
-
-        const rw::math::vpu::Vector3 lCurrentVelocity = lrLinearVelocity.GetCurrent();
-
-        // vmsum3fp128 v0,v0,v0 then vcmpgtfp against the splatted 30 MPH^2 literal.
-        if (rw::math::vpu::MagnitudeSquared(lCurrentVelocity) > K_MIN_VELOCITY_SQUARED_MPS)
+        if (mfTimeInSlomo >= sfSlomoDuration)   // :56
         {
-            // vspltw lane 1 (.y) of each sample: rising last frame, falling this frame.
-            if (lrLinearVelocity.GetPrevious(0).GetY() > 0.0f && lCurrentVelocity.GetY() < 0.0f)
+            mfTimeInSlomo = 0.0f;
+            mfTimeSinceLastSlomo = 0.0f;
+            if (!lbDontSetRealTime)
             {
-                const VehicleInfo& lrPlayer = lrVehicles.GetPlayer();
-                const BrnPhysics::Vehicle::AboveGroundTestResult& lrGround =
-                    lrPlayer.mRaceCarState.mAboveGroundTestResult;
-
-                // lbz 0x1E8(player) -- no valid ground result at all => airborne.
-                if (!lrGround.mbValid)
-                {
-                    lbShouldDoSlomo = true;
-                }
-                // lfs 0x1E0(player) -- otherwise, more than a metre clear of the ground.
-                // (The console re-issues GetPlayer() for this second probe; one read here.)
-                else if (lrVehicles.GetPlayer().mRaceCarState.mAboveGroundTestResult
-                             .mfVerticalDistance > KF_MIN_AIR_HEIGHT_M)
-                {
-                    lbShouldDoSlomo = true;
-                }
+                lrCamera.GetEffects().SetUsingRealTime();
             }
         }
-
-        if (mfTimeSinceLastSlomo >= KF_MIN_TIME_BETWEEN_SLOMOS && lbShouldDoSlomo)
+        else
         {
-            mfTimeInSlomo += lfTimestep;                                  // stfs ..., 4(this)
-            lrCamera.GetEffects().mfSimTimeScale = KF_SLO_MO_FACTOR;   // stfs, 0x104(camera)
-            mbFirstFrameOfSlomo = true;                                   // stb 1, 8(this)
+            mfTimeInSlomo += lfTimestep;        // :70
+            lrCamera.GetEffects().SetUsingNormalSloMo();
         }
-        else if (!lbDontSetRealTime)
-        {
-            lrCamera.GetEffects().mfSimTimeScale = KF_REAL_TIME_SCALE;    // stfs 1.0, 0x104(camera)
-        }
-
-        mfTimeSinceLastSlomo += lfTimestep;                               // stfs ..., 0(this)
     }
-    else if (mfTimeInSlomo < KF_SLOMO_DURATION)        // sustaining the burst
+    else
     {
-        mfTimeInSlomo += lfTimestep;
-        lrCamera.GetEffects().mfSimTimeScale = KF_SLO_MO_FACTOR;
-    }
-    else                                               // the burst has expired
-    {
-        mfTimeInSlomo        = 0.0f;                   // stfs 0.0, 4(this)
-        mfTimeSinceLastSlomo = 0.0f;                   // stfs 0.0, 0(this)
-        if (!lbDontSetRealTime)
+        bool lbShouldDoSlomo = false;           // :76
+
+        float      lfImpactForce               = lrVehicles.GetPlayer().mfHardestImpact;   // :79
+        f32        kfScale                     = 8.0e-08f;   // :80, the shake controller's (0x82CDAD7C)
+        const f32  kfMaxImpactOutput           = 0.5f;       // :81
+        f32        kfImpactDampeningSpeedRange = 30.0f;      // :82, the shake controller's (0x82CDAD78)
+        f32        lfAbsSpeed = rw::math::fpu::Abs(lrVehicles.GetPlayer().mRaceCarState.mfSpeedMPH);   // :84
+
+        if (rw::math::vpu::MagnitudeSquared(lrPlayerTracker.GetLinearVelocityJournal().GetCurrent()) > K_MIN_VELOCITY_SQUARED_MPS   // :97
+            && lrPlayerTracker.GetLinearVelocityJournal().GetPrevious(0).GetY() > rw::math::vpu::GetVecFloat_Zero()
+            && lrPlayerTracker.GetLinearVelocityJournal().GetCurrent().GetY() < rw::math::vpu::GetVecFloat_Zero()
+            && (!lrVehicles.GetPlayer().mRaceCarState.mAboveGroundTestResult.mbValid
+                || lrVehicles.GetPlayer().mRaceCarState.mAboveGroundTestResult.mfVerticalDistance > 1.0f))
         {
-            lrCamera.GetEffects().mfSimTimeScale = KF_REAL_TIME_SCALE;
+            lbShouldDoSlomo = true;
         }
+
+        if (mfTimeSinceLastSlomo >= sfMinTimeBetweenSlomos && lbShouldDoSlomo)   // :105
+        {
+            mfTimeInSlomo += lfTimestep;
+            lrCamera.GetEffects().SetUsingNormalSloMo();
+            mbFirstFrameOfSlomo = true;
+        }
+        else if (!lbDontSetRealTime)            // :113
+        {
+            lrCamera.GetEffects().SetUsingRealTime();
+        }
+        mfTimeSinceLastSlomo += lfTimestep;     // :118
     }
 }
 

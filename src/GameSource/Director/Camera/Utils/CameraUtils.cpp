@@ -575,25 +575,25 @@ f32 GetSmallestDifferenceBetweenRadAngles(f32 lrFrom, f32 lrTo)
     // DWARF locals of this function: lrAngle (the assert text names it), lStrStream (the :578 stream).
     f32 lrAngle = lrTo - lrFrom;
 
-    if (lrAngle >= (2.0f * rw::math::fpu::PI) /* 0x82001C94 */ || lrAngle <= -(2.0f * rw::math::fpu::PI) /* 0x82004980 */)
+    if (lrAngle >= rw::math::fpu::TWO_PI /* 0x82001C94 */ || lrAngle <= -rw::math::fpu::TWO_PI /* 0x82004980 */)
     {
         // `fctiwz` truncates toward zero, so this is the sign-preserving remainder.
-        lrAngle -= static_cast<f32>(static_cast<s32>(lrAngle / (2.0f * rw::math::fpu::PI) /* 1 / 2 pi: 0x82001C90 */)) * (2.0f * rw::math::fpu::PI) /* 0x82001C94 */;
+        lrAngle -= static_cast<f32>(static_cast<s32>(lrAngle / rw::math::fpu::TWO_PI /* 1 / 2 pi: 0x82001C90 */)) * rw::math::fpu::TWO_PI /* 0x82001C94 */;
     }
 
     // .cpp:578 -- streamed message, strict band (ARTIST 0x821F8A04: the lower bound is tested first).
     // Non-gating (the console's next instruction reads lrAngle regardless).
-    CGS_ASSERT_STREAM_AT(lrAngle > -(2.0f * rw::math::fpu::PI) /* 0x82004980 */ && lrAngle < (2.0f * rw::math::fpu::PI) /* 0x82001C94 */,
+    CGS_ASSERT_STREAM_AT(lrAngle > -rw::math::fpu::TWO_PI /* 0x82004980 */ && lrAngle < rw::math::fpu::TWO_PI /* 0x82001C94 */,
                          "Angle: " << lrAngle << " From: " << lrFrom << " To: " << lrTo << "\n",
                          CGS_ARTIST_FILE, 578);
 
     if (lrAngle > rw::math::fpu::PI /* 0x8200174C == rw::math::PI */)
     {
-        lrAngle -= (2.0f * rw::math::fpu::PI) /* 0x82001C94 */;
+        lrAngle -= rw::math::fpu::TWO_PI /* 0x82001C94 */;
     }
     else if (lrAngle < -rw::math::fpu::PI /* 0x82004964 */)
     {
-        lrAngle += (2.0f * rw::math::fpu::PI) /* 0x82001C94 */;
+        lrAngle += rw::math::fpu::TWO_PI /* 0x82001C94 */;
     }
 
     CGS_ASSERT_AT(lrAngle <= rw::math::fpu::PI /* 0x8200174C */ && lrAngle >= -rw::math::fpu::PI /* 0x82004964 */,

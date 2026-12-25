@@ -70,16 +70,23 @@ void CameraSpaceHandler::Construct(
     mpGamePlayCam = lpGamePlayCam;
 }
 
+// GetSpaceTransformationMatrix (DWARF ICECameraSpaceHandler.cpp:76). ARTIST expands it in ICEAuthor::GetWorldTransformationMatrix
+// (0x825382DC..0x8253832C), ICEAuthor::TransformSpace and ICEController::ToBubble / FromBubble, and keeps no copy.
+void CameraSpaceHandler::GetSpaceTransformationMatrix(Matrix4* transMat, u8 space) const
+{
+    *transMat = GetTransformToWorld((eICESpace)space);
+}
+
 // ARTIST 0x82533E70, DWARF ICECameraSpaceHandler.cpp:87: the world-to-space matrix of a space, the inverse of its
 // space-to-world one. The avatar (r6) is not read.
 void CameraSpaceHandler::GetWorldOrientationMatrix(Matrix4* orientMat, u8 space, u8 /*avatar*/) const
 {
     const Matrix44Affine lInverse =
         rw::math::vpu::InverseOfMatrixWithOrthonormal3x3(GetTransformToWorld((eICESpace)space));
-    orientMat->maRows[0].mV = lInverse.xAxis.mV;
-    orientMat->maRows[1].mV = lInverse.yAxis.mV;
-    orientMat->maRows[2].mV = lInverse.zAxis.mV;
-    orientMat->maRows[3].mV = lInverse.wAxis.mV;
+    orientMat->xAxis.mV = lInverse.xAxis.mV;
+    orientMat->yAxis.mV = lInverse.yAxis.mV;
+    orientMat->zAxis.mV = lInverse.zAxis.mV;
+    orientMat->wAxis.mV = lInverse.wAxis.mV;
 }
 
 // ---------------------------------------------------------------------------

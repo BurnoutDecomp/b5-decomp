@@ -209,7 +209,6 @@ namespace BrnDirector
         void RegisterAndUpdateRequest(EffectInterface* lpEffectInterface);
 
         HookNameStringWrapper mHookName;         // +0x00 (the request's hook name)
-        u8                    maPad21[3];        // +0x21..+0x23
         f32                   mfBlendAmount;     // +0x24
         bool                  mbStartRequested;  // +0x28
         bool                  mbStopRequest;     // +0x29

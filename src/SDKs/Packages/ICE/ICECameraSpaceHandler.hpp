@@ -129,7 +129,7 @@ public:
     Vector3 TransformToWorld(Vector3 lvPoint, eICESpace leSpace) const;
     Vector3 TransformToWorld(Vector3 lvPoint, u8 lu8A, u8 lu8B, u8 lu8C, u8 lu8D, f32 lfBlend) const;
 
-    void GetSpaceTransformationMatrix(Matrix4* lpMatrix, u8 lu8Space) const;
+    void GetSpaceTransformationMatrix(Matrix4* transMat, u8 space) const;
     void GetWorldOrientationMatrix(Matrix4* orientMat, u8 space, u8 avatar) const;
 
     // ⭐ BODIED 2026-09-27 (OWNERLIST lane L5) as the header inline the console expands: it has no

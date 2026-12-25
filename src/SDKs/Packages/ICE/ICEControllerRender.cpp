@@ -597,35 +597,25 @@ void ICEController::RenderMenus()
 // ============================================================================
 void ICEController::RenderTargetBox()
 {
-    ICEAuthor* lpAuthor = static_cast<ICEAuthor*>(this); // is-a author
-
     // The look-at reference space is the take's decoded element 31.
-    const s32 liSpace = mEditTake.GetValueInt(KI_ICE_ELEM_LOOKAT_SPACE);
-
-    // The reference-space transform for that space (the camera-space handler returns a
-    // 4-row affine by value). mpCameraSpaceHandler is the author-base camera-space
-    // handler pointer (controller +0x08).
-    // FLAG (ICEAuthor base): mpCameraSpaceHandler lives on the ICEAuthor base; reached
-    //       through the author cast until the base lands on the controller layout.
-    const Matrix44Affine lTransform =
-        lpAuthor->mpCameraSpaceHandler->GetTransformToWorld((eICESpace)liSpace);
+    Matrix4 lTransform;
+    mpCameraSpaceHandler->GetSpaceTransformationMatrix(&lTransform, (u8)mEditTake.GetValueInt(KI_ICE_ELEM_LOOKAT_SPACE));
 
     // The key the state edits: the current interval's first, or its last in the END-key states.
     const u16 lu16Key = GetIntervalKey(mEditTake.GetCurrentInterval(miCurrentChannel));
     const u16 lu16SampleKey = (u16)(lu16Key + IsEndKeyState(-1));
 
     // Sample the look-at target offset (elements 3/4/5) at the resolved key.
-    const Vector3 lLookAt(mEditTake.GetValueFloat(KI_ICE_ELEM_LOOKAT_X, lu16SampleKey),
-                          mEditTake.GetValueFloat(KI_ICE_ELEM_LOOKAT_Y, lu16SampleKey),
-                          mEditTake.GetValueFloat(KI_ICE_ELEM_LOOKAT_Z, lu16SampleKey));
+    const f32 lfLookAtX = mEditTake.GetValueFloat(KI_ICE_ELEM_LOOKAT_X, lu16SampleKey);
+    const f32 lfLookAtY = mEditTake.GetValueFloat(KI_ICE_ELEM_LOOKAT_Y, lu16SampleKey);
+    const f32 lfLookAtZ = mEditTake.GetValueFloat(KI_ICE_ELEM_LOOKAT_Z, lu16SampleKey);
+    const Vector3 lLookAt(lfLookAtX, lfLookAtY, lfLookAtZ);
 
     // Fill the box widget's transform: the reference-space rotation rows verbatim and the transformed look-at
     // point as the translation row (0x8253A164..0x8253A190: the three rows stored from v127..v125, then
     // vmulfp / vmaddfp / vmaddfp over the splatted look-at lanes and a vaddfp of wAxis).
-    mTargetBox.mTransform.xAxis = lTransform.xAxis;
-    mTargetBox.mTransform.yAxis = lTransform.yAxis;
-    mTargetBox.mTransform.zAxis = lTransform.zAxis;
-    mTargetBox.mTransform.wAxis = lTransform.wAxis + rw::math::vpu::TransformVector(lLookAt, lTransform);
+    lTransform.wAxis = lTransform.wAxis + rw::math::vpu::TransformVector(lLookAt, lTransform);
+    mTargetBox.mTransform = lTransform;
 
     // The editor's draw context rides along in r4 (this + 0xF6C, 0x8253A154).
     mTargetBox.Render(&mRenderContext);

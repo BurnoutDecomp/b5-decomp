@@ -31,40 +31,16 @@
 // bodies in the sibling .cpp; the remaining DWARF declarations are surfaced so a
 // using-TU can extend without re-homing ICEMath.
 //
-// `Matrix4` is ICE's own row-major 4x4 float matrix (64 bytes, four 16-byte rows),
-// distinct from the renderware rw::math::vpu::Matrix44 the conversion helpers map
-// to/from. We model it on the rwmath VPU vector lanes to keep the 16-byte SIMD
-// row alignment the X360 asm relies on (lvx128/stvx128 on 16-aligned rows).
+// `Matrix4` is ICE's name for rwmath's Matrix44Affine (DWARF ICECamera.hpp:80: `typedef Matrix44Affine Matrix4`).
 // ============================================================================
 
 namespace ICE
 {
-    // ICE's row-major 4x4 float matrix: four 16-byte-aligned rows (Vector4 lanes).
-    // Layout matches the X360 take-matrix the lvx128/stvx128 idiom walks at stride
-    // 16. Named `Matrix4` per the DWARF (ICEMath::Identity / RotateX / ... take a
-    // `Matrix4*`); kept distinct from rw::math::vpu::Matrix44.
     typedef rw::math::vpu::Vector3 Vector3;
     typedef rw::math::vpu::Vector4 Vector4;
     typedef rw::math::vpu::Matrix44 Matrix44;
 
-    struct CGS_ALIGN(16) Matrix4
-    {
-        Vector4 maRows[4];
-
-        // DWARF: ICECameraMover::Construct calls SetIdentity on its matrix. ARTIST builds the rows from four Vector3
-        // temporaries there (0x8252B88C..0x8252B920), as in ICEMath::Identity.
-        __forceinline void SetIdentity()   // always_inline in the SDK, as rw::math::vpu::Matrix44Affine's
-        {
-            const Vector3 lRow0(1.0f, 0.0f, 0.0f);
-            const Vector3 lRow1(0.0f, 1.0f, 0.0f);
-            const Vector3 lRow2(0.0f, 0.0f, 1.0f);
-            const Vector3 lRow3(0.0f, 0.0f, 0.0f);
-            maRows[0].mV = lRow0.mV;
-            maRows[1].mV = lRow1.mV;
-            maRows[2].mV = lRow2.mV;
-            maRows[3].mV = lRow3.mV;
-        }
-    };
+    typedef rw::math::vpu::Matrix44Affine Matrix4;   // DWARF: every ICE matrix is this affine
 
     // VecFloat: a scalar broadcast through a SIMD float register (DWARF ICEMath.hpp:101 names
     // rw::math::vpu::VecFloat). The X360 build passes it in a vector register (the asm splats lane 0).
@@ -268,7 +244,7 @@ namespace ICEMath
     {
         *lpDst = *lpA + rw::math::vpu::Mult(*lpB, lfScale);
     }
-    f32   Length(const Vector3* lpVec);
+    inline f32 Length(const Vector3* lpVec) { return rw::math::vpu::Magnitude(*lpVec); }
     f32   DistBetween(const Vector3* lpA, const Vector3* lpB);
     // ICEMath.hpp:281: ARTIST calls rw::core::stdc::MemCompare itself (ICETakeData::operator== inlined in
     // ICETake::DataChanged, 0x825340E4) and holds no MemCmp of its own: a header-inline forwarder.
@@ -276,7 +252,9 @@ namespace ICEMath
     {
         return rw::core::stdc::MemCompare(lpA, lpB, luSize);
     }
-    void  Vector3ToVector4(Vector3 lvSrc, Vector4& lrDst, f32 lfW);
+    // DWARF ICEMath.hpp:149, in the header: the vector's register with the float stored over its w lane (ARTIST expands it in
+    // ICEAuthor::TransformSpace, 0x825383B8..0x82538408: lvx128, stvx128, stfs +0xC, lvx128).
+    inline void Vector3ToVector4(Vector3 lvSrc, Vector4& lrDst, f32 lfW) { lrDst = Vector4(lvSrc, lfW); }
 
     // === Matrix4 (the ICE 4x4) ==============================================
     // Identity @0x8252AB30: write the 4x4 identity into *lpMatrix. TU body.

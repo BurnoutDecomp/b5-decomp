@@ -178,6 +178,10 @@ namespace vpu
             lValue.v[3] = w;
             mV = lValue;
         }
+        // DecFIGS Quaternion(VecFloat, VecFloat, VecFloat, VecFloat): the four-lane create, as Vector4's (two vperm and a
+        // vsldoi 8; ARTIST CameraShakeICEController::Update 0x8223F480..0x8223F4B0).
+        Quaternion(VecFloat::InParam x, VecFloat::InParam y, VecFloat::InParam z, VecFloat::InParam w)
+            : mV(Vector4(x, y, z, w).mV) {}
         explicit Quaternion(const float* xyzw)                                 // quaternion.h:54
         {
             mV.v[0] = xyzw[0];

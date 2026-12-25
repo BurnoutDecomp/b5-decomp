@@ -170,10 +170,10 @@ void Identity(Matrix4* lpMatrix)
     const Vector3 row1(0.0f, 1.0f, 0.0f);
     const Vector3 row2(0.0f, 0.0f, 1.0f);
     const Vector3 row3(0.0f, 0.0f, 0.0f);
-    lpMatrix->maRows[0].mV = row0.mV;
-    lpMatrix->maRows[1].mV = row1.mV;
-    lpMatrix->maRows[2].mV = row2.mV;
-    lpMatrix->maRows[3].mV = row3.mV;
+    lpMatrix->xAxis.mV = row0.mV;
+    lpMatrix->yAxis.mV = row1.mV;
+    lpMatrix->zAxis.mV = row2.mV;
+    lpMatrix->wAxis.mV = row3.mV;
 }
 
 // ===========================================================================
@@ -186,21 +186,21 @@ void InvertTransformationMatrix(Matrix4* lpDst, const Matrix4* lpSrc)
 {
     using namespace rw::math::vpu;
     Matrix44Affine lRotation;
-    lRotation.xAxis.mV = lpSrc->maRows[0].mV;
-    lRotation.yAxis.mV = lpSrc->maRows[1].mV;
-    lRotation.zAxis.mV = lpSrc->maRows[2].mV;
+    lRotation.xAxis.mV = lpSrc->xAxis.mV;
+    lRotation.yAxis.mV = lpSrc->yAxis.mV;
+    lRotation.zAxis.mV = lpSrc->zAxis.mV;
     lRotation.wAxis.Set(0.0f, 0.0f, 0.0f);
     lRotation = Transpose(lRotation);
 
     Matrix44Affine lTranslation;
     lTranslation.SetIdentity();
-    lTranslation.wAxis = -Vector3(lpSrc->maRows[3].mV);
+    lTranslation.wAxis = -Vector3(lpSrc->wAxis.mV);
 
     const Matrix44Affine lInverse = lTranslation * lRotation;
-    lpDst->maRows[0].mV = lInverse.xAxis.mV;
-    lpDst->maRows[1].mV = lInverse.yAxis.mV;
-    lpDst->maRows[2].mV = lInverse.zAxis.mV;
-    lpDst->maRows[3].mV = lInverse.wAxis.mV;
+    lpDst->xAxis.mV = lInverse.xAxis.mV;
+    lpDst->yAxis.mV = lInverse.yAxis.mV;
+    lpDst->zAxis.mV = lInverse.zAxis.mV;
+    lpDst->wAxis.mV = lInverse.wAxis.mV;
 }
 
 // ===========================================================================

@@ -739,8 +739,7 @@ void ICEController::Update()
                 Matrix4 lOrient;
                 ICEMath::Identity(&lOrient);
                 mpCameraSpaceHandler->GetWorldOrientationMatrix(&lOrient, (u8)liSpace, (u8)liAvatar);
-                lMove = rw::math::vpu::TransformVector(
-                    lMove, Matrix44Affine(lOrient.maRows[0].mV, lOrient.maRows[1].mV, lOrient.maRows[2].mV, lOrient.maRows[3].mV));
+                lMove = rw::math::vpu::TransformVector(lMove, lOrient);
 
                 if (!miFlagOrient)
                 {

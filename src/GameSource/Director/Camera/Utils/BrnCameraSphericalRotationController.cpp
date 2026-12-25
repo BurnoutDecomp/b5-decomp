@@ -1,6 +1,12 @@
 #include "GameSource/Director/Camera/Utils/BrnCameraSphericalRotationController.h"
 
-#include "GameShared/GameClasses/Core/CgsAssert.h"           // CGS_ASSERT
+#include "GameShared/GameClasses/Core/CgsAssert.h"           // CGS_ASSERT_STREAM_AT
+#include "GameSource/Director/Camera/Utils/CameraUtils.h"    // GetSmallestDifferenceBetweenDegsAngles
+#include "SDKs/EATech/include/rw/math/vpu/scalar.h"          // rw::math::vpu::Abs
+
+// ARTIST passes this path to its asserts (0x82009C88).
+#undef CGS_ARTIST_FILE
+#define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Director/Camera/Utils/BrnCameraSphericalRotationController.cpp"
 #include "rw/math/fpu/scalar_operation.h"                    // rw::math::fpu::{Abs, IsValid}
 
 // BrnDirector::Camera::Utils::CameraSphericalRotationController -- reconstructed from
@@ -10,23 +16,6 @@
 //   CameraSphericalRotationController::Update    @0x8223F808
 //   CameraSphericalRotationController::Construct (inlined on the console -- see its banner)
 //
-// Update (asm walk):
-//   * build the pitch SmoothMover::Parameters block (mMax/mMin = the passed pitch limits,
-//     the remaining fields are the fixed tuning constants stored store-for-store);
-//   * assert IsValid(lfMaxPitch) -- the console self-compares f31 (fcmpu f31,f31) and, on
-//     NaN, streams a diagnostic through the assert manager; folded to a static CGS_ASSERT;
-//   * roll the lookback edge flags (mbWasLookbackLastFrame = mbIsLookback; mbIsLookback =
-//     lbLookback);
-//   * YAW: when NOT paused, ease the return rate toward 0.075, decay the yaw toward zero
-//     by it, and -- if the look stick is pushed past the dead zone -- spring the yaw by
-//     stick*spring*dt (the spring softens near +/-179 degs) then clamp to [-179,179]; the
-//     yaw velocity is the resulting per-frame delta / dt, and the pitch mover runs WITH
-//     centering. When paused, drive the yaw VELOCITY toward stick*90 (or toward 0 inside
-//     the dead zone) at 0.1, integrate it, wrap via GetSmallestDifferenceBetweenDegsAngles,
-//     run the pitch mover with NO centering, and zero the return rate;
-//   * TAIL: if |mfYawDegs| <= 1.1920929e-7 the controller is un-rotated
-//     (mbIsRotated = false, accumulate mfUnRotatedTime); otherwise it is rotated
-//     (mbIsRotated = true, mfUnRotatedTime = 0).
 
 namespace BrnDirector
 {
@@ -34,136 +23,100 @@ namespace Camera
 {
 namespace Utils
 {
-    // Forward decl for the yaw-wrap helper (its own ledger function @ CameraUtils.cpp,
-    // not yet declared in CameraUtils.h). Returns the signed smallest angular delta (degs).
-    f32 GetSmallestDifferenceBetweenDegsAngles(f32 lfFrom, f32 lfTo);
-
 namespace
 {
-    namespace fpu = rw::math::fpu;
-
-    // --- pitch SmoothMover tuning (stored into lPitchMoverParams, store-for-store) -------
-    const f32 KF_PITCH_DAMPENING_RANGE  = 8.0f;    // flt_82004C88  (mfDampeningRange)
-    const f32 KF_PITCH_SPEED            = 45.0f;   // flt_82009B80  (mfMaxSpeed)
-    const f32 KF_DEAD_ZONE              = 0.1f;    // flt_82004014  (mfDeadZoneHalfSize)
-    const f32 KF_PITCH_BRAKING_LAG      = 0.5f;    // flt_82001DA0  (mfBrakingLag)
-    const f32 KF_PITCH_RETURN_RATE      = 0.1f;    // flt_82004014  (mfNormalLag)
-    const f32 KF_PITCH_CENTERING_RATE   = 0.05f;   // flt_820047C8  (mfCenteringRate)
-    const f32 KF_PITCH_CENTERING_BLEND  = 0.05f;   // flt_820047C8  (mfCenteringRateBlend)
-
-    // --- yaw tuning ----------------------------------------------------------------------
-    const f32 KF_MOVING_YAW_RETURN_RATE = 0.1f;     // flt_82004014 (stick dead-zone threshold)
-    const f32 KF_YAW_RETURN_TARGET      = 0.075f;   // flt_82001B34 (return rate eased toward this)
-    const f32 KF_YAW_SPEED              = 90.0f;    // flt_82004F64 (paused: stick*90 -> yaw velocity)
-    const f32 KF_YAW_RETURN_BLEND       = 0.1f;     // flt_82004014 rate the yaw VELOCITY chases its target (paused)
-    const f32 KF_YAW_SPRING             = 750.0f;   // flt_82001B2C (base yaw spring)
-    const f32 KF_YAW_SPRING_FALLOFF     = 0.1f;     // flt_82004014-scaled softening near the limits
-    const f32 KF_YAW_MAX                = 179.0f;   // flt_82001B3C (clamp / softening limit, +deg)
-    const f32 KF_YAW_MIN                = -179.0f;  // flt_82001B40 (clamp / softening limit, -deg)
-    const f32 KF_YAW_SPRING_BAND        = 169.0f;   // flt_82009C84/flt_82009C80 (+/- soft-spring band)
-
-    // flt_82CDAD50 -- the lerp amount easing mfYawReturnRate toward KF_YAW_RETURN_TARGET.
-    // ⛔ VALUE CORRECTION 2026-08-20: this was a PLACEHOLDER 0.1f carrying an explicit
-    // "FLAG: value unattested" note (Hex-Rays left the constant symbolic). DUMPED now from
-    // the decrypted ARTIST image -- file_off = 0x3000 + 0x82CDAD50 - 0x82000000 = 0xCDDD50,
-    // big-endian word 0x3D4CCCCD == 0.05f. The guess was 2x TOO LARGE, i.e. the camera's
-    // yaw returned to centre at twice the console's rate, which reads as the chase camera
-    // being pulled back in line with the car instead of trailing it.
-    const f32 KF_YAW_RETURN_RATE_LERP   = 0.05f;   // flt_82CDAD50 (0x3D4CCCCD, dumped)
-
-    // KF_ZERO: the pooled literal 0.0f at its uses (ARTIST __real 0x82001CC0; one name could not be defined in several unity members)
+    // DWARF lists the file constants, .cpp:38..:52, without their names; ARTIST holds them at 0x82001B24..0x82001B50.
+    const f32 KF_DEAD_ZONE             = 0.1f;
+    const f32 KF_YAW_SPEED             = 90.0f;
+    const f32 KF_YAW_SPRING            = 750.0f;
+    const f32 KF_PITCH_SPEED           = 45.0f;
+    const f32 KF_YAW_RETURN_RATE       = 0.075f;
+    const f32 KF_PITCH_CENTERING_RATE  = 0.05f;
+    const f32 KF_YAW_MAX               = 179.0f;
+    const f32 KF_YAW_MIN               = -179.0f;
+    const f32 KF_YAW_MAX_DAMPENING     = 10.0f;
+    const f32 KF_YAW_MIN_DAMPENING     = -10.0f;
+    const f32 KF_PITCH_DAMPENING_RANGE = 8.0f;
 }
 
-// @ 0x8223F808  (DWARF declares void; the X360 tail-returns the SmoothMover::Update result
-// through r3, which the void DWARF prototype discards.)
-void CameraSphericalRotationController::Update(f32 lfTimestep, Vector2 lStick,
+// ARTIST 0x8223F808, DWARF BrnCameraSphericalRotationController.cpp:83; the line numbers below are the PS3 line table's.
+void CameraSphericalRotationController::Update(f32 lfTimestep, const Vector2 lStick,
                                                bool lbLookback, bool lbPaused,
                                                f32 lfMinPitch, f32 lfMaxPitch)
 {
-    // Build the pitch SmoothMover parameters (with-limits; centering decided per branch).
-    SmoothMover::Parameters lPitchMoverParams;
-    lPitchMoverParams.mfMaxValue           = lfMaxPitch;
-    lPitchMoverParams.mfMinValue           = lfMinPitch;
-    lPitchMoverParams.mfDampeningRange     = KF_PITCH_DAMPENING_RANGE;
-    lPitchMoverParams.mfMaxSpeed           = KF_PITCH_SPEED;
-    lPitchMoverParams.mfDeadZoneHalfSize   = KF_DEAD_ZONE;
-    lPitchMoverParams.mfBrakingLag         = KF_PITCH_BRAKING_LAG;
-    lPitchMoverParams.mfNormalLag          = KF_PITCH_RETURN_RATE;
-    lPitchMoverParams.mfCenteringRate      = KF_PITCH_CENTERING_RATE;
-    lPitchMoverParams.mfCenteringRateBlend = KF_PITCH_CENTERING_BLEND;
-    lPitchMoverParams.mbUseCentering       = false;
+    SmoothMover::Parameters lPitchMoverParams;             // :85
+    lPitchMoverParams.mbUseCentering       = false;        // :86
     lPitchMoverParams.mbUseLimits          = true;
+    lPitchMoverParams.mfBrakingLag         = 0.5f;
+    lPitchMoverParams.mfNormalLag          = 0.1f;
+    lPitchMoverParams.mfCenteringRate      = KF_PITCH_CENTERING_RATE;
+    lPitchMoverParams.mfCenteringRateBlend = KF_PITCH_CENTERING_RATE;
+    lPitchMoverParams.mfDampeningRange     = KF_PITCH_DAMPENING_RANGE;
+    lPitchMoverParams.mfMinValue           = lfMinPitch;
+    lPitchMoverParams.mfMaxValue           = lfMaxPitch;
+    lPitchMoverParams.mfMaxSpeed           = KF_PITCH_SPEED;
+    lPitchMoverParams.mfDeadZoneHalfSize   = KF_DEAD_ZONE;  // :96
 
-    // fcmpu f31,f31 -- NaN self-compare on the max-pitch limit; the console streams a
-    // diagnostic on failure (folded to a static assert per convention).
-    CGS_ASSERT(fpu::IsValid(lfMaxPitch), "RwMathFPU::IsValid(lfMaxPitch)");
+    CGS_ASSERT_STREAM_AT(rw::math::fpu::IsValid(lfMaxPitch), lfMaxPitch, CGS_ARTIST_FILE, 98);
 
     mStickVector = lStick;
-
-    // Roll the lookback edge flags.
     mbWasLookbackLastFrame = mbIsLookback;
-    mbIsLookback           = lbLookback;
+    mbIsLookback = lbLookback;
 
-    if (!lbPaused)
+    if (lbPaused)                                          // :106
     {
-        // Ease the return rate toward its target, then decay the yaw toward zero by it.
-        const f32 lfOldYawDegs = mfYawDegs;
-        mfYawReturnRate += (KF_YAW_RETURN_TARGET - mfYawReturnRate) * KF_YAW_RETURN_RATE_LERP;
-        mfYawDegs = -lfOldYawDegs * mfYawReturnRate + lfOldYawDegs;
-
-        if (fpu::Abs(mStickVector.mV.v[0]) > KF_MOVING_YAW_RETURN_RATE)
+        // The stick drives the yaw velocity; the angle stays where it is left.
+        const float lfYawControlLerpAmount = 0.1f;         // :110
+        if (rw::math::vpu::Abs(lStick.X()) > KF_DEAD_ZONE)
         {
-            // Stick pushed past the dead zone: spring the yaw. The spring softens as the
-            // yaw approaches +/-179 degs (outside the +/-169 band).
-            f32 lfSpring = KF_YAW_SPRING;
-            if (mfYawDegs > KF_YAW_SPRING_BAND || mfYawDegs < -KF_YAW_SPRING_BAND)
-            {
-                const f32 lfLimit = (mfYawDegs > KF_YAW_SPRING_BAND) ? KF_YAW_MAX : KF_YAW_MIN;
-                lfSpring = -((-((fpu::Abs(lfLimit - mfYawDegs) * KF_YAW_SPRING_FALLOFF) - 1.0f)
-                                 * KF_YAW_SPRING)
-                             - KF_YAW_SPRING);
-            }
-
-            mfYawDegs += mStickVector.mV.v[0] * lfSpring * lfTimestep;
-
-            // Clamp to [-179, 179] (two fsel, in asm order: low side then high side).
-            mfYawDegs = (KF_YAW_MIN - mfYawDegs >= 0.0f) ? KF_YAW_MIN : mfYawDegs;  // max(yaw,-179)
-            mfYawDegs = (KF_YAW_MAX - mfYawDegs >= 0.0f) ? mfYawDegs : KF_YAW_MAX;  // min(yaw, 179)
+            mfYawVelocity = rw::math::fpu::Lerp(mfYawVelocity, lStick.X().GetFloat() * KF_YAW_SPEED, lfYawControlLerpAmount);
         }
+        else
+        {
+            mfYawVelocity = rw::math::fpu::Lerp(mfYawVelocity, 0.0f, lfYawControlLerpAmount);
+        }
+        mfYawDegs += mfYawVelocity * lfTimestep;
+        mfYawDegs = GetSmallestDifferenceBetweenDegsAngles(0.0f, mfYawDegs);
 
+        lPitchMoverParams.mbUseCentering = false;
+        mPitchMover.Update(lfTimestep, lStick.Y().GetFloat(), lPitchMoverParams);
+        mfYawReturnRate = 0.0f;
+    }
+    else
+    {
+        // The yaw returns to the centre and the stick pushes it away, more weakly within ten degrees of its limits.
+        f32 lfOldYawDegs = mfYawDegs;                      // :137
+        static f32 lfReturnRateBlend = 0.05f;              // :138, 0x82CDAD50
+        mfYawReturnRate = rw::math::fpu::Lerp(mfYawReturnRate, 0.075f, lfReturnRateBlend);
+        mfYawDegs = rw::math::fpu::Lerp(mfYawDegs, 0.0f, mfYawReturnRate);
+        if (rw::math::vpu::Abs(lStick.X()) > KF_DEAD_ZONE)
+        {
+            f32 lfAdjustedYawSpeed = 750.0f;        // :143
+            if (mfYawDegs > 169.0f)
+            {
+                lfAdjustedYawSpeed = rw::math::fpu::Lerp(750.0f, 0.0f, 1.0f - rw::math::fpu::Abs(179.0f - mfYawDegs) * 0.1f);
+            }
+            else if (mfYawDegs < -169.0f)
+            {
+                lfAdjustedYawSpeed = rw::math::fpu::Lerp(750.0f, 0.0f, 1.0f - rw::math::fpu::Abs(-179.0f - mfYawDegs) * 0.1f);
+            }
+            mfYawDegs += lStick.X() * lfAdjustedYawSpeed * lfTimestep;
+            mfYawDegs = rw::math::fpu::Clamp(mfYawDegs, -179.0f, 179.0f);
+        }
         mfYawVelocity = (mfYawDegs - lfOldYawDegs) / lfTimestep;
 
         lPitchMoverParams.mbUseCentering = true;
-        mPitchMover.Update(lfTimestep, mStickVector.mV.v[1], lPitchMoverParams);
-    }
-    else
-    {
-        // Paused: drive the yaw VELOCITY toward stick*90 (or toward 0 in the dead zone),
-        // integrate, and wrap into [-180, 180].
-        f32 lfTargetDelta;
-        if (fpu::Abs(mStickVector.mV.v[0]) > KF_MOVING_YAW_RETURN_RATE)
-            lfTargetDelta = mStickVector.mV.v[0] * KF_YAW_SPEED - mfYawVelocity;
-        else
-            lfTargetDelta = -mfYawVelocity;
-
-        mfYawVelocity += lfTargetDelta * KF_YAW_RETURN_BLEND;
-        mfYawDegs     += mfYawVelocity * lfTimestep;
-        mfYawDegs      = GetSmallestDifferenceBetweenDegsAngles(0.0f, mfYawDegs);
-
-        lPitchMoverParams.mbUseCentering = false;
-        mPitchMover.Update(lfTimestep, mStickVector.mV.v[1], lPitchMoverParams);
-        mfYawReturnRate = 0.0f;
+        mPitchMover.Update(lfTimestep, lStick.Y().GetFloat(), lPitchMoverParams);
     }
 
-    // Rotated tracking: near-zero yaw counts as un-rotated (accumulate the un-rotated time).
-    if (mfYawDegs > rw::math::fpu::EPSILON || mfYawDegs < -rw::math::fpu::EPSILON)
+    if (!rw::math::fpu::IsZero(mfYawDegs))                 // :166
     {
-        mbIsRotated     = true;
         mfUnRotatedTime = 0.0f;
+        mbIsRotated = true;
     }
     else
     {
-        mbIsRotated      = false;
+        mbIsRotated = false;
         mfUnRotatedTime += lfTimestep;
     }
 }

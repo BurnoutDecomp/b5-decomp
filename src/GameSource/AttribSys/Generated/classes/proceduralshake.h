@@ -45,6 +45,18 @@ namespace Gen
         // that slot is +0x04 on console and +0x08 here, so the ONLY sound way to reach it is
         // the accessor.
         using Instance::GetLayoutPointer;
+
+        static u64 ClassKey() { return KU_PROCEDURALSHAKE_CLASS_KEY; }
+
+        // DWARF proceduralshake.h:153..:159 names the seven attributes; the layout offsets are those of
+        // KeyAnimShakeController::Update's reads (0x8223D960..0x8223D984).
+        const f32& YawScale() const       { return reinterpret_cast<const f32*>(GetLayoutPointer())[0]; }
+        const f32& YawFrequency() const   { return reinterpret_cast<const f32*>(GetLayoutPointer())[1]; }
+        const s32& ShakeMethod() const    { return reinterpret_cast<const s32*>(GetLayoutPointer())[2]; }
+        const f32& RollScale() const      { return reinterpret_cast<const f32*>(GetLayoutPointer())[3]; }
+        const f32& RollFrequency() const  { return reinterpret_cast<const f32*>(GetLayoutPointer())[4]; }
+        const f32& PitchScale() const     { return reinterpret_cast<const f32*>(GetLayoutPointer())[5]; }
+        const f32& PitchFrequency() const { return reinterpret_cast<const f32*>(GetLayoutPointer())[6]; }
     };
 
     // Chain the Instance ctor, assert the collection's class is ClassName::proceduralshake
