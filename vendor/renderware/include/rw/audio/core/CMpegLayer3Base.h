@@ -123,7 +123,7 @@ public:
     void SToPowerOf4over3(s32 SToPowerOf4over3Count, s16 *pSToPowerOf4over3Input, f32 *pSToPowerOf4over3Results);
     void I_Stereo_K_Values(u32 is_pos, u32 io_type, u32 i, f32 (*k)[576]);
     void Dequantize(u32 ch, u32 gr, f32 *samples);
-    void Stereo(s32 gr, f32 *samples);
+    void Stereo(s32 gr, f32 (*samples)[32][18]);
     void Reorder(u32 ch, u32 gr, f32 *inputSamples, f32 *outputSamples);
     void AntiAlias(u32 ch, u32 gr, f32 *samples);
     // ARTIST 0x82B8DFB0 (368 bytes). Calls three file-static kernels the PDB names rw::audio::core::Imdct12X1 0x82B8D470

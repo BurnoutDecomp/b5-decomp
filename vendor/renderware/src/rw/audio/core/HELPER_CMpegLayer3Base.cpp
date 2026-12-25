@@ -233,9 +233,6 @@ static const f32 HELPER_win[4][36] =
     },
 };
 
-static const f32 HELPER_cos8_0 = 0.5411961f;
-static const f32 HELPER_cos8_1 = 1.306563f;
-static const f32 HELPER_cos4_0 = 0.70710677f;
 
 // The number of leading zero bits (Hacker's Delight's population count of the smeared value).
 static s32 HELPER_LeadingZeroesCount(s32 x)
@@ -354,6 +351,29 @@ void HELPER_CMpegLayer3Base::i_stereo_k_values(u32 is_pos, u32 io_type, u32 i, f
     }
 }
 
+// The mid-side stage of a granule, three lines per pass (PDB name). ARTIST has no copy of its own: Stereo expands it at 0x82B894B8.
+static __forceinline void HELPER_MidSideStereo(f32 (*samples)[32][18])
+{
+    f32 *left = samples[0][0];
+    const f32 *end = samples[1][0];
+    while (left != end)
+    {
+        const f32 left0 = left[0];
+        const f32 right0 = left[576];
+        const f32 left1 = left[1];
+        const f32 right1 = left[577];
+        const f32 left2 = left[2];
+        const f32 right2 = left[578];
+        left[0] = (left0 + right0) * 0.70710677f; // 0x82157038
+        left[576] = (left0 - right0) * 0.70710677f;
+        left[1] = (left1 + right1) * 0.70710677f;
+        left[577] = (left1 - right1) * 0.70710677f;
+        left[2] = (left2 + right2) * 0.70710677f;
+        left[578] = (left2 - right2) * 0.70710677f;
+        left += 3;
+    }
+}
+
 // ARTIST 0x82B88BA8
 void HELPER_CMpegLayer3Base::Stereo(s32 gr, f32 (*samples)[32][18])
 {
@@ -423,11 +443,12 @@ void HELPER_CMpegLayer3Base::Stereo(s32 gr, f32 (*samples)[32][18])
                         }
                         ++sfb;
                     }
-                    sb = sfBandIndex[mucSampleRateIndex2].s[10];
-                    sfb = sfBandIndex[mucSampleRateIndex2].s[11] - sb;
-                    sfb = sb * 3 + j * sfb;
-                    sb = sfBandIndex[mucSampleRateIndex2].s[12] - sfBandIndex[mucSampleRateIndex2].s[11];
-                    i = sfBandIndex[mucSampleRateIndex2].s[11] * 3 + j * sb;
+                    sfb = sfBandIndex[mucSampleRateIndex2].s[10];
+                    sb = sfBandIndex[mucSampleRateIndex2].s[11] - sfb;
+                    sfb = sfb * 3 + j * sb;
+                    i = sfBandIndex[mucSampleRateIndex2].s[11];
+                    sb = sfBandIndex[mucSampleRateIndex2].s[12] - i;
+                    i = i * 3 + j * sb;
                     for (; sb > 0; --sb)
                     {
                         is_pos[i] = is_pos[sfb];
@@ -612,35 +633,34 @@ void HELPER_CMpegLayer3Base::Stereo(s32 gr, f32 (*samples)[32][18])
             }
         }
 
+        i = 0;
         for (sb = 0; sb < 32; ++sb)
         {
-            for (ss = 0; ss < 18; ++ss)
+            for (ss = 0; ss < 18; ++ss, ++i)
             {
-                i = sb * 18 + ss;
                 if (is_pos[i] == 7)
                 {
                     if (ms_stereo)
                     {
-                        const f32 left = samples[0][0][i];
-                        const f32 right = samples[1][0][i];
-                        samples[1][0][i] = (left - right) * 0.70710677f;
-                        samples[0][0][i] = (right + left) * 0.70710677f;
+                        const f32 left = samples[0][sb][ss];
+                        const f32 right = samples[1][sb][ss];
+                        samples[0][sb][ss] = (left + right) * 0.70710677f;
+                        samples[1][sb][ss] = (left - right) * 0.70710677f;
                     }
                 }
                 else
                 {
                     if (mucIsLsf)
                     {
-                        const f32 xr0 = samples[0][0][i];
-                        samples[1][0][i] = k[1][i] * xr0;
-                        samples[0][0][i] = k[0][i] * xr0;
+                        const f32 xr0 = samples[0][sb][ss];
+                        samples[1][sb][ss] = k[1][i] * xr0;
+                        samples[0][sb][ss] = k[0][i] * xr0;
                     }
                     else
                     {
-                        const f32 xr0 = samples[0][0][i];
-                        const f32 scale = xr0 / (is_ratHELPER_io[i] + 1.0f);
-                        samples[1][0][i] = scale;
-                        samples[0][0][i] = is_ratHELPER_io[i] * scale;
+                        const f32 scale = samples[0][sb][ss] / (is_ratHELPER_io[i] + 1.0f);
+                        samples[1][sb][ss] = scale;
+                        samples[0][sb][ss] = is_ratHELPER_io[i] * scale;
                     }
                 }
             }
@@ -648,13 +668,7 @@ void HELPER_CMpegLayer3Base::Stereo(s32 gr, f32 (*samples)[32][18])
     }
     else if (ms_stereo)
     {
-        for (s32 i = 0; i < 576; ++i)
-        {
-            const f32 left = samples[0][0][i];
-            const f32 right = samples[1][0][i];
-            samples[0][0][i] = (right + left) * 0.70710677f;
-            samples[1][0][i] = (left - right) * 0.70710677f;
-        }
+        HELPER_MidSideStereo(samples);
     }
 }
 
@@ -688,21 +702,25 @@ void HELPER_CMpegLayer3Base::Reorder(u32 ch, u32 gr, f32 *inputSamples, f32 *out
             u32 width = sfBandIndex[mucSampleRateIndex2].s[4] - start;
             for (; sfb < 13; ++sfb, start = sfBandIndex[mucSampleRateIndex2].s[sfb], width = sfBandIndex[mucSampleRateIndex2].s[sfb + 1] - start)
             {
-                u32 in = start * 3;
-                u32 out = start * 3;
+                const u32 bandStart = start * 3;
                 for (u32 freq = 0; freq < width; ++freq)
                 {
+                    u32 in = bandStart + freq;
+                    u32 out = bandStart + freq * 3;
                     outputSamples[out] = inputSamples[in];
-                    outputSamples[out + 1] = inputSamples[in + width];
-                    outputSamples[out + 2] = inputSamples[in + width * 2];
-                    ++in;
-                    out += 3;
+                    in += width;
+                    ++out;
+                    outputSamples[out] = inputSamples[in];
+                    in += width;
+                    ++out;
+                    outputSamples[out] = inputSamples[in];
                 }
             }
         }
         else
         {
             const u8 *pWidths = HELPER_reorderMap[mucSampleRateIndex2];
+            s32 block = 0;
             s32 in = 0;
             s32 out = 0;
             for (s32 sfb = 0; sfb < 3; ++sfb)
@@ -723,18 +741,19 @@ void HELPER_CMpegLayer3Base::Reorder(u32 ch, u32 gr, f32 *inputSamples, f32 *out
                 out += 12;
             }
 
-            for (s32 block = 0; block < HELPER_REORDER_BLOCKS; ++block)
+            for (; block < HELPER_REORDER_BLOCKS; ++block)
             {
                 const s32 width = pWidths[block];
                 const s32 twoWidths = width * 2;
                 for (s32 freq = 0; freq < width; freq += 2)
                 {
-                    outputSamples[out] = inputSamples[in];
-                    outputSamples[out + 1] = inputSamples[in + width];
-                    outputSamples[out + 2] = inputSamples[in + twoWidths];
-                    outputSamples[out + 3] = inputSamples[in + 1];
-                    outputSamples[out + 4] = inputSamples[in + width + 1];
-                    outputSamples[out + 5] = inputSamples[in + twoWidths + 1];
+                    const f32 *pIn = &inputSamples[in];
+                    outputSamples[out] = pIn[0];
+                    outputSamples[out + 1] = pIn[width];
+                    outputSamples[out + 2] = pIn[twoWidths];
+                    outputSamples[out + 3] = pIn[1];
+                    outputSamples[out + 4] = pIn[width + 1];
+                    outputSamples[out + 5] = pIn[twoWidths + 1];
                     in += 2;
                     out += 6;
                 }
@@ -850,11 +869,11 @@ static void HELPER_Imdct12X1(f32* input, f32* output)
         const f32 lfT11 = (lfT9 + lfT4) * 0.5043145f;
         const f32 lfO8 = lfT11 * -0.7933533f;
         const f32 lfO6 = lfT15 * -0.9914449f;
-        const f32 lfT8 = (lpIn[1 * 12] - lpIn[5 * 12]) * HELPER_cos4_0;
-        const f32 lfT12 = (lfT8 + lfT2) * HELPER_cos8_0;
+        const f32 lfT8 = (lpIn[1 * 12] - lpIn[5 * 12]) * 0.70710677f;
+        const f32 lfT12 = (lfT8 + lfT2) * 0.5411961f;
         const f32 lfO9 = lfT11 * -0.6087614f;
         const f32 lfO7 = lfT12 * -0.9238795f;
-        const f32 lfT14 = (lfT2 - lfT8) * HELPER_cos8_1;
+        const f32 lfT14 = (lfT2 - lfT8) * 1.306563f;
         const f32 lfT16 = (lfT5 - lfT10) * 0.8213398f;
         const f32 lfO0 = lfT16 * 0.13052619f;
         const f32 lfO11 = lfT15 * -0.13052619f;
@@ -963,7 +982,7 @@ static void HELPER_Imdct36X1(f32* input, f32* output, const f32* window)
     const f32 lfT24 = lfT7 + lfT10;
     const f32 lfT32 = lfT5 + lfT11;
     const f32 lfT8 = input[14 * 4] * 1.9696155f + ((input[2 * 4] * 1.2855753f - lfT3) - input[10 * 4] * 0.6840403f);
-    const f32 lfT20 = ((((input[1 * 4] - input[5 * 4]) + input[9 * 4]) - input[13 * 4]) + input[17 * 4]) * HELPER_cos4_0;
+    const f32 lfT20 = ((((input[1 * 4] - input[5 * 4]) + input[9 * 4]) - input[13 * 4]) + input[17 * 4]) * 0.70710677f;
     const f32 lfT21 = (input[17 * 4] * 0.34729636f + (input[9 * 4] * 1.5320889f + input[5 * 4] * 1.8793852f)) + lfT15;
     const f32 lfT45 = lfT13 - lfT9;
     const f32 lfT29 = (lfT17 + lfT19) * 0.5176381f;

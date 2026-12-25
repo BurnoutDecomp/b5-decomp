@@ -824,7 +824,7 @@ s32 CEALayer3::DecodeStereo(f32 *pOutputSamples)
         Dequantize(ch, gr, p2304Bytes[ch]);
     }
 
-    Stereo(gr, reinterpret_cast<f32 *>(tempMemory.temp2304Bytes[0]));
+    Stereo(gr, reinterpret_cast<f32 (*)[32][18]>(tempMemory.temp2304Bytes[0]));
 
     for (u32 ch = 0; ch < mucChannelCount; ++ch)
     {

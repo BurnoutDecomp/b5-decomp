@@ -765,13 +765,8 @@ static const f32 win[4][36] =
     },
 };
 
-// The decoders' static const floats cos8_0, cos8_1 and cos4_0 (PDB module locals, consecutive in .rdata: 0x82157030,
-// 0x82157034, 0x82157038; the Snd copy's are 0x8214BFB0..0x8214BFB8). Imdct12X1 reads them through one anchor register (0x82B78794 addi r11,r11,-0x404c; lfs
-// 4(r11) / -4(r11) / 0(r11)): its 0.7071, 0.5412 and 1.3066 products.
-static const f32 cos8_0 = 0.5411961f;
-static const f32 cos8_1 = 1.306563f;
-static const f32 cos4_0 = 0.70710677f;
-
+// 0.5411961f, 1.306563f and 0.70710677f below are the DCT's cos8_0, cos8_1 and cos4_0 (0x82157030, 0x82157034, 0x82157038): the compiler reads the
+// unit's first equal constant.
 // Three 12-point IMDCTs of one short-block sub-band (PDB Snd::Imdct12X1(input, output) and rw::audio::core::Imdct12X1;
 // ARTIST 0x82B78748 and its twin 0x82B8D470, 972 B each: the addresses below are the Snd copy's, the twin is the same
 // code at +0x14D28): six lines per window, the windows interleaved line by line (stride 4), each windowed and
@@ -824,11 +819,11 @@ static void Imdct12X1(f32* input, f32* output)
         const f32 lfT11 = (lfT9 + lfT4) * 0.5043145f; // 0x821564D8
         const f32 lfO8 = lfT11 * -0.7933533f; // 0x821564E8
         const f32 lfO6 = lfT15 * -0.9914449f; // 0x821564F8
-        const f32 lfT8 = (lpIn[1 * 12] - lpIn[5 * 12]) * cos4_0;
-        const f32 lfT12 = (lfT8 + lfT2) * cos8_0;
+        const f32 lfT8 = (lpIn[1 * 12] - lpIn[5 * 12]) * 0.70710677f;
+        const f32 lfT12 = (lfT8 + lfT2) * 0.5411961f;
         const f32 lfO9 = lfT11 * -0.6087614f; // 0x821564EC
         const f32 lfO7 = lfT12 * -0.9238795f; // 0x821564F0
-        const f32 lfT14 = (lfT2 - lfT8) * cos8_1;
+        const f32 lfT14 = (lfT2 - lfT8) * 1.306563f;
         const f32 lfT16 = (lfT5 - lfT10) * 0.8213398f; // 0x821564E0
         const f32 lfO0 = lfT16 * 0.13052619f; // 0x82156504
         const f32 lfO11 = lfT15 * -0.13052619f; // 0x821564FC
@@ -950,7 +945,7 @@ static void Imdct36X1(f32* input, f32* output, const f32* window)
     const f32 lfT24 = lfT7 + lfT10;
     const f32 lfT32 = lfT5 + lfT11;
     const f32 lfT8 = input[14 * 4] * 1.9696155f + ((input[2 * 4] * 1.2855753f - lfT3) - input[10 * 4] * 0.6840403f); // 0x82156530, 0x8215652C, 0x82156524
-    const f32 lfT20 = ((((input[1 * 4] - input[5 * 4]) + input[9 * 4]) - input[13 * 4]) + input[17 * 4]) * cos4_0;
+    const f32 lfT20 = ((((input[1 * 4] - input[5 * 4]) + input[9 * 4]) - input[13 * 4]) + input[17 * 4]) * 0.70710677f;
     const f32 lfT21 = (input[17 * 4] * 0.34729636f + (input[9 * 4] * 1.5320889f + input[5 * 4] * 1.8793852f)) + lfT15; // 0x82156538, 0x82156534, 0x8215653C
     const f32 lfT45 = lfT13 - lfT9;
     const f32 lfT29 = (lfT17 + lfT19) * 0.5176381f; // 0x821564D4
@@ -1146,63 +1141,100 @@ void CMpegLayer3Base::Reorder(u32 ch, u32 gr, f32 *inputSamples, f32 *outputSamp
         {
             for (s32 i = 0; i < 36; ++i)
                 outputSamples[i] = inputSamples[i];
-            for (s32 sfb = 3; sfb < 13; ++sfb)
+
+            s32 sfb = 3;
+            u32 start = sfBandIndex[sfreq].s[3];
+            u32 width = sfBandIndex[sfreq].s[4] - start;
+            for (; sfb < 13; ++sfb, start = sfBandIndex[sfreq].s[sfb], width = sfBandIndex[sfreq].s[sfb + 1] - start)
             {
-                const s32 start = sfBandIndex[sfreq].s[sfb] * 3;
-                const s32 width = sfBandIndex[sfreq].s[sfb + 1] - sfBandIndex[sfreq].s[sfb];
-                for (s32 freq = 0; freq < width; ++freq)
+                const u32 bandStart = start * 3;
+                for (u32 freq = 0; freq < width; ++freq)
                 {
-                    outputSamples[start + freq * 3] = inputSamples[start + freq];
-                    outputSamples[start + freq * 3 + 1] = inputSamples[start + width + freq];
-                    outputSamples[start + freq * 3 + 2] = inputSamples[start + width * 2 + freq];
+                    u32 in = bandStart + freq;
+                    u32 out = bandStart + freq * 3;
+                    outputSamples[out] = inputSamples[in];
+                    in += width;
+                    ++out;
+                    outputSamples[out] = inputSamples[in];
+                    in += width;
+                    ++out;
+                    outputSamples[out] = inputSamples[in];
                 }
             }
         }
         else
         {
+            const u8 *pWidths = reorderMap[sfreq];
+            s32 block = 0;
+            s32 in = 0;
+            s32 out = 0;
             for (s32 sfb = 0; sfb < 3; ++sfb)
             {
-                const f32 *in = inputSamples + sfb * 12;
-                f32 *out = outputSamples + sfb * 12;
-                out[0] = in[0];
-                out[1] = in[4];
-                out[2] = in[8];
-                out[3] = in[1];
-                out[4] = in[5];
-                out[5] = in[9];
-                out[6] = in[2];
-                out[7] = in[6];
-                out[8] = in[10];
-                out[9] = in[3];
-                out[10] = in[7];
-                out[11] = in[11];
+                outputSamples[out] = inputSamples[in];
+                outputSamples[out + 1] = inputSamples[in + 4];
+                outputSamples[out + 2] = inputSamples[in + 8];
+                outputSamples[out + 3] = inputSamples[in + 1];
+                outputSamples[out + 4] = inputSamples[in + 5];
+                outputSamples[out + 5] = inputSamples[in + 9];
+                outputSamples[out + 6] = inputSamples[in + 2];
+                outputSamples[out + 7] = inputSamples[in + 6];
+                outputSamples[out + 8] = inputSamples[in + 10];
+                outputSamples[out + 9] = inputSamples[in + 3];
+                outputSamples[out + 10] = inputSamples[in + 7];
+                outputSamples[out + 11] = inputSamples[in + 11];
+                in += 12;
+                out += 12;
             }
-            s32 in = 36;
-            s32 out = 36;
-            for (s32 block = 0; block < REORDER_BLOCKS; ++block)
+
+            for (; block < REORDER_BLOCKS; ++block)
             {
-                const s32 width = reorderMap[sfreq][block];
+                const s32 width = pWidths[block];
+                const s32 twoWidths = width * 2;
                 for (s32 freq = 0; freq < width; freq += 2)
                 {
-                    outputSamples[out] = inputSamples[in];
-                    outputSamples[out + 1] = inputSamples[in + width];
-                    outputSamples[out + 2] = inputSamples[in + 2 * width];
-                    outputSamples[out + 3] = inputSamples[in + 1];
-                    outputSamples[out + 4] = inputSamples[in + width + 1];
-                    outputSamples[out + 5] = inputSamples[in + 2 * width + 1];
+                    const f32 *pIn = &inputSamples[in];
+                    outputSamples[out] = pIn[0];
+                    outputSamples[out + 1] = pIn[width];
+                    outputSamples[out + 2] = pIn[twoWidths];
+                    outputSamples[out + 3] = pIn[1];
+                    outputSamples[out + 4] = pIn[width + 1];
+                    outputSamples[out + 5] = pIn[twoWidths + 1];
                     in += 2;
                     out += 6;
                 }
-                in += 2 * width;
+                in += twoWidths;
             }
         }
+    }
+}
+
+// The mid-side stage of a granule, three lines per pass (PDB name). ARTIST has no copy of its own: Stereo expands it at 0x82B8CEFC.
+static __forceinline void MidSideStereo(f32 (*samples)[32][18])
+{
+    f32 *left = samples[0][0];
+    const f32 *end = samples[1][0];
+    while (left != end)
+    {
+        const f32 left0 = left[0];
+        const f32 right0 = left[576];
+        const f32 left1 = left[1];
+        const f32 right1 = left[577];
+        const f32 left2 = left[2];
+        const f32 right2 = left[578];
+        left[0] = (left0 + right0) * 0.70710677f; // 0x82157038
+        left[576] = (left0 - right0) * 0.70710677f;
+        left[1] = (left1 + right1) * 0.70710677f;
+        left[577] = (left1 - right1) * 0.70710677f;
+        left[2] = (left2 + right2) * 0.70710677f;
+        left[578] = (left2 - right2) * 0.70710677f;
+        left += 3;
     }
 }
 
 // ARTIST 0x82B8C628. Joint stereo of granule gr over the left channel samples[0..575] and the right
 // channel samples[576..1151], in place: intensity stereo (the ISO is_pos / ratio scheme, with the LSF
 // scale pairs from I_Stereo_K_Values) and then mid-side.
-void CMpegLayer3Base::Stereo(s32 gr, f32 *samples)
+void CMpegLayer3Base::Stereo(s32 gr, f32 (*samples)[32][18])
 {
     bool i_stereo = mucMode == 1 && (mucModeExtension & 1);
     bool ms_stereo = mucMode == 1 && (mucModeExtension & 2);
@@ -1235,7 +1267,7 @@ void CMpegLayer3Base::Stereo(s32 gr, f32 *samples)
                         i = i * 3 + (j + 1) * lines - 1;
                         while (lines > 0)
                         {
-                            if (samples[576 + i] != 0.0f)
+                            if (samples[1][0][i] != 0.0f)
                             {
                                 sfbcnt = sfb;
                                 sfb = -10;
@@ -1267,11 +1299,12 @@ void CMpegLayer3Base::Stereo(s32 gr, f32 *samples)
                         }
                         ++sfb;
                     }
-                    sb = sfBandIndex[sfreq].s[10];
-                    sfb = sfBandIndex[sfreq].s[11] - sb;
-                    sfb = sb * 3 + j * sfb;
-                    sb = sfBandIndex[sfreq].s[12] - sfBandIndex[sfreq].s[11];
-                    i = sfBandIndex[sfreq].s[11] * 3 + j * sb;
+                    sfb = sfBandIndex[sfreq].s[10];
+                    sb = sfBandIndex[sfreq].s[11] - sfb;
+                    sfb = sfb * 3 + j * sb;
+                    i = sfBandIndex[sfreq].s[11];
+                    sb = sfBandIndex[sfreq].s[12] - i;
+                    i = i * 3 + j * sb;
                     for (; sb > 0; --sb)
                     {
                         mpIs_pos[i] = mpIs_pos[sfb];
@@ -1294,7 +1327,7 @@ void CMpegLayer3Base::Stereo(s32 gr, f32 *samples)
                     sb = -1;
                     while (i >= 0)
                     {
-                        if (samples[576 + i * 18 + ss] != 0.0f)
+                        if (samples[1][i][ss] != 0.0f)
                         {
                             sb = i * 18 + ss;
                             i = -1;
@@ -1344,7 +1377,7 @@ void CMpegLayer3Base::Stereo(s32 gr, f32 *samples)
                         i = temp * 3 + (j + 1) * lines - 1;
                         while (lines > 0)
                         {
-                            if (samples[576 + i] != 0.0f)
+                            if (samples[1][0][i] != 0.0f)
                             {
                                 sfbcnt = sfb;
                                 sfb = -10;
@@ -1374,10 +1407,9 @@ void CMpegLayer3Base::Stereo(s32 gr, f32 *samples)
                         }
                         ++sfb;
                     }
-                    sb = sfBandIndex[sfreq].s[10];
-                    sfb = sfBandIndex[sfreq].s[11] - sb;
-                    sfb = sb * 3 + j * sfb;
+                    sfb = sfBandIndex[sfreq].s[11] - sfBandIndex[sfreq].s[10];
                     sb = sfBandIndex[sfreq].s[12] - sfBandIndex[sfreq].s[11];
+                    sfb = sfBandIndex[sfreq].s[10] * 3 + j * sfb;
                     i = sfBandIndex[sfreq].s[11] * 3 + j * sb;
                     for (; sb > 0; --sb)
                     {
@@ -1403,7 +1435,7 @@ void CMpegLayer3Base::Stereo(s32 gr, f32 *samples)
             sb = 0;
             while (i >= 0)
             {
-                if (samples[576 + i * 18 + ss] != 0.0f)
+                if (samples[1][i][ss] != 0.0f)
                 {
                     sb = i * 18 + ss;
                     i = -2;
@@ -1456,49 +1488,44 @@ void CMpegLayer3Base::Stereo(s32 gr, f32 *samples)
             }
         }
 
+        i = 0;
         for (sb = 0; sb < 32; ++sb)
         {
-            for (ss = 0; ss < 18; ++ss)
+            for (ss = 0; ss < 18; ++ss, ++i)
             {
-                i = sb * 18 + ss;
                 if (mpIs_pos[i] == 7)
                 {
                     if (ms_stereo)
                     {
-                        const f32 left = samples[i];
-                        const f32 right = samples[576 + i];
-                        samples[576 + i] = (left - right) * 0.70710677f; // 0x82157038
-                        samples[i] = (right + left) * 0.70710677f; // 0x82157038
+                        const f32 left = samples[0][sb][ss];
+                        const f32 right = samples[1][sb][ss];
+                        samples[1][sb][ss] = (left - right) * 0.70710677f;
+                        samples[0][sb][ss] = (left + right) * 0.70710677f;
                     }
                 }
                 else
                 {
                     if (mucIsLsf)
                     {
-                        const f32 xr0 = samples[i];
-                        samples[576 + i] = (*mpK)[1][i] * xr0;
-                        samples[i] = (*mpK)[0][i] * xr0;
-                    }
+const f32 xr0 = samples[0][sb][ss];
+const f32 k0 = (*mpK)[0][i];
+const f32 k1 = (*mpK)[1][i];
+samples[1][sb][ss] = k1 * xr0;
+samples[0][sb][ss] = k0 * xr0;
+}
                     else
                     {
-                        const f32 xr0 = samples[i];
-                        const f32 scale = xr0 / (mpIs_rat_io[i] + 1.0f);
-                        samples[576 + i] = scale;
-                        samples[i] = mpIs_rat_io[i] * scale;
-                    }
+const f32 scale = samples[0][sb][ss] / (mpIs_rat_io[i] + 1.0f);
+samples[1][sb][ss] = scale;
+samples[0][sb][ss] = mpIs_rat_io[i] * scale;
+}
                 }
             }
         }
     }
     else if (ms_stereo)
     {
-        for (s32 i = 0; i < 576; ++i)
-        {
-            const f32 left = samples[i];
-            const f32 right = samples[576 + i];
-            samples[i] = (right + left) * 0.70710677f; // 0x82157038
-            samples[576 + i] = (left - right) * 0.70710677f; // 0x82157038
-        }
+        MidSideStereo(samples);
     }
 }
 

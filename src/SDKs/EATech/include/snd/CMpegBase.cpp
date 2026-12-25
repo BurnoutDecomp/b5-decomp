@@ -96,8 +96,8 @@ s32 CMpegBase::ProcessHeader(u32 hdr)
     if ((hdr & 0xFFE00000) != 0xFFE00000)
         return -1;
 
-    mucVersionLowBit = static_cast<u8>((hdr >> 19) & 1);
     mucLayerValue = static_cast<u8>(4 - ((hdr >> 17) & 3));
+    mucVersionLowBit = static_cast<u8>((hdr >> 19) & 1);
     mucProtectionBit = static_cast<u8>((hdr >> 16) & 1);
     mucBitRateIndex = static_cast<u8>((hdr >> 12) & 0xF);
     mucPaddingBit = static_cast<u8>((hdr >> 9) & 1);
@@ -138,11 +138,11 @@ s32 CMpegBase::ProcessHeader(u32 hdr)
     miBitRate = tabsel_123[mucIsLsf][mucLayerValue - 1][mucBitRateIndex];
     if (mucLayerValue == 1)
     {
-        miFrameSize = (miBitRate * 12000 / muSampleRate + mucPaddingBit) * 4;
+        miFrameSize = (miBitRate * 12000 / static_cast<s32>(muSampleRate) + mucPaddingBit) * 4;
     }
     else
     {
-        miFrameSize = miBitRate * 144000 / muSampleRate;
+        miFrameSize = miBitRate * 144000 / static_cast<s32>(muSampleRate);
         if (mucLayerValue == 3 && mucIsLsf)
             miFrameSize >>= 1;
         if (mucPaddingBit)
@@ -395,14 +395,10 @@ static const f32 decwin[544] = {
 
 } // namespace
 
-// ARTIST 0x82B765E0 (the audio PDB's dct64): the 32-point DCT of the sub-band samples, five butterfly stages written out over a
-// static scratch buffer (0x83277CC0), then the outputs of the two columns, 16 floats apart.
-void dct64(f32* out0, f32* out1, f32* samples)
+// The five butterfly stages. ARTIST has no copy of its own: its only caller expands it (the load order of the butterflies in dct64
+// is that of an inlined body reading its parameters).
+static __forceinline void dct64_1(f32* out0, f32* out1, f32* b1, f32* b2, f32* samples)
 {
-    static f32 bufs[2][32];
-    f32* b1 = bufs[0];
-    f32* b2 = bufs[1];
-
     b1[0x00] = samples[0x00] + samples[0x1F];
     b1[0x1F] = (samples[0x00] - samples[0x1F]) * cos64_0;
     b1[0x01] = samples[0x01] + samples[0x1E];
@@ -637,6 +633,15 @@ void dct64(f32* out0, f32* out1, f32* samples)
     out1[0x10 * 11] = b1[0x1B] + b1[0x17];
     out1[0x10 * 13] = b1[0x17] + b1[0x1F];
     out1[0x10 * 15] = b1[0x1F];
+}
+
+// ARTIST 0x82B765E0 (the audio PDB's dct64): the 32-point DCT of the sub-band samples, five butterfly stages written out over a
+// static scratch buffer (0x83277CC0), then the outputs of the two columns, 16 floats apart.
+void dct64(f32* out0, f32* out1, f32* samples)
+{
+    static f32 bufs[0x40];
+
+    dct64_1(out0, out1, bufs, bufs + 0x20, samples);
 }
 
 // ----------------------------------------------------------------------------

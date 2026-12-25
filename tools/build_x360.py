@@ -101,7 +101,10 @@ FLAGS = [
 #   vendor/renderware/src/rw/audio/: /Os. rw::audio::core (its common, plug-in and codec bulk
 #   objects), 0x82B64558..0x82BA7DD8: 151 of 510 functions, e.g. Collection::RemoveNode 0x82B64BC8,
 #   CpuLoadBalancer::FindLowestPriorityVoice 0x82B67678, Decoder::Decode 0x82B67A70,
-#   CpuLoadBalancer::CullVoices 0x82B6E450.
+#   CpuLoadBalancer::CullVoices 0x82B6E450. Also /GF- (no string pooling): the decoders object keeps its literals inside its own
+#   constant block, "PolySynthHistory" 0x8215672C before the window HELPER_decwin 0x82156740, "EaLayer3DecodedFrame" 0x8215703C
+#   right behind HELPER_cos4_0 0x82157038 and "MP3HybridHistory" 0x821591A0 behind HELPER_win, and HELPER_CMpegLayer3Base::Stereo
+#   reaches HELPER_TAN12 0x82158DE0 as HELPER_cos4_0 + 0x1da8 (0x82B88DBC), a distance that counts the literal between them.
 #   src/vendor/renderware/collision/: /Os. RenderWare rwcollision, 0x82BA7F38..0x82BBC118: 31 of 143
 #   functions, e.g. BitTable::Initialize 0x82BA7F3C, SphereVolume::Initialize 0x82BA84EC,
 #   BoxVolume::Initialize 0x82BAA18C, GPInstanceBatchIntersectNx1 0x82BAAE7C. The three files
@@ -182,7 +185,7 @@ PATH_FLAGS = {
     "src/SDKs/EATech/rwcore/filesys/": ["/Os"],
     "src/SDKs/Realmc/": ["/Os", "/GF-"],
     "vendor/lua/": ["/Od", "/Oi-"],
-    "vendor/renderware/src/rw/audio/": ["/Os"],
+    "vendor/renderware/src/rw/audio/": ["/Os", "/GF-"],
     "src/vendor/renderware/collision/": ["/Os"],
     "src/vendor/renderware/collision/gamerange/": ["/Ot"],
     "vendor/renderware/src/": ["/Os"],

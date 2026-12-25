@@ -167,7 +167,7 @@ public:
     // from the history rows. `pInSamples` is one 32-float subband line; `pOutSamples`
     // receives 32 samples. (The asm leaves no meaningful value in r3 and both callers --
     // Layer3Dec::Decode / EALayer3Core::Decode -- ignore it, so the return is void.)
-    void PolySynth(s32 iChannel, f32 *pOutSamples, const f32 *pInSamples);
+    void PolySynth(s32 channel, f32 *pSamples, f32 *pBand);
 
     // Releases the synthesis history. The XDK emits the deleting thunk at 0x82B94FB0.
     virtual ~CMpegBase();

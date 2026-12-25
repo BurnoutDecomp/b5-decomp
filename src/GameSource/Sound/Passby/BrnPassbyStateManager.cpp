@@ -85,10 +85,6 @@ namespace
 
 }
 
-// Expiry window: an active cache entry is cleared once it has been live for at
-// least this many seconds. Recovered from the X360 rodata literal compared by
-// every fcmpu in the loop (flt_820ABCD8 == 5.0f).
-static const f32 KF_PROP_BY_CACHE_LIFETIME = 5.0f;
 
 // ---------------------------------------------------------------------------
 // DynamicPropByCache::Item::Item  -- default ctor for a cache slot. The cache's
@@ -101,29 +97,6 @@ PassbyStateManager::DynamicPropByCache::Item::Item()
     , mfTimeStamp( 0.0f )
 {
     mId = 0;
-}
-
-// ---------------------------------------------------------------------------
-// DynamicPropByCache::Update  @ 0x82683360
-//   For every entry: if it is active and has aged past KF_PROP_BY_CACHE_LIFETIME
-//   relative to the supplied current time, deactivate it. Inactive entries and
-//   still-fresh entries are left as-is.
-//
-//   Boolean parity with the asm: mbActive becomes
-//     mbActive && ( (lfCurrentTime - mfTimeStamp) < KF_PROP_BY_CACHE_LIFETIME )
-// ---------------------------------------------------------------------------
-void PassbyStateManager::DynamicPropByCache::Update( f32 lfCurrentTime )
-{
-    for( u32 luIndex = 0; luIndex < PassbyStateManager::KU_DYNAMIC_PROP_CACHE_SIZE; ++luIndex )
-    {
-        Item& lrItem = maItems[ luIndex ];
-
-        if( lrItem.mbActive
-            && ( ( lfCurrentTime - lrItem.mfTimeStamp ) >= KF_PROP_BY_CACHE_LIFETIME ) )
-        {
-            lrItem.mbActive = false;
-        }
-    }
 }
 
 // =============================================================================
@@ -493,7 +466,7 @@ f32 DistanceBetween( const Vector3& lrA, const Vector3& lrB )
 //       PostPassby(Passby(mPosition, speed, Camera (10), false, 1.0f))   ; inlined, result unused
 //       mDynamicPropCache.Insert(mfCurrentTime, GetEntityId() @0x826944E0)
 // i.e. a prop flung past the camera that will reach it within 0.15 s is voiced once, and is
-// not voiced again until it has been out of the notifications for KF_PROP_BY_CACHE_LIFETIME.
+// not voiced again until it has been out of the notifications for KF_IDLE_OUT_TIME.
 // ---------------------------------------------------------------------------
 void PassbyStateManager::UpdateDynamicPropBys( f32 /*lfTimeStep*/ )
 {

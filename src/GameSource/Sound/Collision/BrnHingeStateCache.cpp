@@ -5,7 +5,6 @@
 // Reconstructed from BURNOUT_X360_ARTIST.XEX. See BrnHingeStateCache.h for the
 // CacheNode layout and the X360-32-bit-vs-host-64-bit offset note.
 //
-//   HingeStateCache::Update       @ 0x826830D8
 //   HingeStateCache::FindInCache  (inlined by UpdateHingingBodyParts @0x826D44D0)
 //   HingeStateCache::Insert       @ 0x826831A8
 // =============================================================================
@@ -16,39 +15,6 @@ namespace Logic
 {
 namespace Collision
 {
-
-// ---------------------------------------------------------------------------
-// HingeStateCache::Update(f32 lfTime)  @ 0x826830D8
-//
-//   v2 = this + 16;  v3 = 8;            ; node cursor + loop count (4 nodes/iter)
-//   do {
-//     if (*v2)        *v2      = (lfTime - *(v2+4))  < 0.1;  ; node[k+0]
-//     if (*(v2+28))   *(v2+28) = (lfTime - *(v2+32)) < 0.1;  ; node[k+1]
-//     if (*(v2+56))   *(v2+56) = (lfTime - *(v2+60)) < 0.1;  ; node[k+2]
-//     if (*(v2+84))   *(v2+84) = (lfTime - *(v2+88)) < 0.1;  ; node[k+3]
-//     v2 += 112; --v3;
-//   } while (v3);                       ; 4 nodes x 8 iters = 32 = KU_CACHE_SIZE
-//
-// For every node whose validity flag is currently set, the flag stays set only
-// while the node was seen within the last 0.1 seconds; otherwise it is cleared.
-// This expires stale hinge-state cache entries each frame. Bodied BY NAME over
-// maEvents[i] (touching mbValid / mfTimeLastSeen), not as a raw offset walk; the
-// 4-nodes-per-iteration unroll is a pure X360 codegen detail and collapses to the
-// flat 32-entry loop below.
-// ---------------------------------------------------------------------------
-// DWARF locals: KF_HINGE_ILDE_TIME (BrnCollisionStateManager.h:183), i (:185), lfAge (:189).
-void HingeStateCache::Update(f32 lfTime)
-{
-    const f32 KF_HINGE_ILDE_TIME = 0.1f;   // 0x820ABB14
-    for (u32 i = 0; i < KU_CACHE_SIZE; ++i)
-    {
-        if (maEvents[i].mbValid)
-        {
-            f32 lfAge = lfTime - maEvents[i].mfTimeLastSeen;
-            maEvents[i].mbValid = lfAge < KF_HINGE_ILDE_TIME;
-        }
-    }
-}
 
 HingeStateCache::CacheNode* HingeStateCache::FindInCache(const CacheNode::JointedPartStateEvent& lrEvent)
 {

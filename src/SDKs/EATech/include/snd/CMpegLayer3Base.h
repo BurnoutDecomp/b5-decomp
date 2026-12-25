@@ -117,7 +117,7 @@ public:
     // Joint-stereo processing of both channels of granule gr in place
     // (samples = left[576] followed by right[576]): intensity stereo (MPEG-1
     // tangent ratios or the LSF k-values) and/or mid-side.
-    void Stereo(s32 gr, f32 *samples);
+    void Stereo(s32 gr, f32 (*samples)[32][18]);
 
     // Reorder short-block lines from window-major to the frequency-interleaved
     // order the IMDCT reads (only for short and mixed blocks).

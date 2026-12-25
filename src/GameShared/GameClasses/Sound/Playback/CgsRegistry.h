@@ -109,6 +109,32 @@ struct RegistrySpec
 // are pinned BY NAME and SEQUENCE only, never by static_assert on absolute offset.
 struct Registry
 {
+    // CgsRegistry.h:146. Walks the occupied slots: a new iterator and ++ both step over the empty ones, unbounded, as ARTIST's
+    // expansion in GenericRwacFactory::AddRegistry does (0x826C1B10..0x826C1B34, 0x826C1BB0..0x826C1BCC).
+    struct iterator
+    {
+        iterator() : mppEntity(0) {}
+        iterator(const Entity** appEntity) : mppEntity(appEntity)
+        {
+            while (*mppEntity == 0)
+                ++mppEntity;
+        }
+        const Entity& operator*() const { return **mppEntity; }
+        const Entity* operator->() const { return *mppEntity; }
+        iterator& operator++()
+        {
+            ++mppEntity;
+            while (*mppEntity == 0)
+                ++mppEntity;
+            return *this;
+        }
+        bool operator==(const iterator& arOther) const { return mppEntity == arOther.mppEntity; }
+        bool operator!=(const iterator& arOther) const { return mppEntity != arOther.mppEntity; }
+
+    private:
+        const Entity** mppEntity;   // CgsRegistry.h:177
+    };
+
 private:
     friend struct Entity;
 
@@ -219,6 +245,9 @@ public:
     // three serialised-size words RegistryResourceType::GetSerialisedResourceDescriptor
     // @0x82667DE8 reads (the X360 a3[1]/a3[2]/a3[4] word reads -- wrong on the host
     // where the pointer members widen, hence by name).
+    iterator begin() { return iterator(mapEntity); }
+    iterator end() { return iterator(mapEntity + mu32EntityCapacity); }
+
     u32    GetEntityCapacity() const  { return mu32EntityCapacity; }
     size_t GetDataSize() const        { return muDataSize; }
     size_t GetStringTableSize() const { return muStringTableSize; }

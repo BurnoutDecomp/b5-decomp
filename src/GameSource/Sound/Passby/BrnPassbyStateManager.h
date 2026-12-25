@@ -174,7 +174,16 @@ public:
             Item();                 // h:141
         };
 
-        void  Update( f32 lfCurrentTime );                    // h:146
+        // h:146, ARTIST 0x82683360. An entry stays active for five seconds.
+        void  Update( f32 lfCurrentTime )
+        {
+            static const f32 KF_IDLE_OUT_TIME = 5.0f;   // h:148, 0x820ABCD8
+            for( u32 i = 0; i < KU_DYNAMIC_PROP_CACHE_SIZE; ++i )
+            {
+                maItems[ i ].mbActive = maItems[ i ].mbActive
+                    && ( lfCurrentTime - maItems[ i ].mfTimeStamp ) < KF_IDLE_OUT_TIME;
+            }
+        }
         Item* Insert( f32 lfTimeStamp, const CgsSceneManager::EntityId& lId ); // h:160
         Item* Find( const CgsSceneManager::EntityId& lId );                    // h:180
 

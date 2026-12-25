@@ -770,7 +770,7 @@ s32 EALayer3Core::Decode(f32 **ppOutputSamples)
         mpIs_pos = is_pos;
         mpIs_rat_io = is_rat_io;
         mpK = &k;
-        Stereo(gr, eALayer3Temp.granule[0]);
+        Stereo(gr, reinterpret_cast<f32 (*)[32][18]>(eALayer3Temp.granule[0]));
     }
 
     for (u32 ch = 0; ch < mucChannelCount; ++ch)

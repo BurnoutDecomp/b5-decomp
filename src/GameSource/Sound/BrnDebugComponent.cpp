@@ -14,6 +14,7 @@
 #include "GameShared/GameClasses/Sound/CgsSoundUtils.h"
 #include "GameSource/Physics/PhysicsUtilities/ExternallySimulatedBody.h"
 #include "GameSource/Sound/Collision/BrnCollisionStateManager.h"
+#include "GameSource/Sound/Module/LogicModule/BrnSoundLogicModule.h"
 #include "GameSource/Sound/Module/LogicModule/BrnSubmixesEffect.h"
 #include "GameSource/Sound/World/BrnEmitterEffect.h"
 #include "GameSource/Sound/Vehicles/Environment/BrnEnclosureControl.h"
@@ -631,17 +632,6 @@ void DebugComponent::OnActivate()
 
 namespace
 {
-    // ARTIST pointer table off_82F2D030. The 25 names were read from the original image and
-    // match AttribSys::Enums::eMaterialType's ascending one-bit order exactly.
-    const char* const KA_COLLISION_MATERIAL_NAMES[25] =
-    {
-        "Nothing", "PlayerCar", "AiCar", "TrafficCar", "World",
-        "BodyPartSmall", "BodyPartLarge", "Mirrors", "GlassSmall", "GlassLarge",
-        "Wheels", "Lights", "Crane", "Mixer", "Tipper", "NumberPlate", "Seats",
-        "RoofRacks", "Extinguisher", "Ladder", "Body", "Suspension", "Exhaust",
-        "TrafficCarMedium", "TrafficCarLarge"
-    };
-
     // ARTIST pointer table off_82F2CF6C, followed by the local "Off" choice.
     const char* const KA_COLLISION_ACTION_NAMES[6] =
     {
@@ -711,19 +701,22 @@ void DebugComponent::UpdateMaxRpmDisplay()
                                      KF_POSITION_DISPLAY_SIZE, rw::RGBA(255, 255, 255, 255));
 }
 
-// ARTIST 0x826A12C0. i=0..24 corresponds to the highest set bit of (1u << i) in
-// the console loop, so the recovered pointer table can be indexed directly.
+// ARTIST 0x826A12C0. The names come from the collision manager's own debug name lookup, which the console expands here.
 void DebugComponent::BuildMaterialNames()
 {
-    for (s32 liIndex = 0; liIndex < 25; ++liIndex)
-        {
-            maCollisionMaterialNames[liIndex].miValue = liIndex;
-            maCollisionMaterialNames[liIndex].mpcName = KA_COLLISION_MATERIAL_NAMES[liIndex];
-        }
+    BrnSound::Logic::Collision::CollisionStateManager* lpColStateManager =
+        static_cast<BrnSound::Logic::Collision::CollisionStateManager*>(mpLogicModule->GetEnvironment().GetStateManager(5));
+
+    s32 i;
+    for (i = 0; i < 25; ++i)
     {
-        maCollisionMaterialNames[25].miValue = 0;
-        maCollisionMaterialNames[25].mpcName = 0;
+        maCollisionMaterialNames[i].miValue = i;
+        maCollisionMaterialNames[i].mpcName =
+            lpColStateManager->Debug_GetMaterialName(1 << i, BrnSound::Logic::Collision::InputCollision::E_REGULAR);
     }
+
+    maCollisionMaterialNames[i].miValue = 0;
+    maCollisionMaterialNames[i].mpcName = 0;
 
     SetOptions(&BrnSound::Logic::Collision::KI_DEBUG_FILTER_MATERIAL, maCollisionMaterialNames);
     SetRange(&BrnSound::Logic::Collision::KI_DEBUG_FILTER_MATERIAL, 0, 25);

@@ -385,7 +385,7 @@ namespace
 // w[32r+16+k]). That duplication is what lets the [16 - iCol] base index every rotation
 // phase without wrapping.
 // -------------------------------------------------------------------------------------
-static const f32 KAF_SynthWindow[544] = {
+static const f32 HELPER_decwin[544] = {
     0.0f, 14.5f, -106.5f, 229.5f, -1018.5f, 2576.5f, -3287.0f, 18744.5f,  // [0..15]
     -37519.0f, -18744.5f, -3287.0f, -2576.5f, -1018.5f, -229.5f, -106.5f, -14.5f,
     0.0f, 14.5f, -106.5f, 229.5f, -1018.5f, 2576.5f, -3287.0f, 18744.5f,  // [16..31]
@@ -456,228 +456,359 @@ static const f32 KAF_SynthWindow[544] = {
     -32009.5f, -4987.5f, -4863.5f, -22.5f, -783.5f, 73.0f, -52.0f, -2.5f,
 };
 
-// -------------------------------------------------------------------------------------
-// The DCT-32 cosine table -- flt_82156FC0 .. flt_82157038, 31 f32, read by sub_82B86488 as
-// five consecutive rows of 0.5 / cos((2i+1) * pi / (2N)). In the image this table is
-// physically SHARED with the sibling's sub_82B8E258 (identical data, folded by the
-// linker); in source each TU carried its own static, so this file-static copy is the
-// faithful reconstruction and the sibling part-file defines its own.
-// -------------------------------------------------------------------------------------
-static const f32 KAF_Dct32Cos[31] = {
-    // [0..15]  stage 0, N=32: 0.5/cos((2i+1)*pi/64)   (asm base flt_82156FC0)
-    0.50060302f, 0.505470932f, 0.515447319f, 0.531042576f,
-    0.553103924f, 0.582934976f, 0.622504115f, 0.674808323f,
-    0.744536281f, 0.839349627f, 0.972568214f, 1.16943991f,
-    1.4841646f, 2.05778098f, 3.40760851f, 10.1900082f,
-    // [16..23] stage 1, N=16: 0.5/cos((2i+1)*pi/32)   (flt_82157000)
-    0.502419293f, 0.522498608f, 0.566944063f, 0.646821797f,
-    0.788154602f, 1.06067765f, 1.72244716f, 5.10114861f,
-    // [24..27] stage 2, N=8:  0.5/cos((2i+1)*pi/16)   (flt_82157020)
-    0.509795606f, 0.601344883f, 0.899976194f, 2.56291556f,
-    // [28..29] stage 3, N=4:  0.5/cos((2i+1)*pi/8)    (flt_82157030)
-    0.541196108f, 1.30656302f,
-    // [30]     stage 4, N=2:  0.5/cos(pi/4) = 1/sqrt(2)  (flt_82157038)
-    0.707106769f,
-};
-
-// The first cosine index of each decomposition stage (the asm reaches these rows as fixed
-// displacements off its flt_82157038 anchor: -0x78, -0x38, -0x18, -0x08, 0).
-static const s32 KAI_Dct32CosStage[5] = { 0, 16, 24, 28, 30 };
-
-// -------------------------------------------------------------------------------------
-// The DCT-32 scratch block -- flt_8327A328 .. 0x8327A424 in the X360 .data, 64 f32. All 64
-// slots are touched by sub_82B86488 (measured: the slot indices the asm addresses off the
-// flt_8327A328 base cover 0..63 with no gaps). The low 32 hold the block being
-// transformed, the high 32 are the butterfly staging area.
-//
-// This is genuinely a global in the image, not a stack frame, so it is reproduced as one:
-// it is written before it is read on every call, so it carries no state between calls, but
-// -- exactly like the console build -- this makes HELPER_Dct32 non-reentrant. The sibling helper
-// owns the adjacent block at 0x8327A428.
-// -------------------------------------------------------------------------------------
-static f32 s_afDct32Scratch[64]; // == flt_8327A328 on the console
-
-// -------------------------------------------------------------------------------------
-// HELPER_Dct32Split -- one level of the Lee fast-DCT decomposition, in place over
-// apBlock[0 .. iCount-1], staging through apTemp (iCount floats):
-//
-//     s[i] = x[i] + x[n-1-i]                                    i = 0 .. n/2-1
-//     d[i] = (x[i] - x[n-1-i]) * KAF_Dct32Cos[stage row + i]
-//     S = dct(s);  D = dct(d)
-//     y[2i] = S[i];   y[2i+1] = D[i] + D[i+1]   (D[n/2] taken as 0)
-//
-// MEASURED: this is the structure that reproduces sub_82B86488's 33 output stores
-// bit-exactly (see the file header for the numeric verification). The asm is fully
-// unrolled and software-pipelined across all five stages -- the recursion is the compact
-// encoding of that measured dataflow, not a guess at the original source's shape.
-// -------------------------------------------------------------------------------------
-void HELPER_Dct32Split(f32 *apBlock, s32 iCount, s32 iStage, f32 *apTemp)
-{
-    if (iCount < 2)
-        return;
-
-    const s32 iHalf = iCount >> 1;
-    const f32 *const pCos = &KAF_Dct32Cos[KAI_Dct32CosStage[iStage]];
-
-    for (s32 i = 0; i < iHalf; ++i)
-    {
-        const f32 lfLow = apBlock[i];
-        const f32 lfHigh = apBlock[iCount - 1 - i];
-        apTemp[i] = lfLow + lfHigh;
-        apTemp[iHalf + i] = (lfLow - lfHigh) * pCos[i];
-    }
-    for (s32 i = 0; i < iCount; ++i)
-        apBlock[i] = apTemp[i];
-
-    HELPER_Dct32Split(apBlock, iHalf, iStage + 1, apTemp);
-    HELPER_Dct32Split(apBlock + iHalf, iHalf, iStage + 1, apTemp);
-
-    for (s32 i = 0; i < iHalf; ++i)
-    {
-        apTemp[2 * i] = apBlock[i];
-        apTemp[2 * i + 1] = (i + 1 < iHalf)
-                                ? (apBlock[iHalf + i] + apBlock[iHalf + i + 1])
-                                : apBlock[iHalf + i];
-    }
-    for (s32 i = 0; i < iCount; ++i)
-        apBlock[i] = apTemp[i];
-}
-
-// -------------------------------------------------------------------------------------
-// HELPER_Dct32 -- sub_82B86488, called ONLY by PolySynth below (its sole code xref; the other
-// xref, into .pdata, is the unwind table). The 32-point MPEG matrixing DCT-II
-//
-//     dct[k] = sum(n = 0 .. 31) pIn[n] * cos((2n+1) * k * pi / 64)
-//
-// scattered into the two rotating history columns the caller selected, at a 16-float row
-// stride (MEASURED store offsets: pOutA gets 17 stores at byte 0x000 .. 0x400, pOutB 16 at
-// 0x000 .. 0x3C0, and dct[16] is stored to BOTH pOutA[0] and pOutB[0]):
-//
-//     pOutA[16 * r] = dct[16 - r]    r = 0 .. 16
-//     pOutB[16 * r] = dct[16 + r]    r = 0 .. 15
-//
-// The DCT-II identity is INFERENCE from the recovered coefficients (it reproduces the
-// direct O(N^2) transform to ~2e-6 relative in f32, i.e. to rounding); the scatter and the
-// arithmetic itself are measured.
-// -------------------------------------------------------------------------------------
+// The cosine constants of the 32-point DCT, ARTIST 0x82156FC0..0x82157038 (PDB names). cos8_0, cos8_1 and cos4_0 serve the short IMDCT too.
+static const f32 HELPER_cos64_0 = 0.50060302f; // 0x82156FC0
+static const f32 HELPER_cos64_1 = 0.505470932f; // 0x82156FC4
+static const f32 HELPER_cos64_2 = 0.515447319f; // 0x82156FC8
+static const f32 HELPER_cos64_3 = 0.531042576f; // 0x82156FCC
+static const f32 HELPER_cos64_4 = 0.553103924f; // 0x82156FD0
+static const f32 HELPER_cos64_5 = 0.582934976f; // 0x82156FD4
+static const f32 HELPER_cos64_6 = 0.622504115f; // 0x82156FD8
+static const f32 HELPER_cos64_7 = 0.674808323f; // 0x82156FDC
+static const f32 HELPER_cos64_8 = 0.744536281f; // 0x82156FE0
+static const f32 HELPER_cos64_9 = 0.839349627f; // 0x82156FE4
+static const f32 HELPER_cos64_10 = 0.972568214f; // 0x82156FE8
+static const f32 HELPER_cos64_11 = 1.16943991f; // 0x82156FEC
+static const f32 HELPER_cos64_12 = 1.4841646f; // 0x82156FF0
+static const f32 HELPER_cos64_13 = 2.05778098f; // 0x82156FF4
+static const f32 HELPER_cos64_14 = 3.40760851f; // 0x82156FF8
+static const f32 HELPER_cos64_15 = 10.1900082f; // 0x82156FFC
+static const f32 HELPER_cos32_0 = 0.502419293f; // 0x82157000
+static const f32 HELPER_cos32_1 = 0.522498608f; // 0x82157004
+static const f32 HELPER_cos32_2 = 0.566944063f; // 0x82157008
+static const f32 HELPER_cos32_3 = 0.646821797f; // 0x8215700C
+static const f32 HELPER_cos32_4 = 0.788154602f; // 0x82157010
+static const f32 HELPER_cos32_5 = 1.06067765f; // 0x82157014
+static const f32 HELPER_cos32_6 = 1.72244716f; // 0x82157018
+static const f32 HELPER_cos32_7 = 5.10114861f; // 0x8215701C
+static const f32 HELPER_cos16_0 = 0.509795606f; // 0x82157020
+static const f32 HELPER_cos16_1 = 0.601344883f; // 0x82157024
+static const f32 HELPER_cos16_2 = 0.899976194f; // 0x82157028
+static const f32 HELPER_cos16_3 = 2.56291556f; // 0x8215702C
+static const f32 HELPER_cos8_0 = 0.5411961f; // 0x82157030
+static const f32 HELPER_cos8_1 = 1.306563f; // 0x82157034
+static const f32 HELPER_cos4_0 = 0.70710677f; // 0x82157038
 } // namespace
 
-void HELPER_dct64(f32 *pOutA, f32 *pOutB, f32 *pIn) // the PDB's name and prototype
+// The five butterfly stages. ARTIST has no copy of its own: its only caller expands it (the load order of the butterflies in HELPER_dct64
+// is that of an inlined body reading its parameters).
+static __forceinline void HELPER_dct64_1(f32* out0, f32* out1, f32* b1, f32* b2, f32* samples)
 {
-    for (s32 n = 0; n < 32; ++n)
-        s_afDct32Scratch[n] = pIn[n];
+    b1[0x00] = samples[0x00] + samples[0x1F];
+    b1[0x1F] = (samples[0x00] - samples[0x1F]) * HELPER_cos64_0;
+    b1[0x01] = samples[0x01] + samples[0x1E];
+    b1[0x1E] = (samples[0x01] - samples[0x1E]) * HELPER_cos64_1;
+    b1[0x02] = samples[0x02] + samples[0x1D];
+    b1[0x1D] = (samples[0x02] - samples[0x1D]) * HELPER_cos64_2;
+    b1[0x03] = samples[0x03] + samples[0x1C];
+    b1[0x1C] = (samples[0x03] - samples[0x1C]) * HELPER_cos64_3;
+    b1[0x04] = samples[0x04] + samples[0x1B];
+    b1[0x1B] = (samples[0x04] - samples[0x1B]) * HELPER_cos64_4;
+    b1[0x05] = samples[0x05] + samples[0x1A];
+    b1[0x1A] = (samples[0x05] - samples[0x1A]) * HELPER_cos64_5;
+    b1[0x06] = samples[0x06] + samples[0x19];
+    b1[0x19] = (samples[0x06] - samples[0x19]) * HELPER_cos64_6;
+    b1[0x07] = samples[0x07] + samples[0x18];
+    b1[0x18] = (samples[0x07] - samples[0x18]) * HELPER_cos64_7;
+    b1[0x08] = samples[0x08] + samples[0x17];
+    b1[0x17] = (samples[0x08] - samples[0x17]) * HELPER_cos64_8;
+    b1[0x09] = samples[0x09] + samples[0x16];
+    b1[0x16] = (samples[0x09] - samples[0x16]) * HELPER_cos64_9;
+    b1[0x0A] = samples[0x0A] + samples[0x15];
+    b1[0x15] = (samples[0x0A] - samples[0x15]) * HELPER_cos64_10;
+    b1[0x0B] = samples[0x0B] + samples[0x14];
+    b1[0x14] = (samples[0x0B] - samples[0x14]) * HELPER_cos64_11;
+    b1[0x0C] = samples[0x0C] + samples[0x13];
+    b1[0x13] = (samples[0x0C] - samples[0x13]) * HELPER_cos64_12;
+    b1[0x0D] = samples[0x0D] + samples[0x12];
+    b1[0x12] = (samples[0x0D] - samples[0x12]) * HELPER_cos64_13;
+    b1[0x0E] = samples[0x0E] + samples[0x11];
+    b1[0x11] = (samples[0x0E] - samples[0x11]) * HELPER_cos64_14;
+    b1[0x0F] = samples[0x0F] + samples[0x10];
+    b1[0x10] = (samples[0x0F] - samples[0x10]) * HELPER_cos64_15;
 
-    HELPER_Dct32Split(s_afDct32Scratch, 32, 0, &s_afDct32Scratch[32]);
+    b2[0x00] = b1[0x00] + b1[0x0F];
+    b2[0x0F] = (b1[0x00] - b1[0x0F]) * HELPER_cos32_0;
+    b2[0x01] = b1[0x01] + b1[0x0E];
+    b2[0x0E] = (b1[0x01] - b1[0x0E]) * HELPER_cos32_1;
+    b2[0x02] = b1[0x02] + b1[0x0D];
+    b2[0x0D] = (b1[0x02] - b1[0x0D]) * HELPER_cos32_2;
+    b2[0x03] = b1[0x03] + b1[0x0C];
+    b2[0x0C] = (b1[0x03] - b1[0x0C]) * HELPER_cos32_3;
+    b2[0x04] = b1[0x04] + b1[0x0B];
+    b2[0x0B] = (b1[0x04] - b1[0x0B]) * HELPER_cos32_4;
+    b2[0x05] = b1[0x05] + b1[0x0A];
+    b2[0x0A] = (b1[0x05] - b1[0x0A]) * HELPER_cos32_5;
+    b2[0x06] = b1[0x06] + b1[0x09];
+    b2[0x09] = (b1[0x06] - b1[0x09]) * HELPER_cos32_6;
+    b2[0x07] = b1[0x07] + b1[0x08];
+    b2[0x08] = (b1[0x07] - b1[0x08]) * HELPER_cos32_7;
+    b2[0x10] = b1[0x10] + b1[0x1F];
+    b2[0x1F] = (b1[0x1F] - b1[0x10]) * HELPER_cos32_0;
+    b2[0x11] = b1[0x11] + b1[0x1E];
+    b2[0x1E] = (b1[0x1E] - b1[0x11]) * HELPER_cos32_1;
+    b2[0x12] = b1[0x12] + b1[0x1D];
+    b2[0x1D] = (b1[0x1D] - b1[0x12]) * HELPER_cos32_2;
+    b2[0x13] = b1[0x13] + b1[0x1C];
+    b2[0x1C] = (b1[0x1C] - b1[0x13]) * HELPER_cos32_3;
+    b2[0x14] = b1[0x14] + b1[0x1B];
+    b2[0x1B] = (b1[0x1B] - b1[0x14]) * HELPER_cos32_4;
+    b2[0x15] = b1[0x15] + b1[0x1A];
+    b2[0x1A] = (b1[0x1A] - b1[0x15]) * HELPER_cos32_5;
+    b2[0x16] = b1[0x16] + b1[0x19];
+    b2[0x19] = (b1[0x19] - b1[0x16]) * HELPER_cos32_6;
+    b2[0x17] = b1[0x17] + b1[0x18];
+    b2[0x18] = (b1[0x18] - b1[0x17]) * HELPER_cos32_7;
 
-    for (s32 r = 0; r <= 16; ++r)
-        pOutA[16 * r] = s_afDct32Scratch[16 - r];
-    for (s32 r = 0; r < 16; ++r)
-        pOutB[16 * r] = s_afDct32Scratch[16 + r];
+    b1[0x00] = b2[0x00] + b2[0x07];
+    b1[0x07] = (b2[0x00] - b2[0x07]) * HELPER_cos16_0;
+    b1[0x01] = b2[0x01] + b2[0x06];
+    b1[0x06] = (b2[0x01] - b2[0x06]) * HELPER_cos16_1;
+    b1[0x02] = b2[0x02] + b2[0x05];
+    b1[0x05] = (b2[0x02] - b2[0x05]) * HELPER_cos16_2;
+    b1[0x03] = b2[0x03] + b2[0x04];
+    b1[0x04] = (b2[0x03] - b2[0x04]) * HELPER_cos16_3;
+    b1[0x08] = b2[0x08] + b2[0x0F];
+    b1[0x0F] = (b2[0x0F] - b2[0x08]) * HELPER_cos16_0;
+    b1[0x09] = b2[0x09] + b2[0x0E];
+    b1[0x0E] = (b2[0x0E] - b2[0x09]) * HELPER_cos16_1;
+    b1[0x0A] = b2[0x0A] + b2[0x0D];
+    b1[0x0D] = (b2[0x0D] - b2[0x0A]) * HELPER_cos16_2;
+    b1[0x0B] = b2[0x0B] + b2[0x0C];
+    b1[0x0C] = (b2[0x0C] - b2[0x0B]) * HELPER_cos16_3;
+    b1[0x10] = b2[0x10] + b2[0x17];
+    b1[0x17] = (b2[0x10] - b2[0x17]) * HELPER_cos16_0;
+    b1[0x11] = b2[0x11] + b2[0x16];
+    b1[0x16] = (b2[0x11] - b2[0x16]) * HELPER_cos16_1;
+    b1[0x12] = b2[0x12] + b2[0x15];
+    b1[0x15] = (b2[0x12] - b2[0x15]) * HELPER_cos16_2;
+    b1[0x13] = b2[0x13] + b2[0x14];
+    b1[0x14] = (b2[0x13] - b2[0x14]) * HELPER_cos16_3;
+    b1[0x18] = b2[0x18] + b2[0x1F];
+    b1[0x1F] = (b2[0x1F] - b2[0x18]) * HELPER_cos16_0;
+    b1[0x19] = b2[0x19] + b2[0x1E];
+    b1[0x1E] = (b2[0x1E] - b2[0x19]) * HELPER_cos16_1;
+    b1[0x1A] = b2[0x1A] + b2[0x1D];
+    b1[0x1D] = (b2[0x1D] - b2[0x1A]) * HELPER_cos16_2;
+    b1[0x1B] = b2[0x1B] + b2[0x1C];
+    b1[0x1C] = (b2[0x1C] - b2[0x1B]) * HELPER_cos16_3;
+
+    b2[0x00] = b1[0x00] + b1[0x03];
+    b2[0x03] = (b1[0x00] - b1[0x03]) * HELPER_cos8_0;
+    b2[0x01] = b1[0x01] + b1[0x02];
+    b2[0x02] = (b1[0x01] - b1[0x02]) * HELPER_cos8_1;
+    b2[0x04] = b1[0x04] + b1[0x07];
+    b2[0x07] = (b1[0x07] - b1[0x04]) * HELPER_cos8_0;
+    b2[0x05] = b1[0x05] + b1[0x06];
+    b2[0x06] = (b1[0x06] - b1[0x05]) * HELPER_cos8_1;
+    b2[0x08] = b1[0x08] + b1[0x0B];
+    b2[0x0B] = (b1[0x08] - b1[0x0B]) * HELPER_cos8_0;
+    b2[0x09] = b1[0x09] + b1[0x0A];
+    b2[0x0A] = (b1[0x09] - b1[0x0A]) * HELPER_cos8_1;
+    b2[0x0C] = b1[0x0C] + b1[0x0F];
+    b2[0x0F] = (b1[0x0F] - b1[0x0C]) * HELPER_cos8_0;
+    b2[0x0D] = b1[0x0D] + b1[0x0E];
+    b2[0x0E] = (b1[0x0E] - b1[0x0D]) * HELPER_cos8_1;
+    b2[0x10] = b1[0x10] + b1[0x13];
+    b2[0x13] = (b1[0x10] - b1[0x13]) * HELPER_cos8_0;
+    b2[0x11] = b1[0x11] + b1[0x12];
+    b2[0x12] = (b1[0x11] - b1[0x12]) * HELPER_cos8_1;
+    b2[0x14] = b1[0x14] + b1[0x17];
+    b2[0x17] = (b1[0x17] - b1[0x14]) * HELPER_cos8_0;
+    b2[0x15] = b1[0x15] + b1[0x16];
+    b2[0x16] = (b1[0x16] - b1[0x15]) * HELPER_cos8_1;
+    b2[0x18] = b1[0x18] + b1[0x1B];
+    b2[0x1B] = (b1[0x18] - b1[0x1B]) * HELPER_cos8_0;
+    b2[0x19] = b1[0x19] + b1[0x1A];
+    b2[0x1A] = (b1[0x19] - b1[0x1A]) * HELPER_cos8_1;
+    b2[0x1C] = b1[0x1C] + b1[0x1F];
+    b2[0x1F] = (b1[0x1F] - b1[0x1C]) * HELPER_cos8_0;
+    b2[0x1D] = b1[0x1D] + b1[0x1E];
+    b2[0x1E] = (b1[0x1E] - b1[0x1D]) * HELPER_cos8_1;
+
+    b1[0x00] = b2[0x00] + b2[0x01];
+    b1[0x01] = (b2[0x00] - b2[0x01]) * HELPER_cos4_0;
+    b1[0x02] = b2[0x02] + b2[0x03];
+    b1[0x03] = (b2[0x03] - b2[0x02]) * HELPER_cos4_0;
+    b1[0x02] += b1[0x03];
+    b1[0x04] = b2[0x04] + b2[0x05];
+    b1[0x05] = (b2[0x04] - b2[0x05]) * HELPER_cos4_0;
+    b1[0x06] = b2[0x06] + b2[0x07];
+    b1[0x07] = (b2[0x07] - b2[0x06]) * HELPER_cos4_0;
+    b1[0x06] += b1[0x07];
+    b1[0x04] += b1[0x06];
+    b1[0x06] += b1[0x05];
+    b1[0x05] += b1[0x07];
+    b1[0x08] = b2[0x08] + b2[0x09];
+    b1[0x09] = (b2[0x08] - b2[0x09]) * HELPER_cos4_0;
+    b1[0x0A] = b2[0x0A] + b2[0x0B];
+    b1[0x0B] = (b2[0x0B] - b2[0x0A]) * HELPER_cos4_0;
+    b1[0x0A] += b1[0x0B];
+    b1[0x0C] = b2[0x0C] + b2[0x0D];
+    b1[0x0D] = (b2[0x0C] - b2[0x0D]) * HELPER_cos4_0;
+    b1[0x0E] = b2[0x0E] + b2[0x0F];
+    b1[0x0F] = (b2[0x0F] - b2[0x0E]) * HELPER_cos4_0;
+    b1[0x0E] += b1[0x0F];
+    b1[0x0C] += b1[0x0E];
+    b1[0x0E] += b1[0x0D];
+    b1[0x0D] += b1[0x0F];
+    b1[0x10] = b2[0x10] + b2[0x11];
+    b1[0x11] = (b2[0x10] - b2[0x11]) * HELPER_cos4_0;
+    b1[0x12] = b2[0x12] + b2[0x13];
+    b1[0x13] = (b2[0x13] - b2[0x12]) * HELPER_cos4_0;
+    b1[0x12] += b1[0x13];
+    b1[0x14] = b2[0x14] + b2[0x15];
+    b1[0x15] = (b2[0x14] - b2[0x15]) * HELPER_cos4_0;
+    b1[0x16] = b2[0x16] + b2[0x17];
+    b1[0x17] = (b2[0x17] - b2[0x16]) * HELPER_cos4_0;
+    b1[0x16] += b1[0x17];
+    b1[0x14] += b1[0x16];
+    b1[0x16] += b1[0x15];
+    b1[0x15] += b1[0x17];
+    b1[0x18] = b2[0x18] + b2[0x19];
+    b1[0x19] = (b2[0x18] - b2[0x19]) * HELPER_cos4_0;
+    b1[0x1A] = b2[0x1A] + b2[0x1B];
+    b1[0x1B] = (b2[0x1B] - b2[0x1A]) * HELPER_cos4_0;
+    b1[0x1A] += b1[0x1B];
+    b1[0x1C] = b2[0x1C] + b2[0x1D];
+    b1[0x1D] = (b2[0x1C] - b2[0x1D]) * HELPER_cos4_0;
+    b1[0x1E] = b2[0x1E] + b2[0x1F];
+    b1[0x1F] = (b2[0x1F] - b2[0x1E]) * HELPER_cos4_0;
+    b1[0x1E] += b1[0x1F];
+    b1[0x1C] += b1[0x1E];
+    b1[0x1E] += b1[0x1D];
+    b1[0x1D] += b1[0x1F];
+
+    out0[0x10 * 16] = b1[0x00];
+    out0[0x10 * 12] = b1[0x04];
+    out0[0x10 * 8] = b1[0x02];
+    out0[0x10 * 4] = b1[0x06];
+    out0[0x10 * 0] = b1[0x01];
+    out1[0x10 * 0] = b1[0x01];
+    out1[0x10 * 4] = b1[0x05];
+    out1[0x10 * 8] = b1[0x03];
+    out1[0x10 * 12] = b1[0x07];
+
+    b1[0x08] += b1[0x0C];
+    out0[0x10 * 14] = b1[0x08];
+    b1[0x0C] += b1[0x0A];
+    out0[0x10 * 10] = b1[0x0C];
+    b1[0x0A] += b1[0x0E];
+    out0[0x10 * 6] = b1[0x0A];
+    b1[0x0E] += b1[0x09];
+    out0[0x10 * 2] = b1[0x0E];
+    b1[0x09] += b1[0x0D];
+    out1[0x10 * 2] = b1[0x09];
+    b1[0x0D] += b1[0x0B];
+    out1[0x10 * 6] = b1[0x0D];
+    b1[0x0B] += b1[0x0F];
+    out1[0x10 * 10] = b1[0x0B];
+    out1[0x10 * 14] = b1[0x0F];
+
+    b1[0x18] += b1[0x1C];
+    out0[0x10 * 15] = b1[0x10] + b1[0x18];
+    out0[0x10 * 13] = b1[0x18] + b1[0x14];
+    b1[0x1C] += b1[0x1A];
+    out0[0x10 * 11] = b1[0x14] + b1[0x1C];
+    out0[0x10 * 9] = b1[0x1C] + b1[0x12];
+    b1[0x1A] += b1[0x1E];
+    out0[0x10 * 7] = b1[0x12] + b1[0x1A];
+    out0[0x10 * 5] = b1[0x1A] + b1[0x16];
+    b1[0x1E] += b1[0x19];
+    out0[0x10 * 3] = b1[0x16] + b1[0x1E];
+    out0[0x10 * 1] = b1[0x1E] + b1[0x11];
+    b1[0x19] += b1[0x1D];
+    out1[0x10 * 1] = b1[0x11] + b1[0x19];
+    out1[0x10 * 3] = b1[0x19] + b1[0x15];
+    b1[0x1D] += b1[0x1B];
+    out1[0x10 * 5] = b1[0x15] + b1[0x1D];
+    out1[0x10 * 7] = b1[0x1D] + b1[0x13];
+    b1[0x1B] += b1[0x1F];
+    out1[0x10 * 9] = b1[0x13] + b1[0x1B];
+    out1[0x10 * 11] = b1[0x1B] + b1[0x17];
+    out1[0x10 * 13] = b1[0x17] + b1[0x1F];
+    out1[0x10 * 15] = b1[0x1F];
 }
 
-// -------------------------------------------------------------------------------------
-// PolySynth @0x82B87080
-//
-// One poly-phase synthesis stage for `iChannel`: rotate that channel's band offset
-// backwards, run the 32-point matrixing DCT into the two history columns the new offset
-// selects, then window 32 PCM samples out of the bank the odd column landed in.
-//
-// The per-channel history is f32[2][288] -- two banks of 18 rows x 16 rotating columns.
-// The DCT fills one column of each bank (rows 0..16 of one, rows 0..15 of the other); the
-// windowing pass then reads rows 0..16 forwards and rows 15..1 backwards out of the second
-// bank, so the 18-row bank is never overrun (widest touch: row 16, element 14).
-//
-// Index algebra taken straight from the asm at 0x82B87094 .. 0x82B870F8, the windowing
-// from loc_82B87110 (loop 1), 0x82B871E8 (the centre sample) and loc_82B87264 (loop 2).
-//
-// VERIFIED, with one stated caveat: the whole body -- both counted loops included -- was
-// executed instruction by instruction against this exact C++ for all 16 starting band
-// offsets x both channels over random history and input, and all 32 output samples, all
-// 1152 history floats and both band-offset bytes matched to the bit. The caveat is that
-// the interpreter models `fmadds` / `fmsubs` / `fnmsubs` the way C++ must -- rounding the
-// product before the add -- so what that run proves is the STRUCTURE (tap order, signs,
-// indices, addressing, the phase rotation and the history writes), not that the last bit
-// survives the console's genuinely fused multiply-add. See the note on ordering below.
-//
-// The accumulation ORDER below deliberately mirrors the asm's fused chains rather than
-// being rewritten as a tidy sum: f32 addition is not associative, so evaluating the taps
-// in a different order would move the low bits of the PCM output. Loop 1 starts from tap 1
-// (`fmuls`) and folds tap 0 in with `fmsubs` before running taps 2..15 alternately
-// `fmadds` / `fnmsubs`; loop 2 negates after its first product and subtracts every
-// remaining term. The console's fused multiply-add cannot be expressed portably in C++, so
-// the products round separately here -- that is the one deliberate (and unavoidable)
-// numeric divergence from the X360 build.
-// -------------------------------------------------------------------------------------
-void HELPER_CMpegBase::PolySynth(s32 iChannel, f32 *pOutSamples, f32 *pInSamples)
+// ARTIST 0x82B86488 (the audio PDB's HELPER_dct64): the 32-point DCT of the sub-band samples, five butterfly stages written out over a
+// static scratch buffer (0x8327A328), then the outputs of the two columns, 16 floats apart.
+void HELPER_dct64(f32* out0, f32* out1, f32* samples)
 {
-    // Step the write column back; the bank it lands in alternates.
-    mucBandOffset[iChannel] = (mucBandOffset[iChannel] - 1) & 0xF;
-    const s32 iBandOffset = mucBandOffset[iChannel];
-    const s32 iOdd = iBandOffset & 1;
-    const s32 iEven = iOdd ^ 1;
-    const s32 iColumn = iBandOffset + iEven;
+    static f32 bufs[0x40];
 
-    f32 (*pHistory)[288] = mpPolySynthHistoryF[iChannel];
-    f32 *pBand = pHistory[iEven];
-    HELPER_dct64(&pHistory[iOdd][(iBandOffset + iOdd) & 0xF], &pBand[iColumn], pInSamples);
+    HELPER_dct64_1(out0, out1, bufs, bufs + 0x20, samples);
+}
 
-    const f32 *pWindow = KAF_SynthWindow + 16 - iColumn;
-    for (s32 i = 16; i != 0; --i)
+// ARTIST 0x82B87080. One poly-phase synthesis stage of a channel: step the band offset back, run the DCT into one column of each
+// history buffer, then window 32 samples out of the buffer the odd column went into.
+void HELPER_CMpegBase::PolySynth(s32 channel, f32* pSamples, f32* pBand)
+{
+    mucBandOffset[channel] = static_cast<u8>((mucBandOffset[channel] - 1) & 0xF);
+
+    const s32 odd = mucBandOffset[channel] & 1;
+    const s32 bo1 = mucBandOffset[channel] + (odd ^ 1);
+    f32 (*buffs)[288] = mpPolySynthHistoryF[channel];
+    f32* samples = buffs[odd] + ((mucBandOffset[channel] + odd) & 0xF);
+    f32* b0 = buffs[odd ^ 1];
+    HELPER_dct64(samples, b0 + bo1, pBand);
+
+    const f32* window = &HELPER_decwin[16 - bo1];
+    for (s32 j = 16; j != 0; --j)
     {
-        f32 sum = pWindow[0] * pBand[0];
-        sum -= pWindow[1] * pBand[1];
-        sum += pWindow[2] * pBand[2];
-        sum -= pWindow[3] * pBand[3];
-        sum += pWindow[4] * pBand[4];
-        sum -= pWindow[5] * pBand[5];
-        sum += pWindow[6] * pBand[6];
-        sum -= pWindow[7] * pBand[7];
-        sum += pWindow[8] * pBand[8];
-        sum -= pWindow[9] * pBand[9];
-        sum += pWindow[10] * pBand[10];
-        sum -= pWindow[11] * pBand[11];
-        sum += pWindow[12] * pBand[12];
-        sum -= pWindow[13] * pBand[13];
-        sum += pWindow[14] * pBand[14];
-        sum -= pWindow[15] * pBand[15];
-        *pOutSamples++ = sum;
-        pBand += 16;
-        pWindow += 32;
+        f32 sum = window[0] * b0[0];
+        sum -= window[1] * b0[1];
+        sum += window[2] * b0[2];
+        sum -= window[3] * b0[3];
+        sum += window[4] * b0[4];
+        sum -= window[5] * b0[5];
+        sum += window[6] * b0[6];
+        sum -= window[7] * b0[7];
+        sum += window[8] * b0[8];
+        sum -= window[9] * b0[9];
+        sum += window[10] * b0[10];
+        sum -= window[11] * b0[11];
+        sum += window[12] * b0[12];
+        sum -= window[13] * b0[13];
+        sum += window[14] * b0[14];
+        sum -= window[15] * b0[15];
+        *pSamples++ = sum;
+        window += 32;
+        b0 += 16;
     }
 
-    f32 sum = pWindow[0] * pBand[0];
-    sum += pWindow[2] * pBand[2];
-    sum += pWindow[4] * pBand[4];
-    sum += pWindow[6] * pBand[6];
-    sum += pWindow[8] * pBand[8];
-    sum += pWindow[10] * pBand[10];
-    sum += pWindow[12] * pBand[12];
-    sum += pWindow[14] * pBand[14];
-    *pOutSamples++ = sum;
-    pBand -= 16;
-    pWindow += iColumn * 2 - 32;
+    f32 sum = window[0] * b0[0];
+    sum += window[2] * b0[2];
+    sum += window[4] * b0[4];
+    sum += window[6] * b0[6];
+    sum += window[8] * b0[8];
+    sum += window[10] * b0[10];
+    sum += window[12] * b0[12];
+    sum += window[14] * b0[14];
+    *pSamples++ = sum;
+    b0 -= 16;
+    window += (bo1 - 16) * 2;
 
-    for (s32 i = 15; i != 0; --i)
+    for (s32 j = 15; j != 0; --j)
     {
-        f32 sum = -(pWindow[-1] * pBand[0]);
-        sum -= pWindow[-2] * pBand[1];
-        sum -= pWindow[-3] * pBand[2];
-        sum -= pWindow[-4] * pBand[3];
-        sum -= pWindow[-5] * pBand[4];
-        sum -= pWindow[-6] * pBand[5];
-        sum -= pWindow[-7] * pBand[6];
-        sum -= pWindow[-8] * pBand[7];
-        sum -= pWindow[-9] * pBand[8];
-        sum -= pWindow[-10] * pBand[9];
-        sum -= pWindow[-11] * pBand[10];
-        sum -= pWindow[-12] * pBand[11];
-        sum -= pWindow[-13] * pBand[12];
-        sum -= pWindow[-14] * pBand[13];
-        sum -= pWindow[-15] * pBand[14];
-        sum -= pWindow[0] * pBand[15];
-        *pOutSamples++ = sum;
-        pBand -= 16;
-        pWindow -= 32;
+        sum = -(window[-1] * b0[0]);
+        sum -= window[-2] * b0[1];
+        sum -= window[-3] * b0[2];
+        sum -= window[-4] * b0[3];
+        sum -= window[-5] * b0[4];
+        sum -= window[-6] * b0[5];
+        sum -= window[-7] * b0[6];
+        sum -= window[-8] * b0[7];
+        sum -= window[-9] * b0[8];
+        sum -= window[-10] * b0[9];
+        sum -= window[-11] * b0[10];
+        sum -= window[-12] * b0[11];
+        sum -= window[-13] * b0[12];
+        sum -= window[-14] * b0[13];
+        sum -= window[-15] * b0[14];
+        sum -= window[0] * b0[15];
+        *pSamples++ = sum;
+        window -= 32;
+        b0 -= 16;
     }
 }
 

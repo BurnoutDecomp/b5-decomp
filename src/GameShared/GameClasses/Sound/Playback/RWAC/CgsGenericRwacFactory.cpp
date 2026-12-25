@@ -134,8 +134,24 @@ void EntityFixer<GenericRwacFeatureImplementation>::DoUnresolve(Entity& arEntity
 void GenericRwacFeatureImplementation::ResolvePluginInfoHandle(
     u32 au32Index, rw::audio::core::PlugInRegistry* apRegistry) const
 {
+    CGS_ASSERT_AT(au32Index < mu32PluginInfoCount, "lu32I < mu32PluginInfoCount", CGS_ARTIST_CGSGENERICRWACDATASTRUCTURES_H_FILE, 196);
+
     PluginInfo* lpInfo = GetPluginInfoAddress(au32Index);
     lpInfo->mHandle = apRegistry->GetPlugInHandle(lpInfo->mGuid);
+
+    if (lpInfo->mHandle == 0)
+    {
+        char lGuidString[5] = { 0 };
+        lGuidString[0] = static_cast<char>(lpInfo->mGuid >> 24);
+        lGuidString[1] = static_cast<char>(lpInfo->mGuid >> 16);
+        lGuidString[2] = static_cast<char>(lpInfo->mGuid >> 8);
+        lGuidString[3] = static_cast<char>(lpInfo->mGuid);
+
+        using namespace CgsDev::Message;
+        if ((gxMessageFilterFlags & KX_FILTER_GLOBAL) != 0)
+            *CgsDev::Log::gpDebugPrint << "*** AUDIO WARNING: could not resolve plugin with GUID of '" << lGuidString
+                                       << "' This could lead to instability!\n";
+    }
 }
     // The process-wide default RWAC System accessor (bodied phase B5): the console
     // inlines the System::GetInstance() read (0x83271928) + the "mpSystem" assert (CgsGenericRwacFactory.h:59)
@@ -265,20 +281,20 @@ GenericRwacFactory::~GenericRwacFactory()
 void GenericRwacFactory::AddRegistry(Registry& arRegistry)
 {
     RwacLock lLock(mpSystem);
-    rw::audio::core::PlugInRegistry* lpPlugInRegistry =
+    rw::audio::core::PlugInRegistry* lpPluginRegistry =
         rw::audio::core::System::GetPlugInRegistry(mpSystem);
 
-    for (u32 luI = 0; luI < arRegistry.GetEntityCapacity(); ++luI)
+    Registry::iterator lpEntity;
+    for (lpEntity = arRegistry.begin(); lpEntity != arRegistry.end(); ++lpEntity)
     {
-        const Entity* lpEntity = arRegistry.GetEntityAtSlot(luI);
-        if (lpEntity == 0 ||
-            lpEntity->mTypeName != GenericRwacFeatureImplementation::SK_TYPE_NAME)
-            continue;
-
-        const GenericRwacFeatureImplementation* lpFeature =
-            static_cast<const GenericRwacFeatureImplementation*>(lpEntity);
-        for (u32 luPlugin = 0; luPlugin < lpFeature->GetPluginInfoCount(); ++luPlugin)
-            lpFeature->ResolvePluginInfoHandle(luPlugin, lpPlugInRegistry);
+        if (GenericRwacFeatureImplementation::SK_TYPE_NAME == lpEntity->mTypeName)
+        {
+            const GenericRwacFeatureImplementation& lImplementation =
+                static_cast<const GenericRwacFeatureImplementation&>(*lpEntity);
+            const u32 lu32Count = lImplementation.GetPluginInfoCount();
+            for (u32 lu32J = 0; lu32J < lu32Count; ++lu32J)
+                lImplementation.ResolvePluginInfoHandle(lu32J, lpPluginRegistry);
+        }
     }
 
     *mpRegistry += arRegistry;

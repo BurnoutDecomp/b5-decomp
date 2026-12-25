@@ -89,8 +89,20 @@ struct HingeStateCache
         CacheNode() : mbValid(false) {}
     };
 
-    // BrnCollisionStateManager.h:181 (DWARF). @ 0x826830D8 — bodied in this TU.
-    void Update(f32 lfTime);
+    // BrnCollisionStateManager.h:181 (DWARF). ARTIST 0x826830D8. A node not seen for a tenth of a second gives its slot up. In the
+    // class, as DWARF has it: the constant is an inline function's local static, which ARTIST reads again after every store.
+    void Update(f32 lfTime)
+    {
+        static const f32 KF_HINGE_ILDE_TIME = 0.1f;   // h:183, 0x820ABB14
+        for (u32 i = 0; i < KU_CACHE_SIZE; ++i)
+        {
+            if (maEvents[i].mbValid)
+            {
+                f32 lfAge = lfTime - maEvents[i].mfTimeLastSeen;
+                maEvents[i].mbValid = lfAge < KF_HINGE_ILDE_TIME;
+            }
+        }
+    }
 
     // h:197 (DWARF). The node already holding this part's state: the first VALID node with the
     // same part type (`cmpw`) and vehicle (`cmplw`), else null. The console inlines it

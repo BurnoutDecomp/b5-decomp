@@ -7,16 +7,16 @@
 //   across calls into earlier functions of the unit (HELPER_CEALayer3::DecodeStereo 0x82B92C88 keeps r3 across
 //   HELPER_FrequencyInversionX4, HELPER_CEALayer3DecF::Feed 0x82B95E3C keeps r4..r6 across HELPER_CMpegLayer3Base's
 //   constructor), which the XDK does only for a callee whose body it has seen in the same unit.
-// Order: callees before their callers.
+// Order: that of the constant block: "CEALayer3DecF-rawSamples" 0x8215663C (HELPER_CEALayer3DecF) before the bit rates 0x82156658, "EaLayer3DecodedFrame" 0x8215703C (HELPER_CEALayer3) before HELPER_gHuffTable1 0x82157054.
 
+#include "HELPER_CEALayer3DecF.cpp"
+#include "HELPER_CMpegBase.cpp"
+#include "HELPER_CEALayer3.cpp"
+#include "HELPER_CMpegLayer3Base.cpp"
+#include "EaLayer3Dec.cpp"
 #include "CMpegBase.cpp"
 #include "decoders/Bit_Reserve.cpp"
 #include "decoders/EaLayer32Block.cpp"
-#include "HELPER_CMpegBase.cpp"
-#include "HELPER_CMpegLayer3Base.cpp"
-#include "HELPER_CEALayer3.cpp"
-#include "HELPER_CEALayer3DecF.cpp"
-#include "EaLayer3Dec.cpp"
 #include "EALayer3Core.cpp"
 #include "Layer3Dec.cpp"
 #include "DecEaLayer3Process.cpp"

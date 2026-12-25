@@ -715,7 +715,7 @@ s32 Layer3Dec::Decode(f32 *pOutputSamples)
             mpIs_pos = is_pos;
             mpIs_rat_io = is_rat_io;
             mpK = &k;
-            Stereo(gr, reinterpret_cast<f32 *>(tempMemory.temp2304Bytes[0]));
+            Stereo(gr, reinterpret_cast<f32 (*)[32][18]>(tempMemory.temp2304Bytes[0]));
         }
 
         for (u32 ch = 0; ch < CMpegBase::mucChannelCount; ++ch)
