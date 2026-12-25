@@ -75,8 +75,15 @@ struct GenericRwacVoice
 
     bool ConnectSend(u32 au32Index, SubmixVoice* apSubmix);
 
-    void AddParameterMap(u8 au8ParameterIndex, u8 au8PluginOffset,
-                         u8 au8Attribute, u8 au8Direction);
+    static const u32 SKU32_PARAMETER_MAP_COUNT = 16;   // DWARF CgsGenericRwacVoice.h:326
+    // DWARF CgsGenericRwacVoice.h:348, header-inline (GenericRwacFactory::SetupConfig expands it at 0x826D9524 and 0x826D96C8).
+    void AddParameterMap(ParameterMap lParameterMap)
+    {
+        CGS_ASSERT_AT(mu32ParameterMapCount < SKU32_PARAMETER_MAP_COUNT,
+                      "mu32ParameterMapCount < SKU32_PARAMETER_MAP_COUNT", CGS_GENERIC_RWAC_VOICE_H_ASSERT_FILE, 442);
+        maParameterMap[mu32ParameterMapCount] = lParameterMap;
+        ++mu32ParameterMapCount;
+    }
 
     // DWARF CgsGenericRwacVoice.h:377 / :382: the +0x54 flags byte's accessors (ARTIST's AemsContentSlot::DoPlay
     // 0x826DAFF0 ors bit 1 into it: lbz / ori 2 / stb).
@@ -92,7 +99,7 @@ private:
     rw::audio::core::PlugIn** mppPlugin;            // +0x08
     u16                       mu16PluginCount;       // +0x0C
     u16                       mu16FirstSendPlugin;   // +0x0E
-    ParameterMap              maParameterMap[16];   // +0x10
+    ParameterMap              maParameterMap[SKU32_PARAMETER_MAP_COUNT];   // +0x10
     u32                       mu32ParameterMapCount; // +0x50
     u8                        mu8Flags;              // +0x54
 };

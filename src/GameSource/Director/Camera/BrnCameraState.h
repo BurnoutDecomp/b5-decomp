@@ -135,6 +135,13 @@ public:
     // The 30-entry KAAC_FLAG_NAMES table and body are in BrnCameraState.cpp.
     static const char* GetDebugFlagName(EFlag leFlag);
 
+    // DWARF BrnCameraState.h:126, header-inline: SoundLogicModule::ProcessCameraFlags expands it four times
+    // (0x826ED350..0x826ED3B0).
+    bool HasChangedToSet(EFlag leFlag) const
+    {
+        return IsFlagSet(leFlag) && HasChanged(leFlag);
+    }
+
     // @0x82694478 -- "this flag was set last frame and is clear now". A real X360 function
     // (`!IsFlagSet(flag) && HasChanged(flag)`, two calls and a fold) that progress/identity
     // .json does not carry, so a name search for it comes back empty; IDA has the symbol.

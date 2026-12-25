@@ -38,8 +38,12 @@ bool KB_TESTBED_ALLOCATORS_VERBOSE = false;
 bool KB_TESTBED_ALLOCATORS_SANITY  = false;
 s32 KI_DEBUG_PRINT_AUDIO_ALLOCATIONS = 0;
 
-namespace
+namespace BrnSound
 {
+namespace Module
+{
+    // DWARF BrnRootSoundModule.cpp: RegistryBootInfo[33] maRegistryBootInfo and [6] maRegistrySpeech, both external and
+    // writable (ARTIST .data 0x82F2CA00 / 0x82F2CB90).
     struct RegistryBootInfo
     {
         u32         mu32RegistryId;
@@ -47,7 +51,7 @@ namespace
         const char* mpcResourceName;
     };
 
-    const RegistryBootInfo skaBaseRegistryInfo[] =
+    RegistryBootInfo maRegistryBootInfo[33] =
     {
         {1, "PlaybackRegistry.bundle", "Registry"},
         {1, "Sound\\SoundEntity.bundle", "SoundEntity"},
@@ -84,7 +88,7 @@ namespace
         {2, "sound\\aems\\Csis.bundle", "CrumpleCsisFactoryReg"},
     };
 
-    const RegistryBootInfo skaLocalizedRegistryInfo[] =
+    RegistryBootInfo maRegistrySpeech[6] =
     {
         {1, "sound\\streams\\StreamsRegistry.bundle",    "StreamsRegistry"},
         {1, "sound\\streams\\StreamsRegistry_FR.bundle", "StreamsRegistry"},
@@ -94,7 +98,7 @@ namespace
         {1, "sound\\streams\\StreamsRegistry_JP.bundle", "StreamsRegistry"},
     };
 
-}
+}}
 
 // DecFIGS declares K_DefaultSendName in CgsSubmixVoice.h:29. ARTIST's XCU
 // initializer for dword_8300A6E0 immediately precedes the root allocator
@@ -235,156 +239,162 @@ namespace Module
     // (0,1,2,3,6,4,7 -- fallthrough follows source order, not case value).
     bool RootSoundModule::RegistryLoad(Io::LogicOutputBuffer* lpLogicOutputBuffer)
     {
-        const RegistryBootInfo* lpInfo = 0;
-        if (meCurrentRegistry == 0)
+        const u32 KU_USER_EVENT_ID = 1;
+        RegistryBootInfo* lpInfo = 0;
+
+        switch (meCurrentRegistry)
         {
-            CGS_ASSERT_AT(mu32CurrentRegistry <
-                           sizeof(skaBaseRegistryInfo) / sizeof(skaBaseRegistryInfo[0]),
-                       "mu32CurrentRegistry < RegistryBootInfo count", CGS_ARTIST_BRNROOTSOUNDMODULE_FILE, 1240);
-            lpInfo = &skaBaseRegistryInfo[mu32CurrentRegistry];
-        }
-        else if (meCurrentRegistry == 1)
+        case 0:
+            lpInfo = &maRegistryBootInfo[mu32CurrentRegistry];
+            break;
+        case 1:
         {
-            u32 luLanguageIndex = 0;
-            switch (CgsSystem::HardwareSku::FindLanguage())
+            CgsLanguage::ELanguage leSystemLanguage =
+                static_cast<CgsLanguage::ELanguage>(CgsSystem::HardwareSku::FindLanguage());
+            switch (leSystemLanguage)
             {
             case 7:
-            case 8:  luLanguageIndex = 0; break;
-            case 10: luLanguageIndex = 1; break;
-            case 15: luLanguageIndex = 2; break;
-            case 11: luLanguageIndex = 3; break;
-            case 22: luLanguageIndex = 4; break;
-            case 16: luLanguageIndex = 5; break;
+            case 8:
+                lpInfo = &maRegistrySpeech[0];
+                break;
+            case 10:
+                lpInfo = &maRegistrySpeech[1];
+                break;
+            case 15:
+                lpInfo = &maRegistrySpeech[2];
+                break;
+            case 11:
+                lpInfo = &maRegistrySpeech[3];
+                break;
+            case 22:
+                lpInfo = &maRegistrySpeech[4];
+                break;
+            case 16:
+                lpInfo = &maRegistrySpeech[5];
+                break;
             default:
                 CGS_FAIL_STREAM_AT("Unhandled Language when loading Sound Streams Registry.\n",
-                    CGS_ARTIST_BRNROOTSOUNDMODULE_FILE, 1148);
-                return false;
+                                   CGS_ARTIST_BRNROOTSOUNDMODULE_FILE, 1148);
+                break;
             }
-            lpInfo = &skaLocalizedRegistryInfo[luLanguageIndex];
+            break;
         }
-        else
-        {
-            CGS_FAIL_AT("RootSoundModule::LoadLoopModelResouces in a weird state", CGS_ARTIST_BRNROOTSOUNDMODULE_FILE, 1300);
-            return false;
         }
-
-        typedef BrnResource::GameDataIO::RequestInterface<4096> ResourceRequests;
 
         switch (meResourceStage)
         {
         case E_RESOURCE_LOAD_NOT_STARTED:
         {
-            bool lbBundleAlreadyRequested = false;
-            if (meCurrentRegistry == 0)
+            u32 luIdx;
+            bool lbBundleAlreadyLoaded = false;
+            for (luIdx = 0; luIdx < mu32CurrentRegistry && meCurrentRegistry != 1; ++luIdx)
             {
-                for (u32 luI = 0; luI < mu32CurrentRegistry; ++luI)
+                RegistryBootInfo* lpOldInfo = &maRegistryBootInfo[luIdx];
+                if (strcmp(lpInfo->mpcBundleName, lpOldInfo->mpcBundleName) == 0)
                 {
-                    if (std::strcmp(skaBaseRegistryInfo[luI].mpcBundleName,
-                                    lpInfo->mpcBundleName) == 0)
-                    {
-                        lbBundleAlreadyRequested = true;
-                        break;
-                    }
+                    lbBundleAlreadyLoaded = true;
+                    break;
                 }
             }
 
-            if (!lbBundleAlreadyRequested)
+            if (!lbBundleAlreadyLoaded)
             {
                 lpLogicOutputBuffer->LockForWrite();
                 mReceiverQueue.Clear();
-                ResourceRequests* lpRequests = reinterpret_cast<ResourceRequests*>(
-                    lpLogicOutputBuffer->GetResourceRequestInterface());
-                lpRequests->LoadBundle(&mReceiverQueue, 1, 6,
-                                       lpInfo->mpcBundleName, false);
+                lpLogicOutputBuffer->GetResourceRequestInterface()->LoadBundle(&mReceiverQueue, KU_USER_EVENT_ID, 6,
+                                                                              lpInfo->mpcBundleName, false);
                 lpLogicOutputBuffer->UnlockForWrite();
                 meResourceStage = E_RESOURCE_LOAD_REQUESTED;
             }
             else
             {
                 meResourceStage = E_RESOURCE_ACQUIRE_NOT_STARTED;
-            }
-        }
-        // fall through
-        case E_RESOURCE_LOAD_REQUESTED:
-            if (meResourceStage == E_RESOURCE_LOAD_REQUESTED)
-            {
-                if (mReceiverQueue.GetCount() < 1)
-                    return false;
-                mReceiverQueue.Clear();
-                meResourceStage = E_RESOURCE_ACQUIRE_NOT_STARTED;
-            }
-            // fall through
-        case E_RESOURCE_ACQUIRE_NOT_STARTED:
-        {
-            lpLogicOutputBuffer->LockForWrite();
-            ResourceRequests* lpRequests = reinterpret_cast<ResourceRequests*>(
-                lpLogicOutputBuffer->GetResourceRequestInterface());
-            lpRequests->AcquireResource(&mReceiverQueue,
-                                        static_cast<s32>(lpInfo->mu32RegistryId),
-                                        6, lpInfo->mpcResourceName);
-            lpLogicOutputBuffer->UnlockForWrite();
-            meResourceStage = E_RESOURCE_ACQUIRE_REQUESTED;
-        }
-        // fall through
-        case E_RESOURCE_ACQUIRE_REQUESTED:
-            if (mReceiverQueue.GetCount() < 1)
                 return false;
-
+            }
+        }
+        // falls through (0x826EBCB4)
+        case E_RESOURCE_LOAD_REQUESTED:
+            if (mReceiverQueue.GetCount() < 1)
             {
-                const CgsModule::Event* lpEvent = 0;
-                s32 liEventSize = 0;
-                mReceiverQueue.GetFirstEvent(&lpEvent, &liEventSize);
-                while (lpEvent != 0)
-                {
-                    const CgsResource::Events::AcquireResourceResponse* lpResponse =
-                        reinterpret_cast<const CgsResource::Events::AcquireResourceResponse*>(
-                            lpEvent);
-                    const u32 luRegistryId =
-                        static_cast<u32>(lpResponse->miEventId);
-                    if (luRegistryId >= 1 && luRegistryId < 4)
-                    {
-                        CgsResource::ResourceHandle lHandle;
-                        lHandle = lpResponse->GetHandle();
-                        // DWARF CgsResourceIOEvents.h:816 GetHandle()
-                        CgsResource::ResourcePtr<CgsSound::Playback::Registry>
-                            lRegistry(lHandle);
-                        mLogicModule.GetPlaybackModule().AddRegistry(
-                            *lRegistry, static_cast<CgsSound::Playback::Module::ERegistryDestination>(luRegistryId));
-                    }
-                    else if (luRegistryId >= 4)
-                    {
-                        CGS_FAIL_AT(
-                            "RootSoundModule::RegistryLoad have received a resource with an ID that wasn't requested", CGS_ARTIST_BRNROOTSOUNDMODULE_FILE, 1277);
-                    }
-
-                    const CgsModule::Event* lpNext = 0;
-                    mReceiverQueue.GetNextEvent(lpEvent, &lpNext, &liEventSize);
-                    lpEvent = lpNext;
-                }
+                return false;
             }
             mReceiverQueue.Clear();
-            // fall through
-        case E_RESOURCE_ACQUIRE_COUNT:
-            meResourceStage = E_RESOURCE_LOAD_NOT_STARTED;
-            ++mu32CurrentRegistry;
-            if (meCurrentRegistry == 0)
+            meResourceStage = E_RESOURCE_ACQUIRE_NOT_STARTED;
+        // falls through
+        case E_RESOURCE_ACQUIRE_NOT_STARTED:
+            lpLogicOutputBuffer->LockForWrite();
+            lpLogicOutputBuffer->mResourceRequestInterface.AcquireResource(&mReceiverQueue, lpInfo->mu32RegistryId, 6,
+                                                                           lpInfo->mpcResourceName);
+            lpLogicOutputBuffer->UnlockForWrite();
+            meResourceStage = E_RESOURCE_ACQUIRE_REQUESTED;
+        // falls through
+        case E_RESOURCE_ACQUIRE_REQUESTED:
+        {
+            if (mReceiverQueue.GetCount() < 1)
             {
-                if (mu32CurrentRegistry ==
-                    sizeof(skaBaseRegistryInfo) / sizeof(skaBaseRegistryInfo[0]))
-                {
-                    mu32CurrentRegistry = 0;
-                    meCurrentRegistry = 1;
-                }
                 return false;
             }
 
-            mLogicModule.GetPlaybackModule().GetEnvironment().GetRegistry().Resolve(
-                mLogicModule.GetPlaybackModule().GetEnvironment().GetRegistry());
-            return true;
-        default:
-            CGS_FAIL("RootSoundModule::LoadLoopModelResouces in a weird state");
-            return false;
+            const CgsModule::Event* lpEvent;
+            const CgsResource::Events::AcquireResourceResponse* lpAcquire;
+            s32 liEventSize;
+            mReceiverQueue.GetFirstEvent(&lpEvent, &liEventSize);
+            while (lpEvent)
+            {
+                lpAcquire = static_cast<const CgsResource::Events::AcquireResourceResponse*>(lpEvent);
+                CGS_ASSERT_AT(lpAcquire, "lpAcquire", CGS_ARTIST_BRNROOTSOUNDMODULE_FILE, 1240);
+                CgsSound::Playback::Module::ERegistryDestination leDestination =
+                    static_cast<CgsSound::Playback::Module::ERegistryDestination>(lpAcquire->miEventId);
+                switch (static_cast<u32>(leDestination))
+                {
+                case 0:
+                    break;
+                case 1:
+                case 2:
+                case 3:
+                {
+                    CgsResource::ResourcePtr<CgsSound::Playback::Registry> lpRegistry(lpAcquire->GetHandle());
+                    mLogicModule.GetPlaybackModule().AddRegistry(*lpRegistry, leDestination);
+                    lpRegistry = CgsResource::NULLResourcePtr;
+                    break;
+                }
+                default:
+                    CGS_FAIL_AT("RootSoundModule::RegistryLoad have received a resource with an ID that wasn't requested",
+                                CGS_ARTIST_BRNROOTSOUNDMODULE_FILE, 1277);
+                    break;
+                }
+                mReceiverQueue.GetNextEvent(lpEvent, &lpEvent, &liEventSize);
+            }
+            mReceiverQueue.Clear();
+            break;
         }
+        case E_RESOURCE_ACQUIRE_COUNT:
+            break;
+        default:
+            CGS_FAIL_AT("RootSoundModule::LoadLoopModelResouces in a weird state", CGS_ARTIST_BRNROOTSOUNDMODULE_FILE, 1300);
+            break;
+        }
+
+        meResourceStage = E_RESOURCE_LOAD_NOT_STARTED;
+        ++mu32CurrentRegistry;
+
+        switch (meCurrentRegistry)
+        {
+        case 0:
+            if (mu32CurrentRegistry == sizeof(maRegistryBootInfo) / sizeof(maRegistryBootInfo[0]))
+            {
+                mu32CurrentRegistry = 0;
+                meCurrentRegistry = 1;
+            }
+            break;
+        case 1:
+        {
+            CgsSound::Playback::Registry& lRegistry = mLogicModule.GetPlaybackModule().GetEnvironment().GetRegistry();
+            lRegistry.Resolve(lRegistry);
+            return true;
+        }
+        }
+        return false;
     }
 
     bool RootSoundModule::Prepare(const BrnResource::GameDataIO::AllocatorList* lpAllocatorList,
@@ -401,231 +411,157 @@ namespace Module
 
         // Sample the optional diagnostic switch before creating the System/device callbacks.
 
-        // Per-call scratch IO buffers -- all three REAL since phase B5:
-        //   Io::LogicOutputBuffer                        on the OUTPUT stack ("SoundLogic")
-        //   CgsSound::Playback::Module::Io::InputBuffer  on the INPUT stack  ("SoundPlayback")
-        //   CgsSound::Playback::Module::Io::OutputBuffer on the OUTPUT stack ("SoundPlayback"),
-        //     then Clear()ed (its queue Clear + freed-array count zero).
         Io::LogicOutputBuffer* lpLogicOutputBuffer = 0;
-        lpOutputBufferStack->CreateIOBuffer<Io::LogicOutputBuffer>(&lpLogicOutputBuffer, "SoundLogic");
         CgsSound::Playback::Module::Io::InputBuffer* lpPlaybackInputBuffer = 0;
-        lpInputBufferStack->CreateIOBuffer<CgsSound::Playback::Module::Io::InputBuffer>(
-            &lpPlaybackInputBuffer, "SoundPlayback");
         CgsSound::Playback::Module::Io::OutputBuffer* lpPlaybackOutputBuffer = 0;
-        lpOutputBufferStack->CreateIOBuffer<CgsSound::Playback::Module::Io::OutputBuffer>(
-            &lpPlaybackOutputBuffer, "SoundPlayback");
-        if (lpPlaybackOutputBuffer)
-            lpPlaybackOutputBuffer->Clear();
+        lpOutputBufferStack->CreateIOBuffer(&lpLogicOutputBuffer, "SoundLogic");
+        lpInputBufferStack->CreateIOBuffer(&lpPlaybackInputBuffer, "SoundPlayback");
+        lpOutputBufferStack->CreateIOBuffer(&lpPlaybackOutputBuffer, "SoundPlayback");
+        lpPlaybackOutputBuffer->Clear();
 
-        bool lbPrepared = false;
         switch (mePrepareStage)
         {
         case E_PREPARESTAGE_START:
-            // 5-arg AddMonitor (asm 0x826FAD88: r4=0xE page, r5=0 minimum, f1=2.0 budget,
-            // r7=1 libperf-tagged; r6 is the float's reserved GPR slot, not an argument).
-            // Page 14 is the sound page of the perfmon overlay; only GENERAL(0)/MAX(24) are
-            // named in the recovered PerfMonCpuPage enum so far.
+            // Page 14 is the sound page of the performance monitor; the budget is 2.0 (0x82001D9C).
             miLogicUpdate = CgsDev::PerfMonCpu::AddMonitor(
                 "Sound Logic", (CgsDev::PerfMonCpuPage)14, false, 2.0f, true);
-            // fall through
+        // falls through
         case E_PREPARESTAGE_SELF:
             mePrepareStage = E_PREPARESTAGE_SELF;
-            // The module base's own prepare. Completes immediately for this module: Construct
-            // set mbIsNewModule, so the base skips its legacy DataBuffer stages.
             if (!CgsModule::ModuleSingleBuffered::Prepare())
+            {
                 break;
+            }
             meReleaseStage = E_RELEASESTAGE_SELF;
-            // fall through
+        // falls through
         case E_PREPARESTAGE_RWAC:
         {
             mePrepareStage = E_PREPARESTAGE_RWAC;
-            // The RWAC + Csis bring-up, REAL since 2026-08-25 (faithful-audio-engine phase
-            // A4 -- the vendor System.cpp + Csis::System::SetAllocator + the mounted
-            // rw/audio subset retired the old "console-only middleware" gate). X360 order
-            // preserved; two asm-verified corrections vs the old comment recipe:
-            // Init(SetAllocator(...)) is ONE expression, and VectorToCsisMutex runs BEFORE
-            // the three hook stores (the stores overwrite what it vectored).
-
-            // * carve bank 0x18 (GetRWGeneralResource 0x823F3F98) -> gRwacTestBedAlloc.
-            //   [deferred slice] the console also puts the carve's linear heap in
-            //   no-coalesce mode first (rw::LinearResourceAllocator::GetLinearHeapBase
-            //   @0x82BBC488 + EA::Allocator::GeneralAllocator::SetOption(1,0) @0x82B4DF60)
-            //   -- a heap-tuning step whose EA-GeneralAllocator plumbing is not homed on
-            //   the host GeneralResourceAllocator yet; behaviourally inert for bring-up.
-            rw::core::GeneralResourceAllocator* lpRwacBank =
-                lpAllocatorList->GetRWGeneralResourceAllocator(0x18);
-            gRwacTestBedAlloc.SetAllocator(lpRwacBank);
+            rw::core::GeneralResourceAllocator* lpRwacAllocator = lpAllocatorList->GetRWGeneralResourceAllocator(0x18);
+            lpRwacAllocator->GetGeneralAllocator().SetOption(1, 0);
+            gRwacTestBedAlloc.SetAllocator(lpRwacAllocator);
+            gRwacTestBedAlloc.EnableThreadSafety(false);
             gRwacTestBedAlloc.SetVerbose(KB_TESTBED_ALLOCATORS_VERBOSE);
             gRwacTestBedAlloc.SetSanityCheck(KB_TESTBED_ALLOCATORS_SANITY);
-
-            // * rw::audio::core::System::CreateInstance(&gRwacTestBedAlloc, 0x30000) ->
-            //   mpSystem (assert "mpSystem", cpp:336). IResourceAllocator is the
-            //   Paradise ICoreAllocator-derived interface, so the same testbed object is passed.
-            //   byte_82FFBF89 = 1 == the testbed's rwac-locked test toggle.
-            mpSystem = rw::audio::core::System::CreateInstance(&gRwacTestBedAlloc, 196608);
-            CGS_ASSERT_AT(mpSystem != 0, "mpSystem", CGS_ARTIST_BRNROOTSOUNDMODULE_FILE, 336);
+            mpSystem = rw::audio::core::System::CreateInstance(&gRwacTestBedAlloc, 0x30000);
+            CGS_ASSERT_AT(mpSystem, "mpSystem", CGS_ARTIST_BRNROOTSOUNDMODULE_FILE, 336);
             gRwacTestBedAlloc.EnableRwacLockedTest(true);
 
-            // Bring-up trace (host log line; the console has no equivalent print).
-            *CgsDev::Log::gpDebugPrint << "[rwac] System::CreateInstance -> "
-                                       << (mpSystem ? "LIVE" : "NULL")
-                                       << " (bank 0x18 carve "
-                                       << (lpRwacBank ? "present" : "MISSING") << ")\n";
+            {
+                // Csis allocates from its own heap of 0x2000 bytes, carved out of the playback bank (0x826FAE5C).
+                rw::core::GeneralResourceAllocator* lpPlaybackAllocator = lpAllocatorList->GetRWGeneralResourceAllocator(9);
+                rw::ResourceDescriptor lCsisDesc(0x2000, 4);
+                rw::ResourceDescriptor lCsisResourceDescriptor =
+                    rw::core::GeneralResourceAllocator::GetResourceDescriptor(lCsisDesc);
+                rw::Resource lCsisResource = lpPlaybackAllocator->Allocate(lCsisResourceDescriptor, "CsisPrivateHeap");
+                rw::IResourceAllocator* lpCsisAllocator =
+                    rw::core::GeneralResourceAllocator::Initialize(lCsisResource, lCsisDesc);
+                gCsisTestBedAlloc.SetAllocator(lpCsisAllocator);
+                gCsisTestBedAlloc.SetVerbose(KB_TESTBED_ALLOCATORS_VERBOSE);
+                gCsisTestBedAlloc.SetSanityCheck(KB_TESTBED_ALLOCATORS_SANITY);
+                Csis::System::SetAllocator(&gCsisTestBedAlloc);
+                Csis::System::Init();
+            }
 
-            // * the Csis side. The console first carves bank 9 into a dedicated
-            //   "CsisPrivateHeap" sub-allocator (GetResourceDescriptor 0x2000/4 + the
-            //   bank allocator's virtual CreateAllocator + Initialize). The host uses
-            //   the same bank-9 resource allocator directly; CSIS now allocates its
-            //   native Class records through this testbed wrapper and returns them on
-            //   the zero-reference path.
-            gCsisTestBedAlloc.SetAllocator(
-                lpAllocatorList->GetRWGeneralResourceAllocator(9));
-            gCsisTestBedAlloc.SetVerbose(KB_TESTBED_ALLOCATORS_VERBOSE);
-            gCsisTestBedAlloc.SetSanityCheck(KB_TESTBED_ALLOCATORS_SANITY);
-            Csis::System::SetAllocator(&gCsisTestBedAlloc);
-            Csis::System::Init();
-
-            // * VectorToCsisMutex FIRST, then the three hook installs overwrite what it
-            //   vectored (the X360 store order); then the locked tuning pair.
+            // VectorToCsisMutex comes first: the three hooks replace what it installed.
             rw::audio::core::System::VectorToCsisMutex(mpSystem);
             mpSystem->mpfnLock     = &RootSoundModule::MutexLockFn;
             mpSystem->mpfnUnlock   = &RootSoundModule::MutexUnlockFn;
             mpSystem->mpfnIsLocked = &RootSoundModule::MutexIsLockedFn;
             mpSystem->Lock();
-            mpSystem->mfCpuLoadPercent = 100.0f;   // *(mpSystem+0x10CC), the DAC watermark
+            mpSystem->mfCpuLoadPercent = 100.0f;   // 0x820049E0
             rw::audio::core::System::SetThreadProcessor(mpSystem, 4);
             mpSystem->Unlock();
 
-            // * the stream-file path prefix (X360 dword_82FFBA08).
             rw::audio::core::SndPlayer1_CgsStreamMod::spPathPrefix = "SOUND\\STREAMS\\";
-
             meReleaseStage = E_RELEASESTAGE_RWAC;
-            // fall through
         }
+        // falls through
         case E_PREPARESTAGE_PLAYBACK_MODULE:
         {
             mePrepareStage = E_PREPARESTAGE_PLAYBACK_MODULE;
-            // REAL since phase B5. X360: carve bank 9 ("Playback") -> gPlaybackTestBedAlloc;
-            // mpSystem->Lock(); virtual Prepare on the playback module (this+0x4B8,
-            // vtable +0x44 = CgsSound::Playback::Module::Prepare 0x826E90C0) with
-            // (&gPlaybackTestBedAlloc, the audio-stream LinearMalloc @ AllocatorList +660);
-            // Unlock. A false return unwinds to the common exit (still preparing).
-            // [deferred slice] the console's no-coalesce heap tuning on the bank-9 carve is
-            // elided here for the same reason as the RWAC stage's (see above).
-            gPlaybackTestBedAlloc.SetAllocator(
-                lpAllocatorList->GetRWGeneralResourceAllocator(9));
+            rw::core::GeneralResourceAllocator* lpPlaybackAllocator = lpAllocatorList->GetRWGeneralResourceAllocator(9);
+            CgsMemory::LinearMalloc* lpStreamLinearMalloc = lpAllocatorList->GetAudioStreamAllocator();
+            lpPlaybackAllocator->GetGeneralAllocator().SetOption(1, 0);
+            gPlaybackTestBedAlloc.SetAllocator(lpPlaybackAllocator);
+            gPlaybackTestBedAlloc.EnableThreadSafety(false);
             gPlaybackTestBedAlloc.SetVerbose(KB_TESTBED_ALLOCATORS_VERBOSE);
             gPlaybackTestBedAlloc.SetSanityCheck(KB_TESTBED_ALLOCATORS_SANITY);
 
-            CgsMemory::LinearMalloc* lpStreamMalloc = lpAllocatorList->GetAudioStreamAllocator();
-
             mpSystem->Lock();
-            const bool lbPlaybackPrepared = mLogicModule.GetPlaybackModule().Prepare(
-                &gPlaybackTestBedAlloc, lpStreamMalloc);
-            mpSystem->Unlock();
-            if (!lbPlaybackPrepared)
+            if (!mLogicModule.GetPlaybackModule().Prepare(&gPlaybackTestBedAlloc, lpStreamLinearMalloc))
+            {
+                mpSystem->Unlock();
                 break;
-
+            }
+            mpSystem->Unlock();
             meReleaseStage = E_RELEASESTAGE_PLAYBACK_MODULE;
-            // fall through
         }
+        // falls through
         case E_PREPARESTAGE_REGISTRY_LOAD:
             mePrepareStage = E_PREPARESTAGE_REGISTRY_LOAD;
-            // X360 RegistryLoad @0x826EBA08: merge the converted native registries
-            // into Playback, forwarding any outstanding resource requests before
-            // retrying this stage.
             if (!RegistryLoad(lpLogicOutputBuffer))
             {
                 lpSoundModuleOutputBuffer->LockForWrite();
                 lpLogicOutputBuffer->LockForRead();
                 BridgeLogicToRoot(lpLogicOutputBuffer, lpSoundModuleOutputBuffer);
-                lpLogicOutputBuffer->UnlockForRead();
                 lpSoundModuleOutputBuffer->UnlockForWrite();
+                lpLogicOutputBuffer->UnlockForRead();
                 break;
             }
             meReleaseStage = E_RELEASESTAGE_REGISTRY_LOAD;
-            // fall through
+        // falls through
         case E_PREPARESTAGE_LOGIC_MODULE:
         {
             mePrepareStage = E_PREPARESTAGE_LOGIC_MODULE;
-            // The allocator carve, REAL since 2026-08-25 (phase A4): bank 0x19 ->
-            // gLogicTestBedAlloc. [deferred slice] the console's no-coalesce heap tuning
-            // is elided here for the same reason as the RWAC stage's (see above).
-            gLogicTestBedAlloc.SetAllocator(
-                lpAllocatorList->GetRWGeneralResourceAllocator(0x19));
+            rw::core::GeneralResourceAllocator* lpLogicAllocator = lpAllocatorList->GetRWGeneralResourceAllocator(0x19);
+            lpLogicAllocator->GetGeneralAllocator().SetOption(1, 0);
+            gLogicTestBedAlloc.SetAllocator(lpLogicAllocator);
+            gLogicTestBedAlloc.EnableThreadSafety(false);
             gLogicTestBedAlloc.SetVerbose(KB_TESTBED_ALLOCATORS_VERBOSE);
             gLogicTestBedAlloc.SetSanityCheck(KB_TESTBED_ALLOCATORS_SANITY);
 
-            // The logic module's own prepare (X360: virtual, this+0x280 vtable +0x58 =
-            // SoundLogicModule::Prepare 0x82703C18) with the logic allocator, the ROOT input
-            // buffer and this call's logic-output scratch. The X360 treats a false return as
-            // "still preparing" -- but only AFTER the bridge/dispatch block below runs, so the
-            // module's resource requests still flow out while it loads.
-            bool lbLogicPrepared = mLogicModule.Prepare(
-                &gLogicTestBedAlloc, lpSoundModuleInputBuffer, lpLogicOutputBuffer);
+            bool lbPrepareResult = mLogicModule.Prepare(&gLogicTestBedAlloc, lpSoundModuleInputBuffer, lpLogicOutputBuffer);
 
-            // [gated] the per-call bridge + playback dispatch (X360, in order):
-            //   LockForWrite(lpSoundModuleOutputBuffer);
-            //   LockBuffersForIO(playbackIn, lpLogicOutputBuffer);        (CgsModuleUtils.h:259)
-            //   BridgeLogicToRoot(lpLogicOutputBuffer, lpSoundModuleOutputBuffer);
-            //   UnlockBuffersForIO(playbackIn, lpLogicOutputBuffer);      (CgsModuleUtils.h:272)
-            //   UnlockForWrite(lpSoundModuleOutputBuffer);
-            //   playback module Update (this+0x4B8 vtable +0x48) with (playbackIn, playbackOut);
-            //   LockForWrite(lpSoundModuleOutputBuffer);
-            //   LockBuffersForIO(lpSoundModuleInputBuffer, playbackOut);
-            //   RootOutputBuffer::GetReso... queue Append<4096,16> from the playback output's
-            //   event queue + Array<u32,3>::AppendArray(this->..., playbackOut+4);
-            //   UnlockBuffersForIO + UnlockForWrite.
-            // Blocked on: the playback Io pair + the RootOutputBuffer request interfaces +
-            // CgsModuleUtils.h (LockBuffersForIO). All land with the playback-module TU group.
-
-            lpLogicOutputBuffer->LockForRead();
+            // The requests flow out and the playback module runs whether or not the logic module is ready.
             lpSoundModuleOutputBuffer->LockForWrite();
-            lpPlaybackInputBuffer->LockForWrite();
+            CgsModule::LockBuffersForIO(lpPlaybackInputBuffer, lpLogicOutputBuffer);
             BridgeLogicToRoot(lpLogicOutputBuffer, lpSoundModuleOutputBuffer);
-            lpLogicOutputBuffer->UnlockForRead();
+            CgsModule::UnlockBuffersForIO(lpPlaybackInputBuffer, lpLogicOutputBuffer);
             lpSoundModuleOutputBuffer->UnlockForWrite();
-            lpPlaybackInputBuffer->UnlockForWrite();
 
-            mLogicModule.GetPlaybackModule().Update(
-                lpPlaybackInputBuffer, lpPlaybackOutputBuffer);
+            mLogicModule.GetPlaybackModule().Update(lpPlaybackInputBuffer, lpPlaybackOutputBuffer);
 
             lpSoundModuleOutputBuffer->LockForWrite();
-            lpPlaybackOutputBuffer->LockForRead();
-            lpSoundModuleOutputBuffer->GetResourceRequestInterface()->mRequestQueue.Append(
-                lpPlaybackOutputBuffer->GetResourceRequestQueue());
-            mLogicModule.GetFreedStreamBufferIds().AppendArray(
-                lpPlaybackOutputBuffer->GetStreamBuffersFreed());
-            lpPlaybackOutputBuffer->UnlockForRead();
+            CgsModule::LockBuffersForIO(lpSoundModuleInputBuffer, lpPlaybackOutputBuffer);
+            BridgePlaybackToRoot(lpPlaybackOutputBuffer, lpSoundModuleOutputBuffer);
+            BridgePlaybackCommandBufferToLogic(lpPlaybackOutputBuffer, mLogicModule);
+            CgsModule::UnlockBuffersForIO(lpSoundModuleInputBuffer, lpPlaybackOutputBuffer);
             lpSoundModuleOutputBuffer->UnlockForWrite();
 
-            if (!lbLogicPrepared)
+            if (!lbPrepareResult)
+            {
                 break;
+            }
             meReleaseStage = E_RELEASESTAGE_LOGIC_MODULE;
-            // fall through
         }
+        // falls through
         case E_PREPARESTAGE_DONE:
-            // Fully prepared: the release machine now covers everything (START) and the prepare
-            // machine parks at DONE (a re-entered Prepare returns true again, as on the X360).
             meReleaseStage = E_RELEASESTAGE_START;
             mePrepareStage = E_PREPARESTAGE_DONE;
-            lbPrepared = true;
-            break;
+            lpOutputBufferStack->DestroyIOBuffer(&lpPlaybackOutputBuffer);
+            lpInputBufferStack->DestroyIOBuffer(&lpPlaybackInputBuffer);
+            lpOutputBufferStack->DestroyIOBuffer(&lpLogicOutputBuffer);
+            return true;
         default:
-            // X360 BrnRootSoundModule.cpp:576.
             CGS_FAIL_AT("Invalid Stage\n", CGS_ARTIST_BRNROOTSOUNDMODULE_FILE, 576);
             break;
         }
 
-        // Common exit (X360 LABEL_24/LABEL_26): destroy this call's scratch IO buffers -- the
-        // playback output, the playback input, then the logic output (LIFO, all three real
-        // since phase B5) -- and report the machine's verdict.
-        lpOutputBufferStack->DestroyIOBuffer<CgsSound::Playback::Module::Io::OutputBuffer>(
-            &lpPlaybackOutputBuffer);
-        lpInputBufferStack->DestroyIOBuffer<CgsSound::Playback::Module::Io::InputBuffer>(
-            &lpPlaybackInputBuffer);
-        lpOutputBufferStack->DestroyIOBuffer<Io::LogicOutputBuffer>(&lpLogicOutputBuffer);
-        return lbPrepared;
+        lpOutputBufferStack->DestroyIOBuffer(&lpPlaybackOutputBuffer);
+        lpInputBufferStack->DestroyIOBuffer(&lpPlaybackInputBuffer);
+        lpOutputBufferStack->DestroyIOBuffer(&lpLogicOutputBuffer);
+        return false;
     }
 
     // ARTIST 0x82704188. Both retry and success publish logic and playback output.
@@ -668,10 +604,8 @@ namespace Module
         mLogicModule.GetPlaybackModule().Update(lpPlaybackInputBuffer, lpPlaybackOutputBuffer);
         lpSoundModuleOutputBuffer->LockForWrite();
         CgsModule::LockBuffersForIO(lpSoundModuleInputBuffer, lpPlaybackOutputBuffer);
-        lpSoundModuleOutputBuffer->GetResourceRequestInterface()->mRequestQueue.Append(
-            lpPlaybackOutputBuffer->GetResourceRequestQueue());
-        mLogicModule.GetFreedStreamBufferIds().AppendArray(
-            lpPlaybackOutputBuffer->GetStreamBuffersFreed());
+        BridgePlaybackToRoot(lpPlaybackOutputBuffer, lpSoundModuleOutputBuffer);
+        BridgePlaybackCommandBufferToLogic(lpPlaybackOutputBuffer, mLogicModule);
         CgsModule::UnlockBuffersForIO(lpSoundModuleInputBuffer, lpPlaybackOutputBuffer);
         lpSoundModuleOutputBuffer->UnlockForWrite();
 
@@ -791,25 +725,24 @@ namespace Module
 
         lpSoundModuleOutputBuffer->LockForWrite();
         lpPlaybackOutputBuffer->LockForRead();
-        lpSoundModuleOutputBuffer->GetResourceRequestInterface()->mRequestQueue.Append(
-            lpPlaybackOutputBuffer->GetResourceRequestQueue());
-        mLogicModule.GetFreedStreamBufferIds().AppendArray(
-            lpPlaybackOutputBuffer->GetStreamBuffersFreed());
+        BridgePlaybackToRoot(lpPlaybackOutputBuffer, lpSoundModuleOutputBuffer);
+        BridgePlaybackCommandBufferToLogic(lpPlaybackOutputBuffer, mLogicModule);
         lpPlaybackOutputBuffer->UnlockForRead();
         lpSoundModuleOutputBuffer->UnlockForWrite();
 
-        CGS_ASSERT(mpSystem == 0 || mpSystem->muDeferredRingHighWater < 157286u,
-                   "Command buffer high water mark. Possibly SPU crashed.");
+        // 157286 (0x26666, 0x826FB490) of the ring's 0x30000 bytes: four fifths.
+        CGS_ASSERT_STREAM_AT(rw::audio::core::System::GetInstance()->GetCommandBufferHighWater() < 157286,
+            "Command buffer high water mark. Possibly SPU crashed."
+                << rw::audio::core::System::GetInstance()->GetCommandBufferHighWater(),
+            CGS_ARTIST_BRNROOTSOUNDMODULE_FILE, 977);
 
-        // ARTIST826FB52C..826FB5B4: statistics, allocator checks, then one-shot dump.
         mDebugComponent.mStatistics.Update();
         gLogicTestBedAlloc.SanityCheck();
         gPlaybackTestBedAlloc.SanityCheck();
-        rw::audio::core::System* lpRwacSystem = CgsSound::Playback::GetDefaultRwacSystem();
-        CGS_ASSERT_AT(lpRwacSystem, "mpSystem", CGS_ARTIST_CGSGENERICRWACFACTORY_H_FILE, 59);
-        lpRwacSystem->Lock();
-        gRwacTestBedAlloc.SanityCheck();
-        lpRwacSystem->Unlock();
+        {
+            CgsSound::Playback::RwacLock lLock(0);
+            gRwacTestBedAlloc.SanityCheck();
+        }
         if (KI_DEBUG_PRINT_AUDIO_ALLOCATIONS != 0)
         {
             mLogicModule.GetPlaybackModule().DumpRegistries();
@@ -839,6 +772,20 @@ namespace Module
 
         lpRootOutputBuffer->GetReplayRequestInterface()->Append(
             lpLogicOutputBuffer->GetReplayRequestInterface());
+    }
+
+    // DWARF BrnRootSoundModuleBridges.cpp:111 and :132; ARTIST inlines both (0x826FB460, 0x826FB470).
+    void RootSoundModule::BridgePlaybackToRoot(const CgsSound::Playback::Module::Io::OutputBuffer* lpPlaybackOutputBuffer,
+                                               Io::RootOutputBuffer* lpRootOutputBuffer)
+    {
+        lpRootOutputBuffer->GetResourceRequestInterface()->mRequestQueue.Append(
+            lpPlaybackOutputBuffer->GetResourceRequestQueue());
+    }
+
+    void RootSoundModule::BridgePlaybackCommandBufferToLogic(
+        const CgsSound::Playback::Module::Io::OutputBuffer* lpPlaybackOutputBuffer, SoundLogicModule& lLogicModule)
+    {
+        lLogicModule.GetFreedStreamBufferIds().AppendArray(lpPlaybackOutputBuffer->GetStreamBuffersFreed());
     }
 
     // ARTIST 0x826829C8.

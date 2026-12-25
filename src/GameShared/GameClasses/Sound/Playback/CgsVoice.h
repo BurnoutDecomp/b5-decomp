@@ -189,7 +189,18 @@ class ISlotFactory
 public:
     explicit ISlotFactory(Name aName);
 
-    static const ISlotFactory* GetFactory(Name aName);
+    // DWARF CgsVoice.h:153, header-inline (GenericRwacFactory::SetupConfig expands it at 0x826D9230).
+    static const ISlotFactory* GetFactory(Name lName)
+    {
+        for (const ISlotFactory* lpFactory = spHead; lpFactory; lpFactory = lpFactory->mpNext)
+        {
+            if (lName == lpFactory->mName)
+            {
+                return lpFactory;
+            }
+        }
+        return 0;
+    }
     Name GetName() const { return mName; }
 
     virtual ISlotImplementation* DoCreateSlot(Voice& arVoice) const = 0;

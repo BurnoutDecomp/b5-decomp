@@ -55,7 +55,6 @@ public:
     void StreamStopped() ;
 
     bool PlaySpeechMapping(CgsSound::Playback::Name lSpeechName, bool lbSendVOFinishedMessage = false);
-    bool PlayFirstTimeTip(s32 aiTrainingType);
     void PlayStream(u32 auContentSpec, bool abFirstTimeTip = false);
     // DWARF (_compile/BrnSoundUnity.cpp): CompassDirectionToString(BrnGui::ECompassPoints) and
     // GameModeToString(GuiEventStopMode::EGameModeType), one parameter each (ARTIST reads it in r4).
@@ -102,6 +101,42 @@ private:
     uintptr_t muQueuedContentSpec;                                  // +0x90  h:249
     bool mbQueuedSpeechIsFirstTimeTip;                              // +0x94  h:250
 };
+
+// The header's own path, as its inline functions' asserts bake it (string 0x820ACD48).
+#define BRN_SPEECHEFFECT_H_FILE "..\\..\\..\\GameSource\\Sound/Global/BrnSpeechEffect.h"
+
+// ARTIST 0x82687000: a switch returning one literal per point (jump table 0x8268702C), the
+// default asserting on BrnSpeechEffect.h:321 (the function's DWARF home is the header).
+inline const char* SpeechEffect::CompassDirectionToString(BrnGui::ECompassPoints leCompassPoint)
+{
+    switch (leCompassPoint)
+    {
+    case BrnGui::E_COMPASS_POINTS_N:  return "n";
+    case BrnGui::E_COMPASS_POINTS_NW: return "nw";
+    case BrnGui::E_COMPASS_POINTS_W:  return "w";
+    case BrnGui::E_COMPASS_POINTS_SW: return "sw";
+    case BrnGui::E_COMPASS_POINTS_S:  return "s";
+    case BrnGui::E_COMPASS_POINTS_SE: return "se";
+    case BrnGui::E_COMPASS_POINTS_E:  return "e";
+    case BrnGui::E_COMPASS_POINTS_NE: return "ne";
+    default:
+        CGS_FAIL_AT("Unknown compass direction", BRN_SPEECHEFFECT_H_FILE, 321);
+        return "";
+    }
+}
+
+inline const char* SpeechEffect::GameModeToString(s32 leGameMode)
+{
+    switch (leGameMode)
+    {
+    case 0: return "r";
+    case 3: return "rr";
+    case 5: return "pc";
+    case 7: return "sr";
+    case 8: return "mm";
+    default: return "";
+    }
+}
 
 } // namespace Logic
 } // namespace BrnSound

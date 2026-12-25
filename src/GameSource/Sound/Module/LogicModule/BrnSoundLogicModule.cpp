@@ -14,6 +14,17 @@
 #include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h"  // the "Resource Registrar" monitor (Prepare case 0)
 #include "GameSource/Sound/Module/LogicModule/BrnSoundLogicModuleIo.h"  // Io::LogicPreUpdateOutputBuffer (PreUpdate; phase C1)
 #include "GameSource/Sound/Module/LogicModule/BrnMessageData.h"
+#include "GameSource/Sound/Global/BrnFxEffect.h"     // FxMessage_StuntSmash and its siblings (message 4)
+#include "GameSource/Sound/Global/BrnMusicEffect.h"  // MusicEffect::EJunkyardAmbience (message 40)
+#include "GameShared/GameClasses/Gui/CgsGuiEventTypeDefs.h"   // GuiEventGetLanguage, GuiEventLoadingScreenState
+#include "GameSource/Gui/BrnGuiShared.h"             // KPC_MENU_MUSIC_STREAM_NAME
+#include "GameSource/Gui/BrnGuiDemangledEventTypes.h"
+#include "GameSource/Gui/Events/BrnGuiEventAudioTrax.h"
+#include "GameSource/Gui/Events/BrnGuiEventAudioEventIntros.h"
+#include "GameSource/Gui/Events/BrnGuiEventAudioVoiceOver.h"
+#include "GameSource/Gui/Events/BrnGuiEventNetworkCreateGame.h"
+#include "GameSource/AttribSys/Enums/OnlineVoiceOver.h"
+#include "GameSource/Network/SharedIO/BrnNetworkSharedIO.h"   // EChallengeEventType
 #include "GameShared/GameClasses/Sound/Logic/CgsState.h"
 #include "GameSource/GameState/BrnGameEvents.h"   // GameStateModuleIO::VehicleImpactEvent (game event 31)
 #include "GameSource/GameState/BrnGameActions.h"  // GameStateModuleIO::RoadRagePlayerDamageAction
@@ -34,110 +45,6 @@ namespace Module
 // DWARF BrnSoundLogicModule.cpp:120 `extern VecFloat KVF_CAR_MIC_OFFSET`. ARTIST .bss 0x830060B0, filled by the CRT thunk
 // 0x82C61BA8 from the float 2.5 at 0x82005548 (vspltw, stvx128).
 rw::math::vpu::VecFloat KVF_CAR_MIC_OFFSET = rw::math::vpu::VecFloat(2.5f);
-
-namespace
-{
-    struct GuiEventWireHeader
-    {
-        u32 muPayloadSize;
-        u32 muEventType;
-        u32 muPayloadOffset;
-    };
-
-    // The wire record of GUI event 456 (BrnGui::GuiAudioEvent: s32 component type, s32 action,
-    // s32 additional information, CgsID hud message id) is 24 bytes -- ARTIST case 456
-    // @0x826EE0C8..0x826EE108 copies it with three doubleword stores. 12 truncated the CgsID
-    // HUDEffect::FindEventMapping keys on, so no HUD sting could ever match a mapping.
-    struct GuiAudioEventData
-    {
-        u8 maData[24];
-    };
-
-    const u8* GetGuiPayload(const CgsModule::Event* apEvent, s32 aiEventType,
-                            s32 aiEventSize)
-    {
-        const u8* lpuBytes = reinterpret_cast<const u8*>(apEvent);
-        if (aiEventSize >= static_cast<s32>(sizeof(GuiEventWireHeader)))
-        {
-            const GuiEventWireHeader* lpHeader =
-                reinterpret_cast<const GuiEventWireHeader*>(apEvent);
-            if (lpHeader->muEventType == static_cast<u32>(aiEventType) &&
-                lpHeader->muPayloadOffset >= sizeof(GuiEventWireHeader) &&
-                lpHeader->muPayloadOffset < static_cast<u32>(aiEventSize))
-            {
-                return lpuBytes + lpHeader->muPayloadOffset;
-            }
-        }
-        return lpuBytes;
-    }
-
-    template <typename T>
-    void QueueSoundMessage(CgsModule::VariableEventQueue<8192, 16>& arQueue,
-                           const CgsSound::Io::Message<T>& arMessage)
-    {
-        // The inlined CgsSound::Logic::Module::PostMessage<T> (CgsSoundLogicModule.h:357):
-        // ARTIST queues through the typed AddEvent<Message<T>> (e.g. 0x826EC1B8).
-        s32 liEventId = arMessage.GetEventId();
-        arQueue.AddEvent(arMessage, liEventId);
-    }
-
-    // Construct + queue in one statement, the way the X360 dispatch folds it (every
-    // case builds the 16-byte header on the stack, drops the payload at +0x10 and
-    // calls VariableEventQueue<8192,16>::AddEvent with the event id).
-    template <typename T>
-    void PostSoundMessage(CgsModule::VariableEventQueue<8192, 16>& arQueue,
-                          s16 ai16EventId, u16 au16StateManagerId, u16 au16InstanceId,
-                          u16 au16EffectId,
-                          CgsSound::Io::MessageHeader::eEffectTypes aeEffectType,
-                          const T& arPayload)
-    {
-        CgsSound::Io::Message<T> lMessage;
-        lMessage.Construct(ai16EventId, au16StateManagerId, au16InstanceId,
-                           au16EffectId, aeEffectType);
-        lMessage.mData = arPayload;
-        QueueSoundMessage(arQueue, lMessage);
-    }
-
-    // Size-attested opaque payloads (house style: the record's SIZE is X360-attested by
-    // the AddEvent arg / the memcpy width; the internal field names are not recovered
-    // here, and the consumer reads them at the console's own byte offsets).
-    struct GuiAudioTraxUpdatePayload   { u8 maData[32]; };  // sound message 7  (GUI 458)
-    struct GuiAudioTraxIndexesPayload  { u8 maData[24]; };  // sound message 8  (GUI 459)
-    struct GuiAudioTraxPreviewPayload  { u8 maData[8];  };  // sound message 9  (GUI 460)
-    struct GuiAudioEventIntrosPayload  { u8 maData[24]; };  // sound message 31 (GUI 464)
-    struct GuiAudioSettingsPayload     { u8 maData[8];  };  // sound message 12 (GUI 463): {music, sfx}
-    struct ShowModeResultsPayload      { u8 maData[232]; }; // sound message 23 (action 37)
-
-    // Read a 4-byte field out of an event record at the console's own byte offset.
-    s32 EventS32At(const CgsModule::Event* apEvent, u32 auOffset)
-    {
-        s32 liValue = 0;
-        std::memcpy(&liValue, reinterpret_cast<const u8*>(apEvent) + auOffset,
-                    sizeof(liValue));
-        return liValue;
-    }
-    u8 EventU8At(const CgsModule::Event* apEvent, u32 auOffset)
-    {
-        return reinterpret_cast<const u8*>(apEvent)[auOffset];
-    }
-    u64 EventU64At(const CgsModule::Event* apEvent, u32 auOffset)
-    {
-        u64 lu64Value = 0;
-        std::memcpy(&lu64Value, reinterpret_cast<const u8*>(apEvent) + auOffset,
-                    sizeof(lu64Value));
-        return lu64Value;
-    }
-
-    // X360 unk_82F2FD38: eleven 8-byte records whose SECOND word is the key game action
-    // 56 matches its own +4 field against (read with tools/re/x360rd.py). A hit posts the
-    // stunt-jump FX message.
-    const u32 KA_STUNT_JUMP_KEYS[11] =
-    {
-        0x00075542u, 0x00075540u, 0x00075541u, 0x000782CDu, 0x000782CEu, 0x000782A8u,
-        0x0007725Au, 0x00077255u, 0x0007FC80u, 0x0004E38Cu, 0x0007B999u
-    };
-
-}
 
 // DWARF BrnSoundLogicModule.cpp:108: the collection key of BurnoutGlobalData.bin (ARTIST 0x82F2C9FC -> "292859").
 const char* KPC_GLOBAL_DATA_KEY = "292859";
@@ -472,305 +379,314 @@ void SoundLogicModule::ResourceBridging()
         mResourceRegistrar.GetAttribsysRequestInterface().mRequestQueue);
 }
 
+// ARTIST 0x826ED6C8 (DWARF BrnSoundLogicModule.cpp:1739; the cases in its order, which is also ARTIST's). Turns the GUI's
+// events into the sound messages of BrnMessageData.h.
 void SoundLogicModule::ProcessGuiEvents(
-    const CgsModule::VariableEventQueue<18432, 16>* apGuiEvents)
+    const CgsModule::VariableEventQueue<18432, 16>* lpGuiEventQueue)
 {
-    if (!apGuiEvents)
-        return;
+    typedef CgsSound::Io::MessageHeader MH;
 
-    const CgsModule::Event* lpEvent = 0;
-    s32 liSize = 0;
-    s32 liType = apGuiEvents->GetFirstEvent(&lpEvent, &liSize);
+    const CgsModule::Event* lpEvent;
+    s32 liEventSize;
+    s32 liEventType;
+
+    liEventType = lpGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
     while (lpEvent)
     {
-        const u8* lpuPayload = GetGuiPayload(lpEvent, liType, liSize);
-        switch (liType)
+        switch (liEventType)
         {
-        case 23:
+        case 469:   // GuiEvent100PerCentComplete
         {
-            // X360 0x826ED6C8 case 23 copies the stream hash and two flags to the
-            // message at payload offsets +0/+4/+5. GetGuiPayload has already removed a
-            // type-23 GuiEvent header when one is present. The channel-40 drain also
-            // unwraps {8,23,12}+8 to the same 8-byte payload before this queue receives it.
-            //
-            // Keep the separate channel-155 boot compatibility path: BrnGuiModule translates
-            // its full {0,155,12}+8 record directly to type 23, so GetGuiPayload leaves that
-            // 20-byte type-155 record intact and these fields remain at +12/+16/+17.
-            const u8* const lpuEventBytes = reinterpret_cast<const u8*>(lpEvent);
-            const GuiEventWireHeader* lpEventHeader =
-                reinterpret_cast<const GuiEventWireHeader*>(lpEvent);
-            u32 luStreamNameHash;
-            u8 lu8FromVideo;
-            u8 lu8PlayOverCustomSoundtrack;
-            const bool lbFullChannel155Record =
-                lpuPayload == lpuEventBytes &&
-                liSize >= static_cast<s32>(sizeof(CgsGui::GuiEventWrapper<CgsGui::GuiEventPlayMusicOnMenuStream, 40>)) &&
-                lpEventHeader->muEventType == 155u &&
-                lpEventHeader->muPayloadOffset == sizeof(GuiEventWireHeader);
-            if (lbFullChannel155Record)
+            const BrnGui::GuiEvent100PerCentComplete* lpAudioEvent =
+                reinterpret_cast<const BrnGui::GuiEvent100PerCentComplete*>(lpEvent);
             {
-                luStreamNameHash =
-                    static_cast<u32>(EventS32At(lpEvent, 12));
-                lu8FromVideo = EventU8At(lpEvent, 16);
-                lu8PlayOverCustomSoundtrack = EventU8At(lpEvent, 17);
+                CgsSound::Io::Message<bool> lMessage;
+                lMessage.Construct(E_SOUNDMESSAGE_100PERCENT, 0, 0, 1, MH::E_EFFECT_TYPE_CONTROL);
+                lMessage.mData = lpAudioEvent->mbEntered;
+                PostMessage(lMessage);
             }
-            else
             {
-                const CgsModule::Event* lpPayloadEvent =
-                    reinterpret_cast<const CgsModule::Event*>(lpuPayload);
-                luStreamNameHash =
-                    static_cast<u32>(EventS32At(lpPayloadEvent, 0));
-                lu8FromVideo = EventU8At(lpPayloadEvent, 4);
-                lu8PlayOverCustomSoundtrack = EventU8At(lpPayloadEvent, 5);
-            }
+                CgsGui::GuiEventPlayMusicOnMenuStream lPlayMusicOnMenuStream;
+                if (lpAudioEvent->mbEntered)
+                {
+                    lPlayMusicOnMenuStream.mName = CgsSound::Playback::Name(BrnGui::KPC_MENU_MUSIC_STREAM_NAME);
+                }
+                else
+                {
+                    lPlayMusicOnMenuStream.mName = CgsSound::Playback::K_NULL_NAME;
+                }
+                lPlayMusicOnMenuStream.mbRewardsScreenCredits = true;
+                lPlayMusicOnMenuStream.mbOverrideCustomSoundtracks = false;
 
-            BrnSound::MusicOnMenuStreamData lData;
-            lData.muStreamNameHash = luStreamNameHash;
-            lData.mbFromVideo = lu8FromVideo ? 1u : 0u;
-            lData.mbPlayOverCustomSoundtrack = lu8PlayOverCustomSoundtrack ? 1u : 0u;
-            lData.maReserved[0] = 0;
-            lData.maReserved[1] = 0;
-            PostSoundMessage(mMessageQueue, 13, 0, 0, 2,
-                             CgsSound::Io::MessageHeader::E_EFFECT_TYPE_OBJECT, lData);
+                CgsSound::Io::Message<CgsGui::GuiEventPlayMusicOnMenuStream> lMessage;
+                lMessage.Construct(E_SOUNDMESSAGE_PLAY_MUSIC_ON_MENU_STREAM, 0, 0, 2, MH::E_EFFECT_TYPE_OBJECT);
+                lMessage.mData = lPlayMusicOnMenuStream;
+                PostMessage(lMessage);
+            }
             break;
         }
-        case 201: // PC's typed GuiAudioTriggerEvent id
-        case 457: // ARTIST wire id
-        {
-            CgsSound::Io::Message<BrnGui::GuiAudioTriggerEvent> lMessage;
-            lMessage.Construct(6, 0, 0, 0, CgsSound::Io::MessageHeader::E_EFFECT_TYPE_OBJECT);
-            if (liType == 201 && liSize >= static_cast<s32>(
-                sizeof(CgsGui::GuiEventWrapper<BrnGui::GuiAudioTriggerEvent, 40>)))
-            {
-                lMessage.mData =
-                    *reinterpret_cast<const BrnGui::GuiAudioTriggerEvent*>(lpuPayload);
-            }
-            else
-            {
-                const BrnGui::GuiAudioTriggerWirePayload457& lrPayload =
-                    *reinterpret_cast<const BrnGui::GuiAudioTriggerWirePayload457*>(
-                        lpuPayload);
-                lMessage.mData.Construct(
-                    lrPayload.meAction, lrPayload.macComponent,
-                    lrPayload.macLabel, lrPayload.macMovie);
-            }
-            QueueSoundMessage(mMessageQueue, lMessage);
-            break;
-        }
+
         case 456:
         {
-            CgsSound::Io::Message<GuiAudioEventData> lMessage;
-            lMessage.Construct(5, 0, 0, 1, CgsSound::Io::MessageHeader::E_EFFECT_TYPE_OBJECT);
-            std::memcpy(lMessage.mData.maData, lpuPayload, sizeof(lMessage.mData.maData));
-            QueueSoundMessage(mMessageQueue, lMessage);
+            const BrnGui::GuiAudioEvent* lpAudioEvent = static_cast<const BrnGui::GuiAudioEvent*>(lpEvent);
+            CGS_ASSERT_AT(lpAudioEvent, "lpAudioEvent", CGS_ARTIST_BRNSOUNDLOGICMODULE_FILE, 1902);
+            CgsSound::Io::Message<BrnGui::GuiAudioEvent> lMessage;
+            lMessage.Construct(E_SOUNDMESSAGE_GUIAUDIO_EVENT, 0, 0, 1, MH::E_EFFECT_TYPE_OBJECT);
+            lMessage.mData = *lpAudioEvent;
+            PostMessage(lMessage);
             break;
         }
+
+        case 457:
+        {
+            const BrnGui::GuiAudioTriggerEvent* lpTriggerEvent =
+                static_cast<const BrnGui::GuiAudioTriggerEvent*>(lpEvent);
+            CGS_ASSERT_AT(lpTriggerEvent, "lpTriggerEvent", CGS_ARTIST_BRNSOUNDLOGICMODULE_FILE, 1915);
+            CgsSound::Io::Message<BrnGui::GuiAudioTriggerEvent> lMessage;
+            lMessage.Construct(E_SOUNDMESSAGE_GUI_AUDIO_TRIGGER, 0, 0, 0, MH::E_EFFECT_TYPE_OBJECT);
+            lMessage.mData = *lpTriggerEvent;
+            PostMessage(lMessage);
+            break;
+        }
+
+        case 458:
+        {
+            const BrnGui::GuiEventAudioTraxUpdate* lpTraxEvent =
+                reinterpret_cast<const BrnGui::GuiEventAudioTraxUpdate*>(lpEvent);
+            CGS_ASSERT_AT(lpTraxEvent, "lpTraxEvent", CGS_ARTIST_BRNSOUNDLOGICMODULE_FILE, 1928);
+            CgsSound::Io::Message<BrnGui::GuiEventAudioTraxUpdate> lMessage;
+            lMessage.Construct(E_SOUNDMESSAGE_EATRAX, 0, 0, 2, MH::E_EFFECT_TYPE_OBJECT);
+            lMessage.mData = *lpTraxEvent;
+            PostMessage(lMessage);
+            break;
+        }
+
+        case 459:
+        {
+            const BrnGui::GuiEventAudioTraxLastPlayedIndexes* lpTraxEvent =
+                static_cast<const BrnGui::GuiEventAudioTraxLastPlayedIndexes*>(lpEvent);
+            CGS_ASSERT_AT(lpTraxEvent, "lpTraxEvent", CGS_ARTIST_BRNSOUNDLOGICMODULE_FILE, 1941);
+            CgsSound::Io::Message<BrnGui::GuiEventAudioTraxLastPlayedIndexes> lMessage;
+            lMessage.Construct(E_SOUNDMESSAGE_EATRAX_LAST_PLAYED_INDEXES, 0, 0, 2, MH::E_EFFECT_TYPE_OBJECT);
+            lMessage.mData = *lpTraxEvent;
+            PostMessage(lMessage);
+            break;
+        }
+
+        case 460:
+        {
+            const BrnGui::GuiEventAudioTraxPreview* lpPreviewEvent =
+                static_cast<const BrnGui::GuiEventAudioTraxPreview*>(lpEvent);
+            CGS_ASSERT_AT(lpPreviewEvent, "lpPreviewEvent", CGS_ARTIST_BRNSOUNDLOGICMODULE_FILE, 1954);
+            CgsSound::Io::Message<BrnGui::GuiEventAudioTraxPreview> lMessage;
+            lMessage.Construct(E_SOUNDMESSAGE_EATRAX_PREVIEW, 0, 0, 2, MH::E_EFFECT_TYPE_OBJECT);
+            lMessage.mData = *lpPreviewEvent;
+            PostMessage(lMessage);
+            break;
+        }
+
+        case 461:   // next track
+        {
+            CgsSound::Io::Message<bool> lMessage;
+            lMessage.Construct(E_SOUNDMESSAGE_EATRAX_ADVANCE_TRACK, 0, 0, 2, MH::E_EFFECT_TYPE_OBJECT);
+            lMessage.mData = true;
+            PostMessage(lMessage);
+            break;
+        }
+
+        case 462:
+        {
+            const BrnGui::GuiEventAudioTraxPlayOrder* lpPlayOrderEvent =
+                static_cast<const BrnGui::GuiEventAudioTraxPlayOrder*>(lpEvent);
+            CGS_ASSERT_AT(lpPlayOrderEvent, "lpPlayOrderEvent", CGS_ARTIST_BRNSOUNDLOGICMODULE_FILE, 1976);
+            CgsSound::Io::Message<BrnGui::GuiEventAudioTraxPlayOrder> lMessage;
+            lMessage.Construct(E_SOUNDMESSAGE_EATRAX_PLAY_ORDER, 0, 0, 2, MH::E_EFFECT_TYPE_OBJECT);
+            lMessage.mData = *lpPlayOrderEvent;
+            PostMessage(lMessage);
+            break;
+        }
+
+        case 298:
+        {
+            const BrnGui::GuiEventPostEventNewRivalSequenceStart* lpNewRivalEvent =
+                static_cast<const BrnGui::GuiEventPostEventNewRivalSequenceStart*>(lpEvent);
+            CgsSound::Io::Message<CgsSound::Playback::Name> lMessage;
+            lMessage.Construct(E_SOUND_MESSAGE_PLAY_SEQUENCE, 0, 0, 2, MH::E_EFFECT_TYPE_OBJECT);
+            lMessage.mData = lpNewRivalEvent->mRivalUnlockName;
+            PostMessage(lMessage);
+
+            CgsSound::Io::Message<u64> lVoiceOverMessage;
+            lVoiceOverMessage.Construct(E_SOUND_MESSAGE_NEW_RIVAL_SEQUENCE);
+            lVoiceOverMessage.SetDestination(0, 0, 5, MH::E_EFFECT_TYPE_OBJECT);
+            lVoiceOverMessage.mData = lpNewRivalEvent->mVoiceOver;
+            PostMessage(lVoiceOverMessage);
+            break;
+        }
+
+        case 463:
+        {
+            const BrnGui::GuiEventAudioSettings* lpSettingsEvent =
+                static_cast<const BrnGui::GuiEventAudioSettings*>(lpEvent);
+            CGS_ASSERT_AT(lpSettingsEvent, "lpSettingsEvent", CGS_ARTIST_BRNSOUNDLOGICMODULE_FILE, 2007);
+            CgsSound::Io::Message<BrnGui::GuiEventAudioSettings> lMessage;
+            lMessage.Construct(E_SOUNDMESSAGE_SETTINGS, 0, 0, 0, MH::E_EFFECT_TYPE_CONTROL);
+            lMessage.mData = *lpSettingsEvent;
+            PostMessage(lMessage);
+            break;
+        }
+
+        case 464:
+        {
+            const BrnGui::GuiEventAudioEventIntros* lpIntroEvent =
+                static_cast<const BrnGui::GuiEventAudioEventIntros*>(lpEvent);
+            CGS_ASSERT_AT(lpIntroEvent, "lpIntroEvent", CGS_ARTIST_BRNSOUNDLOGICMODULE_FILE, 2020);
+            CgsSound::Io::Message<BrnGui::GuiEventAudioEventIntros> lMessage;
+            lMessage.Construct(E_SOUNDMESSAGE_SPEECH_INTRO);
+            lMessage.SetDestination(0, 0, 5, MH::E_EFFECT_TYPE_OBJECT);
+            lMessage.mData = *lpIntroEvent;
+            PostMessage(lMessage);
+            break;
+        }
+
+        case 465:
+        {
+            const Io::RootInputBuffer::GuiAudioEventResults* lpResultsEvent =
+                reinterpret_cast<const Io::RootInputBuffer::GuiAudioEventResults*>(lpEvent);
+            CGS_ASSERT_AT(lpResultsEvent, "lpResultsEvent", CGS_ARTIST_BRNSOUNDLOGICMODULE_FILE, 2034);
+            mpBrnLogicInputBuffer->SetGuiAudioEventResults(*lpResultsEvent);
+            break;
+        }
+
+        case 31:   // to the speech effect, then to the music effect
+        {
+            const CgsGui::GuiEventGetLanguage* lpLanguageEvent =
+                static_cast<const CgsGui::GuiEventGetLanguage*>(lpEvent);
+            CGS_ASSERT_AT(lpLanguageEvent, "lpLanguageEvent", CGS_ARTIST_BRNSOUNDLOGICMODULE_FILE, 2042);
+            CgsSound::Io::Message<CgsLanguage::ELanguage> lMessage;
+            lMessage.Construct(E_SOUNDMESSAGE_SPEECH_SET_LANGUAGE);
+            lMessage.SetDestination(0, 0, 5, MH::E_EFFECT_TYPE_OBJECT);
+            lMessage.mData = lpLanguageEvent->mLanguage;
+            PostMessage(lMessage);
+
+            lMessage.SetDestination(0, 0, 2, MH::E_EFFECT_TYPE_OBJECT);
+            PostMessage(lMessage);
+            break;
+        }
+
+        case 33:
+        {
+            const CgsGui::GuiEventLoadingScreenState* lpLoadingScreenEvent =
+                reinterpret_cast<const CgsGui::GuiEventLoadingScreenState*>(lpEvent);
+            CGS_ASSERT_AT(lpLoadingScreenEvent, "lpLoadingScreenEvent", CGS_ARTIST_BRNSOUNDLOGICMODULE_FILE, 2060);
+            if (lpLoadingScreenEvent->mbIsVisible)
+            {
+                mFrameInformation.maPaused.SetBit(1);
+            }
+            else
+            {
+                mFrameInformation.maPaused.UnSetBit(1);
+            }
+            break;
+        }
+
+        case 23:
+        {
+            const CgsGui::GuiEventPlayMusicOnMenuStream* lpPlayStartScreenMusicEvent =
+                static_cast<const CgsGui::GuiEventPlayMusicOnMenuStream*>(lpEvent);
+            CgsSound::Io::Message<CgsGui::GuiEventPlayMusicOnMenuStream> lMessage;
+            lMessage.Construct(E_SOUNDMESSAGE_PLAY_MUSIC_ON_MENU_STREAM);
+            lMessage.SetDestination(0, 0, 2, MH::E_EFFECT_TYPE_OBJECT);
+            lMessage.mData = *lpPlayStartScreenMusicEvent;
+            PostMessage(lMessage);
+            break;
+        }
+
+        case 302:
+        {
+            const BrnGui::GuiEventPostEventFreeCarSequenceStart* lpFreeCarEvent =
+                static_cast<const BrnGui::GuiEventPostEventFreeCarSequenceStart*>(lpEvent);
+            CgsSound::Io::Message<u64> lMessage;
+            lMessage.Construct(E_SOUNDMESSAGE_SPEECH_CAR_WON);
+            lMessage.SetDestination(0, 0, 5, MH::E_EFFECT_TYPE_OBJECT);
+            lMessage.mData = lpFreeCarEvent->mVoiceOver;
+            PostMessage(lMessage);
+            break;
+        }
+
+        case 256:
+        {
+            const BrnGui::GuiEventNetworkCreateGame* lpCreateNetGameEvent =
+                reinterpret_cast<const BrnGui::GuiEventNetworkCreateGame*>(lpEvent);
+            if (lpCreateNetGameEvent->meGameMode == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY)
+            {
+                CgsSound::Io::Message<AttribSys::Enums::OnlineVoiceOver::OnlineVoiceOver> lMessage;
+                lMessage.Construct(E_SOUNDMESSAGE_SPEECH_TRIGGER_ONLINE_VO);
+                lMessage.SetDestination(0, 0, 5, MH::E_EFFECT_TYPE_OBJECT);
+                lMessage.mData = AttribSys::Enums::OnlineVoiceOver::E_PLAYER_HOSTS_LOBBY;
+                PostMessage(lMessage);
+            }
+            break;
+        }
+
+        case 303:
+        {
+            const BrnGui::GuiEventPostEventRankUpSequenceStart* lpRankUpSeqEvent =
+                static_cast<const BrnGui::GuiEventPostEventRankUpSequenceStart*>(lpEvent);
+            if (lpRankUpSeqEvent->mbIsOneHundredPercentComplete && lpRankUpSeqEvent->miPlayerNewRank == 6)
+            {
+                CgsSound::Io::Message<CgsSound::Playback::Name> lMessage;
+                lMessage.Construct(E_SOUNDMESSAGE_SPEECH_TRIGGER_VO);
+                lMessage.SetDestination(0, 0, 5, MH::E_EFFECT_TYPE_OBJECT);
+                lMessage.mData = CgsSound::Playback::Name("100_Percent_And_Elite");
+                PostMessage(lMessage);
+            }
+            else
+            {
+                CgsSound::Io::Message<s32> lMessage;
+                lMessage.Construct(E_SOUND_MESSAGE_RANK_UP_SEQUENCE);
+                lMessage.SetDestination(0, 0, 5, MH::E_EFFECT_TYPE_OBJECT);
+                lMessage.mData = lpRankUpSeqEvent->miPlayerNewRank;
+                PostMessage(lMessage);
+            }
+            break;
+        }
+
         case 466:
         {
-            const u32 luName = *reinterpret_cast<const u32*>(lpuPayload);
+            const BrnGui::GuiEventAudioVoiceOver* lpVoiceOverEvent =
+                static_cast<const BrnGui::GuiEventAudioVoiceOver*>(lpEvent);
             CgsSound::Io::Message<CgsSound::Playback::Name> lMessage;
-            lMessage.Construct(36, 0, 0, 5, CgsSound::Io::MessageHeader::E_EFFECT_TYPE_OBJECT);
-            lMessage.mData = CgsSound::Playback::Name(static_cast<uintptr_t>(luName));
-            QueueSoundMessage(mMessageQueue, lMessage);
+            lMessage.Construct(E_SOUNDMESSAGE_SPEECH_TRIGGER_VO);
+            lMessage.SetDestination(0, 0, 5, MH::E_EFFECT_TYPE_OBJECT);
+            lMessage.mData = lpVoiceOverEvent->mVoiceOverName;
+            PostMessage(lMessage);
             break;
         }
+
         case 468:
         {
-            const u32 luName = *reinterpret_cast<const u32*>(lpuPayload);
+            const BrnGui::GuiEventAudioGenericSequence* lpLicenceSequence =
+                static_cast<const BrnGui::GuiEventAudioGenericSequence*>(lpEvent);
             CgsSound::Io::Message<CgsSound::Playback::Name> lMessage;
-            lMessage.Construct(28, 0, 0, 2, CgsSound::Io::MessageHeader::E_EFFECT_TYPE_OBJECT);
-            lMessage.mData = CgsSound::Playback::Name(static_cast<uintptr_t>(luName));
-            QueueSoundMessage(mMessageQueue, lMessage);
-            break;
-        }
-        case 469:
-        {
-            // X360 0x826ED6C8 case 469: BOTH the 100%-complete flag AND the menu stream
-            // that goes with it. The stream is "Guns_And_Roses" when the flag is set and
-            // K_NULL_NAME (0, read from dword_83008228) when it is clear -- the string
-            // pointer is the .rdata word at 0x82F2CE5C. Effect type is CONTROL (2) for
-            // the flag message; the tree previously used OBJECT and dropped the second
-            // message entirely.
-            const bool lbHundredPercent = (*lpuPayload != 0);
-            CgsSound::Io::Message<bool> lMessage;
-            lMessage.Construct(44, 0, 0, 1, CgsSound::Io::MessageHeader::E_EFFECT_TYPE_CONTROL);
-            lMessage.mData = lbHundredPercent;
-            QueueSoundMessage(mMessageQueue, lMessage);
-
-            BrnSound::MusicOnMenuStreamData lMenu;
-            lMenu.muStreamNameHash =
-                lbHundredPercent
-                    ? static_cast<u32>(CgsSound::Playback::Name::MakeHash("Guns_And_Roses"))
-                    : 0u;
-            lMenu.mbFromVideo = 1;
-            lMenu.mbPlayOverCustomSoundtrack = 0;
-            lMenu.maReserved[0] = 0;
-            lMenu.maReserved[1] = 0;
-            PostSoundMessage(mMessageQueue, 13, 0, 0, 2,
-                             CgsSound::Io::MessageHeader::E_EFFECT_TYPE_OBJECT, lMenu);
+            lMessage.Construct(E_SOUND_MESSAGE_PLAY_SEQUENCE, 0, 0, 2, MH::E_EFFECT_TYPE_OBJECT);
+            lMessage.mData = lpLicenceSequence->mStreamName;
+            PostMessage(lMessage);
             break;
         }
 
-        // ---- the twelve cases this function used to drop ---------------------------
-        case 31:  // GuiEventSetLanguage -- to the speech effect AND the music effect.
-        {
-            CGS_ASSERT_AT(lpEvent != 0, "lpLanguageEvent", CGS_ARTIST_BRNSOUNDLOGICMODULE_FILE, 2042);
-            const s32 leLanguage = EventS32At(lpEvent, 0);
-            PostSoundMessage(mMessageQueue, 33, 0, 0, 5,
-                             CgsSound::Io::MessageHeader::E_EFFECT_TYPE_OBJECT, leLanguage);
-            PostSoundMessage(mMessageQueue, 33, 0, 0, 2,
-                             CgsSound::Io::MessageHeader::E_EFFECT_TYPE_OBJECT, leLanguage);
-            break;
-        }
-
-        case 33:  // GuiEventLoadingScreenState -- bit 1 of the dispatch flags word
-                  // (X360 @0x826EDCCC: `ld` / `ori 2` or `clrrdi`-style clear / `std`).
-            CGS_ASSERT_AT(lpEvent != 0, "lpLoadingScreenEvent", CGS_ARTIST_BRNSOUNDLOGICMODULE_FILE, 2060);
-            if (EventU8At(lpEvent, 0))
-                mFrameInformation.maPaused.SetBit(1);
-            else
-                mFrameInformation.maPaused.UnSetBit(1);
-            // [DIAG] NOT IN THE X360 BINARY -- the loading-screen witness the [music] lines
-            // were missing: this bit is half of MusicEffect::UpdateParams' stream-pause gate.
-            break;
-
-        case 88:  // GuiMuteDac: stop the playback DAC when the byte is set, start it
-                  // otherwise. The environment is the embedded PLAYBACK module's, not the
-                  // logic Environment GetEnvironment() returns.
-            if (*lpuPayload)
+        case 88:   // GuiMuteDac, an event only this build has
+            if (reinterpret_cast<const BrnGui::GuiMuteDac*>(lpEvent)->maData[0])
+            {
                 GetPlaybackModule().GetEnvironment().StopDac();
+            }
             else
+            {
                 GetPlaybackModule().GetEnvironment().StartDac();
-            break;
-
-        case 256:  // A GUI state whose +440 word is 15 asks for online VO 1.
-            if (EventS32At(lpEvent, 440) == 15)
-            {
-                PostSoundMessage(mMessageQueue, 37, 0, 0, 5,
-                                 CgsSound::Io::MessageHeader::E_EFFECT_TYPE_OBJECT,
-                                 static_cast<s32>(1));
             }
             break;
-
-        case 298:  // A sequence + its 64-bit "new rival" payload.
-            PostSoundMessage(mMessageQueue, 28, 0, 0, 2,
-                             CgsSound::Io::MessageHeader::E_EFFECT_TYPE_OBJECT,
-                             CgsSound::Playback::Name(
-                                 static_cast<uintptr_t>(
-                                     static_cast<u32>(EventS32At(lpEvent, 0)))));
-            PostSoundMessage(mMessageQueue, 25, 0, 0, 5,
-                             CgsSound::Io::MessageHeader::E_EFFECT_TYPE_OBJECT,
-                             EventU64At(lpEvent, 8));
-            break;
-
-        case 302:  // Speech: the "car won" 64-bit id.
-            PostSoundMessage(mMessageQueue, 35, 0, 0, 5,
-                             CgsSound::Io::MessageHeader::E_EFFECT_TYPE_OBJECT,
-                             EventU64At(lpEvent, 0));
-            break;
-
-        case 303:  // Rank-up: rank 6 with the "elite" flag gets its own trigger VO.
-            if (EventS32At(lpEvent, 4) && EventS32At(lpEvent, 0) == 6)
-            {
-                PostSoundMessage(mMessageQueue, 36, 0, 0, 5,
-                                 CgsSound::Io::MessageHeader::E_EFFECT_TYPE_OBJECT,
-                                 CgsSound::Playback::Name(
-                                     CgsSound::Playback::Name::MakeHash(
-                                         "100_Percent_And_Elite")));
-            }
-            else
-            {
-                PostSoundMessage(mMessageQueue, 27, 0, 0, 5,
-                                 CgsSound::Io::MessageHeader::E_EFFECT_TYPE_OBJECT,
-                                 EventS32At(lpEvent, 0));
-            }
-            break;
-
-        case 458:  // GuiEventAudioTraxUpdate -- the EA Trax playlist masks. ⭐ This is
-                   // the event that tells the music effect which songs it may play; with
-                   // it dropped both masks stayed zero and SelectSong could only ever
-                   // return -1.
-        {
-            CGS_ASSERT(lpEvent != 0, "lpTraxEvent");
-            GuiAudioTraxUpdatePayload lPayload;
-            std::memcpy(lPayload.maData, lpuPayload, sizeof(lPayload.maData));
-            PostSoundMessage(mMessageQueue, 7, 0, 0, 2,
-                             CgsSound::Io::MessageHeader::E_EFFECT_TYPE_OBJECT, lPayload);
-            break;
         }
 
-        case 459:  // GuiEventAudioTraxLastPlayedIndexes -- the saved playlist cursor.
-        {
-            CGS_ASSERT(lpEvent != 0, "lpTraxEvent");
-            GuiAudioTraxIndexesPayload lPayload;
-            std::memcpy(lPayload.maData, lpuPayload, sizeof(lPayload.maData));
-            PostSoundMessage(mMessageQueue, 8, 0, 0, 2,
-                             CgsSound::Io::MessageHeader::E_EFFECT_TYPE_OBJECT, lPayload);
-            break;
-        }
-
-        case 460:  // GuiEventAudioTraxPreview.
-        {
-            CGS_ASSERT_AT(lpEvent != 0, "lpPreviewEvent", CGS_ARTIST_BRNSOUNDLOGICMODULE_FILE, 1954);
-            GuiAudioTraxPreviewPayload lPayload;
-            std::memcpy(lPayload.maData, lpuPayload, sizeof(lPayload.maData));
-            PostSoundMessage(mMessageQueue, 9, 0, 0, 2,
-                             CgsSound::Io::MessageHeader::E_EFFECT_TYPE_OBJECT, lPayload);
-            break;
-        }
-
-        case 461:  // "Next track".
-            PostSoundMessage(mMessageQueue, 10, 0, 0, 2,
-                             CgsSound::Io::MessageHeader::E_EFFECT_TYPE_OBJECT, true);
-            break;
-
-        case 462:  // GuiEventAudioTraxPlayOrder.
-            CGS_ASSERT_AT(lpEvent != 0, "lpPlayOrderEvent", CGS_ARTIST_BRNSOUNDLOGICMODULE_FILE, 1976);
-            PostSoundMessage(mMessageQueue, 11, 0, 0, 2,
-                             CgsSound::Io::MessageHeader::E_EFFECT_TYPE_OBJECT,
-                             EventS32At(lpEvent, 0));
-            break;
-
-        case 463:  // GuiEventAudioSettings -> the mixer CONTROL (effect id 0).
-        {
-            CGS_ASSERT_AT(lpEvent != 0, "lpSettingsEvent", CGS_ARTIST_BRNSOUNDLOGICMODULE_FILE, 2007);
-            // The console (0x826EE508: `ld r11,0(r30); std r11,var_1E0`) copies the
-            // payload's EIGHT bytes {music, sfx} into Message<GuiEventAudioSettings>
-            // (AddEvent size 12 words == 16 + 8). MixerControl::Notify @0x826D2480 reads
-            // BOTH (+16 music, +20 sfx); a 4-byte Message<s32> here left the consumer's
-            // sfx word past the record -- the mixer scaled every SFX channel by garbage.
-            GuiAudioSettingsPayload lPayload;
-            std::memcpy(lPayload.maData, lpuPayload, sizeof(lPayload.maData));
-            PostSoundMessage(mMessageQueue, 12, 0, 0, 0,
-                             CgsSound::Io::MessageHeader::E_EFFECT_TYPE_CONTROL, lPayload);
-            break;
-        }
-
-        case 464:  // GuiEventAudioEventIntros -> speech.
-        {
-            CGS_ASSERT_AT(lpEvent != 0, "lpIntroEvent", CGS_ARTIST_BRNSOUNDLOGICMODULE_FILE, 2020);
-            GuiAudioEventIntrosPayload lPayload;
-            std::memcpy(lPayload.maData, lpuPayload, sizeof(lPayload.maData));
-            PostSoundMessage(mMessageQueue, 31, 0, 0, 5,
-                             CgsSound::Io::MessageHeader::E_EFFECT_TYPE_OBJECT, lPayload);
-            break;
-        }
-
-        case 465:  // GuiEventAudioResults: the event's two words into the attached input
-                   // buffer's GuiAudioEventResults, the slot HUDEffect reads.
-        {
-            CGS_ASSERT_AT(lpEvent != 0, "lpResultsEvent", CGS_ARTIST_BRNSOUNDLOGICMODULE_FILE, 2034);
-            Io::RootInputBuffer::GuiAudioEventResults lResults;
-            std::memcpy(&lResults, lpuPayload, sizeof(lResults));
-            mpBrnLogicInputBuffer->SetGuiAudioEventResults(lResults);
-            break;
-        }
-
-        default:
-            break;
-        }
-
-        liType = apGuiEvents->GetNextEvent(lpEvent, &lpEvent, &liSize);
+        liEventType = lpGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
     }
 }
 
@@ -824,307 +740,399 @@ void SoundLogicModule::ProcessCarDataLoadingQueue(
     }
 }
 
-// X360 0x826EC400. The game -> sound dispatch: every game action the game module posts
-// is turned into the sound message(s) the console builds for it. THIS FUNCTION HANDLED
-// EXACTLY ONE OF THE CONSOLE'S 28 CASES (297) before 2026-09-15, which is why most
-// in-game one-shot audio never sounded -- the speech, HUD, FX, music and mixer cues were
-// all dropped on the floor here, silently.
-//
-// Message construction convention, read off the console's stack images: each case fills
-// a CgsSound::Io::Message<T> whose header is { +0x04 effect type, +0x08 event id,
-// +0x0A state-manager id, +0x0C instance id, +0x0E effect id } and whose payload starts
-// at +0x10, then calls VariableEventQueue<8192,16>::AddEvent(mMessageQueue, msg, id).
-// Effect type 1 == E_EFFECT_TYPE_OBJECT, 2 == E_EFFECT_TYPE_CONTROL.
-//
-// Cases that route into an effect this wave does not own (speech 34/36/37/38, HUD 21/24,
-// FX 4, collision 2, ...) are routed EXACTLY as the console routes them; the effect body
-// on the far end belongs to its own owner.
+// ARTIST 0x826EC400 (DWARF BrnSoundLogicModule.cpp:1143; the cases in its order, which is also ARTIST's). Turns the game
+// state's actions into the sound messages of BrnMessageData.h. The player index is part of the signature but is not read.
 void SoundLogicModule::ProcessGameActionQueue(
-    EActiveRaceCarIndex /*aePlayerCarIndex*/,
-    const Io::RootInputBuffer::GameActionQueue& arEvents)
+    s32 /*luiPlayerCarIndex*/,
+    const Io::RootInputBuffer::GameActionQueue* lpGameActionQueue)
 {
     typedef CgsSound::Io::MessageHeader MH;
+    typedef BrnSound::Logic::MusicEffect MusicEffect;
+    using namespace BrnGameState::GameStateModuleIO;
 
-    const CgsModule::Event* lpEvent = 0;
-    s32 liSize = 0;
-    s32 liType = arEvents.GetFirstEvent(&lpEvent, &liSize);
-    while (lpEvent)
+    const CgsModule::Event* lpAction;
+    s32 liActionSize;
+    s32 liActionType;
+
+    liActionType = lpGameActionQueue->GetFirstEvent(&lpAction, &liActionSize);
+    while (lpAction)
     {
-        switch (liType)
+        switch (liActionType)
         {
-        case 0:   // ResetPlayerCarAction -- reset the junkyard car, twice (two effects).
+        case E_ACTION_START_MODE_INTRO:
         {
-            const s32 leCarSelectType = EventS32At(lpEvent, 60);
-            PostSoundMessage(mMessageQueue, 41, 0, 0, 6, MH::E_EFFECT_TYPE_OBJECT,
-                             leCarSelectType);
-            PostSoundMessage(mMessageQueue, 41, 1, 0, 9, MH::E_EFFECT_TYPE_OBJECT,
-                             leCarSelectType);
-            break;
-        }
-
-        case 16:  // The action's flag-0x80 arm: publish its +0x1C field into the module's
-                  // convoy fields of the frame snapshot.
-            if ((EventU8At(lpEvent, 0) & 0x80u) == 0x80u)
+            const StartModeIntroAction* lpStartModeIntroAction = static_cast<const StartModeIntroAction*>(lpAction);
+            if (lpStartModeIntroAction->meGameMode < E_MODE_OFFLINE_COUNT)
             {
-                const s32 liField = EventS32At(lpEvent, 28);   // X360 *(v9 + 7), dwords
-                if (liField != -1)
-                    mFrameInformation.mbInConvoy = 1;
-                mFrameInformation.miCarInFrontIndex = liField;
+                CgsSound::Io::Message<f32> lMessage;
+                lMessage.Construct(E_SOUNDMESSAGE_SPEECH_FADE_STOP);
+                lMessage.mData = 2.0f;   // 0x82001D9C
+                lMessage.SetDestination(0, 0, 5, MH::E_EFFECT_TYPE_OBJECT);
+                PostMessage(lMessage);
             }
-            break;
-
-        case 29:  // GameModeStarted.
-            if (EventU8At(lpEvent, 149) < 10)
-            {
-                // Speech fade-stop over 2 s before the mode's own VO starts.
-                PostSoundMessage(mMessageQueue, 38, 0, 0, 5, MH::E_EFFECT_TYPE_OBJECT,
-                                 2.0f);
-            }
-            // X360 falls straight through into the generic broadcast below.
-            PostSoundMessage(mMessageQueue, 3, 0, 0, 1, MH::E_EFFECT_TYPE_CONTROL,
-                             liType);
-            break;
-
-        case 33:
-        case 35:
-        case 39:
-            // The generic "this game action happened" broadcast (message 3, addressed to
-            // control 1). The payload IS the game action id.
-            PostSoundMessage(mMessageQueue, 3, 0, 0, 1, MH::E_EFFECT_TYPE_CONTROL,
-                             liType);
-            break;
-
-        case 37:  // ShowModeResultsAction -- the results screen.
+        }
+        // falls through (0x826EC730)
+        case E_ACTION_STOP_MODE_COUNTDOWN:
+        case E_ACTION_FINISHED_MODE_NOTIFY:
+        case E_ACTION_STOP_MODE:
         {
-            CGS_ASSERT(lpEvent != 0, "lpModeResultsAction");
-            ShowModeResultsPayload lResults;
-            std::memcpy(lResults.maData, lpEvent, sizeof(lResults.maData));
-            PostSoundMessage(mMessageQueue, 23, 0, 0, 2, MH::E_EFFECT_TYPE_OBJECT,
-                             lResults);
-
-            const s32 leGameMode = EventS32At(lpEvent, 0);
-            if (leGameMode < 10)
-            {
-                const bool lbSkip = (leGameMode == 5) ? (EventU8At(lpEvent, 225) == 0)
-                                                      : (EventU8At(lpEvent, 224) != 0);
-                if (!lbSkip)
-                {
-                    BrnSound::GameModeLostResults lLost;
-                    lLost.meGameMode = leGameMode;
-                    lLost.miNumLossesForGameMode = EventS32At(lpEvent, 212);
-                    PostSoundMessage(mMessageQueue, 32, 0, 0, 5,
-                                     MH::E_EFFECT_TYPE_OBJECT, lLost);
-                }
-            }
-            // X360: mode 12 (the 8-racer online mode) walks the AI-car input block
-            // comparing two accumulated scores and only reports a loss when the player's
-            // is the lower one. That scan reads the root input's AI-car interface at
-            // +2612 / +212 (296-byte stride, 8 entries) through two getters this tree
-            // does not expose; NOT reconstructed, and reported rather than approximated.
+            CgsSound::Io::Message<EGameActionType> lMessage;
+            lMessage.Construct(E_SOUNDMESSAGE_GAMEACTION);
+            lMessage.mData = static_cast<EGameActionType>(liActionType);
+            lMessage.SetDestination(0, 0, 1, MH::E_EFFECT_TYPE_CONTROL);
+            PostMessage(lMessage);
             break;
         }
-
-        case 40:  // QuitEvent -> FxEffect.
-            PostSoundMessage(mMessageQueue, 4, 0, 0, 3, MH::E_EFFECT_TYPE_OBJECT,
-                             static_cast<s32>(7));
-            break;
-
-        case 56:  // Stunt jump: only for the eleven authored jump keys.
-        {
-            const u32 luKey = static_cast<u32>(EventS32At(lpEvent, 4));
-            for (u32 luEntry = 0; luEntry < 11; ++luEntry)
-            {
-                if (KA_STUNT_JUMP_KEYS[luEntry] == luKey)
-                {
-                    PostSoundMessage(mMessageQueue, 4, 0, 0, 3,
-                                     MH::E_EFFECT_TYPE_OBJECT, static_cast<s32>(4));
-                }
-            }
-            break;
-        }
-
-        case 58:  // Stunt smash / stunt.
-        {
-            const s32 liKind = EventS32At(lpEvent, 8);
-            if (liKind == 1)
-                PostSoundMessage(mMessageQueue, 4, 0, 0, 3, MH::E_EFFECT_TYPE_OBJECT,
-                                 static_cast<s32>(2));
-            else if (liKind == 2)
-                PostSoundMessage(mMessageQueue, 4, 0, 0, 3, MH::E_EFFECT_TYPE_OBJECT,
-                                 static_cast<s32>(3));
-            break;
-        }
-
-        case 62:  // Unlock sting: "shutdown" for kind 3, "liveryunlock" otherwise.
-        {
-            const s32 liKind = EventS32At(lpEvent, 8);
-            const char* lpcName = (liKind != 3) ? "liveryunlock" : "shutdown";
-            PostSoundMessage(mMessageQueue, 28, 0, 0, 2, MH::E_EFFECT_TYPE_OBJECT,
-                             CgsSound::Playback::Name(
-                                 CgsSound::Playback::Name::MakeHash(lpcName)));
-            break;
-        }
-
-        case 73:  // Mixer snapshot 6 on.
-            if (EventU8At(lpEvent, 0))
-                GetEnvironment().GetDynamicMixer().SetSnapshot(6, true);
-            break;
-
-        case 77:  // Mixer snapshot 6 off.
-            GetEnvironment().GetDynamicMixer().SetSnapshot(6, false);
-            break;
 
         case 86:
         case 88:
-            mFrameInformation.maPaused.SetBit(0);                       // @0x826ECEC8 `ori 1`
+            mFrameInformation.maPaused.SetBit(0);
             break;
 
         case 87:
         case 89:
-            mFrameInformation.maPaused.UnSetBit(0);    // @0x826ECEE0 `clrrdi 1`
+            mFrameInformation.maPaused.UnSetBit(0);
             break;
 
-        case 97:  // PlayerCarRepaired -> HUD control.
-            PostSoundMessage(mMessageQueue, 21, 1, 0, 3, MH::E_EFFECT_TYPE_CONTROL,
-                             true);
-            break;
-
-        case 99:  // Entering / leaving the junkyard.
+        case E_ACTION_SOUND_TRIGGER:
         {
-            const u8 lu8InJunkyard = EventU8At(lpEvent, 0);
-            s32 leAmbience = 0;
-            if (lu8InJunkyard)
+            const SoundTriggerAction* lpTriggerAction = static_cast<const SoundTriggerAction*>(lpAction);
+            maTriggerActions.Append(*lpTriggerAction);
+            if (mSoundSerialiser.IsRecording())
             {
-                leAmbience = 2;
+                mSoundSerialiser.GetStaticLayout()->mEventQueue.AddEvent(
+                    lpAction, E_ACTION_SOUND_TRIGGER, sizeof(SoundTriggerAction));
+            }
+            break;
+        }
+
+        case E_ACTION_ON_STUNT_ELEMENT_COMPLETE:
+        {
+            const OnStuntElementCompleteAction* lpStuntAction =
+                static_cast<const OnStuntElementCompleteAction*>(lpAction);
+            if (lpStuntAction->meStuntElementType == BrnGameState::E_STUNT_ELEMENT_TYPE_SMASH)
+            {
+                CgsSound::Io::Message<BrnSound::Logic::FxMessage_StuntSmash> lMessage;
+                lMessage.Construct(E_SOUNDMESSAGE_FXMESSAGE);
+                lMessage.SetDestination(0, 0, 3, MH::E_EFFECT_TYPE_OBJECT);
+                PostMessage(lMessage);
+            }
+            else if (lpStuntAction->meStuntElementType == BrnGameState::E_STUNT_ELEMENT_TYPE_BILLBOARD)
+            {
+                CgsSound::Io::Message<BrnSound::Logic::FxMessage_StuntStunt> lMessage;
+                lMessage.Construct(E_SOUNDMESSAGE_FXMESSAGE);
+                lMessage.SetDestination(0, 0, 3, MH::E_EFFECT_TYPE_OBJECT);
+                PostMessage(lMessage);
+            }
+            break;
+        }
+
+        case E_ACTION_INPROGRESS_STUNT:   // the convoy stunt, an action only this build handles here
+        {
+            const InProgressStuntAction* lpStuntAction = static_cast<const InProgressStuntAction*>(lpAction);
+            if ((lpStuntAction->muStuntActionInProgress & 0x80) == 0x80)
+            {
+                if (lpStuntAction->miCarInFrontIndex != -1)
+                {
+                    mFrameInformation.mbInConvoy = true;
+                }
+                mFrameInformation.miCarInFrontIndex = lpStuntAction->miCarInFrontIndex;
+            }
+            break;
+        }
+
+        case E_ACTION_PLAYER_IN_SHORTCUT:
+        {
+            const PlayerInShortcutAction* lpPlayerInShortcut = static_cast<const PlayerInShortcutAction*>(lpAction);
+            GetEnvironment().GetDynamicMixer().SetSnapshot(15, lpPlayerInShortcut->mbIsEnteringShortcut);
+            break;
+        }
+
+        case E_ACTION_SOUND_BIND_PROPS:
+        {
+            CgsSound::Io::Message<BrnSound::ESoundMessages> lMessage;
+            lMessage.Construct(E_SOUNDMESSAGE_COLLISION_BIND_TO_PROPS, 5);
+            lMessage.mData = E_SOUNDMESSAGE_COLLISION_BIND_TO_PROPS;
+            PostMessage(lMessage);
+            break;
+        }
+
+        case E_ACTION_CAR_SELECT_TRANSITION_IN:
+        {
+            const CarSelectTransitionInAction* lpCarSelectAction =
+                static_cast<const CarSelectTransitionInAction*>(lpAction);
+            if (lpCarSelectAction->mbStart)
+            {
+                GetEnvironment().GetDynamicMixer().SetSnapshot(6, true);
+            }
+            break;
+        }
+
+        case E_ACTION_CAR_SELECT_FINISHED:
+            GetEnvironment().GetDynamicMixer().SetSnapshot(6, false);
+            break;
+
+        case E_ACTION_BODY_SHOP_DRIVE_THRU:
+        {
+            CgsSound::Io::Message<bool> lMessage;
+            lMessage.Construct(E_SOUNDMESSAGE_PLAYER_CAR_REPAIRED);
+            lMessage.SetDestination(1, 0, 3, MH::E_EFFECT_TYPE_CONTROL);
+            lMessage.mData = true;
+            PostMessage(lMessage);
+            break;
+        }
+
+        case E_ACTION_ROAD_RAGE_PLAYER_DAMAGE:
+        {
+            const RoadRagePlayerDamageAction* lpRoadRagePlayerDamageAction =
+                static_cast<const RoadRagePlayerDamageAction*>(lpAction);
+            CgsSound::Io::Message<RoadRagePlayerDamageAction> lMessage;
+            lMessage.Construct(E_SOUNDMESSAGE_PLAYER_CAR_DAMAGE);
+            lMessage.SetDestination(1, 0, 3, MH::E_EFFECT_TYPE_CONTROL);
+            lMessage.mData = *lpRoadRagePlayerDamageAction;
+            PostMessage(lMessage);
+            break;
+        }
+
+        case E_ACTION_ON_JUMP_START:
+        {
+            // DWARF cpp:1298, ARTIST .data 0x82F2FD38.
+            static CgsID KI_CAR_PARK_JUMP_IDS[11] =
+            {
+                0x75542, 0x75540, 0x75541, 0x782CD, 0x782CE, 0x782A8, 0x7725A, 0x77255, 0x7FC80, 0x4E38C, 0x7B999
+            };
+            const OnJumpStartAction* lpJumpStartAction = static_cast<const OnJumpStartAction*>(lpAction);
+            for (u32 luCnt = 0; luCnt < 11; ++luCnt)
+            {
+                if (KI_CAR_PARK_JUMP_IDS[luCnt] == lpJumpStartAction->mID)
+                {
+                    CgsSound::Io::Message<BrnSound::Logic::FxMessage_StruntJump> lMessage;
+                    lMessage.Construct(E_SOUNDMESSAGE_FXMESSAGE);
+                    lMessage.SetDestination(0, 0, 3, MH::E_EFFECT_TYPE_OBJECT);
+                    PostMessage(lMessage);
+                }
+            }
+            break;
+        }
+
+        case E_ACTION_SHOW_MODE_RESULTS:
+        {
+            const ShowModeResultsAction* lpModeResultsAction = static_cast<const ShowModeResultsAction*>(lpAction);
+            CGS_ASSERT_AT(lpModeResultsAction, "lpModeResultsAction", CGS_ARTIST_BRNSOUNDLOGICMODULE_FILE, 1412);
+            CgsSound::Io::Message<ShowModeResultsAction> lMessage;
+            lMessage.Construct(E_SOUND_MESSAGE_EVENT_RESULTS, 0, 0, 2, MH::E_EFFECT_TYPE_OBJECT);
+            lMessage.mData = *lpModeResultsAction;
+            PostMessage(lMessage);
+
+            if (lpModeResultsAction->meGameModeType < E_MODE_OFFLINE_COUNT)
+            {
+                if ((lpModeResultsAction->meGameModeType != E_MODE_BURNING_ROUTE && !lpModeResultsAction->mu8FieldE0) ||
+                    (lpModeResultsAction->meGameModeType == E_MODE_BURNING_ROUTE && lpModeResultsAction->mu8FieldE1))
+                {
+                    CgsSound::Io::Message<BrnSound::GameModeLostResults> lVOMessage;
+                    lVOMessage.Construct(E_SOUNDMESSAGE_SPEECH_GAMEMODE_LOST);
+                    lVOMessage.SetDestination(0, 0, 5, MH::E_EFFECT_TYPE_OBJECT);
+                    lVOMessage.mData.meGameMode = lpModeResultsAction->meGameModeType;
+                    lVOMessage.mData.miNumLossesForGameMode = lpModeResultsAction->miNumLossesForGameMode;
+                    PostMessage(lVOMessage);
+                }
+            }
+            else if (lpModeResultsAction->meGameModeType == E_MODE_ONLINE_FUGITIVE)
+            {
+                // Only this build has the mode, so the locals of this block (0x826EC980..0x826ECA64) have no DWARF:
+                // the two teams' online stunt scores, the player's own team first.
+                const ScoringOutputInterface* lpScoringInterface = GetBrnInputStructure()->GetScoringInterface();
+                const OnlineScoringOutputInterface* lpOnlineScoringInterface =
+                    GetBrnInputStructure()->GetOnlineScoringInterface();
+                s32 laiTeamScore[2] = { 0, 0 };
+                const EPlayerTeam lePlayerTeam =
+                    lpOnlineScoringInterface->maePlayerTeam[lpScoringInterface->mePlayerRaceCarIndex];
+                for (EActiveRaceCarIndex leCarIndex = E_ACTIVE_RACE_CAR_INDEX_0; leCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
+                     ++leCarIndex)
+                {
+                    const EPlayerTeam leTeam = lpOnlineScoringInterface->maePlayerTeam[leCarIndex];
+                    if (leTeam == E_PLAYER_TEAM_BLUE_TEAM || leTeam == E_PLAYER_TEAM_RED_TEAM)
+                    {
+                        const s32 liTeam = leTeam == lePlayerTeam ? 0 : 1;
+                        laiTeamScore[liTeam] +=
+                            lpScoringInterface->maCarScoreData[leCarIndex].GetOnlineStuntScore();
+                    }
+                }
+                if (laiTeamScore[0] < laiTeamScore[1])
+                {
+                    CgsSound::Io::Message<BrnSound::GameModeLostResults> lVOMessage;
+                    lVOMessage.Construct(E_SOUNDMESSAGE_SPEECH_GAMEMODE_LOST);
+                    lVOMessage.SetDestination(0, 0, 5, MH::E_EFFECT_TYPE_OBJECT);
+                    lVOMessage.mData.meGameMode = lpModeResultsAction->meGameModeType;
+                    PostMessage(lVOMessage);
+                }
+            }
+            break;
+        }
+
+        case E_ACTION_SHOWTIME_INTRO_START:
+        {
+            CgsSound::Io::Message<bool> lMessage;
+            lMessage.Construct(E_SOUND_MESSAGE_SHOWTIME_INTRO, 0, 0, 2, MH::E_EFFECT_TYPE_OBJECT);
+            lMessage.mData = true;
+            PostMessage(lMessage);
+            break;
+        }
+
+        case E_ACTION_DRIVE_THRU_JUNK_YARD_ON_GAME_START:   // to the music effect, then to the ambience
+        {
+            CgsSound::Io::Message<MusicEffect::EJunkyardAmbience> lMessage;
+            lMessage.Construct(E_SOUNDMESSAGE_IN_JUNKYARD);
+            lMessage.mData = MusicEffect::E_JUNKYARD_AMBIENCE_STANDARD;
+            lMessage.SetDestination(0, 0, 2, MH::E_EFFECT_TYPE_OBJECT);
+            PostMessage(lMessage);
+
+            lMessage.SetDestination(0, 0, 6, MH::E_EFFECT_TYPE_OBJECT);
+            PostMessage(lMessage);
+            break;
+        }
+
+        case E_ACTION_DRIVE_THRU_JUNK_YARD:
+        {
+            const DriveThruJunkYardAction* lpJunkYardDriveThruAction =
+                static_cast<const DriveThruJunkYardAction*>(lpAction);
+            CgsSound::Io::Message<MusicEffect::EJunkyardAmbience> lMessage;
+            lMessage.Construct(E_SOUNDMESSAGE_IN_JUNKYARD);
+            if (lpJunkYardDriveThruAction->mbIsInJunkYard)
+            {
+                lMessage.mData = MusicEffect::E_JUNKYARD_AMBIENCE_STANDARD;
             }
             else
             {
-                leAmbience = 0;
-                // Leaving also clears the menu stream (K_NULL_NAME == 0).
-                BrnSound::MusicOnMenuStreamData lClear;
-                lClear.muStreamNameHash = 0u;
-                lClear.mbFromVideo = 0;
-                lClear.mbPlayOverCustomSoundtrack = 0;
-                lClear.maReserved[0] = 0;
-                lClear.maReserved[1] = 0;
-                PostSoundMessage(mMessageQueue, 13, 0, 0, 2, MH::E_EFFECT_TYPE_OBJECT,
-                                 lClear);
+                lMessage.mData = MusicEffect::E_JUNKYARD_AMBIENCE_NONE;
+
+                CgsSound::Io::Message<CgsSound::Playback::Name> lStopMusicMessage;
+                lStopMusicMessage.Construct(E_SOUNDMESSAGE_PLAY_MUSIC_ON_MENU_STREAM);
+                lStopMusicMessage.SetDestination(0, 0, 2, MH::E_EFFECT_TYPE_OBJECT);
+                lStopMusicMessage.mData = CgsSound::Playback::K_NULL_NAME;
+                PostMessage(lStopMusicMessage);
             }
-            PostSoundMessage(mMessageQueue, 40, 0, 0, 2, MH::E_EFFECT_TYPE_OBJECT,
-                             leAmbience);
-            PostSoundMessage(mMessageQueue, 40, 0, 0, 6, MH::E_EFFECT_TYPE_OBJECT,
-                             leAmbience);
+            lMessage.SetDestination(0, 0, 2, MH::E_EFFECT_TYPE_OBJECT);
+            PostMessage(lMessage);
+
+            lMessage.SetDestination(0, 0, 6, MH::E_EFFECT_TYPE_OBJECT);
+            PostMessage(lMessage);
             break;
         }
 
-        case 106:  // Junkyard, standard ambience, unconditionally.
-            PostSoundMessage(mMessageQueue, 40, 0, 0, 2, MH::E_EFFECT_TYPE_OBJECT,
-                             static_cast<s32>(2));
-            PostSoundMessage(mMessageQueue, 40, 0, 0, 6, MH::E_EFFECT_TYPE_OBJECT,
-                             static_cast<s32>(2));
-            break;
-
-        case 146:  // Showtime intro.
-            PostSoundMessage(mMessageQueue, 24, 0, 0, 2, MH::E_EFFECT_TYPE_OBJECT, true);
-            break;
-
-        case 148:  // GameTrainingAction -- the first-time tip VO for this training type.
-            CGS_ASSERT(lpEvent != 0, "lpGameTrainingAction");
-            // The console loads the training type as a 32-bit word (lwz); a byte read
-            // happened to agree on little-endian for every type < 256 -- read the word.
-            PostSoundMessage(mMessageQueue, 34, 0, 0, 5, MH::E_EFFECT_TYPE_OBJECT,
-                             EventS32At(lpEvent, 0));
-            break;
-
-        case 153:  // Online voice-over triggers.
+        case E_ACTION_GAME_TRAINING:
         {
-            const s32 liKind = EventS32At(lpEvent, 8);
-            if (liKind == 1)
+            const GameTrainingAction* lpGameTrainingAction = static_cast<const GameTrainingAction*>(lpAction);
+            CGS_ASSERT_AT(lpGameTrainingAction, "lpGameTrainingAction", CGS_ARTIST_BRNSOUNDLOGICMODULE_FILE, 1553);
+            CgsSound::Io::Message<BrnProgression::ETrainingType> lMessage;
+            lMessage.Construct(E_SOUNDMESSAGE_SPEECH_FIRST_TIME_TIP);
+            lMessage.SetDestination(0, 0, 5, MH::E_EFFECT_TYPE_OBJECT);
+            lMessage.mData = lpGameTrainingAction->meTrainingType;
+            PostMessage(lMessage);
+            break;
+        }
+
+        case E_ACTION_QUIT_MODE_OFFLINE:
+        {
+            CgsSound::Io::Message<BrnSound::Logic::FxMessage_QuitEvent> lMessage;
+            lMessage.Construct(E_SOUNDMESSAGE_FXMESSAGE, 0, 0, 3, MH::E_EFFECT_TYPE_OBJECT);
+            PostMessage(lMessage);
+            break;
+        }
+
+        case E_ACTION_NEW_CAR_UNLOCKED:
+        {
+            const NewCarUnlockedAction* lpNewCarUnlockedAction = static_cast<const NewCarUnlockedAction*>(lpAction);
+            CgsSound::Io::Message<CgsSound::Playback::Name> lMessage;
+            lMessage.Construct(E_SOUND_MESSAGE_PLAY_SEQUENCE, 0, 0, 2, MH::E_EFFECT_TYPE_OBJECT);
+            if (lpNewCarUnlockedAction->meType == NewCarUnlockedAction::E_TYPE_SHUTDOWN_RIVAL)
             {
-                const s32 leVo = (EventU8At(lpEvent, 28) == 0) ? 0 : 3;
-                PostSoundMessage(mMessageQueue, 37, 0, 0, 5, MH::E_EFFECT_TYPE_OBJECT,
-                                 leVo);
+                lMessage.mData = CgsSound::Playback::Name("shutdown");
             }
-            else if (liKind == 5)
+            else
             {
-                const s32 liSub = EventS32At(lpEvent, 12);
-                if (liSub != 2 || EventU8At(lpEvent, 29))
+                lMessage.mData = CgsSound::Playback::Name("liveryunlock");
+            }
+            PostMessage(lMessage);
+            break;
+        }
+
+        case E_ACTION_RESET_PLAYER_CAR:
+        {
+            const ResetPlayerCarAction* lpResetPlayerCarAction = static_cast<const ResetPlayerCarAction*>(lpAction);
+            CgsSound::Io::Message<ResetPlayerCarAction::CarSelectType> lMessage;
+            lMessage.Construct(E_SOUNDMESSAGE_RESET_CAR_IN_JUNKYARD);
+            lMessage.mData = lpResetPlayerCarAction->meCarSelectType;
+            lMessage.SetDestination(0, 0, 6, MH::E_EFFECT_TYPE_OBJECT);
+            PostMessage(lMessage);
+
+            lMessage.SetDestination(1, 0, 9, MH::E_EFFECT_TYPE_OBJECT);
+            PostMessage(lMessage);
+            break;
+        }
+
+        case E_ACTION_FREEBURN_CHALLENGE:
+        {
+            using namespace AttribSys::Enums::OnlineVoiceOver;
+            const FreeburnChallengeAction* lpFreeburnChallengeAction =
+                static_cast<const FreeburnChallengeAction*>(lpAction);
+            switch (lpFreeburnChallengeAction->meEventType)
+            {
+            case BrnNetwork::BrnNetworkModuleIO::E_CHALLENGE_EVENT_TRIGGERED:
+            {
+                CgsSound::Io::Message<OnlineVoiceOver> lMessage;
+                lMessage.Construct(E_SOUNDMESSAGE_SPEECH_TRIGGER_ONLINE_VO);
+                lMessage.SetDestination(0, 0, 5, MH::E_EFFECT_TYPE_OBJECT);
+                lMessage.mData = lpFreeburnChallengeAction->mbIsHost ? E_PLAYER_STARTS_CHALLENGE : E_HOST_STARTS_CHALLENGE;
+                PostMessage(lMessage);
+                break;
+            }
+            case BrnNetwork::BrnNetworkModuleIO::E_CHALLENGE_EVENT_ENDED:
+                if (lpFreeburnChallengeAction->meChallengeStatus == BrnGameState::E_CHALLENGE_STATUS_ABORTED &&
+                    !lpFreeburnChallengeAction->mbAbortingToStartNewChallenge)
                 {
-                    if (liSub == 1)
-                        PostSoundMessage(mMessageQueue, 37, 0, 0, 5,
-                                         MH::E_EFFECT_TYPE_OBJECT, static_cast<s32>(5));
+                    CgsSound::Io::Message<OnlineVoiceOver> lMessage;
+                    lMessage.Construct(E_SOUNDMESSAGE_SPEECH_TRIGGER_ONLINE_VO);
+                    lMessage.SetDestination(0, 0, 5, MH::E_EFFECT_TYPE_OBJECT);
+                    lMessage.mData = E_CHALLENGE_CANCELLED;
+                    PostMessage(lMessage);
                 }
-                else
+                else if (lpFreeburnChallengeAction->meChallengeStatus == BrnGameState::E_CHALLENGE_STATUS_SUCCESS)
                 {
-                    PostSoundMessage(mMessageQueue, 37, 0, 0, 5,
-                                     MH::E_EFFECT_TYPE_OBJECT, static_cast<s32>(4));
+                    CgsSound::Io::Message<OnlineVoiceOver> lMessage;
+                    lMessage.Construct(E_SOUNDMESSAGE_SPEECH_TRIGGER_ONLINE_VO);
+                    lMessage.SetDestination(0, 0, 5, MH::E_EFFECT_TYPE_OBJECT);
+                    lMessage.mData = E_CHALLENGE_COMPLETE;
+                    PostMessage(lMessage);
                 }
+                break;
             }
             break;
         }
 
-        case 202:  // "Find all events" trigger VO.
-            PostSoundMessage(mMessageQueue, 36, 0, 0, 5, MH::E_EFFECT_TYPE_OBJECT,
-                             CgsSound::Playback::Name(
-                                 CgsSound::Playback::Name::MakeHash("Find_All_Events")));
-            break;
-
-        case 204:  // TrophyUnlockData.
-            PostSoundMessage(mMessageQueue, 30, 0, 0, 5, MH::E_EFFECT_TYPE_OBJECT,
-                             EventS32At(lpEvent, 8));
-            break;
-
-        case 205:  // RoadRagePlayerDamageAction -> the player-damage control.
+        case E_ACTION_TROPHY_UNLOCK:
         {
-            // ARTIST 0x826ECFD0..0x826ED004 copies the eight-byte action into
-            // Message<RoadRagePlayerDamageAction> (DecFIGS CgsVariableEventQueue.h:6076).
-            const BrnGameState::GameStateModuleIO::RoadRagePlayerDamageAction& lDamage =
-                *static_cast<const BrnGameState::GameStateModuleIO::RoadRagePlayerDamageAction*>(lpEvent);
-            PostSoundMessage(mMessageQueue, 20, 1, 0, 3, MH::E_EFFECT_TYPE_CONTROL,
-                             lDamage);
+            const TrophyUnlockAction* lpTrophyUnlockAction = static_cast<const TrophyUnlockAction*>(lpAction);
+            CgsSound::Io::Message<BrnProgression::TrophyUnlockData::UnlockType> lMessage;
+            lMessage.Construct(E_SOUNDMESSAGE_TROPHY_UNLOCK);
+            lMessage.SetDestination(0, 0, 5, MH::E_EFFECT_TYPE_OBJECT);
+            lMessage.mData = lpTrophyUnlockAction->meUnlockType;
+            PostMessage(lMessage);
             break;
         }
 
-        case 218:  // SoundTriggerAction -- the per-frame trigger table
-                   // GetSoundTriggerAction searches. (X360 also mirrors it into
-                   // BrnReplays::SoundSerialiser's 512-event queue while the replay
-                   // recorder state is 1/2/3; that serialiser is not in this tree, so
-                   // only the live half runs.)
+        case E_ACTION_ALL_EVENTS_DISCOVERED:
         {
-            BrnGameState::GameStateModuleIO::SoundTriggerAction lAction;
-            std::memset(&lAction, 0, sizeof(lAction));
-            const size_t luCopy = (liSize > 0 &&
-                                   static_cast<size_t>(liSize) < sizeof(lAction))
-                                      ? static_cast<size_t>(liSize) : sizeof(lAction);
-            std::memcpy(&lAction, lpEvent, luCopy);
-            maTriggerActions.Append(lAction);
+            CgsSound::Io::Message<CgsSound::Playback::Name> lMessage;
+            lMessage.Construct(E_SOUNDMESSAGE_SPEECH_TRIGGER_VO);
+            lMessage.SetDestination(0, 0, 5, MH::E_EFFECT_TYPE_OBJECT);
+            lMessage.mData = CgsSound::Playback::Name("Find_All_Events");
+            PostMessage(lMessage);
             break;
         }
-
-        case 287:  // Mixer snapshot 15 from the action's own flag.
-            GetEnvironment().GetDynamicMixer().SetSnapshot(
-                15, EventU8At(lpEvent, 0) != 0);
-            break;
-
-        case 297:  // Bind the collision resolver to the prop-physics table.
-        {
-            CgsSound::Io::Message<BrnSound::ESoundMessages> lMessage;
-            lMessage.Construct(
-                BrnSound::E_SOUNDMESSAGE_COLLISION_BIND_TO_PROPS,
-                5,
-                MH::KU16_NO_DESTINATION,
-                MH::KU16_NO_DESTINATION,
-                MH::E_EFFECT_TYPE_NONE);
-            lMessage.mData = BrnSound::E_SOUNDMESSAGE_COLLISION_BIND_TO_PROPS;
-            QueueSoundMessage(mMessageQueue, lMessage);
-            break;
         }
 
-        default:
-            break;
-        }
-
-        liType = arEvents.GetNextEvent(lpEvent, &lpEvent, &liSize);
+        liActionType = lpGameActionQueue->GetNextEvent(lpAction, &lpAction, &liActionSize);
     }
 }
 
@@ -1153,7 +1161,7 @@ void SoundLogicModule::ProcessGameEventQueue(
             CgsSound::Io::Message<VehicleImpactEvent> lMessage;
             lMessage.Construct(19, 2, MH::KU16_NO_DESTINATION, 4, MH::E_EFFECT_TYPE_OBJECT);
             lMessage.mData = *lpImpactEvent;
-            QueueSoundMessage(mMessageQueue, lMessage);   // PostMessage<VehicleImpactEvent>
+            PostMessage(lMessage);
         }
         liEventId = apEvents->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
     }
@@ -1167,56 +1175,55 @@ void SoundLogicModule::ProcessGameEventQueue(
 //   ONLINE_RACE_INTRO_RIVAL is set    -> the rival sweep FX every frame, plus the online-race
 //                                        VO (message 29) the first time
 //   ONLINE_RACE_INTRO_FINISHED rises  -> GUI audio trigger "OnlineRaceStart" (action 0)
-void SoundLogicModule::ProcessCameraFlags(const Io::RootInputBuffer::DirectorCamera& arCamera)
+void SoundLogicModule::ProcessCameraFlags(const Io::RootInputBuffer::DirectorCamera& lCamera)
 {
     typedef CgsSound::Io::MessageHeader MH;
     typedef BrnDirector::Camera::CameraState CameraState;
 
-    const CameraState& lrState = arCamera.mState;
-
-    if (lrState.IsFlagSet(CameraState::E_FLAG_JY_FLASH) &&
-        lrState.HasChanged(CameraState::E_FLAG_JY_FLASH))
+    if (lCamera.mState.HasChangedToSet(CameraState::E_FLAG_JY_FLASH))
     {
         CgsSound::Io::Message<BrnGui::GuiAudioTriggerEvent> lMessage;
-        lMessage.Construct(6, 0, 0, 0, MH::E_EFFECT_TYPE_OBJECT);
+        lMessage.Construct(E_SOUNDMESSAGE_GUI_AUDIO_TRIGGER, 0, 0, 0, MH::E_EFFECT_TYPE_OBJECT);
         lMessage.mData.Construct(7, "", "CodeCameraFlash", "");
-        QueueSoundMessage(mMessageQueue, lMessage);
+        PostMessage(lMessage);
     }
 
-    if (lrState.IsFlagSet(CameraState::E_FLAG_JY_NEW_CAR_INTRO) &&
-        lrState.HasChanged(CameraState::E_FLAG_JY_NEW_CAR_INTRO))
+    if (lCamera.mState.HasChangedToSet(CameraState::E_FLAG_JY_NEW_CAR_INTRO))
     {
-        PostSoundMessage(mMessageQueue, 28, 0, 0, 2, MH::E_EFFECT_TYPE_OBJECT,
-                         CgsSound::Playback::Name(
-                             CgsSound::Playback::Name::MakeHash("JunkyardNeon")));
+        CgsSound::Io::Message<CgsSound::Playback::Name> lMessage;
+        lMessage.Construct(E_SOUND_MESSAGE_PLAY_SEQUENCE, 0, 0, 2, MH::E_EFFECT_TYPE_OBJECT);
+        lMessage.mData = CgsSound::Playback::Name("JunkyardNeon");
+        PostMessage(lMessage);
     }
 
-    if (lrState.IsFlagSet(CameraState::E_FLAG_ONLINE_RACE_INTRO_START) &&
-        lrState.HasChanged(CameraState::E_FLAG_ONLINE_RACE_INTRO_START))
+    if (lCamera.mState.HasChangedToSet(CameraState::E_FLAG_ONLINE_RACE_INTRO_START))
     {
         mbSeenAnyRivals = false;
     }
 
-    if (lrState.IsFlagSet(CameraState::E_FLAG_ONLINE_RACE_INTRO_RIVAL))
+    if (lCamera.mState.IsFlagSet(CameraState::E_FLAG_ONLINE_RACE_INTRO_RIVAL))
     {
-        // FxMessage::E_ONLINE_RIVAL_SWEEP (9) to the FX effect.
-        PostSoundMessage(mMessageQueue, 4, 0, 0, 3, MH::E_EFFECT_TYPE_OBJECT,
-                         static_cast<s32>(9));
+        CgsSound::Io::Message<BrnSound::Logic::FxMessage_OnlineRivalSweep> lMessage;
+        lMessage.Construct(E_SOUNDMESSAGE_FXMESSAGE, 0, 0, 3, MH::E_EFFECT_TYPE_OBJECT);
+        PostMessage(lMessage);
+
         if (!mbSeenAnyRivals)
         {
-            PostSoundMessage(mMessageQueue, 29, 0, 0, 5, MH::E_EFFECT_TYPE_OBJECT,
-                             BrnGameState::GameStateModuleIO::E_MODE_ONLINE_RACE);
+            CgsSound::Io::Message<BrnGameState::GameStateModuleIO::EGameModeType> lMessage;
+            lMessage.Construct(E_SOUNDMESSAGE_GAME_MODE_STARTED);
+            lMessage.SetDestination(0, 0, 5, MH::E_EFFECT_TYPE_OBJECT);
+            lMessage.mData = BrnGameState::GameStateModuleIO::E_MODE_ONLINE_RACE;
+            PostMessage(lMessage);
         }
         mbSeenAnyRivals = true;
     }
 
-    if (lrState.IsFlagSet(CameraState::E_FLAG_ONLINE_RACE_INTRO_FINISHED) &&
-        lrState.HasChanged(CameraState::E_FLAG_ONLINE_RACE_INTRO_FINISHED))
+    if (lCamera.mState.HasChangedToSet(CameraState::E_FLAG_ONLINE_RACE_INTRO_FINISHED))
     {
         CgsSound::Io::Message<BrnGui::GuiAudioTriggerEvent> lMessage;
-        lMessage.Construct(6, 0, 0, 0, MH::E_EFFECT_TYPE_OBJECT);
+        lMessage.Construct(E_SOUNDMESSAGE_GUI_AUDIO_TRIGGER, 0, 0, 0, MH::E_EFFECT_TYPE_OBJECT);
         lMessage.mData.Construct(0, "", "OnlineRaceStart", "");
-        QueueSoundMessage(mMessageQueue, lMessage);
+        PostMessage(lMessage);
     }
 }
 
@@ -1273,118 +1280,155 @@ void SoundLogicModule::UpdateMicrophones(const Io::LogicInputBuffer* lpLogicInpu
 // ARTIST 0x826B0040. Build the per-frame player/camera snapshot consumed by
 // collision, world-emitter, passby, and global mixer logic.
 void SoundLogicModule::UpdateFrameInformation(
-    f32 af32SimDt,
-    const Io::LogicInputBuffer* apLogicInputBuffer,
-    BrnUpdateSet aeUpdateSet,
-    EActiveRaceCarIndex aePlayerCarIndex)
+    f32 lfTimeStepSimulation,
+    const Io::LogicInputBuffer* lpLogicInputBuffer,
+    BrnUpdateSet lUpdateSet,
+    EActiveRaceCarIndex luiPlayerCarIndex)
 {
-    static const f32 KF_IMPACT_TIME_THRESHOLD = 0.0033333336f;
-    static const f32 KF_SLOW_MO_THRESHOLD = 0.012500001f;
+    // DWARF cpp:1082..:1084. ARTIST fills the last two behind a guard (0x826B006C): 0.0125 (0x820B1410) and 0.0033333336
+    // (0x820B140C), three quarters and a fifth of a frame.
+    static const f32 KF_60HZ_FRAME = 1.0f / 60.0f;
+    static const f32 KF_IMPACT_TIME_THRESHOLD = KF_60HZ_FRAME * 0.75f;
+    static const f32 KF_SLOW_MO_THRESHOLD = KF_60HZ_FRAME * 0.2f;
 
-    const f32 lfSimTimeScale =
-        apLogicInputBuffer->GetDirectorCamera()->GetEffects().GetSimTimeScale();
-    const bool lbImpactTime =
-        af32SimDt < KF_IMPACT_TIME_THRESHOLD && lfSimTimeScale < 1.0f;
-    const bool lbSlowMo =
-        af32SimDt < KF_SLOW_MO_THRESHOLD && lfSimTimeScale < 1.0f;
+    bool lbSlowMo = lfTimeStepSimulation < KF_SLOW_MO_THRESHOLD &&
+                    lpLogicInputBuffer->GetDirectorCamera()->GetEffects().GetSimTimeScale() < 1.0f;
+    bool lbImpactTime = lfTimeStepSimulation < KF_IMPACT_TIME_THRESHOLD &&
+                        lpLogicInputBuffer->GetDirectorCamera()->GetEffects().GetSimTimeScale() < 1.0f;
 
-    mFrameInformation.meImpactTime.Update(
-        lbImpactTime ? AttribSys::Enums::eImpactTime::VSlow
-                     : (lbSlowMo ? AttribSys::Enums::eImpactTime::True
-                                 : AttribSys::Enums::eImpactTime::False));
+    if (lbSlowMo)
+    {
+        mFrameInformation.meImpactTime.Update(AttribSys::Enums::eImpactTime::VSlow);
+    }
+    else if (lbImpactTime)
+    {
+        mFrameInformation.meImpactTime.Update(AttribSys::Enums::eImpactTime::True);
+    }
+    else
+    {
+        mFrameInformation.meImpactTime.Update(AttribSys::Enums::eImpactTime::False);
+    }
 
-    const BrnSound::Module::Io::RootInputBuffer::VehicleInterface&
-        lrVehicles = apLogicInputBuffer->GetVehicleInterface();
-    mFrameInformation.mIsHardStop.Update(lrVehicles.IsPlayerCarCrashing());
-    mFrameInformation.mbInReplay = (aeUpdateSet & 0x0100u) != 0;
+    mFrameInformation.mIsHardStop.Update(lpLogicInputBuffer->GetVehicleInterface().IsPlayerCarCrashing());
+    mFrameInformation.mbInReplay = (lUpdateSet & 0x100) != 0;
+    mFrameInformation.mbInConvoy = false;   // ProcessGameActionQueue's convoy stunt sets it again
 
-    // ARTIST826B01D8 clears the convoy flag; game action16 may set it again.
-    // The replay bit above comes from the high byte of the native update set.
-
-    mFrameInformation.mbInConvoy      = 0;
-
-    if (lrVehicles.IsPlayerCarActive())
+    if (lpLogicInputBuffer->GetVehicleInterface().IsPlayerCarActive())
     {
         const BrnPhysics::Vehicle::RaceCarState* lpPlayerVehicle =
-            lrVehicles.GetRaceCarState(aePlayerCarIndex);
-        mFrameInformation.UpdateFatalityFlag(lrVehicles.IsPlayerCarFatalyCrashing());
+            lpLogicInputBuffer->GetVehicleInterface().GetRaceCarState(luiPlayerCarIndex);
+        mFrameInformation.UpdateFatalityFlag(lpLogicInputBuffer->GetVehicleInterface().IsPlayerCarFatalyCrashing());
         mFrameInformation.mPlayerTransform = lpPlayerVehicle->mTransform;
     }
 }
 
-void SoundLogicModule::Update(f32 af32GameDt, f32 af32SimDt,
-                              CgsModule::IOBuffer* apInputBuffer,
-                              CgsModule::IOBuffer* apOutputBuffer,
-                              BrnUpdateSet aeUpdateSet)
+void SoundLogicModule::Update(f32 lfGameTimeStep, f32 lfSimTimeStep,
+                              CgsModule::IOBuffer* lpInputBuffer,
+                              CgsModule::IOBuffer* lpOutputBuffer,
+                              BrnUpdateSet lUpdateSet)
 {
-    CGS_ASSERT_AT(apInputBuffer != 0, "lpInputBuffer", CGS_ARTIST_BRNSOUNDLOGICMODULE_FILE, 527);
-    CGS_ASSERT_AT(apOutputBuffer != 0, "lpOutputBuffer", CGS_ARTIST_BRNSOUNDLOGICMODULE_FILE, 528);
+    CGS_ASSERT_AT(lpInputBuffer, "lpInputBuffer", CGS_ARTIST_BRNSOUNDLOGICMODULE_FILE, 527);
+    CGS_ASSERT_AT(lpOutputBuffer, "lpOutputBuffer", CGS_ARTIST_BRNSOUNDLOGICMODULE_FILE, 528);
 
-    AttachBuffers(apInputBuffer, apOutputBuffer);
+    AttachBuffers(lpInputBuffer, lpOutputBuffer);
 
-    // ARTIST 0x82702A78..0x82702A90 starts every logic tick by emptying the
-    // per-frame outputs: maTriggerActions' count @+0x4EA0, the GuiOut queue
-    // @+0x4EB0, the car-data queue count @+0x4FC8, and the audio-effects queue
-    // @+0x5150.  PreUpdate publishes this block before the next Update, so
-    // clearing it here gives each event exactly one frame of lifetime.
     maTriggerActions.Clear();
-    (&mPreUpdateOutput.mGuiOutEventQueue)->Clear();
-    mPreUpdateOutput.mAudioCarDataLoadedQueue.Clear();
-    mPreUpdateOutput.mAudioEffectsMessageQueue.Clear();
+    mPreUpdateOutput.Clear();
 
-    // The volume hold opened on entering gameplay: count it down by the game dt and,
-    // once it is no longer positive, release the music and submix holds.
+    // The volume hold PrepareStateManagersOnEnteringGameplay opens: released on the music, then on the submixes.
     if (mbHoldingVolumes)
     {
-        if (!(mfHoldTimer > 0.0f))
+        if (mfHoldTimer > 0.0f)
         {
-            PostSoundMessage(mMessageQueue, 15, 0, 0, 2,
-                             CgsSound::Io::MessageHeader::E_EFFECT_TYPE_OBJECT, false);
-            PostSoundMessage(mMessageQueue, 15, 0, 0, 4,
-                             CgsSound::Io::MessageHeader::E_EFFECT_TYPE_OBJECT, false);
-            mbHoldingVolumes = false;
+            mfHoldTimer -= lfGameTimeStep;
         }
         else
         {
-            mfHoldTimer -= af32GameDt;
+            CgsSound::Io::Message<bool> lHoldVolumesMessage;
+            lHoldVolumesMessage.Construct(E_SOUNDMESSAGE_HOLD_VOLUMES);
+            lHoldVolumesMessage.mData = false;
+            lHoldVolumesMessage.SetDestination(0, 0, 2, CgsSound::Io::MessageHeader::E_EFFECT_TYPE_OBJECT);
+            PostMessage(lHoldVolumesMessage);
+            lHoldVolumesMessage.SetDestination(0, 0, 4, CgsSound::Io::MessageHeader::E_EFFECT_TYPE_OBJECT);
+            PostMessage(lHoldVolumesMessage);
+            mbHoldingVolumes = false;
         }
     }
 
-    Io::RootInputBuffer* lpInput = static_cast<Io::RootInputBuffer*>(apInputBuffer);
-    lpInput->LockForRead();
+    // The replay parts of this function are ARTIST's alone (the PS3 build has no sound serialiser): play back the
+    // recorded frame, or start an empty one (0x82702B40..0x82702BD8).
+    if (mSoundSerialiser.GetStaticLayout())
+    {
+        if (mSoundSerialiser.IsPlaying())
+        {
+            if (!mSoundSerialiser.SkipModuleSerialise())
+            {
+                mSoundSerialiser.Read(mSoundSerialiser.GetStaticLayout());
+            }
+        }
+        else
+        {
+            mSoundSerialiser.GetStaticLayout()->Construct();
+        }
+    }
+    mSoundSerialiser.SetDataRestored(true);
+    mSoundSerialiser.SetDataReady(true);
+
+    const Io::RootInputBuffer* lpInput = static_cast<const Io::RootInputBuffer*>(lpInputBuffer);
+    mpBrnLogicInputBuffer->LockForRead();
     UpdateMicrophones(lpInput);
-    const EActiveRaceCarIndex lePlayerCarIndex = lpInput->GetPlayerActiveRaceCarIndex();
-    UpdateFrameInformation(af32SimDt, lpInput, aeUpdateSet, lePlayerCarIndex);
-    const Io::RootInputBuffer* lpReadInput = lpInput;
-    ProcessGameActionQueue(lePlayerCarIndex, lpReadInput->GetGameActionQueue());
+    EActiveRaceCarIndex lePlayerCarIndex = lpInput->GetPlayerActiveRaceCarIndex();
+    UpdateFrameInformation(lfSimTimeStep, lpInput, lUpdateSet, lePlayerCarIndex);
+
+    if (mSoundSerialiser.IsPlaying())
+    {
+        // The recorded sound triggers go through the live dispatch.
+        Io::RootInputBuffer::GameActionQueue lReplayActionQueue;
+        lReplayActionQueue.Construct();
+        lReplayActionQueue.Append(mSoundSerialiser.GetStaticLayout()->mEventQueue);
+        ProcessGameActionQueue(lePlayerCarIndex, &lReplayActionQueue);
+    }
+
+    ProcessGameActionQueue(lePlayerCarIndex, &lpInput->GetGameActionQueue());
     ProcessCarDataLoadingQueue(lePlayerCarIndex, lpInput->GetAudioCarLoadedDataQueue());
-    ProcessGameEventQueue(lePlayerCarIndex, lpReadInput->GetGameEventQueue());
-    const Io::RootInputBuffer::GuiEventQueue* lpGuiQueue = lpInput->GetGuiEventQueue();
-    ProcessGuiEvents(reinterpret_cast<const CgsModule::VariableEventQueue<18432, 16>*>(
-        lpGuiQueue));
-    ProcessCameraFlags(*lpReadInput->GetDirectorCamera());
-    lpInput->UnlockForRead();
+    ProcessGameEventQueue(lePlayerCarIndex, lpInput->GetGameEventQueue());
+    ProcessGuiEvents(lpInput->GetGuiEventQueue());
+    ProcessCameraFlags(*lpInput->GetDirectorCamera());
+    mpBrnLogicInputBuffer->UnlockForRead();
 
-    CgsSound::Logic::Module::Update(af32GameDt, af32SimDt, apInputBuffer, apOutputBuffer);
+    if (mSoundSerialiser.IsRecording())
+    {
+        mSoundSerialiser.GetStaticLayout()->mCurrentFrame.mfTimeStep = lfSimTimeStep;
+    }
 
-    // ARTIST 0x82702D8C..0x82702D98: publish playback's freed stream
-    // identifiers into the logic message queue, then consume the list. The
-    // messages are intentionally processed by the base Update on the next tick.
+    CgsSound::Logic::Module::Update(lfGameTimeStep, lfSimTimeStep, lpInputBuffer, lpOutputBuffer);
+
+    AttachBuffers(lpInputBuffer, lpOutputBuffer);
+
+    mpBrnLogicInputBuffer->LockForRead();
+    mpBrnLogicOutputBuffer->LockForWrite();
+    CgsDev::PerfMonCpu::StartMonitor(miResourceRegistrarMonitor);
+    mResourceRegistrar.Update();
+    CgsDev::PerfMonCpu::StopMonitor(miResourceRegistrarMonitor);
+
     ProcessStreamFreedQueue(mFreedStreamBufferIds);
     mFreedStreamBufferIds.Clear();
+    mpBrnLogicOutputBuffer->GetReplayRequestInterface()->RegisterSerialiser(&mSoundSerialiser);
+    mpBrnLogicInputBuffer->UnlockForRead();
+    mpBrnLogicOutputBuffer->UnlockForWrite();
 
-    // The resource broker must continue to drain after boot; effect and manager
-    // LoadAsset requests are resolved through this pass. X360 0x82702E14..0x82702E58
-    // brackets the final request-queue append with output-then-input write locks and
-    // releases them in the same order. ResourceBridging is the identical append pair
-    // factored by Prepare, with the registrar Update immediately ahead of it.
-    AttachBuffers(apInputBuffer, apOutputBuffer);
+    if ((lUpdateSet & 8) != 0 && mSoundSerialiser.IsRecording() && !mSoundSerialiser.SkipModuleSerialise())
+    {
+        mSoundSerialiser.Write(mSoundSerialiser.GetStaticLayout());
+    }
+
     mpBrnLogicOutputBuffer->LockForWrite();
     mpBrnLogicInputBuffer->LockForWrite();
-
-    ResourceBridging();
+    mpBrnLogicOutputBuffer->GetResourceRequestInterface()->Append(mResourceRegistrar.GetResourceRequestInterface());
+    mpBrnLogicOutputBuffer->GetAttribSysRequestInterface()->Append(&mResourceRegistrar.GetAttribsysRequestInterface());
     mpBrnLogicOutputBuffer->UnlockForWrite();
     mpBrnLogicInputBuffer->UnlockForWrite();
+
     DetachBuffers();
 }
 

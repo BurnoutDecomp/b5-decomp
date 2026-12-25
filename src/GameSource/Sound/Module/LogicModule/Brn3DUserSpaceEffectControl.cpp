@@ -117,62 +117,41 @@ void Brn3DUserSpaceEffectControl::AttachEmitterPosition(const Vector3* apPositio
     CGS_ASSERT_AT(rw::math::vpu::IsValid(*mpTransform), "IsValid( *mpTransform )", BRN_EFFECTCONTROL_CPP_FILE, 259);
     CGS_ASSERT_AT(rw::math::vpu::IsValid(*apPosition), "IsValid( *lpPosition )", BRN_EFFECTCONTROL_CPP_FILE, 260);
 
-    // ARTIST82696BA0..82696C14: transpose the rotation, rotate the
-    // negated translation, then accumulate the world position. These are the
-    // original VMX operations, including their fused rounding and denormal rules.
-    const __vector4 lvZero = __vspltisw(0);
-    const __vector4 lvPosition = __lvx(apPosition, 0);
-    const __vector4 lvNegativeTranslation = __vsubfp(lvZero, __lvx(&mpTransform->wAxis, 0));
-    const __vector4 lvX = __lvx(&mpTransform->xAxis, 0);
-    const __vector4 lvY = __lvx(&mpTransform->yAxis, 0);
-    const __vector4 lvZ = __lvx(&mpTransform->zAxis, 0);
-    const __vector4 lvXZLow = __vmrglw(lvX, lvZ);
-    const __vector4 lvYZeroLow = __vmrglw(lvY, lvZero);
-    const __vector4 lvXZHigh = __vmrghw(lvX, lvZ);
-    const __vector4 lvYZeroHigh = __vmrghw(lvY, lvZero);
-    const __vector4 lvTransposeX = __vmrghw(lvXZHigh, lvYZeroHigh);
-    const __vector4 lvTransposeY = __vmrglw(lvXZHigh, lvYZeroHigh);
-    const __vector4 lvTransposeZ = __vmrghw(lvXZLow, lvYZeroLow);
-
-    __vector4 lvResult = __vmulfp(__vspltw(lvNegativeTranslation, 2), lvTransposeZ);
-    lvResult = __vmaddfp(__vspltw(lvNegativeTranslation, 1), lvTransposeY, lvResult);
-    lvResult = __vmaddfp(__vspltw(lvNegativeTranslation, 0), lvTransposeX, lvResult);
-    lvResult = __vmaddfp(lvTransposeX, __vspltw(lvPosition, 0), lvResult);
-    lvResult = __vmaddfp(lvTransposeY, __vspltw(lvPosition, 1), lvResult);
-    lvResult = __vmaddfp(lvTransposeZ, __vspltw(lvPosition, 2), lvResult);
-    __stvx(lvResult, &mPositionInUserSpace, 0);
-
+    Matrix44Affine lWorldToUserSpace = rw::math::vpu::InverseOfMatrixWithOrthonormal3x3(*mpTransform);
+    mPositionInUserSpace = rw::math::vpu::TransformPoint(*apPosition, lWorldToUserSpace);
     // 82696BD8 publishes the stable member address; generation occurs later.
     mpEmitterPosition = &mGeneratedPosition;
 }
 
-// ARTIST @0x82696C20. Direction transformation deliberately excludes translation.
-void Brn3DUserSpaceEffectControl::AttachEmitterDirection(const Vector3* apDirection)
+// ARTIST 0x82696C20: the world-space direction, turned into the attached transform's space.
+void Brn3DUserSpaceEffectControl::AttachEmitterDirection(const Vector3* lpDirection)
 {
-    CGS_ASSERT_AT(mpTransform != 0, "mpTransform", BRN_EFFECTCONTROL_CPP_FILE, 291);
-    CGS_ASSERT_AT(apDirection != 0, "lpDirection", BRN_EFFECTCONTROL_CPP_FILE, 292);
-    if (!mpTransform || !apDirection)
-        return;
+    CGS_ASSERT_AT(mpTransform, "mpTransform", BRN_EFFECTCONTROL_CPP_FILE, 291);
+    CGS_ASSERT_AT(lpDirection, "lpDirection", BRN_EFFECTCONTROL_CPP_FILE, 292);
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(*mpTransform), "IsValid( *mpTransform )", BRN_EFFECTCONTROL_CPP_FILE, 293);
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(*lpDirection), "IsValid( *lpDirection )", BRN_EFFECTCONTROL_CPP_FILE, 294);
 
-    mDirectionInUserSpace = *apDirection;
-    mGeneratedDirection = rw::math::vpu::TransformVector(
-        *mpTransform, mDirectionInUserSpace);
-    CgsSound::Logic::Cgs3dEffectControl::AttachEmitterDirection(&mGeneratedDirection);
+    Matrix44Affine lWorldToUserSpace = rw::math::vpu::InverseOfMatrixWithOrthonormal3x3(*mpTransform);
+    // ARTIST stores this over the POSITION (stvx to +0xE0, 0x82696F2C), as AttachEmitterPosition does (+0xE0, 0x82696BA8);
+    // UpdateParams reads the direction from +0xF0 (0x826FBAD4), which nothing writes. The original's own mistake, kept.
+    mPositionInUserSpace = rw::math::vpu::TransformVector(*lpDirection, lWorldToUserSpace);
+    mpEmitterDirection = &mGeneratedDirection;
 }
 
-// ARTIST @0x826FB7C8. Rebuild the generated world-space emitter values each
-// frame before the common 3D control publishes mixer distance/pan inputs.
-void Brn3DUserSpaceEffectControl::UpdateParams(f32 afDeltaTime)
+// ARTIST 0x826FB7C8: the emitter's world position and direction follow the attached transform.
+void Brn3DUserSpaceEffectControl::UpdateParams(f32 lf32TimeStep)
 {
     if (mpTransform)
     {
-        mGeneratedPosition = rw::math::vpu::TransformPoint(
-            *mpTransform, mPositionInUserSpace);
-        mGeneratedDirection = rw::math::vpu::TransformVector(
-            *mpTransform, mDirectionInUserSpace);
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(*mpTransform), "IsValid( *mpTransform )", BRN_EFFECTCONTROL_CPP_FILE, 324);
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(mGeneratedDirection), "IsValid( mGeneratedDirection )", BRN_EFFECTCONTROL_CPP_FILE, 325);
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(mGeneratedPosition), "IsValid( mGeneratedPosition )", BRN_EFFECTCONTROL_CPP_FILE, 326);
+
+        mGeneratedPosition = rw::math::vpu::TransformPoint(mPositionInUserSpace, *mpTransform);
+        mGeneratedDirection = rw::math::vpu::TransformVector(mDirectionInUserSpace, *mpTransform);
     }
 
-    BrnSound::Logic::Brn3DEffectControl::UpdateParams(afDeltaTime);
+    Brn3DEffectControl::UpdateParams(lf32TimeStep);
 }
 
 } // namespace Logic

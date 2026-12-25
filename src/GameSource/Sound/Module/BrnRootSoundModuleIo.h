@@ -159,6 +159,13 @@ namespace Io
             mAudioCarDataLoadedQueue.Construct();
             mAudioEffectsMessageQueue.Construct();
         }
+        // BrnPreUpdateSharedIo.h:336 (PS3 line table), header-inline: SoundLogicModule::Update expands it at 0x82702A78.
+        void Clear()
+        {
+            mGuiOutEventQueue.Clear();
+            mAudioCarDataLoadedQueue.Clear();
+            mAudioEffectsMessageQueue.Clear();
+        }
 
         // GetCarDataLoadedQueue() const (BrnPreUpdateSharedIo.h:193); referenced by
         // SetPreUpdateOutput to merge the source's audio-car-loaded events.
@@ -284,7 +291,7 @@ namespace Io
         typedef BrnGameState::GameStateModuleIO::OnlineScoringOutputInterface  OnlineScoringOutputInterface;
         typedef CgsModule::EventQueue<BrnSound::Module::Io::SoundWorldLoadEvent, 25>
                                                 SoundWorldLoadInterface;
-        struct GuiEventQueue                 { u8 mData[4]; };
+        typedef CgsGui::GuiEventQueueBase<18432, 16> GuiEventQueue;   // ProcessGuiEvents walks it as VariableEventQueue<18432,16> (0x826ED6E8)
         // DWARF BrnRootSoundModuleIo.h:91 `typedef GameModeOutputInterface GameModeOutputInterface;` (source
         // BrnSoundLogicSharedIO.h:64): the sound side's name for GameStateModuleIO::GameModeOutputInterface,
         // the 16-byte record {mPreviousState, mCurrentState} the game state publishes (same pattern as the

@@ -332,40 +332,58 @@ struct GenericRwacFeatureImplementation : public Entity
     static const Name SK_TYPE_NAME;
 
     Name GetFeatureSchemaName() const { return mFeatureSchemaName; }
+    // DWARF CgsGenericRwacDataStructures.h:183..347. GenericRwacFactory::SetupConfig (0x826D8C98) shows both the
+    // accessor's own index assert and the address helper's (:371 / :382 / :395) at every read.
     u32 GetPluginInfoCount() const { return mu32PluginInfoCount; }
     u32 GetParameterMapCount() const { return mu32ParameterMapCount; }
     u32 GetSlotMapCount() const { return mu32SlotMapCount; }
 
     void* GetPluginInfoHandle(u32 au32Index) const
     {
+        CGS_ASSERT_AT(au32Index < mu32PluginInfoCount, "lu32I < mu32PluginInfoCount",
+                      CGS_ARTIST_CGSGENERICRWACDATASTRUCTURES_H_FILE, 185);
         return GetPluginInfoAddress(au32Index)->mHandle;
     }
     u32 GetPluginInfoOutputChannels(u32 au32Index) const
     {
+        CGS_ASSERT_AT(au32Index < mu32PluginInfoCount, "lu32I < mu32PluginInfoCount",
+                      CGS_ARTIST_CGSGENERICRWACDATASTRUCTURES_H_FILE, 220);
         return GetPluginInfoAddress(au32Index)->mu32OutputChannels;
     }
     Name GetParameterMapName(u32 au32Index) const
     {
+        CGS_ASSERT_AT(au32Index < mu32ParameterMapCount, "lu32I < mu32ParameterMapCount",
+                      CGS_ARTIST_CGSGENERICRWACDATASTRUCTURES_H_FILE, 241);
         return GetParameterMapAddress(au32Index)->mName;
     }
     u32 GetParameterMapOffset(u32 au32Index) const
     {
+        CGS_ASSERT_AT(au32Index < mu32ParameterMapCount, "lu32I < mu32ParameterMapCount",
+                      CGS_ARTIST_CGSGENERICRWACDATASTRUCTURES_H_FILE, 262);
         return GetParameterMapAddress(au32Index)->mu16PluginOffset;
     }
     u32 GetParameterMapAttribute(u32 au32Index) const
     {
+        CGS_ASSERT_AT(au32Index < mu32ParameterMapCount, "lu32I < mu32ParameterMapCount",
+                      CGS_ARTIST_CGSGENERICRWACDATASTRUCTURES_H_FILE, 284);
         return GetParameterMapAddress(au32Index)->mu16Attribute;
     }
     Name GetSlotMapName(u32 au32Index) const
     {
+        CGS_ASSERT_AT(au32Index < mu32SlotMapCount, "lu32I < mu32SlotMapCount",
+                      CGS_ARTIST_CGSGENERICRWACDATASTRUCTURES_H_FILE, 306);
         return GetSlotMapAddress(au32Index)->mName;
     }
     Name GetSlotMapRuntimeClass(u32 au32Index) const
     {
+        CGS_ASSERT_AT(au32Index < mu32SlotMapCount, "lu32I < mu32SlotMapCount",
+                      CGS_ARTIST_CGSGENERICRWACDATASTRUCTURES_H_FILE, 327);
         return GetSlotMapAddress(au32Index)->mRuntimeClass;
     }
     u32 GetSlotMapOffset(u32 au32Index) const
     {
+        CGS_ASSERT_AT(au32Index < mu32SlotMapCount, "lu32I < mu32SlotMapCount",
+                      CGS_ARTIST_CGSGENERICRWACDATASTRUCTURES_H_FILE, 349);
         return GetSlotMapAddress(au32Index)->mu16PluginOffset;
     }
 
@@ -395,11 +413,9 @@ private:
     {
         CGS_ASSERT_AT(au32Index < mu32SlotMapCount,
                       "lu32I < mu32SlotMapCount", CGS_ARTIST_CGSGENERICRWACDATASTRUCTURES_H_FILE, 395);
-        const u8* lpBase = reinterpret_cast<const u8*>(this + 1)
-                         + sizeof(PluginInfo) * mu32PluginInfoCount
-                         + sizeof(ParameterMap) * mu32ParameterMapCount;
-        return const_cast<SlotMap*>(reinterpret_cast<const SlotMap*>(lpBase))
-             + au32Index;
+        return const_cast<SlotMap*>(reinterpret_cast<const SlotMap*>(
+            reinterpret_cast<const ParameterMap*>(
+                reinterpret_cast<const PluginInfo*>(this + 1) + mu32PluginInfoCount) + mu32ParameterMapCount)) + au32Index;
     }
 
     Name mFeatureSchemaName;
@@ -483,6 +499,8 @@ struct VoiceSpec : public Entity
     // DWARF CgsDataStructures.h:1533, header-inline (ARTIST reads the +0xF byte at every
     // site, e.g. GenericRwacFactory::DoCreateVoice 0x826FA49C).
     EVoiceType GetVoiceType() const { return static_cast<EVoiceType>(mu8VoiceType); }
+    u32 GetChannelCount() const { return mu8ChannelCount; }
+    u32 GetProcessingStage() const { return mu8ProcessingStage; }
 
     // DWARF :380 (real out-of-line symbol -- `bl VoiceSpec::GetVoiceSchema` in
     // AemsPlayerVoice::GetClientAllocationSize @0x826A2B58 / operator new).

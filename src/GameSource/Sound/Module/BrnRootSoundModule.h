@@ -167,6 +167,10 @@ namespace Module
         // the replay request-interface merge (RequestInterface::Append @0x823A6868).
         void BridgeLogicToRoot(const Io::LogicOutputBuffer* lpLogicOutputBuffer,
                                Io::RootOutputBuffer* lpRootOutputBuffer);
+        void BridgePlaybackToRoot(const CgsSound::Playback::Module::Io::OutputBuffer* lpPlaybackOutputBuffer,
+                                  Io::RootOutputBuffer* lpRootOutputBuffer);
+        void BridgePlaybackCommandBufferToLogic(const CgsSound::Playback::Module::Io::OutputBuffer* lpPlaybackOutputBuffer,
+                                                SoundLogicModule& lLogicModule);
 
     private:
         // --- private helpers (DWARF BrnRootSoundModule.cpp / BrnRootSoundModuleBridges.cpp) ---

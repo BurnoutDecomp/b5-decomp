@@ -12,6 +12,7 @@
 // in this ledger slice (minimal X360-faithful recon). Derives from Attrib::Instance.
 //
 // ARTIST 0x8269C93C constructs the full class key 0xE0E111DBD50CC1F0.
+#include "GameSource/AttribSys/Generated/attrib_findcollection.h"   // Attrib::FindCollection
 #include "types.hpp"                                                          // u8 / u32
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribinstance.h"
 #include "GameSource/AttribSys/Generated/attrib_private.h"   // Attrib::Private (canonical)
@@ -25,6 +26,8 @@ namespace Gen
     public:
         explicit languagestreamconfiguration(Collection* lpCollection = 0, void* lpOwner = 0);
         explicit languagestreamconfiguration(const RefSpec& lrRefSpec, void* lpOwner = 0);
+        // DWARF languagestreamconfiguration.h:22: the collection by its key.
+        explicit languagestreamconfiguration(u64 luKey, void* lpOwner = 0);
 
         // Resolve the per-index data pointer for this instance's ContentSpecs array
         // attribute. REAL X360 function @0x82686D80. Bounds-checks luIndex against the
@@ -58,6 +61,15 @@ namespace Gen
         static const u64 KU_CLASS = 0xE0E111DBD50CC1F0ULL;
         if (GetClass() != KU_CLASS && GetClass() != 0)
             AssertOnClassCheck(GetClass(), KU_CLASS, GetCollection());
+        if (!mpAttributeData)
+            mpAttributeData = DefaultDataArea(0x20u);
+    }
+
+    // Key constructor, ARTIST 0x8269CA60: FindCollection(class, luKey) feeds the Instance ctor (no class assert: the class
+    // is the one just looked up), then the same default data area.
+    inline languagestreamconfiguration::languagestreamconfiguration(u64 luKey, void* lpOwner)
+        : Instance(FindCollection(0xE0E111DBD50CC1F0ull, luKey), lpOwner)
+    {
         if (!mpAttributeData)
             mpAttributeData = DefaultDataArea(0x20u);
     }

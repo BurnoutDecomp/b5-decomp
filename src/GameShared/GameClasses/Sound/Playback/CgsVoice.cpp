@@ -54,14 +54,6 @@ ISlotFactory::ISlotFactory(Name aName)
     spHead = this;
 }
 
-const ISlotFactory* ISlotFactory::GetFactory(Name aName)
-{
-    const ISlotFactory* lpFactory = spHead;
-    while (lpFactory && lpFactory->mName != aName)
-        lpFactory = lpFactory->mpNext;
-    return lpFactory;
-}
-
 void* Voice::operator new(size_t auClientSize, Factory& arFactory,
                           const VoiceSpec& arVoiceSpec)
 {

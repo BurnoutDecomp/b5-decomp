@@ -37,43 +37,67 @@ namespace Playback
 
     struct GenericRwacVoiceScratchpad
     {
+        static const u32 SKU32_SCRATCHPAD_SIZE = 64;   // DWARF CgsGenericRwacVoice.h:44
+
         GenericRwacVoiceScratchpad() : muIndex(0) {}
 
-        void* Allocate(size_t auSize)
+        // DWARF CgsGenericRwacVoice.h:51.
+        void* Allocate(size_t luSize)
         {
-            const size_t luIndex = muIndex;
-            CGS_ASSERT(luIndex + auSize <= sizeof(mau8Buff), "Allocate Failed");
-            if (luIndex + auSize > sizeof(mau8Buff))
-                return 0;
-            muIndex += auSize;
-            return &mau8Buff[luIndex];
+            if (muIndex + luSize <= SKU32_SCRATCHPAD_SIZE)
+            {
+                void* lpvResult = &mau8Buff[muIndex];
+                muIndex += luSize;
+                return lpvResult;
+            }
+            CGS_FAIL_AT("Allocate Failed", CGS_ARTIST_CGSGENERICRWACVOICE_H_FILE, 77);
+            return 0;
+        }
+        // DWARF CgsGenericRwacVoice.h:84. ARTIST 0x8268FC58 (SubMix::ConstructorParams).
+        template <class T>
+        T* Allocate()
+        {
+            return static_cast<T*>(Allocate(sizeof(T)));
         }
 
+    private:
         size_t muIndex;
-        u8 mau8Buff[64];
+        u8 mau8Buff[SKU32_SCRATCHPAD_SIZE];
     };
 
     struct GenericRwacVoiceConfig
     {
+        static const u32 SKU32_CONFIG_COUNT = 32;   // DWARF CgsGenericRwacVoice.h:98
+
         // CgsGenericRwacVoice.h:156. Allocates the config block through the sound
         // Environment's RenderWare IResourceAllocator; returns the base pointer.
         void* operator new(size_t auSize, Environment& arEnvironment);
         void operator delete(void* apMemory, Environment& arEnvironment);
 
-        explicit GenericRwacVoiceConfig(Environment& arEnvironment);
+        // DWARF CgsGenericRwacVoice.h:166, header-inline: ARTIST's inlined copy stores only the scratchpad index and
+        // the environment (0x826D8CE8 / 0x826D8CF0).
+        GenericRwacVoiceConfig(Environment& arEnvironment, u32 /*lu32Capacity*/)
+            : mEnvironment(arEnvironment)
+        {
+        }
+        // DWARF CgsGenericRwacVoice.h:103.
+        static GenericRwacVoiceConfig& Acquire(Environment& arEnvironment, u32 lu32Capacity)
+        {
+            return *new (arEnvironment) GenericRwacVoiceConfig(arEnvironment, lu32Capacity);
+        }
 
         rw::audio::core::PlugInConfig& GetConfig(u32 au32Index)
         {
-            CGS_ASSERT_AT(au32Index < 32u, "lu32I < SKU32_CONFIG_COUNT", CGS_ARTIST_CGSGENERICRWACVOICE_H_FILE, 225);
             return maConfig[au32Index];
         }
         void SetConfig(u32 au32Index, void* apHandle, u8 au8Channels,
                        void* apContext)
         {
-            rw::audio::core::PlugInConfig& lrConfig = GetConfig(au32Index);
-            lrConfig.pConstructorParams = apContext;
-            lrConfig.plugInHandle = static_cast<rw::audio::core::PlugInDescRunTime*>(apHandle);
-            lrConfig.outputChannels = au8Channels;
+            CGS_ASSERT_AT(au32Index < SKU32_CONFIG_COUNT, "lu32I < SKU32_CONFIG_COUNT",
+                          CGS_ARTIST_CGSGENERICRWACVOICE_H_FILE, 225);
+            maConfig[au32Index].plugInHandle = static_cast<rw::audio::core::PlugInDescRunTime*>(apHandle);
+            maConfig[au32Index].outputChannels = au8Channels;
+            maConfig[au32Index].pConstructorParams = apContext;
         }
 
         GenericRwacVoiceScratchpad& GetScratchpad() { return mScratchPad; }
@@ -90,7 +114,7 @@ namespace Playback
         void Release() { mEnvironment.Free(this); }
 
     private:
-        rw::audio::core::PlugInConfig maConfig[32];
+        rw::audio::core::PlugInConfig maConfig[SKU32_CONFIG_COUNT];
         GenericRwacVoiceScratchpad mScratchPad;
         u32 mu32PluginCount;
         u32 mu32FirstSendPlugin;

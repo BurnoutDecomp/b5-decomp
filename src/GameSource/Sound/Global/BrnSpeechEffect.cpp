@@ -20,14 +20,17 @@
 #include "GameShared/GameClasses/Numeric/CgsRandom.h"           // the two intro cursors' seed draw
 #include "GameSource/AttribSys/Generated/attrib_findcollection.h" // Attrib::FindCollection (cases 25/35)
 #include "GameSource/Sound/Module/LogicModule/BrnMessageData.h"  // BrnSound::GameModeLostResults
+#include "GameSource/AttribSys/Enums/Training.h"
+#include "GameSource/AttribSys/Enums/OnlineVoiceOver.h"
+#include "GameSource/Gui/Events/BrnGuiEventAudioEventIntros.h"
+#include "SharedClasses/Progression/BrnTrainingTypes.h"
+#include "SharedClasses/Progression/BrnTrophyUnlockData.h"
 #include "SDKs/EATech/include/Nicotine/DMixIO.hpp"
 
 #include "GameShared/GameClasses/Sound/Playback/RWAC/CgsGenericRwacFactory.h" // GenericRwacFactory::SK_NAME (ARTIST reads the static, 0x83008650)
 #define CGS_ARTIST_CGSRANDOM_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Numeric/CgsRandom.h"
 // ARTIST's assert path for this unity member (__FILE__ inside BrnSoundUnity).
 #define BRN_SPEECHEFFECT_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Global/BrnSpeechEffect.cpp"
-// The header's own path, as its inline CompassDirectionToString bakes it (string 0x820ACD48).
-#define BRN_SPEECHEFFECT_H_FILE "..\\..\\..\\GameSource\\Sound/Global/BrnSpeechEffect.h"
 
 namespace BrnSound
 {
@@ -48,50 +51,106 @@ const CgsSound::Playback::Name K_ALREADY_COMPLETED_RACE("Already_Completed_Race"
 const CgsSound::Playback::Name K_ALREADY_COMPLETED_MARKED_MAN("Already_Completed_Marked_Man");  // 0x8300869C @0x82C63070
 const CgsSound::Playback::Name K_ALREADY_COMPLETED_BURNING_ROUTE("Already_Completed_Burning_Route"); // 0x830082AC @0x82C630A0
 
-namespace
+// DWARF BrnSpeechEffect.cpp:51 `const ETraining[77]`, ARTIST 0x820AA668: the first-time tip of each BrnProgression::ETrainingType.
+const AttribSys::Enums::Training::Training KAE_TRAINING_TYPE_TO_TRAINING_INDEX_MAPPING[BrnProgression::E_TRAINING_TYPE_NOT_TIMED_COUNT] =
 {
-// ARTIST dword_820AA668: ETrainingType 0..76 -> speechdata::FirstTimeTips index.
-// This table is read directly by SpeechEffect::Notify @ 0x826E7B20, case 0x22.
-const u8 KAE_TRAINING_TYPE_TO_TIP_INDEX[77] = {
-    54, 55, 56, 57,  1,  2,  3,  4,  5,  6,  7,  8,  9, 10, 11, 12,
-    13, 14, 15,  0, 17, 18, 19, 20, 42, 21, 22, 29, 30, 23, 24, 25,
-    26, 27, 28, 31, 32, 33, 39, 34, 35, 43, 44, 45, 36, 37, 38, 40,
-    41, 46, 47, 47, 47, 47, 47, 58, 59, 60, 61, 62, 63, 65, 66, 67,
-    67, 67, 68, 69, 70, 64,  0,  0,  0,  0,  0,  0,  0
+    AttribSys::Enums::Training::E_TRAINING_LEAVES_JUNKYARD,
+    AttribSys::Enums::Training::E_TRAINING_MAP_APPEARS,
+    AttribSys::Enums::Training::E_TRAINING_START_ENGINE,
+    AttribSys::Enums::Training::E_TRAINING_FIRST_USE_AUTOREPAIR,
+    AttribSys::Enums::Training::E_TRAINING_ENTERS_JUNKYARD,
+    AttribSys::Enums::Training::E_TRAINING_DRIVES_STUNT_CAR,
+    AttribSys::Enums::Training::E_TRAINING_DRIVES_DANGER_CAR,
+    AttribSys::Enums::Training::E_TRAINING_DRIVES_AGGRESSION_CAR,
+    AttribSys::Enums::Training::E_TRAINING_DISCOVERS_EVENT,
+    AttribSys::Enums::Training::E_TRAINING_POINT_TO_POINT_EVENT,
+    AttribSys::Enums::Training::E_TRAINING_USES_GAS_STATION,
+    AttribSys::Enums::Training::E_TRAINING_USES_BODY_SHOP,
+    AttribSys::Enums::Training::E_TRAINING_SUPER_JUMP,
+    AttribSys::Enums::Training::E_TRAINING_BILLBOARD,
+    AttribSys::Enums::Training::E_TRAINING_SMASH,
+    AttribSys::Enums::Training::E_TRAINING_BARREL_ROLL,
+    AttribSys::Enums::Training::E_TRAINING_OTHER_DRIVER,
+    AttribSys::Enums::Training::E_TRAINING_WON_EVENT,
+    AttribSys::Enums::Training::E_TRAINING_LICENCE_UPGRADE,
+    AttribSys::Enums::Training::E_TRAINING_NONE,
+    AttribSys::Enums::Training::E_TRAINING_DANGER_BOOST_FULL,
+    AttribSys::Enums::Training::E_TRAINING_BURNOUT,
+    AttribSys::Enums::Training::E_TRAINING_AGGRESSION_TAKEDOWN,
+    AttribSys::Enums::Training::E_TRAINING_AGGRESSION_LOST_BOOST_CHUNK,
+    AttribSys::Enums::Training::E_TRAINING_CORRECT_CAR_FOR_CHALLENGE,
+    AttribSys::Enums::Training::E_TRAINING_WRONG_CAR_FOR_CHALLENGE,
+    AttribSys::Enums::Training::E_TRAINING_ROAD_RULES_ON,
+    AttribSys::Enums::Training::E_TRAINING_ROAD_RULES_FORCE_ON,
+    AttribSys::Enums::Training::E_TRAINING_CRASH_ROAD_RULES_ON,
+    AttribSys::Enums::Training::E_TRAINING_WON_ROAD_RULE_TIME,
+    AttribSys::Enums::Training::E_TRAINING_WON_ROAD_RULE_CRASH,
+    AttribSys::Enums::Training::E_TRAINING_WON_ROAD,
+    AttribSys::Enums::Training::E_TRAINING_RIVAL_SHUTDOWN,
+    AttribSys::Enums::Training::E_TRAINING_ACTIVATED_EASY_DRIVE,
+    AttribSys::Enums::Training::E_TRAINING_FINDS_CAR_PARK,
+    AttribSys::Enums::Training::E_TRAINING_USES_E_BRAKE,
+    AttribSys::Enums::Training::E_TRAINING_FLAT_SPIN,
+    AttribSys::Enums::Training::E_TRAINING_POWER_PARK,
+    AttribSys::Enums::Training::E_TRAINING_MAP_INFORMATION,
+    AttribSys::Enums::Training::E_TRAINING_LIVERY_WIN,
+    AttribSys::Enums::Training::E_TRAINING_TAKEDOWN,
+    AttribSys::Enums::Training::E_TRAINING_INTRO_TO_ONLINE_1,
+    AttribSys::Enums::Training::E_TRAINING_INTRO_TO_ONLINE_2,
+    AttribSys::Enums::Training::E_TRAINING_INTRO_TO_ONLINE_3,
+    AttribSys::Enums::Training::E_TRAINING_WON_ROAD_RULE_ONLINE,
+    AttribSys::Enums::Training::E_TRAINING_LOST_ROAD_RULE_ONLINE,
+    AttribSys::Enums::Training::E_TRAINING_USES_PAINT_SHOP,
+    AttribSys::Enums::Training::E_TRAINING_QUITS_EVENT,
+    AttribSys::Enums::Training::E_TRAINING_TOTALLED,
+    AttribSys::Enums::Training::E_TRAINING_BARREL_ROLL_FAILED,
+    AttribSys::Enums::Training::E_TRAINING_BOOST,
+    AttribSys::Enums::Training::E_TRAINING_BOOST,
+    AttribSys::Enums::Training::E_TRAINING_BOOST,
+    AttribSys::Enums::Training::E_TRAINING_BOOST,
+    AttribSys::Enums::Training::E_TRAINING_BOOST,
+    AttribSys::Enums::Training::E_TRAINING_2ND_WRECK_THROUGH_AUTOREPAIR,
+    AttribSys::Enums::Training::E_TRAINING_TAKEN_DOWN_IN_MARKED_MAN,
+    AttribSys::Enums::Training::E_TRAINING_DAMAGE_CRITICAL,
+    AttribSys::Enums::Training::E_TRAINING_TRY_A_FLAT_SPIN,
+    AttribSys::Enums::Training::E_TRAINING_FREEBURNING_ONLINE,
+    AttribSys::Enums::Training::E_TRAINING_ONLINE_FREEBURN_TAKEDOWN,
+    AttribSys::Enums::Training::E_TRAINING_ACTIVATED_ROADRULES_ONLINE,
+    AttribSys::Enums::Training::E_TRAINING_FINISH_ONLINE_RACE,
+    AttribSys::Enums::Training::E_TRAINING_JOIN_FREEBURN_ONLINE,
+    AttribSys::Enums::Training::E_TRAINING_JOIN_FREEBURN_ONLINE,
+    AttribSys::Enums::Training::E_TRAINING_JOIN_FREEBURN_ONLINE,
+    AttribSys::Enums::Training::E_TRAINING_OPEN_ONLINE_CHALLENGES_1,
+    AttribSys::Enums::Training::E_TRAINING_OPEN_ONLINE_CHALLENGES_2,
+    AttribSys::Enums::Training::E_TRAINING_OPEN_ONLINE_CHALLENGES_3,
+    AttribSys::Enums::Training::E_TRAINING_ONLINE_FREEBURN_TAKEDOWN_NOCAM,
+    AttribSys::Enums::Training::E_TRAINING_NONE,
+    AttribSys::Enums::Training::E_TRAINING_NONE,
+    AttribSys::Enums::Training::E_TRAINING_NONE,
+    AttribSys::Enums::Training::E_TRAINING_NONE,
+    AttribSys::Enums::Training::E_TRAINING_NONE,
+    AttribSys::Enums::Training::E_TRAINING_NONE,
+    AttribSys::Enums::Training::E_TRAINING_NONE,
 };
 
-// BrnProgression::ETrainingType landmarks the console's case 0x22 switches on
-// (the assert strings at BrnSpeechEffect.cpp:523/:538 name them).
-const s32 KI_TRAINING_TYPE_COUNT       = 77;   // E_TRAINING_COUNT (the FirstTimeTips domain)
-const s32 KI_TRAINING_TYPE_DLC1_START  = 77;
-const s32 KI_TRAINING_TYPE_DLC1_END    = 78;
-const s32 KI_TRAINING_TYPE_TIMED_TIP_1 = 128;  // the Atomika free-burn VO block (128..235)
+const u32 KU_NUM_EVENTS_COMPLETED_UNTIL_SHORT_INTROS = 5;   // DWARF BrnSpeechEffect.cpp:34
+
+namespace
+{
+// The training types of the first downloadable content, one id: SpeechEffect::Notify's assert text (0x820B60C8) names both
+// ends as BrnProgression enumerators, which the PS3 build does not have.
+const s32 KI_TRAINING_TYPE_DLC1_START = 77;
+const s32 KI_TRAINING_TYPE_DLC1_END   = 78;
 
 // The two CgsSound::Playback::Name constants ARTIST's start-up code interns after the eleven DWARF-named ones above. They are
 // X360-only and no build names them (PROVISIONAL NAMES, after their strings).
-const CgsSound::Playback::Name K_ONLINE_SR_INT("online_sr_int");      // 0x830060AC @0x82C630D0
+const CgsSound::Playback::Name KA_DLC1_TRAINING_SPEECH[KI_TRAINING_TYPE_DLC1_END - KI_TRAINING_TYPE_DLC1_START] =
+{
+    CgsSound::Playback::Name("online_sr_int")                          // 0x830060AC @0x82C630D0, indexed by Notify (0x826E7E24)
+};
 const CgsSound::Playback::Name K_ONLINE_SR_LOSE("online_sr_lose");    // 0x830080A4 @0x82C63100
 
 const u32 KU_MAX_SPEECH_NAME_LENGTH = 32;   // DWARF BrnSpeechEffect.h:234
-
-// The sound-message 31 payload is the GUI event's own 24-byte record, copied verbatim by
-// the dispatch (BrnSoundLogicModule.cpp case 464 -> `GuiAudioEventIntrosPayload`, a
-// 24-byte opaque block in that TU's anonymous namespace). Layout-identical local mirror
-// so this TU can name the Message<T> it receives; the six fields below are read at the
-// console's own byte offsets (Notify reads *(msg+16/24/28/32/36/37), i.e. payload
-// 0/8/12/16/20/21).
-struct GuiAudioEventIntrosData
-{
-    u8 maData[24];
-    s32 GetS32At(u32 luOffset) const
-    {
-        s32 liValue = 0;
-        for (u32 luByte = 0; luByte < 4u; ++luByte)
-            reinterpret_cast<u8*>(&liValue)[luByte] = maData[luOffset + luByte];
-        return liValue;
-    }
-    u8 GetU8At(u32 luOffset) const { return maData[luOffset]; }
-};
 
 }
 
@@ -333,54 +392,6 @@ bool SpeechEffect::PlayRandomSpeechVariation(const Attrib::Gen::languagestreamco
     return PlaySpeech(lSpeechVariations.Items(luRandomIndex), lbSendVOFinishedMessage);
 }
 
-bool SpeechEffect::PlayFirstTimeTip(s32 aiTrainingType)
-{
-    const BrnSound::Module::SoundLogicModule* lpModule =
-        static_cast<const BrnSound::Module::SoundLogicModule*>(mpLogicModule);
-    Attrib::Gen::speechdata lSpeechData(lpModule->GetGlobalData().SpeechData());
-
-    // ⭐ THE THREE ARMS OF X360 Notify case 0x22 (@0x826E7C34..0x826E7DB0). The old body
-    // here had only the first, and `return false` for everything at or above 77 -- which
-    // is EVERY Atomika free-burn line (TrainingManager::PlayNewAtomikaFreeburnVO
-    // @0x82365FC8 requests ids 128..235).
-    if (aiTrainingType >= KI_TRAINING_TYPE_TIMED_TIP_1)
-    {
-        // `sub_8269E638(v83, mSpeechData.mpAttributeData + 368, 0)` -- the Atomika
-        // free-burn VO collection, indexed by (type - E_TRAINING_TYPE_TIMED_TIP_1).
-        Attrib::Gen::languagestreamcollection lAtomikaFreeburnVos(
-            lSpeechData.AtomikaFreeburnVos());
-        CGS_ASSERT(lAtomikaFreeburnVos.IsValid(), "lAtomikaFreeburnVos.IsValid()");
-        const u32 luIndex = static_cast<u32>(aiTrainingType - KI_TRAINING_TYPE_TIMED_TIP_1);
-        const u32 luCount = lAtomikaFreeburnVos.Num_Items();
-        CGS_ASSERT(luIndex < luCount,
-                   "(lpMessage->mData - BrnProgression::E_TRAINING_TYPE_TIMED_TIP_1)"
-                   " < static_cast<int32_t>(lAtomikaFreeburnVos.Num_Items())");
-        if (luIndex >= luCount)
-            return false;
-        return PlaySpeech(lAtomikaFreeburnVos.Items(luIndex), true);
-    }
-
-    if (aiTrainingType >= KI_TRAINING_TYPE_DLC1_START)
-    {
-        // The console indexes dword_830060AC[type - 77]; its own assert restricts the
-        // range to [DLC1_START, DLC1_END) == exactly 77, whose Name is "online_sr_int".
-        CGS_ASSERT(aiTrainingType < KI_TRAINING_TYPE_DLC1_END,
-                   "lpMessage->mData >= BrnProgression::E_TRAINING_TYPE_DLC1_START &&"
-                   " lpMessage->mData < BrnProgression::E_TRAINING_TYPE_DLC1_END");
-        if (aiTrainingType >= KI_TRAINING_TYPE_DLC1_END)
-            return false;
-        return PlaySpeechMapping(K_ONLINE_SR_INT, true);
-    }
-
-    if (aiTrainingType < 0)
-        return false;
-
-    const u32 luTipIndex = KAE_TRAINING_TYPE_TO_TIP_INDEX[aiTrainingType];
-    CGS_ASSERT(luTipIndex <= 0x46u,
-               "leTrainingType >= 0 && leTrainingType < AttribSys::Enums::Training::E_TRAINING_COUNT");
-    return PlaySpeech(lSpeechData.FirstTimeTips(luTipIndex), true);
-}
-
 // DWARF BrnSpeechEffect.cpp:237 (locals lEvent :253, lMessage :245). The PS3 line table: the state test 239, STOPPED 241, the
 // first-time-tip message 242..249, the GUI event 253, the queued request 256..260, the mixer value 281, the flag 282.
 void SpeechEffect::UpdateParams(f32 lf32TimeStep)
@@ -468,301 +479,324 @@ AttribSys::Enums::eLanguage::eLanguage SpeechEffect::GetLanguage(s32 aeCgsLangua
     }
 }
 
-// =====================================================================================
-// ⭐ Notify -- X360 @0x826E7B20, all fourteen jump-table entries. The tree carried only
-// two (0x22 first-time tip and 0x24 trigger VO); the sound dispatch POSTS twelve, so
-// every other speech line the game asked for was received and dropped on the floor.
-// The payload offsets below are the console's own: a CgsSound::Io::Message<T>'s mData
-// starts at header+16, so `*(a2+16)` is mData[0], `*(a2+20)` is mData[4], ...
-// =====================================================================================
-void SpeechEffect::Notify(const CgsSound::Io::MessageHeader* apMessage)
+// ARTIST 0x826E7B20 (DWARF BrnSpeechEffect.cpp:446; the cases in ARTIST's order).
+void SpeechEffect::Notify(const CgsSound::Io::MessageHeader* lpMessageHeader)
 {
-    CGS_ASSERT_AT(apMessage != 0, "lpMessageHeader", BRN_SPEECHEFFECT_CPP_FILE, 456);   // falls through (no early return)
+    using namespace BrnGameState::GameStateModuleIO;
 
-    const s32 liEventId = static_cast<s32>(apMessage->GetEventId());
+    CGS_ASSERT_AT(lpMessageHeader, "lpMessageHeader", BRN_SPEECHEFFECT_CPP_FILE, 456);
 
-    switch (liEventId)
+    switch (lpMessageHeader->GetEventId())
     {
-    case 0x19:   // 25 -- new rival sequence
-    case 0x23:   // 35 -- car won
+    case E_SOUNDMESSAGE_SPEECH_TRIGGER_VO:
     {
-        // `ld r4, 0x10(r30)` then `FindCollection(<languagestreamconfiguration class>,
-        // r4)`: the 64-bit payload IS the collection key of the line's stream config.
-        const CgsSound::Io::Message<u64>* lpMessage =
-            static_cast<const CgsSound::Io::Message<u64>*>(apMessage);
-        static const u64 KU_LANGUAGESTREAMCONFIGURATION_CLASS = 0xE0E111DBD50CC1F0ull;
-        Attrib::Collection* lpCollection =
-            Attrib::FindCollection(KU_LANGUAGESTREAMCONFIGURATION_CLASS, lpMessage->mData);
-        Attrib::Gen::languagestreamconfiguration lSpeechStream(lpCollection, 0);
+        const CgsSound::Io::Message<CgsSound::Playback::Name>* lpMessage =
+            static_cast<const CgsSound::Io::Message<CgsSound::Playback::Name>*>(lpMessageHeader);
+        PlaySpeechMapping(lpMessage->mData);
+        break;
+    }
+
+    case E_SOUND_MESSAGE_NEW_RIVAL_SEQUENCE:
+    case E_SOUNDMESSAGE_SPEECH_CAR_WON:
+    {
+        const CgsSound::Io::Message<u64>* lpMessage = static_cast<const CgsSound::Io::Message<u64>*>(lpMessageHeader);
+        Attrib::Gen::languagestreamconfiguration lSpeechStream(lpMessage->mData);
         if (lSpeechStream.IsValid())
+        {
             PlaySpeech(lSpeechStream, false);
-        break;
-    }
-
-    case 0x1B:   // 27 -- rank up (the licence-upgrade bank, 1-based)
-    {
-        const CgsSound::Io::Message<s32>* lpMessage =
-            static_cast<const CgsSound::Io::Message<s32>*>(apMessage);
-        const BrnSound::Module::SoundLogicModule* lpModule =
-            static_cast<const BrnSound::Module::SoundLogicModule*>(mpLogicModule);
-        Attrib::Gen::speechdata lSpeechData(lpModule->GetGlobalData().SpeechData());
-        const s32 liRank = lpMessage->mData;
-        CGS_ASSERT(liRank >= 1 &&
-                       liRank <= static_cast<s32>(lSpeechData.Num_LicenseUpgradeVoiceOvers()),
-                   "Trying to play a rank up sequence out of range");
-        if (liRank < 1)
-            break;
-        PlaySpeech(lSpeechData.LicenseUpgradeVoiceOvers(static_cast<u32>(liRank - 1)), false);
-        break;
-    }
-
-    case 0x1D:   // 29 -- game mode started (the two ONLINE modes only)
-    {
-        const CgsSound::Io::Message<s32>* lpMessage =
-            static_cast<const CgsSound::Io::Message<s32>*>(apMessage);
-        const BrnSound::Module::SoundLogicModule* lpModule =
-            static_cast<const BrnSound::Module::SoundLogicModule*>(mpLogicModule);
-        Attrib::Gen::speechdata lSpeechData(lpModule->GetGlobalData().SpeechData());
-        if (lpMessage->mData == 10)
-        {
-            const u32 luVo = IsOneOnOne() ? 6u : 7u;
-            Attrib::Gen::languagestreamcollection lVariations(
-                *static_cast<const Attrib::RefSpec*>(lSpeechData.OnlineVoiceOvers(luVo)));
-            PlayRandomSpeechVariation(lVariations, false);
-        }
-        else if (lpMessage->mData == 13)
-        {
-            const u32 luVo = IsLocalPlayerRunner() ? 8u : 9u;
-            Attrib::Gen::languagestreamcollection lVariations(
-                *static_cast<const Attrib::RefSpec*>(lSpeechData.OnlineVoiceOvers(luVo)));
-            PlayRandomSpeechVariation(lVariations, false);
         }
         break;
     }
 
-    case 0x1E:   // 30 -- trophy unlocked
+    case E_SOUNDMESSAGE_SPEECH_SET_LANGUAGE:
     {
-        const CgsSound::Io::Message<s32>* lpMessage =
-            static_cast<const CgsSound::Io::Message<s32>*>(apMessage);
-        // Jump table 0x826E8110 (type - 1): one call per trophy, no line for the others.
-        switch (lpMessage->mData)
-        {
-        case 1:  PlaySpeechMapping(K_COMPLETE_ALL_STUNTS, false);          break;
-        case 2:  PlaySpeechMapping(K_COMPLETE_ALL_JUMPS, false);           break;
-        case 3:  PlaySpeechMapping(K_COMPLETE_ALL_SMASHES, false);         break;
-        case 6:  PlaySpeechMapping(K_COMPLETE_ALL_TIMEROADRULES, false);   break;
-        case 7:  PlaySpeechMapping(K_COMPLETE_ALL_CRASHROADRULES, false);  break;
-        case 10: PlaySpeechMapping(K_COMPLETE_ALL_CHALLENGES, false);      break;
-        default: break;
-        }
-        break;
-    }
-
-    case 0x1F:   // 31 -- the event-start (Atomika) intro
-    {
-        const CgsSound::Io::Message<GuiAudioEventIntrosData>* lpMessage =
-            static_cast<const CgsSound::Io::Message<GuiAudioEventIntrosData>*>(apMessage);
-        const GuiAudioEventIntrosData& lrIntro = lpMessage->mData;
-        const s32 liEventIndex = lrIntro.GetS32At(0);    // console *(a2+16)
-        const s32 liCompass    = lrIntro.GetS32At(8);    // console *(a2+24)
-        const s32 liGameMode   = lrIntro.GetS32At(12);   // console *(a2+28)
-        const u32 luLength     = static_cast<u32>(lrIntro.GetS32At(16)); // console *(a2+32)
-        const u8  lu8Completed = lrIntro.GetU8At(20);    // console *(a2+36)
-        const u8  lu8Attempts  = lrIntro.GetU8At(21);    // console *(a2+37)
-        const bool lbLong      = (luLength < 5u);
-
-        if (lu8Completed && lu8Attempts < 5)
-        {
-            // Already completed this event: a fixed per-mode "you already did this" line (jump table 0x826E8468).
-            switch (liGameMode)
-            {
-            case 0: PlaySpeechMapping(K_ALREADY_COMPLETED_RACE, false);           break;
-            case 3: PlaySpeechMapping(K_ALREADY_COMPLETED_ROAD_RAGE, false);      break;
-            case 5: PlaySpeechMapping(K_ALREADY_COMPLETED_BURNING_ROUTE, false);  break;
-            case 7: PlaySpeechMapping(K_ALREADY_COMPLETED_STUNT_RUN, false);      break;
-            case 8: PlaySpeechMapping(K_ALREADY_COMPLETED_MARKED_MAN, false);     break;
-            default: break;
-            }
-            break;
-        }
-
-        const BrnSound::Module::SoundLogicModule* lpModule =
-            static_cast<const BrnSound::Module::SoundLogicModule*>(mpLogicModule);
-        Attrib::Gen::speechdata lSpeechData(lpModule->GetGlobalData().SpeechData());
-        char laName[KU_MAX_SPEECH_NAME_LENGTH];
-        switch (liGameMode)
-        {
-        case 0:   // race -- "<mode><compass>_<n>[_ooo]_<l|s>"
-            CgsCore::SPrintf(laName, KU_MAX_SPEECH_NAME_LENGTH, "%s%s_%d%s_%s",
-                             GameModeToString(liGameMode),
-                             CompassDirectionToString(static_cast<BrnGui::ECompassPoints>(liCompass)),
-                             liEventIndex,
-                             IsOneOnOne() ? "_ooo" : "",
-                             lbLong ? "l" : "s");
-            PlaySpeechMapping(CgsSound::Playback::Name(laName), false);
-            break;
-
-        case 5:   // burning route
-        case 8:   // marked man -- "<mode><compass>_<n>_<l|s>"
-            CgsCore::SPrintf(laName, KU_MAX_SPEECH_NAME_LENGTH, "%s%s_%d_%s",
-                             GameModeToString(liGameMode),
-                             CompassDirectionToString(static_cast<BrnGui::ECompassPoints>(liCompass)),
-                             liEventIndex,
-                             lbLong ? "l" : "s");
-            PlaySpeechMapping(CgsSound::Playback::Name(laName), false);
-            break;
-
-        case 3:   // road rage -- walk the authored intro bank
-        {
-            const u32 luCount = lbLong ? lSpeechData.Num_RoadRageIntros()
-                                       : lSpeechData.Num_RoadRageIntrosShort();
-            CGS_ASSERT(luCount > 0, "luMod > 0");
-            if (!luCount)
-                break;
-            muNextRoadRageIntroIndex = (muNextRoadRageIntroIndex + 1u) % luCount;
-            PlaySpeech(lbLong ? lSpeechData.RoadRageIntros(muNextRoadRageIntroIndex)
-                              : lSpeechData.RoadRageIntrosShort(muNextRoadRageIntroIndex),
-                       false);
-            break;
-        }
-
-        case 7:   // stunt run -- same, on its own bank
-        {
-            const u32 luCount = lbLong ? lSpeechData.Num_StuntRunIntros()
-                                       : lSpeechData.Num_StuntRunIntrosShort();
-            CGS_ASSERT(luCount > 0, "luMod > 0");
-            if (!luCount)
-                break;
-            muNextStuntRunIntroIndex = (muNextStuntRunIntroIndex + 1u) % luCount;
-            PlaySpeech(lbLong ? lSpeechData.StuntRunIntros(muNextStuntRunIntroIndex)
-                              : lSpeechData.StuntRunIntrosShort(muNextStuntRunIntroIndex),
-                       false);
-            break;
-        }
-
-        default:
-            break;
-        }
-        break;
-    }
-
-    case 0x20:   // 32 -- game mode LOST ("you lost this one again")
-    {
-        if (mePlayState != E_STOPPED)   // console `if (!*(this+56))`
-            break;
-        const CgsSound::Io::Message<BrnSound::GameModeLostResults>* lpMessage =
-            static_cast<const CgsSound::Io::Message<BrnSound::GameModeLostResults>*>(apMessage);
-        const s32 liGameMode = lpMessage->mData.meGameMode;
-        const s32 liLosses   = lpMessage->mData.miNumLossesForGameMode;
-        if (liGameMode >= 10)
-        {
-            // The three online stunt-run modes share one "you lost" line.
-            if (liGameMode == 12 || liGameMode == 14 || liGameMode == 17)
-            {
-                PlaySpeechMapping(K_ONLINE_SR_LOSE, false);
-            }
-            break;
-        }
-        if (liLosses > 5)
-            break;   // console `else if (*(a2+20) <= 5)`
-
-        const BrnSound::Module::SoundLogicModule* lpModule =
-            static_cast<const BrnSound::Module::SoundLogicModule*>(mpLogicModule);
-        Attrib::Gen::speechdata lSpeechData(lpModule->GetGlobalData().SpeechData());
-        const Attrib::RefSpec* lpBank = 0;
-        switch (liGameMode)
-        {
-        case 0: lpBank = &lSpeechData.RaceLostVoiceOvers();         break;  // data+296
-        case 3: lpBank = &lSpeechData.RoadRageLostVoiceOvers();     break;  // data+272
-        case 5: lpBank = &lSpeechData.BurningRouteLostVoiceOvers(); break;  // data+344
-        case 7: lpBank = &lSpeechData.StuntRunLostVoiceOvers();     break;  // data+248
-        case 8: lpBank = &lSpeechData.MarkedManLostVoiceOvers();    break;  // data+320
-        default: break;
-        }
-        if (!lpBank)
-            break;
-        Attrib::Gen::languagestreamcollection lVoiceOvers(*lpBank);
-        CGS_ASSERT_AT(lVoiceOvers.IsValid(), "lVoiceOvers.IsValid()", BRN_SPEECHEFFECT_CPP_FILE, 722);
-        CGS_ASSERT_AT(liLosses > 0, "lpMessage->mData.miNumLossesForGameMode > 0", BRN_SPEECHEFFECT_CPP_FILE, 723);
-        if (liLosses <= 0)
-            break;
-        PlaySpeech(lVoiceOvers.Items(static_cast<u32>(liLosses - 1)), false);
-        break;
-    }
-
-    case 0x21:   // 33 -- set language
-    {
-        const CgsSound::Io::Message<s32>* lpMessage =
-            static_cast<const CgsSound::Io::Message<s32>*>(apMessage);
+        const CgsSound::Io::Message<CgsLanguage::ELanguage>* lpMessage =
+            static_cast<const CgsSound::Io::Message<CgsLanguage::ELanguage>*>(lpMessageHeader);
         meLanguage = GetLanguage(lpMessage->mData);
         break;
     }
 
-    case 0x22:   // 34 -- first-time tip / DLC tip / Atomika free-burn VO
+    case E_SOUNDMESSAGE_SPEECH_FIRST_TIME_TIP:
     {
-        const CgsSound::Io::Message<s32>* lpMessage =
-            static_cast<const CgsSound::Io::Message<s32>*>(apMessage);
-        PlayFirstTimeTip(lpMessage->mData);
+        const CgsSound::Io::Message<BrnProgression::ETrainingType>* lpMessage =
+            static_cast<const CgsSound::Io::Message<BrnProgression::ETrainingType>*>(lpMessageHeader);
+        if (lpMessage->mData < BrnProgression::E_TRAINING_TYPE_NOT_TIMED_COUNT)
+        {
+            AttribSys::Enums::Training::Training leTrainingType =
+                KAE_TRAINING_TYPE_TO_TRAINING_INDEX_MAPPING[lpMessage->mData];
+            CGS_ASSERT_AT(leTrainingType >= 0 && leTrainingType < AttribSys::Enums::Training::E_TRAINING_COUNT,
+                          "leTrainingType >= 0 && leTrainingType < AttribSys::Enums::Training::E_TRAINING_COUNT",
+                          BRN_SPEECHEFFECT_CPP_FILE, 508);
+            const Attrib::RefSpec& lSpeechStreamRefSpec = mSpeechData.FirstTimeTips(leTrainingType);
+            Attrib::Gen::languagestreamconfiguration lSpeechStream(lSpeechStreamRefSpec);
+            if (lSpeechStream.IsValid())
+            {
+                PlaySpeech(lSpeechStreamRefSpec, true);
+            }
+        }
+        else if (lpMessage->mData >= BrnProgression::E_TRAINING_TYPE_TIMED_TIP_1)
+        {
+            Attrib::Gen::languagestreamcollection lAtomikaFreeburnVos(mSpeechData.AtomikaFreeburnVos());
+            CGS_ASSERT_AT(lAtomikaFreeburnVos.IsValid(), "lAtomikaFreeburnVos.IsValid()", BRN_SPEECHEFFECT_CPP_FILE, 523);
+            CGS_ASSERT_AT((lpMessage->mData - BrnProgression::E_TRAINING_TYPE_TIMED_TIP_1) <
+                              static_cast<s32>(lAtomikaFreeburnVos.Num_Items()),
+                          "(lpMessage->mData - BrnProgression::E_TRAINING_TYPE_TIMED_TIP_1) < static_cast<int32_t>(lAtomikaFreeburnVos.Num_Items())",
+                          BRN_SPEECHEFFECT_CPP_FILE, 524);
+            const Attrib::RefSpec& lSpeechStreamRefSpec =
+                lAtomikaFreeburnVos.Items(lpMessage->mData - BrnProgression::E_TRAINING_TYPE_TIMED_TIP_1);
+            Attrib::Gen::languagestreamconfiguration lSpeechStream(lSpeechStreamRefSpec);
+            if (lSpeechStream.IsValid())
+            {
+                PlaySpeech(lSpeechStreamRefSpec, true);
+            }
+        }
+        else
+        {
+            CGS_ASSERT_AT(lpMessage->mData >= KI_TRAINING_TYPE_DLC1_START && lpMessage->mData < KI_TRAINING_TYPE_DLC1_END,
+                          "lpMessage->mData >= BrnProgression::E_TRAINING_TYPE_DLC1_START && lpMessage->mData < BrnProgression::E_TRAINING_TYPE_DLC1_END",
+                          BRN_SPEECHEFFECT_CPP_FILE, 538);
+            PlaySpeechMapping(KA_DLC1_TRAINING_SPEECH[lpMessage->mData - KI_TRAINING_TYPE_DLC1_START], true);
+        }
         break;
     }
 
-    case 0x24:   // 36 -- trigger VO by mapping name
+    case E_SOUNDMESSAGE_SPEECH_TRIGGER_ONLINE_VO:
     {
-        const CgsSound::Io::Message<CgsSound::Playback::Name>* lpMessage =
-            static_cast<const CgsSound::Io::Message<CgsSound::Playback::Name>*>(apMessage);
-        PlaySpeechMapping(lpMessage->mData, false);
+        if (mePlayState == E_STOPPED)
+        {
+            const CgsSound::Io::Message<AttribSys::Enums::OnlineVoiceOver::OnlineVoiceOver>* lpMessage =
+                static_cast<const CgsSound::Io::Message<AttribSys::Enums::OnlineVoiceOver::OnlineVoiceOver>*>(lpMessageHeader);
+            CGS_ASSERT_AT(AttribSys::Enums::OnlineVoiceOver::E_COUNT == mSpeechData.Num_OnlineVoiceOvers(),
+                          "AttribSys::Enums::OnlineVoiceOver::E_COUNT == mSpeechData.Num_OnlineVoiceOvers()",
+                          BRN_SPEECHEFFECT_CPP_FILE, 553);
+            Attrib::Gen::languagestreamcollection lSpeechVariations(mSpeechData.OnlineVoiceOvers(lpMessage->mData));
+            PlayRandomSpeechVariation(lSpeechVariations, false);
+        }
         break;
     }
 
-    case 0x25:   // 37 -- online VO by index
+    case E_SOUNDMESSAGE_GAME_MODE_STARTED:   // the two online modes that have an opening line
     {
-        if (mePlayState != E_STOPPED)   // console `if (!*(this+56))`
+        const CgsSound::Io::Message<EGameModeType>* lpMessage =
+            static_cast<const CgsSound::Io::Message<EGameModeType>*>(lpMessageHeader);
+        switch (lpMessage->mData)
+        {
+        case E_MODE_ONLINE_RACE:
+        {
+            Attrib::RefSpec lSpeechVariationsRefSpec;
+            if (IsOneOnOne())
+            {
+                lSpeechVariationsRefSpec = mSpeechData.OnlineVoiceOvers(AttribSys::Enums::OnlineVoiceOver::E_RACE_ONE_OPPONENT);
+            }
+            else
+            {
+                lSpeechVariationsRefSpec = mSpeechData.OnlineVoiceOvers(AttribSys::Enums::OnlineVoiceOver::E_RACE_MANY_OPPONENTS);
+            }
+            Attrib::Gen::languagestreamcollection lSpeechVariations(lSpeechVariationsRefSpec);
+            PlayRandomSpeechVariation(lSpeechVariations, false);
             break;
-        const CgsSound::Io::Message<s32>* lpMessage =
-            static_cast<const CgsSound::Io::Message<s32>*>(apMessage);
-        const BrnSound::Module::SoundLogicModule* lpModule =
-            static_cast<const BrnSound::Module::SoundLogicModule*>(mpLogicModule);
-        Attrib::Gen::speechdata lSpeechData(lpModule->GetGlobalData().SpeechData());
-        Attrib::Gen::languagestreamcollection lVariations(
-            *static_cast<const Attrib::RefSpec*>(
-                lSpeechData.OnlineVoiceOvers(static_cast<u32>(lpMessage->mData))));
-        PlayRandomSpeechVariation(lVariations, false);
+        }
+        case E_MODE_ONLINE_BURNING_HOME_RUN:
+        {
+            Attrib::RefSpec lSpeechVariationsRefSpec;
+            if (IsLocalPlayerRunner())
+            {
+                lSpeechVariationsRefSpec =
+                    mSpeechData.OnlineVoiceOvers(AttribSys::Enums::OnlineVoiceOver::E_BURNING_HOME_RUN_PLAYER_IS_RUNNER);
+            }
+            else
+            {
+                lSpeechVariationsRefSpec =
+                    mSpeechData.OnlineVoiceOvers(AttribSys::Enums::OnlineVoiceOver::E_BURNING_HOME_RUN_PLAYER_IS_NOT_RUNNER);
+            }
+            Attrib::Gen::languagestreamcollection lSpeechVariations(lSpeechVariationsRefSpec);
+            PlayRandomSpeechVariation(lSpeechVariations, false);
+            break;
+        }
+        }
         break;
     }
 
-    case 0x26:   // 38 -- fade / stop whatever is playing
+    case E_SOUND_MESSAGE_RANK_UP_SEQUENCE:
     {
-        // ⛔ CORRECTED 2026-09-16 -- the SAME invented arm that Detach @0x826F7F50
-        // carried, in the one place that is actually REACHABLE in normal play
-        // (Detach is only dispatched from State::UpdateParams' E_UPDATE_DETATCHING
-        // arm, and nothing in the tree ever detaches the GlobalState that owns this
-        // effect). The console @0x826E83AC:
-        //   826E83AC  lwz r11, 0x38(r31)     ; mePlayState
-        //   826E83B4  beq -> 0x826E88C4      ; the early break below
-        //   826E83B8  lwz r11, 0x28(r31)     ; mpLogicModule, read LIVE
-        //   826E83BC  lwz r29, 0x296C(r11)   ; GetEnvironment().GetStateManager(6)
-        //   826E83C0  cmplwi r29, 0 / bne -> 0x826E83E4
-        //   826E83C8..  BeginAssert/FireAssert (li r5, 0x2F5 == cpp:757) / EndAssert
-        //   826E83E4  addic. r10, r31, -4    ; the null-preserving (IStreamUser*)this
-        //   826E83FC  lfs f0, 0x10(r30)      ; lpMessage->mData, the fade time
-        //   826E841C  bl 0x826835D8          ; PostStreamRequest -- UNCONDITIONAL
-        // It reads the manager LIVE off the module rather than from the cached
-        // mpStreamingManager, and it does NOT guard the post.
-        if (mePlayState == E_STOPPED)   // console `if (*(this+56))`
+        const CgsSound::Io::Message<s32>* lpMessage = static_cast<const CgsSound::Io::Message<s32>*>(lpMessageHeader);
+        CGS_ASSERT_STREAM_AT(lpMessage->mData >= 1 && lpMessage->mData <= mSpeechData.Num_LicenseUpgradeVoiceOvers(),
+                             "Trying to play rank up sequence " << lpMessage->mData << " when there are "
+                                 << mSpeechData.Num_LicenseUpgradeVoiceOvers() << "\n",
+                             BRN_SPEECHEFFECT_CPP_FILE, 627);
+        const Attrib::RefSpec& lSpeechStreamRefSpec = mSpeechData.LicenseUpgradeVoiceOvers(lpMessage->mData - 1);
+        Attrib::Gen::languagestreamconfiguration lSpeechStream(lSpeechStreamRefSpec);
+        if (lSpeechStream.IsValid())
+        {
+            PlaySpeech(lSpeechStream, false);
+        }
+        break;
+    }
+
+    case E_SOUNDMESSAGE_TROPHY_UNLOCK:
+    {
+        typedef BrnProgression::TrophyUnlockData TrophyUnlockData;
+        const CgsSound::Io::Message<TrophyUnlockData::UnlockType>* lpMessage =
+            static_cast<const CgsSound::Io::Message<TrophyUnlockData::UnlockType>*>(lpMessageHeader);
+        switch (lpMessage->mData)
+        {
+        case TrophyUnlockData::E_UNLOCKTYPE_COMPLETE_ALL_STUNTS:
+            PlaySpeechMapping(K_COMPLETE_ALL_STUNTS);
             break;
-        const CgsSound::Io::Message<f32>* lpMessage =
-            static_cast<const CgsSound::Io::Message<f32>*>(apMessage);
+        case TrophyUnlockData::E_UNLOCKTYPE_COMPLETE_ALL_SMASHES:
+            PlaySpeechMapping(K_COMPLETE_ALL_SMASHES);
+            break;
+        case TrophyUnlockData::E_UNLOCKTYPE_COMPLETE_ALL_JUMPS:
+            PlaySpeechMapping(K_COMPLETE_ALL_JUMPS);
+            break;
+        case TrophyUnlockData::E_UNLOCKTYPE_COMPLETE_ALL_TIMEROADRULES:
+            PlaySpeechMapping(K_COMPLETE_ALL_TIMEROADRULES);
+            break;
+        case TrophyUnlockData::E_UNLOCKTYPE_COMPLETE_ALL_CRASHROADRULES:
+            PlaySpeechMapping(K_COMPLETE_ALL_CRASHROADRULES);
+            break;
+        case TrophyUnlockData::E_UNLOCKTYPE_COMPLETE_ALL_ONLINECHALLENGE:
+            PlaySpeechMapping(K_COMPLETE_ALL_CHALLENGES);
+            break;
+        }
+        break;
+    }
 
-        // 826E83B8 / 826E83BC -- live off the module, not the cached member.
-        Streaming::StreamingStateManager* lpStreamingStateMan =
-            static_cast<Streaming::StreamingStateManager*>(
-                static_cast<BrnSound::Module::SoundLogicModule*>(mpLogicModule)
-                    ->GetEnvironment().GetStateManager(6));
-        CGS_ASSERT_AT(lpStreamingStateMan != 0, "lpStreamingStateMan", BRN_SPEECHEFFECT_CPP_FILE, 757);   // 826E83C8.. (cpp:757)
+    case E_SOUNDMESSAGE_SPEECH_GAMEMODE_LOST:
+    {
+        if (mePlayState == E_STOPPED)
+        {
+            const CgsSound::Io::Message<BrnSound::GameModeLostResults>* lpMessage =
+                static_cast<const CgsSound::Io::Message<BrnSound::GameModeLostResults>*>(lpMessageHeader);
+            if (lpMessage->mData.meGameMode < E_MODE_OFFLINE_COUNT)
+            {
+                if (lpMessage->mData.miNumLossesForGameMode <= 5)
+                {
+                    Attrib::Gen::languagestreamcollection lVoiceOvers;
+                    switch (lpMessage->mData.meGameMode)
+                    {
+                    case E_MODE_BURNING_ROUTE:
+                        lVoiceOvers.ChangeWithDefault(mSpeechData.BurningRouteLostVoiceOvers());
+                        break;
+                    case E_MODE_MARKED_MAN:
+                        lVoiceOvers.ChangeWithDefault(mSpeechData.MarkedManLostVoiceOvers());
+                        break;
+                    case E_MODE_OFFLINE_RACE:
+                        lVoiceOvers.ChangeWithDefault(mSpeechData.RaceLostVoiceOvers());
+                        break;
+                    case E_MODE_ROAD_RAGE:
+                        lVoiceOvers.ChangeWithDefault(mSpeechData.RoadRageLostVoiceOvers());
+                        break;
+                    case E_MODE_STUNT_ATTACK:
+                        lVoiceOvers.ChangeWithDefault(mSpeechData.StuntRunLostVoiceOvers());
+                        break;
+                    default:
+                        return;
+                    }
+                    CGS_ASSERT_AT(lVoiceOvers.IsValid(), "lVoiceOvers.IsValid()", BRN_SPEECHEFFECT_CPP_FILE, 722);
+                    CGS_ASSERT_AT(lpMessage->mData.miNumLossesForGameMode > 0,
+                                  "lpMessage->mData.miNumLossesForGameMode > 0", BRN_SPEECHEFFECT_CPP_FILE, 723);
+                    PlaySpeech(lVoiceOvers.Items(lpMessage->mData.miNumLossesForGameMode - 1), false);
+                }
+            }
+            else if (lpMessage->mData.meGameMode == E_MODE_ONLINE_FUGITIVE ||
+                     lpMessage->mData.meGameMode == E_MODE_ONLINE_FREE_BURN ||
+                     lpMessage->mData.meGameMode == E_MODE_ONLINE_MODE_END)
+            {
+                PlaySpeechMapping(K_ONLINE_SR_LOSE);
+            }
+        }
+        break;
+    }
 
-        // 826E83E4..826E841C -- unconditional.
-        lpStreamingStateMan->PostStreamRequest(
-            Streaming::StreamStopRequest(this, lpMessage->mData));
+    case E_SOUNDMESSAGE_SPEECH_FADE_STOP:
+    {
+        if (mePlayState != E_STOPPED)
+        {
+            const CgsSound::Io::Message<f32>* lpMessage = static_cast<const CgsSound::Io::Message<f32>*>(lpMessageHeader);
+            Streaming::StreamingStateManager* lpStreamingStateMan = static_cast<Streaming::StreamingStateManager*>(
+                GetLogicModule()->GetEnvironment().GetStateManager(6));
+            CGS_ASSERT_AT(lpStreamingStateMan, "lpStreamingStateMan", BRN_SPEECHEFFECT_CPP_FILE, 757);
+            Streaming::StreamStopRequest lRequest(this, lpMessage->mData);
+            lpStreamingStateMan->PostStreamRequest(lRequest);
+        }
+        break;
+    }
+
+    case E_SOUNDMESSAGE_SPEECH_INTRO:
+    {
+        const CgsSound::Io::Message<BrnGui::GuiEventAudioEventIntros>* lpMessage =
+            static_cast<const CgsSound::Io::Message<BrnGui::GuiEventAudioEventIntros>*>(lpMessageHeader);
+        if (lpMessage->mData.mbIsJunctionAlreadyWon && lpMessage->mData.miPlayerRank < 5)
+        {
+            switch (lpMessage->mData.meGameMode)
+            {
+            case E_MODE_OFFLINE_RACE:
+                PlaySpeechMapping(K_ALREADY_COMPLETED_RACE);
+                break;
+            case E_MODE_BURNING_ROUTE:
+                PlaySpeechMapping(K_ALREADY_COMPLETED_BURNING_ROUTE);
+                break;
+            case E_MODE_MARKED_MAN:
+                PlaySpeechMapping(K_ALREADY_COMPLETED_MARKED_MAN);
+                break;
+            case E_MODE_ROAD_RAGE:
+                PlaySpeechMapping(K_ALREADY_COMPLETED_ROAD_RAGE);
+                break;
+            case E_MODE_STUNT_ATTACK:
+                PlaySpeechMapping(K_ALREADY_COMPLETED_STUNT_RUN);
+                break;
+            }
+        }
+        else
+        {
+            char lpcSpeechName[KU_MAX_SPEECH_NAME_LENGTH];
+            bool lbUseShortIntro =
+                lpMessage->mData.muPlayerHasWonGameModeCount >= KU_NUM_EVENTS_COMPLETED_UNTIL_SHORT_INTROS;
+            switch (lpMessage->mData.meGameMode)
+            {
+            case E_MODE_OFFLINE_RACE:
+                CgsCore::SPrintf(lpcSpeechName, KU_MAX_SPEECH_NAME_LENGTH, "%s%s_%d%s_%s",
+                                 GameModeToString(lpMessage->mData.meGameMode),
+                                 CompassDirectionToString(lpMessage->mData.meCompassDirection),
+                                 lpMessage->mData.mDestinationLandmarkID, IsOneOnOne() ? "_ooo" : "",
+                                 lbUseShortIntro ? "s" : "l");
+                PlaySpeechMapping(CgsSound::Playback::Name(lpcSpeechName));
+                break;
+            case E_MODE_BURNING_ROUTE:
+            case E_MODE_MARKED_MAN:
+                CgsCore::SPrintf(lpcSpeechName, KU_MAX_SPEECH_NAME_LENGTH, "%s%s_%d_%s",
+                                 GameModeToString(lpMessage->mData.meGameMode),
+                                 CompassDirectionToString(lpMessage->mData.meCompassDirection),
+                                 lpMessage->mData.mDestinationLandmarkID, lbUseShortIntro ? "s" : "l");
+                PlaySpeechMapping(CgsSound::Playback::Name(lpcSpeechName));
+                break;
+            case E_MODE_ROAD_RAGE:
+                if (lbUseShortIntro)
+                {
+                    muNextRoadRageIntroIndex = (muNextRoadRageIntroIndex + 1) % mSpeechData.Num_RoadRageIntrosShort();
+                    PlaySpeech(mSpeechData.RoadRageIntrosShort(muNextRoadRageIntroIndex), false);
+                }
+                else
+                {
+                    muNextRoadRageIntroIndex = (muNextRoadRageIntroIndex + 1) % mSpeechData.Num_RoadRageIntros();
+                    PlaySpeech(mSpeechData.RoadRageIntros(muNextRoadRageIntroIndex), false);
+                }
+                break;
+            case E_MODE_STUNT_ATTACK:
+                if (lbUseShortIntro)
+                {
+                    muNextStuntRunIntroIndex = (muNextStuntRunIntroIndex + 1) % mSpeechData.Num_StuntRunIntrosShort();
+                    PlaySpeech(mSpeechData.StuntRunIntrosShort(muNextStuntRunIntroIndex), false);
+                }
+                else
+                {
+                    muNextStuntRunIntroIndex = (muNextStuntRunIntroIndex + 1) % mSpeechData.Num_StuntRunIntros();
+                    PlaySpeech(mSpeechData.StuntRunIntros(muNextStuntRunIntroIndex), false);
+                }
+                break;
+            }
+        }
         break;
     }
 
@@ -772,38 +806,6 @@ void SpeechEffect::Notify(const CgsSound::Io::MessageHeader* apMessage)
     }
 }
 
-// ARTIST 0x82687000: a switch returning one literal per point (jump table 0x8268702C), the
-// default asserting on BrnSpeechEffect.h:321 (the function's DWARF home is the header).
-const char* SpeechEffect::CompassDirectionToString(BrnGui::ECompassPoints leCompassPoint)
-{
-    switch (leCompassPoint)
-    {
-    case BrnGui::E_COMPASS_POINTS_N:  return "n";
-    case BrnGui::E_COMPASS_POINTS_NW: return "nw";
-    case BrnGui::E_COMPASS_POINTS_W:  return "w";
-    case BrnGui::E_COMPASS_POINTS_SW: return "sw";
-    case BrnGui::E_COMPASS_POINTS_S:  return "s";
-    case BrnGui::E_COMPASS_POINTS_SE: return "se";
-    case BrnGui::E_COMPASS_POINTS_E:  return "e";
-    case BrnGui::E_COMPASS_POINTS_NE: return "ne";
-    default:
-        CGS_FAIL_AT("Unknown compass direction", BRN_SPEECHEFFECT_H_FILE, 321);
-        return "";
-    }
-}
-
-const char* SpeechEffect::GameModeToString(s32 leGameMode)
-{
-    switch (leGameMode)
-    {
-    case 0: return "r";
-    case 3: return "rr";
-    case 5: return "pc";
-    case 7: return "sr";
-    case 8: return "mm";
-    default: return "";
-    }
-}
 
 } // namespace Logic
 } // namespace BrnSound

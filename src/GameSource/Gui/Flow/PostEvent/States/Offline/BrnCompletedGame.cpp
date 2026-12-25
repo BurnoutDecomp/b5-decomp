@@ -307,7 +307,7 @@ void CompletedGame::Update()
                        CGS_ARTIST_FILE, 256);
 
             GuiEvent100PerCentComplete lCompleteEvent;
-            lCompleteEvent.maData[0] = 1;
+            lCompleteEvent.mbEntered = true;
             // ARTIST 0x824C31C8 requires {1,469,12}+1 on channel 40 (16 bytes).
             mpStateInterface->OutputGuiEvent(lCompleteEvent);
 
@@ -852,7 +852,7 @@ void CompletedGame::UpdateOneHundredPercentPartTwoPresentation()
             mpStateInterface->OutputGuiEvent(lAutosaveEvent);
 
             GuiEvent100PerCentComplete lCompleteEvent;
-            lCompleteEvent.maData[0] = 0;
+            lCompleteEvent.mbEntered = false;
             // ARTIST 0x824C31C8 requires {1,469,12}+1 on channel 40 (16 bytes).
             mpStateInterface->OutputGuiEvent(lCompleteEvent);
         }

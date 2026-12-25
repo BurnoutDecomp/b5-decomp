@@ -224,7 +224,7 @@ struct SoundLogicModule : public CgsSound::Logic::Module,
     // UpdateGameModeHud expands it twice, 0x827026C8 / 0x827026F8, for its `const SoundLogicModule *`).
     const Io::LogicInputBuffer* GetBrnInputStructure() const;
 
-    void ProcessGuiEvents(const CgsModule::VariableEventQueue<18432, 16>* apGuiEvents);
+    void ProcessGuiEvents(const CgsModule::VariableEventQueue<18432, 16>* lpGuiEventQueue);
 
 private:
     // DWARF BrnSoundLogicModule.h:414 (private, header-inline; ARTIST keeps no out-of-line copy): the idents
@@ -245,8 +245,8 @@ private:
         const CgsSound::Playback::Module::Io::OutputBuffer::FreedBuffersArray& arFreedIds);
     void ProcessCarDataLoadingQueue(s32 luiPlayerCarIndex, const Io::AudioCarLoadedDataQueue* lpAudioCarLoadedDataQueue);
     void ProcessGameActionQueue(
-        EActiveRaceCarIndex aePlayerCarIndex,
-        const Io::RootInputBuffer::GameActionQueue& arEvents);
+        s32 luiPlayerCarIndex,
+        const Io::RootInputBuffer::GameActionQueue* lpGameActionQueue);
 
     // Turn each game event 31 (VehicleImpactEvent) into sound message 19 for every
     // instance of state manager 2, effect object 4. No other game event is handled.

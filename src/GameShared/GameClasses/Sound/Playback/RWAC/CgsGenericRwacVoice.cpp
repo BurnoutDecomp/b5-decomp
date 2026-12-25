@@ -70,20 +70,6 @@ bool GenericRwacVoice::CreateVoiceInstance(
     return true;
 }
 
-void GenericRwacVoice::AddParameterMap(u8 au8ParameterIndex, u8 au8PluginOffset,
-                                       u8 au8Attribute, u8 au8Direction)
-{
-    CGS_ASSERT_AT(mu32ParameterMapCount < 16u,
-                  "mu32ParameterMapCount < SKU32_PARAMETER_MAP_COUNT", CGS_ARTIST_CGSGENERICRWACVOICE_H_FILE, 442);
-    if (mu32ParameterMapCount >= 16u)
-        return;
-    ParameterMap& lrMap = maParameterMap[mu32ParameterMapCount++];
-    lrMap.mu8ParameterIndex = au8ParameterIndex;
-    lrMap.mu8PluginOffset = au8PluginOffset;
-    lrMap.mu8Attribute = au8Attribute;
-    lrMap.mu8Direction = au8Direction;
-}
-
 // @0x826C8070 (DWARF CgsGenericRwacVoice.h:493; locals lpSubmix :498, lParams :512, lCommand :516, lParameters :520). The connection is
 // posted to the factory's command queue, the event first and its parameter record behind it.
 bool GenericRwacVoice::ConnectSend(u32 lu32Index, SubmixVoice* lpSubmixVoice)

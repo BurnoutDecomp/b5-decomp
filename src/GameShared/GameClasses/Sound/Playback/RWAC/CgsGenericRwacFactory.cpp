@@ -313,171 +313,171 @@ GenericRwacFactory::GetFeatureImplementation(Name aName)
     return *lpImplementation;
 }
 
+// ARTIST 0x826D8C98 (DWARF CgsGenericRwacFactory.cpp:576). Turns a voice specification into the plug-in chain the
+// audio core instantiates: the submix (submix and master voices), each feature's plug-ins with its slot and parameter
+// maps, then the DAC for the master voice or one send chain per send.
 GenericRwacVoiceConfig* GenericRwacFactory::SetupConfig(
-    const VoiceSpec& akrSpec, Voice& arBaseVoice, GenericRwacVoice& arVoiceOut)
+    const VoiceSpec& lVoiceSpec, Voice& lBaseVoice, GenericRwacVoice& lVoiceOut)
 {
-    GenericRwacVoiceConfig* lpConfig =
-        new (mEnvironment) GenericRwacVoiceConfig(mEnvironment);
-    if (lpConfig == 0)
-        return 0;
+    EVoiceType leVoiceType = lVoiceSpec.GetVoiceType();
+    uint32_t lu32Channels = lVoiceSpec.GetChannelCount();
+    uint32_t lu32ConfigCapacity = 32;
+    uint32_t lu32CurrentConfig = 0;
 
-    const EVoiceType leVoiceType = static_cast<EVoiceType>(akrSpec.mu8VoiceType);
-    lpConfig->SetVoiceType(leVoiceType);
+    GenericRwacVoiceConfig& lVoiceConfigOut = GenericRwacVoiceConfig::Acquire(GetEnvironment(), lu32ConfigCapacity);
+    GenericRwacVoiceScratchpad& lScratchpad = lVoiceConfigOut.GetScratchpad();
+
+    lVoiceConfigOut.SetVoiceType(leVoiceType);
     switch (leVoiceType)
     {
     case E_PLAYER_VOICE:
-        lpConfig->SetProcessingStage(0);
+        lVoiceConfigOut.SetProcessingStage(0);
         break;
     case E_SUBMIX_VOICE:
-        lpConfig->SetProcessingStage(akrSpec.mu8ProcessingStage);
+        lVoiceConfigOut.SetProcessingStage(lVoiceSpec.GetProcessingStage());
         break;
     case E_MASTER_VOICE:
-        lpConfig->SetProcessingStage(255);
+        lVoiceConfigOut.SetProcessingStage(255);
         break;
-    default:
+    case E_VOICE_TYPE_COUNT:
         CGS_FAIL_AT("Invalid Voice Type", CGS_ARTIST_CGSGENERICRWACFACTORY_FILE, 595);
         break;
     }
 
-    u32 luCurrentPlugin = 0;
-    u32 luFeaturePluginBase = 0;
-    u8 luChannels = akrSpec.mu8ChannelCount;
+    uint32_t lu32CurrentPlugin = 0;
 
     if (leVoiceType != E_PLAYER_VOICE)
     {
-        void* lpContext = 0;
+        rw::audio::core::SubMix::ConstructorParams* lpParams = 0;
         if (leVoiceType == E_MASTER_VOICE)
         {
-            rw::audio::core::SubMix::ConstructorParams* lpParams =
-                static_cast<rw::audio::core::SubMix::ConstructorParams*>(
-                    lpConfig->GetScratchpad().Allocate(
-                        sizeof(rw::audio::core::SubMix::ConstructorParams)));
-            CGS_ASSERT(lpParams != 0, "lpParams");
+            lpParams = lScratchpad.Allocate<rw::audio::core::SubMix::ConstructorParams>();
             lpParams->pName = "Master";
-            lpContext = lpParams;
         }
 
-        const GenericRwacFeatureImplementation& lrSubmix =
-            GetFeatureImplementation(skInternalSubmixFeature);
-        for (u32 luPlugin = 0; luPlugin < lrSubmix.GetPluginInfoCount(); ++luPlugin)
+        const GenericRwacFeatureImplementation& lImplementation = GetFeatureImplementation(skInternalSubmixFeature);
+        uint32_t lu32PluginInfoCount = lImplementation.GetPluginInfoCount();
+        for (uint32_t lu32I = 0; lu32I < lu32PluginInfoCount; ++lu32I)
         {
-            lpConfig->SetConfig(luCurrentPlugin++,
-                lrSubmix.GetPluginInfoHandle(luPlugin), luChannels, lpContext);
+            lVoiceConfigOut.SetConfig(lu32CurrentConfig++, lImplementation.GetPluginInfoHandle(lu32I),
+                                      static_cast<uint8_t>(lu32Channels), lpParams);
         }
-        luFeaturePluginBase = 1;
+        lu32CurrentPlugin = 1;
     }
 
-    const VoiceSchema& lrVoiceSchema = akrSpec.GetVoiceSchema();
-    for (u32 luFeature = 0; luFeature < lrVoiceSchema.GetFeatureSchemaCount();
-         ++luFeature)
+    uint32_t lu32FeatureCount = lVoiceSpec.GetVoiceSchema().GetFeatureSchemaCount();
+    uint32_t lu32I;
+    uint8_t lu8SendChannels = static_cast<uint8_t>(lu32Channels);
+
+    for (lu32I = 0; lu32I < lu32FeatureCount; ++lu32I)
     {
-        const FeatureSchema& lrSchema = lrVoiceSchema.GetFeatureSchema(luFeature);
-        const GenericRwacFeatureImplementation& lrImplementation =
-            GetFeatureImplementation(lrSchema.mName);
-        const u32 luImplementationBase = luCurrentPlugin;
+        const GenericRwacFeatureImplementation& lImplementation =
+            GetFeatureImplementation(lVoiceSpec.GetVoiceSchema().GetFeatureSchema(lu32I).GetName());
+        uint32_t lu32PluginInfoCount = lImplementation.GetPluginInfoCount();
+        uint32_t lu32J;
 
-        for (u32 luPlugin = 0;
-             luPlugin < lrImplementation.GetPluginInfoCount(); ++luPlugin)
+        for (lu32J = 0; lu32J < lu32PluginInfoCount; ++lu32J)
         {
-            u8 luOutputChannels = static_cast<u8>(
-                lrImplementation.GetPluginInfoOutputChannels(luPlugin));
-            if (luOutputChannels == 0)
+            uint8_t lu8Channels = static_cast<uint8_t>(lImplementation.GetPluginInfoOutputChannels(lu32J));
+            if (lu8Channels == 0)
             {
-                CGS_ASSERT_AT(luChannels > 0, "lu8Channels > 0", CGS_ARTIST_CGSGENERICRWACFACTORY_FILE, 645);
-                luOutputChannels = luChannels;
+                lu8Channels = static_cast<uint8_t>(lu32Channels);
+                CGS_ASSERT_AT(lu8Channels > 0, "lu8Channels > 0", CGS_ARTIST_CGSGENERICRWACFACTORY_FILE, 645);
             }
-            lpConfig->SetConfig(luCurrentPlugin++,
-                lrImplementation.GetPluginInfoHandle(luPlugin),
-                luOutputChannels, 0);
-            luChannels = luOutputChannels;
+            lVoiceConfigOut.SetConfig(lu32CurrentConfig++, lImplementation.GetPluginInfoHandle(lu32J), lu8Channels, 0);
+            if (lu32PluginInfoCount - 1 == lu32J)
+            {
+                lu8SendChannels = lu8Channels;
+            }
         }
 
-        for (u32 luSlotMap = 0;
-             luSlotMap < lrImplementation.GetSlotMapCount(); ++luSlotMap)
+        uint32_t lu32SlotMapCount = lImplementation.GetSlotMapCount();
+        for (lu32J = 0; lu32J < lu32SlotMapCount; ++lu32J)
         {
-            const u32 luSlotIndex = arBaseVoice.GetIndexOfSlot(
-                lrImplementation.GetSlotMapName(luSlotMap));
-            if (luSlotIndex != static_cast<u32>(-1))
+            uint32_t lu32SlotIndex = lBaseVoice.GetIndexOfSlot(lImplementation.GetSlotMapName(lu32J));
+            if (lu32SlotIndex != static_cast<uint32_t>(-1))
             {
-                Slot& lrSlot = arBaseVoice.GetSlot(luSlotIndex);
-                lrSlot.SetPluginOffset(luFeaturePluginBase +
-                    lrImplementation.GetSlotMapOffset(luSlotMap));
-
-                const Name lRuntimeClass =
-                    lrImplementation.GetSlotMapRuntimeClass(luSlotMap);
+                Slot& lSlot = lBaseVoice.GetSlot(lu32SlotIndex);
+                lSlot.SetPluginOffset(lImplementation.GetSlotMapOffset(lu32J) + lu32CurrentPlugin);
                 const ISlotFactory* lpSlotFactory =
-                    ISlotFactory::GetFactory(lRuntimeClass);
-                CGS_ASSERT(lpSlotFactory != 0,
-                           "Could not find Slot Factory with requested name");
-                if (lpSlotFactory)
-                    lrSlot.SetImplementation(
-                        lpSlotFactory->DoCreateSlot(arBaseVoice));
+                    ISlotFactory::GetFactory(lImplementation.GetSlotMapRuntimeClass(lu32J));
+                CGS_ASSERT_STREAM_AT(lpSlotFactory != 0,
+                                     "Could not find Slot Factory with name of "
+                                         << lImplementation.GetSlotMapRuntimeClass(lu32J) << "\n",
+                                     CGS_ARTIST_CGSGENERICRWACFACTORY_FILE, 672);
+                ISlotImplementation* mpSlot = lpSlotFactory->DoCreateSlot(lBaseVoice);
+                lSlot.SetImplementation(mpSlot);
             }
         }
 
-        for (u32 luParameterMap = 0;
-             luParameterMap < lrImplementation.GetParameterMapCount();
-             ++luParameterMap)
+        uint32_t lu32ParamterMapCount = lImplementation.GetParameterMapCount();
+        for (lu32J = 0; lu32J < lu32ParamterMapCount; ++lu32J)
         {
-            const Name lName =
-                lrImplementation.GetParameterMapName(luParameterMap);
-            const u32 luInput = arBaseVoice.GetIndexOfInputParameter(lName);
-            if (luInput != static_cast<u32>(-1))
+            uint32_t lu32ParamIndex = lBaseVoice.GetIndexOfInputParameter(lImplementation.GetParameterMapName(lu32J));
+            if (lu32ParamIndex != static_cast<uint32_t>(-1))
             {
-                arVoiceOut.AddParameterMap(
-                    static_cast<u8>(luInput),
-                    static_cast<u8>(luImplementationBase +
-                        lrImplementation.GetParameterMapOffset(luParameterMap)),
-                    static_cast<u8>(
-                        lrImplementation.GetParameterMapAttribute(luParameterMap)),
-                    E_PARAMETER_INPUT);
-                continue;
+                GenericRwacVoice::ParameterMap lParameterMap;
+                lParameterMap.mu8ParameterIndex = static_cast<uint8_t>(lu32ParamIndex);
+                lParameterMap.mu8PluginOffset =
+                    static_cast<uint8_t>(lImplementation.GetParameterMapOffset(lu32J) + lu32CurrentPlugin);
+                lParameterMap.mu8Attribute = static_cast<uint8_t>(lImplementation.GetParameterMapAttribute(lu32J));
+                lParameterMap.mu8Direction = E_PARAMETER_INPUT;
+                lVoiceOut.AddParameterMap(lParameterMap);
             }
-
-            const u32 luOutput = arBaseVoice.GetIndexOfOutputParameter(lName);
-            if (luOutput != static_cast<u32>(-1))
+            else
             {
-                arVoiceOut.AddParameterMap(
-                    static_cast<u8>(luOutput),
-                    static_cast<u8>(luImplementationBase +
-                        lrImplementation.GetParameterMapOffset(luParameterMap)),
-                    static_cast<u8>(
-                        lrImplementation.GetParameterMapAttribute(luParameterMap)),
-                    E_PARAMETER_OUTPUT);
+                lu32ParamIndex = lBaseVoice.GetIndexOfOutputParameter(lImplementation.GetParameterMapName(lu32J));
+                if (lu32ParamIndex != static_cast<uint32_t>(-1))
+                {
+                    GenericRwacVoice::ParameterMap lParameterMap;
+                    lParameterMap.mu8ParameterIndex = static_cast<uint8_t>(lu32ParamIndex);
+                    lParameterMap.mu8PluginOffset =
+                        static_cast<uint8_t>(lImplementation.GetParameterMapOffset(lu32J) + lu32CurrentPlugin);
+                    lParameterMap.mu8Attribute = static_cast<uint8_t>(lImplementation.GetParameterMapAttribute(lu32J));
+                    lParameterMap.mu8Direction = E_PARAMETER_OUTPUT;
+                    lVoiceOut.AddParameterMap(lParameterMap);
+                }
+                else if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                {
+                    *CgsDev::Log::gpDebugPrint << "GenericRwacFactory: Voice has no parameter "
+                                               << lImplementation.GetParameterMapName(lu32J) << " for feature "
+                                               << lImplementation.GetName() << "\n";
+                }
             }
         }
 
-        luFeaturePluginBase += lrImplementation.GetPluginInfoCount();
+        lu32CurrentPlugin += lu32PluginInfoCount;
     }
 
+    uint32_t lu32SendCount = lVoiceSpec.GetSendCount();
     if (leVoiceType == E_MASTER_VOICE)
     {
-        lpConfig->SetFirstSendPlugin(0);
-        const GenericRwacFeatureImplementation& lrDac =
-            GetFeatureImplementation(skInternalDacFeature);
-        for (u32 luPlugin = 0; luPlugin < lrDac.GetPluginInfoCount(); ++luPlugin)
+        CGS_ASSERT_AT(0 == lu32SendCount, "0 == lu32SendCount", CGS_ARTIST_CGSGENERICRWACFACTORY_FILE, 730);
+        lVoiceConfigOut.SetFirstSendPlugin(0);
+        const GenericRwacFeatureImplementation& lImplementation = GetFeatureImplementation(skInternalDacFeature);
+        uint32_t lu32PluginInfoCount = lImplementation.GetPluginInfoCount();
+        for (uint32_t lu32I = 0; lu32I < lu32PluginInfoCount; ++lu32I)
         {
-            lpConfig->SetConfig(luCurrentPlugin++,
-                lrDac.GetPluginInfoHandle(luPlugin), 0, 0);
+            lVoiceConfigOut.SetConfig(lu32CurrentConfig++, lImplementation.GetPluginInfoHandle(lu32I), 0, 0);
         }
     }
     else
     {
-        lpConfig->SetFirstSendPlugin(luCurrentPlugin);
-        const GenericRwacFeatureImplementation& lrSend =
-            GetFeatureImplementation(skInternalSendFeature);
-        for (u32 luSend = 0; luSend < akrSpec.GetSendCount(); ++luSend)
+        lVoiceConfigOut.SetFirstSendPlugin(lu32CurrentConfig);
+        const GenericRwacFeatureImplementation& lImplementation = GetFeatureImplementation(skInternalSendFeature);
+        uint32_t lu32PluginInfoCount = lImplementation.GetPluginInfoCount();
+        for (uint32_t lu32I = 0; lu32I < lu32SendCount; ++lu32I)
         {
-            for (u32 luPlugin = 0; luPlugin < lrSend.GetPluginInfoCount(); ++luPlugin)
+            for (uint32_t lu32J = 0; lu32J < lu32PluginInfoCount; ++lu32J)
             {
-                lpConfig->SetConfig(luCurrentPlugin++,
-                    lrSend.GetPluginInfoHandle(luPlugin), luChannels, 0);
+                lVoiceConfigOut.SetConfig(lu32CurrentConfig++, lImplementation.GetPluginInfoHandle(lu32J),
+                                          lu8SendChannels, 0);
             }
         }
     }
 
-    lpConfig->SetPluginCount(luCurrentPlugin);
-    return lpConfig;
+    lVoiceConfigOut.SetPluginCount(lu32CurrentConfig);
+    return &lVoiceConfigOut;
 }
 
 // ARTIST 0x826FA468 (unnamed export; called through the vtable slot, DWARF BrnSoundUnity

@@ -122,6 +122,45 @@ struct FrameInformation
     CgsSound::Utils::DataPoint<bool>         mIsHardStop;          // :79
 };
 
+// @ 0x826ADD18. The crash "fatality" state machine. Header-inline: UpdateFrameInformation keeps its frame information in a saved
+// register over the call (0x826B0274), as it does over a function the compiler has not seen the code of yet.
+inline void FrameInformation::UpdateFatalityFlag(bool lbCrashInput)
+{
+    // ARTIST 0x826ADD18: a switch over the current state (cmplwi 1 / blt / beq / cmplwi 3 / bgelr: the out-of-range
+    // states fall out of it), each arm an inlined DataPoint::Update.
+    switch (meFatality.GetCurrent())
+    {
+    case E_FATAL_OFF:
+        // Currently OFF: a crash input arms the start window.
+        if (lbCrashInput)
+        {
+            meFatality.Update(E_FATAL_START);
+            mu32FatalStartCount = KU32_FATAL_START_FRAME_COUNT;
+        }
+        break;
+    case E_FATAL_ON:
+        // Still crashing -> stay ON; the input dropped -> off.
+        if (!lbCrashInput)
+        {
+            meFatality.Update(E_FATAL_OFF);
+        }
+        break;
+    case E_FATAL_START:
+        if (lbCrashInput)
+        {
+            if (--mu32FatalStartCount == 0u)
+            {
+                meFatality.Update(E_FATAL_ON); // start window elapsed -> commit ON
+            }
+        }
+        else
+        {
+            meFatality.Update(E_FATAL_OFF);
+        }
+        break;
+    }
+}
+
 } // namespace Logic
 } // namespace BrnSound
 

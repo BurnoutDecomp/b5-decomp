@@ -1180,7 +1180,7 @@ namespace BrnGui
                                //        there is no such method (see ChallengeListEntry.h).
         s32 GetEventType() const { return 573; }
     };  // id 573 size 16 [8-aligned: OGE off16]
-    struct GuiEvent100PerCentComplete { u8 maData[1]; s32 GetEventType() const { return 469; } };  // id 469 size 1
+    struct GuiEvent100PerCentComplete { bool mbEntered;   /* DWARF BrnGuiEventTypeDefs.h:4170 */ s32 GetEventType() const { return 469; } };  // id 469 size 1
     // DecFIGS BrnGuiEventTypeDefs.h:991–995, ARTIST Update at 0x824DFCD0 and 0x824DCBF0.
     struct GuiEventActivateCarSelect : public CgsGui::GuiEvent<192>
     {

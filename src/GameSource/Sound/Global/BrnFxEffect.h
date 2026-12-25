@@ -1,6 +1,7 @@
 #ifndef BRN_SOUND_LOGIC_BRN_FX_EFFECT_H
 #define BRN_SOUND_LOGIC_BRN_FX_EFFECT_H
 
+#include "GameSource/Physics/DeformationManager/SharedIO/BrnDeformationOutputInterface.h"   // GlassSmashOrCrackEvent
 #include "types.hpp"
 #include "GameSource/Sound/Module/LogicModule/BrnEffectObject.h"   // committed BrnEffectObject dual base (BY NAME)
 #include "GameShared/GameClasses/Sound/CgsSoundUtils.h"          // CgsSound::Utils::DataPoint<T>
@@ -90,6 +91,12 @@ struct FxMessage
 };
 
 // Empty FxMessage subclasses that only fix the discriminant (DWARF BrnFxEffect.h:65..).
+// The glass event FxEffect::Notify's first case reads: ARTIST loads its meNewState at message +0xC8 (0x826F73E0), i.e. the
+// 16-byte aligned GlassSmashOrCrackEvent follows the type. PROVISIONAL NAME for the member: the DWARF dump lacks the struct.
+struct FxMessage_WindowSmash : public FxMessage
+{
+    BrnPhysics::Deformation::GlassSmashOrCrackEvent mEvent;
+};
 struct FxMessage_CameraCut  : public FxMessage { FxMessage_CameraCut()  : FxMessage(E_CAMERA_CUT)  {} };
 struct FxMessage_StuntSmash : public FxMessage { FxMessage_StuntSmash() : FxMessage(E_STUNT_SMASH) {} };
 struct FxMessage_StuntStunt : public FxMessage { FxMessage_StuntStunt() : FxMessage(E_STUNT_STUNT) {} };
@@ -97,6 +104,7 @@ struct FxMessage_StruntJump : public FxMessage { FxMessage_StruntJump() : FxMess
 struct FxMessage_CameraPhoto: public FxMessage { FxMessage_CameraPhoto(): FxMessage(E_CAMERA_PHOTO){} };
 struct FxMessage_QuitEvent  : public FxMessage { FxMessage_QuitEvent()  : FxMessage(E_QUIT_EVENT)  {} };
 struct FxMessage_ResetOnTrack : public FxMessage { FxMessage_ResetOnTrack() : FxMessage(E_RESET_ON_TRACK) {} };
+struct FxMessage_OnlineRivalSweep : public FxMessage { FxMessage_OnlineRivalSweep() : FxMessage(E_ONLINE_RIVAL_SWEEP) {} };
 
 // DWARF home inferred: struct BrnSound::Logic::FxEffect : public BrnEffectObject.
 // Reuses the committed BrnEffectObject dual base BY NAME and embeds a 4-element
@@ -161,8 +169,6 @@ struct FxEffect : public BrnEffectObject
     // occupying +0x190/+0x191, which is exactly the DWARF's declaration order.
     s32 miFrameCountBeforeRetrigger;
 
-    // The four-slot free scan the console inlines at the head of Notify.
-    s32 FindFreeVoice() const;
 
     // FLAG: the ctor additionally zero-inits un-homed LEAF scalar members at
     // +0x08/+0x0C/+0x10/+0x12/+0x1C/+0x20/+0x30(byte)/+0x34 (pre-array) and

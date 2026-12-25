@@ -432,7 +432,7 @@ namespace BrnGame
                 case 469:
                 {
                     const BrnGui::GuiEvent100PerCentComplete* lpCompletionSequenceEvent = reinterpret_cast<const BrnGui::GuiEvent100PerCentComplete*>(lpEvent);
-                    if (lpCompletionSequenceEvent->maData[0] == true)
+                    if (lpCompletionSequenceEvent->mbEntered == true)
                     {
                         GuiAwardSequenceStartEvent lEvent;
                         lpGameEventQueue->AddGameEvent(lEvent);

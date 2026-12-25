@@ -47,7 +47,9 @@ namespace Gen
 
         // Indexed accessor into the "OnlineVoiceOvers" array (24-byte-stride opaque
         // element; field layout not attested). @0x82686E38.
-        void* OnlineVoiceOvers(u32 luIndex);
+        const RefSpec& OnlineVoiceOvers(u32 luIndex) const;
+        // DWARF speechdata.h:270: the array is the class's first private one, its length the header's.
+        unsigned int Num_OnlineVoiceOvers() const { return static_cast<const Private*>(mpAttributeData)->GetLength(); }
 
         // ---- SOUND-C 2026-09-15: the rest of the schema SpeechEffect::Notify reads ----
         // Every key below is the FULL 64-bit attribute key, read off the
@@ -114,11 +116,10 @@ namespace Gen
     {
         static const u64 KU_FIRST_TIME_TIPS_KEY = 0x9DFB2D73564FC966ull;
         speechdata* lpSelf = const_cast<speechdata*>(this);
-        const RefSpec* lpTip = static_cast<const RefSpec*>(
-            lpSelf->GetAttributePointer(KU_FIRST_TIME_TIPS_KEY, luIndex));
-        if (!lpTip)
-            lpTip = static_cast<const RefSpec*>(DefaultDataArea(0x18u));
-        return *lpTip;
+        const void* lpTip = lpSelf->GetAttributePointer(KU_FIRST_TIME_TIPS_KEY, luIndex);
+        if (lpTip)
+            return *static_cast<const RefSpec*>(lpTip);
+        return *static_cast<const RefSpec*>(DefaultDataArea(0x18u));
     }
 
     inline unsigned int speechdata::Num_LicenseUpgradeVoiceOvers() const
@@ -160,13 +161,13 @@ namespace Gen
     // X360 @0x82686E38: index the "OnlineVoiceOvers" array directly. mpAttributeData (+4)
     // fronts an 8-byte Attrib::Private header; length = header->GetLength(); in range ->
     // header + 8 + 24*luIndex; else the shared 0x18-byte default element.
-    inline void* speechdata::OnlineVoiceOvers(u32 luIndex)
+    inline const RefSpec& speechdata::OnlineVoiceOvers(u32 luIndex) const
     {
-        Private* lpArrayHeader = reinterpret_cast<Private*>(mpAttributeData);
+        const Private* lpArrayHeader = static_cast<const Private*>(mpAttributeData);
         if (luIndex < lpArrayHeader->GetLength())
-            return reinterpret_cast<u8*>(lpArrayHeader) + 8 + 24 * luIndex;
+            return *reinterpret_cast<const RefSpec*>(reinterpret_cast<const u8*>(lpArrayHeader) + 8 + 24 * luIndex);
         else
-            return DefaultDataArea(0x18u);
+            return *static_cast<const RefSpec*>(DefaultDataArea(0x18u));
     }
 
     // ---- SOUND-C bodies ----------------------------------------------------------
@@ -182,55 +183,50 @@ namespace Gen
     {
         static const u64 KU_KEY = 0xDC7D75833216CDCCull;
         speechdata* lpSelf = const_cast<speechdata*>(this);
-        const RefSpec* lpSpec = static_cast<const RefSpec*>(
-            lpSelf->GetAttributePointer(KU_KEY, luIndex));
-        if (!lpSpec)
-            lpSpec = static_cast<const RefSpec*>(DefaultDataArea(0x18u));
-        return *lpSpec;
+        const void* lpSpec = lpSelf->GetAttributePointer(KU_KEY, luIndex);
+        if (lpSpec)
+            return *static_cast<const RefSpec*>(lpSpec);
+        return *static_cast<const RefSpec*>(DefaultDataArea(0x18u));
     }
 
     inline const RefSpec& speechdata::RoadRageIntros(u32 luIndex) const
     {
         static const u64 KU_KEY = 0x214BFB693E25C262ull;
         speechdata* lpSelf = const_cast<speechdata*>(this);
-        const RefSpec* lpSpec = static_cast<const RefSpec*>(
-            lpSelf->GetAttributePointer(KU_KEY, luIndex));
-        if (!lpSpec)
-            lpSpec = static_cast<const RefSpec*>(DefaultDataArea(0x18u));
-        return *lpSpec;
+        const void* lpSpec = lpSelf->GetAttributePointer(KU_KEY, luIndex);
+        if (lpSpec)
+            return *static_cast<const RefSpec*>(lpSpec);
+        return *static_cast<const RefSpec*>(DefaultDataArea(0x18u));
     }
 
     inline const RefSpec& speechdata::RoadRageIntrosShort(u32 luIndex) const
     {
         static const u64 KU_KEY = 0x91D3F2CAF1C8CEBCull;
         speechdata* lpSelf = const_cast<speechdata*>(this);
-        const RefSpec* lpSpec = static_cast<const RefSpec*>(
-            lpSelf->GetAttributePointer(KU_KEY, luIndex));
-        if (!lpSpec)
-            lpSpec = static_cast<const RefSpec*>(DefaultDataArea(0x18u));
-        return *lpSpec;
+        const void* lpSpec = lpSelf->GetAttributePointer(KU_KEY, luIndex);
+        if (lpSpec)
+            return *static_cast<const RefSpec*>(lpSpec);
+        return *static_cast<const RefSpec*>(DefaultDataArea(0x18u));
     }
 
     inline const RefSpec& speechdata::StuntRunIntros(u32 luIndex) const
     {
         static const u64 KU_KEY = 0x0858BBD8BC65B3FBull;
         speechdata* lpSelf = const_cast<speechdata*>(this);
-        const RefSpec* lpSpec = static_cast<const RefSpec*>(
-            lpSelf->GetAttributePointer(KU_KEY, luIndex));
-        if (!lpSpec)
-            lpSpec = static_cast<const RefSpec*>(DefaultDataArea(0x18u));
-        return *lpSpec;
+        const void* lpSpec = lpSelf->GetAttributePointer(KU_KEY, luIndex);
+        if (lpSpec)
+            return *static_cast<const RefSpec*>(lpSpec);
+        return *static_cast<const RefSpec*>(DefaultDataArea(0x18u));
     }
 
     inline const RefSpec& speechdata::StuntRunIntrosShort(u32 luIndex) const
     {
         static const u64 KU_KEY = 0x5C56AC73FE958E6Bull;
         speechdata* lpSelf = const_cast<speechdata*>(this);
-        const RefSpec* lpSpec = static_cast<const RefSpec*>(
-            lpSelf->GetAttributePointer(KU_KEY, luIndex));
-        if (!lpSpec)
-            lpSpec = static_cast<const RefSpec*>(DefaultDataArea(0x18u));
-        return *lpSpec;
+        const void* lpSpec = lpSelf->GetAttributePointer(KU_KEY, luIndex);
+        if (lpSpec)
+            return *static_cast<const RefSpec*>(lpSpec);
+        return *static_cast<const RefSpec*>(DefaultDataArea(0x18u));
     }
 }
 }

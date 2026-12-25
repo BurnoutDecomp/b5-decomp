@@ -26,6 +26,9 @@ namespace Gen
         // (speechdata.mpAttributeData + 368, the Atomika free-burn VO collection).
         explicit languagestreamcollection(const RefSpec& lrRefSpec, void* lpOwner = 0);
         bool IsValid() const { return Instance::IsValid(); }
+        // DWARF languagestreamcollection.h:35 (ARTIST calls Attrib::Instance::ChangeWithDefault 0x8280D258 from SpeechEffect::Notify
+        // 0x826E82C8).
+        void ChangeWithDefault(const RefSpec& lrRefSpec) { Instance::ChangeWithDefault(lrRefSpec); }
 
         // languagestreamcollection.h:76 (DWARF): the number of entries in this instance's
         // "Items" array attribute. X360 @0x82687F00.
@@ -81,11 +84,10 @@ namespace Gen
     {
         static const u64 KU_ITEMS_KEY = 0x67C4A5578AD89D51ull;
         languagestreamcollection* lpSelf = const_cast<languagestreamcollection*>(this);
-        const RefSpec* lpSpec = static_cast<const RefSpec*>(
-            lpSelf->GetAttributePointer(KU_ITEMS_KEY, luIndex));
-        if (!lpSpec)
-            lpSpec = static_cast<const RefSpec*>(DefaultDataArea(0x18u));
-        return *lpSpec;
+        const void* lpSpec = lpSelf->GetAttributePointer(KU_ITEMS_KEY, luIndex);
+        if (lpSpec)
+            return *static_cast<const RefSpec*>(lpSpec);
+        return *static_cast<const RefSpec*>(DefaultDataArea(0x18u));
     }
 }
 }
