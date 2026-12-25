@@ -1,4 +1,5 @@
 #include "rw/physics/rigidbody.h"
+#include "rw/math/vpu/vector4_operation.h"   // Normalize of a Quaternion
 #include "rw/physics/simulation.h"   // the owning Simulation's parameters
 #include "JointFrames.hpp"           // rw::math::vpu::QuaternionFromMatrix33 (its current home) -- SetTransform
 
@@ -108,43 +109,15 @@ RigidBody& RigidBody::operator=(const RigidBody& rOther)
 namespace
 {
     // ---------------------------------------------------------------------------------------
-    // THE ORIENTATION TAIL OF DynamicUpdate (X360 0x82BC2C58..0x82BC2D38) is two rwmath inlines,
-    // added 2026-09-24 (H2-D1). Their reference is rwmath 1.02.00 in LegacySrc
-    // (EARenderWare/stable/external/rwmath/1.02.00/include/rw/math/vpu/detail/):
-    //     quaternion_operation_inline.h:152        Quaternion Normalize(Quaternion::InParam)
-    //     matrix33_operation_platform_inline.h:30  Matrix33   Matrix33FromQuaternion(Quaternion::InParam)
-    // -- PS3 AltiVec spellings; the X360 lowering transcribed below is read off DynamicUpdate's
-    // words (vmsum4fp128 and the fused vnmsubfp / vmaddfp are X360-only). Neither is
-    // rw::physics::Quaternion::UnitQuaternionToMatrix @0x82BC3EC0, which is a scalar routine
-    // with a different rounding (Quaternion.cpp).
-    // ⚠️ CANONICAL HOME: rw/math/vpu/quaternion_operation.h / matrix33_operation.h, which do not
-    // exist in this tree yet -- the footing JointFrames.hpp records for QuaternionFromMatrix33.
-    // Move them there when those headers are grown: the replay serialisers' Get{Prop,Part}
-    // Transform @0x822BB944 and SoundSerialiser::ReadAsQuatPos @0x826534E0 inline the same
-    // Matrix33FromQuaternion (same gSqrt2s, same permute constants 0x82CDA3D0/450/410).
+    // The orientation tail of DynamicUpdate (0x82BC2C58..0x82BC2D38) is two rwmath inlines: Normalize of the quaternion, which is
+    // rw/math/vpu/vector4_operation.h's, and Matrix33FromQuaternion, which has no shared home in this tree yet and is written here from
+    // DynamicUpdate's own words. It is not rw::physics::Quaternion::UnitQuaternionToMatrix (0x82BC3EC0), a scalar routine that rounds
+    // differently (Quaternion.cpp). The replay serialisers (0x822BB944) and SoundSerialiser::ReadAsQuatPos (0x826534E0) expand the same
+    // function with the same constants (gSqrt2s, 0x82CDA3D0 / 450 / 410).
     // ---------------------------------------------------------------------------------------
 
     // rw::math::vpu::detail::gSqrt2s @0x821814F0: 0x3FB504F3 (1.41421354f) in all four lanes.
     const f32 KF_SQRT2 = 1.41421354f;
-
-    // ARTIST 0x82BC2C58..0x82BC2C90: two fused refinements,
-    // without a zero or NaN guard.
-    inline rw::math::vpu::Quaternion Normalize(const rw::math::vpu::Quaternion& lrQ)
-    {
-        const __vector4 q = __lvx(&lrQ, 0);
-        const __vector4 squared = __vmsum4fp(q, q);
-        const __vector4 one = __vcfsx(__vspltisw(1), 0);
-        const __vector4 half = __vcfsx(__vspltisw(1), 1);
-        __vector4 reciprocal = __vrsqrtefp(squared);
-        for (int step = 0; step != 2; ++step)
-        {
-            const __vector4 error = __vnmsubfp(squared, __vmulfp(reciprocal, reciprocal), one);
-            reciprocal = __vmaddfp(__vmulfp(reciprocal, half), error, reciprocal);
-        }
-        rw::math::vpu::Quaternion result;
-        __stvx(__vmulfp(q, reciprocal), &result, 0);
-        return result;
-    }
 
     // rwmath Matrix33FromQuaternion, X360 0x82BC2C94..0x82BC2D14 (the source's names quoted):
     //   s     = gSqrt2s * q            "scaled_q"        vmulfp128 @0x82BC2C9C
@@ -296,7 +269,7 @@ void RigidBody::DynamicUpdate()
     const __vector4 real = __vmulfp(__vmsum3fp(spin, q), __vxor(half, sign));
     rw::math::vpu::Quaternion qNew;
     __stvx(__vaddfp(q, __vrlimi(vec, real, 1, 0)), &qNew, 0);
-    mQuat = Normalize(qNew);
+    mQuat = rw::math::vpu::Normalize(qNew);   // two fused refinements, no zero or NaN guard (0x82BC2C58..0x82BC2C90)
     const rw::math::vpu::Matrix33 basis = Matrix33FromQuaternion(mQuat);
     __stvx(__vrlimi(basis.xAxis.mV, __lvx(&mRi, 0), 1, 0), &mRi, 0);
     __stvx(__vrlimi(basis.yAxis.mV, __lvx(&mUp, 0), 1, 0), &mUp, 0);
