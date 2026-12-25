@@ -1246,6 +1246,7 @@ void RoadRuleComponent::AnimateCurrentTime(EAnimationState leNewState)
 
 // Stop one upcoming sign's alignment clip on the frame of its road's sign size. ARTIST has no out-of-line
 // copy: ShowUpcomingRoads inlines it for each side (0x8243FB78, 0x8243FC0C). Shape: DWARF h:435, PS3 lines 2200..2213.
+// The first assert's text is inferred: PS3 holds only its beginning, the rest is the same test's text at line 1779, and it folds away here.
 void RoadRuleComponent::RepositionUpcomingSign(GuiEventRoadRuleUpcomingRoads::ERoadSide leSignSide)
 {
     CGS_ASSERT_AT(leSignSide == GuiEventRoadRuleUpcomingRoads::E_ROAD_LEFT || leSignSide == GuiEventRoadRuleUpcomingRoads::E_ROAD_RIGHT,
