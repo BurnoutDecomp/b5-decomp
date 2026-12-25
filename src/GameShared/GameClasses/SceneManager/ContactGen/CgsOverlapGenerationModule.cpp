@@ -40,8 +40,7 @@
 #define CGS_ARTIST_ASSERT_FILE \
     "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\ContactGen/CgsOverlapGenerationModule.cpp"
 
-static const char KAC_ARTIST_ASSERT_HEADER[] =
-    "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\ContactGen/CgsOverlapGenerationModule.h";
+#define KAC_ARTIST_ASSERT_HEADER "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\ContactGen/CgsOverlapGenerationModule.h"
 
 namespace CgsSceneManager
 {

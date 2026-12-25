@@ -89,9 +89,7 @@ Allocator64::~Allocator64()
     if (mppPageArray)
     {
         DoFreeSubar(mppFrontSlot, mppBackSlot + 1);   // X360: end = mppBackSlot + 4 bytes
-        g_pRealmcAllocator->Free(
-            mppPageArray,
-            sizeof(char*) * static_cast<std::size_t>(mnPageSlots));  // X360: 4 * mnPageSlots
+        DoFreePtrArray(mppPageArray, static_cast<std::size_t>(mnPageSlots));
     }
 }
 
@@ -125,22 +123,18 @@ void Allocator64::DoInit(unsigned int nByteCapacity)
 
     // HOST WIDTH: a slot is a pointer. PAIRED: ~Allocator64 frees this exact block with `sizeof(char*) * mnPageSlots`.
     mppPageArray = static_cast<char**>(
-        g_pRealmcAllocator->Alloc(sizeof(char*) * static_cast<unsigned int>(mnPageSlots), "RealmcCore::allocator", 0));
+        allocator().allocate(sizeof(char*) * static_cast<unsigned int>(mnPageSlots), 0));
 
     char** const lppFront = mppPageArray + (static_cast<unsigned int>(mnPageSlots) - luPages) / 2u;
     char** const lppEnd   = lppFront + luPages;
 
     for (char** lppSlot = lppFront; lppSlot < lppEnd; ++lppSlot)
-        *lppSlot = static_cast<char*>(g_pRealmcAllocator->Alloc(KU_PageBytes, "RealmcCore::allocator", 0));
+        *lppSlot = static_cast<char*>(allocator().allocate(KU_PageBytes, 0));
 
-    mppFrontSlot = lppFront;
-    mpFrontBegin = *lppFront;                                   // +0x0C page begin
-    mpFrontEnd   = mpFrontBegin + KU_PageBytes;                 // +0x10 page end
+    SetSubarray(mppFrontSlot, mpFrontBegin, mpFrontEnd, lppFront);
     mpFrontCur   = mpFrontBegin;                                // +0x08 read cursor
 
-    mppBackSlot = lppEnd - 1;
-    mpBackBegin = *mppBackSlot;
-    mpBackEnd   = mpBackBegin + KU_PageBytes;
+    SetSubarray(mppBackSlot, mpBackBegin, mpBackEnd, lppEnd - 1);
     mpBackCur   = mpBackBegin + (nByteCapacity & 0x3Fu) * sizeof(Element);  // element index within the page
 }
 

@@ -26,8 +26,7 @@ void CgsSceneManager::SceneManagerIO::SceneQueryInterface::LineTestFine(
     EntityId lExcludeEntityId,
     EExclusionMode leExclusionMode)
 {
-    static const char KAC_ARTIST_FILE[] =
-        "..\\..\\..\\GameShared\\GameClasses\\SceneManager/CgsSceneManagerModuleIO.h";
+#define KAC_ARTIST_FILE "..\\..\\..\\GameShared\\GameClasses\\SceneManager/CgsSceneManagerModuleIO.h"
 
     CGS_ASSERT_AT(leExclusionMode == E_EXCLUDE_ALL_CHILD_PARTS || leExclusionMode == E_EXCLUDE_ENTITY_ONLY,
                "leExclusionMode == E_EXCLUDE_ALL_CHILD_PARTS || leExclusionMode == E_EXCLUDE_ENTITY_ONLY",
@@ -60,8 +59,7 @@ void CgsSceneManager::SceneManagerIO::SceneQueryInterface::VolumeTestDeepest(
     EntityId lExcludeEntityId,
     EExclusionMode leExclusionMode)
 {
-    static const char KAC_ARTIST_FILE[] =
-        "..\\..\\..\\GameShared\\GameClasses\\SceneManager/CgsSceneManagerModuleIO.h";
+#define KAC_ARTIST_FILE "..\\..\\..\\GameShared\\GameClasses\\SceneManager/CgsSceneManagerModuleIO.h"
 
     CGS_ASSERT_AT(leExclusionMode == E_EXCLUDE_ALL_CHILD_PARTS || leExclusionMode == E_EXCLUDE_ENTITY_ONLY,
                "leExclusionMode == E_EXCLUDE_ALL_CHILD_PARTS || leExclusionMode == E_EXCLUDE_ENTITY_ONLY",

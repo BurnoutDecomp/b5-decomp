@@ -3,6 +3,7 @@
 // the MemcardInterface::CreateInstance factory.
 // ===========================================================================
 
+#include "SDKs/EATech/eathread/eathread.h"          // first: kTimeoutNone (0x8214851C) lies before the XDK exception strings
 #include "SDKs/Realmc/RealmcMemcardInterfaceImpl.h" // RealmcIface::MemcardInterfaceImpl (the concrete impl)
 #include "SDKs/Realmc/RealmcCore.h"                 // RealmcCore::GetMemAllocator / AllocateMem / EA::Allocator::ICoreAllocator
 #include "SDKs/Realmc/RealmcObjectManager.h"        // RealmcCore::ObjectManager::Initialize
@@ -176,7 +177,7 @@ void MemcardInterfaceImpl::MessageDone(int liChoice)
     // ARTIST 0x82B5262C..0x82B5266C maps the choice after the allocation, one value at a time.
     void* const lpMemory = RealmcCore::AllocateMem(0, sizeof(RealmcCore::Response));
     RealmcCore::ResponsePtr(lpMemory
-        ? new (lpMemory) RealmcCore::Response(liChoice == 1 ? 1 : liChoice == 2 ? 2 : liChoice == 3 ? 3 : liChoice == 4 ? 4 : 0)
+        ? new (lpMemory) RealmcCore::Response(liChoice != 1 ? liChoice != 2 ? liChoice != 3 ? liChoice != 4 ? 0 : 4 : 3 : 2 : 1)
         : 0).Apply(mpCallbackProcessor);
 }
 
@@ -190,19 +191,6 @@ void MemcardInterfaceImpl::SetMessageState(int liMode, int liMask)
 void MemcardInterfaceImpl::SetMonitor(int liState)
 {
     mMemcardState.SetMonitorState(liState);
-}
-
-// @0x82B52E08. Create the native task, using the currently signed-in user's
-// Xenon state, then route it through the shared queue/worker path.
-void MemcardInterfaceImpl::CheckCard(int liArg)
-{
-    void* const lpMemory = RealmcCore::AllocateMem(0, sizeof(CheckCardTask));
-    CheckCardTask* const lpTask = lpMemory
-        ? new (lpMemory) CheckCardTask(&mMessageQueue, &mMemcardState,
-                                      &maStates[gSignedUserIndex], &mGameInfo,
-                                      static_cast<u32>(liArg), 0)
-        : 0;
-    RunAsync(lpTask);
 }
 
 // @0x82B52D88. The native byte argument is preserved separately from the
@@ -219,27 +207,15 @@ void MemcardInterfaceImpl::SetActiveCard(int liField18, int liField24, int liFie
     RunAsync(lpTask);
 }
 
-// @0x82B52F18. SaveCheckTask takes its own deep copy of the caller's params.
-void MemcardInterfaceImpl::SaveCheck(SaveCheckParams* lpParams)
+// @0x82B52E08. Create the native task, using the currently signed-in user's
+// Xenon state, then route it through the shared queue/worker path.
+void MemcardInterfaceImpl::CheckCard(int liArg)
 {
-    void* const lpMemory = RealmcCore::AllocateMem(0, sizeof(SaveCheckTask));
-    SaveCheckTask* const lpTask = lpMemory
-        ? new (lpMemory) SaveCheckTask(&mMessageQueue, &mMemcardState,
+    void* const lpMemory = RealmcCore::AllocateMem(0, sizeof(CheckCardTask));
+    CheckCardTask* const lpTask = lpMemory
+        ? new (lpMemory) CheckCardTask(&mMessageQueue, &mMemcardState,
                                       &maStates[gSignedUserIndex], &mGameInfo,
-                                      *lpParams)
-        : 0;
-    RunAsync(lpTask);
-}
-
-// @0x82B53030. SetAutosaveTask owns a deep copy and performs its check through
-// IRunnableTask::InvokeSynchronously on the same card-thread state.
-void MemcardInterfaceImpl::SetAutosave(int liEnabled, const SaveCheckParams& rParams)
-{
-    void* const lpMemory = RealmcCore::AllocateMem(0, sizeof(SetAutosaveTask));
-    SetAutosaveTask* const lpTask = lpMemory
-        ? new (lpMemory) SetAutosaveTask(&mMessageQueue, &mMemcardState,
-                                        &maStates[gSignedUserIndex], &mGameInfo,
-                                        liEnabled, rParams)
+                                      static_cast<u32>(liArg), 0)
         : 0;
     RunAsync(lpTask);
 }
@@ -260,6 +236,18 @@ void MemcardInterfaceImpl::BootupCheck(const SaveInfo& rSaveInfo, int liNumEntri
     RunAsync(lpTask);
 }
 
+// @0x82B52F18. SaveCheckTask takes its own deep copy of the caller's params.
+void MemcardInterfaceImpl::SaveCheck(SaveCheckParams* lpParams)
+{
+    void* const lpMemory = RealmcCore::AllocateMem(0, sizeof(SaveCheckTask));
+    SaveCheckTask* const lpTask = lpMemory
+        ? new (lpMemory) SaveCheckTask(&mMessageQueue, &mMemcardState,
+                                      &maStates[gSignedUserIndex], &mGameInfo,
+                                      *lpParams)
+        : 0;
+    RunAsync(lpTask);
+}
+
 // @0x82B52FA0. Pass the caller's complete flags word into SaveTask; the task
 // owns the SaveInfo, TitleInfo and LoadEntryInfo copies as in ARTIST.
 void MemcardInterfaceImpl::Save(const SaveInfo& rSaveInfo, int liCount,
@@ -272,6 +260,19 @@ void MemcardInterfaceImpl::Save(const SaveInfo& rSaveInfo, int liCount,
                                   &maStates[gSignedUserIndex], &mGameInfo,
                                   rSaveInfo, liCount, lpEntries, liFlags,
                                   *lpTitleInfo)
+        : 0;
+    RunAsync(lpTask);
+}
+
+// @0x82B53030. SetAutosaveTask owns a deep copy and performs its check through
+// IRunnableTask::InvokeSynchronously on the same card-thread state.
+void MemcardInterfaceImpl::SetAutosave(int liEnabled, const SaveCheckParams& rParams)
+{
+    void* const lpMemory = RealmcCore::AllocateMem(0, sizeof(SetAutosaveTask));
+    SetAutosaveTask* const lpTask = lpMemory
+        ? new (lpMemory) SetAutosaveTask(&mMessageQueue, &mMemcardState,
+                                        &maStates[gSignedUserIndex], &mGameInfo,
+                                        liEnabled, rParams)
         : 0;
     RunAsync(lpTask);
 }
@@ -359,29 +360,26 @@ MemcardInterface* MemcardInterface::CreateInstance(const CreateParams* pParams,
 template <class TTask>
 void MemcardInterfaceImpl::RunAsync(TTask* pTask)
 {
-    mMutex.Lock();
-
-    if (mMemcardState.GetCurrentTask())
     {
-        mMemcardState.PutInStartWaitingQueue(pTask);
-        mMutex.Unlock();
-        return;
+        EA::Thread::AutoMutex lAutoMutex(mMutex);
+
+        if (mMemcardState.GetCurrentTask())
+        {
+            mMemcardState.PutInStartWaitingQueue(pTask);
+            return;
+        }
+
+        CleanupThread();
+        pTask->Starting();
+
+        void* const lpThreadMemory = RealmcCore::AllocateMem(
+            "RealmcCore::Thread", sizeof(EA::Thread::Thread));
+        mpWorkerThread = lpThreadMemory
+            ? new (lpThreadMemory) EA::Thread::Thread()
+            : 0;
     }
 
-    CleanupThread();
-    pTask->Starting();
-
-    void* const lpThreadMemory = RealmcCore::AllocateMem(
-        "RealmcCore::Thread", sizeof(EA::Thread::Thread));
-    mpWorkerThread = lpThreadMemory
-        ? new (lpThreadMemory) EA::Thread::Thread()
-        : 0;
-
-    mMutex.Unlock();
-    const EA::Thread::RunnableFunctionUserWrapper lUserWrapper =
-        EA::Thread::Thread::GetGlobalRunnableFunctionUserWrapper();
-    mpWorkerThread->Begin(
-        &RealmcCore::ThrFunction<TTask>, pTask, mpThreadParams, lUserWrapper);
+    mpWorkerThread->Begin(RealmcCore::ThrFunction<TTask>, pTask, mpThreadParams);
 }
 
 } // namespace RealmcIface

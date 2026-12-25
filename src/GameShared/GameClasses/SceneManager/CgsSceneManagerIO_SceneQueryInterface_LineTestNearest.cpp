@@ -14,8 +14,7 @@ void CgsSceneManager::SceneManagerIO::SceneQueryInterface::LineTestNearest(
     EntityId lExcludeEntityId,
     EExclusionMode leExclusionMode)
 {
-    static const char KAC_ARTIST_FILE[] =
-        "..\\..\\..\\GameShared\\GameClasses\\SceneManager/CgsSceneManagerModuleIO.h";
+#define KAC_ARTIST_FILE "..\\..\\..\\GameShared\\GameClasses\\SceneManager/CgsSceneManagerModuleIO.h"
 
     CGS_ASSERT_AT(leExclusionMode == E_EXCLUDE_ALL_CHILD_PARTS || leExclusionMode == E_EXCLUDE_ENTITY_ONLY,
                "leExclusionMode == E_EXCLUDE_ALL_CHILD_PARTS || leExclusionMode == E_EXCLUDE_ENTITY_ONLY",

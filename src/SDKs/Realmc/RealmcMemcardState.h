@@ -131,7 +131,7 @@ private:
     bool               mbAutosaveState;     // +0x04
     int                miMonitorState;      // +0x08
     eastl::vector<int, allocator> maTaskStack;         // +0x0C  running task-type stack
-    Allocator64        maStartWaitingQueue; // +0x1C  tasks waiting to start
+    TaskDeque        maStartWaitingQueue; // +0x1C  tasks waiting to start
     uint32_t      muMessageSet;        // +0x48
     uint32_t      muMessageClear;      // +0x4C
     MessageFilter*     mpMessageFilter;     // +0x50

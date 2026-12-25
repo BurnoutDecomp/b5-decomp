@@ -12,8 +12,7 @@ namespace SceneManagerIO
 {
     namespace
     {
-        const char KAC_SCENE_UPDATE_ABSOLUTE_ARTIST_FILE[] =
-            "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\CgsSceneManagerIO_SceneUpdate.h";
+#define KAC_SCENE_UPDATE_ABSOLUTE_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\CgsSceneManagerIO_SceneUpdate.h"
     }
 
     // ----- Update an entity's scene position (X360 0x822B1398) -----

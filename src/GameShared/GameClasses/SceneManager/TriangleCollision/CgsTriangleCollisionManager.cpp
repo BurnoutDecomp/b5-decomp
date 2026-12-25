@@ -17,9 +17,7 @@ namespace CgsSceneManager
 
 namespace
 {
-const char KAC_ARTIST_FILE[] =
-    "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\"
-    "TriangleCollision/CgsTriangleCollisionManager.cpp";
+#define KAC_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\" "TriangleCollision/CgsTriangleCollisionManager.cpp"
 }
 
 // Construct -- this member's body is inlined into SceneManagerModule::Construct

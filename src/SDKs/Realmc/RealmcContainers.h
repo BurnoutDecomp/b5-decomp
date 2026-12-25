@@ -42,6 +42,7 @@
 // ===========================================================================
 
 #include <cstddef>
+#include <cstring>
 #include "types.hpp"
 
 #include <new>
@@ -75,9 +76,7 @@ public:
     //                 char16 singleton and capEnd one char16 past it (no alloc);
     //                 otherwise allocate nCapacity char16 through the backend and
     //                 seat begin = end = buffer, capEnd = buffer + nCapacity.
-    //                 Returns the buffer (large path) or `this` (small path, the
-    //                 X360 leaves r3 == the container pointer).
-    void* AllocateSelf(unsigned int nCapacity);
+    void AllocateSelf(unsigned int nCapacity);
 
     // @ 0x82B55580 -- initialise from the [pFirst, pLast) char16 range: reserve
     //                 (count + 1) via AllocateSelf, copy the range, set mpEnd and
@@ -133,9 +132,14 @@ public:
     // Header code: ARTIST expands it at its call sites (0x82B556D4..0x82B556FC), with deallocate on the allocator.
     ~String16()
     {
-        const std::ptrdiff_t nCapacity = mpCapEnd - mpBegin;
-        if (nCapacity > 1)
-            DoFree(mpBegin, static_cast<std::size_t>(nCapacity));
+        DeallocateSelf();
+    }
+
+    // eastl::basic_string::DeallocateSelf.
+    void DeallocateSelf()
+    {
+        if ((mpCapEnd - mpBegin) > 1)
+            DoFree(mpBegin, static_cast<std::size_t>(mpCapEnd - mpBegin));
     }
 
     // eastl::basic_string::DoFree, the null test of its own: ARTIST tests the pointer in cr0 (0x82B55614), the form an
@@ -152,6 +156,18 @@ public:
     // Trc copy constructor, RealmcCore::Trc::_SetMsgOptions and operator=.
     String16& assign(const char16_t* pFirst, const char16_t* pLast);
 
+    // The C-string form, expanded in Trc::_SetMsgOptions (0x82C4672C..0x82C46758).
+    String16& assign(const char16_t* pString)
+    {
+        const char16_t* pEnd = pString;
+        while (*pEnd != 0)
+        {
+            ++pEnd;
+        }
+        const std::size_t nLength = static_cast<std::size_t>(pEnd - pString);
+        return assign(pString, pString + nLength);
+    }
+
     // Append the [pFirst, pLast) char16 range. When the result outgrows the
     // capacity, reallocate to max(capacity > 8 ? 2 * capacity : 8, newLength) + 1
     // chars, move the old contents and the range across and free the old buffer;
@@ -162,6 +178,7 @@ public:
     // without touching the private pointer words.
     char16_t* Begin() const { return mpBegin; }
     char16_t* End()   const { return mpEnd; }
+    std::size_t size() const { return static_cast<std::size_t>(mpEnd - mpBegin); }
 
 private:
     char16_t*   mpBegin;         // +0x00
@@ -169,6 +186,126 @@ private:
     char16_t*   mpCapEnd;        // +0x08
     allocator mAllocator; // +0x0C (empty allocator subobject)
 };
+
+// The bodies are here because the string is an instance of eastl::basic_string: ARTIST's copies lie in the object of its
+// first user (0x82B55508, 0x82B55580, 0x82B558F0 beside BootupCheckTask's functions), where allocate and deallocate are
+// calls; in RealmcCore's own object both are expanded.
+extern char16_t gRealmcEmptyString16[];
+
+inline String16::String16()
+{
+    mpBegin         = gRealmcEmptyString16;
+    mpEnd           = gRealmcEmptyString16;
+    mpCapEnd        = gRealmcEmptyString16 + 1;
+}
+
+inline String16::String16(const char16_t* pFirst, const char16_t* pLast)
+{
+    RangeInitialize(pFirst, pLast);   // seats begin/end/capEnd (allocates when non-empty)
+}
+
+inline String16::String16(const char16_t* pString, const allocator& rAllocator)
+    : mpBegin(0), mpEnd(0), mpCapEnd(0), mAllocator(rAllocator)
+{
+    const char16_t* pEnd = pString;
+    while (*pEnd != 0)
+    {
+        ++pEnd;
+    }
+    const std::size_t nLength = static_cast<std::size_t>(pEnd - pString);
+    RangeInitialize(pString, pString + nLength);
+}
+
+inline void String16::AllocateSelf(unsigned int nCapacity)
+{
+    if (nCapacity > 1u)
+    {
+        mpBegin  = static_cast<char16_t*>(mAllocator.allocate(nCapacity * sizeof(char16_t), 0));
+        mpEnd    = mpBegin;
+        mpCapEnd = mpBegin + nCapacity;
+    }
+    else
+    {
+        mpBegin  = gRealmcEmptyString16;
+        mpEnd    = gRealmcEmptyString16;
+        mpCapEnd = gRealmcEmptyString16 + 1;
+    }
+}
+
+inline char16_t* CharStringUninitializedCopy(const char16_t* pSource, const char16_t* pSourceEnd, char16_t* pDestination)
+{
+    std::memcpy(pDestination, pSource, static_cast<std::size_t>(pSourceEnd - pSource) * sizeof(char16_t));
+    return pDestination + (pSourceEnd - pSource);
+}
+
+inline void String16::RangeInitialize(const char16_t* pFirst, const char16_t* pLast)
+{
+    AllocateSelf(static_cast<unsigned int>(pLast - pFirst) + 1u);
+    mpEnd  = CharStringUninitializedCopy(pFirst, pLast, mpBegin);
+    *mpEnd = 0;                                             // NUL-terminate
+}
+
+inline char16_t* String16::erase(char16_t* pFirst, char16_t* pLast)
+{
+    if (pFirst != pLast)
+    {
+        const std::size_t nTail = static_cast<std::size_t>(mpEnd - pLast) + 1u;
+        std::memmove(pFirst, pLast, nTail * sizeof(char16_t));
+        mpEnd -= (pLast - pFirst);
+    }
+    return pFirst;
+}
+
+inline String16& String16::assign(const char16_t* pFirst, const char16_t* pLast)
+{
+    const std::size_t nCount = static_cast<std::size_t>(pLast - pFirst);
+    if (nCount <= size())
+    {
+        std::memcpy(mpBegin, pFirst, nCount * sizeof(char16_t));
+        erase(mpBegin + nCount, mpEnd);
+    }
+    else
+    {
+        std::memcpy(mpBegin, pFirst, size() * sizeof(char16_t));
+        append(pFirst + size(), pLast);
+    }
+    return *this;
+}
+
+inline String16& String16::append(const char16_t* pFirst, const char16_t* pLast)
+{
+    if (pFirst != pLast)
+    {
+        const std::size_t nOldSize  = static_cast<std::size_t>(mpEnd - mpBegin);
+        const std::size_t nCount    = static_cast<std::size_t>(pLast - pFirst);
+        const std::size_t nNewSize  = nOldSize + nCount;
+        const std::size_t nCapacity = static_cast<std::size_t>(mpCapEnd - mpBegin) - 1u;
+
+        if (nNewSize > nCapacity)
+        {
+            const std::size_t nLength = eastl::max_alt((nCapacity > 8u) ? (2u * nCapacity) : 8u, nNewSize) + 1u;
+            char16_t* const pNewBegin = static_cast<char16_t*>(mAllocator.allocate(nLength * sizeof(char16_t), 0));
+            char16_t* pNewEnd = CharStringUninitializedCopy(mpBegin, mpEnd, pNewBegin);
+            pNewEnd  = CharStringUninitializedCopy(pFirst, pLast, pNewEnd);
+            *pNewEnd = 0;
+            DeallocateSelf();
+            mpBegin  = pNewBegin;
+            mpEnd    = pNewEnd;
+            mpCapEnd = pNewBegin + nLength;
+        }
+        else
+        {
+            const char16_t* pTemp = pFirst;
+            ++pTemp;
+            CharStringUninitializedCopy(pTemp, pLast, mpEnd + 1);
+            mpEnd[nCount] = 0;
+            *mpEnd = *pFirst;
+            mpEnd += nCount;
+        }
+    }
+    return *this;
+}
+
 
 // ---------------------------------------------------------------------------
 // MessageList -- eastl::list<RealmcCore::MessagePtr, RealmcCore::allocator>.
@@ -249,6 +386,10 @@ private:
 // ---------------------------------------------------------------------------
 struct MessageResponsePair
 {
+    MessageResponsePair(const MessagePtr& rFirst, const ResponsePtr& rSecond) : first(rFirst), second(rSecond) {}
+    MessageResponsePair(const MessageResponsePair& rOther) : first(rOther.first), second(rOther.second) {}
+    ~MessageResponsePair() {}
+
     MessagePtr  first;   // +0x00 (node +0x08)
     ResponsePtr second;  // +0x08 (node +0x10)
 };
@@ -274,8 +415,23 @@ public:
     bool empty() const { return mSentinel.mpNext == &mSentinel; }
 
     // Iterator ends for the MessageQueue's find over the entries.
-    MessageListNodeBase* begin() { return mSentinel.mpNext; }
-    MessageListNodeBase* end()   { return &mSentinel; }
+    // eastl::list's iterator: passed and returned through memory in ARTIST (find_if 0x82C459A0, erase 0x82C46D90), so
+    // it has a copy constructor of its own.
+    struct iterator
+    {
+        MessageListNodeBase* mpNode;
+
+        explicit iterator(const MessageListNodeBase* pNode) : mpNode(const_cast<MessageListNodeBase*>(pNode)) {}
+        iterator(const iterator& rOther) : mpNode(rOther.mpNode) {}
+        MessageResponsePair& operator*() const { return static_cast<ResponseListNode*>(mpNode)->maValue; }
+        MessageResponsePair* operator->() const { return &static_cast<ResponseListNode*>(mpNode)->maValue; }
+        iterator& operator++() { mpNode = mpNode->mpNext; return *this; }
+        bool operator==(const iterator& rOther) const { return mpNode == rOther.mpNode; }
+        bool operator!=(const iterator& rOther) const { return mpNode != rOther.mpNode; }
+    };
+
+    iterator begin() { return iterator(mSentinel.mpNext); }
+    iterator end()   { return iterator(&mSentinel); }
 
     // Allocate a node through the backend (the "RealmcCore::allocator" tag,
     // flags 0) and, when the allocation succeeded, copy-construct rValue into
@@ -306,7 +462,7 @@ public:
     // eastl::list::erase(iterator): step the position to the next node, erase
     // the node behind it, and return the advanced position. Called by
     // MessageQueue::_ExtractResponse.
-    MessageListNodeBase* erase(MessageListNodeBase* pPosition);
+    iterator erase(iterator position);
 
 private:
     MessageListNodeBase mSentinel;        // +0x00 {next, prev} (self-referential when empty)

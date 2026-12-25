@@ -220,7 +220,12 @@ void MemcardState::StopAndStartTask(int /*iStopTaskType*/, int iStartTaskType)
 IRunnableTask* MemcardState::GetWaitingToStartTask()
 {
     EA::Thread::AutoMutex lAutoMutex(*mpMutex);
-    return maStartWaitingQueue.PopFront();
+    if (maStartWaitingQueue.empty())
+        return 0;
+
+    IRunnableTask* const lpTask = maStartWaitingQueue.front();
+    maStartWaitingQueue.pop_front();
+    return lpTask;
 }
 
 // Enqueue pTask at the back of the start-waiting FIFO when set, under the lock.
@@ -228,7 +233,7 @@ void MemcardState::PutInStartWaitingQueue(IRunnableTask* pTask)
 {
     EA::Thread::AutoMutex lAutoMutex(*mpMutex);
     if (pTask)
-        maStartWaitingQueue.PushBack(pTask);
+        maStartWaitingQueue.push_back(pTask);
 }
 
 } // namespace RealmcCore

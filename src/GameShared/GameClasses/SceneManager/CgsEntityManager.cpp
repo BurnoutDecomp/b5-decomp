@@ -13,8 +13,7 @@
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\CgsEntityManager.cpp"
 #define CGS_ARTIST_FILE_CGSENTITYMANAGER_H "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\CgsEntityManager.h"
 #define CGS_ARTIST_ENTITY_MANAGER_HEADER "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\CgsEntityManager.h"
-static const char KAC_ENTITY_MANAGER_ARTIST_HEADER[] =
-    "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\CgsEntityManager.h";
+#define KAC_ENTITY_MANAGER_ARTIST_HEADER "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\CgsEntityManager.h"
 // CgsSceneManager::EntityManager -- reconstructed from BURNOUT_X360_ARTIST.XEX.
 //
 // Bodied here (DWARF primary file

@@ -155,7 +155,7 @@ int MessageQueue::PostResponse(MessagePtr& rMessage, ResponsePtr& rResponse)
 {
     mMutex.Lock();
     {
-        const MessageResponsePair lPair = { rMessage, rResponse };
+        const MessageResponsePair lPair(rMessage, rResponse);
         mResponseList.push_back(lPair);
     }
     mMutex.Unlock();
@@ -197,25 +197,33 @@ ResponsePtr MessageQueue::SendMessage(const MessagePtr& rMessage)
 //   mResponseList.erase(it)
 //   return true
 // ---------------------------------------------------------------------------
+// The list search's predicate (the export's own name for it, message_equal, is in the find_if instance 0x82C459A0).
+struct message_equal
+{
+    explicit message_equal(const MessagePtr& rMessage) : mMessage(rMessage) {}
+    bool operator()(const MessageResponsePair& rPair) const { return rPair.first == mMessage; }
+
+    MessagePtr mMessage;
+};
+
+template <typename InputIterator, typename Predicate>
+InputIterator find_if(InputIterator first, InputIterator last, Predicate predicate)
+{
+    while ((first != last) && !predicate(*first))
+        ++first;
+    return first;
+}
+
 bool MessageQueue::_ExtractResponse(const MessagePtr& rMessage, ResponsePtr& rResponse)
 {
-    MessageListNodeBase* const lpEnd = mResponseList.end();
-    MessageListNodeBase* lpNode = mResponseList.begin();
+    ResponseList::iterator it(find_if(mResponseList.begin(), mResponseList.end(), message_equal(rMessage)));
+    if (it != mResponseList.end())
     {
-        const MessagePtr lKey(rMessage);
-        while (lpNode != lpEnd &&
-               static_cast<ResponseListNode*>(lpNode)->maValue.first.Get() != lKey.Get())
-        {
-            lpNode = lpNode->mpNext;
-        }
+        rResponse = it->second;
+        mResponseList.erase(it);
+        return true;
     }
-
-    if (lpNode == lpEnd)
-        return false;
-
-    rResponse = static_cast<ResponseListNode*>(lpNode)->maValue.second;
-    mResponseList.erase(lpNode);
-    return true;
+    return false;
 }
 
 // ---------------------------------------------------------------------------

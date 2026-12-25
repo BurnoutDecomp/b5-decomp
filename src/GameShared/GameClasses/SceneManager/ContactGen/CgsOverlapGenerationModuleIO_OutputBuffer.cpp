@@ -64,8 +64,7 @@ namespace OverlapGenerationIO
 // for write -- eStatusLockedForRead / eStatusLockedForWrite.)
 // ---------------------------------------------------------------------------------
 // ARTIST assertion source path at 0x820F3FB0.
-static const char KAC_FILE[] =
-    "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\contactgen\\CgsOverlapGenerationModuleIO.h";
+#define KAC_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\contactgen\\CgsOverlapGenerationModuleIO.h"
 
 const OutOverlappingPairQueue* OutputBuffer::GetOverlappingPairQueue() const
 {

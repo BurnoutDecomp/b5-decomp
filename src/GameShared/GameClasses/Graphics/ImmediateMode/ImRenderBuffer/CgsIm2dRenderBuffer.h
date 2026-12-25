@@ -34,7 +34,8 @@ namespace CgsGraphics
             renderengine::Texture* lpTexture, const renderengine::BlendState* lpBlendState,
             renderengine::PrimitiveType lePrimitiveType,
             const Basic2dColouredTexturedVertex* lpVertices, u32 luNumVertices, u8 lu8Flags);
-        using Im2dColouredTexturedRenderBuffer::PushMask;
+        void PushMask(const renderengine::TextureState* lpTextureState,
+                      const Basic2dColouredTexturedVertex* lpVertices);
         void PushMask(renderengine::Texture* lpTexture,
                       const Basic2dColouredTexturedVertex* lpaLogicalCorners);
 

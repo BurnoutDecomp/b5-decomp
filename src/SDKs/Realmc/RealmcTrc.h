@@ -89,7 +89,7 @@ public:
     // @ 0x82B555D8 -- destroy: free every option string (options 3..0) then the main
     //                 message string, in reverse member order -- reproduced by the
     //                 member-wise teardown of an empty user destructor.
-    ~Trc();
+    ~Trc() {}   // the members only: options 3 to 0, then the message (ARTIST 0x82B555D8, beside its first user)
 
     // @ 0x82C466E0 -- rebuild the option list from a packed code word: reset the
     //                 count, then for each non-zero byte (low byte first, arithmetic

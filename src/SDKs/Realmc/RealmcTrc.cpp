@@ -79,32 +79,16 @@ Trc::Trc(int iMessageId, int iPackedCodes, const String16& rString)
 }
 
 // Unlabelled formatter helper @0x82C46A58: it passes the begin pointers of two
-// String16 values through the locale varargs path; the native format spec is
-// "s", so the first range is the consumed string and the second vararg is kept
-// for call-shape fidelity.
+// String16 values through the locale varargs path with the format "ss" (0x821BA2C8):
+// both strings are inserted.
 Trc::Trc(int iMessageId, int iPackedCodes,
          const String16& rString1, const String16& rString2)
     : miMessageId(iMessageId)
     , mMessage(reinterpret_cast<const char16_t*>(Locale::GetString(
-          iMessageId, "s", reinterpret_cast<u16*>(rString1.Begin()),
+          iMessageId, "ss", reinterpret_cast<u16*>(rString1.Begin()),
           reinterpret_cast<u16*>(rString2.Begin()))), allocator())
 {
     _SetMsgOptions(iPackedCodes);
-}
-
-// ---------------------------------------------------------------------------
-// Trc::~Trc @ 0x82B555D8
-//
-//   for each option k in 3..0: free option[k].mText if it owns a buffer
-//   free mMessage if it owns a buffer
-//
-// The X360 loops the four option strings from the last down to the first and then
-// frees the main message string -- exactly the reverse-member-order teardown the
-// compiler generates for an (otherwise empty) destructor, so the member String16
-// destructors (RealmcContainers.cpp) reproduce it: maOptions[3..0] then mMessage.
-// ---------------------------------------------------------------------------
-Trc::~Trc()
-{
 }
 
 // ---------------------------------------------------------------------------
@@ -129,26 +113,12 @@ void Trc::_SetMsgOptions(int nPackedCodes)
 {
     miNumOptions = 0;
 
-    for (int nRemaining = nPackedCodes; nRemaining != 0; nRemaining >>= 8)
+    for (; nPackedCodes != 0; nPackedCodes >>= 8)
     {
-        const int nIndex = miNumOptions;
-        miNumOptions = nIndex + 1;
-
-        TrcMessageOption& rOption = maOptions[nIndex];
-
-        const int nCode = nRemaining & 0xFF;
-        rOption.miCode = nCode;
-
-        // The localized option text: a NUL-terminated u16 wide string. The X360 does
-        // not null-check the result (it reads the first char16 immediately), so nor do
-        // we. u16 and char16_t are the same 2-byte code unit across the vendor boundary.
-        u16* pText = Locale::GetString(nCode);
-        u16* pTerm = pText;
-        while (*pTerm)
-            ++pTerm;
-
-        rOption.mText.assign(reinterpret_cast<const char16_t*>(pText),
-                             reinterpret_cast<const char16_t*>(pTerm));
+        const int nIndex = miNumOptions++;
+        const int nCode  = nPackedCodes & 0xFF;
+        maOptions[nIndex].miCode = nCode;
+        maOptions[nIndex].mText.assign(reinterpret_cast<const char16_t*>(Locale::GetString(nCode)));
     }
 }
 

@@ -76,8 +76,7 @@ namespace CgsSceneManager
 
 namespace
 {
-    const char KAC_VOLUME_MANAGER_ARTIST_FILE[] =
-        "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\CgsVolumeManager.cpp";
+#define KAC_VOLUME_MANAGER_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\CgsVolumeManager.cpp"
 
     // The byte image of rw::collision::AABBox over the vendor POD Vector3 this TU speaks.
     struct CGS_ALIGN(16) AABBoxRows

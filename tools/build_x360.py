@@ -89,7 +89,8 @@ FLAGS = [
 #   src/SDKs/Realmc/: /Os. Realmc: RealmcIface 0x82B51928..0x82B57CE8, 44 of 123 functions, e.g.
 #   SaveCheckParams::SaveCheckParams 0x82B51E98, MemcardInterfaceImpl::Update 0x82B52494; RealmcCore
 #   0x82C447C0..0x82C478A4, 14 of 73, e.g. Locale::GetString 0x82C449E4, MessageQueue::Initialize
-#   0x82C44C68.
+#   0x82C44C68. Also /GF- (no string pooling): MemcardInterfaceImpl's seven RunAsync bodies each have their own
+#   "RealmcCore::Thread" (0x82148544, 0x82148558 .. 0x821485BC), addressed from the unit's kTimeoutNone at 0x8214851C.
 #   vendor/dirtysdk/: /Os as well. DirtySDK, 0x82B10050..0x82B42328: 241 of 535 functions, e.g.
 #   TelemetryApiAuthent 0x82B10AAC, TelemetryApiPopFront 0x82B1110C, TelemetryApiPushBack 0x82B11460.
 #   vendor/lua/: /Od /Oi- (no optimisation, CRT calls instead of intrinsics). ARTIST's Lua 5.1,
@@ -179,7 +180,7 @@ PATH_FLAGS = {
     "src/vendor/renderware/physics/": ["/Os"],
     "vendor/renderware/src/rw/physics/": ["/Os"],
     "src/SDKs/EATech/rwcore/filesys/": ["/Os"],
-    "src/SDKs/Realmc/": ["/Os"],
+    "src/SDKs/Realmc/": ["/Os", "/GF-"],
     "vendor/lua/": ["/Od", "/Oi-"],
     "vendor/renderware/src/rw/audio/": ["/Os"],
     "src/vendor/renderware/collision/": ["/Os"],

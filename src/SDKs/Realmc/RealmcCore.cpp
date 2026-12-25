@@ -32,6 +32,10 @@ EA::Allocator::ICoreAllocator* g_pRealmcAllocator = 0;
 //
 // Tail-call: backend->[+8](backend, r4=nSize, r5=tag, r6=nExtra).
 // ---------------------------------------------------------------------------
+allocator::allocator(const allocator& /*rOther*/)
+{
+}
+
 void* allocator::allocate(std::size_t nSize, int nExtra)
 {
     return g_pRealmcAllocator->Alloc(nSize, "RealmcCore::allocator", nExtra);
@@ -306,8 +310,8 @@ void RealmcString::Assign(const char* pSrcBegin, const char* pSrcEnd)
 //
 // The eastl::basic_string<char, RealmcCore::allocator> C-string constructor.
 // ---------------------------------------------------------------------------
-RealmcString::RealmcString(const char* pString, const allocator& /*rAllocator*/)
-    : mpBegin(0), mpEnd(0), mpCapEnd(0)
+RealmcString::RealmcString(const char* pString, const allocator& rAllocator)
+    : mpBegin(0), mpEnd(0), mpCapEnd(0), mAllocator(rAllocator)
 {
     const char* pEnd = pString;
     while (*pEnd != '\0')
@@ -672,13 +676,13 @@ ResponsePtr IRunnableTask::SendMessage(const MessagePtr& rMessage, u32* lpuSentT
         *lpuSentTime = 0xFFFFFFFFu;
 
     ResponsePtr lResponse(mpMemcardState->GetMessageFilter()->FilterMessage(rMessage));
-    if (lResponse.Get() == g_pRealmcUnfilteredResponse->Get())
-    {
-        lResponse = mpMessageQueue->SendMessage(rMessage);
-        if (lpuSentTime)
-            *lpuSentTime = static_cast<u32>(EA::Thread::GetThreadTime());
-    }
-    return lResponse;
+    if (g_pRealmcUnfilteredResponse->Get() != lResponse.Get())
+        return ResponsePtr(lResponse);
+
+    lResponse = mpMessageQueue->SendMessage(rMessage);
+    if (lpuSentTime)
+        *lpuSentTime = static_cast<u32>(EA::Thread::GetThreadTime());
+    return ResponsePtr(lResponse);
 }
 
 } // namespace RealmcCore

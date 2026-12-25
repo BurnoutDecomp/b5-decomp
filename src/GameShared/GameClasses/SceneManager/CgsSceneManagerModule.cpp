@@ -66,7 +66,7 @@
 #include "GameShared/GameClasses/SceneManager/Collision/ContactGenerator/JobDescription/CgsLineWithPolySoupListJobDesc.h"  // LineWithPolySoupStreamJobDesc::StreamCommand / StreamResult (the streamed nearest arm)
 #include "GameShared/GameClasses/Geometric/Primitives/CgsSphere.h"                                // CgsGeometric::Sphere (ProcessVolumeTestDeepest's world arm)
 #include "GameShared/GameClasses/SceneManager/CgsSceneManagerIO_EventVolumeTestDeepest.h"         // SceneManagerIO::InEventVolumeTestDeepest (the 224-byte record)
-static const char KAC_CGS_SCENE_MANAGER_MODULE_ASSERT_FILE[] = "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\CgsSceneManagerModule.cpp"; // ARTIST filename 0x820F2FF8
+#define KAC_CGS_SCENE_MANAGER_MODULE_ASSERT_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\CgsSceneManagerModule.cpp"   // ARTIST filename 0x820F2FF8
 // rw::collision::AABBox is only NAMED in this TU (GetBBox's out-parameter and AddBody's
 // pointer parameter). Its real home, vendor/renderware/collision/AABBox.hpp, pulls the SDK
 // rw::math::vpu::Vector3 CLASS into a TU that already has the vendor 4-lane POD via
@@ -375,8 +375,7 @@ void SceneManagerModule::Destruct()
 
 namespace
 {
-const char KAC_SCENE_STAGE_ASSERT_FILE[] =
-    "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\CgsSceneManagerModule.h";
+#define KAC_SCENE_STAGE_ASSERT_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\CgsSceneManagerModule.h"
 }
 
 // ARTIST 828AA4C0 and 828AA520 share the staged lifecycle call convention.
@@ -1929,8 +1928,7 @@ namespace CgsSceneManager
         // Bit 1 of a query's entity-type flags -- the WORLD bit. The coarse broad phase does
         // not hold the world, so both coarse handlers with a producer trip on it.
         const u32 KX_COARSE_QUERY_WORLD_TYPE_BIT = 2;
-        const char KAC_COARSE_BRIDGE_ARTIST_FILE[] =
-            "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\CgsSceneManagerBridgeFunctions.cpp";
+#define KAC_COARSE_BRIDGE_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\CgsSceneManagerBridgeFunctions.cpp"
 
         // A CgsGeometric::Line is two 16-byte lanes; the console fills them with whole-lane
         // `lvx128/stvx128` copies of the query's mLineStart/mLineEnd (all four floats, w included).

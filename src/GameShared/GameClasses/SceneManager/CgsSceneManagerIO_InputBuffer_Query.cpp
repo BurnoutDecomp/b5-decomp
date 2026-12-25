@@ -44,8 +44,7 @@ namespace SceneManagerIO
 {
     namespace
     {
-        const char KAC_ARTIST_FILE[] =
-            "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\CgsSceneManagerModuleIO.h";
+#define KAC_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\CgsSceneManagerModuleIO.h"
     }
 
     // ---------------------------------------------------------------------------------

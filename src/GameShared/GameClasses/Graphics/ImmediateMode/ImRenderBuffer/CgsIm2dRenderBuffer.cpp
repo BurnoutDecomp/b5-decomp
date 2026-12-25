@@ -242,54 +242,27 @@ namespace CgsGraphics
         }
     }
 
-    // -------------------------------------------------------------------------
-    // PushMask @0x82450030 - push a clip mask built from a 2-vertex screen-space
-    // corner run bound to lpTextureState. The X360 body appends the 16-byte
-    // {muType=17} command FIRST (or rewinds on command-buffer overflow, leaving the
-    // command slot null), then carves the 2-vertex (40-byte) corner run from the
-    // vertex stream (the inline equivalent of AllocVertices(2); a vertex overflow
-    // leaves the run null), and only when BOTH the command slot and the run are
-    // valid stamps the state @ +8, the run pointer @ +12, and copies the two
-    // corners into the run. The +8 slot is the DWARF :191 TextureState binding --
-    // the one X360 caller, BrnGui::SetMaskRect @0x82450BE0, passes a resolved
-    // renderengine::TextureState* (see the header note).
-    // -------------------------------------------------------------------------
-    template <typename V>
-    void ImRenderBuffer<V>::PushMask(const renderengine::TextureState* lpTextureState,
-                                     const V* lpaMaskVertices)
+    // ARTIST 0x82450030 (DecFIGS CgsIm2dRenderBuffer.h:176): the texture-state form of the function above, under command 17.
+    void Im2dRenderBuffer::PushMask(const renderengine::TextureState* lpTextureState,
+        const Basic2dColouredTexturedVertex* lpVertices)
     {
-        // RECORD SIZE: console literal 16 (two 4-byte payload words); both payload members
-        // are POINTERS, so the x64 record is 24 and the reserved stride 32. Same widening
-        // trap as PushMaskGeometry - see ImCommandRecord in CgsImRenderBufferTemplate.h.
-        const u32 luRecord = ImCommandRecord<ImCommandPushMaskTextureState<V> >::KU_BYTES;
-
-        const u32 luPos = mpWriteBuffer->muCommandBufferWritePos;
-        ImCommandPushMaskTextureState<V>* lpCommand = 0;
-        if (muCommandBufferSize >= luPos + luRecord)
+        ImCommandPushMaskTextureState<Basic2dColouredTexturedVertex>* lpCommand =
+            static_cast<ImCommandPushMaskTextureState<Basic2dColouredTexturedVertex>*>(
+                AllocateCommand(IM_CMD_PUSH_MASK,
+                    ImCommandRecord<ImCommandPushMaskTextureState<Basic2dColouredTexturedVertex> >::KU_BYTES));
+        Basic2dColouredTexturedVertex* lpDestVertices = AllocVertices(2);
+        if (!lpDestVertices)
         {
-            lpCommand = reinterpret_cast<ImCommandPushMaskTextureState<V>*>(
-                mpWriteBuffer->mpu8CommandBuffer + luPos);
-            lpCommand->muSize = luRecord;
-            lpCommand->muType = IM_CMD_PUSH_MASK;                             // 17
-            mpWriteBuffer->muCommandBufferWritePos = luPos + luRecord;
+            CgsDev::Assert::BeginAssert();
+            CgsDev::Assert::FireAssert("Im2dRenderBuffer: Push Mask, we have run out of vertex buffer space...",
+                CGS_ASSERT_LOCATION("..\\..\\..\\GameShared\\GameClasses\\Graphics/ImmediateMode/ImRenderBuffer/CgsIm2dRenderBuffer.h", 178));
+            CgsDev::Assert::EndAssert();
         }
-        else
-        {
-            SetBufferFullRewindToLastEndRender();
-        }
-
-        // The 2-vertex corner run (X360: an inline carve of 40 == 2*sizeof(V) bytes from the
-        // vertex stream; AllocVertices(2) is the identical size-checked bump-allocate).
-        V* lpRun = AllocVertices(2u);
-
-        // Only stamp the payload + copy the corners when both the command slot and the run
-        // carved successfully (the guest's `if (v9 && v10)` guard).
-        if (lpCommand != 0 && lpRun != 0)
+        if (lpCommand && lpDestVertices)
         {
             lpCommand->mpTextureState = lpTextureState;
-            lpCommand->mpVertices     = lpRun;
-            lpRun[0] = lpaMaskVertices[0];   // min corner {pos, colour, uv}
-            lpRun[1] = lpaMaskVertices[1];   // max corner {pos, colour, uv}
+            lpCommand->mpVertices = lpDestVertices;
+            std::memcpy(lpDestVertices, lpVertices, 2 * sizeof(Basic2dColouredTexturedVertex));
         }
     }
 
@@ -418,12 +391,10 @@ namespace CgsGraphics
     // -------------------------------------------------------------------------
     // Explicit instantiation (PER MEMBER) for the screen-space 2D buffer the Apt/
     // Flapt/GUI rasteriser fills -- the <Basic2dColouredTexturedVertex> instance the
-    // X360 Im2dRenderBuffer bodies above were read from. Only the four members THIS
+    // X360 Im2dRenderBuffer bodies above were read from. Only the three members THIS
     // TU owns are instantiated. Generic members are instantiated individually in
     // CgsImRenderBufferTemplate.cpp; no whole-struct instantiation crosses TU bodies.
     // -------------------------------------------------------------------------
-    template void ImRenderBuffer<Basic2dColouredTexturedVertex>::PushMask(
-        const renderengine::TextureState*, const Basic2dColouredTexturedVertex*);
     template void ImRenderBuffer<Basic2dColouredTexturedVertex>::PopMask();
     template void ImRenderBuffer<Basic2dColouredTexturedVertex>::PushBoostBarColours(
         const rw::math::vpu::Vector4&, const rw::math::vpu::Vector4&);

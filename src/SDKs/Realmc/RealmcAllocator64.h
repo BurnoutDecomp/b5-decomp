@@ -1,4 +1,5 @@
 #pragma once
+#include <new>
 
 // ===========================================================================
 // RealmcCore::allocator<,64> -- the Realmc chunked-deque page allocator (the
@@ -173,41 +174,46 @@ public:
     // are NOT their own X360 functions: they are eastl::deque header code that ARTIST
     // expands into MemcardState (0x82C46528, 0x82C468B8).
 
-    // Front-dequeue one element (MemcardState::GetWaitingToStartTask): null when
-    //   empty (the front cursor has met the back cursor), else read the front element and advance
-    //   the front cursor, freeing the exhausted page via DoPopFront at a boundary.
-    Element PopFront()
-    {
-        if (mpFrontCur == mpBackCur)
-            return 0;
+    bool empty() const { return mpFrontCur == mpBackCur; }
+    Element front() const { return *reinterpret_cast<const Element*>(mpFrontCur); }
 
-        Element const lpValue = *reinterpret_cast<const Element*>(mpFrontCur);
-        if (mpFrontCur + sizeof(Element) != mpFrontEnd)
+    // ARTIST expands both at their one call site: 0x82C46590..0x82C465B4 and 0x82C468F0..0x82C4691C.
+    void pop_front()
+    {
+        if ((mpFrontCur + sizeof(Element)) != mpFrontEnd)
             mpFrontCur += sizeof(Element);
         else
             DoPopFront();
-        return lpValue;
     }
 
-    // Back-enqueue one element (X360 PutInStartWaitingQueue): write iValue at the
-    //   back cursor and advance it, allocating a fresh page via DoPushBack when the
-    //   current page is full.
-    void PushBack(Element pValue)
+    void push_back(const Element& rValue)
     {
-        char* lpCur = mpBackCur;
-        if (lpCur + sizeof(Element) != mpBackEnd)
+        if ((mpBackCur + sizeof(Element)) != mpBackEnd)
         {
-            mpBackCur = lpCur + sizeof(Element);
-            if (lpCur)
-                *reinterpret_cast<Element*>(lpCur) = pValue;
+            char* const lpSlot = mpBackCur;
+            mpBackCur += sizeof(Element);
+            new (lpSlot) Element(rValue);
         }
         else
-        {
-            DoPushBack(&pValue);
-        }
+            DoPushBack(&rValue);
     }
 
-private:
+protected:
+    // eastl::DequeIterator::SetSubarray, over the two iterators' words.
+    static void SetSubarray(char**& rppSlot, char*& rpBegin, char*& rpEnd, char** ppSlot)
+    {
+        rppSlot = ppSlot;
+        rpBegin = *ppSlot;
+        rpEnd   = rpBegin + KU_PageBytes;
+    }
+
+    // eastl::DequeBase::DoFreePtrArray, with a null test of its own (cr0 at 0x82C45A44).
+    void DoFreePtrArray(char** ppArray, std::size_t nCount)
+    {
+        if (ppArray)
+            allocator().deallocate(ppArray, nCount * sizeof(char*));
+    }
+
     char** mppPageArray;  // +0x00
     int    mnPageSlots;   // +0x04
     char*  mpFrontCur;    // +0x08  read cursor  (deque iterator `cur`)
@@ -228,6 +234,35 @@ private:
     // free on one side (nSide == 0: front, else back), then reseat the front/back
     // node, begin and end. DoPushBack calls it as (1, 1). Body: RealmcAllocator64.cpp.
     void DoReallocPt(unsigned int nAdditionalSlots, int nSide);
+};
+
+// The queue itself, eastl::deque<IRunnableTask*, allocator, 64> over the base above: its destructor walks the elements
+// (pointers, nothing to destroy) and is expanded in ~MemcardState (0x82C464A8..0x82C464D8) before the base's 0x82C45A10.
+class TaskDeque : public Allocator64
+{
+public:
+    explicit TaskDeque(unsigned int nByteCapacity, const allocator& rAllocator = allocator())
+        : Allocator64(nByteCapacity, rAllocator)
+    {
+    }
+
+    ~TaskDeque()
+    {
+        char* const lpLast = mpBackCur;
+        char*  lpCurrent = mpFrontCur;
+        char*  lpEnd     = mpFrontEnd;
+        char** lppSlot   = mppFrontSlot;
+        while (lpCurrent != lpLast)
+        {
+            lpCurrent += sizeof(Element);
+            if (lpCurrent == lpEnd)
+            {
+                ++lppSlot;
+                lpCurrent = *lppSlot;
+                lpEnd     = lpCurrent + KU_PageBytes;
+            }
+        }
+    }
 };
 
 } // namespace RealmcCore

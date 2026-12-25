@@ -197,7 +197,7 @@ PropUpdateNotificationQueue* RootInputBuffer::GetPropUpdateNotificationQueue()
 // Pairs with the non-const write-lock overload at X360 0x823B8518.
 const PropUpdateNotificationQueue* RootInputBuffer::GetPropUpdateNotificationQueue() const
 {
-    CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading\n");
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 225);
     return &mPropUpdateNotificationQueue;
 }
 

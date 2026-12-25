@@ -121,8 +121,7 @@ void InputBuffer::UpdateBody(u32 luIndex, const rw::collision::AABBox* lpAabb,
 // "Not locked for writing\n", trailing newline included -- they are streamed into the
 // assert message buffer).
 // ---------------------------------------------------------------------------------
-static const char KAC_OVERLAP_IO_ASSERT_FILE[] =
-    "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\contactgen\\CgsOverlapGenerationModuleIO.h";
+#define KAC_OVERLAP_IO_ASSERT_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\contactgen\\CgsOverlapGenerationModuleIO.h"
 
 const InAddBodyQueue* InputBuffer::GetAddBodyQueue() const
 {

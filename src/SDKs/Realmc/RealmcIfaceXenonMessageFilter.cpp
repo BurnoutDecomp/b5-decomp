@@ -93,7 +93,7 @@ void XenonMessageFilter::ProcessMessage(RealmcCore::MessageClear* /*pMessage*/)
 // ---------------------------------------------------------------------------
 void XenonMessageFilter::ProcessMessage(RealmcCore::MessageTrc* pMessage)
 {
-    if (static_cast<RealmcCore::MemcardState*>(mpHandler)->GetAutosaveState())
+    if (static_cast<RealmcCore::MemcardState*>(mpHandler)->GetAutosaveState() == true)   // 0x82B54C5C compares with 1
     {
         const u32 luNumOptions = static_cast<u32>(pMessage->GetTrc().GetNumOptions());
         if (luNumOptions == 1)

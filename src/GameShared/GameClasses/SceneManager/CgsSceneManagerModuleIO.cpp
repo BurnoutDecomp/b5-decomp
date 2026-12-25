@@ -8,8 +8,7 @@
 
 namespace
 {
-    const char KAC_SCENE_MANAGER_IO_ARTIST_FILE[] =
-        "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\CgsSceneManagerModuleIO.cpp";
+#define KAC_SCENE_MANAGER_IO_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\CgsSceneManagerModuleIO.cpp"
 }
 
 // -----------------------------------------------------------------------------

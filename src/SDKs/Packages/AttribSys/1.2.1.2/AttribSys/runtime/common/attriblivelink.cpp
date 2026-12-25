@@ -76,13 +76,19 @@ namespace Attrib
 
         bool operator<(const EditSpecifier& lrOther) const
         {
-            if (mClassKey != lrOther.mClassKey)
-                return mClassKey < lrOther.mClassKey;
-            if (mCollectionKey != lrOther.mCollectionKey)
+            if (mClassKey == lrOther.mClassKey)
+            {
+                if (mCollectionKey == lrOther.mCollectionKey)
+                {
+                    if (mAttribKey == lrOther.mAttribKey)
+                    {
+                        return mIndex < lrOther.mIndex;
+                    }
+                    return mAttribKey < lrOther.mAttribKey;
+                }
                 return mCollectionKey < lrOther.mCollectionKey;
-            if (mAttribKey != lrOther.mAttribKey)
-                return mAttribKey < lrOther.mAttribKey;
-            return mIndex < lrOther.mIndex;
+            }
+            return mClassKey < lrOther.mClassKey;
         }
 
         const char* Decode(const char* lpcText);

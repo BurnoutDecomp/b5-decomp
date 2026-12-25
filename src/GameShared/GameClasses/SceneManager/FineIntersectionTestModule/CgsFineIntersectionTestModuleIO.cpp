@@ -12,8 +12,7 @@ namespace FineIntersectionTestIO
 {
     namespace
     {
-        const char KAC_FINE_IO_ARTIST_FILE[] =
-            "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\fineintersectiontestmodule\\CgsFineIntersectionTestModuleIO.h";
+#define KAC_FINE_IO_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\fineintersectiontestmodule\\CgsFineIntersectionTestModuleIO.h"
     }
 
     const OutputBuffer::LineTestIntersectionArray* OutputBuffer::GetLineTestIntersectionArray() const   // :188

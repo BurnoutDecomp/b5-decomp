@@ -21,8 +21,7 @@ namespace SpatialPartitionIO
 {
     namespace
     {
-        const char KAC_SPATIAL_PARTITION_ARTIST_FILE[] =
-            "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\spatialpartitionmodule\\CgsSpatialPartitionManagerIO.h";
+#define KAC_SPATIAL_PARTITION_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\spatialpartitionmodule\\CgsSpatialPartitionManagerIO.h"
     }
 
     // X360 0x828AFD98: read-lock (bit 4) handle to the embedded spatial-partition update queue.

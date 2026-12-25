@@ -8,8 +8,7 @@ namespace SceneManagerIO
 {
     namespace
     {
-        const char KAC_SCENE_INPUT_READ_ARTIST_FILE[] =
-            "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\CgsSceneManagerModuleIO.h";
+#define KAC_SCENE_INPUT_READ_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\CgsSceneManagerModuleIO.h"
     }
 
     // X360 0x825BD8C0: write-lock (bit 3) handle to the embedded scene-update input aggregate (this+16).

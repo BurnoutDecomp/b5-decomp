@@ -152,6 +152,9 @@ public:
     // Empty: a temporary of it stores nothing (the MemcardState constructor, 0x82C47340).
     allocator() {}
 
+    // A call to the shared empty body in ARTIST (0x82B55914 passes the string's allocator word and the caller's).
+    allocator(const allocator& rOther);
+
     // @ 0x82C44BC8 -- forwards to g_pRealmcAllocator->Alloc(nSize,
     //                 "RealmcCore::allocator", nExtra).
     void* allocate(std::size_t nSize, int nExtra);
@@ -464,6 +467,8 @@ public:
     // Additive accessor (FLAG: not its own console function): the held message,
     // read by name where the console reads +4 of a MessagePtr.
     Message* Get() const { return mpMessage; }
+
+    bool operator==(const MessagePtr& rOther) const { return mpMessage == rOther.mpMessage; }
 
     // Same backend routing as Message (the scalar deleting destructor frees the
     // object through backend slot +0xC with its size).

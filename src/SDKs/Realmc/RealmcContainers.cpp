@@ -20,7 +20,7 @@ namespace RealmcCore
 // empty String16's begin/end here and its capEnd one char16 past it -- the two
 // X360 globals unk_8324FFF4 / unk_8324FFF6 are exactly 2 bytes (one char16)
 // apart, i.e. a single-element zero buffer, the EASTL empty-string terminator.
-static char16_t gRealmcEmptyString16[1] = { 0 };
+char16_t gRealmcEmptyString16[1] = { 0 };
 
 // ---------------------------------------------------------------------------
 // String16 special members -- the eastl::basic_string ctor/dtor the X360 folds
@@ -33,203 +33,11 @@ static char16_t gRealmcEmptyString16[1] = { 0 };
 // name word is a stateless-allocator slot never read on this platform (AllocateSelf
 // leaves it too); it is zeroed here for defined behaviour.
 // ---------------------------------------------------------------------------
-String16::String16()
+// eastl::destruct: the value's address stays in a register of its own in the two list teardowns (r30 at 0x82C46B8C).
+template <typename T>
+inline void destruct(T* p)
 {
-    mpBegin         = gRealmcEmptyString16;
-    mpEnd           = gRealmcEmptyString16;
-    mpCapEnd        = gRealmcEmptyString16 + 1;
-}
-
-String16::String16(const char16_t* pFirst, const char16_t* pLast)
-{
-    RangeInitialize(pFirst, pLast);   // seats begin/end/capEnd (allocates when non-empty)
-}
-
-// ---------------------------------------------------------------------------
-// String16::String16(const char16_t*, const allocator&)
-//
-//   begin = end = capEnd = 0
-//   copy the allocator                         (an empty body)
-//   n = char16 count up to the terminating 0   (halfword scan)
-//   RangeInitialize(pString, pString + n)
-// ---------------------------------------------------------------------------
-String16::String16(const char16_t* pString, const allocator& /*rAllocator*/)
-{
-    mpBegin         = 0;
-    mpEnd           = 0;
-    mpCapEnd        = 0;
-
-    const char16_t* pEnd = pString;
-    while (*pEnd != 0)
-    {
-        ++pEnd;
-    }
-    RangeInitialize(pString, pEnd);
-}
-
-
-// ---------------------------------------------------------------------------
-// String16::AllocateSelf @ 0x82B55508
-//
-//   if (nCapacity <= 1) { begin = end = &empty ; capEnd = &empty + 1 }   (no alloc)
-//   else { buf = allocate(2*nCapacity) ; begin = end = buf ; capEnd = buf + nCapacity }
-//
-// The X360 allocate call passes `this + 0xC` as the (stateless) allocator's
-// implicit `this`; it is ignored, so the static adaptor is called directly. The
-// small path never reassigns r3, so the X360 returns the container pointer there.
-// ---------------------------------------------------------------------------
-void* String16::AllocateSelf(unsigned int nCapacity)
-{
-    if (nCapacity <= 1u)
-    {
-        mpBegin  = gRealmcEmptyString16;
-        mpEnd    = gRealmcEmptyString16;
-        mpCapEnd = gRealmcEmptyString16 + 1;
-        return this;                                        // X360 leaves r3 == this
-    }
-
-    char16_t* pBuffer =
-        static_cast<char16_t*>(mAllocator.allocate(2u * nCapacity, 0));  // 2 bytes / char16
-    mpBegin  = pBuffer;
-    mpEnd    = pBuffer;
-    mpCapEnd = pBuffer + nCapacity;                         // buf + 2*nCapacity bytes
-    return pBuffer;
-}
-
-// ---------------------------------------------------------------------------
-// String16::RangeInitialize @ 0x82B55580
-//
-//   count = (pLast - pFirst)           (X360: (a3 - a2) >> 1 over char16)
-//   AllocateSelf(count + 1)
-//   memcpy(mpBegin, pFirst, count * 2)
-//   mpEnd = mpBegin + count ; mpBegin[count] = 0    (X360 sthx: 16-bit NUL store)
-// ---------------------------------------------------------------------------
-void String16::RangeInitialize(const char16_t* pFirst, const char16_t* pLast)
-{
-    const std::size_t nCount = static_cast<std::size_t>(pLast - pFirst);
-
-    AllocateSelf(static_cast<unsigned int>(nCount) + 1u);
-
-    std::memcpy(mpBegin, pFirst, nCount * sizeof(char16_t));
-    mpEnd = mpBegin + nCount;
-    *mpEnd = 0;                                             // NUL-terminate
-}
-
-// ---------------------------------------------------------------------------
-// String16::erase @ 0x82B57758
-//
-//   if (pFirst != pLast) {
-//     memmove(pFirst, pLast, ((mpEnd - pLast) + 1) * 2)    (tail incl. the NUL)
-//     mpEnd -= (pLast - pFirst)
-//   }
-//   return pFirst;
-// ---------------------------------------------------------------------------
-char16_t* String16::erase(char16_t* pFirst, char16_t* pLast)
-{
-    if (pFirst != pLast)
-    {
-        const std::size_t nTail = static_cast<std::size_t>(mpEnd - pLast) + 1u;
-        std::memmove(pFirst, pLast, nTail * sizeof(char16_t));
-        mpEnd -= (pLast - pFirst);
-    }
-    return pFirst;
-}
-
-// ---------------------------------------------------------------------------
-// String16::assign
-//
-//   n = pLast - pFirst ; size = mpEnd - mpBegin
-//   if (n <= size) { memcpy(mpBegin, pFirst, 2n) ; erase(mpBegin + n, mpEnd) }
-//   else           { memcpy(mpBegin, pFirst, 2*size) ; append(pFirst + size, pLast) }
-//   return *this
-// ---------------------------------------------------------------------------
-String16& String16::assign(const char16_t* pFirst, const char16_t* pLast)
-{
-    const std::size_t nCount = static_cast<std::size_t>(pLast - pFirst);
-    const std::size_t nSize  = static_cast<std::size_t>(mpEnd - mpBegin);
-
-    if (nCount <= nSize)
-    {
-        std::memcpy(mpBegin, pFirst, nCount * sizeof(char16_t));
-        erase(mpBegin + nCount, mpEnd);
-    }
-    else
-    {
-        std::memcpy(mpBegin, pFirst, nSize * sizeof(char16_t));
-        append(pFirst + nSize, pLast);
-    }
-    return *this;
-}
-
-// ---------------------------------------------------------------------------
-// String16::append
-//
-//   if (pFirst == pLast) return *this
-//   n = pLast - pFirst ; size = mpEnd - mpBegin ; cap = (mpCapEnd - mpBegin) - 1
-//   newSize = size + n
-//   if (newSize > cap) {
-//     grow   = cap > 8 ? 2 * cap : 8
-//     length = max(grow, newSize) + 1
-//     buf = allocate(2 * length)
-//     memcpy(buf, mpBegin, 2 * size) ; memcpy(buf + size, pFirst, 2n)
-//     buf[newSize] = 0
-//     if ((mpCapEnd - mpBegin) > 1 && mpBegin) deallocate(mpBegin, 2 * (mpCapEnd - mpBegin))
-//     mpBegin = buf ; mpEnd = buf + newSize ; mpCapEnd = buf + length
-//   } else {
-//     memcpy(mpEnd + 1, pFirst + 1, 2 * (n - 1))   ; everything but the first char
-//     mpEnd[n] = 0 ; *mpEnd = *pFirst              ; the old terminator slot last
-//     mpEnd += n
-//   }
-// ---------------------------------------------------------------------------
-String16& String16::append(const char16_t* pFirst, const char16_t* pLast)
-{
-    if (pFirst == pLast)
-    {
-        return *this;
-    }
-
-    const std::size_t nCount    = static_cast<std::size_t>(pLast - pFirst);
-    const std::size_t nSize     = static_cast<std::size_t>(mpEnd - mpBegin);
-    const std::size_t nCapacity = static_cast<std::size_t>(mpCapEnd - mpBegin) - 1u;
-    const std::size_t nNewSize  = nSize + nCount;
-
-    if (nNewSize > nCapacity)
-    {
-        std::size_t nGrow = 8u;
-        if (nCapacity > 8u)
-        {
-            nGrow = 2u * nCapacity;
-        }
-        const std::size_t nLength = ((nGrow < nNewSize) ? nNewSize : nGrow) + 1u;
-
-        char16_t* pNew = static_cast<char16_t*>(
-            mAllocator.allocate(nLength * sizeof(char16_t), 0));
-        std::memcpy(pNew, mpBegin, nSize * sizeof(char16_t));
-        char16_t* pNewEnd = pNew + nSize;
-        std::memcpy(pNewEnd, pFirst, nCount * sizeof(char16_t));
-        pNewEnd += nCount;
-        *pNewEnd = 0;
-
-        const std::ptrdiff_t nOldCapacity = mpCapEnd - mpBegin;
-        if (nOldCapacity > 1 && mpBegin)
-        {
-            mAllocator.deallocate(mpBegin,
-                                  static_cast<std::size_t>(nOldCapacity) * sizeof(char16_t));
-        }
-
-        mpBegin  = pNew;
-        mpEnd    = pNewEnd;
-        mpCapEnd = pNew + nLength;
-    }
-    else
-    {
-        std::memcpy(mpEnd + 1, pFirst + 1,
-                    static_cast<std::size_t>(pLast - (pFirst + 1)) * sizeof(char16_t));
-        mpEnd[nCount] = 0;
-        *mpEnd = *pFirst;
-        mpEnd += nCount;
-    }
-    return *this;
+    p->T::~T();
 }
 
 // ---------------------------------------------------------------------------
@@ -291,10 +99,7 @@ MessageListNode* MessageList::DoCreateNode(const MessagePtr& rValue)
 {
     MessageListNode* pNode =
         static_cast<MessageListNode*>(mAllocator.allocate(sizeof(MessageListNode), 0));
-    if (pNode)
-    {
-        new (&pNode->maValue) MessagePtr(rValue);   // AddRefs the message
-    }
+    new (&pNode->maValue) MessagePtr(rValue);   // AddRefs the message: placement new tests this address itself (ARTIST 0x82C461B4)
     return pNode;
 }
 
@@ -314,10 +119,7 @@ ResponseListNode* ResponseList::DoCreateNode(const MessageResponsePair& rValue)
 {
     ResponseListNode* pNode =
         static_cast<ResponseListNode*>(mAllocator.allocate(sizeof(ResponseListNode), 0));
-    if (pNode)
-    {
-        new (&pNode->maValue) MessageResponsePair(rValue);   // AddRefs both objects
-    }
+    new (&pNode->maValue) MessageResponsePair(rValue);   // AddRefs both objects: placement new tests this address itself (ARTIST 0x82C461B4)
     return pNode;
 }
 
@@ -341,7 +143,7 @@ void ResponseList::DoClear()
     {
         ResponseListNode* pCur = static_cast<ResponseListNode*>(pNode);
         pNode = pNode->mpNext;                              // advance before free
-        pCur->maValue.~MessageResponsePair();
+        destruct(&pCur->maValue);
         g_pRealmcAllocator->Free(pCur, sizeof(ResponseListNode));
     }
 }
@@ -357,7 +159,7 @@ void ResponseList::DoErase(ResponseListNode* pNode)
 {
     pNode->mpPrev->mpNext = pNode->mpNext;
     pNode->mpNext->mpPrev = pNode->mpPrev;
-    pNode->maValue.~MessageResponsePair();
+    destruct(&pNode->maValue);
     g_pRealmcAllocator->Free(pNode, sizeof(ResponseListNode));
 }
 
@@ -368,11 +170,11 @@ void ResponseList::DoErase(ResponseListNode* pNode)
 //
 // The console returns the iterator by value through the hidden result slot.
 // ---------------------------------------------------------------------------
-MessageListNodeBase* ResponseList::erase(MessageListNodeBase* pPosition)
+ResponseList::iterator ResponseList::erase(iterator position)
 {
-    pPosition = pPosition->mpNext;
-    DoErase(static_cast<ResponseListNode*>(pPosition->mpPrev));
-    return pPosition;
+    ++position;
+    DoErase(static_cast<ResponseListNode*>(position.mpNode->mpPrev));
+    return position;
 }
 
 } // namespace RealmcCore
