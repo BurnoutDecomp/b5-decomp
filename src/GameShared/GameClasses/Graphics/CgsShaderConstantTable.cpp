@@ -226,7 +226,7 @@ void ShaderConstantTable::AddShaderConstant(u32 luIndex, const char* lpcName, u8
 // Widens the three-row affine into a full Matrix44: rows 0..2 get their w lane forced
 // to 0 and row 3 (the translation) gets w = 1. That is exactly the asm's four
 // vrlimi128 inserts (a zero vector into rows 0..2, vcfsx-produced 1.0f into row 3).
-void ShaderConstantTable::SetShaderConstantData(u32 luIndex, Matrix44Affine lValue)
+void ShaderConstantTable::SetShaderConstantData(u32 luIndex, Matrix44Affine::InParam lValue)
 {
     if (!(luIndex < mu8NumUsedConstants))
     {

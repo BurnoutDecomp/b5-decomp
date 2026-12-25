@@ -232,6 +232,8 @@ public:
 
         return lvResultPlusOne - rw::math::vpu::GetVecFloat_One();
     }
+    // DWARF CgsRandom.h, beside RandomVecFloat: the draw stretched to [-1, 1). ARTIST expands it in RenderTrafficCar.
+    __forceinline rw::math::vpu::VecFloat RandomSignedVecFloat();
     // DWARF CgsRandom.h:98 and :102; defined below the class (see the definitions).
     __forceinline rw::math::vpu::Vector3 RandomVector3();
     __forceinline rw::math::vpu::Vector4 RandomVector4();
@@ -343,6 +345,14 @@ __forceinline rw::math::vpu::Vector3 Random::RandomVector3()
     mauIntegerBuffer[muOldestBufferIndex + 2] = ConvertUnsignedFixed32ToFloatRepresentation(luRandomA);
     muOldestBufferIndex += 3;
     return lvResultPlusOne - rw::math::vpu::GetVector3_One();
+}
+
+// ARTIST has no copy of it: RenderTrafficCar 0x8272B098..0x8272B0D8 (the sum before the refill's store, the subtraction last).
+__forceinline rw::math::vpu::VecFloat Random::RandomSignedVecFloat()
+{
+    rw::math::vpu::VecFloat lvResult = RandomVecFloat();
+    lvResult += lvResult;
+    return lvResult - rw::math::vpu::GetVecFloat_One();
 }
 
 // DWARF CgsRandom.h:496 (local lvResult :499): RandomVector3 stretched to [-1, 1). ARTIST keeps no copy and expands both calls in

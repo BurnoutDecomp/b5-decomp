@@ -1096,8 +1096,8 @@ void RacingLineGenerator::GuessInwardsSectionPortal(SectionData* lpSection, Vect
 
     const AISection* lpAISection = lpSection->mpLineSection;
     s32 liSideIndex;
-    s32 liLastIndex = KI_AI_SECTION_EDGES - 1;
     s32 liMatchedEdge = -1;
+    s32 liLastIndex = KI_AI_SECTION_EDGES - 1;
 
     // The edge of the footprint this portal lies on.
     for (liSideIndex = 0; liSideIndex < KI_AI_SECTION_EDGES; ++liSideIndex)

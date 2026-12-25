@@ -87,6 +87,10 @@ namespace fpu
     {
         return Sqrt(vec.X() * vec.X() + vec.Y() * vec.Y());
     }
+
+    // DecFIGS constants_operation.h: the float pair of zeros and of ones (RenderTrafficCar's glass UV scales, 0x82729768 and 0x8272A6A8).
+    inline Vector2Template<float> GetVector2_Zero() { return Vector2Template<float>(0.0f, 0.0f); }
+    inline Vector2Template<float> GetVector2_One() { return Vector2Template<float>(1.0f, 1.0f); }
 }
 }
 }

@@ -8,6 +8,7 @@
 // loads the GameShared-relative spelling (string 0x82007258); the unit reads the header with the relative selector.
 #define CGS_RESOURCE_PTR_MATCH_RELATIVE_ASSERTS
 #include "../World/AI/BrnAIModule.cpp"
+#include "../World/AI/BrnAIModuleBridges.cpp"
 #include "../World/AI/BrnAIModule_Drive.cpp"  // holds functions of BrnAIModule.cpp (x360 tree split)
 #include "../World/AI/BrnAIModule_ResetPump.cpp"  // holds functions of BrnAIModule.cpp (x360 tree split)
 #include "../World/AI/BrnAICar.cpp"

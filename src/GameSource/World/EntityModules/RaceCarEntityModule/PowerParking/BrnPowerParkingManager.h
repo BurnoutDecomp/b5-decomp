@@ -20,6 +20,14 @@ namespace BrnWorld
 #include "rw/math/vpu/vector3_operation.h"           // rw::math::vpu::operator- / operator+
 #include "SDKs/EATech/include/rw/math/vpu/detail/trig_operation_inline.h"   // rw::math::vpu::ATan2
 #include "rw/math/fpu/scalar_operation.h"            // rw::math::fpu::Min (the console's fsel Min)
+// These come before the vehicle physics constants the GameState header brings in: 0x820BA2AC, 0x820BA2B0, 0x820BA3D0, 0x820BA3D4,
+// 0x820BA3DC, 0x820BA3E8, then 0x820BA3F0 (the physics unit has the same run from 0x8208F884).
+#include "GameSource/Network/Utilities/BrnNetworkRounder.h"
+#include "GameShared/GameClasses/Fonts/CgsUnicode.h"
+#include "GameShared/GameClasses/Graphics/CgsCamera.h"
+#include "rw/audio/core/plugins/LowPassFir64.h"
+#include "rw/audio/core/util.h"
+#include "GameSource/Replays/Stream/BrnReplayStreamHeader.h"
 #include "GameSource/GameState/BrnGameStateSharedIO.h"  // BrnGameState::GameStateModuleIO::EGameModeType (Update's by-value param)
 
 #include <xtl.h>

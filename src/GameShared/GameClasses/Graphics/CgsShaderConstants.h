@@ -233,7 +233,7 @@ struct ShaderConstantTable
         lpDest[2] = lValue.zAxis;
         lpDest[3] = lValue.wAxis;
     }
-    void SetShaderConstantData(u32 luIndex, Matrix44Affine lValue);
+    void SetShaderConstantData(u32 luIndex, Matrix44Affine::InParam lValue);   // ARTIST callers pass the matrix itself in r5, no copy (0x822C4D60)
 
     // CgsShaderConstants.h:454-524 - the SetShaderConstantArrayData overload family.
     void SetShaderConstantArrayData(u32 luIndex, const rw::math::vpu::Vector3* lpaValues);

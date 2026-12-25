@@ -427,6 +427,16 @@ namespace vpu
         void SetZ(Vector3 lV) { SetRow(2, lV); }
         void SetW(Vector3 lV) { SetRow(3, lV); }
 
+        // DWARF matrix44affine.h: the rows by axis name (RenderTrafficCar's call list has WAxis).
+        Vector3& XAxis() { return xAxis; }
+        Vector3& YAxis() { return yAxis; }
+        Vector3& ZAxis() { return zAxis; }
+        Vector3& WAxis() { return wAxis; }
+        const Vector3& XAxis() const { return xAxis; }
+        const Vector3& YAxis() const { return yAxis; }
+        const Vector3& ZAxis() const { return zAxis; }
+        const Vector3& WAxis() const { return wAxis; }
+
         Vector3& Right() { return xAxis; }
         Vector3& Up() { return yAxis; }
         Vector3& At() { return zAxis; }

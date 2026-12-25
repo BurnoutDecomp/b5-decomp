@@ -41,7 +41,7 @@
 // "Graphics/Vehicles.../Wheels to Render" -- the shared wheel-count switch RenderRaceCar and
 // TrafficEntityModule::RenderTrafficCar read (defined beside RenderRaceCar). The console keeps it
 // as a u32 and registers it through the u32 variable path.
-extern s32 giWheelsToRender;
+extern u32 giWheelsToRender;
 
 namespace BrnWorld
 {
@@ -224,7 +224,7 @@ void RaceCarEntityModuleDebugComponent::OnActivate()
     SetStep(&mpRaceCarEntityModule->DEBUG_mfSelfIlluminationB, 0.1f);
 
     // ---- wheel count: registered under its absolute path, straight into the variable manager ----
-    u32* lpuWheelsToRender = reinterpret_cast<u32*>(&giWheelsToRender);   // a u32 on the console
+    u32* lpuWheelsToRender = &giWheelsToRender;
     GetUI().GetVariableManager().RegisterVariable(lpuWheelsToRender, "Graphics/Vehicles...", "Wheels to Render");
     SetRange(lpuWheelsToRender, 0u, 4);
 

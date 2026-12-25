@@ -4176,7 +4176,7 @@ namespace BrnPhysics
 // every loop iteration (a debug slider can move under the loop) and
 // TrafficEntityModule::RenderTrafficCar @0x82728B08 shares it, which is why it is a
 // plain global here and not a file-static.
-s32 giWheelsToRender = 4;
+u32 giWheelsToRender = 4;
 
 // 0x82FAD6F0, BrnWorld::KVF_BLURRED_WHEEL_VELOCITY (BrnWorldSharedConstants.h:83). Constant 25's lane x is
 // angularVelocity / KVF_BLURRED_WHEEL_VELOCITY clamped to 1, and the same value picks the

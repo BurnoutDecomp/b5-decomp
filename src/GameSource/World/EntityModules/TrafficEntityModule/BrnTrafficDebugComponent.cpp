@@ -2288,9 +2288,9 @@ void DebugComponent::DrawPickedVehicle(CgsDev::Debug3DImmediateRender* lpDisplay
             CgsGeometric::Sphere lVehicleSphere;
             lVehicleSphere.Set(lVehicleMatrix.GetW(), lVehicleHalfSize.GetZ());
 
-            const bool lbIntersect = CgsGeometric::TestLineSphere(lVehicleSphere, lCameraTransform.GetW(),
-                                                                  lCameraTransform.GetZ(), 500.0f).GetBool();
-            if (lbIntersect)
+            // DWARF names a bool; ARTIST tests the mask TestLineSphere returns, with no 0/1 value in between (0x82755588).
+            const rw::math::vpu::MaskScalar lbIntersect = CgsGeometric::TestLineSphere(lVehicleSphere, lCameraTransform.GetW(), lCameraTransform.GetZ(), 500.0f);
+            if (lbIntersect.GetBool())
             {
                 const Vector3 lDiff = lVehicleSphere.GetPosition() - lCameraTransform.GetW();
                 const VecFloat lfDiffSq = rw::math::vpu::MagnitudeSquared(lDiff);

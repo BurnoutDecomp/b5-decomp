@@ -59,6 +59,21 @@ namespace vpu
         return Matrix44Affine(__vspltisw(0), __vspltisw(0), __vspltisw(0), __vspltisw(0));
     }
 
+    // DecFIGS matrix44affine_operation_inline.h:600 (locals row0 .. row3, :602 .. :605): the scale's lanes on the diagonal of a
+    // zero matrix. ARTIST expands both calls in BrnTraffic::TrafficEntityModule::RenderTrafficCar (0x8272B294 on, vrlimi128
+    // masks 8, 4 and 2) and keeps no copy.
+    __forceinline Matrix44Affine Matrix44AffineFromScale(Vector3::InParam scale)
+    {
+        VectorIntrinsic row0 = __vspltisw(0);
+        VectorIntrinsic row1 = __vspltisw(0);
+        VectorIntrinsic row2 = __vspltisw(0);
+        VectorIntrinsic row3 = __vspltisw(0);
+        row0 = _asmSwizzleStore<VectorAxisX, VectorAxisX>(row0, scale.mV);
+        row1 = _asmSwizzleStore<VectorAxisY, VectorAxisY>(row1, scale.mV);
+        row2 = _asmSwizzleStore<VectorAxisZ, VectorAxisZ>(row2, scale.mV);
+        return Matrix44Affine(row0, row1, row2, row3);
+    }
+
     // DecFIGS rw/math/vpu/detail/matrix44affine_operation_inline.h:614 (locals row0..row3 at :620..:623 and `one`
     // at :625, _compile/CgsSceneManagerUnity.cpp:17481); always_inline in the SDK (LegacySrc rwmath 1.02.00
     // matrix44affine_operation_inline.h:586 spells it `inline __attribute__ ((always_inline))`, the same keyword

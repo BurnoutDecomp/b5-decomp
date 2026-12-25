@@ -142,7 +142,7 @@ void AIModule::Update(CgsModule::IOBufferStack* lpInputBufferStack,
             CgsModule::IOHelper<RouteMapModuleIO::OutputBuffer> lpRouteOutputBuffer(lpOutputBufferStack, "Route");   // :657
 
             CgsModule::LockBuffersForIO(lpRouteInputBuffer);
-            lpRouteInputBuffer->GetRaceRouteRequestQueue()->Append(*lpInputBuffer->GetRaceRouteRequestQueue());
+            BridgeInputToRouteMapModule(lpRouteInputBuffer, lpInputBuffer);
             UpdateCars(lfSimTimeStep, lpRouteInputBuffer, lpOutputBuffer);
             mRouteRequestManager.Update(maAICars, GetPlayerCar(), GetAISectionsData(), lpRouteInputBuffer, &mBuzzBy);
             CgsModule::UnlockBuffersForIO(lpRouteInputBuffer);
@@ -151,7 +151,7 @@ void AIModule::Update(CgsModule::IOBufferStack* lpInputBufferStack,
 
             lpRouteOutputBuffer->LockForRead();
             UpdateCarRoutes(lpOutputBuffer, lpRouteOutputBuffer);
-            lpOutputBuffer->GetRouteMapResponseQueue()->Append(*static_cast<const RouteMapModuleIO::OutputBuffer*>(lpRouteOutputBuffer)->GetRouteResponseQueue());
+            BridgeRouteMapModuleToOutput(lpOutputBuffer, lpRouteOutputBuffer);
             lpRouteOutputBuffer->UnlockForRead();
         }
 
@@ -251,13 +251,13 @@ void AIModule::PausedUpdate( CgsModule::IOBufferStack* lpInputBufferStack,
         CgsModule::IOHelper<RouteMapModuleIO::OutputBuffer> lpRouteOutputBuffer(lpOutputBufferStack, "Route");   // 0x8279A390
 
         CgsModule::LockBuffersForIO(lpRouteInputBuffer);
-        lpRouteInputBuffer->GetRaceRouteRequestQueue()->Append(*lpInputBuffer->GetRaceRouteRequestQueue());      // 0x8279A3FC
+        BridgeInputToRouteMapModule(lpRouteInputBuffer, lpInputBuffer);      // 0x8279A3FC
         CgsModule::UnlockBuffersForIO(lpRouteInputBuffer);
 
         mRouteMapModule.Update(lpInputBufferStack, lpOutputBufferStack, lpRouteInputBuffer, lpRouteOutputBuffer);   // 0x8279A450
 
         lpRouteOutputBuffer->LockForRead();                                               // 0x8279A458
-        lpOutputBuffer->GetRouteMapResponseQueue()->Append(*static_cast<const RouteMapModuleIO::OutputBuffer*>(lpRouteOutputBuffer)->GetRouteResponseQueue());        // 0x8279A474
+        BridgeRouteMapModuleToOutput(lpOutputBuffer, lpRouteOutputBuffer);        // 0x8279A474
         lpRouteOutputBuffer->UnlockForRead();                                             // 0x8279A47C
     }   // ~lpRouteOutputBuffer -- 0x8279A488
 

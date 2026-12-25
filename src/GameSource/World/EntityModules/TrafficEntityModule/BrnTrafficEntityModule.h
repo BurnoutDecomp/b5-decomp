@@ -26,7 +26,6 @@
 #include "SDKs/EATech/rwcollision/volume_debug_access.h"   // ARTIST 0x82CD22D8
 #include "SharedClasses/Physics/Props/BrnPropConstants.h"
 #include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsDefaultValues.h"
-#include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleEvents.h"
 #include "GameShared/GameClasses/Geometric/Primitives/CgsTriangle4.h"   // ARTIST 0x82CD231C
 #include "types.hpp"
 #include "GameShared/GameClasses/Network/CgsNetworkConstants.h"        // u8/u16/u32/s8/s32/u64/f32
@@ -69,6 +68,7 @@
 #include "rw/audio/core/util.h"                                      // 0x820BA3DC
 #include "GameSource/Replays/Stream/BrnReplayStreamHeader.h"         // 0x820BA3E8
 #include "GameSource/Network/Parameters/BrnNetworkPlayerParams.h"    // reads 0x820BA2A4
+#include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleEvents.h"        // the vehicle physics constants, 0x820BA3F0
 #include "GameSource/Director/Camera/Camera.h"      // BrnDirector::Camera::Camera (mCameraLastFrame, DWARF :881)
 #include "GameShared/GameClasses/SceneManager/Collision/Primitives/CgsCollisionResult.h"   // 0x820BA4AC, then the joint stress limits, then the tweak constants
 #include "GameSource/Physics/DeformationManager/BrnDeformationConstants.h"
@@ -89,6 +89,7 @@
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficCarStreamer.h"      // TrafficCarStreamer
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficTweakConstants.h"   // TweakValues
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficFuzzyLogicBehaviours.h" // FuzzyBehaviourLogic
+#include "GameShared/GameClasses/RenderWare/Math/RwMathVectorTemplates.h"   // fpu::Vector2Template (SetGlassFractureConstants)
 #include "SharedClasses/Traffic/BrnTrafficDataResourceType.h"          // BrnTraffic::TrafficData (GetVehicleTypeRuntime's bound)
 #include "GameSource/World/EntityModules/TrafficEntityModule/SharedIO/BrnTrafficToRaceCarInterface.h" // NearMiss collections
 #include "GameSource/World/EntityModules/TrafficEntityModule/SharedIO/BrnTrafficAIInterfaces.h"       // BrnTrafficIO::KI_MAX_TRAFFIC_NEAR_A_RACECAR
@@ -172,7 +173,7 @@ namespace BrnTrafficIO { class OutputBuffer_Prepare; }
     // reference in r3, the Vector4 by value in v1.
     void SetGlassFractureConstants(f32 lfFractureStrength,
                                    f32 lfEqualisationFactor,
-                                   const Vector2& lvUVScale,
+                                   const rw::math::fpu::Vector2Template<f32>& lvUVScale,
                                    Vector4 lvUVOffsets);
 // ADDITIVE (world-drive wave: WorldModule::EntityModulePreSceneUpdate @0x827BD1F0
 // and EntityModulePostPhysicsUpdate @0x827D3F10 name these IO buffers).
