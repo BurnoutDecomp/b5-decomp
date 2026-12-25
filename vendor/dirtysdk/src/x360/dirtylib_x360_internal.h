@@ -7,7 +7,7 @@ struct NetCritT
 {
     DWORD owner;
     u32 count;
-    volatile LONG lock;
+    LONG lock;
     CRITICAL_SECTION section;
 };
 CGS_STATIC_ASSERT((sizeof(NetCritT) == 40), "X360 NetCritT size");

@@ -7,7 +7,7 @@
 // NetPrintf((fmt, ...)) is the SDK's debug print; the game build keeps it enabled and
 // routes it through NetPrintfCode, which writes to the debugger output.
 // Bodies: ../src/dirtylib.c (NetPrintfVerboseCode, the idle list, NetPrintWrapCode, NetPrintMemCode) and
-// ../src/x360/dirtylib_x360.cpp (NetPrintfCode).
+// ../src/x360/dirtylibxenon.c (NetPrintfCode).
 
 #ifdef __cplusplus
 extern "C" {

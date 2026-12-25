@@ -7,7 +7,7 @@
 #include <time.h>
 
 // DirtySDK 5.5.3 - platform/platform.h (string + time helpers subset).
-// Bodies: ../src/plat-str.c, ../src/plat-time.cpp.
+// Bodies: ../src/plat-str.c, ../src/plat-time.c.
 
 #ifdef __cplusplus
 extern "C" {

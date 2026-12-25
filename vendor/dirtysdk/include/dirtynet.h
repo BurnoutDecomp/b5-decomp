@@ -12,8 +12,10 @@
 #define SockaddrInit(pAddr, iFamily) { (pAddr)->sa_family = (iFamily); *(u16*)(pAddr)->sa_data = 0; \
     *(u32*)&(pAddr)->sa_data[2] = 0; *(u32*)&(pAddr)->sa_data[6] = 0; *(u32*)&(pAddr)->sa_data[10] = 0; }
 #define SockaddrInSetPort(pAddr, iPort) { (pAddr)->sa_data[0] = (u8)((iPort) >> 8); (pAddr)->sa_data[1] = (u8)(iPort); }
-#define SockaddrInSetAddr(pAddr, uAddr) { u32 val2 = (uAddr); ((u8*)(pAddr)->sa_data)[5] = (u8)val2; val2 >>= 8; \
-    ((u8*)(pAddr)->sa_data)[4] = (u8)val2; val2 >>= 8; ((u8*)(pAddr)->sa_data)[3] = (u8)val2; val2 >>= 8; ((u8*)(pAddr)->sa_data)[2] = (u8)val2; }
+#define SockaddrInSetAddr(pAddr, uAddr) { u32 val2 = (uAddr); (pAddr)->sa_data[5] = (char)val2; val2 >>= 8; \
+    (pAddr)->sa_data[4] = (char)val2; val2 >>= 8; (pAddr)->sa_data[3] = (char)val2; val2 >>= 8; (pAddr)->sa_data[2] = (char)val2; }
+#define SockaddrInSetMisc(pAddr, uMisc) { u32 val2 = (uMisc); (pAddr)->sa_data[9] = (char)val2; val2 >>= 8; \
+    (pAddr)->sa_data[8] = (char)val2; val2 >>= 8; (pAddr)->sa_data[7] = (char)val2; val2 >>= 8; (pAddr)->sa_data[6] = (char)val2; }
 #define SockaddrInGetAddr(pAddr) (((((((u8)(pAddr)->sa_data[2] << 8) | (u8)(pAddr)->sa_data[3]) << 8) | \
     (u8)(pAddr)->sa_data[4]) << 8) | (u8)(pAddr)->sa_data[5])
 #define SockaddrInGetMisc(pAddr) (((((((u8)(pAddr)->sa_data[6] << 8) | (u8)(pAddr)->sa_data[7]) << 8) | \

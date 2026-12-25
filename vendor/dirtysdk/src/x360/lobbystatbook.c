@@ -70,249 +70,133 @@ CGS_STATIC_ASSERT(offsetof(LobbyStatbookT, uSlotCount) == 0x34, "ARTIST statbook
 CGS_STATIC_ASSERT(sizeof(LobbyStatbookRowInfoT) == 0x114, "ARTIST row descriptor stride");
 CGS_STATIC_ASSERT(sizeof(LobbyStatbookViewInfoT) == 0x8c, "ARTIST statbook view stride");
 
-// ARTIST 0x82B237D0. The slots are allocated immediately after the header.
-LobbyStatbookT* LobbyStatbookCreate(LobbyApiRefT* pLobbyApi, u32 uSlots)
+// DWARF lobbystatbook.c:129; expanded in _LobbyStatbookViewCb (0x82B2320C..0x82B23234).
+static void _LobbyStatbookInitSlotRows(LobbyStatbookT* pStatbook, LobbyStatbookRowT* pRow, u32 uRowCount)
 {
-    const s32 iMemGroup = DirtyMemGroupQuery();
-    LobbyStatbookT* pStatbook;
-    if (!uSlots || uSlots > 1024)
+    u32 uSlotCount = pStatbook->uSlotCount;
+    u32 uSlotIndex;
+    for (uSlotIndex = 0; uSlotIndex != uSlotCount; ++uSlotIndex)
     {
-        NetPrintfCode("_LobbyStatbookCreate: uSlots %u is out of range\n", uSlots);
-        uSlots = 10;
+        LobbyStatbookSlotT* pSlot = &pStatbook->pSlots[uSlotIndex];
+        pSlot->pRows = pRow;
+        pRow += uRowCount;
     }
-    pStatbook = (LobbyStatbookT*)(DirtyMemAlloc(
-        sizeof(LobbyStatbookT) + uSlots * sizeof(LobbyStatbookSlotT), 0x6c737461, iMemGroup));
-    if (!pStatbook) return 0;
-    pStatbook->iMemGroup = iMemGroup;
-    pStatbook->pLobby = pLobbyApi;
-    pStatbook->pLocalize = 0;
-    pStatbook->eStatus = LOBBYSTATBOOK_STATUS_IDLE;
-    pStatbook->eDownloadStatus = LOBBYSTATBOOK_DOWNLOAD_STATUS_IDLE;
-    pStatbook->iError = 0;
-    memset(pStatbook->strViewName, 0, sizeof(pStatbook->strViewName));
-    pStatbook->pRowDescs = 0;
-    pStatbook->pSlots = (LobbyStatbookSlotT*)(pStatbook + 1);
-    memset(pStatbook->pSlots, 0, uSlots * sizeof(LobbyStatbookSlotT));
-    pStatbook->uRowCount = 0;
-    pStatbook->uSlotCount = (u16)uSlots;
-    pStatbook->uSlotDownloading = 0;
-    pStatbook->uViewCount = 0;
-    pStatbook->pViews = 0;
-    return pStatbook;
 }
 
-// ARTIST 0x82B23898.
-void LobbyStatbookDestroy(LobbyStatbookT* pStatbook)
-{
-    LobbyLocalizeDestroy(pStatbook->pLocalize);
-    if (pStatbook->pRowDescs) DirtyMemFree(pStatbook->pRowDescs, 0x6c737461, pStatbook->iMemGroup);
-    if (pStatbook->pViews) DirtyMemFree(pStatbook->pViews, 0x6c737461, pStatbook->iMemGroup);
-    DirtyMemFree(pStatbook, 0x6c737461, pStatbook->iMemGroup);
-}
-
-// ARTIST 0x82B23B70 (raw; slot availability and error word).
-s32 LobbyStatbookStatus(LobbyStatbookT* pStatbook, u32 uSlot)
-{
-    if (uSlot >= pStatbook->uSlotCount) return LOBBYSTATBOOK_ERROR_BAD_SLOT;
-    if (pStatbook->iError) return pStatbook->iError;
-    return pStatbook->pSlots[uSlot].bAvailable;
-}
-
-// ARTIST 0x82B23BD0.
-const char* LobbyStatbookRowData(LobbyStatbookT* pStatbook, u32 uSlot, u32 uRow,
-                                char* pBuffer, s32 iBuflen)
-{
-    LobbyStatbookSlotT* pSlot;
-    LobbyStatbookRowT* pRow;
-    if (uSlot >= pStatbook->uSlotCount) return NULL;
-    pSlot = &pStatbook->pSlots[uSlot];
-    // Two checks, as the PS3 -O0 body (0xEC0520) tests them.
-    if (!pSlot->bAvailable) return NULL;
-    if (uRow >= pStatbook->uRowCount) return NULL;
-    pRow = &pSlot->pRows[uRow];
-    if (pBuffer)
-        ds_strnzcpy(pBuffer, pRow->strValue, iBuflen);
-    return pRow->strValue;
-}
-
-// ARTIST 0x82B235E0, _LobbyStatbookRowCb.
-static void _LobbyStatbookRowCb(LobbyApiRefT* pLobby, LobbyApiMsgT* pMsg, void* pUserData)
-{
-    LobbyStatbookT* pStatbook = (LobbyStatbookT*)pUserData;
-    s32 iSlot;
-    const char* pStats;
-    LobbyStatbookSlotT* pSlot;
-    u32 uIndex;
-    (void)pLobby;
-    if (!(pStatbook->eDownloadStatus & LOBBYSTATBOOK_DOWNLOAD_STATUS_ROW))
-    {
-        NetPrintfCode("_LobbyStatbookRowCb: incorrectly triggered in state %d\n", pStatbook->eDownloadStatus);
-        return;
-    }
-    pStatbook->eDownloadStatus = (LobbyStatbookDownloadStatusE)(pStatbook->eDownloadStatus ^ 2);
-    if (pMsg->code)
-    {
-        if (pMsg->code == 0x69706572) pStatbook->iError = LOBBYSTATBOOK_ERROR_PLAYER_NOT_FOUND;
-        else if (pMsg->code == 0x74696d65) pStatbook->iError = LOBBYSTATBOOK_ERROR_TIMEOUT;
-        else
-        {
-            if (pMsg->code != 0x64626572 && pMsg->code != 0x6f766572)
-                NetPrintfCode("_LobbyStatbookRowCb: unexpected error %x\n", pMsg->code);
-            pStatbook->iError = LOBBYSTATBOOK_ERROR_MISC;
-        }
-        return;
-    }
-    iSlot = TagFieldGetNumber(TagFieldFind(pMsg->pData, "SLOT"), -1);
-    if (iSlot != pStatbook->uSlotDownloading)
-    {
-        NetPrintfCode("_LobbyStatbookRowCb: expected slot %u got %u\n", pStatbook->uSlotDownloading, iSlot);
-        return;
-    }
-    pStats = TagFieldFind(pMsg->pData, "STATS");
-    pSlot = &pStatbook->pSlots[iSlot];
-    uIndex = 0;
-    for (; uIndex < pStatbook->uRowCount; ++uIndex)
-    {
-        char strValue[32];
-        if (TagFieldGetDelim(pStats, strValue, sizeof(strValue), 0, uIndex, ',') < 0) break;
-        NetPrintfCode("_LobbyStatbookRowCB: [%s]\n", strValue);
-        LobbyLocalizeData(pStatbook->pLocalize, pStatbook->pRowDescs[uIndex].iType,
-                          pSlot->pRows[uIndex].strValue, sizeof(pSlot->pRows[uIndex].strValue), strValue);
-    }
-    if (uIndex != pStatbook->uRowCount)
-    {
-        NetPrintfCode("_LobbyStatbookRowCb: expected %u stats found %u\n", pStatbook->uRowCount, uIndex);
-        while (uIndex < pStatbook->uRowCount) pSlot->pRows[uIndex++].strValue[0] = 0;
-    }
-    pSlot->bAvailable = 1;
-    pStatbook->iError = 0;
-}
-
-// ARTIST 0x82B23A20.
-s32 LobbyStatbookFetch(LobbyStatbookT* pStatbook, u32 uSlot, const char* pPersona)
-{
-    char strPersona[16];
-    char strRequest[64];
-    if (!(pStatbook->eStatus & LOBBYSTATBOOK_STATUS_HAVE_VIEW)) return LOBBYSTATBOOK_ERROR_VIEW_NOT_SELECTED;
-    if (pStatbook->eDownloadStatus & LOBBYSTATBOOK_DOWNLOAD_STATUS_ROW) return LOBBYSTATBOOK_ERROR_BUSY;
-    if (uSlot >= pStatbook->uSlotCount) return LOBBYSTATBOOK_ERROR_BAD_SLOT;
-    strRequest[0] = 0;
-    if (!*pPersona)
-    {
-        LobbyApiStatus(pStatbook->pLobby, 0x70657273, strPersona, sizeof(strPersona));
-        pPersona = strPersona;
-    }
-    TagFieldSetString(strRequest, sizeof(strRequest), "PERS", pPersona);
-    TagFieldSetNumber(strRequest, sizeof(strRequest), "SLOT", uSlot);
-    TagFieldSetString(strRequest, sizeof(strRequest), "VIEW", pStatbook->strViewName);
-    pStatbook->iError = 0;
-    pStatbook->eDownloadStatus = LOBBYSTATBOOK_DOWNLOAD_STATUS_ROW;
-    pStatbook->uSlotDownloading = (u16)uSlot;
-    pStatbook->pSlots[uSlot].bAvailable = 0;
-    if (!pStatbook->pLocalize)
-    {
-        u32 uLocality = 0x656e5553;
-        LobbyApiUserT* pUser = LobbyApiGetUserInfo(pStatbook->pLobby, 0);
-        if (pUser) uLocality = pUser->uLocality;
-        pStatbook->pLocalize = LobbyLocalizeCreate(uLocality, 0);
-    }
-    LobbyApiRequestCB(pStatbook->pLobby, 0x73647461, strRequest, _LobbyStatbookRowCb, pStatbook);
-    return 0;
-}
-
-// ARTIST 0x82B230D8, _LobbyStatbookViewCb.
+// ARTIST 0x82B230D8; DWARF lobbystatbook.c:157.
 static void _LobbyStatbookViewCb(LobbyApiRefT* pLobby, LobbyApiMsgT* pMsg, void* pUserData)
 {
     LobbyStatbookT* pStatbook = (LobbyStatbookT*)pUserData;
-    u32 uCount, uSize, uIndex, i;
-    LobbyStatbookRowInfoT* pRows;
-    LobbyStatbookRowT* pValues;
-    const char *pNames, *pDescs, *pParams, *pTypes, *pSymbols;
-    (void)pLobby;
+    u32 uRowCount;
+    u32 i;
+    u32 uTotalSpace;
+    const char* pRows;
+    const char* pParams;
+    const char* pDescs;
+    const char* pTypes;
+    const char* pSyms;
+    void* pMem;
+    char strType[20];
+    char strIndex[20];
+    s32 iIndex;
+
     if (!(pStatbook->eDownloadStatus & LOBBYSTATBOOK_DOWNLOAD_STATUS_VIEW))
     {
         NetPrintfCode("_LobbyStatbookViewCb: incorrectly triggered in state %d\n", pStatbook->eDownloadStatus);
         return;
     }
-    pStatbook->eDownloadStatus = (LobbyStatbookDownloadStatusE)(pStatbook->eDownloadStatus ^ 1);
-    if (pMsg->code)
+    pStatbook->eDownloadStatus = (LobbyStatbookDownloadStatusE)(pStatbook->eDownloadStatus ^ LOBBYSTATBOOK_DOWNLOAD_STATUS_VIEW);
+
+    switch (pMsg->code)
     {
-        if (pMsg->code == 0x74696d65) pStatbook->iError = LOBBYSTATBOOK_ERROR_TIMEOUT;
-        else if (pMsg->code == 0x75766977) pStatbook->iError = LOBBYSTATBOOK_ERROR_INVALID_VIEW;
-        else
-        {
-            if (pMsg->code != 0x64626572 && pMsg->code != 0x6f766572)
-                NetPrintfCode("_LobbyStatbookViewCb: unexpected error %x\n", pMsg->code);
-            pStatbook->iError = LOBBYSTATBOOK_ERROR_MISC;
-        }
+    case 0:
+        break;
+    case 'uviw':
+        pStatbook->iError = LOBBYSTATBOOK_ERROR_INVALID_VIEW;
+        return;
+    case 'time':
+        pStatbook->iError = LOBBYSTATBOOK_ERROR_TIMEOUT;
+        return;
+    default:
+        NetPrintfCode("_LobbyStatbookViewCb: unexpected error %x\n", pMsg->code);
+    case 'dber':
+    case 'over':
+        pStatbook->iError = LOBBYSTATBOOK_ERROR_MISC;
         return;
     }
-    uCount = TagFieldGetNumber(TagFieldFind(pMsg->pData, "N"), 0);
-    uSize = (pStatbook->uSlotCount * sizeof(LobbyStatbookRowT) + sizeof(LobbyStatbookRowInfoT)) * uCount;
-    if (pStatbook->pRowDescs) DirtyMemFree(pStatbook->pRowDescs, 0x6c737461, pStatbook->iMemGroup);
-    pRows = (LobbyStatbookRowInfoT*)(
-        DirtyMemAlloc(uSize, 0x6c737461, pStatbook->iMemGroup));
-    if (!pRows)
+
+    uRowCount = TagFieldGetNumber(TagFieldFind(pMsg->pData, "N"), 0);
+    uTotalSpace = (sizeof(LobbyStatbookRowInfoT) + (pStatbook->uSlotCount * sizeof(LobbyStatbookRowT))) * uRowCount;
+    if (pStatbook->pRowDescs != NULL)
+    {
+        DirtyMemFree(pStatbook->pRowDescs, 'lsta', pStatbook->iMemGroup);
+    }
+    pMem = DirtyMemAlloc(uTotalSpace, 'lsta', pStatbook->iMemGroup);
+    if (pMem == NULL)
     {
         NetPrintfCode("_LobbyStatbookViewCb: DirtyMemAlloc failed\n");
         pStatbook->iError = LOBBYSTATBOOK_ERROR_MISC;
         return;
     }
-    pStatbook->pRowDescs = pRows;
-    pValues = (LobbyStatbookRowT*)(pRows + uCount);
-    for (i = 0; i < pStatbook->uSlotCount; ++i)
-    {
-        pStatbook->pSlots[i].pRows = pValues;
-        pValues += uCount;
-    }
-    pNames = TagFieldFind(pMsg->pData, "NAMES");
+    pStatbook->pRowDescs = (LobbyStatbookRowInfoT*)pMem;
+    _LobbyStatbookInitSlotRows(pStatbook, (LobbyStatbookRowT*)&pStatbook->pRowDescs[uRowCount], uRowCount);
+
+    pRows = TagFieldFind(pMsg->pData, "NAMES");
     pDescs = TagFieldFind(pMsg->pData, "DESCS");
     pParams = TagFieldFind(pMsg->pData, "PARAMS");
     pTypes = TagFieldFind(pMsg->pData, "TYPES");
-    pSymbols = TagFieldFind(pMsg->pData, "SYMS");
-    uIndex = 0;
-    for (; uIndex < uCount; ++uIndex)
+    pSyms = TagFieldFind(pMsg->pData, "SYMS");
+    for (i = 0; i != uRowCount; ++i)
     {
-        char strIndex[20];
-        char strType[20];
-        LobbyStatbookRowInfoT* pRow = &pRows[uIndex];
-        if (TagFieldGetDelim(pNames, strIndex, sizeof(strIndex), "", uIndex, ',') <= 0) break;
-        if (TagFieldGetDelim(pSymbols, pRow->strName, sizeof(pRow->strName), "", atoi(strIndex), ',') <= 0 || !pRow->strName[0]) break;
-        if (TagFieldGetDelim(pDescs, strIndex, sizeof(strIndex), "", uIndex, ',') <= 0) break;
-        if (TagFieldGetDelim(pSymbols, pRow->strDesc, sizeof(pRow->strDesc), "", atoi(strIndex), ',') <= 0 || !pRow->strDesc[0]) break;
-        if (TagFieldGetDelim(pParams, strIndex, sizeof(strIndex), "", uIndex, ',') <= 0) break;
-        if (TagFieldGetDelim(pSymbols, pRow->strParams, sizeof(pRow->strParams), "", atoi(strIndex), ',') <= 0) break;
-        if (TagFieldGetDelim(pTypes, strType, sizeof(strType), "", uIndex, ',') <= 0) break;
-        pRow->iType = TagFieldGetToken(strType, 0);
+        LobbyStatbookRowInfoT* pRowDesc = &pStatbook->pRowDescs[i];
+        if (TagFieldGetDelim(pRows, strIndex, sizeof(strIndex), "", i, ',') <= 0)
+        {
+            break;
+        }
+        iIndex = atoi(strIndex);
+        if (TagFieldGetDelim(pSyms, pRowDesc->strName, sizeof(pRowDesc->strName), "", iIndex, ',') <= 0)
+        {
+            break;
+        }
+        if (pRowDesc->strName[0] == 0)
+        {
+            break;
+        }
+        if (TagFieldGetDelim(pDescs, strIndex, sizeof(strIndex), "", i, ',') <= 0)
+        {
+            break;
+        }
+        iIndex = atoi(strIndex);
+        if (TagFieldGetDelim(pSyms, pRowDesc->strDesc, sizeof(pRowDesc->strDesc), "", iIndex, ',') <= 0)
+        {
+            break;
+        }
+        if (pRowDesc->strDesc[0] == 0)
+        {
+            break;
+        }
+        if (TagFieldGetDelim(pParams, strIndex, sizeof(strIndex), "", i, ',') <= 0)
+        {
+            break;
+        }
+        iIndex = atoi(strIndex);
+        if (TagFieldGetDelim(pSyms, pRowDesc->strParams, sizeof(pRowDesc->strParams), "", iIndex, ',') <= 0)
+        {
+            break;
+        }
+        if (TagFieldGetDelim(pTypes, strType, sizeof(strType), "", i, ',') <= 0)
+        {
+            break;
+        }
+        pRowDesc->iType = TagFieldGetToken(strType, 0);
     }
-    pStatbook->uRowCount = (u16)uIndex;
-    if (uCount != uIndex)
-        NetPrintfCode("_LobbyStatbookViewCb: expected %d found %d\n", uCount, uIndex);
-    pStatbook->iError = 0;
-    pStatbook->eStatus = (LobbyStatbookStatusE)(pStatbook->eStatus | 2);
-}
-
-// ARTIST 0x82B23918.
-s32 LobbyStatbookFetchView(LobbyStatbookT* pStatbook, const char* pView)
-{
-    char strRequest[32];
-    if (pStatbook->eStatus & LOBBYSTATBOOK_STATUS_HAVE_VIEW)
+    pStatbook->uRowCount = (u16)i;
+    if (uRowCount != i)
     {
-        if (strcmp(pView, pStatbook->strViewName) == 0)
-            return 0;
-        pStatbook->eStatus = (LobbyStatbookStatusE)(pStatbook->eStatus & ~2);
+        NetPrintfCode("_LobbyStatbookViewCb: expected %d found %d\n", uRowCount, i);
     }
-    if (pStatbook->eDownloadStatus == LOBBYSTATBOOK_DOWNLOAD_STATUS_VIEW && !pStatbook->iError) return 0;
-    if (pStatbook->eDownloadStatus) return LOBBYSTATBOOK_ERROR_BUSY;
-    strRequest[0] = 0;
-    TagFieldSetString(strRequest, sizeof(strRequest), "VIEW", pView);
     pStatbook->iError = 0;
-    pStatbook->uRowCount = 0;
-    pStatbook->eDownloadStatus = LOBBYSTATBOOK_DOWNLOAD_STATUS_VIEW;
-    ds_strnzcpy(pStatbook->strViewName, pView, sizeof(pStatbook->strViewName));
-    memset(pStatbook->pSlots, 0, pStatbook->uSlotCount * sizeof(LobbyStatbookSlotT));
-    LobbyApiRequestCB(pStatbook->pLobby, 0x73766977, strRequest, _LobbyStatbookViewCb, pStatbook);
-    return 0;
+    pStatbook->eStatus = (LobbyStatbookStatusE)(pStatbook->eStatus | LOBBYSTATBOOK_STATUS_HAVE_VIEW);
 }
 
 // ARTIST 0x82B23430, _LobbyStatbookViewInfoCb.
@@ -336,9 +220,9 @@ static void _LobbyStatbookViewInfoCb(LobbyApiRefT* pLobby, LobbyApiMsgT* pMsg, v
     }
     uCount = TagFieldGetNumber(TagFieldFind(pMsg->pData, "COUNT"), 0);
     uTotalSpace = sizeof(LobbyStatbookViewInfoT) * uCount;
-    if (pStatbook->pViews) DirtyMemFree(pStatbook->pViews, 0x6c737461, pStatbook->iMemGroup);
+    if (pStatbook->pViews) DirtyMemFree(pStatbook->pViews, 'lsta', pStatbook->iMemGroup);
     pViews = (LobbyStatbookViewInfoT*)(
-        DirtyMemAlloc(uTotalSpace, 0x6c737461, pStatbook->iMemGroup));
+        DirtyMemAlloc(uTotalSpace, 'lsta', pStatbook->iMemGroup));
     if (!pViews)
     {
         NetPrintfCode("_LobbyStatbookViewInfoCb: DirtyMemAlloc failed\n");
@@ -362,32 +246,197 @@ static void _LobbyStatbookViewInfoCb(LobbyApiRefT* pLobby, LobbyApiMsgT* pMsg, v
     pStatbook->eStatus = (LobbyStatbookStatusE)(pStatbook->eStatus | 4);
 }
 
-// ARTIST 0x82B23C98: request the remote view list once.
-s32 LobbyStatbookFetchViewInfo(LobbyStatbookT* pStatbook)
+// ARTIST 0x82B235E0; DWARF lobbystatbook.c:343.
+static void _LobbyStatbookRowCb(LobbyApiRefT* pLobby, LobbyApiMsgT* pMsg, void* pUserData)
 {
-    if (!(pStatbook->eStatus & LOBBYSTATBOOK_STATUS_HAVE_VIEW_INFO))
+    LobbyStatbookT* pStatbook = (LobbyStatbookT*)pUserData;
+    u32 uSlot;
+    u32 i;
+    const char* pStats;
+    LobbyStatbookSlotT* pSlot;
+    char strRowValueBuf[32];
+
+    if (!(pStatbook->eDownloadStatus & LOBBYSTATBOOK_DOWNLOAD_STATUS_ROW))
     {
-        if (pStatbook->eDownloadStatus != LOBBYSTATBOOK_DOWNLOAD_STATUS_VIEW_INFO || pStatbook->iError)
+        NetPrintfCode("_LobbyStatbookRowCb: incorrectly triggered in state %d\n", pStatbook->eDownloadStatus);
+        return;
+    }
+    pStatbook->eDownloadStatus = (LobbyStatbookDownloadStatusE)(pStatbook->eDownloadStatus ^ LOBBYSTATBOOK_DOWNLOAD_STATUS_ROW);
+
+    switch (pMsg->code)
+    {
+    case 0:
+        break;
+    case 'iper':
+        pStatbook->iError = LOBBYSTATBOOK_ERROR_PLAYER_NOT_FOUND;
+        return;
+    case 'time':
+        pStatbook->iError = LOBBYSTATBOOK_ERROR_TIMEOUT;
+        return;
+    default:
+        NetPrintfCode("_LobbyStatbookRowCb: unexpected error %x\n", pMsg->code);
+    case 'dber':
+    case 'over':
+        pStatbook->iError = LOBBYSTATBOOK_ERROR_MISC;
+        return;
+    }
+
+    uSlot = TagFieldGetNumber(TagFieldFind(pMsg->pData, "SLOT"), -1);
+    if (uSlot != pStatbook->uSlotDownloading)
+    {
+        NetPrintfCode("_LobbyStatbookRowCb: expected slot %u got %u\n", pStatbook->uSlotDownloading, uSlot);
+        return;
+    }
+    pStats = TagFieldFind(pMsg->pData, "STATS");
+    pSlot = &pStatbook->pSlots[uSlot];
+    for (i = 0; i != pStatbook->uRowCount; ++i)
+    {
+        LobbyStatbookRowT* pRow = &pSlot->pRows[i];
+        if (TagFieldGetDelim(pStats, strRowValueBuf, sizeof(strRowValueBuf), NULL, i, ',') < 0)
         {
-            char strRequest[32];
-            LobbyApiUserT lUser;
-            if (pStatbook->eDownloadStatus) return LOBBYSTATBOOK_ERROR_BUSY;
-            strRequest[0] = 0;
-            LobbyApiStatus(pStatbook->pLobby, 0x73656c66, &lUser, sizeof(lUser));
-            TagFieldSetToken(strRequest, sizeof(strRequest), "LOC", lUser.uLocality);
-            pStatbook->iError = 0;
-            pStatbook->uViewCount = 0;
-            pStatbook->eDownloadStatus = LOBBYSTATBOOK_DOWNLOAD_STATUS_VIEW_INFO;
-            LobbyApiRequestCB(pStatbook->pLobby, 0x736c7374, strRequest, _LobbyStatbookViewInfoCb, pStatbook);
+            break;
+        }
+        NetPrintfCode("_LobbyStatbookRowCB: [%s]\n", strRowValueBuf);
+        LobbyLocalizeData(pStatbook->pLocalize, pStatbook->pRowDescs[i].iType, pRow->strValue, sizeof(pRow->strValue), strRowValueBuf);
+    }
+    if (pStatbook->uRowCount != i)
+    {
+        NetPrintfCode("_LobbyStatbookRowCb: expected %u stats found %u\n", pStatbook->uRowCount, i);
+        for (; i < pStatbook->uRowCount; ++i)
+        {
+            pSlot->pRows[i].strValue[0] = 0;
         }
     }
+    pSlot->bAvailable = 1;
+    pStatbook->iError = 0;
+}
+
+// ARTIST 0x82B237D0. The slots are allocated immediately after the header.
+LobbyStatbookT* LobbyStatbookCreate(LobbyApiRefT* pLobbyApi, u32 uSlots)
+{
+    const s32 iMemGroup = DirtyMemGroupQuery();
+    LobbyStatbookT* pStatbook;
+    if (!uSlots || uSlots > 1024)
+    {
+        NetPrintfCode("_LobbyStatbookCreate: uSlots %u is out of range\n", uSlots);
+        uSlots = 10;
+    }
+    pStatbook = (LobbyStatbookT*)(DirtyMemAlloc(
+        sizeof(LobbyStatbookT) + uSlots * sizeof(LobbyStatbookSlotT), 'lsta', iMemGroup));
+    if (!pStatbook) return 0;
+    pStatbook->iMemGroup = iMemGroup;
+    pStatbook->pLobby = pLobbyApi;
+    pStatbook->pLocalize = 0;
+    pStatbook->eStatus = LOBBYSTATBOOK_STATUS_IDLE;
+    pStatbook->eDownloadStatus = LOBBYSTATBOOK_DOWNLOAD_STATUS_IDLE;
+    pStatbook->iError = 0;
+    memset(pStatbook->strViewName, 0, sizeof(pStatbook->strViewName));
+    pStatbook->pRowDescs = 0;
+    pStatbook->pSlots = (LobbyStatbookSlotT*)(pStatbook + 1);
+    memset(pStatbook->pSlots, 0, uSlots * sizeof(LobbyStatbookSlotT));
+    pStatbook->uRowCount = 0;
+    pStatbook->uSlotCount = (u16)uSlots;
+    pStatbook->uSlotDownloading = 0;
+    pStatbook->uViewCount = 0;
+    pStatbook->pViews = 0;
+    return pStatbook;
+}
+
+// ARTIST 0x82B23898.
+void LobbyStatbookDestroy(LobbyStatbookT* pStatbook)
+{
+    LobbyLocalizeDestroy(pStatbook->pLocalize);
+    if (pStatbook->pRowDescs) DirtyMemFree(pStatbook->pRowDescs, 'lsta', pStatbook->iMemGroup);
+    if (pStatbook->pViews) DirtyMemFree(pStatbook->pViews, 'lsta', pStatbook->iMemGroup);
+    DirtyMemFree(pStatbook, 'lsta', pStatbook->iMemGroup);
+}
+
+// ARTIST 0x82B23918.
+s32 LobbyStatbookFetchView(LobbyStatbookT* pStatbook, const char* pView)
+{
+    char strRequest[32];
+    if (pStatbook->eStatus & LOBBYSTATBOOK_STATUS_HAVE_VIEW)
+    {
+        if (strcmp(pView, pStatbook->strViewName) == 0)
+            return 0;
+        pStatbook->eStatus = (LobbyStatbookStatusE)(pStatbook->eStatus & ~2);
+    }
+    if (pStatbook->eDownloadStatus == LOBBYSTATBOOK_DOWNLOAD_STATUS_VIEW && !pStatbook->iError) return 0;
+    if (pStatbook->eDownloadStatus) return LOBBYSTATBOOK_ERROR_BUSY;
+    strRequest[0] = 0;
+    TagFieldSetString(strRequest, sizeof(strRequest), "VIEW", pView);
+    pStatbook->iError = 0;
+    pStatbook->uRowCount = 0;
+    pStatbook->eDownloadStatus = LOBBYSTATBOOK_DOWNLOAD_STATUS_VIEW;
+    ds_strnzcpy(pStatbook->strViewName, pView, sizeof(pStatbook->strViewName));
+    memset(pStatbook->pSlots, 0, pStatbook->uSlotCount * sizeof(LobbyStatbookSlotT));
+    LobbyApiRequestCB(pStatbook->pLobby, 'sviw', strRequest, _LobbyStatbookViewCb, pStatbook);
     return 0;
 }
 
-// ARTIST 0x82B23C90.
-s32 LobbyStatbookViewCount(LobbyStatbookT* pStatbook)
+// ARTIST 0x82B23A20.
+s32 LobbyStatbookFetch(LobbyStatbookT* pStatbook, u32 uSlot, const char* pPersona)
 {
-    return pStatbook->uViewCount;
+    char strPersona[16];
+    char strRequest[64];
+    if (!(pStatbook->eStatus & LOBBYSTATBOOK_STATUS_HAVE_VIEW)) return LOBBYSTATBOOK_ERROR_VIEW_NOT_SELECTED;
+    if (pStatbook->eDownloadStatus & LOBBYSTATBOOK_DOWNLOAD_STATUS_ROW) return LOBBYSTATBOOK_ERROR_BUSY;
+    if (uSlot >= pStatbook->uSlotCount) return LOBBYSTATBOOK_ERROR_BAD_SLOT;
+    strRequest[0] = 0;
+    if (!*pPersona)
+    {
+        LobbyApiStatus(pStatbook->pLobby, 'pers', strPersona, sizeof(strPersona));
+        pPersona = strPersona;
+    }
+    TagFieldSetString(strRequest, sizeof(strRequest), "PERS", pPersona);
+    TagFieldSetNumber(strRequest, sizeof(strRequest), "SLOT", uSlot);
+    TagFieldSetString(strRequest, sizeof(strRequest), "VIEW", pStatbook->strViewName);
+    pStatbook->iError = 0;
+    pStatbook->eDownloadStatus = LOBBYSTATBOOK_DOWNLOAD_STATUS_ROW;
+    pStatbook->uSlotDownloading = (u16)uSlot;
+    pStatbook->pSlots[uSlot].bAvailable = 0;
+    if (!pStatbook->pLocalize)
+    {
+        u32 uLocality = 'enUS';
+        LobbyApiUserT* pUser = LobbyApiGetUserInfo(pStatbook->pLobby, 0);
+        if (pUser) uLocality = pUser->uLocality;
+        pStatbook->pLocalize = LobbyLocalizeCreate(uLocality, 0);
+    }
+    LobbyApiRequestCB(pStatbook->pLobby, 'sdta', strRequest, _LobbyStatbookRowCb, pStatbook);
+    return 0;
+}
+
+// ARTIST 0x82B23B70 (raw; slot availability and error word).
+s32 LobbyStatbookStatus(LobbyStatbookT* pStatbook, u32 uSlot)
+{
+    if (uSlot >= pStatbook->uSlotCount) return LOBBYSTATBOOK_ERROR_BAD_SLOT;
+    if (pStatbook->iError) return pStatbook->iError;
+    return pStatbook->pSlots[uSlot].bAvailable;
+}
+
+// ARTIST 0x82B23BA8.
+const LobbyStatbookRowInfoT* LobbyStatbookRowInfo(LobbyStatbookT* pStatbook, u32 uRow)
+{
+    if (uRow < pStatbook->uRowCount)
+        return &pStatbook->pRowDescs[uRow];
+    return 0;
+}
+
+// ARTIST 0x82B23BD0.
+const char* LobbyStatbookRowData(LobbyStatbookT* pStatbook, u32 uSlot, u32 uRow,
+                                char* pBuffer, s32 iBuflen)
+{
+    LobbyStatbookSlotT* pSlot;
+    LobbyStatbookRowT* pRow;
+    if (uSlot >= pStatbook->uSlotCount) return NULL;
+    pSlot = &pStatbook->pSlots[uSlot];
+    // Two checks, as the PS3 -O0 body (0xEC0520) tests them.
+    if (!pSlot->bAvailable) return NULL;
+    if (uRow >= pStatbook->uRowCount) return NULL;
+    pRow = &pSlot->pRows[uRow];
+    if (pBuffer)
+        ds_strnzcpy(pBuffer, pRow->strValue, iBuflen);
+    return pRow->strValue;
 }
 
 // ARTIST 0x82B23C60.
@@ -400,18 +449,38 @@ s32 LobbyStatbookViewStatus(LobbyStatbookT* pStatbook)
     return pStatbook->iError;
 }
 
+// ARTIST 0x82B23C90.
+s32 LobbyStatbookViewCount(LobbyStatbookT* pStatbook)
+{
+    return pStatbook->uViewCount;
+}
+
+// ARTIST 0x82B23C98: request the remote view list once.
+s32 LobbyStatbookFetchViewInfo(LobbyStatbookT* pStatbook)
+{
+    if (!(pStatbook->eStatus & LOBBYSTATBOOK_STATUS_HAVE_VIEW_INFO))
+    {
+        if (pStatbook->eDownloadStatus != LOBBYSTATBOOK_DOWNLOAD_STATUS_VIEW_INFO || pStatbook->iError)
+        {
+            char strRequest[32];
+            LobbyApiUserT lUser;
+            if (pStatbook->eDownloadStatus) return LOBBYSTATBOOK_ERROR_BUSY;
+            strRequest[0] = 0;
+            LobbyApiStatus(pStatbook->pLobby, 'self', &lUser, sizeof(lUser));
+            TagFieldSetToken(strRequest, sizeof(strRequest), "LOC", lUser.uLocality);
+            pStatbook->iError = 0;
+            pStatbook->uViewCount = 0;
+            pStatbook->eDownloadStatus = LOBBYSTATBOOK_DOWNLOAD_STATUS_VIEW_INFO;
+            LobbyApiRequestCB(pStatbook->pLobby, 'slst', strRequest, _LobbyStatbookViewInfoCb, pStatbook);
+        }
+    }
+    return 0;
+}
+
 // ARTIST 0x82B23D68.
 s32 LobbyStatbookViewInfoStatus(LobbyStatbookT* pStatbook)
 {
     if (pStatbook->eStatus & LOBBYSTATBOOK_STATUS_HAVE_VIEW_INFO)
         return pStatbook->uViewCount;
     return pStatbook->iError;
-}
-
-// ARTIST 0x82B23BA8.
-const LobbyStatbookRowInfoT* LobbyStatbookRowInfo(LobbyStatbookT* pStatbook, u32 uRow)
-{
-    if (uRow < pStatbook->uRowCount)
-        return &pStatbook->pRowDescs[uRow];
-    return 0;
 }

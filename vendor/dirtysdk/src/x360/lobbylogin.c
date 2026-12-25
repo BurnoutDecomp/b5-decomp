@@ -449,10 +449,11 @@ void _LobbyLoginParseAddrRemap(LobbyLoginRefT* pLogin, const char* pText)
 
     for (iIndex = 0; iIndex < iMappingCount; ++iIndex)
     {
-        NetPrintfCode("  %d) addr=%s, ", iIndex, SocketInAddrGetText(aMappings[iIndex].address));
-        NetPrintfCode("mask=%s, ", SocketInAddrGetText(aMappings[iIndex].mask));
-        NetPrintfCode("remap=%s ", SocketInAddrGetText(aMappings[iIndex].remap));
-        NetPrintfCode("port=%d,%d\n", aMappings[iIndex].port, aMappings[iIndex].remapPort);
+        pMapping = &aMappings[iIndex];
+        NetPrintfCode("  %d) addr=%s, ", iIndex, SocketInAddrGetText(pMapping->address));
+        NetPrintfCode("mask=%s, ", SocketInAddrGetText(pMapping->mask));
+        NetPrintfCode("remap=%s ", SocketInAddrGetText(pMapping->remap));
+        NetPrintfCode("port=%d,%d\n", pMapping->port, pMapping->remapPort);
     }
     if (iMappingCount > 0 && NetConnStatus(0x73656375, 0, NULL, 0) != 0)
     {
@@ -565,10 +566,11 @@ void _LobbyLoginParseNameRemap(LobbyLoginRefT* pLogin, const char* pText)
 
     for (iIndex = 0; iIndex < iMappingCount; ++iIndex)
     {
-        NetPrintfCode("  %d) dnsname=%s, ", iIndex, aMappings[iIndex].match);
-        NetPrintfCode("name=%s, ", aMappings[iIndex].remapName);
-        NetPrintfCode("addr=%s ", SocketInAddrGetText(aMappings[iIndex].remapAddress));
-        NetPrintfCode("port=%d,%d\n", aMappings[iIndex].port, aMappings[iIndex].remapPort);
+        pMapping = &aMappings[iIndex];
+        NetPrintfCode("  %d) dnsname=%s, ", iIndex, pMapping->match);
+        NetPrintfCode("name=%s, ", pMapping->remapName);
+        NetPrintfCode("addr=%s ", SocketInAddrGetText(pMapping->remapAddress));
+        NetPrintfCode("port=%d,%d\n", pMapping->port, pMapping->remapPort);
     }
     if (iMappingCount > 0 && NetConnStatus(0x73656375, 0, NULL, 0) != 0)
     {

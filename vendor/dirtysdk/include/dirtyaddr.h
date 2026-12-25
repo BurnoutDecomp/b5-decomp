@@ -7,7 +7,7 @@
 // A DirtyAddrT is the printable machine address a lobby record carries for a player
 // (the "MADDR" field). On this platform it is "$" followed by the 16 lowercase hex
 // digits of the 64-bit host address (the player's XUID).
-// Bodies: ../src/dirtyaddr.cpp.
+// Bodies: ../src/dirtyaddr.c.
 
 typedef struct DirtyAddrT DirtyAddrT;   // DirtySDK is C
 

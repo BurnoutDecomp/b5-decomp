@@ -1,5 +1,5 @@
 // DirtySDK dirtysock -- dirtylib.c (DecFIGS core/source/dirtysock/dirtylib.c): the idle-function list and
-// NetPrintfVerboseCode. NetPrintfCode belongs to the platform file (x360/dirtylib_x360.cpp, ARTIST
+// NetPrintfVerboseCode. NetPrintfCode belongs to the platform file (x360/dirtylibxenon.c, ARTIST
 // 0x82B29970 sits with the platform's critical-section and thread code), not to this unit.
 
 #include "dirtylib.h"

@@ -8,7 +8,7 @@
 // "view" over them. The lobby keeps its game / userset lists in these and the CGS
 // DirtySock components walk the view (DispListCount / DispListIndex) after
 // DispListOrder has refreshed it. Both types are opaque to callers.
-// Bodies: ../src/lobbydisplist.cpp.
+// Bodies: ../src/lobbydisplist.c.
 
 typedef struct DispListRef DispListRef;
 typedef struct DispListT DispListT;

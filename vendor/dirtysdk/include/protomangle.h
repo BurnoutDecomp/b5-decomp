@@ -7,7 +7,7 @@
 // The session text the invite pipeline carries: the 60-byte session-info block (8-byte
 // session id at +0x00, 36-byte host address at +0x08, 16-byte key-exchange key at +0x2C)
 // packed into printable form.
-// Body: ../src/protomangle.cpp.
+// Body: ../src/x360/protomanglexenon.c.
 
 #ifdef __cplusplus
 extern "C" {

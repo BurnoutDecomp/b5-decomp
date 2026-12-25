@@ -13,7 +13,7 @@
 #include "dirtymem.h"    // DirtyMemAlloc / DirtyMemFree / DirtyMemGroupQuery
 
 #include "types.hpp"
-#include <cstring>
+#include <string.h>
 
 // memory module id 'ldsp'
 #define DISPLIST_MEMID (('l' << 24) | ('d' << 16) | ('s' << 8) | 'p')
@@ -52,19 +52,14 @@ static s32 DispListExpand(DispListRef* ref)
     s32 size;
     DispListT* list;
     DispListT** view;
-    s32 idx;
 
-    if (ref->addpct >= 1)
+    if (ref->addpct < 1)
     {
-        size = (ref->count * 100) / ref->addpct;
-        if (ref->addcnt != 0)
-        {
-            size = (size + ref->addcnt) / 2;
-        }
+        size = (ref->addcnt < 1) ? 1 : ref->addcnt;
     }
     else
     {
-        size = ref->addcnt;
+        size = (ref->addcnt == 0) ? ((ref->count * 100) / ref->addpct) : ((((ref->count * 100) / ref->addpct) + ref->addcnt) / 2);
     }
     if (size < 2)
     {
@@ -72,49 +67,50 @@ static s32 DispListExpand(DispListRef* ref)
     }
 
     // slot 0 links the previous block, the last slot is a -1 sentinel
-    list = static_cast<DispListT*>(DirtyMemAlloc((size + 2) * (s32)sizeof(DispListT), DISPLIST_MEMID, ref->memgroup));
+    size += 2;
+    list = (DispListT*)DirtyMemAlloc(size * sizeof(*list), DISPLIST_MEMID, ref->memgroup);
     if (list == NULL)
     {
         return 0;
     }
-    memset(list, 0, (size + 2) * sizeof(DispListT));
+    memset(list, 0, size * sizeof(*list));
     list[0].data = ref->list;
-    list[size + 1].data = reinterpret_cast<void*>(static_cast<intptr_t>(-1));
+    list[size - 1].data = (void*)-1;
     ref->list = list;
-    for (idx = 1; list[idx].data == NULL; ++idx)
+    for (size = 1; list[size].data == NULL; ++size)
     {
-        list[idx].data = ref->free;
-        ref->free = &list[idx];
+        list[size].data = ref->free;
+        ref->free = &list[size];
     }
-    ref->avail += idx - 1;
+    ref->avail += size - 1;
 
-    view = static_cast<DispListT**>(DirtyMemAlloc((ref->avail + ref->count) * 2 * (s32)sizeof(DispListT*), DISPLIST_MEMID, ref->memgroup));
+    view = (DispListT**)DirtyMemAlloc((ref->avail + ref->count) * 2 * sizeof(*view), DISPLIST_MEMID, ref->memgroup);
     if (ref->view != NULL)
     {
-        memcpy(view, ref->view, ref->count * sizeof(DispListT*));
+        memcpy(view, ref->view, ref->count * sizeof(*view));
         DirtyMemFree(ref->view, DISPLIST_MEMID, ref->memgroup);
     }
     ref->view = view;
-    return idx - 1;
+    return size - 1;
 }
 
 // LobbyMSort compare over view entries: forwards the two records to the sort callback.
 static s32 DispListCompare(void* zref, const void* p1, const void* p2)
 {
-    DispListRef* ref = static_cast<DispListRef*>(zref);
-    DispListT* q1 = *static_cast<DispListT* const*>(p1);
-    DispListT* q2 = *static_cast<DispListT* const*>(p2);
+    DispListRef* ref = (DispListRef*)(zref);
+    DispListT* q1 = *(DispListT* const*)(p1);
+    DispListT* q2 = *(DispListT* const*)(p2);
 
     return ref->sortptr(ref->sortref, ref->sortcon, q1->data, q2->data);
 }
 
-extern "C" DispListRef* DispListCreate(s32 basis, s32 addcnt, s32 addpct)
+DispListRef* DispListCreate(s32 basis, s32 addcnt, s32 addpct)
 {
     DispListRef* ref;
     s32 memgroup;
 
     memgroup = DirtyMemGroupQuery();
-    ref = static_cast<DispListRef*>(DirtyMemAlloc((s32)sizeof(*ref), DISPLIST_MEMID, memgroup));
+    ref = (DispListRef*)(DirtyMemAlloc((s32)sizeof(*ref), DISPLIST_MEMID, memgroup));
     memset(ref, 0, sizeof(*ref));
     ref->memgroup = memgroup;
 
@@ -127,19 +123,19 @@ extern "C" DispListRef* DispListCreate(s32 basis, s32 addcnt, s32 addpct)
     return ref;
 }
 
-extern "C" void DispListDestroy(DispListRef* ref)
+void DispListDestroy(DispListRef* ref)
 {
     while (ref->list != NULL)
     {
         DispListT* kill = ref->list;
-        ref->list = static_cast<DispListT*>(kill->data);
+        ref->list = (DispListT*)(kill->data);
         DirtyMemFree(kill, DISPLIST_MEMID, ref->memgroup);
     }
     DirtyMemFree(ref->view, DISPLIST_MEMID, ref->memgroup);
     DirtyMemFree(ref, DISPLIST_MEMID, ref->memgroup);
 }
 
-extern "C" void DispListClear(DispListRef* ref)
+void DispListClear(DispListRef* ref)
 {
     s32 idx;
     DispListT* item;
@@ -156,7 +152,7 @@ extern "C" void DispListClear(DispListRef* ref)
     ref->change = 1;
 }
 
-extern "C" DispListT* DispListAdd(DispListRef* ref, void* recptr)
+DispListT* DispListAdd(DispListRef* ref, void* recptr)
 {
     DispListT* item;
 
@@ -165,7 +161,7 @@ extern "C" DispListT* DispListAdd(DispListRef* ref, void* recptr)
         return NULL;
     }
     item = ref->free;
-    ref->free = static_cast<DispListT*>(item->data);
+    ref->free = (DispListT*)(item->data);
     item->data = recptr;
     ref->view[ref->count] = item;
     ref->count += 1;
@@ -179,7 +175,7 @@ extern "C" DispListT* DispListAdd(DispListRef* ref, void* recptr)
     return item;
 }
 
-extern "C" void DispListSet(DispListRef* ref, DispListT* item, void* recptr)
+void DispListSet(DispListRef* ref, DispListT* item, void* recptr)
 {
     if ((ref->filtptr == NULL) || (item->data == recptr) ||
         (ref->filtptr(ref->filtref, ref->filtcon, item->data) > 0) ||
@@ -190,13 +186,13 @@ extern "C" void DispListSet(DispListRef* ref, DispListT* item, void* recptr)
     item->data = recptr;
 }
 
-extern "C" void* DispListGet(DispListRef* ref, DispListT* item)
+void* DispListGet(DispListRef* ref, DispListT* item)
 {
     (void)ref;
     return (item != NULL) ? item->data : NULL;
 }
 
-extern "C" void* DispListDelByIndex(DispListRef* ref, s32 idx)
+void* DispListDelByIndex(DispListRef* ref, s32 idx)
 {
     void* data;
     DispListT* item;
@@ -227,7 +223,7 @@ extern "C" void* DispListDelByIndex(DispListRef* ref, s32 idx)
     return data;
 }
 
-extern "C" void* DispListDel(DispListRef* ref, DispListT* item)
+void* DispListDel(DispListRef* ref, DispListT* item)
 {
     s32 idx;
 
@@ -241,12 +237,12 @@ extern "C" void* DispListDel(DispListRef* ref, DispListT* item)
     return DispListDelByIndex(ref, idx);
 }
 
-extern "C" s32 DispListCount(DispListRef* ref)
+s32 DispListCount(DispListRef* ref)
 {
     return ref->count;
 }
 
-extern "C" void* DispListIndex(DispListRef* ref, s32 index)
+void* DispListIndex(DispListRef* ref, s32 index)
 {
     if ((ref == NULL) || (index < 0) || (index >= ref->count))
     {
@@ -255,7 +251,7 @@ extern "C" void* DispListIndex(DispListRef* ref, s32 index)
     return ref->view[index]->data;
 }
 
-extern "C" void DispListSort(DispListRef* ref, void* sortref, s32 sortcon, DispListSortT* sortptr)
+void DispListSort(DispListRef* ref, void* sortref, s32 sortcon, DispListSortT* sortptr)
 {
     if (ref->count > 0)
     {
@@ -266,7 +262,7 @@ extern "C" void DispListSort(DispListRef* ref, void* sortref, s32 sortcon, DispL
     ref->sortptr = sortptr;
 }
 
-extern "C" s32 DispListChange(DispListRef* ref, s32 set)
+s32 DispListChange(DispListRef* ref, s32 set)
 {
     if (set != 0)
     {
@@ -275,7 +271,7 @@ extern "C" s32 DispListChange(DispListRef* ref, s32 set)
     return (ref->change > 0) ? 1 : 0;
 }
 
-extern "C" s32 DispListOrder(DispListRef* ref)
+s32 DispListOrder(DispListRef* ref)
 {
     DispListT** src;
     DispListT** dst1;
@@ -321,12 +317,12 @@ extern "C" s32 DispListOrder(DispListRef* ref)
     return 2;
 }
 
-extern "C" void DispListDataSet(DispListRef* ref, void* dataref)
+void DispListDataSet(DispListRef* ref, void* dataref)
 {
     ref->dataref = dataref;
 }
 
-extern "C" void* DispListDataGet(DispListRef* ref)
+void* DispListDataGet(DispListRef* ref)
 {
     return ref->dataref;
 }

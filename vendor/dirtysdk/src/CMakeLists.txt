@@ -1,14 +1,13 @@
 target_sources(DirtySDK INTERFACE
-    dirtyaddr.cpp
+    dirtyaddr.c
     dirtylib.cpp
     dirtymem.cpp
     dirtynet.cpp
     lobbyapiutil.cpp
-    lobbydisplist.cpp
+    lobbydisplist.c
     lobbyname.cpp
     lobbysort.cpp
     lobbytagfield.c
     plat-str.c
-    plat-time.cpp
-    protomangle.cpp
+    plat-time.c
 )

@@ -3,7 +3,7 @@
 // and compiled as C the unit's functions score 8-17 points higher than as C++ (LobbyApiStatus 69.7 ->
 // 82.4, _LobbyApiDebug 54.6 -> 88.0, LobbyApiRequestCB 75.5 -> 95.5). Functions follow DWARF's source
 // order where this unit has them: ARTIST's literal pool is laid out in source order, and a function's
-// literal addresses hang off the first literal it reads. The Xenon layer (lobbyapixenon.cpp) is a
+// literal addresses hang off the first literal it reads. The Xenon layer (lobbyapixenon.c) is a
 // separate unit: ARTIST keeps LobbyApiXenonSnoopRequest out of line here (0x82B1C054).
 #include "lobbyapi_x360_internal.h"
 
@@ -59,7 +59,7 @@ s32 LobbyApiXenonSnoopResponse(LobbyApiXenonRefT* pXenon, s32 iKind,
 LobbyApiXenonRefT* LobbyApiXenonCreate(LobbyApiRefT* pLobbyApi);
 void LobbyApiXenonDestroy(LobbyApiXenonRefT* pXenon);
 void LobbyApiXenonDisconnect(LobbyApiXenonRefT* pXenon);
-s32 LobbyApiXenonUpdate(LobbyApiXenonRefT* pXenon);
+void LobbyApiXenonUpdate(LobbyApiXenonRefT* pXenon);
 void LobbyApiAriesRequest(LobbyApiRefT* pLobbyApi, s32 iKind,
                const char* pRequest, s32 iCallbackID);
 void LobbyApiPrintfCode(LobbyApiRefT* pLobbyApi, const char* pFormat, ...);

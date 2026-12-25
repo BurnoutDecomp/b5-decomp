@@ -3,6 +3,7 @@
 #include "protoadvt.h"
 #include "dirtylib_x360_internal.h"
 #include "dirtymem.h"
+#include "dirtynet.h"
 #include "dirtylib.h"
 #include <stddef.h>
 #include <string.h>
@@ -65,124 +66,180 @@ struct ProtoAdvtGlobals
 static ProtoAdvtGlobals g_state;
 CGS_STATIC_ASSERT(offsetof(ProtoAdvtGlobals, g_ref) == 4, "ARTIST advertisement globals");
 static const s32 ADVT_MEM_ID = 0x70616476;
-static u32 AdvtAddress(const struct sockaddr* address)
+// DWARF protoadvt.c:137; expanded at every use.
+static s32 _ProtoAdvtSendPacket(ProtoAdvtRefT* pRef, const ProtoAdvtPacketT* pPacket)
 {
-    const u8* p = (const u8*)address;
-    return ((u32)p[4] << 24) | ((u32)p[5] << 16) | ((u32)p[6] << 8) | p[7];
-}
-static void _ProtoAdvtRequestSeed(ProtoAdvtRefT* ref)
-{
-    ProtoAdvtPacketT packet;
-    memset(&packet, 0, sizeof(packet));
-    packet.ident[0] = "gEA"[0];
-    packet.ident[1] = "gEA"[1];
-    packet.ident[2] = "gEA"[2];
-    packet.kind[0] = '?';
-    SocketSendto(ref->socket, (const char*)&packet, sizeof(packet), 0,
-                 &ref->destination, sizeof(ref->destination));
+    s32 iPacketSize = sizeof(*pPacket);
+    return SocketSendto(pRef->socket, (const char*)pPacket, iPacketSize, 0, &pRef->destination, sizeof(pRef->destination));
 }
 
-// ARTIST82B3B348: receive, expire, cancel, and rebroadcast under the native lock.
-static s32 _ProtoAdvtCallback(SocketT* sock, s32 flags, void* context)
+// DWARF protoadvt.c:190; expanded in _ProtoAdvtCallback.
+static s32 _ProtoAdvtRecvPacket(ProtoAdvtRefT* pRef, ProtoAdvtPacketT* pPacket, struct sockaddr* pFrom)
 {
-    ProtoAdvtRefT* ref = (ProtoAdvtRefT*)context;
-    u32 tick, now;
+    s32 iFromLen = sizeof(*pFrom);
+    return SocketRecvfrom(pRef->socket, (char*)pPacket, sizeof(*pPacket), 0, pFrom, &iFromLen);
+}
+
+// DWARF protoadvt.c:240
+static void _ProtoAdvtRequestSeed(ProtoAdvtRefT* pRef)
+{
+    ProtoAdvtPacketT Packet;
+    memset(&Packet, 0, sizeof(Packet));
+    Packet.ident[0] = "gEA"[0];
+    Packet.ident[1] = "gEA"[1];
+    Packet.ident[2] = "gEA"[2];
+    Packet.kind[0] = '?';
+    _ProtoAdvtSendPacket(pRef, &Packet);
+}
+
+// ARTIST 0x82B3B348; DWARF protoadvt.c:274.
+static s32 _ProtoAdvtCallback(SocketT* sock, s32 flags, void* _ref)
+{
+    s32 len;
+    s32 local;
+    struct sockaddr base;
+    struct sockaddr from;
+    ServListT* list;
     ServListT* item;
     ServListT** link;
-    (void)sock;
-    (void)flags;
+    ProtoAdvtPacketT packet;
+    ProtoAdvtRefT* ref = (ProtoAdvtRefT*)_ref;
+    u32 tick;
+
     if (!NetCritTry(&ref->crit))
     {
-        NetPrintfCode("protoadvt: could not acquire critical section\n"); return 0;
+        NetPrintfCode("protoadvt: could not acquire critical section\n");
+        return 0;
     }
-    while (ref->socket)
+
+    while (ref->socket != NULL)
     {
-        ProtoAdvtPacketT packet;
-        struct sockaddr source, local;
-        s32 sourceLength = 16;
-        s32 sameHost;
-        if (ref->probePending > 0) { ref->probePending = 0; _ProtoAdvtRequestSeed(ref); }
+        // ask the other hosts for their adverts once
+        if (ref->probePending > 0)
+        {
+            ref->probePending = 0;
+            _ProtoAdvtRequestSeed(ref);
+        }
         packet.kind[0] = 0;
-        if (SocketRecvfrom(ref->socket, (char*)&packet, sizeof(packet), 0, &source, &sourceLength) <= 0 || !packet.kind[0]) break;
-        SocketHost(&local, 16, &source, 16);
-        sameHost = local.sa_family == source.sa_family && source.sa_family == AF_INET &&
-            memcmp((const u8*)&source + 2, (const u8*)&local + 2, 6) == 0;
-        if (packet.ident[0] != "gEA"[0] || packet.ident[1] != "gEA"[1] || packet.ident[2] != "gEA"[2]) continue;
-        if (packet.kind[0] == '?' && !packet.kind[1])
+        len = _ProtoAdvtRecvPacket(ref, &packet, &from);
+        if ((len <= 0) || (packet.kind[0] == 0))
         {
-            u32 soon = NetTick() + 1000;
-            for (item = ref->announced; item; item = item->next)
-                if (item->timeout > soon) item->timeout = soon;
+            break;
         }
-        else if (packet.name[0])
+
+        // see if the sender is this host
+        SocketHost(&base, sizeof(base), &from, sizeof(from));
+        local = 0;
+        if ((base.sa_family == from.sa_family) && (from.sa_family == AF_INET))
         {
-            ServListT* freeEntry = 0;
-            ServListT* item = ref->first;
-            for (; item != ref->end; ++item)
+            local = (memcmp(&from.sa_data, &base.sa_data, 6) == 0);
+        }
+        if ((packet.ident[0] != "gEA"[0]) || (packet.ident[1] != "gEA"[1]) || (packet.ident[2] != "gEA"[2]))
+        {
+            continue;
+        }
+
+        if ((packet.kind[0] == '?') && (packet.kind[1] == 0))
+        {
+            // a seed request: announce again within a second
+            tick = NetTick() + 1000;
+            for (list = ref->announced; list != NULL; list = list->next)
             {
-                if (!freeEntry && !item->packet.name[0]) freeEntry = item;
-                if (!ds_stricmp(packet.kind, item->packet.kind) && !ds_stricmp(packet.name, item->packet.name) &&
-                    !memcmp(packet.seqn, item->packet.seqn, 4)) break;
+                if (list->timeout > tick)
+                {
+                    list->timeout = tick;
+                }
             }
-            if (item == ref->end && freeEntry)
+            continue;
+        }
+        if (packet.name[0] == 0)
+        {
+            continue;
+        }
+
+        for (list = ref->first, item = NULL; list != ref->end; ++list)
+        {
+            if ((item == NULL) && (list->packet.name[0] == 0))
             {
-                item = freeEntry; memset(item, 0, sizeof(*item));
-                memcpy(item->packet.seqn, packet.seqn, 4);
-                ds_strnzcpy(item->packet.kind, packet.kind, sizeof(item->packet.kind));
-                ds_strnzcpy(item->packet.name, packet.name, sizeof(item->packet.name));
-                ds_strnzcpy(item->packet.note, packet.note, sizeof(item->packet.note));
-                ++ref->revision;
-                NetPrintfCode("protoadvt: added new advert name=%s freq=%d addr=%s seqn=%02x%02x%02x%02x\n",
-                    item->packet.name, packet.freq, SocketInAddrGetText(AdvtAddress(&source)));
+                item = list;
             }
-            if (item != ref->end)
+            if ((ds_stricmp(packet.kind, list->packet.kind) == 0) && (ds_stricmp(packet.name, list->packet.name) == 0) &&
+                (memcmp(packet.seqn, list->packet.seqn, sizeof(packet.seqn)) == 0))
             {
-                ds_strnzcpy(item->packet.addr, packet.addr, sizeof(item->packet.addr));
-                ds_strnzcpy(item->packet.note, packet.note, sizeof(item->packet.note));
-                item->local = sameHost;
-                item->timeout = NetTick() + 2000 * packet.freq + 1000;
-                item->inetval = AdvtAddress(&source);
-                item->hostval = AdvtAddress(&local);
-                SockaddrInGetAddrText(&source, item->inetdot, sizeof(item->inetdot));
-                ++ref->revision;
+                break;
             }
+        }
+        if ((list == ref->end) && (item != NULL))
+        {
+            list = item;
+            memset(list, 0, sizeof(*list));
+            memcpy(list->packet.seqn, packet.seqn, sizeof(list->packet.seqn));
+            ds_strnzcpy(list->packet.kind, packet.kind, sizeof(list->packet.kind));
+            ds_strnzcpy(list->packet.name, packet.name, sizeof(list->packet.name));
+            ds_strnzcpy(list->packet.note, packet.note, sizeof(list->packet.note));
+            ref->revision += 1;
+            // as in the original, the four sequence bytes of the format have no arguments (0x82B3B610..0x82B3B658)
+            NetPrintfCode("protoadvt: added new advert name=%s freq=%d addr=%s seqn=%02x%02x%02x%02x\n", list->packet.name, packet.freq,
+                          SocketInAddrGetText(SockaddrInGetAddr(&from)));
+        }
+        if (list != ref->end)
+        {
+            ds_strnzcpy(list->packet.addr, packet.addr, sizeof(list->packet.addr));
+            ds_strnzcpy(list->packet.note, packet.note, sizeof(list->packet.note));
+            list->timeout = NetTick() + (packet.freq * 1000 * 2) + 1000;
+            list->local = local;
+            list->inetval = SockaddrInGetAddr(&from);
+            list->hostval = SockaddrInGetAddr(&base);
+            SockaddrInGetAddrText(&from, list->inetdot, sizeof(list->inetdot));
+            ref->revision += 1;
         }
     }
+
+    // drop the adverts that ran out
     tick = NetTick();
-    for (item = ref->first; item != ref->end; ++item)
+    for (list = ref->first; list != ref->end; ++list)
     {
-        if (item->packet.name[0] && (!item->packet.addr[0] || !item->timeout || tick > item->timeout))
+        if ((list->packet.name[0] != 0) && ((list->packet.addr[0] == 0) || (list->timeout == 0) || (tick > list->timeout)))
         {
-            NetPrintfCode("protoadvt: expiring advert name=%s\n", item->packet.name);
-            item->packet.name[0] = item->packet.kind[0] = 0; ++ref->revision;
+            NetPrintfCode("protoadvt: expiring advert name=%s\n", list->packet.name);
+            list->packet.name[0] = 0;
+            list->packet.kind[0] = 0;
+            ref->revision += 1;
         }
     }
-    link = &ref->announced;
-    while (*link)
+
+    // tell the others about cancelled announcements
+    for (link = &ref->announced; *link != NULL;)
     {
-        ServListT* item = *link;
-        if (item->timeout) link = &item->next;
-        else
+        if ((*link)->timeout == 0)
         {
+            item = *link;
             *link = item->next;
             NetPrintfCode("protoadvt: canceling announcement name=%s\n", item->packet.name);
             item->packet.addr[0] = 0;
-            SocketSendto(ref->socket, (const char*)&item->packet, sizeof(item->packet), 0, &ref->destination, 16);
+            _ProtoAdvtSendPacket(ref, &item->packet);
             DirtyMemFree(item, ADVT_MEM_ID, ref->memGroup);
         }
-    }
-    now = NetTick();
-    for (item = ref->announced; item; item = item->next)
-    {
-        if (now > item->timeout)
+        else
         {
-            SocketSendto(ref->socket, (const char*)&item->packet, sizeof(item->packet), 0, &ref->destination, 16);
-            item->timeout = now + 1000 * item->packet.freq;
+            link = &(*link)->next;
+        }
+    }
+
+    // repeat our own
+    tick = NetTick();
+    for (list = ref->announced; list != NULL; list = list->next)
+    {
+        if (tick > list->timeout)
+        {
+            _ProtoAdvtSendPacket(ref, &list->packet);
+            list->timeout = tick + (list->packet.freq * 1000);
         }
     }
     NetCritLeave(&ref->crit);
     return 0;
 }
+
 s32 ProtoAdvtAnnounce(ProtoAdvtRefT* ref, const char* kind, const char* name,
                                   const char* note, const char* address, s32 frequency)
 {

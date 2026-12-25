@@ -8,14 +8,14 @@
 #include "dirtylib.h"   // NetPrintf
 
 #include "types.hpp"
-#include <cstring>
+#include <string.h>
 
 static const char _DirtyAddr_strHex[16] =
 {
     '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'a', 'b', 'c', 'd', 'e', 'f',
 };
 
-extern "C" u32 DirtyAddrToHostAddr(void* pOutput, s32 iBufLen, const DirtyAddrT* pAddr)
+u32 DirtyAddrToHostAddr(void* pOutput, s32 iBufLen, const DirtyAddrT* pAddr)
 {
     const char* pDigit;
     u64 uAddress;
@@ -45,12 +45,12 @@ extern "C" u32 DirtyAddrToHostAddr(void* pOutput, s32 iBufLen, const DirtyAddrT*
     return 1;
 }
 
-extern "C" u32 DirtyAddrFromHostAddr(DirtyAddrT* pAddr, const void* pInput)
+u32 DirtyAddrFromHostAddr(DirtyAddrT* pAddr, const void* pInput)
 {
     u64 uAddress;
     s32 iIndex;
 
-    if ((pInput == NULL) || ((reinterpret_cast<uintptr_t>(pInput) & 3) != 0))
+    if ((pInput == NULL) || (((uintptr_t)(pInput) & 3) != 0))
     {
         return 0;
     }
