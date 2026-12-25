@@ -268,7 +268,7 @@ namespace BrnGame
                                      const BrnWorldIO::UpdateOutputBuffer* lpWorldOutputBuffer,
                                      const BrnEffects::EffectsIO::OutputBuffer* lpEffectsOutputBuffer,
                                      const BrnSound::Module::Io::RootOutputBuffer* lpSoundOutputBuffer,
-                                     BrnDirector::DirectorIO::OutputBuffer* lpDirectorOutputBuffer,
+                                     const BrnDirector::DirectorIO::OutputBuffer* lpDirectorOutputBuffer,
                                      const CgsGui::CgsGuiModuleIO::OutputBuffer* lpGuiOutputBuffer,
                                      BrnReplays::ReplayIO::OutputBuffer_PostSim* lpReplaysPostSimOutputBuffer,
                                      BrnUpdateSet lUpdateSet);

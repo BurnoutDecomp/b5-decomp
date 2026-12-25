@@ -426,9 +426,10 @@ namespace Deformation
 		VecFloat             lvfDesiredCompression;     // :209
 		VecFloat             lvfTimeStep;               // :211
 		ENextSensorDirection leDirection = lpImpulseParams->meImpulseDirection;          // :212
-		u8                   luAbsorptionLevel = mpSpec->GetAbsorptionLevel();           // :213
+		u8                   luAbsorptionLevel;
 
 		lDisplacement = GetLocalPosition() - mpSpec->GetInitialOffset();
+		luAbsorptionLevel = mpSpec->GetAbsorptionLevel();
 		lDirection = GetDirectionVector(leDirection);
 		lvfCompressionLimit = rw::math::vpu::Max(mpSpec->GetCompressionLimit(leDirection), VecFloat(0.01f));   // 0x82002138
 		lvfCompressionLimit *= AbsorptionTable::GetCompressionLimitFactor(lpImpulseParams->meAbsorptionSet);

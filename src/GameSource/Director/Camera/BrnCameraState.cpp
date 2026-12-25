@@ -13,6 +13,7 @@
 #include "GameSource/Director/Camera/BrnCameraState.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameShared/GameClasses/Development/CgsStrStream.h"
+#include "GameShared/GameClasses/Sound/CgsSoundUtils.h"             // CgsSound::Utils::DataPoint (GetFlagAsDataPoint)
 #include "GameSource/Director/Camera/BrnCameraValidityAccount.h"   // sbFailFlagMaskSet / sFailFlagMask (Clear)
 #include <cstddef>   // offsetof
 #include <cstring>   // strcmp
@@ -81,21 +82,6 @@ const char* CameraState::GetDebugFlagName(EFlag leFlag)
 }
 
 // ----------------------------------------------------------------------------
-// BrnDirector::Camera::CameraState::SetFlag @0x82204368
-//
-// DWARF declares SetFlag / ClearFlag / HasChanged at BrnCameraState.h:114 / :118 / :122 with no .cpp entry
-// (header-inline); ARTIST nevertheless keeps standalone copies of SetFlag and HasChanged that
-// EffectsModule::Update (0x8229F4B0), BehaviourGameplayExternal::Update (0x822421BC / 0x822423F8) and
-// 0x826944AC call, and the header-inline form made the XDK expand every site (measured: both copies
-// vanished, SetFlag 0.0 / HasChanged missing), so the bodies stay here as the verified baseline.
-// SetFlag is BitArray::SetBitToBool (CgsBitArray.h:250); ARTIST forms `this + 8` before the branch.
-// ----------------------------------------------------------------------------
-void CameraState::SetFlag(EFlag leFlag, bool lbValue)
-{
-    mFlags.SetBitToBool(static_cast<u32>(leFlag), lbValue);
-}
-
-// ----------------------------------------------------------------------------
 // BrnDirector::Camera::CameraState::Clear @0x82220950 (destub wave 2026-07-26)
 //
 // Reset the state:
@@ -141,6 +127,22 @@ void CameraState::Construct()
     Clear();                      // the X360 tail call
 }
 
+
+// ----------------------------------------------------------------------------
+// BrnDirector::Camera::CameraState::GetFlagAsDataPoint @0x822209E0 (DWARF BrnCameraState.cpp:104)
+//
+// Two updates of one data point: the previous frame's bit goes in first, so it ends as the previous value (0x82220AF0..0x82220AFC,
+// 0x82220BA4..0x82220BB0).
+// ----------------------------------------------------------------------------
+const CameraState::BoolDataPoint CameraState::GetFlagAsDataPoint(EFlag leFlag) const
+{
+    BoolDataPoint lDataPoint;                                               // :106
+
+    lDataPoint.Update(mPreviousFlags.IsBitSet(static_cast<u32>(leFlag)));   // :107
+    lDataPoint.Update(mFlags.IsBitSet(static_cast<u32>(leFlag)));           // :108
+
+    return lDataPoint;
+}
 
 // ----------------------------------------------------------------------------
 // Interpolate @ 0x82220BC0   (170 asm lines, DWARF BrnCameraState.cpp:121)

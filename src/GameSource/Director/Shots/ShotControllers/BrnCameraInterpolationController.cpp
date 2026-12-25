@@ -179,8 +179,12 @@ void CameraInterpolationController::ExtractRotateAboutPivotParams(
 
     lLookAt = Camera::Utils::CreateLookAt(lFromCar, Vector3(0.0f, 0.0f, 0.0f));
 
-    lpRotateParamsOut->mLookatLocalRotation = Matrix33(lLocalTransform.xAxis, lLocalTransform.yAxis, lLocalTransform.zAxis);
-    lpRotateParamsOut->mLookAtRotation      = Matrix33(lLookAt.xAxis, lLookAt.yAxis, lLookAt.zAxis);
+    lpRotateParamsOut->mLookAtRotation.xAxis      = lLookAt.xAxis;
+    lpRotateParamsOut->mLookAtRotation.yAxis      = lLookAt.yAxis;
+    lpRotateParamsOut->mLookAtRotation.zAxis      = lLookAt.zAxis;
+    lpRotateParamsOut->mLookatLocalRotation.xAxis = lLocalTransform.xAxis;
+    lpRotateParamsOut->mLookatLocalRotation.yAxis = lLocalTransform.yAxis;
+    lpRotateParamsOut->mLookatLocalRotation.zAxis = lLocalTransform.zAxis;
     lpRotateParamsOut->mLookatLocalRotation = rw::math::vpu::Mult(lpRotateParamsOut->mLookatLocalRotation,
                                                                   rw::math::vpu::Transpose(lpRotateParamsOut->mLookAtRotation));
     lpRotateParamsOut->mfRadius             = rw::math::vpu::Magnitude(lFromCar);

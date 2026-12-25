@@ -733,24 +733,26 @@ bool BehaviourRoadRunner::Prepare(const BehaviourSharedPrepareReleaseInfo& /*lrI
     // and 100.0f (0x820049E0, f4: the similarity tolerance scale).
     mHeight.Set(4.0f, 0.0099999998f, 0.1f, 100.0f);
 
+    // The statements follow the PS3 line table (:594..:617). PS3 :594 also seeds mfDesiredSpeed, which PickNewMode writes again: no store of
+    // it is left in ARTIST.
     mfSpeedBlendAmount            = 0.0099999998f; // *(this+664) 0x8220F7B0
-    meMode              = E_MODE_LOW_SLOW;         // *(this+696) = 0
-    mHeight.SetTarget(4.0f);                       // *(this+640) = 4.0 (0x8220F7B8, the inlined one-store setter)
-    mbHasFixation       = false;                   // *(this+702)
-    mfFixationStartDistance       = 100.0f;        // *(this+616)
-    mbFixationIsValid   = false;                   // *(this+704)
-    mfBankingScaleBlendAmount     = 0.1f;          // *(this+680)
-    mbStartingFixation  = false;                   // *(this+703)
     mfCurrentModeTime             = 0.0f;          // *(this+628)
-    mfFixationAmount              = 0.0f;          // *(this+608)
-    mfDesiredBankingScale         = 0.0f;          // *(this+672)
-    mfTimeSinceLastCollisionStarted = 0.0f;        // *(this+684)
     mfCurrentModeDuration         = 30.0f;         // *(this+632)
-    mfTimeSinceLastCollision        = 0.0f;        // *(this+688)
-    mfDesiredSpeed                = mfDirection * 3.0f;   // *(this+660) = *(this+668) * 3.0
+    meMode                = E_MODE_COUNT;          // :600
+    PickNewMode();                                 // :601
+
+    mfFixationAmount              = 0.0f;          // *(this+608)
     mfFixationBlendTimeReciprocal = 0.125f;        // *(this+612)
+    mbHasFixation       = false;                   // *(this+702)
+    mbFixationIsValid   = false;                   // *(this+704)
+    mbStartingFixation  = false;                   // *(this+703)
+    mfFixationStartDistance       = 100.0f;        // *(this+616)
     mfFixationEndDistance         = 120.0f;        // *(this+620)
     mfBankingScale                = 0.15000001f;   // *(this+676)
+    mfDesiredBankingScale         = 0.0f;          // *(this+672)
+    mfBankingScaleBlendAmount     = 0.1f;          // *(this+680)
+    mfTimeSinceLastCollisionStarted = 0.0f;        // *(this+684)
+    mfTimeSinceLastCollision        = 0.0f;        // *(this+688)
 
     return true;                                   // li r3, 1 (unconditional)
 }

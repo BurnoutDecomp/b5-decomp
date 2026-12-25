@@ -158,10 +158,12 @@ namespace BrnDirector
                 luRank = maNearestRaceCarsToPlayer.GetLength() - 1u;
             }
 
+            // DWARF lists two operator[] calls below, and ARTIST sets up the array pointer on each path (0x82233458, 0x8223346C).
             if (!mbSorteddNearestRaceCarsToPlayer)
             {
                 CgsAlgorithms::BubbleSort(maNearestRaceCarsToPlayer);
                 mbSorteddNearestRaceCarsToPlayer = true;
+                return maNearestRaceCarsToPlayer.GetItem(luRank).meRaceCarIndex;
             }
 
             return maNearestRaceCarsToPlayer.GetItem(luRank).meRaceCarIndex;

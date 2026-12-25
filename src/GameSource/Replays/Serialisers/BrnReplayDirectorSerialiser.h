@@ -43,6 +43,14 @@ namespace BrnReplays
             return static_cast<BrnDirector::DirectorSerialiserFrame*>(GetStaticBuffer());
         }
 
+        // Inlined into DirectorModule::Construct, which keeps the serialiser's base in r29 across the base call and clears the latch
+        // through it (0x8225C684, 0x8225C6AC). No build names it: it hides BaseSerialiser::Construct the way Read and Write extend it.
+        void Construct(ESerialiserId leId, ESerialiserContext leContext, s32 liBufferSize, s32 liStaticBufferSize, const char* lpcName, bool lbSkipModuleSerialise)
+        {
+            BaseSerialiser::Construct(leId, leContext, liBufferSize, liStaticBufferSize, lpcName, lbSkipModuleSerialise);
+            mbStaticCameraConstructed = false;
+        }
+
         // @0x82650340 (this TU, cpp:38) -- the per-frame stream step: while
         // RECORDING append the whole camera image to the record buffer; while
         // PLAYING restore it from the playback buffer. The PREPARING / STALLED /

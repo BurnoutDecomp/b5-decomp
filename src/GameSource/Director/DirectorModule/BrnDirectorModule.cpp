@@ -77,8 +77,7 @@ void DirectorModule::Construct(f32 lfTime)
     mVolumeTestFinePostOffice.Construct();
     mVolumeTestDeepestPostOffice.Construct();
 
-    mReplayDirector.mbStartedThisFrame = false;   // 0x8225C664: stb 0, 0x29D4 of the replay director
-    mReplayDirector.mLastCamera.Construct();
+    mReplayDirector.Construct();
 
     mMainDirector.Construct(&mDirectorResourceManager, lfTime);
 
@@ -89,7 +88,7 @@ void DirectorModule::Construct(f32 lfTime)
         /* liStaticBufferSize */ 384,
         /* lpcName            */ "DirectorModule",
         /* lbSkipModuleSerialise */ false);
-    mDirectorSerialiser.mbStaticCameraConstructed = false; // ARTIST 8225C6AC
+
     mbIsReplaying     = false;   // 0x8225C6C4: stbx 0, +0x38B00
     mbReplayRestoring = false;   // 0x8225C6E0: stbx 0, +0x38B01
 
@@ -515,7 +514,8 @@ void DirectorModule::Update(CgsModule::IOBufferStack* lpInputStack, CgsModule::I
     {
         // ARTIST 0x8227547C..0x8227551C checks the static layout separately for
         // each field. Source offsets are relative to the enclosing director module.
-        mDirectorSerialiser.GetStaticLayout()->mCamera.Construct();
+        DirectorSerialiserFrame* lpFrame = mDirectorSerialiser.GetStaticLayout();   // X360 only: no build names this local
+        lpFrame->mCamera.Construct();
         mDirectorSerialiser.GetStaticLayout()->mCamera = mMainDirector.GetLastCamera();
         mDirectorSerialiser.GetStaticLayout()->mCarBaseAssetAttribsKey =
             mMainDirector.GetBehaviourManager().GetBehaviourParameterBank().GetGameplayCameraCarAttribsKey();

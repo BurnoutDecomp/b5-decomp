@@ -191,7 +191,7 @@ void BehaviourRotateAboutVehicle::Construct()
     // The un-rotated orbit seed: 22.5 degrees off the car's forward, the "at" row of a Y rotation.
     const VecFloat lDefaultOffsetAngle = rw::math::vpu::GetVecFloat_Half() * -rw::math::fpu::HALF_PI
                                        * rw::math::vpu::GetVecFloat_Half();                                   // DWARF :102
-    mNormalisedOffsetDir = Vector3(::XMMatrixRotationY(static_cast<f32>(lDefaultOffsetAngle)).r[2]);
+    mNormalisedOffsetDir = rw::math::vpu::Matrix33FromYRotationAngle(lDefaultOffsetAngle).ZAxis();
 
     mLastShakeTransform.SetIdentity();
 

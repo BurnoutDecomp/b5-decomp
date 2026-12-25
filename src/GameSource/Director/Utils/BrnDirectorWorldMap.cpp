@@ -53,8 +53,8 @@ namespace BrnDirector
     // -------------------------------------------------------------------------
     void WorldMap::Construct()
     {
-        mReceiverQueue.Construct();
-        meLoadingState = E_LOADING_STATE_TRIGGERS_NOT_REQUESTED;
+        meLoadingState = E_LOADING_STATE_TRIGGERS_NOT_REQUESTED;   // PS3 :32
+        mReceiverQueue.Construct();                                // PS3 :33
     }
 
     // -------------------------------------------------------------------------

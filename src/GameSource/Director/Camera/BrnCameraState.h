@@ -32,6 +32,8 @@
 // math itself matches CgsContainers::BitArray's inlined SetBit/UnSetBit/IsBitSet.
 // ----------------------------------------------------------------------------
 
+namespace CgsSound { namespace Utils { template <typename T> struct DataPoint; } }   // GameShared/GameClasses/Sound/CgsSoundUtils.h
+
 namespace BrnDirector
 {
 namespace Camera
@@ -97,9 +99,17 @@ public:
     // bit 0 (the CONSISTENCY_TEST flag) on both frame sets. Body in BrnCameraState.cpp.
     void Clear();
 
+    // DWARF BrnCameraState.h:47 / :100, body in BrnCameraState.cpp (ARTIST 0x822209E0): the flag as the sound code reads it, this
+    // frame's bit and the previous one's.
+    typedef CgsSound::Utils::DataPoint<bool> BoolDataPoint;
+    const BoolDataPoint GetFlagAsDataPoint(EFlag leFlag) const;
+
     // DWARF BrnCameraState.h:114: lbValue != 0 -> SetBit on the current set, lbValue == 0 -> UnSetBit
     // (BitArray::SetBitToBool). Body in BrnCameraState.cpp (@0x82204368).
-    void SetFlag(EFlag leFlag, bool lbValue);
+    void SetFlag(EFlag leFlag, bool lbValue)
+    {
+        mFlags.SetBitToBool(static_cast<u32>(leFlag), lbValue);
+    }
 
     // Clear flag luIndex (UnSetBit on the current set). DWARF BrnCameraState.h:118, header-inline:
     // Behaviour::Fail 0x82206428 and CollisionPolicy::Fail clear the bit in place; ARTIST keeps

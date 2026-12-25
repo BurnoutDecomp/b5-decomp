@@ -25,6 +25,14 @@ class ReplayDirector
 public:
     ReplayDirector();
 
+    // Inlined into DirectorModule::Construct, which holds the replay director's own base (0x8225C650: +0x35F50) while it stores the
+    // flag and passes the last camera (0x8225C65C..0x8225C668). No build names it; the name follows the module's other members.
+    void Construct()
+    {
+        mbStartedThisFrame = false;
+        mLastCamera.Construct();
+    }
+
     // The three frame methods (ARTIST 0x82250558 / 0x8225BD28 / 0x8225C298; bodies in BrnReplayDirector.cpp).
     void FillInSharedInfo(Camera::BehaviourSharedInfo& lrSharedInfo,
                           Camera::CollisionPolicySharedInfo& lrPolicyInfo,

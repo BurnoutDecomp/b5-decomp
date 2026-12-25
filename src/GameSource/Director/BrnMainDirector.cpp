@@ -185,12 +185,13 @@ namespace BrnDirector
         mDefaultDebugPrinter.Construct();
         mBehaviourDebugPrinter.Construct();
         mMomentDebugPrinter.Construct();
-        mBehaviourDebugPrinter.SetDisabled();
         mDefaultDebugPrinter.SetDisabled();
+        mBehaviourDebugPrinter.SetDisabled();
         mMomentDebugPrinter.SetDisabled();
 
-        mbDebugAssertNoIllegalSlomo          = false;
+        // PS3 DirectorModule::Construct :103 / :104: the names flag first.
         mbShowDebugCameraNames               = true;
+        mbDebugAssertNoIllegalSlomo          = false;
         miForcedCameraCarIndex               = -1;
         mbShowAllCameraNames                 = false;
         mbDisableAftertouchCamera            = false;

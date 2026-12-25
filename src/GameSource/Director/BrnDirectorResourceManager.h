@@ -400,8 +400,8 @@ public:
     // UNINITIALISED by the console -- reproduced.
     inline void Construct()
     {
-        mReceiverQueue.Construct();
         mePrepareStage = E_PREPARESTAGE_CONSTRUCTED;
+        mReceiverQueue.Construct();
         mICEResourceMgr.Construct(this);
         mpVehicleList = 0;
         mpICEDictionaryList = 0;

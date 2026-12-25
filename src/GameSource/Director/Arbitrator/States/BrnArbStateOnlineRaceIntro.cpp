@@ -157,12 +157,12 @@ namespace BrnDirector
             CGS_ASSERT_AT(lfMaxTime > 0.0f, "lfMaxTime > 0.0f", CGS_ARTIST_FILE, 89);
 
             const f32 lfPreferredMinTotalTimeSpentOnCars =
-                lfPreferredMinPlayerDuration + luNumRivalToRivalInterpolations * lfPreferredMinSingleRivalDuration;   // :91
+                (lfPreferredMinSingleRivalDuration * luNumRivalToRivalInterpolations) + lfPreferredMinPlayerDuration;   // :91
 
             const f32 lfPreferredTotalTimeSpentInterpolating =
-                lfPreferredSingleInterpolationDuration * luNumInterpolations;                                          // :92
+                luNumInterpolations * lfPreferredSingleInterpolationDuration;                                          // :92
             const f32 lfPreferredTotalTime =
-                lfPreferredTotalTimeSpentInterpolating + lfPreferredMinTotalTimeSpentOnCars;                           // :93
+                lfPreferredMinTotalTimeSpentOnCars + lfPreferredTotalTimeSpentInterpolating;                           // :93
 
             if (lfPreferredTotalTime < lfMaxTime)
             {

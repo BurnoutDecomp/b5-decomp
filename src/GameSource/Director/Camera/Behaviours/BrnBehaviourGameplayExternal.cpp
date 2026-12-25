@@ -195,22 +195,22 @@ void BehaviourGameplayExternal::Construct()
     mAirShake.Construct();
 
     mCollisionPolicy.Construct(true);
-    mCollisionPolicy.SetAutoElevate(false);
     mCollisionPolicy.SetTestAgainstWorldOnly(true);
     mCollisionPolicy.SetUseFrustrumResolver(true);
     mCollisionPolicy.SetSmoothRadiusChanges(true);
+    mCollisionPolicy.SetAutoElevate(false);
 
+    // The statements follow the PS3 line table (:65..:95).
     mLastCarPos.SetZero();
     mLastDisplacement.SetZero();
-    mLastPlayerTransform.SetIdentity();
     mfCenteringFactor       = 0.0f;
     mbLastCarPosInitialised = false;
-
     mfDesiredZDisplacement  = 0.0f;
     mfSmoothedZDisplacement = 0.0f;
     mfDriftScale            = 0.0f;
     mOverrideScale          = 0.0f;
     mfSlideYScale           = 1.0f;
+    mLastPlayerTransform.SetIdentity();
 
     mbJumping               = false;
     mfDutchVelocity         = 0.0f;
