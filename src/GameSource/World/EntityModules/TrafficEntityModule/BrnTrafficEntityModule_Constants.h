@@ -94,6 +94,8 @@ namespace
     };
 
     const f32 KF_AVOID_OFFCOURSE_SCORE_FACTOR   = 10.0f;   // :220, 0x820BA848
+    // .data 0x82F2FE90 (50.0): a const initialised from other consts, the top score of all five feelers.
+    const f32 KF_AVOID_MAX_OVERALL_RISK         = KF_AVOID_OFFCOURSE_SCORE_FACTOR * static_cast<f32>(KI_TRAFFIC_AVOIDANCE_FEELERS);   // DWARF, after :220
     const f32 KF_AVOID_CONE_DEPTH_lhs           = 15.0f;   // :227, 0x820BA84C
     const f32 KF_AVOID_CONE_HALF_ANGLE_lhs      = 10.0f;   // :228, 0x820BA850
     const f32 KF_AVOID_CONE_SQUISHING_SCALE_lhs = 4.0f;   // :229, 0x820BA854

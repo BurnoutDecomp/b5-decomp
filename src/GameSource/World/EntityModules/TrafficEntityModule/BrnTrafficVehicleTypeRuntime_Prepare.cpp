@@ -1,4 +1,4 @@
-// VehicleTypeRuntime::Prepare (DWARF BrnTrafficVehicleTypeRuntime.cpp:89, ARTIST 0x82761B10), the only function in this file.
+// VehicleTypeRuntime::Construct (DWARF BrnTrafficVehicleTypeRuntime.cpp, ARTIST 0x827521E8) and Prepare (:89, 0x82761B10).
 
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficVehicleTypeRuntime.h"
 
@@ -15,6 +15,20 @@
 
 namespace BrnTraffic
 {
+
+void VehicleTypeRuntime::Construct()
+{
+    mBBoxOffset.SetZero();
+    mBBoxHalfSize.SetZero();
+    mCabPivot_TrailerPivot_BackAxle_FwdAxle.Set(-1.5f, 1.5f, -1.1f, 1.1f);
+    mMass_WheelRadius_Z_W.Set(2000.0f, 0.65f, 0.0f, 0.0f);   // 0x82004D08, 0x82097F40
+
+    for (u32 luPaintColour = 0; luPaintColour < KU_NUM_PAINT_COLOURS_PER_VEHICLE; ++luPaintColour)
+    {
+        maiPaintColours[luPaintColour] = 0;
+    }
+    miNumPaintColours = 1;
+}
 
 // Called once per vehicle type, when its deformation spec has arrived.
 void VehicleTypeRuntime::Prepare(const BrnPhysics::Deformation::StreamedDeformationSpec* lpModel, AttribKey lCarAssetAttribKey)

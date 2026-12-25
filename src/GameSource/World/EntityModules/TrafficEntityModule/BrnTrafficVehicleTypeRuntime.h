@@ -32,23 +32,8 @@ namespace BrnTraffic
         static const u32 KU_NUM_PAINT_COLOURS_PER_VEHICLE = 20;
 
         // ---- lifecycle -----------------------------------------------------------
-        // DWARF :60. X360 @0x827521E8 is an EXPORT HOLE: no per-function JSON exists for that
-        // address, though TrafficEntityModule::Construct @0x82740220 calls it by name. The
-        // body below follows LegacySrc.
-        //
-        // FLAG (unverifiable, low risk): the ship added mMass_WheelRadius_Z_W, mAttribKey,
-        // maiPaintColours and miNumPaintColours, and the export hole hides whether
-        // ship-Construct seeds them. Prepare @0x82761B10 writes all four before any consumer
-        // reads them, so leaving them untouched cannot produce a stale read.
-        void Construct()
-        {
-            mBBoxOffset.SetZero();
-            mBBoxHalfSize.SetZero();
-            {
-                const Vector4 lAggregateValue(-1.5f, 1.5f, -1.1f, 1.1f);
-                mCabPivot_TrailerPivot_BackAxle_FwdAxle = lAggregateValue;
-            }
-        }
+        // DWARF :60, ARTIST 0x827521E8 (a call in TrafficEntityModule::Construct): BrnTrafficVehicleTypeRuntime.cpp.
+        void Construct();
 
         // DWARF :66 `void Prepare(const StreamedDeformationSpec *, Attribute::Key)`,
         // X360 @0x82761B10. PARTIAL; the body in BrnTrafficVehicleTypeRuntime_Prepare.cpp

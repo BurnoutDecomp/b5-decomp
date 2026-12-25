@@ -799,27 +799,7 @@ namespace BrnTrafficIO { class TrafficTypeResponse; }
         // float32_t*) -- the flag test is an unsigned `and`/cmplwi (0x82707F54/0x82707F5C), and the
         // underflow clamp is rw::math::fpu::Max's fsel against 0.0 (0x82707FB4).
         void  UpdateVehicleStuckSideTime(u32 luFlags, TrafficPhysicsInfo::EContactSideFlag leSide,
-                                         f32 lfReset, f32 lfThreshold, f32* lpfTimer)
-        {
-            CGS_ASSERT_AT(lpfTimer != 0,
-                       "lpfTimer", BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE, 2637);   // 0x82707F3C
-
-            if ((luFlags & leSide) != 0)
-            {
-                if (*lpfTimer < lfThreshold)    // 0x82707F64 fcmpu / bge
-                {
-                    *lpfTimer = lfReset;
-                }
-                *lpfTimer = mfSimTimeStep + *lpfTimer;   // 0x82707F80 fadds
-            }
-            else
-            {
-                // Two statements: ARTIST stores the decayed timer (0x82707FAC stfs) and then the
-                // clamped one (0x82707FB4 fsel f0, f0, f0, 0.0f; 0x82707FB8 stfs).
-                *lpfTimer -= mfSimTimeStep;
-                *lpfTimer = rw::math::fpu::Max(*lpfTimer, 0.0f);
-            }
-        }
+                                         f32 lfReset, f32 lfThreshold, f32* lpfTimer);
         // DWARF h:1869 `void UpdateVehicleStuckTimers(TrafficPhysicsInfo *)`: the ramp-up pair is the file's
         // KF_VEHICLE_STUCK_TIME_RAMP_UP / _THRES constants, passed by the body (ARTIST 0x82708D9C / 0x82708DA0).
         void  UpdateVehicleStuckTimers(TrafficPhysicsInfo* lpPhysicsInfo); // @ 0x82708D48
@@ -1307,13 +1287,12 @@ namespace BrnTrafficIO { class TrafficTypeResponse; }
         // (the console never materialises luInfoIndex -- its one caller does not read it).
         ShowtimeVehicleInfo* GetFirstUnusedShowtimeVehicleInfo(u32& luInfoIndex)
         {
-            ShowtimeVehicleInfo* lpInfo = 0;
             if (muShowtimeVehicleInfoCount < KU_MAX_SHOWTIME_TRAFFIC_VEHICLES)
             {
                 luInfoIndex = muShowtimeVehicleInfoCount;
-                lpInfo      = &maShowtimeVehicleInfoList[luInfoIndex];
+                return &maShowtimeVehicleInfoList[luInfoIndex];
             }
-            return lpInfo;
+            return 0;
         }
 
         // @0x82727768 (273 insns). DWARF `void GenerateVehicleCrashedEvents(
@@ -1948,6 +1927,89 @@ namespace BrnTrafficIO { class TrafficTypeResponse; }
     //      call sites and also emits out-of-line copies; every copy carries the header line of
     //      its assert (the DecFIGS DWARF definition lines sit 75-79 lines later in the PS3 header:
     //      GetParam :2425 -> ARTIST h:2350, GetVehicle :2534 -> h:2459, ...).
+    inline bool TrafficEntityModule::IsDecisionFrame()
+    {
+        // ARTIST 0x827074FC branches to the starting-up `return true` placed last.
+        if (meState != E_STATE_STARTING_UP)
+        {
+            CGS_ASSERT_AT(meState == E_STATE_RUNNING, "meState == E_STATE_RUNNING", BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE, 2113);
+            return mbDecisionFrame;
+        }
+
+        return true;
+    }
+
+    // @ 0x82707560 -- meState @ +0x300 must be E_STATE_RUNNING; returns
+    // meRunningState @ +0x308 == E_RUNNINGSTATE_PAUSED (1).
+    inline bool TrafficEntityModule::IsPaused()
+    {
+        CGS_ASSERT_AT(meState == E_STATE_RUNNING,
+            "meState == E_STATE_RUNNING", BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE, 2132 /* ARTIST 0x82707588 */);
+
+        return meRunningState == E_RUNNINGSTATE_PAUSED;
+    }
+
+    // DWARF h:2227 (assert line 2229): header-inline. ARTIST keeps one out-of-line copy (0x8271D8B0) and inlines it with its
+    // assert (li r5, 0x8B5) in the debug component's hull loops (DrawSegments 0x827586F8.., DrawParamTrails 0x8275A490..0x8275A4D0).
+    inline const Hull* TrafficEntityModule::GetHull(u32 luIndex) const
+    {
+        CGS_ASSERT_AT(luIndex < mpData->muNumHulls, "luIndex < (mpData->muNumHulls)",
+            BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE, 2229);
+        return mpData->mpapHulls[luIndex];
+    }
+
+    inline HullRuntime* TrafficEntityModule::GetHullRuntime(u32 luHull)
+    {
+        CGS_ASSERT_AT(luHull < mpData->muNumHulls, "luHull < (mpData->muNumHulls)",
+            BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE, 2246);
+
+        const u8 luHullRuntime = mauHullRuntimeDataIndices[luHull];
+        CGS_ASSERT_AT(luHullRuntime != KU_INVALID_HULL_RUNTIME, "luHullRuntime != KU_INVALID_HULL_RUNTIME",
+            BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE, 2249);
+
+        return &maHullRuntimeData[luHullRuntime];
+    }
+
+    // The const overloads (DWARF :2270 / :2274). Same lookup.
+    inline const HullRuntime* TrafficEntityModule::GetHullRuntime(u32 luHull) const
+    {
+        CGS_ASSERT_AT(luHull < mpData->muNumHulls, "luHull < (mpData->muNumHulls)",
+            BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE, 2267);
+
+        const u8 luHullRuntime = mauHullRuntimeDataIndices[luHull];
+        CGS_ASSERT_AT(luHullRuntime != KU_INVALID_HULL_RUNTIME, "luHullRuntime != KU_INVALID_HULL_RUNTIME",
+            BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE, 2270);
+
+        return &maHullRuntimeData[luHullRuntime];
+    }
+
+    inline HullRuntime* TrafficEntityModule::GetHullRuntimeSafe(u32 luHull)
+    {
+        CGS_ASSERT_AT(luHull < mpData->muNumHulls, "luHull < (mpData->muNumHulls)",
+            BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE, 2288);
+
+        const u8 luHullRuntime = mauHullRuntimeDataIndices[luHull];
+        if (luHullRuntime == KU_INVALID_HULL_RUNTIME)
+        {
+            return 0;
+        }
+        return &maHullRuntimeData[luHullRuntime];
+    }
+
+    // DWARF :2274 (assert line 2313): header-inline, ARTIST expands it in Pressure_PickSplitToTake (0x8272BE7C..0x8272BECC).
+    // An unallocated slot yields NULL.
+    inline const HullRuntime* TrafficEntityModule::GetHullRuntimeSafe(u32 luHull) const
+    {
+        CGS_ASSERT_AT(luHull < mpData->muNumHulls, "luHull < (mpData->muNumHulls)",
+            BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE, 2313);
+
+        const u8 luHullRuntime = mauHullRuntimeDataIndices[luHull];
+        if (luHullRuntime == KU_INVALID_HULL_RUNTIME)
+            return 0;
+
+        return &maHullRuntimeData[luHullRuntime];
+    }
+
     inline Param* TrafficEntityModule::GetParam(u32 luParam)                         // @0x82707630
     {
         CGS_ASSERT_AT(luParam < KU_MAX_PARAMS, "luParam < KU_MAX_PARAMS", BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE, 2350);
@@ -1979,6 +2041,7 @@ namespace BrnTrafficIO { class TrafficTypeResponse; }
     {
         return GetParamTransform(luParam)->GetDeterministicPos();
     }
+
     // @0x827077D0. The second assert is the pool-warm-up guard (muLastParamCalculated is seeded
     // past KU_MAX_PARAMS).
     inline ParamNeedToSlowData* TrafficEntityModule::GetParamNeedToSlowData(u32 luParam)
@@ -2026,6 +2089,17 @@ namespace BrnTrafficIO { class TrafficTypeResponse; }
         return &maVehicles[luIndex];
     }
 
+    // @ 0x82707AA0 -- `((liIndex + 684) << 7) + this`; 684 == 485 + KU_MAX_STATIC_TRAFFIC.
+    // The asm asserts the index in range via the streamed "Out of range trailer vehicle"
+    // message; with KU_MAX_TRAILER_TRAFFIC == 1 that is `liIndex == 0`.
+    inline Vehicle* TrafficEntityModule::GetTrailerVehicle(s32 liIndex)
+    {
+        CGS_ASSERT_STREAM_AT(static_cast<u32>(liIndex) < KU_MAX_TRAILER_TRAFFIC,
+                            "Out of range trailer vehicle: " << static_cast<u32>(liIndex),
+                            BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE, 2451);
+        return &maVehicles[KU_TRAILER_TRAFFIC_OFFSET + static_cast<u32>(liIndex)];
+    }
+
     // @0x82707B58. The flat vehicle index space [0, KU_MAX_TOTAL_TRAFFIC).
     inline Vehicle* TrafficEntityModule::GetVehicle(u32 luIndex)
     {
@@ -2056,6 +2130,49 @@ namespace BrnTrafficIO { class TrafficTypeResponse; }
         return maVehicleTransforms[luIndex];
     }
 
+    inline void TrafficEntityModule::SetVehicleTransform(u32 luIndex, const Matrix44Affine& lTransform)
+    {
+        CGS_ASSERT_AT(luIndex < KU_MAX_TOTAL_TRAFFIC, "luIndex < KU_MAX_TOTAL_TRAFFIC", BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE, 2491);
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(lTransform), "RwMath::IsValid( lTransform )", BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE, 2492);
+
+        maVehicleTransforms[luIndex] = lTransform;
+    }
+
+    // @0x82714500 (153). DWARF :1242 `TrafficPhysicsInfo* GetTrafficPhysicsInfoForVehicle(u32)`
+    // -- the ledger/X360 symbol truncates the name, which is the spelling kept here.
+    // Six baked asserts, at the console's own file/lines (BrnTrafficEntityModule.h
+    // :2500 / :2501 / :2504 / :2505 / :2506 / :2510, plus the inlined GetVehicle :2459 twice
+    // and the BitArray.h:203 index message).
+    // GetPhysicalPartsIndex returns int8_t (DWARF BrnTrafficVehicle.h:387): the callee hands back
+    // the loaded byte and this caller sign-extends it (0x827145C4 extsb).
+    inline TrafficPhysicsInfo* TrafficEntityModule::GetTrafficPhysicsInfoForVehicl(u32 luVehicle)
+    {
+        CGS_ASSERT_AT(luVehicle < KU_MAX_TOTAL_TRAFFIC, "luVehicle < KU_MAX_TOTAL_TRAFFIC", BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE, 2500);
+        CGS_ASSERT_AT(GetVehicle(luVehicle)->IsPhysical(), "GetVehicle( luVehicle )->IsPhysical()", BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE, 2501);
+
+        const s32 liPartsIndex = GetVehicle(luVehicle)->GetPhysicalPartsIndex();
+        CGS_ASSERT_AT(liPartsIndex >= 0, "liPartsIndex >= 0", BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE, 2504);
+        CGS_ASSERT_AT(liPartsIndex < static_cast<s32>(KU_MAX_PHYSICAL_TRAFFIC_VEHICLES),
+                   "liPartsIndex < (int32_t)KU_MAX_PHYSICAL_TRAFFIC_VEHICLES", BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE, 2505);
+        CGS_ASSERT_AT(maTrafficPhysicsInfoListBits.IsBitSet(static_cast<u32>(liPartsIndex)),
+                   "maTrafficPhysicsInfoListBits.IsBitSet( liPartsIndex )", BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE, 2506);
+
+        TrafficPhysicsInfo* lpPhysicsInfo = &maTrafficPhysicsInfoList[liPartsIndex];
+
+        // 0x8271472C `lhz 0x100A` + `extsh` + `cmpw`: the record's owning-vehicle halfword,
+        // SIGN-extended, against luVehicle. The assert text names the DWARF's miVehicleIndex.
+        CGS_ASSERT_AT(static_cast<s32>(static_cast<s16>(lpPhysicsInfo->miVehicleIndex))
+                       == static_cast<s32>(luVehicle),
+                   "lpPhysicsInfo->miVehicleIndex == (int32_t)luVehicle", BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE, 2510);
+        return lpPhysicsInfo;
+    }
+
+    // The const twin (DWARF :1245). One console body serves both.
+    inline const TrafficPhysicsInfo* TrafficEntityModule::GetTrafficPhysicsInfoForVehicl(u32 luVehicle) const
+    {
+        return const_cast<TrafficEntityModule*>(this)->GetTrafficPhysicsInfoForVehicl(luVehicle);
+    }
+
     // @0x82707D18 -- map a static-vehicle index into the full vehicle index space (+400).
     inline u32 TrafficEntityModule::GetVehicleIndexFromStaticIndex(u32 luStaticVehicle)
     {
@@ -2063,18 +2180,23 @@ namespace BrnTrafficIO { class TrafficTypeResponse; }
         return luStaticVehicle + KU_STATIC_TRAFFIC_OFFSET;
     }
 
-    // DWARF :1191. ARTIST keeps no copy; FindNearestParamInFront 0x82725158..0x82725188 expands it.
-    inline const ParamListNode* TrafficEntityModule::GetParamListNode(u32 luParam) const
-    {
-        CGS_ASSERT_AT(luParam < KU_MAX_PARAMS, "luParam < KU_MAX_PARAMS", BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE, 2619);
-        return &maParamListNodes[luParam];
-    }
-
     // DWARF :1251. ARTIST keeps no copy; UpdateTrailers_MoveToCab 0x827267C0..0x827267E8 expands it.
     inline u32 TrafficEntityModule::GetVehicleIndexFromTrailerIndex(u32 luTrailer) const
     {
         CGS_ASSERT_AT(luTrailer < KU_MAX_TRAILER_TRAFFIC, "luTrailer < KU_MAX_TRAILER_TRAFFIC", BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE, 2553);
         return luTrailer + KU_TRAILER_TRAFFIC_OFFSET;
+    }
+
+    // DWARF h:2642 (its local lStrStream is a streamed assert): header-inline, ARTIST inlines it at every caller and keeps
+    // one out-of-line copy (0x8271DBB0). The bound is mpData->muNumVehicleTypes, read through ResourcePtr::operator-> (0x8271DBCC,
+    // the u16 at TrafficData + 0x16), the message "Out-of-range vehicle type: " followed by the index (0x820BD560), the header's
+    // own path and line 2561.
+    inline const VehicleTypeRuntime* TrafficEntityModule::GetVehicleTypeRuntime(u32 luVehicleType) const
+    {
+        CGS_ASSERT_STREAM_AT(luVehicleType < mpData->muNumVehicleTypes,
+                             "Out-of-range vehicle type: " << luVehicleType,
+                             BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE, 2561);
+        return &maVehicleTypeRuntime[luVehicleType];
     }
 
     // @0x82707D70 -- &maParams[luParam].maPlans[luPlan], guarded by IsAlive() (the flag byte at
@@ -2097,39 +2219,63 @@ namespace BrnTrafficIO { class TrafficTypeResponse; }
         return &maParams[luParam].maPlans[luPlan];
     }
 
-    // DWARF h:2642 (its local lStrStream is a streamed assert): header-inline, ARTIST inlines it at every caller and keeps
-    // one out-of-line copy (0x8271DBB0). The bound is mpData->muNumVehicleTypes, read through ResourcePtr::operator-> (0x8271DBCC,
-    // the u16 at TrafficData + 0x16), the message "Out-of-range vehicle type: " followed by the index (0x820BD560), the header's
-    // own path and line 2561.
-    inline const VehicleTypeRuntime* TrafficEntityModule::GetVehicleTypeRuntime(u32 luVehicleType) const
+    // DWARF :1191. ARTIST keeps no copy; FindNearestParamInFront 0x82725158..0x82725188 expands it.
+    inline const ParamListNode* TrafficEntityModule::GetParamListNode(u32 luParam) const
     {
-        CGS_ASSERT_STREAM_AT(luVehicleType < mpData->muNumVehicleTypes,
-                             "Out-of-range vehicle type: " << luVehicleType,
-                             BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE, 2561);
-        return &maVehicleTypeRuntime[luVehicleType];
+        CGS_ASSERT_AT(luParam < KU_MAX_PARAMS, "luParam < KU_MAX_PARAMS", BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE, 2619);
+        return &maParamListNodes[luParam];
     }
 
-    // DWARF h:2227 (assert line 2229): header-inline. ARTIST keeps one out-of-line copy (0x8271D8B0) and inlines it with its
-    // assert (li r5, 0x8B5) in the debug component's hull loops (DrawSegments 0x827586F8.., DrawParamTrails 0x8275A490..0x8275A4D0).
-    inline const Hull* TrafficEntityModule::GetHull(u32 luIndex) const
+    // DWARF BrnTrafficUnity.cpp:15022. No standalone ARTIST symbol: every caller inlines the
+    // bounds assert plus the `8 * (luParam + 27856) + this` index (== &maParamListNodes[luParam]).
+    inline ParamListNode* TrafficEntityModule::GetParamListNode(u32 luParam)
     {
-        CGS_ASSERT_AT(luIndex < mpData->muNumHulls, "luIndex < (mpData->muNumHulls)",
-            BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE, 2229);
-        return mpData->mpapHulls[luIndex];
+        CGS_ASSERT_AT(luParam < KU_MAX_PARAMS, "luParam < KU_MAX_PARAMS", BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE, 2619);
+        return &maParamListNodes[luParam];
     }
 
-    // DWARF :2274 (assert line 2313): header-inline, ARTIST expands it in Pressure_PickSplitToTake (0x8272BE7C..0x8272BECC).
-    // An unallocated slot yields NULL.
-    inline const HullRuntime* TrafficEntityModule::GetHullRuntimeSafe(u32 luHull) const
+    inline void TrafficEntityModule::UpdateVehicleStuckSideTime(u32 luFlags, TrafficPhysicsInfo::EContactSideFlag leSide, f32 lfReset, f32 lfThreshold, f32* lpfTimer)
     {
-        CGS_ASSERT_AT(luHull < mpData->muNumHulls, "luHull < (mpData->muNumHulls)",
-            BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE, 2313);
+        CGS_ASSERT_AT(lpfTimer != 0,
+                   "lpfTimer", BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE, 2637);   // 0x82707F3C
 
-        const u8 luHullRuntime = mauHullRuntimeDataIndices[luHull];
-        if (luHullRuntime == KU_INVALID_HULL_RUNTIME)
-            return 0;
+        if ((luFlags & leSide) != 0)
+        {
+            if (*lpfTimer < lfThreshold)    // 0x82707F64 fcmpu / bge
+            {
+                *lpfTimer = lfReset;
+            }
+            *lpfTimer = mfSimTimeStep + *lpfTimer;   // 0x82707F80 fadds
+        }
+        else
+        {
+            // Two statements: ARTIST stores the decayed timer (0x82707FAC stfs) and then the
+            // clamped one (0x82707FB4 fsel f0, f0, f0, 0.0f; 0x82707FB8 stfs).
+            *lpfTimer -= mfSimTimeStep;
+            *lpfTimer = rw::math::fpu::Max(*lpfTimer, 0.0f);
+        }
+    }
 
-        return &maHullRuntimeData[luHullRuntime];
+    // @ 0x82707FD0 -- forced flag @ +0x72875 (mbDEBUGOverrideJunctionFUP, :866); else if
+    // mbAllowDivergentBehaviour @ +0x717E7 is set, true when the junction-FUP score
+    // @ +0x725E0 (mfJunctionFUP, :785) >= 65.0 (flt_820BA290).
+    inline bool TrafficEntityModule::NeedToTakeActionAgainstJunctionFUP()
+    {
+        if (mbDEBUGOverrideJunctionFUP)
+            return true;
+        // ARTIST 0x82707FFC: the not-allowed exit comes first (bne over li r3,0; blr).
+        if (!mbAllowDivergentBehaviour)
+            return false;
+        return mfJunctionFUP >= KF_JUNCTION_FUP_SCORE_NEEDS_ACTION;
+    }
+
+    // DWARF h:1881, the online threshold (0x820BA294).
+    inline bool TrafficEntityModule::NeedToTakeActionAgainstOnlineJunctionFUP() const
+    {
+        if (mbDEBUGOverrideJunctionFUP)
+            return true;
+
+        return mfJunctionFUP >= KF_JUNCTION_FUP_ONLINE_SCORE_NEEDS_ACTION;
     }
 
     // DWARF h:2819. Both inliners read the radius / height from the header constants' own .rdata slots

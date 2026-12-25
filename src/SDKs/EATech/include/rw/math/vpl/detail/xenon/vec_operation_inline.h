@@ -145,6 +145,12 @@ namespace vpl
     }
 
     // `vspltisw 0` (ARTIST 0x825F7B14 `vspltisw128 v119,0`).
+    // DecFIGS rw::math::vpl::VecAdd_Int: the word add (ARTIST 0x8271814C `vadduwm`, UpdateParams_PrecalcBehaviourParams).
+    __forceinline VectorIntrinsic VecAdd_Int(VectorIntrinsicInParam v0, VectorIntrinsicInParam v1)
+    {
+        return __vadduwm(v0, v1);
+    }
+
     __forceinline VectorIntrinsic VecGetZero()
     {
         return __vspltisw(0);
