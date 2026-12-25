@@ -18,12 +18,15 @@
 //   +0x38  uint8_t      mu8PartId               :109
 //   +0x39  bool         mbUpdated               :110
 //
-// Only the two setters reconstructed in this batch are DEFINED (in the sibling .cpp);
-// the remaining DWARF-declared trivial accessors are declared for shape.
 
 #include "types.hpp"                                      // u8/u32 primitives
 #include "BrnCommonTypes.h"                               // Vector3
 #include "SharedClasses/Physics/Props/BrnPropEntityID.h" // BrnWorld::PropEntityID
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT_AT
+#include "rw/math/vpu/vector3_operation.h"                // rw::math::vpu::IsValid(Vector3)
+
+// The assert file both setters name (ARTIST 0x82095E08).
+#define BRN_PROP_PART_INSTANCE_H_ASSERT_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\propmanager\\PropPhysics/BrnPropPartInstance.h"
 
 namespace BrnPhysics
 {
@@ -69,9 +72,17 @@ namespace Props
         u8              GetPartId()                         { return mu8PartId; }         // :71
         void            SetType(u32 luTypeId)               { muTypeId = luTypeId; }      // :74
         void            SetPartId(u8 lu8PartId)             { mu8PartId = lu8PartId; }    // :77
-        void            SetPosition(Vector3 lPosition);     // :81  X360 0x825DE798
+        void            SetPosition(Vector3 lPosition)          // :81  X360 0x825DE798
+        {
+            CGS_ASSERT_AT(rw::math::vpu::IsValid(lPosition), "RwMath::IsValid( lPosition )", BRN_PROP_PART_INSTANCE_H_ASSERT_FILE, 191);
+            mPos = lPosition;
+        }
         Vector3         GetPosition()                       { return mPos; }              // :84
-        void            SetLinearVelocity(Vector3 lLinearVelocity); // :88  X360 0x825DE860
+        void            SetLinearVelocity(Vector3 lLinearVelocity)   // :88  X360 0x825DE860
+        {
+            CGS_ASSERT_AT(rw::math::vpu::IsValid(lLinearVelocity), "RwMath::IsValid( lLinearVelocity )", BRN_PROP_PART_INSTANCE_H_ASSERT_FILE, 205);
+            mLinearVelocity = lLinearVelocity;
+        }
         Vector3         GetAngularVelocity()                { return mAngularVelocity; }  // :91
         // :95. ⚠️ NO out-of-line X360 emission was found for this one (its two siblings
         // SetPosition/SetLinearVelocity have real bodies at 0x825DE798/0x825DE860 with

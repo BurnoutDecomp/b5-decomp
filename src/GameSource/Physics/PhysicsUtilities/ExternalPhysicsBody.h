@@ -29,11 +29,15 @@
 #include "GameShared/GameClasses/SceneManager/CgsSceneManagerTypes.h"   // ARTIST: K_DEFAULT_PADDING sits between Wheel.h's constants and kvfSixty
 #include "rw/physics/rigidbody.h"   // rw::physics::InputSpace
 #include "GameSource/Physics/PhysicsUtilities/ExternallySimulatedBody.h"
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT_AT
+#include "rw/math/vpu/matrix44affine_operation.h"    // Mult3x3
 #include "rw/math/vpu/vector3_operation.h"           // Cross, operator+ / operator- (GetLocalVelocity)
 
 // ReadPropertiesFromChangeInertiaEvent's event arg (class key `struct`, matching
 // CgsPhysicsSimulationIO_Events.h; pointer-only use here -- the body's TU includes the home).
 namespace CgsPhysics { namespace PhysicsSimulationIO { class InChangeRigidBodyInertia; } }
+
+#define KAC_EXTERNALPHYSICSBODY_H "..\\..\\..\\GameSource\\Physics/PhysicsUtilities/ExternalPhysicsBody.h"  // ARTIST 0x82092F38 (the header-inline adders)
 
 namespace BrnPhysics
 {
@@ -244,37 +248,12 @@ namespace BrnPhysics
         VecFloat GetMass() const { return mfMass; }
 
 
-        // ⭐ ADDED 2026-08-19 (wave Q6 / the jointed lean+tilt prop response). The body's
-        // linear momentum AT THE END of a step of `lvfTimeStep`, i.e. the momentum the
-        // accumulators are about to become:
-        //     mLinearVelocity * mfMass  +  mTotalLinearForce * dt  +  mTotalLinearImpulse
-        //
-        // SIGNATURE IS DWARF-AUTHORITATIVE, and it is public there too: the DecFIGS dump
-        // references/DecFIGS/dwarfdump/GameSource/Physics/PhysicsUtilities/
-        // ExternalPhysicsBody.h:262 reads `Vector3 GetLinearMomentum(VecFloat) const;` and
-        // sits ABOVE that class's `protected:` at :264 (source line ExternalPhysicsBody.h:233);
-        // dwarfdump/_compile/BrnPhysicsUnity2.cpp:36698 names the parameter `lfTimeStep`.
-        //
-        // NO CONSOLE ADDRESS OF ITS OWN -- the X360 compiler inlines it at every call site,
-        // which is why this is a real reconstruction rather than a port. Recovered store-for-
-        // store from HandleContactWithLeanProp @0x8260FCA4..0x8260FCBC, where all four member
-        // loads are visible with this class's own attested offsets:
-        //     lvx128 v11, r31, 0xE0   ; mTotalLinearForce
-        //     vmulfp128 v12, v11, v12 ; * splat(dt)                     (v12 == the dt splat)
-        //     lvx128 v10, r31, 0x40   ; mLinearVelocity  (the base's +0x40)
-        //     lvx128 v11, r31, 0xD0   ; mfMass
-        //     vmaddfp  v12, v10, v12, v11   ; == v10*v11 + v12 = v*m + F*dt   (plain vmaddfp
-        //                                   ;    is vA*vC+vB -- see the operand-order split in
-        //                                   ;    scratchpad/waveQ2/parked/PropManager_07_*.cpp §B)
-        //     lvx128 v9,  r31, 0x100  ; mTotalLinearImpulse
-        //     vaddfp   v12, v12, v9
-        // HandleContactWithTiltProp @0x82610A08..0x82610A18 repeats the identical sequence, so
-        // the two call sites corroborate rather than repeat.
-        //
-        // ⚠️ WHY THIS HAS TO BE A MEMBER and cannot be open-coded by a caller: all three
-        // members it reads (mLinearVelocity on the base, mfMass and mTotalLinearForce /
-        // mTotalLinearImpulse here) are `protected`, and PropManager is not a friend.
-        Vector3 GetLinearMomentum(VecFloat lvfTimeStep) const;
+        // DWARF ExternalPhysicsBody.h:233 (body :415): the momentum at the end of a step. ARTIST keeps no copy and expands it in
+        // PropManager::HandleContactWithLeanProp (0x8260FC80..0x8260FCBC) and HandleContactWithTiltProp (0x82610A08..0x82610A18).
+        Vector3 GetLinearMomentum(VecFloat lfTimeStep) const
+        {
+            return mLinearVelocity * mfMass + mTotalLinearForce * lfTimeStep + mTotalLinearImpulse;
+        }
 
     protected:
         // DWARF ExternalPhysicsBody.h:256. ARTIST expands it at 0x825A1E04..0x825A1E14 (CalculateNewVelocity).
@@ -312,6 +291,37 @@ namespace BrnPhysics
             lResult = mTransform.xAxis * lPosition.GetX() + mTransform.yAxis * lPosition.GetY() + mTransform.zAxis * lPosition.GetZ();
         }
         return rw::math::vpu::Cross(mAngularVelocity, lResult) + mLinearVelocity;
+    }
+
+    // ARTIST emits these five with the physics unit's header inlines (0x825BE710..0x825BEB7C); their asserts name this header (:449..:575).
+    inline void ExternalPhysicsBody::AddWorldSpaceForce(Vector3 value)
+    {
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(value), "Bad force added ", KAC_EXTERNALPHYSICSBODY_H, 449);
+        mTotalLinearForce += value;
+    }
+
+    inline void ExternalPhysicsBody::AddLocalSpaceForce(Vector3 value)
+    {
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(value), "Bad force added ", KAC_EXTERNALPHYSICSBODY_H, 457);
+        mTotalLinearForce += rw::math::vpu::Mult3x3(value, mTransform);
+    }
+
+    inline void ExternalPhysicsBody::AddWorldSpaceImpulse(Vector3 value)
+    {
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(value), "Bad impulse added ", KAC_EXTERNALPHYSICSBODY_H, 491);
+        mTotalLinearImpulse += value;
+    }
+
+    inline void ExternalPhysicsBody::AddWorldSpaceTorque(Vector3 value)
+    {
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(value), "Bad torque added ", KAC_EXTERNALPHYSICSBODY_H, 533);
+        mTotalTorque += value;
+    }
+
+    inline void ExternalPhysicsBody::AddWorldSpaceAngularImpulse(Vector3 value)
+    {
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(value), "Bad angular impulse added ", KAC_EXTERNALPHYSICSBODY_H, 575);
+        mTotalAngularImpulse += value;
     }
 
     // Header-inline: DWARF lists both bodies in the second physics unity only (BrnPhysicsUnity2.cpp), and ARTIST's copies read that

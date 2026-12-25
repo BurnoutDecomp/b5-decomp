@@ -30,6 +30,9 @@
 #include "BrnCommonTypes.h"                              // Vector3, Matrix44Affine
 #include "SharedClasses/Physics/Props/BrnPropEntityID.h" // BrnWorld::PropEntityID
 #include "GameShared/GameClasses/Core/CgsAssert.h"       // CGS_ASSERT_AT (GetJointIndex's assert)
+#include "GameShared/GameClasses/Development/CgsStrStream.h"  // CgsDev::StrStream
+#include "rw/math/vpu/vector3_operation.h"               // rw::math::vpu::IsValid(Vector3)
+#include "rw/math/vpu/matrix44affine_operation.h"        // rw::math::vpu::IsValid(Matrix44Affine)
 #include <cstddef>                                       // offsetof
 
 namespace BrnPhysics
@@ -54,24 +57,10 @@ namespace Props
         static const uint8_t KU_ADDED_THIS_FRAME_FLAG   = 1;   // mu8Flags bit 0
         static const uint8_t KU_HAS_EXTRA_COM_OFFSET_FLAG = 2; // mu8Flags bit 1
 
-        // --- accessors reconstructed in this batch (bodies in BrnPropInstance.cpp) ---
-
-        // 0x825DE370 -- validate + store the world transform (all four rows).
+        // Defined below: their asserts name this header, and ARTIST emits them with the unit's header inlines (0x825DE370, 0x825DE5F8,
+        // 0x825DE6C8, between BrnDeformationManager.cpp's functions and BrnDeformationDebugComponent.cpp's).
         void SetTransform(Matrix44Affine::InParam lTransform);
-
-        // 0x825DE5F8 -- validate + store the angular velocity.
         void SetAngularVelocity(Vector3 lAngularVelocity);
-
-        // ⭐ ADDED 2026-08-18 (breakable-props keystone). DWARF BrnPropInstance.h:91.
-        // X360 0x825DE6C8 -- the LINEAR twin of SetAngularVelocity: the same three-lane
-        // vcmpeqfp self-equality NaN test then `stvx128 v127, r31, 64` == mLinearVelocity
-        // (+0x40). Its assert text/line are the binary's own: "RwMath::IsValid(
-        // lLinearVelocity )", PropPhysics/BrnPropInstance.h:266.
-        // ⚠️ THE ADDRESS HAS NO PER-ADDRESS JSON IN .ida-exports (an export hole, like
-        // AddContactResultsToQueue below it) -- the 51-instruction body was pulled with
-        // headless IDA 9.3 out of IDA Files/BURNOUT_X360_ARTIST.XEX.i64, where the symbol
-        // IS present. It is CALLED by PropManager::ReadUpdatedBodies @0x82632918, which is
-        // why the hole mattered. Body in BrnPropInstance.cpp.
         void SetLinearVelocity(Vector3 lLinearVelocity);
 
         // DWARF BrnPropInstance.h:128, defined in the header below (assert on h:326): ARTIST inlines it into
@@ -218,6 +207,24 @@ namespace Props
             BRN_PROP_INSTANCE_H_ASSERT_FILE, 326 /* ARTIST 0x825B96D8 */);
 
         return mu8JointIndex;
+    }
+
+    inline void PropInstance::SetTransform(Matrix44Affine::InParam lTransform)
+    {
+        CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lTransform), "Invalid prop transform: " << lTransform << "\n", BRN_PROP_INSTANCE_H_ASSERT_FILE, 243);
+        mWorldTransform = lTransform;
+    }
+
+    inline void PropInstance::SetAngularVelocity(Vector3 lAngularVelocity)
+    {
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(lAngularVelocity), "RwMath::IsValid( lAngularVelocity )", BRN_PROP_INSTANCE_H_ASSERT_FILE, 251);
+        mAngularVelocity = lAngularVelocity;
+    }
+
+    inline void PropInstance::SetLinearVelocity(Vector3 lLinearVelocity)
+    {
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(lLinearVelocity), "RwMath::IsValid( lLinearVelocity )", BRN_PROP_INSTANCE_H_ASSERT_FILE, 266);
+        mLinearVelocity = lLinearVelocity;
     }
 #undef BRN_PROP_INSTANCE_H_ASSERT_FILE
 

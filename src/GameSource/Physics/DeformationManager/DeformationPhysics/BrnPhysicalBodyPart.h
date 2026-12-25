@@ -30,6 +30,7 @@
 #include <cmath>               // std::sqrt (GetSphereRadius, walls leg 4)
 #include <xtl.h>
 #include "rw/math/vpu/matrix44affine_operation.h"   // TransformVector (GetRenderTransform)
+#include "GameSource/Physics/BrnTriangleCacheConstants.h"   // KI_DETACHED_PART_CACHE_START_INDEX
 #include "BrnCommonTypes.h"    // Vector3, Vector3Plus, Matrix44Affine, VecFloat, EntityId, RigidBodyId
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
@@ -332,7 +333,7 @@ namespace Deformation
         void UpdateBoundingBox(CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpSceneInterface);
 
         // BrnPhysicalBodyPart.h:238. The triangle-cache slot this part's collision mesh occupies.
-        u16 GetTriangleCacheSlot() const { return static_cast<u16>((mRigidBodyId.GetPartPoolIndex() & 0xFFu) + 73u); }   // (inlined walls leg 4: the _Remove slice's attested (handle&0xFF)+73)
+        u16 GetTriangleCacheSlot() const { return KI_DETACHED_PART_CACHE_START_INDEX + GetPoolIndex(); }   // (inlined walls leg 4: the _Remove slice's attested (handle&0xFF)+73)
 
         // ----- joint model (attached-part deformation) -----------------------------------
 

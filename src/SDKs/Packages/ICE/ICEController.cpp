@@ -192,7 +192,7 @@ void ICEController::MoveCursor()
     mfCursorRatio = lfSpeed;
     const f32 lfDelta = (JoyVelocity(34) - JoyVelocity(33)) * mpMenuB->GetTimestep() * mfBarFade * lfSpeed;
     mfCursorParam = lfParameter;
-    SetParameterChange(lfDelta, JoyVelocity(18) > KF_ICE_PARAM_ENGAGE_THRESHOLD);
+    SetParameterChange(lfDelta, JoyVelocity(18) > KF_ICE_PARAM_ENGAGE_THRESHOLD ? 1 : 0);
 
     // The visible range follows the cursor over either edge.
     lfParameter = mEditTake.GetParameter();

@@ -593,7 +593,7 @@ namespace Deformation
 
         // DWARF :712..:714. The models whose Update asked for an IK solve.
         CgsContainers::BitArray<28u> lUpdateIKNeeded;
-        s32 liNumModelsRequiringIKUpdate = 0;
+        s32 liNumModelsRequiringIKUpdate;
         s32 liBodyIndex;
 
         for (liBodyIndex = mModelsAdded.GetFirstNonZeroBit(); liBodyIndex != -1;
@@ -604,7 +604,7 @@ namespace Deformation
 
         lUpdateIKNeeded.UnSetAll();
         CgsDev::PerfMonCpu::StartMonitor(miUpdateModelsPerfMon);
-        for (liBodyIndex = mModelsAdded.GetFirstNonZeroBit(); liBodyIndex != -1;
+        for (liNumModelsRequiringIKUpdate = 0, liBodyIndex = mModelsAdded.GetFirstNonZeroBit(); liBodyIndex != -1;
              liBodyIndex = mModelsAdded.GetNextNonZeroBit(liBodyIndex))
         {
             if (mpaModels[liBodyIndex].Update(lpSimInput, lpSimOutput, lpPhysicsModuleInputBuffer, lpPhysicsModuleOutputBuffer,

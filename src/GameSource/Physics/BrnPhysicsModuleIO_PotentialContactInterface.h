@@ -45,6 +45,7 @@
 #include "GameShared/GameClasses/Module/CgsIOBuffer.h"                        // CgsModule::IOBuffer
 #include "GameShared/GameClasses/Module/CgsEventQueue.h"                      // CgsModule::EventQueue
 #include "GameShared/GameClasses/SceneManager/SharedIO/CgsPotentialContact.h" // CgsSceneManager::SceneManagerIO::PotentialContact
+#include "GameShared/GameClasses/Development/CgsStrStream.h"                  // CGS_ASSERT_STREAM_AT
 #include "GameShared/GameClasses/Core/CgsAssert.h"                            // CGS_ASSERT_AT (AddEvent(u32))
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"                    // gpDebugPrint / gxMessageFilterFlags (AddEvent(u32))
 #include "GameSource/Physics/ContactSpies/BrnContactId.h"                     // BrnPhysics::ContactId (GetEvent(ContactId) key)
@@ -229,6 +230,14 @@ namespace PhysicsModuleIO
         const InPotentialContactQueue* mpQueue;                    // +4  :246 (const source queue)
         CustomPotentialContactQueue    maCustomEventQueues[KI_CUSTOM_QUEUE_COUNT]; // +16 :247
     };
+
+    // 0x825E72F0, among the header inlines of the unit that calls it (AddContactResultsToQueue 0x82612F08); its asserts name BrnPhysicsModuleIO.h.
+    inline void PotentialContactInterface::AddEvent(const CgsSceneManager::SceneManagerIO::PotentialContact& lEvent)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", "..\\..\\..\\GameSource\\Physics/BrnPhysicsModuleIO.h", 578);
+        CGS_ASSERT_AT(mpQueue != 0, "mpQueue != NULL", "..\\..\\..\\GameSource\\Physics/BrnPhysicsModuleIO.h", 579);
+        maCustomEventQueues[0].AddEventSafe(lEvent);
+    }
 
     // DWARF :147, header-inline: its assert is BrnPhysicsModuleIO.h:596. ARTIST keeps one copy (0x825E73D0) beside the
     // VehicleManager harvests and expands it in DoRaceCarWorldContactValidation (0x825EBC90..0x825EBD00).

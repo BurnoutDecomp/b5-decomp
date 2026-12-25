@@ -4,7 +4,6 @@
 #include "rw/math/vpu/matrix44affine_operation.h"
 #include "GameShared/GameClasses/Physics/CgsPhysicsSimulationIO_Events.h"
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"
-#define KAC_EXTERNALPHYSICSBODY_H "..\\..\\..\\GameSource\\Physics/PhysicsUtilities/ExternalPhysicsBody.h"  // ARTIST 0x82092F38 (header-inline adders)
 #define KAC_EXTERNALPHYSICSBODY_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/PhysicsUtilities/ExternalPhysicsBody.cpp"  // unity path; native 120-byte class gates remain
 #include <cstddef>   // offsetof
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/PhysicsUtilities/ExternalPhysicsBody.cpp"
@@ -46,36 +45,6 @@ namespace
 namespace BrnPhysics
 {
     namespace vpu = rw::math::vpu;
-
-    void ExternalPhysicsBody::AddWorldSpaceForce(Vector3 value)
-    {
-        CGS_ASSERT_AT(rw::math::vpu::IsValid(value), "Bad force added ", KAC_EXTERNALPHYSICSBODY_H, 449);
-        mTotalLinearForce += value;
-    }
-
-    void ExternalPhysicsBody::AddWorldSpaceTorque(Vector3 value)
-    {
-        CGS_ASSERT_AT(rw::math::vpu::IsValid(value), "Bad torque added ", KAC_EXTERNALPHYSICSBODY_H, 533);
-        mTotalTorque += value;
-    }
-
-    void ExternalPhysicsBody::AddWorldSpaceImpulse(Vector3 value)
-    {
-        CGS_ASSERT_AT(rw::math::vpu::IsValid(value), "Bad impulse added ", KAC_EXTERNALPHYSICSBODY_H, 491);
-        mTotalLinearImpulse += value;
-    }
-
-    void ExternalPhysicsBody::AddWorldSpaceAngularImpulse(Vector3 value)
-    {
-        CGS_ASSERT_AT(rw::math::vpu::IsValid(value), "Bad angular impulse added ", KAC_EXTERNALPHYSICSBODY_H, 575);
-        mTotalAngularImpulse += value;
-    }
-
-    void ExternalPhysicsBody::AddLocalSpaceForce(Vector3 value)
-    {
-        CGS_ASSERT_AT(rw::math::vpu::IsValid(value), "Bad force added ", KAC_EXTERNALPHYSICSBODY_H, 457);
-        mTotalLinearForce += vpu::Mult3x3(value, mTransform);
-    }
 
     // ARTIST825A1B10: all lanes of dt/mass/impulses participate.
     // ExternalPhysicsBody.cpp:275. The impulses add to force * dt, the sum takes the reciprocal mass.
@@ -423,11 +392,6 @@ namespace BrnPhysics
             }
             CGS_FAIL_AT("Bad angular velocity", KAC_EXTERNALPHYSICSBODY_CPP, 734);
         }
-    }
-
-    Vector3 ExternalPhysicsBody::GetLinearMomentum(VecFloat deltaTime) const
-    {
-        return mLinearVelocity * mfMass + mTotalLinearForce * deltaTime + mTotalLinearImpulse;
     }
 
     // ExternalPhysicsBody.cpp:408: the RenderWare body's mass properties, read back into this body.

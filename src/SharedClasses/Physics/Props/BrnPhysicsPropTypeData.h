@@ -129,7 +129,7 @@ namespace Props
         // (the earlier recon named these from what the asm did with them, before the DWARF
         //  member names were matched up; both spellings are kept so nothing breaks)
         f32  GetBoundingRadius() const  { return mfSphereRadius; }      // mfSphereRadius
-        f32  GetLeanCosAngle() const    { return mfMaxJointAngleCos; }  // mfMaxJointAngleCos
+        VecFloat GetLeanCosAngle() const { return mfMaxJointAngleCos; }  // mfMaxJointAngleCos
         u32  GetGraphicsId() const      { return muSceneUriId; }        // muSceneUriId
         u32  GetNumberOfParts() const   { return muNumberOfParts; }
         u8   GetNumberOfVolumes() const { return muNumberOfVolumes; }

@@ -22,6 +22,10 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"        // CGS_ASSERT
 #include "GameShared/GameClasses/Physics/CgsRigidBody.h"   // CgsPhysics::RigidBodyId (the DWARF base)
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"
+#include "GameSource/World/BrnEntityTypes.h"   // BrnWorld::E_ENTITYTYPE_*
+
+// The file the wheel id's owner assert names.
+#define BRN_PHYSICALWHEEL_H_FILE "..\\..\\..\\GameSource\\Physics/DeformationManager/DeformationPhysics/BrnPhysicalWheel.h"
 
 namespace BrnPhysics
 {
@@ -50,7 +54,7 @@ namespace Deformation
 
         BurnoutBodyPartID() {}
 
-        // h:55 -- out of line at 0x825C1A10 (BrnBurnoutBodyPartID.cpp).
+        // h:55 -- below; ARTIST emits it among the unit's header inlines, 0x825C1A10.
         void Set(CgsSceneManager::EntityId lOwningVehicleID, u16 lu16PartIndex,
                  u16 lu16DeformableObjectIndex, u16 lu16PartPoolIndex);
 
@@ -90,7 +94,7 @@ namespace Deformation
 
         BurnoutWheelBodyID() {}
 
-        // h:56 -- out of line at 0x825C1D40 (BrnBurnoutWheelBodyID.cpp).
+        // h:56 -- below; ARTIST emits it among the unit's header inlines, 0x825C1D40.
         void Set(CgsSceneManager::EntityId lOwningVehicleID, u16 lu16WheelIndex,
                  u16 lu16DeformableObjectIndex, u16 lu16PartPoolIndex);
         // h:60.
@@ -111,5 +115,49 @@ namespace Deformation
             return *this;
         }
     };
+
+    inline void BurnoutBodyPartID::Set(CgsSceneManager::EntityId lOwningVehicleID, u16 lu16PartIndex,
+                                u16 lu16DeformableObjectIndex, u16 lu16PartPoolIndex)
+    {
+        if (lOwningVehicleID.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR)
+        {
+            CgsSceneManager::EntityId lEntityId;
+            lEntityId.Set(BrnWorld::E_ENTITYTYPE_RACECAR_DEFORMABLE_PART,
+                          lOwningVehicleID.GetEntityIndex(), lu16PartIndex);
+            RigidBodyId::Set(lEntityId, lu16DeformableObjectIndex, lu16PartPoolIndex);
+        }
+        else
+        {
+            CgsSceneManager::EntityId lEntityId;
+            lEntityId.Set(BrnWorld::E_ENTITYTYPE_TRAFFIC_DEFORMABLE_PART,
+                          lOwningVehicleID.GetEntityIndex(), lu16PartIndex);
+            RigidBodyId::Set(lEntityId, lu16DeformableObjectIndex, lu16PartPoolIndex);
+        }
+    }
+
+    inline void BurnoutWheelBodyID::Set(CgsSceneManager::EntityId lOwningVehicleID, u16 lu16WheelIndex,
+                                 u16 lu16DeformableObjectIndex, u16 lu16PartPoolIndex)
+    {
+        if (lOwningVehicleID.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR)
+        {
+            CgsSceneManager::EntityId lEntityId;
+            lEntityId.Set(BrnWorld::E_ENTITYTYPE_DETACHED_RACECAR_WHEEL,
+                          lOwningVehicleID.GetEntityIndex(), lu16WheelIndex);
+            RigidBodyId::Set(lEntityId, lu16DeformableObjectIndex, lu16PartPoolIndex);
+        }
+        else
+        {
+            CGS_ASSERT_AT(lOwningVehicleID.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE,
+                          "lOwningVehicleID.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE",
+                          BRN_PHYSICALWHEEL_H_FILE, 244);
+            CgsSceneManager::EntityId lEntityId;
+            lEntityId.Set(BrnWorld::E_ENTITYTYPE_DETACHED_TRAFFIC_WHEEL,
+                          lOwningVehicleID.GetEntityIndex(), lu16WheelIndex);
+            RigidBodyId::Set(lEntityId, lu16DeformableObjectIndex, lu16PartPoolIndex);
+        }
+    }
 }
 }
+
+CGS_STATIC_ASSERT((sizeof(BrnPhysics::Deformation::BurnoutBodyPartID) == 8),  "BurnoutBodyPartID == 8 bytes");
+CGS_STATIC_ASSERT((sizeof(BrnPhysics::Deformation::BurnoutWheelBodyID) == 8), "BurnoutWheelBodyID == 8 bytes");

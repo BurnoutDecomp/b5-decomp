@@ -3,7 +3,6 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"                 // CGS_ASSERT
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"         // gpDebugPrint / gxMessageFilterFlags (AddEvent(u32) overflow warning)
 #define CGS_ARTIST_BRNPHYSICSMODULEIO_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\BrnPhysicsModuleIO.h"
-#define CGS_ARTIST_BRNPHYSICSMODULEIO_H_FILE2 "..\\..\\..\\GameSource\\Physics/BrnPhysicsModuleIO.h"
 // BrnPhysics::PhysicsModuleIO::PotentialContactInterface member functions, reconstructed from
 // BURNOUT_X360_ARTIST.XEX. This TU bodies the five X360-emitted methods:
 //
@@ -39,16 +38,6 @@ namespace PhysicsModuleIO
         CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNPHYSICSMODULEIO_H_FILE, 562);
         CGS_ASSERT_AT(lpQueue != 0, "lpQueue != NULL", CGS_ARTIST_BRNPHYSICSMODULEIO_H_FILE, 563);
         mpQueue = lpQueue;
-    }
-
-    // X360 0x825E72F0: write-lock tripwire, then a mpQueue != NULL tripwire, then forward the
-    // event into the first custom queue via its bounds-gated AddEventSafe. DWARF gives void;
-    // the X360 tail-calls AddEventSafe and the void caller ignores its bool result.
-    void PotentialContactInterface::AddEvent(const CgsSceneManager::SceneManagerIO::PotentialContact& lEvent)
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNPHYSICSMODULEIO_H_FILE2, 578);
-        CGS_ASSERT_AT(mpQueue != 0, "mpQueue != NULL", CGS_ARTIST_BRNPHYSICSMODULEIO_H_FILE2, 579);
-        maCustomEventQueues[0].AddEventSafe(lEvent);
     }
 
     // X360 0x825A0498: read-lock tripwire, then a mpQueue != NULL tripwire, then returns the

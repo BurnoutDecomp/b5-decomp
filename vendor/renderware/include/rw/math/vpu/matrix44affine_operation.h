@@ -230,8 +230,6 @@ namespace vpu
         VectorIntrinsic sp0, sp1, sp2, sp3;
         VectorIntrinsic ma0, ma1, ma2, ma3;
         VectorIntrinsic bx = b.xAxis.mV;
-        VectorIntrinsic by = b.yAxis.mV;
-        VectorIntrinsic bz = b.zAxis.mV;
 
         sp0 = __vspltw(m.xAxis.mV, 0);
         sp1 = __vspltw(m.yAxis.mV, 0);
@@ -248,20 +246,20 @@ namespace vpu
         sp2 = __vspltw(m.zAxis.mV, 1);
         sp3 = __vspltw(m.wAxis.mV, 1);
 
-        ma0 = __vmaddfp(sp0, by, ma0);
-        ma1 = __vmaddfp(sp1, by, ma1);
-        ma2 = __vmaddfp(sp2, by, ma2);
-        ma3 = __vmaddfp(sp3, by, ma3);
+        ma0 = __vmaddfp(sp0, b.yAxis.mV, ma0);
+        ma1 = __vmaddfp(sp1, b.yAxis.mV, ma1);
+        ma2 = __vmaddfp(sp2, b.yAxis.mV, ma2);
+        ma3 = __vmaddfp(sp3, b.yAxis.mV, ma3);
 
         sp0 = __vspltw(m.xAxis.mV, 2);
         sp1 = __vspltw(m.yAxis.mV, 2);
         sp2 = __vspltw(m.zAxis.mV, 2);
         sp3 = __vspltw(m.wAxis.mV, 2);
 
-        sp0 = __vmaddfp(sp0, bz, ma0);
-        sp1 = __vmaddfp(sp1, bz, ma1);
-        sp2 = __vmaddfp(sp2, bz, ma2);
-        sp3 = __vmaddfp(sp3, bz, ma3);
+        sp0 = __vmaddfp(sp0, b.zAxis.mV, ma0);
+        sp1 = __vmaddfp(sp1, b.zAxis.mV, ma1);
+        sp2 = __vmaddfp(sp2, b.zAxis.mV, ma2);
+        sp3 = __vmaddfp(sp3, b.zAxis.mV, ma3);
 
         return Matrix44Affine(
             Vector3(sp0),

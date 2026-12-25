@@ -22,6 +22,7 @@
 // ============================================================================
 
 #include "types.hpp"           // u8, u16, s32, f32
+#include "GameSource/Physics/BrnTriangleCacheConstants.h"   // KI_DETACHED_WHEEL_CACHE_START_INDEX
 #include "BrnCommonTypes.h"    // Vector3, Matrix44Affine, VecFloat, EntityId
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
@@ -31,7 +32,7 @@
 
 // ---- forward declarations (cross-TU types referenced only by pointer/reference) ----
 // class-key FIXED 2026-08-27 (detach-3): Cylinder is a struct in CgsCylinder.h:44 -- ?AV vs ?AU.
-namespace CgsGeometric { struct Cylinder; }   // GetCylinder out-param (DWARF Cylinder&)
+#include "GameShared/GameClasses/Geometric/Primitives/CgsCylinder.h"   // CgsGeometric::Cylinder (GetCylinder)
 
 namespace CgsSceneManager
 {
@@ -128,9 +129,7 @@ namespace Deformation
         // repacks the three fields in the console's byte order (entity word = high dword).
         CgsSceneManager::VolumeInstanceId GetVolumeInstanceId() const
         {
-            CgsSceneManager::VolumeInstanceId lId;
-            lId.muId = mWheelBodyId.GetRawId();
-            return lId;
+            return static_cast<u64>(GetWheelBodyId().GetBaseRigidBodyID());
         }
 
         // BrnPhysicalWheel.h:178. This wheel's slot index inside its pool.
@@ -148,7 +147,7 @@ namespace Deformation
         // twin's base is 73 -- the two pools occupy disjoint cache-slot ranges.
         u16 GetTriangleCacheSlot() const
         {
-            return static_cast<u16>((mWheelBodyId.GetPartPoolIndex() & 0xFFu) + 123u);
+            return KI_DETACHED_WHEEL_CACHE_START_INDEX + GetPoolIndex();
         }
 
         // ----- queries / geometry --------------------------------------------------------
@@ -160,7 +159,15 @@ namespace Deformation
         bool IsFrozen() const { return mbFrozen; }
 
         // BrnPhysicalWheel.h:191. Write the wheel's world collision cylinder out.
-        void GetCylinder(CgsGeometric::Cylinder& lCylinderOut) const;
+        void GetCylinder(CgsGeometric::Cylinder& lCylinderOut) const
+        {
+            Matrix44Affine lTransform;
+            lTransform.GetX() = -mRenderTransform.GetZ();
+            lTransform.GetY() = mRenderTransform.GetY();
+            lTransform.GetZ() = mRenderTransform.GetX();
+            lTransform.GetW() = mRenderTransform.GetW();
+            lCylinderOut.Set(lTransform, mfRadius, mfHalfHeight);
+        }
 
         // BrnPhysicalWheel.h:194. Whether the wheel's volume instance is currently in the scene.
         bool IsAddedToScene() const { return mbAddedToScene; }   // (inlined walls leg 4)
