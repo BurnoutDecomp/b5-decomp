@@ -23,6 +23,8 @@
     "src/SDKs/EATech/rwmovie/CTwoPassInfoList.cpp": "retain native xmedia library owner",
     "src/SDKs/EATech/rwmovie/CTwoPassStatsList.cpp": "retain native xmedia library owner",
     "src/SDKs/EATech/rwmovie/CWMVMBMode.cpp": "retain native xmedia library owner",
+    "src/SDKs/EATech/rwmovie/COutBitStream.cpp": "retain native xmedia library owner",
+    "src/SDKs/EATech/rwmovie/PictureCYUV420.cpp": "retain native xmedia library owner",
     "src/SDKs/EATech/rwmovie/CWMVideoPerceptionModel.cpp": "retain native xmedia library owner",
     "src/SDKs/WMSDK/CClipResize.cpp": "retain native xmedia library owner",
     "src/SDKs/WMSDK/WMSDKRESIZER.cpp": "retain native xmedia library owner",
