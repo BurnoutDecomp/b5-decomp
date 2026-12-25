@@ -82,7 +82,7 @@ namespace Utils
 
     // DWARF CameraUtils.cpp:56. Apply a screen-space (x,y) look offset to a look-at matrix
     // given the camera FOV / aspect. Used by Track.
-    Matrix44Affine CreateAdjustedLookAt(Matrix44Affine lLookAt,
+    Matrix44Affine CreateAdjustedLookAt(Matrix44Affine::InParam lLookAt,
                                         VecFloat lvFOV,
                                         VecFloat lvAspect,
                                         Vector2 lScreenOffset);

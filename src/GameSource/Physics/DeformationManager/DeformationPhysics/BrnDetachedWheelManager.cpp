@@ -218,7 +218,7 @@ namespace Deformation
     void DetachedWheelManager::DetachWheel(CgsPhysics::PhysicsSimulationIO::InputBuffer* lpSimInput,
                                            RigidBodyId lHandlingBodyId, u16 lu16DeformableIndex, s32 liWheelIndex,
                                            f32 lfHalfHeight, f32 lfRadius,
-                                           Matrix44Affine lRenderTransform, Matrix44Affine lVehicleTransform,
+                                           Matrix44Affine::InParam lRenderTransform, Matrix44Affine::InParam lVehicleTransform,
                                            Vector3 lInitialLinearVelocity, Vector3 lInitialAngularVelocity)
     {
         // Both tolerances are the literal 0.01f at 0x82002138 (ARTIST 0x8260E4C0 loads it).
@@ -308,92 +308,24 @@ namespace Deformation
         }
     }
 
-    // ============================================================================================
-    // UpdateTriangleCache @ 0x8260E9F8
-    //
-    //   if ( lpSceneUpdateInterface == NULL ) assert "lpSceneUpdateInterface != NULL"  (non-gating)
-    //   walk every used slot (GetFirstNonZeroBit / GetNextNonZeroBit over mUsedWheels):
-    //     lpWheel = &maWheels[slot]
-    //     if ( mbAddedToScene (+129) ):
-    //       timestep = flt_82095EE0 = 0.016666668 (1/60)     [f31, loaded @0x8260EAE4]
-    //       v = mLinearVelocity (+0x60) ; speed = |v| ; sweptDistance = speed * timestep
-    //       UpdateCachedObjectPosition( (handle & 0xFF) + 123,
-    //                                   mRenderTransform.wAxis,           <-- NOT swept
-    //                                   mfRadius + 0.1 + sweptDistance )
-    //
-    // The asm's VMX block is the standard normalise: `vmsum3fp128` is the velocity dot product
-    // (speed^2), the `vrsqrtefp` + two `vnmsubfp/vmaddfp` steps are the Newton-Raphson
-    // reciprocal-sqrt refinement that converges to 1/|v| (modelled as the exact divide), and
-    // `vsel ... vcmpeqfp` guards the |v|==0 case. The 0.1 is f30 = flt_82004014 (byte-read
-    // 3D CC CC CD), loaded @0x8260EAD4.
-    //
-    // ⛔⛔ TWO CORRECTIONS 2026-08-27 (detached-part collision wave):
-    //
-    //  (1) THE POSITION IS NOT SWEPT, AND THE SWEEP THIS BODY USED TO APPLY WAS FABRICATED.
-    //      The banner above used to say "position = render-transform translation displaced by
-    //      (v normalised) * sweptDistance", and the code did exactly that. Read the stores:
-    //        0x8260EB50  lvx128   v9, r11, 0x30        ; v9 = mRenderTransform.wAxis
-    //        0x8260EB80  vrlimi128 v9, v12, 1, 0       ; v9 = { pos.xyz, 0 }
-    //        0x8260EBAC  stvx128  v9, r1+var_100       ; [0x80] = that, UNMODIFIED
-    //        0x8260EBB0  vmr      v9, v12              ; v9 is now the ZERO vsel arm -- the
-    //                                                  ;   position register is DEAD from here
-    //        0x8260EC18  stfs     f0, r1+var_F4        ; [0x8C] == the W LANE of [0x80] = radius
-    //        0x8260EC20  lvx128   v0, r1+var_100       ; reload [0x80]
-    //        0x8260EC24  stvx128  v0, event+0x10       ; -> mNewPositionAndRadius
-    //      The swept distance NEVER touches xyz. It goes into the RADIUS only (0x8260EBF4
-    //      `fadds f0, f0, f30` then 0x8260EC14 `fadds f0, f0, f13`), i.e. the console inflates the
-    //      cache sphere to cover a frame of travel and leaves the sphere CENTRED on the wheel.
-    //      The displaced centre was an invention that moved the cached region off the wheel by up
-    //      to one frame of travel in the direction of motion -- in the WRONG place at both ends.
-    //
-    //  (2) The emission is a real producer, not a hook -- see the header banner for why
-    //      EmitUpdateTriangleCacheEvent was fabricated. `UpdateCachedObjectPosition` takes an
-    //      s32 CACHE SLOT, not a volume-instance id: `ld r9, 0x70(r11) ; clrlwi r9,r9,24 ;
-    //      addi r9,r9,0x7B ; clrlwi r9,r9,16` @0x8260EB48..0x8260EB84 -- (handle & 0xFF) + 123,
-    //      the SAME slot PhysicalWheel::AddToScene claims and RemoveFromScene drops.
-    // ============================================================================================
+    // ARTIST 0x8260E9F8 (DWARF BrnDetachedWheelManager.cpp:172). The distance a wheel covers in one frame widens its cache sphere;
+    // the position is the rigid body's own.
     void DetachedWheelManager::UpdateTriangleCache(CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpSceneUpdateInterface)
     {
         CGS_ASSERT_AT(lpSceneUpdateInterface != 0, "lpSceneUpdateInterface != NULL", KAC_DETACHED_WHEEL_MANAGER_FILE, 174);
 
-        for (s32 liSlot = mUsedWheels.GetFirstNonZeroBit();
-             liSlot != CgsContainers::BitArray<KI_MAX_DETACHED_WHEELS>::KI_INVALID_BITINDEX;
-             liSlot = mUsedWheels.GetNextNonZeroBit(liSlot))
+        for (s32 liWheel = mUsedWheels.GetFirstNonZeroBit(); liWheel >= 0; liWheel = mUsedWheels.GetNextNonZeroBit(liWheel))
         {
-            const PhysicalWheel* lpWheel = &maWheels[liSlot];
-
-            // Only wheels whose volume instance is currently in the scene get a cache update
-            // (the asm's `if ( *(_R11 + 129) )` == mbAddedToScene).
-            if (!lpWheel->IsAddedToScene())
+            const PhysicalWheel* lpWheel = &maWheels[liWheel];
+            if (lpWheel->IsAddedToScene())
             {
-                continue;
+                // The two literals are 1/60 (ARTIST 0x82095EE0) and 0.1 (0x82004014).
+                f32 lfExtraWheelSphereRadius = VecFloat((rw::math::vpu::Magnitude(lpWheel->GetLinearVelocity()) / 60.0f).GetFloat() + 0.1f);
+                lpSceneUpdateInterface->UpdateCachedObjectPosition(
+                    lpWheel->GetTriangleCacheSlot(),
+                    lpWheel->GetRenderTransform()->Pos(),
+                    lpWheel->GetRadius() + lfExtraWheelSphereRadius);
             }
-
-            // Velocity-based swept distance over one frame. It feeds the RADIUS only (see the
-            // banner's correction (1)); the |v|==0 vsel arm makes it exactly 0 for a still wheel.
-            const Vector3 lvVelocity = lpWheel->GetLinearVelocity();
-            const f32 lfSpeedSquared = static_cast<f32>(lvVelocity.GetX()) * static_cast<f32>(lvVelocity.GetX())
-                                     + static_cast<f32>(lvVelocity.GetY()) * static_cast<f32>(lvVelocity.GetY())
-                                     + static_cast<f32>(lvVelocity.GetZ()) * static_cast<f32>(lvVelocity.GetZ());   // vmsum3fp128
-            const f32 lfSpeed = std::sqrt(lfSpeedSquared);            // 1/vrsqrtefp refined -> |v|
-            const f32 lfSweptDistance = lfSpeed * KF_FRAME_TIMESTEP;
-
-            // The cache sphere is centred on the wheel's own render translation, w lane cleared
-            // (`vrlimi128 v9, v12, 1, 0`) because that lane carries the radius in the event.
-            const Matrix44Affine* lpRenderTransform = lpWheel->GetRenderTransform();
-            Vector3 lvPosition = lpRenderTransform->wAxis;
-            lvPosition.mV.v[3] = 0.0f;
-
-            // Padded collision sphere radius: wheel radius + the 0.1 cache padding + the swept term
-            // (`fadds f0, f0, f30` then `fadds f0, f0, f13`).
-            const f32 lfSphereRadius =
-                lpWheel->GetRadius() + KF_TRIANGLE_CACHE_PADDING + lfSweptDistance;
-
-            // The wheel's triangle-cache slot: (packed handle & 0xFF) + 123.
-            const s32 liCacheSlot = static_cast<s32>(
-                (lpWheel->GetVolumeInstanceId().muId & 0xFFull) + KU_WHEEL_TRIANGLE_CACHE_SLOT_BASE_BRNDETACHEDWHEELMANAGER);
-
-            lpSceneUpdateInterface->UpdateCachedObjectPosition(liCacheSlot, lvPosition, lfSphereRadius);
         }
     }
 

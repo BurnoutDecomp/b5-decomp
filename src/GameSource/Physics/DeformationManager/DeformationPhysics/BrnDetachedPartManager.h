@@ -116,8 +116,8 @@ namespace Deformation
                                            const DeformableObject* lpDeformableObject,
                                            RigidBodyId lHandlingBodyId, CgsSceneManager::EntityId lGlobalCarId,
                                            s32 liPartIndex, const IKBodyPart* lpPart,
-                                           Matrix44Affine lLocalRenderTransform,
-                                           Matrix44Affine lVehicleTransform,
+                                           Matrix44Affine::InParam lLocalRenderTransform,
+                                           Matrix44Affine::InParam lVehicleTransform,
                                            Vector3 lInitialLinearVelocity,
                                            Vector3 lInitialAngularVelocity);
 

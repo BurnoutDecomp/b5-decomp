@@ -110,43 +110,8 @@ namespace Deformation
         return &maGlassPaneData[liIndex];
     }
 
-    // X360 @ 0x825B3258 -- StreamedDeformationSpec::GetDrivenPartSpec (DWARF
-    // BrnStreamedDeformationSpec.h:222, returns const IKBodyPartSpec*). Identified by the caller
-    // DeformableObject::PrepareIKPart (DWARF BrnDeformableObject.cpp:822 -> :833 calls
-    // StreamedDeformationSpec::GetDrivenPartSpec) and by stride 0x1E0==480==sizeof(IKBodyPartSpec),
-    // bound miNumberOfIKParts (@+0x18), base maIKPartData (@+0x14), asserts at source lines 378/379.
-    //   asm: cmpw liIndex, miNumberOfIKParts; blt skip assert "liIndex < miNumberOfIKParts" (:17A=378)
-    //        cmpwi liIndex, 0; bge skip assert "liIndex >= 0" (:17B=379)
-    //        result = 480 * liIndex + maIKPartData
-    // IKBodyPartSpec is a complete type in this TU (BrnIKBodyPartSpec.h, included above; the streamed 480-byte
-    // stride is its sizeof), so the element address is the plain array subscript.
-    const IKBodyPartSpec* StreamedDeformationSpec::GetDrivenPartSpec(s32 liIndex) const
-    {
-        CGS_ASSERT_AT(liIndex < miNumberOfIKParts, "liIndex < miNumberOfIKParts", CGS_ARTIST_FILE_BRNSTREAMEDDEFORMATIONSPEC_H, 378);   // BrnStreamedDeformationSpec.h:378
-        CGS_ASSERT_AT(liIndex >= 0, "liIndex >= 0", CGS_ARTIST_FILE_BRNSTREAMEDDEFORMATIONSPEC_H, 379);                                  // BrnStreamedDeformationSpec.h:379
-        return &maIKPartData[liIndex];
-    }
 
-    // ⭐ ADDED 2026-08-14 (walls wave): the two per-index POINT-spec accessors, the exact siblings
-    // of GetDrivenPartSpec above (same checked shape, same forward-declared-element stride idiom;
-    // strides 80 / 32 are this TU's own banner-attested table strides, the same numbers FixUp's
-    // rebase loops walk). They un-block ResetDeformation's tag/driven rebuild loops in
-    // BrnDeformableObject_Lifecycle.cpp, whose "spec accessors not exposed" FLAGs were stale --
-    // this header/TU has modelled the tables since the spec landed; only these two reads were
-    // missing.
-    const TagPointSpec* StreamedDeformationSpec::GetTagPointSpec(s32 liIndex) const
-    {
-        CGS_ASSERT(liIndex < miNumberOfTagPoints, "liIndex < miNumberOfTagPoints");
-        CGS_ASSERT(liIndex >= 0, "liIndex >= 0");
-        return &maTagPointData[liIndex];
-    }
 
-    const IKDrivenPointSpec* StreamedDeformationSpec::GetDrivenPointSpec(s32 liIndex) const
-    {
-        CGS_ASSERT(liIndex < miNumberOfDrivenPoints, "liIndex < miNumberOfDrivenPoints");
-        CGS_ASSERT(liIndex >= 0, "liIndex >= 0");
-        return &maDrivenPointData[liIndex];
-    }
 
     // ---- LocatorPointSpecList batch accessors ---------------------------------------------------
 

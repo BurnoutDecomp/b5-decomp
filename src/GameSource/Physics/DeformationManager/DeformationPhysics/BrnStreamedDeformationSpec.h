@@ -6,6 +6,9 @@
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameShared/GameClasses/Geometric/Primitives/CgsAxisAlignedBox.h"          // CgsGeometric::AxisAlignedBox (GetBoundingBox out-param)
 #include "GameSource/Physics/DeformationManager/SharedIO/BrnDeformationEvents.h"   // EBodyParts (committed home)
+#include "SharedClasses/Physics/Deformation/BrnTagPointSpec.h"        // TagPointSpec (GetTagPointSpec)
+#include "SharedClasses/Physics/Deformation/BrnIKDrivenPointSpec.h"   // IKDrivenPointSpec (GetDrivenPointSpec)
+#include "SharedClasses/Physics/Deformation/BrnIKBodyPartSpec.h"      // IKBodyPartSpec (GetDrivenPartSpec)
 #include "SharedClasses/Physics/Deformation/BrnSensorSpec.h"                       // SensorSpec (canonical home; embedded by value below)
 #include "GameShared/GameClasses/Graphics/CgsSerialisedPtr.h"                      // CgsGraphics::Ptr32<T> (the 32-bit serialised slot)
 #include <cstddef>                                                                 // offsetof (the layout tripwires)
@@ -260,14 +263,29 @@ namespace Deformation
         // tripwires), then returns &maIKPartData[liIndex] (asm: 480 * liIndex + maIKPartData).
         // (Identified as GetDrivenPartSpec via the caller DeformableObject::PrepareIKPart:833; the
         // misnomer GetIKPart belongs to DeformableObject and returns a different type.)
-        const IKBodyPartSpec* GetDrivenPartSpec(s32 liIndex) const;
+        const IKBodyPartSpec* GetDrivenPartSpec(s32 liIndex) const   // asserted at h:378 / h:379
+        {
+            CGS_ASSERT_AT(liIndex < miNumberOfIKParts, "liIndex < miNumberOfIKParts", CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_H_FILE, 378);
+            CGS_ASSERT_AT(liIndex >= 0, "liIndex >= 0", CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_H_FILE, 379);
+            return &maIKPartData[liIndex];
+        }
 
         // ⭐ ADDED 2026-08-14 (walls wave): the per-index POINT-spec accessors, siblings of
         // GetDrivenPartSpec (same checked shape; strides 80/32 are the TU's banner-attested table
         // strides). They un-block ResetDeformation's tag/driven rebuild loops -- the _Lifecycle
         // "spec accessors not exposed" FLAGs were stale against this header.
-        const TagPointSpec*      GetTagPointSpec(s32 liIndex) const;
-        const IKDrivenPointSpec* GetDrivenPointSpec(s32 liIndex) const;
+        const TagPointSpec* GetTagPointSpec(s32 liIndex) const   // asserted at h:362 / h:363
+        {
+            CGS_ASSERT_AT(liIndex < miNumberOfTagPoints, "liIndex < miNumberOfTagPoints", CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_H_FILE, 362);
+            CGS_ASSERT_AT(liIndex >= 0, "liIndex >= 0", CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_H_FILE, 363);
+            return &maTagPointData[liIndex];
+        }
+        const IKDrivenPointSpec* GetDrivenPointSpec(s32 liIndex) const   // asserted at h:370 / h:371
+        {
+            CGS_ASSERT_AT(liIndex < miNumberOfDrivenPoints, "liIndex < miNumberOfDrivenPoints", CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_H_FILE, 370);
+            CGS_ASSERT_AT(liIndex >= 0, "liIndex >= 0", CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_H_FILE, 371);
+            return &maDrivenPointData[liIndex];
+        }
 
         // DWARF :200, header-inline (the assert line is :201): ARTIST expands it in ResetSensors 0x82623D60 and
         // CalculateDriveTimeLimits 0x82609E14.
@@ -285,6 +303,9 @@ namespace Deformation
         // against). asm spec+8 / spec+16 / spec+24.
         s32 GetNumberOfTagPoints() const { return miNumberOfTagPoints; }
         s32 GetNumberOfDrivenPoints() const { return miNumberOfDrivenPoints; }
+        u8 GetNumTagPoints() const { return static_cast<u8>(miNumberOfTagPoints); }         // DWARF h:177
+        u8 GetNumDrivenPoints() const { return static_cast<u8>(miNumberOfDrivenPoints); }   // DWARF h:180
+        u8 GetNumIKParts() const { return static_cast<u8>(miNumberOfIKParts); }   // DWARF h:194 returns uint8_t (`clrlwi 24`, 0x825E0F74)
         s32 GetNumberOfIKParts() const { return miNumberOfIKParts; }
 
         // The four streamed wheel specs the detached-wheel debug draw reads (asm DrawDetachedWheels:

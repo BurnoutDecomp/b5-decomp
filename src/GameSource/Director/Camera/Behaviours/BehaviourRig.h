@@ -149,7 +149,7 @@ public:
     void Construct(const Params& lrData, const AABBox& lrAABB, bool lbReverse);
 
     // Advance the rig per frame.
-    void Update(Camera& lrCamera, Matrix44Affine lTarget);
+    void Update(Camera& lrCamera, Matrix44Affine::InParam lTarget);
 
     const Matrix44Affine& GetRigTransform() const { return mRigTransform; }
     f32                   GetFOV()          const { return mfFOV; }

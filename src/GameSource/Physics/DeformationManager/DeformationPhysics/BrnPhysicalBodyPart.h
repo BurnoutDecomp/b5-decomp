@@ -38,6 +38,11 @@
 #include "GameShared/GameClasses/SceneManager/CgsVolumeInstanceId.h"                       // CgsSceneManager::VolumeInstanceId (returned BY VALUE)
 #include "GameShared/GameClasses/SceneManager/CgsVolumeId.h"                               // CgsSceneManager::VolumeId (returned BY VALUE)
 #include "GameShared/GameClasses/SceneManager/SharedIO/CgsPotentialContact.h"              // CgsSceneManager::SceneManagerIO::PotentialContact (AddContact's record -- see the alias below)
+#include "GameShared/GameClasses/Core/CgsAssert.h"
+
+#ifndef CGS_ARTIST_BRNPHYSICALBODYPART_H_FILE
+#define CGS_ARTIST_BRNPHYSICALBODYPART_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\deformationmanager\\deformationphysics\\BrnPhysicalBodyPart.h"
+#endif
 
 // ---- forward declarations (cross-TU types referenced only by pointer/reference) ----
 // Per project rule these are NOT included (their definitions are other agents' homes);
@@ -186,12 +191,15 @@ namespace Deformation
 
         // BrnPhysicalBodyPart.h:142. The rigid-body transform with the graphics position's offset from the centre of mass
         // rotated into world and added (ARTIST PhysicalBodyPartPool::OutputEvents 0x8260DCF0..0x8260DD64).
-        Matrix44Affine GetRenderTransform() const
+        // __forceinline: ARTIST expands it at every caller (UpdateLocator 0x825E1098..0x825E1104, OutputEvents 0x8260DBE8) and
+        // keeps no copy; the plain in-class form leaves a call in UpdateLocator.
+        __forceinline Matrix44Affine GetRenderTransform() const
         {
-            Matrix44Affine lTransform = mRwBody.GetTransform();
-            lTransform.Pos() += rw::math::vpu::TransformVector(mLocalGraphicsPositionPlusJointVelocity.GetVector3()
-                                                               - mLocalInitialComPositionPlusMaxJointAngle.GetVector3(), lTransform);
-            return lTransform;
+            Matrix44Affine lRenderTransform = mRwBody.GetTransform();
+            Vector3 lComToGraphicsOffset = mLocalGraphicsPositionPlusJointVelocity.GetVector3()
+                                           - mLocalInitialComPositionPlusMaxJointAngle.GetVector3();
+            lRenderTransform.Pos() += rw::math::vpu::TransformVector(lComToGraphicsOffset, lRenderTransform);
+            return lRenderTransform;
         }
 
         // BrnPhysicalBodyPart.h:145. The raw rigid-body (physics) transform.
@@ -285,7 +293,7 @@ namespace Deformation
         f32 GetSphereRadius() const;
 
         // BrnPhysicalBodyPart.h:215. The part's world position (rigid-body translation).
-        Vector3 GetPosition() const;
+        Vector3 GetPosition() const { return mRwBody.GetTransform().Pos(); }
 
         // ----- spec / state accessors ----------------------------------------------------
 
@@ -368,7 +376,12 @@ namespace Deformation
         VecFloat GetJointRotationProportion() const;
 
         // BrnPhysicalBodyPart.h:275. The packed joint angular velocity.
-        VecFloat GetJointVelocity() const;
+        // Its assert stands at h:276 in ARTIST (0x82609C24), so the body is in the class.
+        VecFloat GetJointVelocity() const
+        {
+            CGS_ASSERT_AT(IsJoinedToVehicle(), "IsJoinedToVehicle()", CGS_ARTIST_BRNPHYSICALBODYPART_H_FILE, 276);
+            return mLocalGraphicsPositionPlusJointVelocity.GetPlus();
+        }
 
         // BrnPhysicalBodyPart.h:281. Test whether the joint's accumulated stress breaks it this
         // frame; if so, emit the detach onto the sim/output buffers. Returns true if it broke.

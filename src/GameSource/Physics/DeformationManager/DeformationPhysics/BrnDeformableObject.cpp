@@ -673,7 +673,6 @@ namespace Deformation
         // DWARF BrnDeformableObject.cpp:2906..:2909, in this order: the four file-scope glass-pane displacement bands. Each *_SQ is the self-square of
         // its base (dyn-init thunks 0x82C5DA38 / 0x82C5DA80: lvx the base, vmulfp128 v0,v0,v0, stvx).
 #define CGS_ARTIST_BRNDEFORMATIONOUTPUTINTERFACE_H_FILE "..\\..\\..\\GameSource\\Physics/DeformationManager/SharedIO/BrnDeformationOutputInterface.h"
-#define CGS_ARTIST_BRNPHYSICALBODYPART_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\deformationmanager\\deformationphysics\\BrnPhysicalBodyPart.h"
         // ⭐ THE REMAP IS TRANSCRIBED (2026-09-06). It was carried as an honest zero for two waves
         // because the CODE, not the numbers, was missing. Decoded operand by operand out of
         // SendGlassUpdateEvents' `if (state == CRACKED)` arm (the vrsqrtefp/vrefp block), reading
@@ -1094,438 +1093,164 @@ namespace Deformation
     const VecFloat KVF_DAMAGE_AMOUNT_TO_NUM_DETACHED_PARTS(0.2f);                                                                  // :433
     const VecFloat KVF_DAMAGE_AMOUNT_TO_NUM_DETACHED_PARTS_RECIP = rw::math::vpu::GetVecFloat_One() / KVF_DAMAGE_AMOUNT_TO_NUM_DETACHED_PARTS;       // :434
 
-    // =================================================================================================
-    // ResetDeformation @ 0x82639D60
-    //   Reset this car's deformation to a target initial-damage amount + base type. This is the heavy
-    //   setup spine: decide whether we are entering a DAMAGE state (initial-damage > 0 OR reset type ==
-    //   E_DEFORMATION_RESET_NONE-relative), optionally rebuild all IK parts, re-construct the tag/driven
-    //   point pools from the spec, re-run the IK solve (and a 50-iteration full settle when forced),
-    //   re-seat the four wheels (asserting each wheel position is valid), re-prepare locators, and seed
-    //   the per-frame bbox/cooldown state. The asm is ~600 lines of SIMD + raw offsets.
-    //
-    //   FAITHFULNESS: the asm's spec-table walks (tag/driven/IK part Construct loops, the wheel re-seat
-    //   loop, the glass/IK-part state seeding) index members the FROZEN header exposes by name
-    //   (maTagPoints / maDrivenPoints / maIKParts / maPartStates / miNum*), but they are driven by
-    //   StreamedDeformationSpec accessors (GetTagPointSpec / GetDrivenPointSpec / GetDrivenPartSpec /
-    //   GetBoundingBox / count fields) that are NOT all exposed on the frozen spec. The control flow,
-    //   the verbatim bounds asserts, the helper call ORDER (CalculateDriveTimeLimits -> Remove/ResetJoint
-    //   -> RemoveVehicleWheels -> GetBoundingBox -> GetInitialCompressionScalesAndLimits -> ResetSensors
-    //   -> rebuild pools -> UpdateIK [+50x settle] -> UpdateSkinningOffsets -> re-seat wheels ->
-    //   PrepareLocators -> seed cooldown -> UpdateDeformedBBox) is preserved; the spec-driven element
-    //   COUNTS are pinned to 0 where the accessor is unexposed and FLAGGED, so the rebuild loops are
-    //   well-formed but empty until the spec accessors are exposed. No numbers are fabricated.
-    // =================================================================================================
-    void DeformableObject::ResetDeformation(CgsPhysics::PhysicsSimulationIO::InputBuffer* lpInput,
-                                            CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpScene,
-                                            DetachedPartManager* lpPartMgr, DetachedWheelManager* lpWheelMgr,
-                                            VecFloat lvfTime, DeformationResetType leResetType, bool lbFlag,
-                                            CgsNumeric::Random& lrRandom)
+    // ARTIST 0x82639D60 (DWARF BrnDeformableObject.cpp:445). Puts the car back to its built shape, or straight into a damaged one:
+    // sensors, tag points, driven points and parts are rebuilt, the IK is settled, and the wheels and glass are made whole again.
+    void DeformableObject::ResetDeformation(CgsPhysics::PhysicsSimulationIO::InputBuffer* lpSimInput,
+                                            CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpSceneInterface,
+                                            DetachedPartManager* lpDetachedPartManager, DetachedWheelManager* lpDetachedWheelManager,
+                                            VecFloat lvfInitialDamage, DeformationResetType leDeformationType, bool lbForceFullIKSolve,
+                                            CgsNumeric::Random& lRandom)
     {
-        // Damage-state classification (asm: vcmpgtfp |initialDamage| > eps; the result lane is fed to
-        // cntlzw; v43 = (cntlzw & 0x20)==0  -> the compare was TRUE -> damage PRESENT; v44 = the
-        // complement -> damage ZERO. The compare scalar is the small rodata threshold at stru_8208F620;
-        // The original clears the sign bit, compares against FLT_EPSILON, and tests lane X.
-        //   v43 (lbDamagePresent)   = |initialDamage| > eps                  (damage PRESENT)
-        //   v44 (lbResetParts)      = !damagePresent, then forced TRUE if resetType==1
-        //   v45 == v155             = v44                                    (kept as one bool)
-        const __vector4 vOnes = __vspltisw(-1);
-        const __vector4 vAbsTime = __vandc(lvfTime.mV, __vslw(vOnes, vOnes));
-        const VecFloat vEpsilon(1.1920928955078125e-7f);
-        const bool lbDamagePresent = rw::math::vpu::MaskScalar(__vcmpgtfp(__vspltw(vAbsTime, 0), vEpsilon.mV)).GetBool();
-        bool       lbResetParts    = !lbDamagePresent;   // asm v44 = (cntlzw & 0x20) != 0
-        if (static_cast<s32>(leResetType) == 1)          // asm: if (a6 == 1) v44 = 1
+        s32 i;
+        bool lbBeingSetToADamageState = !rw::math::vpu::IsZero(lvfInitialDamage);
+        bool lbResetParts = !lbBeingSetToADamageState;
+        if (static_cast<s32>(leDeformationType) == 1)
+        {
             lbResetParts = true;
-        const bool lbDamageZeroOrType1 = lbResetParts;   // asm v45 = v155 = v44
-
-        // Drive-time deformed-bbox clamp limits recomputed up front (asm: CalculateDriveTimeLimits).
+        }
         CalculateDriveTimeLimits();
-
-        // The reset-parts gate is v44 (damage ZERO or resetType==1): such a reset rebuilds the IK parts;
-        // otherwise the existing parts are kept and only joint velocities reset (asm: if (v44)
-        // RemovePhysicalPartsAndJoints else { assert(lbResetParts || miNumIKBodyParts != 0);
-        // ResetJointVelocities }).
+        CGS_ASSERT_AT(lbResetParts || (miNumIKBodyParts != 0), "lbResetParts || (miNumIKBodyParts != 0)", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 463);
         if (lbResetParts)
         {
-            RemovePhysicalPartsAndJoints(lpInput, lpScene, lpPartMgr);
+            RemovePhysicalPartsAndJoints(lpSimInput, lpSceneInterface, lpDetachedPartManager);
         }
         else
         {
-            CGS_ASSERT_AT(lbResetParts || (miNumIKBodyParts != 0), "lbResetParts || (miNumIKBodyParts != 0)", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 463);
-            ResetJointVelocities(lpPartMgr);
+            ResetJointVelocities(lpDetachedPartManager);
         }
+        lpDetachedWheelManager->RemoveVehicleWheels(lpSimInput, lpSceneInterface, mHandlingBodyID);
 
-        // ⭐⭐⭐ 2026-09-02 (deform close-out wave) -- THE CALL IS EMITTED NOW. It stood here as a
-        // bare `(void)lpWheelMgr;` behind the note "documented but not emitted (the manager header
-        // would risk an include cycle)". THAT IS THE `A RESPAWNED CAR STILL HAS THE MISSING WHEEL`
-        // BUG: a shed wheel lives in DetachedWheelManager's slot table, and OutputWheelData's
-        // detached arm keeps publishing that slot as `exists=1 attached=0` for the car's wheel
-        // index for the rest of the session, because nothing ever removed it. Reset gave the car
-        // its wheel back in the deformation model and left the detached RECORD standing.
-        //
-        // The console does it here, before it touches anything else about the car:
-        //   0x82639E94  mr r5, r28        ; lpScene   (r5 == this function's own a3)
-        //   0x82639E98  ld r6, 0x6710(r31); mHandlingBodyID (the whole 8-byte handle)
-        //   0x82639E9C  mr r4, r29        ; lpInput   (a2)
-        //   0x82639EA0  mr r3, r25        ; lpWheelMgr (a5)
-        //   0x82639EA4  bl DetachedWheelManager::RemoveVehicleWheels
-        // -- which is EXACTLY the frozen three-argument signature, so the second half of the old
-        // FLAG ("the de-inlined call site is RemoveVehicleWheels(lpWheelMgr, lpInput,
-        // mHandlingBodyID, mGlobalEntityId)", quoted in BrnDetachedWheelManager.cpp) is also wrong:
-        // there is no fourth argument, r7 is never set at this call site.
-        lpWheelMgr->RemoveVehicleWheels(lpInput, lpScene, mHandlingBodyID);   // asm 0x82639EA4
-
-        // ⭐ UN-PINNED 2026-08-14 (deformation-mount wave). The old FLAG pinned the scratch values
-        // and modelled the damage point as a bare +/-0.3 -- the asm (0x82639EA8..0x82639F94) says
-        // it is BBOX-DERIVED: GetBoundingBox over the spec's sensor spheres into a scratch AABB,
-        // then the damage point is a TOP CORNER of that box inset by 0.30000001 (flt_82004740,
-        // image-read), x-side chosen by a Random parity draw (the inlined LCG on the Random seed;
-        // bit set -> the +x corner, clear -> the -x corner with x negated):
-        //   bit==1: (max.x - 0.3,  max.y - 0.0,  max.z - 0.3)         (flt_82001CC0 == 0.0 on y)
-        //   bit==0: (-max.x + 0.3, max.y - 0.0,  max.z - 0.3)         (flt_82020A80 == -0.3)
-        // GetBoundingBox is bodied + mounted (spec TU), so nothing is pinned any more.
-        CgsGeometric::AxisAlignedBox lSensorBBox;
-        mpDeformationSpec->GetBoundingBox(lSensorBBox);
-
-        Vector3Plus lv3pCompressionScale_Scratch(__vspltisw(0));
-        Vector3 lvPosLimits(__vspltisw(0));
-        Vector3 lvNegLimits(__vspltisw(0));
-
-        const bool lbDamageSignPositive = ((lrRandom.RandomUInt() & 1u) != 0u);
-        __vector4 vDamage = lSensorBBox.mMax.mV;
-        const f32 lfInset = 0.30000001f;
-        if (!lbDamageSignPositive)
+        Vector3Plus lv3pCompressionScale_Scratch;
+        Vector3 lvPosLimits;
+        Vector3 lvNegLimits;
+        CgsGeometric::AxisAlignedBox lAABB;
+        mpDeformationSpec->GetBoundingBox(lAABB);
+        Vector3 lDamagePoint;
+        if (lRandom.RandomBool())
         {
-            const __vector4 vSign = __vslw(__vspltisw(-1), __vspltisw(-1));
-            vDamage = __vrlimi(vDamage, __vxor(__vspltw(vDamage, 0), vSign), 8, 0);
+            lDamagePoint = lAABB.mMax - Vector3(0.3f, 0.0f, 0.3f);
         }
-        const Vector3 lInset(lbDamageSignPositive ? lfInset : -lfInset, 0.0f, lfInset);
-        const Vector3 lDamagePoint(__vsubfp(vDamage, lInset.mV));
-
-        GetInitialCompressionScalesAndLimits(leResetType, lvfTime,
-                                             lv3pCompressionScale_Scratch, lvPosLimits, lvNegLimits);
-
-        // Re-seed every sensor's compression/displacement from the damage scale/limits/point (asm:
-        // ResetSensors(this, scale, posLimits, negLimits, damagePoint)).
+        else
+        {
+            lDamagePoint = lAABB.mMax;
+            lDamagePoint.SetX(-lDamagePoint.GetX());
+            lDamagePoint = lDamagePoint - Vector3(-0.3f, 0.0f, 0.3f);
+        }
+        GetInitialCompressionScalesAndLimits(leDeformationType, lvfInitialDamage, lv3pCompressionScale_Scratch, lvPosLimits, lvNegLimits);
         ResetSensors(lv3pCompressionScale_Scratch, lvPosLimits, lvNegLimits, lDamagePoint);
 
-        // --- rebuild the tag-point pool from the spec ------------------------------------------------
-        // ⭐ UN-PINNED 2026-08-14 (walls wave): the "spec accessors not exposed" FLAG that zeroed
-        // this loop was STALE -- BrnStreamedDeformationSpec.h has modelled the tables (counts +
-        // Ptr32 bases, static_assert-pinned, shipped-spec-verified) since the spec TU landed; the
-        // two per-index reads it lacked (GetTagPointSpec / GetDrivenPointSpec) are added there this
-        // wave as exact siblings of GetDrivenPartSpec. ⚠️ The old commented-out call also had the
-        // WRONG second argument (&maDrivenPoints[0]) -- TagPoint::Construct's own declaration takes
-        // the SENSOR array base (BrnTagPoint.h:43), which is what is passed now.
-        const s32 liNumTagPoints = mpDeformationSpec->GetNumberOfTagPoints();
-        miNumTagPoints = liNumTagPoints;
-        for (s32 liTag = 0; liTag < liNumTagPoints; ++liTag)
+        miNumTagPoints = mpDeformationSpec->GetNumTagPoints();
+        for (s32 liTagPointIndex = 0; liTagPointIndex < miNumTagPoints; ++liTagPointIndex)
         {
-            CGS_ASSERT_AT(liTag < liNumTagPoints, "liIndex < miNumberOfTagPoints", CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_H_FILE, 362);
-            CGS_ASSERT_AT(liTag >= 0, "liIndex >= 0", CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_H_FILE, 363);
-            maTagPoints[liTag].Construct(mpDeformationSpec->GetTagPointSpec(liTag),
-                                         &maDeformationSensors[0]);
+            maTagPoints[liTagPointIndex].Construct(mpDeformationSpec->GetTagPointSpec(liTagPointIndex), maDeformationSensors);
+        }
+        miNumDrivenPoints = mpDeformationSpec->GetNumDrivenPoints();
+        for (s32 liDrivenPointIndex = 0; liDrivenPointIndex < miNumDrivenPoints; ++liDrivenPointIndex)
+        {
+            maDrivenPoints[liDrivenPointIndex].Construct(mpDeformationSpec->GetDrivenPointSpec(liDrivenPointIndex), maTagPoints);
+        }
+        for (i = 0; i < 128; ++i)
+        {
+            maVerletOffsets_Scratch[i].SetZero();
         }
 
-        // --- rebuild the driven-point pool from the spec (mirror of the tag-point loop; the
-        //     endpoint base is the TAG-POINT array per IKDrivenPoint::Construct's declaration) -------
-        const s32 liNumDrivenPoints = mpDeformationSpec->GetNumberOfDrivenPoints();
-        miNumDrivenPoints = liNumDrivenPoints;
-        for (s32 liDriven = 0; liDriven < liNumDrivenPoints; ++liDriven)
-        {
-            CGS_ASSERT_AT(liDriven < liNumDrivenPoints, "liIndex < miNumberOfDrivenPoints", CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_H_FILE, 370);
-            CGS_ASSERT_AT(liDriven >= 0, "liIndex >= 0", CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_H_FILE, 371);
-            maDrivenPoints[liDriven].Construct(mpDeformationSpec->GetDrivenPointSpec(liDriven),
-                                               &maTagPoints[0]);
-        }
-
-        // 0x8263A120..0x8263A134: stvx128 0 -> +0x10E0, then _blkmov(+0x10F0, +0x10E0, 0x7F0) -- a
-        // forward fill that zeroes all 128 skinning-offset scratch rows on EVERY reset (crash parity
-        // G20-D8, 2026-09-23).
-        const Vector3Plus lZeroScratch(__vspltisw(0));
-        for (s32 liRow = 0; liRow < 128; ++liRow)
-            maVerletOffsets_Scratch[liRow] = lZeroScratch;
-
-        // --- rebuild the IK parts (damage-state only) (asm: if (lbResetParts) { miNumIKBodyParts =
-        //     spec->numIKParts; per-part bounds-assert; IKBodyPart::Construct + PrepareIKPart; seed
-        //     mau8PhysicalBodyPartPoolIndex[i] = -1; then fill the tail [count..50) with state 0 /
-        //     pool-index -1 }) ----------------------------------------------------------------------
         if (lbResetParts)
         {
-            // ⭐ UN-PINNED 2026-08-14 (walls wave) -- same stale-FLAG retirement as the two loops
-            // above; the count + per-part spec come from the spec's own checked accessors.
-            const s32 liNumIKParts = mpDeformationSpec->GetNumberOfIKParts();
-            miNumIKBodyParts = liNumIKParts;
-            // Clear the four wheel tag-point indices (asm: +3920..3923 = -1).
-            mu8WheelTagPointIndices[0] = KU_INVALID_WHEEL_TAG_POINT_INDEX;
-            mu8WheelTagPointIndices[1] = KU_INVALID_WHEEL_TAG_POINT_INDEX;
-            mu8WheelTagPointIndices[2] = KU_INVALID_WHEEL_TAG_POINT_INDEX;
-            mu8WheelTagPointIndices[3] = KU_INVALID_WHEEL_TAG_POINT_INDEX;
-
-            for (s32 liPart = 0; liPart < liNumIKParts; ++liPart)
+            s32 liPartIndex;
+            IKBodyPart* lpPart;
+            miNumIKBodyParts = mpDeformationSpec->GetNumIKParts();
+            for (s32 liWheelIndex = 0; liWheelIndex < 4; ++liWheelIndex)
             {
-                CGS_ASSERT_AT(liPart < liNumIKParts, "liIndex < miNumberOfIKParts", CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_H_FILE, 378);
-                CGS_ASSERT_AT(liPart >= 0, "liIndex >= 0", CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_H_FILE, 379);
-                maIKParts[liPart].Construct(mpDeformationSpec->GetDrivenPartSpec(liPart),
-                                            &maDrivenPoints[0], &maTagPoints[0]);
-                PrepareIKPart(liPart);
-                mau8PhysicalBodyPartPoolIndex[liPart] = KU_INVALID_WHEEL_TAG_POINT_INDEX;  // asm: -1
+                mu8WheelTagPointIndices[liWheelIndex] = KU_INVALID_WHEEL_TAG_POINT_INDEX;
             }
-            // Fill the unused tail [count..50): state 0 (UNUSED) + pool index -1 (asm tail loop).
-            for (s32 liTail = miNumIKBodyParts; liTail < 50; ++liTail)
+            for (liPartIndex = 0; liPartIndex < miNumIKBodyParts; ++liPartIndex)
             {
-                maPartStates[liTail]                  = static_cast<u8>(E_PART_STATE_UNUSED);
-                mau8PhysicalBodyPartPoolIndex[liTail] = KU_INVALID_WHEEL_TAG_POINT_INDEX;
+                lpPart = &maIKParts[liPartIndex];
+                lpPart->Construct(mpDeformationSpec->GetDrivenPartSpec(liPartIndex), maDrivenPoints, maTagPoints);
+                PrepareIKPart(liPartIndex);
+                mau8PhysicalBodyPartPoolIndex[liPartIndex] = 255;
+            }
+            for (liPartIndex = miNumIKBodyParts; liPartIndex < 50; ++liPartIndex)
+            {
+                maPartStates[liPartIndex] = E_PART_STATE_UNUSED;
+                mau8PhysicalBodyPartPoolIndex[liPartIndex] = 255;
             }
         }
 
-        // Count the hinged/attached physical parts among the toughened part types (asm: scan parts,
-        // part-type == 84 or 85 with state ATTACHED_IK(2)/HINGED(3) -> the +26400 accumulator).
-        s16 li16NumAttachedExhausts = 0;
-        for (s32 liPart = 0; liPart < miNumIKBodyParts; ++liPart)
+        miNumAttachedExhausts = 0;
+        for (s32 liPartIndex = 0; liPartIndex < miNumIKBodyParts; ++liPartIndex)
         {
-            const s32 liType = static_cast<s32>(maIKParts[liPart].GetPartType());
-            if (liType == 84 || liType == 85)
+            IKBodyPart* lpPart = &maIKParts[liPartIndex];
+            if (lpPart->IsExhaustPart()
+                && (maPartStates[liPartIndex] == E_PART_STATE_ATTACHED_IK || maPartStates[liPartIndex] == E_PART_STATE_HINGED))
             {
-                const u8 luState = maPartStates[liPart];
-                if (luState == static_cast<u8>(E_PART_STATE_ATTACHED_IK) ||
-                    luState == static_cast<u8>(E_PART_STATE_HINGED))
-                    ++li16NumAttachedExhausts;
+                ++miNumAttachedExhausts;
             }
         }
-        // ⭐ RE-HOMED 2026-08-27: +26400 is miNumAttachedExhausts (s16), NOT mi16NumHingedParts
-        // (which lives at +26288). This loop counts part types 84/85 -- and CheckForDetachment's
-        // `lhz r11,0x6720(r31); cmpwi 1; ble` guard reads the SAME offset to refuse shedding the
-        // last one, while DetachPart decrements it when one comes off. All three agree: 84/85 are
-        // the exhaust part types and +26400 is how many are still attached. Writing this into
-        // mi16NumHingedParts instead clobbered the hinged-part count on every reset.
-        miNumAttachedExhausts = li16NumAttachedExhausts;   // asm: +26400
 
-        // Pull the IK once (asm: UpdateIK(this, 1.0); the 1.0 amount is a broadcast VecFloat from
-        // vcsxwfp128 of int 1); a forced full-settle does 50 more passes when damage is PRESENT (v43)
-        // AND lbFlag (asm: if (v43 && a7) { 50x UpdateIK }).
-        const VecFloat lvfOne(__vcfsx(__vspltisw(1), 0));
-        UpdateIK(lvfOne);
-        if (lbDamagePresent && lbFlag)
+        UpdateIK(rw::math::vpu::GetVecFloat_One());
+        if (lbBeingSetToADamageState && lbForceFullIKSolve)
         {
-            for (s32 liSettle = 0; liSettle < 50; ++liSettle)
-                UpdateIK(lvfOne);
+            const s32 KI_NUM_ITERS = 50;
+            for (s32 liLoop = 0; liLoop < KI_NUM_ITERS; ++liLoop)
+            {
+                UpdateIK(rw::math::vpu::GetVecFloat_One());
+            }
         }
         UpdateSkinningOffsets();
-
-        // Clear the 10 glass-pane states (asm: the +26420 10-dword clear).
         for (s32 liGlass = 0; liGlass < 10; ++liGlass)
-            maGlassPaneStates[liGlass] = E_GLASS_STATE_INTACT;
-
-        // Re-seat the four wheels: for each wheel read its spec tag point, assert the world position is
-        // valid (asm: the "Invalid wheel position: ... please tell Graham D." StrStream assert), then
-        // ⭐⭐⭐ THE WHEEL RE-SEAT LOOP -- BODIED 2026-09-02 (deform close-out wave).
-        // What stood here was an EMPTY loop: a bounds assert and three COMMENTED-OUT lines, behind
-        // "FLAG: the wheel-spec/tag-point walk + the Wheel accessor live on VehiclePhysics (not
-        // exposed here)". Both halves of that excuse are now stale -- SimpleVehiclePhysics::GetWheel
-        // (mutable) landed for UpdateWheels @0x826254C0 on 2026-09-02, and Wheel::Attach() /
-        // SetTwistAmount() have been on Wheel.h all along.
-        //
-        // ⛔ THIS IS THE OTHER HALF OF `A RESPAWNED CAR STILL HAS THE MISSING WHEEL`. The console's
-        // `stb r28, 0xD7(r27)` is the ONLY write that puts a wheel back into E_WHEEL_ATTACHED once
-        // UpdateWheels' detach arm has written 2 there. With the loop empty, a wheel that detached
-        // stayed state==2 forever: UpdateWheels skips it (`if (lpWheel->IsDetached()) continue`),
-        // so it is never re-seated either, and every consumer that reads the state byte -- the
-        // OutputWheelData publish, mbAnyWheelsDetatched, the driveability grant -- keeps seeing a
-        // three-wheeled car after the respawn.
-        //
-        // X360 0x8263A37C..0x8263A528, store for store (r16 == liWheel, r25 == 0xE0*liWheel,
-        // r17 == 0x30*liWheel, r27 == &wheel, r30 == mpDeformationSpec, r15 == 0x3B10, r28 == 0):
-        //   lwz  r11, 0x194C(r31)              ; mVehicleBody's VehiclePhysics
-        //   addi r27, r11+r25, 0x130           ; &maWheels[liWheel]  (0x130 + 224*i)
-        //   cmpwi r16, 4 ; blt ; <assert>      ; "liWheel < eNumWheels", BrnDeformableObject.cpp:257
-        //   lwz  r30, 0x18E0(r31)              ; mpDeformationSpec
-        //   lwz  r11, 0x70(r30 + 0x30*i)       ; wheelSpec[i].liTagPointIndex (spec+0x50 + 48*i + 0x20)
-        //   lvx128 v127, (this + 32*idx), 0x3B10 ; maTagPoints[idx].mPosition
-        //   lvx128 v0,  wheel+0x80             ; the wheel's own mPosition
-        //   <three vcmpeqfp. lanes + assert>   ; "Invalid wheel position: (%f, %f, %f), please tell
-        //                                      ;  Graham D.", ...GameSource\Physics/Vehicle... :412
-        //   vrlimi128 v1(tag), v0(wheel), 4, 0 ; lane mask 4 == y  -> tag xz with the WHEEL's y
-        //   bl   Wheel::SetPosition
-        //   stb  r28, 0xD7(r27)                ; mu8State = 0  == Attach()
-        //   lvx128 v0, wheel+0x90 ; vrlimi128 v0, v126(zero), 1, 0 ; stvx128
-        //                                      ; the w lane of mStreamedPositionPlusTwistAmount = 0
-        //                                      ; == SetTwistAmount(0.0f)
-        //   addi r25, 0xE0 ; cmpwi r25, 0x380 ; blt              ; 4 wheels, stride 224
-        //
-        // ⚠️ NOTE, faithfully preserved: unlike UpdateWheels, this loop does NOT skip a wheel whose
-        // liTagPointIndex is -1 -- there is no branch between the `lwz 0x70` and the `lvx128` in the
-        // asm. On the console that would index maTagPoints[-1]. Every shipped wheel spec carries a
-        // real tag index, so it never fires; it is transcribed as-is rather than "fixed", because an
-        // invented guard here is exactly the class of defect this project treats as a failure.
-        BrnPhysics::Vehicle::VehiclePhysics* lpResetVehiclePhysics = mVehicleBody.GetVehiclePhysics();
-        for (s32 liWheel = 0; liWheel < static_cast<s32>(BrnPhysics::Vehicle::eNumDrivenWheels); ++liWheel)
         {
-            CGS_ASSERT_AT(liWheel < static_cast<s32>(BrnPhysics::Vehicle::eNumDrivenWheels),
-                       "liWheel < eNumWheels", CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_H_FILE, 257);                                          // :257
-
-            BrnPhysics::Vehicle::Wheel* lpWheel =
-                lpResetVehiclePhysics->SimpleVehiclePhysics::GetWheel(
-                    static_cast<BrnPhysics::Vehicle::EVehicleDrivenWheel>(liWheel));
-
-            const WheelSpec* lpWheelSpec = mpDeformationSpec->GetWheelSpec(liWheel);
-            const TagPoint* lpTagPoint   = &maTagPoints[lpWheelSpec->liTagPointIndex];
-
-            CGS_ASSERT_AT(rw::math::vpu::IsValid(lpWheel->GetPosition()),
-                       "Invalid wheel position: <wheel position>, please tell Graham D.", CGS_ARTIST_FILE_WHEEL_H, 412);   // :412
-
-            // The tag point's xz with the wheel's own y -- the same vrlimi128 mask-4 splice
-            // UpdateWheels @0x82625C7C makes when it seats a wheel every crashing frame.
-            Vector3 lWheelPos = lpTagPoint->GetPosition();
-            lWheelPos.mV = __vrlimi(lWheelPos.mV, lpWheel->GetPosition().mV, 4, 0);
-            lpWheel->SetPosition(lWheelPos);
-
-            lpWheel->Attach();              // stb 0, 0xD7 -- back to E_WHEEL_ATTACHED
-            lpWheel->SetTwistAmount(0.0f);  // wheel+0x90 w lane = 0
+            maGlassPaneStates[liGlass] = E_GLASS_STATE_INTACT;
         }
 
-        // Clear the 10 glass-pane states again (asm repeats the +26420 clear after the wheel loop).
+        for (i = 0; i < 4; ++i)
+        {
+            Vehicle::Wheel* lpWheel = mVehicleBody.GetVehiclePhysics()->SimpleVehiclePhysics::GetWheel(static_cast<Vehicle::EVehicleDrivenWheel>(i));
+            const WheelSpec* lpWheelSpec = mpDeformationSpec->GetWheelSpec(i);
+            const TagPoint* lpTagPoint = &maTagPoints[lpWheelSpec->liTagPointIndex];
+            Vector3 lWheelPos = lpTagPoint->GetPosition();
+            lWheelPos.SetY(lpWheel->GetPosition().GetY());
+            lpWheel->SetPosition(lWheelPos);
+            lpWheel->Attach();
+        }
         for (s32 liGlass = 0; liGlass < 10; ++liGlass)
+        {
             maGlassPaneStates[liGlass] = E_GLASS_STATE_INTACT;
-
-        // Deformation parts disabled -> force every part-state to NON_DETACHABLE(1) (asm: if
-        // (!byte_82F2A345) { 50x maPartStates = 1 }).
+        }
         if (!gbDeformationPartsEnabled)
         {
-            for (s32 liPart = 0; liPart < 50; ++liPart)
-                maPartStates[liPart] = static_cast<u8>(E_PART_STATE_NON_DETACHABLE);
+            for (i = 0; i < 50; ++i)
+            {
+                maPartStates[i] = E_PART_STATE_NON_DETACHABLE;
+            }
         }
-
-        // Rebuild the locator table + seed the per-frame bbox/cooldown state (asm tail).
         PrepareLocators();
-
-        // ⭐⭐ 2026-08-15 (walls leg 7) -- THE MISSING TAIL OF THE IMPULSE-PASSING CHAIN.
-        // Immediately after the PrepareLocators call (asm `bl ...PrepareLocators` @0x8263A578) the
-        // console binds the vehicle's own rigid body into impulse-passer slot 0:
-        //     0x8263A584  addi r8, r31, 0x1948      ; r8 = this + 0x1948
-        //     0x8263A598  stw  r8, 0x18E4(r31)      ; mapCollidableBodies[0] = r8
-        // 0x18E4 is mImpulsePasser's map base (== the inlined SetCollidableBodyMap's
-        // `stwx ptr, 4*(liIndex + 0x639)(owner)` with liIndex == 0), and this+0x1948 is the
-        // mVehicleBody subobject -- cross-witnessed by this+0x194C being the attached VehiclePhysics
-        // that VehicleRigidBody dereferences as `*(this + 4)` (@0x8260DFBC / @0x8260E078).
-        //
-        // ⛔ WHY IT MATTERS: this is the ONLY route by which an ordinary (non-crash) world contact
-        // reaches the momentum bank. DeformationSensor::ApplyLocalImpulse absorbs part of the impulse
-        // and forwards the REMAINDER through ImpulsePasser::PassOnImpulse; the chain terminates here,
-        // at slot 0, in VehicleRigidBody::RecievePassedOnImpulse @0x8260DFA0, which (not crashing +
-        // params->mbWorldContact) calls VehiclePhysics::ApplyWallContactImpulse @0x825FEA18 ->
-        // ExternalPhysicsBody::AddWorldSpace{,Angular}Impulse. Without this bind the chain ends in a
-        // null slot and the wall takes no momentum.
-        // ⚠️ Still INERT today: the chain HEAD (DeformationSensor::ApplyLocalImpulse) is a log-once
-        // gate, so PassOnImpulse is never called. Landed now because it is exact, and because the
-        // sensor slice must not land on top of an unbound slot 0.
+        mVehicleBody.GetVehiclePhysics()->ClearStartedDeforming();
         mImpulsePasser.SetCollidableBodyMap(0, &mVehicleBody);
+        mCullGroup = 1;
 
-        // The X360 stores a forced-hinge budget at +0x6731 when damage is present and the
-        // reset-parts branch is selected. v125 still holds the incoming initial-damage vector
-        // (vmr128 @0x82639D90); @0x8263A5C4 multiplies it by unk_82FB9B80 (5.0),
-        // fctidz truncates lane x toward zero, and @0x8263A5DC/E0 adds one and stores a byte.
-        // CheckForForcedDetachment compares this budget with mi16NumHingedParts.
-        if (lbDamagePresent && lbDamageZeroOrType1)
+        if (lbBeingSetToADamageState && lbResetParts)
         {
-            mi8NumPartsToForceHinging = static_cast<s8>(
-                static_cast<s32>(__vmulfp(lvfTime.mV, KVF_DAMAGE_AMOUNT_TO_NUM_DETACHED_PARTS_RECIP.mV).x) + 1);
+            mi8NumPartsToForceHinging = static_cast<s8>(static_cast<u32>(static_cast<f32>(lvfInitialDamage * KVF_DAMAGE_AMOUNT_TO_NUM_DETACHED_PARTS_RECIP)) + 1);
         }
         else
         {
-            mi8NumPartsToForceHinging = 0;   // asm: else +26417 = 0
+            mi8NumPartsToForceHinging = 0;
         }
-
-        // The bonnet latch flags only stay set if the existing flag was set AND v155 is false (asm:
-        // if (!+26411 || (tmp=1, v155)) tmp=0; +26411=tmp -- i.e. kept only when !v155, where
-        // v155 == lbDamageZeroOrType1).
-        if (mbBonnetHasOpened && !lbDamageZeroOrType1)
-            mbBonnetHasOpened = true;
-        else
-            mbBonnetHasOpened = false;
-        if (mbBonnetLatchedDown && !lbDamageZeroOrType1)
-            mbBonnetLatchedDown = true;
-        else
-            mbBonnetLatchedDown = false;
-
-        // Seed the rest of the per-frame state (asm: +26409/+26415 = v43; +26413/+26414 = 0;
-        // +26460 = 0; the +26464 vector cleared; +26480 = 0).
-        // ⭐ RE-HOMED 2026-08-27: +26409 is mbIKUpdateRequired -- the THIRD different identification
-        // this class's own TUs gave that one byte (this file said mbResetDeformationNextUpdate,
-        // _Detach.cpp said mbForceWheelsToDetach, _Update.cpp had it right all along). Arming
-        // mbIKUpdateRequired here is what makes a car that reset WITH damage present run its IK/
-        // detachment pass on the very next frame -- which is exactly what the asm's `+26409 = v43`
-        // (v43 == damage present) says. And +26415 DOES have a named member: mbDontPlayGlassPaneEffects
-        // (the old "+26415 has no named member" note was the same off-by-one block).
-        mbIKUpdateRequired          = lbDamagePresent;   // asm: +26409 = v43 (damage present)
-        mbDontPlayGlassPaneEffects  = lbDamagePresent;   // asm: +26415 = v43
-
-        // ⭐⭐ TWO BYTES RE-SEATED 2026-09-02 (deform close-out wave). These two stores used to go to
-        // mbHasBouncedThisFrame / mbBounceRandomParity -- the two INVENTED trailing members declared
-        // AFTER miNumBrokenWheels for the cross-car bounce slice, i.e. at host offsets that are not
-        // +26413/+26414 at all. The DWARF member order in this class, checked against every anchor
-        // this function's own asm provides, puts real members on those two console bytes:
-        //     0x671C mfNoDamageTimer          `stfs f0, 0x671C`      @0x8263A664
-        //     0x6720 miNumAttachedExhausts    `sth  r17, 0x6720`     @0x8263A250
-        //     0x6722 mbActive                 (rig+26402, this header :543)
-        //     0x6724 mCullGroup               `stw  r11(1), 0x6724`  @0x8263A5A0
-        //     0x6728 mbHasDeformedThisFrame   (model+26408, @0x82649BD4)
-        //     0x6729 mbIKUpdateRequired       `stb  r10, 0x6729`     @0x8263A630
-        //     0x672B mbBonnetHasOpened        `stb  r11, 0x672B`     @0x8263A60C
-        //     0x672C mbBonnetLatchedDown      `stb  r11, 0x672C`     @0x8263A628
-        //     0x672D mbForceWheelsToDetach    `stb  r28, 0x672D`     @0x8263A63C   <-- HERE
-        //     0x672E mbShowtimeShunting       `stb  r28, 0x672E`     @0x8263A640   <-- HERE
-        //     0x672F mbDontPlayGlassPaneEffects `stb r10, 0x672F`    @0x8263A634
-        //     0x6731 mi8NumPartsToForceHinging `stb ..., 0x6731`     @0x8263A5E0/E8
-        //     0x6734 maGlassPaneStates[10]    10x `stw`              @0x8263A53C
-        //     0x675C meAbsorptionSet          `stw`                  @0x8263A648/668
-        //     0x6760 mWheelTwistLimits        `stvx128 v126`         @0x8263A64C
-        //     0x6770 miNumBrokenWheels        `stb  r28, 0x6770`     @0x8263A650
-        // Zero slack anywhere in that chain, and 0x672D is the SAME byte UpdateWheels reads as
-        // mbForceWheelsToDetach (`lbz 0x672D`, BrnDeformableObject_Update.cpp:1601). So the console's
-        // reset disarms the force-detach latch, and ours did not -- a latch left armed makes the
-        // NEXT crash shed all four wheels immediately.
-        mbForceWheelsToDetach       = false;    // asm: +26413 = 0
-        mbShowtimeShunting          = false;    // asm: +26414 = 0
-        // ⚠️ FORK, not a second console store. mbBounceRandomParity / mbHasBouncedThisFrame are a
-        // HOST-ONLY duplicate of these same two console bytes (see the header's own FLAG block: they
-        // were minted for the ApplyCarCarImpulse slice when +26413/+26414 "had no named member").
-        // One console byte, two PC names -- so clearing only the real member would leave the bounce
-        // readers on a stale copy. Both halves are cleared until the fork is retired.
-        // DELETE-WHEN the bounce slice is re-read against mbShowtimeShunting. (The +26413 half of the
-        // fork, mbBounceRandomParity, was retired 2026-09-23: ApplyCarCarImpulse writes the real
-        // mbForceWheelsToDetach now, crash parity G19-D1.)
-        mbHasBouncedThisFrame       = 0u;
-
-        meAbsorptionSet              = E_ABSORPTIONSET_NORMAL;   // asm: +26460 = 0 (the absorption set slot)
-
-        // ⭐ THREE MORE STORES THE TREE NEVER MADE (2026-09-02). All three are on the wheel path.
-        //   0x8263A64C  li r11, 0x6760 ; stvx128 v126, r31, r11   -- v126 is the zero vector
-        //   0x8263A650  stb r28, 0x6770(r31)                      -- r28 == 0
-        // mWheelTwistLimits is the per-wheel random twist band UpdateWheels' ATTACHED arm writes on
-        // every twist, and miNumBrokenWheels is the counter it increments there; neither was ever
-        // reset, so miNumBrokenWheels climbed monotonically for the life of the session and each
-        // reset car inherited the previous wreck's twist limits.
-        mWheelTwistLimits.mV = __vspltisw(0);   // asm: +0x6760 = 0
-        miNumBrokenWheels  = 0;                                   // asm: +0x6770 = 0
-        //   0x8263A594  stb r28, 0x712(r9)   with r9 == *(this+0x194C) == the attached VehiclePhysics
-        // -- the vehicle's own "has started deforming" latch, which DeformableObject::
-        // ApplySensorImpulse @0x82607F28 sets for every owner and nothing here cleared.
-        mVehicleBody.GetVehiclePhysics()->ClearStartedDeforming();   // asm: vehicle+0x712 = 0
-        //   0x8263A5A0  stw r11(1), 0x6724(r31)
-        // FLAG: the member at +0x6724 is DWARF-named mCullGroup and nothing in the tree reads it
-        // yet, so this store is inert today; it is landed because it is unambiguous in the asm and
-        // the seat is pinned with zero slack on both sides (mbActive @0x6722, +26408 @0x6728).
-        mCullGroup = 1u;                                          // asm: +0x6724 = 1
-
-        // A type-1 (full-crash) reset arms the absorption cooldown timer band (asm: if (a28==1) {
-        // +26396 = 1.5; +26460 = 4 }). +26460 == meAbsorptionSet here maps onto E_ABSORPTIONSET_INVINCIBLE(4).
-        if (static_cast<s32>(leResetType) == 1)
+        mbBonnetHasOpened = mbBonnetHasOpened && !lbResetParts;
+        mbBonnetLatchedDown = mbBonnetLatchedDown && !lbResetParts;
+        mbIKUpdateRequired = lbBeingSetToADamageState;
+        mbDontPlayGlassPaneEffects = lbBeingSetToADamageState;
+        mbForceWheelsToDetach = false;
+        mbShowtimeShunting = false;
+        meAbsorptionSet = E_ABSORPTIONSET_NORMAL;
+        mWheelTwistLimits.SetZero();
+        miNumBrokenWheels = 0;
+        if (static_cast<s32>(leDeformationType) == 1)
         {
-            mfNoDamageTimer = 1.5f;                          // asm: +26396 = 1.5
-            meAbsorptionSet = E_ABSORPTIONSET_INVINCIBLE;    // asm: +26460 = 4
+            mfNoDamageTimer = 1.5f;   // ARTIST 0x820945DC
+            meAbsorptionSet = E_ABSORPTIONSET_INVINCIBLE;
         }
-
-        // Final: rebuild the deformed bounding box (asm tail-call UpdateDeformedBBox).
         UpdateDeformedBBox();
     }
 
@@ -1565,96 +1290,78 @@ namespace Deformation
         }
     }
 
-    // =================================================================================================
-    // PrepareIKPart @ 0x826074B0
-    //   For one IK body part (index liIndex): mark its part-state (ATTACHED_IK if the part is
-    //   detachable, else NON_DETACHABLE; forced NON_DETACHABLE when the deformation-parts debug flag is
-    //   off), then -- for the WHEEL part types only -- find the part's left/right-most tag points and
-    //   record them into this car's wheel tag-point index map (start-index + found index). Every
-    //   find-most-tag-point result is asserted != -1 (non-gating tripwire, verbatim messages).
-    // =================================================================================================
-    void DeformableObject::PrepareIKPart(s32 liIndex)
+    // ARTIST 0x826074B0 (DWARF BrnDeformableObject.cpp:693). A part's detachable flag seeds its state, then a wheel arch records
+    // which tag point carries each wheel: the front / rear pair parts give both sides, the single arches give their own side.
+    // The jump table 0x82607550 orders the six cases; the asserted lines (722 .. 777) give their order in the source.
+    void DeformableObject::PrepareIKPart(s32 liPartIndex)
     {
-        IKBodyPart& lrPart = maIKParts[liIndex];
+        IKBodyPart* lpPart = &maIKParts[liPartIndex];
 
-        // Part state: detachable -> ATTACHED_IK(2), else NON_DETACHABLE(1) (asm: *v6 = v5 ? 2 : 1).
-        if (lrPart.DetachablePart())
-            maPartStates[liIndex] = static_cast<u8>(E_PART_STATE_ATTACHED_IK);
-        else
-            maPartStates[liIndex] = static_cast<u8>(E_PART_STATE_NON_DETACHABLE);
-
-        // Deformation-parts disabled -> force NON_DETACHABLE (asm: if (!byte_82F2A345) *v6 = 1).
-        if (!gbDeformationPartsEnabled)
-            maPartStates[liIndex] = static_cast<u8>(E_PART_STATE_NON_DETACHABLE);
-
-        // The part's first-tag-point index in this car's tag-point pool (asm: v8 = result[117] ==
-        // IKBodyPartSpec +468 == miStartIndexOfTagPoints, where `result` is the part's driven-part
-        // spec from StreamedDeformationSpec::GetDrivenPartSpec(liIndex)). The found left/right index
-        // is RELATIVE to the part's own tag window and is added to this base to give the absolute
-        // wheel tag-point index.
-        // ⭐ UN-PINNED 2026-09-02 (rest-rows wave): the old FLAG pinned this to 0 -- "accessor not
-        // exposed" -- but IKBodyPart::Construct has consumed GetStartIndexOfTagPoints() since the
-        // deformation mount. Measured on the Cavalry: wheel map {1,1,1,2} (every wheel bound to the
-        // first two tag points of the whole car, both at the FRONT axle) where the spec says
-        // {82,84,95,96}; the rear wheels' arches never received the suspension term at all.
-        const s32 liStartIndexOfTagPoints =
-            mpDeformationSpec->GetDrivenPartSpec(liIndex)->GetStartIndexOfTagPoints();
-
-        // Only the wheel part types map a tag point into the wheel tag-point index array. The switch
-        // keys are the asm part-type codes (see the FLAGGED enum above). The writes land in this car's
-        // wheel tag-point index map (asm: *(this+3920..3923)).
-        switch (static_cast<s32>(lrPart.GetPartType()))
+        if (lpPart->DetachablePart())
         {
-            case E_BODY_PART_WHEEL_FL:   // 0x30 -- left-most tag point -> slot 0
+            maPartStates[liPartIndex] = E_PART_STATE_ATTACHED_IK;
+        }
+        else
+        {
+            maPartStates[liPartIndex] = E_PART_STATE_NON_DETACHABLE;
+        }
+
+        if (!gbDeformationPartsEnabled)
+        {
+            maPartStates[liPartIndex] = E_PART_STATE_NON_DETACHABLE;
+        }
+
+        s32 liStartIndexOfTagPoints = mpDeformationSpec->GetDrivenPartSpec(liPartIndex)->GetStartIndexOfTagPoints();
+        switch (static_cast<s32>(lpPart->GetPartType()))
+        {
+            case E_BODY_PART_WHEEL_REAR_PAIR:
             {
-                const s32 liLeftMostIndex = lrPart.FindLeftMostTagPoint();
+                s32 liLeftMostIndex = lpPart->FindLeftMostTagPoint();
+                s32 liRightMostIndex = lpPart->FindRightMostTagPoint();
                 CGS_ASSERT_AT(liLeftMostIndex != -1, "liLeftMostIndex != -1", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 722);
+                CGS_ASSERT_AT(liRightMostIndex != -1, "liRightMostIndex != -1", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 723);
+                mu8WheelTagPointIndices[2] = static_cast<u8>(liLeftMostIndex + liStartIndexOfTagPoints);
+                mu8WheelTagPointIndices[3] = static_cast<u8>(liRightMostIndex + liStartIndexOfTagPoints);
+                break;
+            }
+            case E_BODY_PART_WHEEL_FRONT_PAIR:
+            {
+                s32 liLeftMostIndex = lpPart->FindLeftMostTagPoint();
+                s32 liRightMostIndex = lpPart->FindRightMostTagPoint();
+                CGS_ASSERT_AT(liLeftMostIndex != -1, "liLeftMostIndex != -1", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 738);
+                CGS_ASSERT_AT(liRightMostIndex != -1, "liRightMostIndex != -1", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 739);
+                mu8WheelTagPointIndices[0] = static_cast<u8>(liLeftMostIndex + liStartIndexOfTagPoints);
+                mu8WheelTagPointIndices[1] = static_cast<u8>(liRightMostIndex + liStartIndexOfTagPoints);
+                break;
+            }
+            case E_BODY_PART_WHEEL_FR:
+            {
+                s32 liRightMostIndex = lpPart->FindRightMostTagPoint();
+                CGS_ASSERT_AT(liRightMostIndex != -1, "liRightMostIndex != -1", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 750);
+                mu8WheelTagPointIndices[1] = static_cast<u8>(liRightMostIndex + liStartIndexOfTagPoints);
+                break;
+            }
+            case E_BODY_PART_WHEEL_RR:
+            {
+                s32 liRightMostIndex = lpPart->FindRightMostTagPoint();
+                CGS_ASSERT_AT(liRightMostIndex != -1, "liRightMostIndex != -1", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 759);
+                mu8WheelTagPointIndices[3] = static_cast<u8>(liRightMostIndex + liStartIndexOfTagPoints);
+                break;
+            }
+            case E_BODY_PART_WHEEL_FL:
+            {
+                s32 liLeftMostIndex = lpPart->FindLeftMostTagPoint();
+                CGS_ASSERT_AT(liLeftMostIndex != -1, "liLeftMostIndex != -1", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 768);
                 mu8WheelTagPointIndices[0] = static_cast<u8>(liLeftMostIndex + liStartIndexOfTagPoints);
                 break;
             }
-            case E_BODY_PART_WHEEL_FR:   // 0x31 -- right-most tag point -> slot 1
+            case E_BODY_PART_WHEEL_RL:
             {
-                const s32 liRightMostIndex = lrPart.FindRightMostTagPoint();
-                CGS_ASSERT_AT(liRightMostIndex != -1, "liRightMostIndex != -1", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 723);
-                mu8WheelTagPointIndices[1] = static_cast<u8>(liRightMostIndex + liStartIndexOfTagPoints);
-                break;
-            }
-            case E_BODY_PART_WHEEL_RL:   // 0x32 -- left-most tag point -> slot 2
-            {
-                const s32 liLeftMostIndex = lrPart.FindLeftMostTagPoint();
-                CGS_ASSERT_AT(liLeftMostIndex != -1, "liLeftMostIndex != -1", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 738);
+                s32 liLeftMostIndex = lpPart->FindLeftMostTagPoint();
+                CGS_ASSERT_AT(liLeftMostIndex != -1, "liLeftMostIndex != -1", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 777);
                 mu8WheelTagPointIndices[2] = static_cast<u8>(liLeftMostIndex + liStartIndexOfTagPoints);
                 break;
             }
-            case E_BODY_PART_WHEEL_RR:   // 0x33 -- right-most tag point -> slot 3
-            {
-                const s32 liRightMostIndex = lrPart.FindRightMostTagPoint();
-                CGS_ASSERT_AT(liRightMostIndex != -1, "liRightMostIndex != -1", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 739);
-                mu8WheelTagPointIndices[3] = static_cast<u8>(liRightMostIndex + liStartIndexOfTagPoints);
-                break;
-            }
-            case E_BODY_PART_WHEEL_REAR_PAIR:   // 0x82 -- both -> slots 2 (L) and 3 (R)
-            {
-                const s32 liLeftMostIndex  = lrPart.FindLeftMostTagPoint();
-                const s32 liRightMostIndex = lrPart.FindRightMostTagPoint();
-                CGS_ASSERT_AT(liLeftMostIndex  != -1, "liLeftMostIndex != -1", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 768);
-                CGS_ASSERT_AT(liRightMostIndex != -1, "liRightMostIndex != -1", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 750);
-                mu8WheelTagPointIndices[2] = static_cast<u8>(liLeftMostIndex  + liStartIndexOfTagPoints);
-                mu8WheelTagPointIndices[3] = static_cast<u8>(liRightMostIndex + liStartIndexOfTagPoints);
-                break;
-            }
-            case E_BODY_PART_WHEEL_FRONT_PAIR:  // 0x83 -- both -> slots 0 (L) and 1 (R)
-            {
-                const s32 liLeftMostIndex  = lrPart.FindLeftMostTagPoint();
-                const s32 liRightMostIndex = lrPart.FindRightMostTagPoint();
-                CGS_ASSERT_AT(liLeftMostIndex  != -1, "liLeftMostIndex != -1", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 777);
-                CGS_ASSERT_AT(liRightMostIndex != -1, "liRightMostIndex != -1", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 759);
-                mu8WheelTagPointIndices[0] = static_cast<u8>(liLeftMostIndex  + liStartIndexOfTagPoints);
-                mu8WheelTagPointIndices[1] = static_cast<u8>(liRightMostIndex + liStartIndexOfTagPoints);
-                break;
-            }
-            default:
-                break;
         }
     }
 
@@ -2454,138 +2161,80 @@ namespace Deformation
     static VecFloat KVF_MAX_CRASH_TIME_TO_LOCK_WHEEL(1.0f);                                     // :1656
     static VecFloat KVF_MIN_SPEED_TO_LOCK_WHEEL = CgsCore::KVF_MPH_TO_MPS * 30.0f;       // :1657
 
-    // =============================================================================================
-    // Update @0x82649160 (289; PS3 0x7585D8, 1069) -- THE PER-MODEL PER-FRAME DRIVER. Returns
-    // mbIKUpdateRequired (the manager's IK-budget selector). X360 flow, store for store:
-    //   assert mbActive (:1672);
-    //   vp = mVehicleBody.GetVehiclePhysics(); if (vp->IsFrozen()) return mbIKUpdateRequired;
-    //   if (owner byte == RACECAR && racecar->mbAISlowMo) timeStep *= 0.01  (the AI-crash slow-mo);
-    //   SetEntityRadius(scene iface, mGlobalEntityId, GetEntitySphereSize());
-    //   assert sphere size <= KVF_MAX_DEFORMABLE_OBJECT_SPHERE_SIZE + 1.0 (:1687; the KVF == 100.0,
-    //     recovered from the PS3 initializer);
-    //   if (meAbsorptionSet == 4) mfNoDamageTimer -= timeStep;
-    //   UpdateAbsorptionSet(gameMode); UpdateContacts(timeStep, random);
-    //   UpdateOutputContactSpies(simOut, contacts);
-    //   [kbAllowDeformationDebug -> mbHasDeformedThisFrame = 1 : the dev toggle, absent on host]
-    //   UpdateSpinningDetachment(simIn, physOut, partMgr, timeStep, random);
-    //   UpdateIKSuspensionOffsets(); UpdateLocators(partMgr);
-    //   mAngularVelocitySum = body angular velocity (vehicle row +96 -> this+26304); and the
-    //     entity sphere centre re-seeds from the velocity row's xyz (this+26320 keep w);
-    //   vp body CalculateNewVelocity(timeStep);
-    //   CheckForForcedDetachment(simIn, physOut, partMgr, random, timeStep);
-    //   mbIKUpdateRequired |= mbHasDeformedThisFrame; vp->mbDeformedThisFrame = flag;
-    //   Road Rage crash fallback: twist one front wheel in the original timing window.
-    //   return mbIKUpdateRequired.
-    //
-    // Road Rage wheel fallback restored from82649400..826495C8 and CRT initialization order.
-    // =============================================================================================
-    bool DeformableObject::Update(CgsPhysics::PhysicsSimulationIO::InputBuffer* lpInput,
-                                  CgsPhysics::PhysicsSimulationIO::OutputBuffer* lpOutput,
-                                  const BrnPhysics::PhysicsModuleIO::InputBuffer* lpModuleInput,
-                                  BrnPhysics::PhysicsModuleIO::OutputBuffer* lpModuleOutput,
-                                  VecFloat lvfTimeStep, DetachedPartManager* lpPartMgr,
-                                  DetachedWheelManager* lpWheelMgr,
+    // ARTIST 0x82649160 (DWARF BrnDeformableObject.cpp:1665): one frame of the deforming car. An AI car in its crash slow motion
+    // gets a hundredth of the step; in road rage a crash of moderate age may twist a front wheel.
+    bool DeformableObject::Update(CgsPhysics::PhysicsSimulationIO::InputBuffer* lpSimInput,
+                                  CgsPhysics::PhysicsSimulationIO::OutputBuffer* lpSimOutput,
+                                  const BrnPhysics::PhysicsModuleIO::InputBuffer* lpPhysicsModuleInputBuffer,
+                                  BrnPhysics::PhysicsModuleIO::OutputBuffer* lpPhysicsModuleOutputBuffer,
+                                  VecFloat lvfTimeStep, DetachedPartManager* lpDetachedPartManager,
+                                  DetachedWheelManager* lpDetachedWheelManager,
                                   BrnPhysics::PhysicsModuleIO::PotentialContactInterface* lpContacts,
-                                  CgsNumeric::Random& lrRandom, s32 liGameMode)
+                                  CgsNumeric::Random& lRandom, s32 leGameMode)
     {
-        CGS_ASSERT_AT(mbActive, "mbActive", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 1672);   // :1672
+        CGS_ASSERT_AT(mbActive, "mbActive", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 1672);
 
-        BrnPhysics::Vehicle::VehiclePhysics* lpVehicle = mVehicleBody.GetVehiclePhysics();
-        if ( lpVehicle->IsFrozen() )        // *(vp+112) early-out
+        if (!GetVehiclePhysics()->IsFrozen())
         {
-            return mbIKUpdateRequired;
-        }
-
-        // AI-crash slow motion: a RACECAR owner in slow-mo scales the whole deformation step by
-        // 0.01 (the 0.0099999998 literal in both asms; racecar mbAISlowMo == *(vp+5172)).
-        VecFloat lvfStep = lvfTimeStep;
-        if ( ((static_cast<u32>(mGlobalEntityId) >> 24) & 0xFFu) == 1u )   // HIBYTE(+26392) == E_ENTITYTYPE_RACECAR
-        {
-            BrnPhysics::Vehicle::RaceCarPhysics* lpRaceCar = AsRaceCarPhysics();
-            if ( lpRaceCar->IsInAICrashSlowMo() )
+            if (mGlobalEntityId.GetOwner() == 1u && AsRaceCarPhysics()->IsInAICrashSlowMo())
             {
-                const Vector3 vScale(0.01f, 0.0f, 0.0f);
-                lvfStep.mV = __vmulfp(lvfStep.mV, __vspltw(vScale.mV, 0));
+                lvfTimeStep = lvfTimeStep / 100.0f;
+            }
+
+            lpPhysicsModuleOutputBuffer->GetSceneInputInterface()->SetEntityRadius(mGlobalEntityId, GetEntitySphereSize());
+            CGS_ASSERT_AT(GetEntitySphereSize() <= (KVF_MAX_DEFORMABLE_OBJECT_SPHERE_SIZE + 1.0f),
+                          "GetEntitySphereSize() <= (KVF_MAX_DEFORMABLE_OBJECT_SPHERE_SIZE + 1.0f)", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 1687);
+
+            if (static_cast<s32>(meAbsorptionSet) == 4)
+            {
+                mfNoDamageTimer -= lvfTimeStep;
+            }
+            UpdateAbsorptionSet(leGameMode);
+            UpdateContacts(lvfTimeStep, lRandom);
+            UpdateOutputContactSpies(lpSimOutput, lpContacts);
+            if (kbAllowDeformationDebug)
+            {
+                mbHasDeformedThisFrame = true;
+            }
+            UpdateSpinningDetachment(lpSimInput, lpPhysicsModuleOutputBuffer, lpDetachedPartManager, lvfTimeStep, lRandom);
+
+            CgsDev::PerfMonCpu::StartMonitor(siUpdateSuspensionIK);
+            UpdateIKSuspensionOffsets();
+            CgsDev::PerfMonCpu::StopMonitor(siUpdateSuspensionIK);
+            CgsDev::PerfMonCpu::StartMonitor(siUpdateLocators);
+            UpdateLocators(lpDetachedPartManager);
+            CgsDev::PerfMonCpu::StopMonitor(siUpdateLocators);
+
+            mLastAngularVelocity = GetVehiclePhysics()->GetAngularVelocity();
+            SetLastLinearVelocity(GetVehiclePhysics()->GetLinearVelocity());
+            GetVehiclePhysics()->CalculateNewVelocity(lvfTimeStep);
+            CheckForForcedDetachment(lpSimInput, lpPhysicsModuleOutputBuffer, lpDetachedPartManager, &lRandom, lvfTimeStep.GetFloat());
+
+            mbIKUpdateRequired = mbIKUpdateRequired | mbHasDeformedThisFrame;
+            GetVehiclePhysics()->mbDeformedThisFrame = mbHasDeformedThisFrame;
+
+            BrnPhysics::Vehicle::VehiclePhysics* lpVehiclePhysics = GetVehiclePhysics();
+            VecFloat lvfTimeCrashing = lpVehiclePhysics->GetTimeCrashing();
+            if (GetHandlingBodyIdHighByte() == 1u
+                && leGameMode == BrnGameState::GameStateModuleIO::E_MODE_ROAD_RAGE
+                && miNumBrokenWheels == 0
+                && lvfTimeCrashing > KVF_MIN_CRASH_TIME_TO_LOCK_WHEEL
+                && lvfTimeCrashing < KVF_MAX_CRASH_TIME_TO_LOCK_WHEEL
+                && lpVehiclePhysics->GetSpeedMPH() > KVF_MIN_SPEED_TO_LOCK_WHEEL
+                && lpVehiclePhysics->GetTimeWithTraction() > KVF_MIN_CRASH_TIME_TO_LOCK_WHEEL
+                && lpVehiclePhysics->IsCrashing())
+            {
+                BrnPhysics::Vehicle::Wheel* lpWheel = lRandom.RandomVecFloat() > rw::math::vpu::GetVecFloat_Half()
+                    ? lpVehiclePhysics->SimpleVehiclePhysics::GetWheel(BrnPhysics::Vehicle::eFrontLeftWheel)
+                    : lpVehiclePhysics->SimpleVehiclePhysics::GetWheel(BrnPhysics::Vehicle::eFrontRightWheel);
+                CGS_ASSERT_AT(!lpWheel->IsDetached(), "lpWheel->IsAttached()", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 1767);
+                if (!lpWheel->IsDetached())
+                {
+                    lpWheel->Twist();
+                    ++miNumBrokenWheels;
+                }
             }
         }
-
-        // ARTIST 0x8264924C..0x82649258 appends this scene update unconditionally.
-        {
-            CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpScene =
-                lpModuleOutput->GetSceneInputInterface();
-            lpScene->SetEntityRadius(CgsSceneManager::EntityId(static_cast<u32>(mGlobalEntityId)),
-                                     GetEntitySphereSize().mV.x);
-        }
-        CGS_ASSERT_AT(GetEntitySphereSize() <= (KVF_MAX_DEFORMABLE_OBJECT_SPHERE_SIZE + 1.0f),
-                   "GetEntitySphereSize() <= (KVF_MAX_DEFORMABLE_OBJECT_SPHERE_SIZE + 1.0f)", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 1687);  // :1687
-
-        if ( static_cast<s32>(meAbsorptionSet) == 4 )   // *(this+26460) == 4
-        {
-            mfNoDamageTimer -= lvfStep.mV.x;               // *(this+26396) -= step
-        }
-
-        UpdateAbsorptionSet(liGameMode);
-        UpdateContacts(lvfStep, lrRandom);
-        UpdateOutputContactSpies(lpOutput, lpContacts);
-
-        if ( kbAllowDeformationDebug )
-        {
-            mbHasDeformedThisFrame = true;
-        }
-
-        UpdateSpinningDetachment(lpInput, lpModuleOutput, lpPartMgr, lvfStep, lrRandom);
-        UpdateIKSuspensionOffsets();
-        UpdateLocators(lpPartMgr);
-
-        // mLastAngularVelocity <- the body's angular velocity row (0x82649394..0x826493AC: lvx128
-        // vehicle+0x60 ; stvx128 -> this+0x66C0 -- DWARF :636; PS3 UpdateVelocity 0x6C8054 `stvx v0,
-        // this, 26304`). The spin accumulator (+0xF40) is NOT touched here: until 2026-09-23 this
-        // line overwrote it every frame (crash parity G20-D4), so spin-induced hinging could never
-        // integrate. The entity sphere centre xyz re-seeds from the body velocity row.
-        {
-            mLastAngularVelocity = GetVehicleBody().GetAngularVelocity();
-            const Vector3 lvLinear = GetVehicleBody().GetLinearVelocity();
-            SetLastLinearVelocity(lvLinear);   // this+26320 xyz keep w (the vperm{0,1,2,7} merge)
-        }
-
-        GetVehicleBody().CalculateNewVelocity(lvfStep);
-        CheckForForcedDetachment(lpInput, lpModuleOutput, lpPartMgr, &lrRandom, lvfStep.mV.x);
-
-        mbIKUpdateRequired = mbIKUpdateRequired || mbHasDeformedThisFrame;   // +26409 |= +26408
-        lpVehicle->mbDeformedThisFrame = mbHasDeformedThisFrame;             // *(vp+4954)
-
-        // ARTIST82649400..826495C8: Road Rage's one broken front-wheel fallback.
-        // CRT82C5D8E0/82C5D908 produce0.5/1.0 seconds. The speed threshold is
-        // an authored startup-order zero: CRT entry82CD191C calls82C5D930,
-        // multiplying30 by83017FE0 before entry82CD2C50 initializes that slot.
-        // Do not substitute30*0.44704: that is not what ARTIST starts with.
-        const VecFloat lvfTimeCrashing = lpVehicle->mvSpeedOnLastCrashMPH_TimeCrashing_CounterSteerSideMag_Spare.GetY();   // :1743
-        if (GetHandlingBodyIdHighByte() == 1u
-            && liGameMode == BrnGameState::GameStateModuleIO::E_MODE_ROAD_RAGE
-            && miNumBrokenWheels == 0
-            && lvfTimeCrashing > KVF_MIN_CRASH_TIME_TO_LOCK_WHEEL
-            && lvfTimeCrashing < KVF_MAX_CRASH_TIME_TO_LOCK_WHEEL
-            && lpVehicle->GetSpeedMPH() > KVF_MIN_SPEED_TO_LOCK_WHEEL
-            && lpVehicle->mvTimeStandingStill_CoolDown_TimeWithoutTraction_TimeWithTraction.GetW() > KVF_MIN_CRASH_TIME_TO_LOCK_WHEEL
-            && lpVehicle->IsCrashing())
-        {
-            //826494DC..82649570 is RandomVecFloat's one-lane buffered draw.
-            // >0.5 selects front-left; equality and unordered select front-right.
-            const BrnPhysics::Vehicle::EVehicleDrivenWheel leWheel = lrRandom.RandomVecFloat().GetFloat() > 0.5f
-                ? BrnPhysics::Vehicle::eFrontLeftWheel : BrnPhysics::Vehicle::eFrontRightWheel;
-            BrnPhysics::Vehicle::Wheel* lpWheel = lpVehicle->SimpleVehiclePhysics::GetWheel(leWheel);
-            // The original assertion text says IsAttached, but its predicate is !=2.
-            // An already twisting wheel is accepted; a detached wheel is skipped.
-            CGS_ASSERT_AT(!lpWheel->IsDetached(), "lpWheel->IsAttached()", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 1767);
-            if (!lpWheel->IsDetached())
-            {
-                lpWheel->Twist();
-                ++miNumBrokenWheels;
-            }
-        }
-
-        (void)lpModuleInput;
-
         return mbIKUpdateRequired;
     }
 
@@ -2865,107 +2514,54 @@ namespace Deformation
         }
     }
 
-    // =============================================================================================
-    // UpdateSpinningDetachment @ 0x8263A748 -- decay the per-frame spin accumulator and, if it is
-    // still spinning above the threshold, force a random attached jointed part to hinge off.
-    //
-    // Gate: the global kbAllowRandomPartDetachment master switch. If off, return. If the
-    // attached vehicle is not crashing (body+0x710 == 0), zero the spin accumulator and return.
-    //   1) Decay the spin accumulator (+3904) by pow(0.99, timeStep * 60) -- the vexptefp/vlogefp
-    //      polynomial the asm builds, with the 60.0 reference rate loaded in the same block.
-    //   2) Compare the decayed spin magnitude-squared against KF_ANGULAR_VELOCITY_FOR_DETACHMENT
-    //      (vcmpgtfp). Below threshold: return.
-    //   3) Over threshold: draw a random attached jointed part, assert it is ATTACHED_IK + joint-count
-    //      > 0, draw a random joint, locate its tag point, and DetachPart it AS A HINGE (lbHinge ==
-    //      true). (The "Hinging part due to spinning:" trace is a debug-only log; omitted.)
-    // (lpInput==a2, lpOutput==a3, lpPartMgr==a4, lrRandom==a5; this==_R29.)
-    // =============================================================================================
-    void DeformableObject::UpdateSpinningDetachment(CgsPhysics::PhysicsSimulationIO::InputBuffer* lpInput,
-                                                    BrnPhysics::PhysicsModuleIO::OutputBuffer* lpOutput,
-                                                    DetachedPartManager* lpPartMgr, VecFloat lvfTimeStep,
-                                                    CgsNumeric::Random& lrRandom)
+    // ARTIST 0x8263A748 (DWARF BrnDeformableObject.cpp:2013). While the car crashes, its decaying spin total hinges one random
+    // jointed part each time it passes KF_MAX_TOTAL_ANGULAR_VELOCITY_FOR_DETACHMENT.
+    void DeformableObject::UpdateSpinningDetachment(CgsPhysics::PhysicsSimulationIO::InputBuffer* lpSimInput,
+                                                    BrnPhysics::PhysicsModuleIO::OutputBuffer* lpPhysicsModuleOutputBuffer,
+                                                    DetachedPartManager* lpDetachedPartManager, VecFloat lvfTimeStep,
+                                                    CgsNumeric::Random& lRandom)
     {
-        // Master gate. asm @0x8263A748: `if ( !kbAllowRandomPartDetachment ) goto LABEL_17;` -- when the
-        // master switch is OFF the function jumps straight to LABEL_17 (restore + return) WITHOUT zeroing
-        // the spin accumulator. Do NOT SetZero here.
-        if ( !kbAllowRandomPartDetachment )
-            return;
-
-        // @0x8263A780/A784 loads the attached VehiclePhysics at this+0x194C, then
-        // mbCrashing at vehicle+0x710. The old !IsFrozen proxy also ran this arm
-        // during ordinary driving, which the original explicitly excludes.
-        if ( !GetVehiclePhysics()->IsCrashing() )
+        if (kbAllowRandomPartDetachment)
         {
-            mAngularVelocitySum.mV = __vspltisw(0);   // stvx128 0 -> +3904
-            return;
+            if (GetVehiclePhysics()->IsCrashing())
+            {
+                mAngularVelocitySum += (rw::math::vpu::Abs(GetVehiclePhysics()->GetAngularVelocity().GetX())
+                                        + rw::math::vpu::Abs(GetVehiclePhysics()->GetAngularVelocity().GetY())
+                                        + rw::math::vpu::Abs(GetVehiclePhysics()->GetAngularVelocity().GetZ())) * lvfTimeStep;
+                mAngularVelocitySum *= rw::math::vpu::Pow(KF_ANGULAR_VELOCITY_DECAY, VecFloat(60.0f) * lvfTimeStep);
+                if (mAngularVelocitySum > KF_MAX_TOTAL_ANGULAR_VELOCITY_FOR_DETACHMENT)
+                {
+                    u8 luRandomPart = static_cast<u8>(lRandom.RandomUInt(0, 19));
+                    s32 liPartIndex = GetNonDetachedJointedPart(luRandomPart);
+                    if (liPartIndex != -1)
+                    {
+                        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                        {
+                            *CgsDev::Log::gpDebugPrint << "Hinging part due to spinning: " << liPartIndex << " my entity id: "
+                                                       << CgsDev::E_PRINTMODE_HEXONCE << static_cast<u64>(mHandlingBodyID) << "\n";
+                        }
+                        CGS_ASSERT_AT(maPartStates[ liPartIndex ] == E_PART_STATE_ATTACHED_IK,
+                                      "maPartStates[ liPartIndex ] == E_PART_STATE_ATTACHED_IK", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 2046);
+
+                        s32 liJointIndex = lRandom.RandomUInt(0, maIKParts[liPartIndex].GetNumberOfJoints() - 1);
+                        s32 liTagPointIndex;
+                        for (liTagPointIndex = 0; liTagPointIndex < maIKParts[liPartIndex].GetNumberOfTagPoints(); ++liTagPointIndex)
+                        {
+                            if (maIKParts[liPartIndex].GetTagPoint(liTagPointIndex)->GetJointIndex() == liJointIndex)
+                            {
+                                break;
+                            }
+                        }
+                        DetachPart(lpSimInput, lpPhysicsModuleOutputBuffer, lpDetachedPartManager, liPartIndex, liTagPointIndex, true);
+                        mAngularVelocitySum = rw::math::vpu::GetVecFloat_Zero();
+                    }
+                }
+            }
+            else
+            {
+                mAngularVelocitySum = rw::math::vpu::GetVecFloat_Zero();
+            }
         }
-
-        // (1) integrate the TOTAL angular travel, then decay it. (Crash parity G20-D3, 2026-09-23 --
-        // the tree summed the SIGNED omega per axis with no dt and tested a squared magnitude.)
-        //   0x8263A7B0  lvx128 v12, vehicle+0x60                  -- omega
-        //   0x8263A7D8/7EC/800  vandc |wx|,|wy|,|wz| (sign mask vslw(-1,-1))
-        //   0x8263A7FC/808  vaddfp x2                             -- the L1 norm
-        //   0x8263A80C  vmaddfp (D = A*C + B): sum = L1 * dt + sum
-        //   then *= pow(0.99, 60*dt) and stvx128 -> +0xF40 (a splat; all four lanes equal)
-        const f32 lfTimeStep = lvfTimeStep.mV.v[0];
-        const Vector3 lBodyOmega = GetVehicleBody().GetAngularVelocity();   // lvx body+96
-        const f32 lfL1 = std::fabs(lBodyOmega.mV.v[0]) + std::fabs(lBodyOmega.mV.v[1]) + std::fabs(lBodyOmega.mV.v[2]);
-        f32 lfSum = mAngularVelocitySum.mV.v[0] + lfL1 * lfTimeStep;
-
-        // pow(0.99, timeStep * 60) -- the asm's exp/log polynomial with the 60.0 reference rate the
-        // same block loads (flt_82092BC4 @0x8263A7CC). At a 60 fps step this is exactly 0.99 per
-        // frame; at any other step it is the frame-rate-independent equivalent, which matters on a
-        // host that does not hold 60.
-        const f32 lfDecayFactor =
-            std::exp( std::log( KF_ANGULAR_VELOCITY_DECAY.GetFloat() ) * ( lfTimeStep * KF_ANGULAR_DECAY_REFERENCE_RATE ) );
-        lfSum *= lfDecayFactor;
-        {
-            const VecFloat lAggregateValue(lfSum);
-            mAngularVelocitySum = lAggregateValue;
-        }   // 0x8263A99C stvx128 -> +0xF40
-
-        // (2) over-threshold test: 0x8263A9A8 vcmpgtfp. sum > KF_MAX_TOTAL_ANGULAR_VELOCITY_FOR_DETACHMENT (8.0),
-        // all-lanes bit. Below threshold returns (the sum is kept).
-        if ( !( lfSum > KF_MAX_TOTAL_ANGULAR_VELOCITY_FOR_DETACHMENT.GetFloat() ) )
-            return;
-
-        // (3) force a random attached jointed part to hinge off. 0x8263A9BC..0x8263AA08: ONE LCG
-        // step, (u8)((u32)(oldSeed >> 32) % 20) (mulhwu 0xCCCCCCCD, srwi 4, *20, subf, clrlwi 24;
-        // PS3 0x757E80 `% 0x14`). (Crash parity G20-D2: the raw draw made the walk return -1 ~always.)
-        const u32 luPartDraw = lrRandom.RandomUInt() % 20u;
-        const s32 liPart = GetNonDetachedJointedPart(static_cast<s32>(static_cast<u8>(luPartDraw)));
-        if ( liPart == -1 )
-            return;   // no zero on this path (the asm returns before 0x8263AB90)
-
-        // (debug log "Hinging part due to spinning: <part> my entity id: <mHandlingBodyID>" is a
-        // gxMessageFilterFlags-gated trace; omitted -- no observable state change.)
-
-        CGS_ASSERT_AT(maPartStates[liPart] == KU_PART_STATE_ATTACHED_IK,
-                   "maPartStates[ liPartIndex ] == E_PART_STATE_ATTACHED_IK", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 2046);
-
-        IKBodyPart& lrPart = maIKParts[liPart];                  // v36 = 16*v27 + _R29
-        const u32 luNumJoints = static_cast<u32>(lrPart.GetNumberOfJoints());   // *(*(v36+25388)+452)
-        CGS_ASSERT_AT(luNumJoints > 0, "luMod > 0", CGS_ARTIST_CGSRANDOM_H_FILE, 303);                // CgsRandom modulo guard
-
-        // Random joint index in [0, jointCount); locate the matching tag point.
-        const u32 luJointDraw = lrRandom.RandomUInt();
-        const s32 liTargetJoint = ( luNumJoints != 0 )
-                                    ? static_cast<s32>( luJointDraw % luNumJoints )
-                                    : 0;
-        s32 liTagPoint = 0;                                       // v39
-        const s32 liNumTagPoints = lrPart.GetNumberOfTagPoints();
-        for ( ; liTagPoint < liNumTagPoints; ++liTagPoint )
-        {
-            if ( lrPart.GetTagPoint(liTagPoint)->GetJointIndex() == liTargetJoint )
-                break;
-        }
-
-        // Hinge it (lbHinge == true) hanging from the located tag point.
-        DetachPart(lpInput, lpOutput, lpPartMgr, liPart, liTagPoint, /*lbHinge*/ true);
-
-        // 0x8263AB90 stvx128 v127(=0) -> +0xF40: the accumulator restarts after every hinge attempt,
-        // including one DetachPart refuses at the 20-part cap.
-        mAngularVelocitySum.mV = __vspltisw(0);
     }
 
     // =============================================================================================
@@ -3194,348 +2790,109 @@ namespace Deformation
         (void)lfTimeStep;   // X360-dropped trailing arg.
     }
 
-    // =============================================================================================
-    // DetachPart @ 0x826307D0 -- promote IK part `liPartIndex` to a physical body part and notify.
-    //
-    // (this==a1, lpInput==a2, lpOutput==a3, lpPartMgr==a4, liPartIndex==a5, liJointIndex==a6,
-    //  lbHinge==a7.) Flow:
-    //   * Cap gate: mi16NumPhysicalParts >= 20 -> log "Warning: detached parts full:" and return.
-    //   * Zero the spin accumulator (+3904).
-    //   * Read the part's spec; if it carries a valid joint link (spec+456 != -1) it follows the
-    //     "may be declined" structural ladder: a structural part (type 84/85) whose budget is spent
-    //     (+26400<=1) and which is NOT being force-hinged (lbHinge == false) is NOT detached. (asm:
-    //     `if ( spec+456 != -1 ) { if (budget>1) detach; ...; if (!structural || a7) detach; }`.)
-    //   * Detach proper (LABEL_11): build the detached body's world transform + linear/angular
-    //     velocity from the part's local frames and the vehicle body's motion (the dense vmaddfp
-    //     block, modelled below), then DetachedPartManager::MakePart to allocate the PhysicalBodyPart.
-    //     On success: assert GetIKPartIndex()==liPartIndex + slot still ATTACHED_IK, cache the new
-    //     part handle into maIKParts[liPartIndex] + the pool-index array, mark the slot DETATCHED,
-    //     then EITHER hinge it (lbHinge) OR add it to the sim as a free body, emit the
-    //     DetachedPartNotificationEvent, and for wheel-panels invalidate the matching wheel tag-point
-    //     lane(s).
-    // The dense VMX transform/velocity assembly is modelled as a documented block; every named store,
-    // assert, branch and call is exact.
-    // =============================================================================================
-    void DeformableObject::DetachPart(CgsPhysics::PhysicsSimulationIO::InputBuffer* lpInput,
-                                      BrnPhysics::PhysicsModuleIO::OutputBuffer* lpOutput,
-                                      DetachedPartManager* lpPartMgr,
-                                      s32 liPartIndex, s32 liJointIndex, bool lbHinge)
+    // ARTIST 0x826307D0 (DWARF BrnDeformableObject.cpp:2395). Turns a skinned part into a physical one, hinged at a tag point's joint
+    // or free, tells the other modules, and forgets the wheel tag points the part carried. The last exhaust only ever hinges.
+    void DeformableObject::DetachPart(CgsPhysics::PhysicsSimulationIO::InputBuffer* lpSimInput,
+                                      BrnPhysics::PhysicsModuleIO::OutputBuffer* lpPhysicsModuleOutputBuffer,
+                                      DetachedPartManager* lpDetachedPartManager,
+                                      s32 liPartIndex, s32 liTagPointToHangFrom, bool lbHinge)
     {
-        const s16 li16NumPhysical = mi16NumPhysicalParts;   // v15 = *(a1 + 26286)
-
-        // Cap gate: full -> warn + return (the asm's `else if (gxMessageFilterFlags&1) <log>`).
-        if ( li16NumPhysical >= KI_MAX_PHYSICAL_PARTS )
+        IKBodyPart* lpPart = &maIKParts[liPartIndex];
+        if (mi16NumPhysicalParts >= KI_MAX_PHYSICAL_PARTS)
         {
-            // "Warning: detached parts full: <count>\n" -- gxMessageFilterFlags-gated debug trace;
-            // omitted (no observable state change). The full count is li16NumPhysical (v18).
-            (void)li16NumPhysical;
-            return;
-        }
-
-        IKBodyPart& lrPart = maIKParts[liPartIndex];                 // v16 = 16*a5 + a1 (+25380)
-
-        // vspltisw v0,0 / stvx128 v0,r31,3904 -> zero the spin accumulator.
-        mAngularVelocitySum.mV = __vspltisw(0);
-
-        const IKBodyPartSpec* lpSpec = lrPart.GetSpec();            // _R29 = *(v16 + 25388)
-
-        // Joint-link gate: the ENTIRE detach-proper block is nested inside `if ( *(_R29 + 456) != -1 )`
-        // with NO else -- when spec+456 == -1 the function FALLS THROUGH and returns WITHOUT detaching.
-        // The gate must therefore be REQUIRED to proceed (lbProceed defaults FALSE; only the
-        // spec+456 != -1 branch can set it true). FLAG: spec+456 is an unrecovered IKBodyPartSpec field
-        // with no named accessor (the next 4-byte slot after miNumJoints by the recovered layout
-        // arithmetic == miPartGraphics); reached through the best-fit NAMED frozen member GetMeshId()
-        // (== spec+456 by layout order), FLAGGED, so the control flow (required gate, no inverted-
-        // polarity substitution of GetNumberOfJoints/spec+452) is faithful and re-homable.
-        bool lbProceed = false;
-        if ( lpSpec != 0 && lrPart.GetMeshId() != -1 )         // *(_R29 + 456) != -1 (FLAG: +456 proxy)
-        {
-            // Exhaust-count shortcut: more than one attached exhaust always proceeds
-            // (asm: `if (*(_R31+26400) > 1) goto LABEL_11`). +26400 == miNumAttachedExhausts.
-            if ( miNumAttachedExhausts > 1 )                          // *(_R31 + 26400) > 1
+            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
             {
-                lbProceed = true;
-            }
-            else
-            {
-                // Structural-part predicate (type 84/85); a structural part NOT being force-hinged
-                // (lbHinge == false) is declined here (asm: `if ( !v29 || a7 )`).
-                const s32 liType = static_cast<s32>(lrPart.GetPartType());   // *(_R29 + 476)
-                const bool lbStructural =
-                    ( liType == KI_BODY_PART_STRUCTURAL_A || liType == KI_BODY_PART_STRUCTURAL_B );
-                lbProceed = ( !lbStructural || lbHinge );            // `if ( !v29 || a7 )`
+                *CgsDev::Log::gpDebugPrint << "Warning: detached parts full: " << mi16NumPhysicalParts << "\n";
             }
         }
-
-        if ( !lbProceed )
-            return;
-
-        // -------- LABEL_11: detach proper -----------------------------------------------------
-        // ⭐⭐⭐ 2026-09-05 (hinge-geometry wave): THE VMX BLOCK AT 0x826308D0..0x826309B0 IS DECODED.
-        // It stood FLAGGED as "NOT decoded" while nothing hinged; the previous wave woke the hinge
-        // path, which made every value it produces load-bearing. Register for register:
-        //
-        //   0x826308D0  lwz  r10, 0x18E0(this)     ; mpDeformationSpec
-        //   0x826308DC  lwz  r30, 0x194C(this)     ; the attached vehicle body
-        //   0x826308E4  lvx128 v12, r0, r29        ; spec->mGraphicsTransform.xAxis   (spec+0x00)
-        //   0x826308F8  lvx128 v0,  r29, 0x30      ; spec->mGraphicsTransform.wAxis   (spec+0x30)
-        //   0x82630900  lvx128 v13, r10, 0x670     ; mpDeformationSpec->mMeshOffset   (spec+1648)
-        //   0x82630908  vsubfp128 v126, v0, v13    ; v126 = partGraphicsPos - meshOffset
-        //   0x8263090C  lvx128 v127, r30, 0x60     ; the body's ANGULAR velocity
-        //   0x82630910  lvx128 v10,  r30, 0x50     ; the body's LINEAR velocity
-        //   0x8263091C  vpermwi128 v7, v127, 0x63  ; perm_yzx(omega)
-        //   0x8263095C  vpermwi128 v8, v126, 0x63  ; perm_yzx(r)
-        //   0x82630970  vmulfp128  v8, v127, v8    ; omega * perm_yzx(r)
-        //   0x82630990  vnmsubfp   v9, v7, v8, v9  ; v8 - v7*v9 == omega*perm(r) - perm(omega)*r
-        //   0x826309A8  vpermwi128 v9, v9, 0x63    ; -> cross(omega, r)
-        //   0x826309AC  vaddfp128  v125, v10, v9   ; v1 = linearVel + omega x r
-        //   ...stack matrix var_140 = {spec row0, row1, row2, v126}   -> arg lLocalRenderTransform
-        //      stack matrix var_100 = body rows +0x10/+0x20/+0x30/+0x40 -> arg lVehicleTransform
-        //      v2 = the body's angular velocity
-        // `vpermwi128 x, 0x63` selects lanes (1,2,0,3) == yzx, and the two-permute form
-        // `perm_yzx(a*perm_yzx(b) - perm_yzx(a)*b)` is the textbook SIMD cross product -- the same
-        // one PhysicalBodyPart::TestJointForBreaking's banner already calibrated. `vnmsubfp` prints
-        // raw field order D,A,B,C and computes B - A*C.
-        //
-        // ⇒ THE ONE VALUE EVERYTHING HANGS OFF is `partGraphicsPos - meshOffset`: the panel's rest
-        // position expressed in the vehicle's PHYSICS (centre-of-mass) frame. mMeshOffset is the
-        // member StreamedDeformationSpec::TransformToNewCOMSpace pulls the opposite way whenever the
-        // COM moves, so subtracting it is exactly the graphics->physics frame change. It is (a) the
-        // translation row of the render transform, (b) SetJoinedToVehicle's lLocalComPosition,
-        // (c) the arm of the omega x r term, and (d) the local point the notification event
-        // transforms into world space. All four were {0,0,0} before this wave.
-        const Vector3 lPartGraphicsPosition = lpSpec->GetPartGraphicsTransform().wAxis;
-        const Vector3 lMeshOffset           = GetDeformationSpec()->mMeshOffset;
-        const Vector3 lLocalComPosition(__vsubfp(lPartGraphicsPosition.mV, lMeshOffset.mV));
-
-        // The part's local RENDER frame: the spec's graphics transform with its translation row
-        // replaced by the COM-frame position above (the asm stores spec rows 0/1/2 then v126).
-        Matrix44Affine lLocalRenderTransform = lpSpec->GetPartGraphicsTransform();
-        lLocalRenderTransform.wAxis = lLocalComPosition;
-
-        // omega x r + v -- the world velocity of the part's own origin under the car's rigid motion.
-        const Vector3 lBodyAngularVelocity = GetVehicleBody().GetAngularVelocity();
-        const Vector3 lBodyLinearVelocity  = GetVehicleBody().GetLinearVelocity();
-        const Vector3 lInitialLinearVelocity(
-            lBodyLinearVelocity.mV.v[0] + lBodyAngularVelocity.mV.v[1] * lLocalComPosition.mV.v[2]
-                                  - lBodyAngularVelocity.mV.v[2] * lLocalComPosition.mV.v[1],
-            lBodyLinearVelocity.mV.v[1] + lBodyAngularVelocity.mV.v[2] * lLocalComPosition.mV.v[0]
-                                  - lBodyAngularVelocity.mV.v[0] * lLocalComPosition.mV.v[2],
-            lBodyLinearVelocity.mV.v[2] + lBodyAngularVelocity.mV.v[0] * lLocalComPosition.mV.v[1]
-                                  - lBodyAngularVelocity.mV.v[1] * lLocalComPosition.mV.v[0]
-        );
-
-        // =====================================================================================
-        // DetachedPartManager::MakePartPhysical @0x82626E30 -- CALLED BY NAME 2026-08-27.
-        //
-        // ⭐⭐ THE ARGUMENT MAPPING IS NOW ASM-PROVEN, and it retires the "doubly provisional"
-        // mu32GameModeState invention that used to stand here. The GPR arg setup immediately before
-        // the call at 0x826309B4 reads, register for register:
-        //     r3  = a4                     -> lpPartMgr                (the `this`)
-        //     r4  = r23 = a2               -> lpSimInput
-        //     r5  = lhz  26290(r31)        -> mu16DeformableObjectIndex
-        //     r6  = r31                    -> this (the DeformableObject)
-        //     r7  = ld   26384(r31)        -> mHandlingBodyID   ⭐ AN 8-BYTE `ld`, not a synthesised
-        //                                     high-dword wrap of a 4-byte word
-        //     r8  = lwz  26392(r31)        -> mGlobalEntityId   ⭐ the 4-byte load, and at the
-        //                                     CORRECTED layout +26392 IS mGlobalEntityId
-        //     r9  = r24 = a5               -> liPartIndex
-        //     r10 = r28                    -> &maIKParts[liPartIndex]
-        // That is exactly the frozen header's (lpSimInput, lu16DeformableObjectIndex,
-        // lpDeformableObject, lHandlingBodyId, lGlobalCarId, liPartIndex, lpPart) -- and exactly
-        // what the PS3 mangle at 0x756A60 spells. The prior banner read those two seats against the
-        // NARROW (4-byte mHandlingBodyID) layout, which is how a "game-mode state word" got invented
-        // for a parameter the console fills with the handling body id.
-        //
-        // ✅ THE FOUR BY-VALUE VMX ARGUMENTS ARE NO LONGER FLAGGED -- see the decode above this
-        // block. They are the part's local render transform (spec rows + the COM-frame translation),
-        // the VEHICLE'S WORLD TRANSFORM, `bodyLinearVel + bodyAngularVel x r`, and the body's
-        // angular velocity.
-        // ⛔ THE PREVIOUS BANNER HERE SAID arg 9 "IS A LOCAL BASIS, NOT A WORLD ONE", on the strength
-        // of a real measurement (shed panels ~3000 units from the car). The measurement was real and
-        // the inference was wrong. The console loads that matrix from the attached vehicle body's own
-        // rows +0x10/+0x20/+0x30/+0x40 -- it IS the world transform. What was actually wrong was
-        // PhysicalBodyPart::Prepare, which adopted this argument as mBBoxOrientation; on the console
-        // mBBoxOrientation comes from the IK spec's OWN BodyPartBBoxSpec::mOrientation and takes no
-        // argument at all. That type became reachable by name on 2026-09-05 (BrnBodyPartBBoxSpec.h),
-        // so Prepare is reconstructed and identity is retired here. The 3000-unit displacement was
-        // the car's world position leaking into a local offset through Prepare, exactly as measured;
-        // the fix is in Prepare, not in what this call site passes.
-        const Matrix44Affine lVehicleWorldTransform = GetVehicleBody().GetTransform();
-
-        PhysicalBodyPart* lpPhysicalBodyPart = lpPartMgr->MakePartPhysical(
-            lpInput,
-            mu16DeformableObjectIndex,          // r5  = lhz 26290
-            this,                               // r6
-            mHandlingBodyID,                    // r7  = ld  26384  (8 bytes)
-            mGlobalEntityId,                    // r8  = lwz 26392
-            liPartIndex,                        // r9
-            &lrPart,                            // r10
-            lLocalRenderTransform,             // the part's LOCAL render frame, translation moved
-                                               // into the COM frame. VERIFIED against the renderer
-                                               // 2026-08-27: the spec transform's .Pos() is
-                                               // identical to lpCarGraphicsSpec->GetPartLocators()
-                                               // [mesh]'s translation for the same part (e.g. mesh
-                                               // 10 -> (-0.000000, 0.664476, 2.148275) on both
-                                               // sides); the mesh offset is subtracted from it here
-                                               // exactly as the asm's vsubfp does.
-            lVehicleWorldTransform,            // r30 rows +0x10/+0x20/+0x30/+0x40
-            lInitialLinearVelocity,            // bodyLinearVel + bodyAngularVel x r
-            lBodyAngularVelocity);             // the body's spin, straight through (v2)
-
-        // [detach-probe] BOTH outcomes -- a null return (pool full) is a different failure from
-        // "the call site was never reached", and printing only the successes would hide it.
-
-        if ( lpPhysicalBodyPart != 0 )
+        else
         {
-            // The new part must point back at THIS IK part, and the slot must still be ATTACHED_IK.
-            CGS_ASSERT_AT(lpPhysicalBodyPart->GetIKPartIndex() == liPartIndex,
-                       "lpPhysicalBodyPart->GetIKPartIndex() == liPartIndex", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 2460);
-            CGS_ASSERT_AT(maPartStates[liPartIndex] == KU_PART_STATE_ATTACHED_IK,
-                       "maPartStates[liPartIndex] == E_PART_STATE_ATTACHED_IK", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 2461);
-
-            // Cache the new part's pool handle into the IK part (+12) and the pool-index array, then
-            // mark the slot DETATCHED. (*(v16+25392)=*(v48+464); *(v49+26180)=4; the appended
-            // mau8PhysicalBodyPartPoolIndex[mi16NumPhysicalParts++].)
-            const u8 lu8PoolIndex = lpPhysicalBodyPart->GetPoolIndex();   // *(v48 + 464) low byte
-            lrPart.SetPartPoolIndex(static_cast<s16>(lu8PoolIndex));      // *(v16 + 25392)
-            maPartStates[liPartIndex] = KU_PART_STATE_DETATCHED;          // *(v49 + 26180) = 4
-            mau8PhysicalBodyPartPoolIndex[mi16NumPhysicalParts++] = lu8PoolIndex;
-
-            if ( lbHinge )
+            mAngularVelocitySum = rw::math::vpu::GetVecFloat_Zero();
+            if (lpPart->GetMeshId() != -1 && (miNumAttachedExhausts > 1 || !lpPart->IsExhaustPart() || lbHinge))
             {
-                // Hinge path. The tag point to hang from (a6 == liJointIndex) must be in range.
-                CGS_ASSERT_AT(liJointIndex < lrPart.GetNumberOfTagPoints() && liJointIndex >= 0,
-                           "liTagPointToHangFrom < lpPart->GetNumberOfTagPoints() && liTagPointToHangFrom >= 0", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 2475);
+                Matrix44Affine lVehicleTransform;
+                Matrix44Affine lPartLocalTransform;
+                Vector3 lPartLinearVelocity;
+                Vector3 lPartAngularVelocity;
+                Vector3 lVehicleLinearVelocity;
+                Vector3 lVehicleAngularVelocity;
 
-                // The active joint index is the tag point's joint index.
-                const s32 liActiveJoint = lrPart.GetTagPoint(liJointIndex)->GetJointIndex();   // v50/v51
-                CGS_ASSERT_AT(liActiveJoint < lrPart.GetNumberOfJoints() && liActiveJoint >= 0,
-                           "liJointIndex < lpPart->GetNumberOfJoints() && liJointIndex >= 0", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 2483);
+                lPartLocalTransform = lpPart->GetPartGraphicsTransform();
+                lPartLocalTransform.Pos() -= mpDeformationSpec->mMeshOffset;
+                GetTransform(lVehicleTransform);
+                lVehicleLinearVelocity = GetVehiclePhysics()->GetLinearVelocity();
+                lVehicleAngularVelocity = GetVehiclePhysics()->GetAngularVelocity();
+                lPartLinearVelocity = lVehicleLinearVelocity + rw::math::vpu::Cross(lVehicleAngularVelocity, lPartLocalTransform.Pos());
+                lPartAngularVelocity = lVehicleAngularVelocity;
 
-                lrPart.SetActiveJointIndex(liActiveJoint);                // IKBodyPart::SetActiveJointIndex
+                PhysicalBodyPart* lpPhysicalBodyPart = lpDetachedPartManager->MakePartPhysical(
+                    lpSimInput, mu16DeformableObjectIndex, this, mHandlingBodyID, mGlobalEntityId, liPartIndex, lpPart,
+                    lPartLocalTransform, lVehicleTransform, lPartLinearVelocity, lPartAngularVelocity);
+                if (lpPhysicalBodyPart != 0)
+                {
+                    DetachedPartNotificationEvent lEvent;
+                    CGS_ASSERT_AT(lpPhysicalBodyPart->GetIKPartIndex() == liPartIndex,
+                                  "lpPhysicalBodyPart->GetIKPartIndex() == liPartIndex", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 2460);
+                    CGS_ASSERT_AT(maPartStates[liPartIndex] == E_PART_STATE_ATTACHED_IK,
+                                  "maPartStates[liPartIndex] == E_PART_STATE_ATTACHED_IK", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 2461);
 
-                // ⭐⭐⭐ 2026-09-05: THE HINGE'S GEOMETRY IS THE CONSOLE'S NOW. Both arguments were
-                // Vector3{0,0,0} placeholders, which pinned every hinge at the vehicle origin. The
-                // asm calls IKBodyPart::GetAct TWICE (0x82630AF8 and 0x82630B18) around a splat of
-                // one scalar, then loads the joint position straight off the spec:
-                //     0x82630AF8  bl GetAct ; 0x82630B08 lfs f0, 0x30(r11)   ; mfMaxJointAngle
-                //     0x82630B0C  stfs var_150 ; lvlx v0 ; vspltw128 v127, v0, 0  ; splat it
-                //     0x82630B18  bl GetAct ; 0x82630B30 lvx128 v1, r0, r11  ; mJointPosition (+0x00)
-                //     0x82630B20  vmr128 v3, v127   ; v3 = splat(maxAngle)
-                //     0x82630B24  vmr128 v2, v126   ; v2 = the local COM position from the block above
-                //     0x82630B28  mr r4, r21        ; the tag-point index
-                // DeformationJointSpec's DWARF layout puts mJointPosition at +0x00 and
-                // mfMaxJointAngle at +0x30, so both are read through their named accessors here.
-                // (SetJoinedToVehicle ignores v2; it is passed because the console passes it.)
-                const DeformationJointSpec* lpActiveJoint = lrPart.GetActiveJointSpec();   // GetAct
-                const VecFloat lvfMaxJointAngle(lpActiveJoint->GetMaxAngle());
-                lpPhysicalBodyPart->SetJoinedToVehicle(lpActiveJoint->GetCarSpacePosition(),
-                                                       lLocalComPosition,
-                                                       lvfMaxJointAngle,
-                                                       /*liActiveJointsTagPointIndex*/ liJointIndex);
+                    lpPart->SetPartPoolIndex(static_cast<s16>(lpPhysicalBodyPart->GetPoolIndex()));
+                    maPartStates[liPartIndex] = E_PART_STATE_DETATCHED;
+                    mau8PhysicalBodyPartPoolIndex[mi16NumPhysicalParts] = static_cast<u8>(lpPhysicalBodyPart->GetPoolIndex());
+                    ++mi16NumPhysicalParts;
 
-                // [hinge-geom] NOT X360. The four numbers this wave recovered, at the one site that
-                // consumes them, so "the hinge geometry is real now" is a reading and not a claim.
-                // Before this wave every one of them was 0. DELETE-WHEN the hinge pose is banked.
+                    if (lbHinge)
+                    {
+                        CGS_ASSERT_AT(liTagPointToHangFrom < lpPart->GetNumberOfTagPoints() && liTagPointToHangFrom >= 0,
+                                      "liTagPointToHangFrom < lpPart->GetNumberOfTagPoints() && liTagPointToHangFrom >= 0", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 2475);
+                        TagPoint* lpTagPoint = lpPart->GetTagPoint(liTagPointToHangFrom);
+                        s32 liJointIndex = lpTagPoint->GetJointIndex();
+                        CGS_ASSERT_AT(liJointIndex < lpPart->GetNumberOfJoints() && liJointIndex >= 0,
+                                      "liJointIndex < lpPart->GetNumberOfJoints() && liJointIndex >= 0", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 2483);
+                        lpPart->SetActiveJointIndex(liJointIndex);
+                        lpPhysicalBodyPart->SetJoinedToVehicle(lpPart->GetActiveJointSpec()->GetCarSpacePosition(), lPartLocalTransform.Pos(),
+                                                               lpPart->GetActiveJointSpec()->GetMaxAngle(), liTagPointToHangFrom);
+                        maPartStates[liPartIndex] = E_PART_STATE_HINGED;
+                        ++mi16NumHingedParts;
+                    }
+                    else
+                    {
+                        lpPhysicalBodyPart->AddToSim(lpSimInput, lVehicleTransform, lPartLinearVelocity, lPartAngularVelocity);
+                        if (lpPart->IsExhaustPart())
+                        {
+                            --miNumAttachedExhausts;
+                        }
+                    }
 
-                maPartStates[liPartIndex] = KU_PART_STATE_HINGED;         // *(v49 + 26180) = 3
-                ++mi16NumHingedParts;                                     // ++*(_R31 + 26288)
-            }
-            else
-            {
-                // Free-body path (asm 0x82630B50..0x82630B64): `vmr128 v2, v127` (the body's angular
-                // velocity -- v127 is only overwritten on the HINGE arm, which this branch skips),
-                // `addi r5, r1, var_100` (the same vehicle world transform the MakePartPhysical call
-                // above was handed), `vmr128 v1, v125` (the omega x r linear seed).
-                // ✅ The omega x r arm is no longer missing -- it is decoded at the head of this
-                // block. AddToSim itself no longer poses the body either: Prepare does that now, and
-                // the console's AddToSim only READS the pose (see its banner).
-                lpPhysicalBodyPart->AddToSim(lpInput, lVehicleWorldTransform,
-                                             lInitialLinearVelocity,
-                                             lBodyAngularVelocity);
+                    lEvent.mPointOnA = rw::math::vpu::TransformPoint(lPartLocalTransform.Pos(), lVehicleTransform);
+                    lEvent.mVehicleId = mHandlingBodyID.GetEntityId();
+                    lEvent.meType = maIKParts[liPartIndex].GetPartType();
+                    lpPhysicsModuleOutputBuffer->GetDeformationOutputInterface()->AddDetachedPartNotification(lEvent);
 
-                // An exhaust (type 84/85) coming off as a free body decrements the attached-exhaust
-                // count. (asm: `v58 = type; if (84/85) --*(_R31 + 26400)`.)
-                const s32 liType = static_cast<s32>(lrPart.GetPartType());   // *(*(v16+25388) + 476)
-                if ( liType == KI_BODY_PART_STRUCTURAL_A || liType == KI_BODY_PART_STRUCTURAL_B )
-                    --miNumAttachedExhausts;                                 // --*(_R31 + 26400)
-            }
-
-            // Assemble + emit the DetachedPartNotificationEvent. LANDED 2026-08-27 (detach-2 wave);
-            // the `EmitDetachedPartNotification(buffer, const void* blob)` hook is deleted -- its
-            // second parameter was an untyped blob standing in for a named 32-byte record.
-            // The asm at 0x82630BA0..0x82630C30:
-            //     ld 0x6710(this) ; srdi 32 -> event+0x10   mVehicleId == mHandlingBodyID's entity id
-            //     lwz 0x632C(ikPart) ; lwz 0x1DC -> +0x14   meType == the IK spec's part type
-            //     three vmaddfp of v126's splatted lanes through the four rows at var_100/F0/E0/D0
-            //       -> event+0x00   mPointOnA == transform(lVehicleTransform, v126)
-            // var_100 is the SAME stack matrix handed to AddToSim as its lVehicleTransform argument
-            // (`addi r5, r1, var_100` @0x82630B54), so the transform is the vehicle's world pose and
-            // v126 is a part-LOCAL point.
-            // ✅ 2026-09-05: THE PLACEHOLDER IT INHERITED IS RETIRED. v126 is the same register the
-            // hinge arm hands SetJoinedToVehicle as its lLocalComPosition, and it is now the decoded
-            // `partGraphicsPos - meshOffset` from the head of this block, so mPointOnA lands on the
-            // panel instead of on the car's origin.
-            // ⚠️ NOTHING READS THIS QUEUE YET (Construct/Clear/Append only). Its PS3 consumers
-            // are BrnSound; this is the hook crash audio will hang off, not audio itself.
-            {
-                Deformation::DetachedPartNotificationEvent lNotification;
-
-                const Matrix44Affine& lVehicleTransform = lVehicleWorldTransform;
-                __vector4 lvPoint = __vmaddfp(lVehicleTransform.xAxis.mV, __vspltw(lLocalComPosition.mV, 0), lVehicleTransform.wAxis.mV);
-                lvPoint = __vmaddfp(lVehicleTransform.yAxis.mV, __vspltw(lLocalComPosition.mV, 1), lvPoint);
-                lvPoint = __vmaddfp(lVehicleTransform.zAxis.mV, __vspltw(lLocalComPosition.mV, 2), lvPoint);
-                lNotification.mPointOnA.mV = lvPoint; // ARTIST 0x82630C00 stores the full register.
-
-                // The asm's `ld 0x6710(this) ; srdi r8, r8, 32` -- the handling body id's HIGH dword.
-                // Two DIFFERENT EntityId types meet here and neither is wrong: RigidBodyId::
-                // GetEntityId() hands back a CgsSceneManager::EntityId (the packed scene handle with
-                // its owner/index/part accessors), while this event field is the plain 32-bit
-                // ::EntityId of BrnCommonTypes.h. They are the same four bytes -- the whole point of
-                // the "EntityId GENUINELY IS 32 BITS" note in BrnCommonTypes.h -- so the word is
-                // carried across explicitly rather than by a conversion that does not exist.
-                lNotification.mVehicleId =
-                    static_cast<u32>(mHandlingBodyID.GetEntityId());
-                lNotification.meType     = static_cast<EBodyParts>(lrPart.GetPartType());
-
-                lpOutput->GetDeformationOutputInterface()
-                        ->mDetachedPartNotificationQueue.AddEventSafe(lNotification);
-
-                // [detach-notify] NOT X360. The queue LENGTH after the add -- the only thing that can
-                // tell "the event was appended" from "the emit ran and the queue is still empty",
-                // which is exactly the distinction the deleted hook could never make. Latched on
-                // BRN_DEFORM_TRACE. DELETE-WHEN a consumer exists and can be measured instead.
-            }
-
-            // [detach-probe] the win-condition counter, at the site, after the increment.
-
-            // Wheel-panel tail switch: invalidate the wheel tag-point lane(s) the detached panel
-            // carried, so the wheel renderer stops following the now-detached tag point.
-            switch ( static_cast<s32>(lrPart.GetPartType()) )           // *(*(v16+25388) + 476)
-            {
-                case KI_BODY_PART_WHEEL_0:
-                    mu8WheelTagPointIndices[0] = KU_INVALID_WHEEL_TAG_POINT_INDEX;
-                    break;
-                case KI_BODY_PART_WHEEL_1:
-                    mu8WheelTagPointIndices[1] = KU_INVALID_WHEEL_TAG_POINT_INDEX;
-                    break;
-                case KI_BODY_PART_WHEEL_2:
-                    mu8WheelTagPointIndices[2] = KU_INVALID_WHEEL_TAG_POINT_INDEX;
-                    break;
-                case KI_BODY_PART_WHEEL_3:
-                    mu8WheelTagPointIndices[3] = KU_INVALID_WHEEL_TAG_POINT_INDEX;
-                    break;
-                case KI_BODY_PART_WHEEL_23:   // 0x82: invalidate lanes 2 + 3 (asm falls into the lane-3 store)
-                    mu8WheelTagPointIndices[2] = KU_INVALID_WHEEL_TAG_POINT_INDEX;
-                    mu8WheelTagPointIndices[3] = KU_INVALID_WHEEL_TAG_POINT_INDEX;
-                    break;
-                case KI_BODY_PART_WHEEL_01:   // 0x83: invalidate lanes 0 + 1
-                    mu8WheelTagPointIndices[0] = KU_INVALID_WHEEL_TAG_POINT_INDEX;
-                    mu8WheelTagPointIndices[1] = KU_INVALID_WHEEL_TAG_POINT_INDEX;
-                    break;
-                default:
-                    break;
+                    switch (static_cast<s32>(lpPart->GetPartType()))
+                    {
+                        case E_BODY_PART_WHEEL_REAR_PAIR:
+                            mu8WheelTagPointIndices[2] = KU_INVALID_WHEEL_TAG_POINT_INDEX;
+                            mu8WheelTagPointIndices[3] = KU_INVALID_WHEEL_TAG_POINT_INDEX;
+                            break;
+                        case E_BODY_PART_WHEEL_FRONT_PAIR:
+                            mu8WheelTagPointIndices[0] = KU_INVALID_WHEEL_TAG_POINT_INDEX;
+                            mu8WheelTagPointIndices[1] = KU_INVALID_WHEEL_TAG_POINT_INDEX;
+                            break;
+                        case E_BODY_PART_WHEEL_FL:
+                            mu8WheelTagPointIndices[0] = KU_INVALID_WHEEL_TAG_POINT_INDEX;
+                            break;
+                        case E_BODY_PART_WHEEL_FR:
+                            mu8WheelTagPointIndices[1] = KU_INVALID_WHEEL_TAG_POINT_INDEX;
+                            break;
+                        case E_BODY_PART_WHEEL_RL:
+                            mu8WheelTagPointIndices[2] = KU_INVALID_WHEEL_TAG_POINT_INDEX;
+                            break;
+                        case E_BODY_PART_WHEEL_RR:
+                            mu8WheelTagPointIndices[3] = KU_INVALID_WHEEL_TAG_POINT_INDEX;
+                            break;
+                    }
+                }
             }
         }
     }
@@ -3866,209 +3223,103 @@ namespace Deformation
     const VecFloat KVF_MAX_TWIST_ANGLE(1.57f);                         // :2765  0x82CD1924
     const VecFloat KVF_MIN_SPEED_FOR_WHEEL_DETACH(8.9408f);          // :2766  0x82CD1928
 
-    // =============================================================================================
-    // ShouldDetachWheel (DWARF BrnDeformableObject.h:814). No X360 emission -- UpdateWheels
-    // inlines it three times (0x82625CB8..0x82625D14, 0x82625D98..0x82625DD4, 0x82626500..
-    // 0x82626544): `tag pos - spec initial (spec+0x20)`, vmsum3fp128 with itself, vcmpgtfp
-    // against the spec's mfDetachThresholdSquared (lfs 0x38(spec)).
-    // =============================================================================================
-    bool DeformableObject::ShouldDetachWheel(const TagPoint* lpTagPoint)
-    {
-        return rw::math::vpu::MagnitudeSquared(lpTagPoint->GetOffsetFromInitialPosition())
-             > lpTagPoint->GetDetachThresholdSquared();
-    }
 
-    // =============================================================================================
-    // UpdateWheels @0x826254C0 (1125 insns; PS3 DecFIGS 0x763658, 1778) -- the per-frame wheel
-    // deformation pass: seat each wheel on its tag point, and while the car is crashing drive the
-    // attached -> twisting -> detached ladder. Bodied 2026-09-02 (deform close-out wave) from the
-    // X360 asm with the PS3 twin as second witness; DWARF local names kept (:2777-:2862).
-    //
-    // X360 flow, store for store (wheel = <physics>+0x130 + 224*i, spec = <spec>+0x50 + 48*i,
-    // tag = this+0x3B10 + 32*tagIndex):
-    //   assert mVehicleBody.GetVehiclePhysics()                                     (:2775)
-    //   for liWheel in 0..3:
-    //     assert lpWheel (:2781); if (wheel state == 2 /*detached*/) continue        (0x82625684)
-    //     assert mpDeformationSpec (:2788); lpWheelSpec = spec->GetWheelSpec(i) (inline, asserts
-    //       "liWheel < eNumWheels" BrnStreamedDeformationSpec.h:257); assert lpWheelSpec (:2790)
-    //     if (lpWheelSpec->liTagPointIndex == -1) continue                            (0x8262570C)
-    //     assert IsValid(tag pos)   "Invalid wheel tag point position: <v>. Please tell Graham D" (:2795)
-    //     assert IsValid(wheel pos) "Invalid wheel position: <v>. Please tell Graham D"           (:2796)
-    //     lWheelPos = tag pos with the WHEEL's own y   (vrlimi128 v1(tag), v0(wheel), 4 == y lane)
-    //     Wheel::SetPosition(lWheelPos)                                              (0x82625C88)
-    //     if (!vehicle->mbCrashing /*lbz 0x710*/) continue                           (0x82625C90)
-    //     if (state != 1):                                        -- ATTACHED arm, 0x826264E8
-    //       if (ShouldDetachWheel(tag) || mbForceWheelsToDetach /*lbz 0x672D*/):
-    //         Wheel::Twist()  (stb 1,0xD7 ; +0x30 x lane = 0)
-    //         mWheelTwistLimits[i] = Random::RandomVecFloat() * KVF_MAX_TWIST_ANGLE   (the inlined
-    //           LCG + mantissa-splice draw minus 1.0, times unk_82FB9740, vperm'd into lane i via
-    //           the unk_8327F140 lane-insert table)
-    //         ++miNumBrokenWheels (+0x6770)
-    //     else:                                                   -- TWISTING arm, 0x82625CB4
-    //       lvfDistanceFromLimitSq = |tag pos - initial|^2 - thresholdSq
-    //       lvfTwistAmount = that * 2 * 2 * 2   (three vmulfp128 by vcfsx(2))
-    //       lvfTwistLimit  = mWheelTwistLimits[i]
-    //       Wheel::SetTwistAmount(Min(lvfTwistLimit, Max(0, lvfTwistAmount)))  (+0x90 w lane)
-    //       detach if  (lvfTwistAmount > lvfTwistLimit && speed(+0x1340.w) > KVF_MIN_SPEED_FOR_WHEEL_DETACH)
-    //              or  (vehicle->IsPlayerVehicleInShowtime() /*vtbl+0x10*/ && ShouldDetachWheel(tag))
-    //              or  mbForceWheelsToDetach
-    //       on detach (0x82625DF8):
-    //         Wheel::Detach() (stb 2,0xD7)
-    //         lVehicleTransform = vehicle->mTransform (+0x10..+0x40)
-    //         assert IsOrthogonal3x3(lVehicleTransform, 0.01) (:2832, message = the matrix)
-    //         assert IsNormal3x3(lVehicleTransform, 0.01)     (:2833, message = the matrix)
-    //         lPartLocalTransform = identity rotation, translation = wheel pos  (:2827)
-    //         assert IsNormal3x3(lPartLocalTransform)         (:2838)
-    //         assert IsOrthogonal3x3(lPartLocalTransform)     (:2839)
-    //         lPartRenderTransform = vehicle->GetWheelsWorldTransfrom(i, TRUE /*li r6,1*/)  (:2828)
-    //         lLinVel = vehicle->mLinearVelocity (+0x50)                                     (:2845)
-    //         lAngVel = TransformVector(lVehicleTransform, (sign * wheel spin, 0, 0))       (:2846)
-    //             sign = (wheel pos x > 0) ? + : -   (vmsum3fp128 with (1,0,0,0), vcmpgtfp vs 0,
-    //             vxor with the sign mask on the not-greater path; spin = +0x30 x lane)
-    //         lfHalfHeight = GetW(i)->mScale.x * 0.5 ; lfRadius = GetW(i)->mScale.y * 0.5 (:2861/:2862)
-    //         DetachedWheelManager::DetachWheel(simIn, mHandlingBodyID (ld 0x6710),
-    //             mu16DeformableObjectIndex (lhz 0x66B2), i, lfHalfHeight, lfRadius,
-    //             lPartRenderTransform, lVehicleTransform, lLinVel, lAngVel)
-    //
-    // The timestep (f1) is never read by the body. DWARF :2777 liNumWheels is the eNumWheels
-    // bound of the loop. The draw is RandomVecFloat (DWARF), the VECTOR-slot ring draw
-    // (slot = (cursor+3)&4, cursor = slot+1) -- not RandomFloat, whose scalar cursor reads a
-    // different slot for cursors 1-3 and 5-7 (corrected 2026-09-23, crash parity G19-D2).
-    // =============================================================================================
-    void DeformableObject::UpdateWheels(CgsPhysics::PhysicsSimulationIO::InputBuffer* lpInput,
-                                        DetachedWheelManager* lpWheelMgr, f32 lfTimeStep,
+    // ARTIST 0x826254C0 (DWARF BrnDeformableObject.cpp:2773). Every wheel still on the car follows its tag point (at its own
+    // height). In a crash a wheel whose tag point is stretched past its threshold starts to twist, up to a random limit, and comes
+    // off once it is twisted further at speed, once more is asked of it in showtime, or when wheels are forced to detach.
+    void DeformableObject::UpdateWheels(CgsPhysics::PhysicsSimulationIO::InputBuffer* lpSimInput,
+                                        DetachedWheelManager* lpDetachedWheelManager, f32 lfTimeStep,
                                         CgsNumeric::Random* lpRandom)
     {
-        (void)lfTimeStep;   // f1: passed by UpdateIKAndLocators, never read (no use in the asm)
+        CGS_ASSERT_AT(mVehicleBody.GetVehiclePhysics(), "mVehicleBody.GetVehiclePhysics()", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 2775);
 
-        BrnPhysics::Vehicle::VehiclePhysics* lpVehiclePhysics = mVehicleBody.GetVehiclePhysics();
-        CGS_ASSERT_AT(lpVehiclePhysics != 0, "mVehicleBody.GetVehiclePhysics()", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 2775);   // :2775
-
-        const s32 liNumWheels = static_cast<s32>(BrnPhysics::Vehicle::eNumDrivenWheels);   // :2777
-        for (s32 liWheel = 0; liWheel < liNumWheels; ++liWheel)                              // :2778
+        s32 liNumWheels = 4;
+        for (s32 liWheel = 0; liWheel < liNumWheels; ++liWheel)
         {
-            // The DWARF resolves Vehicle::SimpleVehiclePhysics::GetWheel here (:2780) -- the
-            // base's mutable accessor, which VehiclePhysics' const-ref overload hides.
-            BrnPhysics::Vehicle::Wheel* lpWheel =
-                lpVehiclePhysics->SimpleVehiclePhysics::GetWheel(static_cast<BrnPhysics::Vehicle::EVehicleDrivenWheel>(liWheel));   // :2780
-            CGS_ASSERT_AT(lpWheel != 0, "lpWheel", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 2781);   // :2781
-            if (lpWheel->IsDetached())            // lbz 0xD7 == 2
-                continue;
-
-            CGS_ASSERT_AT(mpDeformationSpec != 0, "mpDeformationSpec", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 2788);                       // :2788
-            const WheelSpec* lpWheelSpec = mpDeformationSpec->GetWheelSpec(liWheel);       // :2789
-            CGS_ASSERT_AT(lpWheelSpec != 0, "lpWheelSpec", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 2790);                                   // :2790
-            if (lpWheelSpec->liTagPointIndex == -1)                                        // lwz 0x20(spec)
-                continue;
-
-            const TagPoint* lpTagPoint = &maTagPoints[lpWheelSpec->liTagPointIndex];       // :2793
-            CGS_ASSERT_AT(rw::math::vpu::IsValid(lpTagPoint->GetPosition()),
-                       "Invalid wheel tag point position: <tag position>. Please tell Graham D", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 2795);   // :2795
-            CGS_ASSERT_AT(rw::math::vpu::IsValid(lpWheel->GetPosition()),
-                       "Invalid wheel position: <wheel position>. Please tell Graham D", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 2796);           // :2796
-
-            // :2798 -- the tag point's xz with the wheel's own y (SetY<VectorAxisY> in the DWARF;
-            // vrlimi128 mask 4 on the X360).
-            Vector3 lWheelPos = lpTagPoint->GetPosition();
-            lWheelPos.mV = __vrlimi(lWheelPos.mV, lpWheel->GetPosition().mV, 4, 0);
-            lpWheel->SetPosition(lWheelPos);
-
-            if (!lpVehiclePhysics->IsCrashing())   // lbz 0x710
-                continue;
-
-            if (!lpWheel->IsBeingTwisted())
+            Vehicle::Wheel* lpWheel = mVehicleBody.GetVehiclePhysics()->SimpleVehiclePhysics::GetWheel(static_cast<Vehicle::EVehicleDrivenWheel>(liWheel));
+            CGS_ASSERT_AT(lpWheel, "lpWheel", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 2781);
+            if (!lpWheel->IsDetached())
             {
-                // ---- ATTACHED arm (0x826264E8..0x826265F4) ----
-                if (ShouldDetachWheel(lpTagPoint) || mbForceWheelsToDetach)
+                CGS_ASSERT_AT(mpDeformationSpec, "mpDeformationSpec", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 2788);
+                const WheelSpec* lpWheelSpec = mpDeformationSpec->GetWheelSpec(liWheel);
+                CGS_ASSERT_AT(lpWheelSpec, "lpWheelSpec", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 2790);
+                if (lpWheelSpec->liTagPointIndex != -1)
                 {
-                    lpWheel->Twist();
-                    // 0x82626580..0x826265E0: the inlined RandomVecFloat -- slot = (cursor+3)&4,
-                    // ring[slot] - 1.0, refill ring[slot], cursor = slot+1 -- times 1.57 (unk_82FB9740).
-                    // NOT RandomFloat's scalar cursor (crash parity G19-D2, 2026-09-23).
-                    const __vector4 vTwistLimit = __vmulfp(lpRandom->RandomVecFloat().mV, KVF_MAX_TWIST_ANGLE.mV);
-                    switch (liWheel)   // vperm lane-insert (unk_8327F140 + 64*i) into +0x6760
+                    const TagPoint* lpTagPoint = &maTagPoints[lpWheelSpec->liTagPointIndex];
+                    CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lpTagPoint->GetPosition()),
+                                         "Invalid wheel tag point position: " << lpTagPoint->GetPosition() << ". Please tell Graham D",
+                                         CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 2795);
+                    CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lpWheel->GetPosition()),
+                                         "Invalid wheel position: " << lpWheel->GetPosition() << ". Please tell Graham D",
+                                         CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 2796);
+
+                    Vector3 lWheelPos = lpTagPoint->GetPosition();
+                    lWheelPos.SetY(lpWheel->GetPosition().GetY());
+                    lpWheel->SetPosition(lWheelPos);
+
+                    if (mVehicleBody.GetVehiclePhysics()->IsCrashing())
                     {
-                        case 0:  mWheelTwistLimits.mV = __vrlimi(mWheelTwistLimits.mV, vTwistLimit, 8, 0); break;
-                        case 1:  mWheelTwistLimits.mV = __vrlimi(mWheelTwistLimits.mV, vTwistLimit, 4, 0); break;
-                        case 2:  mWheelTwistLimits.mV = __vrlimi(mWheelTwistLimits.mV, vTwistLimit, 2, 0); break;
-                        default: mWheelTwistLimits.mV = __vrlimi(mWheelTwistLimits.mV, vTwistLimit, 1, 0); break;
+                        if (lpWheel->IsBeingTwisted())
+                        {
+                            VecFloat lvfDistanceFromLimitSq = rw::math::vpu::MagnitudeSquared(lpTagPoint->GetOffsetFromInitialPosition())
+                                                              - lpTagPoint->GetDetachThresholdSquared();
+                            VecFloat lvfTwistAmount = lvfDistanceFromLimitSq * rw::math::vpu::GetVecFloat_Two() * rw::math::vpu::GetVecFloat_Two()
+                                                      * rw::math::vpu::GetVecFloat_Two();
+                            VecFloat lvfTwistLimit = mWheelTwistLimits[liWheel];
+                            lpWheel->SetTwistAmount(rw::math::vpu::Clamp(lvfTwistAmount, rw::math::vpu::GetVecFloat_Zero(), lvfTwistLimit));
+
+                            if ((lvfTwistAmount > lvfTwistLimit
+                                 && mVehicleBody.GetVehiclePhysics()->GetLinearVelocityMagnitude() > KVF_MIN_SPEED_FOR_WHEEL_DETACH)
+                                || (mVehicleBody.GetVehiclePhysics()->IsPlayerVehicleInShowtime() && ShouldDetachWheel(lpTagPoint))
+                                || mbForceWheelsToDetach)
+                            {
+                                Matrix44Affine lVehicleTransform;
+                                Matrix44Affine lPartLocalTransform;
+                                Matrix44Affine lPartRenderTransform;
+
+                                lpWheel->Detach();
+                                lVehicleTransform = mVehicleBody.GetVehiclePhysics()->GetTransform();
+                                CGS_ASSERT_STREAM_AT(rw::math::vpu::IsOrthogonal3x3(lVehicleTransform, 0.01f), lVehicleTransform,
+                                                     CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 2832);
+                                CGS_ASSERT_STREAM_AT(rw::math::vpu::IsNormal3x3(lVehicleTransform, 0.01f), lVehicleTransform,
+                                                     CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 2833);
+
+                                lPartLocalTransform.SetIdentity();
+                                lPartLocalTransform.Pos() = lpWheel->GetPosition();
+                                CGS_ASSERT_AT(rw::math::vpu::IsNormal3x3( lPartLocalTransform, 0.01f ), "IsNormal3x3( lPartLocalTransform, 0.01f )",
+                                              CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 2838);
+                                CGS_ASSERT_AT(rw::math::vpu::IsOrthogonal3x3( lPartLocalTransform, 0.01f ), "IsOrthogonal3x3( lPartLocalTransform, 0.01f )",
+                                              CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 2839);
+
+                                lPartRenderTransform = mVehicleBody.GetVehiclePhysics()->GetWheelsWorldTransfrom(static_cast<Vehicle::EVehicleDrivenWheel>(liWheel), true);
+                                Vector3 lLinVel = mVehicleBody.GetVehiclePhysics()->GetLinearVelocity();
+                                Vector3 lAngVel;
+                                lAngVel.SetZero();
+                                if (rw::math::vpu::Dot(lPartLocalTransform.Pos(), Vector3(1.0f, 0.0f, 0.0f)) > 0.0f)
+                                {
+                                    lAngVel.SetX(lpWheel->GetAngularVelocity());
+                                }
+                                else
+                                {
+                                    lAngVel.SetX(-lpWheel->GetAngularVelocity());
+                                }
+                                lAngVel = rw::math::vpu::TransformVector(lAngVel, lVehicleTransform);
+
+                                f32 lfHalfHeight = mpDeformationSpec->GetWheelSpec(liWheel)->mScale.GetX() / 2.0f;
+                                f32 lfRadius = mpDeformationSpec->GetWheelSpec(liWheel)->mScale.GetY() / 2.0f;
+                                lpDetachedWheelManager->DetachWheel(lpSimInput, mHandlingBodyID, mu16DeformableObjectIndex, liWheel, lfHalfHeight, lfRadius,
+                                                                    lPartRenderTransform, lVehicleTransform, lLinVel, lAngVel);
+                            }
+                        }
+                        else if (ShouldDetachWheel(lpTagPoint) || mbForceWheelsToDetach)
+                        {
+                            lpWheel->Twist();
+                            mWheelTwistLimits[liWheel] = lpRandom->RandomVecFloat() * KVF_MAX_TWIST_ANGLE;
+                            ++miNumBrokenWheels;
+                        }
                     }
-                    ++miNumBrokenWheels;   // +0x6770
                 }
-                continue;
             }
-
-            // ---- TWISTING arm (0x82625CB4..0x82625DF4) ----
-            __vector4 vLimit;
-            switch (liWheel)
-            {
-                case 0: vLimit = __vspltw(mWheelTwistLimits.mV, 0); break;
-                case 1: vLimit = __vspltw(mWheelTwistLimits.mV, 1); break;
-                case 2: vLimit = __vspltw(mWheelTwistLimits.mV, 2); break;
-                default: vLimit = __vspltw(mWheelTwistLimits.mV, 3); break;
-            }
-            const __vector4 vOffset = lpTagPoint->GetOffsetFromInitialPosition().mV;
-            const Vector3 vThreshold(lpTagPoint->GetDetachThresholdSquared(), 0.0f, 0.0f);
-            __vector4 vTwist = __vsubfp(__vmsum3fp(vOffset, vOffset), __vspltw(vThreshold.mV, 0));
-            const __vector4 vTwo = __vcfsx(__vspltisw(2), 0);
-            vTwist = __vmulfp(__vmulfp(__vmulfp(vTwist, vTwo), vTwo), vTwo);
-            const __vector4 vClamped = __vminfp(vLimit, __vmaxfp(__vspltisw(0), vTwist));
-            lpWheel->mStreamedPositionPlusTwistAmount.mV = __vrlimi(lpWheel->mStreamedPositionPlusTwistAmount.mV, vClamped, 1, 0);
-            bool lbDetach = false;
-            if (rw::math::vpu::MaskScalar(__vcmpgtfp(vTwist, vLimit)).GetBool())
-            {
-                const __vector4 vSpeed = __vspltw(lpVehiclePhysics->GetNormLinearVelocityMag().mV, 3);
-                if (rw::math::vpu::MaskScalar(__vcmpgtfp(vSpeed, KVF_MIN_SPEED_FOR_WHEEL_DETACH.mV)).GetBool())
-                    lbDetach = true;
-            }
-            if (!lbDetach && lpVehiclePhysics->IsPlayerVehicleInShowtime())               // vtbl +0x10
-            {
-                if (ShouldDetachWheel(lpTagPoint))
-                    lbDetach = true;
-            }
-            if (!lbDetach && mbForceWheelsToDetach)                                        // lbz 0x672D
-                lbDetach = true;
-
-            // The twisting arm prints UNCAPPED: it only runs for a wheel that has already twisted
-            // (a handful of frames per crash), and the 400-line cap above is spent by the state-0
-            // lines long before it (measured wheelw_r4: cap gone, the twisting frames invisible).
-            if (!lbDetach)
-                continue;
-
-            // ---- DETACH (0x82625DF8..0x826264E0) ----
-            lpWheel->Detach();
-
-            const Matrix44Affine lVehicleTransform = lpVehiclePhysics->GetTransform();    // :2826
-            // 0.01f: ARTIST 0x82002138 (the literal DeformableObject::UpdateWheels loads at 0x82625560).
-            CGS_ASSERT_AT(rw::math::vpu::IsOrthogonal3x3(lVehicleTransform, 0.01f),
-                       "IsOrthogonal3x3( lVehicleTransform, 0.01f )", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 2832);                       // :2832 (message = the matrix)
-            CGS_ASSERT_AT(rw::math::vpu::IsNormal3x3(lVehicleTransform, 0.01f),
-                       "IsNormal3x3( lVehicleTransform, 0.01f )", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 2833);                           // :2833 (message = the matrix)
-
-            Matrix44Affine lPartLocalTransform;                                            // :2827
-            lPartLocalTransform.SetIdentity();
-            lPartLocalTransform.wAxis = lpWheel->GetPosition();
-            CGS_ASSERT_AT(rw::math::vpu::IsNormal3x3(lPartLocalTransform, 0.01f),
-                       "IsNormal3x3( lPartLocalTransform, 0.01f )", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 2838);                         // :2838
-            CGS_ASSERT_AT(rw::math::vpu::IsOrthogonal3x3(lPartLocalTransform, 0.01f),
-                       "IsOrthogonal3x3( lPartLocalTransform, 0.01f )", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 2839);                     // :2839
-
-            const Matrix44Affine lPartRenderTransform = lpVehiclePhysics->GetWheelsWorldTransfrom(
-                static_cast<BrnPhysics::Vehicle::EVehicleDrivenWheel>(liWheel), true);      // :2828 (li r6,1)
-
-            const Vector3 lLinVel = lpVehiclePhysics->GetLinearVelocity();                  // :2845 (+0x50)
-
-            // :2846 -- the wheel spins about the car's x axis; the side flips the sign.
-            const f32 lfSpin = lpWheel->mIntegrationVariables.mV.x;
-            const Vector3 lLocalSpin((lpWheel->GetPosition().mV.x > 0.0f) ? lfSpin : -lfSpin, 0.0f, 0.0f);
-            const Vector3 lAngVel = rw::math::vpu::TransformVector(lVehicleTransform, lLocalSpin);
-
-            const f32 lfHalfHeight = lpWheelSpec->mScale.mV.x * 0.5f;   // :2861  GetW(i)+0x10 lane 0
-            const f32 lfRadius     = lpWheelSpec->mScale.mV.y * 0.5f;   // :2862  GetW(i)+0x10 lane 1
-
-            lpWheelMgr->DetachWheel(lpInput, mHandlingBodyID, mu16DeformableObjectIndex, liWheel,
-                                    lfHalfHeight, lfRadius, lPartRenderTransform, lVehicleTransform,
-                                    lLinVel, lAngVel);
         }
     }
 
@@ -4185,168 +3436,6 @@ namespace Deformation
         (void)lfTimeStep;   // unused: the asm never reads it (DWARF :2975 keeps it as a parameter).
     }
 
-    // ===========================================================================================
-    // OutputState  @ 0x825C1EA8
-    //
-    // Serialise this car's per-sensor deformation displacement + wheel handling state into a CarState
-    // record (lpCarState). The asm:
-    //   1. writes the deformation-sensor count (spec +1618 == mu8NumDeformationSensors) into the
-    //      CarState count field (+1700);
-    //   2. for each sensor, copies the sensor's displacement vectors into the CarState sensor record
-    //      (80-byte stride from +32) and accumulates the summed squared displacement into a scalar
-    //      (written to CarState +1696);
-    //   3. copies the attached vehicle's deformed AABB (vehicle +0x6D0, TWO rows, 32 bytes) into
-    //      CarState::mDeformedBBoxMin/Max (+0x640);
-    //   4. for each of the four wheels, asserts (asm order: lpWheel, liWheel < eNumWheels, lpWheelSpec,
-    //      liTagPointIndex != -1) and that the wheel's position is finite (non-gating
-    //      "Invalid wheel position: , please tell Graham D." tripwire), then writes maTagPoints[idx]
-    //      (LOCAL, NOT transformed, Y lane taken from the wheel's position) into
-    //      CarState::maWheelTagPoints[i] (+0x660, 16-byte stride).
-    //
-    // MODELLED-vs-asm: the CarState interior is NOT fully homed (BrnDeformationState.h models only
-    // the sensor-count + the opaque per-sensor records), and the DeformationSensor displacement
-    // sub-vectors the asm copies are reached through raw offsets within the 432-byte sensor stride.
-    // The writes therefore use the asm-authoritative byte offsets via raw pointer arithmetic exactly
-    // as BrnStreamedDeformationSpec.cpp does for its un-homed sibling spec types. The bounds asserts
-    // are the asm's FireAssert literals; the formatted "Invalid wheel position" message is a pure
-    // tripwire modelled as the bounds CGS_ASSERT it gates.
-    // ===========================================================================================
-    void DeformableObject::OutputState(CarState* lpCarState)
-    {
-        char*       lpcCarState = reinterpret_cast<char*>(lpCarState);
-        const char* lpcSpec     = reinterpret_cast<const char*>(mpDeformationSpec);
-
-        // (1) sensor count: spec +1618 (mu8NumDeformationSensors) -> CarState::mu8NumSensors.
-        // ⭐ BY NAME 2026-09-06 (widening-sweep wave). This was
-        //     *reinterpret_cast<s32*>(lpcCarState + 1700) = liNumSensors;
-        // and it wrote FOUR bytes over a ONE-byte member: Deformation::CarState declares
-        // `u8 mu8NumSensors` at +0x6A4 (1700) followed immediately by `u8 maTailPad[11]`
-        // (BrnDeformationState.h:83-85), so three bytes of the tail pad were clobbered on every
-        // call. It read back correctly only because x64 is little-endian and the count is < 256,
-        // so the low byte happened to land on the member -- the console's own reader
-        // (CarState::GetSensor @0x825B3678) `lbz`s exactly this one byte.
-        // ⚠️ NOT a widening ghost: CarState is an explicitly-padded POD with NO pointers and
-        // `static_assert(sizeof(CarState) == 1712)` in BrnDeformationState_DeformationState.cpp,
-        // so 1700 IS the host offsetof. The offset was right; the WIDTH was not.
-        const s32 liNumSensors = *reinterpret_cast<const u8*>(lpcSpec + 1618);
-        lpCarState->mu8NumSensors = static_cast<u8>(liNumSensors);
-
-        // (2) per-sensor displacement copy + summed-squared-displacement accumulate.
-        f32 lfScratchSumSq = 0.0f;   // v61 (the running vaddfp accumulator)
-        if (liNumSensors)
-        {
-            char* lpcDst = lpcCarState + KU_CARSTATE_SENSOR_ARRAY;                          // a2+32 (80-byte stride)
-            s32   liSensor = 0;
-            s32 liRemaining = liNumSensors;
-            do
-            {
-                // The sensor walk is BY NAME (never this+6484 / stride 432 -- X360 values). The
-                // three pointers the asm loads out of the sensor record (*v8, v8[102], v8[103]) are
-                // mpSpec, mpLocalSpaceSphere and mpWorldSpaceSphere; their INTERIORS (SensorSpec's
-                // leading rest vector + its +40 scalar, the spheres' leading Vector4) stay
-                // raw-offset because neither type's layout is homed in this TU.
-                const DeformationSensor& lrSensor = maDeformationSensors[liSensor];
-
-                const char* lpA = reinterpret_cast<const char*>(lrSensor.mpSpec);              // *v8
-                const char* lpB = reinterpret_cast<const char*>(lrSensor.mpLocalSpaceSphere);  // v8[102]
-
-                const Vector3 lDst   = *reinterpret_cast<const Vector3*>(lpcDst);           // current dst row
-                const Vector3 lvA    = *reinterpret_cast<const Vector3*>(lpA);
-                const Vector3 lvB    = *reinterpret_cast<const Vector3*>(lpB);
-
-                // *(dst+32) = scalar at *(*v8 + 40).
-                *reinterpret_cast<f32*>(lpcDst + 32) = *reinterpret_cast<const f32*>(lpA + 40);
-
-                // dst+16 = (B - A) - dst   (vsubfp v12=B-A; vsubfp v0=v12-dst).
-                const Vector3 lDelta = vpu::Subtract(vpu::Subtract(lvB, lvA), lDst);
-                *reinterpret_cast<Vector3*>(lpcDst + 16) = lDelta;
-
-                // dst-32 = A   (stvx128 v0, r10, r7 with r7 == -32).
-                *reinterpret_cast<Vector3*>(lpcDst - 32) = lvA;
-
-                // dst+0 = (B - A); accumulate its squared magnitude into the scratch sum.
-                const Vector3 lBminusA = vpu::Subtract(lvB, lvA);
-                *reinterpret_cast<Vector3*>(lpcDst) = lBminusA;
-                lfScratchSumSq += vpu::MagnitudeSquared(lBminusA);
-
-                // dst-16 = the sensor scalar vector at v8[103]. The asm stores it via
-                // stvx128 v12,r8,r7 with r8 = dst+16 and r7 = -32 => (dst+16) + (-32) = dst-16.
-                const char* lpC = reinterpret_cast<const char*>(lrSensor.mpWorldSpaceSphere);  // v8[103]
-                *reinterpret_cast<Vector3*>(lpcDst - 16) = *reinterpret_cast<const Vector3*>(lpC);
-
-                lpcDst += KU_CARSTATE_SENSOR_STRIDE;      // += 80
-                ++liSensor;                               // console: v8 += 108 dwords (432 bytes)
-                --liRemaining;
-            }
-            while (liRemaining);
-        }
-
-        // The accumulated scratch displacement sum. BY NAME 2026-09-06 (widening-sweep wave);
-        // was `*(f32*)(lpcCarState + 1696)`. CarState::mfSummedDisplacementSquared is at exactly
-        // +0x6A0 == 1696 (BrnDeformationState.h:82) and the struct is pointer-free, so this was
-        // the right byte -- it is spelled by name so it STAYS the right byte.
-        lpCarState->mfSummedDisplacementSquared = lfScratchSumSq;
-
-        // (3) the attached vehicle's deformed AABB -> CarState::mDeformedBBoxMin / mDeformedBBoxMax.
-        // BY NAME (the vehicle pointer: fixed 2026-08-24, deform-land wave -- the old `*(this + 6476)`
-        // read used the CONSOLE offset on the HOST object and AV'd at OutputWheelData+0x67 on the
-        // first OutputData frame; KU_VEHICLE_PHYSICS_PTR stays as asm provenance only).
-        // ⭐ SETTLED 2026-09-23 (crash parity G17-D1, FX-DEFORM-LAT): the copy is TWO rows, not four.
-        // The 2026-09-06 banner left this OPEN ("four 16-byte rows from +0x640 overlap
-        // maWheelTagPoints[0..1] -- real, or one iteration too long?"). Read out of the asm, the copy
-        // is not a loop at all: 0x825C1F88 `addi r9,r11,0x6D0` (source = vehicle+0x6D0 ==
-        // mDeformableAABB), 0x825C1F78 `addi r10,r4,0x640` (dest), then 0x825C1FB4..0x825C1FD0 FOUR
-        // 8-byte `ld/std` pairs == 32 bytes == mMin + mMax. The PS3 twin (OutputSensorState
-        // @0x6F3E10) is two `lvx/stvx` at 0x6F3FA8..0x6F3FC0. The +0x660 cursor set up at
-        // 0x825C1F94 belongs to the wheel loop below. So the old rows 2-3 (vehicle mOriginalAABB
-        // over maWheelTagPoints[0..1]) were a PC-only overrun that step (4) happened to overwrite.
-        const Vehicle::SimpleVehiclePhysics* lpVehicle = mVehicleBody.GetVehiclePhysics();
-        const CgsGeometric::AxisAlignedBox&  lrDeformedAABB = lpVehicle->GetDeformableAABB();
-        // ARTIST 0x825C1FB4..0x825C1FD0 copies both full 16-byte rows.
-        lpCarState->mDeformedBBox.mMin = lrDeformedAABB.mMin;
-        lpCarState->mDeformedBBox.mMax = lrDeformedAABB.mMax;
-
-        // (4) per-wheel CarState tag-point write. UNLIKE GetWheelTagPoints, the asm does NOT transform
-        // the tag point here: it writes maTagPoints[tagIndex] (console this+0x3B10+32*idx, LOCAL)
-        // with its Y LANE replaced by the wheel's position y -- the axle row sits at the wheel's
-        // suspension height. The per-wheel asserts run in the asm order lpWheel, liWheel <
-        // eNumWheels, lpWheelSpec, liTagPointIndex != -1; the finite-position tripwire is on the
-        // WHEEL position (Wheel::GetPosition, DWARF Wheel.h:412), not the local tag point.
-        for (s32 liWheel = 0; liWheel < 4; ++liWheel)
-        {
-            // lpWheel = SimpleVehiclePhysics::GetWheel(i) (console r30 = vehicle + 0x130 + 0xE0*i,
-            // `cmplwi r30,0` @0x825C2040 -> "lpWheel" tripwire, line 0x3B8).
-            const Vehicle::Wheel* lpWheel = lpVehicle->GetWheel(static_cast<Vehicle::EVehicleDrivenWheel>(liWheel));
-            CGS_ASSERT_AT(lpWheel != 0, "lpWheel", CGS_ARTIST_BRNDEFORMABLEOBJECT_H_FILE, 952);
-
-            CGS_ASSERT_AT(liWheel < 4, "liWheel < eNumWheels", CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_H_FILE, 257);
-
-            const WheelSpec* lpWheelSpec = mpDeformationSpec->GetWheelSpec(liWheel);
-            CGS_ASSERT_AT(lpWheelSpec != 0, "lpWheelSpec", CGS_ARTIST_BRNDEFORMABLEOBJECT_H_FILE, 955);
-            CGS_ASSERT_AT(lpWheelSpec->liTagPointIndex != -1, "lpWheelSpec->liTagPointIndex != -1", CGS_ARTIST_BRNDEFORMABLEOBJECT_H_FILE, 956);
-
-            // Wheel::GetPosition (wheel+0x80: 0x825C20DC `addi r29,r30,0x80`, lvx128 v0 @0x825C20F0
-            // and again @0x825C2210). Its finiteness is the "Invalid wheel position: ..., please
-            // tell Graham D." tripwire -- a formatted-message tripwire with no side effect.
-            const Vector3 lWheelPosition = lpWheel->GetPosition();
-            CGS_ASSERT(vpu::IsValid(lWheelPosition), "Invalid wheel position: , please tell Graham D.");
-
-            // maTagPoints[tagIndex] (LOCAL, NOT transformed) with the Y lane taken from the wheel.
-            // ⭐⭐ Y, NOT W (crash parity G17-D1, 2026-09-23): 0x825C2214 is `vrlimi128 v127,v0,4,0`
-            // (word 0x1BE4071C; vmx128.py: vD=127 vB=0 IMM=4). The vrlimi mask bits are 8=x 4=y
-            // 2=z 1=w, so IMM 4 inserts the wheel's Y lane -- the same TU's UpdateSkinningOffsets
-            // uses IMM 1 where the PS3 twin is vperm<0,1,2,7> (w). The PS3 twin of THIS merge is
-            // 0x6F4190 `vperm v0,v31(tag),v0(wheel+128),VectorPermuteConstant<0,5,2,3>` ==
-            // (tag.x, wheel.y, tag.z, tag.w), and the DWARF inline chain is Wheel::GetPosition ->
-            // VecFloatRef<VectorAxisY> -> SetY<VectorAxisY>. The old `lTagPoint.w = wheel.w` kept
-            // the tag's Y (axle rows ignored suspension travel) and published the wheel's W.
-            // (BY NAME since 2026-09-06, glass wave: the console seat/stride +15120/32 is wrong on
-            // the widened host object.)
-            Vector3 lTagPoint = maTagPoints[lpWheelSpec->liTagPointIndex].GetPosition();   // lvx128 v127 @0x825C20F8
-            lTagPoint.SetY(lWheelPosition.Y());                                                // vrlimi128 v127,v0,4,0 @0x825C2214
-            lpCarState->maWheelTagPoints[liWheel] = lTagPoint;                             // stvx128 v127 -> +0x660+16*i @0x825C2240
-        }
-    }
 
     // ===========================================================================================
     // SendGlassUpdateEvents  @ 0x82608950   (private; called only by UpdateGlass when a pane changed)
@@ -4566,113 +3655,55 @@ namespace Deformation
         }
     }
 
-    // =============================================================================================
-    // RenderSensors @0x825E08C0 -- debug-draw every sensor sphere + the selected sensor's links. const.
-    // Caller (X360 xref): DeformationDebugComponent::RenderWorld, under the 'Render deformation rig'
-    // toggle (component+0x24), passing r5 = component+0x18 == miSelectedSensor.
-    //
-    // Rebuilt from the asm (crash parity G17-D2, 2026-09-23). The body was a no-draw stub behind a
-    // stale "Debug3DImmediateRender is only forward-declared" FLAG; the renderer is homed with bodied
-    // DrawBox / DrawLine. Store for store:
-    //   0x825E08F0..0x825E091C  v127..v124 = the attached vehicle's transform rows (vehicle+0x10) --
-    //                           GetTransform.
-    //   Per sensor li < spec+0x652 (re-read every pass, 0x825E0B70):
-    //     0x825E0960..0x825E09B8  L = *mpLocalSpaceSphere (sensor+0x19C); lBox = body rows with
-    //                           wAxis = row1*L.y + row0*L.x + row2*L.z + row3 (in that order); r = L.w.
-    //     li == liSelectedSensor (0x825E0968 `cmpw r24,r20`):
-    //       0x825E09C8..0x825E0A14  for i in 0..5: n = spec->maNextSensor[i] (`lbz 0x2C(spec)`); if
-    //                           n > 0: DrawLine(lBox.wAxis, *maDeformationSensors[n -
-    //                           mu8NumVehicleBodies (spec+0x651)].mpWorldSpaceSphere, 0xFFFFFFFF).
-    //       0x825E0A18..0x825E0A58  DrawBox((-r,-r,-r,0), (r,r,r,0), lBox, 0xFFFFFFFF).
-    //     otherwise:
-    //       0x825E0A5C..0x825E0A80  GetSensorSpec(li) (inline assert :201, spec+272+64*li).
-    //       0x825E0AAC..0x825E0B14  d = |L.xyz - spec.mInitialOffset.xyz| (rsqrt + 2 Newton, vsel 0
-    //                           when d^2 == 0).
-    //       0x825E0B1C..0x825E0B44  fsel -d,0,d ; fsel 0.2-f,f,0.2 ; *5 ; *255 ; fctidz ; low byte |
-    //                           0xFF000000 -- i.e. clamp(d, 0, 0.2) * 5 * 255, a blue ramp (the old
-    //                           banner's "(0.2 - dist)" inverted it).
-    //       0x825E0B48..0x825E0B60  DrawBox((-r,-r,-r,0), (r,r,r,0), lBox, colour).
-    //   Per wheel j in 0..3 (0x825E0B7C..0x825E0C5C), colour 0xFF00FF00:
-    //     W = maWorldSensorSpheres[spec+0x652 + j] (this + 16*(n+j)); lBox = body rows, wAxis = W (all
-    //     four lanes); r = W.w; DrawBox((-r,-r,-r,0), (r,r,r,0), lBox, green);
-    //     DrawLine(W, *maDeformationSensors[mau8WheelToSensorMap[j] (this+0x66E0)].mpWorldSpaceSphere,
-    //     green).
-    // Colours: console words are 0xAARRGGBB, spelled rw::RGBA(r, g, b, a) exactly as the
-    // DeformationDebugComponent's own KRGBA_* table (BrnDeformationDebugComponent.cpp) does.
-    // Constants (x360rd): flt_82001CC0 = 0.0, flt_82004744 = 0.2, flt_8200426C = 5.0,
-    // flt_82010C20 = 255.0.
-    // =============================================================================================
-    void DeformableObject::RenderSensors(CgsDev::Debug3DImmediateRender* lpRender, s32 liSelectedSensor) const
+    // ARTIST 0x825E08C0 (DWARF BrnDeformableObject.cpp:3295). Debug boxes at the deformation sensors: the selected one is white and
+    // linked to its neighbours, the others turn red with their displacement (full at 0.2 m), the wheel spheres are green.
+    void DeformableObject::RenderSensors(CgsDev::Debug3DImmediateRender* lpDisplay, s32 liSelectedSensor) const
     {
-        const f32      KF_SENSOR_RAMP_FLOOR     = 0.0f;     // flt_82001CC0
-        const f32      KF_SENSOR_RAMP_CEILING   = 0.2f;     // flt_82004744
-        const f32      KF_SENSOR_RAMP_SCALE     = 5.0f;     // flt_8200426C
-        const f32      KF_SENSOR_RAMP_BYTE      = 255.0f;   // flt_82010C20
-        const rw::RGBA KRGBA_SELECTED_SENSOR    = rw::RGBA(0xFFu, 0xFFu, 0xFFu, 0xFFu);   // r25 = -1
-        const rw::RGBA KRGBA_WHEEL_SENSOR       = rw::RGBA(0x00u, 0xFFu, 0x00u, 0xFFu);   // 0xFF00FF00
+        Matrix44Affine lTransform;
+        Matrix44Affine lSensorTransform;
+        Vector3 lSensorPosition;
+        GetTransform(lTransform);
 
-        Matrix44Affine lBodyTransform;
-        GetTransform(lBodyTransform);   // the vehicle's mTransform (vehicle+0x10 rows)
-
-        for ( s32 li = 0; li < static_cast<s32>(mpDeformationSpec->mu8NumDeformationSensors); ++li )
+        for (s32 i = 0; i < mpDeformationSpec->GetNumDeformationSensors(); ++i)
         {
-            const DeformationSensor& lrSensor     = maDeformationSensors[li];
-            const Vector3Plus&           lrLocalSphere = lrSensor.mpLocalSpaceSphere->mData;
-
-            Matrix44Affine lBox = lBodyTransform;
-            __vector4 vPosition = __vmulfp(lBodyTransform.yAxis.mV, __vspltw(lrLocalSphere.mV, 1));
-            vPosition = __vmaddfp(lBodyTransform.xAxis.mV, __vspltw(lrLocalSphere.mV, 0), vPosition);
-            vPosition = __vmaddfp(lBodyTransform.zAxis.mV, __vspltw(lrLocalSphere.mV, 2), vPosition);
-            lBox.wAxis.mV = __vaddfp(lBodyTransform.wAxis.mV, vPosition);
-            const __vector4 vRadius = __vspltw(lrLocalSphere.mV, 3);
-            const __vector4 vSign = __vslw(__vspltisw(-1), __vspltisw(-1));
-            const Vector3 lBoxMin(__vrlimi(__vxor(vRadius, vSign), __vspltisw(0), 1, 0));
-            const Vector3 lBoxMax(__vrlimi(vRadius, __vspltisw(0), 1, 0));
-
-            if ( li == liSelectedSensor )
+            lSensorPosition = maDeformationSensors[i].GetLocalPosition();
+            lSensorTransform = lTransform;
+            lSensorTransform.Pos() += lTransform.GetX() * lSensorPosition.GetX() + lTransform.GetY() * lSensorPosition.GetY()
+                                      + lTransform.GetZ() * lSensorPosition.GetZ();
+            f32 lfRadius = maDeformationSensors[i].GetRadius();
+            if (i == liSelectedSensor)
             {
-                for ( s32 liLink = 0; liLink < 6; ++liLink )
+                for (s32 liConnectedSensorIndex = 0; liConnectedSensorIndex < 6; ++liConnectedSensorIndex)
                 {
-                    const u8 lu8NextSensor = lrSensor.mpSpec->maNextSensor[liLink];
-                    if ( lu8NextSensor > 0 )
+                    s32 liNextSensorIndex = maDeformationSensors[i].GetNextSensor(static_cast<ENextSensorDirection>(liConnectedSensorIndex));
+                    if (liNextSensorIndex > 0)
                     {
-                        const DeformationSensor& lrNext =
-                            maDeformationSensors[lu8NextSensor - mpDeformationSpec->mu8NumVehicleBodies];
-                        const Vector3Plus& lrNextSphere = lrNext.mpWorldSpaceSphere->mData;
-                        const Vector3 lNextSpherePoint(lrNextSphere.mV);
-                        lpRender->DrawLine(lBox.wAxis, lNextSpherePoint, KRGBA_SELECTED_SENSOR);
+                        const DeformationSensor* lpNextSensor = &maDeformationSensors[liNextSensorIndex - mpDeformationSpec->mu8NumVehicleBodies];
+                        lpDisplay->DrawLine(lSensorTransform.Pos(), lpNextSensor->GetWorldPosition(), rw::RGBA(255, 255, 255, 255));
                     }
                 }
-                lpRender->DrawBox(lBoxMin, lBoxMax, lBox, KRGBA_SELECTED_SENSOR);
+                lpDisplay->DrawBox(Vector3(-lfRadius, -lfRadius, -lfRadius), Vector3(lfRadius, lfRadius, lfRadius), lSensorTransform,
+                                   rw::RGBA(255, 255, 255, 255));
             }
             else
             {
-                const SensorSpec* lpSensorSpec = mpDeformationSpec->GetSensorSpec(li);
-                const Vector3 lDisplacement(__vsubfp(lrLocalSphere.mV, lpSensorSpec->mInitialOffset.mV));
-                const f32 lfDisplacement = vpu::Magnitude(lDisplacement);   // |0| == 0: the vsel guard
-                f32 lfRamp = ( -lfDisplacement >= 0.0f ) ? KF_SENSOR_RAMP_FLOOR : lfDisplacement;   // fsel @0x825E0B24
-                lfRamp = ( KF_SENSOR_RAMP_CEILING - lfRamp >= 0.0f ) ? lfRamp : KF_SENSOR_RAMP_CEILING;  // fsel @0x825E0B2C
-                const u8 lu8Blue = static_cast<u8>(static_cast<s64>(lfRamp * KF_SENSOR_RAMP_SCALE * KF_SENSOR_RAMP_BYTE));
-                lpRender->DrawBox(lBoxMin, lBoxMax, lBox, rw::RGBA(0x00u, 0x00u, lu8Blue, 0xFFu));   // oris 0xFF00
+                f32 lfDefAmount = rw::math::vpu::Magnitude(maDeformationSensors[i].GetLocalPosition()
+                                                           - mpDeformationSpec->GetSensorSpec(static_cast<u8>(i))->GetInitialOffset());
+                lfDefAmount = rw::math::fpu::Clamp(lfDefAmount, 0.0f, 0.2f) * 5.0f;
+                lpDisplay->DrawBox(Vector3(-lfRadius, -lfRadius, -lfRadius), Vector3(lfRadius, lfRadius, lfRadius), lSensorTransform,
+                                   rw::RGBA(static_cast<u8>(lfDefAmount * 255.0f), 0, 0, 255));
             }
         }
 
-        for ( s32 lj = 0; lj < 4; ++lj )
+        for (s32 liSphereIndex = 0; liSphereIndex < 4; ++liSphereIndex)
         {
-            const Vector3Plus& lrWheelSphere =
-                maWorldSensorSpheres[mpDeformationSpec->mu8NumDeformationSensors + lj].mData;
-            Matrix44Affine lBox = lBodyTransform;
-            lBox.wAxis.mV = lrWheelSphere.mV;
-            const __vector4 vRadius = __vspltw(lrWheelSphere.mV, 3);
-            const __vector4 vSign = __vslw(__vspltisw(-1), __vspltisw(-1));
-            const Vector3 lWheelBoxMin(__vrlimi(__vxor(vRadius, vSign), __vspltisw(0), 1, 0));
-            const Vector3 lWheelBoxMax(__vrlimi(vRadius, __vspltisw(0), 1, 0));
-            lpRender->DrawBox(lWheelBoxMin, lWheelBoxMax, lBox, KRGBA_WHEEL_SENSOR);
-
-            const Vector3Plus& lrMappedSphere =
-                maDeformationSensors[mau8WheelToSensorMap[lj]].mpWorldSpaceSphere->mData;
-            const Vector3 lMappedSpherePoint(lrMappedSphere.mV);
-            lpRender->DrawLine(lBox.wAxis, lMappedSpherePoint, KRGBA_WHEEL_SENSOR);
+            lSensorPosition = maWorldSensorSpheres[mpDeformationSpec->GetNumDeformationSensors() + liSphereIndex].GetPosition();
+            lSensorTransform = Matrix44Affine(lTransform.GetX(), lTransform.GetY(), lTransform.GetZ(), lSensorPosition);
+            f32 lfRadius = maWorldSensorSpheres[mpDeformationSpec->GetNumDeformationSensors() + liSphereIndex].GetRadius();
+            lpDisplay->DrawBox(Vector3(-lfRadius, -lfRadius, -lfRadius), Vector3(lfRadius, lfRadius, lfRadius), lSensorTransform,
+                               rw::RGBA(0, 255, 0, 255));
+            const DeformationSensor* lpNextSensor = &maDeformationSensors[mau8WheelToSensorMap[liSphereIndex]];
+            lpDisplay->DrawLine(lSensorTransform.Pos(), lpNextSensor->GetWorldPosition(), rw::RGBA(0, 255, 0, 255));
         }
     }
 
@@ -4773,242 +3804,72 @@ namespace Deformation
                            vpu::GetVecFloat_Zero(), KVF_SHOWTIME_RESTITUTION);
     }
 
-    // ===========================================================================================
-    // OutputWheelData  @ 0x82608E28
-    //
-    // Serialise the four wheels' world transforms + physical state into one entry of a
-    // DeformationOutputInterfaceForEntityModules (lpOutEM). For each of the four wheels:
-    //   - if the wheel is in the "detached" physical state (sensor/part state byte == 2) and a
-    //     detached-wheel record exists for it (the asm's sub_825E8308 lookup against the wheel
-    //     manager), build the wheel's world transform from that detached record's position;
-    //   - otherwise build it from the attached vehicle's live wheel transform
-    //     (SimpleVehiclePhysics::GetWheelsWorldTransfrom(wheel, applySteer)) plus the wheel's
-    //     body-point velocity and spin (row0 * mIntegrationVariables.x);
-    //   - a DETACHED wheel (only) folds its distance + radius into the running entity-sphere-size
-    //     bound; both arms stamp the per-wheel state block.
-    // Finally it bounds-checks the entity sphere size + the output entry count (non-gating
-    // tripwires), writes the per-wheel volume id, copies the assembled WheelPhysicalStates block
-    // into the output entry (WheelPhysicalStates::operator=), and bumps the entry count.
-    //
-    // STATUS (2026-09-23, crash parity G18-D1/D2): the old "FLAG (PARTIAL)" banner is retired. The
-    // Hex-Rays text carries the "local variable allocation has failed" marker, so this body is read
-    // off the ASSEMBLY: the detached-record path (sub_825E8308 == DetachedWheelManager::GetWheel)
-    // landed 2026-09-02, WheelPhysicalStates and the entity-module interface are homed and written
-    // by name, and the live arm now publishes all six rows of its 0x60-byte entry (transform,
-    // body-point velocity, spin) plus both flags -- with no sphere fold, as on the console.
-    // ===========================================================================================
-    void DeformableObject::OutputWheelData(s32 /*liWheelIndex*/,
-                                           DeformationOutputInterfaceForEntityModules* lpOutEM,
-                                           DetachedWheelManager* lpWheelMgr)
+    // ARTIST 0x82608E28 (DWARF BrnDeformableObject.cpp:3397). An attached wheel is placed by the car, a detached one by its own
+    // body (the left-hand models are turned round); a detached wheel near enough widens the car's bounding sphere.
+    void DeformableObject::OutputWheelData(s32 liIndex, DeformationOutputInterfaceForEntityModules* lpOutput,
+                                           DetachedWheelManager* lpDetachedWheelMan)
     {
-        // BY NAME (fixed 2026-08-24, deform-land wave): the old `*(this + 6476)` read used the
-        // CONSOLE offset on the HOST object -- every pointer above the seat widens on x64, so it
-        // dereferenced garbage. BOOT-MEASURED: first OutputData frame AV'd at OutputWheelData+0x67
-        // (fault 0x123587, event log -> map). KU_VEHICLE_PHYSICS_PTR stays as asm provenance only.
-        // (2026-08-25: the raw lpcThis/lpcVehicle views are gone with the by-name wheel walk.)
-        Vehicle::SimpleVehiclePhysics* lpSimple =
-            reinterpret_cast<Vehicle::SimpleVehiclePhysics*>(mVehicleBody.GetVehiclePhysics());
+        VecFloat lvfVehicleRadius = GetEntitySphereSize();
+        Matrix44Affine lCarTransform;
+        GetTransform(lCarTransform);
+        Vector3 lCarPosition = lCarTransform.Pos();
+        bool lbHackIsOldCar = false;
+        if (mpDeformationSpec->maWheelSpecs[0].liTagPointIndex == -1)
+        {
+            lbHackIsOldCar = true;
+        }
 
-        // The wheel detach flag the asm reads once before the loop (*(spec+112) == -1).
-        const char* lpcSpec  = reinterpret_cast<const char*>(mpDeformationSpec);
-        const bool  lbApplySteer = (*reinterpret_cast<const s32*>(lpcSpec + 112) == -1);
-
-        // ⭐⭐ CORRECTED 2026-08-24 (deform-land wave; BOOT-MEASURED -- the old model fired the
-        // sphere-size tripwire 799 times in one run). The running bound v127 is NOT a scalar
-        // seeded from zero and folded with |wheel WORLD position| (a coordinate magnitude, ~3000 m
-        // in Paradise City): the asm SEEDS it from this car's OWN entity radius
-        // (this+0x66D0 == mLastLinearVelocityPlusEntityRadius, w lane), folds per-wheel
-        // DISTANCE-FROM-VEHICLE + radius exactly like UpdateAndOutputJointStates' detached-part
-        // fold (the same vaddfp/vcmpgtfp/vmaxfp/vsel cascade @0x8260914C..0x8260915C), and at the
-        // tail min-clamps + stores it BACK INTO THE MEMBER (vrlimi mask 1 @0x8260919C ->
-        // stvx this+0x66D0) before asserting THE MEMBER.
-        f32 lfEntitySphereSize = mLastLinearVelocityPlusEntityRadius.mV.v[3];
-
-        // The assembled per-wheel state block (the stack WheelPhysicalStates the asm copies out
-        // with operator= at the tail). The console seeds only the eight flag bytes
-        // (0x82608EA8/0x82608EAC `stw r29(0)` -> mabWheelExists / mabWheelAttached); the rows of a
-        // detached wheel whose record was reclaimed stay whatever the stack held. The PC zero-fills
-        // the whole block -- a deterministic instance of that indeterminate content.
         WheelPhysicalStates lWheelStates;
-        std::memset(&lWheelStates, 0, sizeof(lWheelStates));
-
-        // Per-wheel transform assembly (the do/while over the four wheels; the asm walks
-        // `vehicle + 304 + 224*wheel` and tests the detached discriminator at +215 from the
-        // per-wheel base -- i.e. maWheels[wheel].mu8State: SimpleVehiclePhysics' console
-        // wheel array is at +0x130 stride 0xE0 and the state byte is Wheel+0xD7, all three
-        // pinned in BrnSimpleVehiclePhysics.h's X360Layout table).
-        //
-        // ⭐⭐ BY NAME (wheel-blank regression fix, 2026-08-25). The old transcription kept
-        // the RAW CONSOLE walk on the HOST object -- the same defect class this function's
-        // own vehicle-pointer read was fixed for on 08-24, one paragraph up: the host Wheel
-        // carries a widened pointer at +0xD0, so BOTH the stride (224 -> host sizeof(Wheel))
-        // AND the state byte's offset moved, and `vehicle+304+224*w+215` read GARBAGE. A
-        // garbage byte that happens to read 2 classifies the wheel DETACHED, skips the live
-        // arm, and publishes an all-zero row -- which the L3 readback then copies over the
-        // real wheel pose: the car renders WHEEL-LESS. This is exactly how the user-visible
-        // "no tyres while driving" regression escaped the 08-24 wave's own fix -- that wave
-        // fixed the zero-SEEDED block but left the discriminator read raw, so whether a
-        // wheel published depended on uninitialised host bytes that flip once the car is
-        // driving. (The boot [carrender] snapshot passes because the stand-in pose owns the
-        // wheels before the deformation entries exist.)
         for (s32 liWheel = 0; liWheel < 4; ++liWheel)
         {
-            const u8 lu8WheelPhysState =
-                lpSimple->GetWheel(static_cast<Vehicle::EVehicleDrivenWheel>(liWheel))->mu8State;
-
-            if (lu8WheelPhysState == 2)
+            Vehicle::Wheel* lpWheel = GetVehiclePhysics()->SimpleVehiclePhysics::GetWheel(static_cast<Vehicle::EVehicleDrivenWheel>(liWheel));
+            if (!lpWheel->IsDetached())
             {
-                // ---- DETACHED arm, LANDED 2026-09-02 (deform close-out wave) ----
-                // 0x82608F74  bl sub_825E8308 == DetachedWheelManager::GetWheel(EntityId, liWheel)
-                //   (r4 = the handling id's entity word, r5 = the wheel index; the callee matches
-                //   owner byte, entity index AND the packed part index == wheel index).
-                // 0x82608FDC..0x82608FFC  the record's four render-transform rows -> the output row
-                //   (+0x00..+0x30), rec+0x60 mLinearVelocity -> +0x40, a zero vector -> +0x50.
-                // 0x82609000..0x826090D0  wheels 0 and 2 (the LEFT pair) are pre-multiplied by
-                //   lInverseX (DWARF :3445) == diag(-1, 1, -1) with a zero translation row, i.e.
-                //   (-xAxis, yAxis, -zAxis, wAxis): the wheel mesh is authored for the right side.
-                // 0x82609114 / 0x82609118  stb 1,-4 ; stb 0,0  ->  exists = 1, attached = 0.
-                // 0x826090D4..0x82609154  |rec pos - car pos| (vrsqrtefp + two Newton steps,
-                //   zero-guarded) ; radius = rec+0x7C ; if (dist <= KVF_MAX) size = max(size,
-                //   dist + radius) -- the loop's ONLY sphere fold (the live arm has none, G18-D2).
-                // r4 = the high dword of the handling id (RigidBodyId::GetEntityId, DWARF :3442).
-                CgsSceneManager::EntityId lVehicleEntityId;
-                lVehicleEntityId = static_cast<u32>(static_cast<u64>(mHandlingBodyID) >> 32);
-                const PhysicalWheel* lpPhysWheel = lpWheelMgr->GetWheel(lVehicleEntityId, liWheel);   // :3442
-                if (lpPhysWheel != 0)
-                {
-                    Matrix44Affine lWheelTransform = *lpPhysWheel->GetRenderTransform();
-                    if (liWheel == 0 || liWheel == 2)
-                    {
-                        // ARTIST 0x82609070..0x826090D0: retain the zero
-                        // products and fused adds, including W and translation.
-                        const __vector4 x = lWheelTransform.xAxis.mV;
-                        const __vector4 y = lWheelTransform.yAxis.mV;
-                        const __vector4 z = lWheelTransform.zAxis.mV;
-                        const __vector4 w = lWheelTransform.wAxis.mV;
-                        const __vector4 zero = __vspltisw(0);
-                        const __vector4 one = __vcfsx(__vspltisw(1), 0);
-                        const __vector4 negOne = __vcfsx(__vspltisw(-1), 0);
-                        __vector4 rx = __vmulfp(negOne, x);
-                        __vector4 ry = __vmulfp(zero, x);
-                        __vector4 rz = __vmulfp(zero, x);
-                        __vector4 rw = __vmaddfp(zero, x, w);
-                        rx = __vmaddfp(zero, y, rx);
-                        ry = __vmaddfp(one, y, ry);
-                        rz = __vmaddfp(zero, y, rz);
-                        rw = __vmaddfp(zero, y, rw);
-                        lWheelTransform.xAxis.mV = __vmaddfp(zero, z, rx);
-                        lWheelTransform.yAxis.mV = __vmaddfp(zero, z, ry);
-                        lWheelTransform.zAxis.mV = __vmaddfp(negOne, z, rz);
-                        lWheelTransform.wAxis.mV = __vmaddfp(zero, z, rw);
-                    }
-                    lWheelStates.maStates[liWheel].mWorldSpaceTransform       = lWheelTransform;
-                    lWheelStates.maStates[liWheel].mWorldSpaceVelocity        = lpPhysWheel->GetLinearVelocity();
-                    lWheelStates.maStates[liWheel].mWorldSpaceAngularVelocity.mV = __vspltisw(0);
-                    lWheelStates.mabWheelExists[liWheel]   = true;    // stb 1, -4
-                    lWheelStates.mabWheelAttached[liWheel] = false;   // stb 0,  0
-
-                    const Vector3 lToWheel = vpu::Subtract(lpPhysWheel->GetRenderTransform()->Pos(),
-                                                           lpSimple->GetTransform().Pos());
-                    const f32 lfDist = vpu::Magnitude(lToWheel);
-                    if (lfDist <= KVF_MAX_DEFORMABLE_OBJECT_SPHERE_SIZE.mV.x)
-                    {
-                        const f32 lfReach = lfDist + lpPhysWheel->GetRadius();
-                        if (lfReach > lfEntitySphereSize)
-                        {
-                            lfEntitySphereSize = lfReach;
-                        }
-                    }
-                }
-                // No record (the slot was reclaimed): the row stays zero-seeded, exists = 0 --
-                // the console leaves the block's seed too (0x82608F7C beq -> loc_82609160).
+                lWheelStates.maStates[liWheel].mWorldSpaceTransform =
+                    GetVehiclePhysics()->GetWheelsWorldTransfrom(static_cast<Vehicle::EVehicleDrivenWheel>(liWheel), lbHackIsOldCar);
+                lWheelStates.maStates[liWheel].mWorldSpaceVelocity = lpWheel->mBodyPointVelocity;
+                lWheelStates.maStates[liWheel].mWorldSpaceAngularVelocity =
+                    lWheelStates.maStates[liWheel].mWorldSpaceTransform.GetX() * lpWheel->GetAngularVelocity();
+                lWheelStates.mabWheelExists[liWheel] = true;
+                lWheelStates.mabWheelAttached[liWheel] = true;
             }
             else
             {
-                // Live: the attached vehicle's world wheel transform (homed call).
-                const Matrix44Affine lWheelTransform =
-                    lpSimple->GetWheelsWorldTransfrom(static_cast<Vehicle::EVehicleDrivenWheel>(liWheel), lbApplySteer);
+                const PhysicalWheel* lpPhysWheel = lpDetachedWheelMan->GetWheel(mHandlingBodyID.GetEntityId(), liWheel);
+                if (lpPhysWheel != 0)
+                {
+                    Matrix44Affine lInverseX;
+                    lInverseX.SetIdentity();
+                    lWheelStates.maStates[liWheel].mWorldSpaceVelocity = lpPhysWheel->GetLinearVelocity();
+                    lWheelStates.maStates[liWheel].mWorldSpaceAngularVelocity = Vector3(0.0f, 0.0f, 0.0f);
+                    lWheelStates.maStates[liWheel].mWorldSpaceTransform = *lpPhysWheel->GetRenderTransform();
+                    if (liWheel == 0 || liWheel == 2)
+                    {
+                        lInverseX.SetX(Vector3(-1.0f, 0.0f, 0.0f));
+                        lInverseX.SetZ(Vector3(0.0f, 0.0f, -1.0f));
+                        lWheelStates.maStates[liWheel].mWorldSpaceTransform = lInverseX * lWheelStates.maStates[liWheel].mWorldSpaceTransform;
+                    }
+                    lWheelStates.mabWheelExists[liWheel] = true;
+                    lWheelStates.mabWheelAttached[liWheel] = false;
 
-                // ⭐ THE LIVE WHEEL ROW IS WRITTEN NOW (2026-08-24, deform-land wave;
-                // BOOT-MEASURED: with the block left zero-seeded, the newly-live readback L3
-                // published zero transforms + exists=0 over UpdatePhysicsState's good wheel
-                // poses and the car rendered WHEEL-LESS). 2026-09-02 (traffic-deformation wave):
-                // BY NAME, now that WheelPhysicalStates is homed -- and the SECOND byte the
-                // console's live arm writes is restored (the old raw-offset transcription wrote
-                // only the exists byte; TrafficEntityModule::ProcessDeformationData reads
-                // "exists && !attached" as a torn-off wheel and marks the car FATALLY CRASHING).
-                //
-                // ⭐ The whole 0x60-byte entry, store for store (crash parity G18-D1, 2026-09-23;
-                // r31 = block + 0x60*w + 0x20, r28 = &maWheels[w], r23 = 0xA0):
-                //     0x82608F3C..0x82608F4C  the four transform rows       -> entry+0x00..+0x30
-                //     0x82608F38 lvx128 v13 = wheel+0xA0 (mBodyPointVelocity)
-                //     0x82608F50 stvx128 v13                                -> entry+0x40
-                //     0x82608F30/34 lvx128 wheel+0x30 (mIntegrationVariables) ; vspltw 0
-                //     0x82608F48 vmulfp128 v0 = row0 * splat(x)  (all four lanes)
-                //     0x82608F54 stvx128 v0                                 -> entry+0x50
-                //     0x82608F58  stb r24, -4(r10)   mabWheelExists[w]   = 1
-                //     0x82608F5C  stb r24,  0(r10)   mabWheelAttached[w] = 1
-                // The two velocity rows used to stay at the memset zero under a 'remaining
-                // per-wheel scalars stay zero-seeded until the interior is homed' FLAG -- stale
-                // once WheelPhysicalStates and Wheel were both named. The angular row is the
-                // inlined Wheel::GetAngularVelocity (the spin rate, mIntegrationVariables.x, as a
-                // splat -- DWARF :3424 scope) times the wheel's world X axis (vpu::operator*).
-                // PS3 twin 0x77781C: `lvx v0,wheel,48 ; vspltw 0 ; vmaddfp row0*splat+0` -> +0x50,
-                // `lvx v0,wheel,160` -> +0x40.
-                const Vehicle::Wheel* lpWheel = lpSimple->GetWheel(static_cast<Vehicle::EVehicleDrivenWheel>(liWheel));
-                // ARTIST 0x82608F30..0x82608F54: splat spin X and multiply all four lanes.
-                const __vector4 lvWheelSpin = __vspltw(lpWheel->mIntegrationVariables.mV, 0);
-                lWheelStates.maStates[liWheel].mWorldSpaceTransform       = lWheelTransform;
-                lWheelStates.maStates[liWheel].mWorldSpaceVelocity        = lpWheel->mBodyPointVelocity;
-                lWheelStates.maStates[liWheel].mWorldSpaceAngularVelocity.mV = __vmulfp(lWheelTransform.xAxis.mV, lvWheelSpin);
-                lWheelStates.mabWheelExists[liWheel]   = true;
-                lWheelStates.mabWheelAttached[liWheel] = true;
-
-                // ⛔ NO entity-sphere fold on this arm (crash parity G18-D2, 2026-09-23). The live
-                // arm ends `b loc_82609160` @0x82608F60 -- the loop increment -- without naming
-                // v127 (the running sphere size); the ONLY v127 update in the loop is the detached
-                // arm's vaddfp/vcmpgtfp/vmaxfp128/vsel cascade @0x8260914C..0x8260915C. PS3
-                // 0x77781C agrees (its live arm never writes v31), and the DWARF scopes the
-                // distance locals (lCarToWheelVec, lvfWheelDistance, lIsTooFarAway :3464-:3468)
-                // inside the detached-wheel scope only. The PC used to fold |wheel - car| here.
+                    Vector3 lWheelPosition = lpPhysWheel->GetRenderTransform()->Pos();
+                    Vector3 lCarToWheelVec = lWheelPosition - lCarPosition;
+                    VecFloat lvfWheelDistance = rw::math::vpu::Magnitude(lCarToWheelVec);
+                    VecFloat lvfWheelRadius = lpPhysWheel->GetRadius();
+                    rw::math::vpu::MaskScalar lIsTooFarAway = rw::math::vpu::CompGreaterThan(lvfWheelDistance, KVF_MAX_DEFORMABLE_OBJECT_SPHERE_SIZE);
+                    lvfVehicleRadius = rw::math::vpu::Select(lIsTooFarAway, lvfVehicleRadius,
+                                                             rw::math::vpu::Max(lvfVehicleRadius, lvfWheelDistance + lvfWheelRadius));
+                }
             }
         }
 
-        // Tail: min-clamp + store the member's w lane (vminfp @0x8260917C; vrlimi mask 1 +
-        // stvx this+0x66D0 @0x8260919C..0x826091A8), then the bounds tripwire ON THE MEMBER.
-        // ⭐ KVF_MAX_DEFORMABLE_OBJECT_SPHERE_SIZE (unk_82FB8070) = splat(100.0), static-init
-        // writer @0x82C5D660 -- the old "un-recovered rodata" flag is retired.
-        if (lfEntitySphereSize > KVF_MAX_DEFORMABLE_OBJECT_SPHERE_SIZE.mV.x)
-        {
-            lfEntitySphereSize = KVF_MAX_DEFORMABLE_OBJECT_SPHERE_SIZE.mV.x;
-        }
-        mLastLinearVelocityPlusEntityRadius.SetPlus(lfEntitySphereSize);
-        CGS_ASSERT_AT(lfEntitySphereSize <= (KVF_MAX_DEFORMABLE_OBJECT_SPHERE_SIZE.mV.x + 1.0f),
-                   "GetEntitySphereSize() <= (KVF_MAX_DEFORMABLE_OBJECT_SPHERE_SIZE + 1.0f)", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 3479);
+        SetEntitySphereSize(rw::math::vpu::Min(lvfVehicleRadius, KVF_MAX_DEFORMABLE_OBJECT_SPHERE_SIZE));
+        CGS_ASSERT_AT(GetEntitySphereSize() <= (KVF_MAX_DEFORMABLE_OBJECT_SPHERE_SIZE + 1.0f),
+                      "GetEntitySphereSize() <= (KVF_MAX_DEFORMABLE_OBJECT_SPHERE_SIZE + 1.0f)", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 3479);
 
-        // Write into the entity-module output interface entry BY NAME (2026-08-24: the interface
-        // interior is homed now; the console offsets the asm indexes with are recorded in the
-        // KU_EM_* constants above as provenance).
-        const u32 luEntry = lpOutEM->GetNumEntries();
-
-        // muNumEntries < KU_MAX_DEFORMATION_MODELS (non-gating tripwire).
-        CGS_ASSERT_AT(luEntry < KU_EM_MAX_ENTRIES, "muNumEntries < KU_MAX_DEFORMATION_MODELS", CGS_ARTIST_BRNDEFORMATIONOUTPUTINTERFACE_H_FILE, 593);
-
-        // Volume id: maBaseIDs[n] = the handling-body VolumeInstanceId with the low 32 bits
-        // cleared -- asm 0x826091EC `ld r11, 0x6710(this)` (mHandlingBodyID) then 0x826091F4
-        // `clrrdi r31, r11, 32` (keep only the entity word in the high dword) then the stdx.
-        // ⭐ CORRECTED 2026-08-24 (deform-land wave): the old FLAG placeholder stored
-        // mu16DeformableObjectIndex here, whose entity-owner byte is 0 -- the readback's L3 leg
-        // (owner byte must be E_ENTITYTYPE_RACECAR == 1) would have rejected every entry.
-        lpOutEM->SetBaseId(luEntry,
-                           GetHandlingBodyVolumeInstanceId().muId
-                               & CgsSceneManager::VolumeInstanceId::KU_ENTITY_ID_MASK);
-
-        // Wheel state: a3[100*n+60] = the assembled WheelPhysicalStates block (homed operator=).
-        *reinterpret_cast<WheelPhysicalStates*>(lpOutEM->GetWheelStateSlot(luEntry)) = lWheelStates;
-
-        // ++muNumEntries.
-        lpOutEM->SetNumEntries(luEntry + 1u);
+        CgsSceneManager::VolumeInstanceId lId;
+        lId.Set(mHandlingBodyID.GetEntityId(), 0);
+        lpOutput->AddWheelStates(lId, lWheelStates);
     }
 
     // =================================================================================================
@@ -5425,84 +4286,51 @@ namespace Deformation
 
     }
 
-    // ===========================================================================================
-    // UpdateAndOutputJointStates  @ 0x82609AE8  (183 insns; landed 2026-08-24, deform-land wave)
-    //
-    // For each of this car's live PHYSICAL parts (mau8PhysicalBodyPartPoolIndex[0..
-    // mi16NumPhysicalParts), pool slots resolved through the detached-part manager):
-    //   - still JOINTED (part->IsJoinedToVehicle()): emit a JointedPartStateEvent
-    //     { vehicle entity id (the handling-body volume id's entity word, `ld 0x6710` hi-dword),
-    //       part type (ikPart->spec GetPartType, spec+476),
-    //       joint rotation proportion (GetJointRotationProportion),
-    //       hinge velocity (mLocalGraphicsPositionPlusJointVelocity.w, part+0x170 lane w) }
-    //     via AddEventSafe onto lpOut->mJointedPartStateQueue (lpOut + 0x74).
-    //   - DETACHED: grow the running entity sphere size to cover the part --
-    //     dist = |part->GetPosition() - vehiclePos| (vehicle transform row 3, vehicle+0x40);
-    //     if (dist <= KVF_MAX_DEFORMABLE_OBJECT_SPHERE_SIZE)
-    //         size = max(size, dist + part->GetSphereRadius());
-    // Tail: mLastLinearVelocityPlusEntityRadius.w = min(size, KVF_MAX) and the non-gating
-    // tripwire "GetEntitySphereSize() <= (KVF_MAX_DEFORMABLE_OBJECT_SPHERE_SIZE + 1.0f)"
-    // (BrnDeformableObject.cpp:3959). Per-part asserts as baked: "lpPart != NULL" (:3905),
-    // "lpIKPart != NULL" (:3913), "IsJoinedToVehicle()" (BrnPhysicalBodyPart.h:276).
-    // ===========================================================================================
-    void DeformableObject::UpdateAndOutputJointStates(DeformationOutputInterface* lpOut,
-                                                      DetachedPartManager* lpPartMgr)
+    // ARTIST 0x82609AE8 (DWARF BrnDeformableObject.cpp:3886). Reports each hinged part's orientation and speed; a part that has
+    // left the car instead grows the car's bounding sphere while it is near enough.
+    void DeformableObject::UpdateAndOutputJointStates(DeformationOutputInterface* lpOutput,
+                                                      DetachedPartManager* lpDetachedPartManager)
     {
-        f32 lfSphereSize = mLastLinearVelocityPlusEntityRadius.mV.v[3];   // v127 = splat(+0x66D0 lane w)
+        PhysicalBodyPart* lpPart;
+        const IKBodyPart* lpIKPart;
+        s32 liPartListIndex;
+        JointedPartStateEvent lEvent;
+        VecFloat lvfVehicleRadius = GetEntitySphereSize();
+        Matrix44Affine lCarTransform;
+        GetTransform(lCarTransform);
+        Vector3 lCarPosition = lCarTransform.Pos();
 
-        const Vehicle::SimpleVehiclePhysics* lpVehicle = mVehicleBody.GetVehiclePhysics();
-        const Vector3 lVehiclePos = lpVehicle->GetTransform().Pos();  // v125 = vehicle+0x40
-
-        const s32 liNumParts = static_cast<s32>(mi16NumPhysicalParts);
-        for (s32 liPart = 0; liPart < liNumParts; ++liPart)
+        for (liPartListIndex = 0; liPartListIndex < mi16NumPhysicalParts; ++liPartListIndex)
         {
-            PhysicalBodyPart* lpPart =
-                lpPartMgr->GetPartFromIndex(static_cast<u16>(mau8PhysicalBodyPartPoolIndex[liPart]));
+            lpPart = lpDetachedPartManager->GetPartFromIndex(mau8PhysicalBodyPartPoolIndex[liPartListIndex]);
             CGS_ASSERT_AT(lpPart != 0, "lpPart != NULL", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 3905);
-
             if (lpPart->IsJoinedToVehicle())
             {
-                const IKBodyPart* lpIKPart = lpPart->GetIKPart();
+                lpIKPart = lpPart->GetIKPart();
                 CGS_ASSERT_AT(lpIKPart != 0, "lpIKPart != NULL", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 3913);
-
-                JointedPartStateEvent lEvent;
-                lEvent.mVehicleId = static_cast<u32>(
-                    GetHandlingBodyVolumeInstanceId().muId >> 32);            // `ld 0x6710; srdi 32`
-                lEvent.meType = lpIKPart->GetPartType();                        // *(ikPart+8) -> spec+0x1DC
+                lEvent.mVehicleId = mHandlingBodyID.GetEntityId();
+                lEvent.meType = lpIKPart->GetPartType();
                 lEvent.mfCurrentOrientation = lpPart->GetJointRotationProportion().GetFloat();
-
-                // The asm re-tests the jointed flag between the two reads (IsJoinedToVehicle(),
-                // BrnPhysicalBodyPart.h:276) -- a non-gating tripwire.
-                CGS_ASSERT_AT(lpPart->IsJoinedToVehicle(), "IsJoinedToVehicle()", CGS_ARTIST_BRNPHYSICALBODYPART_H_FILE, 276);
-                lEvent.mfHingeVelocity = lpPart->GetJointVelocity().GetFloat();          // part+0x170 lane w
-
-                lpOut->mJointedPartStateQueue.AddEventSafe(lEvent);
+                lEvent.mfHingeVelocity = lpPart->GetJointVelocity();
+                lpOutput->AddJointedPartStateEvent(lEvent);
             }
             else
             {
-                // Detached: cover the part with the entity sphere (zero-guarded magnitude).
-                const f32 lfDist =
-                    vpu::Magnitude(vpu::Subtract(lpPart->GetPosition(), lVehiclePos));
-                if (lfDist <= KVF_MAX_DEFORMABLE_OBJECT_SPHERE_SIZE.mV.x)            // vcmpgtfp/vsel arm
-                {
-                    const f32 lfCover = lfDist + lpPart->GetSphereRadius();
-                    if (lfCover > lfSphereSize)
-                    {
-                        lfSphereSize = lfCover;                                 // vmaxfp
-                    }
-                }
+                s32 liPartPoolIndex = mau8PhysicalBodyPartPoolIndex[liPartListIndex];
+                PhysicalBodyPart* lpPart = lpDetachedPartManager->GetPartFromIndex(static_cast<u16>(liPartPoolIndex));
+                Vector3 lPartPosition = lpPart->GetRigidBodyTransform().Pos();
+                Vector3 lCarToPartVec = lPartPosition - lCarPosition;
+                VecFloat lvfPartDistance = rw::math::vpu::Magnitude(lCarToPartVec);
+                VecFloat lvfPartRadius = lpPart->GetSphereRadius();
+                rw::math::vpu::MaskScalar lIsTooFarAway = rw::math::vpu::CompGreaterThan(lvfPartDistance, KVF_MAX_DEFORMABLE_OBJECT_SPHERE_SIZE);
+                lvfVehicleRadius = rw::math::vpu::Select(lIsTooFarAway, lvfVehicleRadius,
+                                                         rw::math::vpu::Max(lvfVehicleRadius, lvfPartDistance + lvfPartRadius));
             }
         }
 
-        // Tail: clamp + store the w lane only (vrlimi mask 1), then the sphere-size tripwire.
-        if (lfSphereSize > KVF_MAX_DEFORMABLE_OBJECT_SPHERE_SIZE.mV.x)               // vminfp
-        {
-            lfSphereSize = KVF_MAX_DEFORMABLE_OBJECT_SPHERE_SIZE.mV.x;
-        }
-        mLastLinearVelocityPlusEntityRadius.SetPlus(lfSphereSize);
-
-        CGS_ASSERT_AT(lfSphereSize <= (KVF_MAX_DEFORMABLE_OBJECT_SPHERE_SIZE.mV.x + 1.0f),
-                   "GetEntitySphereSize() <= (KVF_MAX_DEFORMABLE_OBJECT_SPHERE_SIZE + 1.0f)", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 3959);
+        SetEntitySphereSize(rw::math::vpu::Min(lvfVehicleRadius, KVF_MAX_DEFORMABLE_OBJECT_SPHERE_SIZE));
+        CGS_ASSERT_AT(GetEntitySphereSize() <= (KVF_MAX_DEFORMABLE_OBJECT_SPHERE_SIZE + 1.0f),
+                      "GetEntitySphereSize() <= (KVF_MAX_DEFORMABLE_OBJECT_SPHERE_SIZE + 1.0f)", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 3959);
     }
 
     // :3973 -- UpdateDeformedBBox's tolerance, ARTIST slot 0x82CD193C (unk_82FB9B30 <- 0x82C5DAA0 <- flt_82002138 == 0.01).
@@ -5550,9 +4378,8 @@ namespace Deformation
 	// =============================================================================================
 	void DeformableObject::GetBoundingBox(CgsGeometric::Box* lpBoxOut)
 	{
-		Matrix44Affine lTransform;
-		GetTransform(lTransform);
-		lTransform.Pos() = lTransform.Pos() + mpDeformationSpec->mCurrentCOMOffset;
+		Matrix44Affine lTransform = GetVehiclePhysics()->GetTransform();
+		lTransform.SetW(lTransform.GetW() + mpDeformationSpec->mCurrentCOMOffset);
 		lpBoxOut->Set(lTransform, mpDeformationSpec->mHandlingBodyDimensions, 0.0f);
 	}
 
@@ -5578,9 +4405,10 @@ namespace Deformation
     void DeformableObject::GetAlignedDeformedBoundingBox(CgsGeometric::Box* lpBoxOut)
     {
         const CgsGeometric::AxisAlignedBox lCarAABB = mVehicleBody.GetVehiclePhysics()->GetDeformableAABB();
-        Matrix44Affine lCarBoxTransform = mVehicleBody.GetVehiclePhysics()->GetTransform();
+        Matrix44Affine lCarBoxTransform;
+        GetTransform(lCarBoxTransform);
         const Vector3 lOffset = (lCarAABB.mMin + lCarAABB.mMax) * rw::math::vpu::GetVecFloat_Half();
-        lCarBoxTransform.wAxis += rw::math::vpu::TransformVector(lOffset, lCarBoxTransform);
+        lCarBoxTransform.Pos() += rw::math::vpu::TransformVector(lOffset, lCarBoxTransform);
         lpBoxOut->Set(lCarBoxTransform,
                       (lCarAABB.mMax - lCarAABB.mMin) * rw::math::vpu::GetVecFloat_Half() - KVF_CAR_BBOX_SHRINK,
                       VecFloat(0.0f));
@@ -5824,65 +4652,48 @@ namespace Deformation
         }
     }
 
-    // =================================================================================================
-    // PrepareLocators @ 0x825BA010
-    //   Copy the streamed spec's three locator lists (generic, light, camera) into this car's live
-    //   VehicleLocatorData table: for each locator, copy its 4-row Matrix44Affine frame + its tag-point
-    //   type, bounds-asserting (index < spec count; tag type < E_TAGPOINT_COUNT==57; live count <
-    //   category max). The three live counts are zeroed first.
-    //
-    //   Seed generic (max 15), light (max 24), then camera (max 1) locators. The live counts
-    //   must accompany the transforms: effects use them to find the car's exhaust points.
-    // =================================================================================================
+    // ARTIST 0x825BA010 (DWARF BrnDeformableObject.cpp:4140): copies the spec's generic, light and camera locators, in this order.
+    // The camera count is cleared twice (stores 0x825BA038 and 0x825BA04C).
     void DeformableObject::PrepareLocators()
     {
-        // Clear the three live category counts (asm: result[305]=result[716]=result[975]=0).
-        mLocatorData.miNumCameraLocators  = 0;
-        mLocatorData.miNumLightLocators   = 0;
+        mLocatorData.miNumCameraLocators = 0;
+        mLocatorData.miNumLightLocators = 0;
         mLocatorData.miNumGenericLocators = 0;
 
-        // --- generic locators (asm: spec+36 count / spec+40 array; dest stride 16 dwords; max 15) ---
-        const u32 luNumGeneric = mpDeformationSpec->mGenericTags.GetNumLocatorPoints();
-        for (u32 luIndex = 0; luIndex < luNumGeneric; ++luIndex)
+        u32 luNumLocators = mpDeformationSpec->GetGenericLocators().GetNumLocatorPoints();
+        mLocatorData.miNumCameraLocators = 0;
+        for (u32 luIndex = 0; luIndex < luNumLocators; ++luIndex)
         {
-            CGS_ASSERT_AT(luIndex < mpDeformationSpec->mGenericTags.GetNumLocatorPoints(), "luIndex < muNumLocators", CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_H_FILE, 104);
-            const LocatorPointSpec* lpLocator = mpDeformationSpec->mGenericTags.GetLocatorSpec(luIndex);
-            const ETagPointType leType = lpLocator->meTagPointType;
-            CGS_ASSERT_AT(leType < E_TAGPOINT_COUNT, "lpLocator->meTagPointType < E_TAGPOINT_COUNT", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 4152);
+            const LocatorPointSpec* lpLocator = mpDeformationSpec->GetGenericLocators().GetLocatorSpec(luIndex);
+            CGS_ASSERT_AT(lpLocator->meTagPointType < E_TAGPOINT_COUNT, "lpLocator->meTagPointType < E_TAGPOINT_COUNT", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 4152);
             CGS_ASSERT_AT(mLocatorData.miNumGenericLocators < KI_NUM_GENERIC_LOCATORS,
                        "mLocatorData.miNumGenericLocators < KI_MAX_GENERIC_LOCATORS", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 4153);
             mLocatorData.maGenericLocators[mLocatorData.miNumGenericLocators] = lpLocator->mLocatorMatrix;
-            mLocatorData.maGenericLocatorTypes[mLocatorData.miNumGenericLocators] = leType;
+            mLocatorData.maGenericLocatorTypes[mLocatorData.miNumGenericLocators] = lpLocator->meTagPointType;
             ++mLocatorData.miNumGenericLocators;
         }
 
-        // --- light locators (asm: spec+52 count / spec+56 array; dest stride 16; max 24) ------------
-        const u32 luNumLight = mpDeformationSpec->mLightTags.GetNumLocatorPoints();
-        for (u32 luIndex = 0; luIndex < luNumLight; ++luIndex)
+        luNumLocators = mpDeformationSpec->GetLightLocators().GetNumLocatorPoints();
+        for (u32 luIndex = 0; luIndex < luNumLocators; ++luIndex)
         {
-            CGS_ASSERT_AT(luIndex < mpDeformationSpec->mLightTags.GetNumLocatorPoints(), "luIndex < muNumLocators", CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_H_FILE, 104);
-            const LocatorPointSpec* lpLocator = mpDeformationSpec->mLightTags.GetLocatorSpec(luIndex);
-            const ETagPointType leType = lpLocator->meTagPointType;
-            CGS_ASSERT_AT(leType < E_TAGPOINT_COUNT, "lpLocator->meTagPointType < E_TAGPOINT_COUNT", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 4164);
+            const LocatorPointSpec* lpLocator = mpDeformationSpec->GetLightLocators().GetLocatorSpec(luIndex);
+            CGS_ASSERT_AT(lpLocator->meTagPointType < E_TAGPOINT_COUNT, "lpLocator->meTagPointType < E_TAGPOINT_COUNT", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 4164);
             CGS_ASSERT_AT(mLocatorData.miNumLightLocators < KI_NUM_LIGHT_LOCATORS,
                        "mLocatorData.miNumLightLocators < KI_MAX_LIGHT_LOCATORS", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 4165);
             mLocatorData.maLightLocators[mLocatorData.miNumLightLocators] = lpLocator->mLocatorMatrix;
-            mLocatorData.maLightLocatorTypes[mLocatorData.miNumLightLocators] = leType;
+            mLocatorData.maLightLocatorTypes[mLocatorData.miNumLightLocators] = lpLocator->meTagPointType;
             ++mLocatorData.miNumLightLocators;
         }
 
-        // --- camera locators (asm: spec+44 count / spec+48 array; dest stride 16; max 1) ------------
-        const u32 luNumCamera = mpDeformationSpec->mCameraTags.GetNumLocatorPoints();
-        for (u32 luIndex = 0; luIndex < luNumCamera; ++luIndex)
+        luNumLocators = mpDeformationSpec->GetCameraLocators().GetNumLocatorPoints();
+        for (u32 luIndex = 0; luIndex < luNumLocators; ++luIndex)
         {
-            CGS_ASSERT_AT(luIndex < mpDeformationSpec->mCameraTags.GetNumLocatorPoints(), "luIndex < muNumLocators", CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_H_FILE, 104);
-            const LocatorPointSpec* lpLocator = mpDeformationSpec->mCameraTags.GetLocatorSpec(luIndex);
-            const ETagPointType leType = lpLocator->meTagPointType;
-            CGS_ASSERT_AT(leType < E_TAGPOINT_COUNT, "lpLocator->meTagPointType < E_TAGPOINT_COUNT", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 4176);
+            const LocatorPointSpec* lpLocator = mpDeformationSpec->GetCameraLocators().GetLocatorSpec(luIndex);
+            CGS_ASSERT_AT(lpLocator->meTagPointType < E_TAGPOINT_COUNT, "lpLocator->meTagPointType < E_TAGPOINT_COUNT", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 4176);
             CGS_ASSERT_AT(mLocatorData.miNumCameraLocators < KI_NUM_CAMERA_LOCATORS,
                        "mLocatorData.miNumCameraLocators < KI_MAX_CAMERA_LOCATORS", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 4177);
             mLocatorData.maCameraLocators[mLocatorData.miNumCameraLocators] = lpLocator->mLocatorMatrix;
-            mLocatorData.maCameraLocatorTypes[mLocatorData.miNumCameraLocators] = leType;
+            mLocatorData.maCameraLocatorTypes[mLocatorData.miNumCameraLocators] = lpLocator->meTagPointType;
             ++mLocatorData.miNumCameraLocators;
         }
     }
@@ -5942,50 +4753,45 @@ namespace Deformation
         }
     }
 
-    // ARTIST 0x825E0EC8: start at the streamed rest frame, apply driven-point skinning,
-    // then follow a hinged physical part in the vehicle's graphics frame.
-    void DeformableObject::UpdateLocator(Matrix44Affine& lrTransform, ETagPointType& lreType,
-                                         const LocatorPointSpec* lpSpec,
-                                         const rw::math::vpu::Matrix44Affine& lrInverseVehicleGraphics,
-                                         DetachedPartManager* lpPartMgr)
+    // ARTIST 0x825E0EC8 (DWARF BrnDeformableObject.cpp:4268). A locator follows its skinned point; on a hinged part it also takes
+    // the part's own transform, brought back into the car's space, and on a detached part it is marked unused.
+    void DeformableObject::UpdateLocator(Matrix44Affine& lOutputMatrix, ETagPointType& lOutType,
+                                         const LocatorPointSpec* lpLocator,
+                                         Matrix44Affine::InParam lInverseCarGraphicsTransorm,
+                                         DetachedPartManager* lpDetachedPartManager)
     {
-        CGS_ASSERT_AT(lpSpec != 0, "lpLocator", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 4272);
-        CGS_ASSERT_AT(lpSpec->mu8SkinPoint < 128, "lpLocator->mu8SkinPoint < 128", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 4273);
-        CGS_ASSERT_AT(lpPartMgr != 0, "lpDetachedPartManager", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 4274);
+        CGS_ASSERT_AT(lpLocator, "lpLocator", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 4272);
+        CGS_ASSERT_AT(lpLocator->mu8SkinPoint < 128, "lpLocator->mu8SkinPoint < 128", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 4273);
+        CGS_ASSERT_AT(lpDetachedPartManager, "lpDetachedPartManager", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 4274);
 
-        const s32 liPartIndex = lpSpec->miIkPartIndex;
-        CGS_ASSERT_AT(liPartIndex < mpDeformationSpec->GetNumberOfIKParts(),
-                   "liPartIndex < mpDeformationSpec->GetNumIKParts()", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 4277);
+        Vector3 lPosition;
+        s32 liPartIndex = lpLocator->miIkPartIndex;
+        CGS_ASSERT_AT(liPartIndex < mpDeformationSpec->GetNumIKParts(), "liPartIndex < mpDeformationSpec->GetNumIKParts()",
+                      CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 4277);
 
-        lrTransform = lpSpec->mLocatorMatrix;
-        lrTransform.wAxis = rw::math::vpu::Add(
-            lrTransform.wAxis, maVerletOffsets_Scratch[lpSpec->mu8SkinPoint].GetVector3());
+        lOutputMatrix = lpLocator->mLocatorMatrix;
+        lOutputMatrix.Pos() += maVerletOffsets_Scratch[lpLocator->mu8SkinPoint].GetVector3();
 
-        if (liPartIndex == -1)
-            return;
-
-        if (maPartStates[liPartIndex] == E_PART_STATE_HINGED)
+        if (liPartIndex != -1)
         {
-            // Console reloads the rest matrix in this arm, then adds the streamed mesh
-            // offset and subtracts both the part graphics position and vehicle COM offset.
-            const Vector3& lrMeshOffset = mpDeformationSpec->mMeshOffset;
-            const Vector3& lrPartGraphicsPosition =
-                maIKParts[liPartIndex].GetSpec()->GetPartGraphicsTransform().wAxis;
-            const Vector3& lrCOMOffset =
-                GetVehiclePhysics()->GetAttribs()->mBaseAttribs.mCOMOffset;
-            lrTransform.wAxis.mV = __vaddfp(lrTransform.wAxis.mV,
-                __vsubfp(__vsubfp(lrMeshOffset.mV, lrCOMOffset.mV), lrPartGraphicsPosition.mV));
+            if (maPartStates[liPartIndex] == E_PART_STATE_HINGED)
+            {
+                lOutputMatrix = lpLocator->mLocatorMatrix;
+                lOutputMatrix.Pos() += maVerletOffsets_Scratch[lpLocator->mu8SkinPoint].GetVector3();
+                Matrix44Affine::InParam lPartMat = maIKParts[liPartIndex].GetPartGraphicsTransform();
+                lPosition = mpDeformationSpec->mMeshOffset - GetVehiclePhysics()->GetAttribs()->mBaseAttribs.mCOMOffset
+                            - lPartMat.Pos();
+                lOutputMatrix.Pos() += lPosition;
 
-            const PhysicalBodyPart* lpPart =
-                lpPartMgr->GetPartFromIndex(static_cast<u16>(maIKParts[liPartIndex].GetPartPoolIndex()));
-            // First product: physical part transform with local graphics minus initial COM
-            // offset rotated into world. Second product: world to vehicle graphics space.
-            lrTransform = rw::math::vpu::Mult(lrTransform, lpPart->GetRenderTransform());
-            lrTransform = rw::math::vpu::Mult(lrTransform, lrInverseVehicleGraphics);
+                Matrix44Affine lRenderTransform = lpDetachedPartManager->GetPartFromIndex(maIKParts[liPartIndex].GetPartPoolIndex())->GetRenderTransform();
+                lOutputMatrix = lOutputMatrix * lRenderTransform;
+                lOutputMatrix = lOutputMatrix * lInverseCarGraphicsTransorm;
+            }
+            if (maPartStates[liPartIndex] == E_PART_STATE_DETATCHED)
+            {
+                lOutType = E_TAGPOINT_COUNT;
+            }
         }
-
-        if (maPartStates[liPartIndex] == E_PART_STATE_DETATCHED)
-            lreType = E_TAGPOINT_COUNT;
     }
 
     // =============================================================================================
@@ -6021,21 +4827,6 @@ namespace Deformation
 
     // :361 / :365 / :370 (GetVehiclePhysics x2, GetTransform) are header-inline now: see BrnDeformableObject.h.
 
-    // :383 -- the world -> model affine inverse of the attached body's transform.
-    // NO out-of-line symbol on either console: every caller inlines it.
-    // The X360 inlining that forced it is DeformationSensor::ValidateAndAddContact @0x825E1788's
-    // vehicle arm -- 0x825E1970..0x825E198C is the vmrglw/vmrghw 3x3 transpose and
-    // 0x825E199C..0x825E19A4 the negated-Pos cascade, i.e. exactly
-    // rw::math::vpu::InverseOfMatrixWithOrthonormal3x3 over vehPhys+0x10 (mTransform). The DWARF
-    // names the pair explicitly in that function's inline list (BrnPhysicsUnity2.cpp:10334:
-    // GetInverseTransform -> InverseOfMatrixWithOrthonormal3x3), so this body is that call, not a
-    // guess. The 3x3 is a pure rotation on a vehicle body, which is why the cheap orthonormal
-    // inverse (transpose + -R^T*Pos) is the one the console uses rather than the general adjugate.
-    void DeformableObject::GetInverseTransform(Matrix44Affine& lrOut)
-    {
-        lrOut = rw::math::vpu::InverseOfMatrixWithOrthonormal3x3(
-            mVehicleBody.GetVehiclePhysics()->GetTransform());
-    }
 
     // :387 -- the attached body's world-space linear velocity (vehPhys+0x50), copied out.
     void DeformableObject::GetLinearVelocity(Vector3& lrOut) const

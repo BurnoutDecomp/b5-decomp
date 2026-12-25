@@ -124,7 +124,7 @@ namespace CgsCollision
         // (0x82611F44) and ::DoPropInstanceWorldContactGeneration (0x826124A0) -- measured
         // xrefs -- both landed in wave Q6 round 1 in PropManager_wQ2_03.cpp.
         // ==========================================================================================
-        void AddPrimitive(const ::rw::collision::Volume* lpVolume, Matrix44Affine lTransform,
+        void AddPrimitive(const ::rw::collision::Volume* lpVolume, Matrix44Affine::InParam lTransform,
                           f32 lfPadding, u16 lu16PrimitiveTag);                 // @0x82814AB8
 
         // AddPrimitive(Sphere*) @ 0x82814508 (25 insns) — append a single-sphere record: stamp a

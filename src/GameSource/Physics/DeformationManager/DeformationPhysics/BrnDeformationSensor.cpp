@@ -857,7 +857,9 @@ namespace Deformation
 	//   [latch] WALLFACE nrm 0.512652 0 0.858597 | pen 208.821777 basis 1.000000 t 208.821747
 	//           latched 0        <- "t" was a WORLD COORDINATE, so the t <= 1.0 gate could not pass
 	// =============================================================================================
-	void DeformationSensor::StoreContact(Matrix44Affine::InParam lInverseVehicleTransform,
+	// __forceinline: ARTIST expands the one call (ValidateAndAddContact 0x825E189C..0x825E1AC0) and keeps no copy; the plain
+	// member stays a call.
+	__forceinline void DeformationSensor::StoreContact(Matrix44Affine::InParam lInverseVehicleTransform,
 	                                     const CgsSceneManager::SceneManagerIO::PotentialContact& lPotentialContact,
 	                                     DeformableObject* lpOtherVehicle,
 	                                     DeformationSensor* lpOtherSensor)

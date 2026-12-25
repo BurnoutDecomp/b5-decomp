@@ -991,7 +991,7 @@ VecFloat GetFOVDegsToFitObjectToScreenSize(VecFloat lFOVDegs,
 //   0x82221F8C              CreateLookAt(origin, that) -- the offset aim
 //   0x82221F94..0x8222203C  the four-row vmaddfp cascade == Mult(offsetAim, lLookAt)
 // ----------------------------------------------------------------------------
-Matrix44Affine CreateAdjustedLookAt(Matrix44Affine lLookAt,
+Matrix44Affine CreateAdjustedLookAt(Matrix44Affine::InParam lLookAt,
                                     VecFloat lHorizontalFOVDegs,
                                     VecFloat lAspectRatio,
                                     Vector2 lScreenSpaceOffset)

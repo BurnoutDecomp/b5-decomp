@@ -40,7 +40,13 @@ namespace Props
         // at 0x82627BD4..0x82627BE8 says exactly what it does. Full evidence, including what is
         // measured and what is deliberately NOT written, is on the body.
         // ⚠️ Prepare() IS still declaration-only: no caller, no folded site, not invented.
-        void            Construct();                       // :47
+        // :47; expanded in PropManager::CreatePart (0x82627BBC, 0x82627BD4..0x82627BE0), no copy in ARTIST.
+        void            Construct()
+        {
+            mLinearVelocity.SetZero();
+            mAngularVelocity.SetZero();
+            mbUpdated = false;
+        }
         bool            Prepare();                          // :51
 
         // ⭐ INLINED 2026-08-18 (breakable-props keystone), by the same measurement that

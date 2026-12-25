@@ -412,7 +412,10 @@ namespace Deformation
         void GetTransform(Matrix44Affine& lrOut) const { lrOut = mVehicleBody.GetVehiclePhysics()->GetTransform(); }        // :370
         Matrix44Affine GetTransformDelta() const { return mVehicleBody.GetVehiclePhysics()->GetTransformDelta(); }                                              // :373
         void SetTransform(const rw::math::vpu::Matrix44Affine* lpTransform);                    // :378
-        void GetInverseTransform(Matrix44Affine& lrOut);                                        // :383
+        void GetInverseTransform(Matrix44Affine& lrOut)
+        {
+            lrOut = rw::math::vpu::InverseOfMatrixWithOrthonormal3x3(mVehicleBody.GetVehiclePhysics()->GetTransform());
+        }                                      // :383
         void GetLinearVelocity(Vector3& lrOut) const;                                           // :387
         void GetAngularVelocity(Vector3& lrOut) const { lrOut = mVehicleBody.GetVehiclePhysics()->GetAngularVelocity(); }                                          // :391
         Vector3 GetHalfExtents();                                                               // :394
@@ -456,12 +459,12 @@ namespace Deformation
         // absorption sets / materials). DECLARE-ONLY (ApplyCarCarImpulse calls it BY NAME).
         VecFloat GetVehicleWorldRestitution(const StoredImpulseContact& lContact) const;        // :459
 
-        void OutputWheelData(s32 liWheelIndex, DeformationOutputInterfaceForEntityModules* lpOutEM,
-                             DetachedWheelManager* lpWheelMgr);                                  // :465
+        void OutputWheelData(s32 liIndex, DeformationOutputInterfaceForEntityModules* lpOutput,
+                             DetachedWheelManager* lpDetachedWheelMan);                                  // :465
         void UpdateAndOutputJointStates(DeformationOutputInterface* lpOut,
                                         DetachedPartManager* lpPartMgr);                         // :470
 
-        void OutputState(CarState* lpCarState);                                                 // :473
+        void OutputState(CarState* lpState);                                                 // :473
         s16 GetNumPhysicalParts() const { return mi16NumPhysicalParts; }                        // :476 (inlined walls leg 4)
         s16 GetNumHingedParts() const { return mi16NumHingedParts; }                            // :480 (inlined walls leg 4)
         // :491/:501. World-space contact generation for the body parts / detached wheels. FLAG: the
@@ -772,7 +775,7 @@ namespace Deformation
             return VecFloat(__vspltw(mLastLinearVelocityPlusEntityRadius.mV, 3));
         }
         void ResetSensors(Vector3Plus lA, Vector3 lB, Vector3 lC, Vector3 lD);                  // :713
-        void PrepareIKPart(s32 liIndex);                                                        // :717
+        void PrepareIKPart(s32 liPartIndex);                                                        // :717
         void ClearVariables();                                                                  // :720
         IKBodyPart* GetBodyPartByType(EBodyParts leType);                                       // :723
         s32 GetNonDetachedJointedPart(s32 liIndex);                                             // :727
@@ -801,15 +804,19 @@ namespace Deformation
         void UpdateLocators(DetachedPartManager* lpPartMgr);                                    // :797
         void UpdateLocator(Matrix44Affine& lrTransform, ETagPointType& lreType,
                            const LocatorPointSpec* lpSpec,
-                           const rw::math::vpu::Matrix44Affine& lrParent,
+                           Matrix44Affine::InParam lrParent,
                            DetachedPartManager* lpPartMgr);                                      // :805
         void UpdateVelocity(VecFloat lvfTimeStep);                                              // :809
-        bool ShouldDetachWheel(const TagPoint* lpTagPoint);                                     // :814
+        // DWARF h:814. No copy in ARTIST: DrawDetachedWheels (0x825DEE74..0x825DEEC0) and UpdateWheels expand it.
+        bool ShouldDetachWheel(const TagPoint* lpTagPoint)
+        {
+            return rw::math::vpu::MagnitudeSquared(lpTagPoint->GetOffsetFromInitialPosition()) > lpTagPoint->GetDetachThresholdSquared();
+        }
         void ResetJointVelocities(DetachedPartManager* lpPartMgr);                              // :818
         void GetInitialCompressionScalesAndLimits(DeformationResetType leResetType, VecFloat lvfTime,
                                                   Vector3Plus& lrScales, Vector3& lrLimitA,
                                                   Vector3& lrLimitB);                            // :826
-        void RenderSensors(CgsDev::Debug3DImmediateRender* lpRender, s32 liSelectedSensor) const;   // :832 (r5 = DeformationDebugComponent::miSelectedSensor)
+        void RenderSensors(CgsDev::Debug3DImmediateRender* lpDisplay, s32 liSelectedSensor) const;   // :832 (r5 = DeformationDebugComponent::miSelectedSensor)
     };
 
     // =============================================================================================
@@ -836,6 +843,36 @@ namespace Deformation
     inline void DeformableObject::ResetEntitySphereSize()
     {
         mLastLinearVelocityPlusEntityRadius.SetPlus(rw::math::vpu::Magnitude(mVehicleBody.GetVehiclePhysics()->GetHalfExtent()));
+    }
+
+    // DWARF BrnDeformableObject.h:929 (body in this header; ARTIST 0x825C1EA8, asserts :952 .. :956). Each sensor writes its own
+    // record; an axle position is the wheel's tag point at the wheel's own height.
+    inline void DeformableObject::OutputState(CarState* lpState)
+    {
+        VecFloat lvfRunningTotalDeformation = rw::math::vpu::GetVecFloat_Zero();
+        u8 luNumSensors = mpDeformationSpec->GetNumDeformationSensors();
+        lpState->mu8NumSensors = luNumSensors;
+        for (s32 liSensor = 0; liSensor < luNumSensors; ++liSensor)
+        {
+            lvfRunningTotalDeformation += maDeformationSensors[liSensor].OutputState(&lpState->maSensors[liSensor]);
+        }
+        lpState->mfSummedDisplacementSquared = lvfRunningTotalDeformation.GetFloat();
+        lpState->mDeformedBBox = GetVehiclePhysics()->GetDeformableAABB();
+
+        s32 liNumWheels = 4;
+        for (s32 liWheel = 0; liWheel < liNumWheels; ++liWheel)
+        {
+            Vehicle::Wheel* lpWheel = GetVehiclePhysics()->SimpleVehiclePhysics::GetWheel(static_cast<Vehicle::EVehicleDrivenWheel>(liWheel));
+            CGS_ASSERT_AT(lpWheel != 0, "lpWheel", CGS_ARTIST_BRNDEFORMABLEOBJECT_H_FILE, 952);
+
+            const WheelSpec* lpWheelSpec = mpDeformationSpec->GetWheelSpec(liWheel);
+            CGS_ASSERT_AT(lpWheelSpec != 0, "lpWheelSpec", CGS_ARTIST_BRNDEFORMABLEOBJECT_H_FILE, 955);
+            CGS_ASSERT_AT(lpWheelSpec->liTagPointIndex != -1, "lpWheelSpec->liTagPointIndex != -1", CGS_ARTIST_BRNDEFORMABLEOBJECT_H_FILE, 956);
+            const TagPoint* lpTagPoint = &maTagPoints[lpWheelSpec->liTagPointIndex];
+            Vector3 lWheelPos = lpTagPoint->GetPosition();
+            lWheelPos.SetY(lpWheel->GetPosition().GetY());
+            lpState->maWheelTagPoints[liWheel] = lWheelPos;
+        }
     }
 }
 }

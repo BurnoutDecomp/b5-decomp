@@ -76,9 +76,9 @@ namespace CgsGeometric
         void Set(Vector3 lPosition, Vector3 lDirection, VecFloat lvfRadius, VecFloat lvfLength)
         {
             mPositionAndRadius.SetVector3(lPosition);
-            mPositionAndRadius.SetPlus(lvfRadius.mV.w);      // vrlimi128 -> word 3
+            mPositionAndRadius.SetPlus(lvfRadius);      // vrlimi128 -> word 3
             mDirectionAndLength.SetVector3(lDirection);
-            mDirectionAndLength.SetPlus(lvfLength.mV.w);     // vrlimi128 -> word 3
+            mDirectionAndLength.SetPlus(lvfLength);     // vrlimi128 -> word 3
         }
 
         // --------------------------------------------------------------------

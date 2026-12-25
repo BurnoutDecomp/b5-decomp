@@ -57,7 +57,7 @@ namespace Props
         // --- accessors reconstructed in this batch (bodies in BrnPropInstance.cpp) ---
 
         // 0x825DE370 -- validate + store the world transform (all four rows).
-        void SetTransform(Matrix44Affine lTransform);
+        void SetTransform(Matrix44Affine::InParam lTransform);
 
         // 0x825DE5F8 -- validate + store the angular velocity.
         void SetAngularVelocity(Vector3 lAngularVelocity);

@@ -2,6 +2,7 @@
 #define BRN_PHYSICS_DEFORMATION_BRNWHEELPHYSICALSTATES_H
 #include "types.hpp"
 #include "BrnCommonTypes.h"   // Matrix44Affine, Vector3
+#include <string.h>           // memset
 // =============================================================================
 // BrnWheelPhysicalStates.h  (OWNING HEADER for
 //   BrnPhysics::Deformation::WheelPhysicalStates)
@@ -50,6 +51,14 @@ struct CGS_ALIGN(16) WheelPhysicalStates
     };
 
     static const u32 KU_NUM_WHEELS = 4;
+
+    // DWARF lists the constructor among DeformableObject::OutputWheelData's calls; ARTIST clears both flag arrays there
+    // (0x82608EA8, 0x82608EAC) and nothing else.
+    WheelPhysicalStates()
+    {
+        memset(mabWheelExists, 0, sizeof(mabWheelExists));
+        memset(mabWheelAttached, 0, sizeof(mabWheelAttached));
+    }
 
     WheelPhysicalState maStates[KU_NUM_WHEELS];     // +0x000 (stride 0x60)
     bool               mabWheelExists[KU_NUM_WHEELS];    // +0x180

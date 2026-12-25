@@ -143,8 +143,8 @@ namespace Deformation
         const DeformableObject* lpDeformableObject,
         RigidBodyId lHandlingBodyId, CgsSceneManager::EntityId lGlobalCarId,
         s32 liPartIndex, const IKBodyPart* lpPart,
-        Matrix44Affine lLocalRenderTransform,
-        Matrix44Affine lVehicleTransform,
+        Matrix44Affine::InParam lLocalRenderTransform,
+        Matrix44Affine::InParam lVehicleTransform,
         Vector3 lInitialLinearVelocity,
         Vector3 lInitialAngularVelocity)
     {
@@ -373,15 +373,12 @@ namespace Deformation
             // vspltw 0 ; stvx v0,0x90(r1)` (0x8260E358..0x8260E364), then `lfs f0,0x90(r1) ; fadds f0,f1,f0`
             // (0x8260E374..0x8260E37C). The plain f32 add and a VecFloat operand both lose it
             // (standalone 29.0 and 29.3 against 31.7 for this spelling).
-            const f32 lfExtraPartSphereRadius =
-                (rw::math::vpu::Magnitude(lpPart->GetLinearVelocity()) * VecFloat(KF_FRAME_TIMESTEP)).GetFloat()
-                + KF_TRIANGLE_CACHE_PADDING;
+            f32 lfExtraPartSphereRadius = VecFloat((rw::math::vpu::Magnitude(lpPart->GetLinearVelocity()) / 60.0f).GetFloat() + 0.1f);
 
             lpSceneUpdateInterface->UpdateCachedObjectPosition(
-                static_cast<s32>((lpPart->GetContactVolumeInstanceId().muId & 0xFFull)
-                                 + KU_PART_TRIANGLE_CACHE_SLOT_BASE),
+                lpPart->GetTriangleCacheSlot(),
                 lpPart->GetPosition(),
-                lpPart->GetSphereRadius() + static_cast<f32>(VecFloat(lfExtraPartSphereRadius)));
+                lpPart->GetSphereRadius() + lfExtraPartSphereRadius);
         }
     }
 

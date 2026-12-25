@@ -216,7 +216,9 @@ public:
     // DWARF CgsRandom.h:94. Header-inline on the console; the vector-slot draw
     // PlaceOnTrackManager::GetValuesForCarSelect @0x822D3470 expands (see CgsRandom.cpp).
     // Returns the [0, 1) fraction, splatted, like RandomFloat().
-    rw::math::vpu::VecFloat RandomVecFloat()
+    // __forceinline: ARTIST expands every draw (DeformableObject::Update 0x826494DC..0x82649554 included) and has no copy; the
+    // plain in-class form leaves a call there.
+    __forceinline rw::math::vpu::VecFloat RandomVecFloat()
     {
         // DWARF's locals (_compile/Lion_Unity.cpp:4253, CgsRandom.h:432 / :434): luOldestBufferIndex, lvResultPlusOne.
         // ARTIST: the vector slot is (muOldestBufferIndex + 3) & 4, the value lane 0 of the quad already there

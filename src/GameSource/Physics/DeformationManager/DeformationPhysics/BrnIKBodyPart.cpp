@@ -380,85 +380,64 @@ namespace Deformation
     // VecFloat globals -- 500/5000/1200, X360-initializer-recovered there and INDEPENDENTLY
     // re-derived from the PS3 static initializer this wave: a value cross-witness.)
 
-    bool IKBodyPart::CheckForDetachment(f32 lfImpulse, s32& lriDetachJointIndexOut) const
+    // ARTIST 0x825C14B0 (DWARF BrnIKBodyPart.cpp:376). A part may leave the car once one of its tag points is stretched past its
+    // detach threshold; the jointed tag point stretched least is handed back as the hinge. A part with no such joint, and the
+    // part types 1 to 3, also need this frame's biggest sensor impulse inside the detachment band.
+    bool IKBodyPart::CheckForDetachment(f32 lfTimeStep, s32& liOutJointsTagIndex) const
     {
-        s32 liCandidate       = -1;         // v7
-        f32 lfSmallestExcess  = 100000.0f;  // v8
-        f32 lfLargestExcess   = -100000.0f; // FP31
-        f32 lfMaxImpulse      = 0.0f;       // v127 (vspltisw 0 seed)
+        const TagPoint* lpTagPoint;
+        f32 lfLowestDeformation = 100000.0f;       // ARTIST 0x820080E8
+        f32 lfHighestDeformation = -100000.0f;     // ARTIST 0x820936E0
+        s32 liLowestDeformedTagIndex = -1;
+        f32 lfSquaredDeformation;
+        f32 lfModifiedDeformation;
+        VecFloat lvfBiggestSensorImpulse = rw::math::vpu::GetVecFloat_Zero();
 
-        const s32 liNumTagPoints = GetNumberOfTagPoints();
-        for ( s32 li = 0; li < liNumTagPoints; ++li )
+        for (s32 liPointIndex = 0; liPointIndex < GetNumberOfTagPoints(); ++liPointIndex)
         {
-            CGS_ASSERT_AT(li >= 0, "liIndex >= 0", CGS_ARTIST_BRNIKBODYPART_H_FILE, 264);                          // h:264
-            CGS_ASSERT_AT(li < liNumTagPoints, "liIndex < GetNumberOfTagPoints()", CGS_ARTIST_BRNIKBODYPART_H_FILE, 257);   // h:257 (the header line ARTIST bakes)
-
-            const TagPoint* lpTag  = GetTagPoint(li);
-            const TagPointSpec* lpSpec = const_cast<TagPoint*>(lpTag)->GetSpec();
-
-            const f32 lfImpA = lpTag->GetDeformationSensorA()
-                                   ->mPointDisplacement_BiggestImpulseThisFrame.GetPlus();
-            const f32 lfImpB = lpTag->GetDeformationSensorB()
-                                   ->mPointDisplacement_BiggestImpulseThisFrame.GetPlus();
-            f32 lfPair = (lfImpA > lfMaxImpulse) ? lfImpA : lfMaxImpulse;   // vmaxfp fold
-            lfMaxImpulse = (lfImpB > lfPair) ? lfImpB : lfPair;
-
-            const Vector3& lrPos     = lpTag->GetPosition();
-            const Vector3& lrInitial = lpSpec->GetInitialPosition();
-            const f32 lfDx = lrPos.GetX() - lrInitial.GetX();
-            const f32 lfDy = lrPos.GetY() - lrInitial.GetY();
-            const f32 lfDz = lrPos.GetZ() - lrInitial.GetZ();
-            const f32 lfExcess = (lfDx * lfDx + lfDy * lfDy + lfDz * lfDz)
-                               - lpSpec->GetDetachThresholdSquared();      // spec +56
-
-            if ( lfExcess > lfLargestExcess )
+            lpTagPoint = GetTagPoint(liPointIndex);
+            lfSquaredDeformation = rw::math::vpu::MagnitudeSquared(lpTagPoint->GetOffsetFromInitialPosition());
+            lfModifiedDeformation = lfSquaredDeformation - lpTagPoint->GetDetachThresholdSquared();
+            lvfBiggestSensorImpulse = rw::math::vpu::Max(lvfBiggestSensorImpulse, lpTagPoint->GetDeformationSensorA()->GetBiggestImpulseThisFrame());
+            lvfBiggestSensorImpulse = rw::math::vpu::Max(lvfBiggestSensorImpulse, lpTagPoint->GetDeformationSensorB()->GetBiggestImpulseThisFrame());
+            lfHighestDeformation = rw::math::fpu::Max(lfHighestDeformation, lfModifiedDeformation);
+            if (lfModifiedDeformation < lfLowestDeformation && lpTagPoint->HasJoint())
             {
-                lfLargestExcess = lfExcess;                                // the fsel fold
-            }
-            if ( lfExcess < lfSmallestExcess && lpSpec->GetJointIndex() != -1
-                 && static_cast<u8>(lpSpec->GetJointIndex()) != 255u )
-            {
-                lfSmallestExcess = lfExcess;
-                liCandidate = li;
+                lfLowestDeformation = lfModifiedDeformation;
+                liLowestDeformedTagIndex = liPointIndex;
             }
         }
 
-        if ( lfLargestExcess <= 0.0f )   // nothing stretched past its threshold (the at-rest exit)
+        if (lfHighestDeformation > 0.0f)
         {
-            lriDetachJointIndexOut = liCandidate;
-            return false;
-        }
+            CGS_ASSERT_AT(liLowestDeformedTagIndex == -1 || GetTagPoint( liLowestDeformedTagIndex )->HasJoint(),
+                          "liLowestDeformedTagIndex == -1 || GetTagPoint( liLowestDeformedTagIndex )->HasJoint()", CGS_ARTIST_BRNIKBODYPART_H_FILE, 409);
+            CGS_ASSERT_STREAM_AT(liLowestDeformedTagIndex == -1
+                                 || (GetTagPoint( liLowestDeformedTagIndex )->GetJointIndex() < GetNumberOfJoints()
+                                     && GetTagPoint( liLowestDeformedTagIndex )->GetJointIndex() >= 0),
+                                 liLowestDeformedTagIndex << "," << GetTagPoint( liLowestDeformedTagIndex )->GetJointIndex(),
+                                 CGS_ARTIST_BRNIKBODYPART_H_FILE, 412);
+            liOutJointsTagIndex = liLowestDeformedTagIndex;
 
-        if ( liCandidate != -1 )
-        {
-            const TagPointSpec* lpCandSpec =
-                const_cast<TagPoint*>(GetTagPoint(liCandidate))->GetSpec();
-            CGS_ASSERT_AT(static_cast<u8>(lpCandSpec->GetJointIndex()) != 255u,
-                       "liLowestDeformedTagIndex == -1 || GetTagPoint( liLowestDeformedTagIndex )->HasJoint()", CGS_ARTIST_BRNIKBODYPART_H_FILE, 409);   // h:409
-            CGS_ASSERT_AT(lpCandSpec->GetJointIndex() < GetNumberOfJoints(),
-                       "GetTagPoint( liLowestDeformedTagIndex )->GetJointIndex() < GetNumberOfJoints()", CGS_ARTIST_BRNIKBODYPART_H_FILE, 412);          // h:412
-        }
-        lriDetachJointIndexOut = liCandidate;
+            VecFloat lvfMaxImpulse;
+            if (IsToughenedPart())
+            {
+                lvfMaxImpulse = KVF_MAX_IMPULSE_FOR_DETACHMENT_TOUGH;
+            }
+            else
+            {
+                lvfMaxImpulse = KVF_MAX_IMPULSE_FOR_DETACHMENT;
+            }
 
-        const f32 lfMaxBand = IsToughenedPart() ? KVF_MAX_IMPULSE_FOR_DETACHMENT_TOUGH.GetFloat()
-                                                : KVF_MAX_IMPULSE_FOR_DETACHMENT.GetFloat();
-
-        const s32 liPartType = static_cast<s32>(GetPartType());   // spec +476
-
-        if ( liCandidate == -1 || liPartType == 1 || liPartType == 2 || liPartType == 3 )
-        {
-            if ( KVF_MIN_IMPULSE_FOR_DETACHMENT.GetFloat() > lfMaxImpulse )
+            if ((liLowestDeformedTagIndex == -1 || GetPartType() == 3 || GetPartType() == 1 || GetPartType() == 2)
+                && (lvfBiggestSensorImpulse < KVF_MIN_IMPULSE_FOR_DETACHMENT || lvfBiggestSensorImpulse > lvfMaxImpulse))
             {
                 return false;
             }
-            if ( lfMaxImpulse > lfMaxBand )
-            {
-                return false;
-            }
+            return true;
         }
-
-        (void)lfImpulse;   // the X360-dropped trailing scalar (the caller's impulse; unused here)
-        return true;
+        liOutJointsTagIndex = liLowestDeformedTagIndex;
+        return false;
     }
 
 }

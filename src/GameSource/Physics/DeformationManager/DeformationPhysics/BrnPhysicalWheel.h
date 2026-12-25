@@ -65,7 +65,7 @@ namespace Deformation
         // BrnPhysicalWheel.h:132. Bind the detached wheel: its packed id, cylinder radius +
         // half-height, and its initial render transform.
         void Prepare(BurnoutWheelBodyID lWheelBodyId, f32 lfRadius, f32 lfHalfHeight,
-                     Matrix44Affine lRenderTransform);
+                     Matrix44Affine::InParam lRenderTransform);
 
         // BrnPhysicalWheel.h:137. Tear down: remove from the sim + scene.
         void Release(CgsPhysics::PhysicsSimulationIO::InputBuffer* lpSimInput,

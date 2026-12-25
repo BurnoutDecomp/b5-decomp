@@ -8,6 +8,8 @@
 #include "GameSource/Physics/ContactSpies/BrnContactId.h"  // BrnPhysics::ContactId
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnCollidableBody.h"          // CollidableBody (canonical base) + ImpulseParams
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnSharedDeformationEnums.h"  // ENextSensorDirection
+#include "GameSource/Physics/DeformationManager/SharedIO/BrnDeformationState.h"                 // CarSensorState (OutputState)
+#include "SharedClasses/Physics/Deformation/BrnSensorSpec.h"                                     // SensorSpec (OutputState)
 #include "GameShared/GameClasses/Geometric/Primitives/CgsSphere.h"   // CgsGeometric::Sphere (the inline position accessors)
 #include "rw/math/vpu/matrix44affine_operation.h"   // TransformPoint (UpdateWorldPosition)
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
@@ -191,6 +193,17 @@ namespace Deformation
 		const CgsGeometric::Sphere* GetLocalSpaceSphere() const { return mpLocalSpaceSphere; }
 		const CgsGeometric::Sphere* GetWorldSpaceSphere() const { return mpWorldSpaceSphere; }
 		f32           GetScratchAmount()   const { return mfScratchAmount; }
+		// DWARF h:189 `VecFloat OutputState(SensorState *)`: fills the sensor's record and returns its squared deformation. Expanded in
+		// DeformableObject::OutputState (0x825C1EF0..0x825C1F64).
+		VecFloat OutputState(CarSensorState* lpState)
+		{
+		    lpState->mfSpecScalar = mpSpec->GetRadius();
+		    lpState->mDisplacementDelta = GetLocalPosition() - mpSpec->GetInitialOffset() - lpState->mDisplacement;
+		    lpState->mRestPosition = mpSpec->GetInitialOffset();
+		    lpState->mDisplacement = GetLocalPosition() - mpSpec->GetInitialOffset();
+		    lpState->mWorldScalarVector = GetWorldPosition();
+		    return rw::math::vpu::MagnitudeSquared(lpState->mDisplacement);
+		}
 
 		void SetLocalPosition(Vector3 lPosition) { mpLocalSpaceSphere->SetPosition(lPosition); }   // :124
 		Vector3 GetLocalPosition() const { return mpLocalSpaceSphere->GetPosition(); }            // :128
@@ -200,6 +213,7 @@ namespace Deformation
 			Vector3 lNewPos = rw::math::vpu::TransformPoint(mpLocalSpaceSphere->GetPosition(), lBodyTransform);
 			mpWorldSpaceSphere->SetPosition(lNewPos);
 		}
+		u8 GetNextSensor(ENextSensorDirection leDirection) const { return mpSpec->GetNextSensor(leDirection); }
 		void SetPointDisplacement(Vector3 lPointDisp) { mPointDisplacement_BiggestImpulseThisFrame.SetVector3(lPointDisp); }   // :145
 		void SetScratchAmount(f32 lfAmount) { mfScratchAmount = lfAmount; }
 		VecFloat GetRadius() const { return mpLocalSpaceSphere->GetRadius(); }

@@ -201,178 +201,42 @@ namespace CgsCollision
     //     +0x50         float32_t radius (sphere / capsule / cylinder)
     // =========================================================================
     void PrimitivePairListBuilder::AddPrimitive(const ::rw::collision::Volume* lpVolume,
-                                                Matrix44Affine lTransform,
+                                                Matrix44Affine::InParam lTransform,
                                                 f32 lfPadding,
                                                 u16 lu16PrimitiveTag)
     {
-        // The volume holds the native descriptor pointer at +0x40; its first
-        // word is the type ID used by the original switch.
-        const u32 luTypeID = lpVolume->GetType();
-
-        // [DIAG] NOT IN THE X360 BINARY. Opt-in one-shot (set BRN_PROP_DIAG): the first
-        // volume this builder is ever asked to convert, and which arm it took.
-        // HOW TO READ IT (re-measured 2026-08-19, wave Q6 round 2 -- the earlier text here
-        // named the wrong TUs and the wrong bat lines):
-        //   * The two prop-vs-world legs that call this -- DoPartWorldContactGeneration
-        //     (bl @0x82611F44) and DoPropInstanceWorldContactGeneration (bl @0x826124A0) --
-        //     are BODIED in PropManager_wQ2_03.cpp (MOUNTED, bat:1810), and their
-        //     dispatcher PropManager_wQ2_02.cpp is MOUNTED too as of this integration
-        //     (bat:1816, paired with PropManager_wQ_03.cpp at bat:1817). So the whole chain
-        //     into this function is live and the line IS EXPECTED TO FIRE on the first boot
-        //     that reaches a prop.
-        //   * A SILENT log therefore means the callers never ran (no prop/part event
-        //     reached BeginPropWorldContactGeneration), NOT that this switch is broken --
-        //     a different failure, and the two are easy to confuse.
-        //   * ⭐ THE DOWNSTREAM GATE IS GONE (this block used to say it survived).
-        //     ContactGeneratorJob::ExecutePrimitiveListWithTriangleList @0x82925908 (849) has
-        //     been REAL since wave Q6 round 3 (2026-08-19) -- the body lives in
-        //     ContactGeneratorJob.cpp, and the two workers it delegates to (::BuildGPInstance
-        //     @0x829222A0 and ::CollideGPInstances @0x829253C8, in the sibling partfile
-        //     ContactGeneratorJob_wQ6_01.cpp) landed with it. A correctly
-        //     built pair list now yields real contacts, so "prop fell out of the world" after
-        //     this line means something else.
-        // The getenv latch is evaluated once; a per-call getenv would be a syscall on the
-        // contact-generation path.
+        switch (lpVolume->GetType())
         {
-            static bool       sbLoggedFirstVolume = false;
-        }
-
-        switch (luTypeID)
+        case ::rw::collision::VOLUMETYPEBOX:   // ARTIST 0x82814B20
         {
-        // -----------------------------------------------------------------------------
-        // case 1 SPHERE -- loc_82814C04. Build a packed 16-byte sphere from the caller's
-        // transform position and the volume's radius, then append it.
-        //     0x82814C1C  lvx128 v13,[sphere]            read the (uninitialised) local
-        //     0x82814C24  lvlx   v0,[volume+0x50]        the radius
-        //     0x82814C2C  vspltw v0,v0,0                 broadcast it  (a VecFloat)
-        //     0x82814C30  lvx128 v12,[transform+0x30]    the centre row
-        //     0x82814C34  vrlimi128 v12,v13,1,0          keep the old w  -> SetPosition
-        //     0x82814C38  vrlimi128 v12,v0,1,0           w := radius     -> SetRadius
-        //     0x82814C3C  stvx128 v12,[sphere]
-        //     0x82814C40  bl     AddPrimitive(Sphere*)
-        // ⚠️ The two vrlimi pairs are CgsGeometric::Sphere::SetPosition(Vector3) and
-        // ::SetRadius(VecFloat) inlined -- both are DWARF-declared (CgsSphere.h:47/:51)
-        // header inlines with no standalone X360 body. Neither is DECLARED in this tree's
-        // CgsSphere.h yet (it carries only GetPosition/GetRadius, which do have X360
-        // bodies), and that header is outside this cluster's ownership, so the two lane
-        // writes are spelled directly on the named member here. REPORTED as a follow-up
-        // for CgsSphere.h's owner: adding the two DWARF setters would let this arm read
-        // like the console does.
-        // -----------------------------------------------------------------------------
-        case ::rw::collision::VOLUMETYPESPHERE:
-        {
-            CgsGeometric::Sphere lSphere;
-            lSphere.mData.mV = lTransform.Pos().mV;       // preserve all position lane bits
-            lSphere.mData.mV.w = lpVolume->GetRadius();// SetRadius(volume->radius)
-
-            AddPrimitive(&lSphere, lfPadding, lu16PrimitiveTag);
-            break;
-        }
-
-        // -----------------------------------------------------------------------------
-        // case 2 CAPSULE -- loc_82814B88. Build a packed 32-byte capsule: start position
-        // from the transform's centre row, axis from its "at" row, radius from the
-        // volume's +0x50 and length from the volume's +0x44 half-height lane. The exact
-        // store sequence is transcribed in CgsCapsule.h's Set banner.
-        // -----------------------------------------------------------------------------
-        case ::rw::collision::VOLUMETYPECAPSULE:
-        {
-            // `vspltw v12,<volume+0x50>,0` and `vspltw v13,<volume+0x44>,0` -- both
-            // scalars are broadcast to all four lanes before the w-lane insert, which is
-            // what makes Capsule::Set's two scalars VecFloat and not f32.
-            VecFloat lvfRadius;
-            lvfRadius.mV.x = lvfRadius.mV.y = lvfRadius.mV.z = lvfRadius.mV.w = lpVolume->GetRadius();
-
-            // The +0x44 union lane: CapsuleSpecificData::mfHalfHeight (volume_debug_access.h
-            // names the genuine capsule arm and its half-height).
-            const f32 lfHalfHeight = lpVolume->mCapsuleData.mfHalfHeight;
-            VecFloat lvfLength;
-            lvfLength.mV.x = lvfLength.mV.y = lvfLength.mV.z = lvfLength.mV.w = lfHalfHeight;
-
-            CgsGeometric::Capsule lCapsule;
-            lCapsule.Set(lTransform.Pos(),   // 0x82814BBC lvx128 v9,[transform+0x30]
-                         lTransform.At(),    // 0x82814BB0 lvx128 v10,[transform+0x20]
-                         lvfRadius,
-                         lvfLength);
-
-            AddPrimitive(&lCapsule, lfPadding, lu16PrimitiveTag);
-            break;
-        }
-
-        // -----------------------------------------------------------------------------
-        // case 4 BOX -- loc_82814B20. Compose the packed 80-byte box through
-        // CgsGeometric::Box::Set @0x825E6918 (an out-of-line `bl`, unlike the capsule and
-        // cylinder arms which inline their Set), then append it.
-        //     0x82814B34  lfs f0,flt_82001CC0        the fatness literal
-        //     0x82814B3C  stfs f0,[var_A0]           -> broadcast into v2 at 0x82814B64
-        //     0x82814B40..0x82814B54  volume +0x44/+0x48/+0x4C -> three contiguous f32
-        //     0x82814B58  stw r8(=0),[var_84]        the Vector3's 4th slot, zeroed
-        //     0x82814B68  lvx128 v1,[var_90]         -> the Vector3 dimensions
-        //     0x82814B6C  bl CgsGeometric::Box::Set  (r3=&box, r4=&transform, v1, v2)
-        //     0x82814B80  bl AddPrimitive(Box*)
-        // flt_82001CC0 is 0.0f -- image bytes 00000000, re-dumped from a private .i64 copy
-        // this wave (scratchpad/waveQ6/ida_addprim/out.json) and already recorded as 0.0f
-        // by a dozen committed TUs. So a collision box built from an rwcollision volume
-        // carries NO fatness / collision skin; the skin comes from the pair record's own
-        // `lfPadding` field instead.
-        // -----------------------------------------------------------------------------
-        case ::rw::collision::VOLUMETYPEBOX:
-        {
-            // BoxSpecificData{mfHx, mfHy, mfHz} at volume +0x44/+0x48/+0x4C. The asm
-            // stages the three floats individually and zeroes the 4th slot, so the
-            // dimensions are built lane by lane rather than copied as a vector.
-            const rw::collision::BoxSpecificData& lrExtent = lpVolume->mBoxData;
-            Vector3 lvDimensions;
-            lvDimensions.mV.x = lrExtent.mfHx;
-            lvDimensions.mV.y = lrExtent.mfHy;
-            lvDimensions.mV.z = lrExtent.mfHz;
-            lvDimensions.mV.w = 0.0f;              // `stw r8,[var_84]`, r8 == 0
-
-            VecFloat lvfFatness;
-            lvfFatness.mV = __vspltisw(0);           // flt_82001CC0 == 0.0f, broadcast
-
             CgsGeometric::Box lBox;
-            lBox.Set(lTransform, lvDimensions, lvfFatness);
-
+            lBox.Set(lTransform, Vector3(lpVolume->mBoxData.mfHx, lpVolume->mBoxData.mfHy, lpVolume->mBoxData.mfHz), 0.0f);
             AddPrimitive(&lBox, lfPadding, lu16PrimitiveTag);
             break;
         }
-
-        // -----------------------------------------------------------------------------
-        // case 5 CYLINDER -- loc_82814C48. Copy the caller's whole transform into the
-        // packed 80-byte cylinder and take the two scalars from the volume; the store
-        // sequence is transcribed in CgsCylinder.h's Set banner.
-        // ⚠️ The volume's +0x44 lane is CylinderSpecificData::mfHalfHeight and it is
-        // stored VERBATIM into Cylinder::mfLength -- the console does not double it. The
-        // name difference is the console's, not a conversion.
-        // -----------------------------------------------------------------------------
-        case ::rw::collision::VOLUMETYPECYLINDER:
+        case ::rw::collision::VOLUMETYPECAPSULE:   // ARTIST 0x82814B88
+        {
+            CgsGeometric::Capsule lCapsule;
+            lCapsule.Set(lTransform.Pos(), lTransform.At(), lpVolume->GetRadius(), lpVolume->mCapsuleData.mfHalfHeight);
+            AddPrimitive(&lCapsule, lfPadding, lu16PrimitiveTag);
+            break;
+        }
+        case ::rw::collision::VOLUMETYPESPHERE:   // ARTIST 0x82814C04
+        {
+            CgsGeometric::Sphere lSphere;
+            lSphere.Set(lTransform.Pos(), lpVolume->GetRadius());
+            AddPrimitive(&lSphere, lfPadding, lu16PrimitiveTag);
+            break;
+        }
+        case ::rw::collision::VOLUMETYPECYLINDER:   // ARTIST 0x82814C48
         {
             CgsGeometric::Cylinder lCylinder;
-            lCylinder.Set(lTransform,
-                          lpVolume->GetRadius(),        // 0x82814C48 lfs [volume+0x50]
-                          lpVolume->mCylinderData.mfHalfHeight);     // 0x82814C58 lfs [volume+0x44]
-
+            lCylinder.Set(lTransform, lpVolume->GetRadius(), lpVolume->mCylinderData.mfHalfHeight);
             AddPrimitive(&lCylinder, lfPadding, lu16PrimitiveTag);
             break;
         }
-
-        // -----------------------------------------------------------------------------
-        // case 3 TRIANGLE, plus NULL / AGGREGATE / anything out of range -- loc_82814CAC,
-        // which the jump table's third entry points at DIRECTLY: the console does not
-        // support a triangle volume here and says so. The message string was dumped from
-        // the image this wave (aTriedToAddARwV @0x820DB268) rather than left truncated,
-        // and the file/line the console passes are
-        // "..\\..\\..\\GameShared\\GameClasses\\SceneManager/Collision/Primitives/
-        // CgsPrimitivePairListBuilder.cpp" : 0x13F == 319 (aGamesharedGame_287
-        // @0x820DAFF0). CGS_ASSERT substitutes the host __FILE__/__LINE__, which is the
-        // established house behaviour for every assert in this tree.
-        // -----------------------------------------------------------------------------
-        case ::rw::collision::VOLUMETYPETRIANGLE:
         default:
-            CGS_FAIL(
-                       "Tried to add a RW volume that wasn't a box, capsule, sphere or "
-                       "cylinder (only these are supported)");
+            CGS_FAIL_AT("Tried to add a RW volume that wasn't a box, capsule, sphere or cylinder (only these are supported)", KAC_ARTIST_ASSERT_FILE, 319);
             break;
         }
     }

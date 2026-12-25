@@ -105,7 +105,7 @@ namespace CgsGeometric
         // reconstructed tree calls it. Declared so the DWARF's declaration set stays
         // honest -- calling it is an LNK2019.
         // --------------------------------------------------------------------
-        void Set(Matrix44Affine lTransform, Vector3Plus lDimensionsAndFatness);
+        void Set(Matrix44Affine::InParam lTransform, Vector3Plus lDimensionsAndFatness);
 
         // --------------------------------------------------------------------
         // Set(Matrix44Affine, Vector3, VecFloat) @0x825E6918 -- DWARF CgsBox.h:41.
@@ -190,7 +190,7 @@ namespace CgsGeometric
         //    CgsNumeric::IsRightHanded) and for why they are spelled inline instead of
         //    called.
         // --------------------------------------------------------------------
-        void Set(Matrix44Affine lTransform, Vector3 lDimensions, VecFloat lvfFatness)
+        void Set(Matrix44Affine::InParam lTransform, Vector3 lDimensions, VecFloat lvfFatness)
         {
             mTransform = lTransform;                        // rows 0..3, verbatim
             mDimensionsAndFatness.SetVector3(lDimensions);  // vrlimi128 v0,v13,1,0 -> xyz

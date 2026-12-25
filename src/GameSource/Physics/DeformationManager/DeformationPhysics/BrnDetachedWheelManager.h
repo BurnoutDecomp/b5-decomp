@@ -162,7 +162,7 @@ namespace Deformation
         void DetachWheel(CgsPhysics::PhysicsSimulationIO::InputBuffer* lpSimInput,
                          RigidBodyId lHandlingBodyId, u16 lu16DeformableIndex, s32 liWheelIndex,
                          f32 lfHalfHeight, f32 lfRadius,
-                         Matrix44Affine lRenderTransform, Matrix44Affine lVehicleTransform,
+                         Matrix44Affine::InParam lRenderTransform, Matrix44Affine::InParam lVehicleTransform,
                          Vector3 lInitialLinearVelocity, Vector3 lInitialAngularVelocity);
 
         // ----- per-frame drivers ---------------------------------------------------------

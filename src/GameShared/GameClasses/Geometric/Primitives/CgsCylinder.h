@@ -62,7 +62,7 @@ namespace CgsGeometric
         // float32_t), no names. RADIUS FIRST is fixed by the member order (mfRadius at
         // +0x40 precedes mfLength at +0x44) and by the store order at the one call site.
         // --------------------------------------------------------------------
-        void Set(Matrix44Affine lTransform, f32 lfRadius, f32 lfLength)
+        void Set(Matrix44Affine::InParam lTransform, f32 lfRadius, f32 lfLength)
         {
             mTransform = lTransform;   // rows 0..3, verbatim
             mfRadius   = lfRadius;     // +0x40

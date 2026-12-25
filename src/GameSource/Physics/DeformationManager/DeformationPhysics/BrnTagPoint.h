@@ -73,7 +73,7 @@ namespace Deformation
 
         // ⭐ INLINED walls leg 4 (console-inline): the spec's joint index (spec +64, s8; 255/-1 ==
         // no joint). CheckForForcedDetachment's tag scan + IKBodyPart::CheckForDetachment read it.
-        s32 GetJointIndex() const { return static_cast<s32>(mpSpec->GetJointIndex()); }
+        s32 GetJointIndex() const { return mpSpec->GetIKPartJointIndex(); }
 
         // Rest position comes from the spec (TagPointSpec::GetInitialPosition -- the xyz of
         // mInitialPositionAndDetachThreshold); the offset is current minus rest, per lane.
@@ -97,7 +97,7 @@ namespace Deformation
         // (GetJointIndex: inlined above, walls leg 4)
         bool                     HasJoint() const
         {
-            return static_cast<u8>(mpSpec->GetJointIndex()) != 0xFFu;
+            return mpSpec->GetIKPartJointIndex() != -1;
         }
     };
 }

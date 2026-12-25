@@ -321,7 +321,7 @@ namespace Deformation
     // mComOffset (+0x40) and mBoundingBoxDimensions (+0x50) are NOT written here.
     // ==============================================================================================
     void PhysicalWheel::Prepare(BurnoutWheelBodyID lWheelBodyId, f32 lfRadius, f32 lfHalfHeight,
-                                Matrix44Affine lRenderTransform)
+                                Matrix44Affine::InParam lRenderTransform)
     {
         mWheelBodyId     = lWheelBodyId;
         mRenderTransform = lRenderTransform;

@@ -21,7 +21,7 @@ namespace Props
     // into mWorldTransform (+0x00). On failure the X360 streams 'Invalid prop transform: ',
     // the transform (StrStreamBase::operator<<(Matrix44Affine), ARTIST 0x821F0FC0 called at
     // 0x825DE590) and a newline into the assert message (BrnPropInstance.h:243, li r5,0xF3).
-    void PropInstance::SetTransform(Matrix44Affine lTransform)
+    void PropInstance::SetTransform(Matrix44Affine::InParam lTransform)
     {
         CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lTransform),
                              "Invalid prop transform: " << lTransform << "\n", CGS_ARTIST_FILE, 243);

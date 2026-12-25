@@ -4398,7 +4398,7 @@ namespace vpu = ::rw::math::vpu;
 // ⚠️ HOME NOT RECOVERED -- see HEADER REQUEST D in the banner. It is a CgsCollision-side switch
 // with no DWARF name, so it stays file-local here rather than being seated under an authored name
 // in BrnPropManager.h.
-static const bool KB_USE_CONTACT_GEN_STREAM = true;   // byte_82F2A39C == 0x01, measured
+static bool KB_USE_CONTACT_GEN_STREAM = true;   // byte 0x82F2A39C (.data, 1); ARTIST loads it at both tests (0x82612078, 0x826125D4), so it is not const
 
 // (fold: an identical definition of KI_PROP_CACHE_START_INDEX was dropped here -- this TU defines it once, above)
 // (fold: an identical definition of KI_PROP_PART_CACHE_START_INDEX was dropped here -- this TU defines it once, above)
@@ -4759,7 +4759,7 @@ void PropManager::DoPartWorldContactGeneration(
     CGS_ASSERT_AT( liPartIndex < static_cast<s32>( KU_MAX_PHYSICAL_PROP_PARTS ),
                 "liPartIndex < static_cast< int32_t > ( KU_MAX_PHYSICAL_PROP_PARTS )", CGS_ARTIST_BRNPROPMANAGER_FILE, 2467);  // :2467
 
-    if ( HasPartJustBeenRemoved( lUpdatePartEvent.mEntityId, liPartIndex ) )
+    if ( HasPartJustBeenRemoved( lUpdatePartEvent.mEntityId, lUpdatePartEvent.miPhysicsSlot ) )
     {
         return;                                             // 0x82611C3C bne -> the epilogue
     }
@@ -4771,7 +4771,7 @@ void PropManager::DoPartWorldContactGeneration(
     // The streamed operands run inside the assert block, so GetValue()'s own owner tripwire (:278) fires between
     // the two pieces, as in ARTIST (0x82611C54..).
     CGS_ASSERT_STREAM_AT( liPartIndex >= 0 && liPartIndex < static_cast<s32>( KU_MAX_PHYSICAL_PROP_PARTS ),
-                          "Updated part was removed: Part ID = " << lUpdatePartEvent.mEntityId.GetValue()
+                          "Updated part was removed: Part ID = " << CgsDev::E_PRINTMODE_HEXONCE << lUpdatePartEvent.mEntityId.GetValue()
                               << ", Returned part index = " << liPartIndex,
                           CGS_ARTIST_FILE, 2478 );
 
@@ -4790,12 +4790,10 @@ void PropManager::DoPartWorldContactGeneration(
     // |linear| + |angular| * boundingRadius, scaled by the timestep and capped. See the banner for
     // the vmaddfp/vnmsubfp operand-order rule that makes this the right reading of the console's
     // rsqrt+2NR+vsel block.
-    Vector4 lvfPadding = vpu::Splat( vpu::Magnitude( lpPart->GetLinearVelocity() ) );
-    lvfPadding = lvfPadding
-               + vpu::Splat( vpu::Magnitude( lpPart->GetAngularVelocity() ) )
-                     * vpu::Splat( lpPartType->GetBoundingRadius() );         // lfs 0x28
-    lvfPadding = lvfPadding * lvfTimeStep;
-    lvfPadding = vpu::Min( lvfPadding, Vector4( KVF_MAX_PROP_PADDING.GetVector() ) ); // vminfp
+    VecFloat lvfPadding = vpu::Magnitude( lpPart->GetLinearVelocity() );
+    lvfPadding += vpu::Magnitude( lpPart->GetAngularVelocity() ) * lpPartType->GetBoundingRadius();
+    lvfPadding *= lvfTimeStep;
+    lvfPadding = vpu::Min( lvfPadding, KVF_MAX_PROP_PADDING );
 
     // The bound is RE-READ every iteration (lbz 0x2C at both 0x82611DA0 and 0x82611F4C) and the
     // counter is an 8-bit value compared UNSIGNED -- the DWARF's `uint8_t lu8Vol`.
@@ -4807,7 +4805,7 @@ void PropManager::DoPartWorldContactGeneration(
             *lpPartVolume->GetRelativeTransform() * lUpdatePartEvent.mTransform;
 
         lPrimPairList.AddPrimitive( lpPartVolume, lPartTransform,
-                                    vpu::GetComponent( lvfPadding, 0 ),   // VecFloat -> f32, in f1
+                                    lvfPadding.GetFloat(),
                                     static_cast<u16>( liPartIndex ) );    // clrlwi r29,r29,16
     }
 
@@ -4927,14 +4925,14 @@ void PropManager::DoPropInstanceWorldContactGeneration(
     CGS_ASSERT_AT( liPropIndex < static_cast<s32>( KU_MAX_PHYSICAL_PROPS ),
                 "liPropIndex < static_cast< int32_t > ( KU_MAX_PHYSICAL_PROPS )", CGS_ARTIST_BRNPROPMANAGER_FILE, 2589); // :2589
 
-    if ( HasPropJustBeenRemoved( lUpdatePropEvent.mEntityId, liPropIndex ) )
+    if ( HasPropJustBeenRemoved( lUpdatePropEvent.mEntityId, lUpdatePropEvent.miPhysicsSlot ) )
     {
         return;                                            // 0x826121B4 bne -> the epilogue
     }
 
     // :2600 -- same shared-message-buffer treatment as the DoPart twin.
     CGS_ASSERT_STREAM_AT( liPropIndex >= 0 && liPropIndex < static_cast<s32>( KU_MAX_PHYSICAL_PROPS ),
-                          "Updated prop was removed: Prop ID = " << lUpdatePropEvent.mEntityId.GetValue()
+                          "Updated prop was removed: Prop ID = " << CgsDev::E_PRINTMODE_HEXONCE << lUpdatePropEvent.mEntityId.GetValue()
                               << ", Returned prop index = " << liPropIndex,
                           CGS_ARTIST_FILE, 2600 );
 
@@ -4950,12 +4948,10 @@ void PropManager::DoPropInstanceWorldContactGeneration(
     PrimitivePairListBuilder lPrimPairList;                                       // DWARF :2613
     lPrimPairList.Prepare( lpMalloc, lpPropType->GetNumberOfVolumes() );          // lbz 0x5E
 
-    Vector4 lvfPadding = vpu::Splat( vpu::Magnitude( lpProp->GetLinearVelocity() ) );
-    lvfPadding = lvfPadding
-               + vpu::Splat( vpu::Magnitude( lpProp->GetAngularVelocity() ) )
-                     * vpu::Splat( lpPropType->GetBoundingRadius() );             // lfs 0x44
-    lvfPadding = lvfPadding * lvfTimeStep;
-    lvfPadding = vpu::Min( lvfPadding, Vector4( KVF_MAX_PROP_PADDING.GetVector() ) ); // vminfp
+    VecFloat lvfPadding = vpu::Magnitude( lpProp->GetLinearVelocity() );
+    lvfPadding += vpu::Magnitude( lpProp->GetAngularVelocity() ) * lpPropType->GetBoundingRadius();
+    lvfPadding *= lvfTimeStep;
+    lvfPadding = vpu::Min( lvfPadding, KVF_MAX_PROP_PADDING );
 
     // The bound is RE-READ every iteration (lbz 0x5E at both 0x82612328 and 0x826124A8).
     for ( u8 lu8Vol = 0; lu8Vol < lpPropType->GetNumberOfVolumes(); ++lu8Vol )
@@ -4964,13 +4960,13 @@ void PropManager::DoPropInstanceWorldContactGeneration(
         // static_assert'd in BrnPhysicsPropTypeData.h, so the typed index is exact.
         ::rw::collision::Volume* lpVolume = lpPropType->GetCollisionVolume( lu8Vol ); // DWARF :2624
 
-        const Matrix44Affine& lrRelativeTransform = *lpVolume->GetRelativeTransform();
+        const Matrix44Affine* lpRelativeTransform = lpVolume->GetRelativeTransform();
 
         const Matrix44Affine lVolumeMatrix =
-            lrRelativeTransform * lUpdatePropEvent.mTransform;                    // DWARF :2626
+            *lpRelativeTransform * lUpdatePropEvent.mTransform;                    // DWARF :2626
 
         lPrimPairList.AddPrimitive( lpVolume, lVolumeMatrix,
-                                    vpu::GetComponent( lvfPadding, 0 ),  // VecFloat -> f32, in f1
+                                    lvfPadding.GetFloat(),
                                     static_cast<u16>( liPropIndex ) );   // clrlwi r26,r26,16
     }
 
@@ -5911,25 +5907,25 @@ void PropManager::CreatePart( PropEntityID                                      
 
     CGS_ASSERT_AT( luPropTypeIndex < KU_MAX_PROP_TYPES, "luPropTypeIndex < KU_MAX_PROP_TYPES", CGS_ARTIST_BRNPROPMANAGER_FILE, 874);
     lpType = mpPhysicsData->GetType( luPropTypeIndex );
-    CGS_ASSERT_AT( li16PartIndex < lpType->GetNumberOfParts(),
+    CGS_ASSERT_AT( li16PartIndex < lpType->muNumberOfParts,
                 "li16PartIndex < lpType->muNumberOfParts", CGS_ARTIST_BRNPROPMANAGER_FILE, 876);
 
     CGS_ASSERT_AT( luPropTypeIndex < KU_MAX_PROP_TYPES, "luPropTypeIndex < KU_MAX_PROP_TYPES", CGS_ARTIST_BRNPROPMANAGER_FILE, 880);
-    CGS_ASSERT_AT( li16PartIndex < lpType->GetNumberOfParts(),
+    CGS_ASSERT_AT( li16PartIndex < lpType->muNumberOfParts,
                 "li16PartIndex < lpType->muNumberOfParts", CGS_ARTIST_BRNPROPMANAGER_FILE, 881);
     lpPartType = &lpType->GetParts()[ li16PartIndex ];
 
     lpSceneInput->AddCachedObject( KI_PROP_PART_CACHE_START_INDEX + liPropPartIndex, lpPartType->GetBoundingRadius() );
 
+    lSimulationAddBodyEvent.meState = rw::physics::ACTIVE_BODY;
     CgsPhysics::NewRigidBody* lpNewRigidBody = lSimulationAddBodyEvent.mRigidBody.GetObjectPointer();
     lpNewRigidBody->mVelocity        = lLinearVelocity;
     lpNewRigidBody->mAngularVelocity = lAngularVelocity;
+    lpNewRigidBody->mInertia.SetAngularDrag( KF_PROP_ANGULAR_DRAG );
+    lpNewRigidBody->mInertia.SetLinearDrag( KF_PROP_LINEAR_DRAG );
     lpNewRigidBody->mInertia.SetMaxLinearVelocity( KF_PROP_MAX_ANGULAR_VEL );   // ARTIST 0x82627D24: the two limits are crossed
     lpNewRigidBody->mInertia.SetMaxAngularVelocity( KF_PROP_MAX_LINEAR_VEL );   // ARTIST 0x82627D2C
-    lpNewRigidBody->mInertia.SetLinearDrag( KF_PROP_LINEAR_DRAG );
-    lpNewRigidBody->mInertia.SetAngularDrag( KF_PROP_ANGULAR_DRAG );
     lpNewRigidBody->mbSpy           = false;
-    lSimulationAddBodyEvent.meState = rw::physics::ACTIVE_BODY;
 
     lRigidBodyId.Set( lEntityId, 0, static_cast<u16>( liPropPartIndex ) );
     lSimulationAddBodyEvent.mID = lRigidBodyId;
@@ -6385,14 +6381,14 @@ void PropManager::AddPropToSim( PropEntityID                                  lE
     lSimulationAddBodyEvent.meState = lbStatic ? rw::physics::STATIC_BODY : rw::physics::ACTIVE_BODY;
 
     CgsPhysics::NewRigidBody* lpNewRigidBody = lSimulationAddBodyEvent.mRigidBody.GetObjectPointer();
-    lpNewRigidBody->mInertia.SetMaxLinearVelocity( KF_PROP_MAX_ANGULAR_VEL );   // ARTIST 0x82627598: the two limits are crossed
-    lpNewRigidBody->mInertia.SetMaxAngularVelocity( KF_PROP_MAX_LINEAR_VEL );   // ARTIST 0x826275A0
-    lpNewRigidBody->mInertia.SetInverseMass( 1.0f / lpType->GetMass() );
-    lpNewRigidBody->mInertia.SetLinearDrag( KF_PROP_LINEAR_DRAG );
-    lpNewRigidBody->mInertia.SetAngularDrag( KF_PROP_ANGULAR_DRAG );
     lpNewRigidBody->mVelocity        = lLinearVelocity;
     lpNewRigidBody->mAngularVelocity = lAngularVelocity;
     lpNewRigidBody->mbSpy            = true;
+    lpNewRigidBody->mInertia.SetAngularDrag( KF_PROP_ANGULAR_DRAG );
+    lpNewRigidBody->mInertia.SetLinearDrag( KF_PROP_LINEAR_DRAG );
+    lpNewRigidBody->mInertia.SetMaxLinearVelocity( KF_PROP_MAX_ANGULAR_VEL );   // ARTIST 0x82627598: the two limits are crossed
+    lpNewRigidBody->mInertia.SetMaxAngularVelocity( KF_PROP_MAX_LINEAR_VEL );   // ARTIST 0x826275A0
+    lpNewRigidBody->mInertia.SetInverseMass( 1.0f / lpType->GetMass() );
 
     if ( mbUseOverides )
     {
@@ -6408,7 +6404,7 @@ void PropManager::AddPropToSim( PropEntityID                                  lE
     lpNewRigidBody->mTransform = lTransform;
     if ( lbAddExtraComOffset )
     {
-        lpNewRigidBody->mTransform.Pos() += rw::math::vpu::TransformVector( K_PROP_EXTRA_COM_OFFSET, lTransform );
+        lpNewRigidBody->mTransform.Pos() += rw::math::vpu::TransformVector( K_PROP_EXTRA_COM_OFFSET, lpNewRigidBody->mTransform );
     }
 
     lpSimModuleInputBuffer->GetAddRigidBodyQueue()->AddEvent( lSimulationAddBodyEvent );
@@ -7185,9 +7181,6 @@ void PropManager::ProcessAddPropInstanceEvents(
     // `Vector3 lVelocity`), THIS function's DecFIGS scope names no Vector3 local at all, so the
     // identifier below is this reconstruction's spelling of the hoisted register, not a recovered
     // name. The hoist itself is measured.
-    Vector3 lZeroVelocity;
-    lZeroVelocity.SetZero();
-
     for ( s32 luIndex = 0; luIndex < lpAddPropEventQueue->GetLength(); ++luIndex )
     {
         const AddPhysicalPropEvent* lpAddPropEvent = &lpAddPropEventQueue->GetEvent( luIndex );
@@ -7244,7 +7237,7 @@ void PropManager::ProcessAddPropInstanceEvents(
         // 0x82632554 / 0x82632560 -- the only two out-of-line calls in the seed. r4 == the event
         // pointer itself, i.e. &lpAddPropEvent->mTransform (mTransform is at event+0).
         lpProp->SetTransform( lpAddPropEvent->mTransform );
-        lpProp->SetLinearVelocity( lZeroVelocity );
+        lpProp->SetLinearVelocity( rw::math::vpu::GetVector3_Zero() );
 
         CGS_ASSERT_AT( static_cast<s32>( lpAddPropEvent->miPropTypeId )
                         < static_cast<s32>( KU_MAX_PROP_TYPES ),
@@ -7277,10 +7270,7 @@ void PropManager::ProcessAddPropInstanceEvents(
         // it. The event's own bounds tripwire lives inside BaseEventQueue::AddEvent, exactly as on
         // the console.
         // ---------------------------------------------------------------------------------------
-        CgsSceneManager::TriangleCacheManagerIO::InEventAddToCache lAddToCacheEvent;
-        lAddToCacheEvent.miCacheSlot         = KI_PROP_CACHE_START_INDEX + liPropInstanceIndex;
-        lAddToCacheEvent.mfCacheSphereRadius = lpType->GetBoundingRadius();   // NO padding added
-        lpSceneInput->mAddToCacheQueue.AddEvent( lAddToCacheEvent );
+        lpSceneInput->AddCachedObject( KI_PROP_CACHE_START_INDEX + liPropInstanceIndex, lpType->GetBoundingRadius() );
 
         // 0x82632608..0x8263261C. ONE load of meState feeds both flags: `cmpwi r11,2` selects the
         // jointed arm, and `addi r10,r11,-1 ; cntlzw ; extrwi r8,r11,1,26` is the branchless
@@ -7325,7 +7315,7 @@ void PropManager::ProcessAddPropInstanceEvents(
             //    precedent, so it is used -- but do not "restore" the w lane by hand-spelling the
             //    FMA without checking those consumers.
             maPropJointPositions[liLampostJointIndex] =
-                rw::math::vpu::TransformPoint( lpProp->GetTransform(), lpType->GetJointLocator() );
+                rw::math::vpu::TransformPoint( lpType->GetJointLocator(), lpProp->GetTransform() );
 
             maLastJointRotation[liLampostJointIndex].SetZero();                // 0x8263273C stvx +0x1B0
             maCurrentJointTransforms[liLampostJointIndex] =
@@ -7350,8 +7340,8 @@ void PropManager::ProcessAddPropInstanceEvents(
                       lbStatic,
                       lpAddPropEvent->mbAddExtraComOffset,
                       lpSimModuleInputBuffer,
-                      lZeroVelocity,
-                      lZeroVelocity );
+                      rw::math::vpu::GetVector3_Zero(),
+                      rw::math::vpu::GetVector3_Zero() );
     }
 }
 

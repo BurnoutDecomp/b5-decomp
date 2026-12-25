@@ -232,10 +232,11 @@ namespace Vehicle
             mbHasTraction                        = false;
         }
 
-        void Attach()               { mu8State = 0; }
-        void Twist()                { mu8State = 1; mIntegrationVariables.mV.x = 0.0f; }
+        // ARTIST ResetDeformation 0x8263A508..0x8263A524: the state byte and the twist amount.
+        void Attach()               { mu8State = 0; mStreamedPositionPlusTwistAmount.SetPlus(rw::math::vpu::GetVecFloat_Zero()); }
+        void Twist()                { mu8State = 1; mIntegrationVariables.SetX(rw::math::vpu::GetVecFloat_Zero()); }
         void Detach()               { mu8State = 2; }
-        void SetTwistAmount(f32 lfAmount) { mStreamedPositionPlusTwistAmount.mV.w = lfAmount; }
+        void SetTwistAmount(VecFloat lvfAmount) { mStreamedPositionPlusTwistAmount.SetPlus(lvfAmount); }
         // DWARF Wheel.h:481 / :343, both `VecFloat ... const`: GetWheelsWorldTransfrom reads the two lanes as splats.
         VecFloat GetTwistAmount() const   { return mStreamedPositionPlusTwistAmount.GetPlus(); }
         VecFloat GetRotation() const      { return mIntegrationVariables.GetZ(); }

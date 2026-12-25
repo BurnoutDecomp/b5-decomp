@@ -650,7 +650,7 @@ namespace Deformation
         // console; here it is bodied in the FixUp slice TU, an inlining-neutral placement).
         // Returns the projected contact point; *lpNormalOut receives the box-face normal.
         Vector3 ProjectSphereContactOntoBox(const CgsGeometric::Sphere& lWorldSphere, Vector3 lNormal,
-                                            Vector3 lContactPoint, Matrix44Affine lBoxTransform,
+                                            Vector3 lContactPoint, Matrix44Affine::InParam lBoxTransform,
                                             Vector3* lpNormalOut) const;
 
         // :467 (dossier SolvePenetration). Run the penetration solver over the accumulated contacts.

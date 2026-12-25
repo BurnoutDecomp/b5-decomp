@@ -714,79 +714,32 @@ namespace Deformation
         OnSelectedSensorChange( &miSelectedSensor, this );
     }
 
-    // =============================================================================================
-    // DrawDetachedWheels  @ 0x825DED20
-    //
-    // Draw a hollow sphere at each of the four wheels whose physics state has gone "detached" (Wheel::
-    // mu8State == 2). For each wheel: resolve its streamed wheel spec (StreamedDeformationSpec::GetW), and
-    // -- if the spec is mapped to a tag point (liTagPointIndex != -1) and the wheel position is finite --
-    // transform the wheel position by the car's world transform and draw the marker.
-    // =============================================================================================
-    void DeformationDebugComponent::DrawDetachedWheels(CgsDev::Debug3DImmediateRender* lpRender)
+    // ARTIST 0x825DED20 (DWARF BrnDeformationDebugComponent.cpp:534). A hollow sphere of the wheel's own radius at every wheel that
+    // has come off, or that its tag point's stretch would take off.
+    void DeformationDebugComponent::DrawDetachedWheels(CgsDev::Debug3DImmediateRender* lpDisplay)
     {
-        CGS_ASSERT_AT( lpRender != 0, "lpDisplay != NULL", KAC_DEFORMATION_DEBUG_COMPONENT_FILE, 536);   // BrnDeformationDebugComponent.cpp:536
+        CGS_ASSERT_AT( lpDisplay != 0, "lpDisplay != NULL", KAC_DEFORMATION_DEBUG_COMPONENT_FILE, 536);
 
-        DeformableObject* lpRig = mpSelectedRig;
-        if ( lpRig == 0 )
+        if ( mpSelectedRig != 0 && mpSelectedRig->GetDeformationSpec() != 0 && mpSelectedRig->GetVehiclePhysics() != 0 )
         {
-            return;
-        }
-        const StreamedDeformationSpec* lpSpec = lpRig->GetDeformationSpec();
-        if ( lpSpec == 0 )
-        {
-            return;
-        }
-        BrnPhysics::Vehicle::VehiclePhysics* lpPhysics = lpRig->GetVehiclePhysicsDebug();
-        if ( lpPhysics == 0 )
-        {
-            return;
-        }
-
-        const Matrix44Affine& lrXform = lpPhysics->GetTransform();
-
-        for ( s32 liWheel = 0; liWheel < 4; ++liWheel )
-        {
-            const BrnPhysics::Vehicle::Wheel& lrWheel =
-                // EVehicleDrivenWheel is a NAMESPACE-scope enum (BrnSimpleVehiclePhysics.h:52), not
-                // nested in VehiclePhysics -- the nested copy retired with the re-parenting.
-                lpPhysics->GetWheel( static_cast<BrnPhysics::Vehicle::EVehicleDrivenWheel>(liWheel) );
-            CGS_ASSERT_AT( &lrWheel != 0, "lpWheel", KAC_DEFORMATION_DEBUG_COMPONENT_FILE, 556);   // BrnDeformationDebugComponent.cpp:556 (non-gating)
-
-            const WheelSpec* lpWheelSpec = lpSpec->GetW( liWheel );
-            CGS_ASSERT_AT( lpWheelSpec != 0, "lpWheelSpec", KAC_DEFORMATION_DEBUG_COMPONENT_FILE, 560);   // BrnDeformationDebugComponent.cpp:560
-
-            if ( lpWheelSpec->liTagPointIndex == -1 )
+            BrnPhysics::Vehicle::VehiclePhysics* lpVehiclePhysics = mpSelectedRig->GetVehiclePhysics();
+            for ( u8 lu8Wheel = 0; lu8Wheel < 4; ++lu8Wheel )
             {
-                continue;
-            }
-
-            // The wheels that have actually gone detached (mu8State == E_WHEEL_STATE_DETACHED, 2) always
-            // get a marker. A still-attached wheel only warrants one once its mapped tag point has
-            // displaced far enough from its rest position: the X360 (0x825DEE74-0x825DEEC0) reads the
-            // rig's tag point at liTagPointIndex, forms (current pos - spec initial pos), and compares its
-            // squared length (vmsum3fp128) against the tag spec's squared detach threshold
-            // (mfDetachThresholdSquared, splatted) with a vcmpgtfp. -- NOT the wheel's body-point velocity,
-            // and NOT against zero.
-            if ( lrWheel.mu8State != 2 )
-            {
-                const TagPoint& lrTag = lpRig->GetTagPointDebug( lpWheelSpec->liTagPointIndex );
-                const Vector3& lvCurrent  = lrTag.GetPosition();
-                const Vector3  lvInitial  = lrTag.GetInitialPosition();
-                const Vector3  lvDisplace = rw::math::vpu::Subtract( lvCurrent, lvInitial );
-                const f32 lfDisplaceSq = rw::math::vpu::MagnitudeSquared( lvDisplace );
-                if ( !( lfDisplaceSq > lrTag.GetDetachThresholdSquared() ) )
+                BrnPhysics::Vehicle::EVehicleDrivenWheel leWheel = static_cast<BrnPhysics::Vehicle::EVehicleDrivenWheel>(lu8Wheel);
+                const BrnPhysics::Vehicle::Wheel* lpWheel = lpVehiclePhysics->SimpleVehiclePhysics::GetWheel( leWheel );
+                CGS_ASSERT_AT( lpWheel, "lpWheel", KAC_DEFORMATION_DEBUG_COMPONENT_FILE, 556);
+                const WheelSpec* lpWheelSpec = mpSelectedRig->GetDeformationSpec()->GetW( leWheel );
+                CGS_ASSERT_AT( lpWheelSpec, "lpWheelSpec", KAC_DEFORMATION_DEBUG_COMPONENT_FILE, 560);
+                if ( lpWheelSpec->liTagPointIndex != -1 )
                 {
-                    continue;
+                    const TagPoint* lpTagPoint = &mpSelectedRig->maTagPoints[lpWheelSpec->liTagPointIndex];
+                    if ( lpWheel->IsDetached() || mpSelectedRig->ShouldDetachWheel( lpTagPoint ) )
+                    {
+                        Vector3 lWheelPosWorld = rw::math::vpu::TransformPoint( lpWheel->GetPosition(), lpVehiclePhysics->GetTransform() );
+                        lpDisplay->DrawHollowSphere( lWheelPosWorld, lpWheel->GetRadius(), rw::RGBA( 255, 255, 255, 255 ) );
+                    }
                 }
             }
-
-            // The wheel position must be finite (the X360 vcmpeqfp. self-compare across xyz). Skip NaNs.
-            const Vector3& lvWheelPos = lrWheel.mPosition;
-            const bool lbFinite = rw::math::vpu::IsValid(lvWheelPos);
-            CGS_ASSERT_AT( lbFinite, "Invalid wheel position: , please tell Graham D." , CGS_ARTIST_FILE_WHEEL_H, 412);   // Wheel.h:412
-
-            const Vector3 lvWorld = TransformPointToWorld( lrXform, lvWheelPos );
-            lpRender->DrawHollowSphere( lvWorld, KF_DEBUG_SPHERE_RADIUS, KRGBA_WHITE );
         }
     }
 

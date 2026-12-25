@@ -99,7 +99,7 @@ namespace Deformation
         void SetWeightA(f32);
         void SetWeightB(f32);
         void SetDetachThreshold(f32);
-        s32  GetIKPartJointIndex() const;
+        s32  GetIKPartJointIndex() const { return miJointIndex; }   // DWARF h:131 returns int32_t: `lbz ; extsb` at 0x825C16F0
 
         // ⭐ HEADER-INLINE (2026-08-14, deformation-mount wave): no X360/PS3 export symbol exists
         // (console-inline); IKBodyPart::DetachablePart @0x825C13F8 reads it as `*(spec+56)` ==

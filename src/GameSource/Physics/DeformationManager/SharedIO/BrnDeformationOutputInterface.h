@@ -5,9 +5,11 @@
 // Reconstructed from the DecFIGS DWARF (member names/types) + the X360 spine. The
 // event structs are 16-byte aligned to match the queues' inline-buffer alignment.
 #include "GameSource/Physics/DeformationManager/SharedIO/BrnDeformationEvents.h"  // BrnCommonTypes, EBodyParts, the deformation events (+ DetachedPartRenderEvent)
+#include "GameShared/GameClasses/Physics/Deformation/BrnWheelPhysicalStates.h"   // WheelPhysicalStates (AddWheelStates)
 #include "GameSource/Physics/DeformationManager/SharedIO/BrnVehicleLocatorData.h" // VehicleLocatorData + VehicleLocatorOutput (both interfaces' maLocatorData, 2026-08-24)
 #include "GameShared/GameClasses/Module/CgsEventQueue.h"                          // CgsModule::EventQueue
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
+#include "GameShared/GameClasses/SceneManager/CgsVolumeInstanceId.h"   // VolumeInstanceId (AddWheelStates)
 #define CGS_ARTIST_FILE_BRNDEFORMATIONOUTPUTINTERFACE_H "..\\..\\..\\GameSource\\Physics/DeformationManager/SharedIO/BrnDeformationOutputInterface.h"
 
 namespace BrnPhysics
@@ -144,6 +146,11 @@ namespace BrnPhysics
             // 0x825E5B00; PS3 0x6FE148 `if (len < max) {...}` after the :331 tripwire) -- the
             // BOUNDS-GATED append that drops the event silently when the queue is full. (DWARF passes
             // the event by value; by const reference here, as it is 16-aligned. Crash parity G30-D1.)
+            // DWARF h:175, by value: 0x82609C58..0x82609C78 pushes a copy.
+            void AddJointedPartStateEvent(JointedPartStateEvent lEvent)
+            {
+                mJointedPartStateQueue.AddEventSafe(lEvent);
+            }
             void AddDetachedPartPosition(const DetachedPartCurrentPositionEvent& lrEvent)
             {
                 mDetachedPartCurrentPositionQueue.AddEventSafe(lrEvent);
@@ -246,6 +253,15 @@ namespace BrnPhysics
             // Wheel-state entry writers (OutputWheelData @0x82608E28 -- count/id/state block).
             u32  GetNumEntries() const { return muNumEntries; }
             void SetNumEntries(u32 luNumEntries) { muNumEntries = luNumEntries; }
+            // DWARF h:253, asserted at h:593: OutputWheelData expands it (0x826091EC..0x82609250).
+            void AddWheelStates(CgsSceneManager::VolumeInstanceId lVolumeInstanceId, const WheelPhysicalStates& lWheelStates)
+            {
+                CGS_ASSERT_AT(muNumEntries < 28, "muNumEntries < KU_MAX_DEFORMATION_MODELS",
+                              CGS_ARTIST_FILE_BRNDEFORMATIONOUTPUTINTERFACE_H, 593);
+                maBaseIDs[muNumEntries] = lVolumeInstanceId.muId;
+                *reinterpret_cast<WheelPhysicalStates*>(&maWheelStates[muNumEntries]) = lWheelStates;
+                ++muNumEntries;
+            }
             void SetBaseId(u32 luEntry, u64 luVolumeInstanceId) { maBaseIDs[luEntry] = luVolumeInstanceId; }
             // The 400-byte slot viewed as the homed WheelPhysicalStates (the operator='s own idiom).
             void* GetWheelStateSlot(u32 luEntry) { return &maWheelStates[luEntry]; }

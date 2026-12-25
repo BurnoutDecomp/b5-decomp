@@ -139,7 +139,7 @@ namespace Deformation
         // detachment is warranted and writes the joint index (or KI_DETACH_WITHOUT_JOINT /
         // KI_DONT_DETACH) into lriDetachJointIndexOut. Consults IsToughenedPart to pick the
         // tough vs normal max-impulse threshold.
-        bool CheckForDetachment(f32 lfImpulse, s32& lriDetachJointIndexOut) const;
+        bool CheckForDetachment(f32 lfTimeStep, s32& liOutJointsTagIndex) const;
 
         // True if the accumulated impulse on the active joint exceeds its breaking threshold.
         bool CheckForJointDetachment(f32 lfImpulse) const;
@@ -164,7 +164,8 @@ namespace Deformation
         // detaches" sentinel (9995.0), i.e. at least one tag point can actually break.
         bool DetachablePart();
 
-        bool IsExhaustPart();
+        // Expanded in DetachPart (0x8263089C..0x826308BC and 0x82630B68..0x82630B90); ARTIST keeps no copy. The two exhausts.
+        bool IsExhaustPart() { return GetPartType() == 0x54 || GetPartType() == 0x55; }
 
         // X360 0x825B3E60. True for the "toughened" part types (the part-type switch covering the
         // structural/chassis parts 1/2/26-29 and 108-115); these use the higher detach-impulse band.
@@ -204,7 +205,7 @@ namespace Deformation
         void                         SetActiveJointIndex(s32 liActiveJointIndex);
 
         // ---- spec / transform (DWARF :130-134) -------------------------------------------
-        const rw::math::vpu::Matrix44Affine& GetPartGraphicsTransform() const;  // forwards to mpSpec
+        const rw::math::vpu::Matrix44Affine& GetPartGraphicsTransform() const { return mpSpec->GetPartGraphicsTransform(); }
         const IKBodyPartSpec*                GetSpec() const { return mpSpec; }
 
         // ---- tag-point geometry queries (DWARF :138-141) ---------------------------------

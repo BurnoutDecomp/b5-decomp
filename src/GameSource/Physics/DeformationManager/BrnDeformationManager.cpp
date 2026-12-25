@@ -1823,7 +1823,7 @@ namespace Deformation
     // ==========================================================================================
     Vector3 DeformationManager::ProjectSphereContactOntoBox(const CgsGeometric::Sphere& lWorldSphere,
                                                             Vector3 lNormal, Vector3 lContactPoint,
-                                                            Matrix44Affine lBoxTransform,
+                                                            Matrix44Affine::InParam lBoxTransform,
                                                             Vector3* lpNormalOut) const
     {
         const Vector3 lSpherePos = SphereCentre(Vector4(lWorldSphere.mData.mV));

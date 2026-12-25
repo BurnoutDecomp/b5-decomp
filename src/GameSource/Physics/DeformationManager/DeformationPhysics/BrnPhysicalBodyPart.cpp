@@ -357,27 +357,7 @@ namespace Deformation
         return rw::math::vpu::Reciprocal(lvfMaxJointAngle) * lvfJointRotation;
     }
 
-    // =========================================================================================
-    // GetJointVelocity (DWARF BrnPhysicalBodyPart.h:275; bodied 2026-08-24, deform-land wave).
-    // The packed joint angular velocity -- the w lane of mLocalGraphicsPositionPlusJointVelocity
-    // (part+0x170). The one landed consumer (DeformableObject::UpdateAndOutputJointStates
-    // @0x82609AE8) reads it as `lvx128 part+0x170 ; vspltw lane 3` for the JointedPartStateEvent's
-    // hinge-velocity field.
-    // =========================================================================================
-    VecFloat PhysicalBodyPart::GetJointVelocity() const
-    {
-        return VecFloat(__vspltw(mLocalGraphicsPositionPlusJointVelocity.mV, 3));
-    }
 
-    // =========================================================================================
-    // GetPosition (DWARF BrnPhysicalBodyPart.h:215; bodied 2026-08-24, deform-land wave).
-    // The part's world position -- the rigid-body transform's translation row (part+0x30, the
-    // `lvx128 v13, r3, r25(0x30)` UpdateAndOutputJointStates' detached arm loads).
-    // =========================================================================================
-    Vector3 PhysicalBodyPart::GetPosition() const
-    {
-        return mRwBody.GetTransform().wAxis;
-    }
 
     // =========================================================================================
     // GetGlobalEntityId (DWARF BrnPhysicalBodyPart.h:164; bodied 2026-08-24, deform-land wave).

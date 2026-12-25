@@ -98,7 +98,7 @@ namespace Deformation
 
         // X360 0x825DED20. Draw a hollow sphere at each detached wheel's world centre (4 wheels). Calls
         // back into StreamedDeformationSpec::GetW to resolve the wheel spec; asserts the wheel/spec.
-        void DrawDetachedWheels(CgsDev::Debug3DImmediateRender* lpRender);
+        void DrawDetachedWheels(CgsDev::Debug3DImmediateRender* lpDisplay);
 
         // X360 0x825B97F8. Mark the selected rig's "render car part" detach flag (the asm flags the
         // part matching giDebugOnlyRenderThisCarPart). The body's part-scan asserts "No longer works".
