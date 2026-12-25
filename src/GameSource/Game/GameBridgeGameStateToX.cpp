@@ -2367,7 +2367,7 @@ namespace BrnGame
             }
 
             // Actions 288, 240, 241, 266 to 271 and 298 are the X360's own: no PS3 local, names from ARTIST's asserts.
-            case TargetEventDataResponse::KI_GAME_ACTION_TYPE:
+            case TargetEventDataResponse::mseType:
             {
                 const TargetEventDataResponse* lpChallengeEventDataAction = reinterpret_cast<const TargetEventDataResponse*>(lpAction);
                 CGS_ASSERT_AT(lpChallengeEventDataAction != 0, "lpChallengeEventDataAction", CGS_ARTIST_FILE, 2893);
@@ -3012,7 +3012,7 @@ namespace BrnGame
                 break;
             }
 
-            case TargetEventScoreChangedResponse::KI_GAME_ACTION_TYPE:
+            case TargetEventScoreChangedResponse::mseType:
             {
                 GuiEventScoreboardResponseEvScoreTarget lEvent;
                 const TargetEventScoreChangedResponse* lpTargetScoreAction = reinterpret_cast<const TargetEventScoreChangedResponse*>(lpAction);
@@ -3023,7 +3023,7 @@ namespace BrnGame
                 break;
             }
 
-            case DldScoreboardResponse::KI_GAME_ACTION_TYPE:
+            case DldScoreboardResponse::mseType:
             {
                 GuiEventScoreboardDownloadedChallengeable lEvent;
                 const DldScoreboardResponse* lpDldChallengeableAction = reinterpret_cast<const DldScoreboardResponse*>(lpAction);

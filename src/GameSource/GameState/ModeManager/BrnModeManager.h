@@ -780,7 +780,7 @@ private:
     // Shared landmark dispatch: ARTIST 0x82337258, DecFIGS declaration :399.
 public:
     // ARTIST TriggerQueryManager::PostWorldUpdate clears +0x94F5 before its hit scan.
-    void ClearModeStartRegion() { mbInModeStartRegion = false; }
+    void SetPlayerIsInStartRegion(bool lbInStartRegion) { mbInModeStartRegion = lbInStartRegion; }   // DWARF BrnModeManager.h:450
     void RaceCarTriggersLandmark(const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpActiveRaceCarOutput,
                                  EGlobalRaceCarIndex leGlobalRaceCarIndex,
                                  EActiveRaceCarIndex leActiveRaceCarIndex,

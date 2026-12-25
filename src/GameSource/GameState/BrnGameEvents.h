@@ -608,6 +608,14 @@ struct ChangeNetworkCarEvent : public GameEvent<E_EVENT_CHANGE_NETWORK_CAR>
     }
     void SetModelID(CgsID lModelID) { mCarModelId = lModelID; }
     void SetWheelID(CgsID lWheelID) { mWheelModelId = lWheelID; }
+
+    // DWARF BrnGameEvents.h:634 / :641 / :648, header-inline.
+    BrnNetwork::NetworkPlayerID GetNetworkPlayerID() const { return mNetworkPlayerID; }
+    CgsID GetModelID() const { return mCarModelId; }
+    CgsID GetWheelID() const { return mWheelModelId; }
+    // Console-only, so no build names it; ARTIST reads the value ahead of the other arguments, as an accessor's result
+    // (lfs f31 at 0x823A17D0, before the two ids). Named after SetupNetworkCarAction's parameter.
+    f32 GetBaseDeformationAmount() const { return mf18; }
 };
 
 // mNetworkPlayerID at offset 0x10 (after two CgsID). 40 bytes: ProcessGameEvents
@@ -636,6 +644,15 @@ struct OnlinePlayerAddedEvent : public GameEvent<E_EVENT_ONLINE_PLAYER_ADDED>
     void SetLocalPlayer(bool lbIsLocalPlayer) { mbIsLocalPlayer = lbIsLocalPlayer; }
     void SetCarColourIndex(u16 lu16CarColourIndex) { mu16CarColourIndex = lu16CarColourIndex; }
     void SetCarPaintFinishIndex(u16 lu16CarPaintFinishIndex) { mu16CarPaintFinishIndex = lu16CarPaintFinishIndex; }
+
+    // DWARF BrnGameEvents.h:2306 / :2313 / :2320 / :2327 / :2334 / :2341 / :2348, header-inline.
+    BrnNetwork::NetworkPlayerID GetNetworkPlayerID() const { return mNetworkPlayerID; }
+    CgsID GetModelID() const { return mModelID; }
+    CgsID GetWheelID() const { return mWheelID; }
+    EPlayerTeam GetTeam() const { return meTeam; }
+    bool IsLocalPlayer() const { return mbIsLocalPlayer; }
+    u16 GetCarColourIndex() const { return mu16CarColourIndex; }
+    u16 GetCarPaintFinishIndex() const { return mu16CarPaintFinishIndex; }
 };
 
 // X360 0x823A7830. mNetworkPlayerID at offset 0.
@@ -667,6 +684,10 @@ struct OnlinePlayerRemovedEvent : public GameEvent<E_EVENT_ONLINE_PLAYER_REMOVED
         mNetworkPlayerID = lNetworkPlayerID;
     }
     void SetIsLocalPlayerInGame(bool lbIsLocalPlayerInGame) { mbIsLocalPlayerInGame = lbIsLocalPlayerInGame; }
+
+    // DWARF BrnGameEvents.h:2400 / :2407, header-inline.
+    BrnNetwork::NetworkPlayerID GetNetworkPlayerID() const { return mNetworkPlayerID; }
+    bool IsLocalPlayerInGame() const { return mbIsLocalPlayerInGame; }
 };
 
 // The three records above are pointer-free, so the console offsets and sizes hold on the host.
@@ -694,6 +715,9 @@ struct RemotePlayerDisconnectedEvent : public GameEvent<E_EVENT_REMOTE_PLAYER_DI
                       CGS_ARTIST_FILE_BRNGAMEEVENTS_H, 3189);
         mNetworkPlayerID = lNetworkPlayerID;
     }
+
+    // DWARF BrnGameEvents.h:2205, header-inline.
+    BrnNetwork::NetworkPlayerID GetNetworkPlayerID() const { return mNetworkPlayerID; }
 };
 
 // ===== Online lobby events (ProcessGameEvents cases 122 / 124 / 125 / 139 / 140) =====
@@ -841,6 +865,12 @@ struct StartNetworkGameEvent : public GameEvent<E_EVENT_START_NETWORK_GAME>
     // DWARF BrnGameEvents.h:861 (header-inline, no assert: the accessors at :861 / :865 / :869 are four
     // lines each). ModeManager::SetOnlineRoadRageTeamsGameParams reads the teams through it.
     EPlayerTeam GetPlayerTeam(s32 liPlayerIndex) const { return maePlayerTeam[liPlayerIndex]; }
+    // DWARF BrnGameEvents.h:865 / :877 / :891 / :907 / :921, header-inline.
+    CgsID GetPlayerCarID(s32 liPlayerIndex) const { return maCarIds[liPlayerIndex]; }
+    BrnNetwork::NetworkPlayerID GetNetworkPlayerID(s32 liPlayerIndex) const { return maNetworkPlayerID[liPlayerIndex]; }
+    BrnNetwork::NetworkPlayerID GetLocalNetworkPlayerID() const { return mLocalNetworkPlayerID; }
+    bool GetStartingGameAfterPlayerJoin() const { return mbIsStartingGameAfterPlayerJoin; }
+    bool GetForceStartFreeburnLobby() const { return mbForceStartFreeburnLobby; }
     // DWARF BrnGameEvents.h:897 / :900 / :924 / :927 / :930 / :933 (three lines each: header-inline, no assert).
     // The online modes' Start bodies read the event through them.
     bool GetTrafficOn() const                          { return mbIsTrafficOn; }

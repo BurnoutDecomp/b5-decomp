@@ -88,6 +88,7 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
     CgsDev::PerfMonCpu::StartMonitor(miProcessEventsPM);
 
     mTimerStatusInterface = *lpInput->GetTimerStatusInterface();
+    CgsSystem::Time lCurrentTime;   // DWARF :1726; no build uses it
 
     liEventType = lpEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
     while (lpEvent != 0)
@@ -119,7 +120,7 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
             lResetPlayerCarAction.SetCarData(lpSetupPlayerCarEvent->mCarModelId, lpSetupPlayerCarEvent->mWheelModelId);
 
             f32 lfBaseDeformationAmount =
-                mProgressionManager.GetProfile()->GetPlayerBaseDeformAmount(lpSetupPlayerCarEvent->mCarModelId);
+                mProgressionManager.GetPlayerBaseDeformAmount(lpSetupPlayerCarEvent->mCarModelId);
             lResetPlayerCarAction.SetDeformAmount(lfBaseDeformationAmount);
             if (lfBaseDeformationAmount > 0.0f)
             {
@@ -157,13 +158,16 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
         }
 
         case E_EVENT_CHANGE_PLAYER_CAR:
+        {
+            const ChangePlayerCarEvent* lpChangePlayerCarEvent =
+                reinterpret_cast<const ChangePlayerCarEvent*>(lpEvent);
             if (mCarSelectManager.IsInJunkyard())
             {
                 mCarSelectManager.ForceExitJunkyard(lpOutputActionQueue, false);
             }
-            HandleChangePlayerCarEvent(reinterpret_cast<const ChangePlayerCarEvent*>(lpEvent),
-                                       lpOutputActionQueue);
+            HandleChangePlayerCarEvent(lpChangePlayerCarEvent, lpOutputActionQueue);
             break;
+        }
 
         case E_EVENT_SELECT_PLAYER_CAR:
         {
@@ -191,9 +195,10 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
             CGS_ASSERT_AT(( mCarSelectManager.IsInJunkyard() ) || ( mOnlineCarSelectManager.IsInOnlineCarSelect() ),
                        "( mCarSelectManager.IsInJunkyard() ) || ( mOnlineCarSelectManager.IsInOnlineCarSelect() )", CGS_ARTIST_FILE, 1938);
 
-            BrnProgression::CarData* lpCarData = mProgressionManager.GetProfile()->FindCar(mCurrentCarId);
-
             CarSelectChangeColourAction lChangeCarColourAction;
+            BrnProgression::Profile* lpProfile = mProgressionManager.GetProfile();
+            BrnProgression::CarData* lpCarData = lpProfile->FindCar(mCurrentCarId);
+
             lChangeCarColourAction.muPaletteIndex = lpChangePlayerCarColourEvent->muPaletteIndex;
             lChangeCarColourAction.muColourIndex  = lpChangePlayerCarColourEvent->muColourIndex;
             if (lpCarData != 0)
@@ -265,7 +270,7 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
             ::EActiveRaceCarIndex leActiveRaceCarIndex;
             const CarData* lpCarData;
 
-            lpCarData = mModeManager.GetScoringSystem()->GetCarData(lpChangeNetworkCarEvent->mNetworkPlayerID);
+            lpCarData = mModeManager.GetScoringSystem()->GetCarData(lpChangeNetworkCarEvent->GetNetworkPlayerID());
             if (lpCarData != 0)
             {
                 leActiveRaceCarIndex = lpCarData->GetActiveRaceCarIndex();
@@ -280,20 +285,20 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
 
                     // The car stays where the remote player's car is.
                     lSetupNetworkCarAction.Construct(
-                        mModeManager.GetScoringSystem()->GetPlayerScoringIndex(lpChangeNetworkCarEvent->mNetworkPlayerID),
+                        mModeManager.GetScoringSystem()->GetPlayerScoringIndex(lpChangeNetworkCarEvent->GetNetworkPlayerID()),
                         leActiveRaceCarIndex,
                         lpRaceCarState->mTransform.Pos(),
                         lpRaceCarState->mTransform.At(),
-                        lpChangeNetworkCarEvent->mCarModelId,
-                        lpChangeNetworkCarEvent->mWheelModelId,
-                        lpChangeNetworkCarEvent->mf18);
+                        lpChangeNetworkCarEvent->GetModelID(),
+                        lpChangeNetworkCarEvent->GetWheelID(),
+                        lpChangeNetworkCarEvent->GetBaseDeformationAmount());
 
                     char lacUncompressedID[KI_CGSID_STRING_LEN];
-                    CgsIDUnCompress(lpChangeNetworkCarEvent->mCarModelId, lacUncompressedID);
+                    CgsIDUnCompress(lpChangeNetworkCarEvent->GetModelID(), lacUncompressedID);
                     if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)   // no gpDebugPrint null test: ARTIST 0x823A181C..0x823A1840
                     {
                         *CgsDev::Log::gpDebugPrint << "NWCC: Network car in slot " << static_cast<s32>(leActiveRaceCarIndex)
-                                                   << " changed to " << static_cast<u64>(lpChangeNetworkCarEvent->mCarModelId)
+                                                   << " changed to " << static_cast<u64>(lpChangeNetworkCarEvent->GetModelID())
                                                    << "(" << lacUncompressedID << ")\n";
                     }
                     lpOutputActionQueue->AddGameAction(lSetupNetworkCarAction);
@@ -327,8 +332,7 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
         case E_EVENT_FINISHED_SYNCING_PLAYERS:
         {
             // ARTIST 0x823A18D0..0x823A18E0 passes the empty one-byte action directly.
-            StopModeSplashAction lStopModeSplashAction;
-            lpOutputActionQueue->AddGameAction(lStopModeSplashAction);
+            lpOutputActionQueue->AddGameAction(StopModeSplashAction());
             break;
         }
 
@@ -509,35 +513,34 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
 
             if (IsOnlineFreeBurnLobby(lpStartNetworkGameEvent->meGameMode))
             {
-                const BrnNetwork::NetworkPlayerID lLocalNetworkPlayerID = lpStartNetworkGameEvent->mLocalNetworkPlayerID;
+                const BrnNetwork::NetworkPlayerID lLocalPlayerID = lpStartNetworkGameEvent->GetLocalNetworkPlayerID();
                 CGS_ASSERT_AT(lpStartNetworkGameEvent->miNumRaceCars > 0, "lpStartNetworkGameEvent->miNumRaceCars > 0", CGS_ARTIST_FILE, 2356);
 
-                for (s32 liRaceCar = 0; liRaceCar < lpStartNetworkGameEvent->miNumRaceCars; ++liRaceCar)
+                for (s32 liGridPosition = 0; liGridPosition < lpStartNetworkGameEvent->miNumRaceCars; ++liGridPosition)
                 {
-                    if (lLocalNetworkPlayerID == lpStartNetworkGameEvent->maNetworkPlayerID[liRaceCar])
+                    if (lLocalPlayerID == lpStartNetworkGameEvent->GetNetworkPlayerID(liGridPosition))
                     {
-                        OnSpecialEventPlayerCarChange(lpStartNetworkGameEvent->maCarIds[liRaceCar], 0, lpOutputActionQueue, true);
+                        OnSpecialEventPlayerCarChange(lpStartNetworkGameEvent->GetPlayerCarID(liGridPosition), 0, lpOutputActionQueue, true);
                         break;
                     }
                 }
 
                 // A running online mode keeps going unless the start forces the lobby.
-                if (mModeManager.IsOnlineGameMode() && !lpStartNetworkGameEvent->mbForceStartFreeburnLobby)
+                if (mModeManager.IsOnlineGameMode() && !lpStartNetworkGameEvent->GetForceStartFreeburnLobby())
                 {
                     break;
                 }
 
                 mTrainingManager.ForceUnpause(lpOutputActionQueue);
 
-                if (lpStartNetworkGameEvent->mbIsStartingGameAfterPlayerJoin)
+                if (lpStartNetworkGameEvent->GetStartingGameAfterPlayerJoin())
                 {
                     if (mCarSelectManager.IsInJunkyard())
                     {
                         mCarSelectManager.ForceExitJunkyard(lpOutputActionQueue, false);
                     }
 
-                    StartGameThroughPlayerJoinAction lStartGameThroughPlayerJoinAction;
-                    lpOutputActionQueue->AddGameAction(lStartGameThroughPlayerJoinAction);
+                    lpOutputActionQueue->AddGameAction(StartGameThroughPlayerJoinAction());
                 }
             }
 
@@ -549,13 +552,16 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
 
         case E_EVENT_START_NETWORK_ROUND:
         {
+            SetInModeStartRegionAction lStartRegionAction;
+            const StartNetworkRoundEvent* lpStartNetworkRoundEvent =
+                reinterpret_cast<const StartNetworkRoundEvent*>(lpEvent);
             StartGameModeParams lStartGameModeParams;
 
             // Every gate reads the game event the NetworkRoundManager latched, not this one.
 
             if (IsOnlineFreeBurnLobby(mNetworkRoundManager.GetNetworkGameEvent()->meGameMode) &&
                 IsOnlineFreeBurnLobby(mModeManager.GetCurrentGameModeType()) &&
-                !mNetworkRoundManager.GetNetworkGameEvent()->mbForceStartFreeburnLobby)
+                !mNetworkRoundManager.GetNetworkGameEvent()->GetForceStartFreeburnLobby())
             {
                 break;
             }
@@ -567,14 +573,11 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
 
             mModeManager.CancelFreeburnChallenge(lpOutputActionQueue);
 
-            const StartNetworkRoundEvent* lpStartNetworkRoundEvent =
-                reinterpret_cast<const StartNetworkRoundEvent*>(lpEvent);
             CGS_ASSERT_AT(lpStartNetworkRoundEvent, "lpStartNetworkRoundEvent", CGS_ARTIST_FILE, 2427);
             mNetworkRoundManager.NetworkRoundStarted(lpStartNetworkRoundEvent);
 
-            SetInModeStartRegionAction lStartRegionAction;
             lStartRegionAction.mbInModeStartRegion = false;
-            mModeManager.ClearModeStartRegion();
+            mModeManager.SetPlayerIsInStartRegion(false);
             // ARTIST 0x823A225C reads this unit's K_INVALID_LANDMARK (.data 0x82CDB9B0); +0x03 is
             // padding the console never writes.
             lStartRegionAction.mCurrentLandmarkIndex = K_INVALID_LANDMARK;
@@ -606,32 +609,33 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
 
             if (IsOnlineFreeBurnLobby(mModeManager.GetCurrentGameModeType()))
             {
-                if (mModeManager.GetScoringSystem()->GetCarData(lpPlayerAddedEvent->mNetworkPlayerID) == 0)
+                if (mModeManager.GetScoringSystem()->GetCarData(lpPlayerAddedEvent->GetNetworkPlayerID()) == 0)
                 {
+                    EPlayerScoringIndex lePlayerScoringIndex =
+                        mModeManager.GetScoringSystem()->AddPlayer(lpPlayerAddedEvent->GetNetworkPlayerID(), lpPlayerAddedEvent->GetTeam());
                     OnlinePlayerAddedAction lPlayerAddedAction;
-                    lPlayerAddedAction.SetPlayerScoringIndex(
-                        mModeManager.GetScoringSystem()->AddPlayer(lpPlayerAddedEvent->mNetworkPlayerID, lpPlayerAddedEvent->meTeam));
-                    lPlayerAddedAction.mModelID                = lpPlayerAddedEvent->mModelID;
+                    lPlayerAddedAction.SetPlayerScoringIndex(lePlayerScoringIndex);
+                    lPlayerAddedAction.SetModelID(lpPlayerAddedEvent->GetModelID());
                     lPlayerAddedAction.mfBaseDeformationAmount = lpPlayerAddedEvent->mf18;
-                    lPlayerAddedAction.mWheelID                = lpPlayerAddedEvent->mWheelID;
-                    lPlayerAddedAction.meTeam                  = lpPlayerAddedEvent->meTeam;
-                    lPlayerAddedAction.mAddedPlayerNetworkID   = lpPlayerAddedEvent->mNetworkPlayerID;
-                    lPlayerAddedAction.mu16CarColourIndex      = lpPlayerAddedEvent->mu16CarColourIndex;
-                    lPlayerAddedAction.mu16CarPaintFinishIndex = lpPlayerAddedEvent->mu16CarPaintFinishIndex;
+                    lPlayerAddedAction.SetWheelID(lpPlayerAddedEvent->GetWheelID());
+                    lPlayerAddedAction.SetTeam(lpPlayerAddedEvent->GetTeam());
+                    lPlayerAddedAction.SetNetworkID(lpPlayerAddedEvent->GetNetworkPlayerID());
+                    lPlayerAddedAction.SetCarColourIndex(lpPlayerAddedEvent->GetCarColourIndex());
+                    lPlayerAddedAction.SetCarPaintFinishIndex(lpPlayerAddedEvent->GetCarPaintFinishIndex());
                     lpOutputActionQueue->AddGameAction(lPlayerAddedAction);
 
                     char lacUncompressedID[KI_CGSID_STRING_LEN];
-                    CgsIDUnCompress(lpPlayerAddedEvent->mModelID, lacUncompressedID);
+                    CgsIDUnCompress(lpPlayerAddedEvent->GetModelID(), lacUncompressedID);
                     if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
                     {
-                        *CgsDev::Log::gpDebugPrint << "NWCC: Added network car driving " << lpPlayerAddedEvent->mModelID
+                        *CgsDev::Log::gpDebugPrint << "NWCC: Added network car driving " << lpPlayerAddedEvent->GetModelID()
                                                    << "(" << lacUncompressedID << ")\n";
                     }
                 }
 
-                if (!lpPlayerAddedEvent->mbIsLocalPlayer)
+                if (!lpPlayerAddedEvent->IsLocalPlayer())
                 {
-                    mModeManager.NetworkPlayerAdded(lpPlayerAddedEvent->mNetworkPlayerID, lpOutputActionQueue,
+                    mModeManager.NetworkPlayerAdded(lpPlayerAddedEvent->GetNetworkPlayerID(), lpOutputActionQueue,
                                                     lpInput->GetPlayerStatusInterface()->GetLocalPlayerIsHost());
                 }
                 else if (!lpInput->GetPlayerStatusInterface()->GetLocalPlayerIsHost())
@@ -653,8 +657,8 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
                 }
             }
 
-            mModeManager.GetScoringSystem()->AddPlayerBurnoutSkillz(lpPlayerAddedEvent->mNetworkPlayerID,
-                                                                    mLocalPlayerNetworkID);
+            mModeManager.GetScoringSystem()->AddPlayerBurnoutSkillz(lpPlayerAddedEvent->GetNetworkPlayerID(),
+                                                                    GetLocalPlayerNetworkID());
             break;
         }
 
@@ -665,9 +669,9 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
             CGS_ASSERT_AT(lpPlayerFinalisedEvent, "lpPlayerFinalisedEvent", CGS_ARTIST_FILE, 2529);
 
             if (IsOnlineFreeBurnLobby(mModeManager.GetCurrentGameModeType()) &&
-                lpPlayerFinalisedEvent->mNetworkPlayerID != mLocalPlayerNetworkID)
+                lpPlayerFinalisedEvent->GetNetworkPlayerID() != mLocalPlayerNetworkID)
             {
-                mModeManager.NetworkPlayerFinalised(lpPlayerFinalisedEvent->mNetworkPlayerID, lpOutputActionQueue,
+                mModeManager.NetworkPlayerFinalised(lpPlayerFinalisedEvent->GetNetworkPlayerID(), lpOutputActionQueue,
                                                     lpInput->GetPlayerStatusInterface()->GetLocalPlayerIsHost());
             }
             break;
@@ -679,21 +683,21 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
                 reinterpret_cast<const OnlinePlayerRemovedEvent*>(lpEvent);
             CGS_ASSERT_AT(lpPlayerRemovedEvent, "lpPlayerRemovedEvent", CGS_ARTIST_FILE, 2548);
 
-            mModeManager.NetworkPlayerRemoved(lpPlayerRemovedEvent->mNetworkPlayerID, lpOutputActionQueue,
+            mModeManager.NetworkPlayerRemoved(lpPlayerRemovedEvent->GetNetworkPlayerID(), lpOutputActionQueue,
                                               lpInput->GetPlayerStatusInterface()->GetLocalPlayerIsHost());
-            mModeManager.GetScoringSystem()->ClearPlayersBurnoutSkillzData(lpPlayerRemovedEvent->mNetworkPlayerID);
+            mModeManager.GetScoringSystem()->ClearPlayersBurnoutSkillzData(lpPlayerRemovedEvent->GetNetworkPlayerID());
 
             if (IsOnlineFreeBurnLobby(mModeManager.GetCurrentGameModeType()))
             {
-                const CarData* lpCarData = mModeManager.GetScoringSystem()->GetCarData(lpPlayerRemovedEvent->mNetworkPlayerID);
+                const CarData* lpCarData = mModeManager.GetScoringSystem()->GetCarData(lpPlayerRemovedEvent->GetNetworkPlayerID());
                 if (lpCarData != 0 && lpCarData->GetActiveRaceCarIndex() != E_ACTIVE_RACE_CAR_INDEX_INVALID)
                 {
                     OnlinePlayerRemovedAction lPlayerRemovedAction;
                     lPlayerRemovedAction.SetActiveRaceCarIndex(lpCarData->GetActiveRaceCarIndex());
-                    lPlayerRemovedAction.mbIsLocalPlayerInGame = lpPlayerRemovedEvent->mbIsLocalPlayerInGame;
+                    lPlayerRemovedAction.SetIsLocalPlayerInGame(lpPlayerRemovedEvent->IsLocalPlayerInGame());
                     lpOutputActionQueue->AddGameAction(lPlayerRemovedAction);
                 }
-                mModeManager.GetScoringSystem()->RemovePlayer(lpPlayerRemovedEvent->mNetworkPlayerID);
+                mModeManager.GetScoringSystem()->RemovePlayer(lpPlayerRemovedEvent->GetNetworkPlayerID());
             }
             break;
         }
@@ -800,15 +804,12 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
             // unforced autosave); otherwise the player is asked first.
             if (!mModeManager.IsInGameMode() && !lpRequestInviteEvent->mInviteParams.mbIsLocalUserChangeNeeded)
             {
-                RequestAutoSaveAction lRequestAutosaveAction;
-                lRequestAutosaveAction.mbForceAutosave = false;
-                lpOutputActionQueue->AddGameAction(lRequestAutosaveAction);
+                lpOutputActionQueue->AddGameAction(RequestAutoSaveAction());
                 GetGameStateInviteManager()->StartPrepareForInvite();
             }
             else
             {
-                PromptDoInviteAction lPromptDoInviteAction;
-                lpOutputActionQueue->AddGameAction(lPromptDoInviteAction);
+                lpOutputActionQueue->AddGameAction(PromptDoInviteAction());
             }
             break;
         }
@@ -823,8 +824,7 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
 
         case E_EVENT_UPDATE_PREPARE_FOR_INVITE:
         {
-            UpdatePrepareForInviteAction lUpdatePrepareForInviteAction;
-            lpOutputActionQueue->AddGameAction(lUpdatePrepareForInviteAction);
+            lpOutputActionQueue->AddGameAction(UpdatePrepareForInviteAction());
 
             // The game state is ready once no mode runs and the player is out of the junkyard.
             if (!mModeManager.IsInGameMode() && !mCarSelectManager.IsInJunkyard())
@@ -903,9 +903,9 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
 
         case E_EVENT_NEAR_MISS_SCORED:
         {
+            NearMissAction lNearMissAction;
             const NearMissScoredEvent* lpNearMissEvent =
                 reinterpret_cast<const NearMissScoredEvent*>(lpEvent);
-            NearMissAction lNearMissAction;
             lNearMissAction.miCount        = lpNearMissEvent->miCount;
             lNearMissAction.meNearMissType = lpNearMissEvent->meNearMissType;
             lpOutputActionQueue->AddGameAction(lNearMissAction);
@@ -922,10 +922,8 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
 
         case E_EVENT_DRIFTING:
         {
-            const DriftingEvent* lpDriftingEvent =
-                reinterpret_cast<const DriftingEvent*>(lpEvent);
             DriftingAction lAction;
-            lAction.mfDistance = lpDriftingEvent->mfDistance;
+            lAction.mfDistance = reinterpret_cast<const DriftingEvent*>(lpEvent)->mfDistance;
             lpOutputActionQueue->AddGameAction(lAction);
             mModeManager.ProcessEvent(E_EVENT_DRIFTING, lpEvent, mfSimTimeStep);
             break;
@@ -933,10 +931,8 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
 
         case E_EVENT_SPINNING:
         {
-            const SpinningEvent* lpSpinningEvent =
-                reinterpret_cast<const SpinningEvent*>(lpEvent);
             SpinningAction lAction;
-            lAction.mfSpinAngle = lpSpinningEvent->mfSpinAngle;
+            lAction.mfSpinAngle = reinterpret_cast<const SpinningEvent*>(lpEvent)->mfSpinAngle;
             lpOutputActionQueue->AddGameAction(lAction);
             break;
         }
@@ -962,10 +958,8 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
 
         case E_EVENT_ONCOMING:
         {
-            const OncomingEvent* lpOncomingEvent =
-                reinterpret_cast<const OncomingEvent*>(lpEvent);
             OncomingAction lAction;
-            lAction.mfDistance = lpOncomingEvent->mfDistance;
+            lAction.mfDistance = reinterpret_cast<const OncomingEvent*>(lpEvent)->mfDistance;
             lpOutputActionQueue->AddGameAction(lAction);
 
             BrnProgression::Profile* lpProfile = mProgressionManager.GetProfile();
@@ -995,9 +989,8 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
         {
             // Every event the player has discovered, answered as action 179 (the whole 1404-byte
             // array, count word included).
-            const BrnProgression::Profile* lpProfile = mProgressionManager.GetProfile();
-
             EventStateResponseAction lAction;
+            const BrnProgression::Profile* lpProfile = mProgressionManager.GetProfile();
             lAction.maEvents.Construct();
 
             for (s32 liEventIndex = 0; liEventIndex < static_cast<s32>(lpProfile->GetEventCount()); ++liEventIndex)
@@ -1015,10 +1008,9 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
 
         case E_EVENT_GAME_STATS_REQUEST:
         {
-            const s32 liNumChallengesCompleted = mModeManager.GetChallengeManager()->CountCompletedChallenges();
-
             GameStatsResponseAction lAction;
-            mProgressionManager.GetGameStats(&lAction.mGameStats, &mStuntManager, liNumChallengesCompleted);
+            mProgressionManager.GetGameStats(&lAction.mGameStats, &mStuntManager,
+                                             mModeManager.GetChallengeManager()->CountCompletedChallenges());
 
             lpOutputActionQueue->AddGameAction(lAction);
             break;
@@ -1051,19 +1043,18 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
 
         case E_EVENT_PLAYER_INFO_REQUEST:
         {
-            BrnProgression::Profile* lpProfile = mProgressionManager.GetProfile();
-
             PlayerInfoResponseAction lAction;
-            lAction.mPlayerInfo.Construct(lpProfile->GetName(), mCurrentCarId, 0, 0,
+            BrnProgression::Profile* lpProfile = mProgressionManager.GetProfile();
+            lAction.mPlayerInfo.Construct(lpProfile->GetName(), GetCurrentCarId(), 0, 0,
                                                             lpProfile->GetCarCount(), 0, 0);
-            if (lpProfile->FindCar(mCurrentCarId) == 0)
+            if (lpProfile->FindCar(GetCurrentCarId()) == 0)
             {
                 lAction.mbIsCarDamaged = true;
             }
             else
             {
                 lAction.mbIsCarDamaged =
-                    (lpProfile->GetPlayerBaseDeformAmount(mCurrentCarId) != 0.0f);
+                    (mProgressionManager.GetPlayerBaseDeformAmount(GetCurrentCarId()) != 0.0f);
             }
             lpOutputActionQueue->AddGameAction(lAction);
             break;
@@ -1088,9 +1079,9 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
             // Every unlocked member, and online every base car of the family as well.
             UnlockedLiveryResponseAction lAction;
             lAction.maCars.Clear();
-            for (u32 luCar = 0; luCar < lDerivedCarArray.GetLength(); ++luCar)
+            for (u32 luLiveryCarIndex = 0; luLiveryCarIndex < lDerivedCarArray.GetLength(); ++luLiveryCarIndex)
             {
-                const CgsID lCarId = lDerivedCarArray.GetItem(luCar);
+                const CgsID lCarId = lDerivedCarArray.GetItem(luLiveryCarIndex);
                 if (mProgressionManager.IsCarUnlocked(lCarId) ||
                     (mOnlineCarSelectManager.IsInOnlineCarSelect() &&
                      mpVehicleList->GetVehicleData(lCarId)->GetParentId() == 0))
@@ -1126,18 +1117,18 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
                 CgsID lBaseCarID;
 
                 // Wrecked: a car the profile does not own yet, or one it owns still deformed.
-                lpCarData = lpProfile->FindCar(lAction.maCars.GetItem(liCarIndex));
+                lpCarData = lpProfile->FindCar(lAction.maCars[liCarIndex]);
                 if (lpCarData != 0)
                 {
                     lAction.mWreckedArray.SetBitToBool(liCarIndex, lpCarData->GetUnlockDeformationAmount() > 0.0f);
                 }
                 else
                 {
-                    lAction.mWreckedArray.SetBit(liCarIndex);
+                    lAction.mWreckedArray.SetBitToBool(liCarIndex, true);
                 }
 
                 // Driven: the livery chosen for the car's base car has distance on it; a colour livery is keyed on its parent.
-                lpVehicleListEntry = mpVehicleList->GetVehicleData(lAction.maCars.GetItem(liCarIndex));
+                lpVehicleListEntry = mpVehicleList->GetVehicleData(lAction.maCars[liCarIndex]);
                 CGS_ASSERT_AT(lpVehicleListEntry != 0, "lpVehicleListEntry", CGS_ARTIST_FILE, 3107);
                 if (lpVehicleListEntry->IsLiveryColour())
                 {
@@ -1145,7 +1136,7 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
                 }
                 else
                 {
-                    lBaseCarID = lAction.maCars.GetItem(liCarIndex);
+                    lBaseCarID = lAction.maCars[liCarIndex];
                 }
                 lpLiveryData = lpProfile->GetChosenLiveryDataForBaseCar(lBaseCarID);
                 if (lpLiveryData != 0)
@@ -1163,16 +1154,14 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
 
         case E_EVENT_LANDMARK_VARIABLE_INFO_REQUEST:
         {
+            LandmarkInfoResponseAction lAction;
             const LandmarkInfoRequestEvent* lpLandmarkInfoRequestEvent =
                 reinterpret_cast<const LandmarkInfoRequestEvent*>(lpEvent);
 
             BrnProgression::Race lRace;
-            const u32 luNumRaces =
-                mProgressionManager.GetRacesAtLandmark(&lRace, 1, lpLandmarkInfoRequestEvent->mLandmarkIndex, false);
-            CGS_ASSERT_AT(luNumRaces == 1,
+            CGS_ASSERT_AT(mProgressionManager.GetRacesAtLandmark(&lRace, 1, lpLandmarkInfoRequestEvent->mLandmarkIndex, false) == 1,
                        "mProgressionManager.GetRacesAtLandmark( &lRace, 1, lpLandmarkInfoRequestEvent->mLandmarkIndex, false ) == 1", CGS_ARTIST_FILE, 3144);
 
-            LandmarkInfoResponseAction lAction;
             lAction.mLandmarkVariableInfo.Construct(&lRace, 0);
 
             lpOutputActionQueue->AddGameAction(lAction);
@@ -1184,7 +1173,7 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
             break;
 
         case E_EVENT_RESET_PROFILE_REQUEST:
-            mProgressionManager.GetProfile()->Construct();
+            mProgressionManager.ResetProfile();
             SendSetupPlayerCarEvent(lpOutputActionQueue);
             SendSetUpAllEventStartsMessage(lpOutput);
             if (mCarSelectManager.IsInJunkyard())
@@ -1243,7 +1232,7 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
                 switch (lpCarSelectEvent->meState)
                 {
                 case E_CAR_SELECT_STATE_MODEL:
-                    mCarSelectManager.StartCarSelectState(lpOutputActionQueue);
+                    mCarSelectManager.EnterCarSelect(lpOutputActionQueue);
                     break;
                 case E_CAR_SELECT_STATE_LIVERY:
                     mCarSelectManager.EnterModification(lpOutputActionQueue);
@@ -1264,7 +1253,7 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
                 case E_CAR_SELECT_STATE_MODEL:
                     if (!mOnlineCarSelectManager.GetHostChoiceAndNotHost())
                     {
-                        mOnlineCarSelectManager.StartCarSelectState(lpOutputActionQueue);
+                        mOnlineCarSelectManager.EnterCarSelect(lpOutputActionQueue);
                     }
                     break;
                 case E_CAR_SELECT_STATE_LIVERY:
@@ -1307,9 +1296,12 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
             u8 luValue = lpWorldMap->GetValue(lpRequestRegionFromPositionEvent->mPosition);
             if (luValue == CgsWorld::KU_INVALID_WORLD_MAP_VALUE)
             {
-                luValue = BrnWorld::E_DISTRICT_INVALID;
+                lAction.mWorldRegion.Construct(BrnWorld::E_DISTRICT_INVALID);
             }
-            lAction.mWorldRegion.Construct(static_cast<BrnWorld::EDistrict>(luValue));
+            else
+            {
+                lAction.mWorldRegion.Construct(static_cast<BrnWorld::EDistrict>(luValue));
+            }
             lpOutputActionQueue->AddGameAction(lAction);
             break;
         }
@@ -1372,24 +1364,24 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
             const RemotePlayerDisconnectedEvent* lpPlayerDisconnectedEvent =
                 reinterpret_cast<const RemotePlayerDisconnectedEvent*>(lpEvent);
             CGS_ASSERT_AT(lpPlayerDisconnectedEvent, "lpEvent", CGS_ARTIST_FILE, 3409);
-            CGS_ASSERT_AT(lpPlayerDisconnectedEvent->mNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID,
+            CGS_ASSERT_AT(lpPlayerDisconnectedEvent->GetNetworkPlayerID() != CgsNetwork::K_INVALID_PLAYER_ID,
                        "lpPlayerDisconnectedEvent->GetNetworkPlayerID() != CgsNetwork::K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 3410);
 
             const ::EActiveRaceCarIndex leActiveRaceCarIndex =
-                GetActiveRaceCarIndex(lpPlayerDisconnectedEvent->mNetworkPlayerID);
+                GetActiveRaceCarIndex(lpPlayerDisconnectedEvent->GetNetworkPlayerID());
             if (leActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID)
             {
                 RemotePlayerDisconnectedAction lPlayerDisconnectedAction;
-                lPlayerDisconnectedAction.SetNetworkPlayerID(lpPlayerDisconnectedEvent->mNetworkPlayerID);
+                lPlayerDisconnectedAction.SetNetworkPlayerID(lpPlayerDisconnectedEvent->GetNetworkPlayerID());
                 lPlayerDisconnectedAction.SetActiveRaceCarIndex(leActiveRaceCarIndex);
                 lpOutputActionQueue->AddGameAction(lPlayerDisconnectedAction);
             }
 
-            mModeManager.NetworkPlayerRemoved(lpPlayerDisconnectedEvent->mNetworkPlayerID, lpOutputActionQueue,
+            mModeManager.NetworkPlayerRemoved(lpPlayerDisconnectedEvent->GetNetworkPlayerID(), lpOutputActionQueue,
                                               lpInput->GetPlayerStatusInterface()->GetLocalPlayerIsHost());
-            mModeManager.SetPlayerDisconnected(lpPlayerDisconnectedEvent->mNetworkPlayerID,
+            mModeManager.SetPlayerDisconnected(lpPlayerDisconnectedEvent->GetNetworkPlayerID(),
                                                &mLastActiveRaceCarInterface, lpOutputActionQueue);
-            mModeManager.GetScoringSystem()->ClearPlayersBurnoutSkillzData(lpPlayerDisconnectedEvent->mNetworkPlayerID);
+            mModeManager.GetScoringSystem()->ClearPlayersBurnoutSkillzData(lpPlayerDisconnectedEvent->GetNetworkPlayerID());
             break;
         }
 
@@ -1418,12 +1410,7 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
                     // Back into the free-burn car (the default car when the manager holds none).
                     ChangePlayerCarEvent lChangePlayerCarEvent;
                     lChangePlayerCarEvent.mbResetPlayerCamera = false;
-                    CgsID lFreeburnCarId = mOnlineCarSelectManager.GetFreeburnCarId();
-                    if (lFreeburnCarId == 0)
-                    {
-                        lFreeburnCarId = CgsIDCompress("PUSMC01");
-                    }
-                    lChangePlayerCarEvent.mCarModelId        = lFreeburnCarId;
+                    lChangePlayerCarEvent.mCarModelId        = mOnlineCarSelectManager.GetFreeburnCarId();
                     lChangePlayerCarEvent.mWheelModelId      = 0;
                     lChangePlayerCarEvent.mbKeepResetSection = true;
                     HandleChangePlayerCarEvent(&lChangePlayerCarEvent, lpOutputActionQueue);
@@ -1513,12 +1500,11 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
         {
             // The AI drives the player's car through the award sequence.
             SetPlayerCarDriverAction lSetPlayerCarDriverAction;
+            AwardSequenceStartAction lAwardsStartAction;
             lSetPlayerCarDriverAction.meCarControl  = BrnWorld::E_CAR_CONTROL_AI_MODULE;
             lSetPlayerCarDriverAction.mbIsDriveThru = false;
             lpOutputActionQueue->AddGameAction(lSetPlayerCarDriverAction);
-
-            AwardSequenceStartAction lAwardSequenceStartAction;
-            lpOutputActionQueue->AddGameAction(lAwardSequenceStartAction);
+            lpOutputActionQueue->AddGameAction(lAwardsStartAction);
             break;
         }
 
@@ -1526,12 +1512,11 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
         {
             // The player gets the car back.
             SetPlayerCarDriverAction lSetPlayerCarDriverAction;
+            AwardSequenceEndAction lAwardsEndAction;
             lSetPlayerCarDriverAction.meCarControl  = BrnWorld::E_CAR_CONTROL_ENTITY_MODULE;
             lSetPlayerCarDriverAction.mbIsDriveThru = false;
             lpOutputActionQueue->AddGameAction(lSetPlayerCarDriverAction);
-
-            AwardSequenceEndAction lAwardSequenceEndAction;
-            lpOutputActionQueue->AddGameAction(lAwardSequenceEndAction);
+            lpOutputActionQueue->AddGameAction(lAwardsEndAction);
             break;
         }
 
@@ -1541,8 +1526,7 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
 
         case E_EVENT_PLAYER_RESET_ON_TRACK:
         {
-            PlayerResetOnTrackAction lResetAction;
-            lpOutputActionQueue->AddGameAction(lResetAction);
+            lpOutputActionQueue->AddGameAction(PlayerResetOnTrackAction());
             mStuntManager.ClearActiveJump();
             break;
         }
@@ -1551,6 +1535,7 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
         {
             const TriggerCrashBreakerEvent* lpCrashBreakerEvent =
                 reinterpret_cast<const TriggerCrashBreakerEvent*>(lpEvent);
+            CrashModeScoring* lpCrashScorer = mModeManager.GetScoringSystem()->GetCrashScorer();
             TriggerCrashBreakerAction lCrashBreakerGameAction;
             lCrashBreakerGameAction.mPosition        = lpCrashBreakerEvent->mPosition;
             lCrashBreakerGameAction.meRaceCarIndex   = lpCrashBreakerEvent->meRaceCarIndex;
@@ -1558,7 +1543,7 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
             lCrashBreakerGameAction.mfTimeUntilStart = lpCrashBreakerEvent->mfTimeUntilStart;
             lCrashBreakerGameAction.mfDurationTime   = lpCrashBreakerEvent->mfDurationTime;
             lpOutputActionQueue->AddGameAction(lCrashBreakerGameAction);
-            mModeManager.GetScoringSystem()->GetCrashScorer()->DealWithCrashbreakerRequest(lpCrashBreakerEvent);
+            lpCrashScorer->DealWithCrashbreakerRequest(lpCrashBreakerEvent);
             break;
         }
 
@@ -1573,9 +1558,13 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
         }
 
         case E_EVENT_PICKUP:
-            mModeManager.GetScoringSystem()->GetCrashScorer()->DealWithPickup(
-                reinterpret_cast<const PickupEvent*>(lpEvent));
+        {
+            const PickupEvent* lpPickupEvent =
+                reinterpret_cast<const PickupEvent*>(lpEvent);
+            CrashModeScoring* lpCrashScorer = mModeManager.GetScoringSystem()->GetCrashScorer();
+            lpCrashScorer->DealWithPickup(lpPickupEvent);
             break;
+        }
 
         case E_EVENT_VEHICLE_LEAPT:
         {
@@ -1663,9 +1652,12 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
         }
 
         case E_EVENT_ROAD_RULE_DATA_REQUEST:
-            mRoadRulesManager.OnRoadRulesDataRequest(
-                reinterpret_cast<const RoadRulesDataRequestEvent*>(lpEvent)->mRoadId, lpOutputActionQueue);
+        {
+            const RoadRulesDataRequestEvent* lpRoadRulesDataRequestEvent =
+                reinterpret_cast<const RoadRulesDataRequestEvent*>(lpEvent);
+            mRoadRulesManager.OnRoadRulesDataRequest(lpRoadRulesDataRequestEvent->mRoadId, lpOutputActionQueue);
             break;
+        }
 
         case 104:
         {
@@ -1686,8 +1678,7 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
                 lResponse.mPlayerName.Construct(reinterpret_cast<const char*>(&lpTargetEventScore->mHead));
 
                 CGS_ASSERT_AT(lpOutputActionQueue, "lpOutputActionQueue", CGS_ARTIST_FILE, 3791);
-                lpOutputActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lResponse),
-                                              TargetEventDataResponse::KI_GAME_ACTION_TYPE, sizeof(lResponse));
+                lpOutputActionQueue->AddGameAction(lResponse);
             }
             break;
         }
@@ -1782,14 +1773,20 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
             break;
 
         case E_EVENT_ROAD_RULE_INTERACTION_CHANGE:
-            mRoadRulesManager.SetSwitchingActive(
-                reinterpret_cast<const RoadRuleInteractionChangeEvent*>(lpEvent)->mbSwitchRoadRulesEnabled);
+        {
+            const RoadRuleInteractionChangeEvent* lpRoadRuleSwitchableEvent =
+                reinterpret_cast<const RoadRuleInteractionChangeEvent*>(lpEvent);
+            mRoadRulesManager.SetSwitchingActive(lpRoadRuleSwitchableEvent->mbSwitchRoadRulesEnabled);
             break;
+        }
 
         case E_EVENT_ROAD_RULE_MODE_SWITCH:
-            mRoadRulesManager.SetRoadRulesMode(
-                lpOutput, reinterpret_cast<const RoadRuleModeSwitchEvent*>(lpEvent)->mbIsOnline);
+        {
+            const RoadRuleModeSwitchEvent* lpRoadRulesModeSwitchEvent =
+                reinterpret_cast<const RoadRuleModeSwitchEvent*>(lpEvent);
+            mRoadRulesManager.SetRoadRulesMode(lpOutput, lpRoadRulesModeSwitchEvent->mbIsOnline);
             break;
+        }
 
         case E_EVENT_BURNING_HOME_RUN_SWITCHED_RUNNER:
         {
@@ -2133,9 +2130,7 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
 
         case E_EVENT_ONLINE_RIVAL_COUNT:
         {
-            const OnlineRivalCount* lpRivalCountEvent =
-                reinterpret_cast<const OnlineRivalCount*>(lpEvent);
-            mAchievementManager.OnRivalAdded(lpRivalCountEvent->miRivalCount);
+            mAchievementManager.OnRivalAdded(reinterpret_cast<const OnlineRivalCount*>(lpEvent)->miRivalCount);
             break;
         }
 
@@ -2205,8 +2200,7 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
             lResponse.mbRemoved = lpTargetEventScore->mbRemove;
 
             CGS_ASSERT_AT(lpOutputActionQueue, "lpOutputActionQueue", CGS_ARTIST_FILE, 4487);
-            lpOutputActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lResponse),
-                                              TargetEventScoreChangedResponse::KI_GAME_ACTION_TYPE, sizeof(lResponse));
+            lpOutputActionQueue->AddGameAction(lResponse);
             break;
         }
 
@@ -2228,8 +2222,7 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
                 lResponse.mPlayerName.Construct(reinterpret_cast<const char*>(&lpTargetEventScore->mHead));
 
                 CGS_ASSERT_AT(lpOutputActionQueue, "lpOutputActionQueue", CGS_ARTIST_FILE, 4515);
-                lpOutputActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lResponse),
-                                          DldScoreboardResponse::KI_GAME_ACTION_TYPE, sizeof(lResponse));
+                lpOutputActionQueue->AddGameAction(lResponse);
             }
             break;
         }

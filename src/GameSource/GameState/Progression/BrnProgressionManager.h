@@ -230,6 +230,8 @@ public:
     // DWARF h:364 / h:367, header-inline: ARTIST has no symbol for either; every caller
     // forms `this + 0x170`.
     const Profile* GetProfile() const { return &mProfile; }
+    void ResetProfile() { mProfile.Construct(); }   // DWARF BrnProgressionManager.h:1081, header-inline
+    f32 GetPlayerBaseDeformAmount(CgsID lCarId) const { return mProfile.GetPlayerBaseDeformAmount(lCarId); }   // DWARF BrnProgressionManager.h:1267, header-inline
     Profile* GetProfile() { return &mProfile; }
 
     // (The StreetManager keystone's GetProgressionData() grow collided with the identical

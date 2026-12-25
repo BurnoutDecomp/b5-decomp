@@ -1832,8 +1832,8 @@ struct CGS_ALIGN(16) ResetPlayerCarAction : public GameAction<E_ACTION_RESET_PLA
     // (OnlineCarSelectManager::SpawnInStartCar 0x82393690 never stores +0x38).
     void Construct()
     {
-        mPosition.SetZero();
-        mDirection.SetZero();
+        mPosition                  = rw::math::vpu::GetVector3_Zero();
+        mDirection                 = rw::math::vpu::GetVector3_Zero();
         mCarModelId                = 0;
         mWheelModelId              = 0;
         mePlayerScoringIndex       = E_PLAYER_SCORING_INDEX_COUNT;
@@ -2180,6 +2180,13 @@ struct OnlinePlayerAddedAction : public GameAction<E_ACTION_ONLINE_PLAYER_ADDED>
     u16                 mu16CarPaintFinishIndex;          // +0x22
 
     void SetPlayerScoringIndex(EPlayerScoringIndex lePlayerScoringIndex);
+    // DWARF BrnGameActions.h:4085 / :4092 / :4099 / :4106 / :4113 / :4120, header-inline.
+    void SetModelID(CgsID lModelID) { mModelID = lModelID; }
+    void SetWheelID(CgsID lWheelID) { mWheelID = lWheelID; }
+    void SetTeam(EPlayerTeam leTeam) { meTeam = leTeam; }
+    void SetNetworkID(BrnNetwork::NetworkPlayerID lNetworkID) { mAddedPlayerNetworkID = lNetworkID; }
+    void SetCarColourIndex(u16 lu16CarColourIndex) { mu16CarColourIndex = lu16CarColourIndex; }
+    void SetCarPaintFinishIndex(u16 lu16CarPaintFinishIndex) { mu16CarPaintFinishIndex = lu16CarPaintFinishIndex; }
 };
 CGS_STATIC_ASSERT((sizeof(OnlinePlayerAddedAction) == 0x28),
               "ProcessGameEvents posts action 219 with size 0x28");
@@ -2195,6 +2202,7 @@ struct OnlinePlayerRemovedAction : public GameAction<E_ACTION_ONLINE_PLAYER_REMO
     bool                mbIsLocalPlayerInGame;  // 0x04 (DWARF BrnGameActions.h:4161; untouched by SetActiveRaceCarIndex)
 
     void SetActiveRaceCarIndex(EActiveRaceCarIndex leActiveRaceCarIndex);
+    void SetIsLocalPlayerInGame(bool lbIsLocalPlayerInGame) { mbIsLocalPlayerInGame = lbIsLocalPlayerInGame; }   // DWARF BrnGameActions.h:4154
 };
 
 // X360 0x823554B0 (SetProgressionRanks) / 0x82355328 (SetProgressionRankEventWins). The rank-info
@@ -2302,10 +2310,8 @@ CGS_STATIC_ASSERT((sizeof(OnlineNetworkPlayerCollectableAction) == 16), "case 13
 // name anywhere, so each record is named after what it carries and keeps its id beside it.
 
 // Id 288 (case 104): the target score stored for an event, and the name of its holder.
-struct TargetEventDataResponse
+struct TargetEventDataResponse : public GameAction<static_cast<EGameActionType>(288)>
 {
-    static const s32 KI_GAME_ACTION_TYPE = 288;
-
     CgsID                  mEventId;      // 0x00
     s32                    miScore;       // 0x08
     CgsNetwork::PlayerName mPlayerName;   // 0x0C
@@ -2313,20 +2319,16 @@ struct TargetEventDataResponse
 CGS_STATIC_ASSERT((sizeof(TargetEventDataResponse) == 32), "case 104 posts action 288 with size 32");
 
 // Id 240 (case 152): the holder of the target score just stored or removed, and which it was.
-struct TargetEventScoreChangedResponse
+struct TargetEventScoreChangedResponse : public GameAction<static_cast<EGameActionType>(240)>
 {
-    static const s32 KI_GAME_ACTION_TYPE = 240;
-
     CgsNetwork::PlayerName mPlayerName;   // 0x00
     bool                   mbRemoved;     // 0x10
 };
 CGS_STATIC_ASSERT((sizeof(TargetEventScoreChangedResponse) == 17), "case 152 posts action 240 with size 17");
 
 // Id 241 (case 153): the holder of an event's target score, for a downloaded scoreboard.
-struct DldScoreboardResponse
+struct DldScoreboardResponse : public GameAction<static_cast<EGameActionType>(241)>
 {
-    static const s32 KI_GAME_ACTION_TYPE = 241;
-
     CgsNetwork::PlayerName mPlayerName;   // 0x00
 };
 CGS_STATIC_ASSERT((sizeof(DldScoreboardResponse) == 16), "case 153 posts action 241 with size 16");

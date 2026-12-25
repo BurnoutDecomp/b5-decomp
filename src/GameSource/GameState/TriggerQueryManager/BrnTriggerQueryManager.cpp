@@ -722,7 +722,7 @@ void TriggerQueryManager::PostWorldUpdate(
     const RCEntityActiveRaceCarOutputInterface* lpActiveRaceCarInterface = lpInput->GetActiveRaceCarOutputInterface();
     CGS_ASSERT_AT(lpActiveRaceCarInterface != NULL, "lpActiveRaceCarInterface != NULL", CGS_ARTIST_FILE, 419);
     // 82386CD8..CEC: these are results for this frame, including an empty one.
-    lpModeManager->ClearModeStartRegion();
+    lpModeManager->SetPlayerIsInStartRegion(false);
     mbPlayerInTrafficLightRegion = false;
     mPlayerCurrentTrafficLightId.SetInvalid();
     mPlayerSigTakedownGroupID = 0;

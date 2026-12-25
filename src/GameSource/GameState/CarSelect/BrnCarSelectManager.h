@@ -99,7 +99,7 @@ public:
                 const GameStateModuleIO::ControllerInput* lpControllerInput,
                 f32 lfGameTimestep);                                            // X360 0x8239C218
     void EnterJunkyard(GameStateModuleIO::GameActionQueue* lpActionQueue, CgsID lJunkyardId); // X360 0x82398508
-    void EnterCarSelect(GameStateModuleIO::GameActionQueue* lpActionQueue);
+    void EnterCarSelect(GameStateModuleIO::GameActionQueue* lpActionQueue) { StartCarSelectState(lpActionQueue); }   // DWARF BrnCarSelectManager.h:136, header-inline (PS3 h:413)
     void EnterModification(GameStateModuleIO::GameActionQueue* lpActionQueue);
     void ExitJunkyard(GameStateModuleIO::GameActionQueue* lpActionQueue);             // X360 0x82387880
     void ForceExitJunkyard(GameStateModuleIO::GameActionQueue* lpActionQueue, bool lbToOnlineEvent); // X360 0x8239C418

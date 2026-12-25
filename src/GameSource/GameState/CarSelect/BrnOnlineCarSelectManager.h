@@ -60,7 +60,15 @@ struct OnlineCarSelectManager
     bool IsInOnlineCarSelect() const { return mbIsInOnlineCarSelect; }
 
     // Reference inline accessor; case 123 reads it (`ld` of +0x48) to hand the free-burn car back.
-    CgsID GetFreeburnCarId() const { return mFreeburnCarId; }
+    // The car the player drives back into, or the default car when none is held (ARTIST 0x823A3960..0x823A3978).
+    CgsID GetFreeburnCarId() const
+    {
+        if (mFreeburnCarId == 0)
+        {
+            return CgsIDCompress("PUSMC01");
+        }
+        return mFreeburnCarId;
+    }
 
     // Reference inline accessors; GameStateModule::GetListOfPlayerSelectableVehicles reads both
     // (`lwzx` of +0x68 and `lbzx` of +0x61).
@@ -93,9 +101,9 @@ struct OnlineCarSelectManager
     // read the byte.
     bool IsWaitingForStreaming() const { return mbWaitingForStreaming; }
 
-    // Public here although the reference groups it with the private helpers: ProcessGameEvents'
-    // case-94 MODEL step calls it directly, as it calls CarSelectManager::StartCarSelectState.
+    // ProcessGameEvents' case-94 MODEL step reaches it through EnterCarSelect.
     // Body in BrnOnlineCarSelectManager_wBT_01.cpp.
+    void EnterCarSelect(GameStateModuleIO::GameActionQueue* lpActionQueue) { StartCarSelectState(lpActionQueue); }   // DWARF BrnOnlineCarSelectManager.h:119, header-inline
     void StartCarSelectState(GameStateModuleIO::GameActionQueue* lpActionQueue);
 
 private:
