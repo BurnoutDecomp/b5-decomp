@@ -1131,9 +1131,8 @@ namespace BrnGameState
     s32 CrashModeScoring::GetOverallScore() const
     {
         // Metres to yards: image word 0x3F8BFB85, already dumped for the results record.
-        const f32 KF_METRES_TO_YARDS = 1.0936132669448853f;
 
-        const s32 liYardsTravelled = static_cast<s32>(mfDistanceTravelled * KF_METRES_TO_YARDS);
+        const s32 liYardsTravelled = static_cast<s32>(mfDistanceTravelled * CgsCore::KF_METRES_TO_YARDS);
         const s32 liOverallScore   = (liYardsTravelled * 100 + miBaseScore) * miScoreMultiplier;
         return liOverallScore;
     }

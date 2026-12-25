@@ -256,8 +256,7 @@ void OnlineBurningHomeRunMode::SwitchBurningHomeRunRunner(::EActiveRaceCarIndex 
         lpOutputBuffer->GetGameActionQueue()->AddGameAction(lSetBoostAction);   // DWARF call list: AddGameAction<SetBoostAction>
 
         // ARTIST 0x82344B3C..0x82344B68: the player-index read carries BrnModeManager.cpp:5700's null tripwire.
-        CGS_ASSERT_AT(mpModeManager->GetGameStateModule() != 0, "mpGameStateModule", CGS_ARTIST_FILE_BRNMODEMANAGER_CPP, 5700);
-        if (leNewRunnerRaceCarIndex == mpModeManager->GetGameStateModule()->GetPlayerActiveRaceCarIndex())
+        if (leNewRunnerRaceCarIndex == mpModeManager->GetLocalPlayerActiveRaceCarIndex())
         {
             GameStateModuleIO::PlayerInvulnerableAction lInvulnerableAction;
             lInvulnerableAction.mfInvulnerableTime = 1.0f;   // flt_82001C98 (ARTIST 0x82344B80)

@@ -1347,10 +1347,7 @@ const BrnResource::WheelList* GameStateModule::GetWheelList() const
 
 // The active player car / wheel ids the CarSelect FSM compares against its desired car
 // (X360 raw reads at this+0x456D8 / +0x456E0; both are written by OnSpecialEventPlayerCarChange).
-CgsID GameStateModule::GetCurrentWheelId() const
-{
-    return mCurrentWheelId;
-}
+// GetCurrentCarId and GetCurrentWheelId are header-inline.
 
 // (GetLastActiveRaceCarInterface, the embedded snapshot at this+0x397E0, is header-inline.)
 

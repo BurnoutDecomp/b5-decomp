@@ -392,7 +392,7 @@ public:
     // DWARF h:1331, header-inline: SetupCheckpointDistricts adjusts the module by +0x3C090 in place (ARTIST 0x82329740).
     const CgsWorld::WorldMap2D* GetWorldMap2D() const { return mLastActiveRaceCarInterface.GetWorldMap2D(); }
 
-    CgsID GetCurrentWheelId() const;
+    CgsID GetCurrentWheelId() const { return mCurrentWheelId; }   // header-inline: no ARTIST copy, +0x456E0 read in place (0x82343B34)
 
     bool IsModeChangeInProgress() const;
 

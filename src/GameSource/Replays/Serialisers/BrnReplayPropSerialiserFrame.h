@@ -201,12 +201,10 @@ namespace BrnReplays
         }
     };
 
-    // The tolerance the float-element instantiations compare with (position and orientation arrays
-    // alike): an object in memory, f32 0.0001 = 0x38D1B717 at 0x82F2A590 in a block of math constants
-    // (its neighbours hold FLT_MAX). ARTIST loads the word with `lvewx` and splats it with `vspltw`
-    // (0x826548B0..0x826548BC), so it is a `const f32` with its own address, not a literal-pool value
-    // and not rwmath's SMALL_FLOAT (2^-16).
-    static const f32 KF_ELEMENT_SIMILAR_TOLERANCE = 0.0001f;
+    // The float-element compares each own a tolerance: two f32 0.0001 words side by side in .data, 0x82F2A590 for the Vector3
+    // instantiations (read at 0x826548B0 and 0x82655A68) and 0x82F2A594 for the Quaternion ones (0x82654EC0 and 0x82656160),
+    // so each is a static of its own compare, and not const (a const would stand in .rdata). ARTIST loads the word with
+    // `lvewx` and splats it with `vspltw` (0x826548B0..0x826548BC). The name is not recovered.
 
     // Position elements: rwmath's three-lane IsSimilar (vsubfp, the 0x80000000 mask through `vandc128`,
     // `vrlimi128` rotating the x magnitude into the w slot, `vcmpgtfp.`: 0x826548C4..0x826548E4), so the
@@ -216,7 +214,8 @@ namespace BrnReplays
     {
         static bool AreDifferent(const Vector3& lrA, const Vector3& lrB)
         {
-            return !rw::math::vpu::IsSimilar(lrA, lrB, rw::math::vpu::VecFloat(KF_ELEMENT_SIMILAR_TOLERANCE));
+            static f32 sfTolerance = 0.0001f;   // 0x82F2A590
+            return !rw::math::vpu::IsSimilar(lrA, lrB, rw::math::vpu::VecFloat(sfTolerance));
         }
     };
 
@@ -229,7 +228,8 @@ namespace BrnReplays
         static bool AreDifferent(const rw::math::vpu::Quaternion& lrA,
                                  const rw::math::vpu::Quaternion& lrB)
         {
-            return !rw::math::vpu::IsSimilar(lrA, lrB, rw::math::vpu::VecFloat(KF_ELEMENT_SIMILAR_TOLERANCE));
+            static f32 sfTolerance = 0.0001f;   // 0x82F2A594
+            return !rw::math::vpu::IsSimilar(lrA, lrB, rw::math::vpu::VecFloat(sfTolerance));
         }
     };
 
@@ -321,6 +321,14 @@ namespace BrnReplays
         // accessor (0x822AA058; ARTIST has no const operator[] copy for any BrnReplayArray), and
         // SetPropAddedToScene @0x822BBC28 writes through its result.
         PropLoadedZoneRecord* GetZone(s32 liZoneId);
+
+        // The recorded type of one prop. Header-inline: RenderReplayProp (ARTIST 0x822EF9B4..0x822EF9C0) first forms the frame's
+        // own address (static layout + 0x3A20) and then maTypes from it (+0x25F0), as for any method of the frame. No build
+        // carries the name (the PS3 build has no prop serialiser); this one follows GetPropTransform.
+        u16 GetPropType(u8 lu8PropIndex) { return maTypes[ lu8PropIndex ]; }
+        // The same for the parts: a part's owning prop type and its index in it (ReplayUpdatePartsInScene, ARTIST 0x822DBCE0 and 0x822DBE10).
+        u16 GetPartType(u8 lu8PartIndex) { return maPartTypes[ lu8PartIndex ]; }
+        u16 GetPartId(u8 lu8PartIndex)   { return maPartIds[ lu8PartIndex ]; }
 
         // ADDITIVE GROW (wave Q round 2). "Is this prop currently in the scene?" -- X360
         // @0x822CD818 (66 insns). Byte-for-byte WasPropPreviouslyHit with `addi r11,r11,1`

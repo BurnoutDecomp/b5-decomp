@@ -550,6 +550,10 @@ public:
     // == mePlayerActiveRaceCarIndex (+0x8038). The console emits no accessor; this one serves
     // readers outside the class.
     EActiveRaceCarIndex  GetPlayerActiveRaceCarIndex() const { return mePlayerActiveRaceCarIndex; }
+    // The game state module's answer behind a null assert at BrnModeManager.cpp:5700. No own copy in ARTIST: it is expanded, assert
+    // included, in PlayerFinishedMode, in the free burn lobby arm of the update, in OnlineRaceMode::GetOutroTimeout (0x82330FEC) and in
+    // SwitchBurningHomeRunRunner (0x82344B3C). No build carries its name; this one is the callers' local (DWARF).
+    EActiveRaceCarIndex  GetLocalPlayerActiveRaceCarIndex() const;
     // The console reads the +0x6D58 word raw (BurnoutSkillzManager::Construct 0x823326F0): no symbol, no assert.
     GameStateModule*     GetGameStateModule() { return mpGameStateModule; }
     TriggerQueryManager* GetTriggerQueryManager() const { return mpTriggerQueryManager; }

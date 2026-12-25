@@ -851,7 +851,14 @@ public:
     // same precedent as GetIsNewProfile / GetNumWinsForGameMode / SetMedalCountFromTheStart above.
     // ===========================================================================================
     s32  GetBestStuntRunScore() const                        { return miBestStuntRunScore; }
-    void SetBestStuntRunScore(s32 liScore)                   { miBestStuntRunScore = liScore; }
+    // Keeps the higher score itself: ARTIST forms the profile's address once for the test and the store (0x823438CC..0x823438E8).
+    void SetBestStuntRunScore(s32 liScore)
+    {
+        if (liScore > miBestStuntRunScore)
+        {
+            miBestStuntRunScore = liScore;
+        }
+    }
     s32  GetHighestNumberOfTakeDownsInRoadRage() const       { return miHighestNumberOfTakeDownsInRoadRage; }
     void SetHighestNumberOfTakeDownsInRoadRage(s32 liTakedowns) { miHighestNumberOfTakeDownsInRoadRage = liTakedowns; }
 

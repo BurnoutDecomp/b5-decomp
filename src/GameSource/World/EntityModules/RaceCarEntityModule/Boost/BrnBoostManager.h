@@ -173,6 +173,11 @@ public:
     f32 GetBoostAmount() const { return GetBoostStrategy()->GetBoostAmount(); }
     f32 GetMaxBoost() const { return GetBoostStrategy()->GetMaxBoost(); }
 
+    // DWARF BrnBoostManager.h:274. Neither build calls it. Every ARTIST unit that includes this header holds the word of
+    // KF_MIN_BOOST_BEFORE_BOUNCE (0x820147EC here), so a body in the header reads it, and no other declaration concerns it.
+    // The comparison is inferred from the two names.
+    bool AreWeAllowedToBounceBoost() const { return GetBoostAmount() > KF_MIN_BOOST_BEFORE_BOUNCE; }
+
     f32 GetJustBounceBoostedTimer() const { return mfJustBounceBoostedTimer; }
 
     // DWARF BrnBoostManager.h:280 `void OnBounceBoost()`. No out-of-line X360 symbol: its one

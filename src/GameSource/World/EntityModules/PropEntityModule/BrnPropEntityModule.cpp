@@ -241,8 +241,8 @@ namespace BrnWorld
         maRecentlyRecycledParts.Clear();
         mReceiverQueue.Construct();
         mVisibleOverheadSigns.Construct();
-        mLoadedZones.Construct();
         miFramesUntilUpdateVisibleSigns = 1;                                                             // :100
+        mLoadedZones.Construct();
         mabLoadedWorldGraphics.Construct();                                                              // :103
         mPropEntitySerialiser.Construct();
         mu8PlayerIndex = 0;                                                                              // :105
@@ -262,8 +262,8 @@ namespace BrnWorld
         mabWaitingForInstances.UnSetAll();
         mabLoadedWorldGraphics.UnSetAll();
 
-        miReplayState          = 0;
         mbInReplay             = false;
+        miReplayState          = 0;
         muReplayPropsInScene   = 0;
         muReplayPartsInScene   = 0;
 
@@ -275,10 +275,10 @@ namespace BrnWorld
         mbOverrideLodDistances = false;
         mbAllowPropProgression = true;                                                                   // :134
         mbPlayerCrashing       = false;
-        mbResourceSystemStalled= false;
-        mbPlayerWasJustReset   = false;
         mbPlayerWrecked        = false;
         mbCurrentlyOnline      = false;
+        mbResourceSystemStalled= false;
+        mbPlayerWasJustReset   = false;
 
         s8 luLodNo;                                                                                      // :142
         for (luLodNo = 0; luLodNo < KI_NUM_LODS; ++luLodNo)
@@ -1675,7 +1675,7 @@ namespace BrnWorld
             // itself, so the parts count from one.
             for ( luPartIndex = 0; luPartIndex < lpType->GetNumberOfParts(); ++luPartIndex )             // :1965
             {
-                lpPartType = &lpType->GetParts()[ luPartIndex ];
+                lpPartType = &lpType->maParts[ luPartIndex ];
                 lPartId = lInstanceID;
                 lPartId.SetPartIndex( luPartIndex + 1 );
 
@@ -1976,8 +1976,14 @@ namespace BrnWorld
                 }
             }
 
-            lbMakePhysical |= lbOtherEntityIsTraffic;                                                    // 0x822DB2A0
-            leDesiredState = lbMakePhysical ? E_PHYSICAL : E_STATIC;
+            if ( lbMakePhysical | lbOtherEntityIsTraffic )                                               // 0x822DB2A0
+            {
+                leDesiredState = E_PHYSICAL;
+            }
+            else
+            {
+                leDesiredState = E_STATIC;
+            }
         }
 
         if ( CanChangeState( lpPropInstance->GetNextState(), leDesiredState ) )                          // :1327
@@ -3214,7 +3220,7 @@ namespace BrnWorld
 
                         // @0x822EF3F4..0x822EF454: the part's body starts at its offset in the prop's frame.
                         lPartTransform = lpInstance->GetWorldTransform();
-                        lPartTransform.Pos() += rw::math::vpu::TransformVector( lpType->GetParts()[ liIndex ].GetOffset(),
+                        lPartTransform.Pos() += rw::math::vpu::TransformVector( lpType->maParts[ liIndex ].GetOffset(),
                                                                                lPartTransform );
 
                         lpOutput->GetPropInputInterface()->AddPartInstance( lEntityId, lpInstance->GetTypeId(), liIndex,   // :1515
@@ -3535,7 +3541,7 @@ namespace BrnWorld
         // luPropTypeId, so the local is a u32 here too.
         const u32 luType =
             mPropEntitySerialiser.GetStaticLayout()
-                ->mLiveFrame.maTypes[ luPropIndex ];
+                ->mLiveFrame.GetPropType( luPropIndex );
 
         // 0x822EF9D0..0x822EF9E4.  GetStaticLayout() is called a SECOND time here in the
         // shipped code (it is a checked accessor, so both calls carry its "Static buffer
@@ -4658,17 +4664,17 @@ namespace BrnWorld
     // ========================================================================
     void PropEntityModule::ReplayUpdatePropsInScene( PropEntityIO::OutputBuffer_PreScene* lpOutput )
     {
-        s32 liNumPropsToAddToScene = mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPropPositions.muLength - muReplayPropsInScene;
+        s32 liNumPropsToAddToScene = mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPropPositions.GetLength() - muReplayPropsInScene;
         s32 liNumPropsToRemoveFromScene = -rw::core::stdc::Min( liNumPropsToAddToScene, 0 );
         liNumPropsToAddToScene = rw::core::stdc::Max( liNumPropsToAddToScene, 0 );
 
         CGS_ASSERT_AT( liNumPropsToAddToScene == 0 || liNumPropsToRemoveFromScene == 0,
                        "liNumPropsToAddToScene == 0 || liNumPropsToRemoveFromScene == 0", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2324 );
         CGS_ASSERT_STREAM_AT( muReplayPropsInScene - liNumPropsToRemoveFromScene + liNumPropsToAddToScene
-                                  == mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPropPositions.muLength,
+                                  == mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPropPositions.GetLength(),
                               "Num already in scene: " << muReplayPropsInScene << " Num to add: " << liNumPropsToAddToScene
                                   << " NumToRemove: " << liNumPropsToRemoveFromScene
-                                  << " Num wanted: " << static_cast<s32>( mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPropPositions.muLength ),
+                                  << " Num wanted: " << mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPropPositions.GetLength(),
                               CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2329 );
 
         Vector3 lPosition;
@@ -4688,7 +4694,7 @@ namespace BrnWorld
             lpOutput->GetSceneInputInterface()->RemoveEntity( lEntityId, 0 );
         }
 
-        muReplayPropsInScene = mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPropPositions.muLength;
+        muReplayPropsInScene = mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPropPositions.GetLength();
 
         for ( s32 liProp = 0; liProp < muReplayPropsInScene; ++liProp )
         {
@@ -4696,7 +4702,7 @@ namespace BrnWorld
             lEntityId.Set( KU_REPLAY_PROP_SCENE_OWNER, liProp, KU_REPLAY_SCENE_PART_FIELD_PROP );
 
             const BrnPhysics::Props::PropTypeData* lpPropTypeData =
-                mpPropPhysicsDataHeader->GetType( mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maTypes[ static_cast<u8>( liProp ) ] );
+                mpPropPhysicsDataHeader->GetType( mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.GetPropType( static_cast<u8>( liProp ) ) );
 
             lPosition = mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPropPositions[ static_cast<u8>( liProp ) ];
             lpOutput->GetSceneInputInterface()->SetEntityPosition( lEntityId, lPosition );
@@ -4820,17 +4826,17 @@ namespace BrnWorld
     // ========================================================================
     void PropEntityModule::ReplayUpdatePartsInScene( PropEntityIO::OutputBuffer_PreScene* lpOutput )
     {
-        s32 liNumPartsToAddToScene = mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPartPositions.muLength - muReplayPartsInScene;
+        s32 liNumPartsToAddToScene = mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPartPositions.GetLength() - muReplayPartsInScene;
         s32 liNumPartsToRemoveFromScene = -rw::core::stdc::Min( liNumPartsToAddToScene, 0 );
         liNumPartsToAddToScene = rw::core::stdc::Max( liNumPartsToAddToScene, 0 );
 
         CGS_ASSERT_AT( liNumPartsToAddToScene == 0 || liNumPartsToRemoveFromScene == 0,
                        "liNumPartsToAddToScene == 0 || liNumPartsToRemoveFromScene == 0", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2396 );
         CGS_ASSERT_STREAM_AT( muReplayPartsInScene - liNumPartsToRemoveFromScene + liNumPartsToAddToScene
-                                  == mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPartPositions.muLength,
+                                  == mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPartPositions.GetLength(),
                               " Num already in scene: " << muReplayPartsInScene << " Num to add: " << liNumPartsToAddToScene
                                   << " Num to remove: " << liNumPartsToRemoveFromScene
-                                  << " Num wanted: " << static_cast<s32>( mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPartPositions.muLength ),
+                                  << " Num wanted: " << mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPartPositions.GetLength(),
                               CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2401 );
 
         Vector3 lPosition;
@@ -4850,7 +4856,7 @@ namespace BrnWorld
             lpOutput->GetSceneInputInterface()->RemoveEntity( lEntityId, 0 );
         }
 
-        muReplayPartsInScene = mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPartPositions.muLength;
+        muReplayPartsInScene = mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPartPositions.GetLength();
 
         for ( s32 liPart = 0; liPart < muReplayPartsInScene; ++liPart )
         {
@@ -4858,9 +4864,9 @@ namespace BrnWorld
             lEntityId.Set( KU_REPLAY_PROP_SCENE_OWNER, liPart, KU_REPLAY_SCENE_PART_FIELD_PART );
 
             const BrnPhysics::Props::PropTypeData* lpPropTypeData =
-                mpPropPhysicsDataHeader->GetType( mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPartTypes[ static_cast<u8>( liPart ) ] );
+                mpPropPhysicsDataHeader->GetType( mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.GetPartType( static_cast<u8>( liPart ) ) );
             const BrnPhysics::Props::PropPartTypeData* lpPartTypeData =
-                &lpPropTypeData->GetParts()[ mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPartIds[ static_cast<u8>( liPart ) ] ];
+                &lpPropTypeData->maParts[ mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.GetPartId( static_cast<u8>( liPart ) ) ];
 
             lPosition = mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPartPositions[ static_cast<u8>( liPart ) ];
             lpOutput->GetSceneInputInterface()->SetEntityPosition( lEntityId, lPosition );

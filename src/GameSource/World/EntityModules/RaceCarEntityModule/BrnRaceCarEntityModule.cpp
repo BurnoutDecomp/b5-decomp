@@ -7624,7 +7624,7 @@ void RaceCarEntityModule::ProcessPlayerVehicleInput(
             break;
 
         default:
-            CGS_FAIL_STREAM_AT( "Unknown dirty trick type " << static_cast<s32>( meActivePaybackType ) << ".\n", CGS_ARTIST_FILE, 6297 );
+            CGS_FAIL_STREAM_AT( "Unknown dirty trick type " << static_cast<s32>( meActivePaybackType ) << "\n", CGS_ARTIST_FILE, 6297 );
             break;
         }
     }

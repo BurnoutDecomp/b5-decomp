@@ -349,8 +349,8 @@ static const f32 KF_DIST_TO_FINISH_FUDGE_FACTOR = 1.35f;   // DWARF BrnScoringSy
 
             lpRaceCarPositioningData->meActiveRaceCarIndex       = leActiveRaceCarIndex;
             lpRaceCarPositioningData->miFinishPosition           = lpCarData->GetScoreData()->GetFinishPosition();
-            lpRaceCarPositioningData->mfDistanceToNextCheckpoint = lfDistanceToNextCheckpoint;
             lpRaceCarPositioningData->miCurrentCheckpoint        = lpCarData->GetCurrentCheckPoint();
+            lpRaceCarPositioningData->mfDistanceToNextCheckpoint = lfDistanceToNextCheckpoint;
             lpRaceCarPositioningData->mbDisconnected             = lpCarData->GetScoreData()->GetDisconnected();
 
             if (lfDistanceToNextCheckpoint != BrnWorld::KF_INVALID_DISTANCE)

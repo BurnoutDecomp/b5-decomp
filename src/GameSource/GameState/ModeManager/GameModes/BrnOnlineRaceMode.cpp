@@ -138,10 +138,7 @@ f32 OnlineRaceMode::GetOutroTimeout() const
 {
     // The module is read from the ModeManager twice (the assert's test, ARTIST 0x82330FF0, then the call's `this`,
     // 0x8233101C): the ModeManager's player-index lookup, inlined, with its assert on BrnModeManager.cpp:5700.
-    CGS_ASSERT_AT(GetModeManager()->GetGameStateModule(), "mpGameStateModule", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/ModeManager/BrnModeManager.cpp", 5700);
-
-    const EActiveRaceCarIndex leLocalPlayerActiveRaceCarIndex =
-        GetModeManager()->GetGameStateModule()->GetPlayerActiveRaceCarIndex();
+    const EActiveRaceCarIndex leLocalPlayerActiveRaceCarIndex = GetModeManager()->GetLocalPlayerActiveRaceCarIndex();
     CGS_ASSERT_AT(leLocalPlayerActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID,
                "leLocalPlayerActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID", CGS_ARTIST_BRNONLINERACEMODE_FILE, 268);
 

@@ -1833,7 +1833,7 @@ namespace
                 // range), which is why the order matters and is reproduced.
                 if (lpResults->mbHasBlock58 != 0)
                 {
-                    std::memcpy(lEvent.maBlock30, lpResults->maBlock58, 0x70);
+                    std::memcpy(lEvent.maBlock30, &lpResults->laCarsToUnlockFromSpecialEvent, 0x70);
                 }
                 if (lpResults->mbHasField40 != 0)
                 {

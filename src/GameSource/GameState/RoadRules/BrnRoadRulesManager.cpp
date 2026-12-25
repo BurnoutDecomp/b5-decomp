@@ -348,12 +348,10 @@ namespace BrnGameState
         }
 
         lStartRuleAction.meScoreType                 = leScoreType;
-        lStartRuleAction.mRoadId                     = mpStreetManager->GetStreetData()->GetRoad(maiChallengeRoadIndex[leScoreType])->GetId();
+        lStartRuleAction.mRoadId                     = mpStreetManager->GetRoad(maiChallengeRoadIndex[leScoreType])->GetId();
         lStartRuleAction.mbIdUsingDefaultOnlineScore = lbUsingDefaultOnlineScore;
 
-        lpGameActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lStartRuleAction),
-                                    GameStateModuleIO::E_ACTION_ROAD_RULES_START_RULE,
-                                    sizeof(lStartRuleAction));   // console size 0x10
+        lpGameActionQueue->AddGameAction(lStartRuleAction);
     }
 
     // -----------------------------------------------------------------------------------------

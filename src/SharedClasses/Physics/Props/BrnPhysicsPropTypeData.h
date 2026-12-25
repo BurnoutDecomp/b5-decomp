@@ -168,7 +168,15 @@ namespace Props
         bool ShouldActivateOnNonRaceCarContact() const
         {
             // ARTIST 0x822DB148..0x822DB194.
-            return ( GetMoveThreshold() < 1.0f ) && ( !IsSmashable() || !( GetSmashThreshold() < 1.0f ) );
+            if ( GetMoveThreshold() >= 1.0f )
+            {
+                return false;
+            }
+            if ( IsSmashable() && GetSmashThreshold() < 1.0f )
+            {
+                return false;
+            }
+            return true;
         }
 
         // ⭐ NEW 2026-08-18 (wave Q round 2). DWARF BrnPhysicsPropTypeData.h:114 --

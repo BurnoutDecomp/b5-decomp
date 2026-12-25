@@ -2210,6 +2210,8 @@ void ModeManager::ShowModeResults(
 {
     // The global race-car interface argument is genuinely UNUSED by the console body (r4 is never
     // read after the prologue). Kept in the signature because the DWARF and the caller pass it.
+    GameStateModuleIO::ShowModeResultsAction lShowModeResultsAction;
+
     (void)lpGlobalRaceCarOutput;
 
     CGS_ASSERT_AT(lpGameActionQueue != 0, "lpGameActionQueue != NULL", CGS_ARTIST_FILE, 3297);   // :3297
@@ -2250,7 +2252,6 @@ void ModeManager::ShowModeResults(
     //  the showtime distance / stunt zero. The OFFSETS are right, so nothing here works around it;
     //  the comments are reported for correction.)
     // ------------------------------------------------------------------------------------------
-    GameStateModuleIO::ShowModeResultsAction lShowModeResultsAction;
     std::memset(&lShowModeResultsAction, 0, sizeof(lShowModeResultsAction));   // console `memset(v42, 0, 0xE8)`
 
     // (The two `stw r11(-1), var_E8 / var_C0` stores at 0x823436E0..0x823436F4 -- record+0x98 and
@@ -2300,10 +2301,7 @@ void ModeManager::ShowModeResults(
         //     if (liStuntScore > *(profile + 0x268)) *(profile + 0x268) = liStuntScore;
         // Profile+0x268 == 616 == miBestStuntRunScore (BrnProfile.h GetBestStuntRunScore /
         // SetBestStuntRunScore, landed 2026-08-26).
-        if (liStuntScore > mpProgressionManager->GetProfile()->GetBestStuntRunScore())
-        {
-            mpProgressionManager->GetProfile()->SetBestStuntRunScore(liStuntScore);
-        }
+        mpProgressionManager->GetProfile()->SetBestStuntRunScore(liStuntScore);
     }
 
     // ---- "is this the player's FIRST win of this event?" ---------------------------------------
@@ -4222,8 +4220,8 @@ void ModeManager::PrepareForMode(GameStateModuleIO::GameActionQueue* lpGameActio
 
     lPFMAction.Construct(lpGameModeParams, liCurrentRound, mbFinishedOnlineLobbyMode);
     lPFMAction.SetPlayerBoostEarning(lpStartGameModeParams->GetBoostEarning());
-    lPFMAction.SetStartingFreeburnLobbyDueToPlayerJoin(mpNetworkRoundManager->GetStartingFreeburnLobbyDueToPlayerJoin());
     lPFMAction.SetShotGroup(lpStartGameModeParams->GetShotGroup());
+    lPFMAction.SetStartingFreeburnLobbyDueToPlayerJoin(mpNetworkRoundManager->GetStartingFreeburnLobbyDueToPlayerJoin());
     lPFMAction.SetFinishedOnlineEvent(mbFinishedOnlineEvent);
 
     s32 liNumPlayersInGame;
@@ -4758,7 +4756,7 @@ void ModeManager::SendModeStopMessages(GameStateModuleIO::GameActionQueue* lpGam
         }
     }
 
-    lStopModeAction.mu8Field12 = (mpNetworkRoundManager->GetRoundsRemaining() == 0);   // `lwz r11,0x128(nrm)` / `cntlzw/extrwi` (0x8234C0CC..0x8234C0DC)
+    lStopModeAction.mu8Field12 = mpNetworkRoundManager->IsLastRound();   // `lwz r11,0x128(nrm)` / `cntlzw/extrwi` (0x8234C0CC..0x8234C0DC)
 
     lpGameActionQueue->AddGameAction(lStopModeAction);
 
@@ -4784,7 +4782,8 @@ void ModeManager::SendModeStopMessages(GameStateModuleIO::GameActionQueue* lpGam
 
     // "we are handing the online lobby/showtime pair straight on to another one of the pair" --
     // the console keeps this in r19 and uses it three times at the tail.
-    const bool lbLobbyToLobby =
+    bool lbLobbyToLobby;
+    lbLobbyToLobby =
         mbFinishedOnlineLobbyMode && GameStateModuleIO::IsOnlineFreeBurnLobby(leNewGameMode);
 
     if (IsOnlineGameMode())
@@ -6029,8 +6028,7 @@ void ModeManager::PlayerFinishedMode(const GameStateModuleIO::PlayerFinishedMode
         // + 24 + 16 / +20) straight into the RegisterFinishForCar argument.
         const CgsSystem::Time lFinishTime = mTimerStatusInterface.GetSimTimerStatus()->GetTime();
 
-        CGS_ASSERT_AT(mpGameStateModule != 0, "mpGameStateModule", CGS_ARTIST_FILE, 5700);   // BrnModeManager.cpp:5700
-        const EActiveRaceCarIndex lePlayerActiveRaceCarIndex = mpGameStateModule->GetPlayerActiveRaceCarIndex();
+        const EActiveRaceCarIndex lePlayerActiveRaceCarIndex = GetLocalPlayerActiveRaceCarIndex();
 
         mScoringSystem.RegisterFinishForCar(true, lePlayerActiveRaceCarIndex, lFinishTime);
     }
@@ -6039,6 +6037,12 @@ void ModeManager::PlayerFinishedMode(const GameStateModuleIO::PlayerFinishedMode
     // deferred finish before parking the controller.
     FinishCurrentModeNextUpdate();
     mpGameStateModule->SetInActiveGameModeState();
+}
+
+EActiveRaceCarIndex ModeManager::GetLocalPlayerActiveRaceCarIndex() const
+{
+    CGS_ASSERT_AT(mpGameStateModule != NULL, "mpGameStateModule", CGS_ARTIST_FILE, 5700);
+    return mpGameStateModule->GetPlayerActiveRaceCarIndex();
 }
 
 // ============================================================================================
@@ -7045,10 +7049,7 @@ ModeManager::PostWorldUpdate(const GameStateModuleIO::PostWorldInputBuffer* lpIn
             OnlineFreeBurnLobbyMode* lpFreeburnLobbyMode =
                 static_cast<OnlineFreeBurnLobbyMode*>(mpCurrentGameMode);
             CGS_ASSERT_AT(lpFreeburnLobbyMode != NULL, "lpFreeburnLobbyMode", CGS_ARTIST_FILE, 887);
-            CGS_ASSERT_AT(mpGameStateModule != NULL, "mpGameStateModule", CGS_ARTIST_FILE, 5700);
-
-            const ::EActiveRaceCarIndex leLocalPlayerIndex =
-                mpGameStateModule->GetPlayerActiveRaceCarIndex();
+            const ::EActiveRaceCarIndex leLocalPlayerIndex = GetLocalPlayerActiveRaceCarIndex();
             // No DWARF for this arm (the PS3 build predates it), so the dump lists no local here. ARTIST
             // loads the score word (`lwz r28, 0xB4(r1)`, 0x8234AF54) between the player-index call and the
             // BurnoutSkillzData lookup and converts it only after the null test (`extsw r11, r28`,

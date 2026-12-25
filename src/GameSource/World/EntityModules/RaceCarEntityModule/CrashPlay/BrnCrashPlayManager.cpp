@@ -79,10 +79,11 @@ static const f32 KF_MIN_CRASH_MAGNITUDE_REACTION = 0.08f;
 
 // :30 .. :32. The first two are the words after KF_MIN_CRASH_MAGNITUDE_REACTION in the image (0x82014A60, 0x82014A64). The third
 // is a const that ARTIST keeps as an initialised data word (0x82CDB648 = 0x3F99999A, loaded at 0x822C3224), which the XDK does
-// for a const computed from another one; 0.8f * 1.5f is that word. The factor itself is inferred.
+// for a const computed from another one. The delay is the only word of the group no function reads, so this initialiser is what
+// keeps it in the image: 0.8f + 0.1f * 4.0f is the stored word. The form of the sum is inferred.
 static const f32 KF_AIR_RAM_OPPORTUNITY_TIME  = 0.8f;
 static const f32 KF_AIR_RAM_DELAY_TIME        = 0.1f;
-static const f32 KF_MIN_TIME_BETWEEN_AIR_RAMS = KF_AIR_RAM_OPPORTUNITY_TIME * 1.5f;
+static const f32 KF_MIN_TIME_BETWEEN_AIR_RAMS = KF_AIR_RAM_OPPORTUNITY_TIME + KF_AIR_RAM_DELAY_TIME * 4.0f;
 
 // :33 / :34 -- both 1.0f (flt_82001C98). HandlePlayerToVehicleImpact gates the stomp on
 // `mfTimeSinceLastTrafficStomp >= 1.0` and OnHitOverheadSign gates on

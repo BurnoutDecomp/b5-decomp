@@ -2217,7 +2217,7 @@ void ProgressionManager::OnPowerParkResult(s32 liResult, bool lbBetweenOtherPlay
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"        // VariableEventQueue<13312,16>::AddEvent
 #include "GameSource/GameState/TrainingManager/BrnTrainingManager.h"    // TrainingManager::RequestTraining
 #include "SharedClasses/Progression/BrnTrophyUnlockData.h"              // TrophyUnlockData::UnlockType (the all-events trophy)
-#include "BrnDerivedCars.h"                                             // DerivedCarArray (the maBlock58 image)
+#include "BrnDerivedCars.h"                                             // DerivedCarArray (ShowModeResultsAction::laCarsToUnlockFromSpecialEvent)
 #include "GameSource/GameState/AchievementManager/BrnGameStateAchievementManagerBase.h" // AchievementManagerBase::OnEventWin
 
 #include <stdlib.h>                                                     // getenv (the [eventfinish] witness gate)
@@ -2395,9 +2395,9 @@ void ProgressionManager::OnEventFinishUpdateProfile(GsmIO::GameActionQueue* lpGa
         }
 
         // ARTIST `stb r23, 0xDF(r19)` then `stw r23, 0x98(r19)`: the derived-car list inside
-        // maBlock58 (+0x58 + 0x40) is emptied (DWARF Array<CgsID,8>::Construct).
+        // laCarsToUnlockFromSpecialEvent (+0x58 + 0x40) is emptied (DWARF Array<CgsID,8>::Construct).
         lpShowModeResultsAction->mbHasBlock58 = 0;
-        reinterpret_cast<DerivedCarArray*>(lpShowModeResultsAction->maBlock58)->Clear();
+        lpShowModeResultsAction->laCarsToUnlockFromSpecialEvent.Clear();
 
         if (lpShowModeResultsAction->miFinishPosition == 1)
         {
@@ -2422,10 +2422,8 @@ void ProgressionManager::OnEventFinishUpdateProfile(GsmIO::GameActionQueue* lpGa
                     lpShowModeResultsAction->mbHasBlock58 = 1;
                     GetDerivedPatternVehicleCollection(lpRaceEventData->GetSpecialEventCarId(), lDerivedCarArray);
                     // DWARF BrnGameActions.h:1419 `DerivedCarArray laCarsToUnlockFromSpecialEvent` is the 0x70-byte member at +0x58
-                    // of the results action (ARTIST 0x823A0258: memcpy of 0x70 bytes to r19+0x58). The tree's ShowModeResultsAction
-                    // still declares that span as the raw maBlock58 (retyping it is a BrnGameActions.h change), so the copy goes
-                    // through the member's real type.
-                    *reinterpret_cast<DerivedCarArray*>(lpShowModeResultsAction->maBlock58) = lDerivedCarArray;
+                    // of the results action (ARTIST 0x823A0258: memcpy of 0x70 bytes to r19+0x58).
+                    lpShowModeResultsAction->laCarsToUnlockFromSpecialEvent = lDerivedCarArray;
                     CarData* lpCarData = AddCar(lDerivedCarArray.GetItem(1), CarData::E_UNLOCK_TYPE_GIFT);
                     CGS_ASSERT_AT(lpCarData != 0, "lpCarData != NULL", KAC_PROGMGR_FILE, 1723);
                     lpCarData->SetUnlockDeformationAmount(KF_PROGRESSION_UNLOCK_RIVAL_DEFORM_AMOUNT);

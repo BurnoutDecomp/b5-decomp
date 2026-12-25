@@ -28,6 +28,7 @@
 #include "SharedClasses/Progression/BrnTrophyUnlockData.h"    // BrnProgression::TrophyUnlockData (TrophyUnlockAction::meUnlockType) -- see the note below
 #include "SharedClasses/Traffic/BrnTrafficVehicleType.h"      // [showtime-score] BrnTraffic::VehicleClass / VehicleScoreCategory (VehicleHitAction)
 #include "GameSource/World/BrnWorldSharedConstants.h"         // [takedown] BrnWorld::CarControl (SetPlayerCarDriverAction::meCarControl)
+#include "GameSource/GameState/Progression/BrnDerivedCars.h"    // BrnProgression::DerivedCarArray (ShowModeResultsAction)
 #include "SharedClasses/Progression/BrnRival.h"                // [takedown P1] BrnProgression::Rival (RivalStateChangeAction::mRival)
 #include "GameSource/GameState/Progression/BrnProgressionRivalData.h" // [takedown P1] BrnProgression::RivalData (RivalStateChangeAction::mRivalSavedData)
 #include "SharedClasses/Progression/BrnRaceEventData.h"    // [rivals] BrnProgression::EventRacerPersonality (AddRivalCarAction::mPersonality)
@@ -3825,7 +3826,9 @@ public:   // class key: ARTIST mangles it `V` (AddEvent<Message<ShowModeResultsA
     s32  miField48;           // +0x48 FLAG
     s32  miField4C;           // +0x4C FLAG
     u8   maPad50[8];          // +0x50..+0x57
-    u8   maBlock58[0x70];     // +0x58..+0xC7 memcpy'd wholesale into the GUI record when mbFieldDF
+    // DWARF BrnGameActions.h:1419. Its constructor's two -1 words are ShowModeResults' first stores (0x823436F0 / 0x823436F4).
+    BrnProgression::DerivedCarArray laCarsToUnlockFromSpecialEvent;
+                              // +0x58..+0xC7 memcpy'd wholesale into the GUI record when mbFieldDF
                               //       is set (0x70 bytes; ShowModeResults' per-player results table)
     u64  mu64FieldC8;         // +0xC8 FLAG
     f32  mfCurrentGameCompletePercentage; // +0xD0 ProgressionManager::OnEventFinishUpdateProfile
@@ -3853,7 +3856,7 @@ public:   // class key: ARTIST mangles it `V` (AddEvent<Message<ShowModeResultsA
 };
 CGS_STATIC_ASSERT((sizeof(ShowModeResultsAction) == 232),
               "X360 ModeManager::ShowModeResults posts action 37 with size 232");
-CGS_STATIC_ASSERT((offsetof(ShowModeResultsAction, maBlock58) == 0x58 &&
+CGS_STATIC_ASSERT((offsetof(ShowModeResultsAction, laCarsToUnlockFromSpecialEvent) == 0x58 &&
               offsetof(ShowModeResultsAction, mu64FieldC8) == 0xC8 &&
               offsetof(ShowModeResultsAction, mbIsOnlinePostEvent) == 0xE4),
               "action-37 offsets are the @0x823EA984 consumer loads");
