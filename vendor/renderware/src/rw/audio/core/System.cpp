@@ -405,6 +405,11 @@ PlugIn *System::GetMasteringSubMix()
     return mpMasteringSubMix;
 }
 
+void System::SetMasteringSubMix(PlugIn *pSubMix)
+{
+    mpMasteringSubMix = pSubMix;
+}
+
 // -------------------------------------------------------------------------------------
 // ExecuteCommands @0x82B6F6D0 -- the audio-frame pump. Four phases, in asm order (r31 =
 // self throughout); each phase is timed with GetCpuCycle and the cost stored in its own

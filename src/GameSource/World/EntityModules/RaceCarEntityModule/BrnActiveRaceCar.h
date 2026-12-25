@@ -474,7 +474,7 @@ public:
 
     // ⭐ X360 0x822D4A58 (107 insns; landed 2026-08-24, deform-land wave) -- the per-car
     // DEFORMATION readback. Looks up this car's live CarState record
-    // (DeformationState::GetCarStateF keyed on mPhysicsState.mEntityId, the `lwz r4,
+    // (DeformationState::GetCarStateFromEntityId keyed on mPhysicsState.mEntityId, the `lwz r4,
     // 0x4A8(this)` word) and publishes:
     //   mRenderParams.mfDeformationSquared  (+0x157C) <- carState summed displacement² (+0x6A0)
     //   mvfLowestPointWorldSpace            (+0x6E0)  <- splat(pos.y - Σ|row_i.y * halfExtent_i|)

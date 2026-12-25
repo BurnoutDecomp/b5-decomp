@@ -93,34 +93,7 @@ void Factory::DoDispose()
     lrEnvironment.Free(this);
 }
 
-// DWARF CgsFactory.h:91 (template; bodied phase B5). The voice mirror of
-// CreateContent above -- the wave-6 asm reconciliation attests the shape (the
-// same dispatch-register-clear-on-reject walk, u32 return compared against
-// (u32)-1 at the Module::CreateVoice caller): dispatch the subclass
-// DoCreateVoice (vtable slot 2), assert the out-handle owns the produced voice,
-// register it with the environment (Environment::AddVoice), clearing the handle
-// when registration rejects. The X360 emits one instantiation per T.
-template <typename T>
-u32 Factory::CreateVoice(const VoiceSpec& akrSpec, Handle<T>& arHandleOut, u32 au32Ident)
-{
-    if (!DoCreateVoice(akrSpec, reinterpret_cast<Handle<Voice>&>(arHandleOut), au32Ident))
-    {
-        return static_cast<u32>(-1);
-    }
 
-    CGS_ASSERT(arHandleOut.GetObject() != 0, "mpObject");
-
-    u32 luResult = mEnvironment.AddVoice(*arHandleOut.GetObject());
-    if (luResult == static_cast<u32>(-1))
-    {
-        arHandleOut = Handle<T>(0);
-        return static_cast<u32>(-1);
-    }
-    return luResult;
-}
-
-// The one in-build instantiation (Module::CreateVoice @0x826D7B00's T = Voice).
-template u32 Factory::CreateVoice<Voice>(const VoiceSpec&, Handle<Voice>&, u32);
 
 // The base subclass-hook defaults (phase B5 -- this TU now emits the Factory
 // vtable, which demands the three symbols exactly as the header's mount note

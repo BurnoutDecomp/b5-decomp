@@ -598,6 +598,7 @@ template <> void EntityFixer<SlotSchema>::DoFixDown(Entity&) const;
 
 template <> void EntityFixer<FeatureSchema>::DoUnresolve(Entity&) const;
 template <> void EntityFixer<FeatureSchema>::DoResolve(Entity&, const Registry&) const;
+template <> void EntityFixer<FeatureSchema>::DoRelocate(Entity&, u8*, const Registry&, const Registry&) const;
 template <> void EntityFixer<FeatureSchema>::DoFixUp(Entity&) const;
 template <> void EntityFixer<FeatureSchema>::DoFixDown(Entity&) const;
 

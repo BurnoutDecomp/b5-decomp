@@ -779,7 +779,7 @@ namespace Vehicle
             const CgsModule::EventQueue<CgsPhysics::PhysicsSimulationIO::InChangeRigidBodyInertia, 200>* lpInertiaQueue);
 
         // @0x825EA580 (DWARF h:926). In SHOWTIME game modes (meCurrentGameModeType == 2 or == 16),
-        // look up the player car's deformation state record (GetCarStateF on the interface's
+        // look up the player car's deformation state record (GetCarStateFromEntityId on the interface's
         // mpDeformationState, keyed by maRaceCarEntityIDs[mePlayerActiveRaceCarIndex]) and feed it
         // to the player car's RaceCarPhysics::UpdateShowtimeBounceModifiers.
         void ProcessDeformationStates(const Deformation::DeformationOutputInterface* lpDeformationInterface);

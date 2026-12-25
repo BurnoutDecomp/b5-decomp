@@ -130,6 +130,25 @@ protected:
                                      // the Environment const-surface slice)
 };
 
+// DWARF CgsFactory.h:91, a header template: ARTIST keeps its one instance in the sound unity (0x826C60C0), where
+// Handle<Voice>::operator* (0x8268E228) stays a call.
+template <typename T>
+u32 Factory::CreateVoice(const VoiceSpec& akrSpec, Handle<T>& arHandleOut, u32 au32Ident)
+{
+    if (!DoCreateVoice(akrSpec, reinterpret_cast<Handle<Voice>&>(arHandleOut), au32Ident))
+    {
+        return static_cast<u32>(-1);
+    }
+
+    u32 luResult = mEnvironment.AddVoice(*arHandleOut);   // Handle::operator* asserts "mpObject"
+    if (luResult == static_cast<u32>(-1))
+    {
+        arHandleOut = Handle<T>(0);
+        return static_cast<u32>(-1);
+    }
+    return luResult;
+}
+
 } // namespace Playback
 } // namespace CgsSound
 

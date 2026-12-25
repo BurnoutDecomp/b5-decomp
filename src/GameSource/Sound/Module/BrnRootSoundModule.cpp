@@ -651,7 +651,7 @@ namespace Module
 
         rw::core::GeneralResourceAllocator* lpLogicBank =
             lpAllocatorList->GetRWGeneralResourceAllocator(0x19);
-        lpLogicBank->m_mainAllocator.SetOption(1, 0);
+        lpLogicBank->GetGeneralAllocator().SetOption(1, 0);
         gLogicTestBedAlloc.SetAllocator(lpLogicBank);
         gLogicTestBedAlloc.EnableThreadSafety(false);
         gLogicTestBedAlloc.SetVerbose(KB_TESTBED_ALLOCATORS_VERBOSE);

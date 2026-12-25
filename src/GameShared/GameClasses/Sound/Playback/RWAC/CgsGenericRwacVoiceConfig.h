@@ -86,7 +86,8 @@ namespace Playback
         EVoiceType GetVoiceType() const { return meVoiceType; }
         void SetVoiceType(EVoiceType aeType) { meVoiceType = aeType; }
         Environment& GetEnvironment() const { return mEnvironment; }
-        void Release();
+        // Header-inline: GenericRwacFactory::DoUpdate expands it (0x826D8B6C..0x826D8BA0).
+        void Release() { mEnvironment.Free(this); }
 
     private:
         rw::audio::core::PlugInConfig maConfig[32];

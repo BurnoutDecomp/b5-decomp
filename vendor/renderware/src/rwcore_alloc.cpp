@@ -277,6 +277,11 @@ namespace core
         }
     }
 
+    EA::Allocator::GeneralAllocator& GeneralResourceAllocator::GetGeneralAllocator()
+    {
+        return m_mainAllocator;
+    }
+
     // ARTIST 0x82BC0AA0, called by AllocatorList::DebugDumpStats at 0x8266A5F0.
     EA::Allocator::GeneralAllocator& GeneralResourceAllocator::GetPhysicalGeneralAllocator()
     {

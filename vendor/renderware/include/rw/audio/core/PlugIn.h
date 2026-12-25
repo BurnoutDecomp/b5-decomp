@@ -368,6 +368,8 @@ public:
     // ARTIST keeps one out-of-line copy that ICF folds with other `lwz r3,0x24(r3) ; blr` getters (0x82AD4F88, called
     // by the AEMS sample-player factory at 0x82B724D4).
     PlugIn *GetMasteringSubMix();
+    // DWARF system.h:394, out of line on ARTIST (folded `stw r4,0x24(r3) ; blr`, 0x82B6BEA0, called at 0x826D8B4C).
+    void SetMasteringSubMix(PlugIn *pSubMix);
 
     // DWARF system.h:2567 (header-inline, local pCommand system.h:2575): hand out the next `sizeOfCommand` bytes of the
     // command ring and advance the cursor before the caller fills the record in (ARTIST 0x826DA798: cursor load,

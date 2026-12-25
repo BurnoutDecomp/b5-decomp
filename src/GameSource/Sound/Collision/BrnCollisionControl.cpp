@@ -160,9 +160,12 @@ void CollisionControl::UpdateParams(f32 /*afDeltaTime*/)
     // through the base State's virtual Detach (slot +0x18 on the pointer at +8), not CollisionState's.
     const f32 KF_SCRAPE_IDLE_OUT_TIME = 0.5f;
     f32 lfTimeSinceLastScrape = GetStateBase()->GetCurTime() - mScrapeInfo.GetCurrent().mfTimeStamp;
-    if ((mbCollisionFinished && mpCollisionState->GetLifetime().GetCurrent() != CollisionState::E_SCRAPE) ||
-        (mbCollisionFinished && mpCollisionState->GetLifetime().GetCurrent() == CollisionState::E_SCRAPE &&
-         lfTimeSinceLastScrape > KF_SCRAPE_IDLE_OUT_TIME))
+    if (mbCollisionFinished && mpCollisionState->GetLifetime().GetCurrent() != CollisionState::E_SCRAPE)         // :194
+    {
+        GetStateBase()->Detach();
+    }
+    else if (mbCollisionFinished && mpCollisionState->GetLifetime().GetCurrent() == CollisionState::E_SCRAPE &&  // :204
+             lfTimeSinceLastScrape > KF_SCRAPE_IDLE_OUT_TIME)
     {
         GetStateBase()->Detach();
     }

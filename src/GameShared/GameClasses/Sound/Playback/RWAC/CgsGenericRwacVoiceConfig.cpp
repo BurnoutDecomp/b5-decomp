@@ -20,17 +20,5 @@ namespace Playback
                                                   Environment& /*arEnvironment*/)
     {
     }
-
-    void GenericRwacVoiceConfig::Release()
-    {
-        rw::IResourceAllocator* lpAllocator = mEnvironment.GetAllocator();
-        rw::Resource lResource;
-        lResource.m_baseResources[0] = this;
-        lResource.m_baseResources[1] = 0;
-        lResource.m_baseResources[2] = 0;
-        lResource.m_baseResources[3] = 0;
-        this->~GenericRwacVoiceConfig();
-        lpAllocator->DoFree(lResource);
-    }
 }
 }

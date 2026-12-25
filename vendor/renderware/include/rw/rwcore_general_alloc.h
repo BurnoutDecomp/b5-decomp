@@ -44,6 +44,9 @@ namespace core
                                   const char* lpcName) ;
         void DoFree(const ::rw::Resource& lrResource) ;
 
+        // Out of line: ARTIST calls it at 0x827042B4 (its `return this + 4` body is folded, 0x82BBC488). No build names it
+        // (PROVISIONAL NAME, after its sibling below).
+        EA::Allocator::GeneralAllocator& GetGeneralAllocator();
         EA::Allocator::GeneralAllocator& GetPhysicalGeneralAllocator();   // out of line, 0x82BC0AA0
 
         EA::Allocator::GeneralAllocator m_mainAllocator;

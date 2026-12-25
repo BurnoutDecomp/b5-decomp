@@ -1,16 +1,16 @@
 // ARTIST compiled this unit through the nested CgsBitArray.h include (its BitArray asserts name
-// containers\./CgsBitArray.h, e.g. DeformationState::GetCarStateF 0x822CC340): see CgsBitArray.h.
+// containers\./CgsBitArray.h, e.g. DeformationState::GetCarStateFromEntityId 0x822CC340): see CgsBitArray.h.
 #define CGS_ARTIST_CGSBITARRAY_NESTED_INCLUDE
 #include "GameSource/Physics/DeformationManager/SharedIO/BrnDeformationState.h"
 #include <cstddef>   // offsetof
 #define CGS_ARTIST_BRNDEFORMATIONSTATE_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\deformationmanager\\sharedio\\BrnDeformationState.h"
-// X360-attested shape (DeformationState::GetCarStateF @ 0x822CC340): the per-car record array
+// X360-attested shape (DeformationState::GetCarStateFromEntityId @ 0x822CC340): the per-car record array
 // base is this+0 with a 1712-byte stride, the car-id table is at this+47936, and the live-slot
 // BitArray is at this+48048. (The private-member offset pins are checked in _AssertLayout below,
 // which has member access; the public element stride is asserted here.)
 CGS_STATIC_ASSERT((sizeof(BrnPhysics::Deformation::CarStateRecord) == 0x6B0), "CarStateRecord stride 1712");
 
-// BrnPhysics::Deformation::DeformationState::GetCarStateF @ 0x822CC340
+// BrnPhysics::Deformation::DeformationState::GetCarStateFromEntityId @ 0x822CC340
 // Reconstructed from BURNOUT_X360_ARTIST.XEX (asm authoritative). The deformation manager keeps
 // a fixed pool of up to KU_MAX_DEFORMATION_MODELS(28) per-car deformation records; a parallel
 // car-id table records which car owns each slot, and a BitArray marks the live slots. This is the
@@ -40,14 +40,14 @@ namespace Deformation
         CGS_STATIC_ASSERT((offsetof(DeformationState, mxLiveSlots) == 48048), "mxLiveSlots @48048");
     }
 
-    const CarStateRecord* DeformationState::GetCarStateF(u32 luCarId) const
+    const CarStateRecord* DeformationState::GetCarStateFromEntityId(CgsSceneManager::EntityId lId) const
     {
         s32 liSlot = mxLiveSlots.GetFirstNonZeroBit();
         while (liSlot >= 0)
         {
             CGS_ASSERT_AT(liSlot < static_cast<s32>(KU_MAX_DEFORMATION_MODELS),
                        "liCarLoop < (int32_t)KU_MAX_DEFORMATION_MODELS", CGS_ARTIST_BRNDEFORMATIONSTATE_H_FILE, 109);
-            if (maCarIds[liSlot] == luCarId)
+            if (maCarIds[liSlot] == static_cast<u32>(lId))
             {
                 return &maCarStates[liSlot];
             }

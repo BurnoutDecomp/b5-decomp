@@ -424,15 +424,16 @@ void InAirEffect::UpdateWheelLandings(f32 lfTimeStep)
     if (IsWheelOnGround(0).HasChangedTo(true) || IsWheelOnGround(1).HasChangedTo(true) ||
         IsWheelOnGround(2).HasChangedTo(true) || IsWheelOnGround(3).HasChangedTo(true))
     {
-        if (mPhysicsData.mbIsCrashing)
+        if (mPhysicsData.mbIsCrashing)                                                  // :271
         {
-            PlayLanding(BrnSound::Logic::Collision::E_COLLISION_SPLICE_CRASH_LANDINGS, 1.0f);
+            PlayLanding(BrnSound::Logic::Collision::E_COLLISION_SPLICE_CRASH_LANDINGS, 1.0f);   // :273
+            SetMixerInputValue(0, 0x7FFF);
         }
         else
         {
-            PlayLanding(BrnSound::Logic::Collision::E_COLLISION_SPLICE_SMALL_LANDINGS, 1.0f);
+            PlayLanding(BrnSound::Logic::Collision::E_COLLISION_SPLICE_SMALL_LANDINGS, 1.0f);   // :279
+            SetMixerInputValue(0, 0x7FFF);                                              // :280
         }
-        SetMixerInputValue(0, 0x7FFF);
 
         if (GetStateId() == 1)
         {

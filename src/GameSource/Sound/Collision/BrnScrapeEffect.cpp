@@ -390,11 +390,16 @@ void ScrapeEffect::ProcessUpdate()
     SetMixerInputValue(0, static_cast<s32>(mfParam_AEMS_friction_stress));
 }
 
+// @0x826F8A80 (cpp:544).
 bool ScrapeEffect::Detach()
 {
-    mScrapeVoice.Stop();
-    mScrapeVoice.Release();
-    mbPlaying = false;
+    if (mScrapeVoice.IsPlaying())                                                       // :546
+    {
+        if (KI_SPEW_SCRAPE_INFO)                                                        // :548
+            BrnSound::Debug::DebugComponent::mLogCombined << "[SCRAPE]" << "[" << GetInstanceId() << "]:" << "Stop, Release, Detach." << "\n";
+    }
+    mScrapeVoice.Stop();                                                                // :551
+    mScrapeVoice.Release();                                                             // :552
     return BrnSound::Logic::BrnEffectObject::Detach();
 }
 

@@ -160,8 +160,8 @@ private:
     GenericRwacVoiceConfig* SetupConfig(const VoiceSpec& akrSpec,
                                         Voice& arBaseVoice,
                                         GenericRwacVoice& arVoiceOut);
-    void HandlePluginEvent(u32 au32CommandCount,
-                           const uintptr_t* apuCommandWords);
+    static const uintptr_t SKU_COMMAND_SIZE = 16;   // DWARF CgsGenericRwacFactory.h:851
+    void HandlePluginEvent(uintptr_t luCommandSize, uintptr_t* lauCommandBuffer);
     const GenericRwacFeatureImplementation& GetFeatureImplementation(Name aName);
 
     // DWARF CgsGenericRwacFactory.h:949 (private member template; locals lhVoice :951,

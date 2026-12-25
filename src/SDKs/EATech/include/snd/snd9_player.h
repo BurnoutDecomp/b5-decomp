@@ -18,24 +18,10 @@
 // global functions of the Snd9 namespace.
 // ============================================================================
 
+#include "SDKs/EATech/include/snd/snd9_result.h"
+
 namespace Snd9
 {
-enum Result
-{
-    RESULT_ERR_INVDATAFORMAT = -11,
-    RESULT_ERR_INVPARAM = -10,
-    RESULT_ERR_DRIVER = -9,
-    RESULT_ERR_UNSUPPORTEDOPT = -8,
-    RESULT_ERR_ALREADYINUSE = -7,
-    RESULT_ERR_GENERAL = -6,
-    RESULT_ERR_INVOPT = -5,
-    RESULT_ERR_NOTINIT = -4,
-    RESULT_ERR_INVPLAYERTYPE = -3,
-    RESULT_ERR_MEMERROR = -2,
-    RESULT_ERR_FILEERROR = -1,
-    RESULT_OK = 0
-};
-
 enum Status
 {
     STATUS_PLAYING = 0,

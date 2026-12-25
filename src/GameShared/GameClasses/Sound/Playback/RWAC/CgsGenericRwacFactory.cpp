@@ -61,6 +61,8 @@
 #include "GameShared/GameClasses/Sound/Playback/Plugins/Ginsu/GinsuPlayer.h"            // the game-side 'Gns0'
 #include "GameShared/GameClasses/Sound/Playback/Plugins/Streaming/internal/sndplayer1shared.h"
 
+#include "rw/audio/core/plugins/ReverbIR1.h"   // ReverbIR1::ReverbParams
+#include "SDKs/EATech/include/snd/snd9_system.h"   // Snd9::System::Init
 #include "types.hpp" // intptr_t (the RwacPlugInEvent r5 ride-through)
 #include <new>   // placement new (the in-carve construct)
 #define CGS_ARTIST_CGSGENERICRWACFACTORY_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/RWAC/CgsGenericRwacFactory.cpp"
@@ -95,6 +97,9 @@ namespace core
 } // namespace core
 } // namespace audio
 } // namespace rw
+
+// CgsGenericRwacFactory.cpp:86. The submix plug-in slot the Snd9 system initialises onto.
+static rw::audio::core::PlugIn** sppSnd9InitSubmix = 0;
 
 namespace CgsSound
 {
@@ -492,160 +497,167 @@ bool GenericRwacFactory::DoCreateVoice(const VoiceSpec& lVoiceSpec,
 // queued parameter command and translates the compact cross-thread payload into
 // the concrete RWAC event record. Player-play is the only multi-field record;
 // the send/reverb/ginsu parameter records each contain one pointer.
-void GenericRwacFactory::HandlePluginEvent(
-    u32 au32CommandCount, const uintptr_t* apuCommandWords)
+void GenericRwacFactory::HandlePluginEvent(uintptr_t luCommandSize, uintptr_t* lauCommandBuffer)
 {
-    const RwacCommandPluginEvent& lrEvent =
-        *reinterpret_cast<const RwacCommandPluginEvent*>(apuCommandWords);
-    rw::audio::core::PlugIn* lpPlugin = lrEvent.mpPlugin;
-    const int liEvent = static_cast<int>(lrEvent.muEvent);
-    if (lrEvent.muParameters == 0u)
+    RwacCommandPluginEvent lCommand(luCommandSize, lauCommandBuffer);              // :317
+    rw::audio::core::SndPlayer1::PlayParams lPlayParams;                           // :318
+    rw::audio::core::Send::ConnectByPointerParams lConnectParams;                  // :319
+    rw::audio::core::ReverbIR1::ReverbParams lReverbParams;                        // :320
+    rw::audio::core::GinsuPlayer::PlayParams lAttachParams;                        // :322
+    void* lpvParams = 0;                                                           // :324
+    f32* lpf32PostPlayEventRequestHandleAddress = 0;                               // :325
+
+    if (lCommand.HasParameters())                                                  // :327
     {
-        lpPlugin->Event(liEvent, 0);
-        return;
+        luCommandSize = SKU_COMMAND_SIZE;
+        if (!mCommandQueue.IsEmpty())                                              // :331
+        {
+            mCommandQueue.GetCommand(luCommandSize, lauCommandBuffer);
+            switch (lauCommandBuffer[0])                                           // :334
+            {
+            default:
+                CGS_FAIL_AT("Invalid Command", CGS_ARTIST_CGSGENERICRWACFACTORY_FILE, 338);
+                break;
+            case E_RWAC_COMMAND_PLAYER_PLAY_PARAMETERS:
+            {
+                RwacCommandPlayerPlayParameters lParameters(luCommandSize, lauCommandBuffer);   // :345
+                CGS_ASSERT_AT(lParameters.GetRequestHandleAddress(),
+                              "lParameters.GetRequestHandleAddress()", CGS_ARTIST_CGSGENERICRWACFACTORY_FILE, 346);
+                char laStreamPath[128];                                            // :348
+                const char* lpStreamPath = 0;                                      // :349
+                if (lParameters.GetWaveContent()->GetStreamPath(laStreamPath, sizeof(laStreamPath)))
+                {
+                    lpStreamPath = laStreamPath;
+                    if (CgsDev::Message::gxMessageFilterFlags & 1)
+                    {
+                        *CgsDev::Log::gpDebugPrint << "Stream path: " << laStreamPath << "\n";
+                    }
+                }
+                lPlayParams.pStreamFilePath = lpStreamPath;
+                lPlayParams.startTime = 0.0;
+                lPlayParams.streamFileOffset = 0.0;
+                lPlayParams.pRamData = lParameters.GetWaveContent()->GetData(E_CONTENT_STATE_LOADED);
+                lPlayParams.streamPoolGuid = 0;
+                lPlayParams.expelMode = 0.0f;
+                lPlayParams.requestHandle = 0.0f;
+                lpvParams = &lPlayParams;
+                lpf32PostPlayEventRequestHandleAddress = lParameters.GetRequestHandleAddress();
+                break;
+            }
+            case E_RWAC_COMMAND_PLAYER_IS_REQUEST_DONE_PARAMETERS:
+            {
+                RwacCommandPlayerIsRequestDoneParameters lParameters(luCommandSize, lauCommandBuffer);   // :374
+                lpvParams = lParameters.mpParams;
+                break;
+            }
+            case E_RWAC_COMMAND_SEND_CONNECT_PARAMETERS:
+            {
+                RwacCommandSendConnectParameters lParameters(luCommandSize, lauCommandBuffer);           // :383
+                lConnectParams.pSubMix = lParameters.mpSubmix;
+                lpvParams = &lConnectParams;
+                break;
+            }
+            case E_RWAC_COMMAND_REVERBIR_APPLY_IR_DATA:
+            {
+                RwacCommandApplyReverbIRFile lParameters(luCommandSize, lauCommandBuffer);               // :393
+                lReverbParams.pReverbIRFile = lParameters.mpvReverbIRFile;
+                lpvParams = &lReverbParams;
+                break;
+            }
+            case E_RWAC_COMMAND_GINSU_ATTACH_DATA_PARAMETERS:
+            {
+                RwacCommandGinsuAttachDataParameters lParameters(luCommandSize, lauCommandBuffer);       // :407
+                lAttachParams.pGinFile = lParameters.GetRamData();
+                lpvParams = &lAttachParams;
+                break;
+            }
+            }
+        }
     }
 
-    uintptr_t luParamCount = 0;
-    mCommandQueue.GetCommand(luParamCount);
+    lCommand.GetPlugin()->Event(static_cast<int>(lCommand.GetEvent()), lpvParams); // :419
 
-    uintptr_t lauParamWords[16] = {};
-    for (u32 luWord = 0; luWord < static_cast<u32>(luParamCount); ++luWord)
-        mCommandQueue.GetCommand(lauParamWords[luWord]);
-
-    switch (static_cast<ERwacCommandType>(lauParamWords[0]))
+    if (&lPlayParams == lpvParams)                                                 // :423
     {
-    case E_RWAC_COMMAND_PLAYER_PLAY_PARAMETERS:
-    {
-        RwacCommandPlayerPlayParameters lParameters(
-            static_cast<u32>(luParamCount),
-            *reinterpret_cast<const RwacCommandPlayerPlayParameters*>(
-                lauParamWords));
-        CGS_ASSERT_AT(lParameters.mpRequestHandle != 0,
-                   "lParameters.GetRequestHandleAddress()", CGS_ARTIST_CGSGENERICRWACFACTORY_FILE, 346);
-
-        char lacStreamPath[128] = {};
-        const char* lpcStreamPath = 0;
-        if (lParameters.mpWaveContent->GetStreamPath(
-                lacStreamPath, sizeof(lacStreamPath)))
-            lpcStreamPath = lacStreamPath;
-
-        rw::audio::core::SndPlayer1::PlayParams lPlayParams = {};
-        lPlayParams.startTime = 0.0;
-        lPlayParams.streamFileOffset = 0.0;
-        lPlayParams.pStreamFilePath = lpcStreamPath;
-        lPlayParams.pRamData = lParameters.mpWaveContent->GetData(
-            E_CONTENT_STATE_LOADED);
-        lPlayParams.streamPoolGuid = 0u;
-        lPlayParams.expelMode = 0.0f;
-        lPlayParams.requestHandle = 0.0f;
-
-        lpPlugin->Event(liEvent, &lPlayParams);
-        *lParameters.mpRequestHandle = lPlayParams.requestHandle;
-        break;
-    }
-    case E_RWAC_COMMAND_PLAYER_IS_REQUEST_DONE_PARAMETERS:
-    {
-        RwacCommandPlayerIsRequestDoneParameters lParameters(
-            static_cast<u32>(luParamCount),
-            *reinterpret_cast<const RwacCommandPlayerIsRequestDoneParameters*>(
-                lauParamWords));
-        lpPlugin->Event(liEvent,
-                                       lParameters.mpParams);
-        break;
-    }
-    case E_RWAC_COMMAND_SEND_CONNECT_PARAMETERS:
-    case E_RWAC_COMMAND_REVERBIR_APPLY_IR_DATA:
-    case E_RWAC_COMMAND_GINSU_ATTACH_DATA_PARAMETERS:
-    {
-        // Each source record is a one-pointer parameter struct. The compact
-        // command stores that pointer; the engine event receives its address.
-        void* lpParameter = reinterpret_cast<void*>(lauParamWords[1]);
-        lpPlugin->Event(liEvent, &lpParameter);
-        break;
-    }
-    default:
-        CGS_FAIL_AT("Invalid Command", CGS_ARTIST_CGSGENERICRWACFACTORY_FILE, 338);
-        break;
+        CGS_ASSERT_AT(lpf32PostPlayEventRequestHandleAddress,
+                      "lpf32PostPlayEventRequestHandleAddress", CGS_ARTIST_CGSGENERICRWACFACTORY_FILE, 425);
+        *lpf32PostPlayEventRequestHandleAddress = lPlayParams.requestHandle;       // :427
     }
 }
 
-void GenericRwacFactory::DoUpdate(f32 /*af32DeltaTime*/)
+void GenericRwacFactory::DoUpdate(f32 /*lf32TimeStep*/)
 {
-    CgsDev::PerfMonCpu::StartMonitor(
-        GetEnvironment().GetCpuMonitors().miRwacFactoryUpdate);
+    CgsDev::PerfMonCpu::StartMonitor(GetEnvironment().GetCpuMonitors().miRwacFactoryUpdate);   // :440
+    bool lbInitSnd9 = false;                                                       // :443
+    uintptr_t lauCommandBuffer[SKU_COMMAND_SIZE];                                  // :452
+    uintptr_t luCommandSize;                                                       // :453
 
-    while (!mCommandQueue.IsEmpty())
+    while (luCommandSize = SKU_COMMAND_SIZE, !mCommandQueue.IsEmpty())             // :455
     {
-        uintptr_t luWordCount = 0;
-        mCommandQueue.GetCommand(luWordCount);
-        CGS_ASSERT(luWordCount > 0 && luWordCount <= 16,
-                   "luCommandCount > 0 && luCommandCount <= 16");
-        uintptr_t lauWords[16] = {};
-        for (u32 luWord = 0; luWord < static_cast<u32>(luWordCount); ++luWord)
-            mCommandQueue.GetCommand(lauWords[luWord]);
-
-        switch (static_cast<ERwacCommandType>(lauWords[0]))
+        mCommandQueue.GetCommand(luCommandSize, lauCommandBuffer);
+        switch (lauCommandBuffer[0])                                               // :459
         {
+        default:
+            CGS_FAIL_AT("Invalid Command", CGS_ARTIST_CGSGENERICRWACFACTORY_FILE, 463);
+            break;
         case E_RWAC_COMMAND_VOICE_CREATE_INSTANCE:
         {
-            CGS_ASSERT(luWordCount == 6, "Voice-create command word count");
-            RwacCommandVoiceCreateInstance* lpCommand =
-                reinterpret_cast<RwacCommandVoiceCreateInstance*>(lauWords);
-            Voice* lpPlaybackVoice =
-                lpCommand->mpPlaybackVoice;
-            rw::audio::core::Voice** lppRwacVoice =
-                lpCommand->mppVoice;
-            rw::audio::core::PlugIn*** lpppPlugin =
-                lpCommand->mpppPlugin;
-            GenericRwacVoiceConfig* lpConfig =
-                lpCommand->mpConfig;
-
-            *lppRwacVoice = rw::audio::core::Voice::CreateInstance(
-                static_cast<u8>(lpConfig->GetProcessingStage()),
-                static_cast<int>(lpConfig->GetPluginCount()),
-                &lpConfig->GetConfig(0), lpppPlugin, mpSystem);
-            lpPlaybackVoice->SetPlaybackState(E_PLAYBACK_STATE_STOPPED);
-            lpPlaybackVoice->AcknowledgePlaybackStateChange();
-
-            rw::audio::core::PlugIn** lppSubmix =
-                lpCommand->mppSubmix;
-            if (lppSubmix != 0 && *lpppPlugin != 0)
-                *lppSubmix = (*lpppPlugin)[0];
-
-            // The optional submix output receives the chain's first plug-in.
-
-            if (lpConfig->GetVoiceType() == E_MASTER_VOICE &&
-                *lppRwacVoice != 0)
+            RwacCommandVoiceCreateInstance lCommand(luCommandSize, lauCommandBuffer);   // :469
+            GenericRwacVoiceConfig* lpVoiceConfig = lCommand.mpConfig;             // :470
+            CGS_ASSERT_AT(lpVoiceConfig, "lpVoiceConfig", CGS_ARTIST_CGSGENERICRWACFACTORY_FILE, 472);
+            *lCommand.mppVoice = rw::audio::core::Voice::CreateInstance(           // :477
+                lpVoiceConfig->GetProcessingStage(), lpVoiceConfig->GetPluginCount(),
+                &lpVoiceConfig->GetConfig(0), lCommand.mpppPlugin, mpSystem);
+            lCommand.mpPlaybackVoice->SetPlaybackState(E_PLAYBACK_STATE_STOPPED);
+            lCommand.mpPlaybackVoice->AcknowledgePlaybackStateChange();
+            rw::audio::core::PlugIn** lppSubmix = lCommand.mppSubmix;              // :482
+            if (lppSubmix)                                                         // :484
             {
-                rw::audio::core::PlugIn* lpDac =
-                    (*lpppPlugin)[lpConfig->GetPluginCount() - 1u];
-                lpDac->Event(3, 0);
-                mEnvironment.SetDacPlugin(lpDac);
+                *lppSubmix = (*lCommand.mpppPlugin)[0];
             }
-            lpConfig->Release();
+            if (lpVoiceConfig->GetVoiceType() == E_MASTER_VOICE && *lCommand.mppVoice)   // :491
+            {
+                rw::audio::core::PlugIn* lpSubmixPlugin = (*lCommand.mpppPlugin)[0];     // :493
+                rw::audio::core::PlugIn* lpDacPlugin =                             // :494
+                    (*lCommand.mpppPlugin)[lpVoiceConfig->GetPluginCount() - 1];
+                mpSystem->SetMasteringSubMix(lpSubmixPlugin);                      // :496
+                lpDacPlugin->Event(3, 0);                                          // :497
+                GetEnvironment().SetDacPlugin(lpDacPlugin);
+                lbInitSnd9 = true;
+            }
+            lpVoiceConfig->Release();
             break;
         }
         case E_RWAC_COMMAND_VOICE_RELEASE:
-            CGS_ASSERT(luWordCount == 2, "Voice-release command word count");
-            rw::audio::core::Voice::Release(
-                reinterpret_cast<rw::audio::core::Voice*>(lauWords[1]));
+        {
+            RwacCommandVoiceRelease lCommand(luCommandSize, lauCommandBuffer);     // :514
+            rw::audio::core::Voice::Release(lCommand.mpVoice);                     // :516
             break;
-        case E_RWAC_COMMAND_PLUGIN_EVENT:
-            HandlePluginEvent(static_cast<u32>(luWordCount), lauWords);
+        }
+        case E_RWAC_COMMAND_PLUGIN_SET_ATTRIBUTE:
+            CGS_FAIL_AT("I deprecated this", CGS_ARTIST_CGSGENERICRWACFACTORY_FILE, 522);
             break;
         case E_RWAC_COMMAND_PLUGIN_GET_ATTRIBUTE:
-            CGS_ASSERT(luWordCount == 4, "Get-attribute command word count");
-            reinterpret_cast<const rw::audio::core::PlugIn*>(lauWords[1])->GetAttribute(
-                static_cast<int>(lauWords[2]), reinterpret_cast<f32*>(lauWords[3]));
+        {
+            RwacCommandPluginGetAttribute lCommand(luCommandSize, lauCommandBuffer);   // :529
+            lCommand.mpPlugin->GetAttribute(static_cast<int>(lCommand.muAttribute), lCommand.mpfAddress);   // :531
             break;
-        default:
-            CGS_FAIL_AT("Invalid Command", CGS_ARTIST_CGSGENERICRWACFACTORY_FILE, 463);
+        }
+        case E_RWAC_COMMAND_PLUGIN_EVENT:
+            HandlePluginEvent(luCommandSize, lauCommandBuffer);                    // :538
             break;
         }
     }
 
-    CgsDev::PerfMonCpu::StopMonitor(
-        GetEnvironment().GetCpuMonitors().miRwacFactoryUpdate);
+    if (lbInitSnd9)                                                                // :548
+    {
+        rw::audio::core::System::GetInstance()->Unlock();                          // :553
+        rw::audio::core::PlugIn* lpSubmix = sppSnd9InitSubmix ? *sppSnd9InitSubmix : 0;   // :556
+        SNDSYS_linkealayer3();                                                     // :558
+        Snd9::System::Init(lpSubmix);                                              // :560
+        rw::audio::core::System::GetInstance()->Lock();                            // :563
+    }
+    CgsDev::PerfMonCpu::StopMonitor(GetEnvironment().GetCpuMonitors().miRwacFactoryUpdate);   // :568
 }
 
 // @0x826E9990. Select the concrete content class from the authored ContentType,
@@ -678,8 +690,6 @@ bool GenericRwacFactory::DoCreateContent(const ContentSpec& lContentSpec,
 } // namespace Playback
 } // namespace CgsSound
 
-// CgsGenericRwacFactory.cpp:86. The submix plug-in slot the Snd9 system initialises onto.
-static rw::audio::core::PlugIn** sppSnd9InitSubmix = 0;
 
 void HACK_SetSnd9InitSubmix(CgsSound::Playback::Handle<CgsSound::Playback::SubmixVoice> ahSubmix)
 {

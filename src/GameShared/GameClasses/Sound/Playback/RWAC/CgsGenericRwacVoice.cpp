@@ -84,15 +84,26 @@ void GenericRwacVoice::AddParameterMap(u8 au8ParameterIndex, u8 au8PluginOffset,
     lrMap.mu8Direction = au8Direction;
 }
 
-bool GenericRwacVoice::ConnectSend(u32 au32Index, SubmixVoice* apSubmix)
+// @0x826C8070 (DWARF CgsGenericRwacVoice.h:493; locals lpSubmix :498, lParams :512, lCommand :516, lParameters :520). The connection is
+// posted to the factory's command queue, the event first and its parameter record behind it.
+bool GenericRwacVoice::ConnectSend(u32 lu32Index, SubmixVoice* lpSubmixVoice)
 {
-    CGS_ASSERT(apSubmix != 0, "lpSubmixVoice");
-    if (apSubmix == 0 || mpVoice == 0)
-        return false;
-
-    void* lpTarget = apSubmix->GetSubmix();
-    void* lapPayload[1] = { lpTarget };
-    GetSendPlugin(au32Index)->Event(0, lapPayload);
+    CGS_ASSERT_AT(lpSubmixVoice, "lpSubmixVoice", CGS_GENERIC_RWAC_VOICE_H_ASSERT_FILE, 496);
+    rw::audio::core::PlugIn* lpSubmix = 0;
+    if (lpSubmixVoice)
+    {
+        lpSubmix = lpSubmixVoice->GetSubmix();
+        if (!lpSubmix)
+        {
+            CGS_FAIL_AT("lpSubmix", CGS_GENERIC_RWAC_VOICE_H_ASSERT_FILE, 504);
+            return false;
+        }
+    }
+    rw::audio::core::Send::ConnectByPointerParams lParams;
+    lParams.pSubMix = lpSubmix;
+    RwacCommandPluginEvent lCommand(GetSendPlugin(lu32Index), 0, RwacCommandPluginEvent::E_HAS_PARAMETERS);
+    RwacCommandSendConnectParameters lParameters(lParams);
+    GetRwacFactory().GetCommandQueue() << lCommand << lParameters;
     return true;
 }
 

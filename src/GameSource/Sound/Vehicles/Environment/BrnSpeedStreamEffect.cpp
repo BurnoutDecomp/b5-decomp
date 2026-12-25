@@ -97,10 +97,8 @@ const char* SpeedStreamControl::GetTypeName() const
 }
 
 SpeedStreamControl::SpeedStreamControl()
+    // ARTIST 0x826D1278 writes only the two flags here; the pointer and the times stay unwritten until Attach.
     : BrnSound::Logic::BrnEffectControl()
-    , mpPhysicsControl(0)
-    , mfSpeedHighTime(0.0f)
-    , mfBoostHighTime(0.0f)
     , mSpeedStreamOn(false)
     , mBoostStreamOn(false)
 {

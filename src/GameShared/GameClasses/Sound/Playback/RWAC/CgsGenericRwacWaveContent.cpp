@@ -82,15 +82,13 @@ bool GenericRwacContentSlot::DoPlay(const Slot& arSlot, PlayerVoice& arVoice,
         static_cast<GenericRwacWaveContent&>(arContent);
 
     lrVoice.SetFlags(lrVoice.GetFlags() | 2u);
-    rw::audio::core::SndPlayer1::IsRequestDoneParams& lrDone =
-        lrVoice.GetDoneParams();
-    lrDone.isRequestDone = 0.0f;
+    lrVoice.GetDoneParams().isRequestDone = 0.0f;
 
     rw::audio::core::PlugIn* lpPlugin =
         lrVoice.GetPlugin(arSlot.GetPluginOffset());
     RwacCommandPluginEvent lEvent(lpPlugin, 0u, RwacCommandPluginEvent::E_HAS_PARAMETERS);
     RwacCommandPlayerPlayParameters lParams(
-        &lrContent, &lrDone.requestHandle);
+        Handle<GenericRwacWaveContent>(&lrContent), lrVoice.GetDoneParams());
 
     lrVoice.GetRwacFactory().GetCommandQueue() << lEvent << lParams;
     return true;

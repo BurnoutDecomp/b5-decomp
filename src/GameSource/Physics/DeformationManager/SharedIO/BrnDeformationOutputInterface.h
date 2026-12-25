@@ -113,6 +113,7 @@ namespace BrnPhysics
             // (SetDeformationOutputInterface: `mDeformationOutputInterface = *lpInterface`).
             DeformationOutputInterface& operator=(const DeformationOutputInterface& lkrOther);
 
+            const DeformationState* GetDeformationState() const { return mpDeformationState; }   // DWARF :183
             s32 GetNumLocatorOutputs() const { return miNumLocatorOutputs; }
             // DWARF GetLocatorData; ARTIST EffectsModule::UpdateActiveRaceCars 0x8229DF28..0x8229DF44 (assert line 204).
             const VehicleLocatorOutput* GetLocatorData(s32 liIndex) const

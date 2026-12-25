@@ -3143,7 +3143,7 @@ namespace Vehicle
 #include "GameShared/GameClasses/SceneManager/Collision/ContactGenerator/CgsCollisionGenerator.h" // CgsCollision::CollisionGenerator (complete for ~T()/sizeof)
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleEffectsInputInterface.h" // the air-ram queue surface
 #include "GameSource/Physics/DeformationManager/SharedIO/BrnDeformationOutputInterface.h" // mpDeformationState
-#include "GameSource/Physics/DeformationManager/SharedIO/BrnDeformationState.h" // DeformationState::GetCarStateF
+#include "GameSource/Physics/DeformationManager/SharedIO/BrnDeformationState.h" // DeformationState::GetCarStateFromEntityId
 #include "GameSource/World/BrnEntityTypes.h"                              // BrnWorld::E_ENTITYTYPE_RACECAR / _TRAFFIC_VEHICLE
 #include "GameSource/Physics/BrnPhysicsModuleIO_PotentialContactInterface.h"   // PotentialContactInterface (BridgeSimpleTrafficWithCarContactsToSimulation)
 
@@ -3271,7 +3271,7 @@ namespace Vehicle
     //     time exactly as the asm does, and the arrays are indexed unguarded to match --
     //     the assert is the only tripwire the console has here, and 0 <= index < 8 holds on
     //     every live path);
-    //   * GetCarStateF(mpDeformationState, maRaceCarEntityIDs[idx]) -- null means "this car
+    //   * GetCarStateFromEntityId(mpDeformationState, maRaceCarEntityIDs[idx]) -- null means "this car
     //     has no live deformation model", not an error;
     //   * maRaceCarVehicles[idx].UpdateShowtimeBounceModifiers(record) (asm this + 0x740 +
     //     idx*0x1460, the RaceCarPhysics element itself).
@@ -3291,8 +3291,8 @@ namespace Vehicle
                           CGS_ARTIST_FILE, 4642 /* ARTIST 0x825EA5E8 */);
 
             const Deformation::CarStateRecord* lpCarState =
-                lpDeformationInterface->mpDeformationState->GetCarStateF(
-                    static_cast<u32>(maRaceCarEntityIDs[mePlayerActiveRaceCarIndex]));
+                lpDeformationInterface->mpDeformationState->GetCarStateFromEntityId(
+                    maRaceCarEntityIDs[mePlayerActiveRaceCarIndex]);
 
             if (lpCarState != 0)
             {

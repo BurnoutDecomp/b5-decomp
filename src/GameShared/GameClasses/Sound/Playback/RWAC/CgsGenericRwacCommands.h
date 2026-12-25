@@ -1,6 +1,11 @@
 #ifndef CGS_SOUND_PLAYBACK_RWAC_GENERIC_RWAC_COMMANDS_H
 #define CGS_SOUND_PLAYBACK_RWAC_GENERIC_RWAC_COMMANDS_H
 
+#include "rw/audio/core/plugins/SndPlayer1.h"   // SndPlayer1::IsRequestDoneParams
+#include "GameShared/GameClasses/Sound/Playback/CgsHandle.h"   // Handle<GenericRwacWaveContent>
+#include "GameShared/GameClasses/Sound/Playback/RWAC/CgsGenericRwacContent.h"   // GenericRwacWaveContent, complete for its handle
+#include "GameShared/GameClasses/Sound/Playback/Plugins/Ginsu/GinsuPlayer.h"   // GinsuPlayer::PlayParams
+#include "rw/audio/core/Send.h"   // Send::ConnectByPointerParams (RwacCommandSendConnectParameters)
 #include "types.hpp"
 
 #include "types.hpp" // std::uintptr_t
@@ -79,6 +84,7 @@ enum ERwacCommandType
     E_RWAC_COMMAND_VOICE_CREATE_INSTANCE             = 1,
     E_RWAC_COMMAND_VOICE_RELEASE                     = 2,
     E_RWAC_COMMAND_PLUGIN_EVENT                      = 3,
+    E_RWAC_COMMAND_PLUGIN_SET_ATTRIBUTE              = 4,
     E_RWAC_COMMAND_PLUGIN_GET_ATTRIBUTE              = 5,
     E_RWAC_COMMAND_PLAYER_PLAY_PARAMETERS            = 6,
     E_RWAC_COMMAND_PLAYER_IS_REQUEST_DONE_PARAMETERS = 7,
@@ -114,15 +120,37 @@ protected:
 // copies words 0,1,2 and acquires the wave-content object.
 struct RwacCommandPlayerPlayParameters : public RwacCommand
 {
-    RwacCommandPlayerPlayParameters(GenericRwacWaveContent* apWaveContent,
-                                    f32* apRequestHandle);
-    // @ 0x826AD578. Copy-construct from a source record of luCommandCount words.
-    RwacCommandPlayerPlayParameters(u32 luCommandCount,
-                                    const RwacCommandPlayerPlayParameters& arSource);
-    ~RwacCommandPlayerPlayParameters();
+    typedef Handle<GenericRwacWaveContent> GenericRwacWaveContentHandle;   // DWARF CgsGenericRwacWaveContent.h:73
 
-    GenericRwacWaveContent* mpWaveContent; // word 1 -- owning handle payload
-    f32* mpRequestHandle;                    // word 2 -- post-play handle destination
+    // CgsGenericRwacFactory.h:445 (DWARF), header-inline: GenericRwacContentSlot::DoPlay expands it (0x826C1F3C..0x826C1F60).
+    RwacCommandPlayerPlayParameters(const GenericRwacWaveContentHandle& lhWaveContent,
+                                    rw::audio::core::SndPlayer1::IsRequestDoneParams& lIrdParams)
+        : RwacCommand(E_RWAC_COMMAND_PLAYER_PLAY_PARAMETERS)
+        , mhWaveContent(lhWaveContent)
+        , mpf32RequestHandle(&lIrdParams.requestHandle)
+    {
+    }
+    // @ 0x826AD578. Copy-construct from a source record of luCommandSize words.
+    RwacCommandPlayerPlayParameters(uintptr_t luCommandSize, uintptr_t* lauCommandBuffer)
+        : RwacCommand(static_cast<uint32_t>(lauCommandBuffer[0]))
+        , mhWaveContent(reinterpret_cast<GenericRwacWaveContent*>(lauCommandBuffer[1]))   // takes a reference
+        , mpf32RequestHandle(reinterpret_cast<f32*>(lauCommandBuffer[2]))
+    {
+        CGS_ASSERT_AT(luCommandSize == 3u,
+            "sizeof(*this) / sizeof(uintptr_t) == luCommandCount",
+                CGS_RWAC_FACTORY_H_ASSERT_FILE, 458 /* ARTIST 0x826AD5D4 */);
+
+        CGS_ASSERT_AT(GetCommandType() == E_RWAC_COMMAND_PLAYER_PLAY_PARAMETERS,
+            "E_RWAC_COMMAND_PLAYER_PLAY_PARAMETERS == GetCommandType()",
+                CGS_RWAC_FACTORY_H_ASSERT_FILE, 459 /* ARTIST 0x826AD5FC */);
+
+    }
+
+    GenericRwacWaveContentHandle& GetWaveContent() { return mhWaveContent; }
+    f32* GetRequestHandleAddress() const { return mpf32RequestHandle; }
+
+    GenericRwacWaveContentHandle mhWaveContent;      // word 1 -- DWARF h:477
+    f32*                         mpf32RequestHandle; // word 2 -- h:478, post-play handle destination
 };
 
 // Player-is-request-done parameters: 2 words (tag + 1 operand). Tag == 7.
@@ -138,8 +166,20 @@ struct RwacCommandPlayerIsRequestDoneParameters : public RwacCommand
         mpParams = apParams;
     }
     // @ 0x82681570. Copy-construct from a source record of luCommandCount words.
-    RwacCommandPlayerIsRequestDoneParameters(u32 luCommandCount,
-                                             const RwacCommandPlayerIsRequestDoneParameters& arSource);
+    RwacCommandPlayerIsRequestDoneParameters(uintptr_t luCommandSize, uintptr_t* lauCommandBuffer)
+        : RwacCommand(static_cast<uint32_t>(lauCommandBuffer[0]))
+    {
+        mpParams      = reinterpret_cast<void*>(lauCommandBuffer[1]);      // stw r11,4(this)
+
+        CGS_ASSERT_AT(luCommandSize == 2u,
+            "sizeof(*this) / sizeof(uintptr_t) == luCommandCount",
+                CGS_RWAC_FACTORY_H_ASSERT_FILE, 499 /* ARTIST 0x826815B0 */);
+
+        CGS_ASSERT_AT(GetCommandType() == E_RWAC_COMMAND_PLAYER_IS_REQUEST_DONE_PARAMETERS,
+            "E_RWAC_COMMAND_PLAYER_IS_REQUEST_DONE_PARAMETERS == GetCommandType()",
+                CGS_RWAC_FACTORY_H_ASSERT_FILE, 500 /* ARTIST 0x826815D8 */);
+
+    }
 
     void* mpParams; // word 1 -- SndPlayer1::IsRequestDoneParams*
 };
@@ -158,8 +198,20 @@ struct RwacCommandApplyReverbIRFile : public RwacCommand
             CGS_RWAC_FACTORY_H_ASSERT_FILE, 556);
     }
     // @ 0x826816A0. Copy-construct from a source record of luCommandCount words.
-    RwacCommandApplyReverbIRFile(u32 luCommandCount,
-                                 const RwacCommandApplyReverbIRFile& arSource);
+    RwacCommandApplyReverbIRFile(uintptr_t luCommandSize, uintptr_t* lauCommandBuffer)
+        : RwacCommand(static_cast<uint32_t>(lauCommandBuffer[0]))
+    {
+        mpvReverbIRFile = reinterpret_cast<void*>(lauCommandBuffer[1]);     // stw r11,4(this)
+
+        CGS_ASSERT_AT(luCommandSize == 2u,
+            "sizeof(*this) / sizeof(uintptr_t) == luCommandCount",
+                CGS_RWAC_FACTORY_H_ASSERT_FILE, 565 /* ARTIST 0x826816E0 */);
+
+        CGS_ASSERT_AT(GetCommandType() == E_RWAC_COMMAND_REVERBIR_APPLY_IR_DATA,
+            "E_RWAC_COMMAND_REVERBIR_APPLY_IR_DATA == GetCommandType()",
+                CGS_RWAC_FACTORY_H_ASSERT_FILE, 566 /* ARTIST 0x82681708 */);
+
+    }
 
     void* mpvReverbIRFile; // word 1 -- DWARF h:576
 };
@@ -168,14 +220,33 @@ struct RwacCommandApplyReverbIRFile : public RwacCommand
 // X360 ctor @0x82681738: copies words 0,1 (no refcount step).
 struct RwacCommandGinsuAttachDataParameters : public RwacCommand
 {
-    // CgsGinsuSlot.cpp:73 / DecFIGS DoPlay: build the two-word command from
-    // GinsuPlayer::PlayParams (whose sole field is the loaded .gin data pointer).
-    explicit RwacCommandGinsuAttachDataParameters(void* apRamData);
-    // @ 0x82681738. Copy-construct from a source record of luCommandCount words.
-    RwacCommandGinsuAttachDataParameters(u32 luCommandCount,
-                                         const RwacCommandGinsuAttachDataParameters& arSource);
+    // CgsGenericRwacFactory.h:586 (DWARF), header-inline: GinsuSlot::DoPlay expands it (0x826C3588..0x826C35B4, assert
+    // "mpvRamData" on line 590).
+    RwacCommandGinsuAttachDataParameters(const rw::audio::core::GinsuPlayer::PlayParams& lPlayParams)
+        : RwacCommand(E_RWAC_COMMAND_GINSU_ATTACH_DATA_PARAMETERS)
+    {
+        mpvRamData = lPlayParams.pGinFile;
+        CGS_ASSERT_AT(mpvRamData, "mpvRamData", CGS_RWAC_FACTORY_H_ASSERT_FILE, 590);
+    }
+    // @ 0x82681738. Copy-construct from a source record of luCommandSize words.
+    RwacCommandGinsuAttachDataParameters(uintptr_t luCommandSize, uintptr_t* lauCommandBuffer)
+        : RwacCommand(static_cast<uint32_t>(lauCommandBuffer[0]))
+    {
+        mpvRamData    = reinterpret_cast<void*>(lauCommandBuffer[1]);     // stw r11,4(this)
 
-    uintptr_t maOperand; // word 1 -- carried verbatim through the queue
+        CGS_ASSERT_AT(luCommandSize == 2u,
+            "sizeof(*this) / sizeof(uintptr_t) == luCommandCount",
+                CGS_RWAC_FACTORY_H_ASSERT_FILE, 599 /* ARTIST 0x82681778 */);
+
+        CGS_ASSERT_AT(GetCommandType() == E_RWAC_COMMAND_GINSU_ATTACH_DATA_PARAMETERS,
+            "E_RWAC_COMMAND_GINSU_ATTACH_DATA_PARAMETERS == GetCommandType()",
+                CGS_RWAC_FACTORY_H_ASSERT_FILE, 600 /* ARTIST 0x826817A0 */);
+
+    }
+
+    void* GetRamData() const { return mpvRamData; }
+
+    void* mpvRamData; // word 1 -- DWARF h:610
 };
 
 // Voice-create-instance command: 6 words (tag + 5 operands). Tag == 1.
@@ -192,10 +263,46 @@ struct RwacCommandVoiceCreateInstance : public RwacCommand
     // @ 0x82681170 (DWARF CgsGenericRwacFactory.h:165). Build from the playback voice,
     // the slots the factory fills (voice, plug-in array), the config and the optional
     // submix output slot.
-    RwacCommandVoiceCreateInstance(Voice* lpPlaybackVoice, rw::audio::core::Voice** lppVoice,
-                                   rw::audio::core::PlugIn*** lpppPlugin,
-                                   GenericRwacVoiceConfig* lpConfig,
-                                   rw::audio::core::PlugIn** lppSubmix);
+    RwacCommandVoiceCreateInstance(
+            Voice* lpPlaybackVoice, rw::audio::core::Voice** lppVoice,
+            rw::audio::core::PlugIn*** lpppPlugin, GenericRwacVoiceConfig* lpConfig,
+            rw::audio::core::PlugIn** lppSubmix)
+        : RwacCommand(E_RWAC_COMMAND_VOICE_CREATE_INSTANCE)    // li r11,1; stw r11,0(this)
+    {
+        mpPlaybackVoice = lpPlaybackVoice;                  // stw r4,4(this)
+        mppVoice        = lppVoice;                          // stw r5,8(this)
+        mpppPlugin      = lpppPlugin;                        // stw r6,0xC(this)
+        mpConfig        = lpConfig;                          // stw r7,0x10(this)
+        mppSubmix       = lppSubmix;                         // stw r8,0x14(this)
+
+        CGS_ASSERT_AT(mpPlaybackVoice != 0,
+            "mpPlaybackVoice", CGS_RWAC_FACTORY_H_ASSERT_FILE, 173 /* ARTIST 0x826811BC */);
+        CGS_ASSERT_AT(mppVoice != 0,
+            "mppVoice", CGS_RWAC_FACTORY_H_ASSERT_FILE, 174 /* ARTIST 0x826811E4 */);
+        CGS_ASSERT_AT(mpppPlugin != 0,
+            "mpppPlugin", CGS_RWAC_FACTORY_H_ASSERT_FILE, 175 /* ARTIST 0x8268120C */);
+        CGS_ASSERT_AT(mpConfig != 0,
+            "mpConfig", CGS_RWAC_FACTORY_H_ASSERT_FILE, 176 /* ARTIST 0x82681234 */);
+    }
+    // @ 0x82681268 (DWARF h:181). Copy-construct from a source record of luCommandSize words.
+    RwacCommandVoiceCreateInstance(uintptr_t luCommandSize, uintptr_t* lauCommandBuffer)
+        : RwacCommand(static_cast<uint32_t>(lauCommandBuffer[0]))
+    {
+        mpPlaybackVoice = reinterpret_cast<Voice*>(lauCommandBuffer[1]);
+        mppVoice = reinterpret_cast<rw::audio::core::Voice**>(lauCommandBuffer[2]);
+        mpppPlugin = reinterpret_cast<rw::audio::core::PlugIn***>(lauCommandBuffer[3]);
+        mpConfig = reinterpret_cast<GenericRwacVoiceConfig*>(lauCommandBuffer[4]);
+        mppSubmix = reinterpret_cast<rw::audio::core::PlugIn**>(lauCommandBuffer[5]);
+
+        CGS_ASSERT_AT(luCommandSize == 6u,
+            "sizeof(*this) / sizeof(uintptr_t) == luCommandCount",
+                CGS_RWAC_FACTORY_H_ASSERT_FILE, 189);
+
+        CGS_ASSERT_AT(GetCommandType() == E_RWAC_COMMAND_VOICE_CREATE_INSTANCE,
+            "E_RWAC_COMMAND_VOICE_CREATE_INSTANCE == GetCommandType()",
+                CGS_RWAC_FACTORY_H_ASSERT_FILE, 190);
+
+    }
 
     Voice*                     mpPlaybackVoice; // word 1 -- DWARF h:225, asserted non-null
     rw::audio::core::Voice**   mppVoice;        // word 2 -- h:226, asserted non-null
@@ -224,7 +331,20 @@ struct RwacCommandVoiceRelease : public RwacCommand
     }
 
     // @ 0x82681320. Copy-construct from a source record of luCommandCount words.
-    RwacCommandVoiceRelease(u32 luCommandCount, const RwacCommandVoiceRelease& arSource);
+    RwacCommandVoiceRelease(uintptr_t luCommandSize, uintptr_t* lauCommandBuffer)
+        : RwacCommand(static_cast<uint32_t>(lauCommandBuffer[0]))
+    {
+        mpVoice       = reinterpret_cast<rw::audio::core::Voice*>(lauCommandBuffer[1]);       // lwz r11,4(r5); stw r11,4(this)
+
+        CGS_ASSERT_AT(luCommandSize == 2u,
+            "sizeof(*this) / sizeof(uintptr_t) == luCommandCount",
+                CGS_RWAC_FACTORY_H_ASSERT_FILE, 252 /* ARTIST 0x82681360 */);
+
+        CGS_ASSERT_AT(GetCommandType() == E_RWAC_COMMAND_VOICE_RELEASE,
+            "E_RWAC_COMMAND_VOICE_RELEASE == GetCommandType()",
+                CGS_RWAC_FACTORY_H_ASSERT_FILE, 253 /* ARTIST 0x82681388 */);
+
+    }
 
     rw::audio::core::Voice* mpVoice; // word 1 -- DWARF h:263
 };
@@ -237,11 +357,32 @@ struct RwacCommandVoiceRelease : public RwacCommand
 //     CgsGenericRwacFactory.h:533; X360 cmpwi r11,8 against the just-stored 0(this)).
 struct RwacCommandSendConnectParameters : public RwacCommand
 {
-    // @ 0x82681608. Copy-construct from a source record of luCommandCount words.
-    RwacCommandSendConnectParameters(u32 luCommandCount,
-                                     const RwacCommandSendConnectParameters& arSource);
+    // CgsGenericRwacFactory.h:520 (DWARF), header-inline: GenericRwacVoice::ConnectSend expands it (0x826C8148..0x826C8174,
+    // assert "mpSubmix" on line 523).
+    RwacCommandSendConnectParameters(const rw::audio::core::Send::ConnectByPointerParams& lParams)
+        : RwacCommand(E_RWAC_COMMAND_SEND_CONNECT_PARAMETERS)
+    {
+        mpSubmix = lParams.pSubMix;
+        CGS_ASSERT_AT(mpSubmix, "mpSubmix", CGS_RWAC_FACTORY_H_ASSERT_FILE, 523);
+    }
 
-    uintptr_t maOperand; // word 1 -- carried verbatim through the queue
+    // @ 0x82681608. Copy-construct from a source record of luCommandCount words.
+    RwacCommandSendConnectParameters(uintptr_t luCommandSize, uintptr_t* lauCommandBuffer)
+        : RwacCommand(static_cast<uint32_t>(lauCommandBuffer[0]))
+    {
+        mpSubmix     = reinterpret_cast<rw::audio::core::PlugIn*>(lauCommandBuffer[1]);     // lwz r11,4(r5); stw r11,4(this)
+
+        CGS_ASSERT_AT(luCommandSize == 2u,
+            "sizeof(*this) / sizeof(uintptr_t) == luCommandCount",
+                CGS_RWAC_FACTORY_H_ASSERT_FILE, 532 /* ARTIST 0x82681648 */);
+
+        CGS_ASSERT_AT(GetCommandType() == E_RWAC_COMMAND_SEND_CONNECT_PARAMETERS,
+            "E_RWAC_COMMAND_SEND_CONNECT_PARAMETERS == GetCommandType()",
+                CGS_RWAC_FACTORY_H_ASSERT_FILE, 533 /* ARTIST 0x82681670 */);
+
+    }
+
+    rw::audio::core::PlugIn* mpSubmix; // word 1 -- DWARF h:543
 };
 
 // Plugin-event command: 4 words (tag + 3 operands). Tag == 3.
@@ -276,6 +417,28 @@ struct RwacCommandPluginEvent : public RwacCommand
             CGS_RWAC_FACTORY_H_ASSERT_FILE, 289);
     }
 
+    // @ 0x82681420 (DWARF h:295). Copy-construct from a source record of luCommandSize words.
+    RwacCommandPluginEvent(uintptr_t luCommandSize, uintptr_t* lauCommandBuffer)
+        : RwacCommand(static_cast<uint32_t>(lauCommandBuffer[0]))
+    {
+        mpPlugin = reinterpret_cast<rw::audio::core::PlugIn*>(lauCommandBuffer[1]);
+        muEvent = lauCommandBuffer[2];
+        muParameters = lauCommandBuffer[3];
+
+        CGS_ASSERT_AT(luCommandSize == 4u,
+            "sizeof(*this) / sizeof(uintptr_t) == luCommandCount",
+                CGS_RWAC_FACTORY_H_ASSERT_FILE, 301);
+
+        CGS_ASSERT_AT(GetCommandType() == E_RWAC_COMMAND_PLUGIN_EVENT,
+            "E_RWAC_COMMAND_PLUGIN_EVENT == GetCommandType()",
+                CGS_RWAC_FACTORY_H_ASSERT_FILE, 302);
+
+    }
+
+    rw::audio::core::PlugIn* GetPlugin() const { return mpPlugin; }             // h:306
+    uintptr_t GetEvent() const { return muEvent; }                              // h:312
+    bool HasParameters() const { return muParameters == E_HAS_PARAMETERS; }     // h:318
+
     rw::audio::core::PlugIn* mpPlugin;     // word 1 -- DWARF h:324
     uintptr_t                muEvent;      // word 2 -- h:325
     uintptr_t                muParameters; // word 3 -- h:326 (an EParameters value)
@@ -304,8 +467,22 @@ struct RwacCommandPluginGetAttribute : public RwacCommand
     }
 
     // @ 0x826814C8. Copy-construct from a source record of luCommandCount words.
-    RwacCommandPluginGetAttribute(u32 luCommandCount,
-                                  const RwacCommandPluginGetAttribute& arSource);
+    RwacCommandPluginGetAttribute(uintptr_t luCommandSize, uintptr_t* lauCommandBuffer)
+        : RwacCommand(static_cast<uint32_t>(lauCommandBuffer[0]))
+    {
+        mpPlugin      = reinterpret_cast<rw::audio::core::PlugIn*>(lauCommandBuffer[1]);      // lwz r11,4(r5); stw r11,4(r31)
+        muAttribute   = lauCommandBuffer[2];   // lwz r11,8(r5); stw r11,8(r31)
+        mpfAddress    = reinterpret_cast<float*>(lauCommandBuffer[3]);    // lwz r11,0xC(r5); stw r11,0xC(r31)
+
+        CGS_ASSERT_AT(luCommandSize == 4u,
+            "sizeof(*this) / sizeof(uintptr_t) == luCommandCount",
+                CGS_RWAC_FACTORY_H_ASSERT_FILE, 408 /* ARTIST 0x82681518 */);
+
+        CGS_ASSERT_AT(GetCommandType() == E_RWAC_COMMAND_PLUGIN_GET_ATTRIBUTE,
+            "E_RWAC_COMMAND_PLUGIN_GET_ATTRIBUTE == GetCommandType()",
+                CGS_RWAC_FACTORY_H_ASSERT_FILE, 409 /* ARTIST 0x82681540 */);
+
+    }
 
     rw::audio::core::PlugIn* mpPlugin;    // word 1 -- CgsGenericRwacFactory.h:431
     uintptr_t                muAttribute; // word 2 -- :432
@@ -330,9 +507,31 @@ struct RwacCommandQueue
     RwacCommandQueue() : mu32Read(0), mu32Write(0) {}
 
     // CgsGenericRwacFactory.h:657. Pop one command word and advance the read cursor.
-    void GetCommand(uintptr_t& arWord);
+    void GetCommand(uintptr_t& arWord)
+    {
+        CGS_ASSERT_STREAM_AT(mu32Read != mu32Write,
+            "Reading whent there's nothing to Read.", CGS_RWAC_FACTORY_H_ASSERT_FILE, 737);
+        arWord = mauCommandQueue[mu32Read];
+        mu32Read = (mu32Read + 1u) & (E_QUEUE_LENGTH - 1u);
+    }
 
-    bool IsEmpty() const { return mu32Read == mu32Write; }
+    // CgsGenericRwacFactory.h:645 (DWARF). Pop a whole record: its word count, then its words. lu32CommandCountInOut comes in as the
+    // buffer's capacity. ARTIST keeps a copy at 0x82693FC8 (assert line 706).
+    void GetCommand(uint32_t& lu32CommandCountInOut, uintptr_t* lpuFirstCommmandOut)
+    {
+        CGS_ASSERT_AT(lpuFirstCommmandOut, "lpuFirstCommmandOut", CGS_RWAC_FACTORY_H_ASSERT_FILE, 706);
+        const uint32_t lu32Max = lu32CommandCountInOut;
+        GetCommand(lu32CommandCountInOut);
+        if (lu32Max >= lu32CommandCountInOut)
+        {
+            for (uint32_t lu32I = 0; lu32I < lu32CommandCountInOut; ++lu32I)
+            {
+                GetCommand(lpuFirstCommmandOut[lu32I]);
+            }
+        }
+    }
+
+    bool IsEmpty() const { return mu32Write == mu32Read; }
 
     // CgsGenericRwacFactory.h:640 (DWARF). Post a record: its word count, then its words.
     // Header-inline: ARTIST keeps a copy at 0x82693F50 (assert "lpuFirstCommand", line

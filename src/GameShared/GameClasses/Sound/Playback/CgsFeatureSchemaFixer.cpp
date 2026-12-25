@@ -3,7 +3,7 @@
 //
 // Reconstructed from BURNOUT_X360_ARTIST.XEX:
 //   DoFixDown  @ 0x82691DB8   DoFixUp   @ 0x82691CD8
-//   DoResolve  @ 0x826AC018   DoUnresolve @ 0x826AC1F0
+//   DoResolve  @ 0x826AC018   DoUnresolve @ 0x826AC1F0   DoRelocate @ 0x826AC308
 //
 // The fix-up/down hooks assert the type-name and walk the parameter+slot schema
 // arrays (empty field body -> just the per-index bounds asserts). Resolve recomputes
@@ -112,6 +112,35 @@ void EntityFixer<FeatureSchema>::DoResolve(Entity& arEntity, const Registry& arR
             if (lpResolved != 0)
                 *lppEntity = lpResolved;                                   // stw r3, 0(r31)
         }
+    }
+}
+
+// @0x826AC308, the DoRelocate slot of this fixer's vtable (0x820AD684). Both arrays go through the shared
+// RelocateMemberPointer copies (0x826A6500 for the parameter schemas, 0x826A6668 for the slot schemas).
+template <>
+void EntityFixer<FeatureSchema>::DoRelocate(Entity& arEntity, u8* apu8Base,
+                                            const Registry& arTo,
+                                            const Registry& arFrom) const
+{
+    FeatureSchema& lrEntity = static_cast<FeatureSchema&>(arEntity);
+
+    CGS_ASSERT_AT(lrEntity.mTypeName.GetValue() == FeatureSchema::SK_TYPE_NAME.GetValue(), "FeatureSchema::SK_TYPE_NAME == lEntity.GetTypeName()",
+                  CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 1150);
+
+    for (u32 lu32I = 0; lu32I < lrEntity.GetParameterSchemaCount(); ++lu32I)
+    {
+        CGS_ASSERT_AT(lu32I < lrEntity.GetParameterSchemaCount(), "lu32I < mu32ParameterSchemaCount",
+                  CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 1053);
+        RelocateMemberPointer<ParameterSchema>(
+            lrEntity.GetParameterSchemaAddress(lu32I), apu8Base, arTo, arFrom);
+    }
+
+    for (u32 lu32I = 0; lu32I < lrEntity.GetSlotSchemaCount(); ++lu32I)
+    {
+        CGS_ASSERT_AT(lu32I < lrEntity.GetSlotSchemaCount(), "lu32I < mu32SlotSchemaCount",
+                  CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 1066);
+        RelocateMemberPointer<SlotSchema>(
+            lrEntity.GetSlotSchemaAddress(lu32I), apu8Base, arTo, arFrom);
     }
 }
 

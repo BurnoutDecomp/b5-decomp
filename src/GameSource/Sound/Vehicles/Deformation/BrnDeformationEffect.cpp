@@ -226,11 +226,11 @@ void DeformationEffect::UpdateParams(f32 lfTimeStep)
         {
             const BrnSound::Module::Io::RootInputBuffer::DeformationInterface& lDeformationInterface =
                 lpInput->GetDeformationInterface();                                         // :257
-            if (lDeformationInterface.mpDeformationState != 0)                              // :260
+            if (lDeformationInterface.GetDeformationState() != 0)                             // :260
             {
                 const BrnPhysics::Deformation::CarState* lpCarState =                       // :262
-                    lDeformationInterface.mpDeformationState->GetCarStateF(
-                        static_cast<u32>(mpPhysicsControl->GetRawPhysicsData()->mEntityId));
+                    lDeformationInterface.GetDeformationState()->GetCarStateFromEntityId(
+                        mpPhysicsControl->GetRawPhysicsData()->mEntityId);
                 if (lpCarState != 0)                                                        // :266
                 {
                     if (mbDeforming.HasChangedTo(true))

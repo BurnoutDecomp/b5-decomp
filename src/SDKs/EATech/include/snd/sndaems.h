@@ -1,6 +1,7 @@
 #ifndef SDKS_EATECH_SND_SNDAEMS_H
 #define SDKS_EATECH_SND_SNDAEMS_H
 
+#include "SDKs/EATech/include/snd/snd9_result.h"
 #include <cstddef> // offsetof
 
 #include "types.hpp"
@@ -87,22 +88,6 @@ namespace Snd9
 {
 
 // The audio PDB's Snd9::Result (the module-bank entry points return these) and Snd9::BankState.
-enum Result
-{
-    RESULT_ERR_INVDATAFORMAT = -11,
-    RESULT_ERR_INVPARAM = -10,
-    RESULT_ERR_DRIVER = -9,
-    RESULT_ERR_UNSUPPORTEDOPT = -8,
-    RESULT_ERR_ALREADYINUSE = -7,
-    RESULT_ERR_GENERAL = -6,
-    RESULT_ERR_INVOPT = -5,
-    RESULT_ERR_NOTINIT = -4,
-    RESULT_ERR_INVPLAYERTYPE = -3,
-    RESULT_ERR_MEMERROR = -2,
-    RESULT_ERR_FILEERROR = -1,
-    RESULT_OK = 0
-};
-
 enum BankState
 {
     BANKSTATE_ADDED = 0,

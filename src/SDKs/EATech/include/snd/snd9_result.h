@@ -1,0 +1,21 @@
+#pragma once
+
+namespace Snd9
+{
+// The Snd9 API's result codes (X360 audio PDB).
+enum Result
+{
+    RESULT_ERR_INVDATAFORMAT = -11,
+    RESULT_ERR_INVPARAM = -10,
+    RESULT_ERR_DRIVER = -9,
+    RESULT_ERR_UNSUPPORTEDOPT = -8,
+    RESULT_ERR_ALREADYINUSE = -7,
+    RESULT_ERR_GENERAL = -6,
+    RESULT_ERR_INVOPT = -5,
+    RESULT_ERR_NOTINIT = -4,
+    RESULT_ERR_INVPLAYERTYPE = -3,
+    RESULT_ERR_MEMERROR = -2,
+    RESULT_ERR_FILEERROR = -1,
+    RESULT_OK = 0
+};
+} // namespace Snd9

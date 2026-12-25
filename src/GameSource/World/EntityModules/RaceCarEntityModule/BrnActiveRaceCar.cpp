@@ -1289,7 +1289,7 @@ void ActiveRaceCar::SetBraking(bool lbBraking)
 // The per-car deformation readback -- see the header declaration for the field map. Body
 // decoded from the headless asm dump (scratchpad land_asm.txt):
 //   - assert IsAttached() (BrnActiveRaceCar.h:1096);
-//   - carState = lpDeformationState->GetCarStateF(mPhysicsState.mEntityId)  [`lwz r4,0x4A8`];
+//   - carState = lpDeformationState->GetCarStateFromEntityId(mPhysicsState.mEntityId)  [`lwz r4,0x4A8`];
 //   - mRenderParams.mfDeformationSquared = carState+0x6A0 (summed displacement²);
 //   - mvfLowestPointWorldSpace = splat( pos.y - |xAxis.y*ext.x| - |yAxis.y*ext.y|
 //                                             - |zAxis.y*ext.z| )
@@ -1298,7 +1298,7 @@ void ActiveRaceCar::SetBraking(bool lbBraking)
 //   - mDeformedBBox <- the 32-byte pair at carState+0x640 (four `ld/std`);
 //   - mRenderParams.maAxlePositions[w] <- carState wheel tag point w (+0x660+16w), with the
 //     two baked index tripwires (BrnDeformationState.h:75 / BrnActiveRaceCar.h:2081).
-// ⚠️ DIVERGENCE (named, PC bring-up): the console dereferences the GetCarStateF result
+// ⚠️ DIVERGENCE (named, PC bring-up): the console dereferences the GetCarStateFromEntityId result
 // unguarded -- its flow guarantees an attached car owns a live deformation slot. On this
 // build the deformation model add path is younger than the car create path, so a null here
 // is asserted + skipped LOUDLY rather than dereferenced.
@@ -1307,7 +1307,7 @@ void ActiveRaceCar::UpdateDeformationState(
         const BrnPhysics::Deformation::DeformationState& lDeformationState)
 {
     const BrnPhysics::Deformation::CarState* lpCarState =
-        lDeformationState.GetCarStateF(static_cast<u32>(GetPhysicsState()->mEntityId));
+        lDeformationState.GetCarStateFromEntityId(GetPhysicsState()->mEntityId);
 
     mRenderParams.SetDeformationSquared(lpCarState->GetSummedDisplacementSquared());
 

@@ -79,7 +79,7 @@ const RaceCarCache::RaceCarCacheNode* RaceCarCache::GetRaceCar( u32 luIndex ) co
 //
 // A car that goes inactive keeps its last transform and box (only mbActive moves); the COM
 // offset and the box are refreshed only while the deformation manager has a state for the car.
-// The DWARF getter name is GetCarStateFromEntityId; this tree spells it GetCarStateF (the
+// The DWARF getter name is GetCarStateFromEntityId; this tree spells it GetCarStateFromEntityId (the
 // IDA-truncated export name) -- the same body @0x822CC340.
 // ---------------------------------------------------------------------------
 void RaceCarCache::Update( const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface& lInterface,
@@ -95,7 +95,7 @@ void RaceCarCache::Update( const BrnWorld::RaceCarEntityModuleIO::RCEntityActive
             const BrnPhysics::Vehicle::RaceCarState* lpState = lInterface.GetRaceCarState( leIndex );
             lrCar.mTransform = lpState->mTransform;
             const BrnPhysics::Deformation::CarState* lpCarState =
-                lDeformationState.GetCarStateF( static_cast<u32>(lpState->mEntityId) );
+                lDeformationState.GetCarStateFromEntityId( lpState->mEntityId );
             if ( lpCarState )
             {
                 lrCar.mComOffset = lpState->mComOffset;

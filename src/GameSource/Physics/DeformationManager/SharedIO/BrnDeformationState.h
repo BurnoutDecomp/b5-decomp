@@ -117,10 +117,10 @@ namespace Deformation
     // a fixed pool of up to KU_MAX_DEFORMATION_MODELS per-car deformation records, a parallel
     // table of the car id each live slot belongs to, and a BitArray marking which slots are
     // live. DWARF home BrnDeformationState.h (same file as CarState). The slice modelled here
-    // is the one GetCarStateF reaches; the per-car record interior is opaque (no DWARF; the
+    // is the one GetCarStateFromEntityId reaches; the per-car record interior is opaque (no DWARF; the
     // only TU reaching this state is the lookup below, which only takes a record's address).
     //
-    // X360 ground truth (DeformationState::GetCarStateF @ 0x822CC340, authoritative):
+    // X360 ground truth (DeformationState::GetCarStateFromEntityId @ 0x822CC340, authoritative):
     //   - the per-car record array base is the DeformationState object itself (this+0), with a
     //     1712-byte (0x6B0) per-record stride (`mulli r11,liCarLoop,0x6B0; add r3,r11,this`).
     //   - the per-slot car-id table is at this + 47936 (0xBB40): the asm loads the candidate id
@@ -145,7 +145,7 @@ namespace Deformation
     // landed, closing the old "opaque 1712-byte POD" deferral. sizeof(CarState) == 1712 is
     // static_asserted in BrnDeformationState_DeformationState.cpp, so every derived table
     // offset below is unchanged. CarStateRecord survives as a typedef for the existing
-    // consumers (GetCarStateF's return spelling, BrnVehicleManager_PerFrameLeaves.cpp).
+    // consumers (GetCarStateFromEntityId's return spelling, BrnVehicleManager_PerFrameLeaves.cpp).
     static const u32 KU_MAX_DEFORMATION_MODELS = 28;
 
     typedef CarState CarStateRecord;
@@ -162,7 +162,7 @@ namespace Deformation
         // getter GetCarStateFromEntityId is declared const -- so this lookup is const. The
         // record pointer it returns is handed to RaceCarPhysics::UpdateShowtimeBounceModifiers,
         // which takes it as `const void*`, so a const return loses nothing.
-        const CarStateRecord* GetCarStateF(u32 luCarId) const;
+        const CarStateRecord* GetCarStateFromEntityId(CgsSceneManager::EntityId lId) const;
 
         static void _AssertLayout();
 

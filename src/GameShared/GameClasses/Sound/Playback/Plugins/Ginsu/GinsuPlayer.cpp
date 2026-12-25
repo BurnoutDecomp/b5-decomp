@@ -910,11 +910,12 @@ bool GinsuSlot::DoPlay(const Slot& arSlot, PlayerVoice& arVoice,
         static_cast<GenericRwacPlayerVoice&>(arVoice);
     lrVoice.SetFlags(lrVoice.GetFlags() | 2u);
 
-    void* lpRamData = arContent.GetData(E_CONTENT_STATE_LOADED);
+    rw::audio::core::GinsuPlayer::PlayParams lPlayParams;
+    lPlayParams.pGinFile = arContent.GetData(E_CONTENT_STATE_LOADED);
     rw::audio::core::PlugIn* lpPlugin =
         lrVoice.GetPlugin(arSlot.GetPluginOffset());
     RwacCommandPluginEvent lEvent(lpPlugin, 0u, RwacCommandPluginEvent::E_HAS_PARAMETERS);
-    RwacCommandGinsuAttachDataParameters lParameters(lpRamData);
+    RwacCommandGinsuAttachDataParameters lParameters(lPlayParams);
 
     lrVoice.GetRwacFactory().GetCommandQueue() << lEvent << lParameters;
     return true;

@@ -112,7 +112,7 @@
 #include "GameShared/GameClasses/SceneManager/CgsVolumeInstanceId.h"          // VolumeInstanceId entity-word geometry (step 13)
 #include "GameSource/World/BrnEntityTypes.h"                                  // E_ENTITYTYPE_* (step 13 owner switch)
 #include "GameSource/Physics/DeformationManager/SharedIO/BrnDeformationOutputInterface.h" // mpDeformationState (the deformed-AABB arm)
-#include "GameSource/Physics/DeformationManager/SharedIO/BrnDeformationState.h"          // DeformationState::GetCarStateF / CarState
+#include "GameSource/Physics/DeformationManager/SharedIO/BrnDeformationState.h"          // DeformationState::GetCarStateFromEntityId / CarState
 #include "rw/math/vpu/vector3_operation.h"       // rw::math::vpu::IsValid / IsZero / operator- / MagnitudeSquared
 #include "rw/math/vpu/matrix44affine_operation.h"// rw::math::vpu::IsValid(Matrix44Affine)
 #include "rw/math/fpu/scalar_operation.h"        // rw::math::fpu::IsValid(float)
@@ -273,7 +273,7 @@ namespace BrnGame
 
             // The world AABB (X360 0x823E4924..0x823E49B4; DWARF :137 `AxisAlignedBox lBox`). The
             // console prefers the deformation state's own per-car box: when the output interface's
-            // mpDeformationState (`lwz r3, 0x70(r31)`) is live AND DeformationState::GetCarStateF
+            // mpDeformationState (`lwz r3, 0x70(r31)`) is live AND DeformationState::GetCarStateFromEntityId
             // @0x822CC340 (the DWARF's GetCarStateFromEntityId) resolves this car's mEntityId
             // (`lwz r4, 0x3C8`), it calls the lookup a SECOND time and copies the 32 bytes at
             // CarState +0x640 -- mDeformedBBoxMin / mDeformedBBoxMax (0x823E4954..0x823E4978). Only
@@ -281,10 +281,10 @@ namespace BrnGame
             // with the sign bit flipped in ALL FOUR lanes (`vspltisw v0,-1 ; vslw v0,v0,v0` builds
             // the 0x80000000 mask, `vxor` applies it -- w included).
             if (lpDeformationOutputInterface->mpDeformationState != 0
-                && lpDeformationOutputInterface->mpDeformationState->GetCarStateF(static_cast<u32>(lpState->mEntityId)) != 0)
+                && lpDeformationOutputInterface->mpDeformationState->GetCarStateFromEntityId(lpState->mEntityId) != 0)
             {
                 const BrnPhysics::Deformation::CarState* lpCarState =
-                    lpDeformationOutputInterface->mpDeformationState->GetCarStateF(static_cast<u32>(lpState->mEntityId));
+                    lpDeformationOutputInterface->mpDeformationState->GetCarStateFromEntityId(lpState->mEntityId);
                 lVehicleInfo.mAABB.mMin = lpCarState->mDeformedBBox.mMin;
                 lVehicleInfo.mAABB.mMax = lpCarState->mDeformedBBox.mMax;
             }
