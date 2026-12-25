@@ -17,6 +17,7 @@
 //  the committed tree spells it muPayload and several EventQueue/BaseEventQueue TUs already
 //  reference that spelling, so it is kept -- a later slice may reconcile the naming.)
 #include "types.hpp"                                     // u32
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT_AT
 #include "GameShared/GameClasses/Module/CgsEventQueue.h" // CgsModule::EventQueue
 
 namespace BrnWorld
@@ -81,7 +82,16 @@ namespace PropEntityIO
         }
         // X360 0x822CD378 (this TU): assert luInstanceID != 0, then AddEvent a knock-down.
         void RequestTrafficLightKnockDown(u32 luInstanceID); // :117
-        void RequestTrafficLightRestore(u32 luInstanceID);   // :122
+        // :122, header-inline: ARTIST expands it in PropZoneManager::SendTrafficLightRestoreEvents (0x822CDEB8..0x822CDEE8)
+        // and keeps no copy.
+        void RequestTrafficLightRestore(u32 luInstanceID)
+        {
+            CGS_ASSERT_AT(luInstanceID != 0, "luInstanceID != 0",
+                          "..\\..\\..\\GameSource\\World/EntityModules/PropEntityModule/SharedIO/BrnPropToTrafficInterface.h", 163);
+
+            TrafficLightRestoreEvent lEvent = { luInstanceID };
+            mTrafficLightRestoreQueue.AddEvent(lEvent);
+        }
         // DWARF :125/:126 -- header inlines on the console (no X360 symbol, no ledger row; the one
         // reader, WorldModule::BridgePropModuleToTrafficModule_PrePhysics, folds them as the two
         // member addresses). Bodied inline 2026-08-19 (wave Q6 / bridges) when that bridge went live.

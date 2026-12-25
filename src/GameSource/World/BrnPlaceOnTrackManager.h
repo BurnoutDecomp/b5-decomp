@@ -5,6 +5,7 @@
 #include "BrnCommonTypes.h"   // Vector4
 #include "GameSource/BurnoutConstants.h"   // EActiveRaceCarIndex
 #include "GameShared/GameClasses/Numeric/CgsRandom.h"   // CgsNumeric::Random mRandom (DWARF :69)
+#include "GameShared/GameClasses/SceneManager/CgsSceneManagerIO_LineTestFineResult.hpp"   // OutEventLineTestFineResult / LineTestIntersection
 #include "GameShared/GameClasses/SceneManager/CgsSceneQueryId.h"   // CgsSceneManager::SceneQueryId (the result's +0x00)
 
 // =============================================================================
@@ -78,58 +79,12 @@ namespace RaceCarEntityModuleIO
     struct OutputBuffer_PostScene;
 }
 
-// One candidate place-on-track node (64-byte stride, per the X360 loop).
-struct PlaceOnTrackCandidate
-{
-    Vector4 mPosition;        // +0x00  node position (read via lvx128)
-    // +0x10 NAMED 2026-08-01: PlaceOnTrackManager::PrePhysicsUpdate @0x822F6DF8 loads the
-    // SECOND vector of the chosen record (`lvx128 v127, r30, 16`) as the reset NORMAL --
-    // matching the LegacySrc LineTestIntersection::mNormal. ComputeBestPlaceOnT itself
-    // never touches it, which is why the earlier pass left it reserved.
-    Vector4 mNormal;          // +0x10
-    u8      maReserved20[16]; // +0x20..+0x2F  (line param / material+group tags)
-    u16     muFlags;          // +0x30  flag word; bit 14 = height-filter gate
-    u8      maReserved32[14]; // +0x32..+0x3F  pad to the 64-byte node stride
-};
-
-// The candidate list: a count and an inline node array. (X360 list base `a2`:
-// muNumCandidates @ +0x04, maCandidates @ +0x10.)
-struct PlaceOnTrackCandidateList
-{
-    // +0x00 NAMED 2026-09-24 (FX-SCENEMGR): OutEventLineTestFineResult::mQueryId (DWARF
-    // CgsSceneManagerModuleIO.h:219). PrePhysicsUpdate reads its owner and index BY VALUE
-    // (0x822F6F74 `lwz` ; `extrwi 8,8` ; `clrlwi 16`) -- see SceneQueryId.
-    CgsSceneManager::SceneQueryId mQueryId; // +0x00
-    s32                   muNumCandidates;  // +0x04
-    u8                    maReserved08[8];  // +0x08..+0x0F (untouched here)
-    PlaceOnTrackCandidate maCandidates[1];  // +0x10  (flexible inline array)
-};
-
-// Bit 14 of PlaceOnTrackCandidate::muFlags. When the height filter is requested, a
-// candidate is eligible only if this bit is CLEAR.
-const u16 KU_PLACE_ON_TRACK_FILTER_BIT = (1u << 14);
-
 class PlaceOnTrackManager
 {
 public:
-    // ComputeBestPlaceOnT @ 0x822BE238 — pick the best candidate for lrQuery.
-    //
-    //   * lbApplyHeightFilter: when true, candidates whose filter bit (muFlags bit 14)
-    //     is set are excluded from consideration; when false every candidate is
-    //     eligible.
-    //   * Returns the nearest eligible candidate that ALSO passes the height test if
-    //     one exists; otherwise the nearest eligible candidate; otherwise nullptr
-    //     (empty list / nothing eligible).
-    //
-    // The X360 ranks candidates by squared distance from the query point (the
-    // `vmsum3fp128` 3-lane dot product of (node - query)). The height test compares
-    // (query.y + 1.0) > node.y (the +1.0 tolerance is the shared rodata constant
-    // flt_82001C98, attested as the literal 1.0f elsewhere) and only narrows the
-    // preferred (height-passing) pick among eligible candidates.
-    const PlaceOnTrackCandidate* ComputeBestPlaceOnT(
-        const PlaceOnTrackCandidateList& lrCandidates,
-        const Vector4& lrQuery,
-        bool lbApplyHeightFilter) const;
+    // @ 0x822BE238 (ARTIST's exported name is cut). DWARF BrnPlaceOnTrackManager.cpp:283.
+    const CgsSceneManager::LineTestIntersection* ComputeBestPlaceOnTrackIntersection(
+        const CgsSceneManager::SceneManagerIO::OutEventLineTestFineResult* lpLineTestResult, Vector3 lPosition, bool lbIgnoreFatal );
 
     // ------------------------------------------------------------------------
     // Construct @ 0x822EA188 -- store the owning module, then seed mRandom
@@ -172,11 +127,11 @@ private:
     // normal is tilted by KA_CAR_SELECT_NORMAL_ADD[type], spun by a random angle about the
     // ground normal and jittered by KA_CAR_SELECT_NORMAL_RANDOMISE[type]; type 2 also points
     // the car along Normalize(Cross(normal, K_CAR_SELECT_DROP_WORLD_RIGHT)). Landed 2026-09-18.
-    void GetValuesForCarSelect(const PlaceOnTrackCandidate* lpBestIntersection,
+    void GetValuesForCarSelect(const CgsSceneManager::LineTestIntersection* lpBestIntersection,
                                const ActiveRaceCar* lpActiveRaceCar,
-                               Vector3* const lResetPosition,
-                               Vector3* const lResetNormal,
-                               Vector3* const lResetDirection);
+                               Vector3& lResetPosition,
+                               Vector3& lResetNormal,
+                               Vector3& lResetDirection);
 
     // BrnPlaceOnTrackManager.h:69 (DWARF) -- CgsNumeric::Random mRandom (X360 this+16, 48
     // bytes: the 8-float ring, the u64 seed, the cursor). Construct @0x822EA188 seeds it

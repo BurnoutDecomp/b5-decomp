@@ -36,6 +36,9 @@
 // serialised record through its named members instead of raw offsets.
 #include "SharedClasses/Physics/Props/BrnPhysicsPropTypeData.h"   // as in LegacySrc
 #include "SharedClasses/Physics/Props/BrnPhysicsPropInstanceData.h"
+#include "SharedClasses/Physics/Props/BrnPropEntityID.h"          // PropEntityID (InitialiseFromData takes it by value)
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"       // CGS_ASSERT_AT
+#include "rw/math/vpu/matrix44affine_operation.h"                 // vpu::TransformVector
 
 // PropTypeData stays a pointer-only forward declaration here: it is reached only through
 // a `const PropTypeData*` parameter, and its own header carries a much larger dependency
@@ -103,15 +106,15 @@ namespace BrnWorld
                                 u16                                        lu16ZoneIndex,
                                 s32                                        liRotationParamsIndex);
 
-        u16 GetZone() const;
-        u32 GetTypeId() const;
-        u32 GetInstanceID() const;
+        u16 GetZone() const { return mu16ZoneIndex; }                 // inline at 0x822F3CF8
+        u32 GetTypeId() const { return muTypeId; }
+        u32 GetInstanceID() const { return muInstanceID; }            // inline at 0x822F3D7C
         void SetTypeId(u16 luTypeId)           { muTypeId = luTypeId; }                             // DWARF :110; inline at 0x822F36A4
-        u16 GetFirstPartIndex() const;
+        u16 GetFirstPartIndex() const { return mu16PartsIndex; }
         void SetIndexOfParts(s32 liIndex)      { mu16PartsIndex = static_cast<u16>(liIndex); }      // DWARF :117; inline at 0x822F3A34
 
-        const Matrix44Affine& GetWorldTransform() const;
-        Matrix44Affine&       GetWorldTransform();
+        const Matrix44Affine& GetWorldTransform() const { return mWorldTransform; }   // inline at 0x822F3B9C
+        Matrix44Affine&       GetWorldTransform() { return mWorldTransform; }
 
         EPropState GetState() const;
         void       SetState(EPropState leState);
@@ -136,7 +139,7 @@ namespace BrnWorld
         // BrnPropEntityInstance.h:151. Also fold-only (no X360 symbol); its fold is MEASURED at
         // ProcessContacts 0x822FAAF8 as `lbz 0x4A(prop) ; rlwinm 0,29,29`, i.e.
         // mu8Flags & KU_ADDED_TO_CONTACT_GEN_BIT, with no tripwire.
-        bool IsAddedToContactGen() const;
+        bool IsAddedToContactGen() const { return (mu8Flags & KU_ADDED_TO_CONTACT_GEN_BIT) != 0; }
 
         // DWARF :123..:213, header-inline; each is folded into its callers.
         void EnablePhysics()             { mu8Flags |= KU_PHYSICS_ENABLED_BIT; }                 // :123
@@ -152,14 +155,14 @@ namespace BrnWorld
         {
             return mu8State == E_STATIC || mu8State == E_LEANING || mu8State == E_PHYSICAL || mu8State == E_SMASHED;
         }
-        bool IsAnimated() const;
+        bool IsAnimated() const { return mi8RotationParamsIndex != -1; }                 // 0x822C562C
         bool IsLamppost() const;
 
         s32 GetRotationParamsIndex() const { return mi8RotationParamsIndex; }   // inline at 0x82303B28
         // ⭐ BODIED 2026-08-18 (wave Q round 2) in BrnPropEntityInstance.cpp. DWARF :324.
         // Fold-only; MEASURED at ChangePropState 0x822EF818/0x822EF828 as a bare
         // `lbz rN, 0x4C(prop)` with no tripwire.
-        s32 GetPhysicsIndex() const;
+        s32 GetPhysicsIndex() const { return mu8PhysicsIndex; }
         void SetPhysicsIndex(s32 liIndex);
 
         // ⭐ WAVE Q KEYSTONE (2026-08-18). @0x822C5608 -- the per-frame swing step for ONE
@@ -205,6 +208,149 @@ namespace BrnWorld
         u8             mu8Pad0;                // +79  -> sizeof 80
     };
     CGS_STATIC_ASSERT((sizeof(PropEntityInstance) == 80), "PropEntityInstance sizeof 80");
+
+    // The accessors below carry this header's own assert lines (:369 .. :726), so the original defined them here; ARTIST keeps
+    // one copy of each at the addresses given.
+#define CGS_ARTIST_BRNPROPENTITYINSTANCE_H "..\\..\\..\\GameSource\\World\\EntityModules\\PropEntityModule\\BrnPropEntityInstance.h"
+    // @ 0x822A1A98. Default-construct a loaded prop slot: identity world transform, and
+    // every scalar field cleared (rotation-params index defaults to -1 == "none"). Note the
+    // X360 body leaves muInstanceID (+64) and mu16PartsIndex (+72) untouched -- they are
+    // filled by InitialiseFromData / the zone loader afterwards.
+    inline void PropEntityInstance::Construct()
+    {
+        // Store order from 0x822A1B0C..0x822A1B58.
+        mu8NextState           = E_NON_PHYSICAL;
+        muTypeId               = 0;
+        mu16ZoneIndex          = 0;
+        mWorldTransform.SetIdentity();
+        mu8Flags               = 0;
+        mu8State               = E_NON_PHYSICAL;
+        mi8RotationParamsIndex = -1;
+        mu8PhysicsIndex        = 0;
+    }
+
+    // @ 0x822B80E8. Populate this prop instance from its loaded PropInstanceData record and
+    // the shared PropTypeData descriptor. Sets the zone index, seeds mu8Flags from the
+    // instance-data flags (physics / smashable / lamppost), composes the world transform
+    // about the type's centre of mass, copies the instance id / type id, and range-checks
+    // the rotation-params index.
+    //
+    // The PropEntityID argument is passed for the caller's entity-id bookkeeping; the X360
+    // body derives the stored instance/type ids from the PropInstanceData record instead and
+    // never reads liEntityID, so it is intentionally unused here.
+    //
+    // Every read below goes through a named member of the real serialised record
+    // (BrnPhysicsPropInstanceData.h) -- the earlier raw `(const u8*)lpInstanceData + 0x40`
+    // pokes are gone, and so are the two PropTypeData ones (+0x10 / +0x5D).
+    inline void PropEntityInstance::InitialiseFromData(const BrnPhysics::Props::PropInstanceData* lpInstanceData,
+                                                const BrnPhysics::Props::PropTypeData*     lpTypeData,
+                                                PropEntityID                               /*liEntityID*/,
+                                                u16                                        lu16ZoneIndex,
+                                                s32                                        liRotationParamsIndex)
+    {
+        mu16ZoneIndex = lu16ZoneIndex;
+        muTypeId = static_cast<u16>(lpInstanceData->GetTypeID());
+        mu8Flags = 0;
+        if ((lpInstanceData->GetFlags() & BrnPhysics::Props::KI_PROP_FLAG_DISABLEPHYSICS) == 0)
+        {
+            EnablePhysics();
+        }
+
+        // The translation moves to the type's centre of mass (0x822B8134..0x822B8198).
+        mWorldTransform = lpInstanceData->GetWorldTransform();
+        mWorldTransform.Pos() += rw::math::vpu::TransformVector(lpTypeData->mCOMOffset, mWorldTransform);
+
+        muInstanceID = lpInstanceData->GetInstanceID();
+
+        if (lpTypeData->IsSmashable())
+        {
+            SetSmashableTrue();
+        }
+
+        if (lpTypeData->IsLamppost())
+        {
+            SetIsLamppostTrue();
+        }
+
+        mu8State = E_NON_PHYSICAL;
+
+        CGS_ASSERT_AT(liRotationParamsIndex >= -1, "liRotationParamsIndex >= -1", CGS_ARTIST_BRNPROPENTITYINSTANCE_H, 369);
+        CGS_ASSERT_AT(liRotationParamsIndex < 127, "liRotationParamsIndex < 127", CGS_ARTIST_BRNPROPENTITYINSTANCE_H, 370);
+        CGS_ASSERT_AT(liRotationParamsIndex < 100,
+                   "liRotationParamsIndex < static_cast< int32_t > ( BrnPhysics::Props::KU_MAX_PROPS_TO_UPDATE )", CGS_ARTIST_BRNPROPENTITYINSTANCE_H, 371);
+
+        // ARTIST tests the member before it is assigned (0x822B825C; the store is at 0x822B82B8).
+        CGS_ASSERT_AT((mi8RotationParamsIndex == -1) || lpInstanceData->IsAnimated(),
+                   "(mi8RotationParamsIndex == -1) || lpInstanceData->IsAnimated()", CGS_ARTIST_BRNPROPENTITYINSTANCE_H, 372);
+
+        mi8RotationParamsIndex = static_cast<s8>(liRotationParamsIndex);
+        mu8NextState           = E_NON_PHYSICAL;
+    }
+
+    // @ 0x822B82C8. True once the prop has broken up (state >= E_SMASHED). branchless in the
+    // X360 (subfc/subfe carry trick) -> a plain unsigned compare here.
+    inline bool PropEntityInstance::IsSmashed() const
+    {
+        CGS_ASSERT_AT(mu8State < E_STATE_COUNT,
+            "mu8State < E_STATE_COUNT", CGS_ARTIST_BRNPROPENTITYINSTANCE_H, 653 /* ARTIST 0x822B82F0 */);
+
+        return mu8State >= E_SMASHED;
+    }
+
+    // @ 0x822B8338. True when the prop is in the plain physical state (state == E_PHYSICAL).
+    inline bool PropEntityInstance::IsPhysical() const
+    {
+        CGS_ASSERT_AT(mu8State < E_STATE_COUNT,
+            "mu8State < E_STATE_COUNT", CGS_ARTIST_BRNPROPENTITYINSTANCE_H, 653 /* ARTIST 0x822B8360 */);
+
+        return mu8State == E_PHYSICAL;
+    }
+
+    // @ 0x822A1B68. The one accessor the X360 kept out of line -- because of the range
+    // tripwire (asm: `lbz r11,0x4D(r3); cmplwi r11,7; blt ...` then the
+    // BeginAssert/FireAssert("mu8State < E_STATE_COUNT", BrnPropEntityInstance.h, 653)/
+    // EndAssert triple), after which it returns the same byte.
+    inline EPropState PropEntityInstance::GetState() const
+    {
+        CGS_ASSERT_AT(mu8State < E_STATE_COUNT,
+            "mu8State < E_STATE_COUNT", CGS_ARTIST_BRNPROPENTITYINSTANCE_H, 653 /* ARTIST 0x822A1B90 */);
+
+        return static_cast<EPropState>(mu8State);
+    }
+
+    // @ 0x822A1BC0. Set the prop's simulation state (range-checked against E_STATE_COUNT).
+    inline void PropEntityInstance::SetState(EPropState leState)
+    {
+        CGS_ASSERT_AT(leState < E_STATE_COUNT,
+            "leState < E_STATE_COUNT", CGS_ARTIST_BRNPROPENTITYINSTANCE_H, 666 /* ARTIST 0x822A1BEC */);
+
+        mu8State = static_cast<u8>(leState);   // +77
+    }
+
+    inline EPropState PropEntityInstance::GetNextState() const
+    {
+        CGS_ASSERT_AT(mu8NextState < E_STATE_COUNT, "mu8NextState < E_STATE_COUNT", CGS_ARTIST_BRNPROPENTITYINSTANCE_H, 677);
+        return static_cast<EPropState>(mu8NextState);
+    }
+
+    inline void PropEntityInstance::SetNextState(EPropState leState)
+    {
+        CGS_ASSERT_AT(leState < E_STATE_COUNT, "leState < E_STATE_COUNT", CGS_ARTIST_BRNPROPENTITYINSTANCE_H, 690);
+        mu8NextState = static_cast<u8>(leState);   // +78
+    }
+
+    // @ 0x822A1C20. Assign the prop's slot in the physics pool (0 .. KU_MAX_PHYSICAL_PROPS-1).
+    inline void PropEntityInstance::SetPhysicsIndex(s32 liPhysicsIndex)
+    {
+        CGS_ASSERT_AT(liPhysicsIndex >= 0,
+            "liPhysicsIndex >= 0", CGS_ARTIST_BRNPROPENTITYINSTANCE_H, 725 /* ARTIST 0x822A1C4C */);
+        CGS_ASSERT_AT(liPhysicsIndex < 15,
+            "liPhysicsIndex < static_cast< int32_t > ( BrnPhysics::Props::KU_MAX_PHYSICAL_PROPS )",
+                CGS_ARTIST_BRNPROPENTITYINSTANCE_H, 726 /* ARTIST 0x822A1C70 */);
+
+        mu8PhysicsIndex = static_cast<u8>(liPhysicsIndex);   // +76
+    }
+#undef CGS_ARTIST_BRNPROPENTITYINSTANCE_H
 
     // BrnPropPartEntityInstance.h:33 (DWARF) -- one loaded prop *part* instance.
     struct CGS_ALIGN(16) PropPartEntityInstance

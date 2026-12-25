@@ -111,7 +111,7 @@ namespace PropEntityIO
         // AddEventSafe. i.e. member-for-member assignment with no tripwire.
         // The three getters have no decompiled fold of their own; their bodies are the reads
         // their declarations force [INFERENCE, marked].
-        void Construct(Matrix44Affine lTransform, u32 luTypeId, EEventType leEventType)   // :242
+        void Construct(Matrix44Affine::InParam lTransform, u32 luTypeId, EEventType leEventType)   // :242
         {
             mTransform  = lTransform;
             muTypeId    = luTypeId;

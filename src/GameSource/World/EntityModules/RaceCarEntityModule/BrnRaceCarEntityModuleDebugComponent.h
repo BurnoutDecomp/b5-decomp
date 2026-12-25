@@ -28,6 +28,7 @@
 
 #include "types.hpp"
 #include "BrnCommonTypes.h"                                                     // Vector3 / Matrix44Affine / VecFloat
+#include "GameShared/GameClasses/SceneManager/CgsSceneManagerIO_LineTestFineResult.hpp"   // OutEventLineTestFineResult
 #include "rw/rwcore_structs.h"                                                  // rw::RGBA
 #include "GameShared/GameClasses/Containers/CgsArray.h"                         // Array<T,N>
 #include "GameShared/GameClasses/Development/DebugSystem/Core/CgsDebugComponent.h"
@@ -59,6 +60,8 @@ namespace BrnWorld
         void DrawTextWithOffsets(CgsDev::Debug2DImmediateRender* lpRender, CgsDev::StrStream* lpStream,
                                  f32 lfX, f32 lfY);
         void PushResetTransform(const Matrix44Affine& lTransform);   // DWARF .cpp:818
+        void PushLineTest(Vector3 lLineStart, Vector3 lLineEnd);     // DWARF .cpp:826
+        void PushLineTestIntersection(const CgsSceneManager::SceneManagerIO::OutEventLineTestFineResult* lpLineTestResult);   // DWARF .cpp:834
 
     protected:
         const char* GetName() const ;

@@ -1046,14 +1046,13 @@ namespace BrnWorld
                    "liZoneDataIndex < static_cast< int32_t > ( BrnPhysics::Props::KU_MAX_PROP_INSTANCES_PER_ZONE )", CGS_ARTIST_FILE, 823);
 
         // The zone's cell table must agree that this instance belongs to the cell it stands in.
-        PropCellId lCellId = lpZoneData->GetCellId(lpInstanceData->GetWorldTransform().Pos().GetX(),     // :771
-                                                   lpInstanceData->GetWorldTransform().Pos().GetZ());
+        PropCellId lCellId = lpZoneData->GetCellId(lpInstanceData->GetWorldTransform().Pos());           // :771
         CGS_ASSERT_AT(lCellId.IsValid(), "lCellId.IsValid()", CGS_ARTIST_FILE, 828);
 
         bool lbFoundCell = false;                                                                        // :773
         for (s32 liCellIndex = 0; liCellIndex < lpZoneData->GetNumCells(); ++liCellIndex)                // :774
         {
-            if (lpZoneData->GetCellData(liCellIndex)->GetId() == lCellId)
+            if (lCellId == lpZoneData->GetCellData(liCellIndex)->GetId())
             {
                 lbFoundCell = true;
                 s32 liStartIndex = lpZoneData->GetCellData(liCellIndex)->GetStartIndex();                // :779

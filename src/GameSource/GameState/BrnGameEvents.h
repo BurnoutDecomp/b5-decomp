@@ -404,6 +404,11 @@ struct WorldRegionChangeEvent : public GameEvent<E_EVENT_CHANGE_WORLD_REGION>
 CGS_STATIC_ASSERT((sizeof(WorldRegionChangeEvent) == 8), "ARTIST world-region event size");
 
 // DWARF BrnGameEvents.h:400; ARTIST posts a one-byte empty signal.
+// DWARF BrnGameEvents.h:812. Posted by PlaceOnTrackManager::PrePhysicsUpdate (0x822F77E4..0x822F780C, one byte).
+struct PlayerCarPlacedOnTrackEvent : public GameEvent<E_EVENT_PLAYER_CAR_PLACED_ON_TRACK>
+{
+    bool mbIsInCarSelect;
+};
 struct PlayerCrashEndingEvent : public GameEvent<E_EVENT_PLAYER_CRASH_ENDING> {};
 CGS_STATIC_ASSERT((sizeof(PlayerCrashEndingEvent) == 1), "empty crash-ending signal");
 

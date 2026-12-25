@@ -49,8 +49,8 @@ namespace CgsSceneManager
         lLhs << "mPosition=" << lEntry.mPosition << ", mNormal=" << lEntry.mNormal
              << " mVolumeInstanceId=" << static_cast<u64>(lEntry.mVolumeInstanceId);
         lLhs << "mEntityId=" << static_cast<u32>(lEntry.mEntityId) << ", mfLineParam=" << lEntry.mfLineParam
-             << ", mu16MaterialTag=" << lEntry.mu16MaterialTag;
-        lLhs << "mu16GroupTag=" << lEntry.mu16GroupTag;
+             << ", mu16MaterialTag=" << static_cast<u32>(lEntry.mu16MaterialTag);
+        lLhs << "mu16GroupTag=" << static_cast<u32>(lEntry.mu16GroupTag);
         lLhs << "]";
         return lLhs;
     }

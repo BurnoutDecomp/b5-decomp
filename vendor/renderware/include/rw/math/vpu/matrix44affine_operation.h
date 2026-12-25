@@ -892,7 +892,7 @@ namespace vpu
     {
         VecFloat s, c;
         SinCos(angle, s, c);
-        return Matrix44Affine(m.xAxis, m.yAxis * c + m.zAxis * s, m.zAxis * c - m.yAxis * s, m.wAxis);
+        return Matrix44Affine(m.xAxis, m.zAxis * s + m.yAxis * c, m.zAxis * c - m.yAxis * s, m.wAxis);
     }
 
     __forceinline Matrix44Affine RotateAroundYAxis(const Matrix44Affine& m, VecFloat angle)

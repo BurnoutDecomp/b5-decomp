@@ -293,7 +293,7 @@ namespace BrnWorld
         // @0x82309A40 (2289 insns) -- the streaming driver. AGENT B2 OWNS THE BODY.
         virtual void PreSceneUpdate( CgsModule::IOBufferStack* lpInputBufferStack,
                              CgsModule::IOBufferStack* lpOutputBufferStack,
-                             PropEntityIO::InputBuffer_PreScene* lpInput,
+                             const PropEntityIO::InputBuffer_PreScene* lpInput,
                              PropEntityIO::OutputBuffer_PreScene* lpOutput,
                              BrnUpdateSet lUpdateSet );
 
@@ -353,7 +353,7 @@ namespace BrnWorld
         // (`extrwi r11,r6,8,16 ; clrlwi r30,r11,31` == (lUpdateSet >> 8) & 1). ⚠️ MEASURED:
         // the body NEVER READS r4 -- lpInput is moved nowhere and no instruction touches it.
         // It is declared because the CALL SITE (PreSceneUpdate @0x82309AB8) passes it.
-        void ReplayPreSceneUpdate( PropEntityIO::InputBuffer_PreScene* lpInput,
+        void ReplayPreSceneUpdate( const PropEntityIO::InputBuffer_PreScene* lpInput,
                                    PropEntityIO::OutputBuffer_PreScene* lpOutput,
                                    BrnUpdateSet lUpdateSet );
         // @0x822DB370 / @0x822DB900. Prologue: r3 this, r4 lpOutput -- two parameters, no more
@@ -569,7 +569,7 @@ namespace BrnWorld
         {
             // PreSceneUpdate's fold stores the vector over the old plus lane, then the speed in miles per hour.
             maRaceCarVelocity[ liRaceCarIndex ].SetVector3( lVelocity );
-            maRaceCarVelocity[ liRaceCarIndex ].SetPlus( rw::math::vpu::Magnitude( lVelocity ) * rw::math::vpu::VecFloat( 2.2369363f /* 0x82014648 */ ) );
+            maRaceCarVelocity[ liRaceCarIndex ].SetPlus( rw::math::vpu::Magnitude( lVelocity ) * BrnPhysics::Vehicle::krMPS2MPH /* 0x82014648 */ );
         }
         Vector3 GetRaceCarVelocity( s32 liRaceCarIndex ) const { return maRaceCarVelocity[ liRaceCarIndex ].GetVector3(); }          // :420
         rw::math::vpu::VecFloat GetRaceCarSpeed( s32 liRaceCarIndex ) const { return maRaceCarVelocity[ liRaceCarIndex ].GetPlus(); }   // :427, 0x822DB0EC..0x822DB118

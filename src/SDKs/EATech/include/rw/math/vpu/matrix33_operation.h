@@ -36,6 +36,13 @@ __forceinline Vector3 Mult(Vector3::InParam v, Matrix33::InParam m)
     return Vector3(result);
 }
 
+// In the DWARF call list of PlaceOnTrackManager::GetValuesForCarSelect: the vector through the three rows, as Mult.
+// ARTIST expands it at 0x822D35F4..0x822D3608 and keeps no copy.
+__forceinline Vector3 Transform(Vector3::InParam v, Matrix33::InParam m)
+{
+    return Mult(v, m);
+}
+
 // DecFIGS detail/matrix33_operation_inline.h `Vector3 operator*(Vector3, Matrix33)` (in the call list of BrnGui::MapTransform::
 // WorldToDevice, _compile/BrnGuiCustomRendererUnity.cpp:4215): a forward to Mult(Vector3, Matrix33), as the matrix product's is.
 __forceinline Vector3 operator*(Vector3::InParam v, Matrix33::InParam m)

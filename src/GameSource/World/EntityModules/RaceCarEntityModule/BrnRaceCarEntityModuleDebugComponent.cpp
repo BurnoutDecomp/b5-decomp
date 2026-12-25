@@ -644,6 +644,23 @@ void RaceCarEntityModuleDebugComponent::PushResetTransform(const Matrix44Affine&
     mLastResetTransform = lTransform;
 }
 
+// DWARF :826. ARTIST expands it in PlaceOnTrackManager::PostSceneUpdate (0x822D33E0..0x822D33F8).
+void RaceCarEntityModuleDebugComponent::PushLineTest(Vector3 lLineStart, Vector3 lLineEnd)
+{
+    mLastResetLineTestStart = lLineStart;
+    mLastResetLineTestEnd   = lLineEnd;
+}
+
+// DWARF :834. ARTIST expands it in PlaceOnTrackManager::PrePhysicsUpdate (0x822F70BC..0x822F7100).
+void RaceCarEntityModuleDebugComponent::PushLineTestIntersection(const CgsSceneManager::SceneManagerIO::OutEventLineTestFineResult* lpLineTestResult)
+{
+    mLastResetLineTestIntersections.Clear();
+    for (s32 liIntersection = 0; liIntersection < lpLineTestResult->miNumIntersections; ++liIntersection)
+    {
+        mLastResetLineTestIntersections.Append(lpLineTestResult->GetIntersections()[liIntersection].mPosition);
+    }
+}
+
 } // namespace BrnWorld
 
 #undef CGS_ARTIST_FILE

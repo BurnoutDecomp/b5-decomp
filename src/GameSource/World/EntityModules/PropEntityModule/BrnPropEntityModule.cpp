@@ -1256,7 +1256,7 @@ namespace BrnWorld
     // bit is 0 and equals mbInReplay, and everything past the flag store is gated on
     // IsPlaying(), so this function is inert outside replay playback.
     // ========================================================================
-    void PropEntityModule::ReplayPreSceneUpdate( PropEntityIO::InputBuffer_PreScene* lpInput,
+    void PropEntityModule::ReplayPreSceneUpdate( const PropEntityIO::InputBuffer_PreScene* lpInput,
                                                  PropEntityIO::OutputBuffer_PreScene* lpOutput,
                                                  BrnUpdateSet lUpdateSet )
     {
@@ -3897,115 +3897,59 @@ namespace BrnWorld
     void PropCellManager::RecordPropPositions( BrnReplays::PropEntitySerialiser* lpSerialiser,
                                                const PropPhysicsDataHeader* lpTypes )
     {
-        // ---- reset the frame's record arrays ------------------------------------------
-        // Eight count bytes, in the console's own order (the cell-array count last). Each is
-        // the muLength of one of the frame's nine BrnReplayArray members. MEASURED: the ninth
-        // (maLoadedZones, count byte at frame +0x5E8 == static +0x4008) is NOT among the eight
-        // stores at 0x822E19AC..0x822E19C8, so this function leaves it alone. [INFERENCE for
-        // the reason only: the loaded-zone set is session state, not per-frame state.]
-        {
-            BrnReplays::PropSerialiserFrame& lrFrame =
-                lpSerialiser->GetStaticLayout()->mLiveFrame;
+        BrnReplays::PropSerialiserFrame& lrFrame = lpSerialiser->GetStaticLayout()->mLiveFrame;
 
-            lrFrame.maPropPositions.muLength    = 0;   // static 0x5010 -> frame 0x15F0
-            lrFrame.maPropOrientations.muLength = 0;   // static 0x6000 -> frame 0x25E0
-            lrFrame.maTypes.muLength            = 0;   // static 0x620C -> frame 0x27EC
-            lrFrame.maPartPositions.muLength    = 0;   // static 0x6A10 -> frame 0x2FF0
-            lrFrame.maPartOrientations.muLength = 0;   // static 0x7220 -> frame 0x3800
-            lrFrame.maPartTypes.muLength        = 0;   // static 0x7330 -> frame 0x3910
-            lrFrame.maPartIds.muLength          = 0;   // static 0x7432 -> frame 0x3A12
-            lrFrame.maRecordedCells.muLength    = 0;   // static 0x4020 -> frame 0x0600
-        }
+        lrFrame.maPropPositions.muLength    = 0;   // static 0x5010 -> frame 0x15F0
+        lrFrame.maPropOrientations.muLength = 0;   // static 0x6000 -> frame 0x25E0
+        lrFrame.maTypes.muLength            = 0;   // static 0x620C -> frame 0x27EC
+        lrFrame.maPartPositions.muLength    = 0;   // static 0x6A10 -> frame 0x2FF0
+        lrFrame.maPartOrientations.muLength = 0;   // static 0x7220 -> frame 0x3800
+        lrFrame.maPartTypes.muLength        = 0;   // static 0x7330 -> frame 0x3910
+        lrFrame.maPartIds.muLength          = 0;   // static 0x7432 -> frame 0x3A12
+        lrFrame.maRecordedCells.muLength    = 0;   // static 0x4020 -> frame 0x0600
 
         for ( s32 liCell = 0; liCell < miNumActiveCells; ++liCell )
         {
-            const PropCellRecord& lrCell = maActiveCells[ liCell ];
+            const BrnPhysics::Props::PropCellId lCellId = maActiveCells[liCell].GetId();
+            lpSerialiser->GetStaticLayout()->mLiveFrame.maRecordedCells.PushBack( ( lCellId.GetX() << 16 ) | lCellId.GetZ() );
 
-            // ⚠️ THE ONE PLACE THE CONSOLE PACKS A CELL ID INTO A WORD. BrnPhysicsPropZoneData.h
-            // rightly warns never to view PropCellId as a u32 -- but here the record array's
-            // element IS a u32, and the console builds it from the two halves by hand:
-            //   0x822E1A54  lhz r11, temp+0    ; the X half of the big-endian word
-            //   0x822E1A58  lhz r30, temp+2    ; the Z half
-            //   0x822E1A5C  insrwi r30, r11, 16, 0   ; (X << 16) | Z
-            // Rebuilt from GetX()/GetZ() so the host produces the same VALUE regardless of
-            // endianness (a `*(u32*)&id` view would give (Z<<16)|X here). The consumer,
-            // PropSerialiserFrame::IsCellActive, computes the word the same arithmetic way.
-            const u32 luPackedCellId =
-                ( static_cast<u32>( lrCell.GetId().GetX() ) << 16 )
-                | static_cast<u32>( lrCell.GetId().GetZ() );
-
-            // 0x822E1A64..0x822E1AA0 is BrnReplayArray<u32,4>::PushBack folded inline.
-            // ⚠️ FLAGGED, not fixed (foreign header): the console's guard here is
-            // `cmplwi r11, 4` -- i.e. MaxLength is the per-instantiation N, not a fixed 254.
-            // BrnReplayArray.h:56 declares `KU_MAX_LENGTH = 254` for every instantiation, so
-            // the committed PushBack's tripwire is 250 elements too permissive for <u32,4>
-            // (and 126 too permissive for every N == 128 array). Non-gating assert, so nothing
-            // breaks today; the fix belongs in BrnReplayArray.h (`= N`).
-            lpSerialiser->GetStaticLayout()->mLiveFrame.maRecordedCells.PushBack( luPackedCellId );
-
-            for ( u16 lu16Prop = lrCell.GetStartIndex(); lu16Prop < lrCell.GetEndIndex(); ++lu16Prop )
+            for ( s32 liProp = maActiveCells[liCell].GetStartIndex(); liProp < maActiveCells[liCell].GetEndIndex(); ++liProp )
             {
-                PropEntityInstance* lpProp = &mpaProps[ lu16Prop ];
+                PropEntityInstance* lpProp = &mpaProps[liProp];
 
-                // Only props that are actually published to the scene are recorded.
-                if ( ( lpProp->mu8Flags & KU_ADDED_TO_SCENE_BIT ) == 0 )
+                if ( lpProp->IsAddedToScene() )
                 {
-                    continue;
-                }
-
-                // GetState() carries its own "mu8State < E_STATE_COUNT" tripwire (baked line
-                // 0x28D == 653) -- the assert the console emits at 0x822E1AE4. The split below
-                // is the `subfc/subfe/addi` carry trick at 0x822E1B08..0x822E1B1C, which
-                // evaluates to (mu8State >= 6); written as its negation.
-                if ( lpProp->GetState() < E_SMASHED )
-                {
-                    // Still standing: one whole-prop record. The console passes the instance
-                    // pointer, but WriteProp reads only the four 16-byte transform rows at
-                    // r4+0/+0x10/+0x20/+0x30 -- and mWorldTransform is the instance's first
-                    // member -- so the landed signature takes the transform by reference.
-                    lpSerialiser->GetStaticLayout()->mLiveFrame.WriteProp(
-                        lpProp->GetWorldTransform(), lpProp->muTypeId );
-
-                    if ( lpSerialiser->GetStaticLayout()->mLiveFrame.maPropPositions.muLength
-                         == KU_PROP_REPLAY_FULL_WARNING )
+                    if ( !lpProp->IsSmashed() )
                     {
-                        if ( ( CgsDev::Message::gxMessageFilterFlags & 1 ) != 0 )
+                        lpSerialiser->GetStaticLayout()->mLiveFrame.WriteProp( lpProp->GetWorldTransform(), lpProp->GetTypeId() );
+
+                        if ( lpSerialiser->GetStaticLayout()->mLiveFrame.maPropPositions.muLength == KU_PROP_REPLAY_FULL_WARNING )
                         {
-                            *CgsDev::Log::gpDebugPrint << "Prop replay full\n";
+                            if ( ( CgsDev::Message::gxMessageFilterFlags & 1 ) != 0 )
+                            {
+                                *CgsDev::Log::gpDebugPrint << "Prop replay full\n";
+                            }
                         }
                     }
-                    continue;
-                }
-
-                // Already smashed: record every part instead. GetType() carries the two bounds
-                // tripwires the console emits inline here ("liTypeId < KU_MAX_PROP_TYPES" /
-                // "liTypeId < muNumberOfPropTypes", baked lines 0xAD == 173 / 0xAE == 174).
-                const PropTypeData* lpType = lpTypes->GetType( lpProp->muTypeId );
-
-                // MEASURED: the part count is re-read from the type every iteration
-                // (0x822E1C54), so it stays a live bound here rather than a hoisted local. The
-                // console's zero-part early-out at 0x822E1BD4 is this loop's entry test.
-                for ( u32 luPart = 0; luPart < lpType->GetNumberOfParts(); ++luPart )
-                {
-                    PropPartEntityInstance* lpPart =
-                        &mpaPropParts[ lpProp->mu16PartsIndex + luPart ];
-
-                    // Same transform-by-reference rule as WriteProp; r5 is `lhz 0x40` ==
-                    // muTypeId (loaded at 0x822E1BFC into r29, moved to r5 at 0x822E1C0C) and
-                    // r6 is `lhz 0x42` == muPartId (loaded at 0x822E1BF8 into r30, moved to r6
-                    // at 0x822E1C10) -- the two loads are emitted in the opposite order to the
-                    // arguments they feed.
-                    // PropPartEntityInstance has no GetWorldTransform accessor, so the public
-                    // member is named directly.
-                    lpSerialiser->GetStaticLayout()->mLiveFrame.WritePart(
-                        lpPart->mWorldTransform, lpPart->muTypeId, lpPart->muPartId );
-
-                    if ( lpSerialiser->GetStaticLayout()->mLiveFrame.maPartPositions.muLength
-                         == KU_PROP_PART_REPLAY_FULL_WARNING )
+                    else
                     {
-                        if ( ( CgsDev::Message::gxMessageFilterFlags & 1 ) != 0 )
+                        const PropTypeData* lpType = lpTypes->GetType( lpProp->GetTypeId() );
+
+                        for ( s32 liPart = 0; liPart < static_cast<s32>( lpType->GetNumberOfParts() ); ++liPart )
                         {
-                            *CgsDev::Log::gpDebugPrint << "Prop part replay full\n";
+                            PropPartEntityInstance* lpPart = &mpaPropParts[lpProp->GetFirstPartIndex() + liPart];
+                            const u32 luPartId = lpPart->muPartId;   // both read before the frame is fetched, 0x822E1BF8 / 0x822E1BFC
+                            const u32 luTypeId = lpPart->muTypeId;
+
+                            lpSerialiser->GetStaticLayout()->mLiveFrame.WritePart( lpPart->mWorldTransform, luTypeId, luPartId );
+
+                            if ( lpSerialiser->GetStaticLayout()->mLiveFrame.maPartPositions.muLength == KU_PROP_PART_REPLAY_FULL_WARNING )
+                            {
+                                if ( ( CgsDev::Message::gxMessageFilterFlags & 1 ) != 0 )
+                                {
+                                    *CgsDev::Log::gpDebugPrint << "Prop part replay full\n";
+                                }
+                            }
                         }
                     }
                 }
@@ -4246,7 +4190,7 @@ namespace BrnWorld
                         // @0x822FAE14..0x822FAE78: the car's speed along the contact normal, in miles per hour.
                         rw::math::vpu::VecFloat lRaceCarSpeed =                                          // :1870
                             rw::math::vpu::Abs( rw::math::vpu::Dot( GetRaceCarVelocity( lContact.mEntityIdB.GetEntityIndex() ), lContact.mNormal ) )
-                            * 2.2369363f /* 0x82014648 */;
+                            * BrnPhysics::Vehicle::krMPS2MPH /* 0x82014648 */;
                         bool lbFastEnoughToSmash = ( lRaceCarSpeed > lSmashThreshold ) | lpType->ShouldAlwaysSmash();   // :1872
 
                         if ( !maRecentlyBrokenProps.IsFull()                                             // :1876

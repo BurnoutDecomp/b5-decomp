@@ -114,10 +114,11 @@ public:
         CGS_ASSERT_STREAM_AT(luShiftUp <= kuNumberOfBitsInBitField, luShiftUp, CGS_ARTIST_CGSBITARRAY_FILE, 874);
 
         u32 luField;
-        for (luField = 0; luField < tuCount / kuNumberOfBitsInBitField; ++luField)
+        for (luField = 0; tuCount / kuNumberOfBitsInBitField > luField; ++luField)
         {
-            lpResult->SetBitField(luField, (maxBits[luThisBitArrayBitfieldIndex + luField] >> luShiftDown)
-                                               | (maxBits[luThisBitArrayBitfieldIndex + luField + 1] << luShiftUp));
+            u64 lxBits = maxBits[luThisBitArrayBitfieldIndex + luField] >> luShiftDown;
+            lxBits |= maxBits[luThisBitArrayBitfieldIndex + luField + 1] << luShiftUp;
+            lpResult->SetBitField(luField, lxBits);
         }
 
         const u32 luBitsLeft = tuCount & kuBitsInBitFieldMask;
