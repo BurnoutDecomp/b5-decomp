@@ -68,11 +68,7 @@ namespace Vehicle
         // out-of-line copy and inlines the five `stb 0` into every caller (0x825ABB88..0x825ABBA0).
         void Clear()
         {
-            mbPlayerWonSlamThisFrame      = false;
-            mbPlayerLostSlamThisFrame     = false;
-            mbPlayerWonGrindingThisFrame  = false;
-            mbPlayerLostGrindingThisFrame = false;
-            mbRubbingThisFrame            = false;
+            memset(this, 0, sizeof(*this));   // one fill: the store order at 0x82375EF0..0x82375F08
         }
     };
 

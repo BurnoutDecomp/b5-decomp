@@ -17,7 +17,7 @@
 #include "rw/math/fpu/scalar_operation.h"                       // fpu::Clamp and IntRound
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"            // CgsCore::SPrintf / CgsCore::SnPrintf
 #include "GameSource/BurnoutConstants.h"                           // EActiveRaceCarIndex, E_ACTIVE_RACE_CAR_INDEX_COUNT
-#include "GameSource/Gui/BrnGuiCache.h"                            // BrnGui::GuiCache (+ StuntToDisplayInfo)
+#include "GameSource/Gui/BrnGuiCache.h"                            // BrnGui::GuiCache
 #include "GameSource/GameState/BrnGameStateTypes.h"                // BrnGameState::EStuntType
 #include "GameSource/Network/SharedIO/BrnNetworkModuleInGamePlayerStatusInterface.h" // InGamePlayerStatusData
 #include "GameSource/Gui/Events/BrnGuiEventNetworkGameParams.h"   // GuiEventNetworkGameParams (the free-burn lobby panel)
@@ -1359,10 +1359,10 @@ void EventInfoComponent::UpdateStuntAttack(GuiCache* lpCache, bool lbOnline)
     // stunt per frame.
     s32 liNumStuntsToDisplay = 0;
     {
-        const StuntToDisplayInfo* lpCachedStunt = lpCache->maStuntToDisplay;
+        const BrnGameState::StuntToDisplay* lpCachedStunt = lpCache->maDisplayedStunts;
         do
         {
-            if (lpCachedStunt->miStuntId == -1)
+            if (lpCachedStunt->meStuntType == BrnGameState::E_STUNT_TYPE_INVALID)
             {
                 break;
             }
@@ -1378,11 +1378,11 @@ void EventInfoComponent::UpdateStuntAttack(GuiCache* lpCache, bool lbOnline)
         // is copied word-for-word into this component's {meStuntType, miStuntScore}.
         for (liStuntIndex = 0; liStuntIndex < liNumStuntsToDisplay; ++liStuntIndex)
         {
-            const StuntToDisplayInfo* lpCachedStunt = lpCache->GetStuntToDisplay(liStuntIndex);
+            const BrnGameState::StuntToDisplay* lpCachedStunt = lpCache->GetStuntToDisplay(liStuntIndex);
 
             maDisplayedStunt[liStuntIndex].meStuntType =
-                static_cast<BrnGameState::EStuntType>(lpCachedStunt->miStuntId);
-            maDisplayedStunt[liStuntIndex].miStuntScore = lpCachedStunt->miField_04;
+                lpCachedStunt->meStuntType;
+            maDisplayedStunt[liStuntIndex].miStuntScore = lpCachedStunt->miStuntScore;
         }
     }
 

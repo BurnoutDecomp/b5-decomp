@@ -6067,7 +6067,7 @@ bool TranslateFreeRoamGameActionToGuiEvent(
         const CgsID lDriveThruId = *reinterpret_cast<const CgsID*>(lpAction);
 
         BrnGui::GuiEventHideDriveThru lEvent;
-        std::memcpy(lEvent.maData, &lDriveThruId, sizeof(lDriveThruId));
+        lEvent.mDriveThruID = lDriveThruId;
         PushGuiEvent(lEvent, lpGuiInput);
 
 

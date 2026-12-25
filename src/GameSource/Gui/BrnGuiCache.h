@@ -159,17 +159,6 @@ namespace BrnGui
     // SharedClasses/Progression/BrnRace.h.
     typedef BrnProgression::Race PresetRace;   // the committed spelling, kept for existing callers
 
-    // One entry of the cache's "stunts to display" list (X360 GuiCache::GetStuntToDisplay
-    // @0x8240F770 walks it at stride 8, testing the leading id word against -1 as the
-    // list terminator). Modelled as a VALUE member array inside GuiCache, so it must be a
-    // complete type here. FLAG: only the leading id word is asm-attested; the +0x04 word is
-    // reserved (an unrecovered companion field the stride proves is present).
-    struct StuntToDisplayInfo
-    {
-        s32 miStuntId;     // +0x00 (-1 == list terminator)
-        s32 miField_04;    // +0x04 (companion word; semantic unrecovered)
-    };
-
     // One entry of the cache's replay-player-active table (maReplayPlayersActive @0x141E0,
     // 16 entries, stride 32). IncrementReplayPlayerActive @0x824EEEC0 appends/bumps entries;
     // ClearReplayPlayerActive @0x824EEE28 resets them; SortReplayPlayersActive @0x824F8C58
@@ -1224,6 +1213,20 @@ namespace BrnGui
         const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData*
              GetOnlinePlayerInfo(BrnNetwork::NetworkPlayerID lPlayerID) const;
 
+        // DWARF h:1552 -- the same record, writable. ARTIST inlines it in RecEvent (0x8250F7F0).
+        BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData*
+             GetOnlinePlayerInfoForWriting(BrnNetwork::NetworkPlayerID lPlayerID)
+        {
+            for (s32 liIndex = 0; liIndex < 8; ++liIndex)
+            {
+                if (maPlayerInfo[liIndex].mNetworkPlayerID == lPlayerID)
+                {
+                    return &maPlayerInfo[liIndex];
+                }
+            }
+            return 0;
+        }
+
         // DWARF h:785 -- the active race car of a network player: the in-game record whose network id
         // matches, or E_ACTIVE_RACE_CAR_INDEX_INVALID. ARTIST has no out-of-line copy: every reader inlines
         // the scan (GetOnlinePlayerColourFromARCI's lobby-row scan, CarSelectOnlineEnd::HandleLobbyPlayerList).
@@ -1296,7 +1299,7 @@ namespace BrnGui
         {
             return &mVisibleOverheadSignArray;
         }
-        const StuntToDisplayInfo* GetStuntToDisplay(s32 liIndex) const; // X360 @0x8240F770 (maStuntToDisplay @0xAC5C)
+        const BrnGameState::StuntToDisplay* GetStuntToDisplay(s32 liIndex) const; // X360 @0x8240F770 (maDisplayedStunts @0xAC5C)
         const PresetRace* GetPresetRace(s32 liPresetRaceIndex) const;   // X360 @0x824B2FE8 (maPresetRaces @0x4FB0, count miNumPresetRaces @0x5280)
 
         // [p0 map-event wave] ADDITIVE GROW, same header-inline precedent as GetGuiTracker
@@ -2164,7 +2167,7 @@ namespace BrnGui
         // below are the rest of the id-428 record, named after the producer's own
         // ScoringOutputInterface fields (:563-:568) whose values they receive. Total is
         // unchanged (8 + 4 + 4 + 4 + 1 + 1 + 2 == 24, +0xAC5C..+0xAC74).
-        StuntToDisplayInfo maStuntToDisplay[1];          // +0xAC5C (44124) GetStuntToDisplay @0x8240F770 (-1-terminated; miStuntId receives maStunts[0].meStuntType, miField_04 the score)
+        BrnGameState::StuntToDisplay maDisplayedStunts[1]; // +0xAC5C (44124) DWARF StuntToDisplay[1]; GetStuntToDisplay @0x8240F770 (type -1 ends the list)
         u32 muCurrentStunts;                             // +0xAC64 (44132) RecEvent 428 (stwx, payload +0x10)
         u32 muAllStunts;                                 // +0xAC68 (44136) RecEvent 428 (stwx, payload +0x14)
         f32 mfComboWarningTimeActive;                    // +0xAC6C (44140) RecEvent 428 (stfsx, payload +0x18)
@@ -2670,16 +2673,16 @@ namespace BrnGui
         return const_cast<WorldDataController*>(mpWorldDataController);
     }
 
-    // @ 0x8240F770  ( maStuntToDisplay @+0xAC5C, stride 8, -1-terminated )
-    inline const StuntToDisplayInfo* GuiCache::GetStuntToDisplay(s32 liIndex) const
+    // @ 0x8240F770  ( maDisplayedStunts @+0xAC5C, stride 8, -1-terminated )
+    inline const BrnGameState::StuntToDisplay* GuiCache::GetStuntToDisplay(s32 liIndex) const
     {
         // GetNumberOfStuntsToDisplay() inlined: walk the list counting leading valid
-        // entries (miStuntId == -1 terminates); the X360 loop is bounded at 1.
+        // entries (E_STUNT_TYPE_INVALID terminates); the X360 loop is bounded at 1.
         s32 liNumberOfStuntsToDisplay = 0;
-        const StuntToDisplayInfo* lpStunt = maStuntToDisplay;
+        const BrnGameState::StuntToDisplay* lpStunt = maDisplayedStunts;
         do
         {
-            if (lpStunt->miStuntId == -1)
+            if (lpStunt->meStuntType == BrnGameState::E_STUNT_TYPE_INVALID)
             {
                 break;
             }
@@ -2692,7 +2695,7 @@ namespace BrnGui
             "liIndex < GetNumberOfStuntsToDisplay()", CGS_ARTIST_BRNGUICACHE_H_FILE, 3224 /* ARTIST 0x8240F7C0 */);
 
 
-        return &maStuntToDisplay[liIndex];
+        return &maDisplayedStunts[liIndex];
     }
 
     inline s32 GuiCache::GetCheckpointReached() const

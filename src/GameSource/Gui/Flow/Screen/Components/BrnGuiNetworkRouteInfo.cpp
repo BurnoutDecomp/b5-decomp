@@ -601,7 +601,7 @@ namespace BrnGui
             lv2Max = lv2Min;
         }
 
-        mMainMapComponent.SetDesiredWorldCentre((lv2Max + lv2Min) / VecFloat(2.0f));
+        mMainMapComponent.SetDesiredWorldCentre((lv2Max + lv2Min) / 2.0f);
 
         return MapTransform::CalculateZoomFactor(lv2Min, lv2Max, K_MAP_DISPLAY_RECT, KF_MAP_BASE_ASPECT_RATIO);
     }

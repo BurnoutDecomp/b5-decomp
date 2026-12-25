@@ -66,7 +66,7 @@ namespace BrnGui
             if (mbCrowned != lbCrowned)
             {
                 mbCrowned = lbCrowned;
-                if (lbCrowned)
+                if (mbCrowned)
                     mCrownIcon.SetState("crown");
                 else
                     mCrownIcon.SetState("invisible");
@@ -122,7 +122,7 @@ namespace BrnGui
             if (mbVOIPActive != lbActive)
             {
                 mbVOIPActive = lbActive;
-                if (lbActive)
+                if (mbVOIPActive)
                     mVOIPIcon.SetState("on");
                 else
                     mVOIPIcon.SetState("invisible");

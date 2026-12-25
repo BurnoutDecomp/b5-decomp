@@ -301,7 +301,6 @@ namespace BrnGui
         bool mbCompletionSequenceShown;   // h:2473
     };
     class GuiEventGameCompletedOnline { public: u8 maData[2]; s32 GetEventType() const { return 310; } };  // id 310 size 2 (raw; size not GuiEvent-shaped)
-    class GuiEventHideDriveThru { public: u8 maData[8]; s32 GetEventType() const { return 201; } };  // id 201 size 8 (raw; size not GuiEvent-shaped)
     class GuiEventInviteComplete { public: u8 maData[1]; s32 GetEventType() const { return 132; } };  // id 132 size 1 (raw; size not GuiEvent-shaped)
     class GuiEventInviteFailed { public: union { u8 maData[4]; s32 meInviteFailedReason; }; s32 GetEventType() const { return 133; } };  // id 133 size 4; DWARF BrnGuiEventTypeDefs.h:5584 meInviteFailedReason (EInviteFailReason); BrnGuiModule reads maData
     class GuiEventJumpStarted { public: u8 maData[8]; s32 GetEventType() const { return 216; } };  // id 216 size 8 (raw; size not GuiEvent-shaped)

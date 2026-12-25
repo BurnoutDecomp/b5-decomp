@@ -27,6 +27,9 @@
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/HUD/Components/BrnCompassComponent.cpp"
 #define CGS_ARTIST_FILE_BRNCOMPASSCOMPONENT_H "..\\..\\..\\GameSource\\Gui/Flow/HUD/Components/BrnCompassComponent.h"
 #include <cmath>                                            // fabsf (the bearing derivation)
+#include "SDKs/EATech/include/rw/math/vpu/detail/vector3_operation_inline.h" // AngleBetweenVectors with a wind axis
+#include "rw/math/fpu/trig.h"                               // rw::math::fpu::RadToDeg
+#include "rw/math/fpu/scalar_operation.h"                   // rw::math::fpu::Clamp
 #include "SDKs/XboxMath/XMVectorACos.h"                      // XboxMath::XMVectorACos (X360 0x821F0980)
 
 #include "rw/math/vpu/vector3_operation.h"                  // Dot / Cross / Normalize over Vector3
@@ -233,58 +236,34 @@ namespace BrnGui
     // branch senses (bge/ble are taken when unordered).
     void CompassComponent::ShowPositionOnCompass(Vector3 lv3Destination, f32 lfBearing)
     {
-        const Vector3& lrv4CameraPosition = mpGuiCache->GetPlayerInfo()->mv3PlayerCarPosition;
-        const Vector3 lv3CameraPosition(lrv4CameraPosition.GetVector());
+        // DWARF locals :430 .. :435; ARTIST 0x8241FC10 inlines AngleBetweenVectors with the wind axis.
+        f32     lfMarkerPos;
+        Vector3 lv3CarToDest = lv3Destination - mpGuiCache->GetPlayerInfo()->mv3PlayerCarPosition;
+        Vector3 lv3North(0.0f, 0.0f, 1.0f);
+        f32     lfDestinationBearing = rw::math::vpu::AngleBetweenVectors(lv3North, lv3CarToDest, rw::math::vpu::GetVector3_YAxis());
+        lfDestinationBearing = rw::math::fpu::RadToDeg(lfDestinationBearing) + 180.0f;
 
-        // ARTIST 0x8241FC40..0x8241FC88 builds NORTH (0, 0, 1) on the stack and normalises it; UP is GetVector3_YAxis (in DWARF's call list; 0x82181510 at 0x8241FD00).
-        // DWARF lists no file-scope constant for either (ARTIST registers no initialiser for them).
-        const Vector3 lv3North         = Normalize(Vector3(0.0f, 0.0f, 1.0f));
-        const Vector3 lv3ToDestination = Normalize(lv3Destination - lv3CameraPosition);
-
-        f32 lfDot = Dot(lv3North, lv3ToDestination);
-        if (lfDot < -1.0f)
-            lfDot = -1.0f;
-        if (lfDot > 1.0f)
-            lfDot = 1.0f;
-
-        // bl XMVectorACos @0x8241FCE4, after the vmaxfp / vminfp clamp at 0x8241FCDC / 0x8241FCE0
-        // (crash parity FX-GATE: the console's own arc-cosine, not acosf).
-        f32 lfAngle = XboxMath::XMVectorACos(lfDot);
-        if (Dot(Cross(lv3North, lv3ToDestination), rw::math::vpu::GetVector3_YAxis()) < 0.0f)
-            lfAngle = 6.2831855f - lfAngle;   // 6.2831855f @0x8204B610
-
-        f32 lfDestinationBearing = lfAngle * 57.29578f + 180.0f;   // 57.29578f @0x8204B608, 180.0f @0x820025FC
         while (lfDestinationBearing < 0.0f)
             lfDestinationBearing += 360.0f;   // 360.0f @0x82004928
         while (lfDestinationBearing > 360.0f)   // 360.0f @0x82004928
             lfDestinationBearing -= 360.0f;   // 360.0f @0x82004928
 
-        f32 lfRelativeBearing = lfBearing - lfDestinationBearing;
-        while (lfRelativeBearing < -180.0f)   // -180.0f @0x820048B4
-            lfRelativeBearing += 360.0f;   // 360.0f @0x82004928
-        while (lfRelativeBearing > 180.0f)   // 180.0f @0x820025FC
-            lfRelativeBearing -= 360.0f;   // 360.0f @0x82004928
+        lfMarkerPos = lfBearing - lfDestinationBearing;
+        while (lfMarkerPos < -180.0f)
+            lfMarkerPos += 360.0f;
+        while (lfMarkerPos > 180.0f)
+            lfMarkerPos -= 360.0f;
 
-        // Within 22.5 degrees of the destination the player is on course; past 157.5 the
-        // destination is behind them and they are off course; between the two the console
-        // reports the middle state. The 157.5 test is the console's own greater-than, so a
-        // NaN bearing lands in the middle state, not off course.
-        EPlayerRouteState lePlayerOnTrack;
-        if (fabsf(lfRelativeBearing) < 22.5f)   // 22.5f @0x8204B89C
-            lePlayerOnTrack = E_PLAYER_ROUTE_ON_COURSE;
-        else if (fabsf(lfRelativeBearing) > 157.5f)   // 157.5f @0x820514EC
-            lePlayerOnTrack = E_PLAYER_ROUTE_OFF_COURSE;
+        EPlayerRouteState lePlayerRouteState;
+        if (fabsf(lfMarkerPos) < 22.5f)
+            lePlayerRouteState = E_PLAYER_ROUTE_ON_COURSE;
+        else if (fabsf(lfMarkerPos) > 157.5f)
+            lePlayerRouteState = E_PLAYER_ROUTE_OFF_COURSE;
         else
-            lePlayerOnTrack = E_PLAYER_ROUTE_WITHIN_NORMAL_BOUNDS;
-        UpdatePlayerMarkerState(lePlayerOnTrack);
+            lePlayerRouteState = E_PLAYER_ROUTE_WITHIN_NORMAL_BOUNDS;
+        UpdatePlayerMarkerState(lePlayerRouteState);
 
-        f32 lfMarkerBearing = lfRelativeBearing;
-        if (lfMarkerBearing < -120.0f)   // -120.0f @0x820514E8
-            lfMarkerBearing = -120.0f;   // -120.0f @0x820514E8
-        if (lfMarkerBearing > 120.0f)   // 120.0f @0x82004A28
-            lfMarkerBearing = 120.0f;   // 120.0f @0x82004A28
-
-        SetMarkerPos(lfMarkerBearing, true);
+        SetMarkerPos(rw::math::fpu::Clamp(lfMarkerPos, -120.0f, 120.0f), true);
     }
 
     // FormatDirectionLetters -- stamp the localised East/West letters onto one compass view sub-clip.

@@ -956,10 +956,7 @@ void RoadRuleComponent::ShowUpcomingRoads(bool lbShow)
     {
         SetUpcomingRoadAnimation(mUpcomingRoadData.meRoadStates[0], &mLeftRoadAnimator,
                                  E_UPCOMING_ROAD_ANIM_TRANS_IN);
-        CGS_ASSERT_AT(mUpcomingRoadData.maiTurningRoadIndices[0] < KI_MAX_ROAD_INDEX,
-                   "mUpcomingRoadData.maiTurningRoadIndices[leSignSide] < KI_MAX_ROAD_INDEX", CGS_ARTIST_FILE, 2201);   // :2201 (non-gating)
-        mLeftSignAlignmentsMC.GotoAndStopLabel(
-            KAAC_ROADSIGN_SIZE_FRAME_LABELS[KAE_ROAD_SIGN_SIZES[mUpcomingRoadData.maiTurningRoadIndices[0]]]);
+        RepositionUpcomingSign(GuiEventRoadRuleUpcomingRoads::E_ROAD_LEFT);
         const FlaptRoadSignIconComponent::ESignColour leColour =
             GetRoadSignColour(mUpcomingRoadData.maaeLeaderTypes[0], mUpcomingRoadData.mRoadIds[0]);
         mRoadSignLefty.DisplayRoadFromCgsID(mUpcomingRoadData.mRoadIds[0], false);
@@ -969,10 +966,7 @@ void RoadRuleComponent::ShowUpcomingRoads(bool lbShow)
     {
         SetUpcomingRoadAnimation(mUpcomingRoadData.meRoadStates[1], &mRightRoadAnimator,
                                  E_UPCOMING_ROAD_ANIM_TRANS_IN);
-        CGS_ASSERT_AT(mUpcomingRoadData.maiTurningRoadIndices[1] < KI_MAX_ROAD_INDEX,
-                   "mUpcomingRoadData.maiTurningRoadIndices[leSignSide] < KI_MAX_ROAD_INDEX", CGS_ARTIST_FILE, 2201);   // :2201 (non-gating)
-        mRightSignAlignmentsMC.GotoAndStopLabel(
-            KAAC_ROADSIGN_SIZE_FRAME_LABELS[KAE_ROAD_SIGN_SIZES[mUpcomingRoadData.maiTurningRoadIndices[1]]]);
+        RepositionUpcomingSign(GuiEventRoadRuleUpcomingRoads::E_ROAD_RIGHT);
         const FlaptRoadSignIconComponent::ESignColour leColour =
             GetRoadSignColour(mUpcomingRoadData.maaeLeaderTypes[1], mUpcomingRoadData.mRoadIds[1]);
         mRoadSignRighty.DisplayRoadFromCgsID(mUpcomingRoadData.mRoadIds[1], false);
@@ -1246,6 +1240,28 @@ void RoadRuleComponent::AnimateCurrentTime(EAnimationState leNewState)
         break;
     default:
         break;
+    }
+}
+
+
+// Stop one upcoming sign's alignment clip on the frame of its road's sign size. ARTIST has no out-of-line
+// copy: ShowUpcomingRoads inlines it for each side (0x8243FB78, 0x8243FC0C). Shape: DWARF h:435, PS3 lines 2200..2213.
+void RoadRuleComponent::RepositionUpcomingSign(GuiEventRoadRuleUpcomingRoads::ERoadSide leSignSide)
+{
+    CGS_ASSERT_AT(leSignSide == GuiEventRoadRuleUpcomingRoads::E_ROAD_LEFT || leSignSide == GuiEventRoadRuleUpcomingRoads::E_ROAD_RIGHT,
+               "leSignSide == GuiEventRoadRuleUpcomingRoads::E_ROAD_LEFT || leSignSide == GuiEventRoadRuleUpcomingRoads::E_ROAD_RIGHT", CGS_ARTIST_FILE, 2200);
+    CGS_ASSERT_AT(mUpcomingRoadData.maiTurningRoadIndices[leSignSide] < KI_MAX_ROAD_INDEX,
+               "mUpcomingRoadData.maiTurningRoadIndices[leSignSide] < KI_MAX_ROAD_INDEX", CGS_ARTIST_FILE, 2201);
+
+    const char* lpcLabel =
+        KAAC_ROADSIGN_SIZE_FRAME_LABELS[KAE_ROAD_SIGN_SIZES[mUpcomingRoadData.maiTurningRoadIndices[leSignSide]]];
+    if (leSignSide == GuiEventRoadRuleUpcomingRoads::E_ROAD_LEFT)
+    {
+        mLeftSignAlignmentsMC.GotoAndStopLabel(lpcLabel);
+    }
+    else
+    {
+        mRightSignAlignmentsMC.GotoAndStopLabel(lpcLabel);
     }
 }
 

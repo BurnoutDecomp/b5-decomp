@@ -1,4 +1,5 @@
 #include "GameSource/Gui/Flow/HUD/Components/BrnBoostMessageManager.h"
+#include "rw/math/fpu/trig.h"   // rw::math::fpu::RadToDeg
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/HUD/Components/BrnBoostMessageManager.cpp"
 #include <cstdarg>
 #include <cstdlib>                                           // getenv (the BRN_BOOST_TICKER_DIAG guard)
@@ -64,7 +65,6 @@ namespace
     const f32 KF_AIR_MINIMUM_TIME               = 0.25f;                   // flt_82003F40
     const f32 KF_ONCOMING_DISPLAY_THRESHOLD_M   = 50.0f;                   // flt_820138DC
     const f32 KF_TAILGATING_DISPLAY_THRESHOLD_M = 10.0f;                   // flt_82004A20
-    const f32 KF_DEGREES_PER_RADIAN             = 57.295780181884766f;     // flt_8204B608
     // The handbrake/spin "settled" window is +/- FLT_EPSILON (flt_8204B630 upper,
     // flt_82002514 lower): the producer resets its live angle once a trick completes,
     // so an angle back inside epsilon means the turn/spin is over.
@@ -596,7 +596,7 @@ void BoostMessageManager::HandleOnInProgressStunt(const GuiInProgressStuntEvent*
     if ((lpGuiInProgressStuntEvent->muStuntActionInProgress & 2) != 0)
     {
         mbAirSpinInProgress        = true;                                       // @0x82411CA8
-        mfInProgressAirSpinAngle   = lpGuiInProgressStuntEvent->mfInProgressAirSpinAngle * KF_DEGREES_PER_RADIAN;
+        mfInProgressAirSpinAngle   = rw::math::fpu::RadToDeg(lpGuiInProgressStuntEvent->mfInProgressAirSpinAngle);
     }
 }
 

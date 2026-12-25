@@ -3332,6 +3332,15 @@ public:
     s32 GetEventType() const { return 428; }
 };
 CGS_STATIC_ASSERT((sizeof(GuiAttackScoreUpdate) == 40), "X360 AddGuiEvent size 40 (id 428) @0x823D1188");
+
+// DWARF BrnGuiEventTypeDefs.h:1665 (X360 id 201, 8 bytes): the drive-thru to hide on the maps.
+class GuiEventHideDriveThru
+{
+public:
+    CgsID mDriveThruID;   // +0x00  DWARF h:1667
+
+    s32 GetEventType() const { return 201; }
+};
 CGS_STATIC_ASSERT((offsetof(GuiAttackScoreUpdate, mfComboWarningTimeActive) == 0x18 &&
               offsetof(GuiAttackScoreUpdate, maStunts)                 == 0x1C &&
               offsetof(GuiAttackScoreUpdate, mbComboWarningActive)     == 0x24),
