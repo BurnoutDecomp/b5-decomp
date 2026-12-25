@@ -56,6 +56,13 @@ namespace
     const u32 KU_ENTITYTYPEFLAG_TRIGGER = 32;
 }
 
+namespace
+{
+// (fold: an identical definition of KAC_FILE was dropped here -- this TU defines it once, above)
+
+// (fold: an identical definition of KU_ENTITYTYPE_TRIGGER was dropped here -- this TU defines it once, above)
+}
+
 // offsetof tripwire: pins the layout facts this TU controls (private members, complete class).
 // NOTE: the absolute X360 GUEST offsets (mePrepareStage @552, mTriggers @560, mUsedTriggerList
 // @66096, mTriggerEntityModuleDebugComponent @66160) are documented in the class header; they are
@@ -94,17 +101,6 @@ void TriggerEntityModule::Construct()
     // set true so Prepare()/Release() skip the (un)allocation of input/output data structures
     // (this module owns no DataStructure-backed buffers).
     mbIsNewModule = true;
-}
-
-// ---------------------------------------------------------------------------
-// Destruct -- X360 0x822C42F8.
-//   base Destruct; debug component Destruct (the X360 asserts the debug component's
-//   back-pointer != NULL, clears it, then tail-calls its BaseCollisionGenerator::Destruct).
-// ---------------------------------------------------------------------------
-void TriggerEntityModule::Destruct()
-{
-    ModuleSingleBuffered::Destruct();
-    mTriggerEntityModuleDebugComponent.Destruct();
 }
 
 // ---------------------------------------------------------------------------
@@ -203,6 +199,50 @@ bool TriggerEntityModule::Release()
     }
     return false;
 }
+
+// ---------------------------------------------------------------------------
+// Destruct -- X360 0x822C42F8.
+//   base Destruct; debug component Destruct (the X360 asserts the debug component's
+//   back-pointer != NULL, clears it, then tail-calls its BaseCollisionGenerator::Destruct).
+// ---------------------------------------------------------------------------
+void TriggerEntityModule::Destruct()
+{
+    ModuleSingleBuffered::Destruct();
+    mTriggerEntityModuleDebugComponent.Destruct();
+}
+
+// ---------------------------------------------------------------------------
+// PreSceneUpdate -- 0x822EEBF0.
+//
+// Lock order: WRITE the output first, then READ the input; unlock read-then-write.
+// The scene-input accessor is called once per drain rather than hoisted, as the console
+// does, and the input interface is taken through the CONST getter.
+// REMOVE runs BEFORE ADD: a handle retired and re-armed in the same frame must not
+// collide with its own stale registration.
+// ---------------------------------------------------------------------------
+void TriggerEntityModule::PreSceneUpdate( CgsModule::IOBufferStack* /*lpInputBufferStack*/,
+                                          CgsModule::IOBufferStack* /*lpOutputBufferStack*/,
+                                          TriggerEntityModuleIO::InputBuffer_PreScene* lpInput,
+                                          TriggerEntityModuleIO::OutputBuffer_PreScene* lpOutput,
+                                          BrnUpdateSet /*lUpdateSet*/ )
+{
+    lpOutput->LockForWrite();
+    lpInput->LockForRead();
+
+    const TriggerEntityModuleIO::InputBuffer_PreScene* lpConstInput = lpInput;
+
+    ProcessRemoveTriggerEvents(lpConstInput->GetInputInterface(),
+                               lpOutput->GetSceneInputInterface());
+    ProcessAddTriggerEvents(lpConstInput->GetInputInterface(),
+                            lpOutput->GetSceneInputInterface());
+
+    lpInput->UnlockForRead();
+    lpOutput->UnlockForWrite();
+}
+
+// ---------------------------------------------------------------------------
+// ProcessRemoveTriggerEvents -- SEPARATE ledger entry, not bodied in this TU.
+// ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
 // ProcessAddTriggerEvents -- X360 0x822D8F48.
@@ -400,8 +440,117 @@ void TriggerEntityModule::ProcessAddTriggerEvents(
 }
 
 // ---------------------------------------------------------------------------
-// ProcessRemoveTriggerEvents -- SEPARATE ledger entry, not bodied in this TU.
+// ProcessRemoveTriggerEvents -- 0x822D9A90.
+//
+// Drains the management input's fixed remove-trigger queue (EventQueue<InRemoveTriggerEvent,
+// 256> at interface +131088). For each event: walk the SET bits of mUsedTriggerList looking
+// for the slot whose Trigger record carries the event's gameplay handle (record +8), then
+// retire that slot's scene registration and free the bit.
+//
+// Argument WIDTHS: RemoveVolumeInstance and RemoveVolume take the whole 64-bit scene id,
+// RemoveEntity takes only the 32-bit entity word out of its high half -- the same split
+// InSceneUpdateInterface records for ActiveRaceCar::RemoveFromScene.
+//
+// Reads the original stored64-bit volume/instance ID (DWARF BrnTrigger.h:46).
 // ---------------------------------------------------------------------------
+void TriggerEntityModule::ProcessRemoveTriggerEvents(
+    const TriggerEntityModuleIO::TriggerManagementInputInterface* lpInputInterface,
+    OutputBuffer_PreScene::SceneInputInterface* lpOutSceneInputInterface)
+{
+    if (!lpInputInterface)
+    {
+        CgsDev::Assert::BeginAssert();
+        CgsDev::Assert::FireAssert("lpInputInterface", CGS_ASSERT_LOCATION(KAC_FILE, 436));
+        CgsDev::Assert::EndAssert();
+    }
+    if (!lpOutSceneInputInterface)
+    {
+        CgsDev::Assert::BeginAssert();
+        CgsDev::Assert::FireAssert("lpOutSceneInputInterface", CGS_ASSERT_LOCATION(KAC_FILE, 437));
+        CgsDev::Assert::EndAssert();
+    }
+
+    const TriggerEntityModuleIO::TriggerManagementInputInterface::RemoveTriggerQueue* lRemoveTriggerEventQueue =
+        &lpInputInterface->GetRemoveTriggerEventQueue();                                      // DWARF :439
+
+    // The console's loop counter is a plain int re-compared against the queue's live length
+    // on every iteration (the length is not cached).
+    for (s32 liIndex = 0; liIndex < lRemoveTriggerEventQueue->GetLength(); ++liIndex)
+    {
+        const TriggerEntityModuleIO::InRemoveTriggerEvent* lpEvent = &lRemoveTriggerEventQueue->GetEvent(liIndex);     // DWARF :447
+
+        // Lowest USED slot, then keep stepping to the next used slot until the handles match.
+        // ARTIST 0x822D9CFC..0x822D9ED4: a for-loop over the used slots whose match arm (0x822D9D14 beq ->
+        // 0x822D9ED8) removes the trigger and leaves the loop; exhausting the slots jumps straight to the
+        // assert (0x822D9F54) while the match arm re-tests the index (0x822D9F3C cmpwi -1).
+        s32 liTrigger;
+        for (liTrigger = mUsedTriggerList.GetFirstNonZeroBit();
+             liTrigger != CgsContainers::BitArray<KU_MAX_TRIGGERS>::KI_INVALID_BITINDEX;
+             liTrigger = mUsedTriggerList.GetNextNonZeroBit(liTrigger))
+        {
+            if (lpEvent->mTriggerID == mTriggers[liTrigger].GetHandle())
+            {
+                // ARTIST reloads the 64-bit id from the trigger record for each of the three calls
+                // (ld r4,0x230(r30) at 0x822D9EE8 / 0x822D9EF0 / 0x822D9F0C); RemoveVolume takes it as a
+                // VolumeId (DWARF lVolumeId :462, via VolumeInstanceId::operator u64).
+                lpOutSceneInputInterface->RemoveVolumeInstance(mTriggers[liTrigger].mVolumeInstanceID);
+                lpOutSceneInputInterface->RemoveEntity(mTriggers[liTrigger].mVolumeInstanceID.GetEntityId(), 0);
+                const CgsSceneManager::VolumeId lVolumeId = mTriggers[liTrigger].mVolumeInstanceID;
+                lpOutSceneInputInterface->RemoveVolume(lVolumeId);
+
+                mUsedTriggerList.UnSetBit(static_cast<u32>(liTrigger));
+                break;
+            }
+        }
+
+        // ARTIST 0x822D9F54..0x822D9FD0: the streamed "not found" assert (li r5,0x1D7 = :471); the handle is
+        // streamed in hex-once mode (li r11,2 stored as the print mode, AppendFormat KAC_HEX, then the mode reset).
+        CGS_ASSERT_STREAM_AT(liTrigger != CgsContainers::BitArray<KU_MAX_TRIGGERS>::KI_INVALID_BITINDEX,
+                             "Failed to find trigger to remove: " << CgsDev::E_PRINTMODE_HEXONCE << lpEvent->mTriggerID,
+                             KAC_FILE, 471);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// PostSceneUpdate -- 0x823082E0.
+//
+// Lock order: WRITE the output first, then READ the input; unlock read-then-write.
+// ---------------------------------------------------------------------------
+void TriggerEntityModule::PostSceneUpdate( CgsModule::IOBufferStack* /*lpInputBufferStack*/,
+                                           CgsModule::IOBufferStack* /*lpOutputBufferStack*/,
+                                           TriggerEntityModuleIO::InputBuffer_PostScene* lpInput,
+                                           TriggerEntityModuleIO::OutputBuffer_PostScene* lpOutput,
+                                           BrnUpdateSet /*lUpdateSet*/ )
+{
+    lpOutput->LockForWrite();
+    lpInput->LockForRead();
+
+    ProcessTriggerQueryEvents(lpInput, lpOutput);
+
+    lpInput->UnlockForRead();
+    lpOutput->UnlockForWrite();
+}
+
+// ============================================================================
+// FOLDED FROM BrnTriggerEntityModule_wG_Stages.cpp (wave G) on 2026-09-15 by tools/work/fold_partfiles.py.
+// The partfile's own header follows verbatim (its address annotations are the
+// evidence trail); its bodies come after it.
+// ============================================================================
+// ============================================================================
+// BrnWorld::TriggerEntityModule -- the three per-frame WORLD stages, plus the
+// remove-trigger drain they need.
+//
+// Partfile of the class's own TU (BrnTriggerEntityModule.cpp, same directory).
+// Reconstructed bodies:
+//   PreSceneUpdate             0x822EEBF0   PrePhysicsUpdate           0x822FA018
+//   PostSceneUpdate            0x823082E0   ProcessRemoveTriggerEvents 0x822D9A90
+//
+// The three stage bodies are lock/drain/unlock spines. The lock order is NOT symmetric
+// between them and is the console's -- see each body.
+// FLAG: asserts carry the baked file/line verbatim via explicit BeginAssert/FireAssert/
+// EndAssert like the sibling TU, but the console's StrStream message-building is dropped
+// for the project's plain assert convention.
+// ============================================================================
 
 // ---------------------------------------------------------------------------
 // ProcessTriggerQueryEvents -- X360 0x82306BB0.
@@ -467,6 +616,27 @@ void TriggerEntityModule::ProcessTriggerQueryEvents(const InputBuffer_PostScene*
 
         liType = lTriggerQueryEventQueue->GetNextEvent(lpEvent, &lpEvent, &liSize);
     }
+}
+
+// ---------------------------------------------------------------------------
+// PrePhysicsUpdate -- 0x822FA018.
+//
+// Lock order here is the reverse of the other two stages: READ the input first, then
+// WRITE the output. Unlock is read-then-write.
+// ---------------------------------------------------------------------------
+void TriggerEntityModule::PrePhysicsUpdate( CgsModule::IOBufferStack* /*lpInputBufferStack*/,
+                                            CgsModule::IOBufferStack* /*lpOutputBufferStack*/,
+                                            TriggerEntityModuleIO::InputBuffer_PrePhysics* lpInput,
+                                            TriggerEntityModuleIO::OutputBuffer_PrePhysics* lpOutput,
+                                            BrnUpdateSet /*lUpdateSet*/ )
+{
+    lpInput->LockForRead();
+    lpOutput->LockForWrite();
+
+    ProcessSceneQueryResults(lpInput, lpOutput);
+
+    lpInput->UnlockForRead();
+    lpOutput->UnlockForWrite();
 }
 
 // ---------------------------------------------------------------------------
@@ -574,179 +744,6 @@ void TriggerEntityModule::ProcessLineTestFineResult(
     {
         lpTriggerIDs[liIndex] = mTriggers[lpIntersections[liIndex].mEntityId.GetEntityIndex()].GetHandle();
     }
-}
-}
-
-// ============================================================================
-// FOLDED FROM BrnTriggerEntityModule_wG_Stages.cpp (wave G) on 2026-09-15 by tools/work/fold_partfiles.py.
-// The partfile's own header follows verbatim (its address annotations are the
-// evidence trail); its bodies come after it.
-// ============================================================================
-// ============================================================================
-// BrnWorld::TriggerEntityModule -- the three per-frame WORLD stages, plus the
-// remove-trigger drain they need.
-//
-// Partfile of the class's own TU (BrnTriggerEntityModule.cpp, same directory).
-// Reconstructed bodies:
-//   PreSceneUpdate             0x822EEBF0   PrePhysicsUpdate           0x822FA018
-//   PostSceneUpdate            0x823082E0   ProcessRemoveTriggerEvents 0x822D9A90
-//
-// The three stage bodies are lock/drain/unlock spines. The lock order is NOT symmetric
-// between them and is the console's -- see each body.
-// FLAG: asserts carry the baked file/line verbatim via explicit BeginAssert/FireAssert/
-// EndAssert like the sibling TU, but the console's StrStream message-building is dropped
-// for the project's plain assert convention.
-// ============================================================================
-
-namespace BrnWorld
-{
-namespace
-{
-// (fold: an identical definition of KAC_FILE was dropped here -- this TU defines it once, above)
-
-// (fold: an identical definition of KU_ENTITYTYPE_TRIGGER was dropped here -- this TU defines it once, above)
-}
-
-// ---------------------------------------------------------------------------
-// ProcessRemoveTriggerEvents -- 0x822D9A90.
-//
-// Drains the management input's fixed remove-trigger queue (EventQueue<InRemoveTriggerEvent,
-// 256> at interface +131088). For each event: walk the SET bits of mUsedTriggerList looking
-// for the slot whose Trigger record carries the event's gameplay handle (record +8), then
-// retire that slot's scene registration and free the bit.
-//
-// Argument WIDTHS: RemoveVolumeInstance and RemoveVolume take the whole 64-bit scene id,
-// RemoveEntity takes only the 32-bit entity word out of its high half -- the same split
-// InSceneUpdateInterface records for ActiveRaceCar::RemoveFromScene.
-//
-// Reads the original stored64-bit volume/instance ID (DWARF BrnTrigger.h:46).
-// ---------------------------------------------------------------------------
-void TriggerEntityModule::ProcessRemoveTriggerEvents(
-    const TriggerEntityModuleIO::TriggerManagementInputInterface* lpInputInterface,
-    OutputBuffer_PreScene::SceneInputInterface* lpOutSceneInputInterface)
-{
-    if (!lpInputInterface)
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("lpInputInterface", CGS_ASSERT_LOCATION(KAC_FILE, 436));
-        CgsDev::Assert::EndAssert();
-    }
-    if (!lpOutSceneInputInterface)
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("lpOutSceneInputInterface", CGS_ASSERT_LOCATION(KAC_FILE, 437));
-        CgsDev::Assert::EndAssert();
-    }
-
-    const TriggerEntityModuleIO::TriggerManagementInputInterface::RemoveTriggerQueue* lRemoveTriggerEventQueue =
-        &lpInputInterface->GetRemoveTriggerEventQueue();                                      // DWARF :439
-
-    // The console's loop counter is a plain int re-compared against the queue's live length
-    // on every iteration (the length is not cached).
-    for (s32 liIndex = 0; liIndex < lRemoveTriggerEventQueue->GetLength(); ++liIndex)
-    {
-        const TriggerEntityModuleIO::InRemoveTriggerEvent* lpEvent = &lRemoveTriggerEventQueue->GetEvent(liIndex);     // DWARF :447
-
-        // Lowest USED slot, then keep stepping to the next used slot until the handles match.
-        // ARTIST 0x822D9CFC..0x822D9ED4: a for-loop over the used slots whose match arm (0x822D9D14 beq ->
-        // 0x822D9ED8) removes the trigger and leaves the loop; exhausting the slots jumps straight to the
-        // assert (0x822D9F54) while the match arm re-tests the index (0x822D9F3C cmpwi -1).
-        s32 liTrigger;
-        for (liTrigger = mUsedTriggerList.GetFirstNonZeroBit();
-             liTrigger != CgsContainers::BitArray<KU_MAX_TRIGGERS>::KI_INVALID_BITINDEX;
-             liTrigger = mUsedTriggerList.GetNextNonZeroBit(liTrigger))
-        {
-            if (lpEvent->mTriggerID == mTriggers[liTrigger].GetHandle())
-            {
-                // ARTIST reloads the 64-bit id from the trigger record for each of the three calls
-                // (ld r4,0x230(r30) at 0x822D9EE8 / 0x822D9EF0 / 0x822D9F0C); RemoveVolume takes it as a
-                // VolumeId (DWARF lVolumeId :462, via VolumeInstanceId::operator u64).
-                lpOutSceneInputInterface->RemoveVolumeInstance(mTriggers[liTrigger].mVolumeInstanceID);
-                lpOutSceneInputInterface->RemoveEntity(mTriggers[liTrigger].mVolumeInstanceID.GetEntityId(), 0);
-                const CgsSceneManager::VolumeId lVolumeId = mTriggers[liTrigger].mVolumeInstanceID;
-                lpOutSceneInputInterface->RemoveVolume(lVolumeId);
-
-                mUsedTriggerList.UnSetBit(static_cast<u32>(liTrigger));
-                break;
-            }
-        }
-
-        // ARTIST 0x822D9F54..0x822D9FD0: the streamed "not found" assert (li r5,0x1D7 = :471); the handle is
-        // streamed in hex-once mode (li r11,2 stored as the print mode, AppendFormat KAC_HEX, then the mode reset).
-        CGS_ASSERT_STREAM_AT(liTrigger != CgsContainers::BitArray<KU_MAX_TRIGGERS>::KI_INVALID_BITINDEX,
-                             "Failed to find trigger to remove: " << CgsDev::E_PRINTMODE_HEXONCE << lpEvent->mTriggerID,
-                             KAC_FILE, 471);
-    }
-}
-
-// ---------------------------------------------------------------------------
-// PreSceneUpdate -- 0x822EEBF0.
-//
-// Lock order: WRITE the output first, then READ the input; unlock read-then-write.
-// The scene-input accessor is called once per drain rather than hoisted, as the console
-// does, and the input interface is taken through the CONST getter.
-// REMOVE runs BEFORE ADD: a handle retired and re-armed in the same frame must not
-// collide with its own stale registration.
-// ---------------------------------------------------------------------------
-void TriggerEntityModule::PreSceneUpdate( CgsModule::IOBufferStack* /*lpInputBufferStack*/,
-                                          CgsModule::IOBufferStack* /*lpOutputBufferStack*/,
-                                          TriggerEntityModuleIO::InputBuffer_PreScene* lpInput,
-                                          TriggerEntityModuleIO::OutputBuffer_PreScene* lpOutput,
-                                          BrnUpdateSet /*lUpdateSet*/ )
-{
-    lpOutput->LockForWrite();
-    lpInput->LockForRead();
-
-    const TriggerEntityModuleIO::InputBuffer_PreScene* lpConstInput = lpInput;
-
-    ProcessRemoveTriggerEvents(lpConstInput->GetInputInterface(),
-                               lpOutput->GetSceneInputInterface());
-    ProcessAddTriggerEvents(lpConstInput->GetInputInterface(),
-                            lpOutput->GetSceneInputInterface());
-
-    lpInput->UnlockForRead();
-    lpOutput->UnlockForWrite();
-}
-
-// ---------------------------------------------------------------------------
-// PrePhysicsUpdate -- 0x822FA018.
-//
-// Lock order here is the reverse of the other two stages: READ the input first, then
-// WRITE the output. Unlock is read-then-write.
-// ---------------------------------------------------------------------------
-void TriggerEntityModule::PrePhysicsUpdate( CgsModule::IOBufferStack* /*lpInputBufferStack*/,
-                                            CgsModule::IOBufferStack* /*lpOutputBufferStack*/,
-                                            TriggerEntityModuleIO::InputBuffer_PrePhysics* lpInput,
-                                            TriggerEntityModuleIO::OutputBuffer_PrePhysics* lpOutput,
-                                            BrnUpdateSet /*lUpdateSet*/ )
-{
-    lpInput->LockForRead();
-    lpOutput->LockForWrite();
-
-    ProcessSceneQueryResults(lpInput, lpOutput);
-
-    lpInput->UnlockForRead();
-    lpOutput->UnlockForWrite();
-}
-
-// ---------------------------------------------------------------------------
-// PostSceneUpdate -- 0x823082E0.
-//
-// Lock order: WRITE the output first, then READ the input; unlock read-then-write.
-// ---------------------------------------------------------------------------
-void TriggerEntityModule::PostSceneUpdate( CgsModule::IOBufferStack* /*lpInputBufferStack*/,
-                                           CgsModule::IOBufferStack* /*lpOutputBufferStack*/,
-                                           TriggerEntityModuleIO::InputBuffer_PostScene* lpInput,
-                                           TriggerEntityModuleIO::OutputBuffer_PostScene* lpOutput,
-                                           BrnUpdateSet /*lUpdateSet*/ )
-{
-    lpOutput->LockForWrite();
-    lpInput->LockForRead();
-
-    ProcessTriggerQueryEvents(lpInput, lpOutput);
-
-    lpInput->UnlockForRead();
-    lpOutput->UnlockForWrite();
 }
 }
 #undef KAC_FILE

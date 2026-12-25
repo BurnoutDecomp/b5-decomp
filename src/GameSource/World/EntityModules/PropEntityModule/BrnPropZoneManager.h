@@ -70,6 +70,10 @@
 // ⭐ ADDED 2026-08-18 (wave Q round 2): BrnPhysics::Props::KU_MAX_PHYSICAL_PROP_PARTS, the
 // bound IsInPhysicalBudgetForParts compares against (its assert message names the constant).
 #include "GameSource/Physics/PropManager/SharedIO/BrnPropInputInterface.h"
+#include "BrnPropEntityModuleIO.h"    // OutputBuffer_PrePhysics (SendTrafficLightRestoreEvents)
+#include "SharedClasses/Physics/Props/BrnPropGraphicsList.h"            // PropGraphics (AddPropGraphics)
+#include "GameShared/GameClasses/Development/Log/CgsLog.h"              // gpDebugPrint (RecordHitProp)
+#define CGS_ARTIST_BRNPROPZONEMANAGER_H_FILE "..\\..\\..\\GameSource\\World/EntityModules/PropEntityModule/BrnPropZoneManager.h"
 
 namespace BrnPhysics { namespace Props {
     class  PropPhysicsDataHeader;
@@ -108,7 +112,6 @@ namespace BrnWorld
     // pool / table capacities (BrnPropConstants; KU_MAX_LOADED_PROPS = 5400 etc.)
     static const u32 KU_MAX_ZONES                 = 500;
     static const u32 KU_MAX_PROP_TYPES            = 500;
-    static const u32 KU_MAX_LOADED_PROP_INSTANCES = 5400;
     static const u32 KU_MAX_LOADED_PART_INSTANCES = 4500;
     static const u32 KU_MAX_PROP_INSTANCES_PER_ZONE = 600; // BrnPropConstants.h:30
     static const u32 KU_MAX_PROP_PARTS_PER_ZONE     = 500; // BrnPropConstants.h:33
@@ -628,4 +631,288 @@ namespace BrnWorld
     public:
         static void _AssertLayout();
     };
+
+    // ========================================================================
+    // PropGraphicsManager::AddPropGraphics (DWARF BrnPropZoneManager.h:473)
+    // ------------------------------------------------------------------------
+    // DWARF-declared install helper. Register @0x822A9DE8 does not call it: ARTIST and the PS3
+    // body (0x129234) store into the slot Register already indexed, so Register spells the
+    // two stores itself. No ARTIST copy of this helper exists.
+    inline void PropGraphicsManager::AddPropGraphics(const PropGraphics* lpPropGraphics)
+    {
+        CGS_ASSERT(lpPropGraphics != 0, "lpPropGraphics");
+
+        const u32 luType = lpPropGraphics->muTypeId;
+        CGS_ASSERT(luType < KU_MAX_PROP_TYPES, "luType < BrnPhysics::Props::KU_MAX_PROP_TYPES");
+
+        PropGraphicsReference& lrReference = maPropGraphicsReferences[luType];
+        lrReference.mpPropGraphics = lpPropGraphics;
+        lrReference.mu8RefCount    = 1;
+    }
+
+    // DWARF :346 (park P4) -- folded into PreSceneUpdate @0x8230AD00.
+    inline void PropZoneManager::ClearPropsNearPosition(Vector3 lv3Position, VecFloat lvClearRadius,
+                                                 const PropPhysicsDataHeader* lpTypes,
+                                                 PropCellManager::PropInputInterface* lpPropInput,
+                                                 InSceneUpdateInterface* lpScene,
+                                                 BrnReplays::PropEntitySerialiser* lpSerialiser)
+    {
+        mCellManager.ClearPropsNearPosition(lv3Position, lvClearRadius, lpTypes, lpPropInput,
+                                            lpScene, lpSerialiser, mauStartIndexOfZone);
+    }
+
+    // ========================================================================
+    // PropZoneManager::GetProp @ 0x822CDA28 (90 insns; unnamed in IDA)
+    // ------------------------------------------------------------------------
+    // The PropEntityID-keyed overload of GetProp. Unlike the (zone, index-within-zone)
+    // pair above, the packed id already carries a GLOBAL prop-pool index, so the body is
+    // five tripwires and one array subscript.
+    //
+    // Identified by its baked assert texts ("!lEntityId.IsPart()" @BrnPropZoneManager.h:534
+    // == 0x216, "lEntityId.GetEntityIndex() < ...KU_MAX_LOADED_PROP_INSTANCES" @:537,
+    // "GetZone( lEntityId ) != -1" @:540, "IsZoneLoaded( GetZone( lEntityId ) )" @:541).
+    // The owner tripwire fires TWICE in the asm (0x822CDA88 and 0x822CDAD8) because the
+    // source calls two different id accessors that each assert; reproduced as the two
+    // AssertIsProp()-carrying calls that produce it.
+    //
+    // ⚠️ CONSOLE-CONSTANT TRAP: the asm computes the slot as `idx*5 << 4` (== idx*80) added
+    // to `this + 0x980`. Neither number appears here -- 80 is sizeof(PropEntityInstance) on
+    // the HOST and 0x980 is where maProps happens to land on the CONSOLE. The subscript
+    // below is the faithful form; the pins in _AssertLayout() keep the element stride honest.
+    inline PropEntityInstance* PropZoneManager::GetProp(PropEntityID lEntityId)
+    {
+        CGS_ASSERT_AT(!lEntityId.IsPart(), "!lEntityId.IsPart()", CGS_ARTIST_BRNPROPZONEMANAGER_H_FILE, 534 /* ARTIST 0x822CDA64 */);
+        CGS_ASSERT_AT(lEntityId.GetEntityIndex() < KU_MAX_LOADED_PROP_INSTANCES,
+                      "lEntityId.GetEntityIndex() < BrnPhysics::Props::KU_MAX_LOADED_PROP_INSTANCES",
+                      CGS_ARTIST_BRNPROPZONEMANAGER_H_FILE, 537 /* ARTIST 0x822CDAC4 */);
+
+        PropEntityInstance* lpProp = &maProps[lEntityId.GetEntityIndex()];
+        CGS_ASSERT_AT(GetZone(lEntityId) != -1, "GetZone( lEntityId ) != -1", CGS_ARTIST_BRNPROPZONEMANAGER_H_FILE, 540 /* ARTIST 0x822CDB30 */);
+        CGS_ASSERT_AT(IsZoneLoaded(GetZone(lEntityId)), "IsZoneLoaded( GetZone( lEntityId ) )",
+                      CGS_ARTIST_BRNPROPZONEMANAGER_H_FILE, 541 /* ARTIST 0x822CDB70 */);
+
+        return lpProp;
+    }
+
+    // ========================================================================
+    // PropZoneManager::GetProp @ 0x822A41A8
+    // ------------------------------------------------------------------------
+    // Resolve (zone id, index-within-zone) to its prop-pool slot. Four tripwires, then the
+    // slot address -- there is NO null return path in the shipped body.
+    inline PropEntityInstance* PropZoneManager::GetProp(u16 lu16ZoneId, u32 luPropIndex)
+    {
+        CGS_ASSERT_AT(lu16ZoneId < KU_MAX_ZONES,
+            "luZoneId < 500", CGS_ARTIST_BRNPROPZONEMANAGER_H_FILE, 555 /* ARTIST 0x822A41D8 */);
+
+        const u16 lu16StartIndex = mauStartIndexOfZone[lu16ZoneId];
+        CGS_ASSERT_AT(lu16StartIndex != KU_UNLOADED_ZONE,
+            "luStartIndex != KU_UNLOADED_ZONE",
+                CGS_ARTIST_BRNPROPZONEMANAGER_H_FILE, 558 /* ARTIST 0x822A420C */);
+
+        CGS_ASSERT_AT(luPropIndex < mauNumberOfPropsInZone[lu16ZoneId],
+            "luInstanceId < mauNumberOfPropsInZone[luZoneId]",
+                CGS_ARTIST_BRNPROPZONEMANAGER_H_FILE, 559 /* ARTIST 0x822A4240 */);
+
+        const u32 luPoolIndex = lu16StartIndex + luPropIndex;
+        CGS_ASSERT_AT(luPoolIndex < KU_MAX_LOADED_PROP_INSTANCES,
+            "luStartIndex + luInstanceId < BrnPhysics::Props::KU_MAX_LOADED_PROP_INSTANCES",
+                CGS_ARTIST_BRNPROPZONEMANAGER_H_FILE, 560 /* ARTIST 0x822A4268 */);
+
+        return &maProps[luPoolIndex];
+    }
+
+    // ========================================================================
+    // PropZoneManager::GetPart @ 0x822CDB90 (81 insns; unnamed in IDA)
+    // ------------------------------------------------------------------------
+    // The PropEntityID-keyed overload of GetPart. The part-pool slot is the OWNING PROP's
+    // first-part slot plus the id's 1-based part index, minus one:
+    //
+    //     asm 0x822CDC74  lhz   r30, 0x9C8(r30)   ; maProps[idx].mu16PartsIndex (0x980+72)
+    //     asm 0x822CDC98  clrlwi r10, r30, 16     ; (u16) that
+    //     asm 0x822CDC9C  clrlwi r11, r31, 22     ; lEntityId.GetPartIndex()
+    //     asm 0x822CDCA0  add    r11, r11, r10
+    //     asm 0x822CDCA4  addis  r11, r11, 1      ; + 0x10000  )  the two together are
+    //     asm 0x822CDCA8  addi   r11, r11, -1     ; - 1        )  "(x - 1) mod 65536",
+    //     asm 0x822CDCAC  clrlwi r11, r11, 16     ;               i.e. u16 wraparound
+    //
+    // The +0x10000/-1/mask triple is the compiler spelling `(u16)(partsIndex + partIndex - 1)`
+    // without letting the intermediate go negative -- so the subtraction is done in u16, and
+    // that wraparound is REPRODUCED here rather than "cleaned up" into a signed subtract.
+    // Part indices are 1-based (0 means "the whole prop"), which is why the -1 is there at all.
+    //
+    // ⚠️ Same console-constant trap as GetProp: the console's `+435968` part-pool base and
+    // its 80-byte stride are absent by design; this indexes maParts by name.
+    inline PropPartEntityInstance* PropZoneManager::GetPart(PropEntityID lEntityId)
+    {
+        CGS_ASSERT_AT(lEntityId.GetEntityIndex() < KU_MAX_LOADED_PROP_INSTANCES,
+                      "lEntityId.GetEntityIndex() < BrnPhysics::Props::KU_MAX_LOADED_PROP_INSTANCES",
+                      CGS_ARTIST_BRNPROPZONEMANAGER_H_FILE, 578 /* ARTIST 0x822CDBF8 */);
+
+        PropEntityInstance* lpParentProp = &maProps[lEntityId.GetEntityIndex()];
+        CGS_ASSERT_AT(GetZone(lEntityId) != -1, "GetZone( lEntityId ) != -1", CGS_ARTIST_BRNPROPZONEMANAGER_H_FILE, 581 /* ARTIST 0x822CDC60 */);
+
+        u16 luPartIndex = lpParentProp->mu16PartsIndex;
+        luPartIndex += lEntityId.GetPartIndex() - 1;
+        PropPartEntityInstance* lpPart = &maParts[luPartIndex];
+        return lpPart;
+    }
+
+    // ========================================================================
+    // PropZoneManager::GetPart @ 0x822A4298
+    // ------------------------------------------------------------------------
+    // Resolve (zone id, prop-index-within-zone, part-index-within-prop) to its part-pool
+    // slot. The X360 resolves the owning prop first (same start-index math as GetProp),
+    // reads its first-part slot (`lhz r11, 0x9C8(r11)` == maProps[i].mu16PartsIndex) and
+    // adds the part index -- so the part pool is indexed by the PROP's mu16PartsIndex, not
+    // by the zone's part start index.
+    inline PropPartEntityInstance* PropZoneManager::GetPart(u16 lu16ZoneId, u16 lu16PropIndex, u16 lu16PartIndex)
+    {
+        CGS_ASSERT_AT(lu16ZoneId < KU_MAX_ZONES,
+            "luZoneId < BrnPhysics::Props::KU_MAX_ZONES",
+                                      CGS_ARTIST_BRNPROPZONEMANAGER_H_FILE, 600 /* ARTIST 0x822A42CC */);
+
+        // u32, as the assert text names it (luStartIndex); ARTIST keeps it in r27.
+        const u32 luStartIndex = mauStartIndexOfZone[lu16ZoneId];
+        CGS_ASSERT_AT(luStartIndex != KU_UNLOADED_ZONE,
+            "luStartIndex != KU_UNLOADED_ZONE",
+                                      CGS_ARTIST_BRNPROPZONEMANAGER_H_FILE, 603 /* ARTIST 0x822A4300 */);
+        CGS_ASSERT_AT(lu16PropIndex < mauNumberOfPropsInZone[lu16ZoneId],
+            "luPropIndex < mauNumberOfPropsInZone[luZoneId]",
+                                      CGS_ARTIST_BRNPROPZONEMANAGER_H_FILE, 604 /* ARTIST 0x822A4338 */);
+
+        const PropEntityInstance& lrProp = maProps[luStartIndex + lu16PropIndex];
+        return &maParts[lrProp.mu16PartsIndex + lu16PartIndex];
+    }
+
+    // ========================================================================
+    // PropZoneManager::GetRespawnType @ 0x822BC4D0
+    // ------------------------------------------------------------------------
+    // Classify how a prop should respawn from its two per-prop respawn bit sets (indexed by the
+    // prop's entity index):
+    //   E_DONT_RESPAWN    (1) when the prop is flagged "don't respawn"       (maDontRespawnProps set)
+    //   E_RESPAWN_CHANGED (2) when the prop is flagged "respawn a different" (maRespawnDifferentProps set)
+    //   E_RESPAWN         (0) otherwise (respawn normally)
+    // DWARF (BrnPropZoneManager.h:176) attests the return type as BrnPhysics::Props::eRespawnType.
+    // The X360 inlines PropEntityID::GetOwner()/GetEntityIndex() (packed-word bit math) and
+    // BitArray::IsBitSet at each call site; restored to the named methods. Each branch also fires
+    // a cross-check assert (the OTHER set must be clear).
+    inline BrnPhysics::Props::eRespawnType PropZoneManager::GetRespawnType(PropEntityID lId) const
+    {
+        if (maDontRespawnProps.IsBitSet(lId.GetEntityIndex()))
+        {
+            CGS_ASSERT_AT(!maRespawnDifferentProps.IsBitSet(lId.GetEntityIndex()),
+                       "!maRespawnDifferentProps.IsBitSet(lId.GetEntityIndex())", CGS_ARTIST_BRNPROPZONEMANAGER_H_FILE, 670);
+            return BrnPhysics::Props::E_DONT_RESPAWN;
+        }
+
+        if (maRespawnDifferentProps.IsBitSet(lId.GetEntityIndex()))
+        {
+            CGS_ASSERT_AT(!maDontRespawnProps.IsBitSet(lId.GetEntityIndex()),
+                       "!maDontRespawnProps.IsBitSet(lId.GetEntityIndex())", CGS_ARTIST_BRNPROPZONEMANAGER_H_FILE, 676);
+            return BrnPhysics::Props::E_RESPAWN_CHANGED;
+        }
+
+        return BrnPhysics::Props::E_RESPAWN;
+    }
+
+    // ========================================================================
+    // PropZoneManager::HasPropBeenHit @ 0x822BC920
+    // ------------------------------------------------------------------------
+    // Test whether a given prop (addressed by zone + index-within-zone) has its previously-hit
+    // bit set. The flat bit index is KU_MAX_PROP_INSTANCES_PER_ZONE (600) * zoneIndex + propIndex
+    // into maPreviouslyHitProps (BitArray<300000>).
+    inline bool PropZoneManager::HasPropBeenHit(u32 luZoneIndex, u32 luPropIndex) const
+    {
+        CGS_ASSERT_AT(luZoneIndex < KU_MAX_ZONES, "luZoneIndex < BrnPhysics::Props::KU_MAX_ZONES", CGS_ARTIST_BRNPROPZONEMANAGER_H_FILE, 715);
+
+        const u32 luBitIndex = KU_MAX_PROP_INSTANCES_PER_ZONE * luZoneIndex + luPropIndex;
+        return maPreviouslyHitProps.IsBitSet(luBitIndex);
+    }
+
+    // ========================================================================
+    // PropZoneManager::RecordHitProp @ 0x822BCC00
+    // ------------------------------------------------------------------------
+    // Flag one prop as hit in the persistent progression bit set. The flat bit index is the
+    // same 600*zone + index addressing HasPropBeenHit reads back. The X360 body is mostly
+    // the "Recording hit prop. Zone index: ... Prop index: ... array index: ..." debug
+    // stream plus the three tripwires; the state change is the single SetBit.
+    inline void PropZoneManager::RecordHitProp(s32 liZoneIndex, s32 liPropIndex)
+    {
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)                                            // DWARF BrnPropZoneManager.h:707
+        {
+            *CgsDev::Log::gpDebugPrint << "Recording hit prop. Zone index: " << liZoneIndex << " Prop index: " << liPropIndex
+                                       << " array index: " << KU_MAX_PROP_INSTANCES_PER_ZONE * liZoneIndex + liPropIndex << "\n";
+        }
+        CGS_ASSERT_STREAM_AT(liPropIndex < static_cast<s32>(KU_MAX_PROP_INSTANCES_PER_ZONE),             // :709
+                             "Zone: " << liZoneIndex << " Prop index: " << liPropIndex << "\n", CGS_ARTIST_BRNPROPZONEMANAGER_H_FILE, 763);
+        CGS_ASSERT_AT(liZoneIndex < static_cast<s32>(KU_MAX_ZONES),                                      // :710
+                      "liZoneIndex < static_cast<int32_t>(BrnPhysics::Props::KU_MAX_ZONES)", CGS_ARTIST_BRNPROPZONEMANAGER_H_FILE, 764);
+        maPreviouslyHitProps.SetBit(KU_MAX_PROP_INSTANCES_PER_ZONE * liZoneIndex + liPropIndex);
+    }
+
+    // DWARF :189 -- X360 0x822CDCD0 (unnamed `sub_822CDCD0`). Note the asm loads
+    // mauStartIndexOfZone[zone] BEFORE the owner tripwire and applies NO 0x258 gate.
+    inline void PropZoneManager::RecordHitProp(PropEntityID lEntityId)
+    {
+        u32 luZone            = GetZone(lEntityId);
+        u32 luStartIndex      = GetStartIndexOfZone(luZone);   // read before the owner tripwire (0x822CDD04)
+        u32 luPropIndexInZone = lEntityId.GetEntityIndex() - luStartIndex;
+        RecordHitProp(luZone, luPropIndexInZone);
+    }
+
+    // DWARF :283 (park P3) -- pure pass-through.
+    inline void PropZoneManager::RemovePropPartsFromSimIfPhysical(PropEntityInstance* lpProp, const PropTypeData* lpType,
+                                                           PropVolumeInstanceID lVolumeInstanceID,
+                                                           PropEntityIO::OutputBuffer_PreScene* lpOutput)
+    {
+        mCellManager.RemovePropPartsFromSimIfPhysical(lpProp, lpType, lVolumeInstanceID, lpOutput);
+    }
+
+    // DWARF :185 -- X360 0x822CDD48 (unnamed `sub_822CDD48`).
+    // `return propIndexInZone < KU_MAX_NON_PERSISTENT_PROPS_PER_ZONE && HasPropBeenHit(zone, propIndexInZone);`
+    // The `cmplwi r5, 0x258` gate is UNSIGNED, so a negative (below-base) index also fails it.
+    inline bool PropZoneManager::HasPropBeenHit(PropEntityID lEntityId) const
+    {
+        u32 luZoneIndex = GetZone(lEntityId);
+        u32 luPropIndex = lEntityId.GetEntityIndex() - GetStartIndexOfZone(luZoneIndex);
+        return luPropIndex < KU_MAX_NON_PERSISTENT_PROPS_PER_ZONE && HasPropBeenHit(luZoneIndex, luPropIndex);
+    }
+
+    // ========================================================================
+    // PropZoneManager::SendTrafficLightRestoreEvents @ 0x822CDDE0
+    // ------------------------------------------------------------------------
+    // Drain the per-load list of traffic-light instance ids that need restoring
+    // (mauTrafficLightsToRestore, an Array<u32,80> filled by LoadProp) into the pre-physics
+    // output buffer's prop->traffic interface -- one RequestTrafficLightRestore per id -- then
+    // clear the list. Called once per frame by PropEntityModule::PrePhysicsUpdate.
+    //
+    // The X360 fetches the interface via OutputBuffer_PrePhysics::GetPropToTrafficInterface()
+    // (write-lock accessor @0x822B9A80, member @+11296 -- returns the opaque storage that we
+    // reinterpret to the real interface, the same idiom RemovePropFromSim uses for
+    // GetPropInputInterface). It then INLINES PropToTrafficInterface::RequestTrafficLightRestore
+    // at the loop body (the `luInstanceID != 0` assert is BrnPropToTrafficInterface.h:163, and
+    // the AddEvent targets the interface's mTrafficLightRestoreQueue @ +0x8C). We restore that
+    // inlined logical call as an explicit RequestTrafficLightRestore(id) -- matching the sibling
+    // RequestTrafficLightKnockDown de-inlining precedent. Re-reading GetLength() each iteration
+    // reproduces the X360's per-pass count reload + the container's inlined constructed-check.
+    inline void PropZoneManager::SendTrafficLightRestoreEvents(PropEntityIO::OutputBuffer_PrePhysics* lpOutput)
+    {
+        CGS_ASSERT_AT(lpOutput != 0, "lpOutput", CGS_ARTIST_BRNPROPZONEMANAGER_H_FILE, 1091);
+
+        // Write-lock handle to the prop->traffic hand-off interface (X360 returns this+11296).
+        PropEntityIO::PropToTrafficInterface* lpPropToTrafficInterface =
+            reinterpret_cast<PropEntityIO::PropToTrafficInterface*>(lpOutput->GetPropToTrafficInterface());
+        CGS_ASSERT_AT(lpPropToTrafficInterface != 0, "lpPropToTrafficInterface", CGS_ARTIST_BRNPROPZONEMANAGER_H_FILE, 1095);
+
+        for (u32 luIndex = 0; luIndex < mauTrafficLightsToRestore.GetLength(); ++luIndex)
+        {
+            const u32 luInstanceID = mauTrafficLightsToRestore.GetItem(luIndex);
+            // Inlined in the X360 as: assert luInstanceID != 0, then AddEvent onto the interface's
+            // mTrafficLightRestoreQueue (@+0x8C). Restored as the logical call.
+            lpPropToTrafficInterface->RequestTrafficLightRestore(luInstanceID);
+        }
+
+        // Reset the pending-restore list (X360 stores 0 into the count word @ this+841232).
+        mauTrafficLightsToRestore.Clear();
+    }
 }

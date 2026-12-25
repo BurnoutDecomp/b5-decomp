@@ -57,23 +57,6 @@ bool BrnWorld::NearMissManager::Prepare()
     return true;
 }
 
-// BrnWorld::NearMissManager::HasThereBeenARecentNearMiss @ 0x822CD2E8. Reconstructed from
-// BURNOUT_X360_ARTIST.XEX. True iff either the traffic-vehicle near-miss list or the race-car
-// near-miss list currently holds a remembered vehicle.
-//
-// The X360 body inlines the traffic side's query (reads mTrafficNearMissData.maRecentTrafficNearMisses' count
-// word @ this+0x54, firing the CgsArray Construct/Clear assert, then tests count>0) and issues a
-// real call to the race-car side (mRaceCarNearMissData @ this+0x148). Both collapse to the same
-// public NearMissData<A,B>::HasThereBeenARecentNearMiss() query at source level; the compiler's
-// choice to inline one and call the other is a codegen detail with no observable difference.
-bool BrnWorld::NearMissManager::HasThereBeenARecentNearMiss() const
-{
-    // One `||` expression: ARTIST jumps straight to the `li 1` on the traffic side and
-    // re-normalises the race-car call's bool (clrlwi/cmplwi/li/beq/li, 0x822CD344..58).
-    return mTrafficNearMissData.HasThereBeenARecentNearMiss() ||
-           mRaceCarNearMissData.HasThereBeenARecentNearMiss();
-}
-
 // BrnWorld::NearMissManager::AddNearRaceCar @ 0x822ED198. Log a race-car section/entity id into
 // the race-car near-section working list. The X360 ARTIST build guards with a manager-level debug
 // assert (the rodata names the manager member mRaceCarNearMissData), then defers the length<cap
@@ -85,6 +68,14 @@ void BrnWorld::NearMissManager::AddNearRaceCar(u32 luRaceCarId)
     mRaceCarNearMissData.AddNear(luRaceCarId);
 }
 
+// DWARF :114. No out-of-line copy: UpdateRaceCarContacts inlines it (0x822F5C6C..0x822F5C84).
+void BrnWorld::NearMissManager::AddContactedRaceCar(u32 luRaceCarId)
+{
+    mRaceCarNearMissData.AddContacted(luRaceCarId);
+    mfNearMissTimeout     = 0.0f;
+    mbFailedNearMissChain = true;
+}
+
 // BrnWorld::NearMissManager::AddNearTraffic @ 0x822ED250. Sibling of AddNearRaceCar for the
 // traffic-vehicle near list (NearMissData<4,8> @ +0x0C); the AddNear body is likewise inlined.
 void BrnWorld::NearMissManager::AddNearTraffic(u32 luEntityId)
@@ -92,14 +83,6 @@ void BrnWorld::NearMissManager::AddNearTraffic(u32 luEntityId)
     CGS_ASSERT_AT(!mTrafficNearMissData.IsContainedInNearArray(luEntityId),
                "!mTrafficNearMissData.IsContainedInNearArray( luEntityId )", CGS_ARTIST_FILE, 149);
     mTrafficNearMissData.AddNear(luEntityId);
-}
-
-// DWARF :114. No out-of-line copy: UpdateRaceCarContacts inlines it (0x822F5C6C..0x822F5C84).
-void BrnWorld::NearMissManager::AddContactedRaceCar(u32 luRaceCarId)
-{
-    mRaceCarNearMissData.AddContacted(luRaceCarId);
-    mfNearMissTimeout     = 0.0f;
-    mbFailedNearMissChain = true;
 }
 
 // DWARF :165. No out-of-line copy: UpdateRaceCarContacts inlines it (0x822F5C38..0x822F5C50).

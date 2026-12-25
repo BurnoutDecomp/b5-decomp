@@ -45,57 +45,6 @@ namespace BrnWorld
     const f32 KF_MINIMUM_SPEED_FOR_EASE_IN  = 0.1f;    // :32, 0x82014AB4
     const f32 KF_EASE_IN_START_PLACE        = 0.75f;   // :33, 0x82014AB8
 
-
-    // @ 0x822A9D38. Speed-modulation ease curve for an animated prop swinging between its
-    // min/max angle limits. Returns a [0.1 .. 1.0] multiplier applied to the base rotation
-    // speed: full speed (1.0) across the central band of travel, easing down toward the
-    // limits so the prop slows as it approaches either end.
-    //
-    // Store-for-store from the X360 asm. When the min limit is numerically above the max
-    // (the range wraps through 360 deg), the true/max angles are lifted by +360 so the
-    // comparisons run on an unwrapped scale (rodata flt_82004928 == 360.0).
-    f32 PropEntityInstance::CalculateEaseInSpeedModulation(f32 lTrueAngle, f32 lMinAngle, f32 lMaxAngle)
-    {
-        f32 lMidPoint;
-        f32 lRange;
-        f32 lOffset;
-        f32 lAttenuation;
-        f32 lNormalisedPos;
-
-        // Unwrap a range that crosses the 360->0 seam.
-        if (lMinAngle > lMaxAngle)
-        {
-            if (lTrueAngle < lMinAngle)
-            {
-                lTrueAngle += 360.0f;
-            }
-            lMaxAngle += 360.0f;
-        }
-
-        lRange = lMaxAngle - lMinAngle;
-        lMidPoint = lMinAngle + lRange * 0.5f;
-        lOffset = lTrueAngle - lMidPoint;
-        lNormalisedPos = (lOffset * 2.0f) / lRange;
-
-        if (lNormalisedPos > -KF_EASE_IN_START_PLACE && lNormalisedPos < KF_EASE_IN_START_PLACE)
-        {
-            return 1.0f;
-        }
-
-        lAttenuation = rw::math::fpu::Abs(1.0f - (rw::math::fpu::Abs(lNormalisedPos) - KF_EASE_IN_START_PLACE) * 4.0f);
-
-        if (lAttenuation < KF_MINIMUM_SPEED_FOR_EASE_IN)
-        {
-            lAttenuation = KF_MINIMUM_SPEED_FOR_EASE_IN;
-        }
-        else if (lAttenuation > 1.0f)
-        {
-            lAttenuation = 1.0f;
-        }
-
-        return lAttenuation;
-    }
-
     // @ 0x822A9A30. Re-evaluate an animated prop's swing limits for this frame and decide
     // which way it should turn. Reads the prop's current true angle back out of its world
     // transform (acos of a diagonal element, disambiguated by a second axis dot), converts
@@ -190,6 +139,56 @@ namespace BrnWorld
         }
 
         return lAngularSpeed;
+    }
+
+    // @ 0x822A9D38. Speed-modulation ease curve for an animated prop swinging between its
+    // min/max angle limits. Returns a [0.1 .. 1.0] multiplier applied to the base rotation
+    // speed: full speed (1.0) across the central band of travel, easing down toward the
+    // limits so the prop slows as it approaches either end.
+    //
+    // Store-for-store from the X360 asm. When the min limit is numerically above the max
+    // (the range wraps through 360 deg), the true/max angles are lifted by +360 so the
+    // comparisons run on an unwrapped scale (rodata flt_82004928 == 360.0).
+    f32 PropEntityInstance::CalculateEaseInSpeedModulation(f32 lTrueAngle, f32 lMinAngle, f32 lMaxAngle)
+    {
+        f32 lMidPoint;
+        f32 lRange;
+        f32 lOffset;
+        f32 lAttenuation;
+        f32 lNormalisedPos;
+
+        // Unwrap a range that crosses the 360->0 seam.
+        if (lMinAngle > lMaxAngle)
+        {
+            if (lTrueAngle < lMinAngle)
+            {
+                lTrueAngle += 360.0f;
+            }
+            lMaxAngle += 360.0f;
+        }
+
+        lRange = lMaxAngle - lMinAngle;
+        lMidPoint = lMinAngle + lRange * 0.5f;
+        lOffset = lTrueAngle - lMidPoint;
+        lNormalisedPos = (lOffset * 2.0f) / lRange;
+
+        if (lNormalisedPos > -KF_EASE_IN_START_PLACE && lNormalisedPos < KF_EASE_IN_START_PLACE)
+        {
+            return 1.0f;
+        }
+
+        lAttenuation = rw::math::fpu::Abs(1.0f - (rw::math::fpu::Abs(lNormalisedPos) - KF_EASE_IN_START_PLACE) * 4.0f);
+
+        if (lAttenuation < KF_MINIMUM_SPEED_FOR_EASE_IN)
+        {
+            lAttenuation = KF_MINIMUM_SPEED_FOR_EASE_IN;
+        }
+        else if (lAttenuation > 1.0f)
+        {
+            lAttenuation = 1.0f;
+        }
+
+        return lAttenuation;
     }
 
     // @ 0x822C5608. The swing step of one animated prop: the packed speed byte gives this frame's angle, the swing

@@ -39,7 +39,6 @@
 // actual compiled bound is `n < 8` (8 glass panes); the part bound is `luPart < 96`.
 // ============================================================================
 
-
 namespace BrnWorld
 {
 
@@ -88,138 +87,15 @@ namespace BrnWorld
 // Wheel transforms
 // ----------------------------------------------------------------------------
 
-// X360 0x822A3220: &maWheelTransforms[luWheel] via ((luWheel+33)<<6)+this.
-const Matrix44Affine& ActiveRaceCar::RenderParams::GetWheelTransform(u32 luWheel) const
-{
-    CGS_ASSERT_AT(luWheel < 6,
-        "luWheelIndex < BrnPhysics::Deformation::KU_DEFORMATION_MODEL_DATA_MAX_WHEELS", CGS_ARTIST_FILE, 2050 /* ARTIST 0x822A324C */);
-
-    return mWheelTransforms[luWheel];
-}
-
-// X360 0x822A31B8: &maWheelScaleMatrices[luWheel] via ((luWheel+39)<<6)+this.
-const Matrix44Affine& ActiveRaceCar::RenderParams::GetWheelScaleMatrix(u32 luWheel) const
-{
-    CGS_ASSERT_AT(luWheel < 6,
-        "luWheelIndex < BrnPhysics::Deformation::KU_DEFORMATION_MODEL_DATA_MAX_WHEELS", CGS_ARTIST_FILE, 1917 /* ARTIST 0x822A31E4 */);
-
-    return mWheelScaleTransforms[luWheel];
-}
-
-// X360 0x822CD170.
-//
-// ⛔ SIGNATURE CORRECTED (wheel-render wave 2026-08-03). This used to be declared as
-// `SetWheelScale(u32, const Matrix44Affine&)` with the note "the scale matrix arrived split
-// across the int arg registers on console". It did not: the asm's ONLY value argument is a
-// single VECTOR register, `stvx128 v1, r0, r11` at 0x822CD194 spilling v1 and nothing else,
-// and the caller (ActiveRaceCar::OnResourcesLoaded @0x822EB2FC) loads it with ONE
-// `lvx128 v1, r30, r29` off the deformation spec -- WheelSpec::mScale, a Vector3. The
-// Hex-Rays prototype's fifteen int arguments are the usual noise.
-//
-// The body then BUILDS the matrix from a 4x4 template on the stack (sp+0x50..0x8F), splats the
-// argument's x/y/z (`vspltw v13/v12/v11, v1, 0/1/2`) and vperms each one into its own
-// diagonal slot -- so the console stores a SCALE matrix built from a scale VECTOR, and the old
-// declaration would have made every caller hand it 64 bytes of something else.
-//
-// ⛔ CORRECTED 2026-09-23 (crash-parity FX-RCEM3, G62-D1): the template carries 1.0f
-// (flt_82001C98) in only THREE slots -- `stfs f13` to sp+0x50 / +0x64 / +0x78 at
-// 0x822CD1F0 / 0x822CD1F8 / 0x822CD1FC, i.e. xAxis.x / yAxis.y / zAxis.z. The fourth diagonal
-// slot, sp+0x8C (wAxis.w), is an INTEGER zero: `addi r4, r1, 0x8C` @0x822CD1F4,
-// `li r10, 0` @0x822CD218, `stw r10, 0(r4)` @0x822CD258 (the other three w lanes, +0x5C / +0x6C /
-// +0x7C, take the same r10 through r7/r6/r5). Every other slot is flt_82001CC0 (0.0f). The
-// template rows are stored whole to mWheelScaleTransforms[luWheel] (0x822CD268..0x822CD28C), and
-// the three vperms (.bss control table 0x8327F140, entries +0x00/+0x40/+0x80) replace only
-// lane x of row 0, lane y of row 1 and lane z of row 2; row 3 is never permuted. So the
-// console result is diag(scale.x, scale.y, scale.z) with a ZERO wAxis -- the same zero-wAxis
-// identity Matrix44Affine::SetIdentity writes -- not diag(..., 1) as this banner used to say.
-// lrScale.mV.w is never read. (No reader of the wAxis lane exists on either build: RenderRaceCar's
-// vpu::Mult reads x/y/z only. The fix is layout parity, not a visible change.)
-void ActiveRaceCar::RenderParams::SetWheelScale(u32 luWheel, Vector3 lScale)
-{
-    CGS_ASSERT_AT(luWheel < 6, "luWheelIndex < BrnPhysics::Deformation::KU_DEFORMATION_MODEL_DATA_MAX_WHEELS", CGS_ARTIST_FILE, 1900);
-
-    mWheelScaleTransforms[luWheel].SetIdentity();
-    mWheelScaleTransforms[luWheel].GetElem(0, 0) = rw::math::vpu::VecFloat(lScale.X());
-    mWheelScaleTransforms[luWheel].GetElem(1, 1) = rw::math::vpu::VecFloat(lScale.Y());
-    mWheelScaleTransforms[luWheel].GetElem(2, 2) = rw::math::vpu::VecFloat(lScale.Z());
-}
-
 // ----------------------------------------------------------------------------
 // Body-part visibility (96 parts packed into two 64-bit words)
 // ----------------------------------------------------------------------------
-
-// X360 0x822B8B60: load the 64-bit word for this part group, shift the part's bit
-// down to bit 0, mask. Word index = luPart>>6, bit index = luPart&63.
-bool ActiveRaceCar::RenderParams::IsPartVisible(u8 luPartIndex) const
-{
-    // ARTIST 0x822B8B60: this header's own assert (line 1988 == li r5,0x7C4, message at 0x82019474) runs
-    // ahead of the BitArray's inlined bound check (CgsBitArray.h, the streamed "( 0 <= n ) && ( 96 > n )").
-    CGS_ASSERT_AT(luPartIndex < (u32)mBodyPartVisibility.GetCapacity(),
-                  "luPartIndex < (uint32_t)mBodyPartVisibility.GetCapacity()", CGS_ARTIST_FILE, 1988);
-    return mBodyPartVisibility.IsBitSet(luPartIndex);
-}
-
-// ChangePartVisibility (DWARF BrnActiveRaceCar.h:170) -- the inlined BitArray Set/UnSetBit.
-void ActiveRaceCar::RenderParams::ChangePartVisibility(u8 lu8Part, bool lbVisible)
-{
-    CGS_ASSERT(lu8Part < KU_MAX_BODY_PARTS_PER_RACE_CAR, "( 0 <= n ) && ( 96 > n )");
-    if (lbVisible)
-    {
-        mBodyPartVisibility.SetBit(lu8Part);
-    }
-    else
-    {
-        mBodyPartVisibility.UnSetBit(lu8Part);
-    }
-}
 
 // (MakeAllPartsVisible is header-inline: BrnActiveRaceCar.h, DWARF h:178.)
 
 // ----------------------------------------------------------------------------
 // Cracked-glass shader params (8 panes)
 // ----------------------------------------------------------------------------
-
-// X360 0x822A1E30: 4*(n+1286)+this == byte 5144 + 4n == &mafCrackedGlassFractureAmount[n].
-f32 ActiveRaceCar::RenderParams::GetCrackedGlassFractureAmountN(s32 n) const
-{
-    CGS_ASSERT_AT(n >= 0 && n < 8, "( 0 <= n ) && ( KI_MAX_ACTIVE_RACE_CARS > n )", BRN_ACTIVERACECAR_H_ASSERT_FILE, 379);
-    return mafCrackedGlassFractureAmount[n];
-}
-
-// X360 0x822A1D30: store at 4*(n+1286)+this.
-void ActiveRaceCar::RenderParams::SetCrackedGlassFractureAmountN(s32 n, f32 lfValue)
-{
-    CGS_ASSERT_AT(n >= 0 && n < 8, "( 0 <= n ) && ( KI_MAX_ACTIVE_RACE_CARS > n )", BRN_ACTIVERACECAR_H_ASSERT_FILE, 358);
-    mafCrackedGlassFractureAmount[n] = lfValue;
-}
-
-// X360 0x822A1EA0: 4*(n+1294)+this == byte 5176 + 4n == &mafCrackedGlassEqualisationFactor[n].
-f32 ActiveRaceCar::RenderParams::GetCrackedGlassEqualisationFactorN(s32 n) const
-{
-    CGS_ASSERT_AT(n >= 0 && n < 8, "( 0 <= n ) && ( KI_MAX_ACTIVE_RACE_CARS > n )", BRN_ACTIVERACECAR_H_ASSERT_FILE, 386);
-    return mafCrackedGlassEqualisationFactor[n];
-}
-
-// X360 0x822A1DB0: store at 4*(n+1294)+this.
-void ActiveRaceCar::RenderParams::SetCrackedGlassEqualisationFactorN(s32 n, f32 lfValue)
-{
-    CGS_ASSERT_AT(n >= 0 && n < 8, "( 0 <= n ) && ( KI_MAX_ACTIVE_RACE_CARS > n )", BRN_ACTIVERACECAR_H_ASSERT_FILE, 365);
-    mafCrackedGlassEqualisationFactor[n] = lfValue;
-}
-
-// ARTIST 0x822B8410 returns the FPU pair through hidden result pointer r3.
-rw::math::fpu::Vector2Template<float>
-ActiveRaceCar::RenderParams::GetCrackedGlassScaleFactorsN(s32 n) const
-{
-    if (n < 0 || n >= 8)
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("( 0 <= n ) && ( KI_MAX_ACTIVE_RACE_CARS > n )",
-            CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 393));
-        CgsDev::Assert::EndAssert();
-    }
-    return mavCrackedGlassScaleFactors[n];
-}
 
 // ----------------------------------------------------------------------------
 // Light locators (the lamp anchors the corona producer reads)
@@ -229,97 +105,9 @@ ActiveRaceCar::RenderParams::GetCrackedGlassScaleFactorsN(s32 n) const
 // Lifecycle
 // ----------------------------------------------------------------------------
 
-// X360 0x822E6818: reset to the just-spawned visual state. Called by
-// ActiveRaceCar::Construct and ActiveRaceCar::Prepare.
-void ActiveRaceCar::RenderParams::Reset()
-{
-    PIN_RP_OFFSETS();   // compile-time layout pin (no runtime cost)
-
-    for (u32 luWheel = 0; luWheel < 6; ++luWheel)
-    {
-        mWheelScaleTransforms[luWheel].SetIdentity();
-        mWheelTransforms[luWheel].SetIdentity();
-        mabWheelExists[luWheel] = false;
-    }
-
-    // The two colour vectors seed to white (the paint / pearlescent shader tints).
-    mPaintColour.Set(1.0f, 1.0f, 1.0f, 1.0f);
-    mPearlescentColour.Set(1.0f, 1.0f, 1.0f, 1.0f);
-
-    mBodyTransform.SetIdentity();
-
-    // Body-part visibility -> ALL PARTS VISIBLE (both 64-bit fields to -1).
-    //
-    // ⛔⛔ CORRECTED 2026-09-07 (detachable-parts wave). This used to store the literal
-    // 0xB80FFFFFFFF into both fields, on the strength of the Hex-Rays line
-    //     *(_R30 + 3488) = 0xB80FFFFFFFFLL;
-    // and a comment calling it "the authored default part mask". **There is no such mask.**
-    // The asm is two stores of a single register that was loaded with -1:
-    //     0x822E699C  li      r6, 0xB80          <- a BYTE OFFSET, not a mask half
-    //     0x822E69F8  li      r7, -1
-    //     0x822E6A24  stvx128 v0, r30, r6        <- r6 used HERE: RenderParams+0xB80 == mPaintColour
-    //     0x822E6A54  std     r7, 0xDA0(r30)     <- mBodyPartVisibility field 0 = -1
-    //     0x822E6A58  std     r7, 0xDA8(r30)     <- mBodyPartVisibility field 1 = -1
-    // r7 is not touched between 0x822E69F8 and the two stores. Hex-Rays FUSED the unrelated
-    // `li r6, 0xB80` into the 64-bit store's value, producing 0xB80_FFFFFFFF -- the high half
-    // is the paint-colour offset register, the low half is -1's low word. The decompiler
-    // literal was copied into the reconstruction; the asm is authoritative.
-    //
-    // WHAT THE BAD SEED DID: 0xB80FFFFFFFF leaves bit 32 (and 33..38, 42, 44..63) CLEAR, so
-    // body part index 32 was invisible for as long as the seed survived. MEASURED over the
-    // 430 shipped VEHICLES/VEH_*_GR.BIN GraphicsSpecs: muPartsCount maxes at 33 and exactly
-    // five cars reach it -- PUSCPI3 / PUSCPI4 / PUSCPI5 / PUSCPIC / PUSCPIG -- so those five
-    // lost their 33rd part until ActiveRaceCar::Attach (@0x822BF244, `li r6,-1` + two `std`)
-    // or ResetAfterCrash (@0x822BF4A4, same shape) re-seeded all-ones. The other 425 cars
-    // index only 0..31 and could not tell the two seeds apart.
-    mBodyPartVisibility.SetAll();
-
-    // Blues-and-twos strobe: the light flip-flop zeroed, switching armed, strobe off.
-    mfLightOpacityFlipFlop       = 0.0f;
-    mbCrashing           = false;
-    mbIsHidden           = false;
-    mbBluesAndTwosCanSwitchState = true;
-    mbBluesAndTwosActive         = false;
-
-    // Detached-part render queue: empty, pointing at its embedded storage.
-    maDetachedParts.Construct();
-
-    mu8RenderDamageFlags = 0;
-    mLOD                 = static_cast<CgsGraphics::Model::State>(4);
-
-    // Clear all 8 cracked-glass fracture amounts (console unrolls 8x; re-rolled).
-    for (u32 luPane = 0; luPane < 8; ++luPane)
-    {
-        mafCrackedGlassFractureAmount[luPane] = 0.0f;
-    }
-}
-
 // ----------------------------------------------------------------------------
 // DEBUG scratch-amount override
 // ----------------------------------------------------------------------------
-
-// X360 0x822A21B0 (wave-2 VMX pass): broadcast lfScratchAmount into the W lane of all
-// 128 scratch vectors at +0x40..+0x83F. The console body is a fully compiler-unrolled
-// 128-iteration loop (0x1000 bytes, straight-line, no branches, no CR use); each element
-// is the classic VectorIntrinsicUnion round-trip (cf. Vector4::SetComponent /
-// vector4_type_inline.h):
-//     addi    r11, r3, OFF          OFF = 0x40, 0x50, ..., 0x830
-//     lvx128  v0, r0, r11           load the whole member vector
-//     stvx128 v0, r0, r10           spill it to the 16-byte stack union (sp+0..15)
-//     stfs    f1, 0xC(r1)           overwrite byte 12 == big-endian float lane 3 == W
-//     lvx128  v0, r0, r10           reload the patched register
-//     stvx128 v0, r0, r11           store ALL 16 bytes back to the member
-// (The Hex-Rays pseudocode silently dropped every stfs, making the function look like a
-// no-op self-copy; the asm is authoritative.) r3 (this) is never modified and blr returns
-// it untouched -- no semantic return value. Faithfully re-rolled; iteration order
-// (ascending offsets) and the whole-vector store per element are preserved.
-void ActiveRaceCar::RenderParams::DEBUG_OverrideScratchAmount(f32 lfScratchAmount)
-{
-    for (u32 luVector = 0; luVector < 128; ++luVector)
-    {
-        maVerletOffsets[luVector].SetPlus(lfScratchAmount);
-    }
-}
 
 // ----------------------------------------------------------------------------
 // Copy assignment
@@ -338,6 +126,7 @@ void ActiveRaceCar::RenderParams::DEBUG_OverrideScratchAmount(f32 lfScratchAmoun
 // assignment is exact, 0x822E6AD8, 3,168 B, ARTIST's export name for it is RaceCarRenderParams::operator=.)
 ActiveRaceCar::RenderParams& ActiveRaceCar::RenderParams::operator=(const RenderParams& lrOther)
 {
+    PIN_RP_OFFSETS();   // compile-time layout pin (no runtime cost)
     mBodyTransform = lrOther.mBodyTransform;
     for (u32 luIndex = 0; luIndex < KU_MAX_RACE_CAR_VERLET_POINTS; ++luIndex)
     {

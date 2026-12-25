@@ -239,7 +239,11 @@ namespace BrnWorld
         // RemovePropFromSim / the PropCellManager sites all tripped
         // "mVolumeInstanceId.GetEntityIDOwner() == E_ENTITYTYPE_PROP" and the nested
         // "mEntityId.GetOwner() == E_ENTITYTYPE_PROP" once per prop per unload.
-        PropVolumeInstanceID()
+        PropVolumeInstanceID() {}                // BrnPropEntityID.h:211
+
+        // DWARF BrnPropEntityID.h:174: the seed is this call, not the constructor. ARTIST stores it where each
+        // function starts to fill the id (LoadProp 0x822F2F80, after the type lookup), later than the declaration.
+        void Construct()
         {
             mVolumeInstanceId.muId = static_cast<u64>( E_ENTITYTYPE_PROP )
                                      << ( KU_ENTITY_ID_BASE + PropEntityID::KU_OWNER_BASE );
@@ -449,9 +453,15 @@ namespace BrnWorld
         // only ever have owner E_ENTITYTYPE_PROP (that is what the type MEANS, and what its
         // three AssertIsProp tripwires enforce), so the seed belongs here rather than being
         // re-open-coded at every declaration site.
-        PropVolumeID()                          // BrnPropEntityID.h:141
-            : mVolumeId( static_cast<u64>( E_ENTITYTYPE_PROP )
-                         << CgsSceneManager::VolumeId::KU_OWNER_BASE ) {}
+        PropVolumeID() {}                       // BrnPropEntityID.h:141
+
+        // DWARF BrnPropEntityID.h:116: the seed is this call. InitializePropPhysicsData stores it after the seven
+        // culling pairs (0x822DA908), although the local is declared before them.
+        void Construct()
+        {
+            mVolumeId = CgsSceneManager::VolumeId( static_cast<u64>( E_ENTITYTYPE_PROP )
+                                                   << CgsSceneManager::VolumeId::KU_OWNER_BASE );
+        }
         explicit PropVolumeID(CgsSceneManager::VolumeId lVolumeId) // :142
             : mVolumeId(lVolumeId) {}
 

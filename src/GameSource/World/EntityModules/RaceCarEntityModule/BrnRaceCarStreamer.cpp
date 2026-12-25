@@ -50,306 +50,16 @@ const f32 KF_TIME_BETWEEN_DESIRED_LOADS = 7.0f;
 // intrusively-linked resource-pointer tables; it stores nothing for the scalar members, which
 // RaceCarStreamer::Construct() sets.
 
-// @ 0x822A13C8. True iff every bit in leFlag is set in this car's load-flag byte.
-bool RaceCarStreamer::IsFlagSet( s32 liActiveRaceCar, ELoadFlags leFlag ) const
-{
-    CGS_ASSERT_AT( liActiveRaceCar >= 0,
-        "liActiveRaceCar >= 0", CGS_ARTIST_FILE, 348 /* ARTIST 0x822A13F8 */);
-    CGS_ASSERT_AT( liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS,
-        "liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS", CGS_ARTIST_FILE, 349 /* ARTIST 0x822A141C */);
-
-
-    return ( maxLoadFlags[liActiveRaceCar] & leFlag ) == leFlag;
-}
-
-u8 RaceCarStreamer::GetFlags( s32 liActiveRaceCar ) const
-{
-    CGS_ASSERT( liActiveRaceCar >= 0, "liActiveRaceCar >= 0" );
-    CGS_ASSERT( liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS, "liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS" );
-
-    return maxLoadFlags[liActiveRaceCar];
-}
-
-// @ 0x822A1500. The car slot is active (its E_LOADFLAG_ACTIVE bit is set).
-bool RaceCarStreamer::IsRaceCarActive( s32 liActiveRaceCar ) const
-{
-    CGS_ASSERT_AT( liActiveRaceCar >= 0,
-        "liActiveRaceCar >= 0", CGS_ARTIST_FILE, 400 /* ARTIST 0x822A152C */);
-    CGS_ASSERT_AT( liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS,
-        "liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS", CGS_ARTIST_FILE, 401 /* ARTIST 0x822A1550 */);
-
-
-    return ( maxLoadFlags[liActiveRaceCar] & E_LOADFLAG_ACTIVE ) != 0;
-}
-
-// IsRaceCarLoaded (declared in header; bodied here as it gates the resource getters and
-// IsDesiredRaceCarLoadedForCarSelect in this TU). All resource bits present.
-bool RaceCarStreamer::IsRaceCarLoaded( s32 liActiveRaceCar ) const
-{
-    CGS_ASSERT_AT( liActiveRaceCar >= 0,
-        "liActiveRaceCar >= 0", CGS_ARTIST_FILE, 382 /* ARTIST 0x822A147C */);
-    CGS_ASSERT_AT( liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS,
-        "liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS",
-            CGS_ARTIST_FILE, 383 /* ARTIST 0x822A14A0 */);
-
-    CGS_ASSERT_AT( ( maxLoadFlags[liActiveRaceCar] & E_LOADFLAG_ACTIVE ) != 0,
-        "maxLoadFlags[liActiveRaceCar] & E_LOADFLAG_ACTIVE",
-            CGS_ARTIST_FILE, 384 /* ARTIST 0x822A14D0 */);
-
-
-    return ( maxLoadFlags[liActiveRaceCar] & E_LOADFLAG_ALLRESOURCES ) == E_LOADFLAG_ALLRESOURCES;
-}
-
-// @ 0x822A1578. The base car model id with its 4-char livery/group prefix stripped:
-// decode the graphics streamer's currently-desired CgsID into its printable form, then
-// re-compress only from char index 4 onward. Inactive slot -> 0.
-CgsID RaceCarStreamer::GetCarModelId( s32 liActiveRaceCar ) const
-{
-    CGS_ASSERT_AT( liActiveRaceCar >= 0,
-        "liActiveRaceCar >= 0", CGS_ARTIST_FILE, 443 /* ARTIST 0x822A15A4 */);
-    CGS_ASSERT_AT( liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS,
-        "liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS", CGS_ARTIST_FILE, 444 /* ARTIST 0x822A15C8 */);
-
-
-    if( ( maxLoadFlags[liActiveRaceCar] & E_LOADFLAG_ACTIVE ) == 0 )
-        return 0;
-
-    const CgsID lDesiredAsset = mGraphicsStreamer.GetDesiredAsset( liActiveRaceCar );
-
-    char lacIDBuffer[KI_CGSID_STRING_LEN];
-    CgsIDUnCompress( lDesiredAsset, lacIDBuffer );
-    return CgsIDCompress( lacIDBuffer + 4 );
-}
-
-// @ 0x822B72F8. For car-select: the desired car (maDesiredCarIds) is either unset (treat
-// as satisfied) or it must match the current model id AND be loaded (or all-non-audio
-// resources present).
-bool RaceCarStreamer::IsDesiredRaceCarLoadedForCarSelect( s32 liActiveRaceCar ) const
-{
-    CGS_ASSERT_AT( liActiveRaceCar >= 0,
-        "liActiveRaceCar >= 0", CGS_ARTIST_FILE, 417 /* ARTIST 0x822B7324 */);
-    CGS_ASSERT_AT( liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS,
-        "liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS", CGS_ARTIST_FILE, 418 /* ARTIST 0x822B7348 */);
-
-
-    if( maDesiredCarIds[liActiveRaceCar] == 0 )
-        return true;
-
-    return maDesiredCarIds[liActiveRaceCar] == GetCarModelId( liActiveRaceCar )
-        && ( IsRaceCarLoaded( liActiveRaceCar )
-          || IsFlagSet( liActiveRaceCar, E_LOADFLAG_ALL_EXCEPT_AUDIO ) );
-}
-
 // GetGraphicsResource / GetPhysicsResource / GetWheelGraphicsResource are header-inline (BrnRaceCarStreamer.h).
 
 // ----------------------------------------------------------------------------
 // Per-resource load/unload bookkeeping.
 // ----------------------------------------------------------------------------
 
-// @ 0x822A1698. Fold lxResourceFlag into this car's load-flag byte. The slot must be
-// active and the bit must not already be set (loading the same resource twice is a bug).
-void RaceCarStreamer::OnResourceLoaded( s32 liActiveRaceCar, u8 lxResourceFlag )
-{
-    CGS_ASSERT_AT( liActiveRaceCar >= 0, "liActiveRaceCar >= 0" , CGS_ARTIST_FILE, 767);
-    CGS_ASSERT_AT( liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS, "liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS" , CGS_ARTIST_FILE, 768);
-
-    const u8 lxLoadFlags = maxLoadFlags[liActiveRaceCar];
-
-    CGS_ASSERT_AT( ( lxLoadFlags & E_LOADFLAG_ACTIVE ) != 0, "lxLoadFlags & E_LOADFLAG_ACTIVE" , CGS_ARTIST_FILE, 771);
-    CGS_ASSERT_STREAM_AT( ( lxResourceFlag & lxLoadFlags ) == 0,
-                "RaceCar resource " << static_cast<s32>( lxResourceFlag ) << " for car " << liActiveRaceCar
-                    << " to have been loaded twice, curr load flags " << static_cast<s32>( lxLoadFlags ) << "\n",
-                CGS_ARTIST_FILE, 772);
-
-    maxLoadFlags[liActiveRaceCar] = static_cast<u8>( lxLoadFlags | lxResourceFlag );
-}
-
-// @ 0x822A1840. Log the unload (hex flag + the pre-clear flag byte). The X360 only logs
-// here; the bit is cleared by the caller's path / the base streamer notification.
-void RaceCarStreamer::OnResourceUnloading( s32 liActiveRaceCar, u8 lxResourceFlag )
-{
-    CGS_ASSERT_AT( liActiveRaceCar >= 0, "liActiveRaceCar >= 0" , CGS_ARTIST_FILE, 791);
-    CGS_ASSERT_AT( liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS, "liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS" , CGS_ARTIST_FILE, 792);
-
-    gRaceCarLogOutput << "STRM: " << "Unloading resource "
-                    << CgsDev::E_PRINTMODE_HEX << static_cast<u32>( lxResourceFlag )
-                    << ". Flags were "
-                    << static_cast<u32>( maxLoadFlags[liActiveRaceCar] )
-                    << CgsDev::E_PRINTMODE_DECIMAL << "\n";
-}
-
 // ----------------------------------------------------------------------------
 // Component-streamer load/unload notifications. Each logs, folds the bit, and (for the
 // resource-carrying ones) caches the loaded ResourcePtr.
 // ----------------------------------------------------------------------------
-
-// @ 0x822CC818.
-void RaceCarStreamer::OnGraphicsLoaded( s32 liActiveRaceCar, GraphicsResourcePtr lResource )
-{
-    gRaceCarLogOutput << "STRM: " << "Graphics loaded: " << liActiveRaceCar << "\n";
-
-    OnResourceLoaded( liActiveRaceCar, E_LOADFLAG_LOADEDGFX );
-
-    CGS_ASSERT_AT( lResource != CgsResource::NULLResourcePtr, "lpResource != CgsResource::NULLResourcePtr" , CGS_ARTIST_FILE, 525);
-    maGraphicsResources[liActiveRaceCar] = lResource;
-}
-
-// @ 0x822CC930.
-void RaceCarStreamer::OnPhysicsLoaded( s32 liActiveRaceCar, PhysicsResourcePtr lResource )
-{
-    gRaceCarLogOutput << "STRM: " << "Physics loaded: " << liActiveRaceCar << "\n";
-
-    OnResourceLoaded( liActiveRaceCar, E_LOADFLAG_LOADEDPHYSICS );
-
-    CGS_ASSERT_AT( lResource != CgsResource::NULLResourcePtr, "lpResource != CgsResource::NULLResourcePtr" , CGS_ARTIST_FILE, 545);
-    maPhysicsResources[liActiveRaceCar] = lResource;
-}
-
-// @ 0x822B73E8. Attributes carry no resource pointer; fold the bit + flag mabAttribsLoaded.
-void RaceCarStreamer::OnAttributesLoaded( s32 liActiveRaceCar )
-{
-    gRaceCarLogOutput << "STRM: " << "Attributes loaded: " << liActiveRaceCar << "\n";
-
-    OnResourceLoaded( liActiveRaceCar, E_LOADFLAG_LOADEDATTRS );
-    mabAttribsLoaded[liActiveRaceCar] = true;
-}
-
-// @ 0x822CCA48.
-void RaceCarStreamer::OnWheelGraphicsLoaded( s32 liActiveRaceCar, WheelGraphicsResourcePtr lResource )
-{
-    gRaceCarLogOutput << "STRM: " << "Wheel graphics loaded: " << liActiveRaceCar << "\n";
-
-    OnResourceLoaded( liActiveRaceCar, E_LOADFLAG_LOADEDWHEELGFX );
-
-    CGS_ASSERT_AT( lResource != CgsResource::NULLResourcePtr, "lpResource != CgsResource::NULLResourcePtr" , CGS_ARTIST_FILE, 583);
-    maWheelGraphicsResources[liActiveRaceCar] = lResource;
-}
-
-// @ 0x822B7488. Audio may be (re-)notified while already flagged: only fold the bit when
-// it is not already set (avoids the loaded-twice assert); always mark mabAudioLoaded.
-void RaceCarStreamer::OnAudioLoaded( s32 liActiveRaceCar )
-{
-    gRaceCarLogOutput << "STRM: " << "Audio loaded: " << liActiveRaceCar << "\n";
-
-    if( ( maxLoadFlags[liActiveRaceCar] & E_LOADFLAG_LOADEDAUDIO ) != E_LOADFLAG_LOADEDAUDIO )
-        OnResourceLoaded( liActiveRaceCar, E_LOADFLAG_LOADEDAUDIO );
-
-    mabAudioLoaded[liActiveRaceCar] = true;
-}
-
-// @ 0x822B7538.
-void RaceCarStreamer::OnGraphicsUnloading( s32 liActiveRaceCar )
-{
-    gRaceCarLogOutput << "STRM: " << "Graphics unloading: " << liActiveRaceCar << "\n";
-
-    OnResourceUnloading( liActiveRaceCar, E_LOADFLAG_LOADEDGFX );
-    maGraphicsResources[liActiveRaceCar] = CgsResource::NULLResourcePtr;
-}
-
-// @ 0x822B75E8.
-void RaceCarStreamer::OnPhysicsUnloading( s32 liActiveRaceCar )
-{
-    gRaceCarLogOutput << "STRM: " << "Physics unloading: " << liActiveRaceCar << "\n";
-
-    OnResourceUnloading( liActiveRaceCar, E_LOADFLAG_LOADEDPHYSICS );
-    maPhysicsResources[liActiveRaceCar] = CgsResource::NULLResourcePtr;
-}
-
-// @ 0x822B7698.
-void RaceCarStreamer::OnAttributesUnloading( s32 liActiveRaceCar )
-{
-    gRaceCarLogOutput << "STRM: " << "Attributes unloading: " << liActiveRaceCar << "\n";
-
-    OnResourceUnloading( liActiveRaceCar, E_LOADFLAG_LOADEDATTRS );
-    mabAttribsLoaded[liActiveRaceCar] = false;
-}
-
-// @ 0x822B7738.
-void RaceCarStreamer::OnWheelGraphicsUnloading( s32 liActiveRaceCar )
-{
-    gRaceCarLogOutput << "STRM: " << "Wheel graphics unloading: " << liActiveRaceCar << "\n";
-
-    OnResourceUnloading( liActiveRaceCar, E_LOADFLAG_LOADEDWHEELGFX );
-    maWheelGraphicsResources[liActiveRaceCar] = CgsResource::NULLResourcePtr;
-}
-
-// @ 0x822B77E8.
-void RaceCarStreamer::OnAudioUnloading( s32 liActiveRaceCar )
-{
-    gRaceCarLogOutput << "STRM: " << "Audio unloading: " << liActiveRaceCar << "\n";
-
-    OnResourceUnloading( liActiveRaceCar, E_LOADFLAG_LOADEDAUDIO );
-    mabAudioLoaded[liActiveRaceCar] = false;
-}
-
-// @ 0x822A1620. Record whether this car's audio "load data" arrived (mabAudioLoaded).
-void RaceCarStreamer::SetAudioLoadDataStatus( s32 liActiveRaceCar, bool lbStatus )
-{
-    CGS_ASSERT_AT( liActiveRaceCar >= 0,
-        "liActiveRaceCar >=0", CGS_ARTIST_FILE, 735 /* ARTIST 0x822A1650 */);
-    CGS_ASSERT_AT( liActiveRaceCar < static_cast<s32>( sizeof( mabAudioLoaded ) / sizeof( mabAudioLoaded[0] ) ),
-        "liActiveRaceCar < static_cast<int32_t>(sizeof(mabAudioLoaded)/sizeof(mabAudioLoaded[0]))",
-            CGS_ARTIST_FILE, 736 /* ARTIST 0x822A1674 */);
-
-
-    mabAudioLoaded[liActiveRaceCar] = lbStatus;
-}
-
-// The three pure accessors the audio leaf calls back through (the X360 inlines all
-// three at their call sites inside RaceCarAudioStreamer::SendLoadRequest @0x822D5080
-// and ::Update @0x822ECC00 -- a single load/store of the member, no other work).
-// Bodied here because they are members of THIS class and the audio TU references them.
-// DWARF BrnRaceCarStreamer.h:165. Inlined at its one ARTIST call site, RaceCarEntityModule::
-// HandleGameActions case 74 (`addis r30, r31, 1 ; addi r30, r30, 0x5ED0` @0x8230C574 == module
-// +0x15ED0 == streamer +0x11100 + 0x4DD0, the same mAudioStreamer UpdateStreaming pumps at
-// 0x822FEFE0 `RaceCarAudioStreamer::Update(a1 + 89808)`). Bodied here with its sibling accessors
-// (crash parity G68-D11, 2026-09-24) -- it had a declaration and no definition.
-RaceCarAudioStreamer* RaceCarStreamer::GetAudioCarStreamer()
-{
-    return &mAudioStreamer;
-}
-
-// @ 0x822A1950. "VEH_" + decode(model id) -> compress; "WHE_" + decode(wheel id) ->
-// compress. Each id's printable form is written into lacIDBuffer+4 (after the 4-char
-// prefix) and the whole buffer re-compressed back into the ref.
-// The prefixes go through CgsCore::StrCpy (the BrnEntityModuleUnity CU lists it as an inlined function; DWARF
-// BrnRaceCarStreamer.h:808 char lacIDBuffer[32]): its inlined parameter hides the literal from the XDK's strcpy
-// expansion, which then emits ARTIST's byte-copy loop (0x822A1978..0x822A198C) instead of an unrolled copy, and the
-// buffer-size assert folds away.
-void RaceCarStreamer::HACKGetValidModelIds( CgsID& lrModelId, CgsID& lrWheelId )
-{
-    char lacIDBuffer[32];
-
-    CgsCore::StrCpy( lacIDBuffer, sizeof( lacIDBuffer ), "VEH_" );
-    CgsIDConvertToString( lrModelId, lacIDBuffer + 4 );
-    lrModelId = CgsIDCompress( lacIDBuffer );
-
-    CgsCore::StrCpy( lacIDBuffer, sizeof( lacIDBuffer ), "WHE_" );
-    CgsIDConvertToString( lrWheelId, lacIDBuffer + 4 );
-    lrWheelId = CgsIDCompress( lacIDBuffer );
-}
-
-// ============================================================================
-// The eight asset-director functions homed in THIS .cpp (the dossier's ledger
-// set for BrnRaceCarStreamer.cpp). Reconstructed from BURNOUT_X360_ARTIST.XEX:
-//   Construct              @ 0x822F7FA0  (boot-trace EXECUTED)
-//   Destruct               @ 0x822EBC98
-//   AddVehicleData         @ 0x822EBE18
-//   RemoveVehicleData      @ 0x822A53E8
-//   SetRequiredVehicleData @ 0x822EC650
-//   SetDesiredVehicleData  @ 0x822A5468
-//   Update                 @ 0x822F80C0
-//   UpdateDesiredCars      @ 0x822EC6F8
-//
-// The four trivial component streamers (mGraphicsStreamer / mPhysicsStreamer /
-// mAttributeStreamer / mWheelGraphicsStreamer) supply their own
-// Construct(this)/Destruct() (in-scope callees -- their declarations satisfy
-// cl /c here; their bodies land with the RaceCarComponentStreamers leaves). The
-// X360 INLINED those leaf Construct/Destruct into RaceCarStreamer::Construct/
-// Destruct (calling RaceCarBaseComponentStreamer::Construct directly then writing
-// each leaf mpStreamer back-pointer); the human form below delegates to the leaf
-// Construct/Destruct, which is where that pool-id/asset-set knowledge belongs.
-// ============================================================================
 
 // @ 0x822F7FA0. Install the five component streamers and clear the per-car tables.
 // The X360 clears maxLoadFlags / the three graphics-style ResourcePtr tables (to the
@@ -384,6 +94,28 @@ void RaceCarStreamer::Construct()
     mbHACK_WaitingForAudioAfterCarSelect = false;
     mfTimeSinceLastLoad                  = 0.0f;
 }
+
+// ============================================================================
+// The eight asset-director functions homed in THIS .cpp (the dossier's ledger
+// set for BrnRaceCarStreamer.cpp). Reconstructed from BURNOUT_X360_ARTIST.XEX:
+//   Construct              @ 0x822F7FA0  (boot-trace EXECUTED)
+//   Destruct               @ 0x822EBC98
+//   AddVehicleData         @ 0x822EBE18
+//   RemoveVehicleData      @ 0x822A53E8
+//   SetRequiredVehicleData @ 0x822EC650
+//   SetDesiredVehicleData  @ 0x822A5468
+//   Update                 @ 0x822F80C0
+//   UpdateDesiredCars      @ 0x822EC6F8
+//
+// The four trivial component streamers (mGraphicsStreamer / mPhysicsStreamer /
+// mAttributeStreamer / mWheelGraphicsStreamer) supply their own
+// Construct(this)/Destruct() (in-scope callees -- their declarations satisfy
+// cl /c here; their bodies land with the RaceCarComponentStreamers leaves). The
+// X360 INLINED those leaf Construct/Destruct into RaceCarStreamer::Construct/
+// Destruct (calling RaceCarBaseComponentStreamer::Construct directly then writing
+// each leaf mpStreamer back-pointer); the human form below delegates to the leaf
+// Construct/Destruct, which is where that pool-id/asset-set knowledge belongs.
+// ============================================================================
 
 // @ 0x822EBC98. Tear the streamer down: destruct the five component streamers (the X360
 // inlines each leaf Destruct -- clear its mpStreamer back-pointer and reset its base
@@ -547,6 +279,26 @@ void RaceCarStreamer::PrefetchVehicleData( s32 liActiveRaceCar, CgsID lModelId, 
     RemoveVehicleData( liActiveRaceCar );
 }
 
+// @ 0x822A1950. "VEH_" + decode(model id) -> compress; "WHE_" + decode(wheel id) ->
+// compress. Each id's printable form is written into lacIDBuffer+4 (after the 4-char
+// prefix) and the whole buffer re-compressed back into the ref.
+// The prefixes go through CgsCore::StrCpy (the BrnEntityModuleUnity CU lists it as an inlined function; DWARF
+// BrnRaceCarStreamer.h:808 char lacIDBuffer[32]): its inlined parameter hides the literal from the XDK's strcpy
+// expansion, which then emits ARTIST's byte-copy loop (0x822A1978..0x822A198C) instead of an unrolled copy, and the
+// buffer-size assert folds away.
+void RaceCarStreamer::HACKGetValidModelIds( CgsID& lrModelId, CgsID& lrWheelId )
+{
+    char lacIDBuffer[32];
+
+    CgsCore::StrCpy( lacIDBuffer, sizeof( lacIDBuffer ), "VEH_" );
+    CgsIDConvertToString( lrModelId, lacIDBuffer + 4 );
+    lrModelId = CgsIDCompress( lacIDBuffer );
+
+    CgsCore::StrCpy( lacIDBuffer, sizeof( lacIDBuffer ), "WHE_" );
+    CgsIDConvertToString( lrWheelId, lacIDBuffer + 4 );
+    lrWheelId = CgsIDCompress( lacIDBuffer );
+}
+
 // @ 0x822A53E8. Flag a slot for removal (sets E_LOADFLAG_UNUSED). The actual teardown
 // happens later in AddVehicleData / UpdateDesiredCars when the slot is re-evaluated.
 void RaceCarStreamer::RemoveVehicleData( s32 liActiveRaceCar )
@@ -555,7 +307,6 @@ void RaceCarStreamer::RemoveVehicleData( s32 liActiveRaceCar )
         "liActiveRaceCar >= 0", KAC_ARTIST_ASSERT_SOURCE, 274 /* ARTIST 0x822A5414 */);
     CGS_ASSERT_AT( liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS,
         "liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS", KAC_ARTIST_ASSERT_SOURCE, 275 /* ARTIST 0x822A5438 */);
-
 
     maxLoadFlags[liActiveRaceCar] |= E_LOADFLAG_UNUSED;
 }
@@ -596,7 +347,6 @@ void RaceCarStreamer::SetDesiredVehicleData( s32 liSlotIndex, CgsID lModelId, Cg
         "liSlotIndex >= 0", KAC_ARTIST_ASSERT_SOURCE, 331 /* ARTIST 0x822A54A0 */);
     CGS_ASSERT_AT( liSlotIndex < KI_MAX_ACTIVE_RACE_CARS,
         "liSlotIndex < KI_MAX_ACTIVE_RACE_CARS", KAC_ARTIST_ASSERT_SOURCE, 332 /* ARTIST 0x822A54C4 */);
-
 
     if( GetCarModelId( liSlotIndex ) != lModelId )
     {

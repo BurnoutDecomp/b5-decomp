@@ -301,6 +301,8 @@ namespace BrnReplays
         // The third argument is the console's `char` boolean, widened to the s32 the
         // committed PropEntitySerialiser forwarder already passes. Body: the .cpp.
         void SetPropAddedToScene(s32 liZoneId, u32 luPropIndex, s32 liAddedToScene);
+        // The frame half of PropEntitySerialiser::SetPropsPreviouslyHit; no build gives its name.
+        void SetPropsPreviouslyHit(s32 liZoneId, const CgsContainers::BitArray<KU_PROPS_PER_ZONE>& lrPropsPreviouslyHit);
 
         // ADDITIVE GROW (PropZoneManager::LoadProp group, X360 @0x822CD920 -- 66 insns).
         // "Was this prop already hit at the point the replay was recorded?" Looks up the
@@ -535,6 +537,16 @@ namespace BrnReplays
         {
             lrPropsAddedToScene.UnSetBit(luPropIndex);
         }
+    }
+
+    // ARTIST inlines it in PropEntityModule::PostPhysicsUpdate (0x82303434..0x82303488); its assert names the
+    // serialiser header's line 1050, right after SetPropAddedToScene's 1026.
+    inline void PropSerialiserFrame::SetPropsPreviouslyHit(s32 liZoneId,
+        const CgsContainers::BitArray<KU_PROPS_PER_ZONE>& lrPropsPreviouslyHit)
+    {
+        PropLoadedZoneRecord* lpZone = GetZone(liZoneId);
+        CGS_ASSERT_AT(lpZone != 0, "lpZone != NULL", CGS_ARTIST_BRNREPLAYPROPENTITYSERIALISER_H, 1050);
+        lpZone->maPropsPreviouslyHit = lrPropsPreviouslyHit;
     }
 
     // ---- IsPropAddedToScene @0x822CD818 --------------------------------------------------------

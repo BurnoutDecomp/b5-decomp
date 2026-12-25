@@ -83,57 +83,18 @@ static const Vector3 K_CAR_SELECT_DROP_WORLD_RIGHT(1.0f, 0.0f, 0.0f);
 // (ARTIST 0x822D35B0), followed by transforming the normal by rows 0..2.
 // ---------------------------------------------------------------------------
 
-// ComputeBestPlaceOnTrackIntersection @ 0x822BE238. DWARF BrnPlaceOnTrackManager.cpp:283, locals :285..:297. The nearest
-// intersection no higher than a metre above the position wins; failing that, the nearest of all. Fatal surfaces can be
-// ruled out.
-const CgsSceneManager::LineTestIntersection* PlaceOnTrackManager::ComputeBestPlaceOnTrackIntersection(
-    const CgsSceneManager::SceneManagerIO::OutEventLineTestFineResult* lpLineTestResult, Vector3 lPosition, bool lbIgnoreFatal )
-{
-    const CgsSceneManager::LineTestIntersection* lpBestIntersection      = 0;
-    const CgsSceneManager::LineTestIntersection* lpBestIntersectionUnder = 0;
-    s32 liIntersectionIndex;
-    f32 lfMinDistance      = rw::math::fpu::MAX_FLOAT;   // 0x8201442C
-    f32 lfMinDistanceUnder = rw::math::fpu::MAX_FLOAT;
+// ---------------------------------------------------------------------------
+// The query's two fixed flags. Both are literals in the console body; the world bit has a DWARF
+// name in a header this file does not own (MOVE-WHEN CgsTriangleCacheManager.h carries it).
+//   K_ENTITY_TYPE_FLAG_WORLD   `li r17, 2`    @0x822D31C8 -- DWARF CgsSceneManager::
+//                              K_ENTITY_TYPE_FLAG_WORLD = 2 (CgsTriangleCacheManager.h:44): the
+//                              scene answers from the static world only (ProcessLineTestFine's
+//                              world-only arm -> the triangle-collision line test)
+//   KU8_ALL_VOLUME_TYPE_FLAGS  `li r18, 0xFF` @0x822D31D8 -- every volume type (no DWARF name)
+// ---------------------------------------------------------------------------
+static const u32 K_ENTITY_TYPE_FLAG_WORLD  = 2u;
 
-    for( liIntersectionIndex = 0; liIntersectionIndex < lpLineTestResult->miNumIntersections; ++liIntersectionIndex )
-    {
-        CgsSceneManager::LineTestIntersection* lpCurrentIntersection = &lpLineTestResult->GetIntersections()[liIntersectionIndex];
-        CollisionTag lCollsionTag;
-        f32 lfNewDistance = rw::math::vpu::MagnitudeSquared( lpCurrentIntersection->mPosition - lPosition );
-        bool lbUseIntersection;
-
-        lCollsionTag.Construct( lpCurrentIntersection->mu16MaterialTag, lpCurrentIntersection->mu16GroupTag );
-        lbUseIntersection = lbIgnoreFatal ? !lCollsionTag.IsFatal() : true;
-
-        if( lbUseIntersection )
-        {
-            if( lpCurrentIntersection->mPosition.GetY() < lPosition.GetY() + KF_Y_OFFSET )
-            {
-                if( lfNewDistance < lfMinDistanceUnder )
-                {
-                    lfMinDistanceUnder      = lfNewDistance;
-                    lpBestIntersectionUnder = lpCurrentIntersection;
-                }
-            }
-
-            if( lfNewDistance < lfMinDistance )
-            {
-                lfMinDistance      = lfNewDistance;
-                lpBestIntersection = lpCurrentIntersection;
-            }
-        }
-    }
-
-    if( lpBestIntersectionUnder != 0 )
-    {
-        return lpBestIntersectionUnder;
-    }
-    if( lpBestIntersection != 0 )
-    {
-        return lpBestIntersection;
-    }
-    return 0;
-}
+static const u8  KU8_ALL_VOLUME_TYPE_FLAGS = 0xFFu;
 
 // ===========================================================================
 // Construct @ 0x822EA188.
@@ -148,18 +109,6 @@ void PlaceOnTrackManager::Construct(RaceCarEntityModule* lpRaceCarEntityModule)
     mpRaceCarEntityModule = lpRaceCarEntityModule;
     mRandom.Construct();
 }
-
-// ---------------------------------------------------------------------------
-// The query's two fixed flags. Both are literals in the console body; the world bit has a DWARF
-// name in a header this file does not own (MOVE-WHEN CgsTriangleCacheManager.h carries it).
-//   K_ENTITY_TYPE_FLAG_WORLD   `li r17, 2`    @0x822D31C8 -- DWARF CgsSceneManager::
-//                              K_ENTITY_TYPE_FLAG_WORLD = 2 (CgsTriangleCacheManager.h:44): the
-//                              scene answers from the static world only (ProcessLineTestFine's
-//                              world-only arm -> the triangle-collision line test)
-//   KU8_ALL_VOLUME_TYPE_FLAGS  `li r18, 0xFF` @0x822D31D8 -- every volume type (no DWARF name)
-// ---------------------------------------------------------------------------
-static const u32 K_ENTITY_TYPE_FLAG_WORLD  = 2u;
-static const u8  KU8_ALL_VOLUME_TYPE_FLAGS = 0xFFu;
 
 // ===========================================================================
 // PostSceneUpdate @ 0x822D3168   (crash parity FX-GEOMETRIC, 2026-09-24 -- no body before)
@@ -481,6 +430,58 @@ void PlaceOnTrackManager::PrePhysicsUpdate(
     // console has no such tail: PostSceneUpdate @0x822D3168 is the producer (landed in the same
     // change) and this walk the only consumer. Keeping both would place a car TWICE (the walk does
     // not re-test mbToBePlacedOnTrack -- 0x822F6F6C..0x822F6F84 test only the type and the owner).
+}
+
+// ComputeBestPlaceOnTrackIntersection @ 0x822BE238. DWARF BrnPlaceOnTrackManager.cpp:283, locals :285..:297. The nearest
+// intersection no higher than a metre above the position wins; failing that, the nearest of all. Fatal surfaces can be
+// ruled out.
+const CgsSceneManager::LineTestIntersection* PlaceOnTrackManager::ComputeBestPlaceOnTrackIntersection(
+    const CgsSceneManager::SceneManagerIO::OutEventLineTestFineResult* lpLineTestResult, Vector3 lPosition, bool lbIgnoreFatal )
+{
+    const CgsSceneManager::LineTestIntersection* lpBestIntersection      = 0;
+    const CgsSceneManager::LineTestIntersection* lpBestIntersectionUnder = 0;
+    s32 liIntersectionIndex;
+    f32 lfMinDistance      = rw::math::fpu::MAX_FLOAT;   // 0x8201442C
+    f32 lfMinDistanceUnder = rw::math::fpu::MAX_FLOAT;
+
+    for( liIntersectionIndex = 0; liIntersectionIndex < lpLineTestResult->miNumIntersections; ++liIntersectionIndex )
+    {
+        CgsSceneManager::LineTestIntersection* lpCurrentIntersection = &lpLineTestResult->GetIntersections()[liIntersectionIndex];
+        CollisionTag lCollsionTag;
+        f32 lfNewDistance = rw::math::vpu::MagnitudeSquared( lpCurrentIntersection->mPosition - lPosition );
+        bool lbUseIntersection;
+
+        lCollsionTag.Construct( lpCurrentIntersection->mu16MaterialTag, lpCurrentIntersection->mu16GroupTag );
+        lbUseIntersection = lbIgnoreFatal ? !lCollsionTag.IsFatal() : true;
+
+        if( lbUseIntersection )
+        {
+            if( lpCurrentIntersection->mPosition.GetY() < lPosition.GetY() + KF_Y_OFFSET )
+            {
+                if( lfNewDistance < lfMinDistanceUnder )
+                {
+                    lfMinDistanceUnder      = lfNewDistance;
+                    lpBestIntersectionUnder = lpCurrentIntersection;
+                }
+            }
+
+            if( lfNewDistance < lfMinDistance )
+            {
+                lfMinDistance      = lfNewDistance;
+                lpBestIntersection = lpCurrentIntersection;
+            }
+        }
+    }
+
+    if( lpBestIntersectionUnder != 0 )
+    {
+        return lpBestIntersectionUnder;
+    }
+    if( lpBestIntersection != 0 )
+    {
+        return lpBestIntersection;
+    }
+    return 0;
 }
 
 // ===========================================================================

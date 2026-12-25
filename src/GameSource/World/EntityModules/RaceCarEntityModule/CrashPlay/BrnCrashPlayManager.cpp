@@ -65,7 +65,6 @@
 #include <cfloat>    // FLT_MAX, original Construct debounce initial value
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/EntityModules/RaceCarEntityModule/CrashPlay/BrnCrashPlayManager.cpp"
 
-
 namespace BrnWorld
 {
 
@@ -467,43 +466,6 @@ void CrashPlayManager::UpdateMomentum( f32 lfSimTimerTimeStep,
 }
 
 // =================================================================================================
-// UpdateBounceBoost  @ 0x822A7CD0  -- ⭐⭐⭐ THE PRODUCER OF mfBounceBoostTimer.
-//
-// This is the function whose absence broke the whole loop. RaceCarEntityModule::
-// ProcessPlayerVehicleInput copies CrashPlayManager::IsBounceBoosting() (== mfBounceBoostTimer >
-// 0.0f) into the physics side's PlayerDriverControls::mbBoostBounce; nothing else writes that timer.
-//
-// ⚠️ THE BUTTON IT READS IS THE *INPUT* PlayerVehicleControls::mbBoostBounce (+0x3B), which is the
-// RAW request the pad produces -- CgsInputPadsPC maps action 3 BOOST muStatus bit1 onto it. It is
-// NOT the same field ProcessPlayerVehicleInput writes: that one is on the physics-side
-// BrnPlayerDriverControls (+0x3F), a different type. There is no cycle here.
-// =================================================================================================
-void CrashPlayManager::UpdateBounceBoost( f32 lfSimTimerTimeStep,
-                                          PlayerVehicleControls* lpPlayerControls,
-                                          ActiveRaceCar*         /*lpPlayerActiveRaceCar*/,
-                                          RaceCarEntityModuleIO::OutputBuffer_PrePhysics* /*lpOutput*/ )
-{
-    // An empty meter cancels an in-flight bounce outright.
-    if( rw::math::fpu::IsZero( mfBoostPercentage ) )
-    {
-        mfBounceBoostTimer = 0.0f;
-    }
-    // Otherwise a fresh press re-arms the timer, but only once the previous bounce has run most of
-    // its course -- KF_MINIMUM_BOUNCE_BOOST_TIME is a rate limiter on mashing the button.
-    else if( lpPlayerControls->mbBoostBounce
-             && mfBounceBoostTimer < KF_MINIMUM_BOUNCE_BOOST_TIME )
-    {
-        mfBounceBoostTimer   = KF_MAXIMUM_BOUNCE_BOOST_TIME;
-        mbBoostChargePending = true;
-    }
-
-    if( mfBounceBoostTimer > 0.0f )
-    {
-        mfBounceBoostTimer -= lfSimTimerTimeStep;
-    }
-}
-
-// =================================================================================================
 // UpdateTrafficStomp  @ 0x822F9020
 //
 // ⚠️ lCameraX IS GENUINELY UNUSED HERE. The DWARF declares both camera axes and Update passes both,
@@ -596,17 +558,45 @@ void CrashPlayManager::UpdateNewRoad( f32 /*lfSimTimerTimeStep*/,
 }
 
 // =================================================================================================
-// SetBouncePromptNeeded  @ 0x822F92A8  -- edge-triggered: the event only goes out on a change.
+// HandlePlayerToVehicleImpact  @ 0x822D5928  -- the traffic-stomp DETECTOR.
+//
+// The final test is the DWARF's `Y*Y >= X*X + Z*Z` on the contact normal, which is "the player came
+// down ON the car" rather than side-swiped it. ARTIST spells it with three `vspltw`s and a
+// `vmaddfp`, and the DWARF's callee list for this function is exactly
+// operator*<VectorAxisY,VectorAxisY>, operator*<VectorAxisZ,VectorAxisZ>,
+// operator*<VectorAxisX,VectorAxisX>, operator+ and operator>= -- which is what fixes the operand
+// roles in the `vmaddfp`.
 // =================================================================================================
-void CrashPlayManager::SetBouncePromptNeeded( bool lbPromptNeeded,
-                                              RaceCarEntityModuleIO::OutputBuffer_PrePhysics* lpOutput )
+void CrashPlayManager::HandlePlayerToVehicleImpact(
+        ActiveRaceCar*            lpPlayerActiveRaceCar,
+        CgsSceneManager::EntityId lHitVehicleID,
+        const BrnPhysics::ContactSpy::RaceCarContact* lpContact )
 {
-    if( lbPromptNeeded != mbBouncePromptNeeded )
+    if( !mbIsCrashPlayActive || !lpPlayerActiveRaceCar->IsCrashing() )
     {
-        GsIO::ShowtimeBouncePromptEvent lPromptEvent;
-        lPromptEvent.mbPromptNeeded = lbPromptNeeded;
-        lpOutput->GetGameEventQueue()->AddGameEvent( lPromptEvent );
-        mbBouncePromptNeeded = lbPromptNeeded;
+        return;
+    }
+
+    const f32 lfCrashMagnitude = rw::math::vpu::Magnitude( lpContact->mNormalStress );
+    if( lfCrashMagnitude < KF_MIN_CRASH_MAGNITUDE_REACTION )
+    {
+        return;
+    }
+
+    OnCarCrash( lHitVehicleID, true );
+
+    // 0x822D5A18 `fcmpu cr6, mfTimeSinceLastTrafficStomp, 1.0` ; 0x822D5A1C `blt cr6, 0x822D5AA4`
+    // (41980088 = bc 12,24 -- NOT taken on unordered): only an ordered timer UNDER the minimum leaves,
+    // so a NaN timer goes on to the owner / species / normal tests. (`>=` stopped a NaN timer here.)
+    if( !( mfTimeSinceLastTrafficStomp < KF_MIN_TIME_BETWEEN_TRAFFIC_STOMPS )
+        && lHitVehicleID.GetOwner() == 2
+        && BrnTraffic::GetVehicleSpecies( lHitVehicleID.GetEntityIndex() ) != 1 )
+    {
+        if( ( lpContact->mNormal.GetY() * lpContact->mNormal.GetY() )
+            >= ( lpContact->mNormal.GetX() * lpContact->mNormal.GetX() ) + ( lpContact->mNormal.GetZ() * lpContact->mNormal.GetZ() ) )
+        {
+            mfTimeSinceLastTrafficStomp = 0.0f;
+        }
     }
 }
 
@@ -690,45 +680,82 @@ void CrashPlayManager::OnCarCrash( CgsSceneManager::EntityId lHitVehicleID, bool
 }
 
 // =================================================================================================
-// HandlePlayerToVehicleImpact  @ 0x822D5928  -- the traffic-stomp DETECTOR.
+// UpdateBounceBoost  @ 0x822A7CD0  -- ⭐⭐⭐ THE PRODUCER OF mfBounceBoostTimer.
 //
-// The final test is the DWARF's `Y*Y >= X*X + Z*Z` on the contact normal, which is "the player came
-// down ON the car" rather than side-swiped it. ARTIST spells it with three `vspltw`s and a
-// `vmaddfp`, and the DWARF's callee list for this function is exactly
-// operator*<VectorAxisY,VectorAxisY>, operator*<VectorAxisZ,VectorAxisZ>,
-// operator*<VectorAxisX,VectorAxisX>, operator+ and operator>= -- which is what fixes the operand
-// roles in the `vmaddfp`.
+// This is the function whose absence broke the whole loop. RaceCarEntityModule::
+// ProcessPlayerVehicleInput copies CrashPlayManager::IsBounceBoosting() (== mfBounceBoostTimer >
+// 0.0f) into the physics side's PlayerDriverControls::mbBoostBounce; nothing else writes that timer.
+//
+// ⚠️ THE BUTTON IT READS IS THE *INPUT* PlayerVehicleControls::mbBoostBounce (+0x3B), which is the
+// RAW request the pad produces -- CgsInputPadsPC maps action 3 BOOST muStatus bit1 onto it. It is
+// NOT the same field ProcessPlayerVehicleInput writes: that one is on the physics-side
+// BrnPlayerDriverControls (+0x3F), a different type. There is no cycle here.
 // =================================================================================================
-void CrashPlayManager::HandlePlayerToVehicleImpact(
-        ActiveRaceCar*            lpPlayerActiveRaceCar,
-        CgsSceneManager::EntityId lHitVehicleID,
-        const BrnPhysics::ContactSpy::RaceCarContact* lpContact )
+void CrashPlayManager::UpdateBounceBoost( f32 lfSimTimerTimeStep,
+                                          PlayerVehicleControls* lpPlayerControls,
+                                          ActiveRaceCar*         /*lpPlayerActiveRaceCar*/,
+                                          RaceCarEntityModuleIO::OutputBuffer_PrePhysics* /*lpOutput*/ )
 {
-    if( !mbIsCrashPlayActive || !lpPlayerActiveRaceCar->IsCrashing() )
+    // An empty meter cancels an in-flight bounce outright.
+    if( rw::math::fpu::IsZero( mfBoostPercentage ) )
+    {
+        mfBounceBoostTimer = 0.0f;
+    }
+    // Otherwise a fresh press re-arms the timer, but only once the previous bounce has run most of
+    // its course -- KF_MINIMUM_BOUNCE_BOOST_TIME is a rate limiter on mashing the button.
+    else if( lpPlayerControls->mbBoostBounce
+             && mfBounceBoostTimer < KF_MINIMUM_BOUNCE_BOOST_TIME )
+    {
+        mfBounceBoostTimer   = KF_MAXIMUM_BOUNCE_BOOST_TIME;
+        mbBoostChargePending = true;
+    }
+
+    if( mfBounceBoostTimer > 0.0f )
+    {
+        mfBounceBoostTimer -= lfSimTimerTimeStep;
+    }
+}
+
+// =================================================================================================
+// OnEnterRoad  @ 0x822A7D68   /   OnEnterJunction  @ 0x822A7E30
+// Both awards are 0.0f in the shipped tuning (see the file banner); the message flags are the live
+// half of these two handlers.
+// =================================================================================================
+void CrashPlayManager::OnEnterRoad(
+        const BrnGameState::GameStateModuleIO::RoadRulesEnterRoadAction* lpRRAction )
+{
+    if( !mbIsCrashPlayActive )
     {
         return;
     }
 
-    const f32 lfCrashMagnitude = rw::math::vpu::Magnitude( lpContact->mNormalStress );
-    if( lfCrashMagnitude < KF_MIN_CRASH_MAGNITUDE_REACTION )
+    CGS_ASSERT_AT(lpRRAction->mRoadId != 0, "lpRRAction->mRoadId != 0", CGS_ARTIST_FILE, 744);   // X360 :744
+
+    if( lpRRAction->mRoadId != miLastStreetEntered )
+    {
+        mfBoostPercentage += KF_BOOST_FOR_NEW_ROAD;
+        ClampBoostLevel();
+        miLastStreetEntered  = lpRRAction->mRoadId;
+        mbSendNewRoadMessage = true;
+    }
+}
+
+void CrashPlayManager::OnEnterJunction(
+        const BrnGameState::GameStateModuleIO::SendJunctionPlayerIsAtAction* lpJAction )
+{
+    if( !mbIsCrashPlayActive )
     {
         return;
     }
 
-    OnCarCrash( lHitVehicleID, true );
+    CGS_ASSERT_AT(lpJAction->muJunctionID != 0, "lpJAction->muJunctionID != 0", CGS_ARTIST_FILE, 773);   // X360 :773
 
-    // 0x822D5A18 `fcmpu cr6, mfTimeSinceLastTrafficStomp, 1.0` ; 0x822D5A1C `blt cr6, 0x822D5AA4`
-    // (41980088 = bc 12,24 -- NOT taken on unordered): only an ordered timer UNDER the minimum leaves,
-    // so a NaN timer goes on to the owner / species / normal tests. (`>=` stopped a NaN timer here.)
-    if( !( mfTimeSinceLastTrafficStomp < KF_MIN_TIME_BETWEEN_TRAFFIC_STOMPS )
-        && lHitVehicleID.GetOwner() == 2
-        && BrnTraffic::GetVehicleSpecies( lHitVehicleID.GetEntityIndex() ) != 1 )
+    if( lpJAction->muJunctionID != muLastJunctionEnteredID )
     {
-        if( ( lpContact->mNormal.GetY() * lpContact->mNormal.GetY() )
-            >= ( lpContact->mNormal.GetX() * lpContact->mNormal.GetX() ) + ( lpContact->mNormal.GetZ() * lpContact->mNormal.GetZ() ) )
-        {
-            mfTimeSinceLastTrafficStomp = 0.0f;
-        }
+        mfBoostPercentage += KF_BOOST_FOR_NEW_JUNCTION;
+        ClampBoostLevel();
+        muLastJunctionEnteredID  = lpJAction->muJunctionID;
+        mbSendNewJunctionMessage = true;
     }
 }
 
@@ -778,49 +805,6 @@ void CrashPlayManager::OnBounce( const BrnGameState::GameStateModuleIO::JustBoun
         mfAftertouchPower = rw::math::fpu::Min(
                 mfAftertouchPower + KF_AFTERTOUCH_FOR_STATIONARY_BOUNCE_BOOST,
                 GetMaxAftertouchPower() );
-    }
-}
-
-// =================================================================================================
-// OnEnterRoad  @ 0x822A7D68   /   OnEnterJunction  @ 0x822A7E30
-// Both awards are 0.0f in the shipped tuning (see the file banner); the message flags are the live
-// half of these two handlers.
-// =================================================================================================
-void CrashPlayManager::OnEnterRoad(
-        const BrnGameState::GameStateModuleIO::RoadRulesEnterRoadAction* lpRRAction )
-{
-    if( !mbIsCrashPlayActive )
-    {
-        return;
-    }
-
-    CGS_ASSERT_AT(lpRRAction->mRoadId != 0, "lpRRAction->mRoadId != 0", CGS_ARTIST_FILE, 744);   // X360 :744
-
-    if( lpRRAction->mRoadId != miLastStreetEntered )
-    {
-        mfBoostPercentage += KF_BOOST_FOR_NEW_ROAD;
-        ClampBoostLevel();
-        miLastStreetEntered  = lpRRAction->mRoadId;
-        mbSendNewRoadMessage = true;
-    }
-}
-
-void CrashPlayManager::OnEnterJunction(
-        const BrnGameState::GameStateModuleIO::SendJunctionPlayerIsAtAction* lpJAction )
-{
-    if( !mbIsCrashPlayActive )
-    {
-        return;
-    }
-
-    CGS_ASSERT_AT(lpJAction->muJunctionID != 0, "lpJAction->muJunctionID != 0", CGS_ARTIST_FILE, 773);   // X360 :773
-
-    if( lpJAction->muJunctionID != muLastJunctionEnteredID )
-    {
-        mfBoostPercentage += KF_BOOST_FOR_NEW_JUNCTION;
-        ClampBoostLevel();
-        muLastJunctionEnteredID  = lpJAction->muJunctionID;
-        mbSendNewJunctionMessage = true;
     }
 }
 
@@ -891,6 +875,36 @@ void CrashPlayManager::OnVehicleHitConfirmed( s32 liVehicleBaseScore,
 }
 
 // =================================================================================================
+// SetBouncePromptNeeded  @ 0x822F92A8  -- edge-triggered: the event only goes out on a change.
+// =================================================================================================
+void CrashPlayManager::SetBouncePromptNeeded( bool lbPromptNeeded,
+                                              RaceCarEntityModuleIO::OutputBuffer_PrePhysics* lpOutput )
+{
+    if( lbPromptNeeded != mbBouncePromptNeeded )
+    {
+        GsIO::ShowtimeBouncePromptEvent lPromptEvent;
+        lPromptEvent.mbPromptNeeded = lbPromptNeeded;
+        lpOutput->GetGameEventQueue()->AddGameEvent( lPromptEvent );
+        mbBouncePromptNeeded = lbPromptNeeded;
+    }
+}
+
+// ----------------------------------------------------------------------------
+// IsPlayerInShowtimeOnGround -- DWARF BrnCrashPlayManager.h:160, body :952; no out-of-line X360
+// symbol (crash parity FX-RCEM4 2026-09-24). Transcribed from its one inlined copy, the Showtime
+// traffic publish in RaceCarEntityModule::PostSceneUpdate (r27 = this):
+//   0x822FE4C4  lbz +0x14D ; beq -> false                      IsInShowtime()
+//   0x822FE4D0  lfs +0x140 ; fcmpu 0.0 ; bgt -> false          IsBounceBoosting() (NaN: not boosting)
+//   0x822FE4F8  lfs +0x118 ; fcmpu flt_82CDB540 (1.0) ; bgt -> true, else false
+//               mfTimeSinceLastInAir > KF_TIME_ON_GROUND_NO_PENALTY (NaN: false)
+// ----------------------------------------------------------------------------
+bool CrashPlayManager::IsPlayerInShowtimeOnGround() const
+{
+    return IsInShowtime() && !IsBounceBoosting()
+        && mfTimeSinceLastInAir > KF_TIME_ON_GROUND_NO_PENALTY;
+}
+
+// =================================================================================================
 // GetShowtimeTrafficDensityScale  @ 0x822A8088  -- more traffic while the session is still easy.
 // =================================================================================================
 f32 CrashPlayManager::GetShowtimeTrafficDensityScale() const
@@ -908,21 +922,6 @@ f32 CrashPlayManager::GetShowtimeTrafficDensityScale() const
                  "lfScale >= 0.0f && lfScale <= 1.0f", KAC_ARTIST_SOURCE_FILE, 977  );   // 0x822A812C
 
     return lfScale;
-}
-
-// ----------------------------------------------------------------------------
-// IsPlayerInShowtimeOnGround -- DWARF BrnCrashPlayManager.h:160, body :952; no out-of-line X360
-// symbol (crash parity FX-RCEM4 2026-09-24). Transcribed from its one inlined copy, the Showtime
-// traffic publish in RaceCarEntityModule::PostSceneUpdate (r27 = this):
-//   0x822FE4C4  lbz +0x14D ; beq -> false                      IsInShowtime()
-//   0x822FE4D0  lfs +0x140 ; fcmpu 0.0 ; bgt -> false          IsBounceBoosting() (NaN: not boosting)
-//   0x822FE4F8  lfs +0x118 ; fcmpu flt_82CDB540 (1.0) ; bgt -> true, else false
-//               mfTimeSinceLastInAir > KF_TIME_ON_GROUND_NO_PENALTY (NaN: false)
-// ----------------------------------------------------------------------------
-bool CrashPlayManager::IsPlayerInShowtimeOnGround() const
-{
-    return IsInShowtime() && !IsBounceBoosting()
-        && mfTimeSinceLastInAir > KF_TIME_ON_GROUND_NO_PENALTY;
 }
 
 // ----------------------------------------------------------------------------

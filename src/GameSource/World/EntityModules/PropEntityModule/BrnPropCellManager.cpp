@@ -62,9 +62,10 @@ namespace BrnWorld
     using BrnPhysics::Props::KI_WORLD_Z_HALF_EXTENT;
     using BrnPhysics::Props::KI_CELL_SIZE;
 
-    // KU_MAX_LOADED_PROP_INSTANCES == 5400 (0x1518), the asm-pinned entity-index bound
-    // fired by GetPart (matches BrnWorld::PropZoneManager::KU_MAX_LOADED_PROP_INSTANCES).
-    static const u32 KU_MAX_LOADED_PROP_INSTANCES_PROPCELLMANAGER = 5400;
+    // DWARF BrnCullingGroups.h:28 / :31; ARTIST 0x822DF824 (7) and 0x822DFB14 (8).
+    const CgsSceneManager::SceneManagerIO::InEventAddForCollision::CullingGroup K_CULLINGGROUP_PROPS = 7;
+
+    const CgsSceneManager::SceneManagerIO::InEventAddForCollision::CullingGroup K_CULLINGGROUP_PROP_PARTS = 8;
 
     // Pin the pointer-free head of the record (console offsets == host offsets there).
     void PropCellManager::_AssertLayout()
@@ -199,6 +200,64 @@ namespace BrnWorld
     }
 
     // ========================================================================
+    // @ 0x822FC8F0 (185 insns). The per-frame cell sweep PropEntityModule::PreSceneUpdate
+    // drives: audit the in-sim counters against the physical bit arrays, rebuild the
+    // target list around the player, then bring every loaded cell's activation state in
+    // line with it.
+    //
+    // ⭐ 2026-08-18 (wave Q keystone): `lbInReplay` added at position 5 to match the shipped
+    // seven-parameter form (see the declaration's note). It is DELIBERATELY UNUSED here --
+    // the X360 body never reads r7 -- so it is left unnamed in the definition rather than
+    // given a name the body would not touch.
+    void PropCellManager::Update(Vector3 lv3Position, const PropPhysicsDataHeader* lpTypes,
+                                 RecentlyBrokenPropsArray* lpRecentlyBroken,
+                                 PropEntityIO::OutputBuffer_PreScene* lpOutput,
+                                 bool /*lbInReplay -- r7, never read by the shipped body*/,
+                                 BrnReplays::PropEntitySerialiser* lpSerialiser,
+                                 const u16* lpuZoneStartIndices)
+    {
+        // ARTIST's baked __FILE__ is a string literal; the `static const char[]` array form changes the order in which
+// the XDK hoists the assert literals.
+#define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\" "../World/EntityModules/PropEntityModule/BrnPropCellManager.cpp"
+#define CGS_ARTIST_FILE_BRNPROPENTITYID_H "..\\..\\..\\SharedClasses\\Physics/Props/BrnPropEntityID.h"
+        CGS_ASSERT_AT(miNumPropsInSim == static_cast<s32>(mPhysicalProps.CountSetBits()),
+                      "miNumPropsInSim == static_cast< int32_t > ( mPhysicalProps.CountSetBits() )",
+                      CGS_ARTIST_FILE, 153);
+        CGS_ASSERT_AT(miNumPartsInSim == static_cast<s32>(mPhysicalParts.CountSetBits()),
+                      "miNumPartsInSim == static_cast< int32_t > ( mPhysicalParts.CountSetBits() )",
+                      CGS_ARTIST_FILE, 154);
+
+        GenerateTargetList(lv3Position);
+
+        for (s32 liCell = 0; liCell < miNumLoadedCells; ++liCell)
+        {
+            PropCellRecord* const lpCell = &maCells[liCell];
+            const PropCellId lCurrentCellId = lpCell->GetId();
+
+            bool lbInTargetList = false;
+            for (s32 liTarget = 0; liTarget < miSizeOfTargetList; ++liTarget)
+            {
+                if (lCurrentCellId == maTargetList[liTarget])
+                {
+                    lbInTargetList = true;
+                    break;
+                }
+            }
+
+            if (!lbInTargetList && lpCell->IsActive())
+            {
+                const s32 liZoneId = lpCell->GetZoneId();
+                DeactivateCell(lpCell, lpTypes, lpRecentlyBroken, lpOutput, lpSerialiser,
+                               liZoneId, lpuZoneStartIndices[liZoneId]);
+            }
+            if (lbInTargetList && !lpCell->IsActive())
+            {
+                ActivateCell(lpCell, lpTypes, lpOutput->GetSceneInputInterface(), lpSerialiser);
+            }
+        }
+    }
+
+    // ========================================================================
     // @ 0x822C6068 (171 insns). The target list is the 2x2 block of cells around
     // lv3Position: the cell it falls in, plus the neighbour in whichever direction the
     // position sits past the cell centre on each axis. The world-grid asserts are emitted
@@ -258,59 +317,225 @@ namespace BrnWorld
     }
 
     // ========================================================================
-    // @ 0x822FC8F0 (185 insns). The per-frame cell sweep PropEntityModule::PreSceneUpdate
-    // drives: audit the in-sim counters against the physical bit arrays, rebuild the
-    // target list around the player, then bring every loaded cell's activation state in
-    // line with it.
+    // @ 0x822DF6C8. Register a whole (un-smashed) prop's collision volumes with the scene,
+    // one InEventAddVolumeInstance + one InEventAddForCollision per volume.
     //
-    // ⭐ 2026-08-18 (wave Q keystone): `lbInReplay` added at position 5 to match the shipped
-    // seven-parameter form (see the declaration's note). It is DELIBERATELY UNUSED here --
-    // the X360 body never reads r7 -- so it is left unnamed in the definition rather than
-    // given a name the body would not touch.
-    void PropCellManager::Update(Vector3 lv3Position, const PropPhysicsDataHeader* lpTypes,
-                                 RecentlyBrokenPropsArray* lpRecentlyBroken,
-                                 PropEntityIO::OutputBuffer_PreScene* lpOutput,
-                                 bool /*lbInReplay -- r7, never read by the shipped body*/,
-                                 BrnReplays::PropEntitySerialiser* lpSerialiser,
-                                 const u16* lpuZoneStartIndices)
+    // ASM SPINE (0x822DF6C8..0x822DF9D4):
+    //   0x822DF6F0..0x822DF740  four lvx128/stvx128 lanes copy lpProp->mWorldTransform into a
+    //                           64-byte stack local ONCE, before any tripwire; that local is
+    //                           what every AddVolumeInstance in the loop is handed (r6).
+    //   0x822DF6F8/0x822DF714   `lbz 0x4A(prop)` + `rlwinm 0,29,29` == mu8Flags & 4
+    //                           -> assert "!lpProp->IsAddedToContactGen()", line 280.
+    //   0x822DF76C..0x822DF790  `lhz 0x90C(this)` > 0xC80 -> the budget assert, line 282.
+    //   0x822DF794..0x822DF7DC  `lbz 0x5E(type)` + count >= 0xC80 -> "Too many prop volumes\n"
+    //                           and RETURN (no flag is set, nothing is queued).
+    //   0x822DF7E0..0x822DF7EC  `clrlwi r10,r11,31` == mu8Flags & 1 -> return when clear.
+    //   0x822DF7F0/0x822DF7FC   `ori 4` -> set KU_ADDED_TO_CONTACT_GEN_BIT.
+    //   0x822DF800..0x822DF808  zero-volume early out.
+    //   0x822DF884..0x822DF9C4  the per-volume loop.
+    //
+    // ⚠️ MEASURED, NOT ASSUMED -- BOTH EARLY RETURNS LEAVE THE PROP UN-FLAGGED. The budget
+    // guard (`blt` at 0x822DF7A4) and the physics-enabled guard (`beq` at 0x822DF7EC) both
+    // branch to the shared epilogue at 0x822DF9C8, and the `ori 4` that sets
+    // KU_ADDED_TO_CONTACT_GEN_BIT is at 0x822DF7F0 -- i.e. AFTER both. A prop that is over
+    // budget, or whose physics is disabled, is not marked as added and so is not removed
+    // later either; that is the shipped behaviour, not an oversight to smooth over.
+    void PropCellManager::AddPropToContactGeneration(PropEntityInstance* lpProp,
+                                                     const PropTypeData* lpType,
+                                                     PropVolumeInstanceID lPropVolumeInstanceID,
+                                                     InSceneUpdateInterface* lpSceneInput)
     {
-        // ARTIST's baked __FILE__ is a string literal; the `static const char[]` array form changes the order in which
-// the XDK hoists the assert literals.
-#define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\" "../World/EntityModules/PropEntityModule/BrnPropCellManager.cpp"
-#define CGS_ARTIST_FILE_BRNPROPENTITYID_H "..\\..\\..\\SharedClasses\\Physics/Props/BrnPropEntityID.h"
-        CGS_ASSERT_AT(miNumPropsInSim == static_cast<s32>(mPhysicalProps.CountSetBits()),
-                      "miNumPropsInSim == static_cast< int32_t > ( mPhysicalProps.CountSetBits() )",
-                      CGS_ARTIST_FILE, 153);
-        CGS_ASSERT_AT(miNumPartsInSim == static_cast<s32>(mPhysicalParts.CountSetBits()),
-                      "miNumPartsInSim == static_cast< int32_t > ( mPhysicalParts.CountSetBits() )",
-                      CGS_ARTIST_FILE, 154);
+        PropVolumeID lVolumeId;
+        lVolumeId.Construct();
+        Matrix44Affine lTransform = lpProp->GetWorldTransform();
 
-        GenerateTargetList(lv3Position);
+        CGS_ASSERT_AT(!lpProp->IsAddedToContactGen(), "!lpProp->IsAddedToContactGen()", CGS_ARTIST_FILE, 280);
+        CGS_ASSERT_AT(mu16NumberOfPropVolumesInScene <= KU_MAX_PROP_VOLUMES_IN_SCENE,
+                   "mu16NumberOfPropVolumesInScene <= BrnPhysics::Props::KU_MAX_PROP_COLLISION_VOLUMES_IN_SCENE", CGS_ARTIST_FILE, 282);
 
-        for (s32 liCell = 0; liCell < miNumLoadedCells; ++liCell)
+        if (lpType->GetNumberOfVolumes() + mu16NumberOfPropVolumesInScene >= KU_MAX_PROP_VOLUMES_IN_SCENE)
         {
-            PropCellRecord* const lpCell = &maCells[liCell];
-            const PropCellId lCurrentCellId = lpCell->GetId();
-
-            bool lbInTargetList = false;
-            for (s32 liTarget = 0; liTarget < miSizeOfTargetList; ++liTarget)
+            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
             {
-                if (lCurrentCellId == maTargetList[liTarget])
-                {
-                    lbInTargetList = true;
-                    break;
-                }
+                *CgsDev::Log::gpDebugPrint << "Too many prop volumes\n";
             }
+            return;
+        }
 
-            if (!lbInTargetList && lpCell->IsActive())
+        if (lpProp->IsPhysicsEnabled())
+        {
+            lpProp->SetAddedToContactGenTrue();
+
+            for (s32 liCollisionVolumeIndex = 0; liCollisionVolumeIndex < lpType->GetNumberOfVolumes(); ++liCollisionVolumeIndex)
             {
-                const s32 liZoneId = lpCell->GetZoneId();
-                DeactivateCell(lpCell, lpTypes, lpRecentlyBroken, lpOutput, lpSerialiser,
-                               liZoneId, lpuZoneStartIndices[liZoneId]);
+                lVolumeId.Set(lpProp->GetTypeId(), static_cast<u8>(liCollisionVolumeIndex));
+                lPropVolumeInstanceID.SetVolumeNumber(static_cast<u8>(liCollisionVolumeIndex));
+                ++mu16NumberOfPropVolumesInScene;
+
+                lpSceneInput->AddVolumeInstance(lPropVolumeInstanceID, lVolumeId, lTransform);
+                lpSceneInput->AddForCollision(lPropVolumeInstanceID, K_CULLINGGROUP_PROPS, rw::physics::FROZEN_BODY,
+                                              rw::math::vpu::GetVector3_Zero(),
+                                              CgsSceneManager::SceneManagerIO::E_DO_NOT_ADD_TO_CACHE_MANAGER);
             }
-            if (lbInTargetList && !lpCell->IsActive())
+        }
+    }
+
+    // ========================================================================
+    // @ 0x822DF9D8. The SMASHED-prop twin: the whole-prop volumes are gone and each PART
+    // contributes its own volume group instead.
+    //
+    // ASM SPINE (0x822DF9D8..0x822DFCB0):
+    //   0x822DFA10  bl CanAddPartVolumes(lpType); on false -> "Too many prop volumes\n", return.
+    //   0x822DFA58..0x822DFA64  `ori 4` unconditionally (NO IsAddedToContactGen tripwire here,
+    //                           and NO physics-enabled guard -- both are the Add twin's, not
+    //                           this one's; transcribed, not harmonised).
+    //   0x822DFA68  `lbz 0x5D(type)` == muNumberOfParts -> zero-part early out.
+    //   0x822DFA6C  `lbz 0x5E(type)` == muNumberOfVolumes, used as the RUNNING PropVolumeID
+    //               volume NUMBER base: the parts' volume numbers continue after the
+    //               whole-prop volumes (`addi r25,r25,1` per part volume at 0x822DFC60).
+    //   0x822DFACC..0x822DFCA0  outer loop over parts, inner loop over that part's volumes.
+    //
+    // ⚠️ TWO DIFFERENT INDICES, DELIBERATELY -- do not collapse them into one counter.
+    // The PropVolumeID is given the RUNNING number (r25, continuing past the prop's own
+    // volumes): `clrlwi r5, r25, 24` at 0x822DFB34 is PropVolumeID::Set's second argument.
+    // The PropVolumeInstanceID is given the PER-PART volume index (r29, restarting at 0 for
+    // every part): `clrlwi r11, r29, 24` at 0x822DFB30 is what the `or` at 0x822DFB44
+    // splices into the id's low byte.
+    void PropCellManager::AddPropPartsToContactGeneration(PropEntityInstance* lpProp,
+                                                          PropPartEntityInstance* lpaParts,
+                                                          const PropTypeData* lpType,
+                                                          PropVolumeInstanceID lPropVolumeInstanceID,
+                                                          InSceneUpdateInterface* lpSceneInput)
+    {
+        s32 liPartsCollisionVolumeIndex;
+        s32 liCollisionVolumeIndex;
+        s32 liPartIndex;
+        PropVolumeID lVolumeId;
+        lVolumeId.Construct();
+        PropPartEntityInstance* lpPart;
+
+        if (!CanAddPartVolumes(lpType))
+        {
+            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
             {
-                ActivateCell(lpCell, lpTypes, lpOutput->GetSceneInputInterface(), lpSerialiser);
+                *CgsDev::Log::gpDebugPrint << "Too many prop volumes\n";
+            }
+            return;
+        }
+
+        lpProp->SetAddedToContactGenTrue();
+
+        // The parts' volume numbers continue after the whole prop's.
+        liCollisionVolumeIndex = lpType->GetNumberOfVolumes();
+
+        for (liPartIndex = 0; liPartIndex < lpType->muNumberOfParts; ++liPartIndex)
+        {
+            lpPart = &lpaParts[liPartIndex];
+            lPropVolumeInstanceID.SetPartIndex(liPartIndex + 1);
+
+            for (liPartsCollisionVolumeIndex = 0; liPartsCollisionVolumeIndex < lpType->GetParts()[liPartIndex].GetNumberOfVolumes();
+                 ++liPartsCollisionVolumeIndex)
+            {
+                lPropVolumeInstanceID.SetVolumeNumber(static_cast<u8>(liPartsCollisionVolumeIndex));
+                lVolumeId.Set(lpProp->GetTypeId(), static_cast<u8>(liCollisionVolumeIndex));
+
+                lpSceneInput->AddVolumeInstance(lPropVolumeInstanceID, lVolumeId, lpPart->mWorldTransform);
+                lpSceneInput->AddForCollision(lPropVolumeInstanceID, K_CULLINGGROUP_PROP_PARTS, rw::physics::FROZEN_BODY,
+                                              rw::math::vpu::GetVector3_Zero(),
+                                              CgsSceneManager::SceneManagerIO::E_DO_NOT_ADD_TO_CACHE_MANAGER);
+
+                ++mu16NumberOfPropVolumesInScene;
+                ++liCollisionVolumeIndex;
+            }
+        }
+    }
+
+    // ========================================================================
+    // @ 0x822A9FA8 (22 insns). Would adding this type's PART volumes (and dropping its
+    // whole-prop volumes) still leave the scene inside the prop-volume budget?
+    bool PropCellManager::CanAddPartVolumes(const PropTypeData* lpType)
+    {
+        // DWARF locals: int32_t liPartIndex (cpp:397), int32_t liNumVolumesNeeded (cpp:400);
+        // the loop count compares signed (cmpwi / ble at 0x822A9FB0).
+        // The count is the uint8_t muNumberOfParts (DWARF), promoted to int for the compare.
+        s32 liNumVolumesNeeded = 0;
+        for (s32 liPartIndex = 0; liPartIndex < lpType->muNumberOfParts; ++liPartIndex)
+        {
+            liNumVolumesNeeded += lpType->GetPartVolumeGroups()[liPartIndex].GetNumberOfVolumes();
+        }
+
+        // The whole-prop volumes go away as the part volumes arrive, so only the delta
+        // counts (asm subtracts mu8NumberOfVolumes then truncates to 16 bits).
+        const u16 lu16Delta = static_cast<u16>(liNumVolumesNeeded - lpType->GetNumberOfVolumes());
+        return (static_cast<u32>(lu16Delta) + mu16NumberOfPropVolumesInScene)
+               < KU_MAX_PROP_VOLUMES_IN_SCENE;
+    }
+
+    // ========================================================================
+    // @ 0x822C6318. Undo AddPropToContactGeneration volume by volume.
+    //
+    // ASM SPINE: `rlwinm 0,29,29` tripwire -> assert "lpProp->IsAddedToContactGen()" line 435
+    // (0x822C6338..0x822C6364); `andi. 0xFB` clears KU_ADDED_TO_CONTACT_GEN_BIT
+    // (0x822C6370/74); loop over `lbz 0x5E(type)` volumes doing splice -> owner tripwire ->
+    // RemoveForCollision -> owner tripwire -> RemoveVolumeInstance -> count -= 1
+    // (`add r11,r11,0xFFFF` on the u16 at 0x822C6410).
+    //
+    // ⚠️ CALL ORDER: RemoveForCollision FIRST, then RemoveVolumeInstance (0x822C63D8 then
+    // 0x822C6404). The PART twin below calls them the OTHER WAY ROUND. That asymmetry is in
+    // the shipped binary; both are transcribed as they are.
+    void PropCellManager::RemovePropFromContactGeneration(PropEntityInstance* lpProp,
+                                                          const PropTypeData* lpType,
+                                                          PropVolumeInstanceID lPropVolumeInstanceID,
+                                                          InSceneUpdateInterface* lpSceneInput)
+    {
+        CGS_ASSERT_AT(lpProp->IsAddedToContactGen(), "lpProp->IsAddedToContactGen()", CGS_ARTIST_FILE, 435);
+
+        lpProp->SetAddedToContactGenFalse();
+
+        for (s32 liCollisionVolumeIndex = 0; liCollisionVolumeIndex < lpType->GetNumberOfVolumes(); ++liCollisionVolumeIndex)
+        {
+            lPropVolumeInstanceID.SetVolumeNumber(static_cast<u8>(liCollisionVolumeIndex));
+            lpSceneInput->RemoveForCollision(lPropVolumeInstanceID);
+            lpSceneInput->RemoveVolumeInstance(lPropVolumeInstanceID);
+            --mu16NumberOfPropVolumesInScene;
+        }
+    }
+
+    // ========================================================================
+    // @ 0x822C6430. The smashed-prop twin of the remove above.
+    //
+    // ⚠️ MEASURED: there is NO "lpProp->IsAddedToContactGen()" tripwire in this body -- the
+    // flag is cleared unconditionally at 0x822C643C..0x822C6458 (`lbz 0x4A(r4)`, `andi. 0xFB`,
+    // `stb`) with no compare and no assert block anywhere before it. Its whole-prop sibling
+    // does assert. Not harmonised.
+    //
+    // ⚠️ CALL ORDER (the mirror of the note above): RemoveVolumeInstance FIRST (0x822C64EC),
+    // then RemoveForCollision (0x822C6518).
+    //
+    // Note the shipped signature carries NO lpFirstPart -- removal needs no transform, so it
+    // never touches the part instances, only the part TYPE volume counts (`lwz 0x40(type)`
+    // walked at the 0x30 console stride, count at `lbz 0x2C`).
+    void PropCellManager::RemovePropPartsFromContactGeneration(PropEntityInstance* lpProp,
+                                                               const PropTypeData* lpType,
+                                                               PropVolumeInstanceID lPropVolumeInstanceID,
+                                                               InSceneUpdateInterface* lpSceneUpdate)
+    {
+        s32 liCollisionVolumeIndex;
+        s32 liPartIndex;
+
+        lpProp->SetAddedToContactGenFalse();
+
+        for (liPartIndex = 0; liPartIndex < lpType->muNumberOfParts; ++liPartIndex)
+        {
+            lPropVolumeInstanceID.SetPartIndex(liPartIndex + 1);
+
+            for (liCollisionVolumeIndex = 0; liCollisionVolumeIndex < lpType->GetParts()[liPartIndex].GetNumberOfVolumes();
+                 ++liCollisionVolumeIndex)
+            {
+                lPropVolumeInstanceID.SetVolumeNumber(static_cast<u8>(liCollisionVolumeIndex));
+                lpSceneUpdate->RemoveVolumeInstance(lPropVolumeInstanceID);
+                lpSceneUpdate->RemoveForCollision(lPropVolumeInstanceID);
+                --mu16NumberOfPropVolumesInScene;
             }
         }
     }
@@ -332,6 +557,7 @@ namespace BrnWorld
         // Owner byte (E_ENTITYTYPE_PROP) seeded into the top byte of the embedded entity
         // word; the slot index is spliced in per prop below (asm `li 3; sldi 56; std`).
         PropVolumeInstanceID lVolumeInstanceID;
+        lVolumeInstanceID.Construct();
         lVolumeInstanceID.mVolumeInstanceId.muId = static_cast<u64>(E_ENTITYTYPE_PROP) << 56;
 
         if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
@@ -383,6 +609,7 @@ namespace BrnWorld
                                          s32 liZoneId, s32 liZoneStartIndex)
     {
         PropVolumeInstanceID lVolumeInstanceId;
+        lVolumeInstanceId.Construct();
         const PropTypeData* lpType;
         PropEntityInstance* lpProp;
 
@@ -458,6 +685,55 @@ namespace BrnWorld
     }
 
     // ========================================================================
+    // @ 0x822DFF48 (68 insns). Release the prop's physical slot and tell the prop manager
+    // to drop its rigid body; the prop drops back to E_MOVED.
+    void PropCellManager::RemovePropFromSim(PropEntityInstance* lpProp, const PropTypeData* lpType,
+                                            PropVolumeInstanceID lPropVolumeInstanceID,
+                                            PropInputInterface* lpPropPhysicsInterface)
+    {
+        CGS_ASSERT_AT(lpProp->IsAddedToSim(), "lpProp->IsAddedToSim()", CGS_ARTIST_UNITY_BRNPROPCELLMANAGER_CPP_FILE, 661);
+        CGS_ASSERT_AT(lpProp->IsPhysicsEnabled(), "lpProp->IsPhysicsEnabled()", CGS_ARTIST_UNITY_BRNPROPCELLMANAGER_CPP_FILE, 662);
+
+        const s32 liPhysicalPropIndex = lpProp->GetPhysicsIndex();
+        FreePhysicalPropSlot(liPhysicalPropIndex);
+
+        --miNumPropsInSim;
+        CGS_ASSERT_AT(miNumPropsInSim >= 0, "miNumPropsInSim >= 0", CGS_ARTIST_UNITY_BRNPROPCELLMANAGER_CPP_FILE, 668);
+
+        lpPropPhysicsInterface->RemovePropInstance(lPropVolumeInstanceID.GetPropEntityID(), liPhysicalPropIndex);
+
+        lpProp->SetState(E_MOVED);
+    }
+
+    // ========================================================================
+    // @ 0x822E0058 (55 insns). For a smashed prop: release every part that is currently
+    // simulated. Part slots live at mpaPropParts[mu16PartsIndex + (partIndex - 1)]; the
+    // part id spliced into the volume-instance id is 1-based.
+    void PropCellManager::RemovePropPartsFromSimIfPhysical(PropEntityInstance* lpProp,
+                                                           const PropTypeData* lpType,
+                                                           PropVolumeInstanceID lPropVolumeInstanceID,
+                                                           PropEntityIO::OutputBuffer_PreScene* lpOutput)
+    {
+        PropPartEntityInstance* lpaParts = &mpaPropParts[lpProp->GetFirstPartIndex()];
+        PropPartEntityInstance* lpPart;
+        PropVolumeInstanceID lPartVolumeInstanceId = lPropVolumeInstanceID;
+
+        for (s32 liPartIndex = 0; liPartIndex < lpType->muNumberOfParts; ++liPartIndex)
+        {
+            lpPart = &lpaParts[liPartIndex];
+            lPartVolumeInstanceId.SetPartIndex(liPartIndex + 1);
+
+            if (lpPart->mbPhysical)
+            {
+                --miNumPartsInSim;
+                FreePhysicalPartSlot(lpPart->mu8PhysicsIndex);
+                lpOutput->GetPropInputInterface()->RemovePartInstance(lPartVolumeInstanceId.GetPropEntityID(), lpPart->mu8PhysicsIndex);
+                lpPart->mbPhysical = false;
+            }
+        }
+    }
+
+    // ========================================================================
     // @ 0x822E0128 (396 insns). THE function that makes a prop exist visually: flag the
     // prop as in-scene, tell the replay serialiser (record side only), sanity-check the
     // world transform, then push the entity into the scene manager's octree.
@@ -515,58 +791,71 @@ namespace BrnWorld
                                 lpType->mfSphereRadius);
     }
 
-    // ========================================================================
-    // @ 0x822E09F0 (100 insns). Take a whole (non-smashed, non-physical) prop back out of
-    // the scene octree.
-    void PropCellManager::RemovePropFromScene(PropEntityInstance* lpProp, const PropTypeData* lpType,
-                                              PropVolumeInstanceID lPropVolumeInstanceID,
-                                              InSceneUpdateInterface* lpSceneUpdate,
-                                              BrnReplays::PropEntitySerialiser* lpSerialiser,
-                                              s32 liZoneId, s32 liPropIndexInZone)
-    {
-        CGS_ASSERT_AT(lpProp->IsAddedToScene(), "lpProp->IsAddedToScene()", CGS_ARTIST_FILE, 871);
-        CGS_ASSERT_AT(!lpProp->IsAddedToContactGen(), "!lpProp->IsAddedToContactGen()", CGS_ARTIST_FILE, 872);
-        CGS_ASSERT_AT(!lpProp->IsPhysical(), "!lpProp->IsPhysical()", CGS_ARTIST_FILE, 873);
-
-        lpProp->SetAddedToSceneFalse();
-
-        if (!lpSerialiser->IsPlaying())
-        {
-            lpSerialiser->SetPropAddedToScene(liZoneId, liPropIndexInZone, 0);
-        }
-
-        --mu16NumberOfPropEntitiesInScene;
-
-        lpSceneUpdate->RemoveEntity(lPropVolumeInstanceID.GetPropEntityID(), false);
-    }
-
-    // ========================================================================
-    // @ 0x822E0B80 (137 insns). The smashed-prop twin: one scene entity per PART comes out.
-    // Part indices are 1-based (the packed PropEntityID reserves 0 for "the whole prop").
-    void PropCellManager::RemovePropPartsFromScene(PropEntityInstance* lpProp, const PropTypeData* lpType,
-                                                   PropVolumeInstanceID lPropVolumeInstanceID,
-                                                   InSceneUpdateInterface* lpSceneInput,
-                                                   BrnReplays::PropEntitySerialiser* lpSerialiser,
-                                                   s32 liZoneId, s32 liPropIndexInZone)
-    {
-        CGS_ASSERT_AT(lpProp->IsAddedToScene(), "lpProp->IsAddedToScene()", CGS_ARTIST_FILE, 913);
-        CGS_ASSERT_AT(!lpProp->IsAddedToContactGen(), "!lpProp->IsAddedToContactGen()", CGS_ARTIST_FILE, 914);
-        CGS_ASSERT_AT(lpProp->IsSmashed(), "lpProp->IsSmashed()", CGS_ARTIST_FILE, 915);
-
-        lpProp->SetAddedToSceneFalse();
-
-        if (!lpSerialiser->IsPlaying())
-        {
-            lpSerialiser->SetPropAddedToScene(liZoneId, liPropIndexInZone, 0);
-        }
-
-        for (s32 liPartIndex = 0; liPartIndex < lpType->muNumberOfParts; ++liPartIndex)
-        {
-            lPropVolumeInstanceID.SetPartIndex(liPartIndex + 1);
-            --mu16NumberOfPropEntitiesInScene;
-            lpSceneInput->RemoveEntity(lPropVolumeInstanceID.GetPropEntityID(), false);
-        }
-    }
+// ============================================================================
+// FOLDED FROM BrnPropCellManager_wQ4.cpp (wave Q4) on 2026-09-15 by tools/work/fold_partfiles.py.
+// The partfile's own header follows verbatim (its address annotations are the
+// evidence trail); its bodies come after it.
+// ============================================================================
+// ============================================================================
+// b5-decomp/src/GameSource/World/EntityModules/PropEntityModule/BrnPropCellManager_wQ4.cpp
+//
+// WAVE Q4 (2026-08-18) -- the four BrnWorld::PropCellManager CONTACT-GENERATION bodies.
+// These are the functions that make a loaded prop COLLIDABLE: they register each of the
+// prop's (or, once smashed, each of its parts') collision volumes with the scene manager
+// so the broad phase can produce a car-vs-prop overlap at all.
+//
+//     AddPropToContactGeneration            @0x822DF6C8  (199 insns)
+//     AddPropPartsToContactGeneration       @0x822DF9D8  (186 insns)
+//     RemovePropFromContactGeneration       @0x822C6318  ( 72 insns)
+//     RemovePropPartsFromContactGeneration  @0x822C6430  ( 79 insns)
+//
+// They live in this partfile rather than in BrnPropCellManager.cpp only because that TU is
+// concurrently owned by another session; they are ordinary members of PropCellManager and
+// belong to the same ledger TU (class:BrnWorld::PropCellManager).
+//
+// ---- WHY THEY WERE PARKED, AND WHAT RETIRED THE PARK ------------------------------------
+// All four splice a VOLUME INDEX into the LOW BYTE of the 64-bit PropVolumeInstanceID
+// (`clrrdi r,id,8; or index`) and hand the WHOLE 64-BIT WORD to the scene. The committed
+// InSceneUpdateInterface collision entry points took a 32-bit CgsSceneManager::EntityId,
+// which would have DISCARDED that index -- every volume of a prop keying to one scene id.
+// Wave Q4 landed the two missing pieces, both DWARF-shaped and both additive:
+//   * CgsSceneManager::VolumeInstanceId::SetVolumeIndex/GetVolumeIndex/GetEntityIDOwner
+//     (DWARF CgsVolumeInstanceId.h:92 / :115 / :106) and the wrapper's
+//     BrnWorld::PropVolumeInstanceID::SetVolumeNumber/GetVolumeNumber
+//     (DWARF BrnPropEntityID.h:181 / :199) -- the asm-attested splice.
+//   * InSceneUpdateInterface::AddVolumeInstance(VolumeInstanceId, VolumeId, const
+//     Matrix44Affine&) @0x822CB650 and AddForCollision(VolumeInstanceId, CullingGroup,
+//     BodyState, Vector3, EAddForCollisionCacheOptions) @0x822B1860 -- the DecFIGS DWARF's
+//     ONLY spelling of those two producers (CgsSceneManagerIO_SceneUpdate.h:464 / :476;
+//     there is NO EntityId form in the DWARF at all). The 64-bit RemoveForCollision /
+//     RemoveVolumeInstance were already present as header inlines (ghost-car wave).
+//
+// ---- SOURCE OF TRUTH --------------------------------------------------------------------
+// Every body below is decoded from the raw `assembly` array of the per-address IDA JSON
+// under .ida-exports/BURNOUT_X360_ARTIST.XEX (the Hex-Rays pseudocode was used only to
+// recover the two long assert literals, which it prints in full). Console byte offsets are
+// quoted as PROVENANCE ONLY -- every field is reached BY NAME (gotcha 1).
+//
+// ---- THE TWO MAGIC ARGUMENTS AddForCollision IS HANDED -----------------------------------
+// The three scalars are hoisted out of the loop by the compiler and stored straight into the
+// stack event record, so the asm shows them as bare immediates rather than as call arguments:
+//     AddPropToContactGeneration       0x822DF824  stw 7 -> event+0x18 (mCullGroup)
+//                                      0x822DF82C  stb 2 -> event+0x1C (muBodyState)
+//                                      0x822DF830  stb 2 -> event+0x1D (muCacheOptions)
+//     AddPropPartsToContactGeneration  0x822DFB14  stw 8 -> event+0x18 (mCullGroup)
+//                                      0x822DFB24  stb 2 -> event+0x1C
+//                                      0x822DFB28  stb 2 -> event+0x1D
+// 2 == rw::physics::FROZEN_BODY (rigidbody.h) and 2 == E_DO_NOT_ADD_TO_CACHE_MANAGER
+// (CgsSceneManagerIO_EventAddForCollision.h) -- both named below rather than left as 2.
+//
+// ⚠️ THE CULLING GROUP IS **7 FOR PROPS AND 8 FOR PROP PARTS** -- they are two different
+// groups, not a transcription slip. Independently corroborated by the console's own culling
+// table: WorldModule::Prepare stage 3 (BrnWorldModule.cpp:877-886, itself transcribed from
+// @0x827D53B0) disables exactly ten pairs, and they are {7,8} x {1,6,5,3,9} -- i.e. the two
+// prop groups against the same five world groups. Nothing else in the table uses 7 or 8.
+// No named enum for these ids exists anywhere in the DWARF or the tree, so they are named
+// here as file-local constants with that attestation rather than spelled as literals four
+// times.
 
     // ========================================================================
     // @ 0x822E0758 (166 insns). The smashed-prop twin of AddPropToScene: instead of one
@@ -655,143 +944,56 @@ namespace BrnWorld
     }
 
     // ========================================================================
-    // @ 0x822DFF48 (68 insns). Release the prop's physical slot and tell the prop manager
-    // to drop its rigid body; the prop drops back to E_MOVED.
-    void PropCellManager::RemovePropFromSim(PropEntityInstance* lpProp, const PropTypeData* lpType,
-                                            PropVolumeInstanceID lPropVolumeInstanceID,
-                                            PropInputInterface* lpPropPhysicsInterface)
+    // @ 0x822E09F0 (100 insns). Take a whole (non-smashed, non-physical) prop back out of
+    // the scene octree.
+    void PropCellManager::RemovePropFromScene(PropEntityInstance* lpProp, const PropTypeData* lpType,
+                                              PropVolumeInstanceID lPropVolumeInstanceID,
+                                              InSceneUpdateInterface* lpSceneUpdate,
+                                              BrnReplays::PropEntitySerialiser* lpSerialiser,
+                                              s32 liZoneId, s32 liPropIndexInZone)
     {
-        CGS_ASSERT_AT(lpProp->IsAddedToSim(), "lpProp->IsAddedToSim()", CGS_ARTIST_UNITY_BRNPROPCELLMANAGER_CPP_FILE, 661);
-        CGS_ASSERT_AT(lpProp->IsPhysicsEnabled(), "lpProp->IsPhysicsEnabled()", CGS_ARTIST_UNITY_BRNPROPCELLMANAGER_CPP_FILE, 662);
+        CGS_ASSERT_AT(lpProp->IsAddedToScene(), "lpProp->IsAddedToScene()", CGS_ARTIST_FILE, 871);
+        CGS_ASSERT_AT(!lpProp->IsAddedToContactGen(), "!lpProp->IsAddedToContactGen()", CGS_ARTIST_FILE, 872);
+        CGS_ASSERT_AT(!lpProp->IsPhysical(), "!lpProp->IsPhysical()", CGS_ARTIST_FILE, 873);
 
-        const s32 liPhysicalPropIndex = lpProp->GetPhysicsIndex();
-        FreePhysicalPropSlot(liPhysicalPropIndex);
+        lpProp->SetAddedToSceneFalse();
 
-        --miNumPropsInSim;
-        CGS_ASSERT_AT(miNumPropsInSim >= 0, "miNumPropsInSim >= 0", CGS_ARTIST_UNITY_BRNPROPCELLMANAGER_CPP_FILE, 668);
+        if (!lpSerialiser->IsPlaying())
+        {
+            lpSerialiser->SetPropAddedToScene(liZoneId, liPropIndexInZone, 0);
+        }
 
-        lpPropPhysicsInterface->RemovePropInstance(lPropVolumeInstanceID.GetPropEntityID(), liPhysicalPropIndex);
+        --mu16NumberOfPropEntitiesInScene;
 
-        lpProp->SetState(E_MOVED);
+        lpSceneUpdate->RemoveEntity(lPropVolumeInstanceID.GetPropEntityID(), false);
     }
 
     // ========================================================================
-    // @ 0x822E0058 (55 insns). For a smashed prop: release every part that is currently
-    // simulated. Part slots live at mpaPropParts[mu16PartsIndex + (partIndex - 1)]; the
-    // part id spliced into the volume-instance id is 1-based.
-    void PropCellManager::RemovePropPartsFromSimIfPhysical(PropEntityInstance* lpProp,
-                                                           const PropTypeData* lpType,
-                                                           PropVolumeInstanceID lPropVolumeInstanceID,
-                                                           PropEntityIO::OutputBuffer_PreScene* lpOutput)
+    // @ 0x822E0B80 (137 insns). The smashed-prop twin: one scene entity per PART comes out.
+    // Part indices are 1-based (the packed PropEntityID reserves 0 for "the whole prop").
+    void PropCellManager::RemovePropPartsFromScene(PropEntityInstance* lpProp, const PropTypeData* lpType,
+                                                   PropVolumeInstanceID lPropVolumeInstanceID,
+                                                   InSceneUpdateInterface* lpSceneInput,
+                                                   BrnReplays::PropEntitySerialiser* lpSerialiser,
+                                                   s32 liZoneId, s32 liPropIndexInZone)
     {
-        PropPartEntityInstance* lpaParts = &mpaPropParts[lpProp->GetFirstPartIndex()];
-        PropPartEntityInstance* lpPart;
-        PropVolumeInstanceID lPartVolumeInstanceId = lPropVolumeInstanceID;
+        CGS_ASSERT_AT(lpProp->IsAddedToScene(), "lpProp->IsAddedToScene()", CGS_ARTIST_FILE, 913);
+        CGS_ASSERT_AT(!lpProp->IsAddedToContactGen(), "!lpProp->IsAddedToContactGen()", CGS_ARTIST_FILE, 914);
+        CGS_ASSERT_AT(lpProp->IsSmashed(), "lpProp->IsSmashed()", CGS_ARTIST_FILE, 915);
+
+        lpProp->SetAddedToSceneFalse();
+
+        if (!lpSerialiser->IsPlaying())
+        {
+            lpSerialiser->SetPropAddedToScene(liZoneId, liPropIndexInZone, 0);
+        }
 
         for (s32 liPartIndex = 0; liPartIndex < lpType->muNumberOfParts; ++liPartIndex)
         {
-            lpPart = &lpaParts[liPartIndex];
-            lPartVolumeInstanceId.SetPartIndex(liPartIndex + 1);
-
-            if (lpPart->mbPhysical)
-            {
-                --miNumPartsInSim;
-                FreePhysicalPartSlot(lpPart->mu8PhysicsIndex);
-                lpOutput->GetPropInputInterface()->RemovePartInstance(lPartVolumeInstanceId.GetPropEntityID(), lpPart->mu8PhysicsIndex);
-                lpPart->mbPhysical = false;
-            }
+            lPropVolumeInstanceID.SetPartIndex(liPartIndex + 1);
+            --mu16NumberOfPropEntitiesInScene;
+            lpSceneInput->RemoveEntity(lPropVolumeInstanceID.GetPropEntityID(), false);
         }
-    }
-
-    // ========================================================================
-    // @ 0x822A9FA8 (22 insns). Would adding this type's PART volumes (and dropping its
-    // whole-prop volumes) still leave the scene inside the prop-volume budget?
-    bool PropCellManager::CanAddPartVolumes(const PropTypeData* lpType)
-    {
-        // DWARF locals: int32_t liPartIndex (cpp:397), int32_t liNumVolumesNeeded (cpp:400);
-        // the loop count compares signed (cmpwi / ble at 0x822A9FB0).
-        // The count is the uint8_t muNumberOfParts (DWARF), promoted to int for the compare.
-        s32 liNumVolumesNeeded = 0;
-        for (s32 liPartIndex = 0; liPartIndex < lpType->muNumberOfParts; ++liPartIndex)
-        {
-            liNumVolumesNeeded += lpType->GetPartVolumeGroups()[liPartIndex].GetNumberOfVolumes();
-        }
-
-        // The whole-prop volumes go away as the part volumes arrive, so only the delta
-        // counts (asm subtracts mu8NumberOfVolumes then truncates to 16 bits).
-        const u16 lu16Delta = static_cast<u16>(liNumVolumesNeeded - lpType->GetNumberOfVolumes());
-        return (static_cast<u32>(lu16Delta) + mu16NumberOfPropVolumesInScene)
-               < KU_MAX_PROP_VOLUMES_IN_SCENE;
-    }
-
-    // ========================================================================
-    // @ 0x822BBE08.
-    // result = &mpaPropParts[ (u16)(lEntityId.GetPartIndex()
-    //                                + mpaProps[lEntityId.GetEntityIndex()].mu16PartsIndex - 1) ]
-    // The asm inlines the PropEntityID owner tripwire three times (once explicitly, once
-    // inside the prop-slot fetch, once inside the part-index fetch); reproduced in order.
-    PropPartEntityInstance* PropCellManager::GetPart(PropEntityID lEntityId)
-    {
-        CGS_ASSERT_AT(lEntityId.GetEntityIndex() < KU_MAX_LOADED_PROP_INSTANCES_PROPCELLMANAGER,
-                   "lEntityId.GetEntityIndex() < BrnPhysics::Props::KU_MAX_LOADED_PROP_INSTANCES", CGS_ARTIST_BRNPROPCELLMANAGER_H_FILE, 573); // :573
-
-        const PropEntityInstance* lpParentProp = &mpaProps[lEntityId.GetEntityIndex()];
-        u16 luPartIndex = lpParentProp->mu16PartsIndex;
-        luPartIndex += lEntityId.GetPartIndex() - 1;
-        PropPartEntityInstance* lpPart = &mpaPropParts[luPartIndex];
-        return lpPart;
-    }
-
-    // @ 0x822A4130. Linear scan of the loaded-cell registry for lCellId.
-    // The X360 compares the two u16 halves separately (`lhz` at +0 and +2), which is
-    // exactly PropCellId::operator== -- see the cell-id convention note in the header.
-    bool PropCellManager::IsCellLoaded(PropCellId lCellId) const
-    {
-        for (s32 liCell = 0; liCell < miNumLoadedCells; ++liCell)
-        {
-            if (maCells[liCell].GetId() == lCellId)
-            {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    // @ 0x822BBF10. Release a physical-prop slot: assert the slot is valid + currently set,
-    // then clear its bit. The unsigned index compares reproduce the -1 sentinel failing the
-    // < 15 bounds path (the CgsBitArray IsBitSet[] / UnSetBit bounds checks, inlined here).
-    void PropCellManager::FreePhysicalPropSlot(s32 liPhysicsIndex)
-    {
-        CGS_ASSERT_AT(liPhysicsIndex != -1, "liProp != -1", CGS_ARTIST_BRNPROPCELLMANAGER_H_FILE, 611);                           // BrnPropCellManager.h:611
-        CGS_ASSERT_AT(mPhysicalProps.IsBitSet(static_cast<u32>(liPhysicsIndex)),
-                   "mPhysicalProps.IsBitSet( liProp )", CGS_ARTIST_BRNPROPCELLMANAGER_H_FILE, 612);                            // BrnPropCellManager.h:612
-        mPhysicalProps.UnSetBit(static_cast<u32>(liPhysicsIndex));
-    }
-
-    // @ 0x822BC0A0. Release a physical-part slot (30-bit array; asserts liPart != -1).
-    void PropCellManager::FreePhysicalPartSlot(s32 liPhysicsIndex)
-    {
-        CGS_ASSERT_AT(liPhysicsIndex != -1, "liPart!= -1", CGS_ARTIST_BRNPROPCELLMANAGER_H_FILE, 624);                            // BrnPropCellManager.h:624
-        CGS_ASSERT_AT(mPhysicalParts.IsBitSet(static_cast<u32>(liPhysicsIndex)),
-                   "mPhysicalParts.IsBitSet( liPart )", CGS_ARTIST_BRNPROPCELLMANAGER_H_FILE, 625);                            // BrnPropCellManager.h:625
-        mPhysicalParts.UnSetBit(static_cast<u32>(liPhysicsIndex));
-    }
-
-    // @ 0x822BC230. Accumulate the frame time step into a physical prop's time-in-sim.
-    // The asm asserts the < 15 bounds (inlined IsBitSet[]) then that the slot bit is set.
-    void PropCellManager::IncrementPropsTimeInSim(u32 luPhysicsIndex, f32 lfTimeStep)
-    {
-        CGS_ASSERT_AT(mPhysicalProps.IsBitSet(luPhysicsIndex),
-                   "mPhysicalProps.IsBitSet( liPhysicalPropIndex )", CGS_ARTIST_BRNPROPCELLMANAGER_H_FILE, 639);               // BrnPropCellManager.h:639
-        maPhysicalPropParams[luPhysicsIndex].mfTimeInSim += lfTimeStep;
-    }
-
-    // @ 0x822BC380. Accumulate the frame time step into a physical part's time-in-sim.
-    void PropCellManager::IncrementPartsTimeInSim(u32 luPhysicsIndex, f32 lfTimeStep)
-    {
-        CGS_ASSERT_AT(mPhysicalParts.IsBitSet(luPhysicsIndex),
-                   "mPhysicalParts.IsBitSet( liPhysicalPartIndex )", CGS_ARTIST_BRNPROPCELLMANAGER_H_FILE, 652);               // BrnPropCellManager.h:652
-        maPhysicalPartParams[luPhysicsIndex].mfTimeInSim += lfTimeStep;
     }
 
     // @ 0x822E1600. Per-frame sweep called by PropEntityModule::PreSceneUpdate. Walks the
@@ -837,6 +1039,7 @@ namespace BrnWorld
                     if (!lpProp->IsSmashed())
                     {
                         PropVolumeInstanceID lVolumeInstanceId;
+                        lVolumeInstanceId.Construct();
                         lVolumeInstanceId.SetEntityIndex(static_cast<u16>(liPropIndex));
 
                         const VecFloat lvfDistanceSquared = MagnitudeSquared(lPosition - lpProp->GetWorldTransform().Pos());
@@ -861,280 +1064,6 @@ namespace BrnWorld
                         }
                     }
                 }
-            }
-        }
-    }
-}
-
-// ============================================================================
-// FOLDED FROM BrnPropCellManager_wQ4.cpp (wave Q4) on 2026-09-15 by tools/work/fold_partfiles.py.
-// The partfile's own header follows verbatim (its address annotations are the
-// evidence trail); its bodies come after it.
-// ============================================================================
-// ============================================================================
-// b5-decomp/src/GameSource/World/EntityModules/PropEntityModule/BrnPropCellManager_wQ4.cpp
-//
-// WAVE Q4 (2026-08-18) -- the four BrnWorld::PropCellManager CONTACT-GENERATION bodies.
-// These are the functions that make a loaded prop COLLIDABLE: they register each of the
-// prop's (or, once smashed, each of its parts') collision volumes with the scene manager
-// so the broad phase can produce a car-vs-prop overlap at all.
-//
-//     AddPropToContactGeneration            @0x822DF6C8  (199 insns)
-//     AddPropPartsToContactGeneration       @0x822DF9D8  (186 insns)
-//     RemovePropFromContactGeneration       @0x822C6318  ( 72 insns)
-//     RemovePropPartsFromContactGeneration  @0x822C6430  ( 79 insns)
-//
-// They live in this partfile rather than in BrnPropCellManager.cpp only because that TU is
-// concurrently owned by another session; they are ordinary members of PropCellManager and
-// belong to the same ledger TU (class:BrnWorld::PropCellManager).
-//
-// ---- WHY THEY WERE PARKED, AND WHAT RETIRED THE PARK ------------------------------------
-// All four splice a VOLUME INDEX into the LOW BYTE of the 64-bit PropVolumeInstanceID
-// (`clrrdi r,id,8; or index`) and hand the WHOLE 64-BIT WORD to the scene. The committed
-// InSceneUpdateInterface collision entry points took a 32-bit CgsSceneManager::EntityId,
-// which would have DISCARDED that index -- every volume of a prop keying to one scene id.
-// Wave Q4 landed the two missing pieces, both DWARF-shaped and both additive:
-//   * CgsSceneManager::VolumeInstanceId::SetVolumeIndex/GetVolumeIndex/GetEntityIDOwner
-//     (DWARF CgsVolumeInstanceId.h:92 / :115 / :106) and the wrapper's
-//     BrnWorld::PropVolumeInstanceID::SetVolumeNumber/GetVolumeNumber
-//     (DWARF BrnPropEntityID.h:181 / :199) -- the asm-attested splice.
-//   * InSceneUpdateInterface::AddVolumeInstance(VolumeInstanceId, VolumeId, const
-//     Matrix44Affine&) @0x822CB650 and AddForCollision(VolumeInstanceId, CullingGroup,
-//     BodyState, Vector3, EAddForCollisionCacheOptions) @0x822B1860 -- the DecFIGS DWARF's
-//     ONLY spelling of those two producers (CgsSceneManagerIO_SceneUpdate.h:464 / :476;
-//     there is NO EntityId form in the DWARF at all). The 64-bit RemoveForCollision /
-//     RemoveVolumeInstance were already present as header inlines (ghost-car wave).
-//
-// ---- SOURCE OF TRUTH --------------------------------------------------------------------
-// Every body below is decoded from the raw `assembly` array of the per-address IDA JSON
-// under .ida-exports/BURNOUT_X360_ARTIST.XEX (the Hex-Rays pseudocode was used only to
-// recover the two long assert literals, which it prints in full). Console byte offsets are
-// quoted as PROVENANCE ONLY -- every field is reached BY NAME (gotcha 1).
-//
-// ---- THE TWO MAGIC ARGUMENTS AddForCollision IS HANDED -----------------------------------
-// The three scalars are hoisted out of the loop by the compiler and stored straight into the
-// stack event record, so the asm shows them as bare immediates rather than as call arguments:
-//     AddPropToContactGeneration       0x822DF824  stw 7 -> event+0x18 (mCullGroup)
-//                                      0x822DF82C  stb 2 -> event+0x1C (muBodyState)
-//                                      0x822DF830  stb 2 -> event+0x1D (muCacheOptions)
-//     AddPropPartsToContactGeneration  0x822DFB14  stw 8 -> event+0x18 (mCullGroup)
-//                                      0x822DFB24  stb 2 -> event+0x1C
-//                                      0x822DFB28  stb 2 -> event+0x1D
-// 2 == rw::physics::FROZEN_BODY (rigidbody.h) and 2 == E_DO_NOT_ADD_TO_CACHE_MANAGER
-// (CgsSceneManagerIO_EventAddForCollision.h) -- both named below rather than left as 2.
-//
-// ⚠️ THE CULLING GROUP IS **7 FOR PROPS AND 8 FOR PROP PARTS** -- they are two different
-// groups, not a transcription slip. Independently corroborated by the console's own culling
-// table: WorldModule::Prepare stage 3 (BrnWorldModule.cpp:877-886, itself transcribed from
-// @0x827D53B0) disables exactly ten pairs, and they are {7,8} x {1,6,5,3,9} -- i.e. the two
-// prop groups against the same five world groups. Nothing else in the table uses 7 or 8.
-// No named enum for these ids exists anywhere in the DWARF or the tree, so they are named
-// here as file-local constants with that attestation rather than spelled as literals four
-// times.
-
-namespace BrnWorld
-{
-    // DWARF BrnCullingGroups.h:28 / :31; ARTIST 0x822DF824 (7) and 0x822DFB14 (8).
-    const CgsSceneManager::SceneManagerIO::InEventAddForCollision::CullingGroup K_CULLINGGROUP_PROPS = 7;
-    const CgsSceneManager::SceneManagerIO::InEventAddForCollision::CullingGroup K_CULLINGGROUP_PROP_PARTS = 8;
-
-    // ========================================================================
-    // @ 0x822DF6C8. Register a whole (un-smashed) prop's collision volumes with the scene,
-    // one InEventAddVolumeInstance + one InEventAddForCollision per volume.
-    //
-    // ASM SPINE (0x822DF6C8..0x822DF9D4):
-    //   0x822DF6F0..0x822DF740  four lvx128/stvx128 lanes copy lpProp->mWorldTransform into a
-    //                           64-byte stack local ONCE, before any tripwire; that local is
-    //                           what every AddVolumeInstance in the loop is handed (r6).
-    //   0x822DF6F8/0x822DF714   `lbz 0x4A(prop)` + `rlwinm 0,29,29` == mu8Flags & 4
-    //                           -> assert "!lpProp->IsAddedToContactGen()", line 280.
-    //   0x822DF76C..0x822DF790  `lhz 0x90C(this)` > 0xC80 -> the budget assert, line 282.
-    //   0x822DF794..0x822DF7DC  `lbz 0x5E(type)` + count >= 0xC80 -> "Too many prop volumes\n"
-    //                           and RETURN (no flag is set, nothing is queued).
-    //   0x822DF7E0..0x822DF7EC  `clrlwi r10,r11,31` == mu8Flags & 1 -> return when clear.
-    //   0x822DF7F0/0x822DF7FC   `ori 4` -> set KU_ADDED_TO_CONTACT_GEN_BIT.
-    //   0x822DF800..0x822DF808  zero-volume early out.
-    //   0x822DF884..0x822DF9C4  the per-volume loop.
-    //
-    // ⚠️ MEASURED, NOT ASSUMED -- BOTH EARLY RETURNS LEAVE THE PROP UN-FLAGGED. The budget
-    // guard (`blt` at 0x822DF7A4) and the physics-enabled guard (`beq` at 0x822DF7EC) both
-    // branch to the shared epilogue at 0x822DF9C8, and the `ori 4` that sets
-    // KU_ADDED_TO_CONTACT_GEN_BIT is at 0x822DF7F0 -- i.e. AFTER both. A prop that is over
-    // budget, or whose physics is disabled, is not marked as added and so is not removed
-    // later either; that is the shipped behaviour, not an oversight to smooth over.
-    void PropCellManager::AddPropToContactGeneration(PropEntityInstance* lpProp,
-                                                     const PropTypeData* lpType,
-                                                     PropVolumeInstanceID lPropVolumeInstanceID,
-                                                     InSceneUpdateInterface* lpSceneInput)
-    {
-        PropVolumeID lVolumeId;
-        Matrix44Affine lTransform = lpProp->GetWorldTransform();
-
-        CGS_ASSERT_AT(!lpProp->IsAddedToContactGen(), "!lpProp->IsAddedToContactGen()", CGS_ARTIST_FILE, 280);
-        CGS_ASSERT_AT(mu16NumberOfPropVolumesInScene <= KU_MAX_PROP_VOLUMES_IN_SCENE,
-                   "mu16NumberOfPropVolumesInScene <= BrnPhysics::Props::KU_MAX_PROP_COLLISION_VOLUMES_IN_SCENE", CGS_ARTIST_FILE, 282);
-
-        if (lpType->GetNumberOfVolumes() + mu16NumberOfPropVolumesInScene >= KU_MAX_PROP_VOLUMES_IN_SCENE)
-        {
-            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-            {
-                *CgsDev::Log::gpDebugPrint << "Too many prop volumes\n";
-            }
-            return;
-        }
-
-        if (lpProp->IsPhysicsEnabled())
-        {
-            lpProp->SetAddedToContactGenTrue();
-
-            for (s32 liCollisionVolumeIndex = 0; liCollisionVolumeIndex < lpType->GetNumberOfVolumes(); ++liCollisionVolumeIndex)
-            {
-                lVolumeId.Set(lpProp->GetTypeId(), static_cast<u8>(liCollisionVolumeIndex));
-                lPropVolumeInstanceID.SetVolumeNumber(static_cast<u8>(liCollisionVolumeIndex));
-                ++mu16NumberOfPropVolumesInScene;
-
-                lpSceneInput->AddVolumeInstance(lPropVolumeInstanceID, lVolumeId, lTransform);
-                lpSceneInput->AddForCollision(lPropVolumeInstanceID, K_CULLINGGROUP_PROPS, rw::physics::FROZEN_BODY,
-                                              rw::math::vpu::GetVector3_Zero(),
-                                              CgsSceneManager::SceneManagerIO::E_DO_NOT_ADD_TO_CACHE_MANAGER);
-            }
-        }
-    }
-
-    // ========================================================================
-    // @ 0x822DF9D8. The SMASHED-prop twin: the whole-prop volumes are gone and each PART
-    // contributes its own volume group instead.
-    //
-    // ASM SPINE (0x822DF9D8..0x822DFCB0):
-    //   0x822DFA10  bl CanAddPartVolumes(lpType); on false -> "Too many prop volumes\n", return.
-    //   0x822DFA58..0x822DFA64  `ori 4` unconditionally (NO IsAddedToContactGen tripwire here,
-    //                           and NO physics-enabled guard -- both are the Add twin's, not
-    //                           this one's; transcribed, not harmonised).
-    //   0x822DFA68  `lbz 0x5D(type)` == muNumberOfParts -> zero-part early out.
-    //   0x822DFA6C  `lbz 0x5E(type)` == muNumberOfVolumes, used as the RUNNING PropVolumeID
-    //               volume NUMBER base: the parts' volume numbers continue after the
-    //               whole-prop volumes (`addi r25,r25,1` per part volume at 0x822DFC60).
-    //   0x822DFACC..0x822DFCA0  outer loop over parts, inner loop over that part's volumes.
-    //
-    // ⚠️ TWO DIFFERENT INDICES, DELIBERATELY -- do not collapse them into one counter.
-    // The PropVolumeID is given the RUNNING number (r25, continuing past the prop's own
-    // volumes): `clrlwi r5, r25, 24` at 0x822DFB34 is PropVolumeID::Set's second argument.
-    // The PropVolumeInstanceID is given the PER-PART volume index (r29, restarting at 0 for
-    // every part): `clrlwi r11, r29, 24` at 0x822DFB30 is what the `or` at 0x822DFB44
-    // splices into the id's low byte.
-    void PropCellManager::AddPropPartsToContactGeneration(PropEntityInstance* lpProp,
-                                                          PropPartEntityInstance* lpaParts,
-                                                          const PropTypeData* lpType,
-                                                          PropVolumeInstanceID lPropVolumeInstanceID,
-                                                          InSceneUpdateInterface* lpSceneInput)
-    {
-        s32 liPartsCollisionVolumeIndex;
-        s32 liCollisionVolumeIndex;
-        s32 liPartIndex;
-        PropVolumeID lVolumeId;
-        PropPartEntityInstance* lpPart;
-
-        if (!CanAddPartVolumes(lpType))
-        {
-            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-            {
-                *CgsDev::Log::gpDebugPrint << "Too many prop volumes\n";
-            }
-            return;
-        }
-
-        lpProp->SetAddedToContactGenTrue();
-
-        // The parts' volume numbers continue after the whole prop's.
-        liCollisionVolumeIndex = lpType->GetNumberOfVolumes();
-
-        for (liPartIndex = 0; liPartIndex < lpType->muNumberOfParts; ++liPartIndex)
-        {
-            lpPart = &lpaParts[liPartIndex];
-            lPropVolumeInstanceID.SetPartIndex(liPartIndex + 1);
-
-            for (liPartsCollisionVolumeIndex = 0; liPartsCollisionVolumeIndex < lpType->GetParts()[liPartIndex].GetNumberOfVolumes();
-                 ++liPartsCollisionVolumeIndex)
-            {
-                lPropVolumeInstanceID.SetVolumeNumber(static_cast<u8>(liPartsCollisionVolumeIndex));
-                lVolumeId.Set(lpProp->GetTypeId(), static_cast<u8>(liCollisionVolumeIndex));
-
-                lpSceneInput->AddVolumeInstance(lPropVolumeInstanceID, lVolumeId, lpPart->mWorldTransform);
-                lpSceneInput->AddForCollision(lPropVolumeInstanceID, K_CULLINGGROUP_PROP_PARTS, rw::physics::FROZEN_BODY,
-                                              rw::math::vpu::GetVector3_Zero(),
-                                              CgsSceneManager::SceneManagerIO::E_DO_NOT_ADD_TO_CACHE_MANAGER);
-
-                ++mu16NumberOfPropVolumesInScene;
-                ++liCollisionVolumeIndex;
-            }
-        }
-    }
-
-    // ========================================================================
-    // @ 0x822C6318. Undo AddPropToContactGeneration volume by volume.
-    //
-    // ASM SPINE: `rlwinm 0,29,29` tripwire -> assert "lpProp->IsAddedToContactGen()" line 435
-    // (0x822C6338..0x822C6364); `andi. 0xFB` clears KU_ADDED_TO_CONTACT_GEN_BIT
-    // (0x822C6370/74); loop over `lbz 0x5E(type)` volumes doing splice -> owner tripwire ->
-    // RemoveForCollision -> owner tripwire -> RemoveVolumeInstance -> count -= 1
-    // (`add r11,r11,0xFFFF` on the u16 at 0x822C6410).
-    //
-    // ⚠️ CALL ORDER: RemoveForCollision FIRST, then RemoveVolumeInstance (0x822C63D8 then
-    // 0x822C6404). The PART twin below calls them the OTHER WAY ROUND. That asymmetry is in
-    // the shipped binary; both are transcribed as they are.
-    void PropCellManager::RemovePropFromContactGeneration(PropEntityInstance* lpProp,
-                                                          const PropTypeData* lpType,
-                                                          PropVolumeInstanceID lPropVolumeInstanceID,
-                                                          InSceneUpdateInterface* lpSceneInput)
-    {
-        CGS_ASSERT_AT(lpProp->IsAddedToContactGen(), "lpProp->IsAddedToContactGen()", CGS_ARTIST_FILE, 435);
-
-        lpProp->SetAddedToContactGenFalse();
-
-        for (s32 liCollisionVolumeIndex = 0; liCollisionVolumeIndex < lpType->GetNumberOfVolumes(); ++liCollisionVolumeIndex)
-        {
-            lPropVolumeInstanceID.SetVolumeNumber(static_cast<u8>(liCollisionVolumeIndex));
-            lpSceneInput->RemoveForCollision(lPropVolumeInstanceID);
-            lpSceneInput->RemoveVolumeInstance(lPropVolumeInstanceID);
-            --mu16NumberOfPropVolumesInScene;
-        }
-    }
-
-    // ========================================================================
-    // @ 0x822C6430. The smashed-prop twin of the remove above.
-    //
-    // ⚠️ MEASURED: there is NO "lpProp->IsAddedToContactGen()" tripwire in this body -- the
-    // flag is cleared unconditionally at 0x822C643C..0x822C6458 (`lbz 0x4A(r4)`, `andi. 0xFB`,
-    // `stb`) with no compare and no assert block anywhere before it. Its whole-prop sibling
-    // does assert. Not harmonised.
-    //
-    // ⚠️ CALL ORDER (the mirror of the note above): RemoveVolumeInstance FIRST (0x822C64EC),
-    // then RemoveForCollision (0x822C6518).
-    //
-    // Note the shipped signature carries NO lpFirstPart -- removal needs no transform, so it
-    // never touches the part instances, only the part TYPE volume counts (`lwz 0x40(type)`
-    // walked at the 0x30 console stride, count at `lbz 0x2C`).
-    void PropCellManager::RemovePropPartsFromContactGeneration(PropEntityInstance* lpProp,
-                                                               const PropTypeData* lpType,
-                                                               PropVolumeInstanceID lPropVolumeInstanceID,
-                                                               InSceneUpdateInterface* lpSceneUpdate)
-    {
-        s32 liCollisionVolumeIndex;
-        s32 liPartIndex;
-
-        lpProp->SetAddedToContactGenFalse();
-
-        for (liPartIndex = 0; liPartIndex < lpType->muNumberOfParts; ++liPartIndex)
-        {
-            lPropVolumeInstanceID.SetPartIndex(liPartIndex + 1);
-
-            for (liCollisionVolumeIndex = 0; liCollisionVolumeIndex < lpType->GetParts()[liPartIndex].GetNumberOfVolumes();
-                 ++liCollisionVolumeIndex)
-            {
-                lPropVolumeInstanceID.SetVolumeNumber(static_cast<u8>(liCollisionVolumeIndex));
-                lpSceneUpdate->RemoveVolumeInstance(lPropVolumeInstanceID);
-                lpSceneUpdate->RemoveForCollision(lPropVolumeInstanceID);
-                --mu16NumberOfPropVolumesInScene;
             }
         }
     }

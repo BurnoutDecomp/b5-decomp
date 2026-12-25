@@ -118,4 +118,21 @@ namespace BrnWorld
         bool                mbFailedNearMissChain; // +0x26C
         bool                mbCrashing;            // +0x26D
     };
+
+// BrnWorld::NearMissManager::HasThereBeenARecentNearMiss @ 0x822CD2E8. Reconstructed from
+// BURNOUT_X360_ARTIST.XEX. True iff either the traffic-vehicle near-miss list or the race-car
+// near-miss list currently holds a remembered vehicle.
+//
+// The X360 body inlines the traffic side's query (reads mTrafficNearMissData.maRecentTrafficNearMisses' count
+// word @ this+0x54, firing the CgsArray Construct/Clear assert, then tests count>0) and issues a
+// real call to the race-car side (mRaceCarNearMissData @ this+0x148). Both collapse to the same
+// public NearMissData<A,B>::HasThereBeenARecentNearMiss() query at source level; the compiler's
+// choice to inline one and call the other is a codegen detail with no observable difference.
+inline bool BrnWorld::NearMissManager::HasThereBeenARecentNearMiss() const
+{
+    // One `||` expression: ARTIST jumps straight to the `li 1` on the traffic side and
+    // re-normalises the race-car call's bool (clrlwi/cmplwi/li/beq/li, 0x822CD344..58).
+    return mTrafficNearMissData.HasThereBeenARecentNearMiss() ||
+           mRaceCarNearMissData.HasThereBeenARecentNearMiss();
+}
 }

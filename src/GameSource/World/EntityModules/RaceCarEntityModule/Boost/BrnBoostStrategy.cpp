@@ -99,209 +99,6 @@ bool BoostStrategy::Prepare()
     return true;
 }
 
-// UpdateChainExploits @0x822A5D18.  The vector dot/rsqrt sequence in the PPC
-// listing is the RenderWare Magnitude implementation, not scalar data widened
-// into a persistent VecFloat member.
-void BoostStrategy::UpdateChainExploits(Vector3 lCurrentPosition)
-{
-    if ((!mbBoostingLastUpdate && mbBoosting) || mbChainNotifyPending)
-    {
-        mStartPosition = lCurrentPosition;
-        mfTotalDistanceTraveled = 0.0f;
-    }
-
-    mbBoostingLastUpdate = mbBoosting;
-    // ARTIST tests the flag against true (`cmplwi r11, 1` / bnelr at 0x822A5D54).
-    if (mbBoosting == true)
-        mfTotalDistanceTraveled =
-            rw::math::vpu::Magnitude(mStartPosition - lCurrentPosition);
-}
-
-void BoostStrategy::SetForceBoost(bool lbForceBoost) // 0x822A5DC8
-{
-    mbForceBoost = lbForceBoost && mbBoosting;
-}
-
-bool BoostStrategy::GetIsChainNotifyPending(u32* lpOutNumChained) // 0x822A5DF0
-{
-    CGS_ASSERT_AT(lpOutNumChained != 0,
-        "lpOutNumChained",
-            "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\"
-            "../World/EntityModules/RaceCarEntityModule/Boost/BrnBoostStrategy.cpp", 471 /* ARTIST 0x822A5E14 */);
-
-    *lpOutNumChained = 0;
-    return false;
-}
-
-f32 BoostStrategy::GetCurrentBoostingTime() { return mfCurrentBoostingTime; } // 0x822A5E50
-bool BoostStrategy::IsBoosting() const { return mbBoosting; }                  // 0x822A5E58
-bool BoostStrategy::IsInAir() const { return mbInAir; }                       // 0x822A5E60
-bool BoostStrategy::IsDrifting() const { return mbDrifting; }                 // 0x822A5E68
-bool BoostStrategy::IsSpinning() const { return mfSpinAngle > KF_MIN_SPIN_ANGLE; }        // 0x822A5E70
-
-bool BoostStrategy::IsATrafficCheckPending() // 0x822A5E98
-{
-    // ARTIST tests first and clears only on the true path (lbz/cmplwi/beq, then li 0 / li 1 /
-    // stb at 0x822A5EA8..0x822A5EB0), unlike HasJustLostBoostChunk's unconditional read-clear.
-    if (mbJustTrafficChecked)
-    {
-        mbJustTrafficChecked = false;
-        return true;
-    }
-    return false;
-}
-
-bool BoostStrategy::HasJustLostBoostChunk() // 0x822A5EC0
-{
-    const bool lbLost = mbJustLostBoostChunk;
-    mbJustLostBoostChunk = false;
-    return lbLost;
-}
-
-bool BoostStrategy::IsOncoming() const { return mbOncoming; }          // 0x822A5ED8
-bool BoostStrategy::IsBoostFull() const { return mbIsBoostFull; }      // 0x822A5EE0
-bool BoostStrategy::IsTailgating() const { return mbIsTailgating; }    // 0x822A5EE8
-f32 BoostStrategy::GetBoostAmount() const { return mfBoostAmount; }    // 0x822A5EF0
-f32 BoostStrategy::GetMaxBoost() const { return mfMaxBoost; }          // 0x822A5EF8
-
-void BoostStrategy::SetCrashing(bool lbCrashing) // 0x822A5F00
-{
-    if (lbCrashing && !mbCrashing)
-        OnCrash();
-    mbCrashing = lbCrashing;
-}
-
-void BoostStrategy::SetInfiniteBoost(bool lbInfiniteBoost) // 0x822A5F60
-{
-    if (lbInfiniteBoost && !mbInfiniteBoost)
-        OnEnterInfiniteBoost();
-    mbInfiniteBoost = lbInfiniteBoost;
-}
-
-void BoostStrategy::SetSpeed(f32 lfSpeed) // 0x822A5FC0
-{
-    mfSpeed = lfSpeed;
-}
-
-// ----------------------------------------------------------------------------
-// OnModeStart @ 0x822A5FC8.
-//
-// Seed the boost bar for the mode that is starting. Four shapes, straight off the jump
-// table -- and note the DEFAULT arm is "do nothing", reached two different ways: the
-// `cmplwi cr6,r4,0xD / bgtlr cr6` guard at the top returns immediately for anything above
-// E_MODE_ONLINE_BURNING_HOME_RUN (so E_MODE_ONLINE_FREE_BURN(14),
-// E_MODE_ONLINE_FREE_BURN_LOBBY(15) and E_MODE_ONLINE_SHOWTIME(16) never touch the bar),
-// and six in-range modes route to the empty table slot at 0x822A6088.
-//
-// ⚠️ THE TWO ARMS ARE NOT THE SAME OPERATION. Modes 0/3/7/8 and 5 go through the VIRTUAL
-// AddBoost (slot 49, `lwz r11,0xC4(r10)` / `bctr`), which clamps and honours
-// mbBoostEarningEnabled / mbCrashing; modes 10/11/13 STORE mfBoostAmount (+0xA0) directly
-// (`stfs f0,0xA0(r3)`), bypassing all of that. Collapsing either into the other would
-// change what the bar does on a crashed or earning-disabled car.
-//
-// lbFlag is the caller's `*(a1 + 96404) == 2` -- BoostManager's current strategy-type
-// selector -- and only the online arm reads it.
-// ----------------------------------------------------------------------------
-void BoostStrategy::OnModeStart(BrnGameState::GameStateModuleIO::EGameModeType leGameModeType,
-                                bool lbFlag)
-{
-    switch (leGameModeType)
-    {
-    // jumptable 822A5FE4 cases 0,3,7,8 -- asm 0x822A6020.
-    case BrnGameState::GameStateModuleIO::E_MODE_OFFLINE_RACE:
-    case BrnGameState::GameStateModuleIO::E_MODE_ROAD_RAGE:
-    case BrnGameState::GameStateModuleIO::E_MODE_STUNT_ATTACK:
-    case BrnGameState::GameStateModuleIO::E_MODE_MARKED_MAN:
-        AddBoost(mfMaxBoost * 0.25f);
-        break;
-
-    // jumptable 822A5FE4 case 5 -- asm 0x822A6040.
-    case BrnGameState::GameStateModuleIO::E_MODE_BURNING_ROUTE:
-        AddBoost(mfMaxBoost);
-        break;
-
-    // jumptable 822A5FE4 cases 10,11,13 -- asm 0x822A6054.
-    case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_RACE:
-    case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE:
-    case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_BURNING_HOME_RUN:
-        if (lbFlag)
-        {
-            mfBoostAmount = mfMaxBoost * 0.9f;
-        }
-        else
-        {
-            mfBoostAmount = mfMaxBoost * 0.5f;
-        }
-        break;
-
-    // jumptable 822A5FE4 cases 1,2,4,6,9,12 (the empty slot at 0x822A6088), plus every
-    // mode > 13 via the `bgtlr` guard: the bar is left exactly as it was.
-    default:
-        break;
-    }
-}
-
-void BoostStrategy::SetBoostRequested(bool lbBoostRequested) // 0x822A6090
-{
-    // ARTIST 0x822A60C4: the || is materialised inside the allowed arm; the other arm stores false.
-    if (AreWeAllowedToBoost())
-        mbBoostRequested = lbBoostRequested || mbForceBoost;
-    else
-        mbBoostRequested = false;
-}
-
-void BoostStrategy::SetTailgating(bool lbTailgating,
-                                  EActiveRaceCarIndex leTailgatedCarIndex) // 0x822A6110
-{
-    mbIsTailgating = lbTailgating;
-    meTailgatedCarIndex = leTailgatedCarIndex;
-}
-
-void BoostStrategy::SetInAir(bool lbInAir) { mbInAir = lbInAir; }             // 0x822A6120
-void BoostStrategy::SetDrifting(bool lbDrifting) { mbDrifting = lbDrifting; } // 0x822A6128
-void BoostStrategy::SetSpinAngle(f32 lfSpinAngle) { mfSpinAngle = lfSpinAngle; } // 0x822A6130
-
-void BoostStrategy::SetOncomingState(OncomingState leOncomingState) // 0x822A6138
-{
-    if (mbCrashing)
-    {
-        mePreviousOncomingState = leOncomingState;
-        mbOncoming = false;
-        return;
-    }
-
-    const bool lbOncomingNow =
-        ((leOncomingState == E_ONCOMING_STATE_TRUE) &&
-         (mfSpeed > KF_ONCOMING_MINSPEED)) ||
-        (mbOncoming && leOncomingState == E_ONCOMING_STATE_PREVIOUS);
-
-    if (lbOncomingNow)
-    {
-        mePreviousOncomingState = leOncomingState;
-        mfOncomingFade = KF_ONCOMING_TOLERANCE;
-        mbOncoming = true;
-    }
-    else
-    {
-        mbOncoming = mfOncomingFade > 0.0f;
-        mePreviousOncomingState = leOncomingState;
-    }
-}
-
-void BoostStrategy::SetBoostAmount(f32 lfBoostFraction) // 0x822A61E0
-{
-    mfBoostAmount = mfMaxBoost * lfBoostFraction;
-    if (mfBoostAmount < 0.0f)
-    {
-        mfBoostAmount = 0.0f;
-    }
-}
-
-void BoostStrategy::SetBoostEarningEnabled(bool lbIsEnabled) // 0x822A6208
-{
-    mbBoostEarningEnabled = lbIsEnabled;
-}
-
 void BoostStrategy::AddBoost(f32 lfBoostAmount) // 0x822C0E10
 {
     // ARTIST 0x822C0E14 and 0x822C0E40 retain the award as the multiplier below minimum speed.
@@ -326,52 +123,27 @@ void BoostStrategy::AddBoost(f32 lfBoostAmount) // 0x822C0E10
         mfBoostAmount + lfSpeedMultiplier * lfBoostAmount, 0.0f, mfMaxBoost);
 }
 
-void BoostStrategy::UpdateMaxBoost(bool lbFillToMax) // 0x822C0EB0
-{
-    mfMaxBoost = static_cast<f32>(miCombinedBoostLevel) * 10.0f;
-    if (mfMaxBoost == 0.0f)
-    {
-        mfMaxBoost = 1.0f;
-    }
-
-    mfBoostAmount = rw::math::fpu::Clamp(mfBoostAmount, 0.0f, mfMaxBoost);
-    if (lbFillToMax)
-    {
-        mfBoostAmount = mfMaxBoost;
-    }
-}
-
-void BoostStrategy::SetBoostSegments(s32 liBoostSegments) // 0x822C0F28
-{
-    miBoostLevel = liBoostSegments;
-    UpdateMaxBoost(false);
-}
-
-void BoostStrategy::SetCarStatBoostLevel(s32 liBoostLevel,
-                                         s32 liBoostLossLevel) // 0x822D5290
-{
-    miCombinedBoostLevel = liBoostLevel;
-    miBoostLevel = liBoostLevel;
-    mfCurrentCarBoostLossLevel = static_cast<f32>(liBoostLossLevel);
-    mfCurrentCarBoostLossLevel = rw::math::vpu::Clamp(mfCurrentCarBoostLossLevel, 0.0f, 100.0f);
-    UpdateMaxBoost(false);
-    mfMinBoostAllowedAmount = mfMaxBoost * KF_MIN_BOOST_BEFORE_USE;
-    mfBoostAmount = rw::math::fpu::Clamp(mfMaxBoost * 0.5f, 0.0f, mfMaxBoost);
-}
-
-void BoostStrategy::TurnOffBoosting()
-{
-    mbBoosting = false;
-}
-
-void BoostStrategy::OnStartCrashPlay() {}
-void BoostStrategy::OnEndCrashPlay() {}
-void BoostStrategy::OnPropHit() {}
-bool BoostStrategy::IsBlueMode() { return false; }
-
 void BoostStrategy::UpdateStuntBoost(
     const BrnGameState::GameStateModuleIO::CompletedStuntAction*)
 {
+}
+
+// UpdateChainExploits @0x822A5D18.  The vector dot/rsqrt sequence in the PPC
+// listing is the RenderWare Magnitude implementation, not scalar data widened
+// into a persistent VecFloat member.
+void BoostStrategy::UpdateChainExploits(Vector3 lCurrentPosition)
+{
+    if ((!mbBoostingLastUpdate && mbBoosting) || mbChainNotifyPending)
+    {
+        mStartPosition = lCurrentPosition;
+        mfTotalDistanceTraveled = 0.0f;
+    }
+
+    mbBoostingLastUpdate = mbBoosting;
+    // ARTIST tests the flag against true (`cmplwi r11, 1` / bnelr at 0x822A5D54).
+    if (mbBoosting == true)
+        mfTotalDistanceTraveled =
+            rw::math::vpu::Magnitude(mStartPosition - lCurrentPosition);
 }
 
 // Update @0x822F8130.  Event ids and payload widths below are taken from the
@@ -473,6 +245,229 @@ void BoostStrategy::Update(RaceCarEntityModuleIO::GameEventQueue* lpEventQueue,
     {
         mfTailgatingDistance = 0.0f;
     }
+}
+// ----------------------------------------------------------------------------
+// OnModeStart @ 0x822A5FC8.
+//
+// Seed the boost bar for the mode that is starting. Four shapes, straight off the jump
+// table -- and note the DEFAULT arm is "do nothing", reached two different ways: the
+// `cmplwi cr6,r4,0xD / bgtlr cr6` guard at the top returns immediately for anything above
+// E_MODE_ONLINE_BURNING_HOME_RUN (so E_MODE_ONLINE_FREE_BURN(14),
+// E_MODE_ONLINE_FREE_BURN_LOBBY(15) and E_MODE_ONLINE_SHOWTIME(16) never touch the bar),
+// and six in-range modes route to the empty table slot at 0x822A6088.
+//
+// ⚠️ THE TWO ARMS ARE NOT THE SAME OPERATION. Modes 0/3/7/8 and 5 go through the VIRTUAL
+// AddBoost (slot 49, `lwz r11,0xC4(r10)` / `bctr`), which clamps and honours
+// mbBoostEarningEnabled / mbCrashing; modes 10/11/13 STORE mfBoostAmount (+0xA0) directly
+// (`stfs f0,0xA0(r3)`), bypassing all of that. Collapsing either into the other would
+// change what the bar does on a crashed or earning-disabled car.
+//
+// lbFlag is the caller's `*(a1 + 96404) == 2` -- BoostManager's current strategy-type
+// selector -- and only the online arm reads it.
+// ----------------------------------------------------------------------------
+void BoostStrategy::OnModeStart(BrnGameState::GameStateModuleIO::EGameModeType leGameModeType,
+                                bool lbFlag)
+{
+    switch (leGameModeType)
+    {
+    // jumptable 822A5FE4 cases 0,3,7,8 -- asm 0x822A6020.
+    case BrnGameState::GameStateModuleIO::E_MODE_OFFLINE_RACE:
+    case BrnGameState::GameStateModuleIO::E_MODE_ROAD_RAGE:
+    case BrnGameState::GameStateModuleIO::E_MODE_STUNT_ATTACK:
+    case BrnGameState::GameStateModuleIO::E_MODE_MARKED_MAN:
+        AddBoost(mfMaxBoost * 0.25f);
+        break;
+
+    // jumptable 822A5FE4 case 5 -- asm 0x822A6040.
+    case BrnGameState::GameStateModuleIO::E_MODE_BURNING_ROUTE:
+        AddBoost(mfMaxBoost);
+        break;
+
+    // jumptable 822A5FE4 cases 10,11,13 -- asm 0x822A6054.
+    case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_RACE:
+    case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE:
+    case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_BURNING_HOME_RUN:
+        if (lbFlag)
+        {
+            mfBoostAmount = mfMaxBoost * 0.9f;
+        }
+        else
+        {
+            mfBoostAmount = mfMaxBoost * 0.5f;
+        }
+        break;
+
+    // jumptable 822A5FE4 cases 1,2,4,6,9,12 (the empty slot at 0x822A6088), plus every
+    // mode > 13 via the `bgtlr` guard: the bar is left exactly as it was.
+    default:
+        break;
+    }
+}
+void BoostStrategy::SetCarStatBoostLevel(s32 liBoostLevel,
+                                         s32 liBoostLossLevel) // 0x822D5290
+{
+    miCombinedBoostLevel = liBoostLevel;
+    miBoostLevel = liBoostLevel;
+    mfCurrentCarBoostLossLevel = static_cast<f32>(liBoostLossLevel);
+    mfCurrentCarBoostLossLevel = rw::math::vpu::Clamp(mfCurrentCarBoostLossLevel, 0.0f, 100.0f);
+    UpdateMaxBoost(false);
+    mfMinBoostAllowedAmount = mfMaxBoost * KF_MIN_BOOST_BEFORE_USE;
+    mfBoostAmount = rw::math::fpu::Clamp(mfMaxBoost * 0.5f, 0.0f, mfMaxBoost);
+}
+void BoostStrategy::OnStartCrashPlay() {}
+void BoostStrategy::OnEndCrashPlay() {}
+
+void BoostStrategy::SetForceBoost(bool lbForceBoost) // 0x822A5DC8
+{
+    mbForceBoost = lbForceBoost && mbBoosting;
+}
+
+void BoostStrategy::UpdateMaxBoost(bool lbFillToMax) // 0x822C0EB0
+{
+    mfMaxBoost = static_cast<f32>(miCombinedBoostLevel) * 10.0f;
+    if (mfMaxBoost == 0.0f)
+    {
+        mfMaxBoost = 1.0f;
+    }
+
+    mfBoostAmount = rw::math::fpu::Clamp(mfBoostAmount, 0.0f, mfMaxBoost);
+    if (lbFillToMax)
+    {
+        mfBoostAmount = mfMaxBoost;
+    }
+}
+
+bool BoostStrategy::GetIsChainNotifyPending(u32* lpOutNumChained) // 0x822A5DF0
+{
+    CGS_ASSERT_AT(lpOutNumChained != 0,
+        "lpOutNumChained",
+            "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\"
+            "../World/EntityModules/RaceCarEntityModule/Boost/BrnBoostStrategy.cpp", 471 /* ARTIST 0x822A5E14 */);
+
+    *lpOutNumChained = 0;
+    return false;
+}
+f32 BoostStrategy::GetCurrentBoostingTime() { return mfCurrentBoostingTime; } // 0x822A5E50
+bool BoostStrategy::IsBlueMode() { return false; }
+bool BoostStrategy::IsBoosting() const { return mbBoosting; }                  // 0x822A5E58
+bool BoostStrategy::IsInAir() const { return mbInAir; }                       // 0x822A5E60
+
+bool BoostStrategy::IsDrifting() const { return mbDrifting; }                 // 0x822A5E68
+
+bool BoostStrategy::IsSpinning() const { return mfSpinAngle > KF_MIN_SPIN_ANGLE; }        // 0x822A5E70
+
+void BoostStrategy::OnPropHit() {}
+
+bool BoostStrategy::IsATrafficCheckPending() // 0x822A5E98
+{
+    // ARTIST tests first and clears only on the true path (lbz/cmplwi/beq, then li 0 / li 1 /
+    // stb at 0x822A5EA8..0x822A5EB0), unlike HasJustLostBoostChunk's unconditional read-clear.
+    if (mbJustTrafficChecked)
+    {
+        mbJustTrafficChecked = false;
+        return true;
+    }
+    return false;
+}
+
+bool BoostStrategy::HasJustLostBoostChunk() // 0x822A5EC0
+{
+    const bool lbLost = mbJustLostBoostChunk;
+    mbJustLostBoostChunk = false;
+    return lbLost;
+}
+
+bool BoostStrategy::IsOncoming() const { return mbOncoming; }          // 0x822A5ED8
+
+bool BoostStrategy::IsBoostFull() const { return mbIsBoostFull; }      // 0x822A5EE0
+bool BoostStrategy::IsTailgating() const { return mbIsTailgating; }    // 0x822A5EE8
+f32 BoostStrategy::GetBoostAmount() const { return mfBoostAmount; }    // 0x822A5EF0
+
+f32 BoostStrategy::GetMaxBoost() const { return mfMaxBoost; }          // 0x822A5EF8
+
+void BoostStrategy::SetCrashing(bool lbCrashing) // 0x822A5F00
+{
+    if (lbCrashing && !mbCrashing)
+        OnCrash();
+    mbCrashing = lbCrashing;
+}
+
+void BoostStrategy::SetInfiniteBoost(bool lbInfiniteBoost) // 0x822A5F60
+{
+    if (lbInfiniteBoost && !mbInfiniteBoost)
+        OnEnterInfiniteBoost();
+    mbInfiniteBoost = lbInfiniteBoost;
+}
+
+void BoostStrategy::SetSpeed(f32 lfSpeed) // 0x822A5FC0
+{
+    mfSpeed = lfSpeed;
+}
+
+void BoostStrategy::SetBoostRequested(bool lbBoostRequested) // 0x822A6090
+{
+    // ARTIST 0x822A60C4: the || is materialised inside the allowed arm; the other arm stores false.
+    if (AreWeAllowedToBoost())
+        mbBoostRequested = lbBoostRequested || mbForceBoost;
+    else
+        mbBoostRequested = false;
+}
+
+void BoostStrategy::SetTailgating(bool lbTailgating,
+                                  EActiveRaceCarIndex leTailgatedCarIndex) // 0x822A6110
+{
+    mbIsTailgating = lbTailgating;
+    meTailgatedCarIndex = leTailgatedCarIndex;
+}
+
+void BoostStrategy::SetInAir(bool lbInAir) { mbInAir = lbInAir; }             // 0x822A6120
+
+void BoostStrategy::SetDrifting(bool lbDrifting) { mbDrifting = lbDrifting; } // 0x822A6128
+void BoostStrategy::SetSpinAngle(f32 lfSpinAngle) { mfSpinAngle = lfSpinAngle; } // 0x822A6130
+void BoostStrategy::SetOncomingState(OncomingState leOncomingState) // 0x822A6138
+{
+    if (mbCrashing)
+    {
+        mePreviousOncomingState = leOncomingState;
+        mbOncoming = false;
+        return;
+    }
+
+    const bool lbOncomingNow =
+        ((leOncomingState == E_ONCOMING_STATE_TRUE) &&
+         (mfSpeed > KF_ONCOMING_MINSPEED)) ||
+        (mbOncoming && leOncomingState == E_ONCOMING_STATE_PREVIOUS);
+
+    if (lbOncomingNow)
+    {
+        mePreviousOncomingState = leOncomingState;
+        mfOncomingFade = KF_ONCOMING_TOLERANCE;
+        mbOncoming = true;
+    }
+    else
+    {
+        mbOncoming = mfOncomingFade > 0.0f;
+        mePreviousOncomingState = leOncomingState;
+    }
+}
+void BoostStrategy::SetBoostSegments(s32 liBoostSegments) // 0x822C0F28
+{
+    miBoostLevel = liBoostSegments;
+    UpdateMaxBoost(false);
+}
+
+void BoostStrategy::SetBoostAmount(f32 lfBoostFraction) // 0x822A61E0
+{
+    mfBoostAmount = mfMaxBoost * lfBoostFraction;
+    if (mfBoostAmount < 0.0f)
+    {
+        mfBoostAmount = 0.0f;
+    }
+}
+
+void BoostStrategy::SetBoostEarningEnabled(bool lbIsEnabled) // 0x822A6208
+{
+    mbBoostEarningEnabled = lbIsEnabled;
 }
 
 } // namespace BrnWorld

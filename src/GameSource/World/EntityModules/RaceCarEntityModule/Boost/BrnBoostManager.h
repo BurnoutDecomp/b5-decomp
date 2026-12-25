@@ -215,4 +215,17 @@ private:
     }
 };
 
+// Breaker @0x822A33B0: the selected virtual call precedes the manager store.
+inline void BoostManager::SetBoostEarningEnabled(bool lbEnabled)
+{
+    mpBoostStrategy->SetBoostEarningEnabled(lbEnabled);
+    mbBoostEarningEnabled = lbEnabled;
+}
+
+// Breaker @0x822B8E40; BoostStrategy::SetWrecking is the DecFIGS-named inline
+// body corresponding exactly to the slot-8 edge callback and +0xBD store.
+inline void BoostManager::SetWrecking(bool lbWrecking, bool lbIsInOnlineGameMode)
+{
+    mpBoostStrategy->SetWrecking(lbWrecking, lbIsInOnlineGameMode);
+}
 } // namespace BrnWorld

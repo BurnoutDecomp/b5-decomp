@@ -118,26 +118,6 @@ const char* RaceCarEntityModuleDebugComponent::GetName() const
     return "Race Car Entity";
 }
 
-// "Apply Ram" menu action.
-void RaceCarEntityModuleDebugComponent::AirRamAddNew(void* lpData)
-{
-    RaceCarEntityModuleDebugComponent* lpComponent =
-        static_cast<RaceCarEntityModuleDebugComponent*>(lpData);
-    lpComponent->mbAirRam = true; // ARTIST 822A79A8: the callback's sole side effect.
-}
-
-// "Reset average speed" menu action.
-void RaceCarEntityModuleDebugComponent::ResetAverageSpeedCallback(void* lpData)
-{
-    RaceCarEntityModuleDebugComponent* lpComponent = static_cast<RaceCarEntityModuleDebugComponent*>(lpData);
-    lpComponent->mfAverageSpeed           = 0.0f;
-    lpComponent->miAverageSpeedFrameCount = 0;
-}
-
-// ================================================================================================
-// Debug menu
-// ================================================================================================
-
 void RaceCarEntityModuleDebugComponent::OnActivate()
 {
     RegisterVariable(&mbRenderCarDamageState,       "Render car damage state");
@@ -274,29 +254,16 @@ void RaceCarEntityModuleDebugComponent::OnActivate()
     RegisterVariable(&mbForceOnlineFreeburnSpawnPosition, "Force Online Freeburn Spawn Position");
 }
 
-// ================================================================================================
-// Per-frame
-// ================================================================================================
-
-// The player's running mean speed (m/s): new mean = (speed + mean * n) / (n + 1).
-void RaceCarEntityModuleDebugComponent::Update()
+// "Apply Ram" menu action.
+void RaceCarEntityModuleDebugComponent::AirRamAddNew(void* lpData)
 {
-    ActiveRaceCar* lpPlayerCar =
-        mpRaceCarEntityModule->GetActiveRaceCar(mpRaceCarEntityModule->GetPlayerActiveRaceCarIndex());
-
-    if (lpPlayerCar != 0)
-    {
-        const f32 lfSpeed = rw::math::vpu::Magnitude(lpPlayerCar->GetVelocity()).GetFloat();
-        const s32 liFrameCount = miAverageSpeedFrameCount;
-        miAverageSpeedFrameCount = liFrameCount + 1;
-
-        mfAverageSpeed = (static_cast<f32>(liFrameCount) * mfAverageSpeed + lfSpeed)
-                       / static_cast<f32>(liFrameCount + 1);
-    }
+    RaceCarEntityModuleDebugComponent* lpComponent =
+        static_cast<RaceCarEntityModuleDebugComponent*>(lpData);
+    lpComponent->mbAirRam = true; // ARTIST 822A79A8: the callback's sole side effect.
 }
 
 // ================================================================================================
-// World overlays
+// Debug menu
 // ================================================================================================
 
 void RaceCarEntityModuleDebugComponent::RenderWorld(CgsDev::Debug3DImmediateRender* lpRender)
@@ -339,33 +306,27 @@ void RaceCarEntityModuleDebugComponent::RenderWorld(CgsDev::Debug3DImmediateRend
     }
 }
 
-// One translucent cone per other active car, apex KF_Z_OFFSET_FROM_CAR_CENTRE_TO_CONE_APEX ahead
-// of its centre along its direction and opening KF_TAILGATING_CONE_DEPTH back along its z axis.
-void RaceCarEntityModuleDebugComponent::RenderTailgateCones(CgsDev::Debug3DImmediateRender* lpDisplay)
+// ================================================================================================
+// Per-frame
+// ================================================================================================
+
+// An arrow from the player's lowest point down by the module's reset-on-water height, and a
+// small sphere at the lowest point.
+void RaceCarEntityModuleDebugComponent::DrawResetOnWaterHeight(CgsDev::Debug3DImmediateRender* lpDisplay)
 {
-    EActiveRaceCarIndex  lePlayerActiveRaceCarIndex = mpRaceCarEntityModule->GetPlayerActiveRaceCarIndex();
-    const ActiveRaceCar* lpActiveRaceCars           = mpRaceCarEntityModule->maActiveRaceCars;
-    EActiveRaceCarIndex  leActiveRaceCarIndex;
+    const ActiveRaceCar* lpPlayerActiveRaceCar = mpRaceCarEntityModule->GetPlayerActiveRaceCar();
+    Vector3 lLineStart = lpPlayerActiveRaceCar->GetPosition();
+    Vector3 lLineEnd = lLineStart;
+    lLineStart.GetY() = lpPlayerActiveRaceCar->mvfLowestPointWorldSpace;
+    lLineEnd.GetY() = lLineStart.GetY() - mpRaceCarEntityModule->mfResetOnWaterHeight;
 
-    // The console reads both and uses neither (0x822D5488 .. 0x822D54B8).
-    Vector3 lPlayerPos_WorldSpace = lpActiveRaceCars[lePlayerActiveRaceCarIndex].GetPosition();
-    Vector3 lPlayerVel_WorldSpace = lpActiveRaceCars[lePlayerActiveRaceCarIndex].GetPhysicsState()->mLinearVelocity;
-
-    for (leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0; leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; leActiveRaceCarIndex++)
-    {
-        const ActiveRaceCar* lpActiveRaceCar = &lpActiveRaceCars[leActiveRaceCarIndex];
-
-        if (leActiveRaceCarIndex != lePlayerActiveRaceCarIndex && lpActiveRaceCar->IsActive())
-        {
-            // The cone opens backwards from a point ahead of the car.
-            Matrix44Affine lCone = lpActiveRaceCar->GetTransform();
-            lCone.Pos() += KF_Z_OFFSET_FROM_CAR_CENTRE_TO_CONE_APEX * lpActiveRaceCar->GetDirection();
-            lCone.At()   = lCone.At() * -KF_TAILGATING_CONE_DEPTH;
-
-            RenderSingleDebugCone(lpDisplay, lCone, KF_TAILGATING_CONE_HALF_ANGLE_RADS, rw::RGBA(0x00, 0xB4, 0x32, 0x50), 32);
-        }
-    }
+    lpDisplay->DrawArrow(lLineStart, lLineEnd, rw::RGBA(255, 255, 255, 255));
+    lpDisplay->DrawSphere(lLineStart, 0.1f, rw::RGBA(255, 255, 255, 255));
 }
+
+// ================================================================================================
+// World overlays
+// ================================================================================================
 
 // A solid cone with its apex at the transform's position row and its base circle at the end of
 // the z axis, radius |z| * tan(half angle), built from liNumSegments double-sided triangles (each
@@ -396,23 +357,50 @@ void RaceCarEntityModuleDebugComponent::RenderSingleDebugCone(CgsDev::Debug3DImm
     }
 }
 
-// An arrow from the player's lowest point down by the module's reset-on-water height, and a
-// small sphere at the lowest point.
-void RaceCarEntityModuleDebugComponent::DrawResetOnWaterHeight(CgsDev::Debug3DImmediateRender* lpDisplay)
+// One translucent cone per other active car, apex KF_Z_OFFSET_FROM_CAR_CENTRE_TO_CONE_APEX ahead
+// of its centre along its direction and opening KF_TAILGATING_CONE_DEPTH back along its z axis.
+void RaceCarEntityModuleDebugComponent::RenderTailgateCones(CgsDev::Debug3DImmediateRender* lpDisplay)
 {
-    const ActiveRaceCar* lpPlayerActiveRaceCar = mpRaceCarEntityModule->GetPlayerActiveRaceCar();
-    Vector3 lLineStart = lpPlayerActiveRaceCar->GetPosition();
-    Vector3 lLineEnd = lLineStart;
-    lLineStart.GetY() = lpPlayerActiveRaceCar->mvfLowestPointWorldSpace;
-    lLineEnd.GetY() = lLineStart.GetY() - mpRaceCarEntityModule->mfResetOnWaterHeight;
+    EActiveRaceCarIndex  lePlayerActiveRaceCarIndex = mpRaceCarEntityModule->GetPlayerActiveRaceCarIndex();
+    const ActiveRaceCar* lpActiveRaceCars           = mpRaceCarEntityModule->maActiveRaceCars;
+    EActiveRaceCarIndex  leActiveRaceCarIndex;
 
-    lpDisplay->DrawArrow(lLineStart, lLineEnd, rw::RGBA(255, 255, 255, 255));
-    lpDisplay->DrawSphere(lLineStart, 0.1f, rw::RGBA(255, 255, 255, 255));
+    // The console reads both and uses neither (0x822D5488 .. 0x822D54B8).
+    Vector3 lPlayerPos_WorldSpace = lpActiveRaceCars[lePlayerActiveRaceCarIndex].GetPosition();
+    Vector3 lPlayerVel_WorldSpace = lpActiveRaceCars[lePlayerActiveRaceCarIndex].GetPhysicsState()->mLinearVelocity;
+
+    for (leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0; leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; leActiveRaceCarIndex++)
+    {
+        const ActiveRaceCar* lpActiveRaceCar = &lpActiveRaceCars[leActiveRaceCarIndex];
+
+        if (leActiveRaceCarIndex != lePlayerActiveRaceCarIndex && lpActiveRaceCar->IsActive())
+        {
+            // The cone opens backwards from a point ahead of the car.
+            Matrix44Affine lCone = lpActiveRaceCar->GetTransform();
+            lCone.Pos() += KF_Z_OFFSET_FROM_CAR_CENTRE_TO_CONE_APEX * lpActiveRaceCar->GetDirection();
+            lCone.At()   = lCone.At() * -KF_TAILGATING_CONE_DEPTH;
+
+            RenderSingleDebugCone(lpDisplay, lCone, KF_TAILGATING_CONE_HALF_ANGLE_RADS, rw::RGBA(0x00, 0xB4, 0x32, 0x50), 32);
+        }
+    }
 }
 
-// ================================================================================================
-// HUD
-// ================================================================================================
+// The player's running mean speed (m/s): new mean = (speed + mean * n) / (n + 1).
+void RaceCarEntityModuleDebugComponent::Update()
+{
+    ActiveRaceCar* lpPlayerCar =
+        mpRaceCarEntityModule->GetActiveRaceCar(mpRaceCarEntityModule->GetPlayerActiveRaceCarIndex());
+
+    if (lpPlayerCar != 0)
+    {
+        const f32 lfSpeed = rw::math::vpu::Magnitude(lpPlayerCar->GetVelocity()).GetFloat();
+        const s32 liFrameCount = miAverageSpeedFrameCount;
+        miAverageSpeedFrameCount = liFrameCount + 1;
+
+        mfAverageSpeed = (static_cast<f32>(liFrameCount) * mfAverageSpeed + lfSpeed)
+                       / static_cast<f32>(liFrameCount + 1);
+    }
+}
 
 void RaceCarEntityModuleDebugComponent::RenderHUD(CgsDev::Debug2DImmediateRender* lpRender)
 {
@@ -510,6 +498,10 @@ void RaceCarEntityModuleDebugComponent::RenderHUD(CgsDev::Debug2DImmediateRender
 
 }
 
+// ================================================================================================
+// HUD
+// ================================================================================================
+
 void RaceCarEntityModuleDebugComponent::RenderEngineState(CgsDev::Debug2DImmediateRender* lpRenderer)
 {
     ActiveRaceCar* lpPlayerCar =
@@ -598,6 +590,14 @@ void RaceCarEntityModuleDebugComponent::RenderTrafficRelated(CgsDev::Debug2DImme
     }
 
     DrawTextWithOffsets(lpRender, &lText, 50.0f, 50.0f);
+}
+
+// "Reset average speed" menu action.
+void RaceCarEntityModuleDebugComponent::ResetAverageSpeedCallback(void* lpData)
+{
+    RaceCarEntityModuleDebugComponent* lpComponent = static_cast<RaceCarEntityModuleDebugComponent*>(lpData);
+    lpComponent->mfAverageSpeed           = 0.0f;
+    lpComponent->miAverageSpeedFrameCount = 0;
 }
 
 // Draw a stream's text one line at a time: a line ends at a newline, or at the first space once it

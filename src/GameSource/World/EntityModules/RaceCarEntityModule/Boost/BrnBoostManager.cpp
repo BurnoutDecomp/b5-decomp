@@ -8,38 +8,6 @@
 namespace BrnWorld
 {
 
-// Breaker @0x822B8D08.  Notice that B5::Prepare is deliberately called twice:
-// once with the other embedded strategies, then again after it becomes the
-// selected strategy.  That is the retail call order, not a decompiler artifact.
-bool BoostManager::Prepare()
-{
-    mfJustBounceBoostedTimer = 0.0f;
-    miCurrentCarBoostLevel = 0;
-    miCurrentPlayerBoostLevel = 0;
-
-    mBoostBurnout2.Prepare();
-    mBoostBurnout3.Prepare();
-    mBoostBurnout5.Prepare();
-
-    // Breaker 0x822B8D70..0x822B8DF8 performs two independently gated
-    // writes.  Keep the separate filter reads and the retail text/order.
-    if (CgsDev::Message::gxMessageFilterFlags & 1)
-    {
-        *CgsDev::Log::gpDebugPrint << "leVersion: " << E_BOOSTSTRATEGY_BURNOUT5 << "\n";
-    }
-    if (CgsDev::Message::gxMessageFilterFlags & 1)
-    {
-        *CgsDev::Log::gpDebugPrint << "******************************\n";
-    }
-
-    mpBoostStrategy = &mBoostBurnout5;
-    meBoostStrategy = E_BOOSTSTRATEGY_BURNOUT5;
-    mpBoostStrategy->Prepare();
-    mpBoostStrategy->SetBoostEarningEnabled(mbBoostEarningEnabled);
-    mbBoostEarningEnabled = false;
-    return true;
-}
-
 // DWARF .cpp:45, PS3 :47..:54. No out-of-line copy in ARTIST: RaceCarEntityModule::UpdateBoost expands it twice
 // (0x823047DC..0x82304810 and 0x82304E70..0x82304F54).
 void BoostManager::Update(RaceCarEntityModuleIO::GameEventQueue* lpEventQueue, f32 lfTimeStep, f32 lfBoostModifier)
@@ -52,16 +20,6 @@ void BoostManager::Update(RaceCarEntityModuleIO::GameEventQueue* lpEventQueue, f
     mpBoostStrategy->Update(lpEventQueue, lfTimeStep, lfBoostModifier);
 
     DebugRender();
-}
-
-// Breaker @0x822A5BD0, PS3 :95..:111: the text calls are gone from the image, the two reads they printed are not.
-void BoostManager::DebugRender()
-{
-    CgsDev::DebugInterface lDebugInterface;
-    lDebugInterface.GetUI();
-
-    GetBoostAmount();
-    GetMaxBoost();
 }
 
 // Breaker @0x822A3288.  The selector only carries the three strategies that
@@ -104,18 +62,46 @@ void BoostManager::SetBoostStrategy(BoostStrategyId leStrategy)
     mpBoostStrategy->SetBoostEarningEnabled(mbBoostEarningEnabled);
 }
 
-// Breaker @0x822A33B0: the selected virtual call precedes the manager store.
-void BoostManager::SetBoostEarningEnabled(bool lbEnabled)
+// Breaker @0x822A5BD0, PS3 :95..:111: the text calls are gone from the image, the two reads they printed are not.
+void BoostManager::DebugRender()
 {
-    mpBoostStrategy->SetBoostEarningEnabled(lbEnabled);
-    mbBoostEarningEnabled = lbEnabled;
+    CgsDev::DebugInterface lDebugInterface;
+    lDebugInterface.GetUI();
+
+    GetBoostAmount();
+    GetMaxBoost();
 }
 
-// Breaker @0x822B8E40; BoostStrategy::SetWrecking is the DecFIGS-named inline
-// body corresponding exactly to the slot-8 edge callback and +0xBD store.
-void BoostManager::SetWrecking(bool lbWrecking, bool lbIsInOnlineGameMode)
+// Breaker @0x822B8D08.  Notice that B5::Prepare is deliberately called twice:
+// once with the other embedded strategies, then again after it becomes the
+// selected strategy.  That is the retail call order, not a decompiler artifact.
+bool BoostManager::Prepare()
 {
-    mpBoostStrategy->SetWrecking(lbWrecking, lbIsInOnlineGameMode);
+    mfJustBounceBoostedTimer = 0.0f;
+    miCurrentCarBoostLevel = 0;
+    miCurrentPlayerBoostLevel = 0;
+
+    mBoostBurnout2.Prepare();
+    mBoostBurnout3.Prepare();
+    mBoostBurnout5.Prepare();
+
+    // Breaker 0x822B8D70..0x822B8DF8 performs two independently gated
+    // writes.  Keep the separate filter reads and the retail text/order.
+    if (CgsDev::Message::gxMessageFilterFlags & 1)
+    {
+        *CgsDev::Log::gpDebugPrint << "leVersion: " << E_BOOSTSTRATEGY_BURNOUT5 << "\n";
+    }
+    if (CgsDev::Message::gxMessageFilterFlags & 1)
+    {
+        *CgsDev::Log::gpDebugPrint << "******************************\n";
+    }
+
+    mpBoostStrategy = &mBoostBurnout5;
+    meBoostStrategy = E_BOOSTSTRATEGY_BURNOUT5;
+    mpBoostStrategy->Prepare();
+    mpBoostStrategy->SetBoostEarningEnabled(mbBoostEarningEnabled);
+    mbBoostEarningEnabled = false;
+    return true;
 }
 
 } // namespace BrnWorld

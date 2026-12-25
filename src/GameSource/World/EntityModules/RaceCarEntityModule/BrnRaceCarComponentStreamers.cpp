@@ -55,6 +55,172 @@ extern s32 KI_PRINT_CAR_LOADING_STATES; // shared ARTIST82FFB830, owned by BrnVe
 namespace BrnWorld
 {
 
+namespace
+{
+    // The two pool ids the inlined Constructs pass. No reconstructed enum home exists for
+    // the memory-pool ids yet (see the KI_POOL_SOUND note above), so the X360 literals
+    // stand, named after their BrnMemoryMapData.h rows.
+    const s32 KI_POOL_CAR       = 4;    // "CarPool"
+    const s32 KI_POOL_CAR_PHYS  = 0x11; // 17
+}
+
+void RaceCarGraphicsStreamer::Construct( RaceCarStreamer* lpStreamer )
+{
+    CGS_ASSERT( lpStreamer != 0, "lpStreamer != NULL" );
+    RaceCarBaseComponentStreamer::Construct( KI_POOL_CAR, false /*shared car pool*/, BrnResource::E_ASSETSET_GRAPHICS );
+    mpStreamer = lpStreamer;
+}
+
+void RaceCarGraphicsStreamer::Destruct()
+{
+    CGS_ASSERT_AT(mpStreamer != 0, "mpStreamer != NULL", CGS_ARTIST_FILE_BRNRACECARCOMPONENTSTREAMERS_CPP, 68);
+    mpStreamer = 0;
+    RaceCarBaseComponentStreamer::Destruct();
+}
+
+// The four leaves' notification hooks. Same shape as the audio pair above: forward to the
+// owning RaceCarStreamer, which folds the per-resource bit into maxLoadFlags[] and caches
+// the pointer. The three that cache a resource take a ResourcePtr; the base's
+// OnLoadComplete hands the whole GameDataAssetEvent down, and its mHandle is the only
+// member carrying the acquired resource, so the ptr is bound from it.
+// FLAG: the ResourcePtr construction is INFERRED from the base's call shape plus the
+// console On*Loaded signatures (which take the ptr by value) -- these four leaves were
+// inlined on the X360 and have no standalone asm to read it off.
+void RaceCarGraphicsStreamer::OnAssetLoaded( s32 liActiveRaceCar, const BrnResource::GameDataIO::GameDataAssetEvent* lpEvent )
+{
+    mpStreamer->OnGraphicsLoaded( liActiveRaceCar,
+                                  RaceCarStreamer::GraphicsResourcePtr( static_cast<const BrnResource::GameDataIO::GetVehicleGraphicsResponse*>(lpEvent)->GetVehicleGraphicsObjectHandle() ) );
+}
+
+void RaceCarGraphicsStreamer::OnAssetUnloading( s32 liActiveRaceCar )
+{
+    mpStreamer->OnGraphicsUnloading( liActiveRaceCar );
+}
+
+void RaceCarPhysicsStreamer::Construct( RaceCarStreamer* lpStreamer )
+{
+    CGS_ASSERT( lpStreamer != 0, "lpStreamer != NULL" );
+    RaceCarBaseComponentStreamer::Construct( KI_POOL_CAR_PHYS, true /*slot-pool: pool 17 + slot*/, BrnResource::E_ASSETSET_PHYSICS );
+    mpStreamer = lpStreamer;
+}
+
+void RaceCarPhysicsStreamer::Destruct()
+{
+    CGS_ASSERT_AT(mpStreamer != 0, "mpStreamer != NULL", CGS_ARTIST_FILE_BRNRACECARCOMPONENTSTREAMERS_CPP, 132);
+    mpStreamer = 0;
+    RaceCarBaseComponentStreamer::Destruct();
+}
+
+void RaceCarPhysicsStreamer::OnAssetLoaded( s32 liActiveRaceCar, const BrnResource::GameDataIO::GameDataAssetEvent* lpEvent )
+{
+    mpStreamer->OnPhysicsLoaded( liActiveRaceCar,
+                                 RaceCarStreamer::PhysicsResourcePtr( static_cast<const BrnResource::GameDataIO::GetVehiclePhysicsResponse*>(lpEvent)->GetVehiclePhysicsObjectHandle() ) );
+}
+
+void RaceCarPhysicsStreamer::OnAssetUnloading( s32 liActiveRaceCar )
+{
+    mpStreamer->OnPhysicsUnloading( liActiveRaceCar );
+}
+
+void RaceCarAttributeStreamer::Construct( RaceCarStreamer* lpStreamer )
+{
+    CGS_ASSERT( lpStreamer != 0, "lpStreamer != NULL" );
+    RaceCarBaseComponentStreamer::Construct( KI_POOL_CAR_PHYS, true /*slot-pool: pool 17 + slot*/, BrnResource::E_ASSETSET_ATTRIBS );
+    mpStreamer = lpStreamer;
+}
+
+void RaceCarAttributeStreamer::Destruct()
+{
+    CGS_ASSERT_AT(mpStreamer != 0, "mpStreamer != NULL", CGS_ARTIST_FILE_BRNRACECARCOMPONENTSTREAMERS_CPP, 200);
+    mpStreamer = 0;
+    RaceCarBaseComponentStreamer::Destruct();
+}
+
+void RaceCarAttributeStreamer::OnAssetLoaded( s32 liActiveRaceCar, const BrnResource::GameDataIO::GameDataAssetEvent* lpEvent )
+{
+    (void)lpEvent;   // the attribute set is registered with AttribSys, not cached here
+    mpStreamer->OnAttributesLoaded( liActiveRaceCar );
+}
+
+void RaceCarAttributeStreamer::OnAssetUnloading( s32 liActiveRaceCar )
+{
+    mpStreamer->OnAttributesUnloading( liActiveRaceCar );
+}
+
+// ===========================================================================
+// The four non-audio leaves.
+//
+// The X360 INLINED each of these Constructs into RaceCarStreamer::Construct
+// @0x822F7FA0, so they have no standalone export -- but the inlined call sites are
+// unambiguous. Reading that function's asm, each leaf is set up with
+//   RaceCarBaseComponentStreamer::Construct(this, r4 = liPoolId,
+//                                           r5 = lbAllowFailure, r6 = leAssetSet)
+// followed by `stw r31, 0x1368(leaf)` (the mpStreamer back-pointer):
+//
+//   leaf @ streamer+0x0010 : r4=4     r5=0  r6=0  -> pool 4,  slot-pool false, GRAPHICS
+//   leaf @ streamer+0x26F0 : r4=0x11  r5=1  r6=1  -> pool 17, SLOT-POOL true, PHYSICS   [r5 = lbSlotPoolSystem, corrected 2026-09-02]
+//   leaf @ streamer+0x1380 : r4=0x11  r5=1  r6=4  -> pool 17, SLOT-POOL true, ATTRIBS
+//   leaf @ streamer+0x3A60 : r4=4     r5=0  r6=0  -> pool 4,  slot-pool false, GRAPHICS
+//   leaf @ streamer+0x4DD0 : RaceCarAudioStreamer::Construct (pool 6, SOUND -- above)
+//
+// The offset->member mapping is fixed independently by RaceCarEntityModule::
+// UpdateStreaming @0x822FEFE0, whose four InternalBaseStreamer::Update calls go
+// +0x1380, +0x26F0, +0x0010, +0x3A60 in that order -- which is exactly the DWARF
+// member order this header declares for RaceCarStreamer::Update (attributes, physics,
+// graphics, wheel graphics). So +0x1380 is the ATTRIBUTE streamer and +0x26F0 the
+// PHYSICS one, and both share pool 17.
+//
+// Pool 4 is independently corroborated at RUNTIME: a probe that loaded
+// 'Vehicles\VEH_PUSMC01_GR.bin' logged "-> pool 4: 273 resources", and pool 4's
+// memory-map entry (BrnMemoryMapData.h) depends on pool 25 CarSharedPool, which is
+// exactly where RaceCarEntityModule::LoadGlobalResources puts VEHICLETEX.BIN.
+// ===========================================================================
+
+void RaceCarWheelGraphicsStreamer::Construct( RaceCarStreamer* lpStreamer )
+{
+    CGS_ASSERT( lpStreamer != 0, "lpStreamer != NULL" );
+    RaceCarBaseComponentStreamer::Construct( KI_POOL_CAR, false /*shared car pool*/, BrnResource::E_ASSETSET_GRAPHICS );
+    mpStreamer = lpStreamer;
+}
+
+void RaceCarWheelGraphicsStreamer::Destruct()
+{
+    CGS_ASSERT_AT(mpStreamer != 0, "mpStreamer != NULL", CGS_ARTIST_FILE_BRNRACECARCOMPONENTSTREAMERS_CPP, 261);
+    mpStreamer = 0;
+    RaceCarBaseComponentStreamer::Destruct();
+}
+
+void RaceCarWheelGraphicsStreamer::OnAssetLoaded( s32 liActiveRaceCar, const BrnResource::GameDataIO::GameDataAssetEvent* lpEvent )
+{
+    mpStreamer->OnWheelGraphicsLoaded( liActiveRaceCar,
+                                       RaceCarStreamer::WheelGraphicsResourcePtr( static_cast<const BrnResource::GameDataIO::GetWheelGraphicsResponse*>(lpEvent)->GetWheelGraphicsObjectHandle() ) );
+}
+
+void RaceCarWheelGraphicsStreamer::OnAssetUnloading( s32 liActiveRaceCar )
+{
+    mpStreamer->OnWheelGraphicsUnloading( liActiveRaceCar );
+}
+
+// X360: RaceCarEntityModule::Prepare @0x82303E78's stage-3 tail stores the module's
+// vehicle-list pointer into the streamer (`*(a1 + 69888) = *(a1 + 99380)`), and
+// BrnRaceCarStreamer.cpp:87 asserts it is non-null right there. The wheel list is the
+// second half of the DWARF signature.
+void RaceCarStreamer::Prepare( const BrnResource::VehicleList* lpVehicleList,
+                               const BrnResource::WheelList* lpWheelList )
+{
+    if( lpVehicleList == 0 )
+    {
+        CgsDev::Assert::BeginAssert();
+        CgsDev::Assert::FireAssert(
+            "lpVehicleList != NULL",
+            CGS_ASSERT_LOCATION(CGS_ARTIST_FILE,
+            87));
+        CgsDev::Assert::EndAssert();
+    }
+    (void)lpWheelList;
+    mpVehicleList = lpVehicleList;
+}
+
 // ---------------------------------------------------------------------------
 // @ 0x822ECA68. Default-construct the audio streamer: stash the owner, construct the
 // outgoing audio-loaded queue, forward the base Construct (pool 6 == cars, assetset 2 ==
@@ -86,65 +252,14 @@ void RaceCarAudioStreamer::Construct( RaceCarStreamer* lpStreamer )
     }
 }
 
-// ---------------------------------------------------------------------------
-// @ 0x822A5730. Register the desired streaming-sound asset luAssetID for car luUserId.
-// Asserts the slot is currently free and the id decodes to a "VEH_..." name. When the car
-// is the player's, clears every other slot's desired-player flag first (only one player
-// car exists at a time). Always returns true.
-// ---------------------------------------------------------------------------
-bool RaceCarAudioStreamer::AddEntry( CgsID luAssetID, u64 luUserId, bool lbIsPlayer )
+// The X360 inlines the audio leaf's Destruct into RaceCarStreamer::Destruct
+// @0x822EBC98 exactly as it does the other four (clear the owner back-pointer);
+// same shape as RaceCarGraphicsStreamer::Destruct below.
+void RaceCarAudioStreamer::Destruct()
 {
-    CGS_ASSERT_AT( luUserId < static_cast<u64>( KI_MAX_ACTIVE_RACE_CARS ),
-                "luUserId >= 0 && luUserId < static_cast<uint64_t>(KI_MAX_ACTIVE_RACE_CARS)" , KAC_ARTIST_ASSERT_FILE, 750);
-
-    // The index narrows once to 32 bits and stays in a callee-saved register across the asserts (ARTIST 0x822A5778:
-    // slwi r29, r31, 0); the message streams that value through operator<<(unsigned).
-    const u32 luIndex = static_cast<u32>( luUserId );
-    RaceCarStreamingSound& lEntry = maEntries[luIndex];
-
-    CGS_ASSERT_STREAM_AT( lEntry.mDesiredId == 0,
-                "Adding a streaming asset that for a racecar that already has one, racecar=" << luIndex,
-                KAC_ARTIST_ASSERT_FILE, 754);
-    CGS_ASSERT_AT( luAssetID != 0, "lAssetID" , KAC_ARTIST_ASSERT_FILE, 755);
-
-    char lacVehicleID[KI_CGSID_STRING_LEN];
-    CgsIDUnCompress( luAssetID, lacVehicleID );
-    CGS_ASSERT_AT( strstr( lacVehicleID, "VEH_" ) != 0, "strstr(lacVehicleID, \"VEH_\")", KAC_ARTIST_ASSERT_FILE, 761 );
-
-    lEntry.mDesiredId = luAssetID;
-
-    if( lbIsPlayer )
-    {
-        for( s32 i = 0; i < KI_MAX_ACTIVE_RACE_CARS; ++i )
-        {
-            maEntries[i].mbDesiredIsPlayer = false;
-        }
-        lEntry.mbDesiredIsPlayer = true;
-    }
-    else
-    {
-        lEntry.mbDesiredIsPlayer = false;
-    }
-
-    return true;
-}
-
-// ---------------------------------------------------------------------------
-// @ 0x822A58D0. True when car liActiveRaceCar's streaming sound has fully loaded AND
-// attached. lAssetId/lbIsPlayer are validation-only (the X360 ignores them here).
-// ---------------------------------------------------------------------------
-bool RaceCarAudioStreamer::IsVehicleAssetLoaded( CgsID lAssetId, s32 liActiveRaceCar, bool lbIsPlayer )
-{
-    (void)lAssetId;
-    (void)lbIsPlayer;
-
-    CGS_ASSERT_AT( liActiveRaceCar >= 0 && liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS,
-        "liActiveRaceCar >= 0 && liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS",
-            KAC_ARTIST_ASSERT_FILE, 843 /* ARTIST 0x822A5904 */);
-
-
-    return maEntries[liActiveRaceCar].meState
-               == RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_LOADEDANDATTACHED;
+    CGS_ASSERT_AT(mpStreamer != 0, "mpStreamer != NULL", CGS_ARTIST_FILE_BRNRACECARCOMPONENTSTREAMERS_CPP, 340);
+    mpStreamer = 0;
+    mAudioCarLoadedDataQueue.Destruct();
 }
 
 // ---------------------------------------------------------------------------
@@ -190,7 +305,6 @@ void RaceCarAudioStreamer::OnUnloadComplete( const BrnResource::GameDataIO::Unlo
         "liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS",
             KAC_ARTIST_ASSERT_FILE, 393 /* ARTIST 0x822A5628 */);
 
-
     RaceCarStreamingSound& lEntry = maEntries[liActiveRaceCar];
 
     CGS_ASSERT_AT( lpEvent != 0,
@@ -203,7 +317,6 @@ void RaceCarAudioStreamer::OnUnloadComplete( const BrnResource::GameDataIO::Unlo
         "lpEntry->mLoadedBundleId == lpEvent->GetGameDataId()",
             KAC_ARTIST_ASSERT_FILE, 400 /* ARTIST 0x822A56DC */);
 
-
     lEntry.mLoadedBundleId  = 0;
     lEntry.mbLoadedIsPlayer = false;
 
@@ -211,95 +324,29 @@ void RaceCarAudioStreamer::OnUnloadComplete( const BrnResource::GameDataIO::Unlo
         "lpEntry->meState == RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_UNLOADINGBUNDLES",
             KAC_ARTIST_ASSERT_FILE, 405 /* ARTIST 0x822A5710 */);
 
-
     lEntry.meState = RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_IDLE;
 }
 
 // ---------------------------------------------------------------------------
-// @ 0x822D5080. Publish a "load these streaming-sound bundles" request for lpEntry onto the
-// outgoing queue. Re-derives the bare vehicle id from the slot's desired id, resolves the
-// VehicleListEntry through the owner's vehicle list, advances ATTACH -> ATTACHING, then
-// enqueues an E_REQUEST_LOAD_DATA event. Returns the queue AddEvent result.
+// The two per-car notification hooks the base streamer dispatches into. They are not in
+// this TU's boot-trace function set, but the audio streamer is instantiated by value by
+// RaceCarStreamer, so the overrides are bodied here (forwarding to the owner, matching the
+// graphics/physics/attribute/wheel-graphics streamers' identical shape).
 // ---------------------------------------------------------------------------
-bool RaceCarAudioStreamer::SendLoadRequest( RaceCarStreamingSound* lpEntry )
+void RaceCarAudioStreamer::OnAssetLoaded( s32 liActiveRaceCar, const BrnResource::GameDataIO::GameDataAssetEvent* lpEvent )
 {
-    CGS_ASSERT_AT( lpEntry != 0, "lpEntry" , KAC_ARTIST_ASSERT_FILE, 700);
-    CGS_ASSERT_AT( lpEntry->meState == RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_ATTACH,
-                "lpEntry->meState == RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_ATTACH" , KAC_ARTIST_ASSERT_FILE, 703);
+    if (KI_PRINT_CAR_LOADING_STATES)
+        BrnSound::Debug::DebugComponent::mLogCombined << "  receive  RaceCarAudioStreamer::OnAssetLoaded"
+            << liActiveRaceCar << "\n";
+    (void)lpEvent;
+    // DWARF local lpEntry (cpp:426), taken before the streamer call: ARTIST forms its address
+    // ahead of bl RaceCarStreamer::OnAudioLoaded (0x822C0B04..0x822C0B20).
+    RaceCarStreamingSound* lpEntry = &maEntries[liActiveRaceCar];
+    mpStreamer->OnAudioLoaded( liActiveRaceCar );
 
-    lpEntry->meState = RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_ATTACHING;
-
-    // The desired id is the full "VEH_<name>" bundle id; strip the "VEH_" prefix back to the
-    // bare model id used to key the vehicle list (the X360 decodes then re-compresses [+4]).
-    char lacVehicleID[KI_CGSID_STRING_LEN];
-    CgsIDUnCompress( lpEntry->mDesiredId, lacVehicleID );
-    CGS_ASSERT_AT( strstr( lacVehicleID, "VEH_" ) != 0, "strstr(lacVehicleID, \"VEH_\")", KAC_ARTIST_ASSERT_FILE, 712 );
-
-    const CgsID lModelId = CgsIDCompress( lacVehicleID + 4 );
-
-    // ARTIST expands the inline GetVehicleList() at both uses (0x822D5138 and 0x822D5174): no cached list pointer.
-    const s32 liVehicleIndex = mpStreamer->GetVehicleList()->GetVehicleIndex( lModelId );
-    CGS_ASSERT_AT( liVehicleIndex != -1, "liVehicleIndex != -1" , KAC_ARTIST_ASSERT_FILE, 716);
-
-    const BrnResource::VehicleListEntry* lpVehicleEntry = mpStreamer->GetVehicleList()->GetVehicleData( liVehicleIndex );
-    CGS_ASSERT_AT( lpVehicleEntry != 0, "lpVehicleEntry != NULL" , KAC_ARTIST_ASSERT_FILE, 718);
-
-    RaceCarEntityModuleIO::AudioCarDataLoadedEvent lEvent;
-    lEvent.mpVehicleListEntry    = lpVehicleEntry;
-    lEvent.mAssetID              = lModelId;
-    lEvent.miActiveRaceCarIndex  = static_cast<u8>( lpEntry->miUserID );
-    lEvent.mbIsPlayer            = lpEntry->mbDesiredIsPlayer;
-    lEvent.meMessageType         = RaceCarEntityModuleIO::AudioCarDataLoadedEvent::E_REQUEST_LOAD_DATA;   // stored last (0x822D51C4)
-
-    if( KI_PRINT_CAR_LOADING_STATES )
-    {
-        BrnSound::Debug::DebugComponent::mLogCombined << "RaceCarAudioStreamer::SendLoadRequest: "
-                                   << static_cast<s32>( lpEntry->miUserID )
-                                   << " Asset:" << lpEntry->mDesiredId << "\n";
-    }
-
-    return mAudioCarLoadedDataQueue.AddEvent( lEvent );
-}
-
-// ---------------------------------------------------------------------------
-// @ 0x822D4E40. Publish an "unload these streaming-sound bundles" request for lpEntry onto
-// the outgoing queue. Validates the slot owns a loaded bundle, advances DETACH -> DETACHING,
-// then enqueues an E_REQUEST_UNLOAD_DATA event (carrying the LOADED ids/flags). Returns the
-// queue AddEvent result.
-// ---------------------------------------------------------------------------
-bool RaceCarAudioStreamer::SendUnLoadRequest( RaceCarStreamingSound* lpEntry )
-{
-    CGS_ASSERT_AT( lpEntry != 0, "lpEntry" , KAC_ARTIST_ASSERT_FILE, 659);
-    CGS_ASSERT_STREAM_AT( lpEntry->mLoadedBundleId != 0, "Removing an already unloaded car. =" << static_cast<s32>( lpEntry->miUserID ),
-                KAC_ARTIST_ASSERT_FILE, 660);
-
-    char lacVehicleID[KI_CGSID_STRING_LEN];
-    CgsIDUnCompress( lpEntry->mLoadedBundleId, lacVehicleID );
-    CGS_ASSERT_AT( strstr( lacVehicleID, "VEH_" ) != 0, "strstr(lacVehicleID, \"VEH_\")", KAC_ARTIST_ASSERT_FILE, 669 );
-
-    const CgsID lModelId = CgsIDCompress( lacVehicleID + 4 );
-
-    CGS_ASSERT_AT( lpEntry->mLoadedBundleId != 0, "lpEntry->mLoadedBundleId" , KAC_ARTIST_ASSERT_FILE, 672);
-    CGS_ASSERT_AT( lpEntry->meState == RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_DETACH,
-                "lpEntry->meState == RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_DETACH" , KAC_ARTIST_ASSERT_FILE, 673);
-
-    lpEntry->meState = RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_DETACHING;
-
-    RaceCarEntityModuleIO::AudioCarDataLoadedEvent lEvent;
-    lEvent.mpVehicleListEntry    = 0;
-    lEvent.mAssetID              = lModelId;
-    lEvent.miActiveRaceCarIndex  = static_cast<u8>( lpEntry->miUserID );
-    lEvent.mbIsPlayer            = lpEntry->mbLoadedIsPlayer;
-    lEvent.meMessageType         = RaceCarEntityModuleIO::AudioCarDataLoadedEvent::E_REQUEST_UNLOAD_DATA;
-
-    if( KI_PRINT_CAR_LOADING_STATES )
-    {
-        BrnSound::Debug::DebugComponent::mLogCombined << "RaceCarAudioStreamer::SendUnLoadRequest: "
-                                   << static_cast<s32>( lpEntry->miUserID )
-                                   << " Asset:" << maLoadedAssets[lpEntry->miUserID] << "\n";
-    }
-
-    return mAudioCarLoadedDataQueue.AddEvent( lEvent );
+    CGS_ASSERT_AT( lpEntry->meState == RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_ATTACHED,
+                "lpEntry->meState == RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_ATTACHED" , KAC_ARTIST_ASSERT_FILE, 430);
+    lpEntry->meState = RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_LOADEDANDATTACHED;
 }
 
 // ---------------------------------------------------------------------------
@@ -463,35 +510,160 @@ void RaceCarAudioStreamer::Update( const RaceCarEntityModuleIO::InputBuffer_PreS
     mAudioCarLoadedDataQueue.Clear();
 }
 
-// ---------------------------------------------------------------------------
-// The two per-car notification hooks the base streamer dispatches into. They are not in
-// this TU's boot-trace function set, but the audio streamer is instantiated by value by
-// RaceCarStreamer, so the overrides are bodied here (forwarding to the owner, matching the
-// graphics/physics/attribute/wheel-graphics streamers' identical shape).
-// ---------------------------------------------------------------------------
-void RaceCarAudioStreamer::OnAssetLoaded( s32 liActiveRaceCar, const BrnResource::GameDataIO::GameDataAssetEvent* lpEvent )
+// @ 0x82302038. Drain the five component streamers' own GameData request rings onto the
+// module output buffer's request interface. Each leaf's ring is at its object +0x18
+// (InternalBaseStreamer::mGDRequestInterface, a RequestInterface<2048>), and the console
+// appends them in the SAME order UpdateStreaming pumps them: attributes (+0x1398),
+// physics (+0x2708), graphics (+0x28), wheel graphics (+0x3A78), audio (+0x4DE8).
+//
+// ⭐ This is load-bearing, not bookkeeping: InternalBaseStreamer::Update CLEARS its own
+// request ring at the top of every frame, so a load request that is not drained in the
+// same frame it was posted never reaches the GameData module.
+void RaceCarStreamer::AppendGameDataRequests(
+        RaceCarEntityModuleIO::ResourceRequestInterface* lpInterface ) const
 {
-    if (KI_PRINT_CAR_LOADING_STATES)
-        BrnSound::Debug::DebugComponent::mLogCombined << "  receive  RaceCarAudioStreamer::OnAssetLoaded"
-            << liActiveRaceCar << "\n";
-    (void)lpEvent;
-    // DWARF local lpEntry (cpp:426), taken before the streamer call: ARTIST forms its address
-    // ahead of bl RaceCarStreamer::OnAudioLoaded (0x822C0B04..0x822C0B20).
-    RaceCarStreamingSound* lpEntry = &maEntries[liActiveRaceCar];
-    mpStreamer->OnAudioLoaded( liActiveRaceCar );
+    // ARTIST bakes BrnRaceCarStreamer.cpp:378 (li r5,0x17A at 0x82302064) and appends with no
+    // null guard after the assert (the early return that stood here was a PC-side addition).
+    CGS_ASSERT_AT( lpInterface != 0,
+         "lpInterface",
+            CGS_ARTIST_FILE,
+            378  );
 
-    CGS_ASSERT_AT( lpEntry->meState == RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_ATTACHED,
-                "lpEntry->meState == RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_ATTACHED" , KAC_ARTIST_ASSERT_FILE, 430);
-    lpEntry->meState = RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_LOADEDANDATTACHED;
+    lpInterface->Append( *mAttributeStreamer.GetGameDataRequestInterface() );
+    lpInterface->Append( *mPhysicsStreamer.GetGameDataRequestInterface() );
+    lpInterface->Append( *mGraphicsStreamer.GetGameDataRequestInterface() );
+    lpInterface->Append( *mWheelGraphicsStreamer.GetGameDataRequestInterface() );
+    lpInterface->Append( *mAudioStreamer.GetGameDataRequestInterface() );
 }
 
-// @ 0x822C0D50. Forward to the owner, then assert the sound entry reached UNLOADINGBUNDLES.
-void RaceCarAudioStreamer::OnAssetUnloading( s32 liActiveRaceCar )
+// ---------------------------------------------------------------------------
+// @ 0x822D4E40. Publish an "unload these streaming-sound bundles" request for lpEntry onto
+// the outgoing queue. Validates the slot owns a loaded bundle, advances DETACH -> DETACHING,
+// then enqueues an E_REQUEST_UNLOAD_DATA event (carrying the LOADED ids/flags). Returns the
+// queue AddEvent result.
+// ---------------------------------------------------------------------------
+bool RaceCarAudioStreamer::SendUnLoadRequest( RaceCarStreamingSound* lpEntry )
 {
-    mpStreamer->OnAudioUnloading( liActiveRaceCar );
+    CGS_ASSERT_AT( lpEntry != 0, "lpEntry" , KAC_ARTIST_ASSERT_FILE, 659);
+    CGS_ASSERT_STREAM_AT( lpEntry->mLoadedBundleId != 0, "Removing an already unloaded car. =" << static_cast<s32>( lpEntry->miUserID ),
+                KAC_ARTIST_ASSERT_FILE, 660);
 
-    CGS_ASSERT_AT( maEntries[liActiveRaceCar].meState == RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_UNLOADINGBUNDLES,
-                "maEntries[liActiveRaceCar].meState == RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_UNLOADINGBUNDLES" , KAC_ARTIST_ASSERT_FILE, 866);
+    char lacVehicleID[KI_CGSID_STRING_LEN];
+    CgsIDUnCompress( lpEntry->mLoadedBundleId, lacVehicleID );
+    CGS_ASSERT_AT( strstr( lacVehicleID, "VEH_" ) != 0, "strstr(lacVehicleID, \"VEH_\")", KAC_ARTIST_ASSERT_FILE, 669 );
+
+    const CgsID lModelId = CgsIDCompress( lacVehicleID + 4 );
+
+    CGS_ASSERT_AT( lpEntry->mLoadedBundleId != 0, "lpEntry->mLoadedBundleId" , KAC_ARTIST_ASSERT_FILE, 672);
+    CGS_ASSERT_AT( lpEntry->meState == RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_DETACH,
+                "lpEntry->meState == RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_DETACH" , KAC_ARTIST_ASSERT_FILE, 673);
+
+    lpEntry->meState = RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_DETACHING;
+
+    RaceCarEntityModuleIO::AudioCarDataLoadedEvent lEvent;
+    lEvent.mpVehicleListEntry    = 0;
+    lEvent.mAssetID              = lModelId;
+    lEvent.miActiveRaceCarIndex  = static_cast<u8>( lpEntry->miUserID );
+    lEvent.mbIsPlayer            = lpEntry->mbLoadedIsPlayer;
+    lEvent.meMessageType         = RaceCarEntityModuleIO::AudioCarDataLoadedEvent::E_REQUEST_UNLOAD_DATA;
+
+    if( KI_PRINT_CAR_LOADING_STATES )
+    {
+        BrnSound::Debug::DebugComponent::mLogCombined << "RaceCarAudioStreamer::SendUnLoadRequest: "
+                                   << static_cast<s32>( lpEntry->miUserID )
+                                   << " Asset:" << maLoadedAssets[lpEntry->miUserID] << "\n";
+    }
+
+    return mAudioCarLoadedDataQueue.AddEvent( lEvent );
+}
+
+// ---------------------------------------------------------------------------
+// @ 0x822D5080. Publish a "load these streaming-sound bundles" request for lpEntry onto the
+// outgoing queue. Re-derives the bare vehicle id from the slot's desired id, resolves the
+// VehicleListEntry through the owner's vehicle list, advances ATTACH -> ATTACHING, then
+// enqueues an E_REQUEST_LOAD_DATA event. Returns the queue AddEvent result.
+// ---------------------------------------------------------------------------
+bool RaceCarAudioStreamer::SendLoadRequest( RaceCarStreamingSound* lpEntry )
+{
+    CGS_ASSERT_AT( lpEntry != 0, "lpEntry" , KAC_ARTIST_ASSERT_FILE, 700);
+    CGS_ASSERT_AT( lpEntry->meState == RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_ATTACH,
+                "lpEntry->meState == RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_ATTACH" , KAC_ARTIST_ASSERT_FILE, 703);
+
+    lpEntry->meState = RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_ATTACHING;
+
+    // The desired id is the full "VEH_<name>" bundle id; strip the "VEH_" prefix back to the
+    // bare model id used to key the vehicle list (the X360 decodes then re-compresses [+4]).
+    char lacVehicleID[KI_CGSID_STRING_LEN];
+    CgsIDUnCompress( lpEntry->mDesiredId, lacVehicleID );
+    CGS_ASSERT_AT( strstr( lacVehicleID, "VEH_" ) != 0, "strstr(lacVehicleID, \"VEH_\")", KAC_ARTIST_ASSERT_FILE, 712 );
+
+    const CgsID lModelId = CgsIDCompress( lacVehicleID + 4 );
+
+    // ARTIST expands the inline GetVehicleList() at both uses (0x822D5138 and 0x822D5174): no cached list pointer.
+    const s32 liVehicleIndex = mpStreamer->GetVehicleList()->GetVehicleIndex( lModelId );
+    CGS_ASSERT_AT( liVehicleIndex != -1, "liVehicleIndex != -1" , KAC_ARTIST_ASSERT_FILE, 716);
+
+    const BrnResource::VehicleListEntry* lpVehicleEntry = mpStreamer->GetVehicleList()->GetVehicleData( liVehicleIndex );
+    CGS_ASSERT_AT( lpVehicleEntry != 0, "lpVehicleEntry != NULL" , KAC_ARTIST_ASSERT_FILE, 718);
+
+    RaceCarEntityModuleIO::AudioCarDataLoadedEvent lEvent;
+    lEvent.mpVehicleListEntry    = lpVehicleEntry;
+    lEvent.mAssetID              = lModelId;
+    lEvent.miActiveRaceCarIndex  = static_cast<u8>( lpEntry->miUserID );
+    lEvent.mbIsPlayer            = lpEntry->mbDesiredIsPlayer;
+    lEvent.meMessageType         = RaceCarEntityModuleIO::AudioCarDataLoadedEvent::E_REQUEST_LOAD_DATA;   // stored last (0x822D51C4)
+
+    if( KI_PRINT_CAR_LOADING_STATES )
+    {
+        BrnSound::Debug::DebugComponent::mLogCombined << "RaceCarAudioStreamer::SendLoadRequest: "
+                                   << static_cast<s32>( lpEntry->miUserID )
+                                   << " Asset:" << lpEntry->mDesiredId << "\n";
+    }
+
+    return mAudioCarLoadedDataQueue.AddEvent( lEvent );
+}
+
+// ---------------------------------------------------------------------------
+// @ 0x822A5730. Register the desired streaming-sound asset luAssetID for car luUserId.
+// Asserts the slot is currently free and the id decodes to a "VEH_..." name. When the car
+// is the player's, clears every other slot's desired-player flag first (only one player
+// car exists at a time). Always returns true.
+// ---------------------------------------------------------------------------
+bool RaceCarAudioStreamer::AddEntry( CgsID luAssetID, u64 luUserId, bool lbIsPlayer )
+{
+    CGS_ASSERT_AT( luUserId < static_cast<u64>( KI_MAX_ACTIVE_RACE_CARS ),
+                "luUserId >= 0 && luUserId < static_cast<uint64_t>(KI_MAX_ACTIVE_RACE_CARS)" , KAC_ARTIST_ASSERT_FILE, 750);
+
+    // The index narrows once to 32 bits and stays in a callee-saved register across the asserts (ARTIST 0x822A5778:
+    // slwi r29, r31, 0); the message streams that value through operator<<(unsigned).
+    const u32 luIndex = static_cast<u32>( luUserId );
+    RaceCarStreamingSound& lEntry = maEntries[luIndex];
+
+    CGS_ASSERT_STREAM_AT( lEntry.mDesiredId == 0,
+                "Adding a streaming asset that for a racecar that already has one, racecar=" << luIndex,
+                KAC_ARTIST_ASSERT_FILE, 754);
+    CGS_ASSERT_AT( luAssetID != 0, "lAssetID" , KAC_ARTIST_ASSERT_FILE, 755);
+
+    char lacVehicleID[KI_CGSID_STRING_LEN];
+    CgsIDUnCompress( luAssetID, lacVehicleID );
+    CGS_ASSERT_AT( strstr( lacVehicleID, "VEH_" ) != 0, "strstr(lacVehicleID, \"VEH_\")", KAC_ARTIST_ASSERT_FILE, 761 );
+
+    lEntry.mDesiredId = luAssetID;
+
+    if( lbIsPlayer )
+    {
+        for( s32 i = 0; i < KI_MAX_ACTIVE_RACE_CARS; ++i )
+        {
+            maEntries[i].mbDesiredIsPlayer = false;
+        }
+        lEntry.mbDesiredIsPlayer = true;
+    }
+    else
+    {
+        lEntry.mbDesiredIsPlayer = false;
+    }
+
+    return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -535,206 +707,30 @@ bool RaceCarAudioStreamer::RemoveEntry( CgsID lAssetID, u64 luUserId )
     return true;
 }
 
-// The X360 inlines the audio leaf's Destruct into RaceCarStreamer::Destruct
-// @0x822EBC98 exactly as it does the other four (clear the owner back-pointer);
-// same shape as RaceCarGraphicsStreamer::Destruct below.
-void RaceCarAudioStreamer::Destruct()
+// ---------------------------------------------------------------------------
+// @ 0x822A58D0. True when car liActiveRaceCar's streaming sound has fully loaded AND
+// attached. lAssetId/lbIsPlayer are validation-only (the X360 ignores them here).
+// ---------------------------------------------------------------------------
+bool RaceCarAudioStreamer::IsVehicleAssetLoaded( CgsID lAssetId, s32 liActiveRaceCar, bool lbIsPlayer )
 {
-    CGS_ASSERT_AT(mpStreamer != 0, "mpStreamer != NULL", CGS_ARTIST_FILE_BRNRACECARCOMPONENTSTREAMERS_CPP, 340);
-    mpStreamer = 0;
-    mAudioCarLoadedDataQueue.Destruct();
+    (void)lAssetId;
+    (void)lbIsPlayer;
+
+    CGS_ASSERT_AT( liActiveRaceCar >= 0 && liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS,
+        "liActiveRaceCar >= 0 && liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS",
+            KAC_ARTIST_ASSERT_FILE, 843 /* ARTIST 0x822A5904 */);
+
+    return maEntries[liActiveRaceCar].meState
+               == RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_LOADEDANDATTACHED;
 }
 
-// ===========================================================================
-// The four non-audio leaves.
-//
-// The X360 INLINED each of these Constructs into RaceCarStreamer::Construct
-// @0x822F7FA0, so they have no standalone export -- but the inlined call sites are
-// unambiguous. Reading that function's asm, each leaf is set up with
-//   RaceCarBaseComponentStreamer::Construct(this, r4 = liPoolId,
-//                                           r5 = lbAllowFailure, r6 = leAssetSet)
-// followed by `stw r31, 0x1368(leaf)` (the mpStreamer back-pointer):
-//
-//   leaf @ streamer+0x0010 : r4=4     r5=0  r6=0  -> pool 4,  slot-pool false, GRAPHICS
-//   leaf @ streamer+0x26F0 : r4=0x11  r5=1  r6=1  -> pool 17, SLOT-POOL true, PHYSICS   [r5 = lbSlotPoolSystem, corrected 2026-09-02]
-//   leaf @ streamer+0x1380 : r4=0x11  r5=1  r6=4  -> pool 17, SLOT-POOL true, ATTRIBS
-//   leaf @ streamer+0x3A60 : r4=4     r5=0  r6=0  -> pool 4,  slot-pool false, GRAPHICS
-//   leaf @ streamer+0x4DD0 : RaceCarAudioStreamer::Construct (pool 6, SOUND -- above)
-//
-// The offset->member mapping is fixed independently by RaceCarEntityModule::
-// UpdateStreaming @0x822FEFE0, whose four InternalBaseStreamer::Update calls go
-// +0x1380, +0x26F0, +0x0010, +0x3A60 in that order -- which is exactly the DWARF
-// member order this header declares for RaceCarStreamer::Update (attributes, physics,
-// graphics, wheel graphics). So +0x1380 is the ATTRIBUTE streamer and +0x26F0 the
-// PHYSICS one, and both share pool 17.
-//
-// Pool 4 is independently corroborated at RUNTIME: a probe that loaded
-// 'Vehicles\VEH_PUSMC01_GR.bin' logged "-> pool 4: 273 resources", and pool 4's
-// memory-map entry (BrnMemoryMapData.h) depends on pool 25 CarSharedPool, which is
-// exactly where RaceCarEntityModule::LoadGlobalResources puts VEHICLETEX.BIN.
-// ===========================================================================
-
-namespace
+// @ 0x822C0D50. Forward to the owner, then assert the sound entry reached UNLOADINGBUNDLES.
+void RaceCarAudioStreamer::OnAssetUnloading( s32 liActiveRaceCar )
 {
-    // The two pool ids the inlined Constructs pass. No reconstructed enum home exists for
-    // the memory-pool ids yet (see the KI_POOL_SOUND note above), so the X360 literals
-    // stand, named after their BrnMemoryMapData.h rows.
-    const s32 KI_POOL_CAR       = 4;    // "CarPool"
-    const s32 KI_POOL_CAR_PHYS  = 0x11; // 17
-}
+    mpStreamer->OnAudioUnloading( liActiveRaceCar );
 
-void RaceCarGraphicsStreamer::Construct( RaceCarStreamer* lpStreamer )
-{
-    CGS_ASSERT( lpStreamer != 0, "lpStreamer != NULL" );
-    RaceCarBaseComponentStreamer::Construct( KI_POOL_CAR, false /*shared car pool*/, BrnResource::E_ASSETSET_GRAPHICS );
-    mpStreamer = lpStreamer;
-}
-
-void RaceCarGraphicsStreamer::Destruct()
-{
-    CGS_ASSERT_AT(mpStreamer != 0, "mpStreamer != NULL", CGS_ARTIST_FILE_BRNRACECARCOMPONENTSTREAMERS_CPP, 68);
-    mpStreamer = 0;
-    RaceCarBaseComponentStreamer::Destruct();
-}
-
-void RaceCarPhysicsStreamer::Construct( RaceCarStreamer* lpStreamer )
-{
-    CGS_ASSERT( lpStreamer != 0, "lpStreamer != NULL" );
-    RaceCarBaseComponentStreamer::Construct( KI_POOL_CAR_PHYS, true /*slot-pool: pool 17 + slot*/, BrnResource::E_ASSETSET_PHYSICS );
-    mpStreamer = lpStreamer;
-}
-
-void RaceCarPhysicsStreamer::Destruct()
-{
-    CGS_ASSERT_AT(mpStreamer != 0, "mpStreamer != NULL", CGS_ARTIST_FILE_BRNRACECARCOMPONENTSTREAMERS_CPP, 132);
-    mpStreamer = 0;
-    RaceCarBaseComponentStreamer::Destruct();
-}
-
-void RaceCarAttributeStreamer::Construct( RaceCarStreamer* lpStreamer )
-{
-    CGS_ASSERT( lpStreamer != 0, "lpStreamer != NULL" );
-    RaceCarBaseComponentStreamer::Construct( KI_POOL_CAR_PHYS, true /*slot-pool: pool 17 + slot*/, BrnResource::E_ASSETSET_ATTRIBS );
-    mpStreamer = lpStreamer;
-}
-
-void RaceCarAttributeStreamer::Destruct()
-{
-    CGS_ASSERT_AT(mpStreamer != 0, "mpStreamer != NULL", CGS_ARTIST_FILE_BRNRACECARCOMPONENTSTREAMERS_CPP, 200);
-    mpStreamer = 0;
-    RaceCarBaseComponentStreamer::Destruct();
-}
-
-void RaceCarWheelGraphicsStreamer::Construct( RaceCarStreamer* lpStreamer )
-{
-    CGS_ASSERT( lpStreamer != 0, "lpStreamer != NULL" );
-    RaceCarBaseComponentStreamer::Construct( KI_POOL_CAR, false /*shared car pool*/, BrnResource::E_ASSETSET_GRAPHICS );
-    mpStreamer = lpStreamer;
-}
-
-void RaceCarWheelGraphicsStreamer::Destruct()
-{
-    CGS_ASSERT_AT(mpStreamer != 0, "mpStreamer != NULL", CGS_ARTIST_FILE_BRNRACECARCOMPONENTSTREAMERS_CPP, 261);
-    mpStreamer = 0;
-    RaceCarBaseComponentStreamer::Destruct();
-}
-
-// The four leaves' notification hooks. Same shape as the audio pair above: forward to the
-// owning RaceCarStreamer, which folds the per-resource bit into maxLoadFlags[] and caches
-// the pointer. The three that cache a resource take a ResourcePtr; the base's
-// OnLoadComplete hands the whole GameDataAssetEvent down, and its mHandle is the only
-// member carrying the acquired resource, so the ptr is bound from it.
-// FLAG: the ResourcePtr construction is INFERRED from the base's call shape plus the
-// console On*Loaded signatures (which take the ptr by value) -- these four leaves were
-// inlined on the X360 and have no standalone asm to read it off.
-void RaceCarGraphicsStreamer::OnAssetLoaded( s32 liActiveRaceCar, const BrnResource::GameDataIO::GameDataAssetEvent* lpEvent )
-{
-    mpStreamer->OnGraphicsLoaded( liActiveRaceCar,
-                                  RaceCarStreamer::GraphicsResourcePtr( static_cast<const BrnResource::GameDataIO::GetVehicleGraphicsResponse*>(lpEvent)->GetVehicleGraphicsObjectHandle() ) );
-}
-
-void RaceCarGraphicsStreamer::OnAssetUnloading( s32 liActiveRaceCar )
-{
-    mpStreamer->OnGraphicsUnloading( liActiveRaceCar );
-}
-
-void RaceCarPhysicsStreamer::OnAssetLoaded( s32 liActiveRaceCar, const BrnResource::GameDataIO::GameDataAssetEvent* lpEvent )
-{
-    mpStreamer->OnPhysicsLoaded( liActiveRaceCar,
-                                 RaceCarStreamer::PhysicsResourcePtr( static_cast<const BrnResource::GameDataIO::GetVehiclePhysicsResponse*>(lpEvent)->GetVehiclePhysicsObjectHandle() ) );
-}
-
-void RaceCarPhysicsStreamer::OnAssetUnloading( s32 liActiveRaceCar )
-{
-    mpStreamer->OnPhysicsUnloading( liActiveRaceCar );
-}
-
-void RaceCarAttributeStreamer::OnAssetLoaded( s32 liActiveRaceCar, const BrnResource::GameDataIO::GameDataAssetEvent* lpEvent )
-{
-    (void)lpEvent;   // the attribute set is registered with AttribSys, not cached here
-    mpStreamer->OnAttributesLoaded( liActiveRaceCar );
-}
-
-void RaceCarAttributeStreamer::OnAssetUnloading( s32 liActiveRaceCar )
-{
-    mpStreamer->OnAttributesUnloading( liActiveRaceCar );
-}
-
-void RaceCarWheelGraphicsStreamer::OnAssetLoaded( s32 liActiveRaceCar, const BrnResource::GameDataIO::GameDataAssetEvent* lpEvent )
-{
-    mpStreamer->OnWheelGraphicsLoaded( liActiveRaceCar,
-                                       RaceCarStreamer::WheelGraphicsResourcePtr( static_cast<const BrnResource::GameDataIO::GetWheelGraphicsResponse*>(lpEvent)->GetWheelGraphicsObjectHandle() ) );
-}
-
-void RaceCarWheelGraphicsStreamer::OnAssetUnloading( s32 liActiveRaceCar )
-{
-    mpStreamer->OnWheelGraphicsUnloading( liActiveRaceCar );
-}
-
-// X360: RaceCarEntityModule::Prepare @0x82303E78's stage-3 tail stores the module's
-// vehicle-list pointer into the streamer (`*(a1 + 69888) = *(a1 + 99380)`), and
-// BrnRaceCarStreamer.cpp:87 asserts it is non-null right there. The wheel list is the
-// second half of the DWARF signature.
-void RaceCarStreamer::Prepare( const BrnResource::VehicleList* lpVehicleList,
-                               const BrnResource::WheelList* lpWheelList )
-{
-    if( lpVehicleList == 0 )
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert(
-            "lpVehicleList != NULL",
-            CGS_ASSERT_LOCATION(CGS_ARTIST_FILE,
-            87));
-        CgsDev::Assert::EndAssert();
-    }
-    (void)lpWheelList;
-    mpVehicleList = lpVehicleList;
-}
-
-// @ 0x82302038. Drain the five component streamers' own GameData request rings onto the
-// module output buffer's request interface. Each leaf's ring is at its object +0x18
-// (InternalBaseStreamer::mGDRequestInterface, a RequestInterface<2048>), and the console
-// appends them in the SAME order UpdateStreaming pumps them: attributes (+0x1398),
-// physics (+0x2708), graphics (+0x28), wheel graphics (+0x3A78), audio (+0x4DE8).
-//
-// ⭐ This is load-bearing, not bookkeeping: InternalBaseStreamer::Update CLEARS its own
-// request ring at the top of every frame, so a load request that is not drained in the
-// same frame it was posted never reaches the GameData module.
-void RaceCarStreamer::AppendGameDataRequests(
-        RaceCarEntityModuleIO::ResourceRequestInterface* lpInterface ) const
-{
-    // ARTIST bakes BrnRaceCarStreamer.cpp:378 (li r5,0x17A at 0x82302064) and appends with no
-    // null guard after the assert (the early return that stood here was a PC-side addition).
-    CGS_ASSERT_AT( lpInterface != 0,
-         "lpInterface",
-            CGS_ARTIST_FILE,
-            378  );
-
-    lpInterface->Append( *mAttributeStreamer.GetGameDataRequestInterface() );
-    lpInterface->Append( *mPhysicsStreamer.GetGameDataRequestInterface() );
-    lpInterface->Append( *mGraphicsStreamer.GetGameDataRequestInterface() );
-    lpInterface->Append( *mWheelGraphicsStreamer.GetGameDataRequestInterface() );
-    lpInterface->Append( *mAudioStreamer.GetGameDataRequestInterface() );
+    CGS_ASSERT_AT( maEntries[liActiveRaceCar].meState == RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_UNLOADINGBUNDLES,
+                "maEntries[liActiveRaceCar].meState == RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_UNLOADINGBUNDLES" , KAC_ARTIST_ASSERT_FILE, 866);
 }
 
 } // namespace BrnWorld

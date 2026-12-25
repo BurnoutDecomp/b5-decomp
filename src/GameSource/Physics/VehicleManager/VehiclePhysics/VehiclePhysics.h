@@ -93,6 +93,7 @@
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/VehicleAttribs.h"   // VehicleAttribs (canonical home; replaces the by-name slice this file used to carry)
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/BrnSimpleVehiclePhysics.h"   // the base chain: SimpleVehiclePhysics : ExternalPhysicsBody : ExternallySimulatedBody
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficConstants.h"
+#include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleDriverControls.h"   // BrnPlayerDriverControls (0x48)
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/Engine.h"   // BrnPhysics::Vehicle::Engine (mEngine @+0xF00)
 // LegacySrc reaches these two through B5PhysicsHandlingDebugComponent.h and the debug system; ARTIST's table has them between
 // Engine.h's constants and KVF_GRAVITY (0x82CD0068..0x82CD007C).
@@ -115,7 +116,6 @@
 // own-block closure wave (2026-08-03): mPreviousControls @+0x1090 is the WHOLE 0x48-byte
 // BrnPlayerDriverControls by value (DWARF VehiclePhysics.h:905), so the complete type is needed
 // here. That header includes only BrnCommonTypes/types/CgsVariableEventQueue -- no cycle.
-#include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleDriverControls.h"   // BrnPlayerDriverControls (0x48)
 
 // CLASS-KEY FIX 2026-08-06 (UpdateVehiclePhysics wave): this fwd-decl said `struct Random`
 // while CgsRandom.h defines `class Random` -- the silent ?AU/?AV mangling fork the moment any

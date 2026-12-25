@@ -25,7 +25,6 @@
 #include <cstring>                                  // std::memcpy (RaceCarState payload copy)
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
-
 namespace BrnWorld
 {
 namespace RaceCarEntityModuleIO
@@ -47,139 +46,9 @@ namespace RaceCarEntityModuleIO
 // header-inline: their bodies and the asserts ARTIST bakes at h:769 / :771 / :781 live in
 // BrnRaceCarEntityModuleOutputInterface.h, and Clear below inlines Set exactly as ARTIST does.
 
-// ============================================================================
-// X360 0x8227D550 -- Clear. Resets the per-car arrays, the per-scoring-index
-// active-car map and the player-scoped scalars to their cleared defaults:
-//   mePlayerActiveRaceCarIndex = -1   (E_ACTIVE_RACE_CAR_INDEX_INVALID)
-//   mePlayerEngineState        = E_ACTIVE_RACE_CAR_ENGINE_STATE_COUNT (4)
-//   mbIsPlayerCarActive        = false
-//   per car (an EActiveRaceCarIndex loop, BurnoutConstants.h:39 on each ++): AISection = 0x7FFF,
-//            colour idx = 0, paint idx = 0, flags = 0, the deformation handle cleared; the
-//            global-index and crashed-into-water arrays are left untouched
-//   per scoring index (an EPlayerScoringIndex loop, ++ asserting at
-//            BrnGameStateSharedEnums.h:155): SetActiveRaceCarIndex(i, E_ACTIVE_RACE_CAR_INDEX_COUNT)
-//   ClearCarsInRace (the cars-in-race count, +0x200), then mbPlayerWrecked = false
-// DWARF's call list (BrnRaceCarEntityModuleIO.cpp:93): Clear, ResourceHandle::Clear, operator++,
-// SetActiveRaceCarIndex, GameStateModuleIO::operator++, ClearCarsInRace.
-// ============================================================================
-void RCEntityActiveRaceCarOutputInterface::Clear()
-{
-    mePlayerActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_INVALID;   // -1 @+0x2858
-    mbIsPlayerCarActive        = false;                            // @+0x2860
-    mePlayerEngineState        = E_ACTIVE_RACE_CAR_ENGINE_STATE_COUNT; // 4 @+0x285C
-
-    for (EActiveRaceCarIndex leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
-         leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
-         ++leActiveRaceCarIndex)
-    {
-        maxRaceCarFlags[leActiveRaceCarIndex]              = 0;                 // @+0x2780 (sets rival/network bits clear)
-        maRivalIds[leActiveRaceCarIndex]                   = 0;                 // std 0, +0x2630 + 8*i
-        maCarModelIds[leActiveRaceCarIndex]                = 0;                 // std 0, +0x2670 + 8*i
-        mau16ActiveRaceCarAISections[leActiveRaceCarIndex] = 0x7FFF;            // @+0x26F0
-        mauActiveRaceCarColourIndex[leActiveRaceCarIndex]  = 0;                 // @+0x26B0
-        maiActiveRaceCarPaintFinishIndex[leActiveRaceCarIndex] = 0;             // @+0x26D0
-        maDeformationModelResourceHandles[leActiveRaceCarIndex].Clear();        // stw 0, +0x2864/+0x2868 + 8*i
-    }
-
-    for (BrnGameState::GameStateModuleIO::EPlayerScoringIndex lePlayerScoringIndex = BrnGameState::GameStateModuleIO::E_PLAYER_SCORING_INDEX_0;
-         lePlayerScoringIndex < BrnGameState::GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT;
-         lePlayerScoringIndex++)
-    {
-        SetActiveRaceCarIndex(lePlayerScoringIndex, E_ACTIVE_RACE_CAR_INDEX_COUNT);   // 8 @+0x2838
-    }
-
-    // ClearCarsInRace inlined: the cars-in-race Array's live count (stw 0, +0x200).
-    maCarsInTheRace.Clear();
-    mbPlayerWrecked = false;   // @+0x28E0 (stb 0)
-    // NOTE: mbCanDriveAwayFromCrash (@+0x28E1) is NOT touched by Clear -- only SetRaceCarState / the
-    // copy ctor write it (asm Clear has no store at 0x28E1).
-}
-
-// ============================================================================
-// X360 0x8227D740 -- GetRaceCarColour. Bounds-checks the index, gates on
-// IsRaceCarActive, returns the per-car material colour by reference
-// (maRaceCarMaterialColours[idx], stride 16). (Truncated export name: "Get".)
-// ============================================================================
-const RwRGBAReal& RCEntityActiveRaceCarOutputInterface::GetRaceCarColour(EActiveRaceCarIndex leActiveRaceCarIndex) const
-{
-    // The header's own asserts (BrnRaceCarEntityModuleOutputInterface.h:802..:804, ARTIST 0x8227D778 / 0x8227D79C / 0x8227D7D0).
-    CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,     "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0",
-                  BRN_RCEMOI_H_ASSERT_FILE, 802);
-    CGS_ASSERT_AT(leActiveRaceCarIndex <  E_ACTIVE_RACE_CAR_INDEX_COUNT, "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT",
-                  BRN_RCEMOI_H_ASSERT_FILE, 803);
-    CGS_ASSERT_AT(IsRaceCarActive(leActiveRaceCarIndex),                "IsRaceCarActive( leActiveRaceCarIndex )",
-                  BRN_RCEMOI_H_ASSERT_FILE, 804);
-    return maRaceCarMaterialColours[leActiveRaceCarIndex];
-}
-
-// X360 0x82542348 -- GetActiveRaceCarColourIndex (mauActiveRaceCarColourIndex[idx], stride 4).
-u32 RCEntityActiveRaceCarOutputInterface::GetActiveRaceCarColourIndex(EActiveRaceCarIndex leActiveRaceCarIndex) const
-{
-    // Header asserts :948 / :949 (ARTIST 0x82542380 / 0x825423A4).
-    CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,     "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0",
-                  BRN_RCEMOI_H_ASSERT_FILE, 948);
-    CGS_ASSERT_AT(leActiveRaceCarIndex <  E_ACTIVE_RACE_CAR_INDEX_COUNT, "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT",
-                  BRN_RCEMOI_H_ASSERT_FILE, 949);
-    return mauActiveRaceCarColourIndex[leActiveRaceCarIndex];
-}
-
-// X360 0x825423C0 -- GetActiveRaceCarPaintFinishIndex (maiActiveRaceCarPaintFinishIndex[idx], stride 4).
-s32 RCEntityActiveRaceCarOutputInterface::GetActiveRaceCarPaintFinishIndex(EActiveRaceCarIndex leActiveRaceCarIndex) const
-{
-    // Header asserts :958 / :959 (ARTIST 0x825423F8 / 0x8254241C).
-    CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,     "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0",
-                  BRN_RCEMOI_H_ASSERT_FILE, 958);
-    CGS_ASSERT_AT(leActiveRaceCarIndex <  E_ACTIVE_RACE_CAR_INDEX_COUNT, "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT",
-                  BRN_RCEMOI_H_ASSERT_FILE, 959);
-    return maiActiveRaceCarPaintFinishIndex[leActiveRaceCarIndex];
-}
-
-// X360 0x82277A18 -- GetCarModelId (maCarModelIds[idx], CgsID stride 8).
-CgsID RCEntityActiveRaceCarOutputInterface::GetCarModelId(EActiveRaceCarIndex leActiveRaceCarIndex) const
-{
-    CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,     "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_BRNRACECARENTITYMODULEOUTPUTINTERFACE_H_FILE, 844);
-    CGS_ASSERT_STREAM_AT(leActiveRaceCarIndex <  E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                         "Race car index is: " << static_cast<s32>(leActiveRaceCarIndex) << "\n",
-                         CGS_ARTIST_BRNRACECARENTITYMODULEOUTPUTINTERFACE_H_FILE, 845);
-    return maCarModelIds[leActiveRaceCarIndex];
-}
-
-// X360 0x823100C8 -- GetGlobalRaceCarIndex (maGlobalRaceCarIndices[idx], stride 4).
-// (Truncated export name: "GetGlob".)
-EGlobalRaceCarIndex RCEntityActiveRaceCarOutputInterface::GetGlobalRaceCarIndex(EActiveRaceCarIndex leActiveRaceCarIndex) const
-{
-    // The asserts bake the header's path and lines 834 / 835 (ARTIST 0x823100F4 / 0x82310118: li r5, 0x342 / 0x343).
-    CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,     "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_BRNRACECARENTITYMODULEOUTPUTINTERFACE_H_FILE, 834);
-    CGS_ASSERT_AT(leActiveRaceCarIndex <  E_ACTIVE_RACE_CAR_INDEX_COUNT, "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_BRNRACECARENTITYMODULEOUTPUTINTERFACE_H_FILE, 835);
-    return maGlobalRaceCarIndices[leActiveRaceCarIndex];
-}
-
 // GetPlayerActiveRaceCarIndex (X360 0x82277BF8, truncated export "GetPlay") is header-inline.
 
 // GetPlayerEngineState (DWARF :323) is header-inline (the -1 guard sits in its body; see the header).
-
-// X360 0x8230FFD8 -- GetRaceCarAISection (mau16ActiveRaceCarAISections[idx], u16 stride 2).
-u16 RCEntityActiveRaceCarOutputInterface::GetRaceCarAISection(EActiveRaceCarIndex leActiveRaceCarIndex) const
-{
-    // Header asserts :814 / :815 (ARTIST 0x82310010 / 0x82310034).
-    CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,     "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0",
-                  BRN_RCEMOI_H_ASSERT_FILE, 814);
-    CGS_ASSERT_AT(leActiveRaceCarIndex <  E_ACTIVE_RACE_CAR_INDEX_COUNT, "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT",
-                  BRN_RCEMOI_H_ASSERT_FILE, 815);
-    return mau16ActiveRaceCarAISections[leActiveRaceCarIndex];
-}
-
-// X360 0x823A7BC8 -- HasCrashedIntoWater (mbHasCrashedIntoWater[idx], byte stride 1).
-bool RCEntityActiveRaceCarOutputInterface::HasCrashedIntoWater(EActiveRaceCarIndex leActiveRaceCarIndex) const
-{
-    CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
-        "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", BRN_RCEMOI_H_ASSERT_FILE, 1325 /* ARTIST 0x823A7BF4 */);
-
-    CGS_ASSERT_AT(leActiveRaceCarIndex <  E_ACTIVE_RACE_CAR_INDEX_COUNT,
-        "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", BRN_RCEMOI_H_ASSERT_FILE, 1326 /* ARTIST 0x823A7C18 */);
-
-    return mbHasCrashedIntoWater[leActiveRaceCarIndex];
-}
 
 // X360 0x82310140 -- IsRaceCarNetwork is header-inline now (BrnRaceCarEntityModuleOutputInterface.h:898 / 899).
 
@@ -204,148 +73,7 @@ bool RCEntityActiveRaceCarOutputInterface::HasCrashedIntoWater(EActiveRaceCarInd
 // IsRaceCarRival (X360 0x82705690, bit 2 of the per-car flags word) is header-inline now (the output
 // interface's header, DWARF h:252; its asserts name the header at lines 876 / 877).
 
-// X360 0x82681DF0 -- IsRaceCarPlayer: bit 1 of the per-car flags word (maxRaceCarFlags[idx]),
-// E_RACE_CAR_OUTPUT_FLAG_PLAYER -- the bit RaceCarEntityModule::UpdateOutputInterfaces raises for the
-// muType == E_RACE_CAR_TYPE_PLAYER car. ADDITIVE (crash parity FX-AIBUZZ, 2026-09-24): it was
-// declaration-only, so its two callers carried stand-ins. Export hole, read with ppcdis: the header's
-// two index asserts (lines 0x377 / 0x378, strings 0x8200FB50 / 0x8200FB84), then
-// `addi r11, idx, 0x13C0 ; slwi r11, r11, 1 ; lhzx r11, r11, this` (the element at +0x2780)
-// `; srwi r11, r11, 1 ; clrlwi r3, r11, 31` (0x82681E54..0x82681E64). Callers (image scan of every
-// `bl 0x82681DF0`): CollisionStateManager::FindEntity 0x826A055C and
-// TrafficEntityModule::UpdateParams_DoTimeSlicedLogic 0x827441AC.
-bool RCEntityActiveRaceCarOutputInterface::IsRaceCarPlayer(EActiveRaceCarIndex leActiveRaceCarIndex) const
-{
-    CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,     "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_BRNRACECARENTITYMODULEOUTPUTINTERFACE_H_FILE, 887);
-    CGS_ASSERT_AT(leActiveRaceCarIndex <  E_ACTIVE_RACE_CAR_INDEX_COUNT, "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_BRNRACECARENTITYMODULEOUTPUTINTERFACE_H_FILE, 888);
-    return ((maxRaceCarFlags[leActiveRaceCarIndex] >> 1) & 1) != 0;
-}
-
-// X360 0x822A10D8 -- SetBoostOutputInfoN: store the 9-word BoostOutputInfo payload
-// into maBoostOutputInfo[idx] (the asm copies 9 dwords == sizeof(BoostOutputInfo)).
-void RCEntityActiveRaceCarOutputInterface::SetBoostOutputInfoN(EActiveRaceCarIndex leActiveRaceCarIndex,
-                                                               const BoostOutputInfo& lrBoostOutputInfo)
-{
-    CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
-        "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0",
-            BRN_RCEMOI_H_ASSERT_FILE, 1141 /* ARTIST 0x822A1108 */);
-
-    CGS_ASSERT_AT(leActiveRaceCarIndex <  E_ACTIVE_RACE_CAR_INDEX_COUNT,
-        "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT",
-            BRN_RCEMOI_H_ASSERT_FILE, 1142 /* ARTIST 0x822A112C */);
-
-    maBoostOutputInfo[leActiveRaceCarIndex] = lrBoostOutputInfo;
-}
-
-// X360 0x822A1180 -- SetPlayerActiveRaceCarData: latch the player's active-race-car index
-// and engine state, and mark the player car active.
-void RCEntityActiveRaceCarOutputInterface::SetPlayerActiveRaceCarData(EActiveRaceCarIndex leActiveRaceCarIndex,
-                                                                     EActiveRaceCarEngineState leEngineState)
-{
-    CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
-        "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", BRN_RCEMOI_H_ASSERT_FILE, 1206 /* ARTIST 0x822A11B0 */);
-
-    CGS_ASSERT_AT(leActiveRaceCarIndex <  E_ACTIVE_RACE_CAR_INDEX_COUNT,
-        "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", BRN_RCEMOI_H_ASSERT_FILE, 1207 /* ARTIST 0x822A11D4 */);
-
-    mePlayerActiveRaceCarIndex = leActiveRaceCarIndex;   // @+0x2858
-    mePlayerEngineState        = leEngineState;          // @+0x285C
-    mbIsPlayerCarActive        = true;                   // @+0x2860 (stb 1)
-}
-
 // DWARF :420 -- SetActiveRaceCarIndex is defined ahead of Clear (above): the XDK inlines it there.
-
-// X360 0x822A1200 -- SetDeformationModelResourcePtr: copy the source ResourcePtr's embedded
-// ResourceHandle (its two id words at +20/+24) into maDeformationModelResourceHandles[idx]
-// (8-byte ResourceHandle, stride 8). Done by-name via GetResourceHandle().
-void RCEntityActiveRaceCarOutputInterface::SetDeformationModelResourcePtr(
-        EActiveRaceCarIndex leActiveRaceCarIndex,
-        const CgsResource::ResourcePtr<BrnPhysics::Deformation::StreamedDeformationSpec>& lrResourcePtr)
-{
-    // Header asserts :1243 / :1244 (ARTIST 0x822A123C / 0x822A1260).
-    CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,     "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0",
-                  BRN_RCEMOI_H_ASSERT_FILE, 1243);
-    CGS_ASSERT_AT(leActiveRaceCarIndex <  E_ACTIVE_RACE_CAR_INDEX_COUNT, "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT",
-                  BRN_RCEMOI_H_ASSERT_FILE, 1244);
-    maDeformationModelResourceHandles[leActiveRaceCarIndex] = lrResourcePtr.GetResourceHandle();
-}
-
-// X360 0x822CC080 -- SetRaceCarState: publish a full per-car snapshot. Stores (by name, at
-// the asm-proven slots): global index, rival id, car model id, the 1120-byte RaceCarState
-// payload, the flags word, the AI-section, colour & paint indices, the material colour
-// (Vector4 arg -> RwRGBAReal slot), the in-air rotations (Vector3 arg), the crashed-into-water
-// flag and the can-drive-away flag. Float/SIMD args arrive in fp/vector registers (Vector4
-// lrMaterialColour, Vector3 lrInAirRotations); the bool tail args are the water/drive flags.
-//
-// ⚠️ PARAMETER ORDER CORRECTED 2026-08-01. The X360 argument registers/slots are
-//   r4=index r5=globalIndex r6=rivalId r7=carModelId r8=state
-//   r9  = FLAGS      -> `sthx r25, 2*(idx+0x13C0)+this` == maxRaceCarFlags[idx]
-//   r10 = AI section -> `sthx r24, 2*(idx+0x1378)+this` == mau16ActiveRaceCarAISections[idx]
-//   +0x54 = COLOUR IX-> `stwx r3,  4*(idx+0x9AC)+this`  == mauActiveRaceCarColourIndex[idx]
-//   +0x5C = paint ix -> `stwx r10, 4*(idx+0x9B4)+this`  == maiActiveRaceCarPaintFinishIndex[idx]
-//   v1 = material colour (shadow-spilled to caller+0x60 and re-read as four `lfs`),
-//   v2 = in-air rotations, +0x87 = hasCrashedIntoWater, +0x8F = canDriveAwayFromCrash.
-// The two u32s (flags / colour index) were transcribed the other way round. The STORES were
-// always right, so the defect was invisible: this function had no caller in the tree until
-// RaceCarEntityModule::UpdateOutputInterfaces landed (2026-08-01).
-void RCEntityActiveRaceCarOutputInterface::SetRaceCarState(
-        EActiveRaceCarIndex leActiveRaceCarIndex,
-        EGlobalRaceCarIndex leGlobalRaceCarIndex,
-        CgsID               lRivalId,
-        CgsID               lCarModelId,
-        const RaceCarState* lpRaceCarState,
-        u32                 luFlags,
-        u16                 lu16AISection,
-        u32                 luColourIndex,
-        s32                 liPaintFinishIndex,
-        Vector4             lMaterialColour,
-        Vector3             lInAirRotations,
-        bool                lbHasCrashedIntoWater,
-        bool                lbCanDriveAwayFromCrash)
-{
-    CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,     "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_BRNRACECARENTITYMODULEOUTPUTINTERFACE_H_FILE, 1179);
-    CGS_ASSERT_AT(leActiveRaceCarIndex <  E_ACTIVE_RACE_CAR_INDEX_COUNT, "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_BRNRACECARENTITYMODULEOUTPUTINTERFACE_H_FILE, 1180);
-
-    maGlobalRaceCarIndices[leActiveRaceCarIndex] = leGlobalRaceCarIndex;          // 4*(idx+2566)+this
-    maRivalIds[leActiveRaceCarIndex]             = lRivalId;                      // 8*(idx+1222)+this
-    maCarModelIds[leActiveRaceCarIndex]          = lCarModelId;                   // 8*(idx+1230)+this
-    // DWARF's call list names RaceCarState::operator=: the 1120-byte struct assignment (ARTIST's
-    // XMemCpy at 0x822CC148, not a memcpy).
-    maRaceCarStates[leActiveRaceCarIndex] = *lpRaceCarState;                      // 1120*idx+this+816
-    maxRaceCarFlags[leActiveRaceCarIndex]              = static_cast<u16>(luFlags);        // 2*(idx+5056)+this
-    mau16ActiveRaceCarAISections[leActiveRaceCarIndex] = lu16AISection;                    // 2*(idx+4984)+this
-    mauActiveRaceCarColourIndex[leActiveRaceCarIndex]  = luColourIndex;                    // 4*(idx+2476)+this
-    maiActiveRaceCarPaintFinishIndex[leActiveRaceCarIndex] = liPaintFinishIndex;           // 4*(idx+2484)+this
-    // The material colour reaches the 16-byte RwRGBAReal slot channel by channel (0x822CC160..0x822CC1C4:
-    // four lfs from the Vector4's spill slot, four stfs), not as a block copy.
-    maRaceCarMaterialColours[leActiveRaceCarIndex].red   = lMaterialColour.GetX();         // 16*(idx+624)+this
-    maRaceCarMaterialColours[leActiveRaceCarIndex].green = lMaterialColour.GetY();
-    maRaceCarMaterialColours[leActiveRaceCarIndex].blue  = lMaterialColour.GetZ();
-    maRaceCarMaterialColours[leActiveRaceCarIndex].alpha = lMaterialColour.GetW();
-    maCurrentInAirRotations[leActiveRaceCarIndex]  = lInAirRotations;                      // 16*(idx+633)+this
-    mbHasCrashedIntoWater[leActiveRaceCarIndex]    = lbHasCrashedIntoWater;                // idx+this+10256
-    mbCanDriveAwayFromCrash                        = lbCanDriveAwayFromCrash;              // this+10465
-}
-
-// X360 0x82287998 -- GetDeformationModelResourcePtr: const per-index deformation-model
-// resource-ptr accessor. Bounds-checks the EActiveRaceCarIndex in [0,8), then returns a
-// ResourcePtr bound from maDeformationModelResourceHandles[idx] (X360 default-constructs a
-// BaseResourcePtr in the return slot, then CreateFromHandle(&handle)). The equivalent public
-// path -- matching the X360 default-construct-then-bind-from-handle sequence -- is the
-// ResourcePtr(const ResourceHandle&) constructor (CgsResourcePtr.h; CreateFromHandle is protected,
-// callable only from the ResourcePtr ctor, not this non-derived class). handle ptr ==
-// 8*idx + this + 10340 == &maDeformationModelResourceHandles[idx]. Pairs with the committed
-// SetDeformationModelResourcePtr (X360 0x822A1200).
-CgsResource::ResourcePtr<BrnPhysics::Deformation::StreamedDeformationSpec>
-RCEntityActiveRaceCarOutputInterface::GetDeformationModelResourcePtr(EActiveRaceCarIndex leActiveRaceCarIndex) const
-{
-    // Header asserts :1231 / :1232 (ARTIST 0x822879D4 / 0x822879F8).
-    CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,     "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0",
-                  BRN_RCEMOI_H_ASSERT_FILE, 1231);
-    CGS_ASSERT_AT(leActiveRaceCarIndex <  E_ACTIVE_RACE_CAR_INDEX_COUNT, "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT",
-                  BRN_RCEMOI_H_ASSERT_FILE, 1232);
-    return CgsResource::ResourcePtr<BrnPhysics::Deformation::StreamedDeformationSpec>(
-        maDeformationModelResourceHandles[leActiveRaceCarIndex]);
-}
 
 // ⛔⛔ ADDRESS ATTRIBUTION CORRECTED 2026-08-10 (create-path wave). The banner that stood here
 // said "X360 0x8259BB58 -- GetPlayerSpeedMPH ... (mfSpeedMPH @968)". BOTH halves were wrong, and
@@ -371,59 +99,6 @@ f32 RCEntityActiveRaceCarOutputInterface::GetPlayerSpeedMPH() const
     return maRaceCarStates[mePlayerActiveRaceCarIndex].mfSpeedMPH;
 }
 
-// X360 0x8259BB58 (30 insns) -- GetPlayerRaceCarEntityId (DWARF
-// BrnRaceCarEntityModuleOutputInterface.h:293). The player car's HANDLING entity id, read out of
-// its RaceCarState. Statement for statement from the asm:
-//     lwz  r11, 0x2858(this)                    ; mePlayerActiveRaceCarIndex
-//     cmpwi r11, -1 ; bne -> skip
-//       FireAssert("Player car index hasn't been set", <this header>, 0x3DB == 987)
-//     lwz  r11, 0x2858(this)                    ; re-read, exactly as shipped
-//     mulli r11, r11, 0x460 ; add r11, r11, this ; lwz r11, 0x6F8(r11)
-//     stw  r11, 0(sret)
-// Its sole console caller is PhysicsModule::PostSceneUpdate @0x825ABC10, which feeds the result to
-// DeformationManager::FindModelIndexByEntityID.
-CgsSceneManager::EntityId RCEntityActiveRaceCarOutputInterface::GetPlayerRaceCarEntityId() const
-{
-    CGS_ASSERT_AT(mePlayerActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID,
-                  "Player car index hasn't been set", BRN_RCEMOI_H_ASSERT_FILE, 987);   // this header :987 (0x8259BB98)
-    return maRaceCarStates[mePlayerActiveRaceCarIndex].mEntityId;
-}
-
-// ============================================================================
-// X360 0x822B3F88 -- AddCarToRace. The build read the source RaceCar's position,
-// previous position and (for the player type) velocity, plus its active-race-car
-// index and type, packed them into a CarsInTheRaceData and appended it to
-// maCarsInTheRace.
-//
-// ============================================================================
-void RCEntityActiveRaceCarOutputInterface::AddCarToRace(BrnWorld::RaceCar* lpRaceCar,
-                                                       EGlobalRaceCarIndex leGlobalRaceCarIndex)
-{
-    CarsInTheRaceData lCachedCar;
-    lCachedCar.mPosition = lpRaceCar->GetPosition();
-    lCachedCar.meActiveRaceCarIndex = lpRaceCar->GetActiveRaceCarIndex();
-    CGS_ASSERT_AT((lCachedCar.meActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0) &&
-               (lCachedCar.meActiveRaceCarIndex <  E_ACTIVE_RACE_CAR_INDEX_COUNT),
-               "( lCachedCar.meActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0) && "
-               "(lCachedCar.meActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT )", CGS_ARTIST_BRNRACECARENTITYMODULEOUTPUTINTERFACE_H_FILE, 706);
-    lCachedCar.meGlobalRaceCarIndex = leGlobalRaceCarIndex;
-    lCachedCar.mPreviousPosition = lpRaceCar->GetPreviousPosition();
-    CGS_ASSERT_AT(lpRaceCar->GetType() < E_RACE_CAR_TYPE_COUNT,
-               "muType < E_RACE_CAR_TYPE_COUNT", BRN_RACECAR_H_ASSERT_FILE, 577);
-    lCachedCar.mbIsPlayer = lpRaceCar->GetType() == E_RACE_CAR_TYPE_PLAYER;
-    // if/else, not a ?: temporary: ARTIST keeps each arm's vector in v0 and shares one store
-    // (lvx128 v0 after GetVelocity 0x822B405C / vspltisw v0 0x822B4064 -> stvx 0x822B4074).
-    if (lCachedCar.mbIsPlayer)
-    {
-        lCachedCar.mDirection = lpRaceCar->GetVelocity();
-    }
-    else
-    {
-        lCachedCar.mDirection = Vector3(__vspltisw(0));
-    }
-    maCarsInTheRace.Append(lCachedCar);
-}
-
 // ============================================================================
 // X360 0x82277B90 -- IsPlayerCarActive. Asserts the player index is in range,
 // then reports false while no player index has been assigned (-1) and the
@@ -442,26 +117,6 @@ void RCEntityActiveRaceCarOutputInterface::AddCarToRace(BrnWorld::RaceCar* lpRac
 // (RCEntityActiveRaceCarOutputInterface::IsRaceCarActive is header-inline: BrnRaceCarEntityModuleOutputInterface.h.)
 
 // ============================================================================
-// [hud H3b tracking slice 2026-08-25] the two flag predicates the 207 producer reads
-// (declared :264/:272). Same shape as IsRaceCarActive above; the bit senses are the
-// producer's own (UpdateOutputInterfaces): 0x20 == E_RACE_CAR_OUTPUT_FLAG_CONNECTING,
-// 0x80 == E_RACE_CAR_OUTPUT_FLAG_DISCONNECTED.
-// ============================================================================
-bool RCEntityActiveRaceCarOutputInterface::IsCarConnecting(EActiveRaceCarIndex leActiveRaceCarIndex) const
-{
-    CGS_ASSERT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,     "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0");
-    CGS_ASSERT(leActiveRaceCarIndex <  E_ACTIVE_RACE_CAR_INDEX_COUNT, "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT");
-    return (maxRaceCarFlags[leActiveRaceCarIndex] & E_RACE_CAR_OUTPUT_FLAG_CONNECTING) != 0;
-}
-
-bool RCEntityActiveRaceCarOutputInterface::IsCarDisconnected(EActiveRaceCarIndex leActiveRaceCarIndex) const
-{
-    CGS_ASSERT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,     "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0");
-    CGS_ASSERT(leActiveRaceCarIndex <  E_ACTIVE_RACE_CAR_INDEX_COUNT, "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT");
-    return (maxRaceCarFlags[leActiveRaceCarIndex] & E_RACE_CAR_OUTPUT_FLAG_DISCONNECTED) != 0;
-}
-
-// ============================================================================
 // DecFIGS BrnRaceCarEntityModuleOutputInterface.h:220 declares the const getter.
 // ARTIST 0x8227D690 checks the two index bounds and the existing active-state query.
 // It is header-inline now.
@@ -476,37 +131,6 @@ bool RCEntityActiveRaceCarOutputInterface::IsCarDisconnected(EActiveRaceCarIndex
 // BrnGameStateStreetManager_wB_09/_10 / BrnScoringSystem_UpdateB bodies) carried an
 // unresolved external.
 // ============================================================================
-
-// ----------------------------------------------------------------------------
-// X360 0x823102F0 (41 insns; IDA leaves it `sub_823102F0`, so it is absent from the
-// ledger -- identified by its two baked assert strings and its single caller set).
-// GetPlayerPosition, DWARF BrnRaceCarEntityModuleOutputInterface.h:396. Returned by
-// value through an sret pointer in r3 (`stvx128 v0, r0, r29`), which is why Hex-Rays
-// renders it as the two-argument sub_823102F0(out, this).
-// Statement for statement:
-//     lwz   r11, 0x2858(this)                     ; mePlayerActiveRaceCarIndex
-//     cmpwi r11, 8 ; blt -> skip
-//       FireAssert("mePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT",
-//                  <this header>, 0x3C7 == 967)
-//     lwz   r11, 0x2858(this) ; cmpwi -1 ; r11 = (idx == -1) ? 0 : lbz 0x2860(this)
-//     cmplwi r11, 0 ; bne -> skip
-//       FireAssert("IsPlayerCarActive()", <this header>, 0x4F9 == 1273)
-//     lwz   r11, 0x2858(this) ; mulli r11,r11,0x460 ; add r11,r11,this
-//     lvx128 v0, r11, 0x550                       ; +1360
-//     stvx128 v0, r0, sret
-// The second guard is the INLINED IsPlayerCarActive() (identical shape to the
-// out-of-line 0x82277B90 bodied above: the -1 sentinel short-circuits mbIsPlayerCarActive
-// @+0x2860), so it is written as the call. 1360 == maRaceCarStates(816) + idx*1120 + 544,
-// and 544 == RaceCarState::mTransform(496) + 48 == Matrix44Affine::wAxis -- the
-// translation row, i.e. mTransform.Pos(). Both asserts are NON-gating tripwires: the
-// console reads the element regardless.
-// ----------------------------------------------------------------------------
-Vector3 RCEntityActiveRaceCarOutputInterface::GetPlayerPosition() const
-{
-    // The h:967 bound assert is the inlined IsPlayerCarActive()'s own.
-    CGS_ASSERT_AT(IsPlayerCarActive(), "IsPlayerCarActive()", BRN_RCEMOI_H_ASSERT_FILE, 1273);
-    return maRaceCarStates[mePlayerActiveRaceCarIndex].mTransform.Pos();
-}
 
 // ----------------------------------------------------------------------------
 // IsPlayerWrecked, DWARF BrnRaceCarEntityModuleOutputInterface.h:431. HEADER-INLINED by
@@ -573,57 +197,6 @@ Vector3 RCEntityActiveRaceCarOutputInterface::GetPlayerPosition() const
 // mbIsPlayerCarActive @+0x2860), written as the call to the out-of-line twin.
 // ============================================================================
 
-// ----------------------------------------------------------------------------
-// X360 sub_82310240 -- GetPlayerRaceCarState (DWARF :435). Statement for statement:
-//     lwz   r11, 0x2858(this) ; cmpwi 8 ; blt -> skip
-//       FireAssert("mePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", <hdr>, 0x3C7 == 967)
-//     lwz   r11, 0x2858(this) ; cmpwi -1 ; r11 = (idx == -1) ? 0 : lbz 0x2860(this)
-//     cmplwi r11, 0 ; bne -> skip
-//       FireAssert("IsPlayerCarActive()", <hdr>, 0x4F2 == 1266)
-//     lwz   r11, 0x2858(this) ; mulli r11, r11, 0x460 ; add r11, r11, this
-//     addi  r3, r11, 0x330                       ; return &maRaceCarStates[idx]
-// Returned in r3 as a plain pointer (no sret), which is why this one is the odd
-// single-argument member of the four.
-// ----------------------------------------------------------------------------
-const RCEntityActiveRaceCarOutputInterface::RaceCarState*
-RCEntityActiveRaceCarOutputInterface::GetPlayerRaceCarState() const
-{
-    // The h:967 bound assert is the inlined IsPlayerCarActive()'s own.
-    CGS_ASSERT_AT(IsPlayerCarActive(), "IsPlayerCarActive()", BRN_RCEMOI_H_ASSERT_FILE, 1266);
-    return &maRaceCarStates[mePlayerActiveRaceCarIndex];
-}
-
-// ----------------------------------------------------------------------------
-// X360 sub_82310398 -- GetPlayerDirection (DWARF :441). Same two tripwires (the second
-// at 0x500 == 1280), then a single 16-byte vector move returned through the sret
-// pointer in r3:
-//     lwz    r11, 0x2858(this) ; li r10, 0x540 ; mulli r11, r11, 0x460 ; add r11, r11, this
-//     lvx128 v0, r11, r10 ; stvx128 v0, r0, r29
-// 0x540 == 1344 == maRaceCarStates(816) + 528, and 528 == mTransform(496) + 32 ==
-// Matrix44Affine::At() -- the zAxis / forward row of the car's world transform.
-// ----------------------------------------------------------------------------
-Vector3 RCEntityActiveRaceCarOutputInterface::GetPlayerDirection() const
-{
-    // The h:967 bound assert is the inlined IsPlayerCarActive()'s own.
-    CGS_ASSERT_AT(IsPlayerCarActive(), "IsPlayerCarActive()", BRN_RCEMOI_H_ASSERT_FILE, 1280);
-    return maRaceCarStates[mePlayerActiveRaceCarIndex].mTransform.At();
-}
-
-// ----------------------------------------------------------------------------
-// X360 sub_82310440 -- GetPlayerLinearVelocity (DWARF :444). Identical shape (second
-// tripwire at 0x507 == 1287); the displacement is 0x660 == 1632 == maRaceCarStates(816)
-// + 816, and element +816 is RaceCarState::mLinearVelocity (BrnVehicleEvents.h).
-// ⓘ RAW m/s, NOT normalised: StuntModeScoring_StuntTypes' own console arm normalises the
-// result itself before dotting it with GetPlayerDirection(), so normalising here would
-// double-apply.
-// ----------------------------------------------------------------------------
-Vector3 RCEntityActiveRaceCarOutputInterface::GetPlayerLinearVelocity() const
-{
-    // The h:967 bound assert is the inlined IsPlayerCarActive()'s own.
-    CGS_ASSERT_AT(IsPlayerCarActive(), "IsPlayerCarActive()", BRN_RCEMOI_H_ASSERT_FILE, 1287);
-    return maRaceCarStates[mePlayerActiveRaceCarIndex].mLinearVelocity;
-}
-
 // ============================================================================
 // ---- ACCESSOR CLOSURE 2026-08-26 (stunt-races pre-wave) --------------------
 // The last three declared-only accessors on this interface that MOUNTED callers name with
@@ -664,33 +237,8 @@ Vector3 RCEntityActiveRaceCarOutputInterface::GetPlayerLinearVelocity() const
 
 // (IsPlayerInReverseGear, DWARF :314: header-inline since state r56; BrnRaceCarEntityModuleOutputInterface.h holds the body.)
 
-// ----------------------------------------------------------------------------
-// GetCurrentInAirRotations (DWARF :435) -- X360 sub_823104E8. The accumulated per-axis
-// rotation the indexed car has racked up during its current jump (the spin / barrel-roll
-// counters StuntModeScoring rates on landing). Body:
-//     <assert idx >= E_ACTIVE_RACE_CAR_INDEX_0>        this header :1314
-//     <assert idx <  E_ACTIVE_RACE_CAR_INDEX_COUNT>    this header :1315
-//     addi   r11, idx, 0x279 ; slwi r11, r11, 4        ; 16 * (idx + 633) == 0x2790 + 16*idx
-//     lvx128 v0, r11, itf ; stvx128 v0, r0, sret       ; one 16-byte vector move
-// 0x2790 is maCurrentInAirRotations' base in this committed layout: the array runs
-// 0x2790..0x280F, then mbHasCrashedIntoWater[8] @0x2810, maGlobalRaceCarIndices[8] @0x2818,
-// maeActiveRaceCarIndex[8] @0x2838 and mePlayerActiveRaceCarIndex @0x2858 -- the last of which
-// is the offset every caller in this TU already pins, so the base is corroborated, not assumed.
-// Both asserts are non-gating tripwires (the console reads the element regardless).
-// ----------------------------------------------------------------------------
-Vector3 RCEntityActiveRaceCarOutputInterface::GetCurrentInAirRotations(EActiveRaceCarIndex leActiveRaceCarIndex) const
-{
-    CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,     "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_BRNRACECARENTITYMODULEOUTPUTINTERFACE_H_FILE, 1314);
-    CGS_ASSERT_AT(leActiveRaceCarIndex <  E_ACTIVE_RACE_CAR_INDEX_COUNT, "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_BRNRACECARENTITYMODULEOUTPUTINTERFACE_H_FILE, 1315);
-    return maCurrentInAirRotations[leActiveRaceCarIndex];
-}
-
 // (TimePlayerInAir, DWARF :311: header-inline since state r56; BrnRaceCarEntityModuleOutputInterface.h holds the body.)
 
-void RCEntityActiveRaceCarOutputInterface::SetWorldMap2D(const CgsWorld::WorldMap2D* lpWorldMap2D)
-{
-    mWorldMap2D = *lpWorldMap2D;
-}
 }
 }
 

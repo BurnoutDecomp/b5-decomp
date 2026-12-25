@@ -28,6 +28,7 @@
 #include "types.hpp"
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT (the inline accessors below)
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // the accessors' ARTIST assert lines
+#include "GameShared/GameClasses/Development/CgsStrStream.h"   // the streamed asserts
 #include "GameSource/World/BrnWorldSharedConstants.h"                  // KI_MAX_RIVALS_IN_WORLD
 #include "BrnCommonTypes.h"                                        // Matrix44Affine, Vector3, CgsID
 #include "rw/math/vpu/matrix44affine_operation.h"
@@ -91,88 +92,31 @@ public:
     // the IsInWorld-guarded getters add their own "IsInWorld()" assert on top (LegacySrc
     // BrnRaceCar.h has the same shape). MessageAt carries the ARTIST lines.
     ERaceCarType GetType() const { return static_cast<ERaceCarType>(muType); }
-    Vector3 GetPosition() const                                  // ARTIST 0x822B3500
-    {
-        CGS_ASSERT_AT(IsInWorld(), "IsInWorld()", BRN_RACECAR_H_ASSERT_FILE, 365);
-        return mTransform.Pos();
-    }
-    Vector3 GetPreviousPosition() const                          // ARTIST 0x822B3588
-    {
-        CGS_ASSERT_AT(IsInWorld(), "IsInWorld()", BRN_RACECAR_H_ASSERT_FILE, 372);
-        return mPreviousPosition;
-    }
-    Vector3 GetDirection() const                                 // ARTIST 0x822B3610
-    {
-        CGS_ASSERT_AT(IsInWorld(), "IsInWorld()", BRN_RACECAR_H_ASSERT_FILE, 379);
-        return mTransform.At();
-    }
-    Vector3 GetVelocity() const                                  // ARTIST 0x822B3698
-    {
-        CGS_ASSERT_AT(IsInWorld(), "IsInWorld()", BRN_RACECAR_H_ASSERT_FILE, 386);
-        return mVelocity;
-    }
-    Matrix44Affine GetTransform() const
-    {
-        CGS_ASSERT_AT(IsInWorld(), "IsInWorld()", BRN_RACECAR_H_ASSERT_FILE, 393);
-        CGS_ASSERT_AT(rw::math::vpu::IsValid(mTransform), "RwMath::IsValid( mTransform )", BRN_RACECAR_H_ASSERT_FILE, 394);
-        return mTransform;
-    }
+    Vector3 GetPosition() const;   // ARTIST 0x822B3500
+    Vector3 GetPreviousPosition() const;   // ARTIST 0x822B3588
+    Vector3 GetDirection() const;   // ARTIST 0x822B3610
+    Vector3 GetVelocity() const;   // ARTIST 0x822B3698
+    Matrix44Affine GetTransform() const;
 
     ActiveRaceCar* GetActiveRaceCar();                          // 0x822B3988
 
-    EGlobalRaceCarIndex GetGlobalRaceCarIndex() const            // ARTIST 0x822B3A18
-    {
-        CGS_ASSERT_AT(IsInWorld(), "IsInWorld()", BRN_RACECAR_H_ASSERT_FILE, 408);
-        return static_cast<EGlobalRaceCarIndex>(miGlobalRaceCarIndex);
-    }
+    EGlobalRaceCarIndex GetGlobalRaceCarIndex() const;   // ARTIST 0x822B3A18
 
     s32 GetOpponentIndex() const { return miOpponentIndex; }
-    CgsID GetRivalId() const                                     // ARTIST 0x822B3AA8
-    {
-        CGS_ASSERT_AT(IsInWorld(), "IsInWorld()", BRN_RACECAR_H_ASSERT_FILE, 421);
-        return mRivalId;
-    }
-    CgsID GetModelId() const                                     // ARTIST 0x822B3B38
-    {
-        CGS_ASSERT_AT(IsInWorld(), "IsInWorld()", BRN_RACECAR_H_ASSERT_FILE, 428);
-        CGS_ASSERT_AT(mModelId != 0, "mModelId != kCGSID_NULL", BRN_RACECAR_H_ASSERT_FILE, 429);
-        return mModelId;
-    }
-    CgsID GetWheelModelId() const                                // ARTIST 0x822B3BF0
-    {
-        CGS_ASSERT_AT(IsInWorld(), "IsInWorld()", BRN_RACECAR_H_ASSERT_FILE, 436);
-        CGS_ASSERT_AT(mWheelId != 0, "mWheelId != kCGSID_NULL", BRN_RACECAR_H_ASSERT_FILE, 437);
-        return mWheelId;
-    }
+    CgsID GetRivalId() const;   // ARTIST 0x822B3AA8
+    CgsID GetModelId() const;   // ARTIST 0x822B3B38
+    CgsID GetWheelModelId() const;   // ARTIST 0x822B3BF0
 
     bool ToBeResetOnTrack() const { return mbToBeResetOnTrack; }
     BrnAI::EResetType GetResetOnTrackType() const { return meResetOnTrackType; }
     f32 GetResetOnTrackSpeed() const { return mfResetOnTrackSpeed; }
     f32 GetResetOnTrackDist() const { return mfResetOnTrackDistance; }
 
-    s8 GetRivalIndex() const                                     // ARTIST 0x822B3CA8
-    {
-        CGS_ASSERT_AT(IsAIDriven(), "IsAIDriven()", BRN_RACECAR_H_ASSERT_FILE, 468);
-        CGS_ASSERT_AT((miRivalIndex >= 0 && miRivalIndex < KI_MAX_RIVALS_IN_WORLD) || miRivalIndex == KI_INVALID_RIVAL,
-                   "( miRivalIndex >= 0 && miRivalIndex < KI_MAX_RIVALS_IN_WORLD ) || miRivalIndex == KI_INVALID_RIVAL",
-                       BRN_RACECAR_H_ASSERT_FILE, 469);
-
-        return miRivalIndex;
-    }
+    s8 GetRivalIndex() const;   // ARTIST 0x822B3CA8
     EDistrict GetRivalDistrict() const { return static_cast<EDistrict>(miRivalDistrict); }
 
-    bool IsActive() const                                        // HasActiveRaceCar @0x822A0CD8
-    {
-        CGS_ASSERT_AT(muType < E_RACE_CAR_TYPE_COUNT,
-                   "muType < E_RACE_CAR_TYPE_COUNT", BRN_RACECAR_H_ASSERT_FILE, 482);
-        return muType != E_RACE_CAR_TYPE_INACTIVE;
-    }
-    bool IsInWorld() const                                       // ARTIST 0x822A0C70
-    {
-        CGS_ASSERT_AT(muType < E_RACE_CAR_TYPE_COUNT,
-                   "muType < E_RACE_CAR_TYPE_COUNT", BRN_RACECAR_H_ASSERT_FILE, 547);
-        return muType != E_RACE_CAR_TYPE_INACTIVE;
-    }
+    bool IsActive() const;   // HasActiveRaceCar @0x822A0CD8
+    bool IsInWorld() const;   // ARTIST 0x822A0C70
     bool HasActiveRaceCar() const;                             // 0x822A0CD8
 
     // X360 0x822BED20 -- publish this car's global snapshot (hud H3b tracking slice).
@@ -182,31 +126,12 @@ public:
         RaceCarEntityModuleIO::RCEntityGlobalRaceCarOutputInterface* lpGlobalCarInterface,
         f32 lfSpeed,
         u16 lu16AISection);
-    bool IsPlayerDriven() const                                  // ARTIST 0x822A0D60
-    {
-        CGS_ASSERT_AT(muType < E_RACE_CAR_TYPE_COUNT,
-                   "muType < E_RACE_CAR_TYPE_COUNT", BRN_RACECAR_H_ASSERT_FILE, 577);
-        return muType == E_RACE_CAR_TYPE_PLAYER;
-    }
-    bool IsNetworkDriven() const                                 // ARTIST 0x822A0DC0
-    {
-        CGS_ASSERT_AT(muType < E_RACE_CAR_TYPE_COUNT,
-                   "muType < E_RACE_CAR_TYPE_COUNT", BRN_RACECAR_H_ASSERT_FILE, 590);
-        return muType == E_RACE_CAR_TYPE_NETWORK;
-    }
-    bool IsAIDriven() const                                      // ARTIST 0x822A0E28
-    {
-        CGS_ASSERT_AT(muType < E_RACE_CAR_TYPE_COUNT,
-                   "muType < E_RACE_CAR_TYPE_COUNT", BRN_RACECAR_H_ASSERT_FILE, 603);
-        return muType == E_RACE_CAR_TYPE_AI;
-    }
+    bool IsPlayerDriven() const;   // ARTIST 0x822A0D60
+    bool IsNetworkDriven() const;   // ARTIST 0x822A0DC0
+    bool IsAIDriven() const;   // ARTIST 0x822A0E28
     bool IsOutOfRangeRival() const;
     bool IsInRangeRival() const;
-    bool IsInCurrentGameMode() const                             // ARTIST 0x822A0FA0
-    {
-        CGS_ASSERT_AT(IsInWorld(), "IsInWorld()", BRN_RACECAR_H_ASSERT_FILE, 668);
-        return mbIsInGameMode;
-    }
+    bool IsInCurrentGameMode() const;   // ARTIST 0x822A0FA0
 
     EActiveRaceCarIndex GetActiveRaceCarIndex() const
     { return static_cast<EActiveRaceCarIndex>(miActiveRaceCarIndex); }
@@ -300,4 +225,223 @@ private:
     bool              mbIsAllowedInRoadRage;       // +0xAE
     u8                muPadAF_;                    // +0xAF  (tail pad to the 0xB0 stride)
 };
+
+    inline Vector3 RaceCar::GetPosition() const                                  // ARTIST 0x822B3500
+    {
+        CGS_ASSERT_AT(IsInWorld(), "IsInWorld()", BRN_RACECAR_H_ASSERT_FILE, 365);
+        return mTransform.Pos();
+    }
+
+    inline Vector3 RaceCar::GetPreviousPosition() const                          // ARTIST 0x822B3588
+    {
+        CGS_ASSERT_AT(IsInWorld(), "IsInWorld()", BRN_RACECAR_H_ASSERT_FILE, 372);
+        return mPreviousPosition;
+    }
+
+    inline Vector3 RaceCar::GetDirection() const                                 // ARTIST 0x822B3610
+    {
+        CGS_ASSERT_AT(IsInWorld(), "IsInWorld()", BRN_RACECAR_H_ASSERT_FILE, 379);
+        return mTransform.At();
+    }
+
+    inline Vector3 RaceCar::GetVelocity() const                                  // ARTIST 0x822B3698
+    {
+        CGS_ASSERT_AT(IsInWorld(), "IsInWorld()", BRN_RACECAR_H_ASSERT_FILE, 386);
+        return mVelocity;
+    }
+
+    inline Matrix44Affine RaceCar::GetTransform() const
+    {
+        CGS_ASSERT_AT(IsInWorld(), "IsInWorld()", BRN_RACECAR_H_ASSERT_FILE, 393);
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(mTransform), "RwMath::IsValid( mTransform )", BRN_RACECAR_H_ASSERT_FILE, 394);
+        return mTransform;
+    }
+
+// ----------------------------------------------------------------------------
+// GetActiveRaceCar @ 0x822B3988. Returns the attached active (simulated) car, or null.
+// ----------------------------------------------------------------------------
+inline ActiveRaceCar* RaceCar::GetActiveRaceCar()
+{
+    CGS_ASSERT_AT(IsInWorld(),
+        "IsInWorld()", BRN_RACECAR_H_ASSERT_FILE, 401 /* ARTIST 0x822B39E4 */);
+
+    return mpActiveRaceCar;
+}
+
+// ----------------------------------------------------------------------------
+// HasActiveRaceCar @ 0x822A0CD8. True iff this slot is in the world and has an attached
+// active car. An inactive slot short-circuits to false (no IsInWorld assert is taken).
+// ----------------------------------------------------------------------------
+inline bool RaceCar::HasActiveRaceCar() const
+{
+    if (!IsActive())
+    {
+        return false;
+    }
+
+    return mpActiveRaceCar != 0;
+}
+
+// ----------------------------------------------------------------------------
+// IsInRangeRival @ 0x822A0F20. An AI car that currently has an active (in-range) car.
+// ----------------------------------------------------------------------------
+inline bool RaceCar::IsInRangeRival() const
+{
+    if (!IsAIDriven())
+    {
+        return false;
+    }
+
+    return HasActiveRaceCar();
+}
+
+// ----------------------------------------------------------------------------
+// IsOutOfRangeRival @ 0x822A0E90. An AI car that is currently out of range (no active car).
+// ----------------------------------------------------------------------------
+inline bool RaceCar::IsOutOfRangeRival() const
+{
+    if (!IsAIDriven())
+    {
+        return false;
+    }
+
+    return !HasActiveRaceCar();
+}
+
+    inline EGlobalRaceCarIndex RaceCar::GetGlobalRaceCarIndex() const            // ARTIST 0x822B3A18
+    {
+        CGS_ASSERT_AT(IsInWorld(), "IsInWorld()", BRN_RACECAR_H_ASSERT_FILE, 408);
+        return static_cast<EGlobalRaceCarIndex>(miGlobalRaceCarIndex);
+    }
+
+    inline CgsID RaceCar::GetRivalId() const                                     // ARTIST 0x822B3AA8
+    {
+        CGS_ASSERT_AT(IsInWorld(), "IsInWorld()", BRN_RACECAR_H_ASSERT_FILE, 421);
+        return mRivalId;
+    }
+
+    inline CgsID RaceCar::GetModelId() const                                     // ARTIST 0x822B3B38
+    {
+        CGS_ASSERT_AT(IsInWorld(), "IsInWorld()", BRN_RACECAR_H_ASSERT_FILE, 428);
+        CGS_ASSERT_AT(mModelId != 0, "mModelId != kCGSID_NULL", BRN_RACECAR_H_ASSERT_FILE, 429);
+        return mModelId;
+    }
+
+    inline CgsID RaceCar::GetWheelModelId() const                                // ARTIST 0x822B3BF0
+    {
+        CGS_ASSERT_AT(IsInWorld(), "IsInWorld()", BRN_RACECAR_H_ASSERT_FILE, 436);
+        CGS_ASSERT_AT(mWheelId != 0, "mWheelId != kCGSID_NULL", BRN_RACECAR_H_ASSERT_FILE, 437);
+        return mWheelId;
+    }
+
+    inline s8 RaceCar::GetRivalIndex() const                                     // ARTIST 0x822B3CA8
+    {
+        CGS_ASSERT_AT(IsAIDriven(), "IsAIDriven()", BRN_RACECAR_H_ASSERT_FILE, 468);
+        CGS_ASSERT_AT((miRivalIndex >= 0 && miRivalIndex < KI_MAX_RIVALS_IN_WORLD) || miRivalIndex == KI_INVALID_RIVAL,
+                   "( miRivalIndex >= 0 && miRivalIndex < KI_MAX_RIVALS_IN_WORLD ) || miRivalIndex == KI_INVALID_RIVAL",
+                       BRN_RACECAR_H_ASSERT_FILE, 469);
+
+        return miRivalIndex;
+    }
+
+    inline bool RaceCar::IsActive() const                                        // HasActiveRaceCar @0x822A0CD8
+    {
+        CGS_ASSERT_AT(muType < E_RACE_CAR_TYPE_COUNT,
+                   "muType < E_RACE_CAR_TYPE_COUNT", BRN_RACECAR_H_ASSERT_FILE, 482);
+        return muType != E_RACE_CAR_TYPE_INACTIVE;
+    }
+
+    inline bool RaceCar::IsInWorld() const                                       // ARTIST 0x822A0C70
+    {
+        CGS_ASSERT_AT(muType < E_RACE_CAR_TYPE_COUNT,
+                   "muType < E_RACE_CAR_TYPE_COUNT", BRN_RACECAR_H_ASSERT_FILE, 547);
+        return muType != E_RACE_CAR_TYPE_INACTIVE;
+    }
+
+    inline bool RaceCar::IsPlayerDriven() const                                  // ARTIST 0x822A0D60
+    {
+        CGS_ASSERT_AT(muType < E_RACE_CAR_TYPE_COUNT,
+                   "muType < E_RACE_CAR_TYPE_COUNT", BRN_RACECAR_H_ASSERT_FILE, 577);
+        return muType == E_RACE_CAR_TYPE_PLAYER;
+    }
+
+    inline bool RaceCar::IsNetworkDriven() const                                 // ARTIST 0x822A0DC0
+    {
+        CGS_ASSERT_AT(muType < E_RACE_CAR_TYPE_COUNT,
+                   "muType < E_RACE_CAR_TYPE_COUNT", BRN_RACECAR_H_ASSERT_FILE, 590);
+        return muType == E_RACE_CAR_TYPE_NETWORK;
+    }
+
+    inline bool RaceCar::IsAIDriven() const                                      // ARTIST 0x822A0E28
+    {
+        CGS_ASSERT_AT(muType < E_RACE_CAR_TYPE_COUNT,
+                   "muType < E_RACE_CAR_TYPE_COUNT", BRN_RACECAR_H_ASSERT_FILE, 603);
+        return muType == E_RACE_CAR_TYPE_AI;
+    }
+
+    inline bool RaceCar::IsInCurrentGameMode() const                             // ARTIST 0x822A0FA0
+    {
+        CGS_ASSERT_AT(IsInWorld(), "IsInWorld()", BRN_RACECAR_H_ASSERT_FILE, 668);
+        return mbIsInGameMode;
+    }
+
+// ----------------------------------------------------------------------------
+// UpdateVelocity @ 0x822B3DE0. Validates the supplied velocity (the X360 RwMath::IsValid
+// per-lane NaN check over x/y/z) and stores it into mVelocity (+0x50).
+// ----------------------------------------------------------------------------
+inline void RaceCar::UpdateVelocity(Vector3 lVelocity)
+{
+    // Header-inline in the original: ARTIST bakes BrnRaceCar.h:682/683 (0x822B3E48/0x822B3ECC).
+    CGS_ASSERT_AT(IsInWorld(), "IsInWorld()", BRN_RACECAR_H_ASSERT_FILE, 682);
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(lVelocity),
+               "RwMath::IsValid( lVelocity )", BRN_RACECAR_H_ASSERT_FILE, 683);
+
+    mVelocity = lVelocity;
+}
+
+// ----------------------------------------------------------------------------
+// SetInCurrentGameMode @ 0x822B3F08. Marks whether this slot participates in the current
+// game mode (and whether car-select is allowed). Entering game mode requires the slot to
+// already be in the world. When leaving game mode and there is no attached active car the
+// active-race-car index is released back to invalid.
+// ----------------------------------------------------------------------------
+inline void RaceCar::SetInCurrentGameMode(bool lbInGameMode, bool lbCarSelectAllowed)
+{
+    if (lbInGameMode)
+    {
+        CGS_ASSERT_AT(IsInWorld(), "!(lbIsInGameMode && !IsInWorld())", BRN_RACECAR_H_ASSERT_FILE, 713);
+    }
+
+    mbIsInGameMode               = lbInGameMode;
+    mbCarSelectAllowedInGameMode = lbCarSelectAllowed;
+
+    if (!lbInGameMode && mpActiveRaceCar == 0)
+    {
+        miActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_INVALID;
+    }
+}
+
+// ----------------------------------------------------------------------------
+// ToBeRenderedDamaged @ 0x822B3D70. Whether this car should render with accumulated damage:
+// it has persistent damage, or it is the player car, or it is a network car.
+// ----------------------------------------------------------------------------
+inline bool RaceCar::ToBeRenderedDamaged() const
+{
+    return mfPersistentDamage > 0.0f || IsPlayerDriven() || IsNetworkDriven();
+}
+
+// ----------------------------------------------------------------------------
+// SetActiveRaceCarIndex @ 0x822A1030. Records the active-race-car slot index. Re-assigning
+// to a different index while one is already set (and not the invalid sentinel) is an error.
+// ----------------------------------------------------------------------------
+inline void RaceCar::SetActiveRaceCarIndex(EActiveRaceCarIndex leActiveRaceCarIndex)
+{
+    if (miActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID
+        && miActiveRaceCarIndex != leActiveRaceCarIndex)
+    {
+        CGS_FAIL_STREAM_AT("Active car index modified when not unused", BRN_RACECAR_H_ASSERT_FILE, 749);
+    }
+
+    miActiveRaceCarIndex = static_cast<s8>(leActiveRaceCarIndex);
+}
 }

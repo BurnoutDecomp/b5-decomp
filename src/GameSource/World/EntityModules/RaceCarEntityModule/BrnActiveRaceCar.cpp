@@ -92,6 +92,48 @@ const f32 KF_ENGINE_STOPPING_TIME = 0.5f;                              // :46  0
 const f32 KF_DRIVING_TIME_TO_END_CRASH = 1.5f;                         // :49  0x82014990
 const f32 KF_STABILISATION_TIME_TO_END_IN_AIR_ROTATIONS = 1.0f;        // :52  0x82014994
 
+// ------------------------------------------------------------------------
+// KVF_BOX_Y_PADDING (DWARF BrnActiveRaceCar.cpp:611, `const VecFloat`) -- MEASURED, value 0.05f.
+//
+// The console reads it as the .data VecFloat `unk_82FAD550`, which is ZERO in the
+// shipped image and is splat-filled at run time by an unnamed C++ dynamic initialiser
+// at 0x82C4C098..0x82C4C0BC (`lfs flt_8201497C ; stfs -0x10(r1) ; lvlx ; vspltw v0,v0,0
+// ; stvx128 -> unk_82FAD550`) from the rodata literal flt_8201497C == 0.05f. A
+// function-export-only scan finds no writer, which is exactly the "zero-initialised
+// unrecoverable global" trap; the value comes from a headless-IDA dump of the database
+// (scratchpad/waveQ5/caradd/q5b_out.txt, q5c_out.txt).
+//
+// All four splat lanes are identical and only the Y lane is ever consumed (the two
+// `vrlimi128 ...,4,0` inserts); the table slot is 0x82CD049C (initialiser 0x82C4C098).
+//
+// Its sibling `unk_82FAD5E0` -- the Vector3 AddForCollision hands the scene as the
+// collision PADDING -- is initialised the same way at 0x82C4B030..0x82C4B064 from
+// flt_82001CC0 == 0.0f in x/y/z with a literal 0 in w, i.e. it is the ZERO vector.
+// Spelled as a named four-lane zero aggregate at the call site.
+const VecFloat KVF_BOX_Y_PADDING( 0.05f );
+
+namespace
+{
+    // The entity-type flag word AddToScene stamps on the car's scene entity (`li r5, 0x484`
+    // @0x822EB904 == 1156). The scene's entity-type FLAG space is a different enum from
+    // BrnWorld::EEntityTypeID -- BrnTriggerEntityModule.cpp:47 already records that for
+    // triggers (flag 32, owner 4) -- and that enum has no home in this tree, so the console
+    // immediate is named here rather than composed out of bits that cannot be checked.
+    const u32 KU_RACECAR_SCENE_ENTITY_TYPE_FLAG = 0x484u;
+
+    // The volume-type flag AddDynamicVolume tags the car's box with (`li r6, 1`
+    // @0x822EBBDC). Same flag space as the prop module's KU8_PROP_VOLUME_TYPE_FLAG == 16
+    // and the trigger module's 1/2/4 -- unhomed, so the immediate is named, not decomposed.
+    const u8 KU8_RACECAR_VOLUME_TYPE_FLAG = 1u;
+
+    // DetermineCullingGroup's three results (`li r3, 6` @0x822BF55C; the AI/other pair is
+    // the branchless `subfic/subfe/rlwinm 0,29,29/addi 1` tail at 0x822BF5A0..0x822BF5AC,
+    // which is 5 when IsAIDriven() and 1 otherwise).
+    const u32 KU_CULLING_GROUP_PLAYER_CAR = 6u;
+    const u32 KU_CULLING_GROUP_AI_CAR     = 5u;
+    const u32 KU_CULLING_GROUP_OTHER_CAR  = 1u;
+}
+
 // ============================================================================
 // Lifecycle (pose wave 2026-07-31): Construct / Prepare / Attach / CalcBodyTransform.
 //
@@ -252,1342 +294,10 @@ bool ActiveRaceCar::Prepare()
     return true;
 }
 
-// ----------------------------------------------------------------------------
-// Attach @ 0x822BEEE0. Bind lpRaceCar to this slot.
-//
-// ⭐ THE POSE. The console seeds mPhysicsState.mTransform (this+0x2D0 == mPhysicsState
-// +496) straight from RaceCar::GetTransform(). Together with the identity
-// mCentreOfMassTransform Prepare left behind, CalcBodyTransform's product is exactly the
-// spawn transform -- which is why a car that has never been through the physics module
-// still has a correct, authored world pose the moment it is attached.
-//
-// ⭐ AND THE PART MASK. The two 64-bit -1 stores at this+0x1580/0x1588 are
-// mRenderParams.mBodyPartVisibility's two u64 words: Attach makes EVERY body part
-// visible. (The render wave's bring-up producer called MakeAllPartsVisible() on a hunch;
-// this is the console code that justifies it.)
-//
-void ActiveRaceCar::Attach(RaceCar* lpRaceCar, bool lbCarSelectDontStreamAudio)
+// DWARF :229. No out-of-line copy: Update inlines it (0x822F79B0..0x822F79C0).
+void ActiveRaceCar::UpdateTimeSinceCreation(f32 lfTimeStep)
 {
-    mHandlingBodyVolumeId.muId = 0;                                // ARTIST 0x822BEF04 `std r30, 0xD0(r31)` (r30 = 0): one 64-bit seed store
-    mHandlingBodyVolumeId.SetEntityIDOwner(static_cast<u8>(BrnWorld::E_ENTITYTYPE_RACECAR));
-    mHandlingBodyVolumeId.SetEntityIDEntityIndex(static_cast<u32>(meActiveRaceCarIndex));
-
-    CGS_ASSERT_AT(!IsAttached(), "!IsAttached()", CGS_ARTIST_FILE, 735);
-    CGS_ASSERT_AT(lpRaceCar != 0, "lpRaceCar != NULL", CGS_ARTIST_FILE, 736);
-    CGS_ASSERT_AT(mpRaceCar == 0, "mpRaceCar == NULL", CGS_ARTIST_FILE, 737);
-
-    mpRaceCar = lpRaceCar;                                         // 0x6F0
-    muState   = E_STATE_ATTACHED;                                  // 0x740 = 1
-
-    CGS_ASSERT_AT(IsAttached(), "IsAttached()", CGS_ARTIST_ABS_BRNACTIVERACECAR_H_FILE, 1089);
-    mpRaceCar->AssignActiveRaceCar(this);
-    CGS_ASSERT_AT(IsAttached(), "IsAttached()", CGS_ARTIST_ABS_BRNACTIVERACECAR_H_FILE, 1089);
-
-    // 0x1BE4 == mRenderParams + 5124 == mbDamaged. The console inlines the three tests of
-    // RaceCar::ToBeRenderedDamaged @0x822B3D70 here (mfPersistentDamage > 0 ||
-    // IsPlayerDriven() || IsNetworkDriven()), in that order.
-    mRenderParams.SetDamaged(mpRaceCar->ToBeRenderedDamaged());
-
-    mPhysicsState.Clear();                                         // 0xE0
-
-    // ⭐ 0x2D0 == mPhysicsState + 496 == RaceCarState::mTransform.
-    mPhysicsState.mTransform = lpRaceCar->GetTransform();   // ARTIST 0x822BF08C `mr r4, r26`: the parameter, not a reload of mpRaceCar
-
-    // 0x430 == mPhysicsState + 848 == RaceCarState::mHalfExtent. The console's default
-    // car box until the physics module publishes a real one.
-    {
-        const Vector3 lAggregateValue(1.1f, 0.75f, 1.8f);
-        mPhysicsState.mHalfExtent = lAggregateValue;
-    }
-
-    // 0x540: ten 64-bit zero stores over the 80-byte mCrashData.
-    memset(&mCrashData, 0, sizeof(mCrashData));
-
-    mfInvulnerablityTime = -1.0f;                                  // 0x724
-    muPrevAISection      = 0x7FFF;                                 // 0x73C
-    muCurrAISection      = 0x7FFF;                                 // 0x73E
-
-    CGS_ASSERT_AT(lpRaceCar->GetType() < E_RACE_CAR_TYPE_COUNT, "muType < E_RACE_CAR_TYPE_COUNT", BRN_RACECAR_H_ASSERT_FILE, 577);
-    if (lpRaceCar->GetType() != E_RACE_CAR_TYPE_PLAYER)
-    {
-        mPrevTransforms.Clear();                                   // 0x598/0x59C/0x5A0
-    }
-
-    meRaceStartState       = E_RACE_START_STATE_RACING;            // 0x77C = 2
-    // ARTIST 0x822BF184..0x822BF218: SetIdentity() expanded into a stack temp, then the four row copies; its 0x77C store
-    // is scheduled ahead of the first row copy, so the state store is written before it.
-    mCentreOfMassTransform.SetIdentity();                          // 0x90
-
-    mbUncrashedThisFrame          = false;                         // 0x77A
-    mbAddedForCollision           = false;                         // 0x78B
-    meOnlineState                 = E_ONLINE_STATE_NORMAL;         // 0x744 = 1
-    mbIsDisconnectedFromNetwork   = false;                         // 0x799
-    mbIsInCarSelectOnline         = false;                         // 0x79A
-    mbCarSelectOnlineStateChanged = false;                         // 0x79B
-    mbReceivedNetworkDriverControls = false;                       // 0x79C
-    mbNotSendingNetworkUpdates    = false;                         // 0x798
-    miFlashFrequency              = 0;                             // 0x794
-    mbRenderThisFrame             = true;                          // 0x79D
-
-    // 0x1580 / 0x1588: both mBodyPartVisibility words to all-ones.
-    mRenderParams.MakeAllPartsVisible();
-
-    CGS_ASSERT_AT(lpRaceCar->GetType() < E_RACE_CAR_TYPE_COUNT, "muType < E_RACE_CAR_TYPE_COUNT", BRN_RACECAR_H_ASSERT_FILE, 577);
-    if (lpRaceCar->GetType() != E_RACE_CAR_TYPE_PLAYER
-        || !mbEnableEngineSwitchOff
-        || (mbIsInGameMode && !lbCarSelectDontStreamAudio))
-    {
-        meEngineState = RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_RUNNING;   // 0x768 = 2
-    }
-    else
-    {
-        meEngineState = RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_OFF;       // 0x768 = 0
-    }
-
-    mfEngineStateTime  = 0.0f;                                     // 0x76C
-    mbTakenDown        = false;                                    // 0x789
-    mfTimeInWater      = 0.0f;                                     // 0x784
-    mbIsWrecked        = false;                                    // 0x782
-    mbCrashedIntoWater = false;                                    // 0x783
-}
-
-// ============================================================================
-// Detach @ 0x822EB578   (ghost-car wave 2026-08-17)  -- THE INVERSE OF Attach.
-//
-// The only caller is RaceCarEntityModule::DetachActiveRaceCar @0x822FEDF8. Everything
-// below is the asm read store-for-store (0x822EB578..0x822EB6AC); the two arguments are
-// DWARF-declared (BrnActiveRaceCar.h:670 `void Detach(VehicleInputInterface *,
-// OutputBuffer_PreScene::SceneInputInterface *)`) and match the asm's r4 / r5.
-//
-//   0x822EB590  IsAttached()                       assert BrnActiveRaceCar.cpp:0x3AF == :943
-//   0x822EB5C8  lwz r11,0x6F0 -> mpRaceCar != NULL  assert :0x3B0 == :944
-//   0x822EB5F4  IsActive() -> the teardown pair    RemoveHandlingModel(r4=vehicle),
-//                                                  RemoveFromScene(r4=scene, r5=vehicle)
-//                                                  (note the SWAP: Detach's own r5 becomes
-//                                                   RemoveFromScene's r4)
-//   0x822EB624  IsAttached()                       assert BrnActiveRaceCar.h:0x441 == :1089
-//   0x822EB654  RaceCar::RemoveActiveRaceCar(mpRaceCar)  -- clears the BACK pointer first,
-//                                                  which is what lets RemoveRaceCar's
-//                                                  RaceCar::RemoveFromWorld assert
-//                                                  "mpActiveRaceCar == NULL" pass.
-//   0x822EB670..0x822EB694  the ten field stores, in asm order:
-//        stw 1  0x744  meOnlineState = E_ONLINE_STATE_NORMAL   (Attach seeds the same value)
-//        stb 1  0x79D  mbRenderThisFrame = true
-//        stw 0  0x6F0  mpRaceCar = 0
-//        stb 0  0x740  muState   = E_STATE_INACTIVE   <-- the ghost-car fix
-//        stb 0  0x799  mbIsDisconnectedFromNetwork
-//        stb 0  0x79A  mbIsInCarSelectOnline
-//        stb 0  0x79B  mbCarSelectOnlineStateChanged
-//        stb 0  0x79C  mbReceivedNetworkDriverControls
-//        stw 0  0x794  miFlashFrequency
-//        stb 0  0x781  mbAIToBeActivated
-//   0x822EB698 / 0x822EB6A4  BaseResourcePtr::CreateFromHandle(this+0x1C90, &dword_82FAD960)
-//                            and (this+0x1CB0, ...) -- `slot = NULLResourcePtr`
-//                            (dword_82FAD960 is NULLResourcePtr+0x14, its source handle).
-//                            Assignment copies all resource words and unlinks/relinks aliases.
-//
-// NOT cleared by the console: meActiveRaceCarIndex (+0x748). The slot keeps its own index for
-// life (Construct is its only writer) -- DetachActiveRaceCar reads it BEFORE calling this, and
-// RaceCar::RemoveActiveRaceCar decides separately whether the GLOBAL car forgets it.
-// ============================================================================
-void ActiveRaceCar::Detach( BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleInterface,
-                            CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpSceneInterface )
-{
-    CGS_ASSERT_AT(IsAttached(), "IsAttached()", CGS_ARTIST_FILE, 943);            // X360 BrnActiveRaceCar.cpp:943
-    CGS_ASSERT_AT(mpRaceCar != 0, "mpRaceCar != NULL", CGS_ARTIST_FILE, 944);     // :944
-    if (IsActive())
-    {
-        RemoveHandlingModel(lpVehicleInterface);
-        RemoveFromScene(lpSceneInterface, lpVehicleInterface);
-    }
-
-    CGS_ASSERT_AT(IsAttached(), "IsAttached()", CGS_ARTIST_ABS_BRNACTIVERACECAR_H_FILE, 1089);            // BrnActiveRaceCar.h:1089
-
-    mpRaceCar->RemoveActiveRaceCar();
-
-    meOnlineState                   = E_ONLINE_STATE_NORMAL;   // 0x744 = 1
-    mbRenderThisFrame               = true;                    // 0x79D = 1
-    mpRaceCar                       = 0;                       // 0x6F0 = 0
-    muState                         = E_STATE_INACTIVE;        // 0x740 = 0
-    mbIsDisconnectedFromNetwork     = false;                   // 0x799
-    mbIsInCarSelectOnline           = false;                   // 0x79A
-    mbCarSelectOnlineStateChanged   = false;                   // 0x79B
-    mbReceivedNetworkDriverControls = false;                   // 0x79C
-    miFlashFrequency                = 0;                       // 0x794
-    mbAIToBeActivated               = false;                   // 0x781
-
-    // ARTIST 0x822EB698/6A4 assigns the null sentinel's source handle to
-    // both real ResourcePtrs, updating cached resources and unlinking old aliases.
-    mDeformationModelResourcePtr = CgsResource::NULLResourcePtr;   // this+0x1C90, source handle +0x14
-    mGraphicsModelResourcePtr = CgsResource::NULLResourcePtr;   // this+0x1CB0
-
-}
-
-// ----------------------------------------------------------------------------
-// RemoveHandlingModel @ 0x822D4070   (ghost-car wave 2026-08-17) -- the exact inverse of
-// AddHandlingModel below: tell the physics vehicle manager to destroy this car's body.
-// Only caller: Detach's IsActive() arm. DWARF BrnActiveRaceCar.h:1013
-// (`void RemoveHandlingModel(VehicleInputInterface *)`), which matches the asm's r4.
-//
-//   0x822D4084  IsActive()                    assert BrnActiveRaceCar.cpp:0x4A2 == :1186
-//   0x822D40B8  lpVehicleInterface != NULL    assert :0x4A3 == :1187
-//   0x822D40DC  ld r11, 0xD0(this)            mHandlingBodyVolumeId (the 64-bit handle)
-//   0x822D40E0  addis r3,r29,2 ; addi r3,r3,-0x6D0   == lpVehicleInterface + 129328
-//                                             == &mRemoveRaceCarEventQueue (the seat
-//                                             BrnVehicleInputInterface.h:151 already pins)
-//   0x822D40F0  bl BaseEventQueue<RemoveRaceCarEvent>::AddEvent
-//
-// The console INLINED VehicleInputInterface::RemoveRaceCar here -- it has no standalone symbol
-// in the XEX and is therefore absent from the ledger -- but the DWARF declares it
-// (BrnVehicleInputInterface.h:126 `int32_t RemoveRaceCar(VolumeInstanceId)`) and those five
-// instructions ARE its body. It is homed as a header inline on the interface (same shape as
-// AddLineTestResult) so this class posts through the owner instead of reaching a private queue
-// by offset. Its return value is discarded here, exactly as the console discards it (the
-// caller tail-returns r3 and nothing reads it).
-//
-// RUNTIME SCOPE ON THIS BUILD: VehicleManager::ProcessRemoveEvents @0x826160C8 is not
-// reconstructed, so the posted event is dropped with the frame's IO buffer and the physics body
-// actually survives the detach. That is a MOUNT gap, not a reconstruction gap: the producer
-// side is now correct and complete, and the day the drain lands the hull goes with the car.
-// ----------------------------------------------------------------------------
-void ActiveRaceCar::RemoveHandlingModel( BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleInterface )
-{
-    // Both asserts are non-gating on the console: 0x822D40DC follows the second straight on.
-    CGS_ASSERT_AT(IsActive(), "IsActive()",
-            "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\"
-            "../World/EntityModules/RaceCarEntityModule/BrnActiveRaceCar.cpp", 1186 /* ARTIST 0x822D40A4 */);
-    CGS_ASSERT_AT(lpVehicleInterface != 0, "lpVehicleInterface != NULL",
-            "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\"
-            "../World/EntityModules/RaceCarEntityModule/BrnActiveRaceCar.cpp", 1187 /* ARTIST 0x822D40C8 */);
-
-    lpVehicleInterface->RemoveRaceCar(mHandlingBodyVolumeId);
-}
-
-// ----------------------------------------------------------------------------
-// RemoveFromScene @ 0x822D4100   (ghost-car wave 2026-08-17) -- drop the car's scene presence:
-// its volume instance, its volume, its collision registration (conditionally) and its entity.
-// Only caller: Detach's IsActive() arm. DWARF BrnActiveRaceCar.h:1031
-// `void RemoveFromScene(SceneInputInterface *, VehicleInputInterface *)` -- and note the
-// argument ORDER against Detach's own: Detach passes (r4 = its SCENE pointer, r5 = its VEHICLE
-// pointer), i.e. the pair is swapped (asm 0x822EB610..0x822EB618).
-//
-//   0x822D4118  IsActive()                     assert BrnActiveRaceCar.cpp:0x51A == :1306
-//   0x822D414C  lpSceneInterface != NULL       assert :0x51B == :1307
-//   0x822D4174  ld r4,0xD0(this) -> InSceneUpdateInterface::RemoveVolumeInstance(id64)
-//   0x822D4190  the same id via a stack qword  -> InSceneUpdateInterface::RemoveVolume(id64)
-//   0x822D4194  lwz r11,0x744 == meOnlineState
-//               `if ((meOnlineState != 0 && meOnlineState != 3) || mbAddedForCollision)`
-//                  -> RemoveFromCollision(scene, vehicle)
-//               (0 == E_ONLINE_STATE_CONNECTING, 3 == E_ONLINE_STATE_DISCONNECTED: a car that
-//                never finished connecting, or has already dropped, was never put in the
-//                collision set unless mbAddedForCollision says otherwise.)
-//   0x822D41C4  ld ; srdi 32 -> the EMBEDDED 32-BIT ENTITY WORD -> RemoveEntity(entity, 1)
-//   0x822D41E0  stb 0, 0x78A                   mbAddedToScene = false
-//
-// ID WIDTH -- READ THIS BEFORE "SIMPLIFYING" THE THREE CALLS. The console passes the FULL
-// 64-bit mHandlingBodyVolumeId to RemoveVolumeInstance / RemoveVolume / RemoveForCollision (a
-// bare `ld` into r4) and only the HIGH dword to RemoveEntity. The committed
-// InSceneUpdateInterface declared the first three as taking a 32-bit `EntityId`, which was
-// fitted to their one previous caller (PhysicalBodyPart::RemoveFromScene, whose ids really are
-// 32-bit words) and which the DecFIGS DWARF contradicts:
-//     CgsSceneManagerIO_SceneUpdate.h:393  void RemoveVolumeInstance(VolumeInstanceId)
-//     CgsSceneManagerIO_SceneUpdate.h:378  void RemoveVolume(VolumeId)
-//     CgsSceneManagerIO_SceneUpdate.h:423  void RemoveForCollision(VolumeInstanceId)
-//     CgsSceneManagerIO_SceneUpdate.h:340  void RemoveEntity(EntityId, bool)  <- 32-bit, as committed
-// Narrowing a race-car id to 32 bits would move the entity word from the HIGH dword to the LOW
-// one and post a DIFFERENT handle. The DWARF-declared 64-bit overloads were therefore added
-// alongside the committed 32-bit ones (additive, header-only inlines) and are what this calls.
-//
-// RUNTIME SCOPE ON THIS BUILD -- ⚠️ CORRECTED 2026-08-18 (wave Q5, scene-add cluster). This
-// paragraph used to say "race cars are never REGISTERED with the scene manager in the first
-// place (ActiveRaceCar::AddToScene @0x822EB768 is not reconstructed)". THAT IS NO LONGER TRUE:
-// AddToScene / AddToCollision / OnHandlingModelAdded / UpdateCullingGroup /
-// SendSceneUpdatesPostPhysics / DetermineCullingGroup are all bodied in
-// BrnActiveRaceCar_wQ5_01.cpp. What IS still true, and is what makes these four posts inert:
-//   * AddToScene's own caller chain does not run yet -- RaceCarEntityModule::
-//     ProcessCreateVehicleEvents @0x822FF620 is still the PublishNewVehicleToDirector
-//     WithoutPhysicsBringUp stand-in, so OnHandlingModelAdded is never reached;
-//   * of the four queues this posts to only mRemoveEntityQueue is drained
-//     (SceneManagerModule::BridgeInputSceneUpdateInterfaceToSubModules, which skips ids the
-//     EntityManager does not know: `if (liIndex < 0) continue;`); the volume /
-//     volume-instance / for-collision legs of that bridge are still absent (its own banner at
-//     CgsSceneManagerModule.cpp:685 says so);
-//   * AddToScene's AddDynamicVolume post is itself parked on the missing 64-bit
-//     `AddDynamicVolume(VolumeId, const void*, u8)` overload -- see the wQ5 partfile.
-// They are reproduced rather than parked because the producer side must be correct the day the
-// drain lands, and because posting nothing is indistinguishable from a leak once it does.
-// (CalculateVehicleLODs still needs the world module's stand-in for the same caller-chain
-// reason.)
-// ----------------------------------------------------------------------------
-void ActiveRaceCar::RemoveFromScene( CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpSceneInterface,
-                                     BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleInterface )
-{
-    CGS_ASSERT_AT(IsActive(), "IsActive()", CGS_ARTIST_FILE, 1306);                           // X360 :1306
-    CGS_ASSERT_AT(lpSceneInterface != 0, "lpSceneInterface != NULL", CGS_ARTIST_FILE, 1307);   // :1307
-
-    lpSceneInterface->RemoveVolumeInstance(mHandlingBodyVolumeId);
-    lpSceneInterface->RemoveVolume(static_cast<u64>(mHandlingBodyVolumeId));
-
-    if ((meOnlineState != E_ONLINE_STATE_CONNECTING && meOnlineState != E_ONLINE_STATE_DISCONNECTED)
-        || mbAddedForCollision)
-    {
-        RemoveFromCollision(lpSceneInterface, lpVehicleInterface);
-    }
-
-    // The console hands RemoveEntity only the embedded 32-bit entity word (`srdi r11,r11,32`)
-    // and the option word 1.
-    lpSceneInterface->RemoveEntity(
-        CgsSceneManager::EntityId(static_cast<u32>(mHandlingBodyVolumeId.muId >> 32)), 1u);
-
-    mbAddedToScene = false;                                         // 0x78A
-}
-
-// ----------------------------------------------------------------------------
-// RemoveFromCollision @ 0x822BF668   (ghost-car wave 2026-08-17) -- take the car's body out of
-// the scene collision set and arm the "collision state changed" flag the next physics publish
-// reads. Only caller: RemoveFromScene's online-state gate. DWARF BrnActiveRaceCar.h:1044
-// `void RemoveFromCollision(SceneInputInterface *, VehicleInputInterface *)` -- TWO parameters,
-// and the asm agrees that only the FIRST is read (`mr r31,r3 ; mr r28,r4`; r5 is passed by
-// RemoveFromScene and never touched). The second is kept because the console's call site passes
-// it and the DWARF declares it.
-//
-//   0x822BF67C  IsActive()                     assert BrnActiveRaceCar.cpp:0x5DC == :1500
-//   0x822BF6B8  stb 1, 0x78D                   mbChangeCollisionState     = true
-//   0x822BF6C0  stb 0, 0x78E                   mbCollisionStateToChangeTo = false
-//   0x822BF6C4  stb 0, 0x78B                   mbAddedForCollision        = false
-//   0x822BF6D4  the gxMessageFilterFlags & 1 debug line ("Removing for collision: " id "\n")
-//   0x822BF738  InSceneUpdateInterface::RemoveForCollision(id64)   <- the FULL 8-byte handle
-//   0x822BF748  stw 0xFFFF, 0x7D0              mCurrentCullingGroup = 0xFFFF
-//   0x822BF74C  IsAttached()                   assert BrnActiveRaceCar.h:0x441 == :1089
-//   then, if mpRaceCar's type byte (+0xA4) is 2, the NETWORK-car arm:
-//       if (miLength >= miMaxLength) the streamed tripwire
-//           "Trying to add/remove race car more than " << miMaxLength << " times in a frame"
-//       post { mHandlingBodyVolumeId, mbAdded = false } onto this car's own
-//           mAddRemoveNetworkCarForCollisionQueue (the AddEvent runs on `this`)
-// The tripwire is the streamed form (CGS_ASSERT_STREAM_AT, ARTIST 0x822BF778), count included.
-// ----------------------------------------------------------------------------
-void ActiveRaceCar::RemoveFromCollision( CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpSceneInterface,
-                                         BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleInterface )
-{
-    CGS_ASSERT_AT(IsActive(), "IsActive()", CGS_ARTIST_FILE, 1500);                           // X360 :1500
-    (void)lpVehicleInterface;   // passed by the console's call site; never read by the callee
-
-    mbChangeCollisionState     = true;    // 0x78D
-    mbCollisionStateToChangeTo = false;   // 0x78E
-    mbAddedForCollision        = false;   // 0x78B
-
-    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-    {
-        *CgsDev::Log::gpDebugPrint << "Removing for collision: "
-                                   << static_cast<u64>(mHandlingBodyVolumeId) << "\n";
-    }
-
-    lpSceneInterface->RemoveForCollision(static_cast<u64>(mHandlingBodyVolumeId));
-
-    mCurrentCullingGroup = 0xFFFF;        // 0x7D0
-
-    CGS_ASSERT_AT(IsAttached(), "IsAttached()", CGS_ARTIST_ABS_BRNACTIVERACECAR_H_FILE, 1089);                       // BrnActiveRaceCar.h:1089
-
-    if (mpRaceCar->GetType() == E_RACE_CAR_TYPE_NETWORK)
-    {
-        CGS_ASSERT_STREAM_AT(mAddRemoveNetworkCarForCollisionQueue.GetLength() <
-                                 mAddRemoveNetworkCarForCollisionQueue.GetMaxLength(),
-                             "Trying to add/remove race car more than "
-                                 << mAddRemoveNetworkCarForCollisionQueue.GetMaxLength()
-                                 << " times in a frame",
-                             CGS_ARTIST_FILE, 1516);   // ARTIST 0x822BF778; the streamed tripwire
-
-        BrnPhysics::Vehicle::VehicleAddedForCollisionEvent lEvent;
-        lEvent.mRaceCarVolumeInstanceId = mHandlingBodyVolumeId;
-        lEvent.mbAdded                  = false;
-        mAddRemoveNetworkCarForCollisionQueue.AddEvent(lEvent);
-    }
-}
-
-// ----------------------------------------------------------------------------
-// Update_PreScene @ 0x822EAE08   (215 insns)   -- crash parity 2026-09-23 (G61-D2 / G61-D3)
-//
-// Its only caller is RaceCarEntityModule::UpdateRaceCars_PreScene @0x822F5578 (every slot, every
-// un-paused PreScene). Until this landed NEITHER function had a body in the tree, so on PC:
-//   * mbCrashedIntoWater (+0x783) was never cleared per frame. CheckForResetOnTrackConditions sets
-//     it while the car stands on water and ActiveRaceCar::Update adds dt to mfTimeInWater while it
-//     is set -- so after the first water contact that did not reset the car, mfTimeInWater kept
-//     growing on dry land, and the next water contact was instantly over KF_MAX_TIME_IN_WATER
-//     (1.0 s) and reset the car on the spot. The console clears it here, on every path.
-//   * the meOnlineState machine (online connect / lost contact / disconnect / car-select collision
-//     toggles) never ran -- inert offline, where every car is E_ONLINE_STATE_NORMAL with all four
-//     network flags false, so the NORMAL arm falls straight through to the tail.
-//
-// The switch, arm for arm (r29 = lpSceneInterface, r28 = lpVehicleInterface, r27 = 0):
-//   0 CONNECTING  0x822EAE58  lbz 0x79C ; stb 0, 0x79D ; (0x79C && IsActive()) ->
-//                 stw 1, 0x744 ; stb 1, 0x79D ; lbz 0x79A ? <log> : AddToCollision
-//   1 NORMAL      0x822EAEF0  IsActive() ; lbz 0x799 ? (!IsCrashing() -> RemoveFromCollision,
-//                 state 3) : (lbz 0x798 && !IsCrashing() -> RemoveFromCollision, state 2) ;
-//                 lbz 0x79B -> assert muType == 2 (:490), then the car-select toggle, stb 0, 0x79B
-//   2 LOST        0x822EB034  lbz 0x798 == 0 -> (lbz 0x79A == 0 -> AddToCollision) ; stb 1, 0x79D ;
-//                 stw 1, 0x744 | lbz 0x799 -> (IsActive() && !IsCrashing() -> RemoveFromCollision,
-//                 state 3) | else the 30/60-frame flash counter on +0x794 / +0x79D
-//   3 DISCONNECTED 0x822EB0F0 stb 0, 0x79D
-// ----------------------------------------------------------------------------
-void ActiveRaceCar::Update_PreScene( CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpSceneInterface,
-                                     BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleInterface,
-                                     BrnAI::AIModuleIO::RaceCarAIInterface* lpRaceCarAIInterface )
-{
-    (void)lpRaceCarAIInterface;   // r6: passed by UpdateRaceCars_PreScene, never read
-
-    switch( meOnlineState )                                                 // lwz 0x744
-    {
-    case E_ONLINE_STATE_CONNECTING:
-    {
-        const bool lbReceivedNetworkDriverControls = mbReceivedNetworkDriverControls;   // lbz 0x79C
-        mbRenderThisFrame = false;                                          // stb r27, 0x79D
-        if( lbReceivedNetworkDriverControls && IsActive() )
-        {
-            meOnlineState     = E_ONLINE_STATE_NORMAL;                      // stw 1, 0x744
-            mbRenderThisFrame = true;                                       // stb 1, 0x79D
-            if( !mbIsInCarSelectOnline )                                    // lbz 0x79A
-            {
-                AddToCollision( lpSceneInterface, lpVehicleInterface );
-            }
-            else if( ( CgsDev::Message::gxMessageFilterFlags & 1 ) != 0 )
-            {
-                *CgsDev::Log::gpDebugPrint
-                    << "\n[ACTIVE RACE CAR]: Not adding active race car "
-                    << static_cast<s32>( meActiveRaceCarIndex )             // lwz 0x748
-                    << " for collision on online connect as it is in a junkyard\n";
-            }
-        }
-        break;
-    }
-
-    case E_ONLINE_STATE_NORMAL:
-        if( !IsActive() )
-        {
-            break;
-        }
-        if( mbIsDisconnectedFromNetwork )                                   // lbz 0x799
-        {
-            if( !IsCrashing() )
-            {
-                RemoveFromCollision( lpSceneInterface, lpVehicleInterface );
-                meOnlineState = E_ONLINE_STATE_DISCONNECTED;                // li 3
-            }
-        }
-        else if( mbNotSendingNetworkUpdates && !IsCrashing() )             // lbz 0x798
-        {
-            RemoveFromCollision( lpSceneInterface, lpVehicleInterface );
-            meOnlineState = E_ONLINE_STATE_LOST_CONTACT;                    // li 2
-        }
-
-        if( mbCarSelectOnlineStateChanged )                                 // lbz 0x79B
-        {
-            // `lbz r11, 0xA4(GetGlobalRaceCar()) ; cmplwi 2` -- the raw type byte, no range assert.
-            // ARTIST 0x822EAF94..0x822EAFD4: a STREAMED assert (StrStream ctor + operator<<) on line 0x1EA = 490
-            // (string 0x82019E18, file 0x820166E8), no trailing newline in the message.
-            CGS_ASSERT_STREAM_AT( GetGlobalRaceCar()->GetType() == E_RACE_CAR_TYPE_NETWORK,
-                                  "Trying to update a non-network car car select state", CGS_ARTIST_FILE, 490 );
-            // 0x822EAFD8..0x822EB02C: the lbz 0x79A / lbz 0x78B tests are re-read per conjunct (the
-            // `bne -> 0x822EB008 ; cmplwi r11 ; beq` re-test of the select flag on the added path).
-            if( !mbIsInCarSelectOnline && !mbAddedForCollision )
-            {
-                AddToCollision( lpSceneInterface, lpVehicleInterface );
-            }
-            else if( mbIsInCarSelectOnline && mbAddedForCollision )
-            {
-                RemoveFromCollision( lpSceneInterface, lpVehicleInterface );
-            }
-            mbCarSelectOnlineStateChanged = false;                          // stb r27, 0x79B
-        }
-        break;
-
-    case E_ONLINE_STATE_LOST_CONTACT:
-        if( !mbNotSendingNetworkUpdates )                                   // lbz 0x798
-        {
-            if( !mbIsInCarSelectOnline )                                    // lbz 0x79A
-            {
-                AddToCollision( lpSceneInterface, lpVehicleInterface );
-            }
-            mbRenderThisFrame = true;                                       // stb 1, 0x79D
-            meOnlineState     = E_ONLINE_STATE_NORMAL;                      // stw 1, 0x744
-        }
-        else if( mbIsDisconnectedFromNetwork )                              // lbz 0x799
-        {
-            if( IsActive() && !IsCrashing() )
-            {
-                RemoveFromCollision( lpSceneInterface, lpVehicleInterface );
-                meOnlineState = E_ONLINE_STATE_DISCONNECTED;                // li 3
-            }
-        }
-        else
-        {
-            // The lost-contact flash: drawn for 30 frames, hidden for the next 30.
-            ++miFlashFrequency;                                             // lwz/addi/stw 0x794
-            if( miFlashFrequency > 30 )                                     // cmpwi 0x1E ; ble
-            {
-                mbRenderThisFrame = false;                                  // stb r27, 0x79D
-                if( miFlashFrequency > 60 )                                 // cmpwi 0x3C ; ble
-                {
-                    miFlashFrequency = 0;
-                }
-            }
-            else
-            {
-                mbRenderThisFrame = true;
-            }
-        }
-        break;
-
-    case E_ONLINE_STATE_DISCONNECTED:
-        mbRenderThisFrame = false;                                          // stb r27, 0x79D
-        break;
-
-    default:
-        break;
-    }
-
-    // ---- THE SHARED TAIL (0x822EB0F4..0x822EB15C), reached by every arm and the default ----
-    // The two physics posts (crash parity FX-RCEM4 2026-09-24, reviewer A on 65eadffe; they were
-    // parked until VehicleInputInterface grew the DWARF posters :166 / :171):
-    //   0x822EB0F4  lbz 0x78D ; beq          if (mbChangeCollisionState)
-    //   0x822EB100  ld 0xD0 ; srdi 32        the 32-bit entity word of mHandlingBodyVolumeId
-    //   0x822EB108  lbz 0x78E                mbCollisionStateToChangeTo
-    //   0x822EB120  bl AddEvent on r5 + 0x202A0  == lpVehicleInterface->SetRaceCarCollision(...)
-    //   0x822EB124  stb 0, 0x78D             mbChangeCollisionState = false
-    //   0x822EB128  lbz 0x78F ; beq          if (mbChangeCullingGroup)
-    //   0x822EB13C  lwz 0x790                mCullingGrouptoChangeTo
-    //   0x822EB154  bl AddEvent on r5 + 0x202FC  == lpVehicleInterface->SetRaceCarCullingGroup(...)
-    //   0x822EB158  stb 0, 0x78F             mbChangeCullingGroup = false
-    // The producers are AddToCollision / RemoveFromCollision (the collision pair) and
-    // UpdateCullingGroup (the group); the consumer is VehicleManager::ProcessCollisionEvents.
-
-    if( mbChangeCollisionState )
-    {
-        CgsSceneManager::EntityId lBodyId;
-        lBodyId = static_cast<u32>( mHandlingBodyVolumeId.muId >> 32 );
-        lpVehicleInterface->SetRaceCarCollision( lBodyId, mbCollisionStateToChangeTo );
-        mbChangeCollisionState = false;
-    }
-    if( mbChangeCullingGroup )
-    {
-        CgsSceneManager::EntityId lBodyId;
-        lBodyId = static_cast<u32>( mHandlingBodyVolumeId.muId >> 32 );
-        lpVehicleInterface->SetRaceCarCullingGroup(
-            lBodyId, static_cast<BrnPhysics::Vehicle::SetRaceCarCullingGroupEvent::CullingGroup>( mCullingGrouptoChangeTo ) );
-        mbChangeCullingGroup = false;
-    }
-
-    mbCrashedIntoWater = false;                                             // 0x822EB15C  stb r27, 0x783
-}
-
-// ----------------------------------------------------------------------------
-// CalcBodyTransform @ 0x822B8828.
-//
-// The whole 384-instruction console body is the four RwMath::IsValid dev-assert blocks
-// over mPhysicsState.mTransform ("Invalid racecar physics transform for racecar <n>: ")
-// plus the final vmaddfp chain, which is the plain affine product of the two matrices
-// with mCentreOfMassTransform on the left.
-// ----------------------------------------------------------------------------
-void ActiveRaceCar::CalcBodyTransform(Matrix44Affine* lpOutTransform) const
-{
-    CGS_ASSERT_AT(IsActive(), "IsActive()", CGS_ARTIST_ABS_BRNACTIVERACECAR_H_FILE, 1585);
-    CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(mPhysicsState.mTransform),
-                         "Invalid racecar physics transform for racecar " << meActiveRaceCarIndex << ": "
-                             << mPhysicsState.mTransform,
-                         CGS_ARTIST_ABS_BRNACTIVERACECAR_H_FILE, 1587);
-
-    Matrix44Affine lBodyTransform = mPhysicsState.mTransform;
-    *lpOutTransform = rw::math::vpu::Mult(mCentreOfMassTransform, lBodyTransform);
-}
-
-
-
-// ----------------------------------------------------------------------------
-// ⭐⭐ UpdatePhysicsState @ 0x822D4418 -- THE PHYSICS -> RENDER SEAM (physics wave 1).
-//
-// One frame's published BrnPhysics::Vehicle::RaceCarState becomes this car's pose. Decoded
-// instruction by instruction from the X360 asm (0x822D4418..0x822D48F4); the pseudocode was
-// not used for anything (it renders the third argument as a bare `int a3` and an earlier
-// scoping pass mistook that for a timestep -- it is the world map, see the header).
-//
-//   0x822D4430  IsActive()                                       assert :0x733 == :1843
-//   0x822D4464  lpState != NULL                                  assert :0x734 == :1844
-//   0x822D4488  lwz r11,0x6F0(r29) -> mpRaceCar != NULL          assert :0x735 == :1845
-//   0x822D44B0  addi r27, r23, 0x1F0                             r27 = &lpState->mTransform
-//   0x822D44B8..0x822D4700  four vcmpeqfp. NaN sweeps over the four rows of that matrix;
-//               on failure the console composes "Bad racecar matrix coming from physics."
-//               + the car's name + ", transform: " + the matrix into the assert buffer and
-//               fires :0x736 == :1846. Reproduced as ONE CGS_ASSERT over the whole affine
-//               (rw::math::vpu::IsValid is exactly that four-row finite sweep); the string
-//               composition is diagnostic-only and is not rebuilt by hand.
-//   0x822D4704  li r5,0x460 ; mr r4,r23 ; addi r3,r29,0xE0 ; bl XMemCpy
-//                                                            ⭐ mPhysicsState = *lpState
-//   0x822D4718  IsAttached()                                     assert (BrnActiveRaceCar.h:0x441)
-//   0x822D475C  RaceCar::UpdatePositioningData(mpRaceCar, &lpState->mTransform, lpWorldMap)
-//   0x822D4764  IsAttached()                                     assert (same site)
-//   0x822D4798  RaceCar::UpdateVelocity(mpRaceCar, lpState->mLinearVelocity)  (lvx128 @+0x330)
-//   0x822D47A4  CalcBodyTransform(local) ; 4 x stvx128 into this+0x7E0
-//                                                            ⭐ mRenderParams.SetBodyTransform
-//   0x822D47E8..0x822D485C  the four-wheel loop: copy lpState->maWheelTransforms[i]
-//               (state+0x230+64i) into mRenderParams.mWheelTransforms[i] (this+0x1020+64i)
-//               and lpState->mabWheelExists[i] (state+0x446+i) into
-//               mRenderParams.mabWheelExists[i] (this+0x1560+i). The bound assert the loop
-//               carries is GetWheelTransform's own (< 6, the RENDER array's width) and it is
-//               reproduced by calling that accessor; the loop itself runs 0..3, the width of
-//               the STATE array.
-//   0x822D4860  mRenderParams.mbCrashing (this+0x1BE5) = lpState->mbCrashing (state+0x44A)
-//   0x822D4870  mRenderParams.mbIsHidden (this+0x1BEB) = lpState->mbIsHidden (state+0x452)
-//   0x822D4864..0x822D48F4  the three-way brake/reverse/engine-off tail on meEngineState
-//               (this+0x768) and lpState->mi8Gear (state+0x444) -- see the code below.
-//
-// The RaceCarState "+4" layout pin: every state offset this body touches -- 0x444 mi8Gear,
-// 0x446 mabWheelExists[0], 0x44A mbCrashing, 0x452 mbIsHidden, 0x40C mfBrake -- lands on those
-// members ONLY with the 8-byte mCarAssetAttribKey (BrnVehicleEvents.h's banner). Under a
-// 4-byte key every one of them is off by one member.
-//
-// LIVE: the console's only caller, RaceCarEntityModule::ReadUpdatedActiveRaceCarDataFromPhysics
-// @0x822E87B8, runs every PostPhysics frame with its mUsedRaceCars gate passing (vehicle-manager
-// ProcessCreateEvents + WriteOutVehicleStats are landed and mounted), so this body owns
-// mPhysicsState and the render pose.
-// ----------------------------------------------------------------------------
-void ActiveRaceCar::UpdatePhysicsState(const BrnPhysics::Vehicle::RaceCarState* lpState,
-                                       CgsWorld::WorldMap2D* lpWorldMap)
-{
-    CGS_ASSERT_AT(IsActive(), "IsActive()", CGS_ARTIST_FILE, 1843);
-    CGS_ASSERT_AT(lpState != 0, "lpState != NULL", CGS_ARTIST_FILE, 1844);
-    CGS_ASSERT_AT(mpRaceCar != 0, "mpRaceCar != NULL", CGS_ARTIST_FILE, 1845);
-    CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lpState->mTransform),
-                         "Bad racecar matrix coming from physics. Racecar " << meActiveRaceCarIndex << ", transform: "
-                             << lpState->mTransform,
-                         CGS_ARTIST_FILE, 1846);
-
-    mPhysicsState = *lpState;
-
-    GetGlobalRaceCar()->UpdatePositioningData(lpState->mTransform, lpWorldMap);
-    GetGlobalRaceCar()->UpdateVelocity(lpState->mLinearVelocity);
-
-    Matrix44Affine lBodyTransform;
-    CalcBodyTransform(&lBodyTransform);
-    mRenderParams.SetBodyTransform(lBodyTransform);
-
-    for (u8 luCount = 0; luCount < 4; ++luCount)
-    {
-        mRenderParams.SetWheelTransform(luCount, lpState->maWheelTransforms[luCount]);
-        mRenderParams.SetWheelExists(luCount, lpState->mabWheelExists[luCount]);
-    }
-
-    mRenderParams.SetCrashing(lpState->mbCrashing);
-    mRenderParams.SetRaceCarHidden(lpState->mbIsHidden);
-
-    // The lights follow the engine: with it off nothing is lit, in reverse (mi8Gear 0) the reversing
-    // light replaces the brake light, and otherwise the brake decides.
-    if (meEngineState == RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_RUNNING
-        || meEngineState == RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_STARTING)
-    {
-        if (lpState->mi8Gear != 0)
-        {
-            mRenderParams.SetReversing(false);
-            SetBraking(lpState->mfBrake > 0.0f);
-        }
-        else
-        {
-            mRenderParams.SetReversing(true);
-            mRenderParams.SetBraking(false);
-        }
-        mRenderParams.SetEngineOff(false);
-    }
-    else
-    {
-        SetBraking(false);
-        mRenderParams.SetReversing(false);
-        mRenderParams.SetBraking(false);
-        mRenderParams.SetEngineOff(true);
-    }
-}
-
-// ============================================================================
-// IsWrecked @ 0x822BFDA0   (player-input wave 2026-08-11)
-//
-// LANDED as an absent callee of RaceCarEntityModule::ProcessPlayerVehicleInput @0x822FFE30,
-// which uses `IsCrashing() && IsWrecked()` to decide whether to zero the player's driver
-// controls (and, in Showtime, slam brake + handbrake to 1.0f) for the frame.
-//
-// The console body is a five-stage early-out ladder; every offset it touches maps to a NAMED
-// member of this class or of mPhysicsState (RaceCarState @+224):
-//   0x822BFDB4  lbz  0x782(this)          -> mbIsWrecked                       -> return true
-//   0x822BFDDC  IsAttached() assert       -> BrnActiveRaceCar.h:1089
-//   0x822BFE10  RaceCar::IsPlayerDriven(mpRaceCar)                             -> !player => true
-//   0x822BFE24  IsAttached()              -> not attached => false  (NOT an assert; a test)
-//   0x822BFE3C  lbz  0x44C(state)         -> RaceCarState +0x44C               -> mbIsDriveable
-//                                            == false => true
-//   0x822BFE50  lbz  0x1E8(state)         -> 488-448 == AboveGroundTestResult +40 -> mbValid
-//                                            == false => false
-//   0x822BFE60  lfs  0x4E4(this)          -> 1252-224 == RaceCarState +1028    -> mfTimeInAir
-//                                            > 0.0f => false
-//   0x822BFE88  IsCrashing()              -> false => false
-//   0x822BFEA0  lwz  0x1E4(state) ; the low halfword ; >>14 &1
-//                                         -> 484-448 == AboveGroundTestResult +36 ->
-//                                            mCollisionTag, bit 14 == KU_COLLISION_FLAG_FATAL
-//                                            (16384). Set => true, clear => false.
-// i.e. "a player car counts as wrecked once it is undriveable, or once it is crashing on the
-// ground against a FATAL surface".
-//
-// ⚠️ TWO NOTES FOR THE VERIFIER.
-//  1. The `IsAttached()` at 0x822BFDDC is the ASSERT (BrnActiveRaceCar.h:1089, non-fatal, falls
-//     through) and the one at 0x822BFE24 is a REAL test whose false arm returns false. They are
-//     two different call sites and the pseudocode renders them identically; both are reproduced.
-//  3. ⚠️ THREE CITATIONS CORRECTED 2026-08-11 (consolidation wave): the assert-arm IsAttached was
-//     cited @0x822BFDC8 and IsPlayerDriven @0x822BFE00 -- both off by one call-setup block; the
-//     real sites are 0x822BFDDC and 0x822BFE10. And the mbIsDriveable line read
-//     "`lbz 0x44C(state)` -> 1100-224 == RaceCarState +0x44C", which does not compute
-//     (1100 - 224 == 876, not 1100): 0x44C is ALREADY relative to GetPhysicsState()'s return, so
-//     there is no +224 class offset to take back off it and the "-224" was spurious. (The two
-//     neighbouring lines that DO subtract are correct and untouched: +0x4E4 is `this`-relative,
-//     hence 1252-224 == 1028, and +0x1E8/+0x1E4 subtract the 448-byte AboveGroundTestResult seat
-//     inside RaceCarState.)
-//  2. The fatal bit is BrnWorld::KU_COLLISION_FLAG_FATAL (== 16384 == bit 14) of the tag's
-//     material half, which is what the console's `lhz +2 ; srwi 14` extracts.
-// ============================================================================
-bool ActiveRaceCar::IsWrecked() const
-{
-    if( mbIsWrecked )                                                // +0x782
-    {
-        return true;
-    }
-
-    // GetGlobalRaceCar() carries the IsAttached() assert (BrnActiveRaceCar.h:1089, 0x822BFDDC).
-    if( !GetGlobalRaceCar()->IsPlayerDriven() )
-    {
-        return true;
-    }
-
-    if( IsAttached() )
-    {
-        if( !GetPhysicsState()->mbIsDriveable )
-        {
-            return true;
-        }
-
-        if( GetPhysicsState()->mAboveGroundTestResult.mbValid && !IsInAir() && IsCrashing() )
-        {
-            const CollisionTag lCollisionTag = GetPhysicsState()->mAboveGroundTestResult.mCollisionTag;   // 0x822BFEA0..0x822BFEA8: whole-word copy
-            if( lCollisionTag.IsFatal() )                            // BrnCollisionTag.h:149 inline
-            {
-                return true;
-            }
-        }
-    }
-
-    return false;
-}
-
-// ============================================================================
-// RequestPlaceOnTrack @ 0x822BFB58   (drivable wave 2026-08-01)
-//
-// The only way a car asks to be dropped onto the road surface. Two producers on this
-// build: RaceCarEntityModule::PlaceRaceCarOnLoad @0x822CE588 (the moment a car's
-// resources finish streaming, which is the start-of-game path) and
-// HandleResetPlayerCarAction's TELEPORT arm.
-//
-// ⭐ ARGUMENTS RECOVERED FROM THE ASM, not the pseudocode -- incident TEN of the
-// dropped-argument rule and the SECOND time it is the vector registers:
-//   v1  = lPosition      (`vmr128 v126, v1`, stored to +0x7A0)
-//   v2  = lDirection     (`vmr128 v127, v2`, stored to +0x7B0)
-//   fp1 = lfSpeed        (stored to +0x7C0)
-// Hex-Rays renders the whole thing as `RequestPlaceOnTrack(int a1, double a2)`.
-//
-// Note the LATCH: every store sits inside `if (!mbToBePlacedOnTrack)`, so a second
-// request arriving while one is still pending is IGNORED -- that is console behaviour,
-// and it is why PlaceOnTrackManager::PrePhysicsUpdate must Clear before it resets.
-// ============================================================================
-void ActiveRaceCar::RequestPlaceOnTrack( Vector3 lPosition, Vector3 lDirection,
-                                         f32 lfSpeed )
-{
-    CGS_ASSERT_AT(IsAttached(), "IsAttached()", CGS_ARTIST_FILE, 1801);                        // BrnActiveRaceCar.cpp:1801
-    CGS_ASSERT_AT(rw::math::vpu::IsValid(lDirection),
-               "RwMath::IsValid( lDirection )", CGS_ARTIST_FILE, 1802);                     // :1802
-    CGS_ASSERT_AT(BrnMath::IsNormal(lDirection),
-               "BrnMath::IsNormal( lDirection )", CGS_ARTIST_FILE, 1803);                   // :1803
-
-    if( !mbToBePlacedOnTrack )
-    {
-        mfPlaceOnTrackSpeed    = lfSpeed;                            // +0x7C0
-        mPlaceOnTrackPosition  = lPosition;                          // +0x7A0
-        mPlaceOnTrackDirection = lDirection;                         // +0x7B0
-        mbToBePlacedOnTrack    = true;                               // +0x7C4
-
-        CGS_ASSERT_AT(mfPlaceOnTrackSpeed >= 0.0f, "mfPlaceOnTrackSpeed >= 0.0f", CGS_ARTIST_FILE, 1813);   // :1813
-    }
-}
-
-// ============================================================================
-// OnResourcesLoaded @ 0x822EB168   (drivable wave 2026-08-01)  -- ATTACHED -> WAITING.
-//
-// This is the step the old PromoteAttachedCarToActiveBringUp stood in for, half of it.
-// Its FIRST store is the state transition, and that is the load-bearing part: nothing
-// else in the XEX writes E_STATE_WAITING, and ResetActiveRaceCar's promote arm is
-// gated on exactly that value.
-//
-// WHAT IS REPRODUCED (asm order):
-//   * the two asserts, the state store,
-//   * both complete resource-pointer assignments, including cached values and alias links,
-//   * the centre-of-mass transform copy and its IsValid assert (leg 1 below),
-//   * ResetVerletOffsets (leg 4 below),
-//   * the detached-part render queue Construct,
-//   * mbCanDriveAwayFromCrash / mbUncrashedThisFrame clears the module's caller makes
-//     right after (they are OnRaceCarResourcesLoaded's own two trailing stores).
-//
-// DWARF :866. No out-of-line copy: ResetActiveRaceCar inlines it (0x822F4D58..0x822F4D90).
-void ActiveRaceCar::Create( BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleInterface,
-                            u64 lAttribKey, const Matrix44Affine& lTransform, Vector3 lLinearVelocity,
-                            bool lbIsInCarModScreen, u8 lu8CarStrengthStat )
-{
-    muState                = E_STATE_ACTIVE;
-    mbAIToBeActivated      = true;
-    mbChangeCollisionState = false;
-    mbChangeCullingGroup   = false;
-
-    AddHandlingModel( lpVehicleInterface, lAttribKey, lTransform, lLinearVelocity, lbIsInCarModScreen, lu8CarStrengthStat );
-}
-
-// DWARF :884. ARTIST 0x822EB500: InvalidateHandlingModel (inlined), then the same two null-sentinel
-// handle assignments as Detach (0x822EB54C / 0x822EB558: CreateFromHandle on this+0x1C90 / +0x1CB0).
-void ActiveRaceCar::OnResourcesInvalidated( BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleInterface )
-{
-    InvalidateHandlingModel( lpVehicleInterface );
-    mDeformationModelResourcePtr = CgsResource::NULLResourcePtr;   // this+0x1C90, source handle +0x14
-    mGraphicsModelResourcePtr = CgsResource::NULLResourcePtr;   // this+0x1CB0
-}
-
-// DWARF :1201.
-void ActiveRaceCar::InvalidateHandlingModel( BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleInterface )
-{
-    lpVehicleInterface->InvalidateRaceCar( mHandlingBodyVolumeId );
-}
-
-// DWARF :903. ARTIST has no copy of its own: UpdateSerialiser 0x82306120 does, in order, CreateFromHandle on
-// this+0x1C90 then this+0x1CB0 (0x82306374 / 0x82306380) and queues the validate event from the car's NEW
-// handles (`ld 0x1CA4(r31)` / `ld 0x1CC4(r31)`, 0x82306384 / 0x8230639C): the two assignments, then ValidateHandlingModel.
-void ActiveRaceCar::OnResourcesValidated( BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleInterface,
-                                          const CgsResource::ResourcePtr<BrnPhysics::Deformation::StreamedDeformationSpec>& lDeformationModelResourcePtr,
-                                          const CgsResource::ResourcePtr<BrnVehicle::GraphicsSpec>& lGraphicsModelResourcePtr )
-{
-    mDeformationModelResourcePtr = lDeformationModelResourcePtr;
-    mGraphicsModelResourcePtr = lGraphicsModelResourcePtr;
-    ValidateHandlingModel( lpVehicleInterface );
-}
-
-// DWARF :1215.
-void ActiveRaceCar::ValidateHandlingModel( BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleInterface )
-{
-    lpVehicleInterface->ValidateRaceCar( mHandlingBodyVolumeId,
-                                         mDeformationModelResourcePtr.GetResourceHandle(),
-                                         mGraphicsModelResourcePtr.GetResourceHandle() );
-}
-
-void ActiveRaceCar::OnResourcesLoaded( const CgsResource::ResourcePtr<BrnPhysics::Deformation::StreamedDeformationSpec>& lDeformationModelResourcePtr,
-                            const CgsResource::ResourcePtr<BrnVehicle::GraphicsSpec>& lGraphicsSpecResPtr,
-                            BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleInterface,
-                            u64 lAttribKey,
-                            Vector3 lVelocity )
-{
-    CGS_ASSERT_AT(IsAttached(), "IsAttached()", CGS_ARTIST_FILE, 821);
-    CGS_ASSERT_AT(!IsActive(), "!IsActive()", CGS_ARTIST_FILE, 822);
-
-    muState = E_STATE_WAITING;
-
-    mDeformationModelResourcePtr = lDeformationModelResourcePtr;
-    mGraphicsModelResourcePtr    = lGraphicsSpecResPtr;
-
-    // Every wheel, tag and collision row of the spec is authored against the centre of mass.
-    mCentreOfMassTransform = mDeformationModelResourcePtr->mCarModelSpaceToHandlingBodySpaceTransform;
-    CGS_ASSERT_AT( rw::math::vpu::IsValid( mCentreOfMassTransform ),
-                "RwMath::IsValid( mCentreOfMassTransform )", CGS_ARTIST_FILE, 831);
-
-    ResetVerletOffsets();
-
-    mRenderParams.GetDetachedPartQueue().Construct();
-
-    for( u32 luWheel = 0; luWheel < 4; ++luWheel )
-    {
-        mRenderParams.SetWheelScale( luWheel, mDeformationModelResourcePtr->GetWheelSpec( luWheel )->mScale );
-    }
-
-    Attrib::Gen::burnoutcarasset         lBaseCarAsset( lAttribKey, 0 );
-    Attrib::Gen::burnoutcargraphicsasset lGraphics( const_cast<Attrib::Collection*>( lBaseCarAsset.GraphicsAsset().GetCollection() ), 0 );
-    miDefaultColourIndex   = lGraphics.PlayerColourIndex();
-    miDefaultColourPalette = lGraphics.PlayerColourPaletteIndex();
-}
-
-// ============================================================================
-// AddHandlingModel @ 0x822D3EC8   (drivable wave 2026-08-01)
-//
-// Hands a just-promoted car to the physics vehicle manager. Every argument below is
-// read off the ASM at 0x822D3EE4..0x822D4054, because the pseudocode is wrong twice
-// over (it drops the vector velocity and mis-pairs the 64-bit VolumeInstanceId load):
-//   r3 = lpVehicleInterface   r4 = mHandlingBodyVolumeId (ld 0xD0)
-//   r5 = lrInitialTransform   r6 = luCarAssetAttribKey
-//   r7/r8 = the resource wrappers' source handles (ld 0x1CA4 / ld 0x1CC4)
-//   r9 = mpRaceCar->GetType() (lbz 0xA4)       f1 = mfBaseDeformAmount (lfs 0x7CC)
-//   stack: meBaseDeformationType (lwz 0x7C8), the computed bool, lu8CarStrengthStat
-//   v1 = lLinearVelocity       v2 = vspltisw 0  (angular velocity is ALWAYS zero here)
-//
-// The one piece of logic is the bool: it is TRUE only when the caller asked for it AND
-// the paired global car is the PLAYER (`lbz r11, 0xA4(mpRaceCar)` == E_RACE_CAR_TYPE_PLAYER
-// == 0). CreateRaceCar's own parameter name for it is lbDisablePhysicsStateReset.
-// ============================================================================
-void ActiveRaceCar::AddHandlingModel( BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleInterface,
-                                      u64                   lAttribKey,
-                                      const Matrix44Affine& lTransform,
-                                      Vector3               lLinearVelocity,
-                                      bool                  lbIsInCarModScreen,
-                                      u8                    lu8CarStrengthStat )
-{
-    CGS_ASSERT_AT(IsActive(), "IsActive()", CGS_ARTIST_FILE, 1153);
-    CGS_ASSERT_AT(lpVehicleInterface != 0, "lpVehicleInterface != NULL", CGS_ARTIST_FILE, 1154);
-    CGS_ASSERT_AT(mpRaceCar != 0, "mpRaceCar != NULL", CGS_ARTIST_FILE, 1155);
-
-    bool lbDisablePhysicsStateReset = lbIsInCarModScreen && GetGlobalRaceCar()->GetType() == E_RACE_CAR_TYPE_PLAYER;
-
-    lpVehicleInterface->CreateRaceCar(
-        mHandlingBodyVolumeId,
-        lTransform,
-        lLinearVelocity,
-        rw::math::vpu::GetVector3_Zero(),
-        lAttribKey,
-        mDeformationModelResourcePtr.GetResourceHandle(),
-        mGraphicsModelResourcePtr.GetResourceHandle(),
-        GetGlobalRaceCar()->GetType(),
-        mfBaseDeformAmount,
-        meBaseDeformationType,
-        lbDisablePhysicsStateReset,
-        lu8CarStrengthStat );
-}
-
-// ----------------------------------------------------------------------------
-// GetTransform @ 0x822CCEB8. Forwards to the paired global slot's world transform.
-// The third IsAttached() assert is the one inlined from GetGlobalRaceCar() itself.
-// ----------------------------------------------------------------------------
-Matrix44Affine ActiveRaceCar::GetTransform() const
-{
-    CGS_ASSERT_AT(IsAttached(), "IsAttached()", BRN_ACTIVERACECAR_H_ASSERT_FILE, 1032);
-    CGS_ASSERT_AT(mpRaceCar != 0, "mpRaceCar != NULL", BRN_ACTIVERACECAR_H_ASSERT_FILE, 1033);
-
-    return GetGlobalRaceCar()->GetTransform();
-}
-
-// ----------------------------------------------------------------------------
-// GetPosition @ 0x822CCF78. The three asserts and their order are visible in
-// the Breaker body; the final accessor is the inlined RaceCar::GetPosition.
-// ----------------------------------------------------------------------------
-Vector3 ActiveRaceCar::GetPosition() const
-{
-    CGS_ASSERT_AT(IsAttached(), "IsAttached()", BRN_ACTIVERACECAR_H_ASSERT_FILE, 1054);
-    CGS_ASSERT_AT(mpRaceCar != 0, "mpRaceCar != NULL", BRN_ACTIVERACECAR_H_ASSERT_FILE, 1055);
-
-    return GetGlobalRaceCar()->GetPosition();
-}
-
-// ----------------------------------------------------------------------------
-// GetDirection @ 0x822CD038. Forwards to the paired global slot's facing direction.
-// ----------------------------------------------------------------------------
-Vector3 ActiveRaceCar::GetDirection() const
-{
-    CGS_ASSERT_AT(IsAttached(), "IsAttached()", BRN_ACTIVERACECAR_H_ASSERT_FILE, 1062);
-    CGS_ASSERT_AT(mpRaceCar != 0, "mpRaceCar != NULL", BRN_ACTIVERACECAR_H_ASSERT_FILE, 1063);
-
-    return GetGlobalRaceCar()->GetDirection();
-}
-
-// ----------------------------------------------------------------------------
-// GetVelocity @ 0x822CD0F8. Forwards to the paired global slot's velocity. The X360
-// asm has a single IsAttached() assert here (the GetGlobalRaceCar() inline contributes
-// the only one -- the mpRaceCar-NULL assert is absent in this lighter forwarder).
-// ----------------------------------------------------------------------------
-Vector3 ActiveRaceCar::GetVelocity() const
-{
-    return GetGlobalRaceCar()->GetVelocity();
-}
-
-// ----------------------------------------------------------------------------
-// IsPlayer @ 0x822B8540. The car is player-driven iff the paired global slot's type
-// is E_RACE_CAR_TYPE_PLAYER. Asserts (in asm order): mpGlobalRaceCar != NULL, then
-// IsAttached(), then -- inlined from RaceCar::GetType() -- muType < E_RACE_CAR_TYPE_COUNT.
-// ----------------------------------------------------------------------------
-bool ActiveRaceCar::IsPlayer() const
-{
-    CGS_ASSERT_AT(mpRaceCar != 0, "mpRaceCar != NULL", BRN_ACTIVERACECAR_H_ASSERT_FILE, 1332);
-
-    return GetGlobalRaceCar()->IsPlayerDriven();
-}
-
-// ----------------------------------------------------------------------------
-// IsCrashing @ 0x822A2150. Assert IsAttached(), then return the physics snapshot's crash
-// flag (X360 this+0x52A == mPhysicsState @+224 + mbCrashing @+1098 -- the same byte
-// GenerateDispatchLists reads through GetPhysicsState() when it gates the coronas).
-// ----------------------------------------------------------------------------
-// (IsCrashing @0x822A2150 is header-inline: BrnActiveRaceCar.h.)
-
-// ----------------------------------------------------------------------------
-// IsOnRaceStartState @ 0x822A2060. Assert IsAttached(), then test the current race-start
-// phase against the queried ordinal. (X360 computes the equality via subf/cntlzw/extrwi.)
-// ----------------------------------------------------------------------------
-// (IsOnRaceStartState @0x822A2060 is header-inline: BrnActiveRaceCar.h.)
-
-// ----------------------------------------------------------------------------
-// IsInAnyRaceStartState @ 0x822A20D8. Assert IsAttached(), then report whether the race
-// is in either of its two start phases (ordinals 0 or 1).
-// ----------------------------------------------------------------------------
-bool ActiveRaceCar::IsInAnyRaceStartState() const
-{
-    CGS_ASSERT_AT(IsAttached(), "IsAttached()", BRN_ACTIVERACECAR_H_ASSERT_FILE, 1364);
-
-    return meRaceStartState == E_RACE_START_STATE_ON_START_LINE
-        || meRaceStartState == E_RACE_START_STATE_ROLLING_START;
-}
-
-// ----------------------------------------------------------------------------
-// UpdateDeformationState @ 0x822D4A58 (107 insns; landed 2026-08-24, deform-land wave).
-// The per-car deformation readback -- see the header declaration for the field map. Body
-// decoded from the headless asm dump (scratchpad land_asm.txt):
-//   - assert IsAttached() (BrnActiveRaceCar.h:1096);
-//   - carState = lpDeformationState->GetCarStateFromEntityId(mPhysicsState.mEntityId)  [`lwz r4,0x4A8`];
-//   - mRenderParams.mfDeformationSquared = carState+0x6A0 (summed displacement²);
-//   - mvfLowestPointWorldSpace = splat( pos.y - |xAxis.y*ext.x| - |yAxis.y*ext.y|
-//                                             - |zAxis.y*ext.z| )
-//     (rows/pos from mPhysicsState.mTransform @+0x2D0..0x300, extents from
-//      mPhysicsState.mHalfExtent @+0x430; the vandc-sign-mask ABS + three vsubfp);
-//   - mDeformedBBox <- the 32-byte pair at carState+0x640 (four `ld/std`);
-//   - mRenderParams.maAxlePositions[w] <- carState wheel tag point w (+0x660+16w), with the
-//     two baked index tripwires (BrnDeformationState.h:75 / BrnActiveRaceCar.h:2081).
-// ⚠️ DIVERGENCE (named, PC bring-up): the console dereferences the GetCarStateFromEntityId result
-// unguarded -- its flow guarantees an attached car owns a live deformation slot. On this
-// build the deformation model add path is younger than the car create path, so a null here
-// is asserted + skipped LOUDLY rather than dereferenced.
-// ----------------------------------------------------------------------------
-void ActiveRaceCar::UpdateDeformationState(
-        const BrnPhysics::Deformation::DeformationState& lDeformationState)
-{
-    const BrnPhysics::Deformation::CarState* lpCarState =
-        lDeformationState.GetCarStateFromEntityId(GetPhysicsState()->mEntityId);
-
-    mRenderParams.SetDeformationSquared(lpCarState->GetSummedDisplacementSquared());
-
-    // The lowest point of the oriented box: its centre less the vertical reach of each half axis.
-    Vector3               lRaceCarHalfExtent = mPhysicsState.mHalfExtent;
-    const Matrix44Affine& lRaceCarTransform  = mPhysicsState.mTransform;
-    Matrix44Affine        lHalfExtentsWorld;
-    lHalfExtentsWorld.xAxis = lRaceCarTransform.xAxis * lRaceCarHalfExtent.X();
-    lHalfExtentsWorld.yAxis = lRaceCarTransform.yAxis * lRaceCarHalfExtent.Y();
-    lHalfExtentsWorld.zAxis = lRaceCarTransform.zAxis * lRaceCarHalfExtent.Z();
-
-    mvfLowestPointWorldSpace = lRaceCarTransform.wAxis.Y();
-    mvfLowestPointWorldSpace -= rw::math::vpu::Abs(lHalfExtentsWorld.xAxis.Y());
-    mvfLowestPointWorldSpace -= rw::math::vpu::Abs(lHalfExtentsWorld.yAxis.Y());
-    mvfLowestPointWorldSpace -= rw::math::vpu::Abs(lHalfExtentsWorld.zAxis.Y());
-
-    mDeformedBBox = lpCarState->mDeformedBBox;
-
-    for (u32 luWheel = 0; luWheel < 4; ++luWheel)
-    {
-        mRenderParams.SetAxlePosition(luWheel, lpCarState->GetWheelTagPoint(luWheel));
-    }
-}
-
-// ----------------------------------------------------------------------------
-// UpdateWheelPhysicsState @ 0x822B8738. For each of the four road wheels, copy the wheel's
-// 64-byte physics transform out of the physics snapshot into BOTH the physics state
-// (mPhysicsState.maWheelTransforms[4] -- X360 this+0x310) and the render snapshot
-// (mRenderParams.mWheelTransforms[] -- X360 this+0x1020), and copy the wheel's on-ground
-// byte into both mabWheelExists arrays (X360 this+0x526 / this+0x1560). The console does
-// this with compiler-unrolled lvx128/stvx128 (whole-matrix loads/stores); the faithful C++
-// is a matrix copy-assign per wheel. The inlined render-side accessor asserts the wheel
-// index against KU_DEFORMATION_MODEL_DATA_MAX_WHEELS (6); the loop only ever visits the
-// four road wheels, which the physics-side arrays (RaceCarState's [4]) pin.
-// ----------------------------------------------------------------------------
-void ActiveRaceCar::UpdateWheelPhysicsState(const BrnPhysics::Deformation::WheelPhysicalStates& lWheelPhysicalStates)
-{
-    for (u8 luCount = 0; luCount < BrnPhysics::Deformation::WheelPhysicalStates::KU_NUM_WHEELS; ++luCount)
-    {
-        mPhysicsState.maWheelTransforms[luCount] = lWheelPhysicalStates.maStates[luCount].mWorldSpaceTransform;
-        mPhysicsState.mabWheelExists[luCount]    = lWheelPhysicalStates.mabWheelExists[luCount];
-        mRenderParams.SetWheelTransform(luCount, mPhysicsState.maWheelTransforms[luCount]);
-        mRenderParams.SetWheelExists(luCount, lWheelPhysicalStates.mabWheelExists[luCount]);
-    }
-}
-
-// ============================================================================
-// ⭐⭐ UpdateEngineState @ 0x822A4F50   (163 instructions)   -- COMPLETE
-//   (engine wave 2026-08-12)
-//
-// THE IGNITION. Pressing the gas (or the brake) starts the engine:
-//   OFF --(demand)--> STARTING --(1.2 s)--> RUNNING --(15 s idle)--> STOPPING --(0.5 s)--> OFF
-// and RUNNING is the state ProcessPlayerVehicleInput @0x822FFE30 requires before it fills the
-// driver-controls record with anything but zeros. Nothing else in the XEX writes meEngineState
-// away from OFF, and ActiveRaceCar::Attach parks the junkyard player car at OFF by design.
-//
-// ---- SIGNATURE (see the header banner; every argument traced to a named module member) -----
-// Hex-Rays' a5/a6/a7 are the phantom GPR shadows the PPC ABI reserves for f1/f2/f3; the body
-// never touches r4/r5/r6.
-//
-// ---- CONSTANTS (rodata, read out of the asm) -----------------------------------------------
-//   flt_8201497C = 0.05f   the throttle/brake dead-band       (0x822A4F78/7C/84)
-//   flt_82014980 = 1.2f    STARTING -> RUNNING crank time     (0x822A50B8)
-//   flt_82014984 = 2.0f    |mfSpeedMPH| that keeps it RUNNING (0x822A510C)
-//   flt_82014988 = 15.0f   RUNNING -> STOPPING idle timeout   (0x822A5120)
-//   flt_820147FC = 0.5f    STOPPING -> OFF                    (0x822A5164)
-//   flt_82001CC0 = 0.0f    this file's own zero
-//
-// ---- THE TWO NON-OBVIOUS BRANCHES ----------------------------------------------------------
-// * 0x822A51BC (the `mbEnableEngineSwitchOff == false` / "not my car" arm) is
-//     cntlzw r11, state ; extrwi r11,r11,1,26 ; xori r11,r11,1 ; addi r11,r11,1
-//   cntlzw is 32 only when state == 0, and bit 26 (big-endian numbering) is the 0x20 bit of
-//   that count, so the whole sequence is exactly
-//     meEngineState = (meEngineState == OFF) ? STARTING : RUNNING;
-//   i.e. a car that may not switch its engine off is dragged toward RUNNING every frame.
-// * case STOPPING's `bne cr6, loc_822A50C8` (0x822A5158) jumps into case STARTING's tail --
-//   the shared "time = 0; state = RUNNING" epilogue (Hex-Rays' LABEL_21).
-//
-// ⚠️ NOT A DIVERGENCE: the console's `if (v13 && !a9)` in case OFF is the reason the car does
-// not crank on the car-select screen. It is reproduced verbatim.
-// ----------------------------------------------------------------------------
-void ActiveRaceCar::UpdateEngineState(f32 lfTimeStep,
-                                      f32 lfPlayerAcceleration,
-                                      f32 lfPlayerBraking,
-                                      bool lbIsInOnlineGameMode,
-                                      bool lbInCarSelect)
-{
-
-    // 0x822A4F78..0x822A4F9C. An online car is always treated as "the driver is asking for
-    // throttle" -- a remote car's engine must not idle itself off on our machine.
-    bool lbPlayerIsTryingToMove = ( lfPlayerAcceleration > KF_MIN_ACCELERATION_FOR_ENGINE )
-                               || ( lfPlayerBraking      > KF_MIN_ACCELERATION_FOR_ENGINE )
-                               || lbIsInOnlineGameMode;
-
-    if( !IsActive() )
-    {
-        mfEngineStateTime = 0.0f;                                        // 0x822A4FC0
-        return;
-    }
-
-    // 0x822A4FD0..0x822A4FF0. mbEnableEngineSwitchOff (+0x770) / mbIsInGameMode (+0x777) are the
-    // same pair ActiveRaceCar::Attach uses to decide the seed state.
-    if( !mbEnableEngineSwitchOff || ( mbIsInGameMode && !lbInCarSelect ) )
-    {
-        // 0x822A51BC -- see the banner.
-        mfEngineStateTime = 0.0f;
-        meEngineState =
-            ( meEngineState == RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_OFF )
-                ? RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_STARTING
-                : RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_RUNNING;
-        return;
-    }
-
-    // 0x822A4FF4..0x822A5038. A crashing car's engine is forced RUNNING out of STARTING or
-    // STOPPING (so the wreck keeps its engine note) and its timer is cleared either way.
-    if( IsCrashing() )
-    {
-        mfEngineStateTime = 0.0f;
-        if( meEngineState == RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_STARTING
-         || meEngineState == RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_STOPPING )
-        {
-            meEngineState = RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_RUNNING;
-        }
-        return;
-    }
-
-    switch( meEngineState )                                              // 0x822A503C jump table
-    {
-    case RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_OFF:      // 0x822A506C
-        // ⭐ THE GAS PEDAL. `&& !lbInCarSelectScreen` is the console's own: the car on the
-        // car-select podium never cranks, however hard the pad is pushed.
-        if( lbPlayerIsTryingToMove && !lbInCarSelect )
-        {
-            mfEngineStateTime = 0.0f;
-            meEngineState = RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_STARTING;
-        }
-        break;
-
-    case RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_STARTING: // 0x822A50A4
-        if( lbPlayerIsTryingToMove )
-        {
-            mfEngineStateTime = mfEngineStateTime + lfTimeStep;
-            if( mfEngineStateTime > KF_ENGINE_START_UP_TIME )
-            {
-                mfEngineStateTime = 0.0f;
-                meEngineState = RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_RUNNING;
-            }
-        }
-        else
-        {
-            // Let go mid-crank and it drops straight back to OFF -- note the console does NOT
-            // clear the timer here (0x822A50E8 stores only the state).
-            meEngineState = RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_OFF;
-        }
-        break;
-
-    case RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_RUNNING:  // 0x822A50F8
-        // Demand, or still rolling faster than 2 mph, keeps it running -- and the console
-        // reaches the shared `mfEngineStateTime = 0` epilogue at 0x822A4FB8 to do it.
-        if( lbPlayerIsTryingToMove
-         || rw::math::fpu::Abs( mPhysicsState.mfSpeedMPH ) > KF_MAX_SPEED_FOR_IDLE_MPH )
-        {
-            mfEngineStateTime = 0.0f;
-        }
-        else
-        {
-            mfEngineStateTime = mfEngineStateTime + lfTimeStep;
-            if( mfEngineStateTime > KF_IDLE_TIME_FOR_ENGINE_OFF )
-            {
-                mfEngineStateTime = 0.0f;
-                meEngineState = RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_STOPPING;
-            }
-        }
-        break;
-
-    case RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_STOPPING: // 0x822A5150
-        if( lbPlayerIsTryingToMove )
-        {
-            mfEngineStateTime = 0.0f;
-            meEngineState = RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_RUNNING;
-        }
-        else
-        {
-            mfEngineStateTime = mfEngineStateTime + lfTimeStep;
-            if( mfEngineStateTime > KF_ENGINE_STOPPING_TIME )
-            {
-                meEngineState = RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_OFF;
-                mfEngineStateTime = 0.0f;
-            }
-        }
-        break;
-
-    default:                                                            // 0x822A5190
-        CGS_FAIL_AT("How did it get here?", CGS_ARTIST_FILE, 1743);                     // X360 :1743
-        break;
-    }
-}
-
-// -------------------------------------------------------------------------------------------------
-// CalculateWheelAngularVelocities   (41 instructions)   -- wheel-blur wave 2026-09-12
-//
-// ⭐⭐ THE MISSING PRODUCER OF RACE-CAR WHEEL BLUR. The renderer picks a per-wheel technique
-// by comparing mRenderParams.mafWheelAngularVelocities[i] against the 30 rad/s wheel-blur
-// threshold; this is the ONLY thing in the game that writes that array for a race car. With it
-// absent every wheel read 0 rad/s, so no race-car wheel could ever pick the blurred variant
-// (traffic has no such hole -- its module derives the same quantity from the vehicle speed).
-//
-// The body is four unrolled copies of one statement, one per ROAD wheel: take the wheel's
-// signed spin rate from the published physics snapshot, drop the sign (the blur test only
-// cares how fast, not which way), and scale it by this frame's time-step multiplier so the
-// smear tracks slow motion instead of ignoring it. The multiplier is the same one the module
-// latches alongside its time step, handed down through Update.
-//
-// Both ends are named members of committed sub-objects: the source is
-// mPhysicsState.maWheels[i].mfRadiansPerSecond (WheelLite +0x44, published by the vehicle
-// output interface) and the destination is mRenderParams.mafWheelAngularVelocities[i]
-// (RenderParams +0xD8C), reached through the accessor that already exists for it.
-//
-// The leading IsAttached() tripwire is the console's own.
-// -------------------------------------------------------------------------------------------------
-void ActiveRaceCar::CalculateWheelAngularVelocities(f32 lfTimeStepMultiplier)
-{
-    // The IsAttached() assert (BrnActiveRaceCar.h:1096) is GetPhysicsState()'s own.
-    const BrnPhysics::Vehicle::WheelLite* lpaWheelArray = GetPhysicsState()->maWheels;
-    RenderParams*                         lpRenderParams = GetRenderParams();
-
-    const u32 KU_ROAD_WHEEL_COUNT = 4;
-    for( u32 luWheelIndex = 0; luWheelIndex < KU_ROAD_WHEEL_COUNT; ++luWheelIndex )
-    {
-        lpRenderParams->SetWheelAngularVelocity(
-            luWheelIndex,
-            std::fabs( lpaWheelArray[luWheelIndex].mfRadiansPerSecond ) * lfTimeStepMultiplier );
-    }
-}
-
-// -------------------------------------------------------------------------------------------------
-// UpdateInAirRotations  (158 instructions)  -- wheel wave 2026-09-13
-//
-// The car-space rotation the body has swept since it last left the ground, plus the latch that
-// decides whether that accumulator is live. Update calls it once a frame, immediately after
-// CalculateWheelAngularVelocities and with the SAME argument -- the module's time-step
-// MULTIPLIER, not its raw time step (the console does `fmr f1, f27` for both calls, where f27 is
-// Update's third float parameter). The declaration reference spells the parameter lfTimeStep, so that name is
-// kept; the mismatch is the console's, not this reconstruction's.
-//
-// ---- THE THREE LEGS, AS THE ASM ORDERS THEM -----------------------------------------------------
-//  1.  airborne test: mPhysicsState.mfTimeInAir (RaceCarState @1028) > 0. Taken with
-//     `fcmpu / ble` -- the arm-the-latch leg needs a STRICTLY greater ORDERED compare, so it is
-//     written `> 0.0f` and a NaN falls to the grounded leg exactly as the branch does. Airborne:
-//     zero the stability timer and raise mbCurrentlyRotating.
-//  2.  grounded, and only while the latch is still up: walk the four road wheels and
-//     decide whether the car is STABLE this frame. A wheel the car no longer has
-//     (mPhysicsState.mabWheelExists[i], RaceCarState @1094) is skipped; a wheel it does have must
-//     be BOTH attached and gripping (WheelLite mbAttached +0x60 / mbHasTraction +0x61) or the walk
-//     stops there. Only a walk that ran all four wheels out (the console's `cmpwi r29, 4`) adds
-//     this frame to mfTimeSinceLastStable; any early stop zeroes it. Once a full second of
-//     unbroken stability has accumulated the latch drops and the accumulator is cleared. The
-//     console SKIPS that clear with a `blt` over a 1.0f constant, and a `blt` is NOT taken when
-//     the compare is unordered, so the clear must run on not-less-OR-unordered: it is written
-//     `!(timer < 1.0f)` and a NaN timer is therefore reset, exactly as the branch does.
-//  3.  while the latch is up, integrate: rotate the world angular velocity
-//     (mPhysicsState.mAngularVelocity, RaceCarState @832) into car space through the inverse of
-//     the car transform (mPhysicsState.mTransform, RaceCarState @496) and add a frame of it to
-//     mCurrentInAirRotations. The console builds only the 3x3 transpose inline (vmrghw/vmrglw
-//     lane merges feeding a vmaddfp cascade) because TransformVector never touches the
-//  translation row -- the source shape is the pair of SDK calls the declaration reference lists for this
-//     function (InverseOfMatrixWithOrthonormal3x3 then TransformVector), and the local names
-//  below are the declaration reference's own (BrnActiveRaceCar.cpp).
-//
-// The four IsAttached() tripwires are the console's own: one per inlined GetPhysicsState().
-// -------------------------------------------------------------------------------------------------
-void ActiveRaceCar::UpdateInAirRotations(f32 lfTimeStep)
-{
-    if( mPhysicsState.mfTimeInAir > 0.0f )
-    {
-        mbCurrentlyRotating   = true;
-        mfTimeSinceLastStable = 0.0f;
-    }
-    else if( mbCurrentlyRotating )
-    {
-        s32 liWheelIndex;
-        for( liWheelIndex = 0; liWheelIndex < 4; ++liWheelIndex )
-        {
-            if( GetPhysicsState()->mabWheelExists[liWheelIndex] )
-            {
-                if( !GetPhysicsState()->maWheels[liWheelIndex].mbAttached
-                    || !GetPhysicsState()->maWheels[liWheelIndex].mbHasTraction )
-                {
-                    break;
-                }
-            }
-        }
-
-        if( liWheelIndex == 4 )
-        {
-            mfTimeSinceLastStable += lfTimeStep;
-        }
-        else
-        {
-            mfTimeSinceLastStable = 0.0f;
-        }
-
-        if( mfTimeSinceLastStable >= KF_STABILISATION_TIME_TO_END_IN_AIR_ROTATIONS )
-        {
-            mbCurrentlyRotating    = false;
-            mCurrentInAirRotations = rw::math::vpu::GetVector3_Zero();
-        }
-    }
-
-    if( mbCurrentlyRotating )
-    {
-        Matrix44Affine lInverseCarTransform =
-            rw::math::vpu::InverseOfMatrixWithOrthonormal3x3( GetPhysicsState()->mTransform );
-
-        Vector3 lAngularVelocityInCarSpace =
-            rw::math::vpu::TransformVector( GetPhysicsState()->mAngularVelocity, lInverseCarTransform );
-
-        mCurrentInAirRotations += lAngularVelocityInCarSpace * lfTimeStep;
-    }
+    mfTimeSinceCreation += lfTimeStep;
 }
 
 // ============================================================================
@@ -1771,36 +481,533 @@ void ActiveRaceCar::ResetInAirRotations()
     mfTimeSinceLastStable = 0.0f;
 }
 
-// DWARF :229. No out-of-line copy: Update inlines it (0x822F79B0..0x822F79C0).
-void ActiveRaceCar::UpdateTimeSinceCreation(f32 lfTimeStep)
+// ----------------------------------------------------------------------------
+// Update_PreScene @ 0x822EAE08   (215 insns)   -- crash parity 2026-09-23 (G61-D2 / G61-D3)
+//
+// Its only caller is RaceCarEntityModule::UpdateRaceCars_PreScene @0x822F5578 (every slot, every
+// un-paused PreScene). Until this landed NEITHER function had a body in the tree, so on PC:
+//   * mbCrashedIntoWater (+0x783) was never cleared per frame. CheckForResetOnTrackConditions sets
+//     it while the car stands on water and ActiveRaceCar::Update adds dt to mfTimeInWater while it
+//     is set -- so after the first water contact that did not reset the car, mfTimeInWater kept
+//     growing on dry land, and the next water contact was instantly over KF_MAX_TIME_IN_WATER
+//     (1.0 s) and reset the car on the spot. The console clears it here, on every path.
+//   * the meOnlineState machine (online connect / lost contact / disconnect / car-select collision
+//     toggles) never ran -- inert offline, where every car is E_ONLINE_STATE_NORMAL with all four
+//     network flags false, so the NORMAL arm falls straight through to the tail.
+//
+// The switch, arm for arm (r29 = lpSceneInterface, r28 = lpVehicleInterface, r27 = 0):
+//   0 CONNECTING  0x822EAE58  lbz 0x79C ; stb 0, 0x79D ; (0x79C && IsActive()) ->
+//                 stw 1, 0x744 ; stb 1, 0x79D ; lbz 0x79A ? <log> : AddToCollision
+//   1 NORMAL      0x822EAEF0  IsActive() ; lbz 0x799 ? (!IsCrashing() -> RemoveFromCollision,
+//                 state 3) : (lbz 0x798 && !IsCrashing() -> RemoveFromCollision, state 2) ;
+//                 lbz 0x79B -> assert muType == 2 (:490), then the car-select toggle, stb 0, 0x79B
+//   2 LOST        0x822EB034  lbz 0x798 == 0 -> (lbz 0x79A == 0 -> AddToCollision) ; stb 1, 0x79D ;
+//                 stw 1, 0x744 | lbz 0x799 -> (IsActive() && !IsCrashing() -> RemoveFromCollision,
+//                 state 3) | else the 30/60-frame flash counter on +0x794 / +0x79D
+//   3 DISCONNECTED 0x822EB0F0 stb 0, 0x79D
+// ----------------------------------------------------------------------------
+void ActiveRaceCar::Update_PreScene( CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpSceneInterface,
+                                     BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleInterface,
+                                     BrnAI::AIModuleIO::RaceCarAIInterface* lpRaceCarAIInterface )
 {
-    mfTimeSinceCreation += lfTimeStep;
+    (void)lpRaceCarAIInterface;   // r6: passed by UpdateRaceCars_PreScene, never read
+
+    switch( meOnlineState )                                                 // lwz 0x744
+    {
+    case E_ONLINE_STATE_CONNECTING:
+    {
+        const bool lbReceivedNetworkDriverControls = mbReceivedNetworkDriverControls;   // lbz 0x79C
+        mbRenderThisFrame = false;                                          // stb r27, 0x79D
+        if( lbReceivedNetworkDriverControls && IsActive() )
+        {
+            meOnlineState     = E_ONLINE_STATE_NORMAL;                      // stw 1, 0x744
+            mbRenderThisFrame = true;                                       // stb 1, 0x79D
+            if( !mbIsInCarSelectOnline )                                    // lbz 0x79A
+            {
+                AddToCollision( lpSceneInterface, lpVehicleInterface );
+            }
+            else if( ( CgsDev::Message::gxMessageFilterFlags & 1 ) != 0 )
+            {
+                *CgsDev::Log::gpDebugPrint
+                    << "\n[ACTIVE RACE CAR]: Not adding active race car "
+                    << static_cast<s32>( meActiveRaceCarIndex )             // lwz 0x748
+                    << " for collision on online connect as it is in a junkyard\n";
+            }
+        }
+        break;
+    }
+
+    case E_ONLINE_STATE_NORMAL:
+        if( !IsActive() )
+        {
+            break;
+        }
+        if( mbIsDisconnectedFromNetwork )                                   // lbz 0x799
+        {
+            if( !IsCrashing() )
+            {
+                RemoveFromCollision( lpSceneInterface, lpVehicleInterface );
+                meOnlineState = E_ONLINE_STATE_DISCONNECTED;                // li 3
+            }
+        }
+        else if( mbNotSendingNetworkUpdates && !IsCrashing() )             // lbz 0x798
+        {
+            RemoveFromCollision( lpSceneInterface, lpVehicleInterface );
+            meOnlineState = E_ONLINE_STATE_LOST_CONTACT;                    // li 2
+        }
+
+        if( mbCarSelectOnlineStateChanged )                                 // lbz 0x79B
+        {
+            // `lbz r11, 0xA4(GetGlobalRaceCar()) ; cmplwi 2` -- the raw type byte, no range assert.
+            // ARTIST 0x822EAF94..0x822EAFD4: a STREAMED assert (StrStream ctor + operator<<) on line 0x1EA = 490
+            // (string 0x82019E18, file 0x820166E8), no trailing newline in the message.
+            CGS_ASSERT_STREAM_AT( GetGlobalRaceCar()->GetType() == E_RACE_CAR_TYPE_NETWORK,
+                                  "Trying to update a non-network car car select state", CGS_ARTIST_FILE, 490 );
+            // 0x822EAFD8..0x822EB02C: the lbz 0x79A / lbz 0x78B tests are re-read per conjunct (the
+            // `bne -> 0x822EB008 ; cmplwi r11 ; beq` re-test of the select flag on the added path).
+            if( !mbIsInCarSelectOnline && !mbAddedForCollision )
+            {
+                AddToCollision( lpSceneInterface, lpVehicleInterface );
+            }
+            else if( mbIsInCarSelectOnline && mbAddedForCollision )
+            {
+                RemoveFromCollision( lpSceneInterface, lpVehicleInterface );
+            }
+            mbCarSelectOnlineStateChanged = false;                          // stb r27, 0x79B
+        }
+        break;
+
+    case E_ONLINE_STATE_LOST_CONTACT:
+        if( !mbNotSendingNetworkUpdates )                                   // lbz 0x798
+        {
+            if( !mbIsInCarSelectOnline )                                    // lbz 0x79A
+            {
+                AddToCollision( lpSceneInterface, lpVehicleInterface );
+            }
+            mbRenderThisFrame = true;                                       // stb 1, 0x79D
+            meOnlineState     = E_ONLINE_STATE_NORMAL;                      // stw 1, 0x744
+        }
+        else if( mbIsDisconnectedFromNetwork )                              // lbz 0x799
+        {
+            if( IsActive() && !IsCrashing() )
+            {
+                RemoveFromCollision( lpSceneInterface, lpVehicleInterface );
+                meOnlineState = E_ONLINE_STATE_DISCONNECTED;                // li 3
+            }
+        }
+        else
+        {
+            // The lost-contact flash: drawn for 30 frames, hidden for the next 30.
+            ++miFlashFrequency;                                             // lwz/addi/stw 0x794
+            if( miFlashFrequency > 30 )                                     // cmpwi 0x1E ; ble
+            {
+                mbRenderThisFrame = false;                                  // stb r27, 0x79D
+                if( miFlashFrequency > 60 )                                 // cmpwi 0x3C ; ble
+                {
+                    miFlashFrequency = 0;
+                }
+            }
+            else
+            {
+                mbRenderThisFrame = true;
+            }
+        }
+        break;
+
+    case E_ONLINE_STATE_DISCONNECTED:
+        mbRenderThisFrame = false;                                          // stb r27, 0x79D
+        break;
+
+    default:
+        break;
+    }
+
+    // ---- THE SHARED TAIL (0x822EB0F4..0x822EB15C), reached by every arm and the default ----
+    // The two physics posts (crash parity FX-RCEM4 2026-09-24, reviewer A on 65eadffe; they were
+    // parked until VehicleInputInterface grew the DWARF posters :166 / :171):
+    //   0x822EB0F4  lbz 0x78D ; beq          if (mbChangeCollisionState)
+    //   0x822EB100  ld 0xD0 ; srdi 32        the 32-bit entity word of mHandlingBodyVolumeId
+    //   0x822EB108  lbz 0x78E                mbCollisionStateToChangeTo
+    //   0x822EB120  bl AddEvent on r5 + 0x202A0  == lpVehicleInterface->SetRaceCarCollision(...)
+    //   0x822EB124  stb 0, 0x78D             mbChangeCollisionState = false
+    //   0x822EB128  lbz 0x78F ; beq          if (mbChangeCullingGroup)
+    //   0x822EB13C  lwz 0x790                mCullingGrouptoChangeTo
+    //   0x822EB154  bl AddEvent on r5 + 0x202FC  == lpVehicleInterface->SetRaceCarCullingGroup(...)
+    //   0x822EB158  stb 0, 0x78F             mbChangeCullingGroup = false
+    // The producers are AddToCollision / RemoveFromCollision (the collision pair) and
+    // UpdateCullingGroup (the group); the consumer is VehicleManager::ProcessCollisionEvents.
+
+    if( mbChangeCollisionState )
+    {
+        CgsSceneManager::EntityId lBodyId;
+        lBodyId = static_cast<u32>( mHandlingBodyVolumeId.muId >> 32 );
+        lpVehicleInterface->SetRaceCarCollision( lBodyId, mbCollisionStateToChangeTo );
+        mbChangeCollisionState = false;
+    }
+    if( mbChangeCullingGroup )
+    {
+        CgsSceneManager::EntityId lBodyId;
+        lBodyId = static_cast<u32>( mHandlingBodyVolumeId.muId >> 32 );
+        lpVehicleInterface->SetRaceCarCullingGroup(
+            lBodyId, static_cast<BrnPhysics::Vehicle::SetRaceCarCullingGroupEvent::CullingGroup>( mCullingGrouptoChangeTo ) );
+        mbChangeCullingGroup = false;
+    }
+
+    mbCrashedIntoWater = false;                                             // 0x822EB15C  stb r27, 0x783
+}
+
+// ============================================================================
+// GetPropCollisionBox @ 0x822D3DB0   (70 insns)  -- crash parity CC-3 (= G60-D3), 2026-09-24.
+// DWARF BrnActiveRaceCar.h:1138 (private) / .cpp:614; locals lHalfExtents (:616), lPos (:619),
+// lBoxHeightAboveRoad (:621), lvfExtraHeightForWheels (:624), lvfExtraHeight (:627),
+// lvfHalfExtraHeight (:630), lpVolume (:635).
+//
+// AddToScene's box, rebuilt from the DEFORMED bbox instead of the spec's handling-body dims:
+//   0x822D3DC8..0x822D3DDC  v0 = vcfsx(vspltisw 1, 1) = splat(0.5) ; v9 = vspltisw 0
+//   0x822D3DE4 / 0x822D3DEC lvx128 +0x6C0 / +0x6D0          == mDeformedBBox.mMin / .mMax
+//   0x822D3DF8 / 0x822D3E24 centre = (mMin + mMax) * 0.5    (vaddfp ; vmulfp128, every lane)
+//   0x822D3E04 / 0x822D3E2C lPos = (mMin + mMax) * 0.5 + mPhysicsState.mComOffset (+0x440)
+//                           (vmaddfp v12 = v7*v0 + v12; the * 0.5 is exact, so == centre + com)
+//   0x822D3E30              lHalfExtents = mMax - centre    (vsubfp, every lane)
+//   0x822D3E4C..0x822D3E78  lBoxHeightAboveRoad = (wAxis.y + centre.y) - lHalfExtents.y, splats of
+//                           mCentreOfMassTransform.wAxis (+0xC0), centre and the half-extents
+//   0x822D3E7C              lvfExtraHeightForWheels = vmaxfp(that, 0)
+//   0x822D3E80              lvfExtraHeight = + unk_82FAD550 (splat 0.05, KVF_BOX_Y_PADDING)
+//   0x822D3E84              lvfHalfExtraHeight = * 0.5
+//   0x822D3E88..0x822D3E94  half + h and pos - h, but `vrlimi128 ..., 4, 0` keeps ONLY lane y of
+//                           each: the box grows DOWNWARD by the extra height, x/z/w untouched
+//   0x822D3E50..0x822D3E74  rw::Resource, five words zeroed, word 0 = lpVolumeBuffer
+//   0x822D3EA4              BoxVolume::Initialize(resource, lHalfExtents)  (v1 = the whole row)
+//   0x822D3EAC              stvx128 lPos -> lpVolume + 0x30 == maTransform[3], ALL FOUR lanes
+// and lpVolume (Initialize's r3) is returned. Unlike AddToScene there is no fabs on the COM
+// height and no assert on the volume: the console stores through it unconditionally (the buffer
+// is always the caller's stack block, so Initialize cannot return NULL here).
+// vmaxfp is NOT `(x > 0) ? x : 0`: a NaN operand gives a QNaN (AltiVec PEM; FX-FPUMAX's note) and
+// +0 is the larger of +-0, so a NaN height stays NaN and -0 becomes +0.
+// ============================================================================
+rw::collision::BoxVolume* ActiveRaceCar::GetPropCollisionBox(void* lpVolumeBuffer)
+{
+    Vector3 lHalfExtents = mDeformedBBox.GetHalfExtents();
+    Vector3 lPos         = mDeformedBBox.GetCentrePos() + mPhysicsState.mComOffset;
+
+    // How far the box's floor stands above the road: the box reaches down by that much, never up.
+    const VecFloat lBoxHeightAboveRoad = mCentreOfMassTransform.wAxis.Y() + mDeformedBBox.GetCentrePos().Y() - lHalfExtents.Y();
+    const VecFloat lvfHalfExtraHeight = ( rw::math::vpu::Max( lBoxHeightAboveRoad, rw::math::vpu::GetVecFloat_Zero() ) + KVF_BOX_Y_PADDING )
+                                        * rw::math::vpu::GetVecFloat_Half();
+    lHalfExtents.Y() += lvfHalfExtraHeight;
+    lPos.Y() -= lvfHalfExtraHeight;
+
+    rw::Resource lVolumeResource;
+    lVolumeResource.m_baseResources[0] = lpVolumeBuffer;
+    rw::collision::BoxVolume* lpVolume =
+        rw::collision::BoxVolume::Initialize( lVolumeResource, lHalfExtents );
+    lpVolume->GetRelativeTransform()->wAxis = lPos;
+
+    return lpVolume;
 }
 
 // ----------------------------------------------------------------------------
-// SendAddedRemovedNetworkCarForCollisionEvents (35 insns). Only caller: Update.
+// Attach @ 0x822BEEE0. Bind lpRaceCar to this slot.
 //
-//   assert lpVehicleInput != NULL
-//   for each event of this car's queue (+0x8 is its miLength): GetEvent(i) -> AddEvent on the
-//       interface's queue at +0x20358 (== RecordNetworkCarAddedOrRemovedForCollision)
-//   then zero this car's miLength (the queue is emptied)
-// ----------------------------------------------------------------------------
-void ActiveRaceCar::SendAddedRemovedNetworkCarForCollisionEvents(
-        BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleInput )
+// ⭐ THE POSE. The console seeds mPhysicsState.mTransform (this+0x2D0 == mPhysicsState
+// +496) straight from RaceCar::GetTransform(). Together with the identity
+// mCentreOfMassTransform Prepare left behind, CalcBodyTransform's product is exactly the
+// spawn transform -- which is why a car that has never been through the physics module
+// still has a correct, authored world pose the moment it is attached.
+//
+// ⭐ AND THE PART MASK. The two 64-bit -1 stores at this+0x1580/0x1588 are
+// mRenderParams.mBodyPartVisibility's two u64 words: Attach makes EVERY body part
+// visible. (The render wave's bring-up producer called MakeAllPartsVisible() on a hunch;
+// this is the console code that justifies it.)
+//
+void ActiveRaceCar::Attach(RaceCar* lpRaceCar, bool lbCarSelectDontStreamAudio)
 {
-    CGS_ASSERT_AT( lpVehicleInput != 0,
-        "lpVehicleInput != NULL",
-            "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\"
-            "../World/EntityModules/RaceCarEntityModule/BrnActiveRaceCar.cpp", 1545 /* ARTIST 0x822BF864 */);
+    mHandlingBodyVolumeId.muId = 0;                                // ARTIST 0x822BEF04 `std r30, 0xD0(r31)` (r30 = 0): one 64-bit seed store
+    mHandlingBodyVolumeId.SetEntityIDOwner(static_cast<u8>(BrnWorld::E_ENTITYTYPE_RACECAR));
+    mHandlingBodyVolumeId.SetEntityIDEntityIndex(static_cast<u32>(meActiveRaceCarIndex));
 
+    CGS_ASSERT_AT(!IsAttached(), "!IsAttached()", CGS_ARTIST_FILE, 735);
+    CGS_ASSERT_AT(lpRaceCar != 0, "lpRaceCar != NULL", CGS_ARTIST_FILE, 736);
+    CGS_ASSERT_AT(mpRaceCar == 0, "mpRaceCar == NULL", CGS_ARTIST_FILE, 737);
 
-    for( s32 liEvent = 0; liEvent < mAddRemoveNetworkCarForCollisionQueue.GetLength(); ++liEvent )
+    mpRaceCar = lpRaceCar;                                         // 0x6F0
+    muState   = E_STATE_ATTACHED;                                  // 0x740 = 1
+
+    CGS_ASSERT_AT(IsAttached(), "IsAttached()", CGS_ARTIST_ABS_BRNACTIVERACECAR_H_FILE, 1089);
+    mpRaceCar->AssignActiveRaceCar(this);
+    CGS_ASSERT_AT(IsAttached(), "IsAttached()", CGS_ARTIST_ABS_BRNACTIVERACECAR_H_FILE, 1089);
+
+    // 0x1BE4 == mRenderParams + 5124 == mbDamaged. The console inlines the three tests of
+    // RaceCar::ToBeRenderedDamaged @0x822B3D70 here (mfPersistentDamage > 0 ||
+    // IsPlayerDriven() || IsNetworkDriven()), in that order.
+    mRenderParams.SetDamaged(mpRaceCar->ToBeRenderedDamaged());
+
+    mPhysicsState.Clear();                                         // 0xE0
+
+    // ⭐ 0x2D0 == mPhysicsState + 496 == RaceCarState::mTransform.
+    mPhysicsState.mTransform = lpRaceCar->GetTransform();   // ARTIST 0x822BF08C `mr r4, r26`: the parameter, not a reload of mpRaceCar
+
+    // 0x430 == mPhysicsState + 848 == RaceCarState::mHalfExtent. The console's default
+    // car box until the physics module publishes a real one.
     {
-        lpVehicleInput->RecordNetworkCarAddedOrRemovedForCollision(
-            mAddRemoveNetworkCarForCollisionQueue.GetEvent( liEvent ) );
+        const Vector3 lAggregateValue(1.1f, 0.75f, 1.8f);
+        mPhysicsState.mHalfExtent = lAggregateValue;
     }
 
-    mAddRemoveNetworkCarForCollisionQueue.Clear();
+    // 0x540: ten 64-bit zero stores over the 80-byte mCrashData.
+    memset(&mCrashData, 0, sizeof(mCrashData));
+
+    mfInvulnerablityTime = -1.0f;                                  // 0x724
+    muPrevAISection      = 0x7FFF;                                 // 0x73C
+    muCurrAISection      = 0x7FFF;                                 // 0x73E
+
+    CGS_ASSERT_AT(lpRaceCar->GetType() < E_RACE_CAR_TYPE_COUNT, "muType < E_RACE_CAR_TYPE_COUNT", BRN_RACECAR_H_ASSERT_FILE, 577);
+    if (lpRaceCar->GetType() != E_RACE_CAR_TYPE_PLAYER)
+    {
+        mPrevTransforms.Clear();                                   // 0x598/0x59C/0x5A0
+    }
+
+    meRaceStartState       = E_RACE_START_STATE_RACING;            // 0x77C = 2
+    // ARTIST 0x822BF184..0x822BF218: SetIdentity() expanded into a stack temp, then the four row copies; its 0x77C store
+    // is scheduled ahead of the first row copy, so the state store is written before it.
+    mCentreOfMassTransform.SetIdentity();                          // 0x90
+
+    mbUncrashedThisFrame          = false;                         // 0x77A
+    mbAddedForCollision           = false;                         // 0x78B
+    meOnlineState                 = E_ONLINE_STATE_NORMAL;         // 0x744 = 1
+    mbIsDisconnectedFromNetwork   = false;                         // 0x799
+    mbIsInCarSelectOnline         = false;                         // 0x79A
+    mbCarSelectOnlineStateChanged = false;                         // 0x79B
+    mbReceivedNetworkDriverControls = false;                       // 0x79C
+    mbNotSendingNetworkUpdates    = false;                         // 0x798
+    miFlashFrequency              = 0;                             // 0x794
+    mbRenderThisFrame             = true;                          // 0x79D
+
+    // 0x1580 / 0x1588: both mBodyPartVisibility words to all-ones.
+    mRenderParams.MakeAllPartsVisible();
+
+    CGS_ASSERT_AT(lpRaceCar->GetType() < E_RACE_CAR_TYPE_COUNT, "muType < E_RACE_CAR_TYPE_COUNT", BRN_RACECAR_H_ASSERT_FILE, 577);
+    if (lpRaceCar->GetType() != E_RACE_CAR_TYPE_PLAYER
+        || !mbEnableEngineSwitchOff
+        || (mbIsInGameMode && !lbCarSelectDontStreamAudio))
+    {
+        meEngineState = RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_RUNNING;   // 0x768 = 2
+    }
+    else
+    {
+        meEngineState = RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_OFF;       // 0x768 = 0
+    }
+
+    mfEngineStateTime  = 0.0f;                                     // 0x76C
+    mbTakenDown        = false;                                    // 0x789
+    mfTimeInWater      = 0.0f;                                     // 0x784
+    mbIsWrecked        = false;                                    // 0x782
+    mbCrashedIntoWater = false;                                    // 0x783
+}
+
+void ActiveRaceCar::OnResourcesLoaded( const CgsResource::ResourcePtr<BrnPhysics::Deformation::StreamedDeformationSpec>& lDeformationModelResourcePtr,
+                            const CgsResource::ResourcePtr<BrnVehicle::GraphicsSpec>& lGraphicsSpecResPtr,
+                            BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleInterface,
+                            u64 lAttribKey,
+                            Vector3 lVelocity )
+{
+    CGS_ASSERT_AT(IsAttached(), "IsAttached()", CGS_ARTIST_FILE, 821);
+    CGS_ASSERT_AT(!IsActive(), "!IsActive()", CGS_ARTIST_FILE, 822);
+
+    muState = E_STATE_WAITING;
+
+    mDeformationModelResourcePtr = lDeformationModelResourcePtr;
+    mGraphicsModelResourcePtr    = lGraphicsSpecResPtr;
+
+    // Every wheel, tag and collision row of the spec is authored against the centre of mass.
+    mCentreOfMassTransform = mDeformationModelResourcePtr->mCarModelSpaceToHandlingBodySpaceTransform;
+    CGS_ASSERT_AT( rw::math::vpu::IsValid( mCentreOfMassTransform ),
+                "RwMath::IsValid( mCentreOfMassTransform )", CGS_ARTIST_FILE, 831);
+
+    ResetVerletOffsets();
+
+    mRenderParams.GetDetachedPartQueue().Construct();
+
+    for( u32 luWheel = 0; luWheel < 4; ++luWheel )
+    {
+        mRenderParams.SetWheelScale( luWheel, mDeformationModelResourcePtr->GetWheelSpec( luWheel )->mScale );
+    }
+
+    Attrib::Gen::burnoutcarasset         lBaseCarAsset( lAttribKey, 0 );
+    Attrib::Gen::burnoutcargraphicsasset lGraphics( const_cast<Attrib::Collection*>( lBaseCarAsset.GraphicsAsset().GetCollection() ), 0 );
+    miDefaultColourIndex   = lGraphics.PlayerColourIndex();
+    miDefaultColourPalette = lGraphics.PlayerColourPaletteIndex();
+}
+
+// ============================================================================
+// OnResourcesLoaded @ 0x822EB168   (drivable wave 2026-08-01)  -- ATTACHED -> WAITING.
+//
+// This is the step the old PromoteAttachedCarToActiveBringUp stood in for, half of it.
+// Its FIRST store is the state transition, and that is the load-bearing part: nothing
+// else in the XEX writes E_STATE_WAITING, and ResetActiveRaceCar's promote arm is
+// gated on exactly that value.
+//
+// WHAT IS REPRODUCED (asm order):
+//   * the two asserts, the state store,
+//   * both complete resource-pointer assignments, including cached values and alias links,
+//   * the centre-of-mass transform copy and its IsValid assert (leg 1 below),
+//   * ResetVerletOffsets (leg 4 below),
+//   * the detached-part render queue Construct,
+//   * mbCanDriveAwayFromCrash / mbUncrashedThisFrame clears the module's caller makes
+//     right after (they are OnRaceCarResourcesLoaded's own two trailing stores).
+//
+// DWARF :866. No out-of-line copy: ResetActiveRaceCar inlines it (0x822F4D58..0x822F4D90).
+void ActiveRaceCar::Create( BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleInterface,
+                            u64 lAttribKey, const Matrix44Affine& lTransform, Vector3 lLinearVelocity,
+                            bool lbIsInCarModScreen, u8 lu8CarStrengthStat )
+{
+    muState                = E_STATE_ACTIVE;
+    mbAIToBeActivated      = true;
+    mbChangeCollisionState = false;
+    mbChangeCullingGroup   = false;
+
+    AddHandlingModel( lpVehicleInterface, lAttribKey, lTransform, lLinearVelocity, lbIsInCarModScreen, lu8CarStrengthStat );
+}
+
+// DWARF :884. ARTIST 0x822EB500: InvalidateHandlingModel (inlined), then the same two null-sentinel
+// handle assignments as Detach (0x822EB54C / 0x822EB558: CreateFromHandle on this+0x1C90 / +0x1CB0).
+void ActiveRaceCar::OnResourcesInvalidated( BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleInterface )
+{
+    InvalidateHandlingModel( lpVehicleInterface );
+    mDeformationModelResourcePtr = CgsResource::NULLResourcePtr;   // this+0x1C90, source handle +0x14
+    mGraphicsModelResourcePtr = CgsResource::NULLResourcePtr;   // this+0x1CB0
+}
+
+// DWARF :1201.
+void ActiveRaceCar::InvalidateHandlingModel( BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleInterface )
+{
+    lpVehicleInterface->InvalidateRaceCar( mHandlingBodyVolumeId );
+}
+
+// DWARF :903. ARTIST has no copy of its own: UpdateSerialiser 0x82306120 does, in order, CreateFromHandle on
+// this+0x1C90 then this+0x1CB0 (0x82306374 / 0x82306380) and queues the validate event from the car's NEW
+// handles (`ld 0x1CA4(r31)` / `ld 0x1CC4(r31)`, 0x82306384 / 0x8230639C): the two assignments, then ValidateHandlingModel.
+void ActiveRaceCar::OnResourcesValidated( BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleInterface,
+                                          const CgsResource::ResourcePtr<BrnPhysics::Deformation::StreamedDeformationSpec>& lDeformationModelResourcePtr,
+                                          const CgsResource::ResourcePtr<BrnVehicle::GraphicsSpec>& lGraphicsModelResourcePtr )
+{
+    mDeformationModelResourcePtr = lDeformationModelResourcePtr;
+    mGraphicsModelResourcePtr = lGraphicsModelResourcePtr;
+    ValidateHandlingModel( lpVehicleInterface );
+}
+
+// DWARF :1215.
+void ActiveRaceCar::ValidateHandlingModel( BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleInterface )
+{
+    lpVehicleInterface->ValidateRaceCar( mHandlingBodyVolumeId,
+                                         mDeformationModelResourcePtr.GetResourceHandle(),
+                                         mGraphicsModelResourcePtr.GetResourceHandle() );
+}
+
+// ============================================================================
+// OnHandlingModelAdded @ 0x822F7EF8   (41 insns)
+//
+// The console's only caller of AddToScene. Two tripwires, then the tail call; r4/r5/f1 are
+// forwarded unchanged (0x822F7F7C..0x822F7F8C).
+//
+//   0x822F7F18  IsAttached()   assert BrnActiveRaceCar.cpp:0x39D == :925
+//   0x822F7F50  IsActive()     assert BrnActiveRaceCar.cpp:0x39E == :926
+//   0x822F7F8C  bl AddToScene(this, lpSceneInterface, lpVehicleInterface, lfTimeStep)
+//
+// ⭐ ITS OWN CALLER IS NOW LANDED (updated 2026-08-18, wave Q5 finisher).
+// RaceCarEntityModule::ProcessCreateVehicleEvents @0x822FF620 (182 insns) is complete in
+// BrnRaceCarEntityModule.cpp and calls this from PostPhysicsUpdate at the console's own slot
+// (@0x823075F8); the PublishNewVehicleToDirectorWithoutPhysicsBringUp stand-in that used to
+// replace it is retired. So the chain create-result -> OnHandlingModelAdded -> AddToScene ->
+// AddToCollision runs in the build.
+// ============================================================================
+void ActiveRaceCar::OnHandlingModelAdded(
+        CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpSceneInterface,
+        BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleInterface,
+        f32 lfTimeStep )
+{
+    CGS_ASSERT_AT(IsAttached(),
+        "IsAttached()",
+            "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\"
+            "../World/EntityModules/RaceCarEntityModule/BrnActiveRaceCar.cpp", 925 /* ARTIST 0x822F7F38 */);
+    CGS_ASSERT_AT(IsActive(),
+        "IsActive()",
+            "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\"
+            "../World/EntityModules/RaceCarEntityModule/BrnActiveRaceCar.cpp", 926 /* ARTIST 0x822F7F68 */);
+
+    AddToScene(lpSceneInterface, lpVehicleInterface, lfTimeStep);
+}
+
+// ============================================================================
+// Detach @ 0x822EB578   (ghost-car wave 2026-08-17)  -- THE INVERSE OF Attach.
+//
+// The only caller is RaceCarEntityModule::DetachActiveRaceCar @0x822FEDF8. Everything
+// below is the asm read store-for-store (0x822EB578..0x822EB6AC); the two arguments are
+// DWARF-declared (BrnActiveRaceCar.h:670 `void Detach(VehicleInputInterface *,
+// OutputBuffer_PreScene::SceneInputInterface *)`) and match the asm's r4 / r5.
+//
+//   0x822EB590  IsAttached()                       assert BrnActiveRaceCar.cpp:0x3AF == :943
+//   0x822EB5C8  lwz r11,0x6F0 -> mpRaceCar != NULL  assert :0x3B0 == :944
+//   0x822EB5F4  IsActive() -> the teardown pair    RemoveHandlingModel(r4=vehicle),
+//                                                  RemoveFromScene(r4=scene, r5=vehicle)
+//                                                  (note the SWAP: Detach's own r5 becomes
+//                                                   RemoveFromScene's r4)
+//   0x822EB624  IsAttached()                       assert BrnActiveRaceCar.h:0x441 == :1089
+//   0x822EB654  RaceCar::RemoveActiveRaceCar(mpRaceCar)  -- clears the BACK pointer first,
+//                                                  which is what lets RemoveRaceCar's
+//                                                  RaceCar::RemoveFromWorld assert
+//                                                  "mpActiveRaceCar == NULL" pass.
+//   0x822EB670..0x822EB694  the ten field stores, in asm order:
+//        stw 1  0x744  meOnlineState = E_ONLINE_STATE_NORMAL   (Attach seeds the same value)
+//        stb 1  0x79D  mbRenderThisFrame = true
+//        stw 0  0x6F0  mpRaceCar = 0
+//        stb 0  0x740  muState   = E_STATE_INACTIVE   <-- the ghost-car fix
+//        stb 0  0x799  mbIsDisconnectedFromNetwork
+//        stb 0  0x79A  mbIsInCarSelectOnline
+//        stb 0  0x79B  mbCarSelectOnlineStateChanged
+//        stb 0  0x79C  mbReceivedNetworkDriverControls
+//        stw 0  0x794  miFlashFrequency
+//        stb 0  0x781  mbAIToBeActivated
+//   0x822EB698 / 0x822EB6A4  BaseResourcePtr::CreateFromHandle(this+0x1C90, &dword_82FAD960)
+//                            and (this+0x1CB0, ...) -- `slot = NULLResourcePtr`
+//                            (dword_82FAD960 is NULLResourcePtr+0x14, its source handle).
+//                            Assignment copies all resource words and unlinks/relinks aliases.
+//
+// NOT cleared by the console: meActiveRaceCarIndex (+0x748). The slot keeps its own index for
+// life (Construct is its only writer) -- DetachActiveRaceCar reads it BEFORE calling this, and
+// RaceCar::RemoveActiveRaceCar decides separately whether the GLOBAL car forgets it.
+// ============================================================================
+void ActiveRaceCar::Detach( BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleInterface,
+                            CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpSceneInterface )
+{
+    CGS_ASSERT_AT(IsAttached(), "IsAttached()", CGS_ARTIST_FILE, 943);            // X360 BrnActiveRaceCar.cpp:943
+    CGS_ASSERT_AT(mpRaceCar != 0, "mpRaceCar != NULL", CGS_ARTIST_FILE, 944);     // :944
+    if (IsActive())
+    {
+        RemoveHandlingModel(lpVehicleInterface);
+        RemoveFromScene(lpSceneInterface, lpVehicleInterface);
+    }
+
+    CGS_ASSERT_AT(IsAttached(), "IsAttached()", CGS_ARTIST_ABS_BRNACTIVERACECAR_H_FILE, 1089);            // BrnActiveRaceCar.h:1089
+
+    mpRaceCar->RemoveActiveRaceCar();
+
+    meOnlineState                   = E_ONLINE_STATE_NORMAL;   // 0x744 = 1
+    mbRenderThisFrame               = true;                    // 0x79D = 1
+    mpRaceCar                       = 0;                       // 0x6F0 = 0
+    muState                         = E_STATE_INACTIVE;        // 0x740 = 0
+    mbIsDisconnectedFromNetwork     = false;                   // 0x799
+    mbIsInCarSelectOnline           = false;                   // 0x79A
+    mbCarSelectOnlineStateChanged   = false;                   // 0x79B
+    mbReceivedNetworkDriverControls = false;                   // 0x79C
+    miFlashFrequency                = 0;                       // 0x794
+    mbAIToBeActivated               = false;                   // 0x781
+
+    // ARTIST 0x822EB698/6A4 assigns the null sentinel's source handle to
+    // both real ResourcePtrs, updating cached resources and unlinking old aliases.
+    mDeformationModelResourcePtr = CgsResource::NULLResourcePtr;   // this+0x1C90, source handle +0x14
+    mGraphicsModelResourcePtr = CgsResource::NULLResourcePtr;   // this+0x1CB0
+
 }
 
 // -------------------------------------------------------------------------------------------------
@@ -1854,101 +1061,39 @@ void ActiveRaceCar::OnCrash(bool lbIsPrimaryCrash,
     mCrashData.mInitialTransform = mPhysicsState.mTransform;            // +0x2D0 -> +0x540, 4 rows
 }
 
-// =================================================================================================
-// THE CRASH-EXIT SET   (crash exit wave, 2026-08-25)
-//
-// These four are the consumer end of the crash module's RaceCarCrashCompleteEvent: once the crash
-// module says a wreck is finished, RaceCarEntityModule::ProcessRaceCarCrashCompleteEvents lands
-// here (or on RaceCar::RequestResetOnTrack) and the car becomes drivable again.
-// =================================================================================================
-
 // -------------------------------------------------------------------------------------------------
-// IsDriveableAfterCrash @ 0x822D48F8   (88 insns)
+// GetResetCoords @0x822BF2D0
 //
-//   0x822D4910  CGS_ASSERT(IsAttached())                       BrnActiveRaceCar.h:1089
-//   0x822D4930  lwz r, 0x6F0(this) ; lbz 0xA4(raceCar)         mpRaceCar->GetType(), asserted < 4
-//   0x822D4954  if (type != 0 /*E_RACE_CAR_TYPE_PLAYER*/) return false
-//   0x822D4960  if (IsWrecked()) return false
-//   0x822D4978  the VMX block: build the unit Y axis (0,1,0,0) on the stack, take
-//               GetTransform()'s row at +0x10 (the car's own UP axis), vmsum3fp128 the two -- a
-//               3-component DOT -- and compare it against a splat of the scalar at v14[0], which
-//               the code has just set to 0.0f.  ⇒ `if (0.0f > dot(carUp, worldUp)) return false`
-//               i.e. the car is upside down (or past 90 degrees).
-//   0x822D49E0  if (!mPhysicsState.mbIsFrontRayOccluded) return true
-//   0x822D49F0  if (!mbIsInGameMode) return true
-//               return false
+//   0x822BF2E8  bl IsAttached ; assert "IsAttached()"                 (BrnActiveRaceCar.cpp:1022)
+//   0x822BF318  if (mPrevTransforms.miLength(0x5A0) > 0)
+//   0x822BF33C     r11 = mpData(0x590) + miReadPos(0x598) * 64        == mPrevTransforms[0]
+//   0x822BF358     position  = r11 + 0x30   (wAxis)   direction = r11 + 0x20  (zAxis)
+//   0x822BF37C  else
+//   0x822BF384     position  = this + 0x300 (mPhysicsState.mTransform.wAxis)
+//   0x822BF38C     direction = this + 0x2F0 (mPhysicsState.mTransform.zAxis)
 //
-// ⭐ THE LAST TWO LINES ARE THE WHOLE POINT OF THE PREDICATE and they are easy to misread as one
-// test. They are two separate early-outs: a car whose front ray is CLEAR is always driveable, and
-// even a blocked car is driveable when we are NOT in a game mode -- which is free burn, i.e. this
-// build. So on the free-burn path this reduces to "an upright, unwrecked PLAYER car can always
-// drive away from its own crash", which is exactly the behaviour the game is famous for.
+// ⚠️ THE TWO ARMS SWAP THE OUT REGISTERS AND IT IS NOT A BUG. In the ring arm the console loads
+// wAxis into v13 and zAxis into v0, then stores `v13 -> r30` and `v0 -> r29`; in the fallback arm
+// it loads +0x300 and stores it straight to r30, +0x2F0 to r29. Both arms therefore put the
+// POSITION in the first out-parameter and the DIRECTION in the second. Read the register dance,
+// not the register names.
+// ⭐ `mPrevTransforms[0]` is mpData[miReadPos] -- the OLDEST live entry, i.e. the furthest-back
+// recorded transform, not the most recent one.
 // -------------------------------------------------------------------------------------------------
-bool ActiveRaceCar::IsDriveableAfterCrash() const
+void ActiveRaceCar::GetResetCoords( Vector3* lpPosition, Vector3* lpDirection ) const
 {
-    // DecFIGS DWARF calls RaceCar::IsPlayerDriven here; its h:577 assert and GetGlobalRaceCar's
-    // h:1089 IsAttached() assert are the two ARTIST makes, now from the inlined helpers.
-    if( !GetGlobalRaceCar()->IsPlayerDriven() )
+    CGS_ASSERT_AT( IsAttached(), "IsAttached()" , CGS_ARTIST_FILE, 1022);
+
+    Matrix44Affine lTransform;
+    if( mPrevTransforms.Peek( &lTransform ) )
     {
-        return false;
+        *lpPosition  = lTransform.Pos();
+        *lpDirection = lTransform.At();
     }
-
-    if( IsWrecked() )
+    else
     {
-        return false;
-    }
-
-    // 0x822D4978..0x822D49DC -- dot(the car's up axis, world up) must not be below zero.
-    // The console builds the world-up constant on the stack as (0,1,0,0) and splats the 0.0f
-    // comparand from the adjacent stack slot; both are read from the image, not assumed.
-    const Vector3 lUp(0.0f, 1.0f, 0.0f);
-    if( 0.0f > rw::math::vpu::Dot( GetTransform().Up(), lUp ) )
-    {
-        return false;
-    }
-
-    if( mPhysicsState.mbIsFrontRayOccluded )
-    {
-        if( mbIsInGameMode )
-            return false;
-    }
-    return true;
-}
-
-// -------------------------------------------------------------------------------------------------
-// IsDeformationFixedAfterCrash @ 0x822BFED8   (52 insns)
-//
-// The same family as IsDriveableAfterCrash MINUS the orientation test, and with every arm's
-// polarity flipped: a non-player type, a wrecked car, a clear front ray and "not in a game mode"
-// all return TRUE, and only "front ray occluded AND in a game mode" returns false.
-// -------------------------------------------------------------------------------------------------
-bool ActiveRaceCar::IsDeformationFixedAfterCrash() const
-{
-    if (GetGlobalRaceCar()->IsPlayerDriven() && !IsWrecked() && mPhysicsState.mbIsFrontRayOccluded)
-    {
-        if (mbIsInGameMode)
-            return false;
-    }
-    return true;
-}
-
-// -------------------------------------------------------------------------------------------------
-// ResetVerletOffsets @ 0x822A4E90   (48 insns)
-//
-//   0x822A4EB4  CGS_ASSERT(!IsInactive())   BrnActiveRaceCar.cpp:1128
-//   the loop stores a zero VMX register into 128 consecutive 16-byte slots at this+0x820, which is
-//   mRenderParams (+0x7E0) + 0x40 == RenderParams::maVerletOffsets, carrying the
-//   "luPartIndex < KI_MAX_RACE_CAR_VERLET_POINTS" tripwire (BrnActiveRaceCar.h:1866) from the
-//   inlined element accessor.
-// -------------------------------------------------------------------------------------------------
-void ActiveRaceCar::ResetVerletOffsets()
-{
-    CGS_ASSERT_AT( !IsInactive(), "!IsInactive()" , CGS_ARTIST_FILE, 1128);   // BrnActiveRaceCar.cpp:1128
-
-    // DWARF cpp:1130 int32_t liIndex; RenderParams::SetVerletOffset and the Vector3Plus constructor inlined.
-    for( int32_t liIndex = 0; liIndex < KI_MAX_RACE_CAR_VERLET_POINTS; liIndex++ )
-    {
-        mRenderParams.SetVerletOffset( liIndex, Vector3Plus( 0.0f, 0.0f, 0.0f, 0.0f ) );
+        *lpPosition  = mPhysicsState.mTransform.Pos();
+        *lpDirection = mPhysicsState.mTransform.At();
     }
 }
 
@@ -2014,420 +1159,167 @@ void ActiveRaceCar::ResetAfterCrash( bool lbKeepVerletOffsets )
     mbIsInShowtime         = false;
 }
 
-// =================================================================================================
-// THE RESET-ON-TRACK RING  (aicar_reset wave 2026-08-26)
-// =================================================================================================
-// Three console functions -- SetAISection, UpdateResetTransform, GetResetCoords -- that between
-// them answer "where does a crashed car go back". See the block banner on their declarations in
-// BrnActiveRaceCar.h for the four-banner claim they retire.
-//
-// ⭐ THE SURFACE COLLISION TAG IS THE AI SECTION INDEX. Nothing here queries the AI road network:
-// BrnWorld::CollisionTag is {u16 mu16GroupTag; u16 mu16MaterialTag} and GetAISectionIndex() is
-// `mu16GroupTag & KU_MAX_AI_SECTION_INDEX`. The section index is baked into the world's own
-// collision surfaces and arrives with every above-ground ray hit.
-//
-// AboveGroundTestResult::mCollisionTag is a BrnWorld::CollisionTag: the +0x24 halfword is the GROUP
-// tag (the section index), the +0x26 halfword the MATERIAL tag (the DRIVEABLE flag).
-// =================================================================================================
-
-// -------------------------------------------------------------------------------------------------
-// SetAISection @0x822A51F0
-//
-//   0x822A51F0  bl IsActive ; assert "IsActive()"                    (BrnActiveRaceCar.cpp:1911)
-//   if (index == 0x7FFF) { muPrevAISection = muCurrAISection;        (sth 0x73E -> 0x73C)
-//                          mbInsideAISectionSystem = false;          (stb 0, 0x771)
-//                          muCurrAISection = 0x7FFF; return; }
-//   if (!mbInsideAISectionSystem)      { muCurrAISection = index; muPrevAISection = 0x7FFF; }
-//   else if (index != muCurrAISection) { muPrevAISection = muCurrAISection; muCurrAISection = index; }
-//   mbInsideAISectionSystem = true;
-//
-// ⭐ THE ENTER/LEAVE ASYMMETRY IS THE CONSOLE'S, NOT A SIMPLIFICATION. Entering the system from
-// outside stamps muPrevAISection with the INVALID sentinel rather than with whatever stale section
-// the car left the system at -- so "which section did I come from" is only ever answered from a
-// contiguous run inside the system. Reproduced verbatim.
-// -------------------------------------------------------------------------------------------------
-void ActiveRaceCar::SetAISection( u32 luSection )
-{
-    CGS_ASSERT_AT( IsActive(), "IsActive()",
-            "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\"
-            "../World/EntityModules/RaceCarEntityModule/BrnActiveRaceCar.cpp", 1911 /* ARTIST 0x822A5224 */ );
-
-    // Shape as LegacySrc BrnActiveRaceCar.h's SetAISection (one if/else; the two inner arms share
-    // their curr/prev store tail at 0x822A5284).
-    if( luSection == BrnWorld::KI_INVALID_SECTION_INDEX )
-    {
-        mbInsideAISectionSystem = false;
-        muPrevAISection         = muCurrAISection;
-        muCurrAISection         = BrnWorld::KI_INVALID_SECTION_INDEX;
-    }
-    else
-    {
-        if( !mbInsideAISectionSystem )
-        {
-            muPrevAISection = BrnWorld::KI_INVALID_SECTION_INDEX;
-            muCurrAISection = luSection;
-        }
-        else
-        {
-            if( luSection != muCurrAISection )
-            {
-                muPrevAISection = muCurrAISection;
-                muCurrAISection = luSection;
-            }
-        }
-
-        mbInsideAISectionSystem = true;
-    }
-}
-
-// -------------------------------------------------------------------------------------------------
-// UpdateResetTransform @0x822BF8D0   (the ONLY writer of mPrevTransforms in the image)
-//
-//   0x822BF8E4  bl IsActive ; if (!active) return                    (no assert on this one)
-//   0x822BF900  r11 = this + 0x106 == &mPhysicsState.maWheels[0].mRoadContact.mCollisionTag + 2
-//   0x822BF904  loop x4, stride 0x70 == sizeof(WheelLite):
-//                 lbz  2(r11)   -> mRoadContact.mbIsOnGround      ; 0 -> break, flag = false
-//                 lhz  0(r11)   -> mRoadContact.mCollisionTag lo  ; bit 13 clear -> break, false
-//   0x822BF948  if (flag && !mPhysicsState.mbCrashing(0x52A))  -> record
-//   0x822BF954  else if (mbIsInShowtime(0x788)
-//                        && mPhysicsState.mAboveGroundTestResult.mbValid(0x2C8)
-//                        && that result's tag(0x2C6) is drivable) -> record
-//               else return
-//   0x822BF984  record: if (mPhysicsState.mfTimeInAir(0x4E4) != 0.0f) return
-//   0x822BF994          if (muCurrAISection(0x73E) == 0x7FFF)     return
-//   0x822BF9A0          if (mPrevTransforms.miLength(0x5A0) != 0
-//                           && MagnitudeSquared(mLastRecordedPosition(0x6B0)
-//                                               - mPhysicsState.mTransform.wAxis(0x300)) <= 225.0f)
-//                        return
-//   0x822BFA04          mLastRecordedPosition = mPhysicsState.mTransform.wAxis
-//   0x822BFA14          mPrevTransforms.Push(mPhysicsState.mTransform)     (this+0x2D0)
-//
-// ⭐ THE 15 m GATE IS WHAT MAKES A FOUR-DEEP RING USEFUL. GetResetCoords reads the OLDEST live
-// entry, so the ring is a "roughly 45-60 m back along the road I actually drove" memory, not the
-// last four frames. Recording every frame would make the reset a no-op teleport.
-// ⭐ `mfTimeInAir == 0.0f` is an exact float compare in the asm (`fcmpu` against flt_82001CC0 ==
-// 0.0f), not a tolerance. Kept exact.
-// ⚠️ The second arm (SHOWTIME) uses the single above-ground ray instead of the four wheels,
-// because a car in showtime is tumbling and its wheels are not on anything.
-//
-// ⛔⛔ MEASURED THE DAY IT LANDED: THIS FUNCTION RECORDS NOTHING YET, AND THE REASON IS ONE RUNG
-// UP, NOT HERE. `muCurrAISection` is written by exactly one thing -- RaceCarEntityModule::
-// UpdateRaceCarCollisionTagging, landed alongside this function -- and that reads
-// mPhysicsState.mAboveGroundTestResult, whose PRODUCER (VehicleManager::
-// GenerateAboveGroundLineTests @0x82633990, the only thing in the image that posts an
-// InEventLineTestNearest for a race car) is ABSENT from this tree. A booted drive run says so
-// outright:
-//     [collision-tag] car 0 aboveGroundValid=0 tag=0x-32768 ...   (0xFFFF8000, the CLEAR value)
-//     [rot-ring] player depth=0 aiSection=32767 inSystem=0
-// so this function's `muCurrAISection == KI_INVALID_SECTION_INDEX` gate refuses every frame.
-// ⭐ THAT IS NOT A REASON TO WITHHOLD IT. The wheel contacts ARE real on the same run
-// (wheel0OnGround=1, wheel0Tag drivable), the function sits at the console's own call site, and
-// its consumer GetResetCoords has a SECOND arm that works today. The moment the above-ground
-// round trip lands, the ring fills with no further change here.
-// DELETE-WHEN [rot-ring] reports a non-zero depth on a drive run.
-// -------------------------------------------------------------------------------------------------
-void ActiveRaceCar::UpdateResetTransform()
-{
-    if( IsActive() )
-    {
-        bool lbAllWheelsValid = true;
-        for( s32 liWheelIndex = 0; liWheelIndex < 4; ++liWheelIndex )
-        {
-            const BrnPhysics::Vehicle::Wheel::RoadContact* lpRoadContact =
-                &mPhysicsState.maWheels[liWheelIndex].mRoadContact;
-
-            if( !lpRoadContact->mbIsOnGround || !lpRoadContact->mCollisionTag.IsDrivable() )
-            {
-                lbAllWheelsValid = false;
-                break;
-            }
-        }
-
-        if( ( lbAllWheelsValid && !mPhysicsState.mbCrashing )
-            || ( mbIsInShowtime
-                 && mPhysicsState.mAboveGroundTestResult.mbValid
-                 && mPhysicsState.mAboveGroundTestResult.mCollisionTag.IsDrivable() ) )
-        {
-            if( mPhysicsState.mfTimeInAir == 0.0f && muCurrAISection != BrnWorld::KI_INVALID_SECTION_INDEX )
-            {
-                if( mPrevTransforms.GetLength() == 0
-                    || rw::math::vpu::MagnitudeSquared( mLastRecordedPosition - mPhysicsState.mTransform.Pos() )
-                           > KF_PREV_TRANSFORM_MIN_DISTANCE * KF_PREV_TRANSFORM_MIN_DISTANCE )
-                {
-                    mLastRecordedPosition = mPhysicsState.mTransform.Pos();
-                    mPrevTransforms.Push( &mPhysicsState.mTransform );
-                }
-            }
-        }
-    }
-}
-
-// -------------------------------------------------------------------------------------------------
-// GetResetCoords @0x822BF2D0
-//
-//   0x822BF2E8  bl IsAttached ; assert "IsAttached()"                 (BrnActiveRaceCar.cpp:1022)
-//   0x822BF318  if (mPrevTransforms.miLength(0x5A0) > 0)
-//   0x822BF33C     r11 = mpData(0x590) + miReadPos(0x598) * 64        == mPrevTransforms[0]
-//   0x822BF358     position  = r11 + 0x30   (wAxis)   direction = r11 + 0x20  (zAxis)
-//   0x822BF37C  else
-//   0x822BF384     position  = this + 0x300 (mPhysicsState.mTransform.wAxis)
-//   0x822BF38C     direction = this + 0x2F0 (mPhysicsState.mTransform.zAxis)
-//
-// ⚠️ THE TWO ARMS SWAP THE OUT REGISTERS AND IT IS NOT A BUG. In the ring arm the console loads
-// wAxis into v13 and zAxis into v0, then stores `v13 -> r30` and `v0 -> r29`; in the fallback arm
-// it loads +0x300 and stores it straight to r30, +0x2F0 to r29. Both arms therefore put the
-// POSITION in the first out-parameter and the DIRECTION in the second. Read the register dance,
-// not the register names.
-// ⭐ `mPrevTransforms[0]` is mpData[miReadPos] -- the OLDEST live entry, i.e. the furthest-back
-// recorded transform, not the most recent one.
-// -------------------------------------------------------------------------------------------------
-void ActiveRaceCar::GetResetCoords( Vector3* lpPosition, Vector3* lpDirection ) const
-{
-    CGS_ASSERT_AT( IsAttached(), "IsAttached()" , CGS_ARTIST_FILE, 1022);
-
-    Matrix44Affine lTransform;
-    if( mPrevTransforms.Peek( &lTransform ) )
-    {
-        *lpPosition  = lTransform.Pos();
-        *lpDirection = lTransform.At();
-    }
-    else
-    {
-        *lpPosition  = mPhysicsState.mTransform.Pos();
-        *lpDirection = mPhysicsState.mTransform.At();
-    }
-}
+// ----------------------------------------------------------------------------
+// IsCrashing @ 0x822A2150. Assert IsAttached(), then return the physics snapshot's crash
+// flag (X360 this+0x52A == mPhysicsState @+224 + mbCrashing @+1098 -- the same byte
+// GenerateDispatchLists reads through GetPhysicsState() when it gates the coronas).
+// ----------------------------------------------------------------------------
+// (IsCrashing @0x822A2150 is header-inline: BrnActiveRaceCar.h.)
 
 // ----------------------------------------------------------------------------
-// SetIndicatorState @ 0x822A52B0. Store-for-store (raw asm, NOT the Hex-Rays rendering):
-//   r4 != 0 : lbz +0x1C8D ; if 0 -> stfs flt_82001CC0 (0.0) +0x1C88
-//             stb 0 +0x1C8C ; stb 1 +0x1C8D                    (0x822A52D4..0x822A52E0)
-//   r5 != 0 : lbz +0x1C8C ; if 0 -> stfs 0.0 +0x1C88
-//             stb 0 +0x1C8D ; stb 1 +0x1C8C                    (0x822A530C..0x822A5318)
-//   else    : stfs 0.0 +0x1C88 ; stb 0 +0x1C8C ; stb 0 +0x1C8D (0x822A5320..0x822A5334)
-// +0x1C8D is mbLeftIndicatorActive (UpdateIndicators copies it into mbIsIndicatingLeft, the byte
-// SubmitCoronasForRaceCar treats as LEFT), so arg 1 is the LEFT request -- DWARF :47 names the
-// parameters (lbLeftIndicatorOn, lbRightIndicatorOn).
-// CORRECTED 2026-09-23 (crash parity G60-D1, FX-RCEM3): arm 1 used to raise
-// mbRightIndicatorActive and never touch the left latch -- a copy of Hex-Rays' `*(+7308) = 1`,
-// which drops the two real stores. Callers: HandleStopModeAction @0x82307C44 and
-// HandleGameActions case 35 pass (0, 0) (indicators off); case 276 (UpcomingRoadChangeAction)
-// passes the left/right road highlight states == 2.
+// IsOnRaceStartState @ 0x822A2060. Assert IsAttached(), then test the current race-start
+// phase against the queried ordinal. (X360 computes the equality via subf/cntlzw/extrwi.)
 // ----------------------------------------------------------------------------
-void ActiveRaceCar::SetIndicatorState(bool lbLeftIndicatorOn, bool lbRightIndicatorOn)
-{
-    if (lbLeftIndicatorOn)
-    {
-        if (!mbLeftIndicatorActive)
-        {
-            mfIndicatorTime = 0.0f;
-        }
-        mbRightIndicatorActive = false;
-        mbLeftIndicatorActive  = true;
-    }
-    else if (lbRightIndicatorOn)
-    {
-        if (!mbRightIndicatorActive)
-        {
-            mfIndicatorTime = 0.0f;
-        }
-        mbLeftIndicatorActive  = false;
-        mbRightIndicatorActive = true;
-    }
-    else
-    {
-        mfIndicatorTime        = 0.0f;
-        mbRightIndicatorActive = false;
-        mbLeftIndicatorActive  = false;
-    }
-}
-
-// ----------------------------------------------------------------------------
-// UpdateIndicators @ 0x822A5340 (crash parity G60-D2 / G61-D5, 2026-09-23). No definition existed
-// and ActiveRaceCar::Update dropped the call (0x822F7E7C), so the two render bits the corona
-// producer reads had no writer on PC.
-//   0x822A5340  lbz r9, +0x1C8C (right latch, read once) ; || lbz +0x1C8D (left latch)
-//   0x822A5358  lfs +0x1C88 ; fadds f0, f0, f1 ; stfs +0x1C88        mfIndicatorTime += lfTimeStep
-//   0x822A5368  lfs flt_820147FC (0.5) ; fcmpu ; ble -> keep          t > 0.5 -> 0.0
-//               (`ble cr6` 0x40990010 == bc 4, 25: branch when cr6.GT is CLEAR, so an unordered
-//               compare KEEPS a NaN timer -- corrected 2026-09-24, FX-NANPOL sweep / FX-RCEM4)
-//   0x822A5374  stfs flt_82001CC0 (0.0) +0x1C88
-//   0x822A5380  lfs +0x1C88 ; lfs flt_82003F40 (0.25) ; fcmpu ; blt   lbIndicatorActive = t < 0.25
-//   0x822A53C4  stb (left latch && active)  -> +0x1BE9 == mRenderParams.mbIsIndicatingLeft
-//   0x822A53E0  stb (right latch && active) -> +0x1BEA == mRenderParams.mbIsIndicatingRight
-// ----------------------------------------------------------------------------
-void ActiveRaceCar::UpdateIndicators(f32 lfTimeStep)
-{
-    if (mbRightIndicatorActive || mbLeftIndicatorActive)
-    {
-        mfIndicatorTime = mfIndicatorTime + lfTimeStep;
-        if (mfIndicatorTime > 0.5f)                      // flt_820147FC; `ble` keeps -- a NaN is NOT reset
-        {
-            mfIndicatorTime = 0.0f;                      // flt_82001CC0
-        }
-    }
-
-    bool lbIndicatorActive = mfIndicatorTime < 0.25f;   // flt_82003F40
-    mRenderParams.SetIndicatingLeft(mbLeftIndicatorActive && lbIndicatorActive);
-    mRenderParams.SetIndicatingRight(mbRightIndicatorActive && lbIndicatorActive);
-}
-
-}
+// (IsOnRaceStartState @0x822A2060 is header-inline: BrnActiveRaceCar.h.)
 
 // ============================================================================
-// FOLDED FROM BrnActiveRaceCar_wQ5_01.cpp (wave Q5) on 2026-09-15 by tools/work/fold_partfiles.py.
-// The partfile's own header follows verbatim (its address annotations are the
-// evidence trail); its bodies come after it.
+// SendSceneUpdatesPostPhysics @ 0x822EB6B0   (46 insns)
+//
+//   0x822EB6CC  lpSceneInterface != NULL  assert :0x443 == :1091
+//   0x822EB6F8  IsActive()                assert :0x444 == :1092
+//   0x822EB72C  UpdateCullingGroup(lpSceneInterface)
+//   0x822EB730  lbz 0x77A ; cmplwi 1 ; bne skip     -- mbUncrashedThisFrame == true
+//   0x822EB73C      lbz 0x78B ; bne skip            -- and NOT already added for collision
+//   0x822EB754          AddToCollision(lpSceneInterface, lpVehicleInterface)
+//   0x822EB758      stb 0, 0x77A                    -- consume the flag either way
+//
+// ⚠️ THE FLAG CLEAR IS OUTSIDE THE INNER TEST. A car that was un-crashed this frame while
+// ALREADY added for collision still clears mbUncrashedThisFrame; only the AddToCollision
+// call is skipped. Moving the clear inside the inner `if` would leave the flag latched.
+//
+// The float argument is again unread (f1 is never touched between prologue and epilogue);
+// its caller SendRaceCarSceneUpdates @0x822F6B08 loads it from module+0x18398.
 // ============================================================================
-// ============================================================================
-// BrnWorld::ActiveRaceCar -- THE SCENE ADD CHAIN (wave Q5, 2026-08-18).
-//
-// The exact inverse of the Detach chain that already lives in BrnActiveRaceCar.cpp, and
-// the missing half of car-vs-prop collision: without these six bodies a race car has no
-// scene entity, no collision volume, no volume instance and no collision registration, so
-// no broad-phase pair between a car and a smash gate can exist even once the scene
-// manager's own volume legs land.
-//
-// Reconstructed from BURNOUT_X360_ARTIST.XEX, RAW ASSEMBLY (the Hex-Rays pseudocode for
-// AddToScene is not usable -- it renders the whole VMX half as inline asm, drops the
-// AddEntity centre vector, and mis-pairs the AddDynamicVolume id):
-//   ActiveRaceCar::OnHandlingModelAdded      @ 0x822F7EF8   (41 insns)
-//   ActiveRaceCar::AddToScene                @ 0x822EB768  (332 insns)
-//   ActiveRaceCar::AddToCollision            @ 0x822D41F0  (138 insns)
-//   ActiveRaceCar::SendSceneUpdatesPostPhysics @ 0x822EB6B0 (46 insns)
-//   ActiveRaceCar::UpdateCullingGroup        @ 0x822BF5B8   (44 insns)
-//   ActiveRaceCar::DetermineCullingGroup     @ 0x822BF4D8   (56 insns)
-//
-// A PARTFILE and not an addition to BrnActiveRaceCar.cpp: that file was already 1,557 lines
-// and was live in other sessions' checkouts this wave; the same ledger TU
-// (class:BrnWorld::ActiveRaceCar) owns both. MOUNTED -- tools/build/build_game_exe.bat:228,
-// immediately after BrnActiveRaceCar.cpp at :227 (the line caradd.owner.md §8 asked for; the
-// conductor added it 2026-08-18).
-//
-// ---------------------------------------------------------------------------
-// BOTH OF AddToScene's FLAGGED LEGS ARE NOW LANDED. The two flags are kept as a record of
-// what they were and what unblocked them -- neither is an outstanding park any more:
-//
-//   [FLAG BLOCKED 1] -- ⭐ RETIRED 2026-08-18 (wave Q5 finisher). The AddDynamicVolume POST
-//     needed the DWARF's 64-bit form, and it now exists:
-//       CgsSceneManagerIO_SceneUpdate.h:367 (dumpfile :455)
-//           void AddDynamicVolume(VolumeId, const VolRef::Volume*, VolumeTypeFlags)
-//     landed as `AddDynamicVolume(VolumeId, const void*, u8)` beside the committed fitted
-//     32-bit `AddDynamicVolume(EntityId, const void*, u8)` form, with the same one X360 body
-//     (0x822B1518, which stores the whole 64-bit r4). The call below is now live. Kept as a
-//     record of WHY the EntityId form is not a substitute: the console passes the WHOLE
-//     8-byte mHandlingBodyVolumeId (`ld r11,0xD0(r30) ; std ; ld r4,0(r10)`
-//     @0x822EBBFC..0x822EBC04) and for a race car the entity word lives in the HIGH dword
-//     while the LOW dword is IDENTICALLY ZERO (Attach seeds `muId = 0` then only
-//     SetEntityIDOwner/SetEntityIDEntityIndex, both of which write the high dword --
-//     BrnActiveRaceCar.cpp:290-292), so narrowing to u32 would post volume key 0 for all
-//     eight cars. Same width trap wave Q4 recorded for AddVolumeInstance / AddForCollision.
-//
-//   [FLAG BLOCKED 2] -- ⭐ RETIRED 2026-08-18 (wave Q5 finisher). The volume's own TRANSFORM
-//     row. The console re-reads the freshly built box at lpVolume+0x30 -- the Volume record's
-//     translation row -- and pulls its Y down by the same half-delta it just added to the Y
-//     half-extent (0x822EBBD4..0x822EBBF8: `lvx v0,[vol+0x30] ; vsubfp v0,v0,v124 ;
-//     vrlimi v13,v0,4,0 ; stvx v13,[vol+0x30]`), so the box grows DOWNWARD only and its top
-//     face stays on the authored handling-body top. It was blocked on the 128-byte
-//     PLACEHOLDER rw::collision::BoxVolume (`{u32 muVolumeType; f32 mafParams[3];
-//     u8 maPad[112];}`, no transform member at all). The REAL 96-byte
-//     rw::collision::Volume/BoxVolume landed in vendor/renderware/collision/CollisionVolume.hpp
-//     on 2026-08-18 (the rwcollision owner's own file), so this leg -- and the console's real
-//     `static BoxVolume* Initialize(const rw::Resource&, Vector3)` @0x82BAA188 with its
-//     stack-staged resource -- are both transcribed below.
-//     ⚠️ MOUNT DEPENDENCY, REPORTED NOT MADE: the bodies for BoxVolume::BoxVolume
-//     @0x82BAA0F0, BoxVolume::Initialize @0x82BAA188 and BoxVolume::GetBBox @0x82BA9FC8 live
-//     in vendor/renderware/collision/BoxVolume.cpp, which is NEW and NOT YET on
-//     tools/build/build_game_exe.bat. Until that echo line is added this TU compiles but the
-//     exe cannot link (LNK2019 on BoxVolume::Initialize). GetBBox is additionally not
-//     callable from here at all -- its out-parameter type rw::collision::AABBox is only
-//     forward-declared in CollisionVolume.hpp on purpose (AABBox.hpp drags in the
-//     rw::math::vpu vocabulary this game TU cannot take), which is why the two "Invalid
-//     handling body" tripwires stay algebraically folded rather than calling it.
-//
-// Everything else in all six bodies is real and lands: the entity, its centre and its
-// bounding radius, the box half-extents (including the deformation-spec read the old
-// OnResourcesLoaded banner said was unreachable -- it is reachable through the handle), the
-// two "Invalid handling body" tripwires, the volume instance, the collision registration,
-// the culling group and its per-frame republish.
-// ============================================================================
-
-namespace BrnWorld
-{
-// ------------------------------------------------------------------------
-// KVF_BOX_Y_PADDING (DWARF BrnActiveRaceCar.cpp:611, `const VecFloat`) -- MEASURED, value 0.05f.
-//
-// The console reads it as the .data VecFloat `unk_82FAD550`, which is ZERO in the
-// shipped image and is splat-filled at run time by an unnamed C++ dynamic initialiser
-// at 0x82C4C098..0x82C4C0BC (`lfs flt_8201497C ; stfs -0x10(r1) ; lvlx ; vspltw v0,v0,0
-// ; stvx128 -> unk_82FAD550`) from the rodata literal flt_8201497C == 0.05f. A
-// function-export-only scan finds no writer, which is exactly the "zero-initialised
-// unrecoverable global" trap; the value comes from a headless-IDA dump of the database
-// (scratchpad/waveQ5/caradd/q5b_out.txt, q5c_out.txt).
-//
-// All four splat lanes are identical and only the Y lane is ever consumed (the two
-// `vrlimi128 ...,4,0` inserts); the table slot is 0x82CD049C (initialiser 0x82C4C098).
-//
-// Its sibling `unk_82FAD5E0` -- the Vector3 AddForCollision hands the scene as the
-// collision PADDING -- is initialised the same way at 0x82C4B030..0x82C4B064 from
-// flt_82001CC0 == 0.0f in x/y/z with a literal 0 in w, i.e. it is the ZERO vector.
-// Spelled as a named four-lane zero aggregate at the call site.
-const VecFloat KVF_BOX_Y_PADDING( 0.05f );
-
-namespace
-{
-    // The entity-type flag word AddToScene stamps on the car's scene entity (`li r5, 0x484`
-    // @0x822EB904 == 1156). The scene's entity-type FLAG space is a different enum from
-    // BrnWorld::EEntityTypeID -- BrnTriggerEntityModule.cpp:47 already records that for
-    // triggers (flag 32, owner 4) -- and that enum has no home in this tree, so the console
-    // immediate is named here rather than composed out of bits that cannot be checked.
-    const u32 KU_RACECAR_SCENE_ENTITY_TYPE_FLAG = 0x484u;
-
-    // The volume-type flag AddDynamicVolume tags the car's box with (`li r6, 1`
-    // @0x822EBBDC). Same flag space as the prop module's KU8_PROP_VOLUME_TYPE_FLAG == 16
-    // and the trigger module's 1/2/4 -- unhomed, so the immediate is named, not decomposed.
-    const u8 KU8_RACECAR_VOLUME_TYPE_FLAG = 1u;
-
-    // DetermineCullingGroup's three results (`li r3, 6` @0x822BF55C; the AI/other pair is
-    // the branchless `subfic/subfe/rlwinm 0,29,29/addi 1` tail at 0x822BF5A0..0x822BF5AC,
-    // which is 5 when IsAIDriven() and 1 otherwise).
-    const u32 KU_CULLING_GROUP_PLAYER_CAR = 6u;
-    const u32 KU_CULLING_GROUP_AI_CAR     = 5u;
-    const u32 KU_CULLING_GROUP_OTHER_CAR  = 1u;
-}
-
-// ============================================================================
-// OnHandlingModelAdded @ 0x822F7EF8   (41 insns)
-//
-// The console's only caller of AddToScene. Two tripwires, then the tail call; r4/r5/f1 are
-// forwarded unchanged (0x822F7F7C..0x822F7F8C).
-//
-//   0x822F7F18  IsAttached()   assert BrnActiveRaceCar.cpp:0x39D == :925
-//   0x822F7F50  IsActive()     assert BrnActiveRaceCar.cpp:0x39E == :926
-//   0x822F7F8C  bl AddToScene(this, lpSceneInterface, lpVehicleInterface, lfTimeStep)
-//
-// ⭐ ITS OWN CALLER IS NOW LANDED (updated 2026-08-18, wave Q5 finisher).
-// RaceCarEntityModule::ProcessCreateVehicleEvents @0x822FF620 (182 insns) is complete in
-// BrnRaceCarEntityModule.cpp and calls this from PostPhysicsUpdate at the console's own slot
-// (@0x823075F8); the PublishNewVehicleToDirectorWithoutPhysicsBringUp stand-in that used to
-// replace it is retired. So the chain create-result -> OnHandlingModelAdded -> AddToScene ->
-// AddToCollision runs in the build.
-// ============================================================================
-void ActiveRaceCar::OnHandlingModelAdded(
+void ActiveRaceCar::SendSceneUpdatesPostPhysics(
         CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpSceneInterface,
         BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleInterface,
         f32 lfTimeStep )
 {
-    CGS_ASSERT_AT(IsAttached(),
-        "IsAttached()",
+    // Both asserts are non-gating tripwires on the console (0x822EB724 carries straight on).
+    CGS_ASSERT_AT(lpSceneInterface != 0, "lpSceneInterface != NULL",
             "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\"
-            "../World/EntityModules/RaceCarEntityModule/BrnActiveRaceCar.cpp", 925 /* ARTIST 0x822F7F38 */);
-    CGS_ASSERT_AT(IsActive(),
-        "IsActive()",
+            "../World/EntityModules/RaceCarEntityModule/BrnActiveRaceCar.cpp", 1091 /* ARTIST 0x822EB6E0 */);
+    CGS_ASSERT_AT(IsActive(), "IsActive()",
             "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\"
-            "../World/EntityModules/RaceCarEntityModule/BrnActiveRaceCar.cpp", 926 /* ARTIST 0x822F7F68 */);
+            "../World/EntityModules/RaceCarEntityModule/BrnActiveRaceCar.cpp", 1092 /* ARTIST 0x822EB710 */);
 
-    AddToScene(lpSceneInterface, lpVehicleInterface, lfTimeStep);
+    (void)lfTimeStep;   // arrives in f1; no instruction in the console body reads it
+
+    UpdateCullingGroup(lpSceneInterface);
+
+    if (mbUncrashedThisFrame == true)                                // 0x77A: cmplwi 1 ; bne
+    {
+        if (!mbAddedForCollision)                                    // 0x78B
+        {
+            AddToCollision(lpSceneInterface, lpVehicleInterface);
+        }
+        mbUncrashedThisFrame = false;
+    }
+}
+
+// -------------------------------------------------------------------------------------------------
+// ResetVerletOffsets @ 0x822A4E90   (48 insns)
+//
+//   0x822A4EB4  CGS_ASSERT(!IsInactive())   BrnActiveRaceCar.cpp:1128
+//   the loop stores a zero VMX register into 128 consecutive 16-byte slots at this+0x820, which is
+//   mRenderParams (+0x7E0) + 0x40 == RenderParams::maVerletOffsets, carrying the
+//   "luPartIndex < KI_MAX_RACE_CAR_VERLET_POINTS" tripwire (BrnActiveRaceCar.h:1866) from the
+//   inlined element accessor.
+// -------------------------------------------------------------------------------------------------
+void ActiveRaceCar::ResetVerletOffsets()
+{
+    CGS_ASSERT_AT( !IsInactive(), "!IsInactive()" , CGS_ARTIST_FILE, 1128);   // BrnActiveRaceCar.cpp:1128
+
+    // DWARF cpp:1130 int32_t liIndex; RenderParams::SetVerletOffset and the Vector3Plus constructor inlined.
+    for( int32_t liIndex = 0; liIndex < KI_MAX_RACE_CAR_VERLET_POINTS; liIndex++ )
+    {
+        mRenderParams.SetVerletOffset( liIndex, Vector3Plus( 0.0f, 0.0f, 0.0f, 0.0f ) );
+    }
+}
+
+// ============================================================================
+// AddHandlingModel @ 0x822D3EC8   (drivable wave 2026-08-01)
+//
+// Hands a just-promoted car to the physics vehicle manager. Every argument below is
+// read off the ASM at 0x822D3EE4..0x822D4054, because the pseudocode is wrong twice
+// over (it drops the vector velocity and mis-pairs the 64-bit VolumeInstanceId load):
+//   r3 = lpVehicleInterface   r4 = mHandlingBodyVolumeId (ld 0xD0)
+//   r5 = lrInitialTransform   r6 = luCarAssetAttribKey
+//   r7/r8 = the resource wrappers' source handles (ld 0x1CA4 / ld 0x1CC4)
+//   r9 = mpRaceCar->GetType() (lbz 0xA4)       f1 = mfBaseDeformAmount (lfs 0x7CC)
+//   stack: meBaseDeformationType (lwz 0x7C8), the computed bool, lu8CarStrengthStat
+//   v1 = lLinearVelocity       v2 = vspltisw 0  (angular velocity is ALWAYS zero here)
+//
+// The one piece of logic is the bool: it is TRUE only when the caller asked for it AND
+// the paired global car is the PLAYER (`lbz r11, 0xA4(mpRaceCar)` == E_RACE_CAR_TYPE_PLAYER
+// == 0). CreateRaceCar's own parameter name for it is lbDisablePhysicsStateReset.
+// ============================================================================
+void ActiveRaceCar::AddHandlingModel( BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleInterface,
+                                      u64                   lAttribKey,
+                                      const Matrix44Affine& lTransform,
+                                      Vector3               lLinearVelocity,
+                                      bool                  lbIsInCarModScreen,
+                                      u8                    lu8CarStrengthStat )
+{
+    CGS_ASSERT_AT(IsActive(), "IsActive()", CGS_ARTIST_FILE, 1153);
+    CGS_ASSERT_AT(lpVehicleInterface != 0, "lpVehicleInterface != NULL", CGS_ARTIST_FILE, 1154);
+    CGS_ASSERT_AT(mpRaceCar != 0, "mpRaceCar != NULL", CGS_ARTIST_FILE, 1155);
+
+    bool lbDisablePhysicsStateReset = lbIsInCarModScreen && GetGlobalRaceCar()->GetType() == E_RACE_CAR_TYPE_PLAYER;
+
+    lpVehicleInterface->CreateRaceCar(
+        mHandlingBodyVolumeId,
+        lTransform,
+        lLinearVelocity,
+        rw::math::vpu::GetVector3_Zero(),
+        lAttribKey,
+        mDeformationModelResourcePtr.GetResourceHandle(),
+        mGraphicsModelResourcePtr.GetResourceHandle(),
+        GetGlobalRaceCar()->GetType(),
+        mfBaseDeformAmount,
+        meBaseDeformationType,
+        lbDisablePhysicsStateReset,
+        lu8CarStrengthStat );
+}
+
+// ----------------------------------------------------------------------------
+// RemoveHandlingModel @ 0x822D4070   (ghost-car wave 2026-08-17) -- the exact inverse of
+// AddHandlingModel below: tell the physics vehicle manager to destroy this car's body.
+// Only caller: Detach's IsActive() arm. DWARF BrnActiveRaceCar.h:1013
+// (`void RemoveHandlingModel(VehicleInputInterface *)`), which matches the asm's r4.
+//
+//   0x822D4084  IsActive()                    assert BrnActiveRaceCar.cpp:0x4A2 == :1186
+//   0x822D40B8  lpVehicleInterface != NULL    assert :0x4A3 == :1187
+//   0x822D40DC  ld r11, 0xD0(this)            mHandlingBodyVolumeId (the 64-bit handle)
+//   0x822D40E0  addis r3,r29,2 ; addi r3,r3,-0x6D0   == lpVehicleInterface + 129328
+//                                             == &mRemoveRaceCarEventQueue (the seat
+//                                             BrnVehicleInputInterface.h:151 already pins)
+//   0x822D40F0  bl BaseEventQueue<RemoveRaceCarEvent>::AddEvent
+//
+// The console INLINED VehicleInputInterface::RemoveRaceCar here -- it has no standalone symbol
+// in the XEX and is therefore absent from the ledger -- but the DWARF declares it
+// (BrnVehicleInputInterface.h:126 `int32_t RemoveRaceCar(VolumeInstanceId)`) and those five
+// instructions ARE its body. It is homed as a header inline on the interface (same shape as
+// AddLineTestResult) so this class posts through the owner instead of reaching a private queue
+// by offset. Its return value is discarded here, exactly as the console discards it (the
+// caller tail-returns r3 and nothing reads it).
+//
+// RUNTIME SCOPE ON THIS BUILD: VehicleManager::ProcessRemoveEvents @0x826160C8 is not
+// reconstructed, so the posted event is dropped with the frame's IO buffer and the physics body
+// actually survives the detach. That is a MOUNT gap, not a reconstruction gap: the producer
+// side is now correct and complete, and the day the drain lands the hull goes with the car.
+// ----------------------------------------------------------------------------
+void ActiveRaceCar::RemoveHandlingModel( BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleInterface )
+{
+    // Both asserts are non-gating on the console: 0x822D40DC follows the second straight on.
+    CGS_ASSERT_AT(IsActive(), "IsActive()",
+            "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\"
+            "../World/EntityModules/RaceCarEntityModule/BrnActiveRaceCar.cpp", 1186 /* ARTIST 0x822D40A4 */);
+    CGS_ASSERT_AT(lpVehicleInterface != 0, "lpVehicleInterface != NULL",
+            "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\"
+            "../World/EntityModules/RaceCarEntityModule/BrnActiveRaceCar.cpp", 1187 /* ARTIST 0x822D40C8 */);
+
+    lpVehicleInterface->RemoveRaceCar(mHandlingBodyVolumeId);
 }
 
 // ============================================================================
@@ -2542,7 +1434,6 @@ void ActiveRaceCar::AddToScene(
 
     Vector3 lHalfExtents = lrHandlingBodyDimensions;
     lHalfExtents.SetY( lrHandlingBodyDimensions.GetY().GetFloat() + lfHalfDelta );   // vrlimi128 v9, v0, 4, 0
-
 
     // ---- 2. the scene entity --------------------------------------------------------
     CGS_ASSERT(IsAttached(), "IsAttached()");                    // BrnActiveRaceCar.h:1089
@@ -2665,84 +1556,117 @@ void ActiveRaceCar::AddToScene(
     mbAddedToScene = true;                                       // 0x78A
 }
 
-// ============================================================================
-// GetPropCollisionBox @ 0x822D3DB0   (70 insns)  -- crash parity CC-3 (= G60-D3), 2026-09-24.
-// DWARF BrnActiveRaceCar.h:1138 (private) / .cpp:614; locals lHalfExtents (:616), lPos (:619),
-// lBoxHeightAboveRoad (:621), lvfExtraHeightForWheels (:624), lvfExtraHeight (:627),
-// lvfHalfExtraHeight (:630), lpVolume (:635).
+// ----------------------------------------------------------------------------
+// RemoveFromScene @ 0x822D4100   (ghost-car wave 2026-08-17) -- drop the car's scene presence:
+// its volume instance, its volume, its collision registration (conditionally) and its entity.
+// Only caller: Detach's IsActive() arm. DWARF BrnActiveRaceCar.h:1031
+// `void RemoveFromScene(SceneInputInterface *, VehicleInputInterface *)` -- and note the
+// argument ORDER against Detach's own: Detach passes (r4 = its SCENE pointer, r5 = its VEHICLE
+// pointer), i.e. the pair is swapped (asm 0x822EB610..0x822EB618).
 //
-// AddToScene's box, rebuilt from the DEFORMED bbox instead of the spec's handling-body dims:
-//   0x822D3DC8..0x822D3DDC  v0 = vcfsx(vspltisw 1, 1) = splat(0.5) ; v9 = vspltisw 0
-//   0x822D3DE4 / 0x822D3DEC lvx128 +0x6C0 / +0x6D0          == mDeformedBBox.mMin / .mMax
-//   0x822D3DF8 / 0x822D3E24 centre = (mMin + mMax) * 0.5    (vaddfp ; vmulfp128, every lane)
-//   0x822D3E04 / 0x822D3E2C lPos = (mMin + mMax) * 0.5 + mPhysicsState.mComOffset (+0x440)
-//                           (vmaddfp v12 = v7*v0 + v12; the * 0.5 is exact, so == centre + com)
-//   0x822D3E30              lHalfExtents = mMax - centre    (vsubfp, every lane)
-//   0x822D3E4C..0x822D3E78  lBoxHeightAboveRoad = (wAxis.y + centre.y) - lHalfExtents.y, splats of
-//                           mCentreOfMassTransform.wAxis (+0xC0), centre and the half-extents
-//   0x822D3E7C              lvfExtraHeightForWheels = vmaxfp(that, 0)
-//   0x822D3E80              lvfExtraHeight = + unk_82FAD550 (splat 0.05, KVF_BOX_Y_PADDING)
-//   0x822D3E84              lvfHalfExtraHeight = * 0.5
-//   0x822D3E88..0x822D3E94  half + h and pos - h, but `vrlimi128 ..., 4, 0` keeps ONLY lane y of
-//                           each: the box grows DOWNWARD by the extra height, x/z/w untouched
-//   0x822D3E50..0x822D3E74  rw::Resource, five words zeroed, word 0 = lpVolumeBuffer
-//   0x822D3EA4              BoxVolume::Initialize(resource, lHalfExtents)  (v1 = the whole row)
-//   0x822D3EAC              stvx128 lPos -> lpVolume + 0x30 == maTransform[3], ALL FOUR lanes
-// and lpVolume (Initialize's r3) is returned. Unlike AddToScene there is no fabs on the COM
-// height and no assert on the volume: the console stores through it unconditionally (the buffer
-// is always the caller's stack block, so Initialize cannot return NULL here).
-// vmaxfp is NOT `(x > 0) ? x : 0`: a NaN operand gives a QNaN (AltiVec PEM; FX-FPUMAX's note) and
-// +0 is the larger of +-0, so a NaN height stays NaN and -0 becomes +0.
-// ============================================================================
-rw::collision::BoxVolume* ActiveRaceCar::GetPropCollisionBox(void* lpVolumeBuffer)
+//   0x822D4118  IsActive()                     assert BrnActiveRaceCar.cpp:0x51A == :1306
+//   0x822D414C  lpSceneInterface != NULL       assert :0x51B == :1307
+//   0x822D4174  ld r4,0xD0(this) -> InSceneUpdateInterface::RemoveVolumeInstance(id64)
+//   0x822D4190  the same id via a stack qword  -> InSceneUpdateInterface::RemoveVolume(id64)
+//   0x822D4194  lwz r11,0x744 == meOnlineState
+//               `if ((meOnlineState != 0 && meOnlineState != 3) || mbAddedForCollision)`
+//                  -> RemoveFromCollision(scene, vehicle)
+//               (0 == E_ONLINE_STATE_CONNECTING, 3 == E_ONLINE_STATE_DISCONNECTED: a car that
+//                never finished connecting, or has already dropped, was never put in the
+//                collision set unless mbAddedForCollision says otherwise.)
+//   0x822D41C4  ld ; srdi 32 -> the EMBEDDED 32-BIT ENTITY WORD -> RemoveEntity(entity, 1)
+//   0x822D41E0  stb 0, 0x78A                   mbAddedToScene = false
+//
+// ID WIDTH -- READ THIS BEFORE "SIMPLIFYING" THE THREE CALLS. The console passes the FULL
+// 64-bit mHandlingBodyVolumeId to RemoveVolumeInstance / RemoveVolume / RemoveForCollision (a
+// bare `ld` into r4) and only the HIGH dword to RemoveEntity. The committed
+// InSceneUpdateInterface declared the first three as taking a 32-bit `EntityId`, which was
+// fitted to their one previous caller (PhysicalBodyPart::RemoveFromScene, whose ids really are
+// 32-bit words) and which the DecFIGS DWARF contradicts:
+//     CgsSceneManagerIO_SceneUpdate.h:393  void RemoveVolumeInstance(VolumeInstanceId)
+//     CgsSceneManagerIO_SceneUpdate.h:378  void RemoveVolume(VolumeId)
+//     CgsSceneManagerIO_SceneUpdate.h:423  void RemoveForCollision(VolumeInstanceId)
+//     CgsSceneManagerIO_SceneUpdate.h:340  void RemoveEntity(EntityId, bool)  <- 32-bit, as committed
+// Narrowing a race-car id to 32 bits would move the entity word from the HIGH dword to the LOW
+// one and post a DIFFERENT handle. The DWARF-declared 64-bit overloads were therefore added
+// alongside the committed 32-bit ones (additive, header-only inlines) and are what this calls.
+//
+// RUNTIME SCOPE ON THIS BUILD -- ⚠️ CORRECTED 2026-08-18 (wave Q5, scene-add cluster). This
+// paragraph used to say "race cars are never REGISTERED with the scene manager in the first
+// place (ActiveRaceCar::AddToScene @0x822EB768 is not reconstructed)". THAT IS NO LONGER TRUE:
+// AddToScene / AddToCollision / OnHandlingModelAdded / UpdateCullingGroup /
+// SendSceneUpdatesPostPhysics / DetermineCullingGroup are all bodied in
+// BrnActiveRaceCar_wQ5_01.cpp. What IS still true, and is what makes these four posts inert:
+//   * AddToScene's own caller chain does not run yet -- RaceCarEntityModule::
+//     ProcessCreateVehicleEvents @0x822FF620 is still the PublishNewVehicleToDirector
+//     WithoutPhysicsBringUp stand-in, so OnHandlingModelAdded is never reached;
+//   * of the four queues this posts to only mRemoveEntityQueue is drained
+//     (SceneManagerModule::BridgeInputSceneUpdateInterfaceToSubModules, which skips ids the
+//     EntityManager does not know: `if (liIndex < 0) continue;`); the volume /
+//     volume-instance / for-collision legs of that bridge are still absent (its own banner at
+//     CgsSceneManagerModule.cpp:685 says so);
+//   * AddToScene's AddDynamicVolume post is itself parked on the missing 64-bit
+//     `AddDynamicVolume(VolumeId, const void*, u8)` overload -- see the wQ5 partfile.
+// They are reproduced rather than parked because the producer side must be correct the day the
+// drain lands, and because posting nothing is indistinguishable from a leak once it does.
+// (CalculateVehicleLODs still needs the world module's stand-in for the same caller-chain
+// reason.)
+// ----------------------------------------------------------------------------
+void ActiveRaceCar::RemoveFromScene( CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpSceneInterface,
+                                     BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleInterface )
 {
-    Vector3 lHalfExtents = mDeformedBBox.GetHalfExtents();
-    Vector3 lPos         = mDeformedBBox.GetCentrePos() + mPhysicsState.mComOffset;
+    CGS_ASSERT_AT(IsActive(), "IsActive()", CGS_ARTIST_FILE, 1306);                           // X360 :1306
+    CGS_ASSERT_AT(lpSceneInterface != 0, "lpSceneInterface != NULL", CGS_ARTIST_FILE, 1307);   // :1307
 
-    // How far the box's floor stands above the road: the box reaches down by that much, never up.
-    const VecFloat lBoxHeightAboveRoad = mCentreOfMassTransform.wAxis.Y() + mDeformedBBox.GetCentrePos().Y() - lHalfExtents.Y();
-    const VecFloat lvfHalfExtraHeight = ( rw::math::vpu::Max( lBoxHeightAboveRoad, rw::math::vpu::GetVecFloat_Zero() ) + KVF_BOX_Y_PADDING )
-                                        * rw::math::vpu::GetVecFloat_Half();
-    lHalfExtents.Y() += lvfHalfExtraHeight;
-    lPos.Y() -= lvfHalfExtraHeight;
+    lpSceneInterface->RemoveVolumeInstance(mHandlingBodyVolumeId);
+    lpSceneInterface->RemoveVolume(static_cast<u64>(mHandlingBodyVolumeId));
 
-    rw::Resource lVolumeResource;
-    lVolumeResource.m_baseResources[0] = lpVolumeBuffer;
-    rw::collision::BoxVolume* lpVolume =
-        rw::collision::BoxVolume::Initialize( lVolumeResource, lHalfExtents );
-    lpVolume->GetRelativeTransform()->wAxis = lPos;
+    if ((meOnlineState != E_ONLINE_STATE_CONNECTING && meOnlineState != E_ONLINE_STATE_DISCONNECTED)
+        || mbAddedForCollision)
+    {
+        RemoveFromCollision(lpSceneInterface, lpVehicleInterface);
+    }
 
-    return lpVolume;
+    // The console hands RemoveEntity only the embedded 32-bit entity word (`srdi r11,r11,32`)
+    // and the option word 1.
+    lpSceneInterface->RemoveEntity(
+        CgsSceneManager::EntityId(static_cast<u32>(mHandlingBodyVolumeId.muId >> 32)), 1u);
+
+    mbAddedToScene = false;                                         // 0x78A
 }
 
 // ============================================================================
-// UpdateCarSelectStateOnline @ 0x822BFA30 (crash parity G60-D6, 2026-09-24)
+// DetermineCullingGroup @ 0x822BF4D8   (56 insns)
 //
-//   0x822BFA44  bl IsAttached ; beq -> 0x822BFB44: stb 0, 0x79A (mbIsInCarSelectOnline) ; return
-//   0x822BFA58  IsAttached assert (BrnActiveRaceCar.h:1089, the inlined GetGlobalRaceCar)
-//   0x822BFA88  lwz 0x6F0 ; lbz 0xA4 ; cmplwi 2 -- the raw type byte; not NETWORK fires the
-//               StrStream assert "Trying to update a non-network car car select state" (:1763)
-//   0x822BFB04  (0x79A != 0) vs (lbInCarSelect != 0): on a difference stb 1, 0x79B
-//               (mbCarSelectOnlineStateChanged), then stb lbInCarSelect, 0x79A.
+//   0x822BF4E8  IsAttached()                   assert BrnActiveRaceCar.h:0x441 == :1089
+//   0x822BF524  lbz 0xA4(mpRaceCar) ; cmplwi 4 -- RaceCar::GetType()'s own inlined tripwire
+//               "muType < E_RACE_CAR_TYPE_COUNT" (..\..\..\GameSource\World/EntityMod...:577)
+//   0x822BF550  if (type == E_RACE_CAR_TYPE_PLAYER)  return 6
+//   0x822BF56C  IsAttached()                   assert h:1089  (the second inlined GetGlobalRaceCar)
+//   0x822BF598  RaceCar::IsAIDriven()
+//   0x822BF5A0  subfic / subfe / rlwinm 0,29,29 / addi 1   ->   IsAIDriven() ? 5 : 1
+//
+// The branchless tail is `(-(bool) & 4) + 1`, i.e. 5 when AI-driven and 1 otherwise -- it is
+// not a table lookup and there is no fourth value. E_RACE_CAR_TYPE_NETWORK and
+// E_RACE_CAR_TYPE_INACTIVE both fall in the "1" bucket.
+//
+// Bodied here because it has no definition anywhere in the tree and UpdateCullingGroup above
+// would otherwise be an unresolved external (gotcha 12: `cl /c` cannot see that).
 // ============================================================================
-void ActiveRaceCar::UpdateCarSelectStateOnline( bool lbInCarSelect )
+BrnPhysics::Vehicle::SetRaceCarCullingGroupEvent::CullingGroup
+ActiveRaceCar::DetermineCullingGroup()
 {
-    if( IsAttached() )
+    // Two inlined GetGlobalRaceCar() reads, each with its IsAttached() assert (BrnActiveRaceCar.h:1089:
+    // ARTIST 0x822BF4E8 and 0x822BF56C), the first followed by IsPlayerDriven()'s muType tripwire
+    // (BrnRaceCar.h:577, 0x822BF52C..0x822BF54C), the second by IsAIDriven()'s. The console
+    // dereferences mpRaceCar unguarded (0x822BF520 lwz r30,0x6F0(r31); lbz 0xA4(r30)).
+    if (GetGlobalRaceCar()->IsPlayerDriven())
     {
-        CGS_ASSERT_STREAM_AT( GetGlobalRaceCar()->GetType() == E_RACE_CAR_TYPE_NETWORK,
-                              "Trying to update a non-network car car select state", CGS_ARTIST_FILE, 1763 );
-
-        if( ( mbIsInCarSelectOnline && !lbInCarSelect ) || ( !mbIsInCarSelectOnline && lbInCarSelect ) )
-        {
-            mbCarSelectOnlineStateChanged = true;
-        }
-
-        mbIsInCarSelectOnline = lbInCarSelect;
+        return KU_CULLING_GROUP_PLAYER_CAR;
     }
-    else
-    {
-        mbIsInCarSelectOnline = false;
-    }
+
+    return GetGlobalRaceCar()->IsAIDriven() ? KU_CULLING_GROUP_AI_CAR
+                                            : KU_CULLING_GROUP_OTHER_CAR;
 }
 
 // ============================================================================
@@ -2845,51 +1769,6 @@ void ActiveRaceCar::AddToCollision(
 }
 
 // ============================================================================
-// SendSceneUpdatesPostPhysics @ 0x822EB6B0   (46 insns)
-//
-//   0x822EB6CC  lpSceneInterface != NULL  assert :0x443 == :1091
-//   0x822EB6F8  IsActive()                assert :0x444 == :1092
-//   0x822EB72C  UpdateCullingGroup(lpSceneInterface)
-//   0x822EB730  lbz 0x77A ; cmplwi 1 ; bne skip     -- mbUncrashedThisFrame == true
-//   0x822EB73C      lbz 0x78B ; bne skip            -- and NOT already added for collision
-//   0x822EB754          AddToCollision(lpSceneInterface, lpVehicleInterface)
-//   0x822EB758      stb 0, 0x77A                    -- consume the flag either way
-//
-// ⚠️ THE FLAG CLEAR IS OUTSIDE THE INNER TEST. A car that was un-crashed this frame while
-// ALREADY added for collision still clears mbUncrashedThisFrame; only the AddToCollision
-// call is skipped. Moving the clear inside the inner `if` would leave the flag latched.
-//
-// The float argument is again unread (f1 is never touched between prologue and epilogue);
-// its caller SendRaceCarSceneUpdates @0x822F6B08 loads it from module+0x18398.
-// ============================================================================
-void ActiveRaceCar::SendSceneUpdatesPostPhysics(
-        CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpSceneInterface,
-        BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleInterface,
-        f32 lfTimeStep )
-{
-    // Both asserts are non-gating tripwires on the console (0x822EB724 carries straight on).
-    CGS_ASSERT_AT(lpSceneInterface != 0, "lpSceneInterface != NULL",
-            "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\"
-            "../World/EntityModules/RaceCarEntityModule/BrnActiveRaceCar.cpp", 1091 /* ARTIST 0x822EB6E0 */);
-    CGS_ASSERT_AT(IsActive(), "IsActive()",
-            "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\"
-            "../World/EntityModules/RaceCarEntityModule/BrnActiveRaceCar.cpp", 1092 /* ARTIST 0x822EB710 */);
-
-    (void)lfTimeStep;   // arrives in f1; no instruction in the console body reads it
-
-    UpdateCullingGroup(lpSceneInterface);
-
-    if (mbUncrashedThisFrame == true)                                // 0x77A: cmplwi 1 ; bne
-    {
-        if (!mbAddedForCollision)                                    // 0x78B
-        {
-            AddToCollision(lpSceneInterface, lpVehicleInterface);
-        }
-        mbUncrashedThisFrame = false;
-    }
-}
-
-// ============================================================================
 // UpdateCullingGroup @ 0x822BF5B8   (44 insns)
 //
 //   0x822BF5D4  IsActive()                     assert :0x59F == :1439
@@ -2931,38 +1810,1086 @@ void ActiveRaceCar::UpdateCullingGroup(
     }
 }
 
-// ============================================================================
-// DetermineCullingGroup @ 0x822BF4D8   (56 insns)
+// ----------------------------------------------------------------------------
+// RemoveFromCollision @ 0x822BF668   (ghost-car wave 2026-08-17) -- take the car's body out of
+// the scene collision set and arm the "collision state changed" flag the next physics publish
+// reads. Only caller: RemoveFromScene's online-state gate. DWARF BrnActiveRaceCar.h:1044
+// `void RemoveFromCollision(SceneInputInterface *, VehicleInputInterface *)` -- TWO parameters,
+// and the asm agrees that only the FIRST is read (`mr r31,r3 ; mr r28,r4`; r5 is passed by
+// RemoveFromScene and never touched). The second is kept because the console's call site passes
+// it and the DWARF declares it.
 //
-//   0x822BF4E8  IsAttached()                   assert BrnActiveRaceCar.h:0x441 == :1089
-//   0x822BF524  lbz 0xA4(mpRaceCar) ; cmplwi 4 -- RaceCar::GetType()'s own inlined tripwire
-//               "muType < E_RACE_CAR_TYPE_COUNT" (..\..\..\GameSource\World/EntityMod...:577)
-//   0x822BF550  if (type == E_RACE_CAR_TYPE_PLAYER)  return 6
-//   0x822BF56C  IsAttached()                   assert h:1089  (the second inlined GetGlobalRaceCar)
-//   0x822BF598  RaceCar::IsAIDriven()
-//   0x822BF5A0  subfic / subfe / rlwinm 0,29,29 / addi 1   ->   IsAIDriven() ? 5 : 1
-//
-// The branchless tail is `(-(bool) & 4) + 1`, i.e. 5 when AI-driven and 1 otherwise -- it is
-// not a table lookup and there is no fourth value. E_RACE_CAR_TYPE_NETWORK and
-// E_RACE_CAR_TYPE_INACTIVE both fall in the "1" bucket.
-//
-// Bodied here because it has no definition anywhere in the tree and UpdateCullingGroup above
-// would otherwise be an unresolved external (gotcha 12: `cl /c` cannot see that).
-// ============================================================================
-BrnPhysics::Vehicle::SetRaceCarCullingGroupEvent::CullingGroup
-ActiveRaceCar::DetermineCullingGroup()
+//   0x822BF67C  IsActive()                     assert BrnActiveRaceCar.cpp:0x5DC == :1500
+//   0x822BF6B8  stb 1, 0x78D                   mbChangeCollisionState     = true
+//   0x822BF6C0  stb 0, 0x78E                   mbCollisionStateToChangeTo = false
+//   0x822BF6C4  stb 0, 0x78B                   mbAddedForCollision        = false
+//   0x822BF6D4  the gxMessageFilterFlags & 1 debug line ("Removing for collision: " id "\n")
+//   0x822BF738  InSceneUpdateInterface::RemoveForCollision(id64)   <- the FULL 8-byte handle
+//   0x822BF748  stw 0xFFFF, 0x7D0              mCurrentCullingGroup = 0xFFFF
+//   0x822BF74C  IsAttached()                   assert BrnActiveRaceCar.h:0x441 == :1089
+//   then, if mpRaceCar's type byte (+0xA4) is 2, the NETWORK-car arm:
+//       if (miLength >= miMaxLength) the streamed tripwire
+//           "Trying to add/remove race car more than " << miMaxLength << " times in a frame"
+//       post { mHandlingBodyVolumeId, mbAdded = false } onto this car's own
+//           mAddRemoveNetworkCarForCollisionQueue (the AddEvent runs on `this`)
+// The tripwire is the streamed form (CGS_ASSERT_STREAM_AT, ARTIST 0x822BF778), count included.
+// ----------------------------------------------------------------------------
+void ActiveRaceCar::RemoveFromCollision( CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpSceneInterface,
+                                         BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleInterface )
 {
-    // Two inlined GetGlobalRaceCar() reads, each with its IsAttached() assert (BrnActiveRaceCar.h:1089:
-    // ARTIST 0x822BF4E8 and 0x822BF56C), the first followed by IsPlayerDriven()'s muType tripwire
-    // (BrnRaceCar.h:577, 0x822BF52C..0x822BF54C), the second by IsAIDriven()'s. The console
-    // dereferences mpRaceCar unguarded (0x822BF520 lwz r30,0x6F0(r31); lbz 0xA4(r30)).
-    if (GetGlobalRaceCar()->IsPlayerDriven())
+    CGS_ASSERT_AT(IsActive(), "IsActive()", CGS_ARTIST_FILE, 1500);                           // X360 :1500
+    (void)lpVehicleInterface;   // passed by the console's call site; never read by the callee
+
+    mbChangeCollisionState     = true;    // 0x78D
+    mbCollisionStateToChangeTo = false;   // 0x78E
+    mbAddedForCollision        = false;   // 0x78B
+
+    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
     {
-        return KU_CULLING_GROUP_PLAYER_CAR;
+        *CgsDev::Log::gpDebugPrint << "Removing for collision: "
+                                   << static_cast<u64>(mHandlingBodyVolumeId) << "\n";
     }
 
-    return GetGlobalRaceCar()->IsAIDriven() ? KU_CULLING_GROUP_AI_CAR
-                                            : KU_CULLING_GROUP_OTHER_CAR;
+    lpSceneInterface->RemoveForCollision(static_cast<u64>(mHandlingBodyVolumeId));
+
+    mCurrentCullingGroup = 0xFFFF;        // 0x7D0
+
+    CGS_ASSERT_AT(IsAttached(), "IsAttached()", CGS_ARTIST_ABS_BRNACTIVERACECAR_H_FILE, 1089);                       // BrnActiveRaceCar.h:1089
+
+    if (mpRaceCar->GetType() == E_RACE_CAR_TYPE_NETWORK)
+    {
+        CGS_ASSERT_STREAM_AT(mAddRemoveNetworkCarForCollisionQueue.GetLength() <
+                                 mAddRemoveNetworkCarForCollisionQueue.GetMaxLength(),
+                             "Trying to add/remove race car more than "
+                                 << mAddRemoveNetworkCarForCollisionQueue.GetMaxLength()
+                                 << " times in a frame",
+                             CGS_ARTIST_FILE, 1516);   // ARTIST 0x822BF778; the streamed tripwire
+
+        BrnPhysics::Vehicle::VehicleAddedForCollisionEvent lEvent;
+        lEvent.mRaceCarVolumeInstanceId = mHandlingBodyVolumeId;
+        lEvent.mbAdded                  = false;
+        mAddRemoveNetworkCarForCollisionQueue.AddEvent(lEvent);
+    }
+}
+
+// =================================================================================================
+// THE CRASH-EXIT SET   (crash exit wave, 2026-08-25)
+//
+// These four are the consumer end of the crash module's RaceCarCrashCompleteEvent: once the crash
+// module says a wreck is finished, RaceCarEntityModule::ProcessRaceCarCrashCompleteEvents lands
+// here (or on RaceCar::RequestResetOnTrack) and the car becomes drivable again.
+// =================================================================================================
+
+// ----------------------------------------------------------------------------
+// SendAddedRemovedNetworkCarForCollisionEvents (35 insns). Only caller: Update.
+//
+//   assert lpVehicleInput != NULL
+//   for each event of this car's queue (+0x8 is its miLength): GetEvent(i) -> AddEvent on the
+//       interface's queue at +0x20358 (== RecordNetworkCarAddedOrRemovedForCollision)
+//   then zero this car's miLength (the queue is emptied)
+// ----------------------------------------------------------------------------
+void ActiveRaceCar::SendAddedRemovedNetworkCarForCollisionEvents(
+        BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleInput )
+{
+    CGS_ASSERT_AT( lpVehicleInput != 0,
+        "lpVehicleInput != NULL",
+            "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\"
+            "../World/EntityModules/RaceCarEntityModule/BrnActiveRaceCar.cpp", 1545 /* ARTIST 0x822BF864 */);
+
+    for( s32 liEvent = 0; liEvent < mAddRemoveNetworkCarForCollisionQueue.GetLength(); ++liEvent )
+    {
+        lpVehicleInput->RecordNetworkCarAddedOrRemovedForCollision(
+            mAddRemoveNetworkCarForCollisionQueue.GetEvent( liEvent ) );
+    }
+
+    mAddRemoveNetworkCarForCollisionQueue.Clear();
+}
+
+// -------------------------------------------------------------------------------------------------
+// UpdateResetTransform @0x822BF8D0   (the ONLY writer of mPrevTransforms in the image)
+//
+//   0x822BF8E4  bl IsActive ; if (!active) return                    (no assert on this one)
+//   0x822BF900  r11 = this + 0x106 == &mPhysicsState.maWheels[0].mRoadContact.mCollisionTag + 2
+//   0x822BF904  loop x4, stride 0x70 == sizeof(WheelLite):
+//                 lbz  2(r11)   -> mRoadContact.mbIsOnGround      ; 0 -> break, flag = false
+//                 lhz  0(r11)   -> mRoadContact.mCollisionTag lo  ; bit 13 clear -> break, false
+//   0x822BF948  if (flag && !mPhysicsState.mbCrashing(0x52A))  -> record
+//   0x822BF954  else if (mbIsInShowtime(0x788)
+//                        && mPhysicsState.mAboveGroundTestResult.mbValid(0x2C8)
+//                        && that result's tag(0x2C6) is drivable) -> record
+//               else return
+//   0x822BF984  record: if (mPhysicsState.mfTimeInAir(0x4E4) != 0.0f) return
+//   0x822BF994          if (muCurrAISection(0x73E) == 0x7FFF)     return
+//   0x822BF9A0          if (mPrevTransforms.miLength(0x5A0) != 0
+//                           && MagnitudeSquared(mLastRecordedPosition(0x6B0)
+//                                               - mPhysicsState.mTransform.wAxis(0x300)) <= 225.0f)
+//                        return
+//   0x822BFA04          mLastRecordedPosition = mPhysicsState.mTransform.wAxis
+//   0x822BFA14          mPrevTransforms.Push(mPhysicsState.mTransform)     (this+0x2D0)
+//
+// ⭐ THE 15 m GATE IS WHAT MAKES A FOUR-DEEP RING USEFUL. GetResetCoords reads the OLDEST live
+// entry, so the ring is a "roughly 45-60 m back along the road I actually drove" memory, not the
+// last four frames. Recording every frame would make the reset a no-op teleport.
+// ⭐ `mfTimeInAir == 0.0f` is an exact float compare in the asm (`fcmpu` against flt_82001CC0 ==
+// 0.0f), not a tolerance. Kept exact.
+// ⚠️ The second arm (SHOWTIME) uses the single above-ground ray instead of the four wheels,
+// because a car in showtime is tumbling and its wheels are not on anything.
+//
+// ⛔⛔ MEASURED THE DAY IT LANDED: THIS FUNCTION RECORDS NOTHING YET, AND THE REASON IS ONE RUNG
+// UP, NOT HERE. `muCurrAISection` is written by exactly one thing -- RaceCarEntityModule::
+// UpdateRaceCarCollisionTagging, landed alongside this function -- and that reads
+// mPhysicsState.mAboveGroundTestResult, whose PRODUCER (VehicleManager::
+// GenerateAboveGroundLineTests @0x82633990, the only thing in the image that posts an
+// InEventLineTestNearest for a race car) is ABSENT from this tree. A booted drive run says so
+// outright:
+//     [collision-tag] car 0 aboveGroundValid=0 tag=0x-32768 ...   (0xFFFF8000, the CLEAR value)
+//     [rot-ring] player depth=0 aiSection=32767 inSystem=0
+// so this function's `muCurrAISection == KI_INVALID_SECTION_INDEX` gate refuses every frame.
+// ⭐ THAT IS NOT A REASON TO WITHHOLD IT. The wheel contacts ARE real on the same run
+// (wheel0OnGround=1, wheel0Tag drivable), the function sits at the console's own call site, and
+// its consumer GetResetCoords has a SECOND arm that works today. The moment the above-ground
+// round trip lands, the ring fills with no further change here.
+// DELETE-WHEN [rot-ring] reports a non-zero depth on a drive run.
+// -------------------------------------------------------------------------------------------------
+void ActiveRaceCar::UpdateResetTransform()
+{
+    if( IsActive() )
+    {
+        bool lbAllWheelsValid = true;
+        for( s32 liWheelIndex = 0; liWheelIndex < 4; ++liWheelIndex )
+        {
+            const BrnPhysics::Vehicle::Wheel::RoadContact* lpRoadContact =
+                &mPhysicsState.maWheels[liWheelIndex].mRoadContact;
+
+            if( !lpRoadContact->mbIsOnGround || !lpRoadContact->mCollisionTag.IsDrivable() )
+            {
+                lbAllWheelsValid = false;
+                break;
+            }
+        }
+
+        if( ( lbAllWheelsValid && !mPhysicsState.mbCrashing )
+            || ( mbIsInShowtime
+                 && mPhysicsState.mAboveGroundTestResult.mbValid
+                 && mPhysicsState.mAboveGroundTestResult.mCollisionTag.IsDrivable() ) )
+        {
+            if( mPhysicsState.mfTimeInAir == 0.0f && muCurrAISection != BrnWorld::KI_INVALID_SECTION_INDEX )
+            {
+                if( mPrevTransforms.GetLength() == 0
+                    || rw::math::vpu::MagnitudeSquared( mLastRecordedPosition - mPhysicsState.mTransform.Pos() )
+                           > KF_PREV_TRANSFORM_MIN_DISTANCE * KF_PREV_TRANSFORM_MIN_DISTANCE )
+                {
+                    mLastRecordedPosition = mPhysicsState.mTransform.Pos();
+                    mPrevTransforms.Push( &mPhysicsState.mTransform );
+                }
+            }
+        }
+    }
+}
+
+// ============================================================================
+// ⭐⭐ UpdateEngineState @ 0x822A4F50   (163 instructions)   -- COMPLETE
+//   (engine wave 2026-08-12)
+//
+// THE IGNITION. Pressing the gas (or the brake) starts the engine:
+//   OFF --(demand)--> STARTING --(1.2 s)--> RUNNING --(15 s idle)--> STOPPING --(0.5 s)--> OFF
+// and RUNNING is the state ProcessPlayerVehicleInput @0x822FFE30 requires before it fills the
+// driver-controls record with anything but zeros. Nothing else in the XEX writes meEngineState
+// away from OFF, and ActiveRaceCar::Attach parks the junkyard player car at OFF by design.
+//
+// ---- SIGNATURE (see the header banner; every argument traced to a named module member) -----
+// Hex-Rays' a5/a6/a7 are the phantom GPR shadows the PPC ABI reserves for f1/f2/f3; the body
+// never touches r4/r5/r6.
+//
+// ---- CONSTANTS (rodata, read out of the asm) -----------------------------------------------
+//   flt_8201497C = 0.05f   the throttle/brake dead-band       (0x822A4F78/7C/84)
+//   flt_82014980 = 1.2f    STARTING -> RUNNING crank time     (0x822A50B8)
+//   flt_82014984 = 2.0f    |mfSpeedMPH| that keeps it RUNNING (0x822A510C)
+//   flt_82014988 = 15.0f   RUNNING -> STOPPING idle timeout   (0x822A5120)
+//   flt_820147FC = 0.5f    STOPPING -> OFF                    (0x822A5164)
+//   flt_82001CC0 = 0.0f    this file's own zero
+//
+// ---- THE TWO NON-OBVIOUS BRANCHES ----------------------------------------------------------
+// * 0x822A51BC (the `mbEnableEngineSwitchOff == false` / "not my car" arm) is
+//     cntlzw r11, state ; extrwi r11,r11,1,26 ; xori r11,r11,1 ; addi r11,r11,1
+//   cntlzw is 32 only when state == 0, and bit 26 (big-endian numbering) is the 0x20 bit of
+//   that count, so the whole sequence is exactly
+//     meEngineState = (meEngineState == OFF) ? STARTING : RUNNING;
+//   i.e. a car that may not switch its engine off is dragged toward RUNNING every frame.
+// * case STOPPING's `bne cr6, loc_822A50C8` (0x822A5158) jumps into case STARTING's tail --
+//   the shared "time = 0; state = RUNNING" epilogue (Hex-Rays' LABEL_21).
+//
+// ⚠️ NOT A DIVERGENCE: the console's `if (v13 && !a9)` in case OFF is the reason the car does
+// not crank on the car-select screen. It is reproduced verbatim.
+// ----------------------------------------------------------------------------
+void ActiveRaceCar::UpdateEngineState(f32 lfTimeStep,
+                                      f32 lfPlayerAcceleration,
+                                      f32 lfPlayerBraking,
+                                      bool lbIsInOnlineGameMode,
+                                      bool lbInCarSelect)
+{
+
+    // 0x822A4F78..0x822A4F9C. An online car is always treated as "the driver is asking for
+    // throttle" -- a remote car's engine must not idle itself off on our machine.
+    bool lbPlayerIsTryingToMove = ( lfPlayerAcceleration > KF_MIN_ACCELERATION_FOR_ENGINE )
+                               || ( lfPlayerBraking      > KF_MIN_ACCELERATION_FOR_ENGINE )
+                               || lbIsInOnlineGameMode;
+
+    if( !IsActive() )
+    {
+        mfEngineStateTime = 0.0f;                                        // 0x822A4FC0
+        return;
+    }
+
+    // 0x822A4FD0..0x822A4FF0. mbEnableEngineSwitchOff (+0x770) / mbIsInGameMode (+0x777) are the
+    // same pair ActiveRaceCar::Attach uses to decide the seed state.
+    if( !mbEnableEngineSwitchOff || ( mbIsInGameMode && !lbInCarSelect ) )
+    {
+        // 0x822A51BC -- see the banner.
+        mfEngineStateTime = 0.0f;
+        meEngineState =
+            ( meEngineState == RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_OFF )
+                ? RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_STARTING
+                : RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_RUNNING;
+        return;
+    }
+
+    // 0x822A4FF4..0x822A5038. A crashing car's engine is forced RUNNING out of STARTING or
+    // STOPPING (so the wreck keeps its engine note) and its timer is cleared either way.
+    if( IsCrashing() )
+    {
+        mfEngineStateTime = 0.0f;
+        if( meEngineState == RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_STARTING
+         || meEngineState == RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_STOPPING )
+        {
+            meEngineState = RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_RUNNING;
+        }
+        return;
+    }
+
+    switch( meEngineState )                                              // 0x822A503C jump table
+    {
+    case RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_OFF:      // 0x822A506C
+        // ⭐ THE GAS PEDAL. `&& !lbInCarSelectScreen` is the console's own: the car on the
+        // car-select podium never cranks, however hard the pad is pushed.
+        if( lbPlayerIsTryingToMove && !lbInCarSelect )
+        {
+            mfEngineStateTime = 0.0f;
+            meEngineState = RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_STARTING;
+        }
+        break;
+
+    case RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_STARTING: // 0x822A50A4
+        if( lbPlayerIsTryingToMove )
+        {
+            mfEngineStateTime = mfEngineStateTime + lfTimeStep;
+            if( mfEngineStateTime > KF_ENGINE_START_UP_TIME )
+            {
+                mfEngineStateTime = 0.0f;
+                meEngineState = RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_RUNNING;
+            }
+        }
+        else
+        {
+            // Let go mid-crank and it drops straight back to OFF -- note the console does NOT
+            // clear the timer here (0x822A50E8 stores only the state).
+            meEngineState = RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_OFF;
+        }
+        break;
+
+    case RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_RUNNING:  // 0x822A50F8
+        // Demand, or still rolling faster than 2 mph, keeps it running -- and the console
+        // reaches the shared `mfEngineStateTime = 0` epilogue at 0x822A4FB8 to do it.
+        if( lbPlayerIsTryingToMove
+         || rw::math::fpu::Abs( mPhysicsState.mfSpeedMPH ) > KF_MAX_SPEED_FOR_IDLE_MPH )
+        {
+            mfEngineStateTime = 0.0f;
+        }
+        else
+        {
+            mfEngineStateTime = mfEngineStateTime + lfTimeStep;
+            if( mfEngineStateTime > KF_IDLE_TIME_FOR_ENGINE_OFF )
+            {
+                mfEngineStateTime = 0.0f;
+                meEngineState = RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_STOPPING;
+            }
+        }
+        break;
+
+    case RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_STOPPING: // 0x822A5150
+        if( lbPlayerIsTryingToMove )
+        {
+            mfEngineStateTime = 0.0f;
+            meEngineState = RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_RUNNING;
+        }
+        else
+        {
+            mfEngineStateTime = mfEngineStateTime + lfTimeStep;
+            if( mfEngineStateTime > KF_ENGINE_STOPPING_TIME )
+            {
+                meEngineState = RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_OFF;
+                mfEngineStateTime = 0.0f;
+            }
+        }
+        break;
+
+    default:                                                            // 0x822A5190
+        CGS_FAIL_AT("How did it get here?", CGS_ARTIST_FILE, 1743);                     // X360 :1743
+        break;
+    }
+}
+
+// ============================================================================
+// UpdateCarSelectStateOnline @ 0x822BFA30 (crash parity G60-D6, 2026-09-24)
+//
+//   0x822BFA44  bl IsAttached ; beq -> 0x822BFB44: stb 0, 0x79A (mbIsInCarSelectOnline) ; return
+//   0x822BFA58  IsAttached assert (BrnActiveRaceCar.h:1089, the inlined GetGlobalRaceCar)
+//   0x822BFA88  lwz 0x6F0 ; lbz 0xA4 ; cmplwi 2 -- the raw type byte; not NETWORK fires the
+//               StrStream assert "Trying to update a non-network car car select state" (:1763)
+//   0x822BFB04  (0x79A != 0) vs (lbInCarSelect != 0): on a difference stb 1, 0x79B
+//               (mbCarSelectOnlineStateChanged), then stb lbInCarSelect, 0x79A.
+// ============================================================================
+void ActiveRaceCar::UpdateCarSelectStateOnline( bool lbInCarSelect )
+{
+    if( IsAttached() )
+    {
+        CGS_ASSERT_STREAM_AT( GetGlobalRaceCar()->GetType() == E_RACE_CAR_TYPE_NETWORK,
+                              "Trying to update a non-network car car select state", CGS_ARTIST_FILE, 1763 );
+
+        if( ( mbIsInCarSelectOnline && !lbInCarSelect ) || ( !mbIsInCarSelectOnline && lbInCarSelect ) )
+        {
+            mbCarSelectOnlineStateChanged = true;
+        }
+
+        mbIsInCarSelectOnline = lbInCarSelect;
+    }
+    else
+    {
+        mbIsInCarSelectOnline = false;
+    }
+}
+
+// =================================================================================================
+// THE RESET-ON-TRACK RING  (aicar_reset wave 2026-08-26)
+// =================================================================================================
+// Three console functions -- SetAISection, UpdateResetTransform, GetResetCoords -- that between
+// them answer "where does a crashed car go back". See the block banner on their declarations in
+// BrnActiveRaceCar.h for the four-banner claim they retire.
+//
+// ⭐ THE SURFACE COLLISION TAG IS THE AI SECTION INDEX. Nothing here queries the AI road network:
+// BrnWorld::CollisionTag is {u16 mu16GroupTag; u16 mu16MaterialTag} and GetAISectionIndex() is
+// `mu16GroupTag & KU_MAX_AI_SECTION_INDEX`. The section index is baked into the world's own
+// collision surfaces and arrives with every above-ground ray hit.
+//
+// AboveGroundTestResult::mCollisionTag is a BrnWorld::CollisionTag: the +0x24 halfword is the GROUP
+// tag (the section index), the +0x26 halfword the MATERIAL tag (the DRIVEABLE flag).
+// =================================================================================================
+
+// ============================================================================
+// RequestPlaceOnTrack @ 0x822BFB58   (drivable wave 2026-08-01)
+//
+// The only way a car asks to be dropped onto the road surface. Two producers on this
+// build: RaceCarEntityModule::PlaceRaceCarOnLoad @0x822CE588 (the moment a car's
+// resources finish streaming, which is the start-of-game path) and
+// HandleResetPlayerCarAction's TELEPORT arm.
+//
+// ⭐ ARGUMENTS RECOVERED FROM THE ASM, not the pseudocode -- incident TEN of the
+// dropped-argument rule and the SECOND time it is the vector registers:
+//   v1  = lPosition      (`vmr128 v126, v1`, stored to +0x7A0)
+//   v2  = lDirection     (`vmr128 v127, v2`, stored to +0x7B0)
+//   fp1 = lfSpeed        (stored to +0x7C0)
+// Hex-Rays renders the whole thing as `RequestPlaceOnTrack(int a1, double a2)`.
+//
+// Note the LATCH: every store sits inside `if (!mbToBePlacedOnTrack)`, so a second
+// request arriving while one is still pending is IGNORED -- that is console behaviour,
+// and it is why PlaceOnTrackManager::PrePhysicsUpdate must Clear before it resets.
+// ============================================================================
+void ActiveRaceCar::RequestPlaceOnTrack( Vector3 lPosition, Vector3 lDirection,
+                                         f32 lfSpeed )
+{
+    CGS_ASSERT_AT(IsAttached(), "IsAttached()", CGS_ARTIST_FILE, 1801);                        // BrnActiveRaceCar.cpp:1801
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(lDirection),
+               "RwMath::IsValid( lDirection )", CGS_ARTIST_FILE, 1802);                     // :1802
+    CGS_ASSERT_AT(BrnMath::IsNormal(lDirection),
+               "BrnMath::IsNormal( lDirection )", CGS_ARTIST_FILE, 1803);                   // :1803
+
+    if( !mbToBePlacedOnTrack )
+    {
+        mfPlaceOnTrackSpeed    = lfSpeed;                            // +0x7C0
+        mPlaceOnTrackPosition  = lPosition;                          // +0x7A0
+        mPlaceOnTrackDirection = lDirection;                         // +0x7B0
+        mbToBePlacedOnTrack    = true;                               // +0x7C4
+
+        CGS_ASSERT_AT(mfPlaceOnTrackSpeed >= 0.0f, "mfPlaceOnTrackSpeed >= 0.0f", CGS_ARTIST_FILE, 1813);   // :1813
+    }
+}
+
+// ----------------------------------------------------------------------------
+// ⭐⭐ UpdatePhysicsState @ 0x822D4418 -- THE PHYSICS -> RENDER SEAM (physics wave 1).
+//
+// One frame's published BrnPhysics::Vehicle::RaceCarState becomes this car's pose. Decoded
+// instruction by instruction from the X360 asm (0x822D4418..0x822D48F4); the pseudocode was
+// not used for anything (it renders the third argument as a bare `int a3` and an earlier
+// scoping pass mistook that for a timestep -- it is the world map, see the header).
+//
+//   0x822D4430  IsActive()                                       assert :0x733 == :1843
+//   0x822D4464  lpState != NULL                                  assert :0x734 == :1844
+//   0x822D4488  lwz r11,0x6F0(r29) -> mpRaceCar != NULL          assert :0x735 == :1845
+//   0x822D44B0  addi r27, r23, 0x1F0                             r27 = &lpState->mTransform
+//   0x822D44B8..0x822D4700  four vcmpeqfp. NaN sweeps over the four rows of that matrix;
+//               on failure the console composes "Bad racecar matrix coming from physics."
+//               + the car's name + ", transform: " + the matrix into the assert buffer and
+//               fires :0x736 == :1846. Reproduced as ONE CGS_ASSERT over the whole affine
+//               (rw::math::vpu::IsValid is exactly that four-row finite sweep); the string
+//               composition is diagnostic-only and is not rebuilt by hand.
+//   0x822D4704  li r5,0x460 ; mr r4,r23 ; addi r3,r29,0xE0 ; bl XMemCpy
+//                                                            ⭐ mPhysicsState = *lpState
+//   0x822D4718  IsAttached()                                     assert (BrnActiveRaceCar.h:0x441)
+//   0x822D475C  RaceCar::UpdatePositioningData(mpRaceCar, &lpState->mTransform, lpWorldMap)
+//   0x822D4764  IsAttached()                                     assert (same site)
+//   0x822D4798  RaceCar::UpdateVelocity(mpRaceCar, lpState->mLinearVelocity)  (lvx128 @+0x330)
+//   0x822D47A4  CalcBodyTransform(local) ; 4 x stvx128 into this+0x7E0
+//                                                            ⭐ mRenderParams.SetBodyTransform
+//   0x822D47E8..0x822D485C  the four-wheel loop: copy lpState->maWheelTransforms[i]
+//               (state+0x230+64i) into mRenderParams.mWheelTransforms[i] (this+0x1020+64i)
+//               and lpState->mabWheelExists[i] (state+0x446+i) into
+//               mRenderParams.mabWheelExists[i] (this+0x1560+i). The bound assert the loop
+//               carries is GetWheelTransform's own (< 6, the RENDER array's width) and it is
+//               reproduced by calling that accessor; the loop itself runs 0..3, the width of
+//               the STATE array.
+//   0x822D4860  mRenderParams.mbCrashing (this+0x1BE5) = lpState->mbCrashing (state+0x44A)
+//   0x822D4870  mRenderParams.mbIsHidden (this+0x1BEB) = lpState->mbIsHidden (state+0x452)
+//   0x822D4864..0x822D48F4  the three-way brake/reverse/engine-off tail on meEngineState
+//               (this+0x768) and lpState->mi8Gear (state+0x444) -- see the code below.
+//
+// The RaceCarState "+4" layout pin: every state offset this body touches -- 0x444 mi8Gear,
+// 0x446 mabWheelExists[0], 0x44A mbCrashing, 0x452 mbIsHidden, 0x40C mfBrake -- lands on those
+// members ONLY with the 8-byte mCarAssetAttribKey (BrnVehicleEvents.h's banner). Under a
+// 4-byte key every one of them is off by one member.
+//
+// LIVE: the console's only caller, RaceCarEntityModule::ReadUpdatedActiveRaceCarDataFromPhysics
+// @0x822E87B8, runs every PostPhysics frame with its mUsedRaceCars gate passing (vehicle-manager
+// ProcessCreateEvents + WriteOutVehicleStats are landed and mounted), so this body owns
+// mPhysicsState and the render pose.
+// ----------------------------------------------------------------------------
+void ActiveRaceCar::UpdatePhysicsState(const BrnPhysics::Vehicle::RaceCarState* lpState,
+                                       CgsWorld::WorldMap2D* lpWorldMap)
+{
+    CGS_ASSERT_AT(IsActive(), "IsActive()", CGS_ARTIST_FILE, 1843);
+    CGS_ASSERT_AT(lpState != 0, "lpState != NULL", CGS_ARTIST_FILE, 1844);
+    CGS_ASSERT_AT(mpRaceCar != 0, "mpRaceCar != NULL", CGS_ARTIST_FILE, 1845);
+    CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lpState->mTransform),
+                         "Bad racecar matrix coming from physics. Racecar " << meActiveRaceCarIndex << ", transform: "
+                             << lpState->mTransform,
+                         CGS_ARTIST_FILE, 1846);
+
+    mPhysicsState = *lpState;
+
+    GetGlobalRaceCar()->UpdatePositioningData(lpState->mTransform, lpWorldMap);
+    GetGlobalRaceCar()->UpdateVelocity(lpState->mLinearVelocity);
+
+    Matrix44Affine lBodyTransform;
+    CalcBodyTransform(&lBodyTransform);
+    mRenderParams.SetBodyTransform(lBodyTransform);
+
+    for (u8 luCount = 0; luCount < 4; ++luCount)
+    {
+        mRenderParams.SetWheelTransform(luCount, lpState->maWheelTransforms[luCount]);
+        mRenderParams.SetWheelExists(luCount, lpState->mabWheelExists[luCount]);
+    }
+
+    mRenderParams.SetCrashing(lpState->mbCrashing);
+    mRenderParams.SetRaceCarHidden(lpState->mbIsHidden);
+
+    // The lights follow the engine: with it off nothing is lit, in reverse (mi8Gear 0) the reversing
+    // light replaces the brake light, and otherwise the brake decides.
+    if (meEngineState == RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_RUNNING
+        || meEngineState == RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_STARTING)
+    {
+        if (lpState->mi8Gear != 0)
+        {
+            mRenderParams.SetReversing(false);
+            SetBraking(lpState->mfBrake > 0.0f);
+        }
+        else
+        {
+            mRenderParams.SetReversing(true);
+            mRenderParams.SetBraking(false);
+        }
+        mRenderParams.SetEngineOff(false);
+    }
+    else
+    {
+        SetBraking(false);
+        mRenderParams.SetReversing(false);
+        mRenderParams.SetBraking(false);
+        mRenderParams.SetEngineOff(true);
+    }
+}
+
+// -------------------------------------------------------------------------------------------------
+// SetAISection @0x822A51F0
+//
+//   0x822A51F0  bl IsActive ; assert "IsActive()"                    (BrnActiveRaceCar.cpp:1911)
+//   if (index == 0x7FFF) { muPrevAISection = muCurrAISection;        (sth 0x73E -> 0x73C)
+//                          mbInsideAISectionSystem = false;          (stb 0, 0x771)
+//                          muCurrAISection = 0x7FFF; return; }
+//   if (!mbInsideAISectionSystem)      { muCurrAISection = index; muPrevAISection = 0x7FFF; }
+//   else if (index != muCurrAISection) { muPrevAISection = muCurrAISection; muCurrAISection = index; }
+//   mbInsideAISectionSystem = true;
+//
+// ⭐ THE ENTER/LEAVE ASYMMETRY IS THE CONSOLE'S, NOT A SIMPLIFICATION. Entering the system from
+// outside stamps muPrevAISection with the INVALID sentinel rather than with whatever stale section
+// the car left the system at -- so "which section did I come from" is only ever answered from a
+// contiguous run inside the system. Reproduced verbatim.
+// -------------------------------------------------------------------------------------------------
+void ActiveRaceCar::SetAISection( u32 luSection )
+{
+    CGS_ASSERT_AT( IsActive(), "IsActive()",
+            "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\"
+            "../World/EntityModules/RaceCarEntityModule/BrnActiveRaceCar.cpp", 1911 /* ARTIST 0x822A5224 */ );
+
+    // Shape as LegacySrc BrnActiveRaceCar.h's SetAISection (one if/else; the two inner arms share
+    // their curr/prev store tail at 0x822A5284).
+    if( luSection == BrnWorld::KI_INVALID_SECTION_INDEX )
+    {
+        mbInsideAISectionSystem = false;
+        muPrevAISection         = muCurrAISection;
+        muCurrAISection         = BrnWorld::KI_INVALID_SECTION_INDEX;
+    }
+    else
+    {
+        if( !mbInsideAISectionSystem )
+        {
+            muPrevAISection = BrnWorld::KI_INVALID_SECTION_INDEX;
+            muCurrAISection = luSection;
+        }
+        else
+        {
+            if( luSection != muCurrAISection )
+            {
+                muPrevAISection = muCurrAISection;
+                muCurrAISection = luSection;
+            }
+        }
+
+        mbInsideAISectionSystem = true;
+    }
+}
+
+// -------------------------------------------------------------------------------------------------
+// CalculateWheelAngularVelocities   (41 instructions)   -- wheel-blur wave 2026-09-12
+//
+// ⭐⭐ THE MISSING PRODUCER OF RACE-CAR WHEEL BLUR. The renderer picks a per-wheel technique
+// by comparing mRenderParams.mafWheelAngularVelocities[i] against the 30 rad/s wheel-blur
+// threshold; this is the ONLY thing in the game that writes that array for a race car. With it
+// absent every wheel read 0 rad/s, so no race-car wheel could ever pick the blurred variant
+// (traffic has no such hole -- its module derives the same quantity from the vehicle speed).
+//
+// The body is four unrolled copies of one statement, one per ROAD wheel: take the wheel's
+// signed spin rate from the published physics snapshot, drop the sign (the blur test only
+// cares how fast, not which way), and scale it by this frame's time-step multiplier so the
+// smear tracks slow motion instead of ignoring it. The multiplier is the same one the module
+// latches alongside its time step, handed down through Update.
+//
+// Both ends are named members of committed sub-objects: the source is
+// mPhysicsState.maWheels[i].mfRadiansPerSecond (WheelLite +0x44, published by the vehicle
+// output interface) and the destination is mRenderParams.mafWheelAngularVelocities[i]
+// (RenderParams +0xD8C), reached through the accessor that already exists for it.
+//
+// The leading IsAttached() tripwire is the console's own.
+// -------------------------------------------------------------------------------------------------
+void ActiveRaceCar::CalculateWheelAngularVelocities(f32 lfTimeStepMultiplier)
+{
+    // The IsAttached() assert (BrnActiveRaceCar.h:1096) is GetPhysicsState()'s own.
+    const BrnPhysics::Vehicle::WheelLite* lpaWheelArray = GetPhysicsState()->maWheels;
+    RenderParams*                         lpRenderParams = GetRenderParams();
+
+    const u32 KU_ROAD_WHEEL_COUNT = 4;
+    for( u32 luWheelIndex = 0; luWheelIndex < KU_ROAD_WHEEL_COUNT; ++luWheelIndex )
+    {
+        lpRenderParams->SetWheelAngularVelocity(
+            luWheelIndex,
+            std::fabs( lpaWheelArray[luWheelIndex].mfRadiansPerSecond ) * lfTimeStepMultiplier );
+    }
+}
+
+// ============================================================================
+// IsWrecked @ 0x822BFDA0   (player-input wave 2026-08-11)
+//
+// LANDED as an absent callee of RaceCarEntityModule::ProcessPlayerVehicleInput @0x822FFE30,
+// which uses `IsCrashing() && IsWrecked()` to decide whether to zero the player's driver
+// controls (and, in Showtime, slam brake + handbrake to 1.0f) for the frame.
+//
+// The console body is a five-stage early-out ladder; every offset it touches maps to a NAMED
+// member of this class or of mPhysicsState (RaceCarState @+224):
+//   0x822BFDB4  lbz  0x782(this)          -> mbIsWrecked                       -> return true
+//   0x822BFDDC  IsAttached() assert       -> BrnActiveRaceCar.h:1089
+//   0x822BFE10  RaceCar::IsPlayerDriven(mpRaceCar)                             -> !player => true
+//   0x822BFE24  IsAttached()              -> not attached => false  (NOT an assert; a test)
+//   0x822BFE3C  lbz  0x44C(state)         -> RaceCarState +0x44C               -> mbIsDriveable
+//                                            == false => true
+//   0x822BFE50  lbz  0x1E8(state)         -> 488-448 == AboveGroundTestResult +40 -> mbValid
+//                                            == false => false
+//   0x822BFE60  lfs  0x4E4(this)          -> 1252-224 == RaceCarState +1028    -> mfTimeInAir
+//                                            > 0.0f => false
+//   0x822BFE88  IsCrashing()              -> false => false
+//   0x822BFEA0  lwz  0x1E4(state) ; the low halfword ; >>14 &1
+//                                         -> 484-448 == AboveGroundTestResult +36 ->
+//                                            mCollisionTag, bit 14 == KU_COLLISION_FLAG_FATAL
+//                                            (16384). Set => true, clear => false.
+// i.e. "a player car counts as wrecked once it is undriveable, or once it is crashing on the
+// ground against a FATAL surface".
+//
+// ⚠️ TWO NOTES FOR THE VERIFIER.
+//  1. The `IsAttached()` at 0x822BFDDC is the ASSERT (BrnActiveRaceCar.h:1089, non-fatal, falls
+//     through) and the one at 0x822BFE24 is a REAL test whose false arm returns false. They are
+//     two different call sites and the pseudocode renders them identically; both are reproduced.
+//  3. ⚠️ THREE CITATIONS CORRECTED 2026-08-11 (consolidation wave): the assert-arm IsAttached was
+//     cited @0x822BFDC8 and IsPlayerDriven @0x822BFE00 -- both off by one call-setup block; the
+//     real sites are 0x822BFDDC and 0x822BFE10. And the mbIsDriveable line read
+//     "`lbz 0x44C(state)` -> 1100-224 == RaceCarState +0x44C", which does not compute
+//     (1100 - 224 == 876, not 1100): 0x44C is ALREADY relative to GetPhysicsState()'s return, so
+//     there is no +224 class offset to take back off it and the "-224" was spurious. (The two
+//     neighbouring lines that DO subtract are correct and untouched: +0x4E4 is `this`-relative,
+//     hence 1252-224 == 1028, and +0x1E8/+0x1E4 subtract the 448-byte AboveGroundTestResult seat
+//     inside RaceCarState.)
+//  2. The fatal bit is BrnWorld::KU_COLLISION_FLAG_FATAL (== 16384 == bit 14) of the tag's
+//     material half, which is what the console's `lhz +2 ; srwi 14` extracts.
+// ============================================================================
+bool ActiveRaceCar::IsWrecked() const
+{
+    if( mbIsWrecked )                                                // +0x782
+    {
+        return true;
+    }
+
+    // GetGlobalRaceCar() carries the IsAttached() assert (BrnActiveRaceCar.h:1089, 0x822BFDDC).
+    if( !GetGlobalRaceCar()->IsPlayerDriven() )
+    {
+        return true;
+    }
+
+    if( IsAttached() )
+    {
+        if( !GetPhysicsState()->mbIsDriveable )
+        {
+            return true;
+        }
+
+        if( GetPhysicsState()->mAboveGroundTestResult.mbValid && !IsInAir() && IsCrashing() )
+        {
+            const CollisionTag lCollisionTag = GetPhysicsState()->mAboveGroundTestResult.mCollisionTag;   // 0x822BFEA0..0x822BFEA8: whole-word copy
+            if( lCollisionTag.IsFatal() )                            // BrnCollisionTag.h:149 inline
+            {
+                return true;
+            }
+        }
+    }
+
+    return false;
+}
+
+}
+
+// ============================================================================
+// FOLDED FROM BrnActiveRaceCar_wQ5_01.cpp (wave Q5) on 2026-09-15 by tools/work/fold_partfiles.py.
+// The partfile's own header follows verbatim (its address annotations are the
+// evidence trail); its bodies come after it.
+// ============================================================================
+// ============================================================================
+// BrnWorld::ActiveRaceCar -- THE SCENE ADD CHAIN (wave Q5, 2026-08-18).
+//
+// The exact inverse of the Detach chain that already lives in BrnActiveRaceCar.cpp, and
+// the missing half of car-vs-prop collision: without these six bodies a race car has no
+// scene entity, no collision volume, no volume instance and no collision registration, so
+// no broad-phase pair between a car and a smash gate can exist even once the scene
+// manager's own volume legs land.
+//
+// Reconstructed from BURNOUT_X360_ARTIST.XEX, RAW ASSEMBLY (the Hex-Rays pseudocode for
+// AddToScene is not usable -- it renders the whole VMX half as inline asm, drops the
+// AddEntity centre vector, and mis-pairs the AddDynamicVolume id):
+//   ActiveRaceCar::OnHandlingModelAdded      @ 0x822F7EF8   (41 insns)
+//   ActiveRaceCar::AddToScene                @ 0x822EB768  (332 insns)
+//   ActiveRaceCar::AddToCollision            @ 0x822D41F0  (138 insns)
+//   ActiveRaceCar::SendSceneUpdatesPostPhysics @ 0x822EB6B0 (46 insns)
+//   ActiveRaceCar::UpdateCullingGroup        @ 0x822BF5B8   (44 insns)
+//   ActiveRaceCar::DetermineCullingGroup     @ 0x822BF4D8   (56 insns)
+//
+// A PARTFILE and not an addition to BrnActiveRaceCar.cpp: that file was already 1,557 lines
+// and was live in other sessions' checkouts this wave; the same ledger TU
+// (class:BrnWorld::ActiveRaceCar) owns both. MOUNTED -- tools/build/build_game_exe.bat:228,
+// immediately after BrnActiveRaceCar.cpp at :227 (the line caradd.owner.md §8 asked for; the
+// conductor added it 2026-08-18).
+//
+// ---------------------------------------------------------------------------
+// BOTH OF AddToScene's FLAGGED LEGS ARE NOW LANDED. The two flags are kept as a record of
+// what they were and what unblocked them -- neither is an outstanding park any more:
+//
+//   [FLAG BLOCKED 1] -- ⭐ RETIRED 2026-08-18 (wave Q5 finisher). The AddDynamicVolume POST
+//     needed the DWARF's 64-bit form, and it now exists:
+//       CgsSceneManagerIO_SceneUpdate.h:367 (dumpfile :455)
+//           void AddDynamicVolume(VolumeId, const VolRef::Volume*, VolumeTypeFlags)
+//     landed as `AddDynamicVolume(VolumeId, const void*, u8)` beside the committed fitted
+//     32-bit `AddDynamicVolume(EntityId, const void*, u8)` form, with the same one X360 body
+//     (0x822B1518, which stores the whole 64-bit r4). The call below is now live. Kept as a
+//     record of WHY the EntityId form is not a substitute: the console passes the WHOLE
+//     8-byte mHandlingBodyVolumeId (`ld r11,0xD0(r30) ; std ; ld r4,0(r10)`
+//     @0x822EBBFC..0x822EBC04) and for a race car the entity word lives in the HIGH dword
+//     while the LOW dword is IDENTICALLY ZERO (Attach seeds `muId = 0` then only
+//     SetEntityIDOwner/SetEntityIDEntityIndex, both of which write the high dword --
+//     BrnActiveRaceCar.cpp:290-292), so narrowing to u32 would post volume key 0 for all
+//     eight cars. Same width trap wave Q4 recorded for AddVolumeInstance / AddForCollision.
+//
+//   [FLAG BLOCKED 2] -- ⭐ RETIRED 2026-08-18 (wave Q5 finisher). The volume's own TRANSFORM
+//     row. The console re-reads the freshly built box at lpVolume+0x30 -- the Volume record's
+//     translation row -- and pulls its Y down by the same half-delta it just added to the Y
+//     half-extent (0x822EBBD4..0x822EBBF8: `lvx v0,[vol+0x30] ; vsubfp v0,v0,v124 ;
+//     vrlimi v13,v0,4,0 ; stvx v13,[vol+0x30]`), so the box grows DOWNWARD only and its top
+//     face stays on the authored handling-body top. It was blocked on the 128-byte
+//     PLACEHOLDER rw::collision::BoxVolume (`{u32 muVolumeType; f32 mafParams[3];
+//     u8 maPad[112];}`, no transform member at all). The REAL 96-byte
+//     rw::collision::Volume/BoxVolume landed in vendor/renderware/collision/CollisionVolume.hpp
+//     on 2026-08-18 (the rwcollision owner's own file), so this leg -- and the console's real
+//     `static BoxVolume* Initialize(const rw::Resource&, Vector3)` @0x82BAA188 with its
+//     stack-staged resource -- are both transcribed below.
+//     ⚠️ MOUNT DEPENDENCY, REPORTED NOT MADE: the bodies for BoxVolume::BoxVolume
+//     @0x82BAA0F0, BoxVolume::Initialize @0x82BAA188 and BoxVolume::GetBBox @0x82BA9FC8 live
+//     in vendor/renderware/collision/BoxVolume.cpp, which is NEW and NOT YET on
+//     tools/build/build_game_exe.bat. Until that echo line is added this TU compiles but the
+//     exe cannot link (LNK2019 on BoxVolume::Initialize). GetBBox is additionally not
+//     callable from here at all -- its out-parameter type rw::collision::AABBox is only
+//     forward-declared in CollisionVolume.hpp on purpose (AABBox.hpp drags in the
+//     rw::math::vpu vocabulary this game TU cannot take), which is why the two "Invalid
+//     handling body" tripwires stay algebraically folded rather than calling it.
+//
+// Everything else in all six bodies is real and lands: the entity, its centre and its
+// bounding radius, the box half-extents (including the deformation-spec read the old
+// OnResourcesLoaded banner said was unreachable -- it is reachable through the handle), the
+// two "Invalid handling body" tripwires, the volume instance, the collision registration,
+// the culling group and its per-frame republish.
+// ============================================================================
+
+namespace BrnWorld
+{
+// -------------------------------------------------------------------------------------------------
+// IsDeformationFixedAfterCrash @ 0x822BFED8   (52 insns)
+//
+// The same family as IsDriveableAfterCrash MINUS the orientation test, and with every arm's
+// polarity flipped: a non-player type, a wrecked car, a clear front ray and "not in a game mode"
+// all return TRUE, and only "front ray occluded AND in a game mode" returns false.
+// -------------------------------------------------------------------------------------------------
+bool ActiveRaceCar::IsDeformationFixedAfterCrash() const
+{
+    if (GetGlobalRaceCar()->IsPlayerDriven() && !IsWrecked() && mPhysicsState.mbIsFrontRayOccluded)
+    {
+        if (mbIsInGameMode)
+            return false;
+    }
+    return true;
+}
+
+// -------------------------------------------------------------------------------------------------
+// IsDriveableAfterCrash @ 0x822D48F8   (88 insns)
+//
+//   0x822D4910  CGS_ASSERT(IsAttached())                       BrnActiveRaceCar.h:1089
+//   0x822D4930  lwz r, 0x6F0(this) ; lbz 0xA4(raceCar)         mpRaceCar->GetType(), asserted < 4
+//   0x822D4954  if (type != 0 /*E_RACE_CAR_TYPE_PLAYER*/) return false
+//   0x822D4960  if (IsWrecked()) return false
+//   0x822D4978  the VMX block: build the unit Y axis (0,1,0,0) on the stack, take
+//               GetTransform()'s row at +0x10 (the car's own UP axis), vmsum3fp128 the two -- a
+//               3-component DOT -- and compare it against a splat of the scalar at v14[0], which
+//               the code has just set to 0.0f.  ⇒ `if (0.0f > dot(carUp, worldUp)) return false`
+//               i.e. the car is upside down (or past 90 degrees).
+//   0x822D49E0  if (!mPhysicsState.mbIsFrontRayOccluded) return true
+//   0x822D49F0  if (!mbIsInGameMode) return true
+//               return false
+//
+// ⭐ THE LAST TWO LINES ARE THE WHOLE POINT OF THE PREDICATE and they are easy to misread as one
+// test. They are two separate early-outs: a car whose front ray is CLEAR is always driveable, and
+// even a blocked car is driveable when we are NOT in a game mode -- which is free burn, i.e. this
+// build. So on the free-burn path this reduces to "an upright, unwrecked PLAYER car can always
+// drive away from its own crash", which is exactly the behaviour the game is famous for.
+// -------------------------------------------------------------------------------------------------
+bool ActiveRaceCar::IsDriveableAfterCrash() const
+{
+    // DecFIGS DWARF calls RaceCar::IsPlayerDriven here; its h:577 assert and GetGlobalRaceCar's
+    // h:1089 IsAttached() assert are the two ARTIST makes, now from the inlined helpers.
+    if( !GetGlobalRaceCar()->IsPlayerDriven() )
+    {
+        return false;
+    }
+
+    if( IsWrecked() )
+    {
+        return false;
+    }
+
+    // 0x822D4978..0x822D49DC -- dot(the car's up axis, world up) must not be below zero.
+    // The console builds the world-up constant on the stack as (0,1,0,0) and splats the 0.0f
+    // comparand from the adjacent stack slot; both are read from the image, not assumed.
+    const Vector3 lUp(0.0f, 1.0f, 0.0f);
+    if( 0.0f > rw::math::vpu::Dot( GetTransform().Up(), lUp ) )
+    {
+        return false;
+    }
+
+    if( mPhysicsState.mbIsFrontRayOccluded )
+    {
+        if( mbIsInGameMode )
+            return false;
+    }
+    return true;
+}
+
+// ----------------------------------------------------------------------------
+// UpdateDeformationState @ 0x822D4A58 (107 insns; landed 2026-08-24, deform-land wave).
+// The per-car deformation readback -- see the header declaration for the field map. Body
+// decoded from the headless asm dump (scratchpad land_asm.txt):
+//   - assert IsAttached() (BrnActiveRaceCar.h:1096);
+//   - carState = lpDeformationState->GetCarStateFromEntityId(mPhysicsState.mEntityId)  [`lwz r4,0x4A8`];
+//   - mRenderParams.mfDeformationSquared = carState+0x6A0 (summed displacement²);
+//   - mvfLowestPointWorldSpace = splat( pos.y - |xAxis.y*ext.x| - |yAxis.y*ext.y|
+//                                             - |zAxis.y*ext.z| )
+//     (rows/pos from mPhysicsState.mTransform @+0x2D0..0x300, extents from
+//      mPhysicsState.mHalfExtent @+0x430; the vandc-sign-mask ABS + three vsubfp);
+//   - mDeformedBBox <- the 32-byte pair at carState+0x640 (four `ld/std`);
+//   - mRenderParams.maAxlePositions[w] <- carState wheel tag point w (+0x660+16w), with the
+//     two baked index tripwires (BrnDeformationState.h:75 / BrnActiveRaceCar.h:2081).
+// ⚠️ DIVERGENCE (named, PC bring-up): the console dereferences the GetCarStateFromEntityId result
+// unguarded -- its flow guarantees an attached car owns a live deformation slot. On this
+// build the deformation model add path is younger than the car create path, so a null here
+// is asserted + skipped LOUDLY rather than dereferenced.
+// ----------------------------------------------------------------------------
+void ActiveRaceCar::UpdateDeformationState(
+        const BrnPhysics::Deformation::DeformationState& lDeformationState)
+{
+    const BrnPhysics::Deformation::CarState* lpCarState =
+        lDeformationState.GetCarStateFromEntityId(GetPhysicsState()->mEntityId);
+
+    mRenderParams.SetDeformationSquared(lpCarState->GetSummedDisplacementSquared());
+
+    // The lowest point of the oriented box: its centre less the vertical reach of each half axis.
+    Vector3               lRaceCarHalfExtent = mPhysicsState.mHalfExtent;
+    const Matrix44Affine& lRaceCarTransform  = mPhysicsState.mTransform;
+    Matrix44Affine        lHalfExtentsWorld;
+    lHalfExtentsWorld.xAxis = lRaceCarTransform.xAxis * lRaceCarHalfExtent.X();
+    lHalfExtentsWorld.yAxis = lRaceCarTransform.yAxis * lRaceCarHalfExtent.Y();
+    lHalfExtentsWorld.zAxis = lRaceCarTransform.zAxis * lRaceCarHalfExtent.Z();
+
+    mvfLowestPointWorldSpace = lRaceCarTransform.wAxis.Y();
+    mvfLowestPointWorldSpace -= rw::math::vpu::Abs(lHalfExtentsWorld.xAxis.Y());
+    mvfLowestPointWorldSpace -= rw::math::vpu::Abs(lHalfExtentsWorld.yAxis.Y());
+    mvfLowestPointWorldSpace -= rw::math::vpu::Abs(lHalfExtentsWorld.zAxis.Y());
+
+    mDeformedBBox = lpCarState->mDeformedBBox;
+
+    for (u32 luWheel = 0; luWheel < 4; ++luWheel)
+    {
+        mRenderParams.SetAxlePosition(luWheel, lpCarState->GetWheelTagPoint(luWheel));
+    }
+}
+
+// -------------------------------------------------------------------------------------------------
+// UpdateInAirRotations  (158 instructions)  -- wheel wave 2026-09-13
+//
+// The car-space rotation the body has swept since it last left the ground, plus the latch that
+// decides whether that accumulator is live. Update calls it once a frame, immediately after
+// CalculateWheelAngularVelocities and with the SAME argument -- the module's time-step
+// MULTIPLIER, not its raw time step (the console does `fmr f1, f27` for both calls, where f27 is
+// Update's third float parameter). The declaration reference spells the parameter lfTimeStep, so that name is
+// kept; the mismatch is the console's, not this reconstruction's.
+//
+// ---- THE THREE LEGS, AS THE ASM ORDERS THEM -----------------------------------------------------
+//  1.  airborne test: mPhysicsState.mfTimeInAir (RaceCarState @1028) > 0. Taken with
+//     `fcmpu / ble` -- the arm-the-latch leg needs a STRICTLY greater ORDERED compare, so it is
+//     written `> 0.0f` and a NaN falls to the grounded leg exactly as the branch does. Airborne:
+//     zero the stability timer and raise mbCurrentlyRotating.
+//  2.  grounded, and only while the latch is still up: walk the four road wheels and
+//     decide whether the car is STABLE this frame. A wheel the car no longer has
+//     (mPhysicsState.mabWheelExists[i], RaceCarState @1094) is skipped; a wheel it does have must
+//     be BOTH attached and gripping (WheelLite mbAttached +0x60 / mbHasTraction +0x61) or the walk
+//     stops there. Only a walk that ran all four wheels out (the console's `cmpwi r29, 4`) adds
+//     this frame to mfTimeSinceLastStable; any early stop zeroes it. Once a full second of
+//     unbroken stability has accumulated the latch drops and the accumulator is cleared. The
+//     console SKIPS that clear with a `blt` over a 1.0f constant, and a `blt` is NOT taken when
+//     the compare is unordered, so the clear must run on not-less-OR-unordered: it is written
+//     `!(timer < 1.0f)` and a NaN timer is therefore reset, exactly as the branch does.
+//  3.  while the latch is up, integrate: rotate the world angular velocity
+//     (mPhysicsState.mAngularVelocity, RaceCarState @832) into car space through the inverse of
+//     the car transform (mPhysicsState.mTransform, RaceCarState @496) and add a frame of it to
+//     mCurrentInAirRotations. The console builds only the 3x3 transpose inline (vmrghw/vmrglw
+//     lane merges feeding a vmaddfp cascade) because TransformVector never touches the
+//  translation row -- the source shape is the pair of SDK calls the declaration reference lists for this
+//     function (InverseOfMatrixWithOrthonormal3x3 then TransformVector), and the local names
+//  below are the declaration reference's own (BrnActiveRaceCar.cpp).
+//
+// The four IsAttached() tripwires are the console's own: one per inlined GetPhysicsState().
+// -------------------------------------------------------------------------------------------------
+void ActiveRaceCar::UpdateInAirRotations(f32 lfTimeStep)
+{
+    if( mPhysicsState.mfTimeInAir > 0.0f )
+    {
+        mbCurrentlyRotating   = true;
+        mfTimeSinceLastStable = 0.0f;
+    }
+    else if( mbCurrentlyRotating )
+    {
+        s32 liWheelIndex;
+        for( liWheelIndex = 0; liWheelIndex < 4; ++liWheelIndex )
+        {
+            if( GetPhysicsState()->mabWheelExists[liWheelIndex] )
+            {
+                if( !GetPhysicsState()->maWheels[liWheelIndex].mbAttached
+                    || !GetPhysicsState()->maWheels[liWheelIndex].mbHasTraction )
+                {
+                    break;
+                }
+            }
+        }
+
+        if( liWheelIndex == 4 )
+        {
+            mfTimeSinceLastStable += lfTimeStep;
+        }
+        else
+        {
+            mfTimeSinceLastStable = 0.0f;
+        }
+
+        if( mfTimeSinceLastStable >= KF_STABILISATION_TIME_TO_END_IN_AIR_ROTATIONS )
+        {
+            mbCurrentlyRotating    = false;
+            mCurrentInAirRotations = rw::math::vpu::GetVector3_Zero();
+        }
+    }
+
+    if( mbCurrentlyRotating )
+    {
+        Matrix44Affine lInverseCarTransform =
+            rw::math::vpu::InverseOfMatrixWithOrthonormal3x3( GetPhysicsState()->mTransform );
+
+        Vector3 lAngularVelocityInCarSpace =
+            rw::math::vpu::TransformVector( GetPhysicsState()->mAngularVelocity, lInverseCarTransform );
+
+        mCurrentInAirRotations += lAngularVelocityInCarSpace * lfTimeStep;
+    }
+}
+
+// ----------------------------------------------------------------------------
+// SetIndicatorState @ 0x822A52B0. Store-for-store (raw asm, NOT the Hex-Rays rendering):
+//   r4 != 0 : lbz +0x1C8D ; if 0 -> stfs flt_82001CC0 (0.0) +0x1C88
+//             stb 0 +0x1C8C ; stb 1 +0x1C8D                    (0x822A52D4..0x822A52E0)
+//   r5 != 0 : lbz +0x1C8C ; if 0 -> stfs 0.0 +0x1C88
+//             stb 0 +0x1C8D ; stb 1 +0x1C8C                    (0x822A530C..0x822A5318)
+//   else    : stfs 0.0 +0x1C88 ; stb 0 +0x1C8C ; stb 0 +0x1C8D (0x822A5320..0x822A5334)
+// +0x1C8D is mbLeftIndicatorActive (UpdateIndicators copies it into mbIsIndicatingLeft, the byte
+// SubmitCoronasForRaceCar treats as LEFT), so arg 1 is the LEFT request -- DWARF :47 names the
+// parameters (lbLeftIndicatorOn, lbRightIndicatorOn).
+// CORRECTED 2026-09-23 (crash parity G60-D1, FX-RCEM3): arm 1 used to raise
+// mbRightIndicatorActive and never touch the left latch -- a copy of Hex-Rays' `*(+7308) = 1`,
+// which drops the two real stores. Callers: HandleStopModeAction @0x82307C44 and
+// HandleGameActions case 35 pass (0, 0) (indicators off); case 276 (UpcomingRoadChangeAction)
+// passes the left/right road highlight states == 2.
+// ----------------------------------------------------------------------------
+void ActiveRaceCar::SetIndicatorState(bool lbLeftIndicatorOn, bool lbRightIndicatorOn)
+{
+    if (lbLeftIndicatorOn)
+    {
+        if (!mbLeftIndicatorActive)
+        {
+            mfIndicatorTime = 0.0f;
+        }
+        mbRightIndicatorActive = false;
+        mbLeftIndicatorActive  = true;
+    }
+    else if (lbRightIndicatorOn)
+    {
+        if (!mbRightIndicatorActive)
+        {
+            mfIndicatorTime = 0.0f;
+        }
+        mbLeftIndicatorActive  = false;
+        mbRightIndicatorActive = true;
+    }
+    else
+    {
+        mfIndicatorTime        = 0.0f;
+        mbRightIndicatorActive = false;
+        mbLeftIndicatorActive  = false;
+    }
+}
+
+// ----------------------------------------------------------------------------
+// UpdateIndicators @ 0x822A5340 (crash parity G60-D2 / G61-D5, 2026-09-23). No definition existed
+// and ActiveRaceCar::Update dropped the call (0x822F7E7C), so the two render bits the corona
+// producer reads had no writer on PC.
+//   0x822A5340  lbz r9, +0x1C8C (right latch, read once) ; || lbz +0x1C8D (left latch)
+//   0x822A5358  lfs +0x1C88 ; fadds f0, f0, f1 ; stfs +0x1C88        mfIndicatorTime += lfTimeStep
+//   0x822A5368  lfs flt_820147FC (0.5) ; fcmpu ; ble -> keep          t > 0.5 -> 0.0
+//               (`ble cr6` 0x40990010 == bc 4, 25: branch when cr6.GT is CLEAR, so an unordered
+//               compare KEEPS a NaN timer -- corrected 2026-09-24, FX-NANPOL sweep / FX-RCEM4)
+//   0x822A5374  stfs flt_82001CC0 (0.0) +0x1C88
+//   0x822A5380  lfs +0x1C88 ; lfs flt_82003F40 (0.25) ; fcmpu ; blt   lbIndicatorActive = t < 0.25
+//   0x822A53C4  stb (left latch && active)  -> +0x1BE9 == mRenderParams.mbIsIndicatingLeft
+//   0x822A53E0  stb (right latch && active) -> +0x1BEA == mRenderParams.mbIsIndicatingRight
+// ----------------------------------------------------------------------------
+void ActiveRaceCar::UpdateIndicators(f32 lfTimeStep)
+{
+    if (mbRightIndicatorActive || mbLeftIndicatorActive)
+    {
+        mfIndicatorTime = mfIndicatorTime + lfTimeStep;
+        if (mfIndicatorTime > 0.5f)                      // flt_820147FC; `ble` keeps -- a NaN is NOT reset
+        {
+            mfIndicatorTime = 0.0f;                      // flt_82001CC0
+        }
+    }
+
+    bool lbIndicatorActive = mfIndicatorTime < 0.25f;   // flt_82003F40
+    mRenderParams.SetIndicatingLeft(mbLeftIndicatorActive && lbIndicatorActive);
+    mRenderParams.SetIndicatingRight(mbRightIndicatorActive && lbIndicatorActive);
+}
+
+// ----------------------------------------------------------------------------
+// UpdateWheelPhysicsState @ 0x822B8738. For each of the four road wheels, copy the wheel's
+// 64-byte physics transform out of the physics snapshot into BOTH the physics state
+// (mPhysicsState.maWheelTransforms[4] -- X360 this+0x310) and the render snapshot
+// (mRenderParams.mWheelTransforms[] -- X360 this+0x1020), and copy the wheel's on-ground
+// byte into both mabWheelExists arrays (X360 this+0x526 / this+0x1560). The console does
+// this with compiler-unrolled lvx128/stvx128 (whole-matrix loads/stores); the faithful C++
+// is a matrix copy-assign per wheel. The inlined render-side accessor asserts the wheel
+// index against KU_DEFORMATION_MODEL_DATA_MAX_WHEELS (6); the loop only ever visits the
+// four road wheels, which the physics-side arrays (RaceCarState's [4]) pin.
+// ----------------------------------------------------------------------------
+void ActiveRaceCar::UpdateWheelPhysicsState(const BrnPhysics::Deformation::WheelPhysicalStates& lWheelPhysicalStates)
+{
+    for (u8 luCount = 0; luCount < BrnPhysics::Deformation::WheelPhysicalStates::KU_NUM_WHEELS; ++luCount)
+    {
+        mPhysicsState.maWheelTransforms[luCount] = lWheelPhysicalStates.maStates[luCount].mWorldSpaceTransform;
+        mPhysicsState.mabWheelExists[luCount]    = lWheelPhysicalStates.mabWheelExists[luCount];
+        mRenderParams.SetWheelTransform(luCount, mPhysicsState.maWheelTransforms[luCount]);
+        mRenderParams.SetWheelExists(luCount, lWheelPhysicalStates.mabWheelExists[luCount]);
+    }
+}
+
+// ----------------------------------------------------------------------------
+// CalcBodyTransform @ 0x822B8828.
+//
+// The whole 384-instruction console body is the four RwMath::IsValid dev-assert blocks
+// over mPhysicsState.mTransform ("Invalid racecar physics transform for racecar <n>: ")
+// plus the final vmaddfp chain, which is the plain affine product of the two matrices
+// with mCentreOfMassTransform on the left.
+// ----------------------------------------------------------------------------
+void ActiveRaceCar::CalcBodyTransform(Matrix44Affine* lpOutTransform) const
+{
+    CGS_ASSERT_AT(IsActive(), "IsActive()", CGS_ARTIST_ABS_BRNACTIVERACECAR_H_FILE, 1585);
+    CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(mPhysicsState.mTransform),
+                         "Invalid racecar physics transform for racecar " << meActiveRaceCarIndex << ": "
+                             << mPhysicsState.mTransform,
+                         CGS_ARTIST_ABS_BRNACTIVERACECAR_H_FILE, 1587);
+
+    Matrix44Affine lBodyTransform = mPhysicsState.mTransform;
+    *lpOutTransform = rw::math::vpu::Mult(mCentreOfMassTransform, lBodyTransform);
 }
 
 }

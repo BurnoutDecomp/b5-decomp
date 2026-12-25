@@ -123,8 +123,9 @@ const f32 KF_MIN_BOOST_TIME              = 1.25f;   // h:49  0x820147F8
 // ----------------------------------------------------------------------------
 // The abstract strategy. BoostBurnout2 (aggression/"takedown"), BoostBurnout3
 // (stunt) and BoostBurnout5 (blue-bar/"burnout") derive from it on X360;
-// BoostBurnout1/4 exist only in the PS3/LegacySrc lineage (zero X360 ledger
-// identities) and are NOT reconstructed.
+// BoostBurnout1 and BoostBurnout4 are in DWARF and the PS3 build only: nothing makes
+// one on X360, so the image keeps no body. BoostBurnout1 is reconstructed because the
+// unit's constants show that ARTIST compiled it (BrnBoostBurnout1.h).
 //
 // DO NOT add a constructor or destructor: the DWARF attests only the implicit
 // default constructor (ctor DIE at the class declaration line), the X360 has
@@ -577,4 +578,8 @@ inline void BoostStrategy::SetWrecking(bool lbWrecking, bool lbIsInOnlineGameMod
     mbWrecking = lbWrecking;
 }
 
+inline void BoostStrategy::TurnOffBoosting()
+{
+    mbBoosting = false;
+}
 } // namespace BrnWorld

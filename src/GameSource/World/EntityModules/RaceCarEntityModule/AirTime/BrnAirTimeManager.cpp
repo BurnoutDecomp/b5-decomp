@@ -24,6 +24,8 @@
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleEvents.h"                // BrnPhysics::Vehicle::RaceCarState (complete)
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"                        // VariableEventQueue<1536,16>
 
+#include "GameSource/World/EntityModules/RaceCarEntityModule/AirTime/BrnAirTimeManager.h"
+
 namespace BrnWorld
 {
 
@@ -41,6 +43,33 @@ struct InAirEvent : public CgsModule::Event
 
 // ARTIST's baked __FILE__ for the three asserts below (0x822F8CB0 .. 0x822F8F0C, lines 139 / 140 / 220).
 #define CGS_ARTIST_UNITY_BRNAIRTIMEMANAGER_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\" "../World/EntityModules/RaceCarEntityModule/AirTime/BrnAirTimeManager.cpp"
+
+    // The four stores RaceCarEntityModule::Release makes on the manager's seat (module +0x180D8):
+    // meState = NONE (3), then the three timers to 0.0f. ARTIST 0x822BD450..0x822BD464 stores +0xC,
+    // +8, meState (+0), +4: the source order that makes the XDK schedule the stores that way.
+    bool AirTimeManager::Release()
+    {
+        mfTotalAirTime     = 0.0f;
+        mfPreviousAirTime  = 0.0f;
+        meState            = E_AIR_STATE_NONE;
+        mfTimeSinceLastAir = 0.0f;
+        return true;
+    }
+
+// FOLDED FROM BrnAirTimeManager_wS34_00.cpp
+// BrnAirTimeManager_wS34_00.cpp -- AirTimeManager::Release / ::Destruct. Neither has an
+// out-of-line console symbol: both are inlined into the race-car module's Release / Destruct.
+
+    // RaceCarEntityModule::Destruct makes the same four stores on the same seat, in the PS3 line
+    // order (BrnAirTimeManager.cpp:100 total, :101 previous, :102 time-since, :104 state) =
+    // ARTIST 0x822F3F84..0x822F3F9C stores +0xC, +8, +4, then meState (+0).
+    void AirTimeManager::Destruct()
+    {
+        mfTotalAirTime     = 0.0f;
+        mfPreviousAirTime  = 0.0f;
+        mfTimeSinceLastAir = 0.0f;
+        meState            = E_AIR_STATE_NONE;
+    }
 
 // @ 0x822F8C88
 void AirTimeManager::Update(const BrnPhysics::Vehicle::RaceCarState* lpRaceCarState,
@@ -127,37 +156,4 @@ void AirTimeManager::Update(const BrnPhysics::Vehicle::RaceCarState* lpRaceCarSt
             break;
     }
 }
-
-} // namespace BrnWorld
-
-// FOLDED FROM BrnAirTimeManager_wS34_00.cpp
-// BrnAirTimeManager_wS34_00.cpp -- AirTimeManager::Release / ::Destruct. Neither has an
-// out-of-line console symbol: both are inlined into the race-car module's Release / Destruct.
-
-#include "GameSource/World/EntityModules/RaceCarEntityModule/AirTime/BrnAirTimeManager.h"
-
-namespace BrnWorld
-{
-    // The four stores RaceCarEntityModule::Release makes on the manager's seat (module +0x180D8):
-    // meState = NONE (3), then the three timers to 0.0f. ARTIST 0x822BD450..0x822BD464 stores +0xC,
-    // +8, meState (+0), +4: the source order that makes the XDK schedule the stores that way.
-    bool AirTimeManager::Release()
-    {
-        mfTotalAirTime     = 0.0f;
-        mfPreviousAirTime  = 0.0f;
-        meState            = E_AIR_STATE_NONE;
-        mfTimeSinceLastAir = 0.0f;
-        return true;
-    }
-
-    // RaceCarEntityModule::Destruct makes the same four stores on the same seat, in the PS3 line
-    // order (BrnAirTimeManager.cpp:100 total, :101 previous, :102 time-since, :104 state) =
-    // ARTIST 0x822F3F84..0x822F3F9C stores +0xC, +8, +4, then meState (+0).
-    void AirTimeManager::Destruct()
-    {
-        mfTotalAirTime     = 0.0f;
-        mfPreviousAirTime  = 0.0f;
-        mfTimeSinceLastAir = 0.0f;
-        meState            = E_AIR_STATE_NONE;
-    }
 }

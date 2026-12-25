@@ -117,6 +117,29 @@ namespace CgsGraphics { extern ::ShaderConstantTable mShaderConstantTable; }
 static const u8 KU8_ENTITYTYPE_REPLAY_PROP = 34;
 #define CGS_ARTIST_FILE_CGSMODEL_H "..\\..\\..\\GameShared\\GameClasses\\Graphics/CgsModel.h"
 
+// ----------------------------------------------------------------------------
+// KF_SPEED_LIMIT_FOR_EXTRA_COM_OFFSET -- value 80.0f.
+//
+// DWARF prints it at BrnPropEntityModule.cpp:1644 as `VecFloat KF_SPEED_LIMIT_FOR_EXTRA_COM_OFFSET` in the global
+// namespace (`namespace ::`), non-const and without `extern`: a file-scope `static VecFloat`, outside BrnWorld and
+// outside an anonymous namespace (it is a translation-unit-local variable of this file's console TU, which is why
+// it has no header home). In the shipped X360 image it is the .bss VecFloat `unk_82FAD530`, splat-filled at run
+// time by an unnamed C++ dynamic initialiser at 0x82C4C248..0x82C4C26C (`lfs flt_82004A18` -> `vspltw` ->
+// `stvx128`) from the rodata literal flt_82004A18 == 80.0f. That initialiser is why a function-export-only scan
+// finds no writer.
+//
+// GetDesiredState is its ONLY consumer. The DWARF records `rw::math::vpu::operator<` as a callee of
+// GetDesiredState, i.e. the source spelled the test `lfIncomingCarSpeed < KF_SPEED_LIMIT_FOR_EXTRA_COM_OFFSET`;
+// that operator on the VecFloat is what emits the REVERSED `vcmpgtfp. v0(limit), v13(speed)` the asm shows.
+// (Measured: typed as the VecFloat DWARF gives it the function is exact, 264 B; as a scalar f32 it was 71.2.)
+// The test below is written in that source order. Both spellings are the same predicate including NaN
+// (unordered -> all lanes false -> CR6 all-true bit clear -> falls through, and `NaN < 80.0f` is likewise false).
+// Do NOT change the predicate direction to >= / <=.
+// ----------------------------------------------------------------------------
+static rw::math::vpu::VecFloat KF_SPEED_LIMIT_FOR_EXTRA_COM_OFFSET(80.0f);
+
+#include "GameSource/World/EntityModules/PropEntityModule/BrnPropEntityModule.h"
+
 namespace BrnWorld
 {
     namespace
@@ -177,6 +200,188 @@ namespace BrnWorld
     const rw::math::vpu::VecFloat KVF_VISIBLE_SIGN_INFO_RADIUS_SQUARED( 10000.0f );                           // :52 0x82014698 (.bss 0x82FAD730)
     const rw::math::vpu::Vector3 KVF_DISPLACEMENT_FOR_OVERHEAD_SIGN_SCORES( 0.0f, 3.0f, 0.0f );                // :53 0x82004270 (.bss 0x82FAD740)
     const rw::math::vpu::Vector3 KVF_DISPLACEMENT_FOR_BILLBOARD_SCORES( 0.0f, 5.0f, 0.0f );                    // :54 0x820149B4 (.bss 0x82FAD900)
+
+    namespace
+    {
+        // The prop/part discriminator that rides the scene-entity id's 10-bit PART field.
+        // GROUND TRUTH: the the LegacySrc reference declares exactly this unnamed file-scope
+        // enum at references/LegacySrc/BrnEntityModuleUnity/GameSource/World/EntityModules/
+        // PropEntityModule/BrnPropEntityModule.cpp:41-44 (`enum { E_PROP = 0, E_PART = 1 };`)
+        // and uses E_PART as an EntityId part index at :894. The X360 bodies below emit the
+        // folded literals 0 and 1 only, so the *names* are the LegacySrc source's, the values
+        // are the asm's. Kept file-local (anonymous namespace) exactly as the original is
+        // file-local -- it must not leak into the class or another TU.
+        enum EPropScenePartField
+        {
+            E_PROP = 0,
+            E_PART = 1
+        };
+
+        // The scene-entity OWNER byte the replay prop path uses.
+        //
+        // ⚠️ UNNAMED IN THE TREE, DELIBERATELY LEFT AS A LITERAL. GameSource/World/
+        // BrnEntityTypes.h names E_ENTITYTYPE_FIRST_REPLAY_TYPE = 32 and
+        // E_ENTITYTYPE_REPLAY_RACECAR = 33, then stops at E_ENTITYTYPE_COUNT = 34 -- so 34
+        // (0x22) is a replay-prop owner that the enum home does not name, and it COLLIDES
+        // with _COUNT, which is used as a bound elsewhere. BrnEntityTypes.h is outside this
+        // lane's ownership, so naming it there is a shared-header request (spec section 8,
+        // item 2), not an edit made here. Until that lands, the literal + this citation is
+        // the honest spelling.
+        //
+        // MEASURED at 0x822C4878 (`oris r30, r11, 0x2200` -> owner byte 0x22 in bits 31..24)
+        // and at 0x822C48B4/B8 (`lis r11, 0x2200 ; ori r28, r11, 1` -> 0x22000001, i.e. the
+        // same owner with part field 1). The same owner appears in ReplayUpdatePropsInScene
+        // @0x822DB370 and ReplayUpdatePartsInScene @0x822DB900 (wave-Q group 3).
+        const u32 KU_REPLAY_PROP_SCENE_OWNER = 0x22u;
+    }
+
+    namespace vpu = rw::math::vpu;
+
+// ARTIST image: byte_82CDB6B0 = 1, flt_82CDB6B4 = 2000.0f. Both have only their
+// RenderModel reader in the absolute-address scan; neither has a CRT-init writer.
+static bool sbDrawPropCircles = true;
+
+static f32 sfPropCircleDrawDistance = 2000.0f;
+
+// =============================================================================
+// Layout tripwires for the ONE structural assumption this TU makes (never called).
+// It is a file-scope static, not a PropEntityModule member: the class already has an
+// _AssertLayout() declared and defined in B1's BrnPropEntityModule.cpp, and a second
+// definition would be an ODR violation.
+//
+// The assumption: the X360 hands RenderPropAndCoronas / RenderModel the raw
+// PropEntityInstance* / PropPartEntityInstance* where a `const Matrix44Affine*` is
+// expected (@0x822FB9B8 `mr r5,r29` and @0x822FBAE4 `lvx128 v0,r0,r31`). That is only
+// legal because the world transform is the FIRST member of both. This TU spells the
+// argument &instance->mWorldTransform, so the two stay equivalent -- these asserts are
+// what would fail loudly if a future layout change broke that equivalence and someone
+// reintroduced the pointer-punning form.
+// =============================================================================
+static void _AssertRenderLayout()
+{
+    CGS_STATIC_ASSERT(( offsetof( PropEntityInstance, mWorldTransform ) == 0),
+                   "PropEntityInstance::mWorldTransform must be the first member" );
+    CGS_STATIC_ASSERT(( offsetof( PropPartEntityInstance, mWorldTransform ) == 0),
+                   "PropPartEntityInstance::mWorldTransform must be the first member" );
+}
+
+    namespace
+    {
+        // ------------------------------------------------------------------
+        // Update-set bit 0.
+        //
+        // MEASURED: PrePhysicsUpdate splits on it at 0x82303074 with
+        //     clrlwi r11, r30, 31 ; cmplwi cr6, r11, 0 ; bne cr6, <bit-set leg>
+        // and the BIT-SET leg is the one that resets miUpdatesSinceLastSimPause and fires
+        // "Received potential contacts in a paused update". So bit 0 SET == the simulation
+        // did not step this frame.
+        //
+        // CORROBORATED, not invented: the committed WorldModule::Update already tests the
+        // same bit and skips SceneModule::UpdateContactGeneration when it is set
+        // (BrnWorldModule.cpp:2610, `if ( ( lUpdateSet & 1 ) == 0 )`) -- i.e. with bit 0 set
+        // no contact generation runs, which is exactly why receiving potential contacts is
+        // an assertable condition here. BrnPropEntityModule_PreScene.cpp's park P6 quotes a
+        // third consumer of the same bit in this very class.
+        //
+        // ⚠️ INFERENCE: only the NAME. No enumerator for this bit exists in any committed
+        // header and no assert string spells one; the name below describes the measured
+        // role and nothing more. The DWARF-attested spellings that DO exist for other bits
+        // live at their own call sites (KU_UPDATESET_RESOURCE_SYSTEM_STALLED == 0x400 in
+        // BrnPropEntityModule_PreScene.cpp:289, KU_UPDATESET_USE_REPLAY_INTERFACE == 0x100
+        // in WorldBridgeRaceCarToPropModule.cpp:96), and this follows their convention.
+        const BrnUpdateSet KU_UPDATESET_SIM_PAUSED = 0x1;
+
+        // ------------------------------------------------------------------
+        // The seed of the recycle scan's running maximum in BOTH slot brokers
+        // (0x822E0E14 and 0x822E1224, `lfs f31, flt_82002138`).
+        //
+        // VALUE MEASURED: flt_82002138 == 0.01f. It is a shared rodata float, decoded
+        // identically (0.0099999998) in eight other ARTIST exports' pseudocode -- e.g.
+        // BrnDirector::Camera::Utils::Looker::Parameters::Construct @0x821F8D80 and
+        // CollisionPolicyAttachedToVehicle::UpdateRadius @0x8220E4D0 -- so the reading does
+        // not rest on this one function's decompilation.
+        //
+        // ROLE MEASURED: the scan keeps the slot with the LARGEST mfTimeInSim, and this is
+        // the initial best. A pool whose every resident has been in the sim for less than
+        // 0.01 s therefore yields NO recycle candidate and the broker fails -- i.e. a prop
+        // or part cannot be evicted in the same ~frame it was admitted.
+        //
+        // Written as a literal at its two uses: the unit's constant block (0x82014438..0x82014ABB) has no word for it.
+
+        // ------------------------------------------------------------------
+        // The seed value the two slot brokers write into their `evicted id` out-parameter
+        // when nothing was evicted: `lis rN, 0x300` == 0x03000000.
+        //
+        // That is a PropEntityID with owner E_ENTITYTYPE_PROP (== 3) at KU_OWNER_BASE and a
+        // zero entity/part payload -- the compiler's fold of a default-constructed prop
+        // handle, the same fold BrnPropZoneManager.cpp:1025 documents for the sibling
+        // PropVolumeInstanceID. PropEntityID's committed default constructor is trivial (it
+        // does NOT seed the owner byte), so the seed is written explicitly here rather than
+        // relying on the declaration.
+        //
+        // NOTE the value is deliberately NOT built with the explicit PropEntityID(u32)
+        // constructor: that one is a real out-of-line X360 symbol (0x822B7888) with an
+        // owner tripwire, and the asm calls no such thing here -- it materialises a
+        // constant.
+        PropEntityID MakeDefaultPropEntityId()
+        {
+            PropEntityID lId;
+            lId.mEntityId =
+                static_cast<u32>( E_ENTITYTYPE_PROP ) << PropEntityID::KU_OWNER_BASE;
+            return lId;
+        }
+    }
+
+    // ---- SIGNATURE PIN (gotcha 11) -------------------------------------------------
+    // RenderReplayProp is NOT virtual: it is a plain public member of PropEntityModule
+    // (BrnPropEntityModule.h -- the `public:` at :264 is the last access specifier before
+    // :378), and the export's `xrefs_to` list has EXACTLY ONE entry,
+    // PropEntityModule::GenerateDispatchLists @0x822FB4F0 -- a direct `bl`, no vtable slot.
+    // So there is no override to bind.  What IS worth pinning is that the definition binds
+    // to the DECLARATION
+    // at BrnPropEntityModule.h:378 and not to some future overload of the same name: taking
+    // a member pointer at the declared type makes a parameter-type drift a compile error
+    // here rather than an unbodied declaration at link time.
+    namespace
+    {
+        typedef void ( PropEntityModule::*RenderReplayPropFn )(
+            PropEntityID, DispatchFrame*, Matrix44::InParam, Vector3::InParam, f32,
+            s32, s32, s32, bool, const ShaderLodInfo*, bool, const BrnParticle::VFXProp*, bool,
+            BrnCoronaManager::BrnSubmissionInterface* );
+        const RenderReplayPropFn KP_RENDER_REPLAY_PROP = &PropEntityModule::RenderReplayProp;
+    }
+
+    namespace
+    {
+        // The two "the replay frame is full, stop recording" warning thresholds, read straight
+        // off the compares at 0x822E1B44 (`cmplwi r11, 0xFE`) and 0x822E1C24
+        // (`cmplwi r11, 0x80`).
+        //
+        // CORRECTED (round-1 comment was wrong, gotcha 9): BOTH numbers are the CAPACITY N of
+        // the array whose count byte is being tested -- BrnReplayArray<Vector3,254> at frame
+        // +0x610 (count +0x15F0) and BrnReplayArray<Vector3,128> at frame +0x27F0
+        // (count +0x2FF0). Neither is "the u8 count domain" and neither is a soft line below
+        // the real bound: "replay full" means literally full, and the console emits the
+        // warning on the record that fills the array. Spelled from the frame's own constants
+        // so the two can never drift apart.
+        // (the two constants live at BrnReplays namespace scope, beside the frame's other
+        //  capacities -- BrnReplayPropSerialiserFrame.h:145-146.)
+        const u8 KU_PROP_REPLAY_FULL_WARNING      = BrnReplays::KU_MAX_RECORDED_PROPS;   // 254
+        const u8 KU_PROP_PART_REPLAY_FULL_WARNING = BrnReplays::KU_MAX_RECORDED_PARTS;   // 128
+    }
+
+    namespace
+    {
+// (fold: an identical definition of KU_REPLAY_PROP_SCENE_OWNER was dropped here -- this TU defines it once, above)
+
+        // The scene entity id's part field: 0 selects the whole prop, 1 selects a shed
+        // part (the LegacySrc file-local `{ E_PROP = 0, E_PART = 1 }`). This body only ever
+        // builds prop ids; the part sibling uses 1.
+        const u32 KU_REPLAY_SCENE_PART_FIELD_PROP = 0u;
+        // The part sibling builds PART ids: 1 (0x822DBAD4 `ori r15, r11, 1` on 0x22000000
+        // -> 0x22000001). LegacySrc file-local { E_PROP = 0, E_PART = 1 }.
+        const u32 KU_REPLAY_SCENE_PART_FIELD_PART = 1u;
+    }
 
     // ========================================================================
     // PropEntityModule::PropEntityModule   @ 0x827E0488
@@ -457,76 +662,6 @@ namespace BrnWorld
     }
 
     // ========================================================================
-    // PropEntityModule::InitializePropPhysicsData   @ 0x822DA840   (510 insns)
-    // ------------------------------------------------------------------------
-    // Prepare stage 8. Two jobs:
-    //   1. publish the prop culling-group matrix on the scene's update interface;
-    //   2. register EVERY prop-type collision volume -- the whole-prop volumes and then
-    //      each part's volumes -- as a scene dynamic volume keyed by a PropVolumeID whose
-    //      volume number runs continuously across both loops (the asm keeps one u8 counter,
-    //      r24, live across them; the per-part loop has its OWN index r95 for the part's
-    //      volume array but still bumps r24).
-    // ========================================================================
-    void PropEntityModule::InitializePropPhysicsData(PropEntityIO::OutputBuffer_Prepare* lpOutput)
-    {
-        typedef CgsSceneManager::SceneManagerIO::InSceneUpdateInterface SceneUpdateInterface;            // DWARF h:57
-        SceneUpdateInterface* lpSceneInput = lpOutput->GetSceneInputInterface();                         // :1011
-        const BrnPhysics::Props::PropTypeData* lpType;                                                   // :1012
-        PropVolumeID lVolumeId;                                                                          // :1014
-        const ::rw::collision::Volume* lpVolume;                                                         // :1015
-        u32 luIndex;                                                                                     // :1017
-        u32 luCollisionVolumeIndex;                                                                      // :1018
-        u32 luPartIndex;                                                                                 // :1020
-        u32 luPartVolumeIndex;                                                                           // :1021
-        const BrnPhysics::Props::PropPartTypeData* lpPartType;                                           // :1022
-
-        lpSceneInput->SetCullingGroupPair(KU8_CULLING_GROUP_CARS,  KU8_CULLING_GROUP_PROPS, 1);          // :1032
-        lpSceneInput->SetCullingGroupPair(KU8_CULLING_GROUP_CARS,  KU8_CULLING_GROUP_PARTS, 1);
-        lpSceneInput->SetCullingGroupPair(KU8_CULLING_GROUP_PROPS, KU8_CULLING_GROUP_PROPS, 0);
-        lpSceneInput->SetCullingGroupPair(KU8_CULLING_GROUP_PROPS, KU8_CULLING_GROUP_PARTS, 0);
-        lpSceneInput->SetCullingGroupPair(KU8_CULLING_GROUP_PARTS, KU8_CULLING_GROUP_PARTS, 0);
-        lpSceneInput->SetCullingGroupPair(KU8_CULLING_GROUP_PROPS, KU8_CULLING_GROUP_WORLD, 1);
-        lpSceneInput->SetCullingGroupPair(KU8_CULLING_GROUP_PARTS, KU8_CULLING_GROUP_WORLD, 1);
-
-        for (luIndex = 0; luIndex < mpPropPhysicsDataHeader->GetNumberOfPropTypes(); ++luIndex)          // :1049
-        {
-            lpType = mpPropPhysicsDataHeader->GetType(luIndex);
-
-            // One volume number per type, running on through the volumes of its parts.
-            for (luCollisionVolumeIndex = 0; luCollisionVolumeIndex < lpType->GetNumberOfVolumes(); ++luCollisionVolumeIndex)   // :1055
-            {
-                lVolumeId.Set(luIndex, luCollisionVolumeIndex);
-                lpVolume = lpType->GetCollisionVolume(luCollisionVolumeIndex);
-                CGS_ASSERT_AT(rw::math::vpu::IsValid(*lpVolume->GetRelativeTransform()),
-                              "RwMath::IsValid( *lpVolume->GetRelativeTransform() )", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 1082);
-
-                ::rw::collision::AABBox lAabb;                                                           // :1061
-                lpVolume->GetBBox(lpVolume->GetRelativeTransform(), 1, lAabb);
-                CGS_ASSERT_AT(!rw::math::vpu::IsZero(lAabb.mMax.GetX() - lAabb.mMin.GetX()),
-                              "!rw::math::IsZero( lAabb.m_max.GetX() - lAabb.m_min.GetX() )", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 1085);
-
-                lpSceneInput->AddDynamicVolume(lVolumeId, lpVolume, KU8_PROP_VOLUME_TYPE_FLAG);
-            }
-
-            for (luPartIndex = 0; luPartIndex < lpType->GetNumberOfParts(); ++luPartIndex)               // :1070
-            {
-                lpPartType = &lpType->GetParts()[luPartIndex];                                           // :1073
-                for (luPartVolumeIndex = 0; luPartVolumeIndex < lpPartType->GetNumberOfVolumes(); ++luPartVolumeIndex, ++luCollisionVolumeIndex)   // :1076
-                {
-                    lVolumeId.Set(luIndex, luCollisionVolumeIndex);
-                    lpVolume = lpPartType->GetCollisionVolume(luPartVolumeIndex);
-                    CGS_ASSERT_AT(rw::math::vpu::IsValid(*lpVolume->GetRelativeTransform()),
-                                  "RwMath::IsValid( *lpVolume->GetRelativeTransform() )", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 1104);
-
-                    lpSceneInput->AddDynamicVolume(lVolumeId, lpVolume, KU8_PROP_VOLUME_TYPE_FLAG);
-                }
-            }
-        }
-
-        lpOutput->GetPropInputInterface()->SetPhysicsData(mpPropPhysicsDataHeader.GetResourceHandle());  // :1090
-    }
-
-    // ========================================================================
     // PropEntityModule::Release   @ 0x822A92F8   (41 insns)
     // ------------------------------------------------------------------------
     // The release twin of Prepare's ladder. Both exit paths store
@@ -571,304 +706,92 @@ namespace BrnWorld
     }
 
     // ========================================================================
-    // PropEntityModule::CachePropGraphicsLists   @ 0x822DBF28   (57 insns)
-    // ------------------------------------------------------------------------
-    // Rebuild the prop-type -> PropGraphics registration table from every loaded per-zone
-    // graphics list.
-    //
-    // ⚠ THE CONSOLE CONSTANTS IN THIS BODY ARE ALL GONE, ON PURPOSE. The asm walks
-    // `module + 843556` with a 32-byte stride, compares a 12-byte prefix against
-    // dword_82FAD94C, and clears 500 slots at `module + 860612` with an 8-byte stride.
-    // Every one of those numbers is a CONSOLE fact:
-    //     843556 == mapGraphicsLists     860612 == mPropGraphicsManager
-    //     32     == console sizeof(ResourcePtr<T>)   (56 on x64)
-    //     8      == console sizeof(PropGraphicsReference) (16 on x64)
-    //     12     == the BaseResourcePtr identity prefix IsEqual() compares
-    //     dword_82FAD94C == CgsResource::NULLResourcePtr
-    // Carrying any of them into the host build is the recurring corruption this wave was
-    // called to stop; the loops below index by named member and the sentinel test goes
-    // through the committed `operator!=(const BaseResourcePtr&)`, which IS IsEqual().
+    // PropEntityModule::Destruct (vtable slot 3). One instruction, a tail branch into
+    // ModuleSingleBuffered::Destruct; identical-code folding shares that body with
+    // OverlapGenerationModule::Destruct and the sound logic module's Destruct.
     // ========================================================================
-    void PropEntityModule::CachePropGraphicsLists()
+    void PropEntityModule::Destruct()
     {
-        // 500 x {slot pointer = 0, slot ref count = 0} -- PropGraphicsManager's own table
-        // reset, folded inline by the X360 compiler.
-        mPropGraphicsManager.Reset();
+        CgsModule::ModuleSingleBuffered::Destruct();
+    }
 
-        for (u32 luZone = 0; luZone < KU_MAX_ZONES; ++luZone)
+    // ========================================================================================
+    // PropEntityModule::PostSceneUpdate   @0x822C4718   (61 insns)
+    //
+    // A lock/route shell over the crash module's "this race car has finished crashing" queue:
+    // while the player is wrecked in an OFFLINE session, a crash-complete event for the
+    // PLAYER's own car pushes the prop streaming machine into E_RESET_UNLOADING (the whole
+    // prop world is dropped and re-streamed around the reset point).
+    //
+    // PARAMETER REGISTERS (from the prologue, not from Hex-Rays, which renders this as five
+    // `int`s): r3 this, r4 lpInputBufferStack, r5 lpOutputBufferStack, r6 lpInput (-> r24),
+    // r7 lpOutput (-> r23), r8 lUpdateSet. r4, r5 and r8 are NEVER READ by the body -- they
+    // are declared because the caller (WorldModule::EntityModulePostSceneUpdate @0x827C3C58,
+    // mirrored at BrnWorldModule.cpp:1881) passes them and the positions after them depend on
+    // them.
+    //
+    // CONSOLE OFFSET -> MEMBER DECODE (provenance only; nothing below indexes by offset):
+    //   module +0xD3340 mbCurrentlyOnline     module +0xD3344 mbPlayerWrecked
+    //   module +0xD3210 mu8PlayerIndex        module +0xD3200 meStreamingMode
+    //   lpInput +0x08   mRaceCarCrashCompleteEventQueue  (-> GetCrashEventQueue())
+    // ========================================================================================
+    void
+    PropEntityModule::PostSceneUpdate( CgsModule::IOBufferStack* /*lpInputBufferStack*/,
+                                       CgsModule::IOBufferStack* /*lpOutputBufferStack*/,
+                                       PropEntityIO::InputBuffer_PostScene* lpInput,
+                                       PropEntityIO::OutputBuffer_PostScene* lpOutput,
+                                       BrnUpdateSet /*lUpdateSet*/ )
+    {
+        lpInput->LockForRead();      // 0x822C4734
+        lpOutput->LockForWrite();    // 0x822C473C
+
+        // 0x822C4740..0x822C4764. Two independent early-outs to the unlock tail:
+        //   `bne loc_822C47F4` on mbCurrentlyOnline, then `beq loc_822C47F4` on
+        //   mbPlayerWrecked. Online sessions never reset the prop world this way.
+        if ( !mbCurrentlyOnline && mbPlayerWrecked )
         {
-            if (mapGraphicsLists[luZone] == CgsResource::NULLResourcePtr)
-            {
-                continue;   // zone not loaded -- the 12-byte sentinel compare
-            }
+            const PropEntityIO::InputBuffer_PostScene::RaceCarCrashCompleteEventQueue*
+                lpCrashCompleteQueue = lpInput->GetCrashEventQueue();
 
-            // DecFIGS locals luZone / luPropTypeIndex only: ARTIST calls ResourcePtr::operator-> (0x822CA460, the
-            // streamed assert) for the count (0x822DBFC4 / 0x822DBFE4 + the 8(r3) getter 0x821F0E48) and for the
-            // element, every pass.
-            for (u32 luPropTypeIndex = 0; luPropTypeIndex < mapGraphicsLists[luZone]->GetNumberOfPropModels(); ++luPropTypeIndex)
+            // 0x822C4774 `lwz r25, 8(r28)` -- the length is read ONCE, before the loop (unlike
+            // ProcessContacts, which re-reads it every iteration).
+            const s32 liNumEvents = lpCrashCompleteQueue->GetLength();
+
+            // 0x822C4778..0x822C47AC. The player's own race-car scene entity word, built ONCE
+            // outside the loop: owner E_ENTITYTYPE_RACECAR (1), entity index mu8PlayerIndex,
+            // part index 0 -- `slwi r11,r31,10 ; oris r30,r11,0x100`. EntityId::Set is inlined
+            // here with two CONSTANT arguments, which is why only its entity-index tripwire
+            // survives in the shipped code ("luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)"
+            // @0x822C477C, `cmplwi r31, 0x4000`). Calling Set reproduces it exactly.
+            CgsSceneManager::EntityId lPlayerEntityId;
+            lPlayerEntityId.Set( E_ENTITYTYPE_RACECAR, mu8PlayerIndex, 0 );
+
+            // 0x822C47B0 `cmpwi r25,0 ; ble` -- a zero-length queue skips the loop.
+            for ( s32 liEvent = 0; liEvent < liNumEvents; ++liEvent )   // 0x822C47C4..0x822C47F0
             {
-                mPropGraphicsManager.Register(mapGraphicsLists[luZone]->GetPropGraphics(luPropTypeIndex));
+                const CrashIO::RaceCarCrashCompleteEvent& lrEvent =
+                    lpCrashCompleteQueue->GetEvent( liEvent );          // 0x822C47CC
+
+                // 0x822C47D0..D8 `ld r11,0(r3) ; srdi r11,r11,32 ; clrlwi r11,r11,0`.
+                // CgsSceneManager::VolumeInstanceId is a PACKED 64-bit word whose embedded
+                // 32-bit scene EntityId lives in the HIGH dword (bits 32..63) -- see
+                // CgsVolumeInstanceId.h. This is the PACKING, not a console pointer width, so
+                // the shift is correct on the host too (gotcha 1 does not bite here).
+                const u32 luEventEntityWord =
+                    static_cast<u32>( lrEvent.mRaceCarVolumeInstanceId.muId >> 32 );
+
+                // 0x822C47DC..E4. NOTE: the comparison is over the WHOLE entity word, part
+                // index included -- the console does not mask, and the built id has part index
+                // 0, so only the car body itself matches.
+                if ( luEventEntityWord == static_cast<u32>( lPlayerEntityId ) )
+                {
+                    meStreamingMode = E_RESET_UNLOADING;   // 0x822C47E4  `stwx r26(==2), ...`
+                }
             }
         }
-    }
 
-    // ========================================================================
-    // Host layout tripwires. Never called -- a member function so it may name private
-    // members. These pin the FACTS THIS TU RELIES ON, all of them host facts; there is
-    // deliberately no offsetof against a console number anywhere.
-    // ========================================================================
-    void PropEntityModule::_AssertLayout()
-    {
-        // The module IS the single-buffered module -- Construct/Prepare/Release all
-        // delegate to the base, and Release's ladder is meaningless without it.
-        CGS_STATIC_ASSERT((sizeof(PropEntityModule) > sizeof(CgsModule::ModuleSingleBuffered)),
-                      "PropEntityModule must derive from CgsModule::ModuleSingleBuffered");
-
-        // Construct's 500-slot loops and CachePropGraphicsLists' walk share one bound.
-        CGS_STATIC_ASSERT((KU_MAX_ZONES == 500), "mapGraphicsLists / mab*Zones are 500 wide");
-        CGS_STATIC_ASSERT((sizeof(reinterpret_cast<PropEntityModule*>(0)->mapGraphicsLists) /
-                      sizeof(reinterpret_cast<PropEntityModule*>(0)->mapGraphicsLists[0]) == KU_MAX_ZONES),
-                      "mapGraphicsLists[KU_MAX_ZONES]");
-
-        // The three LOD-distance slots the debug block and the init loop share.
-        CGS_STATIC_ASSERT((KI_NUM_LODS == 3), "mauOverrideLodDistances[3]");
-
-        // Both bit arrays are per-zone, one bit per zone -- 500 bits == 8 x u64.
-        CGS_STATIC_ASSERT((CgsContainers::BitArray<KU_MAX_ZONES>::kuNumberOfBitFields == 8),
-                      "BitArray<500> is 8 x u64 (the 8 x std 0 clears in Construct)");
-
-        // The event queue Construct binds: 1024-byte buffer, 16-byte record alignment.
-        CGS_STATIC_ASSERT((sizeof(CgsModule::EventReceiverQueue<1024, 16>) >
-                      sizeof(CgsModule::BaseEventReceiverQueue)),
-                      "EventReceiverQueue<1024,16> carries its own backing buffer");
-
-        // 8 car velocity lanes (the 8 x stvx128 in Construct), each a 16-byte SIMD lane.
-        CGS_STATIC_ASSERT((sizeof(reinterpret_cast<PropEntityModule*>(0)->maRaceCarVelocity) == 8 * 16),
-                      "maRaceCarVelocity[8] of 16-byte lanes");
-    }
-}
-
-// ============================================================================
-// FOLDED FROM PropEntityModule_wQ_01.cpp (wave Q) on 2026-09-15 by tools/work/fold_partfiles.py.
-// The partfile's own header follows verbatim (its address annotations are the
-// evidence trail); its bodies come after it.
-// ============================================================================
-// ============================================================================
-// b5-decomp/src/GameSource/World/EntityModules/PropEntityModule/PropEntityModule_wQ_01.cpp
-//
-// BrnWorld::PropEntityModule -- WAVE Q KEYSTONE, GROUP 1: the replay entry/exit ladder.
-// (spec: scratchpad/waveQ/PropEntityModule.spec.md, "GROUPS" row 1.)
-//
-// Ledger TUs covered (ONE class, TWO ledger ids -- the conductor closes them separately):
-//   * GameSource/Unity/../World/EntityModules/PropEntityModule/BrnPropEntityModule.cpp
-//   * class:BrnWorld::PropEntityModule
-//
-// Functions in this file (X360 BURNOUT_X360_ARTIST.XEX):
-//   PropEntityModule::PrepareForReplay    @0x822A94B0  (55 insns)
-//   PropEntityModule::RestoreFromReplay   @0x822A95A8  (58 insns)
-//   PropEntityModule::LeaveReplay         @0x822C4810  (66 insns)
-//
-// COUNTED, not copied: PrepareForReplay's export prints 56 lines of which 1 is the collapsed
-// `.long` jump table (0x822A94EC..0x822A9500) -> 55; RestoreFromReplay 59 - 1 -> 58;
-// LeaveReplay 66 with no jump table. (The wave spec's section-6 count column said 32/36/45
-// and is unreliable -- reported to the conductor, not inherited here.)
-//
-// All three are X360-ONLY: the DecFIGS (Dec-2007 PS3) DWARF declares none of them, and
-// neither does the the LegacySrc reference -- both predate the prop replay path. That same
-// merge-window delta is why the members they walk (miReplayState, mbStreamingSettled,
-// muReplayPropsInScene, muReplayPartsInScene) are the header's X360-only block. Every
-// statement below is therefore grounded on the RAW ASSEMBLY of the three per-address
-// exports, never on the DWARF and never on Hex-Rays (which renders all three as `int`
-// blobs and gives LeaveReplay a phantom `int result` first parameter).
-//
-// ---- WHAT IS MEASURED vs WHAT IS INFERENCE -------------------------------------------
-// MEASURED (read off the asm listing, instruction by instruction):
-//   * the whole state ladder: every case value, every store, every return value;
-//   * the member offsets touched -- 0xD3330 miReplayState, 0xD3200 meStreamingMode,
-//     0xD3204 mbStreamingSettled, 0xD320C muNumberOfLoadedZones, 0xD3338/0xD333C the two
-//     replay-in-scene counters. These agree with the block documented in
-//     BrnPropEntityModule.h, which the wave-Q spec re-verified against exactly these three
-//     bodies (spec section 3.4);
-//   * the two assert sites and their console line numbers (0x745 == 1861, 0x774 == 1908);
-//   * LeaveReplay's scene-entity id arithmetic and its RemoveEntity(id, 0) flag word.
-// INFERENCE (named as such where it appears):
-//   * that meStreamingMode's stored `2` is E_RESET_UNLOADING -- the asm stores the raw
-//     word 2; the enumerator name comes from the committed EPropStreamingMode in
-//     BrnPropEntityModule.h. Value-identical either way.
-//   * that the id's part field 0/1 is the LegacySrc file-local { E_PROP, E_PART } (see the
-//     enum below). The asm only shows the literals 0 and 1.
-//
-// ---- CONSOLE-LITERAL DISCIPLINE (gotcha 1) -------------------------------------------
-// Not one console byte offset appears in the code. Every one is reached by named member.
-// The only numeric literals that survive are (a) the miReplayState case values, which are
-// a state machine's own alphabet and not addresses, and (b) the scene-entity OWNER byte
-// 0x22, which is a packed-field VALUE, not an offset -- and it is passed through
-// CgsSceneManager::EntityId::Set so the host does the packing (see LeaveReplay).
-//
-// NaN polarity (gotcha 4): NOT APPLICABLE. There is not one floating-point instruction in
-// any of the three functions -- no fcmpu, no fsel, no FPR is touched.
-// ============================================================================
-
-namespace BrnWorld
-{
-    namespace
-    {
-        // The prop/part discriminator that rides the scene-entity id's 10-bit PART field.
-        // GROUND TRUTH: the the LegacySrc reference declares exactly this unnamed file-scope
-        // enum at references/LegacySrc/BrnEntityModuleUnity/GameSource/World/EntityModules/
-        // PropEntityModule/BrnPropEntityModule.cpp:41-44 (`enum { E_PROP = 0, E_PART = 1 };`)
-        // and uses E_PART as an EntityId part index at :894. The X360 bodies below emit the
-        // folded literals 0 and 1 only, so the *names* are the LegacySrc source's, the values
-        // are the asm's. Kept file-local (anonymous namespace) exactly as the original is
-        // file-local -- it must not leak into the class or another TU.
-        enum EPropScenePartField
-        {
-            E_PROP = 0,
-            E_PART = 1
-        };
-
-        // The scene-entity OWNER byte the replay prop path uses.
-        //
-        // ⚠️ UNNAMED IN THE TREE, DELIBERATELY LEFT AS A LITERAL. GameSource/World/
-        // BrnEntityTypes.h names E_ENTITYTYPE_FIRST_REPLAY_TYPE = 32 and
-        // E_ENTITYTYPE_REPLAY_RACECAR = 33, then stops at E_ENTITYTYPE_COUNT = 34 -- so 34
-        // (0x22) is a replay-prop owner that the enum home does not name, and it COLLIDES
-        // with _COUNT, which is used as a bound elsewhere. BrnEntityTypes.h is outside this
-        // lane's ownership, so naming it there is a shared-header request (spec section 8,
-        // item 2), not an edit made here. Until that lands, the literal + this citation is
-        // the honest spelling.
-        //
-        // MEASURED at 0x822C4878 (`oris r30, r11, 0x2200` -> owner byte 0x22 in bits 31..24)
-        // and at 0x822C48B4/B8 (`lis r11, 0x2200 ; ori r28, r11, 1` -> 0x22000001, i.e. the
-        // same owner with part field 1). The same owner appears in ReplayUpdatePropsInScene
-        // @0x822DB370 and ReplayUpdatePartsInScene @0x822DB900 (wave-Q group 3).
-        const u32 KU_REPLAY_PROP_SCENE_OWNER = 0x22u;
-    }
-
-    // ------------------------------------------------------------------------------------
-    // PropEntityModule::PrepareForReplay  @0x822A94B0  (55 insns, counted)
-    //
-    // Called only from PostPhysicsUpdate @0x823031D8. Drives the module from live play into
-    // replay playback: it asks the streaming system to tear the live prop population down
-    // (meStreamingMode = E_RESET_UNLOADING) and answers `true` only once the world has
-    // actually settled, so the caller can spin on it across frames.
-    //
-    // ASM (jump table @0x822A94EC, 6 cases, `cmplwi r9,5 ; bgt default`):
-    //   r11 = this ; r10 = this + 0xD3330 (miReplayState) ; r9 = *r10
-    //   cases 0,1,4,5 (0x822A9504): stwx 2 -> this+0xD3200 (meStreamingMode)
-    //                               stw  2 -> 0(r10)       (miReplayState)
-    //                               li r3,0                -> return false
-    //   case 2 (0x822A952C): lbzx r9, this+0xD3204 (mbStreamingSettled)
-    //                        beq -> 0x822A9590 (li r3,0 ; return false)
-    //                        lwzx r11, this+0xD320C (muNumberOfLoadedZones)
-    //                        cmplwi r11,1 ; ble -> 0x822A9590 (return false)
-    //                        stw 3 -> 0(r10) ; fall into case 3
-    //   case 3 (0x822A955C): li r3,1 -> return true
-    //   default (0x822A9570): assert "Shouldn't get here",
-    //                         BrnPropEntityModule.cpp:1861 (r5 = 0x745), then return false.
-    //
-    // ⚠️ The `cmplwi r11, 1 ; ble` on muNumberOfLoadedZones is an UNSIGNED compare against
-    // the immediate 1, i.e. `zones <= 1u` -> bail. Written below as `<= 1u` on the u32
-    // member, which is the same test. (No float is involved, so gotcha 4 does not apply.)
-    // ------------------------------------------------------------------------------------
-    bool PropEntityModule::PrepareForReplay()
-    {
-        switch (miReplayState)
-        {
-        case 0:
-        case 1:
-        case 4:
-        case 5:
-            // INFERENCE (name only): the asm stores the raw word 2; EPropStreamingMode's
-            // committed E_RESET_UNLOADING == 2 (BrnPropEntityModule.h). Value-identical.
-            meStreamingMode = E_RESET_UNLOADING;
-            miReplayState   = 2;
-            return false;
-
-        case 2:
-            // Not settled yet, or the world is still down to a single loaded zone: stay in
-            // state 2 and answer "not ready". Both legs branch to the SAME `li r3,0` exit.
-            if (!mbStreamingSettled || muNumberOfLoadedZones <= 1u)
-            {
-                return false;
-            }
-            miReplayState = 3;
-            // FALL THROUGH into case 3's answer: ARTIST's `stw 3` at 0x822A9558 runs
-            // straight into case 3's `li r3,1` at 0x822A955C with no branch between them
-            // (the same shape as RestoreFromReplay's cases 1-3 -> 4).
-
-        case 3:
-            // Terminal "ready" state -- no store, just the answer (the asm falls into the
-            // case-2 tail's `li r3,1` at 0x822A955C).
-            return true;
-
-        default:
-            // X360: CgsDev::Assert::FireAssert("Shouldn't get here",
-            //   "d:\p4\b5_main\burnout\main\code\gamesource\unity\../World/EntityModules/
-            //    PropEntityModule/BrnPropEntityModule.cpp", 1861)
-            CGS_FAIL_AT("Shouldn't get here", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 1861);
-            return false;
-        }
-    }
-
-    // ------------------------------------------------------------------------------------
-    // PropEntityModule::RestoreFromReplay  @0x822A95A8  (58 insns, counted)
-    //
-    // Called only from PostPhysicsUpdate @0x823031D8. The mirror of the above: it walks the
-    // module back out of replay playback and answers `true` when the live world is usable
-    // again. NOTE it is NOT a symmetric copy -- the ladder is a different shape (state 0 is
-    // the terminal "already live" answer here, and there is no muNumberOfLoadedZones gate).
-    //
-    // ASM (jump table @0x822A95E4, 6 cases, `cmplwi r9,5 ; bgt default`):
-    //   r10 = this ; r11 = this + 0xD3330 (miReplayState) ; r9 = *r11
-    //   case 0   (0x822A95FC): li r3,1 -> return true
-    //   cases 1-3(0x822A9610): stw 4 -> 0(r11)   ... and FALLS THROUGH into case 4
-    //   case 4   (0x822A9618): stwx 2 -> this+0xD3200 (meStreamingMode)
-    //                          stw  5 -> 0(r11)  (miReplayState)
-    //                          li r3,0 -> return false
-    //   case 5   (0x822A9644): lbzx r10, this+0xD3204 (mbStreamingSettled)
-    //                          beq -> 0x822A9694 (li r3,0 ; return false)
-    //                          stw 0 -> 0(r11) ; li r3,1 -> return true
-    //   default  (0x822A9674): assert "Shouldn't get here",
-    //                          BrnPropEntityModule.cpp:1908 (r5 = 0x774), then return false.
-    //
-    // ⚠️ The cases-1-3 -> case-4 FALL-THROUGH is real, not a decompiler artifact: the
-    // `stw r9(4), 0(r11)` at 0x822A9614 is immediately followed in address order by case 4's
-    // first instruction at 0x822A9618 with no branch between them. The redundant-looking
-    // `miReplayState = 4` then `miReplayState = 5` pair is what the shipped code does.
-    // ------------------------------------------------------------------------------------
-    bool PropEntityModule::RestoreFromReplay()
-    {
-        switch (miReplayState)
-        {
-        case 0:
-            return true;
-
-        case 1:
-        case 2:
-        case 3:
-            miReplayState = 4;
-            // FALL THROUGH -- measured, see the banner above.
-
-        case 4:
-            // INFERENCE (name only): raw word 2 == E_RESET_UNLOADING, as in PrepareForReplay.
-            meStreamingMode = E_RESET_UNLOADING;
-            miReplayState   = 5;
-            return false;
-
-        case 5:
-            if (!mbStreamingSettled)
-            {
-                return false;
-            }
-            miReplayState = 0;
-            return true;
-
-        default:
-            // X360: FireAssert("Shouldn't get here", <same path>, 1908)
-            CGS_FAIL_AT("Shouldn't get here", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 1908);
-            return false;
-        }
+        lpInput->UnlockForRead();      // 0x822C47F8
+        lpOutput->UnlockForWrite();    // 0x822C4800
     }
 
     // ------------------------------------------------------------------------------------
@@ -942,7 +865,304 @@ namespace BrnWorld
         muReplayPropsInScene = 0;
         muReplayPartsInScene = 0;
     }
-}
+
+// ============================================================================
+// FOLDED FROM PropEntityModule_wQ_01.cpp (wave Q) on 2026-09-15 by tools/work/fold_partfiles.py.
+// The partfile's own header follows verbatim (its address annotations are the
+// evidence trail); its bodies come after it.
+// ============================================================================
+// ============================================================================
+// b5-decomp/src/GameSource/World/EntityModules/PropEntityModule/PropEntityModule_wQ_01.cpp
+//
+// BrnWorld::PropEntityModule -- WAVE Q KEYSTONE, GROUP 1: the replay entry/exit ladder.
+// (spec: scratchpad/waveQ/PropEntityModule.spec.md, "GROUPS" row 1.)
+//
+// Ledger TUs covered (ONE class, TWO ledger ids -- the conductor closes them separately):
+//   * GameSource/Unity/../World/EntityModules/PropEntityModule/BrnPropEntityModule.cpp
+//   * class:BrnWorld::PropEntityModule
+//
+// Functions in this file (X360 BURNOUT_X360_ARTIST.XEX):
+//   PropEntityModule::PrepareForReplay    @0x822A94B0  (55 insns)
+//   PropEntityModule::RestoreFromReplay   @0x822A95A8  (58 insns)
+//   PropEntityModule::LeaveReplay         @0x822C4810  (66 insns)
+//
+// COUNTED, not copied: PrepareForReplay's export prints 56 lines of which 1 is the collapsed
+// `.long` jump table (0x822A94EC..0x822A9500) -> 55; RestoreFromReplay 59 - 1 -> 58;
+// LeaveReplay 66 with no jump table. (The wave spec's section-6 count column said 32/36/45
+// and is unreliable -- reported to the conductor, not inherited here.)
+//
+// All three are X360-ONLY: the DecFIGS (Dec-2007 PS3) DWARF declares none of them, and
+// neither does the the LegacySrc reference -- both predate the prop replay path. That same
+// merge-window delta is why the members they walk (miReplayState, mbStreamingSettled,
+// muReplayPropsInScene, muReplayPartsInScene) are the header's X360-only block. Every
+// statement below is therefore grounded on the RAW ASSEMBLY of the three per-address
+// exports, never on the DWARF and never on Hex-Rays (which renders all three as `int`
+// blobs and gives LeaveReplay a phantom `int result` first parameter).
+//
+// ---- WHAT IS MEASURED vs WHAT IS INFERENCE -------------------------------------------
+// MEASURED (read off the asm listing, instruction by instruction):
+//   * the whole state ladder: every case value, every store, every return value;
+//   * the member offsets touched -- 0xD3330 miReplayState, 0xD3200 meStreamingMode,
+//     0xD3204 mbStreamingSettled, 0xD320C muNumberOfLoadedZones, 0xD3338/0xD333C the two
+//     replay-in-scene counters. These agree with the block documented in
+//     BrnPropEntityModule.h, which the wave-Q spec re-verified against exactly these three
+//     bodies (spec section 3.4);
+//   * the two assert sites and their console line numbers (0x745 == 1861, 0x774 == 1908);
+//   * LeaveReplay's scene-entity id arithmetic and its RemoveEntity(id, 0) flag word.
+// INFERENCE (named as such where it appears):
+//   * that meStreamingMode's stored `2` is E_RESET_UNLOADING -- the asm stores the raw
+//     word 2; the enumerator name comes from the committed EPropStreamingMode in
+//     BrnPropEntityModule.h. Value-identical either way.
+//   * that the id's part field 0/1 is the LegacySrc file-local { E_PROP, E_PART } (see the
+//     enum below). The asm only shows the literals 0 and 1.
+//
+// ---- CONSOLE-LITERAL DISCIPLINE (gotcha 1) -------------------------------------------
+// Not one console byte offset appears in the code. Every one is reached by named member.
+// The only numeric literals that survive are (a) the miReplayState case values, which are
+// a state machine's own alphabet and not addresses, and (b) the scene-entity OWNER byte
+// 0x22, which is a packed-field VALUE, not an offset -- and it is passed through
+// CgsSceneManager::EntityId::Set so the host does the packing (see LeaveReplay).
+//
+// NaN polarity (gotcha 4): NOT APPLICABLE. There is not one floating-point instruction in
+// any of the three functions -- no fcmpu, no fsel, no FPR is touched.
+// ============================================================================
+
+    // ========================================================================
+    // PropEntityModule::InitializePropPhysicsData   @ 0x822DA840   (510 insns)
+    // ------------------------------------------------------------------------
+    // Prepare stage 8. Two jobs:
+    //   1. publish the prop culling-group matrix on the scene's update interface;
+    //   2. register EVERY prop-type collision volume -- the whole-prop volumes and then
+    //      each part's volumes -- as a scene dynamic volume keyed by a PropVolumeID whose
+    //      volume number runs continuously across both loops (the asm keeps one u8 counter,
+    //      r24, live across them; the per-part loop has its OWN index r95 for the part's
+    //      volume array but still bumps r24).
+    // ========================================================================
+    void PropEntityModule::InitializePropPhysicsData(PropEntityIO::OutputBuffer_Prepare* lpOutput)
+    {
+        typedef CgsSceneManager::SceneManagerIO::InSceneUpdateInterface SceneUpdateInterface;            // DWARF h:57
+        SceneUpdateInterface* lpSceneInput = lpOutput->GetSceneInputInterface();                         // :1011
+        const BrnPhysics::Props::PropTypeData* lpType;                                                   // :1012
+        PropVolumeID lVolumeId;                                                                          // :1014
+        const ::rw::collision::Volume* lpVolume;                                                         // :1015
+        u32 luIndex;                                                                                     // :1017
+        u32 luCollisionVolumeIndex;                                                                      // :1018
+        u32 luPartIndex;                                                                                 // :1020
+        u32 luPartVolumeIndex;                                                                           // :1021
+        const BrnPhysics::Props::PropPartTypeData* lpPartType;                                           // :1022
+
+        lpSceneInput->SetCullingGroupPair(KU8_CULLING_GROUP_CARS,  KU8_CULLING_GROUP_PROPS, 1);          // :1032
+        lpSceneInput->SetCullingGroupPair(KU8_CULLING_GROUP_CARS,  KU8_CULLING_GROUP_PARTS, 1);
+        lpSceneInput->SetCullingGroupPair(KU8_CULLING_GROUP_PROPS, KU8_CULLING_GROUP_PROPS, 0);
+        lpSceneInput->SetCullingGroupPair(KU8_CULLING_GROUP_PROPS, KU8_CULLING_GROUP_PARTS, 0);
+        lpSceneInput->SetCullingGroupPair(KU8_CULLING_GROUP_PARTS, KU8_CULLING_GROUP_PARTS, 0);
+        lpSceneInput->SetCullingGroupPair(KU8_CULLING_GROUP_PROPS, KU8_CULLING_GROUP_WORLD, 1);
+        lpSceneInput->SetCullingGroupPair(KU8_CULLING_GROUP_PARTS, KU8_CULLING_GROUP_WORLD, 1);
+
+        lVolumeId.Construct();
+        for (luIndex = 0; luIndex < mpPropPhysicsDataHeader->GetNumberOfPropTypes(); ++luIndex)          // :1049
+        {
+            lpType = mpPropPhysicsDataHeader->GetType(luIndex);
+
+            // One volume number per type, running on through the volumes of its parts.
+            for (luCollisionVolumeIndex = 0; luCollisionVolumeIndex < lpType->GetNumberOfVolumes(); ++luCollisionVolumeIndex)   // :1055
+            {
+                lVolumeId.Set(luIndex, luCollisionVolumeIndex);
+                lpVolume = lpType->GetCollisionVolume(luCollisionVolumeIndex);
+                CGS_ASSERT_AT(rw::math::vpu::IsValid(*lpVolume->GetRelativeTransform()),
+                              "RwMath::IsValid( *lpVolume->GetRelativeTransform() )", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 1082);
+
+                ::rw::collision::AABBox lAabb;                                                           // :1061
+                lpVolume->GetBBox(lpVolume->GetRelativeTransform(), 1, lAabb);
+                CGS_ASSERT_AT(!rw::math::vpu::IsZero(lAabb.mMax.GetX() - lAabb.mMin.GetX()),
+                              "!rw::math::IsZero( lAabb.m_max.GetX() - lAabb.m_min.GetX() )", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 1085);
+
+                lpSceneInput->AddDynamicVolume(lVolumeId, lpVolume, KU8_PROP_VOLUME_TYPE_FLAG);
+            }
+
+            for (luPartIndex = 0; luPartIndex < lpType->GetNumberOfParts(); ++luPartIndex)               // :1070
+            {
+                lpPartType = &lpType->GetParts()[luPartIndex];                                           // :1073
+                for (luPartVolumeIndex = 0; luPartVolumeIndex < lpPartType->GetNumberOfVolumes(); ++luPartVolumeIndex, ++luCollisionVolumeIndex)   // :1076
+                {
+                    lVolumeId.Set(luIndex, luCollisionVolumeIndex);
+                    lpVolume = lpPartType->GetCollisionVolume(luPartVolumeIndex);
+                    CGS_ASSERT_AT(rw::math::vpu::IsValid(*lpVolume->GetRelativeTransform()),
+                                  "RwMath::IsValid( *lpVolume->GetRelativeTransform() )", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 1104);
+
+                    lpSceneInput->AddDynamicVolume(lVolumeId, lpVolume, KU8_PROP_VOLUME_TYPE_FLAG);
+                }
+            }
+        }
+
+        lpOutput->GetPropInputInterface()->SetPhysicsData(mpPropPhysicsDataHeader.GetResourceHandle());  // :1090
+    }
+
+    // ========================================================================
+    // PropEntityModule::PrePhysicsUpdate   @ 0x82303048   (100 insns)
+    // ------------------------------------------------------------------------
+    // The prop module's pre-physics tick, and the DRIVER of both broken-prop retirement and
+    // potential-contact routing. WorldModule::EntityModulePrePhysicsUpdate
+    // (BrnWorldModule.cpp:1688) calls it once per frame inside miPhysicsPropPrePhysicsUpdatePM.
+    //
+    // REGISTER -> PARAMETER MAP (prologue 0x82303054..0x82303064, measured):
+    //   r3 -> r31 this | r4 UNUSED | r5 UNUSED | r6 -> r24 lpInput | r7 -> r23 lpOutput
+    //   | r8 -> r30 lUpdateSet
+    // r4/r5 are the two IOBufferStacks; this body never touches them (it neither creates nor
+    // destroys a buffer -- WorldModule does that around the call). They are declared because
+    // the committed signature and every sibling entity module's PrePhysicsUpdate carry them,
+    // and because the arguments after them depend on their positions. Left unnamed.
+    // NOTE this is NOT the float-skips-its-GPR-slot case (gotcha 3): both dead registers hold
+    // real pointer parameters that the body simply does not read.
+    // ========================================================================
+    void PropEntityModule::PrePhysicsUpdate( CgsModule::IOBufferStack* /*lpInputBufferStack*/,
+                                             CgsModule::IOBufferStack* /*lpOutputBufferStack*/,
+                                             PropEntityIO::InputBuffer_PrePhysics* lpInput,
+                                             PropEntityIO::OutputBuffer_PrePhysics* lpOutput,
+                                             BrnUpdateSet lUpdateSet )
+    {
+        bool lbSimPaused = ( lUpdateSet & KU_UPDATESET_SIM_PAUSED ) != 0;                                // DWARF :1109
+
+        lpOutput->LockForWrite();                                                                        // :1112
+        lpInput->LockForRead();                                                                          // :1113
+
+        if ( !lbSimPaused )                                                                              // :1115
+        {
+            // Restores queued by the previous frame's reset props go to the traffic system.
+            mZoneManager.SendTrafficLightRestoreEvents( lpOutput );
+
+            // @0x82303090..0x823030F8: where the player's car was put back on the track.
+            const PropEntityIO::InputBuffer_PrePhysics::ResetOnTrackResultQueue* lpResultQueue =         // :1121
+                lpInput->GetResetOnTrackResultQueue();
+            for ( s32 liResetEventIndex = 0; liResetEventIndex < lpResultQueue->GetLength(); ++liResetEventIndex )   // :1122
+            {
+                const BrnAI::AIModuleIO::ResetOnTrackResult* lpResetEvent = &lpResultQueue->GetEvent( liResetEventIndex );   // :1124
+                Vector3 lResetPosition = lpResetEvent->GetResetPosition();                               // :1125
+                if ( lpResetEvent->GetGlobalRaceCarIndex() == mu8PlayerIndex )                           // :1127
+                {
+                    mbPlayerWasJustReset     = true;
+                    mLastPlayerResetPosition = lResetPosition;
+                }
+            }
+
+            ProcessBrokenProps( lpInput, lpOutput );                                                     // :1134
+            ProcessPotentialContacts( lpInput, lpOutput );                                               // :1136
+            ++miUpdatesSinceLastSimPause;                                                                // 0x82303128
+        }
+        else
+        {
+            miUpdatesSinceLastSimPause = 0;                                                              // 0x82303144
+            CGS_ASSERT_STREAM_AT( lpInput->GetPotentialContactQueue()->GetLength() == 0,                 // :1149
+                                  "Received potential contacts in a paused update", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 1171 );
+        }
+
+        lpInput->UnlockForRead();                                                                        // :1152
+        lpOutput->UnlockForWrite();
+    }
+
+    // ============================================================================
+    // PropEntityModule::ProcessPotentialContacts   @0x822FA538  (213 insns)
+    // DWARF BrnPropEntityModule.cpp:1171.
+    //
+    // Drain the scene's per-frame potential-contact queue. Each record names TWO collision
+    // volume instances; for each of them independently, when the volume belongs to a PROP the
+    // contact is routed to the part handler (part index non-zero) or to the whole-prop handler
+    // (part index zero). Whole props are additionally remembered in a frame-local list, and a
+    // second pass then commits each remembered prop's pending state change.
+    //
+    // ---- ASM -> C++ DECODE (offsets are CONSOLE; every one is a named member here) --------
+    //   0x822FA554  bl 0x822B92A0   InputBuffer_PrePhysics::GetPotentialContactQueue() const
+    //                               (reads this+0x10 behind the read-lock tripwire)
+    //   0x822FA560  lwz r11, 8(r24)         queue->GetLength()   (console offset of miLength;
+    //                                       re-read every iteration -- the loop condition)
+    //   0x822FA58C  bl 0x822AC2D8   BaseEventQueue<PotentialContact>::GetEvent(int) const
+    //   0x822FA594  ld  0x30(r28) ; srdi 32 ; clrlwi 0
+    //                               -> PotentialContact::muVolumeInstanceIdA (+48), HIGH dword
+    //   0x822FA598  ld  0x38(r28) ; srdi 32 ; clrlwi 0
+    //                               -> PotentialContact::muVolumeInstanceIdB (+56), HIGH dword
+    //          The 64-bit VolumeInstanceId carries the packed 32-bit scene EntityId word in
+    //          its HIGH dword (CgsVolumeInstanceId.h: KU_ENTITY_ID_START_INDEX == 32), which
+    //          is exactly what `>> 32` yields, endian-independently.
+    //   0x822FA5AC  srwi r11, r31, 24       EntityId::GetOwner()      (KU_OWNER_BASE == 24)
+    //   0x822FA5B8  clrlwi r11, r31, 22     EntityId::GetPartIndex()  (low 10 bits)
+    //   0x822FA608  lvx128 v1, r28, r26 (r26 == 0x20)
+    //                               -> PotentialContact::mNormal (+32), the vector argument
+    //   0x822FA6E0  addi r23, r21, 0x280    &mZoneManager
+    //   0x822FA70C  bl sub_822CDA28         PropZoneManager::GetProp(PropEntityID)
+    //   0x822FA714  lbz 0x4E(r30)           PropEntityInstance::mu8NextState (GetNextState)
+    //   0x822FA738  lbz 0x4D(r30)           PropEntityInstance::mu8State     (GetState)
+    //   0x822FA874  stb r31, 0x4E(r30)      SetNextState( GetState() )
+    // ============================================================================
+    void PropEntityModule::ProcessPotentialContacts( const PropEntityIO::InputBuffer_PrePhysics* lpInput,
+                                                     PropEntityIO::OutputBuffer_PrePhysics* lpOutput )
+    {
+        const PropEntityIO::InputBuffer_PrePhysics::OutPotentialContactQueue* lpPotentialContactQueue;   // DWARF :1173
+        const CgsSceneManager::SceneManagerIO::PotentialContact* lpPotentialContact;                     // :1174
+        CgsSceneManager::EntityId lEntityIdA;                                                            // :1175
+        CgsSceneManager::EntityId lEntityIdB;                                                            // :1176
+        s32 liIndex;                                                                                     // :1177
+
+        // @0x822FA5D0 / 0x822FA65C: the touched props are collected into a fixed array; the assert does not gate.
+        const s32    KI_MAX_CONTACTED_PROPS = 500;                                                       // :1179
+        PropEntityID laContactedProps[ KI_MAX_CONTACTED_PROPS ];                                         // :1180
+        s32          liNumContactedProps = 0;                                                            // :1181
+
+        lpPotentialContactQueue = lpInput->GetPotentialContactQueue();
+        for ( liIndex = 0; liIndex < lpPotentialContactQueue->GetLength(); ++liIndex )                   // :1185
+        {
+            lpPotentialContact = &lpPotentialContactQueue->GetEvent( liIndex );
+            lEntityIdA = lpPotentialContact->muVolumeInstanceIdA.GetEntityId();
+            lEntityIdB = lpPotentialContact->muVolumeInstanceIdB.GetEntityId();
+
+            if ( lEntityIdA.GetOwner() == E_ENTITYTYPE_PROP )                                            // :1195
+            {
+                PropEntityID lPropEntityID( lEntityIdA );                                                // :1197
+                bool lbIsPart = lPropEntityID.IsPart();                                                  // :1198
+                if ( !lbIsPart )                                                                         // :1200
+                {
+                    CGS_ASSERT_AT( liNumContactedProps < KI_MAX_CONTACTED_PROPS,
+                                   "liNumContactedProps < KI_MAX_CONTACTED_PROPS", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 1224 );
+                    laContactedProps[ liNumContactedProps++ ] = lPropEntityID;
+                    ProcessPotentialContactWithProp( lPropEntityID, lEntityIdB, lpPotentialContact->mNormal,   // :1204
+                                                     lpOutput->GetPropInputInterface() );
+                }
+                else
+                {
+                    ProcessPotentialContactWithPart( lPropEntityID, lpOutput->GetPropInputInterface() ); // :1208
+                }
+            }
+
+            if ( lEntityIdB.GetOwner() == E_ENTITYTYPE_PROP )                                            // :1213
+            {
+                PropEntityID lPropEntityID( lEntityIdB );                                                // :1215
+                if ( !lPropEntityID.IsPart() )                                                                   // :1218
+                {
+                    CGS_ASSERT_AT( liNumContactedProps < KI_MAX_CONTACTED_PROPS,
+                                   "liNumContactedProps < KI_MAX_CONTACTED_PROPS", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 1242 );
+                    laContactedProps[ liNumContactedProps++ ] = lPropEntityID;
+                    ProcessPotentialContactWithProp( lPropEntityID, lEntityIdA, lpPotentialContact->mNormal,   // :1222
+                                                     lpOutput->GetPropInputInterface() );
+                }
+                else
+                {
+                    ProcessPotentialContactWithPart( lPropEntityID, lpOutput->GetPropInputInterface() ); // :1226
+                }
+            }
+        }
+
+        // @0x822FA704..0x822FA880: every touched prop takes the state the contacts asked for. ChangePropState can
+        // refuse, so the next state is reset to the state the prop ended up in.
+        for ( s32 liContactedPropIndex = 0; liContactedPropIndex < liNumContactedProps; ++liContactedPropIndex )   // :1233
+        {
+            PropEntityInstance* lpProp = mZoneManager.GetProp( laContactedProps[ liContactedPropIndex ] );         // :1235
+            if ( CanChangeState( lpProp->GetState(), lpProp->GetNextState() ) )
+            {
+                ChangePropState( lpProp, laContactedProps[ liContactedPropIndex ],                       // :1241
+                                 lpProp->GetState(), lpProp->GetNextState(), lpOutput );
+            }
+            lpProp->SetNextState( lpProp->GetState() );
+        }
+    }
 
 // ============================================================================
 // FOLDED FROM PropEntityModule_wQ_02.cpp (wave Q) on 2026-09-15 by tools/work/fold_partfiles.py.
@@ -993,141 +1213,125 @@ namespace BrnWorld
 // pseudocode for all three renders the parameter lists as `int` blobs and is not used).
 // ============================================================================
 
-// ----------------------------------------------------------------------------
-// KF_SPEED_LIMIT_FOR_EXTRA_COM_OFFSET -- value 80.0f.
-//
-// DWARF prints it at BrnPropEntityModule.cpp:1644 as `VecFloat KF_SPEED_LIMIT_FOR_EXTRA_COM_OFFSET` in the global
-// namespace (`namespace ::`), non-const and without `extern`: a file-scope `static VecFloat`, outside BrnWorld and
-// outside an anonymous namespace (it is a translation-unit-local variable of this file's console TU, which is why
-// it has no header home). In the shipped X360 image it is the .bss VecFloat `unk_82FAD530`, splat-filled at run
-// time by an unnamed C++ dynamic initialiser at 0x82C4C248..0x82C4C26C (`lfs flt_82004A18` -> `vspltw` ->
-// `stvx128`) from the rodata literal flt_82004A18 == 80.0f. That initialiser is why a function-export-only scan
-// finds no writer.
-//
-// GetDesiredState is its ONLY consumer. The DWARF records `rw::math::vpu::operator<` as a callee of
-// GetDesiredState, i.e. the source spelled the test `lfIncomingCarSpeed < KF_SPEED_LIMIT_FOR_EXTRA_COM_OFFSET`;
-// that operator on the VecFloat is what emits the REVERSED `vcmpgtfp. v0(limit), v13(speed)` the asm shows.
-// (Measured: typed as the VecFloat DWARF gives it the function is exact, 264 B; as a scalar f32 it was 71.2.)
-// The test below is written in that source order. Both spellings are the same predicate including NaN
-// (unordered -> all lanes false -> CR6 all-true bit clear -> falls through, and `NaN < 80.0f` is likewise false).
-// Do NOT change the predicate direction to >= / <=.
-// ----------------------------------------------------------------------------
-static rw::math::vpu::VecFloat KF_SPEED_LIMIT_FOR_EXTRA_COM_OFFSET(80.0f);
-
-namespace BrnWorld
-{
-
-    // ========================================================================
-    // GetDesiredState  @ 0x822A93A8  (66 insns)
+    // ============================================================================
+    // PropEntityModule::ProcessPotentialContactWithProp   @0x822DB038  (206 insns)
+    // DWARF BrnPropEntityModule.cpp:1265.
     //
-    // Classify what state a car arriving at speed `lfIncomingCarSpeed` should put a prop
-    // of this type into. No calls at all -- every accessor below is inlined in the
-    // console body, so the whole function is one straight read of the asm.
+    // Classify what state ONE whole prop should be pushed towards by ONE potential contact,
+    // and latch it into the prop's pending (next) state. Nothing is published to physics
+    // here -- ProcessPotentialContacts' second pass calls ChangePropState.
     //
-    // ⚠️ THE FLOAT IS A SPEED, NOT AN IMPULSE (round-1 mislabel, corrected). The DWARF
-    // names the parameters lpPropType / lfIncomingCarSpeed
-    // (references/DecFIGS/dwarfdump/_compile/BrnEntityModuleUnity.cpp:1299), and the sole
-    // caller confirms it: ProcessPotentialContactWithProp @0x822DB038 builds the argument
-    // from maRaceCarVelocity[lContactEntityId.GetEntityIndex()] and splats LANE 3 --
-    // 0x822DB100 `slwi r11,r11,4` / 0x822DB108 `lvx128 v0,r0,r11` / 0x822DB110
-    // `vspltw v0,v0,3` / 0x822DB118 `lfs f1` -- i.e. the W lane the module documents as
-    // the car speed (BrnPropEntityModule.h GetRaceCarSpeed). That caller DOES also receive
-    // a real contact impulse (r6/v1) which this function never reads; do not "fix" the
-    // call to pass it. The constant this value is compared against is named
-    // KF_SPEED_LIMIT_FOR_EXTRA_COM_OFFSET for the same reason.
-    // The declaration in BrnPropEntityModule.h still spells the old parameter names; that
-    // header is outside this lane's write set (reported as a header request).
+    // ---- SIGNATURE (asm-confirmed at the call site, 0x822FA604..0x822FA618) --------------
+    //   r4 = the prop's PropEntityID, r5 = the OTHER volume's CgsSceneManager::EntityId,
+    //   v1 = the contact vector, r6 = the prop input interface.
+    //   The vector argument consumes NO GPR slot here (r6 is the 4th register and the 4th
+    //   parameter), which is what makes the committed 4-parameter declaration right.
+    // ⚠ MEASURED: the shipped body reads NEITHER v1 NOR r6 -- r6 is copied nowhere and no
+    //   vector register is read. Both parameters exist because the caller passes them; the
+    //   (void) casts below record that unused-ness explicitly instead of leaving it implicit.
     //
-    // PPC ABI (gotcha 3): the float rides f1 and SKIPS its GPR slot. The body uses r3
-    // (this) and r4 (lpPropType) and NEVER TOUCHES r5 -- re-dumped and confirmed. Hex-Rays'
-    // phantom leading `int` parameter is that skipped slot and is not a parameter.
+    // ---- ASM -> C++ DECODE ---------------------------------------------------------------
+    //   0x822DB04C  addi r28, r31, 0x280   &mZoneManager
+    //   0x822DB058  bl sub_822CDA28        PropZoneManager::GetProp(PropEntityID)
+    //   0x822DB05C  addis/addi -> +0xCDD88 mpPropPhysicsDataHeader
+    //   0x822DB06C  lhz 0x44(r21)          PropEntityInstance::muTypeId
+    //   0x822DB070  bl 0x822868E0          ResourcePtr<PropPhysicsDataHeader>::GetMemoryResource
+    //   0x822DB078  bl 0x82277C50          PropPhysicsDataHeader::GetType(u32)
+    //   0x822DB0B4  lbz 0x4D(r21) == 5     GetState() == E_MOVED     -> E_PHYSICAL, done
+    //   0x822DB0C4  srwi r24, r25, 24      lContactEntityId.GetOwner()
+    //   0x822DB0D8  lbzx this+0xD3341      mbEasySmashProps          -> E_PHYSICAL, done
+    //   0x822DB0EC  extrwi r11, r25, 14,8  lContactEntityId.GetEntityIndex()
+    //   0x822DB100  slwi 4 ; add -> +0xD3230 + 16*idx, vspltw lane 3
+    //                                      maRaceCarVelocity[idx].w  (the w lane is the
+    //                                      speed the setter parks there -- see the
+    //                                      GetRaceCarVelocity/GetRaceCarSpeed note at
+    //                                      BrnPropEntityModule.h:533)
+    //   0x822DB11C  bl 0x822A93A8          GetDesiredState(lpType, speed)
+    //   0x822DB128  r24 == 2               E_ENTITYTYPE_TRAFFIC_VEHICLE
+    //   0x822DB13C  bl 0x822BC4D0          PropZoneManager::GetRespawnType(PropEntityID)
+    //   0x822DB148  lfs 0x50(r30)          PropTypeData::mfMoveThreshold  (GetMoveThreshold)
+    //   0x822DB168  lbz 0x5D(r30)          PropTypeData::muNumberOfParts  (IsSmashable)
+    //   0x822DB180  lfs 0x54(r30)          PropTypeData::mfSmashThreshold (GetSmashThreshold)
+    //   0x822DB198  lwz 0x58(r30)          PropTypeData::muSceneUriId     (GetGraphicsId)
+    //   0x822DB238  bl 0x822B7888          PropEntityID::PropEntityID(u32)
+    //   0x822DB2B4  addi r31, r11, 1       (predicate ? E_PHYSICAL(4) : E_STATIC(1))
+    //   0x822DB364  stb r31, 0x4E(r21)     SetNextState(...)
     //
-    // CONSOLE OFFSET -> MEMBER DECODE (provenance only; nothing below indexes by offset):
-    //   PropTypeData +0x4C mfLeanThreshold   -> GetLeanThreshold()
-    //   PropTypeData +0x50 mfMoveThreshold   -> GetMoveThreshold()
-    //   PropTypeData +0x58 muSceneUriId      -> read inside HACKShouldMoveComOffset()
-    //   PropTypeData +0x5F mu8JointType      -> GetLeanState()
-    //   module      +0xCD960 mbUseOverrides
-    //   module      +0xCD964 mfOverrideLeanThreshold
-    //   module      +0xCD968 mfOverrideMoveThreshold
-    //
-    // NaN POLARITY (gotcha 4): every `bge`/`ble` in this body is the NEGATED ORDERED
-    // predicate of the C++ comparison written here (`bge` after `fcmpu a,b` is taken when
-    // a >= b OR unordered, i.e. it skips the arm exactly when `a < b` is false in C++).
-    // The final 80.0f test is a `vcmpgtfp.` all-lanes-greater test of the limit against a
-    // splat of the SPEED, i.e. the ordered `limit > speed` == the ordered `speed < limit`
-    // (both false when the speed is NaN). So `<`/`>` as written IS the console behaviour
-    // on NaN; do NOT "fix" any of them to `>=`/`<=`.
-    // ========================================================================
-    EPropState
-    PropEntityModule::GetDesiredState( const BrnPhysics::Props::PropTypeData* lpPropType,
-                                       f32 lfIncomingCarSpeed )
+    // ---- ⚠ NaN POLARITY (gotcha 4) --------------------------------------------------------
+    // Both float compares are `fcmpu` + `blt`, i.e. the ORDERED less-than, which is exactly
+    // C++ `<` (false when unordered). The first is used positively
+    // (`GetMoveThreshold() < 1.0f`); the second is used NEGATED
+    // (`!( GetSmashThreshold() < 1.0f )`) because the console falls through to the
+    // "true" store only when the blt is NOT taken. Neither is rewritten as `>=`.
+    // ============================================================================
+    void PropEntityModule::ProcessPotentialContactWithProp( PropEntityID lEntityId,
+                                                            CgsSceneManager::EntityId lOtherEntityId,
+                                                            Vector3 lNormal,
+                                                            BrnPhysics::Props::PropInputInterface* lpPropManagerInterface )
     {
-        // 0x822A93AC / 0x822A93B0 -- the type's own pair of SPEED thresholds.
-        f32 lfLeanThreshold = lpPropType->GetLeanThreshold();
-        f32 lfMoveThreshold = lpPropType->GetMoveThreshold();
+        // DWARF's last two parameters: r6 is never read, and v1 reaches the body and is dropped.
+        (void)lNormal;
+        (void)lpPropManagerInterface;
 
-        // 0x822A93B4..0x822A93D8 -- the debug overlay's overrides replace BOTH thresholds
-        // together (one branch, two lfsx). The smash-threshold override is not read here.
-        if ( mbUseOverrides )
+        PropEntityInstance* lpPropInstance = mZoneManager.GetProp( lEntityId );                          // DWARF :1267
+        const BrnPhysics::Props::PropTypeData* lpType =                                                  // :1272
+            mpPropPhysicsDataHeader->GetType( lpPropInstance->GetTypeId() );
+        EPropState leDesiredState;                                                                       // :1275
+
+        if ( lpPropInstance->GetState() == E_MOVED )                                                     // :1278
         {
-            lfLeanThreshold = mfOverrideLeanThreshold;
-            lfMoveThreshold = mfOverrideMoveThreshold;
+            leDesiredState = E_PHYSICAL;
         }
-
-        // 0x822A93DC..0x822A93F0 -- a type whose move threshold is below 1.0f
-        // (flt_82001C98) is never anything but fully physical.
-        if ( lfMoveThreshold < 1.0f )
+        else if ( lOtherEntityId.GetOwner() == E_ENTITYTYPE_RACECAR )                                    // :1285
         {
-            return E_PHYSICAL;                                  // li r3, 4
-        }
-
-        EPropState leDesiredState = E_STATIC;                   // 0x822A93F4  li r3, 1
-
-        // 0x822A93F8..0x822A940C -- leaning needs the car to be above the type's LEAN
-        // SPEED threshold and a joint that can lean (the short-circuit is the console's
-        // two separate branches).
-        if ( lfIncomingCarSpeed > lfLeanThreshold && lpPropType->GetLeanState() != 0 )
-        {
-            leDesiredState = E_LEANING;                         // li r3, 2
-        }
-
-        // 0x822A9410..0x822A941C -- above the type's MOVE SPEED threshold.
-        if ( lfIncomingCarSpeed > lfMoveThreshold )
-        {
-            leDesiredState = E_PHYSICAL;                        // li r3, 4
-        }
-
-        // 0x822A9420 `cmpwi r3,4 ; bnelr` -- the extra-centre-of-mass tail is reached
-        // either by falling out of the branch above (r3 already 4) or by taking it.
-        if ( leDesiredState == E_PHYSICAL )
-        {
-            // 0x822A9428..0x822A9460 -- two specific prop graphics ids get a shifted
-            // centre of mass, but only below the speed limit. That id test is the
-            // compiler-inlined PropTypeData::HACKShouldMoveComOffset() (DWARF
-            // SharedClasses/Physics/Props/BrnPhysicsPropTypeData.h:110, and the DWARF
-            // records the call inside THIS function at _compile/
-            // BrnEntityModuleUnity.cpp:1311); it is de-inlined at
-            // BrnPhysicsPropTypeData.h:222, so the two content ids no longer appear as
-            // bare hex here. The `clrlwi r11,r11,24` at 0x822A9458 -- an 8-bit truncation
-            // of the 0/1 the compare chain produced -- is the signature of exactly such an
-            // inlined bool-returning accessor.
-            if ( lpPropType->HACKShouldMoveComOffset() )
+            if ( mbEasySmashProps )                                                                      // :1287
             {
-                // 0x822A9464..0x822A94AC -- `vcmpgtfp. v0(80.0f splat), v13(speed splat)`
-                // then the CR6 all-true bit. Written in the DWARF's source order (see the
-                // constant's banner): rw::math::vpu::operator< on the VecFloat limit is
-                // what reverses it into a vcmpgtfp.
-                if ( lfIncomingCarSpeed < KF_SPEED_LIMIT_FOR_EXTRA_COM_OFFSET )
+                leDesiredState = E_PHYSICAL;
+            }
+            else
+            {
+                // @0x822DB0EC..0x822DB11C: the speed is the w lane of the car's velocity.
+                s32 liRaceCarIndex = lOtherEntityId.GetEntityIndex();                                    // :1294
+                leDesiredState = GetDesiredState( lpType, GetRaceCarSpeed( liRaceCarIndex ) );           // :1295
+            }
+        }
+        else
+        {
+            bool lbOtherEntityIsTraffic = lOtherEntityId.GetOwner() == E_ENTITYTYPE_TRAFFIC_VEHICLE;     // :1300
+            bool lbIsProgressionProp = mZoneManager.GetRespawnType( lEntityId ) != BrnPhysics::Props::E_RESPAWN;   // :1304
+            bool lbMakePhysical = !lbIsProgressionProp                                                   // :1307
+                                & lpType->ShouldActivateOnNonRaceCarContact();
+            lbMakePhysical &= !lpType->IsOverheadSign();
+
+            // @0x822DB1E4..0x822DB294: an overhead sign only gives way to another whole overhead sign.
+            if ( lpType->IsOverheadSign()                                                                // :1313
+                 && lOtherEntityId.GetOwner() == E_ENTITYTYPE_PROP
+                 && lOtherEntityId.GetPartIndex() == 0 )
+            {
+                s32 liOtherType = mZoneManager.GetProp( PropEntityID( lOtherEntityId ) )->GetTypeId();   // :1315
+                const BrnPhysics::Props::PropTypeData* lpOtherType =                                     // :1316
+                    mpPropPhysicsDataHeader->GetType( liOtherType );
+                if ( lpOtherType->IsOverheadSign() )
                 {
-                    leDesiredState = E_PHYSICAL_WITH_EXTRA_COM_OFFSET; // li r3, 3
+                    lbMakePhysical = true;
                 }
+            }
+
+            if ( lbMakePhysical | lbOtherEntityIsTraffic )                                               // 0x822DB2A0
+            {
+                leDesiredState = E_PHYSICAL;
+            }
+            else
+            {
+                leDesiredState = E_STATIC;
             }
         }
 
-        return leDesiredState;
+        if ( CanChangeState( lpPropInstance->GetNextState(), leDesiredState ) )                          // :1327
+        {
+            lpPropInstance->SetNextState( leDesiredState );
+        }
     }
-}
 
 // ============================================================================
 // FOLDED FROM PropEntityModule_wQ_03.cpp (wave Q) on 2026-09-15 by tools/work/fold_partfiles.py.
@@ -1194,112 +1398,60 @@ namespace BrnWorld
 // ---- THE WAVE-Q IMPLEMENTER INCLUDE SET (spec §5, copied verbatim) ----------------
 // ---------------------------------------------------------------------------------
 
-namespace BrnWorld
-{
     // ========================================================================
-    // PropEntityModule::ReplayPreSceneUpdate @0x822EF878 -- MEASURED INSTRUCTION BY
-    // INSTRUCTION against the raw asm. Step 1 of PreSceneUpdate @0x82309AB8.
+    // PropEntityModule::ReplayUpdatePropsInScene @0x822DB370
     //
-    // ASM SHAPE (0x822EF878 .. 0x822EF960, in order):
-    //   0x822EF888  extrwi r11, r6, 8,16      ; r11 = (lUpdateSet >> 8) & 0xFF
-    //   0x822EF890  clrlwi r30, r11, 31       ; r30 = that & 1  -> the "in replay" bit
-    //   0x822EF8A4  lbz    r10, 0(r29)        ; r29 = this + 0xD3334 == &mbInReplay
-    //   0x822EF8AC  beq    ->0x822EF8E0       ; unchanged: skip the transition work
-    //   0x822EF8B4  beq    ->0x822EF8D4       ; new bit == 0  -> LEAVING replay
-    //   0x822EF8C8  stwx r26(=0) -> +0xD3338  ; ENTERING replay: zero both scene counters
-    //   0x822EF8CC  stwx r26(=0) -> +0xD333C
-    //   0x822EF8DC  bl     LeaveReplay        ; (r3 = this, r4 = r27 = lpOutput)
-    //   0x822EF8E4  stb    r30, 0(r29)        ; mbInReplay = the new bit (BOTH paths)
-    //   0x822EF8EC  lwz    r11, 0(r28)        ; r28 = this + 0xD3180 == &mPropEntitySerialiser
-    //   0x822EF8F0..0x822EF90C  r11 in {4,5,6} ? 1 : 0
-    //          -- this is BaseSerialiser::IsPlaying() @0x821F3440 INLINED, byte for byte
-    //             (E_MODE_PLAYING_PREPARING / E_MODE_PLAYING / E_MODE_PLAYING_STALLED).
-    //   0x822EF918  beq    ->epilogue         ; not playing: the whole rest is skipped
-    //   0x822EF924  lbzx   r11, this + 0xD31DB ; == mPropEntitySerialiser + 0x5B  (see below)
-    //   0x822EF92C  bne    ->0x822EF944       ; flag set -> SKIP the serialiser Read
-    //   0x822EF934  bl     PropEntitySerialiser::GetStaticLayout
-    //   0x822EF940  bl     PropEntitySerialiser::Read
-    //   0x822EF94C  bl     ReplayUpdatePropsInScene(lpOutput)
-    //   0x822EF958  bl     ReplayUpdatePartsInScene(lpOutput)
-    //
-    // ⚠️ MEASURED, AND DELIBERATE: r4 (lpInput) IS NEVER READ. No instruction in the
-    // function moves it, loads through it or passes it on. The parameter exists only
-    // because the call site PreSceneUpdate @0x82309AB8 passes it. Do not invent a use.
-    //
-    // ⚠️ THE `+0x5B` GATE -- ROUND-1 GOT THIS EXACTLY BACKWARDS; CORRECTED 2026-08-18.
-    // `mPropEntitySerialiser + 0x5B` (the module-relative `0xD31DB` this function loads at
-    // 0x822EF924) is now homed as `BrnReplays::BaseSerialiser::mbSkipModuleSerialise`
-    // (BrnReplayBaseSerialiser.h:308, accessor `SkipModuleSerialise()` :220).
-    //
-    // Round 1 landed the Read UNCONDITIONALLY on the spec's claim that the byte has "no
-    // writer anywhere in the image". THAT CLAIM WAS FALSE, and the method that produced it
-    // is the lesson: the scan covered the per-address function EXPORTS only, and the sole
-    // writer's function is not in that export set -- a per-address-export scan cannot prove
-    // a negative. `BrnReplays::BaseSerialiser::Construct` @0x8264C280 (no JSON export;
-    // disassembled headless by two independent round-2 checkers) does
-    // `8264C2C8  stb r9, 0x5B(r31)` where r9 is its 6th post-`this` argument, and
-    // `BrnReplays::PropEntitySerialiser::Construct` @0x8264C6C0 passes `li r9, 1`
-    // (@0x8264C6D4). Per-serialiser values: PropEntity/RaceCarEntity/TrafficEntity/Sound 1;
-    // Director/GameModule/Effects/GuiModule/DirectorModule 0. Nothing clears it.
-    //
-    // CONSEQUENCE: on the shipped image the byte is 1, `bne cr6 -> 0x822EF944` is ALWAYS
-    // taken, and GetStaticLayout()+Read() NEVER run here. That is not cosmetic --
-    // BaseSerialiser::Read @0x8264C188 POPS BYTES off the playback stream, so an extra Read
-    // would desync every subsequent replay read. The gate below is therefore reproduced,
-    // negated, exactly as the console spells it.
-    // (The two ReplayUpdate*InScene calls sit at the join 0x822EF944 and are UNGATED.)
-    // Honest limit on the negative: the full-image opcode scans behind this cover the
-    // direct `stb rX,0x5B(rY)` form and the module-relative indexed form; they do not prove
-    // a universal negative for every possible indexed store through every serialiser.
-    //
-    // BOOT SAFETY (unchanged from park P1's note): on a non-replay frame the update-set
-    // bit is 0 and equals mbInReplay, and everything past the flag store is gated on
-    // IsPlaying(), so this function is inert outside replay playback.
+    // Reconcile the scene's replay-prop population against the playback frame the
+    // serialiser just Read. Called only from ReplayPreSceneUpdate @0x822EF878, and only
+    // while the serialiser IsPlaying().
     // ========================================================================
-    void PropEntityModule::ReplayPreSceneUpdate( const PropEntityIO::InputBuffer_PreScene* lpInput,
-                                                 PropEntityIO::OutputBuffer_PreScene* lpOutput,
-                                                 BrnUpdateSet lUpdateSet )
+    void PropEntityModule::ReplayUpdatePropsInScene( PropEntityIO::OutputBuffer_PreScene* lpOutput )
     {
-        // lpInput is declared for the call site only -- MEASURED: never read (see banner).
-        (void)lpInput;
+        s32 liNumPropsToAddToScene = mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPropPositions.GetLength() - muReplayPropsInScene;
+        s32 liNumPropsToRemoveFromScene = -rw::core::stdc::Min( liNumPropsToAddToScene, 0 );
+        liNumPropsToAddToScene = rw::core::stdc::Max( liNumPropsToAddToScene, 0 );
 
-        const bool lbReplayActive = ( ( lUpdateSet >> 8 ) & 1 ) != 0;
+        CGS_ASSERT_AT( liNumPropsToAddToScene == 0 || liNumPropsToRemoveFromScene == 0,
+                       "liNumPropsToAddToScene == 0 || liNumPropsToRemoveFromScene == 0", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2324 );
+        CGS_ASSERT_STREAM_AT( muReplayPropsInScene - liNumPropsToRemoveFromScene + liNumPropsToAddToScene
+                                  == mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPropPositions.GetLength(),
+                              "Num already in scene: " << muReplayPropsInScene << " Num to add: " << liNumPropsToAddToScene
+                                  << " NumToRemove: " << liNumPropsToRemoveFromScene
+                                  << " Num wanted: " << mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPropPositions.GetLength(),
+                              CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2329 );
 
-        if ( lbReplayActive != mbInReplay )
+        Vector3 lPosition;
+        for ( s32 liProp = 0; liProp < liNumPropsToAddToScene; ++liProp )
         {
-            if ( lbReplayActive )
-            {
-                // Entering replay: the recorded scene population starts empty.
-                muReplayPropsInScene = 0;
-                muReplayPartsInScene = 0;
-            }
-            else
-            {
-                // Leaving replay: drop every replay prop/part entity we put in the scene.
-                LeaveReplay( lpOutput );
-            }
+            CgsSceneManager::EntityId lEntityId;
+            lEntityId.Set( KU_REPLAY_PROP_SCENE_OWNER, muReplayPropsInScene + liProp, KU_REPLAY_SCENE_PART_FIELD_PROP );
+            lPosition.SetZero();
+            lpOutput->GetSceneInputInterface()->AddEntity( lEntityId, PropCellManager::KU_PROP_SCENE_ENTITY_TYPE_FLAG, lPosition, 0.0f );
         }
 
-        mbInReplay = lbReplayActive;
-
-        if ( !mPropEntitySerialiser.IsPlaying() )
+        // The highest indices go first.
+        for ( s32 liProp = 0; liProp < liNumPropsToRemoveFromScene; ++liProp )
         {
-            return;
+            CgsSceneManager::EntityId lEntityId;
+            lEntityId.Set( KU_REPLAY_PROP_SCENE_OWNER, muReplayPropsInScene - liProp - 1, KU_REPLAY_SCENE_PART_FIELD_PROP );
+            lpOutput->GetSceneInputInterface()->RemoveEntity( lEntityId, 0 );
         }
 
-        // 0x822EF924 `lbzx r11, this+0xD31DB` / 0x822EF92C `bne -> 0x822EF944`: non-zero
-        // SKIPS the pair. On the shipped image the prop serialiser's flag is 1 (see the
-        // banner), so neither call runs -- but the gate is what the console spells, and
-        // the polarity is load-bearing (an extra Read desyncs the playback stream).
-        if ( !mPropEntitySerialiser.SkipModuleSerialise() )
-        {
-            mPropEntitySerialiser.Read( mPropEntitySerialiser.GetStaticLayout() );
-        }
+        muReplayPropsInScene = mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPropPositions.GetLength();
 
-        ReplayUpdatePropsInScene( lpOutput );
-        ReplayUpdatePartsInScene( lpOutput );
+        for ( s32 liProp = 0; liProp < muReplayPropsInScene; ++liProp )
+        {
+            CgsSceneManager::EntityId lEntityId;
+            lEntityId.Set( KU_REPLAY_PROP_SCENE_OWNER, liProp, KU_REPLAY_SCENE_PART_FIELD_PROP );
+
+            const BrnPhysics::Props::PropTypeData* lpPropTypeData =
+                mpPropPhysicsDataHeader->GetType( mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.GetPropType( static_cast<u8>( liProp ) ) );
+
+            lPosition = mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPropPositions[ static_cast<u8>( liProp ) ];
+            lpOutput->GetSceneInputInterface()->SetEntityPosition( lEntityId, lPosition );
+            lpOutput->GetSceneInputInterface()->SetEntityRadius( lEntityId, lpPropTypeData->GetBoundingRadius() );
+        }
     }
-}
 
 // ============================================================================
 // THE TWO PARKED SIBLINGS -- why they are not in this file, and exactly what unblocks
@@ -1474,8 +1626,6 @@ namespace BrnWorld
 // spelling. (Writing `!(Y <= FLOOR)` would be the WRONG polarity: it would pass on NaN.)
 // ============================================================================
 
-namespace BrnWorld
-{
     // ------------------------------------------------------------------
     // ROUND-2 UPDATE (2026-08-18): the file-local `KF_PROP_FLOOR` copy that lived here (in
     // an anonymous namespace) is GONE, along with the namespace. `BrnPhysics::Props::
@@ -1487,6 +1637,341 @@ namespace BrnWorld
     // writer). ChangePropState's third tripwire now reads the homed constant; nothing in
     // this file re-spells the value.
     // ------------------------------------------------------------------
+
+    // ========================================================================
+    // PropEntityModule::ReplayUpdatePartsInScene @0x822DB900
+    // The part half of the replay scene reconciliation.
+    // ========================================================================
+    void PropEntityModule::ReplayUpdatePartsInScene( PropEntityIO::OutputBuffer_PreScene* lpOutput )
+    {
+        s32 liNumPartsToAddToScene = mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPartPositions.GetLength() - muReplayPartsInScene;
+        s32 liNumPartsToRemoveFromScene = -rw::core::stdc::Min( liNumPartsToAddToScene, 0 );
+        liNumPartsToAddToScene = rw::core::stdc::Max( liNumPartsToAddToScene, 0 );
+
+        CGS_ASSERT_AT( liNumPartsToAddToScene == 0 || liNumPartsToRemoveFromScene == 0,
+                       "liNumPartsToAddToScene == 0 || liNumPartsToRemoveFromScene == 0", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2396 );
+        CGS_ASSERT_STREAM_AT( muReplayPartsInScene - liNumPartsToRemoveFromScene + liNumPartsToAddToScene
+                                  == mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPartPositions.GetLength(),
+                              " Num already in scene: " << muReplayPartsInScene << " Num to add: " << liNumPartsToAddToScene
+                                  << " Num to remove: " << liNumPartsToRemoveFromScene
+                                  << " Num wanted: " << mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPartPositions.GetLength(),
+                              CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2401 );
+
+        Vector3 lPosition;
+        for ( s32 liPart = 0; liPart < liNumPartsToAddToScene; ++liPart )
+        {
+            CgsSceneManager::EntityId lEntityId;
+            lEntityId.Set( KU_REPLAY_PROP_SCENE_OWNER, muReplayPartsInScene + liPart, KU_REPLAY_SCENE_PART_FIELD_PART );
+            lPosition.SetZero();
+            lpOutput->GetSceneInputInterface()->AddEntity( lEntityId, PropCellManager::KU_PROP_SCENE_ENTITY_TYPE_FLAG, lPosition, 0.0f );
+        }
+
+        // The highest indices go first.
+        for ( s32 liPart = 0; liPart < liNumPartsToRemoveFromScene; ++liPart )
+        {
+            CgsSceneManager::EntityId lEntityId;
+            lEntityId.Set( KU_REPLAY_PROP_SCENE_OWNER, muReplayPartsInScene - liPart - 1, KU_REPLAY_SCENE_PART_FIELD_PART );
+            lpOutput->GetSceneInputInterface()->RemoveEntity( lEntityId, 0 );
+        }
+
+        muReplayPartsInScene = mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPartPositions.GetLength();
+
+        for ( s32 liPart = 0; liPart < muReplayPartsInScene; ++liPart )
+        {
+            CgsSceneManager::EntityId lEntityId;
+            lEntityId.Set( KU_REPLAY_PROP_SCENE_OWNER, liPart, KU_REPLAY_SCENE_PART_FIELD_PART );
+
+            const BrnPhysics::Props::PropTypeData* lpPropTypeData =
+                mpPropPhysicsDataHeader->GetType( mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.GetPartType( static_cast<u8>( liPart ) ) );
+            const BrnPhysics::Props::PropPartTypeData* lpPartTypeData =
+                &lpPropTypeData->maParts[ mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.GetPartId( static_cast<u8>( liPart ) ) ];
+
+            lPosition = mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPartPositions[ static_cast<u8>( liPart ) ];
+            lpOutput->GetSceneInputInterface()->SetEntityPosition( lEntityId, lPosition );
+            lpOutput->GetSceneInputInterface()->SetEntityRadius( lEntityId, lpPartTypeData->GetBoundingRadius() );
+        }
+    }
+
+    // ========================================================================================
+    // PropEntityModule::ProcessPotentialContactWithPart   @0x822EEDA8   (126 insns)
+    //                   (DWARF BrnPropEntityModule.cpp:1351; declared BrnPropEntityModule.h:517)
+    //
+    // Make ONE prop PART physical because something touched it: claim a physical part slot
+    // (evicting the oldest occupant if the pool is full) and hand the part to the physics side.
+    // Early-outs, in the console's order: below the world floor, already physical, or the
+    // physical-part budget is exhausted.
+    //
+    // GROUND TRUTH (X360 ARTIST assembly @0x822EEDA8, read instruction by instruction):
+    //   0x822EEDBC  addi r28, r26, 0x280      &mZoneManager
+    //   0x822EEDC8  bl sub_822CDB90           PropZoneManager::GetPart(PropEntityID)
+    //   0x822EEDE8  assert "lpPartInstance != NULL"              BrnPropEntityModule.cpp:1382
+    //   0x822EEDFC  clrlwi r11, r25, 22       lEntityId.GetPartIndex() != 0
+    //   0x822EEE1C  assert "lEntityId.IsPart()"                  BrnPropEntityModule.cpp:1383
+    //   0x822EEE30  addi r11, r29, 0x30 ; lvx128 ; vspltw v13, v0, 1
+    //                                         PropPartEntityInstance::mWorldTransform.Pos().y
+    //                                         (Matrix44Affine's Pos row is +0x30; lane 1 == Y)
+    //   0x822EEE3C  unk_82FAD840              BrnPhysics::Props::KVF_PROP_FLOOR
+    //   0x822EEE50  vcmpgefp. v0, v0, v13     KVF_PROP_FLOOR >= y  -> RETURN
+    //   0x822EEE64  lbz 0x47(r29)             PropPartEntityInstance::mbPhysical -> RETURN if set
+    //   0x822EEE70  lwz 0xB88(module) ; addi 1 ; cmpwi 0x1E ; ble
+    //                                         the physical-PART budget gate. module+0xB88 ==
+    //                                         (module+0x280)+0x908 ==
+    //                                         mZoneManager.mCellManager.miNumPartsInSim -- the
+    //                                         SAME member this function later read-modify-writes
+    //                                         as `0x908(r28)` at 0x822EEF6C with r28 ==
+    //                                         module+0x280, which is what proves the identity.
+    //   0x822EEEA8  bl 0x822E0DB0             PropCellManager::GetPhysicalPartSlot, reached with
+    //                                         r3 == module+0x280, i.e. through PropZoneManager's
+    //                                         committed forwarder
+    //   0x822EEEC4  stb 1, 0x47(r29)          mbPhysical = true
+    //   0x822EEED8  assert "liPhysicalPartIndex >= 0"            BrnPropEntityModule.cpp:1409
+    //   0x822EEEFC  assert "liPhysicalPartIndex < static_cast< int32_t > (
+    //                       BrnPhysics::Props::KU_MAX_PHYSICAL_PROP_PARTS )"  ...cpp:1410
+    //   0x822EEF24  bl sub_822CDB90           GetPart(evicted id)
+    //   0x822EEF38  stb 0, 0x47(r11)          evicted->mbPhysical = false
+    //   0x822EEF3C  bl 0x822CCE20             PropInputInterface::RemovePartInstance
+    //   0x822EEF40  addis/addi -> +0xCDEA8    maRecentlyRecycledParts (Array<PropEntityID,30>)
+    //   0x822EEF4C  bl 0x822CA3F8             Array<PropEntityID,30>::IsFull
+    //   0x822EEF64  bl 0x822ADDC0             Array<PropEntityID,30>::Append
+    //   0x822EEF6C  lwz/addi/stw 0x908(r28)   ++mCellManager.miNumPartsInSim
+    //                                         == mZoneManager.IncrementNumberOfPartsInSim(1)
+    //   0x822EEF7C  lhz 0x42(r29)             PropPartEntityInstance::muPartId
+    //   0x822EEF84  lhz 0x40(r29)             PropPartEntityInstance::muTypeId
+    //   0x822EEF8C  stb r30, 0x46(r29)        PropPartEntityInstance::mu8PhysicsIndex
+    //   0x822EEF94  bl 0x822CCCA0             PropInputInterface::AddPartInstance (r7 ==
+    //                                         lpPartInstance, and mWorldTransform is at offset 0
+    //                                         of that object, so the 4th by-value
+    //                                         Matrix44Affine argument IS its world transform)
+    //
+    // ⚠️ NaN POLARITY (gotcha 4), RE-MEASURED THIS PASS: 0x822EEE50 is `vcmpgefp.` -- the
+    // ORDERED >= (false for unordered lanes) -- and 0x822EEE54..0x822EEE60
+    // (`mfocrf r11,2 ; extrwi r11,r11,1,24 ; bne`) tests CR6 bit 0, "all lanes true". So
+    // `KVF_PROP_FLOOR >= lfPositionY` maps to C++ `>=` EXACTLY: both are false when the Y lane
+    // is NaN, and the console then falls through into the body. It is NOT rewritten as
+    // `!(a < b)`; that would invert the NaN case. (BrnPropConstants.h used to claim this
+    // consumer spelled `vcmpgtfp.`/`>`; that comment defect is now FIXED -- :31-61 there
+    // carries the per-consumer list, with this site listed as the `vcmpgefp.` >= one.)
+    // ========================================================================================
+    void PropEntityModule::ProcessPotentialContactWithPart( PropEntityID lEntityId,
+                                                            BrnPhysics::Props::PropInputInterface* lpPropManagerInterface )
+    {
+        PropPartEntityInstance* lpPartInstance = mZoneManager.GetPart( lEntityId );                      // DWARF :1353
+
+        CGS_ASSERT_AT( lpPartInstance != 0, "lpPartInstance != NULL", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 1382 );
+        CGS_ASSERT_AT( lEntityId.IsPart(), "lEntityId.IsPart()", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 1383 );
+
+        // @0x822EEE30: a part that fell below the floor, or that already has a body, is left alone; so is every
+        // part once the thirty bodies are taken.
+        if ( !( lpPartInstance->mWorldTransform.Pos().GetY() <= BrnPhysics::Props::KVF_PROP_FLOOR )       // :1366
+             && !lpPartInstance->mbPhysical                                                              // :1372
+             && mZoneManager.IsInPhysicalBudgetForParts( 1 ) )
+        {
+            s32          liPhysicalPartIndex;                                                            // :1375
+            PropEntityID lRecycledEntityId;                                                              // :1376
+            bool         lbRecycled;                                                                     // :1377
+
+            if ( mZoneManager.GetPhysicalPartSlot( lEntityId, liPhysicalPartIndex, lRecycledEntityId, lbRecycled ) )
+            {
+                lpPartInstance->mbPhysical = true;                                                       // 0x822EEEC4
+
+                CGS_ASSERT_AT( liPhysicalPartIndex >= 0, "liPhysicalPartIndex >= 0", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 1409 );
+                CGS_ASSERT_AT( liPhysicalPartIndex < static_cast<s32>( BrnPhysics::Props::KU_MAX_PHYSICAL_PROP_PARTS ),
+                    "liPhysicalPartIndex < static_cast< int32_t > ( BrnPhysics::Props::KU_MAX_PHYSICAL_PROP_PARTS )", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 1410 );
+
+                if ( lbRecycled )                                                                        // :1391
+                {
+                    // @0x822EEF24..0x822EEF64: the evicted part keeps its place but loses its body.
+                    mZoneManager.GetPart( lRecycledEntityId )->mbPhysical = false;
+                    lpPropManagerInterface->RemovePartInstance( lRecycledEntityId, liPhysicalPartIndex );
+                    if ( !maRecentlyRecycledParts.IsFull() )                                             // :1397
+                    {
+                        maRecentlyRecycledParts.Append( lRecycledEntityId );
+                    }
+                }
+                else
+                {
+                    mZoneManager.IncrementNumberOfPartsInSim( 1 );                                       // 0x822EEF74
+                }
+
+                lpPartInstance->mu8PhysicsIndex = static_cast<u8>( liPhysicalPartIndex );                // 0x822EEF8C
+                lpPropManagerInterface->AddPartInstance( lEntityId,
+                                                         lpPartInstance->muTypeId,
+                                                         lpPartInstance->muPartId,
+                                                         lpPartInstance->mWorldTransform,
+                                                         liPhysicalPartIndex );
+            }
+        }
+    }
+
+// ============================================================================
+// FOLDED FROM PropEntityModule_wQ_05.cpp (wave Q) on 2026-09-15 by tools/work/fold_partfiles.py.
+// The partfile's own header follows verbatim (its address annotations are the
+// evidence trail); its bodies come after it.
+// ============================================================================
+// ============================================================================
+// b5-decomp/src/GameSource/World/EntityModules/PropEntityModule/PropEntityModule_wQ_05.cpp
+//
+// BrnWorld::PropEntityModule -- WAVE Q, GROUP 5: THE CONTACT FAN-OUT.
+// One queue decode, one router, two handlers. This partfile lands two of the three:
+//
+//   PropEntityModule::ProcessPotentialContacts        @0x822FA538  (213 insns)  <- here
+//   PropEntityModule::ProcessPotentialContactWithProp @0x822DB038  (206 insns)  <- here
+//   PropEntityModule::ProcessPotentialContactWithPart @0x822EEDA8  (126 insns)  <- PARKED
+//       in round 1, scratchpad/waveQ/parked/PropEntityModule_05_ProcessPotentialContactWithPart.cpp
+//       ROUND-2 UPDATE (2026-08-18): its single blocker is RETIRED. The one declaration it
+//       needed -- a reader of mZoneManager.mCellManager.miNumPartsInSim, the physical-PART
+//       budget gate at 0x822EEE70..0x822EEE80 -- landed as
+//       `PropZoneManager::IsInPhysicalBudgetForParts(s32)` (BrnPropZoneManager.h:488, DWARF
+//       :312). The round-2 owner compiled the parked body against it unchanged
+//       (STATUS=pass, scratchpad/waveQ2/worldio.owner.md §0). The body is landed by the
+//       round-2 LANDER, not by this file.
+//
+// LEDGER NOTE: ProcessPotentialContactWithProp is ledger-attributed to the
+// GameSource/World/EntityModules/PropEntityModule/BrnPropZoneManager.h catch-all TU, not to
+// BrnPropEntityModule.cpp -- an inlining artefact. It is a member of PropEntityModule
+// (declared BrnPropEntityModule.h:512, DWARF BrnPropEntityModule.cpp:1265) and it is bodied
+// here with its sibling. Both ledger TU ids are owned by this lane.
+//
+// SOURCE-OF-TRUTH. Every line below is read off the X360 ARTIST **assembly** for the two
+// addresses above (the Hex-Rays pseudocode is used only as a map). Declaration shape comes
+// from the committed BrnPropEntityModule.h, whose entries quote the DecFIGS DWARF.
+//
+// ---- LAYOUT DISCIPLINE ------------------------------------------------------------------
+// Not one console byte offset appears in the code. The offset -> member decode used to READ
+// the asm is recorded per site, in comments, and every access goes through a named member or
+// accessor. The console strides that DO appear in the asm and are NOT reproduced:
+//   * PotentialContact stride 80 (BaseEventQueue<PotentialContact>::GetEvent @0x822AC2D8
+//     computes idx*80 with `slwi 2 ; add ; slwi 4`) -- the host `sizeof` is whatever the
+//     compiler picks; indexing goes through GetEvent().
+//   * maRaceCarVelocity stride 16 (`slwi r11,r11,4` at 0x822DB100) -- read through
+//     GetRaceCarSpeed(), the DWARF accessor for the splatted .w lane, instead.
+//   * queue length at queue+8 (`lwz r11, 8(r24)`) -- that is the CONSOLE offset of
+//     BaseEventQueue<T>::miLength; on the host mpEvents widens 4->8 and it moves. Read
+//     through GetLength().
+//
+// ---- CONSTANTS, ALL VERIFIED IN THIS LANE ----------------------------------------------
+//   flt_82001C98 == 1.0f -- re-dumped from the IDB in this lane (`3f800000`), the
+//   move/smash-threshold floor ProcessPotentialContactWithProp compares against.
+// ============================================================================
+
+// ---- THE WAVE-Q IMPLEMENTER INCLUDE SET (spec §5, verbatim) ----------------------
+
+    // ------------------------------------------------------------------------------------
+    // ROUND-2 UPDATE (2026-08-18): this file no longer has an anonymous namespace at all.
+    //   * `KI_MAX_CONTACTED_PROPS` was a file constant; the DWARF makes it FUNCTION-LOCAL to
+    //     ProcessPotentialContacts (BrnPropEntityModule.cpp:1179), which is where it now
+    //     lives -- with the same grounding it carried here: the tripwire the console bakes
+    //     at 0x822FA5D0 / 0x822FA65C (`cmpwi r27, 0x1F4`), whose message names the constant
+    //     ("liNumContactedProps < KI_MAX_CONTACTED_PROPS", BrnPropEntityModule.cpp:1224
+    //     and :1242).
+    //   * The two file-local HELPERS are gone, because both now have their real DWARF homes:
+    //       - `IsOverheadSignGraphicsId(u32)` -> `PropTypeData::IsOverheadSign()`
+    //         (BrnPhysicsPropTypeData.h:179, DWARF :114). It is grounded on the very fold
+    //         this file measured, 0x822DB198..0x822DB1E0, and the DWARF records it as an
+    //         INLINED SUBROUTINE three times inside ProcessPotentialContactWithProp
+    //         (_compile/BrnEntityModuleUnity.cpp:32038-32039, :32057). Keeping a fourth
+    //         hand-spelled copy of the 0x7A4D6/0x7A4C2/0x7B8C2 triple was exactly the
+    //         divergence risk gotcha 7 exists to stop.
+    //       - `CanChangePropStateMeasured(...)` -> the class's own `CanChangeState(...)`, which is not
+    //         ChangePropState's assert.
+
+    // ========================================================================
+    // PropEntityModule::ProcessBrokenProps   @ 0x822EEFA0   (363 insns)
+    // DWARF BrnPropEntityModule.cpp:1430.
+    // ------------------------------------------------------------------------
+    // Retire the props the PHYSICS side reported broken last frame, and re-issue them as
+    // PARTS. For each id in maRecentlyBrokenProps:
+    //   * skip it entirely if it is already E_MOVED;
+    //   * release the whole-prop physics slot, tell the prop manager to drop the whole-prop
+    //     rigid body, and decrement the in-sim prop population;
+    //   * then, for every part of the prop type in turn, broker a PART slot -- evicting the
+    //     longest-resident part if the 30-slot pool is full (and appending the evicted id to
+    //     maRecentlyRecycledParts so PreSceneUpdate can pull it out of the scene next frame)
+    //     -- mark the part physical, seat it at the prop's pose offset by that part's
+    //     design-time offset, and enqueue an AddPartInstance.
+    // Finally clear the broken list.
+    //
+    // ⚠️ MEASURED: lpInput (r4) is NEVER READ. The prologue moves r3 -> r29 and r5 -> r22 and
+    // leaves r4 untouched; no later instruction reads it before the first call clobbers it.
+    // The parameter is declared because the CALLER passes it (PrePhysicsUpdate @0x82303100
+    // sets r4 = lpInput, r5 = lpOutput) and because the DWARF declares it. Left unnamed.
+    //
+    // r23 == this + 0x280 == &mZoneManager throughout, and PropCellManager is embedded at
+    // offset 0 inside it -- which is why the raw asm appears to call PropCellManager methods
+    // on the zone manager's address (gotcha 2: three classes on one pointer). The calls below
+    // go through the de-inlined PropZoneManager forwarders, per the keystone's convention.
+    // ========================================================================
+    void PropEntityModule::ProcessBrokenProps( const PropEntityIO::InputBuffer_PrePhysics* /*lpInput*/,
+                                               PropEntityIO::OutputBuffer_PrePhysics* lpOutput )
+    {
+        for ( u32 luIndex = 0; luIndex < maRecentlyBrokenProps.GetLength(); ++luIndex )                  // DWARF :1432
+        {
+            PropEntityID lEntityId = maRecentlyBrokenProps[ luIndex ];                                   // :1438
+            PropEntityInstance* lpInstance = mZoneManager.GetProp( lEntityId );                          // :1440
+
+            // @0x822EF180: a prop recycled between the break and this call has no body to give up.
+            if ( lpInstance->GetState() != E_MOVED )                                                     // :1443
+            {
+                CGS_ASSERT_AT( lpInstance->IsSmashable(), "lpInstance->IsSmashable()", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 1470 );
+                CGS_ASSERT_AT( lpInstance->IsSmashed(), "lpInstance->IsSmashed()", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 1471 );
+
+                Vector3 lTemp;                                                                           // :1451
+                const BrnPhysics::Props::PropTypeData* lpType =                                          // :1456
+                    mpPropPhysicsDataHeader->GetType( lpInstance->GetTypeId() );
+
+                // The whole prop's body is released.
+                mZoneManager.FreePhysicalPropSlot( lpInstance->GetPhysicsIndex() );
+                lpOutput->GetPropInputInterface()->RemovePropInstance( lEntityId, lpInstance->GetPhysicsIndex() );   // :1460
+                mZoneManager.DecrementNumberOfPropsInSim( 1 );
+
+                // The scene ids of the parts count from one: part 0 is the prop itself.
+                lEntityId.SetPartIndex( 1 );                                                             // 0x822EF2CC
+                for ( s32 liIndex = 0; liIndex < static_cast<s32>( lpType->GetNumberOfParts() ); ++liIndex )   // :1465
+                {
+                    PropPartEntityInstance* lpPart = mZoneManager.GetPart( lEntityId );                  // :1468
+                    s32 liPhysicalPartSlot;                                                              // :1469
+                    Matrix44Affine lPartTransform;                                                       // :1470
+                    CGS_ASSERT_AT( lpPart != 0, "lpPart != NULL", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 1495 );
+                    PropEntityID lRecycledEntityId;                                                      // :1476
+                    bool lbRecycled;                                                                     // :1477
+
+                    if ( mZoneManager.GetPhysicalPartSlot( lEntityId, liPhysicalPartSlot, lRecycledEntityId, lbRecycled ) )   // :1479
+                    {
+                        if ( lbRecycled )                                                                // :1484
+                        {
+                            mZoneManager.GetPart( lRecycledEntityId )->mbPhysical = false;               // :1486
+                            lpOutput->GetPropInputInterface()->RemovePartInstance( lRecycledEntityId, liPhysicalPartSlot );
+                            if ( !maRecentlyRecycledParts.IsFull() )                                     // :1490
+                            {
+                                maRecentlyRecycledParts.Append( lRecycledEntityId );
+                            }
+                        }
+                        else
+                        {
+                            mZoneManager.IncrementNumberOfPartsInSim( 1 );
+                        }
+
+                        CGS_ASSERT_AT( lpPart->mbPhysical == false, "lpPart->mbPhysical == false", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 1523 );
+                        lpPart->mbPhysical      = true;                                                  // 0x822EF3EC
+                        lpPart->mu8PhysicsIndex = static_cast<u8>( liPhysicalPartSlot );
+
+                        // @0x822EF3F4..0x822EF454: the part's body starts at its offset in the prop's frame.
+                        lPartTransform = lpInstance->GetWorldTransform();
+                        lPartTransform.Pos() += rw::math::vpu::TransformVector( lpType->maParts[ liIndex ].GetOffset(),
+                                                                               lPartTransform );
+
+                        lpOutput->GetPropInputInterface()->AddPartInstance( lEntityId, lpInstance->GetTypeId(), liIndex,   // :1515
+                                                                            lPartTransform, liPhysicalPartSlot );
+
+                        // @0x822EF4EC: a part without a free body leaves the id on the same part index.
+                        lEntityId.SetPartIndex( lEntityId.GetPartIndex() + 1 );
+                    }
+                }
+            }
+        }
+
+        maRecentlyBrokenProps.Clear();                                                                   // 0x822EF540
+    }
 
     // ========================================================================
     // PropEntityModule::ChangePropState   @ 0x822EF550   (201 insns)
@@ -1618,381 +2103,6 @@ namespace BrnWorld
         }
     }
 
-    // ========================================================================
-    // PropEntityModule::BreakPropIntoParts   @ 0x822FB000   (168 insns)
-    // DWARF BrnPropEntityModule.cpp:1920.
-    // ------------------------------------------------------------------------
-    // THE BREAK. Shatter one whole prop into its part instances: mark it E_SMASHED, pull the
-    // whole-prop body out of contact generation and out of the scene, seat every part at the
-    // prop's pose offset by that part's design-time offset, then push the parts into the
-    // scene and into contact generation.
-    //
-    // REGISTER -> PARAMETER MAP (prologue 0x822FB014..0x822FB020, measured):
-    //   r3 -> r26 this | r4 -> r19 lPropEntityId | r5 -> r28 lpOutput
-    // (r19 is fed straight to `sub_822CDA28` == PropZoneManager::GetProp(PropEntityID), and
-    //  r28 is the object every `sub_822B9738` == OutputBuffer_PreScene::GetSceneInputInterface
-    //  call is made on -- which is what fixes both types.)
-    //
-    // r27 == this + 0x280 == &mZoneManager throughout; PropCellManager is embedded at
-    // offset 0 inside it, which is why the raw asm appears to call PropCellManager methods
-    // on the zone manager's address (gotcha 2 -- three classes on one pointer). The calls
-    // below go through the de-inlined PropZoneManager forwarders, per the keystone's
-    // convention.
-    void PropEntityModule::BreakPropIntoParts( PropEntityID lInstanceID,
-                                               PropEntityIO::OutputBuffer_PreScene* lpOutput )
-    {
-        u32 luPartIndex;                                                                                 // DWARF :1922
-        const BrnPhysics::Props::PropTypeData* lpType;                                                   // :1924
-        const BrnPhysics::Props::PropPartTypeData* lpPartType;                                           // :1925
-        CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpSceneInput;                           // :1927
-        PropVolumeID lVolumeId;                                                                          // :1930
-        PropEntityID lPartId;                                                                            // :1931
-        Matrix44Affine lPartWorldTransform;                                                              // :1932
-
-        PropEntityInstance* lpInstance = mZoneManager.GetProp( lInstanceID );                            // :1937
-
-        // @0x822FB030: only a prop still in the contact generator is broken (and so only once).
-        if ( lpInstance->IsAddedToContactGen() )                                                         // :1942
-        {
-            CGS_ASSERT_STREAM_AT( lpInstance->GetState() == E_PHYSICAL                                   // :1947
-                                  || lpInstance->GetState() == E_STATIC
-                                  || lpInstance->GetState() == E_LEANING,
-                                  "Can't break prop in state: " << static_cast<s32>( lpInstance->GetState() ) << "\n", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2127 );
-            lpInstance->SetState( E_SMASHED );                                                           // 0x822FB108
-
-            lpSceneInput = lpOutput->GetSceneInputInterface();                                           // 0x822FB10C
-            lpType = mpPropPhysicsDataHeader->GetType( lpInstance->GetTypeId() );
-
-            // The whole prop leaves the contact generator and the scene.
-            PropVolumeInstanceID lPropVolumeInstanceID;                                                  // :1929
-            lPropVolumeInstanceID.SetPropEntityId( lInstanceID );                                        // 0x822FB144
-            mZoneManager.RemovePropFromContactGeneration( lpInstance, lpType, lPropVolumeInstanceID,     // :1960
-                                                          lpOutput->GetSceneInputInterface() );
-            mZoneManager.RemovePropFromScene( lpInstance, lpType, lPropVolumeInstanceID,                 // :1961
-                                              lpOutput->GetSceneInputInterface(), &mPropEntitySerialiser );
-
-            // @0x822FB1C4..0x822FB23C: each part starts at its offset in the prop's frame. Part 0 is the prop
-            // itself, so the parts count from one.
-            for ( luPartIndex = 0; luPartIndex < lpType->GetNumberOfParts(); ++luPartIndex )             // :1965
-            {
-                lpPartType = &lpType->maParts[ luPartIndex ];
-                lPartId = lInstanceID;
-                lPartId.SetPartIndex( luPartIndex + 1 );
-
-                lPartWorldTransform = lpInstance->GetWorldTransform();
-                lPartWorldTransform.Pos() += rw::math::vpu::TransformVector( lpPartType->GetOffset(), lPartWorldTransform );
-
-                PropPartEntityInstance* lpPart = mZoneManager.GetPart( lPartId );                        // :1984
-                lpPart->mWorldTransform = lPartWorldTransform;
-            }
-
-            mZoneManager.AddPropPartsToScene( lpInstance, lpType, lPropVolumeInstanceID, lpSceneInput,   // :1988
-                                              &mPropEntitySerialiser );
-            mZoneManager.AddPropPartsToContactGeneration( lpInstance, lpType, lPropVolumeInstanceID,     // :1989
-                                                          lpSceneInput );
-        }
-    }
-}
-
-// ============================================================================
-// FOLDED FROM PropEntityModule_wQ_05.cpp (wave Q) on 2026-09-15 by tools/work/fold_partfiles.py.
-// The partfile's own header follows verbatim (its address annotations are the
-// evidence trail); its bodies come after it.
-// ============================================================================
-// ============================================================================
-// b5-decomp/src/GameSource/World/EntityModules/PropEntityModule/PropEntityModule_wQ_05.cpp
-//
-// BrnWorld::PropEntityModule -- WAVE Q, GROUP 5: THE CONTACT FAN-OUT.
-// One queue decode, one router, two handlers. This partfile lands two of the three:
-//
-//   PropEntityModule::ProcessPotentialContacts        @0x822FA538  (213 insns)  <- here
-//   PropEntityModule::ProcessPotentialContactWithProp @0x822DB038  (206 insns)  <- here
-//   PropEntityModule::ProcessPotentialContactWithPart @0x822EEDA8  (126 insns)  <- PARKED
-//       in round 1, scratchpad/waveQ/parked/PropEntityModule_05_ProcessPotentialContactWithPart.cpp
-//       ROUND-2 UPDATE (2026-08-18): its single blocker is RETIRED. The one declaration it
-//       needed -- a reader of mZoneManager.mCellManager.miNumPartsInSim, the physical-PART
-//       budget gate at 0x822EEE70..0x822EEE80 -- landed as
-//       `PropZoneManager::IsInPhysicalBudgetForParts(s32)` (BrnPropZoneManager.h:488, DWARF
-//       :312). The round-2 owner compiled the parked body against it unchanged
-//       (STATUS=pass, scratchpad/waveQ2/worldio.owner.md §0). The body is landed by the
-//       round-2 LANDER, not by this file.
-//
-// LEDGER NOTE: ProcessPotentialContactWithProp is ledger-attributed to the
-// GameSource/World/EntityModules/PropEntityModule/BrnPropZoneManager.h catch-all TU, not to
-// BrnPropEntityModule.cpp -- an inlining artefact. It is a member of PropEntityModule
-// (declared BrnPropEntityModule.h:512, DWARF BrnPropEntityModule.cpp:1265) and it is bodied
-// here with its sibling. Both ledger TU ids are owned by this lane.
-//
-// SOURCE-OF-TRUTH. Every line below is read off the X360 ARTIST **assembly** for the two
-// addresses above (the Hex-Rays pseudocode is used only as a map). Declaration shape comes
-// from the committed BrnPropEntityModule.h, whose entries quote the DecFIGS DWARF.
-//
-// ---- LAYOUT DISCIPLINE ------------------------------------------------------------------
-// Not one console byte offset appears in the code. The offset -> member decode used to READ
-// the asm is recorded per site, in comments, and every access goes through a named member or
-// accessor. The console strides that DO appear in the asm and are NOT reproduced:
-//   * PotentialContact stride 80 (BaseEventQueue<PotentialContact>::GetEvent @0x822AC2D8
-//     computes idx*80 with `slwi 2 ; add ; slwi 4`) -- the host `sizeof` is whatever the
-//     compiler picks; indexing goes through GetEvent().
-//   * maRaceCarVelocity stride 16 (`slwi r11,r11,4` at 0x822DB100) -- read through
-//     GetRaceCarSpeed(), the DWARF accessor for the splatted .w lane, instead.
-//   * queue length at queue+8 (`lwz r11, 8(r24)`) -- that is the CONSOLE offset of
-//     BaseEventQueue<T>::miLength; on the host mpEvents widens 4->8 and it moves. Read
-//     through GetLength().
-//
-// ---- CONSTANTS, ALL VERIFIED IN THIS LANE ----------------------------------------------
-//   flt_82001C98 == 1.0f -- re-dumped from the IDB in this lane (`3f800000`), the
-//   move/smash-threshold floor ProcessPotentialContactWithProp compares against.
-// ============================================================================
-
-// ---- THE WAVE-Q IMPLEMENTER INCLUDE SET (spec §5, verbatim) ----------------------
-
-namespace BrnWorld
-{
-    // ------------------------------------------------------------------------------------
-    // ROUND-2 UPDATE (2026-08-18): this file no longer has an anonymous namespace at all.
-    //   * `KI_MAX_CONTACTED_PROPS` was a file constant; the DWARF makes it FUNCTION-LOCAL to
-    //     ProcessPotentialContacts (BrnPropEntityModule.cpp:1179), which is where it now
-    //     lives -- with the same grounding it carried here: the tripwire the console bakes
-    //     at 0x822FA5D0 / 0x822FA65C (`cmpwi r27, 0x1F4`), whose message names the constant
-    //     ("liNumContactedProps < KI_MAX_CONTACTED_PROPS", BrnPropEntityModule.cpp:1224
-    //     and :1242).
-    //   * The two file-local HELPERS are gone, because both now have their real DWARF homes:
-    //       - `IsOverheadSignGraphicsId(u32)` -> `PropTypeData::IsOverheadSign()`
-    //         (BrnPhysicsPropTypeData.h:179, DWARF :114). It is grounded on the very fold
-    //         this file measured, 0x822DB198..0x822DB1E0, and the DWARF records it as an
-    //         INLINED SUBROUTINE three times inside ProcessPotentialContactWithProp
-    //         (_compile/BrnEntityModuleUnity.cpp:32038-32039, :32057). Keeping a fourth
-    //         hand-spelled copy of the 0x7A4D6/0x7A4C2/0x7B8C2 triple was exactly the
-    //         divergence risk gotcha 7 exists to stop.
-    //       - `CanChangePropStateMeasured(...)` -> the class's own `CanChangeState(...)`, which is not
-    //         ChangePropState's assert.
-
-    // ============================================================================
-    // PropEntityModule::ProcessPotentialContacts   @0x822FA538  (213 insns)
-    // DWARF BrnPropEntityModule.cpp:1171.
-    //
-    // Drain the scene's per-frame potential-contact queue. Each record names TWO collision
-    // volume instances; for each of them independently, when the volume belongs to a PROP the
-    // contact is routed to the part handler (part index non-zero) or to the whole-prop handler
-    // (part index zero). Whole props are additionally remembered in a frame-local list, and a
-    // second pass then commits each remembered prop's pending state change.
-    //
-    // ---- ASM -> C++ DECODE (offsets are CONSOLE; every one is a named member here) --------
-    //   0x822FA554  bl 0x822B92A0   InputBuffer_PrePhysics::GetPotentialContactQueue() const
-    //                               (reads this+0x10 behind the read-lock tripwire)
-    //   0x822FA560  lwz r11, 8(r24)         queue->GetLength()   (console offset of miLength;
-    //                                       re-read every iteration -- the loop condition)
-    //   0x822FA58C  bl 0x822AC2D8   BaseEventQueue<PotentialContact>::GetEvent(int) const
-    //   0x822FA594  ld  0x30(r28) ; srdi 32 ; clrlwi 0
-    //                               -> PotentialContact::muVolumeInstanceIdA (+48), HIGH dword
-    //   0x822FA598  ld  0x38(r28) ; srdi 32 ; clrlwi 0
-    //                               -> PotentialContact::muVolumeInstanceIdB (+56), HIGH dword
-    //          The 64-bit VolumeInstanceId carries the packed 32-bit scene EntityId word in
-    //          its HIGH dword (CgsVolumeInstanceId.h: KU_ENTITY_ID_START_INDEX == 32), which
-    //          is exactly what `>> 32` yields, endian-independently.
-    //   0x822FA5AC  srwi r11, r31, 24       EntityId::GetOwner()      (KU_OWNER_BASE == 24)
-    //   0x822FA5B8  clrlwi r11, r31, 22     EntityId::GetPartIndex()  (low 10 bits)
-    //   0x822FA608  lvx128 v1, r28, r26 (r26 == 0x20)
-    //                               -> PotentialContact::mNormal (+32), the vector argument
-    //   0x822FA6E0  addi r23, r21, 0x280    &mZoneManager
-    //   0x822FA70C  bl sub_822CDA28         PropZoneManager::GetProp(PropEntityID)
-    //   0x822FA714  lbz 0x4E(r30)           PropEntityInstance::mu8NextState (GetNextState)
-    //   0x822FA738  lbz 0x4D(r30)           PropEntityInstance::mu8State     (GetState)
-    //   0x822FA874  stb r31, 0x4E(r30)      SetNextState( GetState() )
-    // ============================================================================
-    void PropEntityModule::ProcessPotentialContacts( const PropEntityIO::InputBuffer_PrePhysics* lpInput,
-                                                     PropEntityIO::OutputBuffer_PrePhysics* lpOutput )
-    {
-        const PropEntityIO::InputBuffer_PrePhysics::OutPotentialContactQueue* lpPotentialContactQueue;   // DWARF :1173
-        const CgsSceneManager::SceneManagerIO::PotentialContact* lpPotentialContact;                     // :1174
-        CgsSceneManager::EntityId lEntityIdA;                                                            // :1175
-        CgsSceneManager::EntityId lEntityIdB;                                                            // :1176
-        s32 liIndex;                                                                                     // :1177
-
-        // @0x822FA5D0 / 0x822FA65C: the touched props are collected into a fixed array; the assert does not gate.
-        const s32    KI_MAX_CONTACTED_PROPS = 500;                                                       // :1179
-        PropEntityID laContactedProps[ KI_MAX_CONTACTED_PROPS ];                                         // :1180
-        s32          liNumContactedProps = 0;                                                            // :1181
-
-        lpPotentialContactQueue = lpInput->GetPotentialContactQueue();
-        for ( liIndex = 0; liIndex < lpPotentialContactQueue->GetLength(); ++liIndex )                   // :1185
-        {
-            lpPotentialContact = &lpPotentialContactQueue->GetEvent( liIndex );
-            lEntityIdA = lpPotentialContact->muVolumeInstanceIdA.GetEntityId();
-            lEntityIdB = lpPotentialContact->muVolumeInstanceIdB.GetEntityId();
-
-            if ( lEntityIdA.GetOwner() == E_ENTITYTYPE_PROP )                                            // :1195
-            {
-                PropEntityID lPropEntityID( lEntityIdA );                                                // :1197
-                bool lbIsPart = lPropEntityID.IsPart();                                                  // :1198
-                if ( !lbIsPart )                                                                         // :1200
-                {
-                    CGS_ASSERT_AT( liNumContactedProps < KI_MAX_CONTACTED_PROPS,
-                                   "liNumContactedProps < KI_MAX_CONTACTED_PROPS", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 1224 );
-                    laContactedProps[ liNumContactedProps++ ] = lPropEntityID;
-                    ProcessPotentialContactWithProp( lPropEntityID, lEntityIdB, lpPotentialContact->mNormal,   // :1204
-                                                     lpOutput->GetPropInputInterface() );
-                }
-                else
-                {
-                    ProcessPotentialContactWithPart( lPropEntityID, lpOutput->GetPropInputInterface() ); // :1208
-                }
-            }
-
-            if ( lEntityIdB.GetOwner() == E_ENTITYTYPE_PROP )                                            // :1213
-            {
-                PropEntityID lPropEntityID( lEntityIdB );                                                // :1215
-                if ( !lPropEntityID.IsPart() )                                                                   // :1218
-                {
-                    CGS_ASSERT_AT( liNumContactedProps < KI_MAX_CONTACTED_PROPS,
-                                   "liNumContactedProps < KI_MAX_CONTACTED_PROPS", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 1242 );
-                    laContactedProps[ liNumContactedProps++ ] = lPropEntityID;
-                    ProcessPotentialContactWithProp( lPropEntityID, lEntityIdA, lpPotentialContact->mNormal,   // :1222
-                                                     lpOutput->GetPropInputInterface() );
-                }
-                else
-                {
-                    ProcessPotentialContactWithPart( lPropEntityID, lpOutput->GetPropInputInterface() ); // :1226
-                }
-            }
-        }
-
-        // @0x822FA704..0x822FA880: every touched prop takes the state the contacts asked for. ChangePropState can
-        // refuse, so the next state is reset to the state the prop ended up in.
-        for ( s32 liContactedPropIndex = 0; liContactedPropIndex < liNumContactedProps; ++liContactedPropIndex )   // :1233
-        {
-            PropEntityInstance* lpProp = mZoneManager.GetProp( laContactedProps[ liContactedPropIndex ] );         // :1235
-            if ( CanChangeState( lpProp->GetState(), lpProp->GetNextState() ) )
-            {
-                ChangePropState( lpProp, laContactedProps[ liContactedPropIndex ],                       // :1241
-                                 lpProp->GetState(), lpProp->GetNextState(), lpOutput );
-            }
-            lpProp->SetNextState( lpProp->GetState() );
-        }
-    }
-
-    // ============================================================================
-    // PropEntityModule::ProcessPotentialContactWithProp   @0x822DB038  (206 insns)
-    // DWARF BrnPropEntityModule.cpp:1265.
-    //
-    // Classify what state ONE whole prop should be pushed towards by ONE potential contact,
-    // and latch it into the prop's pending (next) state. Nothing is published to physics
-    // here -- ProcessPotentialContacts' second pass calls ChangePropState.
-    //
-    // ---- SIGNATURE (asm-confirmed at the call site, 0x822FA604..0x822FA618) --------------
-    //   r4 = the prop's PropEntityID, r5 = the OTHER volume's CgsSceneManager::EntityId,
-    //   v1 = the contact vector, r6 = the prop input interface.
-    //   The vector argument consumes NO GPR slot here (r6 is the 4th register and the 4th
-    //   parameter), which is what makes the committed 4-parameter declaration right.
-    // ⚠ MEASURED: the shipped body reads NEITHER v1 NOR r6 -- r6 is copied nowhere and no
-    //   vector register is read. Both parameters exist because the caller passes them; the
-    //   (void) casts below record that unused-ness explicitly instead of leaving it implicit.
-    //
-    // ---- ASM -> C++ DECODE ---------------------------------------------------------------
-    //   0x822DB04C  addi r28, r31, 0x280   &mZoneManager
-    //   0x822DB058  bl sub_822CDA28        PropZoneManager::GetProp(PropEntityID)
-    //   0x822DB05C  addis/addi -> +0xCDD88 mpPropPhysicsDataHeader
-    //   0x822DB06C  lhz 0x44(r21)          PropEntityInstance::muTypeId
-    //   0x822DB070  bl 0x822868E0          ResourcePtr<PropPhysicsDataHeader>::GetMemoryResource
-    //   0x822DB078  bl 0x82277C50          PropPhysicsDataHeader::GetType(u32)
-    //   0x822DB0B4  lbz 0x4D(r21) == 5     GetState() == E_MOVED     -> E_PHYSICAL, done
-    //   0x822DB0C4  srwi r24, r25, 24      lContactEntityId.GetOwner()
-    //   0x822DB0D8  lbzx this+0xD3341      mbEasySmashProps          -> E_PHYSICAL, done
-    //   0x822DB0EC  extrwi r11, r25, 14,8  lContactEntityId.GetEntityIndex()
-    //   0x822DB100  slwi 4 ; add -> +0xD3230 + 16*idx, vspltw lane 3
-    //                                      maRaceCarVelocity[idx].w  (the w lane is the
-    //                                      speed the setter parks there -- see the
-    //                                      GetRaceCarVelocity/GetRaceCarSpeed note at
-    //                                      BrnPropEntityModule.h:533)
-    //   0x822DB11C  bl 0x822A93A8          GetDesiredState(lpType, speed)
-    //   0x822DB128  r24 == 2               E_ENTITYTYPE_TRAFFIC_VEHICLE
-    //   0x822DB13C  bl 0x822BC4D0          PropZoneManager::GetRespawnType(PropEntityID)
-    //   0x822DB148  lfs 0x50(r30)          PropTypeData::mfMoveThreshold  (GetMoveThreshold)
-    //   0x822DB168  lbz 0x5D(r30)          PropTypeData::muNumberOfParts  (IsSmashable)
-    //   0x822DB180  lfs 0x54(r30)          PropTypeData::mfSmashThreshold (GetSmashThreshold)
-    //   0x822DB198  lwz 0x58(r30)          PropTypeData::muSceneUriId     (GetGraphicsId)
-    //   0x822DB238  bl 0x822B7888          PropEntityID::PropEntityID(u32)
-    //   0x822DB2B4  addi r31, r11, 1       (predicate ? E_PHYSICAL(4) : E_STATIC(1))
-    //   0x822DB364  stb r31, 0x4E(r21)     SetNextState(...)
-    //
-    // ---- ⚠ NaN POLARITY (gotcha 4) --------------------------------------------------------
-    // Both float compares are `fcmpu` + `blt`, i.e. the ORDERED less-than, which is exactly
-    // C++ `<` (false when unordered). The first is used positively
-    // (`GetMoveThreshold() < 1.0f`); the second is used NEGATED
-    // (`!( GetSmashThreshold() < 1.0f )`) because the console falls through to the
-    // "true" store only when the blt is NOT taken. Neither is rewritten as `>=`.
-    // ============================================================================
-    void PropEntityModule::ProcessPotentialContactWithProp( PropEntityID lEntityId,
-                                                            CgsSceneManager::EntityId lOtherEntityId,
-                                                            Vector3 lNormal,
-                                                            BrnPhysics::Props::PropInputInterface* lpPropManagerInterface )
-    {
-        // DWARF's last two parameters: r6 is never read, and v1 reaches the body and is dropped.
-        (void)lNormal;
-        (void)lpPropManagerInterface;
-
-        PropEntityInstance* lpPropInstance = mZoneManager.GetProp( lEntityId );                          // DWARF :1267
-        const BrnPhysics::Props::PropTypeData* lpType =                                                  // :1272
-            mpPropPhysicsDataHeader->GetType( lpPropInstance->GetTypeId() );
-        EPropState leDesiredState;                                                                       // :1275
-
-        if ( lpPropInstance->GetState() == E_MOVED )                                                     // :1278
-        {
-            leDesiredState = E_PHYSICAL;
-        }
-        else if ( lOtherEntityId.GetOwner() == E_ENTITYTYPE_RACECAR )                                    // :1285
-        {
-            if ( mbEasySmashProps )                                                                      // :1287
-            {
-                leDesiredState = E_PHYSICAL;
-            }
-            else
-            {
-                // @0x822DB0EC..0x822DB11C: the speed is the w lane of the car's velocity.
-                s32 liRaceCarIndex = lOtherEntityId.GetEntityIndex();                                    // :1294
-                leDesiredState = GetDesiredState( lpType, GetRaceCarSpeed( liRaceCarIndex ) );           // :1295
-            }
-        }
-        else
-        {
-            bool lbOtherEntityIsTraffic = lOtherEntityId.GetOwner() == E_ENTITYTYPE_TRAFFIC_VEHICLE;     // :1300
-            bool lbIsProgressionProp = mZoneManager.GetRespawnType( lEntityId ) != BrnPhysics::Props::E_RESPAWN;   // :1304
-            bool lbMakePhysical = !lbIsProgressionProp                                                   // :1307
-                                & lpType->ShouldActivateOnNonRaceCarContact();
-            lbMakePhysical &= !lpType->IsOverheadSign();
-
-            // @0x822DB1E4..0x822DB294: an overhead sign only gives way to another whole overhead sign.
-            if ( lpType->IsOverheadSign()                                                                // :1313
-                 && lOtherEntityId.GetOwner() == E_ENTITYTYPE_PROP
-                 && lOtherEntityId.GetPartIndex() == 0 )
-            {
-                s32 liOtherType = mZoneManager.GetProp( PropEntityID( lOtherEntityId ) )->GetTypeId();   // :1315
-                const BrnPhysics::Props::PropTypeData* lpOtherType =                                     // :1316
-                    mpPropPhysicsDataHeader->GetType( liOtherType );
-                if ( lpOtherType->IsOverheadSign() )
-                {
-                    lbMakePhysical = true;
-                }
-            }
-
-            if ( lbMakePhysical | lbOtherEntityIsTraffic )                                               // 0x822DB2A0
-            {
-                leDesiredState = E_PHYSICAL;
-            }
-            else
-            {
-                leDesiredState = E_STATIC;
-            }
-        }
-
-        if ( CanChangeState( lpPropInstance->GetNextState(), leDesiredState ) )                          // :1327
-        {
-            lpPropInstance->SetNextState( leDesiredState );
-        }
-    }
-}
-
 // ============================================================================
 // FOLDED FROM PropEntityModule_wQ_06.cpp (wave Q) on 2026-09-15 by tools/work/fold_partfiles.py.
 // The partfile's own header follows verbatim (its address annotations are the
@@ -2035,9 +2145,1015 @@ namespace BrnWorld
 
 // ---- the wave Q keystone include set (spec §5, verbatim) -------------------------
 
-namespace BrnWorld
-{
-    namespace vpu = rw::math::vpu;
+    // ========================================================================
+    // PropEntityModule::ReplayPreSceneUpdate @0x822EF878 -- MEASURED INSTRUCTION BY
+    // INSTRUCTION against the raw asm. Step 1 of PreSceneUpdate @0x82309AB8.
+    //
+    // ASM SHAPE (0x822EF878 .. 0x822EF960, in order):
+    //   0x822EF888  extrwi r11, r6, 8,16      ; r11 = (lUpdateSet >> 8) & 0xFF
+    //   0x822EF890  clrlwi r30, r11, 31       ; r30 = that & 1  -> the "in replay" bit
+    //   0x822EF8A4  lbz    r10, 0(r29)        ; r29 = this + 0xD3334 == &mbInReplay
+    //   0x822EF8AC  beq    ->0x822EF8E0       ; unchanged: skip the transition work
+    //   0x822EF8B4  beq    ->0x822EF8D4       ; new bit == 0  -> LEAVING replay
+    //   0x822EF8C8  stwx r26(=0) -> +0xD3338  ; ENTERING replay: zero both scene counters
+    //   0x822EF8CC  stwx r26(=0) -> +0xD333C
+    //   0x822EF8DC  bl     LeaveReplay        ; (r3 = this, r4 = r27 = lpOutput)
+    //   0x822EF8E4  stb    r30, 0(r29)        ; mbInReplay = the new bit (BOTH paths)
+    //   0x822EF8EC  lwz    r11, 0(r28)        ; r28 = this + 0xD3180 == &mPropEntitySerialiser
+    //   0x822EF8F0..0x822EF90C  r11 in {4,5,6} ? 1 : 0
+    //          -- this is BaseSerialiser::IsPlaying() @0x821F3440 INLINED, byte for byte
+    //             (E_MODE_PLAYING_PREPARING / E_MODE_PLAYING / E_MODE_PLAYING_STALLED).
+    //   0x822EF918  beq    ->epilogue         ; not playing: the whole rest is skipped
+    //   0x822EF924  lbzx   r11, this + 0xD31DB ; == mPropEntitySerialiser + 0x5B  (see below)
+    //   0x822EF92C  bne    ->0x822EF944       ; flag set -> SKIP the serialiser Read
+    //   0x822EF934  bl     PropEntitySerialiser::GetStaticLayout
+    //   0x822EF940  bl     PropEntitySerialiser::Read
+    //   0x822EF94C  bl     ReplayUpdatePropsInScene(lpOutput)
+    //   0x822EF958  bl     ReplayUpdatePartsInScene(lpOutput)
+    //
+    // ⚠️ MEASURED, AND DELIBERATE: r4 (lpInput) IS NEVER READ. No instruction in the
+    // function moves it, loads through it or passes it on. The parameter exists only
+    // because the call site PreSceneUpdate @0x82309AB8 passes it. Do not invent a use.
+    //
+    // ⚠️ THE `+0x5B` GATE -- ROUND-1 GOT THIS EXACTLY BACKWARDS; CORRECTED 2026-08-18.
+    // `mPropEntitySerialiser + 0x5B` (the module-relative `0xD31DB` this function loads at
+    // 0x822EF924) is now homed as `BrnReplays::BaseSerialiser::mbSkipModuleSerialise`
+    // (BrnReplayBaseSerialiser.h:308, accessor `SkipModuleSerialise()` :220).
+    //
+    // Round 1 landed the Read UNCONDITIONALLY on the spec's claim that the byte has "no
+    // writer anywhere in the image". THAT CLAIM WAS FALSE, and the method that produced it
+    // is the lesson: the scan covered the per-address function EXPORTS only, and the sole
+    // writer's function is not in that export set -- a per-address-export scan cannot prove
+    // a negative. `BrnReplays::BaseSerialiser::Construct` @0x8264C280 (no JSON export;
+    // disassembled headless by two independent round-2 checkers) does
+    // `8264C2C8  stb r9, 0x5B(r31)` where r9 is its 6th post-`this` argument, and
+    // `BrnReplays::PropEntitySerialiser::Construct` @0x8264C6C0 passes `li r9, 1`
+    // (@0x8264C6D4). Per-serialiser values: PropEntity/RaceCarEntity/TrafficEntity/Sound 1;
+    // Director/GameModule/Effects/GuiModule/DirectorModule 0. Nothing clears it.
+    //
+    // CONSEQUENCE: on the shipped image the byte is 1, `bne cr6 -> 0x822EF944` is ALWAYS
+    // taken, and GetStaticLayout()+Read() NEVER run here. That is not cosmetic --
+    // BaseSerialiser::Read @0x8264C188 POPS BYTES off the playback stream, so an extra Read
+    // would desync every subsequent replay read. The gate below is therefore reproduced,
+    // negated, exactly as the console spells it.
+    // (The two ReplayUpdate*InScene calls sit at the join 0x822EF944 and are UNGATED.)
+    // Honest limit on the negative: the full-image opcode scans behind this cover the
+    // direct `stb rX,0x5B(rY)` form and the module-relative indexed form; they do not prove
+    // a universal negative for every possible indexed store through every serialiser.
+    //
+    // BOOT SAFETY (unchanged from park P1's note): on a non-replay frame the update-set
+    // bit is 0 and equals mbInReplay, and everything past the flag store is gated on
+    // IsPlaying(), so this function is inert outside replay playback.
+    // ========================================================================
+    void PropEntityModule::ReplayPreSceneUpdate( const PropEntityIO::InputBuffer_PreScene* lpInput,
+                                                 PropEntityIO::OutputBuffer_PreScene* lpOutput,
+                                                 BrnUpdateSet lUpdateSet )
+    {
+        // lpInput is declared for the call site only -- MEASURED: never read (see banner).
+        (void)lpInput;
+
+        const bool lbReplayActive = ( ( lUpdateSet >> 8 ) & 1 ) != 0;
+
+        if ( lbReplayActive != mbInReplay )
+        {
+            if ( lbReplayActive )
+            {
+                // Entering replay: the recorded scene population starts empty.
+                muReplayPropsInScene = 0;
+                muReplayPartsInScene = 0;
+            }
+            else
+            {
+                // Leaving replay: drop every replay prop/part entity we put in the scene.
+                LeaveReplay( lpOutput );
+            }
+        }
+
+        mbInReplay = lbReplayActive;
+
+        if ( !mPropEntitySerialiser.IsPlaying() )
+        {
+            return;
+        }
+
+        // 0x822EF924 `lbzx r11, this+0xD31DB` / 0x822EF92C `bne -> 0x822EF944`: non-zero
+        // SKIPS the pair. On the shipped image the prop serialiser's flag is 1 (see the
+        // banner), so neither call runs -- but the gate is what the console spells, and
+        // the polarity is load-bearing (an extra Read desyncs the playback stream).
+        if ( !mPropEntitySerialiser.SkipModuleSerialise() )
+        {
+            mPropEntitySerialiser.Read( mPropEntitySerialiser.GetStaticLayout() );
+        }
+
+        ReplayUpdatePropsInScene( lpOutput );
+        ReplayUpdatePartsInScene( lpOutput );
+    }
+
+    // ========================================================================
+    // PropEntityModule::RenderReplayProp  @ 0x822EF968  (77 insns, counted)
+    //
+    // The playback-time draw of ONE recorded prop: resolve its recorded type and world
+    // transform out of the replay frame, look the graphics record up in
+    // mPropGraphicsManager, and forward the entire render tail to RenderPropAndCoronas.
+    // There is no logic of its own beyond the two lookups and the null early-out.
+    //
+    // PARAMETER MAP -- this is a MEASURED PER-PARAMETER MAP, not a rule to re-derive from.
+    // Every entry below is read straight off the forwarding stores at 0x822EFA2C..0x822EFA84.
+    // Stack slots are named by their SLOT BASE; on this big-endian target a 4-byte value
+    // lands at slot+4 and a bool at slot+7, which is the address the cited instruction uses.
+    //
+    // ⚠️ THE ROUND-1/2 "SAVE-AREA RULE" THAT USED TO SIT HERE WAS WRONG AND IS DELETED.
+    // It said "the save area starts at incoming-SP + 0x14, 8 bytes per parameter".  0x14 is
+    // not 8-byte aligned, and every slot measured below IS (0x60/0x68/0x70/0x78/0x80/0x88
+    // incoming), so no 8-byte ladder can start there; 0x14 + 8*9 == 0x5C, one slot short of
+    // the measured 0x60.  The rule that DOES reproduce all six incoming and all eight
+    // outgoing offsets, checked arithmetically below, is: save area at incoming-SP + 0x08
+    // (X360 linkage area = back chain @0x00 + saved LR @0x04); 8 bytes per scalar in
+    // DECLARATION order; a __vector4 rides v1, consumes NO GPR, but DOES take a 16-byte,
+    // 16-byte-ALIGNED save-area slot; a float rides f1, BURNS its GPR (gotcha 3) and takes
+    // its own 8-byte slot.  Worked through for this function:
+    //     this@0x08  id@0x10  dispatch@0x18  viewproj@0x20  [align 0x28->0x30]
+    //     vector@0x30..0x40  f1@0x40  modelOnly@0x48  opaque@0x50  transparent@0x58
+    //     envMap@0x60(byte 0x67)  shaderLod@0x68(word 0x6C)  coronas@0x70(byte 0x77)
+    //     vfx@0x78(word 0x7C)  zOnly@0x80(byte 0x87)  iface@0x88(word 0x8C)   -- 6/6 exact.
+    // Note the GPR ladder and the save-area ladder are SEPARATE counters here: the vector
+    // advances only the save-area ladder, which is why the last three GPR arguments are
+    // r8/r9/r10 while their slots are 0x48/0x50/0x58.
+    // THE SAME WRONG SENTENCE STILL SITS IN BrnPropEntityModule.h:365-366 (and that header's
+    // table at :372-375 uses the same slot+4 labelling as the old table below) -- that file
+    // is not this partfile's to edit; the header's owner should apply the identical
+    // correction so the wrong rule stops propagating.
+    //
+    //     incoming                    ->  outgoing (RenderPropAndCoronas)
+    //     r4  lPropEntityId           ->  (consumed: GetEntityIndex)
+    //     r5  dispatch frame          ->  r7          (0x822EFA44  mr r7, r28)
+    //     r6  view-projection         ->  r8          (0x822EFA3C  mr r8, r27)
+    //     v1  camera position         ->  v1          (0x822EFA30  vmr128 v1, v127)
+    //     f1  lod zoom scale          ->  f1          (0x822EFA48  fmr f1, f31)
+    //     r8  model-only list         ->  r10         (0x822EFA34  mr r10, r26)
+    //     r9  opaque list             ->  slot 0x60   (0x822EFA40  stw r25, var_DC == +0x64)
+    //     r10 transparent list        ->  slot 0x68   (0x822EFA38  stw r24, var_D4 == +0x6C)
+    //     slot 0x60 envMap  (bool)    ->  slot 0x70   (0x822EFA7C lbz arg_67 / 0x822EFA80
+    //                                                  stb var_C9 == +0x77)
+    //     slot 0x68 shaderLodInfo     ->  slot 0x78   (0x822EFA74 lwz arg_6C / 0x822EFA78
+    //                                                  stw var_C4 == +0x7C)
+    //     slot 0x70 renderCoronas     ->  slot 0x80   (0x822EFA6C lbz arg_77 / 0x822EFA70
+    //                                                  stb var_B9 == +0x87)
+    //     slot 0x78 VFX prop table    ->  slot 0x88   (0x822EFA64 lwz arg_7C / 0x822EFA68
+    //                                                  stw var_B4 == +0x8C)
+    //     slot 0x80 zOnly   (bool)    ->  slot 0x90   (0x822EFA58 lbz arg_87 / 0x822EFA60
+    //                                                  stb var_A9 == +0x97)
+    //     slot 0x88 corona iface      ->  slot 0x98   (0x822EFA2C lwz arg_8C / 0x822EFA50
+    //                                                  stw var_A4 == +0x9C)
+    //   (var_X displacements are 0x140 - X, the frame being `stwu r1,-0x140`; incoming
+    //    arg_X displacements are 0x140 + X off the post-prologue r1, i.e. X off entry SP.)
+    //   and the three RenderPropAndCoronas parameters this function SUPPLIES itself:
+    //     r4 lpPropGraphics (the manager lookup)
+    //     r5 lpTransform    (0x822EFA54 `addi r5, r1, var_A0` -- the 64-byte sret slot
+    //                        GetPropTransform filled at 0x822EF9D8/0x822EF9E4)
+    //     r6 luPropTypeId   (0x822EFA4C `mr r6, r31`)
+    //
+    // Return type is void: the epilogue sets no result and the `beq loc_822EFA88`
+    // early-out leaves r3 holding a leftover.
+    // ========================================================================
+    void
+    PropEntityModule::RenderReplayProp(
+        PropEntityID lPropEntityId,
+        DispatchFrame* lpDispatchFrame,
+        Matrix44::InParam lCameraViewProjection,
+        Vector3::InParam lCameraPosition,
+        f32 lfLodDistanceZoomScale,
+        s32 liModelOnlyDisplayList,
+        s32 liOpaqueList, s32 liTransparentList,
+        bool lbRenderingEnvironmentMap,
+        const ShaderLodInfo* lpShaderLodInfo,
+        bool lbRenderCoronas,
+        const BrnParticle::VFXProp* lpaProps,
+        bool lbUseZOnlyRendering,
+        BrnCoronaManager::BrnSubmissionInterface* lpCoronaSubmissionInterface )
+    {
+        // 0x822EF9AC `extrwi r30, r4, 14, 8` -- PropEntityID::GetEntityIndex() inlined.
+        //
+        // ASSERT PARITY, MEASURED so note 3's "one firing, not two" claim is not overstated:
+        // the 77-instruction body contains EXACTLY ONE assert triple (BeginAssert /
+        // FireAssert / EndAssert occur once each, at 0x822EF9F0 / 0x822EFA08 / 0x822EFA0C),
+        // and that one is the luType/KU_MAX_PROP_TYPES assert de-inlined below.  The console's
+        // index extraction here is a bare branch-free `extrwi` with no compare and no call,
+        // whereas the tree's PropEntityID::GetEntityIndex (BrnPropEntityID.cpp:35-39) opens
+        // with AssertIsProp().  The field is therefore read straight off the packed word
+        // (EntityId::GetEntityIndex, the bare extrwi at 0x822EF9AC), without the tripwire
+        // the console does not have here.
+        const u32 luPropIndex = lPropEntityId.mEntityId.GetEntityIndex();
+
+        // 0x822EF9B0..0x822EF9CC.  The recorded type, out of the LIVE frame's type table.
+        // The index is truncated to a byte on the way in (0x822EF9B8 `clrlwi r4,r30,24`) --
+        // that is BrnReplayArray<T,N>::operator[](u8)'s own parameter type, and its bounds
+        // assert ("Array index out of bounds: ", BrnReplayArray.h) is the one the console
+        // fires.  The element load is `lhz` (0x822EF9CC), a zero-extended u16 that the rest
+        // of the function carries in a 32-bit register and hands on as the u32
+        // luPropTypeId, so the local is a u32 here too.
+        const u32 luType =
+            mPropEntitySerialiser.GetStaticLayout()
+                ->mLiveFrame.GetPropType( luPropIndex );
+
+        // 0x822EF9D0..0x822EF9E4.  GetStaticLayout() is called a SECOND time here in the
+        // shipped code (it is a checked accessor, so both calls carry its "Static buffer
+        // size is too small" assert); reproduced rather than folded, so no assert firing is
+        // lost.  The transform comes back BY VALUE into the 64-byte stack slot the call
+        // below then points at (r3 is the hidden sret pointer, r4 is &mLiveFrame, r5 the
+        // index -- GetPropTransform does its own `clrlwi r29,r5,24` truncation).
+        const Matrix44Affine lPropTransform =
+            mPropEntitySerialiser.GetStaticLayout()
+                ->mLiveFrame.GetPropTransform( luPropIndex );
+
+        // 0x822EF9E8..0x822EFA28.  The console has PropGraphicsManager::GetPropGraphics
+        // INLINED here -- its bounds assert (0x822EF9E8 `cmplwi cr6,r31,0x1F4`, fired at
+        // 0x822EF9F0 against BrnPropZoneManager.cpp:1034) and then its one-line table read.
+        // De-inlined back to the accessor: see the banner note 3 -- restating the assert
+        // here would fire it twice.  It really does sit AFTER the transform fetch, and it
+        // is NON-GATING: the console asserts and carries straight on into the lookup.
+        //
+        // No assert on the RESULT -- an unregistered type is simply not drawn.
+        const BrnPhysics::Props::PropGraphics* lpPropGraphics =
+            mPropGraphicsManager.GetPropGraphics( luType );
+        if ( lpPropGraphics == 0 )
+        {
+            return;                                        // 0x822EFA28 beq loc_822EFA88
+        }
+
+        // 0x822EFA2C..0x822EFA84 -- the straight forward.
+        RenderPropAndCoronas( lpPropGraphics,
+                              &lPropTransform,
+                              luType,
+                              lpDispatchFrame,
+                              lCameraViewProjection,
+                              lCameraPosition,
+                              lfLodDistanceZoomScale,
+                              liModelOnlyDisplayList,
+                              liOpaqueList,
+                              liTransparentList,
+                              lbRenderingEnvironmentMap,
+                              lpShaderLodInfo,
+                              lbRenderCoronas,
+                              lpaProps,
+                              lbUseZOnlyRendering,
+                              lpCoronaSubmissionInterface );
+    }
+
+    // ========================================================================
+    // GetDesiredState  @ 0x822A93A8  (66 insns)
+    //
+    // Classify what state a car arriving at speed `lfIncomingCarSpeed` should put a prop
+    // of this type into. No calls at all -- every accessor below is inlined in the
+    // console body, so the whole function is one straight read of the asm.
+    //
+    // ⚠️ THE FLOAT IS A SPEED, NOT AN IMPULSE (round-1 mislabel, corrected). The DWARF
+    // names the parameters lpPropType / lfIncomingCarSpeed
+    // (references/DecFIGS/dwarfdump/_compile/BrnEntityModuleUnity.cpp:1299), and the sole
+    // caller confirms it: ProcessPotentialContactWithProp @0x822DB038 builds the argument
+    // from maRaceCarVelocity[lContactEntityId.GetEntityIndex()] and splats LANE 3 --
+    // 0x822DB100 `slwi r11,r11,4` / 0x822DB108 `lvx128 v0,r0,r11` / 0x822DB110
+    // `vspltw v0,v0,3` / 0x822DB118 `lfs f1` -- i.e. the W lane the module documents as
+    // the car speed (BrnPropEntityModule.h GetRaceCarSpeed). That caller DOES also receive
+    // a real contact impulse (r6/v1) which this function never reads; do not "fix" the
+    // call to pass it. The constant this value is compared against is named
+    // KF_SPEED_LIMIT_FOR_EXTRA_COM_OFFSET for the same reason.
+    // The declaration in BrnPropEntityModule.h still spells the old parameter names; that
+    // header is outside this lane's write set (reported as a header request).
+    //
+    // PPC ABI (gotcha 3): the float rides f1 and SKIPS its GPR slot. The body uses r3
+    // (this) and r4 (lpPropType) and NEVER TOUCHES r5 -- re-dumped and confirmed. Hex-Rays'
+    // phantom leading `int` parameter is that skipped slot and is not a parameter.
+    //
+    // CONSOLE OFFSET -> MEMBER DECODE (provenance only; nothing below indexes by offset):
+    //   PropTypeData +0x4C mfLeanThreshold   -> GetLeanThreshold()
+    //   PropTypeData +0x50 mfMoveThreshold   -> GetMoveThreshold()
+    //   PropTypeData +0x58 muSceneUriId      -> read inside HACKShouldMoveComOffset()
+    //   PropTypeData +0x5F mu8JointType      -> GetLeanState()
+    //   module      +0xCD960 mbUseOverrides
+    //   module      +0xCD964 mfOverrideLeanThreshold
+    //   module      +0xCD968 mfOverrideMoveThreshold
+    //
+    // NaN POLARITY (gotcha 4): every `bge`/`ble` in this body is the NEGATED ORDERED
+    // predicate of the C++ comparison written here (`bge` after `fcmpu a,b` is taken when
+    // a >= b OR unordered, i.e. it skips the arm exactly when `a < b` is false in C++).
+    // The final 80.0f test is a `vcmpgtfp.` all-lanes-greater test of the limit against a
+    // splat of the SPEED, i.e. the ordered `limit > speed` == the ordered `speed < limit`
+    // (both false when the speed is NaN). So `<`/`>` as written IS the console behaviour
+    // on NaN; do NOT "fix" any of them to `>=`/`<=`.
+    // ========================================================================
+    EPropState
+    PropEntityModule::GetDesiredState( const BrnPhysics::Props::PropTypeData* lpPropType,
+                                       f32 lfIncomingCarSpeed )
+    {
+        // 0x822A93AC / 0x822A93B0 -- the type's own pair of SPEED thresholds.
+        f32 lfLeanThreshold = lpPropType->GetLeanThreshold();
+        f32 lfMoveThreshold = lpPropType->GetMoveThreshold();
+
+        // 0x822A93B4..0x822A93D8 -- the debug overlay's overrides replace BOTH thresholds
+        // together (one branch, two lfsx). The smash-threshold override is not read here.
+        if ( mbUseOverrides )
+        {
+            lfLeanThreshold = mfOverrideLeanThreshold;
+            lfMoveThreshold = mfOverrideMoveThreshold;
+        }
+
+        // 0x822A93DC..0x822A93F0 -- a type whose move threshold is below 1.0f
+        // (flt_82001C98) is never anything but fully physical.
+        if ( lfMoveThreshold < 1.0f )
+        {
+            return E_PHYSICAL;                                  // li r3, 4
+        }
+
+        EPropState leDesiredState = E_STATIC;                   // 0x822A93F4  li r3, 1
+
+        // 0x822A93F8..0x822A940C -- leaning needs the car to be above the type's LEAN
+        // SPEED threshold and a joint that can lean (the short-circuit is the console's
+        // two separate branches).
+        if ( lfIncomingCarSpeed > lfLeanThreshold && lpPropType->GetLeanState() != 0 )
+        {
+            leDesiredState = E_LEANING;                         // li r3, 2
+        }
+
+        // 0x822A9410..0x822A941C -- above the type's MOVE SPEED threshold.
+        if ( lfIncomingCarSpeed > lfMoveThreshold )
+        {
+            leDesiredState = E_PHYSICAL;                        // li r3, 4
+        }
+
+        // 0x822A9420 `cmpwi r3,4 ; bnelr` -- the extra-centre-of-mass tail is reached
+        // either by falling out of the branch above (r3 already 4) or by taking it.
+        if ( leDesiredState == E_PHYSICAL )
+        {
+            // 0x822A9428..0x822A9460 -- two specific prop graphics ids get a shifted
+            // centre of mass, but only below the speed limit. That id test is the
+            // compiler-inlined PropTypeData::HACKShouldMoveComOffset() (DWARF
+            // SharedClasses/Physics/Props/BrnPhysicsPropTypeData.h:110, and the DWARF
+            // records the call inside THIS function at _compile/
+            // BrnEntityModuleUnity.cpp:1311); it is de-inlined at
+            // BrnPhysicsPropTypeData.h:222, so the two content ids no longer appear as
+            // bare hex here. The `clrlwi r11,r11,24` at 0x822A9458 -- an 8-bit truncation
+            // of the 0/1 the compare chain produced -- is the signature of exactly such an
+            // inlined bool-returning accessor.
+            if ( lpPropType->HACKShouldMoveComOffset() )
+            {
+                // 0x822A9464..0x822A94AC -- `vcmpgtfp. v0(80.0f splat), v13(speed splat)`
+                // then the CR6 all-true bit. Written in the DWARF's source order (see the
+                // constant's banner): rw::math::vpu::operator< on the VecFloat limit is
+                // what reverses it into a vcmpgtfp.
+                if ( lfIncomingCarSpeed < KF_SPEED_LIMIT_FOR_EXTRA_COM_OFFSET )
+                {
+                    leDesiredState = E_PHYSICAL_WITH_EXTRA_COM_OFFSET; // li r3, 3
+                }
+            }
+        }
+
+        return leDesiredState;
+    }
+
+    // ------------------------------------------------------------------------------------
+    // PropEntityModule::PrepareForReplay  @0x822A94B0  (55 insns, counted)
+    //
+    // Called only from PostPhysicsUpdate @0x823031D8. Drives the module from live play into
+    // replay playback: it asks the streaming system to tear the live prop population down
+    // (meStreamingMode = E_RESET_UNLOADING) and answers `true` only once the world has
+    // actually settled, so the caller can spin on it across frames.
+    //
+    // ASM (jump table @0x822A94EC, 6 cases, `cmplwi r9,5 ; bgt default`):
+    //   r11 = this ; r10 = this + 0xD3330 (miReplayState) ; r9 = *r10
+    //   cases 0,1,4,5 (0x822A9504): stwx 2 -> this+0xD3200 (meStreamingMode)
+    //                               stw  2 -> 0(r10)       (miReplayState)
+    //                               li r3,0                -> return false
+    //   case 2 (0x822A952C): lbzx r9, this+0xD3204 (mbStreamingSettled)
+    //                        beq -> 0x822A9590 (li r3,0 ; return false)
+    //                        lwzx r11, this+0xD320C (muNumberOfLoadedZones)
+    //                        cmplwi r11,1 ; ble -> 0x822A9590 (return false)
+    //                        stw 3 -> 0(r10) ; fall into case 3
+    //   case 3 (0x822A955C): li r3,1 -> return true
+    //   default (0x822A9570): assert "Shouldn't get here",
+    //                         BrnPropEntityModule.cpp:1861 (r5 = 0x745), then return false.
+    //
+    // ⚠️ The `cmplwi r11, 1 ; ble` on muNumberOfLoadedZones is an UNSIGNED compare against
+    // the immediate 1, i.e. `zones <= 1u` -> bail. Written below as `<= 1u` on the u32
+    // member, which is the same test. (No float is involved, so gotcha 4 does not apply.)
+    // ------------------------------------------------------------------------------------
+    bool PropEntityModule::PrepareForReplay()
+    {
+        switch (miReplayState)
+        {
+        case 0:
+        case 1:
+        case 4:
+        case 5:
+            // INFERENCE (name only): the asm stores the raw word 2; EPropStreamingMode's
+            // committed E_RESET_UNLOADING == 2 (BrnPropEntityModule.h). Value-identical.
+            meStreamingMode = E_RESET_UNLOADING;
+            miReplayState   = 2;
+            return false;
+
+        case 2:
+            // Not settled yet, or the world is still down to a single loaded zone: stay in
+            // state 2 and answer "not ready". Both legs branch to the SAME `li r3,0` exit.
+            if (!mbStreamingSettled || muNumberOfLoadedZones <= 1u)
+            {
+                return false;
+            }
+            miReplayState = 3;
+            // FALL THROUGH into case 3's answer: ARTIST's `stw 3` at 0x822A9558 runs
+            // straight into case 3's `li r3,1` at 0x822A955C with no branch between them
+            // (the same shape as RestoreFromReplay's cases 1-3 -> 4).
+
+        case 3:
+            // Terminal "ready" state -- no store, just the answer (the asm falls into the
+            // case-2 tail's `li r3,1` at 0x822A955C).
+            return true;
+
+        default:
+            // X360: CgsDev::Assert::FireAssert("Shouldn't get here",
+            //   "d:\p4\b5_main\burnout\main\code\gamesource\unity\../World/EntityModules/
+            //    PropEntityModule/BrnPropEntityModule.cpp", 1861)
+            CGS_FAIL_AT("Shouldn't get here", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 1861);
+            return false;
+        }
+    }
+
+    // ------------------------------------------------------------------------------------
+    // PropEntityModule::RestoreFromReplay  @0x822A95A8  (58 insns, counted)
+    //
+    // Called only from PostPhysicsUpdate @0x823031D8. The mirror of the above: it walks the
+    // module back out of replay playback and answers `true` when the live world is usable
+    // again. NOTE it is NOT a symmetric copy -- the ladder is a different shape (state 0 is
+    // the terminal "already live" answer here, and there is no muNumberOfLoadedZones gate).
+    //
+    // ASM (jump table @0x822A95E4, 6 cases, `cmplwi r9,5 ; bgt default`):
+    //   r10 = this ; r11 = this + 0xD3330 (miReplayState) ; r9 = *r11
+    //   case 0   (0x822A95FC): li r3,1 -> return true
+    //   cases 1-3(0x822A9610): stw 4 -> 0(r11)   ... and FALLS THROUGH into case 4
+    //   case 4   (0x822A9618): stwx 2 -> this+0xD3200 (meStreamingMode)
+    //                          stw  5 -> 0(r11)  (miReplayState)
+    //                          li r3,0 -> return false
+    //   case 5   (0x822A9644): lbzx r10, this+0xD3204 (mbStreamingSettled)
+    //                          beq -> 0x822A9694 (li r3,0 ; return false)
+    //                          stw 0 -> 0(r11) ; li r3,1 -> return true
+    //   default  (0x822A9674): assert "Shouldn't get here",
+    //                          BrnPropEntityModule.cpp:1908 (r5 = 0x774), then return false.
+    //
+    // ⚠️ The cases-1-3 -> case-4 FALL-THROUGH is real, not a decompiler artifact: the
+    // `stw r9(4), 0(r11)` at 0x822A9614 is immediately followed in address order by case 4's
+    // first instruction at 0x822A9618 with no branch between them. The redundant-looking
+    // `miReplayState = 4` then `miReplayState = 5` pair is what the shipped code does.
+    // ------------------------------------------------------------------------------------
+    bool PropEntityModule::RestoreFromReplay()
+    {
+        switch (miReplayState)
+        {
+        case 0:
+            return true;
+
+        case 1:
+        case 2:
+        case 3:
+            miReplayState = 4;
+            // FALL THROUGH -- measured, see the banner above.
+
+        case 4:
+            // INFERENCE (name only): raw word 2 == E_RESET_UNLOADING, as in PrepareForReplay.
+            meStreamingMode = E_RESET_UNLOADING;
+            miReplayState   = 5;
+            return false;
+
+        case 5:
+            if (!mbStreamingSettled)
+            {
+                return false;
+            }
+            miReplayState = 0;
+            return true;
+
+        default:
+            // X360: FireAssert("Shouldn't get here", <same path>, 1908)
+            CGS_FAIL_AT("Shouldn't get here", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 1908);
+            return false;
+        }
+    }
+
+// ============================================================================
+// FOLDED FROM PropEntityModule_wQ_07.cpp (wave Q) on 2026-09-15 by tools/work/fold_partfiles.py.
+// The partfile's own header follows verbatim (its address annotations are the
+// evidence trail); its bodies come after it.
+// ============================================================================
+// ============================================================================
+// b5-decomp/src/GameSource/World/EntityModules/PropEntityModule/PropEntityModule_wQ_07.cpp
+//
+// BrnWorld::PropEntityModule -- WAVE Q KEYSTONE, GROUP 7: THE PRE-PHYSICS TICK and
+// THE BROKEN-PROP RETIREMENT. (spec: scratchpad/waveQ/PropEntityModule.spec.md,
+// "GROUPS" row 7.)
+//
+// Ledger TUs covered (ONE class, TWO ledger ids -- the conductor closes them separately):
+//   * GameSource/Unity/../World/EntityModules/PropEntityModule/BrnPropEntityModule.cpp
+//   * class:BrnWorld::PropEntityModule
+//
+// Functions in this file (X360 BURNOUT_X360_ARTIST.XEX):
+//   PropEntityModule::ProcessBrokenProps        @0x822EEFA0  (363 insns)   [ledger]
+//   PropEntityModule::PrePhysicsUpdate          @0x82303048  (100 insns)   [ledger]
+//   PropCellManager::GetPhysicalPropSlot        @0x822E11C0  (NON-ledger; declared in
+//                                                BrnPropCellManager.h since the keystone,
+//                                                never bodied -> the group link-fails
+//                                                without it. Spec section 1, the
+//                                                "ledger-reviewed != implemented" table.)
+//   PropCellManager::GetPhysicalPartSlot        @0x822E0DB0  (same, and it is the callee
+//                                                ProcessBrokenProps' inner loop turns on)
+//
+// PrePhysicsUpdate is the DRIVER of ProcessBrokenProps (and of group 5's
+// ProcessPotentialContacts); both decode InputBuffer_PrePhysics, which is why they pair.
+//
+// ---- GROUND TRUTH ---------------------------------------------------------------------
+// All four bodies are reconstructed from the RAW ASSEMBLY of their per-address ARTIST
+// exports, read instruction by instruction:
+//   .ida-exports/BURNOUT_X360_ARTIST.XEX/0x822EEFA0.json
+//   .ida-exports/BURNOUT_X360_ARTIST.XEX/0x82303048.json
+//   .ida-exports/BURNOUT_X360_ARTIST.XEX/0x822E11C0.json
+//   .ida-exports/BURNOUT_X360_ARTIST.XEX/0x822E0DB0.json
+// The Hex-Rays pseudocode was used ONLY to read the assert string literals out in full and
+// to cross-check the branch structure. It is wrong about the shapes -- it renders
+// ProcessBrokenProps as `_DWORD *(_DWORD *, int, int)` and PrePhysicsUpdate as
+// `int(int,int,int,_DWORD*,int,char)`, and it drops the second argument of
+// PropZoneManager::GetProp/GetPart entirely. Declaration shapes are the DecFIGS DWARF ones
+// already committed in BrnPropEntityModule.h (:1430 for ProcessBrokenProps) and
+// BrnPropCellManager.h.
+//
+// ---- MEASURED vs INFERENCE ------------------------------------------------------------
+// MEASURED (read off the asm listing, per function):
+//   * ProcessBrokenProps: the whole control flow -- the Set walk over maRecentlyBrokenProps
+//     (asserts at CgsSet.h:227/:274/:275, count word at this+0xCDE64), the `state == 5`
+//     early-continue at 0x822EF184, the two smashable/smashed tripwires at :1470/:1471, the
+//     slot release + RemovePropInstance + `--miNumPropsInSim` triple, the 1-based part-id
+//     seed (`insrwi r27, 1, 10, 22` at 0x822EF2CC), the eviction leg, the VMX part-transform
+//     cascade at 0x822EF3F4..0x822EF454, and the terminal `maRecentlyBrokenProps.Clear()`
+//     (`stwx 0, this, 0xCDE64` at 0x822EF540).
+//   * PrePhysicsUpdate: the two locks, the `lUpdateSet & 1` split at 0x82303074, the
+//     paused leg's `miUpdatesSinceLastSimPause = 0` + potential-contact tripwire, the
+//     running leg's SendTrafficLightRestoreEvents / reset-queue drain / ProcessBrokenProps /
+//     ProcessPotentialContacts / `++miUpdatesSinceLastSimPause`, and the two unlocks.
+//   * Both slot brokers: the find-first-clear-bit search, the >= capacity and == -1 escapes
+//     into the eviction scan, the "largest mfTimeInSim wins" selection with its exact
+//     `fcmpu` + `blt` polarity, and every store on all four exit paths.
+// INFERENCE (each marked where it appears):
+//   * the NAME KU_UPDATESET_SIM_PAUSED for update-set bit 0 (the bit itself is measured).
+//   * that `if (state == 5) continue;` is `GetState() == E_MOVED` -- the asm compares the
+//     raw byte 5 against a value that has just passed GetState()'s own
+//     "mu8State < E_STATE_COUNT" tripwire; E_MOVED == 5 in the committed EPropState.
+//   * that `lbz 0x4A; rlwinm 0,28,28` is PropEntityInstance::IsSmashable(). The assert
+//     STRING is "lpInstance->IsSmashable()" verbatim, and mask 0x8 == KU_SMASHABLE_BIT,
+//     but this class has no IsSmashable() member in the committed header, so the predicate
+//     is spelled as the flag test -- exactly the idiom BrnPropCellManager.cpp:512/:558
+//     already uses for the sibling IsAddedToScene().
+//
+// ---- CONSOLE-LITERAL DISCIPLINE (gotcha 1) -------------------------------------------
+// Not one console byte offset, stride or object size appears in the code below. The traps
+// this group carries, all defused:
+//   (1) ProcessBrokenProps walks the part descriptors with `r24 += 0x30` (0x822EF4F4).
+//       48 is the CONSOLE sizeof(PropPartTypeData); on the host it is 64. The loop below
+//       subscripts `lpType->GetParts()[luPart]` and lets the host compiler pick the stride.
+//   (2) Every queue length in the asm is `lwz r11, 8(queue)`. 8 is the CONSOLE offset of
+//       BaseEventQueue<T>::miLength (mpEvents 4 + miMaxLength 4); on the host mpEvents
+//       widens to 8 bytes and miLength moves to +0x10. Every length below goes through
+//       GetLength().
+//   (3) The two slot brokers address maPhysicalPropParams / maPhysicalPartParams as
+//       `this + 8*(i + 0xF1)` / `this + 8*(i + 0x100)` and their time fields as
+//       `+0x78C` / `+0x804`. Those are the CONSOLE offsets of members that sit AFTER the
+//       two widening member pointers mpaProps/mpaPropParts (BrnPropCellManager.h's banner
+//       says so explicitly), so they do not hold on the host at all. Both bodies subscript
+//       the named arrays.
+//   (4) The bit-array words are read with `ld`/`std` at `this + 0x778` / `+0x780` and the
+//       shift is `1 << (i & 0x3F)`. Reached below through CgsContainers::BitArray's own
+//       GetFirstZeroBit / SetBit / IsBitSet, whose committed bodies are that same bit math
+//       (GetFirstZeroBit's banner cites the identical `~field` + lowest-set-bit idiom).
+//   (5) The eviction miss writes the literal word 0x03000000 into the out-parameter. That
+//       is a PropEntityID whose OWNER byte is E_ENTITYTYPE_PROP and whose index/part fields
+//       are zero -- the compiler's fold of a default-constructed prop handle. Spelled below
+//       through PropEntityID::KU_OWNER_BASE + E_ENTITYTYPE_PROP, the same way
+//       BrnPropZoneManager.cpp:1092 and BrnPropEntityDebugComponent.cpp:446 already spell it.
+//   The only numeric literals that survive are population deltas (the `1` in
+//   Increment/DecrementNumberOf*InSim) and the part-index seed `1`.
+//
+// ---- POOL-CAPACITY SPELLING (changed 2026-08-18, round 2) ------------------------------
+// The two slot brokers are PropCellManager members, and they now bound their loops and
+// qualify their BitArrays with the CLASS'S OWN constants -- PropCellManager::
+// KU_MAX_PHYSICAL_PROPS (15) and ::KU_MAX_PHYSICAL_PARTS (30), BrnPropCellManager.h:140-141,
+// the same symbols that size `BitArray<15u> mPhysicalProps` / `maPhysicalPropParams[15]` /
+// `BitArray<30u> mPhysicalParts` / `maPhysicalPartParams[30]`. Round 1 used
+// BrnPhysics::Props::KU_MAX_PHYSICAL_PROPS / KU_MAX_PHYSICAL_PROP_PARTS
+// (BrnPropInputInterface.h:52/:61) instead: all three spellings agree at 15/30 today, but
+// that pair is explicitly marked there as temporary squatters scheduled to MOVE to
+// BrnPropConstants.h, so a loop bound and an array extent were coupled through different
+// headers -- a pool resized through one spelling only is a silent out-of-bounds walk over
+// maPhysicalPartParams. The round-2 owner added the four static_asserts that tie the three
+// spellings together (BrnPropCellManager.cpp:139-147), so a drift now fails to compile.
+//
+// ---- NaN POLARITY (gotcha 4) ----------------------------------------------------------
+// ProcessBrokenProps and PrePhysicsUpdate: NOT APPLICABLE -- neither contains a single
+// floating-point compare (ProcessBrokenProps' only FP work is the VMX multiply-add cascade).
+// The two slot brokers: exactly one compare each, the recycle scan's
+//     0x822E1524  fcmpu cr6, f0, f31        (f0 == maPhysical*Params[i].mfTimeInSim,
+//     0x822E1528  blt   cr6, <skip update>   f31 == the running best, seeded 0.01f)
+// `blt` after fcmpu is bc 12,LT -- taken ONLY on an ordered less-than, so an UNORDERED
+// (NaN) compare falls through and TAKES the update. The faithful C++ is therefore
+// `if ( !(lfTimeInSim < lfBest) )`, which is likewise true for NaN. Writing
+// `if (lfTimeInSim >= lfBest)` would be WRONG: C++ `>=` is false for NaN and would skip a
+// slot the console selects. (This is the mirror image of the bge/ble case in the gotcha
+// list -- there the negation is needed because the branch IS taken on unordered; here it is
+// needed because the branch is NOT.)
+// ============================================================================
+
+    // ------------------------------------------------------------------------------------
+    // PropEntityModule::PostPhysicsUpdate  @0x823031D8  (254 insns)
+    //
+    // The prop module's post-physics tick. Four phases, in order:
+    //   1. lock the pair of IO buffers and, if the streaming machine is waiting to ask the
+    //      profile for this player's prop progression, raise the request on the output buffer
+    //      and advance the machine;
+    //   2. unless this update set is the light one, run ProcessContacts (the smash recorder)
+    //      and UpdateProps (apply the physics results), each inside its own CPU monitor;
+    //   3. publish the prop serialiser to the frame's replay request interface and unlock;
+    //   4. the replay ladder -- record a frame while recording, or step the
+    //      prepare/restore handshake while entering or leaving playback.
+    //
+    // MEASURED from the 0x823031D8 `assembly`: the parameter map (r3 this, r4/r5 the two
+    // buffer stacks -- both DEAD, no instruction reads them, r6 lpInput, r7 lpOutput,
+    // r8 lUpdateSet); the lock order (LockForWrite on the OUTPUT before LockForRead on the
+    // input, unlocked in the mirrored order); meStreamingMode 4 -> byte, then 5; all three
+    // perf-monitor handles (module +0xD336C / +0xD3370 / +0xD3374); the whole mode ladder and
+    // which flag byte each leg writes; the per-zone loop.
+    // INFERENCE, marked in place: that the open-coded mode sets {1,2,3} and {4,5,6} are
+    // IsRecording() / IsPlaying(); the enumerator NAMES for the raw streaming words 4 and 5;
+    // that the zone record's +0x58 run is maPropsPreviouslyHit.
+    // ------------------------------------------------------------------------------------
+    void PropEntityModule::PostPhysicsUpdate( CgsModule::IOBufferStack* lpInputBufferStack,
+                                              CgsModule::IOBufferStack* lpOutputBufferStack,
+                                              PropEntityIO::InputBuffer_PostPhysics* lpInput,
+                                              PropEntityIO::OutputBuffer_PostPhysics* lpOutput,
+                                              BrnUpdateSet lUpdateSet )
+    {
+        // MEASURED: r4 and r5 are moved nowhere and never read. They are declared because the
+        // caller (WorldModule::EntityModulePostPhysicsUpdate) passes them and because every
+        // sibling tick on this class takes the same five parameters.
+        (void)lpInputBufferStack;
+        (void)lpOutputBufferStack;
+
+        bool lbSimPaused = ( lUpdateSet & 1 ) != 0;                         // DWARF :1703; 0x823031F4 clrlwi r29,r8,31
+
+        lpOutput->LockForWrite();
+        lpInput->LockForRead();
+
+        if ( meStreamingMode == E_REQUESTING_PROFILE_DATA )
+        {
+            // 0x8230321C..0x8230322C: a bare `lis/ori/stbx` of 1 into the buffer's progression
+            // byte, then `stw 5` into meStreamingMode. No lock-bit test is inlined here, so the
+            // setter this calls carries none either.
+            lpOutput->RequestPropProgression();
+            meStreamingMode = E_WAITING_FOR_PROFILE_DATA;
+        }
+
+        // MEASURED: bit 0 of the update set, not bit 8 (`clrlwi r29, r8, 31` at 0x823031F4,
+        // then `bne -> skip` at 0x82303238). The heavy half of the tick is skipped on the
+        // update sets that do not carry a physics result.
+        if ( !lbSimPaused )
+        {
+            CgsDev::PerfMonCpu::StartMonitor( miProcessContactsPM );
+            ProcessContacts( lpInput, lpOutput );
+            CgsDev::PerfMonCpu::StopMonitor( miProcessContactsPM );
+
+            CgsDev::PerfMonCpu::StartMonitor( miUpdatePropsPM );
+            UpdateProps( lpOutput, lpInput->GetUpdatedPropQueue() );
+            CgsDev::PerfMonCpu::StopMonitor( miUpdatePropsPM );
+        }
+
+        // Publish this module's serialiser so the replay manager picks it up when it walks the
+        // frame's request interface. 0x823032A0 calls OutputBuffer_PostPhysics's +0xCB5F0
+        // accessor (IDA's truncated "…::GetRep" == GetReplayRequestInterface @0x822B9FC0) and
+        // feeds the result straight to RegisterSerialiser with r4 == module+0xD3180.
+        lpOutput->GetReplayRequestInterface()->RegisterSerialiser( &mPropEntitySerialiser );
+
+        lpInput->UnlockForRead();
+        lpOutput->UnlockForWrite();
+
+        if ( mPropEntitySerialiser.IsRecording() )
+        {
+            // ---- record one prop frame -------------------------------------------------
+            CgsDev::PerfMonCpu::StartMonitor( miSerialisePM );
+
+            // Snapshot every active cell's props/parts into the live frame. 0x82303308 builds
+            // r23 = module + 0x280 == &mZoneManager (PropCellManager is at its offset 0); it
+            // becomes r3 at 0x82303314, after 0x8230330C `mr r5,r3` has captured the type
+            // header returned by the call at 0x82303304. So this goes through the committed
+            // PropZoneManager forwarder.
+            mZoneManager.RecordPropPositions( &mPropEntitySerialiser,
+                                              GetPropPhysicsDataHeader() );
+
+            // Then copy each loaded zone's persistent "already hit" run into that zone's
+            // record in the frame, so playback respawns exactly what the live run did.
+            for ( s32 liZone = 0; liZone < static_cast<s32>( mLoadedZones.GetLength() ); ++liZone )
+            {
+                // FOREIGN-HEADER DIVERGENCE, assert-only, reported not worked around: the
+                // console's inlined Set::GetItem bounds-checks against muLength --
+                // 0x823033B0 `lwz r11, 0x20(r30)` (the set base is module+0xD337C and its
+                // count word is +0xD339C, i.e. set+0x20), then `cmplw r22,r11 ; blt`, else the
+                // "Set index out of bounds" assert with baked line 0x113 == 275. The committed
+                // template asserts against CAPACITY instead (CgsSet.h:99 and the non-const
+                // twin at :103, `CGS_ASSERT(luIndex < N, ...)`, N == 15 here). Equivalent for
+                // THIS loop -- luZone is already bounded by GetLength() -- so nothing is
+                // corrupted; but the committed guard is up to N-muLength slots too permissive
+                // for every Set<T,N> user, and it belongs with the containers owner alongside
+                // the BrnReplayArray KU_MAX_LENGTH==254-should-be-N request. The COMPANION
+                // assert from the same inline does NOT diverge: 0x82303390 `cmpwi r11,-1 ;
+                // bne` fires baked line 0x112 == 274 exactly when muLength == KU_INVALID,
+                // which is what CgsSet.h:98 spells.
+                const u16 lu16ZoneId = mLoadedZones[ liZone ];
+
+                CgsContainers::BitArray<BrnReplays::KU_PROPS_PER_ZONE> lHitProps;
+                mZoneManager.GetHitPropsFromZone( &lHitProps, lu16ZoneId );
+
+                mPropEntitySerialiser.SetPropsPreviouslyHit( lu16ZoneId, lHitProps );
+            }
+
+            CgsDev::PerfMonCpu::StopMonitor( miSerialisePM );
+
+            // 0x823034B4: mbDataRestored = true, stored BEFORE the gate is tested, so it runs
+            // on both sides of the branch.
+            mPropEntitySerialiser.SetDataRestored( true );
+
+            // 0x823034A8..0x823034BC: the serialiser's +0x5B byte. NON-ZERO SKIPS the
+            // GetStaticLayout()/Write() pair. BaseSerialiser::Construct @0x8264C280 stores its
+            // 6th argument there (`stb r9, 0x5B(r31)` @0x8264C2C8) and PropEntitySerialiser
+            // passes 1, so on the shipped image this Write never runs -- which is exactly why
+            // it must be gated rather than landed unconditionally.
+            if ( !mPropEntitySerialiser.SkipModuleSerialise() )
+            {
+                mPropEntitySerialiser.Write( mPropEntitySerialiser.GetStaticLayout() );
+            }
+        }
+        else if ( mPropEntitySerialiser.IsPreparing() )
+        {
+            // E_MODE_RECORDING_PREPARING is unreachable here (IsRecording() already claimed
+            // modes 1..3 above), but the console really does test both -- 0x823034E0 compares
+            // against 1 and 0x823034E8 against 4. Kept, rather than reduced to the one live
+            // case, because reducing it would be an edit the binary does not attest.
+            CGS_ASSERT_AT( mbInReplay, "mbInReplay" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 1802);                 // baked line 0x70A == 1802
+
+            mPropEntitySerialiser.SetDataReady( true );             // 0x82303548, serialiser +0x58
+            miReplayState = 0;                                      // 0x82303550, module +0xD3330
+        }
+        else if ( mPropEntitySerialiser.IsRestoring() )
+        {
+            mPropEntitySerialiser.SetDataRestored( RestoreFromReplay() );   // 0x82303578, +0x59
+        }
+        else if ( mPropEntitySerialiser.IsPlaying() )
+        {
+            mPropEntitySerialiser.SetDataReady( PrepareForReplay() );       // 0x823035C4, +0x58
+        }
+    }
+
+    // ========================================================================================
+    // PropEntityModule::ProcessContacts   @0x822FA890   (476 insns)
+    //
+    // THE SMASH RECORDER -- the gate function of wave Q. Runs inside PostPhysicsUpdate's
+    // miProcessContactsPM monitor, once per frame, over the physics side's resolved
+    // prop-contact list. For every contact between a WHOLE prop (part index 0) and a race car
+    // it does two independent things:
+    //
+    //   1. PROGRESSION (player car only): if the prop respawns in a non-default way, publish a
+    //      RecordPropHitEvent (position + zone + index-in-zone + "had it been hit before") for
+    //      GameState's progression/StuntManager store, and mark the prop hit in the persistent
+    //      bit array so it never respawns intact again.
+    //   2. SMASH (any car): if the prop is smashable, not already smashed, and the impact
+    //      along the contact normal beat its smash threshold (or the type is an "easy smash"),
+    //      record it in maRecentlyBrokenProps and emit the outbound BrokenPropEvent +
+    //      PropVFXLocatorEvent that the pre-scene pass turns into flying parts and VFX.
+    //
+    // Leg 2 runs for EVERY qualifying contact, not just player ones -- it is reached by the
+    // fall-through at loc_822FAD60, outside leg 1's player/progression gate.
+    //
+    // CONSOLE OFFSET -> MEMBER DECODE (provenance only; nothing below indexes by offset):
+    //   module +0xD3210 mu8PlayerIndex          module +0xD3342 mbAllowPropProgression
+    //   module +0xD3343 mbPlayerCrashing        module +0xCD960 mbUseOverrides
+    //   module +0xCD96C mfOverrideSmashThreshold module +0xD3230 maRaceCarVelocity
+    //   module +0xCDDE4 maRecentlyBrokenProps    module +0x280   mZoneManager
+    //   instance +0x4A  mu8Flags   +0x4D mu8State   +0x44 muTypeId   +0x40 muInstanceID
+    //   instance +0x46  mu16ZoneIndex            +0x30 mWorldTransform.wAxis
+    //   type     +0x50  mfMoveThreshold  +0x54 mfSmashThreshold  +0x5D muNumberOfParts
+    // ========================================================================================
+    void PropEntityModule::ProcessContacts( const PropEntityIO::InputBuffer_PostPhysics* lpInput,
+                                            PropEntityIO::OutputBuffer_PostPhysics* lpOutput )
+    {
+        CGS_ASSERT_AT( lpInput  != 0, "lpInput != NULL", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 1923 );
+        CGS_ASSERT_AT( lpOutput != 0, "lpOutput != NULL", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 1924 );
+
+        s32 liI;                                                                                         // DWARF :1748
+        CgsSceneManager::EntityId lPlayerEntityId;                                                       // :1751
+        lPlayerEntityId.Set( E_ENTITYTYPE_RACECAR, mu8PlayerIndex, 0 );
+        const BrnPhysics::ContactSpy::ContactSpyData::PropContactQueue* lpPropContactQueue;              // :1754
+
+        lpOutput->GetPropInputInterface()->Clear();
+        lpPropContactQueue = lpInput->GetContactSpyInterface()->GetPropContacts();
+        for ( liI = 0; liI < lpPropContactQueue->GetLength(); ++liI )                                    // :1763
+        {
+            const BrnPhysics::ContactSpy::PropContact& lContact = lpPropContactQueue->GetEvent( liI );   // :1766
+
+            // Only a race car can smash a prop.
+            if ( lContact.mEntityIdB.GetOwner() == E_ENTITYTYPE_RACECAR )                                // :1769
+            {
+                PropEntityID lPropEntityId( lContact.mEntityIdA );                                       // :1771
+                if ( !lPropEntityId.IsPart() )                                                           // :1777
+                {
+                    PropEntityInstance* lpInstance = mZoneManager.GetProp( lPropEntityId );              // :1784
+                    CGS_ASSERT_AT( lpInstance->IsAddedToContactGen(), "lpInstance->IsAddedToContactGen()", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 1963 );
+                    CGS_ASSERT_AT( lpInstance->GetState() > E_NON_PHYSICAL, "lpInstance->GetState() > E_NON_PHYSICAL", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 1964 );
+
+                    // @0x822FAB68..0x822FABAC: the first hit by the player's car counts towards the progression.
+                    if ( lPlayerEntityId == lContact.mEntityIdB && !lpInstance->HasMoved()               // :1789
+                         && mbAllowPropProgression && !mbPlayerCrashing )
+                    {
+                        BrnPhysics::Props::eRespawnType leRespawnType =                                  // :1792
+                            mZoneManager.GetRespawnType( PropEntityID( lContact.mEntityIdA ) );
+                        switch ( leRespawnType )
+                        {
+                            case BrnPhysics::Props::E_RESPAWN:
+                                break;
+
+                            case BrnPhysics::Props::E_RESPAWN_CHANGED:
+                            {
+                                PropEntityID lPropId( lContact.mEntityIdA );                             // :1803
+                                if ( ( CgsDev::Message::gxMessageFilterFlags & 1 ) != 0 )
+                                {
+                                    *CgsDev::Log::gpDebugPrint << "Hit respawn changed prop: " << lPropId.GetValue()
+                                                               << " Instance id: " << lpInstance->GetInstanceID() << "\n";
+                                }
+                                BrnGameState::GameStateModuleIO::RecordPropHitEvent* lpPropHitEvent =
+                                    lpOutput->GetRecordHitPropQueue()->AllocateEvent();
+                                s32 liZone = mZoneManager.GetZone( lPropId );
+                                lpPropHitEvent->mPosition   = lpInstance->GetWorldTransform().Pos();
+                                lpPropHitEvent->muZoneId    = static_cast<u16>( liZone );
+                                lpPropHitEvent->muPropId    = static_cast<u16>( lPropId.GetEntityIndex()
+                                                                                - mZoneManager.GetStartIndexOfZone( static_cast<u16>( liZone ) ) );
+                                lpPropHitEvent->mbHitBefore = mZoneManager.HasPropBeenHit( lPropId );
+                                if ( !lpPropHitEvent->mbHitBefore )
+                                {
+                                    mZoneManager.RecordHitProp( lPropId );
+                                }
+                                break;
+                            }
+
+                            case BrnPhysics::Props::E_DONT_RESPAWN:
+                            {
+                                PropEntityID lPropId( lContact.mEntityIdA );                             // :1823
+                                if ( ( CgsDev::Message::gxMessageFilterFlags & 1 ) != 0 )
+                                {
+                                    *CgsDev::Log::gpDebugPrint << "Hit dont respawn prop: " << CgsDev::E_PRINTMODE_HEXONCE << lPropId.GetValue()
+                                                               << " Instance id: " << lpInstance->GetInstanceID() << "\n";
+                                }
+                                BrnGameState::GameStateModuleIO::RecordPropHitEvent* lpPropHitEvent =
+                                    lpOutput->GetRecordHitPropQueue()->AllocateEvent();
+                                s32 liZone = mZoneManager.GetZone( lPropId );
+                                lpPropHitEvent->mPosition   = lpInstance->GetWorldTransform().Pos();
+                                lpPropHitEvent->muZoneId    = static_cast<u16>( liZone );
+                                lpPropHitEvent->muPropId    = static_cast<u16>( lPropId.GetEntityIndex()
+                                                                                - mZoneManager.GetStartIndexOfZone( static_cast<u16>( liZone ) ) );
+                                lpPropHitEvent->mbHitBefore = mZoneManager.HasPropBeenHit( lPropId );
+                                if ( !lpPropHitEvent->mbHitBefore )
+                                {
+                                    mZoneManager.RecordHitProp( lPropId );
+                                }
+                                break;
+                            }
+
+                            default:
+                                CGS_FAIL_AT( "Shouldn't get here", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2021 );
+                                break;
+                        }
+                    }
+
+                    if ( lpInstance->IsSmashable() && !lpInstance->IsSmashed() )                         // :1853
+                    {
+                        CGS_ASSERT_AT( lpInstance == mZoneManager.GetProp( lPropEntityId ),              // :1857
+                                       "lpInstance == mZoneManager.GetProp( lPropEntityId )", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2035 );
+
+                        const BrnPhysics::Props::PropTypeData* lpType =                                  // :1858
+                            mpPropPhysicsDataHeader->GetType( lpInstance->GetTypeId() );
+                        rw::math::vpu::VecFloat lSmashThreshold = lpType->GetSmashThreshold();           // :1859
+                        if ( mbUseOverrides )                                                            // :1863
+                        {
+                            lSmashThreshold = mfOverrideSmashThreshold;
+                        }
+
+                        // @0x822FAE14..0x822FAE78: the car's speed along the contact normal, in miles per hour.
+                        rw::math::vpu::VecFloat lRaceCarSpeed =                                          // :1870
+                            rw::math::vpu::Abs( rw::math::vpu::Dot( GetRaceCarVelocity( lContact.mEntityIdB.GetEntityIndex() ), lContact.mNormal ) )
+                            * BrnPhysics::Vehicle::krMPS2MPH /* 0x82014648 */;
+                        bool lbFastEnoughToSmash = ( lRaceCarSpeed > lSmashThreshold ) | lpType->ShouldAlwaysSmash();   // :1872
+
+                        if ( !maRecentlyBrokenProps.IsFull()                                             // :1876
+                             && lbFastEnoughToSmash
+                             && !maRecentlyBrokenProps.Contains( lPropEntityId ) )
+                        {
+                            if ( ( CgsDev::Message::gxMessageFilterFlags & 1 ) != 0 )                    // :1885
+                            {
+                                *CgsDev::Log::gpDebugPrint << "PROPS Adding prop to Recently Broken Props: "
+                                                           << CgsDev::E_PRINTMODE_HEXONCE << lPropEntityId.GetValue()
+                                                           << " Zone: " << static_cast<s32>( lpInstance->GetZone() ) << "\n";
+                            }
+                            maRecentlyBrokenProps.Insert( lPropEntityId );
+
+                            PropEntityIO::BrokenPropEvent lBrokenPropEvent;                              // :1889
+                            lBrokenPropEvent.muPropIndex = static_cast<u8>( lContact.mEntityIdB.GetEntityIndex() );
+                            lpOutput->GetBrokenPropQueue()->AddEvent( lBrokenPropEvent );
+
+                            PropEntityIO::PropVFXLocatorEvent lVFXEvent;                                 // :1894
+                            lVFXEvent.Construct( lpInstance->GetWorldTransform(), lpInstance->GetTypeId(),
+                                                 PropEntityIO::PropVFXLocatorEvent::E_EVENTTYPE_PROPSMASH );
+                            lpOutput->GetPropVFXLocatorQueue()->AddEventSafe( lVFXEvent );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // ========================================================================
+    // PropEntityModule::BreakPropIntoParts   @ 0x822FB000   (168 insns)
+    // DWARF BrnPropEntityModule.cpp:1920.
+    // ------------------------------------------------------------------------
+    // THE BREAK. Shatter one whole prop into its part instances: mark it E_SMASHED, pull the
+    // whole-prop body out of contact generation and out of the scene, seat every part at the
+    // prop's pose offset by that part's design-time offset, then push the parts into the
+    // scene and into contact generation.
+    //
+    // REGISTER -> PARAMETER MAP (prologue 0x822FB014..0x822FB020, measured):
+    //   r3 -> r26 this | r4 -> r19 lPropEntityId | r5 -> r28 lpOutput
+    // (r19 is fed straight to `sub_822CDA28` == PropZoneManager::GetProp(PropEntityID), and
+    //  r28 is the object every `sub_822B9738` == OutputBuffer_PreScene::GetSceneInputInterface
+    //  call is made on -- which is what fixes both types.)
+    //
+    // r27 == this + 0x280 == &mZoneManager throughout; PropCellManager is embedded at
+    // offset 0 inside it, which is why the raw asm appears to call PropCellManager methods
+    // on the zone manager's address (gotcha 2 -- three classes on one pointer). The calls
+    // below go through the de-inlined PropZoneManager forwarders, per the keystone's
+    // convention.
+    void PropEntityModule::BreakPropIntoParts( PropEntityID lInstanceID,
+                                               PropEntityIO::OutputBuffer_PreScene* lpOutput )
+    {
+        u32 luPartIndex;                                                                                 // DWARF :1922
+        const BrnPhysics::Props::PropTypeData* lpType;                                                   // :1924
+        const BrnPhysics::Props::PropPartTypeData* lpPartType;                                           // :1925
+        CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpSceneInput;                           // :1927
+        PropVolumeInstanceID lPropVolumeInstanceID;                                                      // :1929
+        PropVolumeID lVolumeId;                                                                          // :1930
+        PropEntityID lPartId;                                                                            // :1931
+        Matrix44Affine lPartWorldTransform;                                                              // :1932
+
+        PropEntityInstance* lpInstance = mZoneManager.GetProp( lInstanceID );                            // :1937
+
+        // @0x822FB030: only a prop still in the contact generator is broken (and so only once).
+        if ( lpInstance->IsAddedToContactGen() )                                                         // :1942
+        {
+            CGS_ASSERT_STREAM_AT( lpInstance->GetState() == E_PHYSICAL                                   // :1947
+                                  || lpInstance->GetState() == E_STATIC
+                                  || lpInstance->GetState() == E_LEANING,
+                                  "Can't break prop in state: " << static_cast<s32>( lpInstance->GetState() ) << "\n", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2127 );
+            lpInstance->SetState( E_SMASHED );                                                           // 0x822FB108
+
+            lpSceneInput = lpOutput->GetSceneInputInterface();                                           // 0x822FB10C
+            lpType = mpPropPhysicsDataHeader->GetType( lpInstance->GetTypeId() );
+
+            // The whole prop leaves the contact generator and the scene.
+            lPropVolumeInstanceID.Construct();
+            lPropVolumeInstanceID.SetPropEntityId( lInstanceID );                                        // 0x822FB144
+            mZoneManager.RemovePropFromContactGeneration( lpInstance, lpType, lPropVolumeInstanceID,     // :1960
+                                                          lpOutput->GetSceneInputInterface() );
+            mZoneManager.RemovePropFromScene( lpInstance, lpType, lPropVolumeInstanceID,                 // :1961
+                                              lpOutput->GetSceneInputInterface(), &mPropEntitySerialiser );
+
+            // @0x822FB1C4..0x822FB23C: each part starts at its offset in the prop's frame. Part 0 is the prop
+            // itself, so the parts count from one.
+            for ( luPartIndex = 0; luPartIndex < lpType->GetNumberOfParts(); ++luPartIndex )             // :1965
+            {
+                lpPartType = &lpType->maParts[ luPartIndex ];
+                lPartId = lInstanceID;
+                lPartId.SetPartIndex( luPartIndex + 1 );
+
+                lPartWorldTransform = lpInstance->GetWorldTransform();
+                lPartWorldTransform.Pos() += rw::math::vpu::TransformVector( lpPartType->GetOffset(), lPartWorldTransform );
+
+                PropPartEntityInstance* lpPart = mZoneManager.GetPart( lPartId );                        // :1984
+                lpPart->mWorldTransform = lPartWorldTransform;
+            }
+
+            mZoneManager.AddPropPartsToScene( lpInstance, lpType, lPropVolumeInstanceID, lpSceneInput,   // :1988
+                                              &mPropEntitySerialiser );
+            mZoneManager.AddPropPartsToContactGeneration( lpInstance, lpType, lPropVolumeInstanceID,     // :1989
+                                                          lpSceneInput );
+        }
+    }
 
     // ========================================================================
     // PropEntityModule::UpdateProps @ 0x822FB2A0
@@ -2110,177 +3226,308 @@ namespace BrnWorld
         mZoneManager.UpdateAnimation( mrTimestep );                                                      // :2074
     }
 
-// ARTIST image: byte_82CDB6B0 = 1, flt_82CDB6B4 = 2000.0f. Both have only their
-// RenderModel reader in the absolute-address scan; neither has a CRT-init writer.
-static bool sbDrawPropCircles = true;
-static f32 sfPropCircleDrawDistance = 2000.0f;
-
-// =============================================================================
-// Layout tripwires for the ONE structural assumption this TU makes (never called).
-// It is a file-scope static, not a PropEntityModule member: the class already has an
-// _AssertLayout() declared and defined in B1's BrnPropEntityModule.cpp, and a second
-// definition would be an ODR violation.
+// ============================================================================
+// FOLDED FROM PropEntityModule_wQ2_01.cpp (wave Q2) on 2026-09-15 by tools/work/fold_partfiles.py.
+// The partfile's own header follows verbatim (its address annotations are the
+// evidence trail); its bodies come after it.
+// ============================================================================
+// ============================================================================
+// b5-decomp/src/GameSource/World/EntityModules/PropEntityModule/PropEntityModule_wQ2_01.cpp
 //
-// The assumption: the X360 hands RenderPropAndCoronas / RenderModel the raw
-// PropEntityInstance* / PropPartEntityInstance* where a `const Matrix44Affine*` is
-// expected (@0x822FB9B8 `mr r5,r29` and @0x822FBAE4 `lvx128 v0,r0,r31`). That is only
-// legal because the world transform is the FIRST member of both. This TU spells the
-// argument &instance->mWorldTransform, so the two stay equivalent -- these asserts are
-// what would fail loudly if a future layout change broke that equivalence and someone
-// reintroduced the pointer-punning form.
-// =============================================================================
-static void _AssertRenderLayout()
-{
-    CGS_STATIC_ASSERT(( offsetof( PropEntityInstance, mWorldTransform ) == 0),
-                   "PropEntityInstance::mWorldTransform must be the first member" );
-    CGS_STATIC_ASSERT(( offsetof( PropPartEntityInstance, mWorldTransform ) == 0),
-                   "PropPartEntityInstance::mWorldTransform must be the first member" );
-}
-
-// =============================================================================
-// RenderModel  @ 0x822C4918  (BrnPropEntityModule.cpp:2425 in the DWARF)
+// WAVE Q ROUND 2 (2026-08-18) -- the replay half of the BREAKABLE-PROPS keystone that
+// round 1 reconstructed completely but could not compile.  Round 1 parked three bodies on
+// BrnReplays::PropSerialiserFrame; the round-2 replay-frame owner has now landed the
+// frame's nine real sub-arrays and its Get{Prop,Part}Transform accessors
+// (scratchpad/waveQ2/replays.owner.md), so the prop-render body lands here.
 //
-// Distance-cull, pick the LOD state, then either buffer the model for instanced
-// collection or expand Model::RenderModelOnly inline and stamp one DrawRenderable.
-// Returns false when the model was culled (RenderPropAndCoronas uses the return to
-// decide whether the prop's coronas are submitted at all), true otherwise.
+// LEDGER TUs (one class, two ids):
+//   GameSource/Unity/../World/EntityModules/PropEntityModule/BrnPropEntityModule.cpp
+//   class:BrnWorld::PropEntityModule
 //
-// PARAMETER NAMES are the DecFIGS DWARF's (BrnEntityModuleUnity.cpp:18704). The
-// committed header spells the two bools lbIsPart / lbIsSmashed -- they are NOT that:
-// the asm uses the first to select the env-map technique / LOD state 2 and the second
-// to take the Z-only draw path. Reported to the conductor for a rename; the positions
-// and types are identical, so this definition matches the declaration either way.
-// =============================================================================
-bool
-PropEntityModule::RenderModel(
-    CgsGraphics::Model*     lpModel,
-    const Matrix44Affine*   lpTransform,
-    DispatchFrame*          lpDispatchFrame,
-    Matrix44::InParam       lCameraViewProjection,
-    Vector3::InParam        lCameraPosition,
-    f32                     lfLodDistanceZoomScale,
-    s32                     liModelOnlyDisplayList,
-    s32                     liOpaqueList,
-    s32                     liTransparentList,
-    bool                    lbRenderingEnvironmentMap,
-    bool                    lbUseZOnlyRendering,
-    const ShaderLodInfo*    lpShaderLodInfo )
-{
-    f32 lfDistanceSquared;                                                                                  // DWARF :2427
-    s32 liLODCount;                                                                                         // :2428
-    CgsGraphics::Model::State leLodState = CgsGraphics::Model::E_STATE_LOD_0;                               // :2429
+// BODIED HERE (1 of 3):
+//   BrnWorld::PropEntityModule::RenderReplayProp          @0x822EF968  (77 insns)
+//
+// STILL PARKED (2 of 3) -- ONE remaining blocker, and it is NOT the frame:
+//   BrnWorld::PropEntityModule::ReplayUpdatePropsInScene  @0x822DB370  (355 insns)
+//   BrnWorld::PropEntityModule::ReplayUpdatePartsInScene  @0x822DB900  (393 insns)
+//     -> scratchpad/waveQ2/parked/PropEntityModule_01_ReplayUpdatePropsInScene.cpp
+//     -> scratchpad/waveQ2/parked/PropEntityModule_01_ReplayUpdatePartsInScene.cpp
+//   Their frame reads are now fully expressible (maPropPositions / maTypes /
+//   maPartPositions / maPartTypes / maPartIds all exist).  What they still cannot say is
+//   the scene write: both push a BARE POSITION through
+//   CgsSceneManager::SceneManagerIO::InSceneUpdateInterface::SetEntityPosition, and this
+//   tree declares only `SetEntityPosition(u32, const Matrix44Affine&)`.  The DecFIGS DWARF
+//   declares exactly one form and it is the other one --
+//   references/DecFIGS/dwarfdump/GameShared/GameClasses/SceneManager/
+//   CgsSceneManagerIO_SceneUpdate.h:446 (source line :346)
+//   `void SetEntityPosition(EntityId, Vector3);`.  See the parked banners.
+//
+// ---- SOURCES ---------------------------------------------------------------------
+//  * RAW X360 ASSEMBLY, .ida-exports/BURNOUT_X360_ARTIST.XEX/0x822EF968.json, read as
+//    `assembly` and decoded instruction by instruction.  (The Hex-Rays pseudocode types
+//    this function `_DWORD *(int, unsigned int, int, int, double)` and mislabels the
+//    variadic tail -- it is not used for anything below.)  77 instructions COUNTED:
+//    0x822EF968..0x822EFA98 inclusive, /4, +1.
+//  * scratchpad/waveQ2/replays.owner.md sections 6 and 7 for the landed member spelling.
+//  * scratchpad/waveQ/round1/PropEntityModule_G2.md for the round-1 verifier's
+//    instruction-by-instruction confirmation of this body (no MUST_FIX was filed against
+//    RenderReplayProp itself; the two MUST_FIXes in that report are GetDesiredState's,
+//    already committed in PropEntityModule_wQ_02.cpp).
+//
+// ---- CALLEES (the export's own `xrefs_from`, MEASURED -- every one has a body) -----
+//   0x822A4090  BrnReplays::PropEntitySerialiser::GetStaticLayout
+//                 -> BrnReplayPropEntitySerialiser.cpp:43
+//   0x822AA638  BrnReplayArray<u16,254>::operator[](u8)   [IDA prints this symbol
+//                 TRUNCATED as "BrnReplays::DefaultAreDiffere" -- gotcha 6; the real
+//                 identity is fixed by its stride-2 / count-at-+0x1FC guard]
+//                 -> generic inline in BrnReplayArray.h + the committed explicit
+//                    instantiation GameSource/Replays/Array_u16_254_operator_index.cpp
+//   0x822BB920  BrnReplays::PropSerialiserFrame::GetPropTransform
+//                 -> BrnReplayPropSerialiserFrame_wQ2_owner.cpp:225 (landed this round)
+//   0x822DC010  BrnWorld::PropEntityModule::RenderPropAndCoronas
+//                 -> BrnPropEntityModule_Render.cpp:429
+//   plus CgsDev::Assert::Begin/Fire/EndAssert (CGS_ASSERT) and __savegprlr_24 (helper).
+// `xrefs_to` has EXACTLY ONE entry: PropEntityModule::GenerateDispatchLists @0x822FB4F0.
+// Note what is NOT in xrefs_from: PropGraphicsManager::GetPropGraphics -- confirming from
+// the export itself that the console inlined it (see note 3 below).
+//
+// ---- WHAT CHANGED SINCE THE PARKED COPY (re-derived, per the round-2 brief) --------
+//  1. `maPropTypes` -> `maTypes`.  The round-1 park banner guessed the name; the landed
+//     one is ATTESTED VERBATIM by the streamed assert literal " maTypes.GetLength(): "
+//     that PropSerialiserFrame::KeyFrameRead/Read/Write build
+//     (BrnReplayPropEntitySerialiser.h:420/:421).  The park banner's pad-arithmetic recipe
+//     ("shrink maPad27ED by one byte") is moot -- the whole pad ladder is gone.
+//  2. The park banner's `Matrix44Affine GetPropTransform(u8) const` request landed exactly
+//     as written, at BrnReplayPropSerialiserFrame.h:301.
+//  3. THE EXPLICIT `CGS_ASSERT( luType < KU_MAX_PROP_TYPES )` IS DELETED -- it was a
+//     double-fire.  MEASURED: the assert the console fires at 0x822EF9F0..0x822EFA0C cites
+//     BrnPropZoneManager.cpp:1034 with the literal "luType < BrnPhysics::Props::KU_MAX_PROP"
+//     -- i.e. it is PropGraphicsManager::GetPropGraphics' OWN assert, inlined here together
+//     with its table read.  That read is FIVE instructions, transcribed verbatim (an
+//     earlier banner quoted a three-instruction `lwzx r4,r11,0xD21C4` form that does not
+//     exist -- `lwzx` takes two register operands):
+//         0x822EFA10  slwi  r11, r31, 3
+//         0x822EFA14  lis   r10, 0xD
+//         0x822EFA18  add   r11, r11, r29
+//         0x822EFA1C  ori   r10, r10, 0x21C4      # 0xD21C4
+//         0x822EFA20  lwzx  r4, r11, r10
+//     -- in effect `r4 = *(this + 0xD21C4 + 8*type)`; the module-relative 0xD21C4 is
+//     mPropGraphicsManager and the ×8 stride is that manager's PropGraphicsReference.
+//     The committed de-inlined accessor already carries that identical CGS_ASSERT
+//     (BrnPropZoneManager.cpp:203), so restating it here would fire it TWICE where the
+//     console fires it once.  Calling GetPropGraphics at this point in the sequence
+//     reproduces the console firing exactly (AGENTS.md "undo compiler optimizations").
+//
+// ---- CONSOLE-OFFSET DISCIPLINE (gotcha 1) -----------------------------------------
+// Not one console offset, stride or size appears in the code below.  The decode used to
+// READ the asm is recorded here as PROVENANCE ONLY:
+//     this + 0x0D3180   mPropEntitySerialiser  (0x822EF990 `addis r31,r29,0xD ; addi 0x3180`)
+//     this + 0x0D21C4   mPropGraphicsManager   (0x822EFA1C, indexed `slwi r11,type,3`)
+//     staticLayout + 0x3A20  == mLiveFrame     (0x822EF9B4 / 0x822EF9DC)
+//     liveFrame    + 0x25F0  == maTypes        (0x822EF9BC)
+// Every one of them is reached BY NAME below.
+//
+// ---- gotchas 3 and 4, checked -----------------------------------------------------
+//  * gotcha 3 (a float rides an FPR and SKIPS its GPR slot): this is precisely why the
+//    parameter list below has no parameter in the r7 slot -- `f1` (lfLodDistanceZoomScale)
+//    consumes it.  The same rule one slot later is why RenderPropAndCoronas' `r9` is empty.
+//    Both halves of the map are proved by the forwarding stores at 0x822EFA2C..0x822EFA84,
+//    which copy each incoming stack slot to the outgoing one 0x10 bytes higher.
+//  * gotcha 4 (PPC NaN polarity): NOT APPLICABLE -- this function performs no floating
+//    point compare.  Its only float, f1, is moved (`fmr f1,f31`) and never tested.  The
+//    two integer branches are `blt cr6` on an unsigned compare and `beq cr6` on a null
+//    test; neither has a NaN reading.
+// ============================================================================
 
-    CGS_ASSERT_AT( lpModel != 0, "lpModel != NULL" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 3008);
-    CGS_ASSERT_AT( lpModel->GetNumLods() > 0, "lpModel->GetNumLods() > 0" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 3009);
+// ---- THE WAVE-Q IMPLEMENTER INCLUDE SET (spec section 5) --------------------------
+// ---------------------------------------------------------------------------------
 
-    f32 lfLodDistance;                                                                                      // :2434
-
-    lfDistanceSquared = rw::math::vpu::MagnitudeSquared( lCameraPosition - lpTransform->Pos() ) * lfLodDistanceZoomScale;
-
-    u32 luNumLods = lpModel->GetNumLods();                                                                  // :2446
-    lfLodDistance = lpModel->GetLodDistance( luNumLods - 1 );
-    if ( mbOverrideLodDistances )
+    // ========================================================================
+    // PropEntityModule::CachePropGraphicsLists   @ 0x822DBF28   (57 insns)
+    // ------------------------------------------------------------------------
+    // Rebuild the prop-type -> PropGraphics registration table from every loaded per-zone
+    // graphics list.
+    //
+    // ⚠ THE CONSOLE CONSTANTS IN THIS BODY ARE ALL GONE, ON PURPOSE. The asm walks
+    // `module + 843556` with a 32-byte stride, compares a 12-byte prefix against
+    // dword_82FAD94C, and clears 500 slots at `module + 860612` with an 8-byte stride.
+    // Every one of those numbers is a CONSOLE fact:
+    //     843556 == mapGraphicsLists     860612 == mPropGraphicsManager
+    //     32     == console sizeof(ResourcePtr<T>)   (56 on x64)
+    //     8      == console sizeof(PropGraphicsReference) (16 on x64)
+    //     12     == the BaseResourcePtr identity prefix IsEqual() compares
+    //     dword_82FAD94C == CgsResource::NULLResourcePtr
+    // Carrying any of them into the host build is the recurring corruption this wave was
+    // called to stop; the loops below index by named member and the sentinel test goes
+    // through the committed `operator!=(const BaseResourcePtr&)`, which IS IsEqual().
+    // ========================================================================
+    void PropEntityModule::CachePropGraphicsLists()
     {
-        lfLodDistance = static_cast< f32 >( mauOverrideLodDistances[ luNumLods - 1 ] );
-    }
+        // 500 x {slot pointer = 0, slot ref count = 0} -- PropGraphicsManager's own table
+        // reset, folded inline by the X360 compiler.
+        mPropGraphicsManager.Reset();
 
-    // Culled past the last LOD's distance (0x822C4A44).
-    if ( !( lfDistanceSquared < lfLodDistance * lfLodDistance ) )
-    {
-        return false;
-    }
-
-    if ( mbOverrideLod )
-    {
-        if ( !lpModel->DoesStateExist( static_cast< CgsGraphics::Model::State >( miLodOverrideValue ) ) )
+        for (u32 luZone = 0; luZone < KU_MAX_ZONES; ++luZone)
         {
-            return false;
-        }
-        leLodState = static_cast< CgsGraphics::Model::State >( miLodOverrideValue );
-    }
-    else if ( lbRenderingEnvironmentMap )
-    {
-        if ( !lpModel->DoesStateExist( CgsGraphics::Model::E_STATE_LOD_2 ) )
-        {
-            return false;
-        }
-        leLodState = CgsGraphics::Model::E_STATE_LOD_2;
-    }
-    else
-    {
-        // The first existing LOD whose distance covers the model; LOD 0 when none does (0x822C4AD4..0x822C4B58).
-        for ( liLODCount = 0; liLODCount < static_cast< s32 >( lpModel->GetNumLods() ); ++liLODCount )
-        {
-            if ( lpModel->DoesStateExist( static_cast< CgsGraphics::Model::State >( liLODCount ) ) )
+            if (mapGraphicsLists[luZone] == CgsResource::NULLResourcePtr)
             {
-                lfLodDistance = lpModel->GetLodDistance( liLODCount );
-                if ( mbOverrideLodDistances )
-                {
-                    lfLodDistance = static_cast< f32 >( mauOverrideLodDistances[ liLODCount ] );
-                }
+                continue;   // zone not loaded -- the 12-byte sentinel compare
+            }
 
-                if ( lfDistanceSquared <= lfLodDistance * lfLodDistance )
-                {
-                    leLodState = static_cast< CgsGraphics::Model::State >( liLODCount );
-                    break;
-                }
+            // DecFIGS locals luZone / luPropTypeIndex only: ARTIST calls ResourcePtr::operator-> (0x822CA460, the
+            // streamed assert) for the count (0x822DBFC4 / 0x822DBFE4 + the 8(r3) getter 0x821F0E48) and for the
+            // element, every pass.
+            for (u32 luPropTypeIndex = 0; luPropTypeIndex < mapGraphicsLists[luZone]->GetNumberOfPropModels(); ++luPropTypeIndex)
+            {
+                mPropGraphicsManager.Register(mapGraphicsLists[luZone]->GetPropGraphics(luPropTypeIndex));
             }
         }
     }
 
-    CGS_ASSERT_AT( lpModel->DoesStateExist( leLodState ), "lpModel->DoesStateExist( leLodState )" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 3092);
+// ============================================================================
+// FOLDED FROM PropEntityModule_wQ2_02.cpp (wave Q2) on 2026-09-15 by tools/work/fold_partfiles.py.
+// The partfile's own header follows verbatim (its address annotations are the
+// evidence trail); its bodies come after it.
+// ============================================================================
+// ============================================================================
+// b5-decomp/src/GameSource/World/EntityModules/PropEntityModule/PropEntityModule_wQ2_02.cpp
+//
+// WAVE Q ROUND 2 -- LANDER 02. Two bodies that round 1 reconstructed in full and parked
+// out-of-tree on missing declarations; the round-2 shared-header owners have since landed
+// every one of those declarations, so both bodies come in-tree here.
+//
+//   BrnWorld::PropEntityModule::PostPhysicsUpdate   @0x823031D8  (254 insns -- COUNTED from
+//        .ida-exports/BURNOUT_X360_ARTIST.XEX/0x823031D8.json's `assembly`, 254 lines)
+//   BrnWorld::PropCellManager::RecordPropPositions  @0x822E1988  (197 insns -- COUNTED the
+//        same way from 0x822E1988.json)
+//
+// Round-1 material: scratchpad/waveQ/parked/PropEntityModule_08_PostPhysicsUpdate.cpp and
+// .../PropEntityModule_08_RecordPropPositions.cpp (complete bodies + grounding), and the
+// verifier's MUST_FIX/NIT list in scratchpad/waveQ/round1/PropEntityModule_G8.md.
+// Round-2 owner specs consumed: scratchpad/waveQ2/worldio.owner.md (the IO buffer cluster)
+// and scratchpad/waveQ2/replays.owner.md (PropSerialiserFrame + BaseSerialiser).
+//
+// Ledger TUs: GameSource/Unity/../World/EntityModules/PropEntityModule/BrnPropEntityModule.cpp
+//             and class:BrnWorld::PropEntityModule. (RecordPropPositions is a PropCellManager
+//             member the ledger files `reviewed` with no body anywhere; it is landed here
+//             because PostPhysicsUpdate link-fails without it, exactly as round 1 reported.)
+//
+// ============================================================================
+// WHAT CHANGED FROM THE PARKED TEXT, AND WHY (every item re-derived, not taken on trust)
+// ============================================================================
+// (1) THE MEASURED 87-BYTE HEAP OVERRUN IS GONE. The parked body reached the replay request
+//     interface as `reinterpret_cast<ReplayIO::RequestInterface*>(GetPropInputInterface())`.
+//     BrnPropEntityModuleIO.h had three OutputBuffer_PostPhysics accessors bound one member
+//     out of step, so that getter returned the buffer's LAST byte and RegisterSerialiser
+//     indexed an 88-byte host object starting there. The header now names the members
+//     correctly and the call is `lpOutput->GetReplayRequestInterface()` -- the accessor whose
+//     X360 symbol is 0x822B9FC0 (IDA's truncated "…::GetRep", which is the callee the asm
+//     shows at 0x823032A0).
+//
+// (2) THE PROGRESSION BYTE HAS A REAL MEMBER + THE DWARF'S OWN SETTER NAME.
+//     `SetShouldRequestProgression(true)` -> `RequestPropProgression()`
+//     (BrnPropEntityModuleIO.h:466, DWARF :745). The round-1 request's proposed
+//     CGS_ASSERT(IsBufferLockedForWriting()) was an INVENTED tripwire -- the console's store
+//     at 0x8230321C..0x82303228 is a bare `lis/ori/stbx` with no lock-bit test inlined,
+//     unlike the sibling out-of-line accessors. The landed setter carries no assert; that is
+//     the faithful shape and this file does not add one.
+//
+// (3) THE +0x5B GATE IS REAL AND IT IS NEGATED. Round 1 landed the Write() UNCONDITIONALLY
+//     on the premise that nothing in the image writes BaseSerialiser+0x5B. That premise is
+//     the exact inverse of the truth: BaseSerialiser::Construct @0x8264C280 does
+//     `stb r9, 0x5B(r31)` @0x8264C2C8 with its 6th argument, and PropEntitySerialiser passes
+//     1. Construct has no per-address JSON export, which is why an export-set scan saw no
+//     writer. The byte is homed as `mbSkipModuleSerialise` with the reader
+//     `SkipModuleSerialise()`, and the asm here is unambiguous:
+//         0x823034A8  ori   r11, r11, 0x31DB     ; module+0xD31DB == serialiser+0x5B
+//         0x823034B0  lbzx  r11, r28, r11
+//         0x823034B4  stbx  r17, r28, 0xD31D9    ; mbDataRestored = true  (UNCONDITIONAL)
+//         0x823034B8  cmplwi cr6, r11, 0
+//         0x823034BC  bne   cr6, loc_823035C8    ; non-zero -> return, skipping the Write
+//     So SetDataRestored(true) runs either way and the GetStaticLayout()/Write() pair is
+//     gated. This is the same MUST_FIX the group-3 verifier filed against the twin call in
+//     ReplayPreSceneUpdate; landing the Write unconditionally is NOT behaviour-identical,
+//     because BaseSerialiser::Read/Write move bytes on the replay stream.
+//
+// (4) THE PROPSERIALISERFRAME PAD LADDER IS GONE -- and round 1's unblock recipe for it was
+//     wrong twice over. The frame is NINE BrnReplayArray members (round 1 asked for five and
+//     missed both orientation arrays), and the two count bytes round 1 wanted as bare
+//     `u8 mu8Recorded{Props,Parts}Length` are `maPropPositions.muLength` /
+//     `maPartPositions.muLength`. All eight clears and both count reads below use the landed
+//     spelling (paste table: scratchpad/waveQ2/replays.owner.md §6).
+//
+// (5) WriteProp/WritePart TAKE THE TRANSFORM, NOT THE INSTANCE. Round 1 asked for
+//     `WriteProp(const PropEntityInstance*, u16)`. What landed is
+//     `WriteProp(const Matrix44Affine&, u16)` -- the console reads exactly the four 16-byte
+//     rows at r4+0/+0x10/+0x20/+0x30 and nothing else, and the caller passes the instance
+//     pointer only because mWorldTransform is that class's first member. Call sites below
+//     pass the transform explicitly.
+//
+// (6) THE 254 / 128 THRESHOLD COMMENT WAS WRONG (gotcha 9). Round 1 wrote that 254 "is the u8
+//     count domain BrnReplayArray::KU_MAX_LENGTH names" and that 128 "is a soft warning line,
+//     not the array bound". Both halves are false: 254 and 128 are the CAPACITIES N of
+//     BrnReplayArray<Vector3,254> (frame +0x610, count +0x15F0) and
+//     BrnReplayArray<Vector3,128> (frame +0x27F0, count +0x2FF0). "Replay full" means
+//     literally full. Rewritten at the constants below.
+//
+//
+// ============================================================================
+// CONSOLE-LITERAL DISCIPLINE (gotcha 1)
+// ============================================================================
+// No console offset, stride or size appears in the code below. The asm walks props with the
+// console stride 80 (`slwi 2; add; slwi 4` at 0x822E1AB4 and 0x822E1BE8) -- that is
+// sizeof(PropEntityInstance) ON THE CONSOLE; here every access is `mpaProps[i]` /
+// `mpaPropParts[i]` and the host compiler picks the stride. The frame's eight count bytes are
+// reached through their owning array's `.muLength`, never through 0x15F0-style displacements.
+// The only literals are state-machine enumerators, the two array capacities (spelled from the
+// frame's own KU_MAX_RECORDED_* constants), and the hit-props run length (spelled from the
+// BitArray's own kuNumberOfBitFields, not as a bare 10).
+//
+// NaN POLARITY (gotcha 4): NOT APPLICABLE to either function -- neither touches an FPR. I
+// re-read both `assembly` arrays for fcmpu/fsel/fmr/vcmp: zero hits.
+// PPC FLOAT-ARG ABI (gotcha 3): NOT APPLICABLE -- no float parameter in either signature.
+// EMBEDDED SUB-OBJECT (gotcha 2): 0x82303308 `addi r23, r28, 0x280` builds r23 (NOT r3 -- it
+// becomes r3 only at 0x82303314 `mr r3, r23`; the intervening 0x8230330C `mr r5, r3` captures
+// sub_822CA1E8's RETURN value, the type header). r23 == module + 0x280 is
+// &mZoneManager, whose PropCellManager sits at its offset 0 -- which is why the call goes
+// through PropZoneManager::RecordPropPositions (the committed forwarder,
+// BrnPropZoneManager.cpp:888) and not through a raw cast.
+// ============================================================================
 
-    if ( lpModel->GetFlag( CgsGraphics::Model::E_FLAG_MODEL_USES_INSTANCE_SHADER ) )
+    // ========================================================================
+    // Host layout tripwires. Never called -- a member function so it may name private
+    // members. These pin the FACTS THIS TU RELIES ON, all of them host facts; there is
+    // deliberately no offsetof against a console number anywhere.
+    // ========================================================================
+    void PropEntityModule::_AssertLayout()
     {
-        CgsGraphics::ModelInstanceCollector::AddInstance( lpModel, lpTransform, leLodState );
+        // The module IS the single-buffered module -- Construct/Prepare/Release all
+        // delegate to the base, and Release's ladder is meaningless without it.
+        CGS_STATIC_ASSERT((sizeof(PropEntityModule) > sizeof(CgsModule::ModuleSingleBuffered)),
+                      "PropEntityModule must derive from CgsModule::ModuleSingleBuffered");
+
+        // Construct's 500-slot loops and CachePropGraphicsLists' walk share one bound.
+        CGS_STATIC_ASSERT((KU_MAX_ZONES == 500), "mapGraphicsLists / mab*Zones are 500 wide");
+        CGS_STATIC_ASSERT((sizeof(reinterpret_cast<PropEntityModule*>(0)->mapGraphicsLists) /
+                      sizeof(reinterpret_cast<PropEntityModule*>(0)->mapGraphicsLists[0]) == KU_MAX_ZONES),
+                      "mapGraphicsLists[KU_MAX_ZONES]");
+
+        // The three LOD-distance slots the debug block and the init loop share.
+        CGS_STATIC_ASSERT((KI_NUM_LODS == 3), "mauOverrideLodDistances[3]");
+
+        // Both bit arrays are per-zone, one bit per zone -- 500 bits == 8 x u64.
+        CGS_STATIC_ASSERT((CgsContainers::BitArray<KU_MAX_ZONES>::kuNumberOfBitFields == 8),
+                      "BitArray<500> is 8 x u64 (the 8 x std 0 clears in Construct)");
+
+        // The event queue Construct binds: 1024-byte buffer, 16-byte record alignment.
+        CGS_STATIC_ASSERT((sizeof(CgsModule::EventReceiverQueue<1024, 16>) >
+                      sizeof(CgsModule::BaseEventReceiverQueue)),
+                      "EventReceiverQueue<1024,16> carries its own backing buffer");
+
+        // 8 car velocity lanes (the 8 x stvx128 in Construct), each a 16-byte SIMD lane.
+        CGS_STATIC_ASSERT((sizeof(reinterpret_cast<PropEntityModule*>(0)->maRaceCarVelocity) == 8 * 16),
+                      "maRaceCarVelocity[8] of 16-byte lanes");
     }
-    else if ( lbUseZOnlyRendering )
-    {
-        // Both mesh lists take the opaque list (0x822C4D7C..0x822C4DB8).
-        lpModel->RenderModelOnly( leLodState, lpDispatchFrame, *lpTransform, liModelOnlyDisplayList, liOpaqueList, liOpaqueList,
-                                  true, E_TECHNIQUE_ZONLY, true, false, 0xFF, 0, 0, 0, 0, 0 );
-    }
-    else
-    {
-        WorldShaderTechnique leTechnique;                                                                   // :2550
-        if ( lbRenderingEnvironmentMap )
-        {
-            leTechnique = lpShaderLodInfo->GetEnvMapTechnique();
-        }
-        else
-        {
-            leTechnique = lpShaderLodInfo->GetLodTechnique( lpModel->GetRenderable( CgsGraphics::Model::E_STATE_LOD_0 )->mBoundingSphere,
-                                                            *lpTransform, lCameraPosition );
-        }
-
-        lpModel->RenderModelOnly( leLodState, lpDispatchFrame, *lpTransform, liModelOnlyDisplayList, liOpaqueList, liTransparentList,
-                                  true, leTechnique, false, false, 0xFF, 0, 0, 0, 0, 0 );
-    }
-
-    // X360 only (0x822C50C4..0x822C52AC): the "draw bounding spheres" debug circles, one colour per LOD.
-    rw::RGBA laLodColours[5] =
-    {
-        rw::RGBA( 0, 255, 0, 255 ), rw::RGBA( 255, 0, 0, 255 ), rw::RGBA( 0, 0, 255, 255 ), rw::RGBA( 0, 255, 255, 255 ), rw::RGBA( 255, 255, 0, 255 )
-    };
-
-    if ( mbDrawBoundingSpheres && rw::math::vpu::Magnitude( lCameraPosition - lpTransform->Pos() ) < sfPropCircleDrawDistance )
-    {
-        CgsDev::DebugInterface lDebugInterface;
-        CgsDev::DebugRender& lrDebugRender = lDebugInterface.GetRender();
-
-        Vector3Plus lBoundingSphere = lpModel->GetRenderable( leLodState )->mBoundingSphere;
-        Vector3 lCentre = rw::math::vpu::TransformPoint( lBoundingSphere.GetVector3(), *lpTransform );
-        f32 lfRadius = lBoundingSphere.GetPlus() *
-            rw::math::vpu::Magnitude( rw::math::vpu::Max( rw::math::vpu::Max( lpTransform->xAxis, lpTransform->yAxis ), lpTransform->zAxis ) );
-
-        if ( sbDrawPropCircles )
-        {
-            lrDebugRender.DrawCircle( lCentre, rw::math::vpu::Normalize( lCameraPosition - lCentre ), lfRadius, laLodColours[ leLodState ] );
-        }
-    }
-
-    return true;
-}
 
 // =============================================================================
 // RenderPropAndCoronas  @ 0x822DC010  (187 insns)
@@ -2434,6 +3681,703 @@ PropEntityModule::RenderPropAndCoronas(
         }
     }
 }
+
+// ============================================================================
+// FOLDED FROM PropEntityModule_wQ2_03.cpp (wave Q2) on 2026-09-15 by tools/work/fold_partfiles.py.
+// The partfile's own header follows verbatim (its address annotations are the
+// evidence trail); its bodies come after it.
+// ============================================================================
+// ============================================================================
+// b5-decomp/src/GameSource/World/EntityModules/PropEntityModule/PropEntityModule_wQ2_03.cpp
+//
+// BrnWorld::PropEntityModule -- WAVE Q ROUND 2, LANDER 03. Three bodies that round 1
+// reconstructed COMPLETELY but had to park out-of-tree for want of declarations. Those
+// declarations landed in round 2 (shared-header owner, scratchpad/waveQ2/worldio.owner.md),
+// so the bodies come in-tree here:
+//
+//   PropEntityModule::ProcessContacts                 @0x822FA890  (476 insns)  <- THE GATE
+//   PropEntityModule::ProcessPotentialContactWithPart @0x822EEDA8  (126 insns)
+//   PropEntityModule::PostSceneUpdate                 @0x822C4718  ( 61 insns)
+//
+// Instruction counts above are COUNTED, in this pass, off the non-empty lines of each
+// address's `assembly` array in .ida-exports/BURNOUT_X360_ARTIST.XEX/<addr>.json.
+//
+// SOURCE OF TRUTH. Every line below is read off the X360 ARTIST **assembly** arrays for the
+// three addresses. The Hex-Rays pseudocode is a map only -- it renders all three functions
+// with `int` parameters and inlines the vector math as opaque blocks.
+//
+// ---- LAYOUT DISCIPLINE (AGENTS.md gotcha 1) ---------------------------------------------
+// Not one console byte offset appears in the code. Every member is reached by name or
+// accessor. The console values that DO appear in the asm and are deliberately NOT
+// reproduced:
+//   * the prop-contact queue at contactSpyData + 0x167E0 -> GetPropContacts()
+//   * maRaceCarVelocity at module + 0xD3230 stride 16     -> GetRaceCarVelocity(idx)
+//   * mauStartIndexOfZone at `2*(zone + 0x662A1) + module`-> GetStartIndexOfZone(zone)
+//   * the queue length at queue + 8                       -> GetLength()  (mpEvents widens
+//     4 -> 8 on the host, so that offset moves)
+//   * maRecentlyRecycledParts at module + 0xCDEA8         -> the named member
+//   * the physical-part budget bound 30                   -> KU_MAX_PHYSICAL_PROP_PARTS
+//   * the crash-complete queue at lpInput + 8             -> GetCrashEventQueue()
+//   * PropVFXLocatorEvent's +0x00/+0x10/+0x20/+0x30/+0x40/+0x44 stores -> Construct()
+//
+// ---- ROUND-1 VERIFY ISSUES CLOSED HERE ---------------------------------------------------
+//   [MUST_FIX, G8] "the three queue re-types write through a NEVER-CONSTRUCTED EventQueue".
+//     Both halves are gone: OutputBuffer_PostPhysics now HAS a Construct()
+//     (BrnPropEntityModuleIO_OutputBuffer_PostPhysics.cpp:136, X360 @0x822EFE08) that points
+//     every embedded queue's mpEvents at its inline maEvents[], and the four queues are real
+//     typed CgsModule::EventQueue<T,N> members, so all three reinterpret_cast re-types are
+//     DELETED below in favour of the typed accessors.
+//   [NIT, G8] the stale BrnPropZoneManager.h addresses for HasPropBeenHit(PropEntityID) /
+//     RecordHitProp(PropEntityID): re-checked this pass -- the header now reads 0x822CDD48 /
+//     0x822CDCD0 (:353 / :359), which are the two addresses ProcessContacts actually calls at
+//     0x822FAD40 / 0x822FAD5C. Closed, nothing to do here.
+//   [G5 park] the miNumPartsInSim reader: PropZoneManager::IsInPhysicalBudgetForParts(s32)
+//     landed at BrnPropZoneManager.h:488 with exactly the requested spelling.
+//   [G2 park] the InputBuffer_PostScene 16-byte placeholder: the buffer now carries the real
+//     RaceCarCrashCompleteEventQueue member plus Construct/Destruct/GetCrashEventQueue.
+//
+// ---- STALE PARK-BANNER CLAIMS RE-DERIVED AND CORRECTED (AGENTS.md gotchas 9 + 10) --------
+//   1. The parked ProcessContacts banner's "SECOND FINDING" (three OutputBuffer_PostPhysics
+//      accessors mislabelled) and its ⚠️ note at the Clear() call site are now HISTORY: the
+//      header was retyped in round 2 and every accessor binds the member its X360 body
+//      returns. The Clear() below goes through GetPropInputInterface(), which is both the
+//      DWARF name and the +0xC86B0 member -- no deliberate misnaming remains.
+//   2. That banner's "THIRD FINDING" opaque-storage re-type idiom no longer applies; the
+//      queues are typed.
+//   3. The parked ProcessPotentialContactWithPart banner said KVF_PROP_FLOOR "has NO header
+//      home anywhere in the tree" and spelled it file-local. FALSE as of round 2: it is
+//      homed at SharedClasses/Physics/Props/BrnPropConstants.h:56 as
+//      BrnPhysics::Props::KVF_PROP_FLOOR = -1000.0f. The file-local copy is DELETED and the
+//      header constant used, so there is one spelling of the value.
+//   4. That same banner reported BrnPropZoneManager.cpp's -15000.0f / "not in .ida-exports"
+//      comment defect. Re-checked: the round-2 owner already fixed it (that file now uses
+//      KVF_PROP_FLOOR). The note is dropped rather than repeated.
+//   5. The parked PostSceneUpdate banner's whole "WHY IT IS PARKED / THE EXACT LINES THAT
+//      UNBLOCK IT" section described a placeholder that no longer exists. Dropped.
+//
+// ---- ⚠️ REPORTED, NOT FIXED (foreign headers this lane does not own) ---------------------
+//   a. ⭐ CLOSED 2026-08-18 (round-3 fix pass) -- kept as the record, since this file's
+//      consumer is what surfaced it. The old BrnPropConstants.h comment claimed all three
+//      KVF_PROP_FLOOR consumers compared with `vcmpgtfp.` and that "the predicate is
+//      (KVF_PROP_FLOOR > pos.y)". MEASURED at the consumer in THIS file: 0x822EEE50 is
+//      `vcmpgefp. v0, v0, v13`, an ORDERED >=, not >. The header now carries a PER-CONSUMER
+//      list instead (BrnPropConstants.h:31-61, re-read there this pass), and it was wrong for
+//      TWO of the three, not one:
+//        ProcessPotentialContactWithPart @0x822EEE50 `vcmpgefp.`  -> KVF_PROP_FLOOR >= pos.y
+//        ChangePropState                 @0x822EF5F4 `vcmpgtfp.`  -> pos.y > KVF_PROP_FLOOR
+//                                        (operands REVERSED; corroborated by the console's own
+//                                         baked assert string, PropEntityModule_wQ_04.cpp:182)
+//        PropZoneManager::UpdateInstance @0x822F0B9C `vcmpgtfp.`  -> KVF_PROP_FLOOR > pos.y
+//                                        (the only one the old blanket claim described)
+//      The >= site and the > sites differ at exactly pos.y == -1000.0f; all three are ORDERED,
+//      so a NaN Y is false everywhere. DO NOT normalise them to one spelling.
+//   b. BrnPropEntityModuleIO.h:141-146 says BrokenPropEvent's single byte is "the broken
+//      prop's index/id". MEASURED: ProcessContacts stores the STRIKING CAR's entity index
+//      there (0x822FAF5C `lwz r11, 4(r25)` == mEntityIdB, the car; `srwi r11,r11,10` then
+//      `stb`). Written faithfully below and flagged at the site.
+// ============================================================================
+
+    // ========================================================================
+    // PropZoneManager::UpdateAnimation @ 0x822DF3A0 (202 insns)
+    // ------------------------------------------------------------------------
+    // Step every animated prop by one timestep. NOT a ledger function of either wave-Q TU
+    // (DWARF BrnPropZoneManager.h:172, declared in the committed header this wave), but
+    // UpdateProps' only unresolved callee, so it is bodied with its group.
+    //
+    // The whole body is a set-bit walk over mUsedRotationParams (a BitArray<100>, two u64
+    // fields). The console INLINES both halves of that walk, which is why the asm looks
+    // bigger than the source:
+    //   * 0x822DF3CC..0x822DF414 -- scan the two fields for a non-zero one, then isolate its
+    //     lowest set bit with the `(x & -x)` / `cntlzd` / `+63` idiom. That is exactly
+    //     CgsContainers::BitArray::GetFirstNonZeroBit() (its GetZeroBitInInt helper carries
+    //     that same idiom in its comment).
+    //   * 0x822DF4EC..0x822DF6B8 -- walk to the end of the current 64-bit field one bit at a
+    //     time through IsBitSet (whose bounds assert, "invalid index : <n> < 100"
+    //     @CgsBitArray.h:203, is emitted at THIS call site because the container header is
+    //     deliberately assert-free), then jump to the next non-zero field. That is
+    //     GetNextNonZeroBit(). The committed helper cannot run past tuNumBits, so the
+    //     inlined assert is unreachable in the port and is not reproduced.
+    //   * `cmpwi r29, 0x64` at 0x822DF418 pins the bound at 100 == KU_MAX_ROTATION_PARAMS,
+    //     and `cmpwi r29, -1` is the KI_INVALID_BITINDEX exit.
+    //
+    // Per entry: read the params record's miPropIndex (`lhz`/`extsh` at 0x822DF498 -- a
+    // SIGNED halfword), resolve that prop slot, tripwire, step it.
+    //
+    // ⚠️ ODR NOTE (2026-08-18). This is a PropZoneManager member bodied in a PropEntityModule
+    // partfile, not at its mirrored home BrnPropZoneManager.cpp. It is the ONLY definition in
+    // the tree -- but `cl /c` cannot see a cross-TU duplicate, so whoever fills out
+    // BrnPropZoneManager.cpp must NOT mint a second one. The class's own header now records
+    // that (BrnPropZoneManager.h:377-383, corrected in round 2 -- it previously claimed the
+    // method was "currently unbodied in the tree"). Left here rather than moved: this fixer's
+    // write set is the PropEntityModule_wQ_0*.cpp partfiles only, and moving a body across
+    // that boundary is a conductor action.
+    void PropZoneManager::UpdateAnimation( f32 lfTimeStep )
+    {
+        s32 liAnimationIndex = mUsedRotationParams.GetFirstNonZeroBit();
+        // ARTIST 0x822DF418 compares the signed initial index before the loop.
+        if ( liAnimationIndex >= static_cast<s32>( KU_MAX_ROTATION_PARAMS ) )
+        {
+            return;
+        }
+
+        for ( ; liAnimationIndex != CgsContainers::BitArray<KU_MAX_ROTATION_PARAMS>::KI_INVALID_BITINDEX;
+              liAnimationIndex = mUsedRotationParams.GetNextNonZeroBit( liAnimationIndex ) )
+        {
+            PropEntityRotationParams* lpRotationParams = &maRotationParams[liAnimationIndex];
+            s32 liPropIndex = lpRotationParams->miPropIndex;
+            PropEntityInstance* lpPropToUpdate = &maProps[liPropIndex];
+
+            // BrnPropZoneManager.cpp:693, verbatim rodata text. The console reads the byte at
+            // prop+0x4B (mi8RotationParamsIndex) and sign-extends it before the compare.
+            CGS_ASSERT_AT( lpPropToUpdate->mi8RotationParamsIndex == liAnimationIndex,
+                        "lpPropToUpdate->GetRotationParamsIndex() == liAnimationIndex" , CGS_ARTIST_FILE_BRNPROPZONEMANAGER_CPP, 693);
+
+            lpPropToUpdate->Update( lfTimeStep, lpRotationParams );
+        }
+    }
+
+    // ========================================================================
+    // PropCellManager::GetPhysicalPartSlot   @ 0x822E0DB0
+    // ------------------------------------------------------------------------
+    // ⭐ NON-LEDGER, NEW 2026-08-18 (wave Q keystone, group 7). Same story as its whole-prop
+    // twin above: declared, never bodied, and ProcessBrokenProps' inner loop turns on it.
+    //
+    // Structurally IDENTICAL to GetPhysicalPropSlot with three differences, all measured:
+    //   * the pool is mPhysicalParts / maPhysicalPartParams, capacity 30 not 15;
+    //   * the assert texts name mPhysicalParts (BrnPropCellManager.cpp:1014, not :1091);
+    //   * the eviction leg does NOT run the owner tripwire on the resident id.
+    // ========================================================================
+    bool PropCellManager::GetPhysicalPartSlot( PropEntityID lEntityId, s32& lriSlot,
+                                               PropEntityID& lrEvictedId, bool& lrbEvicted )
+    {
+        // 0x822E0DDC..0x822E0F18 -- find-first-clear-bit, both escapes folded (see the twin).
+        const s32 liFreeSlot = mPhysicalParts.GetFirstZeroBit();
+
+        if ( liFreeSlot != CgsContainers::BitArray<KU_MAX_PHYSICAL_PARTS>::KI_INVALID_BITINDEX )
+        {
+            // 0x822E0F1C -- SetBit bounds tripwire (CgsBitArray.h:222).
+
+            // 0x822E0FCC..0x822E1028, in asm store order.
+            mPhysicalParts.SetBit( static_cast<u32>( liFreeSlot ) );
+            maPhysicalPartParams[liFreeSlot].mfTimeInSim = 0.0f;
+            maPhysicalPartParams[liFreeSlot].mEntityId   = lEntityId;
+
+            lriSlot     = liFreeSlot;
+            lrEvictedId = MakeDefaultPropEntityId();
+            lrbEvicted  = false;
+            return true;
+        }
+
+        // ---- the pool is full: pick the longest-resident slot ------------------------
+        f32 lfLongestTimeInSim = 0.01f;   // flt_82002138
+        s32 liRecycleIndex     = -1;
+
+        for ( s32 liSlot = 0; liSlot < static_cast<s32>( KU_MAX_PHYSICAL_PARTS ); ++liSlot )
+        {
+            // 0x822E0E64 -- IsBitSet bounds tripwire (CgsBitArray.h:203).
+
+            // 0x822E10BC..0x822E1108 (BrnPropCellManager.cpp:1014).
+            CGS_ASSERT_AT( mPhysicalParts.IsBitSet( liSlot ),
+                        "mPhysicalParts.IsBitSet( liRecycleIndex )" , CGS_ARTIST_FILE_BRNPROPCELLMANAGER_CPP, 1014);
+
+            // 0x822E110C..0x822E1120 -- negated ordered predicate; see the banner.
+            const f32 lfTimeInSim = maPhysicalPartParams[liSlot].mfTimeInSim;
+            if ( !( lfTimeInSim < lfLongestTimeInSim ) )
+            {
+                lfLongestTimeInSim = lfTimeInSim;
+                liRecycleIndex     = liSlot;
+            }
+        }
+
+        if ( liRecycleIndex == -1 )
+        {
+            // 0x822E1140..0x822E1160.
+            lriSlot     = -1;
+            lrEvictedId = MakeDefaultPropEntityId();
+            lrbEvicted  = false;
+            return false;
+        }
+
+        // 0x822E1170..0x822E11B0. No owner tripwire here (contrast the whole-prop twin).
+        lrEvictedId = maPhysicalPartParams[liRecycleIndex].mEntityId;
+        lrbEvicted  = true;
+
+        maPhysicalPartParams[liRecycleIndex].mfTimeInSim = 0.0f;
+        maPhysicalPartParams[liRecycleIndex].mEntityId   = lEntityId;
+
+        lriSlot = liRecycleIndex;
+        return true;
+    }
+
+    // ========================================================================
+    // PropCellManager::GetPhysicalPropSlot   @ 0x822E11C0
+    // ------------------------------------------------------------------------
+    // ⭐ NON-LEDGER, NEW 2026-08-18 (wave Q keystone, group 7). Declared in
+    // BrnPropCellManager.h, bodied nowhere in the tree until now; ChangePropState (group 4,
+    // via the PropZoneManager forwarder) and every future physical-prop promotion is an
+    // unresolved external without it. `cl /c` cannot see that, which is exactly why the
+    // spec lists it under "ledger-`reviewed` != implemented".
+    //
+    // Claim a slot in the 15-entry physical-prop pool for lEntityId:
+    //   * if a slot is free, take it, seed its bookkeeping, and report "no eviction";
+    //   * otherwise EVICT the prop that has been resident LONGEST (largest mfTimeInSim),
+    //     hand its id back to the caller and re-seat the slot on lEntityId;
+    //   * if the pool is full AND no resident qualifies, fail with a -1 slot.
+    //
+    // SIGNATURE (prologue 0x822E11D0..0x822E11E8, measured): r3 this, r4 lEntityId,
+    // r5 -> lriSlot, r6 -> lrEvictedId, r7 -> lrbEvicted. That is the committed
+    // declaration exactly.
+    //
+    // ⚠️ MEASURED ODDITY, reproduced: the console does NOT clear the pool bit on the
+    // eviction path (it is already set) and it does NOT touch mfTimeInSim on the failure
+    // path. Both are as-shipped.
+    // ========================================================================
+    bool PropCellManager::GetPhysicalPropSlot( PropEntityID lEntityId, s32& lriSlot,
+                                               PropEntityID& lrEvictedId, bool& lrbEvicted )
+    {
+        // 0x822E11EC..0x822E1328. The console open-codes find-first-clear-bit over
+        // mPhysicalProps' single 64-bit field (`ld` / `cmpdi -1` to skip an all-ones field,
+        // then `not` + isolate-lowest-set-bit + `cntlzd`), and treats BOTH "ran past the
+        // capacity" (`cmpwi r31, 0xF ; bge`) and "came back -1" (`cmpwi r31, -1 ; beq`) as
+        // "no free slot". BitArray<15>::GetFirstZeroBit is that same idiom and collapses
+        // both escapes into its KI_INVALID_BITINDEX return.
+        const s32 liFreeSlot = mPhysicalProps.GetFirstZeroBit();
+
+        if ( liFreeSlot != CgsContainers::BitArray<KU_MAX_PHYSICAL_PROPS>::KI_INVALID_BITINDEX )
+        {
+            // 0x822E132C -- SetBit's own bounds tripwire (CgsBitArray.h:222). Its X360
+            // message is StrStream-built ("Index: " << i << ", Number of bits: " << 15);
+            // collapsed to a plain CGS_ASSERT per this TU's convention, literal verbatim.
+
+            // 0x822E13DC..0x822E1438, in asm store order.
+            mPhysicalProps.SetBit( static_cast<u32>( liFreeSlot ) );
+            maPhysicalPropParams[liFreeSlot].mfTimeInSim = 0.0f;
+            maPhysicalPropParams[liFreeSlot].mEntityId   = lEntityId;
+
+            lriSlot     = liFreeSlot;
+            lrEvictedId = MakeDefaultPropEntityId();
+            lrbEvicted  = false;
+            return true;
+        }
+
+        // ---- the pool is full: pick the longest-resident slot ------------------------
+        // 0x822E1210..0x822E1544. f31 is seeded from flt_82002138 == 0.01f, so a slot whose
+        // mfTimeInSim has not yet reached 0.01 s is never recycled.
+        f32 lfLongestTimeInSim = 0.01f;
+        s32 liRecycleIndex     = -1;
+
+        for ( s32 liSlot = 0; liSlot < static_cast<s32>( KU_MAX_PHYSICAL_PROPS ); ++liSlot )
+        {
+            // 0x822E1274 -- IsBitSet's bounds tripwire (CgsBitArray.h:203), StrStream-built
+            // ("invalid index : " << i << " < " << 15); collapsed, literal verbatim. It is
+            // unreachable with this loop bound, exactly as in the console.
+
+            // 0x822E14CC..0x822E1518 (BrnPropCellManager.cpp:1091). Every occupied-pool slot
+            // must be marked in the bit array; the whole pool is occupied on this path.
+            CGS_ASSERT_AT( mPhysicalProps.IsBitSet( liSlot ),
+                        "mPhysicalProps.IsBitSet( liRecycleIndex )" , CGS_ARTIST_FILE_BRNPROPCELLMANAGER_CPP, 1091);
+
+            // 0x822E1520..0x822E1530. See the NaN-polarity note in the banner: the console's
+            // `blt` skips the update ONLY on an ordered less-than, so the negated ordered
+            // predicate is the faithful spelling.
+            const f32 lfTimeInSim = maPhysicalPropParams[liSlot].mfTimeInSim;
+            if ( !( lfTimeInSim < lfLongestTimeInSim ) )
+            {
+                lfLongestTimeInSim = lfTimeInSim;
+                liRecycleIndex     = liSlot;
+            }
+        }
+
+        if ( liRecycleIndex == -1 )
+        {
+            // 0x822E1550..0x822E1570 -- nothing recyclable.
+            lriSlot     = -1;
+            lrEvictedId = MakeDefaultPropEntityId();
+            lrbEvicted  = false;
+            return false;
+        }
+
+        // 0x822E1580..0x822E15EC. The console reads the resident id's OWNER byte and fires
+        // the prop tripwire before handing it back (`lbzx r11, r31, r22 ; cmplwi r11, 3`);
+        // that is PropEntityID::AssertIsProp folded at the point of the read. (Its part-slot
+        // twin at 0x822E1170 does NOT carry this tripwire -- a real asymmetry between the
+        // two shipped bodies, reproduced.)
+        maPhysicalPropParams[liRecycleIndex].mEntityId.AssertIsProp();
+
+        lrEvictedId = maPhysicalPropParams[liRecycleIndex].mEntityId;
+        lrbEvicted  = true;
+
+        maPhysicalPropParams[liRecycleIndex].mfTimeInSim = 0.0f;
+        maPhysicalPropParams[liRecycleIndex].mEntityId   = lEntityId;
+
+        lriSlot = liRecycleIndex;
+        return true;
+    }
+
+// ============================================================================
+// FOLDED FROM PropEntityModule_wQ3_01.cpp (wave Q3) on 2026-09-15 by tools/work/fold_partfiles.py.
+// The partfile's own header follows verbatim (its address annotations are the
+// evidence trail); its bodies come after it.
+// ============================================================================
+// ============================================================================
+// LANDED 2026-08-18 (wave Q round 3, conductor): the two round-2 PARKED bodies
+// scratchpad/waveQ2/parked/PropEntityModule_01_ReplayUpdate{Props,Parts}InScene.cpp merged
+// verbatim into this partfile. The ONE blocker both named -- InSceneUpdateInterface::
+// SetEntityPosition(EntityId, Vector3), the DWARF-spelled overload -- now exists in
+// GameShared/GameClasses/SceneManager/CgsSceneManagerIO_SceneUpdate.h/.cpp. The two park
+// banners below are kept as the derivation record; their "THE EXACT LINE THAT UNBLOCKS"
+// sections are historical.
+// ============================================================================
+// ============================================================================
+// PARKED (round 2) -- scratchpad/waveQ2/parked/PropEntityModule_01_ReplayUpdatePropsInScene.cpp
+//
+//   BrnWorld::PropEntityModule::ReplayUpdatePropsInScene @0x822DB370  (355 insns, counted:
+//   0x822DB370..0x822DB8F8 inclusive, /4, +1)
+//   ledger TUs: GameSource/Unity/../World/EntityModules/PropEntityModule/BrnPropEntityModule.cpp
+//               class:BrnWorld::PropEntityModule
+//   Sibling: PropEntityModule_01_ReplayUpdatePartsInScene.cpp @0x822DB900
+//   Supersedes scratchpad/waveQ/parked/PropEntityModule_03_ReplayUpdatePropsInScene.cpp
+//   (whose banner is now STALE -- see "WHAT CHANGED" below).
+//
+// ============================================================================
+// THE EXACT LINE THAT UNBLOCKS THIS FILE  (ONE line; everything else is landed)
+// ============================================================================
+// File: b5-decomp/src/GameShared/GameClasses/SceneManager/CgsSceneManagerIO_SceneUpdate.h
+// In `struct InSceneUpdateInterface`, beside the committed
+//   `void SetEntityPosition(u32 luEntityId, const Matrix44Affine& lTransform);`  (:194)
+// add:
+//
+//     void SetEntityPosition( CgsSceneManager::EntityId lEntityId, Vector3 lPosition );
+//
+// GROUND (round-2 re-derivation; the round-1 request was asm-only, this is DWARF-backed):
+//  * DWARF, and it is DECISIVE -- the DecFIGS dump declares exactly ONE SetEntityPosition
+//    on this struct and it is this one:
+//      references/DecFIGS/dwarfdump/GameShared/GameClasses/SceneManager/
+//      CgsSceneManagerIO_SceneUpdate.h:446  ->  `void SetEntityPosition(EntityId, Vector3);`
+//      (the DWARF's own recorded source line is CgsSceneManagerIO_SceneUpdate.h:346).
+//    It sits between `void RemoveEntity(EntityId, bool);` (:340) and
+//    `void SetEntityRadius(EntityId, float32_t);` (:352), both of which this tree already
+//    carries in the EntityId form. The committed `(u32, const Matrix44Affine&)` spelling is
+//    a MODEL the tree fitted to its matrix-holding callers, not a second overload the
+//    original had; its own banner in CgsSceneManagerIO_SceneUpdate.cpp:41-43 says as much
+//    ("the X360 receives the position pre-extracted in the v1 vmx arg; the committed
+//    (u32, const Matrix44Affine&) signature the consumers call extracts it here via Pos()").
+//  * X360: the producer @0x822B1398 takes the position in v1 and stages
+//    InEventSetEntityPosition{ mPosition = v1, mEntityId = r4 } -- no instruction in it
+//    reads a matrix. Both call sites here hand it a BARE recorded position straight out of
+//    the frame (0x822DB894 `lvx128 v0,[element]` -> 0x822DB8B0 `lvx128 v1`), so there is no
+//    transform in scope to give the committed form.
+//  * ADDITIVE: no committed call site changes meaning (EntityId has an `operator u32`, so
+//    the existing `(u32, const Matrix44Affine&)` calls still bind to the matrix overload;
+//    the new one differs in the second parameter, which no existing caller supplies).
+//
+// COMPILE-PROVEN, not asserted. `scratchpad/waveQ2/probe_wq2lander/probe_replayupdate.cpp`
+// is this body plus its sibling verbatim -> STATUS=fail with EXACTLY TWO diagnostics, one
+// per body, both C2664 on that one call. `probe_replayupdate_stub.cpp` is the same text
+// with a probe-local `ProbeSetEntityPosition(InSceneUpdateInterface*, EntityId, Vector3)`
+// substituted for those two calls and nothing else changed -> STATUS=pass. So this ONE
+// declaration is the whole remaining blocker.
+//
+// ============================================================================
+// WHAT CHANGED SINCE THE ROUND-1 PARK (re-derived per the round-2 brief -- the old banner
+// was wrong or stale in FOUR places)
+// ============================================================================
+//  1. THE FRAME BLOCKER IS GONE. BrnReplays::PropSerialiserFrame now carries nine real
+//     BrnReplayArray members (BrnReplayPropSerialiserFrame.h:195-222) with all nineteen
+//     offsets pinned by static_assert. No pad, no `bool mbAddedFlagNNNN`.
+//  2. `maPropTypeIds` IS NOT THE NAME -- it is `maTypes`, ATTESTED VERBATIM by the streamed
+//     assert literal " maTypes.GetLength(): " that PropSerialiserFrame::Read/Write/
+//     KeyFrameRead build (BrnReplayPropEntitySerialiser.h:420/:421). The round-1 banner
+//     guessed it.
+//  3. THE ROUND-1 BANNER ASKED FOR FIVE ARRAYS; THERE ARE NINE. It missed both ORIENTATION
+//     arrays (frame +0x1600 and +0x3000), whose muLength bytes are the `mbAddedFlag25E0` /
+//     `mbAddedFlag3800` it left sitting in the pad ladder -- so its recipe could not have
+//     produced the right sizeof. (Its own list of "the other three flags" does name those
+//     two offsets as further 16-byte-lane arrays, so the evidence was there; the REQUEST
+//     was short.) Not a defect in this body: it reads neither.
+//  4. ⚠️ `Vector3( 0.0f, 0.0f, 0.0f )` IN THE ROUND-1 PARKED TEXT DOES NOT COMPILE, and no
+//     round-1 verifier caught it because the parked file was never put through cl. This
+//     tree's `Vector3` (b5-decomp/vendor/renderware/include/rw/math/vpu/types.h:24) is the
+//     aggregate `struct alignas(16) Vector3 { float x, y, z, w; void SetZero(); }` -- it has
+//     no three-float constructor. Fixed below to a `SetZero()`d local, which is also the
+//     exact console value: `vspltisw128 v126, 0` zeroes ALL FOUR lanes (0x822DB560), and
+//     SetZero() zeroes all four. A three-float ctor would have left w undefined.
+//
+// ============================================================================
+// EVERYTHING BELOW IS DECODED FROM THE RAW ASM
+// .ida-exports/BURNOUT_X360_ARTIST.XEX/0x822DB370.json (`assembly`), instruction by
+// instruction. Hex-Rays renders this function as an int blob and is not used.
+// ============================================================================
+//
+// ASM SHAPE, in order (prologue r25 = this, r17 = lpOutput -- TWO parameters; 0x822DB390/94
+// move exactly r3 and r4 and nothing else):
+//
+//  1  0x822DB3A8  GetStaticLayout(); `lbz r11, 0x5010(r3)` == the live frame's prop
+//                 POSITION-array muLength (static 0x5010 == 0x3A20 mLiveFrame + 0x15F0).
+//     0x822DB3C0  `subf r30, r10, r11` == frameCount - muReplayPropsInScene.
+//     0x822DB3CC  if negative it becomes the REMOVE count (`neg r26`) and the ADD count
+//                 clamps to 0; otherwise REMOVE is 0.
+//     0x822DB3F8  assert "liNumPropsToAddToScene == 0 || liNumPropsToRemoveFromScene == 0"
+//                 (module .cpp line 0x914 == 2324). Unreachable-true by construction -- one
+//                 of the two is always 0 -- but it is in the shipped source.
+//  2  0x822DB414  assert `inScene - remove + add == frameCount` (line 0x919 == 2329), whose
+//                 failure path streams "Num already in scene: " (aNumAlreadyInSc, NO leading
+//                 space -- verified against the parts sibling's distinct aNumAlreadyInSc_0
+//                 which DOES have one) / " Num to add: " / " NumToRemove: " / " Num wanted: ".
+//                 Per project convention the streamed message collapses to one CGS_ASSERT on
+//                 the leading literal.
+//  3  0x822DB558  ADD loop: for each new prop, build the scene id from the CURRENT
+//                 muReplayPropsInScene + i (re-read from the member every iteration,
+//                 0x822DB574 `lwz r11,0(r14)`) and AddEntity it with a ZERO centre
+//                 (0x822DB560 `vspltisw128 v126,0`) and a ZERO radius (flt_82001CC0; its raw
+//                 image bytes were dumped == 0x00000000 == 0.0f by the ROUND-1 G3 VERIFIER
+//                 in headless IDA -- scratchpad/waveQ/probe_PropEntityModule_3/ -- not by
+//                 me this round). The flag word is `li r28, 0x490` ==
+//                 PropCellManager::KU_PROP_SCENE_ENTITY_TYPE_FLAG, the same one
+//                 PropCellManager::AddPropToScene pushes.
+//  4  0x822DB5E0  REMOVE loop: peel from the TOP of the range,
+//                 `muReplayPropsInScene - i - 1` (0x822DB5EC..0x822DB5F4), RemoveEntity(id, 0).
+//  5  0x822DB644  latch muReplayPropsInScene = frameCount (`stw r11, 0(r14)`), then for every
+//                 prop in the frame push its recorded position and its type's bounding
+//                 radius. Order inside the loop, MEASURED: type id (0x822DB744, frame
+//                 +0x25F0) -> ResourcePtr null check + GetType's two asserts + the type
+//                 lookup (0x822DB758..0x822DB810) -> position (0x822DB874, frame +0x610) ->
+//                 SetEntityPosition -> SetEntityRadius. The loop bound is re-read from the
+//                 member every iteration (0x822DB8D0).
+//
+// ⚠️ FAITHFUL RE-EVALUATION: the console calls GetStaticLayout() again at every use rather
+// than caching it, and GetStaticLayout() carries the "Static buffer size is too small"
+// assert (its `lwz 0x24(this)` vs 0x7480 test is inlined at each in-loop site, 0x822DB6E4
+// and 0x822DB814). The repeated calls below are deliberate -- caching would drop firings.
+//
+// ⚠️ The scene interface is likewise re-fetched per call (`bl sub_822B9738` ==
+// OutputBuffer_PreScene::GetSceneInputInterface, the WRITE-lock handle whose "Not locked for
+// writing" tripwire is part of the path).
+//
+// ---------------------------------------------------------------------------
+// RESIDUAL, NOT A BLOCKER: the scene owner byte 0x22 (34) has no enumerator
+// ---------------------------------------------------------------------------
+// GameSource/World/BrnEntityTypes.h names E_ENTITYTYPE_FIRST_REPLAY_TYPE = 32 and
+// E_ENTITYTYPE_REPLAY_RACECAR = 33, and 34 collides with E_ENTITYTYPE_COUNT = 34. The
+// literal stands with its citation, in the SAME spelling round-1 group 1 already committed
+// at PropEntityModule_wQ_01.cpp:90-91. The part-field values 0 (prop) / 1 (part) are the
+// LegacySrc file-local `{ E_PROP = 0, E_PART = 1 }`.
+//
+// ---------------------------------------------------------------------------
+// CONSOLE-OFFSET DISCIPLINE (gotcha 1)
+// ---------------------------------------------------------------------------
+// No console offset, stride or size appears in the code. The decode used to READ the asm:
+//     this + 0xD3180  mPropEntitySerialiser    (r18)
+//     this + 0xD3338  muReplayPropsInScene     (r14; re-loaded every loop iteration)
+//     this + 0xCDD88  mpPropPhysicsDataHeader  (r15 = this + 0xD0000 - 0x2278)
+//     PropTypeData + 0x44  mfSphereRadius      -> GetBoundingRadius()  (host +0x50)
+//     serialiser + 0x20 / +0x24  static buffer / its size (GetStaticLayout's own assert)
+//
+// ---------------------------------------------------------------------------
+// gotchas 3 and 4, checked
+// ---------------------------------------------------------------------------
+// gotcha 3 (a float rides an FPR and SKIPS its GPR slot): not applicable -- this function
+// takes no float parameter, and the two floats it PASSES (AddEntity's 0.0f radius in f1,
+// SetEntityRadius's f1) are the last argument of an already-committed signature.
+// gotcha 4 (PPC NaN polarity): not applicable -- there is no floating-point compare in the
+// function. Every branch is an integer `cmpwi`/`cmplwi`/`cmpw`. The only float values are
+// loaded and passed, never tested.
+// ============================================================================
+
+// ---- THE WAVE-Q IMPLEMENTER INCLUDE SET ------------------------------------------
+// ---------------------------------------------------------------------------------
+
+    // ------------------------------------------------------------------------------------
+    // PropCellManager::RecordPropPositions  @0x822E1988  (197 insns)
+    //
+    // The replay RECORD-side per-frame snapshot, driven once per frame by
+    // PropEntityModule::PostPhysicsUpdate while the prop serialiser is recording. It empties
+    // the live frame's record arrays and re-fills them from the cells that are currently
+    // active: the cell ids themselves, then, for every prop in each cell's [start,end) run
+    // that is actually in the scene, either the whole prop (still standing) or every one of
+    // its parts (already smashed).
+    //
+    // MEASURED from the 0x822E1988 `assembly`: the prologue map (r3 this == PropCellManager,
+    // r4 the serialiser, r5 the type table); the eight clears and their order (the cell-array
+    // one is LAST, 0x822E19C8); the outer loop over maActiveCells (base +0x70C, stride 12,
+    // bound miNumActiveCells at +0x76C re-read every iteration); the cell-id round trip; the
+    // per-prop `mu8Flags & 2` gate; the smashed/not-smashed split; both "replay full" strings
+    // and their thresholds; the part loop's bound re-read (`lbz r11, 0x5D(r25)` at 0x822E1C54).
+    // INFERENCE, marked in place: that the `>= 6` carry fold is `GetState() >= E_SMASHED`;
+    // the enumerator name KU_ADDED_TO_SCENE_BIT for the `rlwinm ...,0,30,30` mask (== 2).
+    // ------------------------------------------------------------------------------------
+    void PropCellManager::RecordPropPositions( BrnReplays::PropEntitySerialiser* lpSerialiser,
+                                               const PropPhysicsDataHeader* lpTypes )
+    {
+        BrnReplays::PropSerialiserFrame& lrFrame = lpSerialiser->GetStaticLayout()->mLiveFrame;
+
+        lrFrame.maPropPositions.muLength    = 0;   // static 0x5010 -> frame 0x15F0
+        lrFrame.maPropOrientations.muLength = 0;   // static 0x6000 -> frame 0x25E0
+        lrFrame.maTypes.muLength            = 0;   // static 0x620C -> frame 0x27EC
+        lrFrame.maPartPositions.muLength    = 0;   // static 0x6A10 -> frame 0x2FF0
+        lrFrame.maPartOrientations.muLength = 0;   // static 0x7220 -> frame 0x3800
+        lrFrame.maPartTypes.muLength        = 0;   // static 0x7330 -> frame 0x3910
+        lrFrame.maPartIds.muLength          = 0;   // static 0x7432 -> frame 0x3A12
+        lrFrame.maRecordedCells.muLength    = 0;   // static 0x4020 -> frame 0x0600
+
+        for ( s32 liCell = 0; liCell < miNumActiveCells; ++liCell )
+        {
+            const BrnPhysics::Props::PropCellId lCellId = maActiveCells[liCell].GetId();
+            lpSerialiser->GetStaticLayout()->mLiveFrame.maRecordedCells.PushBack( ( lCellId.GetX() << 16 ) | lCellId.GetZ() );
+
+            for ( s32 liProp = maActiveCells[liCell].GetStartIndex(); liProp < maActiveCells[liCell].GetEndIndex(); ++liProp )
+            {
+                PropEntityInstance* lpProp = &mpaProps[liProp];
+
+                if ( lpProp->IsAddedToScene() )
+                {
+                    if ( !lpProp->IsSmashed() )
+                    {
+                        lpSerialiser->GetStaticLayout()->mLiveFrame.WriteProp( lpProp->GetWorldTransform(), lpProp->GetTypeId() );
+
+                        if ( lpSerialiser->GetStaticLayout()->mLiveFrame.maPropPositions.muLength == KU_PROP_REPLAY_FULL_WARNING )
+                        {
+                            if ( ( CgsDev::Message::gxMessageFilterFlags & 1 ) != 0 )
+                            {
+                                *CgsDev::Log::gpDebugPrint << "Prop replay full\n";
+                            }
+                        }
+                    }
+                    else
+                    {
+                        const PropTypeData* lpType = lpTypes->GetType( lpProp->GetTypeId() );
+
+                        for ( s32 liPart = 0; liPart < static_cast<s32>( lpType->GetNumberOfParts() ); ++liPart )
+                        {
+                            PropPartEntityInstance* lpPart = &mpaPropParts[lpProp->GetFirstPartIndex() + liPart];
+                            const u32 luPartId = lpPart->muPartId;   // both read before the frame is fetched, 0x822E1BF8 / 0x822E1BFC
+                            const u32 luTypeId = lpPart->muTypeId;
+
+                            lpSerialiser->GetStaticLayout()->mLiveFrame.WritePart( lpPart->mWorldTransform, luTypeId, luPartId );
+
+                            if ( lpSerialiser->GetStaticLayout()->mLiveFrame.maPartPositions.muLength == KU_PROP_PART_REPLAY_FULL_WARNING )
+                            {
+                                if ( ( CgsDev::Message::gxMessageFilterFlags & 1 ) != 0 )
+                                {
+                                    *CgsDev::Log::gpDebugPrint << "Prop part replay full\n";
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+// ---- (from the parts park file's banner) ----------------------------------------
+// ============================================================================
+// PARKED (round 2) -- scratchpad/waveQ2/parked/PropEntityModule_01_ReplayUpdatePartsInScene.cpp
+//
+//   BrnWorld::PropEntityModule::ReplayUpdatePartsInScene @0x822DB900  (393 insns, counted:
+//   0x822DB900..0x822DBF20 inclusive, /4, +1)
+//   ledger TUs: GameSource/Unity/../World/EntityModules/PropEntityModule/BrnPropEntityModule.cpp
+//               class:BrnWorld::PropEntityModule
+//   Sibling: PropEntityModule_01_ReplayUpdatePropsInScene.cpp @0x822DB370
+//   Supersedes scratchpad/waveQ/parked/PropEntityModule_03_ReplayUpdatePartsInScene.cpp.
+//
+// ============================================================================
+// THE EXACT LINE THAT UNBLOCKS THIS FILE  (the SAME single line as the sibling)
+// ============================================================================
+// File: b5-decomp/src/GameShared/GameClasses/SceneManager/CgsSceneManagerIO_SceneUpdate.h
+// In `struct InSceneUpdateInterface`, beside the committed
+//   `void SetEntityPosition(u32 luEntityId, const Matrix44Affine& lTransform);`  (:194)
+// add:
+//
+//     void SetEntityPosition( CgsSceneManager::EntityId lEntityId, Vector3 lPosition );
+//
+// The full grounding (DWARF CgsSceneManagerIO_SceneUpdate.h:446 declaring exactly this one
+// form, source line :346; the v1-only X360 producer @0x822B1398; why it is additive; and the
+// two-probe compile proof) is in the SIBLING file's banner -- ONE declaration unblocks both.
+// This body's own two call sites are 0x822DBE98..0x822DBED8.
+//
+// ============================================================================
+// WHAT CHANGED SINCE THE ROUND-1 PARK (re-derived per the round-2 brief)
+// ============================================================================
+//  1. THE FRAME BLOCKER IS GONE -- the nine real BrnReplayArray members landed at
+//     BrnReplayPropSerialiserFrame.h:195-222.
+//  2. RENAMES APPLIED from the owner spec's paste table (scratchpad/waveQ2/replays.owner.md
+//     section 6): `maPartTypeIds` -> `maPartTypes`, `maPartIndices` -> `maPartIds`.
+//     Neither of those two names is attested; they are the owner's descriptive spelling and
+//     are what the header carries. (Only maPropPositions / maPropOrientations / maTypes are
+//     assert-attested.)
+//  3. ⚠️ MUST_FIX FROM ROUND 1, APPLIED: the streamed leading fragment of the second assert
+//     is " Num already in scene: " WITH A LEADING SPACE for the PARTS function -- a
+//     genuinely different rodata literal from the props function's "Num already in scene: ".
+//     RE-MEASURED here, not taken on trust: this body loads `aNumAlreadyInSc_0` at
+//     0x822DBA10/0x822DBA18 (the export's own inline comment renders it as
+//     " Num already in scene: "), where the props sibling loads `aNumAlreadyInSc` at
+//     0x822DB47C/0x822DB484 ("Num already in scene: "). IDA's `_0` suffix here is a name
+//     collision between two DISTINCT literals, not an alias. Same for the third fragment:
+//     this body uses `aNumToRemove` == " Num to remove: " (0x822DBA6C), the props sibling
+//     uses `aNumtoremove` == " NumToRemove: " (0x822DB4D8).
+//  4. ⚠️ `Vector3( 0.0f, 0.0f, 0.0f )` IN THE ROUND-1 PARKED TEXT DOES NOT COMPILE -- this
+//     tree's Vector3 (b5-decomp/vendor/renderware/include/rw/math/vpu/types.h:24) is the
+//     aggregate `{ float x, y, z, w; void SetZero(); }` with no three-float constructor.
+//     Fixed to a SetZero()d local, which is also the exact console value (`vspltisw128
+//     v126, 0` at 0x822DBAFC zeroes all four lanes; a 3-float ctor would leave w undefined).
+//
+// ============================================================================
+// DECODED FROM THE RAW ASM .ida-exports/BURNOUT_X360_ARTIST.XEX/0x822DB900.json
+// ============================================================================
+//
+// Structurally identical to ReplayUpdatePropsInScene, with FOUR differences, all measured:
+//   * the frame count is the PART position array's muLength (`lbz 0x6A10` at 0x822DB940 /
+//     0x822DB9B4 / 0x822DBBE8, static 0x6A10 == 0x3A20 mLiveFrame + 0x2FF0) vs `0x5010`;
+//   * the scene id carries part field 1, not 0 (0x822DBAD4 `ori r15, r11, 1` on the
+//     0x22000000 word) -- the export's own comment renders the result as 0x22000001;
+//   * the assert literals are the "Parts" spellings, at module .cpp lines 0x95C == 2396
+//     (0x822DB994) and 0x961 == 2401 (0x822DBAB8), vs 2324 / 2329, plus the two rodata
+//     differences in note 3 above;
+//   * the radius comes from the PART descriptor, reached through the frame's separate
+//     part-INDEX array -- the prop version reads the prop type's own radius.
+//
+// Prologue: r25 = this, r22 = lpOutput. TWO parameters -- 0x822DB920/24 move exactly r3 and
+// r4 and nothing else.
+//
+// Order inside loop 5, MEASURED (0x822DBCE0..0x822DBEF0): part TYPE id (frame +0x3810,
+// static 0x7230) -> ResourcePtr null check + GetType's two asserts + the type lookup ->
+// part INDEX (frame +0x3912, static 0x7332) -> the part descriptor -> position (frame
+// +0x27F0, static 0x6210) -> SetEntityPosition -> SetEntityRadius.
+//
+// ⚠️ FAITHFUL RE-EVALUATION: like the sibling, the console re-calls GetStaticLayout() at
+// every use (its "Static buffer size is too small" assert is inlined at each site,
+// 0x822DBDB0 / 0x822DBE20) and re-fetches the write-locked scene interface per call
+// (`bl sub_822B9738` == OutputBuffer_PreScene::GetSceneInputInterface). Both are reproduced
+// rather than cached, so no assert firing is lost. The loop bound is likewise re-read from
+// the member every iteration (0x822DBEF4..0x822DBF00).
+//
+// ---------------------------------------------------------------------------
+// CONSOLE-OFFSET AND STRIDE DISCIPLINE (gotcha 1) -- READ THIS BEFORE EDITING
+// ---------------------------------------------------------------------------
+// ⚠️ THE PART-DESCRIPTOR STRIDE IS A CONSOLE VALUE. At 0x822DBE30..0x822DBE3C the asm
+// resolves the part descriptor as `maParts + 48 * partIndex`
+// (`rotlwi r9,r11,1 ; add r11,r11,r9 ; slwi r11,r11,4` == index*3*16 == index*48).
+// 48 is the CONSOLE sizeof(BrnPhysics::Props::PropPartTypeData); on this x64 host it is 64
+// (pinned by that class's own _AssertLayout). The body below subscripts
+// `lpPropTypeData->GetParts()[ lu16PartIndex ]` and NEVER computes an offset.
+//
+// Everything else, provenance only -- no console offset appears in the code:
+//     this + 0xD3180  mPropEntitySerialiser    (r23, 0x822DB928/2C)
+//     this + 0xD333C  muReplayPartsInScene     (r17, 0x822DB93C/48; re-loaded every loop
+//                                               iteration -- 0x822DBB10, 0x822DBEFC)
+//     this + 0xCDD88  mpPropPhysicsDataHeader
+//     PropTypeData     + 0x40  maParts         -> GetParts()          (host +0x48)
+//     PropPartTypeData + 0x28  mfSphereRadius  -> GetBoundingRadius() (host +0x30)
+//
+// ---------------------------------------------------------------------------
+// gotchas 3 and 4, checked
+// ---------------------------------------------------------------------------
+// Neither applies: the function takes no float parameter, and it contains no
+// floating-point compare -- every branch is an integer cmpwi/cmplwi/cmpw. Its two floats
+// (AddEntity's 0.0f radius, SetEntityRadius's f1) are passed, never tested.
+// ============================================================================
+
+// ---- THE WAVE-Q IMPLEMENTER INCLUDE SET ------------------------------------------
 
 // =============================================================================
 // GenerateDispatchLists  @ 0x822FB4F0  (774 insns; BrnPropEntityModule.cpp:2530-ish --
@@ -2700,2142 +4644,154 @@ PropEntityModule::GenerateDispatchLists(
     }
 }
 
-    // ========================================================================
-    // PropZoneManager::UpdateAnimation @ 0x822DF3A0 (202 insns)
-    // ------------------------------------------------------------------------
-    // Step every animated prop by one timestep. NOT a ledger function of either wave-Q TU
-    // (DWARF BrnPropZoneManager.h:172, declared in the committed header this wave), but
-    // UpdateProps' only unresolved callee, so it is bodied with its group.
-    //
-    // The whole body is a set-bit walk over mUsedRotationParams (a BitArray<100>, two u64
-    // fields). The console INLINES both halves of that walk, which is why the asm looks
-    // bigger than the source:
-    //   * 0x822DF3CC..0x822DF414 -- scan the two fields for a non-zero one, then isolate its
-    //     lowest set bit with the `(x & -x)` / `cntlzd` / `+63` idiom. That is exactly
-    //     CgsContainers::BitArray::GetFirstNonZeroBit() (its GetZeroBitInInt helper carries
-    //     that same idiom in its comment).
-    //   * 0x822DF4EC..0x822DF6B8 -- walk to the end of the current 64-bit field one bit at a
-    //     time through IsBitSet (whose bounds assert, "invalid index : <n> < 100"
-    //     @CgsBitArray.h:203, is emitted at THIS call site because the container header is
-    //     deliberately assert-free), then jump to the next non-zero field. That is
-    //     GetNextNonZeroBit(). The committed helper cannot run past tuNumBits, so the
-    //     inlined assert is unreachable in the port and is not reproduced.
-    //   * `cmpwi r29, 0x64` at 0x822DF418 pins the bound at 100 == KU_MAX_ROTATION_PARAMS,
-    //     and `cmpwi r29, -1` is the KI_INVALID_BITINDEX exit.
-    //
-    // Per entry: read the params record's miPropIndex (`lhz`/`extsh` at 0x822DF498 -- a
-    // SIGNED halfword), resolve that prop slot, tripwire, step it.
-    //
-    // ⚠️ ODR NOTE (2026-08-18). This is a PropZoneManager member bodied in a PropEntityModule
-    // partfile, not at its mirrored home BrnPropZoneManager.cpp. It is the ONLY definition in
-    // the tree -- but `cl /c` cannot see a cross-TU duplicate, so whoever fills out
-    // BrnPropZoneManager.cpp must NOT mint a second one. The class's own header now records
-    // that (BrnPropZoneManager.h:377-383, corrected in round 2 -- it previously claimed the
-    // method was "currently unbodied in the tree"). Left here rather than moved: this fixer's
-    // write set is the PropEntityModule_wQ_0*.cpp partfiles only, and moving a body across
-    // that boundary is a conductor action.
-    void PropZoneManager::UpdateAnimation( f32 lfTimeStep )
-    {
-        s32 liAnimationIndex = mUsedRotationParams.GetFirstNonZeroBit();
-        // ARTIST 0x822DF418 compares the signed initial index before the loop.
-        if ( liAnimationIndex >= static_cast<s32>( KU_MAX_ROTATION_PARAMS ) )
-        {
-            return;
-        }
-
-        for ( ; liAnimationIndex != CgsContainers::BitArray<KU_MAX_ROTATION_PARAMS>::KI_INVALID_BITINDEX;
-              liAnimationIndex = mUsedRotationParams.GetNextNonZeroBit( liAnimationIndex ) )
-        {
-            PropEntityRotationParams* lpRotationParams = &maRotationParams[liAnimationIndex];
-            s32 liPropIndex = lpRotationParams->miPropIndex;
-            PropEntityInstance* lpPropToUpdate = &maProps[liPropIndex];
-
-            // BrnPropZoneManager.cpp:693, verbatim rodata text. The console reads the byte at
-            // prop+0x4B (mi8RotationParamsIndex) and sign-extends it before the compare.
-            CGS_ASSERT_AT( lpPropToUpdate->mi8RotationParamsIndex == liAnimationIndex,
-                        "lpPropToUpdate->GetRotationParamsIndex() == liAnimationIndex" , CGS_ARTIST_FILE_BRNPROPZONEMANAGER_CPP, 693);
-
-            lpPropToUpdate->Update( lfTimeStep, lpRotationParams );
-        }
-    }
-
-}
-
-// ============================================================================
-// FOLDED FROM PropEntityModule_wQ_07.cpp (wave Q) on 2026-09-15 by tools/work/fold_partfiles.py.
-// The partfile's own header follows verbatim (its address annotations are the
-// evidence trail); its bodies come after it.
-// ============================================================================
-// ============================================================================
-// b5-decomp/src/GameSource/World/EntityModules/PropEntityModule/PropEntityModule_wQ_07.cpp
-//
-// BrnWorld::PropEntityModule -- WAVE Q KEYSTONE, GROUP 7: THE PRE-PHYSICS TICK and
-// THE BROKEN-PROP RETIREMENT. (spec: scratchpad/waveQ/PropEntityModule.spec.md,
-// "GROUPS" row 7.)
-//
-// Ledger TUs covered (ONE class, TWO ledger ids -- the conductor closes them separately):
-//   * GameSource/Unity/../World/EntityModules/PropEntityModule/BrnPropEntityModule.cpp
-//   * class:BrnWorld::PropEntityModule
-//
-// Functions in this file (X360 BURNOUT_X360_ARTIST.XEX):
-//   PropEntityModule::ProcessBrokenProps        @0x822EEFA0  (363 insns)   [ledger]
-//   PropEntityModule::PrePhysicsUpdate          @0x82303048  (100 insns)   [ledger]
-//   PropCellManager::GetPhysicalPropSlot        @0x822E11C0  (NON-ledger; declared in
-//                                                BrnPropCellManager.h since the keystone,
-//                                                never bodied -> the group link-fails
-//                                                without it. Spec section 1, the
-//                                                "ledger-reviewed != implemented" table.)
-//   PropCellManager::GetPhysicalPartSlot        @0x822E0DB0  (same, and it is the callee
-//                                                ProcessBrokenProps' inner loop turns on)
-//
-// PrePhysicsUpdate is the DRIVER of ProcessBrokenProps (and of group 5's
-// ProcessPotentialContacts); both decode InputBuffer_PrePhysics, which is why they pair.
-//
-// ---- GROUND TRUTH ---------------------------------------------------------------------
-// All four bodies are reconstructed from the RAW ASSEMBLY of their per-address ARTIST
-// exports, read instruction by instruction:
-//   .ida-exports/BURNOUT_X360_ARTIST.XEX/0x822EEFA0.json
-//   .ida-exports/BURNOUT_X360_ARTIST.XEX/0x82303048.json
-//   .ida-exports/BURNOUT_X360_ARTIST.XEX/0x822E11C0.json
-//   .ida-exports/BURNOUT_X360_ARTIST.XEX/0x822E0DB0.json
-// The Hex-Rays pseudocode was used ONLY to read the assert string literals out in full and
-// to cross-check the branch structure. It is wrong about the shapes -- it renders
-// ProcessBrokenProps as `_DWORD *(_DWORD *, int, int)` and PrePhysicsUpdate as
-// `int(int,int,int,_DWORD*,int,char)`, and it drops the second argument of
-// PropZoneManager::GetProp/GetPart entirely. Declaration shapes are the DecFIGS DWARF ones
-// already committed in BrnPropEntityModule.h (:1430 for ProcessBrokenProps) and
-// BrnPropCellManager.h.
-//
-// ---- MEASURED vs INFERENCE ------------------------------------------------------------
-// MEASURED (read off the asm listing, per function):
-//   * ProcessBrokenProps: the whole control flow -- the Set walk over maRecentlyBrokenProps
-//     (asserts at CgsSet.h:227/:274/:275, count word at this+0xCDE64), the `state == 5`
-//     early-continue at 0x822EF184, the two smashable/smashed tripwires at :1470/:1471, the
-//     slot release + RemovePropInstance + `--miNumPropsInSim` triple, the 1-based part-id
-//     seed (`insrwi r27, 1, 10, 22` at 0x822EF2CC), the eviction leg, the VMX part-transform
-//     cascade at 0x822EF3F4..0x822EF454, and the terminal `maRecentlyBrokenProps.Clear()`
-//     (`stwx 0, this, 0xCDE64` at 0x822EF540).
-//   * PrePhysicsUpdate: the two locks, the `lUpdateSet & 1` split at 0x82303074, the
-//     paused leg's `miUpdatesSinceLastSimPause = 0` + potential-contact tripwire, the
-//     running leg's SendTrafficLightRestoreEvents / reset-queue drain / ProcessBrokenProps /
-//     ProcessPotentialContacts / `++miUpdatesSinceLastSimPause`, and the two unlocks.
-//   * Both slot brokers: the find-first-clear-bit search, the >= capacity and == -1 escapes
-//     into the eviction scan, the "largest mfTimeInSim wins" selection with its exact
-//     `fcmpu` + `blt` polarity, and every store on all four exit paths.
-// INFERENCE (each marked where it appears):
-//   * the NAME KU_UPDATESET_SIM_PAUSED for update-set bit 0 (the bit itself is measured).
-//   * that `if (state == 5) continue;` is `GetState() == E_MOVED` -- the asm compares the
-//     raw byte 5 against a value that has just passed GetState()'s own
-//     "mu8State < E_STATE_COUNT" tripwire; E_MOVED == 5 in the committed EPropState.
-//   * that `lbz 0x4A; rlwinm 0,28,28` is PropEntityInstance::IsSmashable(). The assert
-//     STRING is "lpInstance->IsSmashable()" verbatim, and mask 0x8 == KU_SMASHABLE_BIT,
-//     but this class has no IsSmashable() member in the committed header, so the predicate
-//     is spelled as the flag test -- exactly the idiom BrnPropCellManager.cpp:512/:558
-//     already uses for the sibling IsAddedToScene().
-//
-// ---- CONSOLE-LITERAL DISCIPLINE (gotcha 1) -------------------------------------------
-// Not one console byte offset, stride or object size appears in the code below. The traps
-// this group carries, all defused:
-//   (1) ProcessBrokenProps walks the part descriptors with `r24 += 0x30` (0x822EF4F4).
-//       48 is the CONSOLE sizeof(PropPartTypeData); on the host it is 64. The loop below
-//       subscripts `lpType->GetParts()[luPart]` and lets the host compiler pick the stride.
-//   (2) Every queue length in the asm is `lwz r11, 8(queue)`. 8 is the CONSOLE offset of
-//       BaseEventQueue<T>::miLength (mpEvents 4 + miMaxLength 4); on the host mpEvents
-//       widens to 8 bytes and miLength moves to +0x10. Every length below goes through
-//       GetLength().
-//   (3) The two slot brokers address maPhysicalPropParams / maPhysicalPartParams as
-//       `this + 8*(i + 0xF1)` / `this + 8*(i + 0x100)` and their time fields as
-//       `+0x78C` / `+0x804`. Those are the CONSOLE offsets of members that sit AFTER the
-//       two widening member pointers mpaProps/mpaPropParts (BrnPropCellManager.h's banner
-//       says so explicitly), so they do not hold on the host at all. Both bodies subscript
-//       the named arrays.
-//   (4) The bit-array words are read with `ld`/`std` at `this + 0x778` / `+0x780` and the
-//       shift is `1 << (i & 0x3F)`. Reached below through CgsContainers::BitArray's own
-//       GetFirstZeroBit / SetBit / IsBitSet, whose committed bodies are that same bit math
-//       (GetFirstZeroBit's banner cites the identical `~field` + lowest-set-bit idiom).
-//   (5) The eviction miss writes the literal word 0x03000000 into the out-parameter. That
-//       is a PropEntityID whose OWNER byte is E_ENTITYTYPE_PROP and whose index/part fields
-//       are zero -- the compiler's fold of a default-constructed prop handle. Spelled below
-//       through PropEntityID::KU_OWNER_BASE + E_ENTITYTYPE_PROP, the same way
-//       BrnPropZoneManager.cpp:1092 and BrnPropEntityDebugComponent.cpp:446 already spell it.
-//   The only numeric literals that survive are population deltas (the `1` in
-//   Increment/DecrementNumberOf*InSim) and the part-index seed `1`.
-//
-// ---- POOL-CAPACITY SPELLING (changed 2026-08-18, round 2) ------------------------------
-// The two slot brokers are PropCellManager members, and they now bound their loops and
-// qualify their BitArrays with the CLASS'S OWN constants -- PropCellManager::
-// KU_MAX_PHYSICAL_PROPS (15) and ::KU_MAX_PHYSICAL_PARTS (30), BrnPropCellManager.h:140-141,
-// the same symbols that size `BitArray<15u> mPhysicalProps` / `maPhysicalPropParams[15]` /
-// `BitArray<30u> mPhysicalParts` / `maPhysicalPartParams[30]`. Round 1 used
-// BrnPhysics::Props::KU_MAX_PHYSICAL_PROPS / KU_MAX_PHYSICAL_PROP_PARTS
-// (BrnPropInputInterface.h:52/:61) instead: all three spellings agree at 15/30 today, but
-// that pair is explicitly marked there as temporary squatters scheduled to MOVE to
-// BrnPropConstants.h, so a loop bound and an array extent were coupled through different
-// headers -- a pool resized through one spelling only is a silent out-of-bounds walk over
-// maPhysicalPartParams. The round-2 owner added the four static_asserts that tie the three
-// spellings together (BrnPropCellManager.cpp:139-147), so a drift now fails to compile.
-//
-// ---- NaN POLARITY (gotcha 4) ----------------------------------------------------------
-// ProcessBrokenProps and PrePhysicsUpdate: NOT APPLICABLE -- neither contains a single
-// floating-point compare (ProcessBrokenProps' only FP work is the VMX multiply-add cascade).
-// The two slot brokers: exactly one compare each, the recycle scan's
-//     0x822E1524  fcmpu cr6, f0, f31        (f0 == maPhysical*Params[i].mfTimeInSim,
-//     0x822E1528  blt   cr6, <skip update>   f31 == the running best, seeded 0.01f)
-// `blt` after fcmpu is bc 12,LT -- taken ONLY on an ordered less-than, so an UNORDERED
-// (NaN) compare falls through and TAKES the update. The faithful C++ is therefore
-// `if ( !(lfTimeInSim < lfBest) )`, which is likewise true for NaN. Writing
-// `if (lfTimeInSim >= lfBest)` would be WRONG: C++ `>=` is false for NaN and would skip a
-// slot the console selects. (This is the mirror image of the bge/ble case in the gotcha
-// list -- there the negation is needed because the branch IS taken on unordered; here it is
-// needed because the branch is NOT.)
-// ============================================================================
-
-namespace BrnWorld
-{
-    namespace
-    {
-        // ------------------------------------------------------------------
-        // Update-set bit 0.
-        //
-        // MEASURED: PrePhysicsUpdate splits on it at 0x82303074 with
-        //     clrlwi r11, r30, 31 ; cmplwi cr6, r11, 0 ; bne cr6, <bit-set leg>
-        // and the BIT-SET leg is the one that resets miUpdatesSinceLastSimPause and fires
-        // "Received potential contacts in a paused update". So bit 0 SET == the simulation
-        // did not step this frame.
-        //
-        // CORROBORATED, not invented: the committed WorldModule::Update already tests the
-        // same bit and skips SceneModule::UpdateContactGeneration when it is set
-        // (BrnWorldModule.cpp:2610, `if ( ( lUpdateSet & 1 ) == 0 )`) -- i.e. with bit 0 set
-        // no contact generation runs, which is exactly why receiving potential contacts is
-        // an assertable condition here. BrnPropEntityModule_PreScene.cpp's park P6 quotes a
-        // third consumer of the same bit in this very class.
-        //
-        // ⚠️ INFERENCE: only the NAME. No enumerator for this bit exists in any committed
-        // header and no assert string spells one; the name below describes the measured
-        // role and nothing more. The DWARF-attested spellings that DO exist for other bits
-        // live at their own call sites (KU_UPDATESET_RESOURCE_SYSTEM_STALLED == 0x400 in
-        // BrnPropEntityModule_PreScene.cpp:289, KU_UPDATESET_USE_REPLAY_INTERFACE == 0x100
-        // in WorldBridgeRaceCarToPropModule.cpp:96), and this follows their convention.
-        const BrnUpdateSet KU_UPDATESET_SIM_PAUSED = 0x1;
-
-        // ------------------------------------------------------------------
-        // The seed of the recycle scan's running maximum in BOTH slot brokers
-        // (0x822E0E14 and 0x822E1224, `lfs f31, flt_82002138`).
-        //
-        // VALUE MEASURED: flt_82002138 == 0.01f. It is a shared rodata float, decoded
-        // identically (0.0099999998) in eight other ARTIST exports' pseudocode -- e.g.
-        // BrnDirector::Camera::Utils::Looker::Parameters::Construct @0x821F8D80 and
-        // CollisionPolicyAttachedToVehicle::UpdateRadius @0x8220E4D0 -- so the reading does
-        // not rest on this one function's decompilation.
-        //
-        // ROLE MEASURED: the scan keeps the slot with the LARGEST mfTimeInSim, and this is
-        // the initial best. A pool whose every resident has been in the sim for less than
-        // 0.01 s therefore yields NO recycle candidate and the broker fails -- i.e. a prop
-        // or part cannot be evicted in the same ~frame it was admitted.
-        //
-        // Written as a literal at its two uses: the unit's constant block (0x82014438..0x82014ABB) has no word for it.
-
-        // ------------------------------------------------------------------
-        // The seed value the two slot brokers write into their `evicted id` out-parameter
-        // when nothing was evicted: `lis rN, 0x300` == 0x03000000.
-        //
-        // That is a PropEntityID with owner E_ENTITYTYPE_PROP (== 3) at KU_OWNER_BASE and a
-        // zero entity/part payload -- the compiler's fold of a default-constructed prop
-        // handle, the same fold BrnPropZoneManager.cpp:1025 documents for the sibling
-        // PropVolumeInstanceID. PropEntityID's committed default constructor is trivial (it
-        // does NOT seed the owner byte), so the seed is written explicitly here rather than
-        // relying on the declaration.
-        //
-        // NOTE the value is deliberately NOT built with the explicit PropEntityID(u32)
-        // constructor: that one is a real out-of-line X360 symbol (0x822B7888) with an
-        // owner tripwire, and the asm calls no such thing here -- it materialises a
-        // constant.
-        PropEntityID MakeDefaultPropEntityId()
-        {
-            PropEntityID lId;
-            lId.mEntityId =
-                static_cast<u32>( E_ENTITYTYPE_PROP ) << PropEntityID::KU_OWNER_BASE;
-            return lId;
-        }
-    }
-
-    // ========================================================================
-    // PropCellManager::GetPhysicalPropSlot   @ 0x822E11C0
-    // ------------------------------------------------------------------------
-    // ⭐ NON-LEDGER, NEW 2026-08-18 (wave Q keystone, group 7). Declared in
-    // BrnPropCellManager.h, bodied nowhere in the tree until now; ChangePropState (group 4,
-    // via the PropZoneManager forwarder) and every future physical-prop promotion is an
-    // unresolved external without it. `cl /c` cannot see that, which is exactly why the
-    // spec lists it under "ledger-`reviewed` != implemented".
-    //
-    // Claim a slot in the 15-entry physical-prop pool for lEntityId:
-    //   * if a slot is free, take it, seed its bookkeeping, and report "no eviction";
-    //   * otherwise EVICT the prop that has been resident LONGEST (largest mfTimeInSim),
-    //     hand its id back to the caller and re-seat the slot on lEntityId;
-    //   * if the pool is full AND no resident qualifies, fail with a -1 slot.
-    //
-    // SIGNATURE (prologue 0x822E11D0..0x822E11E8, measured): r3 this, r4 lEntityId,
-    // r5 -> lriSlot, r6 -> lrEvictedId, r7 -> lrbEvicted. That is the committed
-    // declaration exactly.
-    //
-    // ⚠️ MEASURED ODDITY, reproduced: the console does NOT clear the pool bit on the
-    // eviction path (it is already set) and it does NOT touch mfTimeInSim on the failure
-    // path. Both are as-shipped.
-    // ========================================================================
-    bool PropCellManager::GetPhysicalPropSlot( PropEntityID lEntityId, s32& lriSlot,
-                                               PropEntityID& lrEvictedId, bool& lrbEvicted )
-    {
-        // 0x822E11EC..0x822E1328. The console open-codes find-first-clear-bit over
-        // mPhysicalProps' single 64-bit field (`ld` / `cmpdi -1` to skip an all-ones field,
-        // then `not` + isolate-lowest-set-bit + `cntlzd`), and treats BOTH "ran past the
-        // capacity" (`cmpwi r31, 0xF ; bge`) and "came back -1" (`cmpwi r31, -1 ; beq`) as
-        // "no free slot". BitArray<15>::GetFirstZeroBit is that same idiom and collapses
-        // both escapes into its KI_INVALID_BITINDEX return.
-        const s32 liFreeSlot = mPhysicalProps.GetFirstZeroBit();
-
-        if ( liFreeSlot != CgsContainers::BitArray<KU_MAX_PHYSICAL_PROPS>::KI_INVALID_BITINDEX )
-        {
-            // 0x822E132C -- SetBit's own bounds tripwire (CgsBitArray.h:222). Its X360
-            // message is StrStream-built ("Index: " << i << ", Number of bits: " << 15);
-            // collapsed to a plain CGS_ASSERT per this TU's convention, literal verbatim.
-
-            // 0x822E13DC..0x822E1438, in asm store order.
-            mPhysicalProps.SetBit( static_cast<u32>( liFreeSlot ) );
-            maPhysicalPropParams[liFreeSlot].mfTimeInSim = 0.0f;
-            maPhysicalPropParams[liFreeSlot].mEntityId   = lEntityId;
-
-            lriSlot     = liFreeSlot;
-            lrEvictedId = MakeDefaultPropEntityId();
-            lrbEvicted  = false;
-            return true;
-        }
-
-        // ---- the pool is full: pick the longest-resident slot ------------------------
-        // 0x822E1210..0x822E1544. f31 is seeded from flt_82002138 == 0.01f, so a slot whose
-        // mfTimeInSim has not yet reached 0.01 s is never recycled.
-        f32 lfLongestTimeInSim = 0.01f;
-        s32 liRecycleIndex     = -1;
-
-        for ( s32 liSlot = 0; liSlot < static_cast<s32>( KU_MAX_PHYSICAL_PROPS ); ++liSlot )
-        {
-            // 0x822E1274 -- IsBitSet's bounds tripwire (CgsBitArray.h:203), StrStream-built
-            // ("invalid index : " << i << " < " << 15); collapsed, literal verbatim. It is
-            // unreachable with this loop bound, exactly as in the console.
-
-            // 0x822E14CC..0x822E1518 (BrnPropCellManager.cpp:1091). Every occupied-pool slot
-            // must be marked in the bit array; the whole pool is occupied on this path.
-            CGS_ASSERT_AT( mPhysicalProps.IsBitSet( liSlot ),
-                        "mPhysicalProps.IsBitSet( liRecycleIndex )" , CGS_ARTIST_FILE_BRNPROPCELLMANAGER_CPP, 1091);
-
-            // 0x822E1520..0x822E1530. See the NaN-polarity note in the banner: the console's
-            // `blt` skips the update ONLY on an ordered less-than, so the negated ordered
-            // predicate is the faithful spelling.
-            const f32 lfTimeInSim = maPhysicalPropParams[liSlot].mfTimeInSim;
-            if ( !( lfTimeInSim < lfLongestTimeInSim ) )
-            {
-                lfLongestTimeInSim = lfTimeInSim;
-                liRecycleIndex     = liSlot;
-            }
-        }
-
-        if ( liRecycleIndex == -1 )
-        {
-            // 0x822E1550..0x822E1570 -- nothing recyclable.
-            lriSlot     = -1;
-            lrEvictedId = MakeDefaultPropEntityId();
-            lrbEvicted  = false;
-            return false;
-        }
-
-        // 0x822E1580..0x822E15EC. The console reads the resident id's OWNER byte and fires
-        // the prop tripwire before handing it back (`lbzx r11, r31, r22 ; cmplwi r11, 3`);
-        // that is PropEntityID::AssertIsProp folded at the point of the read. (Its part-slot
-        // twin at 0x822E1170 does NOT carry this tripwire -- a real asymmetry between the
-        // two shipped bodies, reproduced.)
-        maPhysicalPropParams[liRecycleIndex].mEntityId.AssertIsProp();
-
-        lrEvictedId = maPhysicalPropParams[liRecycleIndex].mEntityId;
-        lrbEvicted  = true;
-
-        maPhysicalPropParams[liRecycleIndex].mfTimeInSim = 0.0f;
-        maPhysicalPropParams[liRecycleIndex].mEntityId   = lEntityId;
-
-        lriSlot = liRecycleIndex;
-        return true;
-    }
-
-    // ========================================================================
-    // PropCellManager::GetPhysicalPartSlot   @ 0x822E0DB0
-    // ------------------------------------------------------------------------
-    // ⭐ NON-LEDGER, NEW 2026-08-18 (wave Q keystone, group 7). Same story as its whole-prop
-    // twin above: declared, never bodied, and ProcessBrokenProps' inner loop turns on it.
-    //
-    // Structurally IDENTICAL to GetPhysicalPropSlot with three differences, all measured:
-    //   * the pool is mPhysicalParts / maPhysicalPartParams, capacity 30 not 15;
-    //   * the assert texts name mPhysicalParts (BrnPropCellManager.cpp:1014, not :1091);
-    //   * the eviction leg does NOT run the owner tripwire on the resident id.
-    // ========================================================================
-    bool PropCellManager::GetPhysicalPartSlot( PropEntityID lEntityId, s32& lriSlot,
-                                               PropEntityID& lrEvictedId, bool& lrbEvicted )
-    {
-        // 0x822E0DDC..0x822E0F18 -- find-first-clear-bit, both escapes folded (see the twin).
-        const s32 liFreeSlot = mPhysicalParts.GetFirstZeroBit();
-
-        if ( liFreeSlot != CgsContainers::BitArray<KU_MAX_PHYSICAL_PARTS>::KI_INVALID_BITINDEX )
-        {
-            // 0x822E0F1C -- SetBit bounds tripwire (CgsBitArray.h:222).
-
-            // 0x822E0FCC..0x822E1028, in asm store order.
-            mPhysicalParts.SetBit( static_cast<u32>( liFreeSlot ) );
-            maPhysicalPartParams[liFreeSlot].mfTimeInSim = 0.0f;
-            maPhysicalPartParams[liFreeSlot].mEntityId   = lEntityId;
-
-            lriSlot     = liFreeSlot;
-            lrEvictedId = MakeDefaultPropEntityId();
-            lrbEvicted  = false;
-            return true;
-        }
-
-        // ---- the pool is full: pick the longest-resident slot ------------------------
-        f32 lfLongestTimeInSim = 0.01f;   // flt_82002138
-        s32 liRecycleIndex     = -1;
-
-        for ( s32 liSlot = 0; liSlot < static_cast<s32>( KU_MAX_PHYSICAL_PARTS ); ++liSlot )
-        {
-            // 0x822E0E64 -- IsBitSet bounds tripwire (CgsBitArray.h:203).
-
-            // 0x822E10BC..0x822E1108 (BrnPropCellManager.cpp:1014).
-            CGS_ASSERT_AT( mPhysicalParts.IsBitSet( liSlot ),
-                        "mPhysicalParts.IsBitSet( liRecycleIndex )" , CGS_ARTIST_FILE_BRNPROPCELLMANAGER_CPP, 1014);
-
-            // 0x822E110C..0x822E1120 -- negated ordered predicate; see the banner.
-            const f32 lfTimeInSim = maPhysicalPartParams[liSlot].mfTimeInSim;
-            if ( !( lfTimeInSim < lfLongestTimeInSim ) )
-            {
-                lfLongestTimeInSim = lfTimeInSim;
-                liRecycleIndex     = liSlot;
-            }
-        }
-
-        if ( liRecycleIndex == -1 )
-        {
-            // 0x822E1140..0x822E1160.
-            lriSlot     = -1;
-            lrEvictedId = MakeDefaultPropEntityId();
-            lrbEvicted  = false;
-            return false;
-        }
-
-        // 0x822E1170..0x822E11B0. No owner tripwire here (contrast the whole-prop twin).
-        lrEvictedId = maPhysicalPartParams[liRecycleIndex].mEntityId;
-        lrbEvicted  = true;
-
-        maPhysicalPartParams[liRecycleIndex].mfTimeInSim = 0.0f;
-        maPhysicalPartParams[liRecycleIndex].mEntityId   = lEntityId;
-
-        lriSlot = liRecycleIndex;
-        return true;
-    }
-
-    // ========================================================================
-    // PropEntityModule::ProcessBrokenProps   @ 0x822EEFA0   (363 insns)
-    // DWARF BrnPropEntityModule.cpp:1430.
-    // ------------------------------------------------------------------------
-    // Retire the props the PHYSICS side reported broken last frame, and re-issue them as
-    // PARTS. For each id in maRecentlyBrokenProps:
-    //   * skip it entirely if it is already E_MOVED;
-    //   * release the whole-prop physics slot, tell the prop manager to drop the whole-prop
-    //     rigid body, and decrement the in-sim prop population;
-    //   * then, for every part of the prop type in turn, broker a PART slot -- evicting the
-    //     longest-resident part if the 30-slot pool is full (and appending the evicted id to
-    //     maRecentlyRecycledParts so PreSceneUpdate can pull it out of the scene next frame)
-    //     -- mark the part physical, seat it at the prop's pose offset by that part's
-    //     design-time offset, and enqueue an AddPartInstance.
-    // Finally clear the broken list.
-    //
-    // ⚠️ MEASURED: lpInput (r4) is NEVER READ. The prologue moves r3 -> r29 and r5 -> r22 and
-    // leaves r4 untouched; no later instruction reads it before the first call clobbers it.
-    // The parameter is declared because the CALLER passes it (PrePhysicsUpdate @0x82303100
-    // sets r4 = lpInput, r5 = lpOutput) and because the DWARF declares it. Left unnamed.
-    //
-    // r23 == this + 0x280 == &mZoneManager throughout, and PropCellManager is embedded at
-    // offset 0 inside it -- which is why the raw asm appears to call PropCellManager methods
-    // on the zone manager's address (gotcha 2: three classes on one pointer). The calls below
-    // go through the de-inlined PropZoneManager forwarders, per the keystone's convention.
-    // ========================================================================
-    void PropEntityModule::ProcessBrokenProps( const PropEntityIO::InputBuffer_PrePhysics* /*lpInput*/,
-                                               PropEntityIO::OutputBuffer_PrePhysics* lpOutput )
-    {
-        for ( u32 luIndex = 0; luIndex < maRecentlyBrokenProps.GetLength(); ++luIndex )                  // DWARF :1432
-        {
-            PropEntityID lEntityId = maRecentlyBrokenProps[ luIndex ];                                   // :1438
-            PropEntityInstance* lpInstance = mZoneManager.GetProp( lEntityId );                          // :1440
-
-            // @0x822EF180: a prop recycled between the break and this call has no body to give up.
-            if ( lpInstance->GetState() != E_MOVED )                                                     // :1443
-            {
-                CGS_ASSERT_AT( lpInstance->IsSmashable(), "lpInstance->IsSmashable()", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 1470 );
-                CGS_ASSERT_AT( lpInstance->IsSmashed(), "lpInstance->IsSmashed()", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 1471 );
-
-                Vector3 lTemp;                                                                           // :1451
-                const BrnPhysics::Props::PropTypeData* lpType =                                          // :1456
-                    mpPropPhysicsDataHeader->GetType( lpInstance->GetTypeId() );
-
-                // The whole prop's body is released.
-                mZoneManager.FreePhysicalPropSlot( lpInstance->GetPhysicsIndex() );
-                lpOutput->GetPropInputInterface()->RemovePropInstance( lEntityId, lpInstance->GetPhysicsIndex() );   // :1460
-                mZoneManager.DecrementNumberOfPropsInSim( 1 );
-
-                // The scene ids of the parts count from one: part 0 is the prop itself.
-                lEntityId.SetPartIndex( 1 );                                                             // 0x822EF2CC
-                for ( s32 liIndex = 0; liIndex < static_cast<s32>( lpType->GetNumberOfParts() ); ++liIndex )   // :1465
-                {
-                    PropPartEntityInstance* lpPart = mZoneManager.GetPart( lEntityId );                  // :1468
-                    s32 liPhysicalPartSlot;                                                              // :1469
-                    Matrix44Affine lPartTransform;                                                       // :1470
-                    CGS_ASSERT_AT( lpPart != 0, "lpPart != NULL", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 1495 );
-                    PropEntityID lRecycledEntityId;                                                      // :1476
-                    bool lbRecycled;                                                                     // :1477
-
-                    if ( mZoneManager.GetPhysicalPartSlot( lEntityId, liPhysicalPartSlot, lRecycledEntityId, lbRecycled ) )   // :1479
-                    {
-                        if ( lbRecycled )                                                                // :1484
-                        {
-                            mZoneManager.GetPart( lRecycledEntityId )->mbPhysical = false;               // :1486
-                            lpOutput->GetPropInputInterface()->RemovePartInstance( lRecycledEntityId, liPhysicalPartSlot );
-                            if ( !maRecentlyRecycledParts.IsFull() )                                     // :1490
-                            {
-                                maRecentlyRecycledParts.Append( lRecycledEntityId );
-                            }
-                        }
-                        else
-                        {
-                            mZoneManager.IncrementNumberOfPartsInSim( 1 );
-                        }
-
-                        CGS_ASSERT_AT( lpPart->mbPhysical == false, "lpPart->mbPhysical == false", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 1523 );
-                        lpPart->mbPhysical      = true;                                                  // 0x822EF3EC
-                        lpPart->mu8PhysicsIndex = static_cast<u8>( liPhysicalPartSlot );
-
-                        // @0x822EF3F4..0x822EF454: the part's body starts at its offset in the prop's frame.
-                        lPartTransform = lpInstance->GetWorldTransform();
-                        lPartTransform.Pos() += rw::math::vpu::TransformVector( lpType->maParts[ liIndex ].GetOffset(),
-                                                                               lPartTransform );
-
-                        lpOutput->GetPropInputInterface()->AddPartInstance( lEntityId, lpInstance->GetTypeId(), liIndex,   // :1515
-                                                                            lPartTransform, liPhysicalPartSlot );
-
-                        // @0x822EF4EC: a part without a free body leaves the id on the same part index.
-                        lEntityId.SetPartIndex( lEntityId.GetPartIndex() + 1 );
-                    }
-                }
-            }
-        }
-
-        maRecentlyBrokenProps.Clear();                                                                   // 0x822EF540
-    }
-
-    // ========================================================================
-    // PropEntityModule::PrePhysicsUpdate   @ 0x82303048   (100 insns)
-    // ------------------------------------------------------------------------
-    // The prop module's pre-physics tick, and the DRIVER of both broken-prop retirement and
-    // potential-contact routing. WorldModule::EntityModulePrePhysicsUpdate
-    // (BrnWorldModule.cpp:1688) calls it once per frame inside miPhysicsPropPrePhysicsUpdatePM.
-    //
-    // REGISTER -> PARAMETER MAP (prologue 0x82303054..0x82303064, measured):
-    //   r3 -> r31 this | r4 UNUSED | r5 UNUSED | r6 -> r24 lpInput | r7 -> r23 lpOutput
-    //   | r8 -> r30 lUpdateSet
-    // r4/r5 are the two IOBufferStacks; this body never touches them (it neither creates nor
-    // destroys a buffer -- WorldModule does that around the call). They are declared because
-    // the committed signature and every sibling entity module's PrePhysicsUpdate carry them,
-    // and because the arguments after them depend on their positions. Left unnamed.
-    // NOTE this is NOT the float-skips-its-GPR-slot case (gotcha 3): both dead registers hold
-    // real pointer parameters that the body simply does not read.
-    // ========================================================================
-    void PropEntityModule::PrePhysicsUpdate( CgsModule::IOBufferStack* /*lpInputBufferStack*/,
-                                             CgsModule::IOBufferStack* /*lpOutputBufferStack*/,
-                                             PropEntityIO::InputBuffer_PrePhysics* lpInput,
-                                             PropEntityIO::OutputBuffer_PrePhysics* lpOutput,
-                                             BrnUpdateSet lUpdateSet )
-    {
-        bool lbSimPaused = ( lUpdateSet & KU_UPDATESET_SIM_PAUSED ) != 0;                                // DWARF :1109
-
-        lpOutput->LockForWrite();                                                                        // :1112
-        lpInput->LockForRead();                                                                          // :1113
-
-        if ( !lbSimPaused )                                                                              // :1115
-        {
-            // Restores queued by the previous frame's reset props go to the traffic system.
-            mZoneManager.SendTrafficLightRestoreEvents( lpOutput );
-
-            // @0x82303090..0x823030F8: where the player's car was put back on the track.
-            const PropEntityIO::InputBuffer_PrePhysics::ResetOnTrackResultQueue* lpResultQueue =         // :1121
-                lpInput->GetResetOnTrackResultQueue();
-            for ( s32 liResetEventIndex = 0; liResetEventIndex < lpResultQueue->GetLength(); ++liResetEventIndex )   // :1122
-            {
-                const BrnAI::AIModuleIO::ResetOnTrackResult* lpResetEvent = &lpResultQueue->GetEvent( liResetEventIndex );   // :1124
-                Vector3 lResetPosition = lpResetEvent->GetResetPosition();                               // :1125
-                if ( lpResetEvent->GetGlobalRaceCarIndex() == mu8PlayerIndex )                           // :1127
-                {
-                    mbPlayerWasJustReset     = true;
-                    mLastPlayerResetPosition = lResetPosition;
-                }
-            }
-
-            ProcessBrokenProps( lpInput, lpOutput );                                                     // :1134
-            ProcessPotentialContacts( lpInput, lpOutput );                                               // :1136
-            ++miUpdatesSinceLastSimPause;                                                                // 0x82303128
-        }
-        else
-        {
-            miUpdatesSinceLastSimPause = 0;                                                              // 0x82303144
-            CGS_ASSERT_STREAM_AT( lpInput->GetPotentialContactQueue()->GetLength() == 0,                 // :1149
-                                  "Received potential contacts in a paused update", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 1171 );
-        }
-
-        lpInput->UnlockForRead();                                                                        // :1152
-        lpOutput->UnlockForWrite();
-    }
-}
-
-// ============================================================================
-// FOLDED FROM PropEntityModule_wQ2_01.cpp (wave Q2) on 2026-09-15 by tools/work/fold_partfiles.py.
-// The partfile's own header follows verbatim (its address annotations are the
-// evidence trail); its bodies come after it.
-// ============================================================================
-// ============================================================================
-// b5-decomp/src/GameSource/World/EntityModules/PropEntityModule/PropEntityModule_wQ2_01.cpp
-//
-// WAVE Q ROUND 2 (2026-08-18) -- the replay half of the BREAKABLE-PROPS keystone that
-// round 1 reconstructed completely but could not compile.  Round 1 parked three bodies on
-// BrnReplays::PropSerialiserFrame; the round-2 replay-frame owner has now landed the
-// frame's nine real sub-arrays and its Get{Prop,Part}Transform accessors
-// (scratchpad/waveQ2/replays.owner.md), so the prop-render body lands here.
-//
-// LEDGER TUs (one class, two ids):
-//   GameSource/Unity/../World/EntityModules/PropEntityModule/BrnPropEntityModule.cpp
-//   class:BrnWorld::PropEntityModule
-//
-// BODIED HERE (1 of 3):
-//   BrnWorld::PropEntityModule::RenderReplayProp          @0x822EF968  (77 insns)
-//
-// STILL PARKED (2 of 3) -- ONE remaining blocker, and it is NOT the frame:
-//   BrnWorld::PropEntityModule::ReplayUpdatePropsInScene  @0x822DB370  (355 insns)
-//   BrnWorld::PropEntityModule::ReplayUpdatePartsInScene  @0x822DB900  (393 insns)
-//     -> scratchpad/waveQ2/parked/PropEntityModule_01_ReplayUpdatePropsInScene.cpp
-//     -> scratchpad/waveQ2/parked/PropEntityModule_01_ReplayUpdatePartsInScene.cpp
-//   Their frame reads are now fully expressible (maPropPositions / maTypes /
-//   maPartPositions / maPartTypes / maPartIds all exist).  What they still cannot say is
-//   the scene write: both push a BARE POSITION through
-//   CgsSceneManager::SceneManagerIO::InSceneUpdateInterface::SetEntityPosition, and this
-//   tree declares only `SetEntityPosition(u32, const Matrix44Affine&)`.  The DecFIGS DWARF
-//   declares exactly one form and it is the other one --
-//   references/DecFIGS/dwarfdump/GameShared/GameClasses/SceneManager/
-//   CgsSceneManagerIO_SceneUpdate.h:446 (source line :346)
-//   `void SetEntityPosition(EntityId, Vector3);`.  See the parked banners.
-//
-// ---- SOURCES ---------------------------------------------------------------------
-//  * RAW X360 ASSEMBLY, .ida-exports/BURNOUT_X360_ARTIST.XEX/0x822EF968.json, read as
-//    `assembly` and decoded instruction by instruction.  (The Hex-Rays pseudocode types
-//    this function `_DWORD *(int, unsigned int, int, int, double)` and mislabels the
-//    variadic tail -- it is not used for anything below.)  77 instructions COUNTED:
-//    0x822EF968..0x822EFA98 inclusive, /4, +1.
-//  * scratchpad/waveQ2/replays.owner.md sections 6 and 7 for the landed member spelling.
-//  * scratchpad/waveQ/round1/PropEntityModule_G2.md for the round-1 verifier's
-//    instruction-by-instruction confirmation of this body (no MUST_FIX was filed against
-//    RenderReplayProp itself; the two MUST_FIXes in that report are GetDesiredState's,
-//    already committed in PropEntityModule_wQ_02.cpp).
-//
-// ---- CALLEES (the export's own `xrefs_from`, MEASURED -- every one has a body) -----
-//   0x822A4090  BrnReplays::PropEntitySerialiser::GetStaticLayout
-//                 -> BrnReplayPropEntitySerialiser.cpp:43
-//   0x822AA638  BrnReplayArray<u16,254>::operator[](u8)   [IDA prints this symbol
-//                 TRUNCATED as "BrnReplays::DefaultAreDiffere" -- gotcha 6; the real
-//                 identity is fixed by its stride-2 / count-at-+0x1FC guard]
-//                 -> generic inline in BrnReplayArray.h + the committed explicit
-//                    instantiation GameSource/Replays/Array_u16_254_operator_index.cpp
-//   0x822BB920  BrnReplays::PropSerialiserFrame::GetPropTransform
-//                 -> BrnReplayPropSerialiserFrame_wQ2_owner.cpp:225 (landed this round)
-//   0x822DC010  BrnWorld::PropEntityModule::RenderPropAndCoronas
-//                 -> BrnPropEntityModule_Render.cpp:429
-//   plus CgsDev::Assert::Begin/Fire/EndAssert (CGS_ASSERT) and __savegprlr_24 (helper).
-// `xrefs_to` has EXACTLY ONE entry: PropEntityModule::GenerateDispatchLists @0x822FB4F0.
-// Note what is NOT in xrefs_from: PropGraphicsManager::GetPropGraphics -- confirming from
-// the export itself that the console inlined it (see note 3 below).
-//
-// ---- WHAT CHANGED SINCE THE PARKED COPY (re-derived, per the round-2 brief) --------
-//  1. `maPropTypes` -> `maTypes`.  The round-1 park banner guessed the name; the landed
-//     one is ATTESTED VERBATIM by the streamed assert literal " maTypes.GetLength(): "
-//     that PropSerialiserFrame::KeyFrameRead/Read/Write build
-//     (BrnReplayPropEntitySerialiser.h:420/:421).  The park banner's pad-arithmetic recipe
-//     ("shrink maPad27ED by one byte") is moot -- the whole pad ladder is gone.
-//  2. The park banner's `Matrix44Affine GetPropTransform(u8) const` request landed exactly
-//     as written, at BrnReplayPropSerialiserFrame.h:301.
-//  3. THE EXPLICIT `CGS_ASSERT( luType < KU_MAX_PROP_TYPES )` IS DELETED -- it was a
-//     double-fire.  MEASURED: the assert the console fires at 0x822EF9F0..0x822EFA0C cites
-//     BrnPropZoneManager.cpp:1034 with the literal "luType < BrnPhysics::Props::KU_MAX_PROP"
-//     -- i.e. it is PropGraphicsManager::GetPropGraphics' OWN assert, inlined here together
-//     with its table read.  That read is FIVE instructions, transcribed verbatim (an
-//     earlier banner quoted a three-instruction `lwzx r4,r11,0xD21C4` form that does not
-//     exist -- `lwzx` takes two register operands):
-//         0x822EFA10  slwi  r11, r31, 3
-//         0x822EFA14  lis   r10, 0xD
-//         0x822EFA18  add   r11, r11, r29
-//         0x822EFA1C  ori   r10, r10, 0x21C4      # 0xD21C4
-//         0x822EFA20  lwzx  r4, r11, r10
-//     -- in effect `r4 = *(this + 0xD21C4 + 8*type)`; the module-relative 0xD21C4 is
-//     mPropGraphicsManager and the ×8 stride is that manager's PropGraphicsReference.
-//     The committed de-inlined accessor already carries that identical CGS_ASSERT
-//     (BrnPropZoneManager.cpp:203), so restating it here would fire it TWICE where the
-//     console fires it once.  Calling GetPropGraphics at this point in the sequence
-//     reproduces the console firing exactly (AGENTS.md "undo compiler optimizations").
-//
-// ---- CONSOLE-OFFSET DISCIPLINE (gotcha 1) -----------------------------------------
-// Not one console offset, stride or size appears in the code below.  The decode used to
-// READ the asm is recorded here as PROVENANCE ONLY:
-//     this + 0x0D3180   mPropEntitySerialiser  (0x822EF990 `addis r31,r29,0xD ; addi 0x3180`)
-//     this + 0x0D21C4   mPropGraphicsManager   (0x822EFA1C, indexed `slwi r11,type,3`)
-//     staticLayout + 0x3A20  == mLiveFrame     (0x822EF9B4 / 0x822EF9DC)
-//     liveFrame    + 0x25F0  == maTypes        (0x822EF9BC)
-// Every one of them is reached BY NAME below.
-//
-// ---- gotchas 3 and 4, checked -----------------------------------------------------
-//  * gotcha 3 (a float rides an FPR and SKIPS its GPR slot): this is precisely why the
-//    parameter list below has no parameter in the r7 slot -- `f1` (lfLodDistanceZoomScale)
-//    consumes it.  The same rule one slot later is why RenderPropAndCoronas' `r9` is empty.
-//    Both halves of the map are proved by the forwarding stores at 0x822EFA2C..0x822EFA84,
-//    which copy each incoming stack slot to the outgoing one 0x10 bytes higher.
-//  * gotcha 4 (PPC NaN polarity): NOT APPLICABLE -- this function performs no floating
-//    point compare.  Its only float, f1, is moved (`fmr f1,f31`) and never tested.  The
-//    two integer branches are `blt cr6` on an unsigned compare and `beq cr6` on a null
-//    test; neither has a NaN reading.
-// ============================================================================
-
-// ---- THE WAVE-Q IMPLEMENTER INCLUDE SET (spec section 5) --------------------------
-// ---------------------------------------------------------------------------------
-
-namespace BrnWorld
-{
-    // ---- SIGNATURE PIN (gotcha 11) -------------------------------------------------
-    // RenderReplayProp is NOT virtual: it is a plain public member of PropEntityModule
-    // (BrnPropEntityModule.h -- the `public:` at :264 is the last access specifier before
-    // :378), and the export's `xrefs_to` list has EXACTLY ONE entry,
-    // PropEntityModule::GenerateDispatchLists @0x822FB4F0 -- a direct `bl`, no vtable slot.
-    // So there is no override to bind.  What IS worth pinning is that the definition binds
-    // to the DECLARATION
-    // at BrnPropEntityModule.h:378 and not to some future overload of the same name: taking
-    // a member pointer at the declared type makes a parameter-type drift a compile error
-    // here rather than an unbodied declaration at link time.
-    namespace
-    {
-        typedef void ( PropEntityModule::*RenderReplayPropFn )(
-            PropEntityID, DispatchFrame*, Matrix44::InParam, Vector3::InParam, f32,
-            s32, s32, s32, bool, const ShaderLodInfo*, bool, const BrnParticle::VFXProp*, bool,
-            BrnCoronaManager::BrnSubmissionInterface* );
-        const RenderReplayPropFn KP_RENDER_REPLAY_PROP = &PropEntityModule::RenderReplayProp;
-    }
-
-    // ========================================================================
-    // PropEntityModule::RenderReplayProp  @ 0x822EF968  (77 insns, counted)
-    //
-    // The playback-time draw of ONE recorded prop: resolve its recorded type and world
-    // transform out of the replay frame, look the graphics record up in
-    // mPropGraphicsManager, and forward the entire render tail to RenderPropAndCoronas.
-    // There is no logic of its own beyond the two lookups and the null early-out.
-    //
-    // PARAMETER MAP -- this is a MEASURED PER-PARAMETER MAP, not a rule to re-derive from.
-    // Every entry below is read straight off the forwarding stores at 0x822EFA2C..0x822EFA84.
-    // Stack slots are named by their SLOT BASE; on this big-endian target a 4-byte value
-    // lands at slot+4 and a bool at slot+7, which is the address the cited instruction uses.
-    //
-    // ⚠️ THE ROUND-1/2 "SAVE-AREA RULE" THAT USED TO SIT HERE WAS WRONG AND IS DELETED.
-    // It said "the save area starts at incoming-SP + 0x14, 8 bytes per parameter".  0x14 is
-    // not 8-byte aligned, and every slot measured below IS (0x60/0x68/0x70/0x78/0x80/0x88
-    // incoming), so no 8-byte ladder can start there; 0x14 + 8*9 == 0x5C, one slot short of
-    // the measured 0x60.  The rule that DOES reproduce all six incoming and all eight
-    // outgoing offsets, checked arithmetically below, is: save area at incoming-SP + 0x08
-    // (X360 linkage area = back chain @0x00 + saved LR @0x04); 8 bytes per scalar in
-    // DECLARATION order; a __vector4 rides v1, consumes NO GPR, but DOES take a 16-byte,
-    // 16-byte-ALIGNED save-area slot; a float rides f1, BURNS its GPR (gotcha 3) and takes
-    // its own 8-byte slot.  Worked through for this function:
-    //     this@0x08  id@0x10  dispatch@0x18  viewproj@0x20  [align 0x28->0x30]
-    //     vector@0x30..0x40  f1@0x40  modelOnly@0x48  opaque@0x50  transparent@0x58
-    //     envMap@0x60(byte 0x67)  shaderLod@0x68(word 0x6C)  coronas@0x70(byte 0x77)
-    //     vfx@0x78(word 0x7C)  zOnly@0x80(byte 0x87)  iface@0x88(word 0x8C)   -- 6/6 exact.
-    // Note the GPR ladder and the save-area ladder are SEPARATE counters here: the vector
-    // advances only the save-area ladder, which is why the last three GPR arguments are
-    // r8/r9/r10 while their slots are 0x48/0x50/0x58.
-    // THE SAME WRONG SENTENCE STILL SITS IN BrnPropEntityModule.h:365-366 (and that header's
-    // table at :372-375 uses the same slot+4 labelling as the old table below) -- that file
-    // is not this partfile's to edit; the header's owner should apply the identical
-    // correction so the wrong rule stops propagating.
-    //
-    //     incoming                    ->  outgoing (RenderPropAndCoronas)
-    //     r4  lPropEntityId           ->  (consumed: GetEntityIndex)
-    //     r5  dispatch frame          ->  r7          (0x822EFA44  mr r7, r28)
-    //     r6  view-projection         ->  r8          (0x822EFA3C  mr r8, r27)
-    //     v1  camera position         ->  v1          (0x822EFA30  vmr128 v1, v127)
-    //     f1  lod zoom scale          ->  f1          (0x822EFA48  fmr f1, f31)
-    //     r8  model-only list         ->  r10         (0x822EFA34  mr r10, r26)
-    //     r9  opaque list             ->  slot 0x60   (0x822EFA40  stw r25, var_DC == +0x64)
-    //     r10 transparent list        ->  slot 0x68   (0x822EFA38  stw r24, var_D4 == +0x6C)
-    //     slot 0x60 envMap  (bool)    ->  slot 0x70   (0x822EFA7C lbz arg_67 / 0x822EFA80
-    //                                                  stb var_C9 == +0x77)
-    //     slot 0x68 shaderLodInfo     ->  slot 0x78   (0x822EFA74 lwz arg_6C / 0x822EFA78
-    //                                                  stw var_C4 == +0x7C)
-    //     slot 0x70 renderCoronas     ->  slot 0x80   (0x822EFA6C lbz arg_77 / 0x822EFA70
-    //                                                  stb var_B9 == +0x87)
-    //     slot 0x78 VFX prop table    ->  slot 0x88   (0x822EFA64 lwz arg_7C / 0x822EFA68
-    //                                                  stw var_B4 == +0x8C)
-    //     slot 0x80 zOnly   (bool)    ->  slot 0x90   (0x822EFA58 lbz arg_87 / 0x822EFA60
-    //                                                  stb var_A9 == +0x97)
-    //     slot 0x88 corona iface      ->  slot 0x98   (0x822EFA2C lwz arg_8C / 0x822EFA50
-    //                                                  stw var_A4 == +0x9C)
-    //   (var_X displacements are 0x140 - X, the frame being `stwu r1,-0x140`; incoming
-    //    arg_X displacements are 0x140 + X off the post-prologue r1, i.e. X off entry SP.)
-    //   and the three RenderPropAndCoronas parameters this function SUPPLIES itself:
-    //     r4 lpPropGraphics (the manager lookup)
-    //     r5 lpTransform    (0x822EFA54 `addi r5, r1, var_A0` -- the 64-byte sret slot
-    //                        GetPropTransform filled at 0x822EF9D8/0x822EF9E4)
-    //     r6 luPropTypeId   (0x822EFA4C `mr r6, r31`)
-    //
-    // Return type is void: the epilogue sets no result and the `beq loc_822EFA88`
-    // early-out leaves r3 holding a leftover.
-    // ========================================================================
-    void
-    PropEntityModule::RenderReplayProp(
-        PropEntityID lPropEntityId,
-        DispatchFrame* lpDispatchFrame,
-        Matrix44::InParam lCameraViewProjection,
-        Vector3::InParam lCameraPosition,
-        f32 lfLodDistanceZoomScale,
-        s32 liModelOnlyDisplayList,
-        s32 liOpaqueList, s32 liTransparentList,
-        bool lbRenderingEnvironmentMap,
-        const ShaderLodInfo* lpShaderLodInfo,
-        bool lbRenderCoronas,
-        const BrnParticle::VFXProp* lpaProps,
-        bool lbUseZOnlyRendering,
-        BrnCoronaManager::BrnSubmissionInterface* lpCoronaSubmissionInterface )
-    {
-        // 0x822EF9AC `extrwi r30, r4, 14, 8` -- PropEntityID::GetEntityIndex() inlined.
-        //
-        // ASSERT PARITY, MEASURED so note 3's "one firing, not two" claim is not overstated:
-        // the 77-instruction body contains EXACTLY ONE assert triple (BeginAssert /
-        // FireAssert / EndAssert occur once each, at 0x822EF9F0 / 0x822EFA08 / 0x822EFA0C),
-        // and that one is the luType/KU_MAX_PROP_TYPES assert de-inlined below.  The console's
-        // index extraction here is a bare branch-free `extrwi` with no compare and no call,
-        // whereas the tree's PropEntityID::GetEntityIndex (BrnPropEntityID.cpp:35-39) opens
-        // with AssertIsProp().  The field is therefore read straight off the packed word
-        // (EntityId::GetEntityIndex, the bare extrwi at 0x822EF9AC), without the tripwire
-        // the console does not have here.
-        const u32 luPropIndex = lPropEntityId.mEntityId.GetEntityIndex();
-
-        // 0x822EF9B0..0x822EF9CC.  The recorded type, out of the LIVE frame's type table.
-        // The index is truncated to a byte on the way in (0x822EF9B8 `clrlwi r4,r30,24`) --
-        // that is BrnReplayArray<T,N>::operator[](u8)'s own parameter type, and its bounds
-        // assert ("Array index out of bounds: ", BrnReplayArray.h) is the one the console
-        // fires.  The element load is `lhz` (0x822EF9CC), a zero-extended u16 that the rest
-        // of the function carries in a 32-bit register and hands on as the u32
-        // luPropTypeId, so the local is a u32 here too.
-        const u32 luType =
-            mPropEntitySerialiser.GetStaticLayout()
-                ->mLiveFrame.GetPropType( luPropIndex );
-
-        // 0x822EF9D0..0x822EF9E4.  GetStaticLayout() is called a SECOND time here in the
-        // shipped code (it is a checked accessor, so both calls carry its "Static buffer
-        // size is too small" assert); reproduced rather than folded, so no assert firing is
-        // lost.  The transform comes back BY VALUE into the 64-byte stack slot the call
-        // below then points at (r3 is the hidden sret pointer, r4 is &mLiveFrame, r5 the
-        // index -- GetPropTransform does its own `clrlwi r29,r5,24` truncation).
-        const Matrix44Affine lPropTransform =
-            mPropEntitySerialiser.GetStaticLayout()
-                ->mLiveFrame.GetPropTransform( luPropIndex );
-
-        // 0x822EF9E8..0x822EFA28.  The console has PropGraphicsManager::GetPropGraphics
-        // INLINED here -- its bounds assert (0x822EF9E8 `cmplwi cr6,r31,0x1F4`, fired at
-        // 0x822EF9F0 against BrnPropZoneManager.cpp:1034) and then its one-line table read.
-        // De-inlined back to the accessor: see the banner note 3 -- restating the assert
-        // here would fire it twice.  It really does sit AFTER the transform fetch, and it
-        // is NON-GATING: the console asserts and carries straight on into the lookup.
-        //
-        // No assert on the RESULT -- an unregistered type is simply not drawn.
-        const BrnPhysics::Props::PropGraphics* lpPropGraphics =
-            mPropGraphicsManager.GetPropGraphics( luType );
-        if ( lpPropGraphics == 0 )
-        {
-            return;                                        // 0x822EFA28 beq loc_822EFA88
-        }
-
-        // 0x822EFA2C..0x822EFA84 -- the straight forward.
-        RenderPropAndCoronas( lpPropGraphics,
-                              &lPropTransform,
-                              luType,
-                              lpDispatchFrame,
-                              lCameraViewProjection,
-                              lCameraPosition,
-                              lfLodDistanceZoomScale,
-                              liModelOnlyDisplayList,
-                              liOpaqueList,
-                              liTransparentList,
-                              lbRenderingEnvironmentMap,
-                              lpShaderLodInfo,
-                              lbRenderCoronas,
-                              lpaProps,
-                              lbUseZOnlyRendering,
-                              lpCoronaSubmissionInterface );
-    }
-}
-
-// ============================================================================
-// FOLDED FROM PropEntityModule_wQ2_02.cpp (wave Q2) on 2026-09-15 by tools/work/fold_partfiles.py.
-// The partfile's own header follows verbatim (its address annotations are the
-// evidence trail); its bodies come after it.
-// ============================================================================
-// ============================================================================
-// b5-decomp/src/GameSource/World/EntityModules/PropEntityModule/PropEntityModule_wQ2_02.cpp
-//
-// WAVE Q ROUND 2 -- LANDER 02. Two bodies that round 1 reconstructed in full and parked
-// out-of-tree on missing declarations; the round-2 shared-header owners have since landed
-// every one of those declarations, so both bodies come in-tree here.
-//
-//   BrnWorld::PropEntityModule::PostPhysicsUpdate   @0x823031D8  (254 insns -- COUNTED from
-//        .ida-exports/BURNOUT_X360_ARTIST.XEX/0x823031D8.json's `assembly`, 254 lines)
-//   BrnWorld::PropCellManager::RecordPropPositions  @0x822E1988  (197 insns -- COUNTED the
-//        same way from 0x822E1988.json)
-//
-// Round-1 material: scratchpad/waveQ/parked/PropEntityModule_08_PostPhysicsUpdate.cpp and
-// .../PropEntityModule_08_RecordPropPositions.cpp (complete bodies + grounding), and the
-// verifier's MUST_FIX/NIT list in scratchpad/waveQ/round1/PropEntityModule_G8.md.
-// Round-2 owner specs consumed: scratchpad/waveQ2/worldio.owner.md (the IO buffer cluster)
-// and scratchpad/waveQ2/replays.owner.md (PropSerialiserFrame + BaseSerialiser).
-//
-// Ledger TUs: GameSource/Unity/../World/EntityModules/PropEntityModule/BrnPropEntityModule.cpp
-//             and class:BrnWorld::PropEntityModule. (RecordPropPositions is a PropCellManager
-//             member the ledger files `reviewed` with no body anywhere; it is landed here
-//             because PostPhysicsUpdate link-fails without it, exactly as round 1 reported.)
-//
-// ============================================================================
-// WHAT CHANGED FROM THE PARKED TEXT, AND WHY (every item re-derived, not taken on trust)
-// ============================================================================
-// (1) THE MEASURED 87-BYTE HEAP OVERRUN IS GONE. The parked body reached the replay request
-//     interface as `reinterpret_cast<ReplayIO::RequestInterface*>(GetPropInputInterface())`.
-//     BrnPropEntityModuleIO.h had three OutputBuffer_PostPhysics accessors bound one member
-//     out of step, so that getter returned the buffer's LAST byte and RegisterSerialiser
-//     indexed an 88-byte host object starting there. The header now names the members
-//     correctly and the call is `lpOutput->GetReplayRequestInterface()` -- the accessor whose
-//     X360 symbol is 0x822B9FC0 (IDA's truncated "…::GetRep", which is the callee the asm
-//     shows at 0x823032A0).
-//
-// (2) THE PROGRESSION BYTE HAS A REAL MEMBER + THE DWARF'S OWN SETTER NAME.
-//     `SetShouldRequestProgression(true)` -> `RequestPropProgression()`
-//     (BrnPropEntityModuleIO.h:466, DWARF :745). The round-1 request's proposed
-//     CGS_ASSERT(IsBufferLockedForWriting()) was an INVENTED tripwire -- the console's store
-//     at 0x8230321C..0x82303228 is a bare `lis/ori/stbx` with no lock-bit test inlined,
-//     unlike the sibling out-of-line accessors. The landed setter carries no assert; that is
-//     the faithful shape and this file does not add one.
-//
-// (3) THE +0x5B GATE IS REAL AND IT IS NEGATED. Round 1 landed the Write() UNCONDITIONALLY
-//     on the premise that nothing in the image writes BaseSerialiser+0x5B. That premise is
-//     the exact inverse of the truth: BaseSerialiser::Construct @0x8264C280 does
-//     `stb r9, 0x5B(r31)` @0x8264C2C8 with its 6th argument, and PropEntitySerialiser passes
-//     1. Construct has no per-address JSON export, which is why an export-set scan saw no
-//     writer. The byte is homed as `mbSkipModuleSerialise` with the reader
-//     `SkipModuleSerialise()`, and the asm here is unambiguous:
-//         0x823034A8  ori   r11, r11, 0x31DB     ; module+0xD31DB == serialiser+0x5B
-//         0x823034B0  lbzx  r11, r28, r11
-//         0x823034B4  stbx  r17, r28, 0xD31D9    ; mbDataRestored = true  (UNCONDITIONAL)
-//         0x823034B8  cmplwi cr6, r11, 0
-//         0x823034BC  bne   cr6, loc_823035C8    ; non-zero -> return, skipping the Write
-//     So SetDataRestored(true) runs either way and the GetStaticLayout()/Write() pair is
-//     gated. This is the same MUST_FIX the group-3 verifier filed against the twin call in
-//     ReplayPreSceneUpdate; landing the Write unconditionally is NOT behaviour-identical,
-//     because BaseSerialiser::Read/Write move bytes on the replay stream.
-//
-// (4) THE PROPSERIALISERFRAME PAD LADDER IS GONE -- and round 1's unblock recipe for it was
-//     wrong twice over. The frame is NINE BrnReplayArray members (round 1 asked for five and
-//     missed both orientation arrays), and the two count bytes round 1 wanted as bare
-//     `u8 mu8Recorded{Props,Parts}Length` are `maPropPositions.muLength` /
-//     `maPartPositions.muLength`. All eight clears and both count reads below use the landed
-//     spelling (paste table: scratchpad/waveQ2/replays.owner.md §6).
-//
-// (5) WriteProp/WritePart TAKE THE TRANSFORM, NOT THE INSTANCE. Round 1 asked for
-//     `WriteProp(const PropEntityInstance*, u16)`. What landed is
-//     `WriteProp(const Matrix44Affine&, u16)` -- the console reads exactly the four 16-byte
-//     rows at r4+0/+0x10/+0x20/+0x30 and nothing else, and the caller passes the instance
-//     pointer only because mWorldTransform is that class's first member. Call sites below
-//     pass the transform explicitly.
-//
-// (6) THE 254 / 128 THRESHOLD COMMENT WAS WRONG (gotcha 9). Round 1 wrote that 254 "is the u8
-//     count domain BrnReplayArray::KU_MAX_LENGTH names" and that 128 "is a soft warning line,
-//     not the array bound". Both halves are false: 254 and 128 are the CAPACITIES N of
-//     BrnReplayArray<Vector3,254> (frame +0x610, count +0x15F0) and
-//     BrnReplayArray<Vector3,128> (frame +0x27F0, count +0x2FF0). "Replay full" means
-//     literally full. Rewritten at the constants below.
-//
-//
-// ============================================================================
-// CONSOLE-LITERAL DISCIPLINE (gotcha 1)
-// ============================================================================
-// No console offset, stride or size appears in the code below. The asm walks props with the
-// console stride 80 (`slwi 2; add; slwi 4` at 0x822E1AB4 and 0x822E1BE8) -- that is
-// sizeof(PropEntityInstance) ON THE CONSOLE; here every access is `mpaProps[i]` /
-// `mpaPropParts[i]` and the host compiler picks the stride. The frame's eight count bytes are
-// reached through their owning array's `.muLength`, never through 0x15F0-style displacements.
-// The only literals are state-machine enumerators, the two array capacities (spelled from the
-// frame's own KU_MAX_RECORDED_* constants), and the hit-props run length (spelled from the
-// BitArray's own kuNumberOfBitFields, not as a bare 10).
-//
-// NaN POLARITY (gotcha 4): NOT APPLICABLE to either function -- neither touches an FPR. I
-// re-read both `assembly` arrays for fcmpu/fsel/fmr/vcmp: zero hits.
-// PPC FLOAT-ARG ABI (gotcha 3): NOT APPLICABLE -- no float parameter in either signature.
-// EMBEDDED SUB-OBJECT (gotcha 2): 0x82303308 `addi r23, r28, 0x280` builds r23 (NOT r3 -- it
-// becomes r3 only at 0x82303314 `mr r3, r23`; the intervening 0x8230330C `mr r5, r3` captures
-// sub_822CA1E8's RETURN value, the type header). r23 == module + 0x280 is
-// &mZoneManager, whose PropCellManager sits at its offset 0 -- which is why the call goes
-// through PropZoneManager::RecordPropPositions (the committed forwarder,
-// BrnPropZoneManager.cpp:888) and not through a raw cast.
-// ============================================================================
-
-namespace BrnWorld
-{
-    namespace
-    {
-        // The two "the replay frame is full, stop recording" warning thresholds, read straight
-        // off the compares at 0x822E1B44 (`cmplwi r11, 0xFE`) and 0x822E1C24
-        // (`cmplwi r11, 0x80`).
-        //
-        // CORRECTED (round-1 comment was wrong, gotcha 9): BOTH numbers are the CAPACITY N of
-        // the array whose count byte is being tested -- BrnReplayArray<Vector3,254> at frame
-        // +0x610 (count +0x15F0) and BrnReplayArray<Vector3,128> at frame +0x27F0
-        // (count +0x2FF0). Neither is "the u8 count domain" and neither is a soft line below
-        // the real bound: "replay full" means literally full, and the console emits the
-        // warning on the record that fills the array. Spelled from the frame's own constants
-        // so the two can never drift apart.
-        // (the two constants live at BrnReplays namespace scope, beside the frame's other
-        //  capacities -- BrnReplayPropSerialiserFrame.h:145-146.)
-        const u8 KU_PROP_REPLAY_FULL_WARNING      = BrnReplays::KU_MAX_RECORDED_PROPS;   // 254
-        const u8 KU_PROP_PART_REPLAY_FULL_WARNING = BrnReplays::KU_MAX_RECORDED_PARTS;   // 128
-    }
-
-    // ------------------------------------------------------------------------------------
-    // PropEntityModule::PostPhysicsUpdate  @0x823031D8  (254 insns)
-    //
-    // The prop module's post-physics tick. Four phases, in order:
-    //   1. lock the pair of IO buffers and, if the streaming machine is waiting to ask the
-    //      profile for this player's prop progression, raise the request on the output buffer
-    //      and advance the machine;
-    //   2. unless this update set is the light one, run ProcessContacts (the smash recorder)
-    //      and UpdateProps (apply the physics results), each inside its own CPU monitor;
-    //   3. publish the prop serialiser to the frame's replay request interface and unlock;
-    //   4. the replay ladder -- record a frame while recording, or step the
-    //      prepare/restore handshake while entering or leaving playback.
-    //
-    // MEASURED from the 0x823031D8 `assembly`: the parameter map (r3 this, r4/r5 the two
-    // buffer stacks -- both DEAD, no instruction reads them, r6 lpInput, r7 lpOutput,
-    // r8 lUpdateSet); the lock order (LockForWrite on the OUTPUT before LockForRead on the
-    // input, unlocked in the mirrored order); meStreamingMode 4 -> byte, then 5; all three
-    // perf-monitor handles (module +0xD336C / +0xD3370 / +0xD3374); the whole mode ladder and
-    // which flag byte each leg writes; the per-zone loop.
-    // INFERENCE, marked in place: that the open-coded mode sets {1,2,3} and {4,5,6} are
-    // IsRecording() / IsPlaying(); the enumerator NAMES for the raw streaming words 4 and 5;
-    // that the zone record's +0x58 run is maPropsPreviouslyHit.
-    // ------------------------------------------------------------------------------------
-    void PropEntityModule::PostPhysicsUpdate( CgsModule::IOBufferStack* lpInputBufferStack,
-                                              CgsModule::IOBufferStack* lpOutputBufferStack,
-                                              PropEntityIO::InputBuffer_PostPhysics* lpInput,
-                                              PropEntityIO::OutputBuffer_PostPhysics* lpOutput,
-                                              BrnUpdateSet lUpdateSet )
-    {
-        // MEASURED: r4 and r5 are moved nowhere and never read. They are declared because the
-        // caller (WorldModule::EntityModulePostPhysicsUpdate) passes them and because every
-        // sibling tick on this class takes the same five parameters.
-        (void)lpInputBufferStack;
-        (void)lpOutputBufferStack;
-
-        bool lbSimPaused = ( lUpdateSet & 1 ) != 0;                         // DWARF :1703; 0x823031F4 clrlwi r29,r8,31
-
-        lpOutput->LockForWrite();
-        lpInput->LockForRead();
-
-        if ( meStreamingMode == E_REQUESTING_PROFILE_DATA )
-        {
-            // 0x8230321C..0x8230322C: a bare `lis/ori/stbx` of 1 into the buffer's progression
-            // byte, then `stw 5` into meStreamingMode. No lock-bit test is inlined here, so the
-            // setter this calls carries none either.
-            lpOutput->RequestPropProgression();
-            meStreamingMode = E_WAITING_FOR_PROFILE_DATA;
-        }
-
-        // MEASURED: bit 0 of the update set, not bit 8 (`clrlwi r29, r8, 31` at 0x823031F4,
-        // then `bne -> skip` at 0x82303238). The heavy half of the tick is skipped on the
-        // update sets that do not carry a physics result.
-        if ( !lbSimPaused )
-        {
-            CgsDev::PerfMonCpu::StartMonitor( miProcessContactsPM );
-            ProcessContacts( lpInput, lpOutput );
-            CgsDev::PerfMonCpu::StopMonitor( miProcessContactsPM );
-
-            CgsDev::PerfMonCpu::StartMonitor( miUpdatePropsPM );
-            UpdateProps( lpOutput, lpInput->GetUpdatedPropQueue() );
-            CgsDev::PerfMonCpu::StopMonitor( miUpdatePropsPM );
-        }
-
-        // Publish this module's serialiser so the replay manager picks it up when it walks the
-        // frame's request interface. 0x823032A0 calls OutputBuffer_PostPhysics's +0xCB5F0
-        // accessor (IDA's truncated "…::GetRep" == GetReplayRequestInterface @0x822B9FC0) and
-        // feeds the result straight to RegisterSerialiser with r4 == module+0xD3180.
-        lpOutput->GetReplayRequestInterface()->RegisterSerialiser( &mPropEntitySerialiser );
-
-        lpInput->UnlockForRead();
-        lpOutput->UnlockForWrite();
-
-        if ( mPropEntitySerialiser.IsRecording() )
-        {
-            // ---- record one prop frame -------------------------------------------------
-            CgsDev::PerfMonCpu::StartMonitor( miSerialisePM );
-
-            // Snapshot every active cell's props/parts into the live frame. 0x82303308 builds
-            // r23 = module + 0x280 == &mZoneManager (PropCellManager is at its offset 0); it
-            // becomes r3 at 0x82303314, after 0x8230330C `mr r5,r3` has captured the type
-            // header returned by the call at 0x82303304. So this goes through the committed
-            // PropZoneManager forwarder.
-            mZoneManager.RecordPropPositions( &mPropEntitySerialiser,
-                                              GetPropPhysicsDataHeader() );
-
-            // Then copy each loaded zone's persistent "already hit" run into that zone's
-            // record in the frame, so playback respawns exactly what the live run did.
-            for ( s32 liZone = 0; liZone < static_cast<s32>( mLoadedZones.GetLength() ); ++liZone )
-            {
-                // FOREIGN-HEADER DIVERGENCE, assert-only, reported not worked around: the
-                // console's inlined Set::GetItem bounds-checks against muLength --
-                // 0x823033B0 `lwz r11, 0x20(r30)` (the set base is module+0xD337C and its
-                // count word is +0xD339C, i.e. set+0x20), then `cmplw r22,r11 ; blt`, else the
-                // "Set index out of bounds" assert with baked line 0x113 == 275. The committed
-                // template asserts against CAPACITY instead (CgsSet.h:99 and the non-const
-                // twin at :103, `CGS_ASSERT(luIndex < N, ...)`, N == 15 here). Equivalent for
-                // THIS loop -- luZone is already bounded by GetLength() -- so nothing is
-                // corrupted; but the committed guard is up to N-muLength slots too permissive
-                // for every Set<T,N> user, and it belongs with the containers owner alongside
-                // the BrnReplayArray KU_MAX_LENGTH==254-should-be-N request. The COMPANION
-                // assert from the same inline does NOT diverge: 0x82303390 `cmpwi r11,-1 ;
-                // bne` fires baked line 0x112 == 274 exactly when muLength == KU_INVALID,
-                // which is what CgsSet.h:98 spells.
-                const u16 lu16ZoneId = mLoadedZones[ liZone ];
-
-                CgsContainers::BitArray<BrnReplays::KU_PROPS_PER_ZONE> lHitProps;
-                mZoneManager.GetHitPropsFromZone( &lHitProps, lu16ZoneId );
-
-                // ARTIST's asserts here carry the serialiser header's path (lines 746 and 1050): a
-                // serialiser-side inline whose name no build gives, so it is written at the call site.
-                CGS_ASSERT_AT( !mPropEntitySerialiser.IsPlaying(), "!IsPlaying()",
-                               CGS_ARTIST_FILE_BRNREPLAYPROPENTITYSERIALISER_H, 746 );
-                BrnReplays::PropLoadedZoneRecord* lpZone =
-                    mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.GetZone( lu16ZoneId );
-                CGS_ASSERT_AT( lpZone != 0, "lpZone != NULL",
-                               CGS_ARTIST_FILE_BRNREPLAYPROPENTITYSERIALISER_H, 1050 );
-                lpZone->maPropsPreviouslyHit = lHitProps;
-            }
-
-            CgsDev::PerfMonCpu::StopMonitor( miSerialisePM );
-
-            // 0x823034B4: mbDataRestored = true, stored BEFORE the gate is tested, so it runs
-            // on both sides of the branch.
-            mPropEntitySerialiser.SetDataRestored( true );
-
-            // 0x823034A8..0x823034BC: the serialiser's +0x5B byte. NON-ZERO SKIPS the
-            // GetStaticLayout()/Write() pair. BaseSerialiser::Construct @0x8264C280 stores its
-            // 6th argument there (`stb r9, 0x5B(r31)` @0x8264C2C8) and PropEntitySerialiser
-            // passes 1, so on the shipped image this Write never runs -- which is exactly why
-            // it must be gated rather than landed unconditionally.
-            if ( !mPropEntitySerialiser.SkipModuleSerialise() )
-            {
-                mPropEntitySerialiser.Write( mPropEntitySerialiser.GetStaticLayout() );
-            }
-        }
-        else if ( mPropEntitySerialiser.IsPreparing() )
-        {
-            // E_MODE_RECORDING_PREPARING is unreachable here (IsRecording() already claimed
-            // modes 1..3 above), but the console really does test both -- 0x823034E0 compares
-            // against 1 and 0x823034E8 against 4. Kept, rather than reduced to the one live
-            // case, because reducing it would be an edit the binary does not attest.
-            CGS_ASSERT_AT( mbInReplay, "mbInReplay" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 1802);                 // baked line 0x70A == 1802
-
-            mPropEntitySerialiser.SetDataReady( true );             // 0x82303548, serialiser +0x58
-            miReplayState = 0;                                      // 0x82303550, module +0xD3330
-        }
-        else if ( mPropEntitySerialiser.IsRestoring() )
-        {
-            mPropEntitySerialiser.SetDataRestored( RestoreFromReplay() );   // 0x82303578, +0x59
-        }
-        else if ( mPropEntitySerialiser.IsPlaying() )
-        {
-            mPropEntitySerialiser.SetDataReady( PrepareForReplay() );       // 0x823035C4, +0x58
-        }
-    }
-
-    // ------------------------------------------------------------------------------------
-    // PropCellManager::RecordPropPositions  @0x822E1988  (197 insns)
-    //
-    // The replay RECORD-side per-frame snapshot, driven once per frame by
-    // PropEntityModule::PostPhysicsUpdate while the prop serialiser is recording. It empties
-    // the live frame's record arrays and re-fills them from the cells that are currently
-    // active: the cell ids themselves, then, for every prop in each cell's [start,end) run
-    // that is actually in the scene, either the whole prop (still standing) or every one of
-    // its parts (already smashed).
-    //
-    // MEASURED from the 0x822E1988 `assembly`: the prologue map (r3 this == PropCellManager,
-    // r4 the serialiser, r5 the type table); the eight clears and their order (the cell-array
-    // one is LAST, 0x822E19C8); the outer loop over maActiveCells (base +0x70C, stride 12,
-    // bound miNumActiveCells at +0x76C re-read every iteration); the cell-id round trip; the
-    // per-prop `mu8Flags & 2` gate; the smashed/not-smashed split; both "replay full" strings
-    // and their thresholds; the part loop's bound re-read (`lbz r11, 0x5D(r25)` at 0x822E1C54).
-    // INFERENCE, marked in place: that the `>= 6` carry fold is `GetState() >= E_SMASHED`;
-    // the enumerator name KU_ADDED_TO_SCENE_BIT for the `rlwinm ...,0,30,30` mask (== 2).
-    // ------------------------------------------------------------------------------------
-    void PropCellManager::RecordPropPositions( BrnReplays::PropEntitySerialiser* lpSerialiser,
-                                               const PropPhysicsDataHeader* lpTypes )
-    {
-        BrnReplays::PropSerialiserFrame& lrFrame = lpSerialiser->GetStaticLayout()->mLiveFrame;
-
-        lrFrame.maPropPositions.muLength    = 0;   // static 0x5010 -> frame 0x15F0
-        lrFrame.maPropOrientations.muLength = 0;   // static 0x6000 -> frame 0x25E0
-        lrFrame.maTypes.muLength            = 0;   // static 0x620C -> frame 0x27EC
-        lrFrame.maPartPositions.muLength    = 0;   // static 0x6A10 -> frame 0x2FF0
-        lrFrame.maPartOrientations.muLength = 0;   // static 0x7220 -> frame 0x3800
-        lrFrame.maPartTypes.muLength        = 0;   // static 0x7330 -> frame 0x3910
-        lrFrame.maPartIds.muLength          = 0;   // static 0x7432 -> frame 0x3A12
-        lrFrame.maRecordedCells.muLength    = 0;   // static 0x4020 -> frame 0x0600
-
-        for ( s32 liCell = 0; liCell < miNumActiveCells; ++liCell )
-        {
-            const BrnPhysics::Props::PropCellId lCellId = maActiveCells[liCell].GetId();
-            lpSerialiser->GetStaticLayout()->mLiveFrame.maRecordedCells.PushBack( ( lCellId.GetX() << 16 ) | lCellId.GetZ() );
-
-            for ( s32 liProp = maActiveCells[liCell].GetStartIndex(); liProp < maActiveCells[liCell].GetEndIndex(); ++liProp )
-            {
-                PropEntityInstance* lpProp = &mpaProps[liProp];
-
-                if ( lpProp->IsAddedToScene() )
-                {
-                    if ( !lpProp->IsSmashed() )
-                    {
-                        lpSerialiser->GetStaticLayout()->mLiveFrame.WriteProp( lpProp->GetWorldTransform(), lpProp->GetTypeId() );
-
-                        if ( lpSerialiser->GetStaticLayout()->mLiveFrame.maPropPositions.muLength == KU_PROP_REPLAY_FULL_WARNING )
-                        {
-                            if ( ( CgsDev::Message::gxMessageFilterFlags & 1 ) != 0 )
-                            {
-                                *CgsDev::Log::gpDebugPrint << "Prop replay full\n";
-                            }
-                        }
-                    }
-                    else
-                    {
-                        const PropTypeData* lpType = lpTypes->GetType( lpProp->GetTypeId() );
-
-                        for ( s32 liPart = 0; liPart < static_cast<s32>( lpType->GetNumberOfParts() ); ++liPart )
-                        {
-                            PropPartEntityInstance* lpPart = &mpaPropParts[lpProp->GetFirstPartIndex() + liPart];
-                            const u32 luPartId = lpPart->muPartId;   // both read before the frame is fetched, 0x822E1BF8 / 0x822E1BFC
-                            const u32 luTypeId = lpPart->muTypeId;
-
-                            lpSerialiser->GetStaticLayout()->mLiveFrame.WritePart( lpPart->mWorldTransform, luTypeId, luPartId );
-
-                            if ( lpSerialiser->GetStaticLayout()->mLiveFrame.maPartPositions.muLength == KU_PROP_PART_REPLAY_FULL_WARNING )
-                            {
-                                if ( ( CgsDev::Message::gxMessageFilterFlags & 1 ) != 0 )
-                                {
-                                    *CgsDev::Log::gpDebugPrint << "Prop part replay full\n";
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-// ============================================================================
-// FOLDED FROM PropEntityModule_wQ2_03.cpp (wave Q2) on 2026-09-15 by tools/work/fold_partfiles.py.
-// The partfile's own header follows verbatim (its address annotations are the
-// evidence trail); its bodies come after it.
-// ============================================================================
-// ============================================================================
-// b5-decomp/src/GameSource/World/EntityModules/PropEntityModule/PropEntityModule_wQ2_03.cpp
-//
-// BrnWorld::PropEntityModule -- WAVE Q ROUND 2, LANDER 03. Three bodies that round 1
-// reconstructed COMPLETELY but had to park out-of-tree for want of declarations. Those
-// declarations landed in round 2 (shared-header owner, scratchpad/waveQ2/worldio.owner.md),
-// so the bodies come in-tree here:
-//
-//   PropEntityModule::ProcessContacts                 @0x822FA890  (476 insns)  <- THE GATE
-//   PropEntityModule::ProcessPotentialContactWithPart @0x822EEDA8  (126 insns)
-//   PropEntityModule::PostSceneUpdate                 @0x822C4718  ( 61 insns)
-//
-// Instruction counts above are COUNTED, in this pass, off the non-empty lines of each
-// address's `assembly` array in .ida-exports/BURNOUT_X360_ARTIST.XEX/<addr>.json.
-//
-// SOURCE OF TRUTH. Every line below is read off the X360 ARTIST **assembly** arrays for the
-// three addresses. The Hex-Rays pseudocode is a map only -- it renders all three functions
-// with `int` parameters and inlines the vector math as opaque blocks.
-//
-// ---- LAYOUT DISCIPLINE (AGENTS.md gotcha 1) ---------------------------------------------
-// Not one console byte offset appears in the code. Every member is reached by name or
-// accessor. The console values that DO appear in the asm and are deliberately NOT
-// reproduced:
-//   * the prop-contact queue at contactSpyData + 0x167E0 -> GetPropContacts()
-//   * maRaceCarVelocity at module + 0xD3230 stride 16     -> GetRaceCarVelocity(idx)
-//   * mauStartIndexOfZone at `2*(zone + 0x662A1) + module`-> GetStartIndexOfZone(zone)
-//   * the queue length at queue + 8                       -> GetLength()  (mpEvents widens
-//     4 -> 8 on the host, so that offset moves)
-//   * maRecentlyRecycledParts at module + 0xCDEA8         -> the named member
-//   * the physical-part budget bound 30                   -> KU_MAX_PHYSICAL_PROP_PARTS
-//   * the crash-complete queue at lpInput + 8             -> GetCrashEventQueue()
-//   * PropVFXLocatorEvent's +0x00/+0x10/+0x20/+0x30/+0x40/+0x44 stores -> Construct()
-//
-// ---- ROUND-1 VERIFY ISSUES CLOSED HERE ---------------------------------------------------
-//   [MUST_FIX, G8] "the three queue re-types write through a NEVER-CONSTRUCTED EventQueue".
-//     Both halves are gone: OutputBuffer_PostPhysics now HAS a Construct()
-//     (BrnPropEntityModuleIO_OutputBuffer_PostPhysics.cpp:136, X360 @0x822EFE08) that points
-//     every embedded queue's mpEvents at its inline maEvents[], and the four queues are real
-//     typed CgsModule::EventQueue<T,N> members, so all three reinterpret_cast re-types are
-//     DELETED below in favour of the typed accessors.
-//   [NIT, G8] the stale BrnPropZoneManager.h addresses for HasPropBeenHit(PropEntityID) /
-//     RecordHitProp(PropEntityID): re-checked this pass -- the header now reads 0x822CDD48 /
-//     0x822CDCD0 (:353 / :359), which are the two addresses ProcessContacts actually calls at
-//     0x822FAD40 / 0x822FAD5C. Closed, nothing to do here.
-//   [G5 park] the miNumPartsInSim reader: PropZoneManager::IsInPhysicalBudgetForParts(s32)
-//     landed at BrnPropZoneManager.h:488 with exactly the requested spelling.
-//   [G2 park] the InputBuffer_PostScene 16-byte placeholder: the buffer now carries the real
-//     RaceCarCrashCompleteEventQueue member plus Construct/Destruct/GetCrashEventQueue.
-//
-// ---- STALE PARK-BANNER CLAIMS RE-DERIVED AND CORRECTED (AGENTS.md gotchas 9 + 10) --------
-//   1. The parked ProcessContacts banner's "SECOND FINDING" (three OutputBuffer_PostPhysics
-//      accessors mislabelled) and its ⚠️ note at the Clear() call site are now HISTORY: the
-//      header was retyped in round 2 and every accessor binds the member its X360 body
-//      returns. The Clear() below goes through GetPropInputInterface(), which is both the
-//      DWARF name and the +0xC86B0 member -- no deliberate misnaming remains.
-//   2. That banner's "THIRD FINDING" opaque-storage re-type idiom no longer applies; the
-//      queues are typed.
-//   3. The parked ProcessPotentialContactWithPart banner said KVF_PROP_FLOOR "has NO header
-//      home anywhere in the tree" and spelled it file-local. FALSE as of round 2: it is
-//      homed at SharedClasses/Physics/Props/BrnPropConstants.h:56 as
-//      BrnPhysics::Props::KVF_PROP_FLOOR = -1000.0f. The file-local copy is DELETED and the
-//      header constant used, so there is one spelling of the value.
-//   4. That same banner reported BrnPropZoneManager.cpp's -15000.0f / "not in .ida-exports"
-//      comment defect. Re-checked: the round-2 owner already fixed it (that file now uses
-//      KVF_PROP_FLOOR). The note is dropped rather than repeated.
-//   5. The parked PostSceneUpdate banner's whole "WHY IT IS PARKED / THE EXACT LINES THAT
-//      UNBLOCK IT" section described a placeholder that no longer exists. Dropped.
-//
-// ---- ⚠️ REPORTED, NOT FIXED (foreign headers this lane does not own) ---------------------
-//   a. ⭐ CLOSED 2026-08-18 (round-3 fix pass) -- kept as the record, since this file's
-//      consumer is what surfaced it. The old BrnPropConstants.h comment claimed all three
-//      KVF_PROP_FLOOR consumers compared with `vcmpgtfp.` and that "the predicate is
-//      (KVF_PROP_FLOOR > pos.y)". MEASURED at the consumer in THIS file: 0x822EEE50 is
-//      `vcmpgefp. v0, v0, v13`, an ORDERED >=, not >. The header now carries a PER-CONSUMER
-//      list instead (BrnPropConstants.h:31-61, re-read there this pass), and it was wrong for
-//      TWO of the three, not one:
-//        ProcessPotentialContactWithPart @0x822EEE50 `vcmpgefp.`  -> KVF_PROP_FLOOR >= pos.y
-//        ChangePropState                 @0x822EF5F4 `vcmpgtfp.`  -> pos.y > KVF_PROP_FLOOR
-//                                        (operands REVERSED; corroborated by the console's own
-//                                         baked assert string, PropEntityModule_wQ_04.cpp:182)
-//        PropZoneManager::UpdateInstance @0x822F0B9C `vcmpgtfp.`  -> KVF_PROP_FLOOR > pos.y
-//                                        (the only one the old blanket claim described)
-//      The >= site and the > sites differ at exactly pos.y == -1000.0f; all three are ORDERED,
-//      so a NaN Y is false everywhere. DO NOT normalise them to one spelling.
-//   b. BrnPropEntityModuleIO.h:141-146 says BrokenPropEvent's single byte is "the broken
-//      prop's index/id". MEASURED: ProcessContacts stores the STRIKING CAR's entity index
-//      there (0x822FAF5C `lwz r11, 4(r25)` == mEntityIdB, the car; `srwi r11,r11,10` then
-//      `stb`). Written faithfully below and flagged at the site.
-// ============================================================================
-
-namespace BrnWorld
-{
-    // ========================================================================================
-    // PropEntityModule::ProcessContacts   @0x822FA890   (476 insns)
-    //
-    // THE SMASH RECORDER -- the gate function of wave Q. Runs inside PostPhysicsUpdate's
-    // miProcessContactsPM monitor, once per frame, over the physics side's resolved
-    // prop-contact list. For every contact between a WHOLE prop (part index 0) and a race car
-    // it does two independent things:
-    //
-    //   1. PROGRESSION (player car only): if the prop respawns in a non-default way, publish a
-    //      RecordPropHitEvent (position + zone + index-in-zone + "had it been hit before") for
-    //      GameState's progression/StuntManager store, and mark the prop hit in the persistent
-    //      bit array so it never respawns intact again.
-    //   2. SMASH (any car): if the prop is smashable, not already smashed, and the impact
-    //      along the contact normal beat its smash threshold (or the type is an "easy smash"),
-    //      record it in maRecentlyBrokenProps and emit the outbound BrokenPropEvent +
-    //      PropVFXLocatorEvent that the pre-scene pass turns into flying parts and VFX.
-    //
-    // Leg 2 runs for EVERY qualifying contact, not just player ones -- it is reached by the
-    // fall-through at loc_822FAD60, outside leg 1's player/progression gate.
-    //
-    // CONSOLE OFFSET -> MEMBER DECODE (provenance only; nothing below indexes by offset):
-    //   module +0xD3210 mu8PlayerIndex          module +0xD3342 mbAllowPropProgression
-    //   module +0xD3343 mbPlayerCrashing        module +0xCD960 mbUseOverrides
-    //   module +0xCD96C mfOverrideSmashThreshold module +0xD3230 maRaceCarVelocity
-    //   module +0xCDDE4 maRecentlyBrokenProps    module +0x280   mZoneManager
-    //   instance +0x4A  mu8Flags   +0x4D mu8State   +0x44 muTypeId   +0x40 muInstanceID
-    //   instance +0x46  mu16ZoneIndex            +0x30 mWorldTransform.wAxis
-    //   type     +0x50  mfMoveThreshold  +0x54 mfSmashThreshold  +0x5D muNumberOfParts
-    // ========================================================================================
-    void PropEntityModule::ProcessContacts( const PropEntityIO::InputBuffer_PostPhysics* lpInput,
-                                            PropEntityIO::OutputBuffer_PostPhysics* lpOutput )
-    {
-        CGS_ASSERT_AT( lpInput  != 0, "lpInput != NULL", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 1923 );
-        CGS_ASSERT_AT( lpOutput != 0, "lpOutput != NULL", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 1924 );
-
-        s32 liI;                                                                                         // DWARF :1748
-        CgsSceneManager::EntityId lPlayerEntityId;                                                       // :1751
-        lPlayerEntityId.Set( E_ENTITYTYPE_RACECAR, mu8PlayerIndex, 0 );
-        const BrnPhysics::ContactSpy::ContactSpyData::PropContactQueue* lpPropContactQueue;              // :1754
-
-        lpOutput->GetPropInputInterface()->Clear();
-        lpPropContactQueue = lpInput->GetContactSpyInterface()->GetPropContacts();
-        for ( liI = 0; liI < lpPropContactQueue->GetLength(); ++liI )                                    // :1763
-        {
-            const BrnPhysics::ContactSpy::PropContact& lContact = lpPropContactQueue->GetEvent( liI );   // :1766
-
-            // Only a race car can smash a prop.
-            if ( lContact.mEntityIdB.GetOwner() == E_ENTITYTYPE_RACECAR )                                // :1769
-            {
-                PropEntityID lPropEntityId( lContact.mEntityIdA );                                       // :1771
-                if ( !lPropEntityId.IsPart() )                                                           // :1777
-                {
-                    PropEntityInstance* lpInstance = mZoneManager.GetProp( lPropEntityId );              // :1784
-                    CGS_ASSERT_AT( lpInstance->IsAddedToContactGen(), "lpInstance->IsAddedToContactGen()", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 1963 );
-                    CGS_ASSERT_AT( lpInstance->GetState() > E_NON_PHYSICAL, "lpInstance->GetState() > E_NON_PHYSICAL", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 1964 );
-
-                    // @0x822FAB68..0x822FABAC: the first hit by the player's car counts towards the progression.
-                    if ( lPlayerEntityId == lContact.mEntityIdB && !lpInstance->HasMoved()               // :1789
-                         && mbAllowPropProgression && !mbPlayerCrashing )
-                    {
-                        BrnPhysics::Props::eRespawnType leRespawnType =                                  // :1792
-                            mZoneManager.GetRespawnType( PropEntityID( lContact.mEntityIdA ) );
-                        switch ( leRespawnType )
-                        {
-                            case BrnPhysics::Props::E_RESPAWN:
-                                break;
-
-                            case BrnPhysics::Props::E_RESPAWN_CHANGED:
-                            {
-                                PropEntityID lPropId( lContact.mEntityIdA );                             // :1803
-                                if ( ( CgsDev::Message::gxMessageFilterFlags & 1 ) != 0 )
-                                {
-                                    *CgsDev::Log::gpDebugPrint << "Hit respawn changed prop: " << lPropId.GetValue()
-                                                               << " Instance id: " << lpInstance->GetInstanceID() << "\n";
-                                }
-                                BrnGameState::GameStateModuleIO::RecordPropHitEvent* lpPropHitEvent =
-                                    lpOutput->GetRecordHitPropQueue()->AllocateEvent();
-                                s32 liZone = mZoneManager.GetZone( lPropId );
-                                lpPropHitEvent->mPosition   = lpInstance->GetWorldTransform().Pos();
-                                lpPropHitEvent->muZoneId    = static_cast<u16>( liZone );
-                                lpPropHitEvent->muPropId    = static_cast<u16>( lPropId.GetEntityIndex()
-                                                                                - mZoneManager.GetStartIndexOfZone( static_cast<u16>( liZone ) ) );
-                                lpPropHitEvent->mbHitBefore = mZoneManager.HasPropBeenHit( lPropId );
-                                if ( !lpPropHitEvent->mbHitBefore )
-                                {
-                                    mZoneManager.RecordHitProp( lPropId );
-                                }
-                                break;
-                            }
-
-                            case BrnPhysics::Props::E_DONT_RESPAWN:
-                            {
-                                PropEntityID lPropId( lContact.mEntityIdA );                             // :1823
-                                if ( ( CgsDev::Message::gxMessageFilterFlags & 1 ) != 0 )
-                                {
-                                    *CgsDev::Log::gpDebugPrint << "Hit dont respawn prop: " << CgsDev::E_PRINTMODE_HEXONCE << lPropId.GetValue()
-                                                               << " Instance id: " << lpInstance->GetInstanceID() << "\n";
-                                }
-                                BrnGameState::GameStateModuleIO::RecordPropHitEvent* lpPropHitEvent =
-                                    lpOutput->GetRecordHitPropQueue()->AllocateEvent();
-                                s32 liZone = mZoneManager.GetZone( lPropId );
-                                lpPropHitEvent->mPosition   = lpInstance->GetWorldTransform().Pos();
-                                lpPropHitEvent->muZoneId    = static_cast<u16>( liZone );
-                                lpPropHitEvent->muPropId    = static_cast<u16>( lPropId.GetEntityIndex()
-                                                                                - mZoneManager.GetStartIndexOfZone( static_cast<u16>( liZone ) ) );
-                                lpPropHitEvent->mbHitBefore = mZoneManager.HasPropBeenHit( lPropId );
-                                if ( !lpPropHitEvent->mbHitBefore )
-                                {
-                                    mZoneManager.RecordHitProp( lPropId );
-                                }
-                                break;
-                            }
-
-                            default:
-                                CGS_FAIL_AT( "Shouldn't get here", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2021 );
-                                break;
-                        }
-                    }
-
-                    if ( lpInstance->IsSmashable() && !lpInstance->IsSmashed() )                         // :1853
-                    {
-                        CGS_ASSERT_AT( lpInstance == mZoneManager.GetProp( lPropEntityId ),              // :1857
-                                       "lpInstance == mZoneManager.GetProp( lPropEntityId )", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2035 );
-
-                        const BrnPhysics::Props::PropTypeData* lpType =                                  // :1858
-                            mpPropPhysicsDataHeader->GetType( lpInstance->GetTypeId() );
-                        rw::math::vpu::VecFloat lSmashThreshold = lpType->GetSmashThreshold();           // :1859
-                        if ( mbUseOverrides )                                                            // :1863
-                        {
-                            lSmashThreshold = mfOverrideSmashThreshold;
-                        }
-
-                        // @0x822FAE14..0x822FAE78: the car's speed along the contact normal, in miles per hour.
-                        rw::math::vpu::VecFloat lRaceCarSpeed =                                          // :1870
-                            rw::math::vpu::Abs( rw::math::vpu::Dot( GetRaceCarVelocity( lContact.mEntityIdB.GetEntityIndex() ), lContact.mNormal ) )
-                            * BrnPhysics::Vehicle::krMPS2MPH /* 0x82014648 */;
-                        bool lbFastEnoughToSmash = ( lRaceCarSpeed > lSmashThreshold ) | lpType->ShouldAlwaysSmash();   // :1872
-
-                        if ( !maRecentlyBrokenProps.IsFull()                                             // :1876
-                             && lbFastEnoughToSmash
-                             && !maRecentlyBrokenProps.Contains( lPropEntityId ) )
-                        {
-                            if ( ( CgsDev::Message::gxMessageFilterFlags & 1 ) != 0 )                    // :1885
-                            {
-                                *CgsDev::Log::gpDebugPrint << "PROPS Adding prop to Recently Broken Props: "
-                                                           << CgsDev::E_PRINTMODE_HEXONCE << lPropEntityId.GetValue()
-                                                           << " Zone: " << static_cast<s32>( lpInstance->GetZone() ) << "\n";
-                            }
-                            maRecentlyBrokenProps.Insert( lPropEntityId );
-
-                            PropEntityIO::BrokenPropEvent lBrokenPropEvent;                              // :1889
-                            lBrokenPropEvent.muPropIndex = static_cast<u8>( lContact.mEntityIdB.GetEntityIndex() );
-                            lpOutput->GetBrokenPropQueue()->AddEvent( lBrokenPropEvent );
-
-                            PropEntityIO::PropVFXLocatorEvent lVFXEvent;                                 // :1894
-                            lVFXEvent.Construct( lpInstance->GetWorldTransform(), lpInstance->GetTypeId(),
-                                                 PropEntityIO::PropVFXLocatorEvent::E_EVENTTYPE_PROPSMASH );
-                            lpOutput->GetPropVFXLocatorQueue()->AddEventSafe( lVFXEvent );
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    // ========================================================================================
-    // PropEntityModule::ProcessPotentialContactWithPart   @0x822EEDA8   (126 insns)
-    //                   (DWARF BrnPropEntityModule.cpp:1351; declared BrnPropEntityModule.h:517)
-    //
-    // Make ONE prop PART physical because something touched it: claim a physical part slot
-    // (evicting the oldest occupant if the pool is full) and hand the part to the physics side.
-    // Early-outs, in the console's order: below the world floor, already physical, or the
-    // physical-part budget is exhausted.
-    //
-    // GROUND TRUTH (X360 ARTIST assembly @0x822EEDA8, read instruction by instruction):
-    //   0x822EEDBC  addi r28, r26, 0x280      &mZoneManager
-    //   0x822EEDC8  bl sub_822CDB90           PropZoneManager::GetPart(PropEntityID)
-    //   0x822EEDE8  assert "lpPartInstance != NULL"              BrnPropEntityModule.cpp:1382
-    //   0x822EEDFC  clrlwi r11, r25, 22       lEntityId.GetPartIndex() != 0
-    //   0x822EEE1C  assert "lEntityId.IsPart()"                  BrnPropEntityModule.cpp:1383
-    //   0x822EEE30  addi r11, r29, 0x30 ; lvx128 ; vspltw v13, v0, 1
-    //                                         PropPartEntityInstance::mWorldTransform.Pos().y
-    //                                         (Matrix44Affine's Pos row is +0x30; lane 1 == Y)
-    //   0x822EEE3C  unk_82FAD840              BrnPhysics::Props::KVF_PROP_FLOOR
-    //   0x822EEE50  vcmpgefp. v0, v0, v13     KVF_PROP_FLOOR >= y  -> RETURN
-    //   0x822EEE64  lbz 0x47(r29)             PropPartEntityInstance::mbPhysical -> RETURN if set
-    //   0x822EEE70  lwz 0xB88(module) ; addi 1 ; cmpwi 0x1E ; ble
-    //                                         the physical-PART budget gate. module+0xB88 ==
-    //                                         (module+0x280)+0x908 ==
-    //                                         mZoneManager.mCellManager.miNumPartsInSim -- the
-    //                                         SAME member this function later read-modify-writes
-    //                                         as `0x908(r28)` at 0x822EEF6C with r28 ==
-    //                                         module+0x280, which is what proves the identity.
-    //   0x822EEEA8  bl 0x822E0DB0             PropCellManager::GetPhysicalPartSlot, reached with
-    //                                         r3 == module+0x280, i.e. through PropZoneManager's
-    //                                         committed forwarder
-    //   0x822EEEC4  stb 1, 0x47(r29)          mbPhysical = true
-    //   0x822EEED8  assert "liPhysicalPartIndex >= 0"            BrnPropEntityModule.cpp:1409
-    //   0x822EEEFC  assert "liPhysicalPartIndex < static_cast< int32_t > (
-    //                       BrnPhysics::Props::KU_MAX_PHYSICAL_PROP_PARTS )"  ...cpp:1410
-    //   0x822EEF24  bl sub_822CDB90           GetPart(evicted id)
-    //   0x822EEF38  stb 0, 0x47(r11)          evicted->mbPhysical = false
-    //   0x822EEF3C  bl 0x822CCE20             PropInputInterface::RemovePartInstance
-    //   0x822EEF40  addis/addi -> +0xCDEA8    maRecentlyRecycledParts (Array<PropEntityID,30>)
-    //   0x822EEF4C  bl 0x822CA3F8             Array<PropEntityID,30>::IsFull
-    //   0x822EEF64  bl 0x822ADDC0             Array<PropEntityID,30>::Append
-    //   0x822EEF6C  lwz/addi/stw 0x908(r28)   ++mCellManager.miNumPartsInSim
-    //                                         == mZoneManager.IncrementNumberOfPartsInSim(1)
-    //   0x822EEF7C  lhz 0x42(r29)             PropPartEntityInstance::muPartId
-    //   0x822EEF84  lhz 0x40(r29)             PropPartEntityInstance::muTypeId
-    //   0x822EEF8C  stb r30, 0x46(r29)        PropPartEntityInstance::mu8PhysicsIndex
-    //   0x822EEF94  bl 0x822CCCA0             PropInputInterface::AddPartInstance (r7 ==
-    //                                         lpPartInstance, and mWorldTransform is at offset 0
-    //                                         of that object, so the 4th by-value
-    //                                         Matrix44Affine argument IS its world transform)
-    //
-    // ⚠️ NaN POLARITY (gotcha 4), RE-MEASURED THIS PASS: 0x822EEE50 is `vcmpgefp.` -- the
-    // ORDERED >= (false for unordered lanes) -- and 0x822EEE54..0x822EEE60
-    // (`mfocrf r11,2 ; extrwi r11,r11,1,24 ; bne`) tests CR6 bit 0, "all lanes true". So
-    // `KVF_PROP_FLOOR >= lfPositionY` maps to C++ `>=` EXACTLY: both are false when the Y lane
-    // is NaN, and the console then falls through into the body. It is NOT rewritten as
-    // `!(a < b)`; that would invert the NaN case. (BrnPropConstants.h used to claim this
-    // consumer spelled `vcmpgtfp.`/`>`; that comment defect is now FIXED -- :31-61 there
-    // carries the per-consumer list, with this site listed as the `vcmpgefp.` >= one.)
-    // ========================================================================================
-    void PropEntityModule::ProcessPotentialContactWithPart( PropEntityID lEntityId,
-                                                            BrnPhysics::Props::PropInputInterface* lpPropManagerInterface )
-    {
-        PropPartEntityInstance* lpPartInstance = mZoneManager.GetPart( lEntityId );                      // DWARF :1353
-
-        CGS_ASSERT_AT( lpPartInstance != 0, "lpPartInstance != NULL", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 1382 );
-        CGS_ASSERT_AT( lEntityId.IsPart(), "lEntityId.IsPart()", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 1383 );
-
-        // @0x822EEE30: a part that fell below the floor, or that already has a body, is left alone; so is every
-        // part once the thirty bodies are taken.
-        if ( !( lpPartInstance->mWorldTransform.Pos().GetY() <= BrnPhysics::Props::KVF_PROP_FLOOR )       // :1366
-             && !lpPartInstance->mbPhysical                                                              // :1372
-             && mZoneManager.IsInPhysicalBudgetForParts( 1 ) )
-        {
-            s32          liPhysicalPartIndex;                                                            // :1375
-            PropEntityID lRecycledEntityId;                                                              // :1376
-            bool         lbRecycled;                                                                     // :1377
-
-            if ( mZoneManager.GetPhysicalPartSlot( lEntityId, liPhysicalPartIndex, lRecycledEntityId, lbRecycled ) )
-            {
-                lpPartInstance->mbPhysical = true;                                                       // 0x822EEEC4
-
-                CGS_ASSERT_AT( liPhysicalPartIndex >= 0, "liPhysicalPartIndex >= 0", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 1409 );
-                CGS_ASSERT_AT( liPhysicalPartIndex < static_cast<s32>( BrnPhysics::Props::KU_MAX_PHYSICAL_PROP_PARTS ),
-                    "liPhysicalPartIndex < static_cast< int32_t > ( BrnPhysics::Props::KU_MAX_PHYSICAL_PROP_PARTS )", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 1410 );
-
-                if ( lbRecycled )                                                                        // :1391
-                {
-                    // @0x822EEF24..0x822EEF64: the evicted part keeps its place but loses its body.
-                    mZoneManager.GetPart( lRecycledEntityId )->mbPhysical = false;
-                    lpPropManagerInterface->RemovePartInstance( lRecycledEntityId, liPhysicalPartIndex );
-                    if ( !maRecentlyRecycledParts.IsFull() )                                             // :1397
-                    {
-                        maRecentlyRecycledParts.Append( lRecycledEntityId );
-                    }
-                }
-                else
-                {
-                    mZoneManager.IncrementNumberOfPartsInSim( 1 );                                       // 0x822EEF74
-                }
-
-                lpPartInstance->mu8PhysicsIndex = static_cast<u8>( liPhysicalPartIndex );                // 0x822EEF8C
-                lpPropManagerInterface->AddPartInstance( lEntityId,
-                                                         lpPartInstance->muTypeId,
-                                                         lpPartInstance->muPartId,
-                                                         lpPartInstance->mWorldTransform,
-                                                         liPhysicalPartIndex );
-            }
-        }
-    }
-
-    // ========================================================================================
-    // PropEntityModule::PostSceneUpdate   @0x822C4718   (61 insns)
-    //
-    // A lock/route shell over the crash module's "this race car has finished crashing" queue:
-    // while the player is wrecked in an OFFLINE session, a crash-complete event for the
-    // PLAYER's own car pushes the prop streaming machine into E_RESET_UNLOADING (the whole
-    // prop world is dropped and re-streamed around the reset point).
-    //
-    // PARAMETER REGISTERS (from the prologue, not from Hex-Rays, which renders this as five
-    // `int`s): r3 this, r4 lpInputBufferStack, r5 lpOutputBufferStack, r6 lpInput (-> r24),
-    // r7 lpOutput (-> r23), r8 lUpdateSet. r4, r5 and r8 are NEVER READ by the body -- they
-    // are declared because the caller (WorldModule::EntityModulePostSceneUpdate @0x827C3C58,
-    // mirrored at BrnWorldModule.cpp:1881) passes them and the positions after them depend on
-    // them.
-    //
-    // CONSOLE OFFSET -> MEMBER DECODE (provenance only; nothing below indexes by offset):
-    //   module +0xD3340 mbCurrentlyOnline     module +0xD3344 mbPlayerWrecked
-    //   module +0xD3210 mu8PlayerIndex        module +0xD3200 meStreamingMode
-    //   lpInput +0x08   mRaceCarCrashCompleteEventQueue  (-> GetCrashEventQueue())
-    // ========================================================================================
-    void
-    PropEntityModule::PostSceneUpdate( CgsModule::IOBufferStack* /*lpInputBufferStack*/,
-                                       CgsModule::IOBufferStack* /*lpOutputBufferStack*/,
-                                       PropEntityIO::InputBuffer_PostScene* lpInput,
-                                       PropEntityIO::OutputBuffer_PostScene* lpOutput,
-                                       BrnUpdateSet /*lUpdateSet*/ )
-    {
-        lpInput->LockForRead();      // 0x822C4734
-        lpOutput->LockForWrite();    // 0x822C473C
-
-        // 0x822C4740..0x822C4764. Two independent early-outs to the unlock tail:
-        //   `bne loc_822C47F4` on mbCurrentlyOnline, then `beq loc_822C47F4` on
-        //   mbPlayerWrecked. Online sessions never reset the prop world this way.
-        if ( !mbCurrentlyOnline && mbPlayerWrecked )
-        {
-            const PropEntityIO::InputBuffer_PostScene::RaceCarCrashCompleteEventQueue*
-                lpCrashCompleteQueue = lpInput->GetCrashEventQueue();
-
-            // 0x822C4774 `lwz r25, 8(r28)` -- the length is read ONCE, before the loop (unlike
-            // ProcessContacts, which re-reads it every iteration).
-            const s32 liNumEvents = lpCrashCompleteQueue->GetLength();
-
-            // 0x822C4778..0x822C47AC. The player's own race-car scene entity word, built ONCE
-            // outside the loop: owner E_ENTITYTYPE_RACECAR (1), entity index mu8PlayerIndex,
-            // part index 0 -- `slwi r11,r31,10 ; oris r30,r11,0x100`. EntityId::Set is inlined
-            // here with two CONSTANT arguments, which is why only its entity-index tripwire
-            // survives in the shipped code ("luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)"
-            // @0x822C477C, `cmplwi r31, 0x4000`). Calling Set reproduces it exactly.
-            CgsSceneManager::EntityId lPlayerEntityId;
-            lPlayerEntityId.Set( E_ENTITYTYPE_RACECAR, mu8PlayerIndex, 0 );
-
-            // 0x822C47B0 `cmpwi r25,0 ; ble` -- a zero-length queue skips the loop.
-            for ( s32 liEvent = 0; liEvent < liNumEvents; ++liEvent )   // 0x822C47C4..0x822C47F0
-            {
-                const CrashIO::RaceCarCrashCompleteEvent& lrEvent =
-                    lpCrashCompleteQueue->GetEvent( liEvent );          // 0x822C47CC
-
-                // 0x822C47D0..D8 `ld r11,0(r3) ; srdi r11,r11,32 ; clrlwi r11,r11,0`.
-                // CgsSceneManager::VolumeInstanceId is a PACKED 64-bit word whose embedded
-                // 32-bit scene EntityId lives in the HIGH dword (bits 32..63) -- see
-                // CgsVolumeInstanceId.h. This is the PACKING, not a console pointer width, so
-                // the shift is correct on the host too (gotcha 1 does not bite here).
-                const u32 luEventEntityWord =
-                    static_cast<u32>( lrEvent.mRaceCarVolumeInstanceId.muId >> 32 );
-
-                // 0x822C47DC..E4. NOTE: the comparison is over the WHOLE entity word, part
-                // index included -- the console does not mask, and the built id has part index
-                // 0, so only the car body itself matches.
-                if ( luEventEntityWord == static_cast<u32>( lPlayerEntityId ) )
-                {
-                    meStreamingMode = E_RESET_UNLOADING;   // 0x822C47E4  `stwx r26(==2), ...`
-                }
-            }
-        }
-
-        lpInput->UnlockForRead();      // 0x822C47F8
-        lpOutput->UnlockForWrite();    // 0x822C4800
-    }
-}
-
-// ============================================================================
-// FOLDED FROM PropEntityModule_wQ3_01.cpp (wave Q3) on 2026-09-15 by tools/work/fold_partfiles.py.
-// The partfile's own header follows verbatim (its address annotations are the
-// evidence trail); its bodies come after it.
-// ============================================================================
-// ============================================================================
-// LANDED 2026-08-18 (wave Q round 3, conductor): the two round-2 PARKED bodies
-// scratchpad/waveQ2/parked/PropEntityModule_01_ReplayUpdate{Props,Parts}InScene.cpp merged
-// verbatim into this partfile. The ONE blocker both named -- InSceneUpdateInterface::
-// SetEntityPosition(EntityId, Vector3), the DWARF-spelled overload -- now exists in
-// GameShared/GameClasses/SceneManager/CgsSceneManagerIO_SceneUpdate.h/.cpp. The two park
-// banners below are kept as the derivation record; their "THE EXACT LINE THAT UNBLOCKS"
-// sections are historical.
-// ============================================================================
-// ============================================================================
-// PARKED (round 2) -- scratchpad/waveQ2/parked/PropEntityModule_01_ReplayUpdatePropsInScene.cpp
-//
-//   BrnWorld::PropEntityModule::ReplayUpdatePropsInScene @0x822DB370  (355 insns, counted:
-//   0x822DB370..0x822DB8F8 inclusive, /4, +1)
-//   ledger TUs: GameSource/Unity/../World/EntityModules/PropEntityModule/BrnPropEntityModule.cpp
-//               class:BrnWorld::PropEntityModule
-//   Sibling: PropEntityModule_01_ReplayUpdatePartsInScene.cpp @0x822DB900
-//   Supersedes scratchpad/waveQ/parked/PropEntityModule_03_ReplayUpdatePropsInScene.cpp
-//   (whose banner is now STALE -- see "WHAT CHANGED" below).
-//
-// ============================================================================
-// THE EXACT LINE THAT UNBLOCKS THIS FILE  (ONE line; everything else is landed)
-// ============================================================================
-// File: b5-decomp/src/GameShared/GameClasses/SceneManager/CgsSceneManagerIO_SceneUpdate.h
-// In `struct InSceneUpdateInterface`, beside the committed
-//   `void SetEntityPosition(u32 luEntityId, const Matrix44Affine& lTransform);`  (:194)
-// add:
-//
-//     void SetEntityPosition( CgsSceneManager::EntityId lEntityId, Vector3 lPosition );
-//
-// GROUND (round-2 re-derivation; the round-1 request was asm-only, this is DWARF-backed):
-//  * DWARF, and it is DECISIVE -- the DecFIGS dump declares exactly ONE SetEntityPosition
-//    on this struct and it is this one:
-//      references/DecFIGS/dwarfdump/GameShared/GameClasses/SceneManager/
-//      CgsSceneManagerIO_SceneUpdate.h:446  ->  `void SetEntityPosition(EntityId, Vector3);`
-//      (the DWARF's own recorded source line is CgsSceneManagerIO_SceneUpdate.h:346).
-//    It sits between `void RemoveEntity(EntityId, bool);` (:340) and
-//    `void SetEntityRadius(EntityId, float32_t);` (:352), both of which this tree already
-//    carries in the EntityId form. The committed `(u32, const Matrix44Affine&)` spelling is
-//    a MODEL the tree fitted to its matrix-holding callers, not a second overload the
-//    original had; its own banner in CgsSceneManagerIO_SceneUpdate.cpp:41-43 says as much
-//    ("the X360 receives the position pre-extracted in the v1 vmx arg; the committed
-//    (u32, const Matrix44Affine&) signature the consumers call extracts it here via Pos()").
-//  * X360: the producer @0x822B1398 takes the position in v1 and stages
-//    InEventSetEntityPosition{ mPosition = v1, mEntityId = r4 } -- no instruction in it
-//    reads a matrix. Both call sites here hand it a BARE recorded position straight out of
-//    the frame (0x822DB894 `lvx128 v0,[element]` -> 0x822DB8B0 `lvx128 v1`), so there is no
-//    transform in scope to give the committed form.
-//  * ADDITIVE: no committed call site changes meaning (EntityId has an `operator u32`, so
-//    the existing `(u32, const Matrix44Affine&)` calls still bind to the matrix overload;
-//    the new one differs in the second parameter, which no existing caller supplies).
-//
-// COMPILE-PROVEN, not asserted. `scratchpad/waveQ2/probe_wq2lander/probe_replayupdate.cpp`
-// is this body plus its sibling verbatim -> STATUS=fail with EXACTLY TWO diagnostics, one
-// per body, both C2664 on that one call. `probe_replayupdate_stub.cpp` is the same text
-// with a probe-local `ProbeSetEntityPosition(InSceneUpdateInterface*, EntityId, Vector3)`
-// substituted for those two calls and nothing else changed -> STATUS=pass. So this ONE
-// declaration is the whole remaining blocker.
-//
-// ============================================================================
-// WHAT CHANGED SINCE THE ROUND-1 PARK (re-derived per the round-2 brief -- the old banner
-// was wrong or stale in FOUR places)
-// ============================================================================
-//  1. THE FRAME BLOCKER IS GONE. BrnReplays::PropSerialiserFrame now carries nine real
-//     BrnReplayArray members (BrnReplayPropSerialiserFrame.h:195-222) with all nineteen
-//     offsets pinned by static_assert. No pad, no `bool mbAddedFlagNNNN`.
-//  2. `maPropTypeIds` IS NOT THE NAME -- it is `maTypes`, ATTESTED VERBATIM by the streamed
-//     assert literal " maTypes.GetLength(): " that PropSerialiserFrame::Read/Write/
-//     KeyFrameRead build (BrnReplayPropEntitySerialiser.h:420/:421). The round-1 banner
-//     guessed it.
-//  3. THE ROUND-1 BANNER ASKED FOR FIVE ARRAYS; THERE ARE NINE. It missed both ORIENTATION
-//     arrays (frame +0x1600 and +0x3000), whose muLength bytes are the `mbAddedFlag25E0` /
-//     `mbAddedFlag3800` it left sitting in the pad ladder -- so its recipe could not have
-//     produced the right sizeof. (Its own list of "the other three flags" does name those
-//     two offsets as further 16-byte-lane arrays, so the evidence was there; the REQUEST
-//     was short.) Not a defect in this body: it reads neither.
-//  4. ⚠️ `Vector3( 0.0f, 0.0f, 0.0f )` IN THE ROUND-1 PARKED TEXT DOES NOT COMPILE, and no
-//     round-1 verifier caught it because the parked file was never put through cl. This
-//     tree's `Vector3` (b5-decomp/vendor/renderware/include/rw/math/vpu/types.h:24) is the
-//     aggregate `struct alignas(16) Vector3 { float x, y, z, w; void SetZero(); }` -- it has
-//     no three-float constructor. Fixed below to a `SetZero()`d local, which is also the
-//     exact console value: `vspltisw128 v126, 0` zeroes ALL FOUR lanes (0x822DB560), and
-//     SetZero() zeroes all four. A three-float ctor would have left w undefined.
-//
-// ============================================================================
-// EVERYTHING BELOW IS DECODED FROM THE RAW ASM
-// .ida-exports/BURNOUT_X360_ARTIST.XEX/0x822DB370.json (`assembly`), instruction by
-// instruction. Hex-Rays renders this function as an int blob and is not used.
-// ============================================================================
-//
-// ASM SHAPE, in order (prologue r25 = this, r17 = lpOutput -- TWO parameters; 0x822DB390/94
-// move exactly r3 and r4 and nothing else):
-//
-//  1  0x822DB3A8  GetStaticLayout(); `lbz r11, 0x5010(r3)` == the live frame's prop
-//                 POSITION-array muLength (static 0x5010 == 0x3A20 mLiveFrame + 0x15F0).
-//     0x822DB3C0  `subf r30, r10, r11` == frameCount - muReplayPropsInScene.
-//     0x822DB3CC  if negative it becomes the REMOVE count (`neg r26`) and the ADD count
-//                 clamps to 0; otherwise REMOVE is 0.
-//     0x822DB3F8  assert "liNumPropsToAddToScene == 0 || liNumPropsToRemoveFromScene == 0"
-//                 (module .cpp line 0x914 == 2324). Unreachable-true by construction -- one
-//                 of the two is always 0 -- but it is in the shipped source.
-//  2  0x822DB414  assert `inScene - remove + add == frameCount` (line 0x919 == 2329), whose
-//                 failure path streams "Num already in scene: " (aNumAlreadyInSc, NO leading
-//                 space -- verified against the parts sibling's distinct aNumAlreadyInSc_0
-//                 which DOES have one) / " Num to add: " / " NumToRemove: " / " Num wanted: ".
-//                 Per project convention the streamed message collapses to one CGS_ASSERT on
-//                 the leading literal.
-//  3  0x822DB558  ADD loop: for each new prop, build the scene id from the CURRENT
-//                 muReplayPropsInScene + i (re-read from the member every iteration,
-//                 0x822DB574 `lwz r11,0(r14)`) and AddEntity it with a ZERO centre
-//                 (0x822DB560 `vspltisw128 v126,0`) and a ZERO radius (flt_82001CC0; its raw
-//                 image bytes were dumped == 0x00000000 == 0.0f by the ROUND-1 G3 VERIFIER
-//                 in headless IDA -- scratchpad/waveQ/probe_PropEntityModule_3/ -- not by
-//                 me this round). The flag word is `li r28, 0x490` ==
-//                 PropCellManager::KU_PROP_SCENE_ENTITY_TYPE_FLAG, the same one
-//                 PropCellManager::AddPropToScene pushes.
-//  4  0x822DB5E0  REMOVE loop: peel from the TOP of the range,
-//                 `muReplayPropsInScene - i - 1` (0x822DB5EC..0x822DB5F4), RemoveEntity(id, 0).
-//  5  0x822DB644  latch muReplayPropsInScene = frameCount (`stw r11, 0(r14)`), then for every
-//                 prop in the frame push its recorded position and its type's bounding
-//                 radius. Order inside the loop, MEASURED: type id (0x822DB744, frame
-//                 +0x25F0) -> ResourcePtr null check + GetType's two asserts + the type
-//                 lookup (0x822DB758..0x822DB810) -> position (0x822DB874, frame +0x610) ->
-//                 SetEntityPosition -> SetEntityRadius. The loop bound is re-read from the
-//                 member every iteration (0x822DB8D0).
-//
-// ⚠️ FAITHFUL RE-EVALUATION: the console calls GetStaticLayout() again at every use rather
-// than caching it, and GetStaticLayout() carries the "Static buffer size is too small"
-// assert (its `lwz 0x24(this)` vs 0x7480 test is inlined at each in-loop site, 0x822DB6E4
-// and 0x822DB814). The repeated calls below are deliberate -- caching would drop firings.
-//
-// ⚠️ The scene interface is likewise re-fetched per call (`bl sub_822B9738` ==
-// OutputBuffer_PreScene::GetSceneInputInterface, the WRITE-lock handle whose "Not locked for
-// writing" tripwire is part of the path).
-//
-// ---------------------------------------------------------------------------
-// RESIDUAL, NOT A BLOCKER: the scene owner byte 0x22 (34) has no enumerator
-// ---------------------------------------------------------------------------
-// GameSource/World/BrnEntityTypes.h names E_ENTITYTYPE_FIRST_REPLAY_TYPE = 32 and
-// E_ENTITYTYPE_REPLAY_RACECAR = 33, and 34 collides with E_ENTITYTYPE_COUNT = 34. The
-// literal stands with its citation, in the SAME spelling round-1 group 1 already committed
-// at PropEntityModule_wQ_01.cpp:90-91. The part-field values 0 (prop) / 1 (part) are the
-// LegacySrc file-local `{ E_PROP = 0, E_PART = 1 }`.
-//
-// ---------------------------------------------------------------------------
-// CONSOLE-OFFSET DISCIPLINE (gotcha 1)
-// ---------------------------------------------------------------------------
-// No console offset, stride or size appears in the code. The decode used to READ the asm:
-//     this + 0xD3180  mPropEntitySerialiser    (r18)
-//     this + 0xD3338  muReplayPropsInScene     (r14; re-loaded every loop iteration)
-//     this + 0xCDD88  mpPropPhysicsDataHeader  (r15 = this + 0xD0000 - 0x2278)
-//     PropTypeData + 0x44  mfSphereRadius      -> GetBoundingRadius()  (host +0x50)
-//     serialiser + 0x20 / +0x24  static buffer / its size (GetStaticLayout's own assert)
-//
-// ---------------------------------------------------------------------------
-// gotchas 3 and 4, checked
-// ---------------------------------------------------------------------------
-// gotcha 3 (a float rides an FPR and SKIPS its GPR slot): not applicable -- this function
-// takes no float parameter, and the two floats it PASSES (AddEntity's 0.0f radius in f1,
-// SetEntityRadius's f1) are the last argument of an already-committed signature.
-// gotcha 4 (PPC NaN polarity): not applicable -- there is no floating-point compare in the
-// function. Every branch is an integer `cmpwi`/`cmplwi`/`cmpw`. The only float values are
-// loaded and passed, never tested.
-// ============================================================================
-
-// ---- THE WAVE-Q IMPLEMENTER INCLUDE SET ------------------------------------------
-// ---------------------------------------------------------------------------------
-
-namespace BrnWorld
-{
-    namespace
-    {
-// (fold: an identical definition of KU_REPLAY_PROP_SCENE_OWNER was dropped here -- this TU defines it once, above)
-
-        // The scene entity id's part field: 0 selects the whole prop, 1 selects a shed
-        // part (the LegacySrc file-local `{ E_PROP = 0, E_PART = 1 }`). This body only ever
-        // builds prop ids; the part sibling uses 1.
-        const u32 KU_REPLAY_SCENE_PART_FIELD_PROP = 0u;
-        // The part sibling builds PART ids: 1 (0x822DBAD4 `ori r15, r11, 1` on 0x22000000
-        // -> 0x22000001). LegacySrc file-local { E_PROP = 0, E_PART = 1 }.
-        const u32 KU_REPLAY_SCENE_PART_FIELD_PART = 1u;
-    }
-
-    // ========================================================================
-    // PropEntityModule::ReplayUpdatePropsInScene @0x822DB370
-    //
-    // Reconcile the scene's replay-prop population against the playback frame the
-    // serialiser just Read. Called only from ReplayPreSceneUpdate @0x822EF878, and only
-    // while the serialiser IsPlaying().
-    // ========================================================================
-    void PropEntityModule::ReplayUpdatePropsInScene( PropEntityIO::OutputBuffer_PreScene* lpOutput )
-    {
-        s32 liNumPropsToAddToScene = mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPropPositions.GetLength() - muReplayPropsInScene;
-        s32 liNumPropsToRemoveFromScene = -rw::core::stdc::Min( liNumPropsToAddToScene, 0 );
-        liNumPropsToAddToScene = rw::core::stdc::Max( liNumPropsToAddToScene, 0 );
-
-        CGS_ASSERT_AT( liNumPropsToAddToScene == 0 || liNumPropsToRemoveFromScene == 0,
-                       "liNumPropsToAddToScene == 0 || liNumPropsToRemoveFromScene == 0", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2324 );
-        CGS_ASSERT_STREAM_AT( muReplayPropsInScene - liNumPropsToRemoveFromScene + liNumPropsToAddToScene
-                                  == mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPropPositions.GetLength(),
-                              "Num already in scene: " << muReplayPropsInScene << " Num to add: " << liNumPropsToAddToScene
-                                  << " NumToRemove: " << liNumPropsToRemoveFromScene
-                                  << " Num wanted: " << mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPropPositions.GetLength(),
-                              CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2329 );
-
-        Vector3 lPosition;
-        for ( s32 liProp = 0; liProp < liNumPropsToAddToScene; ++liProp )
-        {
-            CgsSceneManager::EntityId lEntityId;
-            lEntityId.Set( KU_REPLAY_PROP_SCENE_OWNER, muReplayPropsInScene + liProp, KU_REPLAY_SCENE_PART_FIELD_PROP );
-            lPosition.SetZero();
-            lpOutput->GetSceneInputInterface()->AddEntity( lEntityId, PropCellManager::KU_PROP_SCENE_ENTITY_TYPE_FLAG, lPosition, 0.0f );
-        }
-
-        // The highest indices go first.
-        for ( s32 liProp = 0; liProp < liNumPropsToRemoveFromScene; ++liProp )
-        {
-            CgsSceneManager::EntityId lEntityId;
-            lEntityId.Set( KU_REPLAY_PROP_SCENE_OWNER, muReplayPropsInScene - liProp - 1, KU_REPLAY_SCENE_PART_FIELD_PROP );
-            lpOutput->GetSceneInputInterface()->RemoveEntity( lEntityId, 0 );
-        }
-
-        muReplayPropsInScene = mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPropPositions.GetLength();
-
-        for ( s32 liProp = 0; liProp < muReplayPropsInScene; ++liProp )
-        {
-            CgsSceneManager::EntityId lEntityId;
-            lEntityId.Set( KU_REPLAY_PROP_SCENE_OWNER, liProp, KU_REPLAY_SCENE_PART_FIELD_PROP );
-
-            const BrnPhysics::Props::PropTypeData* lpPropTypeData =
-                mpPropPhysicsDataHeader->GetType( mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.GetPropType( static_cast<u8>( liProp ) ) );
-
-            lPosition = mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPropPositions[ static_cast<u8>( liProp ) ];
-            lpOutput->GetSceneInputInterface()->SetEntityPosition( lEntityId, lPosition );
-            lpOutput->GetSceneInputInterface()->SetEntityRadius( lEntityId, lpPropTypeData->GetBoundingRadius() );
-        }
-    }
-
-// ---- (from the parts park file's banner) ----------------------------------------
-// ============================================================================
-// PARKED (round 2) -- scratchpad/waveQ2/parked/PropEntityModule_01_ReplayUpdatePartsInScene.cpp
-//
-//   BrnWorld::PropEntityModule::ReplayUpdatePartsInScene @0x822DB900  (393 insns, counted:
-//   0x822DB900..0x822DBF20 inclusive, /4, +1)
-//   ledger TUs: GameSource/Unity/../World/EntityModules/PropEntityModule/BrnPropEntityModule.cpp
-//               class:BrnWorld::PropEntityModule
-//   Sibling: PropEntityModule_01_ReplayUpdatePropsInScene.cpp @0x822DB370
-//   Supersedes scratchpad/waveQ/parked/PropEntityModule_03_ReplayUpdatePartsInScene.cpp.
-//
-// ============================================================================
-// THE EXACT LINE THAT UNBLOCKS THIS FILE  (the SAME single line as the sibling)
-// ============================================================================
-// File: b5-decomp/src/GameShared/GameClasses/SceneManager/CgsSceneManagerIO_SceneUpdate.h
-// In `struct InSceneUpdateInterface`, beside the committed
-//   `void SetEntityPosition(u32 luEntityId, const Matrix44Affine& lTransform);`  (:194)
-// add:
-//
-//     void SetEntityPosition( CgsSceneManager::EntityId lEntityId, Vector3 lPosition );
-//
-// The full grounding (DWARF CgsSceneManagerIO_SceneUpdate.h:446 declaring exactly this one
-// form, source line :346; the v1-only X360 producer @0x822B1398; why it is additive; and the
-// two-probe compile proof) is in the SIBLING file's banner -- ONE declaration unblocks both.
-// This body's own two call sites are 0x822DBE98..0x822DBED8.
-//
-// ============================================================================
-// WHAT CHANGED SINCE THE ROUND-1 PARK (re-derived per the round-2 brief)
-// ============================================================================
-//  1. THE FRAME BLOCKER IS GONE -- the nine real BrnReplayArray members landed at
-//     BrnReplayPropSerialiserFrame.h:195-222.
-//  2. RENAMES APPLIED from the owner spec's paste table (scratchpad/waveQ2/replays.owner.md
-//     section 6): `maPartTypeIds` -> `maPartTypes`, `maPartIndices` -> `maPartIds`.
-//     Neither of those two names is attested; they are the owner's descriptive spelling and
-//     are what the header carries. (Only maPropPositions / maPropOrientations / maTypes are
-//     assert-attested.)
-//  3. ⚠️ MUST_FIX FROM ROUND 1, APPLIED: the streamed leading fragment of the second assert
-//     is " Num already in scene: " WITH A LEADING SPACE for the PARTS function -- a
-//     genuinely different rodata literal from the props function's "Num already in scene: ".
-//     RE-MEASURED here, not taken on trust: this body loads `aNumAlreadyInSc_0` at
-//     0x822DBA10/0x822DBA18 (the export's own inline comment renders it as
-//     " Num already in scene: "), where the props sibling loads `aNumAlreadyInSc` at
-//     0x822DB47C/0x822DB484 ("Num already in scene: "). IDA's `_0` suffix here is a name
-//     collision between two DISTINCT literals, not an alias. Same for the third fragment:
-//     this body uses `aNumToRemove` == " Num to remove: " (0x822DBA6C), the props sibling
-//     uses `aNumtoremove` == " NumToRemove: " (0x822DB4D8).
-//  4. ⚠️ `Vector3( 0.0f, 0.0f, 0.0f )` IN THE ROUND-1 PARKED TEXT DOES NOT COMPILE -- this
-//     tree's Vector3 (b5-decomp/vendor/renderware/include/rw/math/vpu/types.h:24) is the
-//     aggregate `{ float x, y, z, w; void SetZero(); }` with no three-float constructor.
-//     Fixed to a SetZero()d local, which is also the exact console value (`vspltisw128
-//     v126, 0` at 0x822DBAFC zeroes all four lanes; a 3-float ctor would leave w undefined).
-//
-// ============================================================================
-// DECODED FROM THE RAW ASM .ida-exports/BURNOUT_X360_ARTIST.XEX/0x822DB900.json
-// ============================================================================
-//
-// Structurally identical to ReplayUpdatePropsInScene, with FOUR differences, all measured:
-//   * the frame count is the PART position array's muLength (`lbz 0x6A10` at 0x822DB940 /
-//     0x822DB9B4 / 0x822DBBE8, static 0x6A10 == 0x3A20 mLiveFrame + 0x2FF0) vs `0x5010`;
-//   * the scene id carries part field 1, not 0 (0x822DBAD4 `ori r15, r11, 1` on the
-//     0x22000000 word) -- the export's own comment renders the result as 0x22000001;
-//   * the assert literals are the "Parts" spellings, at module .cpp lines 0x95C == 2396
-//     (0x822DB994) and 0x961 == 2401 (0x822DBAB8), vs 2324 / 2329, plus the two rodata
-//     differences in note 3 above;
-//   * the radius comes from the PART descriptor, reached through the frame's separate
-//     part-INDEX array -- the prop version reads the prop type's own radius.
-//
-// Prologue: r25 = this, r22 = lpOutput. TWO parameters -- 0x822DB920/24 move exactly r3 and
-// r4 and nothing else.
-//
-// Order inside loop 5, MEASURED (0x822DBCE0..0x822DBEF0): part TYPE id (frame +0x3810,
-// static 0x7230) -> ResourcePtr null check + GetType's two asserts + the type lookup ->
-// part INDEX (frame +0x3912, static 0x7332) -> the part descriptor -> position (frame
-// +0x27F0, static 0x6210) -> SetEntityPosition -> SetEntityRadius.
-//
-// ⚠️ FAITHFUL RE-EVALUATION: like the sibling, the console re-calls GetStaticLayout() at
-// every use (its "Static buffer size is too small" assert is inlined at each site,
-// 0x822DBDB0 / 0x822DBE20) and re-fetches the write-locked scene interface per call
-// (`bl sub_822B9738` == OutputBuffer_PreScene::GetSceneInputInterface). Both are reproduced
-// rather than cached, so no assert firing is lost. The loop bound is likewise re-read from
-// the member every iteration (0x822DBEF4..0x822DBF00).
-//
-// ---------------------------------------------------------------------------
-// CONSOLE-OFFSET AND STRIDE DISCIPLINE (gotcha 1) -- READ THIS BEFORE EDITING
-// ---------------------------------------------------------------------------
-// ⚠️ THE PART-DESCRIPTOR STRIDE IS A CONSOLE VALUE. At 0x822DBE30..0x822DBE3C the asm
-// resolves the part descriptor as `maParts + 48 * partIndex`
-// (`rotlwi r9,r11,1 ; add r11,r11,r9 ; slwi r11,r11,4` == index*3*16 == index*48).
-// 48 is the CONSOLE sizeof(BrnPhysics::Props::PropPartTypeData); on this x64 host it is 64
-// (pinned by that class's own _AssertLayout). The body below subscripts
-// `lpPropTypeData->GetParts()[ lu16PartIndex ]` and NEVER computes an offset.
-//
-// Everything else, provenance only -- no console offset appears in the code:
-//     this + 0xD3180  mPropEntitySerialiser    (r23, 0x822DB928/2C)
-//     this + 0xD333C  muReplayPartsInScene     (r17, 0x822DB93C/48; re-loaded every loop
-//                                               iteration -- 0x822DBB10, 0x822DBEFC)
-//     this + 0xCDD88  mpPropPhysicsDataHeader
-//     PropTypeData     + 0x40  maParts         -> GetParts()          (host +0x48)
-//     PropPartTypeData + 0x28  mfSphereRadius  -> GetBoundingRadius() (host +0x30)
-//
-// ---------------------------------------------------------------------------
-// gotchas 3 and 4, checked
-// ---------------------------------------------------------------------------
-// Neither applies: the function takes no float parameter, and it contains no
-// floating-point compare -- every branch is an integer cmpwi/cmplwi/cmpw. Its two floats
-// (AddEntity's 0.0f radius, SetEntityRadius's f1) are passed, never tested.
-// ============================================================================
-
-// ---- THE WAVE-Q IMPLEMENTER INCLUDE SET ------------------------------------------
-
-    // ========================================================================
-    // PropEntityModule::ReplayUpdatePartsInScene @0x822DB900
-    // The part half of the replay scene reconciliation.
-    // ========================================================================
-    void PropEntityModule::ReplayUpdatePartsInScene( PropEntityIO::OutputBuffer_PreScene* lpOutput )
-    {
-        s32 liNumPartsToAddToScene = mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPartPositions.GetLength() - muReplayPartsInScene;
-        s32 liNumPartsToRemoveFromScene = -rw::core::stdc::Min( liNumPartsToAddToScene, 0 );
-        liNumPartsToAddToScene = rw::core::stdc::Max( liNumPartsToAddToScene, 0 );
-
-        CGS_ASSERT_AT( liNumPartsToAddToScene == 0 || liNumPartsToRemoveFromScene == 0,
-                       "liNumPartsToAddToScene == 0 || liNumPartsToRemoveFromScene == 0", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2396 );
-        CGS_ASSERT_STREAM_AT( muReplayPartsInScene - liNumPartsToRemoveFromScene + liNumPartsToAddToScene
-                                  == mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPartPositions.GetLength(),
-                              " Num already in scene: " << muReplayPartsInScene << " Num to add: " << liNumPartsToAddToScene
-                                  << " Num to remove: " << liNumPartsToRemoveFromScene
-                                  << " Num wanted: " << mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPartPositions.GetLength(),
-                              CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2401 );
-
-        Vector3 lPosition;
-        for ( s32 liPart = 0; liPart < liNumPartsToAddToScene; ++liPart )
-        {
-            CgsSceneManager::EntityId lEntityId;
-            lEntityId.Set( KU_REPLAY_PROP_SCENE_OWNER, muReplayPartsInScene + liPart, KU_REPLAY_SCENE_PART_FIELD_PART );
-            lPosition.SetZero();
-            lpOutput->GetSceneInputInterface()->AddEntity( lEntityId, PropCellManager::KU_PROP_SCENE_ENTITY_TYPE_FLAG, lPosition, 0.0f );
-        }
-
-        // The highest indices go first.
-        for ( s32 liPart = 0; liPart < liNumPartsToRemoveFromScene; ++liPart )
-        {
-            CgsSceneManager::EntityId lEntityId;
-            lEntityId.Set( KU_REPLAY_PROP_SCENE_OWNER, muReplayPartsInScene - liPart - 1, KU_REPLAY_SCENE_PART_FIELD_PART );
-            lpOutput->GetSceneInputInterface()->RemoveEntity( lEntityId, 0 );
-        }
-
-        muReplayPartsInScene = mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPartPositions.GetLength();
-
-        for ( s32 liPart = 0; liPart < muReplayPartsInScene; ++liPart )
-        {
-            CgsSceneManager::EntityId lEntityId;
-            lEntityId.Set( KU_REPLAY_PROP_SCENE_OWNER, liPart, KU_REPLAY_SCENE_PART_FIELD_PART );
-
-            const BrnPhysics::Props::PropTypeData* lpPropTypeData =
-                mpPropPhysicsDataHeader->GetType( mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.GetPartType( static_cast<u8>( liPart ) ) );
-            const BrnPhysics::Props::PropPartTypeData* lpPartTypeData =
-                &lpPropTypeData->maParts[ mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.GetPartId( static_cast<u8>( liPart ) ) ];
-
-            lPosition = mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPartPositions[ static_cast<u8>( liPart ) ];
-            lpOutput->GetSceneInputInterface()->SetEntityPosition( lEntityId, lPosition );
-            lpOutput->GetSceneInputInterface()->SetEntityRadius( lEntityId, lpPartTypeData->GetBoundingRadius() );
-        }
-    }
-
-}
-
 // FOLDED FROM BrnPropEntityModule_wS34_00.cpp
 // BrnPropEntityModule_wS34_00.cpp -- PropEntityModule::Destruct (the teardown twin of the
 // Release in BrnPropEntityModule.cpp).
 
-#include "GameSource/World/EntityModules/PropEntityModule/BrnPropEntityModule.h"
-
-namespace BrnWorld
+// =============================================================================
+// RenderModel  @ 0x822C4918  (BrnPropEntityModule.cpp:2425 in the DWARF)
+//
+// Distance-cull, pick the LOD state, then either buffer the model for instanced
+// collection or expand Model::RenderModelOnly inline and stamp one DrawRenderable.
+// Returns false when the model was culled (RenderPropAndCoronas uses the return to
+// decide whether the prop's coronas are submitted at all), true otherwise.
+//
+// PARAMETER NAMES are the DecFIGS DWARF's (BrnEntityModuleUnity.cpp:18704). The
+// committed header spells the two bools lbIsPart / lbIsSmashed -- they are NOT that:
+// the asm uses the first to select the env-map technique / LOD state 2 and the second
+// to take the Z-only draw path. Reported to the conductor for a rename; the positions
+// and types are identical, so this definition matches the declaration either way.
+// =============================================================================
+bool
+PropEntityModule::RenderModel(
+    CgsGraphics::Model*     lpModel,
+    const Matrix44Affine*   lpTransform,
+    DispatchFrame*          lpDispatchFrame,
+    Matrix44::InParam       lCameraViewProjection,
+    Vector3::InParam        lCameraPosition,
+    f32                     lfLodDistanceZoomScale,
+    s32                     liModelOnlyDisplayList,
+    s32                     liOpaqueList,
+    s32                     liTransparentList,
+    bool                    lbRenderingEnvironmentMap,
+    bool                    lbUseZOnlyRendering,
+    const ShaderLodInfo*    lpShaderLodInfo )
 {
-    // ========================================================================
-    // PropEntityModule::Destruct (vtable slot 3). One instruction, a tail branch into
-    // ModuleSingleBuffered::Destruct; identical-code folding shares that body with
-    // OverlapGenerationModule::Destruct and the sound logic module's Destruct.
-    // ========================================================================
-    void PropEntityModule::Destruct()
+    f32 lfDistanceSquared;                                                                                  // DWARF :2427
+    s32 liLODCount;                                                                                         // :2428
+    CgsGraphics::Model::State leLodState = CgsGraphics::Model::E_STATE_LOD_0;                               // :2429
+
+    CGS_ASSERT_AT( lpModel != 0, "lpModel != NULL" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 3008);
+    CGS_ASSERT_AT( lpModel->GetNumLods() > 0, "lpModel->GetNumLods() > 0" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 3009);
+
+    f32 lfLodDistance;                                                                                      // :2434
+
+    lfDistanceSquared = rw::math::vpu::MagnitudeSquared( lCameraPosition - lpTransform->Pos() ) * lfLodDistanceZoomScale;
+
+    u32 luNumLods = lpModel->GetNumLods();                                                                  // :2446
+    lfLodDistance = lpModel->GetLodDistance( luNumLods - 1 );
+    if ( mbOverrideLodDistances )
     {
-        CgsModule::ModuleSingleBuffered::Destruct();
+        lfLodDistance = static_cast< f32 >( mauOverrideLodDistances[ luNumLods - 1 ] );
     }
+
+    // Culled past the last LOD's distance (0x822C4A44).
+    if ( !( lfDistanceSquared < lfLodDistance * lfLodDistance ) )
+    {
+        return false;
+    }
+
+    if ( mbOverrideLod )
+    {
+        if ( !lpModel->DoesStateExist( static_cast< CgsGraphics::Model::State >( miLodOverrideValue ) ) )
+        {
+            return false;
+        }
+        leLodState = static_cast< CgsGraphics::Model::State >( miLodOverrideValue );
+    }
+    else if ( lbRenderingEnvironmentMap )
+    {
+        if ( !lpModel->DoesStateExist( CgsGraphics::Model::E_STATE_LOD_2 ) )
+        {
+            return false;
+        }
+        leLodState = CgsGraphics::Model::E_STATE_LOD_2;
+    }
+    else
+    {
+        // The first existing LOD whose distance covers the model; LOD 0 when none does (0x822C4AD4..0x822C4B58).
+        for ( liLODCount = 0; liLODCount < static_cast< s32 >( lpModel->GetNumLods() ); ++liLODCount )
+        {
+            if ( lpModel->DoesStateExist( static_cast< CgsGraphics::Model::State >( liLODCount ) ) )
+            {
+                lfLodDistance = lpModel->GetLodDistance( liLODCount );
+                if ( mbOverrideLodDistances )
+                {
+                    lfLodDistance = static_cast< f32 >( mauOverrideLodDistances[ liLODCount ] );
+                }
+
+                if ( lfDistanceSquared <= lfLodDistance * lfLodDistance )
+                {
+                    leLodState = static_cast< CgsGraphics::Model::State >( liLODCount );
+                    break;
+                }
+            }
+        }
+    }
+
+    CGS_ASSERT_AT( lpModel->DoesStateExist( leLodState ), "lpModel->DoesStateExist( leLodState )" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 3092);
+
+    if ( lpModel->GetFlag( CgsGraphics::Model::E_FLAG_MODEL_USES_INSTANCE_SHADER ) )
+    {
+        CgsGraphics::ModelInstanceCollector::AddInstance( lpModel, lpTransform, leLodState );
+    }
+    else if ( lbUseZOnlyRendering )
+    {
+        // Both mesh lists take the opaque list (0x822C4D7C..0x822C4DB8).
+        lpModel->RenderModelOnly( leLodState, lpDispatchFrame, *lpTransform, liModelOnlyDisplayList, liOpaqueList, liOpaqueList,
+                                  true, E_TECHNIQUE_ZONLY, true, false, 0xFF, 0, 0, 0, 0, 0 );
+    }
+    else
+    {
+        WorldShaderTechnique leTechnique;                                                                   // :2550
+        if ( lbRenderingEnvironmentMap )
+        {
+            leTechnique = lpShaderLodInfo->GetEnvMapTechnique();
+        }
+        else
+        {
+            leTechnique = lpShaderLodInfo->GetLodTechnique( lpModel->GetRenderable( CgsGraphics::Model::E_STATE_LOD_0 )->mBoundingSphere,
+                                                            *lpTransform, lCameraPosition );
+        }
+
+        lpModel->RenderModelOnly( leLodState, lpDispatchFrame, *lpTransform, liModelOnlyDisplayList, liOpaqueList, liTransparentList,
+                                  true, leTechnique, false, false, 0xFF, 0, 0, 0, 0, 0 );
+    }
+
+    // X360 only (0x822C50C4..0x822C52AC): the "draw bounding spheres" debug circles, one colour per LOD.
+    rw::RGBA laLodColours[5] =
+    {
+        rw::RGBA( 0, 255, 0, 255 ), rw::RGBA( 255, 0, 0, 255 ), rw::RGBA( 0, 0, 255, 255 ), rw::RGBA( 0, 255, 255, 255 ), rw::RGBA( 255, 255, 0, 255 )
+    };
+
+    if ( mbDrawBoundingSpheres && rw::math::vpu::Magnitude( lCameraPosition - lpTransform->Pos() ) < sfPropCircleDrawDistance )
+    {
+        CgsDev::DebugInterface lDebugInterface;
+        CgsDev::DebugRender& lrDebugRender = lDebugInterface.GetRender();
+
+        Vector3Plus lBoundingSphere = lpModel->GetRenderable( leLodState )->mBoundingSphere;
+        Vector3 lCentre = rw::math::vpu::TransformPoint( lBoundingSphere.GetVector3(), *lpTransform );
+        f32 lfRadius = lBoundingSphere.GetPlus() *
+            rw::math::vpu::Magnitude( rw::math::vpu::Max( rw::math::vpu::Max( lpTransform->xAxis, lpTransform->yAxis ), lpTransform->zAxis ) );
+
+        if ( sbDrawPropCircles )
+        {
+            lrDebugRender.DrawCircle( lCentre, rw::math::vpu::Normalize( lCameraPosition - lCentre ), lfRadius, laLodColours[ leLodState ] );
+        }
+    }
+
+    return true;
+}
 }
 
 #undef CGS_ARTIST_FILE_BRNPROPZONEMANAGER_CPP

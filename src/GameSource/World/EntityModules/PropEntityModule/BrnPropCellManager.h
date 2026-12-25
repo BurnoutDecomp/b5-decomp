@@ -47,6 +47,7 @@
 #include "SharedClasses/Physics/Props/BrnPropEntityID.h"    // PropEntityID, PropVolumeInstanceID
 #include "SharedClasses/Physics/Props/BrnPhysicsPropZoneData.h" // PropCellId, PropCellData, PropZoneData
 #include "GameShared/GameClasses/SceneManager/CgsSceneManagerModuleIO.h" // InSceneUpdateInterface
+#define CGS_ARTIST_BRNPROPCELLMANAGER_H_FILE "..\\..\\..\\GameSource\\World/EntityModules/PropEntityModule/BrnPropCellManager.h"
 
 namespace BrnPhysics { namespace Props {
     class  PropPhysicsDataHeader;
@@ -349,4 +350,77 @@ namespace BrnWorld
         // function compiles even for a private/complex aggregate.
         static void _AssertLayout();
     };
+
+    // BrnPhysics::Props::KU_MAX_LOADED_PROP_INSTANCES (0x1518, the bound of GetPart's assert)
+    static const u32 KU_MAX_LOADED_PROP_INSTANCES = 5400;
+
+    // @ 0x822A4130. Linear scan of the loaded-cell registry for lCellId.
+    // The X360 compares the two u16 halves separately (`lhz` at +0 and +2), which is
+    // exactly PropCellId::operator== -- see the cell-id convention note in the header.
+    inline bool PropCellManager::IsCellLoaded(PropCellId lCellId) const
+    {
+        for (s32 liCell = 0; liCell < miNumLoadedCells; ++liCell)
+        {
+            if (maCells[liCell].GetId() == lCellId)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // ========================================================================
+    // @ 0x822BBE08.
+    // result = &mpaPropParts[ (u16)(lEntityId.GetPartIndex()
+    //                                + mpaProps[lEntityId.GetEntityIndex()].mu16PartsIndex - 1) ]
+    // The asm inlines the PropEntityID owner tripwire three times (once explicitly, once
+    // inside the prop-slot fetch, once inside the part-index fetch); reproduced in order.
+    inline PropPartEntityInstance* PropCellManager::GetPart(PropEntityID lEntityId)
+    {
+        CGS_ASSERT_AT(lEntityId.GetEntityIndex() < KU_MAX_LOADED_PROP_INSTANCES,
+                   "lEntityId.GetEntityIndex() < BrnPhysics::Props::KU_MAX_LOADED_PROP_INSTANCES", CGS_ARTIST_BRNPROPCELLMANAGER_H_FILE, 573); // :573
+
+        const PropEntityInstance* lpParentProp = &mpaProps[lEntityId.GetEntityIndex()];
+        u16 luPartIndex = lpParentProp->mu16PartsIndex;
+        luPartIndex += lEntityId.GetPartIndex() - 1;
+        PropPartEntityInstance* lpPart = &mpaPropParts[luPartIndex];
+        return lpPart;
+    }
+
+    // @ 0x822BBF10. Release a physical-prop slot: assert the slot is valid + currently set,
+    // then clear its bit. The unsigned index compares reproduce the -1 sentinel failing the
+    // < 15 bounds path (the CgsBitArray IsBitSet[] / UnSetBit bounds checks, inlined here).
+    inline void PropCellManager::FreePhysicalPropSlot(s32 liPhysicsIndex)
+    {
+        CGS_ASSERT_AT(liPhysicsIndex != -1, "liProp != -1", CGS_ARTIST_BRNPROPCELLMANAGER_H_FILE, 611);                           // BrnPropCellManager.h:611
+        CGS_ASSERT_AT(mPhysicalProps.IsBitSet(static_cast<u32>(liPhysicsIndex)),
+                   "mPhysicalProps.IsBitSet( liProp )", CGS_ARTIST_BRNPROPCELLMANAGER_H_FILE, 612);                            // BrnPropCellManager.h:612
+        mPhysicalProps.UnSetBit(static_cast<u32>(liPhysicsIndex));
+    }
+
+    // @ 0x822BC0A0. Release a physical-part slot (30-bit array; asserts liPart != -1).
+    inline void PropCellManager::FreePhysicalPartSlot(s32 liPhysicsIndex)
+    {
+        CGS_ASSERT_AT(liPhysicsIndex != -1, "liPart!= -1", CGS_ARTIST_BRNPROPCELLMANAGER_H_FILE, 624);                            // BrnPropCellManager.h:624
+        CGS_ASSERT_AT(mPhysicalParts.IsBitSet(static_cast<u32>(liPhysicsIndex)),
+                   "mPhysicalParts.IsBitSet( liPart )", CGS_ARTIST_BRNPROPCELLMANAGER_H_FILE, 625);                            // BrnPropCellManager.h:625
+        mPhysicalParts.UnSetBit(static_cast<u32>(liPhysicsIndex));
+    }
+
+    // @ 0x822BC230. Accumulate the frame time step into a physical prop's time-in-sim.
+    // The asm asserts the < 15 bounds (inlined IsBitSet[]) then that the slot bit is set.
+    inline void PropCellManager::IncrementPropsTimeInSim(u32 luPhysicsIndex, f32 lfTimeStep)
+    {
+        CGS_ASSERT_AT(mPhysicalProps.IsBitSet(luPhysicsIndex),
+                   "mPhysicalProps.IsBitSet( liPhysicalPropIndex )", CGS_ARTIST_BRNPROPCELLMANAGER_H_FILE, 639);               // BrnPropCellManager.h:639
+        maPhysicalPropParams[luPhysicsIndex].mfTimeInSim += lfTimeStep;
+    }
+
+    // @ 0x822BC380. Accumulate the frame time step into a physical part's time-in-sim.
+    inline void PropCellManager::IncrementPartsTimeInSim(u32 luPhysicsIndex, f32 lfTimeStep)
+    {
+        CGS_ASSERT_AT(mPhysicalParts.IsBitSet(luPhysicsIndex),
+                   "mPhysicalParts.IsBitSet( liPhysicalPartIndex )", CGS_ARTIST_BRNPROPCELLMANAGER_H_FILE, 652);               // BrnPropCellManager.h:652
+        maPhysicalPartParams[luPhysicsIndex].mfTimeInSim += lfTimeStep;
+    }
 }

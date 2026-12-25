@@ -2,6 +2,8 @@
 
 #include <cstddef>   // offsetof
 
+#include "GameSource/World/EntityModules/RaceCarEntityModule/TrafficCheck/BrnTrafficCheckManager.h"
+
 // BrnWorld::TrafficCheckManager::Update, reconstructed from BURNOUT_X360_ARTIST.XEX
 // (0x822F8F20). The shared 1536-byte variable event queue generic lives in
 // CgsVariableEventQueue.h; the per-instantiation out-of-line emission is forced by
@@ -35,6 +37,27 @@ namespace BrnWorld
 
     // DWARF cpp:41. Inlined by RaceCarEntityModule::Construct at 0x822FDA50/54.
     void TrafficCheckManager::Construct()
+    {
+        miCurrentCheckChain  = 0;
+        mfTimeSinceLastCheck = KF_TIME_MAX_TIME_BETWEEN_CHECKS;
+    }
+
+    // The two stores RaceCarEntityModule::Release makes on the manager's seat (module +0x180E8):
+    // the chain to 0 and the dry-spell timer to the 6.0f cap (the value BrnTrafficCheckManager.cpp
+    // names KF_TIME_MAX_TIME_BETWEEN_CHECKS), so a fresh session starts with no chain running.
+    bool TrafficCheckManager::Release()
+    {
+        miCurrentCheckChain  = 0;
+        mfTimeSinceLastCheck = KF_TIME_MAX_TIME_BETWEEN_CHECKS;
+        return true;
+    }
+
+// FOLDED FROM BrnTrafficCheckManager_wS34_00.cpp
+// BrnTrafficCheckManager_wS34_00.cpp -- TrafficCheckManager::Release / ::Destruct. Neither has
+// an out-of-line console symbol: both are inlined into the race-car module's Release / Destruct.
+
+    // RaceCarEntityModule::Destruct makes the same two stores on the same seat.
+    void TrafficCheckManager::Destruct()
     {
         miCurrentCheckChain  = 0;
         mfTimeSinceLastCheck = KF_TIME_MAX_TIME_BETWEEN_CHECKS;
@@ -86,31 +109,5 @@ namespace BrnWorld
             // Dry spell exceeded the cap -- the chain is broken.
             miCurrentCheckChain = 0;
         }
-    }
-}
-
-// FOLDED FROM BrnTrafficCheckManager_wS34_00.cpp
-// BrnTrafficCheckManager_wS34_00.cpp -- TrafficCheckManager::Release / ::Destruct. Neither has
-// an out-of-line console symbol: both are inlined into the race-car module's Release / Destruct.
-
-#include "GameSource/World/EntityModules/RaceCarEntityModule/TrafficCheck/BrnTrafficCheckManager.h"
-
-namespace BrnWorld
-{
-    // The two stores RaceCarEntityModule::Release makes on the manager's seat (module +0x180E8):
-    // the chain to 0 and the dry-spell timer to the 6.0f cap (the value BrnTrafficCheckManager.cpp
-    // names KF_TIME_MAX_TIME_BETWEEN_CHECKS), so a fresh session starts with no chain running.
-    bool TrafficCheckManager::Release()
-    {
-        miCurrentCheckChain  = 0;
-        mfTimeSinceLastCheck = KF_TIME_MAX_TIME_BETWEEN_CHECKS;
-        return true;
-    }
-
-    // RaceCarEntityModule::Destruct makes the same two stores on the same seat.
-    void TrafficCheckManager::Destruct()
-    {
-        miCurrentCheckChain  = 0;
-        mfTimeSinceLastCheck = KF_TIME_MAX_TIME_BETWEEN_CHECKS;
     }
 }

@@ -69,6 +69,21 @@ namespace BrnWorld
         RegisterBoostVariables();
     }
 
+    void BoostDebugComponent::OnPreBurnoutWow(void* lpUserData)
+    {
+        *static_cast<s32*>(lpUserData) = 999;
+    }
+
+    void BoostDebugComponent::OnAddRemoveChunkMode(void*, void* lpUserData)
+    {
+        BoostBurnout5* lpBoostBurnout5 = static_cast<BoostBurnout5*>(lpUserData);
+        if (!lpBoostBurnout5->mbAddRemoveChunkMode)
+        {
+            lpBoostBurnout5->miBoostLevel = 4; //ARTIST822D5280: base+0x104
+            lpBoostBurnout5->UpdateMaxBoost(false);
+        }
+    }
+
     void BoostDebugComponent::RegisterBoostVariables()
     {
         BoostBurnout5& lrBoostBurnout5 = mpRaceCarEntityModule->mBoostManager.mBoostBurnout5;
@@ -142,20 +157,5 @@ namespace BrnWorld
         lpComponent->UnregisterBoostVariables();
         lpComponent->mpRaceCarEntityModule->mBoostManager.Prepare();
         lpComponent->RegisterBoostVariables();
-    }
-
-    void BoostDebugComponent::OnAddRemoveChunkMode(void*, void* lpUserData)
-    {
-        BoostBurnout5* lpBoostBurnout5 = static_cast<BoostBurnout5*>(lpUserData);
-        if (!lpBoostBurnout5->mbAddRemoveChunkMode)
-        {
-            lpBoostBurnout5->miBoostLevel = 4; //ARTIST822D5280: base+0x104
-            lpBoostBurnout5->UpdateMaxBoost(false);
-        }
-    }
-
-    void BoostDebugComponent::OnPreBurnoutWow(void* lpUserData)
-    {
-        *static_cast<s32*>(lpUserData) = 999;
     }
 }

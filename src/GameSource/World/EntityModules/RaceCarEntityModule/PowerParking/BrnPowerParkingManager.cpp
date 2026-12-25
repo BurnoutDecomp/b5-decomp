@@ -78,13 +78,6 @@ namespace BrnWorld
         mbDebugForcePowerPark = false;
     }
 
-    // DWARF :78. No X360 symbol: inlined into RaceCarEntityModule::Destruct @0x822F3DC0 as the
-    // debug component's Destruct on module + 0x182E0 (== +0x18250 + 0x90). PS3 0x126DA8.
-    void PowerParkingManager::Destruct()
-    {
-        mPowerParkingDebugComponent.Destruct();
-    }
-
     // X360 0x822C24B8 -- reset the per-attempt scoring state, then register the scorer's debug
     // component with the debug menu. Returns true (the RaceCarEntityModule::Prepare convention).
     // Grounded store-for-store on the asm: only the fields the asm writes are cleared here (it
@@ -98,113 +91,11 @@ namespace BrnWorld
         return true;
     }
 
-    // X360 0x822A74A0 -- resolve the final power-park outcome once the attempt has settled.
-    void PowerParkingManager::DetermineOutcome()
+    // DWARF :78. No X360 symbol: inlined into RaceCarEntityModule::Destruct @0x822F3DC0 as the
+    // debug component's Destruct on module + 0x182E0 (== +0x18250 + 0x90). PS3 0x126DA8.
+    void PowerParkingManager::Destruct()
     {
-        // Need at least two nearby parked cars, and the player must be well aligned to the kerb
-        // (perpendicular distance below the alignment threshold); otherwise the outcome is left
-        // undetermined and nothing is scored.
-        // 0x822A74B8 `cmplwi 2 ; bge` and 0x822A74D4 `fcmpu f13(+0x80), f0(3.0) ; bge` -> outcome 0.
-        // That bge is bc 4,lt: TAKEN on NaN, so a NaN distance is "not aligned" -- the negated
-        // compare keeps that (the old `>=` spelling went on to score a NaN park as a SUCCESS).
-        // if/else, not an early return: ARTIST keeps the TO_BE_DETERMINED arm right after the two
-        // tests (li r11,0 at 0x822A74C0) and shares the outcome store (0x822A7554) with SUCCESS.
-        // Two chained tests with the same arm: the XDK lays out ARTIST's bytes (the first test falls
-        // through into the zero arm and the second branches back to it) only from this shape; the
-        // PS3 build (0x126E10) compiles one `||` condition, and the single-condition spellings here
-        // (`||`, `&&` with the arm last, `!(a && b)`) all put the zero arm after the success path.
-        if (muNearbyParkedCarCount < 2u)
-        {
-            mePowerParkOutcome = E_PPO_TO_BE_DETERMINED;
-        }
-        else if (!(mfClosestPerpendicularDist < KF_MAX_PERPENDICULAR_DISTANCE_FOR_ALIGNMENT))
-        {
-            mePowerParkOutcome = E_PPO_TO_BE_DETERMINED;
-        }
-        else
-        {
-            miOverallRating = miWeightedDistanceScore
-                            + miWeightedProximityScore
-                            + miWeightedSpeedScore
-                            + miWeightedRotationScore
-                            + miWeightedPositionAlignmentScore
-                            + miWeightedAngleAlignmentScore;
-
-            CGS_ASSERT_AT(miOverallRating >= 0, "miOverallRating >= 0", CGS_ARTIST_UNITY_BRNPOWERPARKINGMANAGER_CPP_FILE, 399);
-
-            if (miOverallRating >= 100)
-                miOverallRating = 100;
-
-            // Only promote a still-undetermined attempt to a success (a FAILURE stays a FAILURE).
-            if (mePowerParkOutcome == E_PPO_TO_BE_DETERMINED)
-                mePowerParkOutcome = E_PPO_SUCCESS;
-        }
-    }
-
-    // DWARF :346. No out-of-line symbol: Update inlines it three times as the same run of stores
-    // (0x822F8454..0x822F84AC, 0x822F84D8..0x822F852C, 0x822F8748..0x822F878C) -- the six scores 0.0
-    // (flt_82001CC0), the six weighted scores 0, mfLowestSpeedThisPark FLT_MAX (flt_8201442C), the
-    // outcome TO_BE_DETERMINED, the display countdown 0.0 and mbPowerParkInProgress false. The
-    // traffic counts, the parked-car measurements and the last-frame pose are left alone.
-    void PowerParkingManager::ClearData()
-    {
-        // The six scores and the six weighted scores in the PS3 body's order (DecFIGS 0x126C7C: 0x10,
-        // 0x14, 0x18, 0x1C, 0x24, 0x20 / 0x2C, 0x34, 0x28, 0x30, 0x3C, 0x38); ARTIST's stores
-        // (0x822C24DC..0x822C251C) put FLT_MAX, the outcome, the countdown and the flag last.
-        mfProximityScore                 = 0.0f;
-        mfRotationScore                  = 0.0f;
-        mfDistanceScore                  = 0.0f;
-        mfSpeedScore                     = 0.0f;
-        mfAngleAlignmentScore            = 0.0f;
-        mfPositionAlignmentScore         = 0.0f;
-        miWeightedProximityScore         = 0;
-        miWeightedRotationScore          = 0;
-        miWeightedDistanceScore          = 0;
-        miWeightedSpeedScore             = 0;
-        miWeightedAngleAlignmentScore    = 0;
-        miWeightedPositionAlignmentScore = 0;
-        mfLowestSpeedThisPark            = FLT_MAX;   // flt_8201442C
-        mePowerParkOutcome               = E_PPO_TO_BE_DETERMINED;
-        mfTimeUntilDisplayOutcome        = 0.0f;
-        mbPowerParkInProgress            = false;
-    }
-
-    // DWARF :420 / :433. No out-of-line symbol: RaceCarEntityModule inlines each as a bare
-    // increment of the manager's tally (UpdateTrafficAndRaceCarNearMisses bumps +0x68 per drained
-    // near-traffic record, UpdateRaceCarContacts +0x64 per player contact). The entity id is not
-    // stored. (PS3 keeps both out of line -- 0x123AE0 / 0x123AF0 -- and its two callers pass the
-    // same id the neighbouring NearMissManager call gets.)
-    void PowerParkingManager::AddNearTraffic(u32 luEntityId)
-    {
-        (void)luEntityId;
-        ++miNearTrafficCount;
-    }
-
-    void PowerParkingManager::AddContactTraffic(u32 luEntityId)
-    {
-        (void)luEntityId;
-        ++miContactTrafficCount;
-    }
-
-    // DWARF :451. No out-of-line symbol: ProcessPowerParking inlines it (0x822CE118..0x822CE13C,
-    // six stores at +0x6C..+0x80) behind its IsPowerParking test.
-    void PowerParkingManager::SetNearbyParkedTrafficData(u32 luNearbyParkedCarCount,
-                                                         u32 luNearbyParkedPlayerCount,
-                                                         f32 lfClosestDistanceSq,
-                                                         f32 lfSecondClosestDistanceSq,
-                                                         f32 lfClosestAngleDiff,
-                                                         f32 lfClosestPerpendicularDist)
-    {
-        // PS3 :453 tests the flag here, not in the caller (which calls unconditionally, PS3 :1460).
-        if( mbPowerParkInProgress )
-        {
-            muNearbyParkedCarCount     = luNearbyParkedCarCount;
-            muNearbyParkedPlayerCount  = luNearbyParkedPlayerCount;
-            mfClosestDistanceSq        = lfClosestDistanceSq;
-            mfSecondClosestDistanceSq  = lfSecondClosestDistanceSq;
-            mfClosestAngleDiff         = lfClosestAngleDiff;
-            mfClosestPerpendicularDist = lfClosestPerpendicularDist;
-        }
+        mPowerParkingDebugComponent.Destruct();
     }
 
     // X360 0x822F8400 (DWARF :122; locals lvPos :124, lvFacing :125, lfCurrentLinearVelocity :126,
@@ -421,6 +312,115 @@ namespace BrnWorld
 
         lfScaledPositionAlignmentScore   = rw::math::vpu::Clamp(mfPositionAlignmentScore * KF_POSITION_ALIGNMENT_SCORE_SCALE, 0.0f, 100.0f);
         miWeightedPositionAlignmentScore = static_cast<s32>(lfScaledPositionAlignmentScore / KF_TOTAL_SCORE_WEIGHTS * KF_POSITION_ALIGNMENT_SCORE_WEIGHT);
+    }
+
+    // DWARF :346. No out-of-line symbol: Update inlines it three times as the same run of stores
+    // (0x822F8454..0x822F84AC, 0x822F84D8..0x822F852C, 0x822F8748..0x822F878C) -- the six scores 0.0
+    // (flt_82001CC0), the six weighted scores 0, mfLowestSpeedThisPark FLT_MAX (flt_8201442C), the
+    // outcome TO_BE_DETERMINED, the display countdown 0.0 and mbPowerParkInProgress false. The
+    // traffic counts, the parked-car measurements and the last-frame pose are left alone.
+    void PowerParkingManager::ClearData()
+    {
+        // The six scores and the six weighted scores in the PS3 body's order (DecFIGS 0x126C7C: 0x10,
+        // 0x14, 0x18, 0x1C, 0x24, 0x20 / 0x2C, 0x34, 0x28, 0x30, 0x3C, 0x38); ARTIST's stores
+        // (0x822C24DC..0x822C251C) put FLT_MAX, the outcome, the countdown and the flag last.
+        mfProximityScore                 = 0.0f;
+        mfRotationScore                  = 0.0f;
+        mfDistanceScore                  = 0.0f;
+        mfSpeedScore                     = 0.0f;
+        mfAngleAlignmentScore            = 0.0f;
+        mfPositionAlignmentScore         = 0.0f;
+        miWeightedProximityScore         = 0;
+        miWeightedRotationScore          = 0;
+        miWeightedDistanceScore          = 0;
+        miWeightedSpeedScore             = 0;
+        miWeightedAngleAlignmentScore    = 0;
+        miWeightedPositionAlignmentScore = 0;
+        mfLowestSpeedThisPark            = FLT_MAX;   // flt_8201442C
+        mePowerParkOutcome               = E_PPO_TO_BE_DETERMINED;
+        mfTimeUntilDisplayOutcome        = 0.0f;
+        mbPowerParkInProgress            = false;
+    }
+
+    // X360 0x822A74A0 -- resolve the final power-park outcome once the attempt has settled.
+    void PowerParkingManager::DetermineOutcome()
+    {
+        // Need at least two nearby parked cars, and the player must be well aligned to the kerb
+        // (perpendicular distance below the alignment threshold); otherwise the outcome is left
+        // undetermined and nothing is scored.
+        // 0x822A74B8 `cmplwi 2 ; bge` and 0x822A74D4 `fcmpu f13(+0x80), f0(3.0) ; bge` -> outcome 0.
+        // That bge is bc 4,lt: TAKEN on NaN, so a NaN distance is "not aligned" -- the negated
+        // compare keeps that (the old `>=` spelling went on to score a NaN park as a SUCCESS).
+        // if/else, not an early return: ARTIST keeps the TO_BE_DETERMINED arm right after the two
+        // tests (li r11,0 at 0x822A74C0) and shares the outcome store (0x822A7554) with SUCCESS.
+        // Two chained tests with the same arm: the XDK lays out ARTIST's bytes (the first test falls
+        // through into the zero arm and the second branches back to it) only from this shape; the
+        // PS3 build (0x126E10) compiles one `||` condition, and the single-condition spellings here
+        // (`||`, `&&` with the arm last, `!(a && b)`) all put the zero arm after the success path.
+        if (muNearbyParkedCarCount < 2u)
+        {
+            mePowerParkOutcome = E_PPO_TO_BE_DETERMINED;
+        }
+        else if (!(mfClosestPerpendicularDist < KF_MAX_PERPENDICULAR_DISTANCE_FOR_ALIGNMENT))
+        {
+            mePowerParkOutcome = E_PPO_TO_BE_DETERMINED;
+        }
+        else
+        {
+            miOverallRating = miWeightedDistanceScore
+                            + miWeightedProximityScore
+                            + miWeightedSpeedScore
+                            + miWeightedRotationScore
+                            + miWeightedPositionAlignmentScore
+                            + miWeightedAngleAlignmentScore;
+
+            CGS_ASSERT_AT(miOverallRating >= 0, "miOverallRating >= 0", CGS_ARTIST_UNITY_BRNPOWERPARKINGMANAGER_CPP_FILE, 399);
+
+            if (miOverallRating >= 100)
+                miOverallRating = 100;
+
+            // Only promote a still-undetermined attempt to a success (a FAILURE stays a FAILURE).
+            if (mePowerParkOutcome == E_PPO_TO_BE_DETERMINED)
+                mePowerParkOutcome = E_PPO_SUCCESS;
+        }
+    }
+
+    // DWARF :420 / :433. No out-of-line symbol: RaceCarEntityModule inlines each as a bare
+    // increment of the manager's tally (UpdateTrafficAndRaceCarNearMisses bumps +0x68 per drained
+    // near-traffic record, UpdateRaceCarContacts +0x64 per player contact). The entity id is not
+    // stored. (PS3 keeps both out of line -- 0x123AE0 / 0x123AF0 -- and its two callers pass the
+    // same id the neighbouring NearMissManager call gets.)
+    void PowerParkingManager::AddNearTraffic(u32 luEntityId)
+    {
+        (void)luEntityId;
+        ++miNearTrafficCount;
+    }
+
+    void PowerParkingManager::AddContactTraffic(u32 luEntityId)
+    {
+        (void)luEntityId;
+        ++miContactTrafficCount;
+    }
+
+    // DWARF :451. No out-of-line symbol: ProcessPowerParking inlines it (0x822CE118..0x822CE13C,
+    // six stores at +0x6C..+0x80) behind its IsPowerParking test.
+    void PowerParkingManager::SetNearbyParkedTrafficData(u32 luNearbyParkedCarCount,
+                                                         u32 luNearbyParkedPlayerCount,
+                                                         f32 lfClosestDistanceSq,
+                                                         f32 lfSecondClosestDistanceSq,
+                                                         f32 lfClosestAngleDiff,
+                                                         f32 lfClosestPerpendicularDist)
+    {
+        // PS3 :453 tests the flag here, not in the caller (which calls unconditionally, PS3 :1460).
+        if( mbPowerParkInProgress )
+        {
+            muNearbyParkedCarCount     = luNearbyParkedCarCount;
+            muNearbyParkedPlayerCount  = luNearbyParkedPlayerCount;
+            mfClosestDistanceSq        = lfClosestDistanceSq;
+            mfSecondClosestDistanceSq  = lfSecondClosestDistanceSq;
+            mfClosestAngleDiff         = lfClosestAngleDiff;
+            mfClosestPerpendicularDist = lfClosestPerpendicularDist;
+        }
     }
 }
 

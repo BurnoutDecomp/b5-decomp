@@ -10,6 +10,7 @@
 #include "GameShared/GameClasses/Graphics/CgsCamera.h"   // 0x8201447C
 #include "GameShared/GameClasses/Geometric/Primitives/CgsTriangle4.h"
 #include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsDefaultValues.h"
+#include "rw/physics/rigidbody.h"   // the physics library's vector constants, 0x82014480..0x8201451F
 #include "GameShared/GameClasses/Fonts/CgsUnicode.h"   // its tables are 0x82014520..0x82014637 in ARTIST, before the physics headers' constants
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleEvents.h"
 #include "GameShared/GameClasses/Containers/CgsArray.h"
@@ -19,8 +20,12 @@
 #include "types.hpp"
 #include "GameSource/BurnoutConstants.h"             // EActiveRaceCarIndex / EGlobalRaceCarIndex
 #include "GameSource/GameState/BrnGameStateSharedIO.h" // BrnGameState::GameStateModuleIO::EPlayerScoringIndex
+#include "GameSource/Network/Parameters/BrnNetworkCarDeformAmount.h"   // 0x82014668
 #include "GameSource/World/EntityModules/RaceCarEntityModule/PowerParking/BrnPowerParkingManager.h"   // BrnWorld::PowerParkingManager (by value, +0x18250); its 15.0f is 0x8201466C, before the rounder's
 #include "GameSource/Network/Utilities/BrnNetworkRounder.h"   // its 0.005f is 0x82014670 in ARTIST, before the race car headers' constants
+#include "rw/audio/core/plugins/LowPassFir64.h"                        // 0x82014674
+#include "rw/audio/core/util.h"                                        // 0x8201467C
+#include "GameSource/Replays/Stream/BrnReplayStreamHeader.h"           // 0x82014688
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
 #include "GameShared/GameClasses/Development/CgsStrStream.h" // CGS_ASSERT_STREAM_AT (the index accessors' streamed asserts)
 #include "SharedClasses/Progression/BrnTrainingTypes.h" // BrnProgression::ETrainingType
@@ -1285,22 +1290,6 @@ RaceCarEntityModule::GetActiveRaceCar(EActiveRaceCarIndex leActiveRaceCarIndex)
     return &maActiveRaceCars[leActiveRaceCarIndex];
 }
 
-// X360 0x822A36E8 (DWARF h:1128) -- the const overload used by DebugRenderPosition. Unlike the
-// non-const one it keeps two plain asserts, on the header's lines 0x46B = 1131 and 0x46C = 1132
-// (messages at 0x8200FB50 / 0x8200FB84).
-inline const ActiveRaceCar*
-RaceCarEntityModule::GetActiveRaceCar(EActiveRaceCarIndex leActiveRaceCarIndex) const
-{
-    CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
-                  "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0",
-                  CGS_ARTIST_ABS_BRNRACECARENTITYMODULE_H_FILE, 1131);
-    CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                  "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT",
-                  CGS_ARTIST_ABS_BRNRACECARENTITYMODULE_H_FILE, 1132);
-
-    return &maActiveRaceCars[leActiveRaceCarIndex];
-}
-
 // X360 0x822A3568 (DWARF h:1111). The same streamed range assert as GetActiveRaceCar's, on the
 // header's line 0x45A = 1114 (cmpwi 0 / cmpwi 0x23: `>= 0` as in GetActiveRaceCar), then the element address:
 // this + 592 + 176*index == &maRaceCars[index].
@@ -1327,19 +1316,20 @@ RaceCarEntityModule::GetGlobalRaceCar(EGlobalRaceCarIndex leGlobalRaceCarIndex) 
     return &maRaceCars[leGlobalRaceCarIndex];
 }
 
-// DWARF BrnRaceCarEntityModule.h:1211, body in this header: ARTIST keeps no out-of-line copy and inlines it into
-// CopyActiveRaceCarToPlayerScoringMappingToOutput (0x822A3964..0x822A398C), where the one compound assert is
-// `li r5,0x4bf` (= 1215) on the header's own path (0x82015F20) with the message at 0x8200FA90.
-inline EActiveRaceCarIndex
-RaceCarEntityModule::GetActiveRaceCarFromPlayerScoringIndex(
-    BrnGameState::GameStateModuleIO::EPlayerScoringIndex lePlayerScoringIndex) const
+// X360 0x822A36E8 (DWARF h:1128) -- the const overload used by DebugRenderPosition. Unlike the
+// non-const one it keeps two plain asserts, on the header's lines 0x46B = 1131 and 0x46C = 1132
+// (messages at 0x8200FB50 / 0x8200FB84).
+inline const ActiveRaceCar*
+RaceCarEntityModule::GetActiveRaceCar(EActiveRaceCarIndex leActiveRaceCarIndex) const
 {
-    CGS_ASSERT_AT((lePlayerScoringIndex >= BrnGameState::GameStateModuleIO::E_PLAYER_SCORING_INDEX_0)
-                      && (lePlayerScoringIndex < BrnGameState::GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT),
-                  "(lePlayerScoringIndex>=BrnGameState::GameStateModuleIO::E_PLAYER_SCORING_INDEX_0) && (lePlayerScoringIndex<BrnGameState::GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT)",
-                  CGS_ARTIST_ABS_BRNRACECARENTITYMODULE_H_FILE, 1215);
+    CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
+                  "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0",
+                  CGS_ARTIST_ABS_BRNRACECARENTITYMODULE_H_FILE, 1131);
+    CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                  "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT",
+                  CGS_ARTIST_ABS_BRNRACECARENTITYMODULE_H_FILE, 1132);
 
-    return maActiveRaceCarForPlayerScoringIndex[lePlayerScoringIndex];
+    return &maActiveRaceCars[leActiveRaceCarIndex];
 }
 
 // DWARF h:1201, header-inline: SetUpAIForMode expands it (0x823019B8..0x82301A14); 0x822A3888 is the shared copy.
@@ -1415,6 +1405,21 @@ inline void RaceCarEntityModule::LockLayout_()
     CGS_STATIC_ASSERT((offsetof(RaceCarEntityModule, mabRaceCarsRendered) == 0x186C1), "ARTIST rendered flags");
     CGS_STATIC_ASSERT((offsetof(RaceCarEntityModule, DEBUG_mbOverrideDamage) == 0x18778), "ARTIST damage override");
     CGS_STATIC_ASSERT((sizeof(RaceCarEntityModule) == 0x18800), "ARTIST module size");
+}
+
+// DWARF BrnRaceCarEntityModule.h:1211, body in this header: ARTIST keeps no out-of-line copy and inlines it into
+// CopyActiveRaceCarToPlayerScoringMappingToOutput (0x822A3964..0x822A398C), where the one compound assert is
+// `li r5,0x4bf` (= 1215) on the header's own path (0x82015F20) with the message at 0x8200FA90.
+inline EActiveRaceCarIndex
+RaceCarEntityModule::GetActiveRaceCarFromPlayerScoringIndex(
+    BrnGameState::GameStateModuleIO::EPlayerScoringIndex lePlayerScoringIndex) const
+{
+    CGS_ASSERT_AT((lePlayerScoringIndex >= BrnGameState::GameStateModuleIO::E_PLAYER_SCORING_INDEX_0)
+                      && (lePlayerScoringIndex < BrnGameState::GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT),
+                  "(lePlayerScoringIndex>=BrnGameState::GameStateModuleIO::E_PLAYER_SCORING_INDEX_0) && (lePlayerScoringIndex<BrnGameState::GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT)",
+                  CGS_ARTIST_ABS_BRNRACECARENTITYMODULE_H_FILE, 1215);
+
+    return maActiveRaceCarForPlayerScoringIndex[lePlayerScoringIndex];
 }
 
 }

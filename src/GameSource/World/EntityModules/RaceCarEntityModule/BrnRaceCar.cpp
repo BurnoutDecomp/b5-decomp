@@ -54,63 +54,6 @@ static const CgsID KU_CGSID_NULL_RACECAR = 0;
 // "no rival" sentinel KI_INVALID_RIVAL (-1) come from BrnWorldSharedConstants.h (DWARF :34/:38).
 
 // ----------------------------------------------------------------------------
-// Construct @ 0x822A4B08. One-time construction of a global slot: identity transform,
-// cleared identity/region/flags, and the permanent global-slot index.
-// ----------------------------------------------------------------------------
-void RaceCar::Construct(EGlobalRaceCarIndex leGlobalRaceCarIndex)
-{
-    miGlobalRaceCarIndex         = static_cast<s8>(leGlobalRaceCarIndex);
-    mTransform = rw::math::vpu::GetMatrix44Affine_Identity();
-    mRivalId = KU_CGSID_NULL_RACECAR;
-    mModelId = KU_CGSID_NULL_RACECAR;
-    mWheelId = KU_CGSID_NULL_RACECAR;
-    muType                       = E_RACE_CAR_TYPE_INACTIVE;
-    mbIsInGameMode               = false;
-    mbCarSelectAllowedInGameMode = false;
-    miRivalIndex                 = -1;
-    miRivalDistrict              = -1;
-    mPreviousPosition.SetZero();
-    mbIsDispersing               = false;
-    mfPersistentDamage           = 0.0f;
-    ClearActiveRaceCarIndex();
-    SetCanPassThroughTraffic(false);
-    ClearActiveRaceCar();
-    mWorldRegion.Construct(E_DISTRICT_INVALID);
-}
-
-// ----------------------------------------------------------------------------
-// Prepare @ 0x822A4BE0. Resets a slot's per-use state before it is added to the world.
-// Unlike Construct it does NOT (re)assign the global-slot index, and leaves mVelocity,
-// mfResetOnTrackDistance, miStartingGridPosition and mWorldRegion untouched.
-// ----------------------------------------------------------------------------
-bool RaceCar::Prepare()
-{
-    mTransform = rw::math::vpu::GetMatrix44Affine_Identity();
-    mRivalId = KU_CGSID_NULL_RACECAR;
-    mModelId = KU_CGSID_NULL_RACECAR;
-    mWheelId = KU_CGSID_NULL_RACECAR;
-    muType                       = E_RACE_CAR_TYPE_INACTIVE;
-    mbIsInGameMode               = false;
-    mbCarSelectAllowedInGameMode = false;
-    miRivalIndex                 = -1;
-    miRivalDistrict              = -1;
-    mbToBeResetOnTrack  = false;
-    meResetOnTrackType  = BrnAI::E_RESET_TYPE_INVALID;
-    mPreviousPosition.SetZero();
-    mfResetOnTrackSpeed = 0.0f;
-    mbIsDispersing      = false;
-    miOpponentIndex     = -1;
-    mfPersistentDamage  = 0.0f;
-    miColourIndex       = -1;
-    miColourPalette     = -1;
-    ClearActiveRaceCar();
-    ClearActiveRaceCarIndex();
-    SetAllowedInRoadRage(false);
-
-    return true;
-}
-
-// ----------------------------------------------------------------------------
 // AddToWorld @ 0x822BE4F0. Activates a prepared slot with a type, transform and
 // identity. "Rival" cars (E_RACE_CAR_TYPE_AI) carry a rival index + opponent index;
 // all other types must pass the invalid sentinels.
@@ -195,6 +138,63 @@ void RaceCar::RemoveActiveRaceCar()
 }
 
 // ----------------------------------------------------------------------------
+// Construct @ 0x822A4B08. One-time construction of a global slot: identity transform,
+// cleared identity/region/flags, and the permanent global-slot index.
+// ----------------------------------------------------------------------------
+void RaceCar::Construct(EGlobalRaceCarIndex leGlobalRaceCarIndex)
+{
+    miGlobalRaceCarIndex         = static_cast<s8>(leGlobalRaceCarIndex);
+    mTransform = rw::math::vpu::GetMatrix44Affine_Identity();
+    mRivalId = KU_CGSID_NULL_RACECAR;
+    mModelId = KU_CGSID_NULL_RACECAR;
+    mWheelId = KU_CGSID_NULL_RACECAR;
+    muType                       = E_RACE_CAR_TYPE_INACTIVE;
+    mbIsInGameMode               = false;
+    mbCarSelectAllowedInGameMode = false;
+    miRivalIndex                 = -1;
+    miRivalDistrict              = -1;
+    mPreviousPosition.SetZero();
+    mbIsDispersing               = false;
+    mfPersistentDamage           = 0.0f;
+    ClearActiveRaceCarIndex();
+    SetCanPassThroughTraffic(false);
+    ClearActiveRaceCar();
+    mWorldRegion.Construct(E_DISTRICT_INVALID);
+}
+
+// ----------------------------------------------------------------------------
+// Prepare @ 0x822A4BE0. Resets a slot's per-use state before it is added to the world.
+// Unlike Construct it does NOT (re)assign the global-slot index, and leaves mVelocity,
+// mfResetOnTrackDistance, miStartingGridPosition and mWorldRegion untouched.
+// ----------------------------------------------------------------------------
+bool RaceCar::Prepare()
+{
+    mTransform = rw::math::vpu::GetMatrix44Affine_Identity();
+    mRivalId = KU_CGSID_NULL_RACECAR;
+    mModelId = KU_CGSID_NULL_RACECAR;
+    mWheelId = KU_CGSID_NULL_RACECAR;
+    muType                       = E_RACE_CAR_TYPE_INACTIVE;
+    mbIsInGameMode               = false;
+    mbCarSelectAllowedInGameMode = false;
+    miRivalIndex                 = -1;
+    miRivalDistrict              = -1;
+    mbToBeResetOnTrack  = false;
+    meResetOnTrackType  = BrnAI::E_RESET_TYPE_INVALID;
+    mPreviousPosition.SetZero();
+    mfResetOnTrackSpeed = 0.0f;
+    mbIsDispersing      = false;
+    miOpponentIndex     = -1;
+    mfPersistentDamage  = 0.0f;
+    miColourIndex       = -1;
+    miColourPalette     = -1;
+    ClearActiveRaceCar();
+    ClearActiveRaceCarIndex();
+    SetAllowedInRoadRage(false);
+
+    return true;
+}
+
+// ----------------------------------------------------------------------------
 // Removal and reset-on-track. RemoveFromWorld and RequestResetOnTrack sit on their DecFIGS DWARF
 // lines (BrnRaceCar.cpp:262 / :283), so their asserts land on the lines ARTIST bakes into them:
 // RemoveFromWorld :264/:265 (li r5,0x108 / 0x109 at 0x822A4CF8 / 0x822A4D20) and
@@ -224,10 +224,6 @@ void RaceCar::RemoveActiveRaceCar()
 // Reference: scratchpad resetontrack_log.md.
 // ----------------------------------------------------------------------------
 
-
-
-
-
 // RemoveFromWorld @ 0x822A4C98. Returns the slot to the inactive state.
 void RaceCar::RemoveFromWorld()
 {
@@ -237,14 +233,6 @@ void RaceCar::RemoveFromWorld()
     muType         = E_RACE_CAR_TYPE_INACTIVE;
     mbIsDispersing = false;
 }
-
-
-
-
-
-
-
-
 
 // RequestResetOnTrack @ 0x822BEB28. Queues a reset-on-track request, unless one is already
 // pending or the attached active car is already due to be placed on track (LegacySrc's nested
@@ -282,72 +270,10 @@ void RaceCar::UpdatePositioningData(const Matrix44Affine& lTransform, CgsWorld::
     mPreviousPosition = mTransform.Pos();
     mTransform        = lTransform;
 
-    u8        luDistrictValue = lpWorldMap->GetValue(mTransform.GetRow(3));
+    u8        luDistrictValue = lpWorldMap->GetValue(lTransform.Pos());
     EDistrict leDistrict      = (luDistrictValue != CgsWorld::KU_INVALID_WORLD_MAP_VALUE)
                                     ? static_cast<EDistrict>(luDistrictValue) : E_DISTRICT_INVALID;
     mWorldRegion.Construct(leDistrict);
-}
-
-// ----------------------------------------------------------------------------
-// UpdateVelocity @ 0x822B3DE0. Validates the supplied velocity (the X360 RwMath::IsValid
-// per-lane NaN check over x/y/z) and stores it into mVelocity (+0x50).
-// ----------------------------------------------------------------------------
-void RaceCar::UpdateVelocity(Vector3 lVelocity)
-{
-    // Header-inline in the original: ARTIST bakes BrnRaceCar.h:682/683 (0x822B3E48/0x822B3ECC).
-    CGS_ASSERT_AT(IsInWorld(), "IsInWorld()", BRN_RACECAR_H_ASSERT_FILE, 682);
-    CGS_ASSERT_AT(rw::math::vpu::IsValid(lVelocity),
-               "RwMath::IsValid( lVelocity )", BRN_RACECAR_H_ASSERT_FILE, 683);
-
-    mVelocity = lVelocity;
-}
-
-// ----------------------------------------------------------------------------
-// SetInCurrentGameMode @ 0x822B3F08. Marks whether this slot participates in the current
-// game mode (and whether car-select is allowed). Entering game mode requires the slot to
-// already be in the world. When leaving game mode and there is no attached active car the
-// active-race-car index is released back to invalid.
-// ----------------------------------------------------------------------------
-void RaceCar::SetInCurrentGameMode(bool lbInGameMode, bool lbCarSelectAllowed)
-{
-    if (lbInGameMode)
-    {
-        CGS_ASSERT_AT(IsInWorld(), "!(lbIsInGameMode && !IsInWorld())", BRN_RACECAR_H_ASSERT_FILE, 713);
-    }
-
-    mbIsInGameMode               = lbInGameMode;
-    mbCarSelectAllowedInGameMode = lbCarSelectAllowed;
-
-    if (!lbInGameMode && mpActiveRaceCar == 0)
-    {
-        miActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_INVALID;
-    }
-}
-
-// ----------------------------------------------------------------------------
-// SetActiveRaceCarIndex @ 0x822A1030. Records the active-race-car slot index. Re-assigning
-// to a different index while one is already set (and not the invalid sentinel) is an error.
-// ----------------------------------------------------------------------------
-void RaceCar::SetActiveRaceCarIndex(EActiveRaceCarIndex leActiveRaceCarIndex)
-{
-    if (miActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID
-        && miActiveRaceCarIndex != leActiveRaceCarIndex)
-    {
-        CGS_FAIL_STREAM_AT("Active car index modified when not unused", BRN_RACECAR_H_ASSERT_FILE, 749);
-    }
-
-    miActiveRaceCarIndex = static_cast<s8>(leActiveRaceCarIndex);
-}
-
-// ----------------------------------------------------------------------------
-// GetActiveRaceCar @ 0x822B3988. Returns the attached active (simulated) car, or null.
-// ----------------------------------------------------------------------------
-ActiveRaceCar* RaceCar::GetActiveRaceCar()
-{
-    CGS_ASSERT_AT(IsInWorld(),
-        "IsInWorld()", BRN_RACECAR_H_ASSERT_FILE, 401 /* ARTIST 0x822B39E4 */);
-
-    return mpActiveRaceCar;
 }
 
 // ----------------------------------------------------------------------------
@@ -358,97 +284,35 @@ ActiveRaceCar* RaceCar::GetActiveRaceCar()
 // them in the header lets a consumer link against RaceCar without this whole lifecycle TU.
 
 // ----------------------------------------------------------------------------
-// HasActiveRaceCar @ 0x822A0CD8. True iff this slot is in the world and has an attached
-// active car. An inactive slot short-circuits to false (no IsInWorld assert is taken).
+// ShouldBeInRange @ 0x822D3B00. Whether this out-of-range rival is close enough to the player
+// car to be brought back into simulation.
+//   0x822D3B48  lbz r11, 0xA6(r31)   -- mbIsInGameMode picks the arm
+//   in a game mode : distance^2 < 32400 (180 m), whichever side of the player the car is on
+//   free burn      : distance^2 < (head-on ? 700 : 350)^2
 // ----------------------------------------------------------------------------
-bool RaceCar::HasActiveRaceCar() const
+bool RaceCar::ShouldBeInRange(const RaceCar* lpPlayerRaceCar) const
 {
-    if (!IsActive())
+    // DWARF BrnRaceCar.cpp:365..:381 locals.
+    const Vector3 lDisplacement = GetPosition() - lpPlayerRaceCar->GetPosition();
+    const f32 lfDistanceSquared = rw::math::vpu::MagnitudeSquared(lDisplacement);
+
+    if (mbIsInGameMode)
     {
-        return false;
+        // 0x822D3B90..0x822D3BB0: computed, and both arms compare against the same folded 180^2.
+        const bool lbIsAheadOfPlayer = rw::math::vpu::Dot(lpPlayerRaceCar->GetDirection(), lDisplacement) >= 0.0f;
+        if (lbIsAheadOfPlayer)
+        {
+            return lfDistanceSquared < KF_IN_RANGE_DISTANCE_RACE_AHEAD * KF_IN_RANGE_DISTANCE_RACE_AHEAD;
+        }
+        return lfDistanceSquared < KF_IN_RANGE_DISTANCE_RACE_BEHIND * KF_IN_RANGE_DISTANCE_RACE_BEHIND;
     }
 
-    return mpActiveRaceCar != 0;
-}
-
-// ----------------------------------------------------------------------------
-// IsInRangeRival @ 0x822A0F20. An AI car that currently has an active (in-range) car.
-// ----------------------------------------------------------------------------
-bool RaceCar::IsInRangeRival() const
-{
-    if (!IsAIDriven())
+    f32 lfInRangeDistanceFreeRoam = KF_IN_RANGE_DISTANCE_FREE_ROAM;
+    if (!AreCarsHeadOn(this, lpPlayerRaceCar))
     {
-        return false;
+        lfInRangeDistanceFreeRoam *= 0.5f;
     }
-
-    return HasActiveRaceCar();
-}
-
-// ----------------------------------------------------------------------------
-// IsOutOfRangeRival @ 0x822A0E90. An AI car that is currently out of range (no active car).
-// ----------------------------------------------------------------------------
-bool RaceCar::IsOutOfRangeRival() const
-{
-    if (!IsAIDriven())
-    {
-        return false;
-    }
-
-    return !HasActiveRaceCar();
-}
-
-// ----------------------------------------------------------------------------
-// ToBeRenderedDamaged @ 0x822B3D70. Whether this car should render with accumulated damage:
-// it has persistent damage, or it is the player car, or it is a network car.
-// ----------------------------------------------------------------------------
-bool RaceCar::ToBeRenderedDamaged() const
-{
-    return mfPersistentDamage > 0.0f || IsPlayerDriven() || IsNetworkDriven();
-}
-
-// ============================================================================
-// X360 0x822BED20 -- FillInOutputInterface. The per-GLOBAL-car publish: gather this
-// car's snapshot and hand it to RCEntityGlobalRaceCarOutputInterface::SetRaceCarData.
-// Called from RaceCarEntityModule::UpdateOutputInterfaces step 5 (the 0..34 loop),
-// which supplies the speed (active car mph * KF_MPH_TO_MPS when attached, else 0)
-// and the AI section (active muCurrAISection when attached, else 0x7FFF).
-//
-// The console's four muType range asserts (:577/:590/:603 x2) come from its inlined
-// type-flag reads; reproduced once up front (the PC getters carry no asserts of
-// their own for the flag tests). GetPosition/GetDirection carry their own :  pair.
-// [hud H3b tracking slice 2026-08-25 -- this body retires the UpdateOutputInterfaces
-// step-5 FLAG; its consumer is the satnav 199 producer in GameBridgeWorldToGui.cpp.]
-// ============================================================================
-void RaceCar::FillInOutputInterface(
-        RaceCarEntityModuleIO::RCEntityGlobalRaceCarOutputInterface* lpGlobalCarInterface,
-        f32 lfSpeed,
-        u16 lu16AISection)
-{
-    // DWARF BrnRaceCar.cpp:460 names the one local; the four type predicates' own asserts
-    // (h:603 / h:590 / h:603 / h:577 in ARTIST) come from the inlined accessors.
-    s8 liRivalIndex = KI_INVALID_RIVAL;
-    if (IsAIDriven())
-    {
-        liRivalIndex = GetRivalIndex();
-    }
-
-    lpGlobalCarInterface->SetRaceCarData(
-        GetPosition(),
-        GetDirection(),
-        GetWorldRegion(),
-        GetRivalId(),
-        GetModelId(),
-        lfSpeed,
-        lu16AISection,
-        GetGlobalRaceCarIndex(),
-        liRivalIndex,
-        GetActiveRaceCarIndex(),
-        IsPlayerDriven(),
-        IsAIDriven(),
-        IsNetworkDriven(),
-        IsInCurrentGameMode(),
-        IsDispersing(),
-        HasActiveRaceCar());
+    return lfDistanceSquared < lfInRangeDistanceFreeRoam * lfInRangeDistanceFreeRoam;
 }
 
 // ============================================================================
@@ -499,55 +363,6 @@ void RaceCar::FillInOutputInterface(
 // returns false.
 
 // ----------------------------------------------------------------------------
-// AreCarsHeadOn @ 0x822BEBE8. True when car 1 is AHEAD of car 0 along car 0's own heading
-// AND the two headings oppose. Both tests are strict (`vcmpgtfp.`), both against 0.0f
-// (flt_82001CC0, splatted out of a zeroed stack Vector3), and the first failure returns
-// false without ever fetching car 1's direction.
-//   0x822BEC64  vsubfp128 v13, v126, v127     lPosition1 - lPosition0
-//   0x822BEC78  vmsum3fp128 v13, v13, v12     dotted with GetDirection(car0)
-//   0x822BEC7C  vcmpgtfp. v13 > 0
-//   0x822BECCC  vmsum3fp128 v13, v13, v127    GetDirection(car1) . GetDirection(car0)
-//   0x822BECDC  vcmpgtfp. 0 > v13
-// ----------------------------------------------------------------------------
-bool RaceCar::AreCarsHeadOn(const RaceCar* lpRaceCar0, const RaceCar* lpRaceCar1) const
-{
-    return rw::math::vpu::Dot(lpRaceCar1->GetPosition() - lpRaceCar0->GetPosition(), lpRaceCar0->GetDirection()) > 0.0f   // car 1 is ahead of car 0
-        && rw::math::vpu::Dot(lpRaceCar1->GetDirection(), lpRaceCar0->GetDirection()) < 0.0f;
-}
-
-// ----------------------------------------------------------------------------
-// ShouldBeInRange @ 0x822D3B00. Whether this out-of-range rival is close enough to the player
-// car to be brought back into simulation.
-//   0x822D3B48  lbz r11, 0xA6(r31)   -- mbIsInGameMode picks the arm
-//   in a game mode : distance^2 < 32400 (180 m), whichever side of the player the car is on
-//   free burn      : distance^2 < (head-on ? 700 : 350)^2
-// ----------------------------------------------------------------------------
-bool RaceCar::ShouldBeInRange(const RaceCar* lpPlayerRaceCar) const
-{
-    // DWARF BrnRaceCar.cpp:365..:381 locals.
-    const Vector3 lDisplacement = GetPosition() - lpPlayerRaceCar->GetPosition();
-    const f32 lfDistanceSquared = rw::math::vpu::MagnitudeSquared(lDisplacement);
-
-    if (mbIsInGameMode)
-    {
-        // 0x822D3B90..0x822D3BB0: computed, and both arms compare against the same folded 180^2.
-        const bool lbIsAheadOfPlayer = rw::math::vpu::Dot(lpPlayerRaceCar->GetDirection(), lDisplacement) >= 0.0f;
-        if (lbIsAheadOfPlayer)
-        {
-            return lfDistanceSquared < KF_IN_RANGE_DISTANCE_RACE_AHEAD * KF_IN_RANGE_DISTANCE_RACE_AHEAD;
-        }
-        return lfDistanceSquared < KF_IN_RANGE_DISTANCE_RACE_BEHIND * KF_IN_RANGE_DISTANCE_RACE_BEHIND;
-    }
-
-    f32 lfInRangeDistanceFreeRoam = KF_IN_RANGE_DISTANCE_FREE_ROAM;
-    if (!AreCarsHeadOn(this, lpPlayerRaceCar))
-    {
-        lfInRangeDistanceFreeRoam *= 0.5f;
-    }
-    return lfDistanceSquared < lfInRangeDistanceFreeRoam * lfInRangeDistanceFreeRoam;
-}
-
-// ----------------------------------------------------------------------------
 // ShouldBeOutOfRange @ 0x822D3C48. Whether this in-range rival has drifted far enough from the
 // player car to be dropped out of simulation. Same two arms, but the in-game-mode arm DOES
 // branch on which side of the player the car is: a car AHEAD survives to 200 m, a car BEHIND
@@ -577,6 +392,68 @@ bool RaceCar::ShouldBeOutOfRange(const RaceCar* lpPlayerRaceCar) const
         lfOutOfRangeDistanceFreeRoam *= 0.5f;
     }
     return lfDistanceSquared > lfOutOfRangeDistanceFreeRoam * lfOutOfRangeDistanceFreeRoam;
+}
+
+// ----------------------------------------------------------------------------
+// AreCarsHeadOn @ 0x822BEBE8. True when car 1 is AHEAD of car 0 along car 0's own heading
+// AND the two headings oppose. Both tests are strict (`vcmpgtfp.`), both against 0.0f
+// (flt_82001CC0, splatted out of a zeroed stack Vector3), and the first failure returns
+// false without ever fetching car 1's direction.
+//   0x822BEC64  vsubfp128 v13, v126, v127     lPosition1 - lPosition0
+//   0x822BEC78  vmsum3fp128 v13, v13, v12     dotted with GetDirection(car0)
+//   0x822BEC7C  vcmpgtfp. v13 > 0
+//   0x822BECCC  vmsum3fp128 v13, v13, v127    GetDirection(car1) . GetDirection(car0)
+//   0x822BECDC  vcmpgtfp. 0 > v13
+// ----------------------------------------------------------------------------
+bool RaceCar::AreCarsHeadOn(const RaceCar* lpRaceCar0, const RaceCar* lpRaceCar1) const
+{
+    return rw::math::vpu::Dot(lpRaceCar1->GetPosition() - lpRaceCar0->GetPosition(), lpRaceCar0->GetDirection()) > 0.0f   // car 1 is ahead of car 0
+        && rw::math::vpu::Dot(lpRaceCar1->GetDirection(), lpRaceCar0->GetDirection()) < 0.0f;
+}
+
+// ============================================================================
+// X360 0x822BED20 -- FillInOutputInterface. The per-GLOBAL-car publish: gather this
+// car's snapshot and hand it to RCEntityGlobalRaceCarOutputInterface::SetRaceCarData.
+// Called from RaceCarEntityModule::UpdateOutputInterfaces step 5 (the 0..34 loop),
+// which supplies the speed (active car mph * KF_MPH_TO_MPS when attached, else 0)
+// and the AI section (active muCurrAISection when attached, else 0x7FFF).
+//
+// The console's four muType range asserts (:577/:590/:603 x2) come from its inlined
+// type-flag reads; reproduced once up front (the PC getters carry no asserts of
+// their own for the flag tests). GetPosition/GetDirection carry their own :  pair.
+// [hud H3b tracking slice 2026-08-25 -- this body retires the UpdateOutputInterfaces
+// step-5 FLAG; its consumer is the satnav 199 producer in GameBridgeWorldToGui.cpp.]
+// ============================================================================
+void RaceCar::FillInOutputInterface(
+        RaceCarEntityModuleIO::RCEntityGlobalRaceCarOutputInterface* lpGlobalCarInterface,
+        f32 lfSpeed,
+        u16 lu16AISection)
+{
+    // DWARF BrnRaceCar.cpp:460 names the one local; the four type predicates' own asserts
+    // (h:603 / h:590 / h:603 / h:577 in ARTIST) come from the inlined accessors.
+    s8 liRivalIndex = KI_INVALID_RIVAL;
+    if (IsAIDriven())
+    {
+        liRivalIndex = GetRivalIndex();
+    }
+
+    lpGlobalCarInterface->SetRaceCarData(
+        GetPosition(),
+        GetDirection(),
+        GetWorldRegion(),
+        GetRivalId(),
+        GetModelId(),
+        lfSpeed,
+        lu16AISection,
+        GetGlobalRaceCarIndex(),
+        liRivalIndex,
+        GetActiveRaceCarIndex(),
+        IsPlayerDriven(),
+        IsAIDriven(),
+        IsNetworkDriven(),
+        IsInCurrentGameMode(),
+        IsDispersing(),
+        HasActiveRaceCar());
 }
 
 }

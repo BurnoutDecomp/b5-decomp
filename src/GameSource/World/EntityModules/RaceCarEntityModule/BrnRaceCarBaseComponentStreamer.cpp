@@ -84,90 +84,6 @@ void RaceCarBaseComponentStreamer::Destruct()
     mLoadedEntries.UnSetAll();
 }
 
-// @ 0x822B6D30. Record the desired asset for a race-car slot and forward the
-// request into the base streamer engine. Sets the per-car 'added' bit + desired-
-// asset table, then InternalBaseStreamer::AddEntry(lAssetId, lbIsSafe=false,
-// luUserId=liActiveRaceCar). Header-inline on the console (DWARF BrnRaceCarBaseComponentStreamer.h:155 area):
-// its two asserts carry the header's path and lines 166 / 167, and BitArray<8>'s own bounds asserts
-// (CgsBitArray.h:203/:222) are inlined at the IsBitSet / SetBit sites by the container.
-void RaceCarBaseComponentStreamer::AddEntry( CgsID lAssetId, s32 liActiveRaceCar )
-{
-    CGS_ASSERT_AT( liActiveRaceCar >= 0 && liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS,
-                   "liActiveRaceCar >= 0 && liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS",
-                   KAC_ARTIST_STREAMER_HEADER_FILE, 166 );
-
-    CGS_ASSERT_STREAM_AT( !mAddedEntries.IsBitSet( static_cast<u32>( liActiveRaceCar ) ),
-                          "Adding a streaming asset that for a racecar that already has one, racecar=" << liActiveRaceCar,
-                          KAC_ARTIST_STREAMER_HEADER_FILE, 167 );
-
-    mAddedEntries.SetBit( static_cast<u32>( liActiveRaceCar ) );
-    maDesiredAssets[liActiveRaceCar] = lAssetId;
-
-    InternalBaseStreamer::AddEntry( lAssetId, false, static_cast<u64>( liActiveRaceCar ) );
-}
-
-// @ 0x822B6FA0. The counterpart of AddEntry: drop the race-car slot's request.
-// The X360 asserts the index (BrnRaceCarBaseComponentStreamer.h:211) and that the
-// slot actually HAS an added entry (:212, "Removing a streaming asset that hasn't
-// been set, racecar=" with the index streamed into the message buffer), then calls
-// InternalBaseStreamer::RemoveEntry with the slot's own desired asset id and the
-// race-car index as the user id (asm: the id is read from `8*(i+603)+this`, i.e.
-// maDesiredAssets[i], and passed as the id/userId pair), clears the added bit
-// (`this+0x1358` == mAddedEntries) and finally zeroes maDesiredAssets[i].
-// Header-inline on the console: the asserts carry the header's path and lines 211 / 212; BitArray<8>'s own
-// bounds asserts (CgsBitArray.h:203/:241) are inlined at the IsBitSet / UnSetBit sites by the container.
-void RaceCarBaseComponentStreamer::RemoveEntry( s32 liActiveRaceCar )
-{
-    CGS_ASSERT_AT( liActiveRaceCar >= 0 && liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS,
-                   "liActiveRaceCar >= 0 && liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS",
-                   KAC_ARTIST_STREAMER_HEADER_FILE, 211 );
-
-    CGS_ASSERT_STREAM_AT( mAddedEntries.IsBitSet( static_cast<u32>( liActiveRaceCar ) ),
-                          "Removing a streaming asset that hasn't been set, racecar=" << liActiveRaceCar,
-                          KAC_ARTIST_STREAMER_HEADER_FILE, 212 );
-
-    InternalBaseStreamer::RemoveEntry( maDesiredAssets[liActiveRaceCar],
-                                       static_cast<u64>( liActiveRaceCar ) );
-
-    mAddedEntries.UnSetBit( static_cast<u32>( liActiveRaceCar ) );
-    maDesiredAssets[liActiveRaceCar] = 0;
-}
-
-
-// @ 0x822A1358. Return the CgsID the given race-car slot currently WANTS loaded
-// (0 == none). Pure accessor into maDesiredAssets (this+0x12D8).
-CgsID RaceCarBaseComponentStreamer::GetDesiredAsset( s32 liActiveRaceCar ) const
-{
-    CGS_ASSERT_AT( liActiveRaceCar >= 0 && liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS,
-                   "liActiveRaceCar >= 0 && liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS",
-                   KAC_ARTIST_STREAMER_HEADER_FILE, 255 );
-
-    return maDesiredAssets[liActiveRaceCar];
-}
-
-
-// @ 0x822B7198. True iff the race-car slot's LOADED asset (mLoadedEntries bit set)
-// matches lAssetId. Gated read of maLoadedAssets (this+0x1318) behind the per-car
-// loaded bit (mLoadedEntries, this+0x1360). The one range assert is a single `&&` (ARTIST 0x822B71B0:
-// cmpwi 0 / cmpwi 8) and BitArray<8>::IsBitSet inlines its own tripwire (CgsBitArray.h:203) at the test site.
-bool RaceCarBaseComponentStreamer::IsVehicleAssetLoaded( CgsID lAssetId, s32 liActiveRaceCar )
-{
-    CGS_ASSERT_AT( liActiveRaceCar >= 0 && liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS,
-                   "liActiveRaceCar >= 0 && liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS",
-                   KAC_ARTIST_STREAMER_HEADER_FILE, 231 );
-
-    // ARTIST tests the materialised bit first, then sets the result register to 0 and stores 1 only on a match
-    // (0x822B72B8..0x822B72E8); a `&&` return or a direct `return ==` materialises the compare instead.
-    const bool lbEntryLoaded = mLoadedEntries.IsBitSet( static_cast<u32>( liActiveRaceCar ) );
-    bool lbIsLoaded = false;
-    if( lbEntryLoaded )
-    {
-        if( maLoadedAssets[liActiveRaceCar] == lAssetId )
-            lbIsLoaded = true;
-    }
-    return lbIsLoaded;
-}
-
 // The base streamer's load/unload query hooks. The X360 ARTIST build did not emit a
 // standalone body for these in this TU (they are not in the boot-trace/X360 ledger --
 // the load/unload list selection is driven from the leaf streamers/base engine), but
@@ -248,6 +164,17 @@ void RaceCarBaseComponentStreamer::OnLoadComplete( const BrnResource::GameDataIO
     OnAssetLoaded( liActiveRaceCar, lpEvent );
 }
 
+// @ 0x822A1358. Return the CgsID the given race-car slot currently WANTS loaded
+// (0 == none). Pure accessor into maDesiredAssets (this+0x12D8).
+CgsID RaceCarBaseComponentStreamer::GetDesiredAsset( s32 liActiveRaceCar ) const
+{
+    CGS_ASSERT_AT( liActiveRaceCar >= 0 && liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS,
+                   "liActiveRaceCar >= 0 && liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS",
+                   KAC_ARTIST_STREAMER_HEADER_FILE, 255 );
+
+    return maDesiredAssets[liActiveRaceCar];
+}
+
 // @ 0x822A5518. An unload completed: debug-log only (lpEvent unused -- the X360 reads
 // only the race-car index back out of the current-entry list via GetUserId()).
 void RaceCarBaseComponentStreamer::OnUnloadComplete( const BrnResource::GameDataIO::UnloadGameDataResponse* lpEvent, s32 liListIndex )
@@ -256,6 +183,77 @@ void RaceCarBaseComponentStreamer::OnUnloadComplete( const BrnResource::GameData
 
     gRaceCarLogOutput << "STRM: " << "(base) Completed unload of asset for racecar: "
                                << static_cast<s32>( GetUserId( liListIndex ) ) << "\n";
+}
+
+// @ 0x822B6D30. Record the desired asset for a race-car slot and forward the
+// request into the base streamer engine. Sets the per-car 'added' bit + desired-
+// asset table, then InternalBaseStreamer::AddEntry(lAssetId, lbIsSafe=false,
+// luUserId=liActiveRaceCar). Header-inline on the console (DWARF BrnRaceCarBaseComponentStreamer.h:155 area):
+// its two asserts carry the header's path and lines 166 / 167, and BitArray<8>'s own bounds asserts
+// (CgsBitArray.h:203/:222) are inlined at the IsBitSet / SetBit sites by the container.
+void RaceCarBaseComponentStreamer::AddEntry( CgsID lAssetId, s32 liActiveRaceCar )
+{
+    CGS_ASSERT_AT( liActiveRaceCar >= 0 && liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS,
+                   "liActiveRaceCar >= 0 && liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS",
+                   KAC_ARTIST_STREAMER_HEADER_FILE, 166 );
+
+    CGS_ASSERT_STREAM_AT( !mAddedEntries.IsBitSet( static_cast<u32>( liActiveRaceCar ) ),
+                          "Adding a streaming asset that for a racecar that already has one, racecar=" << liActiveRaceCar,
+                          KAC_ARTIST_STREAMER_HEADER_FILE, 167 );
+
+    mAddedEntries.SetBit( static_cast<u32>( liActiveRaceCar ) );
+    maDesiredAssets[liActiveRaceCar] = lAssetId;
+
+    InternalBaseStreamer::AddEntry( lAssetId, false, static_cast<u64>( liActiveRaceCar ) );
+}
+
+// @ 0x822B6FA0. The counterpart of AddEntry: drop the race-car slot's request.
+// The X360 asserts the index (BrnRaceCarBaseComponentStreamer.h:211) and that the
+// slot actually HAS an added entry (:212, "Removing a streaming asset that hasn't
+// been set, racecar=" with the index streamed into the message buffer), then calls
+// InternalBaseStreamer::RemoveEntry with the slot's own desired asset id and the
+// race-car index as the user id (asm: the id is read from `8*(i+603)+this`, i.e.
+// maDesiredAssets[i], and passed as the id/userId pair), clears the added bit
+// (`this+0x1358` == mAddedEntries) and finally zeroes maDesiredAssets[i].
+// Header-inline on the console: the asserts carry the header's path and lines 211 / 212; BitArray<8>'s own
+// bounds asserts (CgsBitArray.h:203/:241) are inlined at the IsBitSet / UnSetBit sites by the container.
+void RaceCarBaseComponentStreamer::RemoveEntry( s32 liActiveRaceCar )
+{
+    CGS_ASSERT_AT( liActiveRaceCar >= 0 && liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS,
+                   "liActiveRaceCar >= 0 && liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS",
+                   KAC_ARTIST_STREAMER_HEADER_FILE, 211 );
+
+    CGS_ASSERT_STREAM_AT( mAddedEntries.IsBitSet( static_cast<u32>( liActiveRaceCar ) ),
+                          "Removing a streaming asset that hasn't been set, racecar=" << liActiveRaceCar,
+                          KAC_ARTIST_STREAMER_HEADER_FILE, 212 );
+
+    InternalBaseStreamer::RemoveEntry( maDesiredAssets[liActiveRaceCar],
+                                       static_cast<u64>( liActiveRaceCar ) );
+
+    mAddedEntries.UnSetBit( static_cast<u32>( liActiveRaceCar ) );
+    maDesiredAssets[liActiveRaceCar] = 0;
+}
+
+// @ 0x822B7198. True iff the race-car slot's LOADED asset (mLoadedEntries bit set)
+// matches lAssetId. Gated read of maLoadedAssets (this+0x1318) behind the per-car
+// loaded bit (mLoadedEntries, this+0x1360). The one range assert is a single `&&` (ARTIST 0x822B71B0:
+// cmpwi 0 / cmpwi 8) and BitArray<8>::IsBitSet inlines its own tripwire (CgsBitArray.h:203) at the test site.
+bool RaceCarBaseComponentStreamer::IsVehicleAssetLoaded( CgsID lAssetId, s32 liActiveRaceCar )
+{
+    CGS_ASSERT_AT( liActiveRaceCar >= 0 && liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS,
+                   "liActiveRaceCar >= 0 && liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS",
+                   KAC_ARTIST_STREAMER_HEADER_FILE, 231 );
+
+    // ARTIST tests the materialised bit first, then sets the result register to 0 and stores 1 only on a match
+    // (0x822B72B8..0x822B72E8); a `&&` return or a direct `return ==` materialises the compare instead.
+    const bool lbEntryLoaded = mLoadedEntries.IsBitSet( static_cast<u32>( liActiveRaceCar ) );
+    bool lbIsLoaded = false;
+    if( lbEntryLoaded )
+    {
+        if( maLoadedAssets[liActiveRaceCar] == lAssetId )
+            lbIsLoaded = true;
+    }
+    return lbIsLoaded;
 }
 
 } // namespace BrnWorld

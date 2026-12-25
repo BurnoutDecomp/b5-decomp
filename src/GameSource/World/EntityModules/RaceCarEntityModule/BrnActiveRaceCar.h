@@ -104,7 +104,6 @@ namespace BrnWorld
 namespace RaceCarEntityModuleIO { typedef BrnGameState::GameStateModuleIO::GameEventQueue GameEventQueue; }   // DWARF BrnRaceCarEntityModuleIO.h:520
 class RaceCar;
 
-
 // DWARF BrnActiveRaceCar.h:58/:60. The 96 is the width of RenderParams' body-part
 // BitArray; the 12 is the glass-volume ceiling.
 const u32 KU_MAX_BODY_PARTS_PER_RACE_CAR    = 96;
@@ -157,35 +156,14 @@ public:
     // X360: returns mpRaceCar (this+0x6F0). DWARF BrnActiveRaceCar.h:742. Header-inline in the
     // original: ARTIST inlines it at every call site with its IsAttached() assert at h:1089
     // (IsAttached itself stays a call), and emits the out-of-line copy 0x822B8480.
-    RaceCar* GetGlobalRaceCar() const
-    {
-        CGS_ASSERT_AT(IsAttached(), "IsAttached()", BRN_ACTIVERACECAR_H_ASSERT_FILE, 1089);
-        return mpRaceCar;
-    }
+    RaceCar* GetGlobalRaceCar() const;
 
     // X360 0x822A1F10, header-inline (asserts h:1289/:1290; DecFIGS' line table has the body at h:1521). The attached
     // test is on muState, not on the pointer: an attached car is any state but E_STATE_INACTIVE.
-    bool IsAttached() const
-    {
-        CGS_ASSERT_AT(muState < E_STATE_COUNT,
-            "muState < E_STATE_COUNT", BRN_ACTIVERACECAR_H_ASSERT_FILE, 1289 /* ARTIST 0x822A1F44 */);
-        CGS_ASSERT_AT(muState == E_STATE_INACTIVE || mpRaceCar != 0,
-            "Active ActiveRaceCar without a RaceCar", BRN_ACTIVERACECAR_H_ASSERT_FILE, 1290 /* ARTIST 0x822A1F78 */);
-
-        return muState != E_STATE_INACTIVE;
-    }
+    bool IsAttached() const;
 
     // X360 0x822A1FB8, header-inline (asserts h:1316/:1317; DecFIGS h:1548).
-    bool IsActive() const
-    {
-        CGS_ASSERT_AT(muState < E_STATE_COUNT,
-            "muState < E_STATE_COUNT", BRN_ACTIVERACECAR_H_ASSERT_FILE, 1316 /* ARTIST 0x822A1FEC */);
-        CGS_ASSERT_AT(muState == E_STATE_INACTIVE || mpRaceCar != 0,
-            "Active ActiveRaceCar without a RaceCar",
-                BRN_ACTIVERACECAR_H_ASSERT_FILE, 1317 /* ARTIST 0x822A2020 */);
-
-        return muState == E_STATE_ACTIVE;
-    }
+    bool IsActive() const;
 
     // DWARF BrnActiveRaceCar.h:725 `bool IsInactive() const`. X360 INLINED -- the one site
     // this build reaches is RaceCarEntityModule::DetachActiveRaceCar @0x822FEF98
@@ -375,11 +353,7 @@ public:
 
     // X360 0x822A2150: assert IsAttached() (h:1418, baked into every inlined copy), then
     // return mPhysicsState.mbCrashing.
-    bool IsCrashing() const
-    {
-        CGS_ASSERT_AT(IsAttached(), "IsAttached()", BRN_ACTIVERACECAR_H_ASSERT_FILE, 1418);
-        return mPhysicsState.mbCrashing;
-    }
+    bool IsCrashing() const;
 
     // DWARF BrnActiveRaceCar.h:781 -- a header inline (no out-of-line X360 symbol). Inlined in
     // PowerParkingManager::Update as `lfs f0, 0x4E0(car) ; fcmpu f0, 0.0 ; bgt` (0x822F8830..0x822F883C):
@@ -396,11 +370,7 @@ public:
 
     // X360 0x822A2060: assert IsAttached() (h:1355, also in its inlined copies), then
     // liState == meRaceStartState.
-    bool IsOnRaceStartState(s32 liState) const
-    {
-        CGS_ASSERT_AT(IsAttached(), "IsAttached()", BRN_ACTIVERACECAR_H_ASSERT_FILE, 1355);
-        return meRaceStartState == liState;   // subf r11, state, liState @0x822A20B0
-    }
+    bool IsOnRaceStartState(s32 liState) const;
 
     // X360 0x822A20D8: meRaceStartState is one of the two race-start phases.
     bool IsInAnyRaceStartState() const;
@@ -539,24 +509,14 @@ public:
 
         // --- deformation scratch (128 verlet points) ------------------------
         // DWARF :113 SetVerletOffset(uint32_t, Vector3Plus), header-inline (its range assert bakes h:1866).
-        void SetVerletOffset(u32 luPartIndex, Vector3Plus lOffset)
-        {
-            CGS_ASSERT_AT(luPartIndex < (u32)KI_MAX_RACE_CAR_VERLET_POINTS,
-                "luPartIndex < (uint32_t)KI_MAX_RACE_CAR_VERLET_POINTS", BRN_ACTIVERACECAR_H_ASSERT_FILE, 1866);
-            maVerletOffsets[luPartIndex] = lOffset;
-        }
+        void SetVerletOffset(u32 luPartIndex, Vector3Plus lOffset);
         const Vector3Plus* GetVerletOffsets() const { return maVerletOffsets; }
         Vector3Plus*       GetVerletOffsets()       { return maVerletOffsets; }
 
         // --- wheel render transforms (6 wheels) -----------------------------
         // X360 0x822A3220: ((luWheel+33)<<6)+this == &mWheelTransforms[luWheel].
         const Matrix44Affine& GetWheelTransform(u32 luWheel) const;
-        void                  SetWheelTransform(u32 luWheel, Matrix44Affine::InParam lTransform)
-        {
-            CGS_ASSERT_AT(luWheel < 6, "luWheelIndex < BrnPhysics::Deformation::KU_DEFORMATION_MODEL_DATA_MAX_WHEELS",
-                          BRN_ACTIVERACECAR_H_ASSERT_FILE, 2037 /* ARTIST 0x822B87C0 */);
-            mWheelTransforms[luWheel] = lTransform;
-        }
+        void SetWheelTransform(u32 luWheel, Matrix44Affine::InParam lTransform);
         // [DIAG] const read-only view of the same slot, for probes that must not imply a write.
         // X360 0x822A31B8: ((luWheel+39)<<6)+this == &mWheelScaleTransforms[luWheel].
         const Matrix44Affine& GetWheelScaleMatrix(u32 luWheel) const;
@@ -573,12 +533,7 @@ public:
         // has no accessor symbol -- ActiveRaceCar::UpdateDeformationState @0x822D4A58 stores the
         // CarState wheel tag points with bare `stvx128` at this+0xB40+16*wheel (0x822D4BE4).
         // Exists so that leg writes the member BY NAME.
-        void SetAxlePosition(u32 luWheel, Vector3 lPosition)
-        {
-            CGS_ASSERT_AT(luWheel < 4, "luWheelIndex < (int32_t)BrnPhysics::Vehicle::eNumDrivenWheels",
-                          BRN_ACTIVERACECAR_H_ASSERT_FILE, 2081 /* ARTIST 0x822D4BC8 */);
-            maAxlePositions[luWheel] = lPosition;
-        }
+        void SetAxlePosition(u32 luWheel, Vector3 lPosition);
         const Vector3* GetAxlePosition(u32 luWheel) const { return &maAxlePositions[luWheel]; }   // inlined at 0x822E7ED8 / 0x822E7EE0
 
         // ADDITIVE (wheel-render wave): the console has no accessor symbol for the
@@ -698,11 +653,7 @@ public:
         rw::math::fpu::Vector2Template<float> GetCrackedGlassScaleFactorsN(s32 n) const;
         // Header-inline (assert line 372, PS3 h:432 / h:433): ReadUpdatedActiveRaceCarDataFromPhysics expands it once
         // (0x822E8BF0..0x822E8C2C) and calls the copy 0x822B83A0 once.
-        void SetCrackedGlassScaleFactorsN(s32 n, const rw::math::fpu::Vector2Template<float>& lrScale)
-        {
-            CGS_ASSERT_AT((0 <= n) && (8 > n), "( 0 <= n ) && ( KI_MAX_ACTIVE_RACE_CARS > n )", BRN_ACTIVERACECAR_H_ASSERT_FILE, 372);
-            mavCrackedGlassScaleFactors[n] = lrScale;
-        }
+        void SetCrackedGlassScaleFactorsN(s32 n, const rw::math::fpu::Vector2Template<float>& lrScale);
         // PS3 h:460 / h:462, inlined at 0x822F4C28..0x822F4C3C and 0x823054D0..0x823054E8.
         void ResetCrackedGlassFractureAmounts()
         {
@@ -838,13 +789,7 @@ public:
     static const f32 KF_PREV_TRANSFORM_MIN_DISTANCE;
 
     // DecFIGS BrnActiveRaceCar.h:612. ARTIST inlines the setter at 0x822A48D8.
-    void SetRaceStartState(ERaceStartState leRaceStartState)
-    {
-        CGS_ASSERT_AT(IsAttached(), "IsAttached()", BRN_ACTIVERACECAR_H_ASSERT_FILE, 1508);
-        mfTimeToStartLineBoostChange = -1.0f; // ARTIST 0x820037C8
-        meRaceStartState             = leRaceStartState;
-        mbIsDoingStartLineBoost      = false;
-    }
+    void SetRaceStartState(ERaceStartState leRaceStartState);
 
     // ========================================================================
     // Lifecycle (pose wave 2026-07-31). All three are console functions.
@@ -1053,20 +998,11 @@ public:
     s32 GetDefaultColourIndex()  { return miDefaultColourIndex; }
     s32 GetDefaultPaletteIndex() { return miDefaultColourPalette; }
 
-
     // X360: RaceCarState* GetPhysicsState() -- &mPhysicsState, behind an IsAttached() assert
     // at h:1096 (the out-of-line copy 0x822B84E0 and every inlined one). DWARF h:745 declares
     // only the const overload; the mutable one serves this tree's writers.
-    BrnPhysics::Vehicle::RaceCarState* GetPhysicsState()
-    {
-        CGS_ASSERT_AT(IsAttached(), "IsAttached()", BRN_ACTIVERACECAR_H_ASSERT_FILE, 1096);
-        return &mPhysicsState;
-    }
-    const BrnPhysics::Vehicle::RaceCarState* GetPhysicsState() const
-    {
-        CGS_ASSERT_AT(IsAttached(), "IsAttached()", BRN_ACTIVERACECAR_H_ASSERT_FILE, 1096);
-        return &mPhysicsState;
-    }
+    BrnPhysics::Vehicle::RaceCarState* GetPhysicsState();
+    const BrnPhysics::Vehicle::RaceCarState* GetPhysicsState() const;
 
     // ========================================================================
     // ADDITIVE named readers for the per-frame OUTPUT publish (2026-08-01).
@@ -1122,11 +1058,7 @@ public:
     void SendAddedRemovedNetworkCarForCollisionEvents(BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleInput);
     Vector3 GetCurrentInAirRotations() const         { return mCurrentInAirRotations; }        // +0x750
     // PS3 h:1352; ARTIST's assert line is 1118 (WriteUpdatedAIData 0x822D21DC).
-    u16  GetCurrentAISection() const                                                           // +0x73E
-    {
-        CGS_ASSERT_AT(IsAttached(), "IsAttached()", BRN_ACTIVERACECAR_H_ASSERT_FILE, 1118);
-        return muCurrAISection;
-    }
+    u16 GetCurrentAISection() const;   // +0x73E
     bool HasCrashedIntoWater() const                 { return mbCrashedIntoWater; }            // +0x783
     // PS3 h:2700 / h:2749 / h:2775, inlined in CheckForResetOnTrackConditions (0x822CED20..0x822CED64).
     void SetWrecked()                                { mbIsWrecked = true; }                   // +0x782
@@ -1205,11 +1137,7 @@ public:
     // Exposed so the module's per-frame publishes read the handle BY NAME instead of
     // re-deriving it from (owner, slot): the composition rule lives in Attach/AddToScene and
     // a duplicated copy of it would drift silently the first time those change.
-    CgsSceneManager::VolumeInstanceId GetHandlingBodyVolumeId() const
-    {
-        CGS_ASSERT_AT(IsAttached(), "IsAttached()", BRN_ACTIVERACECAR_H_ASSERT_FILE, 1111);     // 0x822D2580..0x822D25A8, PS3 h:1345
-        return mHandlingBodyVolumeId;                                                         // +0x0D0
-    }
+    CgsSceneManager::VolumeInstanceId GetHandlingBodyVolumeId() const;
 
     // DWARF h:967; ARTIST reads the box in place in GenerateDispatchLists (0x822E7ECC).
     const CgsGeometric::AxisAlignedBox& GetDeformationBBox() const { return mDeformedBBox; }
@@ -1483,9 +1411,11 @@ private:
 }
 
 #include "GameSource/World/EntityModules/RaceCarEntityModule/BrnRaceCar.h"   // RaceCar::IsAIDriven (SetBraking)
+#define CGS_ARTIST_BRNACTIVERACECAR_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\entitymodules\\racecarentitymodule\\BrnActiveRaceCar.h"
 
 namespace BrnWorld
 {
+
 // ----------------------------------------------------------------------------
 // SetBraking @ 0x822B8610. Asserts (in asm order): mpGlobalRaceCar != NULL, IsAttached(),
 // then -- inlined from RaceCar::GetType() -- muType < E_RACE_CAR_TYPE_COUNT. For an AI car
@@ -1524,4 +1454,414 @@ inline void ActiveRaceCar::SetBraking(bool lbBraking)
         mRenderParams.SetBraking(lbBraking);
     }
 }
+
+// X360 0x822A1D30: store at 4*(n+1286)+this.
+inline void ActiveRaceCar::RenderParams::SetCrackedGlassFractureAmountN(s32 n, f32 lfValue)
+{
+    CGS_ASSERT_AT(n >= 0 && n < 8, "( 0 <= n ) && ( KI_MAX_ACTIVE_RACE_CARS > n )", BRN_ACTIVERACECAR_H_ASSERT_FILE, 358);
+    mafCrackedGlassFractureAmount[n] = lfValue;
+}
+
+// X360 0x822A1DB0: store at 4*(n+1294)+this.
+inline void ActiveRaceCar::RenderParams::SetCrackedGlassEqualisationFactorN(s32 n, f32 lfValue)
+{
+    CGS_ASSERT_AT(n >= 0 && n < 8, "( 0 <= n ) && ( KI_MAX_ACTIVE_RACE_CARS > n )", BRN_ACTIVERACECAR_H_ASSERT_FILE, 365);
+    mafCrackedGlassEqualisationFactor[n] = lfValue;
+}
+
+    // Header-inline (assert line 372, PS3 h:432 / h:433): ReadUpdatedActiveRaceCarDataFromPhysics expands it once
+    // (0x822E8BF0..0x822E8C2C) and calls the copy 0x822B83A0 once.
+    inline void ActiveRaceCar::RenderParams::SetCrackedGlassScaleFactorsN(s32 n, const rw::math::fpu::Vector2Template<float>& lrScale)
+    {
+        CGS_ASSERT_AT((0 <= n) && (8 > n), "( 0 <= n ) && ( KI_MAX_ACTIVE_RACE_CARS > n )", BRN_ACTIVERACECAR_H_ASSERT_FILE, 372);
+        mavCrackedGlassScaleFactors[n] = lrScale;
+    }
+
+// X360 0x822A1E30: 4*(n+1286)+this == byte 5144 + 4n == &mafCrackedGlassFractureAmount[n].
+inline f32 ActiveRaceCar::RenderParams::GetCrackedGlassFractureAmountN(s32 n) const
+{
+    CGS_ASSERT_AT(n >= 0 && n < 8, "( 0 <= n ) && ( KI_MAX_ACTIVE_RACE_CARS > n )", BRN_ACTIVERACECAR_H_ASSERT_FILE, 379);
+    return mafCrackedGlassFractureAmount[n];
+}
+
+// X360 0x822A1EA0: 4*(n+1294)+this == byte 5176 + 4n == &mafCrackedGlassEqualisationFactor[n].
+inline f32 ActiveRaceCar::RenderParams::GetCrackedGlassEqualisationFactorN(s32 n) const
+{
+    CGS_ASSERT_AT(n >= 0 && n < 8, "( 0 <= n ) && ( KI_MAX_ACTIVE_RACE_CARS > n )", BRN_ACTIVERACECAR_H_ASSERT_FILE, 386);
+    return mafCrackedGlassEqualisationFactor[n];
+}
+
+// ARTIST 0x822B8410 returns the FPU pair through hidden result pointer r3.
+inline rw::math::fpu::Vector2Template<float>
+ActiveRaceCar::RenderParams::GetCrackedGlassScaleFactorsN(s32 n) const
+{
+    if (n < 0 || n >= 8)
+    {
+        CgsDev::Assert::BeginAssert();
+        CgsDev::Assert::FireAssert("( 0 <= n ) && ( KI_MAX_ACTIVE_RACE_CARS > n )",
+            CGS_ASSERT_LOCATION(CGS_ARTIST_BRNACTIVERACECAR_H_FILE, 393));
+        CgsDev::Assert::EndAssert();
+    }
+    return mavCrackedGlassScaleFactors[n];
+}
+
+// ----------------------------------------------------------------------------
+// GetTransform @ 0x822CCEB8. Forwards to the paired global slot's world transform.
+// The third IsAttached() assert is the one inlined from GetGlobalRaceCar() itself.
+// ----------------------------------------------------------------------------
+inline Matrix44Affine ActiveRaceCar::GetTransform() const
+{
+    CGS_ASSERT_AT(IsAttached(), "IsAttached()", BRN_ACTIVERACECAR_H_ASSERT_FILE, 1032);
+    CGS_ASSERT_AT(mpRaceCar != 0, "mpRaceCar != NULL", BRN_ACTIVERACECAR_H_ASSERT_FILE, 1033);
+
+    return GetGlobalRaceCar()->GetTransform();
+}
+
+// ----------------------------------------------------------------------------
+// GetPosition @ 0x822CCF78. The three asserts and their order are visible in
+// the Breaker body; the final accessor is the inlined RaceCar::GetPosition.
+// ----------------------------------------------------------------------------
+inline Vector3 ActiveRaceCar::GetPosition() const
+{
+    CGS_ASSERT_AT(IsAttached(), "IsAttached()", BRN_ACTIVERACECAR_H_ASSERT_FILE, 1054);
+    CGS_ASSERT_AT(mpRaceCar != 0, "mpRaceCar != NULL", BRN_ACTIVERACECAR_H_ASSERT_FILE, 1055);
+
+    return GetGlobalRaceCar()->GetPosition();
+}
+
+// ChangePartVisibility (DWARF BrnActiveRaceCar.h:170) -- the inlined BitArray Set/UnSetBit.
+inline void ActiveRaceCar::RenderParams::ChangePartVisibility(u8 lu8Part, bool lbVisible)
+{
+    CGS_ASSERT(lu8Part < KU_MAX_BODY_PARTS_PER_RACE_CAR, "( 0 <= n ) && ( 96 > n )");
+    if (lbVisible)
+    {
+        mBodyPartVisibility.SetBit(lu8Part);
+    }
+    else
+    {
+        mBodyPartVisibility.UnSetBit(lu8Part);
+    }
+}
+
+// ----------------------------------------------------------------------------
+// GetDirection @ 0x822CD038. Forwards to the paired global slot's facing direction.
+// ----------------------------------------------------------------------------
+inline Vector3 ActiveRaceCar::GetDirection() const
+{
+    CGS_ASSERT_AT(IsAttached(), "IsAttached()", BRN_ACTIVERACECAR_H_ASSERT_FILE, 1062);
+    CGS_ASSERT_AT(mpRaceCar != 0, "mpRaceCar != NULL", BRN_ACTIVERACECAR_H_ASSERT_FILE, 1063);
+
+    return GetGlobalRaceCar()->GetDirection();
+}
+
+// ----------------------------------------------------------------------------
+// GetVelocity @ 0x822CD0F8. Forwards to the paired global slot's velocity. The X360
+// asm has a single IsAttached() assert here (the GetGlobalRaceCar() inline contributes
+// the only one -- the mpRaceCar-NULL assert is absent in this lighter forwarder).
+// ----------------------------------------------------------------------------
+inline Vector3 ActiveRaceCar::GetVelocity() const
+{
+    return GetGlobalRaceCar()->GetVelocity();
+}
+
+    // X360: returns mpRaceCar (this+0x6F0). DWARF BrnActiveRaceCar.h:742. Header-inline in the
+    // original: ARTIST inlines it at every call site with its IsAttached() assert at h:1089
+    // (IsAttached itself stays a call), and emits the out-of-line copy 0x822B8480.
+    inline RaceCar* ActiveRaceCar::GetGlobalRaceCar() const
+    {
+        CGS_ASSERT_AT(IsAttached(), "IsAttached()", BRN_ACTIVERACECAR_H_ASSERT_FILE, 1089);
+        return mpRaceCar;
+    }
+
+    // X360: RaceCarState* GetPhysicsState() -- &mPhysicsState, behind an IsAttached() assert
+    // at h:1096 (the out-of-line copy 0x822B84E0 and every inlined one). DWARF h:745 declares
+    // only the const overload; the mutable one serves this tree's writers.
+    inline BrnPhysics::Vehicle::RaceCarState* ActiveRaceCar::GetPhysicsState()
+    {
+        CGS_ASSERT_AT(IsAttached(), "IsAttached()", BRN_ACTIVERACECAR_H_ASSERT_FILE, 1096);
+        return &mPhysicsState;
+    }
+
+    inline const BrnPhysics::Vehicle::RaceCarState* ActiveRaceCar::GetPhysicsState() const
+    {
+        CGS_ASSERT_AT(IsAttached(), "IsAttached()", BRN_ACTIVERACECAR_H_ASSERT_FILE, 1096);
+        return &mPhysicsState;
+    }
+
+    // ADDITIVE 2026-08-18 (wave Q5, car-registration finisher). DWARF-attested, and the DWARF
+    // spells it BY VALUE, not by const-reference:
+    //     references/DecFIGS/dwarfdump/.../BrnActiveRaceCar.h  (source line :716)
+    //         VolumeInstanceId GetHandlingBodyVolumeId() const;
+    // X360 inlines it at every consumer -- RaceCarEntityModule::GenerateSceneUpdateEvents
+    // @0x822D2500 reads the member with a bare `ld r30, 0xD0(r28)` (0x822D2578) and
+    // ActiveRaceCar::AddToScene @0x822EB768 with `ld r11, 0xD0(r30)` -- so there is no
+    // out-of-line symbol to name it after; the member's seat (+0x0D0) is the attestation.
+    // Exposed so the module's per-frame publishes read the handle BY NAME instead of
+    // re-deriving it from (owner, slot): the composition rule lives in Attach/AddToScene and
+    // a duplicated copy of it would drift silently the first time those change.
+    inline CgsSceneManager::VolumeInstanceId ActiveRaceCar::GetHandlingBodyVolumeId() const
+    {
+        CGS_ASSERT_AT(IsAttached(), "IsAttached()", BRN_ACTIVERACECAR_H_ASSERT_FILE, 1111);     // 0x822D2580..0x822D25A8, PS3 h:1345
+        return mHandlingBodyVolumeId;                                                         // +0x0D0
+    }
+
+    // PS3 h:1352; ARTIST's assert line is 1118 (WriteUpdatedAIData 0x822D21DC).
+    inline u16 ActiveRaceCar::GetCurrentAISection() const                                                           // +0x73E
+    {
+        CGS_ASSERT_AT(IsAttached(), "IsAttached()", BRN_ACTIVERACECAR_H_ASSERT_FILE, 1118);
+        return muCurrAISection;
+    }
+
+    // X360 0x822A1F10, header-inline (asserts h:1289/:1290; DecFIGS' line table has the body at h:1521). The attached
+    // test is on muState, not on the pointer: an attached car is any state but E_STATE_INACTIVE.
+    inline bool ActiveRaceCar::IsAttached() const
+    {
+        CGS_ASSERT_AT(muState < E_STATE_COUNT,
+            "muState < E_STATE_COUNT", BRN_ACTIVERACECAR_H_ASSERT_FILE, 1289 /* ARTIST 0x822A1F44 */);
+        CGS_ASSERT_AT(muState == E_STATE_INACTIVE || mpRaceCar != 0,
+            "Active ActiveRaceCar without a RaceCar", BRN_ACTIVERACECAR_H_ASSERT_FILE, 1290 /* ARTIST 0x822A1F78 */);
+
+        return muState != E_STATE_INACTIVE;
+    }
+
+    // X360 0x822A1FB8, header-inline (asserts h:1316/:1317; DecFIGS h:1548).
+    inline bool ActiveRaceCar::IsActive() const
+    {
+        CGS_ASSERT_AT(muState < E_STATE_COUNT,
+            "muState < E_STATE_COUNT", BRN_ACTIVERACECAR_H_ASSERT_FILE, 1316 /* ARTIST 0x822A1FEC */);
+        CGS_ASSERT_AT(muState == E_STATE_INACTIVE || mpRaceCar != 0,
+            "Active ActiveRaceCar without a RaceCar",
+                BRN_ACTIVERACECAR_H_ASSERT_FILE, 1317 /* ARTIST 0x822A2020 */);
+
+        return muState == E_STATE_ACTIVE;
+    }
+
+// ----------------------------------------------------------------------------
+// IsPlayer @ 0x822B8540. The car is player-driven iff the paired global slot's type
+// is E_RACE_CAR_TYPE_PLAYER. Asserts (in asm order): mpGlobalRaceCar != NULL, then
+// IsAttached(), then -- inlined from RaceCar::GetType() -- muType < E_RACE_CAR_TYPE_COUNT.
+// ----------------------------------------------------------------------------
+inline bool ActiveRaceCar::IsPlayer() const
+{
+    CGS_ASSERT_AT(mpRaceCar != 0, "mpRaceCar != NULL", BRN_ACTIVERACECAR_H_ASSERT_FILE, 1332);
+
+    return GetGlobalRaceCar()->IsPlayerDriven();
+}
+
+// X360 0x822A21B0 (wave-2 VMX pass): broadcast lfScratchAmount into the W lane of all
+// 128 scratch vectors at +0x40..+0x83F. The console body is a fully compiler-unrolled
+// 128-iteration loop (0x1000 bytes, straight-line, no branches, no CR use); each element
+// is the classic VectorIntrinsicUnion round-trip (cf. Vector4::SetComponent /
+// vector4_type_inline.h):
+//     addi    r11, r3, OFF          OFF = 0x40, 0x50, ..., 0x830
+//     lvx128  v0, r0, r11           load the whole member vector
+//     stvx128 v0, r0, r10           spill it to the 16-byte stack union (sp+0..15)
+//     stfs    f1, 0xC(r1)           overwrite byte 12 == big-endian float lane 3 == W
+//     lvx128  v0, r0, r10           reload the patched register
+//     stvx128 v0, r0, r11           store ALL 16 bytes back to the member
+// (The Hex-Rays pseudocode silently dropped every stfs, making the function look like a
+// no-op self-copy; the asm is authoritative.) r3 (this) is never modified and blr returns
+// it untouched -- no semantic return value. Faithfully re-rolled; iteration order
+// (ascending offsets) and the whole-vector store per element are preserved.
+inline void ActiveRaceCar::RenderParams::DEBUG_OverrideScratchAmount(f32 lfScratchAmount)
+{
+    for (u32 luVector = 0; luVector < 128; ++luVector)
+    {
+        maVerletOffsets[luVector].SetPlus(lfScratchAmount);
+    }
+}
+
+    // X360 0x822A2060: assert IsAttached() (h:1355, also in its inlined copies), then
+    // liState == meRaceStartState.
+    inline bool ActiveRaceCar::IsOnRaceStartState(s32 liState) const
+    {
+        CGS_ASSERT_AT(IsAttached(), "IsAttached()", BRN_ACTIVERACECAR_H_ASSERT_FILE, 1355);
+        return meRaceStartState == liState;   // subf r11, state, liState @0x822A20B0
+    }
+
+// ----------------------------------------------------------------------------
+// IsInAnyRaceStartState @ 0x822A20D8. Assert IsAttached(), then report whether the race
+// is in either of its two start phases (ordinals 0 or 1).
+// ----------------------------------------------------------------------------
+inline bool ActiveRaceCar::IsInAnyRaceStartState() const
+{
+    CGS_ASSERT_AT(IsAttached(), "IsAttached()", BRN_ACTIVERACECAR_H_ASSERT_FILE, 1364);
+
+    return meRaceStartState == E_RACE_START_STATE_ON_START_LINE
+        || meRaceStartState == E_RACE_START_STATE_ROLLING_START;
+}
+
+    // X360 0x822A2150: assert IsAttached() (h:1418, baked into every inlined copy), then
+    // return mPhysicsState.mbCrashing.
+    inline bool ActiveRaceCar::IsCrashing() const
+    {
+        CGS_ASSERT_AT(IsAttached(), "IsAttached()", BRN_ACTIVERACECAR_H_ASSERT_FILE, 1418);
+        return mPhysicsState.mbCrashing;
+    }
+
+    // DecFIGS BrnActiveRaceCar.h:612. ARTIST inlines the setter at 0x822A48D8.
+    inline void ActiveRaceCar::SetRaceStartState(ERaceStartState leRaceStartState)
+    {
+        CGS_ASSERT_AT(IsAttached(), "IsAttached()", BRN_ACTIVERACECAR_H_ASSERT_FILE, 1508);
+        mfTimeToStartLineBoostChange = -1.0f; // ARTIST 0x820037C8
+        meRaceStartState             = leRaceStartState;
+        mbIsDoingStartLineBoost      = false;
+    }
+
+    // --- deformation scratch (128 verlet points) ------------------------
+    // DWARF :113 SetVerletOffset(uint32_t, Vector3Plus), header-inline (its range assert bakes h:1866).
+    inline void ActiveRaceCar::RenderParams::SetVerletOffset(u32 luPartIndex, Vector3Plus lOffset)
+    {
+        CGS_ASSERT_AT(luPartIndex < (u32)KI_MAX_RACE_CAR_VERLET_POINTS,
+            "luPartIndex < (uint32_t)KI_MAX_RACE_CAR_VERLET_POINTS", BRN_ACTIVERACECAR_H_ASSERT_FILE, 1866);
+        maVerletOffsets[luPartIndex] = lOffset;
+    }
+
+// X360 0x822CD170.
+//
+// ⛔ SIGNATURE CORRECTED (wheel-render wave 2026-08-03). This used to be declared as
+// `SetWheelScale(u32, const Matrix44Affine&)` with the note "the scale matrix arrived split
+// across the int arg registers on console". It did not: the asm's ONLY value argument is a
+// single VECTOR register, `stvx128 v1, r0, r11` at 0x822CD194 spilling v1 and nothing else,
+// and the caller (ActiveRaceCar::OnResourcesLoaded @0x822EB2FC) loads it with ONE
+// `lvx128 v1, r30, r29` off the deformation spec -- WheelSpec::mScale, a Vector3. The
+// Hex-Rays prototype's fifteen int arguments are the usual noise.
+//
+// The body then BUILDS the matrix from a 4x4 template on the stack (sp+0x50..0x8F), splats the
+// argument's x/y/z (`vspltw v13/v12/v11, v1, 0/1/2`) and vperms each one into its own
+// diagonal slot -- so the console stores a SCALE matrix built from a scale VECTOR, and the old
+// declaration would have made every caller hand it 64 bytes of something else.
+//
+// ⛔ CORRECTED 2026-09-23 (crash-parity FX-RCEM3, G62-D1): the template carries 1.0f
+// (flt_82001C98) in only THREE slots -- `stfs f13` to sp+0x50 / +0x64 / +0x78 at
+// 0x822CD1F0 / 0x822CD1F8 / 0x822CD1FC, i.e. xAxis.x / yAxis.y / zAxis.z. The fourth diagonal
+// slot, sp+0x8C (wAxis.w), is an INTEGER zero: `addi r4, r1, 0x8C` @0x822CD1F4,
+// `li r10, 0` @0x822CD218, `stw r10, 0(r4)` @0x822CD258 (the other three w lanes, +0x5C / +0x6C /
+// +0x7C, take the same r10 through r7/r6/r5). Every other slot is flt_82001CC0 (0.0f). The
+// template rows are stored whole to mWheelScaleTransforms[luWheel] (0x822CD268..0x822CD28C), and
+// the three vperms (.bss control table 0x8327F140, entries +0x00/+0x40/+0x80) replace only
+// lane x of row 0, lane y of row 1 and lane z of row 2; row 3 is never permuted. So the
+// console result is diag(scale.x, scale.y, scale.z) with a ZERO wAxis -- the same zero-wAxis
+// identity Matrix44Affine::SetIdentity writes -- not diag(..., 1) as this banner used to say.
+// lrScale.mV.w is never read. (No reader of the wAxis lane exists on either build: RenderRaceCar's
+// vpu::Mult reads x/y/z only. The fix is layout parity, not a visible change.)
+inline void ActiveRaceCar::RenderParams::SetWheelScale(u32 luWheel, Vector3 lScale)
+{
+    CGS_ASSERT_AT(luWheel < 6, "luWheelIndex < BrnPhysics::Deformation::KU_DEFORMATION_MODEL_DATA_MAX_WHEELS", CGS_ARTIST_BRNACTIVERACECAR_H_FILE, 1900);
+
+    mWheelScaleTransforms[luWheel].SetIdentity();
+    mWheelScaleTransforms[luWheel].GetElem(0, 0) = rw::math::vpu::VecFloat(lScale.X());
+    mWheelScaleTransforms[luWheel].GetElem(1, 1) = rw::math::vpu::VecFloat(lScale.Y());
+    mWheelScaleTransforms[luWheel].GetElem(2, 2) = rw::math::vpu::VecFloat(lScale.Z());
+}
+
+// X360 0x822E6818: reset to the just-spawned visual state. Called by
+// ActiveRaceCar::Construct and ActiveRaceCar::Prepare.
+inline void ActiveRaceCar::RenderParams::Reset()
+{
+    for (u32 luWheel = 0; luWheel < 6; ++luWheel)
+    {
+        mWheelScaleTransforms[luWheel].SetIdentity();
+        mWheelTransforms[luWheel].SetIdentity();
+        mabWheelExists[luWheel] = false;
+    }
+
+    // The two colour vectors seed to white (the paint / pearlescent shader tints).
+    mPaintColour.Set(1.0f, 1.0f, 1.0f, 1.0f);
+    mPearlescentColour.Set(1.0f, 1.0f, 1.0f, 1.0f);
+
+    mBodyTransform.SetIdentity();
+
+    // Body-part visibility -> ALL PARTS VISIBLE (both 64-bit fields to -1).
+    //
+    // ⛔⛔ CORRECTED 2026-09-07 (detachable-parts wave). This used to store the literal
+    // 0xB80FFFFFFFF into both fields, on the strength of the Hex-Rays line
+    //     *(_R30 + 3488) = 0xB80FFFFFFFFLL;
+    // and a comment calling it "the authored default part mask". **There is no such mask.**
+    // The asm is two stores of a single register that was loaded with -1:
+    //     0x822E699C  li      r6, 0xB80          <- a BYTE OFFSET, not a mask half
+    //     0x822E69F8  li      r7, -1
+    //     0x822E6A24  stvx128 v0, r30, r6        <- r6 used HERE: RenderParams+0xB80 == mPaintColour
+    //     0x822E6A54  std     r7, 0xDA0(r30)     <- mBodyPartVisibility field 0 = -1
+    //     0x822E6A58  std     r7, 0xDA8(r30)     <- mBodyPartVisibility field 1 = -1
+    // r7 is not touched between 0x822E69F8 and the two stores. Hex-Rays FUSED the unrelated
+    // `li r6, 0xB80` into the 64-bit store's value, producing 0xB80_FFFFFFFF -- the high half
+    // is the paint-colour offset register, the low half is -1's low word. The decompiler
+    // literal was copied into the reconstruction; the asm is authoritative.
+    //
+    // WHAT THE BAD SEED DID: 0xB80FFFFFFFF leaves bit 32 (and 33..38, 42, 44..63) CLEAR, so
+    // body part index 32 was invisible for as long as the seed survived. MEASURED over the
+    // 430 shipped VEHICLES/VEH_*_GR.BIN GraphicsSpecs: muPartsCount maxes at 33 and exactly
+    // five cars reach it -- PUSCPI3 / PUSCPI4 / PUSCPI5 / PUSCPIC / PUSCPIG -- so those five
+    // lost their 33rd part until ActiveRaceCar::Attach (@0x822BF244, `li r6,-1` + two `std`)
+    // or ResetAfterCrash (@0x822BF4A4, same shape) re-seeded all-ones. The other 425 cars
+    // index only 0..31 and could not tell the two seeds apart.
+    mBodyPartVisibility.SetAll();
+
+    // Blues-and-twos strobe: the light flip-flop zeroed, switching armed, strobe off.
+    mfLightOpacityFlipFlop       = 0.0f;
+    mbCrashing           = false;
+    mbIsHidden           = false;
+    mbBluesAndTwosCanSwitchState = true;
+    mbBluesAndTwosActive         = false;
+
+    // Detached-part render queue: empty, pointing at its embedded storage.
+    maDetachedParts.Construct();
+
+    mu8RenderDamageFlags = 0;
+    mLOD                 = static_cast<CgsGraphics::Model::State>(4);
+
+    // Clear all 8 cracked-glass fracture amounts (console unrolls 8x; re-rolled).
+    for (u32 luPane = 0; luPane < 8; ++luPane)
+    {
+        mafCrackedGlassFractureAmount[luPane] = 0.0f;
+    }
+}
+
+// X360 0x822A31B8: &maWheelScaleMatrices[luWheel] via ((luWheel+39)<<6)+this.
+inline const Matrix44Affine& ActiveRaceCar::RenderParams::GetWheelScaleMatrix(u32 luWheel) const
+{
+    CGS_ASSERT_AT(luWheel < 6,
+        "luWheelIndex < BrnPhysics::Deformation::KU_DEFORMATION_MODEL_DATA_MAX_WHEELS", CGS_ARTIST_BRNACTIVERACECAR_H_FILE, 1917 /* ARTIST 0x822A31E4 */);
+
+    return mWheelScaleTransforms[luWheel];
+}
+
+// X360 0x822B8B60: load the 64-bit word for this part group, shift the part's bit
+// down to bit 0, mask. Word index = luPart>>6, bit index = luPart&63.
+inline bool ActiveRaceCar::RenderParams::IsPartVisible(u8 luPartIndex) const
+{
+    // ARTIST 0x822B8B60: this header's own assert (line 1988 == li r5,0x7C4, message at 0x82019474) runs
+    // ahead of the BitArray's inlined bound check (CgsBitArray.h, the streamed "( 0 <= n ) && ( 96 > n )").
+    CGS_ASSERT_AT(luPartIndex < (u32)mBodyPartVisibility.GetCapacity(),
+                  "luPartIndex < (uint32_t)mBodyPartVisibility.GetCapacity()", CGS_ARTIST_BRNACTIVERACECAR_H_FILE, 1988);
+    return mBodyPartVisibility.IsBitSet(luPartIndex);
+}
+
+    inline void ActiveRaceCar::RenderParams::SetWheelTransform(u32 luWheel, Matrix44Affine::InParam lTransform)
+    {
+        CGS_ASSERT_AT(luWheel < 6, "luWheelIndex < BrnPhysics::Deformation::KU_DEFORMATION_MODEL_DATA_MAX_WHEELS",
+                      BRN_ACTIVERACECAR_H_ASSERT_FILE, 2037 /* ARTIST 0x822B87C0 */);
+        mWheelTransforms[luWheel] = lTransform;
+    }
+
+// X360 0x822A3220: &maWheelTransforms[luWheel] via ((luWheel+33)<<6)+this.
+inline const Matrix44Affine& ActiveRaceCar::RenderParams::GetWheelTransform(u32 luWheel) const
+{
+    CGS_ASSERT_AT(luWheel < 6,
+        "luWheelIndex < BrnPhysics::Deformation::KU_DEFORMATION_MODEL_DATA_MAX_WHEELS", CGS_ARTIST_BRNACTIVERACECAR_H_FILE, 2050 /* ARTIST 0x822A324C */);
+
+    return mWheelTransforms[luWheel];
+}
+
+    // ADDITIVE (deform-land wave 2026-08-24): the per-wheel AXLE position row. The console
+    // has no accessor symbol -- ActiveRaceCar::UpdateDeformationState @0x822D4A58 stores the
+    // CarState wheel tag points with bare `stvx128` at this+0xB40+16*wheel (0x822D4BE4).
+    // Exists so that leg writes the member BY NAME.
+    inline void ActiveRaceCar::RenderParams::SetAxlePosition(u32 luWheel, Vector3 lPosition)
+    {
+        CGS_ASSERT_AT(luWheel < 4, "luWheelIndex < (int32_t)BrnPhysics::Vehicle::eNumDrivenWheels",
+                      BRN_ACTIVERACECAR_H_ASSERT_FILE, 2081 /* ARTIST 0x822D4BC8 */);
+        maAxlePositions[luWheel] = lPosition;
+    }
 }

@@ -20,6 +20,7 @@
 #include "../World/EntityModules/RaceCarEntityModule/Boost/BrnBoostDebugComponent.cpp"
 #include "../World/EntityModules/RaceCarEntityModule/Boost/BrnBoostManager.cpp"
 #include "../World/EntityModules/RaceCarEntityModule/Boost/BrnBoostStrategy.cpp"
+#include "../World/EntityModules/RaceCarEntityModule/Boost/BrnBoostBurnout1.cpp"
 #include "../World/EntityModules/RaceCarEntityModule/Boost/BrnBoostBurnout2.cpp"
 #include "../World/EntityModules/RaceCarEntityModule/Boost/BrnBoostBurnout3.cpp"
 #include "../World/EntityModules/RaceCarEntityModule/Boost/BrnBoostBurnout5.cpp"
@@ -70,5 +71,4 @@
 // the unit's BitArray accessors load the nested-include spelling (the define at the top of the first member), where
 // the same interfaces' copies in the AI and game-state units load the plain one, so each file also compiles alone.
 #include "../World/AI/SharedIO/BrnAIRaceCarInterface.cpp"
-#include "../World/EntityModules/RaceCarEntityModule/SharedIO/BrnRCEntityGlobalRaceCarOutputInterface.cpp"
 #include "../World/EntityModules/PropEntityModule/BrnPropCellManager.cpp"

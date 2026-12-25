@@ -279,6 +279,7 @@ namespace BrnWorld
             PropEntityInstance* lpProp = mZoneManager.GetProp( lEntityId );
             const BrnPhysics::Props::PropTypeData* lpType = mpPropPhysicsDataHeader->GetType( lpProp->GetTypeId() );
             PropVolumeInstanceID lVolumeInstanceId;
+            lVolumeInstanceId.Construct();
             lVolumeInstanceId.SetPropEntityId( lEntityId );
             CGS_ASSERT_AT( !lpProp->IsSmashed(), "!lpProp->IsSmashed()", CGS_ARTIST_FILE_BRNPROPENTITYMODULE_CPP, 597 );
 
@@ -307,6 +308,7 @@ namespace BrnWorld
             PropEntityInstance* lpProp = mZoneManager.GetProp( lEntityId );
             const BrnPhysics::Props::PropTypeData* lpType = mpPropPhysicsDataHeader->GetType( lpProp->GetTypeId() );
             PropVolumeInstanceID lVolumeInstanceId;
+            lVolumeInstanceId.Construct();
             lVolumeInstanceId.SetPropEntityId( lEntityId );
             CGS_ASSERT_AT( lpProp->IsSmashed(), "lpProp->IsSmashed()", CGS_ARTIST_FILE_BRNPROPENTITYMODULE_CPP, 628 );
 

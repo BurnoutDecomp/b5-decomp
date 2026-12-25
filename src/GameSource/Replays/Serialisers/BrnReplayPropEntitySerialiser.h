@@ -48,6 +48,8 @@ namespace BrnReplays
         void RemoveAllLoadedZones();
         // @0x822CD700 -- forward a prop's scene-membership change to the live frame.
         void SetPropAddedToScene(s32 liArg2, u32 luArg3, s32 liArg4);
+        // ARTIST has this helper only inlined (PropEntityModule::PostPhysicsUpdate 0x823033E8); no build gives its name.
+        void SetPropsPreviouslyHit(s32 liZoneId, const CgsContainers::BitArray<KU_PROPS_PER_ZONE>& lrPropsPreviouslyHit);
 
     private:
         // True once the previous-frame slot has been cleared for this recording/playback
@@ -145,5 +147,13 @@ namespace BrnReplays
         // asm: `stb 0,0x4008(staticBase)` -- the live frame's loaded-zone COUNT (frame +0x5E8).
         // One byte drops all nine records because the array is count-terminated.
         GetStaticLayout()->mLiveFrame.maLoadedZones.muLength = 0;
+    }
+
+    inline void PropEntitySerialiser::SetPropsPreviouslyHit(s32 liZoneId,
+        const CgsContainers::BitArray<KU_PROPS_PER_ZONE>& lrPropsPreviouslyHit)
+    {
+        CGS_ASSERT_AT(!IsPlaying(), "!IsPlaying()", CGS_ARTIST_BRNREPLAYPROPENTITYSERIALISER_H, 746);
+
+        GetStaticLayout()->mLiveFrame.SetPropsPreviouslyHit(liZoneId, lrPropsPreviouslyHit);
     }
 }

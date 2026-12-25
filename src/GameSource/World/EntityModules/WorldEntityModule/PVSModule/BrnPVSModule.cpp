@@ -225,6 +225,60 @@ f32 mfDirectionalScoreMultiplier = 1.0f;
         return false;
     }
 
+    // ARTIST 0x822BAF78: both tripwires run on the same null path.
+    PVSIO::InputInterface* PVSModule::GetInputInterface()
+    {
+        PVSIO::InputBuffer* lpInputBuffer = static_cast<PVSIO::InputBuffer*>(GetInputStructure());
+        if (!lpInputBuffer)
+        {
+            CgsDev::Assert::BeginAssert();
+            CgsDev::Assert::FireAssert("lpBuffer != NULL",
+                CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 73));
+            CgsDev::Assert::EndAssert();
+            CgsDev::Assert::BeginAssert();
+            CgsDev::Assert::FireAssert("lpInputBuffer",
+                CGS_ASSERT_LOCATION(CGS_ARTIST_BRNPVSMODULE_FILE, 122));
+            CgsDev::Assert::EndAssert();
+        }
+        return lpInputBuffer->GetInputInterface();
+    }
+
+    // ARTIST 0x822BAFF0: OutputInterface begins at the buffer base.
+    PVSIO::OutputInterface* PVSModule::GetOutputInterface()
+    {
+        PVSIO::OutputBuffer* lpOutputBuffer = static_cast<PVSIO::OutputBuffer*>(GetOutputStructure());
+        if (!lpOutputBuffer)
+        {
+            CgsDev::Assert::BeginAssert();
+            CgsDev::Assert::FireAssert("lpBuffer != NULL",
+                CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 82));
+            CgsDev::Assert::EndAssert();
+            CgsDev::Assert::BeginAssert();
+            CgsDev::Assert::FireAssert("lpOutputBuffer",
+                CGS_ASSERT_LOCATION(CGS_ARTIST_BRNPVSMODULE_FILE, 130));
+            CgsDev::Assert::EndAssert();
+        }
+        return lpOutputBuffer->GetOutputInterface();
+    }
+
+    // ARTIST 0x822BB068: after the same null diagnostics, return base + 0x1718.
+    BrnResource::GameDataIO::RequestInterface<512>* PVSModule::GetGameDataRequestInt()
+    {
+        PVSIO::OutputBuffer* lpOutputBuffer = static_cast<PVSIO::OutputBuffer*>(GetOutputStructure());
+        if (!lpOutputBuffer)
+        {
+            CgsDev::Assert::BeginAssert();
+            CgsDev::Assert::FireAssert("lpBuffer != NULL",
+                CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 82));
+            CgsDev::Assert::EndAssert();
+            CgsDev::Assert::BeginAssert();
+            CgsDev::Assert::FireAssert("lpOutputBuffer",
+                CGS_ASSERT_LOCATION(CGS_ARTIST_BRNPVSMODULE_FILE, 138));
+            CgsDev::Assert::EndAssert();
+        }
+        return &lpOutputBuffer->mGameDataRequestInterface;
+    }
+
     // =========================================================================
     // X360 0x822EE050, DWARF BrnPVSModule.cpp:288 -- the PVS query.
     //
@@ -358,60 +412,6 @@ f32 mfDirectionalScoreMultiplier = 1.0f;
 
         UnlockInputForRead();
         UnlockOutputForWrite();
-    }
-
-    // ARTIST 0x822BAF78: both tripwires run on the same null path.
-    PVSIO::InputInterface* PVSModule::GetInputInterface()
-    {
-        PVSIO::InputBuffer* lpInputBuffer = static_cast<PVSIO::InputBuffer*>(GetInputStructure());
-        if (!lpInputBuffer)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("lpBuffer != NULL",
-                CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 73));
-            CgsDev::Assert::EndAssert();
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("lpInputBuffer",
-                CGS_ASSERT_LOCATION(CGS_ARTIST_BRNPVSMODULE_FILE, 122));
-            CgsDev::Assert::EndAssert();
-        }
-        return lpInputBuffer->GetInputInterface();
-    }
-
-    // ARTIST 0x822BAFF0: OutputInterface begins at the buffer base.
-    PVSIO::OutputInterface* PVSModule::GetOutputInterface()
-    {
-        PVSIO::OutputBuffer* lpOutputBuffer = static_cast<PVSIO::OutputBuffer*>(GetOutputStructure());
-        if (!lpOutputBuffer)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("lpBuffer != NULL",
-                CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 82));
-            CgsDev::Assert::EndAssert();
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("lpOutputBuffer",
-                CGS_ASSERT_LOCATION(CGS_ARTIST_BRNPVSMODULE_FILE, 130));
-            CgsDev::Assert::EndAssert();
-        }
-        return lpOutputBuffer->GetOutputInterface();
-    }
-
-    // ARTIST 0x822BB068: after the same null diagnostics, return base + 0x1718.
-    BrnResource::GameDataIO::RequestInterface<512>* PVSModule::GetGameDataRequestInt()
-    {
-        PVSIO::OutputBuffer* lpOutputBuffer = static_cast<PVSIO::OutputBuffer*>(GetOutputStructure());
-        if (!lpOutputBuffer)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("lpBuffer != NULL",
-                CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 82));
-            CgsDev::Assert::EndAssert();
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("lpOutputBuffer",
-                CGS_ASSERT_LOCATION(CGS_ARTIST_BRNPVSMODULE_FILE, 138));
-            CgsDev::Assert::EndAssert();
-        }
-        return &lpOutputBuffer->mGameDataRequestInterface;
     }
 
 }

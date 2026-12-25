@@ -108,36 +108,19 @@ namespace BrnWorld
         return "Prop Entity Module";
     }
 
-    // @ 0x822C52C8. Register the render toggles, the cell-grid zoom (with a 0.1 step), the
-    // "Reset props" action, and the owning module's override / online / progression tuning
-    // flags with the debug menu.
-    void PropEntityDebugComponent::OnActivate()
+    // @ 0x822A9758 -- the "Reset props" debug-menu action callback (registered in OnActivate
+    // as RegisterFunction(&ResetProps, this, ...); the DebugUI invokes it with lpUserData == the
+    // component `this`). It flips the owning module's streaming state to E_RESET_UNLOADING so the
+    // module unloads + reloads every prop zone next frame.
+    //
+    // X360 body (single store, no branch):
+    //   lwz   r11, 0x34(r3)          ; lpUserData->mpPropEntityModule
+    //   li    r9, 2                  ; E_RESET_UNLOADING
+    //   stwx  r9, r11, 0xD3200       ; module->meStreamingMode = E_RESET_UNLOADING
+    void PropEntityDebugComponent::ResetProps(void* lpUserData)
     {
-        DebugComponent::OnActivate();
-
-        RegisterFunction(&PropEntityDebugComponent::ResetProps, this, "Reset props");
-
-        RegisterVariable(&mbRenderProps,         "Render prop collision volumes");
-        RegisterVariable(&mbRenderPropStats,     "Render the stats for each prop");
-        RegisterVariable(&mbRenderPartStats,     "Render the stats for each part");
-        RegisterVariable(&mbRenderModuleStats,   "Render PropEntityModule stats");
-        RegisterVariable(&mbRenderCellGrid,      "Render cell grid");
-
-        RegisterVariable(&mfCellGridZoom,        "Cell grid zoom");
-        SetStep(&mfCellGridZoom, 0.1f);
-
-        RegisterVariable(&mbRenderTrafficLights, "Render props marked as Traffic Lights");
-
-        CGS_ASSERT_AT(mpPropEntityModule != 0, "mpPropEntityModule != NULL", CGS_ARTIST_FILE, 290);   // ARTIST 0x822C53B8
-
-        RegisterVariable(&mpPropEntityModule->mbUseOverrides,          "Overrides...", "Use Overrides");
-        RegisterVariable(&mpPropEntityModule->mfOverrideLeanThreshold, "Overrides...", "Override Lean Threshold");
-        RegisterVariable(&mpPropEntityModule->mfOverrideMoveThreshold, "Overrides...", "Override Move Threshold");
-        RegisterVariable(&mpPropEntityModule->mfOverrideSmashThreshold,"Overrides...", "Override Smash Threshold");
-
-        RegisterVariable(&mpPropEntityModule->mbCurrentlyOnline,       "Currently online");
-        RegisterVariable(&mbRenderInertiaBoxes,                        "Render Inertia Boxes");
-        RegisterVariable(&mpPropEntityModule->mbAllowPropProgression,  "Allow prop progression");
+        PropEntityDebugComponent* lpComponent = static_cast<PropEntityDebugComponent*>(lpUserData);
+        lpComponent->mpPropEntityModule->meStreamingMode = PropEntityModule::E_RESET_UNLOADING;
     }
 
     // @ 0x822EFEB8. World-space (3D) debug pass -- each sub-pass gated on its own flag.
@@ -174,59 +157,205 @@ namespace BrnWorld
         }
     }
 
-    // @ 0x822A9770. Draw a single collision volume under a world transform, in the debug
-    // colour for its primitive type. The volume's relative transform is composed with the
-    // prop world transform before drawing (folded into the VMX matrix multiply in the asm).
-    void PropEntityDebugComponent::Draw(rw::collision::Volume* lpVolume,
-                                        CgsDev::Debug3DImmediateRender* lpDisplay,
-                                        Matrix44Affine::InParam lTransform) const
+    // @ 0x822EFF48. Loaded-cell quads, the used-slot prop markers, then the
+    // player's actual position. The original indexes maProps by the used-slot
+    // bit directly; it does not multiply that index by the per-zone capacity.
+    void PropEntityDebugComponent::RenderCellGrid(CgsDev::Debug2DImmediateRender* lpDisplay)
     {
-        // Case order from ARTIST's blocks (0x822A97E4 box, 0x822A9850 capsule, 0x822A98FC sphere, 0x822A9930 cylinder).
-        switch (lpVolume->GetType())
+        const f32 KF_CELL_WIDTH = 100.0f;
+        const f32 KF_CELL_DEPTH = 100.0f;
+
+        mMapDimensions.Set(1000.0f / mfCellGridZoom, 1000.0f / mfCellGridZoom);
+        mScreenSize = lpDisplay->GetVirtualScreenSize();
+        mfAspect = mScreenSize.GetX() / mScreenSize.GetY();   // 0x822EFFD4..0x822F0008
+
+        // The id is unused, but the range asserts of GetCellId still run.
+        BrnPhysics::Props::PropCellId lPlayerCellId = BrnPhysics::Props::PropZoneData::GetCellId(mpPropEntityModule->mPlayerPosition);
+        (void)lPlayerCellId;
+
+        for (s32 liLoadedCellIndex = 0;
+             liLoadedCellIndex < mpPropEntityModule->mZoneManager.mCellManager.miNumLoadedCells;
+             ++liLoadedCellIndex)
         {
-            case rw::collision::VOLUMETYPEBOX:
-            {
-                Vector3 lHalfDimensions(lpVolume->mBoxData.mfHx, lpVolume->mBoxData.mfHy, lpVolume->mBoxData.mfHz);
-                lpDisplay->DrawSolidBox(-lHalfDimensions, lHalfDimensions, lTransform, rw::RGBA(255, 255, 255, 255));
-                lpDisplay->DrawBox(-lHalfDimensions, lHalfDimensions, lTransform, rw::RGBA(0, 0, 0, 255));
-                break;
-            }
+            PropCellRecord lCell = mpPropEntityModule->mZoneManager.mCellManager.maCells[liLoadedCellIndex];
+            BrnPhysics::Props::PropCellId lCellId = lCell.GetId();
 
-            case rw::collision::VOLUMETYPECAPSULE:
-            {
-                Vector3 lHalfDimensions(0.0f, 0.0f, 0.0f);
-                const f32 lfRadius = lpVolume->GetRadius();
-                lHalfDimensions.SetX(lfRadius);
-                lHalfDimensions.SetY(lfRadius);
-                lHalfDimensions.SetZ(lpVolume->mCapsuleData.mfHalfHeight);
-                lpDisplay->DrawSolidBox(-lHalfDimensions, lHalfDimensions, lTransform, rw::RGBA(0, 0, 255, 255));   // 0xFFFF0000
-                lpDisplay->DrawBox(-lHalfDimensions, lHalfDimensions, lTransform, rw::RGBA(0, 0, 0, 255));
-                break;
-            }
+            Vector3 lTopLeftCellPos     = BrnPhysics::Props::PropZoneData::GetCellWorldPos(lCellId);
+            Vector3 lTopRightCellPos    = lTopLeftCellPos + Vector3(KF_CELL_WIDTH, 0.0f, 0.0f);
+            Vector3 lBottomRightCellPos = lTopRightCellPos + Vector3(0.0f, 0.0f, KF_CELL_DEPTH);
+            Vector3 lBottomLeftCellPos  = lBottomRightCellPos + Vector3(-KF_CELL_WIDTH, 0.0f, 0.0f);
 
-            case rw::collision::VOLUMETYPESPHERE:
-            {
-                const f32 lfRadius = lpVolume->GetRadius();
-                lpDisplay->DrawSphere(lTransform.Pos(), lfRadius, rw::RGBA(255, 255, 255, 255));
-                lpDisplay->DrawHollowSphere(lTransform.Pos(), lfRadius, rw::RGBA(0, 0, 0, 255));   // 0x822A9918
-                break;
-            }
+            Vector2 laPoints[4];
+            laPoints[0] = ToCellGridScreenCoords(lTopLeftCellPos);
+            laPoints[1] = ToCellGridScreenCoords(lTopRightCellPos);
+            laPoints[2] = ToCellGridScreenCoords(lBottomRightCellPos);
+            laPoints[3] = ToCellGridScreenCoords(lBottomLeftCellPos);
 
-            case rw::collision::VOLUMETYPECYLINDER:
+            if (lCell.IsActive())
             {
-                Vector3 lHalfDimensions(0.0f, 0.0f, 0.0f);
-                const f32 lfRadius = lpVolume->GetRadius();
-                lHalfDimensions.SetX(lfRadius);
-                lHalfDimensions.SetY(lfRadius);
-                lHalfDimensions.SetZ(lpVolume->mCylinderData.mfHalfHeight);
-                lpDisplay->DrawSolidBox(-lHalfDimensions, lHalfDimensions, lTransform, rw::RGBA(0, 255, 0, 255));
-                lpDisplay->DrawBox(-lHalfDimensions, lHalfDimensions, lTransform, rw::RGBA(0, 0, 0, 255));
-                break;
+                lpDisplay->DrawSolidConvexPolygon(laPoints, 4, rw::RGBA(0, 255, 0, 50));
             }
+            else
+            {
+                lpDisplay->DrawWirePolygon(laPoints, 4, rw::RGBA(255, 255, 255, 255));
+            }
+        }
 
-            default:
-                CGS_FAIL_AT("Collision volume very confused about what type it is... corrupted?", CGS_ARTIST_FILE, 999);
-                break;
+        for (s32 liPropIndex = mpPropEntityModule->mZoneManager.maUsedProps.GetFirstNonZeroBit();
+             liPropIndex != -1;
+             liPropIndex = mpPropEntityModule->mZoneManager.maUsedProps.GetNextNonZeroBit(liPropIndex))
+        {
+            PropEntityInstance* lpProp = &mpPropEntityModule->mZoneManager.maProps[liPropIndex];
+            Vector3 lPos = lpProp->GetWorldTransform().Pos();
+
+            if ((lpProp->mu8Flags & KU_ADDED_TO_CONTACT_GEN_BIT) != 0)
+            {
+                lpDisplay->DrawCircle(ToCellGridScreenCoords(lPos), 2.0f, 3, rw::RGBA(255, 0, 0, 255));
+            }
+            else
+            {
+                lpDisplay->DrawCircle(ToCellGridScreenCoords(lPos), 2.0f, 3, rw::RGBA(255, 255, 255, 255));
+            }
+        }
+
+        lpDisplay->DrawCircle(ToCellGridScreenCoords(mpPropEntityModule->mPlayerPosition), 5.0f, 5, rw::RGBA(255, 0, 0, 255));
+    }
+
+    // @ 0x822C52C8. Register the render toggles, the cell-grid zoom (with a 0.1 step), the
+    // "Reset props" action, and the owning module's override / online / progression tuning
+    // flags with the debug menu.
+    void PropEntityDebugComponent::OnActivate()
+    {
+        DebugComponent::OnActivate();
+
+        RegisterFunction(&PropEntityDebugComponent::ResetProps, this, "Reset props");
+
+        RegisterVariable(&mbRenderProps,         "Render prop collision volumes");
+        RegisterVariable(&mbRenderPropStats,     "Render the stats for each prop");
+        RegisterVariable(&mbRenderPartStats,     "Render the stats for each part");
+        RegisterVariable(&mbRenderModuleStats,   "Render PropEntityModule stats");
+        RegisterVariable(&mbRenderCellGrid,      "Render cell grid");
+
+        RegisterVariable(&mfCellGridZoom,        "Cell grid zoom");
+        SetStep(&mfCellGridZoom, 0.1f);
+
+        RegisterVariable(&mbRenderTrafficLights, "Render props marked as Traffic Lights");
+
+        CGS_ASSERT_AT(mpPropEntityModule != 0, "mpPropEntityModule != NULL", CGS_ARTIST_FILE, 290);   // ARTIST 0x822C53B8
+
+        RegisterVariable(&mpPropEntityModule->mbUseOverrides,          "Overrides...", "Use Overrides");
+        RegisterVariable(&mpPropEntityModule->mfOverrideLeanThreshold, "Overrides...", "Override Lean Threshold");
+        RegisterVariable(&mpPropEntityModule->mfOverrideMoveThreshold, "Overrides...", "Override Move Threshold");
+        RegisterVariable(&mpPropEntityModule->mfOverrideSmashThreshold,"Overrides...", "Override Smash Threshold");
+
+        RegisterVariable(&mpPropEntityModule->mbCurrentlyOnline,       "Currently online");
+        RegisterVariable(&mbRenderInertiaBoxes,                        "Render Inertia Boxes");
+        RegisterVariable(&mpPropEntityModule->mbAllowPropProgression,  "Allow prop progression");
+    }
+
+    // @ 0x822C54C0. Draw ONE inertia box for a collision volume: from the volume's box extent
+    // (lCentre) and a broadcast scale (lfExtent = mass), compute the three
+    // principal half-extents of the equivalent solid-box inertia tensor and draw that box (white)
+    // under the prop/part world transform. Called once per prop or part by RenderInertiaBoxes.
+    //
+    // The X360 body is a pure VMX cascade: it forms a Newton-refined reciprocal of the extent,
+    // scales it by lfExtent, then for each axis takes sqrt(K * (sum of the other two lane terms -
+    // this lane term)) -- the standard box inertia-diagonal shape (Ixx ~ y^2+z^2, etc.) inverted
+    // back into an equivalent-box half-extent -- zero-guarding each sqrt, assembles the three into
+    // the box max corner, negates it (sign-bit XOR) for the min corner, and calls
+    // DrawBox(min, max, lTransform, white).
+    //
+    // The X360 loads the four-lane scale from unk_82FAD600. Its image bytes are zero, but the raw
+    // CRT-bank writer at 0x82C4C270 stores a splat of flt_82014A8C (1.5) into that vector. The leaf
+    // boundary is 0x82C4C270..0x82C4C294; no direct call or absolute pointer-table entry was found,
+    // so startup registration/execution remains unresolved. Preserve a mutable source shadow and
+    // the producer gap instead of treating the image-zero bytes as proof of an original no-op.
+    void PropEntityDebugComponent::RenderInertiaBox(CgsDev::Debug3DImmediateRender* lpDisplay,
+                                                    Matrix44Affine::InParam lTransform, Vector3 lInertia,
+                                                    VecFloat lMass)
+    {
+        Vector3 lHalfDimensions;
+        Vector3 lDiag = lInertia / lMass;
+        Vector3 lExtent;
+
+        lHalfDimensions.SetZero();
+        lHalfDimensions.SetX(rw::math::vpu::Sqrt(lScale * (lDiag.GetY() + lDiag.GetZ() - lDiag.GetX())));
+        lHalfDimensions.SetY(rw::math::vpu::Sqrt(lScale * (lDiag.GetZ() + lDiag.GetX() - lDiag.GetY())));
+        lHalfDimensions.SetZ(rw::math::vpu::Sqrt(lScale * (lDiag.GetX() + lDiag.GetY() - lDiag.GetZ())));
+
+        lpDisplay->DrawBox(-lHalfDimensions, lHalfDimensions, lTransform, rw::RGBA(255, 255, 255, 255));
+    }
+
+    // @ 0x822DC3D8. Translate into player-relative XZ space, shift the map by
+    // half its world dimensions, normalise, then scale to the current virtual screen.
+    Vector2 PropEntityDebugComponent::ToCellGridScreenCoords(Vector3 lWorldPos)
+    {
+        Vector3 lPlayerRelative = lWorldPos - mpPropEntityModule->mPlayerPosition;
+        Vector2 lScreenPos(lPlayerRelative.GetX(), lPlayerRelative.GetZ());
+
+        lScreenPos.X() += mMapDimensions.X() * 0.5f;
+        lScreenPos.Y() += mMapDimensions.Y() * 0.5f;
+        lScreenPos.X() /= mMapDimensions.X();
+        lScreenPos.Y() /= mMapDimensions.Y();
+        lScreenPos.X() *= mScreenSize.X();
+        lScreenPos.Y() *= mScreenSize.Y();
+
+        return lScreenPos;
+    }
+
+    // @ 0x822DC520. For every prop within the volume-render distance and not yet smashed,
+    // draw the inertia box of each of its (or its parts') collision volumes.
+    void PropEntityDebugComponent::RenderInertiaBoxes(CgsDev::Debug3DImmediateRender* lpDisplay)
+    {
+        u32 luPropId;
+        u32 luZoneId;
+        u32 luPropsInZone;
+        Matrix44Affine lMatrix;
+        u32 luTypeId;
+        const PropEntityInstance* lpPropInstance;
+        const BrnPhysics::Props::PropTypeData* lpPropTypeData;
+        const BrnPhysics::Props::PropPartTypeData* lpPartTypeData;
+        const PropPartEntityInstance* lpPartInstance;
+
+        for (luZoneId = 0; luZoneId < KU_MAX_ZONES; ++luZoneId)
+        {
+            luPropsInZone = mpPropEntityModule->mZoneManager.GetNumberOfPropsInZone(static_cast<u16>(luZoneId));
+
+            for (luPropId = 0; luPropId < luPropsInZone; ++luPropId)
+            {
+                lpPropInstance = mpPropEntityModule->mZoneManager.GetProp(static_cast<u16>(luZoneId), luPropId);
+
+                if (rw::math::vpu::MagnitudeSquared(lpDisplay->GetCameraPosition() - lpPropInstance->GetWorldTransform().Pos())
+                    > KF_MAX_DIST_FOR_VOLUME_RENDERING * KF_MAX_DIST_FOR_VOLUME_RENDERING)
+                {
+                    continue;
+                }
+
+                const bool mbBroken = lpPropInstance->IsSmashed();
+                luTypeId = lpPropInstance->GetTypeId();
+                lpPropTypeData = mpPropEntityModule->mpPropPhysicsDataHeader->GetType(luTypeId);
+
+                if (mbBroken)
+                {
+                    for (s32 liPartIndex = 0; liPartIndex < lpPropTypeData->muNumberOfParts; ++liPartIndex)
+                    {
+                        lpPartTypeData = &lpPropTypeData->GetParts()[liPartIndex];
+                        lpPartInstance = &mpPropEntityModule->mZoneManager.maParts[lpPropInstance->GetFirstPartIndex() + liPartIndex];
+
+                        CGS_ASSERT_AT(rw::math::vpu::IsValid(lpPartInstance->mWorldTransform),
+                                   "RwMath::IsValid(lpPartInstance->mWorldTransform)", CGS_ARTIST_FILE, 381);
+                        lMatrix = lpPartInstance->mWorldTransform;
+                        RenderInertiaBox(lpDisplay, lMatrix, lpPartTypeData->GetInertia(), lpPartTypeData->GetMass());
+                    }
+                }
+                else
+                {
+                    CGS_ASSERT_AT(rw::math::vpu::IsValid(lpPropInstance->GetWorldTransform()),
+                               "RwMath::IsValid(lpPropInstance->GetWorldTransform())", CGS_ARTIST_FILE, 391);
+                    lMatrix = lpPropInstance->GetWorldTransform();
+                    RenderInertiaBox(lpDisplay, lMatrix, lpPropTypeData->mInertia, lpPropTypeData->mfMass);
+                }
+            }
         }
     }
 
@@ -338,6 +467,50 @@ namespace BrnWorld
         }
     }
 
+    // @ 0x822DD868. For every prop whose type is flagged as a traffic light, within the
+    // render distance, draw an "ID: %u" marker at the prop.
+    void PropEntityDebugComponent::RenderTrafficLights(CgsDev::Debug3DImmediateRender* lpDisplay)
+    {
+        u32 luPropId;
+        u32 luZoneId;
+        u32 luPropsInZone;
+        u32 luTypeId;
+        const PropEntityInstance* lpPropInstance;
+        const BrnPhysics::Props::PropTypeData* lpPropTypeData;
+
+        for (luZoneId = 0; luZoneId < KU_MAX_ZONES; ++luZoneId)
+        {
+            luPropsInZone = mpPropEntityModule->mZoneManager.GetNumberOfPropsInZone(static_cast<u16>(luZoneId));
+
+            for (luPropId = 0; luPropId < luPropsInZone; ++luPropId)
+            {
+                lpPropInstance = mpPropEntityModule->mZoneManager.GetProp(static_cast<u16>(luZoneId), luPropId);
+                luTypeId = lpPropInstance->GetTypeId();
+                lpPropTypeData = mpPropEntityModule->mpPropPhysicsDataHeader->GetType(luTypeId);
+
+                if (!lpPropTypeData->IsTrafficLight()
+                    || rw::math::vpu::MagnitudeSquared(lpDisplay->GetCameraPosition() - lpPropInstance->GetWorldTransform().Pos())
+                       > KF_MAX_DIST_FOR_VOLUME_RENDERING * KF_MAX_DIST_FOR_VOLUME_RENDERING)
+                {
+                    continue;
+                }
+
+                if (lpPropInstance->GetInstanceID() != 0)
+                {
+                    char lacBuffer[128];
+                    CgsCore::SPrintf(lacBuffer, 128, "ID: %u", lpPropInstance->GetInstanceID());
+                    const Vector3 lTextPos(0.0f, 1.0f, 0.0f);
+                    lpDisplay->DrawText(lpPropInstance->GetWorldTransform().Pos() + lTextPos, lacBuffer, 16.0f);
+                }
+                else
+                {
+                    const Vector3 lTextPos(0.0f, 1.0f, 0.0f);
+                    lpDisplay->DrawText(lpPropInstance->GetWorldTransform().Pos() + lTextPos, "generated_instance", 16.0f);
+                }
+            }
+        }
+    }
+
     // @ 0x822DDAE8. For every prop within the (closer) stat-render distance, draw a multi-line
     // stat read-out at the prop origin. An intact prop draws one block (entity id / index /
     // instance id / type); a broken prop (state >= E_SMASHED) draws one "entity id / index"
@@ -424,139 +597,6 @@ namespace BrnWorld
 
                         lpDisplay->DrawText(lTextVec, lOutputStream.GetBuffer(), KF_TEXT_SIZE);
                     }
-                }
-            }
-        }
-    }
-
-    // @ 0x822DC520. For every prop within the volume-render distance and not yet smashed,
-    // draw the inertia box of each of its (or its parts') collision volumes.
-    void PropEntityDebugComponent::RenderInertiaBoxes(CgsDev::Debug3DImmediateRender* lpDisplay)
-    {
-        u32 luPropId;
-        u32 luZoneId;
-        u32 luPropsInZone;
-        Matrix44Affine lMatrix;
-        u32 luTypeId;
-        const PropEntityInstance* lpPropInstance;
-        const BrnPhysics::Props::PropTypeData* lpPropTypeData;
-        const BrnPhysics::Props::PropPartTypeData* lpPartTypeData;
-        const PropPartEntityInstance* lpPartInstance;
-
-        for (luZoneId = 0; luZoneId < KU_MAX_ZONES; ++luZoneId)
-        {
-            luPropsInZone = mpPropEntityModule->mZoneManager.GetNumberOfPropsInZone(static_cast<u16>(luZoneId));
-
-            for (luPropId = 0; luPropId < luPropsInZone; ++luPropId)
-            {
-                lpPropInstance = mpPropEntityModule->mZoneManager.GetProp(static_cast<u16>(luZoneId), luPropId);
-
-                if (rw::math::vpu::MagnitudeSquared(lpDisplay->GetCameraPosition() - lpPropInstance->GetWorldTransform().Pos())
-                    > KF_MAX_DIST_FOR_VOLUME_RENDERING * KF_MAX_DIST_FOR_VOLUME_RENDERING)
-                {
-                    continue;
-                }
-
-                const bool mbBroken = lpPropInstance->IsSmashed();
-                luTypeId = lpPropInstance->GetTypeId();
-                lpPropTypeData = mpPropEntityModule->mpPropPhysicsDataHeader->GetType(luTypeId);
-
-                if (mbBroken)
-                {
-                    for (s32 liPartIndex = 0; liPartIndex < lpPropTypeData->muNumberOfParts; ++liPartIndex)
-                    {
-                        lpPartTypeData = &lpPropTypeData->GetParts()[liPartIndex];
-                        lpPartInstance = &mpPropEntityModule->mZoneManager.maParts[lpPropInstance->GetFirstPartIndex() + liPartIndex];
-
-                        CGS_ASSERT_AT(rw::math::vpu::IsValid(lpPartInstance->mWorldTransform),
-                                   "RwMath::IsValid(lpPartInstance->mWorldTransform)", CGS_ARTIST_FILE, 381);
-                        lMatrix = lpPartInstance->mWorldTransform;
-                        RenderInertiaBox(lpDisplay, lMatrix, lpPartTypeData->GetInertia(), lpPartTypeData->GetMass());
-                    }
-                }
-                else
-                {
-                    CGS_ASSERT_AT(rw::math::vpu::IsValid(lpPropInstance->GetWorldTransform()),
-                               "RwMath::IsValid(lpPropInstance->GetWorldTransform())", CGS_ARTIST_FILE, 391);
-                    lMatrix = lpPropInstance->GetWorldTransform();
-                    RenderInertiaBox(lpDisplay, lMatrix, lpPropTypeData->mInertia, lpPropTypeData->mfMass);
-                }
-            }
-        }
-    }
-
-    // @ 0x822C54C0. Draw ONE inertia box for a collision volume: from the volume's box extent
-    // (lCentre) and a broadcast scale (lfExtent = mass), compute the three
-    // principal half-extents of the equivalent solid-box inertia tensor and draw that box (white)
-    // under the prop/part world transform. Called once per prop or part by RenderInertiaBoxes.
-    //
-    // The X360 body is a pure VMX cascade: it forms a Newton-refined reciprocal of the extent,
-    // scales it by lfExtent, then for each axis takes sqrt(K * (sum of the other two lane terms -
-    // this lane term)) -- the standard box inertia-diagonal shape (Ixx ~ y^2+z^2, etc.) inverted
-    // back into an equivalent-box half-extent -- zero-guarding each sqrt, assembles the three into
-    // the box max corner, negates it (sign-bit XOR) for the min corner, and calls
-    // DrawBox(min, max, lTransform, white).
-    //
-    // The X360 loads the four-lane scale from unk_82FAD600. Its image bytes are zero, but the raw
-    // CRT-bank writer at 0x82C4C270 stores a splat of flt_82014A8C (1.5) into that vector. The leaf
-    // boundary is 0x82C4C270..0x82C4C294; no direct call or absolute pointer-table entry was found,
-    // so startup registration/execution remains unresolved. Preserve a mutable source shadow and
-    // the producer gap instead of treating the image-zero bytes as proof of an original no-op.
-    void PropEntityDebugComponent::RenderInertiaBox(CgsDev::Debug3DImmediateRender* lpDisplay,
-                                                    Matrix44Affine::InParam lTransform, Vector3 lInertia,
-                                                    VecFloat lMass)
-    {
-        Vector3 lHalfDimensions;
-        Vector3 lDiag = lInertia / lMass;
-        Vector3 lExtent;
-
-        lHalfDimensions.SetZero();
-        lHalfDimensions.SetX(rw::math::vpu::Sqrt(lScale * (lDiag.GetY() + lDiag.GetZ() - lDiag.GetX())));
-        lHalfDimensions.SetY(rw::math::vpu::Sqrt(lScale * (lDiag.GetZ() + lDiag.GetX() - lDiag.GetY())));
-        lHalfDimensions.SetZ(rw::math::vpu::Sqrt(lScale * (lDiag.GetX() + lDiag.GetY() - lDiag.GetZ())));
-
-        lpDisplay->DrawBox(-lHalfDimensions, lHalfDimensions, lTransform, rw::RGBA(255, 255, 255, 255));
-    }
-
-    // @ 0x822DD868. For every prop whose type is flagged as a traffic light, within the
-    // render distance, draw an "ID: %u" marker at the prop.
-    void PropEntityDebugComponent::RenderTrafficLights(CgsDev::Debug3DImmediateRender* lpDisplay)
-    {
-        u32 luPropId;
-        u32 luZoneId;
-        u32 luPropsInZone;
-        u32 luTypeId;
-        const PropEntityInstance* lpPropInstance;
-        const BrnPhysics::Props::PropTypeData* lpPropTypeData;
-
-        for (luZoneId = 0; luZoneId < KU_MAX_ZONES; ++luZoneId)
-        {
-            luPropsInZone = mpPropEntityModule->mZoneManager.GetNumberOfPropsInZone(static_cast<u16>(luZoneId));
-
-            for (luPropId = 0; luPropId < luPropsInZone; ++luPropId)
-            {
-                lpPropInstance = mpPropEntityModule->mZoneManager.GetProp(static_cast<u16>(luZoneId), luPropId);
-                luTypeId = lpPropInstance->GetTypeId();
-                lpPropTypeData = mpPropEntityModule->mpPropPhysicsDataHeader->GetType(luTypeId);
-
-                if (!lpPropTypeData->IsTrafficLight()
-                    || rw::math::vpu::MagnitudeSquared(lpDisplay->GetCameraPosition() - lpPropInstance->GetWorldTransform().Pos())
-                       > KF_MAX_DIST_FOR_VOLUME_RENDERING * KF_MAX_DIST_FOR_VOLUME_RENDERING)
-                {
-                    continue;
-                }
-
-                if (lpPropInstance->GetInstanceID() != 0)
-                {
-                    char lacBuffer[128];
-                    CgsCore::SPrintf(lacBuffer, 128, "ID: %u", lpPropInstance->GetInstanceID());
-                    const Vector3 lTextPos(0.0f, 1.0f, 0.0f);
-                    lpDisplay->DrawText(lpPropInstance->GetWorldTransform().Pos() + lTextPos, lacBuffer, 16.0f);
-                }
-                else
-                {
-                    const Vector3 lTextPos(0.0f, 1.0f, 0.0f);
-                    lpDisplay->DrawText(lpPropInstance->GetWorldTransform().Pos() + lTextPos, "generated_instance", 16.0f);
                 }
             }
         }
@@ -671,100 +711,60 @@ namespace BrnWorld
                    "strlen( lOutputStream.GetBuffer() ) < KU_STRING_BUFFER_SIZE", CGS_ARTIST_FILE, 915);
     }
 
-    // @ 0x822EFF48. Loaded-cell quads, the used-slot prop markers, then the
-    // player's actual position. The original indexes maProps by the used-slot
-    // bit directly; it does not multiply that index by the per-zone capacity.
-    void PropEntityDebugComponent::RenderCellGrid(CgsDev::Debug2DImmediateRender* lpDisplay)
+    // @ 0x822A9770. Draw a single collision volume under a world transform, in the debug
+    // colour for its primitive type. The volume's relative transform is composed with the
+    // prop world transform before drawing (folded into the VMX matrix multiply in the asm).
+    void PropEntityDebugComponent::Draw(rw::collision::Volume* lpVolume,
+                                        CgsDev::Debug3DImmediateRender* lpDisplay,
+                                        Matrix44Affine::InParam lTransform) const
     {
-        const f32 KF_CELL_WIDTH = 100.0f;
-        const f32 KF_CELL_DEPTH = 100.0f;
-
-        mMapDimensions.Set(1000.0f / mfCellGridZoom, 1000.0f / mfCellGridZoom);
-        mScreenSize = lpDisplay->GetVirtualScreenSize();
-        mfAspect = mScreenSize.GetX() / mScreenSize.GetY();   // 0x822EFFD4..0x822F0008
-
-        // The id is unused, but the range asserts of GetCellId still run.
-        BrnPhysics::Props::PropCellId lPlayerCellId = BrnPhysics::Props::PropZoneData::GetCellId(mpPropEntityModule->mPlayerPosition);
-        (void)lPlayerCellId;
-
-        for (s32 liLoadedCellIndex = 0;
-             liLoadedCellIndex < mpPropEntityModule->mZoneManager.mCellManager.miNumLoadedCells;
-             ++liLoadedCellIndex)
+        // Case order from ARTIST's blocks (0x822A97E4 box, 0x822A9850 capsule, 0x822A98FC sphere, 0x822A9930 cylinder).
+        switch (lpVolume->GetType())
         {
-            PropCellRecord lCell = mpPropEntityModule->mZoneManager.mCellManager.maCells[liLoadedCellIndex];
-            BrnPhysics::Props::PropCellId lCellId = lCell.GetId();
-
-            Vector3 lTopLeftCellPos     = BrnPhysics::Props::PropZoneData::GetCellWorldPos(lCellId);
-            Vector3 lTopRightCellPos    = lTopLeftCellPos + Vector3(KF_CELL_WIDTH, 0.0f, 0.0f);
-            Vector3 lBottomRightCellPos = lTopRightCellPos + Vector3(0.0f, 0.0f, KF_CELL_DEPTH);
-            Vector3 lBottomLeftCellPos  = lBottomRightCellPos + Vector3(-KF_CELL_WIDTH, 0.0f, 0.0f);
-
-            Vector2 laPoints[4];
-            laPoints[0] = ToCellGridScreenCoords(lTopLeftCellPos);
-            laPoints[1] = ToCellGridScreenCoords(lTopRightCellPos);
-            laPoints[2] = ToCellGridScreenCoords(lBottomRightCellPos);
-            laPoints[3] = ToCellGridScreenCoords(lBottomLeftCellPos);
-
-            if (lCell.IsActive())
+            case rw::collision::VOLUMETYPEBOX:
             {
-                lpDisplay->DrawSolidConvexPolygon(laPoints, 4, rw::RGBA(0, 255, 0, 50));
+                Vector3 lHalfDimensions(lpVolume->mBoxData.mfHx, lpVolume->mBoxData.mfHy, lpVolume->mBoxData.mfHz);
+                lpDisplay->DrawSolidBox(-lHalfDimensions, lHalfDimensions, lTransform, rw::RGBA(255, 255, 255, 255));
+                lpDisplay->DrawBox(-lHalfDimensions, lHalfDimensions, lTransform, rw::RGBA(0, 0, 0, 255));
+                break;
             }
-            else
+
+            case rw::collision::VOLUMETYPECAPSULE:
             {
-                lpDisplay->DrawWirePolygon(laPoints, 4, rw::RGBA(255, 255, 255, 255));
+                Vector3 lHalfDimensions(0.0f, 0.0f, 0.0f);
+                const f32 lfRadius = lpVolume->GetRadius();
+                lHalfDimensions.SetX(lfRadius);
+                lHalfDimensions.SetY(lfRadius);
+                lHalfDimensions.SetZ(lpVolume->mCapsuleData.mfHalfHeight);
+                lpDisplay->DrawSolidBox(-lHalfDimensions, lHalfDimensions, lTransform, rw::RGBA(0, 0, 255, 255));   // 0xFFFF0000
+                lpDisplay->DrawBox(-lHalfDimensions, lHalfDimensions, lTransform, rw::RGBA(0, 0, 0, 255));
+                break;
             }
+
+            case rw::collision::VOLUMETYPESPHERE:
+            {
+                const f32 lfRadius = lpVolume->GetRadius();
+                lpDisplay->DrawSphere(lTransform.Pos(), lfRadius, rw::RGBA(255, 255, 255, 255));
+                lpDisplay->DrawHollowSphere(lTransform.Pos(), lfRadius, rw::RGBA(0, 0, 0, 255));   // 0x822A9918
+                break;
+            }
+
+            case rw::collision::VOLUMETYPECYLINDER:
+            {
+                Vector3 lHalfDimensions(0.0f, 0.0f, 0.0f);
+                const f32 lfRadius = lpVolume->GetRadius();
+                lHalfDimensions.SetX(lfRadius);
+                lHalfDimensions.SetY(lfRadius);
+                lHalfDimensions.SetZ(lpVolume->mCylinderData.mfHalfHeight);
+                lpDisplay->DrawSolidBox(-lHalfDimensions, lHalfDimensions, lTransform, rw::RGBA(0, 255, 0, 255));
+                lpDisplay->DrawBox(-lHalfDimensions, lHalfDimensions, lTransform, rw::RGBA(0, 0, 0, 255));
+                break;
+            }
+
+            default:
+                CGS_FAIL_AT("Collision volume very confused about what type it is... corrupted?", CGS_ARTIST_FILE, 999);
+                break;
         }
-
-        for (s32 liPropIndex = mpPropEntityModule->mZoneManager.maUsedProps.GetFirstNonZeroBit();
-             liPropIndex != -1;
-             liPropIndex = mpPropEntityModule->mZoneManager.maUsedProps.GetNextNonZeroBit(liPropIndex))
-        {
-            PropEntityInstance* lpProp = &mpPropEntityModule->mZoneManager.maProps[liPropIndex];
-            Vector3 lPos = lpProp->GetWorldTransform().Pos();
-
-            if ((lpProp->mu8Flags & KU_ADDED_TO_CONTACT_GEN_BIT) != 0)
-            {
-                lpDisplay->DrawCircle(ToCellGridScreenCoords(lPos), 2.0f, 3, rw::RGBA(255, 0, 0, 255));
-            }
-            else
-            {
-                lpDisplay->DrawCircle(ToCellGridScreenCoords(lPos), 2.0f, 3, rw::RGBA(255, 255, 255, 255));
-            }
-        }
-
-        lpDisplay->DrawCircle(ToCellGridScreenCoords(mpPropEntityModule->mPlayerPosition), 5.0f, 5, rw::RGBA(255, 0, 0, 255));
-    }
-
-    // @ 0x822DC3D8. Translate into player-relative XZ space, shift the map by
-    // half its world dimensions, normalise, then scale to the current virtual screen.
-    Vector2 PropEntityDebugComponent::ToCellGridScreenCoords(Vector3 lWorldPos)
-    {
-        Vector3 lPlayerRelative = lWorldPos - mpPropEntityModule->mPlayerPosition;
-        Vector2 lScreenPos(lPlayerRelative.GetX(), lPlayerRelative.GetZ());
-
-        lScreenPos.X() += mMapDimensions.X() * 0.5f;
-        lScreenPos.Y() += mMapDimensions.Y() * 0.5f;
-        lScreenPos.X() /= mMapDimensions.X();
-        lScreenPos.Y() /= mMapDimensions.Y();
-        lScreenPos.X() *= mScreenSize.X();
-        lScreenPos.Y() *= mScreenSize.Y();
-
-        return lScreenPos;
-    }
-
-    // @ 0x822A9758 -- the "Reset props" debug-menu action callback (registered in OnActivate
-    // as RegisterFunction(&ResetProps, this, ...); the DebugUI invokes it with lpUserData == the
-    // component `this`). It flips the owning module's streaming state to E_RESET_UNLOADING so the
-    // module unloads + reloads every prop zone next frame.
-    //
-    // X360 body (single store, no branch):
-    //   lwz   r11, 0x34(r3)          ; lpUserData->mpPropEntityModule
-    //   li    r9, 2                  ; E_RESET_UNLOADING
-    //   stwx  r9, r11, 0xD3200       ; module->meStreamingMode = E_RESET_UNLOADING
-    void PropEntityDebugComponent::ResetProps(void* lpUserData)
-    {
-        PropEntityDebugComponent* lpComponent = static_cast<PropEntityDebugComponent*>(lpUserData);
-        lpComponent->mpPropEntityModule->meStreamingMode = PropEntityModule::E_RESET_UNLOADING;
     }
 }
 
