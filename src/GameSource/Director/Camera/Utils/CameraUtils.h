@@ -13,6 +13,7 @@
 
 #define CGS_ARTIST_CAMERAUTILS_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\director\\camera\\Utils/CameraUtils.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"   // CGS_ASSERT_STREAM_AT (SafeSLerp)
 #include "rw/math/vpu/matrix44affine_operation.h"
 #include "types.hpp"
 #include "BrnCommonTypes.h"   // Vector2/Vector3/Vector4(VecFloat)/Matrix44/Matrix44Affine aliases

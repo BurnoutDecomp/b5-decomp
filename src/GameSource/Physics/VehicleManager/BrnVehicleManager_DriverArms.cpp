@@ -374,7 +374,7 @@ namespace Vehicle
             {
                 if (i != mePlayerActiveRaceCarIndex)   // :4675
                 {
-                    f32 lfDistance = vpu::Magnitude(maRaceCarVehicles[i].GetPosition() - lPlayerPos);   // :4680
+                    f32 lfDistance = rw::math::vpu::Magnitude(maRaceCarVehicles[i].GetPosition() - lPlayerPos);   // :4680
 
                     if (lNearestKillableIndex == -1 || lfDistance < lfNearestDistance)   // :4682
                     {

@@ -21,6 +21,7 @@
 #include "GameSource/Director/Camera/Utils/CameraUtils.h"          // CreateLookAt / SafeSLerp / PointsWillPassEachOther
 #include "GameSource/Director/Camera/Utils/BrnConsoleVpu.h"        // Utils::ConsoleVpu (the fused VMX forms)
 #include "GameSource/Director/Camera/Utils/BrnCameraShake.h"       // Utils::CameraShake::Update
+#include "rw/math/vpu/vector2_operation.h"                         // IsZero / Normalize of a Vector2
 #include "SDKs/XboxMath/XMVectorSinCos.h"                          // XboxMath::XMVectorSinCos
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"
 #include <cmath>     // std::fabs / std::sqrt
