@@ -501,15 +501,13 @@ void BoostStateMachine::OnTick(CarState& lCarState, RaceCarParticleEffectHelper&
 
     // One bit and one world transform per boost effect. A replay supplies both; otherwise they come from the vehicle's four boost tag
     // points (types 0x29..0x2C, 0x82298D10..0x82298F1C), as many of them as the car has tags for.
-    // The replay layout fills a byte in memory (0x50(r1)); the mask itself stays in a register (r31, 0x82298C64..0x82298CBC).
+    // ARTIST lets the replay layout fill a byte in memory (0x50(r1)) and keeps the mask in r31 (0x82298C64..0x82298CBC); DWARF has one mask.
     u8 luActiveMask = 0;
-    u8 luRecordedMask = 0;
     Matrix44Affine laBoostTransforms[4];
 
     if (lCarState.mpEffectsSerialiser->IsPlaying())
     {
-        lCarState.mpEffectsSerialiser->GetStaticLayout()->GetBoostLocators(lCarState.muRaceCarIndex, luRecordedMask, laBoostTransforms);
-        luActiveMask = luRecordedMask;
+        lCarState.mpEffectsSerialiser->GetStaticLayout()->GetBoostLocators(lCarState.muRaceCarIndex, luActiveMask, laBoostTransforms);
     }
     else
     {
