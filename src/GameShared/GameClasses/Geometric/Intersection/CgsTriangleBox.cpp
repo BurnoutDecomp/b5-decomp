@@ -61,9 +61,14 @@ namespace CgsGeometric
         const Vector3 lVert0 = lTriangleData.mVertex0;
         const Vector3 lVert1 = lTriangleData.mVertex1;
         const Vector3 lVert2 = lTriangleData.mVertex2;
+        const Vector3 lEdge0 = lTriangleData.mEdge01;
+        const Vector3 lEdge1 = lTriangleData.mEdge12;
+        const Vector3 lEdge2 = lTriangleData.mEdge20;
+        const Vector3 lNormal = lTriangleData.mNormal;
         const Vector3 lOut0 = lTriangleData.mOuter01;
         const Vector3 lOut1 = lTriangleData.mOuter12;
         const Vector3 lOut2 = lTriangleData.mOuter20;
+        const VecFloat lTriPlaneOffset = lTriangleData.mPlaneOffset;
 
         const Vector3 lLineStart = lLineStartVertex.mPosition;
         const Vector3 lLineEnd = lLineEndVertex.mPosition;

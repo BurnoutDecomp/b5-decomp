@@ -50,8 +50,24 @@ struct Feature
     // winding: nonzero uses +arExtrusionDir, zero the negated direction.
     // Canonical declaration rwccore.h:960 / DWARF volume.h:283
     // (void BuildEdgePlanes(RwBool, const Vector3&)).
-    // (X360 __fastcall: r3=this, r4=abCcw, r5=&arExtrusionDir.)
-    void BuildEdgePlanes(RwBool abCcw, const rw::math::vpu::Vector3& arExtrusionDir);
+    // A header inline: ARTIST emits it with GPTriangle's unit.
+    void BuildEdgePlanes(RwBool abCcw, const rw::math::vpu::Vector3& arExtrusionDir)
+    {
+        if (abCcw)
+        {
+            for (s32 i = 0; i < numedges; ++i)
+            {
+                edges[i].build_plane(arExtrusionDir);
+            }
+        }
+        else
+        {
+            for (s32 i = 0; i < numedges; ++i)
+            {
+                edges[i].build_plane(-arExtrusionDir);
+            }
+        }
+    }
 
     u32         region;                // +0x000  accumulated region/feature id
                                        //         (read-modify-written by the

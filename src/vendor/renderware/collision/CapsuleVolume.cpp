@@ -173,18 +173,8 @@ RwBool CapsuleVolume::CreateGPInstance(GPInstance& arInst, const Matrix44Affine*
     {
         lTransform = mTransform;
     }
-    const u32 flags = muFlags; // ARTIST 0x82BAF768, used at 0x82BAF7D4.
-    arInst.mPos = lTransform.GetW();
-    arInst.mVolumeTag = static_cast<u32>(reinterpret_cast<uintptr_t>(this));
-    arInst.mVolumeType = GPInstance::CAPSULE;
-    arInst.mNumFaceNormals = 0;
-    arInst.mUserTag = 0;
-    arInst.mNumEdgeDirections = 1;
-    arInst.mFatness = mfRadius;
-    arInst.mEdgeDirections[0] = lTransform.GetZ();
-    arInst.mDimensions.SetX(mCapsuleData.mfHalfHeight);
-    arInst.mFlags = flags;
-    arInst.mMethods = g_aGPVolumeMethods[arInst.mVolumeType];
+    static_cast<GPCapsule&>(arInst).Initialize(lTransform.GetW(), lTransform.GetZ(), mCapsuleData.mfHalfHeight,
+                                               mfRadius, reinterpret_cast<u32>(this), 0, muFlags);
     return 1;
 }
 

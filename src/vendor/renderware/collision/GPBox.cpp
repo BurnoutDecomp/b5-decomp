@@ -30,68 +30,26 @@ namespace collision
 
 namespace
 {
-    inline __vector4 SplatValue(f32 value)
+    // ARTIST 0x82BA8B50..0x82BA8BC4: a wall normal is brought to unit length by the twice-refined reciprocal root, unless it is degenerate.
+    // ARTIST expands all three uses and keeps no copy.
+    __forceinline void NormaliseWall(math::vpu::Vector3& wall)
     {
-        return __vspltw(__lvlx(&value, 0), 0);
-    }
-
-    // ARTIST's lvsl/vspltw/vperm dynamic dimension-lane selection.
-    inline __vector4 SplatLane(__vector4 value, s32 lane)
-    {
-        const __vector4 control = __vspltw(__lvsl(0, 4 * lane), 0);
-        return __vperm(value, value, control);
-    }
-
-    inline __vector4 FlipSigns(__vector4 value)
-    {
-        const __vector4 ones = __vspltisw(-1);
-        return __vxor(value, __vslw(ones, ones));
-    }
-
-    // ARTIST82BA8B40..4C / 8BD8..8BE8: the rounded product precedes
-    // the fused subtraction, and the final permutation includes lane W.
-    inline __vector4 CrossNative(__vector4 a, __vector4 b)
-    {
-        const __vector4 ayzx = __vpermwi(a, 0x63);
-        const __vector4 byzx = __vpermwi(b, 0x63);
-        const __vector4 product = __vmulfp(a, byzx);
-        return __vpermwi(__vnmsubfp(ayzx, b, product), 0x63);
-    }
-
-    // ARTIST82BA8B9C..8BC0 and8CBC..8CE0. Preserve both ordered
-    // fused corrections; a scalar sqrt or one refinement changes bits.
-    inline __vector4 NormaliseWall(__vector4 wall)
-    {
-        const __vector4 square = __vmsum3fp(wall, wall);
-        if (square.x > 1.1920929e-07f)
+        const f32 lengthSq = MagnitudeSquared(wall);
+        if (lengthSq > math::fpu::EPSILON)
         {
-            const __vector4 value = __vspltw(square, 0);
+            const math::vpu::VecFloat value(lengthSq);
             const __vector4 one = __vcfsx(__vspltisw(1), 0);
             const __vector4 half = __vcfsx(__vspltisw(1), 1);
-            __vector4 estimate = __vrsqrtefp(value);
-            const __vector4 squaredEstimate = __vmulfp(estimate, estimate);
-            const __vector4 halfEstimate = __vmulfp(estimate, half);
-            const __vector4 correction = __vnmsubfp(value, squaredEstimate, one);
-            estimate = __vmaddfp(halfEstimate, correction, estimate);
-            const __vector4 squaredRefined = __vmulfp(estimate, estimate);
-            const __vector4 halfRefined = __vmulfp(estimate, half);
-            const __vector4 refinedCorrection = __vnmsubfp(value, squaredRefined, one);
-            estimate = __vmaddfp(halfRefined, refinedCorrection, estimate);
-            wall = __vmulfp(wall, estimate);
+            __vector4 estimate = __vrsqrtefp(value.mV);
+            estimate = __vmaddfp(__vmulfp(estimate, half), __vnmsubfp(value.mV, __vmulfp(estimate, estimate), one), estimate);
+            estimate = __vmaddfp(__vmulfp(estimate, half), __vnmsubfp(value.mV, __vmulfp(estimate, estimate), one), estimate);
+            wall *= math::vpu::VecFloat(estimate);
         }
-        return wall;
     }
 }
 
-// flt_82004744: the |dot| classification gate of the axis loop (value from
-// the export's pseudocode literal).
-static const f32 KF_FACE_DOT_THRESHOLD = 0.2f;
-
-// ARTIST image data 0x82F91794..0x82F917EB: ordered corner
-// parameters, corner indices and other-axis pairs. These values are read
-// directly from the retail image, including their tie-breaking order.
-
-static const f32 KAF_CORNER_PARAMS[4][2] =
+// ARTIST's initialised data, 0x82F91794..0x82F917EB: the corner signs and offset indices around a face, and the other two axes of each axis.
+f32 gafCornerParams[4][2] =
 {
     {  1.0f,  1.0f },
     {  1.0f, -1.0f },
@@ -99,15 +57,15 @@ static const f32 KAF_CORNER_PARAMS[4][2] =
     { -1.0f,  1.0f }
 };
 
-static const s32 KAI_CORNER_INDICES[4][2] =
+s32 gaiCornerIndices[4][2] =
 {
-    { 0, 0 },   // (+u, +v)
-    { 0, 1 },   // (+u, -v)
-    { 1, 1 },   // (-u, -v)
-    { 1, 0 }    // (-u, +v)
+    { 0, 0 },
+    { 0, 1 },
+    { 1, 1 },
+    { 1, 0 }
 };
 
-static const s32 KAI_OTHER_AXES[3][2] =
+s32 gaiOtherAxes[3][2] =
 {
     { 1, 2 },
     { 0, 2 },
@@ -116,170 +74,145 @@ static const s32 KAI_OTHER_AXES[3][2] =
 
 // ===========================================================================
 // rw::collision::GPBox::GetMaximumFeature @ 0x82BA8918
-// Reached through mMethods.mGetMaximumFeature by the committed
-// PrimitiveIntersect.cpp batch kernels (pass 2) and ComputeContactPoints.
 //
-// Phase 1 classifies dir against the three face axes: |dot3(dir, fn[i])| <
-// 0.2 counts the axis as "perpendicular". Two perpendicular axes -> a FACE
-// feature along the aligned axis (4-edge ring); one -> the EDGE parallel to
-// it (best of the 4 edge midpoints); zero/three -> the best VERTEX of 8.
-// All cases end with region = 0.
+// The direction is compared with the three face axes; one is perpendicular when its |dot| is below 0.2 (0x82004744). Two perpendicular axes
+// give the face along the third one, one gives the best of its four parallel edges, and any other count the best of the eight vertices.
 // ===========================================================================
-void GPBox::GetMaximumFeature(RwBool abCcw, math::vpu::Vector3 arDir,
-                              Feature& arFeature) const
+void GPBox::GetMaximumFeature(RwBool abCcw, math::vpu::Vector3 arDir, Feature& arFeature) const
 {
-    s32 liPerpCount = 0;
-    s32 liPerpAxis = 0;
-    s32 liAlignedAxis = 0;
-    for (s32 li = 0; li < 3; ++li)
+    using namespace math::vpu;
+
+    f32 maxDot = 0.0f;
+    Vector3 point = GetVector3_Zero();
+    s32 numPerpendicular = 0;
+    s32 alignedAxis = 0;
+    s32 perpendicularAxis = 0;
+    for (s32 i = 0; i < 3; ++i)
     {
-        const f32 lfDot = __vmsum3fp(arDir.mV, mFaceNormals[li].mV).x;
-        // ARTIST82BA8980 is not-less, including an unordered comparison.
-        if (!(std::fabs(lfDot) < KF_FACE_DOT_THRESHOLD))
-            liAlignedAxis = li;
+        const f32 dot = Dot(arDir, FaceNormal(i));
+        if (fabs(dot) < 0.2f)   // ARTIST 0x82004744
+        {
+            ++numPerpendicular;
+            perpendicularAxis = i;
+        }
         else
         {
-            ++liPerpCount;
-            liPerpAxis = li;
+            alignedAxis = i;
         }
     }
 
-    if (liPerpCount == 2)
+    if (numPerpendicular == 2)
     {
-        const __vector4 axis = mFaceNormals[liAlignedAxis].mV;
-        f32 lfSign = __vmsum3fp(axis, arDir.mV).x > 0.0f ? 1.0f : -1.0f;
-        const __vector4 faceOffset = __vmulfp(SplatLane(mDimensions.mV, liAlignedAxis), SplatValue(lfSign));
-        const __vector4 faceCentre = __vmaddfp(axis, faceOffset, mPos.mV);
-        if (liAlignedAxis == 1)
-            lfSign = -lfSign;
-
-        const s32 liAxisU = KAI_OTHER_AXES[liAlignedAxis][0];
-        const s32 liAxisV = KAI_OTHER_AXES[liAlignedAxis][1];
-        const __vector4 fnU = mFaceNormals[liAxisU].mV;
-        const __vector4 fnV = mFaceNormals[liAxisV].mV;
-        const __vector4 dimU = SplatLane(mDimensions.mV, liAxisU);
-        const __vector4 dimV = SplatLane(mDimensions.mV, liAxisV);
-        __vector4 offsetU[2];
-        offsetU[0] = __vmulfp(fnU, dimU);
-        offsetU[1] = __vmulfp(fnU, FlipSigns(dimU));
-        __vector4 offsetV[2];
-        offsetV[0] = __vmulfp(fnV, dimV);
-        offsetV[1] = __vmulfp(fnV, FlipSigns(dimV));
-
-        __vector4 edgeDir[4];
-        edgeDir[0] = FlipSigns(fnV);
-        edgeDir[1] = FlipSigns(fnU);
-        edgeDir[2] = fnV;
-        edgeDir[3] = fnU;
-
-        const __vector4 wallV = NormaliseWall(abCcw ? CrossNative(fnV, arDir.mV)
-                                                   : CrossNative(arDir.mV, fnV));
-        const __vector4 wallU = NormaliseWall(abCcw ? CrossNative(fnU, arDir.mV)
-                                                   : CrossNative(arDir.mV, fnU));
-        __vector4 edgePn[4];
-        edgePn[0] = FlipSigns(wallV);
-        edgePn[1] = FlipSigns(wallU);
-        edgePn[2] = wallV;
-        edgePn[3] = wallU;
-
-        const __vector4 two = SplatValue(2.0f);
-        const __vector4 lengthV = __vmulfp(dimV, two);
-        const __vector4 lengthU = __vmulfp(dimU, two);
-        const s32 liSignBit = lfSign < 0.0f ? 1 : 0;
-        if (liSignBit == abCcw)
+        f32 sign = Dot(FaceNormal(alignedAxis), arDir).GetFloat() > 0.0f ? 1.0f : -1.0f;
+        const Vector3 center = Pos() + FaceNormal(alignedAxis) * (VecFloat(mDimensions[alignedAxis]) * sign);
+        if (alignedAxis == 1)
         {
-            for (s32 lk = 0; lk < 4; ++lk)
+            sign = -sign;
+        }
+
+        const Vector3 uAxis = FaceNormal(gaiOtherAxes[alignedAxis][0]);
+        const Vector3 vAxis = FaceNormal(gaiOtherAxes[alignedAxis][1]);
+
+        Vector3 uOffsets[2];
+        uOffsets[0] = uAxis * VecFloat(mDimensions[gaiOtherAxes[alignedAxis][0]]);
+        uOffsets[1] = uAxis * -VecFloat(mDimensions[gaiOtherAxes[alignedAxis][0]]);
+        Vector3 vOffsets[2];
+        vOffsets[0] = vAxis * VecFloat(mDimensions[gaiOtherAxes[alignedAxis][1]]);
+        vOffsets[1] = vAxis * -VecFloat(mDimensions[gaiOtherAxes[alignedAxis][1]]);
+
+        Vector3 directions[4];
+        directions[2] = vAxis;
+        directions[3] = uAxis;
+        directions[0] = -vAxis;
+        directions[1] = -uAxis;
+
+        Vector3 walls[4];
+        if (abCcw)
+        {
+            walls[2] = Cross(directions[2], arDir);
+            NormaliseWall(walls[2]);
+            walls[3] = Cross(directions[3], arDir);
+            NormaliseWall(walls[3]);
+        }
+        else
+        {
+            walls[2] = Cross(arDir, directions[2]);
+            NormaliseWall(walls[2]);
+            walls[3] = Cross(arDir, directions[3]);
+            NormaliseWall(walls[3]);
+        }
+        walls[0] = -walls[2];
+        walls[1] = -walls[3];
+
+        f32 lengths[2];
+        lengths[0] = VecFloat(mDimensions[gaiOtherAxes[alignedAxis][1]]) * 2.0f;
+        lengths[1] = VecFloat(mDimensions[gaiOtherAxes[alignedAxis][0]]) * 2.0f;
+
+        if ((sign < 0.0f) == abCcw)
+        {
+            for (s32 i = 0; i < 4; ++i)
             {
-                FeatureEdge& edge = arFeature.edges[lk];
-                const s32 liU = KAI_CORNER_INDICES[lk][0];
-                const s32 liV = KAI_CORNER_INDICES[lk][1];
-                edge.base.mV = __vaddfp(__vaddfp(faceCentre, offsetU[liU]), offsetV[liV]);
-                edge.dir.mV = edgeDir[lk];
-                edge.pn.mV = edgePn[lk];
-                edge.length.mV = (lk & 1) ? lengthU : lengthV;
+                arFeature.edges[i] = FeatureEdge(center + uOffsets[gaiCornerIndices[i][0]] + vOffsets[gaiCornerIndices[i][1]],
+                                                 directions[i], walls[i], VecFloat(lengths[i & 1]));
             }
         }
         else
         {
-            for (s32 lk = 0; lk < 4; ++lk)
+            for (s32 i = 0; i < 4; ++i)
             {
-                FeatureEdge& edge = arFeature.edges[3 - lk];
-                const s32 liPair = (lk + 1) & 3;
-                const s32 liRing = (lk + 2) & 3;
-                const s32 liU = KAI_CORNER_INDICES[liPair][0];
-                const s32 liV = KAI_CORNER_INDICES[liPair][1];
-                edge.base.mV = __vaddfp(__vaddfp(faceCentre, offsetU[liU]), offsetV[liV]);
-                edge.dir.mV = edgeDir[liRing];
-                edge.pn.mV = edgePn[liRing];
-                edge.length.mV = (lk & 1) ? lengthU : lengthV;
+                arFeature.edges[3 - i] = FeatureEdge(center + uOffsets[gaiCornerIndices[(i - 3) & 3][0]] + vOffsets[gaiCornerIndices[(i - 3) & 3][1]],
+                                                     directions[(i - 2) & 3], walls[(i - 2) & 3], VecFloat(lengths[(i - 2) & 1]));
             }
         }
 
+        arFeature.ownNormal = FaceNormal(alignedAxis) * VecFloat(-sign);
         arFeature.numedges = 4;
-        arFeature.ownNormal.mV = __vmulfp(axis, SplatValue(-lfSign));
-    }
-    else if (liPerpCount == 1)
-    {
-        const s32 liAxisU = KAI_OTHER_AXES[liPerpAxis][0];
-        const s32 liAxisV = KAI_OTHER_AXES[liPerpAxis][1];
-        const __vector4 fnU = mFaceNormals[liAxisU].mV;
-        const __vector4 fnV = mFaceNormals[liAxisV].mV;
-        const __vector4 dimU = SplatLane(mDimensions.mV, liAxisU);
-        const __vector4 dimV = SplatLane(mDimensions.mV, liAxisV);
-        s32 liBest = -1;
-        f32 lfBestScore = 0.0f;
-        __vector4 bestPoint = __vspltisw(0);
-        for (s32 lk = 0; lk < 4; ++lk)
-        {
-            const __vector4 du = __vmulfp(dimU, SplatValue(KAF_CORNER_PARAMS[lk][0]));
-            const __vector4 dv = __vmulfp(dimV, SplatValue(KAF_CORNER_PARAMS[lk][1]));
-            const __vector4 pointU = __vmaddfp(fnU, du, mPos.mV);
-            const __vector4 point = __vmaddfp(fnV, dv, pointU);
-            const f32 lfScore = __vmsum3fp(point, arDir.mV).x;
-            if (liBest < 0 || lfScore > lfBestScore)
-            {
-                bestPoint = point;
-                lfBestScore = lfScore;
-                liBest = lk;
-            }
-        }
-
-        const __vector4 axis = mFaceNormals[liPerpAxis].mV;
-        const __vector4 half = SplatLane(mDimensions.mV, liPerpAxis);
-        const math::vpu::Vector3 pointPlus(__vmaddfp(axis, half, bestPoint));
-        const math::vpu::Vector3 pointMinus(__vsubfp(bestPoint, __vmulfp(axis, half)));
-        const FeatureEdge edge(pointMinus, pointPlus);
-        arFeature.edges[0] = edge;
-        arFeature.numedges = 1;
     }
     else
     {
-        s32 liBest = -1;
-        f32 lfBestScore = 0.0f;
-        __vector4 bestPoint = __vspltisw(0);
-        const __vector4 dimX = __vspltw(mDimensions.mV, 0);
-        const __vector4 dimY = __vspltw(mDimensions.mV, 1);
-        const __vector4 dimZ = __vspltw(mDimensions.mV, 2);
-        for (s32 lk = 0; lk < 8; ++lk)
+        s32 best = -1;
+        if (numPerpendicular == 1)
         {
-            const s32 liPair = lk & 3;
-            const __vector4 dy = __vmulfp(dimY, SplatValue(KAF_CORNER_PARAMS[liPair][0]));
-            const __vector4 dz = __vmulfp(dimZ, SplatValue(KAF_CORNER_PARAMS[liPair][1]));
-            const __vector4 y = __vmulfp(mFaceNormals[1].mV, dy);
-            const __vector4 z = __vmulfp(mFaceNormals[2].mV, dz);
-            const __vector4 dx = __vmulfp(dimX, SplatValue(lk <= 3 ? -1.0f : 1.0f));
-            const __vector4 pointX = __vmaddfp(mFaceNormals[0].mV, dx, mPos.mV);
-            const __vector4 point = __vaddfp(__vaddfp(pointX, y), z);
-            const f32 lfScore = __vmsum3fp(point, arDir.mV).x;
-            if (liBest < 0 || lfScore > lfBestScore)
+            const s32* axes = gaiOtherAxes[perpendicularAxis];
+            for (s32 i = 0; i < 4; ++i)
             {
-                bestPoint = point;
-                lfBestScore = lfScore;
-                liBest = lk;
+                const Vector3 corner = Pos() + FaceNormal(axes[0]) * (VecFloat(mDimensions[axes[0]]) * gafCornerParams[i][0])
+                                     + FaceNormal(axes[1]) * (VecFloat(mDimensions[axes[1]]) * gafCornerParams[i][1]);
+                const f32 dot = Dot(corner, arDir);
+                if (best < 0 || dot > maxDot)
+                {
+                    point = corner;
+                    maxDot = dot;
+                    best = i;
+                }
             }
+
+            Vector3 start;
+            Vector3 end;
+            start = point - FaceNormal(perpendicularAxis) * VecFloat(mDimensions[perpendicularAxis]);
+            end = point + FaceNormal(perpendicularAxis) * VecFloat(mDimensions[perpendicularAxis]);
+            arFeature.edges[0] = FeatureEdge(start, end);
+            arFeature.numedges = 1;
         }
-        arFeature.numedges = 0;
-        arFeature.pt.mV = bestPoint;
+        else
+        {
+            for (s32 i = 0; i < 8; ++i)
+            {
+                const Vector3 corner = Pos() + FaceNormal(0) * (VecFloat(mDimensions[0]) * (i > 3 ? 1.0f : -1.0f))
+                                     + FaceNormal(1) * (VecFloat(mDimensions[1]) * gafCornerParams[i & 3][0])
+                                     + FaceNormal(2) * (VecFloat(mDimensions[2]) * gafCornerParams[i & 3][1]);
+                const f32 dot = Dot(corner, arDir);
+                if (best < 0 || dot > maxDot)
+                {
+                    point = corner;
+                    maxDot = dot;
+                    best = i;
+                }
+            }
+
+            arFeature.numedges = 0;
+            arFeature.pt = point;
+        }
     }
     arFeature.region = 0;
 }
@@ -296,15 +229,9 @@ void GPBox::GetMaximumFeature(RwBool abCcw, math::vpu::Vector3 arDir,
 void GPBox::GetInterval(math::vpu::Vector3 arDir, Interval& arInterval) const
 {
     using namespace math::vpu;
-    const VecFloat projected = Dot(mPos, arDir);
-    arInterval.max = projected;
-    arInterval.min = projected;
-    // ARTIST 0x82BA86D0..0x82BA8724 passes the three axis projections through scalar registers, and 0x82BA8798 the extent.
-    const f32 projectionZ = Dot(mFaceNormals[2], arDir).GetFloat();
-    const f32 projectionY = Dot(mFaceNormals[1], arDir).GetFloat();
-    const f32 projectionX = Dot(mFaceNormals[0], arDir).GetFloat();
-    const f32 extent = (Abs(mDimensions.GetComponent(0) * projectionX) + Abs(mDimensions.GetComponent(1) * projectionY)
-        + Abs(mDimensions.GetComponent(2) * projectionZ)).GetFloat();
+    arInterval.min = arInterval.max = Dot(Pos(), arDir);
+    const f32 extent = Abs(VecFloat(mDimensions[0]) * Dot(FaceNormal(0), arDir).GetFloat())
+        + Abs(VecFloat(mDimensions[1]) * Dot(FaceNormal(1), arDir).GetFloat()) + Abs(VecFloat(mDimensions[2]) * Dot(FaceNormal(2), arDir).GetFloat());
     arInterval.min -= extent;
     arInterval.max += extent;
 }

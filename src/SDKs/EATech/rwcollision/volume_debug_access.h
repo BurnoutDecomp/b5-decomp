@@ -28,7 +28,7 @@ namespace rw
         // vendor/renderware/collision/AggregateVolume.hpp:46 and FeatureEdge.hpp:60 -- an
         // identical typedef repeated in the same namespace is legal, so co-inclusion with
         // those headers does not clash.
-        typedef s32 RwBool;
+        typedef u32 RwBool;
 
         // The rwcollision volume primitive kinds. Values are the SDK's
         // rw::collision::VolumeType ids (DWARF volume.h:1238; rwccore.h enum

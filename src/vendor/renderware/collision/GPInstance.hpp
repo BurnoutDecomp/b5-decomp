@@ -45,6 +45,11 @@ namespace collision
 
 class AABBox;   // vendor/renderware/collision/AABBox.hpp (GetBBox callback)
 
+// DWARF volume.h:1160: ARTIST 0x82180A90 holds it in the triangle's unit.
+const f32 krGPFeatureSimplificationThreshold = 0.05f;
+// DWARF volume.h:1168: the unit's constant list gives its bytes, 3A 83 12 6F.
+const f32 krGPMinimumAllowedClippingAngle = 0.001f;
+
 // ---------------------------------------------------------------------------
 // rw::collision::Interval -- a projection interval onto an axis (DWARF
 // volume.h:339; canonical rwccore.h:989). min/max are broadcast VecFloats;
@@ -55,6 +60,14 @@ class AABBox;   // vendor/renderware/collision/AABBox.hpp (GetBBox callback)
 // ---------------------------------------------------------------------------
 struct Interval
 {
+    // DWARF volume.h:347 / :354.
+    Interval() {}
+    Interval(const rw::math::vpu::VecFloat& arMin, const rw::math::vpu::VecFloat& arMax)
+    {
+        min = arMin;
+        max = arMax;
+    }
+
     rw::math::vpu::VecFloat min;          // +0x00  lower projection bound (lane-broadcast)
     rw::math::vpu::VecFloat max;          // +0x10  upper projection bound (lane-broadcast)
     f32  padding[2];   // +0x20  DWARF: float32_t[2] padding
@@ -136,6 +149,18 @@ struct GPInstance
     };
 
     // --- members (DWARF volume.h:551-563; console offsets in the comments) --
+    // DWARF volume.h:576.
+    static const VolumeMethods& GetVolumeMethods(VolumeType aType);
+
+    // DWARF volume.h:592..:598.
+    VolumeType Type() const { return mVolumeType; }
+    u32 Flags() const { return mFlags; }
+    rw::math::vpu::Vector3 Pos() const { return mPos; }
+    rw::math::vpu::Vector3 FaceNormal(u32 auIndex) const { return mFaceNormals[auIndex]; }
+    rw::math::vpu::Vector3 EdgeDirection(u32 auIndex) const { return mEdgeDirections[auIndex]; }
+    const f32& Fatness() const { return mFatness; }
+    rw::math::vpu::VecFloat FatnessVec() const { return rw::math::vpu::VecFloat(mFatness); }
+
     // DWARF volume.h:618..:622.
     void SetPos(rw::math::vpu::Vector3 aPos) { mPos = aPos; }
     void SetFaceNormal(u32 auIndex, rw::math::vpu::Vector3 aNormal) { mFaceNormals[auIndex] = aNormal; }
@@ -157,6 +182,10 @@ struct GPInstance
     VolumeMethods mMethods;           // console +0xA4  (x64: pointer-widened; the
                                       // X360 instance stride is 0xC0)
 };
+
+extern const GPInstance::VolumeMethods
+    g_aGPVolumeMethods[GPInstance::NUMINTERNALTYPES];
+inline const GPInstance::VolumeMethods& GPInstance::GetVolumeMethods(VolumeType aType) { return g_aGPVolumeMethods[aType]; }
 
 CGS_STATIC_ASSERT((offsetof(GPInstance, mFatness)           == 0x80), "GPInstance::mFatness");
 CGS_STATIC_ASSERT((offsetof(GPInstance, mVolumeTag)         == 0x84), "GPInstance::mVolumeTag");
@@ -193,6 +222,23 @@ struct GPSphere : public GPInstance
 // the radius rides in mFatness).
 struct GPCapsule : public GPInstance
 {
+    // DWARF volume.h:780 gives the triangle's Initialize; ARTIST's CreateGPInstance expands this primitive's the same way (0x82BAF768..0x82BAF7FC): the vectors, the
+    // flags and the sizes are read first, the fatness, passed by reference, last. No copy of it exists.
+    __forceinline void Initialize(rw::math::vpu::Vector3 aPos, rw::math::vpu::Vector3 aAxis, const f32& arHalfHeight, const f32& arFatness, u32 auVolumeTag, u32 auUserTag, u32 auFlags)
+    {
+        SetPos(aPos);
+        mVolumeTag = auVolumeTag;
+        mVolumeType = CAPSULE;
+        mNumFaceNormals = 0;
+        mUserTag = auUserTag;
+        mNumEdgeDirections = 1;
+        mFatness = arFatness;
+        SetEdgeDirection(0, aAxis);
+        mDimensions.SetX(arHalfHeight);
+        mFlags = auFlags;
+        mMethods = GetVolumeMethods(mVolumeType);
+    }
+
     void GetMaximumFeature(RwBool abCcw, rw::math::vpu::Vector3 arDir, Feature& arFeature) const;
     void GetInterval(rw::math::vpu::Vector3 arDir, Interval& arInterval) const;
     void GetIntervals(const rw::math::vpu::Vector3* lapDirs, u32 auNumDirs, Interval* lapIntervals) const;
@@ -203,6 +249,29 @@ struct GPCapsule : public GPInstance
 // axes, mDimensions the half-extents).
 struct GPBox : public GPInstance
 {
+    // DWARF volume.h:780 gives the triangle's Initialize; ARTIST's CreateGPInstance expands this primitive's the same way (0x82BA93A0..0x82BA946C): the vectors, the
+    // flags and the sizes are read first, the fatness, passed by reference, last. No copy of it exists.
+    __forceinline void Initialize(rw::math::vpu::Vector3 aPos, rw::math::vpu::Vector3 aFaceNormal0, rw::math::vpu::Vector3 aFaceNormal1, rw::math::vpu::Vector3 aFaceNormal2, rw::math::vpu::Vector3 aDimensions,
+                    const f32& arFatness, u32 auVolumeTag, u32 auUserTag, u32 auFlags)
+    {
+        SetPos(aPos);
+        mVolumeTag = auVolumeTag;
+        mVolumeType = BOX;
+        mNumFaceNormals = 3;
+        mNumEdgeDirections = 3;
+        mUserTag = auUserTag;
+        SetFaceNormal(0, aFaceNormal0);
+        SetFaceNormal(1, aFaceNormal1);
+        SetFaceNormal(2, aFaceNormal2);
+        SetEdgeDirection(0, aFaceNormal0);
+        SetEdgeDirection(1, aFaceNormal1);
+        SetEdgeDirection(2, aFaceNormal2);
+        mDimensions = aDimensions;
+        mFatness = arFatness;
+        mFlags = auFlags;
+        mMethods = GetVolumeMethods(BOX);
+    }
+
     // @ 0x82BA8918 -- VolumeMethods +0xA4 (GetMaximumFeatureFn).
     void GetMaximumFeature(RwBool abCcw, rw::math::vpu::Vector3 arDir, Feature& arFeature) const;
     // @ 0x82BA8650 -- VolumeMethods +0xA8 (GetIntervalFn).
@@ -218,6 +287,28 @@ struct GPBox : public GPInstance
 // the axis with [1]/[2] the two perpendicular frame axes).
 struct GPCylinder : public GPInstance
 {
+    // DWARF volume.h:780 gives the triangle's Initialize; ARTIST's CreateGPInstance expands this primitive's the same way (0x82BAC8AC..0x82BAC978): the vectors, the
+    // flags and the sizes are read first, the fatness, passed by reference, last. No copy of it exists.
+    __forceinline void Initialize(rw::math::vpu::Vector3 aPos, rw::math::vpu::Vector3 aAxis, rw::math::vpu::Vector3 aFaceNormal1, rw::math::vpu::Vector3 aFaceNormal2, f32 afHalfHeight, f32 afRadius,
+                    const f32& arFatness, u32 auVolumeTag, u32 auUserTag, u32 auFlags)
+    {
+        mVolumeTag = auVolumeTag;
+        SetPos(aPos);
+        mNumFaceNormals = 1;
+        mVolumeType = CYLINDER;
+        mNumEdgeDirections = 1;
+        mUserTag = auUserTag;
+        SetFaceNormal(1, aFaceNormal1);
+        SetFaceNormal(2, aFaceNormal2);
+        SetEdgeDirection(0, aAxis);
+        SetFaceNormal(0, aAxis);
+        mDimensions.SetX(afHalfHeight);
+        mDimensions.SetY(afRadius);
+        mFatness = arFatness;
+        mFlags = auFlags;
+        mMethods = GetVolumeMethods(mVolumeType);
+    }
+
     // @ 0x82BAE430 -- VolumeMethods +0xA4 (GetMaximumFeatureFn).
     void GetMaximumFeature(RwBool abCcw, rw::math::vpu::Vector3 arDir, Feature& arFeature) const;
     // @ 0x82BAD7F8 -- VolumeMethods +0xA8 (GetIntervalFn).
@@ -235,6 +326,59 @@ struct GPCylinder : public GPInstance
 // AABBoxBuilder::CreateFromTriangle and TriangleVolume trade in).
 struct GPTriangle : public GPInstance
 {
+    // DWARF volume.h:782. ARTIST expands it in TriangleVolume::CreateGPInstance (0x82BBAB34..0x82BBACBC) and keeps no copy.
+    __forceinline void Initialize(rw::math::vpu::Vector3 aV0, rw::math::vpu::Vector3 aV1, rw::math::vpu::Vector3 aV2, const f32& arFatness, u32 auVolumeTag,
+                                  f32 afEdgeCos0, f32 afEdgeCos1, f32 afEdgeCos2, u32 auUserTag, u32 auFlags, rw::math::vpu::Vector3 aNormal)
+    {
+        using namespace rw::math::vpu;
+        const Vector3 edge0 = aV2 - aV0;
+        const Vector3 edge1 = aV1 - aV2;
+        const Vector3 edge2 = aV0 - aV1;
+        mVolumeType = TRIANGLE;
+        mNumEdgeDirections = 3;
+        SetPos(aV0);
+        mNumFaceNormals = 1;
+        mUserTag = auUserTag;
+        mVolumeTag = auVolumeTag;
+        SetFaceNormal(1, aV1);
+        SetFaceNormal(2, aV2);
+        mFatness = arFatness;
+        SetFaceNormal(0, aNormal);
+        SetEdgeCosines(afEdgeCos0, afEdgeCos1, afEdgeCos2);
+        mFlags = auFlags;
+
+        const VecFloat lengthSq0 = MagnitudeSquared(edge0);
+        const VecFloat lengthSq1 = MagnitudeSquared(edge1);
+        const VecFloat lengthSq2 = MagnitudeSquared(edge2);
+        const VecFloat invLength0(VecFloat(detail::Vector3NativeReciprocalRoot(lengthSq0.mV, 1)));
+        const VecFloat invLength1(VecFloat(detail::Vector3NativeReciprocalRoot(lengthSq1.mV, 1)));
+        const VecFloat invLength2(VecFloat(detail::Vector3NativeReciprocalRoot(lengthSq2.mV, 1)));
+        const Vector3 invLengths(invLength0, invLength1, invLength2);
+        const VecFloat length0 = GetVecFloat_One() / invLengths.GetX();
+        const VecFloat length1 = GetVecFloat_One() / invLengths.GetY();
+        const VecFloat length2 = GetVecFloat_One() / invLengths.GetZ();
+        mDimensions = Vector3(length0, length1, length2);
+        SetEdgeDirection(0, edge0 * invLengths.GetX());
+        SetEdgeDirection(1, edge1 * invLengths.GetY());
+        SetEdgeDirection(2, edge2 * invLengths.GetZ());
+        mMethods = GetVolumeMethods(TRIANGLE);
+    }
+
+    // DWARF volume.h:818.
+    void SetEdgeCosines(f32 afEdgeCos0, f32 afEdgeCos1, f32 afEdgeCos2)
+    {
+        SetEdgeData(2, afEdgeCos2);
+        SetEdgeData(1, afEdgeCos1);
+        SetEdgeData(0, afEdgeCos0);
+    }
+
+    // DWARF volume.h:785..:790.
+    rw::math::vpu::Vector3 Normal() const { return FaceNormal(0); }
+    rw::math::vpu::Vector3 Vertex0() const { return Pos(); }
+    rw::math::vpu::Vector3 Vertex1() const { return FaceNormal(1); }
+    rw::math::vpu::Vector3 Vertex2() const { return FaceNormal(2); }
+    rw::math::vpu::VecFloat EdgeLength(u32 auIndex) const { return mDimensions.GetComponent(auIndex); }
+
     // @ 0x82BBA158 -- VolumeMethods +0xA4 (GetMaximumFeatureFn).
     void GetMaximumFeature(RwBool abCcw, rw::math::vpu::Vector3 arDir, Feature& arFeature) const;
     // @ 0x82BBA6A0 -- VolumeMethods +0xA8 (GetIntervalFn).
@@ -386,8 +530,6 @@ extern const FindBestSeparatingDirectionFn
 // X360 unk_82F918F0 -- the sibling per-VolumeType VolumeMethods table each
 // volume's CreateGPInstance copies into GPInstance::mMethods (stride 0x10 == 4
 // pointers; row 0 == VOLUMETYPEUNUSED is all-zero). Same home, GPRegistration.cpp.
-extern const GPInstance::VolumeMethods
-    g_aGPVolumeMethods[GPInstance::NUMINTERNALTYPES];
 
 // @ 0x82BB4038 -- fill lapCandidates with the SAT candidate directions for the
 // pair (face normals, normalised edge crosses, capsule fallbacks, centre

@@ -68,289 +68,114 @@ ResourceDescriptor VolumeVolumeQuery::GetResourceDescriptor(u32 luVolumes, u32 l
 
 // ===========================================================================
 // rw::collision::VolumeVolumeQuery::GetPrimitiveBBoxOverlaps  @ 0x82BB3AB0
-// (wave 2: the wave-1 declaration-only VMX FLAG is lifted -- the body was
-// decoded in the dedicated VMX pass.)
-// ===========================================================================
-
-namespace
-{
-    // -----------------------------------------------------------------------
-    // Volume::groupID -- canonical rwccore.h:1612, console byte +0x54
-    // (transform 0x40 + vTable word + 12-byte type union + radius). Read by
-    // image offset until the full Volume layout lands (the committed
-    // CollisionVolume.hpp image is a flagged placeholder), matching the
-    // PrimitiveIntersect.cpp byte-offset precedent.
-    u32 VolumeGroupID(const Volume* lpVolume) { return lpVolume->muGroupID; }
-
-    // VolRef +0x00 volume word -> Volume* (same widening helper as the
-    // committed PrimitiveIntersect.cpp).
-    const Volume* VolRefVolume(const VolRef& lrRef) { return lrRef.volume; }
-
-    // -----------------------------------------------------------------------
-    const math::vpu::Vector3& VolRefBBoxMin(const VolRef& ref) { return ref.bBox.mMin; }
-    const math::vpu::Vector3& VolRefBBoxMax(const VolRef& ref) { return ref.bBox.mMax; }
-    math::vpu::Vector3& BoxMin(AABBox& box) { return box.mMin; }
-    math::vpu::Vector3& BoxMax(AABBox& box) { return box.mMax; }
-    inline math::vpu::Vector3 VpuSub(const math::vpu::Vector3& a, const math::vpu::Vector3& b)
-    { return math::vpu::Vector3(__vsubfp(a.mV, b.mV)); }
-    inline math::vpu::Vector3 VpuAdd(const math::vpu::Vector3& a, const math::vpu::Vector3& b)
-    { return math::vpu::Vector3(__vaddfp(a.mV, b.mV)); }
-    inline math::vpu::Vector3 Min4(const math::vpu::Vector3& a, const math::vpu::Vector3& b)
-    { return math::vpu::Vector3(__vminfp(a.mV, b.mV)); }
-    inline math::vpu::Vector3 Max4(const math::vpu::Vector3& a, const math::vpu::Vector3& b)
-    { return math::vpu::Vector3(__vmaxfp(a.mV, b.mV)); }
-
-} // namespace
-
-// ===========================================================================
-// Per input volume (resumable at m_currInput while staging space remains):
-//   1. build both sides' AABBs through the collision-volume vtable (slot 1,
-//      getBBox(matrix, 0, &box)) and fatten each by the {pad,pad,pad,0} splat
-//      (vsubfp128/vaddfp128 against v127);
-//   2. compare the two UNfattened box volumes (the scalar lfs reads precede
-//      the fatten stores) and make the LARGER side the bbox-query input of
-//      the first pass, querying it against the smaller side's fattened box
-//      (volumesSwapped records when the query volume was the smaller);
-//   3. fold the enclosing box of every first-pass result's cached VolRef AABB
-//      (vminfp/vmaxfp over the rows at ref+0x50/+0x60), fatten it, and run
-//      the second pass with the smaller side's volume against it;
-//   4. for every second-pass result, stage a VolRef1xN group headed by that
-//      VolRef, appending each first-pass VolRef whose cached AABB overlaps
-//      the fattened second-side AABB on x, y and z (the vcmpgtfp x2 / vor /
-//      vsldoi-W-drop / vcmpeqfp.-all-clear mask test), subject to the
-//      cull-table bit (muHeight * groupID(side2) + groupID(side1)) and the
-//      byte budget (16-byte floor per group, 12-byte header refunded when a
-//      group stays empty, 4 bytes per staged pair).
 //
-// Returns the total staged pair count (m_volRefPairCount).
-//
-// x64 capacity width: the staging budget keeps the console BYTE arithmetic
-// exactly (budget = 8*m_volRefPairBufferSize; 12 bytes per group header, 4 per
-// staged pair -- console words), so the staging DECISIONS are the console's.
-// The host VolRef1xN groups are pointer-widened (16-byte header + 8 bytes/pair)
-// and write up to 2 * budget - 8 host bytes; Construct / GetResourceDescriptor
-// carve the region at that host size (VolumeVolumeQueryStagingSize,
-// VolumeQueryHostLayout.hpp -- resolved 2026-09-25, FX-FOLLOWUPS).
-//
-// The X360 body also parks a zero in a dead stack slot next to the fattened
-// second-side box (stw r30, var_C0, the Hex-Rays "v87[4] = 0.0") that nothing
-// reads back; no C++ equivalent is emitted (ComputeContactPoints precedent).
+// Per input volume, while staging space remains:
+//   1. both sides' boxes are built and padded. The larger side is queried first against the smaller side's box;
+//   2. the box around the first pass's results, padded, is what the smaller side is queried against;
+//   3. each second-pass reference heads a VolRef1xN group of the first-pass references whose boxes overlap its padded box, unless the
+//      cull table excludes their two groups.
+// The staging budget counts bytes: 12 for a group's header (given back when the group stays empty) and 4 for a pair.
+// Returns the number of staged pairs.
 // ===========================================================================
 int VolumeVolumeQuery::GetPrimitiveBBoxOverlaps()
 {
-    // --- the fatten splat {pad, pad, pad, 0} (v127) ------------------------
-    math::vpu::Vector3 lvPad;
-    lvPad.mV.x = m_padding;                                        // stfs f0, var_120
-    lvPad.mV.y = m_padding;                                        // stfs f0, var_11C
-    lvPad.mV.z = m_padding;                                        // stfs f0, var_118
-    lvPad.mV.w = 0.0f;                                             // stw r30, var_114
+    using namespace math::vpu;
 
-    // --- query-side AABB via the volume vtable (slot 1) --------------------
-    AABBox lQueryBBox;                                          // var_100/var_F0
-    m_queryVol->GetBBox(m_queryMtx, 0, lQueryBBox);
+    const Vector3 padding(m_padding, m_padding, m_padding);
 
-    // --- staging byte budget over the pair buffer --------------------------
-    u32 luBudget = m_volRefPairBufferSize << 3;                 // slwi r27, r11, 3
+    AABBox queryBBox;
+    m_queryVol->GetBBox(m_queryMtx, 0, queryBBox);
+    const f32 queryBBoxVolume = (queryBBox.Max().mV.v[1] - queryBBox.Min().mV.v[1]) * (queryBBox.Max().mV.v[2] - queryBBox.Min().mV.v[2])
+                              * (queryBBox.Max().mV.v[0] - queryBBox.Min().mV.v[0]);
+    queryBBox.Set(queryBBox.Min() - padding, queryBBox.Max() + padding);
 
-    math::vpu::Vector3& lrQueryMin = BoxMin(lQueryBBox);
-    math::vpu::Vector3& lrQueryMax = BoxMax(lQueryBBox);
+    u32 bytesLeft = m_volRefPairBufferSize * 2 * sizeof(VolRef*);
+    VolRef1xN* group = m_volRefPairBuffer;
+    VolRef* refsAtoB = m_bBoxQueryAtoB->GetOverlapResultsBuffer();
+    VolRef* refsBtoA = m_bBoxQueryBtoA->GetOverlapResultsBuffer();
 
-    // Box-volume product of the UNfattened query box (the lfs reads at
-    // 0x82BB3B10..0x82BB3B4C precede the fattened stvx128 stores).
-    f32 lfQueryVolume = (lrQueryMax.mV.z - lrQueryMin.mV.z)
-                      * (lrQueryMax.mV.y - lrQueryMin.mV.y);          // fsubs x2 + fmuls
-    lfQueryVolume *= (lrQueryMax.mV.x - lrQueryMin.mV.x);             // fmuls f31
+    m_volRefPairCount = 0;
+    m_volRef1xNCount = 0;
 
-    // Fatten the query box in place (vsubfp128 v0 / vaddfp128 v13).
-    lrQueryMin = VpuSub(lrQueryMin, lvPad);
-    lrQueryMax = VpuAdd(lrQueryMax, lvPad);
-
-    VolRef1xN* lpStage      = m_volRefPairBuffer;               // r28 (staging cursor)
-    VolRef*    lapRefsAtoB  = m_bBoxQueryAtoB->m_primVRefBuffer; // r24 = [0x40(r31)+0xC8]
-    VolRef*    lapRefsBtoA  = m_bBoxQueryBtoA->m_primVRefBuffer; // r22 = [0x44(r31)+0xC8]
-
-    m_volRefPairCount = 0;                                      // stw r30, 0x1C(r31)
-    m_volRef1xNCount  = 0;                                      // stw r30, 0x28(r31)
-
-    while (luBudget >= 0x10)                                    // cmplwi cr6, r27, 0x10
+    while (bytesLeft >= sizeof(VolRef1xN) && m_currInput < m_numInputs)
     {
-        const u32 luInput = m_currInput;                        // lwz r10, 0xC(r31)
-        if (luInput >= m_numInputs)                             // cmplw cr6 / bge
-            break;
+        AABBox inputBBox;
+        const AABBox* smallBBox = &inputBBox;
+        const Volume* volA = m_queryVol;
+        const Matrix44Affine* mtxA = m_queryMtx;
+        const Volume* volB = m_inputVols[m_currInput];
+        const Matrix44Affine* mtxB = m_inputMats ? m_inputMats[m_currInput] : 0;
 
-        // Per-iteration one-element (volume, matrix) input arrays handed to
-        // the embedded sub-queries (the console's var_124/var_12C pair feeds
-        // the first pass, var_128/var_130 the second; both live across the
-        // GetOverlaps calls).
-        const Volume*                    lpVol1 = m_queryVol;   // var_124
-        const math::vpu::Matrix44Affine* lpMtx1 = m_queryMtx;   // var_12C
-        const Volume*                    lpVol2 = m_inputVols[luInput];  // var_128 (lwzx r3)
-        const math::vpu::Matrix44Affine* lpMtx2 =
-            (m_inputMats != 0) ? m_inputMats[luInput] : 0;      // var_130 (beq -> r4 = 0)
+        volB->GetBBox(mtxB, 0, inputBBox);
+        RwBool swapped = 0;
+        const f32 inputBBoxVolume = (inputBBox.Max().mV.v[2] - inputBBox.Min().mV.v[2]) * (inputBBox.Max().mV.v[1] - inputBBox.Min().mV.v[1])
+                                  * (inputBBox.Max().mV.v[0] - inputBBox.Min().mV.v[0]);
+        inputBBox.Set(inputBBox.Min() - padding, inputBBox.Max() + padding);
 
-        // Input-side AABB (dispatched on the input volume, pre-swap).
-        AABBox lInputBBox;                                      // var_E0/var_D0
-        lpVol2->GetBBox(lpMtx2, 0, lInputBBox);
-
-        RwBool        liSwapped     = 0;                        // r25 = r30
-        const AABBox* lpSmallerBBox = &lInputBBox;              // r29 = &var_E0
-
-        math::vpu::Vector3& lrInputMin = BoxMin(lInputBBox);
-        math::vpu::Vector3& lrInputMax = BoxMax(lInputBBox);
-
-        // Box-volume product of the UNfattened input box (same load-before-
-        // store scheduling as the query box).
-        f32 lfInputVolume = (lrInputMax.mV.z - lrInputMin.mV.z)
-                          * (lrInputMax.mV.y - lrInputMin.mV.y);      // fmuls f0, f13, f0
-        lfInputVolume *= (lrInputMax.mV.x - lrInputMin.mV.x);         // fmuls f0, f0, f12
-
-        // Fatten the input box in place.
-        lrInputMin = VpuSub(lrInputMin, lvPad);                    // vsubfp128 v0
-        lrInputMax = VpuAdd(lrInputMax, lvPad);                    // vaddfp128 v13
-
-        if (lfQueryVolume < lfInputVolume)                      // fcmpu cr6; bge skips
+        if (queryBBoxVolume < inputBBoxVolume)
         {
-            // The query volume is the smaller side: swap it onto the second
-            // pass and query the (larger) input volume against ITS box.
-            lpSmallerBBox = &lQueryBBox;                        // r29 = &var_100
-            liSwapped     = 1;                                  // mr r25, r26
-            lpVol1 = lpVol2;                                    // var_124 <- var_128
-            lpMtx1 = lpMtx2;                                    // var_12C <- var_130
-            lpVol2 = m_queryVol;                                // var_128 <- 0x38(r31)
-            lpMtx2 = m_queryMtx;                                // var_130 <- 0x3C(r31)
+            volA = volB;
+            mtxA = mtxB;
+            volB = m_queryVol;
+            mtxB = m_queryMtx;
+            smallBBox = &queryBBox;
+            swapped = 1;
         }
 
-        // --- prime the first (larger-side) sub-query -----------------------
-        VolumeBBoxQuery* lpQueryAtoB = m_bBoxQueryAtoB;         // lwz r11, 0x40(r31)
-        lpQueryAtoB->m_inputMats =
-            (lpMtx1 != 0) ? &lpMtx1 : 0;                        // stw r10, 4(r11)
-        lpQueryAtoB->m_inputVols            = &lpVol1;          // stw r9, 0(r11)
-        lpQueryAtoB->m_numInputs            = 1;                // stw r26, 8(r11)
-        lpQueryAtoB->m_currInput            = 0;                // stw r30, 0xC(r11)
-        lpQueryAtoB->m_stackNext            = 0;                // stw r30, 0xC0(r11)
-        lpQueryAtoB->m_primNext             = 0;                // stw r30, 0xCC(r11)
-        lpQueryAtoB->m_currVRef.volume = 0;                // stw r30, 0x40(r11)
-        lpQueryAtoB->m_aggIndex             = 0;                // stw r30, 0xE0(r11)
-        lpQueryAtoB->m_curSpatialMapQuery   = 0;                // stw r30, 0xE8(r11)
-        lpQueryAtoB->m_instVolCount         = 0;                // stw r30, 0xD8(r11)
-        lpQueryAtoB->m_aabb                 = *lpSmallerBBox;   // 32-byte ld/std x4 from r29
-        lpQueryAtoB->m_tag                  = 0;                // stw r30, 0xEC(r11)
-        lpQueryAtoB->m_numTagBits           = 0;                // stb r30, 0xF0(r11)
-
-        const u32 luNumAtoB =
-            lpQueryAtoB->GetOverlaps(); // bl; mr. r29, r3
-        if (luNumAtoB != 0)                                     // beq -> next input
+        m_bBoxQueryAtoB->InitQuery(&volA, mtxA == 0 ? 0 : &mtxA, 1, *smallBBox);
+        const u32 numAtoB = m_bBoxQueryAtoB->GetOverlaps();
+        if (numAtoB)
         {
-            // --- fold the enclosing box of the first-pass result AABBs -----
-            math::vpu::Vector3 lvFoldMin = VolRefBBoxMin(lapRefsAtoB[0]);     // 32-byte copy from r24+0x50
-            math::vpu::Vector3 lvFoldMax = VolRefBBoxMax(lapRefsAtoB[0]);     //   -> var_120/var_110
-            for (u32 luRef = 1; luRef < luNumAtoB; ++luRef)     // addi r8, r29, -1 countdown
+            AABBox bboxAtoB = refsAtoB[0].bBox;
+            for (u32 i = 1; i < numAtoB; ++i)
             {
-                lvFoldMin = Min4(lvFoldMin, VolRefBBoxMin(lapRefsAtoB[luRef])); // vminfp
-                lvFoldMax = Max4(lvFoldMax, VolRefBBoxMax(lapRefsAtoB[luRef])); // vmaxfp
+                const AABBox& bbox = refsAtoB[i].bBox;
+                bboxAtoB = AABBox(Min(bboxAtoB.Min(), bbox.Min()), Max(bboxAtoB.Max(), bbox.Max()));
             }
+            bboxAtoB.Set(bboxAtoB.Min() - padding, bboxAtoB.Max() + padding);
 
-            // --- prime the second (smaller-side) sub-query -----------------
-            VolumeBBoxQuery* lpQueryBtoA = m_bBoxQueryBtoA;     // lwz r11, 0x44(r31)
-            lpQueryBtoA->m_numInputs            = 1;            // stw r26, 8(r11)
-            lpQueryBtoA->m_inputVols            = &lpVol2;      // stw r8, 0(r11)
-            lpQueryBtoA->m_inputMats            = &lpMtx2;      // stw r7, 4(r11) (unconditional)
-            lpQueryBtoA->m_currInput            = 0;            // stw r30, 0xC(r11)
-            lpQueryBtoA->m_stackNext            = 0;            // stw r30, 0xC0(r11)
-            lpQueryBtoA->m_primNext             = 0;            // stw r30, 0xCC(r11)
-            lpQueryBtoA->m_currVRef.volume = 0;            // stw r30, 0x40(r11)
-            lpQueryBtoA->m_aggIndex             = 0;            // stw r30, 0xE0(r11)
-            lpQueryBtoA->m_curSpatialMapQuery   = 0;            // stw r30, 0xE8(r11)
-            lpQueryBtoA->m_instVolCount         = 0;            // stw r30, 0xD8(r11)
-            lpQueryBtoA->m_tag                  = 0;            // stw r30, 0xEC(r11)
-            // fattened fold box (vsubfp128 v0 / vaddfp128 v13; also written
-            // back to the fold slots before the 32-byte copy into m_aabb)
-            lvFoldMin = VpuSub(lvFoldMin, lvPad);
-            lvFoldMax = VpuAdd(lvFoldMax, lvPad);
-            BoxMin(lpQueryBtoA->m_aabb) = lvFoldMin;            // 32-byte ld/std x4
-            BoxMax(lpQueryBtoA->m_aabb) = lvFoldMax;
-            lpQueryBtoA->m_numTagBits           = 0;            // stb r30, 0xF0(r11)
-
-            const u32 luNumBtoA =
-                lpQueryBtoA->GetOverlaps(); // bl; cmplwi r3
-            if (luNumBtoA != 0)                                 // beq -> next input
+            m_bBoxQueryBtoA->InitQuery(&volB, &mtxB, 1, bboxAtoB);
+            const u32 numBtoA = m_bBoxQueryBtoA->GetOverlaps();
+            for (u32 b = 0; b < numBtoA && bytesLeft >= sizeof(VolRef1xN); ++b)
             {
-                VolRef* lpRef2 = lapRefsBtoA;                   // r7 (0x80 stride)
-                for (u32 lu2 = 0; lu2 < luNumBtoA; ++lu2, ++lpRef2) // cmplw r5, r3
+                bytesLeft -= sizeof(VolRef1xN) - sizeof(VolRef*);
+                AABBox bbox = refsBtoA[b].bBox;
+                group->vRefsNCount = 0;
+                group->volumesSwapped = swapped;
+                group->vRef1 = &refsBtoA[b];
+                bbox.Set(bbox.Min() - padding, bbox.Max() + padding);
+
+                for (u32 a = 0; a < numAtoB && bytesLeft >= sizeof(VolRef*); ++a)
                 {
-                    if (luBudget < 0x10)                        // cmplwi cr6, r27, 0x10
-                        break;                                  // blt -> end of this input
-
-                    // Stage the group header (refunded below if it stays empty).
-                    luBudget -= 12;                             // addi r27, r27, -0xC
-                    lpStage->vRefsNCount    = 0;                // stw r30, 4(r28)
-                    lpStage->volumesSwapped = liSwapped;        // stw r25, 8(r28)
-                    lpStage->vRef1          = lpRef2;           // stw r7, 0(r28)
-
-                    // Fattened second-side result AABB (v13/v12; the console
-                    // also writes the fattened copy back to its stack image).
-                    const math::vpu::Vector3 lvFatMin2 = VpuSub(VolRefBBoxMin(*lpRef2), lvPad); // vsubfp128
-                    const math::vpu::Vector3 lvFatMax2 = VpuAdd(VolRefBBoxMax(*lpRef2), lvPad); // vaddfp128
-
-                    if (luNumAtoB != 0)                         // cmplwi cr6, r29, 0 (kept)
+                    if (m_cullTable && m_cullTable->GetBit(refsBtoA[b].volume->muGroupID, refsAtoB[a].volume->muGroupID))
                     {
-                        VolRef* lpRef1 = lapRefsAtoB;           // mr r10, r24
-                        for (u32 lu1 = 0; lu1 < luNumAtoB; ++lu1, ++lpRef1)
-                        {
-                            if (luBudget < 4)                   // cmplwi cr6, r27, 4
-                                break;                          // blt -> finalise group
-
-                            // Optional cull-table rejection:
-                            // bit(muHeight * groupID(vol2) + groupID(vol1)).
-                            if (m_cullTable != 0)               // lwz r9, 0x10(r31)
-                            {
-                                const u32 luBit =
-                                    m_cullTable->muHeight       // lwz r4, 4(r9)
-                                        * VolumeGroupID(VolRefVolume(*lpRef2))  // [B vol +0x54]
-                                    + VolumeGroupID(VolRefVolume(*lpRef1));     // [A vol +0x54]
-                                if ((m_cullTable->maBits[luBit >> 5]            // +3-word header
-                                     & (1u << (luBit & 31))) != 0)              // slw/and.
-                                    continue;                   // bne loc_82BB3F74
-                            }
-
-                            // Fattened-2 vs 1 AABB overlap on x/y/z: two
-                            // vcmpgtfp separation masks or'd (vor), the W lane
-                            // dropped (vsldoi v0,v11,12), accepted iff every
-                            // remaining lane is clear (vcmpeqfp. vs zero,
-                            // CR6[all-eq] via mfocrf/extrwi).
-                            const math::vpu::Vector3& lrMin1 = VolRefBBoxMin(*lpRef1);  // [r11] (r11=r10+0x50)
-                            const math::vpu::Vector3& lrMax1 = VolRefBBoxMax(*lpRef1);  // [r11+0x10]
-                            const bool lbSeparated =
-                                   (lvFatMin2.mV.x > lrMax1.mV.x) || (lrMin1.mV.x > lvFatMax2.mV.x)
-                                || (lvFatMin2.mV.y > lrMax1.mV.y) || (lrMin1.mV.y > lvFatMax2.mV.y)
-                                || (lvFatMin2.mV.z > lrMax1.mV.z) || (lrMin1.mV.z > lvFatMax2.mV.z);
-                            if (!lbSeparated)                   // beq loc_82BB3F74 skips
-                            {
-                                luBudget -= 4;                  // addi r27, r27, -4
-                                lpStage->vRefsN[lpStage->vRefsNCount] = lpRef1; // stwx r10
-                                ++lpStage->vRefsNCount;         // stw +1, 4(r28)
-                                ++m_volRefPairCount;            // stw +1, 0x1C(r31)
-                            }
-                        }
+                        continue;
                     }
-
-                    if (lpStage->vRefsNCount != 0)              // lwz r10, 4(r28)
+                    if (refsAtoB[a].bBox.Overlaps(bbox))
                     {
-                        lpStage = lpStage->NextGroup();         // r28 += (count+3)*4 (console words)
-                        ++m_volRef1xNCount;                     // stw +1, 0x28(r31)
+                        bytesLeft -= sizeof(VolRef*);
+                        group->vRefsN[group->vRefsNCount] = &refsAtoB[a];
+                        ++group->vRefsNCount;
+                        ++m_volRefPairCount;
                     }
-                    else
-                    {
-                        luBudget += 12;                         // addi r27, r27, 0xC (refund)
-                    }
+                }
+
+                if (group->vRefsNCount)
+                {
+                    group = group->NextGroup();
+                    ++m_volRef1xNCount;
+                }
+                else
+                {
+                    bytesLeft += sizeof(VolRef1xN) - sizeof(VolRef*);
                 }
             }
         }
 
-        ++m_currInput;                                          // stw +1, 0xC(r31)
+        ++m_currInput;
     }
 
-    return static_cast<int>(m_volRefPairCount);                 // lwz r3, 0x1C(r31)
+    return m_volRefPairCount;
 }
 
 // ===========================================================================

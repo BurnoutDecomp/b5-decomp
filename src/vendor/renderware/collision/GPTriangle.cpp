@@ -70,14 +70,6 @@ namespace
 
 }
 
-// flt_82004FDC: the face-alignment gate -- |dot3(dir, N)| above this makes the
-// whole face the maximum feature (value from the export's pseudocode literal).
-static const f32 KF_FACE_ALIGN_THRESHOLD = 0.94999999f;
-
-// flt_82180A90: the edge-perpendicularity gate -- an edge direction whose
-// |dot3(dir, edgeDir)| is below this counts as "perpendicular to the query"
-// and promotes the winning vertex to that edge (pseudocode literal).
-static const f32 KF_EDGE_PERP_THRESHOLD = 0.050000001f;
 
 // ===========================================================================
 // rw::collision::GPTriangle::GetMaximumFeature @ 0x82BBA158
@@ -92,82 +84,92 @@ static const f32 KF_EDGE_PERP_THRESHOLD = 0.050000001f;
 // promoted to the feature. Every path ends by building the boundary-edge prism
 // planes with the query direction as the extrusion axis.
 // ===========================================================================
-namespace
-{
-    void SetTriangleEdge(Feature& feature, u32 index, __vector4 base, __vector4 direction, __vector4 length)
-    {
-        feature.edges[index].base.mV = base;
-        feature.edges[index].dir.mV = direction;
-        feature.edges[index].length.mV = length;
-    }
-}
-
 void GPTriangle::GetMaximumFeature(RwBool abCcw, rw::math::vpu::Vector3 arDir, Feature& arFeature) const
 {
-    const __vector4 v0 = mPos.mV;
-    const __vector4 n = mFaceNormals[0].mV;
-    const __vector4 v1 = mFaceNormals[1].mV;
-    const __vector4 v2 = mFaceNormals[2].mV;
-    const __vector4 e0 = mEdgeDirections[0].mV;
-    const __vector4 e1 = mEdgeDirections[1].mV;
-    const __vector4 e2 = mEdgeDirections[2].mV;
-    const __vector4 len = mDimensions.mV;
-    const __vector4 ones = __vspltisw(-1);
-    const __vector4 sign = __vslw(ones, ones);
-    const f32 face = __vmsum3fp(arDir.mV, n).x;
-    // fcmpu/ble branches on not-greater, including unordered.
-    if (std::fabs(face) > KF_FACE_ALIGN_THRESHOLD)
+    using namespace math::vpu;
+
+    const f32 normalDot = Dot(arDir, Normal());
+    if (fabs(normalDot) > 1.0f - krGPFeatureSimplificationThreshold)   // ARTIST 0x82004FDC: 0.95
     {
-        if (static_cast<RwBool>(face < 0.0f) == abCcw)
+        if ((normalDot < 0.0f) == abCcw)
         {
-            SetTriangleEdge(arFeature, 0, v0, e0, __vspltw(len, 0));
-            SetTriangleEdge(arFeature, 1, v2, e1, __vspltw(len, 1));
-            SetTriangleEdge(arFeature, 2, v1, e2, __vspltw(len, 2));
+            arFeature.edges[0] = FeatureEdge(Vertex0(), EdgeDirection(0), EdgeLength(0));
+            arFeature.edges[1] = FeatureEdge(Vertex2(), EdgeDirection(1), EdgeLength(1));
+            arFeature.edges[2] = FeatureEdge(Vertex1(), EdgeDirection(2), EdgeLength(2));
             arFeature.region = 8;
         }
         else
         {
-            SetTriangleEdge(arFeature, 0, v0, __vxor(e2, sign), __vspltw(len, 2));
-            SetTriangleEdge(arFeature, 1, v1, __vxor(e1, sign), __vspltw(len, 1));
-            SetTriangleEdge(arFeature, 2, v2, __vxor(e0, sign), __vspltw(len, 0));
+            arFeature.edges[0] = FeatureEdge(Vertex0(), -EdgeDirection(2), EdgeLength(2));
+            arFeature.edges[1] = FeatureEdge(Vertex1(), -EdgeDirection(1), EdgeLength(1));
+            arFeature.edges[2] = FeatureEdge(Vertex2(), -EdgeDirection(0), EdgeLength(0));
             arFeature.region = 0;
         }
+        arFeature.ownNormal = Normal();
         arFeature.numedges = 3;
-        arFeature.ownNormal.mV = n;
     }
     else
     {
-        const f32 d0 = __vmsum3fp(arDir.mV, v0).x;
-        const f32 d1 = __vmsum3fp(arDir.mV, v1).x;
-        const f32 d2 = __vmsum3fp(arDir.mV, v2).x;
-        const f32 a0 = __vandc(__vmsum3fp(arDir.mV, e0), sign).x;
-        const f32 a1 = __vandc(__vmsum3fp(arDir.mV, e1), sign).x;
-        const f32 a2 = __vandc(__vmsum3fp(arDir.mV, e2), sign).x;
-        int edge = -1;
-        __vector4 point;
-        if (d0 > d1 && d0 > d2)
+        const VecFloat v0Dot = Dot(arDir, Vertex0());
+        const VecFloat v1Dot = Dot(arDir, Vertex1());
+        const VecFloat v2Dot = Dot(arDir, Vertex2());
+        const VecFloat e0Dot = Abs(Dot(arDir, EdgeDirection(0)));
+        const VecFloat e1Dot = Abs(Dot(arDir, EdgeDirection(1)));
+        const VecFloat e2Dot = Abs(Dot(arDir, EdgeDirection(2)));
+        if (v0Dot > v1Dot && v0Dot > v2Dot)
         {
-            point = v0;
-            if (KF_EDGE_PERP_THRESHOLD > a0 && a2 > a0) edge = 0;
-            else if (KF_EDGE_PERP_THRESHOLD > a2) edge = 2;
+            if (e0Dot < krGPFeatureSimplificationThreshold && e0Dot < e2Dot)
+            {
+                arFeature.edges[0] = FeatureEdge(Vertex0(), EdgeDirection(0), EdgeLength(0));
+                arFeature.numedges = 1;
+            }
+            else if (e2Dot < krGPFeatureSimplificationThreshold)
+            {
+                arFeature.edges[0] = FeatureEdge(Vertex1(), EdgeDirection(2), EdgeLength(2));
+                arFeature.numedges = 1;
+            }
+            else
+            {
+                arFeature.numedges = 0;
+                arFeature.pt = Vertex0();
+            }
         }
-        else if (d1 > d2)
+        else if (v1Dot > v2Dot)
         {
-            point = v1;
-            if (KF_EDGE_PERP_THRESHOLD > a1 && a2 > a1) edge = 1;
-            else if (KF_EDGE_PERP_THRESHOLD > a2) edge = 2;
+            if (e1Dot < krGPFeatureSimplificationThreshold && e1Dot < e2Dot)
+            {
+                arFeature.edges[0] = FeatureEdge(Vertex2(), EdgeDirection(1), EdgeLength(1));
+                arFeature.numedges = 1;
+            }
+            else if (e2Dot < krGPFeatureSimplificationThreshold)
+            {
+                arFeature.edges[0] = FeatureEdge(Vertex1(), EdgeDirection(2), EdgeLength(2));
+                arFeature.numedges = 1;
+            }
+            else
+            {
+                arFeature.numedges = 0;
+                arFeature.pt = Vertex1();
+            }
         }
         else
         {
-            point = v2;
-            if (KF_EDGE_PERP_THRESHOLD > a0 && a1 > a0) edge = 0;
-            else if (KF_EDGE_PERP_THRESHOLD > a1) edge = 1;
+            if (e0Dot < krGPFeatureSimplificationThreshold && e0Dot < e1Dot)
+            {
+                arFeature.edges[0] = FeatureEdge(Vertex0(), EdgeDirection(0), EdgeLength(0));
+                arFeature.numedges = 1;
+            }
+            else if (e1Dot < krGPFeatureSimplificationThreshold)
+            {
+                arFeature.edges[0] = FeatureEdge(Vertex2(), EdgeDirection(1), EdgeLength(1));
+                arFeature.numedges = 1;
+            }
+            else
+            {
+                arFeature.numedges = 0;
+                arFeature.pt = Vertex2();
+            }
         }
-        if (edge == 0) SetTriangleEdge(arFeature, 0, v0, e0, __vspltw(len, 0));
-        else if (edge == 1) SetTriangleEdge(arFeature, 0, v2, e1, __vspltw(len, 1));
-        else if (edge == 2) SetTriangleEdge(arFeature, 0, v1, e2, __vspltw(len, 2));
-        if (edge < 0) { arFeature.numedges = 0; arFeature.pt.mV = point; }
-        else arFeature.numedges = 1;
     }
     arFeature.BuildEdgePlanes(abCcw, arDir);
 }

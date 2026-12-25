@@ -3,6 +3,9 @@
 #include "types.hpp"
 #include "SDKs/EATech/include/rw/math/vpu/vector3.h"
 #include "SDKs/EATech/include/rw/math/vpu/vec_float.h"
+#include "SDKs/EATech/include/rw/math/vpu/scalar.h"
+#include "SDKs/EATech/include/rw/math/vpu/constants.h"
+#include "SDKs/EATech/rwcollision/volume_debug_access.h"   // VEC_EPSILON (DWARF volume.h:37)
 
 // ===========================================================================
 // rw::collision::FeatureEdge -- a RenderWare collision "feature edge": one
@@ -58,8 +61,8 @@ struct Vec4
     f32 w;
 };
 
-// RenderWare boolean (canonical RwBool; the vendor typedef is a 32-bit int).
-typedef s32 RwBool;
+// RwUInt32 in the SDK (DWARF hosttype.h:5); ARTIST tests it with cmplwi (0x82BB9D6C, 0x828C1AD4).
+typedef u32 RwBool;
 
 class FeatureEdge
 {
@@ -71,6 +74,29 @@ public:
     // @ 0x82BA85B8 -- construct the edge from endpoints arP1 / arP2
     // (canonical rwccore.h:869). X360 __fastcall: r3=this, r4=&arP1, r5=&arP2.
     FeatureEdge(const rw::math::vpu::Vector3& arP1, const rw::math::vpu::Vector3& arP2);
+
+    // DWARF volume.h:96: base, unit direction and length. ARTIST expands it in GPTriangle::GetMaximumFeature (0x82BBA1E4..0x82BBA210).
+    FeatureEdge(const rw::math::vpu::Vector3& arBase, const rw::math::vpu::Vector3& arDir, const rw::math::vpu::VecFloat& arLength)
+        : base(arBase), dir(arDir), length(arLength)
+    {
+    }
+
+    // DWARF volume.h:111. ARTIST expands it in GPBox::GetMaximumFeature (0x82BA8E18..0x82BA8E44).
+    FeatureEdge(const rw::math::vpu::Vector3& arBase, const rw::math::vpu::Vector3& arDir, const rw::math::vpu::Vector3& arPlaneNormal,
+                const rw::math::vpu::VecFloat& arLength)
+        : base(arBase), dir(arDir), pn(arPlaneNormal), length(arLength)
+    {
+    }
+
+    // DWARF volume.h:126. ARTIST expands it in both loops of Feature::BuildEdgePlanes (0x82BB9D9C, 0x82BB9E3C): the cross product is stored,
+    // then scaled by its once-refined reciprocal length, or by zero when it is degenerate.
+    void build_plane(const rw::math::vpu::Vector3& arExtrusionDir)
+    {
+        using namespace rw::math::vpu;
+        pn = Cross(dir, arExtrusionDir);
+        const VecFloat lengthSq = MagnitudeSquared(pn);
+        pn *= Select(CompGreaterThan(lengthSq, VEC_EPSILON), VecFloat(detail::Vector3NativeReciprocalRoot(lengthSq.mV, 1)), GetVecFloat_Zero());
+    }
 
     // @ 0x82BB7728 -- constrain arPoint onto this edge segment in place;
     // returns the region code (1 = before base, 2 = on segment, 3 = past the

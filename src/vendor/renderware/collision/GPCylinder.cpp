@@ -271,23 +271,14 @@ void GPCylinder::GetMaximumFeature(RwBool abCcw, math::vpu::Vector3 arDir,
 // ===========================================================================
 void GPCylinder::GetInterval(rw::math::vpu::Vector3 arDir, Interval& arInterval) const
 {
-    // The single-direction form of GetIntervals below (0x82BAD938), statement for statement.
     using namespace math::vpu;
-    const VecFloat center = Dot(mPos, arDir);
-    const VecFloat axisProjection = Dot(mEdgeDirections[0], arDir);
+    const f32 axial = Dot(EdgeDirection(0), arDir);
     const VecFloat radius = mDimensions.GetY();
     const VecFloat halfHeight = mDimensions.GetX();
-    const f32 axial = axisProjection.GetFloat();
-    const f32 square = std::fabs(1.0f - axial * axial);
-    const f32 absoluteAxial = std::fabs(axial);
-    const VecFloat squareVector(square);
-    const __vector4 zero = __vspltisw(0);
-    const __vector4 reciprocal = ReciprocalRootTwice(squareVector.mV);
-    const __vector4 root = __vsel(__vmulfp(squareVector.mV, reciprocal), zero, __vcmpeqfp(zero, squareVector.mV));
-    const VecFloat radial = radius * VecFloat(root);
-    const VecFloat extent = halfHeight * absoluteAxial + radial;
-    arInterval.min = center.GetFloat() - std::fabs(extent.GetFloat());
-    arInterval.max = std::fabs(extent.GetFloat()) + center.GetFloat();
+    const f32 extent = halfHeight * static_cast<f32>(fabs(axial)) + radius * Sqrt(VecFloat(fabs(1.0f - axial * axial)));
+    const f32 center = Dot(Pos(), arDir);
+    arInterval.min = center - static_cast<f32>(fabs(extent));
+    arInterval.max = center + static_cast<f32>(fabs(extent));
 }
 
 void GPCylinder::GetIntervals(const rw::math::vpu::Vector3* lapDirs, u32 auNumDirs, Interval* lapIntervals) const

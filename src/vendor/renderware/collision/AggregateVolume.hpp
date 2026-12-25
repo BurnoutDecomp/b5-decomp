@@ -19,7 +19,7 @@ namespace collision
 // RenderWare boolean (canonical RwBool; the vendor typedef is a 32-bit int). Identical
 // to the typedef in FeatureEdge.hpp / provided the same way there -- an identical typedef
 // in the same namespace is legal, so co-inclusion with those headers does not clash.
-typedef s32 RwBool;
+typedef u32 RwBool;
 
 class AggregateVolume : public Volume
 {

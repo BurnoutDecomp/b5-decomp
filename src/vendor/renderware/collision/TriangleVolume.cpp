@@ -1,6 +1,7 @@
 #include "vendor/renderware/collision/TriangleVolume.hpp"
 #include "rw/rwcore_structs.h"
 #include "rw/math/vpu/matrix44affine_operation.h"   // TransformPoint
+#include "rw/math/vpu/matrix44_operation.h"
 #include <cfloat>
 
 #include <cmath>
@@ -8,6 +9,7 @@
 #include <new>
 
 // includes folded in from the TriangleVolume_w*.cpp partfiles (2026-09-15)
+#include "vendor/renderware/collision/LineSegIntersect.hpp"
 #include "vendor/renderware/collision/GPInstance.hpp"   // GPInstance (CreateGPInstance)
 #include "types.hpp"   // uintptr_t (the console 32-bit mVolumeTag pointer image)
 
@@ -415,86 +417,88 @@ namespace
 // whole-struct assignment at a typed array index -- never a byte base +
 // (type << 4). Same treatment as CapsuleVolume.cpp:154-159.
 // ---------------------------------------------------------------------------
-static __vector4 TriangleInverseLength(__vector4 delta)
-{
-    const __vector4 square = __vmsum3fp(delta, delta);
-    const __vector4 one = __vcfsx(__vspltisw(1), 0);
-    const __vector4 half = __vcfsx(__vspltisw(1), 1);
-    const __vector4 estimate = __vrsqrtefp(square);
-    const __vector4 correction = __vnmsubfp(square, __vmulfp(estimate, estimate), one);
-    return __vmaddfp(__vmulfp(estimate, half), correction, estimate);
-}
-
-static __vector4 TriangleLengthFromInverse(__vector4 inverse)
-{
-    const __vector4 one = __vcfsx(__vspltisw(1), 0);
-    __vector4 estimate = __vrefp(inverse);
-    __vector4 correction = __vnmsubfp(estimate, inverse, one);
-    estimate = __vmaddfp(estimate, correction, estimate);
-    correction = __vnmsubfp(estimate, inverse, one);
-    return __vmaddfp(estimate, correction, estimate);
-}
-
 RwBool TriangleVolume::CreateGPInstance(GPInstance& arInst, const Matrix44Affine* lpTransform) const
 {
-    __vector4 p0 = mTransform.xAxis.mV;
-    __vector4 p1 = mTransform.yAxis.mV;
-    __vector4 p2 = mTransform.zAxis.mV;
-    Vector3 localNormal;
-    GetNormal(localNormal, 0);
-    __vector4 normal = localNormal.mV;
+    using namespace math::vpu;
+
+    math::vpu::Matrix44 matrix = GetMatrix44_Identity();
     if (lpTransform)
     {
-        const __vector4 zero = __vspltisw(0);
-        const __vector4 one = __vcfsx(__vspltisw(1), 0);
-        const __vector4 tx = __vrlimi(lpTransform->xAxis.mV, zero, 1, 0);
-        const __vector4 ty = __vrlimi(lpTransform->yAxis.mV, zero, 1, 0);
-        const __vector4 tz = __vrlimi(lpTransform->zAxis.mV, zero, 1, 0);
-        const __vector4 tw = __vrlimi(lpTransform->wAxis.mV, one, 1, 0);
-        __vector4 a = __vmaddfp(tx, __vspltw(p0, 0), tw);
-        __vector4 b = __vmaddfp(tx, __vspltw(p1, 0), tw);
-        __vector4 c = __vmaddfp(tx, __vspltw(p2, 0), tw);
-        __vector4 n = __vmulfp(tx, __vspltw(normal, 0));
-        a = __vmaddfp(ty, __vspltw(p0, 1), a);
-        b = __vmaddfp(ty, __vspltw(p1, 1), b);
-        c = __vmaddfp(ty, __vspltw(p2, 1), c);
-        n = __vmaddfp(ty, __vspltw(normal, 1), n);
-        p0 = __vmaddfp(tz, __vspltw(p0, 2), a);
-        p1 = __vmaddfp(tz, __vspltw(p1, 2), b);
-        p2 = __vmaddfp(tz, __vspltw(p2, 2), c);
-        normal = __vmaddfp(tz, __vspltw(normal, 2), n);
+        matrix = math::vpu::Matrix44(*lpTransform);
     }
-    const __vector4 e0 = __vsubfp(p2, p0);
-    const __vector4 e1 = __vsubfp(p1, p2);
-    const __vector4 e2 = __vsubfp(p0, p1);
-    const __vector4 i0 = TriangleInverseLength(e0);
-    const __vector4 i1 = TriangleInverseLength(e1);
-    const __vector4 i2 = TriangleInverseLength(e2);
-    const __vector4 l0 = TriangleLengthFromInverse(i0);
-    const __vector4 l1 = TriangleLengthFromInverse(i1);
-    const __vector4 l2 = TriangleLengthFromInverse(i2);
-    __vector4 dimensions = __vrlimi(l0, l1, 4, 0);
-    dimensions = __vrlimi(dimensions, l2, 2, 0);
-    arInst.mVolumeType = GPInstance::TRIANGLE;
-    arInst.mNumEdgeDirections = 3;
-    arInst.mPos.mV = p0;
-    arInst.mNumFaceNormals = 1;
-    arInst.mUserTag = 0;
-    arInst.mVolumeTag = static_cast<u32>(reinterpret_cast<uintptr_t>(this));
-    arInst.mFaceNormals[1].mV = p1;
-    arInst.mFaceNormals[2].mV = p2;
-    arInst.mFatness = mfRadius;
-    arInst.mFaceNormals[0].mV = normal;
-    arInst.mEdgeData[2] = mTriangleData.mfEdgeCos2;
-    arInst.mEdgeData[1] = mTriangleData.mfEdgeCos1;
-    arInst.mEdgeData[0] = mTriangleData.mfEdgeCos0;
-    arInst.mFlags = muFlags;
-    arInst.mDimensions.mV = dimensions;
-    arInst.mEdgeDirections[0].mV = __vmulfp(e0, i0);
-    arInst.mEdgeDirections[1].mV = __vmulfp(e1, i1);
-    arInst.mEdgeDirections[2].mV = __vmulfp(e2, i2);
-    arInst.mMethods = g_aGPVolumeMethods[GPInstance::TRIANGLE];
+
+    Vector3 v0 = mTransform.xAxis;
+    Vector3 v1 = mTransform.yAxis;
+    Vector3 v2 = mTransform.zAxis;
+    Vector3 normal;
+    GetNormal(normal, 0);
+    if (lpTransform)
+    {
+        const math::vpu::Matrix44Affine transform(matrix);
+        v0 = TransformPoint(v0, transform);
+        v1 = TransformPoint(v1, transform);
+        v2 = TransformPoint(v2, transform);
+        normal = TransformVector(normal, transform);
+    }
+
+    static_cast<GPTriangle&>(arInst).Initialize(v0, v1, v2, mfRadius, reinterpret_cast<u32>(this), mTriangleData.mfEdgeCos0,
+                                                mTriangleData.mfEdgeCos1, mTriangleData.mfEdgeCos2, 0, muFlags, normal);
     return 1;
+}
+
+// ===========================================================================
+// rw::collision::TriangleLineSegIntersect @ 0x82BBB7B8
+// Called by TriangleKDTreeProcedural::LineIntersectionQueryThis and TriangleVolume::LineSegIntersect.
+//
+// The thin test serves a line without fatness; the fat one needs the normal first, and its position is drawn back by the fatness.
+// It stands here, apart from both tests: ARTIST saves v3..v5 and f1 across the thin test (0x82BBB7D0..0x82BBB7FC), which leaves them alone.
+// ===========================================================================
+u32 TriangleLineSegIntersect(VolumeLineSegIntersectResult* lpResult,
+                             rw::math::vpu::Vector3 aLineStart,
+                             rw::math::vpu::Vector3 aLineDelta,
+                             rw::math::vpu::Vector3 aV0,
+                             rw::math::vpu::Vector3 aV1,
+                             rw::math::vpu::Vector3 aV2,
+                             f32 afFatness)
+{
+    using namespace math::vpu;
+    RwBool hit;
+    if (afFatness == 0.0f)
+    {
+        hit = ThinTriangleLineSegIntersect(lpResult, aLineStart, aLineDelta, aV0, aV1, aV2);
+        if (hit)
+        {
+            lpResult->normal = Normalize(Cross(aV0 - aV1, aV0 - aV2));
+        }
+    }
+    else
+    {
+        lpResult->normal = Normalize(Cross(aV0 - aV1, aV0 - aV2));
+        hit = FatTriangleLineSegIntersect(lpResult, aLineStart, aLineDelta, aV0, aV1, aV2, afFatness);
+        if (hit)
+        {
+            lpResult->position -= lpResult->normal * afFatness;
+        }
+    }
+    return hit;
+}
+
+// ---------------------------------------------------------------------------
+// TriangleVolume::LineSegIntersect @ 0x82BBB970
+//
+// Fetch the three (optionally transformed) triangle points via GetPoints, then
+// dispatch to TriangleLineSegIntersect with the segment start (v1), the segment
+// delta (aLineEnd - aLineStart) and the fatness. GetPoints is an external
+// call here, as at 0x82BBB9B4, with all three inputs preserved across it.
+// ---------------------------------------------------------------------------
+RwBool TriangleVolume::LineSegIntersect(rw::math::vpu::Vector3 aLineStart, rw::math::vpu::Vector3 aLineEnd,
+                                        const rw::math::vpu::Matrix44Affine* lpTransform,
+                                        VolumeLineSegIntersectResult& lrResult, f32 afFatness) const
+{
+    rw::math::vpu::Vector3 p0, p1, p2;
+    GetPoints(p0, p1, p2, lpTransform);
+    const rw::math::vpu::Vector3 delta = rw::math::vpu::Subtract(aLineEnd, aLineStart);
+    return TriangleLineSegIntersect(&lrResult, aLineStart, delta, p0, p1, p2, afFatness);
 }
 
 } // namespace collision

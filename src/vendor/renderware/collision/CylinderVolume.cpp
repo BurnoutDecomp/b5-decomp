@@ -271,24 +271,9 @@ RwBool CylinderVolume::CreateGPInstance(GPInstance& arInst, const Matrix44Affine
     {
         lTransform = mTransform;
     }
-    const f32 halfHeight = mCylinderData.mfHalfHeight;    // 0x82BAC8B0, stored at 0x82BAC914
-    const f32 innerRadius = mCylinderData.mfInnerRadius;  // 0x82BAC8B8, stored at 0x82BAC92C
-    const u32 flags = muFlags;                            // 0x82BAC8C0, stored at 0x82BAC944
-    arInst.mPos = lTransform.GetW();
-    arInst.mVolumeTag = static_cast<u32>(reinterpret_cast<uintptr_t>(this));
-    arInst.mNumFaceNormals = 1;
-    arInst.mVolumeType = GPInstance::CYLINDER;
-    arInst.mNumEdgeDirections = 1;
-    arInst.mUserTag = 0;
-    arInst.mFaceNormals[1] = lTransform.GetY();
-    arInst.mFaceNormals[2] = lTransform.GetX();
-    arInst.mEdgeDirections[0] = lTransform.GetZ();
-    arInst.mFaceNormals[0] = lTransform.GetZ();
-    arInst.mDimensions.SetX(halfHeight);
-    arInst.mDimensions.SetY(innerRadius);
-    arInst.mFatness = mfRadius;
-    arInst.mFlags = flags;
-    arInst.mMethods = g_aGPVolumeMethods[arInst.mVolumeType];
+    static_cast<GPCylinder&>(arInst).Initialize(lTransform.GetW(), lTransform.GetZ(), lTransform.GetY(), lTransform.GetX(),
+                                                mCylinderData.mfHalfHeight, mCylinderData.mfInnerRadius,
+                                                mfRadius, reinterpret_cast<u32>(this), 0, muFlags);
     return 1;
 }
 

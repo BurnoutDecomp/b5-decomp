@@ -39,6 +39,13 @@ public:
     AABBox() {}
     AABBox(const math::vpu::Vector3& lrMin, const math::vpu::Vector3& lrMax) : mMin(lrMin), mMax(lrMax) {}
 
+    // DWARF aabbox.h:173.
+    void Set(const math::vpu::Vector3& lrMin, const math::vpu::Vector3& lrMax)
+    {
+        mMin = lrMin;
+        mMax = lrMax;
+    }
+
     // DWARF aabbox.h:213 / :226.
     const math::vpu::Vector3& Min() const { return mMin; }
     const math::vpu::Vector3& Max() const { return mMax; }

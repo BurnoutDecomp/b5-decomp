@@ -57,6 +57,27 @@ namespace collision
         // static-with-explicit-this shape its call sites already use.)
         u32 GetOverlaps();
 
+        // DWARF volumebboxquery.h:158.
+        VolRef* GetOverlapResultsBuffer() const { return m_primVRefBuffer; }
+
+        // DWARF volumebboxquery.h:227. ARTIST expands it twice in VolumeVolumeQuery::GetPrimitiveBBoxOverlaps (0x82BB3CA8, 0x82BB3DC8).
+        void InitQuery(const Volume** inputVols, const math::vpu::Matrix44Affine** inputMats, u32 numInputs, const AABBox& aabb)
+        {
+            m_inputVols = inputVols;
+            m_inputMats = inputMats;
+            m_numInputs = numInputs;
+            m_currInput = 0;
+            m_stackNext = 0;
+            m_primNext = 0;
+            m_currVRef.volume = 0;
+            m_aggIndex = 0;
+            m_curSpatialMapQuery = 0;
+            m_instVolCount = 0;
+            m_aabb = aabb;
+            m_tag = 0;
+            m_numTagBits = 0;
+        }
+
         // DWARF volumebboxquery.h:271.
         s32 Finished() { return !(m_currInput < m_numInputs || m_currVRef.volume != 0 || m_stackNext > 0); }
 

@@ -232,6 +232,7 @@ namespace vpu
         const VecFloatRefIndex operator[](int i) const { return GetComponent(i); }
     };
     // Row-major; the last row of an affine is implicit (0,0,0,1) but still stored.
+    struct Matrix44Affine;
     struct CGS_ALIGN(16) Matrix44
     {
         typedef const Matrix44& InParam;
@@ -255,6 +256,8 @@ namespace vpu
             return *this;
         }
 
+        // DWARF matrix44.h: the affine rows with 0, 0, 0 and 1 in their last lanes. Defined below Matrix44Affine.
+        explicit Matrix44(const Matrix44Affine& lrMatrix);
         Matrix44(Vector4::InParam x, Vector4::InParam y, Vector4::InParam z, Vector4::InParam w)
             : xAxis(x), yAxis(y), zAxis(z), wAxis(w) {}
         Matrix44(VectorIntrinsicInParam x, VectorIntrinsicInParam y, VectorIntrinsicInParam z, VectorIntrinsicInParam w)
@@ -331,6 +334,14 @@ namespace vpu
             return *this;
         }
 
+        // DWARF matrix44affine.h:31.
+        explicit Matrix44Affine(const Matrix44& lrMatrix)
+        {
+            xAxis.mV = lrMatrix.xAxis.mV;
+            yAxis.mV = lrMatrix.yAxis.mV;
+            zAxis.mV = lrMatrix.zAxis.mV;
+            wAxis.mV = lrMatrix.wAxis.mV;
+        }
         Matrix44Affine(Vector3 lxAxis, Vector3 lyAxis, Vector3 lzAxis, Vector3 lwAxis)
             : xAxis(lxAxis), yAxis(lyAxis), zAxis(lzAxis), wAxis(lwAxis) {}
         // DecFIGS matrix44affine_type_inline.h:424 (rwmath 1.02.00 same line): the four raw
@@ -426,6 +437,16 @@ namespace vpu
         const Vector3& At() const { return zAxis; }
         const Vector3& Pos() const { return wAxis; }
     };
+    // ARTIST TriangleVolume::CreateGPInstance 0x82BBAA64..0x82BBAA8C: each row with its last lane replaced (vrlimi mask 1).
+    inline Matrix44::Matrix44(const Matrix44Affine& lrMatrix)
+    {
+        const VectorIntrinsic zero = __vspltisw(0);
+        const VectorIntrinsic one = __vcfsx(__vspltisw(1), 0);
+        xAxis.mV = __vrlimi(lrMatrix.xAxis.mV, zero, 1, 0);
+        yAxis.mV = __vrlimi(lrMatrix.yAxis.mV, zero, 1, 0);
+        zAxis.mV = __vrlimi(lrMatrix.zAxis.mV, zero, 1, 0);
+        wAxis.mV = __vrlimi(lrMatrix.wAxis.mV, one, 1, 0);
+    }
 
 }
 }
