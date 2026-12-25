@@ -78,17 +78,15 @@ namespace physics
         // Written here at construction and there on every diagonal change; still no
         // independent setter anywhere.
         Inertia()
-            : mInvMass(1.0f)
+            : mInvTens(1.0f, 1.0f, 1.0f)
+            , mInvMass(1.0f)
             , mSpherical(1.0f)
             , mMaxVelocity(::rw::math::fpu::MAX_FLOAT)   // rwpcore.h:162: the rwmath constant (flt_820CD79C is its slot in the unit's table)
             , mMaxOmega(::rw::math::fpu::MAX_FLOAT)
             , mLinearDrag(0.0f)
             , mAngularDrag(0.0f)
         {
-            mInvTens.mV.x = 1.0f;      // stack vector lane 0 -> stvx128 to +0x00
-            mInvTens.mV.y = 1.0f;      // lane 1
-            mInvTens.mV.z = 1.0f;      // lane 2
-            mInvTens.mV.w = 0.0f;      // lane 3 (the Vector3 pad; `stw 0`)
+
         }
 
         // DWARF accessors (inertia.h:110..134). All of these are inlined away on the
@@ -118,8 +116,11 @@ namespace physics
         void SetInverseInertia(const rw::math::vpu::Vector3& lrV)
         {
             mInvTens   = lrV;                                            // stvx128 -> +0x00
-            mSpherical = (lrV.mV.x < lrV.mV.y) ? lrV.mV.x : lrV.mV.y;                // stfs -> +0x14 (kept: the console stores the intermediate)
-            mSpherical = 1.0f / ((mSpherical < lrV.mV.z) ? mSpherical : lrV.mV.z);   // fdivs; stfs -> +0x14
+            // One statement per line of the PS3 line table (inertia.h:480..482). ARTIST keeps the first store (0x828A4C20) and
+            // divides the smallest lane at the end (0x825CB250).
+            mSpherical = (lrV.mV.x < lrV.mV.y) ? lrV.mV.x : lrV.mV.y;
+            mSpherical = (mSpherical < lrV.mV.z) ? mSpherical : lrV.mV.z;
+            mSpherical = 1.0f / mSpherical;
         }
         void SetInverseMass(f32 lfV)                              { mInvMass = lfV; }
         void SetMaxLinearVelocity(f32 lfV)                        { mMaxVelocity = lfV; }

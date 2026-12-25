@@ -526,10 +526,10 @@ namespace Vehicle
         PhysicalTrafficVehicle* lpTrafficVehicle = GetTrafficVehicle(liTrafficVehicle);
         SimpleVehiclePhysics* lpTrafficPhysics = lpTrafficVehicle->GetPhysics();
 
-        lBoxExtent = lpTrafficPhysics->GetHalfExtent() * 2.0f;
         lvfMass = lpTrafficPhysics->GetMass();
         lfMass = lvfMass;
         lvfMass = lfMass * (1.0f / 12.0f);
+        lBoxExtent = lpTrafficPhysics->GetHalfExtent() * 2.0f;
 
         lInertialTensor.GetX() = rw::math::vpu::GetVecFloat_One() / (lvfMass * (lBoxExtent.Y() * lBoxExtent.Y() + lBoxExtent.Z() * lBoxExtent.Z()));
         lInertialTensor.GetY() = rw::math::vpu::GetVecFloat_One() / (lvfMass * (lBoxExtent.X() * lBoxExtent.X() + lBoxExtent.Z() * lBoxExtent.Z()));
@@ -556,115 +556,84 @@ namespace Vehicle
             VehicleOutputRequestInterface* lpOutputRequestInterface,
             Deformation::DeformationInputInterface* lpDeformationInterface)
     {
-        CGS_ASSERT_AT(lpOutputRequestInterface != 0, "lpOutputRequestInterface != NULL", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_REMOVE_FILE, 3826);        // :3826
-        CGS_ASSERT_AT(lpDeformationInterface   != 0, "lpDeformationInterface != NULL", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_REMOVE_FILE, 3827);          // :3827
+        CGS_ASSERT_AT(lpOutputRequestInterface != 0, "lpOutputRequestInterface != NULL", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_REMOVE_FILE, 3826);
+        CGS_ASSERT_AT(lpDeformationInterface   != 0, "lpDeformationInterface != NULL", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_REMOVE_FILE, 3827);
 
-        // ---- 1. removed --------------------------------------------------------------------------
-        for (s32 liVehicle = mRemovedTrafficVehicles.GetFirstNonZeroBit();
-             liVehicle != TotalPhysicalTrafficBitArray::KI_INVALID_BITINDEX;
-             liVehicle = mRemovedTrafficVehicles.GetNextNonZeroBit(liVehicle))
+        s32 liRemovedTraffic;      // :3829
+        s32 liAddedTraffic;        // :3830
+        s32 liMadeSimpleTraffic;   // :3831
+
+        for (liRemovedTraffic = mRemovedTrafficVehicles.GetFirstNonZeroBit(); liRemovedTraffic >= 0;
+             liRemovedTraffic = mRemovedTrafficVehicles.GetNextNonZeroBit(liRemovedTraffic))
         {
-            // `extldi r30, r11, 64,32` -- the physics entity word in the HIGH dword.
-            const u64 lu64DeformationBodyId =
-                static_cast<u64>(static_cast<u32>(GetPhysicsEntityId(liVehicle))) << 32;
+            CgsPhysics::RigidBodyId   lRemovedBodyId = GetTrafficRigidBodyId(liRemovedTraffic);   // :3839
+            CgsSceneManager::EntityId lPropColEntityId = lRemovedBodyId.GetEntityId();            // :3840
+            CgsPhysics::RigidBodyId   lPropColBodyId = lRemovedBodyId;                            // :3841
 
-            // ...and the same word with the simulation owner byte spliced in (see the banner).
-            const u32 luSimEntityWord =
-                (static_cast<u32>(lu64DeformationBodyId >> 32) & 0x00FFFFFFu)
-                | (KU_ENTITYTYPE_PHYSICS_VEHICLE << 24);
+            lPropColEntityId.SetOwner(KU_ENTITYTYPE_PHYSICS_VEHICLE);
+            lPropColBodyId.SetEntityId(lPropColEntityId);
+            lpOutputRequestInterface->RemoveRigidBody(lPropColBodyId, false);
 
-            CgsPhysics::PhysicsSimulationIO::InRemoveRigidBody lRemoveBody;
-            lRemoveBody.mID = (static_cast<u64>(luSimEntityWord) << 32)
-                              | (lu64DeformationBodyId & 0xFFFFFFFFull);
-            lRemoveBody.mbFailIfRigidBodyNotFound = false;                 // `stb r16(0), var_388`
-            lpOutputRequestInterface->GetRemoveRigidBodyQueue()->AddEvent(lRemoveBody);
-
-            CGS_ASSERT_AT(liVehicle < KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC,
-                       "liVehicle < ku8TotalMaxNumPhysicalTraffic", BRN_PHYSICALTRAFFICMANAGER_H_FILE, 741);
-            const u8 lu8Type = mpaTrafficVehicles[liVehicle].mu8PhysicalType;
-            CGS_ASSERT_AT(lu8Type < PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_COUNT,
-                       "leType < E_PHYSICAL_TRAFFIC_TYPE_COUNT", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_REMOVE_FILE, 3920);
-            if (lu8Type != PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_SIMPLE)
+            if (!GetTrafficVehicle(liRemovedTraffic)->IsSimple())
             {
-                // THE DEFORMATION ID KEEPS THE TRAFFIC OWNER -- no 0x0C splice here.
-                lpDeformationInterface->RemoveDeformationModel(
-                        CgsPhysics::RigidBodyId(lu64DeformationBodyId));
+                lpDeformationInterface->RemoveDeformationModel(lRemovedBodyId);
             }
         }
 
-        // ---- 2. made simple ---------------------------------------------------------------------
-        for (s32 liTrafficIndex = mMadeSimpleTrafficVehicles.GetFirstNonZeroBit();
-             liTrafficIndex != TotalPhysicalTrafficBitArray::KI_INVALID_BITINDEX;
-             liTrafficIndex = mMadeSimpleTrafficVehicles.GetNextNonZeroBit(liTrafficIndex))
+        // A car demoted to a bare collision box keeps no deformation model.
+        for (liMadeSimpleTraffic = mMadeSimpleTrafficVehicles.GetFirstNonZeroBit(); liMadeSimpleTraffic >= 0;
+             liMadeSimpleTraffic = mMadeSimpleTrafficVehicles.GetNextNonZeroBit(liMadeSimpleTraffic))
         {
-            // A car demoted to a bare collision box keeps no deformation model.
-            lpDeformationInterface->RemoveDeformationModel(CgsPhysics::RigidBodyId(
-                    static_cast<u64>(static_cast<u32>(GetPhysicsEntityId(liTrafficIndex))) << 32));
+            CgsPhysics::RigidBodyId lRemovedBodyId = GetTrafficRigidBodyId(liMadeSimpleTraffic);   // :3878
+            lpDeformationInterface->RemoveDeformationModel(lRemovedBodyId);
         }
 
-        // ---- 3. added ---------------------------------------------------------------------------
-        for (s32 liTrafficIndex = mAddedTrafficVehicles.GetFirstNonZeroBit();
-             liTrafficIndex != TotalPhysicalTrafficBitArray::KI_INVALID_BITINDEX;
-             liTrafficIndex = mAddedTrafficVehicles.GetNextNonZeroBit(liTrafficIndex))
+        for (liAddedTraffic = mAddedTrafficVehicles.GetFirstNonZeroBit(); liAddedTraffic >= 0;
+             liAddedTraffic = mAddedTrafficVehicles.GetNextNonZeroBit(liAddedTraffic))
         {
-            CGS_ASSERT_AT(liTrafficIndex < KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC,
-                       "liVehicle < ku8TotalMaxNumPhysicalTraffic", BRN_PHYSICALTRAFFICMANAGER_H_FILE, 741);
-            PhysicalTrafficVehicle* lpVehicle = &mpaTrafficVehicles[liTrafficIndex];
-            const SimpleVehiclePhysics* lpBody = lpVehicle->mpVehicleBody;
+            CgsPhysics::NewRigidBody lNewRigidBody;                                                  // :3900
+            PhysicalTrafficVehicle*  lpTrafficVehicle = GetTrafficVehicle(liAddedTraffic);           // :3893
+            SimpleVehiclePhysics*    lpPhysics = lpTrafficVehicle->GetPhysics();                     // :3894
+            CgsPhysics::RigidBodyId  lTrafficRigidBodyId = GetTrafficRigidBodyId(liAddedTraffic);    // :3895
+            CgsSceneManager::EntityId lPropColEntityId;                                              // :3897
+            CgsPhysics::RigidBodyId  lPropColBodyId;                                                 // :3898
+            CgsPhysics::PhysicsSimulationIO::InAddRigidBody lNewBodyEvent;                           // :3901
 
-            const u64 lu64PhysicsBodyId =
-                static_cast<u64>(static_cast<u32>(GetPhysicsEntityId(liTrafficIndex))) << 32;
+            lNewRigidBody.mTransform       = lpPhysics->GetTransform();
+            lNewRigidBody.mAngularVelocity = lpPhysics->GetAngularVelocity();
+            lNewRigidBody.mVelocity        = lpPhysics->GetLinearVelocity();
+            lNewRigidBody.mbSpy            = true;
 
-            CGS_ASSERT_AT(mUsedTrafficVehicles.IsBitSet(static_cast<u32>(liTrafficIndex)),
-                       "Vehicle was removed before it had finished being added", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_H, 382);            // :3920
+            CGS_ASSERT_STREAM_AT(mUsedTrafficVehicles.IsBitSet(liAddedTraffic),
+                                 "Vehicle was removed before it had finished being created, ID " << CgsDev::E_PRINTMODE_HEXONCE << static_cast<u32>(maTrafficEntityIDs[liAddedTraffic])
+                                 << ", index " << liAddedTraffic << "\n",
+                                 CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_REMOVE_FILE, 3920);
 
-            // A DEFAULT-CONSTRUCTED Inertia is what the console builds on the stack first
-            // ({1,1,1,0} / 1 / 1 / FLT_MAX / FLT_MAX / 0 / 0), then overwrites.
-            rw::physics::Inertia lInertia;
-            ComputeTrafficVehicleInertia(liTrafficIndex, &lInertia);
+            ComputeTrafficVehicleInertia(liAddedTraffic, &lNewRigidBody.mInertia);
 
-            CgsPhysics::PhysicsSimulationIO::InAddRigidBody lAddBody;
-            lAddBody.mRigidBody.GetObjectPointer()->mTransform       = lpBody->GetTransform();
-            lAddBody.mRigidBody.GetObjectPointer()->mVelocity        = lpBody->GetLinearVelocity();
-            lAddBody.mRigidBody.GetObjectPointer()->mAngularVelocity = lpBody->GetAngularVelocity();
-            lAddBody.mRigidBody.GetObjectPointer()->mInertia         = lInertia;
-            lAddBody.mRigidBody.GetObjectPointer()->mbSpy            = true;                    // `stb r9(1), var_2E0`
-            lAddBody.meState                     = rw::physics::ACTIVE_BODY;// `stw r11(4), var_180`
+            lNewBodyEvent.meState    = rw::physics::ACTIVE_BODY;
+            lNewBodyEvent.mRigidBody = lNewRigidBody;
 
-            const u32 luSimEntityWord =
-                (static_cast<u32>(lu64PhysicsBodyId >> 32) & 0x00FFFFFFu)
-                | (KU_ENTITYTYPE_PHYSICS_VEHICLE << 24);
-            lAddBody.mID = (static_cast<u64>(luSimEntityWord) << 32)
-                           | (lu64PhysicsBodyId & 0xFFFFFFFFull);
-            lpOutputRequestInterface->GetRequiredRigidBodiesQueue()->AddEvent(lAddBody);
+            lPropColEntityId = lTrafficRigidBodyId.GetEntityId();
+            lPropColEntityId.SetOwner(KU_ENTITYTYPE_PHYSICS_VEHICLE);
+            lPropColBodyId = lTrafficRigidBodyId;
+            lPropColBodyId.SetEntityId(lPropColEntityId);
+            lNewBodyEvent.mID = lPropColBodyId;
+            lpOutputRequestInterface->CreateNewRigidBody(lNewBodyEvent);
 
-            // IsFullyPhysical() carries the h:382 range assert (ARTIST 0x825F2CC0..0x825F2CE8).
-            if (lpVehicle->IsFullyPhysical())
+            if (lpTrafficVehicle->IsFullyPhysical())
             {
-                // The second `lbz +0x32` + "IsFullyPhysical()" assert pair IS the inlined
-                // PhysicalTrafficVehicle::GetFullTrafficPhysics @0x825C0148.
-                TrafficPhysics* lpFullTrafficPhysics = lpVehicle->GetFullTrafficPhysics();
+                TrafficPhysics* lpFullTrafficPhysics = lpTrafficVehicle->GetFullTrafficPhysics();    // :3945
 
-                // `srwi r10,r31,24 ; cmplwi 2 ; bne` then the maTrafficEntityIDs lookup -- the
-                // physics id is mapped back to the GLOBAL id the deformation module knows.
-                CgsSceneManager::EntityId lGlobalEntityId;
-                lGlobalEntityId = static_cast<u32>(lu64PhysicsBodyId >> 32);
-                if ((static_cast<u32>(lGlobalEntityId) >> 24) == KU_ENTITYTYPE_TRAFFIC_VEHICLE)
-                {
-                    lGlobalEntityId = maTrafficEntityIDs[(static_cast<u32>(lGlobalEntityId) >> 10) & 0x3FFFu];
-                }
-
-                // NOT the race car's argument set: the traffic post carries the body's REAL
-                // velocities, zero damage, reset type -1 and NO swept-sphere tests.
                 lpDeformationInterface->AddDeformationModel(
-                        maTrafficCarModelHandles[liTrafficIndex],
-                        CgsPhysics::RigidBodyId(lu64PhysicsBodyId),
-                        lGlobalEntityId,
+                        maTrafficCarModelHandles[liAddedTraffic],
+                        lTrafficRigidBodyId,
+                        GetGlobalEntityIDFromPhysicsEntityID(lTrafficRigidBodyId.GetEntityId()),
                         lpFullTrafficPhysics,
                         lpFullTrafficPhysics->GetAttribs()->mBaseAttribs.mCOMOffset,
-                        lpBody->GetTransform(),
-                        lpBody->GetLinearVelocity(),
-                        lpBody->GetAngularVelocity(),
+                        lpFullTrafficPhysics->GetTransform(),
+                        lpFullTrafficPhysics->GetLinearVelocity(),
+                        lpFullTrafficPhysics->GetAngularVelocity(),
                         0.0f,
                         static_cast<Deformation::DeformationResetType>(-1),
                         false);

@@ -236,16 +236,16 @@ namespace Vehicle
         lInfo.mRaceCarATransform = lInfo.mpRaceCarA->GetTransform();
         lInfo.mRaceCarBTransform = lInfo.mpRaceCarB->GetTransform();
         lInfo.mfAngleBetweenCars = rw::math::fpu::Abs(rw::math::vpu::AngleBetweenVectors(lInfo.mRaceCarATransform.At(), lInfo.mRaceCarBTransform.At()));
-        lInfo.meImpactType = E_IMPACT_NONE;
+        lInfo.mfRaceCarASpeed = rw::math::vpu::Magnitude(lInfo.mpRaceCarA->mLastLinearVelocity);
+        lInfo.mfRaceCarBSpeed = rw::math::vpu::Magnitude(lInfo.mpRaceCarB->mLastLinearVelocity);
         lInfo.mbCrashRaceCarA = false;
         lInfo.mbCrashRaceCarB = false;
+        lInfo.meImpactType = E_IMPACT_NONE;
         lInfo.mbPlayerWonImpact = false;
         lInfo.meAggressorActiveRaceCarIndex = static_cast<EActiveRaceCarIndex>(-1);
         lInfo.meVictimActiveRaceCarIndex = static_cast<EActiveRaceCarIndex>(-1);
         lInfo.muImpactScore = 0;
         lInfo.meImpactSitutation = E_IMPACT_SITUATION_INVALID;
-        lInfo.mfRaceCarASpeed = rw::math::vpu::Magnitude(lInfo.mpRaceCarA->mLastLinearVelocity);
-        lInfo.mfRaceCarBSpeed = rw::math::vpu::Magnitude(lInfo.mpRaceCarB->mLastLinearVelocity);
 
         CGS_ASSERT_AT(!(lInfo.mbRaceCarAIsPlayer && lInfo.mbRaceCarBIsPlayer), "!(lInfo.mbRaceCarAIsPlayer && lInfo.mbRaceCarBIsPlayer)",
                       CGS_ARTIST_FILE, 6405);
@@ -327,7 +327,7 @@ namespace Vehicle
             if (lbPlayerInvolvedInImpact)
             {
                 BrnGameState::GameStateModuleIO::VehicleImpactEvent lVehicleImpactEvent;
-                BrnGameState::GameStateModuleIO::GameEventQueue* lpGameEventQueue = lpVehicleOutputInterface->GetGameEventQueue();
+                BrnGameState::GameStateModuleIO::GameEventQueue* lpGameEventQueue;
                 s32 liPlayerIndex = -1;
                 s32 liOtherIndex = -1;
 
@@ -355,12 +355,13 @@ namespace Vehicle
                 lpAggressiveDrivingFlags->mbPlayerWonSlamThisFrame |= lInfo.mbPlayerWonImpact;
                 lpAggressiveDrivingFlags->mbPlayerLostSlamThisFrame |= !lInfo.mbPlayerWonImpact;
 
-                if (muTakedownEventsThisFrame < 32)
+                if (miTakedownEventsThisFrame < 32)
                 {
-                    ++muTakedownEventsThisFrame;
+                    ++miTakedownEventsThisFrame;
                     lVehicleImpactEvent.meImpactType = lInfo.meImpactType;
                     lVehicleImpactEvent.meAggressorActiveRaceCarIndex = lInfo.meAggressorActiveRaceCarIndex;
                     lVehicleImpactEvent.meVictimActiveRaceCarIndex = lInfo.meVictimActiveRaceCarIndex;
+                    lpGameEventQueue = lpVehicleOutputInterface->GetGameEventQueue();
                     lpGameEventQueue->AddGameEvent(lVehicleImpactEvent);
                 }
             }
@@ -1028,14 +1029,14 @@ namespace Vehicle
         lJoiningVector = lpInfo->mRaceCarBTransform.Pos() - lpInfo->mRaceCarATransform.Pos();
         if (rw::math::vpu::Dot(lJoiningVector, lpInfo->mRaceCarATransform.At()) >= rw::math::vpu::GetVecFloat_Zero())
         {
-            lpInfo->meAggressorActiveRaceCarIndex = lpInfo->meActiveRaceCarIndexA;
             lpInfo->meVictimActiveRaceCarIndex = lpInfo->meActiveRaceCarIndexB;
+            lpInfo->meAggressorActiveRaceCarIndex = lpInfo->meActiveRaceCarIndexA;
             lpInfo->mbPlayerWonImpact = lpInfo->mbRaceCarAIsPlayer;
         }
         else
         {
-            lpInfo->meVictimActiveRaceCarIndex = lpInfo->meActiveRaceCarIndexA;
             lpInfo->meAggressorActiveRaceCarIndex = lpInfo->meActiveRaceCarIndexB;
+            lpInfo->meVictimActiveRaceCarIndex = lpInfo->meActiveRaceCarIndexA;
             lpInfo->mbPlayerWonImpact = lpInfo->mbRaceCarBIsPlayer;
         }
 
@@ -2062,7 +2063,7 @@ namespace Vehicle
         // this call, 0x8263C640 stores +172612. Not moved next to the other sub-constructors.
         mStuntOffencesManager.Construct();   // +44240
 
-        muTakedownEventsThisFrame = 0;;  // +172612
+        miTakedownEventsThisFrame = 0;  // +172612
         mpTractionLineStreamProducer = 0;;  // +172584 (renamed at the carve: the console `stwx 0` here null-stores the DWARF :1075 POINTER)
 
         mbInOnlineGameModeStartLine = false;;  // +172318
@@ -3683,7 +3684,7 @@ namespace Vehicle
 // -------------------------------------------------------------------------------------------------
 // THE WALK, verbatim (r28 == this, r20 == lpContactSpies, f30 == lfTimeStep):
 //
-//   0x82646CD0  stwx 0, this+0x2A244          -> muTakedownEventsThisFrame = 0   (+172612)
+//   0x82646CD0  stwx 0, this+0x2A244          -> miTakedownEventsThisFrame = 0   (+172612)
 //   0x82646CD8  lwz  r19, 8(r20)              -> liNumContacts = mRaceCarContactQueue.GetLength()
 //                                                (the queue is ContactSpyData's FIRST member, so
 //                                                the queue pointer IS lpContactSpies; +8 is the
@@ -3785,7 +3786,7 @@ namespace Vehicle
         //   anything on this file, the spy factory, or the deformation contact fix-ups -- all four
         //   were re-verified store-for-store against the console this wave and are faithful.
         // -------------------------------------------------------------------------------------
-        muTakedownEventsThisFrame = 0;                                          // 0x82646CD0
+        miTakedownEventsThisFrame = 0;                                          // 0x82646CD0
 
         const ContactSpy::ContactSpyData::RaceCarContactQueue* lpRaceCarContactSpyQueue =
             lpContactSpies->GetRaceCarContacts();
@@ -4018,282 +4019,169 @@ namespace BrnPhysics
 namespace Vehicle
 {
     void VehicleManager::ProcessCreateEvents(const VehicleInputInterface* lpInputInterface,
-                                             VehicleOutputRequestInterface* lpOutputInterface,
+                                             VehicleOutputRequestInterface* lpRequestOutputInterface,
                                              VehicleManagerOutputInterface* lpManagerOutputInterface,
                                              Deformation::DeformationInputInterface* lpDeformationInterface)
     {
-        const VehicleInputInterface::CreateRaceCarEventQueue* lpQueue =
-            lpInputInterface->GetCreateRaceCarEventQueue();
+        VehicleAttribs      lVehicleAttribs;         // :1270
+        Vector3             laWheelPositions[6];     // :1271
+        f32                 lafWheelRadii[6];        // :1272
+        CreateVehicleResult lResult;                 // :1273
+        CreateRaceCarEvent  lEvent;                  // :1274
+        const VehicleInputInterface::CreateRaceCarEventQueue* lpCreateEvents = lpInputInterface->GetCreateRaceCarEventQueue();   // :1275
+        Deformation::StreamedDeformationSpec* lpDeformationModel;   // :1276
+        EActiveRaceCarIndex leActiveRaceCarIndex;    // :1279
+        s32                 i;                       // :1280
 
-        // The bound is re-read every iteration (`lwz r10,8(r10)` at 0x826177F4). Live test.
-        for (s32 liEvent = 0; liEvent < lpQueue->GetLength(); ++liEvent)
+        for (i = 0; i < lpCreateEvents->GetLength(); ++i)
         {
-            // The console copies the whole 0xA0-byte record to the stack before touching it
-            // (0x826169B4..0x82616A58) and then reads only the copy. Reproduced by value.
-            const CreateRaceCarEvent lEvent = lpQueue->GetEvent(liEvent);
+            lEvent = lpCreateEvents->GetEvent(i);
+            leActiveRaceCarIndex = static_cast<EActiveRaceCarIndex>(lEvent.mVolumeInstanceID.GetEntityIDEntityIndex());
 
-            const u32 luEntityWord = static_cast<u32>(lEvent.mVolumeInstanceID.muId >> 32);
-            const u32 luOwner      = luEntityWord >> 24;
-            const u32 luRaceCar    = lEvent.mVolumeInstanceID.GetEntityIDEntityIndex();
+            maRaceCarModelHandles[leActiveRaceCarIndex]         = lEvent.mModelHandle;
+            maRaceCarGraphicsModelHandles[leActiveRaceCarIndex] = lEvent.mGraphicsHandle;
 
-            // `stdx r11,r28,r24` / `stdx r10,r9,r24` -- the two latches happen BEFORE the asserts.
-            maRaceCarModelHandles[luRaceCar]         = lEvent.mModelHandle;
-            maRaceCarGraphicsModelHandles[luRaceCar] = lEvent.mGraphicsHandle;
+            CGS_ASSERT_AT(lEvent.mVolumeInstanceID.GetEntityIDOwner() == 1u,
+                "lEvent.mVolumeInstanceID.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR", CGS_ARTIST_FILE, 1303);
+            CGS_ASSERT_AT(leActiveRaceCarIndex < 8, "leActiveRaceCarIndex < ku8MaxNumRaceCars", CGS_ARTIST_FILE, 1304);
+            CGS_ASSERT_AT(!mUsedRaceCars.IsBitSet(leActiveRaceCarIndex), "Race Car Index Already Used", CGS_ARTIST_FILE, 1305);
+            CGS_ASSERT_AT(lEvent.mModelHandle.mpResourceMemory != 0, "lEvent.mModelHandle.GetResource() != NULL", CGS_ARTIST_FILE, 1307);
 
-            CGS_ASSERT_AT(luOwner == 1u,
-                "lEvent.mVolumeInstanceID.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR", CGS_ARTIST_FILE, 1303); // :1303
-            CGS_ASSERT_AT(luRaceCar < 8u, "leActiveRaceCarIndex < ku8MaxNumRaceCars", CGS_ARTIST_FILE, 1304);               // :1304
-            CGS_ASSERT_AT(!mUsedRaceCars.IsBitSet(luRaceCar), "Race Car Index Already Used", CGS_ARTIST_FILE, 1305);
-            CGS_ASSERT_AT(lEvent.mModelHandle.mpResourceMemory != 0,
-                       "lEvent.mModelHandle.GetResource() != NULL", CGS_ARTIST_FILE, 1307);
-
-            // ---- the player arm -----------------------------------------------------------
-            // `lwz r11,[this+172204] ; cmpw r27,r11 ; bne` then the OR of 0x20 into the stunt
-            // manager's +0x28. Both reached by name.
-            if (static_cast<s32>(luRaceCar) == static_cast<s32>(mePlayerActiveRaceCarIndex))
+            if (leActiveRaceCarIndex == mePlayerActiveRaceCarIndex)
             {
                 mStuntOffencesManager.SetCurrentRaceCarState(E_CURRENT_CAR_STATE_CAR_HAS_BEEN_RESET);
             }
 
-            // ---- the AttribSys chase ------------------------------------------------------
-            // Each generated ctor below IS the console's inlined sequence, exactly as the
-            // BrnSimpleVehiclePhysics.cpp:786 precedent spells it:
-            //   Attrib::FindCollection(hash64("burnoutcarasset"), event.mCarAssetAttribKey)
-            //     -> Attrib::Instance -> DefaultDataArea(0x228) when the collection has no layout
-            //     -> RefSpec at +0x158 -> RefSpec::GetCollection -> physicsvehiclehandling
-            VehicleAttribs lVehicleAttribs;
-            {
-                Attrib::Gen::burnoutcarasset lCarAsset(lEvent.mCarAssetAttribKey, NULL);
-                Attrib::Gen::physicsvehiclehandling lHandling(
-                    const_cast<Attrib::Collection*>(
-                        lCarAsset.GetPhysicsVehicleHandlingRefSpec()->GetCollection()), NULL);
+            Attrib::Gen::burnoutcarasset        lBaseCarAsset(lEvent.mCarAssetAttribKey, 0);                                    // :1314
+            Attrib::Gen::physicsvehiclehandling lHandling(const_cast<Attrib::Collection*>(
+                lBaseCarAsset.PhysicsVehicleHandlingAsset().GetCollection()), 0);                                               // :1315
 
-                lVehicleAttribs.Construct();
-                // By value (DWARF VehicleAttribs.h:1235): the checked copy-ctor @0x825BDB88 builds the argument and
-                // the callee destroys it.
-                lVehicleAttribs.SetupAttribs(lHandling);
-            }
-            // `ld r10,var_860 ; std r10,var_148` == VehicleAttribs + 0x358 (mAttribsKey).
+            lVehicleAttribs.Construct();
+            lVehicleAttribs.SetupAttribs(lHandling);
             lVehicleAttribs.mAttribsKey = lEvent.mCarAssetAttribKey;
 
-            // ---- the deformation spec -----------------------------------------------------
-            // `lwzx r11,r28,r24 ; lwz r28,0(r11)` -- the SafeResourceHandle double deref
-            // (mpResourceMemory, then the SmallResource's main-memory pointer).
-            CGS_ASSERT_AT(maRaceCarModelHandles[luRaceCar].mpResourceMemory != 0,
-                       "maRaceCarModelHandles[leActiveRaceCarIndex].GetResource() != NULL", CGS_ARTIST_FILE, 1324);
-            Deformation::StreamedDeformationSpec* lpSpec =
-                *reinterpret_cast<Deformation::StreamedDeformationSpec* const*>(
-                     maRaceCarModelHandles[luRaceCar].mpResourceMemory);
+            CGS_ASSERT_AT(maRaceCarModelHandles[leActiveRaceCarIndex].GetResource() != 0,
+                          "maRaceCarModelHandles[leActiveRaceCarIndex].GetResource() != NULL", CGS_ARTIST_FILE, 1324);
+            lpDeformationModel = *reinterpret_cast<Deformation::StreamedDeformationSpec* const*>(
+                maRaceCarModelHandles[leActiveRaceCarIndex].mpResourceMemory);
+            lpDeformationModel->TransformToNewCOMSpace(lVehicleAttribs.mBaseAttribs.mCOMOffset);
+            CGS_ASSERT_AT(lpDeformationModel != 0, "lpDeformationModel != NULL", CGS_ARTIST_FILE, 1329);
 
-            lpSpec->TransformToNewCOMSpace(lVehicleAttribs.mBaseAttribs.mCOMOffset);
-            CGS_ASSERT_AT(lpSpec != 0, "lpDeformationModel != NULL", CGS_ARTIST_FILE, 1329);
-
-            // ---- the wheel walk (skipped when the event disables the physics-state reset) ---
-            Vector3 lvHandlingBodyOffset;
-            lvHandlingBodyOffset.mV.v[0] = 0.0f; lvHandlingBodyOffset.mV.v[1] = 0.0f;
-            lvHandlingBodyOffset.mV.v[2] = 0.0f; lvHandlingBodyOffset.mV.v[3] = 0.0f;   // `vmr128 v125,v123(0)`
-
-            Vector3 lavWheelPositions[4];
-            f32     lafWheelRadii[4];
-
-            if (!lEvent.mbDisablePhysicsStateReset)   // `lbz r11,var_83C ; cmplwi 0 ; bne`
+            // The mean wheel position moves the centre of mass, unless the event keeps the physics state.
+            Vector3 lHandlingBodyOffset = vpu::GetVector3_Zero();   // :1329
+            if (!lEvent.mbDisablePhysicsStateReset)
             {
-                for (s32 liWheel = 0; liWheel < 4; ++liWheel)
+                u8      luWheelIdx;               // :1335
+                u8      luWheelCount = 4;         // :1336
+                Vector3 lAverageWheelPosition;    // :1337
+
+                lAverageWheelPosition.SetZero();
+                for (luWheelIdx = 0; luWheelIdx < luWheelCount; ++luWheelIdx)
                 {
-                    // The console emits StreamedDeformationSpec::GetWheelSpec's own bound
-                    // tripwire twice per iteration (once per member read), inlined.
-                    CGS_ASSERT_AT(liWheel < 4, "liWheel < eNumWheels", CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_H_FILE, 257);
-                    lavWheelPositions[liWheel] = lpSpec->maWheelSpecs[liWheel].mPosition;
-
-                    lvHandlingBodyOffset =
-                        rw::math::vpu::Add(lvHandlingBodyOffset, lavWheelPositions[liWheel]);
-
-                    CGS_ASSERT_AT(liWheel < 4, "liWheel < eNumWheels", CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_H_FILE, 257);
-                    // `vspltw v13,v13,1` == lane .y of maWheelSpecs[i].mScale, halved.
-                    lafWheelRadii[liWheel] = 0.5f * lpSpec->maWheelSpecs[liWheel].mScale.mV.v[1];
+                    laWheelPositions[luWheelIdx] = lpDeformationModel->GetWheelSpec(luWheelIdx)->mPosition;
+                    lafWheelRadii[luWheelIdx]    = lpDeformationModel->GetWheelSpec(luWheelIdx)->mScale.Y() * 0.5f;
+                    lAverageWheelPosition += laWheelPositions[luWheelIdx];
                 }
-
-                // `v125 = v125 * (1/4)` -- the VMX reciprocal expansion of a divide by 4.0f.
-                lvHandlingBodyOffset = lvHandlingBodyOffset / 4.0f;
-
-                // `vaddfp128 v0,v13,v125 ; stvx128 v0,r0,&attribs+0x20`
-                lVehicleAttribs.mBaseAttribs.mCOMOffset =
-                    rw::math::vpu::Add(lVehicleAttribs.mBaseAttribs.mCOMOffset, lvHandlingBodyOffset);
+                lAverageWheelPosition /= VecFloat(4.0f);   // 0x8208FA0C
+                lHandlingBodyOffset = lAverageWheelPosition;
+                lVehicleAttribs.mBaseAttribs.mCOMOffset += lHandlingBodyOffset;
             }
 
-            // ---- the solid-box inertia tensor (see the banner) -----------------------------
-            const Vector3 lvBoxDimensions =
-                (rw::math::vpu::Add(lpSpec->mHandlingBodyDimensions,
-                                    AbsPerLane(lVehicleAttribs.mBaseAttribs.mCOMOffset))) * 2.0f;
+            CgsPhysics::PhysicsSimulationIO::InAddRigidBody lNewBodyEvent;   // :1357
+            rw::physics::Inertia lInertia;       // :1359
+            Vector3              lInertialTensor;   // :1360
+            Vector3              lBoxExtent;     // :1361
+            VecFloat             lfMass;         // :1362
+            VecFloat             lfOne;          // :1363
 
-            // `lvx128 v0,&attribs+0x70 ; vspltw v0,v0,0` -- lane .x of the packed mass register.
-            const f32 lfMass =
-                lVehicleAttribs.mBaseAttribs.mvMass_TimeForFullBrakeRecip_MaxSpeed_DownForce.mV.v[0];
-            const f32 lfCoeff = (1.0f / 12.0f) * lfMass;
+            // A solid box about its centre: mass / 12 (0x82094724) times the sum of two squared sides per axis.
+            lfOne      = 1.0f;
+            lfMass     = 1.0f / 12.0f;
+            lfMass    *= lVehicleAttribs.mBaseAttribs.GetMass();
+            lBoxExtent = (lpDeformationModel->mHandlingBodyDimensions + vpu::Abs(lVehicleAttribs.mBaseAttribs.mCOMOffset)) * 2.0f;
+            lInertia.SetAngularDrag(kfVehicleDefaultAngularDrag);
+            lInertia.SetLinearDrag(kfVehicleDefaultLinearDrag);
+            lInertia.SetMaxLinearVelocity(kfVehicleDefaultMaxLinearVelocity);
+            lInertia.SetMaxAngularVelocity(kfVehicleDefaultMaxAngularVelocity);
+            lInertia.SetInverseMass(1.0f / lVehicleAttribs.mBaseAttribs.GetMass());
 
-            const f32 lfXX = lvBoxDimensions.mV.v[0] * lvBoxDimensions.mV.v[0];
-            const f32 lfYY = lvBoxDimensions.mV.v[1] * lvBoxDimensions.mV.v[1];
-            const f32 lfZZ = lvBoxDimensions.mV.v[2] * lvBoxDimensions.mV.v[2];
+            lInertialTensor.X() = lfOne / (lfMass * (lBoxExtent.Y() * lBoxExtent.Y() + lBoxExtent.Z() * lBoxExtent.Z()));
+            lInertialTensor.Y() = lfOne / (lfMass * (lBoxExtent.X() * lBoxExtent.X() + lBoxExtent.Z() * lBoxExtent.Z()));
+            lInertialTensor.Z() = lfOne / (lfMass * (lBoxExtent.X() * lBoxExtent.X() + lBoxExtent.Y() * lBoxExtent.Y()));
+            lInertia.SetInverseInertia(lInertialTensor);
+            lNewBodyEvent.mID.Set(lEvent.mVolumeInstanceID.GetEntityId(), 0, 0);
 
-            Vector3 lvInverseInertia;
-            lvInverseInertia.mV.v[0] = 1.0f / (lfCoeff * (lfYY + lfZZ));
-            lvInverseInertia.mV.v[1] = 1.0f / (lfCoeff * (lfXX + lfZZ));
-            lvInverseInertia.mV.v[2] = 1.0f / (lfCoeff * (lfXX + lfYY));
-            // Lane .w is NEVER written by the console: the three `vrlimi128` inserts touch
-            // lanes 0, 1 and 2 only, so v126's .w carries whatever the previous iteration left.
-            // Reproduced as an explicit zero rather than as uninitialised stack -- the lane is
-            // the Vector3 pad and nothing downstream reads it.
-            lvInverseInertia.mV.v[3] = 0.0f;
-
-            rw::physics::Inertia lSeatInertia;
-            lSeatInertia.SetLinearDrag(kfVehicleDefaultLinearDrag);            // stfs -> block +0x20
-            lSeatInertia.SetAngularDrag(kfVehicleDefaultAngularDrag);           //         block +0x24
-            lSeatInertia.SetMaxLinearVelocity(kfVehicleDefaultMaxLinearVelocity);   // block +0x18
-            lSeatInertia.SetMaxAngularVelocity(kfVehicleDefaultMaxAngularVelocity); // block +0x1C
-            lSeatInertia.SetInverseMass(1.0f / lfMass);          //         block +0x10
-            // Sets +0x00 AND recomputes +0x14 as 1/min(diag) -- which is exactly the console's
-            // `stvx128 v126 ; fcmpu/blt/fmr min-of-three ; fdivs 1.0f ; stfs +0x14` pair.
-            lSeatInertia.SetInverseInertia(lvInverseInertia);
-
-            // ---- the simulation copy: a softer tensor and 10,000x the drag ------------------
-            rw::physics::Inertia lSimInertia = lSeatInertia;
-            lSimInertia.SetInverseInertia(lvInverseInertia * 1.2f);
-            lSimInertia.SetLinearDrag(0.1f);
-            lSimInertia.SetAngularDrag(0.1f);
-
-            // ---- post the body into the simulation request channel -------------------------
-            // Its ONLY consumer is PhysicsModule::BridgeVehicleManagerToSimulation_PostScene
-            // @0x825AB408, a DELIBERATELY INERT gate, and PostSceneUpdate destroys the VehManager
-            // buffer in the same call that creates it -- so on this build the post is a producer
-            // into a buffer nothing drains, BY THE CONSOLE'S OWN DESIGN. Reproduced as shipped.
             {
-                CgsPhysics::PhysicsSimulationIO::InAddRigidBody lAddBody;
-                // `clrlwi r11,r8,8 ; oris r11,r11,0xB00 ; sldi r11,r11,32` -- the entity word with
-                // its owner byte replaced by 0x0B (E_ENTITYTYPE_PROP_COLLISION_RACECAR), promoted
-                // into the handle's high dword. The symmetric partner of ProcessRemoveEvents'.
-                lAddBody.mID = static_cast<u64>((luEntityWord & 0x00FFFFFFu) | 0x0B000000u) << 32;
-                lAddBody.mRigidBody.GetObjectPointer()->mTransform       = lEvent.mInitialTransform;
-                lAddBody.mRigidBody.GetObjectPointer()->mVelocity        = lEvent.mInitialVelocity;
-                lAddBody.mRigidBody.GetObjectPointer()->mAngularVelocity = lEvent.mAngularVelocity;
-                lAddBody.mRigidBody.GetObjectPointer()->mInertia         = lSimInertia;
-                lAddBody.mRigidBody.GetObjectPointer()->mbSpy            = true;    // `li r29,1 ; stb r29,var_680`
-                lAddBody.meState = rw::physics::ACTIVE_BODY;    // `li r11,4 ; stw r11,var_670`
-                lpOutputInterface->GetRequiredRigidBodiesQueue()->AddEvent(lAddBody);
+                // The dummy body the simulation moves: a softer tensor (1.2, 0x82009B84) and more drag (0.1, 0x82004014).
+                CgsPhysics::PhysicsSimulationIO::InAddRigidBody lNewDummyBodyEvent;    // :1396
+                CgsPhysics::NewRigidBody lNewDummyRigidBody;                           // :1397
+                CgsSceneManager::EntityId lDummyRaceCarEntityId = lEvent.mVolumeInstanceID.GetEntityId();   // :1409
+
+                lNewDummyRigidBody.mTransform       = lEvent.mInitialTransform;
+                lNewDummyRigidBody.mVelocity        = lEvent.mInitialVelocity;
+                lNewDummyRigidBody.mAngularVelocity = lEvent.mAngularVelocity;
+                lNewDummyRigidBody.mInertia         = lInertia;
+                lNewDummyRigidBody.mInertia.SetAngularDrag(0.1f);
+                lNewDummyRigidBody.mInertia.SetLinearDrag(0.1f);
+                lNewDummyRigidBody.mInertia.SetInverseInertia(lInertialTensor * 1.2f);
+                lNewDummyRigidBody.mbSpy            = true;
+
+                lNewDummyBodyEvent.meState    = rw::physics::ACTIVE_BODY;
+                lNewDummyBodyEvent.mRigidBody = lNewDummyRigidBody;
+                lDummyRaceCarEntityId.SetOwner(0xB);   // E_ENTITYTYPE_PROP_COLLISION_RACECAR
+                lNewDummyBodyEvent.mID.Set(lDummyRaceCarEntityId, 0, 0);
+                lpRequestOutputInterface->CreateNewRigidBody(lNewDummyBodyEvent);
             }
 
-            // ---- the seat ------------------------------------------------------------------
-            CgsGeometric::AxisAlignedBox lAABB;
-            lpSpec->GetBoundingBox(lAABB);
+            CgsGeometric::AxisAlignedBox lCarAABB;   // :1420
+            lpDeformationModel->GetBoundingBox(lCarAABB);
 
             if (!lEvent.mbDisablePhysicsStateReset)
             {
-                // THE VCALL AT CONSOLE VTABLE SLOT +0x30 (`lwz r11,0(r3) ; lwz r11,0x30(r11) ;
-                // mtctr ; bctrl` @0x82617224..0x8261724C) == RaceCarPhysics::Prepare @0x82639CB8.
-                // Eleven arguments, every one of them identified at the call site:
-                //   r4 = &lEvent.mInitialTransform     v1 = lEvent.mInitialVelocity
-                //   v2 = lEvent.mAngularVelocity       v3 = lvHandlingBodyOffset (the wheel mean)
-                //   v4 = lpSpec->mHandlingBodyDimensions
-                //   r5 = the AABB GetBoundingBox filled one instruction earlier
-                //   r6..r10 + stack@0x98 = lSeatInertia BY VALUE (six doublewords == 48 bytes)
-                //   stack@0xA4/0xAC/0xB4 = &lVehicleAttribs / lavWheelPositions / lafWheelRadii
-                //   stack@0xBF (a byte)  = lEvent.miCarStrengthStat
-                // Spelled as a plain member call: this tree reaches members BY NAME, never by
-                // console vtable slot (the host slot numbering is the compiler's).
-                // Breaker passes the exact 32-byte buffer filled by GetBoundingBox straight to
-                // Prepare in r5. All three physics declarations now use the canonical
-                // CgsGeometric::AxisAlignedBox type, so no bridge object or cast is involved.
-                maRaceCarVehicles[luRaceCar].Prepare(
-                    lEvent.mInitialTransform,
-                    lEvent.mInitialVelocity,
-                    lEvent.mAngularVelocity,
-                    lvHandlingBodyOffset,
-                    lpSpec->mHandlingBodyDimensions,
-                    lAABB,
-                    lSeatInertia,
-                    &lVehicleAttribs,
-                    lavWheelPositions,
-                    lafWheelRadii,
-                    static_cast<u8>(lEvent.miCarStrengthStat));
+                maRaceCarVehicles[leActiveRaceCarIndex].Prepare(lEvent.mInitialTransform, lEvent.mInitialVelocity, lEvent.mAngularVelocity,
+                    lHandlingBodyOffset, lpDeformationModel->mHandlingBodyDimensions, lCarAABB, lInertia, &lVehicleAttribs,
+                    laWheelPositions, lafWheelRadii, static_cast<u8>(lEvent.miCarStrengthStat));
             }
 
-            // ---- register the per-car debug component, once ---------------------------------
-            // `slwi r11,r27,10 ; add r11,r11,r24 ; addis r3,r11,2 ; addi r3,r3,0x7DC0`
-            // == this + 163264 + 1024*slot == &maRaceCarDebugComponent[slot].
-            if (!mabRaceCarDebugComponentRegistered[luRaceCar])
+            if (!mabRaceCarDebugComponentRegistered[leActiveRaceCarIndex])
             {
-                maRaceCarDebugComponent[luRaceCar].Register();
-                mabRaceCarDebugComponentRegistered[luRaceCar] = true;
+                maRaceCarDebugComponent[leActiveRaceCarIndex].Register();
+                mabRaceCarDebugComponentRegistered[leActiveRaceCarIndex] = true;
             }
 
-            // ---- THE BIT ---------------------------------------------------------------
-            // The four latches the console emits as one interleaved block (0x826173B8..0x826173E0):
-            // the result event, the live-car bit, the entity id and the handling-body id.
-            CGS_ASSERT_AT(luRaceCar < 8u, "Index: liRaceCar, Number of bits: 8", CGS_ARTIST_FILE_CGSBITARRAY_H, 222);   // CgsBitArray.h:222
+            mUsedRaceCars.SetBit(leActiveRaceCarIndex);
+            maRaceCarEntityIDs[leActiveRaceCarIndex]       = lEvent.mVolumeInstanceID.GetEntityId();
+            maRaceCarHandlingBodyIDs[leActiveRaceCarIndex] = lNewBodyEvent.mID;
 
-            CreateVehicleResult lResult;
             lResult.mVolumeInstanceID = lEvent.mVolumeInstanceID;
-            lResult.mbSuccess         = true;                        // `li r9,1 ; stb r9,var_818`
-
-            mUsedRaceCars.SetBit(luRaceCar);
-            maRaceCarEntityIDs[luRaceCar] = luEntityWord;
-            // `sldi r26,r8,32` -- the entity word promoted into the handle's HIGH dword, low dword
-            // zero. This is what makes the 4-byte `::RigidBodyId` stand-in the deformation events
-            // use lossless; see BrnVehicleManager_MaintenanceEvents.cpp's banner.
-            maRaceCarHandlingBodyIDs[luRaceCar] = static_cast<u64>(luEntityWord) << 32;
-
+            lResult.mbSuccess         = true;
             lpManagerOutputInterface->AddCreateVehicleResult(lResult);
 
-            AddRaceCarDeformationModel(lpDeformationInterface,
-                                       static_cast<s32>(luRaceCar),
-                                       lEvent.mInitialTransform,
-                                       lEvent.mfDeformAmount,
-                                       lEvent.meBaseDeformationType);
+            AddRaceCarDeformationModel(lpDeformationInterface, leActiveRaceCarIndex, lEvent.mInitialTransform,
+                                       lEvent.mfDeformAmount, lEvent.meBaseDeformationType);
 
-            maeRaceCarTypes[luRaceCar] = lEvent.meRaceCarType;   // `stwx r10,r28,r24`
-
-            // ---- the driver-control clear ---------------------------------------------------
-            // Byte for byte the SAME inlined VehicleDriver::ClearControls as ProcessRemoveEvents
-            // (0x82617420..0x8261748C vs 0x826163D4..0x82616444): the identical store set with the
-            // identical two omissions (+0x3A mbToggle, +0x44 meDriverType).
-            // DELETE-WHEN HONOURED 2026-08-11 (merge of the two create-drain waves):
-            // VehicleDriver::ClearControls now HAS a body (BrnVehicleDriver.cpp), recovered from
-            // these two inline sites together. The 28-store block that stood open here was checked
-            // field-for-field against it before the swap -- identical, omissions included -- and the
-            // call sits exactly where the console's inlined run did.
-            maRaceCarDrivers[luRaceCar].ClearControls();
+            maeRaceCarTypes[leActiveRaceCarIndex] = lEvent.meRaceCarType;
+            maRaceCarDrivers[leActiveRaceCarIndex].ClearControls();
 
             if (CgsDev::Message::gxMessageFilterFlags & 1)
             {
-                *CgsDev::Log::gpDebugPrint << "HIDE_ONLINE: " << "Created race car "
-                    << static_cast<s32>(luRaceCar) << ", type "
-                    << static_cast<s32>(maeRaceCarTypes[luRaceCar]) << "\n";
+                *CgsDev::Log::gpDebugPrint << "HIDE_ONLINE: " << "Created race car " << static_cast<s32>(leActiveRaceCarIndex)
+                    << ", type " << static_cast<s32>(maeRaceCarTypes[leActiveRaceCarIndex]) << "\n";
             }
 
-            // ---- the two hide arms ----------------------------------------------------------
-            if (lEvent.meRaceCarType == BrnWorld::E_RACE_CAR_TYPE_NETWORK)
+            // A network car stays hidden until its first update, except on the start line of an online mode.
+            if (lEvent.meRaceCarType == BrnWorld::E_RACE_CAR_TYPE_NETWORK && !mbInOnlineGameModeStartLine)
             {
-                // `lis/ori r10,0x2A11E ; lbzx r10,r24,r10 ; cmplwi 0 ; bne` -- 0x2A11E == 172318
-                // == mbInOnlineGameModeStartLine. A network car created while the online mode is
-                // sitting on the start line is NOT hidden.
-                if (!mbInOnlineGameModeStartLine)
+                mNetworkCarsRecievedFirstUpdate.UnSetBit(leActiveRaceCarIndex);
+                if (CgsDev::Message::gxMessageFilterFlags & 1)
                 {
-                    mNetworkCarsRecievedFirstUpdate.UnSetBit(luRaceCar); // this + 44728
-
-                    if (CgsDev::Message::gxMessageFilterFlags & 1)
-                    {
-                        *CgsDev::Log::gpDebugPrint << "HIDE_ONLINE: " << "Making network race car "
-                            << static_cast<s32>(luRaceCar) << ", type "
-                            << static_cast<s32>(maeRaceCarTypes[luRaceCar])
-                            << " hidden because it was just created\n";
-                    }
-                    SetNetworkRaceCarHidden(static_cast<EActiveRaceCarIndex>(luRaceCar), 1);
+                    *CgsDev::Log::gpDebugPrint << "HIDE_ONLINE: " << "Making network race car " << static_cast<s32>(leActiveRaceCarIndex)
+                        << ", type " << static_cast<s32>(maeRaceCarTypes[leActiveRaceCarIndex]) << " hidden because it was just created\n";
                 }
+                SetNetworkRaceCarHidden(leActiveRaceCarIndex, 1);
             }
-            else if (static_cast<s32>(luRaceCar) == static_cast<s32>(mePlayerActiveRaceCarIndex))
+            else if (leActiveRaceCarIndex == mePlayerActiveRaceCarIndex)
             {
-                // The console prints mePlayerActiveRaceCarIndex here, NOT the loop's slot
-                // (`lwz r10,var_9AC ; lwz r5,0(r10)` @0x82617768). They are equal on this branch,
-                // so the difference is invisible -- reproduced as written rather than "tidied".
                 if (CgsDev::Message::gxMessageFilterFlags & 1)
                 {
                     *CgsDev::Log::gpDebugPrint << "HIDE_ONLINE: "
@@ -4302,9 +4190,6 @@ namespace Vehicle
                 }
                 SetAllNetworkRaceCarsHidden(1);
             }
-
-            // The two Attrib::Instance destructors at 0x826177D8/0x826177E4 are the automatic
-            // destruction of lHandling and lCarAsset; the scope above is what expresses them.
         }
     }
 }

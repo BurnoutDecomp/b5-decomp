@@ -739,6 +739,12 @@ namespace Vehicle
 
         InRemoveRigidBodyQueue*        GetRemoveRigidBodyQueue()        { return &mRemoveRigidBodyQueue; }
         InAddRigidBodyQueue*           GetRequiredRigidBodiesQueue()    { return &mRequiredRigidBodiesQueue; }
+        // DWARF, by value: VehicleManager::ProcessCreateEvents copies the 192-byte event before AddEvent (0x826171B0).
+        s32 CreateNewRigidBody(CgsPhysics::PhysicsSimulationIO::InAddRigidBody lEvent)
+        {
+            mRequiredRigidBodiesQueue.AddEvent(lEvent);
+            return mRequiredRigidBodiesQueue.GetLength() - 1;
+        }
         InChangeRigidBodyInertiaQueue* GetChangeRigidBodyInertiaQueue() { return &mChangeRigidBodyInertiaQueue; }
 
         // Never called; bodied in BrnVehicleOutputInterface.cpp (a MOUNTED TU) and nothing but

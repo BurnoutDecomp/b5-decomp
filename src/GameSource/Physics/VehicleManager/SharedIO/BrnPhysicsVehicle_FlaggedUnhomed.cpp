@@ -25,8 +25,8 @@
 //   @0x825E5010  BaseEventQueue<PhysicalTrafficState>::AddEvent()   -> BaseEventQueue_PhysicalTrafficState_AddEvent.cpp
 //   @0x8254D8B8  BaseEventQueue<ImpactEvent>::GetEvent(s32)         -> BaseEventQueue_ImpactEvent_GetEvent.cpp
 //   @0x827B4D48  BaseEventQueue<TrafficRemovedEvent>::GetEvent(s32) -> BaseEventQueue_TrafficRemovedEvent_GetEvent.cpp
-//   @0x825B7AE8  CreatePhysicalTrafficEvent::operator=             -> CreatePhysicalTrafficEvent.cpp
-//   @0x8270BF70  CreateArticulatedTrafficEvent::operator=          -> CreateArticulatedTrafficEvent.cpp
+//   @0x825B7AE8  CreatePhysicalTrafficEvent::operator=             -> the compiler's own (BaseEventQueue_CreatePhysicalTrafficEvent_AppendAddEvent.cpp)
+//   @0x8270BF70  CreateArticulatedTrafficEvent::operator=          -> the compiler's own (BaseEventQueue_CreateArticulatedTrafficEvent_AppendAddEvent.cpp)
 //   @0x825B3358  PhysicalTrafficVehicle::GetArticulatedVehicleType -> ../BrnPhysicalTrafficManager.cpp
 //   @0x825A0FB0  VehicleManagerIO::GetVehicleManagerOutputInterface() const -> ../BrnVehicleManagerIO.cpp
 //   @0x825A1058  VehicleManagerIO::GetVehicleManagerOutputInterface()       -> ../BrnVehicleManagerIO.cpp

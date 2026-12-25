@@ -1,33 +1,12 @@
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleEvents.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
 
-// ARTIST8270BF70 copies through meTrafficType; trailing alignment bytes are untouched.
+// The assignment (ARTIST 0x8270BF70) is the compiler's own: the queue's AddEvent emits it.
 namespace BrnPhysics
 {
 namespace Vehicle
 {
 #define CGS_ARTIST_EVENT_FILE "..\\..\\..\\GameSource\\Physics/VehicleManager/SharedIO/BrnVehicleEvents.h"
-
-    CreateArticulatedTrafficEvent&
-    CreateArticulatedTrafficEvent::operator=(const CreateArticulatedTrafficEvent& lrOther)
-    {
-        mInitialTransform_Cab = lrOther.mInitialTransform_Cab;
-        mInitialTransform_Trailer = lrOther.mInitialTransform_Trailer;
-        mInitialVelocity_Cab = lrOther.mInitialVelocity_Cab;
-        mInitialVelocity_Trailer = lrOther.mInitialVelocity_Trailer;
-        mAngularVelocity_Cab = lrOther.mAngularVelocity_Cab;
-        mAngularVelocity_Trailer = lrOther.mAngularVelocity_Trailer;
-        mVolumeInstanceID_Cab = lrOther.mVolumeInstanceID_Cab;
-        mVolumeInstanceID_Trailer = lrOther.mVolumeInstanceID_Trailer;
-        mAssetAttribKey_Cab = lrOther.mAssetAttribKey_Cab;
-        mAssetAttribKey_Trailer = lrOther.mAssetAttribKey_Trailer;
-        mModelHandle_Cab = lrOther.mModelHandle_Cab;
-        mModelHandle_Trailer = lrOther.mModelHandle_Trailer;
-        mCgsId_Cab = lrOther.mCgsId_Cab;
-        mCgsId_Trailer = lrOther.mCgsId_Trailer;
-        meTrafficType = lrOther.meTrafficType;
-        return *this;
-    }
 
     // BrnPhysics::Vehicle::CreateArticulatedTrafficEvent::GetCreateCabEvent  @ 0x825B3030
     // Projects the CAB half of an articulated-traffic event onto a CreatePhysicalTrafficEvent.

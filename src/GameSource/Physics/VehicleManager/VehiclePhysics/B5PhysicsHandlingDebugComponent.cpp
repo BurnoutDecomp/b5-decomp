@@ -266,13 +266,13 @@ namespace Vehicle
             lpDisplay->DrawAxis(mpRaceCarPhysics->GetTransform());
             // DWARF (_compile BrnPhysicsUnity2 RenderWorld): no locals; GetPosition x4 (its Wheel.h:412 tripwire, ARTIST
             // 0x82620BF4 / 0x82620D44 / 0x82620E94 / 0x82620FE4), TransformPoint, GetRadius, operator float, per wheel.
-            lpDisplay->DrawSphere(TransformPoint(mpRaceCarPhysics->GetTransform(), mpRaceCarPhysics->GetWheel(eFrontLeftWheel).GetPosition()),
+            lpDisplay->DrawSphere(TransformPoint(mpRaceCarPhysics->GetWheel(eFrontLeftWheel).GetPosition(), mpRaceCarPhysics->GetTransform()),
                                   mpRaceCarPhysics->GetWheel(eFrontLeftWheel).GetRadius(), rw::RGBA(255, 255, 255, 255));
-            lpDisplay->DrawSphere(TransformPoint(mpRaceCarPhysics->GetTransform(), mpRaceCarPhysics->GetWheel(eFrontRightWheel).GetPosition()),
+            lpDisplay->DrawSphere(TransformPoint(mpRaceCarPhysics->GetWheel(eFrontRightWheel).GetPosition(), mpRaceCarPhysics->GetTransform()),
                                   mpRaceCarPhysics->GetWheel(eFrontRightWheel).GetRadius(), rw::RGBA(255, 255, 255, 255));
-            lpDisplay->DrawSphere(TransformPoint(mpRaceCarPhysics->GetTransform(), mpRaceCarPhysics->GetWheel(eRearLeftWheel).GetPosition()),
+            lpDisplay->DrawSphere(TransformPoint(mpRaceCarPhysics->GetWheel(eRearLeftWheel).GetPosition(), mpRaceCarPhysics->GetTransform()),
                                   mpRaceCarPhysics->GetWheel(eRearLeftWheel).GetRadius(), rw::RGBA(255, 255, 255, 255));
-            lpDisplay->DrawSphere(TransformPoint(mpRaceCarPhysics->GetTransform(), mpRaceCarPhysics->GetWheel(eRearRightWheel).GetPosition()),
+            lpDisplay->DrawSphere(TransformPoint(mpRaceCarPhysics->GetWheel(eRearRightWheel).GetPosition(), mpRaceCarPhysics->GetTransform()),
                                   mpRaceCarPhysics->GetWheel(eRearRightWheel).GetRadius(), rw::RGBA(255, 255, 255, 255));
             lpDisplay->SetZTestEnable(CgsDev::Debug3DImmediateRender::E_ZTEST_ON);
         }
@@ -320,9 +320,9 @@ namespace Vehicle
         for (liWheelIndex = 0; liWheelIndex < 4; ++liWheelIndex)
         {
             Vector3 lWheelLongDirection =
-                TransformVector(Inverse(mpRaceCarPhysics->GetTransform()), mpRaceCarPhysics->GetWheel(static_cast<EVehicleDrivenWheel>(liWheelIndex)).mWheelLongDirection);
+                TransformVector(mpRaceCarPhysics->GetWheel(static_cast<EVehicleDrivenWheel>(liWheelIndex)).mWheelLongDirection, Inverse(mpRaceCarPhysics->GetTransform()));
             Vector3 lWheelLatDirection =
-                TransformVector(Inverse(mpRaceCarPhysics->GetTransform()), mpRaceCarPhysics->GetWheel(static_cast<EVehicleDrivenWheel>(liWheelIndex)).mWheelLatDirection);
+                TransformVector(mpRaceCarPhysics->GetWheel(static_cast<EVehicleDrivenWheel>(liWheelIndex)).mWheelLatDirection, Inverse(mpRaceCarPhysics->GetTransform()));
             CGS_ASSERT_AT(mpRaceCarPhysics->GetWheel(static_cast<EVehicleDrivenWheel>(liWheelIndex)).mpTireAttribs != 0, "mpTireAttribs != NULL", CGS_ARTIST_WHEEL_H_FILE, 549);
             const Wheel::TireAttribs& lTireAttribs = *mpRaceCarPhysics->GetWheel(static_cast<EVehicleDrivenWheel>(liWheelIndex)).mpTireAttribs;
             if (mpRaceCarPhysics->GetWheel(static_cast<EVehicleDrivenWheel>(liWheelIndex)).mRoadContact.mbIsOnGround)

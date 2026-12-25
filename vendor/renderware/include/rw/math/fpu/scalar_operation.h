@@ -125,7 +125,21 @@ namespace fpu
     // also lists Abs<VecFloat> in this namespace (fpu/scalar.h:99), which Engine::Update's Unopt steering test calls
     // (Engine.cpp DWARF; ARTIST 0x825CC7B8 compares against zero and negates through the sign mask).
     // Scalar magnitude (fabs) for float.
-    template <typename T> inline T Abs(const T& a) { return a >= static_cast<T>(0.0f) ? a : -a; }
+    // __forceinline: ARTIST holds no copy of Abs<VecFloat> and expands it at every call. Each arm writes the result
+    // (HandleRaceCarRaceCarContact 0x8264355C / 0x8264356C, Engine::Update 0x825CC7CC / 0x825CC7D8).
+    template <typename T> __forceinline T Abs(const T& a)
+    {
+        T lResult;
+        if (a >= static_cast<T>(0.0f))
+        {
+            lResult = a;
+        }
+        else
+        {
+            lResult = -a;
+        }
+        return lResult;
+    }
     template <> inline float Abs<float>(const float& lfValue) { return std::fabs(lfValue); }
 
     // rwmath 1.02.00 fpu/constants.h:53 (SMALL_FLOAT = 1/65536, 0x37800000) and fpu/scalar.h:393:

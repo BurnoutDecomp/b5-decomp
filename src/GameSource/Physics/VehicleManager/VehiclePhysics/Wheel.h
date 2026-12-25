@@ -313,11 +313,7 @@ namespace Vehicle
         // compiler folds -- it has no address of its own). Spelled as an explicit four-lane
         // brace init rather than vpu::Splat so this widely-included header pulls in no new
         // dependency; VecFloat/Vector4 already arrive through BrnCommonTypes.h above.
-        VecFloat GetRoadLongSpeed() const
-        {
-            const f32 lfRoadLongSpeed = mSpeedAndMassOnWheelVariables.mV.x;
-            { const rw::math::vpu::VectorIntrinsic lResultIntrinsic = { lfRoadLongSpeed, lfRoadLongSpeed, lfRoadLongSpeed, lfRoadLongSpeed }; const VecFloat lResult(lResultIntrinsic); return lResult; }
-        }
+        VecFloat GetRoadLongSpeed() const { return mSpeedAndMassOnWheelVariables.GetX(); }
 
         // DecFIGS Wheel.h:313 `Vector3 GetStreamedPosition() const`, header-inline (no .cpp entry; _compile/BrnPhysicsUnity2.cpp:3359):
         // xyz of mStreamedPositionPlusTwistAmount (+0x90). ARTIST's CalculateWeightTransfer reads the rest-pose geometry through it.
@@ -452,14 +448,16 @@ namespace Vehicle
         // AddTrafficState and UpdateRaceCarState's wheel loop), where the XDK would keep a plain inline out of line.
         __forceinline VecFloat GetSuspensionHeight() const
         {
+            VecFloat lvfHeight;
             if (mPosition.GetY() >= 0.0f)
             {
-                return mPosition.GetY() / GetMaxSuspensionHeight();
+                lvfHeight = mPosition.GetY() / GetMaxSuspensionHeight();
             }
             else
             {
-                return -mPosition.GetY() / GetMinSuspensionHeight();
+                lvfHeight = -mPosition.GetY() / GetMinSuspensionHeight();
             }
+            return lvfHeight;
         }
         VecFloat GetLongSpeed() const          { return mSpeedAndMassOnWheelVariables.GetW(); }
         VecFloat GetRoadLatSpeed() const       { return mSpeedAndMassOnWheelVariables.GetY(); }
@@ -471,6 +469,7 @@ namespace Vehicle
         bool HasBrokenAdhesiveLimit() const { return mbBrokenAdhesiveLimit; }   // DWARF Wheel.h
         void SetBrokenAdhesiveLimit(bool lbBrokenAdhesiveLimit) { mbBrokenAdhesiveLimit = lbBrokenAdhesiveLimit; }   // DWARF Wheel.h:492
         void SetInertiaType(EWheelInertiaType leInertiaType);   // DWARF Wheel.cpp:605
+        void SetBodyVelocity(Vector3 lBodyVelocity) { mBodyPointVelocity = lBodyVelocity; }   // DWARF Wheel.h:419 (SetWheelVelocities 0x825FD710)
         VecFloat GetMass() const { return mIntegrationVariables.GetW(); }
 
         // DecFIGS Wheel.h `VecFloat GetSuspensionLength() const`, header-inline (no .cpp entry): how far the wheel sits above its

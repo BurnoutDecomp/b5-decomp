@@ -161,8 +161,8 @@ namespace
     // DWARF BrnVehicleOutputInterface.cpp:21/:22 names them KF_MAXIMUM_TIME_CRASHING / KF_MINIMUM_ANG_VEL.
     // They are the same value at adjacent words and the console loads them separately, so they
     // are kept as two named constants rather than folded into one.
-    f32 KF_MAXIMUM_TIME_CRASHING = 0.5f;   // writable data: flt_82F2A24C
-    f32 KF_MINIMUM_ANG_VEL     = 0.5f;   // writable data: flt_82F2A250
+    static f32 KF_MAXIMUM_TIME_CRASHING = 0.5f;   // writable data: flt_82F2A24C
+    static f32 KF_MINIMUM_ANG_VEL     = 0.5f;   // writable data: flt_82F2A250
 
     // The wheel state byte the console compares against 2 and 0 (`lbz r7,0xA7(r10)` == Wheel+0xD7
     // == mu8State). 2 == detached (mbAttached is its negation); 0 == the only state that leaves the
@@ -327,8 +327,8 @@ void VehicleOutputInterface::UpdateRaceCarState(s32 liRaceCarIndex,
         lLiteWheel.mRoadContact.mNormal                 = lRoadContact.mNormal;
         lLiteWheel.mRoadContact.mbLineTestIsValid       = lRoadContact.mbLineTestIsValid;
         lLiteWheel.mRoadContact.mbIsOnGround            = lRoadContact.mbIsOnGround;
-        lLiteWheel.mRoadContact.mCollisionTag           = lRoadContact.mCollisionTag;
         lLiteWheel.mRoadContact.mbWasOnGroundLastUpdate = lRoadContact.mbWasOnGroundLastUpdate;
+        lLiteWheel.mRoadContact.mCollisionTag           = lRoadContact.mCollisionTag;
         lLiteWheel.mRoadContact.mPosition = rw::math::vpu::TransformPoint(
             lpVehiclePhysics->GetLocalTractionPoint(static_cast<u8>(liIndex)), lpVehiclePhysics->GetTransform());
     }
@@ -346,12 +346,8 @@ void VehicleOutputInterface::UpdateRaceCarState(s32 liRaceCarIndex,
     // ---- THE CRASH-RECOVERY TEST (0x825ECF98..0x825ED04C) -------------------------------------------
     if (lpState->mbCrashing && lpState->mfTimeCrashing > KF_MAXIMUM_TIME_CRASHING)
     {
-        bool lbAllWheelsHaveTraction = false;
-        if (lpState->maWheels[0].mbHasTraction && lpState->maWheels[1].mbHasTraction
-            && lpState->maWheels[2].mbHasTraction && lpState->maWheels[3].mbHasTraction)
-        {
-            lbAllWheelsHaveTraction = true;
-        }
+        bool lbAllWheelsHaveTraction = lpState->maWheels[0].mbHasTraction && lpState->maWheels[1].mbHasTraction
+            && lpState->maWheels[2].mbHasTraction && lpState->maWheels[3].mbHasTraction;
 
         // The console computes both dot products before branching (`vmsum3fp128`, 0x825ECFC4..0x825ECFF0); DWARF
         // :260/:261 name them lfXAngVel / lfZAngVel.

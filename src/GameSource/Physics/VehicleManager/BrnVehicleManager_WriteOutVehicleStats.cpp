@@ -512,7 +512,7 @@ void VehicleManager::ProcessResetEvents(
         // maeRaceCarTypes[idx] (`addi r10,r28,0x2B28 ; slwi 2 ; lwzx` == this+44192) + "\n".
         if (CgsDev::Message::gxMessageFilterFlags & 1)
         {
-            *CgsDev::Log::gpDebugPrint << "HIDE_ONLINE: " << "Resetting race car " << static_cast<s32>(leRaceCar)
+            *CgsDev::Log::gpDebugPrint << "HIDE_ONLINE: " << "Resetting race car " << lEvent.miRaceCarIndex
                 << ", type " << static_cast<s32>(maeRaceCarTypes[leRaceCar]) << "\n";
         }
     }

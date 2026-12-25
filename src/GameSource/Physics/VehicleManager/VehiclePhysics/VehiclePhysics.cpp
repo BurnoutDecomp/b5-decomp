@@ -927,204 +927,69 @@ namespace Vehicle
         }
     }
 
-    // ==============================================================================================
-    //  @0x825FD218  BrnPhysics::Vehicle::VehiclePhysics::SetWheelVelocities   (728 X360 instrs)
-    // ==============================================================================================
-    // Re-seed the whole drivetrain from the body's current rigid-body motion. Three callers, all
-    // car-PLACEMENT paths: VehiclePhysics::Reset (the `mpAttribs != NULL` branch),
-    // TrafficPhysics::PreparePhysical, and VehicleManager::HandleRaceCarRaceCarContact (once per
-    // car, right after a slam/shunt impulse lands).
-    //
-    // THE "BLOCKED" LABEL WAS INHERITED AND WRONG. The ledger and this file's own group notes
-    //    called it "un-recoverable degenerate VMX128 + a dozen un-committed helpers / un-homed
-    //    rodata". Disassembled first-hand 2026-08-03:
-    //      * it is ONE function -- one `bl __savegprlr_14` + `stwu` prologue, one `b __restgprlr`
-    //        epilogue, and 0x825FD218 + 728*4 == 0x825FDD78 == exactly where Reset starts, so the
-    //        export-hole check the campaign uses passes;
-    //      * the callee set is `Engine::Reset` plus BeginAssert/FireAssert/EndAssert and the assert
-    //        message-builder (BasePriorityQueue::Clear + sub_82203F70) -- nothing else, and
-    //        Engine::Reset has been committed since the engine-defaults wave;
-    //      * the "degenerate VMX128" is an inlined `XMVectorSinCos` over unk_82000BD0..unk_82000C60,
-    //        the SAME table three earlier waves already decoded (BrnBehaviourRoadRunner.cpp:988
-    //        pins unk_82000C60 lane1 == 6.283185482 == 2*pi and lane3 == 0.1591549367 == 1/(2*pi),
-    //        and 0x82000BD0 == {1, -1/6, 1/120, -1/5040, ...}), plus a Rodrigues axis-angle rotation
-    //        and one cross product.
-    //
-    // THE PARAMETER IS DEAD IN THE CONSOLE BODY. Vector arguments arrive in v1 (proved by this
-    //    function's own outgoing calls -- `vspltw v1,v0,0 ; bl Engine::Reset`), and the first
-    //    mention of v1 in the body is a WRITE at 0x825FD364. That is not a decode gap: the caller
-    //    HandleRaceCarRaceCarContact does `li r22,0x50 ; lvx128 v1,r3,r22 ; bl SetWheelVelocities`,
-    //    i.e. it passes the car's own mLinearVelocity (+0x50) -- exactly the value the callee
-    //    re-reads from `this` itself. The argument is redundant with `this`, so it is kept in the
-    //    signature and named-but-unused here, exactly as the console has it.
-    //
-    // The asm, in order:
-    //   0x825FD2CC  mAngularVelocity -= Up * dot3(mAngularVelocity, Up)      (lvx +0x60, lvx +0x20,
-    //               vmsum3fp128, vmulfp128, vsubfp, stvx128 back to +0x60) -- the YAW-RATE KILL.
-    //   0x825FD2F4..0x825FD534  one inlined XMVectorSinCos of
-    //               mvSteeringAngle_..._.x (+0xFE0 lane .x), then the Rodrigues rows for
-    //               R(axis = mTransform.Up(), angle = that), applied to mTransform.At():
-    //               v125 = R * At.  (The three `vperm`+`vrlimi128` triples build columns 0/1/2 of
-    //               the standard Rodrigues matrix; `vrlimi128 v9,v3,2,0` inserting (1-c)xz - s*y --
-    //               the Z element of row 0 -- independently re-proves the mask convention
-    //               8/4/2/1 == lane x/y/z/w that the two register stores below depend on.)
-    //   then FOUR fully unrolled wheel blocks (bases +0x130/+0x210/+0x2F0/+0x3D0, stride 0xE0):
-    //               assert(IsFinite(wheel.mPosition));      // "Invalid wheel position: " << pos <<
-    //                                                       // ", please tell Graham D."  (:412)
-    //               r = Right*p.x + Up*p.y + At*p.z         // p = wheel.mPosition, body-local
-    //               v = cross(mAngularVelocity, r) + mLinearVelocity     // rigid-body point velocity
-    //               wheel.mBodyPointVelocity      = v                        // +0xA0
-    //               wheel.mIntegrationVariables.y = 0                        // vrlimi128 mask 4
-    //               wheel.mIntegrationVariables.x = dot3(v, dir) / wheel.mSlipVariables.w
-    //                                                                       // vmsum3fp128 * vrefp
-    //                                                                       // + 2 Newton steps
-    //               wheel.mbBrokenAdhesiveLimit   = false                    // +0xD5
-    //               with dir = the STEERED direction v125 for wheels 0/1 and the plain
-    //               mTransform.At() for wheels 2/3 (the rear pair reloads +0x30 instead of v125).
-    //   0x825FDC04..end  the engine re-seed (see below).
-    //
-    // Two independent corroborations of the per-wheel store, both from ALREADY-COMMITTED code:
-    //    StoreLocalWheelPositions above uses the transpose of the very same Right/Up/At basis, and
-    //    the C07 speed-match block at VehiclePhysics.cpp:1033-1036 uses the identical
-    //    `mIntegrationVariables.x = target / mSlipVariables.w` idiom with the front pair taking
-    //    maWheels[0].mSlipVariables.w and the rear pair maWheels[2]'s.
-    //
-    // Why the yaw-rate kill is deliberate and not a misread of the lanes: each wheel's spin is
-    //    re-seeded from the body velocity AT THAT WHEEL, so any residual rotation about the body's
-    //    up axis would spin the outer wheels faster than the inner ones -- and the engine is then
-    //    re-seeded from the AVERAGE of the four. Removing the Up component makes all four agree.
-    //
-    // CONSTANTS -- every one attested, none guessed. The exported Hex-Rays pseudocode folds the
-    // .rdata scalar loads into literals: flt_82001CC0 == 0.0f (the two accumulator seeds),
-    // flt_82001D9C == 2.0f (`v8 = 2.0` / `v8 = v8 + 2.0` -- wheels per driven axle), and
-    // stru_8208F620 / flt_82002514 == +/-1.1920929e-7 == FLT_EPSILON, the rw::math::fpu::IsZero
-    // band. The two per-axle gates read mpAttribs->mBaseAttribs
-    // .mvRearWheelMass_PowerToFront_PowerToRear_DownForceLiftCo (+0xB0): lane .z == PowerToRear
-    // gates the REAR pair and lane .y == PowerToFront gates the FRONT pair -- the DWARF's own lane
-    // names confirm the front/rear wheel-index assignment independently of the offsets.
-    //
-    // THE SINCOS IS THE CONSOLE'S (FX-GATE, crash parity 2026-09-25). The inlined XMVectorSinCos is the
-    //   XDK's degree-23 / degree-22 series over a 2*pi-reduced argument, now XboxMath::XMVectorSinCos
-    //   (SDKs/XboxMath/XMVectorSinCos.h), proven on emu64 against these very words. The 2026-09-03 note
-    //   that std::sin / std::cos could differ "by no more than a float ulp" was true, but they differ by
-    //   that ulp on about two in three steering angles (267 of the 400 test rows), and it lands in the
-    //   wheel spin re-seed. The Rodrigues rows and the product with At after it take the console's
-    //   roundings too (SteeredDirection, shared with UpdateWheels).
-    //
-    // NOT REPRODUCED, deliberately: the console prologue lazily initialises two function-scope
-    //   statics -- unk_82FBA210 = splat(100.0f) and unk_82FBA200 = splat(1000.0f), guarded by bits
-    //   0/1 of dword_82FBA220 -- and then NEVER READS EITHER. That is magic-static init left behind
-    //   by an inlined helper whose use was dead-coded; every real reader emits its own guard+init.
-    //   Recorded here so a later wave does not mistake the omission for a silent-zero constant.
-    void VehiclePhysics::SetWheelVelocities(Vector3 lvVelocity)
+    // ARTIST 0x825FD218: takes the yaw out of the angular velocity, then gives every wheel the ground speed at its hub along the
+    // direction it rolls (the front pair along the steered axis) and restarts the engine from the driven wheels. The parameter is
+    // unused in every build, and so are the two friction constants.
+    void VehiclePhysics::SetWheelVelocities(Vector3 lInitialVelocity)
     {
-        // The console's own parameter, dead in the console's own body -- see the note above. Both
-        // surviving call sites pass the car's mLinearVelocity, which is re-read from `this` below.
-        (void)lvVelocity;
+        f32 lfWheelAngularVelocity = 0.0f;                              // :6446
+        f32 lfDivWheels            = 0.0f;                              // :6447
 
-        const Vector3& lvRight = mTransform.Right();   // +0x10
-        const Vector3& lvUp    = mTransform.Up();      // +0x20
-        const Vector3& lvAt    = mTransform.At();      // +0x30
+        Matrix44Affine lMatrix;                                         // :6449
+        Vector3        lFrontWheelDirection;                            // :6450
+        Vector3        lBodyVelocity;                                   // :6451
+        Vector3        lUpVector;                                       // :6452
+        Vector3        lAtVector;                                       // :6453
+        static const VecFloat KF_BRAKE_STATIC_FRICTION  = 100.0f;       // :6454, 0x820049E0 -> 0x82FBA210
+        static const VecFloat KF_BRAKE_DYNAMIC_FRICTION = 1000.0f;      // :6455, 0x82009E10 -> 0x82FBA200
+        VecFloat       lfWheelVelocity;                                 // :6457
+        Vector3        lCarAngularVelocity;                             // :6459
+        VecFloat       lfCarRotationSpeedYAxis;                         // :6460
 
-        // ---- 0x825FD2CC: strip the yaw rate (the component of omega along the body up axis) -----
-        const f32 lfYawRate = mAngularVelocity.mV.x * lvUp.mV.x
-                            + mAngularVelocity.mV.y * lvUp.mV.y
-                            + mAngularVelocity.mV.z * lvUp.mV.z;          // vmsum3fp128
+        lUpVector = GetTransform().Up();                             // :6462
+
+        lCarAngularVelocity     = GetAngularVelocity();
+        lfCarRotationSpeedYAxis = vpu::Dot(lCarAngularVelocity, lUpVector);
+        mAngularVelocity        = lCarAngularVelocity - lUpVector * lfCarRotationSpeedYAxis;
+
+        lMatrix              = vpu::Matrix44AffineFromAxisRotationAngle(lUpVector, GetPackedSteeringAngle());   // :6467
+        lAtVector            = GetTransform().At();
+        lFrontWheelDirection = vpu::Mult3x3(lAtVector, lMatrix);        // :6468
+
+        lBodyVelocity   = GetLocalVelocity(maWheels[eFrontLeftWheel].GetPosition(), rw::physics::BODY_SPACE);   // :6471
+        lfWheelVelocity = vpu::Dot(lBodyVelocity, lFrontWheelDirection);
+        maWheels[eFrontLeftWheel].SetVelocity(lfWheelVelocity);
+        maWheels[eFrontLeftWheel].SetBodyVelocity(lBodyVelocity);
+
+        lBodyVelocity   = GetLocalVelocity(maWheels[eFrontRightWheel].GetPosition(), rw::physics::BODY_SPACE);  // :6475
+        lfWheelVelocity = vpu::Dot(lBodyVelocity, lFrontWheelDirection);
+        maWheels[eFrontRightWheel].SetVelocity(lfWheelVelocity);
+        maWheels[eFrontRightWheel].SetBodyVelocity(lBodyVelocity);
+
+        lBodyVelocity   = GetLocalVelocity(maWheels[eRearLeftWheel].GetPosition(), rw::physics::BODY_SPACE);    // :6479
+        lfWheelVelocity = vpu::Dot(lBodyVelocity, GetTransform().At());
+        maWheels[eRearLeftWheel].SetVelocity(lfWheelVelocity);
+        maWheels[eRearLeftWheel].SetBodyVelocity(lBodyVelocity);
+
+        lBodyVelocity   = GetLocalVelocity(maWheels[eRearRightWheel].GetPosition(), rw::physics::BODY_SPACE);   // :6483
+        lfWheelVelocity = vpu::Dot(lBodyVelocity, GetTransform().At());
+        maWheels[eRearRightWheel].SetVelocity(lfWheelVelocity);
+        maWheels[eRearRightWheel].SetBodyVelocity(lBodyVelocity);
+
+        if (!rw::math::fpu::IsZero(mpAttribs->mBaseAttribs.GetPowerToRear()))
         {
-            const Vector3 lAggregateValue(Vector4( mAngularVelocity.mV.x - lvUp.mV.x * lfYawRate,
-                                    mAngularVelocity.mV.y - lvUp.mV.y * lfYawRate,
-                                    mAngularVelocity.mV.z - lvUp.mV.z * lfYawRate,
-                                    0.0f ).mV);
-            mAngularVelocity = lAggregateValue;
+            lfDivWheels            = 2.0f;                              // 0x82001D9C
+            lfWheelAngularVelocity = maWheels[eRearLeftWheel].GetAngularVelocity() + maWheels[eRearRightWheel].GetAngularVelocity();
+        }
+        if (!rw::math::fpu::IsZero(mpAttribs->mBaseAttribs.GetPowerToFront()))
+        {
+            lfDivWheels            += 2.0f;                             // 0x82001D9C
+            lfWheelAngularVelocity += maWheels[eFrontLeftWheel].GetAngularVelocity() + maWheels[eFrontRightWheel].GetAngularVelocity();
         }
 
-        // ---- 0x825FD2F4: the steered wheel direction = R(Up, steeringAngle) * At ----------------
-        // Rodrigues about the (unit) body up axis. The console evaluates sin/cos with one inlined
-        // XMVectorSinCos of the +0xFE0 .x lane (0x825FD2F4..0x825FD4B0: sine in v10, cosine in v11),
-        // which is XboxMath::XMVectorSinCos bit for bit -- the real words run on emu64 agree with it on
-        // 1500 angles (FX-GATE, crash parity 2026-09-25; std::sin / std::cos stood in before).
-        const f32 lfSteerAngle =
-            mvSteeringAngle_Steering_PrevSteering_DriftGasLetOffAmount.mV.x;
-        f32 lfSin;
-        f32 lfCos;
-        XboxMath::XMVectorSinCos(&lfSin, &lfCos, lfSteerAngle);
-
-        // v13 (the steered direction) = R * At: the Rodrigues rows and the product with At,
-        // 0x825FD4A4..0x825FD530, in the console's roundings (SteeredDirection above; the last term is
-        // `vmaddfp128 v13, v12, v0` at 0x825FD530).
-        const Vector3 lvSteeredDirection = SteeredDirection(lvUp, lvAt, lfSin, lfCos);
-
-        // ---- the four unrolled wheel blocks ------------------------------------------------------
-        for (s32 liWheel = 0; liWheel < eNumDrivenWheels; ++liWheel)
-        {
-            Wheel& lrWheel = maWheels[liWheel];
-
-            // CgsDev::Assert( RwMathVPU::IsValid( wheel.mPosition ) ) -- elided (debug-only finite
-            // check; X360 message "Invalid wheel position: " << pos << ", please tell Graham D.",
-            // VehiclePhysics.cpp:412).
-            const Vector3& lvLocalPos = lrWheel.mPosition;          // +0x80, body-local at this point
-
-            // r = R_body * localPos   (Right/Up/At are mTransform's rows -- the same basis
-            // StoreLocalWheelPositions inverts by transpose).
-            const f32 lfRx = lvRight.mV.x * lvLocalPos.mV.x + lvUp.mV.x * lvLocalPos.mV.y + lvAt.mV.x * lvLocalPos.mV.z;
-            const f32 lfRy = lvRight.mV.y * lvLocalPos.mV.x + lvUp.mV.y * lvLocalPos.mV.y + lvAt.mV.y * lvLocalPos.mV.z;
-            const f32 lfRz = lvRight.mV.z * lvLocalPos.mV.x + lvUp.mV.z * lvLocalPos.mV.y + lvAt.mV.z * lvLocalPos.mV.z;
-
-            // v = omega x r + linearVelocity   (the vpermwi128 yzx lane-rotated cross product)
-            const Vector3 lvPointVelocity(Vector4(
-                mLinearVelocity.mV.x + (mAngularVelocity.mV.y * lfRz - mAngularVelocity.mV.z * lfRy),
-                mLinearVelocity.mV.y + (mAngularVelocity.mV.z * lfRx - mAngularVelocity.mV.x * lfRz),
-                mLinearVelocity.mV.z + (mAngularVelocity.mV.x * lfRy - mAngularVelocity.mV.y * lfRx),
-                0.0f ).mV);
-
-            // The direction the wheel rolls along: the STEERED direction for the front pair, the
-            // body forward axis for the rear pair (the asm reloads +0x30 for wheels 2 and 3).
-            const Vector3& lvRollDirection =
-                (liWheel == eFrontLeftWheel || liWheel == eFrontRightWheel) ? lvSteeredDirection
-                                                                           : lvAt;
-
-            // The console zeroes lane .y first (vrlimi128 mask 4) and then writes lane .x
-            // (vrlimi128 mask 8) from dot3(v, dir) * (1 / mSlipVariables.w) -- vrefp plus two
-            // Newton refinement steps, i.e. an exact reciprocal to float precision.
-            lrWheel.mIntegrationVariables.mV.y = 0.0f;
-
-            const f32 lfWheelRadius = lrWheel.mSlipVariables.mV.w;
-            const f32 lfAlongRoll   = lvPointVelocity.mV.x * lvRollDirection.mV.x
-                                    + lvPointVelocity.mV.y * lvRollDirection.mV.y
-                                    + lvPointVelocity.mV.z * lvRollDirection.mV.z;
-            lrWheel.mIntegrationVariables.mV.x = lfAlongRoll / lfWheelRadius;
-
-            lrWheel.mBodyPointVelocity    = lvPointVelocity;        // +0xA0
-            lrWheel.mbBrokenAdhesiveLimit = false;                  // +0xD5
-        }
-
-        // ---- 0x825FDC04: re-seed the engine from the average spin of the DRIVEN wheels -----------
-        // Each driven axle contributes its two wheels and 2.0 to the divisor. Which axles are driven
-        // comes from mpAttribs->mBaseAttribs's +0xB0 register: lane .z == PowerToRear gates the rear
-        // pair, lane .y == PowerToFront gates the front pair.
-        const Vector4& lvPowerSplit =
-            mpAttribs->mBaseAttribs.mvRearWheelMass_PowerToFront_PowerToRear_DownForceLiftCo;
-
-        f32 lfSumWheels  = 0.0f;   // flt_82001CC0
-        f32 lfDivWheels  = 0.0f;   // flt_82001CC0  (the assert below names this variable)
-
-        if (!rw::math::fpu::IsZero(lvPowerSplit.mV.z))                                // PowerToRear
-        {
-            lfDivWheels  = 2.0f;                                    // flt_82001D9C
-            lfSumWheels  = maWheels[eRearLeftWheel ].mIntegrationVariables.mV.x
-                         + maWheels[eRearRightWheel].mIntegrationVariables.mV.x;
-        }
-        if (!rw::math::fpu::IsZero(lvPowerSplit.mV.y))                                // PowerToFront
-        {
-            lfDivWheels += 2.0f;
-            lfSumWheels += maWheels[eFrontLeftWheel ].mIntegrationVariables.mV.x
-                         + maWheels[eFrontRightWheel].mIntegrationVariables.mV.x;
-        }
-
-        // CgsDev::Assert( rw::math::fpu::IsZero( lfDivWheels ) == false ) -- elided (debug-only;
-        // VehiclePhysics.cpp:6504). A car with neither axle driven would divide by zero here.
-        const f32 lfAverage = lfSumWheels / lfDivWheels;
-        mEngine.Reset(MakeVehicleVecFloat( lfAverage, lfAverage, lfAverage, lfAverage ));
+        CGS_ASSERT_AT(rw::math::fpu::IsZero(lfDivWheels) == false, "rw::math::fpu::IsZero( lfDivWheels ) == false",
+                      CGS_ARTIST_SURFACE_FILE, 6504);
+        mEngine.Reset(lfWheelAngularVelocity / lfDivWheels);
     }
 
     // VehiclePhysics::Reset() -- DWARF VehiclePhysics.cpp:6421. The PS3 body is the base wrapper
@@ -3518,7 +3383,7 @@ namespace Vehicle
 
             const Vector3& lrPlaneNormal = lrRoadContact.mNormal;
             const f32 lfPlaneDistance = vpu::Dot(lrPlaneNormal, lrRoadContact.mPosition);
-            const Vector3 lLineStart = vpu::TransformPoint(mTransform, lrWheel.mPosition);
+            const Vector3 lLineStart = vpu::TransformPoint(lrWheel.mPosition, mTransform);
             const Vector3 lLineDirection = vpu::Negate(lrPlaneNormal);
             const f32 lfLinePlaneDistance =
                 (lfPlaneDistance - vpu::Dot(lrPlaneNormal, lLineStart)) /
@@ -3532,7 +3397,7 @@ namespace Vehicle
             const f32 lfRadius = lrWheel.mSlipVariables.mV.w;
             const f32 lfMinSuspensionHeight = lrWheel.mSuspensionAndInertiaVariables.mV.x;
             const Vector3 lRoadContactPoint = vpu::Subtract(
-                vpu::TransformPoint(mTransform, lrWheel.mPosition),
+                vpu::TransformPoint(lrWheel.mPosition, mTransform),
                 vpu::Mult(lrPlaneNormal, lfRadius));
 
             // G52-D1 (crash parity 2026-09-23): the reach is compared against the LINE-PLANE
@@ -3666,7 +3531,7 @@ namespace Vehicle
 
                 const Vector3 lSusPointLocal =
                     lrWheel.mStreamedPositionPlusTwistAmount.GetVector3();
-                const Vector3 lSusPointWorld = vpu::TransformPoint(mTransform, lSusPointLocal);
+                const Vector3 lSusPointWorld = vpu::TransformPoint(lSusPointLocal, mTransform);
                 const Vector3 lPointVelocity =
                     GetLocalVelocity(lSusPointWorld, rw::physics::WORLD_SPACE);
                 const Vector3& lrCollisionNormal = lrWheel.GetRoadContact().mNormal;

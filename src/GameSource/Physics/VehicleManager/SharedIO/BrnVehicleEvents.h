@@ -237,16 +237,7 @@ namespace Vehicle
         bool               mbIsCab;
         CgsID              mCgsID;
 
-        // Copy assignment @0x825B7AE8: the X360 body is a pure bitwise copy of the whole object
-        // (ld/std scalar head + VMX 16-byte block copies across the transform/velocity region +
-        // scalar tail @0x70/0x80/0x84/0x88, last store at +136). CreatePhysicalTrafficEvent is
-        // trivially copyable, so a defaulted copy-assignment reproduces it exactly; kept
-        // out-of-line in the .cpp so this ledger func has a definition site. ADDITIVE GROW
-        // (flagged): an explicitly-declared-and-defaulted operator= over the same trivial copy.
-        // 2026-08-24 (wave B3a): in-class `= default` demoted to a declaration -- the home TU
-        // (SharedIO/CreatePhysicalTrafficEvent.cpp) mounts now and owns the out-of-line default
-        // (C2084 otherwise); same shape as CreateRaceCarEvent below.
-        CreatePhysicalTrafficEvent& operator=( const CreatePhysicalTrafficEvent& );   // @0x825B7AE8 is the trivial copy
+        // The assignment is the compiler's own (ARTIST 0x825B7AE8), as CreateRaceCarEvent's below.
     };
 
     // Spawn a race car (player/AI/network).
@@ -283,14 +274,8 @@ namespace Vehicle
         bool                   mbDisablePhysicsStateReset;
         s32                    miCarStrengthStat;
 
-        // operator= @0x822AE040: a pure bitwise, field-for-field copy of the whole event (the
-        // X360 body is an 8-byte head copy + four 16-byte VMX matrix-row copies + two more
-        // 16-byte vector copies + an 8-byte + word/float/byte/word scalar tail -- i.e. a flat
-        // memberwise copy of every field in declaration order). CreateRaceCarEvent is trivially
-        // copyable, so a defaulted assignment reproduces it exactly; kept out-of-line (bodied in
-        // the CreateRaceCarEvent ledger TU) so this ledger func has a definition site. Declared
-        // only here (ADDITIVE GROW -- no field reordered/retyped).
-        CreateRaceCarEvent& operator=(const CreateRaceCarEvent&);
+        // The assignment is the compiler's own: ARTIST emits it at 0x822AE040 for the world and expands it in
+        // VehicleManager::ProcessCreateEvents (0x82616994..0x82616A54, PS3 on this class's line :242).
     };
 
     class RemoveRaceCarEvent
@@ -444,14 +429,7 @@ namespace Vehicle
         CgsID          mCgsId_Trailer;
         ETrafficType   meTrafficType;
 
-        // Copy assignment @0x8270BF70: the X360 body is a pure bitwise copy of the whole object --
-        // VMX 16-byte block copies across the cab/trailer matrices+vectors region [0..0xC0), then
-        // ld/std + lwz/stw scalar copies of the VolumeInstanceId/AttribKey/ResourceHandle/CgsID
-        // tail (last store at +256). CreateArticulatedTrafficEvent is trivially copyable, so a
-        // defaulted copy-assignment reproduces it exactly; kept out-of-line in the .cpp so this
-        // ledger func has a definition site. ADDITIVE GROW (flagged): an explicitly-declared-and-
-        // defaulted operator= over the same trivial copy.
-        CreateArticulatedTrafficEvent& operator=( const CreateArticulatedTrafficEvent& );
+        // The assignment is the compiler's own (ARTIST 0x8270BF70), as CreateRaceCarEvent's below.
 
         // X360 0x825B3030 / 0x825B3108: project the cab / trailer half of this articulated event
         // onto a CreatePhysicalTrafficEvent (bodied in CreateArticulatedTrafficEvent.cpp).

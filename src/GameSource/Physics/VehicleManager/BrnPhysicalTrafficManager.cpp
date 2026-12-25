@@ -79,22 +79,7 @@ bool KB_DO_NOT_FAIL_IF_RIGID_BODY_NOT_FOUND = false;
 // X360: *result = 0; assert index in [0,20) and index < (1<<14);
 //       *result = (index << 10) | 0x2000000.    (owner byte 2 == TRAFFIC_VEHICLE)
 // ---------------------------------------------------------------------------------------
-CgsSceneManager::EntityId PhysicalTrafficManager::GetPhysicsEntityId(s32 liTrafficIndex) const
-{
-    CGS_ASSERT_AT(liTrafficIndex >= 0 && liTrafficIndex < static_cast<s32>(KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC),
-               "liTrafficIndex >= 0 && liTrafficIndex < static_cast<int32_t>( ku8TotalMaxNumPhysicalTraffic )", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 833);
-
-    CgsSceneManager::EntityId lResult;
-    lResult = 0;
-
-    const u32 luEntityIndex = static_cast<u32>(liTrafficIndex);
-    CGS_ASSERT_AT(luEntityIndex < (1u << KU_NUM_BITS_FOR_ENTITY_NUM),
-               "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)", CGS_ARTIST_CGSENTITYID_H_FILE, 116);
-
-    // (index << 10) | (E_ENTITYTYPE_TRAFFIC_VEHICLE << 24)  ==  (index << 10) | 0x02000000.
-    lResult = (luEntityIndex << 10) | (KU_ENTITYTYPE_TRAFFIC_VEHICLE << 24);
-    return lResult;
-}
+// Header-inline now (BrnPhysicalTrafficManager.h, PS3 h:833).
 
 // ---------------------------------------------------------------------------------------
 // GetGlobalTrafficEntityId   @ 0x825C2C38
@@ -433,14 +418,7 @@ void PhysicalTrafficManager::ProcessAddAirRamEvent(const CreateAirRamEvent* lpEv
 // The original body sits in BrnPhysicalTrafficVehicle.h (its assert names h:382); the u8 is read
 // once into the enum local leType (the assert text), so the range test is signed (cmpwi at
 // 0x825B33CC).
-bool PhysicalTrafficVehicle::IsSimple() const
-{
-    const EPhysicalTrafficType leType = static_cast<EPhysicalTrafficType>(mu8PhysicalType);
-    CGS_ASSERT_AT(leType < E_PHYSICAL_TRAFFIC_TYPE_COUNT,
-        "leType < E_PHYSICAL_TRAFFIC_TYPE_COUNT",
-            CGS_ARTIST_FILE, 382 /* ARTIST 0x825B33DC */);
-    return leType == E_PHYSICAL_TRAFFIC_TYPE_SIMPLE;
-}
+// Header-inline now (BrnPhysicalTrafficManager.h).
 
 // PhysicalTrafficVehicle::HasNonBrokenJoint (const)   @0x825B3418
 //   Range-assert meArticulatedJointState (+0x28); then validate the joint invariants per state:
@@ -1153,7 +1131,7 @@ void PhysicalTrafficManager::AddArticulatedJointContacts(
                 // The cab's anchor in the trailer's frame.
                 lTrailerInvTransform = rw::math::vpu::InverseOfMatrixWithOrthonormal3x3(lpTrailer->GetPhysics()->GetTransform());
                 lPointOnBWorldSpace = lpCab->GetArticulationPointWorldSpace();   // :4042
-                lPointOnBLocalSpace = rw::math::vpu::TransformPoint(lTrailerInvTransform, lPointOnBWorldSpace);
+                lPointOnBLocalSpace = rw::math::vpu::TransformPoint(lPointOnBWorldSpace, lTrailerInvTransform);
                 lContact.mPointOnB = lPointOnBLocalSpace;                        // :4045
 
                 lContact.muVolumeInstanceIdA = static_cast<u64>(static_cast<u32>(GetPhysicsEntityId(liTraffic))) << CgsSceneManager::VolumeInstanceId::KU_ENTITY_ID_START_INDEX;
@@ -1439,8 +1417,8 @@ namespace Vehicle
 
                 s32 liJointIndex = mArticulatedJointPool.CreateJoint(   // :1048
                     mpArticulatedJointCreateBuffer,
-                    static_cast<u64>(static_cast<u32>(GetPhysicsEntityId(liCab))) << 32,
-                    static_cast<u64>(static_cast<u32>(GetPhysicsEntityId(liTrailer))) << 32,
+                    GetTrafficRigidBodyId(liCab),
+                    GetTrafficRigidBodyId(liTrailer),
                     lpCab->GetPhysics()->GetTransform(), lpTrailer->GetPhysics()->GetTransform(),
                     lpCab->GetArticulationPointWorldSpace());
                 lpCab->SetArticulatedJointIndex(liJointIndex);
@@ -1485,6 +1463,7 @@ namespace Vehicle
         TotalPhysicalTrafficBitArray lDoNotRecycleBitArray;     // :853
         CreatePhysicalTrafficEvent lCreateTrafficEvent;         // :854
 
+        lDoNotRecycleBitArray.Construct();
         lDoNotRecycleBitArray.UnSetAll();
 
         // ---- pass 1: the validation sweep --------------------------------------------------------

@@ -29,33 +29,6 @@ namespace Deformation
         Clear();
     }
 
-    u32 DeformationInputInterface::AddDeformationModel(ResourceHandle lModelHandle,
-                                                       RigidBodyId lHandlingBodyID,
-                                                       CgsSceneManager::EntityId lGlobalEntityId,
-                                                       BrnPhysics::Vehicle::VehiclePhysics* lpVehiclePhysics,
-                                                       Vector3 lvCOMOffset,
-                                                       const Matrix44Affine& lInitialWorldSpaceTransform,
-                                                       Vector3 lvInitialWorldSpaceVelocity,
-                                                       Vector3 lvInitialWorldSpaceAngularVelocity,
-                                                       f32 lfInitialDamageAmount,
-                                                       DeformationResetType leBaseDeformationType,
-                                                       bool lbUseSweptSphereTests)
-    {
-        AddDeformationModelEvent lEvent;
-        lEvent.mModelHandle                      = lModelHandle;
-        lEvent.mHandlingBodyID                   = lHandlingBodyID;
-        lEvent.mGlobalEntityId                   = lGlobalEntityId;
-        lEvent.mCOMOffset                        = lvCOMOffset;
-        lEvent.mInitialWorldSpaceTransform       = lInitialWorldSpaceTransform;
-        lEvent.mInitialWorldSpaceVelocity        = lvInitialWorldSpaceVelocity;
-        lEvent.mInitialWorldSpaceAngularVelocity = lvInitialWorldSpaceAngularVelocity;
-        lEvent.mpVehiclePhysics                  = lpVehiclePhysics;
-        lEvent.mfInitialDamageAmount             = lfInitialDamageAmount;
-        lEvent.meBaseDeformationType             = leBaseDeformationType;
-        lEvent.mbDoSweptSphereTests              = lbUseSweptSphereTests;
-
-        mAddDeformationModelQueue.AddEvent(lEvent);
-        return mAddDeformationModelQueue.GetLength() - 1;
-    }
+    // AddDeformationModel (0x825E7248) is header-inline now: SendCreateRemoveTrafficEvents expands it (0x825F2D30..0x825F2DE8).
 }
 }

@@ -1256,7 +1256,7 @@ namespace Vehicle
                                 BrnPhysics::Deformation::DeformationInputInterface* lpDeformationInterface);
 
         // @0x82646C98 (DWARF :385; 118 insns). BODIED 2026-09-02 in
-        // BrnVehicleManager_ProcessContactSpies.cpp: zeroes muTakedownEventsThisFrame, walks the
+        // BrnVehicleManager_ProcessContactSpies.cpp: zeroes miTakedownEventsThisFrame, walks the
         // race-car spy queue (HandleRaceCarRaceCarContact per race-car-vs-race-car spy, the
         // fatal-crash latch for a crashing car re-hit by its recorded crash-causer), then
         // ProcessShowtimeShunts and mPhysicalTrafficManager.DisposeOfNonCrashingTraffic.
@@ -2961,7 +2961,7 @@ namespace Vehicle
         unsigned char        mPad2A241[172612 - (172608 + 1)];
         // Per-frame takedown-event cap counter @ +172612 (throttled < 32). FLAG: name still proposed
         // -- this seat is past the end of the DWARF member list dumped for this class.
-        u32                  muTakedownEventsThisFrame;        // +172612 = 0 (ends 172616)
+        s32                  miTakedownEventsThisFrame;        // +172612 = 0 (ends 172616)
 
         // Pin every recovered offset. Never called -- exists only so offsetof can see the private
         // members (offsetof on a private member needs member-function context). The gate FAILS if any

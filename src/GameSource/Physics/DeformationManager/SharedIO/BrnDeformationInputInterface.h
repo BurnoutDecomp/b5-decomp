@@ -38,7 +38,24 @@ namespace BrnPhysics
                                     Vector3 lvInitialWorldSpaceAngularVelocity,
                                     f32 lfInitialDamageAmount,
                                     DeformationResetType leBaseDeformationType,
-                                    bool lbUseSweptSphereTests);
+                                    bool lbUseSweptSphereTests)
+            {
+                AddDeformationModelEvent lEvent;
+                lEvent.mModelHandle                      = lModelHandle;
+                lEvent.mHandlingBodyID                   = lHandlingBodyID;
+                lEvent.mGlobalEntityId                   = lGlobalEntityId;
+                lEvent.mCOMOffset                        = lvCOMOffset;
+                lEvent.mInitialWorldSpaceTransform       = lInitialWorldSpaceTransform;
+                lEvent.mInitialWorldSpaceVelocity        = lvInitialWorldSpaceVelocity;
+                lEvent.mInitialWorldSpaceAngularVelocity = lvInitialWorldSpaceAngularVelocity;
+                lEvent.mpVehiclePhysics                  = lpVehiclePhysics;
+                lEvent.mfInitialDamageAmount             = lfInitialDamageAmount;
+                lEvent.meBaseDeformationType             = leBaseDeformationType;
+                lEvent.mbDoSweptSphereTests              = lbUseSweptSphereTests;
+
+                mAddDeformationModelQueue.AddEvent(lEvent);
+                return mAddDeformationModelQueue.GetLength() - 1;
+            }
 
             // ⭐ ADDED 2026-08-11 (create-drain wave). Both are DWARF-declared on this class
             // (DecFIGS BrnDeformationInputInterface.h:58 `uint32_t RemoveDeformationModel(RigidBodyId)`

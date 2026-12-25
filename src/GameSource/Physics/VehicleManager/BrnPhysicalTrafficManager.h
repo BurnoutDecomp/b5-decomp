@@ -476,8 +476,15 @@ struct PhysicalTrafficVehicle
     // @0x826152E0: forward an air-ram impulse to the full-physics body (only when FULLY physical).
     void            AddAirRam(u32 luFlags, f32 lfFactor, f32 lfDecay,
                               Vector3 lvCustomImpulse, Vector3 lvCustomPosition, f32 lfTimerTillFire);
-    // @0x825B33B8: true iff this is a SIMPLE (non-full-physics) traffic vehicle.
-    bool            IsSimple() const;
+    // @0x825B33B8, header-inline (its assert names h:382): true iff this is a SIMPLE (non-full-physics) traffic vehicle.
+    // SendCreateRemoveTrafficEvents expands it (0x825F226C..0x825F2294).
+    bool            IsSimple() const
+    {
+        const EPhysicalTrafficType leType = static_cast<EPhysicalTrafficType>(mu8PhysicalType);
+        CGS_ASSERT_AT(leType < E_PHYSICAL_TRAFFIC_TYPE_COUNT, "leType < E_PHYSICAL_TRAFFIC_TYPE_COUNT",
+                      "..\\..\\..\\GameSource\\Physics/VehicleManager/BrnPhysicalTrafficVehicle.h", 382);
+        return leType == E_PHYSICAL_TRAFFIC_TYPE_SIMPLE;
+    }
     // DWARF BrnPhysicalTrafficVehicle.h:172 / :176 / :179 / :183, defined in the class: no ARTIST copies
     // (PhysicalTrafficManager::SetTrafficVehicleNotCrashing 0x825CABDC..0x825CABE4 reads and writes the
     // members in line).
@@ -871,7 +878,33 @@ public:
         return GetTrafficVehicle(lTrafficPhysicsId.GetEntityIndex())->IsSimple();
     }
     // X360 0x825B4980: pack a physics-traffic EntityId from a traffic index.
-    CgsSceneManager::EntityId GetPhysicsEntityId(s32 liTrafficIndex) const;
+    // Header-inline (PS3 h:833 / :838, the assert names this header).
+    CgsSceneManager::EntityId GetPhysicsEntityId(s32 liTrafficIndex) const
+    {
+        CGS_ASSERT_AT(liTrafficIndex >= 0 && liTrafficIndex < static_cast<s32>(KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC),
+                      "liTrafficIndex >= 0 && liTrafficIndex < static_cast<int32_t>( ku8TotalMaxNumPhysicalTraffic )",
+                      CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 833);
+
+        CgsSceneManager::EntityId lResult;
+        lResult = 0;
+
+        const u32 luEntityIndex = static_cast<u32>(liTrafficIndex);
+        CGS_ASSERT_AT(luEntityIndex < (1u << 14), "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)",
+                      "..\\..\\..\\GameShared\\GameClasses\\SceneManager/CgsEntityId.h", 116);
+
+        // (index << 10) | (E_ENTITYTYPE_TRAFFIC_VEHICLE << 24)  ==  (index << 10) | 0x02000000.
+        lResult = (luEntityIndex << 10) | (KU_ENTITYTYPE_TRAFFIC_VEHICLE << 24);
+        return lResult;
+    }
+
+    // DWARF BrnPhysicalTrafficManager.h:333, header-inline: the physics entity id in the high word of a body id.
+    CgsPhysics::RigidBodyId GetTrafficRigidBodyId(s32 liTrafficIndex) const
+    {
+        CgsPhysics::RigidBodyId   lRigidBodyId;
+        CgsSceneManager::EntityId lEntityId = GetPhysicsEntityId(liTrafficIndex);
+        lRigidBodyId.Set(lEntityId, 0, 0);
+        return lRigidBodyId;
+    }
 
     // DWARF BrnPhysicalTrafficManager.h:303 `bool GetPhysicsEntityIDFromGlobalEntityID_Safe(EntityId,
     // EntityId*) const`, defined in this header after the class (its asserts name h:943 / :944 on

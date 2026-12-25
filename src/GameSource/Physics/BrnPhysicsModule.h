@@ -181,7 +181,7 @@ namespace Vehicle         { struct VehicleManagerOutputBuffer; } // home BrnVehi
         // ---- SUB-OBJECT CONSOLE SIZES (each from that class's OWN header) ----
         // CgsPhysicsSimulationModule.h: mpSimulation @0x4864, +4 -> pad to 0x4870.
         const unsigned KU_X360_SIZEOF_SIMULATIONMODULE   = 18544u;
-        // BrnVehicleManager.h: last member muTakedownEventsThisFrame ends at X360 +172616 -> 16-align.
+        // BrnVehicleManager.h: last member miTakedownEventsThisFrame ends at X360 +172616 -> 16-align.
         const unsigned KU_X360_SIZEOF_VEHICLEMANAGER     = 172624u;
         // BrnContactSpyData.h states it outright: "sizeof(ContactSpyData) == 0x1DEB0".
         const unsigned KU_X360_SIZEOF_CONTACTSPYDATA     = 122544u;  // 0x1DEB0
