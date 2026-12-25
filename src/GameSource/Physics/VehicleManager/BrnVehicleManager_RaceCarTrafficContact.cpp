@@ -59,6 +59,8 @@
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/RaceCarPhysics.h"
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/VehicleAttribs.h"
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficVehicle.h"   // GetVehicleSpecies
+#include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficTweakConstants.h"   // KF_VEHICLE_POST_CHECK_ANGULAR_DAMPING
+#include "GameSource/GameState/BrnGameEvents.h"                                    // TrafficCheckingEvent
 #include "GameSource/World/BrnEntityTypes.h"                                       // BrnWorld::EEntityTypeID
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
@@ -101,32 +103,6 @@ namespace
     inline f32 Dot3(const Vector3& lrA, const Vector3& lrB)
     {
         return rw::math::vpu::Dot(lrA, lrB);
-    }
-    inline Vector3 Sub3(const Vector3& lrA, const Vector3& lrB)
-    {
-        return lrA - lrB;
-    }
-    inline Vector3 Scale3(const Vector3& lrV, f32 lfS)
-    {
-        return lrV * lfS;
-    }
-    inline bool IsUnitLength_BRNVEHICLEMANAGERRACECARTRAFFICCONTACT(const Vector3& lrV)
-    {
-        const f32 lfLengthSq = Dot3(lrV, lrV);
-        const f32 lfLength   = (lfLengthSq == 0.0f) ? 0.0f : lfLengthSq / sqrtf(lfLengthSq);
-        return !(fabsf(lfLength - 1.0f) > 0.01f /* 0x82002138 */);
-    }
-    inline u32 EntityWordOf_BRNVEHICLEMANAGERRACECARTRAFFICCONTACT(const CgsSceneManager::VolumeInstanceId& lrId)
-    {
-        return static_cast<u32>(lrId.muId >> 32);
-    }
-    inline u16 EntityIndexOfWord_BRNVEHICLEMANAGERRACECARTRAFFICCONTACT(u32 luEntityWord)
-    {
-        return static_cast<u16>((luEntityWord >> 10) & 0x3FFFu);
-    }
-    inline VecFloat SplatVecFloat(f32 lfValue)
-    {
-        return VecFloat(lfValue);
     }
 }
 
@@ -463,12 +439,8 @@ void VehicleManager::DecideOutcomeOfRaceCarTrafficContact(u16 luActiveRaceCarInd
     }
 }
 
-// -------------------------------------------------------------------------------------------
-// HandleRaceCarTrafficCarPotentialContact  @0x8263FA50 (783)  -- DWARF :1143
-//
-// THE handler. The contact arrives BY VALUE (80 bytes: r4..r10 plus three stack slots at
-// +0x58/+0x60/+0x68 of the caller's parameter area).
-// -------------------------------------------------------------------------------------------
+// @0x8263FA50 (DWARF BrnVehicleManager.cpp:7737). Decides what a race car and a traffic car do to each other: a near miss, a check or slam
+// that sends the traffic car off, or a crash of either.
 void VehicleManager::HandleRaceCarTrafficCarPotentialContact(
     CgsSceneManager::SceneManagerIO::PotentialContact lContact,
     BrnPhysics::Vehicle::VehicleOutputRequestInterface* lpRequestOutputInterface,
@@ -477,281 +449,153 @@ void VehicleManager::HandleRaceCarTrafficCarPotentialContact(
     BrnPhysics::Deformation::DeformationInputInterface* lpDeformationInterface,
     f32 lfTimestep)
 {
-    // 0x8263FA98: when volume A is the TRAFFIC vehicle the whole record is mirrored so that A is
-    // always the race car -- exactly PotentialContact::SwapEntityOrder (the three vector swaps,
-    // the id/tag/index swaps and the sign-flipped normal, all inline in the console).
-    if ((EntityWordOf_BRNVEHICLEMANAGERRACECARTRAFFICCONTACT(lContact.muVolumeInstanceIdA) >> 24) == static_cast<u32>(BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE))
+    CgsSceneManager::EntityId lRaceCarEntityID;                                                    // :7742
+    CgsSceneManager::EntityId lTrafficEntityID;
+    Vector3 lPointOnRaceCar;
+    Vector3 lPointOnTraffic;
+    VecFloat lvfSlamMagnitude;
+    u16 leActiveRaceCarIndex;
+    u16 lu16TrafficCarIndex;
+
+    if (lContact.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE)  // :7750
+    {
         lContact.SwapEntityOrder();
+    }
 
-    const Vector3 lPointOnRaceCar = lContact.mPointOnA;   // v125
-    const Vector3 lPointOnTraffic = lContact.mPointOnB;   // v127
-    const Vector3 lContactNormal  = lContact.mNormal;     // v126
+    lRaceCarEntityID = lContact.muVolumeInstanceIdA.GetEntityId();
+    lTrafficEntityID = lContact.muVolumeInstanceIdB.GetEntityId();
+    lPointOnRaceCar = lContact.mPointOnA;
+    lPointOnTraffic = lContact.mPointOnB;
 
-    const u32 luRaceCarGlobalWord = EntityWordOf_BRNVEHICLEMANAGERRACECARTRAFFICCONTACT(lContact.muVolumeInstanceIdA);
-    const u32 luTrafficGlobalWord = EntityWordOf_BRNVEHICLEMANAGERRACECARTRAFFICCONTACT(lContact.muVolumeInstanceIdB);
-    const u16 lu16TrafficGlobalIndex = EntityIndexOfWord_BRNVEHICLEMANAGERRACECARTRAFFICCONTACT(luTrafficGlobalWord);
-
-    // 0x8263FB98: the traffic car must currently HAVE a physical body. This is the inlined
-    // GetTrafficPhysicsEntityIDFromGlobalEntityID_Safe (its own h:944 bound assert included);
-    // the 0x7F map sentinel is a silent return.
-    CgsSceneManager::EntityId lTrafficPhysicsID;
-    if (!GetTrafficPhysicsEntityIDFromGlobalEntityID_Safe(luTrafficGlobalWord, &lTrafficPhysicsID))
-        return;
-
-    // 0x8263FC10: the RACE-CAR side goes through the owner-dispatching lookup (which, for a race
-    // car, is pure validation and returns the id unchanged).
-    const CgsSceneManager::EntityId lRaceCarPhysicsID =
-        GetPhysicsEntityIDFromGlobalEntityID(CgsSceneManager::EntityId(luRaceCarGlobalWord));
-
-    const u16 lu16RaceCarIndex = static_cast<u16>((static_cast<u32>(lRaceCarPhysicsID) >> 10) & 0x3FFFu);
-    const u16 lu16TrafficIndex = EntityIndexOfWord_BRNVEHICLEMANAGERRACECARTRAFFICCONTACT(static_cast<u32>(lTrafficPhysicsID));
-
-    RaceCarPhysics* const lpRaceCarPhysics = &maRaceCarVehicles[lu16RaceCarIndex];
-    PhysicalTrafficVehicle* const lpTrafficVehicle =
-        mPhysicalTrafficManager.GetTrafficVehicle(static_cast<s32>(lu16TrafficIndex));
-    SimpleVehiclePhysics* const lpTrafficBody = lpTrafficVehicle->mpVehicleBody;
-
-    // 0x826400D4: the vtable +0x10 slot is IsPlayerVehicleInShowtime (VehiclePhysics.h:1192 --
-    // settled by the crash/shunt wave, see that header's note). A showtime car skips the
-    // prediction filter entirely and always handles the contact.
-    if (!lpRaceCarPhysics->IsPlayerVehicleInShowtime()
-        && !PredictCarCarIntersection(lpTrafficBody, lpRaceCarPhysics, lfTimestep))
+    CgsSceneManager::EntityId lPhysTrafficId;                                                      // :7758
+    CgsSceneManager::EntityId lPhysRaceCarId;
+    if (!mPhysicalTrafficManager.GetPhysicsEntityIDFromGlobalEntityID_Safe(lTrafficEntityID, &lPhysTrafficId))
     {
-        // NEAR MISS. Note the argument order: the TRAFFIC physics id first (slot +0x70), then the
-        // race car's (+0x78), then the race car body (+0x80) -- DWARF BrnPhysicalTrafficManager.h:386.
-        CgsSceneManager::EntityId lRaceCarPhysicsIDWord;
-        lRaceCarPhysicsIDWord = static_cast<u32>(lRaceCarPhysicsID);
-        mPhysicalTrafficManager.TestForNearMissFreakOut(
-            lContact, lTrafficPhysicsID, lRaceCarPhysicsIDWord, lpRaceCarPhysics,
-            lpManagerOutputInterface, lpVehicleOutputInterface, lpDeformationInterface);
+        return;
+    }
+    lPhysRaceCarId = GetPhysicsEntityIDFromGlobalEntityID(lRaceCarEntityID);
+
+    RaceCarPhysics* lpRaceCar = &maRaceCarVehicles[lPhysRaceCarId.GetEntityIndex()];               // :7767
+    const PhysicalTrafficVehicle* lpTrafficVehicle =
+        mPhysicalTrafficManager.GetTrafficVehicle(lPhysTrafficId.GetEntityIndex());
+    const SimpleVehiclePhysics* lpTrafficPhysics = lpTrafficVehicle->GetPhysics();
+
+    if (!lpRaceCar->IsPlayerVehicleInShowtime()                                                    // :7778
+        && !PredictCarCarIntersection(lpTrafficVehicle->GetPhysics(), lpRaceCar, lfTimestep))
+    {
+        mPhysicalTrafficManager.TestForNearMissFreakOut(lContact, lPhysTrafficId, lPhysRaceCarId, lpRaceCar, lpManagerOutputInterface,
+                                                        lpVehicleOutputInterface, lpDeformationInterface);   // :7793
         return;
     }
 
-    CGS_ASSERT_AT(lRaceCarPhysicsID.GetOwner() == static_cast<u32>(BrnWorld::E_ENTITYTYPE_RACECAR),
-               "lRaceCarEntityID.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR", CGS_ARTIST_BRNVEHICLEMANAGER_RACECARTRAFFICCONTACT_FILE, 7813);
-    CGS_ASSERT_AT((luTrafficGlobalWord >> 24) == static_cast<u32>(BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE),
-               "lTrafficEntityID.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", CGS_ARTIST_BRNVEHICLEMANAGER_RACECARTRAFFICCONTACT_FILE, 7814);
+    leActiveRaceCarIndex = lPhysRaceCarId.GetEntityIndex();                                        // :7798
+    lu16TrafficCarIndex = lPhysTrafficId.GetEntityIndex();
 
-    // The X360 call at 0x826401E4 snapshots this contact before the outcome classifier runs.
-    // It updates only VehicleManagerDebugComponent's last-contact debug record.
-    mDebugComponent.RecordRaceCarTrafficContact(&lContact,
-                                                static_cast<s32>(lu16RaceCarIndex),
-                                                static_cast<s32>(lu16TrafficIndex));
+    CGS_ASSERT_AT(lRaceCarEntityID.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR,
+                  "lRaceCarEntityID.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR", CGS_ARTIST_BRNVEHICLEMANAGER_RACECARTRAFFICCONTACT_FILE, 7813);
+    CGS_ASSERT_AT(lTrafficEntityID.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE,
+                  "lTrafficEntityID.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", CGS_ARTIST_BRNVEHICLEMANAGER_RACECARTRAFFICCONTACT_FILE, 7814);
 
-    u32 luImpactResponseFlags = 0;
-    VecFloat lvfTrafficSlamMagnitude;
-    DecideOutcomeOfRaceCarTrafficContact(lu16RaceCarIndex, lu16TrafficIndex,
-                                         lContactNormal, lPointOnRaceCar, lPointOnTraffic,
-                                         &lvfTrafficSlamMagnitude, &luImpactResponseFlags);
+    u32 lxImpactResponseFlags = 0;                                                                 // :7807
 
-    const u32 luTrafficBits = luImpactResponseFlags & KU_RCTIR_TRAFFIC_MASK;
-    CGS_ASSERT_AT(((luTrafficBits - 1u) & luTrafficBits) == 0u,
-               "( ( ( lxImpactResponseFlags & E_RCTIR_TRAFFIC_MASK ) - 1 ) "
-               "& ( lxImpactResponseFlags & E_RCTIR_TRAFFIC_MASK ) ) == 0", CGS_ARTIST_BRNVEHICLEMANAGER_RACECARTRAFFICCONTACT_FILE, 7836);
+    mDebugComponent.RecordRaceCarTrafficContact(&lContact, leActiveRaceCarIndex, lPhysTrafficId.GetEntityIndex());   // :7814
 
-    // 0x82640244: the PLAYER-only "you checked a traffic car" 2-byte game event (type 73). Its
-    // payload is the traffic car's GLOBAL entity index, not the physical slot.
-    if ((luImpactResponseFlags & KU_RCTIR_CHECK_TRAFFIC) != 0
-        && maeRaceCarTypes[lu16RaceCarIndex] == BrnWorld::E_RACE_CAR_TYPE_PLAYER)
+    DecideOutcomeOfRaceCarTrafficContact(leActiveRaceCarIndex, lu16TrafficCarIndex, lContact.mNormal, lPointOnRaceCar, lPointOnTraffic,
+                                         &lvfSlamMagnitude, &lxImpactResponseFlags);               // :7824
+
+    CGS_ASSERT_AT(( ( ( lxImpactResponseFlags & KU_RCTIR_TRAFFIC_MASK ) - 1 ) & ( lxImpactResponseFlags & KU_RCTIR_TRAFFIC_MASK ) ) == 0,
+                  "( ( ( lxImpactResponseFlags & E_RCTIR_TRAFFIC_MASK ) - 1 ) "
+                  "& ( lxImpactResponseFlags & E_RCTIR_TRAFFIC_MASK ) ) == 0", CGS_ARTIST_BRNVEHICLEMANAGER_RACECARTRAFFICCONTACT_FILE, 7836);
+
+    bool lbRaceCarIsPlayer = maeRaceCarTypes[leActiveRaceCarIndex] == BrnWorld::E_RACE_CAR_TYPE_PLAYER;   // :7830
+    if ((lxImpactResponseFlags & KU_RCTIR_CHECK_TRAFFIC) && lbRaceCarIsPlayer)
     {
-        struct PlayerCheckedTrafficEvent : public CgsModule::Event { u16 mu16TrafficGlobalIndex; };
-        PlayerCheckedTrafficEvent lEvent;
-        lEvent.mu16TrafficGlobalIndex = lu16TrafficGlobalIndex;
-        lpVehicleOutputInterface->GetGameEventQueue()->AddEvent(
-            reinterpret_cast<const CgsModule::Event*>(&lEvent), 73, 2);
+        BrnGameState::GameStateModuleIO::TrafficCheckingEvent lEvent;                              // :7833
+        lEvent.muVehicleIndex = lTrafficEntityID.GetEntityIndex();
+        lpVehicleOutputInterface->GetGameEventQueue()->AddEvent(&lEvent, BrnGameState::GameStateModuleIO::E_EVENT_TRAFFIC_CHECKING, sizeof(lEvent));
     }
 
-    CgsSceneManager::EntityId lRaceCarPhysicsIDWord;
-    lRaceCarPhysicsIDWord = static_cast<u32>(lRaceCarPhysicsID);
-
-    if ((luImpactResponseFlags & KU_RCTIR_CRASH_TRAFFIC) != 0)
+    if (lxImpactResponseFlags & KU_RCTIR_CRASH_TRAFFIC)                                            // :7838
     {
-        mPhysicalTrafficManager.SetTrafficVehicleCrashing(
-            lTrafficPhysicsID, lRaceCarPhysicsIDWord,
-            lpManagerOutputInterface, lpVehicleOutputInterface, lpDeformationInterface);
+        mPhysicalTrafficManager.SetTrafficVehicleCrashing(lPhysTrafficId, lPhysRaceCarId, lpManagerOutputInterface,
+                                                          lpVehicleOutputInterface, lpDeformationInterface);
     }
-    else
+    else if (lxImpactResponseFlags & KU_RCTIR_CHECK_TRAFFIC)                                       // :7847
     {
-        bool lbDampenRaceCar = false;
-        if ((luImpactResponseFlags & KU_RCTIR_CHECK_TRAFFIC) != 0)
-        {
-            mPhysicalTrafficManager.SetTrafficVehicleChecked(
-                lTrafficPhysicsID, lRaceCarPhysicsIDWord, lpRaceCarPhysics,
-                lpManagerOutputInterface, lpVehicleOutputInterface, lpDeformationInterface,
-                lPointOnTraffic);
-            lbDampenRaceCar = true;
-        }
-        else if ((luImpactResponseFlags & KU_RCTIR_SLAM_TRAFFIC) != 0)
-        {
-            mPhysicalTrafficManager.SetTrafficVehicleSlammed(
-                lTrafficPhysicsID, lRaceCarPhysicsIDWord, lpRaceCarPhysics,
-                lpManagerOutputInterface, lpVehicleOutputInterface, lpDeformationInterface,
-                lPointOnTraffic, lvfTrafficSlamMagnitude);
-            lbDampenRaceCar = true;
-        }
-
-        // 0x8264033C: BOTH the check and the slam arm fall into this; the crash arm branches past
-        // it. See the banner for why the damping factor is 0.0f on the shipped build.
-        if (lbDampenRaceCar)
-        {
-            lpRaceCarPhysics->DampenAngularVelocity(SplatVecFloat(0.0f),
-                                                    SplatVecFloat(lfTimestep));
-        }
+        mPhysicalTrafficManager.SetTrafficVehicleChecked(lPhysTrafficId, lPhysRaceCarId, lpRaceCar, lpManagerOutputInterface,
+                                                         lpVehicleOutputInterface, lpDeformationInterface, lPointOnTraffic);
+        lpRaceCar->DampenAngularVelocity(BrnTraffic::KF_VEHICLE_POST_CHECK_ANGULAR_DAMPING, lfTimestep);
+    }
+    else if (lxImpactResponseFlags & KU_RCTIR_SLAM_TRAFFIC)                                        // :7876
+    {
+        mPhysicalTrafficManager.SetTrafficVehicleSlammed(lPhysTrafficId, lPhysRaceCarId, lpRaceCar, lpManagerOutputInterface,
+                                                         lpVehicleOutputInterface, lpDeformationInterface, lPointOnTraffic, lvfSlamMagnitude);
+        lpRaceCar->DampenAngularVelocity(BrnTraffic::KF_VEHICLE_POST_CHECK_ANGULAR_DAMPING, lfTimestep);
     }
 
-    if ((luImpactResponseFlags & KU_RCTIR_CRASH_RACECAR) == 0)
-        return;
-
-    CGS_ASSERT_AT((luImpactResponseFlags & KU_RCTIR_CRASH_TRAFFIC) == 0 || lpTrafficBody->IsCrashing(),
-               "(lxImpactResponseFlags & E_RCTIR_CRASH_TRAFFIC) == 0 || lpTrafficPhysics->IsCrashing()", CGS_ARTIST_BRNVEHICLEMANAGER_RACECARTRAFFICCONTACT_FILE, 7904);
-
-    // 0x8264037C: THE TRAFFIC-CHECK TAKEDOWN. If this traffic car was checked into us, recently,
-    // by a DIFFERENT car, and that car is the player, and the traffic car is (roughly) in front of
-    // it, the player gets the takedown instead of a plain crash.
-    bool lbTakenDown = false;
-    const s8 li8CheckOwner = lpTrafficVehicle->miCheckOwner;
-    if (li8CheckOwner != -1
-        && lpTrafficVehicle->mfTimeSinceCheckNotify < KF_MAX_TRAFFIC_CHECK_TO_TAKEDOWN_TIME
-        && li8CheckOwner != static_cast<s8>(lu16RaceCarIndex)
-        && maeRaceCarTypes[li8CheckOwner] == BrnWorld::E_RACE_CAR_TYPE_PLAYER)
+    if (lxImpactResponseFlags & KU_RCTIR_CRASH_RACECAR)                                            // :7892
     {
-        const RaceCarPhysics& lrChecker = maRaceCarVehicles[li8CheckOwner];
-        const Matrix44Affine lCheckerTransform = lrChecker.GetTransform();
-        const Vector3 lvTrafficFromChecker =
-            Sub3(lpTrafficBody->GetTransform().wAxis, lCheckerTransform.wAxis);
-        // `vcfsx v13,1,1` == 0.5, sign-flipped and halved again -> the -0.25 the dot is tested
-        // against (0x826403D0..0x8264040C).
-        if (Dot3(lvTrafficFromChecker, lCheckerTransform.zAxis) > -0.25f)
-        {
-            // The two commit operands, computed exactly as the console does:
-            //   aggressor = maRaceCarHandlingBodyIDs[checkOwner] >> 32 (the handle's entity word,
-            //               `ldx r11, 8*(checkOwner+0x155C), this ; srdi 32` @0x82640454)
-            //   victim    = the race car's GLOBAL entity word (var_184)
-            //   stress    = flt_82002138 == 0.01f ; type = E_TAKEDOWN_TRAFFIC_CHECK (`li r6, 4`)
-            CgsSceneManager::EntityId lAggressorID;
-            lAggressorID = static_cast<u32>(maRaceCarHandlingBodyIDs[li8CheckOwner] >> 32);
-            CgsSceneManager::EntityId lVictimID;
-            lVictimID = luRaceCarGlobalWord;
+        CGS_ASSERT_AT((lxImpactResponseFlags & KU_RCTIR_CRASH_TRAFFIC) == 0 || lpTrafficPhysics->IsCrashing(),
+                      "(lxImpactResponseFlags & E_RCTIR_CRASH_TRAFFIC) == 0 || lpTrafficPhysics->IsCrashing()", CGS_ARTIST_BRNVEHICLEMANAGER_RACECARTRAFFICCONTACT_FILE, 7904);
 
-            // Argument order read from the image at 0x82640420..0x82640464 (this function is an
-            // ARTIST export HOLE, so it was disassembled from the .i64 directly):
-            //   addi r11,r11,0x155C ; rlwinm r5,r11,3 ; ldx r11,r5,r18 ; rldicl 32,32
-            //     -> aggressor = maRaceCarHandlingBodyIDs[checkOwner] >> 32  (already built above)
-            //   lwz  r4, 172(r1)                 -> victim  = the race car's global entity word
-            //   lfs  f1, 0x2138(r11=0x82000000)  -> stress  = flt_82002138 == 0.01f
-            //   li   r6, 4                       -> type    = E_TAKEDOWN_TRAFFIC_CHECK
-            //   vmr128 v1, v126 / vmr128 v2, v125 -> normal = lContactNormal, point = lPointOnRaceCar
-            //     (v126/v125 are the register annotations this file already carries at :409/:411)
-            // The four interface pointers land in r7/r8/r9/r10 because the f32 argument consumes a
-            // GPR slot -- cross-checked against the SetRaceCarCrashing call below, which has no
-            // f32 and therefore places the same four one register lower (r6/r7/r8/r9).
-            InstantTakedown(lVictimID, lAggressorID,
-                            lContactNormal, lPointOnRaceCar,
-                            KF_TRAFFIC_CHECK_TAKEDOWN_NORMAL_STRESS,          // flt_82002138, shared with the unit test
-                            lpRequestOutputInterface,
-                            lpManagerOutputInterface,
-                            lpVehicleOutputInterface,
-                            lpDeformationInterface,
-                            BrnGameState::E_TAKEDOWN_TRAFFIC_CHECK);
-            lbTakenDown = true;
+        bool lbCrashedByChecking = false;                                                          // :7897
+
+        // A traffic car the player has just checked into this one counts as the player's takedown.
+        if (lpTrafficVehicle->HasBeenChecked()                                                     // :7900
+            && lpTrafficVehicle->GetTimeSinceChecked() < KF_MAX_TRAFFIC_CHECK_TO_TAKEDOWN_TIME
+            && lpTrafficVehicle->GetCheckOwner() != leActiveRaceCarIndex
+            && maeRaceCarTypes[lpTrafficVehicle->GetCheckOwner()] == BrnWorld::E_RACE_CAR_TYPE_PLAYER)
+        {
+            Matrix44Affine lCheckerTransform = maRaceCarVehicles[lpTrafficVehicle->GetCheckOwner()].GetTransform();   // :7906
+            Vector3 lJoiningVector = lpTrafficPhysics->GetTransform().wAxis - lCheckerTransform.wAxis;
+            VecFloat lvfCosAngleToTraffic = rw::math::vpu::Dot(lJoiningVector, lCheckerTransform.zAxis);
+
+            if (lvfCosAngleToTraffic > -rw::math::vpu::GetVecFloat_Half() * rw::math::vpu::GetVecFloat_Half())        // :7915
+            {
+                InstantTakedown(lRaceCarEntityID, maRaceCarHandlingBodyIDs[lpTrafficVehicle->GetCheckOwner()].GetEntityId(), lContact.mNormal,
+                                lPointOnRaceCar, KF_TRAFFIC_CHECK_TAKEDOWN_NORMAL_STRESS, lpRequestOutputInterface, lpManagerOutputInterface,
+                                lpVehicleOutputInterface, lpDeformationInterface, BrnGameState::E_TAKEDOWN_TRAFFIC_CHECK);   // :7927
+                lbCrashedByChecking = true;
+            }
+        }
+
+        if (!lbCrashedByChecking)
+        {
+            SetRaceCarCrashing(lPhysRaceCarId, lPhysTrafficId, -lContact.mNormal, lPointOnRaceCar, lpRequestOutputInterface,
+                               lpManagerOutputInterface, lpVehicleOutputInterface, lpDeformationInterface, BrnGameState::E_TAKEDOWN_NONE);   // :7946
+        }
+
+        // Corner against corner spins the player's car away too fast for slow motion.
+        if (lRaceCarEntityID.GetEntityIndex() == mePlayerActiveRaceCarIndex)                       // :7952
+        {
+            static const VecFloat KVF_CORNER_IMPACT_THRESHOLD(0.1f);                               // :7954  0x82004014 -> 0x82FBA330
+            Matrix44Affine lCarTransform = lpRaceCar->GetTransform();
+            VecFloat lvfXDist;
+            VecFloat lvfZDist;
+            Vector3 lWorldOffset = lPointOnTraffic - lCarTransform.wAxis;
+            const CgsGeometric::AxisAlignedBox& lCarAABB = lpRaceCar->GetDeformableAABB();
+
+            lvfZDist = rw::math::vpu::Dot(lWorldOffset, lCarTransform.zAxis);
+            lvfXDist = rw::math::vpu::Dot(lWorldOffset, lCarTransform.xAxis);
+
+            if (lvfZDist > lCarAABB.GetMax().Z() - KVF_CORNER_IMPACT_THRESHOLD                         // :7965
+                && (lvfXDist > lCarAABB.GetMax().X() - KVF_CORNER_IMPACT_THRESHOLD || lvfXDist < lCarAABB.GetMin().X() + KVF_CORNER_IMPACT_THRESHOLD))
+            {
+                const CgsGeometric::AxisAlignedBox& lTrafficAABB = lpTrafficPhysics->GetDeformableAABB();   // :7974
+
+                lCarTransform = lpTrafficPhysics->GetTransform();
+                lWorldOffset = lPointOnRaceCar - lCarTransform.wAxis;
+                lvfZDist = rw::math::vpu::Dot(lWorldOffset, lCarTransform.zAxis);
+                lvfXDist = rw::math::vpu::Dot(lWorldOffset, lCarTransform.xAxis);
+
+                if (lvfZDist > lTrafficAABB.GetMax().Z() - KVF_CORNER_IMPACT_THRESHOLD                 // :7976
+                    && (lvfXDist > lTrafficAABB.GetMax().X() - KVF_CORNER_IMPACT_THRESHOLD || lvfXDist < lTrafficAABB.GetMin().X() + KVF_CORNER_IMPACT_THRESHOLD))
+                {
+                    mbForceNoSlowMo = true;                                                        // :7980
+                }
+            }
         }
     }
-
-    if (!lbTakenDown)
-    {
-        // 0x826404A8: the plain crash commit -- the normal NEGATED for the victim
-        // (`vspltisw v0,-1 ; vslw ; vxor128 v1, v126, v0`), takedown type -1 (NONE).
-        //
-        // GATE DELETED 2026-08-25 (crash-entry wave S1), same stale DELETE-WHEN as the takedown
-        // arm above: SetRaceCarCrashing @0x82634C90 has been mounted and real since 2026-08-24.
-        // ⭐ THIS IS THE LINE THAT MAKES HITTING A TRAFFIC CAR ACTUALLY CRASH THE PLAYER.
-        //
-        // Operands read from the image at 0x82640478..0x826404A8:
-        //   mr r4, r20 <- lwz r20,172(r1)  -> victim    = the race car's global entity word
-        //   mr r5, r17 <- lwz r17,168(r1)  -> aggressor = the traffic car's global entity word
-        //   vspltisw v0,-1 ; vslw v0,v0,v0 ; vxor128 v1, v126, v0  -> v1 = -lContactNormal
-        //     (vslw of an all-ones splat by itself == 0x80000000 per lane: a SIGN flip, not a
-        //      negate-and-clobber -- so this is the normal pointed at the victim, nothing else)
-        //   v2 = v125 = lPointOnRaceCar (carried in the register from the arm above)
-        //   li r10, -1                     -> type      = E_TAKEDOWN_NONE
-        CgsSceneManager::EntityId lCrashVictimID;
-        lCrashVictimID = luRaceCarGlobalWord;
-        // ⭐⭐ CORRECTED 2026-09-14 (takedown-type wave). This seat used to take
-        // `luTrafficGlobalWord` -- the TrafficEntityModule's GLOBAL traffic id, whose entity index
-        // runs to 600 (the map's own assert `cmplwi r16, 0x258` @0x8263FB70). SetRaceCarCrashing
-        // then takes its owner==2 arm and reads `mPhysicalTrafficManager.maTrafficEntityIDs[index]`
-        // -- an array of TWENTY. Measured run td_A: the sink was handed `traffic(2):389`, read 369
-        // entries past the end of the array, and published 0x7F7F7Cxx into the crash event, which
-        // the game side decoded as `crasherOwner=127 crasherIndex=8159`. That kills the whole
-        // INTO_CAR / INTO_VAN / INTO_BUS branch of DetectStandardTakedown, whose only test is
-        // `GetCrasherEntityId(...).GetOwner() == E_ENTITYTYPE_TRAFFIC_VEHICLE`.
-        // THE CONSOLE PASSES THE PHYSICS ID, not the global one. Read straight out of the image
-        // (this function is an ARTIST export hole; disassembled with tools/re/ppcdis.py):
-        //   0x8263FB58  srwi   r31, r21, 10        ; r21 == the traffic GLOBAL entity word
-        //   0x8263FB60  clrlwi r16, r31, 18        ; == global traffic index
-        //   0x8263FBAC  lbzx   r31, r11, r30       ; global->physical map byte @ this+149456
-        //   0x8263FBBC  cmplwi r31, 0x7F           ; the "no physical body" sentinel -> return
-        //   0x8263FBE8  slwi   r10, r31, 10        ; physicalIndex << 10
-        //   0x8263FBF0  oris   r17, r10, 0x200     ; | owner 2 == E_ENTITYTYPE_TRAFFIC_VEHICLE
-        //   0x8263FBF4  stw    r17, 0xA8(r1)       ; ...and 0xA8(r1) is reloaded into r17
-        //   0x82640498  mr     r5, r17             ; == the AGGRESSOR argument of SetRaceCarCrashing
-        // i.e. exactly the id `GetTrafficPhysicsEntityIDFromGlobalEntityID_Safe` already returned
-        // into lTrafficPhysicsID above, which is what makes the sink's maTrafficEntityIDs[] lookup
-        // an IN-BOUNDS physical-slot -> global-entity-id translation instead of a wild read.
-        CgsSceneManager::EntityId lCrashAggressorID;
-        lCrashAggressorID = static_cast<u32>(lTrafficPhysicsID);
-
-        Vector3 lvVictimNormal;
-        lvVictimNormal.mV.v[0] = -lContactNormal.mV.v[0];
-        lvVictimNormal.mV.v[1] = -lContactNormal.mV.v[1];
-        lvVictimNormal.mV.v[2] = -lContactNormal.mV.v[2];
-        lvVictimNormal.mV.v[3] = -lContactNormal.mV.v[3];
-
-        SetRaceCarCrashing(lCrashVictimID, lCrashAggressorID,
-                           lvVictimNormal, lPointOnRaceCar,
-                           lpRequestOutputInterface,
-                           lpManagerOutputInterface,
-                           lpVehicleOutputInterface,
-                           lpDeformationInterface,
-                           BrnGameState::E_TAKEDOWN_NONE);
-    }
-
-    // 0x826404AC: PLAYER ONLY. Both contact points must lie OUTSIDE the other car's deformable
-    // box laterally AND beyond its front, in BOTH frames -- i.e. the two cars clipped corners
-    // rather than met face on. When that holds the slow-motion suppression flag is latched.
-    if (EntityIndexOfWord_BRNVEHICLEMANAGERRACECARTRAFFICCONTACT(luRaceCarGlobalWord) == static_cast<u32>(mePlayerActiveRaceCarIndex))
-    {
-        if (IsFrontCornerClip(*lpRaceCarPhysics, lPointOnTraffic)
-            && IsFrontCornerClip(*lpTrafficBody, lPointOnRaceCar))
-        {
-            mbForceNoSlowMo = true;   // `stbx r10(1), r18, 0x2A11D` == this + 172317
-        }
-    }
-}
-
-// -------------------------------------------------------------------------------------------
-// The front-corner test HandleRaceCarTrafficCarPotentialContact runs twice (0x82640510 and
-// 0x826405B8, instruction-identical with the roles swapped): express the OTHER car's contact
-// point in this body's frame and require it to be past the front face AND outside one of the two
-// side faces of mDeformableAABB, each face pulled in by unk_82FBA330 == 0.1.
-// NOT AN X360 SYMBOL -- the console emits the sequence twice inline; outlined here per the
-// de-optimisation rule, with the two call sites kept explicit.
-// -------------------------------------------------------------------------------------------
-bool VehicleManager::IsFrontCornerClip(const SimpleVehiclePhysics& lrBody, Vector3 lContactPoint)
-{
-    const Matrix44Affine lTransform = lrBody.GetTransform();
-    const Vector3 lvLocal = Sub3(lContactPoint, lTransform.wAxis);
-
-    const f32 lfAlongForward = Dot3(lvLocal, lTransform.zAxis);
-    const f32 lfAlongRight   = Dot3(lvLocal, lTransform.xAxis);
-
-    const CgsGeometric::AxisAlignedBox& lrBox = lrBody.GetDeformableAABB();
-
-    if (!(lfAlongForward > lrBox.mMax.mV.v[2] - 0.1f))
-        return false;
-    if (lfAlongRight > lrBox.mMax.mV.v[0] - 0.1f)
-        return true;
-    return (lrBox.mMin.mV.v[0] + 0.1f) > lfAlongRight;
 }
 
 // -------------------------------------------------------------------------------------------

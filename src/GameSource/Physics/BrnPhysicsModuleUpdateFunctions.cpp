@@ -69,10 +69,11 @@ namespace BrnPhysics
 
         s32 liContact;
 
-        PhysicsModuleIO::PotentialContactInterface::CustomPotentialContactQueue* lpRaceCarTrafficQueue = &lpPotentialContactsInterface->GetRaceCarWithTrafficQueue();
-        PhysicsModuleIO::PotentialContactInterface::CustomPotentialContactQueue* lpRaceCarRaceCarQueue = &lpPotentialContactsInterface->GetRaceCarWithRaceCarQueue();
-        PhysicsModuleIO::PotentialContactInterface::CustomPotentialContactQueue* lpSceneManagerContacts = &lpPotentialContactsInterface->GetSceneManagerContactQueue();
+        PhysicsModuleIO::PotentialContactInterface::CustomPotentialContactQueue* lpRaceCarTrafficQueue;
+        PhysicsModuleIO::PotentialContactInterface::CustomPotentialContactQueue* lpRaceCarRaceCarQueue;
+        PhysicsModuleIO::PotentialContactInterface::CustomPotentialContactQueue* lpSceneManagerContacts;
 
+        lpRaceCarTrafficQueue = &lpPotentialContactsInterface->GetRaceCarWithTrafficQueue();
         for (liContact = 0; liContact < lpRaceCarTrafficQueue->GetLength(); ++liContact)
         {
             CgsSceneManager::SceneManagerIO::PotentialContact& lPotentialContact = lpRaceCarTrafficQueue->GetEvent(liContact);
@@ -95,6 +96,7 @@ namespace BrnPhysics
             mDeformationManager.FixUpVehicleContactByInterpolation(lPotentialContact, lRaceCarVolInstId, lTrafficVolInstId);
         }
 
+        lpRaceCarRaceCarQueue = &lpPotentialContactsInterface->GetRaceCarWithRaceCarQueue();
         for (liContact = 0; liContact < lpRaceCarRaceCarQueue->GetLength(); ++liContact)
         {
             CgsSceneManager::SceneManagerIO::PotentialContact& lPotentialContact = lpRaceCarRaceCarQueue->GetEvent(liContact);
@@ -105,6 +107,7 @@ namespace BrnPhysics
             mDeformationManager.FixUpVehicleContactByInterpolation(lPotentialContact, lPotentialContact.muVolumeInstanceIdA, lPotentialContact.muVolumeInstanceIdB);
         }
 
+        lpSceneManagerContacts = &lpPotentialContactsInterface->GetSceneManagerContactQueue();
         for (liContact = 0; liContact < lpSceneManagerContacts->GetLength(); ++liContact)
         {
             CgsSceneManager::SceneManagerIO::PotentialContact& lPotentialContact = lpSceneManagerContacts->GetEvent(liContact);

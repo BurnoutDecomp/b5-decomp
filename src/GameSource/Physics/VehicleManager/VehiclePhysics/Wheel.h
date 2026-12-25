@@ -180,6 +180,9 @@ namespace Vehicle
         // @0x825D7190 (DWARF Wheel.cpp:963): clear the running state and start the wheel rolling at the given velocity.
         void Reset(Vector3 lInitialVelocityInMph);
         void SetVelocity(VecFloat lfInitialSpeedInMps);   // DWARF Wheel.h:481
+        // DWARF Wheel.cpp:677. ARTIST expands all four calls (UpdateWheels 0x8261F4AC..0x8261F67C) and keeps no copy.
+        __forceinline void UpdateRotation(VecFloat lfTimeStep);
+        void IntegrateForcesIntoVelocity(const VecFloat lfTimeStep);   // DWARF Wheel.cpp:942
 
         // @0x825BDA10: validate + commit the wheel position (the X360 asserts the position is
         // finite, debug-only, then stores the supplied vector at +0x80 mPosition). Bodied in
@@ -342,6 +345,12 @@ namespace Vehicle
             rw::math::vpu::VecFloatRef<rw::math::vpu::VectorAxisX> lRef(mIntegrationVariables.mV);
             lRef = lfVelocity;
         }
+        // DWARF Wheel.h:310.
+        void AddAngularVelocity(VecFloat lfVelocity)
+        {
+            rw::math::vpu::VecFloatRef<rw::math::vpu::VectorAxisX> lRef(mIntegrationVariables.mV);
+            lRef += lfVelocity;
+        }
         void SetTorque(VecFloat lvfTorque)
         {
             rw::math::vpu::VecFloatRef<rw::math::vpu::VectorAxisY> lRef(mIntegrationVariables.mV);
@@ -469,6 +478,7 @@ namespace Vehicle
         bool HasBrokenAdhesiveLimit() const { return mbBrokenAdhesiveLimit; }   // DWARF Wheel.h
         void SetBrokenAdhesiveLimit(bool lbBrokenAdhesiveLimit) { mbBrokenAdhesiveLimit = lbBrokenAdhesiveLimit; }   // DWARF Wheel.h:492
         void SetInertiaType(EWheelInertiaType leInertiaType);   // DWARF Wheel.cpp:605
+        Vector3 GetBodyVelocity() const { return mBodyPointVelocity; }   // DWARF Wheel.h:425
         void SetBodyVelocity(Vector3 lBodyVelocity) { mBodyPointVelocity = lBodyVelocity; }   // DWARF Wheel.h:419 (SetWheelVelocities 0x825FD710)
         VecFloat GetMass() const { return mIntegrationVariables.GetW(); }
 

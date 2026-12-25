@@ -558,6 +558,31 @@ namespace Vehicle
     #undef BP_TIRE_ATTRIB_F
     #undef BP_TIRE_SRC_F
 
+    // DWARF Wheel.cpp:677. ARTIST expands it at every call (VehiclePhysics::UpdateWheels 0x8261F4AC).
+    __forceinline void Wheel::UpdateRotation(VecFloat lfTimeStep)
+    {
+        VecFloat lfNumRotations;
+        VecFloat lfRotation;
+
+        lfRotation = GetRotation();
+        lfRotation += GetAngularVelocity() * lfTimeStep;
+
+        lfNumRotations = rw::math::vpu::Floor(lfRotation * KF_2_PI_RECIP);                    // :687
+        lfRotation -= lfNumRotations * KF_2_PI;
+
+        lfRotation = rw::math::vpu::Select(rw::math::vpu::CompGreaterEqual(lfRotation, KF_PI), lfRotation - KF_2_PI, lfRotation);
+        lfRotation = rw::math::vpu::Select(rw::math::vpu::CompLessThan(lfRotation, -KF_PI), lfRotation + KF_2_PI, lfRotation);
+
+        SetRotation(lfRotation);
+    }
+
+    // DWARF Wheel.cpp:942. ARTIST expands it at every call (VehiclePhysics::UpdateWheels 0x8261EA58).
+    void Wheel::IntegrateForcesIntoVelocity(const VecFloat lfTimeStep)
+    {
+        AddAngularVelocity(GetTorque() * lfTimeStep * GetInverseInertia());
+        SetTorque(rw::math::vpu::GetVecFloat_Zero());
+    }
+
     // DWARF Wheel.cpp:1006 (PS3 0x6BAE5C); no ARTIST copy, expanded four times in SimpleVehiclePhysics::SetCrashing 0x825D9938..0x825D9A4C.
     void Wheel::SetVelocity(VecFloat lfInitialSpeedInMps)
     {

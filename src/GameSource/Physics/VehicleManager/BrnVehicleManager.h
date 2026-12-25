@@ -1848,11 +1848,6 @@ namespace Vehicle
         bool PredictCarCarIntersection(const SimpleVehiclePhysics* lpBodyA,
                                        const SimpleVehiclePhysics* lpBodyB,
                                        f32 lfTimestep);
-        // NOT AN X360 SYMBOL. HandleRaceCarTrafficCarPotentialContact emits this test TWICE
-        // inline (0x82640510 / 0x826405B8, instruction-identical with the two cars swapped);
-        // outlined here per the de-optimisation rule. STATIC because it reads nothing off the
-        // manager -- only the body it is handed.
-        static bool IsFrontCornerClip(const SimpleVehiclePhysics& lrBody, Vector3 lContactPoint);
 
         // ==========================================================================================
         // ⭐ ADDED 2026-08-27 (showtime S3 wave).
@@ -3055,10 +3050,11 @@ namespace Vehicle
     // the traffic manager's lookup (h:944 / CgsEntityId.h:116 / h:1030), the race car loop
     // (CgsEntityId.h:160, h:2031) and the unsupported-owner stream (h:2039, 0x825A65C0).
     // ==========================================================================================
-    inline CgsSceneManager::EntityId VehicleManager::GetPhysicsEntityIDFromGlobalEntityID(
+    // __forceinline: ARTIST expands every call and keeps no copy (FixUpVehicleContacts, ProcessShowtimeShunts 0x8262A0D0).
+    __forceinline CgsSceneManager::EntityId VehicleManager::GetPhysicsEntityIDFromGlobalEntityID(
         CgsSceneManager::EntityId lGlobalEntityID)
     {
-        CgsSceneManager::EntityId lEntityId_Physics;                     // :2013
+        CgsSceneManager::EntityId lEntityId_Physics(0);                  // :2013
         lEntityId_Physics.SetOwner(lGlobalEntityID.GetOwner());          // :2014
 
         if (lGlobalEntityID.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE)
@@ -3068,7 +3064,7 @@ namespace Vehicle
         else if (lGlobalEntityID.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR)
         {
             for (s32 r = mUsedRaceCars.GetFirstNonZeroBit();             // :2025
-                 r != CgsContainers::BitArray<8u>::KI_INVALID_BITINDEX;
+                 r > CgsContainers::BitArray<8u>::KI_INVALID_BITINDEX;
                  r = mUsedRaceCars.GetNextNonZeroBit(r))
             {
                 if (static_cast<u32>(maRaceCarEntityIDs[r]) == static_cast<u32>(lGlobalEntityID))   // :2027
@@ -3081,8 +3077,9 @@ namespace Vehicle
             return lGlobalEntityID;
         }
 
-        CGS_FAIL_STREAM_AT("Attempting to get local physics ID of unsupported entity type",
-                           CGS_ARTIST_BRNVEHICLEMANAGER_H_FILE, 2039);
+        // An assert of false, not the bare block: ARTIST keeps the stream's constructor call (0x82640068, 0x8262A4E4).
+        CGS_ASSERT_STREAM_AT(false, "Attempting to get local physics ID of unsupported entity type",
+                             CGS_ARTIST_BRNVEHICLEMANAGER_H_FILE, 2039);
         return CgsSceneManager::EntityId(0xFFFFFFFFu);                   // `li r29,-1` @0x825A661C
     }
 

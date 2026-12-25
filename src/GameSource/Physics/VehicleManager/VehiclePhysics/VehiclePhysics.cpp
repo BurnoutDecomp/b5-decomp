@@ -2932,11 +2932,15 @@ namespace Vehicle
         {
             if (maWheels[liWheel].mbHasTraction && maWheels[liWheel].mu8State != 2)
             {
-                const f32 lfSuspensionForceMagnitude = maSprings[liWheel].GetMass() * maSprings[liWheel].GetAcceleration();
+                Vector3 lSuspensionVector;                                                                 // :3546
+                Vector3 lSuspensionForce;
+                f32 lfSuspensionForceMagnitude;
+
+                lfSuspensionForceMagnitude = maSprings[liWheel].GetMass() * maSprings[liWheel].GetAcceleration();
                 if (lfSuspensionForceMagnitude > 0.0f)
                 {
-                    const Vector3 lSuspensionVector = rw::math::vpu::Normalize(mTransform.Up());
-                    const Vector3 lSuspensionForce = lSuspensionVector * lfSuspensionForceMagnitude;
+                    lSuspensionVector = rw::math::vpu::Normalize(mTransform.Up());
+                    lSuspensionForce = lSuspensionVector * lfSuspensionForceMagnitude;
                     AddLocalForce(lSuspensionForce, rw::physics::WORLD_SPACE,
                                   maWheels[liWheel].GetPosition(), rw::physics::BODY_SPACE);
                     if (mpDebugComponent)
@@ -4306,350 +4310,196 @@ namespace Vehicle
     // to omega). G54-D1: the console's airborne arm is the body-local wheel position
     // rotated (a body-scale arm, ~1-3 m); the old streamed-minus-Pos() arm implied |worldPos|.
 
-// [clean] UpdateWheels  @0x8261E4F0
-    // @0x8261E4F0  BrnPhysics::Vehicle::VehiclePhysics::UpdateWheels  (1130 insns)
-    // THE PER-WHEEL TRACTION/CONTACT CORE -- the stage UpdateDriving runs between the
-    // suspension virtual and UpdateInAirBehaviour. Register-traced end to end; the stage list:
-    //
-    //   0x8261E518  UpdateBurnout(controls) ; UpdateWheelInertia()
-    //   0x8261E524  mSteeringDirection (+0x10E0) = R(Up, mvSteeringAngle .x) * At -- one inlined
-    //               XMVectorSinCos over unk_82000BD0..C60 (the table three waves decoded; now
-    //               XboxMath::XMVectorSinCos, as in SetWheelVelocities) + the Rodrigues rows, applied
-    //               to mTransform.At()
-    //   0x8261E7A4  lbInReverse   = (0 > mfSpeedMPH) || mEngine.mu8CurrentGear == 0  (r22)
-    //   0x8261E7CC  lbGasReleased = controls->mfGas < 0.1 [flt_82004014]             (r23)
-    //   0x8261E7E8  CalculateBodyVelocityAtWheelContact x4, order 2,3,0,1 -- v1 carries the
-    //               pair's roll direction (At for the rear pair, mSteeringDirection front),
-    //               v2 = dt; both DEAD in the callee
-    //   0x8261E838  JUST-LANDED SPIN-UP x4 (order 2,3,0,1): wheels with mbIsOnGround set and
-    //               mbWasOnGroundLastUpdate clear get mIntegrationVariables.y = 0 [vrlimi 4],
-    //               .x = dot3(mBodyPointVelocity, rollDir) / mSlipVariables.w (radius; vrefp +
-    //               two Newton) [vrlimi 8], mbBrokenAdhesiveLimit = false -- the SetWheelVelocities
-    //               per-wheel idiom, re-seeded from the touchdown velocity
-    //   0x8261EA58  TORQUE INTEGRATE x4 (order 1,0,3,2): mIntegrationVariables.x +=
-    //               .y * dt * mSuspensionAndInertiaVariables.w (invInertia); .y = 0
-    //   0x8261EB68  v124 = UpdateBrakesAndGetBrakingFactor(controls, dt)
-    //   0x8261EB6C  THE MAGIC BRAKE FORCE (only while mu8DriftState == 0 && !mbHasAir):
-    //               t = min(|mfSteering|, 1.0); blend = lerp(MagicBrakeFactorStraightLine [.z
-    //               lane], MagicBrakeFactorTurning [.y lane], t) (asserts IsValid of both,
-    //               :1928/:1929); force.z = -brakeFactor * mfMass * blend * sign(mfSpeedMPH) *
-    //               clamp01(|dot3(mLinearVelocity, At)|); lane-finite assert ("Invalid brake
-    //               force: ...", :1951); AddLocalSpaceForce({0,0,z})
-    //   0x8261EDF8  THE DRIVEN-AXLE FACTOR v126: while driving (gas > 0 || brake < 0.9
-    //               [flt_82005450]) = clamp((mfSpeedMPH - 60 [unk_82FB9E20]) / 10 [unk_82FB83C0,
-    //               vrefp+Newton recip], 0 [unk_82FB91A0], 0.75 [unk_82FB9D00]) * v124; else v124
-    //   0x8261EE94  PowerToRear < 0.1 (FWD car) -> SWAP v124/v126 (the reduced factor follows
-    //               the driven axle)
-    //   0x8261EF0C  a front wheel spinning faster than its rear counterpart (w1 > w3 || w0 > w2)
-    //               -> v126 = 0
-    //   0x8261EF80  front pair maxAngVel = Engine::GetMaxWheelAngularVelocity().x, or 10000.0
-    //               [flt_82005D9C] when PowerToFront is (eps-)zero; rear pair reloads the engine
-    //               vector fresh before EACH wheel
-    //   0x8261F038  Wheel::UpdateVelocity x4 (order 1,0 with v124; 3,2 with v126; v4/v5 =
-    //               unk_82FB9E10 == 100.0 / unk_82FB9380 == 1000.0)
-    //   0x8261F0C4  LimitDifferential(REAR pair)
-    //   0x8261F0D4  count wheels with (mbIsOnGround && mbHasTraction) -> r27
-    //   0x8261F14C  CalculateNewVelocity(dt)
-    //   0x8261F158  [+0x14 vcall == IsPlayerVehicleActuallyInShowtime -> skip friction]
-    //   0x8261F180  GetDownForce(); fwd = dot3(mLinearVelocity, At)
-    //   0x8261F1C4  IsCounterSteeringAtLowSpeed(splat(fwd), mfSteering, mfGas):
-    //                 YES -> boosted = (|min(yawRate, 3.0 [flt_82004270])| *
-    //                        LowSpeedTyreFrictionTractionControl [+0x90 .z] + 1.0) * downforce;
-    //                        rear grip = (fwd >= -5.0 [flt_82094774]) ? boosted : downforce;
-    //                        front grip = boosted
-    //                 NO  -> both = downforce
-    //   0x8261F2F4  HandleWheelPairFriction(2,3, At, rearGrip, dt, grip(2), grip(3), r27>2, 0);
-    //               CalculateNewVelocity(dt);
-    //               HandleWheelPairFriction(0,1, mSteeringDirection, frontGrip, dt, grip(0),
-    //               grip(1), r27>2, 0)  [GetSurfaceGrip call order per pair: B then A]
-    //   0x8261F410  CalculateNewVelocity(dt)
-    //   0x8261F414  [mbCrashing && 3500.0 [unk_82FB90C0] > attribs Mass]
-    //               HandleWheelFrictionCrashing(2)(3)(0)(1) with v1 = dt
-    //   0x8261F494  [!mbFrozen || controls->mbIsOnStartLine] ROTATION ADVANCE x4 (order 1,0,3,2):
-    //               mIntegrationVariables.z = wrap(.z + .x * dt) into [-pi, pi) via
-    //               unk_82FB9260 == 1/(2pi), unk_82FB92A0 == 2pi, unk_82FB92C0 == pi
-    void VehiclePhysics::UpdateWheels(const BrnPlayerDriverControls* lpControls, VecFloat lvfTimeStep)
+    // @0x8261E4F0 (DWARF VehiclePhysics.cpp:1859). The wheels' step: the steered direction, the ground speed at each contact, the torque
+    // and the brakes, then the tyre friction of each axle and the rotation the renderer draws. Statement order: the PS3 line table.
+    void VehiclePhysics::UpdateWheels(const BrnPlayerDriverControls* lpControls, VecFloat lfTimeStep)
     {
-        static const f32 KF_PEDAL_DEADZONE      = 0.1f;      // flt_82004014
-        static const f32 KF_BRAKE_DRIVING_GATE  = 0.9f;      // flt_82005450
-        static const f32 KF_UNDRIVEN_MAX_SPIN   = 10000.0f;  // flt_82005D9C
-        static const f32 KF_YAW_RATE_CAP        = 3.0f;      // flt_82004270
-        static const f32 KF_REVERSE_SPEED_GATE  = -5.0f;     // flt_82094774
-        static const f32 KF_PI                  = 3.1415927410125732f;    // unk_82FB92C0 <- flt_8208F5FC
-        static const f32 KF_EPSILON             = 1.1920928955078125e-07f;   // stru_8208F620[0]
+        UpdateBurnout(lpControls);                                                                         // :1862
+        UpdateWheelInertia();                                                                              // :1865
 
-        UpdateBurnout(lpControls);
-        UpdateWheelInertia();
+        Matrix44Affine lMatrix;                                                                            // :1867
+        VecFloat lfBrakeFactor;
+        VecFloat lfRearBrakeFactor;
+        bool lbPossiblyReversingHack;
+        bool lbAllowEngineBraking;
 
-        // ---- 0x8261E524: mSteeringDirection = R(Up, steeringAngle) * At ----------------------
-        // The same inlined XMVectorSinCos + Rodrigues block SetWheelVelocities carries; the store
-        // target here is the member (+0x10E0). The SinCos (0x8261E524..0x8261E710: sine in v10, cosine
-        // in v11) is XboxMath::XMVectorSinCos bit for bit -- the real words run on emu64 agree with it on
-        // 1500 angles (FX-GATE, crash parity 2026-09-25; std::sin / std::cos stood in before).
+        lMatrix = vpu::Matrix44AffineFromAxisRotationAngle(mTransform.Up(), GetPackedSteeringAngle());     // :1874
+        mSteeringDirection = vpu::Mult3x3(mTransform.At(), lMatrix);                                       // :1875
+
+        lbPossiblyReversingHack = mfSpeedMPH < 0.0f || mEngine.GetGear() == 0;                             // :1878
+        lbAllowEngineBraking = lpControls->mfGas < 0.1f;                                                   // :1880, 0x82004014
+
+        CalculateBodyVelocityAtWheelContact(eRearLeftWheel, mTransform.At(), lfTimeStep);                  // :1883
+        CalculateBodyVelocityAtWheelContact(eRearRightWheel, mTransform.At(), lfTimeStep);
+        CalculateBodyVelocityAtWheelContact(eFrontLeftWheel, mSteeringDirection, lfTimeStep);
+        CalculateBodyVelocityAtWheelContact(eFrontRightWheel, mSteeringDirection, lfTimeStep);
+
+        // A wheel that has just landed starts at the speed of the road under it.
+        if (maWheels[eRearLeftWheel].IsOnGround() && !maWheels[eRearLeftWheel].WasOnGroundLastUpdate())   // :1891
         {
-            const Vector3& lvUp = mTransform.Up();
-            const Vector3& lvAt = mTransform.At();
-
-            const f32 lfSteerAngle =
-                mvSteeringAngle_Steering_PrevSteering_DriftGasLetOffAmount.mV.x;
-            f32 lfSin;
-            f32 lfCos;
-            XboxMath::XMVectorSinCos(&lfSin, &lfCos, lfSteerAngle);
-
-            // The Rodrigues rows and the product with At, 0x8261E6F0..0x8261E79C, in the console's
-            // roundings (SteeredDirection above), stored by `stvx128 v0, r0, r14` at 0x8261E7A0.
-            mSteeringDirection = SteeredDirection(lvUp, lvAt, lfSin, lfCos);
+            maWheels[eRearLeftWheel].SetVelocity(vpu::Dot(maWheels[eRearLeftWheel].GetBodyVelocity(), mTransform.At()));
+        }
+        if (maWheels[eRearRightWheel].IsOnGround() && !maWheels[eRearRightWheel].WasOnGroundLastUpdate())   // :1896
+        {
+            maWheels[eRearRightWheel].SetVelocity(vpu::Dot(maWheels[eRearRightWheel].GetBodyVelocity(), mTransform.At()));
+        }
+        if (maWheels[eFrontLeftWheel].IsOnGround() && !maWheels[eFrontLeftWheel].WasOnGroundLastUpdate())   // :1901
+        {
+            maWheels[eFrontLeftWheel].SetVelocity(vpu::Dot(maWheels[eFrontLeftWheel].GetBodyVelocity(), mSteeringDirection));
+        }
+        if (maWheels[eFrontRightWheel].IsOnGround() && !maWheels[eFrontRightWheel].WasOnGroundLastUpdate())   // :1906
+        {
+            maWheels[eFrontRightWheel].SetVelocity(vpu::Dot(maWheels[eFrontRightWheel].GetBodyVelocity(), mSteeringDirection));
         }
 
-        const Vector3& lvAt = mTransform.At();
+        maWheels[eFrontRightWheel].IntegrateForcesIntoVelocity(lfTimeStep);                                // :1912
+        maWheels[eFrontLeftWheel].IntegrateForcesIntoVelocity(lfTimeStep);
+        maWheels[eRearRightWheel].IntegrateForcesIntoVelocity(lfTimeStep);
+        maWheels[eRearLeftWheel].IntegrateForcesIntoVelocity(lfTimeStep);
 
-        // r22 / r23: reverse and gas-released, computed once beside the sincos block.
-        const bool lbInReverse   = (0.0f > mfSpeedMPH.mV.x) || (mEngine.GetGear() == 0);
-        const bool lbGasReleased = lpControls->mfGas < KF_PEDAL_DEADZONE;
+        lfBrakeFactor = UpdateBrakesAndGetBrakingFactor(lpControls, lfTimeStep);                           // :1920
 
-        // ---- 0x8261E7E8: body velocity at each wheel contact (order 2,3,0,1) -----------------
-        CalculateBodyVelocityAtWheelContact(eRearLeftWheel,   lvAt,               lvfTimeStep);
-        CalculateBodyVelocityAtWheelContact(eRearRightWheel,  lvAt,               lvfTimeStep);
-        CalculateBodyVelocityAtWheelContact(eFrontLeftWheel,  mSteeringDirection, lvfTimeStep);
-        CalculateBodyVelocityAtWheelContact(eFrontRightWheel, mSteeringDirection, lvfTimeStep);
-
-        // ---- [wheel-bpv] witness (opt-in, see WheelBpvProbeArmed; not console state) -----------
-
-        // ---- 0x8261E838: just-landed spin-up (order 2,3,0,1) ---------------------------------
-        static const EVehicleDrivenWheel kaeLandOrder[eNumDrivenWheels] = {
-            eRearLeftWheel, eRearRightWheel, eFrontLeftWheel, eFrontRightWheel };
-        for (s32 li = 0; li < eNumDrivenWheels; ++li)
+        if (mu8DriftState == 0 && !mbHasAir)                                                               // :1922
         {
-            Wheel& lrWheel = maWheels[kaeLandOrder[li]];
-            if (!lrWheel.GetRoadContact().mbIsOnGround ||
-                lrWheel.GetRoadContact().mbWasOnGroundLastUpdate)
-                continue;
+            VecFloat lfSteeringBrakeFactor = vpu::Lerp(mpAttribs->mBaseAttribs.GetMagicBrakeFactorStraightLine(),   // :1924
+                                                       mpAttribs->mBaseAttribs.GetMagicBrakeFactorTurning(),
+                                                       vpu::Min(rw::math::fpu::Abs(lpControls->mfSteering), 1.0f));
 
-            const Vector3& lvRollDir =
-                (kaeLandOrder[li] == eFrontLeftWheel || kaeLandOrder[li] == eFrontRightWheel)
-                    ? mSteeringDirection : lvAt;
+            CGS_ASSERT_AT(vpu::IsValid(mpAttribs->mBaseAttribs.GetMagicBrakeFactorStraightLine()),
+                          "IsValid( mpAttribs->mBaseAttribs.GetMagicBrakeFactorStraightLine() )", CGS_ARTIST_SURFACE_FILE, 1928);
+            CGS_ASSERT_AT(vpu::IsValid(mpAttribs->mBaseAttribs.GetMagicBrakeFactorTurning()),
+                          "IsValid( mpAttribs->mBaseAttribs.GetMagicBrakeFactorTurning() )", CGS_ARTIST_SURFACE_FILE, 1929);
 
-            lrWheel.mIntegrationVariables.mV.y = 0.0f;                        // vrlimi 4 (y)
-            lrWheel.mIntegrationVariables.mV.x =                              // vrlimi 8 (x)
-                vpu::Dot(lrWheel.mBodyPointVelocity, lvRollDir) / lrWheel.mSlipVariables.mV.w;
-            lrWheel.mbBrokenAdhesiveLimit = false;                         // stb 0 -> +0xD5
+            VecFloat lvfSteeringBrakeFactor = lfSteeringBrakeFactor;                                       // :1931
+            VecFloat lvfSgnSpeedMph = vpu::Sgn(mfSpeedMPH);
+
+            VecFloat lvfSpeedMps = vpu::Dot(mLinearVelocity, mTransform.At());                             // :1935
+            VecFloat lvfAbsSpeedMps = vpu::Abs(lvfSpeedMps);
+
+            VecFloat lvfLowSpeedBrakeFactor = vpu::Clamp(lvfAbsSpeedMps, vpu::GetVecFloat_Zero(), vpu::GetVecFloat_One());   // :1939
+
+            VecFloat lvfBrakeForceZ = -lfBrakeFactor * GetMass() * lvfSteeringBrakeFactor * lvfSgnSpeedMph * lvfLowSpeedBrakeFactor;   // :1942
+
+            Vector3 lBrakeForce(vpu::GetVecFloat_Zero(), vpu::GetVecFloat_Zero(), lvfBrakeForceZ);         // :1946
+
+            CGS_ASSERT_STREAM_AT(vpu::IsValid(lBrakeForce),
+                                 "Invalid brake force: lfBrakeFactor = " << lfBrakeFactor.GetFloat() << ", mfMass = " << mfMass.GetFloat() << ", lvfSteeringBrakeFactor = " << lvfSteeringBrakeFactor.GetFloat()
+                                     << ", lvfSgnSpeedMph = " << lvfSgnSpeedMph.GetFloat(),
+                                 CGS_ARTIST_SURFACE_FILE, 1951);
+            AddLocalSpaceForce(lBrakeForce);                                                               // :1953
         }
 
-        // ---- 0x8261EA58: integrate the accumulated torque (order 1,0,3,2) --------------------
-        static const EVehicleDrivenWheel kaeIntegrateOrder[eNumDrivenWheels] = {
-            eFrontRightWheel, eFrontLeftWheel, eRearRightWheel, eRearLeftWheel };
-        for (s32 li = 0; li < eNumDrivenWheels; ++li)
+        if (lpControls->mfGas > 0.0f || lpControls->mfBrake < 0.9f)                                        // :1958, 0x82005450
         {
-            Wheel& lrWheel = maWheels[kaeIntegrateOrder[li]];
-            lrWheel.mIntegrationVariables.mV.x += lrWheel.mIntegrationVariables.mV.y * lvfTimeStep.mV.x
-                                             * lrWheel.mSuspensionAndInertiaVariables.mV.w;
-            lrWheel.mIntegrationVariables.mV.y = 0.0f;
-        }
-
-        // ---- 0x8261EB68: the braking factor + the magic brake force --------------------------
-        VecFloat lvfBrakeFactor = UpdateBrakesAndGetBrakingFactor(lpControls, lvfTimeStep);
-
-        if (mu8DriftState == 0 && !mbHasAir)
-        {
-            // t = min(|steering|, 1.0) (the fsel vs f29 == 1.0).
-            f32 lfT = std::fabs(lpControls->mfSteering);
-            if (lfT > 1.0f) lfT = 1.0f;
-
-            const Vector4& lvMagic = mpAttribs->mBaseAttribs
-                .mvDownForceZOffset_MagicBrakeFactorTurning_MagicBrakeFactorStraightLine_BrakeScaleToLockWheels;
-            CGS_ASSERT_AT(lvMagic.mV.z == lvMagic.mV.z,
-                       "IsValid( mpAttribs->mBaseAttribs.GetMagicBrakeFactorStraightLine() )", CGS_ARTIST_SURFACE_FILE, 1928);   // :1928
-            CGS_ASSERT_AT(lvMagic.mV.y == lvMagic.mV.y,
-                       "IsValid( mpAttribs->mBaseAttribs.GetMagicBrakeFactorTurning() )", CGS_ARTIST_SURFACE_FILE, 1929);        // :1929
-            const f32 lfBlend = lvMagic.mV.z + lfT * (lvMagic.mV.y - lvMagic.mV.z);   // lerp(Straight, Turning, t)
-
-            // sign(mfSpeedMPH) as the {+1, 0, -1} vsel chain.
-            const f32 lfSgn = (mfSpeedMPH.mV.x > 0.0f) ? 1.0f
-                             : ((mfSpeedMPH.mV.x >= 0.0f) ? 0.0f : -1.0f);
-
-            // clamp01(|forward speed|).
-            f32 lfFwdScale = std::fabs(vpu::Dot(mLinearVelocity, lvAt));
-            if (lfFwdScale > 1.0f) lfFwdScale = 1.0f;
-
-            const f32 lfForceZ = -lvfBrakeFactor.mV.x * mfMass.mV.x * lfBlend * lfSgn * lfFwdScale;
-
-            CGS_ASSERT_AT(lfForceZ == lfForceZ,
-                       "Invalid brake force: lfBrakeFactor, mfMass, lvfSteeringBrakeFactor, "
-                       "lvfSgnSpeedMph", CGS_ARTIST_SURFACE_FILE, 1951);   // the gpcMessageBuffer stream, :1951 -- lowered
-            AddLocalSpaceForce(MakeVehicleVector3( 0.0f, 0.0f, lfForceZ, 0.0f ));   // vrlimi 2 (z) of zero
-        }
-
-        // ---- 0x8261EDF8: the driven-axle brake factor ----------------------------------------
-        f32 lfFrontFactor = lvfBrakeFactor.mV.x;   // v124
-        f32 lfRearFactor;                       // v126
-        if (lpControls->mfGas > 0.0f || lpControls->mfBrake < KF_BRAKE_DRIVING_GATE)
-        {
-            f32 lfRamp = (mfSpeedMPH.mV.x - KF_MIN_REAR_BRAKING_SPEED.mV.x) / KF_MIN_REAR_BRAKING_RANGE.mV.x;
-            if (lfRamp < KF_MIN_REAR_BRAKE_FACTOR.mV.x) lfRamp = KF_MIN_REAR_BRAKE_FACTOR.mV.x;
-            if (lfRamp > KF_MAX_REAR_BRAKE_FACTOR.mV.x) lfRamp = KF_MAX_REAR_BRAKE_FACTOR.mV.x;
-            lfRearFactor = lfRamp * lvfBrakeFactor.mV.x;
+            lfRearBrakeFactor = vpu::Clamp((mfSpeedMPH - KF_MIN_REAR_BRAKING_SPEED) / KF_MIN_REAR_BRAKING_RANGE,
+                                           KF_MIN_REAR_BRAKE_FACTOR, KF_MAX_REAR_BRAKE_FACTOR);            // :1962
+            lfRearBrakeFactor *= lfBrakeFactor;
         }
         else
         {
-            lfRearFactor = lvfBrakeFactor.mV.x;
+            lfRearBrakeFactor = lfBrakeFactor;
         }
 
-        // FWD car (PowerToRear < 0.1): the reduced factor follows the driven axle.
-        if (KF_PEDAL_DEADZONE > mpAttribs->mBaseAttribs
-                .mvRearWheelMass_PowerToFront_PowerToRear_DownForceLiftCo.mV.z)
+        // A front wheel drive car brakes less at the front.
+        if (mpAttribs->mBaseAttribs.GetPowerToRear() < 0.1f)                                               // :1972, 0x82004014
         {
-            const f32 lfSwap = lfRearFactor;
-            lfRearFactor  = lfFrontFactor;
-            lfFrontFactor = lfSwap;
+            f32 lfTemp = lfRearBrakeFactor.GetFloat();                                                     // :1974
+            lfRearBrakeFactor = lfBrakeFactor;
+            lfBrakeFactor = lfTemp;
         }
 
-        // A front wheel spinning faster than its rear counterpart zeroes the rear factor.
-        if (maWheels[eFrontRightWheel].mIntegrationVariables.mV.x >
-                maWheels[eRearRightWheel].mIntegrationVariables.mV.x ||
-            maWheels[eFrontLeftWheel].mIntegrationVariables.mV.x >
-                maWheels[eRearLeftWheel].mIntegrationVariables.mV.x)
+        if (maWheels[eFrontRightWheel].GetAngularVelocity() > maWheels[eRearRightWheel].GetAngularVelocity()   // :1979
+            || maWheels[eFrontLeftWheel].GetAngularVelocity() > maWheels[eRearLeftWheel].GetAngularVelocity())
         {
-            lfRearFactor = 0.0f;
+            lfRearBrakeFactor = 0.0f;
         }
 
-        // ---- 0x8261EF80: per-axle rev limits + the four Wheel::UpdateVelocity calls ----------
-        f32 lfFrontMax = mEngine.GetMaxWheelAngularVelocity().mV.x;
-        if (std::fabs(mpAttribs->mBaseAttribs
-                .mvRearWheelMass_PowerToFront_PowerToRear_DownForceLiftCo.mV.y) <= KF_EPSILON)
-            lfFrontMax = KF_UNDRIVEN_MAX_SPIN;   // undriven front: effectively unlimited
-
-        const VecFloat lvfFrontMax(lfFrontMax);
-        const VecFloat lvfFrontFactor(lfFrontFactor);
-        const VecFloat lvfRearFactor(lfRearFactor);
-        const VecFloat lvfCapScale(KF_BRAKE_STATIC_FRICTION.mV.x);
-        const VecFloat lvfDecelScale(KF_BRAKE_DYNAMIC_FRICTION.mV.x);
-
-        maWheels[eFrontRightWheel].UpdateVelocity(lvfTimeStep, lvfFrontMax, lvfFrontFactor,
-                                                  lvfCapScale, lvfDecelScale,
-                                                  lbGasReleased, lbInReverse);
-        maWheels[eFrontLeftWheel ].UpdateVelocity(lvfTimeStep, lvfFrontMax, lvfFrontFactor,
-                                                  lvfCapScale, lvfDecelScale,
-                                                  lbGasReleased, lbInReverse);
-        // the rear pair reloads the engine vector FRESH before each wheel (two calls, as shipped).
-        maWheels[eRearRightWheel].UpdateVelocity(lvfTimeStep, mEngine.GetMaxWheelAngularVelocity(),
-                                                 lvfRearFactor, lvfCapScale, lvfDecelScale,
-                                                 lbGasReleased, lbInReverse);
-        maWheels[eRearLeftWheel ].UpdateVelocity(lvfTimeStep, mEngine.GetMaxWheelAngularVelocity(),
-                                                 lvfRearFactor, lvfCapScale, lvfDecelScale,
-                                                 lbGasReleased, lbInReverse);
-
-        LimitDifferential(eRearLeftWheel, eRearRightWheel);
-
-        // ---- 0x8261F0D4: wheels with real traction -------------------------------------------
-        s32 liTractionCount = 0;
-        for (s32 li = 0; li < eNumDrivenWheels; ++li)
+        f32 lfFrontWheelsMaxAngularVelocity = mEngine.GetMaxWheelAngularVelocity().GetFloat();                        // :1985
+        if (rw::math::fpu::IsZero(mpAttribs->mBaseAttribs.GetPowerToFront()))
         {
-            if (maWheels[li].GetRoadContact().mbIsOnGround && maWheels[li].mbHasTraction)
-                ++liTractionCount;
+            lfFrontWheelsMaxAngularVelocity = 10000.0f;                                                    // :1990, 0x82005D9C
         }
 
-        CalculateNewVelocity(lvfTimeStep);
+        maWheels[eFrontRightWheel].UpdateVelocity(lfTimeStep, lfFrontWheelsMaxAngularVelocity, lfBrakeFactor, KF_BRAKE_STATIC_FRICTION,
+                                                  KF_BRAKE_DYNAMIC_FRICTION, lbAllowEngineBraking, lbPossiblyReversingHack);   // :1997
+        maWheels[eFrontLeftWheel].UpdateVelocity(lfTimeStep, lfFrontWheelsMaxAngularVelocity, lfBrakeFactor, KF_BRAKE_STATIC_FRICTION,
+                                                 KF_BRAKE_DYNAMIC_FRICTION, lbAllowEngineBraking, lbPossiblyReversingHack);
+        maWheels[eRearRightWheel].UpdateVelocity(lfTimeStep, mEngine.GetMaxWheelAngularVelocity(), lfRearBrakeFactor, KF_BRAKE_STATIC_FRICTION,
+                                                 KF_BRAKE_DYNAMIC_FRICTION, lbAllowEngineBraking, lbPossiblyReversingHack);
+        maWheels[eRearLeftWheel].UpdateVelocity(lfTimeStep, mEngine.GetMaxWheelAngularVelocity(), lfRearBrakeFactor, KF_BRAKE_STATIC_FRICTION,
+                                                KF_BRAKE_DYNAMIC_FRICTION, lbAllowEngineBraking, lbPossiblyReversingHack);
 
-        // ---- 0x8261F158: the tyre-friction pass (skipped entirely in showtime) ---------------
-        if (!IsPlayerVehicleActuallyInShowtime())   // the +0x14 vcall
+        LimitDifferential(eRearLeftWheel, eRearRightWheel);                                                // :2003
+
+        int32_t liNumWheelsWithTraction = 0;                                                               // :2006
+        for (int32_t liWheelIndex = 0; liWheelIndex < eNumDrivenWheels; ++liWheelIndex)
         {
-            const f32 lfDownForce = GetDownForce().mV.x;
-            const f32 lfFwdSpeed  = vpu::Dot(mLinearVelocity, lvAt);
-            const bool lbMostWheels = liTractionCount > 2;
-
-            f32 lfRearGrip;
-            f32 lfFrontGrip;
-            if (IsCounterSteeringAtLowSpeed(
-                    MakeVehicleVecFloat( lfFwdSpeed, lfFwdSpeed, lfFwdSpeed, lfFwdSpeed ),
-                    lpControls->mfSteering, lpControls->mfGas))
+            if (maWheels[liWheelIndex].IsOnGround() && maWheels[liWheelIndex].HasTraction())   // :2009
             {
-                // boosted = (|min(yawRate, 3.0)| * LowSpeedTyreFrictionTractionControl + 1.0)
-                //           * downforce   (fsel min, fabs, fmadds vs f29 == 1.0, fmuls)
-                f32 lfYaw = mAngularVelocity.mV.y;
-                if (lfYaw > KF_YAW_RATE_CAP) lfYaw = KF_YAW_RATE_CAP;
-                const f32 lfBoosted =
-                    (std::fabs(lfYaw) * mpAttribs->mBaseAttribs
-                         .mvTractionLineLength_LowSpeedDrivingMPH_LowSpeedTyreFrictionTractionControl_LowSpeedThrottleTractionControl.mV.z
-                     + 1.0f) * lfDownForce;
+                ++liNumWheelsWithTraction;
+            }
+        }
 
-                lfRearGrip  = (lfFwdSpeed >= KF_REVERSE_SPEED_GATE) ? lfBoosted : lfDownForce;
-                lfFrontGrip = lfBoosted;
+        CalculateNewVelocity(lfTimeStep);                                                                  // :2019
+
+        if (!IsPlayerVehicleActuallyInShowtime())
+        {
+            f32 lfLoad = GetDownForce().GetFloat();                                                                   // :2022
+            f32 lfLinearSpeedZ = vpu::Dot(mLinearVelocity, mTransform.At());                               // :2026
+
+            if (IsCounterSteeringAtLowSpeed(lfLinearSpeedZ, lpControls->mfSteering, lpControls->mfGas))    // :2028
+            {
+                f32 lfFrictionFactor = mpAttribs->mBaseAttribs.GetLowSpeedTyreFrictionTractionControl();   // :2031
+                f32 lfVehicleYaw = vpu::Abs(vpu::Min(static_cast<f32>(GetAngularVelocity().Y()), 3.0f));       // 0x82004270
+                f32 lfLoadAdjusted = (lfVehicleYaw * lfFrictionFactor + 1.0f) * lfLoad;                    // :2034
+
+                if (lfLinearSpeedZ >= VecFloat(-5.0f))                                                     // :2037, 0x82094774
+                {
+                    HandleWheelPairFriction(eRearLeftWheel, eRearRightWheel, mTransform.At(), lfLoadAdjusted, lfTimeStep,
+                                            GetSurfaceGrip(eRearLeftWheel), GetSurfaceGrip(eRearRightWheel),
+                                            liNumWheelsWithTraction > 2, false);                           // :2045
+                }
+                else
+                {
+                    HandleWheelPairFriction(eRearLeftWheel, eRearRightWheel, mTransform.At(), lfLoad, lfTimeStep,
+                                            GetSurfaceGrip(eRearLeftWheel), GetSurfaceGrip(eRearRightWheel),
+                                            liNumWheelsWithTraction > 2, false);                           // :2055
+                }
+                CalculateNewVelocity(lfTimeStep);                                                          // :2058
+                HandleWheelPairFriction(eFrontLeftWheel, eFrontRightWheel, mSteeringDirection, lfLoadAdjusted, lfTimeStep,
+                                        GetSurfaceGrip(eFrontLeftWheel), GetSurfaceGrip(eFrontRightWheel),
+                                        liNumWheelsWithTraction > 2, false);                               // :2065
             }
             else
             {
-                lfRearGrip  = lfDownForce;
-                lfFrontGrip = lfDownForce;
-            }
-
-            // rear axle (GetSurfaceGrip call order per pair: B then A, as shipped).
-            { const VecFloat lvGripRR = GetSurfaceGrip(eRearRightWheel);
-              const VecFloat lvGripRL = GetSurfaceGrip(eRearLeftWheel);
-              HandleWheelPairFriction(eRearLeftWheel, eRearRightWheel, lvAt,
-                                      MakeVehicleVecFloat( lfRearGrip, lfRearGrip, lfRearGrip, lfRearGrip ),
-                                      lvfTimeStep,
-                                      MakeVehicleVecFloat( lvGripRL.mV.x, lvGripRL.mV.y, lvGripRL.mV.z, lvGripRL.mV.w ),
-                                      MakeVehicleVecFloat( lvGripRR.mV.x, lvGripRR.mV.y, lvGripRR.mV.z, lvGripRR.mV.w ),
-                                      lbMostWheels, false); }
-
-            CalculateNewVelocity(lvfTimeStep);
-
-            // front axle.
-            { const VecFloat lvGripFR = GetSurfaceGrip(eFrontRightWheel);
-              const VecFloat lvGripFL = GetSurfaceGrip(eFrontLeftWheel);
-              HandleWheelPairFriction(eFrontLeftWheel, eFrontRightWheel, mSteeringDirection,
-                                      MakeVehicleVecFloat( lfFrontGrip, lfFrontGrip, lfFrontGrip, lfFrontGrip ),
-                                      lvfTimeStep,
-                                      MakeVehicleVecFloat( lvGripFL.mV.x, lvGripFL.mV.y, lvGripFL.mV.z, lvGripFL.mV.w ),
-                                      MakeVehicleVecFloat( lvGripFR.mV.x, lvGripFR.mV.y, lvGripFR.mV.z, lvGripFR.mV.w ),
-                                      lbMostWheels, false); }
-        }
-
-        CalculateNewVelocity(lvfTimeStep);
-
-        // ---- 0x8261F414: the crash scrub (light cars only) -----------------------------------
-        // [wfc] instrument (opt-in, BRN_CRASH_RESPONSE_DIAG -- see the banner above
-        // HandleWheelFrictionCrashing). The gate is sampled OUTSIDE the `if` on purpose: an
-        // "it never runs" answer has to be distinguishable from "the probe never printed".
-        // (mpAttribs is dereferenced only under mbCrashing, exactly as the shipped short-circuit does)
-        const f32 lfWfcMass = mbCrashing
-            ? mpAttribs->mBaseAttribs.mvMass_TimeForFullBrakeRecip_MaxSpeed_DownForce.mV.x
-            : 0.0f;
-
-
-        if (mbCrashing && KVF_MAX_MASS_FOR_CRASH_FRICTION.mV.x > lfWfcMass)
-        {
-            HandleWheelFrictionCrashing(eRearLeftWheel,   lvfTimeStep);
-            HandleWheelFrictionCrashing(eRearRightWheel,  lvfTimeStep);
-            HandleWheelFrictionCrashing(eFrontLeftWheel,  lvfTimeStep);
-            HandleWheelFrictionCrashing(eFrontRightWheel, lvfTimeStep);
-        }
-
-        // ---- [wfc] the ledger line -----------------------------------------------------------
-
-        // ---- end [wfc] -----------------------------------------------------------------------
-
-        // ---- 0x8261F494: advance the wheel rotation angles (order 1,0,3,2) -------------------
-        // Runs unless the body is frozen -- except on the start line, where the wheels animate
-        // through the freeze (controls->mbIsOnStartLine).
-        if (!IsFrozen() || lpControls->mbIsOnStartLine)
-        {
-            for (s32 li = 0; li < eNumDrivenWheels; ++li)
-            {
-                Wheel& lrWheel = maWheels[kaeIntegrateOrder[li]];   // 1,0,3,2
-
-                // angle' = z + x*dt, wrapped into [-pi, pi): subtract floor(angle/(2pi))*2pi,
-                // then the two compare/select steps against +pi / -pi.
-                f32 lfAngle = lrWheel.mIntegrationVariables.mV.z
-                            + lrWheel.mIntegrationVariables.mV.x * lvfTimeStep.mV.x;
-                lfAngle -= std::floor(lfAngle * (1.0f / rw::math::fpu::TWO_PI)) * rw::math::fpu::TWO_PI;   // vrfim
-                if (lfAngle >= KF_PI)  lfAngle -= rw::math::fpu::TWO_PI;
-                if (lfAngle < -KF_PI)  lfAngle += rw::math::fpu::TWO_PI;
-                lrWheel.mIntegrationVariables.mV.z = lfAngle;   // vrlimi 2 (z)
+                HandleWheelPairFriction(eRearLeftWheel, eRearRightWheel, mTransform.At(), lfLoad, lfTimeStep,
+                                        GetSurfaceGrip(eRearLeftWheel), GetSurfaceGrip(eRearRightWheel),
+                                        liNumWheelsWithTraction > 2, false);                               // :2076
+                CalculateNewVelocity(lfTimeStep);                                                          // :2078
+                HandleWheelPairFriction(eFrontLeftWheel, eFrontRightWheel, mSteeringDirection, lfLoad, lfTimeStep,
+                                        GetSurfaceGrip(eFrontLeftWheel), GetSurfaceGrip(eFrontRightWheel),
+                                        liNumWheelsWithTraction > 2, false);                               // :2086
             }
         }
 
-        // ---- [wsus-t] the tyre half of the witness (player car only; same frame index) -------
-        // ---- end [wsus-t] ---------------------------------------------------------------------
+        CalculateNewVelocity(lfTimeStep);                                                                  // :2090
+
+        if (mbCrashing && mpAttribs->mBaseAttribs.GetMass() < KVF_MAX_MASS_FOR_CRASH_FRICTION)             // :2094
+        {
+            HandleWheelFrictionCrashing(eRearLeftWheel, lfTimeStep);
+            HandleWheelFrictionCrashing(eRearRightWheel, lfTimeStep);
+            HandleWheelFrictionCrashing(eFrontLeftWheel, lfTimeStep);
+            HandleWheelFrictionCrashing(eFrontRightWheel, lfTimeStep);
+        }
+
+        // On the start line the wheels turn although the car is frozen.
+        if (!IsFrozen() || lpControls->mbIsOnStartLine)                                                    // :2104
+        {
+            maWheels[eFrontRightWheel].UpdateRotation(lfTimeStep);
+            maWheels[eFrontLeftWheel].UpdateRotation(lfTimeStep);
+            maWheels[eRearRightWheel].UpdateRotation(lfTimeStep);
+            maWheels[eRearLeftWheel].UpdateRotation(lfTimeStep);
+        }
     }
 
     // @0x8262DE58 (DWARF VehiclePhysics.cpp:356). Reads the attributes again from the car's asset and sets the wheels, engine and

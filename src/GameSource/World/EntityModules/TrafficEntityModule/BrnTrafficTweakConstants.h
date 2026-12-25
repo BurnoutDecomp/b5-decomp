@@ -138,6 +138,7 @@ namespace BrnTraffic
     static const u32 KU_MAX_VEHICLES_TO_RENDER_NORMAL_PLAY = 32u;   // :179
     static const f32 KF_CORONA_SCALE_DIST_AT_ONE = 8.0f;   // :187 (no DWARF value; ARTIST BrnTrafficUnity2 .rdata 0x820C0E2C, between :177 and :188)
     static const f32 KF_CORONA_SCALE_DIST_AT_TWO = 150.0f;   // :188
+    extern f32 KF_VEHICLE_POST_CHECK_ANGULAR_DAMPING;   // :223, BrnTrafficTweakConstants.cpp:55
     static const f32 KF_VEHICLE_MAX_SWERVE_DISTANCE_SQ = KF_VEHICLE_MAX_SWERVE_DISTANCE * KF_VEHICLE_MAX_SWERVE_DISTANCE;   // :230 (ARTIST .data: folded from an expression)
     static const f32 KF_RENDER_CULL_DISTANCE_SQ = KF_RENDER_CULL_DISTANCE * KF_RENDER_CULL_DISTANCE;   // :231 (ARTIST .data: folded from an expression)
     static const f32 KF_RENDER_CULL_CORONA_DISTANCE_SQ = KF_RENDER_CULL_CORONA_DISTANCE * KF_RENDER_CULL_CORONA_DISTANCE;   // :232 (ARTIST .data: folded from an expression)

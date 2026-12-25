@@ -231,7 +231,7 @@ namespace Vehicle
 
             // DWARF VehiclePhysics.h:127, header-inline: ARTIST has no function of this name; IsBeingSlamedOrShunted
             // 0x825E6D50 reads mfSlamLife (+0x111C) against 0.0f and keeps the result as a bool.
-            bool IsActive() const { return mfSlamLife > 0.0f; }
+            bool IsActive() const { if (mfSlamLife > 0.0f) return true; return false; }
             // DecFIGS VehiclePhysics.h:131, inlined at ARTIST 0x8262DDD8 and 0x825D4ABC.
             void Clear()
             {
@@ -983,7 +983,7 @@ namespace Vehicle
         // @0x8261E4F0 (1130): THE WHEEL ORCHESTRATOR -- BODIED 2026-08-07 (wheel-cluster
         // wave) in VehiclePhysics.cpp, with its four exclusive helper callees below. The full
         // stage list is transcribed at the body.
-        void UpdateWheels(const BrnPlayerDriverControls* lpControls, VecFloat lvfTimeStep);
+        void UpdateWheels(const BrnPlayerDriverControls* lpControls, VecFloat lfTimeStep);
 
         // ----- The four helpers only UpdateWheels calls (X360 xref sets are exactly
         //       {UpdateWheels}), bodied with it 2026-08-07. DWARF signatures. -----

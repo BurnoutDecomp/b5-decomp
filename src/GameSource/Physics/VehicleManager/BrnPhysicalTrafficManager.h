@@ -478,13 +478,15 @@ struct PhysicalTrafficVehicle
                               Vector3 lvCustomImpulse, Vector3 lvCustomPosition, f32 lfTimerTillFire);
     // @0x825B33B8, header-inline (its assert names h:382): true iff this is a SIMPLE (non-full-physics) traffic vehicle.
     // SendCreateRemoveTrafficEvents expands it (0x825F226C..0x825F2294).
-    bool            IsSimple() const
+    // DWARF BrnPhysicalTrafficVehicle.h:168, header-inline: the range assert (h:382) every type test carries.
+    EPhysicalTrafficType GetPhysicalTrafficType() const
     {
         const EPhysicalTrafficType leType = static_cast<EPhysicalTrafficType>(mu8PhysicalType);
         CGS_ASSERT_AT(leType < E_PHYSICAL_TRAFFIC_TYPE_COUNT, "leType < E_PHYSICAL_TRAFFIC_TYPE_COUNT",
                       "..\\..\\..\\GameSource\\Physics/VehicleManager/BrnPhysicalTrafficVehicle.h", 382);
-        return leType == E_PHYSICAL_TRAFFIC_TYPE_SIMPLE;
+        return leType;
     }
+    bool            IsSimple() const { return GetPhysicalTrafficType() == E_PHYSICAL_TRAFFIC_TYPE_SIMPLE; }
     // DWARF BrnPhysicalTrafficVehicle.h:172 / :176 / :179 / :183, defined in the class: no ARTIST copies
     // (PhysicalTrafficManager::SetTrafficVehicleNotCrashing 0x825CABDC..0x825CABE4 reads and writes the
     // members in line).
@@ -495,13 +497,7 @@ struct PhysicalTrafficVehicle
     // DWARF BrnPhysicalTrafficVehicle.h:283, no ARTIST copy (header-inline). Its inlined copies
     // range-check the type on h:382 exactly as IsSimple does, then compare it with FULL (0):
     // PreparePhysical 0x826410AC..0x826410DC, GetFullTraffic 0x825C0160..0x825C0188.
-    bool IsFullyPhysical() const
-    {
-        const EPhysicalTrafficType leType = static_cast<EPhysicalTrafficType>(mu8PhysicalType);
-        CGS_ASSERT_AT(leType < E_PHYSICAL_TRAFFIC_TYPE_COUNT, "leType < E_PHYSICAL_TRAFFIC_TYPE_COUNT",
-                      "..\\..\\..\\GameSource\\Physics/VehicleManager/BrnPhysicalTrafficVehicle.h", 382);
-        return leType == E_PHYSICAL_TRAFFIC_TYPE_FULL;
-    }
+    bool IsFullyPhysical() const { return GetPhysicalTrafficType() == E_PHYSICAL_TRAFFIC_TYPE_FULL; }
     // DWARF BrnPhysicalTrafficVehicle.h:287, no ARTIST copy (DoTrafficCarWorldContactGeneration 0x8261BF28 stores +0x34 in line).
     void SetUsingBoxWithWorld(bool lbUsingBoxWithWorld) { mbUsingBoxWithWorld = lbUsingBoxWithWorld; }
     // @0x825B3418: true iff this vehicle has an ATTACHED (non-broken) articulation joint.
@@ -511,6 +507,7 @@ struct PhysicalTrafficVehicle
     // has miCheckOwner been set to a valid race-car (!= 0xFF sentinel)?
     bool            HasBeenChecked() const { return miCheckOwner != -1; }
     // DWARF header-inlines: SetTrafficVehicleCrashing expands both (0x82637070; 0x826370F0..0x8263713C with the h:438 assert).
+    f32 GetTimeSinceChecked() const { return mfTimeSinceCheckNotify; }   // DWARF BrnPhysicalTrafficVehicle.h:237
     EActiveRaceCarIndex GetCheckOwner() const { return static_cast<EActiveRaceCarIndex>(miCheckOwner); }
     CgsID           GetCgsID() const
     {

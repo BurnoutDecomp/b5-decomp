@@ -5310,12 +5310,6 @@ namespace Vehicle
     namespace
     {
 
-        // Per-lane finiteness of a normal's xyz (the console's vspltw + vcmpeqfp self-compare
-        // triple, used four times in this body).
-        inline bool IsValidVec3Lanes(const Vector3& lrV)
-        {
-            return lrV.mV.v[0] == lrV.mV.v[0] && lrV.mV.v[1] == lrV.mV.v[1] && lrV.mV.v[2] == lrV.mV.v[2];
-        }
     }
 
     // ---- [kerb] PC bring-up instrument -- DELETE-WHEN the kerb response is proven 1:1 -------------
@@ -5618,286 +5612,204 @@ namespace Vehicle
     //     wrong. Open the frames.
     // ==============================================================================================
 
-    // ==========================================================================================
-    // ValidateRaceCarWorldContact @0x825C6088   (DWARF h:938; asserts BrnVehicleManager.cpp
-    // :7419..:7624 -- every line number below is the console's own)
-    // ==========================================================================================
+    // @0x825C6088 (DWARF BrnVehicleManager.cpp:7417). Decides whether a race car's contact with the world counts: a contact below the wheels
+    // is moved to the plane of the wheels, and one outside the car's box, grown by its movement, is dropped.
     bool VehicleManager::ValidateRaceCarWorldContact(
         CgsSceneManager::SceneManagerIO::PotentialContact* lpInOutContact,
         const CgsSceneManager::SceneManagerIO::TriangleCacheInterface* lpTriCacheInterface,
         f32 lfTimeStep)
     {
         namespace vpu = rw::math::vpu;
-        typedef CgsGeometric::Triangle4 Triangle4;
 
-        // ---- the guarded function-statics (guard dword_82FBA030; every value image-read) ------
-        static const f32 KVF_GROUND_CLEARANCE_MAX_SPEED_MPH = 25.0f;  // bit0, flt_82004FD8
-        static const f32 KVF_GROUND_CLEARANCE_MIN_SPEED_MPH = 10.0f;  // bit1, flt_82004A20
-        static const f32 kvfMaxCurbHeight                   = 0.25f;  // bit2, flt_8208F834
-        static const f32 kvfWallNormalMaxHeight             = 0.3f;   // bit3, flt_82004740 (f30)
-        static const f32 KVF_CAR_BOTTOM_PLANE_MODIFIER      = 0.0f;   // bit4, flt_82001CC0
+        CGS_ASSERT_AT(lpInOutContact != 0, "lpInOutContact != NULL", CGS_ARTIST_FILE, 7428);
+        CGS_ASSERT_AT(lpTriCacheInterface != 0, "lpTriCacheInterface != NULL", CGS_ARTIST_FILE, 7429);
+        CGS_ASSERT_AT(vpu::IsValid(lpInOutContact->mNormal), "Normal invalid on entry to validate\n", CGS_ARTIST_FILE, 7430);
+        CGS_ASSERT_AT(!vpu::IsZero(lpInOutContact->mNormal), "Normal zero on entry to validate\n", CGS_ARTIST_FILE, 7431);
 
-        CGS_ASSERT_AT(lpInOutContact != 0, "lpInOutContact != NULL", CGS_ARTIST_FILE, 7428);           // :7419
-        CGS_ASSERT_AT(lpTriCacheInterface != 0, "lpTriCacheInterface != NULL", CGS_ARTIST_FILE, 7429); // :7420
+        int32_t liRaceCarIndex;                                                                    // :7425
 
-        CGS_ASSERT_AT(IsValidVec3Lanes(lpInOutContact->mNormal),
-                   "Normal invalid on entry to validate\n", CGS_ARTIST_FILE, 7430);                       // :7421
-        CGS_ASSERT_AT(fabsf(lpInOutContact->mNormal.mV.v[0]) > rw::math::fpu::EPSILON
-                       || fabsf(lpInOutContact->mNormal.mV.v[1]) > rw::math::fpu::EPSILON
-                       || fabsf(lpInOutContact->mNormal.mV.v[2]) > rw::math::fpu::EPSILON,
-                   "Normal zero on entry to validate\n", CGS_ARTIST_FILE, 7431);                          // :7422
-
-
-        // ---- the wall-normal flatten: near-horizontal normals become PURE horizontal ----------
-        if (KVF_WALL_NORMAL_DOT_THRESHOLD.mV.x > fabsf(lpInOutContact->mNormal.mV.v[1]))
+        // A nearly upright surface is made a wall.
+        if (vpu::Abs(lpInOutContact->mNormal.Y()) < KVF_WALL_NORMAL_DOT_THRESHOLD)                 // :7428
         {
-            Vector3 lFlat = lpInOutContact->mNormal;
-            lFlat.mV.v[1] = 0.0f;                              // vrlimi zero-insert on lane 1
-            lpInOutContact->mNormal = vpu::Normalize(lFlat);   // vmsum3fp + vrsqrtefp 2-Newton
-            CGS_ASSERT_AT(IsValidVec3Lanes(lpInOutContact->mNormal),
-                       "Normal invalid after clearing Y component\n", CGS_ARTIST_FILE, 7441);             // :7432
+            lpInOutContact->mNormal.Y() = vpu::GetVecFloat_Zero();
+            lpInOutContact->mNormal = vpu::Normalize(lpInOutContact->mNormal);
+            CGS_ASSERT_AT(vpu::IsValid(lpInOutContact->mNormal), "Normal invalid after clearing Y component\n", CGS_ARTIST_FILE, 7441);
         }
 
-        CGS_ASSERT_AT((lpInOutContact->muVolumeInstanceIdA.muId >> 56) == 1u,
-                   "lpInOutContact->muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR", CGS_ARTIST_FILE, 7445); // :7436
-        CGS_ASSERT_AT((lpInOutContact->muVolumeInstanceIdB.muId >> 56) == 0u,
-                   "lpInOutContact->muVolumeInstanceIdB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_WORLD", CGS_ARTIST_FILE, 7446);   // :7437
+        CGS_ASSERT_AT(lpInOutContact->muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR,
+                      "lpInOutContact->muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR", CGS_ARTIST_FILE, 7445);
+        CGS_ASSERT_AT(lpInOutContact->muVolumeInstanceIdB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_WORLD,
+                      "lpInOutContact->muVolumeInstanceIdB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_WORLD", CGS_ARTIST_FILE, 7446);
 
-        const u32 luRaceCarIndex =
-            static_cast<u32>(lpInOutContact->muVolumeInstanceIdA.muId >> 42) & 0x3FFFu;
-        RaceCarPhysics& lrCar = maRaceCarVehicles[luRaceCarIndex];
+        liRaceCarIndex = lpInOutContact->muVolumeInstanceIdA.GetEntityIDEntityIndex();             // :7440
+        RaceCarPhysics* lpRaceCar = &maRaceCarVehicles[liRaceCarIndex];                            // :7443
 
-        const Vector3 lPointOnCar   = lpInOutContact->mPointOnA;   // v117
-        const Vector3 lPointOnWorld = lpInOutContact->mPointOnB;   // v119
-        const Vector3 lUpAxis       = lrCar.GetUpAxis();           // v122 == car+0x20 (yAxis)
+        Vector3 lPointOnRaceCar = lpInOutContact->mPointOnA;                                       // :7447
+        Vector3 lPointOnOther = lpInOutContact->mPointOnB;
 
-        // speed in MPH off the cached velocity magnitude (mNormLinearVelocityMag.w, car+0x1340
-        // lane 3, m/s) -- distinct from the mfSpeedMPH read the final gate makes.
-        const f32 lfSpeedMph = lrCar.mNormLinearVelocityMag.mV.v[3] * krMPS2MPH;
+        Vector3 lWheelPlaneNormal = lpRaceCar->GetTransform().yAxis;                               // :7451
+        bool lbValidContact;
 
-        // ---- the contact's triangle, re-fetched from the car's cache window --------------------
-        const u16 lu16TriangleIndex = lpInOutContact->mu16PrimitiveIndexB;   // +0x4A (the WORLD side)
-        const s32 liLane  = static_cast<s32>(lu16TriangleIndex) % 4;         // srawi/addze signed split
-        const s32 liBatch = static_cast<s32>(lu16TriangleIndex) / 4;
+        VecFloat lvfGroundContactCullHeight = gfGroundContactCullHeight;                           // :7454
+        VecFloat lvfSpeedMph = lpRaceCar->GetLinearVelocityMagnitude() * krMPS2MPH;
+        static const VecFloat KVF_GROUND_CLEARANCE_MAX_SPEED_MPH = 25.0f;                          // :7456  0x82004FD8 -> 0x82FBA020
+        static const VecFloat KVF_GROUND_CLEARANCE_MIN_SPEED_MPH = 10.0f;                          // :7457  0x82004A20 -> 0x82FBA010
 
-        const s32 liNumBatches =
-            lpTriCacheInterface->GetNumCachedTriangleBatches(static_cast<s32>(luRaceCarIndex));
-        // Streamed value tail ("Invalid contact with triangle N within batch M, when there are
-        // only K batches in total") lowered to the static prefix per the standing project rule.
-        CGS_ASSERT_AT(liBatch < liNumBatches, "Invalid contact with triangle ", CGS_ARTIST_FILE, 7486);      // :7486
-
-        // GetCache carries the "mpTriangleCacheManager != NULL" tripwire the console fires here.
-        const Triangle4* lpCache =
-            lpTriCacheInterface->GetCache(static_cast<s32>(luRaceCarIndex));
-        Triangle4::AOSTriangle lTriangle;
-        lpCache[liBatch].GetAOSTriangle(liLane, &lTriangle);   // {V0,V1,V2, unit normal, edge cosines}
-
-        // ---- curb / wall classification --------------------------------------------------------
-        // Heights of the triangle's three vertices above the road plane(s) under the car's
-        // on-ground wheels (GetHeightAboveRoad -- the real query-point overload, fixed this wave).
-        const f32 lfHeight0 = lrCar.GetHeightAboveRoad(lTriangle.mVertex0).GetFloat();
-        const f32 lfHeight1 = lrCar.GetHeightAboveRoad(lTriangle.mVertex1).GetFloat();
-        const f32 lfHeight2 = lrCar.GetHeightAboveRoad(lTriangle.mVertex2).GetFloat();
-
-        const bool lbIsCurb = kvfMaxCurbHeight > lfHeight0
-                           && kvfMaxCurbHeight > lfHeight1
-                           && kvfMaxCurbHeight > lfHeight2;
-        const bool lbIsWall = !lbIsCurb
-                           && (kvfWallNormalMaxHeight > fabsf(lTriangle.mNormal.mV.v[1]));
-
-        // ARTIST 825C67B0..825C6998: one buffered triangle and three solid
-        // spheres for each enabled classification. Only the triangle is offset
-        // along the normal (0.05); the spheres stay at the vertices, radius 0.3.
-        if ((mDebugComponent.RenderWallContacts() && lbIsWall)
-            || (mDebugComponent.RenderGroundContacts() && lbIsCurb))
+        bool lbWallContact;                                                                        // :7459
         {
-            const Vector3 lvScale(VecFloat(0.05f).GetVector());
-            const Vector3 lvVertex0 = vpu::MultAdd(lTriangle.mNormal, lvScale, lTriangle.mVertex0);
-            const Vector3 lvVertex1 = vpu::MultAdd(lTriangle.mNormal, lvScale, lTriangle.mVertex1);
-            const Vector3 lvVertex2 = vpu::MultAdd(lTriangle.mNormal, lvScale, lTriangle.mVertex2);
-            const CgsDev::RGBA luColour = lbIsWall ? rw::RGBA(255, 0, 0, 255) : rw::RGBA(0, 255, 0, 255);
-            CgsDev::DebugInterface lDebugInterface;
-            CgsDev::DebugRender& lrRender = lDebugInterface.GetRender();
-            lrRender.DrawTriangle(lvVertex0, lvVertex1, lvVertex2, luColour);
-            lrRender.DrawSolidSphere(lTriangle.mVertex0, 0.3f, luColour);
-            lrRender.DrawSolidSphere(lTriangle.mVertex1, 0.3f, luColour);
-            lrRender.DrawSolidSphere(lTriangle.mVertex2, 0.3f, luColour);
-        }
+            int32_t liCacheIndex = liRaceCarIndex;                                                 // :7464
+            int32_t liTriangleIndex = lpInOutContact->mu16PrimitiveIndexB;                         // :7467
+            int32_t liIndexWithinBatch = liTriangleIndex % 4;                                      // :7470
+            int32_t liBatchIndex = (liTriangleIndex - liIndexWithinBatch) / 4;
 
-        // ---- record the wall triangle on the car's debug component (REAL console behaviour,
-        //      unconditional on the wall classification -- NOT a draw) --------------------------
-        if (lbIsWall)
-        {
-            maRaceCarDebugComponent[luRaceCarIndex].SetLastWallTriangle(&lTriangle);
-        }
+            int32_t liNum4TriBatches = lpTriCacheInterface->GetNumCachedTriangleBatches(liCacheIndex);   // :7476
+            CGS_ASSERT_STREAM_AT(liBatchIndex < liNum4TriBatches,
+                                 "Invalid contact with triangle " << liIndexWithinBatch << " within batch " << liBatchIndex
+                                     << ", when there are only " << liNum4TriBatches << " batches in total",
+                                 CGS_ARTIST_FILE, 7486);
 
-        // ---- the speed-scaled ground-clearance gate --------------------------------------------
-        f32 lfCullHeight = gfGroundContactCullHeight;                         // X360 reads flt_82F2A148
-        if (KVF_GROUND_CLEARANCE_MAX_SPEED_MPH > lfSpeedMph)
-        {
-            if (KVF_GROUND_CLEARANCE_MIN_SPEED_MPH > lfSpeedMph)
+            const CgsGeometric::Triangle4* lpCachedTriangles = lpTriCacheInterface->GetCache(liCacheIndex);   // :7481
+
+            CgsGeometric::Triangle4::AOSTriangle lTriangle;                                        // :7484
+            lpCachedTriangles[liBatchIndex].GetAOSTriangle(liIndexWithinBatch, &lTriangle);        // :7487
+
+            Vector3 lTriPointPlaneDist = vpu::GetVector3_Zero();                                   // :7490
+            lTriPointPlaneDist.X() = lpRaceCar->GetHeightAboveRoad(lTriangle.mVertex0);            // :7495
+            lTriPointPlaneDist.Y() = lpRaceCar->GetHeightAboveRoad(lTriangle.mVertex1);
+            lTriPointPlaneDist.Z() = lpRaceCar->GetHeightAboveRoad(lTriangle.mVertex2);
+
+            static const VecFloat kvfMaxCurbHeight = 0.25f;                                        // :7499  0x8208F834 -> 0x82FBA000
+            static const VecFloat kvfWallNormalMaxHeight = 0.3f;                                   // :7500  0x82004740 -> 0x82FB9FF0
+
+            bool lbIsOnGround = lTriPointPlaneDist.X() < kvfMaxCurbHeight && lTriPointPlaneDist.Y() < kvfMaxCurbHeight
+                                && lTriPointPlaneDist.Z() < kvfMaxCurbHeight;                      // :7503
+            lbWallContact = !lbIsOnGround && vpu::Abs(lTriangle.mNormal.Y()) < kvfWallNormalMaxHeight;   // :7508
+
+            if (mDebugComponent.RenderWallContacts() && lbWallContact)                             // :7511
             {
-                // [kerb] the fast path is a verdict too -- say so rather than vanish. Filtered to a
-                // MOVING car (>= 3 mph): a parked car's body shell posts ~24 ground contacts a frame
-                // (measured, junkyard, kerb run r1), which ate the whole budget before the drive.
-                return true;   // below 10 mph EVERY contact is accepted (li r3,1 fast path)
+                CgsDev::DebugInterface lDebInt;                                                    // :7515
+                CgsDev::DebugRender& lRender = lDebInt.GetRender();
+
+                lRender.DrawTriangle(lTriangle.mVertex0 + lTriangle.mNormal * 0.05f, lTriangle.mVertex1 + lTriangle.mNormal * 0.05f,
+                                     lTriangle.mVertex2 + lTriangle.mNormal * 0.05f, rw::RGBA(255, 0, 0, 255));   // 0x820047C8
+                lRender.DrawSolidSphere(lTriangle.mVertex0, 0.3f, rw::RGBA(255, 0, 0, 255));       // 0x82004740
+                lRender.DrawSolidSphere(lTriangle.mVertex1, 0.3f, rw::RGBA(255, 0, 0, 255));
+                lRender.DrawSolidSphere(lTriangle.mVertex2, 0.3f, rw::RGBA(255, 0, 0, 255));
             }
-            // 10..25 mph: scale the cull height by (speed-10)/15 (vrefp + 2 Newton reciprocal).
-            lfCullHeight = lfCullHeight
-                * (lfSpeedMph - KVF_GROUND_CLEARANCE_MIN_SPEED_MPH)
-                / (KVF_GROUND_CLEARANCE_MAX_SPEED_MPH - KVF_GROUND_CLEARANCE_MIN_SPEED_MPH);
-        }
 
-        // ---- the two ground-cull candidates (both suppressed for walls) ------------------------
-        bool lbCullToPlane = false;   // r30
-
-
-        // (a) the wheel-plane test, gated on mbMinWheelDistValid (car+0x714): is the world-side
-        //     point within the (scaled) cull height of the car's wheel plane?
-        if (lrCar.mbMinWheelDistValid)
-        {
-            const Vector3 lDelta = vpu::Subtract(lPointOnWorld,
-                                                 lrCar.mWheelPlanePosAndHeight.GetVector3());
-            const f32 lfDist = vpu::Dot(lDelta, lUpAxis);
-            if (lrCar.mWheelPlanePosAndHeight.mV.v[3] + lfCullHeight > lfDist && !lbIsWall)
+            if (mDebugComponent.RenderGroundContacts() && lbIsOnGround)                            // :7529
             {
-                lbCullToPlane = true;
+                CgsDev::DebugInterface lDebInt;                                                    // :7533
+                CgsDev::DebugRender& lRender = lDebInt.GetRender();
+
+                lRender.DrawTriangle(lTriangle.mVertex0 + lTriangle.mNormal * 0.05f, lTriangle.mVertex1 + lTriangle.mNormal * 0.05f,
+                                     lTriangle.mVertex2 + lTriangle.mNormal * 0.05f, rw::RGBA(0, 255, 0, 255));   // 0x820047C8
+                lRender.DrawSolidSphere(lTriangle.mVertex0, 0.3f, rw::RGBA(0, 255, 0, 255));       // 0x82004740
+                lRender.DrawSolidSphere(lTriangle.mVertex1, 0.3f, rw::RGBA(0, 255, 0, 255));
+                lRender.DrawSolidSphere(lTriangle.mVertex2, 0.3f, rw::RGBA(0, 255, 0, 255));
+            }
+
+            if (lbWallContact)
+            {
+                maRaceCarDebugComponent[liRaceCarIndex].SetLastWallTriangle(&lTriangle);
             }
         }
 
-        // (b) the above-ground-test plane (car+0x570), when its normal is up-ish (dot > 0.8).
-        const AboveGroundTestResult& lrAboveGround = *lrCar.GetAboveGroundTestResult();
-        if (vpu::Dot(lUpAxis, lrAboveGround.mIntersectionNormal) > 0.8f)
+        // The slower the car, the lower a contact has to be to count as ground.
+        if (lvfSpeedMph < KVF_GROUND_CLEARANCE_MAX_SPEED_MPH)
         {
-            // The console re-reads mPointOnB here and asserts it against the register-cached
-            // copy ("lPointOnOther == lpInOutContact->mPointOnB", :7598). Nothing between the
-            // entry load and this point writes mPointOnB, so the check is an identity on the
-            // host -- reproduced as this note, not as a self-comparison.
-            const f32 lfDist = vpu::Dot(
-                vpu::Subtract(lPointOnWorld, lrAboveGround.mIntersectionPosition),
-                lrAboveGround.mIntersectionNormal);
-            if (lfCullHeight > lfDist && !lbIsWall)
+            if (lvfSpeedMph < KVF_GROUND_CLEARANCE_MIN_SPEED_MPH)
             {
-                lbCullToPlane = true;
+                return true;
+            }
+            lvfGroundContactCullHeight = vpu::Lerp(vpu::GetVecFloat_Zero(), lvfGroundContactCullHeight,
+                                                   (lvfSpeedMph - KVF_GROUND_CLEARANCE_MIN_SPEED_MPH)
+                                                       / (KVF_GROUND_CLEARANCE_MAX_SPEED_MPH - KVF_GROUND_CLEARANCE_MIN_SPEED_MPH));
+        }
+
+        bool lbIsGroundContact = false;                                                            // :7577
+        if (lpRaceCar->IsContactBelowWheelPlane(lPointOnOther, lvfGroundContactCullHeight) && !lbWallContact)
+        {
+            lbIsGroundContact = true;
+        }
+
+        Vector3 lGroundNormal = maRaceCarVehicles[liRaceCarIndex].GetAboveGroundTestResult()->mIntersectionNormal;   // :7583
+        Vector3 lPointOnPlane = maRaceCarVehicles[liRaceCarIndex].GetAboveGroundTestResult()->mIntersectionPosition;
+        if (vpu::Dot(lWheelPlaneNormal, lGroundNormal) > 0.8f)                                     // 0x8208F9C8
+        {
+            CGS_ASSERT_AT(lPointOnOther == lpInOutContact->mPointOnB, "lPointOnOther == lpInOutContact->mPointOnB", CGS_ARTIST_FILE, 7598);
+
+            VecFloat lvfDistFromPlane = vpu::Dot(lPointOnOther - lPointOnPlane, lGroundNormal);    // :7590
+            if (lvfDistFromPlane < lvfGroundContactCullHeight && !lbWallContact)
+            {
+                lbIsGroundContact = true;
             }
         }
 
-        // ---- the plane projection rewrite ------------------------------------------------------
-        if (lbCullToPlane)
+        if (lbIsGroundContact)
         {
-            // World-space plane anchor: the FRONT-LEFT wheel's streamed (local) position pushed
-            // through the car transform (raw-word verified: vmaddfp chain vD = vA*vC + vB over
-            // the xAxis/yAxis/zAxis rows + wAxis, local point = car+0x1C0 ==
-            // maWheels[0].mStreamedPositionPlusTwistAmount.xyz).
-            const Matrix44Affine& lrTransform = lrCar.GetTransform();
-            const Vector3Plus& lrLocal =
-                lrCar.GetWheel(eFrontLeftWheel).mStreamedPositionPlusTwistAmount;
-            Vector3 lPlanePoint;
-            lPlanePoint.mV.v[0] = lrTransform.wAxis.mV.v[0] + lrTransform.xAxis.mV.v[0] * lrLocal.mV.v[0]
-                          + lrTransform.yAxis.mV.v[0] * lrLocal.mV.v[1] + lrTransform.zAxis.mV.v[0] * lrLocal.mV.v[2];
-            lPlanePoint.mV.v[1] = lrTransform.wAxis.mV.v[1] + lrTransform.xAxis.mV.v[1] * lrLocal.mV.v[0]
-                          + lrTransform.yAxis.mV.v[1] * lrLocal.mV.v[1] + lrTransform.zAxis.mV.v[1] * lrLocal.mV.v[2];
-            lPlanePoint.mV.v[2] = lrTransform.wAxis.mV.v[2] + lrTransform.xAxis.mV.v[2] * lrLocal.mV.v[0]
-                          + lrTransform.yAxis.mV.v[2] * lrLocal.mV.v[1] + lrTransform.zAxis.mV.v[2] * lrLocal.mV.v[2];
-            lPlanePoint.mV.v[3] = 0.0f;
+            static const VecFloat KVF_CAR_BOTTOM_PLANE_MODIFIER = 0.0f;                            // :7603  0x82001CC0 -> 0x82FB9FE0
+            const Wheel* lpWheel = &lpRaceCar->GetWheel(eFrontLeftWheel);                          // :7605
+            Vector3 lBottomOfCar = vpu::TransformPoint(lpWheel->mStreamedPositionPlusTwistAmount.GetVector3(), lpRaceCar->GetTransform());
 
-            // mNormal := the car's up axis; mPointOnA := its projection onto the wheel plane
-            // (shifted by the zero KVF_CAR_BOTTOM_PLANE_MODIFIER, kept for fidelity).
-            lpInOutContact->mNormal = lUpAxis;
-            const f32 lfHeightAbovePlane =
-                vpu::Dot(vpu::Subtract(lPointOnCar, lPlanePoint), lUpAxis)
-                - KVF_CAR_BOTTOM_PLANE_MODIFIER;
-            lpInOutContact->mPointOnA.mV.v[0] = lPointOnCar.mV.v[0] - lUpAxis.mV.v[0] * lfHeightAbovePlane;
-            lpInOutContact->mPointOnA.mV.v[1] = lPointOnCar.mV.v[1] - lUpAxis.mV.v[1] * lfHeightAbovePlane;
-            lpInOutContact->mPointOnA.mV.v[2] = lPointOnCar.mV.v[2] - lUpAxis.mV.v[2] * lfHeightAbovePlane;
-            lpInOutContact->mPointOnA.mV.v[3] = lPointOnCar.mV.v[3] - lUpAxis.mV.v[3] * lfHeightAbovePlane;
+            lpInOutContact->mNormal = lWheelPlaneNormal;
 
-            CGS_ASSERT_AT(IsValidVec3Lanes(lpInOutContact->mNormal),
-                       "Normal invalid after setting to wheel plane normal\n", CGS_ARTIST_FILE, 7624);    // :7615
+            VecFloat lDistFromBottomOfCar = vpu::Dot(lPointOnRaceCar - lBottomOfCar, lWheelPlaneNormal) - KVF_CAR_BOTTOM_PLANE_MODIFIER;   // :7609
+            Vector3 lPointOnRaceCarProjected = lPointOnRaceCar - lWheelPlaneNormal * lDistFromBottomOfCar;
+            lpInOutContact->mPointOnA = lPointOnRaceCarProjected;
+
+            CGS_ASSERT_AT(vpu::IsValid(lpInOutContact->mNormal), "Normal invalid after setting to wheel plane normal\n", CGS_ARTIST_FILE, 7624);
         }
 
-        // ---- the final acceptance: is the world point inside the car's (deformable) AABB, ------
-        //      expanded by the frame's displacement?
-        const Matrix44Affine& lrTransform = lrCar.GetTransform();
-        const Vector3 lDiff = vpu::Subtract(lPointOnWorld, lrTransform.wAxis);
-        const f32 lfLocalX = vpu::Dot(lDiff, lrTransform.xAxis);
-        const f32 lfLocalY = vpu::Dot(lDiff, lrTransform.yAxis);
-        const f32 lfLocalZ = vpu::Dot(lDiff, lrTransform.zAxis);
-
-        const Vector3 lDisplacement = lrCar.mLinearVelocity * lfTimeStep;
-        const f32 lfDispX = vpu::Dot(lDisplacement, lrTransform.xAxis);   // v10 (kept SIGNED for the recheck)
-        const f32 lfDispY = vpu::Dot(lDisplacement, lrTransform.yAxis);
-        const f32 lfDispZ = vpu::Dot(lDisplacement, lrTransform.zAxis);
-
-        // upper = max + (0.1, 0.1, 0.0) + |disp| ; lower = min - (0.1, 0.1, 0.0) - |disp|
-        // (margin lanes raw-word verified: x/y == flt_82004014, z == flt_82001CC0 == 0).
-        const f32 lfUpperX = lrCar.mDeformableAABB.mMax.mV.v[0] + 0.1f + fabsf(lfDispX);
-        const f32 lfUpperY = lrCar.mDeformableAABB.mMax.mV.v[1] + 0.1f + fabsf(lfDispY);
-        const f32 lfUpperZ = lrCar.mDeformableAABB.mMax.mV.v[2] + 0.0f            + fabsf(lfDispZ);
-        const f32 lfLowerX = lrCar.mDeformableAABB.mMin.mV.v[0] - 0.1f - fabsf(lfDispX);
-        const f32 lfLowerY = lrCar.mDeformableAABB.mMin.mV.v[1] - 0.1f - fabsf(lfDispY);
-        const f32 lfLowerZ = lrCar.mDeformableAABB.mMin.mV.v[2] - 0.0f            - fabsf(lfDispZ);
-
-        // CONSOLE QUIRK REPRODUCED, raw-word verified: the three LOWER-bound compares all
-        // test the LOCAL-Y coordinate (0x825C6DAC == 0x825C6DE4 == word 112C4EC6 -> vcmpgtfp.
-        // v9, v12(localY), v9(lower splat); 0x825C6E20 -> 100C06C6 likewise), where the upper-
-        // bound compares use x/y/z correctly. The PS3 compiles the SAME pairing (its cmp2/4/6
-        // all read the one splat register) -- a source-level copy/paste in the shipping game,
-        // reproduced faithfully rather than "fixed".
-        const bool lbInsideAabb = (lfUpperX > lfLocalX) && (lfLocalY > lfLowerX)
-                               && (lfUpperY > lfLocalY) && (lfLocalY > lfLowerY)
-                               && (lfUpperZ > lfLocalZ) && (lfLocalY > lfLowerZ);
-
-        bool lbAccept;
-        if (lbInsideAabb)
         {
-            lbAccept = true;
-        }
-        else if (lrCar.mbCrashing)                    // car+0x710: crashing cars keep contacts
-        {
-            lbAccept = true;
-        }
-        else if (lrCar.mbHasAir)                      // car+0x1350: airborne cars keep contacts
-        {
-            lbAccept = true;
-        }
-        else
-        {
-            // slow-ish cars keep out-of-AABB contacts too (mfSpeedMPH is a lane splat).
-            lbAccept = 25.0f > lrCar.GetSpeedMPH().GetFloat();
+            Matrix44Affine lRaceCarTransform = lpRaceCar->GetTransform();                          // :7627
+            Vector3 lJoin = lPointOnOther - lRaceCarTransform.wAxis;
+            Vector3 lCullExtents(0.1f, 0.1f, 0.0f);                                                // 0x82004014
+
+            Vector3 lVelocity = lpRaceCar->GetLinearVelocity() * lfTimeStep;                       // :7632
+
+            VecFloat lvfDotX = vpu::Dot(lJoin, lRaceCarTransform.xAxis);                           // :7638
+            VecFloat lvfDotY = vpu::Dot(lJoin, lRaceCarTransform.yAxis);
+            VecFloat lvfDotZ = vpu::Dot(lJoin, lRaceCarTransform.zAxis);
+
+            Vector3 lValidBoxMax = lpRaceCar->GetDeformableAABB().GetMax() + lCullExtents;         // :7643
+            Vector3 lValidBoxMin = lpRaceCar->GetDeformableAABB().GetMin() - lCullExtents;
+            Vector3 lLocalVel(vpu::Abs(vpu::Dot(lVelocity, lRaceCarTransform.xAxis)), vpu::Abs(vpu::Dot(lVelocity, lRaceCarTransform.yAxis)),
+                              vpu::Abs(vpu::Dot(lVelocity, lRaceCarTransform.zAxis)));
+
+            lValidBoxMax += lLocalVel;
+            lValidBoxMin -= lLocalVel;
+
+            // ARTIST compares the minimum of X and of Z with the Y distance (0x825C6DAC, 0x825C6E20).
+            lbValidContact = (lvfDotX < lValidBoxMax.X() && lvfDotY > lValidBoxMin.X() && lvfDotY < lValidBoxMax.Y() && lvfDotY > lValidBoxMin.Y()
+                              && lvfDotZ < lValidBoxMax.Z() && lvfDotY > lValidBoxMin.Z())
+                             || lpRaceCar->IsCrashing() || lpRaceCar->HasAir() || lpRaceCar->GetSpeedMPH() < 25.0f;   // 0x82004FD8
+
+            {
+                const CgsGeometric::AxisAlignedBox& lCarAABB = lpRaceCar->GetDeformableAABB();     // :7662
+                VecFloat lvfVelocityDotX = vpu::Dot(lVelocity, lRaceCarTransform.xAxis);           // :7665
+                VecFloat lvfMinX = vpu::GetVecFloat_Zero();                                        // :7667
+                VecFloat lvfMaxX = vpu::GetVecFloat_Zero();
+
+                if (lvfVelocityDotX > vpu::GetVecFloat_Zero())
+                {
+                    lvfMaxX = lCarAABB.GetMax().X() + KF_CULL_CONTACT_PADDING + lvfVelocityDotX;
+                    lvfMinX = lCarAABB.GetMin().X() - KF_CULL_CONTACT_PADDING;
+                }
+                else if (lvfVelocityDotX < vpu::GetVecFloat_Zero())
+                {
+                    lvfMinX = lCarAABB.GetMin().X() - KF_CULL_CONTACT_PADDING + lvfVelocityDotX;
+                    lvfMaxX = lCarAABB.GetMax().X() + KF_CULL_CONTACT_PADDING;
+                }
+
+                if (lvfDotX > lvfMaxX || lvfDotX < lvfMinX)
+                {
+                    lbValidContact = false;
+                }
+            }
         }
 
-        // ---- the velocity-expanded LATERAL recheck (always runs; can only REJECT) --------------
-        // Band on the local-X axis only, margin 0.2, expanded toward the travel direction.
-        // dx == 0.0 exactly collapses the band to zero (the console's vmr-zero path) -- only
-        // reachable at speeds >= 10 mph (the sub-10 fast path returned above), where an exactly
-        // zero lateral displacement dot is a measure-zero event, exactly as shipped.
-        f32 lfBandUpperX;
-        f32 lfBandLowerX;
-        if (lfDispX > 0.0f)
-        {
-            lfBandUpperX = lrCar.mDeformableAABB.mMax.mV.v[0] + KF_CULL_CONTACT_PADDING + lfDispX;
-            lfBandLowerX = lrCar.mDeformableAABB.mMin.mV.v[0] - KF_CULL_CONTACT_PADDING;
-        }
-        else if (0.0f > lfDispX)
-        {
-            lfBandUpperX = lrCar.mDeformableAABB.mMax.mV.v[0] + KF_CULL_CONTACT_PADDING;
-            lfBandLowerX = lrCar.mDeformableAABB.mMin.mV.v[0] - KF_CULL_CONTACT_PADDING + lfDispX;
-        }
-        else
-        {
-            lfBandUpperX = 0.0f;
-            lfBandLowerX = 0.0f;
-        }
-        if (lfLocalX > lfBandUpperX || lfBandLowerX > lfLocalX)
-        {
-            lbAccept = false;
-        }
-
-        // ---- [kerb] the per-contact witness: every gate above, both sides (TU-scope banner) ------
-        // ---- end [kerb] ------------------------------------------------------------------------
-
-        return lbAccept;
+        return lbValidContact;
     }
 
     // ==========================================================================================

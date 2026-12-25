@@ -59,6 +59,7 @@
 #include "GameSource/World/BrnEntityTypes.h"                                       // BrnWorld::E_ENTITYTYPE_RACECAR / _TRAFFIC_VEHICLE
 #include "SharedClasses/World/BrnCollisionTag.h"                                 // BrnWorld::KU_COLLISION_MASK_SURFACE_ID / KU_COLLISION_FLAG_FATAL / _DRIVEABLE
 #include "GameSource/World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarType.h" // BrnWorld::E_RACE_CAR_TYPE_NETWORK
+#include "GameSource/GameState/BrnGameStateSharedIO.h"                             // GameStateModuleIO::IsShowtimeGameMode
 #include "GameSource/GameState/BrnTakedownType.h"                                  // BrnGameState::E_TAKEDOWN_GRINDING / E_TAKEDOWN_NONE
 #include "GameSource/BurnoutConstants.h"                                           // EActiveRaceCarIndex
 #include "GameShared/GameClasses/Containers/CgsBitArray.h"                         // BitArray<8> (mUsedRaceCars, mPlayerWonImpact)
@@ -703,106 +704,58 @@ namespace Vehicle
         }
     }
 
-    // =============================================================================================
-    // ProcessShowtimeShunts  @0x82629F20  (1002 insns; DWARF h:1305 / BrnVehicleManager.cpp:4507)
-    //
-    // ProcessContactSpies' second call. In the two SHOWTIME game modes, while the player car is in
-    // showtime, every traffic vehicle the player touches this frame is shunted away from the player
-    // (magnitude 30), and every traffic vehicle a FULLY-PHYSICAL traffic vehicle touches is shunted
-    // away from it (magnitude 5) -- the bounce chain of crash mode. ~800 of the 1002 instructions
-    // are four inlined copies of GetPhysicsEntityIDFromGlobalEntityID (each with its own BitArray<8>
-    // walk and assert builders) -- the host header inline reproduces them.
-    //
-    //   0x82629F44  lwzx this+0x2A15C -> meCurrentGameModeType ; != 2 && != 16 -> return
-    //   0x82629F74..8C  r3 = &maRaceCarVehicles[mePlayerActiveRaceCarIndex] ; vtable +0x10 -> IsPlayerVehicleInShowtime() ; false -> return
-    //   RACE-CAR SPIES (r22 == lpContactSpies == &mRaceCarContactQueue; 0x82629FA4 lwz 8(r22) == GetLength()):
-    //   0x8262A080  bl BaseEventQueue<RaceCarContact>::GetEvent (96-byte stride) -> r31
-    //   0x8262A088  lbz 0(spy) != 1 -> assert "lSpy.mEntityIdA.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR" (:4528)
-    //   0x8262A0AC..B8  extrwi 14,8 of mEntityIdA == mePlayerActiveRaceCarIndex ?
-    //   0x8262A0C0..C8  r26 = lwz 4(spy) mEntityIdB ; owner byte == 2 (TRAFFIC) ?
-    //   0x8262A0D4..E0  r24 = &maRaceCarVehicles[player]
-    //   0x8262A0E4..A4D8  inlined GetPhysicsEntityIDFromGlobalEntityID(mEntityIdB) -> r29
-    //   0x8262A510..18  GetTrafficInterest_0(&mPhysicalTrafficManager (this+44768), extrwi 14,8 of r29) == GetTrafficVehicle(index)
-    //   0x8262A524  lvx128 v1, unk_82FB7F30 (splat 30.0) ; bl ApplyShowtimeShunt(this, traffic, r24, v1)
-    //   TRAFFIC SPIES (0x8262A53C r19 = r22 + 0x70A0 == &mTrafficContactQueue; lwz 8(r19) == GetLength()):
-    //   0x8262A57C  bl BaseEventQueue<TrafficContact>::GetEvent (sub_82368330, 96-byte stride) -> r23
-    //   0x8262A584..98  owner(mEntityIdA) == 2 && lbz 4(spy) (owner(mEntityIdB)) == 2 ?
-    //   0x8262A5A0..A9E4  inlined conversion of mEntityIdA -> GetTrafficVehicle(index) -> r23 (vehicle A)
-    //   0x8262A9FC..AE4C  r26 = lwz 4(spy) (mEntityIdB, read BEFORE r23 is re-purposed) ; inlined conversion -> GetTrafficVehicle -> r3 (vehicle B)
-    //   0x8262AE54..7C  lbz 0x32(A) >= 2 -> assert "leType < E_PHYSICAL_TRAFFIC_TYPE_COUNT" (:382) ; != 0 -> assert "IsFullyPhysical()" (:391)
-    //   0x8262AEA0..AC  lvx128 v1, unk_82FB7FB0 (splat 5.0) ; r5 = lwz 0x1C(A) == A->mpVehicleBody ; bl ApplyShowtimeShunt(this, B, A body, v1)
-    // Nothing else is touched: no crash, no scoring, no event -- the physics shunt is the whole effect.
-    // =============================================================================================
+    // @0x82629F20 (DWARF BrnVehicleManager.cpp:4497). In a showtime mode every traffic vehicle the player's car touches is shunted away
+    // from it, and every traffic vehicle that a full physics one touches is shunted on in turn.
     void VehicleManager::ProcessShowtimeShunts(const ContactSpy::ContactSpyData* lpContactSpies)
     {
-        // 0x82629F48 cmpwi 2 / 0x82629F50 cmpwi 0x10 -- BrnGameState::E_MODE_OFFLINE_SHOWTIME (2)
-        // and E_MODE_ONLINE_SHOWTIME (16), BrnGameStateSharedIO.h:64/:80. Compared as raw s32 here
-        // because VehicleManager stores the field as s32 (BrnVehicleManager.h:2672) and the physics
-        // tree does not pull the game-state header -- the same spelling the sibling note at
-        // BrnVehicleManager.h:731 already uses.
-        if (meCurrentGameModeType != 2 && meCurrentGameModeType != 16)                             // 0x82629F44..68
-            return;
-
-        RaceCarPhysics& lrPlayerCar = maRaceCarVehicles[mePlayerActiveRaceCarIndex];              // 0x82629F74..80
-        if (!lrPlayerCar.IsPlayerVehicleInShowtime())                                              // 0x82629F84..9C (vtable +0x10)
-            return;
-
-        const VecFloat lvfRaceCarTrafficMagnitude(KVF_SHOW_TIME_PLAYER_SLAM_POWER);   // unk_82FB7F30
-        const VecFloat lvfTrafficTrafficMagnitude(KVF_SHOW_TIME_TRAFFIC_SLAM_POWER);   // unk_82FB7FB0
-
-        // ---- race car vs traffic ----------------------------------------------------------------
-        const ContactSpy::ContactSpyData::RaceCarContactQueue* lpRaceCarSpies = lpContactSpies->GetRaceCarContacts();
-        const s32 liNumRaceCarSpies = lpRaceCarSpies->GetLength();                                 // 0x82629FA4
-        for (s32 i = 0; i < liNumRaceCarSpies; ++i)
+        if (BrnGameState::GameStateModuleIO::IsShowtimeGameMode(static_cast<BrnGameState::GameStateModuleIO::EGameModeType>(meCurrentGameModeType))   // :4500
+            && maRaceCarVehicles[mePlayerActiveRaceCarIndex].IsPlayerVehicleInShowtime())
         {
-            const ContactSpy::RaceCarContact& lSpy = lpRaceCarSpies->GetEvent(i);                 // 0x8262A080
+            const ContactSpy::ContactSpyData::RaceCarContactQueue* lpRaceCarContactSpyQueue = lpContactSpies->GetRaceCarContacts();   // :4507
+            int32_t liNumContacts = lpRaceCarContactSpyQueue->GetLength();
+            int32_t i;
 
-            CGS_ASSERT_AT(OwnerOf(static_cast<u32>(lSpy.mEntityIdA)) == BrnWorld::E_ENTITYTYPE_RACECAR,
-                       "lSpy.mEntityIdA.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR", CGS_ARTIST_BRNVEHICLEMANAGER_CRASHSTATE_FILE, 4528);            // :4528
+            for (i = 0; i < liNumContacts; ++i)                                                    // :4515
+            {
+                const ContactSpy::RaceCarContact& lSpy = lpRaceCarContactSpyQueue->GetEvent(i);    // :4517
 
-            if (IndexOf(static_cast<u32>(lSpy.mEntityIdA)) != static_cast<u32>(mePlayerActiveRaceCarIndex))   // 0x8262A0AC..B8
-                continue;
-            if (OwnerOf(static_cast<u32>(lSpy.mEntityIdB)) != BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE)         // 0x8262A0C4..C8
-                continue;
+                CGS_ASSERT_AT(lSpy.mEntityIdA.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR,
+                              "lSpy.mEntityIdA.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR", CGS_ARTIST_BRNVEHICLEMANAGER_CRASHSTATE_FILE, 4528);
 
-            const u32 luPhysicsIdB = static_cast<u32>(
-                GetPhysicsEntityIDFromGlobalEntityID(CgsSceneManager::EntityId(static_cast<u32>(lSpy.mEntityIdB))));   // 0x8262A0E4..A4D8 (inlined)
-            PhysicalTrafficVehicle* lpTraffic =
-                mPhysicalTrafficManager.GetTrafficVehicle(static_cast<s32>(IndexOf(luPhysicsIdB)));   // 0x8262A518 @0x825B4880
+                if (lSpy.mEntityIdA.GetEntityIndex() == mePlayerActiveRaceCarIndex)                // :4522
+                {
+                    uint8_t luOwnerB = lSpy.mEntityIdB.GetOwner();                                 // :4524
 
-            ApplyShowtimeShunt(lpTraffic, &lrPlayerCar, lvfRaceCarTrafficMagnitude);               // 0x8262A52C
-        }
+                    if (luOwnerB == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE)
+                    {
+                        const RaceCarPhysics* lpRaceCar = &maRaceCarVehicles[mePlayerActiveRaceCarIndex];   // :4528
+                        PhysicalTrafficVehicle* lpVehicle = mPhysicalTrafficManager.GetTrafficVehicle(
+                            GetPhysicsEntityIDFromGlobalEntityID(lSpy.mEntityIdB).GetEntityIndex());        // :4530
 
-        // ---- traffic vs traffic -----------------------------------------------------------------
-        const ContactSpy::ContactSpyData::TrafficContactQueue* lpTrafficSpies = lpContactSpies->GetTrafficContacts();   // r22 + 0x70A0
-        const s32 liNumTrafficSpies = lpTrafficSpies->GetLength();                                 // 0x8262A544
-        for (s32 i = 0; i < liNumTrafficSpies; ++i)
-        {
-            const ContactSpy::TrafficContact& lSpy = lpTrafficSpies->GetEvent(i);                 // 0x8262A57C (sub_82368330)
+                        ApplyShowtimeShunt(lpVehicle, lpRaceCar, KVF_SHOW_TIME_PLAYER_SLAM_POWER);          // :4533
+                    }
+                }
+            }
 
-            if (OwnerOf(static_cast<u32>(lSpy.mEntityIdA)) != BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE         // 0x8262A588..8C
-                || OwnerOf(static_cast<u32>(lSpy.mEntityIdB)) != BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE)     // 0x8262A594..98 lbz 4(spy)
-                continue;
+            const ContactSpy::ContactSpyData::TrafficContactQueue* lpTrafficContactSpyQueue = lpContactSpies->GetTrafficContacts();   // :4539
+            liNumContacts = lpTrafficContactSpyQueue->GetLength();
 
-            const u32 luPhysicsIdA = static_cast<u32>(
-                GetPhysicsEntityIDFromGlobalEntityID(CgsSceneManager::EntityId(static_cast<u32>(lSpy.mEntityIdA))));   // 0x8262A5A0..A9E4
-            PhysicalTrafficVehicle* lpTrafficA =
-                mPhysicalTrafficManager.GetTrafficVehicle(static_cast<s32>(IndexOf(luPhysicsIdA)));   // 0x8262A9F8
+            for (i = 0; i < liNumContacts; ++i)                                                    // :4545
+            {
+                const ContactSpy::TrafficContact& lSpy = lpTrafficContactSpyQueue->GetEvent(i);    // :4547
 
-            const u32 luPhysicsIdB = static_cast<u32>(
-                GetPhysicsEntityIDFromGlobalEntityID(CgsSceneManager::EntityId(static_cast<u32>(lSpy.mEntityIdB))));   // 0x8262A9FC..AE4C
-            PhysicalTrafficVehicle* lpTrafficB =
-                mPhysicalTrafficManager.GetTrafficVehicle(static_cast<s32>(IndexOf(luPhysicsIdB)));   // 0x8262AE50
+                if (lSpy.mEntityIdA.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE
+                    && lSpy.mEntityIdB.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE)       // :4549
+                {
+                    PhysicalTrafficVehicle* lpAggressor = mPhysicalTrafficManager.GetTrafficVehicle(
+                        GetPhysicsEntityIDFromGlobalEntityID(lSpy.mEntityIdA).GetEntityIndex());   // :4552
 
-            // The console's inlined GetFullTrafficPhysics() on A: both asserts, then the raw body pointer.
-            const u32 luTypeA = lpTrafficA->mu8PhysicalType;                                       // 0x8262AE54 lbz +0x32
-            CGS_ASSERT_AT(luTypeA < PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_COUNT,
-                       "leType < E_PHYSICAL_TRAFFIC_TYPE_COUNT", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_H, 382);                                  // :382
-            CGS_ASSERT_AT(luTypeA == PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_FULL, "IsFullyPhysical()", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_H, 391);   // :391
+                    PhysicalTrafficVehicle* lpVictim = mPhysicalTrafficManager.GetTrafficVehicle(
+                        GetPhysicsEntityIDFromGlobalEntityID(lSpy.mEntityIdB).GetEntityIndex());   // :4555
 
-            ApplyShowtimeShunt(lpTrafficB,
-                               static_cast<const VehiclePhysics*>(lpTrafficA->mpVehicleBody),      // lwz 0x1C(A)
-                               lvfTrafficTrafficMagnitude);                                        // 0x8262AEAC
+                    ApplyShowtimeShunt(lpVictim, lpAggressor->GetFullTrafficPhysics(), KVF_SHOW_TIME_TRAFFIC_SLAM_POWER);   // :4558
+                }
+            }
         }
     }
 
