@@ -2031,8 +2031,8 @@ namespace Vehicle
         // +172416 / +172420. The DWARF types these `const SimpleVehiclePhysics*`; they are modelled
         // as u32 slots so the 16-aligned normal below keeps its asm-proven +172432 seat. Construct
         // only NULLs them (`stwx r30`).
-        muCachedCarASlot = 0;
-        muCachedCarBSlot = 0;
+        mpCachedCarA = NULL;
+        mpCachedCarB = NULL;
 
         mbCachedCarCarPredictionResult = false;   // +172424
 
@@ -2869,11 +2869,10 @@ namespace Vehicle
         // 0x825E9274), and mpAttribs is dereferenced without a null test (`lwz r21,0xe60(r24)` then `lvx128 v1,r21,r9`).
         lpDeformationInterface->AddDeformationModel(
             maRaceCarModelHandles[liVehicleIndex],
-            CgsPhysics::RigidBodyId(maRaceCarHandlingBodyIDs[liVehicleIndex]),
-            GetGlobalEntityIDFromPhysicsEntityID(
-                CgsPhysics::RigidBodyId(maRaceCarHandlingBodyIDs[liVehicleIndex]).GetEntityId()),
+            static_cast<u64>(maRaceCarHandlingBodyIDs[liVehicleIndex]),
+            GetGlobalEntityIDFromPhysicsEntityID(maRaceCarHandlingBodyIDs[liVehicleIndex].GetEntityId()),
             &maRaceCarVehicles[liVehicleIndex],
-            maRaceCarVehicles[liVehicleIndex].mpAttribs->mBaseAttribs.mCOMOffset,
+            maRaceCarVehicles[liVehicleIndex].GetAttribs()->mBaseAttribs.mCOMOffset,
             lInitialWorldSpaceTransform,
             Vector3(0.0f, 0.0f, 0.0f),
             Vector3(0.0f, 0.0f, 0.0f),

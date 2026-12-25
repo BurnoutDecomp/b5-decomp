@@ -531,16 +531,15 @@ namespace Vehicle
         lfMass = lvfMass;
         lvfMass = lfMass * (1.0f / 12.0f);
 
-        lInertia.SetInverseMass(1.0f / lfMass);
+        lInertialTensor.GetX() = rw::math::vpu::GetVecFloat_One() / (lvfMass * (lBoxExtent.Y() * lBoxExtent.Y() + lBoxExtent.Z() * lBoxExtent.Z()));
+        lInertialTensor.GetY() = rw::math::vpu::GetVecFloat_One() / (lvfMass * (lBoxExtent.X() * lBoxExtent.X() + lBoxExtent.Z() * lBoxExtent.Z()));
+        lInertialTensor.GetZ() = rw::math::vpu::GetVecFloat_One() / (lvfMass * (lBoxExtent.X() * lBoxExtent.X() + lBoxExtent.Y() * lBoxExtent.Y()));
+
+        lInertia.SetAngularDrag(kfTrafficVehicleDefaultAngularDrag);
+        lInertia.SetLinearDrag(kfTrafficVehicleDefaultLinearDrag);
         lInertia.SetMaxLinearVelocity(kfTrafficVehicleDefaultMaxLinearDisplacement);
         lInertia.SetMaxAngularVelocity(kfTrafficVehicleDefaultMaxAngularDisplacement);
-        lInertia.SetLinearDrag(kfTrafficVehicleDefaultLinearDrag);
-        lInertia.SetAngularDrag(kfTrafficVehicleDefaultAngularDrag);
-
-        lInertialTensor.GetX() = rw::math::vpu::GetVecFloat_One() / (lvfMass * (lBoxExtent.GetY() * lBoxExtent.GetY() + lBoxExtent.GetZ() * lBoxExtent.GetZ()));
-        lInertialTensor.GetY() = rw::math::vpu::GetVecFloat_One() / (lvfMass * (lBoxExtent.GetX() * lBoxExtent.GetX() + lBoxExtent.GetZ() * lBoxExtent.GetZ()));
-        lInertialTensor.GetZ() = rw::math::vpu::GetVecFloat_One() / (lvfMass * (lBoxExtent.GetX() * lBoxExtent.GetX() + lBoxExtent.GetY() * lBoxExtent.GetY()));
-
+        lInertia.SetInverseMass(1.0f / lfMass);
         lInertia.SetInverseInertia(lInertialTensor);
 
         *lpOutInertia = lInertia;   // :3806

@@ -236,7 +236,9 @@ namespace Vehicle
         void Twist()                { mu8State = 1; mIntegrationVariables.mV.x = 0.0f; }
         void Detach()               { mu8State = 2; }
         void SetTwistAmount(f32 lfAmount) { mStreamedPositionPlusTwistAmount.mV.w = lfAmount; }
-        f32  GetTwistAmount() const       { return mStreamedPositionPlusTwistAmount.mV.w; }
+        // DWARF Wheel.h:481 / :343, both `VecFloat ... const`: GetWheelsWorldTransfrom reads the two lanes as splats.
+        VecFloat GetTwistAmount() const   { return mStreamedPositionPlusTwistAmount.GetPlus(); }
+        VecFloat GetRotation() const      { return mIntegrationVariables.GetZ(); }
 
         // @0x825D6C08: stamp this frame's road-contact result (on-ground / close-to-ground flags,
         // position, normal, two collision-tag halfwords, line distance) and derive mbHasTraction
@@ -439,6 +441,27 @@ namespace Vehicle
         // of mSuspensionAndInertiaVariables (+0x60), the partner of GetMinSuspensionHeight. ARTIST UpdateSuspensionSprings reads it
         // as `vspltw128` lane 1 of the +0x60 register (0x825F9C48 / 0x825F9C60).
         VecFloat GetMaxSuspensionHeight() const { return mSuspensionAndInertiaVariables.GetY(); }
+
+        // DecFIGS Wheel.h:355 / :370 / :373 / :454 / :460, header-inline: VehicleOutputInterface::AddTrafficState (0x825EC5B0..)
+        // and UpdateRaceCarState (0x825ECC6C..) publish every one of them.
+        bool     WasOnGroundLastUpdate() const { return mRoadContact.mbWasOnGroundLastUpdate; }
+        VecFloat GetSkidFactor() const         { return mSlipVariables.GetZ(); }
+        // The height over whichever travel bound the wheel is inside. DWARF's calls for it are Vector3::GetY, the two bounds,
+        // operator/ and the unary minus. ARTIST has no copy of it and expands both of its calls (0x825EC640..0x825EC6C4 in
+        // AddTrafficState and UpdateRaceCarState's wheel loop), where the XDK would keep a plain inline out of line.
+        __forceinline VecFloat GetSuspensionHeight() const
+        {
+            if (mPosition.GetY() >= 0.0f)
+            {
+                return mPosition.GetY() / GetMaxSuspensionHeight();
+            }
+            else
+            {
+                return -mPosition.GetY() / GetMinSuspensionHeight();
+            }
+        }
+        VecFloat GetLongSpeed() const          { return mSpeedAndMassOnWheelVariables.GetW(); }
+        VecFloat GetRoadLatSpeed() const       { return mSpeedAndMassOnWheelVariables.GetY(); }
 
         // DecFIGS Wheel.h `VecFloat GetMass() const`, header-inline (no .cpp entry): the wheel's own mass, lane w of
         // mIntegrationVariables (+0x30). ARTIST UpdateSuspensionSprings 0x825F89F4 / 0x825F89F8 reads it (`lvx128` of wheel+0x30,

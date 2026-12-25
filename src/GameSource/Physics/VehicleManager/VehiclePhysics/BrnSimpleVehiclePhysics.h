@@ -82,7 +82,16 @@ namespace Vehicle
             mfVerticalDistance    = 0.0f;      // stfs 0, +0x20
             mbValid               = false;     // stb 0, +0x28
         }
-        void SetFrom(Vector3, const AboveGroundTestResult*);
+        // DWARF BrnSimpleVehiclePhysics.h:80, header-inline: ARTIST has no copy of it, and VehicleOutputInterface::UpdateRaceCarState
+        // expands it at 0x825ECEE8..0x825ECF48. The result moves with the offset; the vertical distance takes its y lane.
+        void SetFrom(Vector3 lOffset, const AboveGroundTestResult* lpResult)
+        {
+            mIntersectionPosition = lpResult->mIntersectionPosition + lOffset;
+            mIntersectionNormal   = lpResult->mIntersectionNormal;
+            mCollisionTag         = lpResult->mCollisionTag;
+            mfVerticalDistance    = lpResult->mfVerticalDistance + lOffset.Y();
+            mbValid               = lpResult->mbValid;
+        }
         // DWARF BrnSimpleVehiclePhysics.h:90: header-inline (ARTIST has no out-of-line copy; SimpleVehiclePhysics::
         // SetAboveGroundTestResult 0x82602880 holds its stores: position, normal, the tag halfwords, the distance,
         // the valid byte).

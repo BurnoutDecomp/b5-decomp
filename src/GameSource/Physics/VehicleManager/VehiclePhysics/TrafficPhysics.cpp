@@ -313,146 +313,101 @@ namespace Vehicle
     //   * UpdateCrashing receives the REAL pass-through args (r5 camera, the copy, r7/r8/r9
     //     bools verbatim) -- not null/false stand-ins.
     // ---------------------------------------------------------------------------------------------
-    void TrafficPhysics::Update(f32 lfTimeStep, f32 lfUnused, const Matrix44Affine* lpCameraMatrix,
+    void TrafficPhysics::Update(f32 lfSimTimerTimeStep, f32 lfGameTimerTimeStep, const Matrix44Affine* lCameraMatrix,
                                 const BrnPlayerDriverControls* lpControls, bool lbImpactTime,
-                                bool lbPlayerAftertouchForceAdditive, bool lbShowtimeAllowed)
+                                bool lbDoForceAdditiveAftertouch, bool lbUseSixaxis)
     {
-        // The traffic heavy-crash damping bank (image-recovered; see the banner).
-        static const f32 KF_DAMP_RATE_SCALE             = 60.0f;     // flt_82092BC4
-        // The TURN_AND_ROLL wheel-friction multiplier: the console lazily splats flt_82004744 ==
-        // 0.2 into unk_82FBA2C0 behind the dword_82FBA2D0 bit-0 latch; the latch is a
-        // static-init idiom with no observable state, so the constant lands directly.
-        static const f32 KF_TURNROLL_WHEEL_FRICTION     = 0.2f;      // flt_82004744
+        BrnPlayerDriverControls lControls = *lpControls;   // :220, the 72-byte memcpy at 0x826395C8
 
-        (void)lfUnused;   // the f2 slot is never read (its first mention is the FSM's own load)
-
-        const VecFloat lvfTimeStep(lfTimeStep);
-
-        // 0x826395A8..0x826395C8: the 72-byte control block, copied so the FSM's writes do not
-        // corrupt the caller's input. The COPY is what feeds UpdateShunt/UpdateCrashing.
-        BrnPlayerDriverControls lCopy;
-        std::memcpy(&lCopy, lpControls, sizeof(BrnPlayerDriverControls));
-
-        // --- the heavy-vehicle control halving (asm 0x826395CC..0x82639648) ---
+        // 5000.0 is read at 0x82019638, 0.5 at 0x82001DA0.
+        if (mpAttribs->mBaseAttribs.GetMass() > 5000.0f)   // :225
         {
-            const f32 lfMass =
-                mpAttribs->mBaseAttribs.mvMass_TimeForFullBrakeRecip_MaxSpeed_DownForce.mV.x;
-            if (lfMass > 5000.0f)          // vcmpgtfp vs 5000.0
+            lControls.mfGas *= 0.5f;                       // :227
+            if (mEngine.GetGear() == 0)                    // :229
             {
-                lCopy.mfGas *= 0.5f;                             // flt_82001DA0
-                if (mEngine.GetGear() == 0)               // lwz 0xFC0 == 0 (rev/neutral)
-                    lCopy.mfBrake *= 0.5f;
+                lControls.mfBrake *= 0.5f;
             }
         }
 
-        // --- the per-frame previous-state snapshots (asm 0x8263964C..0x8263968C) ---
-        mLastLinearVelocity = mLinearVelocity;                   // stvx -> +0x13B0
-        mPreviousTransform  = mTransform;                        // 4x stvx -> +0x1370..+0x13A0
+        mLastLinearVelocity = mLinearVelocity;             // :235
+        mPreviousTransform  = mTransform;                  // :236
 
-        // --- the freak-out FSM (mu8FreakOutState @ +0x13F4; asm 0x82639690..0x826398B8) ---
-        // The LCG-draw archaeology (the divide-by-101 magic reciprocal, the RandomUInt inline)
-        // is unchanged from the 2026-08-03 correction -- see git history; the draw is
-        // `RandomUInt() % 101 >= 50`.
-        f32 lfNewFreakOutTime = 0.0f;
-        switch (mu8FreakOutState)
+        if (IsFreakedOut())                                // :238
         {
-        case E_FREAK_OUT_STATE_OFF:
-        {
-            // Entry (asm 0x826397F8..0x82639898): the severity channel is the COPY's
-            // mfHandBrake (+0xC -- the traffic driver packs its severity there); the direction
-            // handed to SetFreakedOut is the COPY's mfSteering (var_80 == copy+0x10).
-            if (lCopy.mfHandBrake > 0.5f)   // fcmpu vs 0.5
+            switch (mu8FreakOutState)                      // :240
             {
-                const u32 luDraw = mRandom.RandomUInt();
-                SetFreakedOut(lCopy.mfSteering,
-                              (luDraw % 101u) >= 50u ? KF_FREAKOUT_TRAFFIC_IF_HANDBRAKE_CLOSINGSPEEDSQ_SPIN
-                                                     : KF_FREAKOUT_TRAFFIC_IF_HANDBRAKE_CLOSINGSPEEDSQ_ROLL);
-                if (!IsCrashing())                               // lbz +0x710 == 0
-                    SetCrashing();                               // vcall +0x08
+            case E_FREAK_OUT_STATE_INITIAL:
+                mu8FreakOutState = E_FREAK_OUT_STATE_SPIN_OUT;
+                mvfWheelFrictionLinearMultiplier = vpu::GetVecFloat_One();
+                if (!IsCrashing())
+                {
+                    SetCrashing();
+                }
+                break;
+
+            case E_FREAK_OUT_STATE_TURN_AND_ROLL:
+            {
+                static const VecFloat KVF_TRAFFIC_WHEEL_FRICTION_LINEAR_MULTIPLIER = 0.2f;   // :256, 0x82FBA2C0 (0x82004744)
+                lControls.mfSteering  = mfFreakOutDirection;
+                lControls.mfHandBrake = 1.0f;
+                mvfWheelFrictionLinearMultiplier = KVF_TRAFFIC_WHEEL_FRICTION_LINEAR_MULTIPLIER;
+                if (mfFreakOutTime < 2.0f)                 // 0x82001D9C
+                {
+                    lControls.mfGas = 1.0f;
+                }
+                break;
             }
-            // Both legs converge on loc_8263989C: full wheel friction + a ZEROED timer.
-            {
-                const VecFloat lAggregateValue(1.0f);
-                mvfWheelFrictionLinearMultiplier = lAggregateValue;
-            }   // +0xFD0
-            lfNewFreakOutTime = 0.0f;                            // flt_82001CC0
-            break;
+
+            case E_FREAK_OUT_STATE_SPIN_OUT:
+                if (mfFreakOutTime > 4.0f)                 // 0x8208FA0C
+                {
+                    mu8FreakOutState = E_FREAK_OUT_STATE_OFF;
+                }
+                lControls.mfSteering = mfFreakOutDirection;
+                lControls.mfBrake    = 1.0f;
+                lControls.mfGas      = 1.0f;
+                mvfWheelFrictionLinearMultiplier = vpu::GetVecFloat_One();
+                break;
+
+            default:
+                CGS_FAIL_AT("false", CGS_ARTIST_TRAFFICPHYSICS_FILE, 284);
+                break;
+            }
+
+            mfFreakOutTime += lfSimTimerTimeStep;          // :288
         }
-        case E_FREAK_OUT_STATE_INITIAL:
-            // INITIAL -> SPIN_OUT immediately; if not already crashing, fire the crash virtual.
-            mu8FreakOutState = E_FREAK_OUT_STATE_SPIN_OUT;       // stb 3 -> +0x13F4
-            {
-                const VecFloat lAggregateValue(1.0f);
-                mvfWheelFrictionLinearMultiplier = lAggregateValue;
-            }
-            if (!IsCrashing())
-                SetCrashing();
-            lfNewFreakOutTime = mfFreakOutTime + lfTimeStep;
-            break;
-
-        case E_FREAK_OUT_STATE_TURN_AND_ROLL:
-            // asm 0x8263972C..0x826397B0: steer to the stored freak-out direction, handbrake
-            // hard on, wheel friction down to 0.2; full gas only inside the 2.0 s window.
-            lCopy.mfSteering  = mfFreakOutDirection;             // stfs +0x13F8 -> copy+0x10
-            lCopy.mfHandBrake = 1.0f;                            // flt_82001C98 -> copy+0xC
-            {
-                const VecFloat lAggregateValue(KF_TURNROLL_WHEEL_FRICTION);
-                mvfWheelFrictionLinearMultiplier = lAggregateValue;
-            }
-            if (mfFreakOutTime < 2.0f)       // fcmpu vs 2.0 [flt_82001D9C]
-                lCopy.mfGas = 1.0f;
-            lfNewFreakOutTime = mfFreakOutTime + lfTimeStep;
-            break;
-
-        case E_FREAK_OUT_STATE_SPIN_OUT:
-            // asm 0x826396E0..0x82639728: times out at 4.0 s; steer to the freak-out direction
-            // with gas AND brake pinned to 1 (not "throttle+steer" as the old slice had it).
-            if (mfFreakOutTime > 4.0f)    // fcmpu vs 4.0 [flt_8208FA0C]
-                mu8FreakOutState = E_FREAK_OUT_STATE_OFF;
-            lCopy.mfSteering = mfFreakOutDirection;
-            lCopy.mfBrake    = 1.0f;
-            lCopy.mfGas      = 1.0f;
-            {
-                const VecFloat lAggregateValue(1.0f);
-                mvfWheelFrictionLinearMultiplier = lAggregateValue;
-            }
-            lfNewFreakOutTime = mfFreakOutTime + lfTimeStep;
-            break;
-
-        default:
-            CGS_ASSERT_AT(false, "false", CGS_ARTIST_TRAFFICPHYSICS_FILE, 284);   // the X360 asserts on an out-of-range state
-            lfNewFreakOutTime = mfFreakOutTime + lfTimeStep;
-            break;
-        }
-        mfFreakOutTime = lfNewFreakOutTime;   // stfs -> +0x13FC (the common tail)
-
-        // The shared shunt solver -- the SAME entry the player uses -- fed the COPY and the dt
-        // splat (asm 0x826398B4..0x826398CC: r4 = &copy, v1 = dt).
-        VehiclePhysics::UpdateShunt(&lCopy, lvfTimeStep);
-
-        // --- the heavy-traffic crash damping (asm 0x826398D0..0x82639C84) ---
-        // While crashing AND heavy (mass >= 3500), both velocity registers decay by
-        // 0.99^(60*dt) -- the inlined vlogefp/vexptefp pair, landed as std::pow over the
-        // image-recovered constants (see the banner).
-        if (IsCrashing())
+        else
         {
-            const f32 lfMass =
-                mpAttribs->mBaseAttribs.mvMass_TimeForFullBrakeRecip_MaxSpeed_DownForce.mV.x;
-            if (lfMass >= KVF_MASS_TO_DAMP_MOTION.mV.x)        // vcmpgefp
+            if (lControls.mfHandBrake > 0.5f)              // :292
             {
-                const f32 lfLinearFactor =
-                    std::pow(KVF_LINEAR_DRAG.mV.x, KF_DAMP_RATE_SCALE * lfTimeStep);
-                const f32 lfAngularFactor =
-                    std::pow(KVF_ANGULAR_DRAG.mV.x, KF_DAMP_RATE_SCALE * lfTimeStep);
-                mLinearVelocity  = vpu::Mult(mLinearVelocity,  lfLinearFactor);    // stvx +0x50
-                mAngularVelocity = vpu::Mult(mAngularVelocity, lfAngularFactor);   // stvx +0x60
+                // :298. The draw is RandomUInt() % 101 (0x82639804..0x82639858).
+                f32 lfFakedClosingSpeedSq = (mRandom.RandomUInt() % 101u) < 50u
+                                                ? KF_FREAKOUT_TRAFFIC_IF_HANDBRAKE_CLOSINGSPEEDSQ_ROLL
+                                                : KF_FREAKOUT_TRAFFIC_IF_HANDBRAKE_CLOSINGSPEEDSQ_SPIN;
+                SetFreakedOut(lControls.mfSteering, lfFakedClosingSpeedSq);
+                if (!IsCrashing())
+                {
+                    SetCrashing();
+                }
+            }
+            mvfWheelFrictionLinearMultiplier = vpu::GetVecFloat_One();
+            mfFreakOutTime = 0.0f;
+        }
+
+        UpdateShunt(&lControls, lfSimTimerTimeStep);       // :320
+
+        if (IsCrashing())                                  // :322
+        {
+            if (mpAttribs->mBaseAttribs.GetMass() >= KVF_MASS_TO_DAMP_MOTION)   // :324
+            {
+                // 60.0 is read at 0x82092BC4.
+                mLinearVelocity  *= vpu::Pow(KVF_LINEAR_DRAG,  VecFloat(60.0f) * lfSimTimerTimeStep);   // :326
+                mAngularVelocity *= vpu::Pow(KVF_ANGULAR_DRAG, VecFloat(60.0f) * lfSimTimerTimeStep);   // :327
             }
         }
 
-        // The shared crash solver with the REAL pass-through arguments (asm 0x82639C88..
-        // 0x82639CA4: r5 = incoming camera, r6 = &copy, r7/r8/r9 = the incoming bools).
-        VehiclePhysics::UpdateCrashing(lfTimeStep, lpCameraMatrix, &lCopy, lbImpactTime,
-                                       lbPlayerAftertouchForceAdditive, lbShowtimeAllowed);
+        UpdateCrashing(lfSimTimerTimeStep, lCameraMatrix, &lControls, lbImpactTime,
+                       lbDoForceAdditiveAftertouch, lbUseSixaxis);
     }
 }
 }

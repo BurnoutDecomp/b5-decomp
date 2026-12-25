@@ -293,8 +293,8 @@ void VehicleManager::DoCrashPrediction(
     CGS_ASSERT_AT(lpContactInterface != 0,       "lpPotentialContactQueue != NULL", CGS_ARTIST_BRNVEHICLEMANAGER_CPP_FILE, 2887);        // :2887
 
     // `stwx r30, r15, r11` x2 @0x82646180/84 -> +172416 / +172420, the car-car prediction cache.
-    muCachedCarASlot = 0;
-    muCachedCarBSlot = 0;
+    mpCachedCarA = NULL;
+    mpCachedCarB = NULL;
 
     mPhysicalTrafficManager.AllocateInternalBuffers(lpInputBufferStack, lpOutputBufferStack);
 

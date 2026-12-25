@@ -754,7 +754,7 @@ void PhysicalTrafficVehicle::SetArticulated(const CreatePhysicalTrafficEvent& lr
                              CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_CPP, 463);
 
         mArticulationPointLocal = rw::math::vpu::TransformPoint(
-            lTagPointSpaceToModelSpace, lTagPoints.GetLocatorXf(luTagPointIndex)->Pos());   // :466
+            lTagPoints.GetLocatorXf(luTagPointIndex)->Pos(), lTagPointSpaceToModelSpace);   // :466
         CGS_ASSERT_AT(rw::math::vpu::IsValid(mArticulationPointLocal),
                       "RwMathVPU::IsValid( mArticulationPointLocal )", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_CPP, 469);
     }
@@ -772,9 +772,7 @@ void PhysicalTrafficVehicle::SetArticulated(const CreatePhysicalTrafficEvent& lr
 
     if (IsFullyPhysical())
     {
-        GetFullTrafficPhysics()
-            ->mvPropSpeedMaintainAlongZ_PropSpeedMaintainAlongVel_TimeSinceLastRaceCarContact_SolvePenetrationWeightFactor.mV.w =
-            KF_ARTICULATED_SOLVE_PENETRATION_WEIGHT_FACTOR;
+        GetFullTrafficPhysics()->SetSolvePenetrationWeightFactor(KF_ARTICULATED_SOLVE_PENETRATION_WEIGHT_FACTOR);
     }
 }
 
@@ -846,14 +844,14 @@ bool PhysicalTrafficManager::ValidateTrafficContact(
     {
         const SimpleVehiclePhysics* lpTrafficPhysics = lpTrafficVehicle->GetPhysics();   // :3626
         static const VecFloat kvfGroundContactCullHeight = 0.4f;   // :3628, 0x82FBA080 (0x8200473C)
+        // DWARF :3630 / :3631. Neither build reads them: ARTIST takes the contact's own point at both uses
+        // (`addi r30,r28,0x10`, loaded at 0x825CAE90 and again at 0x825CAF08).
         Vector3 lPointOnRaceCar;
         Vector3 lPointOnOther;
-        lPointOnRaceCar = lpContact->mPointOnA;
-        lPointOnOther = lpContact->mPointOnB;
         Vector3 lWheelPlaneNormal = lpTrafficPhysics->GetTransform().Up();
         bool lbValidContact = true;   // :3634
 
-        if (lpTrafficPhysics->IsContactBelowWheelPlane(lPointOnOther, kvfGroundContactCullHeight))   // :3636
+        if (lpTrafficPhysics->IsContactBelowWheelPlane(lpContact->mPointOnB, kvfGroundContactCullHeight))   // :3636
         {
             lbValidContact = false;
         }
@@ -865,7 +863,7 @@ bool PhysicalTrafficManager::ValidateTrafficContact(
             Vector3 lPointOnPlane = lpTrafficPhysics->GetAboveGroundTestResult()->mIntersectionPosition;   // :3646
             if (rw::math::vpu::Dot(lWheelPlaneNormal, lGroundNormal) > 0.8f)   // :3648, 0x8208F9C8
             {
-                VecFloat lvfDistFromPlane = rw::math::vpu::Dot(lPointOnOther - lPointOnPlane, lGroundNormal);   // :3650
+                VecFloat lvfDistFromPlane = rw::math::vpu::Dot(lpContact->mPointOnB - lPointOnPlane, lGroundNormal);   // :3650
                 if (lvfDistFromPlane < kvfGroundContactCullHeight)   // :3652
                 {
                     lbValidContact = false;

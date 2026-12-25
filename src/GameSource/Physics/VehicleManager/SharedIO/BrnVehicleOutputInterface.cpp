@@ -318,95 +318,54 @@ static const u8 KU8_ADDTRAFFICSTATE_WHEEL_STATE_DETACHED = 2;
 void VehicleOutputInterface::AddTrafficState(CgsSceneManager::EntityId lEntityID,
                                              const PhysicalTrafficVehicle* lpPhysicalTrafficVehicle)
 {
-    // No null test on either pointer: ARTIST's prologue 0x825EC390..0x825EC3B0 compares nothing and loads
-    // `lwz r31,0x1c(r31)` (mpVehicleBody) at once; WriteOutVehicleStats only calls this for a set bit of
-    // mUsedTrafficVehicles.
-    const SimpleVehiclePhysics& lrPhysics = *lpPhysicalTrafficVehicle->mpVehicleBody;
-    PhysicalTrafficState* const lpState = mTrafficStateQueue.AllocateEvent();
+    PhysicalTrafficState*       lpState          = mTrafficStateQueue.AllocateEvent();        // DWARF :48
+    const SimpleVehiclePhysics* lpTrafficPhysics = lpPhysicalTrafficVehicle->GetPhysics();    // :51
 
     lpState->mEntityID           = lEntityID;
-    lpState->mTransform          = lrPhysics.GetGraphicsVehicleTransform();
-    lpState->mLinearVelocity     = lrPhysics.GetLinearVelocity();
-    lpState->mfSpeed             = lrPhysics.GetSpeed().GetFloat();
-    lpState->mbFrozen            = lrPhysics.IsFrozen();
-    lpState->mbIsDeforming       = lrPhysics.HasStartedDeforming();
-    lpState->mbIsFatallyCrashing = lrPhysics.IsFatallyCrashing();
-    lpState->mfSteering          = lrPhysics.GetSteeringAngle().GetFloat();
+    lpState->mTransform          = lpTrafficPhysics->GetGraphicsVehicleTransform();
+    lpState->mLinearVelocity     = lpTrafficPhysics->GetLinearVelocity();
+    lpState->mfSpeed             = lpTrafficPhysics->GetSpeedMPH() * CgsCore::KF_MPH_TO_MPS;  // 0x82F31928
+    lpState->mbFrozen            = lpTrafficPhysics->IsFrozen();
+    lpState->mbIsDeforming       = lpTrafficPhysics->HasStartedDeforming();
+    lpState->mbIsFatallyCrashing = lpTrafficPhysics->IsFatallyCrashing();
+    lpState->mfSteering          = lpTrafficPhysics->GetSteeringAngle().GetFloat();
 
-    // The four wheel meshes' world matrices. lbHackDontReverseRightWheels is false at every
-    // committed call site, this one included (`li r6, 0` before each bl).
-    for (s32 liWheel = 0; liWheel < eNumDrivenWheels; ++liWheel)
+    lpState->maWheelTransforms[eFrontLeftWheel]  = lpTrafficPhysics->GetWheelsWorldTransfrom(eFrontLeftWheel, false);
+    lpState->maWheelTransforms[eFrontRightWheel] = lpTrafficPhysics->GetWheelsWorldTransfrom(eFrontRightWheel, false);
+    lpState->maWheelTransforms[eRearLeftWheel]   = lpTrafficPhysics->GetWheelsWorldTransfrom(eRearLeftWheel, false);
+    lpState->maWheelTransforms[eRearRightWheel]  = lpTrafficPhysics->GetWheelsWorldTransfrom(eRearRightWheel, false);
+
+    for (s32 liWheel = 0; liWheel < eNumDrivenWheels; ++liWheel)   // :70
     {
-        lpState->maWheelTransforms[liWheel] =
-            lrPhysics.GetWheelsWorldTransfrom(static_cast<EVehicleDrivenWheel>(liWheel), false);
+        const Wheel& lWheel     = *lpTrafficPhysics->GetWheel(static_cast<EVehicleDrivenWheel>(liWheel));   // :72
+        WheelLite&   lLiteWheel = lpState->maWheels[liWheel];
+
+        lLiteWheel.mVelocity          = lWheel.mBodyPointVelocity;
+        lLiteWheel.mfRadiansPerSecond = lWheel.GetAngularVelocity();
+        lLiteWheel.mfRadius           = lWheel.GetRadius();
+        lLiteWheel.mfRotation         = lWheel.GetRotation();
+        lLiteWheel.mfSkidFactor       = lWheel.GetSkidFactor();
+
+        lLiteWheel.mfSuspensionHeight = lWheel.GetSuspensionHeight();
+        lLiteWheel.mbAttached = !lWheel.IsDetached();
+
+        // The console stores the two ground flags crosswise (0x825EC738..0x825EC768) and leaves mbIsCloseToGround alone.
+        Wheel::RoadContact lRoadContact = lWheel.GetRoadContact();   // :83
+        lLiteWheel.mRoadContact.mNormal                 = lRoadContact.mNormal;
+        lLiteWheel.mRoadContact.mfLineDistanceToRoad    = lRoadContact.mfLineDistanceToRoad;
+        lLiteWheel.mRoadContact.mCollisionTag           = lRoadContact.mCollisionTag;
+        lLiteWheel.mRoadContact.mbWasOnGroundLastUpdate = lRoadContact.mbIsOnGround;
+        lLiteWheel.mRoadContact.mbIsOnGround            = lWheel.WasOnGroundLastUpdate();
+        lLiteWheel.mRoadContact.mbLineTestIsValid       = lRoadContact.mbLineTestIsValid;
+        lLiteWheel.mRoadContact.mPosition = rw::math::vpu::TransformPoint(
+            lpTrafficPhysics->GetLocalTractionPoint(static_cast<u8>(liWheel)), lpTrafficPhysics->GetTransform());
     }
 
-    const Matrix44Affine lPhysicsTransform = lrPhysics.GetTransform();
-
-    for (s32 liWheel = 0; liWheel < eNumDrivenWheels; ++liWheel)
-    {
-        const Wheel& lrWheel     = *lrPhysics.GetWheel(static_cast<EVehicleDrivenWheel>(liWheel));
-        WheelLite&   lrWheelLite = lpState->maWheels[liWheel];
-
-        lrWheelLite.mVelocity          = lrWheel.mBodyPointVelocity;
-        lrWheelLite.mfRadiansPerSecond = lrWheel.mIntegrationVariables.X();
-        lrWheelLite.mfRadius           = lrWheel.mSlipVariables.GetComponent(3);
-        lrWheelLite.mfRotation         = lrWheel.mIntegrationVariables.Z();
-        lrWheelLite.mfSkidFactor       = lrWheel.mSlipVariables.Z();
-
-        // The suspension height, normalised by whichever travel limit the wheel is inside. The
-        // console emits vrefp + two Newton-Raphson steps + one vmulfp, i.e. a divide, and negates
-        // the numerator on the below-rest branch (`vxor` against 0x80000000).
-        // (`lvx128 v13, r10, 80` == wheel+0x80 == mPosition, lane .y;
-        //  `lvx128 v0, r10, 48` == wheel+0x60 == mSuspensionAndInertiaVariables, lane .y or .x)
-        const f32 lfWheelHeight = lrWheel.mPosition.Y();
-        if (lfWheelHeight >= 0.0f)
-        {
-            lrWheelLite.mfSuspensionHeight = lfWheelHeight / lrWheel.mSuspensionAndInertiaVariables.Y();
-        }
-        else
-        {
-            lrWheelLite.mfSuspensionHeight = -lfWheelHeight / lrWheel.mSuspensionAndInertiaVariables.X();
-        }
-
-        // `lbz r3, 0xA7(r10)` == Wheel +0xD7 == mu8State; 2 == detached.
-        lrWheelLite.mbAttached = (lrWheel.mu8State != KU8_ADDTRAFFICSTATE_WHEEL_STATE_DETACHED);
-
-        lrWheelLite.mRoadContact.mNormal              = lrWheel.mRoadContact.mNormal;
-        lrWheelLite.mRoadContact.mfLineDistanceToRoad = lrWheel.mRoadContact.mfLineDistanceToRoad;
-        lrWheelLite.mRoadContact.mCollisionTag        = lrWheel.mRoadContact.mCollisionTag;
-        lrWheelLite.mRoadContact.mbLineTestIsValid    = lrWheel.mRoadContact.mbLineTestIsValid;
-        // THE SWAP -- see the banner. Do not "correct" it without re-reading 0x825EC738..0x825EC768.
-        lrWheelLite.mRoadContact.mbWasOnGroundLastUpdate = lrWheel.mRoadContact.mbIsOnGround;
-        lrWheelLite.mRoadContact.mbIsOnGround            = lrWheel.mRoadContact.mbWasOnGroundLastUpdate;
-
-        // The world-space traction point: the vmaddfp chain row0*p.x + row1*p.y + row2*p.z + wAxis,
-        // with p == maLocalTractionPoints[i] (`r3 = (i + 0x53) << 4` == +0x530 + 16*i).
-        const Vector3 lvLocal = lrPhysics.GetLocalTractionPoint(static_cast<u8>(liWheel));
-        lrWheelLite.mRoadContact.mPosition.X() =
-            lPhysicsTransform.xAxis.X() * lvLocal.X() + lPhysicsTransform.yAxis.X() * lvLocal.Y()
-          + lPhysicsTransform.zAxis.X() * lvLocal.Z() + lPhysicsTransform.wAxis.X();
-        lrWheelLite.mRoadContact.mPosition.Y() =
-            lPhysicsTransform.xAxis.Y() * lvLocal.X() + lPhysicsTransform.yAxis.Y() * lvLocal.Y()
-          + lPhysicsTransform.zAxis.Y() * lvLocal.Z() + lPhysicsTransform.wAxis.Y();
-        lrWheelLite.mRoadContact.mPosition.Z() =
-            lPhysicsTransform.xAxis.Z() * lvLocal.X() + lPhysicsTransform.yAxis.Z() * lvLocal.Y()
-          + lPhysicsTransform.zAxis.Z() * lvLocal.Z() + lPhysicsTransform.wAxis.Z();
-        lrWheelLite.mRoadContact.mPosition.GetComponent(3) = 0.0f;
-    }
-
-    // ---- the above-ground rebase: physics pose -> the graphics pose just published -------------
-    {
-        const AboveGroundTestResult& lrAboveGround =
-            *lrPhysics.GetAboveGroundTestResult();
-
-        const f32 lfDeltaY = lPhysicsTransform.wAxis.Y() - lpState->mTransform.wAxis.Y();
-
-        lpState->mvRoadTestNormal_HeightAboveRoad.X() = lrAboveGround.mIntersectionNormal.X();
-        lpState->mvRoadTestNormal_HeightAboveRoad.Y() = lrAboveGround.mIntersectionNormal.Y();
-        lpState->mvRoadTestNormal_HeightAboveRoad.Z() = lrAboveGround.mIntersectionNormal.Z();
-        lpState->mvRoadTestNormal_HeightAboveRoad.GetComponent(3) = lrAboveGround.mfVerticalDistance - lfDeltaY;
-    }
+    // The height above the road, from the physics pose to the graphics pose published above.
+    const AboveGroundTestResult* lpLineTestResult = lpTrafficPhysics->GetAboveGroundTestResult();   // :95
+    Vector3 lSpaceOffset = lpTrafficPhysics->GetTransform().Pos() - lpState->mTransform.Pos();      // :98
+    lpState->mvRoadTestNormal_HeightAboveRoad.SetVector3(lpLineTestResult->mIntersectionNormal);
+    lpState->mvRoadTestNormal_HeightAboveRoad.SetPlus(VecFloat(lpLineTestResult->mfVerticalDistance) - lSpaceOffset.Y());
 }
 
 // ==============================================================================================

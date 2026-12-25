@@ -61,8 +61,9 @@ namespace BrnTraffic
 // defined in BrnTrafficTweakConstants.cpp:27-57 (a file this tree does not have), not one
 // table; the PS3 OnActivate (0x995684) registers the same names in the same order under
 // the same labels. The unregistered DWARF neighbours fill the address gaps (e.g.
-// KF_MAX_MASS_FOR_TRAFFIC_CHECKING :30 = 5000.0 at 0x82F2FFF0, KF_RACECAR_CHECK_KICK_BIAS
-// :48 = -20.0 at 0x82F3002C).
+// KF_RACECAR_CHECK_KICK_BIAS :48 = -20.0 at 0x82F3002C). The menu does not register the first
+// one below; VehicleManager::DecideOutcomeOfRaceCarTrafficContact reads it (0x825C7338).
+f32 KF_MAX_MASS_FOR_TRAFFIC_CHECKING = 5000.0f;                      // X360 0x82F2FFF0, DWARF BrnTrafficTweakConstants.cpp:30
 f32 KF_CHECK_SIDE_RAM_PROPORTION = 0.15f;                            // X360 0x82F2FFEC, DWARF BrnTrafficTweakConstants.cpp:28
 f32 KF_CHECK_SIDE_RAM_MIN_STRENGTH = 0.04f;                          // X360 0x82F2FF94, DWARF BrnTrafficTweakConstants.cpp:27
 f32 KF_MIN_STRENGTH_STAT_FOR_TRAFFIC_CHECK = 0.0f;                   // X360 0x8300D018, DWARF BrnTrafficTweakConstants.cpp:29

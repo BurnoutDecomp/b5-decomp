@@ -80,6 +80,7 @@ namespace Vehicle
         // them with `lvx128 ; vspltw` in VehicleOutputInterface::UpdateRaceCarState @0x825ECB14.
         VecFloat GetEngineTorque() const { return GetEngineDrive(); }    // h:87
         VecFloat GetRPM() const { return mvClutchFactor_RPM_CurrentGearChangeTime.Y(); }   // h:91
+        VecFloat GetDownshiftRPM() const { return mAttribs.GetGearDownRPM(); }             // DWARF, header-inline (0x825ECB64)
 
         // `lwz rX, 0xFC0(r31)` in UpdateWheels @0x8261E7B4 / UpdateWheelInertia / the traffic and
         // output interface readers: VehiclePhysics +0xF00 == mEngine, +0xC0 == mu8CurrentGear.

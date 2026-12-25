@@ -1848,11 +1848,6 @@ namespace Vehicle
         bool PredictCarCarIntersection(const SimpleVehiclePhysics* lpBodyA,
                                        const SimpleVehiclePhysics* lpBodyB,
                                        f32 lfTimestep);
-        // NOT AN X360 SYMBOL. The host's 32-bit spelling of the mpCachedCarA/B identity: the body's
-        // byte offset inside this manager (every body PredictCarCarIntersection sees lives in
-        // maRaceCarVehicles or mPhysicalTrafficManager). See muCachedCarASlot below.
-        u32 CachedCarIdentity(const SimpleVehiclePhysics* lpBody) const;
-
         // NOT AN X360 SYMBOL. HandleRaceCarTrafficCarPotentialContact emits this test TWICE
         // inline (0x82640510 / 0x826405B8, instruction-identical with the two cars swapped);
         // outlined here per the de-optimisation rule. STATIC because it reads nothing off the
@@ -2866,15 +2861,10 @@ namespace Vehicle
         f32 mfCarStatStrengthBeingShuntedMax;       // +172408 = 2.0f
         f32 mfCarrStatStrengthBeingShuntedMin;      // +172412 = 0.05f
 
-        // POINTER WIDTH. The DWARF types these two `const SimpleVehiclePhysics*`. They are
-        // modelled as u32 slots so the 16-aligned mCachedCarCarPredictionNormal below keeps its
-        // asm-proven +172432 seat on x64 -- two 8-byte pointers would push it to +172440 and silently
-        // break the rest of the class. LIVE since 2026-09-23: PredictCarCarIntersection memoises on
-        // them, holding CachedCarIdentity(body) -- the body's byte offset inside this manager, which
-        // is never 0, so the NULL that Construct and DoCrashPrediction's per-frame reset write still
-        // means 'no pair cached'. They are compared, never dereferenced.
-        u32 muCachedCarASlot;                       // +172416 = NULL  (DWARF: mpCachedCarA)
-        u32 muCachedCarBSlot;                       // +172420 = NULL  (DWARF: mpCachedCarB)
+        // DWARF BrnVehicleManager.h:697 / :700. PredictCarCarIntersection remembers the last pair it tested (`stw r26` / `stw r25`,
+        // 0x825C5F00 / 0x825C5F04: the two bodies themselves) and DoCrashPrediction forgets it each frame.
+        const SimpleVehiclePhysics* mpCachedCarA;   // +172416
+        const SimpleVehiclePhysics* mpCachedCarB;   // +172420
         bool mbCachedCarCarPredictionResult;        // +172424 = false
         unsigned char        mPad2A189[172432 - (172424 + 1)];  // 7 bytes; Vector3 is 16-aligned
         // NEWLY PINNED, and the reason the whole tail closes: Construct loads 16 bytes from

@@ -60,6 +60,16 @@ namespace CgsGeometric
         // VMX (vcmpgtfp min, vcmpgefp+vnot max, vrlimi128 cross-lane AND); the max
         // edge is strict because the >= compare is negated. Bodied in the .cpp.
         bool ContainsPoint(Vector3 lvPoint) const;
+
+        // DWARF CgsAxisAlignedBox.h:70 / :84 / :88, header-inline: SimpleVehiclePhysics::GetSimpleVehicleBox expands all three
+        // (the grown corners 0x82602BF4 / 0x82602BF8, the centre 0x82602C10 / 0x82602C58, the half extents 0x82602C7C).
+        void Extend(Vector3 lPoint)
+        {
+            mMin = rw::math::vpu::Min(mMin, lPoint);
+            mMax = rw::math::vpu::Max(mMax, lPoint);
+        }
+        Vector3 GetCentrePos() const { return (mMin + mMax) * rw::math::vpu::GetVecFloat_Half(); }
+        Vector3 GetHalfExtents() const { return mMax - GetCentrePos(); }
     };
 }
 

@@ -5,7 +5,10 @@
 #include "GameSource/AttribSys/Generated/classes/physicsvehiclehandling.h"    // the handling wrapper + its checked copy ctor
 #include "GameShared/GameClasses/Geometric/Primitives/CgsBox.h"              // CgsGeometric::Box::Set
 
-#include "GameShared/GameClasses/Core/CgsAssert.h"     // CGS_ASSERT
+#include "GameShared/GameClasses/Core/CgsAssert.h"     // CGS_ASSERT_AT, CGS_FAIL_STREAM_AT
+#include "GameShared/GameClasses/Development/Log/CgsLog.h"                     // CgsDev::Log::gpDebugPrint, gxMessageFilterFlags
+#include "GameShared/GameClasses/System/AttribSys/CgsAttribSysModule.h"        // AttribSysModule::GetVaultArray
+#include "GameShared/GameClasses/System/AttribSys/CgsAttribSysVaultArray.h"    // operator<<(StrStreamBase&, const VaultArray&)
 #include <cmath>                                        // std::sqrt (AddTractionPoint's line distance)
 #include "rw/math/vpu/vector3_operation.h"             // rw::math::vpu::{IsValid, operator+/-, Mult, Dot}
 #include "rw/math/vpu/matrix44affine_operation.h"      // rw::math::vpu::IsValid(Matrix44Affine) (Prepare's :98 assert)
@@ -441,118 +444,7 @@ namespace Vehicle
     //   false (rows X and Z negated, 0x825D95AC);  out.wAxis = mTransform.wAxis +
     //   RotateVector(wheel.mPosition, mTransform)  (0x825D95C4..0x825D95F4).
     //
-    // The console does all five rotation builds through one shared VMX SinCos kernel
-    // (range-reduce + 12-term Taylor pair, coefficients at 0x82000BD0..0x82000C2F, read from the
-    // image); SvpSinCos below is that kernel de-SIMD'd with the SAME coefficients (the committed
-    // rw::math::vpu tree flags SinCos as not-committed, so the kernel lives here TU-static).
     // ===========================================================================================
-
-    // The exact sin/cos Taylor coefficient rows the X360 kernel loads (bank §5.1; each value
-    // re-checked as the correctly-rounded 1/n! -- e.g. 0x3638EF1D == 2.7557319e-06f == 1/9!).
-    //   sin: 0x82000BD0/BE0/BF0     cos: 0x82000C00/C10/C20
-    static const f32 KAF_SVP_SIN_COEFFS[12] =
-    {
-        1.0f,            -1.66666672e-1f,  8.33333377e-3f,  -1.98412701e-4f,   // 1, -1/3!, 1/5!, -1/7!
-        2.75573188e-6f,  -2.50521080e-8f,  1.60590438e-10f, -7.64716373e-13f,  // 1/9! .. -1/15!
-        2.81145725e-15f, -8.22063525e-18f, 1.95729411e-20f, -3.86817017e-23f   // 1/17! .. -1/23!
-    };
-    static const f32 KAF_SVP_COS_COEFFS[12] =
-    {
-        1.0f,            -5.0e-1f,         4.16666679e-2f,  -1.38888892e-3f,   // 1, -1/2!, 1/4!, -1/6!
-        2.48015876e-5f,  -2.75573188e-7f,  2.08767570e-9f,  -1.14707456e-11f,  // 1/8! .. -1/14!
-        4.77947733e-14f, -1.56192070e-16f, 4.11031762e-19f, -8.89679139e-22f   // 1/16! .. -1/22!
-    };
-
-    // The shared SinCos kernel: r = angle - 2pi*round(angle/2pi) (the console's vrfin
-    // round-to-nearest; floor(x+0.5) here -- differs only at exact .5 ties on an already-inexact
-    // angle), then the two 12-term series over r^2 (the console's splat-and-madd power lattice,
-    // evaluated Horner-wise here -- same terms, float-rounding-equivalent order).
-    static void SvpSinCos(f32 lfAngle, f32& lrfSin, f32& lrfCos)
-    {
-        const f32 lfR  = lfAngle
-                       - rw::math::fpu::TWO_PI * std::floor(lfAngle * 0.159154937f + 0.5f);
-        const f32 lfR2 = lfR * lfR;
-
-        f32 lfSinPoly = KAF_SVP_SIN_COEFFS[11];
-        f32 lfCosPoly = KAF_SVP_COS_COEFFS[11];
-        for (s32 li = 10; li >= 0; --li)
-        {
-            lfSinPoly = lfSinPoly * lfR2 + KAF_SVP_SIN_COEFFS[li];
-            lfCosPoly = lfCosPoly * lfR2 + KAF_SVP_COS_COEFFS[li];
-        }
-        lrfSin = lfR * lfSinPoly;
-        lrfCos = lfCosPoly;
-    }
-
-    // ------------------------------------------------------------------------------------------
-    // THE ONE PLACE THE ROTATION HANDEDNESS IS DECIDED (bank §7.1). The asm proves, per
-    // build, WHICH row is the untouched axis row and that one polynomial output is sign-flipped
-    // into an off-diagonal -- but not which output is sine. All five rotation builds in
-    // GetWheelsWorldTransfrom route through these three builders so the sign convention is a
-    // single decision, checked VISUALLY (boot witness, 2026-08-13): under `-Drive` the wheels
-    // must roll FORWARD (top of wheel toward the nose = local +z), under `-Steer right` the
-    // front wheels must yaw RIGHT (nose of wheel toward local +x).
-    //
-    // Convention as written (row-vector, x=right / y=up / z=forward):
-    //   RotX(+a): (0,1,0) -> (0, c, +s): top of wheel moves FORWARD for +a.
-    //   RotY(+a): (0,0,1) -> (+s, 0, c): wheel nose moves RIGHT for +a.
-    //   RotZ(+a): (1,0,0) -> (c, +s, 0): right side of wheel moves UP for +a (crash buckle).
-    // ------------------------------------------------------------------------------------------
-    static Matrix44Affine SvpRotationAboutX(f32 lfAngle)
-    {
-        f32 lfSin, lfCos;
-        SvpSinCos(lfAngle, lfSin, lfCos);
-        Matrix44Affine lM;
-        { const Vector3 lRow(1.0f, 0.0f, 0.0f); lM.xAxis = lRow; }   // 0x825D92B4: X row untouched [V]
-        { const Vector3 lRow(0.0f, lfCos, lfSin); lM.yAxis = lRow; }
-        { const Vector3 lRow(0.0f, -lfSin, lfCos); lM.zAxis = lRow; }
-        { Vector3 lRow(0.0f, 0.0f, 0.0f); lRow.mV.v[3] = 1.0f; lM.wAxis = lRow; }
-        return lM;
-    }
-
-    static Matrix44Affine SvpRotationAboutY(f32 lfAngle)
-    {
-        f32 lfSin, lfCos;
-        SvpSinCos(lfAngle, lfSin, lfCos);
-        Matrix44Affine lM;
-        { const Vector3 lRow(lfCos, 0.0f, -lfSin); lM.xAxis = lRow; }
-        { const Vector3 lRow(0.0f, 1.0f, 0.0f); lM.yAxis = lRow; }   // 0x825D9460: Y row untouched [V]
-        { const Vector3 lRow(lfSin, 0.0f, lfCos); lM.zAxis = lRow; }
-        { Vector3 lRow(0.0f, 0.0f, 0.0f); lRow.mV.v[3] = 1.0f; lM.wAxis = lRow; }
-        return lM;
-    }
-
-    static Matrix44Affine SvpRotationAboutZ(f32 lfAngle)
-    {
-        f32 lfSin, lfCos;
-        SvpSinCos(lfAngle, lfSin, lfCos);
-        Matrix44Affine lM;
-        { const Vector3 lRow(lfCos, lfSin, 0.0f); lM.xAxis = lRow; }
-        { const Vector3 lRow(-lfSin, lfCos, 0.0f); lM.yAxis = lRow; }
-        { const Vector3 lRow(0.0f, 0.0f, 1.0f); lM.zAxis = lRow; }   // 0x825D8CFC: Z row untouched [V]
-        { Vector3 lRow(0.0f, 0.0f, 0.0f); lRow.mV.v[3] = 1.0f; lM.wAxis = lRow; }
-        return lM;
-    }
-
-    // Row-vector rotation compose, C = A * B (out row_i = A_i.x*B.x + A_i.y*B.y + A_i.z*B.z) --
-    // the console's splat-and-madd lattice at 0x825D9490 (operand-verified there; the two
-    // crash-path composes are the identical shape). Rotation-only: wAxis is not composed.
-    static Matrix44Affine SvpMulRotation(const Matrix44Affine& lrA, const Matrix44Affine& lrB)
-    {
-        Matrix44Affine lOut;
-        const Vector3* lpaARows[3] = { &lrA.xAxis, &lrA.yAxis, &lrA.zAxis };
-        Vector3*       lpaORows[3] = { &lOut.xAxis, &lOut.yAxis, &lOut.zAxis };
-        for (s32 li = 0; li < 3; ++li)
-        {
-            const Vector3& lrRow = *lpaARows[li];
-            lpaORows[li]->mV.v[0] = lrRow.mV.v[0] * lrB.xAxis.mV.v[0] + lrRow.mV.v[1] * lrB.yAxis.mV.v[0] + lrRow.mV.v[2] * lrB.zAxis.mV.v[0];
-            lpaORows[li]->mV.v[1] = lrRow.mV.v[0] * lrB.xAxis.mV.v[1] + lrRow.mV.v[1] * lrB.yAxis.mV.v[1] + lrRow.mV.v[2] * lrB.zAxis.mV.v[1];
-            lpaORows[li]->mV.v[2] = lrRow.mV.v[0] * lrB.xAxis.mV.v[2] + lrRow.mV.v[1] * lrB.yAxis.mV.v[2] + lrRow.mV.v[2] * lrB.zAxis.mV.v[2];
-            lpaORows[li]->mV.v[3] = 0.0f;
-        }
-        { Vector3 lRow(0.0f, 0.0f, 0.0f); lRow.mV.v[3] = 1.0f; lOut.wAxis = lRow; }
-        return lOut;
-    }
 
     // DWARF BrnSimpleVehiclePhysics.cpp:642 / :643 / :644 (the three after KVF_WHEELONGROUNDTHRESHOLD in ARTIST's table,
     // _cinit 0x82CD1880 / 0x82CD1884 / 0x82CD1888). GetWheelsWorldTransfrom 0x825D8878 reads the first and the table.
@@ -568,109 +460,49 @@ namespace Vehicle
     Matrix44Affine SimpleVehiclePhysics::GetWheelsWorldTransfrom(
         EVehicleDrivenWheel leWheel, bool lbHackDontReverseRightWheels) const
     {
-        const Wheel& lrWheel = maWheels[leWheel];
+        Matrix44Affine lWheelTransform;                          // :653
+        Vector3  lWheelPos;                                       // :654
+        VecFloat lvfRotation;                                     // :655
 
-        // 0x825D88B8..0x825D8924 -- Wheel::GetPosition() inlined: the three-lane NaN
-        // self-compare with the console-authored message (Wheel.h:412, `li r5, 0x19C`).
-        CGS_ASSERT_AT(lrWheel.mPosition.mV.v[0] == lrWheel.mPosition.mV.v[0] &&
-                   lrWheel.mPosition.mV.v[1] == lrWheel.mPosition.mV.v[1] &&
-                   lrWheel.mPosition.mV.v[2] == lrWheel.mPosition.mV.v[2],
-                   "Invalid wheel position: , please tell Graham D.", CGS_ARTIST_FILE_WHEEL_H, 412);
+        lWheelPos   = maWheels[leWheel].GetPosition();
+        lvfRotation = maWheels[leWheel].GetRotation();
 
-        // 0x825D89C8/0x825D89D8 -- the spin angle: mIntegrationVariables lane .z (the
-        // accumulated wheel rotation the drivetrain integrates at 0x8261F494).
-        const f32 lfSpinAngle = lrWheel.mIntegrationVariables.mV.v[2];
-
-        Matrix44Affine lLocal;
-        if (mbCrashing)   // 0x825D89D4 `lbz r11, 0x710(r16)`
+        if (IsCrashing())
         {
-            // 0x825D8A08..0x825D8A70 -- the console runs GetPosition() (and its NaN assert)
-            // a SECOND time on this path.
-            CGS_ASSERT_AT(lrWheel.mPosition.mV.v[0] == lrWheel.mPosition.mV.v[0] &&
-                       lrWheel.mPosition.mV.v[1] == lrWheel.mPosition.mV.v[1] &&
-                       lrWheel.mPosition.mV.v[2] == lrWheel.mPosition.mV.v[2],
-                       "Invalid wheel position: , please tell Graham D.", CGS_ARTIST_FILE_WHEEL_H, 412);
+            // Buckle (twice the wheel's sideways displacement, squared and clamped), then spin, then twist. A crashing
+            // car's wheels are not steered.
+            VecFloat lvfBuckleAmount;                                 // :664
+            VecFloat lvfDisplacement;                                 // :665
+            VecFloat lvfTwistAmount;                                  // :666
 
-            // Buckle angle (0x825D8B10..0x825D8B9C): (2*|posZ - streamedZ|)^2, clamped.
-            // The SQUARE is the angle in radians -- faithful on both platforms (bank §7.3);
-            // it looks like a bug a porter would "fix". Do not.
-            const f32 lfDeltaZ =
-                lrWheel.mPosition.mV.v[2] - lrWheel.mStreamedPositionPlusTwistAmount.mV.v[2];
-            f32 lfBuckleAngle = 2.0f * ((lfDeltaZ >= 0.0f) ? lfDeltaZ : -lfDeltaZ);
-            lfBuckleAngle = lfBuckleAngle * lfBuckleAngle;
-            if (lfBuckleAngle > KVF_MAX_BUCKLE_ANGLE_CRASHING.mV.x)    // vminfp @0x825D8B98
-            {
-                lfBuckleAngle = KVF_MAX_BUCKLE_ANGLE_CRASHING.mV.x;
-            }
-
-            // Twist angle (0x825D8B30/0x825D8EEC): the streamed twist amount (.w lane) signed
-            // by the per-wheel direction table (+1/-1/+1/-1).
-            const f32 lfTwistAngle =
-                lrWheel.mStreamedPositionPlusTwistAmount.mV.v[3] * KAVF_WHEEL_TWIST_DIRECTIONS[leWheel].mV.x;
-
-            // 0x825D8CFC (RotZ) -> 0x825D8E98 (RotX) -> 0x825D9034 (RotY), composed
-            // buckle-first in row-vector order. Steering is NEVER applied while crashing
-            // (0x825D90EC branches straight to the common body multiply).
-            lLocal = SvpMulRotation(
-                SvpMulRotation(SvpRotationAboutZ(lfBuckleAngle), SvpRotationAboutX(lfSpinAngle)),
-                SvpRotationAboutY(lfTwistAngle));
+            lvfDisplacement = vpu::Abs(maWheels[leWheel].GetPosition().Z() - maWheels[leWheel].GetStreamedPosition().Z());
+            lvfBuckleAmount = lvfDisplacement * vpu::GetVecFloat_Two();
+            lvfBuckleAmount = vpu::Min(lvfBuckleAmount * lvfBuckleAmount, KVF_MAX_BUCKLE_ANGLE_CRASHING);
+            lvfTwistAmount = maWheels[leWheel].GetTwistAmount() * KAVF_WHEEL_TWIST_DIRECTIONS[leWheel];
+            lWheelTransform = vpu::Matrix44AffineFromZRotationAngle(lvfBuckleAmount);
+            lWheelTransform *= vpu::Matrix44AffineFromXRotationAngle(lvfRotation);
+            lWheelTransform *= vpu::Matrix44AffineFromYRotationAngle(lvfTwistAmount);
         }
         else
         {
-            // Normal path: spin about the axle (0x825D9298..0x825D92D0)...
-            lLocal = SvpRotationAboutX(lfSpinAngle);
-
-            // ...then, for the two FRONT wheels only (0x825D9254/0x825D92D8 -- REGARDLESS of
-            // the bool argument), steer about up: spin FIRST, then steer (the compose at
-            // 0x825D9490 splats the spin rows onto the steer rows).
+            lWheelTransform = vpu::Matrix44AffineFromXRotationAngle(lvfRotation);
             if (leWheel == eFrontLeftWheel || leWheel == eFrontRightWheel)
             {
-                // The console dispatches vtable slot 0 and consumes the broadcast VecFloat.
-                const f32 lfSteerAngle = GetSteeringAngle().mV.v[0];
-                lLocal = SvpMulRotation(lLocal, SvpRotationAboutY(lfSteerAngle));
+                lWheelTransform *= vpu::Matrix44AffineFromYRotationAngle(GetSteeringAngle());
             }
         }
 
-        // 0x825D94F0..0x825D9594 -- out = local * mTransform (rows only; local row3 is zero, so
-        // the translation row starts as mTransform.wAxis and is overwritten below anyway).
-        Matrix44Affine lWheelTransform = SvpMulRotation(lLocal, mTransform);
+        lWheelTransform *= mTransform;
 
-        // 0x825D9560..0x825D95C0 -- the left-wheel mirror, gated by the bool: rows X and Z of
-        // the WORLD matrix negated = a pi rotation about Y (the wheel model faces the other
-        // side). Wheels 0/2 == FrontLeft/RearLeft per the DWARF enum (the parameter name says
-        // "Right" -- console misnomer, kept as the ABI name). WriteOutVehicleStats passes
-        // false, so the mirror is ACTIVE in the render publish.
-        if (!lbHackDontReverseRightWheels &&
-            (leWheel == eFrontLeftWheel || leWheel == eRearLeftWheel))
+        // The left wheels are the right wheels' model turned round.
+        if (!lbHackDontReverseRightWheels && (leWheel == eRearLeftWheel || leWheel == eFrontLeftWheel))
         {
-            lWheelTransform.xAxis.mV.v[0] = -lWheelTransform.xAxis.mV.v[0];
-            lWheelTransform.xAxis.mV.v[1] = -lWheelTransform.xAxis.mV.v[1];
-            lWheelTransform.xAxis.mV.v[2] = -lWheelTransform.xAxis.mV.v[2];
-            lWheelTransform.xAxis.mV.v[3] = -lWheelTransform.xAxis.mV.v[3];
-            lWheelTransform.zAxis.mV.v[0] = -lWheelTransform.zAxis.mV.v[0];
-            lWheelTransform.zAxis.mV.v[1] = -lWheelTransform.zAxis.mV.v[1];
-            lWheelTransform.zAxis.mV.v[2] = -lWheelTransform.zAxis.mV.v[2];
-            lWheelTransform.zAxis.mV.v[3] = -lWheelTransform.zAxis.mV.v[3];
+            lWheelTransform.xAxis *= vpu::GetVecFloat_NegativeOne();
+            lWheelTransform.zAxis *= vpu::GetVecFloat_NegativeOne();
         }
 
-        // 0x825D95C4..0x825D95F4 -- translation: the body position plus the BODY-ROTATED wheel
-        // position (mPosition is car-space with the suspension travel already integrated into
-        // its .y by ApplyWheelWeight -- rotation-only transform, then add the wAxis row).
-        lWheelTransform.wAxis.mV.v[0] = mTransform.wAxis.mV.v[0]
-            + mTransform.xAxis.mV.v[0] * lrWheel.mPosition.mV.v[0]
-            + mTransform.yAxis.mV.v[0] * lrWheel.mPosition.mV.v[1]
-            + mTransform.zAxis.mV.v[0] * lrWheel.mPosition.mV.v[2];
-        lWheelTransform.wAxis.mV.v[1] = mTransform.wAxis.mV.v[1]
-            + mTransform.xAxis.mV.v[1] * lrWheel.mPosition.mV.v[0]
-            + mTransform.yAxis.mV.v[1] * lrWheel.mPosition.mV.v[1]
-            + mTransform.zAxis.mV.v[1] * lrWheel.mPosition.mV.v[2];
-        lWheelTransform.wAxis.mV.v[2] = mTransform.wAxis.mV.v[2]
-            + mTransform.xAxis.mV.v[2] * lrWheel.mPosition.mV.v[0]
-            + mTransform.yAxis.mV.v[2] * lrWheel.mPosition.mV.v[1]
-            + mTransform.zAxis.mV.v[2] * lrWheel.mPosition.mV.v[2];
-        lWheelTransform.wAxis.mV.v[3] = 1.0f;
-
-        // PS3 DWARF names the sret local `lWheelTransform` -- kept.
+        lWheelPos = vpu::Mult3x3(lWheelPos, GetTransform());
+        lWheelTransform.wAxis += lWheelPos;
         return lWheelTransform;
     }
 
@@ -681,33 +513,31 @@ namespace Vehicle
     // move the graphics transform to the local bounds' centre, then publish an oriented box with
     // zero fatness.  This is the exact named-member form of the vminfp/vmaxfp loop in Breaker.
     // ===========================================================================================
-    void SimpleVehiclePhysics::GetSimpleVehicleBox(CgsGeometric::Box& lrOutBox) const
+    void SimpleVehiclePhysics::GetSimpleVehicleBox(CgsGeometric::Box& lOutBoxPrimitive) const
     {
-        Vector3 lvMin(-mHalfExtent.mV.v[0], -mHalfExtent.mV.v[1], -mHalfExtent.mV.v[2]);
-        Vector3 lvMax(mHalfExtent.mV.v[0], mHalfExtent.mV.v[1], mHalfExtent.mV.v[2]);
+        CgsGeometric::AxisAlignedBox lAabbLocalSpace;   // :945
+        Matrix44Affine lAabbTransform;                  // :946
 
-        for (s32 liWheel = 0; liWheel < eNumDrivenWheels; ++liWheel)
+        lAabbLocalSpace.SetMin(-mHalfExtent);
+        lAabbLocalSpace.SetMax(mHalfExtent);
+
+        // The box grows to the lowest point of each wheel: its centre less its radius along the body's y axis.
+        for (u8 lu8Wheel = 0; lu8Wheel < eNumDrivenWheels; ++lu8Wheel)   // :951
         {
-            const Wheel& lrWheel = maWheels[liWheel];
-            CGS_ASSERT_AT(vpu::IsValid(lrWheel.mPosition),
-                       "Invalid wheel position: , please tell Graham D.", CGS_ARTIST_FILE_WHEEL_H, 412);
+            EVehicleDrivenWheel leWheel = static_cast<EVehicleDrivenWheel>(lu8Wheel);   // :955
+            const Wheel* lpWheel = GetWheel(leWheel);                                   // :954
+            Vector3 lLowestPointOnWheel;                                                // :956
+            Vector3 lWheelRadiusVec;                                                    // :958
 
-            // The wheel's lowest point in graphics/model space:
-            //     COM offset + wheel centre - (0, radius, 0).
-            const Vector3 lvWheelBottom(mSimpleAttribs.mCOMOffset.mV.v[0] + lrWheel.mPosition.mV.v[0], mSimpleAttribs.mCOMOffset.mV.v[1] + lrWheel.mPosition.mV.v[1] - lrWheel.mSlipVariables.mV.v[3], mSimpleAttribs.mCOMOffset.mV.v[2] + lrWheel.mPosition.mV.v[2]);
-            lvMin = vpu::Min(lvMin, lvWheelBottom);
-            lvMax = vpu::Max(lvMax, lvWheelBottom);
+            lWheelRadiusVec.SetZero();
+            lWheelRadiusVec.Y() = lpWheel->GetRadius();
+            lLowestPointOnWheel = mSimpleAttribs.mCOMOffset + lpWheel->GetPosition() - lWheelRadiusVec;
+            lAabbLocalSpace.Extend(lLowestPointOnWheel);                                // :964
         }
 
-        const Vector3 lvCentre((lvMin.mV.v[0] + lvMax.mV.v[0]) * 0.5f, (lvMin.mV.v[1] + lvMax.mV.v[1]) * 0.5f, (lvMin.mV.v[2] + lvMax.mV.v[2]) * 0.5f);
-        const Vector3 lvDimensions(lvMax.mV.v[0] - lvCentre.mV.v[0], lvMax.mV.v[1] - lvCentre.mV.v[1], lvMax.mV.v[2] - lvCentre.mV.v[2]);
-
-        Matrix44Affine lBoxTransform = GetGraphicsVehicleTransform();
-        lBoxTransform.wAxis = vpu::Add(lBoxTransform.wAxis,
-                                       RotateCOMOffsetToWorld(lBoxTransform, lvCentre));
-        lBoxTransform.wAxis.mV.v[3] = 1.0f;
-        const VecFloat lvfNoPadding(0.0f);
-        lrOutBox.Set(lBoxTransform, lvDimensions, lvfNoPadding);
+        lAabbTransform = GetGraphicsVehicleTransform();                                 // :971
+        lAabbTransform.wAxis = vpu::TransformPoint(lAabbLocalSpace.GetCentrePos(), lAabbTransform);
+        lOutBoxPrimitive.Set(lAabbTransform, lAabbLocalSpace.GetHalfExtents(), 0.0f);   // :978
     }
 
     // ===========================================================================================
@@ -741,74 +571,51 @@ namespace Vehicle
     //               vrlimi mask 1 == lane w); mbMinWheelDistValid (+0x714) = the vote latch
     void SimpleVehiclePhysics::CalculateNewWheelPlane()
     {
-        static const f32 KF_NO_CONTACT_HEIGHT = 1000.0f;   // flt_82009E10
+        Vector3  lvWheelPlanePosition;                                    // :995
+        Vector3  lvWheelPlaneNormal = GetTransform().Up();                // :996
+        bool     lbWheelLineTestsValid = false;                           // :997
+        VecFloat lvfMinHeightFromGround = 1000.0f;                        // :998, 0x82009E10
 
-        const Vector3& lvUp = mTransform.yAxis;   // v125 = lvx this+0x20
+        lvWheelPlanePosition.SetZero();
+        mbAnyWheelsDetatched = false;                                     // :1002
 
-        f32     lfBestHeight = KF_NO_CONTACT_HEIGHT;   // v127
-        Vector3 lvBestPoint(0.0f, 0.0f, 0.0f); // v126
-        bool    lbAnyValid = false;                    // r14
-
-        mbAnyWheelsDetatched = false;   // stb 0 -> +0x715 (before the loop)
-
-        for (s32 liWheel = 0; liWheel < eNumDrivenWheels; ++liWheel)
+        for (s32 liWheelIndex = 0; liWheelIndex < eNumDrivenWheels; ++liWheelIndex)   // :1006
         {
-            Wheel& lrWheel = maWheels[liWheel];
-
-            if (lrWheel.mu8State == 2)   // a detached wheel aborts the whole plane fit
+            const Wheel* lpWheel = &maWheels[liWheelIndex];               // :1009
+            if (lpWheel->IsDetached())                                    // :1010
             {
-                mbMinWheelDistValid  = false;   // stb 0 -> +0x714
-                mbAnyWheelsDetatched = true;    // stb 1 -> +0x715
+                mbMinWheelDistValid  = false;
+                mbAnyWheelsDetatched = true;
                 return;
             }
 
-            const Wheel::RoadContact& lrContact = lrWheel.GetRoadContact();   // the 48-byte copy
-            if (!lrContact.mbLineTestIsValid)
-                continue;
-
-            lbAnyValid = true;
-
-            if (lrContact.mbIsOnGround)
+            const Wheel::RoadContact& lRoadContact = lpWheel->GetRoadContact();   // :1017
+            if (lRoadContact.mbLineTestIsValid)                           // :1019
             {
-                lfBestHeight = 0.0f;                  // vmr128 v127, v124 (zero)
-                lvBestPoint  = lrContact.mPosition;   // lvx of the stack copy
-                continue;
-            }
+                lbWheelLineTestsValid = true;
+                if (lRoadContact.mbIsOnGround)                            // :1025
+                {
+                    lvfMinHeightFromGround = vpu::GetVecFloat_Zero();
+                    lvWheelPlanePosition   = lRoadContact.mPosition;
+                }
+                else
+                {
+                    // The wheel's lowest point against its contact, along the body's up axis.
+                    Vector3 lWheelPosition = lpWheel->GetPosition();      // :1034
+                    lWheelPosition.Y() -= lpWheel->GetRadius();
+                    lWheelPosition = vpu::TransformPoint(lWheelPosition, GetTransform());
 
-            // close-but-not-touching: how high does this wheel's lowest point sit above its
-            // contact, along the body up axis?
-            CGS_ASSERT_AT(lrWheel.mPosition.mV.v[0] == lrWheel.mPosition.mV.v[0] &&
-                       lrWheel.mPosition.mV.v[1] == lrWheel.mPosition.mV.v[1] &&
-                       lrWheel.mPosition.mV.v[2] == lrWheel.mPosition.mV.v[2],
-                       "Invalid wheel position: , please tell Graham D.", CGS_ARTIST_FILE_WHEEL_H, 412);   // Wheel.h:412
-
-            // localBottom = wheel.mPosition with the y lane dropped by the radius
-            // (mSlipVariables.w) -- the vsubfp + vrlimi(mask 4) pair.
-            const Vector3 lvLocalBottom(lrWheel.mPosition.mV.v[0], lrWheel.mPosition.mV.v[1] - lrWheel.mSlipVariables.mV.v[3], lrWheel.mPosition.mV.v[2]);
-
-            // worldBottom = mTransform * localBottom (the same vmaddfp cascade as
-            // AddTractionPoint above).
-            const Vector3 lvWorldBottom(mTransform.xAxis.mV.v[0] * lvLocalBottom.mV.v[0] + mTransform.yAxis.mV.v[0] * lvLocalBottom.mV.v[1]
-                    + mTransform.zAxis.mV.v[0] * lvLocalBottom.mV.v[2] + mTransform.wAxis.mV.v[0], mTransform.xAxis.mV.v[1] * lvLocalBottom.mV.v[0] + mTransform.yAxis.mV.v[1] * lvLocalBottom.mV.v[1]
-                    + mTransform.zAxis.mV.v[1] * lvLocalBottom.mV.v[2] + mTransform.wAxis.mV.v[1], mTransform.xAxis.mV.v[2] * lvLocalBottom.mV.v[0] + mTransform.yAxis.mV.v[2] * lvLocalBottom.mV.v[1]
-                    + mTransform.zAxis.mV.v[2] * lvLocalBottom.mV.v[2] + mTransform.wAxis.mV.v[2]);
-
-            const f32 lfHeight =
-                (lvWorldBottom.mV.v[0] - lrContact.mPosition.mV.v[0]) * lvUp.mV.v[0] +
-                (lvWorldBottom.mV.v[1] - lrContact.mPosition.mV.v[1]) * lvUp.mV.v[1] +
-                (lvWorldBottom.mV.v[2] - lrContact.mPosition.mV.v[2]) * lvUp.mV.v[2];   // vmsum3fp128 vs v125
-
-            if (!(lfHeight > lfBestHeight))   // the vnot'd vcmpgtfp: keep the MINIMUM
-            {
-                lfBestHeight = lfHeight;
-                lvBestPoint  = lrContact.mPosition;
+                    VecFloat   lvfHeightFromGround = vpu::Dot(lWheelPosition - lRoadContact.mPosition, lvWheelPlaneNormal);   // :1041
+                    vpu::MaskScalar lvbIsSmaller = vpu::CompLessEqual(lvfHeightFromGround, lvfMinHeightFromGround);                // :1042
+                    lvfMinHeightFromGround = vpu::Select(lvbIsSmaller, lvfHeightFromGround, lvfMinHeightFromGround);
+                    lvWheelPlanePosition   = vpu::Select(lvbIsSmaller, lRoadContact.mPosition, lvWheelPlanePosition);
+                }
             }
         }
 
-        // publish: {bestPoint.xyz, w = max(best, 0)} -- the two-store vrlimi sequence.
-        mWheelPlanePosAndHeight.SetVector3(lvBestPoint);
-        mWheelPlanePosAndHeight.SetPlus((lfBestHeight > 0.0f) ? lfBestHeight : 0.0f);   // vmaxfp 0
-        mbMinWheelDistValid = lbAnyValid;   // stb r14 -> +0x714
+        mWheelPlanePosAndHeight.SetVector3(lvWheelPlanePosition);
+        mWheelPlanePosAndHeight.SetPlus(vpu::Max(lvfMinHeightFromGround, vpu::GetVecFloat_Zero()));
+        mbMinWheelDistValid = lbWheelLineTestsValid;                      // :1057
     }
 
     // ===========================================================================================
@@ -832,91 +639,62 @@ namespace Vehicle
     // spells the same quantity as a division (established convention, see UpdateWheels).
     void SimpleVehiclePhysics::SwitchAttribs(VehicleAttribs* lpAttribs)
     {
-        // The two .data scalars are KVF_WHEELMASS (unk_82FB8BB0, writer @0x82C5D190) and KVF_WHEELONGROUNDTHRESHOLD
-        // (unk_82FB8440, writer @0x82C5D1B8), file scope above.
-        static const f32 KF_ONE_TWELFTH = 0.0833333358f;   // flt_82094724 (the box-tensor 1/12)
+        Vector3  lInertialTensor;   // :158
+        Vector3  lBoxExtent;        // :159
+        VecFloat lvfMass;           // :160
+        VecFloat lvfOne;            // :161
 
-        // ---- phase 1: the mass ----------------------------------------------------------------
-        const f32 lfMass = lpAttribs->mBaseAttribs.mvMass_TimeForFullBrakeRecip_MaxSpeed_DownForce.mV.v[0];
+        mfMass = lpAttribs->mBaseAttribs.GetMass();                                                  // :163
+        CGS_ASSERT_AT(mfMass > 0.0f, "mfMass > 0.0f", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 165);
+
+        // A solid box about its centre: mass / 12 (0x82094724) times the sum of two squared sides per axis.
+        lvfOne     = vpu::GetVecFloat_One();
+        lvfMass    = 1.0f / 12.0f;
+        lvfMass   *= mfMass;                                                        // :168
+        lBoxExtent = mHalfExtent * 2.0f;
+        CGS_ASSERT_AT(vpu::IsValid(lBoxExtent), "RwMath::IsValid( lBoxExtent )", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 171);
+        CGS_ASSERT_AT(lBoxExtent.X() > 0.0f, "lBoxExtent.X() > 0.0f", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 173);
+        CGS_ASSERT_AT(lBoxExtent.Y() > 0.0f, "lBoxExtent.Y() > 0.0f", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 174);
+        CGS_ASSERT_AT(lBoxExtent.Z() > 0.0f, "lBoxExtent.Z() > 0.0f", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 175);
+
+        lInertialTensor.X() = lvfOne / (lvfMass * (lBoxExtent.Y() * lBoxExtent.Y() + lBoxExtent.Z() * lBoxExtent.Z()));
+        lInertialTensor.Y() = lvfOne / (lvfMass * (lBoxExtent.X() * lBoxExtent.X() + lBoxExtent.Z() * lBoxExtent.Z()));
+        lInertialTensor.Z() = lvfOne / (lvfMass * (lBoxExtent.X() * lBoxExtent.X() + lBoxExtent.Y() * lBoxExtent.Y()));
+
+        mLocalInverseInertia.xAxis.Set(lInertialTensor.X(), 0.0f, 0.0f);                           // :181
+        mLocalInverseInertia.yAxis.Set(0.0f, lInertialTensor.Y(), 0.0f);
+        mLocalInverseInertia.zAxis.Set(0.0f, 0.0f, lInertialTensor.Z());
+        CGS_ASSERT_AT(vpu::IsValid(mLocalInverseInertia), "RwMath::IsValid( mLocalInverseInertia )",
+                      CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 185);
+
+        // The wheels keep their radius and move by the change of the centre of mass and of their axle's height offset.
+        Vector3                   laOffsetWheelPositions[eNumDrivenWheels];                          // :190
+        const Wheel::TireAttribs* lapTireAttribs[eNumDrivenWheels];                                  // :191
+        Vector3                   lCOMOffsetDelta = GetSimpleAttribs()->mCOMOffset - lpAttribs->mBaseAttribs.mCOMOffset;   // :194
+
+        laOffsetWheelPositions[eFrontLeftWheel]  = lCOMOffsetDelta;
+        laOffsetWheelPositions[eFrontRightWheel] = lCOMOffsetDelta;
+        laOffsetWheelPositions[eRearLeftWheel]   = lCOMOffsetDelta;
+        laOffsetWheelPositions[eRearRightWheel]  = lCOMOffsetDelta;
+        laOffsetWheelPositions[eFrontLeftWheel].Y()  += lpAttribs->mSuspensionAttribs.GetFrontWheelHeightOffset() - GetSimpleAttribs()->GetFrontWheelHeightOffset();
+        laOffsetWheelPositions[eFrontRightWheel].Y() += lpAttribs->mSuspensionAttribs.GetFrontWheelHeightOffset() - GetSimpleAttribs()->GetFrontWheelHeightOffset();
+        laOffsetWheelPositions[eRearLeftWheel].Y()   += lpAttribs->mSuspensionAttribs.GetRearWheelHeightOffset() - GetSimpleAttribs()->GetRearWheelHeightOffset();
+        laOffsetWheelPositions[eRearRightWheel].Y()  += lpAttribs->mSuspensionAttribs.GetRearWheelHeightOffset() - GetSimpleAttribs()->GetRearWheelHeightOffset();
+        lapTireAttribs[eFrontLeftWheel]  = &lpAttribs->mFrontTireAttribs;
+        lapTireAttribs[eFrontRightWheel] = &lpAttribs->mFrontTireAttribs;
+        lapTireAttribs[eRearLeftWheel]   = &lpAttribs->mRearTireAttribs;
+        lapTireAttribs[eRearRightWheel]  = &lpAttribs->mRearTireAttribs;
+
+        for (u32 luWheelIdx = 0; luWheelIdx < eNumDrivenWheels; ++luWheelIdx)                        // :187
         {
-            const VecFloat lAggregateValue(lfMass);
-            mfMass = lAggregateValue;
-        }   // stvx128 -> +0xE0 (base mfMass)
-        CGS_ASSERT_AT(lfMass > 0.0f, "mfMass > 0.0f", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 165);            // console line 0xA5
-
-        // ---- phase 2: the solid-box inverse inertia --------------------------------------------
-        const Vector3 lBoxExtent = vpu::Mult(mHalfExtent, 2.0f);   // flt_82001D9C
-        CGS_ASSERT_AT(vpu::IsValid(lBoxExtent), "RwMath::IsValid( lBoxExtent )", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 171);   // 0xAB
-        CGS_ASSERT_AT(lBoxExtent.mV.v[0] > 0.0f, "lBoxExtent.X() > 0.0f", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 173);                // 0xAD
-        CGS_ASSERT_AT(lBoxExtent.mV.v[1] > 0.0f, "lBoxExtent.Y() > 0.0f", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 174);                // 0xAE
-        CGS_ASSERT_AT(lBoxExtent.mV.v[2] > 0.0f, "lBoxExtent.Z() > 0.0f", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 175);                // 0xAF
-
-        {
-            const f32 lfMassOver12 = lfMass * KF_ONE_TWELFTH;   // v126 = splat(1/12) * splat(mass)
-            const f32 lfX2 = lBoxExtent.mV.v[0] * lBoxExtent.mV.v[0];
-            const f32 lfY2 = lBoxExtent.mV.v[1] * lBoxExtent.mV.v[1];
-            const f32 lfZ2 = lBoxExtent.mV.v[2] * lBoxExtent.mV.v[2];
-            // vrefp + two Newton refines on each -> the diagonal inverse tensor.
-            const f32 lfIxx = 1.0f / (lfMassOver12 * (lfY2 + lfZ2));
-            const f32 lfIyy = 1.0f / (lfMassOver12 * (lfX2 + lfZ2));
-            const f32 lfIzz = 1.0f / (lfMassOver12 * (lfX2 + lfY2));
-            {
-                const Vector3 lAggregateValue(lfIxx, 0.0f, 0.0f);
-                mLocalInverseInertia.xAxis = lAggregateValue;
-            }   // -> +0x80
-            {
-                const Vector3 lAggregateValue(0.0f, lfIyy, 0.0f);
-                mLocalInverseInertia.yAxis = lAggregateValue;
-            }   // -> +0x90
-            {
-                const Vector3 lAggregateValue(0.0f, 0.0f, lfIzz);
-                mLocalInverseInertia.zAxis = lAggregateValue;
-            }   // -> +0xA0
-        }
-        CGS_ASSERT_AT(vpu::IsValid(mLocalInverseInertia.xAxis) &&
-                   vpu::IsValid(mLocalInverseInertia.yAxis) &&
-                   vpu::IsValid(mLocalInverseInertia.zAxis),
-                   "RwMath::IsValid( mLocalInverseInertia )", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 185);                   // 0xB9
-
-        // ---- phase 3: the per-wheel re-seat, deltas computed against the OLD simple set --------
-        // COM delta: old - new (`vsubfp v0, [this+0x670], [attribs+0x20]`).
-        const Vector3 lvCOMDelta =
-            vpu::Subtract(mSimpleAttribs.mCOMOffset, lpAttribs->mBaseAttribs.mCOMOffset);
-
-        // Per-axle height-offset deltas: new (VehicleAttribs suspension lanes x/y) minus old
-        // (the CURRENT mSimpleAttribs lanes z/w) -- read BEFORE SetupAttribs overwrites them.
-        const f32 lfFrontHeightDelta =
-            lpAttribs->mSuspensionAttribs.mvFrontWheelHeightOffset_RearWheelHeightOffset_InAirDamping_MaxPitchDampingOnLanding.mV.v[0]
-            - mSimpleAttribs.mvFrontWheelMass_RearWheelMass_FrontWheelHeightOffset_RearWheelHeightOffset.mV.v[2];
-        const f32 lfRearHeightDelta =
-            lpAttribs->mSuspensionAttribs.mvFrontWheelHeightOffset_RearWheelHeightOffset_InAirDamping_MaxPitchDampingOnLanding.mV.v[1]
-            - mSimpleAttribs.mvFrontWheelMass_RearWheelMass_FrontWheelHeightOffset_RearWheelHeightOffset.mV.v[3];
-
-        // The new suspension travel bounds; travel-down floored at the .data 0.025 (vmaxfp).
-        const f32 lfTravelUp = lpAttribs->mSuspensionAttribs.mvRestDisplacement_Dampening_UpwardMovement_DownwardMovement.mV.v[2];
-        const f32 lfTravelDownRaw = lpAttribs->mSuspensionAttribs.mvRestDisplacement_Dampening_UpwardMovement_DownwardMovement.mV.v[3];
-        const f32 lfTravelDown = (lfTravelDownRaw > KVF_WHEELONGROUNDTHRESHOLD.mV.x)
-                                     ? lfTravelDownRaw : KVF_WHEELONGROUNDTHRESHOLD.mV.x;
-
-        for (s32 liWheel = 0; liWheel < eNumDrivenWheels; ++liWheel)
-        {
-            // Front pair gets the front height delta + front tire attribs; rear pair the rear's
-            // (the caller's stacked pointer table var_110..var_104: 2D0, 2D0, 310, 310).
-            const bool lbFront = (liWheel < 2);
-            Vector3 lvDelta = lvCOMDelta;
-            lvDelta.mV.v[1] += lbFront ? lfFrontHeightDelta : lfRearHeightDelta;   // vrlimi(4)
-
-            maWheels[liWheel].SwitchAttribs(
-                lvDelta,
-                maWheels[liWheel].mSlipVariables.mV.v[3],   // the wheel's CURRENT radius, preserved
-                KVF_WHEELMASS.mV.x,
-                lfTravelUp,
-                lfTravelDown,
-                lbFront ? &lpAttribs->mFrontTireAttribs : &lpAttribs->mRearTireAttribs);
+            Wheel& lWheel = maWheels[luWheelIdx];                                              // :216
+            f32 lfDownwardMovement = vpu::Max(lpAttribs->mSuspensionAttribs.GetDownwardMovement(), KVF_WHEELONGROUNDTHRESHOLD);   // :219
+            lWheel.SwitchAttribs(laOffsetWheelPositions[luWheelIdx], lWheel.GetRadius(), KVF_WHEELMASS.GetFloat(),
+                                               lpAttribs->mSuspensionAttribs.GetUpwardMovement(), lfDownwardMovement,
+                                               lapTireAttribs[luWheelIdx]);
         }
 
-        // ---- phase 4: replace the simple set ---------------------------------------------------
-        mSimpleAttribs.SetupAttribs(lpAttribs);   // this+0x5A0, the LAST thing the function does
+        GetSimpleAttribs()->SetupAttribs(lpAttribs);                                                 // :234
     }
 
     // ===========================================================================================
@@ -974,105 +752,74 @@ namespace Vehicle
     bool SimpleVehiclePhysics::SetAttributes(const Vector3* lpaWheelPositions,
                                              const f32* lpafWheelRadii)
     {
-        // .data scalars -- the same two as SwitchAttribs (KVF_WHEELMASS, KVF_WHEELONGROUNDTHRESHOLD).
-        static const f32 KF_ONE_TWELFTH = 0.0833333358f;   // flt_82094724
+        Vector3  lInertialTensor;   // :324
+        Vector3  lBoxExtent;        // :325
+        VecFloat lfMass;            // :326
+        VecFloat lfOne;             // :327
 
-        CGS_ASSERT_AT(lpaWheelPositions != NULL, "lpaWheelPositions", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 329);   // 0x149
-        CGS_ASSERT_AT(lpafWheelRadii != NULL,    "lpafWheelRadii", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 330);      // 0x14A
+        CGS_ASSERT_AT(lpaWheelPositions != NULL, "lpaWheelPositions", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 329);
+        CGS_ASSERT_AT(lpafWheelRadii != NULL,    "lpafWheelRadii", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 330);
 
-        // ---- the mass, with the console's zero-mass diagnostic --------------------------------
-        // On mass <= 0 the X360 dumps the vault array through a stack StrStream into
-        // gpcMessageBuffer and FireAsserts it (console line 0x152); modelled as the assert it
-        // fires, with the console's own message text.
-        const f32 lfMass = mSimpleAttribs.mvUpwardMovement_DownwardMovement_Mass_TractionLineLength.mV.v[2];
+        mfMass = GetSimpleAttribs()->GetMass();
+        if (mfMass <= 0.0f)
         {
-            const VecFloat lAggregateValue(lfMass);
-            mfMass = lAggregateValue;
-        }          // stvx128 -> +0xE0
-        CGS_ASSERT_STREAM_AT(lfMass > 0.0f,
-            "\n\nZero vehicle mass. Please tell Graham D and include the TTY!", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 338);
-
-        // ---- the solid-box inverse inertia (identical machinery to SwitchAttribs) -------------
-        // ⭐⭐ THIS IS THE TENSOR THE CAR ACTUALLY SPINS ON -- confirmed against the live probe
-        // 2026-09-05 (crash wave). VehicleManager::ProcessCreateEvents builds a DIFFERENT solid-box
-        // tensor whose dimensions carry an extra `+ |mBaseAttribs.mCOMOffset|` term, but that value
-        // is dropped by RaceCarPhysics::Prepare and posted into an inert queue; mLocalInverseInertia
-        // is seated HERE, from mHalfExtent alone. On PUSMC01 (mHalfExtent 1.05081/0.57608/2.41295,
-        // mass 1589) this arithmetic gives Iinv 3.068e-4 / 2.726e-4 / 1.3147e-3, which is the
-        // `Iinv=(0.000307,0.000273,0.001315)` the crash probe prints, three lanes for three.
-        // ⛔ The absence of the CoM term here is the CONSOLE'S: 0x8260224C..0x82602280 is
-        // `li r8,0x6A0 ; lvx128 v13,r26,r8 ; vmulfp128 v13,v13,splat(2.0)` and nothing else feeds
-        // lBoxExtent. Do not "restore" a CoM term -- see the banner in
-        // BrnVehicleManager_ProcessCreateEvents.cpp.
-        const Vector3 lBoxExtent = vpu::Mult(mHalfExtent, 2.0f);      // flt_82001D9C
-        CGS_ASSERT_AT(vpu::IsValid(lBoxExtent), "RwMath::IsValid( lBoxExtent )", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 346);   // 0x15A
-        CGS_ASSERT_AT(lBoxExtent.mV.v[0] > 0.0f, "lBoxExtent.X() > 0.0f", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 348);                // 0x15C
-        CGS_ASSERT_AT(lBoxExtent.mV.v[1] > 0.0f, "lBoxExtent.Y() > 0.0f", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 349);                // 0x15D
-        CGS_ASSERT_AT(lBoxExtent.mV.v[2] > 0.0f, "lBoxExtent.Z() > 0.0f", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 350);                // 0x15E
-        {
-            const f32 lfMassOver12 = lfMass * KF_ONE_TWELFTH;
-            const f32 lfX2 = lBoxExtent.mV.v[0] * lBoxExtent.mV.v[0];
-            const f32 lfY2 = lBoxExtent.mV.v[1] * lBoxExtent.mV.v[1];
-            const f32 lfZ2 = lBoxExtent.mV.v[2] * lBoxExtent.mV.v[2];
-            // vrefp + two Newton refines each -> the diagonal inverse tensor.
-            const f32 lfIxx = 1.0f / (lfMassOver12 * (lfY2 + lfZ2));
-            const f32 lfIyy = 1.0f / (lfMassOver12 * (lfX2 + lfZ2));
-            const f32 lfIzz = 1.0f / (lfMassOver12 * (lfX2 + lfY2));
+            // The vault dump goes to the TTY (0x82602174..0x82602198), then the assert.
+            if (CgsDev::Message::gxMessageFilterFlags & 1)
             {
-                const Vector3 lAggregateValue(lfIxx, 0.0f, 0.0f);
-                mLocalInverseInertia.xAxis = lAggregateValue;
-            }   // -> +0x80
-            {
-                const Vector3 lAggregateValue(0.0f, lfIyy, 0.0f);
-                mLocalInverseInertia.yAxis = lAggregateValue;
-            }   // -> +0x90
-            {
-                const Vector3 lAggregateValue(0.0f, 0.0f, lfIzz);
-                mLocalInverseInertia.zAxis = lAggregateValue;
-            }   // -> +0xA0
-        }
-        CGS_ASSERT_AT(vpu::IsValid(mLocalInverseInertia.xAxis) &&
-                   vpu::IsValid(mLocalInverseInertia.yAxis) &&
-                   vpu::IsValid(mLocalInverseInertia.zAxis),
-                   "RwMath::IsValid( mLocalInverseInertia )", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 360);                   // 0x168
-
-        // ---- the per-wheel prepare, from the NEW mSimpleAttribs -------------------------------
-        // Local position copy (the 8 x ld/std loop), then the height-offset raise on the y lane
-        // (front lanes for wheels 0/1, rear for 2/3) -- the RIDE-HEIGHT ADD that the callers'
-        // capture step subtracted.
-        Vector3 laPositions[eNumDrivenWheels];
-        {
-            const f32 lfFrontOffset =
-                mSimpleAttribs.mvFrontWheelMass_RearWheelMass_FrontWheelHeightOffset_RearWheelHeightOffset.mV.v[2];
-            const f32 lfRearOffset =
-                mSimpleAttribs.mvFrontWheelMass_RearWheelMass_FrontWheelHeightOffset_RearWheelHeightOffset.mV.v[3];
-            for (s32 li = 0; li < eNumDrivenWheels; ++li)
-            {
-                laPositions[li] = lpaWheelPositions[li];
-                laPositions[li].mV.v[1] += (li < 2) ? lfFrontOffset : lfRearOffset;   // vrlimi(4)
+                *CgsDev::Log::gpDebugPrint << *CgsAttribSys::AttribSysModule::GetVaultArray();
             }
+            CGS_FAIL_STREAM_AT("\n\nZero vehicle mass. Please tell Graham D and include the TTY!",
+                               CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 338);
         }
 
-        const f32 lfTravelUp = mSimpleAttribs.mvUpwardMovement_DownwardMovement_Mass_TractionLineLength.mV.v[0];
-        const f32 lfTravelDownRaw = mSimpleAttribs.mvUpwardMovement_DownwardMovement_Mass_TractionLineLength.mV.v[1];
-        const f32 lfTravelDown = (lfTravelDownRaw > KVF_WHEELONGROUNDTHRESHOLD.mV.x)
-                                     ? lfTravelDownRaw : KVF_WHEELONGROUNDTHRESHOLD.mV.x;   // vmaxfp
+        // The solid box of SwitchAttribs below. It takes mHalfExtent alone (0x8260224C..0x82602280): the centre of mass offset
+        // that VehicleManager::ProcessCreateEvents adds to its own box is not part of the tensor the car turns on.
+        lBoxExtent = mHalfExtent * 2.0f;
+        lfMass     = 1.0f / 12.0f;                                                                   // the float at 0x82094724
+        lfMass    *= mfMass;
+        lfOne      = 1.0f;
+        CGS_ASSERT_AT(vpu::IsValid(lBoxExtent), "RwMath::IsValid( lBoxExtent )", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 346);
+        CGS_ASSERT_AT(lBoxExtent.X() > 0.0f, "lBoxExtent.X() > 0.0f", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 348);
+        CGS_ASSERT_AT(lBoxExtent.Y() > 0.0f, "lBoxExtent.Y() > 0.0f", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 349);
+        CGS_ASSERT_AT(lBoxExtent.Z() > 0.0f, "lBoxExtent.Z() > 0.0f", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 350);
 
-        for (s32 liWheel = 0; liWheel < eNumDrivenWheels; ++liWheel)
+        lInertialTensor.X() = lfOne / (lfMass * (lBoxExtent.Y() * lBoxExtent.Y() + lBoxExtent.Z() * lBoxExtent.Z()));
+        lInertialTensor.Y() = lfOne / (lfMass * (lBoxExtent.X() * lBoxExtent.X() + lBoxExtent.Z() * lBoxExtent.Z()));
+        lInertialTensor.Z() = lfOne / (lfMass * (lBoxExtent.X() * lBoxExtent.X() + lBoxExtent.Y() * lBoxExtent.Y()));
+
+        mLocalInverseInertia.xAxis.Set(lInertialTensor.X(), 0.0f, 0.0f);
+        mLocalInverseInertia.yAxis.Set(0.0f, lInertialTensor.Y(), 0.0f);
+        mLocalInverseInertia.zAxis.Set(0.0f, 0.0f, lInertialTensor.Z());
+        CGS_ASSERT_AT(vpu::IsValid(mLocalInverseInertia), "RwMath::IsValid( mLocalInverseInertia )",
+                      CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 360);
+
+        // The callers took the axles' height offsets off the positions; they go back on here.
+        Vector3                   laOffsetWheelPositions[eNumDrivenWheels];                          // :365
+        const Wheel::TireAttribs* lapTireAttribs[eNumDrivenWheels];                                  // :366
+
+        for (u32 luWheelIdx = 0; luWheelIdx < eNumDrivenWheels; ++luWheelIdx)
         {
-            // The stacked tire-pointer table: 5C0, 5C0, 600, 600 == front, front, rear, rear.
-            const Wheel::TireAttribs* lpTire = (liWheel < 2) ? &mSimpleAttribs.mFrontTireAttribs
-                                                             : &mSimpleAttribs.mRearTireAttribs;
-            maWheels[liWheel].Prepare(
-                vpu::Subtract(laPositions[liWheel], mSimpleAttribs.mCOMOffset),  // vsubfp v1
-                lpafWheelRadii[liWheel],
-                KVF_WHEELMASS.mV.x,
-                lfTravelUp,
-                lfTravelDown,
-                lpTire);
+            laOffsetWheelPositions[luWheelIdx] = lpaWheelPositions[luWheelIdx];
+        }
+        laOffsetWheelPositions[eFrontLeftWheel].Y()  += GetSimpleAttribs()->GetFrontWheelHeightOffset();
+        laOffsetWheelPositions[eFrontRightWheel].Y() += GetSimpleAttribs()->GetFrontWheelHeightOffset();
+        laOffsetWheelPositions[eRearLeftWheel].Y()   += GetSimpleAttribs()->GetRearWheelHeightOffset();
+        laOffsetWheelPositions[eRearRightWheel].Y()  += GetSimpleAttribs()->GetRearWheelHeightOffset();
+        lapTireAttribs[eFrontLeftWheel]  = &mSimpleAttribs.mFrontTireAttribs;
+        lapTireAttribs[eFrontRightWheel] = &mSimpleAttribs.mFrontTireAttribs;
+        lapTireAttribs[eRearLeftWheel]   = &mSimpleAttribs.mRearTireAttribs;
+        lapTireAttribs[eRearRightWheel]  = &mSimpleAttribs.mRearTireAttribs;
+
+        for (u32 luWheelIdx = 0; luWheelIdx < eNumDrivenWheels; ++luWheelIdx)                        // :362
+        {
+            Wheel& lWheel = maWheels[luWheelIdx];                                                    // :389
+            f32 lfDownwardMovement = vpu::Max(GetSimpleAttribs()->GetDownwardMovement(), KVF_WHEELONGROUNDTHRESHOLD);   // :392
+            lWheel.Prepare(laOffsetWheelPositions[luWheelIdx] - GetSimpleAttribs()->mCOMOffset, lpafWheelRadii[luWheelIdx],
+                           KVF_WHEELMASS.GetFloat(), GetSimpleAttribs()->GetUpwardMovement(), lfDownwardMovement,
+                           lapTireAttribs[luWheelIdx]);
         }
 
-        return true;   // li r3, 1
+        return true;
     }
 
     // ===============================================================================================

@@ -72,7 +72,6 @@
 
 #include <cstdlib>   // getenv (BRN_TRAFFIC_DIAG)
 #include <cmath>     // sqrtf / fabsf
-#include <cstddef>   // std::ptrdiff_t (the memo identity)
 #define CGS_ARTIST_BRNVEHICLEMANAGER_RACECARTRAFFICCONTACT_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/BrnVehicleManager.cpp"
 #define CGS_ARTIST_BRNVEHICLEMANAGERRACECARTRAFFICCONTACT_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/BrnVehicleManager.cpp"
 
@@ -202,126 +201,103 @@ bool VehicleManager::ShouldRaceCarCrashOnCarImpact(EActiveRaceCarIndex leVictimA
 // identity, and 0 (the NULL both Construct and DoCrashPrediction's per-frame reset write) can
 // never name a body. The range check below is the proof obligation, not console behaviour.
 // -------------------------------------------------------------------------------------------
-namespace
-{
-    // unk_82FB7FD0 = splat(flt_82013A78 == 0x3F59999A == 0.85f), CRT thunk 0x82C5BBB0: KVF_CAR_SCALE
-    // (BrnVehicleManager.cpp:6177, declared in BrnVehicleManager.h).
+// The two boxes the prediction builds in place each time (ARTIST 0x82FB7980 for car A, 0x82FB7CF0 for car B).
+CGS_ALIGN(16) u8 gau8PredictionBoxA[sizeof(rw::collision::BoxVolume)];
+CGS_ALIGN(16) u8 gau8PredictionBoxB[sizeof(rw::collision::BoxVolume)];
 
-    // The two static blocks the stack rw::Resource's word 0 points at. BoxVolume::Initialize
-    // placement-constructs one box into each (console unk_82FB7980 for body A, unk_82FB7CF0 for
-    // body B -- the latter is the third of the three 96-byte volume statics that
-    // BrnPhysicalBodyPart_Remove.cpp documents). 16-aligned like the console's .data placement.
-    struct PredictBoxStorage
-    {
-        CGS_ALIGN(16) unsigned char maBytes[sizeof(rw::collision::BoxVolume)];
-    };
-    PredictBoxStorage gPredictBoxStorageA;   // X360 unk_82FB7980
-    PredictBoxStorage gPredictBoxStorageB;   // X360 unk_82FB7CF0
-
-    // 0x825C5A54..0x825C5D1C, once per body.
-    rw::collision::BoxVolume* BuildPredictionBox(const SimpleVehiclePhysics* lpBody,
-                                                 PredictBoxStorage& lrStorage)
-    {
-        const CgsGeometric::AxisAlignedBox& lrBox = lpBody->GetDeformableAABB();
-
-        Vector3 lvHalf;
-        lvHalf.mV.v[0] = (lrBox.mMax.mV.v[0] - lrBox.mMin.mV.v[0]) * 0.5f;
-        lvHalf.mV.v[1] = (lrBox.mMax.mV.v[1] - lrBox.mMin.mV.v[1]) * 0.5f;
-        lvHalf.mV.v[2] = (lrBox.mMax.mV.v[2] - lrBox.mMin.mV.v[2]) * 0.5f;
-        lvHalf.mV.v[3] = (lrBox.mMax.mV.v[3] - lrBox.mMin.mV.v[3]) * 0.5f;
-
-        const f32 lfRadius = lvHalf.mV.v[0] - lvHalf.mV.v[0] * KVF_CAR_SCALE.mV.x;
-
-        rw::collision::Vec4 lvDims;
-        lvDims.x = (lvHalf.mV.v[0] - lfRadius) - lfRadius;     // vrlimi128 mask 8: the x lane only
-        lvDims.y = lvHalf.mV.v[1] - lfRadius;
-        lvDims.z = lvHalf.mV.v[2] - lfRadius;
-        lvDims.w = lvHalf.mV.v[3] - lfRadius;
-
-        rw::Resource lResource;
-        lResource.m_baseResources[0] = lrStorage.maBytes;
-        rw::collision::BoxVolume* const lpVolume = rw::collision::BoxVolume::Initialize(lResource, Vector3(lvDims.x, lvDims.y, lvDims.z));
-
-        lpVolume->mTransform.xAxis = Vector3(1.0f, 0.0f, 0.0f);
-        lpVolume->mTransform.yAxis = Vector3(0.0f, 1.0f, 0.0f);
-        lpVolume->mTransform.zAxis = Vector3(0.0f, 0.0f, 1.0f);
-        const rw::collision::Vec4 lvCentre = { (lrBox.mMin.mV.v[0] + lrBox.mMax.mV.v[0]) * 0.5f,
-                                                        (lrBox.mMin.mV.v[1] + lrBox.mMax.mV.v[1]) * 0.5f,
-                                                        (lrBox.mMin.mV.v[2] + lrBox.mMax.mV.v[2]) * 0.5f,
-                                                        (lrBox.mMin.mV.v[3] + lrBox.mMax.mV.v[3]) * 0.5f };
-        lpVolume->mTransform.wAxis = Vector3(lvCentre.x, lvCentre.y, lvCentre.z);
-        lpVolume->mTransform.wAxis.mV.v[3] = lvCentre.w;
-        lpVolume->mfRadius = lfRadius;                   // stfs f0/f13, 0x50(box)
-        return lpVolume;
-    }
-
-    // 0x825C5D20..0x825C5DA0 (A) / 0x825C5DA4..0x825C5EAC (B).
-    Matrix44Affine PredictPose(const SimpleVehiclePhysics* lpBody, f32 lfTimestep)
-    {
-        Matrix44Affine lPose = lpBody->GetTransform();
-        lPose.wAxis = rw::math::vpu::Add(rw::math::vpu::Mult(lpBody->GetLinearVelocity(), lfTimestep), lPose.wAxis);
-        const Vector3 lvSpin = rw::math::vpu::Mult(lpBody->GetAngularVelocity(), lfTimestep);
-        lPose.zAxis = rw::math::vpu::Subtract(lPose.zAxis, rw::math::vpu::Cross(lPose.zAxis, lvSpin));
-        lPose.yAxis = rw::math::vpu::Subtract(lPose.yAxis, rw::math::vpu::Cross(lPose.yAxis, lvSpin));
-        lPose.xAxis = rw::math::vpu::Subtract(lPose.xAxis, rw::math::vpu::Cross(lPose.xAxis, lvSpin));
-        return rw::math::vpu::OrthoNormalize3x3(lPose);
-    }
-}
-
-u32 VehicleManager::CachedCarIdentity(const SimpleVehiclePhysics* lpBody) const
-{
-    const std::ptrdiff_t liOffset =
-        reinterpret_cast<const unsigned char*>(lpBody) - reinterpret_cast<const unsigned char*>(this);
-    return static_cast<u32>(liOffset);
-}
-
-bool VehicleManager::PredictCarCarIntersection(const SimpleVehiclePhysics* lpBodyA,
-                                               const SimpleVehiclePhysics* lpBodyB,
+bool VehicleManager::PredictCarCarIntersection(const SimpleVehiclePhysics* lpCarA,
+                                               const SimpleVehiclePhysics* lpCarB,
                                                f32 lfTimestep)
 {
-    const u32 luBodyA = CachedCarIdentity(lpBodyA);   // r26
-    const u32 luBodyB = CachedCarIdentity(lpBodyB);   // r25
+    using rw::math::vpu::Cross;
+    using rw::math::vpu::GetVecFloat_Half;
+    using rw::math::vpu::GetVecFloat_One;
+    using rw::math::vpu::IsSimilar;
+    using rw::math::vpu::Magnitude;
 
-    if (luBodyA == muCachedCarASlot && luBodyB == muCachedCarBSlot)
+    // The pair tested last, either way round. 0.01 is read at 0x82002138.
+    if (lpCarA == mpCachedCarA && lpCarB == mpCachedCarB)
     {
-        CGS_ASSERT_AT(IsUnitLength_BRNVEHICLEMANAGERRACECARTRAFFICCONTACT(mCachedCarCarPredictionNormal),
-                   "Bad cached normal in PredictCarCarIntersection: ", CGS_ARTIST_BRNVEHICLEMANAGER_RACECARTRAFFICCONTACT_FILE, 6197);          // :0x1835
-
+        CGS_ASSERT_STREAM_AT(IsSimilar(Magnitude(mCachedCarCarPredictionNormal), GetVecFloat_One(), 0.01f),
+                             "Bad cached normal in PredictCarCarIntersection: " << mCachedCarCarPredictionNormal,
+                             CGS_ARTIST_BRNVEHICLEMANAGER_RACECARTRAFFICCONTACT_FILE, 6197);
         return mbCachedCarCarPredictionResult;
     }
-    if (luBodyA == muCachedCarBSlot && luBodyB == muCachedCarASlot)
+    if (lpCarA == mpCachedCarB && lpCarB == mpCachedCarA)
     {
-        CGS_ASSERT_AT(IsUnitLength_BRNVEHICLEMANAGERRACECARTRAFFICCONTACT(mCachedCarCarPredictionNormal),
-                   "Bad cached normal in PredictCarCarIntersection: ", CGS_ARTIST_BRNVEHICLEMANAGER_RACECARTRAFFICCONTACT_FILE, 6204);          // :0x183C
-
+        CGS_ASSERT_STREAM_AT(IsSimilar(Magnitude(mCachedCarCarPredictionNormal), GetVecFloat_One(), 0.01f),
+                             "Bad cached normal in PredictCarCarIntersection: " << mCachedCarCarPredictionNormal,
+                             CGS_ARTIST_BRNVEHICLEMANAGER_RACECARTRAFFICCONTACT_FILE, 6204);
         return mbCachedCarCarPredictionResult;
     }
 
-    rw::collision::BoxVolume* const lpBoxA = BuildPredictionBox(lpBodyA, gPredictBoxStorageA);
-    rw::collision::BoxVolume* const lpBoxB = BuildPredictionBox(lpBodyB, gPredictBoxStorageB);
+    const CgsGeometric::AxisAlignedBox& lCarABB = lpCarA->GetDeformableAABB();   // DWARF :6200
+    const CgsGeometric::AxisAlignedBox& lCarBBB = lpCarB->GetDeformableAABB();   // :6201
 
-    const Matrix44Affine lPoseA = PredictPose(lpBodyA, lfTimestep);
-    const Matrix44Affine lPoseB = PredictPose(lpBodyB, lfTimestep);
+    // The scale's shortfall on the half width is the box's rounding radius, and the width loses it twice.
+    Vector3  lCarADims       = (lCarABB.mMax - lCarABB.mMin) * GetVecFloat_Half();       // :6204
+    VecFloat lvfCarAFatness  = lCarADims.X() - lCarADims.X() * KVF_CAR_SCALE;            // :6205
+    lCarADims = lCarADims - lvfCarAFatness;
+    lCarADims.SetX(lCarADims.X() - lvfCarAFatness);
+    Vector3  lCarBDims       = (lCarBBB.mMax - lCarBBB.mMin) * GetVecFloat_Half();       // :6208
+    VecFloat lvfCarBFatness  = lCarBDims.X() - lCarBDims.X() * KVF_CAR_SCALE;            // :6209
+    lCarBDims = lCarBDims - lvfCarBFatness;
+    lCarBDims.SetX(lCarBDims.X() - lvfCarBFatness);
 
-    muCachedCarASlot = luBodyA;                          // 0x825C5F00 stw r26
-    muCachedCarBSlot = luBodyB;                          // 0x825C5F04 stw r25
+    rw::collision::BoxVolume* lpRaceCarAVolume = rw::collision::BoxVolume::Initialize(rw::Resource(gau8PredictionBoxA), lCarADims);   // :6213
+    rw::collision::BoxVolume* lpRaceCarBVolume = rw::collision::BoxVolume::Initialize(rw::Resource(gau8PredictionBoxB), lCarBDims);   // :6215
 
-    rw::collision::PrimitivePairIntersectResult lResult;
-    const rw::collision::RwBool lbIntersects = rw::collision::PrimitivePairIntersect(
-        lResult, lpBoxA, &lPoseA, lpBoxB, &lPoseB, 0.0f, 0);
+    lpRaceCarAVolume->mTransform.SetIdentity();
+    lpRaceCarAVolume->mTransform.wAxis = (lCarABB.mMax + lCarABB.mMin) * GetVecFloat_Half();
+    lpRaceCarBVolume->mTransform.SetIdentity();
+    lpRaceCarBVolume->mTransform.wAxis = (lCarBBB.mMax + lCarBBB.mMin) * GetVecFloat_Half();
+    lpRaceCarAVolume->SetRadius(lvfCarAFatness);
+    lpRaceCarBVolume->SetRadius(lvfCarBFatness);
 
-    if (lbIntersects == 0 || lResult.distance > 0.0f)
+    rw::collision::PrimitivePairIntersectResult lResult;   // :6224
+    Matrix44Affine lCarATrans;                             // :6226
+    Matrix44Affine lCarBTrans;                             // :6227
+    Vector3        lTimedAngularVelocity;                  // :6228
+
+    // Each car's transform at the end of the step.
+    lCarATrans = lpCarA->GetTransform();
+    lCarATrans.wAxis += lpCarA->GetLinearVelocity() * lfTimestep;
+    lTimedAngularVelocity = lpCarA->GetAngularVelocity() * lfTimestep;
+    lCarATrans.zAxis -= Cross(lCarATrans.zAxis, lTimedAngularVelocity);
+    lCarATrans.yAxis -= Cross(lCarATrans.yAxis, lTimedAngularVelocity);
+    lCarATrans.xAxis -= Cross(lCarATrans.xAxis, lTimedAngularVelocity);
+    lCarATrans = rw::math::vpu::OrthoNormalize3x3(lCarATrans);
+
+    lCarBTrans = lpCarB->GetTransform();
+    lCarBTrans.wAxis += lpCarB->GetLinearVelocity() * lfTimestep;
+    lTimedAngularVelocity = lpCarB->GetAngularVelocity() * lfTimestep;
+    lCarBTrans.zAxis -= Cross(lCarBTrans.zAxis, lTimedAngularVelocity);
+    lCarBTrans.yAxis -= Cross(lCarBTrans.yAxis, lTimedAngularVelocity);
+    lCarBTrans.xAxis -= Cross(lCarBTrans.xAxis, lTimedAngularVelocity);
+    lCarBTrans = rw::math::vpu::OrthoNormalize3x3(lCarBTrans);
+
+    mpCachedCarA = lpCarA;
+    mpCachedCarB = lpCarB;
+
+    bool lbIntersection = false;                           // :6267
+    // The console tests the result unsigned (`cmplwi cr6, r3, 0`, 0x825C5F10), as CgsOverlapCullingModule.cpp's caller does.
+    if (static_cast<u32>(rw::collision::PrimitivePairIntersect(lResult, lpRaceCarAVolume, &lCarATrans,
+                                                               lpRaceCarBVolume, &lCarBTrans, 0.0f, 0)) != 0
+        && lResult.distance <= 0.0f)
+    {
+        lbIntersection = true;
+    }
+    if (!lbIntersection)
     {
         mbCachedCarCarPredictionResult = false;
-
         return false;
     }
 
     mCachedCarCarPredictionNormal = lResult.normal;
-    CGS_ASSERT_AT(IsUnitLength_BRNVEHICLEMANAGERRACECARTRAFFICCONTACT(mCachedCarCarPredictionNormal),
-               "Bad calculated normal in PredictCarCarIntersection: ", CGS_ARTIST_BRNVEHICLEMANAGER_RACECARTRAFFICCONTACT_FILE, 6312);          // :0x18A8
+    CGS_ASSERT_STREAM_AT(IsSimilar(Magnitude(mCachedCarCarPredictionNormal), GetVecFloat_One(), 0.01f),
+                         "Bad calculated normal in PredictCarCarIntersection: " << mCachedCarCarPredictionNormal,
+                         CGS_ARTIST_BRNVEHICLEMANAGER_RACECARTRAFFICCONTACT_FILE, 6312);
     mbCachedCarCarPredictionResult = true;
-
     return true;
 }
 
@@ -349,6 +325,17 @@ bool VehicleManager::PredictCarCarIntersection(const SimpleVehiclePhysics* lpBod
 //   0x825C73CC  the crash test, skipped entirely for a NETWORK car
 //   0x825C744C  outcomes
 // -------------------------------------------------------------------------------------------
+} // namespace Vehicle
+} // namespace BrnPhysics
+
+// Defined with the other traffic tweak constants (BrnTrafficDebugComponent.cpp; DWARF BrnTrafficTweakConstants.cpp:30).
+namespace BrnTraffic { extern f32 KF_MAX_MASS_FOR_TRAFFIC_CHECKING; }   // 0x82F2FFF0, 5000.0
+
+namespace BrnPhysics
+{
+namespace Vehicle
+{
+
 void VehicleManager::DecideOutcomeOfRaceCarTrafficContact(u16 luActiveRaceCarIndex,
                                                           u16 lu16TrafficCarIndex,
                                                           Vector3 lContactNormal,
@@ -357,139 +344,119 @@ void VehicleManager::DecideOutcomeOfRaceCarTrafficContact(u16 luActiveRaceCarInd
                                                           VecFloat* lpTrafficSlamMagnitude,
                                                           u32* lpxOutResponseFlags)
 {
-    (void)lPointOnRaceCar;    // accepted, never read by the console body
-    (void)lPointOnTraffic;
+    using rw::math::vpu::GetVecFloat_Half;
+    using rw::math::vpu::GetVecFloat_One;
+    using rw::math::vpu::GetVecFloat_Zero;
 
-    CGS_ASSERT_AT(IsUnitLength_BRNVEHICLEMANAGERRACECARTRAFFICCONTACT(lContactNormal),
-               "Bad normal in DecideOutcomeOfRaceCarTrafficContact: ", CGS_ARTIST_BRNVEHICLEMANAGER_RACECARTRAFFICCONTACT_FILE, 8072);
+    EActiveRaceCarIndex leActiveRaceCarIndex = static_cast<EActiveRaceCarIndex>(luActiveRaceCarIndex);   // DWARF :8061
+
+    CGS_ASSERT_STREAM_AT(rw::math::vpu::IsSimilar(rw::math::vpu::Magnitude(lContactNormal), GetVecFloat_One(), 0.01f),
+                         "Bad normal in DecideOutcomeOfRaceCarTrafficContact: " << lContactNormal,
+                         CGS_ARTIST_BRNVEHICLEMANAGER_RACECARTRAFFICCONTACT_FILE, 8072);
+
+    bool                      lbRaceCarIsPlayer;        // :8075
+    bool                      lbRaceCarIsNetwork;       // :8076
+    CgsSceneManager::EntityId lTrafficGlobalEntityId;   // :8078
+
     CGS_ASSERT_AT(lpxOutResponseFlags != 0, "lpxOutResponseFlags != NULL", CGS_ARTIST_BRNVEHICLEMANAGER_RACECARTRAFFICCONTACT_FILE, 8079);
+    *lpxOutResponseFlags    = 0;
+    *lpTrafficSlamMagnitude = GetVecFloat_Zero();
 
-    *lpxOutResponseFlags = 0;
-    *lpTrafficSlamMagnitude = VecFloat(0.0f);
+    lbRaceCarIsPlayer      = (maeRaceCarTypes[leActiveRaceCarIndex] == BrnWorld::E_RACE_CAR_TYPE_PLAYER);
+    lbRaceCarIsNetwork     = (maeRaceCarTypes[leActiveRaceCarIndex] == BrnWorld::E_RACE_CAR_TYPE_NETWORK);
+    lTrafficGlobalEntityId = mPhysicalTrafficManager.GetGlobalTrafficEntityId(lu16TrafficCarIndex);
+    bool lbVehicleIsTrailer = (BrnTraffic::GetVehicleSpecies(lTrafficGlobalEntityId.GetEntityIndex())
+                                   == BrnTraffic::Vehicle::E_SPECIES_TRAILER);                                 // :8082
 
-    const BrnWorld::ERaceCarType leRaceCarType = maeRaceCarTypes[luActiveRaceCarIndex];
-    const bool lbRaceCarIsPlayer  = (leRaceCarType == BrnWorld::E_RACE_CAR_TYPE_PLAYER);
-    const bool lbRaceCarIsNetwork = (leRaceCarType == BrnWorld::E_RACE_CAR_TYPE_NETWORK);
-
-    const CgsSceneManager::EntityId lGlobalTrafficID =
-        mPhysicalTrafficManager.GetGlobalTrafficEntityId(lu16TrafficCarIndex);
-    const bool lbTrafficIsTrailer =
-        (BrnTraffic::GetVehicleSpecies(EntityIndexOfWord_BRNVEHICLEMANAGERRACECARTRAFFICCONTACT(static_cast<u32>(lGlobalTrafficID)))
-             == BrnTraffic::Vehicle::E_SPECIES_TRAILER);
-
-    RaceCarPhysics* const lpRaceCarPhysics = &maRaceCarVehicles[luActiveRaceCarIndex];
-
-    // The race car is already crashing: the traffic car just crashes too, nothing else.
-    if (lpRaceCarPhysics->IsCrashing())
+    // The race car is already crashing: the traffic car just crashes too.
+    if (maRaceCarVehicles[leActiveRaceCarIndex].IsCrashing())
     {
         *lpxOutResponseFlags = KU_RCTIR_CRASH_TRAFFIC;
         return;
     }
 
-    PhysicalTrafficVehicle* const lpTrafficVehicle =
-        mPhysicalTrafficManager.GetTrafficVehicle(static_cast<s32>(lu16TrafficCarIndex));
-    SimpleVehiclePhysics* const lpTrafficBody = lpTrafficVehicle->mpVehicleBody;
+    const PhysicalTrafficVehicle* lpTrafficVehicle = mPhysicalTrafficManager.GetTrafficVehicle(lu16TrafficCarIndex);   // :8094
+    const SimpleVehiclePhysics*   lpTrafficPhysics = lpTrafficVehicle->GetPhysics();                                   // :8097
+    const RaceCarPhysics*         lpRaceCarPhysics = &maRaceCarVehicles[leActiveRaceCarIndex];                         // :8099
 
-    if (lpTrafficVehicle->miCheckOwner != -1)
+    if (lpTrafficVehicle->HasBeenChecked())
     {
-        if (lbRaceCarIsPlayer)                                                   return;
-        if (lpTrafficVehicle->miCheckOwner == static_cast<s8>(luActiveRaceCarIndex)) return;
-        if (lbRaceCarIsNetwork)                                                  return;
-        *lpxOutResponseFlags = KU_RCTIR_CRASH_RACECAR | KU_RCTIR_CRASH_TRAFFIC;
+        if (!lbRaceCarIsPlayer && lpTrafficVehicle->GetCheckOwner() != leActiveRaceCarIndex && !lbRaceCarIsNetwork)
+        {
+            *lpxOutResponseFlags = KU_RCTIR_CRASH_RACECAR | KU_RCTIR_CRASH_TRAFFIC;
+        }
         return;
     }
 
-    const bool lbCanBeChecked =
-        !lbTrafficIsTrailer
-        && (5000.0f > lpTrafficBody->GetMass().GetFloat());
+    bool lbVehicleIsLight       = !lbVehicleIsTrailer && lpTrafficPhysics->GetMass() < BrnTraffic::KF_MAX_MASS_FOR_TRAFFIC_CHECKING;   // :8065
+    bool lbVehicleIsReallyHeavy = !lbVehicleIsLight;                                                            // :8066
 
-    // The impact speed the crash test and the slam magnitude both use: the closing speed along
-    // the contact normal with the race car's UP component projected out (0x825C7374..0x825C73C4).
-    const Matrix44Affine lRaceCarTransform = lpRaceCarPhysics->GetTransform();
-    const Vector3 lvRelativeVelocity =
-        Sub3(lpTrafficBody->GetLinearVelocity(), lpRaceCarPhysics->GetLinearVelocity());
-    const Vector3 lvFlatNormal =
-        Sub3(lContactNormal, Scale3(lRaceCarTransform.yAxis, Dot3(lContactNormal, lRaceCarTransform.yAxis)));
-    const f32 lfImpactSpeed = fabsf(Dot3(lvRelativeVelocity, lvFlatNormal));
+    // The closing speed along the contact normal with the race car's up component taken out of it.
+    Matrix44Affine lRaceCarTransform = lpRaceCarPhysics->GetTransform();      // :8132
+    Matrix44Affine lTrafficTransform = lpTrafficPhysics->GetTransform();      // :8133
+    Vector3        lRaceCarVel       = lpRaceCarPhysics->GetLinearVelocity();   // :8134
+    Vector3        lTrafficVel       = lpTrafficPhysics->GetLinearVelocity();   // :8135
+    Vector3        lZeroYNormal      = lContactNormal - lRaceCarTransform.Up() * rw::math::vpu::Dot(lContactNormal, lRaceCarTransform.Up());   // :8136
+    Vector3        lRelativeVel      = lTrafficVel - lRaceCarVel;               // :8137
+    VecFloat       lvfClosingSpeed   = rw::math::vpu::Abs(rw::math::vpu::Dot(lRelativeVel, lZeroYNormal));   // :8138
+    bool           lbRaceCarCouldCrash = false;                                 // :8150
 
-    bool lbShouldCrash = false;
     if (!lbRaceCarIsNetwork)
     {
-        f32 lfScale = 1.0f;
-        if (!lpTrafficBody->IsCrashing())
+        VecFloat lvfStrengthScale;   // :8153
+        if (!lpTrafficPhysics->IsCrashing())
         {
-            // The scale cascade at 0x825C73D8..0x825C7434, CORRECTED 2026-09-02 (traffic crash
-            // wave). The old FLAG read `vmaddcfp128 v12, v13, v12, v126` in AltiVec vmaddfp order
-            // (vA*vC + vB == v13*v126 + v12 == (hd+1)*0.5 + 0.25). The raw image word at
-            // 0x825C7408 is 0x158DF113: VD128 = v12, VA128 = v13, VB128 = v126 (bits 16-20 =
-            // 11110, VB128h = 11 -> 126) -- three register fields, and IDA prints the implied
-            // accumulator vD as the third operand. The VMX128 form is vD = vA*vD + vB, i.e.
-            //     v12 = v13 * v12 + v126 = (headingDot + 1.0) * 0.25 + 0.5
-            // (v12 == 0.5*0.5 from 0x825C73DC, v13 == headingDot + 1.0 from 0x825C7400, v126 == 0.5).
-            // The PS3 DecFIGS twin @0x70CB74..0x70CB84 spells the same thing in plain AltiVec:
-            //     vaddfp  v1, v3(1.0), v1(hd) ; vmaddfp v1, v1, v31(0), v9(0.25) ; vaddfp v1, v1, v12(0.5)
-            // So the console's align lies in [0.5, 1.0] and the scale in [0.875, 1.0]; the old
-            // reading put align in [0.25, 1.25], which crashed BOTH cars on an oncoming hit at a
-            // closing speed 34 % below the console's (scale 0.578 vs 0.875) and let the scale exceed
-            // 1.0 on a same-direction hit (measured 1.0156 in run tw_ram1). It only tunes WHEN THE
-            // RACE CAR crashes -- and through CRASH_RACECAR|CRASH_TRAFFIC, when the traffic car
-            // crashes with it; the SLAM/CHECK arms do not read it.
-            const f32 lfHeadingDot = Dot3(lRaceCarTransform.zAxis, lpTrafficBody->GetTransform().zAxis);
-            const f32 lfAlign      = (lfHeadingDot + 1.0f) * 0.25f + 0.5f;   // vmaddcfp128 @0x825C7408
-            f32 lfTrafficSpeed     = lpTrafficBody->GetSpeedMPH().GetFloat() * 0.447039992f * 0.5f * 0.5f;
-            if (lfTrafficSpeed < 0.0f) lfTrafficSpeed = 0.0f;              // vmaxfp against 0
-            if (lfTrafficSpeed > 1.0f) lfTrafficSpeed = 1.0f;              // vminfp against 1
-            const f32 lfBlend = (1.0f - lfAlign) * (1.0f - lfTrafficSpeed) + lfAlign;
-            const f32 lfCube  = (1.0f - lfBlend) * (1.0f - lfBlend) * (1.0f - lfBlend);
-            lfScale = 1.0f - lfCube;
+            // Both facings map to [0.5, 1], the traffic car's speed (a quarter of it, in m/s) to [0, 1]; the shortfall is cubed.
+            VecFloat lvfZDot = rw::math::vpu::Dot(lRaceCarTransform.At(), lTrafficTransform.At());               // :8157
+            VecFloat lvfTrafficSpeedScale = rw::math::vpu::Clamp(lpTrafficPhysics->GetSpeed() * GetVecFloat_Half() * GetVecFloat_Half(),
+                                                                 GetVecFloat_Zero(), GetVecFloat_One());         // :8158
+            lvfZDot = (lvfZDot + GetVecFloat_One()) * (GetVecFloat_Half() * GetVecFloat_Half()) + GetVecFloat_Half();
+            lvfStrengthScale = (GetVecFloat_One() - lvfZDot) * (GetVecFloat_One() - lvfTrafficSpeedScale) + lvfZDot;
+            lvfStrengthScale = GetVecFloat_One() - lvfStrengthScale;
+            lvfStrengthScale = lvfStrengthScale * lvfStrengthScale * lvfStrengthScale;
+            lvfStrengthScale = GetVecFloat_One() - lvfStrengthScale;
         }
-        lbShouldCrash = ShouldRaceCarCrashOnCarImpact(
-            static_cast<EActiveRaceCarIndex>(luActiveRaceCarIndex),
-            lpRaceCarPhysics, lpTrafficBody,
-            SplatVecFloat(lfImpactSpeed), SplatVecFloat(lfScale));
+        else
+        {
+            lvfStrengthScale = GetVecFloat_One();
+        }
+        lbRaceCarCouldCrash = ShouldRaceCarCrashOnCarImpact(leActiveRaceCarIndex, lpRaceCarPhysics, lpTrafficPhysics,
+                                                            lvfClosingSpeed, lvfStrengthScale);
     }
 
-    // The traffic car is ALREADY crashing and this impact would crash the race car: the race car
-    // alone goes (nothing more to do to a crashing traffic car).
-    if (lpTrafficBody->IsCrashing() && lbShouldCrash)
+    // The traffic car is already crashing: the race car alone goes.
+    if (lpTrafficPhysics->IsCrashing() && lbRaceCarCouldCrash)
     {
         *lpxOutResponseFlags = KU_RCTIR_CRASH_RACECAR;
         return;
     }
-    // Hitting a TRAILER hard enough is a mutual crash.
-    if (lbTrafficIsTrailer && lbShouldCrash)
+    // A trailer hit hard enough is a mutual crash.
+    if (lbVehicleIsTrailer && lbRaceCarCouldCrash)
     {
         *lpxOutResponseFlags = KU_RCTIR_CRASH_RACECAR | KU_RCTIR_CRASH_TRAFFIC;
         return;
     }
 
-    u32 luFlags;
-    if (lbShouldCrash)
+    if (lbRaceCarCouldCrash)
     {
-        luFlags = KU_RCTIR_CRASH_RACECAR | KU_RCTIR_CRASH_TRAFFIC;
+        *lpxOutResponseFlags = KU_RCTIR_CRASH_RACECAR | KU_RCTIR_CRASH_TRAFFIC;
     }
     else
     {
-        // slamMagnitude = impactSpeed * raceCarMass / trafficMass (a vrefp + two Newton steps on
-        // the traffic mass). The subfic/subfe/rlwinm/addi tail at 0x825C7500 selects
-        //     magnitude > 30  ->  CHECK (8)      magnitude <= 30  ->  SLAM (4)
-        const f32 lfSlamMagnitude =
-            lfImpactSpeed * lpRaceCarPhysics->GetMass().GetFloat() / lpTrafficBody->GetMass().GetFloat();
-        *lpTrafficSlamMagnitude = VecFloat(lfSlamMagnitude);
-        luFlags = (lfSlamMagnitude > KVF_SPEED_CHANGE_TO_ALLOW_CHECK_TRAFFIC.mV.x) ? KU_RCTIR_CHECK_TRAFFIC
-                                                                 : KU_RCTIR_SLAM_TRAFFIC;
+        VecFloat lvfTrafficSpeedChange = lvfClosingSpeed * lpRaceCarPhysics->GetMass() / lpTrafficPhysics->GetMass();   // :8223
+        *lpTrafficSlamMagnitude = lvfTrafficSpeedChange;
+        *lpxOutResponseFlags = (lvfTrafficSpeedChange > KVF_SPEED_CHANGE_TO_ALLOW_CHECK_TRAFFIC) ? KU_RCTIR_CHECK_TRAFFIC
+                                                                                                : KU_RCTIR_SLAM_TRAFFIC;
     }
-    *lpxOutResponseFlags = luFlags;
 
-    // A trailer, an articulated CAB, or a car too heavy to check cannot be slammed OR checked
-    // (`rlwinm r11,r11,0,30,27` == clear bits 2 and 3).
-    if (lbTrafficIsTrailer
+    // A trailer, a cab or a heavy vehicle can be neither slammed nor checked.
+    if (lbVehicleIsTrailer
         || lpTrafficVehicle->meArticulatedVehicleType == PhysicalTrafficVehicle::E_ARTICULATE_VEHICLE_CAB
-        || !lbCanBeChecked)
+        || lbVehicleIsReallyHeavy)
     {
         *lpxOutResponseFlags &= ~(KU_RCTIR_SLAM_TRAFFIC | KU_RCTIR_CHECK_TRAFFIC);
     }
-    // A NETWORK car never crashes locally (`clrrwi r11,r11,1`).
+    // A network car never crashes locally.
     if (lbRaceCarIsNetwork)
     {
         *lpxOutResponseFlags &= ~KU_RCTIR_CRASH_RACECAR;
@@ -847,9 +814,8 @@ void VehicleManager::DoCrashPredictionForRaceCarAndTrafficVehicle(
     CGS_ASSERT_AT(lpRequestOutputInterface != 0, "lpRequestOutputInterface", CGS_ARTIST_BRNVEHICLEMANAGER_RACECARTRAFFICCONTACT_FILE, 9482);
     CGS_ASSERT_AT(lpDeformationInterface != 0, "lpDeformationInterface", CGS_ARTIST_BRNVEHICLEMANAGER_RACECARTRAFFICCONTACT_FILE, 9483);
 
-    const Vector3& lrNormal = lpContact->mNormal;
-    CGS_ASSERT_AT(lrNormal.mV.v[0] == lrNormal.mV.v[0] && lrNormal.mV.v[1] == lrNormal.mV.v[1] && lrNormal.mV.v[2] == lrNormal.mV.v[2],
-               "Invalid contact: ", CGS_ARTIST_BRNVEHICLEMANAGER_RACECARTRAFFICCONTACT_FILE, 9486);
+    CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lpContact->mNormal), "Invalid contact: " << lpContact->mNormal,
+                         CGS_ARTIST_BRNVEHICLEMANAGER_RACECARTRAFFICCONTACT_FILE, 9486);
 
     if (!lpContactPairAverager->AddContactPair(*lpContact))
     {

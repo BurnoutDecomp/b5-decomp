@@ -1728,6 +1728,13 @@ namespace Vehicle
         VecFloat GetTimeSinceLastHandbrakePress() const { return mvDampRollVel_TimeInDriftWithStaticFriction_TimeHandbrakeHasBeenOn_TimeSinceLastHandBrake.GetW(); }
         VecFloat GetMaintainedSpeed() const { return mvSpare_MaintainedSpeed_NeutralControlTime_DriftScale.GetY(); }
         VecFloat GetNeutralControlTime() const { return mvSpare_MaintainedSpeed_NeutralControlTime_DriftScale.GetZ(); }
+        // DWARF VehiclePhysics.h, header-inline: UpdateRaceCarState publishes both (0x825EC9B0..0x825EC9C8, and the
+        // displacement 0x825ECED4..0x825ECEE4 between this frame's transform and the previous one's).
+        // DWARF VehiclePhysics.h `VecFloat GetDownShiftRPM() const`: the engine's own copy of the attribs (0x825ECAF4 / 0x825ECB64,
+        // `lvx128 v0, vehicle, 0xF10`, lane w), not the vehicle's.
+        VecFloat GetDownShiftRPM() const { return mEngine.GetDownshiftRPM(); }
+        VecFloat GetAbsDriftScale() const { return rw::math::vpu::Abs(GetDriftScale()); }
+        Vector3  GetFrameDisplacement() const { return mTransform.wAxis - mPreviousTransform.wAxis; }
         VecFloat GetDriftScale() const { return mvSpare_MaintainedSpeed_NeutralControlTime_DriftScale.GetW(); }
         VecFloat GetTimeToReachTargetDriftSlipRecip() const { return mvTimeToReachTargetDriftSlipRecip_StartSlip_TimeDrifting_BrakeScale.GetX(); }
         VecFloat GetStartSlip() const { return mvTimeToReachTargetDriftSlipRecip_StartSlip_TimeDrifting_BrakeScale.GetY(); }

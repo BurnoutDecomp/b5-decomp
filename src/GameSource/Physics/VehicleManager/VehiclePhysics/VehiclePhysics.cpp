@@ -3034,16 +3034,16 @@ namespace Vehicle
     // :3461 / :3462, lafWeightOnWheel[4] :3492, liWheel :3501; mPreviousWorldSpaceVelocity is overwritten at :3519.
     void VehiclePhysics::CalculateWeightTransfer(const VecFloat lfTimeStep)
     {
-        mWeightTransfer.SetX(mWeightTransfer.GetX() * mpAttribs->mBodyRollAttribs.GetWeightTransferDecayX());
+        mWeightTransfer.X() *= mpAttribs->mBodyRollAttribs.GetWeightTransferDecayX();
         mWeightTransfer.SetY(0.0f);
-        mWeightTransfer.SetZ(mWeightTransfer.GetZ() * mpAttribs->mBodyRollAttribs.GetWeightTransferDecayZ());
+        mWeightTransfer.Z() *= mpAttribs->mBodyRollAttribs.GetWeightTransferDecayZ();
 
         Vector3 lWorldSpaceVelocity = mLinearVelocity;
         Vector3 lAccelerationWorldSpace = (lWorldSpaceVelocity - mPreviousWorldSpaceVelocity) / lfTimeStep;
         Matrix44Affine lInverseTransform = rw::math::vpu::InverseOfMatrixWithOrthonormal3x3(mTransform);
         Vector3 lAccelerationLocalSpace = rw::math::vpu::Mult3x3(lAccelerationWorldSpace, lInverseTransform);
-        lAccelerationLocalSpace.SetX(lAccelerationLocalSpace.GetX() * mpAttribs->mBodyRollAttribs.GetFactorOfWeightX());
-        lAccelerationLocalSpace.SetZ(lAccelerationLocalSpace.GetZ() * mpAttribs->mBodyRollAttribs.GetFactorOfWeightZ());
+        lAccelerationLocalSpace.X() *= mpAttribs->mBodyRollAttribs.GetFactorOfWeightX();
+        lAccelerationLocalSpace.Z() *= mpAttribs->mBodyRollAttribs.GetFactorOfWeightZ();
 
         VecFloat lvfCoMHeightFromFloorRear = rw::math::vpu::Abs(maWheels[2].GetRadius() - maWheels[2].GetStreamedPosition().GetY());
         VecFloat lvfCoMHeightFromFloorFront = rw::math::vpu::Abs(maWheels[0].GetRadius() - maWheels[0].GetStreamedPosition().GetY());
@@ -3056,12 +3056,12 @@ namespace Vehicle
         lTransferedWeight.Set(lvfCoMHeightFromFloor / lvfWheelbaseX * mpAttribs->mBaseAttribs.GetMass() * lAccelerationLocalSpace.GetX(),
                               VecFloat(0.0f),
                               lvfCoMHeightFromFloor / lvfWheelbaseZ * mpAttribs->mBaseAttribs.GetMass() * lAccelerationLocalSpace.GetZ());
-        mWeightTransfer = mWeightTransfer + lTransferedWeight;
+        mWeightTransfer += lTransferedWeight;
 
         VecFloat lMaxWeightTransferX = mpAttribs->mBodyRollAttribs.GetFactorOfWeightX() * mpAttribs->mBaseAttribs.GetMass();
         VecFloat lMaxWeightTransferZ = mpAttribs->mBodyRollAttribs.GetFactorOfWeightZ() * mpAttribs->mBaseAttribs.GetMass();
-        mWeightTransfer.SetX(rw::math::vpu::Clamp(mWeightTransfer.GetX(), -lMaxWeightTransferX, lMaxWeightTransferX));
-        mWeightTransfer.SetZ(rw::math::vpu::Clamp(mWeightTransfer.GetZ(), -lMaxWeightTransferZ, lMaxWeightTransferZ));
+        mWeightTransfer.X() = rw::math::vpu::Clamp(mWeightTransfer.GetX(), -lMaxWeightTransferX, lMaxWeightTransferX);
+        mWeightTransfer.Z() = rw::math::vpu::Clamp(mWeightTransfer.GetZ(), -lMaxWeightTransferZ, lMaxWeightTransferZ);
 
         VecFloat lafWeightOnWheel[4];
         lafWeightOnWheel[0] = static_cast<float>(mWeightTransfer.GetX()) - mWeightTransfer.GetZ();

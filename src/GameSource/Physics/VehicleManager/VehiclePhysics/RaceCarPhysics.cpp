@@ -45,6 +45,7 @@ namespace Vehicle
     static f32 KF_INITIAL_BOOST_AIR_RAM_DECAY                = 0.2f;      // :35 0x82F2A298
     static f32 KF_INITIAL_BOOST_AIR_RAM_POWER                = 0.01f;     // :36 0x82F2A29C
     static f32 KF_INITIAL_BOOST_VELOCITY                     = 20.0f;     // :37 0x82F2A2A0
+    static f32 KF_INITIAL_BOOST_Y_COMPONENT                  = 0.0f;      // :38 0x82FB7E28 (.bss)
     static Vector3 K_V3D_INITIAL_BOOST_ANGULAR_VELOCITY(40.0f, 0.0f, 0.0f);   // :39 0x8208FBD0, 0x82001CC0 -> 0x82FB8840
     static f32 KF_INITIAL_BOOST_DELAY                        = 0.4f;      // :40 0x82F2A2A4
     static f32 KF_INITIAL_BOOST_ANGULAR                      = 500.0f;    // :41 0x82F2A2A8
@@ -839,65 +840,56 @@ namespace Vehicle
     //     (`lvx128 v0, r30, 0x60 ; vspltw v0,v0,1` -- +0x60 is mAngularVelocity), not the linear.
     //   All four IsValid asserts + the damage-limit range assert are the console's own.
     // ---------------------------------------------------------------------------------------
-    void RaceCarPhysics::SetPlayerVehicleInShowtime(bool lbInShowtime, f32 lfPlayerCarStrength,
+    void RaceCarPhysics::SetPlayerVehicleInShowtime(bool lbShowtime, f32 lfPlayerCarStrength,
                                                     f32 lfPlayerCarDamageLimit)
     {
-        if (lbInShowtime)
+        if (lbShowtime)   // :1288
         {
-            msPlayerParams.Reset();   // BrnPhysics::Vehicle::PlayerParameters::Reset(&lbBounceBoosting)
+            msPlayerParams.Reset();
 
-            if (!mbPlayerCarInShowtime)   // !_R30[5132]
+            if (!mbPlayerCarInShowtime)   // :1292
             {
-                f32 lfTimeUntilPush;
-                if (mbHasAir || IsCrashing())   // +0x1350 || +0x710 (asm; audit F2)
+                if (!mbHasAir && !IsCrashing())   // :1295
                 {
-                    lfTimeUntilPush = 0.001f;   // already airborne/crashing -> tiny delay, no relaunch
+                    CGS_ASSERT_AT(vpu::IsValid(GetLinearVelocity()), "IsValid(GetLinearVelocity())", KAC_RACECARPHYSICS_FILE, 1298);
+
+                    // The push goes along the flattened velocity, or along the car's forward axis when it stands still
+                    // (0.01, 0x82002138).
+                    Vector3 lPush = GetLinearVelocity();   // :1299
+                    lPush.Y() = 0.0f;
+                    if (vpu::Magnitude(lPush) <= VecFloat(0.01f))  // :1302
+                    {
+                        lPush = mTransform.At();           // :1304
+                    }
+                    lPush = vpu::Normalize(lPush);
+                    lPush.Y() = KF_INITIAL_BOOST_Y_COMPONENT;   // :1309
+                    CGS_ASSERT_AT(vpu::IsValid(lPush), "IsValid(lPush)", KAC_RACECARPHYSICS_FILE, 1310);
+
+                    SetLinearVelocity(lPush * KF_INITIAL_BOOST_VELOCITY);   // :1313
+                    CGS_ASSERT_AT(vpu::IsValid(GetLinearVelocity()), "IsValid(GetLinearVelocity())", KAC_RACECARPHYSICS_FILE, 1314);
+
+                    // Input space, and the roll goes the way the car already turns (0x82600490..0x826004C0).
+                    u32 lxEffectFlags = (GetAngularVelocity().Y() >= 0.0f) ? 5130u : 3082u;   // :1317
+                    AddAirRam(lxEffectFlags, KF_INITIAL_ROLL_AIR_RAM_POWER, KF_INITIAL_ROLL_AIR_RAM_DECAY,
+                              vpu::GetVector3_Zero(), vpu::GetVector3_Zero(), 0.0f);          // :1334
+
+                    msPlayerParams.mbLaunchActive  = true;                                    // :1337
+                    msPlayerParams.mfTimeUntilPush = KF_INITIAL_BOOST_DELAY;                  // :1340
                 }
                 else
                 {
-                    CGS_ASSERT_AT(vpu::IsValid(GetLinearVelocity()),
-                               "IsValid(GetLinearVelocity())", KAC_RACECARPHYSICS_FILE, 1298);             // :1298
-
-                    // launch direction: the flattened heading, transform-forward fallback at a
-                    // standstill, unit .y forced to flt_82FB7E28 (== 0.0, dev-watch slot).
-                    Vector3 lvDir = GetLinearVelocity();
-                    lvDir.mV.y = 0.0f;                                    // vrlimi mask 4, splat(0)
-                    const f32 lfMag2DSq = vpu::MagnitudeSquared(lvDir);
-                    const f32 lfMag2D   = (lfMag2DSq > 0.0f) ? std::sqrt(lfMag2DSq) : 0.0f;
-                    if (0.01f /* 0x82002138 */ >= lfMag2D)              // vcmpgefp. 0.01 >= |v2D|
-                        lvDir = mTransform.At();                       // lvx128 [this+0x30]
-
-                    Vector3 lvPush = vpu::Normalize(lvDir);            // vrsqrte + 2 NR steps
-                    lvPush.mV.y = 0.0f /* flt_82FB7E28 == 0.0 */;
-                    CGS_ASSERT_AT(vpu::IsValid(lvPush), "IsValid(lPush)", KAC_RACECARPHYSICS_FILE, 1310); // :1310
-
-                    lvPush = vpu::Mult(lvPush, KF_INITIAL_BOOST_VELOCITY);  // * flt_82F2A2A0 (20.0)
-                    SetLinearVelocity(lvPush);   // stvx128 -> +0x50 (overwrite: the "double impulse")
-                    CGS_ASSERT_AT(vpu::IsValid(GetLinearVelocity()),
-                               "IsValid(GetLinearVelocity())", KAC_RACECARPHYSICS_FILE, 1314);         // :1314
-
-                    // AddAirRam: input-space 5130 when the ANGULAR velocity's .y is >= 0, 3082
-                    // otherwise. 6-arg DWARF form: flags, factor, decay, customImpulse,
-                    // customPosition, timerTillFire.
-                    const bool lbRising = !(GetAngularVelocity().mV.y < 0.0f);   // +0x60 lane .y
-                    AddAirRam(lbRising ? 5130u : 3082u, KF_INITIAL_ROLL_AIR_RAM_POWER, KF_INITIAL_ROLL_AIR_RAM_DECAY,
-                              Vector3(0.0f, 0.0f, 0.0f), Vector3(0.0f, 0.0f, 0.0f), 0.0f);
-
-                    lfTimeUntilPush = KF_INITIAL_BOOST_DELAY;   // flt_82F2A2A4 (0.4, image-read)
-                    msPlayerParams.mbLaunchActive = true;                   // byte_82FB84B2 = 1
-
+                    msPlayerParams.mfTimeUntilPush = 0.001f;   // :1345, 0x82013F90
                 }
-                msPlayerParams.mfTimeUntilPush = lfTimeUntilPush;   // flt_82FB84C4 = v68
             }
         }
 
-        mbPlayerCarInShowtime = lbInShowtime;        // _R30[5132] = v7
-        msPlayerParams.mbDisableShowtime  = false;               // byte_82FB84B0 = 0
-        msPlayerParams.mfPlayerCarStrength = lfPlayerCarStrength; // lfShowtimePlayerCarStrength = param_1
+        mbPlayerCarInShowtime              = lbShowtime;            // :1350
+        msPlayerParams.mbDisableShowtime   = false;                 // :1351
+        msPlayerParams.mfPlayerCarStrength = lfPlayerCarStrength;   // :1352
 
         CGS_ASSERT_AT(lfPlayerCarDamageLimit > 0.0f && lfPlayerCarDamageLimit < 100.0f,
-                   "lfPlayerCarDamageLimit > 0.0f && lfPlayerCarDamageLimit < 100.0f", KAC_RACECARPHYSICS_FILE, 1356);   // :1356
-        msPlayerParams.mfDamageBudget = KF_SHOWTIME_DEFORMATION_LIMIT * lfPlayerCarDamageLimit;   // flt_82F2A2C8 * limit
+                   "lfPlayerCarDamageLimit > 0.0f && lfPlayerCarDamageLimit < 100.0f", KAC_RACECARPHYSICS_FILE, 1356);
+        msPlayerParams.mfDamageBudget = KF_SHOWTIME_DEFORMATION_LIMIT * lfPlayerCarDamageLimit;   // :1357
     }
 
     // ---------------------------------------------------------------------------------------

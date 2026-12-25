@@ -211,53 +211,19 @@ namespace Vehicle
     // =============================================================================================
     void VehicleDriver::UpdateVehicle(VehiclePhysics* lpVehicle)
     {
-        // flt_82002138 / flt_82004014 -- both read out of the X360 image, not guessed.
-        static const f32 KF_NORMALISED_TOLERANCE = 0.0099999998f;   // flt_82002138 (0x3C23D70A)
-        static const f32 KF_ORTHOGONAL_TOLERANCE = 0.1f;            // flt_82004014 (0x3DCCCCCD)
-
-        if (mi8NumOfInterpSteps <= 0)
+        if (mi8NumOfInterpSteps <= 0)   // :212
             return;
 
-        if (!lpVehicle->IsFrozen())
-            lpVehicle->SetTransform(vpu::Mult(mSlerpTransform, lpVehicle->GetTransform()));
-
-        const Matrix44Affine lTransform = lpVehicle->GetTransform();
-        const Vector3& lvRow0 = lTransform.xAxis;
-        const Vector3& lvRow1 = lTransform.yAxis;
-        const Vector3& lvRow2 = lTransform.zAxis;
-
-        // ----- tripwire 1: the three rotation rows are unit length (BrnVehicleDriver.cpp:219) -----
+        if (!lpVehicle->IsFrozen())     // :214
         {
-            const f32 lfD0 = vpu::MagnitudeSquared(lvRow0) - 1.0f;
-            const f32 lfD1 = vpu::MagnitudeSquared(lvRow1) - 1.0f;
-            const f32 lfD2 = vpu::MagnitudeSquared(lvRow2) - 1.0f;
-            const f32 lfError = lfD0 * lfD0 + lfD1 * lfD1 + lfD2 * lfD2;
-            CGS_ASSERT_STREAM_AT(!(std::fabs(lfError) > KF_NORMALISED_TOLERANCE),
-                "Slerped race car transform is not normalised", CGS_ARTIST_BRNVEHICLEDRIVER_FILE, 219);
+            lpVehicle->SetTransform(mSlerpTransform * lpVehicle->GetTransform());
         }
 
-        // ----- tripwire 2: the 3x3 is orthogonal, i.e. M*M^T == I (BrnVehicleDriver.cpp:220) -----
-        {
-            // P = M3 * M3^T, row by row. The console reaches the transpose columns with
-            // vmrghw/vmrglw; the dot form below is the same three numbers per row.
-            const f32 lfP00 = vpu::Dot(lvRow0, lvRow0) - 1.0f;   // - gIVector      {1,0,0,0}
-            const f32 lfP01 = vpu::Dot(lvRow0, lvRow1);
-            const f32 lfP02 = vpu::Dot(lvRow0, lvRow2);
-
-            const f32 lfP10 = vpu::Dot(lvRow1, lvRow0);
-            const f32 lfP11 = vpu::Dot(lvRow1, lvRow1) - 1.0f;   // - unk_82181510  {0,1,0,0}
-            const f32 lfP12 = vpu::Dot(lvRow1, lvRow2);
-
-            const f32 lfP20 = vpu::Dot(lvRow2, lvRow0);
-            const f32 lfP21 = vpu::Dot(lvRow2, lvRow1);
-            const f32 lfP22 = vpu::Dot(lvRow2, lvRow2) - 1.0f;   // - unk_82181520  {0,0,1,0}
-
-            const f32 lfError = (lfP00 * lfP00 + lfP01 * lfP01 + lfP02 * lfP02)
-                              + (lfP10 * lfP10 + lfP11 * lfP11 + lfP12 * lfP12)
-                              + (lfP20 * lfP20 + lfP21 * lfP21 + lfP22 * lfP22);
-            CGS_ASSERT_STREAM_AT(!(std::fabs(lfError) > KF_ORTHOGONAL_TOLERANCE),
-                "Slerped race car transform is not orthogonal", CGS_ARTIST_BRNVEHICLEDRIVER_FILE, 220);
-        }
+        // 0.01 is read at 0x82002138, 0.1 at 0x82004014.
+        CGS_ASSERT_STREAM_AT(rw::math::vpu::IsNormal3x3(lpVehicle->GetTransform(), 0.01f),
+            "Slerped race car transform is not normalised", CGS_ARTIST_BRNVEHICLEDRIVER_FILE, 219);
+        CGS_ASSERT_STREAM_AT(rw::math::vpu::IsOrthogonal3x3(lpVehicle->GetTransform(), 0.1f),
+            "Slerped race car transform is not orthogonal", CGS_ARTIST_BRNVEHICLEDRIVER_FILE, 220);
 
         --mi8NumOfInterpSteps;
     }
@@ -353,23 +319,17 @@ namespace Vehicle
 
         // The graphics transform, moved onto the physics body's centre of mass (DWARF: the three
         // operator*<VectorAxisX/Y/Z> products, two operator+ and the WAxis() operator+=).
-        const Vector3 lComOffset = lpVehicle->GetSimpleAttribs()->mCOMOffset;                // lvx +0x670
+        Vector3 lComOffset = lpVehicle->GetSimpleAttribs()->mCOMOffset;                      // :263, lvx +0x670
         mCatchupTargetTransform = lCatchupTransformGraphicsSpace;
-        const __vector4 lvCom = __lvx(&lComOffset, 0);
-        const __vector4 lvX = __lvx(&mCatchupTargetTransform.xAxis, 0);
-        const __vector4 lvY = __lvx(&mCatchupTargetTransform.yAxis, 0);
-        const __vector4 lvZ = __lvx(&mCatchupTargetTransform.zAxis, 0);
-        const __vector4 lvTranslation = __lvx(&mCatchupTargetTransform.wAxis, 0);
-        const __vector4 lvYCom = __vmulfp(lvY, __vspltw(lvCom, 1));
-        const __vector4 lvXYCom = __vmaddfp(lvX, __vspltw(lvCom, 0), lvYCom);
-        const __vector4 lvComMove = __vmaddfp(lvZ, __vspltw(lvCom, 2), lvXYCom);
-        __stvx(__vaddfp(lvTranslation, lvComMove), &mCatchupTargetTransform.wAxis, 0);
+        mCatchupTargetTransform.wAxis += mCatchupTargetTransform.xAxis * lComOffset.X()
+                                         + mCatchupTargetTransform.yAxis * lComOffset.Y()
+                                         + mCatchupTargetTransform.zAxis * lComOffset.Z();
 
         // Too far to interpolate: snap instead. (DWARF lvfSquaredInterpDist, a VecFloat on the
         // console; the host MagnitudeSquared is scalar.)
-        const Vector3 lCurrentPos = lpVehicle->GetTransform().wAxis;                         // lvx +0x40
-        const Vector3 lTargetPos  = mCatchupTargetTransform.wAxis;
-        const VecFloat lvfSquaredInterpDist = vpu::MagnitudeSquared(lTargetPos - lCurrentPos);
+        Vector3 lCurrentPos = lpVehicle->GetTransform().wAxis;                         // lvx +0x40
+        Vector3 lTargetPos  = mCatchupTargetTransform.wAxis;
+        VecFloat lvfSquaredInterpDist = vpu::MagnitudeSquared(lTargetPos - lCurrentPos);
         if (lvfSquaredInterpDist > KVF_MAX_VEHICLE_INTERP_DIST_SQ)                            // vcmpgtfp.
         {
             lbSnapToPosition = true;
@@ -396,11 +356,10 @@ namespace Vehicle
 
             mi8NumOfInterpSteps = ki8NumNetworkSlerpSteps;
 
-            Matrix44Affine lIdentity;
-            lIdentity.SetIdentity();
+            // DWARF :301 / :302; GetMatrix44Affine_Identity and One / steps are its calls.
             VecFloat lvfDummyAngleOut;
-            mSlerpTransform = vpu::SLerp(lIdentity, mSlerpTransform,
-                                         1.0f / static_cast<f32>(ki8NumNetworkSlerpSteps),
+            VecFloat lvfSlerpFraction = vpu::GetVecFloat_One() / VecFloat(static_cast<f32>(ki8NumNetworkSlerpSteps));
+            mSlerpTransform = vpu::SLerp(vpu::GetMatrix44Affine_Identity(), mSlerpTransform, lvfSlerpFraction,
                                          lvfDummyAngleOut);                                            // 0x825FF6C4
             mSlerpTransform = vpu::OrthoNormalize3x3(mSlerpTransform);                              // 0x825FF6F4
             CGS_ASSERT_AT(vpu::IsValid(mSlerpTransform), "RwMathVPU::IsValid( mSlerpTransform )", CGS_ARTIST_BRNVEHICLEDRIVER_FILE, 325);     // :325

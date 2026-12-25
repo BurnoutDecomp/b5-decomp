@@ -218,7 +218,7 @@ void VehicleOutputInterface::UpdateRaceCarState(s32 liRaceCarIndex,
     lpState->mi8LastAttackersRaceCarIndex = lpVehiclePhysics->mi8LastAttackersRaceCarIndex;
     lpState->mi8LastContactedRaceCar      = lpVehiclePhysics->mi8LastContactedRaceCar;
     lpState->mfTimeSinceLastRaceCarContact =
-        lpVehiclePhysics->mvPropSpeedMaintainAlongZ_PropSpeedMaintainAlongVel_TimeSinceLastRaceCarContact_SolvePenetrationWeightFactor.Z();
+        lpVehiclePhysics->GetTimeSinceLastRaceCarContact();
     lpState->mCarAssetAttribKey = lpVehiclePhysics->mpAttribs->mAttribsKey;
 
     // ---- THE POSE (0x825EC8F8..0x825EC944) ------------------------------------------------------
@@ -229,14 +229,14 @@ void VehicleOutputInterface::UpdateRaceCarState(s32 liRaceCarIndex,
     lpState->mAngularVelocity = lpVehiclePhysics->GetAngularVelocity();
 
     // ---- the speed / drive-envelope block (0x825EC958..0x825EC9E0) -------------------------------
-    lpState->mfSpeedMPH         = lpVehiclePhysics->GetSpeedMPH().GetFloat();
-    lpState->mfMaxSpeedMPH      = lpVehiclePhysics->mpAttribs->mBaseAttribs.mvMass_TimeForFullBrakeRecip_MaxSpeed_DownForce.Z();
+    lpState->mfSpeedMPH         = lpVehiclePhysics->GetSpeedMPH();
+    lpState->mfMaxSpeedMPH      = lpVehiclePhysics->mpAttribs->mBaseAttribs.GetMaxSpeed();
     lpState->mfMaxBoostSpeedMPH =
-        lpVehiclePhysics->mpAttribs->mBoostAttribs.mvBoostBase_MaxBoostSpeed_BoostLinearDrag_NormalBoostHeightOffset.Y();
+        lpVehiclePhysics->mpAttribs->mBoostAttribs.GetMaxBoostSpeed();
     lpState->mfAbsDriftScale    =
-        std::fabs(lpVehiclePhysics->mvSpare_MaintainedSpeed_NeutralControlTime_DriftScale.GetComponent(3));
+        lpVehiclePhysics->GetAbsDriftScale();
     lpState->mfTimeInAir        =
-        lpVehiclePhysics->mvTimeStandingStill_CoolDown_TimeWithoutTraction_TimeWithTraction.Z();
+        lpVehiclePhysics->GetTimeInAir();
 
     // ---- the four contact/deformation latches (0x825EC9E4..0x825ECA00) ---------------------------
     lpState->mbIsWedgedInWorld    = lpVehiclePhysics->mbIsWedgedInWorld;
@@ -248,9 +248,7 @@ void VehicleOutputInterface::UpdateRaceCarState(s32 liRaceCarIndex,
     // `lbz r11,0x1352 ; beq -> stfs 0.0f` else `vspltw lane 2 ; vmaxfp v0,v0,0 ; stfs`.
     if (lpVehiclePhysics->mu8DriftState != VehiclePhysics::eDriftState_None)
     {
-        const f32 lfTimeDrifting =
-            lpVehiclePhysics->mvTimeToReachTargetDriftSlipRecip_StartSlip_TimeDrifting_BrakeScale.Z();
-        lpState->mfTimeDrifting = (lfTimeDrifting > 0.0f) ? lfTimeDrifting : 0.0f;   // vmaxfp against 0
+        lpState->mfTimeDrifting = rw::math::vpu::Max(lpVehiclePhysics->GetTimeDrifting(), rw::math::vpu::GetVecFloat_Zero());
     }
     else
     {
@@ -268,7 +266,7 @@ void VehicleOutputInterface::UpdateRaceCarState(s32 liRaceCarIndex,
 
     // ---- boost + crash latches (0x825ECA88..0x825ECAE8) -------------------------------------------
     lpState->mfTimeBoosting =
-        lpVehiclePhysics->mvSideForceMag_TimeBoosting_TimeSinceLastBoostKick_CurrentBoostKickTime.Y();
+        lpVehiclePhysics->GetTimeBoosting();
     lpState->mbCrashing          = lpVehiclePhysics->IsCrashing();
     lpState->mbStartedDeforming  = lpVehiclePhysics->HasStartedDeforming();
     lpState->mbIsFatalyCrashing  = lpVehiclePhysics->IsFatallyCrashing();
@@ -276,7 +274,7 @@ void VehicleOutputInterface::UpdateRaceCarState(s32 liRaceCarIndex,
     if (lpVehiclePhysics->IsCrashing())
     {
         lpState->mfTimeCrashing =
-            lpVehiclePhysics->mvSpeedOnLastCrashMPH_TimeCrashing_CounterSteerSideMag_Spare.Y();
+            lpVehiclePhysics->GetTimeCrashing();
     }
     else
     {
@@ -288,11 +286,10 @@ void VehicleOutputInterface::UpdateRaceCarState(s32 liRaceCarIndex,
 
     // ---- the powertrain block (0x825ECB14..0x825ECC3C) --------------------------------------------
     lpState->mfRPM  = lpVehiclePhysics->mEngine.GetRPM();
-    const s32 liGear = lpVehiclePhysics->mEngine.GetGear();
-    lpState->mi8Gear = static_cast<s8>(liGear);
-    lpState->mfUpShiftRPM   = lpVehiclePhysics->mpAttribs->mEngineAttribs.GetGearUpRPM(liGear);
+    lpState->mi8Gear = static_cast<s8>(lpVehiclePhysics->mEngine.GetGear());
+    lpState->mfUpShiftRPM   = lpVehiclePhysics->mpAttribs->mEngineAttribs.GetGearUpRPM(lpVehiclePhysics->mEngine.GetGear());
     lpState->mfDownShiftRPM =
-        lpVehiclePhysics->mpAttribs->mEngineAttribs.mvDifferential_TransmissionEfficiency_EngineResistance_GearDownRPM.GetComponent(3);
+        lpVehiclePhysics->GetDownShiftRPM();
     for (s32 liRatio = 0; liRatio < VehicleAttribs::EngineAttribs::KI_MAX_NUM_GEARS; ++liRatio)
     {
         lpState->mafGearRatios[liRatio] = lpVehiclePhysics->mpAttribs->mEngineAttribs.GetGearRatio(liRatio);
@@ -303,75 +300,44 @@ void VehicleOutputInterface::UpdateRaceCarState(s32 liRaceCarIndex,
     lpState->mbIsDriveable = !lpVehiclePhysics->GetDeformedBeyondDriveTimeLimitsInCrash();
 
     // ---- THE WHEEL LOOP (0x825ECC6C..0x825ECEBC) ---------------------------------------------------
-    const Matrix44Affine lPhysicsTransform = lpVehiclePhysics->GetTransform();
-
-    for (s32 liWheel = 0; liWheel < eNumDrivenWheels; ++liWheel)
+    for (s32 liIndex = 0; liIndex < eNumDrivenWheels; ++liIndex)   // DWARF :204
     {
-        const Wheel&     lrWheel     = lpVehiclePhysics->GetWheel(static_cast<EVehicleDrivenWheel>(liWheel));
-        WheelLite&       lrWheelLite = lpState->maWheels[liWheel];
+        WheelLite&   lLiteWheel = lpState->maWheels[liIndex];                                                 // :208
+        const Wheel& lWheel     = lpVehiclePhysics->GetWheel(static_cast<EVehicleDrivenWheel>(liIndex));      // :209
 
-        lrWheelLite.mVelocity          = lrWheel.mBodyPointVelocity;
-        lrWheelLite.mfRadiansPerSecond = lrWheel.mIntegrationVariables.X();
-        lrWheelLite.mfRotation         = lrWheel.mIntegrationVariables.Z();
-        lrWheelLite.mfRadius           = lrWheel.mSlipVariables.GetComponent(3);
-        lrWheelLite.mfSkidFactor       = lrWheel.mSlipVariables.Z();
+        lLiteWheel.mVelocity          = lWheel.mBodyPointVelocity;
+        lLiteWheel.mfRadiansPerSecond = lWheel.GetAngularVelocity();
+        lLiteWheel.mfRadius           = lWheel.GetRadius();
+        lLiteWheel.mfRotation         = lWheel.GetRotation();
+        lLiteWheel.mfSkidFactor       = lWheel.GetSkidFactor();
+        lLiteWheel.mfSuspensionHeight = lWheel.GetSuspensionHeight();
+        lLiteWheel.mbAttached         = !lWheel.IsDetached();
+        lLiteWheel.mfWheelLongSpeed   = lWheel.GetLongSpeed();
+        lLiteWheel.mfRoadLatSpeed     = lWheel.GetRoadLatSpeed();
+        lLiteWheel.mfRoadLongSpeed    = lWheel.GetRoadLongSpeed();
+        lLiteWheel.mbHasTraction      = lWheel.HasTraction();
 
-        // The suspension height, normalised by whichever travel limit the wheel is inside.
-        const f32 lfWheelHeight = lrWheel.mPosition.Y();
-        const f32 lfTravel      = (lfWheelHeight >= 0.0f)
-                                      ? lrWheel.mSuspensionAndInertiaVariables.Y().GetFloat()
-                                      : lrWheel.mSuspensionAndInertiaVariables.X().GetFloat();
-        lrWheelLite.mfSuspensionHeight = std::fabs(lfWheelHeight) / lfTravel;
+        // The car stays driveable only while every wheel is attached.
+        lpState->mbIsDriveable &= lWheel.IsAttached();
 
-        lrWheelLite.mbAttached        = (lrWheel.mu8State != KU8_WHEEL_STATE_DETACHED);
-        lrWheelLite.mfWheelLongSpeed  = lrWheel.mSpeedAndMassOnWheelVariables.GetComponent(3);
-        lrWheelLite.mfRoadLatSpeed    = lrWheel.mSpeedAndMassOnWheelVariables.Y();
-        lrWheelLite.mfRoadLongSpeed   = lrWheel.mSpeedAndMassOnWheelVariables.X();
-        lrWheelLite.mbHasTraction     = lrWheel.mbHasTraction;
-
-        // `and r9, r9, r14` -- the car stays driveable only while every wheel is in state 0.
-        lpState->mbIsDriveable = lpState->mbIsDriveable
-                                && (lrWheel.mu8State == KU8_WHEEL_STATE_DRIVEABLE);
-
-        // The road contact, with the position replaced by the world-space traction point.
-        lrWheelLite.mRoadContact.mNormal                 = lrWheel.mRoadContact.mNormal;
-        lrWheelLite.mRoadContact.mfLineDistanceToRoad    = lrWheel.mRoadContact.mfLineDistanceToRoad;
-        lrWheelLite.mRoadContact.mCollisionTag           = lrWheel.mRoadContact.mCollisionTag;
-        lrWheelLite.mRoadContact.mbIsOnGround            = lrWheel.mRoadContact.mbIsOnGround;
-        lrWheelLite.mRoadContact.mbWasOnGroundLastUpdate = lrWheel.mRoadContact.mbWasOnGroundLastUpdate;
-        lrWheelLite.mRoadContact.mbLineTestIsValid       = lrWheel.mRoadContact.mbLineTestIsValid;
-        // mbIsCloseToGround is deliberately NOT copied -- the console does not copy it (there is
-        // no store to WheelLite+42 anywhere in this function). Reproduced as-is.
-        lrWheelLite.mRoadContact.mPosition = rw::math::vpu::TransformPoint(
-            lpVehiclePhysics->GetLocalTractionPoint(static_cast<u8>(liWheel)),
-            lPhysicsTransform);
+        // The road contact, its position replaced by the world-space traction point. The console leaves
+        // mbIsCloseToGround alone (there is no store to WheelLite+42 anywhere in this function).
+        Wheel::RoadContact lRoadContact = lWheel.GetRoadContact();                                            // :122
+        lLiteWheel.mRoadContact.mfLineDistanceToRoad    = lRoadContact.mfLineDistanceToRoad;
+        lLiteWheel.mRoadContact.mNormal                 = lRoadContact.mNormal;
+        lLiteWheel.mRoadContact.mbLineTestIsValid       = lRoadContact.mbLineTestIsValid;
+        lLiteWheel.mRoadContact.mbIsOnGround            = lRoadContact.mbIsOnGround;
+        lLiteWheel.mRoadContact.mCollisionTag           = lRoadContact.mCollisionTag;
+        lLiteWheel.mRoadContact.mbWasOnGroundLastUpdate = lRoadContact.mbWasOnGroundLastUpdate;
+        lLiteWheel.mRoadContact.mPosition = rw::math::vpu::TransformPoint(
+            lpVehiclePhysics->GetLocalTractionPoint(static_cast<u8>(liIndex)), lpVehiclePhysics->GetTransform());
     }
 
-    // ---- THE ABOVE-GROUND REBASE (0x825ECEC0..0x825ECF48) ------------------------------------------
-    {
-        const AboveGroundTestResult& lrSource = *lpVehiclePhysics->GetAboveGroundTestResult();
-
-        // delta == this frame's translation minus the previous frame's (the console differences
-        // mTransform.wAxis against mPreviousTransform.wAxis directly).
-        Vector3 lvDelta;
-        lvDelta.X() = lPhysicsTransform.wAxis.X() - lpVehiclePhysics->mPreviousTransform.wAxis.X();
-        lvDelta.Y() = lPhysicsTransform.wAxis.Y() - lpVehiclePhysics->mPreviousTransform.wAxis.Y();
-        lvDelta.Z() = lPhysicsTransform.wAxis.Z() - lpVehiclePhysics->mPreviousTransform.wAxis.Z();
-        lvDelta.GetComponent(3) = 0.0f;
-
-        AboveGroundTestResult& lrDest = lpState->mAboveGroundTestResult;
-        lrDest.mIntersectionPosition.X() = lrSource.mIntersectionPosition.X() + lvDelta.X();
-        lrDest.mIntersectionPosition.Y() = lrSource.mIntersectionPosition.Y() + lvDelta.Y();
-        lrDest.mIntersectionPosition.Z() = lrSource.mIntersectionPosition.Z() + lvDelta.Z();
-        lrDest.mIntersectionPosition.GetComponent(3) = lrSource.mIntersectionPosition.GetComponent(3);
-        lrDest.mIntersectionNormal     = lrSource.mIntersectionNormal;
-        lrDest.mCollisionTag           = lrSource.mCollisionTag;
-        lrDest.mfVerticalDistance      = lrSource.mfVerticalDistance + lvDelta.Y();
-        lrDest.mbValid                 = lrSource.mbValid;
-
-        // The second correction: from the PHYSICS pose to the GRAPHICS pose just published.
-        lrDest.mfVerticalDistance -= (lPhysicsTransform.wAxis.Y() - lpState->mTransform.wAxis.Y());
-    }
+    // The above-ground result moves with this frame's displacement, then its height goes from the physics pose to the
+    // graphics pose published above.
+    lpState->mAboveGroundTestResult.SetFrom(lpVehiclePhysics->GetFrameDisplacement(), lpVehiclePhysics->GetAboveGroundTestResult());
+    Vector3 lSpaceOffset = lpVehiclePhysics->GetTransform().Pos() - lpState->mTransform.Pos();                // :242
+    lpState->mAboveGroundTestResult.mfVerticalDistance = lpState->mAboveGroundTestResult.mfVerticalDistance - lSpaceOffset.Y();
 
     // ---- the two flags the console writes unconditionally (0x825ECF64 / 0x825ECF6C) ---------------
     lpState->mbForceReset              = lbForceReset;
@@ -389,8 +355,8 @@ void VehicleOutputInterface::UpdateRaceCarState(s32 liRaceCarIndex,
 
         // The console computes both dot products before branching (`vmsum3fp128`, 0x825ECFC4..0x825ECFF0); DWARF
         // :260/:261 name them lfXAngVel / lfZAngVel.
-        const f32 lfXAngVel = rw::math::vpu::Dot(lpState->mAngularVelocity, lPhysicsTransform.xAxis);
-        const f32 lfZAngVel = rw::math::vpu::Dot(lpState->mAngularVelocity, lPhysicsTransform.zAxis);
+        const f32 lfXAngVel = rw::math::vpu::Dot(lpState->mAngularVelocity, lpVehiclePhysics->GetTransform().Right());
+        const f32 lfZAngVel = rw::math::vpu::Dot(lpState->mAngularVelocity, lpVehiclePhysics->GetTransform().At());
 
         if (lbAllWheelsHaveTraction
             && lpState->mbIsDriveable
