@@ -93,8 +93,8 @@ namespace BrnEffects
 {
     namespace EffectsIO
     {
-        struct InputBuffer;
-        struct OutputBuffer;
+        class InputBuffer;
+        class OutputBuffer;
         struct DispatchInputBuffer;
     }
     class  RaceCarParticleEffectHelper;
