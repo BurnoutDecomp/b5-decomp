@@ -179,9 +179,18 @@ private:
     Vector4 mVecB;
 
 public:
-    // DWARF BrnEffectsUtils.h:142 / :151. Other-TU bodies.
-    void    Prepare(Vector4 lvA, Vector4 lvB);
-    Vector4 RandomInterpolate(CgsNumeric::Random &lrRandom);
+    // DWARF BrnEffectsUtils.h:142: header-inline like Vector3Randomiser::Prepare. EffectsModule::ProcessRaceCarContacts expands
+    // the two vector stores (0x822989F4..0x82298A0C).
+    void Prepare(Vector4 lvA, Vector4 lvB)
+    {
+        mVecA = lvA;
+        mVecB = lvB - lvA;
+    }
+    // DWARF BrnEffectsUtils.h:151: one draw for all four lanes, as Vector3Randomiser::RandomInterpolate.
+    Vector4 RandomInterpolate(CgsNumeric::Random &lrRandom)
+    {
+        return mVecA + mVecB * lrRandom.RandomVecFloat();
+    }
 
     // DWARF BrnEffectsUtils.h:163: header-inline like RandomiseXYZ, on RandomVector4. ARTIST's out-of-line copy is
     // 0x82277FB8 (`vmaddfp` mVecB * lRandomVec + mVecA, 0x822780BC).
