@@ -2933,8 +2933,7 @@ namespace BrnWorld
         // 0.01 s therefore yields NO recycle candidate and the broker fails -- i.e. a prop
         // or part cannot be evicted in the same ~frame it was admitted.
         //
-        // ⚠️ INFERENCE: only the NAME. No assert string or symbol attests one.
-        const f32 KF_MINIMUM_TIME_IN_SIM_BEFORE_RECYCLE = 0.01f;
+        // Written as a literal at its two uses: the unit's constant block (0x82014438..0x82014ABB) has no word for it.
 
         // ------------------------------------------------------------------
         // The seed value the two slot brokers write into their `evicted id` out-parameter
@@ -3014,7 +3013,7 @@ namespace BrnWorld
         // ---- the pool is full: pick the longest-resident slot ------------------------
         // 0x822E1210..0x822E1544. f31 is seeded from flt_82002138 == 0.01f, so a slot whose
         // mfTimeInSim has not yet reached 0.01 s is never recycled.
-        f32 lfLongestTimeInSim = KF_MINIMUM_TIME_IN_SIM_BEFORE_RECYCLE;
+        f32 lfLongestTimeInSim = 0.01f;
         s32 liRecycleIndex     = -1;
 
         for ( s32 liSlot = 0; liSlot < static_cast<s32>( KU_MAX_PHYSICAL_PROPS ); ++liSlot )
@@ -3098,7 +3097,7 @@ namespace BrnWorld
         }
 
         // ---- the pool is full: pick the longest-resident slot ------------------------
-        f32 lfLongestTimeInSim = KF_MINIMUM_TIME_IN_SIM_BEFORE_RECYCLE;   // flt_82002138
+        f32 lfLongestTimeInSim = 0.01f;   // flt_82002138
         s32 liRecycleIndex     = -1;
 
         for ( s32 liSlot = 0; liSlot < static_cast<s32>( KU_MAX_PHYSICAL_PARTS ); ++liSlot )

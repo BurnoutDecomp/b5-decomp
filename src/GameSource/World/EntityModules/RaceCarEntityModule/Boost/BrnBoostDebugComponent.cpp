@@ -9,11 +9,10 @@ namespace BrnWorld
 {
     void BoostDebugComponent::Construct(RaceCarEntityModule* lpRaceCarEntityModule)
     {
-        // ARTIST822FD904 calls the empty ICF body8284CB38; it does not
-        // clear the generic base's active flag or list link here.
+        CgsDev::DebugComponent::Construct();   // 0x822FD904, folded with the empty body at 0x8284CB38
         mpRaceCarEntityModule = lpRaceCarEntityModule;
-        miBoostRules = 1;
         miActionTextModifiedTime = 0;
+        miBoostRules = 1;
     }
 
     void BoostDebugComponent::Destruct()

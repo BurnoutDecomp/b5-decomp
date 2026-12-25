@@ -25,7 +25,8 @@ const WorldEntityModule* CollisionDebugComponent::spWorldEntityModule = 0; // dw
 namespace
 {
     // ARTIST 0x822D8D34 indexes dword_82CDB660 with liPolyIndex modulo 16.
-    const u32 KAU_ZONE_COLOURS[16] =
+    // Not const: it stands in the initialised data.
+    u32 KAU_ZONE_COLOURS[16] =
     {
         0x208080FFu, 0x2000FFFFu, 0x2080FF80u, 0x20FF0000u,
         0x20400080u, 0x20808040u, 0x20FFFF00u, 0x200080FFu,

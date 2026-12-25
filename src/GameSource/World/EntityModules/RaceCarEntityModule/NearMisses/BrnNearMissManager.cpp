@@ -169,10 +169,10 @@ void BrnWorld::NearMissManager::Update(f32 lfTimeStep, GameEventQueue* lpEventQu
         mbFailedNearMissChain = false;
     }
 
-    // Traffic near list: replay each previous-frame near vehicle.
-    for (u32 luIndex = 0; luIndex < mTrafficNearMissData.GetNumPreviousFrameNearElements(); ++luIndex)
+    // The traffic of the previous frame that has gone: a near miss unless something else happened to it.
+    for (u32 luPreviousIndex = 0; luPreviousIndex < mTrafficNearMissData.GetNumPreviousFrameNearElements(); ++luPreviousIndex)
     {
-        const u32 luEntityId = mTrafficNearMissData.GetPreviousFrameNearElement(luIndex);
+        const u32 luEntityId = mTrafficNearMissData.GetPreviousFrameNearElement(luPreviousIndex);
         if (!mbCrashing)
         {
             if (!mTrafficNearMissData.IsContainedInNearArray(luEntityId)
@@ -180,19 +180,23 @@ void BrnWorld::NearMissManager::Update(f32 lfTimeStep, GameEventQueue* lpEventQu
                 && !mTrafficNearMissData.IsRecentTrafficCheck(luEntityId)
                 && !mTrafficNearMissData.IsRecentContacted(luEntityId))
             {
-                const ENearMissType leType = mTrafficNearMissData.HasRecentlyCrashed(luEntityId)
-                    ? E_NEAR_MISS_TYPE_CRASHESCAPE_TRAFFIC
-                    : E_NEAR_MISS_TYPE_NORMAL_TRAFFIC;
-                NearMissEvent(leType, luEntityId, lpEventQueue, lpBoostManager);
+                if (mTrafficNearMissData.HasRecentlyCrashed(luEntityId))
+                {
+                    NearMissEvent(E_NEAR_MISS_TYPE_CRASHESCAPE_TRAFFIC, luEntityId, lpEventQueue, lpBoostManager);
+                }
+                else
+                {
+                    NearMissEvent(E_NEAR_MISS_TYPE_NORMAL_TRAFFIC, luEntityId, lpEventQueue, lpBoostManager);
+                }
                 mTrafficNearMissData.RememberNearMiss(luEntityId);
             }
         }
     }
 
-    // Race-car near list.
-    for (u32 luIndex = 0; luIndex < mRaceCarNearMissData.GetNumPreviousFrameNearElements(); ++luIndex)
+    // The same for the race cars.
+    for (u32 luPreviousIndex = 0; luPreviousIndex < mRaceCarNearMissData.GetNumPreviousFrameNearElements(); ++luPreviousIndex)
     {
-        const u32 luEntityId = mRaceCarNearMissData.GetPreviousFrameNearElement(luIndex);
+        const u32 luEntityId = mRaceCarNearMissData.GetPreviousFrameNearElement(luPreviousIndex);
         if (!mbCrashing)
         {
             if (!mRaceCarNearMissData.IsContainedInNearArray(luEntityId)
@@ -200,10 +204,14 @@ void BrnWorld::NearMissManager::Update(f32 lfTimeStep, GameEventQueue* lpEventQu
                 && !mRaceCarNearMissData.IsRecentContacted(luEntityId)
                 && !mRaceCarNearMissData.IsRecentlyTakeDown(luEntityId))
             {
-                const ENearMissType leType = mRaceCarNearMissData.HasRecentlyCrashed(luEntityId)
-                    ? E_NEAR_MISS_TYPE_CRASHESCAPE_OTHERRACECAR
-                    : E_NEAR_MISS_TYPE_NORMAL_OTHERRACECAR;
-                NearMissEvent(leType, luEntityId, lpEventQueue, lpBoostManager);
+                if (mRaceCarNearMissData.HasRecentlyCrashed(luEntityId))
+                {
+                    NearMissEvent(E_NEAR_MISS_TYPE_CRASHESCAPE_OTHERRACECAR, luEntityId, lpEventQueue, lpBoostManager);
+                }
+                else
+                {
+                    NearMissEvent(E_NEAR_MISS_TYPE_NORMAL_OTHERRACECAR, luEntityId, lpEventQueue, lpBoostManager);
+                }
                 mRaceCarNearMissData.RememberNearMiss(luEntityId);
             }
         }

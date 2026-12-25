@@ -94,9 +94,9 @@ bool RaceCar::Prepare()
     mbCarSelectAllowedInGameMode = false;
     miRivalIndex                 = -1;
     miRivalDistrict              = -1;
-    mPreviousPosition.SetZero();
     mbToBeResetOnTrack  = false;
     meResetOnTrackType  = BrnAI::E_RESET_TYPE_INVALID;
+    mPreviousPosition.SetZero();
     mfResetOnTrackSpeed = 0.0f;
     mbIsDispersing      = false;
     miOpponentIndex     = -1;

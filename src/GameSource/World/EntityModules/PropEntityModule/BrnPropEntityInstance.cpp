@@ -41,6 +41,9 @@ namespace BrnWorld
     const f32 KF_PROP_ANIM_SPEED_SCALE      = BrnPhysics::Props::KI_PROP_ANIM_MAXSPEED - BrnPhysics::Props::KI_PROP_ANIM_MINSPEED;
     const f32 KF_HALF_PROP_ANIM_SPEED_SCALE = KF_PROP_ANIM_SPEED_SCALE * 0.5f;
     const f32 KF_ONE_OVER_64                = 0.015625f;
+    const f32 KF_ANIMATION_HYSTERESIS       = 3.0f;    // :31, no word of its own in ARTIST
+    const f32 KF_MINIMUM_SPEED_FOR_EASE_IN  = 0.1f;    // :32, 0x82014AB4
+    const f32 KF_EASE_IN_START_PLACE        = 0.75f;   // :33, 0x82014AB8
 
 
     // @ 0x822A9D38. Speed-modulation ease curve for an animated prop swinging between its
@@ -74,16 +77,16 @@ namespace BrnWorld
         lOffset = lTrueAngle - lMidPoint;
         lNormalisedPos = (lOffset * 2.0f) / lRange;
 
-        if (lNormalisedPos > -0.75f && lNormalisedPos < 0.75f)
+        if (lNormalisedPos > -KF_EASE_IN_START_PLACE && lNormalisedPos < KF_EASE_IN_START_PLACE)
         {
             return 1.0f;
         }
 
-        lAttenuation = rw::math::fpu::Abs(1.0f - (rw::math::fpu::Abs(lNormalisedPos) - 0.75f) * 4.0f);
+        lAttenuation = rw::math::fpu::Abs(1.0f - (rw::math::fpu::Abs(lNormalisedPos) - KF_EASE_IN_START_PLACE) * 4.0f);
 
-        if (lAttenuation < 0.1f)
+        if (lAttenuation < KF_MINIMUM_SPEED_FOR_EASE_IN)
         {
-            lAttenuation = 0.1f;
+            lAttenuation = KF_MINIMUM_SPEED_FOR_EASE_IN;
         }
         else if (lAttenuation > 1.0f)
         {

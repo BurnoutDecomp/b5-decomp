@@ -41,9 +41,8 @@ namespace BrnWorld
 namespace
 {
     // The X360-baked source path stamped into every assert in this TU (preserved verbatim).
-    const char* const KAC_FILE =
-        "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\"
-        "../World/EntityModules/TriggerEntityModule/BrnTriggerEntityModule.cpp";
+    // A literal at each use: ARTIST's unit holds no pointer word for it.
+#define KAC_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/EntityModules/TriggerEntityModule/BrnTriggerEntityModule.cpp"
 
     // E_ENTITYTYPE_TRIGGER -- the EntityId OWNER stamped on every trigger's scene entity.
     // X360 ProcessLineTestFineResult asserts each hit's owner == 4. FLAG: value pinned == 4 from
@@ -750,3 +749,4 @@ void TriggerEntityModule::PostSceneUpdate( CgsModule::IOBufferStack* /*lpInputBu
     lpOutput->UnlockForWrite();
 }
 }
+#undef KAC_FILE

@@ -39,10 +39,10 @@ namespace BrnWorld
         // Inlined by RaceCarEntityModule::Construct at 0x822FDA2C..0x822FDA3C.
         void Construct()
         {
-            meState = E_AIR_STATE_NONE;
-            mfTimeSinceLastAir = 0.0f;
-            mfPreviousAirTime = 0.0f;
             mfTotalAirTime = 0.0f;
+            mfPreviousAirTime = 0.0f;
+            mfTimeSinceLastAir = 0.0f;
+            meState = E_AIR_STATE_NONE;
         }
 
         // @ 0x822F8C88 -- step the air-time state machine for one PostPhysics frame and emit

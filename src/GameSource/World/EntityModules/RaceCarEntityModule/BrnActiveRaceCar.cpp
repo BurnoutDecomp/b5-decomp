@@ -2696,23 +2696,15 @@ void ActiveRaceCar::AddToScene(
 // ============================================================================
 rw::collision::BoxVolume* ActiveRaceCar::GetPropCollisionBox(void* lpVolumeBuffer)
 {
-    const Vector3& lrMin = mDeformedBBox.mMin;
-    const Vector3& lrMax = mDeformedBBox.mMax;
-    const Vector3& lrComOffset = mPhysicsState.mComOffset;
-    const VecFloat lHalf( 0.5f );
-    const Vector3 lCentre( __vmulfp( __vaddfp( lrMin.mV, lrMax.mV ), lHalf.mV ) );
-    Vector3 lHalfExtents( __vsubfp( lrMax.mV, lCentre.mV ) );
-    Vector3 lPos( __vmaddfp( __vaddfp( lrMin.mV, lrMax.mV ), lHalf.mV, lrComOffset.mV ) );
+    Vector3 lHalfExtents = mDeformedBBox.GetHalfExtents();
+    Vector3 lPos         = mDeformedBBox.GetCentrePos() + mPhysicsState.mComOffset;
 
-    const f32 lfBoxHeightAboveRoad =
-        ( mCentreOfMassTransform.wAxis.GetY().GetFloat() + lCentre.GetY().GetFloat() )
-        - lHalfExtents.GetY().GetFloat();
-    const f32 lfExtraHeightForWheels =
-        ( lfBoxHeightAboveRoad != lfBoxHeightAboveRoad ) ? lfBoxHeightAboveRoad
-        : ( ( lfBoxHeightAboveRoad > 0.0f ) ? lfBoxHeightAboveRoad : 0.0f );
-    const f32 lfHalfExtraHeight = ( lfExtraHeightForWheels + KVF_BOX_Y_PADDING.GetFloat() ) * 0.5f;
-    lHalfExtents.SetY( lHalfExtents.GetY().GetFloat() + lfHalfExtraHeight );
-    lPos.SetY( lPos.GetY().GetFloat() - lfHalfExtraHeight );
+    // How far the box's floor stands above the road: the box reaches down by that much, never up.
+    const VecFloat lBoxHeightAboveRoad = mCentreOfMassTransform.wAxis.Y() + mDeformedBBox.GetCentrePos().Y() - lHalfExtents.Y();
+    const VecFloat lvfHalfExtraHeight = ( rw::math::vpu::Max( lBoxHeightAboveRoad, rw::math::vpu::GetVecFloat_Zero() ) + KVF_BOX_Y_PADDING )
+                                        * rw::math::vpu::GetVecFloat_Half();
+    lHalfExtents.Y() += lvfHalfExtraHeight;
+    lPos.Y() -= lvfHalfExtraHeight;
 
     rw::Resource lVolumeResource;
     lVolumeResource.m_baseResources[0] = lpVolumeBuffer;

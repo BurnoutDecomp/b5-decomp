@@ -116,9 +116,9 @@ public:
         u32 luField;
         for (luField = 0; tuCount / kuNumberOfBitsInBitField > luField; ++luField)
         {
-            u64 lxBits = maxBits[luThisBitArrayBitfieldIndex + luField] >> luShiftDown;
-            lxBits |= maxBits[luThisBitArrayBitfieldIndex + luField + 1] << luShiftUp;
-            lpResult->SetBitField(luField, lxBits);
+            // The low word is loaded and shifted first (0x822BCB60..0x822BCB78): one index, two reads.
+            const u32 luIndex = luThisBitArrayBitfieldIndex + luField;
+            lpResult->SetBitField(luField, (maxBits[luIndex] >> luShiftDown) | (maxBits[luIndex + 1] << luShiftUp));
         }
 
         const u32 luBitsLeft = tuCount & kuBitsInBitFieldMask;

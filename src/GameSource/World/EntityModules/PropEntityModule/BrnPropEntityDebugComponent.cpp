@@ -64,8 +64,8 @@ namespace BrnWorld
     namespace
     {
         // World-space render distances (the squared form is what the X360 compares).
-        const f32 KF_MAX_DIST_FOR_VOLUME_RENDERING = 30.0f;
-        const f32 KF_MAX_DIST_FOR_STAT_RENDERING   = 20.0f;
+        const f32 KF_MAX_DIST_FOR_STAT_RENDERING   = 20.0f;   // DWARF :29, ARTIST 0x82014AA8
+        const f32 KF_MAX_DIST_FOR_VOLUME_RENDERING = 30.0f;   // :30, 0x82014AAC
 
         // RwMath::IsValid(transform): every lane of all four rows is finite (the X360
         // per-row, per-lane vcmpeqfp self-compare == "not NaN", ANDed over the four rows).

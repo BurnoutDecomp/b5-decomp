@@ -282,7 +282,7 @@ namespace BrnWorld
             lVolumeInstanceId.SetPropEntityId( lEntityId );
             CGS_ASSERT_AT( !lpProp->IsSmashed(), "!lpProp->IsSmashed()", CGS_ARTIST_FILE_BRNPROPENTITYMODULE_CPP, 597 );
 
-            if ( lpProp->GetState() != E_PHYSICAL )
+            if ( !lpProp->IsPhysical() )
             {
                 if ( lpProp->IsAddedToContactGen() )
                 {

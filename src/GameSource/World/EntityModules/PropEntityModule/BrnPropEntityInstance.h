@@ -291,19 +291,13 @@ namespace BrnWorld
     // X360 (subfc/subfe carry trick) -> a plain unsigned compare here.
     inline bool PropEntityInstance::IsSmashed() const
     {
-        CGS_ASSERT_AT(mu8State < E_STATE_COUNT,
-            "mu8State < E_STATE_COUNT", CGS_ARTIST_BRNPROPENTITYINSTANCE_H, 653 /* ARTIST 0x822B82F0 */);
-
-        return mu8State >= E_SMASHED;
+        return GetState() >= E_SMASHED;   // its assert is GetState's, line 653 (ARTIST 0x822B82F0)
     }
 
     // @ 0x822B8338. True when the prop is in the plain physical state (state == E_PHYSICAL).
     inline bool PropEntityInstance::IsPhysical() const
     {
-        CGS_ASSERT_AT(mu8State < E_STATE_COUNT,
-            "mu8State < E_STATE_COUNT", CGS_ARTIST_BRNPROPENTITYINSTANCE_H, 653 /* ARTIST 0x822B8360 */);
-
-        return mu8State == E_PHYSICAL;
+        return GetState() == E_PHYSICAL;   // GetState's assert again (ARTIST 0x822B8360)
     }
 
     // @ 0x822A1B68. The one accessor the X360 kept out of line -- because of the range
