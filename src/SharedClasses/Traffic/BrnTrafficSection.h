@@ -390,3 +390,157 @@ inline f32 Section::CalcSignedDistanceAlongSection(f32 lfParamA, u32 luSegmentA,
 }
 
 } // namespace BrnTraffic
+
+// Bodies whose asserts name this header: the original keeps them here, so every caller sees them.
+#define CGS_BRNTRAFFICSECTION_H_BODY "d:\\p4\\b5_main\\burnout\\main\\code\\sharedclasses\\traffic\\BrnTrafficSection.h"
+
+namespace BrnTraffic
+{
+// ----------------------------------------------------------------------------
+// BrnTraffic::Neighbour::ConvertOurParameterToTheirs  @0x82705710 (EXPORT HOLE: named bl
+// sites in UpdateParams_UpdatePlan @0x82737CE8 and UpdateParams_HandleLaneChanges
+// @0x82725880, no per-function JSON). Body as in LegacySrc
+// (SharedClasses/Traffic/BrnTrafficSection.h:323), whose three asserts are kept.
+// ----------------------------------------------------------------------------
+inline f32 Neighbour::ConvertOurParameterToTheirs(f32 lfOurParam) const
+{
+    CGS_ASSERT_STREAM_AT(lfOurParam >= static_cast<f32>(muOurStartRung),
+                         "Parameter has a bad param for lane change: " << lfOurParam, CGS_BRNTRAFFICSECTION_H_BODY, 345);
+    CGS_ASSERT_STREAM_AT(lfOurParam < static_cast<f32>(muOurStartRung + muSharedLength),
+                         "Parameter has a bad param for lane change: " << lfOurParam, CGS_BRNTRAFFICSECTION_H_BODY, 346);
+
+    f32 lfTheirParam;
+    s32 liDelta = muTheirStartRung - muOurStartRung;
+    lfTheirParam = lfOurParam + static_cast<f32>(liDelta);
+
+    CGS_ASSERT_STREAM_AT(lfTheirParam >= 0.0f, "Param has negative param after lane change: " << lfTheirParam, CGS_BRNTRAFFICSECTION_H_BODY, 352);
+    return lfTheirParam;
+}
+}
+
+#undef CGS_BRNTRAFFICSECTION_H_BODY
+
+// Bodies whose asserts name this header: the original keeps them here, so every caller sees them.
+#define CGS_BRNTRAFFICSECTION_H_BODY "d:\\p4\\b5_main\\burnout\\main\\code\\sharedclasses\\traffic\\BrnTrafficSection.h"
+
+namespace BrnTraffic
+{
+    // BrnTraffic::Section::CalcParamFromStartParamAndDistanceAlongSection  @ 0x8270FF58
+    //   -> float32_t (f1), args f1 = lfStartParam, f2 = lfDistanceForward, r6 = the table.
+    // LegacySrc counterpart: BrnTrafficSection.h. THREE SHIP DIVERGENCES from it:
+    //   * the table is section-local, so the console indexes it with no muRungOffset;
+    //   * the forward walk stops one rung earlier (`luRung + 1 < GetNumSegments()`, 0x82710174);
+    //   * the local fraction is CLAMPED to [0.001, 0.999] (flt_82013F90 / flt_82008984,
+    //     0x827102EC..0x82710304) instead of only asserted about.
+    // The asserts' [-0.001, 1.001] window is flt_820BBDD0 / flt_820BBDCC.
+    inline f32 Section::CalcParamFromStartParamAndDistanceAlongSection(
+            f32 lfStartParam, f32 lfDistanceForward, const f32* lpafCumulativeLengths) const
+    {
+        // Locals are DWARF BrnTrafficSection.h:430..445 / :483. Every failure path streams its values, as ARTIST
+        // does at 0x82710000 (434), 0x82710204 (459), 0x8271032C (472), 0x8271042C (478), 0x82710528 (498) and
+        // 0x82710650 (511); the muNumRungs > 0 asserts (:368) belong to the header-inline GetNumSegments().
+        CGS_ASSERT_STREAM_AT(lfStartParam >= 0.0f && lfStartParam < static_cast<f32>(GetNumSegments()),
+                             "Out-of-range param: " << lfStartParam << ". Num rungs: " << muNumRungs,
+                             CGS_BRNTRAFFICSECTION_H_BODY, 434);
+        CGS_ASSERT_AT(lpafCumulativeLengths != NULL, "lpafCumulativeLengths != NULL",
+                      CGS_BRNTRAFFICSECTION_H_BODY, 435);
+
+        // 0x827100BC fctidz + the double-precision Floor idiom at 0x827100E0..0x82710118.
+        const u32 luStartRung  = static_cast<u32>(lfStartParam);
+        f32 lfLocalParam = lfStartParam - rw::math::fpu::Floor(lfStartParam);
+
+        f32 lfSegmentLength = lpafCumulativeLengths[luStartRung + 1] - lpafCumulativeLengths[luStartRung];
+        f32 lfReturnParam;
+
+        if (lfDistanceForward > 0.0f)
+        {
+            u32 luRung   = luStartRung + 1;
+            f32 lfLength = (1.0f - lfLocalParam) * lfSegmentLength;
+
+            while (lfLength < lfDistanceForward)
+            {
+                if ((luRung + 1) >= GetNumSegments())
+                {
+                    break;
+                }
+                lfSegmentLength = lpafCumulativeLengths[luRung + 1] - lpafCumulativeLengths[luRung];
+                lfLength += lfSegmentLength;
+                ++luRung;
+            }
+
+            lfReturnParam = static_cast<f32>(luRung);
+            CGS_ASSERT_STREAM_AT(lfReturnParam <= static_cast<f32>(GetNumSegments()),
+                                 "Estimation off the end (F): " << lfReturnParam << " vs " << GetNumSegments(),
+                                 CGS_BRNTRAFFICSECTION_H_BODY, 459);
+            CGS_ASSERT_AT(lfReturnParam >= 0.0f, "lfReturnParam >= 0.0f", CGS_BRNTRAFFICSECTION_H_BODY, 460);
+
+            if (lfLength > lfDistanceForward)
+            {
+                lfLocalParam = (lfLength - lfDistanceForward) / lfSegmentLength;
+                // -0.001f = 0x820BBDD0, 1.001f = 0x820BBDCC (the window ARTIST compares at 0x827102AC / 0x827102BC).
+                CGS_ASSERT_AT(lfLocalParam >= -0.001f && lfLocalParam <= 1.001f,
+                              "lfLocalParam >= -0.001f && lfLocalParam <= 1.001f",
+                              CGS_BRNTRAFFICSECTION_H_BODY, 466);
+
+                lfLocalParam = rw::math::fpu::Clamp(lfLocalParam, 0.001f, 0.999f);
+
+                lfReturnParam -= lfLocalParam;
+                CGS_ASSERT_STREAM_AT(lfReturnParam < static_cast<f32>(GetNumSegments()),
+                                     "Estimation off the end (FNL): " << lfReturnParam << " vs " << GetNumSegments()
+                                         << ", luStartRung=" << luStartRung << ", lfDistanceForward=" << lfDistanceForward
+                                         << ", lfLength=" << lfLength << ", lfLocalParam=" << lfLocalParam,
+                                     CGS_BRNTRAFFICSECTION_H_BODY, 472);
+            }
+            else
+            {
+                lfReturnParam -= 0.001f;
+                CGS_ASSERT_STREAM_AT(lfReturnParam < static_cast<f32>(GetNumSegments()),
+                                     "Estimation off the end (FL): " << lfReturnParam << " vs " << GetNumSegments(),
+                                     CGS_BRNTRAFFICSECTION_H_BODY, 478);
+            }
+        }
+        else
+        {
+            s32 liRung        = static_cast<s32>(luStartRung) - 1;
+            f32 lfLength      = lfLocalParam * lfSegmentLength;
+            const f32 lfBack  = -lfDistanceForward;
+
+            while (lfLength < lfBack)
+            {
+                if (liRung < 0)
+                {
+                    break;
+                }
+                lfSegmentLength = lpafCumulativeLengths[liRung + 1] - lpafCumulativeLengths[liRung];
+                lfLength += lfSegmentLength;
+                --liRung;
+            }
+
+            lfReturnParam = static_cast<f32>(static_cast<u32>(liRung + 1));
+            CGS_ASSERT_STREAM_AT(lfReturnParam < static_cast<f32>(GetNumSegments()),
+                                 "Estimation off the end (B): " << lfReturnParam << " vs " << GetNumSegments(),
+                                 CGS_BRNTRAFFICSECTION_H_BODY, 498);
+            CGS_ASSERT_AT(lfReturnParam >= 0.0f, "lfReturnParam >= 0.0f", CGS_BRNTRAFFICSECTION_H_BODY, 499);
+
+            if (lfLength > lfBack)
+            {
+                lfLocalParam = (lfLength + lfDistanceForward) / lfSegmentLength;
+                // -0.001f = 0x820BBDD0, 1.001f = 0x820BBDCC (the window ARTIST compares at 0x827102AC / 0x827102BC).
+                CGS_ASSERT_AT(lfLocalParam >= -0.001f && lfLocalParam <= 1.001f,
+                              "lfLocalParam >= -0.001f && lfLocalParam <= 1.001f",
+                              CGS_BRNTRAFFICSECTION_H_BODY, 505);
+
+                lfLocalParam = rw::math::fpu::Clamp(lfLocalParam, 0.001f, 0.999f);
+
+                lfReturnParam += lfLocalParam;
+                CGS_ASSERT_STREAM_AT(lfReturnParam < static_cast<f32>(GetNumSegments()),
+                                     "Estimation off the end (BL): " << lfReturnParam << " vs " << GetNumSegments(),
+                                     CGS_BRNTRAFFICSECTION_H_BODY, 511);
+            }
+        }
+
+        return lfReturnParam;
+    }
+}
+
+#undef CGS_BRNTRAFFICSECTION_H_BODY

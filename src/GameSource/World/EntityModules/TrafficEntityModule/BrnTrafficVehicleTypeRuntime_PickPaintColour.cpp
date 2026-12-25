@@ -1,20 +1,6 @@
-#define CGS_ARTIST_ABS_BRNTRAFFICVEHICLETYPERUNTIME_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\entitymodules\\trafficentitymodule\\BrnTrafficVehicleTypeRuntime.h"
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficVehicleTypeRuntime.h"
 
 #include <cstddef>   // offsetof, for the never-called _AssertLayout pin below
-#include "rw/core/stdc/util.h"
-
-// BrnTraffic::VehicleTypeRuntime::PickPaintColourForVehicle @ 0x827049A8
-//
-// Register map, with the 16-byte return going through the hidden sret pointer in r3:
-//   r3 sret (destination Vector4), r4 this, r5 luSeed, r6 liNumAvailableColours,
-//   r7 lpaPaintColours (Vector4 palette, 16-byte stride). The record reads are
-//   miNumPaintColours @+0x5C and maPaintColourIndices @+0x48, both lbz+extsb.
-//
-// The asm's branchless clamp (mask = (idx-max)>>31; res = (max & ~mask) | (mask & idx)) is
-// min(idx, max), reconstructed as the structured min. There is no lower clamp. The
-// lvx128/stvx128 pair is one 16-byte aligned Vector4 copy, reconstructed as a value copy.
-// Assert lines 134 and 135 are reproduced via CGS_ASSERT; the baked d:\p4 path is dropped.
 
 namespace BrnTraffic
 {
@@ -47,18 +33,6 @@ void VehicleTypeRuntime::_AssertLayout()
     CGS_STATIC_ASSERT((offsetof(VehicleTypeRuntime, miNumPaintColours)
                       > offsetof(VehicleTypeRuntime, maiPaintColours)),
                   "miNumPaintColours follows maiPaintColours");
-}
-
-Vector4 VehicleTypeRuntime::PickPaintColourForVehicle(u32 luSeed,
-                                                      s32 liNumAvailableColours,
-                                                      const Vector4* lpaPaintColours) const
-{
-    CGS_ASSERT_AT(lpaPaintColours != 0, "lpaPaintColours", CGS_ARTIST_ABS_BRNTRAFFICVEHICLETYPERUNTIME_H_FILE, 134);
-
-    CGS_ASSERT_AT(miNumPaintColours != 0, "miNumPaintColours != 0", CGS_ARTIST_ABS_BRNTRAFFICVEHICLETYPERUNTIME_H_FILE, 135);
-
-    const s32 liIndex = rw::core::stdc::Min(static_cast<s32>(maiPaintColours[luSeed % static_cast<u32>(miNumPaintColours)]), liNumAvailableColours - 1);
-    return lpaPaintColours[liIndex];
 }
 
 }

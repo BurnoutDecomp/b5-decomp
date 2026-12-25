@@ -469,26 +469,6 @@ namespace
 
 }
 
-// ----------------------------------------------------------------------------
-// BrnTraffic::Neighbour::ConvertOurParameterToTheirs  @0x82705710 (EXPORT HOLE: named bl
-// sites in UpdateParams_UpdatePlan @0x82737CE8 and UpdateParams_HandleLaneChanges
-// @0x82725880, no per-function JSON). Body as in LegacySrc
-// (SharedClasses/Traffic/BrnTrafficSection.h:323), whose three asserts are kept.
-// ----------------------------------------------------------------------------
-f32 Neighbour::ConvertOurParameterToTheirs(f32 lfOurParam) const
-{
-    CGS_ASSERT_STREAM_AT(lfOurParam >= static_cast<f32>(muOurStartRung),
-                         "Parameter has a bad param for lane change: " << lfOurParam, CGS_ARTIST_FILE_BRNTRAFFICSECTION_H, 345);
-    CGS_ASSERT_STREAM_AT(lfOurParam < static_cast<f32>(muOurStartRung + muSharedLength),
-                         "Parameter has a bad param for lane change: " << lfOurParam, CGS_ARTIST_FILE_BRNTRAFFICSECTION_H, 346);
-
-    f32 lfTheirParam;
-    s32 liDelta = muTheirStartRung - muOurStartRung;
-    lfTheirParam = lfOurParam + static_cast<f32>(liDelta);
-
-    CGS_ASSERT_STREAM_AT(lfTheirParam >= 0.0f, "Param has negative param after lane change: " << lfTheirParam, CGS_ARTIST_FILE_BRNTRAFFICSECTION_H, 352);
-    return lfTheirParam;
-}
 }
 namespace BrnTraffic
 {
@@ -1681,489 +1661,6 @@ static bool _CompareRenderInfos(const VehicleRenderInfo& lRenderInfo0, const Veh
 
 namespace BrnTraffic
 {
-// ============================================================================
-// RenderTrafficCar  @ 0x82728B08
-//
-// Submit ONE traffic car's body-part and wheel draws into the frame's vehicle lists.
-//
-// ---- THE PROLOGUE, READ OFF THE ASM (@0x82728B24..0x82728B98), NOT THE PSEUDOCODE ----
-//   r3 this / r4 DispatchFrame (spilled arg_1C) / r5 luEntityIdx / r6 BlobbyShadowBuffer /
-//   r7 liModelOnlyDisplayList (arg_6C) / r8 liOpaqueList (arg_74) / r9 liTransparentList
-//   (arg_7C) / r10 ShadowMap; v1 -> v120 = lCameraPosition, v2 spilled to r1+0x980 =
-//   lFogScattering, v3 -> v119 = lFogColourPlusWhiteLevel, v4 = lFrontLights,
-//   v5 -> v118 = lRearLights; stack var_914 = lLOD, var_8EC = the shared budget pointer.
-//   The DWARF (:23103) names every one of those and agrees exactly.
-//
-// ---- THE TWO ENTRY GATES ------------------------------------------------------------
-//   `lbzx r9, r25, 0x725E8` @0x82728B80 -> module +468456 == mbTrafficIsHidden (DWARF :789).
-//        Non-zero BAILS THE WHOLE FUNCTION (bne -> the epilogue).
-//   `lbzx r11, r25, 0x72520` @0x82728BEC -> module +468256 selects the REPLAY-SERIALISER pose
-//        source (BrnReplays::TrafficEntitySerialiser lives at +468160; the arm calls
-//        GetVehicleData / GetPhysicsInfo / GetVehicleTransform on it).
-//
-// ---- THE LIVE ARM (@0x82728BF8 onward) ----------------------------------------------
-//   GetVehicle(idx) -> flags byte at +5: bit0 (ALIVE) and bit1 must BOTH be set, else bail;
-//   bit3 (PHYSICAL) -> GetTrafficPhysicsInfoForVehicl (asserting non-null, :15106) and the
-//   "not physical" latch cleared. Then GetVehicleType, GetVehicleTransform,
-//   GetPitch_Roll_Steering_WheelRot and GetSpeed in the original.
-// ============================================================================
-void TrafficEntityModule::RenderTrafficCar(CgsGraphics::DispatchFrame* lpDispatchFrame, u32 luEntityIdx, Vector3 lCameraPosition,
-                                           Vector4 lFogScattering, Vector4 lFogColourPlusWhiteLevel,
-                                           BrnBlobbyShadowManager::BrnBlobbyShadowBuffer* lpBlobbyShadowRenderer,
-                                           s32 liModelOnlyDisplayList, s32 liOpaqueList, s32 liTransparentList,
-                                           BrnWorld::ShadowMap* lpShadowMap, CgsGraphics::Model::State lLOD, Vector4 lFrontLights,
-                                           Vector4 lRearLights, s32* lpiUpdatedNumDamagedVehiclesRendered)
-{
-    CgsResource::ResourcePtr<BrnPhysics::Deformation::StreamedDeformationSpec> lpPhysicsSpec;
-    CgsResource::ResourcePtr<GraphicsStub> lpGraphicsStub;
-    const TrafficPhysicsInfo* lpPhysicsInfo = NULL;
-    // DWARF lbIsPhysical (:14898), which ARTIST keeps the other way round: r23 starts at 1 (0x82728B9C) and a physical car clears it.
-    bool lbNotPhysical = true;
-
-    if (mbTrafficIsHidden)
-    {
-        return;
-    }
-
-    u32 luVehicleType;
-    Matrix44Affine lBodyTransform;
-    Vector4 lvPitch_Roll_Steering_WheelRot;
-    VecFloat lvfSpeed;
-
-    if (!mbReplayPlayback)
-    {
-        const Vehicle* lpVehicle = GetVehicle(luEntityIdx);
-        if (!lpVehicle->IsAlive() || !lpVehicle->HasEntity())
-        {
-            return;
-        }
-        if (lpVehicle->IsPhysical())
-        {
-            lpPhysicsInfo = GetTrafficPhysicsInfoForVehicl(luEntityIdx);
-            CGS_ASSERT_AT(lpPhysicsInfo != NULL, "lpPhysicsInfo", CGS_ARTIST_UNITY_BRNTRAFFICENTITYMODULE_CPP_FILE, 15106);
-            lbNotPhysical = false;
-        }
-        luVehicleType = lpVehicle->GetVehicleType();
-        lBodyTransform = GetVehicleTransform(luEntityIdx);
-        lvPitch_Roll_Steering_WheelRot = lpVehicle->GetPitch_Roll_Steering_WheelRot();
-        lvfSpeed = lpVehicle->GetSpeed();
-    }
-    else
-    {
-        const BrnReplays::TrafficVehicleDataRecord* lpVehicleData = mTrafficEntitySerialiser.GetVehicleData(luEntityIdx);
-        if (lpVehicleData->miPhysicsIndex >= 0)
-        {
-            s8 liPhysicsIndex = lpVehicleData->miPhysicsIndex;
-            lpPhysicsInfo = mTrafficEntitySerialiser.GetPhysicsInfo(liPhysicsIndex);
-            CGS_ASSERT_AT(lpPhysicsInfo != NULL, "lpPhysicsInfo", CGS_ARTIST_UNITY_BRNTRAFFICENTITYMODULE_CPP_FILE, 15125);
-        }
-        luVehicleType = lpVehicleData->muVehicleType;
-        lBodyTransform = mTrafficEntitySerialiser.GetVehicleTransform(luEntityIdx)->mTransform;
-        lvPitch_Roll_Steering_WheelRot.SetZero();
-        lvfSpeed = 30.0f;   // 0x820BA5E8
-        lbNotPhysical = (lpVehicleData->muFlags & BrnReplays::TrafficVehicleDataRecord::E_FLAG_NOT_PHYSICAL) != 0;
-    }
-
-    CgsGraphics::Model::State lWheelLOD = rw::math::fpu::Max(lLOD, CgsGraphics::Model::E_STATE_LOD_1);
-
-    CGS_ASSERT_AT(meEmptyTrafficPoolState == E_EMPTYTRAFFICPOOLSTATE_IDLE, "meEmptyTrafficPoolState == E_EMPTYTRAFFICPOOLSTATE_IDLE",
-                  CGS_ARTIST_UNITY_BRNTRAFFICENTITYMODULE_CPP_FILE, 15139);
-
-    u32 luAssetId = mpData->mpaVehicleTypes[luVehicleType].muAssetId;
-    mStreamer.NotifyAssetRenderedThisFrame(luAssetId);
-    if (!mStreamer.IsTrafficAssetLoaded(luAssetId) || mbDEBUGDontRenderMeshes)
-    {
-        return;
-    }
-
-    const BrnVehicle::GraphicsSpec* lpGraphicsSpec = mStreamer.GetGraphicsSpec(luAssetId);
-    const BrnWheel::GraphicsSpec* lpWheelGraphicsSpec = mStreamer.GetWheelGraphicsSpec(luAssetId);
-    lpPhysicsSpec = maTrafficVehiclePhysicsSpecs[luVehicleType];
-    const CgsGraphics::Model* lpWheelModel = lpWheelGraphicsSpec->GetWheelModel();
-    CGS_ASSERT_AT(lpWheelModel != NULL, "lpWheelModel", CGS_ARTIST_UNITY_BRNTRAFFICENTITYMODULE_CPP_FILE, 15163);
-
-    const VehicleTypeRuntime* lpVehicleTypeRuntime = GetVehicleTypeRuntime(luVehicleType);
-    Vector4 lColour = lpVehicleTypeRuntime->PickPaintColourForVehicle(luEntityIdx, mpData->GetNumPaintColours(), mpData->mpaPaintColours);
-
-    Matrix44Affine lBodyRollTransform;
-    lBodyRollTransform.SetIdentity();
-    lBodyRollTransform = rw::math::vpu::RotateAroundXAxis(lBodyRollTransform, lvPitch_Roll_Steering_WheelRot[0]);
-    lBodyRollTransform *= rw::math::vpu::RotateAroundZAxis(lBodyRollTransform, lvPitch_Roll_Steering_WheelRot[1]);
-    lBodyRollTransform *= lBodyTransform;
-
-    u32 luPartCount = lpGraphicsSpec->muPartsCount;
-
-    if (!lpShadowMap->IsRenderingShadowMap())
-    {
-        Vector4 lvFwdLength_RearLength_BackAxle_FrontAxle = lpVehicleTypeRuntime->GetCabPivot_TrailerPivot_BackAxle_FwdAxle();
-        lvFwdLength_RearLength_BackAxle_FrontAxle.SetX(lpVehicleTypeRuntime->GetBBoxOffset().Z() + lpVehicleTypeRuntime->GetBBoxHalfSize().Z());
-        lvFwdLength_RearLength_BackAxle_FrontAxle.SetY(lpVehicleTypeRuntime->GetBBoxOffset().Z() - lpVehicleTypeRuntime->GetBBoxHalfSize().Z());
-        CGS_ASSERT_AT(lpVehicleTypeRuntime->GetBBoxOffset().X() < 0.1f, "Vehicle has asymmetric bounding box round Z",
-                      CGS_ARTIST_UNITY_BRNTRAFFICENTITYMODULE_CPP_FILE, 15187);
-
-        if (lbNotPhysical)
-        {
-            lpBlobbyShadowRenderer->AddShadow(lBodyTransform, lvFwdLength_RearLength_BackAxle_FrontAxle,
-                                              lpVehicleTypeRuntime->GetBBoxHalfSize().X(), 0.0f);
-        }
-        else if (lpPhysicsInfo != NULL)
-        {
-            Matrix44Affine lShadowTransform;
-            Vector3 lvWorldNormal = lpPhysicsInfo->mvRoadTestNormal_HeightAboveRoad.GetVector3();
-            VecFloat lfHeightOffGround = lpPhysicsInfo->mvRoadTestNormal_HeightAboveRoad.GetPlus();
-
-            lShadowTransform.YAxis() = lvWorldNormal;
-            lShadowTransform.XAxis() = rw::math::vpu::Cross(lBodyTransform.zAxis, lvWorldNormal);
-            lShadowTransform.ZAxis() = rw::math::vpu::Cross(lvWorldNormal, lShadowTransform.xAxis);
-            lShadowTransform.WAxis() = lBodyTransform.wAxis - rw::math::vpu::GetVector3_YAxis() * lfHeightOffGround;
-
-            lpBlobbyShadowRenderer->AddShadow(lShadowTransform, lvFwdLength_RearLength_BackAxle_FrontAxle,
-                                              lpVehicleTypeRuntime->GetBBoxHalfSize().X(), lfHeightOffGround);
-        }
-
-        Vector3 lDistanceDiffVector = lCameraPosition - lBodyTransform.wAxis;
-        VecFloat lDistanceDiffSq = rw::math::vpu::MagnitudeSquared(lDistanceDiffVector);
-        VecFloat lDistanceDiff = rw::math::vpu::Sqrt(lDistanceDiffSq);
-        VecFloat lClampedRange = rw::math::vpu::Clamp(lDistanceDiff * lFogScattering.X() - lFogScattering.Y(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One());
-        VecFloat lFogAmount = rw::math::vpu::Pow(lClampedRange, lFogScattering.Z()) * lFogScattering.W();
-        VecFloat lOneMinusFogAmount = rw::math::vpu::GetVecFloat_One() - lFogAmount;
-        Vector4 lPerVehicleData = lFogColourPlusWhiteLevel * lFogAmount;
-        lPerVehicleData.SetW(lOneMinusFogAmount);
-        CgsGraphics::mShaderConstantTable.SetShaderConstantData(26, lPerVehicleData);
-    }
-
-    bool lbUseZOnlyPath = lpShadowMap->IsRenderingShadowMap() && lpShadowMap->IsUsingZOnlyRenderingPath();
-
-    s32 liTechnique;
-    if (lpPhysicsInfo != NULL && lpPhysicsInfo->mbIsDeforming && *lpiUpdatedNumDamagedVehiclesRendered < 5)
-    {
-        ++(*lpiUpdatedNumDamagedVehiclesRendered);
-        SetGlassFractureConstants(0.0f, 1.0f, rw::math::fpu::GetVector2_Zero(), rw::math::vpu::GetVector4_Zero());
-        CgsGraphics::mShaderConstantTable.SetShaderConstantArrayData(22, lpPhysicsInfo->maSkinningOffsets_Scratch);
-        CgsGraphics::mShaderConstantTable.SetShaderConstantData(23, Vector4(0.0f, 0.0f, 0.0f, 0.0f));
-        liTechnique = lbUseZOnlyPath ? 3 : 0;
-    }
-    else
-    {
-        SetGlassFractureConstants(0.0f, 1.0f, rw::math::fpu::GetVector2_Zero(), rw::math::vpu::GetVector4_Zero());
-        liTechnique = lbUseZOnlyPath ? 2 : 1;
-    }
-
-    CgsGraphics::mShaderConstantTable.SetShaderConstantData(20, lColour);
-    CgsGraphics::mShaderConstantTable.SetShaderConstantData(21, lColour);
-    CgsGraphics::mShaderConstantTable.SetShaderConstantData(24, lRearLights * KVF_SELFILLUMINATION_MULTIPLER);
-
-    if (lpPhysicsInfo == NULL)
-    {
-        if (lbUseZOnlyPath)
-        {
-            for (u32 luPartIdx = 0; luPartIdx < luPartCount; ++luPartIdx)
-            {
-                const CgsGraphics::Model* lpModel = lpGraphicsSpec->mppPartModels[luPartIdx];
-                if (lpModel != NULL && lpModel->DoesStateExist(lLOD))
-                {
-                    Matrix44Affine lPartMatrix = lpGraphicsSpec->mpPartLocators[luPartIdx] * lBodyRollTransform;
-                    lpModel->RenderModelOnly(lLOD, lpDispatchFrame, lPartMatrix, liModelOnlyDisplayList, liOpaqueList, liOpaqueList, true,
-                                             liTechnique, true, false, 0xFF, 0, 0, NULL, NULL, 0);
-                }
-            }
-        }
-        else
-        {
-            for (u32 luPartIdx = 0; luPartIdx < luPartCount; ++luPartIdx)
-            {
-                const CgsGraphics::Model* lpModel = lpGraphicsSpec->mppPartModels[luPartIdx];
-                if (lpModel != NULL && lpModel->DoesStateExist(lLOD))
-                {
-                    Matrix44Affine lPartMatrix = lpGraphicsSpec->mpPartLocators[luPartIdx] * lBodyRollTransform;
-                    lpModel->RenderModelOnly(lLOD, lpDispatchFrame, lPartMatrix, liModelOnlyDisplayList, liOpaqueList, liTransparentList, true,
-                                             liTechnique, false, false, 0xFF, 0, 0, NULL, NULL, 0);
-                }
-            }
-        }
-    }
-    else
-    {
-        const Matrix44Affine* lapDetatchedPartMatricesForRendering[128];
-        u8 lu8RenderDamageFlags = lpPhysicsInfo->mu8RenderDamageFlags;
-
-        CGS_ASSERT_AT(luPartCount < 128, "luPartCount < 128", CGS_ARTIST_UNITY_BRNTRAFFICENTITYMODULE_CPP_FILE, 15368);
-        memset(lapDetatchedPartMatricesForRendering, 0, sizeof(lapDetatchedPartMatricesForRendering[0]) * luPartCount);
-        for (s32 liDetachedPartEventIndex = 0; liDetachedPartEventIndex < static_cast<u32>(lpPhysicsInfo->mDetachedPartQueue.muNumParts); ++liDetachedPartEventIndex)
-        {
-            u32 luDetachedPartIndex = lpPhysicsInfo->mDetachedPartQueue.mau8PartIndex[liDetachedPartEventIndex];
-            CGS_ASSERT_AT(luDetachedPartIndex < luPartCount, "luDetachedPartIndex < luPartCount", CGS_ARTIST_UNITY_BRNTRAFFICENTITYMODULE_CPP_FILE, 15374);
-            lapDetatchedPartMatricesForRendering[luDetachedPartIndex] = &lpPhysicsInfo->mDetachedPartQueue.maTransforms[liDetachedPartEventIndex];
-        }
-
-        if (lbUseZOnlyPath)
-        {
-            for (u32 luPartIdx = 0; luPartIdx < luPartCount; ++luPartIdx)
-            {
-                const CgsGraphics::Model* lpModel = lpGraphicsSpec->mppPartModels[luPartIdx];
-                if (lpModel != NULL && lpModel->DoesStateExist(lLOD))
-                {
-                    Matrix44Affine lPartMatrix;
-                    if (lapDetatchedPartMatricesForRendering[luPartIdx] != NULL)
-                    {
-                        lPartMatrix = *lapDetatchedPartMatricesForRendering[luPartIdx];
-                    }
-                    else
-                    {
-                        lPartMatrix = lpGraphicsSpec->mpPartLocators[luPartIdx] * lBodyRollTransform;
-                    }
-                    // Both mesh lists take the opaque list (0x8272A1B8).
-                    lpModel->RenderModelOnly(lLOD, lpDispatchFrame, lPartMatrix, liModelOnlyDisplayList, liOpaqueList, liOpaqueList, true,
-                                             liTechnique, true, false, 0xFF, 0, 0, NULL, NULL, lu8RenderDamageFlags);
-                }
-            }
-        }
-        else
-        {
-            for (u32 luPartIdx = 0; luPartIdx < luPartCount; ++luPartIdx)
-            {
-                const CgsGraphics::Model* lpModel = lpGraphicsSpec->mppPartModels[luPartIdx];
-                if (lpModel != NULL && lpModel->DoesStateExist(lLOD))
-                {
-                    Matrix44Affine lPartMatrix;
-                    if (lapDetatchedPartMatricesForRendering[luPartIdx] != NULL)
-                    {
-                        lPartMatrix = *lapDetatchedPartMatricesForRendering[luPartIdx];
-                    }
-                    else
-                    {
-                        lPartMatrix = lpGraphicsSpec->mpPartLocators[luPartIdx] * lBodyRollTransform;
-                    }
-                    lpModel->RenderModelOnly(lLOD, lpDispatchFrame, lPartMatrix, liModelOnlyDisplayList, liOpaqueList, liTransparentList, true,
-                                             liTechnique, false, false, 0xFF, 0, 0, NULL, NULL, lu8RenderDamageFlags);
-                }
-            }
-
-            for (u32 luPart = 0; luPart < lpGraphicsSpec->muShatteredGlassPartsCount; ++luPart)
-            {
-                const BrnVehicle::ShatteredGlassPart* lpPart = &lpGraphicsSpec->mpShatteredGlassParts[luPart];
-                CGS_ASSERT_AT(lpPart != NULL, "lpPart != NULL", CGS_ARTIST_UNITY_BRNTRAFFICENTITYMODULE_CPP_FILE, 15473);
-
-                u32 luGlassIndex = lpPart->muBodyPartType - 16;
-                u8 lu8PartDamageFlag = 1 << luGlassIndex;
-                f32 lfFractureAmount = lpPhysicsInfo->mafGlassPaneFractureAmounts[luGlassIndex];
-                if ((lu8PartDamageFlag & lu8RenderDamageFlags) != 0 && lfFractureAmount <= 1.0f)
-                {
-                    SetGlassFractureConstants(lfFractureAmount, 1.0f, rw::math::fpu::GetVector2_One(), KAV_GLASS_FRACTURE_UV_OFFSETS[luGlassIndex]);
-
-                    Matrix44Affine lPartMatrix;
-                    if (lapDetatchedPartMatricesForRendering[lpPart->muBodyPartIndex] != NULL)
-                    {
-                        lPartMatrix = *lapDetatchedPartMatricesForRendering[lpPart->muBodyPartIndex];
-                    }
-                    else
-                    {
-                        lPartMatrix = lpGraphicsSpec->mpPartLocators[lpPart->muBodyPartIndex] * lBodyRollTransform;
-                    }
-                    lpPart->mpModel->RenderModelOnly(CgsGraphics::Model::E_STATE_LOD_0, lpDispatchFrame, lPartMatrix, liModelOnlyDisplayList,
-                                                     liOpaqueList, liTransparentList, true, liTechnique, false, false, 0xFF, 0, 0, NULL, NULL, 0);
-                }
-            }
-        }
-    }
-
-    if (lpWheelModel->DoesStateExist(lWheelLOD))
-    {
-        const int kiMaxWheelsPerCar = 4;
-        Matrix44Affine laWheelTransforms[kiMaxWheelsPerCar];
-        Matrix44Affine lWheelScaleMatrix;
-        Vector4 laWheelInstancingStreamDataArray[kiMaxWheelsPerCar];
-        Vector4 lvWheelBlur;
-        VecFloat lvfMaxRoadNoiseAmplitude;
-        VecFloat lvfWheelAngularVelocity;
-        const Matrix44Affine* laWheelInstancingMatrixPointers[kiMaxWheelsPerCar] = { NULL };
-        s32 liWheelInstancingCount = 0;
-        s32 liInstancingTechnique = 0;
-
-        lvfWheelAngularVelocity = lvfSpeed * KVF_APPROX_WHEEL_RADIUS_RECIP;
-        lvWheelBlur.SetZero();
-        lvWheelBlur.SetX(rw::math::vpu::Min(lvfWheelAngularVelocity * BrnWorld::KVF_BLURRED_WHEEL_VELOCITY_RECIP, rw::math::vpu::GetVecFloat_One()));
-        CgsGraphics::mShaderConstantTable.SetShaderConstantData(25, lvWheelBlur);
-
-        if (lvfWheelAngularVelocity < BrnWorld::KVF_BLURRED_WHEEL_VELOCITY)
-        {
-            liInstancingTechnique = 1;
-        }
-
-        if (lpPhysicsInfo == NULL)
-        {
-
-            Vector3 lHandlingSpaceToModelSpaceOffset = -lpPhysicsSpec->mCarModelSpaceToHandlingBodySpaceTransform.GetW();
-
-            VecFloat lvfBiasedSpeed = (lvfSpeed - KVF_VEHICLE_MIN_ROAD_NOISE_SPEED) * KVF_VEHICLE_ROAD_NOISE_RANGE_RECIP;
-            lvfMaxRoadNoiseAmplitude = rw::math::vpu::Clamp(lvfBiasedSpeed, rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One());
-            lvfMaxRoadNoiseAmplitude *= KVF_VEHICLE_ROAD_NOISE_AMPLITUDE_SCALE;
-
-            VecFloat lvfFrontWheelRotation;
-            lvfFrontWheelRotation = lvPitch_Roll_Steering_WheelRot[3] + KAF_FRONT_WHEEL_ROTATION_OFFSET;
-            Matrix44Affine lSteeringMatrix = rw::math::vpu::Matrix44AffineFromYRotationAngle(lvPitch_Roll_Steering_WheelRot[2] * rw::math::vpu::GetVecFloat_NegativeOne());
-
-            Matrix44Affine lRotationMatrix = rw::math::vpu::Matrix44AffineFromXRotationAngle(lvfFrontWheelRotation) * lSteeringMatrix;
-            lRotationMatrix.wAxis += lHandlingSpaceToModelSpaceOffset;
-            lRotationMatrix *= lBodyTransform;
-            laWheelTransforms[1] = lRotationMatrix;
-            laWheelTransforms[0] = lRotationMatrix;
-            laWheelTransforms[0].xAxis *= rw::math::vpu::GetVecFloat_NegativeOne();
-            laWheelTransforms[0].zAxis *= rw::math::vpu::GetVecFloat_NegativeOne();
-            VecFloat lvfWheelRotation = lvPitch_Roll_Steering_WheelRot[3];
-            lRotationMatrix = rw::math::vpu::Matrix44AffineFromXRotationAngle(lvfWheelRotation);
-            lRotationMatrix.wAxis += lHandlingSpaceToModelSpaceOffset;
-            lRotationMatrix *= lBodyTransform;
-            laWheelTransforms[3] = lRotationMatrix;
-            laWheelTransforms[2] = lRotationMatrix;
-            laWheelTransforms[2].xAxis *= rw::math::vpu::GetVecFloat_NegativeOne();
-            laWheelTransforms[2].zAxis *= rw::math::vpu::GetVecFloat_NegativeOne();
-
-            for (u8 lu8Wheel = 0; lu8Wheel < giWheelsToRender; ++lu8Wheel)
-            {
-                Vector3 lvWheelPosition = lpPhysicsSpec->GetWheelSpec(lu8Wheel)->mPosition;
-                VecFloat lvfRoadNoiseAmplitude = mEffectRand.RandomSignedVecFloat() * lvfMaxRoadNoiseAmplitude;
-                lvWheelPosition += rw::math::vpu::GetVector3_YAxis() * (lvfRoadNoiseAmplitude * lvfRoadNoiseAmplitude);
-
-                lWheelScaleMatrix = rw::math::vpu::Matrix44AffineFromScale(lpPhysicsSpec->GetWheelSpec(lu8Wheel)->mScale);
-                laWheelTransforms[lu8Wheel] = lWheelScaleMatrix * laWheelTransforms[lu8Wheel];
-                laWheelTransforms[lu8Wheel].WAxis() += rw::math::vpu::TransformVector(lvWheelPosition, lBodyTransform);
-                laWheelInstancingStreamDataArray[lu8Wheel] = lvWheelBlur;
-                laWheelInstancingMatrixPointers[lu8Wheel] = &laWheelTransforms[lu8Wheel];
-            }
-
-            // Always four, whatever the "Wheels to Render" debug value is (0x8272B268).
-            liWheelInstancingCount = kiMaxWheelsPerCar;
-        }
-        else
-        {
-            for (u8 lu8Wheel = 0; lu8Wheel < giWheelsToRender; ++lu8Wheel)
-            {
-                if (lpPhysicsInfo->mabWheelExists[lu8Wheel])
-                {
-                    lWheelScaleMatrix = rw::math::vpu::Matrix44AffineFromScale(lpPhysicsSpec->GetWheelSpec(lu8Wheel)->mScale);
-                    laWheelTransforms[liWheelInstancingCount] = lWheelScaleMatrix * lpPhysicsInfo->maWheelTransforms[lu8Wheel];
-                    laWheelInstancingMatrixPointers[liWheelInstancingCount] = &laWheelTransforms[liWheelInstancingCount];
-                    laWheelInstancingStreamDataArray[liWheelInstancingCount] = lvWheelBlur;
-                    ++liWheelInstancingCount;
-                }
-            }
-        }
-
-        if (lbUseZOnlyPath)
-        {
-            liInstancingTechnique = 2;
-        }
-
-        if (liWheelInstancingCount > 0 && lpWheelModel->GetFlag(CgsGraphics::Model::E_FLAG_MODEL_USES_INSTANCE_SHADER))
-        {
-            lpWheelModel->RenderModelOnly(lWheelLOD, lpDispatchFrame, laWheelTransforms[0], liModelOnlyDisplayList, liOpaqueList, liTransparentList,
-                                          false, liInstancingTechnique, lbUseZOnlyPath, true, 0xFF, 0, liWheelInstancingCount,
-                                          laWheelInstancingMatrixPointers, laWheelInstancingStreamDataArray, 0);
-        }
-        else
-        {
-            for (s32 liIndex = 0; liIndex < liWheelInstancingCount; ++liIndex)
-            {
-                Matrix44Affine lWheelMatrix = laWheelTransforms[liIndex];
-                CgsGraphics::mShaderConstantTable.SetShaderConstantData(25, Vector4(laWheelInstancingStreamDataArray[liIndex].X(), 0.0f, 0.0f, 0.0f));
-                lpWheelModel->RenderModelOnly(lWheelLOD, lpDispatchFrame, lWheelMatrix, liModelOnlyDisplayList, liOpaqueList, liTransparentList,
-                                              true, liInstancingTechnique, lbUseZOnlyPath, false, 0xFF, 0, 0, NULL, NULL, 0);
-            }
-        }
-    }
-}
-
-// ============================================================================================
-// FX-TRAFFIC3 item 1c (crash parity wave 5, 2026-09-24) -- the GIVE_UP manoeuvre.
-//
-// UpdateGiveUpManoeuvre @0x8273EB60 (DWARF h:1392) was a GenerateDriverInputs gate (0x82749528)
-// although three routes start the manoeuvre: the ten-second no-driving latch at 0x8274979C and
-// CheckIfPhysicalVehicleIsStuck's both-ends arm (both at phase 1), and DriveTowardsTarget's slam
-// give-up (phase 0). A given-up car kept the zero-control record for ever instead of braking to
-// a stop, waiting out 4 s and handing itself back as a NORMAL physical car.
-// ============================================================================================
-// --------------------------------------------------------------------------------------------
-// @0x8273EB60  TrafficEntityModule::UpdateGiveUpManoeuvre   (DWARF BrnTrafficUnity :16690..)
-//   DWARF locals: lpVehicle; phase 1 block: lpPhysInfo, lbStuckFront, lbStuckBack, lbStillStuck.
-//   0x8273EB98  "lpDriverControls" (.cpp 16907) ; GetVehicle inlined (.h 2459)
-//   0x8273EBF8  manoeuvre == GIVE_UP (.cpp 16910) ; IsOfStandardSpecies (.cpp 16911)
-//   0x8273EC50  GetCurrentManoeuvrePhase (extsb ; cmplwi 1): 0 -> 0x8273ED00, 1 -> 0x8273EDE4,
-//               anything else -> the streamed "Invalid phase for E_MANOEUVRE_GIVE_UP: " << phase
-//               (.cpp 16973)
-//   phase 0     Abs(GetSpeed()) > 1.0 (flt_82001C98, all lanes): brake against the motion --
-//               mfGas = Min(Max(-speed, 0), 1), mfSteering = 0.5 (flt_820BA62C),
-//               mfBrake = Min(Max(speed, 0), 1), one GetSpeed call each; else
-//               SetCurrentManoeuvrePhase(1) + ResetManoeuvreTime(0) and FALL INTO phase 1
-//   phase 1     time (+0x60) < 4.0 (flt_820BA8DC, `blt`): mfGas = mfBrake = mfSteering = 0;
-//               else IsStuckFront && IsStuckBack -> ResetManoeuvreTime(0) (wait again); else
-//               lbStillStuck = CheckIfPhysicalVehicleIsStuck && manoeuvre == GIVE_UP; if not ->
-//               SetIndicatingLeft(0), SetIndicatingRight(0), mfTimeNotDriving (+0xFD8) = 0,
-//               SetPhysicalReason(5 == E_PHYSICALREASON_NORMAL)
-// --------------------------------------------------------------------------------------------
-void TrafficEntityModule::UpdateGiveUpManoeuvre(u32 luVehicle,
-                                                BrnPhysics::Vehicle::BrnTrafficDriverControls* lpDriverControls)
-{
-    CGS_ASSERT_AT(lpDriverControls != 0, "lpDriverControls", CGS_ARTIST_FILE, 16907);
-
-    Vehicle* lpVehicle = GetVehicle(luVehicle);
-    CGS_ASSERT_AT(lpVehicle->GetCurrentManoeuvre() == Vehicle::E_MANOEUVRE_GIVE_UP,
-                  "lpVehicle->GetCurrentManoeuvre() == Vehicle::E_MANOEUVRE_GIVE_UP", CGS_ARTIST_FILE, 16910);
-    CGS_ASSERT_AT(lpVehicle->IsOfStandardSpecies(), "lpVehicle->IsOfStandardSpecies()", CGS_ARTIST_FILE, 16911);
-
-    switch (lpVehicle->GetCurrentManoeuvrePhase())
-    {
-    case 0:
-        // Brake against the motion until the car stands.
-        if (rw::math::vpu::Abs(lpVehicle->GetSpeed()) > 1.0f)
-        {
-            lpDriverControls->mfGas = rw::math::vpu::Min(rw::math::vpu::Max(-lpVehicle->GetSpeed(), rw::math::vpu::GetVecFloat_Zero()), rw::math::vpu::GetVecFloat_One());
-            lpDriverControls->mfBrake = rw::math::vpu::Min(rw::math::vpu::Max(lpVehicle->GetSpeed(), rw::math::vpu::GetVecFloat_Zero()), rw::math::vpu::GetVecFloat_One());
-            lpDriverControls->mfSteering = 0.5f;   // 0x820BA62C
-            break;
-        }
-        lpVehicle->SetCurrentManoeuvrePhase(1);
-        lpVehicle->ResetManoeuvreTime(0.0f);
-        // Fall through.
-
-    case 1:
-        if (lpVehicle->GetManoeuvreTime() >= KF_UNGIVEUP_TIME)
-        {
-            TrafficPhysicsInfo* lpPhysInfo = GetTrafficPhysicsInfoForVehicl(luVehicle);
-            CGS_ASSERT_AT(lpPhysInfo != 0, "lpPhysInfo", CGS_ARTIST_FILE, 16938);
-
-            bool lbStuckFront = lpPhysInfo->IsStuckFront();
-            bool lbStuckBack = lpPhysInfo->IsStuckBack();
-            if (lbStuckBack && lbStuckFront)
-            {
-                lpVehicle->ResetManoeuvreTime(0.0f);
-            }
-            else
-            {
-                bool lbStillStuck = CheckIfPhysicalVehicleIsStuck(luVehicle);
-                if (!lbStillStuck || lpVehicle->GetCurrentManoeuvre() != Vehicle::E_MANOEUVRE_GIVE_UP)
-                {
-                    lpVehicle->SetIndicatingLeft(false);
-                    lpVehicle->SetIndicatingRight(false);
-                    lpPhysInfo->mfTimeNotDriving = 0.0f;
-                    lpVehicle->SetPhysicalReason(E_PHYSICALREASON_NORMAL);
-                }
-            }
-        }
-        else
-        {
-            lpDriverControls->mfGas = 0.0f;
-            lpDriverControls->mfBrake = 0.0f;
-            lpDriverControls->mfSteering = 0.0f;
-        }
-        break;
-
-    default:
-        CGS_FAIL_STREAM_AT("Invalid phase for E_MANOEUVRE_GIVE_UP: " << static_cast<s32>(lpVehicle->GetCurrentManoeuvrePhase()), CGS_ARTIST_FILE, 16973);
-        break;
-    }
-}
-
 void TrafficEntityModule::Construct()
 {
     // Statement order from the PS3 line table (BrnTrafficEntityModule.cpp:585..945), values from ARTIST 0x82740220.
@@ -3115,7 +2612,6 @@ void TrafficEntityModule::EnterRunningState()
     meStartingUpState               = E_STARTINGUPSTATE_INVALID;
 }
 
-
 // ----------------------------------------------------------------------------
 // TrafficEntityModule::EnterTearingDownState  @ 0x82708168
 //
@@ -3138,22 +2634,6 @@ void TrafficEntityModule::EnterTearingDownState()
     // (BurnoutDecomp/b5-decomp#22). One line per state entry, so a run's log shows whether the
     // wipe reached Reset() and RUNNING again. Siblings in Reset() and EnterRunningState().
 }
-
-    // 0x827081D8: optional debug message, then clear the replay asset-ready byte.
-    void TrafficEntityModule::EnterReplay()
-    {
-        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-            (*CgsDev::Log::gpDebugPrint) << "TRAF: Enter Replay\n";
-        mbReplayAssetsReady = false;
-    }
-
-    // 0x82708248: symmetric to EnterReplay.
-    void TrafficEntityModule::LeaveReplay()
-    {
-        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-            (*CgsDev::Log::gpDebugPrint) << "TRAF: Leave Replay\n";
-        mbReplayAssetsReady = false;
-    }
 
 // ============================================================================
 // SECTION 8 -- the per-frame driver.
@@ -5271,277 +4751,6 @@ void TrafficEntityModule::KillAllTrafficInCylinderWhenCameraIsNotLooking(const V
     }
 }
 
-// ----------------------------------------------------------------------------
-// TrafficEntityModule::HandleExternalRequests  @ 0x8274B660   PARTIAL
-//
-// Caller: PostPhysicsUpdate @0x8274E6D0, before the state machine runs.
-// ----------------------------------------------------------------------------
-void TrafficEntityModule::HandleExternalRequests(
-    const BrnTrafficIO::InputBuffer_PostPhysics* lpInput,
-    BrnTrafficIO::OutputBuffer_PostPhysics*      lpOutput)
-{
-    CGS_ASSERT_AT(lpInput != 0, "lpInput != NULL", CGS_ARTIST_FILE, 5833);
-    CGS_ASSERT_AT(lpOutput != 0, "lpOutput != NULL", CGS_ARTIST_FILE, 5834);
-
-    const BrnTrafficIO::InputBuffer_PostPhysics::GameActionQueueStorage* lpGameActionQueue = lpInput->GetGameActionQueue();
-
-    const CgsModule::Event* lpAction;
-    s32 liActionSize;
-    s32 liActionType = lpGameActionQueue->GetFirstEvent(&lpAction, &liActionSize);
-    while (lpAction != NULL)
-    {
-        switch (liActionType)
-        {
-        case BrnGameState::GameStateModuleIO::E_ACTION_PREPARE_FOR_MODE:
-        {
-            const BrnGameState::GameStateModuleIO::PrepareForModeAction* lpPFMAction = reinterpret_cast<const BrnGameState::GameStateModuleIO::PrepareForModeAction*>(lpAction);
-            CGS_ASSERT_AT(lpPFMAction != 0, "lpPFMAction != NULL", CGS_ARTIST_FILE, 5852);
-            if (lpPFMAction->IsFirstPrepareForMode())
-            {
-                HandlePrepareForModeAction(lpInput, lpPFMAction);
-            }
-            break;
-        }
-
-        case BrnGameState::GameStateModuleIO::E_ACTION_SET_TRAFFIC_SCALE_BASED_ON_RANK:
-        {
-            const BrnGameState::GameStateModuleIO::SetTrafficScaleBasedOnRankAction* lpSetTrafficScaleBasedOnRankAction =
-                reinterpret_cast<const BrnGameState::GameStateModuleIO::SetTrafficScaleBasedOnRankAction*>(lpAction);
-            CGS_ASSERT_AT(lpSetTrafficScaleBasedOnRankAction != NULL, "lpSetTrafficScaleBasedOnRankAction != NULL", CGS_ARTIST_FILE, 5866);
-            mfBaseDensityScale = lpSetTrafficScaleBasedOnRankAction->mfTrafficScale;
-            if (mbAllowDivergentBehaviour)
-            {
-                mfGameModeDensityScale = mfBaseDensityScale;
-            }
-            break;
-        }
-
-        case BrnGameState::GameStateModuleIO::E_ACTION_WAIT_FOR_STREAMING:
-            // Starting up or tearing down answers later, from PostPhysicsUpdate; anything else is ready now.
-            if ((meState == E_STATE_TEARING_DOWN || meState == E_STATE_STARTING_UP) && !mbDEBUGTurnTrafficOff)
-            {
-                mbWaitingForStreaming = true;
-            }
-            else
-            {
-                BrnGameState::GameStateModuleIO::StreamingCompleteEvent lEvent;
-                lEvent.meModule = BrnGameState::GameStateModuleIO::StreamingCompleteEvent::E_MODULE_TRAFFIC_ENTITY;
-                lpOutput->GetGameEventQueue()->AddGameEvent(lEvent);
-            }
-            break;
-
-        case BrnGameState::GameStateModuleIO::E_ACTION_STOP_MODE_INTRO:
-            if (mbGameModeClearsTraffic && mbAllowDivergentBehaviour)
-            {
-                const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpActiveRaceCarInterface =
-                    lpInput->GetActiveRaceCarOutputInterface();
-                for (EActiveRaceCarIndex leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
-                     leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
-                     leActiveRaceCarIndex++)
-                {
-                    if (lpActiveRaceCarInterface->IsRaceCarActive(leActiveRaceCarIndex))
-                    {
-                        KillAllTrafficInCylinder(
-                            lpActiveRaceCarInterface->GetRaceCarState(leActiveRaceCarIndex)->mTransform.Pos(),
-                            KF_START_GAME_MODE_KILL_RADIUS, KF_RESET_ON_TRACK_KILL_HALFHEIGHT, true);
-                    }
-                }
-            }
-            if (!mbIsOnlineGameMode)
-            {
-                mbAtStartLineSoProtectRaceCarsFromTraffic = false;
-            }
-            break;
-
-        case BrnGameState::GameStateModuleIO::E_ACTION_EMPTY_TRAFFIC_POOL:
-        {
-            const BrnGameState::GameStateModuleIO::EmptyTrafficMemoryPool* lEmptyTrafficPoolEvent =
-                reinterpret_cast<const BrnGameState::GameStateModuleIO::EmptyTrafficMemoryPool*>(lpAction);
-            if (lEmptyTrafficPoolEvent->mbEmptyPool)
-            {
-                CGS_ASSERT_AT(meEmptyTrafficPoolState == E_EMPTYTRAFFICPOOLSTATE_IDLE,
-                              "meEmptyTrafficPoolState == E_EMPTYTRAFFICPOOLSTATE_IDLE", CGS_ARTIST_FILE, 5937);
-                meEmptyTrafficPoolState = E_EMPTYTRAFFICPOOLSTATE_EMPTYING;
-            }
-            else
-            {
-                CGS_ASSERT_AT(meEmptyTrafficPoolState == E_EMPTYTRAFFICPOOLSTATE_EMPTY,
-                              "meEmptyTrafficPoolState == E_EMPTYTRAFFICPOOLSTATE_EMPTY", CGS_ARTIST_FILE, 5943);
-                meEmptyTrafficPoolState = E_EMPTYTRAFFICPOOLSTATE_FILLING;
-            }
-            break;
-        }
-
-        case BrnGameState::GameStateModuleIO::E_ACTION_SET_COUNTDOWN:
-        {
-            const BrnGameState::GameStateModuleIO::SetCountdownAction* lpSetCountdownAction = reinterpret_cast<const BrnGameState::GameStateModuleIO::SetCountdownAction*>(lpAction);
-            const s32 liCountdownDisplay = lpSetCountdownAction->miCountdownDisplay;
-            mTrafficLightManager.SetCountdownValue(liCountdownDisplay);
-
-            // An online event comes out of its traffic reset paused; its countdown resumes it.
-            if (mbIsOnlineGameMode)
-            {
-                if (meState == E_STATE_RUNNING && IsPaused())
-                {
-                    meRunningState = E_RUNNINGSTATE_NORMAL;
-                }
-                else if (meState == E_STATE_STARTING_UP)
-                {
-                    meRunningStateToUseAfterStartup = E_RUNNINGSTATE_NORMAL;
-                }
-            }
-            break;
-        }
-
-        case BrnGameState::GameStateModuleIO::E_ACTION_START_PLAYING_MODE:
-            mTrafficLightManager.SetCountdownValue(0);
-            CGS_ASSERT_AT(!mbNeedToSetUpLightsForEventStart || mbDEBUGTurnTrafficOff,
-                          "!mbNeedToSetUpLightsForEventStart || mbDEBUGTurnTrafficOff", CGS_ARTIST_FILE, 5995);
-            break;
-
-        case BrnGameState::GameStateModuleIO::E_ACTION_STOP_MODE:
-        {
-            const BrnGameState::GameStateModuleIO::StopModeAction* lpStopModeAction = reinterpret_cast<const BrnGameState::GameStateModuleIO::StopModeAction*>(lpAction);
-            HandleStopModeAction(lpInput, lpStopModeAction);
-            break;
-        }
-
-        case BrnGameState::GameStateModuleIO::E_ACTION_LOCAL_PLAYER_DISCONNECTED:
-        case BrnGameState::GameStateModuleIO::E_ACTION_LOCAL_PLAYER_LEFT_GAME:
-            if (mbIsOnlineGameMode)
-            {
-                RestartTraffic();
-            }
-            break;
-
-        case 110:   // DWARF E_ACTION_KILLZONE (105 there); jump table slot 97 of 0x8274B7F0
-        {
-            const BrnGameState::GameStateModuleIO::KillzoneAction* lpKZAction = reinterpret_cast<const BrnGameState::GameStateModuleIO::KillzoneAction*>(lpAction);
-            if (mbAllowDivergentBehaviour && mbGameModeAllowsKillzones && mbDEBUGEnableKillzones)
-            {
-                for (u32 luKillzone = 0; luKillzone < lpKZAction->maRegionIds.GetLength(); ++luKillzone)
-                {
-                    FireKillZone(lpKZAction->maRegionIds[luKillzone]);
-                }
-            }
-            break;
-        }
-
-        case BrnGameState::GameStateModuleIO::E_ACTION_RESTART_TRAFFIC:
-            if (mbIsOnlineGameMode)
-            {
-                const BrnGameState::GameStateModuleIO::RestartTrafficAction* lpRestartTrafficAction = reinterpret_cast<const BrnGameState::GameStateModuleIO::RestartTrafficAction*>(lpAction);
-                CGS_ASSERT_AT(lpRestartTrafficAction, "lpRestartTrafficAction", CGS_ARTIST_FILE, 6055);
-
-                RestartTraffic();
-
-                if (mbActivateOnlineHullsAfterReset && (CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-                {
-                    *CgsDev::Log::gpDebugPrint << "TRAF WARNING: Given a new set of hulls to reset after resetting\n";
-                }
-                mbActivateOnlineHullsAfterReset = true;
-                std::memcpy(mau16HullsToActivateAfterReset, lpRestartTrafficAction->mau16ActveHulls,
-                            sizeof(mau16HullsToActivateAfterReset));
-            }
-            break;
-
-        case BrnGameState::GameStateModuleIO::E_ACTION_HUD_MESSAGE_DIST_TO_FINISH:
-        {
-            const BrnGameState::GameStateModuleIO::HUDMessageDistanceToFinishAction* lpDistToFinishAction =
-                reinterpret_cast<const BrnGameState::GameStateModuleIO::HUDMessageDistanceToFinishAction*>(lpAction);
-            if (mbAllowDivergentBehaviour && lpDistToFinishAction->mfDistanceToFinish < KF_RACE_END_RAMP_DOWN_DIST)
-            {
-                mfGameModeDensityScale *= KF_RACE_END_RAMP_DOWN_SCALE;
-            }
-            break;
-        }
-
-        case BrnGameState::GameStateModuleIO::E_ACTION_BODY_SHOP_DRIVE_THRU:
-        case BrnGameState::GameStateModuleIO::E_ACTION_PAINT_SHOP_DRIVE_THRU:
-        case BrnGameState::GameStateModuleIO::E_ACTION_DRIVE_THRU_JUNK_YARD:
-        case BrnGameState::GameStateModuleIO::E_ACTION_GAS_STATION_DRIVE_THRU:
-            if (!mbIsOnlineGameMode)
-            {
-                ClearupCrashedTraffic();
-                KillAllTrafficInCylinder(mLocalPlayerPosition, KF_VEHICLE_KILL_NEAR_PLAYER_RADIUS_IN_DRIVE_THRU,
-                                         KF_VEHICLE_KILL_NEAR_PLAYER_HEIGHT, false);
-            }
-            break;
-
-        case BrnGameState::GameStateModuleIO::E_ACTION_SHOWTIME_MODE_SWITCH:
-        {
-            const BrnGameState::GameStateModuleIO::ShowtimeModeSwitchAction* lpShowtimeAction = reinterpret_cast<const BrnGameState::GameStateModuleIO::ShowtimeModeSwitchAction*>(lpAction);
-            if (!lpShowtimeAction->mbEnteringShowtime)
-            {
-                muCurrentlyPredictedHull = KU_INVALID_HULL;
-            }
-            break;
-        }
-
-        case BrnGameState::GameStateModuleIO::E_ACTION_CAR_SELECT_READY:
-        {
-            const BrnGameState::GameStateModuleIO::CarSelectReadyAction* lpCarSelectAction = reinterpret_cast<const BrnGameState::GameStateModuleIO::CarSelectReadyAction*>(lpAction);
-            if (lpCarSelectAction->miCarSelectFlow == BrnGameState::GameStateModuleIO::E_CAR_SELECT_TYPE_ONLINE_EVENT_START)
-            {
-                HideAllTraffic();
-            }
-            break;
-        }
-
-        case BrnGameState::GameStateModuleIO::E_ACTION_CAR_SELECT_TRANSITION_IN:
-        {
-            const BrnGameState::GameStateModuleIO::CarSelectTransitionInAction* lpCarSelectTransitionAction =
-                reinterpret_cast<const BrnGameState::GameStateModuleIO::CarSelectTransitionInAction*>(lpAction);
-            if (lpCarSelectTransitionAction->mbStart && mbAllowDivergentBehaviour)
-            {
-                mfTrafficSimRadius     = kfSimAndDrawDistance_DefaultSim_CarSelectSim_DefaultRenderSq_CarSelectRenderSq.Y();
-                mfRenderCullDistanceSq = kfSimAndDrawDistance_DefaultSim_CarSelectSim_DefaultRenderSq_CarSelectRenderSq.W();
-                muMaxVehiclesToRender  = KU_MAX_VEHICLES_TO_RENDER;
-                mbInOfflineCarSelect   = true;
-            }
-            break;
-        }
-
-        case BrnGameState::GameStateModuleIO::E_ACTION_CAR_SELECT_FINISHED:
-        {
-            const BrnGameState::GameStateModuleIO::CarSelectExitAction* lpCarSelectAction = reinterpret_cast<const BrnGameState::GameStateModuleIO::CarSelectExitAction*>(lpAction);
-            if (lpCarSelectAction->mbOnlineCarSelect)
-            {
-                UnhideAllTraffic();
-            }
-            else
-            {
-                KillAllTrafficInCylinder(lpCarSelectAction->mExitSpawnLocation, KF_VEHICLE_KILL_NEAR_PLAYER_RADIUS,
-                                         KF_VEHICLE_KILL_NEAR_PLAYER_HEIGHT, false);
-                if (mbInOfflineCarSelect)
-                {
-                    mfTrafficSimRadius     = kfSimAndDrawDistance_DefaultSim_CarSelectSim_DefaultRenderSq_CarSelectRenderSq.X();
-                    mfRenderCullDistanceSq = kfSimAndDrawDistance_DefaultSim_CarSelectSim_DefaultRenderSq_CarSelectRenderSq.Z();
-                    muMaxVehiclesToRender  = KU_MAX_VEHICLES_TO_RENDER_NORMAL_PLAY;
-                    mbInOfflineCarSelect   = false;
-                }
-            }
-            break;
-        }
-
-        default:
-            break;
-        }
-
-        liActionType = lpGameActionQueue->GetNextEvent(lpAction, &lpAction, &liActionSize);
-    }
-
-    // Leaving picture paradise: clear the traffic round the player unless the camera is close and looking away from him.
-    const bool lbLastPictureParadise = mbInPictureParadise;
-    mbInPictureParadise = mCameraLastFrame.GetState().IsFlagSet(BrnDirector::Camera::CameraState::E_FLAG_IS_PICTURE_PARADISE);
-    if (lbLastPictureParadise && !mbInPictureParadise)
-    {
-        KillAllTrafficInCylinderWhenCameraIsNotLooking(mLocalPlayerPosition, KF_VEHICLE_KILL_NEAR_PLAYER_EXIT_PP,
-                                                       KF_VEHICLE_KILL_NEAR_PLAYER_HEIGHT, false,
-                                                       KF_VEHICLE_KILL_NEAR_PLAYER_EXIT_PP_MIN_DISTSQ);
-    }
-}
-
 // --------------------------------------------------------------------------------------------
 // TrafficEntityModule::RemoveVehicle  @0x8272E370  (499 insns)
 //   DWARF BrnTrafficEntityModule.h:1797 -- `void RemoveVehicle(uint32_t)`
@@ -7290,6 +6499,277 @@ void TrafficEntityModule::CreateBodiesForCrashingNetworkTraffic(BrnTrafficIO::Ou
     maNewCrashedNetworkVehicles.Clear();
 }
 
+// ----------------------------------------------------------------------------
+// TrafficEntityModule::HandleExternalRequests  @ 0x8274B660   PARTIAL
+//
+// Caller: PostPhysicsUpdate @0x8274E6D0, before the state machine runs.
+// ----------------------------------------------------------------------------
+void TrafficEntityModule::HandleExternalRequests(
+    const BrnTrafficIO::InputBuffer_PostPhysics* lpInput,
+    BrnTrafficIO::OutputBuffer_PostPhysics*      lpOutput)
+{
+    CGS_ASSERT_AT(lpInput != 0, "lpInput != NULL", CGS_ARTIST_FILE, 5833);
+    CGS_ASSERT_AT(lpOutput != 0, "lpOutput != NULL", CGS_ARTIST_FILE, 5834);
+
+    const BrnTrafficIO::InputBuffer_PostPhysics::GameActionQueueStorage* lpGameActionQueue = lpInput->GetGameActionQueue();
+
+    const CgsModule::Event* lpAction;
+    s32 liActionSize;
+    s32 liActionType = lpGameActionQueue->GetFirstEvent(&lpAction, &liActionSize);
+    while (lpAction != NULL)
+    {
+        switch (liActionType)
+        {
+        case BrnGameState::GameStateModuleIO::E_ACTION_PREPARE_FOR_MODE:
+        {
+            const BrnGameState::GameStateModuleIO::PrepareForModeAction* lpPFMAction = reinterpret_cast<const BrnGameState::GameStateModuleIO::PrepareForModeAction*>(lpAction);
+            CGS_ASSERT_AT(lpPFMAction != 0, "lpPFMAction != NULL", CGS_ARTIST_FILE, 5852);
+            if (lpPFMAction->IsFirstPrepareForMode())
+            {
+                HandlePrepareForModeAction(lpInput, lpPFMAction);
+            }
+            break;
+        }
+
+        case BrnGameState::GameStateModuleIO::E_ACTION_SET_TRAFFIC_SCALE_BASED_ON_RANK:
+        {
+            const BrnGameState::GameStateModuleIO::SetTrafficScaleBasedOnRankAction* lpSetTrafficScaleBasedOnRankAction =
+                reinterpret_cast<const BrnGameState::GameStateModuleIO::SetTrafficScaleBasedOnRankAction*>(lpAction);
+            CGS_ASSERT_AT(lpSetTrafficScaleBasedOnRankAction != NULL, "lpSetTrafficScaleBasedOnRankAction != NULL", CGS_ARTIST_FILE, 5866);
+            mfBaseDensityScale = lpSetTrafficScaleBasedOnRankAction->mfTrafficScale;
+            if (mbAllowDivergentBehaviour)
+            {
+                mfGameModeDensityScale = mfBaseDensityScale;
+            }
+            break;
+        }
+
+        case BrnGameState::GameStateModuleIO::E_ACTION_WAIT_FOR_STREAMING:
+            // Starting up or tearing down answers later, from PostPhysicsUpdate; anything else is ready now.
+            if ((meState == E_STATE_TEARING_DOWN || meState == E_STATE_STARTING_UP) && !mbDEBUGTurnTrafficOff)
+            {
+                mbWaitingForStreaming = true;
+            }
+            else
+            {
+                BrnGameState::GameStateModuleIO::StreamingCompleteEvent lEvent;
+                lEvent.meModule = BrnGameState::GameStateModuleIO::StreamingCompleteEvent::E_MODULE_TRAFFIC_ENTITY;
+                lpOutput->GetGameEventQueue()->AddGameEvent(lEvent);
+            }
+            break;
+
+        case BrnGameState::GameStateModuleIO::E_ACTION_STOP_MODE_INTRO:
+            if (mbGameModeClearsTraffic && mbAllowDivergentBehaviour)
+            {
+                const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpActiveRaceCarInterface =
+                    lpInput->GetActiveRaceCarOutputInterface();
+                for (EActiveRaceCarIndex leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+                     leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
+                     leActiveRaceCarIndex++)
+                {
+                    if (lpActiveRaceCarInterface->IsRaceCarActive(leActiveRaceCarIndex))
+                    {
+                        KillAllTrafficInCylinder(
+                            lpActiveRaceCarInterface->GetRaceCarState(leActiveRaceCarIndex)->mTransform.Pos(),
+                            KF_START_GAME_MODE_KILL_RADIUS, KF_RESET_ON_TRACK_KILL_HALFHEIGHT, true);
+                    }
+                }
+            }
+            if (!mbIsOnlineGameMode)
+            {
+                mbAtStartLineSoProtectRaceCarsFromTraffic = false;
+            }
+            break;
+
+        case BrnGameState::GameStateModuleIO::E_ACTION_EMPTY_TRAFFIC_POOL:
+        {
+            const BrnGameState::GameStateModuleIO::EmptyTrafficMemoryPool* lEmptyTrafficPoolEvent =
+                reinterpret_cast<const BrnGameState::GameStateModuleIO::EmptyTrafficMemoryPool*>(lpAction);
+            if (lEmptyTrafficPoolEvent->mbEmptyPool)
+            {
+                CGS_ASSERT_AT(meEmptyTrafficPoolState == E_EMPTYTRAFFICPOOLSTATE_IDLE,
+                              "meEmptyTrafficPoolState == E_EMPTYTRAFFICPOOLSTATE_IDLE", CGS_ARTIST_FILE, 5937);
+                meEmptyTrafficPoolState = E_EMPTYTRAFFICPOOLSTATE_EMPTYING;
+            }
+            else
+            {
+                CGS_ASSERT_AT(meEmptyTrafficPoolState == E_EMPTYTRAFFICPOOLSTATE_EMPTY,
+                              "meEmptyTrafficPoolState == E_EMPTYTRAFFICPOOLSTATE_EMPTY", CGS_ARTIST_FILE, 5943);
+                meEmptyTrafficPoolState = E_EMPTYTRAFFICPOOLSTATE_FILLING;
+            }
+            break;
+        }
+
+        case BrnGameState::GameStateModuleIO::E_ACTION_SET_COUNTDOWN:
+        {
+            const BrnGameState::GameStateModuleIO::SetCountdownAction* lpSetCountdownAction = reinterpret_cast<const BrnGameState::GameStateModuleIO::SetCountdownAction*>(lpAction);
+            const s32 liCountdownDisplay = lpSetCountdownAction->miCountdownDisplay;
+            mTrafficLightManager.SetCountdownValue(liCountdownDisplay);
+
+            // An online event comes out of its traffic reset paused; its countdown resumes it.
+            if (mbIsOnlineGameMode)
+            {
+                if (meState == E_STATE_RUNNING && IsPaused())
+                {
+                    meRunningState = E_RUNNINGSTATE_NORMAL;
+                }
+                else if (meState == E_STATE_STARTING_UP)
+                {
+                    meRunningStateToUseAfterStartup = E_RUNNINGSTATE_NORMAL;
+                }
+            }
+            break;
+        }
+
+        case BrnGameState::GameStateModuleIO::E_ACTION_START_PLAYING_MODE:
+            mTrafficLightManager.SetCountdownValue(0);
+            CGS_ASSERT_AT(!mbNeedToSetUpLightsForEventStart || mbDEBUGTurnTrafficOff,
+                          "!mbNeedToSetUpLightsForEventStart || mbDEBUGTurnTrafficOff", CGS_ARTIST_FILE, 5995);
+            break;
+
+        case BrnGameState::GameStateModuleIO::E_ACTION_STOP_MODE:
+        {
+            const BrnGameState::GameStateModuleIO::StopModeAction* lpStopModeAction = reinterpret_cast<const BrnGameState::GameStateModuleIO::StopModeAction*>(lpAction);
+            HandleStopModeAction(lpInput, lpStopModeAction);
+            break;
+        }
+
+        case BrnGameState::GameStateModuleIO::E_ACTION_LOCAL_PLAYER_DISCONNECTED:
+        case BrnGameState::GameStateModuleIO::E_ACTION_LOCAL_PLAYER_LEFT_GAME:
+            if (mbIsOnlineGameMode)
+            {
+                RestartTraffic();
+            }
+            break;
+
+        case 110:   // DWARF E_ACTION_KILLZONE (105 there); jump table slot 97 of 0x8274B7F0
+        {
+            const BrnGameState::GameStateModuleIO::KillzoneAction* lpKZAction = reinterpret_cast<const BrnGameState::GameStateModuleIO::KillzoneAction*>(lpAction);
+            if (mbAllowDivergentBehaviour && mbGameModeAllowsKillzones && mbDEBUGEnableKillzones)
+            {
+                for (u32 luKillzone = 0; luKillzone < lpKZAction->maRegionIds.GetLength(); ++luKillzone)
+                {
+                    FireKillZone(lpKZAction->maRegionIds[luKillzone]);
+                }
+            }
+            break;
+        }
+
+        case BrnGameState::GameStateModuleIO::E_ACTION_RESTART_TRAFFIC:
+            if (mbIsOnlineGameMode)
+            {
+                const BrnGameState::GameStateModuleIO::RestartTrafficAction* lpRestartTrafficAction = reinterpret_cast<const BrnGameState::GameStateModuleIO::RestartTrafficAction*>(lpAction);
+                CGS_ASSERT_AT(lpRestartTrafficAction, "lpRestartTrafficAction", CGS_ARTIST_FILE, 6055);
+
+                RestartTraffic();
+
+                if (mbActivateOnlineHullsAfterReset && (CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                {
+                    *CgsDev::Log::gpDebugPrint << "TRAF WARNING: Given a new set of hulls to reset after resetting\n";
+                }
+                mbActivateOnlineHullsAfterReset = true;
+                std::memcpy(mau16HullsToActivateAfterReset, lpRestartTrafficAction->mau16ActveHulls,
+                            sizeof(mau16HullsToActivateAfterReset));
+            }
+            break;
+
+        case BrnGameState::GameStateModuleIO::E_ACTION_HUD_MESSAGE_DIST_TO_FINISH:
+        {
+            const BrnGameState::GameStateModuleIO::HUDMessageDistanceToFinishAction* lpDistToFinishAction =
+                reinterpret_cast<const BrnGameState::GameStateModuleIO::HUDMessageDistanceToFinishAction*>(lpAction);
+            if (mbAllowDivergentBehaviour && lpDistToFinishAction->mfDistanceToFinish < KF_RACE_END_RAMP_DOWN_DIST)
+            {
+                mfGameModeDensityScale *= KF_RACE_END_RAMP_DOWN_SCALE;
+            }
+            break;
+        }
+
+        case BrnGameState::GameStateModuleIO::E_ACTION_BODY_SHOP_DRIVE_THRU:
+        case BrnGameState::GameStateModuleIO::E_ACTION_PAINT_SHOP_DRIVE_THRU:
+        case BrnGameState::GameStateModuleIO::E_ACTION_DRIVE_THRU_JUNK_YARD:
+        case BrnGameState::GameStateModuleIO::E_ACTION_GAS_STATION_DRIVE_THRU:
+            if (!mbIsOnlineGameMode)
+            {
+                ClearupCrashedTraffic();
+                KillAllTrafficInCylinder(mLocalPlayerPosition, KF_VEHICLE_KILL_NEAR_PLAYER_RADIUS_IN_DRIVE_THRU,
+                                         KF_VEHICLE_KILL_NEAR_PLAYER_HEIGHT, false);
+            }
+            break;
+
+        case BrnGameState::GameStateModuleIO::E_ACTION_SHOWTIME_MODE_SWITCH:
+        {
+            const BrnGameState::GameStateModuleIO::ShowtimeModeSwitchAction* lpShowtimeAction = reinterpret_cast<const BrnGameState::GameStateModuleIO::ShowtimeModeSwitchAction*>(lpAction);
+            if (!lpShowtimeAction->mbEnteringShowtime)
+            {
+                muCurrentlyPredictedHull = KU_INVALID_HULL;
+            }
+            break;
+        }
+
+        case BrnGameState::GameStateModuleIO::E_ACTION_CAR_SELECT_READY:
+        {
+            const BrnGameState::GameStateModuleIO::CarSelectReadyAction* lpCarSelectAction = reinterpret_cast<const BrnGameState::GameStateModuleIO::CarSelectReadyAction*>(lpAction);
+            if (lpCarSelectAction->miCarSelectFlow == BrnGameState::GameStateModuleIO::E_CAR_SELECT_TYPE_ONLINE_EVENT_START)
+            {
+                HideAllTraffic();
+            }
+            break;
+        }
+
+        case BrnGameState::GameStateModuleIO::E_ACTION_CAR_SELECT_TRANSITION_IN:
+        {
+            const BrnGameState::GameStateModuleIO::CarSelectTransitionInAction* lpCarSelectTransitionAction =
+                reinterpret_cast<const BrnGameState::GameStateModuleIO::CarSelectTransitionInAction*>(lpAction);
+            if (lpCarSelectTransitionAction->mbStart && mbAllowDivergentBehaviour)
+            {
+                mfTrafficSimRadius     = kfSimAndDrawDistance_DefaultSim_CarSelectSim_DefaultRenderSq_CarSelectRenderSq.Y();
+                mfRenderCullDistanceSq = kfSimAndDrawDistance_DefaultSim_CarSelectSim_DefaultRenderSq_CarSelectRenderSq.W();
+                muMaxVehiclesToRender  = KU_MAX_VEHICLES_TO_RENDER;
+                mbInOfflineCarSelect   = true;
+            }
+            break;
+        }
+
+        case BrnGameState::GameStateModuleIO::E_ACTION_CAR_SELECT_FINISHED:
+        {
+            const BrnGameState::GameStateModuleIO::CarSelectExitAction* lpCarSelectAction = reinterpret_cast<const BrnGameState::GameStateModuleIO::CarSelectExitAction*>(lpAction);
+            if (lpCarSelectAction->mbOnlineCarSelect)
+            {
+                UnhideAllTraffic();
+            }
+            else
+            {
+                KillAllTrafficInCylinder(lpCarSelectAction->mExitSpawnLocation, KF_VEHICLE_KILL_NEAR_PLAYER_RADIUS,
+                                         KF_VEHICLE_KILL_NEAR_PLAYER_HEIGHT, false);
+                if (mbInOfflineCarSelect)
+                {
+                    mfTrafficSimRadius     = kfSimAndDrawDistance_DefaultSim_CarSelectSim_DefaultRenderSq_CarSelectRenderSq.X();
+                    mfRenderCullDistanceSq = kfSimAndDrawDistance_DefaultSim_CarSelectSim_DefaultRenderSq_CarSelectRenderSq.Z();
+                    muMaxVehiclesToRender  = KU_MAX_VEHICLES_TO_RENDER_NORMAL_PLAY;
+                    mbInOfflineCarSelect   = false;
+                }
+            }
+            break;
+        }
+
+        default:
+            break;
+        }
+
+        liActionType = lpGameActionQueue->GetNextEvent(lpAction, &lpAction, &liActionSize);
+    }
+
+    // Leaving picture paradise: clear the traffic round the player unless the camera is close and looking away from him.
+    const bool lbLastPictureParadise = mbInPictureParadise;
+    mbInPictureParadise = mCameraLastFrame.GetState().IsFlagSet(BrnDirector::Camera::CameraState::E_FLAG_IS_PICTURE_PARADISE);
+    if (lbLastPictureParadise && !mbInPictureParadise)
+    {
+        KillAllTrafficInCylinderWhenCameraIsNotLooking(mLocalPlayerPosition, KF_VEHICLE_KILL_NEAR_PLAYER_EXIT_PP,
+                                                       KF_VEHICLE_KILL_NEAR_PLAYER_HEIGHT, false,
+                                                       KF_VEHICLE_KILL_NEAR_PLAYER_EXIT_PP_MIN_DISTSQ);
+    }
+}
+
 // -------------------------------------------------------------------------------------------------
 // @0x82732C68  TrafficEntityModule::HandleExternalResponses
 //   DWARF spelling at the boundary: void HandleExternalResponses(const InputBuffer_PostPhysics*)
@@ -7818,232 +7298,6 @@ void TrafficEntityModule::DEBUG_RenderContactPoint(const BrnPhysics::ContactSpy:
     lDebugRender.DrawArrow(lpContact->mPointOnA,
                            lpContact->mNormal * 5.0f + lpContact->mPointOnA,
                            lArrowColour);
-}
-
-// ----------------------------------------------------------------------------
-// TrafficEntityModule::UpdateParams_PrecalcBehaviourParams  @0x82717C48 (.cpp 11415..11667)
-//
-// Runs the fuzzy rule base for one param and turns the winning score into the
-// ParamNeedToSlowData that UpdateParams_UpdateBehaviour copies into the Param. The three
-// Vector4s are ProcessParamRules' inputs lane for lane (DWARF locals at .cpp 11476/11489/
-// 11507/11523 name every lane this switch reads):
-//   lConeA = RCDistance, RCHeight, RCClosingSpeed, RCLanePos
-//   lConeB = TLDistance, NPDistance, NPClosingSpeed, RCSpeedInOurLane
-//   lConeC = TimeQueueing, Obstructedness, DriveAroundStickiness, W
-// mTweakValues is at X360 +0x72710, so the three mega-tweek floats this function loads
-// (+0x72710 / +0x72714 / +0x72718) are indices 0/1/2: stopline variation, race-car stop
-// distance, gap-closing factor.
-// ----------------------------------------------------------------------------
-void TrafficEntityModule::UpdateParams_PrecalcBehaviourParams(u32 luParam,
-                                                              const Section* lpSection,
-                                                              const Hull* lpHull,
-                                                              const Vector4 lf_RCDistance_RCHeight_RCClosingSpeed_RCLanePos,
-                                                              const Vector4 lf_TLDistance_NPDistance_NPClosingSpeed_RCSpeedInOurLane,
-                                                              const Vector4 lf_TimeQueueing_Obstructedness_DriveAroundStickiness_W)
-{
-    const Param*         lpParam          = GetParam(luParam);
-    ParamNeedToSlowData* lpNeedToSlowData = &maParamNeedToSlowData[luParam];
-
-    // A param slowing for a crash keeps that behaviour while its target still resolves to a live position
-    // (0x82717CD8..0x82717D50); the position itself is not read.
-    if (lpParam->miBehaviour == Param::KI_BEHAVIOUR_SLOWING_FOR_CRASH)
-    {
-        Vector3 lUnusedPos;
-        if (GetSympCrashingTargetPos(lpParam->mSympCrashTarget, &lUnusedPos))
-        {
-            CGS_ASSERT_AT(AllowDivergentBehaviour(), "AllowDivergentBehaviour()", CGS_ARTIST_FILE, 11415);
-
-            lpNeedToSlowData->miBehaviour   = Param::KI_BEHAVIOUR_SLOWING_FOR_CRASH;
-            lpNeedToSlowData->mfStopDist    = lpParam->mfStopDist;
-            lpNeedToSlowData->mfTargetSpeed = lpParam->mfTargetSpeed;
-            return;
-        }
-
-        lpNeedToSlowData->miBehaviour = Param::KI_BEHAVIOUR_NORMAL;
-    }
-
-    if (AllowDivergentBehaviour())
-    {
-        const Vehicle* lpVehicle = GetVehicle(luParam);
-        if (lpVehicle->IsAlive() && lpVehicle->IsPhysical())
-        {
-            switch (lpVehicle->GetCurrentManoeuvre())
-            {
-            case Vehicle::E_MANOEUVRE_GIVE_UP:
-            {
-                // A given-up car close enough to its param just stops (0x82717DE0..0x82717EB8).
-                const Vector3 lDiff = GetParamTransform(luParam)->GetLerpedPos() - GetVehicleTransform(luParam).Pos();
-
-                if (rw::math::vpu::Magnitude(lDiff) <= KF_PRECALC_MIN_DIST_FOR_STOP)
-                {
-                    lpNeedToSlowData->miBehaviour   = Param::KI_BEHAVIOUR_NORMAL;
-                    lpNeedToSlowData->mfStopDist    = 0.0f;
-                    lpNeedToSlowData->mfTargetSpeed = 0.0f;
-                    return;
-                }
-                break;
-            }
-
-            case Vehicle::E_MANOEUVRE_STUCK_REVERSE:
-                lpNeedToSlowData->miBehaviour   = 2;
-                lpNeedToSlowData->mfTargetSpeed =
-                    KF_PRECALC_MIN_DRIVE_AROUND_SPEED
-                    + lpParam->mfRandomVal * (KF_PRECALC_MAX_DRIVE_AROUND_SPEED - KF_PRECALC_MIN_DRIVE_AROUND_SPEED);
-                lpNeedToSlowData->mfStopDist    = KF_PRECALC_DIST_TO_CHANGE_SPEED;
-                return;
-
-            default:
-                break;
-            }
-        }
-    }
-
-    // The scoring's debug render draws at the param's position (0x82717EDC..0x82717F24).
-    mFuzzyBehaviours.DEBUGSetCurrentParamPos(GetParamTransform(luParam)->GetDeterministicPos());
-
-    VecFloat lafFuzzyOutputs[KU_PARAM_NUM_BEHAVIOUR_SCORES];
-    mFuzzyBehaviours.ProcessParamRules(lafFuzzyOutputs,
-                                       lf_RCDistance_RCHeight_RCClosingSpeed_RCLanePos,
-                                       lf_TLDistance_NPDistance_NPClosingSpeed_RCSpeedInOurLane,
-                                       lf_TimeQueueing_Obstructedness_DriveAroundStickiness_W);
-    DEBUG_AddFuzzyLogicData(luParam, lafFuzzyOutputs);
-
-    if (mbAtStartLineSoProtectRaceCarsFromTraffic)
-    {
-        lafFuzzyOutputs[0] = rw::math::vpu::GetVecFloat_Zero();   // 0x82717F4C
-    }
-
-    // The crash slider caps the scores; without it a busy physics world rules out driving around (0x82717F58..0x827180F8).
-    if (ShouldBeHollywoodAction())
-    {
-        const VecFloat lfFuzzyValue = 1.0f - mfCrashSliderFinalValue;
-
-        lafFuzzyOutputs[1] = rw::math::vpu::Min(lfFuzzyValue, lafFuzzyOutputs[1]);
-        lafFuzzyOutputs[0] = rw::math::vpu::Min(lfFuzzyValue, lafFuzzyOutputs[0]);
-        lafFuzzyOutputs[2] = rw::math::vpu::Min(lfFuzzyValue, lafFuzzyOutputs[2]);
-
-        if (meGameMode != -1)
-        {
-            lafFuzzyOutputs[3] = rw::math::vpu::GetVecFloat_Zero();
-        }
-    }
-    else if (!NeedToTakeActionAgainstJunctionFUP() &&
-             maTrafficPhysicsInfoListBits.CountSetBits() >= KU_PARAM_BUSY_PHYSICAL_TRAFFIC_COUNT)
-    {
-        lafFuzzyOutputs[0] = rw::math::vpu::GetVecFloat_Zero();
-    }
-
-    // The highest score wins; each new best is raised by the bias as it is taken (0x827180FC..0x8271816C).
-    s32 liNewAction;
-    {
-        VecFloat       lfMaxOutput   = rw::math::vpu::GetVecFloat_Zero();
-        const VecFloat KF_FUZZY_BIAS = 0.05f;   // 0x820047C8
-        rw::math::vpu::VectorIntrinsic       liBestAction = rw::math::vpl::VecGetZero();
-        rw::math::vpu::VectorIntrinsic       liAction     = rw::math::vpl::VecGetZero();
-        const rw::math::vpu::VectorIntrinsic KI_ONE       = rw::math::vpl::VecLoad5BitImm_Int<1>();
-
-        for (s32 liOutput = 0; liOutput < static_cast<s32>(KU_PARAM_NUM_BEHAVIOUR_SCORES); ++liOutput)
-        {
-            const rw::math::vpu::MaskScalar lMaskCurrentIsMax = CompGreaterThan(lafFuzzyOutputs[liOutput], lfMaxOutput);
-            lfMaxOutput  = Select(lMaskCurrentIsMax, lafFuzzyOutputs[liOutput] + KF_FUZZY_BIAS, lfMaxOutput);
-            liBestAction = rw::math::vpl::VecSelect(liBestAction, liAction, lMaskCurrentIsMax.mV);
-            liAction     = rw::math::vpl::VecAdd_Int(liAction, KI_ONE);
-        }
-
-        union
-        {
-            rw::math::vpu::VectorIntrinsic mVector;
-            s32                            maiInts[4];
-        } lPpuVpuUnion;
-        lPpuVpuUnion.mVector = liBestAction;
-        liNewAction          = lPpuVpuUnion.maiInts[0];
-    }
-
-    CGS_ASSERT_AT(liNewAction >= 0, "liNewAction >= 0", CGS_ARTIST_FILE, 11580);
-
-    const f32 lfSectionSpeed = mfSpeedMultiplier * lpSection->mfSpeed;
-
-    switch (liNewAction)
-    {
-    case 0:   // drive around the obstruction (0x827181E8)
-        CGS_ASSERT_STREAM_AT(AllowDivergentBehaviour(), "Decided to DRIVE_AROUND_OBSTRUCTION online", CGS_ARTIST_FILE, 11589);
-
-        lpNeedToSlowData->miBehaviour   = 2;
-        lpNeedToSlowData->mfTargetSpeed =
-            KF_PRECALC_MIN_DRIVE_AROUND_SPEED
-            + lpParam->mfRandomVal * (KF_PRECALC_MAX_DRIVE_AROUND_SPEED - KF_PRECALC_MIN_DRIVE_AROUND_SPEED);
-        lpNeedToSlowData->mfStopDist    = KF_PRECALC_DIST_TO_CHANGE_SPEED;
-        break;
-
-    case 1:   // stop for the player (0x8271825C)
-    {
-        CGS_ASSERT_STREAM_AT(AllowDivergentBehaviour() || mbAtStartLineSoProtectRaceCarsFromTraffic,
-                             "Decided to STOP_FOR_PLAYER online", CGS_ARTIST_FILE, 11599);
-
-        const f32 lfRCDistance        = lf_RCDistance_RCHeight_RCClosingSpeed_RCLanePos[0];
-        const f32 lfStopForPlayerDist = rw::math::fpu::Max(0.0f, lfRCDistance - mTweakValues.GetRaceCarStopDist());
-
-        lpNeedToSlowData->miBehaviour   = 1;
-        lpNeedToSlowData->mfTargetSpeed = 0.0f;
-        lpNeedToSlowData->mfStopDist    = lfStopForPlayerDist;
-        break;
-    }
-
-    case 2:   // follow the player (0x827182FC)
-    {
-        CGS_ASSERT_STREAM_AT(AllowDivergentBehaviour() || mbAtStartLineSoProtectRaceCarsFromTraffic,
-                             "Decided to FOLLOW_PLAYER online", CGS_ARTIST_FILE, 11613);
-
-        const VecFloat lfRCDistance       = lf_RCDistance_RCHeight_RCClosingSpeed_RCLanePos[0];
-        const VecFloat lfNPDistance       = lf_TLDistance_NPDistance_NPClosingSpeed_RCSpeedInOurLane[1];
-        const VecFloat lfRCSpeedInOurLane = lf_TLDistance_NPDistance_NPClosingSpeed_RCSpeedInOurLane[3];
-
-        const VecFloat lfFollowPlayerDist = rw::math::vpu::Max(rw::math::vpu::GetVecFloat_Zero(),
-                                                               lfRCDistance - VecFloat(mTweakValues.GetRaceCarStopDist()));
-        const VecFloat lfTargetSpeed1     = lfNPDistance * mTweakValues.GetGapClosingFactor();
-        const VecFloat lfTargetSpeed2     = rw::math::vpu::Min(VecFloat(lpParam->mfSpeed), lfRCSpeedInOurLane);
-        const VecFloat lfTargetSpeed      = rw::math::vpu::Max(lfTargetSpeed2, lfTargetSpeed1);
-
-        lpNeedToSlowData->miBehaviour   = 3;
-        lpNeedToSlowData->mfTargetSpeed = rw::math::fpu::Min(static_cast<f32>(lfTargetSpeed), lfSectionSpeed);
-        lpNeedToSlowData->mfStopDist    = lfFollowPlayerDist;
-        break;
-    }
-
-    case 4:   // queue behind the param in front (0x82718430)
-    {
-        const Param* lpNextParam    = GetParam(lpNeedToSlowData->muParamInFront);
-        const f32    lfTargetSpeed1 = rw::math::fpu::Min(lpParam->mfSpeed, lpNextParam->mfSpeed);
-        const f32    lfNPDistance   = lf_TLDistance_NPDistance_NPClosingSpeed_RCSpeedInOurLane[1];
-        const f32    lfTargetSpeed2 = lfNPDistance * mTweakValues.GetGapClosingFactor();
-        const f32    lfTargetSpeed  = rw::math::fpu::Max(lfTargetSpeed1, lfTargetSpeed2);
-
-        lpNeedToSlowData->miBehaviour   = 5;
-        lpNeedToSlowData->mfTargetSpeed = rw::math::fpu::Min(lfTargetSpeed, lfSectionSpeed);
-        lpNeedToSlowData->mfStopDist    = lfNPDistance;
-        break;
-    }
-
-    case 3:   // stop at the stop line (0x827183F0)
-    {
-        const f32 lfTLDistance = lf_TLDistance_NPDistance_NPClosingSpeed_RCSpeedInOurLane[0];
-
-        lpNeedToSlowData->miBehaviour   = 4;
-        lpNeedToSlowData->mfTargetSpeed = 0.0f;
-        lpNeedToSlowData->mfStopDist    = lfTLDistance - mTweakValues.GetStoplineVariation() * lpParam->mfRandomVal;
-        break;
-    }
-
-    case 5:   // carry on (0x827184D8)
-        lpNeedToSlowData->miBehaviour   = Param::KI_BEHAVIOUR_NORMAL;
-        lpNeedToSlowData->mfTargetSpeed = lfSectionSpeed;
-        lpNeedToSlowData->mfStopDist    = rw::math::fpu::MAX_FLOAT;
-        break;
-
-    default:
-        CGS_FAIL_STREAM_AT("Unknown param action " << liNewAction, CGS_ARTIST_FILE, 11667);
-        break;
-    }
 }
 
 // ----------------------------------------------------------------------------
@@ -9206,10 +8460,13 @@ void TrafficEntityModule::RebuildGeneratorList()
                               "ARTIST traffic replay physics records extent");
             mTrafficEntitySerialiser.SetPhysicsData(&maTrafficPhysicsInfoListBits, maTrafficPhysicsInfoList);
 
-            u8  lauBonusAssets[BrnReplays::KU_MAX_BONUS_STREAMED_ASSETS];
-            u32 luNumBonusAssets = 0;
-            mStreamer.GetBonusAssets(lauBonusAssets, &luNumBonusAssets);
-            mTrafficEntitySerialiser.SetBonusAssets(lauBonusAssets, luNumBonusAssets);
+            // A block of its own: ARTIST gives both locals the slots the loop above spills to (r1+0x50, r1+0x54).
+            {
+                u8  lauBonusAssets[BrnReplays::KU_MAX_BONUS_STREAMED_ASSETS];
+                u32 luNumBonusAssets = 0;
+                mStreamer.GetBonusAssets(lauBonusAssets, &luNumBonusAssets);
+                mTrafficEntitySerialiser.SetBonusAssets(lauBonusAssets, luNumBonusAssets);
+            }
 
             mTrafficEntitySerialiser.SetTrafficLightManager(&mTrafficLightManager);
         }
@@ -9772,113 +9029,6 @@ void TrafficEntityModule::UpdateDensity(const BrnTrafficIO::InputBuffer_PostPhys
     }
 }
 
-// ============================================================================
-// SECTION 6 -- filling a hull.
-// ============================================================================
-
-// ----------------------------------------------------------------------------
-// TrafficEntityModule::FillNewHull  @ 0x82743600
-//
-//   lpHull = GetHull(luHull);
-//   if (mfTrafficAmountScale == 0.0f) return;        ; 0x82743634 vs flt_82001CC0 == 0.0f
-//   ---- DRIVING HALF (REAL, 0x82743640..0x827439F8) : per section, lay cars at even
-//        distance spacing and carry the leftover fractional car to the next section ----
-//   ---- PARKED HALF (REAL, 0x82743A74..0x82743B60) ----
-//   for (i = 0; i < lpHull->muNumStaticTraffic; ++i)
-//   {
-//       lpRec = &lpHull->mpaStaticTrafficVehicles[i];          ; base + 80*i
-//       if ((mRand.RandomUInt() % 100 + 1) > lpRec->mExistsAtAllChance)   continue;  ; +0x42
-//       if ((lpRec->muFlags & 2) != 0 && !mbPlayingShowtimeMode)          continue;  ; +0x43
-//       if (!mbAllowDivergentBehaviour) { if (lpRec->muFlags & 1) continue; }
-//       else { ...proximity cull vs *(this + 0x728C0)... }
-//       StaticVehicles_Generate(PickVehicleToSpawn(lpRec->mFlowTypeID), luHull, i);  ; +0x40
-//   }
-//
-// The `muFlags` byte at +0x43 is ship-only (it postdates the earlier record) and the retail binary tests
-// only these two bits, so no enumerator is invented for them.
-// ----------------------------------------------------------------------------
-void TrafficEntityModule::FillNewHull(u32 luHullIndex)
-{
-    const Hull* lpHull = GetHull(luHullIndex);
-
-    if (mfTrafficAmountScale == 0.0f)
-    {
-        return;
-    }
-
-    // A random fraction of a car to start with, so a hull does not emit its whole row in lockstep.
-    f32 lfVehiclesToSpawn = mRand.RandomFloat() * 0.99f;   // 0x820224B0
-    for (u32 luSection = 0; luSection < lpHull->muNumSections; ++luSection)
-    {
-        const Section*     lpSection  = lpHull->GetSection(luSection);
-        const SectionFlow* lpFlowData = lpHull->GetFlowData(luSection);
-        if (lpFlowData->muVehiclesPerMinute == 0)
-        {
-            continue;
-        }
-
-        const f32 lfNumSegments = static_cast<f32>(lpSection->GetNumSegments());
-        const f32 lfTimeToDrive = lpSection->mfLength / lpSection->mfSpeed;
-        const f32 lfVehiclesPerMinute = CalcModifiedDensity(lpFlowData->muVehiclesPerMinute);
-        CGS_ASSERT_AT(lfVehiclesPerMinute > 0.0f, "lfVehiclesPerMinute > 0.0f", CGS_ARTIST_FILE, 8644);
-        const f32 lfSecondsPerVehicle = KF_SECONDS_PER_MINUTE / lfVehiclesPerMinute;
-
-        // The fraction left over from one section goes into the next.
-        lfVehiclesToSpawn += lfTimeToDrive / lfSecondsPerVehicle;
-        const f32 lfVehiclesLeftToSpawn = lfVehiclesToSpawn - rw::math::fpu::Floor(lfVehiclesToSpawn);
-        lfVehiclesToSpawn = rw::math::fpu::Floor(lfVehiclesToSpawn);
-
-        const f32 lfDistancePerParam = lpSection->mfLength / lfVehiclesToSpawn;
-        const f32 lfMaxParamJitter   = lfDistancePerParam * KF_FILL_RANDOM_JITTER_AMOUNT;
-        f32 lfParamAlong = lpSection->CalcParamFromStartParamAndDistanceAlongSection(
-                               0.0f, lfDistancePerParam * lfVehiclesLeftToSpawn, lpHull->GetRungLengthsForSection(luSection));
-
-        u32 luVehiclesToSpawn = static_cast<u32>(lfVehiclesToSpawn);
-        while (luVehiclesToSpawn > 0)
-        {
-            const f32 lfParamJitter   = mRand.RandomFloat() * lfMaxParamJitter;
-            const f32 lfJitteredParam = lpSection->CalcParamFromStartParamAndDistanceAlongSection(
-                                            lfParamAlong, lfParamJitter, lpHull->GetRungLengthsForSection(luSection));
-
-            const u16 luVehicleType = PickVehicleToSpawn(lpFlowData->muFlowTypeId);
-            GenerateNewVehicle(luVehicleType, luHullIndex, luSection, lfJitteredParam);
-            --luVehiclesToSpawn;
-
-            lfParamAlong = lpSection->CalcParamFromStartParamAndDistanceAlongSection(
-                               lfParamAlong, lfDistancePerParam, lpHull->GetRungLengthsForSection(luSection));
-        }
-
-        lfVehiclesToSpawn = lfVehiclesLeftToSpawn;
-    }
-
-    for (u8 luStaticVehicle = 0; luStaticVehicle < lpHull->muNumStaticTraffic; ++luStaticVehicle)
-    {
-        const StaticTrafficVehicle* lpNewStaticVehicle = lpHull->GetStaticVehicle(luStaticVehicle);
-
-        if (mRand.RandomInt(1, 100) > lpNewStaticVehicle->mExistsAtAllChance)
-        {
-            continue;
-        }
-        if ((lpNewStaticVehicle->muFlags & 2) != 0 && !mbPlayingShowtimeMode)
-        {
-            continue;
-        }
-        if (!mbAllowDivergentBehaviour && (lpNewStaticVehicle->muFlags & 1) != 0)
-        {
-            continue;
-        }
-        if (mbAllowDivergentBehaviour
-            && rw::math::vpu::MagnitudeSquared(lpNewStaticVehicle->mTransform.Pos() - GetBehaviourCentre())
-                   < KF_MIN_STATIC_SPAWNING_DISTANCE_SQ)
-        {
-            continue;
-        }
-
-        const u8 luVehicleType = PickVehicleToSpawn(lpNewStaticVehicle->mFlowTypeID);
-        StaticVehicles_Generate(luVehicleType, static_cast<u16>(luHullIndex), luStaticVehicle);
-    }
-}
-
 // ----------------------------------------------------------------------------
 // TrafficEntityModule::CalcTimeToNextGeneration  @ 0x82721B08
 //
@@ -10103,6 +9253,113 @@ void TrafficEntityModule::SpawnShowtimeTraffic()
                 lfVehiclesToSpawn = lfVehiclesLeftToSpawn;
             }
         }
+    }
+}
+
+// ============================================================================
+// SECTION 6 -- filling a hull.
+// ============================================================================
+
+// ----------------------------------------------------------------------------
+// TrafficEntityModule::FillNewHull  @ 0x82743600
+//
+//   lpHull = GetHull(luHull);
+//   if (mfTrafficAmountScale == 0.0f) return;        ; 0x82743634 vs flt_82001CC0 == 0.0f
+//   ---- DRIVING HALF (REAL, 0x82743640..0x827439F8) : per section, lay cars at even
+//        distance spacing and carry the leftover fractional car to the next section ----
+//   ---- PARKED HALF (REAL, 0x82743A74..0x82743B60) ----
+//   for (i = 0; i < lpHull->muNumStaticTraffic; ++i)
+//   {
+//       lpRec = &lpHull->mpaStaticTrafficVehicles[i];          ; base + 80*i
+//       if ((mRand.RandomUInt() % 100 + 1) > lpRec->mExistsAtAllChance)   continue;  ; +0x42
+//       if ((lpRec->muFlags & 2) != 0 && !mbPlayingShowtimeMode)          continue;  ; +0x43
+//       if (!mbAllowDivergentBehaviour) { if (lpRec->muFlags & 1) continue; }
+//       else { ...proximity cull vs *(this + 0x728C0)... }
+//       StaticVehicles_Generate(PickVehicleToSpawn(lpRec->mFlowTypeID), luHull, i);  ; +0x40
+//   }
+//
+// The `muFlags` byte at +0x43 is ship-only (it postdates the earlier record) and the retail binary tests
+// only these two bits, so no enumerator is invented for them.
+// ----------------------------------------------------------------------------
+void TrafficEntityModule::FillNewHull(u32 luHullIndex)
+{
+    const Hull* lpHull = GetHull(luHullIndex);
+
+    if (mfTrafficAmountScale == 0.0f)
+    {
+        return;
+    }
+
+    // A random fraction of a car to start with, so a hull does not emit its whole row in lockstep.
+    f32 lfVehiclesToSpawn = mRand.RandomFloat() * 0.99f;   // 0x820224B0
+    for (u32 luSection = 0; luSection < lpHull->muNumSections; ++luSection)
+    {
+        const Section*     lpSection  = lpHull->GetSection(luSection);
+        const SectionFlow* lpFlowData = lpHull->GetFlowData(luSection);
+        if (lpFlowData->muVehiclesPerMinute == 0)
+        {
+            continue;
+        }
+
+        const f32 lfNumSegments = static_cast<f32>(lpSection->GetNumSegments());
+        const f32 lfTimeToDrive = lpSection->mfLength / lpSection->mfSpeed;
+        const f32 lfVehiclesPerMinute = CalcModifiedDensity(lpFlowData->muVehiclesPerMinute);
+        CGS_ASSERT_AT(lfVehiclesPerMinute > 0.0f, "lfVehiclesPerMinute > 0.0f", CGS_ARTIST_FILE, 8644);
+        const f32 lfSecondsPerVehicle = KF_SECONDS_PER_MINUTE / lfVehiclesPerMinute;
+
+        // The fraction left over from one section goes into the next.
+        lfVehiclesToSpawn += lfTimeToDrive / lfSecondsPerVehicle;
+        const f32 lfVehiclesLeftToSpawn = lfVehiclesToSpawn - rw::math::fpu::Floor(lfVehiclesToSpawn);
+        lfVehiclesToSpawn = rw::math::fpu::Floor(lfVehiclesToSpawn);
+
+        const f32 lfDistancePerParam = lpSection->mfLength / lfVehiclesToSpawn;
+        const f32 lfMaxParamJitter   = lfDistancePerParam * KF_FILL_RANDOM_JITTER_AMOUNT;
+        f32 lfParamAlong = lpSection->CalcParamFromStartParamAndDistanceAlongSection(
+                               0.0f, lfDistancePerParam * lfVehiclesLeftToSpawn, lpHull->GetRungLengthsForSection(luSection));
+
+        u32 luVehiclesToSpawn = static_cast<u32>(lfVehiclesToSpawn);
+        while (luVehiclesToSpawn > 0)
+        {
+            const f32 lfParamJitter   = mRand.RandomFloat() * lfMaxParamJitter;
+            const f32 lfJitteredParam = lpSection->CalcParamFromStartParamAndDistanceAlongSection(
+                                            lfParamAlong, lfParamJitter, lpHull->GetRungLengthsForSection(luSection));
+
+            const u16 luVehicleType = PickVehicleToSpawn(lpFlowData->muFlowTypeId);
+            GenerateNewVehicle(luVehicleType, luHullIndex, luSection, lfJitteredParam);
+            --luVehiclesToSpawn;
+
+            lfParamAlong = lpSection->CalcParamFromStartParamAndDistanceAlongSection(
+                               lfParamAlong, lfDistancePerParam, lpHull->GetRungLengthsForSection(luSection));
+        }
+
+        lfVehiclesToSpawn = lfVehiclesLeftToSpawn;
+    }
+
+    for (u8 luStaticVehicle = 0; luStaticVehicle < lpHull->muNumStaticTraffic; ++luStaticVehicle)
+    {
+        const StaticTrafficVehicle* lpNewStaticVehicle = lpHull->GetStaticVehicle(luStaticVehicle);
+
+        if (mRand.RandomInt(1, 100) > lpNewStaticVehicle->mExistsAtAllChance)
+        {
+            continue;
+        }
+        if ((lpNewStaticVehicle->muFlags & 2) != 0 && !mbPlayingShowtimeMode)
+        {
+            continue;
+        }
+        if (!mbAllowDivergentBehaviour && (lpNewStaticVehicle->muFlags & 1) != 0)
+        {
+            continue;
+        }
+        if (mbAllowDivergentBehaviour
+            && rw::math::vpu::MagnitudeSquared(lpNewStaticVehicle->mTransform.Pos() - GetBehaviourCentre())
+                   < KF_MIN_STATIC_SPAWNING_DISTANCE_SQ)
+        {
+            continue;
+        }
+
+        const u8 luVehicleType = PickVehicleToSpawn(lpNewStaticVehicle->mFlowTypeID);
+        StaticVehicles_Generate(luVehicleType, static_cast<u16>(luHullIndex), luStaticVehicle);
     }
 }
 
@@ -10699,152 +9956,6 @@ u32 TrafficEntityModule::FindNextParam(u32 luHull, u32 luSection, f32 lfParamAlo
         CGS_ASSERT_AT(luParam < KU_MAX_PARAMS, "luParam < KU_MAX_PARAMS", BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE, 2619);
         return maParamListNodes[luParam].muPrevParam;
     }
-
-// ----------------------------------------------------------------------------
-// TrafficEntityModule::UpdateParams_HandleLaneChanges  @0x82725880  (.cpp 12321..12323)
-//
-// Carries out a queued E_TYPE_CHANGE_LANE plan once the param reaches the rung it was booked
-// for. The carry-out is a re-parameterisation, not a manoeuvre: Neighbour::ConvertOurParameterToTheirs
-// maps the param onto the adjacent lane's parameter space and the param is SNAPPED there in one frame,
-// with its stop line and both neighbour links invalidated. The console therefore only does it at 50 m
-// or more from the local player, and only inside the player's forward 45-degree cone
-// (kfParam_MinLaneChangeDist_MinCosOncomingAngle_Z_W, DWARF BrnTrafficTweakConstants.h:245).
-//
-// DWARF's _compile entry (BrnTrafficEntityModule.cpp:12199..:12293) names the locals used below: lpParam and lpPlan,
-// lDiff / lDir / lfDist / lfDot for the guard, and the new-section block; ARTIST reads the one plan slot into r23
-// and re-reads it through that register (0x82725998 `lbz r11,0(r23)`, 0x82725AC8 `lbz r30,4(r23)`).
-// ----------------------------------------------------------------------------
-void TrafficEntityModule::UpdateParams_HandleLaneChanges(u32 luParam,
-                                                         const Hull* lpHull,
-                                                         const Section** lppSection)
-{
-    CGS_ASSERT_AT(lpHull != 0, "lpHull", CGS_ARTIST_FILE, 12321);
-    CGS_ASSERT_AT(lppSection != 0, "lppSection", CGS_ARTIST_FILE, 12322);
-    CGS_ASSERT_AT(*lppSection != 0, "*lppSection", CGS_ARTIST_FILE, 12323);
-
-    // GetParam's range assert is the header's (h:2350, 0x8272592C); GetParamPlan is the out-of-line call 0x82707D70.
-    Param* lpParam = GetParam(luParam);
-    ParamPlan* lpPlan = GetParamPlan(luParam, 0);
-
-    if (lpPlan->muType == ParamPlan::E_TYPE_CHANGE_LANE)
-    {
-        const u32 luRungToCarryOut = lpPlan->mChangeLaneData.muRungToCarryOut;
-        if (luRungToCarryOut > lpParam->muCurrentSegment)
-        {
-            return;   // not there yet
-        }
-        if (luRungToCarryOut < lpParam->muCurrentSegment)
-        {
-            EatParamsNextPlan(luParam);   // missed it -- drop the plan
-        }
-    }
-
-    if (lpPlan->muType != ParamPlan::E_TYPE_CHANGE_LANE ||
-        lpParam->miBehaviour != Param::KI_BEHAVIOUR_NORMAL)   // 0x827259A4 `lbz 0x1B ; cmplwi 6`
-    {
-        return;
-    }
-
-    // ---- THE LOCAL-PLAYER PLACEMENT GUARD, 0x827259B0..0x82725AB4 -------------------------
-    if (mbAllowDivergentBehaviour &&                                    // 0x827259B8 +0x717E7
-        meLocalPlayerIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID)          // 0x827259CC +0x713F0
-    {
-        // 0x827259EC / 0x827259F0: GetDeterministicParamPos (DWARF h:2449, ARTIST's one out-of-line copy 0x82714258).
-        const Vector3 lDiff = GetDeterministicParamPos(luParam) - mLocalPlayerPosition;   // +0x713D0
-        Vector3 lDir;
-
-        // 0x82725A34..0x82725A68: vmsum3fp + vrsqrtefp with two Newton-Raphson steps (NormalizeReturnMagnitude).
-        const VecFloat lfDist = rw::math::vpu::NormalizeReturnMagnitude(lDiff, lDir);
-
-        if (lfDist < kfParam_MinLaneChangeDist_MinCosOncomingAngle_Z_W[0])   // 0x82725A28..0x82725A68 lane 0
-        {
-            return;   // 0x82725A78 -- too close; the snap would be visible
-        }
-
-        // 0x82725A7C..0x82725AB4. The unit direction player -> param against the player's facing.
-        const VecFloat lfDot = rw::math::vpu::Dot(mLocalPlayerDirection,   // +0x713E0
-                                                  lDir);
-        if (lfDot < kfParam_MinLaneChangeDist_MinCosOncomingAngle_Z_W[1])   // 0x82725A90..0x82725AA4 lane 1
-        {
-            return;   // 0x82725AB4 -- behind or beside the player
-        }
-    }
-
-    // ---- THE CARRY-OUT, 0x82725AB8..0x82725C9C (DWARF :12246..:12293) ----------------------
-    u32 luNewSection = lpPlan->mChangeLaneData.muNewSection;                // plan +4, 0x82725AB8
-    const Section* lpNewSection = lpHull->GetSection(luNewSection);         // 0x82725AC4
-
-    // 0x82725AD0 / 0x82725ADC: the neighbour record maps our parameter onto the adjacent lane's own parameter space.
-    const Neighbour* lpNeighbour = lpHull->GetNeighbour(lpPlan->mChangeLaneData.muNeighbourData);
-    f32 lfParamAlongNewSection = lpNeighbour->ConvertOurParameterToTheirs(lpParam->GetParamAlong());
-
-    // 0x82725AFC `fctidz ; stfiwx`: the SEGMENT argument is the truncated parameter.
-    u32 luSegmentAlongNewSection = static_cast<u32>(lfParamAlongNewSection);
-    f32 lfDistAlongNewSection = lpNewSection->CalcDistanceAlongSection(
-        lfParamAlongNewSection, luSegmentAlongNewSection, lpHull->GetRungLengthsForSection(luNewSection));
-
-    // 0x82725B34: the nearest param already in the target lane at that distance.
-    u32 luNextParamOnNewLane = FindNextParam(lpParam->muHullIndex, luNewSection, lfParamAlongNewSection);
-    if (luNextParamOnNewLane != KU_INVALID_PARAM)
-    {
-        const Param* lpNextParamOnNewLane = GetParam(luNextParamOnNewLane);
-
-        // 0x82725B54..0x82725BAC: a param that is not in this hull and section any more does not bound us;
-        // the section's own length does (0x82725BA8 `lfs 0x28`).
-        f32 lfDistToNextParam;
-        if (lpNextParamOnNewLane->muHullIndex == lpParam->muHullIndex &&
-            lpNextParamOnNewLane->muSectionIndex == luNewSection)
-        {
-            f32 lfNextParamDistAlong = lpNewSection->CalcDistanceAlongSection(
-                lpNextParamOnNewLane->GetParamAlong(), lpNextParamOnNewLane->muCurrentSegment,
-                lpHull->GetRungLengthsForSection(luNewSection));
-            lfDistToNextParam = lfNextParamDistAlong - lfDistAlongNewSection;
-        }
-        else
-        {
-            lfDistToNextParam = lpNewSection->mfLength - lfDistAlongNewSection;
-        }
-
-        if (lfDistToNextParam < KF_PARAM_MIN_DIST_AHEAD_FOR_LANE_CHANGE)   // 0x82725BB8 15.0f (0x820BA2A8)
-        {
-            return;   // 0x82725BC0
-        }
-
-        // 0x82725BC4..0x82725C40: and the car behind the gap has to be far enough back.
-        u32 luPrevParamOnNewLane = GetParamBehind(luNextParamOnNewLane);
-        if (luPrevParamOnNewLane != KU_INVALID_PARAM)
-        {
-            const Param* lpPrevParamOnNewLane = GetParam(luPrevParamOnNewLane);
-            f32 lfDistToPrevParam;
-            if (lpPrevParamOnNewLane->muHullIndex == lpParam->muHullIndex &&
-                lpPrevParamOnNewLane->muSectionIndex == luNewSection)
-            {
-                f32 lfPrevParamDistAlong = lpNewSection->CalcDistanceAlongSection(
-                    lpPrevParamOnNewLane->GetParamAlong(), lpPrevParamOnNewLane->muCurrentSegment,
-                    lpHull->GetRungLengthsForSection(luNewSection));
-                lfDistToPrevParam = lfPrevParamDistAlong - lfDistAlongNewSection;
-                if (lfDistToPrevParam < KF_PARAM_MIN_DIST_BEHIND_FOR_LANE_CHANGE)   // 0x82725C38 20.0f (0x820BA7E4)
-                {
-                    return;
-                }
-            }
-        }
-    }
-
-    // 0x82725C44..0x82725C9C: the swap itself.
-    *lppSection = lpNewSection;                                             // `stw r29, 0(r21)`
-    lpParam->SetParamAlong(lfParamAlongNewSection);
-    lpParam->muSectionIndex = lpPlan->mChangeLaneData.muNewSection;         // 0x82725C54 `lbz r11,4(r23) ; stb 2(r31)`
-    lpParam->SetChangedSection();
-    lpParam->PushHistory(lpParam->muCurrentSegment + lpNewSection->muRungOffset, lpParam->muHullIndex);
-
-    // 0x82725C80..0x82725C98: the stop line and both neighbour links belong to the OLD lane.
-    lpParam->muNextStopLineIndex = KU_INVALID_STOPLINE;                     // `li r10,0xff ; stb 0x18(r31)`
-    lpParam->mauNeighbourData[E_LEFT] = static_cast<u16>(KU_UNKNOWN_NEIGHBOUR);    // `sth 0x44(r31)`
-    lpParam->mauNeighbourData[E_RIGHT] = static_cast<u16>(KU_UNKNOWN_NEIGHBOUR);   // `sth 0x46(r31)`
-
-    EatParamsNextPlan(luParam);
-}
 
 // ----------------------------------------------------------------------------
 // TrafficEntityModule::FindNextParamRelative  @0x82708400  (.cpp 9290..9313)
@@ -12811,6 +11922,232 @@ void TrafficEntityModule::UpdateParam_CheckIfInsideParamInFront(u32 luParam)
 }
 
 // ----------------------------------------------------------------------------
+// TrafficEntityModule::UpdateParams_PrecalcBehaviourParams  @0x82717C48 (.cpp 11415..11667)
+//
+// Runs the fuzzy rule base for one param and turns the winning score into the
+// ParamNeedToSlowData that UpdateParams_UpdateBehaviour copies into the Param. The three
+// Vector4s are ProcessParamRules' inputs lane for lane (DWARF locals at .cpp 11476/11489/
+// 11507/11523 name every lane this switch reads):
+//   lConeA = RCDistance, RCHeight, RCClosingSpeed, RCLanePos
+//   lConeB = TLDistance, NPDistance, NPClosingSpeed, RCSpeedInOurLane
+//   lConeC = TimeQueueing, Obstructedness, DriveAroundStickiness, W
+// mTweakValues is at X360 +0x72710, so the three mega-tweek floats this function loads
+// (+0x72710 / +0x72714 / +0x72718) are indices 0/1/2: stopline variation, race-car stop
+// distance, gap-closing factor.
+// ----------------------------------------------------------------------------
+void TrafficEntityModule::UpdateParams_PrecalcBehaviourParams(u32 luParam,
+                                                              const Section* lpSection,
+                                                              const Hull* lpHull,
+                                                              const Vector4 lf_RCDistance_RCHeight_RCClosingSpeed_RCLanePos,
+                                                              const Vector4 lf_TLDistance_NPDistance_NPClosingSpeed_RCSpeedInOurLane,
+                                                              const Vector4 lf_TimeQueueing_Obstructedness_DriveAroundStickiness_W)
+{
+    const Param*         lpParam          = GetParam(luParam);
+    ParamNeedToSlowData* lpNeedToSlowData = &maParamNeedToSlowData[luParam];
+
+    // A param slowing for a crash keeps that behaviour while its target still resolves to a live position
+    // (0x82717CD8..0x82717D50); the position itself is not read.
+    if (lpParam->miBehaviour == Param::KI_BEHAVIOUR_SLOWING_FOR_CRASH)
+    {
+        Vector3 lUnusedPos;
+        if (GetSympCrashingTargetPos(lpParam->mSympCrashTarget, &lUnusedPos))
+        {
+            CGS_ASSERT_AT(AllowDivergentBehaviour(), "AllowDivergentBehaviour()", CGS_ARTIST_FILE, 11415);
+
+            lpNeedToSlowData->miBehaviour   = Param::KI_BEHAVIOUR_SLOWING_FOR_CRASH;
+            lpNeedToSlowData->mfStopDist    = lpParam->mfStopDist;
+            lpNeedToSlowData->mfTargetSpeed = lpParam->mfTargetSpeed;
+            return;
+        }
+
+        lpNeedToSlowData->miBehaviour = Param::KI_BEHAVIOUR_NORMAL;
+    }
+
+    if (AllowDivergentBehaviour())
+    {
+        const Vehicle* lpVehicle = GetVehicle(luParam);
+        if (lpVehicle->IsAlive() && lpVehicle->IsPhysical())
+        {
+            switch (lpVehicle->GetCurrentManoeuvre())
+            {
+            case Vehicle::E_MANOEUVRE_GIVE_UP:
+            {
+                // A given-up car close enough to its param just stops (0x82717DE0..0x82717EB8).
+                const Vector3 lDiff = GetParamTransform(luParam)->GetLerpedPos() - GetVehicleTransform(luParam).Pos();
+
+                if (rw::math::vpu::Magnitude(lDiff) <= KF_PRECALC_MIN_DIST_FOR_STOP)
+                {
+                    lpNeedToSlowData->miBehaviour   = Param::KI_BEHAVIOUR_NORMAL;
+                    lpNeedToSlowData->mfStopDist    = 0.0f;
+                    lpNeedToSlowData->mfTargetSpeed = 0.0f;
+                    return;
+                }
+                break;
+            }
+
+            case Vehicle::E_MANOEUVRE_STUCK_REVERSE:
+                lpNeedToSlowData->miBehaviour   = 2;
+                lpNeedToSlowData->mfTargetSpeed =
+                    KF_PRECALC_MIN_DRIVE_AROUND_SPEED
+                    + lpParam->mfRandomVal * (KF_PRECALC_MAX_DRIVE_AROUND_SPEED - KF_PRECALC_MIN_DRIVE_AROUND_SPEED);
+                lpNeedToSlowData->mfStopDist    = KF_PRECALC_DIST_TO_CHANGE_SPEED;
+                return;
+
+            default:
+                break;
+            }
+        }
+    }
+
+    // The scoring's debug render draws at the param's position (0x82717EDC..0x82717F24).
+    mFuzzyBehaviours.DEBUGSetCurrentParamPos(GetParamTransform(luParam)->GetDeterministicPos());
+
+    VecFloat lafFuzzyOutputs[KU_PARAM_NUM_BEHAVIOUR_SCORES];
+    mFuzzyBehaviours.ProcessParamRules(lafFuzzyOutputs,
+                                       lf_RCDistance_RCHeight_RCClosingSpeed_RCLanePos,
+                                       lf_TLDistance_NPDistance_NPClosingSpeed_RCSpeedInOurLane,
+                                       lf_TimeQueueing_Obstructedness_DriveAroundStickiness_W);
+    DEBUG_AddFuzzyLogicData(luParam, lafFuzzyOutputs);
+
+    if (mbAtStartLineSoProtectRaceCarsFromTraffic)
+    {
+        lafFuzzyOutputs[0] = rw::math::vpu::GetVecFloat_Zero();   // 0x82717F4C
+    }
+
+    // The crash slider caps the scores; without it a busy physics world rules out driving around (0x82717F58..0x827180F8).
+    if (ShouldBeHollywoodAction())
+    {
+        const VecFloat lfFuzzyValue = 1.0f - mfCrashSliderFinalValue;
+
+        lafFuzzyOutputs[1] = rw::math::vpu::Min(lfFuzzyValue, lafFuzzyOutputs[1]);
+        lafFuzzyOutputs[0] = rw::math::vpu::Min(lfFuzzyValue, lafFuzzyOutputs[0]);
+        lafFuzzyOutputs[2] = rw::math::vpu::Min(lfFuzzyValue, lafFuzzyOutputs[2]);
+
+        if (meGameMode != -1)
+        {
+            lafFuzzyOutputs[3] = rw::math::vpu::GetVecFloat_Zero();
+        }
+    }
+    else if (!NeedToTakeActionAgainstJunctionFUP() &&
+             maTrafficPhysicsInfoListBits.CountSetBits() >= KU_PARAM_BUSY_PHYSICAL_TRAFFIC_COUNT)
+    {
+        lafFuzzyOutputs[0] = rw::math::vpu::GetVecFloat_Zero();
+    }
+
+    // The highest score wins; each new best is raised by the bias as it is taken (0x827180FC..0x8271816C).
+    s32 liNewAction;
+    {
+        VecFloat       lfMaxOutput   = rw::math::vpu::GetVecFloat_Zero();
+        const VecFloat KF_FUZZY_BIAS = 0.05f;   // 0x820047C8
+        rw::math::vpu::VectorIntrinsic       liBestAction = rw::math::vpl::VecGetZero();
+        rw::math::vpu::VectorIntrinsic       liAction     = rw::math::vpl::VecGetZero();
+        const rw::math::vpu::VectorIntrinsic KI_ONE       = rw::math::vpl::VecLoad5BitImm_Int<1>();
+
+        for (s32 liOutput = 0; liOutput < static_cast<s32>(KU_PARAM_NUM_BEHAVIOUR_SCORES); ++liOutput)
+        {
+            const rw::math::vpu::MaskScalar lMaskCurrentIsMax = CompGreaterThan(lafFuzzyOutputs[liOutput], lfMaxOutput);
+            lfMaxOutput  = Select(lMaskCurrentIsMax, lafFuzzyOutputs[liOutput] + KF_FUZZY_BIAS, lfMaxOutput);
+            liBestAction = rw::math::vpl::VecSelect(liBestAction, liAction, lMaskCurrentIsMax.mV);
+            liAction     = rw::math::vpl::VecAdd_Int(liAction, KI_ONE);
+        }
+
+        union
+        {
+            rw::math::vpu::VectorIntrinsic mVector;
+            s32                            maiInts[4];
+        } lPpuVpuUnion;
+        lPpuVpuUnion.mVector = liBestAction;
+        liNewAction          = lPpuVpuUnion.maiInts[0];
+    }
+
+    CGS_ASSERT_AT(liNewAction >= 0, "liNewAction >= 0", CGS_ARTIST_FILE, 11580);
+
+    const f32 lfSectionSpeed = mfSpeedMultiplier * lpSection->mfSpeed;
+
+    switch (liNewAction)
+    {
+    case 0:   // drive around the obstruction (0x827181E8)
+        CGS_ASSERT_STREAM_AT(AllowDivergentBehaviour(), "Decided to DRIVE_AROUND_OBSTRUCTION online", CGS_ARTIST_FILE, 11589);
+
+        lpNeedToSlowData->miBehaviour   = 2;
+        lpNeedToSlowData->mfTargetSpeed =
+            KF_PRECALC_MIN_DRIVE_AROUND_SPEED
+            + lpParam->mfRandomVal * (KF_PRECALC_MAX_DRIVE_AROUND_SPEED - KF_PRECALC_MIN_DRIVE_AROUND_SPEED);
+        lpNeedToSlowData->mfStopDist    = KF_PRECALC_DIST_TO_CHANGE_SPEED;
+        break;
+
+    case 1:   // stop for the player (0x8271825C)
+    {
+        CGS_ASSERT_STREAM_AT(AllowDivergentBehaviour() || mbAtStartLineSoProtectRaceCarsFromTraffic,
+                             "Decided to STOP_FOR_PLAYER online", CGS_ARTIST_FILE, 11599);
+
+        const f32 lfRCDistance        = lf_RCDistance_RCHeight_RCClosingSpeed_RCLanePos[0];
+        const f32 lfStopForPlayerDist = rw::math::fpu::Max(0.0f, lfRCDistance - mTweakValues.GetRaceCarStopDist());
+
+        lpNeedToSlowData->miBehaviour   = 1;
+        lpNeedToSlowData->mfTargetSpeed = 0.0f;
+        lpNeedToSlowData->mfStopDist    = lfStopForPlayerDist;
+        break;
+    }
+
+    case 2:   // follow the player (0x827182FC)
+    {
+        CGS_ASSERT_STREAM_AT(AllowDivergentBehaviour() || mbAtStartLineSoProtectRaceCarsFromTraffic,
+                             "Decided to FOLLOW_PLAYER online", CGS_ARTIST_FILE, 11613);
+
+        const VecFloat lfRCDistance       = lf_RCDistance_RCHeight_RCClosingSpeed_RCLanePos[0];
+        const VecFloat lfNPDistance       = lf_TLDistance_NPDistance_NPClosingSpeed_RCSpeedInOurLane[1];
+        const VecFloat lfRCSpeedInOurLane = lf_TLDistance_NPDistance_NPClosingSpeed_RCSpeedInOurLane[3];
+
+        const VecFloat lfFollowPlayerDist = rw::math::vpu::Max(rw::math::vpu::GetVecFloat_Zero(),
+                                                               lfRCDistance - VecFloat(mTweakValues.GetRaceCarStopDist()));
+        const VecFloat lfTargetSpeed1     = lfNPDistance * mTweakValues.GetGapClosingFactor();
+        const VecFloat lfTargetSpeed2     = rw::math::vpu::Min(VecFloat(lpParam->mfSpeed), lfRCSpeedInOurLane);
+        const VecFloat lfTargetSpeed      = rw::math::vpu::Max(lfTargetSpeed2, lfTargetSpeed1);
+
+        lpNeedToSlowData->miBehaviour   = 3;
+        lpNeedToSlowData->mfTargetSpeed = rw::math::fpu::Min(static_cast<f32>(lfTargetSpeed), lfSectionSpeed);
+        lpNeedToSlowData->mfStopDist    = lfFollowPlayerDist;
+        break;
+    }
+
+    case 4:   // queue behind the param in front (0x82718430)
+    {
+        const Param* lpNextParam    = GetParam(lpNeedToSlowData->muParamInFront);
+        const f32    lfTargetSpeed1 = rw::math::fpu::Min(lpParam->mfSpeed, lpNextParam->mfSpeed);
+        const f32    lfNPDistance   = lf_TLDistance_NPDistance_NPClosingSpeed_RCSpeedInOurLane[1];
+        const f32    lfTargetSpeed2 = lfNPDistance * mTweakValues.GetGapClosingFactor();
+        const f32    lfTargetSpeed  = rw::math::fpu::Max(lfTargetSpeed1, lfTargetSpeed2);
+
+        lpNeedToSlowData->miBehaviour   = 5;
+        lpNeedToSlowData->mfTargetSpeed = rw::math::fpu::Min(lfTargetSpeed, lfSectionSpeed);
+        lpNeedToSlowData->mfStopDist    = lfNPDistance;
+        break;
+    }
+
+    case 3:   // stop at the stop line (0x827183F0)
+    {
+        const f32 lfTLDistance = lf_TLDistance_NPDistance_NPClosingSpeed_RCSpeedInOurLane[0];
+
+        lpNeedToSlowData->miBehaviour   = 4;
+        lpNeedToSlowData->mfTargetSpeed = 0.0f;
+        lpNeedToSlowData->mfStopDist    = lfTLDistance - mTweakValues.GetStoplineVariation() * lpParam->mfRandomVal;
+        break;
+    }
+
+    case 5:   // carry on (0x827184D8)
+        lpNeedToSlowData->miBehaviour   = Param::KI_BEHAVIOUR_NORMAL;
+        lpNeedToSlowData->mfTargetSpeed = lfSectionSpeed;
+        lpNeedToSlowData->mfStopDist    = rw::math::fpu::MAX_FLOAT;
+        break;
+
+    default:
+        CGS_FAIL_STREAM_AT("Unknown param action " << liNewAction, CGS_ARTIST_FILE, 11667);
+        break;
+    }
+}
+
+// ----------------------------------------------------------------------------
 // TrafficEntityModule::DoesParamNeedToStopForStopline  @0x827249F8  (.cpp 11690..11840)
 //
 // True when a RED stop line lies within KF_STOP_LINE_REACTION_DISTANCE ahead of the param,
@@ -13325,6 +12662,152 @@ void TrafficEntityModule::UpdateParams_IncrementParam(u32 luParam,
     {
         UpdateParams_UpdateNeighbours(lpParam, lpSection, lpHull);
     }
+}
+
+// ----------------------------------------------------------------------------
+// TrafficEntityModule::UpdateParams_HandleLaneChanges  @0x82725880  (.cpp 12321..12323)
+//
+// Carries out a queued E_TYPE_CHANGE_LANE plan once the param reaches the rung it was booked
+// for. The carry-out is a re-parameterisation, not a manoeuvre: Neighbour::ConvertOurParameterToTheirs
+// maps the param onto the adjacent lane's parameter space and the param is SNAPPED there in one frame,
+// with its stop line and both neighbour links invalidated. The console therefore only does it at 50 m
+// or more from the local player, and only inside the player's forward 45-degree cone
+// (kfParam_MinLaneChangeDist_MinCosOncomingAngle_Z_W, DWARF BrnTrafficTweakConstants.h:245).
+//
+// DWARF's _compile entry (BrnTrafficEntityModule.cpp:12199..:12293) names the locals used below: lpParam and lpPlan,
+// lDiff / lDir / lfDist / lfDot for the guard, and the new-section block; ARTIST reads the one plan slot into r23
+// and re-reads it through that register (0x82725998 `lbz r11,0(r23)`, 0x82725AC8 `lbz r30,4(r23)`).
+// ----------------------------------------------------------------------------
+void TrafficEntityModule::UpdateParams_HandleLaneChanges(u32 luParam,
+                                                         const Hull* lpHull,
+                                                         const Section** lppSection)
+{
+    CGS_ASSERT_AT(lpHull != 0, "lpHull", CGS_ARTIST_FILE, 12321);
+    CGS_ASSERT_AT(lppSection != 0, "lppSection", CGS_ARTIST_FILE, 12322);
+    CGS_ASSERT_AT(*lppSection != 0, "*lppSection", CGS_ARTIST_FILE, 12323);
+
+    // GetParam's range assert is the header's (h:2350, 0x8272592C); GetParamPlan is the out-of-line call 0x82707D70.
+    Param* lpParam = GetParam(luParam);
+    ParamPlan* lpPlan = GetParamPlan(luParam, 0);
+
+    if (lpPlan->muType == ParamPlan::E_TYPE_CHANGE_LANE)
+    {
+        const u32 luRungToCarryOut = lpPlan->mChangeLaneData.muRungToCarryOut;
+        if (luRungToCarryOut > lpParam->muCurrentSegment)
+        {
+            return;   // not there yet
+        }
+        if (luRungToCarryOut < lpParam->muCurrentSegment)
+        {
+            EatParamsNextPlan(luParam);   // missed it -- drop the plan
+        }
+    }
+
+    if (lpPlan->muType != ParamPlan::E_TYPE_CHANGE_LANE ||
+        lpParam->miBehaviour != Param::KI_BEHAVIOUR_NORMAL)   // 0x827259A4 `lbz 0x1B ; cmplwi 6`
+    {
+        return;
+    }
+
+    // ---- THE LOCAL-PLAYER PLACEMENT GUARD, 0x827259B0..0x82725AB4 -------------------------
+    if (mbAllowDivergentBehaviour &&                                    // 0x827259B8 +0x717E7
+        meLocalPlayerIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID)          // 0x827259CC +0x713F0
+    {
+        // 0x827259EC / 0x827259F0: GetDeterministicParamPos (DWARF h:2449, ARTIST's one out-of-line copy 0x82714258).
+        const Vector3 lDiff = GetDeterministicParamPos(luParam) - mLocalPlayerPosition;   // +0x713D0
+        Vector3 lDir;
+
+        // 0x82725A34..0x82725A68: vmsum3fp + vrsqrtefp with two Newton-Raphson steps (NormalizeReturnMagnitude).
+        const VecFloat lfDist = rw::math::vpu::NormalizeReturnMagnitude(lDiff, lDir);
+
+        if (lfDist < kfParam_MinLaneChangeDist_MinCosOncomingAngle_Z_W[0])   // 0x82725A28..0x82725A68 lane 0
+        {
+            return;   // 0x82725A78 -- too close; the snap would be visible
+        }
+
+        // 0x82725A7C..0x82725AB4. The unit direction player -> param against the player's facing.
+        const VecFloat lfDot = rw::math::vpu::Dot(mLocalPlayerDirection,   // +0x713E0
+                                                  lDir);
+        if (lfDot < kfParam_MinLaneChangeDist_MinCosOncomingAngle_Z_W[1])   // 0x82725A90..0x82725AA4 lane 1
+        {
+            return;   // 0x82725AB4 -- behind or beside the player
+        }
+    }
+
+    // ---- THE CARRY-OUT, 0x82725AB8..0x82725C9C (DWARF :12246..:12293) ----------------------
+    u32 luNewSection = lpPlan->mChangeLaneData.muNewSection;                // plan +4, 0x82725AB8
+    const Section* lpNewSection = lpHull->GetSection(luNewSection);         // 0x82725AC4
+
+    // 0x82725AD0 / 0x82725ADC: the neighbour record maps our parameter onto the adjacent lane's own parameter space.
+    const Neighbour* lpNeighbour = lpHull->GetNeighbour(lpPlan->mChangeLaneData.muNeighbourData);
+    f32 lfParamAlongNewSection = lpNeighbour->ConvertOurParameterToTheirs(lpParam->GetParamAlong());
+
+    // 0x82725AFC `fctidz ; stfiwx`: the SEGMENT argument is the truncated parameter.
+    u32 luSegmentAlongNewSection = static_cast<u32>(lfParamAlongNewSection);
+    f32 lfDistAlongNewSection = lpNewSection->CalcDistanceAlongSection(
+        lfParamAlongNewSection, luSegmentAlongNewSection, lpHull->GetRungLengthsForSection(luNewSection));
+
+    // 0x82725B34: the nearest param already in the target lane at that distance.
+    u32 luNextParamOnNewLane = FindNextParam(lpParam->muHullIndex, luNewSection, lfParamAlongNewSection);
+    if (luNextParamOnNewLane != KU_INVALID_PARAM)
+    {
+        const Param* lpNextParamOnNewLane = GetParam(luNextParamOnNewLane);
+
+        // 0x82725B54..0x82725BAC: a param that is not in this hull and section any more does not bound us;
+        // the section's own length does (0x82725BA8 `lfs 0x28`).
+        f32 lfDistToNextParam;
+        if (lpNextParamOnNewLane->muHullIndex == lpParam->muHullIndex &&
+            lpNextParamOnNewLane->muSectionIndex == luNewSection)
+        {
+            f32 lfNextParamDistAlong = lpNewSection->CalcDistanceAlongSection(
+                lpNextParamOnNewLane->GetParamAlong(), lpNextParamOnNewLane->muCurrentSegment,
+                lpHull->GetRungLengthsForSection(luNewSection));
+            lfDistToNextParam = lfNextParamDistAlong - lfDistAlongNewSection;
+        }
+        else
+        {
+            lfDistToNextParam = lpNewSection->mfLength - lfDistAlongNewSection;
+        }
+
+        if (lfDistToNextParam < KF_PARAM_MIN_DIST_AHEAD_FOR_LANE_CHANGE)   // 0x82725BB8 15.0f (0x820BA2A8)
+        {
+            return;   // 0x82725BC0
+        }
+
+        // 0x82725BC4..0x82725C40: and the car behind the gap has to be far enough back.
+        u32 luPrevParamOnNewLane = GetParamBehind(luNextParamOnNewLane);
+        if (luPrevParamOnNewLane != KU_INVALID_PARAM)
+        {
+            const Param* lpPrevParamOnNewLane = GetParam(luPrevParamOnNewLane);
+            f32 lfDistToPrevParam;
+            if (lpPrevParamOnNewLane->muHullIndex == lpParam->muHullIndex &&
+                lpPrevParamOnNewLane->muSectionIndex == luNewSection)
+            {
+                f32 lfPrevParamDistAlong = lpNewSection->CalcDistanceAlongSection(
+                    lpPrevParamOnNewLane->GetParamAlong(), lpPrevParamOnNewLane->muCurrentSegment,
+                    lpHull->GetRungLengthsForSection(luNewSection));
+                lfDistToPrevParam = lfPrevParamDistAlong - lfDistAlongNewSection;
+                if (lfDistToPrevParam < KF_PARAM_MIN_DIST_BEHIND_FOR_LANE_CHANGE)   // 0x82725C38 20.0f (0x820BA7E4)
+                {
+                    return;
+                }
+            }
+        }
+    }
+
+    // 0x82725C44..0x82725C9C: the swap itself.
+    *lppSection = lpNewSection;                                             // `stw r29, 0(r21)`
+    lpParam->SetParamAlong(lfParamAlongNewSection);
+    lpParam->muSectionIndex = lpPlan->mChangeLaneData.muNewSection;         // 0x82725C54 `lbz r11,4(r23) ; stb 2(r31)`
+    lpParam->SetChangedSection();
+    lpParam->PushHistory(lpParam->muCurrentSegment + lpNewSection->muRungOffset, lpParam->muHullIndex);
+
+    // 0x82725C80..0x82725C98: the stop line and both neighbour links belong to the OLD lane.
+    lpParam->muNextStopLineIndex = KU_INVALID_STOPLINE;                     // `li r10,0xff ; stb 0x18(r31)`
+    lpParam->mauNeighbourData[E_LEFT] = static_cast<u16>(KU_UNKNOWN_NEIGHBOUR);    // `sth 0x44(r31)`
+    lpParam->mauNeighbourData[E_RIGHT] = static_cast<u16>(KU_UNKNOWN_NEIGHBOUR);   // `sth 0x46(r31)`
+
+    EatParamsNextPlan(luParam);
 }
 
 // ----------------------------------------------------------------------------
@@ -15384,6 +14867,399 @@ void TrafficEntityModule::GenerateNetworkUpdateEvents(const BrnTrafficIO::InputB
     }
 }
 
+// ============================================================================
+// RenderTrafficCar  @ 0x82728B08
+//
+// Submit ONE traffic car's body-part and wheel draws into the frame's vehicle lists.
+//
+// ---- THE PROLOGUE, READ OFF THE ASM (@0x82728B24..0x82728B98), NOT THE PSEUDOCODE ----
+//   r3 this / r4 DispatchFrame (spilled arg_1C) / r5 luEntityIdx / r6 BlobbyShadowBuffer /
+//   r7 liModelOnlyDisplayList (arg_6C) / r8 liOpaqueList (arg_74) / r9 liTransparentList
+//   (arg_7C) / r10 ShadowMap; v1 -> v120 = lCameraPosition, v2 spilled to r1+0x980 =
+//   lFogScattering, v3 -> v119 = lFogColourPlusWhiteLevel, v4 = lFrontLights,
+//   v5 -> v118 = lRearLights; stack var_914 = lLOD, var_8EC = the shared budget pointer.
+//   The DWARF (:23103) names every one of those and agrees exactly.
+//
+// ---- THE TWO ENTRY GATES ------------------------------------------------------------
+//   `lbzx r9, r25, 0x725E8` @0x82728B80 -> module +468456 == mbTrafficIsHidden (DWARF :789).
+//        Non-zero BAILS THE WHOLE FUNCTION (bne -> the epilogue).
+//   `lbzx r11, r25, 0x72520` @0x82728BEC -> module +468256 selects the REPLAY-SERIALISER pose
+//        source (BrnReplays::TrafficEntitySerialiser lives at +468160; the arm calls
+//        GetVehicleData / GetPhysicsInfo / GetVehicleTransform on it).
+//
+// ---- THE LIVE ARM (@0x82728BF8 onward) ----------------------------------------------
+//   GetVehicle(idx) -> flags byte at +5: bit0 (ALIVE) and bit1 must BOTH be set, else bail;
+//   bit3 (PHYSICAL) -> GetTrafficPhysicsInfoForVehicl (asserting non-null, :15106) and the
+//   "not physical" latch cleared. Then GetVehicleType, GetVehicleTransform,
+//   GetPitch_Roll_Steering_WheelRot and GetSpeed in the original.
+// ============================================================================
+void TrafficEntityModule::RenderTrafficCar(CgsGraphics::DispatchFrame* lpDispatchFrame, u32 luEntityIdx, Vector3 lCameraPosition,
+                                           Vector4 lFogScattering, Vector4 lFogColourPlusWhiteLevel,
+                                           BrnBlobbyShadowManager::BrnBlobbyShadowBuffer* lpBlobbyShadowRenderer,
+                                           s32 liModelOnlyDisplayList, s32 liOpaqueList, s32 liTransparentList,
+                                           BrnWorld::ShadowMap* lpShadowMap, CgsGraphics::Model::State lLOD, Vector4 lFrontLights,
+                                           Vector4 lRearLights, s32* lpiUpdatedNumDamagedVehiclesRendered)
+{
+    CgsResource::ResourcePtr<BrnPhysics::Deformation::StreamedDeformationSpec> lpPhysicsSpec;
+    CgsResource::ResourcePtr<GraphicsStub> lpGraphicsStub;
+    const TrafficPhysicsInfo* lpPhysicsInfo = NULL;
+    // DWARF lbIsPhysical (:14898), which ARTIST keeps the other way round: r23 starts at 1 (0x82728B9C) and a physical car clears it.
+    bool lbNotPhysical = true;
+
+    if (mbTrafficIsHidden)
+    {
+        return;
+    }
+
+    u32 luVehicleType;
+    Matrix44Affine lBodyTransform;
+    Vector4 lvPitch_Roll_Steering_WheelRot;
+    VecFloat lvfSpeed;
+
+    if (!mbReplayPlayback)
+    {
+        const Vehicle* lpVehicle = GetVehicle(luEntityIdx);
+        if (!lpVehicle->IsAlive() || !lpVehicle->HasEntity())
+        {
+            return;
+        }
+        if (lpVehicle->IsPhysical())
+        {
+            lpPhysicsInfo = GetTrafficPhysicsInfoForVehicl(luEntityIdx);
+            CGS_ASSERT_AT(lpPhysicsInfo != NULL, "lpPhysicsInfo", CGS_ARTIST_UNITY_BRNTRAFFICENTITYMODULE_CPP_FILE, 15106);
+            lbNotPhysical = false;
+        }
+        luVehicleType = lpVehicle->GetVehicleType();
+        lBodyTransform = GetVehicleTransform(luEntityIdx);
+        lvPitch_Roll_Steering_WheelRot = lpVehicle->GetPitch_Roll_Steering_WheelRot();
+        lvfSpeed = lpVehicle->GetSpeed();
+    }
+    else
+    {
+        const BrnReplays::TrafficVehicleDataRecord* lpVehicleData = mTrafficEntitySerialiser.GetVehicleData(luEntityIdx);
+        if (lpVehicleData->miPhysicsIndex >= 0)
+        {
+            s8 liPhysicsIndex = lpVehicleData->miPhysicsIndex;
+            lpPhysicsInfo = mTrafficEntitySerialiser.GetPhysicsInfo(liPhysicsIndex);
+            CGS_ASSERT_AT(lpPhysicsInfo != NULL, "lpPhysicsInfo", CGS_ARTIST_UNITY_BRNTRAFFICENTITYMODULE_CPP_FILE, 15125);
+        }
+        luVehicleType = lpVehicleData->muVehicleType;
+        lBodyTransform = mTrafficEntitySerialiser.GetVehicleTransform(luEntityIdx)->mTransform;
+        lvPitch_Roll_Steering_WheelRot.SetZero();
+        lvfSpeed = 30.0f;   // 0x820BA5E8
+        lbNotPhysical = (lpVehicleData->muFlags & BrnReplays::TrafficVehicleDataRecord::E_FLAG_NOT_PHYSICAL) != 0;
+    }
+
+    CgsGraphics::Model::State lWheelLOD = rw::math::fpu::Max(lLOD, CgsGraphics::Model::E_STATE_LOD_1);
+
+    CGS_ASSERT_AT(meEmptyTrafficPoolState == E_EMPTYTRAFFICPOOLSTATE_IDLE, "meEmptyTrafficPoolState == E_EMPTYTRAFFICPOOLSTATE_IDLE",
+                  CGS_ARTIST_UNITY_BRNTRAFFICENTITYMODULE_CPP_FILE, 15139);
+
+    u32 luAssetId = mpData->mpaVehicleTypes[luVehicleType].muAssetId;
+    mStreamer.NotifyAssetRenderedThisFrame(luAssetId);
+    if (!mStreamer.IsTrafficAssetLoaded(luAssetId) || mbDEBUGDontRenderMeshes)
+    {
+        return;
+    }
+
+    const BrnVehicle::GraphicsSpec* lpGraphicsSpec = mStreamer.GetGraphicsSpec(luAssetId);
+    const BrnWheel::GraphicsSpec* lpWheelGraphicsSpec = mStreamer.GetWheelGraphicsSpec(luAssetId);
+    lpPhysicsSpec = maTrafficVehiclePhysicsSpecs[luVehicleType];
+    const CgsGraphics::Model* lpWheelModel = lpWheelGraphicsSpec->GetWheelModel();
+    CGS_ASSERT_AT(lpWheelModel != NULL, "lpWheelModel", CGS_ARTIST_UNITY_BRNTRAFFICENTITYMODULE_CPP_FILE, 15163);
+
+    const VehicleTypeRuntime* lpVehicleTypeRuntime = GetVehicleTypeRuntime(luVehicleType);
+    Vector4 lColour = lpVehicleTypeRuntime->PickPaintColourForVehicle(luEntityIdx, mpData->GetNumPaintColours(), mpData->mpaPaintColours);
+
+    Matrix44Affine lBodyRollTransform;
+    lBodyRollTransform.SetIdentity();
+    lBodyRollTransform = rw::math::vpu::RotateAroundXAxis(lBodyRollTransform, lvPitch_Roll_Steering_WheelRot[0]);
+    lBodyRollTransform *= rw::math::vpu::RotateAroundZAxis(lBodyRollTransform, lvPitch_Roll_Steering_WheelRot[1]);
+    lBodyRollTransform *= lBodyTransform;
+
+    u32 luPartCount = lpGraphicsSpec->muPartsCount;
+
+    if (!lpShadowMap->IsRenderingShadowMap())
+    {
+        Vector4 lvFwdLength_RearLength_BackAxle_FrontAxle = lpVehicleTypeRuntime->GetCabPivot_TrailerPivot_BackAxle_FwdAxle();
+        lvFwdLength_RearLength_BackAxle_FrontAxle.SetX(lpVehicleTypeRuntime->GetBBoxOffset().Z() + lpVehicleTypeRuntime->GetBBoxHalfSize().Z());
+        lvFwdLength_RearLength_BackAxle_FrontAxle.SetY(lpVehicleTypeRuntime->GetBBoxOffset().Z() - lpVehicleTypeRuntime->GetBBoxHalfSize().Z());
+        CGS_ASSERT_AT(lpVehicleTypeRuntime->GetBBoxOffset().X() < 0.1f, "Vehicle has asymmetric bounding box round Z",
+                      CGS_ARTIST_UNITY_BRNTRAFFICENTITYMODULE_CPP_FILE, 15187);
+
+        if (lbNotPhysical)
+        {
+            lpBlobbyShadowRenderer->AddShadow(lBodyTransform, lvFwdLength_RearLength_BackAxle_FrontAxle,
+                                              lpVehicleTypeRuntime->GetBBoxHalfSize().X(), 0.0f);
+        }
+        else if (lpPhysicsInfo != NULL)
+        {
+            Matrix44Affine lShadowTransform;
+            Vector3 lvWorldNormal = lpPhysicsInfo->mvRoadTestNormal_HeightAboveRoad.GetVector3();
+            VecFloat lfHeightOffGround = lpPhysicsInfo->mvRoadTestNormal_HeightAboveRoad.GetPlus();
+
+            lShadowTransform.YAxis() = lvWorldNormal;
+            lShadowTransform.XAxis() = rw::math::vpu::Cross(lBodyTransform.zAxis, lvWorldNormal);
+            lShadowTransform.ZAxis() = rw::math::vpu::Cross(lvWorldNormal, lShadowTransform.xAxis);
+            lShadowTransform.WAxis() = lBodyTransform.wAxis - rw::math::vpu::GetVector3_YAxis() * lfHeightOffGround;
+
+            lpBlobbyShadowRenderer->AddShadow(lShadowTransform, lvFwdLength_RearLength_BackAxle_FrontAxle,
+                                              lpVehicleTypeRuntime->GetBBoxHalfSize().X(), lfHeightOffGround);
+        }
+
+        Vector3 lDistanceDiffVector = lCameraPosition - lBodyTransform.wAxis;
+        VecFloat lDistanceDiffSq = rw::math::vpu::MagnitudeSquared(lDistanceDiffVector);
+        VecFloat lDistanceDiff = rw::math::vpu::Sqrt(lDistanceDiffSq);
+        VecFloat lClampedRange = rw::math::vpu::Clamp(lDistanceDiff * lFogScattering.X() - lFogScattering.Y(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One());
+        VecFloat lFogAmount = rw::math::vpu::Pow(lClampedRange, lFogScattering.Z()) * lFogScattering.W();
+        VecFloat lOneMinusFogAmount = rw::math::vpu::GetVecFloat_One() - lFogAmount;
+        Vector4 lPerVehicleData = lFogColourPlusWhiteLevel * lFogAmount;
+        lPerVehicleData.SetW(lOneMinusFogAmount);
+        CgsGraphics::mShaderConstantTable.SetShaderConstantData(26, lPerVehicleData);
+    }
+
+    bool lbUseZOnlyPath = lpShadowMap->IsRenderingShadowMap() && lpShadowMap->IsUsingZOnlyRenderingPath();
+
+    s32 liTechnique;
+    if (lpPhysicsInfo != NULL && lpPhysicsInfo->mbIsDeforming && *lpiUpdatedNumDamagedVehiclesRendered < 5)
+    {
+        ++(*lpiUpdatedNumDamagedVehiclesRendered);
+        SetGlassFractureConstants(0.0f, 1.0f, rw::math::fpu::GetVector2_Zero(), rw::math::vpu::GetVector4_Zero());
+        CgsGraphics::mShaderConstantTable.SetShaderConstantArrayData(22, lpPhysicsInfo->maSkinningOffsets_Scratch);
+        CgsGraphics::mShaderConstantTable.SetShaderConstantData(23, Vector4(0.0f, 0.0f, 0.0f, 0.0f));
+        liTechnique = lbUseZOnlyPath ? 3 : 0;
+    }
+    else
+    {
+        SetGlassFractureConstants(0.0f, 1.0f, rw::math::fpu::GetVector2_Zero(), rw::math::vpu::GetVector4_Zero());
+        liTechnique = lbUseZOnlyPath ? 2 : 1;
+    }
+
+    CgsGraphics::mShaderConstantTable.SetShaderConstantData(20, lColour);
+    CgsGraphics::mShaderConstantTable.SetShaderConstantData(21, lColour);
+    CgsGraphics::mShaderConstantTable.SetShaderConstantData(24, lRearLights * KVF_SELFILLUMINATION_MULTIPLER);
+
+    if (lpPhysicsInfo == NULL)
+    {
+        if (lbUseZOnlyPath)
+        {
+            for (u32 luPartIdx = 0; luPartIdx < luPartCount; ++luPartIdx)
+            {
+                const CgsGraphics::Model* lpModel = lpGraphicsSpec->mppPartModels[luPartIdx];
+                if (lpModel != NULL && lpModel->DoesStateExist(lLOD))
+                {
+                    Matrix44Affine lPartMatrix = lpGraphicsSpec->mpPartLocators[luPartIdx] * lBodyRollTransform;
+                    lpModel->RenderModelOnly(lLOD, lpDispatchFrame, lPartMatrix, liModelOnlyDisplayList, liOpaqueList, liOpaqueList, true,
+                                             liTechnique, true, false, 0xFF, 0, 0, NULL, NULL, 0);
+                }
+            }
+        }
+        else
+        {
+            for (u32 luPartIdx = 0; luPartIdx < luPartCount; ++luPartIdx)
+            {
+                const CgsGraphics::Model* lpModel = lpGraphicsSpec->mppPartModels[luPartIdx];
+                if (lpModel != NULL && lpModel->DoesStateExist(lLOD))
+                {
+                    Matrix44Affine lPartMatrix = lpGraphicsSpec->mpPartLocators[luPartIdx] * lBodyRollTransform;
+                    lpModel->RenderModelOnly(lLOD, lpDispatchFrame, lPartMatrix, liModelOnlyDisplayList, liOpaqueList, liTransparentList, true,
+                                             liTechnique, false, false, 0xFF, 0, 0, NULL, NULL, 0);
+                }
+            }
+        }
+    }
+    else
+    {
+        const Matrix44Affine* lapDetatchedPartMatricesForRendering[128];
+        u8 lu8RenderDamageFlags = lpPhysicsInfo->mu8RenderDamageFlags;
+
+        CGS_ASSERT_AT(luPartCount < 128, "luPartCount < 128", CGS_ARTIST_UNITY_BRNTRAFFICENTITYMODULE_CPP_FILE, 15368);
+        memset(lapDetatchedPartMatricesForRendering, 0, sizeof(lapDetatchedPartMatricesForRendering[0]) * luPartCount);
+        for (s32 liDetachedPartEventIndex = 0; liDetachedPartEventIndex < static_cast<u32>(lpPhysicsInfo->mDetachedPartQueue.muNumParts); ++liDetachedPartEventIndex)
+        {
+            u32 luDetachedPartIndex = lpPhysicsInfo->mDetachedPartQueue.mau8PartIndex[liDetachedPartEventIndex];
+            CGS_ASSERT_AT(luDetachedPartIndex < luPartCount, "luDetachedPartIndex < luPartCount", CGS_ARTIST_UNITY_BRNTRAFFICENTITYMODULE_CPP_FILE, 15374);
+            lapDetatchedPartMatricesForRendering[luDetachedPartIndex] = &lpPhysicsInfo->mDetachedPartQueue.maTransforms[liDetachedPartEventIndex];
+        }
+
+        if (lbUseZOnlyPath)
+        {
+            for (u32 luPartIdx = 0; luPartIdx < luPartCount; ++luPartIdx)
+            {
+                const CgsGraphics::Model* lpModel = lpGraphicsSpec->mppPartModels[luPartIdx];
+                if (lpModel != NULL && lpModel->DoesStateExist(lLOD))
+                {
+                    Matrix44Affine lPartMatrix;
+                    if (lapDetatchedPartMatricesForRendering[luPartIdx] != NULL)
+                    {
+                        lPartMatrix = *lapDetatchedPartMatricesForRendering[luPartIdx];
+                    }
+                    else
+                    {
+                        lPartMatrix = lpGraphicsSpec->mpPartLocators[luPartIdx] * lBodyRollTransform;
+                    }
+                    // Both mesh lists take the opaque list (0x8272A1B8).
+                    lpModel->RenderModelOnly(lLOD, lpDispatchFrame, lPartMatrix, liModelOnlyDisplayList, liOpaqueList, liOpaqueList, true,
+                                             liTechnique, true, false, 0xFF, 0, 0, NULL, NULL, lu8RenderDamageFlags);
+                }
+            }
+        }
+        else
+        {
+            for (u32 luPartIdx = 0; luPartIdx < luPartCount; ++luPartIdx)
+            {
+                const CgsGraphics::Model* lpModel = lpGraphicsSpec->mppPartModels[luPartIdx];
+                if (lpModel != NULL && lpModel->DoesStateExist(lLOD))
+                {
+                    Matrix44Affine lPartMatrix;
+                    if (lapDetatchedPartMatricesForRendering[luPartIdx] != NULL)
+                    {
+                        lPartMatrix = *lapDetatchedPartMatricesForRendering[luPartIdx];
+                    }
+                    else
+                    {
+                        lPartMatrix = lpGraphicsSpec->mpPartLocators[luPartIdx] * lBodyRollTransform;
+                    }
+                    lpModel->RenderModelOnly(lLOD, lpDispatchFrame, lPartMatrix, liModelOnlyDisplayList, liOpaqueList, liTransparentList, true,
+                                             liTechnique, false, false, 0xFF, 0, 0, NULL, NULL, lu8RenderDamageFlags);
+                }
+            }
+
+            for (u32 luPart = 0; luPart < lpGraphicsSpec->muShatteredGlassPartsCount; ++luPart)
+            {
+                const BrnVehicle::ShatteredGlassPart* lpPart = &lpGraphicsSpec->mpShatteredGlassParts[luPart];
+                CGS_ASSERT_AT(lpPart != NULL, "lpPart != NULL", CGS_ARTIST_UNITY_BRNTRAFFICENTITYMODULE_CPP_FILE, 15473);
+
+                u32 luGlassIndex = lpPart->muBodyPartType - 16;
+                u8 lu8PartDamageFlag = 1 << luGlassIndex;
+                f32 lfFractureAmount = lpPhysicsInfo->mafGlassPaneFractureAmounts[luGlassIndex];
+                if ((lu8PartDamageFlag & lu8RenderDamageFlags) != 0 && lfFractureAmount <= 1.0f)
+                {
+                    SetGlassFractureConstants(lfFractureAmount, 1.0f, rw::math::fpu::GetVector2_One(), KAV_GLASS_FRACTURE_UV_OFFSETS[luGlassIndex]);
+
+                    Matrix44Affine lPartMatrix;
+                    if (lapDetatchedPartMatricesForRendering[lpPart->muBodyPartIndex] != NULL)
+                    {
+                        lPartMatrix = *lapDetatchedPartMatricesForRendering[lpPart->muBodyPartIndex];
+                    }
+                    else
+                    {
+                        lPartMatrix = lpGraphicsSpec->mpPartLocators[lpPart->muBodyPartIndex] * lBodyRollTransform;
+                    }
+                    lpPart->mpModel->RenderModelOnly(CgsGraphics::Model::E_STATE_LOD_0, lpDispatchFrame, lPartMatrix, liModelOnlyDisplayList,
+                                                     liOpaqueList, liTransparentList, true, liTechnique, false, false, 0xFF, 0, 0, NULL, NULL, 0);
+                }
+            }
+        }
+    }
+
+    if (lpWheelModel->DoesStateExist(lWheelLOD))
+    {
+        const int kiMaxWheelsPerCar = 4;
+        Matrix44Affine laWheelTransforms[kiMaxWheelsPerCar];
+        Matrix44Affine lWheelScaleMatrix;
+        Vector4 laWheelInstancingStreamDataArray[kiMaxWheelsPerCar];
+        Vector4 lvWheelBlur;
+        VecFloat lvfMaxRoadNoiseAmplitude;
+        VecFloat lvfWheelAngularVelocity;
+        const Matrix44Affine* laWheelInstancingMatrixPointers[kiMaxWheelsPerCar] = { NULL };
+        s32 liWheelInstancingCount = 0;
+        s32 liInstancingTechnique = 0;
+
+        lvfWheelAngularVelocity = lvfSpeed * KVF_APPROX_WHEEL_RADIUS_RECIP;
+        lvWheelBlur.SetZero();
+        lvWheelBlur.SetX(rw::math::vpu::Min(lvfWheelAngularVelocity * BrnWorld::KVF_BLURRED_WHEEL_VELOCITY_RECIP, rw::math::vpu::GetVecFloat_One()));
+        CgsGraphics::mShaderConstantTable.SetShaderConstantData(25, lvWheelBlur);
+
+        if (lvfWheelAngularVelocity < BrnWorld::KVF_BLURRED_WHEEL_VELOCITY)
+        {
+            liInstancingTechnique = 1;
+        }
+
+        if (lpPhysicsInfo == NULL)
+        {
+
+            Vector3 lHandlingSpaceToModelSpaceOffset = -lpPhysicsSpec->mCarModelSpaceToHandlingBodySpaceTransform.GetW();
+
+            VecFloat lvfBiasedSpeed = (lvfSpeed - KVF_VEHICLE_MIN_ROAD_NOISE_SPEED) * KVF_VEHICLE_ROAD_NOISE_RANGE_RECIP;
+            lvfMaxRoadNoiseAmplitude = rw::math::vpu::Clamp(lvfBiasedSpeed, rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One());
+            lvfMaxRoadNoiseAmplitude *= KVF_VEHICLE_ROAD_NOISE_AMPLITUDE_SCALE;
+
+            VecFloat lvfFrontWheelRotation;
+            lvfFrontWheelRotation = lvPitch_Roll_Steering_WheelRot[3] + KAF_FRONT_WHEEL_ROTATION_OFFSET;
+            Matrix44Affine lSteeringMatrix = rw::math::vpu::Matrix44AffineFromYRotationAngle(lvPitch_Roll_Steering_WheelRot[2] * rw::math::vpu::GetVecFloat_NegativeOne());
+
+            Matrix44Affine lRotationMatrix = rw::math::vpu::Matrix44AffineFromXRotationAngle(lvfFrontWheelRotation) * lSteeringMatrix;
+            lRotationMatrix.wAxis += lHandlingSpaceToModelSpaceOffset;
+            lRotationMatrix *= lBodyTransform;
+            laWheelTransforms[1] = lRotationMatrix;
+            laWheelTransforms[0] = lRotationMatrix;
+            laWheelTransforms[0].xAxis *= rw::math::vpu::GetVecFloat_NegativeOne();
+            laWheelTransforms[0].zAxis *= rw::math::vpu::GetVecFloat_NegativeOne();
+            VecFloat lvfWheelRotation = lvPitch_Roll_Steering_WheelRot[3];
+            lRotationMatrix = rw::math::vpu::Matrix44AffineFromXRotationAngle(lvfWheelRotation);
+            lRotationMatrix.wAxis += lHandlingSpaceToModelSpaceOffset;
+            lRotationMatrix *= lBodyTransform;
+            laWheelTransforms[3] = lRotationMatrix;
+            laWheelTransforms[2] = lRotationMatrix;
+            laWheelTransforms[2].xAxis *= rw::math::vpu::GetVecFloat_NegativeOne();
+            laWheelTransforms[2].zAxis *= rw::math::vpu::GetVecFloat_NegativeOne();
+
+            for (u8 lu8Wheel = 0; lu8Wheel < giWheelsToRender; ++lu8Wheel)
+            {
+                Vector3 lvWheelPosition = lpPhysicsSpec->GetWheelSpec(lu8Wheel)->mPosition;
+                VecFloat lvfRoadNoiseAmplitude = mEffectRand.RandomSignedVecFloat() * lvfMaxRoadNoiseAmplitude;
+                lvWheelPosition += rw::math::vpu::GetVector3_YAxis() * (lvfRoadNoiseAmplitude * lvfRoadNoiseAmplitude);
+
+                lWheelScaleMatrix = rw::math::vpu::Matrix44AffineFromScale(lpPhysicsSpec->GetWheelSpec(lu8Wheel)->mScale);
+                laWheelTransforms[lu8Wheel] = lWheelScaleMatrix * laWheelTransforms[lu8Wheel];
+                laWheelTransforms[lu8Wheel].WAxis() += rw::math::vpu::TransformVector(lvWheelPosition, lBodyTransform);
+                laWheelInstancingStreamDataArray[lu8Wheel] = lvWheelBlur;
+                laWheelInstancingMatrixPointers[lu8Wheel] = &laWheelTransforms[lu8Wheel];
+            }
+
+            // Always four, whatever the "Wheels to Render" debug value is (0x8272B268).
+            liWheelInstancingCount = kiMaxWheelsPerCar;
+        }
+        else
+        {
+            for (u8 lu8Wheel = 0; lu8Wheel < giWheelsToRender; ++lu8Wheel)
+            {
+                if (lpPhysicsInfo->mabWheelExists[lu8Wheel])
+                {
+                    lWheelScaleMatrix = rw::math::vpu::Matrix44AffineFromScale(lpPhysicsSpec->GetWheelSpec(lu8Wheel)->mScale);
+                    laWheelTransforms[liWheelInstancingCount] = lWheelScaleMatrix * lpPhysicsInfo->maWheelTransforms[lu8Wheel];
+                    laWheelInstancingMatrixPointers[liWheelInstancingCount] = &laWheelTransforms[liWheelInstancingCount];
+                    laWheelInstancingStreamDataArray[liWheelInstancingCount] = lvWheelBlur;
+                    ++liWheelInstancingCount;
+                }
+            }
+        }
+
+        if (lbUseZOnlyPath)
+        {
+            liInstancingTechnique = 2;
+        }
+
+        if (liWheelInstancingCount > 0 && lpWheelModel->GetFlag(CgsGraphics::Model::E_FLAG_MODEL_USES_INSTANCE_SHADER))
+        {
+            lpWheelModel->RenderModelOnly(lWheelLOD, lpDispatchFrame, laWheelTransforms[0], liModelOnlyDisplayList, liOpaqueList, liTransparentList,
+                                          false, liInstancingTechnique, lbUseZOnlyPath, true, 0xFF, 0, liWheelInstancingCount,
+                                          laWheelInstancingMatrixPointers, laWheelInstancingStreamDataArray, 0);
+        }
+        else
+        {
+            for (s32 liIndex = 0; liIndex < liWheelInstancingCount; ++liIndex)
+            {
+                Matrix44Affine lWheelMatrix = laWheelTransforms[liIndex];
+                CgsGraphics::mShaderConstantTable.SetShaderConstantData(25, Vector4(laWheelInstancingStreamDataArray[liIndex].X(), 0.0f, 0.0f, 0.0f));
+                lpWheelModel->RenderModelOnly(lWheelLOD, lpDispatchFrame, lWheelMatrix, liModelOnlyDisplayList, liOpaqueList, liTransparentList,
+                                              true, liInstancingTechnique, lbUseZOnlyPath, false, 0xFF, 0, 0, NULL, NULL, 0);
+            }
+        }
+    }
+}
+
     void TrafficEntityModule::ProcessTrafficTypeRequests(
         const CgsModule::EventQueue<u16, 32>* lpRequestQueue,
         CgsModule::EventQueue<BrnTrafficIO::TrafficTypeResponse, 32>* lpResponseQueue)
@@ -15772,110 +15648,89 @@ VecFloat TrafficEntityModule::CalculateDriverGasBrake(u32 luVehicle, VecFloat lf
 }
 
 // --------------------------------------------------------------------------------------------
-// TrafficEntityModule::DriveTowardsTarget  @0x8273DFC0  (.cpp 16594..16700)
+// TrafficEntityModule::CalculateAndSetSteering  @0x82718E48  (.cpp 16189..16220)
 //
-// The shared driving body: give up if a slammed car is still moving, hand the car back to the
-// param sim once it is on top of its target and pointing the right way, then steer (through the
-// avoidance, FX-TRAFFIC4 item 3), pedal, (when reversing) flip the steering sign and pull the
-// avoidance handbrake. Only the debug-only DEBUG_ValidateEmDriverControls call stays gated.
+// Steer onto lNewDirection. The turn magnitude is |cross(target, forward)| -- the sine of the
+// angle between them -- signed by the cross product's Y lane, rate-limited by
+// KF_VEHICLE_MAX_STEERING_DELTA and clamped to KF_VEHICLE_SIN_MAX_STEERING_ANGLE. The car keeps
+// the clamped ABSOLUTE steer; the driver record gets the raw DELTA, scaled by 1.3 when the
+// caller's lfOverallRisk reaches 0.6 (unk_8300CBE0 lane 3, recovered from its dyn-init thunk at
+// 0x82C66E50: {0.2, 1.0, 0.94, 0.6}).
 // --------------------------------------------------------------------------------------------
-void TrafficEntityModule::DriveTowardsTarget(u32 luVehicle, bool lbAllowRecovery,
-                                             BrnPhysics::Vehicle::BrnTrafficDriverControls* lpOutControls)
+void TrafficEntityModule::CalculateAndSetSteering(u32 luVehicle, Vector3 lNewDirection,
+                                                  BrnPhysics::Vehicle::BrnTrafficDriverControls* lpOutControls,
+                                                  VecFloat lfOverallRisk)
 {
-    CgsDev::PerfMonCpu::StartMonitor(miPerfMon_Driving);            // this+0x72A00
-
-    CGS_ASSERT_AT(lpOutControls != 0, "lpOutControls", CGS_ARTIST_FILE, 16594);
+    CGS_ASSERT_AT(lpOutControls != 0, "lpOutControls", CGS_ARTIST_FILE, 16189);
 
     Vehicle* lpVehicle = GetVehicle(luVehicle);
-    CGS_ASSERT_AT(lpVehicle->IsPhysical(), "lpVehicle->IsPhysical()", CGS_ARTIST_FILE, 16597);
-    CGS_ASSERT_AT(lpVehicle->IsOfStandardSpecies(), "lpVehicle->IsOfStandardSpecies()", CGS_ARTIST_FILE, 16598);
+    CGS_ASSERT_AT(lpVehicle != 0, "lpVehicle", CGS_ARTIST_FILE, 16192);
 
-    if (lpVehicle->IsRecoveringFromSlam() && lpVehicle->IsOfStandardSpecies() &&
-        lpVehicle->GetRandomVal() < KF_D2T_GIVE_UP_ON_SLAM_PROB &&
-        lpVehicle->GetSpeed() > KF_D2T_GIVE_UP_MIN_SPEED)
+    Vector3  lVehicleDir        = GetVehicleTransform(luVehicle).At();
+    Vector3  lCrossProduct      = rw::math::vpu::Cross(lNewDirection, lVehicleDir);
+    VecFloat lfSinTheta         = rw::math::vpu::Magnitude(lCrossProduct) * rw::math::vpu::Sgn(lCrossProduct.Y());
+    VecFloat lfOldSteering      = lpVehicle->GetSteering();
+    VecFloat lfSinSteeringDelta = lfSinTheta - lfOldSteering;
+    lfSinTheta = rw::math::vpu::Clamp(
+        lfOldSteering + rw::math::vpu::Clamp(lfSinSteeringDelta, -KF_VEHICLE_MAX_STEERING_DELTA, KF_VEHICLE_MAX_STEERING_DELTA),
+        -KF_VEHICLE_SIN_MAX_STEERING_ANGLE, KF_VEHICLE_SIN_MAX_STEERING_ANGLE);
+
+    // Lane 3 of 0x8300CBE0 (0.6) against the overall risk: 0x82718FE8.
+    f32 lfPhysicalSteeringScale =
+        (lfOverallRisk >= kfAvoidanceCalcSteering_MinOverall_MinDist_LerpDirDot_OverallBiggerSteering.W())
+            ? KF_VEHICLE_PHYSICAL_STEERING_IF_RISK : KF_VEHICLE_PHYSICAL_STEERING_SCALE;
+
+    lpVehicle->SetSteering(lfSinTheta);
+
+    lpOutControls->mfSteering = lfSinSteeringDelta * lfPhysicalSteeringScale;
+
+    DEBUG_ValidateEmDriverControls(*lpOutControls, "CalculateAndSetSteering");
+}
+
+// --------------------------------------------------------------------------------------------
+// TrafficEntityModule::CalculateAndSetSteeringUsingAvoidance  @0x8273D258  (DWARF h:1368, locals
+// lAvoidDirection / lfAvoidDotTargetDir at .cpp 16022..16023)
+//
+//   0x8273D288..0x8273D298  lAvoidDirection = lNewDirection (var_50) ;
+//                           Avoidance_GetBestVehicleDirection(luVehicle, lAvoidDirection,
+//                           lfOverallRisk)
+//   0x8273D2B8              lfOverallRisk >= 0.2   (unk_8300CBE0 lane 0, vcmpgefp.)    else steer
+//   0x8273D2D4              lfDistFromTarget >= 1.0 (lane 1, vcmpgefp128.)             on the
+//   0x8273D2F0              mbDEBUGEnableAvoidance (lbzx +0x72869; Construct stores    target
+//                           li r27,1 @0x82740988 at 0x82740C58, so ON)
+//   0x8273D310..0x8273D344  lfAvoidDotTargetDir = Dot(lAvoidDirection, lNewDirection) --
+//                           `vmsum3fp128 v11, v12, v0`, ONE rounding of the exact sum ;
+//                           0.94 > it (lane 2, vcmpgtfp.) -> lNewDirection += (lAvoidDirection -
+//                           lNewDirection) * mfSimTimeStep (+0x713FC, lvlx / vspltw ; `vmaddfp v0,
+//                           v12, v0, v13` == v12 * v13 + v0, ONE rounding: std::fma lane by lane,
+//                           crash parity FX-NETCRASH, REVIEW_G item 4),
+//                           else lNewDirection = lAvoidDirection (0x8273D348)
+//   0x8273D34C..0x8273D360  CalculateAndSetSteering(luVehicle, lNewDirection, lpOutControls,
+//                           lfOverallRisk) -- the risk is its lvfScale
+// --------------------------------------------------------------------------------------------
+void TrafficEntityModule::CalculateAndSetSteeringUsingAvoidance(
+        u32 luVehicle, Vector3& lNewDirection, VecFloat lfDistFromTarget,
+        BrnPhysics::Vehicle::BrnTrafficDriverControls* lpOutControls, VecFloat& lfOverallRisk)
+{
+    Vector3 lAvoidDirection = lNewDirection;
+    Avoidance_GetBestVehicleDirection(luVehicle, lAvoidDirection, lfOverallRisk);
+
+    if (lfOverallRisk >= kfAvoidanceCalcSteering_MinOverall_MinDist_LerpDirDot_OverallBiggerSteering.X() &&
+        lfDistFromTarget >= kfAvoidanceCalcSteering_MinOverall_MinDist_LerpDirDot_OverallBiggerSteering.Y() &&
+        mbDEBUGEnableAvoidance)
     {
-        lpVehicle->StartGiveUpManoeuvre();
-        CgsDev::PerfMonCpu::StopMonitor(miPerfMon_Driving);
-        return;
-    }
-
-    if (CheckIfPhysicalVehicleIsStuck(luVehicle))
-    {
-        CgsDev::PerfMonCpu::StopMonitor(miPerfMon_Driving);
-        return;
-    }
-
-    CGS_ASSERT_AT(rw::math::vpu::IsValid(lpVehicle->GetTargetPos()), "IsValid( lpVehicle->GetTargetPos() )", CGS_ARTIST_FILE, 16618);
-
-    Vector3 lTargetPos = lpVehicle->GetTargetPos();
-    Vector3 lVehiclePos = GetVehicleTransform(luVehicle).Pos();
-    Vector3 lMoveVector = lTargetPos - lVehiclePos;
-    Vector3 lMoveDir;
-    VecFloat lfDistFromTarget = rw::math::vpu::NormalizeReturnMagnitude(lMoveVector, lMoveDir);
-
-    ParamTransform* lpParamTransform = GetParamTransform(luVehicle);
-
-    const f32 KF_VEHICLE_FLAG_AS_FAR_AWAY_DISTANCE = 20.0f;   // 0x820BA7E4
-    if (lfDistFromTarget >= KF_VEHICLE_FLAG_AS_FAR_AWAY_DISTANCE)
-    {
-        mVehicleSoaData.mPhysicalVehiclesTryingToRecover.SetBit(luVehicle);
-    }
-
-    // Close enough to the lane, and pointing along it: hand the car back to the param simulation.
-    if (lbAllowRecovery && lpVehicle->GetPhysicalTime() > KF_VEHICLE_MIN_TIME_FOR_RECOVERY &&
-        lfDistFromTarget < KF_VEHICLE_MIN_DIST_FOR_SLAM_RECOVERY)
-    {
-        Vector3 lTargetDir = lpParamTransform->GetDirection();
-        if (rw::math::vpu::Dot(lMoveDir, lTargetDir) > KF_VEHICLE_MIN_COS_ANGLE_FOR_SLAM_RECOVERY)
+        VecFloat lfAvoidDotTargetDir = rw::math::vpu::Dot(lAvoidDirection, lNewDirection);
+        if (lfAvoidDotTargetDir < kfAvoidanceCalcSteering_MinOverall_MinDist_LerpDirDot_OverallBiggerSteering.Z())
         {
-            CGS_ASSERT_AT(!lpVehicle->IsOfTrailerSpecies(), "!lpVehicle->IsOfTrailerSpecies()", CGS_ARTIST_FILE, 16648);
-            ReturnPhysicalVehicleToTraffic(luVehicle);
-            CgsDev::PerfMonCpu::StopMonitor(miPerfMon_Driving);
-            return;
+            lNewDirection = rw::math::vpu::Lerp(lNewDirection, lAvoidDirection, VecFloat(mfSimTimeStep));
+        }
+        else
+        {
+            lNewDirection = lAvoidDirection;
         }
     }
 
-    Vector3 lVehicleDir = GetVehicleTransform(luVehicle).At();
-    VecFloat lfDistAhead = rw::math::vpu::Dot(lMoveVector, lVehicleDir);
-    Vector3 lNewDirection = rw::math::vpu::Normalize(lMoveVector);
-    VecFloat lfAvoidOverallRisk;
-
-    if (lpVehicle->IsExtremeSwerving() && lpVehicle->GetPhysicalTime() < KF_EXTREME_SWERVE_DONT_USE_AVOIDANCE_TIME)
-    {
-        CalculateAndSetSteering(luVehicle, lNewDirection, lpOutControls, rw::math::vpu::GetVecFloat_Zero());
-    }
-    else
-    {
-        CalculateAndSetSteeringUsingAvoidance(luVehicle, lNewDirection, lfDistFromTarget, lpOutControls, lfAvoidOverallRisk);
-    }
-
-    VecFloat lfGasBrake = CalculateDriverGasBrake(luVehicle, lfDistAhead,
-                                                  lpParamTransform->GetDirection() * lpParamTransform->GetSpeed());
-    lpOutControls->mfGas = rw::math::vpu::Min(rw::math::vpu::Max(lfGasBrake, rw::math::vpu::GetVecFloat_Zero()), rw::math::vpu::GetVecFloat_One());
-    lpOutControls->mfBrake = rw::math::vpu::Min(rw::math::vpu::Max(-lfGasBrake, rw::math::vpu::GetVecFloat_Zero()), rw::math::vpu::GetVecFloat_One());
-
-    if (lfDistAhead < -KF_D2T_DIST_BEHIND_TO_INITIATE_TURN)
-    {
-        Vector3 lTargetDir = GetParamTransform(luVehicle)->GetDirection();
-        if (lpVehicle->GetCurrentManoeuvre() == Vehicle::E_MANOEUVRE_NONE &&
-            rw::math::vpu::Dot(lTargetDir, lVehicleDir) < 0.0f)
-        {
-            Vehicle::Manoeuvre leTurn = Vehicle::E_MANOEUVRE_3_POINT_TURN;
-            lpVehicle->SetCurrentManoeuvre(leTurn);
-        }
-    }
-
-    // The steering reverses with the car (0x8273E6B4..0x8273E700).
-    lpOutControls->mfSteering = rw::math::fpu::Sgn(lpVehicle->GetSpeed()) * lpOutControls->mfSteering;
-
-    if (!lpVehicle->IsExtremeSwerving() && lfAvoidOverallRisk >= KF_AVOIDANCE_OVERALLRISK_BRAKE)
-    {
-        lpOutControls->mfHandBrake = 0.5f;   // 0x820BA62C
-    }
-
-    DEBUG_ValidateEmDriverControls(*lpOutControls, "DriveTowardsTarget");
-
-    CgsDev::PerfMonCpu::StopMonitor(miPerfMon_Driving);
+    CalculateAndSetSteering(luVehicle, lNewDirection, lpOutControls, lfOverallRisk);
 }
 
 // =================================================================================================
@@ -16055,92 +15910,6 @@ void TrafficEntityModule::UpdateSympatheticCrashing(
     }
 }
 
-// --------------------------------------------------------------------------------------------
-// TrafficEntityModule::CalculateAndSetSteering  @0x82718E48  (.cpp 16189..16220)
-//
-// Steer onto lNewDirection. The turn magnitude is |cross(target, forward)| -- the sine of the
-// angle between them -- signed by the cross product's Y lane, rate-limited by
-// KF_VEHICLE_MAX_STEERING_DELTA and clamped to KF_VEHICLE_SIN_MAX_STEERING_ANGLE. The car keeps
-// the clamped ABSOLUTE steer; the driver record gets the raw DELTA, scaled by 1.3 when the
-// caller's lfOverallRisk reaches 0.6 (unk_8300CBE0 lane 3, recovered from its dyn-init thunk at
-// 0x82C66E50: {0.2, 1.0, 0.94, 0.6}).
-// --------------------------------------------------------------------------------------------
-void TrafficEntityModule::CalculateAndSetSteering(u32 luVehicle, Vector3 lNewDirection,
-                                                  BrnPhysics::Vehicle::BrnTrafficDriverControls* lpOutControls,
-                                                  VecFloat lfOverallRisk)
-{
-    CGS_ASSERT_AT(lpOutControls != 0, "lpOutControls", CGS_ARTIST_FILE, 16189);
-
-    Vehicle* lpVehicle = GetVehicle(luVehicle);
-    CGS_ASSERT_AT(lpVehicle != 0, "lpVehicle", CGS_ARTIST_FILE, 16192);
-
-    Vector3  lVehicleDir        = GetVehicleTransform(luVehicle).At();
-    Vector3  lCrossProduct      = rw::math::vpu::Cross(lNewDirection, lVehicleDir);
-    VecFloat lfSinTheta         = rw::math::vpu::Magnitude(lCrossProduct) * rw::math::vpu::Sgn(lCrossProduct.Y());
-    VecFloat lfOldSteering      = lpVehicle->GetSteering();
-    VecFloat lfSinSteeringDelta = lfSinTheta - lfOldSteering;
-    lfSinTheta = rw::math::vpu::Clamp(
-        lfOldSteering + rw::math::vpu::Clamp(lfSinSteeringDelta, -KF_VEHICLE_MAX_STEERING_DELTA, KF_VEHICLE_MAX_STEERING_DELTA),
-        -KF_VEHICLE_SIN_MAX_STEERING_ANGLE, KF_VEHICLE_SIN_MAX_STEERING_ANGLE);
-
-    // Lane 3 of 0x8300CBE0 (0.6) against the overall risk: 0x82718FE8.
-    f32 lfPhysicalSteeringScale =
-        (lfOverallRisk >= kfAvoidanceCalcSteering_MinOverall_MinDist_LerpDirDot_OverallBiggerSteering.W())
-            ? KF_VEHICLE_PHYSICAL_STEERING_IF_RISK : KF_VEHICLE_PHYSICAL_STEERING_SCALE;
-
-    lpVehicle->SetSteering(lfSinTheta);
-
-    lpOutControls->mfSteering = lfSinSteeringDelta * lfPhysicalSteeringScale;
-
-    DEBUG_ValidateEmDriverControls(*lpOutControls, "CalculateAndSetSteering");
-}
-
-// --------------------------------------------------------------------------------------------
-// TrafficEntityModule::CalculateAndSetSteeringUsingAvoidance  @0x8273D258  (DWARF h:1368, locals
-// lAvoidDirection / lfAvoidDotTargetDir at .cpp 16022..16023)
-//
-//   0x8273D288..0x8273D298  lAvoidDirection = lNewDirection (var_50) ;
-//                           Avoidance_GetBestVehicleDirection(luVehicle, lAvoidDirection,
-//                           lfOverallRisk)
-//   0x8273D2B8              lfOverallRisk >= 0.2   (unk_8300CBE0 lane 0, vcmpgefp.)    else steer
-//   0x8273D2D4              lfDistFromTarget >= 1.0 (lane 1, vcmpgefp128.)             on the
-//   0x8273D2F0              mbDEBUGEnableAvoidance (lbzx +0x72869; Construct stores    target
-//                           li r27,1 @0x82740988 at 0x82740C58, so ON)
-//   0x8273D310..0x8273D344  lfAvoidDotTargetDir = Dot(lAvoidDirection, lNewDirection) --
-//                           `vmsum3fp128 v11, v12, v0`, ONE rounding of the exact sum ;
-//                           0.94 > it (lane 2, vcmpgtfp.) -> lNewDirection += (lAvoidDirection -
-//                           lNewDirection) * mfSimTimeStep (+0x713FC, lvlx / vspltw ; `vmaddfp v0,
-//                           v12, v0, v13` == v12 * v13 + v0, ONE rounding: std::fma lane by lane,
-//                           crash parity FX-NETCRASH, REVIEW_G item 4),
-//                           else lNewDirection = lAvoidDirection (0x8273D348)
-//   0x8273D34C..0x8273D360  CalculateAndSetSteering(luVehicle, lNewDirection, lpOutControls,
-//                           lfOverallRisk) -- the risk is its lvfScale
-// --------------------------------------------------------------------------------------------
-void TrafficEntityModule::CalculateAndSetSteeringUsingAvoidance(
-        u32 luVehicle, Vector3& lNewDirection, VecFloat lfDistFromTarget,
-        BrnPhysics::Vehicle::BrnTrafficDriverControls* lpOutControls, VecFloat& lfOverallRisk)
-{
-    Vector3 lAvoidDirection = lNewDirection;
-    Avoidance_GetBestVehicleDirection(luVehicle, lAvoidDirection, lfOverallRisk);
-
-    if (lfOverallRisk >= kfAvoidanceCalcSteering_MinOverall_MinDist_LerpDirDot_OverallBiggerSteering.X() &&
-        lfDistFromTarget >= kfAvoidanceCalcSteering_MinOverall_MinDist_LerpDirDot_OverallBiggerSteering.Y() &&
-        mbDEBUGEnableAvoidance)
-    {
-        VecFloat lfAvoidDotTargetDir = rw::math::vpu::Dot(lAvoidDirection, lNewDirection);
-        if (lfAvoidDotTargetDir < kfAvoidanceCalcSteering_MinOverall_MinDist_LerpDirDot_OverallBiggerSteering.Z())
-        {
-            lNewDirection = rw::math::vpu::Lerp(lNewDirection, lAvoidDirection, VecFloat(mfSimTimeStep));
-        }
-        else
-        {
-            lNewDirection = lAvoidDirection;
-        }
-    }
-
-    CalculateAndSetSteering(luVehicle, lNewDirection, lpOutControls, lfOverallRisk);
-}
-
 // ----------------------------------------------------------------------------
 // TrafficEntityModule::GetSympCrashingTargetPos  @0x82708C10  (.cpp 16518)
 //
@@ -16232,6 +16001,113 @@ void TrafficEntityModule::ReturnPhysicalVehicleToTraffic(u32 luVehicle)
             RemoveVehicle(luVehicle);
         }
     }
+}
+
+// --------------------------------------------------------------------------------------------
+// TrafficEntityModule::DriveTowardsTarget  @0x8273DFC0  (.cpp 16594..16700)
+//
+// The shared driving body: give up if a slammed car is still moving, hand the car back to the
+// param sim once it is on top of its target and pointing the right way, then steer (through the
+// avoidance, FX-TRAFFIC4 item 3), pedal, (when reversing) flip the steering sign and pull the
+// avoidance handbrake. Only the debug-only DEBUG_ValidateEmDriverControls call stays gated.
+// --------------------------------------------------------------------------------------------
+void TrafficEntityModule::DriveTowardsTarget(u32 luVehicle, bool lbAllowRecovery,
+                                             BrnPhysics::Vehicle::BrnTrafficDriverControls* lpOutControls)
+{
+    CgsDev::PerfMonCpu::StartMonitor(miPerfMon_Driving);            // this+0x72A00
+
+    CGS_ASSERT_AT(lpOutControls != 0, "lpOutControls", CGS_ARTIST_FILE, 16594);
+
+    Vehicle* lpVehicle = GetVehicle(luVehicle);
+    CGS_ASSERT_AT(lpVehicle->IsPhysical(), "lpVehicle->IsPhysical()", CGS_ARTIST_FILE, 16597);
+    CGS_ASSERT_AT(lpVehicle->IsOfStandardSpecies(), "lpVehicle->IsOfStandardSpecies()", CGS_ARTIST_FILE, 16598);
+
+    if (lpVehicle->IsRecoveringFromSlam() && lpVehicle->IsOfStandardSpecies() &&
+        lpVehicle->GetRandomVal() < KF_D2T_GIVE_UP_ON_SLAM_PROB &&
+        lpVehicle->GetSpeed() > KF_D2T_GIVE_UP_MIN_SPEED)
+    {
+        lpVehicle->StartGiveUpManoeuvre();
+        CgsDev::PerfMonCpu::StopMonitor(miPerfMon_Driving);
+        return;
+    }
+
+    if (CheckIfPhysicalVehicleIsStuck(luVehicle))
+    {
+        CgsDev::PerfMonCpu::StopMonitor(miPerfMon_Driving);
+        return;
+    }
+
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(lpVehicle->GetTargetPos()), "IsValid( lpVehicle->GetTargetPos() )", CGS_ARTIST_FILE, 16618);
+
+    Vector3 lTargetPos = lpVehicle->GetTargetPos();
+    Vector3 lVehiclePos = GetVehicleTransform(luVehicle).Pos();
+    Vector3 lMoveVector = lTargetPos - lVehiclePos;
+    Vector3 lMoveDir;
+    VecFloat lfDistFromTarget = rw::math::vpu::NormalizeReturnMagnitude(lMoveVector, lMoveDir);
+
+    ParamTransform* lpParamTransform = GetParamTransform(luVehicle);
+
+    const f32 KF_VEHICLE_FLAG_AS_FAR_AWAY_DISTANCE = 20.0f;   // 0x820BA7E4
+    if (lfDistFromTarget >= KF_VEHICLE_FLAG_AS_FAR_AWAY_DISTANCE)
+    {
+        mVehicleSoaData.mPhysicalVehiclesTryingToRecover.SetBit(luVehicle);
+    }
+
+    // Close enough to the lane, and pointing along it: hand the car back to the param simulation.
+    if (lbAllowRecovery && lpVehicle->GetPhysicalTime() > KF_VEHICLE_MIN_TIME_FOR_RECOVERY &&
+        lfDistFromTarget < KF_VEHICLE_MIN_DIST_FOR_SLAM_RECOVERY)
+    {
+        Vector3 lTargetDir = lpParamTransform->GetDirection();
+        if (rw::math::vpu::Dot(lMoveDir, lTargetDir) > KF_VEHICLE_MIN_COS_ANGLE_FOR_SLAM_RECOVERY)
+        {
+            CGS_ASSERT_AT(!lpVehicle->IsOfTrailerSpecies(), "!lpVehicle->IsOfTrailerSpecies()", CGS_ARTIST_FILE, 16648);
+            ReturnPhysicalVehicleToTraffic(luVehicle);
+            CgsDev::PerfMonCpu::StopMonitor(miPerfMon_Driving);
+            return;
+        }
+    }
+
+    Vector3 lVehicleDir = GetVehicleTransform(luVehicle).At();
+    VecFloat lfDistAhead = rw::math::vpu::Dot(lMoveVector, lVehicleDir);
+    Vector3 lNewDirection = rw::math::vpu::Normalize(lMoveVector);
+    VecFloat lfAvoidOverallRisk;
+
+    if (lpVehicle->IsExtremeSwerving() && lpVehicle->GetPhysicalTime() < KF_EXTREME_SWERVE_DONT_USE_AVOIDANCE_TIME)
+    {
+        CalculateAndSetSteering(luVehicle, lNewDirection, lpOutControls, rw::math::vpu::GetVecFloat_Zero());
+    }
+    else
+    {
+        CalculateAndSetSteeringUsingAvoidance(luVehicle, lNewDirection, lfDistFromTarget, lpOutControls, lfAvoidOverallRisk);
+    }
+
+    VecFloat lfGasBrake = CalculateDriverGasBrake(luVehicle, lfDistAhead,
+                                                  lpParamTransform->GetDirection() * lpParamTransform->GetSpeed());
+    lpOutControls->mfGas = rw::math::vpu::Min(rw::math::vpu::Max(lfGasBrake, rw::math::vpu::GetVecFloat_Zero()), rw::math::vpu::GetVecFloat_One());
+    lpOutControls->mfBrake = rw::math::vpu::Min(rw::math::vpu::Max(-lfGasBrake, rw::math::vpu::GetVecFloat_Zero()), rw::math::vpu::GetVecFloat_One());
+
+    if (lfDistAhead < -KF_D2T_DIST_BEHIND_TO_INITIATE_TURN)
+    {
+        Vector3 lTargetDir = GetParamTransform(luVehicle)->GetDirection();
+        if (lpVehicle->GetCurrentManoeuvre() == Vehicle::E_MANOEUVRE_NONE &&
+            rw::math::vpu::Dot(lTargetDir, lVehicleDir) < 0.0f)
+        {
+            Vehicle::Manoeuvre leTurn = Vehicle::E_MANOEUVRE_3_POINT_TURN;
+            lpVehicle->SetCurrentManoeuvre(leTurn);
+        }
+    }
+
+    // The steering reverses with the car (0x8273E6B4..0x8273E700).
+    lpOutControls->mfSteering = rw::math::fpu::Sgn(lpVehicle->GetSpeed()) * lpOutControls->mfSteering;
+
+    if (!lpVehicle->IsExtremeSwerving() && lfAvoidOverallRisk >= KF_AVOIDANCE_OVERALLRISK_BRAKE)
+    {
+        lpOutControls->mfHandBrake = 0.5f;   // 0x820BA62C
+    }
+
+    DEBUG_ValidateEmDriverControls(*lpOutControls, "DriveTowardsTarget");
+
+    CgsDev::PerfMonCpu::StopMonitor(miPerfMon_Driving);
 }
 
 // --------------------------------------------------------------------------------------------
@@ -16449,6 +16325,96 @@ void TrafficEntityModule::Update3PointTurnManoeuvre(u32 luVehicle,
     default:
         CGS_FAIL_STREAM_AT("Invalid phase for E_MANOEUVRE_3_POINT_TURN: " << static_cast<s32>(lpVehicle->GetCurrentManoeuvrePhase()),
                            CGS_ARTIST_FILE, 16888);
+        break;
+    }
+}
+
+// ============================================================================================
+// FX-TRAFFIC3 item 1c (crash parity wave 5, 2026-09-24) -- the GIVE_UP manoeuvre.
+//
+// UpdateGiveUpManoeuvre @0x8273EB60 (DWARF h:1392) was a GenerateDriverInputs gate (0x82749528)
+// although three routes start the manoeuvre: the ten-second no-driving latch at 0x8274979C and
+// CheckIfPhysicalVehicleIsStuck's both-ends arm (both at phase 1), and DriveTowardsTarget's slam
+// give-up (phase 0). A given-up car kept the zero-control record for ever instead of braking to
+// a stop, waiting out 4 s and handing itself back as a NORMAL physical car.
+// ============================================================================================
+// --------------------------------------------------------------------------------------------
+// @0x8273EB60  TrafficEntityModule::UpdateGiveUpManoeuvre   (DWARF BrnTrafficUnity :16690..)
+//   DWARF locals: lpVehicle; phase 1 block: lpPhysInfo, lbStuckFront, lbStuckBack, lbStillStuck.
+//   0x8273EB98  "lpDriverControls" (.cpp 16907) ; GetVehicle inlined (.h 2459)
+//   0x8273EBF8  manoeuvre == GIVE_UP (.cpp 16910) ; IsOfStandardSpecies (.cpp 16911)
+//   0x8273EC50  GetCurrentManoeuvrePhase (extsb ; cmplwi 1): 0 -> 0x8273ED00, 1 -> 0x8273EDE4,
+//               anything else -> the streamed "Invalid phase for E_MANOEUVRE_GIVE_UP: " << phase
+//               (.cpp 16973)
+//   phase 0     Abs(GetSpeed()) > 1.0 (flt_82001C98, all lanes): brake against the motion --
+//               mfGas = Min(Max(-speed, 0), 1), mfSteering = 0.5 (flt_820BA62C),
+//               mfBrake = Min(Max(speed, 0), 1), one GetSpeed call each; else
+//               SetCurrentManoeuvrePhase(1) + ResetManoeuvreTime(0) and FALL INTO phase 1
+//   phase 1     time (+0x60) < 4.0 (flt_820BA8DC, `blt`): mfGas = mfBrake = mfSteering = 0;
+//               else IsStuckFront && IsStuckBack -> ResetManoeuvreTime(0) (wait again); else
+//               lbStillStuck = CheckIfPhysicalVehicleIsStuck && manoeuvre == GIVE_UP; if not ->
+//               SetIndicatingLeft(0), SetIndicatingRight(0), mfTimeNotDriving (+0xFD8) = 0,
+//               SetPhysicalReason(5 == E_PHYSICALREASON_NORMAL)
+// --------------------------------------------------------------------------------------------
+void TrafficEntityModule::UpdateGiveUpManoeuvre(u32 luVehicle,
+                                                BrnPhysics::Vehicle::BrnTrafficDriverControls* lpDriverControls)
+{
+    CGS_ASSERT_AT(lpDriverControls != 0, "lpDriverControls", CGS_ARTIST_FILE, 16907);
+
+    Vehicle* lpVehicle = GetVehicle(luVehicle);
+    CGS_ASSERT_AT(lpVehicle->GetCurrentManoeuvre() == Vehicle::E_MANOEUVRE_GIVE_UP,
+                  "lpVehicle->GetCurrentManoeuvre() == Vehicle::E_MANOEUVRE_GIVE_UP", CGS_ARTIST_FILE, 16910);
+    CGS_ASSERT_AT(lpVehicle->IsOfStandardSpecies(), "lpVehicle->IsOfStandardSpecies()", CGS_ARTIST_FILE, 16911);
+
+    switch (lpVehicle->GetCurrentManoeuvrePhase())
+    {
+    case 0:
+        // Brake against the motion until the car stands.
+        if (rw::math::vpu::Abs(lpVehicle->GetSpeed()) > 1.0f)
+        {
+            lpDriverControls->mfGas = rw::math::vpu::Min(rw::math::vpu::Max(-lpVehicle->GetSpeed(), rw::math::vpu::GetVecFloat_Zero()), rw::math::vpu::GetVecFloat_One());
+            lpDriverControls->mfBrake = rw::math::vpu::Min(rw::math::vpu::Max(lpVehicle->GetSpeed(), rw::math::vpu::GetVecFloat_Zero()), rw::math::vpu::GetVecFloat_One());
+            lpDriverControls->mfSteering = 0.5f;   // 0x820BA62C
+            break;
+        }
+        lpVehicle->SetCurrentManoeuvrePhase(1);
+        lpVehicle->ResetManoeuvreTime(0.0f);
+        // Fall through.
+
+    case 1:
+        if (lpVehicle->GetManoeuvreTime() >= KF_UNGIVEUP_TIME)
+        {
+            TrafficPhysicsInfo* lpPhysInfo = GetTrafficPhysicsInfoForVehicl(luVehicle);
+            CGS_ASSERT_AT(lpPhysInfo != 0, "lpPhysInfo", CGS_ARTIST_FILE, 16938);
+
+            bool lbStuckFront = lpPhysInfo->IsStuckFront();
+            bool lbStuckBack = lpPhysInfo->IsStuckBack();
+            if (lbStuckBack && lbStuckFront)
+            {
+                lpVehicle->ResetManoeuvreTime(0.0f);
+            }
+            else
+            {
+                bool lbStillStuck = CheckIfPhysicalVehicleIsStuck(luVehicle);
+                if (!lbStillStuck || lpVehicle->GetCurrentManoeuvre() != Vehicle::E_MANOEUVRE_GIVE_UP)
+                {
+                    lpVehicle->SetIndicatingLeft(false);
+                    lpVehicle->SetIndicatingRight(false);
+                    lpPhysInfo->mfTimeNotDriving = 0.0f;
+                    lpVehicle->SetPhysicalReason(E_PHYSICALREASON_NORMAL);
+                }
+            }
+        }
+        else
+        {
+            lpDriverControls->mfGas = 0.0f;
+            lpDriverControls->mfBrake = 0.0f;
+            lpDriverControls->mfSteering = 0.0f;
+        }
+        break;
+
+    default:
+        CGS_FAIL_STREAM_AT("Invalid phase for E_MANOEUVRE_GIVE_UP: " << static_cast<s32>(lpVehicle->GetCurrentManoeuvrePhase()), CGS_ARTIST_FILE, 16973);
         break;
     }
 }
@@ -16671,6 +16637,52 @@ TrafficEntityModule::FindVehicleTypeAttribKey_EXPENSIVE( u32 luVehicleType ) con
 
     return lpVehicleListEntry->GetAttribCollectionKey()->GetHashKey();
 }
+
+    // 0x827081D8: optional debug message, then clear the replay asset-ready byte.
+    void TrafficEntityModule::EnterReplay()
+    {
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+            (*CgsDev::Log::gpDebugPrint) << "TRAF: Enter Replay\n";
+        mbReplayAssetsReady = false;
+    }
+
+    // 0x82708248: symmetric to EnterReplay.
+    void TrafficEntityModule::LeaveReplay()
+    {
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+            (*CgsDev::Log::gpDebugPrint) << "TRAF: Leave Replay\n";
+        mbReplayAssetsReady = false;
+    }
+
+    // @ 0x82708F98 --
+    //   lwz   r9, 0x300(r31)          ; meState, read BEFORE the two byte stores
+    //   stbx  r11, r31, 0x725E9       ; *(this + 468457) = 1
+    //   stbx  r11, r31, 0x725EA       ; *(this + 468458) = 1
+    //   if ( r9 == 1 ) EnterTearingDownState();
+    //   stw   0, 0x30C(r31)
+    //
+    // +0x30C is meRunningStateToUseAfterStartup (:610), not meTearingDownState (:611, +0x310):
+    // a restart request says "when start-up finishes, come back up NORMAL".
+    //
+    // The two byte stores land in a run that closes with zero slack:
+    //   468448 mfJunctionFUP (:785)                        -- read @0x82707FD0
+    //   468452 mfJunctionFUP_TimeTillNextPhysicalKill (:786) -- decremented @0x82745218
+    //   468456 mbTrafficIsHidden (:789)                    -- UnhideAllTraffic @0x8274A500
+    //   468457 mbDontCreateVehiclesNearAnyPlayers (:791)
+    //   468458 mbDontCreateStaticVehiclesNearAnyPlayers (:792)
+    // The consumers name themselves: UpdateVehicles_CreateNewVehicles @0x8273A308 reads 468457
+    // before spawning a moving vehicle, StaticVehicles_CreateNewVehicles @0x827229F0 reads
+    // 468458 before spawning a parked one. Dropping either store lets the restart path spawn
+    // traffic on top of the player.
+    void TrafficEntityModule::RestartTraffic()
+    {
+        const EState leState = meState;
+        mbDontCreateVehiclesNearAnyPlayers       = true;
+        mbDontCreateStaticVehiclesNearAnyPlayers = true;
+        if (leState == E_STATE_RUNNING)
+            EnterTearingDownState();
+        meRunningStateToUseAfterStartup = E_RUNNINGSTATE_NORMAL;
+    }
 
     // (GetVehicleTransform(u32 luIndex) const is header-inline: BrnTrafficEntityModule.h.)
 
@@ -17155,6 +17167,31 @@ inline VecFloat TrafficEntityModule::Avoidance_CalculatePassingScore(Vector3 lPo
 }
 
 // --------------------------------------------------------------------------------------------
+// TrafficEntityModule::Avoidance_CalculateDistancePosVelToOrigin  @0x82708DD0  (DWARF h:1896,
+// locals lfLineLengthSq / lfCrossResultSq / lfResult at .cpp 17498..17500)
+//
+// How close the line from lStart along lVel passes to the origin:
+//   0x82708DD4..0x82708E1C  lfLineLengthSq = |lVel|^2 ; lfCrossResultSq = (Start.x * Vel.y -
+//                           Start.y * Vel.x)^2 ; |lStart|^2
+//   0x82708E24..0x82708E3C  vrefp + one Newton step ; lfResult = lfLineLengthSq == 0 ? |lStart|^2
+//                           : lfCrossResultSq * recip(lfLineLengthSq)   (vcmpeqfp / vsel)
+//   0x82708E40..0x82708E6C  vrsqrtefp + two Newton steps ; sqrt as lfResult * rsqrt, and 0 for a
+//                           zero lfResult (vcmpeqfp / vsel)
+// Unsigned: the squared cross product loses the side.
+// --------------------------------------------------------------------------------------------
+inline VecFloat TrafficEntityModule::Avoidance_CalculateDistancePosVelToOrigin(Vector2 lStart, Vector2 lVel)
+{
+    const VecFloat lfLineLengthSq = rw::math::vpu::MagnitudeSquared(lVel);
+    VecFloat lfCrossResultSq = rw::math::vpu::Cross(lStart, lVel);
+    lfCrossResultSq = lfCrossResultSq * lfCrossResultSq;
+    const VecFloat lfResult = rw::math::vpu::Select(rw::math::vpu::CompEqual(lfLineLengthSq, rw::math::vpu::GetVecFloat_Zero()),
+                                                    rw::math::vpu::MagnitudeSquared(lStart),
+                                                    lfCrossResultSq * rw::math::vpu::ReciprocalFast(lfLineLengthSq));
+
+    return rw::math::vpu::Sqrt(lfResult);
+}
+
+// --------------------------------------------------------------------------------------------
 // TrafficEntityModule::Avoidance_GetBestVehicleDirection  @0x8272C248  (DWARF h:1899, locals at
 // .cpp 17526..17652)
 //
@@ -17264,31 +17301,6 @@ void TrafficEntityModule::Avoidance_GetBestVehicleDirection(u32 luVehicle, Vecto
 }
 
 // --------------------------------------------------------------------------------------------
-// TrafficEntityModule::Avoidance_CalculateDistancePosVelToOrigin  @0x82708DD0  (DWARF h:1896,
-// locals lfLineLengthSq / lfCrossResultSq / lfResult at .cpp 17498..17500)
-//
-// How close the line from lStart along lVel passes to the origin:
-//   0x82708DD4..0x82708E1C  lfLineLengthSq = |lVel|^2 ; lfCrossResultSq = (Start.x * Vel.y -
-//                           Start.y * Vel.x)^2 ; |lStart|^2
-//   0x82708E24..0x82708E3C  vrefp + one Newton step ; lfResult = lfLineLengthSq == 0 ? |lStart|^2
-//                           : lfCrossResultSq * recip(lfLineLengthSq)   (vcmpeqfp / vsel)
-//   0x82708E40..0x82708E6C  vrsqrtefp + two Newton steps ; sqrt as lfResult * rsqrt, and 0 for a
-//                           zero lfResult (vcmpeqfp / vsel)
-// Unsigned: the squared cross product loses the side.
-// --------------------------------------------------------------------------------------------
-inline VecFloat TrafficEntityModule::Avoidance_CalculateDistancePosVelToOrigin(Vector2 lStart, Vector2 lVel)
-{
-    const VecFloat lfLineLengthSq = rw::math::vpu::MagnitudeSquared(lVel);
-    VecFloat lfCrossResultSq = rw::math::vpu::Cross(lStart, lVel);
-    lfCrossResultSq = lfCrossResultSq * lfCrossResultSq;
-    const VecFloat lfResult = rw::math::vpu::Select(rw::math::vpu::CompEqual(lfLineLengthSq, rw::math::vpu::GetVecFloat_Zero()),
-                                                    rw::math::vpu::MagnitudeSquared(lStart),
-                                                    lfCrossResultSq * rw::math::vpu::ReciprocalFast(lfLineLengthSq));
-
-    return rw::math::vpu::Sqrt(lfResult);
-}
-
-// --------------------------------------------------------------------------------------------
 // TrafficEntityModule::PrecalculateAvoidanceFeelerData  @0x82708E78  (DWARF h:1890, locals
 // liIndex / lfAngle at .cpp 17697..17698)
 //
@@ -17307,36 +17319,6 @@ void TrafficEntityModule::PrecalculateAvoidanceFeelerData()
         lfAngle -= KF_TRAFFIC_AVOIDANCE_FEELERS_ANGLE;
     }
 }
-
-    // @ 0x82708F98 --
-    //   lwz   r9, 0x300(r31)          ; meState, read BEFORE the two byte stores
-    //   stbx  r11, r31, 0x725E9       ; *(this + 468457) = 1
-    //   stbx  r11, r31, 0x725EA       ; *(this + 468458) = 1
-    //   if ( r9 == 1 ) EnterTearingDownState();
-    //   stw   0, 0x30C(r31)
-    //
-    // +0x30C is meRunningStateToUseAfterStartup (:610), not meTearingDownState (:611, +0x310):
-    // a restart request says "when start-up finishes, come back up NORMAL".
-    //
-    // The two byte stores land in a run that closes with zero slack:
-    //   468448 mfJunctionFUP (:785)                        -- read @0x82707FD0
-    //   468452 mfJunctionFUP_TimeTillNextPhysicalKill (:786) -- decremented @0x82745218
-    //   468456 mbTrafficIsHidden (:789)                    -- UnhideAllTraffic @0x8274A500
-    //   468457 mbDontCreateVehiclesNearAnyPlayers (:791)
-    //   468458 mbDontCreateStaticVehiclesNearAnyPlayers (:792)
-    // The consumers name themselves: UpdateVehicles_CreateNewVehicles @0x8273A308 reads 468457
-    // before spawning a moving vehicle, StaticVehicles_CreateNewVehicles @0x827229F0 reads
-    // 468458 before spawning a parked one. Dropping either store lets the restart path spawn
-    // traffic on top of the player.
-    void TrafficEntityModule::RestartTraffic()
-    {
-        const EState leState = meState;
-        mbDontCreateVehiclesNearAnyPlayers       = true;
-        mbDontCreateStaticVehiclesNearAnyPlayers = true;
-        if (leState == E_STATE_RUNNING)
-            EnterTearingDownState();
-        meRunningStateToUseAfterStartup = E_RUNNINGSTATE_NORMAL;
-    }
 
 // --------------------------------------------------------------------------------------------
 // TrafficEntityModule::Avoidance_CalculateFeelers  (DWARF h:1902, locals liIndex / liFeelCosSin /

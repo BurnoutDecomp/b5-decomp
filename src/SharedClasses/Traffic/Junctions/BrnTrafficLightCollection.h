@@ -163,3 +163,21 @@ namespace BrnTraffic
         u16* mpauInstanceHashToIndexLookup;      // +0x128
     };
 }
+
+// Bodies whose asserts name this header: the original keeps them here, so every caller sees them.
+#define CGS_BRNTRAFFICLIGHTCOLLECTION_H_BODY "d:\\p4\\b5_main\\burnout\\main\\code\\sharedclasses\\traffic\\Junctions/BrnTrafficLightCollection.h"
+
+namespace BrnTraffic
+{
+    // -- GetCoronaPosition @ 0x82753820 -------------------------------------------
+    inline Vector3 TrafficLightCollection::GetCoronaPosition(u32 luCorona) const
+    {
+        CGS_ASSERT_AT(luCorona < muNumCoronas, "luCorona < muNumCoronas", CGS_BRNTRAFFICLIGHTCOLLECTION_H_BODY, 230);
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(mpaCoronaPositions[luCorona]),
+            "RwMath::IsValid( mpaCoronaPositions[luCorona] )", CGS_BRNTRAFFICLIGHTCOLLECTION_H_BODY, 231);
+
+        return mpaCoronaPositions[luCorona];
+    }
+}
+
+#undef CGS_BRNTRAFFICLIGHTCOLLECTION_H_BODY

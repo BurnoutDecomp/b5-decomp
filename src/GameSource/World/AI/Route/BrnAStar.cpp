@@ -342,21 +342,6 @@ bool AStar::IsBlockSection(u32 lSectionId)
     return false;
 }
 
-// BrnAI::AStar::AddBlockSectionId (inlined on the console; its one expansion is
-// RouteMapModule::ProcessRaceRoute @0x8278C418..0x8278C45C):
-//   lwz r11, 0x636C(mAStar)  miBlockSectionCount ; cmpwi 0x10 ; blt -> skip the assert
-//   FireAssert("miBlockSectionCount < KI_MAX_BLOCK_SECTION_COUNT", BrnAStar.h, 522)
-//   stwx id, (count + 0x18CB) * 4, mAStar    == maBlockSectionIds[count]  (0x18CB*4 == 0x632C)
-//   miBlockSectionCount++
-// NON-GATING on the console (the store runs after the assert).
-void AStar::AddBlockSectionId(u32 lSectionId)
-{
-    CGS_ASSERT_AT(miBlockSectionCount < KI_MAX_BLOCK_SECTION_COUNT,
-               "miBlockSectionCount < KI_MAX_BLOCK_SECTION_COUNT", CGS_ARTIST_ABS_BRNASTAR_H_FILE, 522);   // BrnAStar.h:522
-    maBlockSectionIds[miBlockSectionCount] = lSectionId;
-    ++miBlockSectionCount;
-}
-
 // BrnAI::AStar::IsInProgress (inlined on the console as `lbz 0x659D(module)` ==
 // RouteMapModule+552+25461 == this->mbInProgress; RouteMapModule::Update @0x8279402C and
 // ProcessRaceRoute @0x8278C2FC/0x8278C334/0x8278C470 read it that way).

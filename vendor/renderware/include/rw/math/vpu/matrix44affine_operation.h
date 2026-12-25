@@ -904,7 +904,8 @@ namespace vpu
 
     // DecFIGS matrix44affine_operation_inline.h:535-541. ARTIST 8223D7D0, 8223F610
     // and 822BB944 use gSqrt2s and the same three row permutation controls.
-    __forceinline Matrix44Affine Matrix44AffineFromQuaternion(const Quaternion& q)
+    // The parameter is the quaternion InParam, by value here as in every other quaternion operation (KeyAnimShakeController::Update 0x8223D488).
+    __forceinline Matrix44Affine Matrix44AffineFromQuaternion(Quaternion::InParam q)
     {
         // DWARF :537-539 declares the rows, then one :541 macro block whose three
         // inner blocks each hold `result` (the vperm) and `permuteControl` (the lane insert;

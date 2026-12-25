@@ -189,3 +189,32 @@ private:
     u8      muNumLanes;                                     // +402
 };
 }
+
+// Bodies whose asserts name this header: the original keeps them here, so every caller sees them.
+#define CGS_BRNTRAFFICLIGHTTRIGGER_H_BODY "..\\..\\..\\SharedClasses\\Traffic/BrnTrafficLightTrigger.h"   // ARTIST 0x820216C4
+
+namespace BrnTraffic
+{
+// GetStartPosition (X360 @ 0x8231BB50) - spawn position for start-grid slot luIndex.
+// R31 = 16*luIndex + this -> &maStartingPositions[luIndex] (array at +0).
+inline Vector3 LightTriggerStartData::GetStartPosition(u32 luIndex) const
+{
+    CGS_ASSERT_AT(muNumStartingPositions <= KU_MAX_START_POSITIONS, "muNumStartingPositions <= KU_MAX_START_POSITIONS", CGS_BRNTRAFFICLIGHTTRIGGER_H_BODY, 280);
+    CGS_ASSERT_AT(luIndex < muNumStartingPositions, "luIndex < muNumStartingPositions", CGS_BRNTRAFFICLIGHTTRIGGER_H_BODY, 281);
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(maStartingPositions[luIndex]), "RwMath::IsValid( maStartingPositions[luIndex] )", CGS_BRNTRAFFICLIGHTTRIGGER_H_BODY, 282);
+    return maStartingPositions[luIndex];
+}
+
+// GetStartDirection (X360 @ 0x8231BC68) - facing for start-grid slot luIndex.
+// R31 = 16*(luIndex + 8) + this -> &maStartingDirections[luIndex] (the directions array
+// follows the 8-entry positions array, base +128).
+inline Vector3 LightTriggerStartData::GetStartDirection(u32 luIndex) const
+{
+    CGS_ASSERT_AT(muNumStartingPositions <= KU_MAX_START_POSITIONS, "muNumStartingPositions <= KU_MAX_START_POSITIONS", CGS_BRNTRAFFICLIGHTTRIGGER_H_BODY, 289);
+    CGS_ASSERT_AT(luIndex < muNumStartingPositions, "luIndex < muNumStartingPositions", CGS_BRNTRAFFICLIGHTTRIGGER_H_BODY, 290);
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(maStartingDirections[luIndex]), "RwMath::IsValid( maStartingDirections[luIndex] )", CGS_BRNTRAFFICLIGHTTRIGGER_H_BODY, 291);
+    return maStartingDirections[luIndex];
+}
+}
+
+#undef CGS_BRNTRAFFICLIGHTTRIGGER_H_BODY

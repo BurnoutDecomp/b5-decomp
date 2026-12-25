@@ -76,16 +76,6 @@ namespace BrnTraffic
         return rw::math::vpu::GetMatrix44Affine_Identity();
     }
 
-    // -- GetCoronaPosition @ 0x82753820 -------------------------------------------
-    Vector3 TrafficLightCollection::GetCoronaPosition(u32 luCorona) const
-    {
-        CGS_ASSERT_AT(luCorona < muNumCoronas, "luCorona < muNumCoronas", CGS_ARTIST_ABS_BRNTRAFFICLIGHTCOLLECTION_H_FILE, 230);
-        CGS_ASSERT_AT(rw::math::vpu::IsValid(mpaCoronaPositions[luCorona]),
-            "RwMath::IsValid( mpaCoronaPositions[luCorona] )", CGS_ARTIST_ABS_BRNTRAFFICLIGHTCOLLECTION_H_FILE, 231);
-
-        return mpaCoronaPositions[luCorona];
-    }
-
     // -- GetCoronaState @ 0x8274F510 (32 insns) -----------------------------------
     // NOT a console header inline as this header's own
     // banner assumed: it is a real out-of-line symbol, found via xrefs_from of

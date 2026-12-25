@@ -20,6 +20,9 @@
 #include "BrnCommonTypes.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/AttributeKey.h"
+#include "GameSource/Math/BrnMathUtils.h"
+
+#define CGS_ARTIST_ABS_BRNTRAFFICVEHICLETYPERUNTIME_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\entitymodules\\trafficentitymodule\\BrnTrafficVehicleTypeRuntime.h"
 
 namespace BrnPhysics { namespace Deformation { class StreamedDeformationSpec; } }
 
@@ -52,11 +55,8 @@ namespace BrnTraffic
         void Prepare(const BrnPhysics::Deformation::StreamedDeformationSpec* lpSpec,
                      AttribKey lAttribKey);
 
-        // DWARF :75. X360 @0x827049A8, bodied in
-        // BrnTrafficVehicleTypeRuntime_PickPaintColour.cpp.
-        Vector4 PickPaintColourForVehicle(u32 luSeed,
-                                          s32 liNumAvailableColours,
-                                          const Vector4* lpaPaintColours) const;
+        // DWARF :75. ARTIST 0x827049A8, bodied below: its asserts name this header (:134, :135).
+        Vector4 PickPaintColourForVehicle(u32 luVehicleIndex, u32 luNumPaintColours, const Vector4* lpaPaintColours) const;
 
         // ---- accessors -----------------------------------------------------------
         // DWARF :78..:89. None is in the ARTIST ledger; the console inlines each at its call
@@ -98,6 +98,19 @@ namespace BrnTraffic
         s8 miNumPaintColours;                             // :112  +0x5C
     };
     CGS_STATIC_ASSERT((sizeof(VehicleTypeRuntime) == 0x80), "VehicleTypeRuntime stride");
+
+    // ARTIST 0x827049A8, the first body BrnTrafficUnity emits. The branch-free clamp is min(index, count - 1); there is no lower clamp.
+    inline Vector4 VehicleTypeRuntime::PickPaintColourForVehicle(u32 luVehicleIndex, u32 luNumPaintColours, const Vector4* lpaPaintColours) const
+    {
+        CGS_ASSERT_AT(lpaPaintColours != 0, "lpaPaintColours", CGS_ARTIST_ABS_BRNTRAFFICVEHICLETYPERUNTIME_H_FILE, 134);
+
+        CGS_ASSERT_AT(miNumPaintColours != 0, "miNumPaintColours != 0", CGS_ARTIST_ABS_BRNTRAFFICVEHICLETYPERUNTIME_H_FILE, 135);
+
+        s32 liVehicleColour = luVehicleIndex % miNumPaintColours;   // DWARF :134
+        s32 liColourIndex = maiPaintColours[liVehicleColour];         // DWARF :135
+        liColourIndex = BrnMath::IntMin(liColourIndex, luNumPaintColours - 1);
+        return lpaPaintColours[liColourIndex];
+    }
 }
 
 #endif // BRN_TRAFFIC_VEHICLE_TYPE_RUNTIME_H

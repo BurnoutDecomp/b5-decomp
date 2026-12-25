@@ -259,29 +259,6 @@ namespace BrnWorld
         return KU_INVALID_CRASH;
     }
 
-    // 0x827BBB10. True when the traffic vehicle luVehicle is queued in mRecycledTrafficQueue (the
-    // vehicle-manager removed-traffic events mirrored for this frame), i.e. it will be recycled on
-    // the next frame. Each queued TrafficRemovedEvent carries the removed vehicle's packed
-    // EntityId; the X360 extracts its 14-bit Burnout entity index ((word >> 10) & 0x3FFF) and
-    // compares it to luVehicle. Asserts luVehicle is a valid traffic index (< KU_MAX_TOTAL_TRAFFIC
-    // == 600 == 0x258).
-    bool CrashModule::WillTrafficVehicleBeRecycledNextFrame(u16 luVehicle)
-    {
-        CGS_ASSERT_AT(luVehicle < 0x258u, "luVehicle < BrnTraffic::KU_MAX_TOTAL_TRAFFIC", CGS_ARTIST_BRNCRASHMODULE_H_FILE, 467);
-
-        // DWARF (_compile/BrnWorldUnity.cpp) locals: liEvent (h:469) and the event reference
-        // lRecycledEvent (h:474); the length is re-read every pass (ARTIST 0x827BBB7C).
-        for (s32 liEvent = 0; liEvent < mRecycledTrafficQueue.GetLength(); ++liEvent)
-        {
-            const BrnPhysics::Vehicle::TrafficRemovedEvent& lRecycledEvent = mRecycledTrafficQueue.GetEvent(liEvent);
-            if (((static_cast<u32>(lRecycledEvent.mRemovedVehicleEntityId) >> 10) & 0x3FFFu) == static_cast<u32>(luVehicle))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
 }
 
 // FOLDED FROM BrnCrashModule_Lifecycle.cpp

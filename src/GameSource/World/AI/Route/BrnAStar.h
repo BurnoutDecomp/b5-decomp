@@ -273,4 +273,27 @@ inline f32 AStar::EuclideanDistanceYBiased(const AStarVector2& lA, const AStarVe
 }
 }
 
+// Bodies whose asserts name this header: the original keeps them here, so every caller sees them.
+#define CGS_BRNASTAR_H_BODY "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\ai\\route\\BrnAStar.h"
+
+namespace BrnAI
+{
+// BrnAI::AStar::AddBlockSectionId (inlined on the console; its one expansion is
+// RouteMapModule::ProcessRaceRoute @0x8278C418..0x8278C45C):
+//   lwz r11, 0x636C(mAStar)  miBlockSectionCount ; cmpwi 0x10 ; blt -> skip the assert
+//   FireAssert("miBlockSectionCount < KI_MAX_BLOCK_SECTION_COUNT", BrnAStar.h, 522)
+//   stwx id, (count + 0x18CB) * 4, mAStar    == maBlockSectionIds[count]  (0x18CB*4 == 0x632C)
+//   miBlockSectionCount++
+// NON-GATING on the console (the store runs after the assert).
+inline void AStar::AddBlockSectionId(u32 lSectionId)
+{
+    CGS_ASSERT_AT(miBlockSectionCount < KI_MAX_BLOCK_SECTION_COUNT,
+               "miBlockSectionCount < KI_MAX_BLOCK_SECTION_COUNT", CGS_BRNASTAR_H_BODY, 522);   // BrnAStar.h:522
+    maBlockSectionIds[miBlockSectionCount] = lSectionId;
+    ++miBlockSectionCount;
+}
+}
+
+#undef CGS_BRNASTAR_H_BODY
+
 #endif

@@ -1303,3 +1303,26 @@ inline Vector3 Vehicle::CalcTowBarPos(Matrix44Affine::InParam lTransform, const 
 }
 
 #undef CGS_ARTIST_BRNTRAFFICVEHICLE_FILE
+
+// Bodies whose asserts name this header: the original keeps them here, so every caller sees them.
+#define CGS_BRNTRAFFICVEHICLE_H_BODY "..\\..\\..\\GameSource\\World/EntityModules/TrafficEntityModule/BrnTrafficVehicle.h"
+
+namespace BrnTraffic
+{
+// Front-axle position bridge (X360 @0x82753428): one vmaddfp pushing the articulation point
+// forward along At() by (forward axle offset - trailer pivot), after a per-row NaN check.
+inline Vector3 Vehicle::CalcFrontAxlePos(Matrix44Affine::InParam lTransform,
+                                  Vector3 lArticulationPoint,
+                                  const VehicleTypeRuntime* lpVehicleTypeRuntime) const
+{
+    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_BRNTRAFFICVEHICLE_H_BODY, 1398);
+    CGS_ASSERT_AT(lpVehicleTypeRuntime != 0, "lpVehicleTypeRuntime", CGS_BRNTRAFFICVEHICLE_H_BODY, 1399);
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(lTransform), "RwMath::IsValid( lTransform )", CGS_BRNTRAFFICVEHICLE_H_BODY, 1400);
+
+    const f32 lfReach = lpVehicleTypeRuntime->GetForwardAxleOffset()
+                        - lpVehicleTypeRuntime->GetTrailerPivotDistance();
+    return lArticulationPoint + lTransform.At() * lfReach;
+}
+}
+
+#undef CGS_BRNTRAFFICVEHICLE_H_BODY

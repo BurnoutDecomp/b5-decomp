@@ -36,25 +36,4 @@ void LightTriggerStartData::FixDown(const void* lpBase)
 {
 }
 
-// GetStartPosition (X360 @ 0x8231BB50) - spawn position for start-grid slot luIndex.
-// R31 = 16*luIndex + this -> &maStartingPositions[luIndex] (array at +0).
-Vector3 LightTriggerStartData::GetStartPosition(u32 luIndex) const
-{
-    CGS_ASSERT_AT(muNumStartingPositions <= KU_MAX_START_POSITIONS, "muNumStartingPositions <= KU_MAX_START_POSITIONS", CGS_BRN_TRAFFIC_LIGHT_TRIGGER_ASSERT_FILE, 280);
-    CGS_ASSERT_AT(luIndex < muNumStartingPositions, "luIndex < muNumStartingPositions", CGS_BRN_TRAFFIC_LIGHT_TRIGGER_ASSERT_FILE, 281);
-    CGS_ASSERT_AT(rw::math::vpu::IsValid(maStartingPositions[luIndex]), "RwMath::IsValid( maStartingPositions[luIndex] )", CGS_BRN_TRAFFIC_LIGHT_TRIGGER_ASSERT_FILE, 282);
-    return maStartingPositions[luIndex];
-}
-
-// GetStartDirection (X360 @ 0x8231BC68) - facing for start-grid slot luIndex.
-// R31 = 16*(luIndex + 8) + this -> &maStartingDirections[luIndex] (the directions array
-// follows the 8-entry positions array, base +128).
-Vector3 LightTriggerStartData::GetStartDirection(u32 luIndex) const
-{
-    CGS_ASSERT_AT(muNumStartingPositions <= KU_MAX_START_POSITIONS, "muNumStartingPositions <= KU_MAX_START_POSITIONS", CGS_BRN_TRAFFIC_LIGHT_TRIGGER_ASSERT_FILE, 289);
-    CGS_ASSERT_AT(luIndex < muNumStartingPositions, "luIndex < muNumStartingPositions", CGS_BRN_TRAFFIC_LIGHT_TRIGGER_ASSERT_FILE, 290);
-    CGS_ASSERT_AT(rw::math::vpu::IsValid(maStartingDirections[luIndex]), "RwMath::IsValid( maStartingDirections[luIndex] )", CGS_BRN_TRAFFIC_LIGHT_TRIGGER_ASSERT_FILE, 291);
-    return maStartingDirections[luIndex];
-}
-
 }

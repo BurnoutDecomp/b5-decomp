@@ -197,4 +197,43 @@ private:
 CGS_STATIC_ASSERT((sizeof(HardNoGoMap) == 0x50), "HardNoGoMap is 0x50 bytes (SectionData +0x50 .. +0xA0)");
 }
 
+// Bodies whose asserts name this header: the original keeps them here, so every caller sees them.
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
+#define CGS_BRNHARDNOGOMAP_H_BODY "..\\..\\..\\GameSource\\World/AI/RacingLine/BrnHardNoGoMap.h"
+
+namespace BrnAI
+{
+// @0x82764898 (inline body at BrnHardNoGoMap.h:255..270 on the console; the three asserts are
+// the header's lines 264/265/266, and the file/line pair the retail build bakes in is replaced
+// by CGS_ASSERT's own __FILE__/__LINE__).
+// The range checks are SIGNED (`cmpwi ..,0 ; blt` then `cmpwi ..,0x20 ; blt`), which is what
+// pins the parameters to int32_t rather than the pseudocode's unsigned.
+inline bool HardNoGoMap::MapSquareOccupiedFast(s32 liWidth, s32 liHeight)
+{
+    CGS_ASSERT_STREAM_AT(mbReady, "Hard No Go Secton not ready\n", CGS_BRNHARDNOGOMAP_H_BODY, 264);
+    CGS_ASSERT_STREAM_AT(liWidth  >= 0 && liWidth  < KI_HNG_MAP_WIDTH,  "Bad width index " << liWidth << "\n", CGS_BRNHARDNOGOMAP_H_BODY, 265);
+    CGS_ASSERT_STREAM_AT(liHeight >= 0 && liHeight < KI_HNG_MAP_HEIGHT, "Bad height index " << liHeight << "\n", CGS_BRNHARDNOGOMAP_H_BODY, 266);
+
+    // DWARF local BrnHardNoGoMap.h:270. The asm's subf/cntlzw/extrwi tail is the compiler's
+    // way of yielding the == comparison as a BOOL.
+    const MapData lMapMask = static_cast<MapData>(1u << liWidth);
+    return (mHNGMap[liHeight] & lMapMask) == lMapMask;
+}
+
+// @0x82764A80 (inline body at BrnHardNoGoMap.h:280..291; asserts at the header's 287/288/289 --
+// note the range asserts run BEFORE the ready assert here, the opposite order to
+// MapSquareOccupiedFast, and the bit set afterwards is unconditional).
+inline void HardNoGoMap::SetMapSquare(s32 liWidth, s32 liHeight)
+{
+    CGS_ASSERT_STREAM_AT(liWidth  >= 0 && liWidth  < KI_HNG_MAP_WIDTH,  "Bad Width of " << liWidth, CGS_BRNHARDNOGOMAP_H_BODY, 287);
+    CGS_ASSERT_STREAM_AT(liHeight >= 0 && liHeight < KI_HNG_MAP_HEIGHT, "Bad Height of " << liHeight, CGS_BRNHARDNOGOMAP_H_BODY, 288);
+    CGS_ASSERT_STREAM_AT(mbReady, "Hard No Go Secton not ready\n", CGS_BRNHARDNOGOMAP_H_BODY, 289);
+
+    const MapData lMapBit = static_cast<MapData>(1u << liWidth);   // DWARF local, h:291
+    mHNGMap[liHeight] |= lMapBit;
+}
+}
+
+#undef CGS_BRNHARDNOGOMAP_H_BODY
+
 #endif

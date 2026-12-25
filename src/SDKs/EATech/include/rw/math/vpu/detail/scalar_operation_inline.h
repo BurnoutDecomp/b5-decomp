@@ -220,10 +220,8 @@ inline VecFloat SqrtFast(VecFloat::InParam a)
 // in CollisionStateManager::SelectBin's distance message): the full-precision square root, SqrtFast's refinement
 // applied twice to the estimate (ARTIST 0x826AA4FC..0x826AA54C: vrsqrtefp, then two rounds of vmulfp est*est /
 // est*half, vnmsubfp, vmaddfp, and a * recipSqrt with the vsel against the vcmpeqfp(zero, a) mask), zero for a zero input.
-// Evidence for the two-step form: DWARF declares `VecFloat Sqrt(VecFloat)` in this header (dwarfdump line 47, next to
-// SqrtFast at :38), and LegacySrc rwmath 1.02.00 detail/scalar_operation_inline.h:143 refines the estimate twice (a
-// secondEstimate, then recipSqrt) where SqrtFast (:150) refines once. The Xenon spelling of each refinement step
-// (est + (est*half)*(one - a*est*est)) follows SqrtFast's; ARTIST's bytes at 0x826AA4FC..0x826AA54C confirm it.
+// DWARF's block nests the first refinement (estimate, vZero, vOne, vHalf) inside the second (secondEstimate and its own three
+// constants), as Magnitude's does; 0x822C54C0 and 0x825EDAB8 need both sets.
 inline VecFloat Sqrt(VecFloat::InParam a)
 {
     VectorIntrinsic ret;
@@ -233,13 +231,21 @@ inline VecFloat Sqrt(VecFloat::InParam a)
         isZeroMask = __vcmpeqfp(zero, a.mV);
         VectorIntrinsic recipSqrt;
         {
-            VectorIntrinsic estimate;
-            estimate = __vrsqrtefp(a.mV);
-            VectorIntrinsic vOne, vHalf;
+            VectorIntrinsic secondEstimate;
+            VectorIntrinsic vZero, vOne, vHalf;
+            {
+                VectorIntrinsic estimate;
+                VectorIntrinsic vZero, vOne, vHalf;
+                estimate = __vrsqrtefp(a.mV);
+                vZero = __vspltisw(0);
+                vOne = __vcfsx(__vspltisw(1), 0);
+                vHalf = __vcfsx(__vspltisw(1), 1);
+                secondEstimate = __vmaddfp(__vmulfp(estimate, vHalf), __vnmsubfp(a.mV, __vmulfp(estimate, estimate), vOne), estimate);
+            }
+            vZero = __vspltisw(0);
             vOne = __vcfsx(__vspltisw(1), 0);
             vHalf = __vcfsx(__vspltisw(1), 1);
-            estimate = __vmaddfp(__vmulfp(estimate, vHalf), __vnmsubfp(a.mV, __vmulfp(estimate, estimate), vOne), estimate);
-            recipSqrt = __vmaddfp(__vmulfp(estimate, vHalf), __vnmsubfp(a.mV, __vmulfp(estimate, estimate), vOne), estimate);
+            recipSqrt = __vmaddfp(__vmulfp(secondEstimate, vHalf), __vnmsubfp(a.mV, __vmulfp(secondEstimate, secondEstimate), vOne), secondEstimate);
         }
         VectorIntrinsic result;
         result = __vmulfp(a.mV, recipSqrt);

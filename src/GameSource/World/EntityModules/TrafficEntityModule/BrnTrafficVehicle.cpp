@@ -557,21 +557,6 @@ void Vehicle::UpdateMatrix(const VehicleAxles* lpAxles,
     mLinearVelocity = lAt * GetSpeed();
 }
 
-// Front-axle position bridge (X360 @0x82753428): one vmaddfp pushing the articulation point
-// forward along At() by (forward axle offset - trailer pivot), after a per-row NaN check.
-Vector3 Vehicle::CalcFrontAxlePos(Matrix44Affine::InParam lTransform,
-                                  Vector3 lArticulationPoint,
-                                  const VehicleTypeRuntime* lpVehicleTypeRuntime) const
-{
-    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 1398);
-    CGS_ASSERT_AT(lpVehicleTypeRuntime != 0, "lpVehicleTypeRuntime", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 1399);
-    CGS_ASSERT_AT(rw::math::vpu::IsValid(lTransform), "RwMath::IsValid( lTransform )", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 1400);
-
-    const f32 lfReach = lpVehicleTypeRuntime->GetForwardAxleOffset()
-                        - lpVehicleTypeRuntime->GetTrailerPivotDistance();
-    return lArticulationPoint + lTransform.At() * lfReach;
-}
-
 // Vehicle::UpdateEffects (X360 @0x82756D48, DWARF BrnTrafficVehicle.h:302) -- one blink step
 // for the headlight-flash pattern, the indicators and the two bulb-warmth ramps.
 //
