@@ -558,12 +558,12 @@ namespace Deformation
         void ClearModelStoredContacts(CgsSceneManager::EntityId lEntityId);
 
         // :327 / :332. Whether the detached-part / detached-wheel slot at liIndex is in use.
-        bool IsPartUsed(s32 liIndex);
-        bool IsWheelUsed(s32 liIndex);
+        bool IsPartUsed(s32 liPartIndex) { return mDetachedPartManager.IsPartIndexUsed(liPartIndex); }
+        bool IsWheelUsed(s32 liWheelIndex) { return mDetachedWheelManager.IsSlotUsed(static_cast<u16>(liWheelIndex)); }
 
         // :337 / :342. The detached body-part / wheel record at liIndex (const).
-        const PhysicalBodyPart* GetPhysicalPart(s32 liIndex);
-        const PhysicalWheel*    GetPhysicalWheel(s32 liIndex);
+        const PhysicalBodyPart* GetPhysicalPart(s32 liPartIndex) { return mDetachedPartManager.GetPartFromIndex(static_cast<u16>(liPartIndex)); }
+        const PhysicalWheel*    GetPhysicalWheel(s32 liWheelIndex) { return mDetachedWheelManager.GetWheel(static_cast<u16>(liWheelIndex)); }
 
         // :347. The player car's deformable model (null if the player has none). DWARF spelling
         // truncates to "GetPlaye"; the full method is GetPlayerCarModel.

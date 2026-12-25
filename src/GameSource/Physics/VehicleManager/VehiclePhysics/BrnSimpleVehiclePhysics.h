@@ -17,6 +17,7 @@
 #include "GameSource/Physics/PhysicsUtilities/ExternalPhysicsBody.h"   // BrnPhysics::ExternalPhysicsBody (base)
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/Wheel.h"    // BrnPhysics::Vehicle::Wheel (full 0xE0 layout)
 #include "GameShared/GameClasses/Geometric/Primitives/CgsAxisAlignedBox.h"
+#include "rw/math/vpu/matrix44affine_operation.h"   // InverseOfMatrixWithOrthonormal3x3 (GetInverseTransform)
 #include "GameShared/GameClasses/Geometric/Primitives/CgsSweptSphere.h"       // CgsGeometric::SweptSphere (maWheelSpheres)
 
 namespace BrnPhysics
@@ -323,6 +324,8 @@ namespace Vehicle
 
         // The first three virtuals are kept in the DecFIGS order.  The base steering implementation
         // is the ICF-folded zero-return leaf; VehiclePhysics overrides it at 0x825D4028.
+        // DWARF :588 (body :590, PS3), expanded at every caller.
+        void GetInverseTransform(Matrix44Affine& lOutInvTransform) const { lOutInvTransform = rw::math::vpu::InverseOfMatrixWithOrthonormal3x3(mTransform); }
         virtual VecFloat GetSteeringAngle() const;
 
         // @0x825B8EA8: clear the crash master flag (mbCrashing) + mbStartedFatallyCrashing. Bodied.

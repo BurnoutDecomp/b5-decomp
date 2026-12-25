@@ -617,8 +617,8 @@ namespace Vehicle
             lPropColEntityId = lTrafficRigidBodyId.GetEntityId();
             lPropColEntityId.SetOwner(KU_ENTITYTYPE_PHYSICS_VEHICLE);
             lPropColBodyId = lTrafficRigidBodyId;
-            lPropColBodyId.SetEntityId(lPropColEntityId);
             lNewBodyEvent.mID = lPropColBodyId;
+            lNewBodyEvent.mID.SetEntityId(lPropColEntityId);
             lpOutputRequestInterface->CreateNewRigidBody(lNewBodyEvent);
 
             if (lpTrafficVehicle->IsFullyPhysical())

@@ -990,23 +990,22 @@ void PhysicalTrafficManager::AddArticulatedJointContacts(
                               "mArticulatedJointPool.GetIndexOfOtherHalf( liJointIndex, lpTrailer->GetArticulatedVehicleType() ) == liTraffic", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 4019);
 
                 CgsSceneManager::SceneManagerIO::PotentialContact lContact;   // :4025
-                Matrix44Affine lCabTransform;                                 // :4026
+                Matrix44Affine lCabTransform;                                 // :4026, which neither PS3 nor ARTIST (0x825F3418..0x825F3428) fills
                 Vector3 lPointOnBWorldSpace;                                  // :4027
                 Vector3 lPointOnBLocalSpace;                                  // :4028
                 Matrix44Affine lTrailerInvTransform;                          // :4029
 
-                lCabTransform = lpCab->GetPhysics()->GetTransform();
-                lContact.mNormal = -lCabTransform.At();                       // :4035
+                lContact.mNormal = -lpCab->GetPhysics()->GetTransform().At();                       // :4035
                 lContact.mPointOnA = lpCab->GetArticulationPointLocalSpace(); // :4036
 
                 // The cab's anchor in the trailer's frame.
-                lTrailerInvTransform = rw::math::vpu::InverseOfMatrixWithOrthonormal3x3(lpTrailer->GetPhysics()->GetTransform());
+                lpTrailer->GetPhysics()->GetInverseTransform(lTrailerInvTransform);
                 lPointOnBWorldSpace = lpCab->GetArticulationPointWorldSpace();   // :4042
                 lPointOnBLocalSpace = rw::math::vpu::TransformPoint(lPointOnBWorldSpace, lTrailerInvTransform);
                 lContact.mPointOnB = lPointOnBLocalSpace;                        // :4045
 
-                lContact.muVolumeInstanceIdA = static_cast<u64>(static_cast<u32>(GetPhysicsEntityId(liTraffic))) << CgsSceneManager::VolumeInstanceId::KU_ENTITY_ID_START_INDEX;
-                lContact.muVolumeInstanceIdB = static_cast<u64>(static_cast<u32>(GetPhysicsEntityId(liTrailerIndex))) << CgsSceneManager::VolumeInstanceId::KU_ENTITY_ID_START_INDEX;
+                lContact.muVolumeInstanceIdA.Set(GetPhysicsEntityId(liTraffic), 0);
+                lContact.muVolumeInstanceIdB.Set(GetPhysicsEntityId(liTrailerIndex), 0);
 
                 if (lpCab->IsSimple() || lpTrailer->IsSimple())                  // :4050
                 {

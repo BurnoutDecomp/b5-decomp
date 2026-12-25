@@ -643,6 +643,12 @@ namespace Vehicle
                                      const CgsSceneManager::SceneManagerIO::TriangleCacheInterface* lpTriCacheInterface,
                                      f32 lfTimeStep );
 
+        // DWARF BrnVehicleManager.h:420, expanded at its one caller (ARTIST 0x825AA91C..0x825AA924).
+        bool ValidateAndFixUpTrafficTrafficContact( CgsSceneManager::SceneManagerIO::PotentialContact* lpContact ) const
+        {
+            return mPhysicalTrafficManager.ValidateAndFixUpTrafficTrafficContact( lpContact );
+        }
+
         // @0x825C83B0 (DWARF h:1073). Forward the simple-traffic-with-car potential contacts into
         // the sim add-contact queue. FLAG: still an INERT ONE-SHOT BOOT GATE (not a trap -- it
         // returns quietly and logs one line per boot) in the mounted

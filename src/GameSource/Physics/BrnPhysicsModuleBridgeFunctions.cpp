@@ -618,8 +618,8 @@ namespace BrnPhysics
             CGS_ASSERT_AT(lVolumeInstanceIDA.GetEntityIDOwner() != BrnWorld::E_ENTITYTYPE_RACECAR_WHEEL, "lVolumeInstanceIDA.GetEntityIDOwner() != BrnWorld::E_ENTITYTYPE_RACECAR_WHEEL", KAC_BRIDGE_FUNCTIONS_FILE, 139);
             CGS_ASSERT_AT(lVolumeInstanceIDB.GetEntityIDOwner() != BrnWorld::E_ENTITYTYPE_RACECAR_WHEEL, "lVolumeInstanceIDB.GetEntityIDOwner() != BrnWorld::E_ENTITYTYPE_RACECAR_WHEEL", KAC_BRIDGE_FUNCTIONS_FILE, 140);
 
-            lAddContactEvent.mStaticFriction  = 0.5f;
             lAddContactEvent.mDynamicFriction = 0.4f;
+            lAddContactEvent.mStaticFriction  = 0.5f;
             lAddContactEvent.mRestitution     = 0.5f;
 
             if (lVolumeInstanceIDA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_WORLD)
@@ -628,11 +628,11 @@ namespace BrnPhysics
             }
             else if (lVolumeInstanceIDA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR_DEFORMABLE_PART || lVolumeInstanceIDA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_DEFORMABLE_PART || lVolumeInstanceIDA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_DETACHED_RACECAR_WHEEL || lVolumeInstanceIDA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_DETACHED_TRAFFIC_WHEEL)
             {
-                lAddContactEvent.mIDA = lVolumeInstanceIDA.muId;
+                lAddContactEvent.mIDA.Set(lVolumeInstanceIDA.muId);
             }
             else
             {
-                lAddContactEvent.mIDA = static_cast<u64>(static_cast<u32>(lVolumeInstanceIDA.GetEntityId())) << 32;
+                lAddContactEvent.mIDA.Set(lVolumeInstanceIDA.GetEntityId(), 0, 0);
             }
 
             if (lVolumeInstanceIDB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_WORLD)
@@ -641,11 +641,11 @@ namespace BrnPhysics
             }
             else if (lVolumeInstanceIDB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR_DEFORMABLE_PART || lVolumeInstanceIDB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_DEFORMABLE_PART || lVolumeInstanceIDB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_DETACHED_RACECAR_WHEEL || lVolumeInstanceIDB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_DETACHED_TRAFFIC_WHEEL)
             {
-                lAddContactEvent.mIDB = lVolumeInstanceIDB.muId;
+                lAddContactEvent.mIDB.Set(lVolumeInstanceIDB.muId);
             }
             else
             {
-                lAddContactEvent.mIDB = static_cast<u64>(static_cast<u32>(lVolumeInstanceIDB.GetEntityId())) << 32;
+                lAddContactEvent.mIDB.Set(lVolumeInstanceIDB.GetEntityId(), 0, 0);
             }
 
             lAddContactEvent.mNormal   = lContact.mNormal;
@@ -661,18 +661,18 @@ namespace BrnPhysics
                 {
                     liPoolIndex = static_cast<s32>(lAddContactEvent.mIDA & 0xFFFFu);
 
-                    if (mDeformationManager.GetDetachedPartManager().IsPartIndexUsed(liPoolIndex))
+                    if (mDeformationManager.IsPartUsed(liPoolIndex))
                     {
-                        lbOtherEntityIsFrozen = mDeformationManager.GetDetachedPartManager().GetPartFromIndex(static_cast<u16>(liPoolIndex))->IsFrozen();
+                        lbOtherEntityIsFrozen = mDeformationManager.GetPhysicalPart(liPoolIndex)->IsFrozen();
                     }
                 }
                 else if (lVolumeInstanceIDB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR_DEFORMABLE_PART)
                 {
                     liPoolIndex = static_cast<s32>(lAddContactEvent.mIDB & 0xFFFFu);
 
-                    if (mDeformationManager.GetDetachedPartManager().IsPartIndexUsed(liPoolIndex))
+                    if (mDeformationManager.IsPartUsed(liPoolIndex))
                     {
-                        lbOtherEntityIsFrozen = mDeformationManager.GetDetachedPartManager().GetPartFromIndex(static_cast<u16>(liPoolIndex))->IsFrozen();
+                        lbOtherEntityIsFrozen = mDeformationManager.GetPhysicalPart(liPoolIndex)->IsFrozen();
                     }
                 }
 
@@ -680,18 +680,18 @@ namespace BrnPhysics
                 {
                     liPoolIndex = static_cast<s32>(lAddContactEvent.mIDA & 0xFFFFu);
 
-                    if (mDeformationManager.GetDetachedWheelManager().IsSlotUsed(static_cast<u16>(liPoolIndex)))
+                    if (mDeformationManager.IsWheelUsed(liPoolIndex))
                     {
-                        lbOtherEntityIsFrozen = mDeformationManager.GetDetachedWheelManager().GetWheel(static_cast<u16>(liPoolIndex))->IsFrozen();
+                        lbOtherEntityIsFrozen = mDeformationManager.GetPhysicalWheel(liPoolIndex)->IsFrozen();
                     }
                 }
                 else if (lVolumeInstanceIDB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_DETACHED_RACECAR_WHEEL)
                 {
                     liPoolIndex = static_cast<s32>(lAddContactEvent.mIDB & 0xFFFFu);
 
-                    if (mDeformationManager.GetDetachedWheelManager().IsSlotUsed(static_cast<u16>(liPoolIndex)))
+                    if (mDeformationManager.IsWheelUsed(liPoolIndex))
                     {
-                        lbOtherEntityIsFrozen = mDeformationManager.GetDetachedWheelManager().GetWheel(static_cast<u16>(liPoolIndex))->IsFrozen();
+                        lbOtherEntityIsFrozen = mDeformationManager.GetPhysicalWheel(liPoolIndex)->IsFrozen();
                     }
                 }
 
@@ -790,7 +790,7 @@ namespace BrnPhysics
 
                 lContactId.Set(PhysicsModuleIO::E_QUEUE_TYPE_RACECAR_WITH_RACECAR, liEvent, 0);
 
-                CGS_ASSERT_STREAM_AT(rw::math::vpu::IsZero(rw::math::vpu::Magnitude(lContact.mNormal) - rw::math::vpu::GetVecFloat_One(), rw::math::vpu::VecFloat(0.01f /* 0x82002138 */)),
+                CGS_ASSERT_STREAM_AT(rw::math::vpu::IsZero(rw::math::vpu::Magnitude(lContact.mNormal) - rw::math::vpu::GetVecFloat_One(), 0.01f /* 0x82002138 */),
                     "Un-normalised race car-race car contact: " << lContact.mNormal << "\n" << static_cast<u32>(lContact.muVolumeInstanceIdA.GetEntityId()) << "\n" << static_cast<u32>(lContact.muVolumeInstanceIdB.GetEntityId()) << "\n", KAC_BRIDGE_FUNCTIONS_FILE, 384);
 
                 mDeformationManager.ReadPotentialContact(lContact, lContactId, lpSimModuleInputBuffer);
@@ -811,7 +811,7 @@ namespace BrnPhysics
                 CGS_ASSERT_AT(lTrafficTrafficContact.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE, "lTrafficTrafficContact.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", KAC_BRIDGE_FUNCTIONS_FILE, 410);
                 CGS_ASSERT_AT(lTrafficTrafficContact.muVolumeInstanceIdB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE, "lTrafficTrafficContact.muVolumeInstanceIdB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", KAC_BRIDGE_FUNCTIONS_FILE, 411);
 
-                if (mVehicleManager.GetPhysicalTrafficManager().ValidateAndFixUpTrafficTrafficContact(&lTrafficTrafficContact))
+                if (mVehicleManager.ValidateAndFixUpTrafficTrafficContact(&lTrafficTrafficContact))
                 {
                     lContactId.Set(PhysicsModuleIO::E_QUEUE_TYPE_TRAFFIC_WITH_TRAFFIC, liEvent, 0);
 
@@ -846,8 +846,8 @@ namespace BrnPhysics
 
                 lContactId.Set(PhysicsModuleIO::E_QUEUE_TYPE_RACECAR_WITH_TRAFFIC, liEvent, 0);
 
-                CGS_ASSERT_STREAM_AT(rw::math::vpu::IsZero(rw::math::vpu::Magnitude(lRaceCarTrafficContact.mNormal) - rw::math::vpu::GetVecFloat_One(), rw::math::vpu::VecFloat(0.01f /* 0x82002138 */)),
-                    "Un-normalised race car-traffic car contact: " << lRaceCarTrafficContact.mNormal << "\n" << static_cast<u32>(lRaceCarTrafficContact.muVolumeInstanceIdA.GetEntityId()) << "\n" << static_cast<u32>(lRaceCarTrafficContact.muVolumeInstanceIdB.GetEntityId()) << "\n", KAC_BRIDGE_FUNCTIONS_FILE, 463);
+                CGS_ASSERT_STREAM_AT(rw::math::vpu::IsZero(rw::math::vpu::Magnitude(lRaceCarTrafficContact.mNormal) - rw::math::vpu::GetVecFloat_One(), 0.01f /* 0x82002138 */),
+                    "Un-normalised race car-traffic car contact: " << lRaceCarTrafficContact.mNormal << "\n" << static_cast<u32>(lRaceCarTrafficContact.muVolumeInstanceIdA.GetEntityId()) << "\n" << static_cast<u32>(lTrafficPhysicsId) << "\n", KAC_BRIDGE_FUNCTIONS_FILE, 463);
 
                 mDeformationManager.ReadPotentialContact(lRaceCarTrafficContact, lContactId, lpSimModuleInputBuffer);
             }
@@ -915,7 +915,7 @@ namespace BrnPhysics
             lAddContactEvent.mPointOnA = lContact.mPointOnA;
             lAddContactEvent.mPointOnB = lContact.mPointOnB;
             lAddContactEvent.mNormal = lContact.mNormal;
-            lAddContactEvent.mIDA = static_cast<u64>(static_cast<u32>(mVehicleManager.GetPhysicsEntityIDFromGlobalEntityID(lTrafficGlobalId))) << 32;
+            lAddContactEvent.mIDA.Set(mVehicleManager.GetPhysicsEntityIDFromGlobalEntityID(lTrafficGlobalId), 0, 0);
             lAddContactEvent.mIDB = mWorldRigidBodyId;
             lAddContactEvent.mStaticFriction = 0.4f;
             lAddContactEvent.mDynamicFriction = 0.5f;

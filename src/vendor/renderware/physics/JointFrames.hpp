@@ -11,8 +11,7 @@
 // constraint carries: the child/parent angular frames and the parent linear
 // frame as quaternions, plus the two anchor positions.
 //
-// OWNING HOME (JointFrames.cpp) for the three functions the X360 binary
-// defines in this TU (all callers:
+// Home of three header functions ARTIST keeps a copy of (one caller:
 // BrnPhysics::Vehicle::ArticulatedJointPool::ConstructArticulatedJoint):
 //     rw::physics::JointFrames::SetChildAngularFrame(Matrix33)   @ 0x8259B580
 //     rw::physics::JointFrames::SetParentAngularFrame(Matrix33)  @ 0x8259B728
@@ -151,10 +150,11 @@ namespace physics
         JointFrames() {}
         ~JointFrames() {}
 
-        // The three out-of-line X360 bodies of this TU (JointFrames.cpp):
-        void SetChildAngularFrame(const rw::math::vpu::Matrix33& m);   // @ 0x8259B580 -> mQuatA
-        void SetParentAngularFrame(const rw::math::vpu::Matrix33& m);  // @ 0x8259B728 -> mQuatB
-        void SetParentLinearFrame(const rw::math::vpu::Matrix33& m);   // @ 0x8259B8D0 -> mQuatL
+        // Header bodies (PS3 expands them, jointframes.h:415 / :441). ARTIST keeps one copy of each, and their one caller sees the
+        // bodies: ConstructArticulatedJoint 0x825D7DD8 gives its three Matrix33 temporaries one stack slot (0x80).
+        void SetChildAngularFrame(const rw::math::vpu::Matrix33& m)  { mQuatA = rw::math::vpu::QuaternionFromMatrix33(m); }   // @ 0x8259B580
+        void SetParentAngularFrame(const rw::math::vpu::Matrix33& m) { mQuatB = rw::math::vpu::QuaternionFromMatrix33(m); }   // @ 0x8259B728
+        void SetParentLinearFrame(const rw::math::vpu::Matrix33& m)  { mQuatL = rw::math::vpu::QuaternionFromMatrix33(m); }   // @ 0x8259B8D0
 
         // Inline-only siblings (LegacySrc rwpcore.h originals; no X360
         // standalone symbol -- fully inlined away by the console build):

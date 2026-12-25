@@ -84,9 +84,9 @@ namespace Vehicle
                 lPotentialContact.SwapEntityOrder();
             }
 
+            maContactPairs[liSlotIndex].mNormal += lPotentialContact.mNormal;
             maContactPairs[liSlotIndex].mPointOnA += lPotentialContact.mPointOnA;
             maContactPairs[liSlotIndex].mPointOnB += lPotentialContact.mPointOnB;
-            maContactPairs[liSlotIndex].mNormal += lPotentialContact.mNormal;
 
             CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(maContactPairs[liSlotIndex].mNormal),
                                  "Invalid contact added to averager: " << maContactPairs[liSlotIndex].mNormal,

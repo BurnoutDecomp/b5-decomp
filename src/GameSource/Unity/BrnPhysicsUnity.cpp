@@ -6,6 +6,11 @@
 // level in definition order: 20/25 transitions forward);
 // first member: the one PS3's static constructor names (_GLOBAL__I_ of BrnPhysics::PhysicsModule::Construct).
 
+// The paths two headers' asserts carry in this unit: ARTIST's BridgeContactsToSimulation loads 0x8208C644 (0x825AAB90) for the
+// inlined EntityId::Set / SetOwner and 0x8208CAA8 (0x825AABB0) for VehicleManager::GetPhysicsEntityIDFromGlobalEntityID.
+#define CGS_ARTIST_CGSENTITYID_H_FILE "..\\..\\..\\GameShared\\GameClasses\\SceneManager/CgsEntityId.h"
+#define CGS_ARTIST_BRNVEHICLEMANAGER_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\VehicleManager/BrnVehicleManager.h"
+
 #include "../Physics/BrnPhysicsModule.cpp"
 #include "../Physics/BrnPhysicsModuleIO_InputBuffer_Accessors.cpp"  // holds functions of BrnPhysicsModule.cpp (x360 tree split)
 #include "../Physics/BrnPhysicsModuleBridgeFunctions.cpp"

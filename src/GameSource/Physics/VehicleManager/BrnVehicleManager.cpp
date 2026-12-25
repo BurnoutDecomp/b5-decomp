@@ -4398,8 +4398,7 @@ void VehicleManager::HandleTrafficCarWorldPotentialContact(
     s32 liPhysicalTrafficIndex = lPhysTrafficId.GetEntityIndex();
     Vector3 lPointVel;
     Vector3 lUpdatedPointPos;
-    const PhysicalTrafficVehicle* lpTraffic =
-        static_cast<const PhysicalTrafficManager&>(mPhysicalTrafficManager).GetTrafficVehicle(liPhysicalTrafficIndex);
+    const PhysicalTrafficVehicle* lpTraffic = mPhysicalTrafficManager.GetTrafficVehicle(liPhysicalTrafficIndex);   // 0x825B4880
     CGS_ASSERT_AT(lpTraffic, "lpTraffic", CGS_ARTIST_FILE, 6848);
 
     // Where the point will be after this step: still outside the world means no contact.
@@ -4412,13 +4411,13 @@ void VehicleManager::HandleTrafficCarWorldPotentialContact(
 
     if (!mPhysicalTrafficManager.IsTrafficVehicleCrashed(liPhysicalTrafficIndex))
     {
-        const PhysicalTrafficVehicle* lpTrafficCar =
-            static_cast<const PhysicalTrafficManager&>(mPhysicalTrafficManager).GetTrafficVehicle(liPhysicalTrafficIndex);
-        Vector3 lGroundNormal = lpTrafficCar->GetPhysics()->GetAboveGroundTestResult()->mIntersectionNormal;
-
+        const PhysicalTrafficVehicle* lpTrafficCar = mPhysicalTrafficManager.GetTrafficVehicle(liPhysicalTrafficIndex);   // 0x825B4880, not the const copy
+        Vector3 lGroundNormal;
+        Vector3 lPointOnPlane;
+        lGroundNormal = lpTrafficCar->GetPhysics()->GetAboveGroundTestResult()->mIntersectionNormal;
+        lPointOnPlane = lpTrafficCar->GetPhysics()->GetAboveGroundTestResult()->mIntersectionPosition;
         if (rw::math::vpu::Dot(lpTrafficCar->GetPhysics()->GetTransform().Up(), lGroundNormal) > 0.8f /* 0x8208F9C8 */)
         {
-            Vector3 lPointOnPlane = lpTrafficCar->GetPhysics()->GetAboveGroundTestResult()->mIntersectionPosition;
             // ARTIST evaluates the test and ignores it (0x8263F420..0x8263F43C).
             if (rw::math::vpu::Dot(lPointOnCar - lPointOnPlane, lGroundNormal) < VecFloat(gfGroundContactCullHeight))
             {

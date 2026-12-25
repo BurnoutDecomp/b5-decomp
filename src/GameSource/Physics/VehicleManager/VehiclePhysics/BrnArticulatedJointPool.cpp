@@ -267,7 +267,10 @@ void ArticulatedJointPool::ConstructArticulatedJoint(
     lpJointFrames->SetChildPosition(lChildToJointTransform.wAxis);
     lpJointFrames->SetParentPosition(lParentToJointTransform.wAxis);
 
-    maJoints[lJointId.GetJointPoolIndex()].Set(lParentToJointTransform, lJointId);
+    {
+        u16 lu16JointIndex = lJointId.GetJointPoolIndex();                                          // :298
+        maJoints[lu16JointIndex].Set(lParentToJointTransform, lJointId);
+    }
 }
 
 // ---------------------------------------------------------------------------------------
