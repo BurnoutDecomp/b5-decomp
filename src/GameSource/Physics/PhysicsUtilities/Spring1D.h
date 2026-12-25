@@ -21,6 +21,7 @@
 #include "BrnCommonTypes.h"   // Vector4
 #include "GameShared/GameClasses/Core/CgsAssert.h"               // CGS_ASSERT_STREAM_AT (Integrate)
 #include "GameShared/GameClasses/Development/CgsStrStream.h"     // the streamed messages of Integrate's asserts
+#include "SDKs/EATech/include/rw/math/vpl/detail/xenon/vec_operation_inline.h"   // VecSplat_Word (the four getters)
 #include "SDKs/EATech/include/rw/math/vpu/constants.h"           // GetVecFloat_Zero (Integrate)
 #include "SDKs/EATech/include/rw/math/vpu/detail/scalar_operation_inline.h"   // IsValid(VecFloat)
 
