@@ -36,6 +36,13 @@ namespace CgsNetwork
         // A name lookup that failed.
         const s32 KI_HOST_LOOKUP_FAILED = -1;
 
+    }
+
+    // 48 marks an action that is not a lobby request; ARTIST 0x820E956C, before the error mapping.
+    const int ServerInterfacePingRegions::KAI_ACTION_CODE_MAPPING[E_ACTION_COUNT] = { 48 };
+
+    namespace
+    {
         const DSErrorToServerInterfaceError KA_PING_REGIONS_DS_SERVER_INTERFACE_ERROR_MAPPING[1] =
         {
             { 0, E_SERVER_INTERFACE_ERROR_NONE },

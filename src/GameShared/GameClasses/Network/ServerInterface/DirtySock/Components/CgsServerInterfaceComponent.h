@@ -51,6 +51,9 @@ namespace CgsNetwork
 
     class ServerInterfaceComponent
     {
+        // DWARF CgsServerInterfaceComponent.cpp:49 (private).
+        static const s32 KI_NUM_DEFAULT_ERROR_MAPPINGS;
+
     public:
         // The constructor is implicit (DWARF h:48, the class line): ARTIST constructs
         // components with vtable stores only (BrnServerInterfaceBase ctor 0x827E1668).

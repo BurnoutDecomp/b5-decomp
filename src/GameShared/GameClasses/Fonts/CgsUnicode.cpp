@@ -9,9 +9,6 @@
 
 namespace CgsUnicode
 {
-    // DecFIGS CgsUnicode.cpp:42. ARTIST 0x820DE4E0 stores the seven lead-byte marks, before the multipliers.
-    static const CgsUtf8 KAUTF8_FIRST_BYTE_MARK[7] = { 0x00, 0x00, 0xC0, 0xE0, 0xF0, 0xF8, 0xFC };
-
     // DecFIGS CgsUnicode.cpp:28. ARTIST 0x820DE4E8 stores the ten precision multipliers.
     static const f32 KAF_PRECISION_MULTIPLIER[10] =
     {
@@ -30,61 +27,6 @@ namespace CgsUnicode
         {
             return KAU_TRAILING_BYTE_COUNT[lu8Lead];
         }
-    }
-
-    // DecFIGS CgsUnicode.cpp:671-735 (PS3 0xB4BE98), its declaration and locals (:675..:678) from the DWARF.
-    // Nothing calls it, so ARTIST's link dropped the body and kept its lead-byte table at 0x820DE4E0.
-    // FLAG: PS3 also asserts at :698 on a value above 0x1FFFFF, which a CgsUtf16 never holds; no build at hand
-    // still has the message text, so the assert is left out here.
-    CgsUtf8* ConvertUtf16ToUtf8(const CgsUtf16* lpUtf16Source, CgsUtf8* lpUtf8Target)
-    {
-        while (*lpUtf16Source != 0)
-        {
-            CgsUtf32 lUtf32Char = *lpUtf16Source++;
-            u8 luBytes = 0;
-            const CgsUtf32 lUtf32ByteMask = 0xBF;
-            const CgsUtf32 lUtf32ByteMark = 0x80;
-
-            if (lUtf32Char <= 0x7F)
-            {
-                luBytes = 1;
-            }
-            else if (lUtf32Char <= 0x7FF)
-            {
-                luBytes = 2;
-            }
-            else if (lUtf32Char <= 0xFFFF)
-            {
-                luBytes = 3;
-            }
-            else if (lUtf32Char <= 0x1FFFFF)
-            {
-                luBytes = 4;
-            }
-
-            lpUtf8Target += luBytes;
-            switch (luBytes)
-            {
-                case 4:
-                    *--lpUtf8Target = static_cast<CgsUtf8>((lUtf32Char | lUtf32ByteMark) & lUtf32ByteMask);
-                    lUtf32Char >>= 6;
-                    // fall through
-                case 3:
-                    *--lpUtf8Target = static_cast<CgsUtf8>((lUtf32Char | lUtf32ByteMark) & lUtf32ByteMask);
-                    lUtf32Char >>= 6;
-                    // fall through
-                case 2:
-                    *--lpUtf8Target = static_cast<CgsUtf8>((lUtf32Char | lUtf32ByteMark) & lUtf32ByteMask);
-                    lUtf32Char >>= 6;
-                    // fall through
-                case 1:
-                    *--lpUtf8Target = static_cast<CgsUtf8>(lUtf32Char | KAUTF8_FIRST_BYTE_MARK[luBytes]);
-            }
-            lpUtf8Target += luBytes;
-        }
-
-        *lpUtf8Target = 0;
-        return lpUtf8Target;
     }
 
     // ARTIST 0x82835828, DecFIGS CgsFontUnity.cpp:1063-1092.

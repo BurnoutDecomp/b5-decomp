@@ -154,9 +154,7 @@ namespace CgsNetwork
         // buffered-packet ring.
         static void ChatCallback(LobbyApiRefT* lpApiRef, LobbyApiMsgT* lpMsg, void* lpData);
 
-        // --- Static lookup table (homed in a send-path dossier; VALUE not recoverable from
-        //     the available exports, so it is declared but intentionally left undefined here
-        //     -- none of this TU's bodied functions reference it).
+        // --- Static lookup table (DWARF .cpp:43)
         static const int KAI_ACTION_CODE_MAPPING[E_ACTION_COUNT];
 
         // --- Data members (after the ServerInterfaceComponent base) -----------------

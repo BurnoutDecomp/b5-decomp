@@ -40,6 +40,20 @@ namespace CgsNetwork
         // A userset display-list entry: the member's persona id, then the persona name.
         const s32 KI_MEMBER_NAME_OFFSET = 4;
 
+    }
+
+    // Lobby request kind per action. ARTIST 0x820E9430, before the error mappings.
+    const s32 ServerInterfaceUsersets::KAI_ACTION_CODE_MAPPING[ServerInterfaceUsersets::E_ACTION_COUNT] =
+    {
+        0x75637265,   // 'ucre'
+        0x7564656C,   // 'udel'
+        0x756A6F69,   // 'ujoi'
+        0x756C6561,   // 'ulea'
+        0x7561646D,   // 'uadm'
+    };
+
+    namespace
+    {
         const DSErrorToServerInterfaceError KA_CREATE_DS_SERVER_INTERFACE_ERROR_MAPPING[5] =
         {
             { 0x6D697373, E_SERVER_INTERFACE_USERSET_ERROR_MISSING_PARAMETER },   // 'miss'
@@ -87,15 +101,6 @@ namespace CgsNetwork
         };
     }
 
-    // Lobby request kind per action.
-    const s32 ServerInterfaceUsersets::KAI_ACTION_CODE_MAPPING[ServerInterfaceUsersets::E_ACTION_COUNT] =
-    {
-        0x75637265,   // 'ucre'
-        0x7564656C,   // 'udel'
-        0x756A6F69,   // 'ujoi'
-        0x756C6561,   // 'ulea'
-        0x7561646D,   // 'uadm'
-    };
 
     const DSErrorToServerInterfaceErrorTable
     ServerInterfaceUsersets::KA_DS_ERROR_TABLE_LOOKUP[ServerInterfaceUsersets::E_ACTION_COUNT] =

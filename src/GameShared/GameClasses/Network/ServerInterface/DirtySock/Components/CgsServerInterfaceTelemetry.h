@@ -83,6 +83,8 @@ namespace CgsNetwork
         void SetEventMappingTable(EventDataKeys* lpaEventIDsToKeysMapping);
 
     private:
+        static const struct DSErrorToServerInterfaceErrorTable KA_DS_ERROR_TABLE_LOOKUP[1];   // DWARF h:145
+
         // DWARF CgsServerInterfaceTelemetry.cpp:797; ARTIST inlines it into AuthAndConnect.
         EServerInterfaceError ConvertError(s32 liError);
         void AbandonFirstUsageBuffer();

@@ -48,6 +48,9 @@ namespace CgsNetwork
         const s32 KI_NO_CHAT_CALLBACK = -1;
     }
 
+    // DWARF CgsServerInterfaceBroadcastMessages.cpp:43; ARTIST 0x820E8C64.
+    const int ServerInterfaceBroadcastMessages::KAI_ACTION_CODE_MAPPING[E_ACTION_COUNT] = { 'mesg' };
+
     // ===========================================================================
     // Construct / destruct of the C++ object lifetime
     // ===========================================================================

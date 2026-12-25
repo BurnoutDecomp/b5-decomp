@@ -346,7 +346,8 @@ namespace CgsNetwork
             return true;
 
         case E_SYNC_TIME_PREPARE_STATUS_CLIENT:
-            return mSyncTimeClient.TimeIsSynchronised(CgsSystem::Time(0.05f), 8);
+            return mSyncTimeClient.TimeIsSynchronised(CgsSystem::Time(KF_ONLINE_TIME_DIFFERENCE_TOLERANCE),
+                                                      KI_ONLINE_TIME_DIFFERENCE_MIN_PACKETS);
 
         default:
             CGS_FAIL_STREAM_AT("SyncTimeManager not prepared in " << __FUNCTION__ << "\n",

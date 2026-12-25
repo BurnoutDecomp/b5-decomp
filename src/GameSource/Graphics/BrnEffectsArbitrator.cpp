@@ -52,12 +52,11 @@ namespace
     // per slot (X360: `mulli r11, r11, 0x3E0` @0x82400920, 0x3E0 == 992 == 2 * 496).
     const u32 KU_PAIR_SIZE_BYTES = 2 * sizeof(BrnEffectsFrame);
 
-    // flt_82001C98 == 1.0f and flt_82001CC0 == 0.0f -- both dumped byte-for-byte in
+    // The layer weights use the literals 1.0f (0x82001C98) and 0.0f (0x82001CC0) -- both dumped byte-for-byte in
     // scratch/postfx_wave1b_dossiers/DATA_DUMP.md PART 2 (0x3F800000 / 0x00000000).
     // The 1.0f is the per-layer weight-sum bound AND the residual base `1 - w`
     // (`fsubs f0, f30, f31` @0x823F9D44); the 0.0f is the default-arm weight and
     // EvalTint's per-layer accumulator seed.
-    // Both are plain literals: ARTIST's unit holds no such words (0x8203E110 is preceded by the tiling plans).
 
     // byte_8203E110 / byte_8203E114 (this TU's .rodata). Values attested twice -- see the
     // EffectLayerDefinition banner in BrnEffectsArbitrator.h. Read as `lbzx r11, <layer>, r18`
@@ -82,7 +81,8 @@ namespace
     //
     // aInvalidNumberO_3 is RECOVERED VERBATIM (Hex-Rays prints the whole literal at the
     // sub_823F9AA8 FireAssert call site) -- including the shipped typo "EffecsFrame".
-#define CGS_INVALID_SLOT_COUNT_TEXT "Invalid number of slots per EffecsFrame source"
+    // Both are literals at their uses: ARTIST's block holds only the two layer tables here (0x8203E110 / 0x8203E114), and
+    // DWARF lists only those two names for this file.
 
     // aInvalidEffects is RECOVERED VERBATIM (idat get_strlit_contents @0x82046F20, 2026-08-15):
     //     "Invalid effects data weights summing up to %f for source %i"
@@ -93,7 +93,6 @@ namespace
     // (EvalTint @0x823FD658-0x823FD674; bloom @0x823F9D00-0x823F9D1C; vignette @0x823F9FE8;
     // dof @0x823FA2E4; blur @0x823FA5BC; tint2d @0x823FA8AC -- all identical). GPRs are 64-bit
     // on X360, so a double vararg takes ONE slot: vararg1 = weight (r6), vararg2 = layer (r7).
-#define CGS_INVALID_LAYER_WEIGHTS_TEXT "Invalid effects data weights summing up to %f for source %i"
 
     // ---------------------------------------------------------------------------------
     // Per-effect frame accessors. DWARF BrnEffectsArbitrator.cpp declares one specialisation
@@ -280,7 +279,7 @@ namespace
 
             default:
                 // ../Graphics/BrnEffectsArbitrator.cpp:522 on the console (`li r5, 0x20A`).
-                CGS_FAIL_AT(CGS_INVALID_SLOT_COUNT_TEXT, CGS_ARTIST_UNITY_BRNEFFECTSARBITRATOR_CPP_FILE, 522);
+                CGS_FAIL_AT("Invalid number of slots per EffecsFrame source", CGS_ARTIST_UNITY_BRNEFFECTSARBITRATOR_CPP_FILE, 522);
                 lAltData.Construct();
                 lrAltWeight = 0.0f;
                 break;
@@ -291,7 +290,7 @@ namespace
                 // ../Graphics/BrnEffectsArbitrator.cpp:540 on the console (`li r5, 0x21C`).
                 char lacError[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
                 CgsCore::SPrintf(lacError, CgsDev::Assert::KI_MESSAGEBUFFERSIZE,
-                                 CGS_INVALID_LAYER_WEIGHTS_TEXT, lrAltWeight, lu8Layer);
+                                 "Invalid effects data weights summing up to %f for source %i", lrAltWeight, lu8Layer);
                 CGS_FAIL_AT(lacError, CGS_ARTIST_UNITY_BRNEFFECTSARBITRATOR_CPP_FILE, 540);
             }
 
@@ -485,7 +484,7 @@ bool EffectsArbitrator::EvalTint(rw::graphics::postfx::ColourCube** lppColourCub
             {
                 char lacError[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];            // DWARF :314
                 CgsCore::SPrintf(lacError, CgsDev::Assert::KI_MESSAGEBUFFERSIZE,
-                                 CGS_INVALID_LAYER_WEIGHTS_TEXT, lfLayerWeight, lu8Layer);
+                                 "Invalid effects data weights summing up to %f for source %i", lfLayerWeight, lu8Layer);
                 CGS_FAIL_AT(lacError, CGS_ARTIST_UNITY_BRNEFFECTSARBITRATOR_CPP_FILE, 320);
             }
 
@@ -502,6 +501,3 @@ bool EffectsArbitrator::EvalTint(rw::graphics::postfx::ColourCube** lppColourCub
     return false;
 }
 }
-
-#undef CGS_INVALID_SLOT_COUNT_TEXT
-#undef CGS_INVALID_LAYER_WEIGHTS_TEXT

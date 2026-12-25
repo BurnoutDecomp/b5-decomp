@@ -131,6 +131,8 @@ namespace CgsNetwork
         void AgreeShareInfo(bool lbAgreeShare1, bool lbAgreeShare2);
 
     private:
+        static const int KAI_ACTION_CODE_MAPPING[E_ACTION_COUNT];   // DWARF h:112
+
         void EndAction(s32 liError);
         // DWARF CgsServerInterfaceConnection.cpp:376 / :413: one overload maps a lobby-login alert,
         // the other a DirtySock error through the action's table (inlined into EndAction).

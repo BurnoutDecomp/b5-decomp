@@ -90,9 +90,7 @@ namespace CgsGeometric
     // serves BOTH the orthogonality and the normality test -- the console loads it once
     // (`lfs f0, flt_82004014@l`) and broadcasts it into a VecFloat twice (`stfs` to the
     // stack + `lvlx` + `vspltw v4/v5, ..., 0` at 0x825BEDB8/0x825BEDEC).
-    // `const` at namespace scope has internal linkage in C++, so this is header-safe.
-    // ------------------------------------------------------------------------
-    const f32 KF_BOX_VALIDITY_TOLERANCE = 0.1f;
+    // The validity tolerance below is the literal 0.1f: DWARF names no such constant and no ARTIST unit holds a word for it.
 
     struct CGS_ALIGN(16) Box
     {
@@ -230,7 +228,7 @@ namespace CgsGeometric
                              rw::math::vpu::MagnitudeSquared(lGramErrorAt));
                 const f32 lfOrthogonalError = rw::math::vpu::MagnitudeSquared(lGramMagnitudes);
                 const bool lbOrthogonal =
-                    !(std::fabs(lfOrthogonalError) > KF_BOX_VALIDITY_TOLERANCE);
+                    !(std::fabs(lfOrthogonalError) > 0.1f);   // 0x82004014
 
                 // 0x825E6A30..0x825E6ADC -- the NORMALITY verdict (printed after
                 // " Normal:", read back from var_60 at 0x825E6C94).
@@ -239,7 +237,7 @@ namespace CgsGeometric
                              rw::math::vpu::MagnitudeSquared(lrAt)    - 1.0f);
                 const f32 lfNormalError = rw::math::vpu::MagnitudeSquared(lNormalMagnitudes);
                 const bool lbNormal =
-                    !(std::fabs(lfNormalError) > KF_BOX_VALIDITY_TOLERANCE);
+                    !(std::fabs(lfNormalError) > 0.1f);   // 0x82004014
 
                 // 0x825E69F4..0x825E6A40 -- the HANDEDNESS verdict (printed after
                 // " Righthanded: ", held in r26 to 0x825E6CDC). Cross(right, up) via the

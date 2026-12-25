@@ -142,6 +142,8 @@ namespace CgsResource
         SmallGraphicsSystemResource& GetGraphicsSystemResource();          // :276
         SmallGraphicsLocalResource  GetGraphicsLocalResource() const;      // :282
         SmallGraphicsLocalResource& GetGraphicsLocalResource();            // :288
-        const char* GetResourceTypeName(u32 luMemType);                   // :294
+
+        // :294. Header-inline: 52 ARTIST units hold their own copy of the name table this reads, and none emits a body.
+        const char* GetResourceTypeName(u32 luType) { return SMALL_RESOURCE_TYPE_NAMES[luType]; }
     };
 }

@@ -55,6 +55,16 @@ namespace CgsNetwork
 
         // OnEvent resets on E_SERVER_INTERFACE_CONNECTION_EVENT_DISCONNECTED (5).
 
+    }
+
+    // The lobby request kind sent for each action (StartAction: dword_820E936C[action]).
+    const int ServerInterfaceDownloadableConfig::KAI_ACTION_CODE_MAPPING[E_ACTION_COUNT] =
+    {
+        KI_REQUEST_GAME_NEWS,
+    };
+
+    namespace
+    {
         // DirtySock-error -> EServerInterfaceError map for the game-news download
         // (2 entries, as the console rodata holds them): no error maps to none, and
         // 'nfnd' maps to the server-info item-not-found error (93), not to a
@@ -68,11 +78,6 @@ namespace CgsNetwork
 
     // ---- Static lookup tables (indexed by EAction) --------------------------------
 
-    // The lobby request kind sent for each action (StartAction: dword_820E936C[action]).
-    const int ServerInterfaceDownloadableConfig::KAI_ACTION_CODE_MAPPING[E_ACTION_COUNT] =
-    {
-        KI_REQUEST_GAME_NEWS,
-    };
 
     // The human-readable action name (StartActionCore: off_82F33598[action]).
     const char* ServerInterfaceDownloadableConfig::KAPC_ACTION_NAMES[E_ACTION_COUNT] =

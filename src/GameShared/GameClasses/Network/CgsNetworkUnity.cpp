@@ -11,8 +11,9 @@
 #include "CgsNetworkUtils.cpp"  // IPAddressIntToString, ARTIST 0x8286EFF8 (x360 tree split)
 #include "CgsNetworkVersionDisplay.cpp"
 #include "Packeting/CgsCompressionAndEncryptionUtils.cpp"
-#include "Packeting/Messages/CgsMessage.cpp"
+// The 50 / 60 Hz words of the two next files stand in this order: 0x820E8C10 (old conversion), 0x820E8C20 (message).
 #include "Packeting/Messages/CgsOldFrameConversionFunctions.cpp"  // ARTIST 0x82870398 (x360 tree split)
+#include "Packeting/Messages/CgsMessage.cpp"
 #include "Packeting/Messages/CgsReliableMessage.cpp"
 #include "Packeting/Messages/CgsMessageSubclasses.cpp"  // holds functions of CgsReliableMessage.cpp (x360 tree split)
 #include "Packeting/Messages/CgsTestConnectionMessage.cpp"

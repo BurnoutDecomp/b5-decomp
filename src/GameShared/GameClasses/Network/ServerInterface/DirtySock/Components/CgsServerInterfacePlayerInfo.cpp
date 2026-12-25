@@ -124,6 +124,13 @@ namespace CgsNetwork
         { &KA_PLAYER_INFO_DS_ERROR_MAPPINGS[28], 4 }
     };
 
+    // DWARF CgsServerInterfacePlayerInfo.cpp:25: the lobby's code per feedback type; ARTIST 0x820E9210.
+    const s32 KAI_FEEDBACK_TYPES_TO_LOBBY_FEEDBACK_TYPES[19] =
+    {
+        0x101, 0x102, 0x103, 0x201, 0x202, 0x203, 0x301, 0x401, 0x402, 0x403,
+        0x501, 0x502, 0x503, 0x601, 0x602, 0x603, 0x701, 0x702, 0x703
+    };
+
     // -----------------------------------------------------------------------------------
     // Construct @ 0x82878B78  [EXECUTED in goal trace]
     //   Reset to the idle leaf state. The base fields are set the same way the shared

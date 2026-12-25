@@ -46,6 +46,10 @@ namespace CgsNetwork
     // player registry into every includer.
     struct PlayerManager;
 
+    // DWARF CgsTimeManager.h:34; ARTIST 0x820E8BB8.
+    const f32 KF_ONLINE_TIME_DIFFERENCE_TOLERANCE = 0.05f;
+    const s32 KI_ONLINE_TIME_DIFFERENCE_MIN_PACKETS = 8;   // DWARF :35
+
     struct TimeManager
     {
         // The shared signed player-index typedef (mirrors MessageWithPlayerIDs).

@@ -801,8 +801,6 @@ namespace BrnProgression
                 lSimpleStrStream << " (";
                 for (s32 liOpponentIndex = 0; liOpponentIndex < lpCarOpponentSet->GetOpponentCount(); ++liOpponentIndex)
                 {
-                    CGS_ASSERT_AT(liOpponentIndex >= 0 && liOpponentIndex < lpCarOpponentSet->GetOpponentCount(),
-                               "liCarOpponentIndex >= 0 && liCarOpponentIndex < miOpponentCount", "d:\\p4\\b5_main\\burnout\\main\\code\\sharedclasses\\progression\\BrnOpponentData.h", 224);
                     CgsIDUnCompress(lpCarOpponentSet->GetCarOpponent(liOpponentIndex)->GetCarId(), lCgsIDString);
                     lSimpleStrStream << lCgsIDString;
                     lSimpleStrStream << " ";

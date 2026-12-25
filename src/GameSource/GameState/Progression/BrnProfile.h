@@ -418,7 +418,12 @@ public:
     // `std r5, 0x1C8(progMgr)` (i.e. Profile+80/+88), and GameStateModule::OnProfileLoaded
     // @0x82397310 reads them back as `ld 0x50(profile)` / `ld 0x58(profile)` with the
     // "mSpawnCarId != 0" assert between. Defined inline, same precedent as the pairs above.
-    CgsID GetSpawnCarId() const                { return mSpawnCarId; }
+    // The accessor carries the assert (BrnProfile.h:1903): ARTIST expands it at 0x82376414, 0x82397430 and 0x8238B3E4.
+    CgsID GetSpawnCarId() const
+    {
+        CGS_ASSERT_AT(mSpawnCarId != 0, "mSpawnCarId != 0", "..\\..\\..\\GameSource\\GameState/Progression/BrnProfile.h", 1903);
+        return mSpawnCarId;
+    }
     void  SetSpawnCarId(CgsID lCarId)          { mSpawnCarId = lCarId; }
     CgsID GetSpawnWheelId() const              { return mSpawnWheelId; }
     void  SetSpawnWheelId(CgsID lWheelId)      { mSpawnWheelId = lWheelId; }

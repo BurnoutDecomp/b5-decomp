@@ -160,7 +160,7 @@ namespace BrnGameState
         //     extsh r11, r11              ; SIGNED -- they are the s16 the DWARF declares
         // and divides the profile's per-type completed counts by them. Exposed BY NAME so the
         // progression side does not reach into the private layout.
-        s16 GetTotalStuntElementCount(StuntElementType leStuntElementType) const
+        s32 GetTotalStuntElementCount(StuntElementType leStuntElementType) const
         {
             return maiTotalStuntElementCounts[leStuntElementType];
         }

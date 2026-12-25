@@ -1867,12 +1867,6 @@ void GameStateModule::OnProfileLoaded(GameStateModuleIO::OutputBuffer* lpOutput,
     // `ld r11, 0x50(r30) ; ld r25, 0x58(r30)` -- both ids are read before the inlined accessor's assert,
     // and the car id is re-read after it (`ld r4, 0x50(r30)`).
     const CgsID lSpawnWheelId = lpProfile->GetSpawnWheelId();
-    if (lpProfile->GetSpawnCarId() == 0)
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("mSpawnCarId != 0", CGS_ASSERT_LOCATION(KAC_PROFILE_H_FILE, 1903));
-        CgsDev::Assert::EndAssert();
-    }
     OnSpecialEventPlayerCarChange(lpProfile->GetSpawnCarId(), lSpawnWheelId, lpOutputActionQueue, true);
 
     mStreetManager.OnProfileLoaded(lpOutput);
@@ -1932,12 +1926,6 @@ CgsID GameStateModule::GetSpawnCar(const BrnProgression::Profile* lpProfile)
     {
         CgsDev::Assert::BeginAssert();
         CgsDev::Assert::FireAssert("lpProfile != NULL", CGS_ASSERT_LOCATION(KAC_GSM_FILE, 6657));
-        CgsDev::Assert::EndAssert();
-    }
-    if (lpProfile->GetSpawnCarId() == 0)
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("mSpawnCarId != 0", CGS_ASSERT_LOCATION(KAC_PROFILE_H_FILE, 1903));
         CgsDev::Assert::EndAssert();
     }
 

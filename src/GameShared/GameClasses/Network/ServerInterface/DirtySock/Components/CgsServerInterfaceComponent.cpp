@@ -45,7 +45,7 @@ namespace CgsNetwork
     {
         { KI_NOT_FOUND_CODE, E_SERVER_INTERFACE_GAMES_ERROR_NO_GAMES_FOUND }
     };
-    const s32 KI_NUM_DEFAULT_ERROR_MAPPINGS = 1;
+    const s32 ServerInterfaceComponent::KI_NUM_DEFAULT_ERROR_MAPPINGS = 1;   // ARTIST 0x820E8C60
 
     // Out of line (DWARF: the CgsNetworkUnity CU defines it here, before ClearLastError). ARTIST's
     // callers in other units call the folded `lwz r3,0xC(r3); blr` at 0x82836DC8:

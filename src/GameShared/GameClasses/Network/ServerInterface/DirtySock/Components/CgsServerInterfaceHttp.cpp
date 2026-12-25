@@ -40,6 +40,13 @@ namespace CgsNetwork
         const s32 KI_HTTP_RESULT_FAILURE      = 2;
         const s32 KI_HTTP_RESULT_INVALID_DATA = 3;
 
+    }
+
+    // 48 marks an action that is not a lobby request; ARTIST 0x820E9340, before the error mapping.
+    const int ServerInterfaceHttp::KAI_ACTION_CODE_MAPPING[E_ACTION_COUNT] = { 48 };
+
+    namespace
+    {
         const DSErrorToServerInterfaceError KA_HTTP_DS_SERVER_INTERFACE_ERROR_MAPPING[4] =
         {
             { KI_HTTP_RESULT_OK,           E_SERVER_INTERFACE_ERROR_NONE },

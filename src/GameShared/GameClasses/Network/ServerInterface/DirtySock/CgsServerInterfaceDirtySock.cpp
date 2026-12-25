@@ -90,6 +90,13 @@ namespace CgsNetwork
         const s32 KI_DIRTY_MEM_GROUP_DEFAULT = 0x64666C74;   // 'dflt'
 
 
+        // The facade's fallback 'nfnd' mapping (ConvertError retries against it). ARTIST 0x820E8C34, before the language codes.
+        const DSErrorToServerInterfaceError KA_DEFAULT_DS_ERROR_MAPPING[1] =
+        {
+            { 0x6E666E64, E_SERVER_INTERFACE_GAMES_ERROR_NO_GAMES_FOUND }   // 'nfnd'
+        };
+        const s32 KI_NUM_DEFAULT_DS_ERROR_MAPPINGS = 1;
+
         // Two-letter lobby language codes indexed by the prepare-params language.
         const u16 KAU_LOBBY_LANGUAGE_CODES[16] =
         {
@@ -113,7 +120,8 @@ namespace CgsNetwork
 
         // The lobby-login alert text overrides handed to LobbyLoginCreate:
         // { flags, title, message, action } per login alert, in alert order.
-        const LobbyLoginAlertT KA_LOBBY_LOGIN_ALERT_TEXT[LOBBYLOGIN_NUMALERTS] =
+        // Not const: ARTIST's read-only block of this unit does not hold it.
+        LobbyLoginAlertT KA_LOBBY_LOGIN_ALERT_TEXT[LOBBYLOGIN_NUMALERTS] =
         {
             { 1, "Unknown Error",
               "An unknown error occurred.",
@@ -198,12 +206,6 @@ namespace CgsNetwork
               "" },
         };
 
-        // The facade's fallback 'nfnd' mapping (ConvertError retries against it).
-        const DSErrorToServerInterfaceError KA_DEFAULT_DS_ERROR_MAPPING[1] =
-        {
-            { 0x6E666E64, E_SERVER_INTERFACE_GAMES_ERROR_NO_GAMES_FOUND }   // 'nfnd'
-        };
-        const s32 KI_NUM_DEFAULT_DS_ERROR_MAPPINGS = 1;
     }
 
     // Class-static: the heap every DirtySock allocation is carved from.

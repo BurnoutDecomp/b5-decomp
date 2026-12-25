@@ -62,6 +62,12 @@ namespace CgsNetwork
         };
     }
 
+    // ARTIST 0x820E93B0.
+    const DSErrorToServerInterfaceErrorTable ServerInterfaceTelemetry::KA_DS_ERROR_TABLE_LOOKUP[1] =
+    {
+        { KA_TELEMETRY_SERVER_INTERFACE_ERROR_MAPPING, 5 },
+    };
+
     using namespace DirtySock;
 
     void ServerInterfaceTelemetry::Construct()

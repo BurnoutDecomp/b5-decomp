@@ -97,6 +97,7 @@ namespace CgsNetwork
         static void PingManagerCallback(void* lpAddress, u32 luPing, void* lpUserData);
 
         static const DSErrorToServerInterfaceErrorTable KA_DS_ERROR_TABLE_LOOKUP[E_ACTION_COUNT];
+        static const int KAI_ACTION_CODE_MAPPING[E_ACTION_COUNT];
         static const char* KAPC_ACTION_NAMES[E_ACTION_COUNT];
 
         s32                         maiPingResults[KI_MAX_PING_REGIONS];   // +0x10

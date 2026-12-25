@@ -51,6 +51,10 @@ namespace CgsUnicode
     {
         0x00000000u, 0x00003080u, 0x000E2080u, 0x03C82080u, 0xFA082080u, 0x82082080u
     };
+
+    // The lead-byte marks. DecFIGS lists them at CgsUnicode.cpp:42; every ARTIST unity that includes this header holds its own
+    // copy right behind the offsets table (0x820DE4E0 font, 0x820E8BB0 network, 0x82029CE0 game state), so they stand here.
+    const CgsUtf8 KAUTF8_FIRST_BYTE_MARK[7] = { 0x00, 0x00, 0xC0, 0xE0, 0xF0, 0xF8, 0xFC };
     const u32 KUTF32_MAX_UTF16 = 0xFFFFu; // ARTIST 0x827E6D10 and 0x82835A9C.
 
     // Scratch buffer that renders a scalar/string/bool into UTF-8 text for the Print<...> string
@@ -97,7 +101,61 @@ namespace CgsUnicode
     // (GameShared/GameClasses/Fonts/CgsUnicode.cpp). Used by CgsGui::SaveLoadSystem::
     // CardRemoved to stage the XShowMessageBoxUI title/text/button strings.
     CgsUtf16* ConvertUtf8ToUtf16(const CgsUtf8* lpUtf8String, CgsUtf16* lpUtf16String);
-    CgsUtf8*  ConvertUtf16ToUtf8(const CgsUtf16* lpUtf16Source, CgsUtf8* lpUtf8Target);
+
+    // DecFIGS CgsUnicode.cpp:671-735 (PS3 0xB4BE98), its declaration and locals (:675..:678) from the DWARF. Header-inline in
+    // ARTIST: 44 units hold the lead-byte marks only this body reads, and no unit emits it.
+    // FLAG: PS3 also asserts at :698 on a value above 0x1FFFFF, which a CgsUtf16 never holds; no build at hand
+    // still has the message text, so the assert is left out here.
+    inline CgsUtf8* ConvertUtf16ToUtf8(const CgsUtf16* lpUtf16Source, CgsUtf8* lpUtf8Target)
+    {
+        while (*lpUtf16Source != 0)
+        {
+            CgsUtf32 lUtf32Char = *lpUtf16Source++;
+            u8 luBytes = 0;
+            const CgsUtf32 lUtf32ByteMask = 0xBF;
+            const CgsUtf32 lUtf32ByteMark = 0x80;
+
+            if (lUtf32Char <= 0x7F)
+            {
+                luBytes = 1;
+            }
+            else if (lUtf32Char <= 0x7FF)
+            {
+                luBytes = 2;
+            }
+            else if (lUtf32Char <= 0xFFFF)
+            {
+                luBytes = 3;
+            }
+            else if (lUtf32Char <= 0x1FFFFF)
+            {
+                luBytes = 4;
+            }
+
+            lpUtf8Target += luBytes;
+            switch (luBytes)
+            {
+                case 4:
+                    *--lpUtf8Target = static_cast<CgsUtf8>((lUtf32Char | lUtf32ByteMark) & lUtf32ByteMask);
+                    lUtf32Char >>= 6;
+                    // fall through
+                case 3:
+                    *--lpUtf8Target = static_cast<CgsUtf8>((lUtf32Char | lUtf32ByteMark) & lUtf32ByteMask);
+                    lUtf32Char >>= 6;
+                    // fall through
+                case 2:
+                    *--lpUtf8Target = static_cast<CgsUtf8>((lUtf32Char | lUtf32ByteMark) & lUtf32ByteMask);
+                    lUtf32Char >>= 6;
+                    // fall through
+                case 1:
+                    *--lpUtf8Target = static_cast<CgsUtf8>(lUtf32Char | KAUTF8_FIRST_BYTE_MARK[luBytes]);
+            }
+            lpUtf8Target += luBytes;
+        }
+
+        *lpUtf8Target = 0;
+        return lpUtf8Target;
+    }
 
     // True iff the string is empty or contains only single-byte (ASCII, high-bit-clear) UTF-8
     // characters up to its NUL terminator. X360 ARTIST 0x824EA850 (DWARF CgsUnicode.h:828

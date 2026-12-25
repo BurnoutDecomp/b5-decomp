@@ -1,3 +1,9 @@
+// ARTIST's unit holds the constants of these headers in this order: the message time
+// range (0x820E8A80), the resource pool names (0x820E8A8C), the Unicode tables (0x820E8A98), the online time tolerance (0x820E8BB8).
+#include "GameShared/GameClasses/Network/Packeting/Messages/CgsMessage.h"
+#include "GameShared/GameClasses/System/Resource/CgsSmallResource.h"
+#include "GameShared/GameClasses/Fonts/CgsUnicode.h"
+#include "GameShared/GameClasses/Network/CgsNetworkManager.h"
 #include "GameShared/GameClasses/Network/CgsNetworkVersionDisplay.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"
@@ -27,7 +33,7 @@ namespace CgsNetwork
     // The seven server-type display names RenderHUD indexes by the server type, in the
     // console's table order. The shipped table has "Auto detect Server" second and a single
     // demo entry, so it does not line up one-to-one with the EServerType enumerator names.
-    const char* const KAPC_SERVER_TYPES[E_SERVER_TYPE_COUNT] =
+    const char* KAPC_SERVER_TYPES[E_SERVER_TYPE_COUNT] =
     {
         "Local Server",
         "Auto detect Server",

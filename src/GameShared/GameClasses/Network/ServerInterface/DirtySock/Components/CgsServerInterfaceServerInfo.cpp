@@ -41,7 +41,22 @@ namespace CgsNetwork
         // no such constants for this file)
         const s32 KI_SELECT_PRED = 0x70657264;   // 'perd'
 
+        // DWARF CgsServerInterfaceServerInfo.cpp:4 / :7 / :10 (list order); ARTIST 0x820E9320 / 0x820E91BC / 0x820E9328.
+        const char KAC_TOSAC_URL[8] = "TOS_URL";
+        const char KAC_NEWS_URL[9]  = "NEWS_URL";
+        const DSErrorToServerInterfaceError KA_DOWNLOAD_NEWS_SERVER_INTERFACE_ERROR_MAPPING[2] =
+        {
+            { 0,      E_SERVER_INTERFACE_ERROR_NONE },
+            { 'nfnd', E_SERVER_INTERFACE_SERVER_INFO_ERROR_ITEM_NOT_FOUND },
+        };
     }
+
+    // The game-news request, as ServerInterfaceDownloadableConfig's: ARTIST 0x820E925C, 0x820E9338.
+    const int ServerInterfaceServerInfo::KAI_ACTION_CODE_MAPPING[E_ACTION_COUNT] = { 'news' };
+    const DSErrorToServerInterfaceErrorTable ServerInterfaceServerInfo::KA_DS_ERROR_TABLE_LOOKUP[E_ACTION_COUNT] =
+    {
+        { KA_DOWNLOAD_NEWS_SERVER_INTERFACE_ERROR_MAPPING, 2 },
+    };
 }
 
 namespace CgsNetwork
@@ -141,12 +156,12 @@ void ServerInterfaceServerInfo::FindUrl(const char* lpcUrlKey, char* lpcOut, s32
 
 void ServerInterfaceServerInfo::GetTosUrl(char* lpcOut, s32 liOutLen)
 {
-    FindUrl("TOS_URL", lpcOut, liOutLen);
+    FindUrl(KAC_TOSAC_URL, lpcOut, liOutLen);
 }
 
 void ServerInterfaceServerInfo::GetNewsUrl(char* lpcOut, s32 liOutLen)
 {
-    FindUrl("NEWS_URL", lpcOut, liOutLen);
+    FindUrl(KAC_NEWS_URL, lpcOut, liOutLen);
 }
 
 void ServerInterfaceServerInfo::GetTelemetryAuthString(char* lpcOut, s32 liOutLen)

@@ -38,6 +38,14 @@ const char* const BASERESOURCE_BASERESOURCETYPENAMES[KU_RESOURCE_LANE_COUNT] =
     "disposable uninitialized"
 };
 
+} // namespace rw
+
+// ARTIST's units hold EAThread's kTimeoutNone (-1) right behind this table, ahead of the rwmath constants, in all 97 copies
+// (e.g. 0x820E8A44, 0x82029B68).
+#include <eathread/eathread.h>
+
+namespace rw {
+
 // DWARF ostypes.h:426 `MemAlign<T>(T*, unsigned int)`, :459 `MemAddOffset<T>(T*, unsigned int)` and :483
 // `MemCalculateOffset(const void*, const void*)`: the pointer helpers the resource operators below are made of
 // (ARTIST 0x82BBCFEC..0x82BBD010, 0x82BBCF9C..0x82BBCFB0 and 0x82B64040..0x82B64050).

@@ -245,7 +245,7 @@ namespace CgsNetwork
                     MessageTypeAndMax laTypeAndMax[45];
                     for (liMessageType = 0; liMessageType <= 44; ++liMessageType)
                     {
-                        laTypeAndMax[liMessageType].meMessageType = liMessageType;
+                        laTypeAndMax[liMessageType].meMessageType = static_cast<EMessageType>(liMessageType);
                         laTypeAndMax[liMessageType].miMaxBytes = mCompressionUtils.GetBandwidthUsedInBytes(
                             static_cast<CompressionAndEncryptionUtils::EAverageType>(miAverageType), meBandwidthType,
                             miPlayerIndex, liMessageType);

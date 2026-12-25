@@ -26,7 +26,7 @@ namespace CgsNetwork
 {
     // The 7 human-readable server-type names RenderHUD indexes by the server type.
     // Definition lives in the .cpp.
-    extern const char* const KAPC_SERVER_TYPES[E_SERVER_TYPE_COUNT];
+    extern const char* KAPC_SERVER_TYPES[E_SERVER_TYPE_COUNT];
 
     struct VersionDisplay : public CgsDev::DebugComponent
     {

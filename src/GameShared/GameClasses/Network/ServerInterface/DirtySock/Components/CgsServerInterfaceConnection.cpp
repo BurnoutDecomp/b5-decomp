@@ -81,6 +81,9 @@ namespace
         { 18, E_SERVER_INTERFACE_CONNECTION_ERROR_INVALID_REGKEY },
     };
 
+    // DWARF CgsServerInterfaceConnection.cpp:13, the login tag's name; ARTIST 0x820E8D60.
+    const char KAC_ACCOUNT_NAME[5] = "GTAG";
+
     // The 'sele' action's DirtySock-error mapping (the only action finished through
     // EndAction): a single entry mapping 0 to no error.
     const DSErrorToServerInterfaceError KA_ISSUE_SELECT_DS_ERROR_MAPPINGS[1] =
@@ -99,6 +102,12 @@ namespace
         { 0, 0 }
     };
 }
+
+// The lobby request kind per action: only the select goes through the lobby (ARTIST 0x820E8C68).
+const int ServerInterfaceConnection::KAI_ACTION_CODE_MAPPING[ServerInterfaceConnection::E_ACTION_COUNT] =
+{
+    0, 'sele', 0, 0, 0
+};
 
 void ServerInterfaceConnection::Construct()
 {
@@ -291,7 +300,7 @@ void ServerInterfaceConnection::LogInToServer(const char* lpcUserName, const cha
         LobbyLoginGetContext(reinterpret_cast<LobbyLoginRefT*>(mpServerInterface->GetLobbyLoginRef()));
 
     mpServerInterface->GetMessageBuffer()[0] = 0;
-    TagFieldSetString(mpServerInterface->GetMessageBuffer(), KI_MESSAGE_BUFFER_SIZE, "GTAG", lpcUserName);
+    TagFieldSetString(mpServerInterface->GetMessageBuffer(), KI_MESSAGE_BUFFER_SIZE, KAC_ACCOUNT_NAME, lpcUserName);
     if (lpcPassword != 0 && lpcPassword[0] != 0)
     {
         TagFieldSetString(mpServerInterface->GetMessageBuffer(), KI_MESSAGE_BUFFER_SIZE, "PASS", lpcPassword);

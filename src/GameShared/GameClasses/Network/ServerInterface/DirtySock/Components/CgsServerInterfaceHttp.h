@@ -87,6 +87,7 @@ namespace CgsNetwork
         void EndAction(s32 liError);
 
         static const DSErrorToServerInterfaceErrorTable KA_DS_ERROR_TABLE_LOOKUP[E_ACTION_COUNT];
+        static const int KAI_ACTION_CODE_MAPPING[E_ACTION_COUNT];
         static const char* KAPC_ACTION_NAMES[E_ACTION_COUNT];
 
         ServerInterfaceDirtySock*    mpServerInterface;       // +0x10

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "types.hpp"
+#include "GameSource/Network/MessageTypes.h"   // EMessageType
 #include "GameShared/GameClasses/Network/Packeting/CgsCompressionAndEncryptionUtils.h"
 #include "GameShared/GameClasses/Development/DebugSystem/Core/CgsDebugComponent.h"  // CgsDev::DebugComponent base (complete type; needed for inheritance)
 
@@ -30,7 +31,7 @@ namespace CgsNetwork
 {
     struct PlayerManager;
     struct NetworkPlayer;
-    typedef s32 EMessageType;
+
 }
 
 namespace CgsDev

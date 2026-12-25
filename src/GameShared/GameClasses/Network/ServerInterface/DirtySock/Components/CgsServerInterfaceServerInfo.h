@@ -86,6 +86,11 @@ namespace CgsNetwork
         bool IsNewsUpdated() const;
 
     private:
+        // CgsServerInterfaceServerInfo.cpp:54 / :68 / :73
+        static const int KAI_ACTION_CODE_MAPPING[E_ACTION_COUNT];
+        static const struct DSErrorToServerInterfaceErrorTable KA_DS_ERROR_TABLE_LOOKUP[E_ACTION_COUNT];
+        static const char* KAPC_ACTION_NAMES[E_ACTION_COUNT];
+
         // CgsServerInterfaceServerInfo.cpp:353 -- format <urlKey>'s record into lpcOut,
         // substituting the language code.
         void FindUrl(const char* lpcUrlKey, char* lpcOut, s32 liOutLen);
