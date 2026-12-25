@@ -84,7 +84,9 @@ namespace BrnWorld
         // for any of them). Declared so the reconstructed bodies reach the fields BY NAME instead
         // of by offset; no layout, no sizeof, no existing member changed.
         f32 GetSecondsBeforeCleanup() const { return mfSecondsBeforeCleanup; }
-        CgsSceneManager::VolumeInstanceId GetVolumeInstanceId() const { return mRaceCarVolumeInstanceId; }
+        // DWARF BrnCrashModule.h:83. The id goes out through its u64: ARTIST counts one temporary more than a plain copy makes
+        // (TickCrashes 0x827C64B8 / 0x827C656C, the order of its two spill slots).
+        CgsSceneManager::VolumeInstanceId GetRaceCarVolumeInstanceId() const { return static_cast<u64>(mRaceCarVolumeInstanceId); }
 
         // Layout pins (X360 accessor store offsets/widths); defined in BrnRaceCarCrash.cpp.
         static void _AssertLayout();

@@ -16,6 +16,7 @@
 // VMX128 operand note: xxx128 forms accumulate into the dest (product = operands 1 and 2);
 // plain vmaddfp / vnmsubfp print as vD, vA, vB, vC with product vA * vC and addend vB.
 
+#include "GameShared/Jobs/CgsJobAssert.h"   // first: the headers below assert in the job form
 #include "GameSource/Jobs/Traffic/BrnUpdateVehiclesJob.h"
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"

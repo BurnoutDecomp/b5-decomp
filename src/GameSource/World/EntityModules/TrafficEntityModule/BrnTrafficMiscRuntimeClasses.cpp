@@ -14,16 +14,4 @@
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
 
-namespace BrnTraffic
-{
-    // DWARF BrnTrafficMiscRuntimeClasses.h:73. Assert @ line 138.
-    void PhysicalRequestInfo::Construct(u16 luVehicle, PhysicalReason leReason, CgsSceneManager::EntityId lTargetEntityId)
-    {
-        // KU_MAX_STANDARD_TRAFFIC == 0x190 (400): cmplwi 0x190 / blt at 0x829175D0.
-        CGS_ASSERT(luVehicle < 0x190u, "luVehicle < KU_MAX_STANDARD_TRAFFIC");
-
-        muVehicle       = luVehicle;                     // sth  r28, 0(r29)
-        miReason        = static_cast<s8>(leReason);     // stb  r27, 2(r29)
-        mTargetEntityId = lTargetEntityId;               // stw  r26, 4(r29)
-    }
-}
+// PhysicalRequestInfo::Construct (0x829175B0) stands in the header, the file its assertion names.

@@ -922,7 +922,7 @@ void EnvironmentManager::Update( f32 lfPlayerCarSpeed, BrnWorldIO::UpdateOutputB
         VecFloat lvfCosDirection;
         rw::math::vpu::SinCos( mClouds.GetDirectionAngle() * ::rw::math::fpu::DEGREES_TO_RADIANS, lvfSinDirection, lvfCosDirection );
 
-        Vector2 lCloud0Delta = Vector2( lvfCosDirection, lvfSinDirection ) * mClouds.GetLayerSpeed( 0 ) * mfCloudDelta * mrTimeStep;
+        Vector2 lCloud0Delta = Vector2( lvfCosDirection * mClouds.GetLayerSpeed( 0 ), lvfSinDirection * mClouds.GetLayerSpeed( 0 ) ) * mfCloudDelta * mrTimeStep;
         mCloud0Disp += lCloud0Delta;
 
         Vector2 lvCloudVelocity = lCloud0Delta / 3.0f;   // 0x820CA5B0

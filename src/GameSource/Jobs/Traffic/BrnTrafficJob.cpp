@@ -126,16 +126,28 @@ void TrafficJobStub::Execute(JobParams* lpParams)
 }
 
 
+// The worker's own source file, whose assertions take the job form (0x829174D4..0x82917528).
+#define CGS_ARTIST_TRAFFICJOB_CPP_FILE "D:\\P4\\B5_MAIN\\Burnout\\MAIN\\Code\\GameSource\\Jobs\\Traffic\\TrafficJob.cpp"
+
 // X360 @0x829174B0 (TrafficJob.cpp:51 / :69).
 void TrafficJob::Execute(JobParams* lpData)
 {
-    CGS_ASSERT(lpData, "lpData");
+    if (!lpData)
+    {
+        CGS_JOB_ASSERT_LOG(CGS_ARTIST_TRAFFICJOB_CPP_FILE, 51, "lpData");
+        CGS_JOB_ASSERT_BREAK();
+        CGS_JOB_ASSERT_LOG(CGS_ARTIST_TRAFFICJOB_CPP_FILE, 51, "lpData");
+        CGS_JOB_ASSERT_BREAK();
+    }
 
     mpData = lpData;
 
     if (lpData->meProcess != E_JOBPROCESS_UPDATE_VEHICLES)
     {
-        CGS_FAIL("Invalid job process\n");
+        CGS_JOB_ASSERT_LOG(CGS_ARTIST_TRAFFICJOB_CPP_FILE, 69, "Invalid job process\n");
+        CGS_JOB_ASSERT_BREAK();
+        CGS_JOB_ASSERT_LOG(CGS_ARTIST_TRAFFICJOB_CPP_FILE, 69, "Invalid job process\n");
+        CGS_JOB_ASSERT_BREAK();
         return;
     }
 
@@ -145,7 +157,13 @@ void TrafficJob::Execute(JobParams* lpData)
 // ARTIST 0x82917420, with the workspace passed at 0x82917498.
 void TrafficJob::ExecuteUpdateVehicles(JobParams* lpParams)
 {
-    CGS_ASSERT(lpParams, "lpParams");
+    if (!lpParams)
+    {
+        CGS_JOB_ASSERT_LOG(CGS_ARTIST_TRAFFICJOB_CPP_FILE, 89, "lpParams");
+        CGS_JOB_ASSERT_BREAK();
+        CGS_JOB_ASSERT_LOG(CGS_ARTIST_TRAFFICJOB_CPP_FILE, 89, "lpParams");
+        CGS_JOB_ASSERT_BREAK();
+    }
 
     mUpdateVehiclesJob.Execute(&lpParams->mUpdateVehicles, mau8Workspace);
 }

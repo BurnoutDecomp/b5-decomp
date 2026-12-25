@@ -254,6 +254,30 @@ public:
     // @0x82706CE8, whose flag byte carries the same bit values.
     void SetDivorced();
     void SetZombie(u32 luParam, ParamSoaData& lSoaData);
+    // DWARF BrnTrafficParam.h:393. ARTIST expands it in UpdateVehiclesJob::UpdateEffects (0x8291AAD0..0x8291AB34): the current section
+    // turns left, or the queued plans commit to a left turn.
+    bool ShouldBeIndicatingLeft() const
+    {
+        if (muCurrentSectionDirection == E_DIR_LEFT)
+            return true;
+
+        if (muCurrentSectionDirection == E_DIR_STRAIGHT_ON)
+        {
+            const u8 luPlanType = maPlans[0].muType;
+            if (luPlanType == ParamPlan::E_TYPE_CHANGE_LANE ||
+                luPlanType == ParamPlan::E_TYPE_CHANGE_SECTION)
+            {
+                if (maPlans[0].muDirection == E_DIR_LEFT)
+                    return true;
+
+                if (maPlans[0].muDirection == E_DIR_STRAIGHT_ON &&
+                    maPlans[1].muType == ParamPlan::E_TYPE_CHANGE_SECTION)
+                    return maPlans[1].muDirection == E_DIR_LEFT;
+            }
+        }
+
+        return false;
+    }
     bool ShouldBeIndicatingRight() const;
 
     // Helpers the asm inlines into the above (state predicates).

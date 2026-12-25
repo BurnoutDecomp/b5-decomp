@@ -697,7 +697,7 @@ void CrashModule::TickCrashes( const CrashIO::InputBuffer_PreScene* lpInput )
     {
         bool lbIsPlayerCrash = mRaceCarCrashes[luRaceCarCrash].GetOwner() ==
                                lpInput->GetActiveRaceCarInterface()->GetPlayerActiveRaceCarIndex();
-        u16  luCarIndex = mRaceCarCrashes[luRaceCarCrash].GetVolumeInstanceId().GetEntityIDEntityIndex();
+        u16  luCarIndex = mRaceCarCrashes[luRaceCarCrash].GetRaceCarVolumeInstanceId().GetEntityIDEntityIndex();
 
         if( !lpInput->GetActiveRaceCarInterface()->IsCarInShowtime( static_cast<EActiveRaceCarIndex>( luCarIndex ) ) )
         {
@@ -843,7 +843,7 @@ void CrashModule::ResetRaceCarFromCrashIndex( CrashIO::OutputBuffer_PreScene* lp
 
     RaceCarCrash* lpCrash = &mRaceCarCrashes.GetItem( luCrashIndex );   // DWARF :2086
 
-    lpOutput->GetRaceCarOutputInterface()->AddRaceCarCompletedCrash( lpCrash->GetVolumeInstanceId(), lbRemoveRaceCar );
+    lpOutput->GetRaceCarOutputInterface()->AddRaceCarCompletedCrash( lpCrash->GetRaceCarVolumeInstanceId(), lbRemoveRaceCar );
 
     // ARTIST 0x827C6D0C..0x827C6D4C re-reads the owner from the crash record (GetOwner, its :174 assert) and
     // goes straight to UnSetBit: the PC-only "[crash-exit] CRASH COMPLETE" gpDebugPrint block is not in the console.

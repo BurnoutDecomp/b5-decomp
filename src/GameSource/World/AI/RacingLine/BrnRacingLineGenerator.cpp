@@ -611,124 +611,94 @@ f32 RacingLineGenerator::GetPerpendicularDistanceToCentreLine(RacingLine* lpRaci
 //   0x8278EBD0  nothing found (the best distance is still +FLT_MAX, flt_8204F664) ->
 //               both outputs collapse to lTargetPos2D and it returns false.
 // =================================================================================================
-bool RacingLineGenerator::GetCentreCentreLineHere(RacingLine* lpRacingLine, Vector2 lCarPos2D,
-                                                  Vector2 lTargetPos2D, Vector2& lrCentreHere,
-                                                  Vector2& lrCentreAhead)
+bool RacingLineGenerator::GetCentreCentreLineHere(RacingLine* lpRacingLine, Vector2 l2DSectionPos,
+                                                  Vector2 l2DCarPos, Vector2& lCentreOut,
+                                                  Vector2& lCentreAhead)
 {
-    CGS_ASSERT_AT(lpRacingLine->IsInitialised(), "lpRacingLine->IsInitialised()", CGS_ARTIST_UNITY_BRNRACINGLINEGENERATOR_CPP_FILE, 126);   // .cpp:126
+    CGS_ASSERT_AT(lpRacingLine->IsInitialised(), "lpRacingLine->IsInitialised()", CGS_ARTIST_UNITY_BRNRACINGLINEGENERATOR_CPP_FILE, 126);
 
-    const s32 liLocalSection = GetLocalSectionID(lpRacingLine, lCarPos2D,
-                                                 lpRacingLine->miLastKnownSectionID);
+    s32 liStartSection;      // :128
+    s32 liEndSection;        // :129
+    s32 liInitialSection;    // :130
 
-    s32 liFirstSection;
-    s32 liLastSection;
-    if (liLocalSection == BrnWorld::KI_INVALID_SECTION_INDEX)
+    liInitialSection = GetLocalSectionID(lpRacingLine, l2DSectionPos, lpRacingLine->miLastKnownSectionID);
+
+    if (liInitialSection == BrnWorld::KI_INVALID_SECTION_INDEX)
     {
-        liFirstSection = lpRacingLine->mFirstSectionInCache;
-        liLastSection  = lpRacingLine->mLastSectionInCache;
+        liStartSection = lpRacingLine->mFirstSectionInCache;
+        liEndSection   = lpRacingLine->mLastSectionInCache;
     }
     else
     {
-        liFirstSection = liLocalSection - 1;
-        if (liFirstSection <= lpRacingLine->mFirstSectionInCache)
-        {
-            liFirstSection = lpRacingLine->mFirstSectionInCache;
-        }
-        liLastSection = liLocalSection + 1;
-        if (liLastSection >= lpRacingLine->mLastSectionInCache)
-        {
-            liLastSection = lpRacingLine->mLastSectionInCache;
-        }
-        lpRacingLine->miLastKnownSectionID = liLocalSection;
+        liStartSection = rw::math::fpu::Max<s32>(liInitialSection - 1, lpRacingLine->mFirstSectionInCache);
+        liEndSection   = rw::math::fpu::Min<s32>(liInitialSection + 1, lpRacingLine->mLastSectionInCache);
+        lpRacingLine->miLastKnownSectionID = liInitialSection;
     }
 
-    f32 lfBestDistance = FLT_MAX;   // flt_8204F664
+    f32 lfSmallestOffset = FLT_MAX;   // :153, 0x8204F664
+    s32 liIndex;                      // :155
 
-    for (s32 liSection = liFirstSection; liSection <= liLastSection; ++liSection)
+    for (liIndex = liStartSection; liIndex <= liEndSection; ++liIndex)
     {
-        // ⭐⭐⭐ THE TWO CLAMPS ROUND THIS CALL ARE AN `fsel` PAIR AND THE SECOND ONE'S NaN ARM
-        // IS THE CONSOLE'S NaN CONTAINMENT FOR THE WHOLE HERMITE STACK (fixed 2026-09-15,
-        // issue #24). ARTIST 0x8278EA38..0x8278EAD8:
-        //     bl    GetSectionInterpPosition
-        //     fneg  f0, f1                 ; -interp
-        //     fsel  f31, f0, f28(0.0), f1  ; (-interp >= 0) ? 0.0 : interp
-        //     ... GenerateInOutVectors ...
-        //     fsubs f0, f30(1.0), f31      ; 1.0 - interp
-        //     fsel  f1, f0, f31, f30(1.0)  ; (1.0 - interp >= 0) ? interp : 1.0
-        //     bl    GetIterativeHermite
-        // `fsel FRT,FRA,FRC,FRB` is "if (FRA) >= 0.0 then FRC else FRB" and that compare is FALSE
-        // for a NaN FRA, so a NaN interp SURVIVES the first fsel (its FRB is interp) and is turned
-        // into **1.0** by the second (its FRB is the 1.0 literal).
-        // ⛔ The previous `if (x <= 0) x = 0;` / `(x > 1.0f) ? 1.0f : x` form is not that program:
-        // in C++ both comparisons are false for a NaN, so the NaN went straight into
-        // GetIterativeHermite. THIS is the site the measured storm comes through -- issue #24 runs
-        // 1-4, byte-identical every time: 2,416 x "Bad interp" at GetSectionInterpPosition
-        // (.cpp:2616) feeding 2,416 x "Bad in interp" inside GetIterativeHermite (.cpp:1849), then
-        // 12,080 each of :1808 / :1826 / :1899 / :1906 and 302 x "NAN error in
-        // AIDriver::FindSignedAngleBetween2DVectors" from SteeringFan::UpdateWeightings -- 53,454
-        // asserts in one 275 s run, which starves the sim being measured.
-        // Written as explicit `>= 0.0f` tests so each line IS its fsel (a NaN comparison is false
-        // in C++ too, so the ternary's own else-arm reproduces FRB).
-        const f32 lfRawInterp = GetSectionInterpPosition(lpRacingLine, liSection, lTargetPos2D);
-        f32 lfInterp = (-lfRawInterp >= 0.0f) ? 0.0f : lfRawInterp;   // fsel f31, f0, f28, f1
+        // A NaN from GetSectionInterpPosition becomes 1.0 here (fsel, 0x8278EA4C and 0x8278EAD4).
+        f32          lfInterp      = rw::math::fpu::Clamp(GetSectionInterpPosition(lpRacingLine, liIndex, l2DCarPos), 0.0f, 1.0f);   // :159
+        SectionData* lpThisSectionData = GetSectionPointer(lpRacingLine, liIndex);          // :165
+        Vector2      l2DLastPortalCentre = lpThisSectionData->GetSectionEntrance();         // :167
+        Vector2      l2DThisPortalCentre = lpThisSectionData->GetSectionExit();             // :168
 
-        const SectionData* lpSectionData = GetSectionPointer(lpRacingLine, liSection);
-        const Vector2 lEntrance = lpSectionData->GetSectionEntrance();
-        const Vector2 lExit     = lpSectionData->GetSectionExit();
-
-        if (IsSimilar2D(lEntrance.mV.x, lEntrance.mV.y, lExit.mV.x, lExit.mV.y))
+        if (!rw::math::vpu::IsSimilar(l2DLastPortalCentre, l2DThisPortalCentre))
         {
-            continue;
-        }
+            f32     lBestGuess = lfInterp;   // :179
+            Vector2 lInVector;               // :181
+            Vector2 lOutVector;              // :182
+            Vector2 lCentre;                 // :183
+            Vector2 lTarget;                 // :184, unused in ARTIST
 
-        Vector2 lInVector;
-        Vector2 lOutVector;
-        GenerateInOutVectors(lpRacingLine, liSection, lInVector, lOutVector);
+            GenerateInOutVectors(lpRacingLine, liIndex, lInVector, lOutVector);
+            f32 lfCorrectedInterp = GetIterativeHermite(l2DLastPortalCentre, l2DThisPortalCentre, lInVector, lOutVector,
+                                                        lBestGuess, lCentre);               // :189
+            f32 lfDistanceToCentreLine = rw::math::vpu::Magnitude(lCentre - l2DCarPos);     // :190
 
-        // fsel f1, f0, f31, f30 @0x8278EAD4 -- FRA is (1.0 - interp), so a NaN lands on FRB == 1.0.
-        const f32 lfClampedInterp = ((1.0f - lfInterp) >= 0.0f) ? lfInterp : 1.0f;
+            if (lfDistanceToCentreLine <= lfSmallestOffset)
+            {
+                f32  lfNewInterp;   // :207
+                bool lbFlip;        // :209
+                Vector2 lCentreLineAhead;   // :210, unused in ARTIST: the sample goes straight to lCentreAhead
 
-        Vector2 lPointOnCurve;
-        const f32 lfCurveInterp = GetIterativeHermite(lEntrance, lExit, lInVector, lOutVector,
-                                                      lfClampedInterp, lPointOnCurve);
+                lfSmallestOffset = lfDistanceToCentreLine;
+                lCentreOut       = lCentre;
 
-        const f32 lfDistance = Magnitude2D(lPointOnCurve.mV.x - lTargetPos2D.mV.x,
-                                           lPointOnCurve.mV.y - lTargetPos2D.mV.y);
-        if (lfDistance > lfBestDistance)
-        {
-            continue;
-        }
+                lfNewInterp = lfCorrectedInterp + KF_STEP_AHEAD_FOR_PERPENDICULAR;
+                if (lfNewInterp > 1.0f)
+                {
+                    lfNewInterp = lfCorrectedInterp - KF_STEP_AHEAD_FOR_PERPENDICULAR;
+                    lbFlip      = true;
+                }
+                else
+                {
+                    lbFlip = false;
+                }
 
-        lfBestDistance = lfDistance;
-        lrCentreHere   = lPointOnCurve;
+                GetSimpleHermite(l2DLastPortalCentre, l2DThisPortalCentre, lInVector, lOutVector, VecFloat(lfNewInterp),
+                                 lCentreAhead);
 
-        f32  lfAheadInterp = lfCurveInterp + KF_STEP_AHEAD_FOR_PERPENDICULAR;
-        bool lbMirrorAhead = false;
-        if (lfAheadInterp > 1.0f)
-        {
-            lfAheadInterp = lfCurveInterp - KF_STEP_AHEAD_FOR_PERPENDICULAR;
-            lbMirrorAhead = true;
-        }
-
-        const VecFloat lAheadVector(lfAheadInterp);
-        GetSimpleHermite(lEntrance, lExit, lInVector, lOutVector, lAheadVector, lrCentreAhead);
-
-        if (lbMirrorAhead)
-        {
-            // 0x8278EBB4: ahead = here - (ahead - here) -- reflect the backwards sample
-            // through the "here" point so the direction still leads forwards.
-            lrCentreAhead.mV = __vsubfp(lrCentreHere.mV,
-                                         __vsubfp(lrCentreAhead.mV, lrCentreHere.mV));
+                if (lbFlip)
+                {
+                    // The sample lies behind: its mirror image through the centre leads forwards.
+                    Vector2 lStep = lCentreAhead - lCentre;   // :228
+                    lCentreAhead = lCentre - lStep;
+                }
+            }
         }
     }
 
-    if (lfBestDistance != FLT_MAX)
+    if (lfSmallestOffset != FLT_MAX)
     {
         return true;
     }
 
-    lrCentreHere  = lTargetPos2D;
-    lrCentreAhead = lTargetPos2D;
+    lCentreOut   = l2DCarPos;
+    lCentreAhead = l2DCarPos;
     return false;
 }
 
@@ -915,66 +885,48 @@ s32 RacingLineGenerator::CacheLocalSections(RacingLine* lpRacingLine, const Rout
 //               then `.., 1, 2`) == SectionData::SetSectionExit.
 // =================================================================================================
 void RacingLineGenerator::CalculateIntersectionWithProjectedRoute(RacingLine* lpRacingLine,
-                                                                  s32 liNodeIndex,
-                                                                  Vector2 lFrom, Vector2 lTo,
-                                                                  f32 lfUnused)
+                                                                  s32 lNodeIndex,
+                                                                  Vector2 lJunctionEntrance, Vector2 lJunctionExit,
+                                                                  f32 lfCarY)
 {
-    (void)lfUnused;   // f1 is overwritten with 1.0 at 0x8278F28C before any read
+    CGS_ASSERT_STREAM_AT(CacheUpToDate(lpRacingLine, lNodeIndex),
+                         "Node Index " << lNodeIndex << " isn't cached!",
+                         CGS_ARTIST_UNITY_BRNRACINGLINEGENERATOR_CPP_FILE, 474);
 
-    const s32 liCacheIndex = liNodeIndex & KI_SECTION_CACHE_MASK;
+    SectionData* lpSectionData = GetSectionPointerForWrite(lpRacingLine, lNodeIndex);   // :476
+    Vector2      lVertA;                                                                // :478
+    Vector2      lVertB;                                                                // :479
+    lVertA.SetZero();
+    lVertB.SetZero();
+    lpSectionData->mHardNoGoMap.FindMaximalEdges(lVertA, lVertB, 1.0f);
 
-    if (!CacheUpToDate(lpRacingLine, liNodeIndex))
+    f32 lfR;   // :508
+    f32 lfS;   // :509
+    if (Calc2DIntersectionEquationData(lJunctionEntrance, lJunctionExit, lVertA, lVertB, &lfR, &lfS))
     {
-        FireSectionIndexAssert("Node Index ", liNodeIndex, " isn't cached!", 474);
-    }
-
-    SectionData& lrEntry = lpRacingLine->maSectionCache[liCacheIndex];
-
-    Vector2 lLeftEdge;
-    Vector2 lRightEdge;
-    lLeftEdge.SetZero();
-    lRightEdge.SetZero();
-
-    lrEntry.mCachedSectionIndex = static_cast<s16>(liNodeIndex);
-    lrEntry.mbTargetUpToDate    = false;
-
-    lrEntry.mHardNoGoMap.FindMaximalEdges(lLeftEdge, lRightEdge, 1.0f);
-
-    f32 lfRouteParam = 0.0f;
-    f32 lfEdgeParam  = 0.0f;
-    const bool lbIntersects = Calc2DIntersectionEquationData(lFrom, lTo, lLeftEdge, lRightEdge,
-                                                             &lfRouteParam, &lfEdgeParam);
-
-    Vector2 lIntersection;
-    if (!lbIntersects || lfRouteParam < 0.0f || lfRouteParam > 1.0f)
-    {
-        const __vector4 lHalf = __vcfsx(__vspltisw(1), 1);
-        lIntersection.mV = __vmulfp(__vaddfp(lLeftEdge.mV, lRightEdge.mV), lHalf);
-    }
-    else if (lfEdgeParam < 0.0f)
-    {
-        __vector4 lInset;
-        lInset.x = 0.05f;
-        lIntersection.mV = __vmaddfp(__vsubfp(lRightEdge.mV, lLeftEdge.mV),
-                                      __vspltw(lInset, 0), lLeftEdge.mV);
-    }
-    else if (lfEdgeParam > 1.0f)
-    {
-        __vector4 lInset;
-        lInset.x = 0.05f;
-        lIntersection.mV = __vmaddfp(__vsubfp(lLeftEdge.mV, lRightEdge.mV),
-                                      __vspltw(lInset, 0), lRightEdge.mV);
+        if (lfR < 0.0f || lfR > 1.0f)
+        {
+            lpSectionData->SetSectionExit((lVertA + lVertB) * 0.5f);
+        }
+        else if (lfS < 0.0f)
+        {
+            static const f32 KF_VERY_SMALL_STEP = 0.05f;   // :535, 0x820C7D38
+            lpSectionData->SetSectionExit(rw::math::vpu::Lerp(lVertA, lVertB, KF_VERY_SMALL_STEP));
+        }
+        else if (lfS > 1.0f)
+        {
+            static const f32 KF_VERY_SMALL_STEP = 0.05f;   // :554, 0x820C7D34
+            lpSectionData->SetSectionExit(rw::math::vpu::Lerp(lVertB, lVertA, KF_VERY_SMALL_STEP));
+        }
+        else
+        {
+            lpSectionData->SetSectionExit(lJunctionEntrance + (lJunctionExit - lJunctionEntrance) * lfR);
+        }
     }
     else
     {
-        __vector4 lParam;
-        lParam.x = lfRouteParam;
-        // VMX128 vmaddcfp at 8278F374; XDK xboxmath.h maps it to __vmaddfp.
-        lIntersection.mV = __vmaddfp(__vsubfp(lTo.mV, lFrom.mV),
-                                      __vspltw(lParam, 0), lFrom.mV);
+        lpSectionData->SetSectionExit((lVertA + lVertB) * 0.5f);
     }
-
-    lrEntry.SetSectionExit(lIntersection);
 }
 
 // =================================================================================================
@@ -1979,6 +1931,18 @@ bool RacingLineGenerator::CacheUpToDate(RacingLine* lpRacingLine, s32 liSectionI
     return lpRacingLine->maSectionCache[liCacheIndex].mCachedSectionIndex == liSectionIndex;
 }
 
+// GetSectionPointerForWrite, DWARF BrnRacingLineGenerator.cpp:2121. ARTIST expands it at its call (0x8278F2A4 / 0x8278F2AC): the entry now
+// holds this section and its target is stale.
+SectionData* RacingLineGenerator::GetSectionPointerForWrite(RacingLine* lpRacingLine, s32 liIndex)
+{
+    s32 lCacheIndex = liIndex & KI_SECTION_CACHE_MASK;   // :2121
+
+    lpRacingLine->maSectionCache[lCacheIndex].mCachedSectionIndex = static_cast<s16>(liIndex);
+    lpRacingLine->maSectionCache[lCacheIndex].mbTargetUpToDate    = false;
+
+    return &lpRacingLine->maSectionCache[lCacheIndex];
+}
+
 // =================================================================================================
 // IsTargetUpToDate -- DWARF BrnRacingLineGenerator.h:323. NO IDA export; the console inlines it at
 // both of its call sites, and the two copies agree:
@@ -2274,44 +2238,53 @@ bool RacingLineGenerator::GetPointFarAhead(RacingLine* lpRacingLine, f32 lfDista
     CgsDev::PerfMonCpu::StartMonitor(miFarAheadPM);
 
     s32 liCurrentSection = GetLocalSectionID(lpRacingLine, lFrom2D, lpRacingLine->miLastKnownSectionID);   // :2494
-    if (liCurrentSection != AICar::KI_INVALID_SECTION_INDEX)
+    if (liCurrentSection == AICar::KI_INVALID_SECTION_INDEX)
     {
-        SectionData* lpSectionData = GetSectionPointer(lpRacingLine, liCurrentSection);                    // :2503
-        if (lpSectionData->mHardNoGoMap.IsReady())
+        CgsDev::PerfMonCpu::StopMonitor(miFarAheadPM);
+        return false;
+    }
+
+    SectionData* lpSectionData = GetSectionPointer(lpRacingLine, liCurrentSection);   // :2503
+    f32 lfSectionLength;                                                              // :2505
+    if (!lpSectionData->mHardNoGoMap.IsReady())
+    {
+        CgsDev::PerfMonCpu::StopMonitor(miFarAheadPM);
+        return false;
+    }
+
+    f32 lfSectionInterp = GetSectionInterpPosition(lpRacingLine, liCurrentSection, lFrom2D);   // :2515
+    lfSectionLength = lpSectionData->mHardNoGoMap.SectionLength(0.5f);
+    lfDistanceAhead += lfSectionLength * lfSectionInterp;
+
+    while (liCurrentSection <= lpRacingLine->mLastSectionInCache)
+    {
+        SectionData* lpSectionData = GetSectionPointer(lpRacingLine, liCurrentSection);   // :2525
+        f32 lfSectionLength;                                                              // :2527
+        if (!lpSectionData->mHardNoGoMap.IsReady())
         {
-            const f32 lfSectionInterp = GetSectionInterpPosition(lpRacingLine, liCurrentSection, lFrom2D);   // :2515
-            const f32 lfSectionLength = lpSectionData->mHardNoGoMap.SectionLength(0.5f);                     // :2505
-            lfDistanceAhead += lfSectionLength * lfSectionInterp;
-
-            while (liCurrentSection <= lpRacingLine->mLastSectionInCache)
-            {
-                SectionData* lpSectionData = GetSectionPointer(lpRacingLine, liCurrentSection);              // :2525
-                if (!lpSectionData->mHardNoGoMap.IsReady())
-                {
-                    break;
-                }
-
-                const f32 lfSectionLength = lpSectionData->mHardNoGoMap.SectionLength(0.5f);                 // :2527
-                if (lfSectionLength > lfDistanceAhead)
-                {
-                    // The clamp answers 1.0 for a NaN (fsel, 0x827901E4..0x82790200).
-                    f32 lfInterp = rw::math::fpu::Clamp(lfDistanceAhead / lfSectionLength, 0.0f, 1.0f);      // :2547
-                    Vector2 lCentre;                                                                         // :2549
-                    Vector2 lNormal;                                                                         // :2550
-                    GetPointAndNormalOnCurve(lpRacingLine, liCurrentSection, lfInterp, lCentre, lNormal);
-
-                    lrOutPosition = lCentre + lNormal * lpRacingLine->mfRoadPlacement;
-                    lrOutDirection.SetX(lNormal.GetY());
-                    lrOutDirection.SetY(-lNormal.GetX());
-
-                    CgsDev::PerfMonCpu::StopMonitor(miFarAheadPM);
-                    return true;
-                }
-
-                lfDistanceAhead -= lfSectionLength;
-                ++liCurrentSection;
-            }
+            CgsDev::PerfMonCpu::StopMonitor(miFarAheadPM);
+            return false;
         }
+
+        lfSectionLength = lpSectionData->mHardNoGoMap.SectionLength(0.5f);
+        if (lfSectionLength > lfDistanceAhead)
+        {
+            // The clamp answers 1.0 for a NaN (fsel, 0x827901E4..0x82790200).
+            f32 lfInterp = rw::math::fpu::Clamp(lfDistanceAhead / lfSectionLength, 0.0f, 1.0f);   // :2547
+            Vector2 lCentre;                                                                      // :2549
+            Vector2 lNormal;                                                                      // :2550
+            GetPointAndNormalOnCurve(lpRacingLine, liCurrentSection, lfInterp, lCentre, lNormal);
+
+            lrOutPosition = lCentre + lNormal * lpRacingLine->mfRoadPlacement;
+            lrOutDirection.SetY(-lNormal.X());
+            lrOutDirection.SetX(lNormal.Y());
+
+            CgsDev::PerfMonCpu::StopMonitor(miFarAheadPM);
+            return true;
+        }
+
+        lfDistanceAhead -= lfSectionLength;
+        ++liCurrentSection;
     }
 
     CgsDev::PerfMonCpu::StopMonitor(miFarAheadPM);

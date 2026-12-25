@@ -560,41 +560,38 @@ void SteeringFan::ClearWeighting(s32 leContributors)
 // ========================================================================================
 void SteeringFan::GenerateFanVectors(AICar* lpCar)
 {
-    Vector3 lStartPosition = lpCar->GetPosition();
-    Vector3 lForwardVector = lpCar->GetUsefulDirection();
+    Vector3 lStartPosition;
+    Vector3 lForwardVector;
     f32 lfAngleInterp;
     f32 lfCarAngle;
     s32 liFanIndex;
 
+    lStartPosition = lpCar->GetPosition();
+    lForwardVector = lpCar->GetUsefulDirection();
     mFanOrigin = lStartPosition;
     Convert3DVectorTo2D(lStartPosition, mFanOrigin2D);
 
     Vector2 lDueNorth;
     Vector2 lForward2D;
 
-    lDueNorth.Set(0.0f, 1.0f);
     Convert3DVectorTo2D(lForwardVector, lForward2D);
+    lDueNorth.Set(0.0f, 1.0f);
     lForward2D = rw::math::vpu::Normalize(lForward2D);
 
     lfCarAngle = FindSignedAngleBetween2DVectors(lForward2D, lDueNorth);
     lfAngleInterp = 0.0f;
 
-    for (liFanIndex = 0; liFanIndex < KI_FAN_STEPS; ++liFanIndex)
+    for (liFanIndex = 0; liFanIndex < KI_FAN_STEPS; ++liFanIndex, lfAngleInterp += mfReciprocalSteps)   // PS3 line :497 holds the step
     {
         const f32 lfAngle = GetAngleFromInterp(lfAngleInterp) + lfCarAngle;
 
         CGS_ASSERT_STREAM_AT(liFanIndex < KI_FAN_STEPS, "Fan index out of range at " << liFanIndex << "\n",
                              CGS_ARTIST_UNITY_BRNAISTEERINGFAN_CPP_FILE, 505);
 
-        VecFloat lSin;
-        VecFloat lCos;
-        rw::math::vpu::SinCos(VecFloat(lfAngle), lSin, lCos);
-
-        mUnitDirection[liFanIndex] = Vector2(lSin, lCos);
+        mUnitDirection[liFanIndex] = rw::math::vpu::SinCosFast(lfAngle).GetVector();
         mTarget[liFanIndex] = mFanOrigin2D + mUnitDirection[liFanIndex] * mfLookAheadRadius;
         mHNGTarget[liFanIndex] = mFanOrigin2D + mUnitDirection[liFanIndex] * mfLookAheadHNGRadius;
 
-        lfAngleInterp += mfReciprocalSteps;
     }
 
     mCentreTarget = mTarget[KI_FAN_STEPS / 2];

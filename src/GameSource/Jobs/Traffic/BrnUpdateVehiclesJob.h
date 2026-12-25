@@ -89,7 +89,7 @@ public:
 
     // @0x829177A0 (:54) / @0x829178A8 (:94)
     Hull* GetHull(u32 luHull) const;
-    const Section* GetSection(const Hull* lpHull, u32 luSection) const;
+    const Section* GetSection(const Hull* lpHull, u32 luHull, u32 luSection) const;   // r5 is the hull index (0x8291B560), unused in the body
 
     // @0x82917B18 (:195) / @0x82917C78 (:209) / @0x82917D18 (:216)
     const Param* GetCurrentParam() const;
@@ -135,7 +135,7 @@ public:
                               bool* lpbOutIsNormalPhysical);
 
     // @0x8291B508 (:996).
-    VecFloat GetObjectEstimatedDistanceToLaneCenterAccordingToParam(Vector3 lObjectPos,
+    f32 GetObjectEstimatedDistanceToLaneCenterAccordingToParam(Vector3 lObjectPos,
                                                                     Vector3& lrOutPredictedPos) const;
 
     // @0x82918748 (:1081). r4 is a TWO-element output array; r5 / r6 are the two bools; the

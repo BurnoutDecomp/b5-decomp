@@ -5,6 +5,8 @@
 #include "BrnCommonTypes.h"
 #include "GameShared/GameClasses/Containers/CgsArray.h"  // Array<T,N> (base of PhysicalRequestInfoList)
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
+#include "GameShared/GameClasses/Core/CgsAssert.h"             // CGS_ASSERT_AT
+#include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficConstants.h"   // KU_MAX_STANDARD_TRAFFIC
 
 // =============================================================================
 // BrnTrafficMiscRuntimeClasses.h  (element-type home)
@@ -48,6 +50,16 @@ namespace BrnTraffic
         // DWARF :73.
         void Construct(u16 luVehicle, PhysicalReason leReason, CgsSceneManager::EntityId lTargetEntityId);
     };
+
+    // @0x829175B0; its assertion names this header, line 138, so the body stands here.
+    inline void PhysicalRequestInfo::Construct(u16 luVehicle, PhysicalReason leReason, CgsSceneManager::EntityId lTargetEntityId)
+    {
+        CGS_ASSERT_AT(luVehicle < KU_MAX_STANDARD_TRAFFIC, "luVehicle < KU_MAX_STANDARD_TRAFFIC", "..\\..\\..\\GameSource\\World/EntityModules/TrafficEntityModule/BrnTrafficMiscRuntimeClasses.h", 138);
+
+        muVehicle       = luVehicle;
+        miReason        = static_cast<s8>(leReason);
+        mTargetEntityId = lTargetEntityId;
+    }
 
     // DWARF BrnTrafficMiscRuntimeClasses.h:80. Fixed 25-slot request list.
     struct PhysicalRequestInfoList : public CgsContainers::Array<PhysicalRequestInfo, 25>

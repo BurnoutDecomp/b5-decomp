@@ -66,6 +66,9 @@ namespace vpu
         // rwmath vector2.h / vector2_type_inline.h: the raw-register constructor the
         // vector2 operations return through (e.g. operator+ = Vector2(vaddfp(a, b))).
         Vector2(VectorIntrinsicInParam v) : mV(v) {}
+        // DecFIGS vector2_type_inline.h:114 `operator=(VectorIntrinsicInParam v)`: a register goes straight into the vector (the SinCosFast
+        // result SteeringFan::GenerateFanVectors stores at 0x827796C8).
+        Vector2& operator=(VectorIntrinsicInParam v) { mV = v; return *this; }
         void SetZero() { mV = __vspltisw(0); }
 
         // DecFIGS vector2_type_inline.h:224 (local `VectorIntrinsicUnion u`, :226): the same x/y fill as the
