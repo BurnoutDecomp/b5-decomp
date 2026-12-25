@@ -103,218 +103,12 @@ namespace BrnDirector
             mPlayerLooseHeadingSpace.SetIdentity();
         }
 
-        // ====================================================================================
-        // ⭐⭐ AllVehicleData::Update @0x8221D938 -- THE CONSOLE'S WHOLE BODY since 2026-09-25 (crash
-        // parity FX-DIRECTOR2). It replaces UpdateRaceCarsBringUp, the extracted leg that had to run
-        // without the last two arguments because the director input carried neither.
-        //
-        // SIGNATURE. MainDirector::PreSceneQueryUpdate passes FIVE arguments (0x8225BC54..0x8225BC70:
-        // r4..r8), one more than the PS3 DWARF's :68 declaration. The fifth is the per-car team array:
-        // the body stores r8 to a stack slot at entry (0x8221D948) and reloads it for the nearest-car
-        // rows under its own tripwire "lpaVehicleTeams" (:134, 0x8221DE80..0x8221DE9C).
-        //
-        // THE BODY, in the console's order:
-        //   0x8221D95C  stw r5, 0xC0   mpRaceCars           = lpRaceCars
-        //   0x8221D960  stw r6, 0xC4   mePlayerRaceCarIndex = lePlayerIndex
-        //   0x8221D96C  std r4, 0xC8   mUsedRaceCars        = lUsedRaceCars   (a 64-bit store)
-        //   0x8221D974  assert "lpTrafficVehicleArray != NULL" (:66)
-        //   0x8221D998  stw r30, 0xD0  mpTrafficVehicleArray = lpTrafficVehicleArray
-        //   0x8221D994..0x8221D9E4  asserts "mpRaceCars != NULL" (:69), index < ku8MaxNumRaceCars (:70)
-        //   0x8221D9E8..0x8221DDD0  the three player reference spaces (UpdatePlayerSpaces below)
-        //   0x8221DDB0/0x8221DDD4  `li r10, 1 ; stb r10, 0x139` mbShouldUpdateNearestRaceCars = true
-        //   0x8221DDD8  `stw 0, 0x134`  the nearest-car table emptied
-        //   0x8221DDE0..0x8221E0DC  for every SET bit of mUsedRaceCars, ascending (a cntlzd scan):
-        //               GetRaceCar(car) and GetPlayer() (both with their asserts), the squared
-        //               distance (`vsubfp player - car ; vmsum3fp128`), the team
-        //               `lwzx r10, 4 * car, lpaVehicleTeams` (0x8221DECC / 0x8221DEE4), and
-        //               NearestCarInfo<8>::Append @0x821FBA48 of {car, distance, team}.
-        //               THE PLAYER IS NOT SKIPPED: row 0 after the sort is the player at distance 0,
-        //               which is why GetSqDistanceOfNearestCarToPlayer reads row 1.
-        //   0x8221E0E0  `stb 0, 0x138`  mbSorteddNearestRaceCarsToPlayer = false
-        // ====================================================================================
+        // @0x8221D938 (DWARF .cpp:59). Its asserts name the .cpp, so its body stands there.
         void Update(CgsContainers::BitArray<8u> lUsedRaceCars,
                     const Camera::VehicleInfo*  lpRaceCars,
-                    EActiveRaceCarIndex         lePlayerIndex,
+                    EActiveRaceCarIndex         lePlayerRaceCarIndex,
                     const CgsContainers::Array<BrnTraffic::BrnTrafficIO::TrafficDirectorEntity, 32u>* lpTrafficVehicleArray,
-                    const u32*                  lpaVehicleTeams)
-        {
-            mpRaceCars           = lpRaceCars;
-            mePlayerRaceCarIndex = lePlayerIndex;
-            mUsedRaceCars        = lUsedRaceCars;
-
-            CGS_ASSERT_AT(lpTrafficVehicleArray != 0, "lpTrafficVehicleArray != NULL", CGS_ARTIST_BRNDIRECTORALLVEHICLEDATA_FILE, 66);
-            mpTrafficVehicleArray = lpTrafficVehicleArray;
-
-            CGS_ASSERT_AT(mpRaceCars != 0, "mpRaceCars != NULL", CGS_ARTIST_BRNDIRECTORALLVEHICLEDATA_FILE, 69);
-            CGS_ASSERT_AT(static_cast<s32>(mePlayerRaceCarIndex) < 8,
-                       "mePlayerRaceCarIndex < BrnPhysics::Vehicle::ku8MaxNumRaceCars",   // text at 0x8200603C
-                       CGS_ARTIST_BRNDIRECTORALLVEHICLEDATA_FILE, 70);
-
-            UpdatePlayerSpaces();
-
-            mbShouldUpdateNearestRaceCars = true;
-            maNearestRaceCarsToPlayer.Clear();                       // console `stw 0, +0x134`
-
-            for (u32 luCar = 0; luCar < 8u; ++luCar)
-            {
-                if (!mUsedRaceCars.IsBitSet(luCar))
-                {
-                    continue;
-                }
-
-                CGS_ASSERT_AT(lpaVehicleTeams != 0, "lpaVehicleTeams", CGS_ARTIST_BRNDIRECTORALLVEHICLEDATA_FILE, 134);
-
-                const Vector3& lrCarPos =
-                    GetRaceCar(static_cast<EActiveRaceCarIndex>(luCar)).mRaceCarState.mTransform.wAxis;
-                const Vector3& lrPlayerPos = GetPlayer().mRaceCarState.mTransform.wAxis;
-
-                // `vsubfp` (player - car) then `vmsum3fp128` -- the SQUARED distance over x/y/z.
-                const f32 lfDx = lrPlayerPos.mV.x - lrCarPos.mV.x;
-                const f32 lfDy = lrPlayerPos.mV.y - lrCarPos.mV.y;
-                const f32 lfDz = lrPlayerPos.mV.z - lrCarPos.mV.z;
-
-                NearestCarInfo lRow;
-                lRow.meRaceCarIndex = static_cast<EActiveRaceCarIndex>(luCar);
-                lRow.mfDistance     = (lfDx * lfDx) + (lfDy * lfDy) + (lfDz * lfDz);
-                lRow.miTeam         = static_cast<s32>(lpaVehicleTeams[luCar]);   // lwzx @0x8221DEE4
-
-                maNearestRaceCarsToPlayer.Append(lRow);
-            }
-
-            mbSorteddNearestRaceCarsToPlayer = false;
-        }
-
-        // ====================================================================================
-        // ⭐⭐ UpdatePlayerSpaces -- THE FIRST STAGE of AllVehicleData::Update @0x8221D938
-        // (0x8221D9E8..0x8221DDD8), which the old UpdateRaceCarsBringUp extraction had never
-        // taken. Added 2026-09-06, bug-test wave, lane `drivethru`. Update above calls it in the
-        // console's position (2026-09-25), before the nearest-car rebuild.
-        //
-        // ⛔⛔ WHAT WAS WRONG, AND IT IS MEASURED, NOT ARGUED. Construct() seeds
-        // mPlayerImpactSpace / mPlayerHeadingSpace / mPlayerLooseHeadingSpace to IDENTITY and
-        // NOTHING in this tree ever wrote them again. Those three matrices are three of the
-        // eight MainDirector::BuildBehaviourSharedInfo stages into every frame's
-        // ICE::CameraSpaceHandler (mImpactToWorld / mHeadingToWorld / mLooseHeadingToWorld), and
-        // ICE::CameraSpaceHandler::TransformToWorld @0x82533DE8 projects an authored eye/look
-        // point through them. Through an IDENTITY matrix the projection is the identity: a
-        // CAR-RELATIVE offset comes out as an ABSOLUTE WORLD POSITION a few metres from the
-        // world origin.
-        //   BurnoutDecomp/b5-decomp#6, body shop, RED run 20260906_100326:
-        //     [ice]    eyeSpace 10 lookSpace 10 rawEye (-2.548, 0.079, -2.942)
-        //                                        -> world (-2.548, 0.079, -2.942)
-        //     [dt-cam] cam=(-2.548,0.079,-2.942) car=(917.011,22.506,-1378.163)
-        //              dy=-22.426 dist=1654.486
-        //   203 of 203 sampled drive-thru frames: the camera 1654-1694 m from the car and 22-24 m
-        //   BELOW it -- "the camera goes to ground level and the car is not in frame".
-        //   eICE_HEADING_SPACE (10) is what the shop take is authored in, for BOTH eye and look.
-        //
-        // ⭐ THE CONSOLE BODY, read off the ARTIST asm (the pseudocode renders the whole block
-        // as inline __asm and names nothing):
-        //
-        //   0x8221D9E8  lbz r11, 0x44A(GetPlayer())            == mRaceCarState.mbCrashing
-        //               bne -> 0x8221DCD0                      -- the IMPACT space FREEZES while
-        //                                                         the player is crashing: that is
-        //                                                         what makes it an impact frame.
-        //   0x8221DA14  lbz r11, 0x1E8(GetPlayer())            == mAboveGroundTestResult.mbValid
-        //                                                         (RaceCarState +448 +40)
-        //     not valid -> 0x8221DCC0: refresh ONLY the translation row.
-        //     valid     -> 0x8221DA28..0x8221DAF8, in this order:
-        //                    +0x30 wAxis = mTransform.wAxis
-        //                    +0x10 yAxis = mAboveGroundTestResult.mIntersectionNormal (+448 +16)
-        //                    +0x20 zAxis = mTransform.zAxis
-        //                    +0x00 xAxis = Normalize(Cross(yAxis, zAxis))
-        //                    +0x20 zAxis = Cross(xAxis, yAxis)          (re-orthogonalised)
-        //                  The two crosses are the standard `vpermwi128 ..., 0x63` (yzx swizzle)
-        //                  pair `perm(a*perm(b) - perm(a)*b)`; the normalise is vrsqrtefp plus
-        //                  two Newton-Raphson steps (written as the exact Normalize, the standing
-        //                  convention of the rwmath vendor home).
-        //   0x8221DAFC..0x8221DC8C  a four-row x three-lane `vcmpeqfp.` self-equality cascade,
-        //                  ANDed; if ANY lane is NaN the console DISCARDS the frame it just built
-        //                  and copies the car transform verbatim into all four rows
-        //                  (0x8221DC90). rw::math::vpu::IsValid(Matrix44Affine) IS that cascade.
-        //   0x8221DCD0..0x8221DDD0  the two heading frames. Both chase the SAME target: a look-at
-        //                  from the car position along its FLATTENED forward axis. The vperm
-        //                  control at unk_82CDA350 is {00 01 02 03 | 14 15 16 17 | 00 01 02 03 |
-        //                  00 01 02 03}, i.e. splat(zAxis.x) in lanes 0/2/3 and ZERO in lane 1,
-        //                  and the following `vrlimi128 v0, splat(zAxis.z), 2, 0` restores
-        //                  zAxis.z in the Z lane -- so the vector added to the car position is
-        //                  (zAxis.x, 0, zAxis.z). The console re-seats the FROM matrix's
-        //                  translation row to the car position before each blend
-        //                  (`stvx128 v0, r31, 0x70` / `..., 0xB0`).
-        //
-        // ⚠️ THE TWO BLEND RATES WERE SILENT-ZERO .data SLOTS (AGENTS.md rule 8). A literal read
-        // of the image at unk_82FAA6D0 / unk_82FAA950 gives 0.0 -- which would make SLerp the
-        // identity and freeze both frames for ever. They are written by CRT init thunks:
-        //     0x82C48560  lfs f0, flt_82004744 (0.20) ; vspltw ; stvx128 -> 0x82FAA6D0  (heading)
-        //     0x82C48538  lfs f0, flt_8200D528 (0.07) ; vspltw ; stvx128 -> 0x82FAA950  (loose)
-        // Located with a lis/@l pair sweep of the image; every OTHER site whose low half is
-        // 0xA6D0/0xA950 resolves to a different symbol (checked, not assumed).
-        //
-        // ORDER: the console runs this stage BEFORE the nearest-car rebuild, and Update above now
-        // does too (the old extraction called it last -- harmless, since neither stage reads the
-        // other's output, but no longer needed).
-        // ====================================================================================
-        void UpdatePlayerSpaces()
-        {
-            const Camera::VehicleInfo& lrPlayer = GetPlayer();
-            const Matrix44Affine&      lrCarToWorld = lrPlayer.mRaceCarState.mTransform;
-
-            // ---- mPlayerImpactSpace ------------------------------------------------------
-            if (!lrPlayer.mRaceCarState.mbCrashing)
-            {
-                const BrnPhysics::Vehicle::AboveGroundTestResult& lrGround =
-                    lrPlayer.mRaceCarState.mAboveGroundTestResult;
-
-                if (lrGround.mbValid)
-                {
-                    mPlayerImpactSpace.wAxis = lrCarToWorld.wAxis;
-                    mPlayerImpactSpace.yAxis = lrGround.mIntersectionNormal;
-                    mPlayerImpactSpace.zAxis = lrCarToWorld.zAxis;
-                    mPlayerImpactSpace.xAxis = rw::math::vpu::Normalize(
-                        rw::math::vpu::Cross(mPlayerImpactSpace.yAxis, mPlayerImpactSpace.zAxis));
-                    mPlayerImpactSpace.zAxis = rw::math::vpu::Cross(
-                        mPlayerImpactSpace.xAxis, mPlayerImpactSpace.yAxis);
-
-                    if (!rw::math::vpu::IsValid(mPlayerImpactSpace))
-                    {
-                        mPlayerImpactSpace = lrCarToWorld;
-                    }
-                }
-                else
-                {
-                    mPlayerImpactSpace.wAxis = lrCarToWorld.wAxis;
-                }
-            }
-
-            // ---- mPlayerHeadingSpace / mPlayerLooseHeadingSpace --------------------------
-            const Vector3 lvCarPosition = lrCarToWorld.wAxis;
-            // ARTIST 0x8221DCF8..0x8221DD14: the forward contribution is
-            // {zAxis.x, 0, zAxis.z, zAxis.x}; vaddfp updates all four lanes.
-            CGS_ALIGN(16) static const u32 sForwardMask[4] = {
-                0x00010203u, 0x14151617u, 0x00010203u, 0x00010203u
-            };
-            const __vector4 lvZero = __vspltisw(0);
-            const __vector4 lvForwardX = __vspltw(lrCarToWorld.zAxis.mV, 0);
-            const __vector4 lvForwardZ = __vspltw(lrCarToWorld.zAxis.mV, 2);
-            __vector4 lvForward = __vperm(lvForwardX, lvZero, __lvx(sForwardMask, 0));
-            lvForward = __vrlimi(lvForward, lvForwardZ, 2, 0);
-            const Vector3 lvFlattenedTarget(__vaddfp(lvCarPosition.mV, lvForward));
-            const Matrix44Affine lHeadingLookAt =
-                Camera::Utils::CreateLookAt(lvCarPosition, lvFlattenedTarget);
-
-            // SLerp's fourth argument is its remaining-rotation OUT parameter; the console
-            // passes a stack slot it never reads (the DWARF names such a local lUnusedAngle).
-            VecFloat lUnusedAngle;
-
-            mPlayerHeadingSpace.wAxis = lvCarPosition;
-            mPlayerHeadingSpace = rw::math::vpu::SLerp(
-                mPlayerHeadingSpace, lHeadingLookAt, KVF_HEADING_SPACE_BLEND_AMOUNT, lUnusedAngle);
-
-            mPlayerLooseHeadingSpace.wAxis = lvCarPosition;
-            mPlayerLooseHeadingSpace = rw::math::vpu::SLerp(
-                mPlayerLooseHeadingSpace, lHeadingLookAt, KVF_LOOSE_HEADING_SPACE_BLEND_AMOUNT,
-                lUnusedAngle);
-        }
+                    const u32*                  lpaVehicleTeams);
 
         // ⭐ GetPlayer @0x82205C58 / GetRaceCar @0x82205DE8 -- BODIED INLINE HERE, which is
         // where the CONSOLE had them: every assert in both cites this header
@@ -341,7 +135,6 @@ namespace BrnDirector
             return mpRaceCars[static_cast<s32>(leIndex)];
         }
 
-        // Update (:68) is bodied inline above, with the console's fifth argument.
         // PS3 h:205, header-inline (ARTIST 0x8226E3A4 / 0x8226E3B0).
         const Camera::VehicleInfo& GetNearestRaceCarToPlayer(u32 luRank) const    // :75
         {
@@ -390,6 +183,7 @@ namespace BrnDirector
         // pointer themselves (0x822230FC / 0x822238C0) and assert it non-null.
         const CgsContainers::Array<BrnTraffic::BrnTrafficIO::TrafficDirectorEntity, 32u>* GetTraffic() const  // :94
         {
+            CGS_ASSERT_AT(mpTrafficVehicleArray != 0, "mpTrafficVehicleArray != NULL", CGS_ARTIST_BRNDIRECTORALLVEHICLEDATA_FILE, 96);
             return mpTrafficVehicleArray;
         }
         // [PC diag accessor, NOT in the DWARF] the nearest-car rows as Update built them (car,

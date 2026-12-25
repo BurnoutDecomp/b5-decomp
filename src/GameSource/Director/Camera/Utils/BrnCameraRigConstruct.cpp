@@ -50,7 +50,6 @@
 // ============================================================================
 
 #include "GameSource/Director/Camera/Behaviours/BehaviourRig.h"   // Utils::CameraRig
-#include "GameSource/Director/Camera/Utils/BrnConsoleVpu.h"       // ConsoleVpu::Mult / Matrix44AffineFromAxisRotationAngle
 #include "rw/math/vpu/matrix44affine_operation.h"                 // Matrix44Affine::SetIdentity / Pos
 #include "rw/math/vpu/vector3_operation.h"                        // Vector3 +, -, Mult, GetVector3_*Axis
 
@@ -68,47 +67,42 @@ namespace Utils
 
 void CameraRig::Construct(const Params& lrData, const AABBox& lrAABB, bool lbReverse)
 {
-    using namespace rw::math::vpu;
+    const Vector3 lSize = lrAABB.mMax - lrAABB.mMin;   // DWARF :33
 
-    mfFOV = lrData.mfFOV;                                                               // stfs f12, 0x40(r3)
+    mfFOV = lrData.mfFOV;
 
-    const rw::math::vpu::Vector3 lSize = lrAABB.mMax - lrAABB.mMin;                                    // :33
+    Matrix44Affine lOffsetFromCar;              // :38
+    Matrix44Affine lRotation;                   // :39
+    Matrix44Affine lOffsetFromRotationCentre;   // :40
 
-    // :38 -- the look-at point on the car: the preset's offset, in units of the car's size, from the box centre
-    // (the centre one fused vmaddfp, the offset a vmulfp128, their sum a vaddfp128).
-    rw::math::vpu::Matrix44Affine lOffsetFromCar;
+    // The point on the car: the preset's offset in units of the car's size, from the box's centre.
     lOffsetFromCar.SetIdentity();
-    lOffsetFromCar.Pos() = Mult(lrData.mOffsetFromTarget, lSize)
-                         + ConsoleVpu::MultiplyAdd(lSize, 0.5f, lrAABB.mMin);
+    lOffsetFromCar.Pos() = rw::math::vpu::Mult(lrData.mOffsetFromTarget, lSize);
+    lOffsetFromCar.Pos() += lrAABB.mMin + lSize * 0.5f;
 
-    // :39 -- yaw about Y first, then pitch about X, then roll about Z (row vectors: Rz * Rx * Ry). Each angle is one
-    // fmuls to radians.
-    rw::math::vpu::Matrix44Affine lRotation;
-    lRotation = ConsoleVpu::Mult(
-        ConsoleVpu::Matrix44AffineFromAxisRotationAngle(GetVector3_ZAxis(), lrData.mfRoll * rw::math::fpu::DEGREES_TO_RADIANS),
-        ConsoleVpu::Mult(
-            ConsoleVpu::Matrix44AffineFromAxisRotationAngle(GetVector3_XAxis(), lrData.mfPitch * rw::math::fpu::DEGREES_TO_RADIANS),
-            ConsoleVpu::Matrix44AffineFromAxisRotationAngle(GetVector3_YAxis(), lrData.mfYaw * rw::math::fpu::DEGREES_TO_RADIANS)));
+    // Yaw, then pitch, then roll.
+    lRotation.SetIdentity();
+    lRotation = rw::math::vpu::Mult(rw::math::vpu::Matrix44AffineFromAxisRotationAngle(rw::math::vpu::GetVector3_YAxis(), lrData.mfYaw * rw::math::fpu::DEGREES_TO_RADIANS), lRotation);
+    lRotation = rw::math::vpu::Mult(rw::math::vpu::Matrix44AffineFromAxisRotationAngle(rw::math::vpu::GetVector3_XAxis(), lrData.mfPitch * rw::math::fpu::DEGREES_TO_RADIANS), lRotation);
+    lRotation = rw::math::vpu::Mult(rw::math::vpu::Matrix44AffineFromAxisRotationAngle(rw::math::vpu::GetVector3_ZAxis(), lrData.mfRoll * rw::math::fpu::DEGREES_TO_RADIANS), lRotation);
 
-    // :40 -- where the camera sits relative to the point it rotates about.
-    rw::math::vpu::Matrix44Affine lOffsetFromRotationCentre;
     lOffsetFromRotationCentre.SetIdentity();
     lOffsetFromRotationCentre.Pos() = lrData.mOffsetFromRotationCentre;
 
     mRigTransform.SetIdentity();
-    mRigTransform = ConsoleVpu::Mult(mRigTransform, lRotation);
-    mRigTransform = ConsoleVpu::Mult(lOffsetFromRotationCentre, mRigTransform);   // pos = offsetFromRotationCentre * R
-    mRigTransform.Pos() = Mult(mRigTransform.Pos(), lSize);                       // stretched by the car's size
-    mRigTransform = ConsoleVpu::Mult(mRigTransform, lOffsetFromCar);              // pos += the look-at point
+    mRigTransform = rw::math::vpu::Mult(lRotation, mRigTransform);
+    mRigTransform = rw::math::vpu::Mult(lOffsetFromRotationCentre, mRigTransform);
+    mRigTransform.SetW(rw::math::vpu::Mult(mRigTransform.GetW(), lSize));
+    mRigTransform = rw::math::vpu::Mult(mRigTransform, lOffsetFromCar);
 
     if (lbReverse)
     {
-        // Mirror in X, one lane at a time in the console's order.
-        mRigTransform.Right().mV.v[1] = mRigTransform.Right().mV.v[1] * -1.0f;
-        mRigTransform.Right().mV.v[2] = mRigTransform.Right().mV.v[2] * -1.0f;
-        mRigTransform.Up().mV.v[0]    = mRigTransform.Up().mV.v[0] * -1.0f;
-        mRigTransform.At().mV.v[0]    = mRigTransform.At().mV.v[0] * -1.0f;
-        mRigTransform.Pos().mV.v[0]   = mRigTransform.Pos().mV.v[0] * -1.0f;
+        // Mirrored in x.
+        mRigTransform.Right().SetY(mRigTransform.Right().Y() * -1.0f);
+        mRigTransform.Right().SetZ(mRigTransform.Right().Z() * -1.0f);
+        mRigTransform.Up().SetX(mRigTransform.Up().X() * -1.0f);
+        mRigTransform.At().SetX(mRigTransform.At().X() * -1.0f);
+        mRigTransform.Pos().SetX(mRigTransform.Pos().X() * -1.0f);
     }
 }
 

@@ -92,15 +92,6 @@ void VisibilityCollisionPolicy::Construct()
     mbUseGroundConstraint = false;
 }
 
-void VisibilityCollisionPolicy::SetTarget(const Matrix44Affine& lTargetTransform, AABBox lTargetAABB,
-                                          CgsSceneManager::EntityId lTargetEntityId)
-{
-    mbTargetSet      = true;
-    mTargetTransform = lTargetTransform;
-    mTargetAABB      = lTargetAABB;
-    mTargetEntityId  = lTargetEntityId;
-}
-
 void VisibilityCollisionPolicy::SetVelocity(Vector3 lVelocity)
 {
     mVelocity = lVelocity;

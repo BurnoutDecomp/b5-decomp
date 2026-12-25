@@ -91,22 +91,8 @@ namespace Camera
         bool                               mbHasCrashingCenterOfMass; // @0x4E5
         bool                               mbEngineOn;               // @0x4E6
 
-        // Copy constructor @0x8221CDC8. The X360 body runs the RaceCarState base copy then
-        // a member-wise copy of the director-camera fields (VMX 16-byte loads/stores for the
-        // SIMD members + an 8-dword loop for the AABB + scalar copies). Reconstructed
-        // out-of-line in the .cpp as the equivalent member-wise copy.
-        VehicleInfo(const VehicleInfo& rhs);
-
-        // operator= @0x821F49C8. The X360 body XMemCpy's the whole RaceCarState then does the
-        // same member-wise copy of the director-camera fields. Returns the assigned object's
-        // address (this); reconstructed as a conventional reference-returning operator= in the
-        // .cpp.
-        VehicleInfo& operator=(const VehicleInfo& rhs);
-
-        // The recovered TU only defines the copy ctor + operator=. Declaring a copy ctor
-        // suppresses the implicit default ctor, but RaceCarState (and the rest) are
-        // default-constructible, so provide a defaulted one so the type stays usable.
-        VehicleInfo() {}
+        // The copy constructor (0x8221CDC8) and operator= (0x821F49C8) are the compiler's own (DWARF lists both without a line of
+        // their own, PS3 BrnPlayerInfo.h:91); every unit that copies one emits them.
     };
 
     // ------------------------------------------------------------------------

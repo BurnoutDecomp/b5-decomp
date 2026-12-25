@@ -20,6 +20,8 @@
 // instead of GetLength(), dropping the per-iteration CgsArray.h:336 tripwire that the
 // X360 asm fires on every pass and that this file's own comment already claimed it kept.
 
+#define CGS_ARTIST_FILE_BRNDIRECTORALLVEHICLEDATA_CPP "..\\..\\..\\GameSource\\Director/Utils/BrnDirectorAllVehicleData.cpp"
+
 namespace BrnDirector
 {
 
@@ -28,6 +30,76 @@ namespace BrnDirector
 // lagged "loose" frame) and 0.20 = flt_82004744 (thunk 0x82C48560 -> 0x82FAA6D0, the heading frame).
 VecFloat AllVehicleData::KVF_LOOSE_HEADING_SPACE_BLEND_AMOUNT(0.07f);
 VecFloat AllVehicleData::KVF_HEADING_SPACE_BLEND_AMOUNT(0.20f);
+
+// ============================================================================
+// AllVehicleData::Update @0x8221D938 (DWARF .cpp:59) -- take the frame's vehicles, follow the player's car with the three
+// reference spaces, and measure every used race car's distance to the player.
+// ============================================================================
+void AllVehicleData::Update(CgsContainers::BitArray<8u> lUsedRaceCars,
+                            const Camera::VehicleInfo*  lpRaceCars,
+                            EActiveRaceCarIndex         lePlayerRaceCarIndex,
+                            const CgsContainers::Array<BrnTraffic::BrnTrafficIO::TrafficDirectorEntity, 32u>* lpTrafficVehicleArray,
+                            const u32*                  lpaVehicleTeams)
+{
+    mpRaceCars           = lpRaceCars;
+    mePlayerRaceCarIndex = lePlayerRaceCarIndex;
+    mUsedRaceCars        = lUsedRaceCars;
+
+    CGS_ASSERT_AT(lpTrafficVehicleArray != 0, "lpTrafficVehicleArray != NULL", CGS_ARTIST_FILE_BRNDIRECTORALLVEHICLEDATA_CPP, 66);
+    mpTrafficVehicleArray = lpTrafficVehicleArray;
+
+    CGS_ASSERT_AT(mpRaceCars != 0, "mpRaceCars != NULL", CGS_ARTIST_FILE_BRNDIRECTORALLVEHICLEDATA_CPP, 69);
+    CGS_ASSERT_AT(mePlayerRaceCarIndex < 8, "mePlayerRaceCarIndex < BrnPhysics::Vehicle::ku8MaxNumRaceCars", CGS_ARTIST_FILE_BRNDIRECTORALLVEHICLEDATA_CPP, 70);
+
+    // The impact space stands on the ground under the car, and holds still through a crash.
+    if (!GetPlayer().mRaceCarState.mbCrashing)
+    {
+        if (GetPlayer().mRaceCarState.mAboveGroundTestResult.mbValid)
+        {
+            mPlayerImpactSpace.SetW(GetPlayer().mRaceCarState.mTransform.GetW());
+            mPlayerImpactSpace.SetY(GetPlayer().mRaceCarState.mAboveGroundTestResult.mIntersectionNormal);
+            mPlayerImpactSpace.SetZ(GetPlayer().mRaceCarState.mTransform.GetZ());
+            mPlayerImpactSpace.SetX(rw::math::vpu::Cross(mPlayerImpactSpace.YAxis(), mPlayerImpactSpace.ZAxis()));
+            mPlayerImpactSpace.SetX(rw::math::vpu::Normalize(mPlayerImpactSpace.XAxis()));
+            mPlayerImpactSpace.SetZ(rw::math::vpu::Cross(mPlayerImpactSpace.XAxis(), mPlayerImpactSpace.YAxis()));
+            if (!rw::math::vpu::IsValid(mPlayerImpactSpace))
+            {
+                mPlayerImpactSpace = GetPlayer().mRaceCarState.mTransform;
+            }
+        }
+        else
+        {
+            mPlayerImpactSpace.SetW(GetPlayer().mRaceCarState.mTransform.GetW());
+        }
+    }
+
+    // The two heading spaces turn towards the car's flattened forward, the loose one more slowly.
+    const Matrix44Affine& lPlayerTransform = GetPlayer().mRaceCarState.mTransform;
+    const Vector3         lFlatPlayerZ(lPlayerTransform.GetZ().X(), rw::math::vpu::GetVecFloat_Zero(), lPlayerTransform.GetZ().Z());
+    const Matrix44Affine  lFlatPlayerTransform = Camera::Utils::CreateLookAt(lPlayerTransform.GetW(), lPlayerTransform.GetW() + lFlatPlayerZ);
+
+    VecFloat lUnused;
+    mPlayerHeadingSpace.SetW(lPlayerTransform.GetW());
+    mPlayerHeadingSpace = rw::math::vpu::SLerp(mPlayerHeadingSpace, lFlatPlayerTransform, KVF_HEADING_SPACE_BLEND_AMOUNT, lUnused);
+    mPlayerLooseHeadingSpace.SetW(GetPlayer().mRaceCarState.mTransform.GetW());
+    mPlayerLooseHeadingSpace = rw::math::vpu::SLerp(mPlayerLooseHeadingSpace, lFlatPlayerTransform, KVF_LOOSE_HEADING_SPACE_BLEND_AMOUNT, lUnused);
+
+    mbShouldUpdateNearestRaceCars = true;
+    maNearestRaceCarsToPlayer.Clear();
+
+    EActiveRaceCarIndex leRaceIndex;
+    NearestCarInfo      lTemp;
+    for (leRaceIndex = static_cast<EActiveRaceCarIndex>(mUsedRaceCars.GetFirstNonZeroBit()); leRaceIndex != -1;
+         leRaceIndex = static_cast<EActiveRaceCarIndex>(mUsedRaceCars.GetNextNonZeroBit(leRaceIndex)))
+    {
+        CGS_ASSERT_AT(lpaVehicleTeams != 0, "lpaVehicleTeams", CGS_ARTIST_FILE_BRNDIRECTORALLVEHICLEDATA_CPP, 134);
+        lTemp.meRaceCarIndex = leRaceIndex;
+        lTemp.mfDistance     = rw::math::vpu::MagnitudeSquared(GetPlayer().mRaceCarState.mTransform.GetW() - GetRaceCar(leRaceIndex).mRaceCarState.mTransform.GetW());
+        lTemp.miTeam         = lpaVehicleTeams[leRaceIndex];
+        maNearestRaceCarsToPlayer.Append(lTemp);
+    }
+    mbSorteddNearestRaceCarsToPlayer = false;
+}
 
 // ----------------------------------------------------------------------------
 // Out-of-line anchor KEPT from the earlier slice of this file (the

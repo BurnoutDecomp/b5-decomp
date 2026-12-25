@@ -264,9 +264,17 @@ public:
     void ReverseTravelDirection()      { Reverse(); }
 
 private:
-    static f32 KF_MAX_OCCLUSION_TIME;                 // DWARF class static; .data 0x82CDA760
+    // DWARF class statics; ARTIST .data 0x82CDA748..0x82CDA764.
+    static u32 KU_ROAD_RUNNER_TEST_PROBABILITY;
+    static u32 KU_LINE_TEST_PROBABILITY;
+    static f32 KF_PREDICTION_TIME_AHEAD_OF_FADE;
+    static f32 KF_AVOID_SPEED;
+    static f32 KF_FADE_OUT_TIME;
+    static f32 KF_SAFE_TIME_BEFORE_FADE_IN;
+    static f32 KF_MAX_OCCLUSION_TIME;
+    static f32 KF_SHAKE_BLENDING;
 
-    void PickNewMode();                               // :1113 (declaration-only)
+    void PickNewMode();                               // :1113
 
     // ===== LAYOUT (DWARF :230..:280; console offsets are provenance) =====
     const Parameters*              mpParameters;                    // :230  +0x014

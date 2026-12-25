@@ -204,326 +204,174 @@ void BehaviourGameplayBumper_SetParametersAnchor(
     lrBehaviour.SetParameters(lpParameters);
 }
 
-// ============================================================================================
-// BehaviourGameplayBumper::Update  @0x82226778   (686 insns, 0x82226778..0x8222722C)
-//
-// THE BUMPER CAMERA -- and, because SharedCameraContainer::GetSelectedGameplayCamera hands out
-// mGameplayBumper whenever mbLookbackOverride is set, THE REAR VIEW. It was never transcribed
-// and not even declared, so the vtable slot kept Behaviour::Update's default (return true,
-// touch nothing) and the camera froze wherever BehaviourHelper::Prepare left it. That is what
-// the owner saw the first time lookback could actually engage (b5 e82b28f5).
-//
-// PROVENANCE. Control flow and every scalar expression are transcribed from the ARTIST
-// Hex-Rays export (.ida-exports/BURNOUT_X360_ARTIST.XEX/0x82226778.json), which lifts the
-// scalar half exactly and leaves the VMX as __asm. The vector half is therefore written as the
-// OPERATIONS that asm performs, through this tree's own named helpers, rather than instruction
-// for instruction: a normalise, an orthonormal basis, a constant-angle yaw, and a transform
-// compose. Each is marked below with the asm range it stands for.
-//
-// The two asserts and their source lines are the console's own (:115, :179, :204), as is the
-// unconditional `return true` (li r3, 1 @0x82227214) -- including the invalid-parameters path,
-// which branches straight to it.
-// ============================================================================================
-bool BehaviourGameplayBumper::Update(Camera& lrCamera, const BehaviourSharedInfo& lrInfo)
+// ----------------------------------------------------------------------------
+// BehaviourGameplayBumper::Update @0x82226778 (DWARF .cpp:85) -- vtable slot 2. The eye sits on the front bumper (the rear one
+// while looking back) in a frame that stands on the front wheels' ground, and turns after it through one spring per angle.
+// ----------------------------------------------------------------------------
+bool BehaviourGameplayBumper::Update(Camera& lCamera, const BehaviourSharedInfo& lrSharedInfo)
 {
-    // @0x822267A0..0x822267DC
-    CGS_ASSERT_AT(mpParameters != 0, "Updating with no parameters", CGS_ARTIST_FILE, 115);   // :115
-    if (mpParameters == 0 || !mpParameters->mbIsValid)
+    CGS_ASSERT_AT(mpParameters != 0, "Updating with no parameters", CGS_ARTIST_FILE, 115);
+    if (!mpParameters->mbIsValid)
+    {
         return true;
+    }
 
-    const BrnPhysics::Vehicle::RaceCarState& lrCar = lrInfo.mPlayerInfo.mRaceCarState;
-    const Matrix44Affine& lrCarTransform = lrCar.mTransform;
+    Matrix44Affine lWheelPlaneMatrix;
+    Vector3        lvGroundNormal(0.0f, 0.0f, 0.0f);
 
-    // ---- 1. the surface the FRONT wheels are standing on -----------------------------------
-    // @0x822267E4..0x82226850. Each front wheel contributes its road normal only while it is
-    // actually on the ground; with neither grounded the car's own up axis stands in.
-    const BrnPhysics::Vehicle::Wheel::RoadContact& lrFrontL = lrCar.maWheels[0].mRoadContact;
-    const BrnPhysics::Vehicle::Wheel::RoadContact& lrFrontR = lrCar.maWheels[1].mRoadContact;
-
-    Vector3 lSurfaceUp;
-    lSurfaceUp.SetZero();
-    if (lrFrontL.mbIsOnGround)
-        lSurfaceUp = lSurfaceUp + lrFrontL.mNormal;
-    if (lrFrontR.mbIsOnGround)
-        lSurfaceUp = lSurfaceUp + lrFrontR.mNormal;
-    if (!lrFrontL.mbIsOnGround && !lrFrontR.mbIsOnGround)
-        lSurfaceUp = lrCarTransform.yAxis;
-
-    // @0x82226854..0x822268F4. `vandc` against the splatted sign mask is a per-lane absolute
-    // value; the compare is `vcmpgtfp.` against a splat of flt_82001770 (dumped: FLT_EPSILON)
-    // and the branch taken is the CR6 "none true" bit -- i.e. fall back only when NO lane
-    // exceeds it. The fallback is world up, built on the stack as {0, 1, 0}.
-    Vector3 lBlendedUp;
-    if (rw::math::fpu::Abs(lSurfaceUp.mV.x) > rw::math::fpu::EPSILON
-        || rw::math::fpu::Abs(lSurfaceUp.mV.y) > rw::math::fpu::EPSILON
-        || rw::math::fpu::Abs(lSurfaceUp.mV.z) > rw::math::fpu::EPSILON)
+    // The ground under the front wheels, or the car's own up when both are off it.
+    if (lrSharedInfo.mPlayerInfo.mRaceCarState.maWheels[0].mRoadContact.mbIsOnGround)
     {
-        lBlendedUp = rw::math::vpu::Normalize(lSurfaceUp);   // vrsqrtefp + two Newton steps
+        lvGroundNormal += lrSharedInfo.mPlayerInfo.mRaceCarState.maWheels[0].mRoadContact.mNormal;
+    }
+    if (lrSharedInfo.mPlayerInfo.mRaceCarState.maWheels[1].mRoadContact.mbIsOnGround)
+    {
+        lvGroundNormal += lrSharedInfo.mPlayerInfo.mRaceCarState.maWheels[1].mRoadContact.mNormal;
+    }
+    if (!lrSharedInfo.mPlayerInfo.mRaceCarState.maWheels[0].mRoadContact.mbIsOnGround
+        && !lrSharedInfo.mPlayerInfo.mRaceCarState.maWheels[1].mRoadContact.mbIsOnGround)
+    {
+        lvGroundNormal = lrSharedInfo.mPlayerInfo.mRaceCarState.mTransform.Up();
+    }
+
+    if (!rw::math::vpu::IsZero(lvGroundNormal))
+    {
+        lvGroundNormal = rw::math::vpu::Normalize(lvGroundNormal);
     }
     else
     {
-        {
-            const Vector3 lAggregateValue(0.0f, 1.0f, 0.0f);
-            lBlendedUp = lAggregateValue;
-        }
+        lvGroundNormal.Set(0.0f, 1.0f, 0.0f);
     }
 
-    // ---- 2. lean that surface back toward the car's own up ---------------------------------
-    // @0x82226900..0x82226960:  vsubfp(carUp, surfaceUp) then vmaddcfp128 against a splat of
-    // unk_82008758 (dumped: 0.6f) with the surface up as the addend -- a plain lerp.
-    const f32 KF_UP_BLEND_TOWARD_CAR = 0.6f;                     // unk_82008758, dumped
-    lBlendedUp = lBlendedUp
-               + (lrCarTransform.yAxis - lBlendedUp) * KF_UP_BLEND_TOWARD_CAR;
+    static const f32 KF_STEERING_LERP_FACTOR = 0.6f;   // 0x82008758
+    VecFloat         lvfLerpAmount(KF_STEERING_LERP_FACTOR);
+    lvGroundNormal = rw::math::vpu::Lerp(lvGroundNormal, lrSharedInfo.mPlayerInfo.mRaceCarState.mTransform.Up(), lvfLerpAmount);
 
-    // ---- 3. the orthonormal frame the camera starts from -----------------------------------
-    // @0x82226964..0x82226A4C. The console open-codes it: two cross products (the vpermwi128
-    // 0x63 swizzles) with a vrsqrtefp normalise between them, against the car's forward
-    // (mTransform.zAxis) and the blended up. Written here as those operations.
-    Vector3 lForward = lrCarTransform.zAxis;
-    Vector3 lRight   = rw::math::vpu::Normalize(rw::math::vpu::Cross(lBlendedUp, lForward));
-    Vector3 lUp      = rw::math::vpu::Cross(lForward, lRight);
+    lWheelPlaneMatrix.SetIdentity();
+    lWheelPlaneMatrix.Up()    = lvGroundNormal;
+    lWheelPlaneMatrix.Right() = rw::math::vpu::Normalize(rw::math::vpu::Cross(lWheelPlaneMatrix.Up(), lrSharedInfo.mPlayerInfo.mRaceCarState.mTransform.At()));
+    lWheelPlaneMatrix.At()    = rw::math::vpu::Cross(lWheelPlaneMatrix.Right(), lWheelPlaneMatrix.Up());
+    lWheelPlaneMatrix.Pos()   = lrSharedInfo.mPlayerInfo.mRaceCarState.mTransform.Pos();
 
-    // The BASIS the frame is composed with at the end: right / up / forward (v126 / v127 /
-    // v122) seated at the car (v120 <- mTransform.wAxis @+0x280). The Euler target below is
-    // measured on THIS matrix (EulerAnglesZXYFromMatrix44Affine(v173) @0x82226C24).
-    Matrix44Affine lCarBasis;
-    lCarBasis.xAxis = lRight;
-    lCarBasis.yAxis = lUp;
-    lCarBasis.zAxis = lForward;
-    lCarBasis.wAxis = lrCarTransform.wAxis;
-    // The camera FRAME starts as the IDENTITY (v169 / v170 / v171 <- (1,0,0) / (0,1,0) /
-    // (0,0,1), the stack constants v160.. / v168 / v156..): it only ever carries the unsprung
-    // residual rotation, the lookback half-turn and the LOCAL eye offset, and the basis turns
-    // it into world space in the vmaddfp128 ladder @0x82226EC4. (Until 2026-09-17 this frame
-    // was built from the world axes AND then multiplied by the car transform -- the car's
-    // rotation applied twice, i.e. the 'front camera points at a fixed world direction' the
-    // owner reported.)
-    Matrix44Affine lCameraFrame;
+    lCamera.GetState().SetFlag(CameraState::E_FLAG_VALID, true);
+
+    Matrix44Affine lCameraMatrix;
+    lCameraMatrix.SetIdentity();
+
+    Vector3 lTargetCameraAngles = Utils::EulerAnglesZXYFromMatrix44Affine(lWheelPlaneMatrix, &mLastCameraAngles);
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(lTargetCameraAngles), "IsValid(lTargetCameraAngles)", CGS_ARTIST_FILE, 179);
+
+    Vector3 lSpring;
+    if (!lrSharedInfo.mPlayerInfo.mRaceCarState.mbResetCarTransform)
     {
-        const Vector3 lAggregateValue(1.0f, 0.0f, 0.0f);
-        lCameraFrame.xAxis = lAggregateValue;
-    }
-    {
-        const Vector3 lAggregateValue(0.0f, 1.0f, 0.0f);
-        lCameraFrame.yAxis = lAggregateValue;
-    }
-    {
-        const Vector3 lAggregateValue(0.0f, 0.0f, 1.0f);
-        lCameraFrame.zAxis = lAggregateValue;
-    }
-    {
-        const rw::math::vpu::VectorIntrinsic lAggregateValueLanes = { 0.0f, 0.0f, 0.0f, 1.0f };
-        const Vector3 lAggregateValue(lAggregateValueLanes);
-        lCameraFrame.wAxis = lAggregateValue;
-    }
-
-    // @0x8222691C..0x82226994: `ld r7, 0x140(camera)` / `ori r6, r7, 2` / `std r6, 0x140` --
-    // the camera's own state-flag word gains bit 1 for this frame.
-    lrCamera.GetState().SetFlag(CameraState::E_FLAG_VALID, true);
-
-    // ---- 4. the angles that frame implies --------------------------------------------------
-    // @0x82226A50. lpLastAngles disambiguates the near-vertical branch toward last frame's
-    // answer; the epsilon is flt_82002138 (dumped 0.01f), which is this helper's own default.
-    const Vector3 lTargetCameraAngles =
-        Utils::EulerAnglesZXYFromMatrix44Affine(lCarBasis, &mLastCameraAngles, 0.0099999998f);
-
-    // @0x82226A54..0x82226ADC -- three per-lane self-compares (vcmpeqfp., the NaN test).
-    CGS_ASSERT_AT(rw::math::vpu::IsValid(lTargetCameraAngles), "IsValid(lTargetCameraAngles)", CGS_ARTIST_FILE, 179);  // :179
-
-    // ---- 5. the springs --------------------------------------------------------------------
-    // @0x82226AE0..0x82226B30. While the car is crashing every axis springs at 1 (the camera
-    // is pinned to the target); otherwise each axis uses its authored rate, and ROLL is scaled
-    // by a tenth (`lfs +0x20` then fmuls against flt_82004014, dumped 0.1f).
-    const f32 KF_ROLL_SPRING_SCALE = 0.1f;                       // flt_82004014, dumped
-    Vector3 lSprings;
-    if (lrCar.mbResetCarTransform)                                 // sharedInfo +0x4AE
-    {
-        {
-            const Vector3 lAggregateValue(1.0f, 1.0f, 1.0f);
-            lSprings = lAggregateValue;
-        }
+        const f32 KF_STEERING_DAMPENING_FACTOR = 0.1f;   // 0x82004014
+        lSpring.Set(mpParameters->mfPitchSpring, mpParameters->mfYawSpring, mpParameters->mfRollSpring * KF_STEERING_DAMPENING_FACTOR);
     }
     else
     {
-        {
-            const Vector3 lAggregateValue(mpParameters->mfPitchSpring,
-                                                  mpParameters->mfYawSpring,
-                                                  mpParameters->mfRollSpring * KF_ROLL_SPRING_SCALE);
-            lSprings = lAggregateValue;
-        }
+        lSpring.Set(1.0f, 1.0f, 1.0f);
     }
-    const Vector3 lOneMinusSprings = Vector3(1.0f, 1.0f, 1.0f) - lSprings;
+    Vector3 lInverseSpring = Vector3(1.0f, 1.0f, 1.0f) - lSpring;
 
-    // @0x82226B64 -- sub_82222598, which splats three lanes through the scalar
-    // Utils::GetSmallestDifferenceBetweenRadAngles @0x821F8988.
-    Vector3 lCameraDiffAngles =
-        Utils::GetSmallestDifferenceBetweenRadAngles(mLastCameraAngles, lTargetCameraAngles);
-    CGS_ASSERT_AT(rw::math::vpu::IsValid(lCameraDiffAngles), "IsValid(lCameraDiffAngles)", CGS_ARTIST_FILE, 204);      // :204
+    Vector3 lCameraDiffAngles = Utils::GetSmallestDifferenceBetweenRadAngles(mLastCameraAngles, lTargetCameraAngles);
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(lCameraDiffAngles), "IsValid(lCameraDiffAngles)", CGS_ARTIST_FILE, 204);
 
-    // ---- 6. the acceleration the camera pitches against ------------------------------------
-    // @0x82226BF0..0x82226C2C, transcribed from the Hex-Rays scalar line verbatim: a one-pole
-    // low-pass on (this frame's speed - last frame's speed).
-    mfDampenedAcceleration =
-        ((lrCar.mfSpeedMPH - mfLastSpeed) - mfDampenedAcceleration)
-            * mpParameters->mfAccelerationDampening
-        + mfDampenedAcceleration;
+    // The nose dips and lifts with the car's acceleration.
+    f32 lfAcceleration     = lrSharedInfo.mPlayerInfo.mRaceCarState.mfSpeedMPH - mfLastSpeed;
+    mfDampenedAcceleration = rw::math::fpu::Lerp(mfDampenedAcceleration, lfAcceleration, mpParameters->mfAccelerationDampening);
+    lCameraDiffAngles.X() += mpParameters->mfAccelerationResponse * mfDampenedAcceleration;
 
-    // @0x82226C40..0x82226C50: the response lands on the PITCH lane only (`vrlimi128 v0, v13,
-    // 8, 0` inserts lane 0 of the broadcast into the diff angles).
-    lCameraDiffAngles.mV.x += mpParameters->mfAccelerationResponse * mfDampenedAcceleration;
-
-    // ---- 7. LOOKBACK: swing the frame through half a turn -----------------------------------
-    // @0x82226C54..0x82226E14, gated on sharedInfo +0x26 == mRotationController.mbIsLookback.
-    // The console feeds the CONSTANT flt_82004964 (dumped: -pi) through the inlined
-    // XMVectorSinCos polynomial and rotates the frame's xAxis and zAxis by the result --
-    //     xAxis' = xAxis*cos - zAxis*sin
-    //     zAxis' = xAxis*sin + zAxis*cos
-    // -- which for -pi is exactly a 180-degree yaw about the frame's up. THIS is the rear view.
-    const bool lbLookback = lrInfo.mRotationController.IsLookback();
-    if (lbLookback)
+    if (lrSharedInfo.mRotationController.IsLookback())
     {
-        const f32 KF_LOOKBACK_YAW_RADS = -rw::math::fpu::PI;   // flt_82004964, dumped
-        const f32 lfCos = rw::math::fpu::Cos(KF_LOOKBACK_YAW_RADS);
-        const f32 lfSin = rw::math::fpu::Sin(KF_LOOKBACK_YAW_RADS);
-
-        const Vector3 lRotatedX = lCameraFrame.xAxis * lfCos - lCameraFrame.zAxis * lfSin;
-        const Vector3 lRotatedZ = lCameraFrame.xAxis * lfSin + lCameraFrame.zAxis * lfCos;
-        lCameraFrame.xAxis = lRotatedX;
-        lCameraFrame.zAxis = lRotatedZ;
+        lCameraMatrix = rw::math::vpu::RotateAroundYAxis(lCameraMatrix, VecFloat(-rw::math::fpu::PI));   // 0x82004964
     }
 
-    // ---- 8. where the eye sits ---------------------------------------------------------------
-    // @0x82226E18..0x82226EB8. The Z reach is (mHalfExtent.z - mfZOffset), measured from the
-    // REAR corner of the car's AABB while looking back and from the FRONT corner otherwise --
-    // so the rear view rides the back bumper. Y is the authored offset; X is zero.
-    const f32 lfZReach = lrCar.mHalfExtent.mV.z - mpParameters->mfZOffset;
-    const f32 lfEyeZ = lbLookback ? (lrInfo.mPlayerInfo.mAABB.mMin.mV.z + lfZReach)
-                                  : (lrInfo.mPlayerInfo.mAABB.mMax.mV.z - lfZReach);
-
+    lCameraMatrix.Pos().SetY(mpParameters->mfYOffset);
+    VecFloat lZOffsetDistanceFromFront = lrSharedInfo.mPlayerInfo.mRaceCarState.mHalfExtent.Z() - mpParameters->mfZOffset;
+    if (lrSharedInfo.mRotationController.IsLookback())
     {
-        const rw::math::vpu::VectorIntrinsic lAggregateValueLanes = { 0.0f, mpParameters->mfYOffset, lfEyeZ, 1.0f };
-        const Vector3 lAggregateValue(lAggregateValueLanes);
-        lCameraFrame.wAxis = lAggregateValue;
+        VecFloat lMirroredOffset = lrSharedInfo.mPlayerInfo.mAABB.mMin.Z() + lZOffsetDistanceFromFront;
+        lCameraMatrix.Pos().SetZ(lMirroredOffset);
     }
-
-    // [DIAG] NOT IN THE X360 BINARY -- BRN_CAM_INPUT_DIAG. The eye's inputs, every 60th call.
+    else
     {
-        static u32 suEyeCalls = 0;
+        VecFloat lOffset = lrSharedInfo.mPlayerInfo.mAABB.mMax.Z() - lZOffsetDistanceFromFront;
+        lCameraMatrix.Pos().SetZ(lOffset);
     }
 
-    // @0x82226EB0/0x82226EBC -- the sprung angles are carried forward, and the frame is turned
-    // back by the UNsprung remainder (`vxor` against the sign mask is the negation).
-    mLastCameraAngles = mLastCameraAngles + rw::math::vpu::Mult(lCameraDiffAngles, lSprings);
-    const Vector3 lResidualAngles = rw::math::vpu::Mult(
-        Vector3(0.0f, 0.0f, 0.0f) - lCameraDiffAngles, lOneMinusSprings);
+    mLastCameraAngles += rw::math::vpu::Mult(lCameraDiffAngles, lSpring);
+    Utils::RotateMatrix44AffineByEulerAnglesZXY(lCameraMatrix, rw::math::vpu::Mult(-lCameraDiffAngles, lInverseSpring));
 
-    // @0x82226EC0
-    Utils::RotateMatrix44AffineByEulerAnglesZXY(lCameraFrame, lResidualAngles);
+    lCamera.SetTransform(rw::math::vpu::Mult(lCameraMatrix, lWheelPlaneMatrix));
+    lCamera.ValidateTransformWithDebugInfo();
 
-    // ---- 9. compose into world space and publish --------------------------------------------
-    // @0x82226EC4..0x82226F80 -- the vmaddfp128 ladder over v126/v127/v120 is the frame times
-    // the car's transform, row by row; the console then validates what it wrote.
-    lrCamera.mTransform = rw::math::vpu::Mult(lCameraFrame, lCarBasis);   // frame x [right, up, forward, carPos]
-    lrCamera.ValidateTransformWithDebugInfo();
+    mfLastSpeed = lrSharedInfo.mPlayerInfo.mRaceCarState.mfSpeedMPH;
 
-    // ---- 10. the FOV -------------------------------------------------------------------------
-    // @0x82226F84..0x82226FB8. The boosted FOV is the authored one plus the director's own
-    // temp-boost amount scaled by flt_820054CC (dumped 20.0f), and the frame's FOV is a lerp
-    // from the resting FOV toward it by mfSpeedRatio.
-    mfLastSpeed = lrCar.mfSpeedMPH;                               // stfs 0x42C -> this+0x820
+    f32 lfAdditionalBoostFOV = lrSharedInfo.mfTempFOVBoostAmount * 20.0f;   // 0x820054CC
+    f32 lfFOV                = rw::math::fpu::Lerp(mpParameters->mfFOV, mpParameters->mfBoostFOV + lfAdditionalBoostFOV, lrSharedInfo.mfSpeedRatio);
+    lCamera.SetFOV(lfFOV);
 
-    const f32 KF_FOV_BOOST_SCALE = 20.0f;                         // flt_820054CC, dumped
-    const f32 lfBoostedFOV =
-        lrInfo.mfTempFOVBoostAmount * KF_FOV_BOOST_SCALE + mpParameters->mfBoostFOV;
-    lrCamera.SetFOV((lfBoostedFOV - mpParameters->mfFOV) * lrInfo.mfSpeedRatio
-                    + mpParameters->mfFOV);
-
-    // ---- 11. the jump latch and the impact-shake floor -----------------------------------------
-    // @0x82226FC4..0x822270EC, read from the asm (Hex-Rays drops every fsel operand here). The
-    // same latch BehaviourGameplayExternal::UpdateJumping carries, minus its dutch/yaw drift:
-    // all four wheels off the road, the above-ground query invalid or >= 1.0 m, and airtime
-    // running -> jumping; the frame the latch drops, the landing feeds the shake floor with
-    // min(airtime, 2.0) * 3.0 (flt_82001D9C / flt_82004270, both dumped).
-    // KF_IMPACT_FORCE_SCALE: the literal at its uses: no DWARF name, ARTIST loads the value from the shared literal pool, and one name could not be defined in several unity members (0x82004270)
+    // A landing shakes the camera by the time spent in the air.
     {
         bool lbAllWheelsOffGround = true;
-        for (s32 liWheel = 0; liWheel < 4; ++liWheel)
+        s32  liWheel;
+        for (liWheel = 0; liWheel < 4; ++liWheel)
         {
-            lbAllWheelsOffGround = lbAllWheelsOffGround
-                                && !lrCar.maWheels[liWheel].mRoadContact.mbIsOnGround;
+            if (lrSharedInfo.mPlayerInfo.mRaceCarState.maWheels[liWheel].mRoadContact.mbIsOnGround)
+            {
+                lbAllWheelsOffGround = false;
+            }
         }
-        const bool lbHighEnough = !lrCar.mAboveGroundTestResult.mbValid
-                                || lrCar.mAboveGroundTestResult.mfVerticalDistance >= 1.0f;
-        if (lrCar.mfTimeInAir > 0.0f && lbHighEnough && lbAllWheelsOffGround)
+
+        bool lbHighEnough = true;
+        if (lrSharedInfo.mPlayerInfo.mRaceCarState.mAboveGroundTestResult.mbValid
+            && lrSharedInfo.mPlayerInfo.mRaceCarState.mAboveGroundTestResult.mfVerticalDistance < 1.0f)
         {
-            mbJumping = true;                                     // stb 1, +0x1C
+            lbHighEnough = false;
+        }
+
+        if (lrSharedInfo.mPlayerInfo.mRaceCarState.mfTimeInAir > 0.0f && lbHighEnough && lbAllWheelsOffGround)
+        {
+            mbJumping = true;
         }
         else if (mbJumping)
         {
-            mbJumping = false;                                    // stb 0, +0x1C
-            const f32 lfImpactForce =
-                ((lrCar.mfTimeInAir >= 2.0f) ? 2.0f : lrCar.mfTimeInAir) * 3.0f;
-            mfImpactShakeFactor = (mfImpactShakeFactor >= lfImpactForce) ? mfImpactShakeFactor
-                                                                         : lfImpactForce;
-        }
+            mbJumping = false;
 
-        // @0x82227074..0x822270EC -- the running floor: the hardest impact's square root scaled
-        // by flt_82008718 (0.0002), and below 40 mph (flt_82004D0C) by |speed| * 0.025 as well
-        // (flt_82008714); clamped to [0, 0.7] (flt_82004C68), never below the carried factor,
-        // and the whole thing decays 6% a frame (flt_820047B8). Each fsel is spelled as the
-        // compare it encodes: fsel(a, b, c) == (a >= 0) ? b : c.
-        const f32 lfSpeedAbs = rw::math::fpu::Abs(lrCar.mfSpeedMPH);
-        f32 lfFloor = sqrtf(lrInfo.mPlayerInfo.mfHardestImpact) * 0.00019999999f;
-        if (lfSpeedAbs < 40.0f)
-        {
-            lfFloor = lfSpeedAbs * lfFloor * 0.025f;
+            static const f32 kfImpactScale = 3.0f;   // 0x82004270
+            f32       lfImpactForce = rw::math::fpu::Min(lrSharedInfo.mPlayerInfo.mRaceCarState.mfTimeInAir, 2.0f) * kfImpactScale;
+            mfImpactShakeFactor     = rw::math::fpu::Max(mfImpactShakeFactor, lfImpactForce);
         }
-        lfFloor = (-lfFloor >= 0.0f) ? 0.0f : lfFloor;                          // fsel @0x822270C8
-        lfFloor = (0.69999999f - lfFloor >= 0.0f) ? lfFloor : 0.69999999f;      // fsel @0x822270D4
-        lfFloor = (mfImpactShakeFactor - lfFloor >= 0.0f) ? mfImpactShakeFactor  // fsel @0x822270E0
-                                                          : lfFloor;
-        mfImpactShakeFactor = -lfFloor * 0.059999999f + lfFloor;                // fmadds @0x822270E8
     }
 
-    // ---- 12. the impact shake ------------------------------------------------------------------
-    // @0x822270B8..0x82227154. The timestep-type tripwire is the console's own assert; the shake
-    // runs on the authored impact parameters (Parameters +0x38), the shared random stream, the
-    // behaviour's timestep times flt_82004C88 (8.0) and the factor times 3.0 -- the argument
-    // order is the one CameraShake::Update declares (f1 = the timestep slot, f2 = the amplitude).
-    CGS_ASSERT_AT(GetTimestepType() > BrnDirector::Timestep::E_TIMESTEP_INVALID
-               && GetTimestepType() < BrnDirector::Timestep::E_TIMESTEP_COUNT,
-               "leType > E_TIMESTEP_INVALID && leType < E_TIMESTEP_COUNT", "..\\..\\..\\GameSource\\Director/Utils/BrnDirectorTimestep.h", 78);
-    const f32 KF_IMPACT_SHAKE_FREQ_MUL = 8.0f;                    // flt_82004C88, dumped
-    mImpactShake.Update(lrCamera.mTransform,
-                        mpParameters->mImpactShakeParams,
-                        *lrInfo.mpRandom,
-                        lrInfo.GetTimestep(GetTimestepType()) * KF_IMPACT_SHAKE_FREQ_MUL,
-                        mfImpactShakeFactor * 3.0f);
-
-    // ---- 13. the camera-state flags and the per-frame shake request ---------------------------
-    // @0x82227158..0x822271F0. NEW_THIS_FRAME follows a lookback EDGE on the shared 2D
-    // controller (its bytes +0x25 / +0x26); then the four flags this camera always raises --
-    // HIDE_PLAYER (the bumper view draws no car), SMALL_NEAR_CLIP, RACING_GAMEPLAY_CAMERA and
-    // BUMPER_CAM -- and the effects block's shake request {0.0, 0.2, type 1, curve 0}.
-    // THIS TAIL WAS THE FRONT-CAMERA BUG (2026-09-17): without HIDE_PLAYER the world drew the
-    // player car around an eye that sits INSIDE it (eyeZ == mfZOffset == 1.3 m, by the
-    // console's own arithmetic above), so the bumper view showed the shell from within.
+    // So does the hardest impact of the frame, less at low speed.
+    f32       lfImpactForce              = lrSharedInfo.mPlayerInfo.mfHardestImpact;
+    const f32 kfScaleBumperImpact        = 0.0002f;   // 0x82008718
+    const f32 kfMaxBumperImpactOutput    = 0.7f;      // 0x82004C68
+    const f32 kfImpactDampeningSpeedRange = 40.0f;    // 0x82004D0C
+    lfImpactForce = rw::math::fpu::Sqrt(lfImpactForce) * kfScaleBumperImpact;
+    f32 lfAbsSpeed = rw::math::fpu::Abs(lrSharedInfo.mPlayerInfo.mRaceCarState.mfSpeedMPH);
+    if (lfAbsSpeed < kfImpactDampeningSpeedRange)
     {
-        const bool lbLookbackEdge = lrInfo.mRotationController.IsStartingLookbackThisFrame()
-                                 || lrInfo.mRotationController.IsEndingLookbackThisFrame();
-        if (lbLookbackEdge)
-            lrCamera.GetState().SetFlag(CameraState::E_FLAG_NEW_THIS_FRAME, true);
-        else
-            lrCamera.GetState().ClearFlag(CameraState::E_FLAG_NEW_THIS_FRAME);
-        lrCamera.GetState().SetFlag(CameraState::E_FLAG_HIDE_PLAYER, true);              // | 4
-        lrCamera.GetState().SetFlag(CameraState::E_FLAG_SMALL_NEAR_CLIP, true);          // | 0x10000
-        lrCamera.GetState().SetFlag(CameraState::E_FLAG_RACING_GAMEPLAY_CAMERA, true);   // | 8
-        lrCamera.GetState().SetFlag(CameraState::E_FLAG_BUMPER_CAM, true);               // | 0x10
-        lrCamera.SetImpactShake(0.0f, 0.2f, 1);                   // +0xAC / +0xB0 / +0xB4
-        lrCamera.mEffects.mu8BlendCurve = 0;                      // stb 0, +0xB5
+        lfImpactForce = lfImpactForce * lfAbsSpeed / kfImpactDampeningSpeedRange;
     }
+    lfImpactForce       = rw::math::fpu::Clamp(lfImpactForce, 0.0f, kfMaxBumperImpactOutput);
+    mfImpactShakeFactor = rw::math::fpu::Max(mfImpactShakeFactor, lfImpactForce);
+    mfImpactShakeFactor = rw::math::fpu::Lerp(mfImpactShakeFactor, 0.0f, 0.06f);   // 0x820047B8
 
-    return true;                                                  // li r3, 1 @0x82227214
+    mImpactShake.Update(lCamera.mTransform, mpParameters->mImpactShakeParams, *lrSharedInfo.mpRandom,
+                        lrSharedInfo.GetTimestep().Get(GetTimestepType()) * 8.0f, mfImpactShakeFactor * 3.0f);   // 0x82004C88, 0x82004270
+
+    bool lbJustStartedOrEndedLookback = lrSharedInfo.mRotationController.IsStartingLookbackThisFrame()
+                                     || lrSharedInfo.mRotationController.IsEndingLookbackThisFrame();
+    lCamera.GetState().SetFlag(CameraState::E_FLAG_NEW_THIS_FRAME, lbJustStartedOrEndedLookback);
+    lCamera.GetState().SetFlag(CameraState::E_FLAG_HIDE_PLAYER, true);
+    lCamera.GetState().SetFlag(CameraState::E_FLAG_SMALL_NEAR_CLIP, true);
+    lCamera.GetState().SetFlag(CameraState::E_FLAG_RACING_GAMEPLAY_CAMERA, true);
+    lCamera.GetState().SetFlag(CameraState::E_FLAG_BUMPER_CAM, true);
+    lCamera.GetEffects().mMotionBlurData.Set(true, false, 0.0f, 0.2f);   // 0x82004744
+
+    return true;
 }
 
 } // namespace Camera

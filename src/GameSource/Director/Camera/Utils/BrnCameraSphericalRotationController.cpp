@@ -32,8 +32,9 @@ namespace
     const f32 KF_PITCH_SPEED           = 45.0f;
     const f32 KF_YAW_RETURN_RATE       = 0.075f;
     const f32 KF_PITCH_CENTERING_RATE  = 0.05f;
-    const f32 KF_YAW_MAX               = 179.0f;
-    const f32 KF_YAW_MIN               = -179.0f;
+    // DWARF .h:129 / :130 declare the yaw limits `extern`: Update loads them again at each use (0x82001B3C / 0x82001B40).
+    extern const f32 KF_YAW_MAX        = 179.0f;
+    extern const f32 KF_YAW_MIN        = -179.0f;
     const f32 KF_YAW_MAX_DAMPENING     = 10.0f;
     const f32 KF_YAW_MIN_DAMPENING     = -10.0f;
     const f32 KF_PITCH_DAMPENING_RANGE = 8.0f;
@@ -94,14 +95,14 @@ void CameraSphericalRotationController::Update(f32 lfTimestep, const Vector2 lSt
             f32 lfAdjustedYawSpeed = 750.0f;        // :143
             if (mfYawDegs > 169.0f)
             {
-                lfAdjustedYawSpeed = rw::math::fpu::Lerp(750.0f, 0.0f, 1.0f - rw::math::fpu::Abs(179.0f - mfYawDegs) * 0.1f);
+                lfAdjustedYawSpeed = rw::math::fpu::Lerp(750.0f, 0.0f, 1.0f - rw::math::fpu::Abs(KF_YAW_MAX - mfYawDegs) * 0.1f);
             }
             else if (mfYawDegs < -169.0f)
             {
-                lfAdjustedYawSpeed = rw::math::fpu::Lerp(750.0f, 0.0f, 1.0f - rw::math::fpu::Abs(-179.0f - mfYawDegs) * 0.1f);
+                lfAdjustedYawSpeed = rw::math::fpu::Lerp(750.0f, 0.0f, 1.0f - rw::math::fpu::Abs(KF_YAW_MIN - mfYawDegs) * 0.1f);
             }
             mfYawDegs += lStick.X() * lfAdjustedYawSpeed * lfTimestep;
-            mfYawDegs = rw::math::fpu::Clamp(mfYawDegs, -179.0f, 179.0f);
+            mfYawDegs = rw::math::fpu::Clamp(mfYawDegs, KF_YAW_MIN, KF_YAW_MAX);
         }
         mfYawVelocity = (mfYawDegs - lfOldYawDegs) / lfTimestep;
 

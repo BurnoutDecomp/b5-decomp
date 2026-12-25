@@ -9,9 +9,7 @@
 //   BehaviourRoadRunner::Reverse             (BrnBehaviourRoadRunner.h:331, inlined on console)
 //   BehaviourRoadRunner::GetName             @0x821FB130
 //   BehaviourRoadRunner::GetParameters / SetParameters
-//   BehaviourRoadRunner::Update              @0x82247E98   -- seed + advance + placement + BANK
-//                                                            (the fixation / collision-probe /
-//                                                             shake refinements are still gated)
+//   BehaviourRoadRunner::Update              @0x82247E98
 //   BehaviourRoadRunner::PostCollisionUpdate @0x8220F850
 //   TrafficLaneTruck::GetTransform           @0x821F53D8
 //   TrafficLaneTruck::GetLocalAngularVelocity@0x821F5470
@@ -34,7 +32,10 @@
 #include "rw/math/vpu/matrix44affine_operation.h"               // SLerp / Mult / InverseOfMatrixWithOrthonormal3x3
 #include "rw/math/fpu/scalar_operation.h"                       // rw::math::fpu::IsZero (the timestep guard)
 #include <cmath>                                                // std::floor (the lane walkers)
-#include "GameShared/GameClasses/Development/Log/CgsLog.h"      // the lane-seated diagnostic
+#include "GameShared/GameClasses/Numeric/CgsReciprocal.h"       // NewtonRaphsonReciprocal (the fixation box)
+#include "GameSource/Director/Utils/BrnSceneQueryInterface.h"   // LineTestNearest / LineTestFine
+#include "GameSource/World/BrnEntityTypes.h"                    // E_ENTITYTYPE_TRAFFIC_VEHICLE
+#include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficVehicle.h"   // GetVehicleSpecies
 
 namespace BrnDirector
 {
@@ -770,243 +771,248 @@ void BehaviourRoadRunner::Reverse()
     mTrafficLaneTruck.SetSpeed(mTrafficLaneTruck.GetSpeed() * -1.0f);  // +0x0A0 (truck +0x80)
 }
 
+// The class statics (DWARF BrnBehaviourRoadRunner.h, private), in ARTIST's .data order.
+u32 BehaviourRoadRunner::KU_ROAD_RUNNER_TEST_PROBABILITY  = 2;       // 0x82CDA748 (percent)
+u32 BehaviourRoadRunner::KU_LINE_TEST_PROBABILITY         = 10;      // 0x82CDA74C (percent)
+f32 BehaviourRoadRunner::KF_PREDICTION_TIME_AHEAD_OF_FADE = 0.5f;    // 0x82CDA750
+f32 BehaviourRoadRunner::KF_AVOID_SPEED                   = 60.0f;   // 0x82CDA754
+f32 BehaviourRoadRunner::KF_FADE_OUT_TIME                 = 1.0f;    // 0x82CDA758
+f32 BehaviourRoadRunner::KF_SAFE_TIME_BEFORE_FADE_IN      = 1.0f;    // 0x82CDA75C
+f32 BehaviourRoadRunner::KF_MAX_OCCLUSION_TIME            = 4.0f;    // 0x82CDA760
+f32 BehaviourRoadRunner::KF_SHAKE_BLENDING                = 0.03f;   // 0x82CDA764
+
 // ============================================================================
-// BehaviourRoadRunner::Update @0x82247E98 -- vtable slot 2, the per-frame camera producer.
-//
-// ⚠️ THE PREPARED LEG IS A DOCUMENTED QUIET GATE. The un-prepared leg below is REAL and is,
-// today, the branch the console itself would take.
-//
-// Console shape:
-//     if (mbHasFailed) return true;                                     // early-out, frame 2+
-//     if (!mbIsPrepared)
-//     {
-//         if (!mTrafficLaneTruck.Prepare(*lrInfo.mpWorldMap, lrInfo.<+0x280>))
-//         { Behaviour::Fail(lrCamera, ValidityAccount::E_FAILED_COULDNT_FIND_ROADSIDE); return true; }                // <-- TODAY'S BRANCH
-//         <first-frame mode seed>; mbIsPrepared = true;
-//     }
-//     <~280 lines: the two diagonal near-clip line tests, the collision timers, the height
-//      smoother, TrafficLaneTruck::Update, camera = truck transform + up*height + right*2.25,
-//      SetFOV(95), a VMX sin/cos banking-roll pipeline, the fixation SLerp, the fixation
-//      acquisition + occlusion probes, and the camera-shake concat>
-//     return true;                                                       // always
-//
-// WHY THE PREPARED LEG IS GATED, precisely:
-//   1. ⭐ THE DATA IS NOT THERE. TrafficLaneTruck::Prepare @0x82247A08 calls
-//      WorldMap::GetLanePositionNearestPoint @0x8221CE98, which reads the world's TRAFFIC DATA
-//      (BrnTraffic::TrafficData -> Pvs::GetHullIndexForPoint -> hull rungs) and leaves
-//      mLanePosition.mbValid == 0 when there is none. WorldMap::LoadData @0x8225F5A0 is itself
-//      a documented gate (the GameDataEvent request RECORD SHAPE is unproven -- see
-//      Utils/BrnDirectorWorldMap.cpp), so GetTrafficData() returns null and the truck's Prepare
-//      fails. Every lane-walk entry point additionally asserts
-//      `worldMap->meLoadingState == E_LOADING_STATE_LOADED`, which that same gate never sets.
-//      ⇒ THE CONSOLE WOULD TAKE THE FAIL BRANCH TOO. The gated leg is unreachable today even in
-//        principle, so gating it costs nothing.
-//   2. The banking block is a genuine VMX lane pipeline (~40 vmaddfp against the coefficient
-//      tables at unk_82000BD0..C20 computing sin and cos in separate lanes, then a vperm128 /
-//      vrlimi128 assembly of a roll matrix), and so are the normalise-with-Newton-Raphson
-//      blocks feeding the two line tests. The project rules forbid paraphrasing those scalar-wise.
-//   3. It needs LineTestNearestPostBox / LineTestFinePostBox interiors, Utils::CameraShake,
-//      Utils::CreateLookAt / SineLerp / CalcNearClipCorners, SceneQueryInterface::LineTestNearest
-//      / LineTestFine, and WorldMap::GetInterestingPointNear -- none of which is homed.
-//
-// CONSEQUENCE, stated plainly: the road-runner behaviour allocates, constructs and prepares,
-// the attract state advances to E_STATE_ACTIVE, and the behaviour then FAILS on its first
-// Update with ValidityAccount reason 6 -- exactly as retail would with no traffic data loaded.
-// The camera it produces stays the one BehaviourHelper::Prepare constructed.
-// ⚠️ CONDUCTOR: that means the published attract camera is a DEFAULT-CONSTRUCTED camera at the
-// origin. Do NOT call Arbitrator::SetDoAttractMode(true) in a build where the world streams off
-// the director camera until the traffic data loads -- a frozen eye outside the city footprint
-// empties the PVS set (the streaming wave's documented regression).
-//
-// DELETE-WHEN: WorldMap::LoadData's GameDataEvent record shape is settled AND the three items
-// above are homed. Item 1 is the real blocker and it is the LAST MILE to a moving fly-by.
+// BehaviourRoadRunner::PickNewMode (DWARF .cpp:1113) -- E_MODE_LOW_SLOW is the only mode below E_MODE_COUNT. ARTIST expands
+// both calls in Update (0x82247F28..0x82247F50, 0x82248670..0x8224868C).
 // ============================================================================
-bool BehaviourRoadRunner::Update(Camera& lrCamera, const BehaviourSharedInfo& lrInfo)
+inline void BehaviourRoadRunner::PickNewMode()
+{
+    meMode            = E_MODE_LOW_SLOW;
+    mfCurrentModeTime = 0.0f;
+
+    mfCurrentModeDuration = 30.0f;                 // 0x82004F5C
+    mHeight.SetTarget(4.0f);                       // 0x82004EF4
+    mfDesiredSpeed        = mfDirection * 3.0f;    // 0x82004270
+    mfDesiredBankingScale = 0.15f;                 // 0x82004E58
+}
+
+// ============================================================================
+// BehaviourRoadRunner::Update @0x82247E98 (DWARF .cpp:632) -- vtable slot 2. The camera rides the truck along the traffic
+// lanes: it speeds up while last frame's two near-clip line tests hit something, banks with the lane's turn, looks towards a
+// point of interest while it holds one (the fixation), and shakes.
+// ============================================================================
+bool BehaviourRoadRunner::Update(Camera& lCamera, const BehaviourSharedInfo& lrSharedInfo)
 {
     if (HasFailed())
     {
-        return true;                                   // lbz 9(this); bne -> li r3,1
+        return true;
     }
 
     if (!IsPrepared())
     {
-        // The console hands the truck the world map and a Vector3 taken from the shared info at
-        // +0x280 -- inside mPlayerInfo, i.e. the PLAYER CAR'S POSITION: the fly-by seats itself
-        // on the lane nearest the subject it is about to fly over.
-        //   0x82247F08  li r11, 0x280 ; 0x82247F14  lvx128 v1, r24(info), r11
-        // mPlayerInfo sits at info +0x60 and its mRaceCarState.mTransform at +0x1F0 (Behaviour.h's
-        // GetEyeTarget), so +0x280 is that transform's translation row, wAxis.
-        // ⛔ CORRECTED 2026-09-28 (OWNERLIST lane L5): this was the ORIGIN, under a FLAG saying
-        // mPlayerInfo was not mapped. It has been a real VehicleInfo since Behaviour.h retired the
-        // SuspensionSpring fork. The ORIGIN seeded the fly-by on the lane nearest (0, 0, 0) --
-        // measured at (-53.2, 78.4, 87.5) while the car was at (3085.7, 6.7, -1441.6) -- and the
-        // crash-nav pause then flew a road on the far side of the city.
-        const BrnDirector::WorldMap* lpWorldMap = lrInfo.GetWorldMap();
-        const rw::math::vpu::Vector3 lSeedPoint = lrInfo.mPlayerInfo.mRaceCarState.mTransform.wAxis;
-
-        if (lpWorldMap == 0 || !mTrafficLaneTruck.Prepare(*lpWorldMap, lSeedPoint))
+        if (mTrafficLaneTruck.Prepare(*lrSharedInfo.mpWorldMap, lrSharedInfo.mPlayerInfo.mRaceCarState.mTransform.Pos()))
         {
-            Fail(lrCamera, ValidityAccount::E_FAILED_COULDNT_FIND_ROADSIDE);                         // bl Behaviour::Fail(this, camera, 6)
+            mTrafficLaneTruck.SetSpeed(0.0f);
+            PickNewMode();
+            mbHasFixation = false;
+            SetPrepared();
+        }
+        else
+        {
+            Fail(lCamera, ValidityAccount::E_FAILED_COULDNT_FIND_ROADSIDE);
             return true;
         }
-
-        // The first-frame mode seed (inlined SetMode(E_MODE_LOW_SLOW) at 0x82248160..). Every
-        // value here is a .rdata literal, NOT a read through mpParameters -- Update never
-        // dereferences that pointer anywhere in its 4 KB body.
-        meMode                = E_MODE_LOW_SLOW;              // +0x2B8 = 0
-        mTrafficLaneTruck.SetSpeed(0.0f);                     // +0x0A0 (truck +0x80)
-        mfCurrentModeTime     = 0.0f;                         // +0x274
-        mbHasFixation         = false;                        // +0x2BE
-        mfCurrentModeDuration = 30.0f;                        // +0x278  flt_82004F5C
-        SetPrepared();                                        // stb 1, 8(this)
-        mHeight.SetTarget(4.0f);                              // +0x27C  flt_82004EF4
-        mfDesiredSpeed        = mfDirection * 3.0f;            // +0x294  flt_82004270
-        mfDesiredBankingScale = 0.15000001f;                   // +0x2A0  flt_82004E58
     }
 
-    // 0x82247F54..0x82247F64: `ld r11, 0x140(camera) ; ori r11, r11, 2 ; std r11, 0x140(camera)` -- E_FLAG_VALID
-    // (bit 1 of the current flag set, the same word E_FLAG_ROAD_FOLLOWING_CAM is OR'd into at the tail) is raised
-    // on every frame that gets past the seat, straight into the word. ADDED 2026-09-28 (OWNERLIST lane L5): the PC
-    // body skipped it, so the fly-by's camera never said it was valid.
-    lrCamera.GetState().SetFlag(CameraState::E_FLAG_VALID, true);
+    lCamera.GetState().SetFlag(CameraState::E_FLAG_VALID, true);
 
-    const f32 lfTimestep = lrInfo.GetTimestep(GetTimestepType());
+    const f32 lfTimestep = lrSharedInfo.GetTimestep().Get(GetTimestepType());
 
-    // ---- the collision-timer block (asm 0x82247FC4..0x8224805C) ----------------------------
-    // ⚠️ QUIET GATE: `lbHit` comes from last frame's two near-clip diagonal line tests, and
-    // those live in the two LineTestNearestPostBox members whose INTERIORS are not homed (the
-    // .cpp is forbidden to reach inside one). With no probes issued, the console's own reading
-    // of an un-posted box is "no hit", so the timers below simply never trip and the fly-by
-    // never enters its collided speed. That is the conservative direction: the camera keeps its
-    // desired speed instead of dropping to the collision speed.
-    // DELETE-WHEN: Utils/BrnPostBox.h grows the two post-box aliases and the two
-    // SceneQueryInterface::LineTestNearest probes at the tail of this body can be issued.
+    // The two line tests asked for last frame. A static traffic vehicle does not count.
+    bool lbCollided = false;
+    if (mTopLeftBottomRight.HasPackage() && mTopRightBottomLeft.HasPackage())
+    {
+        if (mTopLeftBottomRight.GetPackage().mbIntersection)
+        {
+            if (mTopLeftBottomRight.GetPackage().mEntityId.GetOwner() != BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE
+                || BrnTraffic::GetVehicleSpecies(mTopLeftBottomRight.GetPackage().mEntityId.GetEntityIndex()) == BrnTraffic::Vehicle::E_SPECIES_STATIC)
+            {
+                lbCollided = true;
+            }
+        }
+        if (mTopRightBottomLeft.GetPackage().mbIntersection)
+        {
+            if (mTopRightBottomLeft.GetPackage().mEntityId.GetOwner() != BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE
+                || BrnTraffic::GetVehicleSpecies(mTopRightBottomLeft.GetPackage().mEntityId.GetEntityIndex()) == BrnTraffic::Vehicle::E_SPECIES_STATIC)
+            {
+                lbCollided = true;
+            }
+        }
+    }
+    mTopLeftBottomRight.Clear();
+    mTopRightBottomLeft.Clear();
+
     mbWasCollidingLastFrame = mbIsColliding;
 
-    // 0x82248060: mfBankingScale += (mfDesiredBankingScale - mfBankingScale) * mfBankingScaleBlendAmount
+    if (!mbIsColliding && lbCollided)
+    {
+        mbIsColliding                   = true;
+        mfTimeSinceLastCollisionStarted = 0.0f;
+        mfTimeSinceLastCollision        = 0.0f;
+    }
+    else if (mbIsColliding)
+    {
+        mfTimeSinceLastCollisionStarted += lfTimestep;
+        if (!lbCollided)
+        {
+            mfTimeSinceLastCollision += lfTimestep;
+            if (mfTimeSinceLastCollision > KF_SAFE_TIME_BEFORE_FADE_IN && mfTimeSinceLastCollisionStarted > KF_FADE_OUT_TIME)
+            {
+                mbIsColliding = false;
+            }
+        }
+        else
+        {
+            mfTimeSinceLastCollision = 0.0f;
+        }
+    }
+
     mfBankingScale += (mfDesiredBankingScale - mfBankingScale) * mfBankingScaleBlendAmount;
-
-    // ⚠️ QUIET GATE (asm 0x82248098..0x82248108): the inlined
-    // Utils::TransitionSmoother::Update over mHeight -- a self-smoothed lerp whose live blend
-    // weight chases mfIdealLerpAmount through a `1 - 1/(|cur-tgt|*scale)` term. Its declared
-    // sibling TransitionSmoother::Update is DECLARATION-ONLY in CameraUtils.h, and the class's
-    // private members are not reachable from here. mHeight therefore holds the value
-    // Prepare's TransitionSmoother::Set seeded it with (4.0), which is also the target this
-    // frame sets -- so the height is right, it just does not ease.
-    // DELETE-WHEN: TransitionSmoother::Update is bodied.
-    const f32 lfHeight = 4.0f;
-
-    // 0x8224810C: the truck's speed for this frame. The collided arm needs the gated line-test
-    // block above, so the desired arm is the one the console takes here too.
-    mTrafficLaneTruck.SetSpeed(mfDesiredSpeed);
-
-    // ⭐⭐ THE ADVANCE. 0x82248130: TrafficLaneTruck::Update(worldMap, timestep, random).
-    mTrafficLaneTruck.Update(*lrInfo.GetWorldMap(), lfTimestep, lrInfo.GetRandom());
-
-    // ---- the camera placement (asm 0x82248178..0x82248290) ----------------------------------
-    //   lrCamera.mTransform = mTrafficLaneTruck.GetTransform();          4 lvx/stvx rows
-    //   pos += up * mHeight.Get() + right * 2.25                          two vmaddfp
-    //   lrCamera.SetFOV(95.0f)                                            flt_8200A030
-    // (flt_82009A74 == 2.25 -- the lateral offset that puts the camera beside the lane rather
-    //  than on it.)
+    mHeight.Update(lrSharedInfo.GetTimestep().Get(GetTimestepType()));
+    if (mbIsColliding && mfTimeSinceLastCollisionStarted > KF_FADE_OUT_TIME)
     {
-        rw::math::vpu::Matrix44Affine lCameraTransform = mTrafficLaneTruck.GetTransform();
-        const rw::math::vpu::Vector3 lHeight(XMVectorReplicate(lfHeight));
-        const rw::math::vpu::Vector3 lLateralOffset(XMVectorReplicate(2.25f));
-        lCameraTransform.wAxis = rw::math::vpu::MultAdd(
-            lCameraTransform.yAxis, lHeight, lCameraTransform.wAxis);
-        lCameraTransform.wAxis = rw::math::vpu::MultAdd(
-            lCameraTransform.xAxis, lLateralOffset, lCameraTransform.wAxis);
-        lrCamera.SetTransform(lCameraTransform);
+        mTrafficLaneTruck.SetSpeed(mfDirection * KF_AVOID_SPEED);
     }
-    lrCamera.SetFOV(95.0f);
-
-    // ⭐⭐ THE BANK (asm 0x82248294..0x82248514) -- the fly-by's signature move, unconditional
-    // straight-line code with no gate.
-    //
-    //   0x82248294  angVel = mTrafficLaneTruck.GetLocalAngularVelocity()
-    //   0x822482AC  theta  = -angVel.y * mfBankingScale        (vspltw lane 1; vxor sign flip)
-    //   0x822482E8..0x82248470  XMVectorSinCos(theta), inlined: range-reduce by 2*pi (the
-    //               constants at unk_82000C60 lane 1 == 6.283185482 and lane 3 == 0.1591549367
-    //               == 1/2pi, with vrfin doing the round-to-nearest) then TWO Taylor series --
-    //               0x82000BD0 = {1, -1/6, 1/120, -1/5040, ...} (sin, odd powers of the reduced
-    //               angle) and 0x82000C00 = {1, -1/2, 1/24, -1/720, ...} (cos, even powers).
-    //               Both tables DUMPED from the shipped image; they are the textbook
-    //               coefficients, which is what licenses the de-optimisation below.
-    //   0x82248478..0x822484B4  the roll basis. The console assembles it with the vperm mask
-    //               unk_82CDA350 == 00 01 02 03 | 14 15 16 17 | 00 01 02 03 | 00 01 02 03
-    //               (lane0 <- vA.x, lane1 <- vB.y). Every operand is a splat, so the mask only
-    //               decides WHICH of cos / sin / -sin lands in which lane; a vrlimi128 then
-    //               zeroes lane 2 of the first two rows and writes 1.0 into the third's:
-    //                   xAxis { cos, sin, 0 }   yAxis { -sin, cos, 0 }
-    //                   zAxis {  0,   0,  1 }   wAxis {  0,   0,  0 }
-    //               -- a rotation about the frame's OWN forward (Z) axis, i.e. a roll.
-    //   0x822484A8..0x82248510  camera.mTransform = Mult(roll, camera.mTransform): each output
-    //               row is roll.row_i.x*right + .y*up + .z*at (the translation row additionally
-    //               + pos, which with an all-zero wAxis leaves the eye exactly where it was).
-    //               That is precisely the vendor Mult(lhs, rhs)'s TransformVector(rhs, lhs.row_i).
-    //
-    // FLAG (PC-platform, numeric): the two minimax series are evaluated here as std::sin /
-    // std::cos -- the standing convention of this tree (rw/math/vpu/matrix44affine_operation.h's
-    // SLerp de-optimises the SAME XMVectorSinCos block the same way). Exact, never a placeholder.
-    // FLAG (lane w): the console's permute leaves cos / -sin in the w lanes of the first two roll
-    // rows as residue; TransformVector reads xyz only, so they are written 0 here.
+    else
     {
-        const f32 lfBankRads =
-            -mTrafficLaneTruck.GetLocalAngularVelocity().mV.y * mfBankingScale;
-        const f32 lfSin = std::sin(lfBankRads);
-        const f32 lfCos = std::cos(lfBankRads);
-
-        rw::math::vpu::Matrix44Affine lBank;
-        const rw::math::vpu::Vector3 lXAxis(lfCos, lfSin, 0.0f);
-        const rw::math::vpu::Vector3 lYAxis(-lfSin, lfCos, 0.0f);
-        const rw::math::vpu::Vector3 lZAxis(0.0f, 0.0f, 1.0f);
-        const rw::math::vpu::Vector3 lWAxis(0.0f, 0.0f, 0.0f);
-        lBank.xAxis = lXAxis;
-        lBank.yAxis = lYAxis;
-        lBank.zAxis = lZAxis;
-        lBank.wAxis = lWAxis;
-
-        lrCamera.SetTransform(rw::math::vpu::Mult(lBank, lrCamera.GetTransform()));
+        mTrafficLaneTruck.SetSpeed(mfDesiredSpeed);
     }
 
-    // 0x8224844C: mfCurrentModeTime += <the raw frame dt at lrInfo+0x580>; on expiry the mode
-    // is re-seeded with the same five constants the first-frame block above wrote.
-    mfCurrentModeTime += lfTimestep;
+    mTrafficLaneTruck.Update(*lrSharedInfo.mpWorldMap, lrSharedInfo.GetTimestep().Get(GetTimestepType()), lrSharedInfo.mpRandom);
+
+    lCamera.SetTransform(mTrafficLaneTruck.GetTransform());
+    lCamera.ValidateTransformWithDebugInfo();
+    lCamera.mTransform.SetW(lCamera.mTransform.GetW() + lCamera.mTransform.GetY() * VecFloat(mHeight.Get())
+                            + lCamera.mTransform.GetX() * 2.25f);   // 0x82009A74
+    lCamera.SetFOV(95.0f);                                           // 0x8200A030
+    lCamera.GetEffects().SetShowBlackBars(true);
+
+    Matrix44Affine lBankingTransform = rw::math::vpu::Matrix44AffineFromZRotationAngle(-mTrafficLaneTruck.GetLocalAngularVelocity().Y() * mfBankingScale);
+    lCamera.SetTransform(lBankingTransform * lCamera.GetTransform());
+    lCamera.ValidateTransformWithDebugInfo();
+
+    if (mfFixationAmount != 0.0f)
+    {
+        VecFloat lUnusedAngle;
+        lCamera.SetTransform(rw::math::vpu::SLerp(lCamera.GetTransform(), Utils::CreateLookAt(lCamera.GetTransform().Pos(), mFixationPoint),
+                                                  Utils::SineLerp(0.0f, 1.0f, mfFixationAmount), lUnusedAngle));
+        lCamera.ValidateTransformWithDebugInfo();
+    }
+
+    if (mbHasFixation && mbFixationIsValid)
+    {
+        mfFixationAmount += mfFixationBlendTimeReciprocal * lrSharedInfo.GetTimestep().Get(BrnDirector::Timestep::E_WORLD);
+        if (mfFixationAmount > 1.0f)
+        {
+            mfFixationAmount = 1.0f;
+        }
+    }
+    else
+    {
+        mfFixationAmount -= mfFixationBlendTimeReciprocal * lrSharedInfo.GetTimestep().Get(BrnDirector::Timestep::E_WORLD);
+        if (mfFixationAmount < 0.0f)
+        {
+            mfFixationAmount = 0.0f;
+        }
+    }
+
+    if (mbHasFixation)
+    {
+        if (rw::math::vpu::MagnitudeSquared(lCamera.GetTransform().Pos() - mFixationPoint) >= mfFixationEndDistance * mfFixationEndDistance)
+        {
+            mbHasFixation = false;
+        }
+    }
+
+    mfCurrentModeTime += lrSharedInfo.GetTimestep().Get(BrnDirector::Timestep::E_WORLD);
     if (mfCurrentModeTime > mfCurrentModeDuration)
     {
-        meMode                = E_MODE_LOW_SLOW;
-        mfCurrentModeTime     = 0.0f;
-        mfCurrentModeDuration = 30.0f;
-        mHeight.SetTarget(4.0f);
-        mfDesiredSpeed        = mfDirection * 3.0f;
-        mfDesiredBankingScale = 0.15000001f;
+        PickNewMode();
     }
 
-    // ⚠️ THE REMAINING GATES, each with what it costs:
-    //   * the FIXATION blend + acquisition -- needs Utils::SineLerp and
-    //     WorldMap::GetInterestingPointNear over mpTriggerData, which the director never loads
-    //     (TriggerQueryManager::Prepare @0x82398218 is a GameState-module TU).
-    //   * the two near-clip LineTestNearest probes -- need Utils::CalcNearClipCorners (itself
-    //     declaration-only) and the post-box interiors.
-    //   * the CameraShake concat -- Utils::CameraShake has no home outside BehaviourRig.h.
-    // None of them moves the camera; all three only refine an already-placed one.
+    // The two diagonals of the near clip plane, swept ahead by the distance covered until the fade is over.
+    {
+        const f32 kfPredictionTime = KF_PREDICTION_TIME_AHEAD_OF_FADE + KF_FADE_OUT_TIME;
 
-    // ⭐ 0x8224889C..0x822488A4 -- `ld r11, 0x140(r30) ; oris r11, r11, 0x800 ; std r11, 0x140(r30)`:
-    // raise CameraState::E_FLAG_ROAD_FOLLOWING_CAM (flag 27, bit 0x08000000 of the current set at
-    // camera +0x138 + 0x08) on EVERY frame the fly-by runs. Only the HasFailed exit (0x82247EC8 ->
-    // 0x82248ECC) and the Fail(6) exit (0x8224814C -> 0x82248ECC) skip it; every other path reaches
-    // it, and nothing between it and the return (0x82248ECC) reads the flag. It is the only setter
-    // of flag 27 in the image: TrafficEntityModule::UpdateCollidableVehicles (0x82730CB0..
-    // 0x82730CE0) adds the camera as a collidable / avoidance source while it is up. The console
-    // ORs the bit straight into the word -- no CameraState::SetFlag call. LANDED 2026-09-24 (crash
-    // parity FX-DIRECTOR, from FX-TRAFFIC5's consumer finding).
-    lrCamera.GetState().SetFlag(CameraState::E_FLAG_ROAD_FOLLOWING_CAM, true);
+        Vector3 lTopLeft;
+        Vector3 lTopRight;
+        Vector3 lBottomLeft;
+        Vector3 lBottomRight;
+        Utils::CalcNearClipCorners(lCamera.GetTransform(), lCamera.GetNearClipDistance(), lCamera.GetFOV(), 1.0f / lCamera.GetAspectRatio(),
+                                   &lTopLeft, &lTopRight, &lBottomLeft, &lBottomRight);
 
-    return true;                                       // every console exit is `li r3, 1`
+        if (!rw::math::vpu::IsZero(mTrafficLaneTruck.GetLinearVelocity()))
+        {
+            const Vector3 lNormalisedVelocity = rw::math::vpu::Normalize(mTrafficLaneTruck.GetLinearVelocity());
+            const Vector3 lLookAhead          = lNormalisedVelocity * (mfDesiredSpeed * mfDirection * kfPredictionTime);
+
+            const u32 luEntityFlags = 10;   // the world and the traffic vehicles (li r5, 0xA at 0x822487C8)
+            lrSharedInfo.mpSceneQueryInterface->LineTestNearest(mTopLeftBottomRight, luEntityFlags, 0xFFu, lTopLeft, lBottomRight + lLookAhead,
+                CgsSceneManager::K_INVALID_ENTITY_ID, CgsSceneManager::SceneManagerIO::E_EXCLUDE_ALL_CHILD_PARTS);
+            lrSharedInfo.mpSceneQueryInterface->LineTestNearest(mTopRightBottomLeft, luEntityFlags, 0xFFu, lTopRight, lBottomLeft + lLookAhead,
+                CgsSceneManager::K_INVALID_ENTITY_ID, CgsSceneManager::SceneManagerIO::E_EXCLUDE_ALL_CHILD_PARTS);
+        }
+    }
+
+    lCamera.GetEffects().mMotionBlurData.Set(true, false, 0.0f, 1.0f);
+    lCamera.GetState().SetFlag(CameraState::E_FLAG_ROAD_FOLLOWING_CAM, true);
+
+    // Now and then, look for a point of interest ahead of the truck.
+    bool           lbCheckForInterestingPointThisFrame = lrSharedInfo.mpRandom->RandomUInt(0, 100) <= KU_ROAD_RUNNER_TEST_PROBABILITY;
+    Matrix44Affine lFixationToWorld;
+    Vector3        lExtents;
+    if (!mbHasFixation && mbFixationsAllowed && lbCheckForInterestingPointThisFrame && mfFixationAmount == 0.0f
+        && lrSharedInfo.mpWorldMap->GetInterestingPointNear(lCamera.GetTransform().Pos(), mfFixationStartDistance, &lExtents, &lFixationToWorld))
+    {
+        const Vector3  lCameraToTargetNormalised = rw::math::vpu::Normalize(lFixationToWorld.Pos() - lCamera.GetTransform().Pos());
+        const VecFloat lCosAngle                 = rw::math::vpu::Dot(lCameraToTargetNormalised, mTrafficLaneTruck.GetTransform().ZAxis());
+        static f32     sfMinCosAngle             = 0.5f;   // 0x82CDAD80
+        if (lCosAngle.GetFloat() > sfMinCosAngle)
+        {
+            mWorldToFixation = rw::math::vpu::InverseOfMatrixWithOrthonormal3x3(lFixationToWorld)
+                             * rw::math::vpu::Matrix44AffineFromScale(CgsNumeric::NewtonRaphsonReciprocal(lExtents * rw::math::vpu::GetVecFloat_Half()));
+            mFixationPoint            = lFixationToWorld.Pos();
+            mDebugFixationTransform   = lFixationToWorld;
+            mDebugFixationHalfExtents = lExtents * rw::math::vpu::GetVecFloat_Half();
+            mbHasFixation          = true;
+            mfFixationOccludedTime = 0.0f;
+            mbStartingFixation     = true;
+            mbFixationIsValid      = true;
+        }
+    }
+
+    // The fixation's visibility, both ways along the line; PostCollisionUpdate reads the results.
+    bool lbProbablyDoTests = lrSharedInfo.mpRandom->RandomUInt(0, 100) <= KU_LINE_TEST_PROBABILITY;
+    if ((mbHasFixation && mbFixationIsValid && lbProbablyDoTests) || (mbHasFixation && mbStartingFixation))
+    {
+        lrSharedInfo.mpSceneQueryInterface->LineTestFine(mLineTestFineA, 0x1E, 0xFFu, lCamera.GetTransform().Pos(), mFixationPoint,
+            lrSharedInfo.mPlayerInfo.mRaceCarState.mEntityId, CgsSceneManager::SceneManagerIO::E_EXCLUDE_ALL_CHILD_PARTS);
+        lrSharedInfo.mpSceneQueryInterface->LineTestFine(mLineTestFineB, 0x1E, 0xFFu, mFixationPoint, lCamera.GetTransform().Pos(),
+            lrSharedInfo.mPlayerInfo.mRaceCarState.mEntityId, CgsSceneManager::SceneManagerIO::E_EXCLUDE_ALL_CHILD_PARTS);
+    }
+
+    Matrix44Affine lNewShakeTransform = rw::math::vpu::GetMatrix44Affine_Identity();
+    mShake.Update(lNewShakeTransform, mShakeParams, *lrSharedInfo.mpRandom, lfTimestep, 1.0f);
+    VecFloat lUnused;
+    mLastShakeTransform = rw::math::vpu::SLerp(mLastShakeTransform, lNewShakeTransform, KF_SHAKE_BLENDING, lUnused);
+
+    const Matrix44Affine lShakenCamera = mLastShakeTransform * lCamera.GetTransform();
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(lShakenCamera), "IsValid(lShakenCamera)", CGS_ARTIST_FILE, 896);
+    lCamera.SetTransform(lShakenCamera);
+    lCamera.ValidateTransformWithDebugInfo();
+
+    return true;
 }
-
-f32 BehaviourRoadRunner::KF_MAX_OCCLUSION_TIME = 4.0f;   // .data 0x82CDA760
 
 // ============================================================================
 // BehaviourRoadRunner::PostCollisionUpdate @0x8220F850 -- vtable slot 3. Reads the two fine line tests: a hit on a

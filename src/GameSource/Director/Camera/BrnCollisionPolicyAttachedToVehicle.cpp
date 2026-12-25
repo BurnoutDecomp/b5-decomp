@@ -714,7 +714,6 @@ void FrustrumCollisionResolver::ResolveVehicleCollisions(const AllVehicleData* l
     Vector3 lStartPosition    = lCameraPos;   // :170
 
     const CgsContainers::Array<BrnTraffic::BrnTrafficIO::TrafficDirectorEntity, 32u>* lpAllTraffic = lpAllVehicles->GetTraffic();   // :171
-    CGS_ASSERT_AT(lpAllTraffic != 0, "mpTrafficVehicleArray != NULL", "..\\..\\..\\GameSource\\Director/Utils/BrnDirectorAllVehicleData.h", 96);
     const s32 liNumTrafficVehicles = static_cast<s32>(lpAllTraffic->GetLength());                             // :172
     for (s32 liTrafficIndex = 0; liTrafficIndex < liNumTrafficVehicles; ++liTrafficIndex)
     {

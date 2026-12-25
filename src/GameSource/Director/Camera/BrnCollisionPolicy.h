@@ -709,7 +709,13 @@ public:
     // DWARF :545 -- inlined (BehaviourIceAnim::Update 0x82247204..0x82247258 re-targets the policy
     // at the player every frame: mbTargetSet, the transform, the bounds, the entity id).
     void SetTarget(const Matrix44Affine& lTargetTransform, AABBox lTargetAABB,
-                   CgsSceneManager::EntityId lTargetEntityId);
+                   CgsSceneManager::EntityId lTargetEntityId)
+    {
+        mbTargetSet      = true;
+        mTargetTransform = lTargetTransform;
+        mTargetAABB      = lTargetAABB;
+        mTargetEntityId  = lTargetEntityId;
+    }
 
     // DWARF :404. The owners' "can't cut to me" gate (BehaviourFixedCam / BehaviourGyroCam /
     // BehaviourIceAnim / BehaviourBystanderCam).

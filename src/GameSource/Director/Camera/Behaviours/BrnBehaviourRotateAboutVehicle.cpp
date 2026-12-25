@@ -23,7 +23,9 @@
                                                            //   GetSizeOnScreen / GetFOVDegsToFitObjectToScreenSize
 #include "GameSource/Director/Utils/BrnDirectorTimestep.h"  // Timestep::E_GAME
 #include "rw/math/vpu/matrix44affine_operation.h"           // TransformVector / TransformPoint / Mult / SLerp
-#include "GameShared/GameClasses/Development/Log/CgsLog.h"  // CgsDev::Log::gpDebugPrint (bring-up measurement)
+#include "GameShared/GameClasses/Numeric/CgsReciprocal.h"  // NewtonRaphsonReciprocal3
+#include "SDKs/EATech/include/rw/math/vpu/matrix33_operation.h"  // Matrix33FromXRotationAngle / Y, Mult(Vector3, Matrix33)
+#include "SDKs/EATech/include/rw/math/vpu/detail/matrix44affine_operation_inline.h"  // IsSimilar(Matrix44Affine)
 
 namespace BrnDirector
 {
@@ -95,13 +97,13 @@ f32 KF_GENEROUS_EPSILON      = 0.0015f;
 
 // 0x82CDA76C / 0x82CDA770. The pitch band handed to the free-look controller. NOTE THE SIGN:
 // the minimum is -1 deg, i.e. the orbit is allowed barely below the car's horizontal.
-const f32 KF_MIN_PITCH             = -1.0f;
-const f32 KF_MAX_PITCH             = 40.0f;
+f32 KF_MIN_PITCH             = -1.0f;
+f32 KF_MAX_PITCH             = 40.0f;
 
 // 0x82CDA774 / 0x82CDA778. The FOV eases toward the fitted value by these fractions -- once
 // before the screen-offset adjust and once after. Identical values, two named constants.
-const f32 KF_PRE_ADJUST_BLEND_RATE  = 0.1f;
-const f32 KF_POST_ADJUST_BLEND_RATE = 0.1f;
+f32 KF_PRE_ADJUST_BLEND_RATE  = 0.1f;
+f32 KF_POST_ADJUST_BLEND_RATE = 0.1f;
 
 // 0x82CDA77C. ⚠️ THE ONE CONSTANT WHOSE USE IS INFERRED, NOT READ. It has ZERO addressed
 // readers anywhere in the X360 image; the two motion-blur amounts Update requests are loaded
@@ -110,12 +112,12 @@ const f32 KF_POST_ADJUST_BLEND_RATE = 0.1f;
 // DWARF places it in THIS file between KF_POST_ADJUST_BLEND_RATE and KF_STEP_BACK_DISTANCE
 // (so it is at 0x82CDA77C), its value is exactly the amount requested, and a "blur scale" has
 // no other candidate use in this behaviour. Using the name here is value-identical either way.
-const f32 KF_BLUR_SCALE            = 1.0f;
+f32 KF_BLUR_SCALE            = 1.0f;
 
 // 0x82CDA780. How far past the car's bounding ellipsoid the eye is pushed -- as a MULTIPLE of
 // the current car-to-eye offset, not a distance in metres (see Update's banner). With the eye
 // seated on the ellipsoid, this is what turns a ~1-2.5 m half-extent into a sane orbit radius.
-const f32 KF_STEP_BACK_DISTANCE    = 4.0f;
+f32 KF_STEP_BACK_DISTANCE    = 4.0f;
 
 // Out-of-line anchor: forces the +0x50 accessor to be emitted in this TU.
 // ⭐ RENAMED 2026-08-01: the accessor is GetCollisionPolicy(), and the "unrecoverable opaque
@@ -126,89 +128,6 @@ CollisionPolicyAttachedToVehicle*
 BehaviourRotateAboutVehicle_GetCollisionPolicyAnchor(BehaviourRotateAboutVehicle& lrBehaviour)
 {
     return lrBehaviour.GetCollisionPolicy();   // addi r3, r3, 0x50 ; blr
-}
-
-namespace
-{
-    // NOTE -- `IsValid(...)`, the console's debug validity predicate that Update's five
-    // asserts expand inline (a three-lane x==x self-compare per Vector3, ANDed over the four
-    // rows for a matrix), is NOT redeclared here: rw::math::vpu already owns both overloads
-    // (vector3_operation.h:265 / matrix44affine_operation.h:159) with exactly that body, and
-    // ADL finds them. A local copy is an ambiguity, not a convenience.
-
-    // ------------------------------------------------------------------------
-    // Update's per-row anti-jitter comparison. The console does, for one row:
-    //     diff = |lastRow - row|                      (vsubfp then vandc against 0x80000000)
-    //     v9   = {diff.x, diff.y, diff.z, diff.x}     (vrlimi128 mask 1 shift 1 -- lane 3 is
-    //                                                  overwritten with lane 0 so the w lane
-    //                                                  cannot fail the 4-lane compare)
-    //     take CR6[2] of `vcmpgtfp. v9, KVF_GENEROUS_EPSILON` == "NO lane was greater"
-    // and ANDs the four rows' bits together (spelled nand/orc/andc over the four mfocrf
-    // results, which reduces to r7 & r10 & r9 & r11).
-    // ⚠️ NOTE IT IS `>` THAT IS TESTED, so the "within" answer is `!(diff > eps)`, i.e. a
-    //   diff exactly EQUAL to the epsilon counts as within. Written as `<=` to match.
-    // ------------------------------------------------------------------------
-    bool IsWithinEpsilon(const rw::math::vpu::Vector3& lrLast,
-                         const rw::math::vpu::Vector3& lrCurrent,
-                         f32 lfEpsilon)
-    {
-        return fabsf(lrLast.mV.x - lrCurrent.mV.x) <= lfEpsilon
-            && fabsf(lrLast.mV.y - lrCurrent.mV.y) <= lfEpsilon
-            && fabsf(lrLast.mV.z - lrCurrent.mV.z) <= lfEpsilon;
-    }
-
-    // ------------------------------------------------------------------------
-    // The two Xbox-360 xnamath rotation builders Construct and Update call by name
-    // (`bl XMMatrixRotationX` / `bl XMMatrixRotationY`): a right-handed rotation of
-    // `lfAngleRads` about the axis, row-major, with a zero translation row -- which is exactly
-    // the convention the consumers rely on (Construct takes RotationY's zAxis row and gets
-    // (sin, 0, cos), matching the -22.5 deg seed the rodata pair holds).
-    //
-    // ⭐ RETIRED 2026-08-02 (rotate-helper wave). These used to be hand-de-inlined here with
-    // the note "DELETE-WHEN: an rw/math home for the rotation builders lands". That home now
-    // exists: rw::math::vpu::MakeRotationX / MakeRotationY / MakeRotationZ in
-    // rw/math/vpu/matrix44affine_operation.h, pinned to the SDK's own
-    // matrix44affine_operation_platform_inline.h :239/:240, :253 and :269 by which builders
-    // each of three independent callers inlines. The rows there are IDENTICAL to the ones this
-    // file carried -- two reconstructions, from different functions, months apart, agreeing --
-    // which is why the switch is a rename and not a behaviour change. These thin aliases keep
-    // the console's own call-site spelling readable.
-    // ------------------------------------------------------------------------
-    inline rw::math::vpu::Matrix44Affine XMMatrixRotationX(f32 lfAngleRads)
-    {
-        return rw::math::vpu::MakeRotationX(lfAngleRads);
-    }
-
-    inline rw::math::vpu::Matrix44Affine XMMatrixRotationY(f32 lfAngleRads)
-    {
-        return rw::math::vpu::MakeRotationY(lfAngleRads);
-    }
-
-    // Degrees -> radians. The console spells it as a `fmuls` against flt_82001744.
-    // KF_DEGS_TO_RADS: rwmath's DEGREES_TO_RADIANS (fpu/constants.h:56; the unity's copy 0x82001744)
-
-    // The yaw the free-look controller is overridden to while LOOKBACK is held
-    // (`lfs f12, flt_820025FC` behind `lbz +0x20`). A half turn: the orbit swings to the
-    // car's tail.
-    const f32 KF_LOOKBACK_YAW_DEGS = 180.0f;
-
-    // `Utils::ClampToSensibleFOVDegs` (declared CameraUtils.h:60) as Update inlines it:
-    // `fsel`-max against 10 then `fsel`-min against 85, in that order.
-    // ⚠️ ONE WITNESS for the band -- Update @0x82249E04..0x82249E24 is the only site in the
-    //   camera domain that loads BOTH literals (flt_82004A20 = 10.0 and flt_8200A038 = 85.0;
-    //   the other two readers of the 85.0 entry are BrnGui). So it is kept LOCAL here rather
-    //   than used to body the shared CameraUtils symbol from a single site.
-    //   Note the band is NOT the Looker parameters' mfMinFOV/mfMaxFOV (10.0/80.0 by default) --
-    //   these are rodata literals, not parameter reads.
-    f32 ClampToSensibleFOVDegs(f32 lfFOVDegs)
-    {
-        const f32 KF_MIN_SENSIBLE_FOV_DEGS = 10.0f;
-        const f32 KF_MAX_SENSIBLE_FOV_DEGS = 85.0f;
-
-        f32 lfClamped = (KF_MIN_SENSIBLE_FOV_DEGS >= lfFOVDegs) ? KF_MIN_SENSIBLE_FOV_DEGS : lfFOVDegs;
-        lfClamped     = (KF_MAX_SENSIBLE_FOV_DEGS >= lfClamped) ? lfClamped : KF_MAX_SENSIBLE_FOV_DEGS;
-        return lfClamped;
-    }
 }
 
 // ============================================================================
@@ -280,291 +199,102 @@ void BehaviourRotateAboutVehicle::Construct()
 }
 
 // ============================================================================
-// BehaviourRotateAboutVehicle::Update @0x822493C0   (995 asm lines -- vtable slot 2)
-//
-// ⭐⭐ THE ORBIT-ABOUT-CAR CAMERA'S ENTIRE PER-FRAME JOB. Until 2026-08-01 this override was
-// NOT DECLARED AT ALL, so `Behaviour::Update`'s `return true;` -- which never touches the
-// camera -- was this behaviour's real Update, and the car-select camera published the
-// identity-at-the-origin camera `Camera::Construct` left behind, every frame, since the
-// behaviour first existed. Nothing about that is visible to the compiler, the linker or a
-// boot test. See the class banner in the header.
-//
-// ---- the shot, in order ----------------------------------------------------
-//  1. raise the camera's FOLLOW bit unless the behaviour has failed
-//  2. advance the free-look controller from the shared info's stick, pitch-clamped to
-//     [KF_MIN_PITCH, KF_MAX_PITCH]. ⚠️ IT IS DRIVEN PAUSED (`li r6, 1`) AND NOT-LOOKBACK
-//     (`li r5, 0`) UNCONDITIONALLY -- see the note at the call.
-//  3. take the un-rotated orbit seed, rotate it by pitch (X) then yaw (Y), then re-express it
-//     in the frame CreateLookAt(mNormalisedOffsetDir, origin) -- i.e. about whatever direction
-//     BecomeSimilarTo last re-seated the orbit to
-//  4. ⭐ normalise that direction IN THE CAR'S HALF-EXTENT SPACE and scale back by the
-//     half-extent, so the eye lands on the car's bounding ELLIPSOID rather than on a sphere;
-//     transform it into the car's frame; then push out by KF_STEP_BACK_DISTANCE times the
-//     current car-to-eye offset
-//  5. look at the car; fit the FOV to the authored on-screen subject size; ease toward it by
-//     KF_PRE_ADJUST_BLEND_RATE
-//  6. re-aim through CreateAdjustedLookAt (the authored screen offset), re-fit the FOV, ease
-//     by KF_POST_ADJUST_BLEND_RATE, clamp to the sensible band
-//  7. request motion blur, advance the shake and SLerp it against last frame's by
-//     mfShakeBlending0to1, then post-multiply it onto the camera
-//  8. ⭐ THE ANTI-JITTER HOLD: if this frame's transform and FOV are both within
-//     KF_GENEROUS_EPSILON of last frame's, republish LAST FRAME'S instead. Then latch both.
-//
-// ⚠️ mLooker IS NEVER USED. Update does not call Looker::Update -- it inlines its own
-//   two-pass zoom instead (GetSizeOnScreen + GetFOVDegsToFitObjectToScreenSize, twice). The
-//   member is constructed and then read by nothing. That is the console's own shape.
-// ⚠️ NINE ASSERTS, all non-gating. Five are the IsValid family (cpp:136/171/183/201/234), two
-//   are Camera::SetFOV's `lfFOV > 0.0f` (Camera.h:424) and one is Timestep::Get's bounds
-//   check -- reproduced through the real callees rather than re-spelled here.
-// ⛔ mpParameters IS DEREFERENCED FOUR TIMES AFTER A NON-GATING ASSERT. A null block is a
-//   crash, not a diagnostic. MainDirector::BuildArbStateSharedInfo now publishes real
-//   NamedParameters storage seeded by Parameters::Construct, so the block is non-null AND
-//   carries the authored defaults -- both matter, because a ZEROED block would put
-//   mfTargetSubjectXSize/YSize at 0 and hand a degenerate target size to the FOV fit.
+// BehaviourRotateAboutVehicle::Update @0x822493C0 (DWARF .cpp:134) -- vtable slot 2. The eye orbits the car on the free-look
+// controller's angles: on the box's ellipsoid, then stepped back, aimed at the car with the field of view fitted to it, and
+// shaken. A change under KF_GENEROUS_EPSILON is dropped.
 // ============================================================================
-bool BehaviourRotateAboutVehicle::Update(Camera& lrCamera, const BehaviourSharedInfo& lrInfo)
+bool BehaviourRotateAboutVehicle::Update(Camera& lCamera, const BehaviourSharedInfo& lrSharedInfo)
 {
-    CGS_ASSERT_AT(mpParameters != 0, "mpParameters != NULL", CGS_ARTIST_FILE, 136);                          // .cpp:136
+    CGS_ASSERT_AT(mpParameters != 0, "mpParameters != NULL", CGS_ARTIST_FILE, 136);
 
-    // ---- 1. the camera-state FOLLOW bit --------------------------------------
-    // `lbz r11,9(this)` then `ld/ori 2/std` at camera +0x140. The same bit
-    // ArbStateCarSelect clears when it parks the shot (KI_CAMERA_STATE_FOLLOW).
-    if (!mbHasFailed)
+    if (!HasFailed())
     {
-        lrCamera.GetState().SetFlag(BrnDirector::Camera::CameraState::E_FLAG_VALID, true);
+        lCamera.GetState().SetFlag(CameraState::E_FLAG_VALID, true);
     }
 
-    // ---- 2. the free-look controller ----------------------------------------
-    // ⚠️ THE TWO BOOLEANS ARE CONSTANTS ON THE CONSOLE, NOT STATE: `li r5, 0` (lookback off)
-    //   and `li r6, 1` (paused on), unconditionally. "Paused" selects the controller's
-    //   integrate-the-velocity arm rather than its spring-back arm -- which is what a
-    //   car-select orbit wants, because the player's stick input must PERSIST instead of
-    //   easing back to the car's forward the moment they let go. It is not a bug and it is
-    //   not a placeholder.
-    // The stick comes from the SHARED INFO's own spherical controller (info +0x30), not from
-    // this behaviour's; the timestep is the GAME flavour (info +0x588 == mTimestep +0x38).
-    mRotationController.Update(lrInfo.GetTimestep(BrnDirector::Timestep::E_GAME),
-                               lrInfo.mSphericalRotationController.GetRawStickVector(),
-                               false,
-                               true,
-                               KF_MIN_PITCH,
-                               KF_MAX_PITCH);
+    mRotationController.Update(lrSharedInfo.GetTimestep().Get(BrnDirector::Timestep::E_GAME), lrSharedInfo.mSphericalRotationController.GetRawStickVector(),
+                               false, true, KF_MIN_PITCH, KF_MAX_PITCH);
 
-    // ---- 3. the orbit direction ---------------------------------------------
-    // The un-rotated seed, built once into a function-local static (@0x82FAAD60, behind the
-    // usual `dword_82FAAD70 & 1` init guard): the unit Z axis scaled by -sqrt(3).
-    // ⚠️ THE MAGNITUDE IS PROVABLY DISCARDED -- step 4 normalises this vector before anything
-    //   reads its length -- so only the SIGN and AXIS matter here. The expression that
-    //   produced sqrt(3) is not recovered (the console materialises 1.0f and 2.0f with
-    //   `vcfsx`, adds them and runs a vrsqrtefp+2x-Newton reciprocal-square-root, i.e.
-    //   `Sqrt(1.0f + 2.0f)`); it is transcribed as that, literally, rather than guessed at.
-    static const f32 KF_ORBIT_SEED_MAGNITUDE = sqrtf(1.0f + 2.0f);
-    const Vector3 lSeedDirection(XMVectorSet( 0.0f, 0.0f, -KF_ORBIT_SEED_MAGNITUDE, 0.0f ));
+    static const VecFloat kRootThree = rw::math::vpu::Sqrt(rw::math::vpu::GetVecFloat_Two() + rw::math::vpu::GetVecFloat_One());   // 0x82FAAD60
 
-    const bool lbLookback   = mRotationController.IsLookback();
-    const f32  lfPitchDegs  = lbLookback ? 0.0f : mRotationController.GetPitchRotationAngleDegs();
-    const f32  lfYawDegs    = lbLookback ? KF_LOOKBACK_YAW_DEGS
-                                         : mRotationController.GetYawRotationAngleDegs();
+    Vector3 lAngles(mRotationController.GetPitchRotationAngleRads(), mRotationController.GetYawRotationAngleRads(), 0.0f);
+    Vector3 lRotatedOffset;
+    lRotatedOffset = rw::math::vpu::GetVector3_ZAxis() * -kRootThree;
+    lRotatedOffset = rw::math::vpu::Mult(lRotatedOffset, rw::math::vpu::Matrix33FromXRotationAngle(lAngles.X()));
+    lRotatedOffset = rw::math::vpu::Mult(lRotatedOffset, rw::math::vpu::Matrix33FromYRotationAngle(lAngles.Y()));
+    lRotatedOffset = rw::math::vpu::TransformVector(lRotatedOffset, Utils::CreateLookAt(mNormalisedOffsetDir, rw::math::vpu::GetVector3_Zero()));
 
-    Vector3 lOffsetDirection =
-        rw::math::vpu::TransformVector(XMMatrixRotationX(lfPitchDegs * rw::math::fpu::DEGREES_TO_RADIANS),
-                                       lSeedDirection);
-    lOffsetDirection =
-        rw::math::vpu::TransformVector(XMMatrixRotationY(lfYawDegs * rw::math::fpu::DEGREES_TO_RADIANS),
-                                       lOffsetDirection);
+    // On the ellipsoid of the car's box in that direction.
+    Vector3 lDimensions = mAttachedTo.GetVehicle(lrSharedInfo).mRaceCarState.mHalfExtent;
+    Vector3 lRotatedAndScaledOffset;
+    lRotatedAndScaledOffset = rw::math::vpu::Mult(rw::math::vpu::Normalize(rw::math::vpu::Mult(lRotatedOffset, CgsNumeric::NewtonRaphsonReciprocal3(lDimensions))), lDimensions);
 
-    // The frame the orbit is expressed in: a look-at built from the re-seated offset direction
-    // against the origin, so only its ROTATION is meaningful (CreateLookAt normalises the eye
-    // internally, which is why BecomeSimilarTo's un-normalised store is harmless).
-    const Vector3 lOrigin(XMVectorSet( 0.0f, 0.0f, 0.0f, 0.0f ));
-    lOffsetDirection =
-        rw::math::vpu::TransformVector(Utils::CreateLookAt(mNormalisedOffsetDir, lOrigin),
-                                       lOffsetDirection);
+    Vector3       lEyePos       = rw::math::vpu::TransformPoint(lRotatedAndScaledOffset, mAttachedTo.GetTransform(lrSharedInfo));
+    const Vector3 lMovedBackPos = lEyePos - (mAttachedTo.GetTransform(lrSharedInfo).Pos() - lEyePos) * KF_STEP_BACK_DISTANCE;
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(lMovedBackPos), "IsValid(lMovedBackPos)", CGS_ARTIST_FILE, 171);
+    lCamera.mTransform.Pos() = lMovedBackPos;
 
-    // ---- 4. seat the eye on the car's bounding ellipsoid, then step back -----
-    const VehicleInfo&    lrVehicle          = *mAttachedTo.Get(lrInfo.GetWorld());
-    const Matrix44Affine& lrVehicleTransform = lrVehicle.mRaceCarState.mTransform;   // +0x1F0
-    const Vector3&        lrHalfExtent       = lrVehicle.mRaceCarState.mHalfExtent;  // +0x350
+    const Matrix44Affine lLookAtCarTransform = Utils::CreateLookAt(lMovedBackPos, mAttachedTo.GetTransform(lrSharedInfo).Pos());
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(lLookAtCarTransform), "IsValid(lLookAtCarTransform)", CGS_ARTIST_FILE, 183);
+    lCamera.SetTransform(lLookAtCarTransform);
+    lCamera.ValidateTransformWithDebugInfo();
 
-    // `vrefp128` + three Newton-Raphson refinements == the reciprocal of the half-extent,
-    // folded here to the divide it converges to (the tree's rw vpu reconstruction precedent).
-    const Vector3 lInEllipsoidSpace(XMVectorSet( lOffsetDirection.mV.x / lrHalfExtent.mV.x,
-                                        lOffsetDirection.mV.y / lrHalfExtent.mV.y,
-                                        lOffsetDirection.mV.z / lrHalfExtent.mV.z,
-                                        0.0f ));
+    // The field of view that fits the car, before and after the authored offset moves it off the centre.
+    Vector2 lScreenSize;
+    lScreenSize = Utils::GetSizeOnScreen(lCamera.GetTransform(), lCamera.GetFOV(), lCamera.GetAspectRatio(),
+                                         mAttachedTo.GetTransform(lrSharedInfo), mAttachedTo.GetVehicle(lrSharedInfo).mAABB);
+    f32 lfDesiredFOV;
+    lfDesiredFOV = Utils::GetFOVDegsToFitObjectToScreenSize(lCamera.GetFOV(), lScreenSize,
+                                                            Vector2(mpParameters->mLookerParams.mfTargetSubjectXSize, mpParameters->mLookerParams.mfTargetSubjectYSize));
+    lCamera.SetFOV(rw::math::fpu::Lerp<f32>(lCamera.GetFOV(), lfDesiredFOV, KF_PRE_ADJUST_BLEND_RATE));
 
-    // vmsum3fp128 + vrsqrtefp128 + two Newton-Raphson steps.
-    const f32 lfLengthSquared    = lInEllipsoidSpace.mV.x * lInEllipsoidSpace.mV.x
-                                 + lInEllipsoidSpace.mV.y * lInEllipsoidSpace.mV.y
-                                 + lInEllipsoidSpace.mV.z * lInEllipsoidSpace.mV.z;
-    const f32 lfReciprocalLength = 1.0f / sqrtf(lfLengthSquared);
+    const Matrix44Affine lAdjustedLookAt = Utils::CreateAdjustedLookAt(lCamera.GetTransform(), lCamera.GetFOV(), lCamera.GetAspectRatio(),
+                                                                       Vector2(mpParameters->mLookerParams.mfTargetSubjectXScreenOffset, mpParameters->mLookerParams.mfTargetSubjectYScreenOffset));
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(lAdjustedLookAt), "IsValid(lAdjustedLookAt)", CGS_ARTIST_FILE, 201);
+    lCamera.SetTransform(lAdjustedLookAt);
+    lCamera.ValidateTransformWithDebugInfo();
 
-    // ...normalised there, then scaled BACK by the same half-extent: the eye lands exactly on
-    // the car's bounding ellipsoid in whichever direction the orbit currently points.
-    const Vector3 lEllipsoidOffset(XMVectorSet( lInEllipsoidSpace.mV.x * lfReciprocalLength * lrHalfExtent.mV.x,
-                                       lInEllipsoidSpace.mV.y * lfReciprocalLength * lrHalfExtent.mV.y,
-                                       lInEllipsoidSpace.mV.z * lfReciprocalLength * lrHalfExtent.mV.z,
-                                       0.0f ));
+    lScreenSize = Utils::GetSizeOnScreen(lCamera.GetTransform(), lCamera.GetFOV(), lCamera.GetAspectRatio(),
+                                         mAttachedTo.GetTransform(lrSharedInfo), mAttachedTo.GetVehicle(lrSharedInfo).mAABB);
+    lfDesiredFOV = Utils::GetFOVDegsToFitObjectToScreenSize(lCamera.GetFOV(), lScreenSize,
+                                                            Vector2(mpParameters->mLookerParams.mfTargetSubjectXSize, mpParameters->mLookerParams.mfTargetSubjectYSize));
+    lCamera.SetFOV(rw::math::fpu::Lerp<f32>(lCamera.GetFOV(), lfDesiredFOV, KF_POST_ADJUST_BLEND_RATE));
+    lCamera.SetFOV(rw::math::fpu::Clamp(lCamera.GetFOV(), 10.0f, 85.0f));   // 0x82004A20, 0x8200A038
 
-    const Vector3 lEyePosition = rw::math::vpu::TransformPoint(lrVehicleTransform,
-                                                               lEllipsoidOffset);
+    lCamera.GetEffects().mMotionBlurData.Set(true, true, 1.0f, 1.0f);
 
-    // `lMovedBackPos = eye - (carPos - eye) * KF_STEP_BACK_DISTANCE`. The bracket is the
-    // eye-to-car vector, so this pushes the eye AWAY from the car by four times the ellipsoid
-    // radius it is currently sitting at -- a five-radius orbit in total.
-    const Vector3& lrVehiclePosition = lrVehicleTransform.wAxis;
-    const Vector3  lMovedBackPos(XMVectorSet(
-        lEyePosition.mV.x - (lrVehiclePosition.mV.x - lEyePosition.mV.x) * KF_STEP_BACK_DISTANCE,
-        lEyePosition.mV.y - (lrVehiclePosition.mV.y - lEyePosition.mV.y) * KF_STEP_BACK_DISTANCE,
-        lEyePosition.mV.z - (lrVehiclePosition.mV.z - lEyePosition.mV.z) * KF_STEP_BACK_DISTANCE,
-        0.0f ));
+    Matrix44Affine lNewShakeTransform = rw::math::vpu::GetMatrix44Affine_Identity();
+    f32            lfTimestep         = lrSharedInfo.GetTimestep().Get(GetTimestepType());
+    mShake.Update(lNewShakeTransform, mpParameters->mShakeParams, *lrSharedInfo.mpRandom, lfTimestep, 1.0f);
+    VecFloat lUnused;
+    mLastShakeTransform = rw::math::vpu::SLerp(mLastShakeTransform, lNewShakeTransform, mpParameters->mfShakeBlending0to1, lUnused);
 
-    CGS_ASSERT_AT(IsValid(lMovedBackPos), "IsValid(lMovedBackPos)", CGS_ARTIST_FILE, 171);                   // .cpp:171
-    lrCamera.mTransform.wAxis = lMovedBackPos;   // stvx128 v127, r0, r19 (camera +0x30)
+    const Matrix44Affine lShakenCamera = mLastShakeTransform * lCamera.GetTransform();
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(lShakenCamera), "IsValid(lShakenCamera)", CGS_ARTIST_FILE, 234);
+    lCamera.SetTransform(lShakenCamera);
+    lCamera.ValidateTransformWithDebugInfo();
 
-    // ---- 5. aim at the car and fit the FOV -----------------------------------
-    const Matrix44Affine lLookAtCarTransform = Utils::CreateLookAt(lMovedBackPos,
-                                                                  lrVehiclePosition);
-    CGS_ASSERT_AT(IsValid(lLookAtCarTransform), "IsValid(lLookAtCarTransform)", CGS_ARTIST_FILE, 183);       // .cpp:183
-
-    lrCamera.mTransform = lLookAtCarTransform;
-    lrCamera.ValidateTransformWithDebugInfo();
-
-    // The AABB is the SUBJECT car's, fetched through a second VehicleRef::Get -- the console
-    // resolves the reference twice here rather than reusing lrVehicle, and both resolutions
-    // are reproduced through the same named accessor.
-    const Vector2 lSizeOnScreen =
-        Utils::GetSizeOnScreen(lrCamera.mTransform,
-                               lrCamera.mfFOV,
-                               lrCamera.mfAspectRatio,
-                               mAttachedTo.Get(lrInfo.GetWorld())->mRaceCarState.mTransform,
-                               mAttachedTo.Get(lrInfo.GetWorld())->mAABB);
-
-    const Vector2 lTargetScreenSize(mpParameters->mLookerParams.mfTargetSubjectXSize, mpParameters->mLookerParams.mfTargetSubjectYSize);
-
-    const f32 lfFittedFOVDegs = Utils::GetFOVDegsToFitObjectToScreenSize(lrCamera.mfFOV,
-                                                                        lSizeOnScreen,
-                                                                        lTargetScreenSize);
-
-    // `fsubs` then `fmadds` -- ease toward the fitted FOV, do not snap to it.
-    lrCamera.SetFOV((lfFittedFOVDegs - lrCamera.mfFOV) * KF_PRE_ADJUST_BLEND_RATE
-                    + lrCamera.mfFOV);
-
-    // ---- 6. apply the authored screen offset and re-fit -----------------------
-    const Vector2 lTargetScreenOffset(mpParameters->mLookerParams.mfTargetSubjectXScreenOffset, mpParameters->mLookerParams.mfTargetSubjectYScreenOffset);
-
-    const Matrix44Affine lAdjustedLookAt = Utils::CreateAdjustedLookAt(lrCamera.mTransform,
-                                                                      lrCamera.mfFOV,
-                                                                      lrCamera.mfAspectRatio,
-                                                                      lTargetScreenOffset);
-    CGS_ASSERT_AT(IsValid(lAdjustedLookAt), "IsValid(lAdjustedLookAt)", CGS_ARTIST_FILE, 201);               // .cpp:201
-
-    lrCamera.mTransform = lAdjustedLookAt;
-    lrCamera.ValidateTransformWithDebugInfo();
-
-    const Vector2 lAdjustedSizeOnScreen =
-        Utils::GetSizeOnScreen(lrCamera.mTransform,
-                               lrCamera.mfFOV,
-                               lrCamera.mfAspectRatio,
-                               mAttachedTo.Get(lrInfo.GetWorld())->mRaceCarState.mTransform,
-                               mAttachedTo.Get(lrInfo.GetWorld())->mAABB);
-
-    const f32 lfRefittedFOVDegs =
-        Utils::GetFOVDegsToFitObjectToScreenSize(lrCamera.mfFOV,
-                                                 lAdjustedSizeOnScreen,
-                                                 lTargetScreenSize);
-
-    const f32 lfBlendedFOVDegs = (lfRefittedFOVDegs - lrCamera.mfFOV) * KF_POST_ADJUST_BLEND_RATE
-                               + lrCamera.mfFOV;
-    lrCamera.SetFOV(lfBlendedFOVDegs);
-    lrCamera.SetFOV(ClampToSensibleFOVDegs(lfBlendedFOVDegs));
-
-    // ---- 7. motion blur, then the shake ---------------------------------------
-    lrCamera.RequestMotionBlur(KF_BLUR_SCALE, KF_BLUR_SCALE);
-
-    // The shake is computed into a fresh IDENTITY affine, not onto the camera: the console
-    // builds one on its stack from gIVector / (0,1,0,0) / (0,0,1,0) / zero and hands its
-    // address to CameraShake::Update.
-    Matrix44Affine lShakeTransform;
-    lShakeTransform.xAxis.mV.x = 1.0f; lShakeTransform.xAxis.mV.y = 0.0f;
-    lShakeTransform.xAxis.mV.z = 0.0f; lShakeTransform.xAxis.mV.w = 0.0f;
-    lShakeTransform.yAxis.mV.x = 0.0f; lShakeTransform.yAxis.mV.y = 1.0f;
-    lShakeTransform.yAxis.mV.z = 0.0f; lShakeTransform.yAxis.mV.w = 0.0f;
-    lShakeTransform.zAxis.mV.x = 0.0f; lShakeTransform.zAxis.mV.y = 0.0f;
-    lShakeTransform.zAxis.mV.z = 1.0f; lShakeTransform.zAxis.mV.w = 0.0f;
-    lShakeTransform.wAxis.mV.x = 0.0f; lShakeTransform.wAxis.mV.y = 0.0f;
-    lShakeTransform.wAxis.mV.z = 0.0f; lShakeTransform.wAxis.mV.w = 0.0f;
-
-    // ⚠️ THE SHAKE RUNS ON *THIS BEHAVIOUR'S DECLARED* TIMESTEP FLAVOUR (`lwz r29, 4(this)`
-    //   then `lfsx f1, (r29 + 0x160)*4, info`), not on the E_GAME one step 2 used. That is
-    //   Timestep::Get(meTimestepType), and it is where the console's ninth assert comes from.
-    mShake.Update(lShakeTransform,
-                  mpParameters->mShakeParams,
-                  *lrInfo.GetRandom(),
-                  lrInfo.GetTimestep(GetTimestepType()),
-                  1.0f);
-
-    // Ease this frame's shake against last frame's, then fold the result onto the camera.
-    // A blend of 0 (which is what Parameters::Construct's default gives) holds the identity,
-    // i.e. NO SHAKE.
-    // ⛔ CORRECTED 2026-08-02 (framing wave). This used to end "-- the authored bank is what
-    //   turns it on", i.e. it explained the dead shake away as a missing tuning. IT IS NOT.
-    //   BehaviourParameterBank::Construct @0x8223DC90 re-tunes this block in exactly four
-    //   places (all four in mLookerParams -- the subject size and screen offset, now
-    //   transcribed in BrnBehaviourParameterBank.h) and +0x7C is not one of them: a scan of
-    //   every store in that function with a displacement inside the block's [0x2344, 0x23C4)
-    //   returns those four and nothing else. mfShakeBlending0to1 stays 0.0f on the console
-    //   too, so THIS CAMERA HAS NO SHAKE BY DESIGN and the SLerp is a no-op on the shipped
-    //   path. The code stays because the console runs it.
-    VecFloat lUnusedAngle;
-    mLastShakeTransform = rw::math::vpu::SLerp(mLastShakeTransform,
-                                               lShakeTransform,
-                                               mpParameters->mfShakeBlending0to1,
-                                               lUnusedAngle);
-
-    const Matrix44Affine lShakenCamera = rw::math::vpu::Mult(mLastShakeTransform,
-                                                             lrCamera.mTransform);
-    CGS_ASSERT_AT(IsValid(lShakenCamera), "IsValid(lShakenCamera)", CGS_ARTIST_FILE, 234);                   // .cpp:234
-
-    lrCamera.mTransform = lShakenCamera;
-    lrCamera.ValidateTransformWithDebugInfo();
-
-    // ---- 8. the anti-jitter hold ---------------------------------------------
-    // First frame: adopt what we just produced as "last frame" so the comparison below has
-    // something real to compare against. `lbz r11,8(this)` -- the base's mbIsPrepared is used
-    // here as this behaviour's own first-frame latch (Behaviour::Construct zeroes it and
-    // nothing else on this path raises it).
-    if (!mbIsPrepared)
+    if (!IsPrepared())
     {
-        mLastTransform = lrCamera.mTransform;
-        mbIsPrepared   = true;
-        mfLastFOV      = lrCamera.mfFOV;
+        mLastTransform = lCamera.GetTransform();
+        mfLastFOV      = lCamera.GetFOV();
+        SetPrepared();
     }
 
-    // Hold the FOV when it barely moved. NOTE THE DIRECTION OF THE TEST: SetFOV is called
-    // when the delta is BELOW the epsilon (`blt` skips the "false" store), i.e. the small
-    // change is the one that gets thrown away.
-    if (fabsf(mfLastFOV - lrCamera.mfFOV) < KF_GENEROUS_EPSILON)
+    if (rw::math::fpu::IsSimilar(mfLastFOV, lCamera.GetFOV(), KF_GENEROUS_EPSILON))
     {
-        lrCamera.SetFOV(mfLastFOV);
+        lCamera.SetFOV(mfLastFOV);
+    }
+    if (rw::math::vpu::IsSimilar(mLastTransform, lCamera.GetTransform(), KVF_GENEROUS_EPSILON))
+    {
+        lCamera.SetTransform(mLastTransform);
+        lCamera.ValidateTransformWithDebugInfo();
     }
 
-    // ...and the same for the transform, per row, per lane. The console runs four
-    // `vcmpgtfp.` over |lastRow - row| against the KVF_GENEROUS_EPSILON splat and combines
-    // the four "no lane exceeded" bits with nand/orc/andc -- which is a plain four-way AND.
-    if (IsWithinEpsilon(mLastTransform.xAxis, lrCamera.mTransform.xAxis, KVF_GENEROUS_EPSILON.GetFloat())
-     && IsWithinEpsilon(mLastTransform.yAxis, lrCamera.mTransform.yAxis, KVF_GENEROUS_EPSILON.GetFloat())
-     && IsWithinEpsilon(mLastTransform.zAxis, lrCamera.mTransform.zAxis, KVF_GENEROUS_EPSILON.GetFloat())
-     && IsWithinEpsilon(mLastTransform.wAxis, lrCamera.mTransform.wAxis, KVF_GENEROUS_EPSILON.GetFloat()))
-    {
-        lrCamera.mTransform = mLastTransform;
-        lrCamera.ValidateTransformWithDebugInfo();
-    }
+    mfLastFOV      = lCamera.GetFOV();
+    mLastTransform = lCamera.GetTransform();
 
-    mfLastFOV      = lrCamera.mfFOV;
-    mLastTransform = lrCamera.mTransform;
-
-    return true;   // `li r3, 1`
+    return true;
 }
 
 // ============================================================================

@@ -8,6 +8,8 @@
 #include "GameShared/GameClasses/Geometric/Primitives/CgsAxisAlignedBox.h"
 #include "GameShared/GameClasses/Geometric/Primitives/CgsSphere.h"   // Sphere (TestLineSphere4)
 #include "GameShared/GameClasses/Geometric/Primitives/CgsEllipsoid.h"   // TestInfiniteLineEllipsoid's argument; ARTIST: 0x82CD2D1C
+#include "GameShared/GameClasses/Numeric/CgsReciprocal.h"   // NewtonRaphsonReciprocal3 (TestInfiniteLineEllipsoid)
+#include "rw/math/vpu/matrix44affine_operation.h"           // IsOrthogonal3x3 / InverseOfMatrixWithOrthonormal3x3
 #include "GameShared/GameClasses/Geometric/Primitives/CgsTriangle4.h"   // ARTIST: 0x82CD2D20
 #include "rw/math/vpu/vector3_operation.h"                               // GetVector3_Zero / GetVector3_One
 #include "SDKs/EATech/include/rw/math/vpu/mask3_operation.h"           // CompLessEqual / CompGreaterEqual / And
@@ -32,6 +34,31 @@
 
 namespace CgsGeometric
 {
+    // DWARF CgsLineTests.cpp:48 (locals :53..:74). ARTIST has no out-of-line copy: VehicleCollisionPredictor::Update expands it
+    // at 0x82223238..0x82223720, its only call, so it is __forceinline. The line is taken into the space where the ellipsoid is the unit sphere.
+    __forceinline const rw::math::vpu::MaskScalar TestInfiniteLineEllipsoid(EllipsoidArg lEllipsoid, const Vector3 lLineStart, const Vector3 lLineDirection)
+    {
+        CGS_ASSERT_AT(IsOrthogonal3x3(lEllipsoid.GetTransform(), rw::math::vpu::VecFloat(rw::math::fpu::EPSILON)), "IsOrthogonal3x3(lEllipsoid.GetTransform())", CGS_ARTIST_CGSLINETESTS_FILE, 51);
+        CGS_ASSERT_AT(!IsZero(MagnitudeSquared(lEllipsoid.GetHalfExtents())), "!IsZero(MagnitudeSquared(lEllipsoid.GetHalfExtents()))", CGS_ARTIST_CGSLINETESTS_FILE, 52);
+        const Matrix44Affine lInverseEllipsoidToWorldScaled = Mult(InverseOfMatrixWithOrthonormal3x3(lEllipsoid.GetTransform()),
+                                                             Matrix44AffineFromScale(CgsNumeric::NewtonRaphsonReciprocal3(lEllipsoid.GetHalfExtents())));
+        CGS_ASSERT_AT(IsValid(lInverseEllipsoidToWorldScaled), "IsValid(lInverseEllipsoidToWorldScaled)", CGS_ARTIST_CGSLINETESTS_FILE, 54);
+
+        const Vector3 lLocalLineStart     = TransformPoint(lLineStart, lInverseEllipsoidToWorldScaled);
+        const Vector3 lLocalLineDirection = TransformVector(lLineDirection, lInverseEllipsoidToWorldScaled);
+
+        const VecFloat lParamAlongLine = Dot(-lLocalLineStart, lLocalLineDirection);
+        const VecFloat lLocalLineDirectionMagSqReciprocal(CgsNumeric::NewtonRaphsonReciprocal3(MagnitudeSquared(lLocalLineDirection).mV));
+        const Vector3  lDisplacementAlongLine   = lLocalLineDirection * lParamAlongLine * lLocalLineDirectionMagSqReciprocal;
+        const Vector3  lLocalNearestPointOnLine = lLocalLineStart + lDisplacementAlongLine;
+
+        const rw::math::vpu::MaskScalar lStartIsInsideSpheroid          = CompLessEqual(MagnitudeSquared(lLocalLineStart), rw::math::vpu::GetVecFloat_One());
+        const rw::math::vpu::MaskScalar lNearestPointIsInsideSpheroid   = CompLessEqual(MagnitudeSquared(lLocalNearestPointOnLine), rw::math::vpu::GetVecFloat_One());
+        const rw::math::vpu::MaskScalar lNearestPointIsForwardsAlongLine = CompGreaterThan(lParamAlongLine, rw::math::vpu::GetVecFloat_Zero());
+        const rw::math::vpu::MaskScalar lNearestPointIsValidIntersection = And(lNearestPointIsForwardsAlongLine, lNearestPointIsInsideSpheroid);
+        return Or(lNearestPointIsValidIntersection, lStartIsInsideSpheroid);
+    }
+
     // TestAxisAlignedBoxAxisAlignedBox @ 0x82812460 -- separating-axis
     // AABB/AABB overlap test (non-strict edges; touching counts as overlap).
     // DWARF CgsAxisAlignedBoxTests.cpp:39 (locals :44..:58). The scene manager's debug tests expand it (0x828B3948..0x828B397C,

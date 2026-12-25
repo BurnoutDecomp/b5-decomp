@@ -48,12 +48,16 @@ namespace vpu
             comparisonValue1 = __vrlimi(comparisonValue1, comparisonValue1, 1, 1);
             comparisonValue2 = __vrlimi(comparisonValue2, comparisonValue2, 1, 1);
             comparisonValue3 = __vrlimi(comparisonValue3, comparisonValue3, 1, 1);
-            unsigned int cr0 = 0, cr1 = 0, cr2 = 0, cr3 = 0;
+            unsigned int cr0 = 0;
             __vcmpgtfpR(comparisonValue0, tolerance, &cr0);
+            unsigned int cr1 = 0;
             __vcmpgtfpR(comparisonValue1, tolerance, &cr1);
+            unsigned int cr2 = 0;
             __vcmpgtfpR(comparisonValue2, tolerance, &cr2);
+            unsigned int cr3 = 0;
             __vcmpgtfpR(comparisonValue3, tolerance, &cr3);
-            ret = ((cr0 & 0x20) == 0x20) & ((cr1 & 0x20) == 0x20) & ((cr2 & 0x20) == 0x20) & ((cr3 & 0x20) == 0x20);
+            // No lane greater in any row: `nand` / `orc` / `andc` at 0x8265B454 and 0x8224A2C8.
+            ret = !(((cr0 & 0x20) != 0x20) | ((cr1 & 0x20) != 0x20) | ((cr2 & 0x20) != 0x20) | ((cr3 & 0x20) != 0x20));
         }
         return ret;
     }

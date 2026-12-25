@@ -28,7 +28,6 @@
 #include "GameSource/Director/Camera/BrnDepthOfField.h"                // DepthOfField::SetParams (the plane form)
 #include "GameSource/Director/Camera/SharedIO/BrnPlayerInfo.h"         // Camera::VehicleInfo (the attached car, by value)
 #include "GameSource/Director/Camera/Utils/CameraUtils.h"              // Utils::CreateLookAt
-#include "GameSource/Director/Camera/Utils/BrnConsoleVpu.h"            // ConsoleVpu:: the SDK inlines, rounded as the console
 #include "rw/math/vpu/matrix44affine_operation.h"                      // Mult / InverseOfMatrixWithOrthonormal3x3 / TransformVector
 #include "rw/math/vpu/vector3_operation.h"                             // rw::math::vpu::Vector3 + / - / * and Mult
 #include "rw/math/fpu/scalar_operation.h"                              // rw::math::fpu::IsZero / Clamp / Max
@@ -55,15 +54,6 @@ namespace
     // KF_DEFAULT_DOF_FAR: the literal at its uses (no DWARF name; ARTIST loads the value from the shared literal pool 0x82004D08)
     // KF_DEFAULT_DOF_BLUR_DEPTH: the literal at its uses (no DWARF name; ARTIST loads the value from the shared literal pool 0x82004A20)
     // KF_DEFAULT_DOF_INTENSITY: the literal at its uses (no DWARF name; ARTIST loads the value from the shared literal pool 0x82001CC0)
-
-    // BehaviourRig::Update @0x822427C0.
-    const f32 KF_TWEAK_FOV_MIN                    = 5.0f;    // flt_8200426C (the tweaker's FOV clamp)
-    const f32 KF_TWEAK_FOV_MAX                    = 120.0f;  // flt_82004A28
-    const f32 KF_TWEAK_DOF_MIN_BAND               = 0.2f;    // flt_82004744 (far >= near + 0.2)
-    const f32 KF_TWEAK_DOF_HALF                   = 0.5f;    // flt_82001DA0 (blur depth <= half the band ...)
-    const f32 KF_TWEAK_DOF_BLUR_MARGIN            = 0.05f;   // flt_820047C8 (... less 0.05)
-    const f32 KF_TWEAK_DOF_INTENSITY_MAX          = 1.0f;    // flt_82001C98
-    const f32 KF_TWEAK_DOF_PLANE_HALF_SIZE        = 8.0f;    // flt_82004C88 (the two DOF planes' half size)
 
     // BehaviourRig::SetupTweaker @0x821F9870.
 }
@@ -260,77 +250,41 @@ BehaviourRig::SetDetached(bool lbDetached)
 }
 
 // ============================================================================
-// BehaviourRig::Update @0x822427C0 (DWARF BehaviourRig.cpp:134) -- vtable slot 2
-//
-//   0x822427E8  assert "mpParameters != NULL" (:136)
-//   0x82242820  not failed -> the camera's E_FLAG_VALID (camera +0x140 |= 2)
-//   0x82242838  lAttachedTo = a COPY of the attached car's VehicleInfo (VehicleRef::Get, then the copy ctor
-//               @0x8221CDC8): its transform rows +0x1F0.., its speed +0x3CC and its box +0x4A0
-//   0x822428A4  first frame (!mbIsPrepared): mRig.Construct(the rig preset, the car's box, mbReverse); the rig
-//               transform into mLastRigTransform, the car's into mLastAttachedToTransform, its speed into mfLastMPH;
-//               then EITHER the tweaker's debug axis + FOV clamp (the rig then stays unprepared and is rebuilt every
-//               frame, so tweaks show) OR mbIsPrepared = true
-//   0x82242AE4  lfTimestep = the behaviour's timestep flavour (Timestep::Get, its :78 tripwire)
-//   0x82242B28  mbUseAccelSpring: accel = IsZero(dt) ? 0 : (speed - mfLastMPH) / dt ; the spring's desired length
-//               = -(accel factor * accel) ; Spring1D::Update(dt)
-//   0x82242B9C  the working frame: detached -> mLastAttachedToTransform; else the car's transform, its position
-//               pushed along the car's forward axis by the spring's length when the spring is on, then kept
-//   0x82242C50  mbUseOrientationLag -> OrientationLag::Update + GetTransform (its "!mbFirstFrame" tripwire)
-//   0x82242CD0  mbUsePositionLag    -> PositionLag::Update(the params' block, dt, working frame)
-//   0x82242D14  mbLooking: the looked-at car's transform and velocity brought into the working frame's space; a
-//               SNAP on the first looking frame points mLastRigTransform straight at it (CreateLookAt), otherwise
-//               the camera is handed mLastRigTransform and the Looker updates it; the rig frame is mLastRigTransform
-//               not looking: mLastRigTransform = the rig's own transform, and that is the rig frame
-//   0x82242F90  mbLookingLast = mbLooking ; camera = rig frame x working frame ; ValidateTransformWithDebugInfo
-//   0x82243020  the camera's FOV = the rig's (Camera::SetFOV's "lfFOV > 0.0f", Camera.h:424)
-//   0x82243050  tweaker: the DOF parameters clamped in place, and the two DOF planes drawn
-//   0x82243590  DepthOfField::SetParams(near, far, blur depth, intensity) @0x821F1C20
-//   0x822435AC  the collision policy targets the looked-at car when there is one, else the attached car
-//   0x822436A8  not failed and the policy's visibility interrupted -> "NoCutTo: Subject left frame" (16)
-//   0x82243700  mfLastMPH = the attached car's speed ; return true
-//
-// ROUNDING (the campaign rule, scratch/CRASHPARITY_0922/ROUNDING_RULE.md): the SDK inlines here round as the console
-// does -- the spring push (vmaddfp128 at 0x82242C34, rule 3), the inverse / the looked-at car / its velocity
-// (0x82242D20..0x82242E60) and the camera composition (0x82242F90..0x8224300C) as the fused cascades of
-// Utils/BrnConsoleVpu.h, the tweaker's blur bound one fmsubs (0x822430C4) and the DOF plane corners with their
-// fused "+" / unfused "-" split. The vendor SDK forms round every product and partial sum separately.
+// BehaviourRig::Update @0x822427C0 (DWARF BehaviourRig.cpp:134) -- vtable slot 2. The camera sits on the rig, the rig on the
+// attached car: pushed by the acceleration spring, lagged, turned towards the looked-at car when there is one. With a tweaker
+// attached the rig is rebuilt every frame and the two depth-of-field planes are drawn.
 // ============================================================================
 bool
-BehaviourRig::Update(Camera& lrCamera, const BehaviourSharedInfo& lrInfo)
+BehaviourRig::Update(Camera& lCamera, const BehaviourSharedInfo& lrSharedInfo)
 {
-    using namespace rw::math::vpu;
-
     CGS_ASSERT_AT(mpParameters != NULL, "mpParameters != NULL", CGS_ARTIST_FILE, 136);                // :136
 
     if (!HasFailed())
     {
-        lrCamera.GetState().SetFlag(CameraState::E_FLAG_VALID, true);
+        lCamera.GetState().SetFlag(CameraState::E_FLAG_VALID, true);
     }
 
-    const VehicleInfo lAttachedTo(mAttachedToRef.GetVehicle(lrInfo));
+    VehicleInfo lVehicleInfo = mAttachedToRef.GetVehicle(lrSharedInfo);
 
     if (!IsPrepared())
     {
-        mRig.Construct(mpParameters->mRigParams, lAttachedTo.mAABB, mpParameters->mbReverse);
+        AABBox lAABB = lVehicleInfo.mAABB;
+        mRig.Construct(mpParameters->mRigParams, lAABB, mpParameters->mbReverse);
         mLastRigTransform        = mRig.GetRigTransform();
-        mLastAttachedToTransform = lAttachedTo.mRaceCarState.mTransform;
-        mfLastMPH                = lAttachedTo.mRaceCarState.mfSpeedMPH;
+        mLastAttachedToTransform = lVehicleInfo.mRaceCarState.mTransform;
+        mfLastMPH                = lVehicleInfo.mRaceCarState.mfSpeedMPH;
 
         if (IsTweakerAttached())
         {
-            // Where the preset's target offset lands on the car (the box size scales it, no centre term).
-            rw::math::vpu::Matrix44Affine lTargetOffset;
-            lTargetOffset.SetIdentity();
-            lTargetOffset.Pos() = Mult(mpParameters->mRigParams.mOffsetFromTarget,
-                                       lAttachedTo.mAABB.mMax - lAttachedTo.mAABB.mMin);
-
+            // Where the preset's target offset lands on the car.
+            Matrix44Affine lAxis;
+            lAxis.SetIdentity();
+            lAxis.Pos() = rw::math::vpu::Mult(mpParameters->mRigParams.mOffsetFromTarget, lVehicleInfo.mAABB.mMax - lVehicleInfo.mAABB.mMin);
+            lAxis       = lAxis * lVehicleInfo.mRaceCarState.mTransform;
             CgsDev::DebugInterface lDebug;
-            lDebug.GetRender().DrawAxis(Utils::ConsoleVpu::Mult(lTargetOffset, lAttachedTo.mRaceCarState.mTransform));
+            lDebug.GetRender().DrawAxis(lAxis);
 
-            // The tweaker edits the live block (the console stores through mpParameters).
-            Parameters& lrTweaked = const_cast<Parameters&>(*mpParameters);
-            lrTweaked.mRigParams.mfFOV = rw::math::fpu::Clamp(lrTweaked.mRigParams.mfFOV, KF_TWEAK_FOV_MIN,
-                                                              KF_TWEAK_FOV_MAX);
+            const_cast<Parameters*>(mpParameters)->mRigParams.mfFOV = rw::math::fpu::Clamp(mpParameters->mRigParams.mfFOV, 5.0f, 120.0f);   // 0x8200426C, 0x82004A28
         }
         else
         {
@@ -338,135 +292,125 @@ BehaviourRig::Update(Camera& lrCamera, const BehaviourSharedInfo& lrInfo)
         }
     }
 
-    const f32 lfTimestep = lrInfo.GetTimestep(meTimestepType);
-
+    f32 lfTimestep = lrSharedInfo.GetTimestep().Get(GetTimestepType());
     if (mpParameters->mbUseAccelSpring)
     {
-        const f32 lfAcceleration = rw::math::fpu::IsZero(lfTimestep)
-                                       ? 0.0f
-                                       : (lAttachedTo.mRaceCarState.mfSpeedMPH - mfLastMPH) / lfTimestep;
-        mAccelSpring.SetDesiredLength(-(mpParameters->mfSpringAccelFactor * lfAcceleration));
+        f32 lfAccel = rw::math::fpu::IsZero(lfTimestep) ? 0.0f : (lVehicleInfo.mRaceCarState.mfSpeedMPH - mfLastMPH) / lfTimestep;
+        mAccelSpring.SetDesiredLength(-(mpParameters->mfSpringAccelFactor * lfAccel));
         mAccelSpring.Update(lfTimestep);
     }
 
-    rw::math::vpu::Matrix44Affine lWork;
+    Matrix44Affine lAttachedToTransform;
     if (mbDetached)
     {
-        lWork = mLastAttachedToTransform;
+        lAttachedToTransform = mLastAttachedToTransform;
     }
     else
     {
-        lWork = lAttachedTo.mRaceCarState.mTransform;
+        lAttachedToTransform = lVehicleInfo.mRaceCarState.mTransform;
         if (mpParameters->mbUseAccelSpring)
         {
-            lWork.Pos() = Utils::ConsoleVpu::MultiplyAdd(lWork.At(), mAccelSpring.GetLength(), lWork.Pos());
+            lAttachedToTransform.Pos() += lAttachedToTransform.At() * mAccelSpring.GetLength();
         }
-        mLastAttachedToTransform = lWork;
+        mLastAttachedToTransform = lAttachedToTransform;
     }
 
     if (mpParameters->mbUseOrientationLag)
     {
-        mOrientationLag.Update(lfTimestep, lWork);
-        lWork = mOrientationLag.GetTransform();
+        mOrientationLag.Update(lfTimestep, lAttachedToTransform);
+        lAttachedToTransform = mOrientationLag.GetTransform();
     }
 
     if (mpParameters->mbUsePositionLag)
     {
-        mPositionLag.Update(mpParameters->mPositionLagParams, lfTimestep, lWork);
+        mPositionLag.Update(mpParameters->mPositionLagParams, lfTimestep, lAttachedToTransform);
     }
 
-    rw::math::vpu::Matrix44Affine lRig;
+    Matrix44Affine lRigMatrix;
     if (mbLooking)
     {
-        // The looked-at car, in the working frame's space.
-        const rw::math::vpu::Matrix44Affine lInverseWork   = Utils::ConsoleVpu::InverseOfMatrixWithOrthonormal3x3(lWork);
-        const rw::math::vpu::Matrix44Affine lLookedAtLocal = Utils::ConsoleVpu::Mult(mLookingAtRef.GetTransform(lrInfo), lInverseWork);
-        const rw::math::vpu::Vector3        lLookedAtVelocityLocal = Utils::ConsoleVpu::TransformVector(
-            lInverseWork, mLookingAtRef.GetVehicle(lrInfo).mRaceCarState.mLinearVelocity);
+        // The looked-at car in the attached car's space.
+        Matrix44Affine lInverseAttachedToTransform = rw::math::vpu::InverseOfMatrixWithOrthonormal3x3(lAttachedToTransform);
+        Matrix44Affine lLookingAt                  = mLookingAtRef.GetVehicle(lrSharedInfo).mRaceCarState.mTransform;
+        lLookingAt = lLookingAt * lInverseAttachedToTransform;
+        Vector3 lLookingAtVel = rw::math::vpu::TransformVector(mLookingAtRef.GetVehicle(lrSharedInfo).mRaceCarState.mLinearVelocity, lInverseAttachedToTransform);
 
         if (mbSnap && mbLooking != mbLookingLast)
         {
-            mLastRigTransform = Utils::CreateLookAt(mLastRigTransform.Pos(), lLookedAtLocal.Pos());
+            Matrix44Affine lLookAt;
+            lLookAt           = Utils::CreateLookAt(mLastRigTransform.Pos(), lLookingAt.Pos());
+            mLastRigTransform = lLookAt;
         }
         else
         {
-            AABBox lNoBounds;                                                // zeroed (vspltisw 0), by value
-            lNoBounds.mMin.SetZero();
-            lNoBounds.mMax.SetZero();
-            lrCamera.SetTransform(mLastRigTransform);
-            mLooker.Update(lfTimestep, mRandom, mpParameters->mLookerParams, lrCamera, lLookedAtLocal,
-                           lLookedAtVelocityLocal, lNoBounds);
+            lCamera.SetTransform(mLastRigTransform);
+            mLooker.Update(lfTimestep, mRandom, mpParameters->mLookerParams, lCamera, lLookingAt, lLookingAtVel,
+                           AABBox(rw::math::vpu::GetVector3_Zero(), rw::math::vpu::GetVector3_Zero()));
         }
-        lRig = mLastRigTransform;
+        lRigMatrix = mLastRigTransform;
     }
     else
     {
         mLastRigTransform = mRig.GetRigTransform();
-        lRig = mLastRigTransform;
+        lRigMatrix        = mLastRigTransform;
     }
-
     mbLookingLast = mbLooking;
-    const rw::math::vpu::Matrix44Affine lCameraTransform = Utils::ConsoleVpu::Mult(lRig, lWork);   // held in v124..v127 below
-    lrCamera.SetTransform(lCameraTransform);
-    lrCamera.ValidateTransformWithDebugInfo();
 
-    lrCamera.SetFOV(mRig.GetFOV());
+    Matrix44Affine lTransform = lRigMatrix * lAttachedToTransform;
+    lCamera.SetTransform(lTransform);
+    lCamera.ValidateTransformWithDebugInfo();
+
+    lCamera.SetFOV(mRig.GetFOV());
 
     if (IsTweakerAttached())
     {
-        // The DOF band, clamped in place: near >= 0, far >= near + 0.2, 0 <= blur depth <= half the band less
-        // 0.05, 0 <= intensity <= 1. Each is the console's fsel pair (rw::math::fpu Max / Clamp).
-        Parameters& lrTweaked = const_cast<Parameters&>(*mpParameters);
-        lrTweaked.mfDOFNear      = rw::math::fpu::Max(0.0f, lrTweaked.mfDOFNear);
-        lrTweaked.mfDOFFar       = rw::math::fpu::Max(lrTweaked.mfDOFFar, lrTweaked.mfDOFNear + KF_TWEAK_DOF_MIN_BAND);
-        lrTweaked.mfDOFBlurDepth = rw::math::fpu::Clamp(
-            lrTweaked.mfDOFBlurDepth, 0.0f,
-            Utils::ConsoleVpu::MultiplyAdd(lrTweaked.mfDOFFar - lrTweaked.mfDOFNear, KF_TWEAK_DOF_HALF,
-                                           -KF_TWEAK_DOF_BLUR_MARGIN));   // fmsubs, one rounding (0x822430C4)
-        lrTweaked.mfDOFIntensity = rw::math::fpu::Clamp(lrTweaked.mfDOFIntensity, 0.0f, KF_TWEAK_DOF_INTENSITY_MAX);
+        Parameters* lpParams = const_cast<Parameters*>(mpParameters);
 
-        // The two DOF planes, square, facing the camera: the far one first, then the near one. They are placed
-        // off the composed transform the console still holds in v124..v127 (not re-read after the validation).
-        // Their colour is packed from a function-local static the PS3 build names (lu8Alpha, X360 .data byte
-        // 0x82CDAD6C == 7): `rotrwi r7, alpha, 8 ; oris 0xFF` for the far plane, `rotrwi ; ori 0xFF` for the near one.
-        // Each corner is (centre +- right * 8) +- up * 8 (flt_82004C88), the centre At * depth + Pos: every "+" a
-        // vmaddfp onto the running sum (fused), every "-" a vmulfp128 then a vsubfp (0x82243214..0x822432E8 far,
-        // 0x82243484..0x82243540 near).
-        static u8 lu8Alpha = 7;
-        const rw::math::vpu::Matrix44Affine& lrView = lCameraTransform;
-        const rw::math::vpu::Vector3 lRight = lrView.Right() * KF_TWEAK_DOF_PLANE_HALF_SIZE;
-        const rw::math::vpu::Vector3 lUp    = lrView.Up() * KF_TWEAK_DOF_PLANE_HALF_SIZE;
+        lpParams->mfDOFNear      = rw::math::fpu::Max(0.0f, mpParameters->mfDOFNear);
+        lpParams->mfDOFFar       = rw::math::fpu::Max(mpParameters->mfDOFFar, mpParameters->mfDOFNear + 0.2f);    // 0x82004744
+        lpParams->mfDOFBlurDepth = rw::math::fpu::Clamp(lpParams->mfDOFBlurDepth, 0.0f,
+                                                        (mpParameters->mfDOFFar - mpParameters->mfDOFNear) * 0.5f - 0.05f);   // 0x820047C8
+        lpParams->mfDOFIntensity = rw::math::fpu::Clamp(mpParameters->mfDOFIntensity, 0.0f, 1.0f);
 
         CgsDev::DebugInterface lDebug;
-        const rw::math::vpu::Vector3 lFar      = Utils::ConsoleVpu::MultiplyAdd(lrView.At(), lrTweaked.mfDOFFar, lrView.Pos());
-        const rw::math::vpu::Vector3 lFarLeft  = lFar - lRight;
-        const rw::math::vpu::Vector3 lFarRight = Utils::ConsoleVpu::MultiplyAdd(lrView.Right(), KF_TWEAK_DOF_PLANE_HALF_SIZE, lFar);
+        f32       lfXScale = 8.0f;   // 0x82004C88
+        f32       lfYScale = 8.0f;
+        static u8 lu8Alpha = 7;      // 0x82CDAD6C
+
         lDebug.GetRender().DrawSolidQuad(
-            Utils::ConsoleVpu::MultiplyAdd(lrView.Up(), KF_TWEAK_DOF_PLANE_HALF_SIZE, lFarLeft),
-            Utils::ConsoleVpu::MultiplyAdd(lrView.Up(), KF_TWEAK_DOF_PLANE_HALF_SIZE, lFarRight),
-            lFarRight - lUp, lFarLeft - lUp, rw::RGBA(0, 0, 255, lu8Alpha));
-        const rw::math::vpu::Vector3 lNear      = Utils::ConsoleVpu::MultiplyAdd(lrView.At(), lrTweaked.mfDOFNear, lrView.Pos());
-        const rw::math::vpu::Vector3 lNearLeft  = lNear - lRight;
-        const rw::math::vpu::Vector3 lNearRight = Utils::ConsoleVpu::MultiplyAdd(lrView.Right(), KF_TWEAK_DOF_PLANE_HALF_SIZE, lNear);
+            lTransform.Pos() + lTransform.At() * mpParameters->mfDOFFar - lTransform.Right() * lfXScale + lTransform.Up() * lfYScale,
+            lTransform.Pos() + lTransform.At() * mpParameters->mfDOFFar + lTransform.Right() * lfXScale + lTransform.Up() * lfYScale,
+            lTransform.Pos() + lTransform.At() * mpParameters->mfDOFFar + lTransform.Right() * lfXScale - lTransform.Up() * lfYScale,
+            lTransform.Pos() + lTransform.At() * mpParameters->mfDOFFar - lTransform.Right() * lfXScale - lTransform.Up() * lfYScale,
+            rw::RGBA(0, 0, 255, lu8Alpha));
         lDebug.GetRender().DrawSolidQuad(
-            Utils::ConsoleVpu::MultiplyAdd(lrView.Up(), KF_TWEAK_DOF_PLANE_HALF_SIZE, lNearLeft),
-            Utils::ConsoleVpu::MultiplyAdd(lrView.Up(), KF_TWEAK_DOF_PLANE_HALF_SIZE, lNearRight),
-            lNearRight - lUp, lNearLeft - lUp, rw::RGBA(255, 0, 0, lu8Alpha));
+            lTransform.Pos() + lTransform.At() * mpParameters->mfDOFNear - lTransform.Right() * lfXScale + lTransform.Up() * lfYScale,
+            lTransform.Pos() + lTransform.At() * mpParameters->mfDOFNear + lTransform.Right() * lfXScale + lTransform.Up() * lfYScale,
+            lTransform.Pos() + lTransform.At() * mpParameters->mfDOFNear + lTransform.Right() * lfXScale - lTransform.Up() * lfYScale,
+            lTransform.Pos() + lTransform.At() * mpParameters->mfDOFNear - lTransform.Right() * lfXScale - lTransform.Up() * lfYScale,
+            rw::RGBA(255, 0, 0, lu8Alpha));
     }
 
-    lrCamera.GetDepthOfField().SetParams(mpParameters->mfDOFNear, mpParameters->mfDOFFar,
-                                         mpParameters->mfDOFBlurDepth, mpParameters->mfDOFIntensity);
+    lCamera.GetDepthOfField().SetParams(mpParameters->mfDOFNear, mpParameters->mfDOFFar,
+                                        mpParameters->mfDOFBlurDepth, mpParameters->mfDOFIntensity);
 
-    const Behaviour::VehicleRef& lrTarget = mLookingAtRef.IsValid() ? mLookingAtRef : mAttachedToRef;
-    mCollisionPolicy.SetTarget(lrTarget.GetTransform(lrInfo), lrTarget.GetVehicle(lrInfo).mAABB,
-                               lrTarget.GetVehicle(lrInfo).mRaceCarState.mEntityId);
+    if (mLookingAtRef.IsValid())
+    {
+        mCollisionPolicy.SetTarget(mLookingAtRef.GetTransform(lrSharedInfo), mLookingAtRef.GetVehicle(lrSharedInfo).mAABB,
+                                   mLookingAtRef.GetVehicle(lrSharedInfo).mRaceCarState.mEntityId);
+    }
+    else
+    {
+        mCollisionPolicy.SetTarget(mAttachedToRef.GetTransform(lrSharedInfo), mAttachedToRef.GetVehicle(lrSharedInfo).mAABB,
+                                   mAttachedToRef.GetVehicle(lrSharedInfo).mRaceCarState.mEntityId);
+    }
 
     if (!HasFailed() && mCollisionPolicy.IsVisibilityInterrupted())
     {
-        SetCantSwitchToMeNow(lrCamera, ValidityAccount::E_NOCUTTO_SUBJECT_LEFT_FRAME);
+        SetCantSwitchToMeNow(lCamera, ValidityAccount::E_NOCUTTO_SUBJECT_LEFT_FRAME);
     }
 
-    mfLastMPH = lAttachedTo.mRaceCarState.mfSpeedMPH;
+    mfLastMPH = lVehicleInfo.mRaceCarState.mfSpeedMPH;
     return true;
 }
 

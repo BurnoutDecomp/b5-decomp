@@ -45,6 +45,12 @@ namespace CgsNumeric
         return rw::math::vpu::VecFloat(NewtonRaphsonReciprocal(lValue.mV));
     }
 
+    // DWARF CgsReciprocal.h: the Vector3 form (ARTIST BehaviourRoadRunner::Update 0x82248A08..0x82248A44).
+    inline rw::math::vpu::Vector3 NewtonRaphsonReciprocal(rw::math::vpu::Vector3 lValue)
+    {
+        return rw::math::vpu::Vector3(NewtonRaphsonReciprocal(lValue.mV));
+    }
+
     // DWARF CgsReciprocal.h:107: two refinement steps (ARTIST IntersectTriangle4SweptSphere 0x8283F14C..0x8283F18C).
     inline rw::math::vpu::VectorIntrinsic NewtonRaphsonReciprocal2(rw::math::vpu::VectorIntrinsicInParam lValue)
     {

@@ -301,11 +301,20 @@ namespace Utils
 // ----------------------------------------------------------------------------
 struct TransitionSmoother
 {
-    // DWARF :116/:119/:130/:134 -- declared-only.
-    f32 Get() const;
-    const f32& GetRef() const;
-    void SetTarget(f32 lfTarget);
-    void Update(f32 lfTimeStep);
+    f32        Get() const               { return mfData; }        // DWARF :116
+    const f32& GetRef() const            { return mfData; }        // :119
+    void       SetTarget(f32 lfTarget)   { mfTarget = lfTarget; }  // :130
+
+    // DWARF :170, locals :172 / :173. The value chases its target; the further it still has to go, the nearer the blend amount
+    // comes to the ideal one. The timestep is not read. ARTIST expands it in BehaviourRoadRunner::Update (0x82248088..0x82248108).
+    void Update(f32 lfTimestep)
+    {
+        f32 lfIdealLerpFactorReciprocal = rw::math::fpu::Max(1.0f, rw::math::fpu::Abs(mfData - mfTarget) * mfSimilarityToleranceScale);
+        f32 lfIdealLerpFactor           = 1.0f - 1.0f / lfIdealLerpFactorReciprocal;
+        mfLerpAmount += (lfIdealLerpFactor * mfIdealLerpAmount - mfLerpAmount) * mfLerpAmountLerpAmount;
+
+        mfData = rw::math::vpu::Lerp(mfData, mfTarget, mfLerpAmount);
+    }
 
     // @0x821F22A0 (class TU; body in CameraUtils.cpp, DWARF :126) -- seed the
     // smoother: value/target snap to lfValue, the live lerp amount restarts at 0
