@@ -77,8 +77,8 @@ namespace CgsCollision
         const void* GetResultsMemory() const { return mpResults; }
         void* GetResultsMemory() { return mpResults; }
 
-        // DWARF CgsCollisionResultList.h, header-inline and never emitted: the bytes of the full buffer and of its live part. They
-        // are the reason every ARTIST unit that parses this header holds KAI_RESULT_TYPE_MEMORY_SIZE.
+        // DWARF CgsCollisionResultList.h, header-inline. FLAG: no build at hand calls them, so the bodies are inferred from the names and
+        // from KAI_RESULT_TYPE_MEMORY_SIZE, which every ARTIST unit that parses this header holds and no other inline reads.
         s32 GetMaxResultsDataSize() const { return mu16MaxNumResults * KAI_RESULT_TYPE_MEMORY_SIZE[meResultType]; }
         s32 GetUsedResultsDataSize() const { return mu16NumResults * KAI_RESULT_TYPE_MEMORY_SIZE[meResultType]; }
 
