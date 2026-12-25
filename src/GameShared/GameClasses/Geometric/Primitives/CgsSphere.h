@@ -36,6 +36,7 @@ namespace CgsGeometric
         // copies all four lanes verbatim; xyz is the centre, w trails along).
         // The X360 ABI returns the 16-byte value via a hidden sret pointer (r3).
         // Defined in the class: DWARF CgsSphere.h:37, and DecFIGS has no CgsSphere.cpp.
+        Vector3Plus GetData() const { return mData; }   // DWARF CgsSphere.h, read by the four-triangle tests
         Vector3 GetPosition() const { return Vector3(mData.mV); }
 
         // GetRadius @ 0x825BD1F8 -- return the radius broadcast across all four

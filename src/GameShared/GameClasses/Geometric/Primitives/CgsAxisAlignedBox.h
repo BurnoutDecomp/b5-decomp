@@ -47,9 +47,13 @@ namespace CgsGeometric
             mMax = Vector3(rw::math::fpu::MIN_FLOAT, rw::math::fpu::MIN_FLOAT, rw::math::fpu::MIN_FLOAT);
         }
 
-        // Set @ 0x823A6108 -- store the min corner (lvMin) at +0 and the max
-        // corner (lvMax) at +0x10 (two raw 16-byte stvx128 stores).
-        void Set(Vector3 lvMin, Vector3 lvMax);
+        // Set, ARTIST 0x823A6108: header-inline (PS3 line table: CgsAxisAlignedBox.h:117 / :118 inside IntersectTriangleBox;
+        // ARTIST expands it there at 0x82840808 / 0x82840834).
+        void Set(Vector3 lvMin, Vector3 lvMax)
+        {
+            mMin = lvMin;
+            mMax = lvMax;
+        }
 
         // ContainsPoint @ 0x828AA398 -- true iff the point lies strictly inside the
         // box on all three axes (min < p < max per lane). The X360 body is heavy

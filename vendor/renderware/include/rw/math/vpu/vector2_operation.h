@@ -276,6 +276,42 @@ namespace vpu
 
     inline VecFloat MagnitudeSquared(Vector2 lrVector) { return Dot(lrVector, lrVector); }
 
+    // DecFIGS _compile/CgsGeometricUnity.cpp lists NormalizeReturnMagnitude on the 2D edges of IntersectTriangleSweptSphere: the Vector3
+    // form (detail/vector3_operation_inline.h:209) on the two-lane dot. ARTIST 0x8283E4E0..0x8283E578: the zero mask, two Newton steps,
+    // the direction, and a zero magnitude for a vector without length.
+    inline VecFloat NormalizeReturnMagnitude(Vector2::InParam v, Vector2& result)
+    {
+        VectorIntrinsic magnitude;
+        {
+            VectorIntrinsic temp_dot = Dot(v, v).mV;
+            VectorIntrinsic one_over_rqrt;
+            VectorIntrinsic result_mag;
+            VectorIntrinsic zero;
+            VectorIntrinsic input_is_zero;
+            {
+                VectorIntrinsic secondEstimate;
+                VectorIntrinsic vOne, vHalf;
+                {
+                    VectorIntrinsic estimate;
+                    VectorIntrinsic vOne, vHalf;
+                    estimate = __vrsqrtefp(temp_dot);
+                    vOne = __vcfsx(__vspltisw(1), 0);
+                    vHalf = __vcfsx(__vspltisw(1), 1);
+                    secondEstimate = __vmaddfp(__vmulfp(estimate, vHalf), __vnmsubfp(temp_dot, __vmulfp(estimate, estimate), vOne), estimate);
+                }
+                vOne = __vcfsx(__vspltisw(1), 0);
+                vHalf = __vcfsx(__vspltisw(1), 1);
+                one_over_rqrt = __vmaddfp(__vmulfp(secondEstimate, vHalf), __vnmsubfp(temp_dot, __vmulfp(secondEstimate, secondEstimate), vOne), secondEstimate);
+            }
+            result_mag = __vmulfp(temp_dot, one_over_rqrt);
+            result.mV = __vmulfp(v.mV, one_over_rqrt);
+            zero = __vspltisw(0);
+            input_is_zero = __vcmpeqfp(temp_dot, zero);
+            magnitude = __vsel(result_mag, zero, input_is_zero);
+        }
+        return VecFloat(magnitude);
+    }
+
     // DecFIGS vector2_operation_inline.h:197 `Vector2 NormalizeFast(Vector2)`: the estimate refined by one Newton step
     // (ARTIST Cgs3dEffectControl::GetPanningAngle 0x826DBF3C..0x826DBF80).
     inline Vector2 NormalizeFast(Vector2::InParam v)

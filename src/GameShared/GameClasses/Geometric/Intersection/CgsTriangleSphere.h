@@ -60,7 +60,7 @@ namespace CgsGeometric
     // not emit ghost-edge contacts.
     //
     // The ARTIST VMX sequence determines the four-lane outputs and mask.
-    Triangle4::Mask4 IntersectTriangle4Sphere_HackyBurnoutVersion(
+    const Triangle4::Mask4 IntersectTriangle4Sphere_HackyBurnoutVersion(
         const Sphere&    lSphere,
         const Triangle4& lTriangles,
         VecFloat         lInPadding,
@@ -100,7 +100,7 @@ namespace CgsGeometric
     // =========================================================================
     struct SweptSphere;
 
-    Triangle4::Mask4 IntersectTriangle4SweptSphere(
+    const Triangle4::Mask4 IntersectTriangle4SweptSphere(
         const SweptSphere& lSweptSphere,
         const Triangle4&   lTriangles,
         Vector3& lContactNormal0, Vector3& lTriangleNormal0,
@@ -114,17 +114,12 @@ namespace CgsGeometric
 
     // =========================================================================
     // Original 2D SoA helper used by the Triangle4 swept kernel.
-    rw::math::vpu::VectorIntrinsic Intersect2DCircleWithTriangleSOA(
-        rw::math::vpu::VectorIntrinsic a1, rw::math::vpu::VectorIntrinsic a2,
-        rw::math::vpu::VectorIntrinsic a3, rw::math::vpu::VectorIntrinsic a4,
-        rw::math::vpu::VectorIntrinsic a5, rw::math::vpu::VectorIntrinsic a6,
-        rw::math::vpu::VectorIntrinsic a7, rw::math::vpu::VectorIntrinsic a8,
-        rw::math::vpu::VectorIntrinsic a9, rw::math::vpu::VectorIntrinsic a10,
-        rw::math::vpu::VectorIntrinsic a11, rw::math::vpu::VectorIntrinsic a12,
-        rw::math::vpu::VectorIntrinsic a13, rw::math::vpu::VectorIntrinsic a14,
-        rw::math::vpu::VectorIntrinsic a15, rw::math::vpu::VectorIntrinsic a16,
-        rw::math::vpu::VectorIntrinsic a17, rw::math::vpu::VectorIntrinsic a18,
-        rw::math::vpu::VectorIntrinsic& out0, rw::math::vpu::VectorIntrinsic& out1);
+    const rw::math::vpu::VectorIntrinsic Intersect2DCircleWithTriangleSOA(
+        rw::math::vpu::VectorIntrinsic lCentre_X, rw::math::vpu::VectorIntrinsic lCentre_Y, rw::math::vpu::VectorIntrinsic lfRadiusSquared,
+        rw::math::vpu::VectorIntrinsic lVert0_X, rw::math::vpu::VectorIntrinsic lVert0_Y, rw::math::vpu::VectorIntrinsic lVert1_X, rw::math::vpu::VectorIntrinsic lVert1_Y, rw::math::vpu::VectorIntrinsic lVert2_X, rw::math::vpu::VectorIntrinsic lVert2_Y,
+        rw::math::vpu::VectorIntrinsic lEdge01Dir_X, rw::math::vpu::VectorIntrinsic lEdge01Dir_Y, rw::math::vpu::VectorIntrinsic lEdge12Dir_X, rw::math::vpu::VectorIntrinsic lEdge12Dir_Y, rw::math::vpu::VectorIntrinsic lEdge20Dir_X, rw::math::vpu::VectorIntrinsic lEdge20Dir_Y,
+        rw::math::vpu::VectorIntrinsic lfEdge01Magnitude, rw::math::vpu::VectorIntrinsic lfEdge12Magnitude, rw::math::vpu::VectorIntrinsic lfEdge20Magnitude,
+        rw::math::vpu::VectorIntrinsic& lOutIntersectionPoint_X, rw::math::vpu::VectorIntrinsic& lOutIntersectionPoint_Y);
 
     // The SINGLE-triangle swept kernel and its 2D circle test (bodies in
     // CgsTriangleSphere.cpp, beside the four-wide kernel above). Signatures are the
@@ -134,7 +129,7 @@ namespace CgsGeometric
 
     // Circle/triangle test; the original passes the first eleven VPU values
     // in vector registers and writes the full intersection point.
-    rw::math::vpu::MaskScalar Intersect2DCircleWithTriangle(Vector2  lCentre,
+    const rw::math::vpu::MaskScalar Intersect2DCircleWithTriangle(Vector2  lCentre,
                                                             VecFloat lRadiusSquared,
                                                             Vector2  lVert0,
                                                             Vector2  lVert1,

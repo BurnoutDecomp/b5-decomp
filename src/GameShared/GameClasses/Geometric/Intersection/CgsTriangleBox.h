@@ -10,10 +10,7 @@
 // CgsGeometric::BT -- "Box/Triangle" clip-test scratch data used by the
 // triangle-vs-AABB clipper (CgsGeometric::ClipTriWithAABB /
 // ClipBoxEdgeAgainstTriangle / ClipTriEdgeAgainstBox, all in this same X360
-// TU). This header is the OWNING home for the class shape; only
-// BT::TriangleData::Construct is bodied here (its own ledger TU) -- the rest
-// of CgsTriangleBox.cpp's free functions and BT::BoxVertexData::Construct are
-// declared to match the DWARF/asm shape but live in their own TUs.
+// TU). The bodies are in CgsTriangleBox.cpp.
 //
 // LAYOUT (DecFIGS DWARF for GameShared/GameClasses/Geometric/Intersection/
 // CgsTriangleBox.cpp, confirmed against the Construct asm's stvx128 store
@@ -77,8 +74,13 @@ namespace CgsGeometric
             VecFloat mPlaneOffset;                // +0x10
             VecFloat mPlaneOffsetFromTriangle;    // +0x20
 
-            void Construct(const VecFloat& lX, const VecFloat& lY, const VecFloat& lZ,
-                            const Vector3& lTriangleNormal, const VecFloat& lTriangleOffset);
+            // DWARF :96, expanded at each of ClipTriWithAABB's eight corners (ARTIST 0x82840254..0x82840530).
+            void Construct(VecFloat lX, VecFloat lY, VecFloat lZ, Vector3 lTriangleNormal, VecFloat lTriangleOffset)
+            {
+                mPosition.Set(lX, lY, lZ);
+                mPlaneOffset = rw::math::vpu::Dot(lTriangleNormal, mPosition);
+                mPlaneOffsetFromTriangle = lTriangleOffset - mPlaneOffset;
+            }
         };
     }
 
@@ -115,7 +117,7 @@ namespace CgsGeometric
 
     // Triangle/OBB contact generation used by TriangleCollisionDebugComponent.
     // Signature is DWARF-attested; X360 body @0x828406D0.
-    rw::math::vpu::MaskScalar IntersectTriangleBox(
+    const rw::math::vpu::MaskScalar IntersectTriangleBox(
         const Box& lBox, const Triangle& lTriangle, VecFloat lPadding,
         rw::math::vpu::MaskScalar lbClampPenetration,
         Vector3* lpOutTriangleNormals, Vector3* lpOutContactNormals,

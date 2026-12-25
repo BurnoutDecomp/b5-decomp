@@ -211,6 +211,27 @@ namespace vpl
         return __vcmpgefp(v1, v0);
     }
 
+    // vec_operation_inline.h:32 (locals `result`, and `mask` and `signBitMask` in a block of their own): the sign bits cleared, ARTIST
+    // IntersectTriangle4SweptSphere 0x8283F0E0 / 0x8283F0F0 / 0x8283F11C.
+    __forceinline VectorIntrinsic VecAbs(VectorIntrinsicInParam v)
+    {
+        VectorIntrinsic result;
+        {
+            const VectorIntrinsic mask = __vspltisw(-1);
+            const VectorIntrinsic signBitMask = __vslw(mask, mask);
+            result = __vandc(v, signBitMask);
+        }
+        return result;
+    }
+
+    // vec_operation_inline.h:119 (local `result`): vcmpgtfp with the operands swapped, ARTIST
+    // IntersectTriangle4Sphere_HackyBurnoutVersion 0x8283D698 / 0x8283D6A0 / 0x8283D71C.
+    __forceinline VectorIntrinsic VecCompLessThan(VectorIntrinsicInParam v0, VectorIntrinsicInParam v1)
+    {
+        VectorIntrinsic result = __vcmpgtfp(v1, v0);
+        return result;
+    }
+
     __forceinline VectorIntrinsic VecCompEqual(VectorIntrinsicInParam v0, VectorIntrinsicInParam v1)
     {
         return __vcmpeqfp(v0, v1);

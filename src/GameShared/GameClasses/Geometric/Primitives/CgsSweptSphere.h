@@ -29,22 +29,30 @@ namespace CgsGeometric
     struct SweptSphere
     {
         // DWARF :36/:41 -- set from (pos, radius, dir, length) or from the two packed lanes.
-        void Set(Vector3 lPosition, VecFloat lvfRadius, Vector3 lDirection, VecFloat lvfLength);
-        void Set(Vector3Plus lPositionAndRadius, Vector3Plus lDirectionAndLength);
+        void Set(Vector3 lPosition, VecFloat lvfRadius, Vector3 lDirection, VecFloat lvfLength)   // DWARF :36
+        {
+            mPositionAndRadius.SetVector3(lPosition);
+            mPositionAndRadius.SetPlus(lvfRadius);
+            mDirectionAndLength.SetVector3(lDirection);
+            mDirectionAndLength.SetPlus(lvfLength);
+        }
+        void Set(Vector3Plus lPositionAndRadius, Vector3Plus lDirectionAndLength)   // :41
+        {
+            mPositionAndRadius = lPositionAndRadius;
+            mDirectionAndLength = lDirectionAndLength;
+        }
 
-        // DWARF :44-53 -- unpack the centre / radius / direction / length.
-        const rw::math::vpu::Vector3 GetPosition() const;   // :44
-        VecFloat                     GetRadius()   const;   // :47
-        const rw::math::vpu::Vector3 GetDirection() const;  // :50
-        VecFloat                     GetLength()   const;   // :53
+        // The accessors ARTIST expands at every use (IntersectTriangle4SweptSphere 0x8283EF64..0x8283EFD8).
+        const rw::math::vpu::Vector3 GetPosition() const { return mPositionAndRadius.GetVector3(); }     // :44
+        VecFloat                     GetRadius() const { return mPositionAndRadius.GetPlus(); }          // :47
+        const rw::math::vpu::Vector3 GetDirection() const { return mDirectionAndLength.GetVector3(); }   // :50
+        VecFloat                     GetLength() const { return mDirectionAndLength.GetPlus(); }         // :53
 
-        // DWARF :56-59 -- the two packed lanes verbatim.
-        Vector3Plus GetPositionAndRadius()  const;   // :56
-        Vector3Plus GetDirectionAndLength() const;   // :59
+        Vector3Plus GetPositionAndRadius() const { return mPositionAndRadius; }     // :56
+        Vector3Plus GetDirectionAndLength() const { return mDirectionAndLength; }   // :59
 
-        // DWARF :63-67 -- mutate centre / radius in place.
-        void SetPosition(Vector3 lPosition);   // :63
-        void SetRadius(VecFloat lvfRadius);    // :67
+        void SetPosition(Vector3 lPosition) { mPositionAndRadius.SetVector3(lPosition); }   // :63
+        void SetRadius(VecFloat lvfRadius) { mPositionAndRadius.SetPlus(lvfRadius); }       // :67
 
     private:
         Vector3Plus mPositionAndRadius;    // +0x00 (DWARF :71) xyz = centre, w = radius
