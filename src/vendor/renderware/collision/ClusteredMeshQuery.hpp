@@ -30,11 +30,11 @@ const u8 KU_EDGE_CONVEX_FLAG = 0x20;
 // -- 1.0f when either normal is degenerate.
 // (X360 __fastcall: r3=lpConvexFlag, r4..r7 the four vertex-row pointers;
 // returns f1.)
-f32 ComputeEdgeCos(u8* lpConvexFlag,
-                   const Vec4* lpApexA,
-                   const Vec4* lpEdgeStart,
-                   const Vec4* lpEdgeEnd,
-                   const Vec4* lpApexB);
+f32 ComputeEdgeCos(u8& lruConvexFlag,
+                   const math::vpu::Vector3& lrApexA,
+                   const math::vpu::Vector3& lrEdgeStart,
+                   const math::vpu::Vector3& lrEdgeEnd,
+                   const math::vpu::Vector3& lrApexB);
 
 // rw::collision::TriangleVolume is homed by
 // vendor/renderware/collision/TriangleVolume.hpp (included above); AddQueryResult
@@ -56,7 +56,7 @@ class VolumeLineQuery;
 // keep-going condition).
 // ARTIST passes v1â€“v4 by value. Vector3/VecFloat spellings follow the
 // corresponding triangle-query outputs; same-register alternatives remain possible.
-int AddQueryResult(VolumeLineQuery* lpQuery,
+u32 AddQueryResult(VolumeLineQuery* lpQuery,
                    VolumeLineSegIntersectResult* lpResult,
                    const TriangleVolume* lpVolume,
                    const math::vpu::Matrix44Affine* lpTransform,

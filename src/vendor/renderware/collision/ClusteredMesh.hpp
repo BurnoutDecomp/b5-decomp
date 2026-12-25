@@ -1,5 +1,6 @@
 #pragma once
 
+#include "SDKs/EATech/rwcollision/volume_debug_access.h"   // Volume
 #include "types.hpp"
 
 #include "vendor/renderware/collision/Aggregate.hpp"
@@ -35,11 +36,22 @@ struct ClusteredMesh : public Procedural
     KDTree* mpKDTree;
     u32* mpCluster;
     ClusterParams mClusterParams;
+    // DWARF clusteredmeshbase.h:248..:258; ARTIST reads mMaxClusters at +0x44 (0x82BB23D8, 0x82BB2E98).
+    u32 mNumClusters;
+    u32 mMaxClusters;
+    u32 mNumUnits;
+    u32 mMaxUnits;
+    u32 mSizeOfThis;
+    u16 mDefaultGroupId;
+    u16 mDefaultSurfaceId;
+    u8 mDefaultEdgeAngle;
 
-    // DWARF clusteredmeshbase.h:157 `RwBool Fixup(void *, rw::core::arena::ArenaIterator *)`, static: ARTIST 0x82BB31B8
-    // takes the mesh in r3 and the iterator block in r4 (the resource type's FixUp passes a zeroed block of its own).
-    // No body is recovered (the iterator's +0x90 offset and KDTree::Fixup 0x82BBBBE0 have no dump): a trap stub.
-    static s32 Fixup(void* lpMemory, core::arena::ArenaIterator* lpIterator);
+    static Aggregate::VTable sm_vTable;   // 0x82F91974
+
+    // DWARF clusteredmeshbase.h:185, :188, :209.
+    u32 GetSizeThis() { return mSizeOfThis; }
+    void UpdateThis();
+    static u32 Fixup(void* lpPtr, core::arena::ArenaIterator* lpIterator);
 
     u32 GetUnitSize(u32 index, u32 offset) const;
     u32 NumVolumesInUnit(u32 index, u32 offset) const;
@@ -53,6 +65,10 @@ struct ClusteredMesh : public Procedural
         u8* bytes = reinterpret_cast<u8*>(const_cast<ClusteredMesh*>(this));
         return *reinterpret_cast<ClusteredMeshCluster*>(bytes + mpCluster[clusterIndex]);
     }
+    // DWARF clusteredmeshbase.h:118, :192, :196.
+    u32 GetUnitVolumes(u32 index, u32 offset, Volume* lpVolumes, u32& lruTriCount) const;
+    u32 LineIntersectionQueryThis(VolumeLineQuery* lpQuery, const math::vpu::Matrix44Affine* lpTransform);
+    u32 BBoxOverlapQueryThis(VolumeBBoxQuery* lpQuery, const math::vpu::Matrix44Affine* lpTransform);
 private:
     AABBox GetUnitBBox(u32 index, u32 offset) const;
     math::vpu::Vector3 GetVertex(u32 index, u8 vertid) const;

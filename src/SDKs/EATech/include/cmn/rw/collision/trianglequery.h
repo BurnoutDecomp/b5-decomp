@@ -125,5 +125,61 @@ namespace collision
         const Mask4 resultValid = And(And(uValid, vValid), And(detValid, tValid));
         return resultValid;
     }
+
+    // The single-triangle form and its wrapper, DecFIGS _compile/CgsSceneManagerUnity.cpp:5496 (trianglequery.h:172..:214) and :5476
+    // (:255..:264), whose parameters and locals these are. ARTIST holds no copy of either: ClusteredMesh::LineIntersectionQueryThis
+    // expands them twice (0x82BB2830..0x82BB2948, 0x82BB2AB4..0x82BB2BD8), hence the forced inlining.
+    __forceinline rw::math::vpu::MaskScalar TriangleLineSegIntersect(
+        rw::math::vpu::Vector3::InParam v0, rw::math::vpu::Vector3::InParam edge1, rw::math::vpu::Vector3::InParam edge2,
+        rw::math::vpu::Vector3::InParam lineStart, rw::math::vpu::Vector3::InParam lineDelta,
+        rw::math::vpu::VecFloat& Det, rw::math::vpu::VecFloat& W1, rw::math::vpu::VecFloat& W2, rw::math::vpu::VecFloat& lineParam)
+    {
+        using namespace rw::math::vpu;
+        Vector3 tVec, pVec, qVec;
+        VecFloat det, lo, hi, u, v;
+
+        pVec = Cross(lineDelta, edge2);
+        det = Dot(edge1, pVec);
+        const MaskScalar detValid = CompGreaterThan(det, RTINTSECEPSILON_VecFloat);
+
+        lo = -det * RTINTSECEDGEEPS_VecFloat;
+        hi = det - lo;
+
+        tVec = lineStart - v0;
+        u = Dot(tVec, pVec);
+        const MaskScalar uValid = And(CompGreaterEqual(u, lo), CompLessEqual(u, hi));
+
+        qVec = Cross(tVec, edge1);
+        v = Dot(lineDelta, qVec);
+        const MaskScalar vValid = And(CompGreaterEqual(v, lo), CompLessEqual(u + v, hi));
+
+        const VecFloat t = Dot(edge2, qVec);
+        const MaskScalar tValid = And(CompGreaterEqual(t, lo), CompLessEqual(t, hi));
+
+        Det = det;
+        W1 = u;
+        W2 = v;
+        lineParam = t;
+        const MaskScalar resultValid = And(And(uValid, vValid), And(detValid, tValid));
+        return resultValid;
+    }
+
+    // Forced for the same reason: both calls are expanded in 0x82BB2388 and ARTIST holds no copy.
+    __forceinline s32 TriangleLineSegIntersect(
+        rw::math::vpu::Vector3::InParam v0, rw::math::vpu::Vector3::InParam v1, rw::math::vpu::Vector3::InParam v2,
+        rw::math::vpu::Vector3::InParam lineStart, rw::math::vpu::Vector3::InParam lineDelta,
+        rw::math::vpu::Vector3& position, rw::math::vpu::VecFloat& lineParam, rw::math::vpu::Vector3& triParam)
+    {
+        using namespace rw::math::vpu;
+        VecFloat det, u, v, t;
+        const Vector3 edge1 = v1 - v0;
+        const Vector3 edge2 = v2 - v0;
+        const MaskScalar intersects = TriangleLineSegIntersect(v0, edge1, edge2, lineStart, lineDelta, det, u, v, t);
+        const VecFloat invDet = Reciprocal(det);
+        lineParam = t * invDet;
+        position = lineStart + lineDelta * lineParam;
+        triParam = Vector3(u * invDet, v * invDet, GetVecFloat_Zero());
+        return intersects.GetBool();
+    }
 }
 }

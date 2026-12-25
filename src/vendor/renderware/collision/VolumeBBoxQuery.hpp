@@ -55,7 +55,10 @@ namespace collision
         // m_primNext, the number of primitive refs staged this call.
         // (Console instance method, `this` in r3; kept in the committed
         // static-with-explicit-this shape its call sites already use.)
-        static int GetOverlaps(VolumeBBoxQuery* lpThis);
+        u32 GetOverlaps();
+
+        // DWARF volumebboxquery.h:271.
+        s32 Finished() { return !(m_currInput < m_numInputs || m_currVRef.volume != 0 || m_stackNext > 0); }
 
         // --- instance entry points (this in r3) -----------------------------
 
@@ -63,7 +66,7 @@ namespace collision
         // traversal stack (a 0x80-stride VolRef record with the transform
         // rows cached inline), primitives divert to AddPrimitiveRef. Returns
         // 0 when the stack is full.
-        RwBool AddVolumeRef(const Volume* lpVol,
+        u32 AddVolumeRef(const Volume* lpVol,
                             const math::vpu::Matrix44Affine* lpTm,
                             const AABBox& arBBox, u32 auTag, u8 auNumTagBits);
 
@@ -72,7 +75,7 @@ namespace collision
         // rwccore.h:2796-2818. HOMED 2026-08-18 (waveQ5 C1) in
         // VolumeBBoxQuery.cpp: the address has no per-address IDA export
         // (an export hole), which is why it read as "cross-TU, un-homed".
-        RwBool AddPrimitiveRef(const Volume* lpVol,
+        u32 AddPrimitiveRef(const Volume* lpVol,
                                const math::vpu::Matrix44Affine* lpTm,
                                const AABBox& arBBox, u32 auTag, u8 auNumTagBits);
 
@@ -108,5 +111,31 @@ namespace collision
     CGS_STATIC_ASSERT((offsetof(VolumeBBoxQuery, m_instVolPool) == 0xD4), "X360 bbox instance pool");
     CGS_STATIC_ASSERT((offsetof(VolumeBBoxQuery, m_spatialMapQueryMem) == 0xE4), "X360 bbox workspace");
     CGS_STATIC_ASSERT((offsetof(VolumeBBoxQuery, m_numTagBits) == 0xF0), "X360 bbox tag bits");
+// DWARF volumebboxquery.h:63, header-inline: ARTIST emits it with TriangleKDTreeProcedural's unit (0x82BB0478).
+inline u32 VolumeBBoxQuery::AddPrimitiveRef(const Volume* lpVol, const math::vpu::Matrix44Affine* lpTm, const AABBox& arBBox,
+                                               u32 auTag, u8 auNumTagBits)
+{
+    if (m_primNext >= m_primBufferSize)
+    {
+        return 0;
+    }
+
+    m_primVRefBuffer[m_primNext].volume = lpVol;
+    if (lpTm)
+    {
+        m_primVRefBuffer[m_primNext].tmContents = *lpTm;
+        m_primVRefBuffer[m_primNext].tm = &m_primVRefBuffer[m_primNext].tmContents;
+    }
+    else
+    {
+        m_primVRefBuffer[m_primNext].tm = 0;
+    }
+    m_primVRefBuffer[m_primNext].bBox = arBBox;
+    m_primVRefBuffer[m_primNext].tag = auTag;
+    m_primVRefBuffer[m_primNext].numTagBits = auNumTagBits;
+    ++m_primNext;
+    return 1;
+}
+
 }
 }

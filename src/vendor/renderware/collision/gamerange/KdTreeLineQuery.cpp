@@ -39,23 +39,5 @@ KdTreeLineQuery::KdTreeLineQuery(const KDTree* lpKdTree, math::vpu::Vector3 lSta
 {
 }
 
-void KdTreeLineQuery::ClipEnd(f32 lfFarParam)
-{
-    // ARTIST skips only keys strictly greater than the new endpoint.
-    u32 luIndex = 0;
-    u32 luSurvivors = 0;
-    for (; luIndex < m_top; ++luIndex)
-    {
-        if (!(m_stack[luIndex].m_pa > lfFarParam))
-        {
-            m_stack[luSurvivors] = m_stack[luIndex];
-            f32& lrfEnd = m_stack[luSurvivors].m_pb;
-            lrfEnd = static_cast<f32>(__fsel(lrfEnd - lfFarParam, lfFarParam, lrfEnd));
-            ++luSurvivors;
-        }
-    }
-    m_top = luSurvivors;
-}
-
 } // namespace collision
 } // namespace rw

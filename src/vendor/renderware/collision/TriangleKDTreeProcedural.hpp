@@ -61,7 +61,8 @@ struct TriangleKDTreeProcedural : public Procedural
     const Triangle*           GetTriangles() const { return m_tris; }
 
     // :162 / :188
-    u32  GetTriangleFlags(u32 luIndex) const;
+    // Four flag bits a triangle, eight triangles a word (ARTIST 0x82BB0B4C..0x82BB0B68, 0x82BB1030..0x82BB1050).
+    u32  GetTriangleFlags(u32 luIndex) const { return (m_flags[luIndex >> 3] >> ((luIndex & 7) * 4)) & 0xF; }
     void SetTriangleFlags(u32 luIndex, u32 luMask, u32 luValue);
 
     // :211 / :226

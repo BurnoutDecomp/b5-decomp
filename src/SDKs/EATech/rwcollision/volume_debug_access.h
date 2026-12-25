@@ -254,7 +254,6 @@ namespace rw
             // does not declare one, so this is the implicit member). The console body
             // moves the first 64 bytes as four VMX rows and the remaining 32 word by
             // word; net effect is a 96-byte payload copy.
-            Volume& operator=(const Volume& lrSource);
 
             Volume() {}
 
@@ -267,12 +266,14 @@ namespace rw
             VTable* mpVTable;
             union
             {
+                // DWARF volume.h:1535..:1541; the implicit assignment 0x82BB12D0 copies the arms in this order.
+                AggregateSpecificData mAggregateData;
                 SphereSpecificData mSphereData;
                 CapsuleSpecificData mCapsuleData;
                 TriangleSpecificData mTriangleData;
                 BoxSpecificData mBoxData;
                 CylinderSpecificData mCylinderData;
-                AggregateSpecificData mAggregateData;
+                u32 mauSizeOfTargetPointer[2];
             };
             f32 mfRadius;
             u32 muGroupID;

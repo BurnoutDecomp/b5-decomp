@@ -2,8 +2,13 @@
 #include "vendor/renderware/collision/VolumeQuery.hpp"
 #include "rw/math/vpu/matrix44affine_operation.h"
 
-#include <cmath>     // sqrt
-#include <cstddef>   // offsetof
+#include "rw/rwcore_structs.h"
+#include "rw/core/arena/arena.h"
+#include "rw/core/base/rwptr/ptrnative.h"
+#include "SDKs/EATech/include/cmn/rw/collision/trianglequery.h"
+#include "vendor/renderware/collision/KdTreeLineQuery.hpp"
+#include "vendor/renderware/collision/VolumeBBoxQuery.hpp"
+#include <new>
 
 // ARTIST clustered-mesh vertex decode, unit bounds and line-query support.
 
@@ -42,97 +47,54 @@ namespace collision
 // normalised float. A squared normal length must EXCEED it to be normalised.
 static const f32 KF_MIN_NORMAL_LENSQ = 1.1754944e-38f;
 
+
 namespace
 {
-    // vsubfp: per-lane subtract (w carried, unused downstream).
-    inline Vec4 SubRow(const Vec4& lA, const Vec4& lB)
+    // The two-step reciprocal root of rwmath's Normalize (vector3_operation_inline.h) on a scalar. ARTIST 0x82BB14BC..0x82BB1540 expands
+    // it twice; the DWARF of this library's sources is missing, so its name is not known.
+    inline math::vpu::VecFloat ReciprocalSqrt(math::vpu::VecFloat::InParam a)
     {
-        Vec4 lResult;
-        lResult.x = lA.x - lB.x;
-        lResult.y = lA.y - lB.y;
-        lResult.z = lA.z - lB.z;
-        lResult.w = lA.w - lB.w;
-        return lResult;
-    }
-
-    // dot3 of the xyz lanes (the asm's vmsum3fp128).
-    inline f32 Dot3(const Vec4& lA, const Vec4& lB)
-    {
-        return lA.x * lB.x + lA.y * lB.y + lA.z * lB.z;
-    }
-
-    // 3D cross product (the vpermwi128 0x63 / vmulfp128 / vnmsubfp idiom).
-    // The w lane of the VMX result is garbage and never read (the dot3 folds
-    // ignore it); it is zeroed here.
-    inline Vec4 CrossRow(const Vec4& lA, const Vec4& lB)
-    {
-        Vec4 lResult;
-        lResult.x = lA.y * lB.z - lA.z * lB.y;
-        lResult.y = lA.z * lB.x - lA.x * lB.z;
-        lResult.z = lA.x * lB.y - lA.y * lB.x;
-        lResult.w = 0.0f;
-        return lResult;
+        using math::vpu::VectorIntrinsic;
+        VectorIntrinsic result;
+        {
+            VectorIntrinsic secondEstimate;
+            VectorIntrinsic vOne, vHalf;
+            {
+                VectorIntrinsic estimate;
+                VectorIntrinsic vOne, vHalf;
+                estimate = __vrsqrtefp(a.mV);
+                vOne = __vcfsx(__vspltisw(1), 0);
+                vHalf = __vcfsx(__vspltisw(1), 1);
+                secondEstimate = __vmaddfp(__vmulfp(estimate, vHalf), __vnmsubfp(a.mV, __vmulfp(estimate, estimate), vOne), estimate);
+            }
+            vOne = __vcfsx(__vspltisw(1), 0);
+            vHalf = __vcfsx(__vspltisw(1), 1);
+            result = __vmaddfp(__vmulfp(secondEstimate, vHalf), __vnmsubfp(a.mV, __vmulfp(secondEstimate, secondEstimate), vOne), secondEstimate);
+        }
+        return math::vpu::VecFloat(result);
     }
 }
 
-f32 ComputeEdgeCos(u8* lpConvexFlag,
-                   const Vec4* lpApexA,
-                   const Vec4* lpEdgeStart,
-                   const Vec4* lpEdgeEnd,
-                   const Vec4* lpApexB)
+f32 ComputeEdgeCos(u8& lruConvexFlag,
+                   const math::vpu::Vector3& lrApexA,
+                   const math::vpu::Vector3& lrEdgeStart,
+                   const math::vpu::Vector3& lrEdgeEnd,
+                   const math::vpu::Vector3& lrApexB)
 {
-    // vsubfp fan-out (v10/v12/v9/v11/v7 in the asm).
-    const Vec4 lvStartFromB = SubRow(*lpEdgeStart, *lpApexB);     // v10
-    const Vec4 lvEndFromB   = SubRow(*lpEdgeEnd,   *lpApexB);     // v12
-    const Vec4 lvEndFromA   = SubRow(*lpEdgeEnd,   *lpApexA);     // v9
-    const Vec4 lvStartFromA = SubRow(*lpEdgeStart, *lpApexA);     // v11
-    const Vec4 lvEdgeDir    = SubRow(*lpEdgeEnd,   *lpEdgeStart); // v7
+    using namespace math::vpu;
+    const Vector3 lvNormalA = Cross(lrEdgeStart - lrApexA, lrEdgeEnd - lrApexA);
+    const Vector3 lvNormalB = Cross(lrEdgeEnd - lrApexB, lrEdgeStart - lrApexB);
+    f32 lfEdgeCos = 1.0f;
+    lruConvexFlag = Dot(lrEdgeEnd - lrEdgeStart, Cross(lvNormalA, lvNormalB)) > 0.0f ? KU_EDGE_CONVEX_FLAG : 0;
 
-    // Triangle normals (the two vpermwi128-YZXW cross blocks):
-    //   nA = (start - apexA) x (end - apexA)     triangle (apexA, start, end)
-    //   nB = (end - apexB) x (start - apexB)     triangle (apexB, end, start)
-    const Vec4 lvNormalA = CrossRow(lvStartFromA, lvEndFromA);    // v13
-    const Vec4 lvNormalB = CrossRow(lvEndFromB,   lvStartFromB);  // v0
-
-    // Convexity flag -- written unconditionally, BEFORE the early-outs.
-    // vmsum3fp128(edgeDir, cross(nA, nB)) ; vcmpgtfp. against 0.0f
-    // (flt_82001CC0) ; mfocrf/rlwinm distil CR6 "all lanes true" into 0x20.
-    // The dot is lane-broadcast so all-true == the scalar compare (a NaN dot
-    // compares false in both renderings).
-    const Vec4 lvNormalCross = CrossRow(lvNormalA, lvNormalB);    // v12
-    *lpConvexFlag = (Dot3(lvEdgeDir, lvNormalCross) > 0.0f) ? KU_EDGE_CONVEX_FLAG
-                                                            : 0;
-
-    // Squared normal lengths (vmsum3fp128 v12,v13,v13 / v11,v0,v0), spilled
-    // and re-read as scalars for the fcmpu/blelr early-outs. blelr returns
-    // the preloaded f1 = 1.0f (flt_82001C98); an unordered (NaN) compare
-    // falls through in both renderings. A is tested first, then B.
-    const f32 lfLenSqA = Dot3(lvNormalA, lvNormalA);
-    const f32 lfLenSqB = Dot3(lvNormalB, lvNormalB);
-    if (lfLenSqA <= KF_MIN_NORMAL_LENSQ)
+    const f32 lfLengthSquaredA = MagnitudeSquared(lvNormalA);
+    const f32 lfLengthSquaredB = MagnitudeSquared(lvNormalB);
+    if (lfLengthSquaredA > KF_MIN_NORMAL_LENSQ && lfLengthSquaredB > KF_MIN_NORMAL_LENSQ)
     {
-        return 1.0f;
+        const f32 lfDot = Dot(lvNormalA, lvNormalB);
+        lfEdgeCos = ReciprocalSqrt(lfLengthSquaredA) * lfDot * ReciprocalSqrt(lfLengthSquaredB);
     }
-    if (lfLenSqB <= KF_MIN_NORMAL_LENSQ)
-    {
-        return 1.0f;
-    }
-
-    // dot(nA, nB) (vmsum3fp128 v10,v13,v0), computed before the reciprocal
-    // square roots.
-    const f32 lfDot = Dot3(lvNormalA, lvNormalB);
-
-    // Reciprocal lengths: vrsqrtefp estimate refined by TWO Newton-Raphson
-    // iterations, each  est' = est + (0.5*est) * (1.0 - lenSq*est*est).
-    // Two refinements reach full f32 precision, so this is rendered as the
-    // equivalent 1/sqrt.
-    const f32 lfInvLenB = 1.0f / std::sqrt(lfLenSqB);             // v0
-    const f32 lfInvLenA = 1.0f / std::sqrt(lfLenSqA);             // v13
-
-    // Final combine preserves the asm's multiply order:
-    //   vmulfp128 v13, v13, v10   (1/|nA|) * dot
-    //   vmulfp128 v0,  v13, v0    ... * (1/|nB|)
-    return (lfInvLenA * lfDot) * lfInvLenB;
+    return lfEdgeCos;
 }
 
 // ===========================================================================
@@ -154,7 +116,7 @@ f32 ComputeEdgeCos(u8* lpConvexFlag,
 
 
 
-int AddQueryResult(VolumeLineQuery* lpQuery,
+u32 AddQueryResult(VolumeLineQuery* lpQuery,
                    VolumeLineSegIntersectResult* lpResult,
                    const TriangleVolume* lpVolume,
                    const math::vpu::Matrix44Affine* lpTransform,
@@ -228,7 +190,9 @@ __forceinline math::vpu::Vector3 ClusteredMeshCluster::GetVertex(u8 vertid, cons
     }
 }
 
-math::vpu::Vector3 ClusteredMesh::GetVertex(u32 index, u8 vertid) const
+// Inline as the library's clusteredmeshbase_methods.h has the other accessors: ARTIST keeps a copy (0x82BB16D0) whose register use
+// its caller 0x82BB2388 does not know.
+inline math::vpu::Vector3 ClusteredMesh::GetVertex(u32 index, u8 vertid) const
 {
     return GetCluster(index).GetVertex(vertid, mClusterParams.mVertexCompressionGranularity);
 }
@@ -409,6 +373,368 @@ AABBox ClusteredMesh::GetUnitBBox(u32 index, u32 offset) const
     }
     return box;
 }
+
+namespace
+{
+    // An edge byte holds the angle exponent (five bits), the convex bit and the vertex-disable bit. ARTIST 0x82BB1E30..0x82BB1EA8 expands
+    // 1 - pi^2 / (8 << n) for each edge; no build names the two helpers below.
+    inline f32 EdgeCosFromEdgeByte(u8 luEdge)
+    {
+        return 1.0f - 9.86960506f / static_cast<f32>(8 << (luEdge & 0x1F));   // pi squared, 0x820DF65C
+    }
+
+    // ARTIST 0x82BB1EAC..0x82BB1F14: enabled, normal not yet computed, edge cosines in use, the cluster's one-sided bit (0x10) and the
+    // three convex (0x20) and vertex-disable (0x40) bits.
+    inline u32 FlagsFromEdgeBytes(u32 luClusterFlags, u8 luEdge0, u8 luEdge1, u8 luEdge2)
+    {
+        return ((((((luEdge2 & 0x40u) << 3) | ((luEdge1 & 0x40u) << 2) | ((luEdge0 & 0x40u) << 1) | (luEdge2 & 0x20u)) << 1)
+                 | (luEdge1 & 0x20u)) << 1)
+             | (luEdge0 & 0x20u) | (luClusterFlags & 0x10u) | 0x103u;
+    }
+}
+
+// ARTIST 0x82BB1B48. Fills one or two instanced triangle volumes for the unit and returns the unit's size in bytes.
+u32 ClusteredMesh::GetUnitVolumes(u32 index, u32 offset, Volume* lpVolumes, u32& lruTriCount) const
+{
+    using namespace math::vpu;
+    const u8* lpUnit = GetCluster(index).UnitData() + offset;
+    const u8* lpVertexIndices = lpUnit + 1;
+    const u32 luUnitType = lpUnit[0] & UNITTYPE_MASK;
+    lruTriCount = 1;
+    if (luUnitType == UNITTYPE_QUAD)
+    {
+        lruTriCount = 2;
+    }
+    else if (luUnitType == UNITTYPE_TRILIST)
+    {
+        lruTriCount = *lpVertexIndices++;
+    }
+    const u8* lpEdges = lpVertexIndices + lruTriCount + 2;
+    const u8* lpMisc = lpEdges + ((lpUnit[0] & UNITFLAG_EDGEANGLE) ? lruTriCount + 2 : 0);
+
+    u32 luGroupID = 0;
+    u32 luSurfaceID = 0;
+    if (lpUnit[0] & UNITFLAG_GROUPID)
+    {
+        const u32 luLow = *lpMisc++;
+        const u32 luHigh = mClusterParams.mGroupIdSize == 2 ? *lpMisc++ << 8 : 0;
+        luGroupID = luHigh + luLow;
+    }
+    if (lpUnit[0] & UNITFLAG_SURFACEID)
+    {
+        const u32 luLow = *lpMisc++;
+        const u32 luHigh = mClusterParams.mSurfaceIdSize == 2 ? *lpMisc++ << 8 : 0;
+        luSurfaceID = luHigh + luLow;
+    }
+    const u32 luUnitSize = lpMisc - lpUnit;
+
+    if (lruTriCount == 1)
+    {
+        Vector3 lavVerts[3];
+        GetCluster(index).Get3Vertices(lavVerts, lpVertexIndices[0], lpVertexIndices[1], lpVertexIndices[2],
+                                       mClusterParams.mVertexCompressionGranularity);
+        TriangleVolume* lpTriangle = TriangleVolume::Initialize(Resource(lpVolumes), lavVerts[0], lavVerts[1], lavVerts[2]);
+        lpTriangle->muGroupID = luGroupID;
+        lpTriangle->muSurfaceID = luSurfaceID;
+        if (luUnitType == 0)
+        {
+            lpTriangle->muFlags = (lpTriangle->muFlags & ~0x1F0u) | (lpUnit[0] & 0xF0u);
+        }
+        else if (lpUnit[0] & UNITFLAG_EDGEANGLE)
+        {
+            lpTriangle->SetEdgeCos(EdgeCosFromEdgeByte(lpEdges[0]), EdgeCosFromEdgeByte(lpEdges[1]), EdgeCosFromEdgeByte(lpEdges[2]));
+            lpTriangle->muFlags = FlagsFromEdgeBytes(mClusterParams.mFlags, lpEdges[0], lpEdges[1], lpEdges[2]);
+        }
+    }
+    else if (lruTriCount == 2)
+    {
+        Vector3 lavVerts[4];
+        GetCluster(index).Get4Vertices(lavVerts, lpVertexIndices[0], lpVertexIndices[1], lpVertexIndices[2], lpVertexIndices[3],
+                                       mClusterParams.mVertexCompressionGranularity);
+        TriangleVolume* lpFirst = TriangleVolume::Initialize(Resource(lpVolumes), lavVerts[0], lavVerts[1], lavVerts[2]);
+        lpFirst->muGroupID = luGroupID;
+        lpFirst->muSurfaceID = luSurfaceID;
+        TriangleVolume* lpSecond = TriangleVolume::Initialize(Resource(lpVolumes + 1), lavVerts[3], lavVerts[2], lavVerts[1]);
+        lpSecond->muGroupID = luGroupID;
+        lpSecond->muSurfaceID = luSurfaceID;
+        if (lpUnit[0] & UNITFLAG_EDGEANGLE)
+        {
+            u8 luConvexFlag;
+            const f32 lfSharedEdgeCos = ComputeEdgeCos(luConvexFlag, lavVerts[0], lavVerts[1], lavVerts[2], lavVerts[3]);
+            lpFirst->SetEdgeCos(EdgeCosFromEdgeByte(lpEdges[0]), lfSharedEdgeCos, EdgeCosFromEdgeByte(lpEdges[2]));
+            lpFirst->muFlags = FlagsFromEdgeBytes(mClusterParams.mFlags, lpEdges[0],
+                                                  static_cast<u8>((lpEdges[1] & 0x40) | luConvexFlag), lpEdges[2]);
+            lpSecond->SetEdgeCos(EdgeCosFromEdgeByte(lpEdges[3]), lfSharedEdgeCos, EdgeCosFromEdgeByte(lpEdges[1]));
+            lpSecond->muFlags = FlagsFromEdgeBytes(mClusterParams.mFlags, lpEdges[3],
+                                                   static_cast<u8>((lpEdges[2] & 0x40) | luConvexFlag), lpEdges[1]);
+        }
+    }
+    return luUnitSize;
+}
+
+// ARTIST 0x82BB2388. Returns 1 when the walk is finished (or when no result fitted), 0 when a result buffer is full.
+u32 ClusteredMesh::LineIntersectionQueryThis(VolumeLineQuery* lpQuery, const math::vpu::Matrix44Affine* lpTransform)
+{
+    using namespace math::vpu;
+
+    Matrix44Affine lInverse = *lpTransform;
+    lInverse = InverseOfMatrixWithOrthonormal3x3(lInverse);
+    const Vector3 lvStart = TransformPoint(lpQuery->m_pt1, lInverse);
+    const Vector3 lvEnd = TransformPoint(lpQuery->m_pt2, lInverse);
+    const Vector3 lvDelta = lvEnd - lvStart;
+
+    KdTreeLineQuery* lpKdQuery = static_cast<KdTreeLineQuery*>(lpQuery->m_curSpatialMapQuery);
+    if (lpKdQuery == 0)
+    {
+        lpKdQuery = new (lpQuery->m_spatialMapQueryMem) KdTreeLineQuery(
+            mpKDTree, lvStart, lvEnd, lpQuery->m_fatness + mClusterParams.mVertexCompressionGranularity);
+        lpQuery->m_curSpatialMapQuery = lpKdQuery;
+    }
+
+    if (lpQuery->m_resultsSet != VolumeLineQuery::ALLLINEINTERSECTIONS)
+    {
+        lpKdQuery->ClipEnd(lpQuery->m_endClipVal);
+    }
+
+    const u8 luNumTagBits = static_cast<u8>(lpQuery->m_numTagBits + m_numTagBits);
+    u32 luBits = 0;
+    for (u32 luClusters = mMaxClusters; luClusters != 0; luClusters >>= 1)
+    {
+        ++luBits;
+    }
+    const u32 luNumClusterTagBits = luBits;
+    const u32 luUnitOffsetBits = 16 + (mClusterParams.mFlags & 4);
+    const u32 luUnitOffsetMask = (1 << luUnitOffsetBits) - 1;
+
+    for (;;)
+    {
+        const u32 luHasRoom = lpQuery->m_resCount < lpQuery->m_resMax && lpQuery->m_instVolCount < lpQuery->m_instVolMax;
+        if (!luHasRoom)
+        {
+            break;
+        }
+        u32 luEntry;
+        u32 luCount;
+        if (!lpKdQuery->GetNext(luEntry, luCount))
+        {
+            return 1;
+        }
+
+        u32 luUnitOffset = luEntry & luUnitOffsetMask;
+        u32 luCluster = luEntry >> luUnitOffsetBits;
+        for (u32 luUnit = 0; luUnit < luCount; ++luUnit)
+        {
+            VolumeLineSegIntersectResult* lpResult = &lpQuery->m_resBuffer[lpQuery->m_resCount];
+            const u8* lpUnit = GetCluster(luCluster).UnitData() + luUnitOffset;
+            Vector3 lvV0, lvV1, lvV2;
+            lvV0 = GetVertex(luCluster, lpUnit[1]);
+            lvV1 = GetVertex(luCluster, lpUnit[2]);
+            lvV2 = GetVertex(luCluster, lpUnit[3]);
+            Volume* lpVolume = &lpQuery->m_instVolPool[lpQuery->m_instVolCount];
+            u32 luNumVolumes;
+            luUnitOffset += GetUnitVolumes(luCluster, luUnitOffset, lpVolume, luNumVolumes);
+
+            Vector3 lvPosition;
+            VecFloat lvLineParam;
+            Vector3 lvVolParam;
+            if (TriangleLineSegIntersect(lvV0, lvV1, lvV2, lvStart, lvDelta, lvPosition, lvLineParam, lvVolParam))
+            {
+                ++lpQuery->m_resCount;
+                ++lpQuery->m_instVolCount;
+                if (lpQuery->m_resultsSet != VolumeLineQuery::ALLLINEINTERSECTIONS && lvLineParam < lpQuery->m_endClipVal)
+                {
+                    const f32 lfEndClipVal = lvLineParam;
+                    lpQuery->m_endClipVal = lfEndClipVal;
+                    lpKdQuery->ClipEnd(lfEndClipVal);
+                }
+                if (!AddQueryResult(lpQuery, lpResult, static_cast<const TriangleVolume*>(lpVolume), lpTransform, lvPosition, lvLineParam,
+                                    lvVolParam, Normalize(Cross(lvV0 - lvV1, lvV0 - lvV2)), &luCluster, &luUnitOffset, &luNumTagBits,
+                                    &m_numTagBits, &luNumClusterTagBits))
+                {
+                    break;
+                }
+                ++lpResult;
+                ++lpVolume;
+            }
+            else if (luNumVolumes > 1)
+            {
+                // The second triangle takes the first one's place in the pool.
+                lpVolume[0] = lpVolume[1];
+            }
+
+            if (luNumVolumes > 1)
+            {
+                const Vector3 lvQ0 = lpVolume->mTransform.xAxis;
+                const Vector3 lvQ1 = lpVolume->mTransform.yAxis;
+                const Vector3 lvQ2 = lpVolume->mTransform.zAxis;
+                if (TriangleLineSegIntersect(lvQ0, lvQ1, lvQ2, lvStart, lvDelta, lvPosition, lvLineParam, lvVolParam))
+                {
+                    ++lpQuery->m_resCount;
+                    ++lpQuery->m_instVolCount;
+                    if (lpQuery->m_resultsSet != VolumeLineQuery::ALLLINEINTERSECTIONS && lvLineParam < lpQuery->m_endClipVal)
+                    {
+                        const f32 lfEndClipVal = lvLineParam;
+                        lpQuery->m_endClipVal = lfEndClipVal;
+                        lpKdQuery->ClipEnd(lfEndClipVal);
+                    }
+                    if (!AddQueryResult(lpQuery, lpResult, static_cast<const TriangleVolume*>(lpVolume), lpTransform, lvPosition,
+                                        lvLineParam, lvVolParam, Normalize(Cross(lvQ0 - lvQ1, lvQ0 - lvQ2)), &luCluster, &luUnitOffset,
+                                        &luNumTagBits, &m_numTagBits, &luNumClusterTagBits))
+                    {
+                        break;
+                    }
+                }
+            }
+
+            if (luUnitOffset >= GetCluster(luCluster).muUnitDataSize)
+            {
+                ++luCluster;
+                luUnitOffset = 0;
+            }
+        }
+    }
+    u32 luFinished = 0;
+    if (lpQuery->m_resCount == 0)
+    {
+        luFinished = 1;
+    }
+    return luFinished;
+}
+
+// ARTIST 0x82BB2D08. The same contract as the line query.
+u32 ClusteredMesh::BBoxOverlapQueryThis(VolumeBBoxQuery* lpQuery, const math::vpu::Matrix44Affine* lpTransform)
+{
+    using namespace math::vpu;
+
+    KdTreeBBoxQuery* lpKdQuery = static_cast<KdTreeBBoxQuery*>(lpQuery->m_curSpatialMapQuery);
+    if (lpKdQuery == 0)
+    {
+        const AABBox* lpBox;
+        AABBox lLocalBox;
+        if (lpTransform)
+        {
+            Matrix44Affine lInverse = *lpTransform;
+            lInverse = InverseOfMatrixWithOrthonormal3x3(lInverse);
+            lLocalBox = lpQuery->m_aabb.Transform(&lInverse);
+            lpBox = &lLocalBox;
+        }
+        else
+        {
+            lpBox = &lpQuery->m_aabb;
+        }
+        AABBox lPaddedBox = *lpBox;
+        const VecFloat lvPadding(mClusterParams.mVertexCompressionGranularity);
+        lPaddedBox.mMin = lPaddedBox.mMin - Vector3(lvPadding.mV);
+        lPaddedBox.mMax = lPaddedBox.mMax + Vector3(lvPadding.mV);
+        lpKdQuery = new (lpQuery->m_spatialMapQueryMem) KdTreeBBoxQuery(mpKDTree, lPaddedBox);
+        lpQuery->m_curSpatialMapQuery = lpKdQuery;
+    }
+
+    const u8 luNumTagBits = static_cast<u8>(lpQuery->m_numTagBits + m_numTagBits);
+    u32 luNumClusterTagBits = 0;
+    for (u32 luClusters = mMaxClusters; luClusters != 0; luClusters >>= 1)
+    {
+        ++luNumClusterTagBits;
+    }
+    const u32 luUnitOffsetBits = 16 + (mClusterParams.mFlags & 4);
+    const u32 luUnitOffsetMask = (1 << luUnitOffsetBits) - 1;
+
+    for (;;)
+    {
+        const u32 luHasRoom = lpQuery->m_instVolCount + 16 <= lpQuery->m_instVolMax && lpQuery->m_primNext + 16 <= lpQuery->m_primBufferSize;
+        if (!luHasRoom)
+        {
+            break;
+        }
+        u32 luEntry;
+        u32 luCount;
+        if (!lpKdQuery->GetNext(luEntry, luCount))
+        {
+            return 1;
+        }
+
+        u32 luUnitOffset = luEntry & luUnitOffsetMask;
+        u32 luCluster = luEntry >> luUnitOffsetBits;
+        for (u32 luUnit = 0; luUnit < luCount; ++luUnit)
+        {
+            const u32 luNumVolumes = NumVolumesInUnit(luCluster, luUnitOffset);
+            if (lpQuery->m_primNext + luNumVolumes > lpQuery->m_primBufferSize
+                || lpQuery->m_instVolCount + luNumVolumes > lpQuery->m_instVolMax)
+            {
+                break;
+            }
+
+            if (lpKdQuery->m_bbox.Overlaps(GetUnitBBox(luCluster, luUnitOffset)))
+            {
+                Volume* lpVolume = &lpQuery->m_instVolPool[lpQuery->m_instVolCount];
+                lpQuery->m_instVolCount += luNumVolumes;
+                u32 luTriCount;
+                luUnitOffset += GetUnitVolumes(luCluster, luUnitOffset, lpVolume, luTriCount);
+                const u32 luTag = lpQuery->m_tag
+                    | (((luCluster << (m_numTagBits - luNumClusterTagBits)) + (luUnitOffset >> 2)) << lpQuery->m_numTagBits);
+                for (u32 luVolume = 0; luVolume < luNumVolumes; ++luVolume)
+                {
+                    AABBox lBox;
+                    lpVolume[luVolume].GetBBox(lpTransform, 1, lBox);
+                    lpQuery->AddPrimitiveRef(&lpVolume[luVolume], lpTransform, lBox, luTag, luNumTagBits);
+                }
+            }
+            else
+            {
+                luUnitOffset += GetUnitSize(luCluster, luUnitOffset);
+            }
+
+            if (luUnitOffset >= GetCluster(luCluster).muUnitDataSize)
+            {
+                ++luCluster;
+                luUnitOffset = 0;
+            }
+        }
+    }
+    u32 luFinished = 0;
+    if (lpQuery->m_primNext == 0)
+    {
+        luFinished = 1;
+    }
+    return luFinished;
+}
+
+// ARTIST 0x82BB31B8 (DWARF clusteredmeshbase.h:209): the base's fix-up, the two member pointers moved from the arena's old address
+// (the iterator's offset, +0x90) to this one, the tree's own fix-up (0x82BBBBE0), and the vtable word sm_vTable (0x82F91974).
+u32 ClusteredMesh::Fixup(void* lpPtr, core::arena::ArenaIterator* lpIterator)
+{
+    ClusteredMesh* lpMesh = static_cast<ClusteredMesh*>(lpPtr);
+
+    if (!Aggregate::Fixup(lpPtr, lpIterator))
+    {
+        return 0;
+    }
+
+    const s32 liDelta = reinterpret_cast<u8*>(lpMesh) - reinterpret_cast<u8*>(lpIterator->offset);
+    lpMesh->mpKDTree = reinterpret_cast<KDTree*>(reinterpret_cast<u8*>(lpMesh->mpKDTree) + liDelta);
+    lpMesh->mpCluster = reinterpret_cast<u32*>(reinterpret_cast<u8*>(lpMesh->mpCluster) + liDelta);
+    KDTree::Fixup(lpMesh->mpKDTree, lpIterator);
+    lpMesh->m_vTable = &sm_vTable;
+    return 1;
+}
+
+// ARTIST 0x82BB1558, reached through the table below.
+void ClusteredMesh::UpdateThis()
+{
+    m_AABB = mpKDTree->mBBox;
+}
+
+// ARTIST 0x82F91974.
+Aggregate::VTable ClusteredMesh::sm_vTable =
+{
+    RWCOBJECTTYPE_CLUSTEREDMESH,
+    reinterpret_cast<Aggregate::GetSizeFn>(&ClusteredMesh::GetSizeThis),
+    16,
+    1,
+    reinterpret_cast<Aggregate::UpdateFn>(&ClusteredMesh::UpdateThis),
+    reinterpret_cast<Aggregate::LineIntersectionQueryFn>(&ClusteredMesh::LineIntersectionQueryThis),
+    reinterpret_cast<Aggregate::BBoxOverlapQueryFn>(&ClusteredMesh::BBoxOverlapQueryThis)
+};
 
 } // namespace collision
 } // namespace rw

@@ -81,14 +81,15 @@ math::vpu::Vector3 AggregateVolume::GetBBoxDiag() const
 {
     // r11 = *(this+0x44); cached AABBox at Aggregate+0x00 (see GetBBox above on the
     // accessor.
-    const AABBox lAggBox = GetAggregate()->GetBBox();
+    AABBox lAggBox = GetAggregate()->GetBBox();
 
     // AAB(var_30, var_50, r5=this): transform the cached box by the volume's
     // own transform (no caller matrix on this path).
-    const AABBox lBox = lAggBox.Transform(&mTransform);
+    AABBox lBox;
+    lBox = lAggBox.Transform(&mTransform);
 
     // ARTIST 0x82BBBBB0-0x82BBBBB8 subtracts the two Vector3 corners.
-    return lBox.mMax - lBox.mMin;
+    return lBox.Max() - lBox.Min();
 }
 
 } // namespace collision

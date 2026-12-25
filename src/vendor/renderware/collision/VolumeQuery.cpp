@@ -1,4 +1,6 @@
 #include "vendor/renderware/collision/VolumeQuery.hpp"
+#include "vendor/renderware/collision/KdTreeLineQuery.hpp"
+#include "SDKs/EATech/include/rw/math/vpu/scalar.h"
 
 #include "vendor/renderware/collision/AABBox.hpp"
 #include "vendor/renderware/collision/CollisionVolume.hpp"
@@ -58,9 +60,9 @@ VolumeVolumeQuery* VolumeVolumeQuery::Initialize(const Resource& lrResource, u32
 ResourceDescriptor VolumeVolumeQuery::GetResourceDescriptor(u32 luVolumes, u32 luResults)
 {
     const u32 luSideSize = VolumeBBoxQuery::GetResourceDescriptor(luVolumes, luResults).m_baseResourceDescriptors[0].m_size;
-    const u32 luResultSize = 2 * sizeof(void*) + sizeof(PrimitivePairIntersectResult) + sizeof(GPInstance);
-    const u32 luSize = 2 * (luSideSize + KU_VOLUME_VOLUME_QUERY_HEADER_SIZE / 2)
-                      + luResultSize * luResults + sizeof(GPInstance);
+    u32 luSize = KU_VOLUME_VOLUME_QUERY_HEADER_SIZE + 2 * luSideSize;
+    luSize += (2 * sizeof(void*) + sizeof(PrimitivePairIntersectResult) + sizeof(GPInstance)) * luResults;
+    luSize += sizeof(GPInstance);
     return ResourceDescriptor(luSize, __alignof(VolumeBBoxQuery));
 }
 
@@ -236,7 +238,7 @@ int VolumeVolumeQuery::GetPrimitiveBBoxOverlaps()
         lpQueryAtoB->m_numTagBits           = 0;                // stb r30, 0xF0(r11)
 
         const u32 luNumAtoB =
-            static_cast<u32>(VolumeBBoxQuery::GetOverlaps(lpQueryAtoB)); // bl; mr. r29, r3
+            lpQueryAtoB->GetOverlaps(); // bl; mr. r29, r3
         if (luNumAtoB != 0)                                     // beq -> next input
         {
             // --- fold the enclosing box of the first-pass result AABBs -----
@@ -270,7 +272,7 @@ int VolumeVolumeQuery::GetPrimitiveBBoxOverlaps()
             lpQueryBtoA->m_numTagBits           = 0;            // stb r30, 0xF0(r11)
 
             const u32 luNumBtoA =
-                static_cast<u32>(VolumeBBoxQuery::GetOverlaps(lpQueryBtoA)); // bl; cmplwi r3
+                lpQueryBtoA->GetOverlaps(); // bl; cmplwi r3
             if (luNumBtoA != 0)                                 // beq -> next input
             {
                 VolRef* lpRef2 = lapRefsBtoA;                   // r7 (0x80 stride)
@@ -375,8 +377,10 @@ namespace
 ResourceDescriptor VolumeLineQuery::GetResourceDescriptor(u32 luVolumes, u32 luResults)
 {
     const u32 luResultSize = sizeof(VolRef) + sizeof(Volume) + sizeof(VolumeLineSegIntersectResult);
-    const u32 luSize = luResultSize * luResults + sizeof(VolRef) * luVolumes + sizeof(VolumeLineQuery);
-    return ResourceDescriptor(luSize + 0x2880, __alignof(VolumeLineQuery));
+    u32 luSize = luResultSize * luResults + sizeof(VolRef) * luVolumes + sizeof(VolumeLineQuery);
+    // The largest spatial-map query, as in VolumeBBoxQuery::GetResourceDescriptor (ARTIST 0x82BB3850).
+    luSize += math::vpu::Max<u32>(0x2880, sizeof(KdTreeLineQuery));
+    return ResourceDescriptor(luSize, __alignof(VolumeLineQuery));
 }
 
 inline VolumeLineQuery::VolumeLineQuery(u32 luStackMax, u32 luResults, u32 luInstVolMax)

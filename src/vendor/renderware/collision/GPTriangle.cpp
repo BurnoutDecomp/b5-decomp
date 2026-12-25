@@ -282,163 +282,150 @@ static const f32 KF_DEGENERATE_AREA_EPSILON = F32FromBits(0x00200000u);
 s32 TriangleNearestPointRegion(rw::math::vpu::Vector3* lpNearest, f32* lpfParamS, f32* lpfParamT,
                                rw::math::vpu::Vector3 aPoint, rw::math::vpu::Vector3 aV0, rw::math::vpu::Vector3 aV1, rw::math::vpu::Vector3 aV2)
 {
-    const rw::math::vpu::Vector3 lvAB = Sub(aV1, aV0);      // vsubfp v0,  v3, v2
-    const rw::math::vpu::Vector3 lvAC = Sub(aV2, aV0);      // vsubfp v13, v4, v2
-    const rw::math::vpu::Vector3 lvAP = Sub(aV0, aPoint);   // vsubfp v12, v2, v1   (V0 - P)
+    using namespace math::vpu;
+    const Vector3 lvAB = aV1 - aV0;
+    const Vector3 lvAC = aV2 - aV0;
+    const Vector3 lvAP = aV0 - aPoint;
 
-    const f32 lfA = Dot3(lvAB, lvAB);     // f8   -> r1+0x00
-    const f32 lfB = Dot3(lvAB, lvAC);     // f0   -> var_40
-    const f32 lfC = Dot3(lvAC, lvAC);     // f13  -> var_30
-    const f32 lfD = Dot3(lvAB, lvAP);     // f10  -> var_20
-    const f32 lfE = Dot3(lvAC, lvAP);     // f11  -> var_10
+    const f32 lfA = Dot(lvAB, lvAB);
+    const f32 lfB = Dot(lvAB, lvAC);
+    const f32 lfC = Dot(lvAC, lvAC);
+    const f32 lfD = Dot(lvAB, lvAP);
+    const f32 lfE = Dot(lvAC, lvAP);
 
-    const f32 lfDet  = linemath::ScalarMadd(lfC, lfA, -(lfB * lfB));   // fmuls + fmsubs -> var_5C
-    const f32 lfSNum = linemath::ScalarMadd(lfE, lfB, -(lfD * lfC));   // f7  (fmuls + fmsubs)
-    const f32 lfTNum = linemath::ScalarMadd(lfD, lfB, -(lfE * lfA));   // f6  (fmuls + fmsubs)
+    const f32 lfDet  = lfA * lfC - lfB * lfB;
+    const f32 lfSNum = lfB * lfE - lfC * lfD;
+    const f32 lfTNum = lfB * lfD - lfA * lfE;
 
-    // |V1V2|^2 == a - 2b + c (fnmsubs against flt_82001D9C == 2.0f, then
-    // fadds). The asm recomputes this in both places that need it; the value
-    // is identical, so it is hoisted once.
-    const f32 lfEdge12LenSq = linemath::ScalarNmsub(lfB, 2.0f, lfA) + lfC;
-
-    // ---- stage 1: pick the group -------------------------------------------
-    // 0 = the V0V1 edge fan, 1 = the V0V2 edge fan, 2 = the V1V2 edge fan,
-    // 3 = the triangle interior.
+    // 0: the V0V1 edge fan, 1: the V0V2 edge fan, 2: the V1V2 edge fan, 3: the triangle interior.
     s32 liGroup;
-    if (lfDet < KF_DEGENERATE_AREA_EPSILON)   // fcmpu det, eps / bge -> non-degenerate
+    if (lfDet < KF_DEGENERATE_AREA_EPSILON)
     {
-        // Degenerate (near-zero area): resolve against the LONGEST edge.
-        if (lfA > lfC)                                     // ble -> the c branch
+        // A triangle without area is resolved against its longest edge.
+        const f32 lfEdge12LenSq = lfA - 2.0f * lfB + lfC;
+        if (lfA > lfC)
         {
-            liGroup = (lfA > lfEdge12LenSq) ? 0 : 2;       // ble -> 2
+            liGroup = (lfA > lfEdge12LenSq) ? 0 : 2;
         }
         else
         {
-            liGroup = (lfC > lfEdge12LenSq) ? 1 : 2;       // ble -> 2
+            liGroup = (lfC > lfEdge12LenSq) ? 1 : 2;
         }
     }
-    else if (lfSNum + lfTNum > lfDet)         // fadds + fcmpu / ble -> the other arm
+    else if (lfSNum + lfTNum > lfDet)
     {
-        // Beyond the V1V2 edge: V1 / V2 / the V1V2 fan.
-        if (lfSNum < 0.0f)                                 // bge -> the t test
+        if (lfSNum < 0.0f)
         {
-            liGroup = !((lfE + lfC) < (lfD + lfB)) ? 2 : 1;   // bge -> 2
+            liGroup = (lfC + lfE < lfB + lfD) ? 1 : 2;
         }
-        else if (!(lfTNum < 0.0f))                         // bge -> 2
+        else if (lfTNum < 0.0f)
+        {
+            liGroup = (lfA + lfD < lfB + lfE) ? 0 : 2;
+        }
+        else
         {
             liGroup = 2;
         }
-        else
-        {
-            liGroup = ((lfD + lfA) < (lfE + lfB)) ? 0 : 2;    // blt -> 0
-        }
+    }
+    else if (lfSNum < 0.0f)
+    {
+        liGroup = (-lfE > 0.0f) ? 1 : 0;
+    }
+    else if (lfTNum < 0.0f)
+    {
+        liGroup = (-lfD > 0.0f) ? 0 : 1;
     }
     else
     {
-        // Inside the V1V2 half-plane: the interior, or one of the two fans
-        // hanging off V0.
-        if (lfSNum < 0.0f)                                 // bge -> the t test
-        {
-            liGroup = (-lfE > 0.0f) ? 1 : 0;               // fneg + bgt -> 1
-        }
-        else if (!(lfTNum < 0.0f))                         // bge -> 3
-        {
-            liGroup = 3;
-        }
-        else
-        {
-            liGroup = (-lfD > 0.0f) ? 0 : 1;               // fneg + bgt -> 0
-        }
+        liGroup = 3;
     }
 
-    // ---- stage 2: resolve the group to a feature ---------------------------
     f32 lfS;
     f32 lfT;
     s32 liRegion;
-
-    if (liGroup == 0)
+    switch (liGroup)
     {
-        // The V0V1 edge fan (loc_82BBA98C).
-        if (!(lfD < 0.0f))          // fcmpu d, 0 / blt -> continue
+    case 0:
+        if (lfD >= 0.0f)
         {
-            lfS      = 0.0f;
-            lfT      = 0.0f;
+            lfS = 0.0f;
+            lfT = 0.0f;
             liRegion = 0;           // vertex V0
         }
-        else if (!(-lfD < lfA))     // fneg + fcmpu / blt -> continue
+        else if (-lfD >= lfA)
         {
-            lfS      = 1.0f;        // flt_82001C98
-            lfT      = 0.0f;
+            lfS = 1.0f;
+            lfT = 0.0f;
             liRegion = 1;           // vertex V1
         }
         else
         {
-            lfS      = -(lfD / lfA);   // fdivs + fneg
-            lfT      = 0.0f;
+            lfS = -(lfD / lfA);
+            lfT = 0.0f;
             liRegion = 3;           // edge V0V1
         }
-    }
-    else if (liGroup == 1)
-    {
-        // The V0V2 edge fan (loc_82BBA958): s is 0 on every path here.
+        break;
+
+    case 1:
         lfS = 0.0f;
-        if (!(lfE < 0.0f))          // fcmpu e, 0 / blt -> continue
+        if (lfE >= 0.0f)
         {
-            lfT      = 0.0f;
+            lfT = 0.0f;
             liRegion = 0;           // vertex V0
         }
-        else if (!(-lfE < lfC))     // fneg + fcmpu / bge -> vertex V2
+        else if (-lfE >= lfC)
         {
-            lfT      = 1.0f;
+            lfT = 1.0f;
             liRegion = 2;           // vertex V2
         }
         else
         {
-            lfT      = -(lfE / lfC);   // fdivs + fneg
+            lfT = -(lfE / lfC);
             liRegion = 4;           // edge V0V2
         }
-    }
-    else if (liGroup == 2)
+        break;
+
+    case 2:
     {
-        // The V1V2 edge fan (loc_82BBA8F4). The parameter runs from V2 (0)
-        // toward V1 (1): num == dot(V2-V1, V2-P), denominator == |V1V2|^2.
-        const f32 lfNum = lfE + lfC - lfB - lfD;   // fadds + fsubs + fsubs
-        if (!(lfNum > 0.0f))        // fcmpu num, 0 / bgt -> continue
+        const f32 lfNum = lfC + lfE - lfB - lfD;
+        if (lfNum <= 0.0f)
         {
-            lfS      = 0.0f;
-            lfT      = 1.0f;
+            lfS = 0.0f;
+            lfT = 1.0f;
             liRegion = 2;           // vertex V2
-        }
-        else if (lfNum < lfEdge12LenSq)   // fcmpu / blt -> the edge case
-        {
-            lfS      = lfNum / lfEdge12LenSq;   // fdivs
-            lfT      = 1.0f - lfS;              // fsubs against flt_82001C98
-            liRegion = 5;           // edge V1V2
         }
         else
         {
-            lfS      = 1.0f;
-            lfT      = 0.0f;
-            liRegion = 1;           // vertex V1
+            const f32 lfEdge12LenSq = lfA - 2.0f * lfB + lfC;
+            if (lfNum >= lfEdge12LenSq)
+            {
+                lfS = 1.0f;
+                lfT = 0.0f;
+                liRegion = 1;       // vertex V1
+            }
+            else
+            {
+                lfS = lfNum / lfEdge12LenSq;
+                lfT = 1.0f - lfS;
+                liRegion = 5;       // edge V1V2
+            }
         }
+        break;
     }
-    else
+
+    default:
     {
-        // Interior (loc_82BBA8A4): vrefp + two Newton-Raphson steps == 1/det.
-        const f32 lfInvDet = linemath::RefinedRecip(lfDet);
-        lfS      = lfInvDet * lfSNum;   // fmuls
-        lfT      = lfInvDet * lfTNum;   // fmuls
-        liRegion = 6;                   // face interior
+        const f32 lfInvDet = Reciprocal(VecFloat(lfDet));
+        lfS = lfInvDet * lfSNum;
+        lfT = lfInvDet * lfTNum;
+        liRegion = 6;               // face interior
+        break;
+    }
     }
 
-    // ---- publish (store order as on X360) ----------------------------------
-    *lpfParamS = lfS;   // stfs f12, 0(r4)
-    *lpfParamT = lfT;   // stfs f0,  0(r5)
-
-    // vmaddfp v0, ab, splat(s), V0  then  vmaddfp v0, ac, splat(t), v0
-    // (all four lanes; stvx128 v0, r0, r9 with r9 = the saved r3).
-    *lpNearest = MaddScalar(lvAC, lfT, MaddScalar(lvAB, lfS, aV0));
-
+    *lpfParamS = lfS;
+    *lpfParamT = lfT;
+    *lpNearest = aV0 + lvAB * VecFloat(lfS) + lvAC * VecFloat(lfT);
     return liRegion;
 }
 

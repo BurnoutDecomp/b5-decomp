@@ -1,5 +1,4 @@
 #include "SDKs/EATech/rwcollision/volume_debug_access.h"
-#include <cstring>
 
 namespace rw { namespace collision {
 
@@ -23,13 +22,6 @@ RwBool Volume::InitializeVTable()
     gVolumeVTable[VOLUMETYPEBOX] = const_cast<Volume::VTable*>(&gVolumeHandler_82F9176C);
     gVolumeVTable[VOLUMETYPECYLINDER] = const_cast<Volume::VTable*>(&gVolumeHandler_82F91894);
     return 1;
-}
-
-// ARTIST 82BB12D0 copies the complete 0x60-byte record.
-Volume& Volume::operator=(const Volume& source)
-{
-    memcpy(this, &source, sizeof(*this));
-    return *this;
 }
 
 } }

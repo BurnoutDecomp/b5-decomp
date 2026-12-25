@@ -88,7 +88,7 @@ CGS_STATIC_ASSERT((__alignof(VolumeLineSegIntersectResult) == 16), "X360 result 
 // @ 0x82BBAD98 -- fat (rounded) triangle vs line segment intersection.
 // Returns 1 on hit (result block filled), 0 on miss. The vector parameters
 // ride in VMX v1..v5 on the console (by value); f1 = the fatness.
-s32 FatTriangleLineSegIntersect(VolumeLineSegIntersectResult* lpResult,   // r3
+u32 FatTriangleLineSegIntersect(VolumeLineSegIntersectResult* lpResult,   // r3
                                 rw::math::vpu::Vector3 aLineStart,                          // v1
                                 rw::math::vpu::Vector3 aLineDelta,                          // v2
                                 rw::math::vpu::Vector3 aV0,                                 // v3
@@ -155,7 +155,7 @@ s32 rwcTorusLineSegIntersect(f32& arDist,
 // (position/volParam/lineParam filled -- the normal is the CALLER's job:
 // TriangleLineSegIntersect @ 0x82BBB7B8 writes it after a hit), 0 on miss.
 // X360 register map: r3 = lpResult, v1..v5 = the five vectors by value.
-s32 ThinTriangleLineSegIntersect(VolumeLineSegIntersectResult* lpResult,
+u32 ThinTriangleLineSegIntersect(VolumeLineSegIntersectResult* lpResult,
                                  rw::math::vpu::Vector3 aLineStart,
                                  rw::math::vpu::Vector3 aLineDelta,
                                  rw::math::vpu::Vector3 aV0,
@@ -168,7 +168,7 @@ s32 ThinTriangleLineSegIntersect(VolumeLineSegIntersectResult* lpResult,
 // contract) and pulls the reported position back onto the core triangle
 // surface. X360 register map: r3 = lpResult, v1..v5 = the five vectors by
 // value, f1 = the fatness.
-s32 TriangleLineSegIntersect(VolumeLineSegIntersectResult* lpResult,
+u32 TriangleLineSegIntersect(VolumeLineSegIntersectResult* lpResult,
                              rw::math::vpu::Vector3 aLineStart,
                              rw::math::vpu::Vector3 aLineDelta,
                              rw::math::vpu::Vector3 aV0,

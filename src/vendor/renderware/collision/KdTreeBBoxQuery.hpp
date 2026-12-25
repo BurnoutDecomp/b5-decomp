@@ -51,9 +51,45 @@ CGS_STATIC_ASSERT((sizeof(KDTree)==0x30), "KDTree size");
 typedef KDTree KdTree;
 
 // DecFIGS kdtreebboxquerybase.h:29-44 and kdtreebboxquery.h:47-55.
+const u32 rwcKDTREE_BRANCH_NODE = 0xFFFFFFFFu;   // a child reference whose content is another branch node
+
 struct KdTreeBBoxQueryBase
 {
     KdTreeBBoxQueryBase(const KDTree* lpKdTree, const AABBox& lrBox);
+
+    // DWARF kdtreebboxquerybase.h:34, header-inline and forced: ARTIST has no copy and expands it in both BBoxOverlapQueryThis (0x82BB0DF8, 0x82BB2F20).
+    __forceinline void ProcessBranchNode()
+    {
+        --m_top;
+        const KDTree::BranchNode& node = m_kdtree->mpBranchNodes[m_stack[m_top]];
+        m_resultCount = 0;
+        if (!(m_bbox.Max().GetComponent(node.muAxis).GetFloat() < node.mafExtents[1]))
+        {
+            if (node.maChildRefs[1].muContent == rwcKDTREE_BRANCH_NODE)
+            {
+                m_stack[m_top] = node.maChildRefs[1].muIndex;
+                ++m_top;
+            }
+            else
+            {
+                m_resultCount = node.maChildRefs[1].muContent;
+                m_nextEntry = node.maChildRefs[1].muIndex;
+            }
+        }
+        if (!(m_bbox.Min().GetComponent(node.muAxis).GetFloat() > node.mafExtents[0]))
+        {
+            if (node.maChildRefs[0].muContent == rwcKDTREE_BRANCH_NODE)
+            {
+                m_stack[m_top] = node.maChildRefs[0].muIndex;
+                ++m_top;
+            }
+            else
+            {
+                m_resultCount += node.maChildRefs[0].muContent;
+                m_nextEntry = node.maChildRefs[0].muIndex;
+            }
+        }
+    }
 
     const KDTree* m_kdtree;
     AABBox m_bbox;
@@ -66,6 +102,38 @@ struct KdTreeBBoxQueryBase
 struct KdTreeBBoxQuery : public KdTreeBBoxQueryBase
 {
     KdTreeBBoxQuery(const KDTree* lpKdTree, const AABBox& lrBox);
+
+    // DWARF kdtreebboxquery.h:55 / :54, header-inline and forced: ARTIST has no copy and expands each call.
+    __forceinline u32 GetNext(u32& entry)
+    {
+        while (m_resultCount == 0)
+        {
+            if (m_top == 0)
+            {
+                return 0;
+            }
+            ProcessBranchNode();
+        }
+        entry = m_nextEntry++;
+        --m_resultCount;
+        return 1;
+    }
+
+    __forceinline u32 GetNext(u32& entry, u32& count)
+    {
+        while (m_resultCount == 0)
+        {
+            if (m_top == 0)
+            {
+                return 0;
+            }
+            ProcessBranchNode();
+        }
+        entry = m_nextEntry++;
+        count = m_resultCount;
+        m_resultCount = 0;
+        return 1;
+    }
 };
 
 CGS_STATIC_ASSERT((sizeof(KdTreeBBoxQuery) == 0xC0), "KDTree box query size");
@@ -74,6 +142,31 @@ CGS_STATIC_ASSERT((offsetof(KdTreeBBoxQueryBase, m_stack) == 0x30), "KDTree box 
 CGS_STATIC_ASSERT((offsetof(KdTreeBBoxQueryBase, m_top) == 0xB0), "KDTree box query top");
 CGS_STATIC_ASSERT((offsetof(KdTreeBBoxQueryBase, m_resultCount) == 0xB4), "KDTree box query result count");
 CGS_STATIC_ASSERT((offsetof(KdTreeBBoxQueryBase, m_nextEntry) == 0xB8), "KDTree box query next entry");
+
+// Header-inline: ARTIST emits the derived constructor with the scene manager unit (0x828A9C08), the base expanded in it and no
+// copy of the base alone.
+__forceinline KdTreeBBoxQueryBase::KdTreeBBoxQueryBase(const KDTree* lpKdTree, const AABBox& lrBox)
+    : m_kdtree(lpKdTree), m_bbox(lrBox)
+{
+    m_resultCount = 0;
+    m_nextEntry = 0;
+    if (lpKdTree->muNumBranchNodes > 0)
+    {
+        m_stack[0] = 0;
+        m_top = 1;
+    }
+    else
+    {
+        m_resultCount = lpKdTree->muNumEntries;
+        m_nextEntry = 0;
+        m_top = 0;
+    }
+}
+
+inline KdTreeBBoxQuery::KdTreeBBoxQuery(const KDTree* lpKdTree, const AABBox& lrBox)
+    : KdTreeBBoxQueryBase(lpKdTree, lrBox)
+{
+}
 
 } // namespace collision
 } // namespace rw

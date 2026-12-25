@@ -185,7 +185,7 @@ namespace fatmath
     inline rw::math::vpu::Vector3 Make(f32 x,f32 y,f32 z,f32 w) { const __vector4 v={x,y,z,w};return rw::math::vpu::Vector3(v); }
 }
 
-s32 FatTriangleLineSegIntersect(VolumeLineSegIntersectResult* lpResult,
+u32 FatTriangleLineSegIntersect(VolumeLineSegIntersectResult* lpResult,
                                 rw::math::vpu::Vector3 aLineStart,
                                 rw::math::vpu::Vector3 aLineDelta,
                                 rw::math::vpu::Vector3 aV0,
@@ -1032,7 +1032,7 @@ static const f32 KF_THIN_DET_EPSILON = 1.0e-8f;
 // det*1e-5 on both sides: low bound = det * -1e-5, high bound = det - low.
 static const f32 KF_THIN_TOLERANCE = -1.0e-5f;
 
-s32 ThinTriangleLineSegIntersect(VolumeLineSegIntersectResult* lpResult,
+u32 ThinTriangleLineSegIntersect(VolumeLineSegIntersectResult* lpResult,
                                  rw::math::vpu::Vector3 aLineStart,
                                  rw::math::vpu::Vector3 aLineDelta,
                                  rw::math::vpu::Vector3 aV0,
@@ -1115,7 +1115,7 @@ namespace
     }
 }
 
-s32 TriangleLineSegIntersect(VolumeLineSegIntersectResult* lpResult,
+u32 TriangleLineSegIntersect(VolumeLineSegIntersectResult* lpResult,
                              rw::math::vpu::Vector3 aLineStart,
                              rw::math::vpu::Vector3 aLineDelta,
                              rw::math::vpu::Vector3 aV0,

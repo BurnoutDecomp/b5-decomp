@@ -3,6 +3,9 @@
 #include <cstddef>   // offsetof (layout pins)
 
 #include "types.hpp"
+#include <new>
+#include "rw/math/vpu/matrix44affine_operation.h"
+#include "rw/rwcore_structs.h"
 #include "SDKs/EATech/rwcollision/volume_debug_access.h"
 #include "vendor/renderware/collision/Feature.hpp"           // Vec4 / RwBool / FeatureEdge / Feature
 #include "vendor/renderware/collision/AABBox.hpp"             // AABBox (GetBBox out)
@@ -73,6 +76,14 @@ public:
     // pointer (`lwz r11, 0(r3)`), v1/v2/v3 = the three vertices by value.
     // (The slot is a Volume**/VolRef-style handle; its +0x00 word is the
     // volume pointer, attested by the single dereference.)
+    // DWARF triangle.h `void SetEdgeCos(float32_t, float32_t, float32_t)`.
+    void SetEdgeCos(f32 afEdgeCos0, f32 afEdgeCos1, f32 afEdgeCos2)
+    {
+        mTriangleData.mfEdgeCos0 = afEdgeCos0;
+        mTriangleData.mfEdgeCos1 = afEdgeCos1;
+        mTriangleData.mfEdgeCos2 = afEdgeCos2;
+    }
+
     static TriangleVolume* Initialize(const ::rw::Resource& arResource,
                                       Vector3 arP0, Vector3 arP1, Vector3 arP2);
 
@@ -134,6 +145,81 @@ public:
 };
 
 CGS_STATIC_ASSERT((sizeof(TriangleVolume) == 0x60), "Native TriangleVolume size");
+
+inline TriangleVolume::TriangleVolume(Vector3 arP0, Vector3 arP1, Vector3 arP2)
+    : Volume(VOLUMETYPETRIANGLE)
+{
+    // The edge-cosine seed at 0x820037C8 is loaded at 0x82BB06C4.
+    mTriangleData.mfEdgeCos0 = -1.0f;
+    // ARTIST 0x82BB06D4 reads the same 0x820037C8 seed.
+    mTriangleData.mfEdgeCos1 = -1.0f;
+    // ARTIST 0x82BB06D8 reads the same 0x820037C8 seed.
+    mTriangleData.mfEdgeCos2 = -1.0f;
+    mTransform.xAxis = arP0;
+    mTransform.yAxis = arP1;
+    mTransform.zAxis = arP2;
+    // ARTIST resets the triangle flags at 0x82BB06C8 and 0x82BB06E4.
+    muFlags = 0x1e3;
+}
+
+// Header-inline in the library: ARTIST emits the three with the first unit that uses them (TriangleKDTreeProcedural's,
+// 0x82BB0580 / 0x82BB0680 / 0x82BB11F8, outside TriangleVolume's own 0x82BBA038..0x82BBBA10).
+inline void TriangleVolume::GetNormal(Vector3& arNormal, const Matrix44Affine* lpTransform) const
+{
+    __vector4 normal = mTransform.wAxis.mV;
+    if (muFlags & 2u)
+    {
+        const __vector4 p0 = mTransform.xAxis.mV;
+        const __vector4 e2 = __vsubfp(mTransform.zAxis.mV, p0);
+        const __vector4 e1 = __vsubfp(mTransform.yAxis.mV, p0);
+        // ARTIST 0x82BB05C8 loads the threshold before clearing the cached-normal flag.
+        const __vector4 minimumSquared = VEC_EPSILON.mV;
+        muFlags &= ~2u;
+        const __vector4 perm2 = __vpermwi(e2, 0x63);
+        const __vector4 perm1 = __vpermwi(e1, 0x63);
+        const __vector4 product = __vmulfp(e1, perm2);
+        const __vector4 cross = __vpermwi(__vnmsubfp(perm1, e2, product), 0x63);
+        const __vector4 square = __vmsum3fp(cross, cross);
+        const __vector4 valid = __vcmpgtfp(square, minimumSquared);
+        const __vector4 one = __vcfsx(__vspltisw(1), 0);
+        const __vector4 half = __vcfsx(__vspltisw(1), 1);
+        const __vector4 estimate = __vrsqrtefp(square);
+        const __vector4 correction = __vnmsubfp(square, __vmulfp(estimate, estimate), one);
+        const __vector4 inverse = __vmaddfp(__vmulfp(estimate, half), correction, estimate);
+        normal = __vsel(cross, __vmulfp(cross, inverse), valid);
+        mTransform.wAxis.mV = normal;
+    }
+    if (lpTransform)
+    {
+        __vector4 rotated = __vmulfp(lpTransform->xAxis.mV, __vspltw(normal, 0));
+        rotated = __vmaddfp(lpTransform->yAxis.mV, __vspltw(normal, 1), rotated);
+        normal = __vmaddfp(lpTransform->zAxis.mV, __vspltw(normal, 2), rotated);
+    }
+    arNormal.mV = normal;
+}
+
+inline TriangleVolume* TriangleVolume::Initialize(const ::rw::Resource& arResource,
+                                           Vector3 arP0, Vector3 arP1, Vector3 arP2)
+{
+    // The resource lane is the placement address in ARTIST 0x82BB0680-0x82BB0688.
+    return new (arResource.GetMemoryResource()) TriangleVolume(arP0, arP1, arP2);
+}
+
+inline void TriangleVolume::GetPoints(Vector3& arP0, Vector3& arP1, Vector3& arP2, const Matrix44Affine* lpTransform) const
+{
+    if (lpTransform)
+    {
+        arP0 = math::vpu::TransformPoint(mTransform.xAxis, *lpTransform);
+        arP1 = math::vpu::TransformPoint(mTransform.yAxis, *lpTransform);
+        arP2 = math::vpu::TransformPoint(mTransform.zAxis, *lpTransform);
+    }
+    else
+    {
+        arP0 = mTransform.xAxis;
+        arP1 = mTransform.yAxis;
+        arP2 = mTransform.zAxis;
+    }
+}
 
 } // namespace collision
 } // namespace rw

@@ -1,5 +1,11 @@
 #include "vendor/renderware/collision/TriangleKDTreeProcedural.hpp"
+#include "vendor/renderware/collision/KdTreeLineQuery.hpp"
+#include "vendor/renderware/collision/TriangleVolume.hpp"
+#include "vendor/renderware/collision/VolumeBBoxQuery.hpp"
+#include "vendor/renderware/collision/VolumeQuery.hpp"
+#include "rw/math/vpu/matrix44affine_operation.h"
 #include "rw/core/arena/arena.h"
+#include <new>
 #include "rw/core/base/rwptr/ptrnative.h"
 
 // rw::collision::TriangleKDTreeProcedural -- reconstructed from BURNOUT_X360_ARTIST.XEX and the DecFIGS DWARF
@@ -66,17 +72,147 @@ u32 TriangleKDTreeProcedural::Fixup(void* lpPtr, core::arena::ArenaIterator* lpI
     return 1;
 }
 
-// ARTIST 0x82BB0700 and 0x82BB0C98: the KD tree walks, not recovered. The table below needs them.
-u32 TriangleKDTreeProcedural::LineIntersectionQueryThis(VolumeLineQuery* /*lpQuery*/, const math::vpu::Matrix44Affine* /*lpTransform*/)
+// ARTIST 0x82BB0700. Returns 1 when the walk of the tree is finished, 0 when a result buffer is full (the walk resumes on the next call).
+u32 TriangleKDTreeProcedural::LineIntersectionQueryThis(VolumeLineQuery* lpQuery, const math::vpu::Matrix44Affine* lpTransform)
 {
-    __debugbreak();
-    return 0;
+    using namespace math::vpu;
+
+    Matrix44Affine lInverse = *lpTransform;
+    lInverse = InverseOfMatrixWithOrthonormal3x3(lInverse);
+    const Vector3 lvStart = TransformPoint(lpQuery->m_pt1, lInverse);
+    const Vector3 lvEnd = TransformPoint(lpQuery->m_pt2, lInverse);
+
+    KdTreeLineQuery* lpKdQuery = static_cast<KdTreeLineQuery*>(lpQuery->m_curSpatialMapQuery);
+    if (lpKdQuery == 0)
+    {
+        lpKdQuery = new (lpQuery->m_spatialMapQueryMem) KdTreeLineQuery(m_map, lvStart, lvEnd, lpQuery->m_fatness);
+        lpQuery->m_curSpatialMapQuery = lpKdQuery;
+    }
+
+    if (lpQuery->m_resultsSet != VolumeLineQuery::ALLLINEINTERSECTIONS)
+    {
+        lpKdQuery->ClipEnd(lpQuery->m_endClipVal);
+    }
+
+    u32 luHasRoom;
+    for (;;)
+    {
+        luHasRoom = lpQuery->m_resCount < lpQuery->m_resMax && lpQuery->m_instVolCount < lpQuery->m_instVolMax;
+        if (!luHasRoom)
+        {
+            break;
+        }
+        u32 luIndex;
+        if (!lpKdQuery->GetNext(luIndex))
+        {
+            break;
+        }
+
+        const Triangle& lrTriangle = m_tris[luIndex];
+        const Vector3 lvV0 = m_verts[lrTriangle.indices[0]];
+        const Vector3 lvV1 = m_verts[lrTriangle.indices[1]];
+        const Vector3 lvV2 = m_verts[lrTriangle.indices[2]];
+        VolumeLineSegIntersectResult* lpResult = &lpQuery->m_resBuffer[lpQuery->m_resCount];
+        if (TriangleLineSegIntersect(lpResult, lvStart, lvEnd, lvV0, lvV1, lvV2, lpQuery->m_fatness))
+        {
+            ++lpQuery->m_resCount;
+            TriangleVolume* lpVolume = TriangleVolume::Initialize(
+                Resource(&lpQuery->m_instVolPool[lpQuery->m_instVolCount++]), lvV0, lvV1, lvV2);
+            lpVolume->muGroupID = lrTriangle.id;
+            lpVolume->muSurfaceID = lrTriangle.id;
+            lpVolume->muFlags = 3u | (GetTriangleFlags(luIndex) << 4);
+
+            if (lpQuery->m_resultsSet != VolumeLineQuery::ALLLINEINTERSECTIONS && lpResult->lineParam < lpQuery->m_endClipVal)
+            {
+                lpQuery->m_endClipVal = lpResult->lineParam;
+                lpKdQuery->ClipEnd(lpQuery->m_endClipVal);
+            }
+
+            lpResult->v = lpQuery->m_inputVols[lpQuery->m_currInput - 1];
+            lpResult->vRef.volume = lpVolume;
+            lpResult->vRef.tmContents = *lpTransform;
+            lpResult->vRef.tm = &lpResult->vRef.tmContents;
+            lpResult->position = TransformPoint(lpResult->position, *lpTransform);
+            lpVolume->GetNormal(lpResult->normal, 0);
+            lpResult->normal = TransformVector(lpResult->normal, *lpTransform);
+            lpResult->vRef.tag = ((luIndex + 1) << lpQuery->m_numTagBits) | lpQuery->m_tag;
+            lpResult->vRef.numTagBits = static_cast<u8>(m_numTagBits + lpQuery->m_numTagBits);
+        }
+    }
+    return luHasRoom;
 }
 
-u32 TriangleKDTreeProcedural::BBoxOverlapQueryThis(VolumeBBoxQuery* /*lpQuery*/, const math::vpu::Matrix44Affine* /*lpTransform*/)
+// ARTIST 0x82BB0C98. The same contract as the line query.
+u32 TriangleKDTreeProcedural::BBoxOverlapQueryThis(VolumeBBoxQuery* lpQuery, const math::vpu::Matrix44Affine* lpTransform)
 {
-    __debugbreak();
-    return 0;
+    using namespace math::vpu;
+
+    KdTreeBBoxQuery* lpKdQuery = static_cast<KdTreeBBoxQuery*>(lpQuery->m_curSpatialMapQuery);
+    if (lpKdQuery == 0)
+    {
+        const AABBox* lpBox;
+        AABBox lLocalBox;
+        if (lpTransform)
+        {
+            Matrix44Affine lInverse = *lpTransform;
+            lInverse = InverseOfMatrixWithOrthonormal3x3(lInverse);
+            lLocalBox = lpQuery->m_aabb.Transform(&lInverse);
+            lpBox = &lLocalBox;
+        }
+        else
+        {
+            lpBox = &lpQuery->m_aabb;
+        }
+        lpKdQuery = new (lpQuery->m_spatialMapQueryMem) KdTreeBBoxQuery(m_map, *lpBox);
+        lpQuery->m_curSpatialMapQuery = lpKdQuery;
+    }
+
+    u32 luHasRoom;
+    for (;;)
+    {
+        luHasRoom = lpQuery->m_instVolCount < lpQuery->m_instVolMax && lpQuery->m_primNext < lpQuery->m_primBufferSize;
+        if (!luHasRoom)
+        {
+            break;
+        }
+        u32 luIndex;
+        if (!lpKdQuery->GetNext(luIndex))
+        {
+            break;
+        }
+
+        const Triangle& lrTriangle = m_tris[luIndex];
+        Vector3 lavLocal[3];
+        lavLocal[0] = m_verts[lrTriangle.indices[0]];
+        lavLocal[1] = m_verts[lrTriangle.indices[1]];
+        lavLocal[2] = m_verts[lrTriangle.indices[2]];
+        Vector3 lavWorld[3];
+        const Vector3* lpVerts;
+        if (lpTransform)
+        {
+            for (s32 li = 0; li < 3; ++li)
+            {
+                lavWorld[li] = TransformPoint(lavLocal[li], *lpTransform);
+            }
+            lpVerts = lavWorld;
+        }
+        else
+        {
+            lpVerts = lavLocal;
+        }
+        const AABBox lBox(Min(lpVerts[0], Min(lpVerts[1], lpVerts[2])), Max(lpVerts[0], Max(lpVerts[1], lpVerts[2])));
+
+        TriangleVolume* lpVolume = TriangleVolume::Initialize(
+            Resource(&lpQuery->m_instVolPool[lpQuery->m_instVolCount++]), lavLocal[0], lavLocal[1], lavLocal[2]);
+        lpVolume->muGroupID = lrTriangle.id;
+        lpVolume->muSurfaceID = lrTriangle.id;
+        lpVolume->muFlags = 3u | (GetTriangleFlags(luIndex) << 4);
+
+        const u8 luNumTagBits = static_cast<u8>(m_numTagBits + lpQuery->m_numTagBits);
+        const u32 luTag = lpQuery->m_tag | ((luIndex + 1) << lpQuery->m_numTagBits);
+        lpQuery->AddPrimitiveRef(lpVolume, lpTransform, lBox, luTag, luNumTagBits);
+    }
+    return luHasRoom;
 }
 
 // DWARF :315, ARTIST 0x82F91954.

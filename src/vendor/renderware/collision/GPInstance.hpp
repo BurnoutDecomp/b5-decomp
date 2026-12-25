@@ -136,6 +136,12 @@ struct GPInstance
     };
 
     // --- members (DWARF volume.h:551-563; console offsets in the comments) --
+    // DWARF volume.h:618..:622.
+    void SetPos(rw::math::vpu::Vector3 aPos) { mPos = aPos; }
+    void SetFaceNormal(u32 auIndex, rw::math::vpu::Vector3 aNormal) { mFaceNormals[auIndex] = aNormal; }
+    void SetEdgeDirection(u32 auIndex, rw::math::vpu::Vector3 aDirection) { mEdgeDirections[auIndex] = aDirection; }
+    void SetEdgeData(u32 auIndex, f32 afData) { mEdgeData[auIndex] = afData; }
+
     rw::math::vpu::Vector3 mPos;               // +0x00  primitive centre / triangle vert 0
     rw::math::vpu::Vector3 mFaceNormals[3];    // +0x10  unit face axes
     rw::math::vpu::Vector3 mEdgeDirections[3]; // +0x40  edge directions (cylinder axis in [0])

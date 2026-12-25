@@ -1,6 +1,7 @@
 #pragma once
 
 #include "types.hpp"
+#include "rw/math/vpu/matrix44affine_operation.h"
 #include "SDKs/EATech/include/rw/math/vpu/vector3.h"
 #include "SDKs/EATech/include/rw/math/vpu/matrix44.h"
 
@@ -34,6 +35,27 @@ struct AABBoxMemoryDumpPolicy
 class AABBox
 {
 public:
+    // DWARF aabbox.h:108 / :125.
+    AABBox() {}
+    AABBox(const math::vpu::Vector3& lrMin, const math::vpu::Vector3& lrMax) : mMin(lrMin), mMax(lrMax) {}
+
+    // DWARF aabbox.h:213 / :226.
+    const math::vpu::Vector3& Min() const { return mMin; }
+    const math::vpu::Vector3& Max() const { return mMax; }
+
+    // DWARF aabbox.h:262, locals :521..:525. ARTIST expands it in ClusteredMesh::BBoxOverlapQueryThis 0x82BB309C..0x82BB30D0: the two greater-than
+    // masks or-ed, the W lane shifted out (vsldoi 12), and the "all equal to zero" bit of CR6 read back.
+    s32 Overlaps(const AABBox& bb2) const
+    {
+        using namespace math::vpu;
+        const VectorIntrinsic zero = __vspltisw(0);
+        const VectorIntrinsic cmpgt1 = __vcmpgtfp(bb2.mMin.mV, mMax.mV);
+        const VectorIntrinsic cmpgt2 = __vcmpgtfp(mMin.mV, bb2.mMax.mV);
+        const VectorIntrinsic both = __vor(cmpgt2, cmpgt1);
+        const VectorIntrinsic chop = __vsldoi(zero, both, 12);
+        return _asmIsEqualV4(zero, chop);
+    }
+
     // @ 0x828B6788 -- return this box transformed by an affine matrix, or an
     // unchanged copy when lpTransform is NULL. The transform path is the
     // classic centre/half-extent form, one VMX lane per axis:
@@ -59,6 +81,25 @@ public:
     math::vpu::Vector3 mMin;   // +0x00  lower corner (one VMX row)
     math::vpu::Vector3 mMax;   // +0x10  upper corner (one VMX row)
 };
+
+// Header-inline (DWARF aabbox.h:351): ARTIST emits it with the scene manager unit (0x828B6788).
+inline AABBox AABBox::Transform(const math::vpu::Matrix44Affine* lpTransform) const
+{
+    using namespace math::vpu;
+    if (!lpTransform)
+        return *this;
+
+    Vector3 center = (mMax + mMin) * VecFloat(0.5f);
+    center = TransformPoint(center, *lpTransform);
+    Vector3 diagonal = (mMax - mMin) * VecFloat(0.5f);
+    diagonal = Abs(lpTransform->xAxis) * diagonal.X()
+             + Abs(lpTransform->yAxis) * diagonal.Y()
+             + Abs(lpTransform->zAxis) * diagonal.Z();
+    AABBox result;
+    result.mMin = center - diagonal;
+    result.mMax = center + diagonal;
+    return result;
+}
 
 } // namespace collision
 } // namespace rw
