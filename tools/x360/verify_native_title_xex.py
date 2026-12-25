@@ -26,6 +26,29 @@ def u32(data, off):
     return struct.unpack_from('>I', data, off)[0]
 
 
+def export_table(pe, pe_data, xex, sec, base, expected, image, text_sec):
+    """The range of the XEX export table, checked against the PE's export directory; None when the PE exports nothing.
+
+    imagexex writes the table (security info +0x160 points to it) into the space the linker reserves in .text (its size, then zeros): an 11-word header, then one
+    image offset per ordinal. ARTIST carries one at 0x82C76DFC with 490 ordinals."""
+    address, entry = u32(xex, sec + 0x160), pe.OPTIONAL_HEADER.DATA_DIRECTORY[0]
+    require(bool(address) == bool(entry.VirtualAddress), 'export table in only one of the PE and the XEX')
+    if not address:
+        return None
+    off = pe.get_offset_from_rva(entry.VirtualAddress)
+    first, count = struct.unpack_from('<II', pe_data, off + 16)
+    functions = pe.get_offset_from_rva(struct.unpack_from('<I', pe_data, off + 28)[0])
+    start, end = address - base, address - base + 44 + 4 * count
+    require(count > 0 and text_sec[1] <= start and end <= text_sec[1] + text_sec[2], 'export table outside .text')
+    require(struct.unpack_from('<I', expected, start)[0] == end - start and not any(expected[start + 4:end]),
+            'export table does not fill the space the linker reserved')
+    require(struct.unpack_from('>11I', image, start) ==
+            (0x48000000, 0x00485645, 0x48000000, 0, 0, 0, 0, 0, base >> 16, count, first), 'bad export table header')
+    require(struct.unpack_from(f'>{count}I', image, start + 44) ==
+            struct.unpack_from(f'<{count}I', pe_data, functions), 'exported address mismatch')
+    return start, end, count
+
+
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument('--pe', type=Path, required=True)
@@ -108,6 +131,9 @@ def main():
     mask = bytearray(image_size)
     mask[ds:ds + dl] = b'\1' * dl
     mask[ts:ts + tl] = b'\1' * tl
+    exports = export_table(pe, pe_data, xex, sec, base, expected, image, text_sec)
+    if exports:
+        expected[exports[0]:exports[1]] = image[exports[0]:exports[1]]
     differences = [0, 0, 0]
     for i, (a, b) in enumerate(zip(expected, image)):
         if a != b:
@@ -138,6 +164,7 @@ def main():
               'basic_blocks': [{'data': a, 'zero_fill': b} for a, b in blocks],
               'import_slot_bytes': dl, 'import_thunks_verified': tl // 16, 'import_library_count': libraries,
               'different_bytes': {'.idata$5': differences[0], '.xidata': differences[1], 'outside_import_ranges': differences[2]},
+              'exports_verified': exports[2] if exports else 0,
               'sections_outside_image': excluded,
               'scope': 'Static mapped image with validated import metadata; no loader execution'}
     with args.output.open('x', encoding='utf-8') as out:
