@@ -6,9 +6,10 @@ namespace Csis
 class System
 {
 public:
+    static int SetAbortMessage(void (*abortMessage)(const char*));
     static int SetAllocator(EA::Allocator::ICoreAllocator*);
     static int Init();
-    static int IsInited();
+    static bool IsInited();
     static int Lock();
     static int Unlock();
     static int Subscribe(SystemContent*);

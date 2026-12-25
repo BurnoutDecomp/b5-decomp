@@ -20,7 +20,7 @@ namespace
 {
     unsigned char gbCsisAllocatorSet = 0;            // 8324E900
 }
-namespace Csis { unsigned char gIsInited = 0; }      // 8324E901
+namespace Csis { bool gIsInited = false; }             // 8324E901
 namespace
 {
     // PROVISIONAL NAME: no PS3 symbol or DWARF name for the subscribed-system list; ARTIST 0x8324E90C.
@@ -30,6 +30,9 @@ namespace Csis { static short gUniqueKeyId = 0; }    // 8324E908
 EA::Allocator::ICoreAllocator* gpCoreAllocator = 0; // csisi.h:33, 0x8324E904
 namespace Csis
 {
+// The PS3 build's AemsFactory constructor calls Csis::System::SetAbortMessage(void (*)(char const*)) here (0x867954).
+// ARTIST keeps the call (0x826DAB90) and a body that ignores the callback: 0x82B0F1B8, directly before SetAllocator.
+int System::SetAbortMessage(void (*)(const char*)) { return RESULT_OK; }
 int System::SetAllocator(EA::Allocator::ICoreAllocator* allocator)
 {
     if (gIsInited) return RESULT_ERR_ILLEGALOP;
@@ -41,10 +44,10 @@ int System::Init()
 {
     gMutexHandle = ::CreateMutexA(0, FALSE, 0);
     gSystemList.Reset();
-    gIsInited = 1;
+    gIsInited = true;
     return 0;
 }
-int System::IsInited() { return gIsInited; }
+bool System::IsInited() { return gIsInited; }
 int System::Lock() { ::WaitForSingleObject(gMutexHandle, 0xFFFFFFFFu); return 0; }
 int System::Unlock() { ::ReleaseMutex(gMutexHandle); return 0; }
 

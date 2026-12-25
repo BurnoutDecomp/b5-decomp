@@ -25,11 +25,10 @@
 //
 //     mCgsCamera                @0x0010 (16)     SetCgsCamera:     CgsGraphics::Camera::operator= (this+16)
 //     mCameraOutput             @0x0180 (384)    SetCameraOutput:  BrnDirector::Camera::Camera::operator= (this+384)
-//     mResourceInterface        @0x02E0 (736)    Get (read) / GetResour (write)
+//     mResourceInterface        @0x02E0 (736)    GetResourceRequestInterface (read/write)
 //                                                 == GameDataIO::RequestInterface<512> (GROWN)
 //     mDirectorOutputInterface  @0x04F0 (1264)   GetDirectorOutputInterface (typed read/write)
-//                                                 GetDirectorOu / GetDirectorOutputIn remain legacy byte views
-//     mTimerRequestInterface    @0x0500 (1280)   GetTimerRequestIn (read) / GetTimerRequestInterfac (write)
+//     mTimerRequestInterface    @0x0500 (1280)   GetTimerRequestInterface (read/write)
 //                                                 + a sub-interface 16 bytes in @0x0510 (see below)
 //
 // ⭐ 2026-07-29 FINDING about the +0x510 sub-interface -- ACTED ON 2026-08-01 (Prepare wave).
@@ -48,8 +47,8 @@
 // The two console strides add up EXACTLY to the old opaque 0x220 span, which is the
 // independent confirmation that the split is where the console puts it. It is
 // DirectorResourceManager::Prepare @0x8225CA08 that posts on this queue (RegisterVault).
-//     mDirectorInterface        @0x0720 (1824)   GetDir (read)
-//     mReplayRequestInterface   @0x0724 (1828)   GetReplayRe (read) / GetReplayRequestI (write)
+//     mDirectorInterface        @0x0720 (1824)   GetDirectorProfileData (read)
+//     mReplayRequestInterface   @0x0724 (1828)   GetReplayRequestInterface (read/write)
 //
 // x64-GATE RULE (why the trailing offsets are NOT byte-pinned). BrnDirector::Camera::Camera carries
 // three raw pointer members (mpDebugInfoBehaviour / mpSourceShot / mpCrashAnalysis) that widen
@@ -66,9 +65,7 @@
 // never a raw console-offset span. Only the four-byte director profile remains opaque.
 //
 // NOTE. The read-side accessors assert the READ lock (status bit 4); the write-side accessors
-// (GetResour / GetDirectorOutputInterface / GetDirectorOutputIn / GetTimerRequestInterfac /
-// GetReplayRequestI, the +0x510
-// GetTimerRequestSubInterfaceW, and both camera setters) assert the WRITE lock (status bit 3). Some
+// (the non-const overloads and both camera setters) assert the WRITE lock (status bit 3). Some
 // Get* deliberately test the write bit -- this mirrors the X360 asm and must not be "fixed".
 
 namespace BrnDirector
@@ -89,18 +86,14 @@ namespace DirectorIO
         // X360 0x823B33B0 -> mResourceInterface @0x02E0. The consumer is
         // LoadDirectorModule's InputBuffer::AppendRequestInterface<512>, whose parameter is
         // `const RequestInterface<512>&` -- hence the const return.
-        const BrnResource::GameDataIO::RequestInterface<512>* Get() const;
         const BrnResource::GameDataIO::RequestInterface<512>* GetResourceRequestInterface() const;
-        BrnResource::GameDataIO::RequestInterface<512>* GetResourceRequestInterface();
-        u8*       GetDir();                     // -> mDirectorInterface        @0x0720
+        const BrnDirector::GameState::DirectorProfileData* GetDirectorProfileData() const;   // DWARF :431, -> mNewProfileData @0x0720
         // DecFIGS 0x33E0D0: const read getter for the typed DirectorOutputInterface;
         // ARTIST 0x823B3458 confirms the same member and read-lock contract.
         const BrnDirector::DirectorOutputInterface* GetDirectorOutputInterface() const;
-        u8*       GetDirectorOu();              // legacy byte view for existing callers
-        u8*       GetReplayRe();                // -> mReplayRequestInterface   @0x0724
-        const CgsSystem::TimerRequestInterface* GetTimerRequestIn() const;
+        // X360 0x823B2548; ARTIST has the replay member (DecFIGS does not), and the name follows the effects, sound and world buffers.
+        const BrnReplays::ReplayIO::RequestInterface* GetReplayRequestInterface() const;   // -> mReplayRequestInterface   @0x0724
         const CgsSystem::TimerRequestInterface* GetTimerRequestInterface() const;
-        CgsSystem::TimerRequestInterface* GetTimerRequestInterface();   // -> mTimerRequestInterface @0x0500
         // X360 0x823B24A0 -> &mVaultRequestInterface (this+0x510), READ-lock. DWARF name
         // (BrnDirectorResourceManager.h:319 recorded the correction); the const overload is
         // the read-side twin so both can carry the one DWARF spelling.
@@ -111,12 +104,11 @@ namespace DirectorIO
         // X360 0x822077A0 -> mResourceInterface @0x02E0. This is the interface
         // DirectorModule::Prepare hands to WorldMap::LoadData, which stages the trigger /
         // traffic-lane / AI-lane requests onto it.
-        BrnResource::GameDataIO::RequestInterface<512>* GetResour();
+        BrnResource::GameDataIO::RequestInterface<512>* GetResourceRequestInterface();
         // ARTIST 0x82207848: typed mutable view of the same member under the write lock.
         BrnDirector::DirectorOutputInterface* GetDirectorOutputInterface();
-        u8*       GetDirectorOutputIn();        // legacy byte view for existing callers
-        BrnReplays::ReplayIO::RequestInterface* GetReplayRequestI();          // -> mReplayRequestInterface   @0x0724
-        CgsSystem::TimerRequestInterface* GetTimerRequestInterfac();  // -> mTimerRequestInterface @0x0500
+        BrnReplays::ReplayIO::RequestInterface* GetReplayRequestInterface();  // -> mReplayRequestInterface   @0x0724
+        CgsSystem::TimerRequestInterface* GetTimerRequestInterface();  // -> mTimerRequestInterface @0x0500
         // X360 0x822069B0 -> &mVaultRequestInterface (this+0x510), WRITE-lock. Same DWARF name
         // as the const twin above; the constness is what separates the two lock bits here.
         CgsAttribSys::AttribSysIO::AttribSysRequestInterface<512>* GetVaultRequestInterface();

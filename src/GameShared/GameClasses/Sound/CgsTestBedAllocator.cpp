@@ -144,7 +144,7 @@ namespace TestBed
         if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
         {
             *CgsDev::Log::gpDebugPrint << "Total of "
-                                       << (u64)muBytesAllocated
+                                       << muBytesAllocated
                                        << " bytes of user memory allocated in "
                                        << luCount
                                        << " allocations.\n";

@@ -135,7 +135,7 @@ private:
     }
 
     CgsContainers::Array<T,   N>             mOutputArray;      // +0x00
-    mutable CgsContainers::Array<f32, N>     mOriginalWeights;  // +0x2C (rebuilt under const GetSelection)
+    CgsContainers::Array<f32, N>             mOriginalWeights;  // +0x2C (read only here: CalculateIntervals calls the const GetItem 0x822012F0)
     mutable CgsContainers::Array<f32, N - 1> mIntervalEnds;     // +0x58 (cumulative-distribution cache)
     mutable bool              mbNormalised;      // +0x80 (cache-valid flag)
 };

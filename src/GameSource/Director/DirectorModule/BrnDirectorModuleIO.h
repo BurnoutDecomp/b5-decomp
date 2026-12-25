@@ -144,8 +144,6 @@ namespace DirectorIO
         const BrnGui::GuiPFXHookEnumeration*                 GetHookEnumeration() const;
         EActiveRaceCarIndex                                GetPlayerCarIndex() const;
         bool                                               GetShortcutMenuState() const;
-        const ControlInput*                                GetControll() const;
-        ControlInput*                                      GetControll();
 
         // ---- ADDITIVE (MainDirector::UpdateArbitrator @0x82271120) ------------------------
         // The base of the published per-active-car VehicleInfo array (@0x0990). The X360

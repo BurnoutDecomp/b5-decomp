@@ -135,7 +135,7 @@ namespace BrnDirector
         //
         // ⚠️ ARGUMENT TYPE CORRECTED IN THE SAME PASS: this was declared taking a
         // `const DirectorInputOutput*`. The console's r4 goes STRAIGHT into
-        // DirectorIO::InputBuffer::GetControll (`mr r3, r4 ; bl ...InputBuffer::GetControll`
+        // DirectorIO::InputBuffer::GetControllerInfo (`mr r3, r4 ; bl ...InputBuffer::GetControllerInfo`
         // @0x8221AFE4), so a2 is the INPUT BUFFER. The old spelling would have compiled and
         // silently read a DirectorInputOutput's first pointer as a controller block.
         //

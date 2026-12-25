@@ -419,11 +419,11 @@ bool DirectorResourceManager::Prepare(DirectorIO::OutputBuffer* lpOutputBuffer,
 
     case E_PREPARESTAGE_REQUEST_RESOURCES:                  // 1
         mReceiverQueue.Clear();
-        lpOutputBuffer->GetResour()->GetICEList(&mReceiverQueue, KI_EVENTID_ICE_LIST);
-        lpOutputBuffer->GetResour()->GetVehicleList(&mReceiverQueue, KI_EVENTID_VEHICLE_LIST);
+        lpOutputBuffer->GetResourceRequestInterface()->GetICEList(&mReceiverQueue, KI_EVENTID_ICE_LIST);
+        lpOutputBuffer->GetResourceRequestInterface()->GetVehicleList(&mReceiverQueue, KI_EVENTID_VEHICLE_LIST);
         // The console builds the 24-byte AcquireResourceRequest inline and AddEvent(.., 4, 24)s
         // it; that IS RequestInterface<512>::AcquireResource, store for store.
-        lpOutputBuffer->GetResour()->AcquireResource(
+        lpOutputBuffer->GetResourceRequestInterface()->AcquireResource(
             &mReceiverQueue, KI_EVENTID_CAMERA_VAULT, KI_CAMERA_VAULT_POOL_ID, "CameraVault");
         // fall through
 

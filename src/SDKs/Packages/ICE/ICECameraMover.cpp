@@ -331,9 +331,10 @@ void ICECameraMover::UpdateForwardVector(f32 lfTimeStep)
     }
     ICEMath::Normalize(&v, &v);
 
-    // PS3 (:689) also scales and clamps the magnitude into the drift. ARTIST folds that whole step to zero, so the two
-    // factors are not in its image.
-    const f32 fDrift = mpCar->GetVelocityMagnitude();
+    // :689. GetVelocityMagnitude is an inlined 0.0 on ARTIST, so the drift clamps to 0 there and neither factor is in its
+    // image; 8.0 and 13.0 are the PS3 build's (0x5B87B4: fsubs, fdivs, then the two fsels of the clamp). ARTIST keeps the
+    // `1 - drift` subtraction (0x82533CF0).
+    const f32 fDrift = ICEMath::Clamp((mpCar->GetVelocityMagnitude() - 8.0f) / 13.0f, 0.0f, 1.0f);
     ICEMath::ScaleAdd(&v, &lFwd, &v, fDrift);
     ICEMath::Scale(&v, &v, 1.0f - fDrift);
 

@@ -1377,10 +1377,7 @@ namespace BrnGame
         lpReplayInputBuffer->AppendRequestInterface(lpWorldOutputBuffer->GetReplayRequestInterface());
         lpReplayInputBuffer->AppendRequestInterface(lpEffectsOutputBuffer->GetReplayRequestInterface());
         lpReplayInputBuffer->AppendRequestInterface(lpSoundOutputBuffer->GetReplayRequestInterface());
-        const BrnReplays::ReplayIO::RequestInterface* const lpcDirectorRequests =
-            reinterpret_cast<const BrnReplays::ReplayIO::RequestInterface*>(
-                lpDirectorOutputBuffer->GetReplayRe());
-        lpReplayInputBuffer->AppendRequestInterface(lpcDirectorRequests);
+        lpReplayInputBuffer->AppendRequestInterface(lpDirectorOutputBuffer->GetReplayRequestInterface());
         BridgeGuiToReplay_PostSim(lpReplayInputBuffer, lpGuiOutputBuffer);
 
         lpReplayInputBuffer->GetRequestInterface()->RegisterSerialiser(&mDirectorBridgeSerialiser);
@@ -1584,7 +1581,7 @@ namespace BrnGame
     //     TimerRequests::Append(gm+10095428, ... + 8);
     //     if ( !((GetTimerR(...)[2] >> 2) & 1) )      // the "director owns the timers" bit
     //     {
-    //         lpIn = DirectorIO::OutputBuffer::GetTimerRequestIn(directorOut);
+    //         lpIn = DirectorIO::OutputBuffer::GetTimerRequestInterface(directorOut);
     //         TimerRequests::Append(gm+10095420, lpIn);
     //         TimerRequests::Append(gm+10095428, lpIn + 8);
     //     }

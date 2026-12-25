@@ -403,14 +403,14 @@ namespace BrnDirector
         lArbitratorSharedInfo.mpDebugPrinter     = &mDefaultDebugPrinter;
         lArbitratorSharedInfo.mpICEWrapper       = &mICEWrapper;
         lArbitratorSharedInfo.mpOutputInterface  =
-            reinterpret_cast<DirectorOutputInterface*>(lpIO->mpOutputBuffer->GetDirectorOutputIn());
+            lpIO->mpOutputBuffer->GetDirectorOutputInterface();
         lArbitratorSharedInfo.mpBehaviourManager = &mBehaviourManager;
         lArbitratorSharedInfo.mpNamedParameters  = &mBehaviourManager.GetBehaviourParameterBank().GetNamedParameters();
         lArbitratorSharedInfo.mpGameState        = &maGameState;
         lArbitratorSharedInfo.mpMomentController = &mMomentController;
         lArbitratorSharedInfo.mpRandom           = &mRandom;
         lArbitratorSharedInfo.mfTimestep         = lfGameTimestep;
-        lArbitratorSharedInfo.mpControllerInfo   = lpIO->mpInputBuffer->GetControll();
+        lArbitratorSharedInfo.mpControllerInfo   = lpIO->mpInputBuffer->GetControllerInfo();
         lArbitratorSharedInfo.mfSimTimestep      = lfSimTimestep;
         lArbitratorSharedInfo.mpDirectorResourceManager = lpIO->mpResourceManager;
         lArbitratorSharedInfo.mpEffectInterface  = &mEffectInterface;
@@ -426,8 +426,8 @@ namespace BrnDirector
             reinterpret_cast<const CameraSphericalRotationController*>(&mSphericalRotationController);
 
         mArbitrator.Update(lpIO->mpInputBuffer->IsSimPaused(), lCamera, lArbitratorSharedInfo,
-                           lpIO->mpInputBuffer->GetControll()->mbCycleCameras,
-                           lpIO->mpInputBuffer->GetControll()->mbCameraButtonHeldDown);
+                           lpIO->mpInputBuffer->GetControllerInfo()->mbCycleCameras,
+                           lpIO->mpInputBuffer->GetControllerInfo()->mbCameraButtonHeldDown);
     }
 
     // ------------------------------------------------------------------------
@@ -582,7 +582,7 @@ namespace BrnDirector
     // ------------------------------------------------------------------------
     // UpdateAttribSys  @ 0x8221AFD0   -- the GameTalk live-tuning re-read (54 asm lines)
     //
-    //     if ( !lpInput->GetControll()->mbGameTalkRefreshRequest )   return;   // controller +1
+    //     if ( !lpInput->GetControllerInfo()->mbGameTalkRefreshRequest )   return;   // controller +1
     //     burnoutcarasset lCar( bank.mxGameplayCameraCarAttribsKey, 0 );       // director+0x314C0
     //     camerabumperbehaviour   lBumper  ( RefSpec(carData + 0x1B8).GetCollection(), 0 );
     //     cameraexternalbehaviour lExternal( RefSpec(carData + 0x1A0).GetCollection(), 0 );
@@ -602,7 +602,7 @@ namespace BrnDirector
     // ------------------------------------------------------------------------
     void MainDirector::UpdateAttribSys(const DirectorIO::InputBuffer* lpInput)
     {
-        const DirectorIO::ControlInput* lpControl = lpInput->GetControll();
+        const DirectorIO::ControllerInfo* lpControl = lpInput->GetControllerInfo();
         if (!lpControl->IsGameTalkRefreshRequested())
             return;
 
@@ -1863,8 +1863,8 @@ namespace BrnDirector
         // (VehicleInfo +0x4E6 mbEngineOn), which latches mbPlayerBeenActive. Consumers:
         // ArbStateRoaming's picture-paradise idle entry and ArbStateCarSelect's orbit.
         {
-            const DirectorIO::ControlInput* lpControl = lpInput->GetControll();
-            const bool lbAnyInput  = lpControl->mbAnyInput;                  // lbz 0(GetControll())
+            const DirectorIO::ControllerInfo* lpControl = lpInput->GetControllerInfo();
+            const bool lbAnyInput  = lpControl->mbAnyInput;                  // lbz 0(GetControllerInfo())
             const bool lbSimPaused = lpInput->IsSimPaused();                 // lbz 0x7AC8(input)
             const f32  lfSimTimestep =
                 lpInput->GetTimerStatusInterface()->GetSimTimerStatus()->GetCurrentTimeStep();
@@ -1943,12 +1943,12 @@ namespace BrnDirector
                          &mArbitrator.GetSharedCameras().mGameplayExternal);
 
         mRotationController.Update(lTimestep.Get(BrnDirector::Timestep::E_GAME),
-                                   lpIO->mpInputBuffer->GetControll()->mCameraModifier,
-                                   lpIO->mpInputBuffer->GetControll()->mbLookback,
+                                   lpIO->mpInputBuffer->GetControllerInfo()->mCameraModifier,
+                                   lpIO->mpInputBuffer->GetControllerInfo()->mbLookback,
                                    lpIO->mpInputBuffer->IsSimPaused());
         mSphericalRotationController.Update(lTimestep.Get(BrnDirector::Timestep::E_GAME),
-                                            lpIO->mpInputBuffer->GetControll()->mCameraModifier,
-                                            lpIO->mpInputBuffer->GetControll()->mbLookback,
+                                            lpIO->mpInputBuffer->GetControllerInfo()->mCameraModifier,
+                                            lpIO->mpInputBuffer->GetControllerInfo()->mbLookback,
                                             lpIO->mpInputBuffer->IsSimPaused(),
                                             -10.0f /* 0x82001B48, PS3 KF_PITCH_MIN */,
                                             10.0f /* 0x82004A20, PS3 KF_PITCH_MAX */);
@@ -1977,7 +1977,7 @@ namespace BrnDirector
         lBehaviourSharedInfo.muRenderMetricsActivationID = mArbitrator.GetRenderMetricsArg();
 
         mBehaviourManager.UpdateAllBehaviours(lpIO->mpInputBuffer->IsSimPaused(), lBehaviourSharedInfo,
-                                              *lpIO->mpInputBuffer->GetControll(), lbCanHaveDebugControllerFocus,
+                                              *lpIO->mpInputBuffer->GetControllerInfo(), lbCanHaveDebugControllerFocus,
                                               mDefaultDebugPrinter);
 
         Camera::CollisionPolicySharedInfo lCollisionPolicySharedInfo;
@@ -2056,12 +2056,12 @@ namespace BrnDirector
                          &mArbitrator.GetSharedCameras().mGameplayExternal);
 
         mRotationController.Update(lTimestep.Get(BrnDirector::Timestep::E_GAME),
-                                   lpIO->mpInputBuffer->GetControll()->mCameraModifier,
-                                   lpIO->mpInputBuffer->GetControll()->mbLookback,
+                                   lpIO->mpInputBuffer->GetControllerInfo()->mCameraModifier,
+                                   lpIO->mpInputBuffer->GetControllerInfo()->mbLookback,
                                    lpIO->mpInputBuffer->IsSimPaused());
         mSphericalRotationController.Update(lTimestep.Get(BrnDirector::Timestep::E_GAME),
-                                            lpIO->mpInputBuffer->GetControll()->mCameraModifier,
-                                            lpIO->mpInputBuffer->GetControll()->mbLookback,
+                                            lpIO->mpInputBuffer->GetControllerInfo()->mCameraModifier,
+                                            lpIO->mpInputBuffer->GetControllerInfo()->mbLookback,
                                             lpIO->mpInputBuffer->IsSimPaused(),
                                             -10.0f /* 0x82001B48, PS3 KF_PITCH_MIN */,
                                             10.0f /* 0x82004A20, PS3 KF_PITCH_MAX */);
@@ -2091,7 +2091,7 @@ namespace BrnDirector
         lBehaviourSharedInfo.muRenderMetricsActivationID = mArbitrator.GetRenderMetricsArg();
 
         mBehaviourManager.PostCollisionUpdateAllBehaviours(lpIO->mpInputBuffer->IsSimPaused(), lBehaviourSharedInfo,
-                                                           *lpIO->mpInputBuffer->GetControll(),
+                                                           *lpIO->mpInputBuffer->GetControllerInfo(),
                                                            lbCanHaveDebugControllerFocus, mDefaultDebugPrinter);
     }
 
@@ -2433,7 +2433,7 @@ namespace BrnDirector
             }
 
             if (!lpIO->mpInputBuffer->GetWorldWantsDebugControllerFocus() &&
-                lpIO->mpInputBuffer->GetControll()->mbTakeScreenshot)
+                lpIO->mpInputBuffer->GetControllerInfo()->mbTakeScreenshot)
             {
                 lCamera.GetEffects().mbRequestingScreenshot = true;
             }
@@ -2482,7 +2482,7 @@ namespace BrnDirector
             }
 
             if (mAllVehicleData.GetPlayer().mRaceCarState.mbCrashing &&
-                lpIO->mpInputBuffer->GetControll()->mbRequestSloMo &&
+                lpIO->mpInputBuffer->GetControllerInfo()->mbRequestSloMo &&
                 !BrnGameState::GameStateModuleIO::IsShowtimeGameMode(
                     static_cast<BrnGameState::GameStateModuleIO::EGameModeType>(maGameState.meEventType)))
             {
@@ -2531,14 +2531,14 @@ namespace BrnDirector
         lpIO->mpOutputBuffer->SetCameraOutput(lCamera);
 
         const f32 lfTimeScale = rw::math::fpu::Max(lCamera.GetEffects().GetSimTimeScale(), 0.005f /* 0x8200CE04 */);
-        lpIO->mpOutputBuffer->GetTimerRequestInterfac()->GetSimTimerRequests()->SetTimestepMultiplier(lfTimeScale);
+        lpIO->mpOutputBuffer->GetTimerRequestInterface()->GetSimTimerRequests()->SetTimestepMultiplier(lfTimeScale);
 
         UpdateDebugInfo(lCamera);
         DebugDisplayCurrentCamera(lCamera);
         mBehaviourManager.PrepareBehaviours(lpIO->mpResourceManager);
         UpdateAttribSys(lpIO->mpInputBuffer);
 
-        if ((mbDebugTestFinishLines && lpIO->mpOutputBuffer->GetDirectorOutputIn()[0x0D] != 0) ||
+        if ((mbDebugTestFinishLines && lpIO->mpOutputBuffer->GetDirectorOutputInterface()->GetFinishedPostRacePresentation()) ||
             mbDebugForceEventStateToActive)
         {
             maGameState.mEventState.SetCurrent(GameState::E_EVENT_STATE_ACTIVE);

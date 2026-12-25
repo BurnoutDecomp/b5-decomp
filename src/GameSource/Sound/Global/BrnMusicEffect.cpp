@@ -775,7 +775,7 @@ void MusicEffect::UpdateParams(f32 lf32TimeStep)
     mJumpHpf.Update(lf32TimeStep);
 
     const bool lbGamePaused =   // :616
-        lpLogicModule->GetFrameInformation().IsPaused() && !lpLogicModule->GetFrameInformation().mbInReplay;
+        (lpLogicModule->GetFrameInformation().IsPaused() && !lpLogicModule->GetFrameInformation().mbInReplay) ? 1 : 0;
     UpdatePause(lbGamePaused);
     UpdateSongs();
     UpdatePreviewTrack(lbCustomSoundtrackActive);

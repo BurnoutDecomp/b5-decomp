@@ -28,9 +28,9 @@
 //
 // Corroboration from the consumer side (MainDirector::Update @0x82274070):
 //     *a2      is passed to DirectorIO::InputBuffer::GetPlayerCarIndex / GetUsedRaceCars /
-//              GetTimerStatusInter / GetControll        -> slot 0 IS the input buffer
+//              GetTimerStatusInter / GetControllerInfo        -> slot 0 IS the input buffer
 //     a2[1]    is passed to DirectorIO::OutputBuffer::SetCgsCamera / SetCameraOutput /
-//              GetTimerRequestInterfac / GetDirectorOutputIn -> slot 1 IS the output buffer
+//              GetTimerRequestInterface / GetDirectorOutputInterface -> slot 1 IS the output buffer
 //     a2[2]    is passed to CameraFinaliser::Update and
 //              Camera::BehaviourManager::PrepareBehaviours   -> slot 2 IS the resource manager
 //

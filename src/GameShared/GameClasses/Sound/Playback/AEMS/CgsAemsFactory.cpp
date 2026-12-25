@@ -78,23 +78,10 @@ AemsFactory::AemsFactory(Environment& arEnvironment, const AemsFactorySpec& akrS
     ::new (mpRegistry) Registry(akrSpec.mRegistrySpec);
 
     // The CSIS integration tail:
-    //  1. Csis::System::IsInited @0x82B10040, asserted (console fires when the
-    //     low byte is zero).
-    CGS_ASSERT_AT(Csis::System::IsInited() != 0, "Csis::System::IsInited()", CGS_ARTIST_CGSAEMSFACTORY_FILE, 74);
-    //  2. The console materializes &CsisPrint (the static one-arg callback --
-    //     the ABI-corrected shape) and calls 0x82B0F1B8 with it. That callee's
-    //     own dossier is a two-instruction `li r3,0; blr` leaf: it neither
-    //     reads the callback nor writes state, so there is NO registration to
-    //     reproduce -- promoting it into an invented CSIS callback registry is
-    //     exactly what the decode warns against. The address expression is kept
-    //     here so the callback's shape stays load-bearing.
-    (void)&AemsFactory::CsisPrint;
-    //  3. Snd9::Aems::SetSamplePlayerFactory(this) @0x82B6FCD0 -- the process
-    //     global (off_82F87DBC) now points at this factory's IAems interface.
-    Snd9::Aems::SetSamplePlayerFactory(this);
-
-    // +0x5C := 0 -- LAST, after the CSIS check (console order 9).
-    muPatchMonitorCount = 0;
+    CGS_ASSERT_AT(Csis::System::IsInited(), "Csis::System::IsInited()", CGS_ARTIST_CGSAEMSFACTORY_FILE, 74);
+    muPatchMonitorCount = 0;                                          // +0x5C, 0x826DAB88
+    Csis::System::SetAbortMessage(&AemsFactory::CsisPrint);           // 0x826DAB90 (the folded `return 0` 0x82B0F1B8)
+    Snd9::Aems::SetSamplePlayerFactory(this);                         // 0x826DAB98
 }
 
 // ARTIST @0x826E9AC8. AEMS only accepts player voices. The constructed voice

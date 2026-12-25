@@ -24,6 +24,9 @@ namespace BrnDirector
             mbStartRivalPresentation = false;
         }
 
+        // DWARF header-inline (MainDirector::Update 0x82274070 reads the byte at +0x0D).
+        bool GetFinishedPostRacePresentation() const { return mbFinishedPostRacePresentation; }
+
         // ARTIST 0x823E9394/0x823E93B0 reads the pause-request bytes at +0x0E/+0x0F.
         bool GetPauseRequest() const { return mbPauseRequest; }
         bool GetPauseRequestState() const { return mbPauseRequestState; }

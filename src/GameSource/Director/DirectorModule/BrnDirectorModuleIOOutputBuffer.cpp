@@ -74,17 +74,17 @@ namespace DirectorIO
     // ---- read-lock-asserted getters ---------------------------------------------------------
 
     // X360 0x823B33B0: return &mResourceInterface (this+0x2E0), read-lock asserted.
-    const BrnResource::GameDataIO::RequestInterface<512>* OutputBuffer::Get() const
+    const BrnResource::GameDataIO::RequestInterface<512>* OutputBuffer::GetResourceRequestInterface() const
     {
         CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 978);
         return &mResourceInterface;
     }
 
     // X360 0x823B23F8: return &mNewProfileData (this+0x720), read-lock asserted.
-    u8* OutputBuffer::GetDir()
+    const BrnDirector::GameState::DirectorProfileData* OutputBuffer::GetDirectorProfileData() const
     {
         CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 463);
-        return reinterpret_cast<u8*>(&mNewProfileData);
+        return &mNewProfileData;
     }
 
     // DecFIGS 0x33E0D0 / ARTIST 0x823B3458: typed const read getter; assert the read lock.
@@ -94,51 +94,24 @@ namespace DirectorIO
         return &mDirectorOutputInterface;
     }
 
-    // X360 0x823B3458 legacy byte view, retained for existing callers.
-    u8* OutputBuffer::GetDirectorOu()
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 987);
-        return reinterpret_cast<u8*>(&mDirectorOutputInterface);
-    }
-
     // X360 0x823B2548: return &mReplayRequestInterface (this+0x724), read-lock asserted.
-    u8* OutputBuffer::GetReplayRe()
+    const BrnReplays::ReplayIO::RequestInterface* OutputBuffer::GetReplayRequestInterface() const
     {
         CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 472);
-        return reinterpret_cast<u8*>(&mReplayRequestInterface);
+        return &mReplayRequestInterface;
     }
 
     // X360 0x823B3500: return &mTimerRequestInterface (this+0x500), read-lock asserted.
-    const CgsSystem::TimerRequestInterface* OutputBuffer::GetTimerRequestIn() const
+    const CgsSystem::TimerRequestInterface* OutputBuffer::GetTimerRequestInterface() const
     {
         CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 1005);
         return &mTimerRequestInterface;
     }
 
-    const BrnResource::GameDataIO::RequestInterface<512>* OutputBuffer::GetResourceRequestInterface() const
-    {
-        return Get();
-    }
-
-    const CgsSystem::TimerRequestInterface* OutputBuffer::GetTimerRequestInterface() const
-    {
-        return GetTimerRequestIn();
-    }
-
-    BrnResource::GameDataIO::RequestInterface<512>* OutputBuffer::GetResourceRequestInterface()
-    {
-        return GetResour();
-    }
-
-    CgsSystem::TimerRequestInterface* OutputBuffer::GetTimerRequestInterface()
-    {
-        return GetTimerRequestInterfac();
-    }
-
     // ---- write-lock-asserted getters --------------------------------------------------------
 
     // X360 0x822077A0: return &mResourceInterface (this+0x2E0). Tests the WRITE lock (bit 3).
-    BrnResource::GameDataIO::RequestInterface<512>* OutputBuffer::GetResour()
+    BrnResource::GameDataIO::RequestInterface<512>* OutputBuffer::GetResourceRequestInterface()
     {
         CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 969);
         return &mResourceInterface;
@@ -151,13 +124,6 @@ namespace DirectorIO
         return &mDirectorOutputInterface;
     }
 
-    // X360 0x82207848 legacy byte view, retained for existing callers.
-    u8* OutputBuffer::GetDirectorOutputIn()
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 996);
-        return reinterpret_cast<u8*>(&mDirectorOutputInterface);
-    }
-
     // The @0x0750 request byte (MainDirector::Update writes it, BridgeDirectorToGui reads it).
     bool OutputBuffer::GetRequestHookEnumeration() const
     {
@@ -166,14 +132,14 @@ namespace DirectorIO
     }
 
     // X360 0x82206A58: return &mReplayRequestInterface (this+0x724). Tests the WRITE lock (bit 3).
-    BrnReplays::ReplayIO::RequestInterface* OutputBuffer::GetReplayRequestI()
+    BrnReplays::ReplayIO::RequestInterface* OutputBuffer::GetReplayRequestInterface()
     {
         CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 473);
         return &mReplayRequestInterface;
     }
 
     // X360 0x822078F0: return &mTimerRequestInterface (this+0x500). Tests the WRITE lock (bit 3).
-    CgsSystem::TimerRequestInterface* OutputBuffer::GetTimerRequestInterfac()
+    CgsSystem::TimerRequestInterface* OutputBuffer::GetTimerRequestInterface()
     {
         CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 1014);
         return &mTimerRequestInterface;

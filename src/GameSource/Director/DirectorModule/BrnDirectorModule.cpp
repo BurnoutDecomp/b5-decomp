@@ -219,11 +219,11 @@ bool DirectorModule::Prepare(DirectorIO::OutputBuffer* lpOutputBuffer,
         // fall through
     case 3:
         mePrepareStage = static_cast<EPrepareStage>(3);
-        // asm: WorldMap::LoadData(this+2216, OutputBuffer::GetResour(a2)) -- the world map
+        // asm: WorldMap::LoadData(this+2216, OutputBuffer::GetResourceRequestInterface(a2)) -- the world map
         // pumps its resource requests through the GameData request interface published in
         // the director's output buffer. (LoadData is currently a documented quiet gate --
         // see BrnDirectorWorldMap.cpp.)
-        if (!mWorldMap.LoadData(lpOutputBuffer->GetResour()))
+        if (!mWorldMap.LoadData(lpOutputBuffer->GetResourceRequestInterface()))
             break;
         // fall through
     case 4:
@@ -528,7 +528,7 @@ void DirectorModule::Update(CgsModule::IOBufferStack* lpInputStack, CgsModule::I
         mDirectorSerialiser.Write();
     }
 
-    lpOutputBuffer->GetReplayRequestI()->RegisterSerialiser(&mDirectorSerialiser);
+    lpOutputBuffer->GetReplayRequestInterface()->RegisterSerialiser(&mDirectorSerialiser);
 
     // ARTIST 0x82275534..0x82275564 checks for leftover queries before releasing the locks.
     CGS_ASSERT_AT(!lpSceneQueryOutputBuffer->GetSceneQueryInterface()->HasData(),

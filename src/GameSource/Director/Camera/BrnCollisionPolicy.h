@@ -637,12 +637,8 @@ inline void CollisionPolicyAttachedToVehicle::Construct(bool lbDoVehicleCollisio
     mbDoVehicleCollision  = lbDoVehicleCollision;   // 0x82224924 stb r4, 0x24F  <- THE ARGUMENT
     mbAutoElevate         = 1;                    // 0x82224928 stb 1, 0x248
 
-    // 0x8222492C / 0x82224930 -- the pitch mover's two seeds, value then speed: the minimum elevation
-    // starts at -89 degrees (flt_82008610 == 0xC2B20000), i.e. no floor. SmoothMover::Construct(-89.0f)
-    // inlined (DWARF h:73 has no out-of-line copy; the same two-store shape with mfCenteringRate left
-    // alone is CameraSphericalRotationController::Construct's).
-    mPitchMover.mfCurrentValue = -89.0f;          // 0x8222492C stfs flt_82008610, 0x238
-    mPitchMover.mfCurrentSpeed = 0.0f;            // 0x82224930 stfs flt_82001CC0, 0x234
+    // The minimum elevation starts at -89 degrees (flt_82008610), i.e. no floor. DWARF h:74, inlined.
+    mPitchMover.Construct(-89.0f);                // 0x8222492C / 0x82224930 stfs 0x238, 0x234
 
     // 0x82224934 / 0x8222493C -- the two tail floats Construct seeds.
     // +0x23C is loaded from the .data global 0x82CDA560, not from an immediate: Camera::KF_DEFAULT_NEAR_CLIP_DISTANCE,

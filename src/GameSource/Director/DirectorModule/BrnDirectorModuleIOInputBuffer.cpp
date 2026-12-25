@@ -203,6 +203,7 @@ namespace DirectorIO
         return maVehicleInfoArray;
     }
 
+    // X360 0x822070E8: the 224-byte controller snapshot SetControllerInfo stores (this+0x3260).
     const ControllerInfo* InputBuffer::GetControllerInfo() const
     {
         CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 742);   // ARTIST 0x82207178
@@ -580,43 +581,6 @@ namespace DirectorIO
         mbFinished100PercentSequence = true;
     }
 
-    // ---- control-input accessors (read/write) -----------------------------------------------
-    // ⛔⛔ CORRECTED 2026-08-01 -- THIS PAIR WAS POINTING AT THE WRONG BLOCK.
-    //
-    // Both overloads used to be attributed to X360 0x82206C50 / 0x823B2740 and to
-    // `return this + 0x3340`. Those two addresses are NOT GetControll: they are the const and
-    // write-side halves of InputBuffer::GetGameActionQueue (0x82206C50 asserts at
-    // BrnDirectorModuleIO.h:583 and 0x823B2740 at :574, and BOTH end `addi r3, r28, 0x3340` --
-    // which is the game-action queue, as ProcessInputQueue proves by handing that exact result
-    // to VariableEventQueue<13312,16>::GetFirstEvent).
-    //
-    // The REAL InputBuffer::GetControll is @0x822070E8 (assert line 0x2E6 == 742) and it ends
-    //     0x82207180  addi  r3, r28, 0x3260
-    // i.e. it returns the 224-byte CONTROLLER SNAPSHOT -- the same block SetControllerInfo
-    // memcpy's 224 bytes into. sizeof(ControlInput) (48 + sizeof(DebugController) == 220) fits
-    // that span and nothing else, which is a third independent confirmation.
-    //
-    // WHAT THE BUG DID: MainDirector::UpdateArbitrator's cycle-camera / look-back bits and
-    // ArbStateSharedInfo::mpControllerInfo were read out of the event queue's first bytes
-    // (mbIsConstructed and macData[0..3]) instead of the controller. It never crashed and never
-    // asserted -- the classic silent wrong-data failure -- because the queue span is zeroed by
-    // the PC bring-up's memset before Construct, so every control bit read as a plausible 0.
-    // ⚠️ The X360 emits ONE accessor and lets the caller write through it; the const/non-const
-    //    split (and therefore which lock bit each asserts) is this class's house style.
-
-    // X360 0x822070E8 (BrnDirectorModuleIO.h:742): read-lock; return &mControllerInfo (this+0x3260).
-    const ControlInput* InputBuffer::GetControll() const
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 742);
-        return &mControllerInfo;
-    }
-
-    // Write-side overload of the same accessor: tests bit 3 (write-lock) instead of bit 4.
-    ControlInput* InputBuffer::GetControll()
-    {
-        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
-        return &mControllerInfo;
-    }
 }
 }
 

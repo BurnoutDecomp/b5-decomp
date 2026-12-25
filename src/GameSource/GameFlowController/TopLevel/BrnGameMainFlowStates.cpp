@@ -318,7 +318,7 @@ bool LoadingScriptedState::LoadGameState2(
 //        VariableEventQueue<32768,16>::Append<512,16>( <the GameData input's AttribSys queue>,
 //                                                      <the director output's @0x510 queue> );
 //        InputBuffer::AppendRequestInterface<512>(lpGameDataInputBuffer,
-//                                                 lpDirectorOut->Get());
+//                                                 lpDirectorOut->GetResourceRequestInterface());
 //        UnlockForRead(lpDirectorOut);
 //   * destroy the buffer and return `prepared`.
 //

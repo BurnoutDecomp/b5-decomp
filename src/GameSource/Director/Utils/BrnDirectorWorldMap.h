@@ -98,7 +98,7 @@ namespace BrnDirector
         // pumps once per stage until it returns true: request the TriggerData resource, bind it
         // from the acquire response, request + bind the traffic lanes, then the AI lane data.
         // lpRequestInterface is the GameData request interface reached from the director's
-        // OUTPUT buffer (`OutputBuffer::GetResour()`), and every request/response rides this
+        // OUTPUT buffer (`OutputBuffer::GetResourceRequestInterface()`), and every request/response rides this
         // object's own mReceiverQueue. LoadingScriptedState::LoadDirectorModule @0x823E74C0
         // bridges that interface into the frame's GameData input buffer
         // (InputBuffer::AppendRequestInterface<512>) on every tick that Prepare reports

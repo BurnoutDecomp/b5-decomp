@@ -5,6 +5,10 @@
 #include <new>
 #include <cstring>                                   // memset (BRN_IOBUF_ZERO diagnostic only)
 
+// The path ARTIST's asserts of this header load. A macro: a named pointer would add a word to every unit's constants
+// that ARTIST's units do not hold (the same case as CgsVariableEventQueue.h).
+#define CGS_ARTIST_CGSIOBUFFERSTACK_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\module\\CgsIOBufferStack.h"
+
 // CgsModule::IOBufferStack - a linear stack allocator that hands out typed IO buffers (the
 // per-frame input/output payloads modules exchange). CreateIOBuffer<T> pushes a T and
 // DestroyIOBuffer<T> pops it; both are member templates instantiated per buffer type at the
@@ -13,12 +17,6 @@
 // bodies + per-type template instantiations are their own TU.
 namespace CgsModule
 {
-    namespace detail
-    {
-        const char* const KAC_IO_STACK_FILE =
-            "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\module\\CgsIOBufferStack.h";
-    }
-
     struct IOBufferStack
     {
         void Construct(const char* lpcDebugName);
@@ -74,7 +72,7 @@ namespace CgsModule
         bool CreateIOBuffer(T** lpOutBuffer, const char* lpcDebugName)
         {
             CGS_ASSERT_STREAM_AT(lpOutBuffer,
-                "Must pass in pointer to pointer to buffer\n", detail::KAC_IO_STACK_FILE, 139);
+                "Must pass in pointer to pointer to buffer\n", CGS_ARTIST_CGSIOBUFFERSTACK_H_FILE, 139);
 
             // ARTIST 0x8285A27C stores the allocation before calling Construct.
             T* lpBuffer = static_cast<T*>(Alloc(sizeof(T), lpcDebugName));
@@ -104,7 +102,7 @@ namespace CgsModule
         bool DestroyIOBuffer(T** lpInOutBuffer)
         {
             CGS_ASSERT_STREAM_AT(lpInOutBuffer && *lpInOutBuffer,
-                "Must pass in pointer to pointer to buffer\n", detail::KAC_IO_STACK_FILE, 180);
+                "Must pass in pointer to pointer to buffer\n", CGS_ARTIST_CGSIOBUFFERSTACK_H_FILE, 180);
 
             (*lpInOutBuffer)->Destruct();
             // ARTIST 0x8285A3B8 normalizes the low byte of the Free result.
@@ -129,3 +127,5 @@ namespace CgsModule
         void DebugPrintStack();
     };
 }
+
+#undef CGS_ARTIST_CGSIOBUFFERSTACK_H_FILE

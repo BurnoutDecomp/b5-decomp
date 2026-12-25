@@ -57,8 +57,7 @@ namespace
     // The 1.0f is the per-layer weight-sum bound AND the residual base `1 - w`
     // (`fsubs f0, f30, f31` @0x823F9D44); the 0.0f is the default-arm weight and
     // EvalTint's per-layer accumulator seed.
-    const f32 KF_MAX_LAYER_WEIGHT_SUM = 1.0f;
-    const f32 KF_ZERO_LAYER_WEIGHT    = 0.0f;
+    // Both are plain literals: ARTIST's unit holds no such words (0x8203E110 is preceded by the tiling plans).
 
     // byte_8203E110 / byte_8203E114 (this TU's .rodata). Values attested twice -- see the
     // EffectLayerDefinition banner in BrnEffectsArbitrator.h. Read as `lbzx r11, <layer>, r18`
@@ -83,7 +82,7 @@ namespace
     //
     // aInvalidNumberO_3 is RECOVERED VERBATIM (Hex-Rays prints the whole literal at the
     // sub_823F9AA8 FireAssert call site) -- including the shipped typo "EffecsFrame".
-    const char* const kacInvalidSlotCount = "Invalid number of slots per EffecsFrame source";
+#define CGS_INVALID_SLOT_COUNT_TEXT "Invalid number of slots per EffecsFrame source"
 
     // aInvalidEffects is RECOVERED VERBATIM (idat get_strlit_contents @0x82046F20, 2026-08-15):
     //     "Invalid effects data weights summing up to %f for source %i"
@@ -94,8 +93,7 @@ namespace
     // (EvalTint @0x823FD658-0x823FD674; bloom @0x823F9D00-0x823F9D1C; vignette @0x823F9FE8;
     // dof @0x823FA2E4; blur @0x823FA5BC; tint2d @0x823FA8AC -- all identical). GPRs are 64-bit
     // on X360, so a double vararg takes ONE slot: vararg1 = weight (r6), vararg2 = layer (r7).
-    const char* const kacInvalidLayerWeights =
-        "Invalid effects data weights summing up to %f for source %i";
+#define CGS_INVALID_LAYER_WEIGHTS_TEXT "Invalid effects data weights summing up to %f for source %i"
 
     // ---------------------------------------------------------------------------------
     // Per-effect frame accessors. DWARF BrnEffectsArbitrator.cpp declares one specialisation
@@ -282,25 +280,25 @@ namespace
 
             default:
                 // ../Graphics/BrnEffectsArbitrator.cpp:522 on the console (`li r5, 0x20A`).
-                CGS_FAIL_AT(kacInvalidSlotCount, CGS_ARTIST_UNITY_BRNEFFECTSARBITRATOR_CPP_FILE, 522);
+                CGS_FAIL_AT(CGS_INVALID_SLOT_COUNT_TEXT, CGS_ARTIST_UNITY_BRNEFFECTSARBITRATOR_CPP_FILE, 522);
                 lAltData.Construct();
-                lrAltWeight = KF_ZERO_LAYER_WEIGHT;
+                lrAltWeight = 0.0f;
                 break;
             }
 
-            if (lrAltWeight > KF_MAX_LAYER_WEIGHT_SUM)
+            if (lrAltWeight > 1.0f)
             {
                 // ../Graphics/BrnEffectsArbitrator.cpp:540 on the console (`li r5, 0x21C`).
                 char lacError[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
                 CgsCore::SPrintf(lacError, CgsDev::Assert::KI_MESSAGEBUFFERSIZE,
-                                 kacInvalidLayerWeights, lrAltWeight, lu8Layer);
+                                 CGS_INVALID_LAYER_WEIGHTS_TEXT, lrAltWeight, lu8Layer);
                 CGS_FAIL_AT(lacError, CGS_ARTIST_UNITY_BRNEFFECTSARBITRATOR_CPP_FILE, 540);
             }
 
             // Fold this layer in: the accumulated result keeps (1 - layerWeight) of itself.
             // Self-blend is safe (and is what the console does -- r3 == r4 at 0x823FA034):
             // every output member is written only after its own inputs are read.
-            lRes.SetToBlend(lRes, KF_MAX_LAYER_WEIGHT_SUM - lrAltWeight, lAltData, lrAltWeight);
+            lRes.SetToBlend(lRes, 1.0f - lrAltWeight, lAltData, lrAltWeight);
         }
     }
 }
@@ -472,7 +470,7 @@ bool EffectsArbitrator::EvalTint(rw::graphics::postfx::ColourCube** lppColourCub
         u8 luColourCube = 0;                                                    // DWARF :279
         for (u8 lu8Layer = E_EFLAYER_WORLD; lu8Layer < E_EFLAYER_CNT; ++lu8Layer)   // DWARF :280
         {
-            f32 lfLayerWeight = KF_ZERO_LAYER_WEIGHT;                           // DWARF :296
+            f32 lfLayerWeight = 0.0f;                           // DWARF :296
             s8 li8LayerBase = static_cast<s8>(luColourCube);                    // DWARF :297
             for (u8 lu8Slot = 0; lu8Slot < kau8ColourCubesPerEffectsLayer[lu8Layer]; ++lu8Slot)   // DWARF :281
             {
@@ -483,16 +481,16 @@ bool EffectsArbitrator::EvalTint(rw::graphics::postfx::ColourCube** lppColourCub
                 ++luColourCube;
             }
 
-            if (lfLayerWeight > KF_MAX_LAYER_WEIGHT_SUM)
+            if (lfLayerWeight > 1.0f)
             {
                 char lacError[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];            // DWARF :314
                 CgsCore::SPrintf(lacError, CgsDev::Assert::KI_MESSAGEBUFFERSIZE,
-                                 kacInvalidLayerWeights, lfLayerWeight, lu8Layer);
+                                 CGS_INVALID_LAYER_WEIGHTS_TEXT, lfLayerWeight, lu8Layer);
                 CGS_FAIL_AT(lacError, CGS_ARTIST_UNITY_BRNEFFECTSARBITRATOR_CPP_FILE, 320);
             }
 
             // The colour cubes of the earlier layers keep the residual weight.
-            f32 lfLayerWeight_c = KF_MAX_LAYER_WEIGHT_SUM - lfLayerWeight;      // DWARF :324
+            f32 lfLayerWeight_c = 1.0f - lfLayerWeight;      // DWARF :324
             while (--li8LayerBase >= 0)
             {
                 lpfWeights[li8LayerBase] *= lfLayerWeight_c;
@@ -504,3 +502,6 @@ bool EffectsArbitrator::EvalTint(rw::graphics::postfx::ColourCube** lppColourCub
     return false;
 }
 }
+
+#undef CGS_INVALID_SLOT_COUNT_TEXT
+#undef CGS_INVALID_LAYER_WEIGHTS_TEXT

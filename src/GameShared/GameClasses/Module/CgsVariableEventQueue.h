@@ -10,6 +10,10 @@
 #include <cstring>   // memcpy / memset / strlen
 #include <new>       // placement construction of the record header
 
+// The path ARTIST's asserts of this header load. A macro: a named pointer would add a word to every unit's constants
+// that ARTIST's units do not hold (CgsSystemUnity: 0x820F7020 is followed directly by 0x820F7024).
+#define CGS_ARTIST_CGSVARIABLEEVENTQUEUE_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Module/CgsVariableEventQueue.h"
+
 // Variable-size event queue. Unlike the fixed-stride EventQueue<T, N>
 // (CgsEventQueue.h), each event here is a variable-length byte record packed into
 // a single inline buffer (macData). Recovered from the X360 spine with member
@@ -171,14 +175,6 @@ namespace CgsModule
         s32  miFirstEventOffset;
     };
 
-    // The verbatim X360-baked source path for this header's asserts (preserved exactly).
-    namespace detail
-    {
-        const char* const KAC_VEQ_FILE =
-            "..\\..\\..\\GameShared\\GameClasses\\Module/CgsVariableEventQueue.h";
-
-    }
-
     // -------- Construct @ X360 0x82211348 --------
     template <s32 BUFSIZE, s32 ALIGN>
     void VariableEventQueue<BUFSIZE, ALIGN>::Construct()
@@ -191,9 +187,9 @@ namespace CgsModule
         miFirstEventOffset = liFirstEventOffset;
 
         CGS_ASSERT_AT(liFirstEventOffset >= 0,
-            "miFirstEventOffset >= 0", detail::KAC_VEQ_FILE, 226);
+            "miFirstEventOffset >= 0", CGS_ARTIST_CGSVARIABLEEVENTQUEUE_H_FILE, 226);
         CGS_ASSERT_AT(((reinterpret_cast<s32>(macData) + miFirstEventOffset) % ALIGN) == 0,
-                   "( ( (int32_t)&macData[0] + miFirstEventOffset ) % Alignment ) == 0", detail::KAC_VEQ_FILE, 227);
+                   "( ( (int32_t)&macData[0] + miFirstEventOffset ) % Alignment ) == 0", CGS_ARTIST_CGSVARIABLEEVENTQUEUE_H_FILE, 227);
 
 
         Clear();
@@ -208,7 +204,7 @@ namespace CgsModule
             CgsDev::Assert::BeginAssert();
             CgsDev::StrStream lStrStream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
             lStrStream << "Not Constructed\n";
-            CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(detail::KAC_VEQ_FILE, 298));
+            CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(CGS_ARTIST_CGSVARIABLEEVENTQUEUE_H_FILE, 298));
             CgsDev::Assert::EndAssert();
         }
 
@@ -225,7 +221,7 @@ namespace CgsModule
             CgsDev::StrStream lStrStream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
             lStrStream << "AlexM screwed up his math: old style=" << liOldStyle
                        << ", new style=" << miFirstEventOffset;
-            CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(detail::KAC_VEQ_FILE, 310));
+            CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(CGS_ARTIST_CGSVARIABLEEVENTQUEUE_H_FILE, 310));
             CgsDev::Assert::EndAssert();
         }
 
@@ -241,7 +237,7 @@ namespace CgsModule
             CgsDev::Assert::BeginAssert();
             CgsDev::StrStream lStrStream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
             lStrStream << "Not Constructed\n";
-            CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(detail::KAC_VEQ_FILE, 245));
+            CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(CGS_ARTIST_CGSVARIABLEEVENTQUEUE_H_FILE, 245));
             CgsDev::Assert::EndAssert();
         }
         Clear();
@@ -257,7 +253,7 @@ namespace CgsModule
             CgsDev::Assert::BeginAssert();
             CgsDev::StrStream lStrStream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
             lStrStream << "Not Constructed\n";
-            CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(detail::KAC_VEQ_FILE, 263));
+            CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(CGS_ARTIST_CGSVARIABLEEVENTQUEUE_H_FILE, 263));
             CgsDev::Assert::EndAssert();
         }
         Clear();
@@ -273,7 +269,7 @@ namespace CgsModule
             CgsDev::Assert::BeginAssert();
             CgsDev::StrStream lStrStream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
             lStrStream << "Not Constructed\n";
-            CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(detail::KAC_VEQ_FILE, 281));
+            CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(CGS_ARTIST_CGSVARIABLEEVENTQUEUE_H_FILE, 281));
             CgsDev::Assert::EndAssert();
         }
         Clear();
@@ -295,7 +291,7 @@ namespace CgsModule
             CgsDev::Assert::BeginAssert();
             CgsDev::StrStream lStrStream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
             lStrStream << "Not Constructed\n";
-            CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(detail::KAC_VEQ_FILE, 348));
+            CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(CGS_ARTIST_CGSVARIABLEEVENTQUEUE_H_FILE, 348));
             CgsDev::Assert::EndAssert();
         }
         return miLength;
@@ -310,7 +306,7 @@ namespace CgsModule
             CgsDev::Assert::BeginAssert();
             CgsDev::StrStream lStrStream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
             lStrStream << "Not Constructed\n";
-            CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(detail::KAC_VEQ_FILE, 728));
+            CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(CGS_ARTIST_CGSVARIABLEEVENTQUEUE_H_FILE, 728));
             CgsDev::Assert::EndAssert();
         }
         s32 liRem = liTotalEventSize & (ALIGN - 1);
@@ -329,7 +325,7 @@ namespace CgsModule
             CgsDev::Assert::BeginAssert();
             CgsDev::StrStream lStrStream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
             lStrStream << "Not Constructed\n";
-            CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(detail::KAC_VEQ_FILE, 367));
+            CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(CGS_ARTIST_CGSVARIABLEEVENTQUEUE_H_FILE, 367));
             CgsDev::Assert::EndAssert();
         }
 
@@ -353,7 +349,7 @@ namespace CgsModule
         const Event* lpEvent, const Event** lppNextEvent, s32* lpiSize) const
     {
         CGS_ASSERT_STREAM_AT(mbIsConstructed,
-            "Not Constructed\n", detail::KAC_VEQ_FILE, 407);
+            "Not Constructed\n", CGS_ARTIST_CGSVARIABLEEVENTQUEUE_H_FILE, 407);
 
         s32 liPrevEntryPosition =
             (s32)(reinterpret_cast<const char*>(lpEvent) - macData) - (s32)sizeof(CBufferEntry);
@@ -366,7 +362,7 @@ namespace CgsModule
             lrMessage << CgsDev::E_PRINTMODE_HEX << reinterpret_cast<u32>(lpEvent)
                 << CgsDev::E_PRINTMODE_HEXONCE;
             lrMessage << "\n";
-            CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(detail::KAC_VEQ_FILE, 410));
+            CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(CGS_ARTIST_CGSVARIABLEEVENTQUEUE_H_FILE, 410));
             CgsDev::Assert::EndAssert();
         }
 
@@ -380,7 +376,7 @@ namespace CgsModule
             CgsDev::Assert::BeginAssert();
             CgsDev::StrStream lStrStream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
             lStrStream << "Next entry position is invalid: " << liNextEntryPosition << "\n";
-            CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(detail::KAC_VEQ_FILE, 419));
+            CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(CGS_ARTIST_CGSVARIABLEEVENTQUEUE_H_FILE, 419));
             CgsDev::Assert::EndAssert();
         }
         if (!(lpPrevEntry->miSize >= 0))
@@ -388,7 +384,7 @@ namespace CgsModule
             CgsDev::Assert::BeginAssert();
             CgsDev::StrStream lStrStream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
             lStrStream << "Next entry size is invalid: " << lpPrevEntry->miSize;
-            CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(detail::KAC_VEQ_FILE, 420));
+            CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(CGS_ARTIST_CGSVARIABLEEVENTQUEUE_H_FILE, 420));
             CgsDev::Assert::EndAssert();
         }
 
@@ -411,7 +407,7 @@ namespace CgsModule
     bool VariableEventQueue<BUFSIZE, ALIGN>::AddEvent(const Event* lpEvent, s32 liType, s32 liSize)
     {
         CGS_ASSERT_STREAM_AT(mbIsConstructed,
-            "Not Constructed\n", detail::KAC_VEQ_FILE, 454);
+            "Not Constructed\n", CGS_ARTIST_CGSVARIABLEEVENTQUEUE_H_FILE, 454);
 
         s32 liTotalEventSize = liSize + (s32)sizeof(CBufferEntry);
         s32 liPaddingBytes = GetEventPaddingSize(liTotalEventSize);
@@ -429,7 +425,7 @@ namespace CgsModule
                        << " Padding=" << liPaddingBytes
                        << "\nBufferSize=" << (s32)BUFSIZE
                        << " Length=" << miLength << "\n";
-            CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(detail::KAC_VEQ_FILE, 469));
+            CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(CGS_ARTIST_CGSVARIABLEEVENTQUEUE_H_FILE, 469));
             CgsDev::Assert::EndAssert();
         }
 
@@ -454,7 +450,7 @@ namespace CgsModule
     bool VariableEventQueue<BUFSIZE, ALIGN>::AddEvent(const EventT& lEvent, s32 liEventId)
     {
         CGS_ASSERT_STREAM_AT(mbIsConstructed,
-            "Not Constructed\n", detail::KAC_VEQ_FILE, 688);
+            "Not Constructed\n", CGS_ARTIST_CGSVARIABLEEVENTQUEUE_H_FILE, 688);
 
         // DWARF derives every record from CgsModule::Event and ARTIST converts implicitly (for
         // CgsSound::Io::Message<T>, whose Event base follows MessageHeader's vptr, 0x826DDF28 adds
@@ -472,7 +468,7 @@ namespace CgsModule
     bool VariableEventQueue<BUFSIZE, ALIGN>::AddEventSafe(const EventT& lrEvent, s32 liType)
     {
         CGS_ASSERT_STREAM_AT(mbIsConstructed,
-            "Not Constructed\n", detail::KAC_VEQ_FILE, 711);
+            "Not Constructed\n", CGS_ARTIST_CGSVARIABLEEVENTQUEUE_H_FILE, 711);
 
         return AddEventSafe(reinterpret_cast<const Event*>(&lrEvent), liType, static_cast<s32>(sizeof(EventT)));
     }
@@ -487,7 +483,7 @@ namespace CgsModule
             CgsDev::Assert::BeginAssert();
             CgsDev::StrStream lStrStream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
             lStrStream << "Not Constructed\n";
-            CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(detail::KAC_VEQ_FILE, 759));
+            CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(CGS_ARTIST_CGSVARIABLEEVENTQUEUE_H_FILE, 759));
             CgsDev::Assert::EndAssert();
         }
 
@@ -503,7 +499,7 @@ namespace CgsModule
                 *CgsDev::Log::gpDebugPrint << "\n  Other queue contents:\n";
             lrSource.OutputQueueContents();
             CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("\n\nVariable event queue overflowed", CGS_ASSERT_LOCATION(detail::KAC_VEQ_FILE, 773));
+            CgsDev::Assert::FireAssert("\n\nVariable event queue overflowed", CGS_ASSERT_LOCATION(CGS_ARTIST_CGSVARIABLEEVENTQUEUE_H_FILE, 773));
             CgsDev::Assert::EndAssert();
         }
 
@@ -522,7 +518,7 @@ namespace CgsModule
     template <typename EventT, s32 SRCN>
     bool VariableEventQueue<BUFSIZE, ALIGN>::Append(const EventQueue<EventT, SRCN>& lrSource, s32 liType)
     {
-        CGS_ASSERT_STREAM_AT(mbIsConstructed, "Not Constructed\n", detail::KAC_VEQ_FILE, 841);
+        CGS_ASSERT_STREAM_AT(mbIsConstructed, "Not Constructed\n", CGS_ARTIST_CGSVARIABLEEVENTQUEUE_H_FILE, 841);
 
         for (s32 liIndex = 0; liIndex < lrSource.GetLength(); ++liIndex)
         {
@@ -541,7 +537,7 @@ namespace CgsModule
     bool VariableEventQueue<BUFSIZE, ALIGN>::AppendSafe(const VariableEventQueue<SRCBUF, SRCALIGN>& lrSource)
     {
         CGS_ASSERT_STREAM_AT(mbIsConstructed,
-            "Not Constructed\n", detail::KAC_VEQ_FILE, 805);
+            "Not Constructed\n", CGS_ARTIST_CGSVARIABLEEVENTQUEUE_H_FILE, 805);
 
         const Event* lpEvent;
         s32 liSize;
@@ -560,7 +556,7 @@ namespace CgsModule
     void* VariableEventQueue<BUFSIZE, ALIGN>::AllocateEvent(s32 liType, s32 liSize)
     {
         CGS_ASSERT_STREAM_AT(mbIsConstructed,
-            "Not Constructed\n", detail::KAC_VEQ_FILE, 556);
+            "Not Constructed\n", CGS_ARTIST_CGSVARIABLEEVENTQUEUE_H_FILE, 556);
 
         s32 liTotalEventSize = liSize + (s32)sizeof(CBufferEntry);
         s32 liPaddingBytes = GetEventPaddingSize(liTotalEventSize);
@@ -571,7 +567,7 @@ namespace CgsModule
             CgsDev::StrStream lStrStream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
             lStrStream << __FUNCTION__
                        << "\nQueue overflow\n";
-            CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(detail::KAC_VEQ_FILE, 563));
+            CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(CGS_ARTIST_CGSVARIABLEEVENTQUEUE_H_FILE, 563));
             CgsDev::Assert::EndAssert();
         }
 
@@ -596,7 +592,7 @@ namespace CgsModule
             CgsDev::Assert::BeginAssert();
             CgsDev::StrStream lStrStream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
             lStrStream << "Not Constructed\n";
-            CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(detail::KAC_VEQ_FILE, 983));
+            CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(CGS_ARTIST_CGSVARIABLEEVENTQUEUE_H_FILE, 983));
             CgsDev::Assert::EndAssert();
         }
         return miBufferWritePos - miFirstEventOffset;
@@ -611,7 +607,7 @@ namespace CgsModule
             CgsDev::Assert::BeginAssert();
             CgsDev::StrStream lStrStream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
             lStrStream << "Not Constructed\n";
-            CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(detail::KAC_VEQ_FILE, 1000));
+            CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(CGS_ARTIST_CGSVARIABLEEVENTQUEUE_H_FILE, 1000));
             CgsDev::Assert::EndAssert();
         }
         return &macData[miFirstEventOffset];
@@ -626,7 +622,7 @@ namespace CgsModule
             CgsDev::Assert::BeginAssert();
             CgsDev::StrStream lStrStream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
             lStrStream << "Not Constructed\n";
-            CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(detail::KAC_VEQ_FILE, 1000));
+            CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(CGS_ARTIST_CGSVARIABLEEVENTQUEUE_H_FILE, 1000));
             CgsDev::Assert::EndAssert();
         }
         return &macData[miFirstEventOffset];
@@ -707,7 +703,7 @@ namespace CgsModule
             CgsDev::StrStream lStrStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
             lStrStream << "Not Constructed\n";
             CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(lStrStream.GetBuffer(), CGS_ASSERT_LOCATION(detail::KAC_VEQ_FILE, 647));
+            CgsDev::Assert::FireAssert(lStrStream.GetBuffer(), CGS_ASSERT_LOCATION(CGS_ARTIST_CGSVARIABLEEVENTQUEUE_H_FILE, 647));
             CgsDev::Assert::EndAssert();
         }
         return AddEvent(reinterpret_cast<const Event*>(lpacString), liType, (s32)strlen(lpacString));
@@ -718,7 +714,7 @@ namespace CgsModule
     bool VariableEventQueue<BUFSIZE, ALIGN>::AddEventSafe(const Event* lpEvent, s32 liType, s32 liSize)
     {
         CGS_ASSERT_STREAM_AT(mbIsConstructed,
-            "Not Constructed\n", detail::KAC_VEQ_FILE, 508);
+            "Not Constructed\n", CGS_ARTIST_CGSVARIABLEEVENTQUEUE_H_FILE, 508);
         s32 liTotalEventSize = liSize + (s32)sizeof(CBufferEntry);
         s32 liPaddingBytes = GetEventPaddingSize(liTotalEventSize);
         if ((miBufferWritePos + liPaddingBytes + liTotalEventSize) <= BUFSIZE)
@@ -740,7 +736,7 @@ namespace CgsModule
     void* VariableEventQueue<BUFSIZE, ALIGN>::AllocateEventSafe(s32 liType, s32 liSize)
     {
         CGS_ASSERT_STREAM_AT(mbIsConstructed,
-            "Not Constructed\n", detail::KAC_VEQ_FILE, 600);
+            "Not Constructed\n", CGS_ARTIST_CGSVARIABLEEVENTQUEUE_H_FILE, 600);
         s32 liTotalEventSize = liSize + (s32)sizeof(CBufferEntry);
         s32 liPaddingBytes = GetEventPaddingSize(liTotalEventSize);
         if ((miBufferWritePos + liPaddingBytes + liTotalEventSize) <= BUFSIZE)
@@ -765,7 +761,9 @@ namespace CgsModule
     bool VariableEventQueue<BUFSIZE, ALIGN>::AddStringEventSafe(const char* lpacString, s32 liType)
     {
         CGS_ASSERT_STREAM_AT(mbIsConstructed,
-            "Not Constructed\n", detail::KAC_VEQ_FILE, 665);
+            "Not Constructed\n", CGS_ARTIST_CGSVARIABLEEVENTQUEUE_H_FILE, 665);
         return AddEventSafe(reinterpret_cast<const Event*>(lpacString), liType, (s32)strlen(lpacString) + 1);
     }
 }
+
+#undef CGS_ARTIST_CGSVARIABLEEVENTQUEUE_H_FILE

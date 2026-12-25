@@ -66,7 +66,7 @@ namespace BrnGame
     {
         lpGDMInput->GetAttribSysRequestInterface()->Append(
             lpDirectorOutputBuffer->GetVaultRequestInterface());
-        lpGDMInput->AppendRequestInterface(lpDirectorOutputBuffer->Get());
+        lpGDMInput->AppendRequestInterface(lpDirectorOutputBuffer->GetResourceRequestInterface());
     }
 
     void BrnGameModule::BridgeDirectorToGui(CgsGui::CgsGuiModuleIO::InputBuffer* lpGuiInputBuffer,
@@ -176,7 +176,7 @@ namespace BrnGame
             mGuiModule.AddGuiEvent(lById, lpGuiInputBuffer);
         }
 
-        // [FLAG] pseudocode 244..249: out+0x751 -> GuiEventDirectorSettings (GetDir()), then
+        // [FLAG] pseudocode 244..249: out+0x751 -> GuiEventDirectorSettings (GetDirectorProfileData()), then
         // GuiEventDirectorSettings remains deferred; the graphics-camera handoff
         // is the original final step.
         lpGuiInputBuffer->SetCamera(lGuiCamera);

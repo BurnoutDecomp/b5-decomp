@@ -61,7 +61,7 @@ namespace BrnDirector
 
         if (!lDebugInterface.GetUI().IsVisible() && mpDirectorModule->GetICEWrapper().IsEditorActive())
         {
-            mpDirectorModule->mICEWrapper.UpdateAction(lpInput->GetControll()->mDebugController);
+            mpDirectorModule->mICEWrapper.UpdateAction(lpInput->GetControllerInfo()->mDebugController);
         }
     }
 

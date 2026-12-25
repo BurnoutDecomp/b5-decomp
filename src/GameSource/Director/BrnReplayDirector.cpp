@@ -95,7 +95,7 @@ void ReplayDirector::FillInSharedInfo(Camera::BehaviourSharedInfo& lrSharedInfo,
                                   mAllVehicleData.GetNearestRaceCarToPlayer(1u).mRaceCarState.mTransform,
                                   0);
 
-    const DirectorIO::ControllerInfo* lpController = lpIO->mpInputBuffer->GetControll();
+    const DirectorIO::ControllerInfo* lpController = lpIO->mpInputBuffer->GetControllerInfo();
 
     lrSharedInfo.mpEffectInterface         = 0;
     lrSharedInfo.mpDebugLog                = &mDebugLog;
@@ -284,7 +284,7 @@ void ReplayDirector::Update(const DirectorSerialiserFrame* lpDirectorSerialiserF
                 {
                     lCamera = mExternalCamera;
                 }
-                if (lpIO->mpInputBuffer->GetControll()->IsCycleCameraPressed())
+                if (lpIO->mpInputBuffer->GetControllerInfo()->IsCycleCameraPressed())
                 {
                     miCameraType = (miCameraType + 1) % 2;
                 }
