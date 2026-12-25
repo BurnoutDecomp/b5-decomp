@@ -77,6 +77,9 @@
 // per call per frame. Exact insertion text is in scratchpad/waveQ5/f1.owner.md.
 // ===========================================================================
 
+// The result sizes (0x820F270C) stand in front of the rigid body's vector constants (0x820F2720) in ARTIST's unit.
+#include "GameShared/GameClasses/SceneManager/Collision/Primitives/CgsCollisionResult.h"
+#include "GameShared/GameClasses/SceneManager/CgsSceneManagerIO.h"                   // SceneManagerIO::OutputBuffer + its queue typedefs
 #include "GameShared/GameClasses/SceneManager/CgsSceneManagerModule.h"
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"                                   // CGS_ASSERT
@@ -84,7 +87,6 @@
 #include "GameShared/GameClasses/SceneManager/CgsEntityManager.h"                    // EntityManager::GetVolumeInstanceIdByIndex
 #include "GameShared/GameClasses/SceneManager/CgsOverlappingPair.h"                  // OverlappingPair (broad-phase element)
 #include "GameShared/GameClasses/SceneManager/CgsSceneManagerContact.h"              // Contact (narrow-phase element)
-#include "GameShared/GameClasses/SceneManager/CgsSceneManagerIO.h"                   // SceneManagerIO::OutputBuffer + its queue typedefs
 #include "GameShared/GameClasses/SceneManager/CgsSceneManagerIO_EventOutOverlapPair.h" // SceneManagerIO::OutOverlapPair
 #include "GameShared/GameClasses/SceneManager/CgsVolumeInstanceId.h"                 // VolumeInstanceId (+ its packed-field geometry)
 #include "GameShared/GameClasses/SceneManager/SharedIO/CgsPotentialContact.h"        // SceneManagerIO::PotentialContact
@@ -329,8 +331,8 @@ void SceneManagerModule::BridgeInputSceneUpdateInterfaceToSubModules(
 
         // The distance moved pads the swept box, at most two metres an axis (-2.0f 0x82006D70, 2.0f 0x82001D9C).
         lPadding = rw::math::vpu::Clamp(mEntityManager.SetVolumeInstanceTransform(lCommand.mVolumeInstanceId, lCommand.mTransform),
-                                        Vector3(-2.0f, -2.0f, -2.0f), Vector3(2.0f, 2.0f, 2.0f));
-
+                                        Vector3(-KF_DEFAULT_MAX_PADDING, -KF_DEFAULT_MAX_PADDING, -KF_DEFAULT_MAX_PADDING),
+                                        Vector3(KF_DEFAULT_MAX_PADDING, KF_DEFAULT_MAX_PADDING, KF_DEFAULT_MAX_PADDING));
         lVolumeInstanceIndex = mEntityManager.GetVolumeInstanceIndexByID(lCommand.mVolumeInstanceId);
         mEntityManager.SetVolumePadding(lVolumeInstanceIndex, lPadding);
         UpdateCollisionBody(lVolumeInstanceIndex, lCommand.mVolumeInstanceId, lpOverlapGenerationInputBuffer);

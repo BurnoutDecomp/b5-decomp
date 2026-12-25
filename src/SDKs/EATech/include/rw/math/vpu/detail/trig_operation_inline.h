@@ -88,7 +88,7 @@ namespace vpu
     __forceinline void SinCos(VecFloat::InParam a, VecFloat& s_out, VecFloat& c_out)   // always_inline in the SDK (DecFIGS trig_operation_inline.h:20-:85 and LegacySrc trig.h declare these always_inline)
     {
         VectorIntrinsic s, c;
-        ::XMVectorSinCos(&s, &c, a.mV);
+        ::XMVectorSinCos(&s, &c, a.GetVector());
         s_out = VecFloat(s);
         c_out = VecFloat(c);
     }

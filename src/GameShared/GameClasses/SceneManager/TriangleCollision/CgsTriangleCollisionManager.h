@@ -78,7 +78,11 @@ namespace CgsSceneManager
             }
         }
         // CgsTriangleCollisionManager.h:90
-        const CgsGeometric::PolygonSoupList* GetPolySoupList(s32 liIndex) const;
+        // Header-inline (body :129): ARTIST DrawPolySoups 0x828C0AC0, TestPolySoupSphereCollision 0x828BFA20.
+        const CgsGeometric::PolygonSoupList* GetPolySoupList(s32 liIndex) const
+        {
+            return mPolySoupListSpacialMap.GetPolySoupList(liIndex);
+        }
         // ARTIST inlines this first-member accessor, including in OnActivate at 0x828AAD20.
         const CgsGeometric::PolygonSoupListSpatialMap* GetPolySoupListSpacialMap() const { return &mPolySoupListSpacialMap; }
         // HOST OVERLOAD (scene-query wave 1b, 2026-09-02): the non-const view the synchronous
@@ -90,7 +94,7 @@ namespace CgsSceneManager
         // which is the manager's own (+0x00). Not attested as a DWARF declaration by itself.
         CgsGeometric::PolygonSoupListSpatialMap* GetPolySoupListSpacialMap() { return &mPolySoupListSpacialMap; }
         // CgsTriangleCollisionManager.h:96
-        s32 GetNumPolySoupLists() const;
+        s32 GetNumPolySoupLists() const { return miNumSoupListsAdded; }   // ARTIST 0x828BF9D4..0x828BF9DC
 
     private:
         // ARTIST TriangleCollisionDebugComponent::OnActivate reads the original

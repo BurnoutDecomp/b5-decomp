@@ -40,27 +40,13 @@
 #include "GameShared/GameClasses/Geometric/Primitives/PolygonSoup/CgsPolygonSoupListSpatialMap.h"
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
+#include "GameShared/GameClasses/Development/CgsStrStream.h"   // the streamed asserts
 #include "GameShared/GameClasses/Geometric/Primitives/CgsLine.h"              // Line (RunQuery(const Line&))
 #include "GameShared/GameClasses/Geometric/Intersection/CgsLineTests.h"      // TestLineStartEndAxisAlignedBox (inlined per node)
 
+#define CGS_ARTIST_FILE_CGSPOLYGONSOUPLISTSPATIALMAP_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\geometric\\Primitives/PolygonSoup/CgsPolygonSoupListSpatialMap.cpp"
 namespace CgsGeometric
 {
-    namespace
-    {
-        // 0x82844884..0x828448B4. `vcmpgefp v13, queryMax, nodeMin` and
-        // `vcmpgefp v0, nodeMax, queryMin`, ANDed, then reduced over x/y/z.
-        inline bool BoxesOverlapXYZ(const AxisAlignedBox& lrA, const AxisAlignedBox& lrB)
-        {
-            if (!(lrA.mMax.mV.x >= lrB.mMin.mV.x)) return false;
-            if (!(lrA.mMax.mV.y >= lrB.mMin.mV.y)) return false;
-            if (!(lrA.mMax.mV.z >= lrB.mMin.mV.z)) return false;
-            if (!(lrB.mMax.mV.x >= lrA.mMin.mV.x)) return false;
-            if (!(lrB.mMax.mV.y >= lrA.mMin.mV.y)) return false;
-            if (!(lrB.mMax.mV.z >= lrA.mMin.mV.z)) return false;
-            return true;
-        }
-    }
-
     // ------------------------------------------------------------------------
     // RunJobQuery @0x82844680 (316)
     //
@@ -78,104 +64,63 @@ namespace CgsGeometric
     //   0x82844B20  addi r8, r25, 4               -> ++level cursor
     //   0x82844B44  stw  r11, 0(r6) / stw r10, 0(r7)
     // ------------------------------------------------------------------------
-    s32 PolygonSoupListSpatialMap::RunJobQuery(
-        const AxisAlignedBox&                                       lrQueryBox,
-        PolygonSoupJobQueryParams*                                  lpParams,
-        u16**                                                       lppaOutResults,
-        s32*                                                        lpiOutNumResults,
-        CgsContainers::ReadOnlyObjectCache<PolygonSoupSpacialNode>* lpNodeCache) const
+    // The console returns nothing: r3 is not set (0x82844B40..0x82844B4C).
+    void PolygonSoupListSpatialMap::RunJobQuery(const AxisAlignedBox& lBox,
+                                               PolygonSoupJobQueryParams* lpParams, u16** lppuOutResultBuffer, s32* lpiOutNumResults,
+                                               CgsContainers::ReadOnlyObjectCache<PolygonSoupSpacialNode>* lpSpacialNodeCache) const
     {
-        // 0x828446CC/0x828446D0: with no partition there is nothing to sweep. The console
-        // writes both out-params here and then FALLS THROUGH into the seeding -- the loop
-        // is skipped a few instructions later by its own `ble`, and the tail overwrites the
-        // out-params with the (still-seeded) ping buffer and count. Reproduced as written:
-        // the early store is dead on every path that reaches the tail, but it is what the
-        // console does and it is what a caller that ignores the return value observes.
+        u16 luNumSrcNodeIndices;
+        u16 luNumDestNodeIndices;
+        u16* lpuSrcNodeIndices;
+        u16* lpuDestNodeIndices;
+        s32 liLevel;
+
         if (miNumLevels == 0)
         {
-            *lppaOutResults   = NULL;
+            *lppuOutResultBuffer = NULL;
             *lpiOutNumResults = 0;
         }
 
-        u16* lpaPing = lpParams->mpaQueryBufferA;
-        u16* lpaPong = lpParams->mpaQueryBufferB;
+        lpuSrcNodeIndices = lpParams->mpaQueryBufferA;
+        lpuDestNodeIndices = lpParams->mpaQueryBufferB;
 
-        // Seed: the sweep starts at the single root node of level 0.
-        lpaPing[0] = 0;
-        u16 lu16NumCandidates = 1;
+        // The root node.
+        lpuSrcNodeIndices[0] = 0;
+        luNumSrcNodeIndices = 1;
 
-        if (miNumLevels > 0)
+        for (liLevel = 0; liLevel < miNumLevels; ++liLevel)
         {
-            for (s32 liLevel = 0; liLevel < miNumLevels; ++liLevel)
+            PolygonSoupSpacialNode* lpNodes = mapParentNodes[liLevel];
+            lpSpacialNodeCache->Construct(lpNodes, maiParentNodeCounts[liLevel], 0, 1);
+
+            luNumDestNodeIndices = 0;
+            for (u16 luNodeIndexEntry = 0; luNodeIndexEntry < luNumSrcNodeIndices; ++luNodeIndexEntry)
             {
-                PolygonSoupSpacialNode* lpaLevelNodes = mapParentNodes[liLevel];
-                const s32               liLevelCount  = maiParentNodeCounts[liLevel];
+                const PolygonSoupSpacialNode* lpNode = lpSpacialNodeCache->Get(lpuSrcNodeIndices[luNodeIndexEntry]);
 
-                // 0x828447B4..0x828447F0 -- ReadOnlyObjectCache::Construct, INLINED here.
-                // Both baked asserts are the container's own
-                // (..\..\..\GameShared\GameClasses\Containers/CgsReadOnlyObjectCache.h).
-                CGS_ASSERT(lpaLevelNodes != NULL, "Source data is NULL\n");            // :150
-                CGS_ASSERT(liLevelCount >= 0, "Source data count must be positive\n"); // :151
-                lpNodeCache->Construct(lpaLevelNodes, liLevelCount, 0, 1);
-
-                const u16 lu16CandidatesThisLevel = lu16NumCandidates;
-                lu16NumCandidates = 0;
-
-                // 0x82844804/0x8284480C: an empty level short-circuits straight to the swap.
-                if (lu16CandidatesThisLevel != 0)
+                if (TestAxisAlignedBoxAxisAlignedBox(lpNode->mBox, lBox).GetBool())
                 {
-                    for (u32 luCandidate = 0; luCandidate < lu16CandidatesThisLevel; ++luCandidate)
+                    const u16* lpNodeIndices = lpNode->mpaIndices;
+                    for (u16 luNodeToAdd = 0; luNodeToAdd < lpNode->mu16NumIndices; ++luNodeToAdd)
                     {
-                        const u16 lu16NodeIndex = lpaPing[luCandidate];
-
-                        // 0x8284482C..0x82844854 -- ReadOnlyObjectCache::Get's bounds
-                        // assert, also inlined (CgsReadOnlyObjectCache.h:265).
-                        CGS_ASSERT(lu16NodeIndex < liLevelCount, "Index out of range\n");
-
-                        const PolygonSoupSpacialNode& lrNode =
-                            *lpNodeCache->Get(static_cast<s32>(lu16NodeIndex));
-
-                        if (!BoxesOverlapXYZ(lrQueryBox, lrNode.mBox))
-                        {
-                            continue;   // 0x828448B4
-                        }
-
-                        // 0x828448B8/0x828448BC: a node with no index list contributes
-                        // nothing (checked BEFORE the capacity test, so an empty node can
-                        // never trip the overflow assert).
-                        if (lrNode.mu16NumIndices == 0)
-                        {
-                            continue;
-                        }
-
-                        for (u32 luIndex = 0; luIndex < lrNode.mu16NumIndices; ++luIndex)
-                        {
-                            // 0x828448CC..0x828448E0: the capacity is the PARAMS' buffer
-                            // size (NOT the map's miQueryBufferSize -- this overload never
-                            // touches the map's own buffers), compared as 16-bit.
-                            CGS_ASSERT(lu16NumCandidates <
-                                           static_cast<u16>(lpParams->miQueryBufferSize),
-                                       "Too many results in level ");   // .cpp:614
-
-                            lpaPong[lu16NumCandidates] = lrNode.mpaIndices[luIndex];
-                            ++lu16NumCandidates;
-                        }
+                        CGS_ASSERT_STREAM_AT(luNumDestNodeIndices < static_cast<u16>(lpParams->miQueryBufferSize),
+                                             "Too many results in level " << liLevel << " of " << miNumLevels << "\n BoxMin: " << lBox.GetMin() << "\n BoxMax: " << lBox.GetMax() << "\n",
+                                             CGS_ARTIST_FILE_CGSPOLYGONSOUPLISTSPATIALMAP_CPP, 614);
+                        lpuDestNodeIndices[luNumDestNodeIndices] = lpNodeIndices[luNodeToAdd];
+                        ++luNumDestNodeIndices;
                     }
                 }
-
-                // 0x82844B08..0x82844B30: ping <-> pong, then the next level's node array.
-                u16* lpaSwap = lpaPing;
-                lpaPing      = lpaPong;
-                lpaPong      = lpaSwap;
             }
+
+            // The next level reads what this one wrote.
+            u16* lpTemp = lpuSrcNodeIndices;
+            lpuSrcNodeIndices = lpuDestNodeIndices;
+            lpuDestNodeIndices = lpTemp;
+            luNumSrcNodeIndices = luNumDestNodeIndices;
         }
 
-        // 0x82844B40..0x82844B4C. lpaPing is the buffer the last level WROTE (the swap has
-        // already happened), and the count is returned 16-bit-clamped (`clrlwi r10, r29, 16`).
-        *lppaOutResults   = lpaPing;
-        *lpiOutNumResults = static_cast<s32>(lu16NumCandidates);
-
-        return static_cast<s32>(lu16NumCandidates);
+        *lppuOutResultBuffer = lpuSrcNodeIndices;
+        *lpiOutNumResults = luNumSrcNodeIndices;
     }
 
     // ------------------------------------------------------------------------
@@ -200,66 +145,58 @@ namespace CgsGeometric
     // BuildSpacialPartition never writes mpOutputQueryBuffer (its own FLAG at
     // CgsPolygonSoupListSpatialMap_Build.cpp:453); this is the function that does.
     // ------------------------------------------------------------------------
-    s32 PolygonSoupListSpatialMap::RunQuery(const AxisAlignedBox& lrQueryBox)
+    s32 PolygonSoupListSpatialMap::RunQuery(const AxisAlignedBox& lBox)
     {
+        u16 luNumSrcNodeIndices;
+        u16 luNumDestNodeIndices;
+        u16* lpuSrcNodeIndices;
+        u16* lpuDestNodeIndices;
+        s32 liLevel;
+
         if (miNumLevels == 0)
         {
-            return 0;   // the `li r3, 0` exit; the output fields are untouched
+            return 0;
         }
 
-        u16* lpaPing = mapQueryBuffers[0];
-        u16* lpaPong = mapQueryBuffers[1];
+        lpuSrcNodeIndices = mapQueryBuffers[0];
+        lpuDestNodeIndices = mapQueryBuffers[1];
 
-        // Seed: the single root node of level 0.
-        lpaPing[0] = 0;
-        u16 lu16NumCandidates = 1;
+        // The root node.
+        lpuSrcNodeIndices[0] = 0;
+        luNumSrcNodeIndices = 1;
 
-        for (s32 liLevel = 0; liLevel < miNumLevels; ++liLevel)
+        for (liLevel = 0; liLevel < miNumLevels; ++liLevel)
         {
-            const PolygonSoupSpacialNode* lpaLevelNodes = mapParentNodes[liLevel];
+            PolygonSoupSpacialNode* lpNodes = mapParentNodes[liLevel];
 
-            const u16 lu16CandidatesThisLevel = lu16NumCandidates;
-            lu16NumCandidates = 0;
-
-            if (lu16CandidatesThisLevel != 0)
+            luNumDestNodeIndices = 0;
+            for (u16 luNodeIndexEntry = 0; luNodeIndexEntry < luNumSrcNodeIndices; ++luNodeIndexEntry)
             {
-                for (u32 luCandidate = 0; luCandidate < lu16CandidatesThisLevel; ++luCandidate)
+                PolygonSoupSpacialNode* lpNode = &lpNodes[lpuSrcNodeIndices[luNodeIndexEntry]];
+
+                if (TestAxisAlignedBoxAxisAlignedBox(lpNode->mBox, lBox).GetBool())
                 {
-                    const PolygonSoupSpacialNode& lrNode = lpaLevelNodes[lpaPing[luCandidate]];
-
-                    if (!BoxesOverlapXYZ(lrQueryBox, lrNode.mBox))
+                    for (u16 luNodeToAdd = 0; luNodeToAdd < lpNode->mu16NumIndices; ++luNodeToAdd)
                     {
-                        continue;
-                    }
-
-                    if (lrNode.mu16NumIndices == 0)
-                    {
-                        continue;
-                    }
-
-                    for (u32 luIndex = 0; luIndex < lrNode.mu16NumIndices; ++luIndex)
-                    {
-                        // .cpp:447 -- the console streams "level N of M" and both box corners
-                        // into the message; CGS_ASSERT here takes a literal.
-                        CGS_ASSERT(static_cast<s32>(lu16NumCandidates) < miQueryBufferSize,
-                                   "Too many results in level ");
-
-                        lpaPong[lu16NumCandidates] = lrNode.mpaIndices[luIndex];
-                        ++lu16NumCandidates;
+                        CGS_ASSERT_STREAM_AT(luNumDestNodeIndices < static_cast<u16>(miQueryBufferSize),
+                                             "Too many results in level " << liLevel << " of " << miNumLevels << "\n BoxMin: " << lBox.GetMin() << "\n BoxMax: " << lBox.GetMax() << "\n",
+                                             CGS_ARTIST_FILE_CGSPOLYGONSOUPLISTSPATIALMAP_CPP, 447);
+                        lpuDestNodeIndices[luNumDestNodeIndices] = lpNode->mpaIndices[luNodeToAdd];
+                        ++luNumDestNodeIndices;
                     }
                 }
             }
 
-            u16* lpaSwap = lpaPing;
-            lpaPing      = lpaPong;
-            lpaPong      = lpaSwap;
+            // The next level reads what this one wrote.
+            u16* lpTemp = lpuSrcNodeIndices;
+            lpuSrcNodeIndices = lpuDestNodeIndices;
+            lpuDestNodeIndices = lpTemp;
+            luNumSrcNodeIndices = luNumDestNodeIndices;
         }
 
-        // The buffer the last level WROTE (the swap has already happened), and its count.
-        mpOutputQueryBuffer    = lpaPing;
-        miLastQueryResultCount = static_cast<s32>(lu16NumCandidates);
-
-        return static_cast<s32>(lu16NumCandidates);
+        mpOutputQueryBuffer = lpuSrcNodeIndices;
+        miLastQueryResultCount = luNumSrcNodeIndices;
+        return luNumSrcNodeIndices;
     }
 
     // ------------------------------------------------------------------------
@@ -292,61 +229,61 @@ namespace CgsGeometric
     //               miLastQueryResultCount (+0x64) = (u16)count ; return (u16)count
     // No ReadOnlyObjectCache here (unlike RunJobQuery): the node arrays are indexed directly.
     // ------------------------------------------------------------------------
-    s32 PolygonSoupListSpatialMap::RunQuery(const Line& lrLine)
+    s32 PolygonSoupListSpatialMap::RunQuery(const Line& lLine)
     {
+        u16 luNumSrcNodeIndices;
+        u16 luNumDestNodeIndices;
+        u16* lpuSrcNodeIndices;
+        u16* lpuDestNodeIndices;
+        s32 liLevel;
+        Vector3 lLineStart;
+        Vector3 lLineEnd;
+
         if (miNumLevels == 0)
         {
-            return 0;   // `li r3, 0`; the output fields are untouched
+            return 0;
         }
 
-        u16* lpuSrcNodeIndices  = mapQueryBuffers[0];   // +0x50
-        u16* lpuDestNodeIndices = mapQueryBuffers[1];   // +0x54
+        lpuSrcNodeIndices = mapQueryBuffers[0];
+        lpuDestNodeIndices = mapQueryBuffers[1];
+        lLineStart = lLine.GetStart();
+        lLineEnd = lLine.GetEnd();
 
-        // v127 / v123: the segment's two 16-byte lanes, w included.
-        const Vector4 lLineStart(lrLine.GetStart().mV);
-        const Vector4 lLineEnd(lrLine.GetEnd().mV);
-
-        // Seed: the single root node of level 0.
+        // The root node.
         lpuSrcNodeIndices[0] = 0;
-        u16 luNumSrcNodeIndices = 1;
+        luNumSrcNodeIndices = 1;
 
-        for (s32 liLevel = 0; liLevel < miNumLevels; ++liLevel)
+        for (liLevel = 0; liLevel < miNumLevels; ++liLevel)
         {
-            const PolygonSoupSpacialNode* lpNodes = mapParentNodes[liLevel];
-            u16 luNumDestNodeIndices = 0;
+            PolygonSoupSpacialNode* lpNodes = mapParentNodes[liLevel];
 
+            luNumDestNodeIndices = 0;
             for (u16 luNodeIndexEntry = 0; luNodeIndexEntry < luNumSrcNodeIndices; ++luNodeIndexEntry)
             {
-                const PolygonSoupSpacialNode& lrNode = lpNodes[lpuSrcNodeIndices[luNodeIndexEntry]];
+                PolygonSoupSpacialNode* lpNode = &lpNodes[lpuSrcNodeIndices[luNodeIndexEntry]];
 
-                if (!TestLineStartEndAxisAlignedBox(lrNode.mBox, Vector3(lLineStart.mV), Vector3(lLineEnd.mV)).GetBool())
+                if (TestLineStartEndAxisAlignedBox(lpNode->mBox, lLineStart, lLineEnd).GetBool())
                 {
-                    continue;
-                }
-
-                for (u16 luNodeToAdd = 0; luNodeToAdd < lrNode.mu16NumIndices; ++luNodeToAdd)
-                {
-                    // :523 -- the console streams "level N of M", the line's start and end into the
-                    // message; CGS_ASSERT takes a literal. Both sides are compared as u16.
-                    CGS_ASSERT(luNumDestNodeIndices < static_cast<u16>(miQueryBufferSize),
-                               "Too many results in level ");
-
-                    lpuDestNodeIndices[luNumDestNodeIndices] = lrNode.mpaIndices[luNodeToAdd];
-                    ++luNumDestNodeIndices;
+                    for (u16 luNodeToAdd = 0; luNodeToAdd < lpNode->mu16NumIndices; ++luNodeToAdd)
+                    {
+                        CGS_ASSERT_STREAM_AT(luNumDestNodeIndices < static_cast<u16>(miQueryBufferSize),
+                                             "Too many results in level " << liLevel << " of " << miNumLevels << "\n LineStart: " << lLineStart << "\n LineEnd: " << lLineEnd << "\n",
+                                             CGS_ARTIST_FILE_CGSPOLYGONSOUPLISTSPATIALMAP_CPP, 523);
+                        lpuDestNodeIndices[luNumDestNodeIndices] = lpNode->mpaIndices[luNodeToAdd];
+                        ++luNumDestNodeIndices;
+                    }
                 }
             }
 
-            // lpTemp: ping <-> pong, and the next level starts from what this one wrote.
-            u16* lpTemp         = lpuSrcNodeIndices;
-            lpuSrcNodeIndices   = lpuDestNodeIndices;
-            lpuDestNodeIndices  = lpTemp;
+            // The next level reads what this one wrote.
+            u16* lpTemp = lpuSrcNodeIndices;
+            lpuSrcNodeIndices = lpuDestNodeIndices;
+            lpuDestNodeIndices = lpTemp;
             luNumSrcNodeIndices = luNumDestNodeIndices;
         }
 
-        // The buffer the last level WROTE (the swap has already happened), and its count.
-        mpOutputQueryBuffer    = lpuSrcNodeIndices;
-        miLastQueryResultCount = static_cast<s32>(luNumSrcNodeIndices);
-
-        return static_cast<s32>(luNumSrcNodeIndices);
+        mpOutputQueryBuffer = lpuSrcNodeIndices;
+        miLastQueryResultCount = luNumSrcNodeIndices;
+        return luNumSrcNodeIndices;
     }
 }

@@ -10,6 +10,11 @@
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameShared/GameClasses/SceneManager/CgsVolumeManager.h"   // VolumeManager::GetVolumeIndexByID
 #include "GameShared/GameClasses/SceneManager/CgsVolumeStore.h"     // KI_INVALID_VOLUME_INDEX
+#include "GameShared/GameClasses/Development/DebugSystem/Interface/CgsDebugInterface.h"   // DebugRenderVolume
+#include "GameShared/GameClasses/Development/DebugSystem/Render/CgsDebugRender.h"
+#include "vendor/renderware/collision/CollisionVolume.hpp"
+#include "vendor/renderware/collision/CapsuleVolume.hpp"
+#include "rw/math/vpu/matrix44affine_operation.h"
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\CgsEntityManager.cpp"
 #define CGS_ARTIST_FILE_CGSENTITYMANAGER_H "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\CgsEntityManager.h"
 #define CGS_ARTIST_ENTITY_MANAGER_HEADER "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\CgsEntityManager.h"
@@ -516,7 +521,58 @@ void EntityManager::RemoveVolumeInstanceFromEntity(s32 liVolumeInstanceIndex)
 }
 
 // ===========================================================================
+// EntityManager::DebugRenderVolume (DWARF CgsEntityManager.cpp:375)
+//
+// No code of it is left in ARTIST: nothing calls it and the linker drops it. The unit still holds its constant (0x820F2708), which
+// the unit's other 0.5f reads share. Written from DWARF's locals and calls and the PS3 body (0xC50064).
+// ===========================================================================
+void EntityManager::DebugRenderVolume(const rw::collision::Volume* lpVolume, const rw::math::vpu::Matrix44Affine& lWorldSpaceTransform)
+{
+    rw::RGBA lColour(255, 255, 0, 255);
+    CgsDev::DebugInterface lDebugInterface;
+    CgsDev::DebugRender& lDebugRender = lDebugInterface.GetRender();
+    rw::collision::VolumeType lVolumeType = lpVolume->GetType();
+    rw::math::vpu::Matrix44Affine lTransform = *lpVolume->GetRelativeTransform() * lWorldSpaceTransform;
 
+    switch (lVolumeType)
+    {
+    case rw::collision::VOLUMETYPESPHERE:
+        {
+            const rw::collision::SphereVolume* lpSphereVolume = static_cast<const rw::collision::SphereVolume*>(lpVolume);
+            lDebugRender.DrawHollowSphere(lTransform.GetW(), lpSphereVolume->GetRadius(), lColour);
+        }
+        break;
+
+    case rw::collision::VOLUMETYPECAPSULE:
+        {
+            const rw::collision::CapsuleVolume* lpCapsuleVolume = static_cast<const rw::collision::CapsuleVolume*>(lpVolume);
+            f32 lfHalfHeight = lpCapsuleVolume->GetHalfHeight();
+            {
+                s32 liNumSteps = static_cast<s32>((lfHalfHeight + lfHalfHeight) / KF_CAPSULE_RENDER_SPHERE_DISTANCE) + 1;
+                Vector3 lStart = lTransform.GetW() - lTransform.GetZ() * lfHalfHeight;
+                Vector3 lInc = lTransform.GetZ() * KF_CAPSULE_RENDER_SPHERE_DISTANCE;
+                Vector3 lPos = lStart;
+                for (s32 liI = 0; liI < liNumSteps; ++liI)
+                {
+                    lDebugRender.DrawHollowSphere(lPos, lpCapsuleVolume->GetRadius(), lColour);
+                    lPos += lInc;
+                }
+            }
+        }
+        break;
+
+    case rw::collision::VOLUMETYPEBOX:
+        {
+            const rw::collision::BoxVolume* lpBoxVolume = static_cast<const rw::collision::BoxVolume*>(lpVolume);
+            Vector3 lDimensions = lpBoxVolume->GetDimensions();
+            lDebugRender.DrawBox(-lDimensions, lDimensions, lTransform, lColour);
+        }
+        break;
+
+    default:
+        break;
+    }
+}
 
 // EntityManager::GetFirstEntityIndex / GetNextEntityIndex (DWARF h:216 / h:220) are header-inline now:
 // the allocated-slot walk over mEntityPool returns -1 when no allocated slot remains, and clearing the

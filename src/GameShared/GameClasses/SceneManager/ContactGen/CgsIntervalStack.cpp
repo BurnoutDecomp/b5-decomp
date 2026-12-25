@@ -39,25 +39,5 @@ namespace
 
 namespace CgsSceneManager
 {
-    u32 IntervalStack::Push(const Interval& lrInterval)
-    {
-        CGS_ASSERT_AT(muLen < muMaxLen, "muLen < muMaxLen", "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\contactgen\\CgsIntervalStack.h", 118);
-
-        const u32 luIndex = muLen;
-        IntervalStackEntry& lrEntry = mpIntervalData[luIndex];
-
-        // Parallel object-index store (STH, 16-bit) into mpuIndexData[muLen].
-        mpuIndexData[luIndex] = lrInterval.mu16ObjectIndex;
-
-        // Packed Z/Y min/max lane into mpIntervalData[muLen] (one 16-byte SIMD store).
-        const Vector4 lvLane(lrInterval.mfMinusZMaxInterval,
-                             lrInterval.mfZMinInterval,
-                             lrInterval.mfMinusYMaxInterval,
-                             lrInterval.mfYMinInterval);
-        lrEntry.mvZYMaxMin = lvLane;
-
-        ++muLen;
-        return muLen;
-    }
-    // Pop and CheckOverlappingAndAddToQueue are header-inline (DWARF CgsIntervalStack.h:70 / :75).
+    // Push, Pop and CheckOverlappingAndAddToQueue are header-inline (DWARF CgsIntervalStack.h:66 / :70 / :75).
 }

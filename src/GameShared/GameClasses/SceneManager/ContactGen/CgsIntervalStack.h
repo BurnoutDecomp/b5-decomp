@@ -77,7 +77,17 @@ namespace CgsSceneManager
         //     lrInterval.mfYMinInterval } and stvx128's it into mpIntervalData[muLen]
         //     (stride 16);
         //   * post-increments muLen and returns the new length.
-        u32 Push(const Interval& lrInterval);
+        // DWARF :116, header-inline: the sweeps keep the end points in registers across the call (f31 at 0x828C15A0).
+        u32 Push(const Interval& lInterval)
+        {
+            CGS_ASSERT_AT(muLen < muMaxLen, "muLen < muMaxLen", CGS_ARTIST_FILE_CGSINTERVALSTACK_H, 118);
+
+            IntervalStackEntry* lpEntry = &mpIntervalData[muLen];            // :119
+            mpuIndexData[muLen] = lInterval.GetObjectIndex();                // :120
+            lpEntry->mvZYMaxMin = Vector4(lInterval.mfMinusZMaxInterval, lInterval.mfZMinInterval,
+                                          lInterval.mfMinusYMaxInterval, lInterval.mfYMinInterval);
+            return ++muLen;
+        }
 
         // CgsIntervalStack.h:70 (DWARF): `uint32_t Pop(uint32_t)`. Close the open interval whose
         // owning object index is luObjectIndex, by SWAP-REMOVE with the last live entry. Body
@@ -92,9 +102,8 @@ namespace CgsSceneManager
                 if (mpuIndexData[i] == luIndex)
                 {
                     // The last entry takes the free place.
-                    mpuIndexData[i] = mpuIndexData[muLen - 1];               // :151
-                    mpIntervalData[i] = mpIntervalData[muLen - 1];           // :152
-                    --muLen;                                                 // :153
+                    mpuIndexData[i] = mpuIndexData[--muLen];                 // ARTIST stores the new length first (0x828C14EC)
+                    mpIntervalData[i] = mpIntervalData[muLen];
                     return muLen;
                 }
             }

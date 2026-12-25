@@ -1,6 +1,7 @@
 #pragma once
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Geometric/Primitives/CgsAxisAlignedBox.h"
 #include "BrnCommonTypes.h"                                                            // Vector3 / Vector4 / VecFloat / Matrix44
 #include "GameShared/GameClasses/Core/CgsAssert.h"                                     // CGS_ASSERT
 #include "GameShared/GameClasses/Geometric/Primitives/CgsSphere.h"                     // CgsGeometric::Sphere
@@ -167,6 +168,15 @@ namespace CgsSceneManager
         u16  GetFirstChildIndex() const        { return muFirstChildIndex; }
         void SetFirstChildIndex(u16 lu16Index) { muFirstChildIndex = lu16Index; }
         bool HasChildren()        const        { return muFirstChildIndex != KU_INVALID_NODE; }
+
+        // DWARF CgsLooseOctreeNode.h:314 (locals :316 / :321): the loose box around the node's centre.
+        void CalculateBoundingBox(CgsGeometric::AxisAlignedBox& lOutBox) const
+        {
+            Vector3 lHalfDimensions(GetHalfSize(), GetHalfHeight(), GetHalfSize());
+            Vector3 lNodePosition = GetPosition();
+            lOutBox.mMin = lNodePosition - lHalfDimensions;
+            lOutBox.mMax = lNodePosition + lHalfDimensions;
+        }
     };
 
     // The node is 0x60 bytes on the host too: every console reader indexes the node array as

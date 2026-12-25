@@ -87,7 +87,7 @@ void DebugComponent::TakePanorama(void* lpUserData)
 #include "GameSource/Director/Camera/Utils/CameraUtils.h"                  // Utils::ConvertFOVDegsToLensLength
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"                    // CgsCore::SPrintf
 #include "GameShared/GameClasses/Development/DebugSystem/Render/CgsDebug2DImmediateRender.h"
-#include "SDKs/XboxMath/XMVectorSinCos.h"                                  // the inlined sine / cosine pair
+#include "rw/math/vpu/matrix44affine_operation.h"                          // Matrix44AffineFromEulerXYZ
 
 namespace BrnDirector
 {
@@ -103,39 +103,6 @@ namespace
     const f32 KF_PANORAMA_YAW_STEP    = -0.62831855f;   // -pi / 5
     const f32 KF_PANORAMA_ROLL        = 0.0f;
     const f32 KF_PANORAMA_FOV         = 55.0f;
-
-    // rw::math::vpu::Matrix44AffineFromEulerXYZ as the console inlines it: Rx * Ry * Rz for row
-    // vectors, sine and cosine from the inlined XMVectorSinCos. The two "+" terms are single fused
-    // multiply-adds, the two "-" terms a multiply then a subtract. Only the three rotation rows
-    // are produced; the caller supplies the position row.
-    Matrix44Affine Matrix44AffineFromEulerXYZ(const Vector3& lrAngles)
-    {
-        f32 lfSinX, lfCosX, lfSinY, lfCosY, lfSinZ, lfCosZ;
-        XboxMath::XMVectorSinCos(&lfSinX, &lfCosX, lrAngles.GetX());
-        XboxMath::XMVectorSinCos(&lfSinY, &lfCosY, lrAngles.GetY());
-        XboxMath::XMVectorSinCos(&lfSinZ, &lfCosZ, lrAngles.GetZ());
-
-        // ARTIST 0x8221B860..8E0 performs the matrix products in VMX.
-        // Replicated lanes preserve vmulfp/vsubfp/vmaddfp rounding and denormal rules.
-        const XMVECTOR sinX = XMVectorReplicate(lfSinX);
-        const XMVECTOR cosX = XMVectorReplicate(lfCosX);
-        const XMVECTOR sinY = XMVectorReplicate(lfSinY);
-        const XMVECTOR cosY = XMVectorReplicate(lfCosY);
-        const XMVECTOR sinZ = XMVectorReplicate(lfSinZ);
-        const XMVECTOR cosZ = XMVectorReplicate(lfCosZ);
-        const XMVECTOR cosXSinZ = __vmulfp(cosX, sinZ);
-        const XMVECTOR sinXSinZ = __vmulfp(sinX, sinZ);
-        const XMVECTOR sinXCosZ = __vmulfp(sinX, cosZ);
-        const XMVECTOR cosXCosZ = __vmulfp(cosX, cosZ);
-
-        Matrix44Affine lResult;
-        lResult.xAxis = Vector3(__vmulfp(cosY, cosZ).x, __vmulfp(cosY, sinZ).x, -lfSinY);
-        lResult.yAxis = Vector3(__vsubfp(__vmulfp(sinY, sinXCosZ), cosXSinZ).x,
-                                __vmaddfp(sinY, sinXSinZ, cosXCosZ).x, __vmulfp(cosY, sinX).x);
-        lResult.zAxis = Vector3(__vmaddfp(sinY, cosXCosZ, sinXSinZ).x,
-                                __vsubfp(__vmulfp(sinY, cosXSinZ), sinXCosZ).x, __vmulfp(cosY, cosX).x);
-        return lResult;
-    }
 }
 
 // ----------------------------------------------------------------------------
@@ -216,7 +183,7 @@ void DebugComponent::UpdatePanoramaScreenshots(Camera::Camera* lpCamera)
 
     const Vector3 lAngles(lfPitch, lfYaw, KF_PANORAMA_ROLL);
 
-    Matrix44Affine lCameraMatrix = Matrix44AffineFromEulerXYZ(lAngles);
+    Matrix44Affine lCameraMatrix = rw::math::vpu::Matrix44AffineFromEulerXYZ(lAngles);
     lCameraMatrix.wAxis = lpCamera->GetTransform().wAxis;
     lpCamera->SetTransform(lCameraMatrix);
 

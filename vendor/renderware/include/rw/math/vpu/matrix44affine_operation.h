@@ -399,6 +399,28 @@ namespace vpu
             Vector3(zero, zero, zero));
     }
 
+    // DecFIGS matrix44affine_operation_inline.h:549 Matrix44AffineFromEulerXYZ(Vector3) (locals ci, cj, ch, si, sj, sh :549, cc / cs /
+    // sc / ss :555..:558, zero :560): Matrix44FromEulerXYZ's affine form through the twelve-float constructor. ARTIST expands it in
+    // TriangleCollisionDebugComponent::TestPolySoupBoxCollision (0x828BFF08..0x828C03EC).
+    __forceinline Matrix44Affine Matrix44AffineFromEulerXYZ(Vector3::InParam euler)
+    {
+        VecFloat ci, cj, ch, si, sj, sh;
+        SinCos(euler.GetX(), si, ci);
+        SinCos(euler.GetY(), sj, cj);
+        SinCos(euler.GetZ(), sh, ch);
+
+        VecFloat cc = ci * ch;
+        VecFloat cs = ci * sh;
+        VecFloat sc = si * ch;
+        VecFloat ss = si * sh;
+
+        const VecFloat zero(0.0f);
+        return Matrix44Affine(static_cast<float>(cj * ch), static_cast<float>(cj * sh), static_cast<float>(-sj),
+                              static_cast<float>(sj * sc - cs), static_cast<float>(sj * ss + cc), static_cast<float>(cj * si),
+                              static_cast<float>(sj * cc + ss), static_cast<float>(sj * cs - sc), static_cast<float>(cj * ci),
+                              static_cast<float>(zero), static_cast<float>(zero), static_cast<float>(zero));
+    }
+
     // -- general axis-angle rotation builder ---------------------------------------------
 
     // Matrix44AffineFromAxisRotationAngle(axis, angle): the Rodrigues rotation of `angle`

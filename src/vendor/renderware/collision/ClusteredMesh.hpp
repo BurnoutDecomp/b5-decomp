@@ -58,6 +58,8 @@ struct ClusteredMesh : public Procedural
 
     KDTree* GetKDTree() const { return mpKDTree; }
     const u32* GetClusterOffsets() const { return mpCluster; }
+    // By value: ARTIST ComputeLineTestFine copies the eight bytes for each use (0x828C8078, 0x828C8638).
+    ClusterParams GetClusterParams() const { return mClusterParams; }
 
     // DecFIGS clusteredmeshbase.h: GetCluster(uint32_t) const returns a mutable cluster reference.
     ClusteredMeshCluster& GetCluster(u32 clusterIndex) const

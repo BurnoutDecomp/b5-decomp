@@ -147,75 +147,72 @@ namespace CgsGeometric
 #include "GameShared/GameClasses/Geometric/Primitives/PolygonSoup/CgsPolygonSoupListSpatialMap.h"
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"                          // CGS_ASSERT
+#include "GameShared/GameClasses/Development/CgsStrStream.h"   // the streamed asserts
 #include "GameShared/GameClasses/Geometric/Primitives/CgsLine.h"            // Line
 #include "GameShared/GameClasses/Geometric/Intersection/CgsLineTests.h"    // TestLineStartEndAxisAlignedBox (inlined per node)
 
+#define CGS_ARTIST_FILE_CGSPOLYGONSOUPLISTSPATIALMAP_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\geometric\\Primitives/PolygonSoup/CgsPolygonSoupListSpatialMap.cpp"
 namespace CgsGeometric
 {
-    void PolygonSoupListSpatialMap::RunJobQuery(
-        const Line&                                                 lrLine,
-        PolygonSoupJobQueryParams*                                  lpParams,
-        u16**                                                       lppuOutResultBuffer,
-        s32*                                                        lpiOutNumResults,
-        CgsContainers::ReadOnlyObjectCache<PolygonSoupSpacialNode>* lpSpacialNodeCache) const
+    void PolygonSoupListSpatialMap::RunJobQuery(const Line& lLine,
+                                                PolygonSoupJobQueryParams* lpParams, u16** lppuOutResultBuffer, s32* lpiOutNumResults,
+                                                CgsContainers::ReadOnlyObjectCache<PolygonSoupSpacialNode>* lpSpacialNodeCache) const
     {
+        u16 luNumSrcNodeIndices;
+        u16 luNumDestNodeIndices;
+        u16* lpuSrcNodeIndices;
+        u16* lpuDestNodeIndices;
+        s32 liLevel;
+        Vector3 lLineStart;
+        Vector3 lLineEnd;
+
         if (miNumLevels == 0)
         {
             *lppuOutResultBuffer = NULL;
-            *lpiOutNumResults    = 0;
+            *lpiOutNumResults = 0;
         }
 
-        u16* lpuSrcNodeIndices  = lpParams->mpaQueryBufferA;
-        u16* lpuDestNodeIndices = lpParams->mpaQueryBufferB;
+        lpuSrcNodeIndices = lpParams->mpaQueryBufferA;
+        lpuDestNodeIndices = lpParams->mpaQueryBufferB;
+        lLineStart = lLine.GetStart();
+        lLineEnd = lLine.GetEnd();
 
-        // The segment's two 16-byte lanes, w included.
-        const Vector3 lLineStart = lrLine.GetStart();
-        const Vector3 lLineEnd = lrLine.GetEnd();
-
-        // Seed: the single root node of level 0.
+        // The root node.
         lpuSrcNodeIndices[0] = 0;
-        u16 luNumSrcNodeIndices = 1;
+        luNumSrcNodeIndices = 1;
 
-        for (s32 liLevel = 0; liLevel < miNumLevels; ++liLevel)
+        for (liLevel = 0; liLevel < miNumLevels; ++liLevel)
         {
-            const PolygonSoupSpacialNode* lpNodes = mapParentNodes[liLevel];
+            PolygonSoupSpacialNode* lpNodes = mapParentNodes[liLevel];
             lpSpacialNodeCache->Construct(lpNodes, maiParentNodeCounts[liLevel], 0, 1);
 
-            u16 luNumDestNodeIndices = 0;
-
+            luNumDestNodeIndices = 0;
             for (u16 luNodeIndexEntry = 0; luNodeIndexEntry < luNumSrcNodeIndices; ++luNodeIndexEntry)
             {
-                const PolygonSoupSpacialNode* lpNode =
-                    lpSpacialNodeCache->Get(static_cast<s32>(lpuSrcNodeIndices[luNodeIndexEntry]));
+                const PolygonSoupSpacialNode* lpNode = lpSpacialNodeCache->Get(lpuSrcNodeIndices[luNodeIndexEntry]);
 
-                if (!TestLineStartEndAxisAlignedBox(lpNode->mBox, lLineStart, lLineEnd).GetBool())
+                if (TestLineStartEndAxisAlignedBox(lpNode->mBox, lLineStart, lLineEnd).GetBool())
                 {
-                    continue;
-                }
-
-                const u16* lpNodeIndices = lpNode->mpaIndices;
-
-                for (u16 luNodeToAdd = 0; luNodeToAdd < lpNode->mu16NumIndices; ++luNodeToAdd)
-                {
-                    //  -- the console streams "level N of M" into the message; CGS_ASSERT
-                    // takes a literal. Both sides are compared as u16.
-                    CGS_ASSERT(luNumDestNodeIndices < static_cast<u16>(lpParams->miQueryBufferSize),
-                               "Too many results in level ");
-
-                    lpuDestNodeIndices[luNumDestNodeIndices] = lpNodeIndices[luNodeToAdd];
-                    ++luNumDestNodeIndices;
+                    const u16* lpNodeIndices = lpNode->mpaIndices;
+                    for (u16 luNodeToAdd = 0; luNodeToAdd < lpNode->mu16NumIndices; ++luNodeToAdd)
+                    {
+                        CGS_ASSERT_STREAM_AT(luNumDestNodeIndices < static_cast<u16>(lpParams->miQueryBufferSize),
+                                             "Too many results in level " << liLevel << " of " << miNumLevels << "\n",
+                                             CGS_ARTIST_FILE_CGSPOLYGONSOUPLISTSPATIALMAP_CPP, 709);
+                        lpuDestNodeIndices[luNumDestNodeIndices] = lpNodeIndices[luNodeToAdd];
+                        ++luNumDestNodeIndices;
+                    }
                 }
             }
 
-            // lpTemp: ping <-> pong, and the next level starts from what this one wrote.
-            u16* lpTemp         = lpuSrcNodeIndices;
-            lpuSrcNodeIndices   = lpuDestNodeIndices;
-            lpuDestNodeIndices  = lpTemp;
+            // The next level reads what this one wrote.
+            u16* lpTemp = lpuSrcNodeIndices;
+            lpuSrcNodeIndices = lpuDestNodeIndices;
+            lpuDestNodeIndices = lpTemp;
             luNumSrcNodeIndices = luNumDestNodeIndices;
         }
 
-        // The buffer the last level WROTE (the swap has already happened), and its count.
         *lppuOutResultBuffer = lpuSrcNodeIndices;
-        *lpiOutNumResults    = static_cast<s32>(luNumSrcNodeIndices);
+        *lpiOutNumResults = luNumSrcNodeIndices;
     }
 }

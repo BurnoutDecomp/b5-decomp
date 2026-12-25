@@ -21,6 +21,11 @@ namespace CgsGeometric
     struct Triangle
     {
     public:
+        // DWARF's call lists name the two constructors `Triangle` (TestPolySoupSweptSphereCollision and TestPolySoupBoxCollision; the PS3
+        // line table has the array's default constructors at :42 and the three stores at :83 / :84 / :85).
+        Triangle() {}
+        Triangle(Vector3 lVertex0, Vector3 lVertex1, Vector3 lVertex2) { Set(lVertex0, lVertex1, lVertex2); }
+
         // Set(Vector3, Vector3, Vector3) -- DecFIGS CgsTriangle.h:49. The
         // three vertex stores are the record copied to IntersectTriangleBox.
         void Set(Vector3 lVertex0, Vector3 lVertex1, Vector3 lVertex2)

@@ -164,7 +164,7 @@ namespace CgsGeometric
         const u16* GetQueryResultBuffer() const { return mpOutputQueryBuffer; }
         s32 GetLastQueryResultCount() const { return miLastQueryResultCount; }
 
-        s32 RunJobQuery(const AxisAlignedBox&                                      lrQueryBox,
+        void RunJobQuery(const AxisAlignedBox&                                     lrQueryBox,
                         PolygonSoupJobQueryParams*                                 lpParams,
                         u16**                                                      lppaOutResults,
                         s32*                                                       lpiOutNumResults,

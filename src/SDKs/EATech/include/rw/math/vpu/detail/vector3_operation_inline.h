@@ -562,8 +562,12 @@ inline Vector3 Max(Vector3::InParam v0, Vector3::InParam v1)
 
 inline Vector3 Clamp(Vector3::InParam v0, Vector3::InParam v1, Vector3::InParam v2)
 {
-    // r = vmaxfp(v0,v1); r = vminfp(r,v2): clamp v0 into [v1,v2] per lane.
-    return Min(Max(v0, v1), v2);
+    // DecFIGS :319 (one local, r). ARTIST BridgeInputSceneUpdateInterfaceToSubModules 0x828D3594..0x828D35C4 evaluates both steps where
+    // the result is used, after the next call.
+    VectorIntrinsic r;
+    r = __vmaxfp(v0.mV, v1.mV);
+    r = __vminfp(r, v2.mV);
+    return Vector3(r);
 }
 
 inline Vector3 Abs(Vector3::InParam v)

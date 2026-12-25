@@ -99,6 +99,9 @@ namespace collision
             return ::rw::ResourceDescriptor(sizeof(BoxVolume), 16);
         }
 
+        // DWARF box.h `Vector3 GetDimensions()`, header-inline: the three half extents (PS3 EntityManager::DebugRenderVolume :417).
+        Vector3 GetDimensions() const { return Vector3(mBoxData.mfHx, mBoxData.mfHy, mBoxData.mfHz); }
+
         // DWARF box.h:112 -- the three-float overload. It has NO symbol of its own in the
         // X360 image (the callers build the Vector3 in v1 themselves and call 0x82BAA188
         // directly), i.e. it is a header inline that forwards; reproduced as one here.

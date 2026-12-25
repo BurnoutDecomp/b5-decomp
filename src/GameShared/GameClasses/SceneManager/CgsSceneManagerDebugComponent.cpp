@@ -15,12 +15,10 @@
 #include "GameShared/GameClasses/SceneManager/CgsVolumeInstance.h"                           // VolumeInstance
 #include "SDKs/EATech/rwcollision/volume_debug_access.h"                                     // rw::collision::Volume
 #include "rw/rwcore_structs.h"                                                               // rw::RGBA
+#include "SDKs/EATech/include/rw/math/vpu/detail/matrix44_operation_platform_inline.h"           // Transpose(Matrix44)
 #include "rw/math/vpu/matrix44affine_operation.h"                                            // TransformPoint / operator*
 #include "GameShared/GameClasses/System/Timer/CgsTimeUtils.h"
 
-#include <vectorintrinsics.h>
-#include <cmath>
-#include <cstring>
 #define CGS_ARTIST_CGSSCENEMANAGERDEBUGCOMPONENT_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\CgsSceneManagerDebugComponent.cpp"
 // CgsSceneManager::SceneManagerDebugComponent -- GetName, DrawPrimitives and the collision-volume
 // draw it drives.
@@ -31,20 +29,11 @@ namespace CgsSceneManager
     {
         // ARTIST dword_82F33F60: Construct stores the Triangle-Sphere test monitor handle here.
         s32 siTriangleTestPerfMon = -1;
-
-        // Stands in for DWARF Mask4::GetX/GetY/GetZ/GetW (DrawTriangleTest, the call list names Mask4::GetZ), which the tree's
-        // mask4.h does not declare yet (header lead): the lane's bits splatted into a MaskScalar.
-        rw::math::vpu::MaskScalar BroadcastMaskLane(const f32& lrLane)
-        {
-            u32 luMaskBits = 0;
-            std::memcpy(&luMaskBits, &lrLane, sizeof(luMaskBits));
-
-            rw::math::vpu::VectorIntrinsic lvLane;
-            lvLane.u[0] = luMaskBits;
-            return rw::math::vpu::MaskScalar(__vspltw(lvLane, 0));
-        }
-
     }
+
+    // DWARF CgsSceneManagerDebugComponent.cpp:55 / :56, ARTIST 0x82F33FC0 / 0x82F33FC4.
+    const rw::RGBA K_CACHED_TRIANGLE_COLOUR(0, 0, 255, 128);
+    const rw::RGBA K_NON_CACHED_TRIANGLE_COLOUR(0, 255, 0, 128);
 
     const char* SceneManagerDebugComponent::GetName() const
     {
@@ -107,143 +96,153 @@ namespace CgsSceneManager
         }
     }
 
-    // @ X360 0x828C2E70. Test the four identical Triangle4 lanes against the fixed swept sphere,
-    // time the requested number of kernel calls, then draw the sphere, optional padding sphere,
-    // and each lane's triangle/contact pair in the target order.
-    void SceneManagerDebugComponent::DrawTriangleTest(CgsDev::Debug3DImmediateRender* lpRender)
+    // ARTIST 0x828C2E70 (DWARF :611). One swept sphere against a batch of four equal triangles, run and timed miTestsToExecute times, then the
+    // sphere, its padded copy and the four results.
+    void SceneManagerDebugComponent::DrawTriangleTest(CgsDev::Debug3DImmediateRender* lpDisplay)
     {
-        lpRender->SetZTestEnable(CgsDev::Debug3DImmediateRender::E_ZTEST_OFF);
-        lpRender->SetZTestEnable(CgsDev::Debug3DImmediateRender::E_ZTEST_ON);
-        lpRender->SetZTestEnable(CgsDev::Debug3DImmediateRender::E_ZTEST_OFF);
-        lpRender->SetZTestEnable(CgsDev::Debug3DImmediateRender::E_ZTEST_ON);
+        lpDisplay->SetZTestEnable(CgsDev::Debug3DImmediateRender::E_ZTEST_OFF);
+        lpDisplay->SetZTestEnable(CgsDev::Debug3DImmediateRender::E_ZTEST_ON);
+        lpDisplay->SetZTestEnable(CgsDev::Debug3DImmediateRender::E_ZTEST_OFF);
+        lpDisplay->SetZTestEnable(CgsDev::Debug3DImmediateRender::E_ZTEST_ON);
 
-        const Vector3Plus lSpherePositionAndRadius(0.5f, 1.0f, 0.5f, 0.5f);
-        const Vector3Plus lSphereDirectionAndLength(0.0f, -1.0f, 0.0f, 1.0f);
-        CgsGeometric::SweptSphere lSweptSphere;
-        lSweptSphere.Set(lSpherePositionAndRadius, lSphereDirectionAndLength);
+        Vector3 lTriangleNormal0;
+        Vector3 lContactNormal0;
+        Vector3Plus lSphereContactPoint0;
+        Vector3Plus lTriangleContactPoint0;
+        Vector3 lTriangleNormal1;
+        Vector3 lContactNormal1;
+        Vector3Plus lSphereContactPoint1;
+        Vector3Plus lTriangleContactPoint1;
+        Vector3 lTriangleNormal2;
+        Vector3 lContactNormal2;
+        Vector3Plus lSphereContactPoint2;
+        Vector3Plus lTriangleContactPoint2;
+        Vector3 lTriangleNormal3;
+        Vector3 lContactNormal3;
+        Vector3Plus lSphereContactPoint3;
+        Vector3Plus lTriangleContactPoint3;
 
-        const f32 lfTriX = static_cast<f32>(mTriangleOffset.GetX());
-        const f32 lfTriY = static_cast<f32>(mTriangleOffset.GetY());
-        const f32 lfTriZ = static_cast<f32>(mTriangleOffset.GetZ());
-        const f32 lfTriScale = mfTriangleScale;
-        const f32 lfTriXPlusScale = lfTriScale + lfTriX;
-        const f32 lfTriZPlusScale = lfTriScale + lfTriZ;
+        CgsGeometric::SweptSphere lTestSphere;
+        lTestSphere.Set(Vector3(rw::math::vpu::GetVecFloat_Half(), rw::math::vpu::GetVecFloat_One(), rw::math::vpu::GetVecFloat_Half()), rw::math::vpu::GetVecFloat_Half(),
+                        rw::math::vpu::Normalize(Vector3(0.0f, -1.0f, 0.0f)), rw::math::vpu::GetVecFloat_One());
 
         CgsGeometric::Triangle4 lTriangles;
-        lTriangles.mVertex0X.Set(lfTriX, lfTriX, lfTriX, lfTriX);
-        lTriangles.mVertex0Y.Set(lfTriY, lfTriY, lfTriY, lfTriY);
-        lTriangles.mVertex0Z.Set(lfTriZ, lfTriZ, lfTriZ, lfTriZ);
-        lTriangles.mVertex1X.Set(lfTriX, lfTriX, lfTriX, lfTriX);
-        lTriangles.mVertex1Y.Set(lfTriY, lfTriY, lfTriY, lfTriY);
-        lTriangles.mVertex1Z.Set(lfTriZPlusScale, lfTriZPlusScale, lfTriZPlusScale, lfTriZPlusScale);
-        lTriangles.mVertex2X.Set(lfTriXPlusScale, lfTriXPlusScale, lfTriXPlusScale, lfTriXPlusScale);
-        lTriangles.mVertex2Y.Set(lfTriY, lfTriY, lfTriY, lfTriY);
-        lTriangles.mVertex2Z.Set(lfTriZ, lfTriZ, lfTriZ, lfTriZ);
-        lTriangles.mValidMasks.mV = __vspltisw(-1);
+        lTriangles.mVertex0X.Set(mTriangleOffset.GetX(), mTriangleOffset.GetX(), mTriangleOffset.GetX(), mTriangleOffset.GetX());
+        lTriangles.mVertex0Y.Set(mTriangleOffset.GetY(), mTriangleOffset.GetY(), mTriangleOffset.GetY(), mTriangleOffset.GetY());
+        lTriangles.mVertex0Z.Set(mTriangleOffset.GetZ(), mTriangleOffset.GetZ(), mTriangleOffset.GetZ(), mTriangleOffset.GetZ());
+        lTriangles.mVertex1X.Set(mTriangleOffset.GetX(), mTriangleOffset.GetX(), mTriangleOffset.GetX(), mTriangleOffset.GetX());
+        lTriangles.mVertex1Y.Set(mTriangleOffset.GetY(), mTriangleOffset.GetY(), mTriangleOffset.GetY(), mTriangleOffset.GetY());
+        lTriangles.mVertex1Z.Set(mTriangleOffset.GetZ() + mfTriangleScale, mTriangleOffset.GetZ() + mfTriangleScale,
+                                 mTriangleOffset.GetZ() + mfTriangleScale, mTriangleOffset.GetZ() + mfTriangleScale);
+        lTriangles.mVertex2X.Set(mTriangleOffset.GetX() + mfTriangleScale, mTriangleOffset.GetX() + mfTriangleScale,
+                                 mTriangleOffset.GetX() + mfTriangleScale, mTriangleOffset.GetX() + mfTriangleScale);
+        lTriangles.mVertex2Y.Set(mTriangleOffset.GetY(), mTriangleOffset.GetY(), mTriangleOffset.GetY(), mTriangleOffset.GetY());
+        lTriangles.mVertex2Z.Set(mTriangleOffset.GetZ(), mTriangleOffset.GetZ(), mTriangleOffset.GetZ(), mTriangleOffset.GetZ());
+        lTriangles.mValidMasks.SetFalse();
+        lTriangles.mValidMasks = rw::math::vpu::Not(lTriangles.mValidMasks);
         lTriangles.mSurfaceTags.SetZero();
         lTriangles.mEdge0Cosigns.SetZero();
         lTriangles.mEdge1Cosigns.SetZero();
         lTriangles.mEdge2Cosigns.SetZero();
 
-        Vector3 laContactNormals[4];
-        Vector3 laTriangleNormals[4];
-        Vector3Plus laSphereContactPoints[4];
-        Vector3Plus laTriangleContactPoints[4];
-        CgsGeometric::Triangle4::Mask4 lIntersectMask;
+        rw::math::vpu::Mask4 lIntersect;
 
         CgsDev::PerfMonCpu::StartMonitor(siTriangleTestPerfMon);
-        const u64 luStartTime = CgsSystem::GetSystemTimerBaseTime();
-        for (s32 liTest = 0; liTest < miTestsToExecute; ++liTest)
+
+        u64 luStartTicks = CgsSystem::GetSystemTimerBaseTime();
+        for (s32 liIndex = 0; liIndex < miTestsToExecute; ++liIndex)
         {
-            lIntersectMask = CgsGeometric::IntersectTriangle4SweptSphere(
-                lSweptSphere, lTriangles,
-                laContactNormals[0], laTriangleNormals[0], laSphereContactPoints[0], laTriangleContactPoints[0],
-                laContactNormals[1], laTriangleNormals[1], laSphereContactPoints[1], laTriangleContactPoints[1],
-                laContactNormals[2], laTriangleNormals[2], laSphereContactPoints[2], laTriangleContactPoints[2],
-                laContactNormals[3], laTriangleNormals[3], laSphereContactPoints[3], laTriangleContactPoints[3]);
+            lIntersect = CgsGeometric::IntersectTriangle4SweptSphere(
+                lTestSphere, lTriangles,
+                lContactNormal0, lTriangleNormal0, lSphereContactPoint0, lTriangleContactPoint0,
+                lContactNormal1, lTriangleNormal1, lSphereContactPoint1, lTriangleContactPoint1,
+                lContactNormal2, lTriangleNormal2, lSphereContactPoint2, lTriangleContactPoint2,
+                lContactNormal3, lTriangleNormal3, lSphereContactPoint3, lTriangleContactPoint3);
         }
-        const u64 luElapsedTicks = CgsSystem::GetSystemTimerBaseTime() - luStartTime;
-        const u64 luTimerFrequency = CgsSystem::GetSystemTimerFrequency();
-        const u64 luElapsedScaled = luElapsedTicks * 3200000000ULL;
-        const u64 luTotalCycles = luElapsedScaled / luTimerFrequency;
-        miTotalCycles = static_cast<s32>(static_cast<u32>(luTotalCycles));
+
+        u64 luTicksToComplete = CgsSystem::GetSystemTimerBaseTime() - luStartTicks;
+        u64 luTotalCycles = luTicksToComplete * 3200000000u / CgsSystem::GetSystemTimerFrequency();
+        miTotalCycles = static_cast<s32>(luTotalCycles);
         miCyclesPerCall = miTotalCycles / miTestsToExecute;
         miCyclesPerTriangle = miCyclesPerCall / 4;
+
         CgsDev::PerfMonCpu::StopMonitor(siTriangleTestPerfMon);
 
-        const Vector3 lSpherePosition = Vector3(lSpherePositionAndRadius.mV);
-        const Vector3 lSphereWorldPosition(__vaddfp(lSpherePosition.mV, mInitialCameraPosition.mV));
-        lpRender->DrawSphere(lSphereWorldPosition, static_cast<f32>(lSpherePositionAndRadius.GetPlus()),
-            rw::RGBA(0xFFu, 0x00u, 0x00u, 0x64u)); // ARTIST r5 = 0x640000FF
-
+        lpDisplay->DrawSphere(lTestSphere.GetPosition() + mInitialCameraPosition, lTestSphere.GetRadius(), rw::RGBA(255, 0, 0, 100));
         if (mbDrawPadding)
         {
-            lpRender->DrawSphere(lSphereWorldPosition, mfPadding,
-                rw::RGBA(0x00u, 0xFFu, 0xFFu, 0x63u)); // ARTIST r5 = 0x63FFFF00
+            lpDisplay->DrawSphere(lTestSphere.GetPosition() + mInitialCameraPosition, lTestSphere.GetRadius() + mfPadding, rw::RGBA(0, 255, 0, 100));
         }
 
-        Vector3 lTriangleVertex0(lfTriX, lfTriY, lfTriZ);
-        lTriangleVertex0.mV.v[3] = lfTriX;
-        Vector3 lTriangleVertex1(lfTriX, lfTriY, lfTriZPlusScale);
-        lTriangleVertex1.mV.v[3] = lfTriX;
-        Vector3 lTriangleVertex2(lfTriXPlusScale, lfTriY, lfTriZ);
-        lTriangleVertex2.mV.v[3] = lfTriXPlusScale;
-
-        DrawTriangle(lpRender, mInitialCameraPosition, lTriangleVertex0, lTriangleVertex1, lTriangleVertex2,
-            BroadcastMaskLane(lIntersectMask.mV.v[0]),
-            Vector3(laSphereContactPoints[0].mV), Vector3(laTriangleContactPoints[0].mV));
-        DrawTriangle(lpRender, mInitialCameraPosition, lTriangleVertex0, lTriangleVertex1, lTriangleVertex2,
-            BroadcastMaskLane(lIntersectMask.mV.v[1]),
-            Vector3(laSphereContactPoints[1].mV), Vector3(laTriangleContactPoints[1].mV));
-        DrawTriangle(lpRender, mInitialCameraPosition, lTriangleVertex0, lTriangleVertex1, lTriangleVertex2,
-            BroadcastMaskLane(lIntersectMask.mV.v[2]),
-            Vector3(laSphereContactPoints[2].mV), Vector3(laTriangleContactPoints[2].mV));
-        DrawTriangle(lpRender, mInitialCameraPosition, lTriangleVertex0, lTriangleVertex1, lTriangleVertex2,
-            BroadcastMaskLane(lIntersectMask.mV.v[3]),
-            Vector3(laSphereContactPoints[3].mV), Vector3(laTriangleContactPoints[3].mV));
+        DrawTriangle(lpDisplay, mInitialCameraPosition,
+                     Vector3(lTriangles.mVertex0X.X(), lTriangles.mVertex0Y.X(), lTriangles.mVertex0Z.X()),
+                     Vector3(lTriangles.mVertex1X.X(), lTriangles.mVertex1Y.X(), lTriangles.mVertex1Z.X()),
+                     Vector3(lTriangles.mVertex2X.X(), lTriangles.mVertex2Y.X(), lTriangles.mVertex2Z.X()),
+                     lIntersect.GetX(), lSphereContactPoint0.GetVector3(), lTriangleContactPoint0.GetVector3());
+        DrawTriangle(lpDisplay, mInitialCameraPosition,
+                     Vector3(lTriangles.mVertex0X.Y(), lTriangles.mVertex0Y.Y(), lTriangles.mVertex0Z.Y()),
+                     Vector3(lTriangles.mVertex1X.Y(), lTriangles.mVertex1Y.Y(), lTriangles.mVertex1Z.Y()),
+                     Vector3(lTriangles.mVertex2X.Y(), lTriangles.mVertex2Y.Y(), lTriangles.mVertex2Z.Y()),
+                     lIntersect.GetY(), lSphereContactPoint1.GetVector3(), lTriangleContactPoint1.GetVector3());
+        DrawTriangle(lpDisplay, mInitialCameraPosition,
+                     Vector3(lTriangles.mVertex0X.Z(), lTriangles.mVertex0Y.Z(), lTriangles.mVertex0Z.Z()),
+                     Vector3(lTriangles.mVertex1X.Z(), lTriangles.mVertex1Y.Z(), lTriangles.mVertex1Z.Z()),
+                     Vector3(lTriangles.mVertex2X.Z(), lTriangles.mVertex2Y.Z(), lTriangles.mVertex2Z.Z()),
+                     lIntersect.GetZ(), lSphereContactPoint2.GetVector3(), lTriangleContactPoint2.GetVector3());
+        // ARTIST passes the third lane's result for the fourth triangle too (0x828C33DC, 0x828C3444).
+        DrawTriangle(lpDisplay, mInitialCameraPosition,
+                     Vector3(lTriangles.mVertex0X.W(), lTriangles.mVertex0Y.W(), lTriangles.mVertex0Z.W()),
+                     Vector3(lTriangles.mVertex1X.W(), lTriangles.mVertex1Y.W(), lTriangles.mVertex1Z.W()),
+                     Vector3(lTriangles.mVertex2X.W(), lTriangles.mVertex2Y.W(), lTriangles.mVertex2Z.W()),
+                     lIntersect.GetZ(), lSphereContactPoint3.GetVector3(), lTriangleContactPoint3.GetVector3());
     }
 
-    // @ X360 0x828C2560. Walk each used cache slot and its cached Triangle4 batches, drawing
-    // only lanes whose validity mask is nonzero. GetTrianglesForCachedObject retains the target
-    // cache-allocation assert, including for a used slot with no cached batches.
-    void SceneManagerDebugComponent::DrawCachedObjectTriangles(CgsDev::Debug3DImmediateRender* lpRender)
+    // ARTIST 0x828C2560 (DWARF :320). The cached triangles of every used slot: each batch of four is transposed into its corners and the lanes
+    // in use are drawn.
+    void SceneManagerDebugComponent::DrawCachedObjectTriangles(CgsDev::Debug3DImmediateRender* lpDisplay)
     {
-        const TriangleCacheManager& lrCache = mpSceneManagerModule->mTriangleCacheManager;
-        const rw::RGBA lColour(0x00u, 0x00u, 0xFFu, 0x80u); // ARTIST dword_82F33FC0 = 0x80FF0000
+        const TriangleCacheManager* lpTriCacheManager = &mpSceneManagerModule->mTriangleCacheManager;
+        s32 liUsedSlot;
 
-        for (s32 liSlot = 0; liSlot < static_cast<s32>(KU_MAX_CACHED_OBJECTS); ++liSlot)
+        for (liUsedSlot = lpTriCacheManager->mUsedCacheSlots.GetFirstNonZeroBit();
+             liUsedSlot >= 0;
+             liUsedSlot = lpTriCacheManager->mUsedCacheSlots.GetNextNonZeroBit(liUsedSlot))
         {
-            if (!lrCache.mUsedCacheSlots.IsBitSet(static_cast<u32>(liSlot)))
-                continue;
+            CacheSlot* lpCacheSlot = &lpTriCacheManager->mpaCachedObjectSlots[liUsedSlot];
+            s16 luTriangle;
+            const CgsGeometric::Triangle4* lpaTriangles = lpTriCacheManager->GetTrianglesForCachedObject(liUsedSlot);
 
-            const CacheSlot& lrSlot = lrCache.mpaCachedObjectSlots[liSlot];
-            const CgsGeometric::Triangle4* lpaBatches = lrCache.GetTrianglesForCachedObject(liSlot);
-            for (s32 liBatch = 0; liBatch < lrSlot.miNumCachedTriangleBatches; ++liBatch)
+            for (luTriangle = 0; luTriangle < lpCacheSlot->miNumCachedTriangleBatches; ++luTriangle)
             {
-                const CgsGeometric::Triangle4& lrBatch = lpaBatches[liBatch];
-                for (s32 liLane = 0; liLane < 4; ++liLane)
-                {
-                    if (lrBatch.mValidMasks.mV.v[liLane] == 0.0f)
-                        continue;
+                const CgsGeometric::Triangle4* lpTriangles = &lpaTriangles[luTriangle];
 
-                    // ARTIST builds each world-space point as {x, y, z, 1}; retain that
-                    // homogeneous lane when gathering the three SoA coordinates.
-                    Vector3 lvVertex0(
-                        lrBatch.mVertex0X.mV.v[liLane],
-                        lrBatch.mVertex0Y.mV.v[liLane],
-                        lrBatch.mVertex0Z.mV.v[liLane]);
-                    lvVertex0.mV.v[3] = 1.0f;
-                    Vector3 lvVertex1(
-                        lrBatch.mVertex1X.mV.v[liLane],
-                        lrBatch.mVertex1Y.mV.v[liLane],
-                        lrBatch.mVertex1Z.mV.v[liLane]);
-                    lvVertex1.mV.v[3] = 1.0f;
-                    Vector3 lvVertex2(
-                        lrBatch.mVertex2X.mV.v[liLane],
-                        lrBatch.mVertex2Y.mV.v[liLane],
-                        lrBatch.mVertex2Z.mV.v[liLane]);
-                    lvVertex2.mV.v[3] = 1.0f;
-                    DrawCachedTriangle(lpRender, lvVertex0, lvVertex1, lvVertex2, lColour);
+                rw::math::vpu::Matrix44 lAOSVertex1(lpTriangles->mVertex0X, lpTriangles->mVertex0Y, lpTriangles->mVertex0Z, rw::math::vpu::GetVector4_One());
+                rw::math::vpu::Matrix44 lAOSVertex2(lpTriangles->mVertex1X, lpTriangles->mVertex1Y, lpTriangles->mVertex1Z, rw::math::vpu::GetVector4_One());
+                rw::math::vpu::Matrix44 lAOSVertex3(lpTriangles->mVertex2X, lpTriangles->mVertex2Y, lpTriangles->mVertex2Z, rw::math::vpu::GetVector4_One());
+
+                rw::math::vpu::Matrix44 lVertex1 = rw::math::vpu::Transpose(lAOSVertex1);
+                rw::math::vpu::Matrix44 lVertex2 = rw::math::vpu::Transpose(lAOSVertex2);
+                rw::math::vpu::Matrix44 lVertex3 = rw::math::vpu::Transpose(lAOSVertex3);
+
+                if (lpTriangles->mValidMasks.GetX().GetBool())
+                {
+                    DrawCachedTriangle(lpDisplay, Vector3(lVertex1.xAxis.X(), lVertex1.xAxis.Y(), lVertex1.xAxis.Z()), Vector3(lVertex2.xAxis.X(), lVertex2.xAxis.Y(), lVertex2.xAxis.Z()), Vector3(lVertex3.xAxis.X(), lVertex3.xAxis.Y(), lVertex3.xAxis.Z()),
+                                       K_CACHED_TRIANGLE_COLOUR);
+                }
+                if (lpTriangles->mValidMasks.GetY().GetBool())
+                {
+                    DrawCachedTriangle(lpDisplay, Vector3(lVertex1.yAxis.X(), lVertex1.yAxis.Y(), lVertex1.yAxis.Z()), Vector3(lVertex2.yAxis.X(), lVertex2.yAxis.Y(), lVertex2.yAxis.Z()), Vector3(lVertex3.yAxis.X(), lVertex3.yAxis.Y(), lVertex3.yAxis.Z()),
+                                       K_CACHED_TRIANGLE_COLOUR);
+                }
+                if (lpTriangles->mValidMasks.GetZ().GetBool())
+                {
+                    DrawCachedTriangle(lpDisplay, Vector3(lVertex1.zAxis.X(), lVertex1.zAxis.Y(), lVertex1.zAxis.Z()), Vector3(lVertex2.zAxis.X(), lVertex2.zAxis.Y(), lVertex2.zAxis.Z()), Vector3(lVertex3.zAxis.X(), lVertex3.zAxis.Y(), lVertex3.zAxis.Z()),
+                                       K_CACHED_TRIANGLE_COLOUR);
+                }
+                if (lpTriangles->mValidMasks.GetW().GetBool())
+                {
+                    DrawCachedTriangle(lpDisplay, Vector3(lVertex1.wAxis.X(), lVertex1.wAxis.Y(), lVertex1.wAxis.Z()), Vector3(lVertex2.wAxis.X(), lVertex2.wAxis.Y(), lVertex2.wAxis.Z()), Vector3(lVertex3.wAxis.X(), lVertex3.wAxis.Y(), lVertex3.wAxis.Z()),
+                                       K_CACHED_TRIANGLE_COLOUR);
                 }
             }
         }

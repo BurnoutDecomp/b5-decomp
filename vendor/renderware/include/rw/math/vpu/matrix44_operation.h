@@ -186,7 +186,7 @@ namespace vpu
     }
 
     // DecFIGS matrix44_operation_inline.h:304 `extern Vector3 TransformVector(Vector3, Matrix44)` (always_inline in the SDK): the vector's lanes
-    // splat and multiply-add the matrix rows. ARTIST expands it in cParticleEmitter::ParticleBuild (0x82910A80..0x82910AA8); the first product is a vmaddfp onto zero.
+    // splat and multiply-add the matrix rows. ARTIST expands it in cParticleEmitter::ParticleBuild (0x82910A80..0x82910AB0) and in DrawPolySoupPoly (0x828B42B0..0x828B42C4); the first product is a vmulfp.
     __forceinline Vector3 TransformVector(Vector3::InParam vec, Matrix44::InParam matrix)
     {
         __vector4 result, xSplat, ySplat, zSplat;
@@ -194,7 +194,7 @@ namespace vpu
         xSplat = __vspltw(inVec, 0);
         ySplat = __vspltw(inVec, 1);
         zSplat = __vspltw(inVec, 2);
-        result = __vmaddfp(matrix.xAxis.mV, xSplat, __vspltisw(0));
+        result = __vmulfp(matrix.xAxis.mV, xSplat);
         result = __vmaddfp(matrix.yAxis.mV, ySplat, result);
         result = __vmaddfp(matrix.zAxis.mV, zSplat, result);
         return Vector3(result);

@@ -11,22 +11,6 @@
 namespace CgsGeometric
 {
     // ------------------------------------------------------------------------
-    // GetAOSTriangle @ 0x825B2808: lane liTriangleIndex of every component row, gathered into the three vertices and the
-    // three edge cosines, and the unit normal of (vertex1 - vertex0) x (vertex2 - vertex1).
-    // ------------------------------------------------------------------------
-    void Triangle4::GetAOSTriangle(s32 liTriangleIndex, AOSTriangle* lpTriangleOut) const
-    {
-        lpTriangleOut->mVertex0 = Vector3(mVertex0X.GetComponent(liTriangleIndex), mVertex0Y.GetComponent(liTriangleIndex), mVertex0Z.GetComponent(liTriangleIndex));
-        lpTriangleOut->mVertex1 = Vector3(mVertex1X.GetComponent(liTriangleIndex), mVertex1Y.GetComponent(liTriangleIndex), mVertex1Z.GetComponent(liTriangleIndex));
-        lpTriangleOut->mVertex2 = Vector3(mVertex2X.GetComponent(liTriangleIndex), mVertex2Y.GetComponent(liTriangleIndex), mVertex2Z.GetComponent(liTriangleIndex));
-        lpTriangleOut->mfEdgeCosine0 = mEdge0Cosigns.GetComponent(liTriangleIndex);
-        lpTriangleOut->mfEdgeCosine1 = mEdge1Cosigns.GetComponent(liTriangleIndex);
-        lpTriangleOut->mfEdgeCosine2 = mEdge2Cosigns.GetComponent(liTriangleIndex);
-        lpTriangleOut->mNormal = rw::math::vpu::Normalize(rw::math::vpu::Cross(lpTriangleOut->mVertex1 - lpTriangleOut->mVertex0,
-                                                                              lpTriangleOut->mVertex2 - lpTriangleOut->mVertex1));
-    }
-
-    // ------------------------------------------------------------------------
     // AOSTriangle::IsValid @ 0x825BD208
     // DWARF CgsTriangle4.h:147, local lbIsValid :149; PS3 lines :151..:178. Every test is evaluated and folded with `and`.
     // The cosine limits are ARTIST's -1.1f (0x82092E7C), 1.1f (0x82004A1C) and 2.1f (0x82092E78).

@@ -3,6 +3,8 @@
 
 #include "types.hpp"
 #include "BrnCommonTypes.h"   // Vector3 / Vector4 / VecFloat (rw::math::vpu aliases)
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // IsUsed's assert
+#define CGS_ARTIST_FILE_CGSTRIANGLE4_H "..\\..\\..\\GameShared\\GameClasses\\Geometric/Primitives/CgsTriangle4.h"   // 0x8208FC10
 
 // ============================================================================
 // GameShared/GameClasses/Geometric/Primitives/CgsTriangle4.h
@@ -85,10 +87,28 @@ namespace CgsGeometric
         Vector4 mEdge1Cosigns; // +0xC0
         Vector4 mEdge2Cosigns; // +0xD0
 
-        // Extract triangle `liLane` (0..3) out of the SoA batch into roOut,
-        // computing the unit face normal from the two edges and copying the
-        // per-lane edge cosines. (Body @ 0x825B2808.)
-        void GetAOSTriangle(s32 liTriangleIndex, AOSTriangle* lpTriangleOut) const;
+        // DWARF :85 (body :127..:132): the valid mask of one triangle, read as a runtime lane. Header-inline: ARTIST expands it in
+        // TestPolySoupSweptSphereCollision (0x828B3A08..0x828B3A3C) and TestPolySoupBoxCollision (0x828C0774..0x828C07AC).
+        rw::math::vpu::MaskScalar IsUsed(s32 liIndex) const
+        {
+            CGS_ASSERT_AT(liIndex < 4, "liIndex < 4", CGS_ARTIST_FILE_CGSTRIANGLE4_H, 131);
+            return rw::math::vpu::MaskScalar(__vperm(mValidMasks.mV, mValidMasks.mV, __vspltw(__lvsl(0, 4 * liIndex), 0)));
+        }
+
+        // DWARF :90, ARTIST 0x825B2808: lane liTriangleIndex of every component row, gathered into the three vertices and the three edge
+        // cosines, and the unit normal of (vertex1 - vertex0) x (vertex2 - vertex1). Header-inline: the callers in the scene manager keep the
+        // vertices in registers over the draw calls (0x828B3A64..0x828B3AE4), so they see that this body does not keep the pointer.
+        void GetAOSTriangle(s32 liTriangleIndex, AOSTriangle* lpTriangleOut) const
+        {
+            lpTriangleOut->mVertex0 = Vector3(mVertex0X.GetComponent(liTriangleIndex), mVertex0Y.GetComponent(liTriangleIndex), mVertex0Z.GetComponent(liTriangleIndex));
+            lpTriangleOut->mVertex1 = Vector3(mVertex1X.GetComponent(liTriangleIndex), mVertex1Y.GetComponent(liTriangleIndex), mVertex1Z.GetComponent(liTriangleIndex));
+            lpTriangleOut->mVertex2 = Vector3(mVertex2X.GetComponent(liTriangleIndex), mVertex2Y.GetComponent(liTriangleIndex), mVertex2Z.GetComponent(liTriangleIndex));
+            lpTriangleOut->mfEdgeCosine0 = mEdge0Cosigns.GetComponent(liTriangleIndex);
+            lpTriangleOut->mfEdgeCosine1 = mEdge1Cosigns.GetComponent(liTriangleIndex);
+            lpTriangleOut->mfEdgeCosine2 = mEdge2Cosigns.GetComponent(liTriangleIndex);
+            lpTriangleOut->mNormal = rw::math::vpu::Normalize(rw::math::vpu::Cross(lpTriangleOut->mVertex1 - lpTriangleOut->mVertex0,
+                                                                                  lpTriangleOut->mVertex2 - lpTriangleOut->mVertex1));
+        }
 
         // Debug-only batch validation (declared to match the DWARF class shape;
         // bodied in its own TU).
@@ -99,5 +119,7 @@ namespace CgsGeometric
     // 0x82C4C780 splats 0.001f (0x82013F90).
     const VecFloat K_TRIANGLE_NORMAL_TOLERANCE(0.001f);
 }
+
+#undef CGS_ARTIST_FILE_CGSTRIANGLE4_H
 
 #endif // CGS_TRIANGLE4_H

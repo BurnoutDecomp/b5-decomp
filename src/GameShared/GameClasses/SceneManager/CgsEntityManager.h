@@ -53,6 +53,8 @@
 #include "GameShared/GameClasses/Containers/CgsObjectPool.h"          // ObjectPool<T,N,TIndex>
 #include "GameShared/GameClasses/SceneManager/CgsVolumeInstance.h"    // VolumeInstance (pooled by value)
 
+namespace rw { namespace collision { class Volume; } }   // DebugRenderVolume's parameter
+
 namespace CgsSceneManager
 {
     class VolumeManager;
@@ -270,6 +272,8 @@ namespace CgsSceneManager
         // @ 0x828BA180 (DWARF h:231, body CgsEntityManager.cpp:299) -- unlink a
         // volume-instance slot from its owning entity's chain and drop the entity's count.
         void RemoveVolumeInstanceFromEntity(s32 liVolumeInstanceIndex);
+        // DWARF h:236 (body CgsEntityManager.cpp:375). No caller is left in ARTIST, which drops the body and keeps its constant.
+        void DebugRenderVolume(const rw::collision::Volume* lpVolume, const rw::math::vpu::Matrix44Affine& lWorldSpaceTransform);
 
     private:
         // DWARF h:239-248 (member order verbatim). The element arrays are shared by

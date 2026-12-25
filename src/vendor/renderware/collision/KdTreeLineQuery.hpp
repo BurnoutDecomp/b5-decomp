@@ -94,30 +94,16 @@ struct KdTreeLineQuery : public KdTreeLineQueryBase
         return 1;
     }
 
+    // The rest of the leaf at once: ARTIST takes one off the count and adds it back (0x828C82A8, 0x828C82B4).
     __forceinline u32 GetNext(u32& entry, u32& count)
     {
-        while (m_leafCount == 0)
+        if (GetNext(entry))
         {
-            for (;;)
-            {
-                if (m_top == 0)
-                {
-                    return 0;
-                }
-                if (m_stack[m_top - 1].m_nodeRef.muContent != rwcKDTREE_BRANCH_NODE)
-                {
-                    break;
-                }
-                ProcessBranchNode();
-            }
-            --m_top;
-            m_leafCount = m_stack[m_top].m_nodeRef.muContent;
-            m_nextEntry = m_stack[m_top].m_nodeRef.muIndex;
+            count = m_leafCount + 1;
+            m_leafCount = 0;
+            return 1;
         }
-        entry = m_nextEntry++;
-        count = m_leafCount;
-        m_leafCount = 0;
-        return 1;
+        return 0;
     }
 };
 
@@ -146,6 +132,41 @@ inline void KdTreeLineQuery::ClipEnd(f32 lfFarParam)
         }
     }
     m_top = luSurvivors;
+}
+
+// The outer constructor expands the base's.
+__forceinline KdTreeLineQueryBase::KdTreeLineQueryBase(const KDTree* lpKdTree, math::vpu::Vector3 lStart,
+                                               math::vpu::Vector3 lEnd, f32 lfFatness)
+    : m_kdtree(lpKdTree)
+    , m_lineClipper(lStart, lEnd, math::vpu::Vector3(lfFatness, lfFatness, lfFatness), lpKdTree->mBBox)
+    , m_leafCount(0)
+    , m_nextEntry(0)
+{
+    m_stack[0].m_pa = 0.0f;
+    m_stack[0].m_pb = 1.0f;
+    if (!m_lineClipper.ClipToAABBox(m_stack[0].m_pa, m_stack[0].m_pb, m_kdtree->mBBox))
+    {
+        m_top = 0;
+    }
+    else if (lpKdTree->muNumBranchNodes > 0)
+    {
+        m_stack[0].m_nodeRef.muContent = 0xFFFFFFFFu;
+        m_stack[0].m_nodeRef.muIndex = 0;
+        m_top = 1;
+    }
+    else
+    {
+        m_leafCount = lpKdTree->muNumEntries;
+        m_nextEntry = 0;
+        m_top = 0;
+    }
+}
+
+// ARTIST 0x828AEE80, header-inline: ComputeLineTestFine keeps the query's fields in registers across its calls (0x828C80A0), so it sees this body.
+inline KdTreeLineQuery::KdTreeLineQuery(const KDTree* lpKdTree, math::vpu::Vector3 lStart,
+                               math::vpu::Vector3 lEnd, f32 lfFatness)
+    : KdTreeLineQueryBase(lpKdTree, lStart, lEnd, lfFatness)
+{
 }
 
 } // namespace collision

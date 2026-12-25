@@ -115,7 +115,31 @@ inline Matrix44 Transpose(Matrix44::InParam m)
 // =====================================================================================
 
 Matrix44 Inverse(Matrix44::InParam m, VecFloat& determinant);  // FLAGGED: _asmInverse VMX pipeline
-Matrix44 Matrix44FromAxisRotationAngle(Vector3::InParam axis, VecFloat::InParam angle); // FLAGGED: SinCos + VecFloat ops
+
+// DWARF matrix44_operation_platform_inline.h:146..:158 (s, c, t, tx..tz, sx..sz, zero, one). ARTIST expands it twice in
+// TriangleCollisionDebugComponent::DrawPolySoupPoly (0x828B4074..0x828B4298, 0x828B43E0..0x828B460C): the elements go through the stack
+// as floats into the sixteen-float constructor.
+__forceinline Matrix44 Matrix44FromAxisRotationAngle(Vector3::InParam axis, VecFloat::InParam angle)
+{
+    VecFloat s, c;
+    SinCos(angle, s, c);
+
+    VecFloat t = GetVecFloat_One() - c;
+    VecFloat tx = t * axis.GetX();
+    VecFloat ty = t * axis.GetY();
+    VecFloat tz = t * axis.GetZ();
+    VecFloat sx = s * axis.GetX();
+    VecFloat sy = s * axis.GetY();
+    VecFloat sz = s * axis.GetZ();
+
+    const VecFloat zero = GetVecFloat_Zero();
+    const VecFloat one = GetVecFloat_One();
+
+    return Matrix44(static_cast<float>(tx * axis.GetX() + c), static_cast<float>(tx * axis.GetY() + sz), static_cast<float>(tx * axis.GetZ() - sy), static_cast<float>(zero),
+                    static_cast<float>(ty * axis.GetX() - sz), static_cast<float>(ty * axis.GetY() + c), static_cast<float>(ty * axis.GetZ() + sx), static_cast<float>(zero),
+                    static_cast<float>(tz * axis.GetX() + sy), static_cast<float>(tz * axis.GetY() - sx), static_cast<float>(tz * axis.GetZ() + c), static_cast<float>(zero),
+                    static_cast<float>(zero), static_cast<float>(zero), static_cast<float>(zero), static_cast<float>(one));
+}
 
 }
 }

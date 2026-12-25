@@ -100,7 +100,7 @@ namespace CgsSceneManager
         // the event/output buffer payload types are taken by pointer only.
         void ComputeLineTestFine(const InEventLineTestFine* lpQuery,
                                  OutEventLineTestFineResult* lpOutResult,
-                                 void* lpResultsOut);
+                                 FineIntersectionTestIO::OutputBuffer::LineTestIntersectionArray* lpResultsOut);
         void ComputeLineTestNearest(const InEventLineTestNearest* lpQuery,
                                     OutEventLineTestNearestResult* lpOutResult);
         void ComputeVolumeTestDeepest(const InEventVolumeTestDeepest* lpQuery,

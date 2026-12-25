@@ -542,7 +542,7 @@ namespace CgsSceneManager
             LooseOctreeNode* lpChildren = &mpNodes[luFirstChildIndex];
             LooseOctreeNodeEntityInfo* lpChildrenEntityInfo = &mpNodesEntityInfo[luFirstChildIndex];
 
-            for (u32 luI = 0; luI < KU_NUM_SUBNODES; ++luI)
+            for (s32 luI = 0; luI < KU_NUM_SUBNODES; ++luI)
             {
                 LooseOctreeNode* lpChildNode = &lpChildren[luI];
                 if ((lpChildNode->muFlags & KU_OCTREE_NODE_FLAG_NEEDS_UPDATE) != 0)
@@ -1631,18 +1631,6 @@ namespace CgsSceneManager
         return lbResult;
     }
 
-    namespace
-    {
-        // A VMX compare-result lane reads as set when it is not +0.0 -- the console's
-        // `vspltw ; vcmpeqfp128. lane, 0.0` skip, which for an all-ones / zero mask is the bit test.
-        inline bool Mask4LaneSet(const rw::math::vpu::Mask4& lrMask, u32 luLane)
-        {
-            u32 luBits;
-            std::memcpy(&luBits, &(&lrMask.mV.x)[luLane], sizeof(u32));
-            return luBits != 0u;
-        }
-    }
-
     // @ 0x828CA5F8 -- LineTestOptimized (DWARF CgsLooseOctree.cpp:1311 .. :1336, 128 insns; locals lParams :1311, lDiff :1317,
     // lEffectivelyZeroVal :1330, lInvEffectivelyZeroVal :1331, lReciprocal :1332, lEffectivelyZeroGT :1333,
     // lEffectivelyZeroLT :1334, lEffectivelyZero :1336).
@@ -1703,134 +1691,138 @@ namespace CgsSceneManager
         return false;
     }
 
-    // @ 0x828BCF50 -- LineTestRecursive (DWARF CgsLooseOctree.cpp:1654, const, 731 insns).
-    //
-    // ONE NODE'S OWN ENTITIES (0x828BCF7C..0x828BD4F0), when the node's type mask meets the query's:
-    //   the chain is walked CountElements() times from the list head (0x828BCFEC..0x828BD328); an entity
-    //   whose link mask meets the query's is filed into a four-slot batch -- its index recovered from
-    //   the link address (CalcEntityIndex, "luIndex < (uint32_t)KI_MAX_NUM_ENTITIES",
-    //   CgsSpatialPartition.h:417) and its bounding sphere copied in (GetEntityBoundingSphere,
-    //   "lu16Index < KI_MAX_NUM_ENTITIES", :400);
-    //   a FULL batch runs TestLineSphere4 (:172) at once and pushes the hit lanes 0..3 in order
-    //   (0x828BD23C..0x828BD2D4), then starts a new batch;
-    //   a partial batch left at the end runs the :305 twin into a 16-byte-aligned stack array and
-    //   pushes its first `count` hit lanes in order (0x828BD4C0..0x828BD4F0).
-    // THE FOUR CHILDREN (0x828BD4F4..0x828BDAA4), when the node has any: a child whose sub-tree type
-    //   mask meets the query's gets its box, centre -/+ {HalfSize, HalfHeight, HalfSize, HalfSize}
-    //   (mParams0.w / mParams1.z, merged by vperm unk_82CDA350 + vrlimi128), and its enable lane
-    //   (vrlimi128 into v124); the others keep the parking box {0 .. 1} (0x828BD54C) and a zero lane.
-    //   One TestLineBoundingBoxAgainstAxisAlignedBox4 against the start and reciprocal, ANDed with the
-    //   enable lanes (vand128 v127, v0, v124), then a recursion into each set lane in child order.
-    void LooseOctree::LineTestRecursive(u16 lu16NodeIndex,
-                                        const SpatialPartition::LineTestRecursiveFuncParams* lpParams) const
+    // ARTIST 0x828BCF50 (DWARF CgsLooseOctree.cpp:1654). The node's own entities, their bounding spheres tested against the segment four at a
+    // time, then the children whose loose box the segment's bounding box meets. A batch is tested as soon as it holds four.
+    void LooseOctree::LineTestRecursive(u16 luNodeIndex, const SpatialPartition::LineTestRecursiveFuncParams* lpParams) const
     {
-        const LooseOctreeNode&          lrNode         = mpNodes[lu16NodeIndex];
-        CoarseQueryResultBuffer<16384>* lpResultBuffer = lpParams->mpResultBufferOut;
+        const LooseOctreeNode* lpNode = &mpNodes[luNodeIndex];                                      // :1656
+        CoarseQueryResultBuffer<16384>* lpResultBufferOut = lpParams->mpResultBufferOut;            // :1658
 
-        if ((lrNode.mxNodeEntityFlags & lpParams->mx32EntityTypeFlags) != 0)
+        Vector3 lLineStart = lpParams->mLineStart;                                                  // :1662
+        Vector3 lLineDir = lpParams->mLineDirection;                                                // :1663
+        VecFloat lLineLength = lpParams->mfLineLength;                                              // :1664
+
+        if ((lpNode->mxNodeEntityFlags & lpParams->mx32EntityTypeFlags) != 0)
         {
-            const s32 liNumElements = lrNode.mEntityList.CountElements();               // cmpwi (signed)
-            if (liNumElements > 0)
+            const SpatialPartitionEntityList* lpEntityList = &lpNode->mEntityList;                  // :1674
+            s32 liCount = lpEntityList->CountElements();                                            // :1677
+            s32 liBufferIndex = 0;                                                                  // :1678
+            s32 liIndex;                                                                            // :1679
+            const SpatialPartitionEntityNode* lpListNode = lpEntityList->GetHead();                 // :1682
+            CgsGeometric::Sphere laBoundingSpheres[16];                                             // :1685
+            u16 laIndices[16];                                                                      // :1686
+            CGS_ALIGN(16) s32 laiResults[16];                                                       // :1687
+
+            for (liIndex = 0; liIndex < liCount; ++liIndex)
             {
-                CGS_ALIGN(16) CgsGeometric::Sphere laBatch[4] = {};                           // sp+0xD0
-                u16 lau16BatchEntities[4] = { 0, 0, 0, 0 };                                // sp+0x60
-                s32 liBatchCount = 0;
-
-                const SpatialPartitionEntityNode* lpListNode = lrNode.mEntityList.GetHead();
-                // The count is trusted, as on the console: the chain is walked CountElements() times, and its
-                // next-link step (0x828BD300..0x828BD31C) turns an end-of-chain 0xFFFF into a null link that the
-                // next pass would dereference. REMOVED 2026-09-25 (REVIEW-J on 335639ce): an invented NOT-X360
-                // guard stood here (stop + assert on a 0xFFFF link). MEASURED never taken with a default-off
-                // counter (BRN_OCTREE_CHAIN_DIAG, not kept) on the camera closure's line walk: sweep cell
-                // fxfu_chainguard_h225_s60_r1 (>= 100 chains, 336000 links) and organic run fxfu_chainguard_organic
-                // 20260925_195356 (>= 100 chains, 170152 links), both exe 340af252 with BRN_FXD2_SCENEQUERY=1 --
-                // 0 guard hits.
-                for (u32 luRemaining = static_cast<u32>(liNumElements); luRemaining != 0; --luRemaining)
+                const SpatialPartitionEntity* lpEntity = lpListNode->GetData();                     // :1693
+                if ((lpEntity->mxTypeFlags & lpParams->mx32EntityTypeFlags) != 0)
                 {
-                    if ((lpParams->mx32EntityTypeFlags & (*lpListNode)->mxTypeFlags) != 0)
-                    {
-                        const u16 lu16Entity = CalcEntityIndex(*lpListNode);
-                        lau16BatchEntities[liBatchCount] = lu16Entity;
-                        laBatch[liBatchCount]            = GetEntityBoundingSphereConst(lu16Entity);
-                        ++liBatchCount;
+                    u16 lu16EntityIndex = CalcEntityIndex(*lpListNode);                             // :1698
+                    const CgsGeometric::Sphere& lEntityBoundingSphere = GetEntityBoundingSphereConst(lu16EntityIndex);   // :1699
 
-                        if (liBatchCount == 4)
+                    laIndices[liBufferIndex] = lu16EntityIndex;
+                    laBoundingSpheres[liBufferIndex] = lEntityBoundingSphere;
+                    ++liBufferIndex;
+
+                    if (liBufferIndex == 4)
+                    {
+                        rw::math::vpu::Mask4 lResult = CgsGeometric::TestLineSphere4(laBoundingSpheres[0], laBoundingSpheres[1], laBoundingSpheres[2], laBoundingSpheres[3],
+                                                                                     lLineStart, lLineDir, lLineLength);   // :1713
+                        if (lResult.GetX().GetBool())
                         {
-                            const rw::math::vpu::Mask4 lHits = CgsGeometric::TestLineSphere4(
-                                laBatch[0], laBatch[1], laBatch[2], laBatch[3],
-                                lpParams->mLineStart, lpParams->mLineDirection, lpParams->mfLineLength);
-                            for (u32 luLane = 0; luLane < 4; ++luLane)
-                            {
-                                if (Mask4LaneSet(lHits, luLane))
-                                {
-                                    lpResultBuffer->PushResult(lau16BatchEntities[luLane]);
-                                }
-                            }
-                            liBatchCount = 0;
+                            lpResultBufferOut->PushResult(laIndices[0]);
                         }
+                        if (lResult.GetY().GetBool())
+                        {
+                            lpResultBufferOut->PushResult(laIndices[1]);
+                        }
+                        if (lResult.GetZ().GetBool())
+                        {
+                            lpResultBufferOut->PushResult(laIndices[2]);
+                        }
+                        if (lResult.GetW().GetBool())
+                        {
+                            lpResultBufferOut->PushResult(laIndices[3]);
+                        }
+                        liBufferIndex = 0;
                     }
-                    lpListNode = lrNode.mEntityList.GetNext(lpListNode);
                 }
+                lpListNode = lpEntityList->GetNext(lpListNode);
+            }
 
-                if (liBatchCount > 0)
+            if (liBufferIndex > 0)
+            {
+                CgsGeometric::TestLineSphere4(laBoundingSpheres[0], laBoundingSpheres[1], laBoundingSpheres[2], laBoundingSpheres[3],
+                                              lLineStart, lLineDir, lLineLength, laiResults);
+                for (liIndex = 0; liIndex < liBufferIndex; ++liIndex)
                 {
-                    CGS_ALIGN(16) s32 laiResults[4];
-                    CgsGeometric::TestLineSphere4(laBatch[0], laBatch[1], laBatch[2], laBatch[3],
-                                                  lpParams->mLineStart, lpParams->mLineDirection,
-                                                  lpParams->mfLineLength, laiResults);
-                    for (s32 liLane = 0; liLane < liBatchCount; ++liLane)
+                    if (laiResults[liIndex] != 0)
                     {
-                        if (laiResults[liLane] != 0)
-                        {
-                            lpResultBuffer->PushResult(lau16BatchEntities[liLane]);
-                        }
+                        lpResultBufferOut->PushResult(laIndices[liIndex]);
                     }
                 }
             }
         }
 
-        const u16 lu16FirstChild = lrNode.muFirstChildIndex;
-        if (lu16FirstChild == KU_INVALID_NODE)
+        if (lpNode->HasChildren())
         {
-            return;
-        }
+            u16 luFirstChildIndex = lpNode->GetFirstChildIndex();                                   // :1754
+            const LooseOctreeNode* lpChildren = &mpNodes[luFirstChildIndex];                        // :1755
+            const LooseOctreeNodeEntityInfo* lpChildrenEntityInfo = &mpNodesEntityInfo[luFirstChildIndex];   // :1757
 
-        CgsGeometric::AxisAlignedBox laChildBoxes[KU_NUM_SUBNODES];
-        bool                         labEnabled[KU_NUM_SUBNODES];
-        for (u32 luChild = 0; luChild < KU_NUM_SUBNODES; ++luChild)
-        {
-            CgsGeometric::AxisAlignedBox& lrBox = laChildBoxes[luChild];
-            lrBox.mMin.mV.x = lrBox.mMin.mV.y = lrBox.mMin.mV.z = lrBox.mMin.mV.w = 0.0f;           // v126
-            lrBox.mMax.mV.x = lrBox.mMax.mV.y = lrBox.mMax.mV.z = lrBox.mMax.mV.w = 1.0f;           // v125
-            labEnabled[luChild] = false;
+            rw::math::vpu::Mask4 lNodesToTest;                                                      // :1761
+            lNodesToTest.SetFalse();
+            rw::math::vpu::Mask4 lTrue = rw::math::vpu::Not(lNodesToTest);                          // :1763
+            rw::math::vpu::Mask4 lResults;                                                          // :1764
+            CgsGeometric::AxisAlignedBox laBoxes[4];                                                // :1765
 
-            const u16 lu16Child = static_cast<u16>(lu16FirstChild + luChild);
-            if ((mpNodesEntityInfo[lu16Child].mxSubTreeEntityFlags & lpParams->mx32EntityTypeFlags) != 0)
+            for (s32 liBoxIndex = 0; liBoxIndex < 4; ++liBoxIndex)                                  // :1769
             {
-                const LooseOctreeNode& lrChild = mpNodes[lu16Child];
-                const f32 lfHalfSize   = lrChild.GetHalfSize().GetFloat();
-                const f32 lfHalfHeight = lrChild.GetHalfHeight().GetFloat();
-                lrBox.mMin.mV.x = lrChild.mPosition.mV.x - lfHalfSize;
-                lrBox.mMin.mV.y = lrChild.mPosition.mV.y - lfHalfHeight;
-                lrBox.mMin.mV.z = lrChild.mPosition.mV.z - lfHalfSize;
-                lrBox.mMin.mV.w = lrChild.mPosition.mV.w - lfHalfSize;
-                lrBox.mMax.mV.x = lrChild.mPosition.mV.x + lfHalfSize;
-                lrBox.mMax.mV.y = lrChild.mPosition.mV.y + lfHalfHeight;
-                lrBox.mMax.mV.z = lrChild.mPosition.mV.z + lfHalfSize;
-                lrBox.mMax.mV.w = lrChild.mPosition.mV.w + lfHalfSize;
-                labEnabled[luChild] = true;
+                laBoxes[liBoxIndex].mMin = rw::math::vpu::GetVector3_Zero();
+                laBoxes[liBoxIndex].mMax = rw::math::vpu::GetVector3_One();
             }
-        }
 
-        const rw::math::vpu::Mask4 lCrossed = CgsGeometric::TestLineBoundingBoxAgainstAxisAlignedBox4(
-            laChildBoxes[0], laChildBoxes[1], laChildBoxes[2], laChildBoxes[3],
-            lpParams->mLineStart, lpParams->mLineEnd, lpParams->mLineReciprocal);
-
-        for (u32 luChild = 0; luChild < KU_NUM_SUBNODES; ++luChild)
-        {
-            if (labEnabled[luChild] && Mask4LaneSet(lCrossed, luChild))
+            if ((lpChildrenEntityInfo[0].mxSubTreeEntityFlags & lpParams->mx32EntityTypeFlags) != 0)
             {
-                LineTestRecursive(static_cast<u16>(lu16FirstChild + luChild), lpParams);
+                lpChildren[0].CalculateBoundingBox(laBoxes[0]);
+                lNodesToTest.SetX(lTrue.GetX());
+            }
+            if ((lpChildrenEntityInfo[1].mxSubTreeEntityFlags & lpParams->mx32EntityTypeFlags) != 0)
+            {
+                lpChildren[1].CalculateBoundingBox(laBoxes[1]);
+                lNodesToTest.SetY(lTrue.GetY());
+            }
+            if ((lpChildrenEntityInfo[2].mxSubTreeEntityFlags & lpParams->mx32EntityTypeFlags) != 0)
+            {
+                lpChildren[2].CalculateBoundingBox(laBoxes[2]);
+                lNodesToTest.SetZ(lTrue.GetZ());
+            }
+            if ((lpChildrenEntityInfo[3].mxSubTreeEntityFlags & lpParams->mx32EntityTypeFlags) != 0)
+            {
+                lpChildren[3].CalculateBoundingBox(laBoxes[3]);
+                lNodesToTest.SetW(lTrue.GetW());
+            }
+
+            lResults = CgsGeometric::TestLineBoundingBoxAgainstAxisAlignedBox4(laBoxes[0], laBoxes[1], laBoxes[2], laBoxes[3],
+                                                                               lpParams->mLineStart, lpParams->mLineEnd, lpParams->mLineReciprocal);
+            lResults = rw::math::vpu::And(lResults, lNodesToTest);
+
+            if (lResults.GetX().GetBool())
+            {
+                LineTestRecursive(luFirstChildIndex, lpParams);
+            }
+            if (lResults.GetY().GetBool())
+            {
+                LineTestRecursive(static_cast<u16>(luFirstChildIndex + 1), lpParams);
+            }
+            if (lResults.GetZ().GetBool())
+            {
+                LineTestRecursive(static_cast<u16>(luFirstChildIndex + 2), lpParams);
+            }
+            if (lResults.GetW().GetBool())
+            {
+                LineTestRecursive(static_cast<u16>(luFirstChildIndex + 3), lpParams);
             }
         }
     }

@@ -35,6 +35,7 @@
 #include "GameShared/GameClasses/SceneManager/CgsEntityManager.h"          // EntityManager::GetVolumeInstance, VolumeInstance
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"                 // gpDebugPrint / gxMessageFilterFlags
 #include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h"  // PerfMonCpu::Start/StopMonitor
+#include "GameSource/SceneManagerConstants.h"                              // KF_DEFAULT_MIN_PADDING
 
 #define CGS_ARTIST_ASSERT_FILE \
     "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\ContactGen/CgsSceneSweeper.cpp"
@@ -628,8 +629,8 @@ void SceneSweeper::UpdateObject(u32 luObjectIndex, const rw::collision::AABBox* 
     // which is what `(a < b) ? a : b` gives for a == the limit. Then vaddfp against the box.
     // DWARF :388/:389 read the box through AABBox's Min()/Max() (no box local). The clamp limits are literals in ARTIST:
     // -0.1f at 0x8200D530 (0xBDCCCCCD, 0x828B6348) and 0.1f at 0x82004014 (0x3DCCCCCD, 0x828B6364).
-    const Vector3 lPaddedMin = lpBox->mMin + rw::math::vpu::Min(Vector3(-0.1f, -0.1f, -0.1f), lPadding);   // -0.1f: 0x8200D530
-    const Vector3 lPaddedMax = lpBox->mMax + rw::math::vpu::Max(Vector3(0.1f, 0.1f, 0.1f), lPadding);   // 0.1f: 0x82004014
+    const Vector3 lPaddedMin = lpBox->mMin + rw::math::vpu::Min(Vector3(-KF_DEFAULT_MIN_PADDING, -KF_DEFAULT_MIN_PADDING, -KF_DEFAULT_MIN_PADDING), lPadding);   // -0.1f: 0x8200D530
+    const Vector3 lPaddedMax = lpBox->mMax + rw::math::vpu::Max(Vector3(KF_DEFAULT_MIN_PADDING, KF_DEFAULT_MIN_PADDING, KF_DEFAULT_MIN_PADDING), lPadding);   // 0.1f: 0x82004014
 
     // ARTIST 0x828B6404..0x828B6558: the message is the RAW padding and box, not the padded values just tested (floats through
     // 0x821F0F40, text through 0x821F01A8; the id in hex through 0x82203EE8 after `stw 1, 4(stream)`).

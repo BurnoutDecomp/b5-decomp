@@ -2,6 +2,7 @@
 
 #include "types.hpp"
 #include <cstddef>
+#include "rw/math/vpu/vector3_operation.h"
 
 // ===========================================================================
 // rw::collision::ClusteredMeshCluster -- one cluster of a RenderWare clustered
@@ -149,6 +150,170 @@ inline void ClusteredMeshCluster::GetGroupAndSurfaceId(u32 offset, const Cluster
     }
     groupID = groupIdTmp;
     surfaceID = surfaceIdTmp;
+}
+
+// The vertex decoder: ARTIST adds the bias with signed saturation and multiplies by the granularity.
+// Get3Vertices, Get4Vertices and GetUnitSize are header inlines, and forced: ARTIST holds no copy of any of them and expands every call
+// (ClusteredMesh::GetUnitBBox 0x82BB17E0, ComputeLineTestFine 0x828C82FC..0x828C8540 and 0x828C89DC..0x828C8A70, ClusteredMesh::GetUnitSize
+// 0x828A9D90).
+__forceinline void ClusteredMeshCluster::Get3Vertices(math::vpu::Vector3* out, u8 v0, u8 v1, u8 v2, const f32& g)
+{
+    using namespace math::vpu;
+    if (muCompressionMode == VERTICES_16BIT_COMPRESSED)
+    {
+        const Vertex16* vert = reinterpret_cast<const Vertex16*>(
+            reinterpret_cast<const u8*>(this) + sizeof(*this) + 2 * sizeof(Vertex16));
+        const VectorIntrinsic zero = __vspltisb(0);
+        const VectorIntrinsic offset = __lvx(this, 16);
+        const VecFloat scale(g);
+        const VectorIntrinsic l0 = __lvlx(&vert[v0].x, 0);
+        const VectorIntrinsic l1 = __lvlx(&vert[v1].x, 0);
+        const VectorIntrinsic l2 = __lvlx(&vert[v2].x, 0);
+        const VectorIntrinsic r0 = __lvrx(&vert[v0].x, 16);
+        const VectorIntrinsic r1 = __lvrx(&vert[v1].x, 16);
+        const VectorIntrinsic r2 = __lvrx(&vert[v2].x, 16);
+        VectorIntrinsic vInt0 = __vor(l0, r0);
+        VectorIntrinsic vInt1 = __vor(l1, r1);
+        VectorIntrinsic vInt2 = __vor(l2, r2);
+        vInt0 = __vmrghh(zero, vInt0);
+        vInt1 = __vmrghh(zero, vInt1);
+        vInt2 = __vmrghh(zero, vInt2);
+        vInt0 = __vaddsws(vInt0, offset);
+        vInt1 = __vaddsws(vInt1, offset);
+        vInt2 = __vaddsws(vInt2, offset);
+        const VectorIntrinsic floatVertex0 = __vcfsx(vInt0, 0);
+        const VectorIntrinsic floatVertex1 = __vcfsx(vInt1, 0);
+        const VectorIntrinsic floatVertex2 = __vcfsx(vInt2, 0);
+        out[0] = Vector3(__vmulfp(floatVertex0, scale.mV));
+        out[1] = Vector3(__vmulfp(floatVertex1, scale.mV));
+        out[2] = Vector3(__vmulfp(floatVertex2, scale.mV));
+    }
+    else if (muCompressionMode == VERTICES_32BIT_COMPRESSED)
+    {
+        const Vertex32* vert = reinterpret_cast<const Vertex32*>(this + 1);
+        const VecFloat scale(g);
+        const VectorIntrinsic l0 = __lvlx(&vert[v0].x, 0);
+        const VectorIntrinsic l1 = __lvlx(&vert[v1].x, 0);
+        const VectorIntrinsic l2 = __lvlx(&vert[v2].x, 0);
+        const VectorIntrinsic r0 = __lvrx(&vert[v0].x, 16);
+        const VectorIntrinsic r1 = __lvrx(&vert[v1].x, 16);
+        const VectorIntrinsic r2 = __lvrx(&vert[v2].x, 16);
+        VectorIntrinsic vInt0 = __vor(l0, r0);
+        VectorIntrinsic vInt1 = __vor(l1, r1);
+        VectorIntrinsic vInt2 = __vor(l2, r2);
+        const VectorIntrinsic floatVertex0 = __vcfsx(vInt0, 0);
+        const VectorIntrinsic floatVertex1 = __vcfsx(vInt1, 0);
+        const VectorIntrinsic floatVertex2 = __vcfsx(vInt2, 0);
+        out[0] = Vector3(__vmulfp(floatVertex0, scale.mV));
+        out[1] = Vector3(__vmulfp(floatVertex1, scale.mV));
+        out[2] = Vector3(__vmulfp(floatVertex2, scale.mV));
+    }
+    else
+    {
+        out[0] = reinterpret_cast<Vector3*>(this)[static_cast<u32>(v0) + 1];
+        out[1] = reinterpret_cast<Vector3*>(this)[static_cast<u32>(v1) + 1];
+        out[2] = reinterpret_cast<Vector3*>(this)[static_cast<u32>(v2) + 1];
+    }
+}
+
+__forceinline void ClusteredMeshCluster::Get4Vertices(math::vpu::Vector3* out, u8 v0, u8 v1, u8 v2, u8 v3, const f32& g)
+{
+    using namespace math::vpu;
+    if (muCompressionMode == VERTICES_16BIT_COMPRESSED)
+    {
+        const Vertex16* vert = reinterpret_cast<const Vertex16*>(
+            reinterpret_cast<const u8*>(this) + sizeof(*this) + 2 * sizeof(Vertex16));
+        const VectorIntrinsic zero = __vspltisb(0);
+        const VectorIntrinsic offset = __lvx(this, 16);
+        const VecFloat scale(g);
+        const VectorIntrinsic l0 = __lvlx(&vert[v0].x, 0);
+        const VectorIntrinsic l1 = __lvlx(&vert[v1].x, 0);
+        const VectorIntrinsic l2 = __lvlx(&vert[v2].x, 0);
+        const VectorIntrinsic l3 = __lvlx(&vert[v3].x, 0);
+        const VectorIntrinsic r0 = __lvrx(&vert[v0].x, 16);
+        const VectorIntrinsic r1 = __lvrx(&vert[v1].x, 16);
+        const VectorIntrinsic r2 = __lvrx(&vert[v2].x, 16);
+        const VectorIntrinsic r3 = __lvrx(&vert[v3].x, 16);
+        VectorIntrinsic vInt0 = __vor(l0, r0);
+        VectorIntrinsic vInt1 = __vor(l1, r1);
+        VectorIntrinsic vInt2 = __vor(l2, r2);
+        VectorIntrinsic vInt3 = __vor(l3, r3);
+        vInt0 = __vmrghh(zero, vInt0);
+        vInt1 = __vmrghh(zero, vInt1);
+        vInt2 = __vmrghh(zero, vInt2);
+        vInt3 = __vmrghh(zero, vInt3);
+        vInt0 = __vaddsws(vInt0, offset);
+        vInt1 = __vaddsws(vInt1, offset);
+        vInt2 = __vaddsws(vInt2, offset);
+        vInt3 = __vaddsws(vInt3, offset);
+        const VectorIntrinsic floatVertex0 = __vcfsx(vInt0, 0);
+        const VectorIntrinsic floatVertex1 = __vcfsx(vInt1, 0);
+        const VectorIntrinsic floatVertex2 = __vcfsx(vInt2, 0);
+        const VectorIntrinsic floatVertex3 = __vcfsx(vInt3, 0);
+        out[0] = Vector3(__vmulfp(floatVertex0, scale.mV));
+        out[1] = Vector3(__vmulfp(floatVertex1, scale.mV));
+        out[2] = Vector3(__vmulfp(floatVertex2, scale.mV));
+        out[3] = Vector3(__vmulfp(floatVertex3, scale.mV));
+    }
+    else if (muCompressionMode == VERTICES_32BIT_COMPRESSED)
+    {
+        const Vertex32* vert = reinterpret_cast<const Vertex32*>(this + 1);
+        const VecFloat scale(g);
+        const VectorIntrinsic l0 = __lvlx(&vert[v0].x, 0);
+        const VectorIntrinsic l1 = __lvlx(&vert[v1].x, 0);
+        const VectorIntrinsic l2 = __lvlx(&vert[v2].x, 0);
+        const VectorIntrinsic l3 = __lvlx(&vert[v3].x, 0);
+        const VectorIntrinsic r0 = __lvrx(&vert[v0].x, 16);
+        const VectorIntrinsic r1 = __lvrx(&vert[v1].x, 16);
+        const VectorIntrinsic r2 = __lvrx(&vert[v2].x, 16);
+        const VectorIntrinsic r3 = __lvrx(&vert[v3].x, 16);
+        VectorIntrinsic vInt0 = __vor(l0, r0);
+        VectorIntrinsic vInt1 = __vor(l1, r1);
+        VectorIntrinsic vInt2 = __vor(l2, r2);
+        VectorIntrinsic vInt3 = __vor(l3, r3);
+        const VectorIntrinsic floatVertex0 = __vcfsx(vInt0, 0);
+        const VectorIntrinsic floatVertex1 = __vcfsx(vInt1, 0);
+        const VectorIntrinsic floatVertex2 = __vcfsx(vInt2, 0);
+        const VectorIntrinsic floatVertex3 = __vcfsx(vInt3, 0);
+        out[0] = Vector3(__vmulfp(floatVertex0, scale.mV));
+        out[1] = Vector3(__vmulfp(floatVertex1, scale.mV));
+        out[2] = Vector3(__vmulfp(floatVertex2, scale.mV));
+        out[3] = Vector3(__vmulfp(floatVertex3, scale.mV));
+    }
+    else
+    {
+        out[0] = reinterpret_cast<Vector3*>(this)[static_cast<u32>(v0) + 1];
+        out[1] = reinterpret_cast<Vector3*>(this)[static_cast<u32>(v1) + 1];
+        out[2] = reinterpret_cast<Vector3*>(this)[static_cast<u32>(v2) + 1];
+        out[3] = reinterpret_cast<Vector3*>(this)[static_cast<u32>(v3) + 1];
+    }
+}
+
+// DecFIGS clusteredmeshcluster_methods.h:605.
+__forceinline u32 ClusteredMeshCluster::GetUnitSize(u32 offset, const ClusterParams& clusterParams)
+{
+    const u8* data = UnitData() + offset;
+    const u8 flags = data[0];
+    u32 i = 1;
+    u32 triangleCount = 1;
+    switch (flags & UNITTYPE_MASK)
+    {
+    case UNITTYPE_QUAD:
+        triangleCount = 2;
+        break;
+    case UNITTYPE_TRILIST:
+        triangleCount = data[1];
+        i = 2;
+        break;
+    }
+    i += triangleCount + 2;
+    if (flags & UNITFLAG_EDGEANGLE)
+        i += triangleCount + 2;
+    if (flags & UNITFLAG_GROUPID)
+        i += clusterParams.mGroupIdSize;
+    if (flags & UNITFLAG_SURFACEID)
+        i += clusterParams.mSurfaceIdSize;
+    return i;
 }
 
 } // namespace collision

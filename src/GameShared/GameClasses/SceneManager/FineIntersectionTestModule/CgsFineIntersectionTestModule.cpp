@@ -209,471 +209,221 @@ void FineIntersectionTestModule::_AssertLayout()
 
 namespace CgsSceneManager
 {
-namespace
-{
-    // =========================================================================================
-    // THE CLUSTERED-MESH FAST PATH of ComputeLineTestFine.
-    //
-    // An aggregate volume (per-type descriptor typeID 6) is taken to wrap an
-    // rw::collision::ClusteredMesh, and the console tests the query line against the mesh's
-    // triangles itself instead of going through VolumeLineQuery: a kd-tree line walk over the
-    // mesh's leaves (KdTreeLineQuery's ctor, then its GetNext / ProcessBranchNode inlined),
-    // and for every unit of every leaf the unit's vertices decoded out of their cluster and run
-    // through a single-sided line-triangle test, twice for a unit holding more than one
-    // triangle. The mesh is tested where it is: the volume instance's transform is not applied.
-    //
-    // Every hit becomes one LineTestIntersection: the hit point, the REVERSED line direction as
-    // the normal (normalize(start - end), not the triangle's), the distance in metres along the
-    // line from its start as mfLineParam (dot(hit - start, normalize(end - start))), the unit's
-    // surface id / group id as the two tags, and the same instance / entity indices the
-    // primitive arm records.
-    //
-    // PC LOWERING. The console runs the triangle test four lanes wide on VMX; it is written here
-    // one lane at a time. A reciprocal or reciprocal-square-root estimate is the exact quotient,
-    // and the console's Newton-Raphson steps then run as written (the CgsLineTests.cpp
-    // precedent); the fused multiply-adds round once on the console and twice here.
-    // =========================================================================================
-
-    // The aggregate volume's per-type descriptor typeID (`lwz 0x40 ; lwz 0 ; cmpwi 6`).
-    const u32 KU_VOLUME_TYPE_AGGREGATE = 6;
-
-    // The fatness the kd-tree line walk is built with (the image's 0.0f constant).
-    const f32 KF_CLUSTERED_MESH_LINE_FATNESS = 0.0f;
-
-    // A kd-tree child reference whose m_content is all ones is a BRANCH child.
-    const u32 KU_KDTREE_BRANCH_CONTENT = 0xFFFFFFFFu;
-
-    // A leaf entry packs (cluster index << bits) | unit byte offset, the offset field being 16
-    // bits wide, or 20 when the mesh's cluster flags carry 0x4 (`rlwinm 0,29,29 ; addi 0x10`).
-    const u32 KU_NARROW_UNIT_OFFSET_BITS        = 16;
-    const u16 KU16_CLUSTER_FLAG_WIDE_UNIT_OFFSET = 0x4;
-
-    // A cluster's vertex compression modes (ClusteredMeshCluster::muCompressionMode).
-    const u8 KU8_VERTICES_16BIT_COMPRESSED = 1;
-    const u8 KU8_VERTICES_32BIT_COMPRESSED = 2;
-    // Where the 16-bit vertices start: past the header row and the row of four 32-bit lane
-    // offsets they are biased by.
-    const u32 KU_CLUSTER_16BIT_VERTEX_DATA = 0x1C;
-    // Where the offset row and the 32-bit vertices start: the header row's end.
-    const u32 KU_CLUSTER_VERTEX_DATA       = 0x10;
-
-    // A unit record's flags byte: the low nibble is its type, the top three bits announce the
-    // optional trailing data.
-    const u8 KU8_UNIT_TYPE_MASK       = 0x0F;
-    const u8 KU8_UNIT_TYPE_TRIANGLE   = 1;   // three vertex indices
-    const u8 KU8_UNIT_TYPE_QUAD       = 2;   // four vertex indices, two triangles
-    const u8 KU8_UNIT_TYPE_COUNTED    = 3;   // a triangle-count byte, then the indices
-    const u8 KU8_UNIT_FLAG_EDGE_DATA  = 0x20;
-    const u8 KU8_UNIT_FLAG_GROUP_ID   = 0x40;
-    const u8 KU8_UNIT_FLAG_SURFACE_ID = 0x80;
-
-    inline Vector3 MakeVectorRow(f32 x,f32 y,f32 z,f32 w)
-    { const __vector4 v={x,y,z,w};return Vector3(v); }
-    inline Vector3 SubVector(const Vector3& a,const Vector3& b)
-    { return Vector3(__vsubfp(a.mV,b.mV)); }
-    inline Vector3 AddVector(const Vector3& a,const Vector3& b)
-    { return Vector3(__vaddfp(a.mV,b.mV)); }
-    inline Vector3 ScaleVector(const Vector3& a,f32 scale)
-    { const __vector4 v={scale,scale,scale,scale};return Vector3(__vmulfp(a.mV,v)); }
-    inline f32 Dot3(const Vector3& a,const Vector3& b)
-    { return __vmsum3fp(a.mV,b.mV).x; }
-    inline Vector3 CrossVector(const Vector3& a,const Vector3& b)
-    { return Vector3(__vpermwi(__vnmsubfp(__vpermwi(a.mV,0x63),b.mV,__vmulfp(a.mV,__vpermwi(b.mV,0x63))),0x63)); }
-    inline f32 RefinedReciprocal(f32 x)
+    // ARTIST 0x828C7D70 (DWARF :195). Every point where the segment meets the candidate entities' collision volumes. A clustered mesh is
+    // walked here, unit by unit, without its transform; any other volume goes through the volume line query. The results keep the internal
+    // entity and instance indices, which ProcessLineTestFine resolves.
+    void FineIntersectionTestModule::ComputeLineTestFine(const InEventLineTestFine* lpQuery,
+                                                         OutEventLineTestFineResult* lpOutResult,
+                                                         FineIntersectionTestIO::OutputBuffer::LineTestIntersectionArray* lpResultsOut)
     {
-        const __vector4 value={x,x,x,x}, one=__vcfsx(__vspltisw(1),0);
-        __vector4 e=__vrefp(value), c=__vnmsubfp(e,value,one);
-        e=__vmaddfp(e,c,e);c=__vnmsubfp(e,value,one);return __vmaddfp(e,c,e).x;
-    }
-    inline f32 RefinedReciprocalSqrt(f32 x)
-    {
-        const __vector4 value={x,x,x,x},one=__vcfsx(__vspltisw(1),0),half=__vcfsx(__vspltisw(1),1);
-        __vector4 e=__vrsqrtefp(value), c=__vnmsubfp(value,__vmulfp(e,e),one);
-        e=__vmaddfp(__vmulfp(e,half),c,e);c=__vnmsubfp(value,__vmulfp(e,e),one);
-        return __vmaddfp(__vmulfp(e,half),c,e).x;
-    }
+        s32 liNumEntities = lpQuery->mu16NumEntities;
+        s32 liIndex;
+        s32 liOutIntersectionCount = 0;
+        u32 lxComparisonMask;
+        u32 lxExcludeEntityBits;
+        LineTestIntersection* lpFirstResult = NULL;
 
-    // ---- the cluster vertex decode (the three compression modes) ---------------------------
-    // The cluster is a serialised rw::collision blob: its vertex data is addressed by the
-    // documented byte offsets above (the project's serialised-data exception). Each decode
-    // fills all four lanes, as the console's 16-byte load does: lane 3 of a compressed vertex
-    // is whatever the next bytes decode to, and it rides along unread.
-    Vector3 GetClusterVertex(const rw::collision::ClusteredMeshCluster* lpCluster, u32 luIndex, f32 lfGranularity)
-    {
-        const u8* lpClusterBytes = reinterpret_cast<const u8*>(lpCluster);
-        f32 lafLanes[4];
-        if (lpCluster->muCompressionMode == KU8_VERTICES_16BIT_COMPRESSED)
+        if (lpQuery->mu16ExcludeEntityIndex != 0xFFFF)
         {
-            // vmrghh(0, data) zero-extends four u16 words; vaddsws adds the cluster's lane
-            // offsets (a u16 plus a dequantise bias cannot reach the s32 rails, so the add is
-            // exact); vcfsx; times the granularity.
-            const s32* lpaOffsets = reinterpret_cast<const s32*>(lpClusterBytes + KU_CLUSTER_VERTEX_DATA);
-            const u8*  lpVertex   = lpClusterBytes + KU_CLUSTER_16BIT_VERTEX_DATA + 6u * luIndex;
-            for (s32 liLane = 0; liLane < 4; ++liLane)
-            {
-                u16 lu16Word;
-                std::memcpy(&lu16Word, lpVertex + 2 * liLane, sizeof(lu16Word));
-                lafLanes[liLane] = static_cast<f32>(lpaOffsets[liLane] + static_cast<s32>(lu16Word)) * lfGranularity;
-            }
-        }
-        else if (lpCluster->muCompressionMode == KU8_VERTICES_32BIT_COMPRESSED)
-        {
-            // Three s32 words per vertex (12-byte stride); vcfsx; times the granularity.
-            const u8* lpVertex = lpClusterBytes + KU_CLUSTER_VERTEX_DATA + 12u * luIndex;
-            for (s32 liLane = 0; liLane < 4; ++liLane)
-            {
-                s32 liWord;
-                std::memcpy(&liWord, lpVertex + 4 * liLane, sizeof(liWord));
-                lafLanes[liLane] = static_cast<f32>(liWord) * lfGranularity;
-            }
+            const EntityId lExcludeEntityID = mpEntityManager->GetEntityIdByIndex(lpQuery->mu16ExcludeEntityIndex);
+            lxComparisonMask    = lpQuery->mbExcludeParts ? lExcludeEntityID.GetPartComparisonMask() : ~0u;
+            lxExcludeEntityBits = lxComparisonMask & static_cast<u32>(lExcludeEntityID);
         }
         else
         {
-            // Uncompressed: aligned float rows, vertex i at cluster + 16 * (i + 1).
-            std::memcpy(lafLanes, lpClusterBytes + 16u * (luIndex + 1u), sizeof(lafLanes));
-        }
-        return MakeVectorRow(lafLanes[0], lafLanes[1], lafLanes[2], lafLanes[3]);
-    }
-
-    // ---- the single-sided line-triangle test -------------------------------------------------
-    // The triangle is (lrP0, lrP0 + lrEdge1, lrP0 + lrEdge2); the line runs from lrStart along
-    // lrDelta. All seven conditions are taken on the determinant-scaled values, with a relative
-    // tolerance of 1e-5 of the determinant on every bound and a strictly positive determinant
-    // (> 1e-8: back faces and edge-on triangles miss). The `vcmpgefp` lower bounds and the
-    // `vnot(vcmpgtfp)` upper bounds are kept apart because they disagree on a NaN.
-    // On a hit, lrHit = lrStart + lrDelta * t.
-    bool IntersectLineTriangle(const Vector3& lrStart, const Vector3& lrDelta,
-                               const Vector3& lrP0, const Vector3& lrEdge1, const Vector3& lrEdge2,
-                               Vector3& lrHit)
-    {
-        const Vector3 lToStart = SubVector(lrStart, lrP0);
-        const Vector3 lP       = CrossVector(lrDelta, lrEdge2);
-        const Vector3 lQ       = CrossVector(lToStart, lrEdge1);
-
-        const f32 lfDet  = Dot3(lrEdge1, lP);
-        const f32 lfUDet = Dot3(lToStart, lP);
-        const f32 lfTDet = Dot3(lrEdge2, lQ);
-        const f32 lfVDet = Dot3(lrDelta, lQ);
-
-        const f32 lfLow  = (-lfDet) * rw::collision::RTINTSECEDGEEPS_VecFloat.GetFloat();   // vxor sign ; vmulfp128
-        const f32 lfHigh = lfDet - lfLow;
-        const f32 lfUVDet = lfUDet + lfVDet;
-
-        const bool lbU   = (lfUDet >= lfLow) && !(lfUDet > lfHigh);
-        const bool lbT   = (lfTDet >= lfLow) && !(lfTDet > lfHigh);
-        const bool lbV   = (lfVDet >= lfLow) && !(lfUVDet > lfHigh);
-        const bool lbDet = (lfDet > rw::collision::RTINTSECEPSILON_VecFloat.GetFloat());
-        if (!(lbU && lbV && lbDet && lbT))
-        {
-            return false;
+            lxExcludeEntityBits = static_cast<u32>(K_INVALID_ENTITY_ID);
+            lxComparisonMask    = ~0u;
         }
 
-        const f32 lfT = lfTDet * RefinedReciprocal(lfDet);
-        const __vector4 t={lfT,lfT,lfT,lfT};
-        lrHit.mV = __vmaddfp(lrDelta.mV,t,lrStart.mV);               // vmaddcfp128
-        return true;
-    }
-
-    // Append one hit to the per-pass intersection array, remembering where this query's run
-    // starts (the same pair of calls in both arms).
-    void AppendIntersection(FineIntersectionTestIO::OutputBuffer::LineTestIntersectionArray* lpIntersections,
-                            const LineTestIntersection& lrHit, const LineTestIntersection*& lrpFirst)
-    {
-        lpIntersections->Append(lrHit);
-        if (!lrpFirst)
-        {
-            lrpFirst = &(*lpIntersections)[lpIntersections->GetLength() - 1];
-        }
-    }
-
-    // ---- the kd-tree line walk (KdTreeLineQuery's GetNext, inlined by the console) ----------
-    // ProcessBranchNode (the declaration's KdTreeLineQueryBase::ProcessBranchNode): split the popped branch
-    // entry's [key, far] line interval at the node's two extents (each widened by the clipper's
-    // pad on that axis) and push the children the interval reaches -- the one on the far side
-    // of the line's direction first, so the near one is popped next.
-    void ProcessBranchNode(rw::collision::KdTreeLineQuery& lrQuery,
-                           const rw::collision::KdTreeLineQuery::StackElement& lrEntry)
-    {
-        const rw::collision::KDTree::BranchNode* lpaBranchNodes =
-            lrQuery.m_kdtree->mpBranchNodes;
-        const rw::collision::KDTree::BranchNode& lrNode = lpaBranchNodes[lrEntry.m_nodeRef.muIndex];
-
-        const u32 luAxis    = lrNode.muAxis;
-        const f32 lfPad     = (&lrQuery.m_lineClipper.m_padding.mV.x)[luAxis];
-        const f32 lfClipMin = (&lrQuery.m_lineClipper.m_origin.mV.x)[luAxis];
-        const f32 lfRecip   = (&lrQuery.m_lineClipper.m_recip.mV.x)[luAxis];
-
-        f32 lafSplit[2];
-        lafSplit[0] = ((lrNode.mafExtents[0] + lfPad) - lfClipMin) * lfRecip;
-        lafSplit[1] = ((lrNode.mafExtents[1] - lfPad) - lfClipMin) * lfRecip;
-
-        const u32 luFarChild  = (lfRecip > 0.0f) ? 1u : 0u;   // `fcmpu ; bgt`
-        const u32 luNearChild = 1u - luFarChild;
-
-        if (lrEntry.m_pb > lafSplit[luFarChild])
-        {
-            rw::collision::KdTreeLineQuery::StackElement& lrPush = lrQuery.m_stack[lrQuery.m_top];
-            lrPush.m_nodeRef.muContent = lrNode.maChildRefs[luFarChild].muContent;
-            lrPush.m_nodeRef.muIndex = lrNode.maChildRefs[luFarChild].muIndex;
-            const f32 lfSplit = lafSplit[luFarChild];
-            lrPush.m_pa = (lrEntry.m_pa - lfSplit >= 0.0f) ? lrEntry.m_pa : lfSplit;   // fsel: max(key, split)
-            lrPush.m_pb = lrEntry.m_pb;
-            ++lrQuery.m_top;
-        }
-
-        if (lrEntry.m_pa < lafSplit[luNearChild])
-        {
-            rw::collision::KdTreeLineQuery::StackElement& lrPush = lrQuery.m_stack[lrQuery.m_top];
-            lrPush.m_nodeRef.muContent = lrNode.maChildRefs[luNearChild].muContent;
-            lrPush.m_nodeRef.muIndex = lrNode.maChildRefs[luNearChild].muIndex;
-            const f32 lfSplit = lafSplit[luNearChild];
-            lrPush.m_pa = lrEntry.m_pa;
-            lrPush.m_pb = (lrEntry.m_pb - lfSplit >= 0.0f) ? lfSplit : lrEntry.m_pb;   // fsel: min(far, split)
-            ++lrQuery.m_top;
-        }
-    }
-
-    // Pop stack entries until a non-empty leaf is latched in muTopNode (its entry count) and
-    // m_nextEntry (its first entry). False once the stack runs dry.
-    bool LatchNextLeaf(rw::collision::KdTreeLineQuery& lrQuery)
-    {
-        while (lrQuery.m_leafCount == 0)
-        {
-            if (lrQuery.m_top == 0)
-            {
-                return false;
-            }
-            --lrQuery.m_top;
-            const rw::collision::KdTreeLineQuery::StackElement lEntry = lrQuery.m_stack[lrQuery.m_top];
-            if (lEntry.m_nodeRef.muContent == KU_KDTREE_BRANCH_CONTENT)
-            {
-                ProcessBranchNode(lrQuery, lEntry);
-            }
-            else
-            {
-                lrQuery.m_leafCount   = lEntry.m_nodeRef.muContent;
-                lrQuery.m_nextEntry = lEntry.m_nodeRef.muIndex;
-            }
-        }
-        return true;
-    }
-
-    // One clustered-mesh hit, recorded.
-    void RecordClusteredMeshHit(const rw::collision::ClusteredMesh*        lpMesh,
-                                rw::collision::ClusteredMeshCluster& lrCluster,
-                                u32 luUnitOffset, const Vector3& lrHit,
-                                const Vector3& lrLineStart, const Vector3& lrLineEnd,
-                                s32 liVolumeInstance, u16 lu16EntityIndex,
-                                FineIntersectionTestIO::OutputBuffer::LineTestIntersectionArray* lpIntersections,
-                                const LineTestIntersection*& lrpFirst, s32& lriCount)
-    {
-        // ARTIST 0x828C8638 and 0x828C8888 copy the cluster parameters before the call.
-        const rw::collision::ClusterParams lParams = lpMesh->mClusterParams;
-        u32 luGroupId   = 0;
-        u32 luSurfaceId = 0;
-        lrCluster.GetGroupAndSurfaceId(luUnitOffset, lParams, luGroupId, luSurfaceId);
-
-        const Vector3 lStart = lrLineStart;
-        const Vector3 lEnd   = lrLineEnd;
-
-        const Vector3 lForward = SubVector(lEnd, lStart);
-        const Vector3 lUnitForward = ScaleVector(lForward, RefinedReciprocalSqrt(Dot3(lForward, lForward)));
-        const Vector3 lBackward = SubVector(lStart, lEnd);
-        const Vector3 lUnitBackward = ScaleVector(lBackward, RefinedReciprocalSqrt(Dot3(lBackward, lBackward)));
-
-        LineTestIntersection lIntersection;
-        lIntersection.mPosition = lrHit;
-        lIntersection.mNormal = lUnitBackward;
-        lIntersection.mVolumeInstanceId.muId = static_cast<u64>(static_cast<s64>(liVolumeInstance));
-        lIntersection.mEntityId = EntityId(lu16EntityIndex);
-        lIntersection.mfLineParam = Dot3(SubVector(lrHit, lStart), lUnitForward);
-        lIntersection.mu16MaterialTag = static_cast<u16>(luSurfaceId);
-        lIntersection.mu16GroupTag    = static_cast<u16>(luGroupId);
-
-        AppendIntersection(lpIntersections, lIntersection, lrpFirst);
-        ++lriCount;
-    }
-
-    // The fast path itself: every unit of every leaf the line reaches.
-    void ComputeLineTestClusteredMesh(const rw::collision::ClusteredMesh* lpMesh,
-                                      const Vector3& lrLineStart, const Vector3& lrLineEnd,
-                                      s32 liVolumeInstance, u16 lu16EntityIndex,
-                                      FineIntersectionTestIO::OutputBuffer::LineTestIntersectionArray* lpIntersections,
-                                      const LineTestIntersection*& lrpFirst, s32& lriCount)
-    {
-        const Vector3 lStart = lrLineStart;
-        const Vector3 lDelta = SubVector(lrLineEnd, lStart);
-        const Vector3 lEnd   = AddVector(lStart, lDelta);   // the walk is handed start + (end - start)
-
-        rw::collision::KdTreeLineQuery lLineQuery(lpMesh->GetKDTree(), lStart, lEnd,
-                                                  KF_CLUSTERED_MESH_LINE_FATNESS);
-
-        const u32 luOffsetBits = KU_NARROW_UNIT_OFFSET_BITS
-                               + (lpMesh->mClusterParams.mFlags & KU16_CLUSTER_FLAG_WIDE_UNIT_OFFSET);
-        const u32 luOffsetMask = (1u << luOffsetBits) - 1u;
-        const f32 lfGranularity = lpMesh->mClusterParams.mVertexCompressionGranularity;
-
-        while (LatchNextLeaf(lLineQuery))
-        {
-            const u32 luNumUnits = lLineQuery.m_leafCount;
-            const u32 luEntry    = lLineQuery.m_nextEntry;
-            lLineQuery.m_nextEntry = luEntry + 1u;
-            lLineQuery.m_leafCount   = 0;
-
-            u32 luClusterIndex = luEntry >> luOffsetBits;
-            u32 luUnitOffset   = luEntry & luOffsetMask;
-            for (u32 luUnit = 0; luUnit < luNumUnits; ++luUnit)
-            {
-                rw::collision::ClusteredMeshCluster& lrCluster = lpMesh->GetCluster(luClusterIndex);
-                const rw::collision::ClusteredMeshCluster* lpCluster = &lrCluster;
-                const u8* lpUnit = reinterpret_cast<const u8*>(lpCluster)
-                                 + 16u * (static_cast<u32>(lpCluster->muUnitDataStart) + 1u) + luUnitOffset;
-
-                // The unit's triangle count, and its four vertex-index bytes (a counted unit
-                // has its count byte in front of them). The fourth index is read whatever the
-                // type; only a unit of two or more triangles uses it.
-                const u8  lu8Flags = lpUnit[0];
-                const u32 luType   = lu8Flags & KU8_UNIT_TYPE_MASK;
-                const u32 luNumTriangles = ((luType == KU8_UNIT_TYPE_QUAD) ? 2u : 0u)
-                                         + ((luType == KU8_UNIT_TYPE_TRIANGLE) ? 1u : 0u)
-                                         + ((luType == KU8_UNIT_TYPE_COUNTED) ? static_cast<u32>(lpUnit[1]) : 0u);
-                const u8* lpIndices = lpUnit + ((luType == KU8_UNIT_TYPE_COUNTED) ? 1 : 0);
-
-                const Vector3 lV0 = GetClusterVertex(lpCluster, lpIndices[1], lfGranularity);
-                const Vector3 lV1 = GetClusterVertex(lpCluster, lpIndices[2], lfGranularity);
-                const Vector3 lV2 = GetClusterVertex(lpCluster, lpIndices[3], lfGranularity);
-                const Vector3 lV3 = GetClusterVertex(lpCluster, lpIndices[4], lfGranularity);
-
-                Vector3 lHit;
-                if (IntersectLineTriangle(lStart, lDelta, lV0, SubVector(lV1, lV0), SubVector(lV2, lV0), lHit))
-                {
-                    RecordClusteredMeshHit(lpMesh, lrCluster, luUnitOffset, lHit, lrLineStart, lrLineEnd,
-                                           liVolumeInstance, lu16EntityIndex, lpIntersections, lrpFirst, lriCount);
-                }
-                if (luNumTriangles > 1u &&
-                    IntersectLineTriangle(lStart, lDelta, lV3, SubVector(lV2, lV3), SubVector(lV1, lV3), lHit))
-                {
-                    RecordClusteredMeshHit(lpMesh, lrCluster, luUnitOffset, lHit, lrLineStart, lrLineEnd,
-                                           liVolumeInstance, lu16EntityIndex, lpIntersections, lrpFirst, lriCount);
-                }
-
-                // Step past the unit (ClusteredMeshCluster::GetUnitSize, inlined): flags byte,
-                // the counted type's count byte, triangles + 2 vertex indices, then the optional
-                // per-vertex edge bytes, group id and surface id. A cluster's unit data ends at
-                // muUnitDataSize; the next unit is then the first of the next cluster.
-                u32 luTriangles   = 1;
-                u32 luHeaderBytes = 1;
-                if (luType == KU8_UNIT_TYPE_QUAD)
-                {
-                    luTriangles = 2;
-                }
-                else if (luType == KU8_UNIT_TYPE_COUNTED)
-                {
-                    luTriangles   = lpUnit[1];
-                    luHeaderBytes = 2;
-                }
-                u32 luUnitSize = luTriangles + luHeaderBytes + 2u;
-                if ((lu8Flags & KU8_UNIT_FLAG_EDGE_DATA) != 0)
-                {
-                    luUnitSize += luTriangles + 2u;
-                }
-                if ((lu8Flags & KU8_UNIT_FLAG_GROUP_ID) != 0)
-                {
-                    luUnitSize += lpMesh->mClusterParams.mGroupIdSize;
-                }
-                if ((lu8Flags & KU8_UNIT_FLAG_SURFACE_ID) != 0)
-                {
-                    luUnitSize += lpMesh->mClusterParams.mSurfaceIdSize;
-                }
-                luUnitOffset += luUnitSize;
-                if (luUnitOffset >= lpCluster->muUnitDataSize)
-                {
-                    ++luClusterIndex;
-                    luUnitOffset = 0;
-                }
-            }
-        }
-    }
-}
-
-    // ARTIST828C7D70: primitive-volume arm828C8AA0..828C8C3C. Results retain
-    // internal entity/instance indices; ProcessLineTestFine resolves their IDs.
-    void FineIntersectionTestModule::ComputeLineTestFine(const InEventLineTestFine* lpQuery,
-                                                         OutEventLineTestFineResult* lpOutResult,
-                                                         void* lpResultsOut)
-    {
-        FineIntersectionTestIO::OutputBuffer::LineTestIntersectionArray* lpIntersections = static_cast<FineIntersectionTestIO::OutputBuffer::LineTestIntersectionArray*>(lpResultsOut);
-        u32 luMask = ~0u;
-        u32 luExclude = static_cast<u32>(K_INVALID_ENTITY_ID);
-        if (lpQuery->mu16ExcludeEntityIndex != 0xffff)
-        {
-            const EntityId lExcludeId = mpEntityManager->GetEntityIdByIndex(lpQuery->mu16ExcludeEntityIndex);
-            luMask = lpQuery->mbExcludeParts ? lExcludeId.GetPartComparisonMask() : ~0u;
-            luExclude = luMask & static_cast<u32>(lExcludeId);
-        }
         CGS_ASSERT_AT(lpOutResult != 0, "lpOutResult != NULL", CGS_ARTIST_ASSERT_FILE, 228);
         lpOutResult->mQueryId = lpQuery->mQueryId;
-        s32 liCount = 0;
-        const LineTestIntersection* lpFirst = 0;
-        for (u16 luCandidate = 0; luCandidate < lpQuery->mu16NumEntities; ++luCandidate)
+
+        for (liIndex = 0; liIndex < liNumEntities; ++liIndex)
         {
-            const u32 luEntityIndex = lpQuery->mpau16EntityIndices[luCandidate];
-            if ((static_cast<u32>(mpEntityManager->GetEntityIdByIndex(luEntityIndex)) & luMask) == luExclude)
-                continue;
-            s32 liInstance = 0;
-            const VolumeInstance* lpInstance = mpEntityManager->GetFirstEntityVolumeInstance(luEntityIndex, &liInstance);
-            while (lpInstance)
+            const u16 lu16EntityIndex = lpQuery->mpau16EntityIndices[liIndex];
+            s32 liVolumeInstanceIndex;
+            const u32 luEntityID = static_cast<u32>(mpEntityManager->GetEntityIdByIndex(lu16EntityIndex));
+            const VolumeInstance* lpVolumeInstance;
+
+            if ((luEntityID & lxComparisonMask) == lxExcludeEntityBits)
             {
-                const s32 liVolume = lpInstance->miVolumeIndex;
-                if ((mpVolumeManager->GetVolumeTypeFlags(liVolume) & lpQuery->mxVolumeTypeFlags) != 0)
+                continue;
+            }
+
+            lpVolumeInstance = mpEntityManager->GetFirstEntityVolumeInstance(lu16EntityIndex, &liVolumeInstanceIndex);
+            while (lpVolumeInstance != 0)
+            {
+                const s32 liVolumeIndex = lpVolumeInstance->miVolumeIndex;
+                const VolumeManagerVolume::VolumeTypeFlags lxVolumeTypeFlags = mpVolumeManager->GetVolumeTypeFlags(liVolumeIndex);
+
+                if ((lxVolumeTypeFlags & lpQuery->mxVolumeTypeFlags) != 0)
                 {
-                    const rw::collision::Volume* lapVolumes[1] = {
-                        mpVolumeManager->GetRwVolume(liVolume) };
-                    const Matrix44Affine* lapTransforms[1] = { &lpInstance->mWorldSpaceTransform };
-                    if (lapVolumes[0]->GetType() == KU_VOLUME_TYPE_AGGREGATE)
+                    const rw::collision::Volume* lpVolume = mpVolumeManager->GetRwVolume(liVolumeIndex);
+                    const Matrix44Affine* lpMatrix = &lpVolumeInstance->mWorldSpaceTransform;
+                    const u32 lVolumeType = lpVolume->GetType();   // DWARF: an rw::collision::VolumeType, which this library's headers do not declare
+
+                    if (lVolumeType == 6)   // an aggregate, the type of volume handler 0x82F919D0
                     {
-                        // The aggregate is a clustered mesh, walked directly (see the fast path's
-                        // banner above). Trigger boxes take the other arm.
-                        const rw::collision::ClusteredMesh* lpMesh =
-                            static_cast<const rw::collision::ClusteredMesh*>(lapVolumes[0]->mAggregateData.mpAggregate);
-                        ComputeLineTestClusteredMesh(lpMesh, lpQuery->mLineStart, lpQuery->mLineEnd,
-                                                     liInstance, luEntityIndex, lpIntersections, lpFirst, liCount);
+                        Vector3 lineStart = lpQuery->mLineStart;
+                        Vector3 lineDelta = lpQuery->mLineEnd - lineStart;
+                        Vector3 lineEnd = lineStart + lineDelta;
+
+                        rw::collision::ClusteredMesh* lpCM = static_cast<rw::collision::ClusteredMesh*>(lpVolume->mAggregateData.mpAggregate);
+                        rw::collision::KDTree* kdTree = lpCM->GetKDTree();
+
+                        rw::collision::KdTreeLineQuery kdTreeLineQuery(kdTree, lineStart, lineEnd, 0.0f);
+                        rw::collision::ClusterParams clusterParams = lpCM->GetClusterParams();
+
+                        // A leaf entry holds the cluster above the unit's byte offset; the flag 4 widens the offset from 16 to 20 bits.
+                        u32 shift = 16 + (clusterParams.mFlags & 4);
+                        u32 mask = (1 << shift) - 1;
+                        u32 index, unitCount, i, offset;
+
+                        while (kdTreeLineQuery.GetNext(index, unitCount))
+                        {
+                            offset = index & mask;
+                            index >>= shift;
+
+                            for (i = 0; i < unitCount; ++i)
+                            {
+                                Vector3 v[4];
+                                rw::collision::ClusteredMeshCluster& cluster = lpCM->GetCluster(index);
+                                u32 unitType;
+                                u8* data = cluster.UnitData() + offset;
+
+                                unitType = data[0] & rw::collision::UNITTYPE_MASK;
+                                const u32 triangleMask = ~(-static_cast<s32>(unitType ^ 1) >> 31);
+                                const u32 quadMask = ~(-static_cast<s32>(unitType ^ rw::collision::UNITTYPE_QUAD) >> 31);
+                                const u32 triListMask = ~(-static_cast<s32>(unitType ^ rw::collision::UNITTYPE_TRILIST) >> 31);
+
+                                const u32 triCount = (quadMask & 2) + (triangleMask & 1) + (triListMask & data[1]);
+                                u8* vIndex = data + 1 + (triListMask & 1);
+
+                                cluster.Get4Vertices(v, vIndex[0], vIndex[1], vIndex[2], vIndex[3], clusterParams.mVertexCompressionGranularity);
+
+                                Vector3 position, triParam;
+                                rw::math::vpu::VecFloat lineParam;
+                                u32 groupID;
+                                u32 surfaceID;
+
+                                if (rw::collision::TriangleLineSegIntersect(v[0], v[1], v[2], lineStart, lineDelta, position, lineParam, triParam))
+                                {
+                                    LineTestIntersection lTempResult;
+
+                                    cluster.GetGroupAndSurfaceId(offset, lpCM->GetClusterParams(), groupID, surfaceID);
+
+                                    lTempResult.mEntityId = lu16EntityIndex;
+                                    lTempResult.mVolumeInstanceId = liVolumeInstanceIndex;
+                                    lTempResult.mfLineParam = rw::math::vpu::Dot(position - lpQuery->mLineStart, rw::math::vpu::Normalize(lpQuery->mLineEnd - lpQuery->mLineStart));
+                                    lTempResult.mPosition = position;
+                                    lTempResult.mNormal = rw::math::vpu::Normalize(lpQuery->mLineStart - lpQuery->mLineEnd);
+                                    lTempResult.mu16MaterialTag = static_cast<u16>(surfaceID);
+                                    lTempResult.mu16GroupTag = static_cast<u16>(groupID);
+
+                                    if (lpFirstResult == NULL)
+                                    {
+                                        lpResultsOut->Append(lTempResult);
+                                        lpFirstResult = &lpResultsOut->GetItem(lpResultsOut->GetLength() - 1);
+                                    }
+                                    else
+                                    {
+                                        lpResultsOut->Append(lTempResult);
+                                    }
+                                    ++liOutIntersectionCount;
+                                }
+
+                                if (triCount > 1)
+                                {
+                                    if (rw::collision::TriangleLineSegIntersect(v[3], v[2], v[1], lineStart, lineDelta, position, lineParam, triParam))
+                                    {
+                                        LineTestIntersection lTempResult;
+
+                                        cluster.GetGroupAndSurfaceId(offset, lpCM->GetClusterParams(), groupID, surfaceID);
+
+                                        lTempResult.mEntityId = lu16EntityIndex;
+                                        lTempResult.mVolumeInstanceId = liVolumeInstanceIndex;
+                                        lTempResult.mfLineParam = rw::math::vpu::Dot(position - lpQuery->mLineStart, rw::math::vpu::Normalize(lpQuery->mLineEnd - lpQuery->mLineStart));
+                                        lTempResult.mPosition = position;
+                                        lTempResult.mNormal = rw::math::vpu::Normalize(lpQuery->mLineStart - lpQuery->mLineEnd);
+                                        lTempResult.mu16MaterialTag = static_cast<u16>(surfaceID);
+                                        lTempResult.mu16GroupTag = static_cast<u16>(groupID);
+
+                                        if (lpFirstResult == NULL)
+                                        {
+                                            lpResultsOut->Append(lTempResult);
+                                            lpFirstResult = &lpResultsOut->GetItem(lpResultsOut->GetLength() - 1);
+                                        }
+                                        else
+                                        {
+                                            lpResultsOut->Append(lTempResult);
+                                        }
+                                        ++liOutIntersectionCount;
+                                    }
+                                }
+
+                                offset += lpCM->GetCluster(index).GetUnitSize(offset, lpCM->mClusterParams);
+                                if (offset >= cluster.muUnitDataSize)
+                                {
+                                    ++index;
+                                    offset = 0;
+                                }
+                            }
+                        }
                     }
                     else
                     {
-                        const Vector3 lStart = lpQuery->mLineStart;
-                        const Vector3 lEnd = lpQuery->mLineEnd;
-                        mpVolumeLineQuery->InitQuery(lapVolumes, lapTransforms, 1, lStart, lEnd, 0.0f);
+                        mpVolumeLineQuery->InitQuery(&lpVolume, &lpMatrix, 1, lpQuery->mLineStart, lpQuery->mLineEnd, 0.0f);
                         while (!mpVolumeLineQuery->Finished())
                         {
-                            const u32 luCount = mpVolumeLineQuery->GetAllIntersections();
-                            const rw::collision::VolumeLineSegIntersectResult* lpHits = mpVolumeLineQuery->m_resBuffer;
-                            liCount += luCount;
-                            for (u32 luHit = 0; luHit < luCount; ++luHit)
+                            u32 liNumResults = mpVolumeLineQuery->GetAllIntersections();
+                            if (liNumResults != 0)
                             {
-                                const rw::collision::VolumeLineSegIntersectResult& lrHit = lpHits[luHit];
-                                LineTestIntersection lHit;
-                                lHit.mPosition = lrHit.position;
-                                lHit.mNormal = lrHit.normal;
-                                lHit.mVolumeInstanceId.muId = static_cast<u64>(static_cast<s64>(liInstance));
-                                lHit.mEntityId = EntityId(luEntityIndex);
-                                lHit.mfLineParam = lrHit.lineParam;
-                                const rw::collision::Volume* lpHitVolume = lrHit.vRef.volume;
-                                lHit.mu16MaterialTag = lpHitVolume ? static_cast<u16>(lpHitVolume->muSurfaceID) : 0;
-                                lHit.mu16GroupTag = lpHitVolume ? static_cast<u16>(lpHitVolume->muGroupID) : 0;
-                                lpIntersections->Append(lHit);
-                                if (!lpFirst)
-                                    lpFirst = &(*lpIntersections)[lpIntersections->GetLength() - 1];
+                                u32 liResult;
+                                rw::collision::VolumeLineSegIntersectResult* lpResultsBuffer = mpVolumeLineQuery->m_resBuffer;
+
+                                for (liResult = 0; liResult < liNumResults; ++liResult)
+                                {
+                                    rw::collision::VolumeLineSegIntersectResult* lpResult = &lpResultsBuffer[liResult];
+                                    LineTestIntersection lTempResult;
+
+                                    lTempResult.mEntityId = lu16EntityIndex;
+                                    lTempResult.mVolumeInstanceId = liVolumeInstanceIndex;
+                                    lTempResult.mfLineParam = lpResult->lineParam;
+                                    lTempResult.mPosition = lpResult->position;
+                                    lTempResult.mNormal = lpResult->normal;
+                                    if (lpResult->vRef.volume != NULL)
+                                    {
+                                        lTempResult.mu16MaterialTag = static_cast<u16>(lpResult->vRef.volume->muSurfaceID);
+                                        lTempResult.mu16GroupTag = static_cast<u16>(lpResult->vRef.volume->muGroupID);
+                                    }
+                                    else
+                                    {
+                                        lTempResult.mu16MaterialTag = 0;
+                                        lTempResult.mu16GroupTag = 0;
+                                    }
+
+                                    if (lpFirstResult == NULL)
+                                    {
+                                        lpResultsOut->Append(lTempResult);
+                                        lpFirstResult = &lpResultsOut->GetItem(lpResultsOut->GetLength() - 1);
+                                    }
+                                    else
+                                    {
+                                        lpResultsOut->Append(lTempResult);
+                                    }
+                                    ++liOutIntersectionCount;
+                                }
                             }
                         }
                     }
                 }
-                liInstance = lpInstance->miNextEntityVolumeInstance;
-                lpInstance = static_cast<const EntityManager*>(mpEntityManager)->GetVolumeInstance(liInstance);
+
+                lpVolumeInstance = mpEntityManager->GetNextEntityVolumeInstance(lpVolumeInstance, &liVolumeInstanceIndex);
             }
         }
-        lpOutResult->miNumResults = liCount;
-        lpOutResult->mpaResults = lpFirst;
+
+        lpOutResult->miNumResults = liOutIntersectionCount;
+        lpOutResult->mpaResults = lpFirstResult;
     }
 
 

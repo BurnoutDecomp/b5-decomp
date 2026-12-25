@@ -3,6 +3,7 @@
 
 #include "types.hpp"
 #include "BrnCommonTypes.h"   // Vector3 alias (rw::math::vpu::Vector3)
+#include "SDKs/EATech/include/rw/math/vpu/mask3_operation.h"   // ContainsPoint
 #include "rw/math/fpu/constants.h"   // MIN_FLOAT / MAX_FLOAT (SetInvalid)
 
 // ============================================================================
@@ -55,11 +56,20 @@ namespace CgsGeometric
             mMax = lvMax;
         }
 
-        // ContainsPoint @ 0x828AA398 -- true iff the point lies strictly inside the
-        // box on all three axes (min < p < max per lane). The X360 body is heavy
-        // VMX (vcmpgtfp min, vcmpgefp+vnot max, vrlimi128 cross-lane AND); the max
-        // edge is strict because the >= compare is negated. Bodied in the .cpp.
-        bool ContainsPoint(Vector3 lvPoint) const;
+        // DWARF CgsAxisAlignedBox.h:183..:185 (three Mask3: lGreaterThanMin, lLessThanMax, lInside), body to :197. ARTIST 0x828AA398: ordered
+        // lower bounds and the complement of the ordered upper-bound compare, joined lane by lane, x then y then z.
+        bool ContainsPoint(Vector3 lvPoint) const
+        {
+            using namespace rw::math::vpu;
+            const Mask3 lGreaterThanMin = CompGreaterThan(lvPoint, mMin);
+            const Mask3 lLessThanMax = CompLessThan(lvPoint, mMax);
+            Mask3 lInside;
+            lInside.SetFalse();
+            lInside.SetX(And(lGreaterThanMin.GetX(), lLessThanMax.GetX()));
+            lInside.SetY(And(lGreaterThanMin.GetY(), lLessThanMax.GetY()));
+            lInside.SetZ(And(lGreaterThanMin.GetZ(), lLessThanMax.GetZ()));
+            return lInside.GetX().GetBool() && lInside.GetY().GetBool() && lInside.GetZ().GetBool();
+        }
 
         // DWARF CgsAxisAlignedBox.h:70 / :84 / :88, header-inline: SimpleVehiclePhysics::GetSimpleVehicleBox expands all three
         // (the grown corners 0x82602BF4 / 0x82602BF8, the centre 0x82602C10 / 0x82602C58, the half extents 0x82602C7C).
