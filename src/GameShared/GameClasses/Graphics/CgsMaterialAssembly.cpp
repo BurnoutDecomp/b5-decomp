@@ -19,7 +19,7 @@ namespace CgsGraphics
              liSamplerIndex < mi8NumInternalSamplers + mi8NumExternalSamplers;
              ++liSamplerIndex)
         {
-            const renderengine::TextureState* lpState = mpaSamplers.Get()[liSamplerIndex].state;
+            const renderengine::TextureState* lpState = mpaSamplers[liSamplerIndex].state;
             if (lpState != 0)
             {
                 lpState->GetParameters(lParameters);

@@ -101,6 +101,13 @@ namespace ShaderConstantShadowing
     // h:118; the PS3 expands it at :121 as the shift of an exact quotient.
     inline u32 DivideExact(u32 numerator, u32 denominator) { return numerator / denominator; }
     u32 DivideRoundUp(u32 luNumerator, u32 luDenominator);
+
+    // The values are the template arguments in the mangled DecFIGS names of the ApplyConstants helpers.
+    enum ShaderType
+    {
+        E_SHADER_TYPE_VERTEX = 0,
+        E_SHADER_TYPE_PIXEL = 1
+    };
 }
 
 // CgsShaderConstants.h:134

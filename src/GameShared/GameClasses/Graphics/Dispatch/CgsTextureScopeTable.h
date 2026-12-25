@@ -36,12 +36,12 @@ namespace CgsGraphics
     // Serialized material record: ARTIST827E6830..6844 reads state at+16.
     struct Sampler
     {
-        Ptr32<const char> purpose;
+        const char* purpose;
         u32 id;
         s16 channel;
         s16 scope;
         TexturePurpose ePurpose;
-        Ptr32<renderengine::TextureState> state;
+        renderengine::TextureState* state;
     };
     CGS_STATIC_ASSERT((sizeof(Sampler) == 20), "ARTIST serialized sampler stride");
     CGS_STATIC_ASSERT((offsetof(Sampler, state) == 16), "ARTIST serialized sampler state");

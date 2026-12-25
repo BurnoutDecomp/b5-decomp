@@ -73,24 +73,33 @@ public:
     // 0x8290C52C / 0x8290C6C8 / 0x8290C864). The clamp can never fire for Lerp's complementary weights
     // (`subfic r11,r30,0xFF` at 0x8290C1C4 builds the second weight, so the sum is
     // floor(255k/256) + floor(255(255-k)/256), at most 254); it is in the listing, so it stays.
-    // The locals r, g, b, a are DWARF's (colour_c.inl:70..:73, U32).
-    cColour8 operator+(const cColour8& rhs) const
+    // The locals r, g, b, a are DWARF's (colour_c.inl:70..:73, U32): all four channels first, then the four clamps.
+    // ARTIST expands every call and keeps no copy (last one 0x8290C828, in cParticleBehaviour::Lerp).
+    __forceinline cColour8 operator+(const cColour8& rhs) const
     {
-        u32 r = imin(GetR() + rhs.GetR(), 255);
-        u32 g = imin(GetG() + rhs.GetG(), 255);
-        u32 b = imin(GetB() + rhs.GetB(), 255);
-        u32 a = imin(GetA() + rhs.GetA(), 255);
+        u32 r = GetR() + rhs.GetR();
+        u32 g = GetG() + rhs.GetG();
+        u32 b = GetB() + rhs.GetB();
+        u32 a = GetA() + rhs.GetA();
+        r = imin(r, 255);
+        g = imin(g, 255);
+        b = imin(b, 255);
+        a = imin(a, 255);
         return cColour8(static_cast<u8>(r), static_cast<u8>(g), static_cast<u8>(b), static_cast<u8>(a));
     }
 
     // colour_c.inl:166 (Colour.h:73) -- per channel (channel * scaler) >> 8, clamped to 255
-    // (ARTIST mullw / srwi 8 / cmpwi 0xFF / blt / li 0xFF, 0x8290C204..0x8290C298).
-    cColour8 operator*(const u8 scaler) const
+    // (ARTIST mullw / srwi 8 / cmpwi 0xFF / blt / li 0xFF, 0x8290C204..0x8290C298; expanded at every call, no copy kept).
+    __forceinline cColour8 operator*(const u8 scaler) const
     {
-        u32 r = imin((GetR() * scaler) >> 8, 255);
-        u32 g = imin((GetG() * scaler) >> 8, 255);
-        u32 b = imin((GetB() * scaler) >> 8, 255);
-        u32 a = imin((GetA() * scaler) >> 8, 255);
+        u32 r = (static_cast<u32>(GetR()) * scaler) >> 8;
+        u32 g = (static_cast<u32>(GetG()) * scaler) >> 8;
+        u32 b = (static_cast<u32>(GetB()) * scaler) >> 8;
+        u32 a = (static_cast<u32>(GetA()) * scaler) >> 8;
+        r = imin(r, 255);
+        g = imin(g, 255);
+        b = imin(b, 255);
+        a = imin(a, 255);
         return cColour8(static_cast<u8>(r), static_cast<u8>(g), static_cast<u8>(b), static_cast<u8>(a));
     }
 
@@ -101,11 +110,13 @@ public:
         return *this;
     }
 
-    // Colour.h:99 -- the U8-weight overload: *this = aC1 * weight + aC0 * (255 - weight).
-    // ARTIST computes the upper term first (r30 holds the weight, r26 its complement,
+    // Colour.h:99 -- the U8-weight overload: *this = aC0 * (255 - weight) + aC1 * weight.
+    // ARTIST evaluates the right-hand term first (r30 holds the weight, r26 its complement,
     // 0x8290C1C4 `subfic r11,r30,0xFF`) and adds the lower to it.
-    void Lerp(const cColour8 c0, const cColour8 c1, const u8 weight)
+    __forceinline void Lerp(const cColour8 c0, const cColour8 c1, const u8 weight)
     {
-        *this = c1 * weight + c0 * static_cast<u8>(255 - weight);
+        // ARTIST has the complement before the first product (0x8290C1C4, ahead of the colour loop).
+        const u8 lInverseWeight = 255 - weight;
+        *this = c0 * lInverseWeight + c1 * weight;
     }
 };

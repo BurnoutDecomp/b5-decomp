@@ -49,18 +49,18 @@ namespace CgsGraphics
     {
         friend class CgsResource::MaterialResourceType;
 
-        Ptr32<Ptr32<MaterialTechnique> > mappMaterials; // +0x00  per-technique table
+        MaterialTechnique** mappMaterials;          // +0x00  per-technique table
         u32                 muNameHash;             // +0x04
         u8                  mu8NumMaterials;        // +0x08  technique count (bounds limit)
         s8                  mi8NumSamplers;         // +0x09
         s8                  mi8NumInternalSamplers; // +0x0A
         s8                  mi8NumExternalSamplers; // +0x0B
-        Ptr32<Sampler>      mpaSamplers;            // +0x0C
+        Sampler*            mpaSamplers;            // +0x0C
 
     private:
-        Ptr32<ShaderConstantsInternal> mpVertexShaderConstants; // +0x10
-        Ptr32<ShaderConstantsInternal> mpPixelShaderConstants;  // +0x14
-        Ptr32<ShaderConstantsCPU>      mpCPUShaderConstants;    // +0x18
+        ShaderConstantsInternal*       mpVertexShaderConstants; // +0x10
+        ShaderConstantsInternal*       mpPixelShaderConstants;  // +0x14
+        ShaderConstantsCPU*            mpCPUShaderConstants;    // +0x18
 
         void FixupAnimatedMaterial();
 
@@ -74,6 +74,7 @@ namespace CgsGraphics
             return mappMaterials[luIndex];
         }
 
+        Sampler* GetSamplers() const { return mpaSamplers; }
         u32 GetNameHash() const { return muNameHash; }
         u8  GetLength() const   { return mu8NumMaterials; }
 

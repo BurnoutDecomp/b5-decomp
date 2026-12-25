@@ -1,6 +1,7 @@
 #pragma once
 
 #include "GameShared/GameClasses/Graphics/CgsSerialisedPtr.h"
+#include "GameShared/GameClasses/Graphics/CgsMaterialState.h"
 #include <cstddef>
 
 // MaterialTechnique is a streamed, 40-byte resource image. Names are from
@@ -29,6 +30,19 @@ namespace CgsGraphics
 
         // DWARF CgsMaterialTechnique.h:76; ARTIST PostFixUp reads it at 0x828A8040 (lwz 0x14).
         u32 GetNameHash() const { return mNameHash; }
+
+        // DWARF CgsMaterialTechnique.h:122..:237, expanded by DispatchList::DispatchAllMeshes (ARTIST 0x827F2718).
+        const ShaderTechnique* GetShaderTechnique() const { return mpShaderTechnique; }
+        const renderengine::BlendState* GetBlendState() const { return mpMaterialState->mpBlendState; }
+        const renderengine::DepthStencilState* GetDepthStencilState() const { return mpMaterialState->mpDepthStencilState; }
+        const renderengine::RasterizerState* GetRasterizerState() const { return mpMaterialState->mpRasterizerState; }
+        bool IsAlphaTested() { return (mu16StateFlags >> 3) & 1; }
+        bool IsInstanced() const { return (mu16StateFlags >> 4) & 1; }
+        s8 GetNumInternalSamplers() const { return mi8NumInternalSamplers; }
+        const s8* GetSamplers() const { return mpai8SamplersIndex; }
+        const ShaderConstantHandle* GetPixelShaderConstantsHandles() const { return mpaPixelShaderInternalConstantsHandles; }
+        u8 GetNumVertexShaderConstants() const { return mi8NumVertexShaderInternalConstants; }
+        u8 GetNumPixelShaderConstants() const { return mi8NumPixelShaderInternalConstants; }
 
         // DWARF CgsMaterialTechnique.h:194..:214 declares these as plain pointers. On the console they are the
         // streamed 32-bit slots (the sizeof / offset asserts below pin them); a plain pointer is what ARTIST tests

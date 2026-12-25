@@ -32,9 +32,13 @@
 #include "GameShared/GameClasses/Graphics/Dispatch/Renderable.h"
 #include "GameShared/GameClasses/Graphics/Dispatch/renderablemesh.h"
 #include "GameShared/GameClasses/Graphics/Dispatch/shadowingdevice.h"      // shadow::Device (the GPU flush leaf)
+#include "GameShared/GameClasses/Graphics/CgsBlendStateFactory.h"
 #include "GameShared/GameClasses/Graphics/CgsMaterialAssembly.h"
 #include "GameShared/GameClasses/Graphics/Dispatch/CgsMaterialTechnique.h"
 #include "GameShared/GameClasses/Graphics/CgsShaderTechnique.h"
+#include "GameShared/GameClasses/Graphics/Dispatch/CgsTextureScopeTable.h"
+#include "GameShared/GameClasses/Numeric/CgsBranchlessOperations.h"
+#include "SDKs/RenderEngineClub/MAIN/components/src/states/texturestate.h"
 #include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include "GameShared/GameClasses/Graphics/Dispatch/CgsMaterialAnimation.h"
 #include "GameShared/GameClasses/Graphics/CgsShaderConstants.h"            // ShaderConstantTable
@@ -773,98 +777,216 @@ void DispatchPacketInterpreter::InterpretObjectToMesh(DispatchPacket* pPacket,
     DrawRenderable::Interpret(pCommand, lpDispatchFrame, lpContext, 0.0f);
 }
 
+// CgsDispatcherCommands.cpp:2123. ARTIST expands the one call, 0x827F2A2C..0x827F2A8C in DispatchAllMeshes, and keeps no copy.
+__forceinline void DrawRenderableMesh::Prefetch(const DispatchCommand* lpCommand1, const DispatchCommand* lpCommand2)
+{
+    CGS_ASSERT_AT(lpCommand1->GetCommandID() == DispatchCommand::E_DRAWRENDERABLEMESH,
+        "lpCommand1->GetCommandID() == DRAWRENDERABLEMESH", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 2125);
+    CGS_ASSERT_AT(lpCommand2->GetCommandID() == DispatchCommand::E_DRAWRENDERABLEMESH,
+        "lpCommand2->GetCommandID() == DRAWRENDERABLEMESH", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 2126);
+
+    __dcbt(0, lpCommand2);
+    const RenderableMesh* lpMesh = reinterpret_cast<const RenderableMesh*>(lpCommand1->muWords[2]);
+    __dcbt(0, lpMesh);
+    __dcbt(128, lpMesh);
+}
+
 // =============================================================================
 // CgsGraphics::DispatchList::DispatchAllMeshes  @ 0x827F2718
 //
-// Walk the sorted records and issue the GPU draw for every DRAWRENDERABLEMESH
-// command. The X360 body programs the Xenos through the shadow device (state
-// triple + vertex/pixel microcode programs + direct constant-memory writes +
-// the mesh draw exactly, and routes the GPU programming through the same
-// in shadow::Device::SetMeshTechniquePC (see shadowingdevice.cpp) -- states and
-// shaders fall back to the flagged bring-up defaults until the converted
-// SHADERS bundle + material states are live. Occlusion-query interleaving is
-// driven by the renderer's recovered per-pass query brackets.
+// CgsDispatcherCommands.cpp:2142. Walks the sorted records and draws every DRAWRENDERABLEMESH command. A new material
+// technique binds its states, programs, global and internal constants, CPU shader and samplers; every mesh binds its
+// object constants, descriptor and buffers.
 // =============================================================================
-s32 DispatchList::DispatchAllMeshes(const DispatchPacketInterpreter* lpInterpreter,
-                                    void* /*lpContext*/,
-                                    s32 liFirst, s32 liCount)
+s32 DispatchList::DispatchAllMeshes(const DispatchPacketInterpreter* pInterpreter,
+                                    void* lpContext,
+                                    s32 liStartIndex, s32 liNumToDispatch)
 {
-    const u32 luFirst = static_cast<u32>(liFirst);
-    // Per-walk cache reset (X360 dword_83010FA4/FA8 + the program shadows).
     DrawRenderableMesh::SetMaterialShadowingAddress(~0u);
     DrawRenderableMeshZOnly::SetMaterialShadowingAddress(~0u);
     shadow::Device::ResetShadowingForShaders();
 
-    u32 luEnd = muCount;
-    if (liCount >= 0)
+    s32 liEndIndex = muCount;
+    if (liNumToDispatch >= 0)
     {
-        const u32 luRequested = luFirst + static_cast<u32>(liCount);
-        if (luRequested < luEnd)
-            luEnd = luRequested;
+        liEndIndex = CgsNumeric::Min(liStartIndex + liNumToDispatch, static_cast<s32>(muCount));
     }
-    if (luFirst >= luEnd)
-        return -1;
 
-    for (u32 luIndex = luFirst; luIndex < luEnd; ++luIndex)
+    f32 lfTime = pInterpreter->GetTime();
+
+    u32 luCurrent = liStartIndex;
+    while (luCurrent < static_cast<u32>(liEndIndex))
     {
-        // ARTIST 0x827F2A90..0x827F2AD4 uses the checked sorted accessor (CgsDispatcher.h:622).
-        u32* lpPacket = reinterpret_cast<u32*>(GetCommandFromIndex_Sorted(luIndex));
-        CGS_ASSERT_AT(CommandIdOf(lpPacket[0]) == DispatchCommand::E_DRAWRENDERABLEMESH,
-            "lpCommand->GetCommandID() == DRAWRENDERABLEMESH",
-            CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 2184);
+        if (luCurrent + 2 < static_cast<u32>(liEndIndex))
+        {
+            DrawRenderableMesh::Prefetch(GetCommandFromIndex_Sorted(luCurrent + 1), GetCommandFromIndex_Sorted(luCurrent + 2));
+        }
 
-        RenderableMesh* lpMesh =
-            reinterpret_cast<RenderableMesh*>(lpPacket[2]);
-        const u32 luWord1        = lpPacket[1];
-        const u8  lu8Technique   = static_cast<u8>(luWord1 & 0xFFu);
+        DispatchCommand* lpCommand = GetCommandFromIndex_Sorted(luCurrent++);
+        CGS_ASSERT_AT(lpCommand->GetCommandID() == DispatchCommand::E_DRAWRENDERABLEMESH,
+            "lpCommand->GetCommandID() == DRAWRENDERABLEMESH", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 2176);
+        CGS_ASSERT_AT(lpCommand->GetCommandID() == DispatchCommand::E_DRAWRENDERABLEMESH,
+            "lpCommand->GetCommandID() == DRAWRENDERABLEMESH", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 2184);
 
-        const MaterialAssembly* lpAssembly = lpMesh->mpMaterialAssembly;
-        CGS_ASSERT_STREAM_AT(lpMesh->mu8NumVertexDescriptors == lpAssembly->GetLength(),
-            "lpMesh->GetNumVertexDescriptors() == lpMaterialAssembly->GetLength()\n  lpMesh=" << lpMesh
-                << "  GetNumVertexDescriptors()=" << lpMesh->mu8NumVertexDescriptors
-                << "  GetLength()=" << lpAssembly->GetLength()
+        DrawRenderableMesh* lpCmd = static_cast<DrawRenderableMesh*>(lpCommand);
+        const RenderableMesh* lpMesh = reinterpret_cast<const RenderableMesh*>(lpCmd->muWords[2]);
+        const MaterialAssembly* lpMaterialAssembly = lpMesh->mpMaterialAssembly;
+
+        u32 lu32TechniqueAndInstanceCount = lpCmd->muWords[1];
+        u32 luTechniqueIndexRequested = lu32TechniqueAndInstanceCount & 0xFF;
+        u8 lu8InstanceCount = static_cast<u8>(lu32TechniqueAndInstanceCount >> 8);
+
+        CGS_ASSERT_STREAM_AT(lpMesh->GetNumVertexDescriptors() == lpMaterialAssembly->GetLength(),
+            "lpMesh->GetNumVertexDescriptors() == lpMaterialAssembly->GetLength()\n  lpMesh=" << reinterpret_cast<u32>(lpMesh)
+                << "  GetNumVertexDescriptors()=" << lpMesh->GetNumVertexDescriptors()
+                << "  GetLength()=" << static_cast<u32>(lpMaterialAssembly->GetLength())
                 << "\nTHIS ASSERT IS WANTED DEAD OR ALIVE. Please keep in debugger and report to graphics programmers.\n",
             CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 2200);
 
-        u32 luTechnique = lu8Technique;
-        const u32 luLen = lpAssembly->GetLength();
-        if (luLen - 1u < luTechnique) luTechnique = luLen - 1u;
+        s32 liMaxTechniqueIndex = lpMesh->GetNumVertexDescriptors() - 1;
+        s32 liTechniqueIndex = CgsNumeric::Min(liMaxTechniqueIndex, static_cast<s32>(luTechniqueIndexRequested));
 
-        const MaterialTechniqueView* lpTechnique =
-            reinterpret_cast<const MaterialTechniqueView*>(lpAssembly->GetMaterial(luTechnique));
-        CGS_ASSERT_AT(lpTechnique != 0, "lpMaterial", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 2207);
+        MaterialTechnique* lpMaterial = lpMaterialAssembly->GetMaterial(liTechniqueIndex);
+        CGS_ASSERT_AT(lpMaterial != 0, "lpMaterial", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 2207);
 
-        Vector4** lppConstScratch =
-            reinterpret_cast<Vector4**>(lpPacket[3]);
+        bool lbSubmitMaterialScope = DrawRenderableMesh::su32MaterialShadowingAddress != reinterpret_cast<u32>(lpMaterial);
 
-        // Technique-change path: states + programs + technique constants.
-        if (reinterpret_cast<u32>(lpTechnique) != DrawRenderableMesh::su32MaterialShadowingAddress)
+        const ShaderConstantsExternal* lpVertexShaderConstantsExternalObject = &lpMaterial->GetShaderTechnique()->GetExternalObjectVertexShaderConstants();
+        const ShaderConstantsExternal* lpPixelShaderConstantsExternalObject = &lpMaterial->GetShaderTechnique()->GetExternalObjectPixelShaderConstants();
+        const ShaderConstantsExternal* lpVertexShaderConstantsExternalGlobal = &lpMaterial->GetShaderTechnique()->GetExternalGlobalVertexShaderConstants();
+        const ShaderConstantsExternal* lpPixelShaderConstantsExternalGlobal = &lpMaterial->GetShaderTechnique()->GetExternalGlobalPixelShaderConstants();
+
+        // The constant pointers follow each other: object vertex, object pixel, global vertex, global pixel.
+        Vector4** lpapShaderConstantExternalPointers = reinterpret_cast<Vector4**>(lpCmd->muWords[3]);
+        Vector4** const lpapShaderConstantVertexExternalObjectPointers = lpapShaderConstantExternalPointers;
+        lpapShaderConstantExternalPointers += lpVertexShaderConstantsExternalObject->GetNumConstantInstances();
+        Vector4** const lpapShaderConstantPixelExternalObjectPointers = lpapShaderConstantExternalPointers;
+        lpapShaderConstantExternalPointers += lpPixelShaderConstantsExternalObject->GetNumConstantInstances();
+
+        bool lbForceVertexShaderConstants = false;
+        bool lbForcePixelShaderConstants = false;
+
+        if (lbSubmitMaterialScope)
         {
-            DrawRenderableMesh::SetMaterialShadowingAddress(reinterpret_cast<u32>(lpTechnique));
+            DrawRenderableMesh::SetMaterialShadowingAddress(reinterpret_cast<u32>(lpMaterial));
+
+            Vector4** const lpapShaderConstantVertexExternalGlobalPointers = lpapShaderConstantExternalPointers;
+            lpapShaderConstantExternalPointers += lpVertexShaderConstantsExternalGlobal->GetNumConstantInstances();
+            Vector4** const lpapShaderConstantPixelExternalGlobalPointers = lpapShaderConstantExternalPointers;
+
+            const renderengine::ProgramBuffer* pVertexProgramBuffer = lpMaterial->GetShaderTechnique()->GetVertexProgramBuffer();
+            const renderengine::ProgramBuffer* pPixelProgramBuffer = lpMaterial->GetShaderTechnique()->GetPixelProgramBuffer();
+            CGS_ASSERT_AT(pVertexProgramBuffer, "pVertexProgramBuffer", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 2257);
+            CGS_ASSERT_AT(pPixelProgramBuffer, "pPixelProgramBuffer", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 2258);
+
+            const renderengine::BlendState* lpBlendState = lpMaterial->GetBlendState();
+            const renderengine::DepthStencilState* lpDepthStencilState = lpMaterial->GetDepthStencilState();
+            const renderengine::RasterizerState* lpRasterizerState = lpMaterial->GetRasterizerState();
+            CGS_ASSERT_AT(lpDepthStencilState != 0, "lpDepthStencilState != NULL", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 2268);
+            CGS_ASSERT_AT(lpBlendState != 0, "lpBlendState != NULL", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 2269);
+            CGS_ASSERT_AT(lpRasterizerState != 0, "lpRasterizerState != NULL", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 2270);
+            shadow::Device::SetState(lpDepthStencilState);
+            shadow::Device::SetState(lpBlendState);
+            shadow::Device::SetState(lpRasterizerState);
+
+            CGS_ASSERT_AT(pVertexProgramBuffer, "pVertexProgramBuffer", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 2281);
+            if (shadow::Device::SetVertexProgram(reinterpret_cast<const renderengine::ProgramBufferData*>(pVertexProgramBuffer)))
+            {
+                lbForceVertexShaderConstants = true;
+                lpVertexShaderConstantsExternalGlobal->DispatchVertexShaderConstants(
+                    lpapShaderConstantVertexExternalGlobalPointers, true, pVertexProgramBuffer);
+            }
+
+            if (lpMaterial->GetNumVertexShaderConstants() != 0)
+            {
+                const ShaderConstantsInternal* lpVertexShaderConstantsInternal = lpMaterialAssembly->GetVertexShaderConstants();
+                lpVertexShaderConstantsInternal->DispatchVertexShaderConstants(lpMaterial->GetNumVertexShaderConstants(),
+                    lpMaterial->GetVertexShaderConstantsHandles(), lbForceVertexShaderConstants, pVertexProgramBuffer);
+            }
+
+            const ShaderConstantsCPU* lpVertexShaderConstantsCPU = lpMaterialAssembly->GetCPUParameters();
+            if (lpVertexShaderConstantsCPU != 0)
+            {
+                lpVertexShaderConstantsCPU->Dispatch(lfTime, lpMaterialAssembly, lpMaterial);
+            }
+
+            CGS_ASSERT_AT(pPixelProgramBuffer, "pPixelProgramBuffer", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 2306);
+            if (shadow::Device::SetPixelProgram(reinterpret_cast<const renderengine::ProgramBufferData*>(pPixelProgramBuffer)))
+            {
+                lbForcePixelShaderConstants = true;
+                if (lpPixelShaderConstantsExternalGlobal->GetNumConstantInstances() > 0)
+                {
+                    lpPixelShaderConstantsExternalGlobal->DispatchPixelShaderConstants(
+                        lpapShaderConstantPixelExternalGlobalPointers, true, pPixelProgramBuffer);
+                }
+            }
+
+            if (lpMaterial->GetNumPixelShaderConstants() != 0)
+            {
+                const ShaderConstantsInternal* lpPixelShaderConstantsInternal = lpMaterialAssembly->GetPixelShaderConstants();
+                lpPixelShaderConstantsInternal->DispatchPixelShaderConstants(lpMaterial->GetNumPixelShaderConstants(),
+                    lpMaterial->GetPixelShaderConstantsHandles(), lbForcePixelShaderConstants, pPixelProgramBuffer);
+            }
+
+            Sampler* lpaInternalSamplers = lpMaterialAssembly->GetSamplers();
+            for (s8 luSampler = 0; luSampler < lpMaterial->GetNumInternalSamplers(); ++luSampler)
+            {
+                s8 luSamplerIndex = lpMaterial->GetSamplers()[luSampler];
+                CGS_ASSERT_AT(lpaInternalSamplers[luSamplerIndex].scope == E_TEXTURE_SCOPE_MATERIAL,
+                    "lpaInternalSamplers[luSamplerIndex].scope == CgsGraphics::E_TEXTURE_SCOPE_MATERIAL",
+                    CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 2332);
+                renderengine::TextureState* lpState = lpaInternalSamplers[luSamplerIndex].state;
+                CGS_ASSERT_AT(lpState, "lpState", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 2334);
+                CGS_ASSERT_AT(lpState->NativeGetTexture() != 0, "lpState->NativeGetTexture() != NULL",
+                    CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 2335);
+                CGS_ASSERT_AT(*reinterpret_cast<s32*>(lpState->NativeGetTexture()) != -1,
+                    "*reinterpret_cast<int32_t *>(lpState->NativeGetTexture()) != -1",
+                    CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 2336);
+                shadow::Device::SetState(lpState, lpaInternalSamplers[luSamplerIndex].channel);
+            }
         }
 
-        // Per-mesh: the technique's OBJECT-scope external constant blocks (the X360 runs
-        // these on every mesh, right after the technique-change block).
+        lpVertexShaderConstantsExternalObject->DispatchVertexShaderConstants(lpapShaderConstantVertexExternalObjectPointers,
+            lbForceVertexShaderConstants, reinterpret_cast<const renderengine::ProgramBuffer*>(shadow::Device::m_Shadow.m_pVertexProgramBuffer));
+        if (lpPixelShaderConstantsExternalObject->GetNumConstantInstances() > 0)
+        {
+            lpPixelShaderConstantsExternalObject->DispatchPixelShaderConstants(lpapShaderConstantPixelExternalObjectPointers,
+                lbForcePixelShaderConstants, reinterpret_cast<const renderengine::ProgramBuffer*>(shadow::Device::m_Shadow.m_pPixelProgramBuffer));
+        }
 
-        // ARTIST 827F3A40..74: dispatch the CPU shader on EVERY mesh, even
-        // when the material technique is still cached from the preceding draw.
-        if (const ShaderConstantsCPU* lpCPU = lpAssembly->GetCPUShaderConstants())
-            lpCPU->Dispatch(lpInterpreter->GetTime(), lpAssembly,
-                            lpAssembly->GetMaterial(luTechnique));
+        shadow::Device::SetVertexDescriptor(lpMesh->GetVertexDescriptor(liTechniqueIndex));
+        shadow::Device::SetMeshBuffers(lpMesh);
 
-        // Bind the mesh geometry + draw.
-        // ARTIST @0x827F59EC-0x827F5A30 enters the manager's per-mesh
-        // conditional bracket after SetMeshBuffers and before either draw path.
-        const bool lbConditionalRender = spOcclusionCullManager != 0
-            && spOcclusionCullManager->meOcclusionMode
-                == OcclusionCullManager::OCCLUSIONMODE_RENDER;
-        if (lbConditionalRender)
+        CGS_ASSERT_AT(spOcclusionCullManager, "DrawRenderableMesh::spOcclusionCullManager",
+            CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 2388);
+        const bool lbOcclusionModeRender = spOcclusionCullManager->meOcclusionMode == OcclusionCullManager::OCCLUSIONMODE_RENDER;
+        if (lbOcclusionModeRender)
+        {
             spOcclusionCullManager->BeginMeshConditionalRender();
+        }
 
-        if (lbConditionalRender)
+        if (lpMaterial->IsInstanced())
+        {
+            shadow::Device::DrawInstancedIndexedPrimitive_Custom(const_cast<DrawIndexedParameters&>(lpMesh->mDrawIndexedParameters),
+                lu8InstanceCount, lpMesh->mu8InstanceCount);
+        }
+        else
+        {
+            shadow::Device::FlushVertexProgramState();
+            shadow::Device::DrawIndexedMultipleStreams_Custom(lpMesh->mDrawIndexedParameters);
+        }
+
+        if (lbOcclusionModeRender)
+        {
             spOcclusionCullManager->EndMeshConditionalRender();
+        }
     }
-    return luEnd != muCount ? static_cast<s32>(luEnd) : -1;
+
+    if (liEndIndex == static_cast<s32>(muCount))
+    {
+        return -1;
+    }
+    return liEndIndex;
 }
 
 inline void DispatchPacketInterpreter::InterpretMeshZOnly(DispatchPacket* pPacket, void* lpContext) const
@@ -938,71 +1060,147 @@ void DispatchList::DispatchAllMeshesZOnly(const DispatchPacketInterpreter* lpInt
 }
 
 // =============================================================================
-// DrawRenderableMeshZOnly::Interpret @ 0x827F5AC8 -- the depth-only GPU path
-// (the pre-Z pass and the shadow cascades).
-//
-// Same shape as the per-record body DispatchAllMeshes inlines, with the three
-// differences the asm spells out:
-//
-//  1. STATES. The console reads the technique's MaterialState and binds its
-//     DEPTH-STENCIL (+0x04) and RASTERISER (+0x08) objects exactly as the colour
-//     walk does, but the BLEND object comes from one of two engine-wide Z-only
-//     states -- `(technique->mu16Flags >> 3) & 1 ? dword_83010F90 :
-//     dword_83010F8C` -- instead of the material's own. The PC selects the same
-//     CgsBlendStateFactory slots 7/8; Construct fills them before dispatch.
-//  2. PIXEL SIDE. Only an ALPHA-TESTED technique binds a pixel program and the
-//     technique's samplers; otherwise the console binds `SetPixelProgram(0)` and
-//     no textures at all. Neither pixel constant block runs -- which is exactly
-//     why AddShaderTechniqueConstantsToDispatchBin skips the pixel blocks for a
-//     z-only command, so the scratch table here is [A][B] rather than [A][C][B][D].
-//  3. CACHE. The technique-change compare is against the companion cache word
-//     (dword_83010FA8), not the colour walk's dword_83010FA4, so a pre-Z pass and
-//     a colour pass over the same technique do not shadow each other's binds.
-//
-// The record decode, the technique clamp, the mesh bind and the draw are
-// identical to the colour walk's.
+// DrawRenderableMeshZOnly::Interpret @ 0x827F5AC8, CgsDispatcherCommands.cpp:2527: the depth-only draw of the pre-Z pass
+// and the shadow cascades. It differs from the colour walk in three ways: the blend state is one of the factory's two
+// states without colour writes, only an alpha tested technique binds its pixel program and samplers, and the technique
+// is cached in its own word (0x83010FA8). No pixel constant is written.
 // =============================================================================
-void DrawRenderableMeshZOnly::Interpret(DispatchCommand* lpCommand, DispatchFrame* /*lpFrame*/,
-                                        void* /*lpUserData*/, f32 lfTime)
+void DrawRenderableMeshZOnly::Interpret(DispatchCommand* lpCommand, DispatchFrame* lpMeshOnlyDispatchFrame,
+                                        void*, f32 lfTime)
 {
-    u32* const lpPacket = reinterpret_cast<u32*>(lpCommand);
-    CGS_ASSERT_AT(CommandIdOf(lpPacket[0]) == DispatchCommand::E_DRAWRENDERABLEMESHZONLY,
-               "lpCommand->GetCommandID() == DRAWRENDERABLEMESHZONLY", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 2531);
+    CGS_ASSERT_AT(lpCommand->GetCommandID() == DispatchCommand::E_DRAWRENDERABLEMESHZONLY,
+        "lpCommand->GetCommandID() == DRAWRENDERABLEMESHZONLY", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 2531);
 
-    RenderableMesh* lpMesh =
-        reinterpret_cast<RenderableMesh*>(lpPacket[2]);
-    const u32 luWord1      = lpPacket[1];
-    const u8  lu8Technique = static_cast<u8>(luWord1 & 0xFFu);
+    DrawRenderableMeshZOnly* lpCmd = static_cast<DrawRenderableMeshZOnly*>(lpCommand);
+    const RenderableMesh* lpMesh = reinterpret_cast<const RenderableMesh*>(lpCmd->muWords[2]);
+    const MaterialAssembly* lpMaterialAssembly = lpMesh->mpMaterialAssembly;
 
-    const MaterialAssembly* lpAssembly = lpMesh->mpMaterialAssembly;
+    u32 lu32TechniqueAndInstanceCount = lpCmd->muWords[1];
+    u32 luTechniqueIndexRequested = lu32TechniqueAndInstanceCount & 0xFF;
+    u8 lu8InstanceCount = static_cast<u8>(lu32TechniqueAndInstanceCount >> 8);
 
-    CGS_ASSERT_STREAM_AT(lpMesh->mu8NumVertexDescriptors == lpAssembly->GetLength(),
-        "lpMesh->GetNumVertexDescriptors() == lpMesh->mpMaterialAssembly->GetLength()\n  lpMesh=" << lpMesh
-            << "  GetNumVertexDescriptors()=" << lpMesh->mu8NumVertexDescriptors
-            << "  GetLength()=" << lpAssembly->GetLength()
+    CGS_ASSERT_STREAM_AT(lpMesh->GetNumVertexDescriptors() == lpMesh->mpMaterialAssembly->GetLength(),
+        "lpMesh->GetNumVertexDescriptors() == lpMesh->mpMaterialAssembly->GetLength()\n  lpMesh=" << reinterpret_cast<u32>(lpMesh)
+            << "  GetNumVertexDescriptors()=" << lpMesh->GetNumVertexDescriptors()
+            << "  GetLength()=" << static_cast<u32>(lpMesh->mpMaterialAssembly->GetLength())
             << "\nTHIS ASSERT IS WANTED DEAD OR ALIVE. Please keep in debugger and report to graphics programmers.\n",
         CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 2548);
 
-    u32 luTechnique = lu8Technique;
-    const u32 luLen = lpAssembly->GetLength();
-    if (luLen - 1u < luTechnique) luTechnique = luLen - 1u;
+    s32 liMaxTechniqueIndex = lpMesh->GetNumVertexDescriptors() - 1;
+    s32 liTechniqueIndex = CgsNumeric::Min(liMaxTechniqueIndex, static_cast<s32>(luTechniqueIndexRequested));
 
-    const MaterialTechniqueView* lpTechnique =
-        reinterpret_cast<const MaterialTechniqueView*>(lpAssembly->GetMaterial(luTechnique));
-    CGS_ASSERT_AT(lpTechnique != 0, "lpMaterial", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 2555);
+    MaterialTechnique* lpMaterial = lpMaterialAssembly->GetMaterial(liTechniqueIndex);
+    CGS_ASSERT_AT(lpMaterial != 0, "lpMaterial", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 2555);
 
-    Vector4** lppConstScratch =
-        reinterpret_cast<Vector4**>(lpPacket[3]);
+    bool lbSubmitMaterialScope = su32MaterialShadowingAddress != reinterpret_cast<u32>(lpMaterial);
+    const ShaderTechnique* lpShaderTechnique = lpMaterial->GetShaderTechnique();
 
-    if (reinterpret_cast<uintptr_t>(lpTechnique) != su32MaterialShadowingAddress)
+    const renderengine::ProgramBuffer* pVertexProgramBuffer = lpShaderTechnique->GetVertexProgramBuffer();
+    const renderengine::ProgramBuffer* pPixelProgramBuffer = lpShaderTechnique->GetPixelProgramBuffer();
+
+    const ShaderConstantsExternal* lpVertexShaderConstantsExternalObject = &lpShaderTechnique->GetExternalObjectVertexShaderConstants();
+    const ShaderConstantsExternal* lpVertexShaderConstantsExternalGlobal = &lpShaderTechnique->GetExternalGlobalVertexShaderConstants();
+    const ShaderConstantsExternal* lpPixelShaderConstantsExternalObject = &lpShaderTechnique->GetExternalObjectPixelShaderConstants();
+    CGS_ASSERT_AT(pVertexProgramBuffer, "pVertexProgramBuffer", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 2576);
+
+    bool lbForceVertexShaderConstants = false;
+
+    Vector4** lpapShaderConstantExternalPointers = reinterpret_cast<Vector4**>(lpCmd->muWords[3]);
+    Vector4** lpapShaderConstantVertexExternalObjectPointers = lpapShaderConstantExternalPointers;
+    lpapShaderConstantExternalPointers += lpVertexShaderConstantsExternalObject->GetNumConstantInstances();
+    lpapShaderConstantExternalPointers += lpPixelShaderConstantsExternalObject->GetNumConstantInstances();
+    Vector4** lpapShaderConstantVertexExternalGlobalPointers = lpapShaderConstantExternalPointers;
+
+    if (lbSubmitMaterialScope)
     {
-        su32MaterialShadowingAddress = reinterpret_cast<uintptr_t>(lpTechnique);
+        bool lbIsAlphaTested = lpMaterial->IsAlphaTested();
+        SetMaterialShadowingAddress(reinterpret_cast<u32>(lpMaterial));
+
+        {
+            const renderengine::DepthStencilState* lpDepthStencilState = lpMaterial->GetDepthStencilState();
+            const renderengine::RasterizerState* lpRasterizerState = lpMaterial->GetRasterizerState();
+            CGS_ASSERT_AT(lpDepthStencilState != 0, "lpDepthStencilState != NULL", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 2606);
+            CGS_ASSERT_AT(lpRasterizerState != 0, "lpRasterizerState != NULL", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 2607);
+            shadow::Device::SetState(lpDepthStencilState);
+            shadow::Device::SetState(lpRasterizerState);
+
+            const renderengine::BlendState* lpBlendStateNoAT = CgsBlendStateFactory::GetState(E_FACTORY_BLEND_STATE_NO_COLOUR_WRITE_NO_ALPHA_TEST);
+            const renderengine::BlendState* lpBlendStateAT = CgsBlendStateFactory::GetState(E_FACTORY_BLEND_STATE_NO_COLOUR_WRITE_ALPHA_TEST);
+            if (lbIsAlphaTested)
+            {
+                shadow::Device::SetState(lpBlendStateAT);
+            }
+            else
+            {
+                shadow::Device::SetState(lpBlendStateNoAT);
+            }
+        }
+
+        CGS_ASSERT_AT(pVertexProgramBuffer, "pVertexProgramBuffer", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 2639);
+        if (shadow::Device::SetVertexProgram(reinterpret_cast<const renderengine::ProgramBufferData*>(pVertexProgramBuffer)))
+        {
+            lbForceVertexShaderConstants = true;
+            lpVertexShaderConstantsExternalGlobal->DispatchVertexShaderConstants(
+                lpapShaderConstantVertexExternalGlobalPointers, true, pVertexProgramBuffer);
+        }
+
+        if (lpMaterial->GetNumVertexShaderConstants() != 0)
+        {
+            const ShaderConstantsInternal* lpVertexShaderConstantsInternal = lpMaterialAssembly->GetVertexShaderConstants();
+            lpVertexShaderConstantsInternal->DispatchVertexShaderConstants(lpMaterial->GetNumVertexShaderConstants(),
+                lpMaterial->GetVertexShaderConstantsHandles(), lbForceVertexShaderConstants, pVertexProgramBuffer);
+        }
+
+        const ShaderConstantsCPU* lpVertexShaderConstantsCPU = lpMaterialAssembly->GetCPUParameters();
+        if (lpVertexShaderConstantsCPU != 0)
+        {
+            lpVertexShaderConstantsCPU->Dispatch(lfTime, lpMaterialAssembly, lpMaterial);
+        }
+
+        CGS_ASSERT_AT(pPixelProgramBuffer, "pPixelProgramBuffer", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 2663);
+        if (lbIsAlphaTested)
+        {
+            shadow::Device::SetPixelProgram(reinterpret_cast<const renderengine::ProgramBufferData*>(pPixelProgramBuffer));
+
+            Sampler* lpaInternalSamplers = lpMaterialAssembly->GetSamplers();
+            for (s8 luSampler = 0; luSampler < lpMaterial->GetNumInternalSamplers(); ++luSampler)
+            {
+                s8 luSamplerIndex = lpMaterial->GetSamplers()[luSampler];
+                CGS_ASSERT_AT(lpaInternalSamplers[luSamplerIndex].scope == E_TEXTURE_SCOPE_MATERIAL,
+                    "lpaInternalSamplers[luSamplerIndex].scope == CgsGraphics::E_TEXTURE_SCOPE_MATERIAL",
+                    CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 2677);
+                renderengine::TextureState* lpState = lpaInternalSamplers[luSamplerIndex].state;
+                CGS_ASSERT_AT(lpState, "lpState", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 2679);
+                CGS_ASSERT_AT(lpState->NativeGetTexture() != 0, "lpState->NativeGetTexture() != NULL",
+                    CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 2680);
+                CGS_ASSERT_AT(*reinterpret_cast<s32*>(lpState->NativeGetTexture()) != -1,
+                    "*reinterpret_cast<int32_t *>(lpState->NativeGetTexture()) != -1",
+                    CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 2681);
+                shadow::Device::SetState(lpState, lpaInternalSamplers[luSamplerIndex].channel);
+            }
+        }
+        else
+        {
+            shadow::Device::SetPixelProgram(0);
+        }
     }
 
-    // ARTIST 827F68EC..6920: the same animation time/UV offset in depth passes.
-    if (const ShaderConstantsCPU* lpCPU = lpAssembly->GetCPUShaderConstants())
-        lpCPU->Dispatch(lfTime, lpAssembly, lpAssembly->GetMaterial(luTechnique));
+    lpVertexShaderConstantsExternalObject->DispatchVertexShaderConstants(lpapShaderConstantVertexExternalObjectPointers,
+        lbForceVertexShaderConstants, reinterpret_cast<const renderengine::ProgramBuffer*>(shadow::Device::m_Shadow.m_pVertexProgramBuffer));
 
+    shadow::Device::SetVertexDescriptor(lpMesh->GetVertexDescriptor(liTechniqueIndex));
+    shadow::Device::SetMeshBuffers(lpMesh);
+
+    if (lpMaterial->IsInstanced())
+    {
+        shadow::Device::DrawInstancedIndexedPrimitive_Custom(const_cast<DrawIndexedParameters&>(lpMesh->mDrawIndexedParameters),
+            lu8InstanceCount, lpMesh->mu8InstanceCount);
+    }
+    else
+    {
+        shadow::Device::FlushVertexProgramState();
+        shadow::Device::DrawIndexedMultipleStreams_Custom(lpMesh->mDrawIndexedParameters);
+    }
 }
 
 } // namespace CgsGraphics

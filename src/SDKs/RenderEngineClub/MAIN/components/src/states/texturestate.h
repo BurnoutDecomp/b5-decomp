@@ -26,6 +26,9 @@ namespace renderengine
 
         void GetParameters(Parameters& lrParameters) const;
 
+        // DWARF states.h:186, header-inline.
+        Texture* NativeGetTexture() const { return mpRaster; }
+
         Texture* mpRaster;
     };
 

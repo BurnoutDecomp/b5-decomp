@@ -18,7 +18,7 @@
 //   +0x20 mpMaterialAssembly      CgsGraphics::MaterialAssembly*   (lwz 0x20(mesh))
 
 namespace CgsGraphics { struct MaterialAssembly; }
-namespace renderengine { class IndexBuffer; class VertexBuffer; }
+namespace renderengine { class IndexBuffer; class VertexBuffer; struct VertexDescriptorData; }
 
 // Existing global spelling names the single genuine native SDK type.
 typedef renderengine::DrawIndexedParameters DrawIndexedParameters;
@@ -36,6 +36,12 @@ struct RenderableMesh
 
     u32 GetNumVertexBuffers() const { return mu8NumVertexBuffers; }
     u32 GetNumVertexDescriptors() const { return mu8NumVertexDescriptors; }   // DWARF :134, body :230
+    // DWARF :118 / :130. ARTIST DispatchAllMeshes reads the slot at 0x827F59C4: the descriptors follow the vertex buffers.
+    u32 GetVertexDescriptorBufferIndex(u32 luIndex) const { return mu8NumVertexBuffers + luIndex + 1; }
+    renderengine::VertexDescriptorData* GetVertexDescriptor(u32 luIndex) const
+    {
+        return static_cast<renderengine::VertexDescriptorData*>(maBuffers[GetVertexDescriptorBufferIndex(luIndex)]);
+    }
     renderengine::IndexBuffer* GetIndexBuffer() const
     {
         return static_cast<renderengine::IndexBuffer*>(maBuffers[0]);

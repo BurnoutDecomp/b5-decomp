@@ -9,6 +9,7 @@
 #include "SDKs/RenderEngineClub/MAIN/components/src/states/programbuffer.h" // ProgramBuffer::GetVariableHandleByName
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "rw/rwcore_structs.h"   // rw::Resource complete for the body
+#include "rw/core/base/rwptr/ptrnative.h"   // rw::RwPtrAddBasePtr
 #define CGS_ARTIST_CGSMATERIALRESOURCETYPE_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\renderware\\cross/CgsMaterialResourceType.cpp"
 
 namespace CgsResource
@@ -30,25 +31,25 @@ namespace CgsResource
         CgsGraphics::MaterialAssembly* lpMaterial = static_cast<CgsGraphics::MaterialAssembly*>(lpResource);
         u8* lpBaseData = static_cast<u8*>(lBaseResource.GetMemoryResource());
 
-        lpMaterial->mappMaterials.muSlot += reinterpret_cast<u32>(lpBaseData);
+        lpMaterial->mappMaterials = rw::RwPtrAddBasePtr(lpMaterial->mappMaterials, lpBaseData);
 
-        lpMaterial->mpVertexShaderConstants.muSlot = reinterpret_cast<u32>(lpBaseData) + lpMaterial->mpVertexShaderConstants.muSlot;
+        lpMaterial->mpVertexShaderConstants = rw::RwPtrAddBasePtr(lpMaterial->mpVertexShaderConstants, lpBaseData);
         lpMaterial->mpVertexShaderConstants->FixUp(lpBaseData);
 
-        lpMaterial->mpPixelShaderConstants.muSlot = reinterpret_cast<u32>(lpBaseData) + lpMaterial->mpPixelShaderConstants.muSlot;
+        lpMaterial->mpPixelShaderConstants = rw::RwPtrAddBasePtr(lpMaterial->mpPixelShaderConstants, lpBaseData);
         lpMaterial->mpPixelShaderConstants->FixUp(lpBaseData);
 
-        if (lpMaterial->GetCPUShaderConstants() != 0)
+        if (lpMaterial->mpCPUShaderConstants != 0)
         {
-            lpMaterial->mpCPUShaderConstants.muSlot += reinterpret_cast<u32>(lpBaseData);
+            lpMaterial->mpCPUShaderConstants = rw::RwPtrAddBasePtr(lpMaterial->mpCPUShaderConstants, lpBaseData);
             lpMaterial->mpCPUShaderConstants->FixUp(lpBaseData);
         }
 
-        lpMaterial->mpaSamplers.muSlot += reinterpret_cast<u32>(lpBaseData);
+        lpMaterial->mpaSamplers = rw::RwPtrAddBasePtr(lpMaterial->mpaSamplers, lpBaseData);
         for (lIndex = 0; lIndex < lpMaterial->mi8NumSamplers; ++lIndex)
         {
-            lpMaterial->mpaSamplers.Get()[lIndex].purpose.muSlot += reinterpret_cast<u32>(lpBaseData);
-            lpMaterial->mpaSamplers.Get()[lIndex].ePurpose = CgsGraphics::gTextureScopeTable.GetTexturePurpose(lpMaterial->mpaSamplers.Get()[lIndex].purpose);
+            lpMaterial->mpaSamplers[lIndex].purpose = rw::RwPtrAddBasePtr(lpMaterial->mpaSamplers[lIndex].purpose, lpBaseData);
+            lpMaterial->mpaSamplers[lIndex].ePurpose = CgsGraphics::gTextureScopeTable.GetTexturePurpose(lpMaterial->mpaSamplers[lIndex].purpose);
         }
     }
 
@@ -68,7 +69,7 @@ namespace CgsResource
 
         for (luIndex = 0; luIndex < lpMaterial->mu8NumMaterials; ++luIndex)
         {
-            CgsGraphics::MaterialTechnique* lpMaterialTechnique = lpMaterial->mappMaterials.Get()[luIndex];
+            CgsGraphics::MaterialTechnique* lpMaterialTechnique = lpMaterial->mappMaterials[luIndex];
             CgsGraphics::ShaderTechnique* lpShaderTechnique = lpMaterialTechnique->mpShaderTechnique;
 
             if (!lbVertexOrPixel)
@@ -156,26 +157,26 @@ namespace CgsResource
 
         for (luIndex = 0; luIndex < lpMaterial->mu8NumMaterials; ++luIndex)
         {
-            lpMaterial->mappMaterials.Get()[luIndex]->mi8NumInternalSamplers = 0;
-            lpMaterial->mappMaterials.Get()[luIndex]->mi8NumExternalSamplers = 0;
+            lpMaterial->mappMaterials[luIndex]->mi8NumInternalSamplers = 0;
+            lpMaterial->mappMaterials[luIndex]->mi8NumExternalSamplers = 0;
             for (liTextureIndex2 = 0; liTextureIndex2 < lpMaterial->mi8NumSamplers; ++liTextureIndex2)
             {
-                for (liTextureIndex = 0; liTextureIndex < lpMaterial->mappMaterials.Get()[luIndex]->mpShaderTechnique->miNumSamplers; ++liTextureIndex)
+                for (liTextureIndex = 0; liTextureIndex < lpMaterial->mappMaterials[luIndex]->mpShaderTechnique->miNumSamplers; ++liTextureIndex)
                 {
-                    if (lpMaterial->mpaSamplers.Get()[liTextureIndex2].channel
-                        == lpMaterial->mappMaterials.Get()[luIndex]->mpShaderTechnique->mpaSamplers[liTextureIndex].miChannel)
+                    if (lpMaterial->mpaSamplers[liTextureIndex2].channel
+                        == lpMaterial->mappMaterials[luIndex]->mpShaderTechnique->mpaSamplers[liTextureIndex].miChannel)
                     {
-                        lpMaterial->mappMaterials.Get()[luIndex]->mpai8SamplersIndex[lpMaterial->mappMaterials.Get()[luIndex]->mi8NumInternalSamplers] = liTextureIndex2;
-                        lpMaterial->mappMaterials.Get()[luIndex]->mi8NumInternalSamplers++;
-                        if (lpMaterial->mpaSamplers.Get()[liTextureIndex2].scope != 0)
+                        lpMaterial->mappMaterials[luIndex]->mpai8SamplersIndex[lpMaterial->mappMaterials[luIndex]->mi8NumInternalSamplers] = liTextureIndex2;
+                        lpMaterial->mappMaterials[luIndex]->mi8NumInternalSamplers++;
+                        if (lpMaterial->mpaSamplers[liTextureIndex2].scope != 0)
                         {
-                            lpMaterial->mappMaterials.Get()[luIndex]->mi8NumExternalSamplers++;
+                            lpMaterial->mappMaterials[luIndex]->mi8NumExternalSamplers++;
                         }
                         break;
                     }
                 }
             }
-            lpMaterial->mappMaterials.Get()[luIndex]->mi8NumInternalSamplers -= lpMaterial->mappMaterials.Get()[luIndex]->mi8NumExternalSamplers;
+            lpMaterial->mappMaterials[luIndex]->mi8NumInternalSamplers -= lpMaterial->mappMaterials[luIndex]->mi8NumExternalSamplers;
         }
     }
 }

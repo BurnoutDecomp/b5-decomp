@@ -11,6 +11,8 @@ static const char KAC_ARTIST_MATERIAL_ANIMATION_FILE[] =
 // renderengine::ProgramBufferData / ProgramVariableHandle / ProgramBuffer::GetVariableHandleByName
 // -- the program-side half of ShaderConstantsExternal::FixUp(const ProgramBuffer*).
 #include "SDKs/RenderEngineClub/MAIN/components/src/states/programbuffer.h"
+#include "SDKs/RenderEngineClub/MAIN/components/src/device.h"                    // gpD3DDevice
+#include "GameShared/GameClasses/Graphics/Dispatch/CgsMaterialTechnique.h"       // ShaderConstantHandle
 #define CGS_ARTIST_FILE "..\\..\\..\\GameShared\\GameClasses\\Graphics\\CgsShaderConstants.h"
 // CgsShaderConstants.cpp - functions of the CGS shader-constant subsystem:
 //   * ShaderConstantsExternal::FixUp / HasShaderConstant  (on-disk External block)
@@ -39,6 +41,312 @@ namespace ShaderConstantShadowing
     const bool gbShadowingByValueIntoDispatchBin = false;
     const bool gbShadowingVertexConstantByValueIntoPushBuffer = false;
     const bool gbShadowingPixelConstantByValueIntoPushBuffer = false;
+}
+
+// The values are the template arguments in the mangled DecFIGS names of the two Apply helpers below.
+enum ShaderConstantType
+{
+    E_SHADER_CONSTANT_TYPE_INTERNAL = 0,
+    E_SHADER_CONSTANT_TYPE_EXTERNAL = 1
+};
+enum ShaderChangeType
+{
+    E_SHADER_CHANGED_DYNAMIC_BRANCH = -1,
+    E_SHADER_CHANGED_FALSE = 0,
+    E_SHADER_CHANGED_TRUE = 1
+};
+
+// CgsShaderConstants.cpp:146. ARTIST expands it at 0x827F4004.
+__forceinline u64 FastQWmemcmp_Matrix(const void* lp0, const void* lp1)
+{
+    const u64* lpau64_0 = static_cast<const u64*>(lp0);
+    const u64* lpau64_1 = static_cast<const u64*>(lp1);
+
+    return (lpau64_0[7] ^ lpau64_1[7])
+         | (lpau64_0[6] ^ lpau64_1[6])
+         | (lpau64_0[5] ^ lpau64_1[5])
+         | (lpau64_0[4] ^ lpau64_1[4])
+         | (lpau64_0[3] ^ lpau64_1[3])
+         | (lpau64_0[2] ^ lpau64_1[2])
+         | (lpau64_0[1] ^ lpau64_1[1])
+         | (lpau64_0[0] ^ lpau64_1[0]);
+}
+
+// CgsShaderConstants.cpp:164. ARTIST expands it at 0x827F4088.
+__forceinline u64 FastQWmemcmp_Matrix3x3(const void* lp0, const void* lp1)
+{
+    const u64* lpau64_0 = static_cast<const u64*>(lp0);
+    const u64* lpau64_1 = static_cast<const u64*>(lp1);
+
+    return (lpau64_0[5] ^ lpau64_1[5])
+         | (lpau64_0[4] ^ lpau64_1[4])
+         | (lpau64_0[3] ^ lpau64_1[3])
+         | (lpau64_0[2] ^ lpau64_1[2])
+         | (lpau64_0[1] ^ lpau64_1[1])
+         | (lpau64_0[0] ^ lpau64_1[0]);
+}
+
+// CgsShaderConstants.cpp:181. ARTIST expands it at 0x827F40E8.
+__forceinline u64 FastQWmemcmp_Vector(const void* lp0, const void* lp1)
+{
+    const u64* lpau64_0 = static_cast<const u64*>(lp0);
+    const u64* lpau64_1 = static_cast<const u64*>(lp1);
+
+    return (lpau64_0[1] ^ lpau64_1[1])
+         | (lpau64_0[0] ^ lpau64_1[0]);
+}
+
+// CgsShaderConstants.cpp:195. ARTIST expands it at 0x827F3F78: zero when the two blocks are equal.
+__forceinline u64 FastQWmemcmp(const void* lp0, const void* lp1, const u32 luByteCount)
+{
+    CGS_ASSERT_AT((luByteCount % (sizeof(u64) * 2)) == 0,
+        "(luByteCount % (sizeof(uint64_t)*2)) == 0", CGS_ARTIST_CGSSHADERCONSTANTS_FILE, 198);
+
+    u64 lu64ReturnValue = 0;
+    u32 luNum64BitWords = luByteCount / sizeof(u64);
+    u32 luCount;
+    const u64* lpau64_0 = static_cast<const u64*>(lp0);
+    const u64* lpau64_1 = static_cast<const u64*>(lp1);
+    for (luCount = 0; luCount < luNum64BitWords; luCount += 2)
+    {
+        lu64ReturnValue = (lpau64_0[luCount + 1] ^ lpau64_1[luCount + 1])
+                        | (lpau64_0[luCount] ^ lpau64_1[luCount]);
+        if (lu64ReturnValue != 0)
+            break;
+    }
+    return lu64ReturnValue;
+}
+
+// CgsShaderConstants.cpp:385. Writes one constant into the device's shadow registers unless its latest copy is the
+// same one. ARTIST has no copy of its own: DispatchAllMeshes 0x827F2718 and DrawRenderableMeshZOnly::Interpret
+// 0x827F5AC8 expand every instance. The pixel shader also compares by value, up to eight registers; a larger
+// constant with a new address counts as equal there (ARTIST 0x827F3F74 branches to the store at 0x827F4110).
+template <ShaderConstantType ConstantType, ShaderConstantShadowing::ShaderType ShaderType, ShaderChangeType ChangeType>
+__forceinline void ApplySingleConstantIfNecessary(u32 luShaderConstantIndex,
+    const renderengine::ProgramVariableHandle* lpProgramHandle,
+    const rw::math::vpu::Vector4* lpShaderConstantsToApply,
+    const bool lbShaderHasChangedParameter,
+    const renderengine::ProgramBuffer* lpProgramBuffer,
+    const ShaderConstantHandle* lpShaderConstantHandle)
+{
+    const bool lbIsInternal = ConstantType == E_SHADER_CONSTANT_TYPE_INTERNAL;
+    const bool lbIsPixelShader = ShaderType == ShaderConstantShadowing::E_SHADER_TYPE_PIXEL;
+    const bool lbShaderHasChanged = ChangeType == E_SHADER_CHANGED_DYNAMIC_BRANCH
+        ? lbShaderHasChangedParameter : ChangeType == E_SHADER_CHANGED_TRUE;
+
+    CGS_ASSERT_AT(luShaderConstantIndex < CgsGraphics::mShaderConstantTable.mu8NumUsedConstants,
+        "luShaderConstantIndex < ShaderConstantTable::sShaderConstantTable.mu8NumUsedConstants",
+        CGS_ARTIST_CGSSHADERCONSTANTS_FILE, 392);
+    CGS_ASSERT_AT(lbIsPixelShader == (reinterpret_cast<const renderengine::ProgramBufferData*>(lpProgramBuffer)->miShaderType == 1),
+        "lbIsPixelShader == (lpProgramBuffer->GetType() == RwGCore::ProgramBuffer::TYPE_PIXEL)",
+        CGS_ARTIST_CGSSHADERCONSTANTS_FILE, 393);
+    CGS_ASSERT_AT(lpShaderConstantsToApply,
+        "lpShaderConstantsToApply is NULL. This is probably due to an external constant not getting set",
+        CGS_ARTIST_CGSSHADERCONSTANTS_FILE, 394);
+
+    ShaderConstantTable& lShaderTable = CgsGraphics::mShaderConstantTable;
+    ShaderConstantTableElement& lTableElement = lShaderTable.maConstants[luShaderConstantIndex];
+    ShaderConstantTableElement::ShaderState* lConstantShaderState = lbIsInternal
+        ? &lShaderTable.maConstantsForInternalVariables[luShaderConstantIndex][ShaderType]
+        : &lTableElement.maShaderState[ShaderType];
+
+    u32 luConstantCount;
+    u32 luConstantIndex;
+    if (lbIsInternal)
+    {
+        luConstantCount = lpShaderConstantHandle->muNumConstants;
+        luConstantIndex = lpShaderConstantHandle->muProgramIndex;
+    }
+    else
+    {
+        luConstantCount = lpProgramHandle->GetNumConstants();
+        luConstantIndex = lpProgramHandle->GetConstantIndex();
+    }
+
+    if (!lbShaderHasChanged)
+    {
+        if (lpShaderConstantsToApply == lConstantShaderState->mpLatestCopyInPushBuffer)
+            return;
+
+        if (lbIsPixelShader && lConstantShaderState->mpLatestCopyInPushBuffer != 0)
+        {
+            u64 lComparisonResult = 0;
+            switch (luConstantCount)
+            {
+            default:
+                {
+                    const u32 KU_COMPARISON_BY_VALUE_THRESHOLD = 8;
+                    if (luConstantCount <= KU_COMPARISON_BY_VALUE_THRESHOLD)
+                        lComparisonResult = FastQWmemcmp(lpShaderConstantsToApply, lConstantShaderState->mpLatestCopyInPushBuffer,
+                                                         luConstantCount * sizeof(Vector4));
+                }
+                break;
+            case 4:
+                lComparisonResult = FastQWmemcmp_Matrix(lpShaderConstantsToApply, lConstantShaderState->mpLatestCopyInPushBuffer);
+                break;
+            case 3:
+                lComparisonResult = FastQWmemcmp_Matrix3x3(lpShaderConstantsToApply, lConstantShaderState->mpLatestCopyInPushBuffer);
+                break;
+            case 1:
+                lComparisonResult = FastQWmemcmp_Vector(lpShaderConstantsToApply, lConstantShaderState->mpLatestCopyInPushBuffer);
+                break;
+            }
+
+            if (lComparisonResult == 0)
+            {
+                lConstantShaderState->mpLatestCopyInPushBuffer = lpShaderConstantsToApply;
+                return;
+            }
+        }
+    }
+
+    lConstantShaderState->mpLatestCopyInPushBuffer = lpShaderConstantsToApply;
+
+    Vector4* lpConstantDataDst;
+    if (lbIsPixelShader)
+        D3DDevice_BeginPixelShaderConstantF1(gpD3DDevice, luConstantIndex,
+            reinterpret_cast<D3DVECTOR4**>(&lpConstantDataDst), luConstantCount);
+    else
+        D3DDevice_BeginVertexShaderConstantF1(gpD3DDevice, luConstantIndex,
+            reinterpret_cast<D3DVECTOR4**>(&lpConstantDataDst), luConstantCount);
+    do
+    {
+        *lpConstantDataDst++ = *lpShaderConstantsToApply++;
+    }
+    while (--luConstantCount != 0);
+    D3DDevice_EndShaderConstantF1(gpD3DDevice);
+}
+
+// CgsShaderConstants.cpp:716. Two constants per pass, then the odd one. ARTIST 0x827F2718 and 0x827F5AC8 expand every
+// instance and keep no copy.
+template <ShaderConstantType ConstantType, ShaderConstantShadowing::ShaderType ShaderType, ShaderChangeType ChangeType>
+__forceinline void ApplyConstantsIfNecessary(u32 luNumConstants,
+    const ShaderConstantHandle* lpaShaderConstantsHandles,
+    const u32* lpShaderConstantIndices,
+    const renderengine::ProgramVariableHandle* lpProgramHandles,
+    Vector4** lppShaderConstantsToApply,
+    const bool lbShaderHasChanged,
+    const renderengine::ProgramBuffer* lpProgramBuffer)
+{
+    u32 luInlinedMax = luNumConstants - (luNumConstants & 1);
+    u32 luI;
+    s8 liShaderConstantIndex;
+    for (luI = 0; luI < luInlinedMax; )
+    {
+        if (ConstantType == E_SHADER_CONSTANT_TYPE_INTERNAL)
+        {
+            liShaderConstantIndex = lpaShaderConstantsHandles[luI].muValueIndex;
+            ApplySingleConstantIfNecessary<ConstantType, ShaderType, ChangeType>(liShaderConstantIndex, 0,
+                lppShaderConstantsToApply[liShaderConstantIndex], lbShaderHasChanged, lpProgramBuffer,
+                &lpaShaderConstantsHandles[luI]);
+            ++luI;
+            liShaderConstantIndex = lpaShaderConstantsHandles[luI].muValueIndex;
+            ApplySingleConstantIfNecessary<ConstantType, ShaderType, ChangeType>(liShaderConstantIndex, 0,
+                lppShaderConstantsToApply[liShaderConstantIndex], lbShaderHasChanged, lpProgramBuffer,
+                &lpaShaderConstantsHandles[luI]);
+            ++luI;
+        }
+        else
+        {
+            CGS_ASSERT_AT(lpShaderConstantIndices != 0,
+                "lpShaderConstantIndices != NULL", CGS_ARTIST_CGSSHADERCONSTANTS_FILE, 748);
+            ApplySingleConstantIfNecessary<ConstantType, ShaderType, ChangeType>(lpShaderConstantIndices[luI],
+                &lpProgramHandles[luI], lppShaderConstantsToApply[luI], lbShaderHasChanged, lpProgramBuffer, 0);
+            ++luI;
+            ApplySingleConstantIfNecessary<ConstantType, ShaderType, ChangeType>(lpShaderConstantIndices[luI],
+                &lpProgramHandles[luI], lppShaderConstantsToApply[luI], lbShaderHasChanged, lpProgramBuffer, 0);
+            ++luI;
+        }
+    }
+
+    for (; luI < luNumConstants; ++luI)
+    {
+        if (ConstantType == E_SHADER_CONSTANT_TYPE_INTERNAL)
+        {
+            liShaderConstantIndex = lpaShaderConstantsHandles[luI].muValueIndex;
+            ApplySingleConstantIfNecessary<ConstantType, ShaderType, ChangeType>(liShaderConstantIndex, 0,
+                lppShaderConstantsToApply[liShaderConstantIndex], lbShaderHasChanged, lpProgramBuffer,
+                &lpaShaderConstantsHandles[luI]);
+        }
+        else
+        {
+            CGS_ASSERT_AT(lpShaderConstantIndices != 0,
+                "lpShaderConstantIndices != NULL", CGS_ARTIST_CGSSHADERCONSTANTS_FILE, 782);
+            ApplySingleConstantIfNecessary<ConstantType, ShaderType, ChangeType>(lpShaderConstantIndices[luI],
+                &lpProgramHandles[luI], lppShaderConstantsToApply[luI], lbShaderHasChanged, lpProgramBuffer, 0);
+        }
+    }
+}
+
+// CgsShaderConstants.cpp:838
+// Expanded at every call: ARTIST 0x827F2718 and 0x827F5AC8 hold no call to it and keep no copy.
+__forceinline void ShaderConstantsExternal::DispatchPixelShaderConstants(Vector4** lpapShaderConstantPointers,
+    const bool lbShaderHasChanged, const renderengine::ProgramBuffer* lpProgramBuffer) const
+{
+    CGS_ASSERT_AT(mpaProgramStateHandles[0].GetProgramType() == 1,
+        "mpaProgramStateHandles[0].GetProgramType() == RwGCore::ProgramBuffer::TYPE_PIXEL",
+        CGS_ARTIST_CGSSHADERCONSTANTS_FILE, 843);
+
+    ApplyConstantsIfNecessary<E_SHADER_CONSTANT_TYPE_EXTERNAL, ShaderConstantShadowing::E_SHADER_TYPE_PIXEL,
+        E_SHADER_CHANGED_DYNAMIC_BRANCH>(muNumConstantsInstances, 0, mppaConstantsInstanceData, mpaProgramStateHandles,
+            lpapShaderConstantPointers, lbShaderHasChanged, lpProgramBuffer);
+}
+
+// CgsShaderConstants.cpp:865
+// Expanded at every call: ARTIST 0x827F2718 and 0x827F5AC8 hold no call to it and keep no copy.
+__forceinline void ShaderConstantsExternal::DispatchVertexShaderConstants(Vector4** lpapShaderConstantPointers,
+    const bool lbShaderHasChanged, const renderengine::ProgramBuffer* lpProgramBuffer) const
+{
+    if (muNumConstantsInstances > 0)
+    {
+        CGS_ASSERT_AT(mpaProgramStateHandles[0].GetProgramType() != 1,
+            "mpaProgramStateHandles[0].GetProgramType() != RwGCore::ProgramBuffer::TYPE_PIXEL",
+            CGS_ARTIST_CGSSHADERCONSTANTS_FILE, 871);
+    }
+
+    if (lbShaderHasChanged)
+    {
+        ApplyConstantsIfNecessary<E_SHADER_CONSTANT_TYPE_EXTERNAL, ShaderConstantShadowing::E_SHADER_TYPE_VERTEX,
+            E_SHADER_CHANGED_TRUE>(muNumConstantsInstances, 0, mppaConstantsInstanceData, mpaProgramStateHandles,
+                lpapShaderConstantPointers, lbShaderHasChanged, lpProgramBuffer);
+    }
+    else
+    {
+        ApplyConstantsIfNecessary<E_SHADER_CONSTANT_TYPE_EXTERNAL, ShaderConstantShadowing::E_SHADER_TYPE_VERTEX,
+            E_SHADER_CHANGED_FALSE>(muNumConstantsInstances, 0, mppaConstantsInstanceData, mpaProgramStateHandles,
+                lpapShaderConstantPointers, lbShaderHasChanged, lpProgramBuffer);
+    }
+}
+
+// CgsShaderConstants.cpp:912
+// Expanded at every call: ARTIST 0x827F2718 and 0x827F5AC8 hold no call to it and keep no copy.
+__forceinline void ShaderConstantsInternal::DispatchPixelShaderConstants(const s8 li8NumPixelShaderConstants,
+    const ShaderConstantHandle* lpaiShaderConstants, const bool lbShaderHasChanged,
+    const renderengine::ProgramBuffer* lpProgramBuffer) const
+{
+    ApplyConstantsIfNecessary<E_SHADER_CONSTANT_TYPE_INTERNAL, ShaderConstantShadowing::E_SHADER_TYPE_PIXEL,
+        E_SHADER_CHANGED_DYNAMIC_BRANCH>(li8NumPixelShaderConstants, lpaiShaderConstants, 0, 0,
+            reinterpret_cast<Vector4**>(mppaConstantsInstanceData), lbShaderHasChanged, lpProgramBuffer);
+}
+
+// CgsShaderConstants.cpp:933
+// Expanded at every call: ARTIST 0x827F2718 and 0x827F5AC8 hold no call to it and keep no copy.
+__forceinline void ShaderConstantsInternal::DispatchVertexShaderConstants(const s8 li8NumVertexShaderConstants,
+    const ShaderConstantHandle* lpaShaderConstantsHandles, const bool lbShaderHasChanged,
+    const renderengine::ProgramBuffer* lpProgramBuffer) const
+{
+    if (lbShaderHasChanged)
+    {
+        ApplyConstantsIfNecessary<E_SHADER_CONSTANT_TYPE_INTERNAL, ShaderConstantShadowing::E_SHADER_TYPE_VERTEX,
+            E_SHADER_CHANGED_TRUE>(li8NumVertexShaderConstants, lpaShaderConstantsHandles, 0, 0,
+                reinterpret_cast<Vector4**>(mppaConstantsInstanceData), lbShaderHasChanged, lpProgramBuffer);
+    }
+    else
+    {
+        ApplyConstantsIfNecessary<E_SHADER_CONSTANT_TYPE_INTERNAL, ShaderConstantShadowing::E_SHADER_TYPE_VERTEX,
+            E_SHADER_CHANGED_FALSE>(li8NumVertexShaderConstants, lpaShaderConstantsHandles, 0, 0,
+                reinterpret_cast<Vector4**>(mppaConstantsInstanceData), lbShaderHasChanged, lpProgramBuffer);
+    }
 }
 
 // CgsShaderConstants.cpp:1084

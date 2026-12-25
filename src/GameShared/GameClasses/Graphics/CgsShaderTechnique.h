@@ -19,6 +19,9 @@ namespace CgsGraphics
         // MaterialTechniqueResourceType::PostFixUp at ARTIST 0x828A7FF4 / 0x828A801C (+0x1C, +0x2C).
         const ShaderConstantsExternal& GetExternalObjectVertexShaderConstants() const { return mExternalObjectVertexShaderConstants; }
         const ShaderConstantsExternal& GetExternalGlobalVertexShaderConstants() const { return mExternalGlobalVertexShaderConstants; }
+        // DWARF CgsShaderTechnique.h:128 / :134: the pixel-stage pair, read by DispatchAllMeshes at ARTIST 0x827F2DCC (+0x50, +0x60).
+        const ShaderConstantsExternal& GetExternalObjectPixelShaderConstants() const { return mExternalObjectPixelShaderConstants; }
+        const ShaderConstantsExternal& GetExternalGlobalPixelShaderConstants() const { return mExternalGlobalPixelShaderConstants; }
         const char* GetName() const { return mpacName; }
 
         renderengine::ProgramBuffer* mpVertexProgramBuffer;

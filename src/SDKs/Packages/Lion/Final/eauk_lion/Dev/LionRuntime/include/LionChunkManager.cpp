@@ -32,13 +32,19 @@ void cLionChunkManager::AppDeInit()
 // LionChunkManager.cpp:1815 (locals lpChunk :1817, lpNext :1818)
 void cLionChunkManager::ChunkGroupDeAlloc(cLionChunk* apChunk)
 {
-    cLionChunk* lpChunk = apChunk;
-    while (lpChunk != 0)
+    cLionChunk* lpChunk;
+    cLionChunk* lpNext;
+
+    if (apChunk != 0)
     {
-        cLionChunk* lpNext = lpChunk->mpNext;
-        ChunkGroupDeAlloc(lpChunk->mpChild);
-        cLionChunkFactory::ChunkDestroy(lpChunk);
-        lpChunk = lpNext;
+        lpChunk = apChunk;
+        while (lpChunk != 0)
+        {
+            lpNext = lpChunk->mpNext;
+            ChunkGroupDeAlloc(lpChunk->mpChild);
+            cLionChunkFactory::ChunkDestroy(lpChunk);
+            lpChunk = lpNext;
+        }
     }
 }
 

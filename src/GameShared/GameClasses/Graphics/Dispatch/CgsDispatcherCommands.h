@@ -187,6 +187,9 @@ struct DrawRenderableMesh : public DispatchCommand
     // X360 0x827EE550 -- issue a hardware occlusion query for this mesh.
     static void InterpretOcclusionQuery(DispatchCommand* lpCommand, f32 lfTime);
 
+    // CgsDispatcherCommands.cpp:2123: the next two meshes of a dispatch walk. Expanded in DispatchAllMeshes only.
+    static void Prefetch(const DispatchCommand* lpCommand1, const DispatchCommand* lpCommand2);
+
     static void SetMaterialShadowingAddress(u32 luAddress) { su32MaterialShadowingAddress = luAddress; }
 
 private:

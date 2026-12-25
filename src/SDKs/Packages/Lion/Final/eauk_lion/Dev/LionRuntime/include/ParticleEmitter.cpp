@@ -1985,7 +1985,8 @@ void cParticleEmitter::Emit(cParticleRandomSeed& aSeed,
 
     lMat.SetTrans(lPos.GetX(), lPos.GetY(), lPos.GetZ());
 
-    for (lpBuck = mpBucket; lpBuck != 0; lpBuck = lpBuck->GetEmitterNext())
+    lpBuck = mpBucket;
+    while (lpBuck != 0)
     {
         u32 lIndex = 0;
         bool lbAllocatedParticle = ParticleInsert(lpBuck, &lMat, lVel, aTime, aSeed, lIndex, lCurrentLocatorTime);
@@ -1993,6 +1994,7 @@ void cParticleEmitter::Emit(cParticleRandomSeed& aSeed,
         {
             break;
         }
+        lpBuck = lpBuck->GetEmitterNext();
     }
 
     if (lpBuck == 0)

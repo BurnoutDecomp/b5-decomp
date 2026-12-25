@@ -702,9 +702,6 @@ inline f32 LerpF32(const f32 afA, const f32 afB, const f32 afT)
     return lfDiff * afT + afA;
 }
 
-// flt_82001DA0 -- the snap point for the eleven non-interpolatable fields.
-const f32 KF_LAYER_SNAP = 0.5f;
-
 // flt_82010C20 -- the weight's fixed-point scale. Same constant Build() uses to go back from
 // unit floats to bytes, under the name KF_COLOUR_UNIT_TO_U8 above.
 const f32 KF_COLOUR_WEIGHT_SCALE = 255.0f;
@@ -834,44 +831,67 @@ void cParticleBehaviour::Lerp(const cParticleBehaviour* apBeh0,
     mTimeScale         = LerpF32(apBeh0->mTimeScale,         apBeh1->mTimeScale,         aWeight);
     mTimeScaleVariance = LerpF32(apBeh0->mTimeScaleVariance, apBeh1->mTimeScaleVariance, aWeight);
 
-    // --- 0x8290C138 .. 0x8290C1C8 -- the byte weight and its complement -------------------
-    // `fmuls` by 255.0, `fctidz` (truncate toward zero), then the LOW byte of the 64-bit
-    // result. Blend only ever calls with aWeight in (0.01, 0.99), so this lands in [2, 252];
-    // the byte truncation of anything else is the console's own and is reproduced as written.
-    const u8 luWeight8 = static_cast<u8>(static_cast<s64>(aWeight * KF_COLOUR_WEIGHT_SCALE));
-
     // --- 0x8290C1FC .. 0x8290C3B0 -- ParticleBehaviour.cpp:622 ---------------------------
     // The console counts r27 down from 4 and walks three pointer differences (r25 = hi - lo,
     // r24 = this - lo, r23 = hi - this) off one cursor; re-rolled to the source's own index.
     for (u32 luIndex = 0; luIndex < KU_COLOUR_STEP_LIMIT; ++luIndex)
     {
-        mColour[luIndex].Lerp(apBeh0->mColour[luIndex], apBeh1->mColour[luIndex], luWeight8);
+        mColour[luIndex].Lerp(apBeh0->mColour[luIndex], apBeh1->mColour[luIndex], static_cast<u8>(aWeight * KF_COLOUR_WEIGHT_SCALE));
         mColourTime[luIndex] = LerpF32(apBeh0->mColourTime[luIndex],
                                        apBeh1->mColourTime[luIndex], aWeight);
     }
 
     // --- 0x8290C3B4 .. 0x8290C8C0 --------------------------------------------------------
     mRGBADiff.Lerp4(apBeh0->mRGBADiff, apBeh1->mRGBADiff, lvWeight);
-    mRGBA0.Lerp(apBeh0->mRGBA0, apBeh1->mRGBA0, luWeight8);
-    mRGBA1.Lerp(apBeh0->mRGBA1, apBeh1->mRGBA1, luWeight8);
-    mRGBAVar.Lerp(apBeh0->mRGBAVar, apBeh1->mRGBAVar, luWeight8);
+    mRGBA0.Lerp(apBeh0->mRGBA0, apBeh1->mRGBA0, static_cast<u8>(aWeight * KF_COLOUR_WEIGHT_SCALE));
+    mRGBA1.Lerp(apBeh0->mRGBA1, apBeh1->mRGBA1, static_cast<u8>(aWeight * KF_COLOUR_WEIGHT_SCALE));
+    mRGBAVar.Lerp(apBeh0->mRGBAVar, apBeh1->mRGBAVar, static_cast<u8>(aWeight * KF_COLOUR_WEIGHT_SCALE));
 
-    // --- 0x8290C8A8 .. 0x8290C9DC -- the eleven snaps -------------------------------------
-    // The console re-tests `fcmpu cr6, f1, f0` before each field; f0 is loaded once at
-    // 0x8290C89C and never reloaded, so one decision covers all eleven.
-    const cParticleBehaviour* const lpNearestLayer = (aWeight < KF_LAYER_SNAP) ? apBeh0 : apBeh1;
-
-    mRibbonParticleCount        = lpNearestLayer->mRibbonParticleCount;         // 0x480
-    mColourSteps                = lpNearestLayer->mColourSteps;                 // 0x260
-    mEmissionCountClamp         = lpNearestLayer->mEmissionCountClamp;          // 0x2C0
-    mEmissionCountClampVariance = lpNearestLayer->mEmissionCountClampVariance;  // 0x464
-    mFlags                      = lpNearestLayer->mFlags;                       // 0x2C4
-    mRGBAVarianceMode           = lpNearestLayer->mRGBAVarianceMode;            // 0x264
-    mpWaveFormX                 = lpNearestLayer->mpWaveFormX;                  // 0x2C8
-    mpWaveFormY                 = lpNearestLayer->mpWaveFormY;                  // 0x2CC
-    mpWaveFormZ                 = lpNearestLayer->mpWaveFormZ;                  // 0x2D0
-    mpWaveFormAlpha             = lpNearestLayer->mpWaveFormAlpha;              // 0x2D4
-    mpWaveFormRGB               = lpNearestLayer->mpWaveFormRGB;                // 0x2D8
+    // ARTIST 0x8290C8A8..0x8290C9DC: one test per field against 0.5f (0x82001DA0; `fcmpu ; bge`), the later layer from the middle on.
+    if (aWeight < 0.5f)
+        mRibbonParticleCount = apBeh0->mRibbonParticleCount;
+    else
+        mRibbonParticleCount = apBeh1->mRibbonParticleCount;
+    if (aWeight < 0.5f)
+        mColourSteps = apBeh0->mColourSteps;
+    else
+        mColourSteps = apBeh1->mColourSteps;
+    if (aWeight < 0.5f)
+        mEmissionCountClamp = apBeh0->mEmissionCountClamp;
+    else
+        mEmissionCountClamp = apBeh1->mEmissionCountClamp;
+    if (aWeight < 0.5f)
+        mEmissionCountClampVariance = apBeh0->mEmissionCountClampVariance;
+    else
+        mEmissionCountClampVariance = apBeh1->mEmissionCountClampVariance;
+    if (aWeight < 0.5f)
+        mFlags = apBeh0->mFlags;
+    else
+        mFlags = apBeh1->mFlags;
+    if (aWeight < 0.5f)
+        mRGBAVarianceMode = apBeh0->mRGBAVarianceMode;
+    else
+        mRGBAVarianceMode = apBeh1->mRGBAVarianceMode;
+    if (aWeight < 0.5f)
+        mpWaveFormX = apBeh0->mpWaveFormX;
+    else
+        mpWaveFormX = apBeh1->mpWaveFormX;
+    if (aWeight < 0.5f)
+        mpWaveFormY = apBeh0->mpWaveFormY;
+    else
+        mpWaveFormY = apBeh1->mpWaveFormY;
+    if (aWeight < 0.5f)
+        mpWaveFormZ = apBeh0->mpWaveFormZ;
+    else
+        mpWaveFormZ = apBeh1->mpWaveFormZ;
+    if (aWeight < 0.5f)
+        mpWaveFormAlpha = apBeh0->mpWaveFormAlpha;
+    else
+        mpWaveFormAlpha = apBeh1->mpWaveFormAlpha;
+    if (aWeight < 0.5f)
+        mpWaveFormRGB = apBeh0->mpWaveFormRGB;
+    else
+        mpWaveFormRGB = apBeh1->mpWaveFormRGB;
 
     // 0x8290C9C0 / 0x8290C9D4 -- a tail call, duplicated by the compiler into both arms of
     // the last snap. Re-derives everything Lerp deliberately did not write.
