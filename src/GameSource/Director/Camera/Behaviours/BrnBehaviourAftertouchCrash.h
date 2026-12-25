@@ -220,7 +220,8 @@ public:
     // DWARF BrnBehaviourAftertouchCrash.h:104. Inlined by Update at the close-up
     // (0x822294C4..0x82229500): assert the rig has been prepared, then hand back the camera's
     // current direction from the car. Non-const because Behaviour::IsPrepared is.
-    const Vector3 GetWorldSpaceVectorFromCar()
+    // Always inlined: ARTIST expands the one call and holds no copy.
+    __forceinline const Vector3 GetWorldSpaceVectorFromCar()
     {
         CGS_ASSERT_AT(IsPrepared(), "IsPrepared()", CGS_ARTIST_FILE_BRNBEHAVIOURAFTERTOUCHCRASH_H, 104);
         return mWorldSpaceNormalizedVectorFromCar;

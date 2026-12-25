@@ -1443,9 +1443,7 @@ namespace
             lMessages.Construct();
             for (s32 liCar = 0; liCar < lpIntro->mFlybyData.miNumberOfCars; ++liCar)
             {
-                // The original accessor is non-const; this bridge only reads its result.
-                const GsmIO::FlybyRivalData* lpRival = const_cast<GsmIO::FlybyData&>(lpIntro->mFlybyData)
-                    .GetFlybyRivalData(liCar);
+                const GsmIO::FlybyRivalData* lpRival = lpIntro->mFlybyData.GetCarFlybyData(liCar);
                 switch (static_cast<s32>(lpRival->meMessageStyle))
                 {
                 case 0:

@@ -198,8 +198,14 @@ bool                                               IsSimPaused() const { return 
         // publishes together (`*(input + 31424) = 1; *(input + 31404) = killerIndex;`) and
         // MainDirector::ProcessInputQueue's prologue reads back in the same order (it asserts
         // "mbPlayerTakenDown" at BrnMainDirector.cpp:232 before taking the killer index).
-        bool                                               GetPlayerTakenDown() const;
-        EActiveRaceCarIndex                                GetPlayerKillerCarIndex() const;
+        // DWARF :217 / :221, header-inline without a lock test (ARTIST 0x822373B0..0x822373FC, assert line 232).
+        bool HasPlayerBeenTakenDown() const { return mbPlayerTakenDown; }
+        EActiveRaceCarIndex GetPlayerKiller() const
+        {
+            CGS_ASSERT_AT(mbPlayerTakenDown, "mbPlayerTakenDown",
+                          "..\\..\\..\\GameSource\\Director/DirectorModule/BrnDirectorModuleIO.h", 232);
+            return mePlayerKillerCarIndex;
+        }
         // DWARF :226 `void SetPlayerKiller(EActiveRaceCarIndex)` -- the only writer of the pair
         // (2026-09-24, crash parity FX-BRIDGES CC-8). INLINED by the console at
         // BridgeGameStateToDirector's live arm @0x823CD3B8 / 0x823CD3BC (and its replay arm
@@ -283,7 +289,8 @@ bool                                               IsSimPaused() const { return 
         // ProcessInputQueue's prologue, copies it into GameState +0x1CC (`lwz r11, 0x7AB0(r30);
         // stwx r11, r31, 0x339AC`), which is miPlayerTeam there. InputBuffer::Construct seeds it
         // to 0 (`stw r30, 0x7AB0`), E_PLAYER_TEAM_NONE.
-        s32                                                GetPlayerTeam() const;
+        // Header-inline, no lock test (ARTIST 0x8223740C).
+        s32                                                GetPlayerTeam() const { return miPlayerTeam; }
         // Header-inline, no lock test: ARTIST holds no copy; the bridge stores it plainly at 0x823CD454.
         void                                               SetPlayerTeam(s32 liPlayerTeam) { miPlayerTeam = liPlayerTeam; }
 

@@ -72,6 +72,11 @@
 #include "GameSource/GameState/ModeManager/Scoring/BrnStuntModeScoring.h" // BrnGameState::StuntInfo (case 132's record)
 #include <cstddef>   // offsetof (the alignas(16) records read by console offset)
 #include "GameSource/Director/Utils/BrnDirectorWorldMap.h"         // WorldMap::GetTrafficData
+#include "GameShared/GameClasses/Development/DebugSystem/Interface/CgsDebugInterface.h"   // CgsDev::DebugInterface (the finish-line debug boxes)
+#include "GameShared/GameClasses/Development/DebugSystem/Render/CgsDebugRender.h"
+#include "GameShared/GameClasses/Numeric/CgsReciprocal.h"           // CgsNumeric::NewtonRaphsonReciprocal
+#include "SharedClasses/Trigger/BrnTriggerData.h"
+#include "SharedClasses/Trigger/BrnLandmark.h"
 #include "SharedClasses/Traffic/BrnTrafficDataResourceType.h"      // GetJunctionLogicBoxForTrafficLight
 #include "SharedClasses/Traffic/Junctions/BrnJunctionLogicBox.h"   // JunctionLogicBox::GetNumLights / GetLight (CalcTrafficLightSpace)
 
@@ -112,24 +117,6 @@ namespace BrnDirector
         const u32   KU_EVENT_WIN_POSTFX_ID  = 0x8D535u;
         const char* const KPC_EVENT_WIN_HOOK = "Event_Win(50)";
         const f32   KF_EVENT_WIN_HOOK_BLEND = 0.75f;
-
-        // The record ProcessInputQueue case 42 (E_ACTION_IMPACT_TIME_START) reads: DWARF
-        // BrnGameActions.h:1662 ImpactTimeStartAction {f32 mfTimestepMultiplier; bool
-        // mbDoForceAdditiveAftertouch; bool mbEnteringShowtime;}, 8 bytes on the wire (the
-        // producer, GameStateModule::UpdateRoadRulesManager, posts `li r6,8` @0x823814FC).
-        // TU-LOCAL MIRROR: the record's home is GameSource/GameState/BrnGameActions.h, which this
-        // lane does not own and which carries no ImpactTimeStartAction yet (the producer keeps
-        // its own TU-local ImpactTimeStartActionRecord, GameStateModule_RoadRules.cpp:72, the same
-        // 8 bytes under provisional names). The director reads ONE field: `lfs f0, 0(r30)`
-        // @0x82237E68. Replace with the header's type when it lands there.
-        struct ImpactTimeStartActionRecord
-        {
-            f32  mfTimestepMultiplier;          // +0x00  DWARF :1665
-            bool mbDoForceAdditiveAftertouch;   // +0x04  DWARF :1666
-            bool mbEnteringShowtime;            // +0x05  DWARF :1667
-        };
-        CGS_STATIC_ASSERT((sizeof(ImpactTimeStartActionRecord) == 8),
-                      "X360 UpdateRoadRulesManager posts action 42 with size 8");
 
         // Action 223's record, E_ACTION_CAR_ADDITION_PRESENTATION_START (DWARF 215): a TU-local
         // mirror of the DWARF's CarAdditionPresentationStartAction (BrnGameActions.h:4208..4220),
@@ -760,580 +747,385 @@ namespace BrnDirector
     }
 
     // ------------------------------------------------------------------------
-    // ProcessInputQueue  @ 0x822372F8   -- ⭐⭐ THE GAME-ACTION -> GAMESTATE SEAM
+    // MainDirector::ProcessInputQueue  @ 0x822372F8   (PS3: DirectorModule::ProcessInputQueue, BrnDirectorModule.cpp:1101)
     //
-    // Drain the input buffer's game-action queue (DirectorIO::InputBuffer::GetGameActionQueue
-    // @0x82206C50 == the buffer's embedded CgsModule::VariableEventQueue<13312,16>) and fold
-    // each action into the director's GameState snapshot. The console's shape is:
-    //
-    //     lpQueue = lpIO->mpInputBuffer->GetGameActionQueue();
-    //     mGameState.ResetPerFrameData();                       // inlined; see the GameState TU
-    //     ProcessNewVehicleEvents( lpIO->mpInputBuffer );
-    //     <the takedown pair + three straight copies out of the input buffer>
-    //     for ( action = queue.GetFirstEvent(); action; action = queue.GetNextEvent(action) )
-    //         switch ( action.type ) { ... 45 handled cases out of a 225-entry table ... }
-    //     <the three waiting -> receivedThisFrame handshakes>
-    //     <the slomo / crash / debug-render tail>
-    //
-    // ⚠️ WHAT IS BODIED HERE: the prologue, the walk, and the NINE junkyard / car-select cases
-    // (62, 63, 64, 65, 73, 75, 76, 77, 85) plus the three handshakes. Those are the complete
-    // set of arms that touch GameState +0x180..+0x1AC, i.e. the whole junkyard sub-machine.
-    // ⭐⭐ [bugwave 2026-08-23] PLUS cases 56 and 58 -- THE STUNT/JUMP CAMERA ARMS. Both were
-    // on the gated list below with the blanket reason "writes into a part of the GameState that
-    // is still opaque". MEASURED AND FALSE for these two: both write ONLY
-    // miThisFramesActionFlags (GameState +0x0E4 == MainDirector +211140) and
-    // miActionRequestedCamera (+0x0E8 == +211144), and BOTH are real named members of
-    // BrnDirector::GameState (BrnDirectorGameState.h:102/:105). Their consumers are already
-    // mounted and already read those exact bits by name:
-    //     flags 0x10 -> ArbStateRoaming::ProcessPossibleFX "Smash_Effect"
-    //     flags 0x04 -> ArbStateRoaming::ProcessPossibleFX "Billboard_Effect"
-    //     flags 0x08 -> MomentPlayerJumping::Update  (the plain airborne jump camera)
-    //     flags 0x01 / 0x02 + miActionRequestedCamera
-    //                 -> MomentPlayerStunt::Update   (the AUTHORED super-jump camera and its
-    //                    first-time variant)
-    // With these two arms gated, the smash/billboard camera post-FX never fired either, even
-    // though the smash HUD banner chain has been proven end to end since the gateui wave -- so
-    // this was a live defect for SMASHES today, not only for jumps.
-    //
-    // ⚠️ WHAT IS GATED, and why (each is a NO-OP here, never a wrong value):
-    //   * 113 and 223 only -- both convert a global race-car index through the director input's
-    //     global race-car interface (input + 0x10), which this build does not publish (see the
-    //     gate at the foot of the switch).
-    //     ⭐ 0 / 53 / 54 / 107 / 120 / 132 / 150 / 151 / 215 / 216 / 218 / 224 CAME OFF THIS LIST
-    //     2026-09-24 (FX-DIRECTOR, crash-parity audit): the reason once given for all of them
-    //     ("writes into a part of the GameState that is still opaque") was STALE -- every field
-    //     they write is a named DWARF member. So did the tail's mbForceSloMoNotAllowed drop and
-    //     the two inactivity clocks.
-    //     ⭐ 42 / 43 / 140 / 144 / 145 / 146 (the Showtime arms) CAME OFF THIS LIST 2026-09-24
-    //     (FX-DIRECTOR): every field they write is a named DWARF member (mbImpactTimeActive,
-    //     mfImpactTimeSloMoFactor, GameState::ShowTimeInfo). Their absence floored Showtime's sim
-    //     at 0.005x and left ArbStateCrashMode's close-ups and blurs with no request.
-    //     ⭐ 205 is bodied (2026-09-17).
-    //     ⭐ 24 (E_ACTION_BROADCAST_MODE_FINISH_LINES) CAME OFF THIS LIST 2026-09-24 (FX-FLOW,
-    //     NEW-FINISHLINE): both fields it writes are named DWARF members (mFinishLineID,
-    //     mFinishLineNorthmostDir) and its one call, BoxRegion::ComputeDirection, is bodied
-    //     (SharedClasses/Trigger/BrnRegion.cpp). Its absence left mFinishLineID at 0 and fired
-    //     "Unknown finish line" on every offline race finish.
-    //     ⭐ 6 (E_ACTION_SET_TAKEDOWN_CAMERA_STATE) CAME OFF THIS LIST 2026-09-13. Its blanket
-    //     reason -- "writes into a part of the GameState that is still opaque" -- had expired:
-    //     all five fields the arm touches are named members of BrnDirector::GameState
-    //     today (+0xDA mbTakedownActive, +0xDB mbIsRevengeTD, +0xDC mbIsShutdown,
-    //     +0xDD mbIsSignatureTD, +0xE0 meTakedownVictimID). It is the ONLY writer of
-    //     mbTakedownActive in the image, i.e. the takedown camera's entire gate
-    //     (ArbStateRoaming takes its takedown edge on that flag).
-    //     ⭐ 97 / 98 / 100 / 102 CAME OFF THIS LIST 2026-08-29 and are bodied below. The reason
-    //     they were on it -- "an opaque GameState part / the un-homed VMX drive-thru transform
-    //     pipeline" -- had expired: every field they touch is a named DWARF member today and the
-    //     "pipeline" is two 64-byte matrix copies out of a serialised payload. They are the ONLY
-    //     writers of mbDriveThruActive in the image, i.e. the drive-thru camera's entire gate.
-    //   * the post-loop debug-render block (development drawing only).
-    // The console's own default arm is a no-op `b def_...`, so an unhandled id costs nothing.
-    //
-    // ⚠️ ACTION IDs ARE X360 ids, which run +5 above the PS3 DecFIGS DWARF's E_ACTION_* enum
-    // across this range. The shift is pinned at BOTH ends: case 77's own assert string is
-    // "lpExitAction" (BrnMainDirector.cpp:1410) and DWARF 72 == E_ACTION_CAR_SELECT_EXIT.
+    // The per-frame drain of the game-action queue into the game state, then the state the buffer itself carries: the
+    // crash flag and its six-second timer, the two inactivity timers and the debug finish lines. The cases stand in the
+    // order of ARTIST's code. The names of the actions and of their locals are DWARF's.
     // ------------------------------------------------------------------------
     void MainDirector::ProcessInputQueue(const DirectorInputOutput* lpIO)
     {
-        // 0x82237314 `lwz r30, 0(r4)` -- the console's FIRST act is to take the input buffer
-        // out of the DirectorInputOutput. r4 being live is the whole reason this function's
-        // declaration needed the argument back.
-        const DirectorIO::InputBuffer* lpInput = lpIO->mpInputBuffer;
-        const CgsModule::VariableEventQueue<13312, 16>* lpQueue = lpInput->GetGameActionQueue();
+        using namespace BrnGameState::GameStateModuleIO;
 
-        // 0x82237350..0x822373AC -- the inlined GameState::ResetPerFrameData().
+        const DirectorIO::InputBuffer* lpInputBuffer = lpIO->mpInputBuffer;
+        const CgsModule::VariableEventQueue<13312, 16>* lpActionQueue = lpInputBuffer->GetGameActionQueue();
+        s32 liActionSize;
+        const CgsModule::Event* lpAction;
+
         maGameState.ResetPerFrameData();
+        ProcessNewVehicleEvents(lpInputBuffer);
 
-        // ⭐⭐ REAL as of 2026-08-02 (camera parameter-chain wave), at the console's own
-        // position (immediately after ResetPerFrameData). The gate this replaces read
-        // "declaration-only (AllVehicleData un-homed)" -- both halves were wrong; see the
-        // declaration in BrnMainDirector.h. This is the ONLY writer of the two shared gameplay
-        // cameras' Parameters::mbIsValid on this build.
-        ProcessNewVehicleEvents(lpInput);
-
-        // 0x822373B0 -- the takedown pair. The console re-reads the flag to assert on it
-        // ("mbPlayerTakenDown", BrnMainDirector.cpp:232) between the two stores.
-        if (lpInput->GetPlayerTakenDown())
+        if (lpInputBuffer->HasPlayerBeenTakenDown())
         {
-            maGameState.mbPlayerWasTakenDown = true;                        // +0x1C3
-            CGS_ASSERT_AT(lpInput->GetPlayerTakenDown(), "mbPlayerTakenDown", "..\\..\\..\\GameSource\\Director/DirectorModule/BrnDirectorModuleIO.h", 232);
-            maGameState.mePlayerKillerIndex = lpInput->GetPlayerKillerCarIndex();  // +0x1C4
+            maGameState.mbPlayerWasTakenDown = true;
+            maGameState.mePlayerKillerIndex  = lpInputBuffer->GetPlayerKiller();
         }
 
-        // 0x82237408..0x82237440 -- three straight copies out of the input buffer into the
-        // GameState's three X360-only members (+0x1CC / +0x1D1 / +0x1D0 -- see the GameState
-        // header: they sit BEFORE RankUpInfo, which is at +0x1D4).
-        maGameState.miPlayerTeam = lpInput->GetPlayerTeam();                          // +0x1CC
-        // ⭐ UN-GATED 2026-09-24 (crash parity FX-DIRECTOR) with its producer: the player's
-        // end-of-event pair, which BridgeGameStateToDirector now publishes (0x823CD4DC /
-        // 0x823CD510). `lbz 0x7AD6(r30)` -> `stbx 0x339B1` first, then `lbz 0x7AD5(r30)` ->
-        // `stbx 0x339B0`; a plain copy every frame, no latch.
-        maGameState.mbModeTimeExpired  = lpInput->GetModeTimeExpired();               // +0x1D1 (0x82237430 / 0x82237438)
-        maGameState.mbPlayerEliminated = lpInput->GetPlayerEliminated();              // +0x1D0 (0x8223743C / 0x82237440)
+        maGameState.miPlayerTeam       = lpInputBuffer->GetPlayerTeam();
+        maGameState.mbModeTimeExpired  = lpInputBuffer->GetModeTimeExpired();
+        maGameState.mbPlayerEliminated = lpInputBuffer->GetPlayerEliminated();
 
-
-        const CgsModule::Event* lpAction = 0;
-        s32 liActionSize = 0;
-        s32 liActionType = lpQueue->GetFirstEvent(&lpAction, &liActionSize);
+        s32 liType = lpActionQueue->GetFirstEvent(&lpAction, &liActionSize);
 
         while (lpAction != 0)
         {
-            // The console reads every payload as raw bytes off the record pointer (r30); the
-            // per-action structs live in BrnGameActions.h, which is a GameState-side header
-            // this TU does not own. Same access, named per case.
-            const u8* lpacPayload = reinterpret_cast<const u8*>(lpAction);
-
-            switch (liActionType)
+            switch (liType)
             {
-            // ---- 6  E_ACTION_SET_TAKEDOWN_CAMERA_STATE (8 bytes) ---------------------
-            // ⭐⭐ THE TAKEDOWN CAMERA'S GATE. This arm is the ONLY writer of
-            // GameState::mbTakedownActive in the whole image, and that flag is what
-            // ArbStateRoaming takes its takedown edge on -- so with the arm absent the takedown
-            // camera was unreachable no matter how complete the state below it was. Same shape
-            // as the drive-thru break below: the state, its slot and its shot chain were all
-            // there; nothing raised the flag the roaming state tests.
-            //
-            // The producer is TakedownManager::PostTakedownCameraState, which posts the 8-byte
-            // SetTakedownCameraAction {victim index @+0x00, active @+0x04, signature @+0x05,
-            // revenge @+0x06}: StartTakedownCamera posts {victim, 1, 0, isRevenge} and both
-            // EndTakedownCamera and ClearAllTakedowns post {invalid, 0, 0, 0}. That second post
-            // IS the clear -- the flag is not sticky and nothing in the arbitrator has to drop
-            // it. Transcribed store-for-store:
-            //     lbz  payload+0x04 -> mbTakedownActive            (+0xDA)
-            //     lwz  payload+0x00 -> meTakedownVictimID          (+0xE0)
-            //     re-read +0xDA; if set:
-            //       lbz payload+0x05 -> mbIsSignatureTD            (+0xDD)
-            //       lbz payload+0x06 -> mbIsRevengeTD              (+0xDB)
-            //     else:  mbIsSignatureTD = mbIsShutdown = mbIsRevengeTD = 0
-            // ⚠ The victim index is a full WORD at +0x00 while the three flags are BYTES at
-            // +0x04..+0x06 -- read them at those widths, not as one packed word.
-            // ⚠ mbIsShutdown (+0xDC) is cleared on the inactive arm only; the active arm never
-            // writes it, exactly as here. Its producer is elsewhere.
-            case 6:
+            case E_ACTION_PREPARE_FOR_MODE:
             {
-                s32 liFocusOnRaceCarIndex = 0;                       // payload +0x00
-                std::memcpy(&liFocusOnRaceCarIndex, lpacPayload + 0x00, sizeof(s32));
+                const PrepareForModeAction* lpPrepareAction = static_cast<const PrepareForModeAction*>(lpAction);
+                HandlePrepareForModeAction(lpPrepareAction, lpIO);
+                break;
+            }
 
-                maGameState.mbTakedownActive   = (lpacPayload[0x04] != 0);
-                maGameState.meTakedownVictimID =
-                    static_cast<EActiveRaceCarIndex>(liFocusOnRaceCarIndex);
+            case E_ACTION_START_MODE_INTRO:
+            {
+                const StartModeIntroAction* lpIntroAction = static_cast<const StartModeIntroAction*>(lpAction);
 
+                if (lpIntroAction->mbDoIntro)
+                {
+                    maGameState.mEventState.SetCurrent(GameState::E_EVENT_STATE_INTRO);
+                    maGameState.muNumberOfCarsInIntro = lpIntroAction->mFlybyData.miNumberOfCars;
+                    maGameState.mfStateTimeLeft       = lpIntroAction->mfDurationSeconds;
+                    CGS_ASSERT_AT(maGameState.muNumberOfCarsInIntro <= (uint32_t)FlybyRivalData::KI_MAX_CARS_IN_FLYBY,
+                                  "mGameState.muNumberOfCarsInIntro <= (uint32_t)BrnGameState::GameStateModuleIO::FlybyRivalData::KI_MAX_CARS_IN_FLYBY",
+                                  CGS_ARTIST_FILE, 1026);
+
+                    for (u32 luRivalIndex = 0; luRivalIndex < maGameState.muNumberOfCarsInIntro; ++luRivalIndex)
+                    {
+                        CGS_ASSERT_AT(lpIntroAction->mFlybyData.GetCarFlybyData(luRivalIndex)->meRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
+                                      "lpIntroAction->mFlybyData.GetCarFlybyData(luRivalIndex)->meRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0",
+                                      CGS_ARTIST_FILE, 1030);
+                        CGS_ASSERT_AT(lpIntroAction->mFlybyData.GetCarFlybyData(luRivalIndex)->meRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                                      "lpIntroAction->mFlybyData.GetCarFlybyData(luRivalIndex)->meRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT",
+                                      CGS_ARTIST_FILE, 1031);
+                        maGameState.maeIntroCarID[luRivalIndex] = lpIntroAction->mFlybyData.GetCarFlybyData(luRivalIndex)->meRaceCarIndex;
+                    }
+                }
+                else
+                {
+                    maGameState.mEventState.SetCurrent(GameState::E_EVENT_STATE_ACTIVE);
+                    maGameState.mbGoToCrashModeAfterIntro = false;
+                }
+                break;
+            }
+
+            // An online race or stunt run counts down from action 47, every other mode from the end of its intro.
+            case E_ACTION_STOP_MODE_INTRO:
+                if (maGameState.meEventType != E_MODE_ONLINE_RACE &&
+                    !IsOnlineStuntRun(static_cast<EGameModeType>(maGameState.meEventType)))
+                {
+                    maGameState.mEventState.SetCurrent(GameState::E_EVENT_STATE_COUNTDOWN);
+                    CalcTrafficLightSpace(lpIO);
+                }
+                break;
+
+            case E_ACTION_SET_COUNTDOWN:
+                if (maGameState.meEventType == E_MODE_ONLINE_RACE ||
+                    IsOnlineStuntRun(static_cast<EGameModeType>(maGameState.meEventType)))
+                {
+                    maGameState.mEventState.SetCurrent(GameState::E_EVENT_STATE_COUNTDOWN);
+                    CalcTrafficLightSpace(lpIO);
+                }
+                break;
+
+            case E_ACTION_NOTIFY_DIRECTOR_LOCAL_PLAYER_DISCONNECTED:
+                maGameState.mbIsOnlineCarSelectActive       = false;
+                maGameState.mbHasOnlineCarSelectBeenAborted = true;
+                // falls through (0x82237BB4 runs into 0x82237BB8)
+
+            case E_ACTION_STOP_MODE_COUNTDOWN:
+            case E_ACTION_START_PLAYING_MODE:
+                maGameState.mEventState.SetCurrent(GameState::E_EVENT_STATE_ACTIVE);
+                break;
+
+            case E_ACTION_SHOW_MODE_RESULTS:
+            {
+                const ShowModeResultsAction* lpModeResultsAction = static_cast<const ShowModeResultsAction*>(lpAction);
+
+                maGameState.mbWonLastEvent = lpModeResultsAction->mu8FieldE0 && !lpModeResultsAction->mu8FieldE1 &&
+                                             !lpModeResultsAction->mu8FieldE3 &&
+                                             (!lpModeResultsAction->mu8FieldE2 ||
+                                              lpModeResultsAction->meGameModeType == E_MODE_ROAD_RAGE);
+
+                if (lpModeResultsAction->mu8FieldE5)
+                {
+                    maGameState.mEventState.SetCurrent(GameState::E_EVENT_STATE_POST_EVENT);
+                }
+                break;
+            }
+
+            case E_ACTION_STOP_MODE:
+            {
+                const StopModeAction* lpStopModeAction = static_cast<const StopModeAction*>(lpAction);
+                CGS_ASSERT_AT(lpStopModeAction, "lpStopModeAction", CGS_ARTIST_FILE, 1116);
+
+                if (!mbWaitingForOnlinePostEventFinish)
+                {
+                    maGameState.mEventState.SetCurrent(GameState::E_EVENT_STATE_ACTIVE);
+                }
+                maGameState.mbGoToCrashModeAfterIntro = false;
+                maGameState.mbCanUseSlomo             = !lpStopModeAction->mu8Field10 || lpStopModeAction->mu8Field12;
+                maGameState.meEventType               = E_MODE_NONE;
+
+                maGameState.meTargetRaceCarIndex            = E_ACTIVE_RACE_CAR_INDEX_0;
+                maGameState.meTargetVehicleRefType          = VehicleRef::E_PLAYER_CAR;
+                maGameState.mfHowCloseToTotalled            = 0.0f;
+                maGameState.mbRoadRageOneMoreCrashToWrecked = false;
+                maGameState.mbRoadRageTotalled              = false;
+                maGameState.mShowTimeInfo.Clear();
+
+                maGameState.mbStartingFreeburnDueToPlayerJoinThisFrame = lpStopModeAction->mu8Field15;
+                break;
+            }
+
+            case E_ACTION_SET_TAKEDOWN_CAMERA_STATE:
+            {
+                const SetTakedownCameraAction* lpTdCamAction = static_cast<const SetTakedownCameraAction*>(lpAction);
+
+                maGameState.mbTakedownActive   = lpTdCamAction->mbActive;
+                maGameState.meTakedownVictimID = lpTdCamAction->meFocusOnRaceCarIndex;
                 if (maGameState.mbTakedownActive)
                 {
-                    maGameState.mbIsSignatureTD = (lpacPayload[0x05] != 0);
-                    maGameState.mbIsRevengeTD   = (lpacPayload[0x06] != 0);
+                    maGameState.mbIsSignatureTD = lpTdCamAction->mbIsSignature;
+                    maGameState.mbIsRevengeTD   = lpTdCamAction->mbIsRevengeTakedown;
                 }
                 else
                 {
+                    maGameState.mbIsRevengeTD   = false;
                     maGameState.mbIsSignatureTD = false;
                     maGameState.mbIsShutdown    = false;
-                    maGameState.mbIsRevengeTD   = false;
                 }
                 break;
             }
 
-            // ---- 56  E_ACTION_ON_JUMP_START (24 bytes) -------------------------------
-            // ⭐⭐ THE JUMP CAMERA REQUEST. Producer: StuntManager::UpdateJumps @0x8239D460
-            // (`li r6,0x18 / li r5,0x38`), whose record the asm builds as
-            //     std @+0x00 the stunt-element key (group id, or own id when grouped to 0)
-            //     stw @+0x08 the camera CUT   (lbz region+0x34 forwards / +0x35 backwards, extsb)
-            //     stw @+0x0C the camera TYPE  (lhz region+0x30 forwards / +0x32 backwards, extsh)
-            //     stb @+0x10 the FIRST-TIME flag (a BYTE -- see the note below)
-            // This arm, transcribed from 0x822381B4..0x82238230:
-            //     lwz r11, 8(r30)        ; cut
-            //     cmpwi r11, 1 ; bne ->  ; lwz r10, 0xC(r30) ; cmpwi r10,0 ; ble ->
-            //     lbz r11, 0x10(r30)     ; first-time
-            //     flags |= firstTime ? 2 : 1                   (stw  +0x338C4)
-            //     miActionRequestedCamera = extsw(cameraType)  (stdx +0x338C8)
-            //   else if (cut == 2 || cut == 0)  flags |= 8      (stw  +0x338C4)
-            //
-            // ⚠️ THE FIRST-TIME FIELD IS A BYTE AT +0x10, NOT A WORD. The console's consumer
-            // reads it with `lbz 0x10(r30)`; on big-endian PPC that is the MOST-significant byte
-            // of the word at +0x10, so a 0/1 stored there as an s32 would read as 0 on the
-            // console every single time. The producer's `stb r30, 0xE0+var_80(r1)` @0x8239D6B4
-            // proves the field really is a byte -- and the producer-side record in
-            // BrnStuntManager.cpp is corrected to match in this same change. Read as a byte here
-            // for the same reason.
-            case 56:
+            case E_ACTION_SHUTDOWN:
+                maGameState.mbIsShutdown = true;
+                break;
+
+            case E_ACTION_IMPACT_TIME_START:
             {
-                // [bugwave 2026-08-23] NAMES CORRECTED (offsets unchanged, so behaviour here is
-                // unchanged): +0x08 carries the StuntCameraType enum and +0x0C the authored camera
-                // CUT index -- see the producer banner in BrnStuntManager.cpp, which had the two
-                // values in each other's slots. The predicates below always tested the right
-                // OFFSETS; only these local names were misleading.
-                s32 liCameraType = 0;   // +0x08 -- E_STUNT_CAMERA_TYPE_{NO_CUTS,CUSTOM,NORMAL}
-                s32 liCameraCut  = 0;   // +0x0C -- the authored camera index
-                std::memcpy(&liCameraType, lpacPayload + 0x08, sizeof(s32));
-                std::memcpy(&liCameraCut,  lpacPayload + 0x0C, sizeof(s32));
-                const bool lbFirstTime = (lpacPayload[0x10] != 0);
-
-                if (liCameraType == 1 && liCameraCut > 0)
-                {
-                    // An AUTHORED jump camera: raise the stunt-camera request bit
-                    // (0x02 == "first time on this jump", 0x01 == a repeat) and publish which
-                    // authored camera the region asks for. MomentPlayerStunt::Update reads both.
-                    maGameState.miThisFramesActionFlags |= (lbFirstTime ? 0x2 : 0x1);
-                    maGameState.miActionRequestedCamera  = static_cast<s64>(liCameraCut);
-                }
-                else if (liCameraType == 2 || liCameraType == 0)
-                {
-                    // No authored camera on this jump: raise the plain "player is jumping" bit
-                    // MomentPlayerJumping::Update gates its attached-rig shot on.
-                    maGameState.miThisFramesActionFlags |= 0x8;
-                }
-
+                const ImpactTimeStartAction* lpImpactTimeAction = static_cast<const ImpactTimeStartAction*>(lpAction);
+                maGameState.mbImpactTimeActive      = true;
+                maGameState.mfImpactTimeSloMoFactor = lpImpactTimeAction->mfTimestepMultiplier;
                 break;
             }
 
-            // ---- 97 / 98 / 100 / 102  THE DRIVE-THRU CAMERA'S GATE -----------------------
-            // ⭐⭐⭐ [drive-thru camera wave 2026-08-29] THESE FOUR ARMS ARE THE ONLY WRITERS OF
-            // GameState::mbDriveThruActive IN THE WHOLE X360 IMAGE, and that flag is the gate
-            // on ArbStateRoaming::ProcessActiveDrivingTransitions -> E_STATE_DRIVETHRU
-            // (BrnArbStateRoaming.cpp:1059). Structurally identical to the mbCrashActive break
-            // the crash camera hit yesterday: the state, its container slot and its whole shot
-            // chain can be perfect and the camera still never runs, because nothing raises the
-            // flag the roaming state tests.
-            //
-            // ⛔ THE GATE THAT STOOD HERE SAID THESE CASES "write into a part of the GameState
-            // that is still opaque, or call an un-homed aggregate (... the VMX drive-thru
-            // transform pipeline ...)". BOTH HALVES ARE STALE. Every field these arms touch is
-            // a NAMED DWARF member of BrnDirector::GameState today --
-            //   +0x050 mBaseDriveThruTransform   +0x090 mDriveThruTransform
-            //   +0x0D0 mbDriveThruActive         +0x0D4 meDriveThruType
-            //   +0x1BC mfHowCloseToTotalled      +0x1C0 mbRoadRageOneMoreCrashToWrecked
-            // -- and the "VMX pipeline" is four 16-byte row copies of a 64-byte matrix out of a
-            // serialised action payload. Read from the ASM (0x82237EA4 / 0x82237FE8 /
-            // 0x822380C8 / 0x822381A8), not the pseudocode, which renders the payload base as
-            // `_R30 + 8` (it is `addi r11, r30, 0x40`) and gives cases 97 and 98 the same body.
-            //
-            // The 144-byte shop payload, from DriveThruManager::PostShopAction:
-            //   +0x00  the drive-thru region's transform (Matrix44Affine, 64 bytes)
-            //   +0x40  the identity block the producer builds inline (64 bytes)
-            //   +0x80.. the per-action scalars, which differ per shop -- WHICH IS WHY THE
-            //           "not online" BYTE IS AT A DIFFERENT OFFSET IN EVERY ARM
-            //           (gas +0x80, body +0x84, paint +0x88). Do not fold these into one arm.
-            //
-            // ⚠️ THE HARDCODED BASE TRANSFORM IS THE CONSOLE'S, NOT AN INVENTION. All three
-            // shop arms copy payload+0x40 into mBaseDriveThruTransform and then OVERWRITE all
-            // four of its rows with a compile-time matrix (a Y-rotation plus a fixed world
-            // position that sits within a few metres of one real shop bay: the body/paint pair
-            // use (2915.99, 2.6198201, -1590.3199), the gas arm (2624.5, 2.99, -641.42999)).
-            // It is a shipped dev leftover -- the copy it discards is dead in the console too.
-            // Reproduced store for store, including the discarded copy, because "tidying" it
-            // away would be a behaviour change and because nothing in this tree reads
-            // mBaseDriveThruTransform yet, so nobody would notice if we got it wrong.
-            case 97:   // E_ACTION_BODY_SHOP_DRIVE_THRU  @0x82237EA4
-            case 98:   // E_ACTION_PAINT_SHOP_DRIVE_THRU @0x822380C8
-            case 100:  // E_ACTION_GAS_STATION_DRIVE_THRU @0x82237FE8
+            case E_ACTION_IMPACT_TIME_END:
+                maGameState.mbImpactTimeActive = false;
+                break;
+
+            case E_ACTION_GAME_TRAINING_PAUSE:
+                maGameState.mbTrainingPause = true;
+                break;
+
+            case E_ACTION_GAME_TRAINING_UNPAUSE:
+                maGameState.mbTrainingPause = false;
+                break;
+
+            // The drive-thru camera is authored against one body shop (and one gas station): the base transform the
+            // action carries is replaced by that shop's own (0x82009710..0x82009760).
+            case E_ACTION_BODY_SHOP_DRIVE_THRU:
             {
-                // The type the ARBITRATOR STATE switches on. ⓘ Paint shop really does publish
-                // BODY_SHOP (2): `li r4,2` in BOTH the 97 and the 98 arm, so the two shops share
-                // one camera shot-group. Gas station is 3 (`li r4,3`).
-                const bool lbGasStation = (liActionType == 100);
-                maGameState.meDriveThruType =
-                    lbGasStation ? GameState::E_DRIVETHRU_GAS_STATION
-                                 : GameState::E_DRIVETHRU_BODY_SHOP;
+                const BodyShopDriveThruAction* lpSpecificAction = static_cast<const BodyShopDriveThruAction*>(lpAction);
 
-                // The two 64-byte matrix copies out of the serialised payload (allowed raw
-                // access: an external action blob, not a C++ object -- see the producer).
-                std::memcpy(&maGameState.mBaseDriveThruTransform, lpacPayload + 0x40,
-                            sizeof(Matrix44Affine));
-                std::memcpy(&maGameState.mDriveThruTransform,     lpacPayload + 0x00,
-                            sizeof(Matrix44Affine));
+                maGameState.meDriveThruType         = GameState::E_DRIVETHRU_BODY_SHOP;
+                maGameState.mBaseDriveThruTransform = lpSpecificAction->mBaseTransform;
+                maGameState.mDriveThruTransform     = lpSpecificAction->mTransform;
+                maGameState.mbDriveThruActive       = lpSpecificAction->mbDoPresentation && lpSpecificAction->mbEffective;
 
-                // ...then the compile-time base transform that discards the copy above.
-                Matrix44Affine& lrBase = maGameState.mBaseDriveThruTransform;
-                if (lbGasStation)
+                maGameState.mbRoadRageOneMoreCrashToWrecked =
+                    maGameState.mbRoadRageOneMoreCrashToWrecked && !lpSpecificAction->mbEffective;
+                if (lpSpecificAction->mbEffective)
                 {
-                    { const Vector3 lAxis( -0.24346f,    0.0f,  -0.96991098f); lrBase.Right() = lAxis; }
-                    { const Vector3 lAxis(  0.0f,        1.0f,   0.0f); lrBase.Up() = lAxis; }
-                    { const Vector3 lAxis(  0.96991098f, 0.0f,  -0.24346f); lrBase.At() = lAxis; }
-                    { const Vector3 lAxis(  2624.5f,     2.99f, -641.42999f); lrBase.Pos() = lAxis; }
-                }
-                else
-                {
-                    { const Vector3 lAxis( 0.61846203f, 0.0f,       -0.785815f); lrBase.Right() = lAxis; }
-                    { const Vector3 lAxis( 0.0f,        1.0f,        0.0f); lrBase.Up() = lAxis; }
-                    { const Vector3 lAxis( 0.785815f,   0.0f,        0.61846203f); lrBase.At() = lAxis; }
-                    { const Vector3 lAxis( 2915.99f,    2.6198201f, -1590.3199f); lrBase.Pos() = lAxis; }
+                    maGameState.mfHowCloseToTotalled = 0.0f;
                 }
 
-                if (liActionType == 100)
-                {
-                    // `lbz r10, 0x80(r30); stbx r10, r31, r14`
-                    maGameState.mbDriveThruActive = (lpacPayload[0x80] != 0);
-                }
-                else if (liActionType == 98)
-                {
-                    // `lbz r10, 0x88(r30); stbx r10, r31, r14`
-                    maGameState.mbDriveThruActive = (lpacPayload[0x88] != 0);
-                }
-                else
-                {
-                    // Body shop only: the flag is the AND of the not-online byte and the
-                    // "the repair did something" byte (`lbz 0x84` / `lbz 0x85`, both tested).
-                    maGameState.mbDriveThruActive =
-                        (lpacPayload[0x84] != 0) && (lpacPayload[0x85] != 0);
-
-                    // ...and the repair clears the road-rage damage book-keeping:
-                    //   *(+0x1C0) = *(+0x1C0) && !payload[0x85]
-                    //   if (payload[0x85]) *(f32*)(+0x1BC) = 0.0
-                    // (payload+0x85 is a hardcoded 1 at the producer, so on this build both
-                    //  always take their repaired arm -- see PostShopAction.)
-                    maGameState.mbRoadRageOneMoreCrashToWrecked =
-                        maGameState.mbRoadRageOneMoreCrashToWrecked && (lpacPayload[0x85] == 0);
-                    if (lpacPayload[0x85] != 0)
-                        maGameState.mfHowCloseToTotalled = 0.0f;
-                }
-
+                maGameState.mBaseDriveThruTransform.SetX(Vector3(0.61846203f, 0.0f, -0.785815f));
+                maGameState.mBaseDriveThruTransform.SetY(Vector3(0.0f, 1.0f, 0.0f));
+                maGameState.mBaseDriveThruTransform.SetZ(Vector3(0.785815f, 0.0f, 0.61846203f));
+                maGameState.mBaseDriveThruTransform.SetW(Vector3(2915.99f, 2.6198201f, -1590.3199f));
                 break;
             }
 
-            // ---- 102  E_ACTION_STOPPED_DRIVE_THRU (1 byte) -------------------------------
-            // @0x822381A8, two stores and nothing else: `stbx r29, r31, r14` /
-            // `stwx r29, r31, r20` with r29 == 0. This is the EXIT edge -- without it
-            // mbDriveThruActive would latch on and ArbStateRoaming would re-enter
-            // E_STATE_DRIVETHRU on every update after the first shop.
-            // ---- 205  E_ACTION_ROAD_RAGE_PLAYER_DAMAGE (8 bytes) ------------------------
-            // X360 ProcessInputQueue @0x822372F8 pseudocode 782..786: the three stores off the
-            // record ({f32 how close to totalled @+0, one-more-crash @+4, totalled @+5}, the
-            // same RoadRagePlayerDamageAction the GUI sees as event 348). This is the ONLY
-            // writer of mfHowCloseToTotalled / mbRoadRageOneMoreCrashToWrecked outside the
-            // resets, and ArbStateRoaming::ProcessPossibleFX scales the Damage_Crit hook's
-            // blend by it -- the screen desaturating a step per crash in Road Rage / Marked
-            // Man. Missing until 2026-09-17, so the blend stayed 0 and the hook never showed.
-            // [FX-FLOW 2026-09-24] read through the record's DWARF home (BrnGameActions.h
-            // RoadRagePlayerDamageAction: f32 +0x00, bool +0x04, bool +0x05, size-pinned there)
-            // instead of a raw payload offset; same three reads, same widths.
-            case 205:
+            case E_ACTION_GAS_STATION_DRIVE_THRU:
             {
-                const BrnGameState::GameStateModuleIO::RoadRagePlayerDamageAction& lrDamageAction =
-                    *reinterpret_cast<const BrnGameState::GameStateModuleIO::RoadRagePlayerDamageAction*>(lpacPayload);
-                maGameState.mfHowCloseToTotalled            = lrDamageAction.mfHowCloseToTotalled;       // +0x1BC
-                maGameState.mbRoadRageOneMoreCrashToWrecked = lrDamageAction.mbOneMoreCrashToTotalled;   // +0x1C0
-                maGameState.mbRoadRageTotalled              = lrDamageAction.mbPlayerTotalled;           // +0x1C1
+                const GasStationDriveThruAction* lpSpecificAction = static_cast<const GasStationDriveThruAction*>(lpAction);
+
+                maGameState.meDriveThruType         = GameState::E_DRIVETHRU_GAS_STATION;
+                maGameState.mBaseDriveThruTransform = lpSpecificAction->mBaseTransform;
+                maGameState.mDriveThruTransform     = lpSpecificAction->mTransform;
+                maGameState.mbDriveThruActive       = lpSpecificAction->mbDoPresentation;
+
+                maGameState.mBaseDriveThruTransform.Right() = Vector3(-0.24346f, 0.0f, -0.96991098f);
+                maGameState.mBaseDriveThruTransform.Up() = Vector3(0.0f, 1.0f, 0.0f);
+                maGameState.mBaseDriveThruTransform.At() = Vector3(0.96991098f, 0.0f, -0.24346f);
+                maGameState.mBaseDriveThruTransform.Pos() = Vector3(2624.5f, 2.99f, -641.42999f);
                 break;
             }
 
-            case 102:
+            case E_ACTION_PAINT_SHOP_DRIVE_THRU:
             {
-                maGameState.mbDriveThruActive = false;                       // +0x0D0 = 0
-                maGameState.meDriveThruType   = GameState::E_DRIVETHRU_INVALID; // +0x0D4 = 0
+                const PaintShopDriveThruAction* lpSpecificAction = static_cast<const PaintShopDriveThruAction*>(lpAction);
 
+                maGameState.meDriveThruType         = GameState::E_DRIVETHRU_BODY_SHOP;
+                maGameState.mBaseDriveThruTransform = lpSpecificAction->mBaseTransform;
+                maGameState.mDriveThruTransform     = lpSpecificAction->mTransform;
+                maGameState.mbDriveThruActive       = lpSpecificAction->mbDoPresentation;
+
+                maGameState.mBaseDriveThruTransform.Right() = Vector3(0.61846203f, 0.0f, -0.785815f);
+                maGameState.mBaseDriveThruTransform.Up() = Vector3(0.0f, 1.0f, 0.0f);
+                maGameState.mBaseDriveThruTransform.At() = Vector3(0.785815f, 0.0f, 0.61846203f);
+                maGameState.mBaseDriveThruTransform.Pos() = Vector3(2915.99f, 2.6198201f, -1590.3199f);
                 break;
             }
 
-            // ---- 58  E_ACTION_ON_STUNT_ELEMENT_COMPLETE (24 bytes) -------------------
-            // ⭐⭐ THE SMASH / BILLBOARD CAMERA POST-FX REQUEST. Producer:
-            // StuntManager::ProcessStuntElement @0x8239CDB0, whose 24-byte
-            // OnStuntElementCompleteAction is { mID @+0x00, meStuntElementType @+0x08,
-            // miCurrentCount @+0x0C, miTotalCount @+0x10, meCurrentGameMode @+0x14 }.
-            // This arm, transcribed from 0x82238234..0x82238274 -- it switches on the STUNT
-            // ELEMENT TYPE word at +0x08 (0 JUMP / 1 SMASH / 2 BILLBOARD):
-            //     type == 1 -> flags |= 0x10   (ArbStateRoaming: "Smash_Effect")
-            //     type == 2 -> flags |= 0x04   (ArbStateRoaming: "Billboard_Effect")
-            // JUMP (0) raises nothing here -- the jump's camera comes from case 56 above, which
-            // fires at TAKE-OFF, not at the landing completion this action reports.
-            case 58:
+            case E_ACTION_DRIVE_THRU_STOP_PRESENTATION:
+                maGameState.mbDriveThruActive = false;
+                maGameState.meDriveThruType   = GameState::E_DRIVETHRU_INVALID;
+                break;
+
+            case E_ACTION_ON_JUMP_START:
             {
-                s32 liStuntElementType = 0;
-                std::memcpy(&liStuntElementType, lpacPayload + 0x08, sizeof(s32));
-                if (liStuntElementType == 1)
+                const OnJumpStartAction* lpJumpStartAction = static_cast<const OnJumpStartAction*>(lpAction);
+
+                // The camera types are the trigger's: 1 custom (with an authored camera), 2 normal, 0 no cuts.
+                if (lpJumpStartAction->meStuntCameraType == 1 && lpJumpStartAction->miCameraShot > 0)
                 {
-                    maGameState.miThisFramesActionFlags |= 0x10;
+                    if (lpJumpStartAction->mbFirstTimeJumped)
+                    {
+                        maGameState.miThisFramesActionFlags |= 0x02;
+                    }
+                    else
+                    {
+                        maGameState.miThisFramesActionFlags |= 0x01;
+                    }
+                    maGameState.miActionRequestedCamera = lpJumpStartAction->miCameraShot;
                 }
-                else if (liStuntElementType == 2)
+                else if (lpJumpStartAction->meStuntCameraType == 2 || lpJumpStartAction->meStuntCameraType == 0)
                 {
+                    maGameState.miThisFramesActionFlags |= 0x08;
+                }
+                break;
+            }
+
+            case E_ACTION_ON_STUNT_ELEMENT_COMPLETE:
+            {
+                const OnStuntElementCompleteAction* lpStuntAction = static_cast<const OnStuntElementCompleteAction*>(lpAction);
+
+                switch (static_cast<s32>(lpStuntAction->meStuntElementType))
+                {
+                case 2:
                     maGameState.miThisFramesActionFlags |= 0x04;
+                    break;
+                case 1:
+                    maGameState.miThisFramesActionFlags |= 0x10;
+                    break;
                 }
                 break;
             }
 
-            // ================= THE SHOWTIME ARMS (crash mode) ============================
-            // ⭐⭐⭐ [FX-DIRECTOR 2026-09-24] Cases 42 / 43 / 140 / 144 / 145 / 146 were missing, and
-            // with them every GameState field ArbStateCrashMode reads: its Update @0x82235488
-            // requests the camera's sim time scale from mfImpactTimeSloMoFactor whenever no
-            // close-up runs (`lfs f0, 0x108` -> `stfs f0, 0x114(camera)` @0x822356FC), so with no
-            // case 42 that factor stayed 0 and MainDirector::Update floored the sim at
-            // KF_MINIMUM_SIM_TIME_SCALE (0.005x) for the whole of Showtime -- the car barely moved
-            // (FX-CAMRIG live log: `mfSimTimeScale=0.000000` -> `simScale=0.005000`). Its close-up
-            // requests (+0x1EA / +0x1EB) and blur requests (+0x1E9 / +0x1EC) had no writer either.
-            // All six are transcribed store for store from the ARTIST asm below; the GameState
-            // fields are the DWARF names (BrnDirectorGameState.h:124/:125 and ShowTimeInfo :229..:237).
-
-            // ---- 42  E_ACTION_IMPACT_TIME_START (8 bytes) @0x82237E54 -------------------
-            //     stbx r23(=1), r31, 0x338E5   -> +0x105 mbImpactTimeActive = true
-            //     lfs  f0, 0(r30) ; stfsx 0x338E8 -> +0x108 mfImpactTimeSloMoFactor = record +0x00
-            // The only writer of +0x108 in the image (FX-CAMRIG's scan of every ARTIST export for
-            // the director-relative 211176). Producer: UpdateRoadRulesManager, 1.0 (flt_82001C98).
-            case 42:
+            case 223:   // DWARF E_ACTION_CAR_ADDITION_PRESENTATION_START
             {
-                const ImpactTimeStartActionRecord& lrImpactTimeStart =
-                    *reinterpret_cast<const ImpactTimeStartActionRecord*>(lpacPayload);
-                maGameState.mbImpactTimeActive      = true;                                        // +0x105
-                maGameState.mfImpactTimeSloMoFactor = lrImpactTimeStart.mfTimestepMultiplier;      // +0x108
+                const CarAdditionPresentationStartActionRecord* lpJoinAction =
+                    reinterpret_cast<const CarAdditionPresentationStartActionRecord*>(lpAction);
 
-                break;
-            }
-
-            // ---- 43  E_ACTION_IMPACT_TIME_END (1 byte) @0x82237E74 ----------------------
-            //     stbx r29(=0), r31, 0x338E5   -> +0x105 mbImpactTimeActive = false
-            // The factor is NOT touched: it keeps the last start's value.
-            case 43:
-            {
-                maGameState.mbImpactTimeActive = false;                                            // +0x105
-
-                break;
-            }
-
-            // ---- 140  E_ACTION_VEHICLE_HIT (36 bytes) @0x822386CC -----------------------
-            //     lwz r11, 0x1C(r30) ; cmpwi 0 ; bne default     -> a combo-bonus hit requests nothing
-            //     lwz r11, 8(r30) ; (mulhw 0x66666667 ...) % 10 ; cntlzw/extrwi -> == 0
-            //        stbx 0x339CA  -> +0x1EA mbCrushComboThisFrame = (total hit % 10 == 0)
-            //     lwz r11, 0x14(r30) ; cmpwi 0 ; bgt -> 1 else 0
-            //        stbx 0x339CB  -> +0x1EB mbEarntMultiplierThisFrame = (multiplier earned > 0)
-            // (both signed, as the console's cmpwi / srawi+srwi-31 truncating division are).
-            // ArbStateCrashMode starts its close-up on either bit and caches +0x1EA as the
-            // super-slow-mo selector.
-            case 140:
-            {
-                const BrnGameState::GameStateModuleIO::VehicleHitAction& lrVehicleHit =
-                    *reinterpret_cast<const BrnGameState::GameStateModuleIO::VehicleHitAction*>(lpacPayload);
-                if (lrVehicleHit.miComboBonusEarned != 0)
-                    break;
-
-                maGameState.mShowTimeInfo.mbCrushComboThisFrame      =
-                    (lrVehicleHit.miTotalVehiclesCrashed % 10) == 0;                               // +0x1EA
-                maGameState.mShowTimeInfo.mbEarntMultiplierThisFrame =
-                    lrVehicleHit.miScoreMultiplierEarned > 0;                                      // +0x1EB
-
-                break;
-            }
-
-            // ---- 144  E_ACTION_JUST_BOUNCED (48 bytes) @0x8223864C ----------------------
-            //     lwz r11, 0x14(r30) ; lwz r9, +0x1E0 ; cmpw r9, r11 ; blt -> 1 else 0
-            //        stbx 0x339C8  -> +0x1E8 mbComboLevelIncreasedThisFrame = (old level < record's)
-            //     lwz 0x14 -> stw +0x1E0 miComboLevel ; lwz 0x18 -> stwx 0x339C4 +0x1E4 miTotalVehiclesHit
-            //     lbz 0x21 ; beq -> 0 ; lbz 0x23 ; bne -> 1 else 0
-            //        stbx 0x339C9  -> +0x1E9 mbVehicleImpactThisFrame = (+0x21 && +0x23)
-            // Record fields by the PC's JustBouncedAction names (BrnGameActions.h): +0x14
-            // miCurrentComboCount, +0x18 miTotalVehiclesCrashed, +0x21 mbOnCar, +0x23 mu8EventByte7
-            // (the DWARF's fourth bool, mbGoodImpact, :3442 -- the GameState header's owner names it).
-            case 144:
-            {
-                const BrnGameState::GameStateModuleIO::JustBouncedAction& lrJustBounced =
-                    *reinterpret_cast<const BrnGameState::GameStateModuleIO::JustBouncedAction*>(lpacPayload);
-                GameState::ShowTimeInfo& lrShowTime = maGameState.mShowTimeInfo;
-
-                lrShowTime.mbComboLevelIncreasedThisFrame =
-                    lrShowTime.miComboLevel < lrJustBounced.miCurrentComboCount;                   // +0x1E8
-                lrShowTime.miComboLevel       = lrJustBounced.miCurrentComboCount;                 // +0x1E0
-                lrShowTime.miTotalVehiclesHit = lrJustBounced.miTotalVehiclesCrashed;              // +0x1E4
-                lrShowTime.mbVehicleImpactThisFrame =
-                    lrJustBounced.mbOnCar && (lrJustBounced.mu8EventByte7 != 0);                   // +0x1E9
-
-                break;
-            }
-
-            // ---- 145  E_ACTION_JUST_APPLIED_EXTRA_SPIN (1 byte) @0x822386BC ------------
-            //     stbx r23(=1), r31, 0x339CC   -> +0x1EC mbExtraSpinThisFrame = true
-            // (DWARF 137 + the +8 band; producer ProcessGameEvents case 53, `li r5,0x91` @0x823A3E14.)
-            case 145:
-            {
-                maGameState.mShowTimeInfo.mbExtraSpinThisFrame = true;                             // +0x1EC
-
-                break;
-            }
-
-            // ---- 146  E_ACTION_SHOWTIME_INTRO_START (32 bytes) @0x82238608 --------------
-            //     lbz r11, 0x10(r30) ; stbx 0x339CD -> +0x1ED mbInIntro = record's mbStart
-            // Posted twice by DetectModeStarts: mbStart 1 arms the intro, mbStart 0 cancels it.
-            case 146:
-            {
-                const BrnGameState::GameStateModuleIO::ShowtimeIntroAction& lrShowtimeIntro =
-                    *reinterpret_cast<const BrnGameState::GameStateModuleIO::ShowtimeIntroAction*>(lpacPayload);
-                maGameState.mShowTimeInfo.mbInIntro = lrShowtimeIntro.mbStart;                     // +0x1ED
-
-                break;
-            }
-
-            // ---- 62  E_ACTION_NEW_CAR_UNLOCKED (16 bytes) ----------------------------
-            case 62:
-                maGameState.meJunkyardState          = GameState::E_JY_CAR_UNLOCK;  // = 3
-                maGameState.mbIsRivalUnlock          = true;
-                maGameState.mbNewCarUnlockedThisFrame = true;
-                maGameState.miJunkyardPosIndex       = 0;
-                // `ld r10, 0(r30); stdx r10, r31, 0x33968` -- the unlocked vehicle's CgsID.
-                std::memcpy(&maGameState.mUnlockedVehicleType, lpacPayload + 0, sizeof(CgsID));
-                break;
-
-            // ---- 63  E_ACTION_CAR_UNLOCK_END (1 byte) --------------------------------
-            case 63:
-                if (maGameState.meJunkyardState == GameState::E_JY_CAR_UNLOCK)
-                    maGameState.meJunkyardState = GameState::E_JY_CAR_SELECT;
-                break;
-
-            // ---- 64  E_ACTION_CAR_SELECTION_CHANGED (0x40 bytes) ---------------------
-            case 64:
-                if (maGameState.meJunkyardState == GameState::E_JY_INACTIVE)
-                    maGameState.meJunkyardState = GameState::E_JY_CAR_SELECT;
-                maGameState.mbNewCarUnlockedThisFrame = false;
-                maGameState.miJunkyardPosIndex        = 0;
-                maGameState.mbJunkyardPosJustChanged  = true;
-                // ⭐ the ONLY writer of mJunkyardId in the image (see the GameState header).
-                std::memcpy(&maGameState.mJunkyardId, lpacPayload + 0, sizeof(CgsID));
-                maGameState.mbJunkyardPosIsLeft = (lpacPayload[0x30] != 0);
-                break;
-
-            // ---- 65  E_ACTION_CAR_SELECTION_CHANGED_DROPIN (16 bytes) ----------------
-            case 65:
-                maGameState.mbJunkyardPlayerRespawnedThisFrame = true;
-                maGameState.mbJunkyardPosIsLeft = (lpacPayload[0x08] != 0);
-                break;
-
-            // ---- 73  E_ACTION_CAR_SELECT_TRANSITION_IN (2 bytes) ---------------------
-            // ⭐⭐ THE ENTRY ACTION. payload[0] is "this is the transition IN"; payload[1] is
-            // "there are cars to unlock". A brand-new profile has one unlocked car, so
-            // CarSelectManager::StartTransitionInState @0x823929D0 posts {1,0} == INTRO_NO_CARS
-            // and its EndTransitionInState @0x82392B30 posts {0,x} == CAR_SELECT.
-            case 73:
-                if (lpacPayload[0] != 0)
+                if (lpJoinAction->mbDoCamera)
                 {
-                    maGameState.meJunkyardState = (lpacPayload[1] != 0)
-                        ? GameState::E_JY_INTRO_UNLOCKING_CARS     // = 1
-                        : GameState::E_JY_INTRO_NO_CARS;           // = 2
+                    maGameState.mbNewCarAdded                       = true;
+                    maGameState.mfCarAddedPresentationTimeRemaining = lpJoinAction->mfPresentationDuration;
+                    maGameState.meAddedCarID =
+                        lpInputBuffer->GetGlobalRaceCarInterface()->GetActiveRaceCarIndex(lpJoinAction->meAddedCarGlobalIndex);
+                }
+                break;
+            }
+
+            case 224:   // the presentation's end
+                maGameState.mbNewCarAdded                       = false;
+                maGameState.mfCarAddedPresentationTimeRemaining = 0.0f;
+                break;
+
+            case E_ACTION_CAR_SELECT_TRANSITION_IN:
+            {
+                const CarSelectTransitionInAction* lpCarSelectAction = static_cast<const CarSelectTransitionInAction*>(lpAction);
+
+                if (lpCarSelectAction->mbStart)
+                {
+                    if (lpCarSelectAction->mbUnlockingCars)
+                    {
+                        maGameState.meJunkyardState = GameState::E_JY_INTRO_UNLOCKING_CARS;
+                    }
+                    else
+                    {
+                        maGameState.meJunkyardState = GameState::E_JY_INTRO_NO_CARS;
+                    }
                 }
                 else
                 {
-                    maGameState.meJunkyardState = GameState::E_JY_CAR_SELECT;   // = 4
+                    maGameState.meJunkyardState = GameState::E_JY_CAR_SELECT;
                 }
                 maGameState.mbJunkyardCarModActive = false;
                 break;
+            }
 
-            // ---- 75  E_ACTION_CAR_SELECT_READY (4 bytes) -----------------------------
-            case 75:
+            case E_ACTION_NEW_CAR_UNLOCKED:
             {
-                s32 liReadyMode = 0;
-                std::memcpy(&liReadyMode, lpacPayload + 0, sizeof(s32));
-                if (liReadyMode == 2)
-                {
-                    maGameState.mbIsOnlineCarSelectActive          = true;
-                    maGameState.mbHasOnlineCarSelectBeenAborted    = false;
-                    maGameState.mbOnlineCarSelectCanStartRaceIntro = false;
-                    maGameState.mbOnlineCarSelectMustClampToCar    = false;
-                }
+                const NewCarUnlockedAction* lpUnlockAction = static_cast<const NewCarUnlockedAction*>(lpAction);
+
+                maGameState.meJunkyardState           = GameState::E_JY_CAR_UNLOCK;
+                maGameState.mbNewCarUnlockedThisFrame = true;
+                maGameState.miJunkyardPosIndex        = 0;
+                maGameState.mUnlockedVehicleType      = lpUnlockAction->mCarModelId;
+                maGameState.mbIsRivalUnlock           = true;
                 break;
             }
 
-            // ---- 76  E_ACTION_CAR_SELECT_MODIFICATION_SCREEN (8 bytes) ---------------
-            case 76:
-                maGameState.mbJunkyardCarModActive = (lpacPayload[0x04] != 0);
+            case E_ACTION_CAR_UNLOCK_END:
+                if (maGameState.meJunkyardState == GameState::E_JY_CAR_UNLOCK)
+                {
+                    maGameState.meJunkyardState = GameState::E_JY_CAR_SELECT;
+                }
                 break;
 
-            // ---- 77  E_ACTION_CAR_SELECT_EXIT (0x20 bytes) ---------------------------
-            case 77:
-                CGS_ASSERT_AT(lpAction != 0, "lpExitAction", CGS_ARTIST_FILE, 1410);   // BrnMainDirector.cpp:1410
-                if (lpacPayload[0x10] != 0)
+            case E_ACTION_CAR_SELECT_MODIFICATION_SCREEN:
+            {
+                const CarSelectModificationScreen* lpCarModAction = static_cast<const CarSelectModificationScreen*>(lpAction);
+                maGameState.mbJunkyardCarModActive = lpCarModAction->mbEntering;
+                break;
+            }
+
+            case E_ACTION_CAR_SELECTION_CHANGED:
+            {
+                const CarSelectionChangedAction* lpCarSelectAction = static_cast<const CarSelectionChangedAction*>(lpAction);
+
+                if (maGameState.meJunkyardState == GameState::E_JY_INACTIVE)
+                {
+                    maGameState.meJunkyardState = GameState::E_JY_CAR_SELECT;
+                }
+                maGameState.mbNewCarUnlockedThisFrame = false;
+                maGameState.mJunkyardId               = lpCarSelectAction->mJunkyardId;
+                maGameState.miJunkyardPosIndex        = 0;
+                maGameState.mbJunkyardPosJustChanged  = true;
+                maGameState.mbJunkyardPosIsLeft       = lpCarSelectAction->mbIsLeft;
+                break;
+            }
+
+            case E_ACTION_CAR_SELECT_FINISHED:
+            {
+                const CarSelectExitAction* lpExitAction = static_cast<const CarSelectExitAction*>(lpAction);
+                CGS_ASSERT_AT(lpExitAction, "lpExitAction", CGS_ARTIST_FILE, 1410);
+
+                if (lpExitAction->mbOnlineCarSelect)
                 {
                     maGameState.mbIsOnlineCarSelectActive = false;
                 }
@@ -1343,553 +1135,265 @@ namespace BrnDirector
                     maGameState.mbJunkyardCarModActive = false;
                 }
                 break;
+            }
 
-            // ---- 85  (1 byte) --------------------------------------------------------
-            case 85:
-                maGameState.mbOnlineCarSelectCarIsShowable = (lpacPayload[0] != 0);
-                break;
-
-            // ================= THE EVENT-STATE JOURNAL ARMS ==============================
-            // Every arm below pushes GameState::mEventState, GameState::meEventType, or both.
-            // Together with HandlePrepareForModeAction they are the journal's ONLY producers;
-            // with them gated, the journal never left the ACTIVE that GameState::Clear seeds,
-            // so ArbStateRoaming's INTRO and POST_EVENT ladders could not fire and the race-
-            // intro / post-event cameras were unreachable however well they worked.
-            // The push itself is DataJournal<EEventState,2>::SetCurrent in every case (the
-            // console open-codes `idx = (idx + 1) % 2; entries[idx] = v; if (size < 2) ++size`,
-            // which is that member's body).
-
-            // ---- 23  E_ACTION_PREPARE_FOR_MODE (0x8E0 bytes) -------------------------
-            case 23:
-                HandlePrepareForModeAction(
-                    reinterpret_cast<const BrnGameState::GameStateModuleIO::PrepareForModeAction*>(lpacPayload), lpIO);
-                break;
-
-            // ---- 24  E_ACTION_BROADCAST_MODE_FINISH_LINES (48 bytes) --------------------
-            // ⭐ [FX-FLOW 2026-09-24, NEW-FINISHLINE] THE ONLY RETAIL WRITER of
-            // GameState::mFinishLineID (+0x160) and mFinishLineNorthmostDir (+0x170).
-            // ModeManager::PrepareForMode posts the event's finish landmark -- its BoxRegion and
-            // its id -- once per prepare, right after the action-23 post (so this arm always runs
-            // after case 23 above in the same drain). The post-event camera keys its shot group
-            // off the id: ArbStatePostEvent::Prepare `ld r5,0x160` @0x8226E268 ->
-            // DirectorResourceManager::GetEventCompletionShots, and PickAppropriateShot @0x8221A34C.
-            // With this arm absent the id kept GameState::Clear's 0, so every offline race finish
-            // fired "Unknown finish line" (BrnDirectorResourceManager.cpp:325 -- a dev assert,
-            // which PAUSES the PC build) and fell back to the plain race group.
-            // Console @0x82238738..0x82238764, store for store:
-            //     ld    r11, 0x28(r30)                  ; record->mFinishLineID
-            //     stdx  r11, r31, 0x33940               ; GameState +0x160 (GameState @ +0x337E0)
-            //     bl    BoxRegion::ComputeDirection     ; sret r3 = stack, r4 = r30 = &record->mBoxRegion
-            //     stvx  v0, r31, 0x33950                ; GameState +0x170
-            // No gate, no assert. The only other store to +0x160 in the image is the
-            // mbDebugTestFinishLines debug-render walk at this function's tail (0x82238EC0) --
-            // a DirectorModule debug toggle, not a retail path.
-            case 24:
+            case E_ACTION_RESET_PLAYER_CAR:
             {
-                const BrnGameState::GameStateModuleIO::BroadcastModeFinishLinesAction& lrFinishLinesAction =
-                    *reinterpret_cast<const BrnGameState::GameStateModuleIO::BroadcastModeFinishLinesAction*>(lpacPayload);
-
-                maGameState.mFinishLineID           = lrFinishLinesAction.mFinishLineID;                // +0x160
-                maGameState.mFinishLineNorthmostDir = lrFinishLinesAction.mBoxRegion.ComputeDirection(); // +0x170
-
+                const ResetPlayerCarAction* lpResetPlayerCarAction = static_cast<const ResetPlayerCarAction*>(lpAction);
+                maGameState.mbShouldResetPlayerCameraThisFrame = lpResetPlayerCarAction->mbResetPlayerCamera;
                 break;
             }
 
-            // ---- 29  E_ACTION_START_MODE_INTRO (604 bytes) ---------------------------
-            // ⭐ THE RACE-INTRO TRIGGER. mbDoIntro is the producer's own
-            // `mfDurationSeconds > 0.0f`: an event WITH an intro goes to INTRO (which is what
-            // ArbStateRoaming::ProcessActiveDrivingTransitions turns into ArbStateRaceIntro);
-            // an event without one goes straight to ACTIVE.
-            case 29:
+            case E_ACTION_PAYBACK_ACTIVATED:
             {
-                const BrnGameState::GameStateModuleIO::StartModeIntroAction& lrIntroAction =
-                    *reinterpret_cast<const BrnGameState::GameStateModuleIO::StartModeIntroAction*>(lpacPayload);
+                CGS_ASSERT_AT(lpAction, "lpAction", CGS_ARTIST_FILE, 1437);
+                const PaybackActivatedAction* lpPaybackActivatedAction = static_cast<const PaybackActivatedAction*>(lpAction);
+                maGameState.mbPaybackActive     = true;
+                maGameState.meActivePaybackType = lpPaybackActivatedAction->mePaybackType;
+                break;
+            }
 
-                if (!lrIntroAction.mbDoIntro)
+            case E_ACTION_PAYBACK_OVER:
+                maGameState.mbPaybackActive     = false;
+                maGameState.meActivePaybackType = BrnNetwork::E_PAYBACK_TYPE_COUNT;
+                break;
+
+            case E_ACTION_PLAYER_HIT_RIVAL:
+                maGameState.mbPlayerAndRivalImpactOccured = true;
+                maGameState.mbPlayerWonImpactAgainstRival = true;
+                break;
+
+            case E_ACTION_RIVAL_HIT_PLAYER:
+                maGameState.mbPlayerAndRivalImpactOccured = true;
+                maGameState.mbPlayerWonImpactAgainstRival = false;
+                break;
+
+            case E_ACTION_ON_TRAFFIC_CHECKING:
+                maGameState.mbPlayerCheckedTraffic = true;
+                break;
+
+            case 132:   // DWARF HUDMessageStuntPerformed: the stunt record itself
+            {
+                const BrnGameState::StuntInfo* lpStuntAction = reinterpret_cast<const BrnGameState::StuntInfo*>(lpAction);
+                maGameState.mbPlayerPerformedStunt = lpStuntAction->miStuntMultiplier > 0;
+                break;
+            }
+
+            // Any of the six trigger kinds at the player's own car: they are inside a tunnel.
+            case E_ACTION_SOUND_TRIGGER:
+            {
+                const SoundTriggerAction* lpSoundTriggerAction = static_cast<const SoundTriggerAction*>(lpAction);
+
+                if (static_cast<u32>(lpSoundTriggerAction->mEntityId) == static_cast<u32>(mAllVehicleData.GetPlayer().mRaceCarState.mEntityId) &&
+                    lpSoundTriggerAction->meResultType == SoundTriggerAction::E_TYPE_AT_ENTITY)
                 {
-                    maGameState.mEventState.SetCurrent(GameState::E_EVENT_STATE_ACTIVE);
-                    maGameState.mbGoToCrashModeAfterIntro = false;          // +0x11C
-                    break;
-                }
-
-                maGameState.mEventState.SetCurrent(GameState::E_EVENT_STATE_INTRO);
-
-                maGameState.muNumberOfCarsInIntro = static_cast<u32>(lrIntroAction.mFlybyData.miNumberOfCars);
-                maGameState.mfStateTimeLeft       = lrIntroAction.mfDurationSeconds;   // +0x13C
-                CGS_ASSERT_AT(maGameState.muNumberOfCarsInIntro <=
-                               static_cast<u32>(BrnGameState::GameStateModuleIO::FlybyRivalData::KI_MAX_CARS_IN_FLYBY),
-                           "mGameState.muNumberOfCarsInIntro <= (uint32_t)BrnGameState::GameStateModuleIO::FlybyRivalData::KI_MAX_CARS_IN_FLYBY", CGS_ARTIST_FILE, 1026);
-
-                // The console walks the record through FlybyData's indexed accessor; that
-                // accessor is non-const in this tree and the queue hands out a const record, so
-                // the walk reads the (public) slot array directly. Same slots, same asserts.
-                for (u32 luRivalIndex = 0; luRivalIndex < maGameState.muNumberOfCarsInIntro; ++luRivalIndex)
-                {
-                    const EActiveRaceCarIndex leRaceCarIndex =
-                        lrIntroAction.mFlybyData.mRivalsToShow[luRivalIndex].meRaceCarIndex;
-                    CGS_ASSERT_AT(leRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
-                               "lpIntroAction->mFlybyData.GetCarFlybyData(luRivalIndex)->meRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 1030);
-                    CGS_ASSERT_AT(leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                               "lpIntroAction->mFlybyData.GetCarFlybyData(luRivalIndex)->meRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 1031);
-                    maGameState.maeIntroCarID[luRivalIndex] = leRaceCarIndex;          // +0x110
-                }
-                break;
-            }
-
-            // ---- 30  E_ACTION_STOP_MODE_INTRO / 47  E_ACTION_SET_COUNTDOWN -----------
-            // The same COUNTDOWN push, split by mode: the intro's END starts the countdown for
-            // every mode EXCEPT the four below, and for those four the explicit countdown
-            // action does it instead. FLAG: the membership is the console's literal comparison
-            // set; why those four and not the whole online range is not recovered.
-            case 30:
-            case 47:
-            {
-                const s32 leEventType = maGameState.meEventType;
-                const bool lbCountdownComesFromCountdownAction =
-                    (leEventType == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_RACE)     ||
-                    (leEventType == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FUGITIVE) ||
-                    (leEventType == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN)||
-                    (leEventType == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_MODE_END);
-
-                if (lbCountdownComesFromCountdownAction != (liActionType == 47))
-                    break;
-
-                maGameState.mEventState.SetCurrent(GameState::E_EVENT_STATE_COUNTDOWN);
-
-                // ⭐ (2026-09-27, L3 RACEINTRO) `mr r3, r31 ; lwz r4, 0x3B0+arg_1C(r1) ; bl 0x8221A3A8` right after
-                // the push, in both arms (0x82237B00..0x82237B08 / 0x82237B90..0x82237B98): the countdown take's
-                // TRAFFIC_LIGHT interval frames the start light through the space this computes. It was a GATE
-                // comment, so that interval projected through GameState::Clear's identity -- under the map.
-                CalcTrafficLightSpace(lpIO);
-                break;
-            }
-
-            // ---- 12 / 33 / 34  the ACTIVE pushes ------------------------------------
-            // 33 is E_ACTION_STOP_MODE_COUNTDOWN and 34 E_ACTION_START_PLAYING_MODE: the event
-            // goes live. 12 is the online car-select ABORT (it clears the car-select latch and
-            // raises the aborted one before making the same push). FLAG: 12 has no recovered
-            // enumerator name.
-            case 12:
-                maGameState.mbIsOnlineCarSelectActive       = false;        // +0x1A5
-                maGameState.mbHasOnlineCarSelectBeenAborted = true;         // +0x1A6
-                maGameState.mEventState.SetCurrent(GameState::E_EVENT_STATE_ACTIVE);
-                break;
-
-            case 33:
-            case 34:
-                maGameState.mEventState.SetCurrent(GameState::E_EVENT_STATE_ACTIVE);
-                break;
-
-            // ---- 37  E_ACTION_SHOW_MODE_RESULTS (232 bytes) --------------------------
-            // ⭐ THE POST-EVENT TRIGGER, and the only writer of mbWonLastEvent -- which is what
-            // ArbStatePostEvent::PickAppropriateShot picks its take from, so this arm feeds both
-            // halves of the post-event camera.
-            case 37:
-            {
-                const BrnGameState::GameStateModuleIO::ShowModeResultsAction& lrResults =
-                    *reinterpret_cast<const BrnGameState::GameStateModuleIO::ShowModeResultsAction*>(lpacPayload);
-
-                maGameState.mbWonLastEvent =
-                    (lrResults.mu8FieldE0 != 0) &&
-                    (lrResults.mu8FieldE1 == 0) &&
-                    (lrResults.mu8FieldE3 == 0) &&
-                    ((lrResults.mu8FieldE2 == 0) ||
-                     (lrResults.meGameModeType == BrnGameState::GameStateModuleIO::E_MODE_ROAD_RAGE));
-
-                if (lrResults.mu8FieldE5 != 0)
-                    maGameState.mEventState.SetCurrent(GameState::E_EVENT_STATE_POST_EVENT);
-                break;
-            }
-
-            // ---- 39  E_ACTION_STOP_MODE (24 bytes) ----------------------------------
-            // The event teardown: back to ACTIVE (i.e. "no event state"), meEventType cleared to
-            // E_MODE_NONE, and the per-event presentation block reset.
-            case 39:
-            {
-                CGS_ASSERT_AT(lpAction != 0, "lpStopModeAction", CGS_ARTIST_FILE, 1116);
-                const BrnGameState::GameStateModuleIO::StopModeAction& lrStopAction =
-                    *reinterpret_cast<const BrnGameState::GameStateModuleIO::StopModeAction*>(lpacPayload);
-
-                // Skipped while the online post-event owns the camera, so stopping the mode
-                // behind the results screen does not cut the post-event take short.
-                if (!mbWaitingForOnlinePostEventFinish)
-                    maGameState.mEventState.SetCurrent(GameState::E_EVENT_STATE_ACTIVE);
-
-                maGameState.mbGoToCrashModeAfterIntro = false;              // +0x11C
-                // Slow motion comes back offline, and online only once the last round is done.
-                maGameState.mbCanUseSlomo = (lrStopAction.mu8Field10 == 0) ||
-                                            (lrStopAction.mu8Field12 != 0);  // +0x100
-                maGameState.meEventType   = BrnGameState::GameStateModuleIO::E_MODE_NONE;
-
-                maGameState.mfHowCloseToTotalled            = 0.0f;          // +0x1BC
-                maGameState.meTargetRaceCarIndex            = E_ACTIVE_RACE_CAR_INDEX_0;   // +0x140
-                maGameState.meTargetVehicleRefType          = VehicleRef::E_PLAYER_CAR;    // +0x144
-                maGameState.mbRoadRageOneMoreCrashToWrecked = false;         // +0x1C0
-                maGameState.mbRoadRageTotalled              = false;         // +0x1C1
-                maGameState.mShowTimeInfo.Clear();
-
-                maGameState.mbStartingFreeburnDueToPlayerJoinThisFrame =
-                    (lrStopAction.mu8Field15 != 0);                           // +0x1C8
-                break;
-            }
-
-            // ================= THE REST OF THE CONSOLE'S ARMS (crash-parity audit) =========
-            // [FX-DIRECTOR 2026-09-24] Every arm below was on the gated list with the blanket
-            // reason "writes into a part of the GameState that is still opaque". MEASURED AND
-            // STALE: every field they write is a named DWARF member of BrnDirector::GameState.
-            // Transcribed store for store from the ARTIST asm (GameState = MainDirector + 0x337E0;
-            // r23 = 1 and r29 = 0 for the whole function, 0x82237500 / 0x82237330).
-
-            // ---- 0  E_ACTION_RESET_PLAYER_CAR (80 bytes) @0x82238478 -------------------
-            //     lbz r11, 0x42(r30) ; stbx r11, 0x33931   -> +0x151 mbShouldResetPlayerCameraThisFrame
-            // Record +0x42 is DWARF ResetPlayerCarAction::mbResetPlayerCamera (BrnGameActions.h:669;
-            // HandleChangePlayerCarEvent posts it from
-            // ChangePlayerCarEvent::mbResetPlayerCamera). Per-frame (ResetPerFrameData, 0x82237360).
-            // Consumer: Arbitrator::Update @0x8226ADE0 -> SharedCameraContainer::mbUseGameplayExternal.
-            // Read by offset: the record is alignas(16) and the queue does not align payloads.
-            case 0:
-            {
-                CGS_STATIC_ASSERT((offsetof(BrnGameState::GameStateModuleIO::ResetPlayerCarAction, mbResetPlayerCamera) == 0x42),
-                              "the console reads the reset-camera byte at record +0x42");
-                maGameState.mbShouldResetPlayerCameraThisFrame =
-                    (lpacPayload[offsetof(BrnGameState::GameStateModuleIO::ResetPlayerCarAction, mbResetPlayerCamera)] != 0);
-
-                break;
-            }
-
-            // ---- 53  E_ACTION_PLAYER_HIT_RIVAL / 54  E_ACTION_RIVAL_HIT_PLAYER (12 bytes) ----
-            //     53 @0x822384E8: stbx 1 -> 0x33991 (+0x1B1) ; stbx 1 -> 0x33992 (+0x1B2)
-            //     54 @0x82238504: stbx 1 -> 0x33991 (+0x1B1) ; stbx 0 -> 0x33992 (+0x1B2)
-            // No payload read. Both per-frame. Consumer: ArbStateRoaming::ProcessPossibleFX.
-            case 53:
-            {
-                maGameState.mbPlayerAndRivalImpactOccured = true;                                  // +0x1B1
-                maGameState.mbPlayerWonImpactAgainstRival = true;                                  // +0x1B2
-
-                break;
-            }
-            case 54:
-            {
-                maGameState.mbPlayerAndRivalImpactOccured = true;                                  // +0x1B1
-                maGameState.mbPlayerWonImpactAgainstRival = false;                                 // +0x1B2
-
-                break;
-            }
-
-            // ---- 107  E_ACTION_ON_TRAFFIC_CHECKING (2 bytes) @0x82238520 ----------------
-            //     stbx 1 -> 0x33993 (+0x1B3 mbPlayerCheckedTraffic). No payload read; per-frame.
-            case 107:
-            {
-                maGameState.mbPlayerCheckedTraffic = true;                                         // +0x1B3
-
-                break;
-            }
-
-            // ---- 120  E_ACTION_SHUTDOWN (24 bytes) @0x82237E44 -------------------------
-            //     stbx 1 -> 0x338BC (+0xDC mbIsShutdown). No payload read. NOT per-frame: the
-            //     inactive arm of case 6 (the takedown camera ending) is what clears it.
-            // Consumer: ArbStateTakedown (the shutdown camera / its shot selection).
-            case 120:
-            {
-                maGameState.mbIsShutdown = true;                                                   // +0xDC
-
-                break;
-            }
-
-            // ---- 132  E_ACTION_HUD_MESSAGE_STUNT_PERFORMED (DWARF 242; 24 bytes) @0x82238530 --
-            //     lwz r11, 0xC(r30) ; cmpwi 0 ; bgt -> 1 else 0 ; stbx 0x33995 (+0x1B5)
-            // The record is DWARF HUDMessageStuntPerformed { StuntInfo mStuntInfo; } (h:4528);
-            // +0xC is StuntInfo::miStuntMultiplier (StuntModeScoring stores it there, `stw r3,
-            // 0xC(r31)`). Producer: HUDMessageLogic::GenerateStuntMessage (`li r5, 0x84`). Per-frame.
-            case 132:
-            {
-                CGS_STATIC_ASSERT((offsetof(BrnGameState::StuntInfo, miStuntMultiplier) == 0x0C),
-                              "the console reads the stunt multiplier at record +0x0C");
-                const BrnGameState::StuntInfo& lrStunt =
-                    *reinterpret_cast<const BrnGameState::StuntInfo*>(lpacPayload);
-                maGameState.mbPlayerPerformedStunt = lrStunt.miStuntMultiplier > 0;               // +0x1B5
-
-                break;
-            }
-
-            // ---- 150  E_ACTION_GAME_TRAINING_PAUSE / 151  ..._UNPAUSE (DWARF 142/143) ----
-            //     150 @0x82237E84: stbx 1 -> 0x339A2 (+0x1C2 mbTrainingPause)
-            //     151 @0x82237E94: stbx 0 -> 0x339A2
-            // Producer: TrainingManager (0x96 / 0x97). Not per-frame.
-            case 150:
-            {
-                maGameState.mbTrainingPause = true;                                                // +0x1C2
-
-                break;
-            }
-            case 151:
-            {
-                maGameState.mbTrainingPause = false;                                               // +0x1C2
-
-                break;
-            }
-
-            // ---- 215  E_ACTION_PAYBACK_ACTIVATED (12 bytes) @0x82238488 ----------------
-            //     the console asserts the record ("lpAction", BrnMainDirector.cpp:1437, r5 0x59D)
-            //     stbx 1 -> 0x338D0 (+0xF0 mbPaybackActive) ; lwz 0(r30) -> 0x338D4 (+0xF4)
-            case 215:
-            {
-                CGS_ASSERT_AT(lpAction != 0, "lpAction", CGS_ARTIST_FILE, 1437);
-                const BrnGameState::GameStateModuleIO::PaybackActivatedAction& lrPayback =
-                    *reinterpret_cast<const BrnGameState::GameStateModuleIO::PaybackActivatedAction*>(lpacPayload);
-                maGameState.mbPaybackActive     = true;                                            // +0xF0
-                maGameState.meActivePaybackType = lrPayback.mePaybackType;                         // +0xF4
-
-                break;
-            }
-
-            // ---- 216  E_ACTION_PAYBACK_OVER (1 byte) @0x822384C8 -----------------------
-            //     stbx 0 -> 0x338D0 (+0xF0) ; li r11, 3 ; stwx -> 0x338D4 (+0xF4)
-            // 3 is the "no payback" sentinel GameState::Clear also stores (E_PAYBACK_TYPE_COUNT, the one
-            // value ArbStateRoaming asserts it never plays).
-            case 216:
-            {
-                maGameState.mbPaybackActive     = false;                                           // +0xF0
-                maGameState.meActivePaybackType = BrnNetwork::E_PAYBACK_TYPE_COUNT;    // +0xF4 = 3
-
-                break;
-            }
-
-            // ---- 218  E_ACTION_SOUND_TRIGGER (32 bytes) @0x82238550 --------------------
-            //     lwz r28, 0x10(r30)                     SoundTriggerAction::mEntityId
-            //     AllVehicleData::GetPlayer(this + 0x12C80) ; lwz 0x3C8 ; cmplw ; bne -> skip
-            //                                            the player's RaceCarState::mEntityId
-            //     lwz 0x14(r30) ; cmpwi 1 ; bne -> skip  meResultType == E_TYPE_AT_ENTITY
-            //     lwz 0x18(r30) ; six single-bit tests (bits 0..5, 0x8223857C..0x822385C0)
-            //     any set -> stbx 1 -> 0x338D8 (+0xF8 mbPlayerInTunnel)
-            // Per-frame. Producer: TriggerQueryManager::PreWorldUpdate's maSoundActions drain
-            // (0x8239F848, `li r5, 0xDA`).
-            case 218:
-            {
-                CGS_STATIC_ASSERT((offsetof(BrnGameState::GameStateModuleIO::SoundTriggerAction, mEntityId) == 0x10 &&
-                              offsetof(BrnGameState::GameStateModuleIO::SoundTriggerAction, meResultType) == 0x14 &&
-                              offsetof(BrnGameState::GameStateModuleIO::SoundTriggerAction, muActiveTriggers) == 0x18),
-                              "the console reads the sound trigger's entity / type / bits at +0x10 / +0x14 / +0x18");
-                const BrnGameState::GameStateModuleIO::SoundTriggerAction& lrTrigger =
-                    *reinterpret_cast<const BrnGameState::GameStateModuleIO::SoundTriggerAction*>(lpacPayload);
-                if (static_cast<u32>(lrTrigger.mEntityId) == static_cast<u32>(mAllVehicleData.GetPlayer().mRaceCarState.mEntityId) &&
-                    lrTrigger.meResultType == BrnGameState::GameStateModuleIO::SoundTriggerAction::E_TYPE_AT_ENTITY)
-                {
-                    const u32 luActiveTriggers = lrTrigger.muActiveTriggers;
-                    if ((luActiveTriggers & 0x01) != 0 || (luActiveTriggers & 0x02) != 0 ||
-                        (luActiveTriggers & 0x04) != 0 || (luActiveTriggers & 0x08) != 0 ||
-                        (luActiveTriggers & 0x10) != 0 || (luActiveTriggers & 0x20) != 0)
+                    if ((lpSoundTriggerAction->muActiveTriggers & 0x01) != 0 || (lpSoundTriggerAction->muActiveTriggers & 0x02) != 0 ||
+                        (lpSoundTriggerAction->muActiveTriggers & 0x04) != 0 || (lpSoundTriggerAction->muActiveTriggers & 0x08) != 0 ||
+                        (lpSoundTriggerAction->muActiveTriggers & 0x10) != 0 || (lpSoundTriggerAction->muActiveTriggers & 0x20) != 0)
                     {
-                        maGameState.mbPlayerInTunnel = true;                                       // +0xF8
+                        maGameState.mbPlayerInTunnel = true;
                     }
                 }
-
                 break;
             }
 
-            // ---- 224  E_ACTION_CAR_ADDITION_PRESENTATION_END (DWARF 216) @0x822382C0 ----
-            //     stbx 0 -> 0x33932 (+0x152 mbNewCarAdded) ; stfsx f31 -> 0x33934 (+0x154)
-            // f31 is flt_82001CC0 == 0.0 (0x82237340, the same register ResetPerFrameData stores).
-            // meAddedCarID (+0x158) is not touched.
-            case 224:
+            case E_ACTION_RACE_CAR_REACHED_CHECKPOINT:
             {
-                maGameState.mbNewCarAdded                       = false;                          // +0x152
-                maGameState.mfCarAddedPresentationTimeRemaining = 0.0f;                           // +0x154
+                const RaceCarReachedCheckpointAction* lpCheckpointAction = static_cast<const RaceCarReachedCheckpointAction*>(lpAction);
 
-                break;
-            }
-
-            // ---- 113  E_ACTION_RACE_CAR_REACHED_CHECKPOINT (16 bytes) @0x822385D4 --------
-            //     ⭐ UN-GATED 2026-09-24 (crash parity FX-DIRECTOR) with the input's global race-car
-            //     table (BridgeWorldToDirector step 8 publishes it now).
-            //     lwz r4, 4(r30)                          meGlobalRaceCarIndex
-            //     addi r3, <input>, 0x10 ; bl 0x821F46C8  GlobalRaceCarInterface::GetActiveRaceCarIndex
-            //     bl InputBuffer::GetPlayerCarIndex (0x82206E48) ; cmpw ; bne -> skip
-            //     stbx r23(=1) -> 0x33994 (+0x1B4 mbPlayerHitCheckpointThisFrame)
-            // Every car's checkpoint posts one (ModeManager::TransmitAndIncrementCheckPointsReached);
-            // only the player's raises the flag. Its reader is ArbStateRoaming::ProcessPossibleFX's
-            // "Checkpoint" hook, in event types 10 / 11 / 13 / 15 / 16. Per-frame (ResetPerFrameData).
-            case 113:
-            {
-                CGS_STATIC_ASSERT((offsetof(BrnGameState::GameStateModuleIO::RaceCarReachedCheckpointAction,
-                                       meGlobalRaceCarIndex) == 0x04),
-                              "the console reads the checkpoint action's global race-car index at +0x04");
-                const BrnGameState::GameStateModuleIO::RaceCarReachedCheckpointAction& lrCheckpoint =
-                    *reinterpret_cast<const BrnGameState::GameStateModuleIO::RaceCarReachedCheckpointAction*>(lpacPayload);
-                // The console converts first, then fetches the player's index (0x822385E0, 0x822385EC).
-                const EActiveRaceCarIndex leCheckpointCar =
-                    lpInput->GetGlobalRaceCarInterface()->GetActiveRaceCarIndex(lrCheckpoint.meGlobalRaceCarIndex);
-                const EActiveRaceCarIndex lePlayerCar = lpInput->GetPlayerCarIndex();
-                if (leCheckpointCar == lePlayerCar)
+                if (lpInputBuffer->GetGlobalRaceCarInterface()->GetActiveRaceCarIndex(lpCheckpointAction->meGlobalRaceCarIndex) ==
+                    lpInputBuffer->GetPlayerCarIndex())
                 {
-                    maGameState.mbPlayerHitCheckpointThisFrame = true;                            // +0x1B4
+                    maGameState.mbPlayerHitCheckpointThisFrame = true;
                 }
-
                 break;
             }
 
-            // ---- 223  E_ACTION_CAR_ADDITION_PRESENTATION_START (DWARF 215) @0x82238278 --
-            //     ⭐ UN-GATED 2026-09-24 (crash parity FX-DIRECTOR), as 113.
-            //     lbz 0x18(r30) ; beq -> skip             mbDoCamera
-            //     stbx r23(=1) -> 0x33932 (+0x152 mbNewCarAdded)
-            //     lfs 0x14(r30) -> stfsx 0x33934          (+0x154 mfCarAddedPresentationTimeRemaining)
-            //     lwz r4, 0x10(r30) ; GetActiveRaceCarIndex(input + 0x10) -> stwx 0x33938 (+0x158 meAddedCarID)
-            // The online new-car presentation; MomentSharedInfo reads +0x152 / +0x158.
-            case 223:
+            case E_ACTION_SHOWTIME_INTRO_START:
             {
-                const CarAdditionPresentationStartActionRecord& lrAddition =
-                    *reinterpret_cast<const CarAdditionPresentationStartActionRecord*>(lpacPayload);
-                if (lrAddition.mbDoCamera)
-                {
-                    maGameState.mbNewCarAdded                       = true;                           // +0x152
-                    maGameState.mfCarAddedPresentationTimeRemaining = lrAddition.mfPresentationDuration; // +0x154
-                    maGameState.meAddedCarID =
-                        lpInput->GetGlobalRaceCarInterface()->GetActiveRaceCarIndex(lrAddition.meAddedCarGlobalIndex); // +0x158
-                }
-
+                const ShowtimeIntroAction* lpShowtimeIntro = static_cast<const ShowtimeIntroAction*>(lpAction);
+                maGameState.mShowTimeInfo.mbInIntro = lpShowtimeIntro->mbStart;
                 break;
             }
+
+            case E_ACTION_ROAD_RAGE_PLAYER_DAMAGE:
+            {
+                const RoadRagePlayerDamageAction* lpDamageAction = static_cast<const RoadRagePlayerDamageAction*>(lpAction);
+                maGameState.mfHowCloseToTotalled            = lpDamageAction->mfHowCloseToTotalled;
+                maGameState.mbRoadRageOneMoreCrashToWrecked = lpDamageAction->mbOneMoreCrashToTotalled;
+                maGameState.mbRoadRageTotalled              = lpDamageAction->mbPlayerTotalled;
+                break;
+            }
+
+            case E_ACTION_JUST_BOUNCED:
+            {
+                const JustBouncedAction* lpBounceAction = static_cast<const JustBouncedAction*>(lpAction);
+                maGameState.mShowTimeInfo.mbComboLevelIncreasedThisFrame =
+                    maGameState.mShowTimeInfo.miComboLevel < lpBounceAction->miCurrentComboCount;
+                maGameState.mShowTimeInfo.miComboLevel             = lpBounceAction->miCurrentComboCount;
+                maGameState.mShowTimeInfo.miTotalVehiclesHit       = lpBounceAction->miTotalVehiclesCrashed;
+                maGameState.mShowTimeInfo.mbVehicleImpactThisFrame = lpBounceAction->mbOnCar && lpBounceAction->mu8EventByte7;
+                break;
+            }
+
+            case E_ACTION_JUST_APPLIED_EXTRA_SPIN:
+                maGameState.mShowTimeInfo.mbExtraSpinThisFrame = true;
+                break;
+
+            case E_ACTION_VEHICLE_HIT:
+            {
+                const VehicleHitAction* lpHitAction = static_cast<const VehicleHitAction*>(lpAction);
+
+                if (lpHitAction->miComboBonusEarned == 0)
+                {
+                    maGameState.mShowTimeInfo.mbCrushComboThisFrame      = (lpHitAction->miTotalVehiclesCrashed % 10) == 0;
+                    maGameState.mShowTimeInfo.mbEarntMultiplierThisFrame = lpHitAction->miScoreMultiplierEarned > 0;
+                }
+                break;
+            }
+
+            case E_ACTION_BROADCAST_MODE_FINISH_LINES:
+            {
+                const BroadcastModeFinishLinesAction* lpFinishLines = static_cast<const BroadcastModeFinishLinesAction*>(lpAction);
+                maGameState.mFinishLineID           = lpFinishLines->mFinishLineID;
+                maGameState.mFinishLineNorthmostDir = lpFinishLines->mBoxRegion.ComputeDirection();
+                break;
+            }
+
+            case E_ACTION_CAR_SELECTION_CHANGED_DROPIN:
+            {
+                const CarSelectionChangedDropInAction* lpCarSelectionChangedDropInAction =
+                    static_cast<const CarSelectionChangedDropInAction*>(lpAction);
+                maGameState.mbJunkyardPosIsLeft                = lpCarSelectionChangedDropInAction->mbIsLeft;
+                maGameState.mbJunkyardPlayerRespawnedThisFrame = true;
+                break;
+            }
+
+            case E_ACTION_CAR_SELECT_READY:
+            {
+                const CarSelectReadyAction* lpCarSelectReadyAction = static_cast<const CarSelectReadyAction*>(lpAction);
+
+                if (lpCarSelectReadyAction->miCarSelectFlow == 2)
+                {
+                    maGameState.mbIsOnlineCarSelectActive          = true;
+                    maGameState.mbHasOnlineCarSelectBeenAborted    = false;
+                    maGameState.mbOnlineCarSelectCanStartRaceIntro = false;
+                    maGameState.mbOnlineCarSelectMustClampToCar    = false;
+                }
+                break;
+            }
+
+            case 85:   // DWARF CarSelectOnlineCarIsShowable: one bool
+                maGameState.mbOnlineCarSelectCarIsShowable = *reinterpret_cast<const bool*>(lpAction);
+                break;
 
             default:
-                // The console's own default arm, plus the GATED cases listed in the banner.
                 break;
             }
 
-            liActionType = lpQueue->GetNextEvent(lpAction, &lpAction, &liActionSize);
+            liType = lpActionQueue->GetNextEvent(lpAction, &lpAction, &liActionSize);
         }
 
-        // 0x822387FC..0x82238868 -- THE THREE waiting -> receivedThisFrame HANDSHAKES.
-        // PostGuiUpdate raises the *waiting* bit on the frame the GUI event lands; the NEXT
-        // ProcessInputQueue clears it and raises the *receivedThisFrame* bit, which
-        // ResetPerFrameData drops again one frame later. That one-frame delivery contract is
-        // the shape consumers depend on, so it is reproduced exactly.
         if (maGameState.mbJunkyardSelectionChangedMessageWaiting)
         {
-            maGameState.mbJunkyardSelectionChangedMessageWaiting = false;
+            maGameState.mbJunkyardSelectionChangedMessageWaiting           = false;
             maGameState.mbJunkyardSelectionChangedMessageReceivedThisFrame = true;
         }
         if (maGameState.mbJunkyardCarUnlockTickedClosedThisFrameMessageWaiting)
         {
             maGameState.mbJunkyardCarUnlockTickedClosedThisFrameMessageWaiting = false;
-            maGameState.mbJunkyardCarUnlockTickedClosedThisFrame = true;
+            maGameState.mbJunkyardCarUnlockTickedClosedThisFrame               = true;
         }
         if (maGameState.mbRankUpMessageWaiting)
         {
             maGameState.mbRankUpMessageWaiting           = false;
             maGameState.mbRankUpMessageReceivedThisFrame = true;
         }
-
-        // 0x8223886C..0x82238888 -- `lbzx +0x35431 ; beq ; stbx r29(=0), 0x338E0`: while the
-        // director's mbForceSloMoNotAllowed latch is up, slow motion is withdrawn every drain.
         if (mbForceSloMoNotAllowed)
         {
-            maGameState.mbCanUseSlomo = false;                              // +0x100
+            maGameState.mbCanUseSlomo = false;
         }
 
-        // ⚠️ GATE: the debug-render tail (0x82238A40.., gated on the flag-tail bytes +0x3543E /
-        //   +0x3543F and a DebugInterface draw of the event journal) -- development-only drawing.
-        //
-        // ⭐⭐⭐ THE CRASH-ACTIVE LEG IS LANDED (2026-08-29, crash-camera wave). It is the ONLY
-        // writer of GameState::mbCrashActive in the whole image -- an image-wide scan of every
-        // ARTIST export for the director-relative offset 211161 (== maGameState +0xF9) returns
-        // exactly this function -- and mbCrashActive is the gate on ArbStateRoaming::
-        // ProcessPossibleStateChanges' crash edge. While this leg was absent the arbitrator
-        // could NEVER attempt E_STATE_CRASHING, no matter what the world did, so the entire
-        // crash camera was unreachable out of a build that was green and asserted nothing.
-        // (CONTROL for "no writer": the same scan over the tree found 13 assignments to the
-        //  neighbouring meEventType and 1 to mbPlayerWasTakenDown, so it does find writers when
-        //  they exist. mbCrashActive returned zero.)
-        //
-        // ⛔⛔ IT SHIPS WITH BrnArbStateCrashing.cpp, IN ONE COMMIT, AND MUST STAY THAT WAY.
-        // Until that file existed, E_STATE_CRASHING's container slot was
-        // `class ArbStateCrashing : public ArbitratorState {};` -- an empty shell whose
-        // inherited Update never writes meState and which has no exit edge. Landing this leg
-        // alone would have handed the first crash of the session to that shell and frozen the
-        // camera for the rest of the run, out of a green build. The previous wave reasoned that
-        // from the shape and deliberately did NOT test it; this commit removes the shell rather
-        // than testing it.
-        //
-        // The block, off the asm (pseudocode 854-873 @0x822372F8). The published record's +1098
-        // is Camera::VehicleInfo::mRaceCarState.mbCrashing, pinned twice independently:
-        // BrnVehicleEvents.h:88 maps serialised @1098 back to physics +0x710, and
-        // ArbStateCrashing::CanRun @0x821F6258 is nothing but
-        // `lwz r11, 0x48(info) / lbz r3, 0x44A(r11)` on that same byte off mpPlayerCar. The
-        // 1264 stride Hex-Rays prints is 0x4F0 == sizeof the published VehicleInfo, i.e. the
-        // ordinary indexed read this function already makes -- no offset arithmetic needed.
+        if (maGameState.mbCrashActive && !lpInputBuffer->GetRaceCarInfo()[lpInputBuffer->GetPlayerCarIndex()].mRaceCarState.mbCrashing)
         {
-            const BrnDirector::Camera::VehicleInfo* lpRaceCars = lpInput->GetRaceCarInfo();
-            const s32 liPlayerCarIndex = static_cast<s32>(lpInput->GetPlayerCarIndex());
-
-            const bool lbPlayerCarCrashing =
-                (lpRaceCars != 0 && liPlayerCarIndex >= 0)
-                    ? lpRaceCars[liPlayerCarIndex].mRaceCarState.mbCrashing
-                    : false;
-
-            // The crash just ENDED: drop the takedown latch so the next one starts clean.
-            if (maGameState.mbCrashActive && !lbPlayerCarCrashing)
-            {
-                maGameState.mbPlayerWasTakenDown = false;              // +0x1C3
-            }
-
-
-            maGameState.mbCrashActive = lbPlayerCarCrashing;           // +0x0F9
-
-            if (maGameState.mbCrashActive)
-            {
-                // Count the crash window down by this frame's SIM timestep. The console spells
-                // it `-((timer[+32] * timer[+28]) - mfCrashTimeRemaining)`, which is this
-                // subtraction; timer +28/+32 are the SIM TimerStatus' base step and multiplier,
-                // i.e. GetSimTimerStatus()->GetCurrentTimeStep() -- the same accessor
-                // UpdateArbitrator already uses for lfSimTimestep, reached by name.
-                maGameState.mfCrashTimeRemaining -=
-                    lpInput->GetTimerStatusInterface()->GetSimTimerStatus()->GetCurrentTimeStep();
-            }
-            else
-            {
-                // Not crashing: reload the window (flt: 6.0). ⭐ This value is what
-                // ArbStateCrashing::Update turns into SelectNormalCrashCamera's
-                // lbTooLateToSwitchCameras (`<= 1.0f`), so the countdown is load-bearing, not
-                // cosmetic -- it is what stops the director cutting to a fresh camera in the
-                // last second of a crash.
-                maGameState.mfCrashTimeRemaining = 6.0f /* 0x820095C0 */;
-            }
+            maGameState.mbPlayerWasTakenDown = false;
+        }
+        maGameState.mbCrashActive = lpInputBuffer->GetRaceCarInfo()[lpInputBuffer->GetPlayerCarIndex()].mRaceCarState.mbCrashing;
+        if (maGameState.mbCrashActive)
+        {
+            maGameState.mfCrashTimeRemaining -= lpInputBuffer->GetTimerStatusInterface()->GetSimTimerStatus()->GetCurrentTimeStep();
+        }
+        else
+        {
+            maGameState.mfCrashTimeRemaining = 6.0f;   // 0x820095C0
         }
 
-        // 0x8223893C..0x82238A3C -- THE TWO INACTIVITY CLOCKS and the been-active latch
-        // (GameState +0x148 / +0x14C / +0x150). Each clock runs on the SIM timestep
-        // (`lfs 0x20 ; lfs 0x1C ; fmadds` off GetTimerStatusInterface() -- the same sim step the
-        // crash window above counts down by) and is zeroed (f31 == flt_82001CC0 == 0.0) by any
-        // pad input or a paused sim; the player clock is also zeroed by the player's engine
-        // (VehicleInfo +0x4E6 mbEngineOn), which latches mbPlayerBeenActive. Consumers:
-        // ArbStateRoaming's picture-paradise idle entry and ArbStateCarSelect's orbit.
+        if (lpInputBuffer->GetControllerInfo()->mbAnyInput || lpInputBuffer->IsSimPaused())
         {
-            const DirectorIO::ControllerInfo* lpControl = lpInput->GetControllerInfo();
-            const bool lbAnyInput  = lpControl->mbAnyInput;                  // lbz 0(GetControllerInfo())
-            const bool lbSimPaused = lpInput->IsSimPaused();                 // lbz 0x7AC8(input)
-            const f32  lfSimTimestep =
-                lpInput->GetTimerStatusInterface()->GetSimTimerStatus()->GetCurrentTimeStep();
+            maGameState.mfPadInactiveTime = 0.0f;
+        }
+        else
+        {
+            maGameState.mfPadInactiveTime += lpInputBuffer->GetTimerStatusInterface()->GetSimTimerStatus()->GetCurrentTimeStep();
+        }
 
-            // The player's VehicleInfo, read the way the crash block above reads it (the console
-            // indexes the published array without a guard; the host guard is the same one).
-            const BrnDirector::Camera::VehicleInfo* lpRaceCars = lpInput->GetRaceCarInfo();
-            const s32 liPlayerCarIndex = static_cast<s32>(lpInput->GetPlayerCarIndex());
-            const bool lbEngineOn =
-                (lpRaceCars != 0 && liPlayerCarIndex >= 0)
-                    ? lpRaceCars[liPlayerCarIndex].mbEngineOn
-                    : false;
+        if (lpInputBuffer->GetRaceCarInfo()[lpInputBuffer->GetPlayerCarIndex()].mbEngineOn ||
+            lpInputBuffer->GetControllerInfo()->mbAnyInput || lpInputBuffer->IsSimPaused())
+        {
+            maGameState.mfPlayerInactiveTime = 0.0f;
+        }
+        else
+        {
+            maGameState.mfPlayerInactiveTime += lpInputBuffer->GetTimerStatusInterface()->GetSimTimerStatus()->GetCurrentTimeStep();
+        }
 
-            if (lbAnyInput || lbSimPaused)
-                maGameState.mfPadInactiveTime = 0.0f;                         // +0x148
-            else
-                maGameState.mfPadInactiveTime += lfSimTimestep;
+        if (lpInputBuffer->GetRaceCarInfo()[lpInputBuffer->GetPlayerCarIndex()].mbEngineOn)
+        {
+            maGameState.mbPlayerBeenActive = true;
+        }
 
-            if (lbEngineOn || lbAnyInput || lbSimPaused)
-                maGameState.mfPlayerInactiveTime = 0.0f;                      // +0x14C
-            else
-                maGameState.mfPlayerInactiveTime += lfSimTimestep;
+        // Debug menu: draw the eight event finish lines and end the event in the one the player stands in.
+        if (mbDebugTestFinishLines && !mbDebugForceEventStateToActive &&
+            maGameState.mEventState.GetCurrent() != GameState::E_EVENT_STATE_POST_EVENT && lpIO->mpWorldMap->HasLoadedData())
+        {
+            const s32   liFinishLineIdCount = 8;
+            const CgsID laFinishLineId[liFinishLineIdCount] = { 557289, 557288, 557321, 557287, 557285, 557284, 557286, 557290 };
+            s32         liLoop;
+            CgsDev::DebugInterface lDebug;
 
-            if (lbEngineOn)
-                maGameState.mbPlayerBeenActive = true;                        // +0x150
+            for (liLoop = 0; liLoop < liFinishLineIdCount; ++liLoop)
+            {
+                const BrnTrigger::Landmark* lpLandmark = lpIO->mpWorldMap->GetTriggerData()->FindLandmark(laFinishLineId[liLoop]);
+                CGS_ASSERT_AT(lpLandmark != 0, "lpLandmark != NULL", CGS_ARTIST_FILE, 1695);
+                CGS_ASSERT_AT(lpLandmark->GetBoxRegion() != 0, "lpLandmark->GetBoxRegion() != NULL", CGS_ARTIST_FILE, 1696);
+
+                const BrnTrigger::BoxRegion& lBoxRegion = *lpLandmark->GetBoxRegion();
+                Vector3        lBoxScale         = lBoxRegion.GetDimensions();
+                Matrix44Affine lBoxToWorld       = lBoxRegion.ComputeTransform();
+                Matrix44Affine lBoxToWorldScaled = rw::math::vpu::Matrix44AffineFromScale(lBoxScale) * lBoxToWorld;
+                Matrix44Affine lWorldToBox       = rw::math::vpu::InverseOfMatrixWithOrthonormal3x3(lBoxToWorld);
+                Matrix44Affine lWorldToBoxScaled =
+                    lWorldToBox * rw::math::vpu::Matrix44AffineFromScale(Vector3(CgsNumeric::NewtonRaphsonReciprocal(lBoxScale.mV)));
+
+                static rw::RGBA lInRGBA(255, 0, 0, 128);    // 0x82FAAD2C
+                static rw::RGBA lOutRGBA(0, 255, 0, 128);   // 0x82FAAD30
+
+                Vector3 lBoxSpacePlayerPos =
+                    rw::math::vpu::TransformPoint(mAllVehicleData.GetPlayer().mRaceCarState.mTransform.Pos(), lWorldToBoxScaled);
+                if (rw::math::vpu::CompAllTrue(rw::math::vpu::CompLessThan(rw::math::vpu::Abs(lBoxSpacePlayerPos), rw::math::vpu::GetVector3_One())).GetBool())
+                {
+                    lDebug.GetRender().DrawSolidBox(rw::math::vpu::GetVector3_One(), -rw::math::vpu::GetVector3_One(), lBoxToWorldScaled, lInRGBA);
+                    maGameState.mFinishLineID           = laFinishLineId[liLoop];
+                    maGameState.mFinishLineNorthmostDir = lBoxToWorld.GetZ();
+                    maGameState.meEventType             = 0;
+                    maGameState.mEventState.SetCurrent(GameState::E_EVENT_STATE_POST_EVENT);
+                    maGameState.mbWonLastEvent          = true;
+                }
+                else
+                {
+                    lDebug.GetRender().DrawSolidBox(rw::math::vpu::GetVector3_One(), -rw::math::vpu::GetVector3_One(), lBoxToWorldScaled, lOutRGBA);
+                }
+            }
         }
     }
 

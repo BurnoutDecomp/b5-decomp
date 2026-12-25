@@ -82,6 +82,7 @@
 // the same vector as ComputeTransform().At(); it is written below as the two-
 // rotation product the asm actually evaluates.
 //
+// The two bodies are inline in BrnRegion.h (DWARF BrnRegion.h:358 / :372).
 // No asserts: neither body calls anything (`blr` is the only branch out).
 
 #include "SharedClasses/Trigger/BrnRegion.h"
@@ -95,39 +96,6 @@ namespace BrnTrigger
 // passes its BoxRegion at +0x8F0 to the shared empty body (0x8236E348, 0x8236E380 → 0x8284CB38).
 void BoxRegion::Construct()
 {
-}
-
-// ====================================================================================
-// BoxRegion::ComputeTransform  @ X360 0x821F2FD0
-// The region's world transform: the intrinsic X-then-Y-then-Z rotation of the world
-// basis by the stored Euler angles (radians), positioned at the stored centre.
-// ====================================================================================
-Matrix44Affine
-BoxRegion::ComputeTransform() const
-{
-    Matrix44Affine lMatrix;
-    lMatrix.SetIdentity();
-    lMatrix = rw::math::vpu::RotateAroundXAxis( lMatrix, mRotationX );
-    lMatrix = rw::math::vpu::RotateAroundYAxis( lMatrix, mRotationY );
-    lMatrix = rw::math::vpu::RotateAroundZAxis( lMatrix, mRotationZ );
-    lMatrix.SetW( GetPosition() );
-    return lMatrix;
-}
-
-// ====================================================================================
-// BoxRegion::ComputeDirection  @ X360 0x821F2CA8
-// The region's facing: the "at" (Z) row of the same basis with the roll term dropped
-// -- the console evaluates only the X and Y rotations because a roll about the local
-// Z cannot move the local Z.
-// ====================================================================================
-Vector3
-BoxRegion::ComputeDirection() const
-{
-    Matrix44Affine lMatrix;
-    lMatrix.SetIdentity();
-    lMatrix = rw::math::vpu::RotateAroundXAxis( lMatrix, mRotationX );
-    lMatrix = rw::math::vpu::RotateAroundYAxis( lMatrix, mRotationY );
-    return lMatrix.GetZ();
 }
 
 } // namespace BrnTrigger

@@ -634,6 +634,17 @@ namespace vpu
 
     // -- inverse ------------------------------------------------------------------------
 
+    // DWARF matrix44affine_operation_inline.h:600 (rows :602-:605). Inlined twice by MainDirector::ProcessInputQueue
+    // (0x82238C38..0x82238C60, the box's scale, and 0x82238D68..0x82238D88, its reciprocal).
+    inline Matrix44Affine Matrix44AffineFromScale(Vector3 scale)
+    {
+        VectorIntrinsic row0 = __vrlimi(__vspltisw(0), scale.mV, 8, 0);
+        VectorIntrinsic row1 = __vrlimi(__vspltisw(0), scale.mV, 4, 0);
+        VectorIntrinsic row2 = __vrlimi(__vspltisw(0), scale.mV, 2, 0);
+        VectorIntrinsic row3 = __vspltisw(0);
+        return Matrix44Affine(Vector3(row0), Vector3(row1), Vector3(row2), Vector3(row3));
+    }
+
     // InverseOfMatrixWithOrthonormal3x3(m): the affine inverse when the upper 3x3 is
     // orthonormal (a pure rotation): the transposed 3x3 and the transpose applied to the
     // negated position. DecFIGS matrix44affine_operation_platform_inline.h:200; the SDK body

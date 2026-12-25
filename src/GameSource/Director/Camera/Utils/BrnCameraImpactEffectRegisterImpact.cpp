@@ -23,25 +23,4 @@
 #include "GameSource/Director/Camera/Utils/BrnCameraImpactEffect.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 
-#include <ppcintrinsics.h>   // __fsel (RegisterImpact: ARTIST 0x821F369C is the fsel instruction)
-
-namespace BrnDirector
-{
-namespace Camera
-{
-namespace Utils
-{
-
-// @0x821F3648 -- BrnCameraShake.h:221 tripwire (non-gating), then keep the larger of the pending
-// factor and the new magnitude (the asm's branchless
-// `fsel(mfImpactFactor - lfImpulseMagnitude, mfImpactFactor, lfImpulseMagnitude)`).
-void CameraImpactEffect::RegisterImpact(f32 lfImpulseMagnitude)
-{
-    CGS_ASSERT_AT(lfImpulseMagnitude >= 0.0f, "lfImpulseMagnitude >= 0.0f", "..\\..\\..\\GameSource\\Director/Camera/Utils/BrnCameraShake.h", 221);   // :221
-
-    mfImpactFactor = static_cast<f32>(__fsel(mfImpactFactor - lfImpulseMagnitude, mfImpactFactor, lfImpulseMagnitude));
-}
-
-} // namespace Utils
-} // namespace Camera
-} // namespace BrnDirector
+// CameraImpactEffect::RegisterImpact is inline in BrnCameraImpactEffect.h (DWARF BrnCameraShake.h:221).

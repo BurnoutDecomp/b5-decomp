@@ -75,12 +75,12 @@ void BehaviourSpirallingDeathcam::Construct()
     Behaviour::Construct();
 
     mCollisionPolicy.Construct(false);                  // bl ..., r4 == 0
-    mCollisionPolicy.SetUseFrustrumResolver(true);      // policy +0x24D
     mCollisionPolicy.SetAutoElevate(false);             // policy +0x248
+    mAttachment.Construct();                            // its cleared flag (0x8222C0D0) stands before the next three stores
+    mCollisionPolicy.SetUseFrustrumResolver(true);      // policy +0x24D
     mCollisionPolicy.SetTestAgainstWorldOnly(true);     // policy +0x24C
     mCollisionPolicy.SetSmoothRadiusChanges(true);      // policy +0x249
 
-    mAttachment.Construct();
     mAttachment.SetToPlayer();
 
     mVectorData.Height()           = 0.0f;

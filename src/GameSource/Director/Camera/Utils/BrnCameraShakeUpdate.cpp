@@ -182,14 +182,16 @@ void CameraImpactEffect::Construct()
 // carries into the next frame's shake scale.
 // The shake runs on the camera's transform in place (the rig passes the camera itself, r4 = r24,
 // whose transform is its +0x00 member).
-void CameraImpactEffect::Update(Camera& lrCamera, const Parameters& lrParameters, Random& lrRandom,
+// Always inlined: ARTIST expands both calls (BehaviourAftertouchCrash::Update 0x8222921C..0x82229280 and
+// ArbStateCarSelect::Update 0x82270E44..0x82270EC4) and holds no copy; the XDK's own budget stops short of the second.
+__forceinline void CameraImpactEffect::Update(Camera& lrCamera, const Parameters& lrParameters, Random& lrRandom,
                                 f32 lfTimestep)
 {
     mCameraShake.Update(lrCamera.mTransform, lrParameters.mShakeParams, lrRandom,
                         lrParameters.mfShakeFrequencyScale * lfTimestep,
                         mfImpactFactor * lrParameters.mfShakeMagnitude);
 
-    mfImpactFactor = (-mfImpactFactor) * lrParameters.mfShakeDecayFactor + mfImpactFactor;
+    mfImpactFactor += (0.0f - mfImpactFactor) * lrParameters.mfShakeDecayFactor;   // PS3 BrnCameraShake.cpp:189
 }
 }
 }

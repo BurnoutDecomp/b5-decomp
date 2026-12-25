@@ -150,12 +150,9 @@ void GameState::ResetPerFrameData()
     mbRankUpMessageReceivedThisFrame    = false;  // stb 0, 0x1AB
     mbJunkyardPlayerRespawnedThisFrame  = false;  // stb 0, 0x19E
     mbJunkyardSelectionChangedMessageReceivedThisFrame = false;   // stb 0, 0x19F
+    mRankUpInfo.mbNewRivalFocusThisFrame = false;   // stb 0, 0x1D6
     mbStartingFreeburnDueToPlayerJoinThisFrame         = false;   // stb 0, 0x1C8
     mbJunkyardCarUnlockTickedClosedThisFrame           = false;   // stb 0, 0x1A3
-
-    // stb 0, 0x1D6 -- RankUpInfo::mbNewRivalFocusThisFrame, the byte IsNewRankUpRivalThisFrame()
-    // reads.
-    mRankUpInfo.mbNewRivalFocusThisFrame = false;
 
     // stb 0, 0x1E8 .. 0x1EC -- ShowTimeInfo::ResetPerFrameData (DWARF h:227): the five ThisFrame
     // bools. mbInIntro (+0x1ED) is NOT per-frame and is not touched.

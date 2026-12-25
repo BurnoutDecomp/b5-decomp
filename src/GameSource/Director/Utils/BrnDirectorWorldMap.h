@@ -121,6 +121,16 @@ namespace BrnDirector
         //  pointer return is a no-op for callers -> `const TrafficData*`.)
         const BrnTraffic::TrafficData* GetTrafficData() const;
 
+        // DWARF BrnDirectorWorldMap.h:102 and its HasLoadedData, header-inline: MainDirector::ProcessInputQueue expands
+        // both (0x82238AB4..0x82238AC0, and the assert at 0x82238B90..0x82238BBC).
+        const BrnTrigger::TriggerData* GetTriggerData() const
+        {
+            CGS_ASSERT_AT(meLoadingState == E_LOADING_STATE_LOADED, "meLoadingState == E_LOADING_STATE_LOADED",
+                          "..\\..\\..\\GameSource\\Director/Utils/BrnDirectorWorldMap.h", 102);
+            return mpTriggerData.GetMemoryResource();
+        }
+        bool HasLoadedData() const { return meLoadingState == E_LOADING_STATE_LOADED; }
+
         // DWARF BrnDirectorWorldMap.h:93 / :96, header-inline (ARTIST expands both, with their loading assert, at
         // every lane walk: 0x8222A784 and 0x8222AC50).
         const BrnTraffic::Hull* const* GetTrafficHullData() const

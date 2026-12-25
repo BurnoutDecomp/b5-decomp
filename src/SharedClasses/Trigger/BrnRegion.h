@@ -3,6 +3,7 @@
 
 #include "types.hpp"          // fixed-width ints (int32_t, f32, uint8_t ...)
 #include "BrnCommonTypes.h"   // Vector2, Vector3, Matrix44Affine, CgsID
+#include "rw/math/vpu/matrix44affine_operation.h"   // RotateAroundXAxis / YAxis / ZAxis (ComputeTransform)
 
 // SharedClasses/Trigger/BrnRegion.h
 //
@@ -43,9 +44,8 @@ namespace BrnTrigger
 // On-disk / in-memory trigger box. 9 contiguous float32 (36 bytes), matching the
 // X360 DWARF member order exactly. Accessors are INLINED in the X360 build (no
 // standalone TUs in the ledger), so declarations + inline bodies are sufficient
-// for the cl /c gate. ComputeDirection()/ComputeTransform() DO have their own
-// TUs (ledger: BrnTrigger::BoxRegion::ComputeDirection / ::ComputeTransform) and
-// are therefore left as out-of-line declarations only.
+// for the cl /c gate. ComputeDirection()/ComputeTransform() are header inlines
+// with one out-of-line copy each (0x821F2CA8 / 0x821F2FD0).
 struct BoxRegion
 {
 public:
@@ -130,6 +130,42 @@ inline f32
 BoxRegion::GetDimensionZ() const
 {
     return mDimensionZ;
+}
+
+// Header-inline: PS3's line table puts both bodies in this file (:372, :358), and ARTIST's one copy of each stands
+// among the director unit's header functions. A caller that sees the body keeps the result in registers over later
+// calls (MainDirector::ProcessInputQueue 0x82238CB8 / 0x82238EBC).
+// ====================================================================================
+// BoxRegion::ComputeTransform  @ X360 0x821F2FD0
+// The region's world transform: the intrinsic X-then-Y-then-Z rotation of the world
+// basis by the stored Euler angles (radians), positioned at the stored centre.
+// ====================================================================================
+inline Matrix44Affine
+BoxRegion::ComputeTransform() const
+{
+    Matrix44Affine lMatrix;
+    lMatrix.SetIdentity();
+    lMatrix = rw::math::vpu::RotateAroundXAxis( lMatrix, mRotationX );
+    lMatrix = rw::math::vpu::RotateAroundYAxis( lMatrix, mRotationY );
+    lMatrix = rw::math::vpu::RotateAroundZAxis( lMatrix, mRotationZ );
+    lMatrix.SetW( GetPosition() );
+    return lMatrix;
+}
+
+// ====================================================================================
+// BoxRegion::ComputeDirection  @ X360 0x821F2CA8
+// The region's facing: the "at" (Z) row of the same basis with the roll term dropped
+// -- the console evaluates only the X and Y rotations because a roll about the local
+// Z cannot move the local Z.
+// ====================================================================================
+inline Vector3
+BoxRegion::ComputeDirection() const
+{
+    Matrix44Affine lMatrix;
+    lMatrix.SetIdentity();
+    lMatrix = rw::math::vpu::RotateAroundXAxis( lMatrix, mRotationX );
+    lMatrix = rw::math::vpu::RotateAroundYAxis( lMatrix, mRotationY );
+    return lMatrix.GetZ();
 }
 
 } // namespace BrnTrigger

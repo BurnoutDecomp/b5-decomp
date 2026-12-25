@@ -386,9 +386,8 @@ public:
 
 
     // Seek the embedded key-anim controller back to its take start (mKeyAnimController @+0x680;
-    // the online-race-intro ACTIVE state rewinds the player "show" take with 0.0). Named alias of
-    // SetControllerParametricTime0To1(0.0f).
-    void Rewind()                                     { SetControllerParametricTime0To1(0.0f); }      // DWARF :107
+    // the online-race-intro ACTIVE state rewinds the player "show" take with 0.0).
+    void Rewind()                                     { mKeyAnimController.SetParametricTime0To1(0.0f); }     // DWARF :107
 
     // ⭐ SetCollisionPolicyCanFail -- BODIED 2026-08-01. Every ICE-anim arbitrator state stores
     // the byte 0 into behaviour +0x28 immediately after NewBehaviour<BehaviourIceAnim>:

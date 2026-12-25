@@ -171,16 +171,13 @@ void BehaviourAftertouchCrash::Construct()
     mShake.Construct();                                 // +0x360 .. +0x36C = 0
     mImpactEffect.Construct();                          // +0x370 .. +0x380 = 0
 
-    mCameraPositionLastFrame.SetZero();                 // stvx128 of a zero vector
-
     mbManualCameraControl               = false;        // stb 0, +0x3C0
     mbWasFallingDownwards               = false;        // stb 0, +0x3C1
     mbDisableCollision                  = false;        // stb 0, +0x3C2
     mbIsTempDebugCrashCamera            = false;        // stb 0, +0x3C3
     mbIsRandomStartTempDebugCrashCamera = false;        // stb 0, +0x3C4
-
+    mCameraPositionLastFrame.SetZero();                 // stvx128 of a zero vector
     mfManualHeightAdjustment = 0.0f;                        // stvx128 v13 (vspltw of 0.0f), +0x3B0
-
     mfBounceShakeMultiplier = 1.0f;                     // stfs +0x3CC
     mfRollAngleRads         = 0.0f;                     // stfs +0x3D0
     mfCloseupAmount0To1     = 0.0f;                     // stfs +0x3D4
@@ -251,7 +248,7 @@ bool BehaviourAftertouchCrash::Update(Camera& lrCamera, const BehaviourSharedInf
 
             if (mbIsRandomStartTempDebugCrashCamera)
             {
-                mManualCameraDirection = rw::math::vpu::Matrix44AffineFromYRotationAngle(lrSharedInfo.mpRandom->RandomFloat()).GetZ();
+                mManualCameraDirection = rw::math::vpu::Matrix44AffineFromYRotationAngle(VecFloat(lrSharedInfo.mpRandom->RandomFloat())).GetZ();
             }
         }
 
@@ -259,12 +256,13 @@ bool BehaviourAftertouchCrash::Update(Camera& lrCamera, const BehaviourSharedInf
         {
             mDesiredWorldSpaceNormalizedVectorFromCar     = -lNormalisedPlayerVel;
             mDesiredWorldSpaceNormalizedVectorFromCar.Y() = rw::math::vpu::Abs(mDesiredWorldSpaceNormalizedVectorFromCar.Y());
+            mWorldSpaceNormalizedVectorFromCar = mDesiredWorldSpaceNormalizedVectorFromCar;
         }
         else
         {
             mDesiredWorldSpaceNormalizedVectorFromCar = lPlayerTransform.GetZ();
+            mWorldSpaceNormalizedVectorFromCar = mDesiredWorldSpaceNormalizedVectorFromCar;
         }
-        mWorldSpaceNormalizedVectorFromCar = mDesiredWorldSpaceNormalizedVectorFromCar;
 
         mCrashPoint       = lPlayerTransform.Pos() + Vector3(0.0f, -1.0f, 0.0f);
         mCurrentTargetPos = mCrashPoint;
@@ -319,7 +317,7 @@ bool BehaviourAftertouchCrash::Update(Camera& lrCamera, const BehaviourSharedInf
     }
     else
     {
-        mfManualHeightAdjustment = mfManualHeightAdjustment * KF_CAMERA_RESET_SPEED;
+        mfManualHeightAdjustment *= KF_CAMERA_RESET_SPEED;
     }
 
     // The camera looks down between two slopes of the horizontal direction.
@@ -431,10 +429,11 @@ bool BehaviourAftertouchCrash::Update(Camera& lrCamera, const BehaviourSharedInf
     }
 
     Utils::CameraImpactEffect::Parameters lImpactParams;
+    lImpactParams.Construct();
+    lImpactParams.mShakeParams.mfWobbleCenteringFactor = 1.0f;
+    lImpactParams.mShakeParams.mfXYWobbleMagnitudeDegs = 3.0f;    // 0x82004270
     lImpactParams.mShakeParams.mfXYShakeMagnitudeDegs  = 0.0f;
     lImpactParams.mShakeParams.mfZShakeMagnitudeDegs   = 0.0f;
-    lImpactParams.mShakeParams.mfXYWobbleMagnitudeDegs = 3.0f;    // 0x82004270
-    lImpactParams.mShakeParams.mfWobbleCenteringFactor = 1.0f;
     lImpactParams.mfShakeDecayFactor    = 0.06f;   // 0x820047B8
     lImpactParams.mfShakeMagnitude      = 60.0f;   // 0x82004C6C
     lImpactParams.mfShakeFrequencyScale = 1.0f;
@@ -443,7 +442,7 @@ bool BehaviourAftertouchCrash::Update(Camera& lrCamera, const BehaviourSharedInf
     lrCamera.SetFOV(mpParameters->mfFOV);
     lrCamera.GetState().SetFlag(CameraState::E_FLAG_VALID, true);
 
-    Matrix44Affine lRoll = rw::math::vpu::Matrix44AffineFromZRotationAngle(mfRollAngleRads);
+    Matrix44Affine lRoll = rw::math::vpu::Matrix44AffineFromZRotationAngle(VecFloat(mfRollAngleRads));
     lrCamera.SetTransform(lRoll * lrCamera.GetTransform());
 
     // The close-up: level with the car, two doubled units back along the held direction.
@@ -452,8 +451,7 @@ bool BehaviourAftertouchCrash::Update(Camera& lrCamera, const BehaviourSharedInf
         Vector3 lLookat = lPlayerTransform.Pos() - rw::math::vpu::GetVector3_YAxis() * rw::math::vpu::GetVecFloat_Half();
         Vector3 lOffset = GetWorldSpaceVectorFromCar();
         lOffset.SetY(rw::math::vpu::GetVecFloat_Zero());
-        lOffset   = lOffset * rw::math::vpu::GetVecFloat_Two();
-        lPosition = lLookat + lOffset * rw::math::vpu::GetVecFloat_Two();
+        lPosition = lLookat + lOffset * rw::math::vpu::GetVecFloat_Two() * rw::math::vpu::GetVecFloat_Two();
 
         VecFloat       lUnused;
         Matrix44Affine lTransform = rw::math::vpu::SLerp(lrCamera.GetTransform(), Utils::CreateLookAt(lPosition, lLookat),

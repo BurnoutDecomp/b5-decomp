@@ -244,32 +244,8 @@ namespace DirectorIO
     }
 
     // @0x7AC0 / @0x7AAC -- the takedown pair (producer: BridgeGameStateToDirector @0x823CD170).
-    bool InputBuffer::GetPlayerTakenDown() const
-    {
-        CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading");
-        return mbPlayerTakenDown;
-    }
-
-    EActiveRaceCarIndex InputBuffer::GetPlayerKillerCarIndex() const
-    {
-        CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading");
-
-        // [DIAG] NOT IN THE X360 BINARY -- BRN_CRASHCAM_DIAG (the crash-camera gate). Its one reader,
-        // MainDirector::ProcessInputQueue @0x822373B0, asks for the killer only inside its
-        // "mbPlayerTakenDown" arm, so this line is the director CONSUMING a taken-down frame the
-        // bridge published (BridgeGameStateToDirector's [takedown-cam] line is the producer side).
-        static s32 siTakenDownReadsLeft = 30;
-        return mePlayerKillerCarIndex;
-    }
-
     // @0x7AB0 -- the player's team (see the header): copied verbatim into GameState +0x1CC by
     // ProcessInputQueue.
-    s32 InputBuffer::GetPlayerTeam() const
-    {
-        CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading");
-        return miPlayerTeam;
-    }
-
     const CgsSystem::TimerStatusInterface* InputBuffer::GetTimerStatusInterface() const
     {
         CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(),

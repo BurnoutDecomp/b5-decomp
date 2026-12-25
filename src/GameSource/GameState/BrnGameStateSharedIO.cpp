@@ -322,7 +322,7 @@ void FlybyData::AddMessage(const char* lpcMessage, const char* lpcParameter)
 // X360 0x821F2A90. Indexed accessor for one of the (KI_MAX_CARS_IN_FLYBY == 3) per-rival records.
 // The X360 body bounds-checks liRivalIndex with two verbatim asserts (BrnGameStateSharedIO.h
 // :1110/:1111) then returns &mRivalsToShow[liRivalIndex] (this + 4 + 196 * liRivalIndex).
-FlybyRivalData* FlybyData::GetFlybyRivalData(s32 liRivalIndex)
+const FlybyRivalData* FlybyData::GetCarFlybyData(s32 liRivalIndex) const
 {
     CGS_ASSERT_AT(liRivalIndex >= 0, "liRivalIndex >= 0", CGS_ARTIST_FILE_BRNGAMESTATESHAREDIO, 1110);
     CGS_ASSERT_AT(liRivalIndex < FlybyRivalData::KI_MAX_CARS_IN_FLYBY, "liRivalIndex < FlybyRivalData::KI_MAX_CARS_IN_FLYBY", CGS_ARTIST_FILE_BRNGAMESTATESHAREDIO, 1111);

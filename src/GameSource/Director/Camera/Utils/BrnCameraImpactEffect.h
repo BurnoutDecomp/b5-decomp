@@ -2,6 +2,8 @@
 
 #include "types.hpp"
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+#include <ppcintrinsics.h>   // __fsel (RegisterImpact: ARTIST 0x821F369C is the fsel instruction)
 // CameraShake (+ ::Parameters) now comes from its CANONICAL home -- the DWARF's own
 // BrnCameraShake.h -- instead of the copy that used to live inside Behaviours/BehaviourRig.h.
 // That is exactly what this file's FLAG below asked for, and it drops a heavy behaviour
@@ -63,7 +65,13 @@ namespace Utils
         // @0x821F3648 (class TU; body in BrnCameraImpactEffect.cpp, DWARF :122,
         // assert BrnCameraShake.h:221) -- accumulate an impact: the pending factor
         // keeps the LARGEST registered magnitude (the X360 fsel max).
-        void RegisterImpact(f32 lfImpulseMagnitude);
+        // Header-inline (assert line 221, PS3 BrnCameraShake.h:221/:222): ARTIST's copy stands among the unit's header functions.
+        void RegisterImpact(f32 lfImpulseMagnitude)
+        {
+            CGS_ASSERT_AT(lfImpulseMagnitude >= 0.0f, "lfImpulseMagnitude >= 0.0f", "..\\..\\..\\GameSource\\Director/Camera/Utils/BrnCameraShake.h", 221);
+
+            mfImpactFactor = static_cast<f32>(__fsel(mfImpactFactor - lfImpulseMagnitude, mfImpactFactor, lfImpulseMagnitude));
+        }
 
         // --------------------------------------------------------------------
         // The impact-shake parameter block (DWARF BrnCameraShake.h:133). Layout pinned

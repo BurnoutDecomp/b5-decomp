@@ -776,7 +776,7 @@ namespace BrnGameState
 
             // X360 0x821F2A90. Indexed accessor for one of the rival records. Bounds asserts at
             // BrnGameStateSharedIO.h:1110/1111.
-            FlybyRivalData* GetFlybyRivalData(s32 liRivalIndex);
+            const FlybyRivalData* GetCarFlybyData(s32 liRivalIndex) const;   // DWARF :156
 
             s32            miNumberOfCars;                               // +0x00
             FlybyRivalData mRivalsToShow[FlybyRivalData::KI_MAX_CARS_IN_FLYBY]; // +0x04, 196-byte stride

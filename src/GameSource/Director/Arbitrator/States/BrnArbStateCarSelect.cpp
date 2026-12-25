@@ -1110,7 +1110,7 @@ namespace BrnDirector
             Camera::Utils::CameraImpactEffect::Parameters lImpactParameters;
             lImpactParameters.Construct();
             mImpactEffect.Update(GetNonConstCamera(), lImpactParameters,
-                                 *reinterpret_cast<CgsNumeric::Random*>(lSharedInfo.mpRandom), lSharedInfo.mfTimestep);
+                                 *lSharedInfo.mpRandom, lSharedInfo.mfTimestep);
         }
 
         mfTimeInState += lSharedInfo.mfTimestep;
