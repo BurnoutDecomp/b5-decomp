@@ -123,7 +123,7 @@ namespace BrnSound { namespace Module { namespace Io { struct RootInputBuffer; }
 // leg body includes the real homes.
 namespace BrnSound { namespace Module { namespace Io { struct RootOutputBuffer; } } }
 namespace BrnReplays { namespace ReplayIO { struct OutputBuffer_PreSim; } }
-namespace BrnEffects { namespace EffectsIO { struct OutputBuffer; } }
+namespace BrnEffects { namespace EffectsIO { class OutputBuffer; } }
 // DoUpdate_GameStatePostWorld parameter type: the replay post-sim OUTPUT buffer (same home).
 namespace BrnReplays { namespace ReplayIO { struct OutputBuffer_PostSim; } }
 // The event-translating bridges (BridgeGuiToGameState / TranslateGuiEventsToNetworkEvents /
@@ -164,7 +164,7 @@ namespace CgsModule { template <s32 BUFSIZE, s32 ALIGN> class VariableEventQueue
 // GameBridgeReplayToX.h still carry. Those forks are a real latent defect -- they are
 // invisible only because no TU pulls both in -- but retiring them is the network/replay
 // bridges own change, not this one. Measured 2026-09-02.
-namespace BrnEffects { namespace EffectsIO { struct InputBuffer; struct DispatchInputBuffer; } }
+namespace BrnEffects { namespace EffectsIO { class InputBuffer; class DispatchInputBuffer; } }
 #include "GameSource/Sound/Module/BrnRootSoundModule.h"   // BrnSound::Module::RootSoundModule (real class)
 #include "GameSource/Replays/BrnReplayModule.h"   // BrnReplays::ReplayModule (real class -- was an ODR stub)
 #include "GameSource/Replays/Serialisers/BrnReplayDirectorBridgeSerialiser.h"

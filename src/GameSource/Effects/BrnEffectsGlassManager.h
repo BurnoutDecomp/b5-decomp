@@ -53,7 +53,7 @@ namespace BrnEffects
 
     // Forward decl for the input buffer touched by UpdateVehicleEffectPositions (reached
     // by-pointer; full layout owned by its TU, pulled in by the .cpp includes).
-    namespace EffectsIO { struct InputBuffer; }
+    namespace EffectsIO { class InputBuffer; }
 
     // BrnEffects::BrnEffectsGlassManager (DWARF BrnEffectsGlassManager.h:77). Owns the fixed
     // slot array + the round-robin cursor; drives per-frame slot maintenance.

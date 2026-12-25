@@ -95,7 +95,7 @@ namespace BrnEffects
     {
         class InputBuffer;
         class OutputBuffer;
-        struct DispatchInputBuffer;
+        class DispatchInputBuffer;
     }
     class  RaceCarParticleEffectHelper;
     // DWARF EffectsModule.cpp:137 -- the spark-shower parameter pair (small / large arguments, the
