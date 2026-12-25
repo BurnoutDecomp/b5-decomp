@@ -20,6 +20,8 @@ namespace BrnPhysics
 {
 namespace Vehicle
 {
+    const f32 KF_STICK_AFTERTOUCH_MODIFIER = 0.25f;   // DWARF BrnVehicleDriverControls.h:34, 0x8208F834
+
     enum E_DRIVER_TYPE : s32
     {
         E_DRIVER_TYPE_PLAYER       = 0,
@@ -76,11 +78,6 @@ namespace Vehicle
         // meDriverType through their own paths, exactly as the console does.
         BrnPlayerDriverControls() : meDriverType(E_DRIVER_TYPE_PLAYER) {}
 
-        // Quarter-scale modifier applied to the stick/steering inputs when deriving aftertouch
-        // (named in the DWARF as KF_STICK_AFTERTOUCH_MODIFIER, BrnVehicleDriverControls.h:34).
-        // The X360 GetAftertouchValues leaf multiplies by +/-0.25 (this magnitude).
-        static const f32 KF_STICK_AFTERTOUCH_MODIFIER;
-
         s32  miVehicleID;                 // @0x00
         f32  mfGas;                       // @0x04
         f32  mfBrake;                     // @0x08
@@ -119,13 +116,21 @@ namespace Vehicle
         E_DRIVER_TYPE meDriverType;       // @0x44   [V] the `== 1` (E_DRIVER_TYPE_AI) gate
 
     public:
-        // GetAftertouchValues @0x825B2E88 -- bodied in BrnPlayerDriverControls.cpp.
-        // the committed comment claimed the trailing bool selector was
-        // "a spilled arg slot rendered as +0x41 by the decompiler". It is not a spilled argument.
-        // The X360 leaf reads it out of the OBJECT: `lbz r11, 0x41(r3)` @0x825B2EA0, i.e. the
-        // selector is **mbIsSteeringWheel**. The DWARF's four-parameter form is a different
-        // (inlined-everywhere) overload; this three-output form takes no selector.
-        void GetAftertouchValues(f32& lrfOutX, f32& lrfOutY, f32& lrfOutZ, bool lbUseRequestedGas) const;
+        // 0x825B2E88. The branch reads THIS object's mbIsSteeringWheel (+0x41); the trailing bool both callers pass is never read.
+        // The scale is KF_STICK_AFTERTOUCH_MODIFIER and its negation (0x8208F834, 0x8200D56C).
+        void GetAftertouchValues(f32& lrfOutX, f32& lrfOutY, f32& lrfOutZ, bool lbUseRequestedGas) const
+        {
+            lrfOutX = mfSteering * KF_STICK_AFTERTOUCH_MODIFIER;
+
+            (void)lbUseRequestedGas;
+
+            if ( !mbIsSteeringWheel )
+                lrfOutY = mfForwardSteering * -KF_STICK_AFTERTOUCH_MODIFIER;
+            else
+                lrfOutY = (mfRequestedGas - mfBrake) * -KF_STICK_AFTERTOUCH_MODIFIER;
+
+            lrfOutZ = 0.0f;
+        }
 
         // The remaining members are owned by future TUs (no X360 address in this ledger):
         // ctor @ BrnVehicleDriverControls.h:63, Clear :67, GetType :74.

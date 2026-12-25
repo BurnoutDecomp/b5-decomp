@@ -1,3 +1,4 @@
+#include "GameSource/Physics/VehicleManager/BrnVehicleManagerConstants.h"
 #include "GameSource/Physics/VehicleManager/BrnVehicleManager.h"
 #include "GameSource/Physics/VehicleManager/BrnVehicleImpactConstants.h"        // KAF_SLAM_* / KAF_SHUNT_*
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/RaceCarPhysics.h"   // RaceCarPhysics (mfSlamSteering, mSlamEffect, mbContactingWall, mass/transform accessors)
@@ -65,6 +66,7 @@ namespace Vehicle
     f32 KAF_SLAM_SITUATION_VULNERABLE_TIMES[4]  = { 2.0f, 2.0f, 0.0f, 2.0f };     // 0x82F2A1D8
     f32 KAF_SHUNT_SITUATION_SCALES[4]           = { 1.0f, 1.0f, 1.5f, 2.0f };     // 0x82F2A1E8
     f32 KAF_SHUNT_SITUATION_VULNERABLE_TIMES[4] = { 2.0f, 2.0f, 2.0f, 2.0f };     // 0x82F2A1F8
+    f32 KAF_VULNERABILITY_FACTOR[4]             = { 3.0f, 6.0f, 3.0f, 0.0f };     // 0x82F2A208
 
     namespace
     {
@@ -126,7 +128,6 @@ namespace Vehicle
     // ==============================================================================================
     bool VehicleManager::CheckForGrindingAndRubbing(RaceCarResponseInfo* lpInfo)
     {
-        const f32 KF_MIN_GRIND_SPEED = 4.0f;   // flt_8208FA0C
 
         // DWARF BrnVehicleManager.cpp:5647..:5649: liOtherIndex, lbPlayerContactingWall, lbOtherContactingWall (no pointer locals).
         s32  liOtherIndex;
@@ -483,9 +484,9 @@ namespace Vehicle
                               lpInfo->meVictimActiveRaceCarIndex,
                               lImpactDirection,
                               lvfShuntMagnitude.GetFloat(),
-                              0.2f /* 0x82004744 */,
+                              KF_NETWORK_SLAM_DURATION_FROM_SHUNT,
                               lfSteeringDirection,
-                              1.0f /* 0x82001C98 */,
+                              KF_NETWORK_SLAM_RECOVERY_TIME_FROM_SHUNT,
                               0xFFu);
         }
         else
@@ -498,8 +499,8 @@ namespace Vehicle
                 maRaceCarVehicles[lpInfo->meVictimActiveRaceCarIndex].AddShunt(lvfShuntMagnitude, lImpactDirection,
                                                                                KVF_MAX_SHUNT_SPEED_INCREASE, liAttackerIndex);
             maiPhysicsSlamIndex[lpInfo->meVictimActiveRaceCarIndex] =                                        // :5919
-                maRaceCarVehicles[lpInfo->meVictimActiveRaceCarIndex].AddSlam(mbIsOnlineGameMode, 0.2f, lfSteeringDirection,
-                                                                              1.0f, liAttackerIndex);
+                maRaceCarVehicles[lpInfo->meVictimActiveRaceCarIndex].AddSlam(mbIsOnlineGameMode, KF_NETWORK_SLAM_DURATION_FROM_SHUNT, lfSteeringDirection,
+                                                                              KF_NETWORK_SLAM_RECOVERY_TIME_FROM_SHUNT, liAttackerIndex);
 
             if (lpInfo->meImpactType != E_IMPACT_NUDGE)                                                      // :5922
             {

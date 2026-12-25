@@ -18,5 +18,6 @@ namespace Vehicle
     extern f32 KAF_SLAM_SITUATION_VULNERABLE_TIMES[4];        // :59, 0x82F2A1D8
     extern f32 KAF_SHUNT_SITUATION_SCALES[4];                 // :68, 0x82F2A1E8
     extern f32 KAF_SHUNT_SITUATION_VULNERABLE_TIMES[4];       // :77, 0x82F2A1F8
+    extern f32 KAF_VULNERABILITY_FACTOR[4];                   // :85, 0x82F2A208, by BrnWorld::ERaceCarType
 }
 }

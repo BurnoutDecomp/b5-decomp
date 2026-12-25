@@ -5,8 +5,7 @@
 
 namespace CgsSystem
 {
-static const char KAC_ARTIST_HARDWARE_SKU_SOURCE[] =
-    "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\X360/CgsHardwareSkuX360.cpp";
+#define KAC_ARTIST_HARDWARE_SKU_SOURCE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\X360/CgsHardwareSkuX360.cpp"
 
 // ARTIST 0x828D7128: retain every SKU branch and its original language allowlist.
 const CgsLanguage::ELanguage HardwareSku::FindLanguage()

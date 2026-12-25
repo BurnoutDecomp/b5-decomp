@@ -40,7 +40,6 @@
 #include "types.hpp"                 // u32 / s32 / f32
 #include "rw/math/vpu/types.h"       // rw::math::vpu::Vector3 (the 16-byte lane register)
 #include "rw/physics/rigidbody.h"    // rw::physics::RigidBody, BodyState
-#include "rw/physics/simulation.h"   // rw::physics::Simulation (GetFreeContact's home class)
 
 
 #include <cstddef>                   // offsetof (the layout pins)
@@ -122,19 +121,11 @@ struct CGS_ALIGN(16) Contact
                                f32 lfStaticFriction, f32 lfDynamicFriction,
                                f32 lfRestitution, u32 luTag)
     {
-        // Permute masks and constants are the words at ARTIST 0x820F1090..1120.
-        static const CGS_ALIGN(16) u32 kXYZ[4] = {~0u, ~0u, ~0u, 0};
-        static const CGS_ALIGN(16) u32 kZXY[4] = {0x08090A0B, 0x00010203, 0x04050607, 0x0C0D0E0F};
-        static const CGS_ALIGN(16) u32 kYZX[4] = {0x04050607, 0x08090A0B, 0x00010203, 0x0C0D0E0F};
-        static const CGS_ALIGN(16) f32 kAxisX[4] = {1.0f, 0.0f, 0.0f, 0.0f};
-        static const CGS_ALIGN(16) f32 kAxisZ[4] = {0.0f, 0.0f, 1.0f, 0.0f};
-        static const CGS_ALIGN(16) u32 kSign[4] = {0x80000000u, 0x80000000u, 0x80000000u, 0x80000000u};
-        static const CGS_ALIGN(16) f32 kSmall[4] = {0.0001f, 0.0001f, 0.0001f, 0.0001f};
         const __vector4 zero = __vspltisw(0);
         const __vector4 pA = lrPointOnA.mV, pB = lrPointOnB.mV, normal = lrNormal.mV;
         const __vector4 rA = __vsubfp(pA, __lvx(&lpBodyA->mCom, 0));
         const __vector4 rB = __vsubfp(pB, __lvx(&lpBodyB->mCom, 0));
-        const __vector4 yz = __lvx(kYZX, 0), zx = __lvx(kZXY, 0);
+        const __vector4 yz = __lvx(Swizzle_YZXW, 0), zx = __lvx(Swizzle_ZXYW, 0);
         const __vector4 normalYZ = __vperm(normal, normal, yz);
         const __vector4 normalZX = __vperm(normal, normal, zx);
         const __vector4 aYZ = __vperm(rA, rA, yz), aZX = __vperm(rA, rA, zx);
@@ -152,13 +143,13 @@ struct CGS_ALIGN(16) Contact
         lengthSq = __vmaddfp(ty, ty, lengthSq);
         lengthSq = __vmaddfp(tz, tz, lengthSq);
         const __vector4 nx = __vspltw(normal, 0), nz = __vspltw(normal, 2);
-        const __vector4 axisX = __vnmsubfp(normal, nx, __lvx(kAxisX, 0));
-        const __vector4 axisZ = __vnmsubfp(normal, nz, __lvx(kAxisZ, 0));
-        const __vector4 half = __vcfsx(__vspltisw(1), 1);
-        const __vector4 chooseX = __vcmpgefp(__vnmsubfp(nx, nx, half), __lvx(kSign, 0));
-        const __vector4 alternative = __vsel(__vxor(axisZ, __lvx(kSign, 0)), axisX, chooseX);
+        const __vector4 axisX = __vnmsubfp(normal, nx, __lvx(Identity_R0, 0));
+        const __vector4 axisZ = __vnmsubfp(normal, nz, __lvx(Identity_R2, 0));
+        const __vector4 half = __lvx(OneHalf, 0);
+        const __vector4 chooseX = __vcmpgefp(__vnmsubfp(nx, nx, half), __lvx(NegativeZero, 0));
+        const __vector4 alternative = __vsel(__vxor(axisZ, __lvx(NegativeZero, 0)), axisX, chooseX);
         const __vector4 alternativeSq = __vsel(__vspltw(axisZ, 2), __vspltw(axisX, 0), chooseX);
-        const __vector4 chooseCandidate = __vcmpgefp(lengthSq, __lvx(kSmall, 0));
+        const __vector4 chooseCandidate = __vcmpgefp(lengthSq, __lvx(Tolerance_Normal, 0));
         const __vector4 tangent = __vsel(alternative, candidate, chooseCandidate);
         const __vector4 inverseLength = __vrsqrtefp(__vsel(alternativeSq, lengthSq, chooseCandidate));
         const __vector4 tangentYZ = __vperm(tangent, tangent, yz);
@@ -175,7 +166,7 @@ struct CGS_ALIGN(16) Contact
         const __vector4 velB = __vmaddfp(bZX, __vperm(omegaB, omegaB, yz),
                                 __vnmsubfp(bYZ, __vperm(omegaB, omegaB, zx), __lvx(&lpBodyB->mVel, 0)));
         const __vector4 velocity = __vsubfp(velB, velA);
-        const __vector4 xyz = __lvx(kXYZ, 0);
+        const __vector4 xyz = __lvx(Select_1110, 0);
         __stvx(pA, &mPosA, 0); mpBodyA = lpBodyA;
         __stvx(pB, &mPosB, 0); mpBodyB = lpBodyB;
         __stvx(__vand(normal, xyz), &mRi, 0); mRes = lfRestitution;
@@ -317,25 +308,8 @@ CGS_STATIC_ASSERT((offsetof(ContactJacobian, mTag)     == 0xDC), "tag @+0xDC (sp
 CGS_STATIC_ASSERT((offsetof(ContactJacobian, mpBodyA) == offsetof(Contact, mpBodyA) + 0x70),
                   "ARTIST batch relocates body A from position to normal w lane");
 
-// -------------------------------------------------------------------------------------------
-// Simulation::GetFreeContact (DWARF simulation.h:475) -- bump-allocate the next contact record
-// out of m_CJ_Stack, NULL when the frame's budget (m_CT_Max) is spent. Declared in
-// simulation.h; defined here because it needs Contact complete. Transcribed from the inline
-// in ProcessAddContactQueue @0x828A36B0..0x828A36EC:
-//     if (m_CT_Count == m_CT_Max) return NULL;            // `cmplw 0x64 vs 0x7C`
-//     lpContact = m_CJ_Stack + (m_CT_Count << 8);         // native sizeof(Contact) == 256
-//     ++m_CT_Count;                                       // `stw r8, 0x64`
-// -------------------------------------------------------------------------------------------
-inline Contact* Simulation::GetFreeContact()
-{
-    if (m_CT_Count == m_CT_Max)
-    {
-        return NULL;
-    }
-    Contact* const lpContact = static_cast<Contact*>(m_CJ_Stack) + m_CT_Count;
-    ++m_CT_Count;
-    return lpContact;
-}
 
 } // namespace physics
 } // namespace rw
+
+#include "rw/physics/simulation.h"   // rw::physics::Simulation (GetFreeContact)

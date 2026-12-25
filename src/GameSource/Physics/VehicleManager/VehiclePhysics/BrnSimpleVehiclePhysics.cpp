@@ -42,7 +42,6 @@ namespace Vehicle
     // 1 / 0.44704 == 2.2369363f. VehiclePhysics.cpp homes the same value under KF_MPS_TO_MPH with
     // that derivation written out; it is TU-static there, so the same literal is re-stated here
     // rather than reached across a translation unit. Prepare @0x8262FC10 loads it by symbol.
-    static const f32 KF_SVP_MPS_TO_MPH = 2.2369363f;   // flt_830180B0 == 1/flt_82F31928
 
     // Rotate the (model-space) COM offset into world space by the matrix's 3x3 basis.
     static Vector3 RotateCOMOffsetToWorld(const Matrix44Affine& lrTransform, const Vector3& lrCOMOffset)
@@ -459,7 +458,6 @@ namespace Vehicle
         2.48015876e-5f,  -2.75573188e-7f,  2.08767570e-9f,  -1.14707456e-11f,  // 1/8! .. -1/14!
         4.77947733e-14f, -1.56192070e-16f, 4.11031762e-19f, -8.89679139e-22f   // 1/16! .. -1/22!
     };
-    static const f32 KF_SVP_INV_TWO_PI = 0.159154937f;  // 0x3E22F983 @0x82000C6C
 
     // The shared SinCos kernel: r = angle - 2pi*round(angle/2pi) (the console's vrfin
     // round-to-nearest; floor(x+0.5) here -- differs only at exact .5 ties on an already-inexact
@@ -468,7 +466,7 @@ namespace Vehicle
     static void SvpSinCos(f32 lfAngle, f32& lrfSin, f32& lrfCos)
     {
         const f32 lfR  = lfAngle
-                       - rw::math::fpu::TWO_PI * std::floor(lfAngle * KF_SVP_INV_TWO_PI + 0.5f);
+                       - rw::math::fpu::TWO_PI * std::floor(lfAngle * 0.159154937f + 0.5f);
         const f32 lfR2 = lfR * lfR;
 
         f32 lfSinPoly = KAF_SVP_SIN_COEFFS[11];
@@ -1204,7 +1202,7 @@ namespace Vehicle
         // +0x6C0: forward speed in mph -- vmsum3fp128(mLinearVelocity, mTransform.zAxis) broadcast (ARTIST 0x8262FC28: vA is the velocity,
         // loaded second), the argument order of the forward-speed read earlier in this file (Dot(mLinearVelocity, zAxis)),
         // times the lane-0 splat of KF_MPS_TO_MPH.
-        mfSpeedMPH = vpu::Dot(mLinearVelocity, mTransform.zAxis) * KF_SVP_MPS_TO_MPH;
+        mfSpeedMPH = vpu::Dot(mLinearVelocity, mTransform.zAxis) * krMPS2MPH;
 
         mDeformableAABB = lrAABB;                // +0x6D0, four ld/std out of lAABB
         mOriginalAABB   = lrAABB;                // +0x6F0, the SAME source

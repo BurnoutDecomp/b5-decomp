@@ -58,27 +58,6 @@ namespace Vehicle
     // conclusion about the game. (Console storage is a splatted VecFloat; the datum is the scalar.)
     // KF_GRAVITY / KVF_GRAVITY now live at their DWARF home, VehiclePhysics/VehiclePhysics.h:48 / :49.
 
-    // How long the handbrake has to have been RELEASED before a car may enter a drift.
-    // [V] 2026-08-03. Read by VehiclePhysics::CheckForEnteringDrift @0x825FA4E4 against the
-    // TimeSinceLastHandBrake lane (+0x1080 .w):
-    //     addi   r11, r3, 0x1080
-    //     lvx128 v13, r0, r11 ; vspltw v13,v13,3      ; TimeSinceLastHandBrake
-    //     lvx128 v0,  r0, <unk_82FB9170>
-    //     vcmpgtfp. v0, v13, v0                       ; require t > this
-    //
-    // NAMED, not guessed: the PS3 DecFIGS build materialises the same slot through a TOC entry whose
-    // symbol is `_ZN10BrnPhysics7Vehicle37KVF_HANDBRAKE_OFF_TIME_TO_ALLOW_DRIFTE`
-    // (PS3 CheckForEnteringDrift @0x6C89D4), i.e. BrnPhysics::Vehicle:: namespace scope -- which is
-    // why it is homed here and not as a function-scope static. The lane the X360 tests it against
-    // was independently named TimeSinceLastHandBrake by this tree before the constant was found.
-    //
-    // SAME TRAP AS KF_GRAVITY: unk_82FB9170 reads ALL ZEROS in the X360 image. It is filled at
-    // static-init by an unexported, IDA-unmarked initialiser (disassembled at 0x82C5C9D8) that
-    // splats the .rdata scalar flt_82001D9C == 2.0f. Console storage is a splatted VecFloat; the
-    // datum is the scalar. Verified by reading that initialiser, NOT by trusting the splat-pattern
-    // table -- the table mis-pairs multi-store blocks (it shows one slot receiving 2, 100 and 80).
-    const f32 KVF_HANDBRAKE_OFF_TIME_TO_ALLOW_DRIFT = 2.0f;   // X360 flt_82001D9C -> unk_82FB9170
-
     // DE-DUPLICATED HERE 2026-08-03 (task #113). The EntityId owner-type byte (bits 24..31) that
     // the traffic/articulation code asserts for physics-traffic ids ("...GetOwner() ==
     // BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", value 2). It was defined TWICE at BrnPhysics::Vehicle
@@ -162,21 +141,15 @@ namespace Vehicle
     const u32 KU_RCTIR_CHECK_TRAFFIC = 8u;
     const u32 KU_RCTIR_TRAFFIC_MASK  = 0x1Eu;
 
-    // The bounding-sphere radius every vehicle -- race car
-    // AND traffic -- claims its triangle-cache slot with. ONE datum, TWO readers: both
-    // VehicleManager::PrepareTriangleCache @0x82615BE4 and PhysicalTrafficManager::
-    // PrepareTriangleCache @0x825EE5E8 load the SAME .rdata slot `flt_8200426C`, which is why it
-    // is homed here (the shared vehicle-constants header) rather than duplicated at either site.
-    //
-    // READ FROM THE IMAGE, not from Hex-Rays: x360rd.py at 0x8200426C returns
-    // `40a00000` == 5.0f, on a read whose 10-point calibration passed. (The neighbouring word
-    // is 0x40400000 == 3.0f, so the slot is not ambiguous.)
-    //
-    // WHAT IT MEANS: TriangleCacheManager::ProcessAddToCacheEvents stamps it into the slot's
-    // mLastCachedSphere.w, and StartUpdateTriangleCaches then copies that sphere verbatim as the
-    // PolygonSoupListSpatialMap query -- so this is the radius of the world-triangle neighbourhood
-    // kept live around every car.
-    const f32 KF_TRIANGLE_CACHE_SPHERE_RADIUS = 5.0f;   // X360 flt_8200426C
+    // DWARF BrnVehicleConstants.h:85..:96. ARTIST's second physics unity holds the eight its code names at 0x8208F628..0x8208F644.
+    const f32 kfVehicleDefaultAngularDrag                  = 1.0e-5f;     // 0x8208F628
+    const f32 kfVehicleDefaultLinearDrag                   = 1.0e-5f;     // 0x8208F62C
+    const f32 kfVehicleDefaultMaxLinearVelocity            = 120000.0f;   // 0x8208F630
+    const f32 kfVehicleDefaultMaxAngularVelocity           = 30.0f;       // 0x8208F634
+    const f32 kfTrafficVehicleDefaultAngularDrag           = 0.0f;        // 0x8208F638
+    const f32 kfTrafficVehicleDefaultLinearDrag            = 0.0f;        // 0x8208F63C
+    const f32 kfTrafficVehicleDefaultMaxLinearDisplacement  = 2000.0f;    // 0x8208F640
+    const f32 kfTrafficVehicleDefaultMaxAngularDisplacement = 5.0f;       // 0x8208F644
 
     // DWARF BrnVehicleConstants.h:81, padded onto a vehicle's half extent before its triangle-cache inner radius is
     // taken (VehicleManager::UpdateTriangleCache 0x82615D70, PhysicalTrafficManager::UpdateTriangleCache 0x825EE7E8,

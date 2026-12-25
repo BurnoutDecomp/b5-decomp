@@ -2288,7 +2288,7 @@ const Vector3  K_LAMPOST_INERTIA_BOX = Vector3( 2.0f, 1.0f, 2.0f );   // :2675 0
         // "degenerate" arm below rather than propagating into the rotation matrix.
         // The two function-local statics (DWARF :1841 / :1842) behind the guard word 0x82FBA2A0, built at
         // 0x8260FF58..0x8260FFE8 from 0x82013F90 (0.001f) into 0x82FBA290 and 0x82FBA280.
-        static const VecFloat K_EPSILON( 0.001f );   // 0x82013F90
+        static const VecFloat K_EPSILON( rw::math::fpu::TOLERANCE );   // 0x82013F90; this unit holds the constant at 0x8208F624
         static const Vector3 K_EPSILON3( K_EPSILON, K_EPSILON, K_EPSILON );
         const vpu::Mask3 lLessThan    = vpu::CompLessThan( lRotationAxis, K_EPSILON3 );
         const vpu::Mask3 lGreaterThan = vpu::CompGreaterThan( lRotationAxis, -K_EPSILON3 );

@@ -4,6 +4,7 @@
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/VehiclePhysics.h"
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnStreamedDeformationSpec.h"  // the seat bring-up leg reads the RESIDENT spec (WheelSpecs, mMeshOffset)
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleDriverControls.h"  // BrnPlayerDriverControls (C07 boost/speed-match)
+#include "GameSource/Physics/VehicleManager/VehiclePhysics/VehiclePhysicsConstants.h"
 #include "GameSource/Physics/VehicleManager/BrnVehicleConstants.h"  // KVF_HANDBRAKE_OFF_TIME_TO_ALLOW_DRIFT (CheckForEnteringDrift)
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/B5PhysicsHandlingDebugComponent.h"  // DebugComponent::RecordDownForce (UpdateDownForce's tail)
 #include "GameShared/GameClasses/Core/CgsCoreConstants.h"   // CgsCore::KVF_MPS_TO_MPH (SetCrashing)
@@ -119,11 +120,7 @@ namespace Vehicle
     const Vector3 kFrontAxlePos(0.0f, 0.0f, 2.0f);        // :66  0x82001CC0, 0x82001D9C -> 0x82FB8BA0
     const Vector3 K_WORLD_Y_AXIS = vpu::GetVector3_YAxis();   // :68  lvx128 0x82181510 -> 0x82FB9CE0
     const VecFloat KVF_LAST_HANDBRAKE_TIME_MAX(10000.0f); // :83  0x82005D9C -> 0x82FB9080
-    const f32 KF_MINIMUM_SLAM_OR_RAM_FORCE = 0.1f;              // :86  0x8208FAD8
     const f32 KF_MINIMUM_SLAM_OR_RAM_FORCE_SQ = KF_MINIMUM_SLAM_OR_RAM_FORCE * KF_MINIMUM_SLAM_OR_RAM_FORCE;   // :88  0x82F2A430
-    const f32 KF_WALL_CONTACT_TIME_SECONDS = 0.4f;              // :91  0x8208FADC
-    const f32 KF_DEFAULT_PROP_SPEED_MAINTAIN_ALONG_Z = -0.1f;   // :99  0x8208FAE4
-    const f32 KF_DEFAULT_PROP_SPEED_MAINTAIN_ALONG_VEL = 1.0f;  // :100 0x8208FAE8
     // DecFIGS VehiclePhysics.cpp:103; Breaker unk_82FB9EC0, initialised by the
     // unmarked thunk at 0x82C5C3C0 from flt_8200473C (0.4f).
     static VecFloat KF_SHOWTIME_GRIP_SCALE(0.4f);
@@ -176,6 +173,7 @@ namespace Vehicle
     const VecFloat KF_CALCWEIGHTTRANSFER_ANGLECLAMP(80.0f);      // :3391 -> 0x82FB9D50
     const VecFloat KVF_TIME_FOR_HANDBRAKE_TO_EXIT_DRIFT(0.15f);  // :3778 0x82094574 -> 0x82FB8AC0
     const VecFloat KVF_MIN_DRIFT_SPEED_MPH(10.0f);               // :3779 0x82004A20 -> 0x82FB9ED0
+    const VecFloat KVF_HANDBRAKE_OFF_TIME_TO_ALLOW_DRIFT(2.0f);  // :3875 0x82001D9C -> 0x82FB9170 (initializer 0x82C5C9D8)
     const VecFloat KVF_MAX_POWER_SLIDE_FACTOR(5.0f);             // :4272 0x8200426C -> 0x82FB9290
     static VecFloat kfChangeInMaxSteerAngleRad = vpu::DegToRad(0.5f);   // :4906 0x82001DA0 * 0x8208F5F4 -> 0x82FB9090
     const VecFloat KVF_MAX_DRIFT_STEER_ANGLE = vpu::DegToRad(45.0f);   // :5094 0x82009B80 * 0x8208F5F4 -> 0x82FB9020
@@ -5068,8 +5066,7 @@ namespace Vehicle
         CGS_ASSERT_AT(vpu::IsValid(mHandlingBodyOffset), "rw::math::IsValid( mHandlingBodyOffset )", CGS_ARTIST_SURFACE_FILE, 555);
 
         SetAttributes(&mPlayerVehicleAttribs, lpaWheelPositions, lpafWheelRadii);
-        CGS_ASSERT_AT(vpu::IsValid(mLocalInverseInertia.xAxis) && vpu::IsValid(mLocalInverseInertia.yAxis)
-                      && vpu::IsValid(mLocalInverseInertia.zAxis),
+        CGS_ASSERT_AT(vpu::IsValid(mLocalInverseInertia),
                       "rw::math::IsValid( mLocalInverseInertia )", CGS_ARTIST_SURFACE_FILE, 560);
         CGS_ASSERT_AT(vpu::IsValid(mfMass), "rw::math::IsValid( mfMass )", CGS_ARTIST_SURFACE_FILE, 561);
 

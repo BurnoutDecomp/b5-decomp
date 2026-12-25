@@ -453,3 +453,31 @@ CGS_STATIC_ASSERT(sizeof(Simulation) == 0xC0, "ARTIST Simulation size");
 
 } // namespace physics
 } // namespace rw
+
+#include "rw/physics/contact.h"
+
+namespace rw
+{
+namespace physics
+{
+// -------------------------------------------------------------------------------------------
+// Simulation::GetFreeContact (DWARF simulation.h:475) -- bump-allocate the next contact record
+// out of m_CJ_Stack, NULL when the frame's budget (m_CT_Max) is spent. Declared in
+// simulation.h; defined here because it needs Contact complete. Transcribed from the inline
+// in ProcessAddContactQueue @0x828A36B0..0x828A36EC:
+//     if (m_CT_Count == m_CT_Max) return NULL;            // `cmplw 0x64 vs 0x7C`
+//     lpContact = m_CJ_Stack + (m_CT_Count << 8);         // native sizeof(Contact) == 256
+//     ++m_CT_Count;                                       // `stw r8, 0x64`
+// -------------------------------------------------------------------------------------------
+inline Contact* Simulation::GetFreeContact()
+{
+    if (m_CT_Count == m_CT_Max)
+    {
+        return NULL;
+    }
+    Contact* const lpContact = static_cast<Contact*>(m_CJ_Stack) + m_CT_Count;
+    ++m_CT_Count;
+    return lpContact;
+}
+}
+}

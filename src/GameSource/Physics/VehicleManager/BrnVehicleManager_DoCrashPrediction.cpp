@@ -74,7 +74,6 @@
 namespace
 {
     // The running-minimum seed. `lfs f0, flt_8208F5EC` @0x826465B8 then `vspltw128 v59, v0, 0`.
-    const f32 KF_NO_HIT_DISTANCE = FLT_MAX;   // flt_8208F5EC == FLT_MAX
 
     // ---- the three constants of the gate proper ------------------------------------------
     // ⭐ The first and third are NOT static-init thunks and NOT inline literals: each is a .bss
@@ -82,12 +81,9 @@ namespace
     // sharing the guard word dword_82FBA370 (bit 0 / bit 1). That is the shape a CRT-bank sweep
     // reports as "no CRT writer found" -- the same sentence five genuinely-wrong constants were
     // carried under -- so both are spelled with their writer here.
-    const f32 KF_NO_SLOW_MO_NOSE_FRACTION = 0.75f;  // unk_82FBA360 <- lazy cache 0x8264656C
                                                     //                <- flt_82004018
-    const f32 KF_NO_SLOW_MO_UPRIGHT_DOT   = 0.7f;   // unk_82FBA350 <- lazy cache 0x82646B08
                                                     //                <- flt_82004C68 (0.699999988)
     // An IMMEDIATE, not rodata: `vspltisw v0, 2` @0x826465AC then `vcfsx v11, v0, 0` @0x826465BC.
-    const f32 KF_NO_SLOW_MO_RAY_LENGTH    = 2.0f;
 
     // A Triangle4 lane's enable bit (+0x90, `vand v11, v11, v7` @0x82646988). The producer side
     // writes 0xFFFFFFFF or 0x00000000 per lane (CgsPolygonSoupTests.cpp), so a non-zero word means
@@ -132,7 +128,7 @@ namespace
     {
         NearestCachedTriangleHit lResult;
         lResult.mbHit        = false;
-        lResult.mfNearestT   = KF_NO_HIT_DISTANCE;
+        lResult.mfNearestT   = rw::math::fpu::MAX_FLOAT;
         lResult.mNormal.SetZero();
         lResult.muSurfaceTag = 0u;
 
@@ -474,7 +470,7 @@ void VehicleManager::DoCrashPrediction(
         s32 liNumBatches = 0;
         NearestCachedTriangleHit lHit;
         lHit.mbHit        = false;
-        lHit.mfNearestT   = KF_NO_HIT_DISTANCE;
+        lHit.mfNearestT   = rw::math::fpu::MAX_FLOAT;
         lHit.mNormal.SetZero();
         lHit.muSurfaceTag = 0u;
         f32  lfUprightDot = 0.0f;
@@ -499,7 +495,7 @@ void VehicleManager::DoCrashPrediction(
             const Vector3         lvPos       = lTransform.Pos();    // +0x40
             const Vector3         lvHalfExtent = lrPlayerCar.GetHalfExtent();  // +0x6A0
 
-            const f32 lfNoseOffset = lvHalfExtent.GetComponent(2) * KF_NO_SLOW_MO_NOSE_FRACTION;
+            const f32 lfNoseOffset = lvHalfExtent.GetComponent(2) * 0.75f;
 
             Vector3 lvOrigin;
             lvOrigin.GetComponent(0) = lvPos.GetComponent(0) + lvAt.GetComponent(0) * lfNoseOffset;
@@ -508,9 +504,9 @@ void VehicleManager::DoCrashPrediction(
             lvOrigin.GetComponent(3) = 0.0f;
 
             Vector3 lvDelta;
-            lvDelta.GetComponent(0) = lvAt.GetComponent(0) * KF_NO_SLOW_MO_RAY_LENGTH;
-            lvDelta.GetComponent(1) = lvAt.GetComponent(1) * KF_NO_SLOW_MO_RAY_LENGTH;
-            lvDelta.GetComponent(2) = lvAt.GetComponent(2) * KF_NO_SLOW_MO_RAY_LENGTH;
+            lvDelta.GetComponent(0) = lvAt.GetComponent(0) * 2.0f;
+            lvDelta.GetComponent(1) = lvAt.GetComponent(1) * 2.0f;
+            lvDelta.GetComponent(2) = lvAt.GetComponent(2) * 2.0f;
             lvDelta.GetComponent(3) = 0.0f;
 
             // `ble cr6, loc_82646AFC` @0x82646624 -- a zero-batch slot skips straight to the
@@ -529,7 +525,7 @@ void VehicleManager::DoCrashPrediction(
                              + (-lHit.mNormal.GetComponent(1)) * lvAt.GetComponent(1)
                              + (-lHit.mNormal.GetComponent(2)) * lvAt.GetComponent(2);
 
-                if (lfUprightDot > KF_NO_SLOW_MO_UPRIGHT_DOT)
+                if (lfUprightDot > 0.7f)
                 {
                     mbForceNoSlowMo = false;   // `stb r30, 0(r22)`, r30 == 0  @0x82646B84
                 }

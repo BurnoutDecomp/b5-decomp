@@ -69,6 +69,7 @@
 // ARTIST compiled this unit through the nested CgsBitArray.h include (its BitArray asserts name
 // containers\./CgsBitArray.h, e.g. VehicleManager::UpdateNetworkDriver 0x825C4D08): see CgsBitArray.h.
 #define CGS_ARTIST_CGSBITARRAY_NESTED_INCLUDE
+#include "GameSource/Physics/VehicleManager/BrnVehicleManagerConstants.h"
 #include "GameSource/Physics/VehicleManager/BrnVehicleManager.h"
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"                          // CGS_ASSERT
@@ -94,12 +95,9 @@ namespace Vehicle
 #define CGS_ARTIST_CGSENTITYID_H_FILE "..\\..\\..\\GameShared\\GameClasses\\SceneManager/CgsEntityId.h"
     // The remote driver's steering counts HALF as much as the local driver's when the two records
     // are merged (`fmadds f0, remoteSteer, 0.5, localSteer`, 0x825EA274).
-    static const f32 KF_MERGED_STEERING_REMOTE_SCALE = 0.5f;    // flt_82001DA0
 
     // The merged steering is clamped back into the control range afterwards (two fsel clamps,
     // 0x825EA2A0..0x825EA2D4).
-    static const f32 KF_MERGED_STEERING_MIN = -1.0f;            // flt_820037C8
-    static const f32 KF_MERGED_STEERING_MAX =  1.0f;            // flt_82001C98
 
     // "No vehicle to merge" -- the sentinel BrnNetworkDriverControls::Clear @0x82581200 seeds into
     // miVehicleIDToMerge (`stb -1, 0x38(r3)`), read back here with `lbz ; extsb ; cmpwi -1`.
@@ -108,7 +106,6 @@ namespace Vehicle
     // The normal-stress the horn takedown commits with (flt_820138DC, 0x8263D158). It is a pure
     // constant here: InstantTakedown consumes lfNormalStressSq for nothing (see its body's note),
     // so this value never reaches the crash.
-    static const f32 KF_HORN_TAKEDOWN_NORMAL_STRESS_SQ = 50.0f; // flt_820138DC
 
     // The debug-log category bit DoHornTakedowns gates its one log line on
     // (`CgsDev::Message::gxMessageFilterFlags & 1`, 0x8263D01C).
@@ -213,8 +210,8 @@ namespace Vehicle
             // 0x825EA258..0x825EA274 -- local steering plus HALF the remote's, then the two fsel clamps
             // (DWARF calls rw::math::fpu::Clamp<float>, rw::math::fpu::Max<float> x3).
             lPlayerDriverControls.mfSteering = rw::math::fpu::Clamp<f32>(
-                lpRemoteDriverControls->mfSteering * KF_MERGED_STEERING_REMOTE_SCALE + lPlayerDriverControls.mfSteering,
-                KF_MERGED_STEERING_MIN, KF_MERGED_STEERING_MAX);
+                lpRemoteDriverControls->mfSteering * KI_REMOTE_CONTROL_DAMPENING + lPlayerDriverControls.mfSteering,
+                -1.0f, 1.0f);
 
             maRaceCarDrivers[lpControls->miVehicleID].Update(&lPlayerDriverControls);   // 0x825EA270..0x825EA318
         }
@@ -453,7 +450,7 @@ namespace Vehicle
                         MakeRaceCarEntityId_BRNVEHICLEMANAGERDRIVERARMS(static_cast<u32>(liPlayerRaceCarIndex)),
                         lvWorldUp,                           // v1: world up
                         maRaceCarVehicles[liNearestRaceCarIndex].GetPosition(),       // v2
-                        KF_HORN_TAKEDOWN_NORMAL_STRESS_SQ,                            // f1
+                        50.0f,                            // f1
                         lpRequestOutputInterface,
                         lpManagerOutputInterface,
                         lpVehicleOutputInterface,

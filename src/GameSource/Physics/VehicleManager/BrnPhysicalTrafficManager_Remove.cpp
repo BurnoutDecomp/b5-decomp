@@ -81,7 +81,6 @@ namespace
     // BrnVehicleConstants.h reproduces KU_ENTITYTYPE_TRAFFIC_VEHICLE.
     const u32 KU_ENTITYTYPE_PHYSICS_VEHICLE = 12u;
 
-    const f32 KF_ZERO                  = 0.0f;      // flt_82001CC0
 }
 
 namespace BrnPhysics
@@ -216,7 +215,7 @@ namespace Vehicle
         // slot is handed back). Both posts carry the same handling-body id.
         lpDeformationInterface->DeactivateDeformationModel(
                 static_cast<u64>(lTrafficBodyID),
-                KF_ZERO,
+                0.0f,
                 static_cast<Deformation::DeformationResetType>(-1));
         lpDeformationInterface->RemoveDeformationModel(static_cast<u64>(lTrafficBodyID));
 
@@ -533,10 +532,10 @@ namespace Vehicle
         lvfMass = lfMass * (1.0f / 12.0f);
 
         lInertia.SetInverseMass(1.0f / lfMass);
-        lInertia.SetMaxLinearVelocity(2000.0f);    // 0x8208F640
-        lInertia.SetMaxAngularVelocity(5.0f);      // 0x8200426C
-        lInertia.SetLinearDrag(0.0f);
-        lInertia.SetAngularDrag(0.0f);
+        lInertia.SetMaxLinearVelocity(kfTrafficVehicleDefaultMaxLinearDisplacement);
+        lInertia.SetMaxAngularVelocity(kfTrafficVehicleDefaultMaxAngularDisplacement);
+        lInertia.SetLinearDrag(kfTrafficVehicleDefaultLinearDrag);
+        lInertia.SetAngularDrag(kfTrafficVehicleDefaultAngularDrag);
 
         lInertialTensor.GetX() = rw::math::vpu::GetVecFloat_One() / (lvfMass * (lBoxExtent.GetY() * lBoxExtent.GetY() + lBoxExtent.GetZ() * lBoxExtent.GetZ()));
         lInertialTensor.GetY() = rw::math::vpu::GetVecFloat_One() / (lvfMass * (lBoxExtent.GetX() * lBoxExtent.GetX() + lBoxExtent.GetZ() * lBoxExtent.GetZ()));
@@ -667,7 +666,7 @@ namespace Vehicle
                         lpBody->GetTransform(),
                         lpBody->GetLinearVelocity(),
                         lpBody->GetAngularVelocity(),
-                        KF_ZERO,
+                        0.0f,
                         static_cast<Deformation::DeformationResetType>(-1),
                         false);
             }

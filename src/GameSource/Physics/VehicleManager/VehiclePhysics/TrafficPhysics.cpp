@@ -143,10 +143,6 @@ namespace Vehicle
     // RE-NAMED 2026-08-09 (crash/shunt wave): the gate's operand is splat(mpAttribs Mass .x)
     // -- the SAME +0x70 lane UpdateCrashing's mass regime reads -- vs flt_82019638 == 5000.0.
     // It is a heavy-vehicle MASS gate, not a speed gate.
-    static const f32 KF_TRAFFIC_CONTROL_HALVE_MASS = 5000.0f;   // flt_82019638
-    static const f32 KF_FREAKOUT_SPINOUT_TIMEOUT    = 4.0f;   // SPIN_OUT times out at 4.0s
-    static const f32 KF_FREAKOUT_TURNROLL_MAX       = 2.0f;   // TURN_AND_ROLL window <= 2.0s
-    static const f32 KF_FREAKOUT_SEVERITY_GATE      = 0.5f;   // entry gated on control-severity > 0.5
 
     // ---------------------------------------------------------------------------------------------
     // Construct  @0x8262E980  (154 instructions)
@@ -342,7 +338,7 @@ namespace Vehicle
         {
             const f32 lfMass =
                 mpAttribs->mBaseAttribs.mvMass_TimeForFullBrakeRecip_MaxSpeed_DownForce.mV.x;
-            if (lfMass > KF_TRAFFIC_CONTROL_HALVE_MASS)          // vcmpgtfp vs 5000.0
+            if (lfMass > 5000.0f)          // vcmpgtfp vs 5000.0
             {
                 lCopy.mfGas *= 0.5f;                             // flt_82001DA0
                 if (mEngine.GetGear() == 0)               // lwz 0xFC0 == 0 (rev/neutral)
@@ -366,7 +362,7 @@ namespace Vehicle
             // Entry (asm 0x826397F8..0x82639898): the severity channel is the COPY's
             // mfHandBrake (+0xC -- the traffic driver packs its severity there); the direction
             // handed to SetFreakedOut is the COPY's mfSteering (var_80 == copy+0x10).
-            if (lCopy.mfHandBrake > KF_FREAKOUT_SEVERITY_GATE)   // fcmpu vs 0.5
+            if (lCopy.mfHandBrake > 0.5f)   // fcmpu vs 0.5
             {
                 const u32 luDraw = mRandom.RandomUInt();
                 SetFreakedOut(lCopy.mfSteering,
@@ -404,7 +400,7 @@ namespace Vehicle
                 const VecFloat lAggregateValue(KF_TURNROLL_WHEEL_FRICTION);
                 mvfWheelFrictionLinearMultiplier = lAggregateValue;
             }
-            if (mfFreakOutTime < KF_FREAKOUT_TURNROLL_MAX)       // fcmpu vs 2.0 [flt_82001D9C]
+            if (mfFreakOutTime < 2.0f)       // fcmpu vs 2.0 [flt_82001D9C]
                 lCopy.mfGas = 1.0f;
             lfNewFreakOutTime = mfFreakOutTime + lfTimeStep;
             break;
@@ -412,7 +408,7 @@ namespace Vehicle
         case E_FREAK_OUT_STATE_SPIN_OUT:
             // asm 0x826396E0..0x82639728: times out at 4.0 s; steer to the freak-out direction
             // with gas AND brake pinned to 1 (not "throttle+steer" as the old slice had it).
-            if (mfFreakOutTime > KF_FREAKOUT_SPINOUT_TIMEOUT)    // fcmpu vs 4.0 [flt_8208FA0C]
+            if (mfFreakOutTime > 4.0f)    // fcmpu vs 4.0 [flt_8208FA0C]
                 mu8FreakOutState = E_FREAK_OUT_STATE_OFF;
             lCopy.mfSteering = mfFreakOutDirection;
             lCopy.mfBrake    = 1.0f;

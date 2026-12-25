@@ -751,7 +751,7 @@ namespace BrnAI
                 CgsDev::PerfMonCpu::StartMonitor(miUpdateBehaviourPM);   // ARTIST 0x8279AF6C
                 UpdateBehaviour(lfTimeStep, lpPlayerCar);
                 CgsDev::PerfMonCpu::StopMonitor(miUpdateBehaviourPM);    // ARTIST 0x8279AF84
-                mfInvulnerableTime = 2.0f;  // 0x1D0C (flt_820C41F4)
+                mfInvulnerableTime = BrnWorld::KF_RACE_CAR_POST_RESET_INVULNERABLE_TIME;  // 0x1D0C
             }
             else
             {

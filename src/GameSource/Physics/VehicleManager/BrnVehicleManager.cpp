@@ -1,6 +1,8 @@
 // ARTIST compiled this unit through the nested CgsBitArray.h include (its BitArray asserts name
 // containers\./CgsBitArray.h, e.g. VehicleManager::RecordNetworkRaceCarsAddedForCollision 0x825C7EA8): see CgsBitArray.h.
+#ifndef CGS_ARTIST_CGSBITARRAY_NESTED_INCLUDE
 #define CGS_ARTIST_CGSBITARRAY_NESTED_INCLUDE
+#endif
 // Order from ARTIST's second physics unity (0x82CD1528..0x82CD1600): the shared run ends with the joint limit and the traffic vehicle's
 // constant, then BrnWorldSurfaceConstants.h's, then CgsLineTests.h's, and only then the car classes of BrnVehicleManager.h.
 #include "GameSource/World/BrnWorldSharedConstants.h"
@@ -30,6 +32,8 @@
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/BrnVehicleManager.cpp"
 #define CGS_ARTIST_BRNVEHICLEMANAGER_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/BrnPhysicalTrafficManager.cpp"
 #include <cmath>    // std::fabs
+#include "GameSource/Physics/VehicleManager/BrnVehicleImpactConstants.h"
+#include "GameSource/Physics/VehicleManager/BrnVehicleManagerConstants.h"   // the file-scope scalars (DWARF BrnVehicleManager.cpp:85..:247)
 #include "SDKs/XboxMath/XMVectorACos.h"   // XboxMath::XMVectorACos (X360 0x821F0980), the angle between the cars
 #include <cstddef>  // offsetof (layout asserts)
 #define CGS_ARTIST_VEHICLEPHYSICS_H_FILE "..\\..\\..\\GameSource\\Physics/VehicleManager/VehiclePhysics/VehiclePhysics.h"
@@ -267,7 +271,7 @@ namespace Vehicle
             // The aggressor is still the -1 it was set to above: ARTIST reads the elements in front of the two arrays (0x826437A8 / 0x826437D8).
             if (mePlayerActiveRaceCarIndex == lInfo.meAggressorActiveRaceCarIndex)
             {
-                if (mafOtherGrindingPlayerDurationSeconds[mePlayerActiveRaceCarIndex] >= 1.0f)
+                if (mafOtherGrindingPlayerDurationSeconds[mePlayerActiveRaceCarIndex] >= KF_GRIND_SECONDS_TO_MESSAGE)
                 {
                     BrnGameState::GameStateModuleIO::VehicleImpactEvent lVehicleImpactEvent;
                     lVehicleImpactEvent.meImpactType = E_IMPACT_GRINDING;
@@ -275,7 +279,7 @@ namespace Vehicle
                     lVehicleImpactEvent.meVictimActiveRaceCarIndex = lInfo.meVictimActiveRaceCarIndex;
                     lpGameEventQueue->AddEventSafe(&lVehicleImpactEvent, BrnGameState::GameStateModuleIO::VehicleImpactEvent::mseType, sizeof(lVehicleImpactEvent));
                 }
-                else if (mafRubbingDurationSeconds[mePlayerActiveRaceCarIndex] >= 0.8f)
+                else if (mafRubbingDurationSeconds[mePlayerActiveRaceCarIndex] >= KF_RUBBING_SECONDS_TO_MESSAGE)
                 {
                     BrnGameState::GameStateModuleIO::VehicleImpactEvent lVehicleImpactEvent;
                     lVehicleImpactEvent.meImpactType = E_IMPACT_RUBBING;
@@ -1682,7 +1686,6 @@ namespace Vehicle
 
     // flt_82004A20 -- the budget every one of the thirty passes in f1 (`lfs f22, flt_82004A20` once,
     // then `fmr f1, f22` at all thirty call sites).
-    static const f32 KF_VMAN_PERFMON_BUDGET = 10.0f;
 
     s32 gs_iUpdateStuntOffencesPM            = KI_PERFMON_UNREGISTERED;   // dword_82F2A1A0
     s32 gs_iUpdateVehicleImpactsPM    = KI_PERFMON_UNREGISTERED;   // dword_82F2A14C
@@ -1799,70 +1802,70 @@ namespace Vehicle
     void VehicleManager::Construct()
     {
         gs_iUpdateStuntOffencesPM = CgsDev::PerfMonCpu::AddMonitor(
-            "VMan: Update Stunt Offences", CgsDev::E_PMP_12, false, KF_VMAN_PERFMON_BUDGET, true);
+            "VMan: Update Stunt Offences", CgsDev::E_PMP_12, false, 10.0f /* 0x82004A20 */, true);
         gs_iUpdateVehicleImpactsPM = CgsDev::PerfMonCpu::AddMonitor(
-            "VMan: Update Vehicle Impacts", CgsDev::E_PMP_12, false, KF_VMAN_PERFMON_BUDGET, true);
+            "VMan: Update Vehicle Impacts", CgsDev::E_PMP_12, false, 10.0f /* 0x82004A20 */, true);
         gs_iProcessAboveGroundLTsPM = CgsDev::PerfMonCpu::AddMonitor(
-            "VMan: Process Above Ground LTs", CgsDev::E_PMP_12, false, KF_VMAN_PERFMON_BUDGET, true);
+            "VMan: Process Above Ground LTs", CgsDev::E_PMP_12, false, 10.0f /* 0x82004A20 */, true);
         gs_iTractionLTsPM = CgsDev::PerfMonCpu::AddMonitor(
-            "VMan: Traction LTs", CgsDev::E_PMP_12, false, KF_VMAN_PERFMON_BUDGET, true);
+            "VMan: Traction LTs", CgsDev::E_PMP_12, false, 10.0f /* 0x82004A20 */, true);
         gs_iTractionGetLinesPM = CgsDev::PerfMonCpu::AddMonitor(
-            "        GetLines", CgsDev::E_PMP_12, false, KF_VMAN_PERFMON_BUDGET, true);
+            "        GetLines", CgsDev::E_PMP_12, false, 10.0f /* 0x82004A20 */, true);
         gs_iTractionLineTestsPM = CgsDev::PerfMonCpu::AddMonitor(
-            "        LineTests", CgsDev::E_PMP_12, false, KF_VMAN_PERFMON_BUDGET, true);
+            "        LineTests", CgsDev::E_PMP_12, false, 10.0f /* 0x82004A20 */, true);
         gs_iLineTestsBeginPM = CgsDev::PerfMonCpu::AddMonitor(
-            "           Begin", CgsDev::E_PMP_12, false, KF_VMAN_PERFMON_BUDGET, true);
+            "           Begin", CgsDev::E_PMP_12, false, 10.0f /* 0x82004A20 */, true);
         gs_iLineTestsRunStreamPM = CgsDev::PerfMonCpu::AddMonitor(
-            "           RunStream", CgsDev::E_PMP_12, false, KF_VMAN_PERFMON_BUDGET, true);
+            "           RunStream", CgsDev::E_PMP_12, false, 10.0f /* 0x82004A20 */, true);
         gs_iLineTestsFinishPM = CgsDev::PerfMonCpu::AddMonitor(
-            "           Finish", CgsDev::E_PMP_12, false, KF_VMAN_PERFMON_BUDGET, true);
+            "           Finish", CgsDev::E_PMP_12, false, 10.0f /* 0x82004A20 */, true);
         gs_iLineTestsEndPM = CgsDev::PerfMonCpu::AddMonitor(
-            "           End", CgsDev::E_PMP_12, false, KF_VMAN_PERFMON_BUDGET, true);
+            "           End", CgsDev::E_PMP_12, false, 10.0f /* 0x82004A20 */, true);
         gs_iTractionProcessResultsPM = CgsDev::PerfMonCpu::AddMonitor(
-            "        ProcessResults", CgsDev::E_PMP_12, false, KF_VMAN_PERFMON_BUDGET, true);
+            "        ProcessResults", CgsDev::E_PMP_12, false, 10.0f /* 0x82004A20 */, true);
         gs_iTractionTrafficPM = CgsDev::PerfMonCpu::AddMonitor(
-            "        Traffic", CgsDev::E_PMP_12, false, KF_VMAN_PERFMON_BUDGET, true);
+            "        Traffic", CgsDev::E_PMP_12, false, 10.0f /* 0x82004A20 */, true);
         gs_iCrashFatalPM = CgsDev::PerfMonCpu::AddMonitor(
-            "VMan: Crash Fatal", CgsDev::E_PMP_12, false, KF_VMAN_PERFMON_BUDGET, true);
+            "VMan: Crash Fatal", CgsDev::E_PMP_12, false, 10.0f /* 0x82004A20 */, true);
         gs_iUpdateRaceCarsPM = CgsDev::PerfMonCpu::AddMonitor(
-            "VMan: Update Race Cars", CgsDev::E_PMP_12, false, KF_VMAN_PERFMON_BUDGET, true);
+            "VMan: Update Race Cars", CgsDev::E_PMP_12, false, 10.0f /* 0x82004A20 */, true);
         gs_iUpdateDriversPM = CgsDev::PerfMonCpu::AddMonitor(
-            "        Drivers", CgsDev::E_PMP_12, false, KF_VMAN_PERFMON_BUDGET, true);
+            "        Drivers", CgsDev::E_PMP_12, false, 10.0f /* 0x82004A20 */, true);
         gs_iUpdateVehiclesPM = CgsDev::PerfMonCpu::AddMonitor(
-            "        Vehicles", CgsDev::E_PMP_12, false, KF_VMAN_PERFMON_BUDGET, true);
+            "        Vehicles", CgsDev::E_PMP_12, false, 10.0f /* 0x82004A20 */, true);
         if (gs_iVPhysUpdatePM < 0)
             gs_iVPhysUpdatePM = CgsDev::PerfMonCpu::AddMonitor(
-                "          VPhys::Update", CgsDev::E_PMP_12, false, KF_VMAN_PERFMON_BUDGET, true);
+                "          VPhys::Update", CgsDev::E_PMP_12, false, 10.0f /* 0x82004A20 */, true);
         if (gs_iVPhysSwitchAttribsPM < 0)
             gs_iVPhysSwitchAttribsPM = CgsDev::PerfMonCpu::AddMonitor(
-                "            Switch Attribs", CgsDev::E_PMP_12, false, KF_VMAN_PERFMON_BUDGET, true);
+                "            Switch Attribs", CgsDev::E_PMP_12, false, 10.0f /* 0x82004A20 */, true);
         if (gs_iVPhysUpdateCrashingPM < 0)
             gs_iVPhysUpdateCrashingPM = CgsDev::PerfMonCpu::AddMonitor(
-                "            Update Crashing", CgsDev::E_PMP_12, false, KF_VMAN_PERFMON_BUDGET, true);
+                "            Update Crashing", CgsDev::E_PMP_12, false, 10.0f /* 0x82004A20 */, true);
         if (gs_iVPhysUpdateAirRamsPM < 0)
             gs_iVPhysUpdateAirRamsPM = CgsDev::PerfMonCpu::AddMonitor(
-                "            Update Air Rams", CgsDev::E_PMP_12, false, KF_VMAN_PERFMON_BUDGET, true);
+                "            Update Air Rams", CgsDev::E_PMP_12, false, 10.0f /* 0x82004A20 */, true);
         if (gs_iVPhysUpdateSpinPM < 0)
             gs_iVPhysUpdateSpinPM = CgsDev::PerfMonCpu::AddMonitor(
-                "            Update Spin", CgsDev::E_PMP_12, false, KF_VMAN_PERFMON_BUDGET, true);
+                "            Update Spin", CgsDev::E_PMP_12, false, 10.0f /* 0x82004A20 */, true);
         if (gs_iVPhysUpdateDrivingPM < 0)
             gs_iVPhysUpdateDrivingPM = CgsDev::PerfMonCpu::AddMonitor(
-                "            Update Driving", CgsDev::E_PMP_12, false, KF_VMAN_PERFMON_BUDGET, true);
+                "            Update Driving", CgsDev::E_PMP_12, false, 10.0f /* 0x82004A20 */, true);
         if (gs_iVPhysUpdateLVPM < 0)
             gs_iVPhysUpdateLVPM = CgsDev::PerfMonCpu::AddMonitor(
-                "            Update LV", CgsDev::E_PMP_12, false, KF_VMAN_PERFMON_BUDGET, true);
+                "            Update LV", CgsDev::E_PMP_12, false, 10.0f /* 0x82004A20 */, true);
         gs_iRBChangePM = CgsDev::PerfMonCpu::AddMonitor(
-            "        RB Change", CgsDev::E_PMP_12, false, KF_VMAN_PERFMON_BUDGET, true);
+            "        RB Change", CgsDev::E_PMP_12, false, 10.0f /* 0x82004A20 */, true);
         gs_iAfterTouchPM = CgsDev::PerfMonCpu::AddMonitor(
-            "        AfterTouch", CgsDev::E_PMP_12, false, KF_VMAN_PERFMON_BUDGET, true);
+            "        AfterTouch", CgsDev::E_PMP_12, false, 10.0f /* 0x82004A20 */, true);
         gs_iUpdateTrafficPM = CgsDev::PerfMonCpu::AddMonitor(
-            "VMan: Update Traffic", CgsDev::E_PMP_12, false, KF_VMAN_PERFMON_BUDGET, true);
+            "VMan: Update Traffic", CgsDev::E_PMP_12, false, 10.0f /* 0x82004A20 */, true);
         gs_iUpdateAggressiveDrivingPM = CgsDev::PerfMonCpu::AddMonitor(
-            "VMan: Update Aggressive Driving", CgsDev::E_PMP_12, false, KF_VMAN_PERFMON_BUDGET, true);
+            "VMan: Update Aggressive Driving", CgsDev::E_PMP_12, false, 10.0f /* 0x82004A20 */, true);
         gs_iUpdateCrashesPM = CgsDev::PerfMonCpu::AddMonitor(
-            "VMan: Update Crashes", CgsDev::E_PMP_12, false, KF_VMAN_PERFMON_BUDGET, true);
+            "VMan: Update Crashes", CgsDev::E_PMP_12, false, 10.0f /* 0x82004A20 */, true);
         gs_iUpdatePassBysPM = CgsDev::PerfMonCpu::AddMonitor(
-            "VMan: Update PassBys", CgsDev::E_PMP_12, false, KF_VMAN_PERFMON_BUDGET, true);
+            "VMan: Update PassBys", CgsDev::E_PMP_12, false, 10.0f /* 0x82004A20 */, true);
 
         mePrepareStage = 0;   // +0  (stw r30, 0(r31))
         meReleaseStage = 3;   // +4  (stw r24, 4(r31))
@@ -1960,7 +1963,7 @@ namespace Vehicle
         mfAIMaxSteeringOverrideTimeShunt      = 0.7f;    // +171524
         mfPlayerSlamForceScale                = 0.25f;   // +171528
         mfAISlamForceScale                    = 0.25f;   // +171532
-        mfMaxSlamClosingXSpeed                = 16.0f;   // +171536
+        mfMaxSlamClosingXSpeed                = KF_MAX_SLAM_CLOSING_SPEED;   // +171536
         mfMinSecondsBetweenImpacts            = 0.3f;    // +171540
         mfMinAmountOfSlamForce                = 0.2f;    // +171544
         mfMinAmountOfShuntForce               = 0.25f;   // +171548
@@ -1973,25 +1976,25 @@ namespace Vehicle
 
         mfBaseSlamMagnitude                    = 3.0f;    // +171556
         mfBaseShuntMagnitude                   = 22.5f;   // +171560
-        mfTBoneTakedownMaxAngle                = 35.0f;   // +171564
-        mfTBoneTakedownSpeed                   = 30.0f;   // +171568
-        mfMaxShuntAngle                        = 25.0f;   // +171572
-        mfMinNudgeSpeed                        = 8.0f;    // +171576
-        mfMinShuntSpeed                        = 12.0f;   // +171580
-        mfFatalShuntSpeed                      = 140.0f;  // +171584
-        mfSlamDecayRate                        = 0.13f;   // +171588
-        mfSlamEffectMinMagnitude               = 0.4f;    // +171592
-        mfSlamEffectMaxMagnitude               = 2.0f;    // +171596
-        mfMinShuntMagnitude                    = 0.2f;    // +171600
-        mfMaxShuntMagnitude                    = 0.4f;    // +171604
-        mfMinShuntBackwardsMagnitude           = 0.3f;    // +171608
-        mfMaxShuntBackwardsMagnitude           = 0.75f;   // +171612
-        mfMinTradingPaintSpeed                 = 0.8f;    // +171616
-        mfFatalSlamSpeed                       = 140.0f;  // +171620
-        mfFatalHitCrashingCarSpeed             = 50.0f;   // +171624
-        mfMaxHeadToHeadAngle                   = 45.0f;   // +171628
-        mfMinHeadToHeadSpeed                   = 40.0f;   // +171632
-        mfMinHeadToHeadIndividualSpeed         = 40.0f;   // +171636
+        mfTBoneTakedownMaxAngle                = KF_TBONE_TAKEDOWN_MAX_ANGLE;   // +171564
+        mfTBoneTakedownSpeed                   = KF_TBONE_TAKEDOWN_SPEED;   // +171568
+        mfMaxShuntAngle                        = KF_MAX_SHUNT_ANGLE;   // +171572
+        mfMinNudgeSpeed                        = KF_MIN_NUDGE_SPEED;    // +171576
+        mfMinShuntSpeed                        = KF_MIN_SHUNT_SPEED;   // +171580
+        mfFatalShuntSpeed                      = KF_FATAL_SHUNT_SPEED;  // +171584
+        mfSlamDecayRate                        = KF_SLAM_DECAY_RATE;   // +171588
+        mfSlamEffectMinMagnitude               = KF_SLAM_EFFECT_MIN_MAGNITUDE;    // +171592
+        mfSlamEffectMaxMagnitude               = KF_SLAM_EFFECT_MAX_MAGNITUDE;    // +171596
+        mfMinShuntMagnitude                    = KF_MIN_SHUNT_MAGNITUDE;    // +171600
+        mfMaxShuntMagnitude                    = KF_MAX_SHUNT_MAGNITUDE;    // +171604
+        mfMinShuntBackwardsMagnitude           = KF_MIN_SHUNT_BACKWARDS_MAGNITUDE;    // +171608
+        mfMaxShuntBackwardsMagnitude           = KF_MAX_SHUNT_BACKWARDS_MAGNITUDE;   // +171612
+        mfMinTradingPaintSpeed                 = KF_MIN_TRADING_PAINT_SPEED;    // +171616
+        mfFatalSlamSpeed                       = KF_FATAL_SLAM_SPEED;  // +171620
+        mfFatalHitCrashingCarSpeed             = KF_FATAL_HIT_CRASHING_CAR_SPEED;   // +171624
+        mfMaxHeadToHeadAngle                   = KF_MAX_HEAD_TO_HEAD_ANGLE;   // +171628
+        mfMinHeadToHeadSpeed                   = KF_MIN_HEAD_TO_HEAD_SPEED;   // +171632
+        mfMinHeadToHeadIndividualSpeed         = KF_MIN_HEAD_TO_HEAD_INDIVIDUAL_SPEED;   // +171636
         mfAngleForVerticleTakedown             = 60.0f;   // +171640
         mfCrashingAICollisionCrashThresholdMPH = 50.0f;   // +172208
         mfHeadOnWorldCrashThreshold            = 40.5f;   // +172212
@@ -2015,14 +2018,14 @@ namespace Vehicle
         miCarBoost                             = 0;       // +172340
         meCarType                              = 3;       // +172344
         meCurrentGameModeType                  = -1;      // +172380
-        mfCarStatStrengthSlamMax               = 2.0f;    // +172384
-        mfCarrStatStrengthSlamMin              = 0.5f;    // +172388
-        mfCarStatStrengthShuntMax              = 2.0f;    // +172392
-        mfCarrStatStrengthShuntMin             = 0.05f;   // +172396
-        mfCarStatStrengthBeingSlammedMax       = 2.0f;    // +172400
-        mfCarStatStrengthBeingSlammedMin       = 0.5f;    // +172404
-        mfCarStatStrengthBeingShuntedMax       = 2.0f;    // +172408
-        mfCarrStatStrengthBeingShuntedMin      = 0.05f;   // +172412
+        mfCarStatStrengthSlamMax               = KF_CARSTAT_STRENGTH_SLAMMAX;    // +172384
+        mfCarrStatStrengthSlamMin              = KF_CARRSTAT_STRENGTH_SLAMMIN;    // +172388
+        mfCarStatStrengthShuntMax              = KF_CARSTAT_STRENGTH_SHUNTMAX;    // +172392
+        mfCarrStatStrengthShuntMin             = KF_CARRSTAT_STRENGTH_SHUNTMIN;   // +172396
+        mfCarStatStrengthBeingSlammedMax       = KF_CARSTAT_STRENGTH_BEINGSLAMMEDMAX;    // +172400
+        mfCarStatStrengthBeingSlammedMin       = KF_CARSTAT_STRENGTHB_EINGSLAMMEDMIN;    // +172404
+        mfCarStatStrengthBeingShuntedMax       = KF_CARSTAT_STRENGTHB_EINGSHUNTEDMAX;    // +172408
+        mfCarrStatStrengthBeingShuntedMin      = KF_CARRSTAT_STRENGTH_BEINGSHUNTEDMIN;   // +172412
 
         // +172416 / +172420. The DWARF types these `const SimpleVehiclePhysics*`; they are modelled
         // as u32 slots so the 16-aligned normal below keeps its asm-proven +172432 seat. Construct
@@ -2048,7 +2051,7 @@ namespace Vehicle
         // console asserts its handle immediately (BrnVehicleManager.cpp:778, `li r5, 0x30A`), which
         // is where the member's DWARF name came from.
         miRaceCarWorldContactValidationPM = CgsDev::PerfMonCpu::AddMonitor(
-            "PHYS ValidateRCWorldContact", CgsDev::E_PMP_6, false, KF_VMAN_PERFMON_BUDGET, true);
+            "PHYS ValidateRCWorldContact", CgsDev::E_PMP_6, false, 10.0f /* 0x82004A20 */, true);
         CGS_ASSERT_AT(miRaceCarWorldContactValidationPM >= 0,
                    "miRaceCarWorldContactValidationPM >= 0", CGS_ARTIST_FILE, 778);
 
@@ -3466,7 +3469,7 @@ namespace Vehicle
 #include "GameShared/GameClasses/SceneManager/CgsSceneManagerIO.h"             // SceneManagerIO::InputBuffer_Update::GetInSceneUpdateInterface (@0x825BD8C0, write-lock twin)
 #include "GameShared/GameClasses/SceneManager/CgsSceneManagerIO_SceneUpdate.h" // InSceneUpdateInterface::mAddToCacheQueue (X360 +0xC4930)
 #include "GameShared/GameClasses/SceneManager/CacheManager/CgsTriangleCacheManagerIO.h" // TriangleCacheManagerIO::InEventAddToCache (8 bytes)
-#include "GameSource/Physics/VehicleManager/BrnVehicleConstants.h"             // KF_TRIANGLE_CACHE_SPHERE_RADIUS
+#include "GameSource/Physics/VehicleManager/BrnVehicleConstants.h"
 #include "GameSource/Physics/VehicleManager/BrnPhysicalTrafficManager.h"       // the traffic arm of UpdateTriangleCache
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/RaceCarPhysics.h"   // GetHalfExtent / GetPosition
 #include "rw/math/vpu/vector3_operation.h"                                     // rw::math::vpu::MagnitudeSquared
@@ -3524,7 +3527,7 @@ namespace Vehicle
         {
             CgsSceneManager::TriangleCacheManagerIO::InEventAddToCache lEvent;
             lEvent.miCacheSlot         = liRaceCar;
-            lEvent.mfCacheSphereRadius = KF_TRIANGLE_CACHE_SPHERE_RADIUS;
+            lEvent.mfCacheSphereRadius = 5.0f;   // 0x8200426C
             lpSceneUpdate->mAddToCacheQueue.AddEvent(lEvent);
         }
 
@@ -3748,7 +3751,6 @@ namespace Vehicle
         // contact normal and the NEGATED stored crash normal that promotes a world/prop contact
         // to a fatal crash. FLAG: constant NAME proposed (no DWARF symbol for the literal); the
         // value and its use are asm-literal.
-        const f32 KF_FATAL_CRASH_NORMAL_DOT_THRESHOLD = 0.7f;
     }
 
     void VehicleManager::ProcessContactSpies(const ContactSpy::ContactSpyData* lpContactSpies,
@@ -3825,7 +3827,7 @@ namespace Vehicle
                     && (luOwnerB == BrnWorld::E_ENTITYTYPE_RACECAR              // 0x82646DCC
                         || luOwnerB == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE   // 0x82646DD4
                         || vpu::Dot(lSpy.mNormal, -lpCarA->GetNormalCausingCrash()) // 0x82646DE4..E18
-                               > KF_FATAL_CRASH_NORMAL_DOT_THRESHOLD))          // 0x82646E24 vcmpgtfp
+                               > 0.7f))          // 0x82646E24 vcmpgtfp
                 {
                     lpCarA->SetFatallyCrashing();                               // 0x82646E38 stb 1,0x711
                 }
@@ -4002,15 +4004,6 @@ namespace
 {
     // The image constants this body reads (see the banner). Named rather than inlined so a
     // reviewer can check each against the dump, and so none of them can be mistaken for a guess.
-    const f32 KF_TWO                 = 2.0f;        // flt_82001D9C
-    const f32 KF_HALF                = 0.5f;        // flt_82001DA0
-    const f32 KF_NUM_WHEELS          = 4.0f;        // flt_8208FA0C -- the four-wheel mean divisor
-    const f32 KF_BOX_INERTIA_COEFF   = 1.0f / 12.0f;// flt_82094724 (0.0833333358f)
-    const f32 KF_SEAT_DRAG           = 1.0e-5f;     // flt_82004884 -- linear AND angular, at the seat
-    const f32 KF_SIM_DRAG            = 0.1f;        // flt_82004014 -- linear AND angular, in the sim
-    const f32 KF_MAX_LINEAR_VELOCITY = 120000.0f;   // stru_8208F630
-    const f32 KF_MAX_ANGULAR_VELOCITY= 30.0f;       // flt_82004F5C
-    const f32 KF_SIM_INERTIA_SCALE   = 1.2f;        // flt_82009B84 -- the sim's softer tensor
 
     inline Vector3 AbsPerLane(Vector3 lvValue)
     {
@@ -4117,11 +4110,11 @@ namespace Vehicle
 
                     CGS_ASSERT_AT(liWheel < 4, "liWheel < eNumWheels", CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_H_FILE, 257);
                     // `vspltw v13,v13,1` == lane .y of maWheelSpecs[i].mScale, halved.
-                    lafWheelRadii[liWheel] = KF_HALF * lpSpec->maWheelSpecs[liWheel].mScale.mV.v[1];
+                    lafWheelRadii[liWheel] = 0.5f * lpSpec->maWheelSpecs[liWheel].mScale.mV.v[1];
                 }
 
                 // `v125 = v125 * (1/4)` -- the VMX reciprocal expansion of a divide by 4.0f.
-                lvHandlingBodyOffset = lvHandlingBodyOffset / KF_NUM_WHEELS;
+                lvHandlingBodyOffset = lvHandlingBodyOffset / 4.0f;
 
                 // `vaddfp128 v0,v13,v125 ; stvx128 v0,r0,&attribs+0x20`
                 lVehicleAttribs.mBaseAttribs.mCOMOffset =
@@ -4131,12 +4124,12 @@ namespace Vehicle
             // ---- the solid-box inertia tensor (see the banner) -----------------------------
             const Vector3 lvBoxDimensions =
                 (rw::math::vpu::Add(lpSpec->mHandlingBodyDimensions,
-                                    AbsPerLane(lVehicleAttribs.mBaseAttribs.mCOMOffset))) * KF_TWO;
+                                    AbsPerLane(lVehicleAttribs.mBaseAttribs.mCOMOffset))) * 2.0f;
 
             // `lvx128 v0,&attribs+0x70 ; vspltw v0,v0,0` -- lane .x of the packed mass register.
             const f32 lfMass =
                 lVehicleAttribs.mBaseAttribs.mvMass_TimeForFullBrakeRecip_MaxSpeed_DownForce.mV.v[0];
-            const f32 lfCoeff = KF_BOX_INERTIA_COEFF * lfMass;
+            const f32 lfCoeff = (1.0f / 12.0f) * lfMass;
 
             const f32 lfXX = lvBoxDimensions.mV.v[0] * lvBoxDimensions.mV.v[0];
             const f32 lfYY = lvBoxDimensions.mV.v[1] * lvBoxDimensions.mV.v[1];
@@ -4153,10 +4146,10 @@ namespace Vehicle
             lvInverseInertia.mV.v[3] = 0.0f;
 
             rw::physics::Inertia lSeatInertia;
-            lSeatInertia.SetLinearDrag(KF_SEAT_DRAG);            // stfs -> block +0x20
-            lSeatInertia.SetAngularDrag(KF_SEAT_DRAG);           //         block +0x24
-            lSeatInertia.SetMaxLinearVelocity(KF_MAX_LINEAR_VELOCITY);   // block +0x18
-            lSeatInertia.SetMaxAngularVelocity(KF_MAX_ANGULAR_VELOCITY); // block +0x1C
+            lSeatInertia.SetLinearDrag(kfVehicleDefaultLinearDrag);            // stfs -> block +0x20
+            lSeatInertia.SetAngularDrag(kfVehicleDefaultAngularDrag);           //         block +0x24
+            lSeatInertia.SetMaxLinearVelocity(kfVehicleDefaultMaxLinearVelocity);   // block +0x18
+            lSeatInertia.SetMaxAngularVelocity(kfVehicleDefaultMaxAngularVelocity); // block +0x1C
             lSeatInertia.SetInverseMass(1.0f / lfMass);          //         block +0x10
             // Sets +0x00 AND recomputes +0x14 as 1/min(diag) -- which is exactly the console's
             // `stvx128 v126 ; fcmpu/blt/fmr min-of-three ; fdivs 1.0f ; stfs +0x14` pair.
@@ -4164,9 +4157,9 @@ namespace Vehicle
 
             // ---- the simulation copy: a softer tensor and 10,000x the drag ------------------
             rw::physics::Inertia lSimInertia = lSeatInertia;
-            lSimInertia.SetInverseInertia(lvInverseInertia * KF_SIM_INERTIA_SCALE);
-            lSimInertia.SetLinearDrag(KF_SIM_DRAG);
-            lSimInertia.SetAngularDrag(KF_SIM_DRAG);
+            lSimInertia.SetInverseInertia(lvInverseInertia * 1.2f);
+            lSimInertia.SetLinearDrag(0.1f);
+            lSimInertia.SetAngularDrag(0.1f);
 
             // ---- post the body into the simulation request channel -------------------------
             // Its ONLY consumer is PhysicsModule::BridgeVehicleManagerToSimulation_PostScene
@@ -4613,7 +4606,6 @@ namespace Vehicle
         // flt_82004014 == 0.1f (read from the image). How long an allocated RaceCarCrashData slot
         // stays live before UpdateCrashes frees it. FLAG: constant NAME proposed (no DWARF symbol
         // for the literal); the value and its use are asm-literal.
-        const f32 KF_RACE_CAR_CRASH_DATA_LIFETIME = 0.1f;
     }
 
     void VehicleManager::UpdateCrashes(f32 lfSimTimerTimeStep)
@@ -4624,7 +4616,7 @@ namespace Vehicle
         {
             maRaceCarCrashes[liIndex].mfTimeSinceImpact =
                 lfSimTimerTimeStep + maRaceCarCrashes[liIndex].mfTimeSinceImpact;
-            if (maRaceCarCrashes[liIndex].mfTimeSinceImpact > KF_RACE_CAR_CRASH_DATA_LIFETIME)
+            if (maRaceCarCrashes[liIndex].mfTimeSinceImpact > KF_CRASH_DEBOUNCE_TIME)
             {
                 mUsedRaceCarCrashesList.UnSetBit(static_cast<u32>(liIndex));       // 0x825EA770..0x825EA784 andc ; stdx
             }
@@ -4717,7 +4709,6 @@ namespace Vehicle
     // image). DWARF BrnVehicleManager.cpp:223 names the constant
     // KF_WHEEL_ANGLE_IN_CAR_SELECT_SCALE; the meStationaryPlayerWheelAngle == 0 arm uses
     // the NEGATED value from a local literal (asm 0x82645F00 lfs flt_8209D0D4 == -1.3f).
-    static const f32 KF_WHEEL_ANGLE_IN_CAR_SELECT_SCALE = 1.3f;
 
     // rodata 0x8208F5F4 == 0.01745329238f (pi/180). The console reaches it as
     // `lfs -0x3E0(&flt_8208F9D4)`; the DWARF hint spells the operation rw::math::vpu::DegToRad.
@@ -4725,8 +4716,6 @@ namespace Vehicle
     // The handbrake-turn crash gate thresholds (both image-read):
     //   flt_8208F9D4 = 20.0f  -- minimum speed for the "sliding, not driving" crash test
     //   flt_82001DA0 = 0.5f   -- cos-angle floor: dot(forward, velocity-dir) below this crashes
-    static const f32 KF_HANDBRAKE_CRASH_MIN_SPEED   = 20.0f;
-    static const f32 KF_HANDBRAKE_CRASH_MAX_COS_DOT = 0.5f;
 
     // ------------------------------------------------------------------------------------
     // IsRaceCarCrashing  @0x825B5690  (30 insns)
@@ -5047,17 +5036,20 @@ namespace Vehicle
             mbIsOnlineGameMode = lbIsOnlineGameMode;
             if (lbIsOnlineGameMode)
             {
-                mfMinShuntMagnitude = 0.4f;    // flt_8200473C
-                mfMaxShuntMagnitude = 0.6f;    // flt_82004D00
+                mfSlamEffectMinMagnitude = KF_ONLINE_SLAM_EFFECT_MIN_MAGNITUDE;
+                mfSlamEffectMaxMagnitude = KF_ONLINE_SLAM_EFFECT_MAX_MAGNITUDE;
+                mfMinShuntMagnitude      = KF_ONLINE_MIN_SHUNT_MAGNITUDE;
+                mfMaxShuntMagnitude      = KF_ONLINE_MAX_SHUNT_MAGNITUDE;
+                mfMaxSlamClosingXSpeed   = KF_ONLINE_MAX_SLAM_CLOSING_SPEED;
             }
             else
             {
-                mfMinShuntMagnitude = 0.2f;    // flt_82004744
-                mfMaxShuntMagnitude = 0.4f;    // flt_8200473C
+                mfSlamEffectMinMagnitude = KF_SLAM_EFFECT_MIN_MAGNITUDE;
+                mfSlamEffectMaxMagnitude = KF_SLAM_EFFECT_MAX_MAGNITUDE;
+                mfMinShuntMagnitude      = KF_MIN_SHUNT_MAGNITUDE;
+                mfMaxShuntMagnitude      = KF_MAX_SHUNT_MAGNITUDE;
+                mfMaxSlamClosingXSpeed   = KF_MAX_SLAM_CLOSING_SPEED;
             }
-            mfSlamEffectMaxMagnitude = 2.0f;   // flt_82001D9C
-            mfSlamEffectMinMagnitude = 0.4f;   // flt_8200473C
-            mfMaxSlamClosingXSpeed   = 16.0f;  // flt_82004000
         }
 
         // Deferred "crash the player next update" request (asm 0x82645224..0x82645298).
@@ -5129,11 +5121,11 @@ namespace Vehicle
 
             // vpu::Magnitude carries the console's zero-length guard (vsel on |v|^2 == 0);
             // the vendor rwmath de-models the VecFloat broadcast returns to scalar f32.
-            if (vpu::Magnitude(lCarVel) > KF_HANDBRAKE_CRASH_MIN_SPEED)
+            if (vpu::Magnitude(lCarVel) > 20.0f)
             {
                 if (vpu::Dot(vpu::Normalize(lCarDir),
                              vpu::Normalize(lCarVel))
-                        < KF_HANDBRAKE_CRASH_MAX_COS_DOT)
+                        < 0.5f)
                 {
                     ForceRaceCarCrash(lpRequestOutputInterface,
                                       lpVehicleManagerOutputInterface,
@@ -5429,12 +5421,6 @@ namespace Vehicle
     //     below this are flattened to pure horizontal ("wall") normals.
     namespace
     {
-        const f32 KF_MPS_TO_MPH                    = 2.236936330795288f; // KF_MPS_TO_MPH rodata @0x8208F820 (named X360 symbol; PS3 identical)
-        const f32 KF_NORMAL_ZERO_EPSILON           = 1.1920928955078125e-07f; // stru_8208F620 lane 0 == 0x34000000 == FLT_EPSILON
-        const f32 KF_UP_DOT_GROUND_NORMAL_MIN      = 0.8f;   // flt_8208F9C8 == 0x3F4CCCCD (the above-ground-plane gate)
-        const f32 KF_AABB_MARGIN_XY                = 0.1f;   // flt_82004014 == 0x3DCCCCCD (x/y lanes of the margin vector; the z lane is flt_82001CC0 == 0.0f)
-        const f32 KF_LATERAL_RECHECK_MARGIN        = 0.2f;   // flt_82004744 == 0x3E4CCCCD (the velocity-expanded lateral band)
-        const f32 KF_FINAL_ACCEPT_MAX_SPEED_MPH    = 25.0f;  // flt_82004FD8 (f29, shared with the clearance gate)
 
         // Per-lane finiteness of a normal's xyz (the console's vspltw + vcmpeqfp self-compare
         // triple, used four times in this body).
@@ -5768,9 +5754,9 @@ namespace Vehicle
 
         CGS_ASSERT_AT(IsValidVec3Lanes(lpInOutContact->mNormal),
                    "Normal invalid on entry to validate\n", CGS_ARTIST_FILE, 7430);                       // :7421
-        CGS_ASSERT_AT(fabsf(lpInOutContact->mNormal.mV.v[0]) > KF_NORMAL_ZERO_EPSILON
-                       || fabsf(lpInOutContact->mNormal.mV.v[1]) > KF_NORMAL_ZERO_EPSILON
-                       || fabsf(lpInOutContact->mNormal.mV.v[2]) > KF_NORMAL_ZERO_EPSILON,
+        CGS_ASSERT_AT(fabsf(lpInOutContact->mNormal.mV.v[0]) > rw::math::fpu::EPSILON
+                       || fabsf(lpInOutContact->mNormal.mV.v[1]) > rw::math::fpu::EPSILON
+                       || fabsf(lpInOutContact->mNormal.mV.v[2]) > rw::math::fpu::EPSILON,
                    "Normal zero on entry to validate\n", CGS_ARTIST_FILE, 7431);                          // :7422
 
 
@@ -5799,7 +5785,7 @@ namespace Vehicle
 
         // speed in MPH off the cached velocity magnitude (mNormLinearVelocityMag.w, car+0x1340
         // lane 3, m/s) -- distinct from the mfSpeedMPH read the final gate makes.
-        const f32 lfSpeedMph = lrCar.mNormLinearVelocityMag.mV.v[3] * KF_MPS_TO_MPH;
+        const f32 lfSpeedMph = lrCar.mNormLinearVelocityMag.mV.v[3] * krMPS2MPH;
 
         // ---- the contact's triangle, re-fetched from the car's cache window --------------------
         const u16 lu16TriangleIndex = lpInOutContact->mu16PrimitiveIndexB;   // +0x4A (the WORLD side)
@@ -5893,7 +5879,7 @@ namespace Vehicle
 
         // (b) the above-ground-test plane (car+0x570), when its normal is up-ish (dot > 0.8).
         const AboveGroundTestResult& lrAboveGround = *lrCar.GetAboveGroundTestResult();
-        if (vpu::Dot(lUpAxis, lrAboveGround.mIntersectionNormal) > KF_UP_DOT_GROUND_NORMAL_MIN)
+        if (vpu::Dot(lUpAxis, lrAboveGround.mIntersectionNormal) > 0.8f)
         {
             // The console re-reads mPointOnB here and asserts it against the register-cached
             // copy ("lPointOnOther == lpInOutContact->mPointOnB", :7598). Nothing between the
@@ -5957,11 +5943,11 @@ namespace Vehicle
 
         // upper = max + (0.1, 0.1, 0.0) + |disp| ; lower = min - (0.1, 0.1, 0.0) - |disp|
         // (margin lanes raw-word verified: x/y == flt_82004014, z == flt_82001CC0 == 0).
-        const f32 lfUpperX = lrCar.mDeformableAABB.mMax.mV.v[0] + KF_AABB_MARGIN_XY + fabsf(lfDispX);
-        const f32 lfUpperY = lrCar.mDeformableAABB.mMax.mV.v[1] + KF_AABB_MARGIN_XY + fabsf(lfDispY);
+        const f32 lfUpperX = lrCar.mDeformableAABB.mMax.mV.v[0] + 0.1f + fabsf(lfDispX);
+        const f32 lfUpperY = lrCar.mDeformableAABB.mMax.mV.v[1] + 0.1f + fabsf(lfDispY);
         const f32 lfUpperZ = lrCar.mDeformableAABB.mMax.mV.v[2] + 0.0f            + fabsf(lfDispZ);
-        const f32 lfLowerX = lrCar.mDeformableAABB.mMin.mV.v[0] - KF_AABB_MARGIN_XY - fabsf(lfDispX);
-        const f32 lfLowerY = lrCar.mDeformableAABB.mMin.mV.v[1] - KF_AABB_MARGIN_XY - fabsf(lfDispY);
+        const f32 lfLowerX = lrCar.mDeformableAABB.mMin.mV.v[0] - 0.1f - fabsf(lfDispX);
+        const f32 lfLowerY = lrCar.mDeformableAABB.mMin.mV.v[1] - 0.1f - fabsf(lfDispY);
         const f32 lfLowerZ = lrCar.mDeformableAABB.mMin.mV.v[2] - 0.0f            - fabsf(lfDispZ);
 
         // CONSOLE QUIRK REPRODUCED, raw-word verified: the three LOWER-bound compares all
@@ -5990,7 +5976,7 @@ namespace Vehicle
         else
         {
             // slow-ish cars keep out-of-AABB contacts too (mfSpeedMPH is a lane splat).
-            lbAccept = KF_FINAL_ACCEPT_MAX_SPEED_MPH > lrCar.GetSpeedMPH().GetFloat();
+            lbAccept = 25.0f > lrCar.GetSpeedMPH().GetFloat();
         }
 
         // ---- the velocity-expanded LATERAL recheck (always runs; can only REJECT) --------------
@@ -6002,13 +5988,13 @@ namespace Vehicle
         f32 lfBandLowerX;
         if (lfDispX > 0.0f)
         {
-            lfBandUpperX = lrCar.mDeformableAABB.mMax.mV.v[0] + KF_LATERAL_RECHECK_MARGIN + lfDispX;
-            lfBandLowerX = lrCar.mDeformableAABB.mMin.mV.v[0] - KF_LATERAL_RECHECK_MARGIN;
+            lfBandUpperX = lrCar.mDeformableAABB.mMax.mV.v[0] + KF_CULL_CONTACT_PADDING + lfDispX;
+            lfBandLowerX = lrCar.mDeformableAABB.mMin.mV.v[0] - KF_CULL_CONTACT_PADDING;
         }
         else if (0.0f > lfDispX)
         {
-            lfBandUpperX = lrCar.mDeformableAABB.mMax.mV.v[0] + KF_LATERAL_RECHECK_MARGIN;
-            lfBandLowerX = lrCar.mDeformableAABB.mMin.mV.v[0] - KF_LATERAL_RECHECK_MARGIN + lfDispX;
+            lfBandUpperX = lrCar.mDeformableAABB.mMax.mV.v[0] + KF_CULL_CONTACT_PADDING;
+            lfBandLowerX = lrCar.mDeformableAABB.mMin.mV.v[0] - KF_CULL_CONTACT_PADDING + lfDispX;
         }
         else
         {

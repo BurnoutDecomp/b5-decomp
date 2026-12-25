@@ -77,6 +77,7 @@
 // boundary, not a partial body.
 // =================================================================================================
 
+#include "GameSource/Physics/VehicleManager/BrnVehicleManagerConstants.h"
 #include "GameSource/Physics/VehicleManager/BrnVehicleManager.h"
 #include "GameSource/Physics/VehicleManager/BrnPhysicalTrafficManager.h"                 // the traffic arm
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleDriverInputInterface.h"   // the queue + GetTargetAssistParams
@@ -185,10 +186,10 @@ namespace Vehicle
         // mfSteeringUpdateRemainder accumulates real time; every whole 0.02 s of it halves the
         // player's recent-steering average.
         mfSteeringUpdateRemainder += lfTimeStep;
-        while (mfSteeringUpdateRemainder >= 0.02f)                  // 0x82005574
+        while (mfSteeringUpdateRemainder >= KF_STEERING_UPDATE_STEP)                  // 0x82005574
         {
-            mfPlayerRecentSteering    *= 0.5f;                      // 0x82001DA0
-            mfSteeringUpdateRemainder -= 0.02f;
+            mfPlayerRecentSteering    *= KF_PLAYER_RECENT_STEERING_DAMPING_FACTOR;                      // 0x82001DA0
+            mfSteeringUpdateRemainder -= KF_STEERING_UPDATE_STEP;
         }
 
         // ---- 0x82642E14..0x82642E28: r4..r7 == requests / vehicleOut / managerOut / deformationIn,

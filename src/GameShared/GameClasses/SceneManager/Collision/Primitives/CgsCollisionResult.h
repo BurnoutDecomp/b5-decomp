@@ -29,6 +29,9 @@ namespace CgsSceneManager
 namespace CgsCollision
 {
     // DWARF CgsCollisionResult.h:35: the line-test record is the polygon-soup kernel's result.
+    // DWARF CgsCollisionResultList.h:39: the size of one result, by result type (primitive test, line test, custom). ARTIST 0x8208F774.
+    const s32 KAI_RESULT_TYPE_MEMORY_SIZE[3] = { 80, 112, 0 };
+
     typedef CgsGeometric::IntersectLinePolygonSoupResult LineTestResult;
 
     // -------------------------------------------------------------------------
@@ -73,6 +76,11 @@ namespace CgsCollision
         // DWARF CgsCollisionResultList.h:103 / :107: the results-buffer base (the generators seed and fill it through the non-const form).
         const void* GetResultsMemory() const { return mpResults; }
         void* GetResultsMemory() { return mpResults; }
+
+        // DWARF CgsCollisionResultList.h, header-inline and never emitted: the bytes of the full buffer and of its live part. They
+        // are the reason every ARTIST unit that parses this header holds KAI_RESULT_TYPE_MEMORY_SIZE.
+        s32 GetMaxResultsDataSize() const { return mu16MaxNumResults * KAI_RESULT_TYPE_MEMORY_SIZE[meResultType]; }
+        s32 GetUsedResultsDataSize() const { return mu16NumResults * KAI_RESULT_TYPE_MEMORY_SIZE[meResultType]; }
 
         // SetNumResults @ 0x8280FFE8
         CollisionResultList* SetNumResults(u16 lu16NumResults);

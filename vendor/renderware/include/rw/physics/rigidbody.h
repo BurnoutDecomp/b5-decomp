@@ -4,6 +4,7 @@
 // 32-bit scalar/pointer slots read by ARTIST. DecFIGS rigidbody.h names the
 // members; ARTIST DynamicUpdate and operator= establish the X360 layout.
 
+#include "rw/physics/xenonconstants.h"
 #include "types.hpp"             // u32 / f32
 #include "GameShared/GameClasses/RenderWare/Math/RwMathVectorTemplates.h" // fpu::Vector3Template
 #include "rw/math/fpu/vector3_operation.h"   // fpu::operator+=(Vector3Template)
@@ -252,10 +253,6 @@ namespace physics
         Vector3U_32 mTorque;  u32 mCool;           // +0xA0 / +0xAC
     };
 
-    // DWARF ps3constants.h:179 / :180, the masks that unpack the split tensor; ARTIST 0x8208C2A0 / 0x8208C2B0.
-    static const CGS_ALIGN(16) u32 Swizzle_Z0Z1X1W0[4] = { 0x08090A0B, 0x18191A1B, 0x10111213, 0x0C0D0E0F };
-    static const CGS_ALIGN(16) u32 Swizzle_Y0Y1Z1W0[4] = { 0x04050607, 0x14151617, 0x18191A1B, 0x0C0D0E0F };
-
     // rigidbodymethods.h:274 (DWARF local `out`); ARTIST expands it at 0x825A2348..0x825A237C.
     inline rw::math::vpu::Matrix33 RigidBody::GetWorldSpaceInverseInertia() const
     {
@@ -293,3 +290,5 @@ namespace physics
     CGS_STATIC_ASSERT((sizeof(RigidBody) == 0xB0), "ARTIST RigidBody size");
 }
 }
+
+#include "rw/physics/contact.h"   // the contact methods: every ARTIST unit with this library holds the constants they name

@@ -42,6 +42,7 @@
 // ARTIST compiled this unit through the nested CgsBitArray.h include (its BitArray asserts name
 // containers\./CgsBitArray.h, e.g. VehicleManager::UpdateFatalCrashFlags 0x825EA970): see CgsBitArray.h.
 #define CGS_ARTIST_CGSBITARRAY_NESTED_INCLUDE
+#include "GameSource/Physics/VehicleManager/BrnVehicleManagerConstants.h"
 #include "GameSource/Physics/VehicleManager/BrnVehicleManager.h"
 #include "GameSource/Physics/VehicleManager/BrnVehicleConstants.h"                 // EImpactType, gbReadSurfaceProperties, KI_NUM_USED_SURFACES, KAB_SURFACE_IS_WATER
 #include "GameSource/Physics/VehicleManager/BrnPhysicalTrafficManager.h"           // PhysicalTrafficVehicle, GetTrafficVehicle
@@ -63,6 +64,7 @@
 #include "GameShared/GameClasses/Containers/CgsBitArray.h"                         // BitArray<8> (mUsedRaceCars, mPlayerWonImpact)
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"                   // CgsModule::Event / VariableEventQueue<1536,16>::AddEvent
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"                       // CgsSceneManager::EntityId
+#include "GameSource/Physics/VehicleManager/BrnVehicleImpactConstants.h"            // KAF_VULNERABILITY_FACTOR
 #include "GameShared/GameClasses/Core/CgsAssert.h"                                 // CGS_ASSERT
 #include "rw/math/vpu/vector3_operation.h"                                         // vpu::Subtract / Normalize
 
@@ -85,7 +87,6 @@ namespace Vehicle
         // byte_8208F9F0 (rodata, 8 bytes): the impact-type PRIORITY table UpdateVehicleImpacts
         // indexes by EImpactType (0..7): {NONE 0, TRADING_PAINT 1, NUDGE 1, SLAM 2, SHUNT 3,
         // BOOST_SLAM 2, BOOST_SHUNT 3, GRINDING 0}. Read as signed bytes (extsb).
-        const signed char KAI8_IMPACT_TYPE_PRIORITY[8] = { 0, 1, 1, 2, 3, 2, 3, 0 };
 
         // 0x82FB8050 <- splat(10.0f): the speed-increase-to-quit every impact-driven AddShunt carries is
         // KVF_MAX_SHUNT_SPEED_INCREASE (BrnVehicleManager.cpp:146; this file's UpdateVehicleImpacts and ImpactHelpers'
@@ -94,7 +95,6 @@ namespace Vehicle
         // flt_82F2A208 (.data, initialised): the vulnerability factor a car is given while its
         // vulnerable-time counts down, indexed by BrnWorld::ERaceCarType (PLAYER 0, AI 1, NETWORK 2,
         // INACTIVE 3). The four floats that follow it at 0x82F2A218 are a different table.
-        const f32 KAF_VULNERABILITY_FACTOR_BY_RACE_CAR_TYPE[4] = { 3.0f, 6.0f, 3.0f, 0.0f };
 
         // byte_82F2A1A4 == 30 / byte_82F2A1A5 == 3 (.data, initialised). The grinding frame windows:
         // a per-car grind duration keeps accumulating only while fewer than 30 frames have passed
@@ -103,15 +103,11 @@ namespace Vehicle
         const unsigned char KU8_GRINDING_FRAMES_TIMEOUT       = 30;   // byte_82F2A1A4
         const unsigned char KU8_GRINDING_FRAMES_TAKEDOWN_LIVE = 3;    // byte_82F2A1A5
 
-        const f32 KF_GRINDING_DURATION_FOR_GUI_SECONDS       = 1.0f;   // flt_82001C98 (both grind arms)
-        const f32 KF_OTHER_GRINDING_TAKEDOWN_SECONDS         = 2.0f;   // flt_82001D9C (rival-grinds-player arm)
-        const f32 KF_RUBBING_DURATION_FOR_GUI_SECONDS        = 0.8f;   // flt_8208F9C8
 
         // 0x82FB7F30 / 0x82FB7FB0 / 0x82FB9C30 (dynamic-init splats, see the file banner) are KVF_SHOW_TIME_PLAYER_SLAM_POWER,
         // KVF_SHOW_TIME_TRAFFIC_SLAM_POWER (BrnVehicleManager.cpp:156 / :158) and KVF_MAX_SHOW_TIME_SHUNT_SPEED_INCREASE (:4569).
 
         // stru_8208F620.x == FLT_EPSILON (the same seat ReadSurfaceProperties compares against).
-        const f32 KF_SHOWTIME_SHUNT_MIN_HORIZONTAL_OFFSET = 1.1920928955078125e-07f;
 
         // ⚠️ CORRECTED 2026-09-03 before gating: the wheel RoadContact::mCollisionTag low halfword
         // (the material tag) needs NO proposed constants -- the DWARF names all three bits
@@ -335,8 +331,8 @@ namespace Vehicle
             }
             else
             {
-                const signed char liNewPriority = KAI8_IMPACT_TYPE_PRIORITY[static_cast<s32>(leType)];                 // lbzx (type)
-                const signed char liOldPriority = KAI8_IMPACT_TYPE_PRIORITY[static_cast<s32>(maeImpactType[liOther])]; // lbzx (old)
+                const signed char liNewPriority = KI_IMPACT_PRIORITIES[static_cast<s32>(leType)];                 // lbzx (type)
+                const signed char liOldPriority = KI_IMPACT_PRIORITIES[static_cast<s32>(maeImpactType[liOther])]; // lbzx (old)
                 if (liOldPriority > liNewPriority)                                                 // 0x82635DAC cmpw old,new ; bgt
                 {
                     lbApply = true;
@@ -486,7 +482,7 @@ namespace Vehicle
                 if (mafVulnerableTimeSeconds[liCar] > 0.0f)                                        // 0x82640794
                 {
                     mafVulnerabilityFactor[liCar] =
-                        KAF_VULNERABILITY_FACTOR_BY_RACE_CAR_TYPE[static_cast<s32>(maeRaceCarTypes[liCar])];   // 0x826407AC..C4
+                        KAF_VULNERABILITY_FACTOR[static_cast<s32>(maeRaceCarTypes[liCar])];   // 0x826407AC..C4
                 }
                 else
                 {
@@ -505,9 +501,9 @@ namespace Vehicle
             {
                 const f32 lfPrevious = mafPlayerGrindingOtherDurationSeconds[liCar];               // 0x826407D8
                 mafPlayerGrindingOtherDurationSeconds[liCar] = lfPrevious + lfTimeStep;            // 0x826407DC..E0
-                if (mafPlayerGrindingOtherDurationSeconds[liCar] >= KF_GRINDING_DURATION_FOR_GUI_SECONDS)   // 0x826407E4
+                if (mafPlayerGrindingOtherDurationSeconds[liCar] >= KF_PLAYER_GRIND_SECONDS_TO_TRIGGER_TAKEDOWN)   // 0x826407E4
                 {
-                    if (lfPrevious < KF_GRINDING_DURATION_FOR_GUI_SECONDS)                         // 0x826407EC (the rising edge)
+                    if (lfPrevious < KF_GRIND_SECONDS_TO_MESSAGE)                         // 0x826407EC (the rising edge)
                     {
                         lrFlags.mbPlayerWonGrindingThisFrame = true;                               // stb 0x6C02(VehicleOutput)
                         lrGui.mbPlayerGrindingOther          = true;                               // stb 0x79C(Manager)
@@ -522,7 +518,7 @@ namespace Vehicle
                         InstantTakedown(lVictimId, lAggressorId,
                                         vpu::Normalize(lvOffset),                                  // v1 (vmsum3fp/vrsqrtefp cascade)
                                         lvOffset,                                                  // v2 (the raw difference)
-                                        0.01f /* 0x82002138 */,                     // f1 flt_82002138
+                                        KF_GRIND_TAKEDOWN_NORMAL_STRESS,                     // f1 flt_82002138
                                         lpRequestOutputInterface, lpVehicleManagerOutputInterface,
                                         lpVehicleOutputInterface, lpDeformationInterface,
                                         BrnGameState::E_TAKEDOWN_GRINDING);                        // stw 1, var_C4
@@ -542,13 +538,13 @@ namespace Vehicle
 
                 const f32 lfPrevious = mafOtherGrindingPlayerDurationSeconds[liCar];               // 0x8264090C
                 mafOtherGrindingPlayerDurationSeconds[liCar] = lfPrevious + lfTimeStep;            // 0x82640910..14
-                if (mafOtherGrindingPlayerDurationSeconds[liCar] >= KF_GRINDING_DURATION_FOR_GUI_SECONDS
-                    && lfPrevious < KF_GRINDING_DURATION_FOR_GUI_SECONDS)                          // 0x82640918..24
+                if (mafOtherGrindingPlayerDurationSeconds[liCar] >= KF_GRIND_SECONDS_TO_MESSAGE
+                    && lfPrevious < KF_GRIND_SECONDS_TO_MESSAGE)                          // 0x82640918..24
                 {
                     lrFlags.mbPlayerLostGrindingThisFrame = true;                                  // stb 0x6C03(VehicleOutput)
                     lrGui.mbOtherGrindingPlayer           = true;                                  // stb 0x79D(Manager)
                 }
-                if (mafOtherGrindingPlayerDurationSeconds[liCar] >= KF_OTHER_GRINDING_TAKEDOWN_SECONDS   // 0x82640934..40 (flt_82001D9C)
+                if (mafOtherGrindingPlayerDurationSeconds[liCar] >= KF_AI_GRIND_SECONDS_TO_TRIGGER_TAKEDOWN   // 0x82640934..40 (flt_82001D9C)
                     && mau8FramesSinceOtherGrindingPlayer[liCar] < KU8_GRINDING_FRAMES_TAKEDOWN_LIVE)    // 0x82640944..50
                 {
                     CgsSceneManager::EntityId lVictimId;    lVictimId    = static_cast<u32>(maRaceCarHandlingBodyIDs[liPlayer] >> 32);   // 0x8264097C..B0
@@ -557,7 +553,7 @@ namespace Vehicle
                                                            maRaceCarVehicles[liCar].GetPosition());         // v11 lvx128 r25
                     InstantTakedown(lVictimId, lAggressorId,
                                     vpu::Normalize(lvOffset), lvOffset,
-                                    0.01f /* 0x82002138 */,
+                                    KF_GRIND_TAKEDOWN_NORMAL_STRESS,
                                     lpRequestOutputInterface, lpVehicleManagerOutputInterface,
                                     lpVehicleOutputInterface, lpDeformationInterface,
                                     BrnGameState::E_TAKEDOWN_GRINDING);                            // stw 1, var_C4
@@ -572,7 +568,7 @@ namespace Vehicle
                     && mau8FramesSincePlayerGrindingOther[liCar] >= KU8_GRINDING_FRAMES_TIMEOUT)   // 0x82640A1C..24
                 {
                     mafRubbingDurationSeconds[liCar] += lfTimeStep;                                // 0x82640A28..34
-                    if (mafRubbingDurationSeconds[liCar] >= KF_RUBBING_DURATION_FOR_GUI_SECONDS)   // 0x82640A3C (flt_8208F9C8)
+                    if (mafRubbingDurationSeconds[liCar] >= KF_RUBBING_SECONDS_TO_MESSAGE)   // 0x82640A3C (flt_8208F9C8)
                     {
                         lrFlags.mbRubbingThisFrame = true;                                         // stb 0x6C04(VehicleOutput)
                         lrGui.mbRubbing            = true;                                         // stb 0x79E(Manager)

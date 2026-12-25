@@ -26,6 +26,7 @@
 #include "rw/math/fpu/trig.h"   // rw::math::fpu::DegToRad (KF_TRAFFIC_AVOIDANCE_FEELERS_ANGLE)
 
 #include "GameShared/GameClasses/Core/CgsCoreConstants.h"                   // CgsCore::KF_MPH_TO_MPS / KF_MPS_TO_MPH (the namespace-scope constants below)
+#include "GameShared/GameClasses/SceneManager/Collision/Primitives/CgsCollisionResult.h"   // ARTIST holds its table (0x820BA4AC) before the tweak constants
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficEntityModule.h"
 #undef CGS_RESOURCE_PTR_MATCH_RELATIVE_ASSERTS
 // ARTIST 0x82CD236C..0x82CD23A0: the whole game module's shared constants, then CgsLineTests.h's.
@@ -4129,7 +4130,7 @@ void TrafficEntityModule::Construct()
     CGS_ASSERT_AT(miPerfMon_RenderCoronas_Vehicles >= 0, "miPerfMon_RenderCoronas_Vehicles >= 0", CGS_ARTIST_FILE, 767);
 
     // ---- the density seed (0x827413E0: stfsx flt_82001C98 -> this + 0x71810) -------------
-    mfBaseDensityScale = 1.0f;
+    mfBaseDensityScale = KF_DENSITY_BASE_SCALE;
 
     // ARTIST827409C8/D8/DC/E0 initializes these counts before the first Reset.
     mActiveHullsForLocalPlayer.Clear();

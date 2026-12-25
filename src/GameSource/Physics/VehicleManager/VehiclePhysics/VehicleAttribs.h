@@ -87,6 +87,9 @@ namespace Vehicle
 {
     struct VehicleAttribs
     {
+        static const f32 krMPS2MPH;   // DWARF h:62
+        static const f32 krMPH2MPS;   // DWARF h:63
+
         // ---- +0x000 (0xE0) -------------------------------------------------------------------
         struct VehicleBaseAttribs
         {

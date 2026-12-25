@@ -63,6 +63,7 @@
 // That TU is not this lane's file; the correction is reported to the conductor, not applied here.
 // =================================================================================================
 
+#include "GameSource/Physics/VehicleManager/BrnVehicleManagerConstants.h"
 #include "GameSource/Physics/VehicleManager/BrnVehicleManager.h"
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleInputInterface.h"        // GetTriangleCacheInterface
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/RaceCarPhysics.h"
@@ -103,7 +104,6 @@ namespace
     // flt_8200426C == 0x40A00000 == 5.0f at every re-arm site (0x825C4CD4 / 0x825C3A60) and in
     // VehiclePhysics::Reset (VehiclePhysics.cpp:1380 carries the same literal). File-local here
     // because the tree has no out-of-line definition of the DWARF's symbol yet.
-    const f32 KF_STUCK_IN_COLLISION_TEST_INTERVAL = 5.0f;
 
     // DWARF BrnVehicleConstants.h:42 `const int32_t kiNumStuckInCollisionLineTests = 4` -- the
     // `li r3, 4 ; stw r3, 0xA8(cmd)` at 0x825E9D44/0x825E9D80 (miNumLines) and the four-line
@@ -113,12 +113,9 @@ namespace
     // The two kernel epsilons of THIS TU (see the banner: .bss seats + their dyn-init writers).
     //   unk_82FB9F10 <- flt_8200D5F0 == 0x322BCC77 == 9.99999994e-09  (det must exceed it)
     //   unk_82FB9EF0 <- flt_82004884 == 0x3727C5AC == 9.99999975e-06  (barycentric slack, x det)
-    const f32 KF_STUCK_LINE_MIN_DETERMINANT       = 9.99999994e-09f;
-    const f32 KF_STUCK_LINE_BARYCENTRIC_TOLERANCE = 9.99999975e-06f;
 
     // flt_8208F5EC == 0x7F7FFFFF: the "no hit yet" distance the per-line best-t is seeded with
     // (0x82618614 in PostSimulation, 0x825C3A98 in DoPlayerStuckLineTests).
-    const f32 KF_NO_HIT_DISTANCE = FLT_MAX;
 
     // DoPlayerStuckLineTests' two "is the car moving" cut-offs, compared against SQUARED
     // magnitudes (`vmsum3fp128 v0, v0, v0` then `vcmpgtfp.`):
@@ -129,11 +126,8 @@ namespace
     // The DWARF names for the unsquared pair (KF_STUCK_LINETEST_ANGULARCUTOFF /
     // KF_STUCK_LINETEST_LINEARCUTOFF) belong to another TU's dump; these are the squared literals
     // this body actually loads.
-    const f32 KF_STUCK_LINETEST_ANGULARCUTOFF_SQ = 0.0289000012f;   // flt_82093CE4 == 0x3CECBFB2
-    const f32 KF_STUCK_LINETEST_LINEARCUTOFF_SQ  = 1.0f;
 
     // flt_82001DA0 == 0.5f: the wheel-pair midpoint factor (0x825C3BC8 / 0x825C3EA0 / 0x825C4300).
-    const f32 KF_STUCK_LINE_MIDPOINT = 0.5f;
 
     // ---- lane helpers (the same two ContactGeneratorJob.cpp uses, same reasons) ----------------
 
@@ -164,7 +158,7 @@ namespace
     struct LineTestHit
     {
         bool    mbHit;        // any lane of any block accepted (the console's per-line byte)
-        f32     mfBestT;      // nearest accepted t along (end - start), seeded KF_NO_HIT_DISTANCE
+        f32     mfBestT;      // nearest accepted t along (end - start), seeded rw::math::fpu::MAX_FLOAT
         Vector4 mNormal;      // unit face normal of the nearest accepted triangle
         u32     muSurfaceTag; // Triangle4::mSurfaceTags lane of the nearest accepted triangle
     };
@@ -195,7 +189,7 @@ namespace
         for (s32 liLine = 0; liLine < liNumLines; ++liLine)
         {
             lpaOut[liLine].mbHit        = false;
-            lpaOut[liLine].mfBestT      = KF_NO_HIT_DISTANCE;
+            lpaOut[liLine].mfBestT      = rw::math::fpu::MAX_FLOAT;
             lpaOut[liLine].muSurfaceTag = 0u;
             lpaOut[liLine].mNormal.GetComponent(0) = 0.0f;
             lpaOut[liLine].mNormal.GetComponent(1) = 0.0f;
@@ -273,11 +267,11 @@ namespace
                     const f32 lfV    = (lfQx * lfDx) + (lfQy * lfDy) + (lfQz * lfDz);
                     const f32 lfTNum = (lfE2x * lfQx) + (lfE2y * lfQy) + (lfE2z * lfQz);
 
-                    const f32 lfLo = (-lfDet) * KF_STUCK_LINE_BARYCENTRIC_TOLERANCE;
+                    const f32 lfLo = (-lfDet) * 9.99999975e-06f;
                     const f32 lfHi = lfDet - lfLo;
 
                     const bool lbAccept =
-                        (lfDet > KF_STUCK_LINE_MIN_DETERMINANT)
+                        (lfDet > 9.99999994e-09f)
                         && (lfU >= lfLo)    && !(lfU > lfHi)
                         && (lfV >= lfLo)    && !((lfU + lfV) > lfHi)
                         && (lfTNum >= lfLo) && !(lfTNum > lfHi)
@@ -320,9 +314,9 @@ namespace
 
         // (B + A) * 0.5 -- the console adds the SECOND-loaded wheel into the first
         // (`vaddfp128 v0, v0, v127`); the order is immaterial to the sum.
-        const f32 lfLx = (lrB.GetComponent(0) + lrA.GetComponent(0)) * KF_STUCK_LINE_MIDPOINT;
-        const f32 lfLy = (lrB.GetComponent(1) + lrA.GetComponent(1)) * KF_STUCK_LINE_MIDPOINT;
-        const f32 lfLz = (lrB.GetComponent(2) + lrA.GetComponent(2)) * KF_STUCK_LINE_MIDPOINT;
+        const f32 lfLx = (lrB.GetComponent(0) + lrA.GetComponent(0)) * 0.5f;
+        const f32 lfLy = (lrB.GetComponent(1) + lrA.GetComponent(1)) * 0.5f;
+        const f32 lfLz = (lrB.GetComponent(2) + lrA.GetComponent(2)) * 0.5f;
 
         const Matrix44Affine& lrM = lrCar.GetTransform();
         // pos + xAxis*lx ; + yAxis*ly ; + zAxis*lz  (vmaddfp128 v123,v125,.. ; v124 ; v126)
@@ -685,7 +679,7 @@ namespace
         const Vector3& lrLinVel = lrCar.GetLinearVelocity();
         const f32 lfAngSq = (lrAngVel.GetComponent(0) * lrAngVel.GetComponent(0)) + (lrAngVel.GetComponent(1) * lrAngVel.GetComponent(1)) + (lrAngVel.GetComponent(2) * lrAngVel.GetComponent(2));
         const f32 lfLinSq = (lrLinVel.GetComponent(0) * lrLinVel.GetComponent(0)) + (lrLinVel.GetComponent(1) * lrLinVel.GetComponent(1)) + (lrLinVel.GetComponent(2) * lrLinVel.GetComponent(2));
-        if ((lfAngSq > KF_STUCK_LINETEST_ANGULARCUTOFF_SQ) || (lfLinSq > KF_STUCK_LINETEST_LINEARCUTOFF_SQ))
+        if ((lfAngSq > KF_STUCK_LINETEST_ANGULARCUTOFF * KF_STUCK_LINETEST_ANGULARCUTOFF) || (lfLinSq > KF_STUCK_LINETEST_LINEARCUTOFF * KF_STUCK_LINETEST_LINEARCUTOFF))
         {
             lrCar.SetIsWedgedInWorld(false);
             mn8RoundRobinControlWord = static_cast<unsigned char>(

@@ -330,7 +330,6 @@ namespace Vehicle
             "Player on AI", "AI on Player", "AI on AI", "Network",
         };
 
-        const f32 KF_RADIANS_TO_DEGREES = 57.2957763671875f;
 
         Vector3 MakeVector3FromLanes(f32 lfX, f32 lfY, f32 lfZ, f32 lfW)
         {
@@ -748,7 +747,7 @@ namespace Vehicle
         if (mbDisplayContact)
         {
             char lacBuffer[64];   // :566
-            CgsCore::SPrintf(lacBuffer, sizeof(lacBuffer), "%d deg", static_cast<s32>(mfOtherCarContactAngleRad * KF_RADIANS_TO_DEGREES));
+            CgsCore::SPrintf(lacBuffer, sizeof(lacBuffer), "%d deg", static_cast<s32>(mfOtherCarContactAngleRad * rw::math::fpu::RADIANS_TO_DEGREES));
             lpRender->DrawText(lacBuffer, rw::math::vpu::Vector2(lMetrics.mfScreenWidth - 100.0f, 330.0f), 16.0f, rw::RGBA(255, 128, 0, 255), false);
         }
     }

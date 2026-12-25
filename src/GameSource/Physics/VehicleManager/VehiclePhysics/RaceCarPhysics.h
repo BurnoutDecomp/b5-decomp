@@ -285,6 +285,7 @@ namespace Vehicle
         // @ DWARF :382. True while this race car is currently bounce-boosting (showtime bounce).
         // The car-car bounce shaping picks a different boost-scale vector depending on this.
         bool IsBounceBoosting() const;
+        void SetBounceBoosting(bool lbBounceBoosting);
 
         // @ DWARF :331. Record that this race car just bounced off another body this frame: the
         // bounce impulse direction, whether this is the first/chained bounce, whether the impact
@@ -399,9 +400,8 @@ namespace Vehicle
         // read), v1 = normalized camera X (the spin axis), v2 = normalized camera Z (the bounce
         // AirRam direction seed), v3 = the sim timestep (decrements mfTimeUntilPush), v4 = the
         // splatted aftertouch-enable (its release is one arm of the "bouncing" disable).
-        void UpdateShowtimePhysics(const BrnPlayerDriverControls* lpControls,
-                                   const Vector3& lvCameraX, const Vector3& lvCameraZ,
-                                   VecFloat lvfTimeStep, VecFloat lvfEnable, bool lbUnused);
+        void UpdateShowtimePhysics(const BrnPlayerDriverControls* lpControls, const Vector3 lCameraX, const Vector3 lCameraZ,
+                                   const VecFloat lfSimTimeStep, const VecFloat lfMomentum, bool lbUseSixaxis);
 
         // @0x825D7940: derive the per-frame bounce deformation modifiers from the live deformation
         // state (per-sensor crush magnitudes -> a clamped bounce-strength array), and the global
@@ -580,15 +580,9 @@ namespace Vehicle
                               u32 lu32CollisionTag);
 
     protected:
-        // DecFIGS declares a bool and names the threshold as a scalar f32, not VecFloat. Breaker
-        // inlines the query at 0x8263D7CC: splat the time-in-air lane (+0x1060.z), compare it with
-        // the compiler-materialized vector at 0x82FB82A0, and return the CR bit. The otherwise
-        // unexported initializer at 0x82C5BAF0 loads scalar 0x82004744 (0x3E4CCCCD == 0.2f), splats
-        // it, and stores the result at 0x82FB82A0.
-        bool IsReallyInAir() const
-        {
-            return mvTimeStandingStill_CoolDown_TimeWithoutTraction_TimeWithTraction.mV.z > 0.2f;
-        }
+        // DWARF :416, bodied in the .cpp: longer without traction than KF_MIN_TIME_TO_REALLY_BE_IN_AIR (0x82F2A2F8). The 0.2 at
+        // 0x82FB82A0 is VehicleManager's KF_VERTICAL_TAKEDOWN_AIR_TIME.
+        bool IsReallyInAir() const;
 
     public:
         // Never called. Bodied in RaceCarPhysics_layout_check.cpp (a MOUNTED TU) and nothing but

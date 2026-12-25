@@ -37,7 +37,7 @@
 //     unk_82FB7FD0 = splat(flt_82013A78) = 0.85f    PredictCarCarIntersection's box shrink
 //     unk_82FBA330 = splat(flt_82004014) = 0.1f     the front-corner clip epsilon (lazy-inited
 //                                                   in-place by this very function)
-//     BrnTraffic::KF_MAX_MASS_FOR_TRAFFIC_CHECKING @0x82F2FFF0 = 5000.0f
+//     BrnTraffic::5000.0f @0x82F2FFF0 = 5000.0f
 //
 // unk_8300D01C IS GENUINELY ZERO, and that is load-bearing. It is the damping factor handed
 // to ExternalPhysicsBody::DampenAngularVelocity after a CHECK or a SLAM. It has exactly ONE xref
@@ -48,6 +48,7 @@
 // That is the reconstruction, not an approximation of one.
 // =================================================================================================
 
+#include "GameSource/Physics/VehicleManager/BrnVehicleManagerConstants.h"
 #include "GameSource/Physics/VehicleManager/BrnVehicleManager.h"
 #include <xboxmath.h>   // XMVectorPow (DampenAngularVelocity)
 #include "GameSource/Physics/VehicleManager/BrnPotentialContactAverager.h"
@@ -86,21 +87,17 @@ namespace
     // below it a SLAM. unk_82FB8350 (KVF_MAX_MASS_FOR_CHECK_TRAFFIC_CALC, :8020) -- ShouldRaceCarCrashOnCarImpact clamps the
     // other body's mass to it.
 
-    // BrnTraffic::KF_MAX_MASS_FOR_TRAFFIC_CHECKING @0x82F2FFF0 (.rdata, read directly).
-    const f32 KF_MAX_MASS_FOR_TRAFFIC_CHECKING = 5000.0f;
+    // BrnTraffic::5000.0f @0x82F2FFF0 (.rdata, read directly).
 
     // unk_82FBA330 <- flt_82004014. HandleRaceCarTrafficCarPotentialContact lazily splats this
     // itself the first time the front-corner test runs (the dword_82FBA340 bit-0 latch); on the
     // host that latch is just a constant.
-    const f32 KF_FRONT_CORNER_EPSILON = 0.100000001f;
 
     // unk_8300D01C -- see the banner. Zero on the shipped build.
-    const f32 KF_RACECAR_IMPACT_ANGULAR_DAMPING = 0.0f;
 
     // flt_82002138 -- the shared "is this normal unit length" tolerance.
 
     // flt_82001C98 -- SetTrafficVehicleChecked's own re-check window is one second.
-    const f32 KF_CHECK_NOTIFY_WINDOW_SECONDS = 1.0f;
 
     inline f32 Dot3(const Vector3& lrA, const Vector3& lrB)
     {
@@ -346,7 +343,7 @@ bool VehicleManager::PredictCarCarIntersection(const SimpleVehiclePhysics* lpBod
 //                 player / self / network  -> nothing at all
 //                 otherwise                -> CRASH_RACECAR | CRASH_TRAFFIC
 //   0x825C7328  can it be checked at all: not a trailer AND lighter than
-//               BrnTraffic::KF_MAX_MASS_FOR_TRAFFIC_CHECKING
+//               BrnTraffic::5000.0f
 //   0x825C7374  the impact speed: |dot(trafficVel - raceCarVel, normal flattened against the race
 //               car's up axis)|
 //   0x825C73CC  the crash test, skipped entirely for a NETWORK car
@@ -404,7 +401,7 @@ void VehicleManager::DecideOutcomeOfRaceCarTrafficContact(u16 luActiveRaceCarInd
 
     const bool lbCanBeChecked =
         !lbTrafficIsTrailer
-        && (KF_MAX_MASS_FOR_TRAFFIC_CHECKING > lpTrafficBody->GetMass().GetFloat());
+        && (5000.0f > lpTrafficBody->GetMass().GetFloat());
 
     // The impact speed the crash test and the slam magnitude both use: the closing speed along
     // the contact normal with the race car's UP component projected out (0x825C7374..0x825C73C4).
@@ -630,7 +627,7 @@ void VehicleManager::HandleRaceCarTrafficCarPotentialContact(
         // it. See the banner for why the damping factor is 0.0f on the shipped build.
         if (lbDampenRaceCar)
         {
-            lpRaceCarPhysics->DampenAngularVelocity(SplatVecFloat(KF_RACECAR_IMPACT_ANGULAR_DAMPING),
+            lpRaceCarPhysics->DampenAngularVelocity(SplatVecFloat(0.0f),
                                                     SplatVecFloat(lfTimestep));
         }
     }
@@ -647,7 +644,7 @@ void VehicleManager::HandleRaceCarTrafficCarPotentialContact(
     bool lbTakenDown = false;
     const s8 li8CheckOwner = lpTrafficVehicle->miCheckOwner;
     if (li8CheckOwner != -1
-        && lpTrafficVehicle->mfTimeSinceCheckNotify < KF_CHECK_NOTIFY_WINDOW_SECONDS
+        && lpTrafficVehicle->mfTimeSinceCheckNotify < KF_MAX_TRAFFIC_CHECK_TO_TAKEDOWN_TIME
         && li8CheckOwner != static_cast<s8>(lu16RaceCarIndex)
         && maeRaceCarTypes[li8CheckOwner] == BrnWorld::E_RACE_CAR_TYPE_PLAYER)
     {
@@ -683,7 +680,7 @@ void VehicleManager::HandleRaceCarTrafficCarPotentialContact(
             // f32 and therefore places the same four one register lower (r6/r7/r8/r9).
             InstantTakedown(lVictimID, lAggressorID,
                             lContactNormal, lPointOnRaceCar,
-                            0.01f /* 0x82002138 */,          // flt_82002138, shared with the unit test
+                            KF_TRAFFIC_CHECK_TAKEDOWN_NORMAL_STRESS,          // flt_82002138, shared with the unit test
                             lpRequestOutputInterface,
                             lpManagerOutputInterface,
                             lpVehicleOutputInterface,
@@ -783,11 +780,11 @@ bool VehicleManager::IsFrontCornerClip(const SimpleVehiclePhysics& lrBody, Vecto
 
     const CgsGeometric::AxisAlignedBox& lrBox = lrBody.GetDeformableAABB();
 
-    if (!(lfAlongForward > lrBox.mMax.mV.v[2] - KF_FRONT_CORNER_EPSILON))
+    if (!(lfAlongForward > lrBox.mMax.mV.v[2] - 0.1f))
         return false;
-    if (lfAlongRight > lrBox.mMax.mV.v[0] - KF_FRONT_CORNER_EPSILON)
+    if (lfAlongRight > lrBox.mMax.mV.v[0] - 0.1f)
         return true;
-    return (lrBox.mMin.mV.v[0] + KF_FRONT_CORNER_EPSILON) > lfAlongRight;
+    return (lrBox.mMin.mV.v[0] + 0.1f) > lfAlongRight;
 }
 
 // -------------------------------------------------------------------------------------------

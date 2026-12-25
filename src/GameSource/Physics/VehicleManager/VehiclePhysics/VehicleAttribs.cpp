@@ -29,6 +29,9 @@ namespace BrnPhysics
 {
 namespace Vehicle
 {
+const f32 VehicleAttribs::krMPS2MPH = (60.0f * 60.0f) / 1609.344f;   // 0x8208FAD0
+const f32 VehicleAttribs::krMPH2MPS = 1.0f / VehicleAttribs::krMPS2MPH;   // 0x8208FAD4
+
 namespace EngineDefaults
 {
 // The console's default-engine tuning constants, READ OUT OF THE IMAGE (2026-08-03).

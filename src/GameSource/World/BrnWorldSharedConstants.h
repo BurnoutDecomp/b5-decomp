@@ -38,6 +38,7 @@ namespace BrnWorld
     // (AICar::Construct 0x827926F0, OnModeStart, OnReachedCheckpoint 0x8278A6C0), not from a
     // literal pool.
     const f32 KF_INVALID_DISTANCE    = rw::math::fpu::MAX_FLOAT;
+    const f32 KF_RACE_CAR_POST_RESET_INVULNERABLE_TIME = 2.0f;   // DWARF :53, 0x820C3B74
 
     // DWARF :83/:84. The wheel spin (rad/s) at which the blurred wheel is fully shown, and its reciprocal. ARTIST
     // 0x82C4B160 splats 30.0f (0x8201499C); 0x82C4B188 reads that vector back, divides 1.0f by its x and splats it.

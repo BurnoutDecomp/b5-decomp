@@ -1,3 +1,4 @@
+#include "GameSource/Physics/VehicleManager/VehiclePhysics/VehiclePhysicsConstants.h"
 #include "GameShared/GameClasses/Development/DebugSystem/Interface/CgsDebugInterface.h"   // UpdateTargetAssist
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/RaceCarPhysics.h"
 #include "rw/math/vpu/vector3_operation.h"   // rw::math::vpu::{Dot, Add, Subtract, Mult, Normalize, MagnitudeSquared}
@@ -22,13 +23,9 @@
 // File-scope tunables of the showtime bounce crush factor: DWARF RaceCarPhysics.cpp:45 / :46 print them in the
 // global namespace without `extern` (internal linkage), non-const. ARTIST reads them from .data
 // (0x82F2A2B8 = 0.4f, 0x82F2A2BC = 1.0f; UpdateShowtimeBounceModifiers 0x825D7940 loads both through one base).
-static f32 KF_MIN_SHOWTIME_BOUNCE_MODIFIER = 0.4f;
-static f32 KF_MAX_SHOWTIME_BOUNCE_MODIFIER = 1.0f;
 // DWARF RaceCarPhysics.cpp:47 / :48: the showtime deformation scale clamp, likewise non-const file-scope floats (ARTIST .data
 // 0x82F2A2C0 = 1.0f, 0x82F2A2C4 = 4.0f). The VecFloat constants at :1377 / :1378 splat them by reference at start-up
 // (initializers 0x82C5D080 / 0x82C5D0A0 load straight from those addresses).
-static f32 KF_MIN_SHOWTIME_DEFORMATION_SCALE = 1.0f;
-static f32 KF_MAX_SHOWTIME_DEFORMATION_SCALE = 4.0f;
 
 // BrnPhysics::Vehicle::RaceCarPhysics -- the two out-of-line ledger funcs owned by the
 // Vehicle-physics group (IsCrashingNormally @0x827E42B8, GetHeightAboveRoad @0x825B3998), PLUS the
@@ -43,11 +40,50 @@ namespace Vehicle
 {
     namespace vpu = rw::math::vpu;
 
-    // ---- DWARF RaceCarPhysics.cpp:39..:86: the file-scope Vector3 / VecFloat constants (ARTIST initializers 0x82C5CF38..0x82C5D008) ----
-    static f32 KF_INITIAL_BOOST_AIR_RAM_DECAY = 0.2f;                         // :35 .data 0x82F2A298
+    // ---- DWARF RaceCarPhysics.cpp:35..:86: the file-scope tuning values. ARTIST holds the scalars as one .data run in this order
+    //      (0x82F2A298..0x82F2A32C); the Vector3 / VecFloat ones are built at start-up (initializers 0x82C5CF38..0x82C5D008).
+    static f32 KF_INITIAL_BOOST_AIR_RAM_DECAY                = 0.2f;      // :35 0x82F2A298
+    static f32 KF_INITIAL_BOOST_AIR_RAM_POWER                = 0.01f;     // :36 0x82F2A29C
+    static f32 KF_INITIAL_BOOST_VELOCITY                     = 20.0f;     // :37 0x82F2A2A0
     static Vector3 K_V3D_INITIAL_BOOST_ANGULAR_VELOCITY(40.0f, 0.0f, 0.0f);   // :39 0x8208FBD0, 0x82001CC0 -> 0x82FB8840
+    static f32 KF_INITIAL_BOOST_DELAY                        = 0.4f;      // :40 0x82F2A2A4
+    static f32 KF_INITIAL_BOOST_ANGULAR                      = 500.0f;    // :41 0x82F2A2A8
+    static f32 KF_INITIAL_ROLL_AIR_RAM_POWER                 = 0.02f;     // :42 0x82F2A2AC
+    static f32 KF_INITIAL_ROLL_AIR_RAM_DECAY                 = 0.1f;      // :43 0x82F2A2B0
+    static f32 KF_NORMAL_AFTERTOUCH_FORCE_SCALE              = 1.5f;      // :44 0x82F2A2B4
+    static f32 KF_MIN_SHOWTIME_BOUNCE_MODIFIER               = 0.4f;      // :45 0x82F2A2B8
+    static f32 KF_MAX_SHOWTIME_BOUNCE_MODIFIER               = 1.0f;      // :46 0x82F2A2BC
+    static f32 KF_MIN_SHOWTIME_DEFORMATION_SCALE             = 1.0f;      // :47 0x82F2A2C0
+    static f32 KF_MAX_SHOWTIME_DEFORMATION_SCALE             = 4.0f;      // :48 0x82F2A2C4
+    static f32 KF_SHOWTIME_DEFORMATION_LIMIT                 = 0.06f;     // :49 0x82F2A2C8
+    static f32 KF_SHOWTIME_STATIONARY_BOUNCE_ANGULAR         = 10000.0f;  // :50 0x82F2A2CC
     static VecFloat KF_SHOWTIME_BOUNCE_BOOST_FORCE_SCALE(2.5f);               // :51 0x82005548 -> 0x82FB8830
+    static f32 KF_SHOWTIME_UNBOOSTED_FORCE_SCALE_AIR         = 0.4f;      // :52 0x82F2A2D0
+    static f32 KF_SHOWTIME_UNBOOSTED_FORCE_SCALE_GROUND      = 0.1f;      // :53 0x82F2A2D4
+    static f32 KF_SHOWTIME_ANGULAR_VELOCITY_MAX_NO_BOOST     = 2.0f;      // :54 0x82F2A2D8
+    static f32 KF_SHOWTIME_ANGULAR_VELOCITY_MAX_BOOST        = 4.0f;      // :55 0x82F2A2DC
+    static f32 KF_SHOWTIME_LINEAR_VELOCITY_MAX_NO_BOOST      = 8.0f;      // :56 0x82F2A2E0
+    static f32 KF_SHOWTIME_LINEAR_VELOCITY_MAX_BOOST         = 20.0f;     // :57 0x82F2A2E4
+    static f32 KF_SHOWTIME_UPWARD_VELOCITY_MAX               = 9.0f;      // :58 0x82F2A2E8
+    static f32 KF_SHOWTIME_MIN_SPEED                         = 3.0f;      // :59 0x82F2A2EC
+    static f32 KF_SHOWTIME_BOUNCE_RAM_POWER              = 0.0f;       // :60 0x82FB7E2C (.bss)
     static f32 KF_SHOWTIME_BOUNCE_RAM_DECAY = KF_INITIAL_BOOST_AIR_RAM_DECAY;   // :61 0x82F2A298 -> 0x82FB9140 (initializer 0x82C5CFA0)
+    static f32 KF_SHOWTIME_BOUNCE_BOOST_RAM_POWER_MOVING     = 0.001f;    // :62 0x82F2A2F0
+    static f32 KF_SHOWTIME_BOUNCE_BOOST_RAM_POWER_STATIONARY = 0.004f;    // :63 0x82F2A2F4
+    static f32 KF_MIN_TIME_TO_REALLY_BE_IN_AIR               = 0.5f;      // :64 0x82F2A2F8
+    static f32 KF_ROTATIONAL_AFTERTOUCH_X_MODIFIER           = 1400.0f;   // :67 0x82F2A2FC
+    static f32 KF_ROTATIONAL_AFTERTOUCH_Z_MODIFIER           = 1400.0f;   // :68 0x82F2A300
+    static f32 KF_ROTATIONAL_AFTERTOUCH_G_MODIFIER           = -2000.0f;  // :69 0x82F2A304
+    static f32 KF_ADDITIVE_AFTERTOUCH_X_MODIFIER             = 12000.0f;  // :70 0x82F2A308
+    static f32 KF_ADDITIVE_AFTERTOUCH_FORWARD_Z_MODIFIER     = 8000.0f;   // :71 0x82F2A30C
+    static f32 KF_ADDITIVE_AFTERTOUCH_BACKWARD_Z_MODIFIER    = 20000.0f;  // :72 0x82F2A310
+    static f32 KF_MANUAL_SPIN_MIN_LEVEL                      = 0.2f;      // :75 0x82F2A314
+    static f32 KF_MANUAL_SPIN_MODIFIER                       = 0.2f;      // :76 0x82F2A318
+    static f32 KF_TARGET_ASSIST_FORCE_BY_DISTANCE            = 4000.0f;   // :79 0x82F2A31C
+    static f32 KF_TARGET_ASSIST_MAX_FORCE                    = 14000.0f;  // :80 0x82F2A320
+    static f32 KF_TARGET_ASSIST_MIN_DISTANCE                 = 2.0f;      // :81 0x82F2A324
+    static f32 KF_TARGET_ASSIST_ANGLE_TOLERANCE              = 0.766f;    // :82 0x82F2A328
+    static f32 KF_TARGET_ASSIST_PERSIST_BONUS                = 0.5f;      // :83 0x82F2A32C
     static VecFloat KVF_TARGET_ASSIST_MAX_LERP_FACTOR(0.015f);                // :84 0x82004C74 -> 0x82FB92B0
     static VecFloat KVF_TARGET_ASSIST_MIN_LERP_FACTOR(0.001f);                // :85 0x82013F90 -> 0x82FB8AF0
     static VecFloat KVF_TARGET_ASSIST_LERP_FALLOFF(0.01f);                    // :86 0x82002138 -> 0x82FB9320
@@ -266,16 +302,6 @@ namespace Vehicle
     //
     // FOR THE NEXT PERSON: "absent from the exports" is not the same as "absent from the image".
     // Five sweeps re-derived this block's *addresses* and none of them read the *bytes*.
-    static f32 KF_TIMEUNTILPUSH_DELAY      = 0.4f;         // flt_82F2A2A4 (SetPlayerVehicleInShowtime seed)
-    static f32 KF_LAUNCH_PUSH_SPEED        = 20.0f;        // flt_82F2A2A0 (launch impulse scale, m/s)
-    static f32 KF_LAUNCH_AIRRAM_FACTOR     = 0.02f;        // flt_82F2A2AC
-    static f32 KF_LAUNCH_AIRRAM_ARG        = 0.1f;         // flt_82F2A2B0
-    static f32 KF_SHOWTIME_DEFORMATION_LIMIT      = 0.06f;        // flt_82F2A2C8 (PlayerParameters::Reset seed)
-    static f32 KF_BOUNCE_AIRRAM_FACTOR     = 0.004f;       // flt_82F2A2F4
-    static f32 KF_BOUNCE_AIRRAM_FACTOR_NB  = 0.001f;       // flt_82F2A2F0 (non-boosted bounce)
-    static f32 KF_BOUNCE_VELOCITY_SCALE    = 3.0f;         // flt_82F2A2EC (+1.0 added inline)
-    static f32 KF_PUSH_AIRRAM_FACTOR       = 0.01f;        // flt_82F2A29C
-    static f32 KF_PUSH_SPIN_SCALE          = 500.0f;       // flt_82F2A2A8
     // RENAMED, NOT JUST FILLED. The five CapShowtimeVelocities caps were carried as a single
     // "speed then vertical" ladder, and the numbers made that reading impossible (an "uncapped"
     // vertical of 9 sitting BELOW the boosting vertical of 20). Re-deriving @0x825D7600 from the
@@ -288,49 +314,14 @@ namespace Vehicle
     // vertical-speed ceiling of 9 m/s, which is why it is smaller than 20 and why it is not
     // ordered with the others. Values were always certain; the semantics were not, and they were
     // wrong. Old names kept in these comments so the previous spellings stay greppable.
-    static f32 KF_CAP_ANGULAR              = 2.0f;         // flt_82F2A2D8 (was KF_CAP_SPEED)
-    static f32 KF_CAP_ANGULAR_BOOST        = 4.0f;         // flt_82F2A2DC (was KF_CAP_SPEED_BOOST)
-    static f32 KF_CAP_LINEAR               = 8.0f;         // flt_82F2A2E0 (was KF_CAP_VERT)
-    static f32 KF_CAP_LINEAR_BOOST         = 20.0f;        // flt_82F2A2E4 (was KF_CAP_VERT_BOOST)
-    static f32 KF_CAP_VERTICAL_SPEED       = 9.0f;         // flt_82F2A2E8 (was KF_CAP_VERT_UNCAPPED)
     // ---- showtime/aftertouch constants, ALL image-attested (2026-08-24 showtime wave: every
     // value below was either already in rodata_bulk from the physics11 audit or freshly read
     // with idat off the ARTIST i64 copy; the .data splats cite their static-init writer). ----
-    static f32 KF_BOUNCE_SPIN_SCALE        = 10000.0f;     // flt_82F2A2CC (good-bounce camX spin)
-    static const f32 KF_BOUNCE_AIRRAM_FACTOR_DEV = 0.0f;         // flt_82FB7E2C: NO static-init writer
-                                                                 // (dev-watch block, ships 0) -- the
-                                                                 // not-boosting bounce AirRam factor
     // In ARTIST's .data order, 0x82F2A2F8..0x82F2A334.
-    static f32 KF_AIRTIME_GATE             = 0.5f;         // flt_82F2A2F8 (+0x1060.z compare, the
-                                                                 // aftertouch/assist "really airborne")
-    static f32 KF_AT_LEVER_IMPULSE_YAW     = 1400.0f;      // flt_82F2A2FC (|yaw| lever impulse)
-    static f32 KF_AT_LEVER_IMPULSE_PITCH   = 1400.0f;      // flt_82F2A300 (|pitch| lever impulse)
-    static f32 KF_AT_ROLL_SCALAR           = -2000.0f;     // flt_82F2A304. RENAMED: this was
-                                                                 // KF_AFTERTOUCH_LAT "lateral force
-                                                                 // scale" -- MISBOUND. The asm consumes
-                                                                 // it @0x8262F2E4 in the ANGULAR yaw-
-                                                                 // impulse channel (x the aftertouch
-                                                                 // scalar), never the lateral force.
-    static f32 KF_AT_FORCE_YAW             = 12000.0f;     // flt_82F2A308 (negated at use)
-    static f32 KF_AT_FORCE_PITCH_UP        = 8000.0f;      // flt_82F2A30C (pitch >= 0; negated)
-    static f32 KF_AT_FORCE_PITCH_DOWN      = 20000.0f;     // flt_82F2A310 (pitch < 0; negated)
-    static f32 KF_AT_TILT_GATE             = 0.2f;         // flt_82F2A314 (|SIXAXIS tilt| >=)
-    static f32 KF_AT_TILT_GAIN             = 0.2f;         // flt_82F2A318 (yaw += sign * gain)
-    static f32 KF_ASSIST_FORCE_PER_METRE   = 4000.0f;      // flt_82F2A31C
-    static f32 KF_ASSIST_FORCE_CAP         = 14000.0f;     // flt_82F2A320 (fsel min clamp)
-    static f32 KF_TARGET_MIN_DISTANCE      = 2.0f;         // flt_82F2A324 (assist-force gate)
-    static f32 KF_TARGET_SCORE_GATE        = 0.765999973f; // flt_82F2A328 (dot(aim,toTarget) >)
-    static f32 KF_TARGET_STICKINESS        = 0.5f;         // flt_82F2A32C (x weight when same id)
-    static f32 KF_IDEAL_SPEED_MIN          = 5.0f;         // flt_82F2A330 (was KF_IDEAL_T_BASE --
+    static f32 KF_MIN_IDEAL_SPEED          = 5.0f;         // flt_82F2A330 (was KF_IDEAL_T_BASE --
                                                                  // it is a SPEED CLAMP low bound, not a
                                                                  // "t base"; old name kept greppable)
-    static f32 KF_IDEAL_SPEED_MAX          = 20.0f;        // flt_82F2A334 (speed clamp high bound)
-    static f32 KF_AT_NONSHOWTIME_SCALE     = 1.5f;         // flt_82F2A2B4
-    static const f32 KF_AT_LEVER_ARM             = 4.0f;         // flt_8208FA0C (+/-4 m lever offset)
-    static f32 KF_AT_ENABLE_AIR_FACTOR     = 0.4f;         // flt_82F2A2D0 (time-in-air > gate)
-    static f32 KF_AT_ENABLE_GROUND_FACTOR  = 0.1f;         // flt_82F2A2D4
-    static const f32 KF_FORCESET_HEIGHT          = 2.5f;         // flt_82005548 (force-set bounce height gate)
-    static const f32 KF_PITCH_NEAR_GROUND        = 2.0f;         // flt_82001D9C (pitch-up impulse height gate)
+    static f32 KF_MAX_IDEAL_SPEED          = 20.0f;        // flt_82F2A334 (speed clamp high bound)
     // UpdateAftertouch reads the separate CRT-initialized vector at 0x82FB9050.
     // Its original initializer 0x82C5C4B0 writes the four lanes {0,1,0,0}.
     static const Vector3 KV_AFTERTOUCH_WORLD_UP(0.0f, 1.0f, 0.0f);
@@ -681,6 +672,18 @@ namespace Vehicle
         return msPlayerParams.mbBounceBoosting;   // lbBounceBoosting
     }
 
+    // RaceCarPhysics::IsReallyInAir (PS3 calls it at RaceCarPhysics.cpp:538; no copy of its own in ARTIST)
+    bool RaceCarPhysics::IsReallyInAir() const
+    {
+        return GetTimeInAir() > KF_MIN_TIME_TO_REALLY_BE_IN_AIR;
+    }
+
+    // RaceCarPhysics::SetBounceBoosting (DWARF RaceCarPhysics.h; no copy of its own in ARTIST)
+    void RaceCarPhysics::SetBounceBoosting(bool lbBounceBoosting)
+    {
+        msPlayerParams.mbBounceBoosting = lbBounceBoosting;
+    }
+
     // ---------------------------------------------------------------------------------------
     // RaceCarPhysics::ShouldBounceBoostNextImpact  @0x825B8CE0  (asserts showtime)
     // ---------------------------------------------------------------------------------------
@@ -870,7 +873,7 @@ namespace Vehicle
         Vector3 lToTargetPosition = lTarget - mTransform.Pos();                                                      // :1586
         vpu::Vector2 l2ToTargetPosition = BrnMath::Flatten(lToTargetPosition);                                       // :1587
         f32 lfFlatDistance = vpu::Magnitude(l2ToTargetPosition);                                                     // :1589
-        f32 lfFlatSpeed = rw::math::fpu::Clamp(lfHorizontalSpeed, KF_IDEAL_SPEED_MIN, KF_IDEAL_SPEED_MAX);           // :1590
+        f32 lfFlatSpeed = rw::math::fpu::Clamp(lfHorizontalSpeed, KF_MIN_IDEAL_SPEED, KF_MAX_IDEAL_SPEED);           // :1590
 
         if (lfFlatDistance < 1.0f)
         {
@@ -941,10 +944,10 @@ namespace Vehicle
                         lvDir = mTransform.At();                       // lvx128 [this+0x30]
 
                     Vector3 lvPush = vpu::Normalize(lvDir);            // vrsqrte + 2 NR steps
-                    lvPush.mV.y = KF_BOUNCE_AIRRAM_FACTOR_DEV /* flt_82FB7E28 == 0.0 */;
+                    lvPush.mV.y = 0.0f /* flt_82FB7E28 == 0.0 */;
                     CGS_ASSERT_AT(vpu::IsValid(lvPush), "IsValid(lPush)", KAC_RACECARPHYSICS_FILE, 1310); // :1310
 
-                    lvPush = vpu::Mult(lvPush, KF_LAUNCH_PUSH_SPEED);  // * flt_82F2A2A0 (20.0)
+                    lvPush = vpu::Mult(lvPush, KF_INITIAL_BOOST_VELOCITY);  // * flt_82F2A2A0 (20.0)
                     SetLinearVelocity(lvPush);   // stvx128 -> +0x50 (overwrite: the "double impulse")
                     CGS_ASSERT_AT(vpu::IsValid(GetLinearVelocity()),
                                "IsValid(GetLinearVelocity())", KAC_RACECARPHYSICS_FILE, 1314);         // :1314
@@ -953,10 +956,10 @@ namespace Vehicle
                     // otherwise. 6-arg DWARF form: flags, factor, decay, customImpulse,
                     // customPosition, timerTillFire.
                     const bool lbRising = !(GetAngularVelocity().mV.y < 0.0f);   // +0x60 lane .y
-                    AddAirRam(lbRising ? 5130u : 3082u, KF_LAUNCH_AIRRAM_FACTOR, KF_LAUNCH_AIRRAM_ARG,
+                    AddAirRam(lbRising ? 5130u : 3082u, KF_INITIAL_ROLL_AIR_RAM_POWER, KF_INITIAL_ROLL_AIR_RAM_DECAY,
                               Vector3(0.0f, 0.0f, 0.0f), Vector3(0.0f, 0.0f, 0.0f), 0.0f);
 
-                    lfTimeUntilPush = KF_TIMEUNTILPUSH_DELAY;   // flt_82F2A2A4 (0.4, image-read)
+                    lfTimeUntilPush = KF_INITIAL_BOOST_DELAY;   // flt_82F2A2A4 (0.4, image-read)
                     msPlayerParams.mbLaunchActive = true;                   // byte_82FB84B2 = 1
 
                 }
@@ -991,7 +994,7 @@ namespace Vehicle
     //     1. take |v| and its unit direction; if |v| is within FLT_EPSILON of zero (the
     //        `vandc`+`vcmpgtfp` against stru_8208F620 @0x825D77E8) skip straight to step 3.
     //     2. unless IsPlayerVehicleWithUncappedShowtimeSpeed(), clamp the .y lane OF THE UNIT
-    //        DIRECTION to KF_CAP_VERTICAL_SPEED / linearCap (`fdivs f0,f0,f30` @0x825D7820,
+    //        DIRECTION to KF_SHOWTIME_UPWARD_VELOCITY_MAX / linearCap (`fdivs f0,f0,f30` @0x825D7820,
     //        `vspltw v0,v13,1` then `vcmpgtfp.` @0x825D7844-50).
     //     3. clamp the MAGNITUDE to linearCap (`fcmpu f31,f30 ; ble ; fmr` @0x825D7898).
     //     4. only if step 2 or step 3 actually changed something (r29), rebuild
@@ -1007,12 +1010,12 @@ namespace Vehicle
             Vector3 lNormalizedAngularVelocity;
             f32 lfAngularVelocityMagnitude = vpu::NormalizeReturnMagnitude(lAngularVelocity, lNormalizedAngularVelocity);   // :920
 
-            f32 lfAngularVelocityMax = KF_CAP_ANGULAR;                                                               // :922, 0x82F2A2D8
-            f32 lfLinearVelocityMax = KF_CAP_LINEAR;                                                                 // :923, 0x82F2A2E0
+            f32 lfAngularVelocityMax = KF_SHOWTIME_ANGULAR_VELOCITY_MAX_NO_BOOST;                                                               // :922, 0x82F2A2D8
+            f32 lfLinearVelocityMax = KF_SHOWTIME_LINEAR_VELOCITY_MAX_NO_BOOST;                                                                 // :923, 0x82F2A2E0
             if (IsBounceBoosting())
             {
-                lfAngularVelocityMax = KF_CAP_ANGULAR_BOOST;                                                         // 0x82F2A2DC
-                lfLinearVelocityMax = KF_CAP_LINEAR_BOOST;                                                           // 0x82F2A2E4
+                lfAngularVelocityMax = KF_SHOWTIME_ANGULAR_VELOCITY_MAX_BOOST;                                                         // 0x82F2A2DC
+                lfLinearVelocityMax = KF_SHOWTIME_LINEAR_VELOCITY_MAX_BOOST;                                                           // 0x82F2A2E4
             }
 
             if (lfAngularVelocityMagnitude > lfAngularVelocityMax)
@@ -1027,9 +1030,9 @@ namespace Vehicle
 
             if (!vpu::IsZero(lfLinearVelocityMagnitude) && !IsPlayerVehicleWithUncappedShowtimeSpeed())
             {
-                if (lNormalizedLinearVelocity.GetY() > KF_CAP_VERTICAL_SPEED / lfLinearVelocityMax)                  // 0x82F2A2E8
+                if (lNormalizedLinearVelocity.GetY() > KF_SHOWTIME_UPWARD_VELOCITY_MAX / lfLinearVelocityMax)                  // 0x82F2A2E8
                 {
-                    lNormalizedLinearVelocity.SetY(KF_CAP_VERTICAL_SPEED / lfLinearVelocityMax);
+                    lNormalizedLinearVelocity.SetY(KF_SHOWTIME_UPWARD_VELOCITY_MAX / lfLinearVelocityMax);
                     lbNeedsCapping = true;
                 }
             }
@@ -1079,133 +1082,97 @@ namespace Vehicle
     //     @0x82600030-54): dir = normalize(worldUp + mAimDirection); its spin is
     //     cameraX * splat(500).
     // ---------------------------------------------------------------------------------------
-    void RaceCarPhysics::UpdateShowtimePhysics(const BrnPlayerDriverControls* lpControls,
-                                               const Vector3& lvCameraX, const Vector3& lvCameraZ,
-                                               VecFloat lvfTimeStep, VecFloat lvfEnable,
-                                               bool lbUnused)
+    void RaceCarPhysics::UpdateShowtimePhysics(const BrnPlayerDriverControls* lpControls, const Vector3 lCameraX, const Vector3 lCameraZ,
+                                               const VecFloat lfSimTimeStep, const VecFloat lfMomentum, bool lbUseSixaxis)
     {
-        (void)lbUnused;   // r5: saved by the prologue, never read (register census @0x825FFBD8)
-        CGS_ASSERT_AT(IsPlayerVehicleActuallyInShowtime(),
-                   "IsPlayerVehicleActuallyInShowtime()", KAC_RACECARPHYSICS_FILE, 754);   // :754 (vcall vtbl+0x14)
+        (void)lbUseSixaxis;   // r5: saved by the prologue, never read
+        CGS_ASSERT_AT(IsPlayerVehicleActuallyInShowtime(), "IsPlayerVehicleActuallyInShowtime()", KAC_RACECARPHYSICS_FILE, 754);
 
-        // "bouncing" = the aftertouch enable released (0 >= enable) OR speed below 3.0 m/s.
-        bool lbBouncing = false;
-        if (0.0f >= lvfEnable.mV.x)   // vcmpgefp128. splat(0) >= v4 @0x825FFC7C
+        bool lbWindDown = lfMomentum <= 0.0f || vpu::Magnitude(GetLinearVelocity()) < KF_SHOWTIME_MIN_SPEED;
+        bool lbApplyAirRam = false;
+
+        msPlayerParams.mbBouncedThisFrame = false;
+        msPlayerParams.mbBounceWasGood = false;
+        msPlayerParams.mbDisableShowtime = lbWindDown;
+
+        if (msPlayerParams.mbJustBounced)
         {
-            lbBouncing = true;
-        }
-        else
-        {
-            const f32 lfSpeed = std::sqrt(vpu::MagnitudeSquared(GetLinearVelocity()));   // +0x50 |v|
-            if (KF_BOUNCE_VELOCITY_SCALE > lfSpeed)   // flt_82F2A2EC (3.0) > |v|
-                lbBouncing = true;
-        }
+            SetBounceBoosting(msPlayerParams.mbBounceBoostPending || IsPlayerVehicleEnteringShowtime());
+            msPlayerParams.mbJustBounced = false;
+            msPlayerParams.mbBouncedThisFrame = true;
+            msPlayerParams.mbShouldBounceBoost = false;
+            msPlayerParams.mbLaunchActive = true;
+            msPlayerParams.mbLaunchSpin = true;
 
-        bool lbDidBounce = false;
-        msPlayerParams.mbBouncedThisFrame = false;   // byte_82FB8482 = 0
-        msPlayerParams.mbBounceWasGood    = false;   // byte_82FB84B1 = 0
-        msPlayerParams.mbDisableShowtime  = lbBouncing;   // byte_82FB84B0 = v15 (the bouncing flag)
-
-        if (msPlayerParams.mbJustBounced)   // byte_82FB8481
-        {
-            // settle mbBounceBoosting from the pending flag + the launch-push timer
-            bool lbBoost = false;
-            if (msPlayerParams.mbBounceBoostPending /* byte_82FB8489 */
-                || (mbPlayerCarInShowtime && msPlayerParams.mfTimeUntilPush > 0.0f))
-                lbBoost = true;
-            msPlayerParams.mbBounceBoosting    = lbBoost;   // lbBounceBoosting = v20
-            msPlayerParams.mbJustBounced       = false;     // byte_82FB8481 = 0
-            msPlayerParams.mbBouncedThisFrame  = true;      // byte_82FB8482 = 1
-            msPlayerParams.mbShouldBounceBoost = false;     // byte_82FB8488 = 0
-            msPlayerParams.mbLaunchActive      = true;      // byte_82FB84B2 = 1
-            msPlayerParams.mbLaunchSpin        = true;      // byte_82FB84B3 = 1
-
-            if (lbBouncing || !IsBounceBoosting())
-                msPlayerParams.muBounceChainCount = 0;      // word_82FB8486 = 0
+            if (!lbWindDown && IsBounceBoosting())
+            {
+                lbApplyAirRam = true;
+                msPlayerParams.mbGoodImpact = true;
+                ++msPlayerParams.muBounceChainCount;
+            }
             else
             {
-                lbDidBounce = true;
-                msPlayerParams.mbGoodImpact = true;         // byte_82FB8484 = 1
-                ++msPlayerParams.muBounceChainCount;        // ++word_82FB8486
+                msPlayerParams.muBounceChainCount = 0;
             }
         }
 
-        // force-set bounce-boost: bounce button held, not airborne-latched, no bounce yet this
-        // frame, and either close to the ground or in fresh car-car contact (asm 0x825FFE00-74).
-        if (!mbHasAir                                      // lbz +0x1350 == 0
-            && lpControls->GetButton63()                   // lbz controls+0x3F (mbBoostBounce)
-            && !lbDidBounce
-            && ((mAboveGroundTestResult.mbValid            // lbz +0x598
-                 && mAboveGroundTestResult.mfVerticalDistance < KF_FORCESET_HEIGHT)  // +0x590 < 2.5
-                || miNumCollisions > static_cast<s32>(mi8NumWorldCollisions)))       // +0x1354 > sext(+0x1353)
+        if (!mbHasAir && lpControls->GetButton63() && !lbApplyAirRam)
         {
-            msPlayerParams.mbBounceBoosting = true;
-            lbDidBounce = true;
-            msPlayerParams.mbGoodImpact = true;
-            msPlayerParams.mbBounceWasGood = true;
-            msPlayerParams.mbBouncedThisFrame = true;
-            msPlayerParams.mbShouldBounceBoost = false;
+            if ((mAboveGroundTestResult.mbValid && mAboveGroundTestResult.mfVerticalDistance < 2.5f /* 0x82005548 */)
+                || miNumCollisions > mi8NumWorldCollisions)
+            {
+                SetBounceBoosting(true);
+                lbApplyAirRam = true;
+                msPlayerParams.mbGoodImpact = true;
+                msPlayerParams.mbBounceWasGood = true;
+                msPlayerParams.mbBouncedThisFrame = true;
+                msPlayerParams.mbShouldBounceBoost = false;
+            }
         }
 
-        // the pending latch (asm 0x825FFE74-98): should-boost sticks while the button is UP;
-        // pending mirrors the button.
-        msPlayerParams.mbShouldBounceBoost = msPlayerParams.mbShouldBounceBoost || !lpControls->GetButton63();
-        msPlayerParams.mbBounceBoostPending = lpControls->GetButton63();   // byte_82FB8489 = *(controls+0x3F)
+        msPlayerParams.mbShouldBounceBoost |= !lpControls->GetButton63();
+        msPlayerParams.mbBounceBoostPending = lpControls->GetButton63();
 
-        if (lbDidBounce)
+        if (lbApplyAirRam)
         {
-            Vector3 lvAirRamDir = vpu::GetVector3_YAxis();   // v127 default = unk_82181510
-            f32 lfAirRamFactor  = KF_BOUNCE_AIRRAM_FACTOR_DEV;   // flt_82FB7E2C (0.0 -> no ram)
-            CGS_ASSERT_AT(mbPlayerCarInShowtime, "mbPlayerCarInShowtime", KAC_RACECARPHYSICS_FILE, 1499);   // :1499
+            f32 lfRamPower = KF_SHOWTIME_BOUNCE_RAM_POWER;
+            Vector3 lRamDirection = vpu::GetVector3_YAxis();
 
-            if (msPlayerParams.mbBounceBoosting)   // lbBounceBoosting
+            if (IsBounceBoosting())
             {
-                if (msPlayerParams.mbBounceWasGood)   // byte_82FB84B1 (set only by the force-set arm)
+                if (!msPlayerParams.mbBounceWasGood)
                 {
-                    lfAirRamFactor = KF_BOUNCE_AIRRAM_FACTOR;   // flt_82F2A2F4 (0.004)
-
-                    // floor the vertical speed at 3.0 + 1.0 (fsel max @0x825FFF70, write-back
-                    // to +0x50 with vrlimi mask 4).
-                    Vector3 lvVel = GetLinearVelocity();
-                    const f32 lfFloor = KF_BOUNCE_VELOCITY_SCALE + 1.0f;   // flt_82F2A2EC + flt_82001C98
-                    if (lvVel.mV.y < lfFloor)
-                        lvVel.mV.y = lfFloor;
-                    SetLinearVelocity(lvVel);
-
-                    // spin impulse: cameraX * splat(flt_82F2A2CC = 10000).
-                    AddWorldSpaceAngularImpulse(vpu::Mult(lvCameraX, KF_BOUNCE_SPIN_SCALE));
-
-                    // the boost AirRam fires along normalize(cameraZ + worldUp).
-                    lvAirRamDir = vpu::Normalize(vpu::Add(lvCameraZ, vpu::GetVector3_YAxis()));
+                    lfRamPower = KF_SHOWTIME_BOUNCE_BOOST_RAM_POWER_MOVING;
                 }
                 else
                 {
-                    lfAirRamFactor = KF_BOUNCE_AIRRAM_FACTOR_NB;   // flt_82F2A2F0 (0.001)
+                    lfRamPower = KF_SHOWTIME_BOUNCE_BOOST_RAM_POWER_STATIONARY;
+                    lRamDirection = vpu::Normalize(lCameraZ + vpu::GetVector3_YAxis());
+                    Vector3 lLinearVelocity = GetLinearVelocity();
+                    lLinearVelocity.GetY() = rw::math::fpu::Max(static_cast<f32>(lLinearVelocity.GetY()), KF_SHOWTIME_MIN_SPEED + 1.0f);
+                    SetLinearVelocity(lLinearVelocity);
+                    AddWorldSpaceAngularImpulse(lCameraX * KF_SHOWTIME_STATIONARY_BOUNCE_ANGULAR);
                 }
             }
-            if (lfAirRamFactor > 0.0f)
-                AddAirRam(1u, lfAirRamFactor, KF_SHOWTIME_BOUNCE_RAM_DECAY,
-                          lvAirRamDir, Vector3(0.0f, 0.0f, 0.0f), 0.0f);
+
+            if (lfRamPower > 0.0f)
+            {
+                AddAirRam(1u, lfRamPower, KF_SHOWTIME_BOUNCE_RAM_DECAY, lRamDirection, vpu::GetVector3_Zero(), 0.0f);
+            }
         }
 
-        // launch-push timer expiry: fire the launch pop + extra spin, then set bounce-boost.
         if (msPlayerParams.mfTimeUntilPush > 0.0f)
         {
-            msPlayerParams.mfTimeUntilPush -= lvfTimeStep.mV.x;   // v3/v124 -- the TIMESTEP (asm 0x8260000C-18)
+            msPlayerParams.mfTimeUntilPush -= lfSimTimeStep;
             if (msPlayerParams.mfTimeUntilPush <= 0.0f)
             {
-                if (msPlayerParams.mbLaunchActive)   // byte_82FB84B2
+                if (msPlayerParams.mbLaunchActive)
                 {
-                    // pop: AddAirRam along normalize(worldUp + mAimDirection) -- the +0x20 slot
-                    // SetShowtimeAimDirection stores (asm 0x82600030-94).
-                    Vector3 lvDir = vpu::Normalize(vpu::Add(vpu::GetVector3_YAxis(), msPlayerParams.mAimDirection));
-                    AddAirRam(1u, KF_PUSH_AIRRAM_FACTOR, KF_INITIAL_BOOST_AIR_RAM_DECAY,
-                              lvDir, Vector3(0.0f, 0.0f, 0.0f), 0.0f);
-                    // pop spin: cameraX * splat(flt_82F2A2A8 = 500).
-                    AddWorldSpaceAngularImpulse(vpu::Mult(lvCameraX, KF_PUSH_SPIN_SCALE));
-
+                    Vector3 lPush = vpu::Normalize(vpu::GetVector3_YAxis() + msPlayerParams.mAimDirection);
+                    AddAirRam(1u, KF_INITIAL_BOOST_AIR_RAM_POWER, KF_INITIAL_BOOST_AIR_RAM_DECAY, lPush, vpu::GetVector3_Zero(), 0.0f);
+                    AddWorldSpaceAngularImpulse(lCameraX * KF_INITIAL_BOOST_ANGULAR);
                 }
-                msPlayerParams.mbBounceBoosting = true;   // lbBounceBoosting = 1
+                SetBounceBoosting(true);
                 msPlayerParams.mbShouldBounceBoost = false;
             }
         }
@@ -1249,7 +1216,7 @@ namespace Vehicle
 
         CGS_ASSERT_AT(mbPlayerCarInShowtime, "mbPlayerCarInShowtime", KAC_RACECARPHYSICS_FILE, 1036);
 
-        if (msPlayerParams.miNumTargets > 0 && GetTimeInAir() > KF_AIRTIME_GATE)                                     // 0x82F2A2F8
+        if (msPlayerParams.miNumTargets > 0 && IsReallyInAir())                                     // 0x82F2A2F8
         {
             for (liTargetIndex = 0; liTargetIndex < msPlayerParams.miNumTargets; ++liTargetIndex)
             {
@@ -1257,12 +1224,12 @@ namespace Vehicle
                 lToTargetPosition.SetY(0.0f);
                 f32 lfScore = vpu::CheckedNormalizeReturnMagnitude(lToTargetPosition, lToTargetPosition);            // :1047
                 f32 lfDot = vpu::Dot(lPlayerControlDirection, lToTargetPosition);                                    // :1050
-                if (lfDot > KF_TARGET_SCORE_GATE)                                                                    // 0x82F2A328
+                if (lfDot > KF_TARGET_ASSIST_ANGLE_TOLERANCE)                                                                    // 0x82F2A328
                 {
                     lfScore *= 2.0f - lfDot;
                     if (msPlayerParams.maTargetIds[liTargetIndex] == msPlayerParams.miCurrentTargetId)
                     {
-                        lfScore *= KF_TARGET_STICKINESS;                                                             // 0x82F2A32C
+                        lfScore *= KF_TARGET_ASSIST_PERSIST_BONUS;                                                             // 0x82F2A32C
                     }
                     if (lfScore <= lfBestTargetScore)
                     {
@@ -1297,12 +1264,12 @@ namespace Vehicle
                 lToTargetPosition = lTarget - mTransform.Pos();
                 lToTargetPosition.SetY(0.0f);
                 VecFloat lfDistance = vpu::CheckedNormalizeReturnMagnitude(lToTargetPosition, lToTargetPosition);    // :1101
-                if (lfDistance > KF_TARGET_MIN_DISTANCE)                                                             // 0x82F2A324
+                if (lfDistance > KF_TARGET_ASSIST_MIN_DISTANCE)                                                             // 0x82F2A324
                 {
                     Vector3 lIdealVelocity = ComputeIdealVelocity(lTarget, BrnMath::Magnitude2D(mLinearVelocity));   // :1105
                     lToTargetPosition.GetY() = msPlayerParams.mvfTargetAssistLerpFactor * (lIdealVelocity.GetY() - mLinearVelocity.GetY());
                     lTargetAssistForce = lToTargetPosition;
-                    lTargetAssistForce *= rw::math::fpu::Min(lfDistance.GetFloat() * KF_ASSIST_FORCE_PER_METRE, KF_ASSIST_FORCE_CAP);   // 0x82F2A31C, 0x82F2A320
+                    lTargetAssistForce *= rw::math::fpu::Min(lfDistance.GetFloat() * KF_TARGET_ASSIST_FORCE_BY_DISTANCE, KF_TARGET_ASSIST_MAX_FORCE);   // 0x82F2A31C, 0x82F2A320
                     AddWorldSpaceForce(lTargetAssistForce);
                     mUsedAirRams.UnSetAll();
                 }
@@ -1365,193 +1332,170 @@ namespace Vehicle
     // (VehiclePhysics.h:1514) so it OVERRIDES the base slot +0x28 that UpdateCrashing
     // dispatches -- v1 (`vmr128 v121, v1` @0x8262EC08) is the dt, now consumed for real by the
     // impulse channels and the showtime chain.
-    // ARTIST 0x8262F368..0x8262F384 and the two lever gates at
-    // 0x8262F46C..0x8262F48C / 0x8262F5A0..0x8262F5C0 compare
-    // absolute XYZ lanes against FLT_EPSILON (w is replaced by x).
-    // A squared-magnitude test creates a larger dead band for small pad inputs.
-    static bool HasAftertouchImpulse(const Vector3& lrImpulse)
+    void RaceCarPhysics::UpdateAftertouch(const BrnPlayerDriverControls* lpControls, const Matrix44Affine* lpCameraMatrix,
+                                          const VecFloat lfSimTimeStep, bool lbDoForceAdditiveAftertouch, bool lbUseSixaxis)
     {
-        const f32 lfEpsilon = 1.1920928955078125e-07f;
-        return std::fabs(lrImpulse.mV.x) > lfEpsilon
-            || std::fabs(lrImpulse.mV.y) > lfEpsilon
-            || std::fabs(lrImpulse.mV.z) > lfEpsilon;
-    }
-
-    void RaceCarPhysics::UpdateAftertouch(const BrnPlayerDriverControls* lpControls,
-                                          const Matrix44Affine* lpCameraMatrix,
-                                          VecFloat lvfTimeStep,
-                                          bool lbDoForceAdditiveAftertouch, bool lbUseSixaxis)
-    {
-
-        if (!IsCrashing())                        // lbz +0x710 @0x8262EC1C, beq -> bail
-            return;
-        // RE-NAMED 2026-08-03. `lbz r11, 0x40(r25)` @0x8262EC28, must be ZERO to proceed --
-        // 0x40 is mbIsOnStartLine. Aftertouch is disabled while the car sits on the start line.
-        if (lpControls->mbIsOnStartLine)          // asm lbz +0x40, bne -> bail
-            return;
-        // the vtbl+0x14 virtual (image-attested slot; IsPlayerVehicleActuallyInShowtime on the
-        // RaceCarPhysics vtable @0x820D1034). FALSE bails the whole body @0x8262EC4C.
-        if (!IsPlayerVehicleActuallyInShowtime())
-            return;
-
-        // FLATTEN, then normalise, the camera X and Z axes (the console's own asserts, :0x207 /
-        // :0x20F, run on the FLAT copies). 0x8262EC54..0x8262EC78: `lvx128 camX ; stvx128 ;
-        // stfs f27(0.0 flt_82001CC0), lane y ; lvx128 v123`, and the same for camZ at
-        // 0x8262ECF0..0x8262ED28 -- so every consumer (the pitch/yaw force, both lever arms, the
-        // target-assist aim, UpdateShowtimePhysics) works in the ground plane. (Crash parity
-        // G37-D2, 2026-09-23: the tree normalised the full 3D axes, so a pitched chase camera gave
-        // the aftertouch force a vertical component the console never applies.)
-        Vector3 lvCameraX = lpCameraMatrix->xAxis;
-        lvCameraX.mV.y = 0.0f;                                        // @0x8262EC70
-        CGS_ASSERT_AT(vpu::MagnitudeSquared(lvCameraX) > 0.0f,
-                   "RwMath::MagnitudeSquared(lCameraX) > 0.0f", KAC_RACECARPHYSICS_FILE, 519);
-        Vector3 lvCameraZ = lpCameraMatrix->zAxis;
-        lvCameraZ.mV.y = 0.0f;                                        // @0x8262ED14
-        CGS_ASSERT_AT(vpu::MagnitudeSquared(lvCameraZ) > 0.0f,
-                   "RwMath::MagnitudeSquared(lCameraZ) > 0.0f", KAC_RACECARPHYSICS_FILE, 527);
-        lvCameraX = vpu::Normalize(lvCameraX);                     // v122 @0x8262ED5C
-        lvCameraZ = vpu::Normalize(lvCameraZ);                     // v123 @0x8262EDD8
-
-        f32 lfEnable = lpControls->GetAftertouchEnable();   // f29 = *(controls+0x20)
-        const bool lbShowtime = mbPlayerCarInShowtime;      // lbz +0x140C
-
-        // showtime-and-not-boosting: scale the enable by the air-time factor (0x8262EDDC-EE4C).
-        if (lbShowtime && !IsBounceBoosting())
+        if (!IsCrashing() || lpControls->mbIsOnStartLine || !IsPlayerVehicleActuallyInShowtime())                    // :505
         {
-            lfEnable *= (mvTimeStandingStill_CoolDown_TimeWithoutTraction_TimeWithTraction.mV.z
-                             > KF_AIRTIME_GATE)             // +0x1060.z > 0.5 (flt_82F2A2F8)
-                            ? KF_AT_ENABLE_AIR_FACTOR       // flt_82F2A2D0 (0.4)
-                            : KF_AT_ENABLE_GROUND_FACTOR;   // flt_82F2A2D4 (0.1)
+            return;
         }
 
-        if (lbDoForceAdditiveAftertouch && lfEnable > 0.0f)
+        // The camera's right and forward axes, flattened onto the ground plane.
+        Vector3 lCameraX = lpCameraMatrix->Right();
+        lCameraX.SetY(0.0f);
+        CGS_ASSERT_AT(vpu::MagnitudeSquared(lCameraX) > 0.0f, "RwMath::MagnitudeSquared(lCameraX) > 0.0f", KAC_RACECARPHYSICS_FILE, 519);
+        lCameraX = vpu::Normalize(lCameraX);
+
+        Vector3 lCameraZ = lpCameraMatrix->At();
+        lCameraZ.SetY(0.0f);
+        CGS_ASSERT_AT(vpu::MagnitudeSquared(lCameraZ) > 0.0f, "RwMath::MagnitudeSquared(lCameraZ) > 0.0f", KAC_RACECARPHYSICS_FILE, 527);
+        lCameraZ = vpu::Normalize(lCameraZ);
+
+        f32 lfMomentum = lpControls->GetAftertouchEnable();                                                          // :533
+
+        if (mbPlayerCarInShowtime && !IsBounceBoosting())                                                            // :536
         {
-            f32 lfYaw = 0.0f, lfPitch = 0.0f, lfScalar = 0.0f;
-            // FORK RESOLVED 2026-08-06 (UpdateVehiclePhysics wave): the console leaf
-            // @0x825B2E88 is the 4-arg reference form; THIS call site passes the bool as a
-            // literal FALSE (`li r7, 0` @0x8262EE64, bl @0x8262EE78 -- raw image bytes).
-            lpControls->GetAftertouchValues(lfYaw, lfPitch, lfScalar, false);
-
-            // SIXAXIS tilt contribution, gated on the car being airborne (0x8262EE7C-EEDC).
-            if (mbHasAir)   // lbz +0x1350
+            if (IsReallyInAir())
             {
-                const f32 lfTilt = lpControls->GetSixaxisTilt();   // lfs +0x18
-                if (std::fabs(lfTilt) >= KF_AT_TILT_GATE)          // flt_82F2A314 (0.2)
-                {
-                    // fsel sign: exactly 0 for a zero tilt, else +/-1 (0x8262EEA4-BC).
-                    const f32 lfSign = (lfTilt == 0.0f) ? 0.0f : ((lfTilt >= 0.0f) ? 1.0f : -1.0f);
-                    lfYaw += lfSign * KF_AT_TILT_GAIN;             // flt_82F2A318 (0.2)
-                    msPlayerParams.mbSixaxisTiltApplied = true;                // byte_82FB848A = 1
-                }
-            }
-
-            // ONE combined world-space force: the camera-X yaw channel + the camera-Z pitch
-            // channel (0x8262EEE4-F010). Both scales enter NEGATED (fneg @0x8262EEF4/EF9C/EFB8).
-            const f32 lfPitchScale = (lfPitch >= 0.0f) ? KF_AT_FORCE_PITCH_UP     // 8000
-                                                       : KF_AT_FORCE_PITCH_DOWN;  // 20000
-            Vector3 lvForce = vpu::Add(
-                vpu::Mult(lvCameraX, lfYaw * -KF_AT_FORCE_YAW * lfEnable),
-                vpu::Mult(lvCameraZ, lfPitch * -lfPitchScale * lfEnable));
-
-            if (lbShowtime)
-            {
-                if (IsBounceBoosting())
-                    lvForce = vpu::Mult(lvForce, KF_SHOWTIME_BOUNCE_BOOST_FORCE_SCALE.mV.x);   // x unk_82FB8830 (2.5)
+                lfMomentum *= KF_SHOWTIME_UNBOOSTED_FORCE_SCALE_AIR;
             }
             else
             {
-                // not showtime: x1.5, then fade by alignment with the velocity (0x8262F048-F1A4).
-                lvForce = vpu::Mult(lvForce, KF_AT_NONSHOWTIME_SCALE);      // flt_82F2A2B4
-                const f32 lfForceMagSq = vpu::MagnitudeSquared(lvForce);
-                if (lfForceMagSq > 1.1920929e-07f)   // FLT_EPSILON (stru_8208F620 lvlx)
+                lfMomentum *= KF_SHOWTIME_UNBOOSTED_FORCE_SCALE_GROUND;
+            }
+        }
+
+        if (lbDoForceAdditiveAftertouch && lfMomentum > 0.0f)                                                        // :549
+        {
+            Vector3 lTotalRotationForce;                                                                             // :551
+            Vector3 lXForce;
+            Vector3 lZForce;
+            Vector3 lXTwist;
+            Vector3 lYTwist;
+            Vector3 lZTwist;
+            f32 lfXSensor;                                                                                           // :561
+            f32 lfZSensor;
+            f32 lfGSensor;
+            f32 lfXSensorAbs;
+            f32 lfZSensorAbs;
+            Vector3 lRotationForceApplicationPoint;                                                                  // :568
+
+            lpControls->GetAftertouchValues(lfXSensor, lfZSensor, lfGSensor, false);
+
+            if (mbHasAir)                                                                                            // :574
+            {
+                f32 lfExtraSpin = lpControls->GetSixaxisTilt();
+                if (rw::math::fpu::Abs(lfExtraSpin) >= KF_MANUAL_SPIN_MIN_LEVEL)
                 {
-                    const Vector3 lvVel = GetLinearVelocity();
-                    const f32 lfVelMagSq = vpu::MagnitudeSquared(lvVel);
-                    const f32 lfDot = (lfVelMagSq > 0.0f)
-                                    ? vpu::Dot(vpu::Mult(lvForce, 1.0f / std::sqrt(lfForceMagSq)),
-                                               vpu::Mult(lvVel, 1.0f / std::sqrt(lfVelMagSq)))
-                                    : 0.0f;
-                    // fsel @0x8262F174: scale 1.0 when the dot is negative, else (1 - dot).
-                    lvForce = vpu::Mult(lvForce, (lfDot < 0.0f) ? 1.0f : (1.0f - lfDot));
+                    lfXSensor += rw::math::fpu::Sgn(lfExtraSpin) * KF_MANUAL_SPIN_MODIFIER;
+                    msPlayerParams.mbSixaxisTiltApplied = true;
                 }
             }
 
+            lfXSensorAbs = rw::math::fpu::Abs(lfXSensor);
+            lfZSensorAbs = rw::math::fpu::Abs(lfZSensor);
 
-            if (vpu::MagnitudeSquared(lvForce) > 1.1920929e-07f)   // the FLT_EPSILON lane test
-                AddWorldSpaceForce(lvForce);                       // bl @0x8262F1FC
-
-            if (lbShowtime)
+            lXForce = lCameraX * lfXSensor * -KF_ADDITIVE_AFTERTOUCH_X_MODIFIER * lfMomentum;                        // :605
+            if (lfZSensor >= 0.0f)
             {
-                // the stick-derived aim direction (0x8262F26C-F2C8):
-                // normalize(-(cameraX*yaw + cameraZ*pitch)), zero when degenerate.
-                Vector3 lvAim = vpu::Add(vpu::Mult(lvCameraX, lfYaw),
-                                         vpu::Mult(lvCameraZ, lfPitch));
-                {
-                    const __vector4 lSign = __vslw(__vspltisw(-1), __vspltisw(-1));
-                    const Vector3 lAggregateValue(__vxor(lvAim.mV, lSign));
-                    lvAim = lAggregateValue;
-                }   // vxor sign flip
-                const f32 lfAimMagSq = vpu::MagnitudeSquared(lvAim);
-                lvAim = (lfAimMagSq > 0.0f)
-                      ? vpu::Mult(lvAim, 1.0f / std::sqrt(lfAimMagSq))
-                      : Vector3(0.0f, 0.0f, 0.0f);   // vsel zero guard
-
-                const VecFloat lvfEnable(lfEnable);
-                UpdateTargetAssist(lpControls, lvfTimeStep, lvfEnable, lvAim);
+                lZForce = lCameraZ * lfZSensor * -KF_ADDITIVE_AFTERTOUCH_FORWARD_Z_MODIFIER * lfMomentum;
+            }
+            else
+            {
+                lZForce = lCameraZ * lfZSensor * -KF_ADDITIVE_AFTERTOUCH_BACKWARD_Z_MODIFIER * lfMomentum;
             }
 
-            // yaw ANGULAR impulse from the aftertouch scalar (0x8262F2D0-F38C):
-            // worldUp * scalar * -2000 * dt * enable.
-            Vector3 lvYawImpulse = vpu::Mult(
-                KV_AFTERTOUCH_WORLD_UP, lfScalar * KF_AT_ROLL_SCALAR * lvfTimeStep.mV.x * lfEnable);
-            if (HasAftertouchImpulse(lvYawImpulse))
+            if (mbPlayerCarInShowtime)                                                                               // :617
             {
-                AddWorldSpaceAngularImpulse(lvYawImpulse);
-            }
-
-            // lever impulse 1 -- roll from yaw (0x8262F394-F49C): worldUp * |yaw| * 1400 * dt *
-            // enable, applied at carPos +/- cameraX * 4.0 (sign of yaw). WORLD/WORLD tags
-            // (`li r5,0 ; li r4,0` at both call sites -- console-exact).
-            {
-                Vector3 lvImpulse = vpu::Mult(
-                    KV_AFTERTOUCH_WORLD_UP, std::fabs(lfYaw) * KF_AT_LEVER_IMPULSE_YAW
-                                     * lvfTimeStep.mV.x * lfEnable);
-                const Vector3 lvArm = vpu::Mult(lvCameraX, KF_AT_LEVER_ARM);
-                const Vector3 lvAt  = (lfYaw > 0.0f) ? vpu::Add(mTransform.Pos(), lvArm)
-                                                     : vpu::Subtract(mTransform.Pos(), lvArm);
-                if (HasAftertouchImpulse(lvImpulse))
+                if (IsBounceBoosting())
                 {
-                    AddLocalImpulse(lvImpulse, rw::physics::WORLD_SPACE,
-                                    lvAt, rw::physics::WORLD_SPACE);
+                    lXForce *= KF_SHOWTIME_BOUNCE_BOOST_FORCE_SCALE;
+                    lZForce *= KF_SHOWTIME_BOUNCE_BOOST_FORCE_SCALE;
+                }
+                lTotalRotationForce = lXForce + lZForce;
+            }
+            else
+            {
+                Vector3 lForceDir;                                                                                   // :629
+                f32 lfForcePlayerDot;
+                f32 lfForceScale;
+
+                lXForce *= KF_NORMAL_AFTERTOUCH_FORCE_SCALE;
+                lZForce *= KF_NORMAL_AFTERTOUCH_FORCE_SCALE;
+                lTotalRotationForce = lXForce + lZForce;
+
+                if (!vpu::IsZero(vpu::MagnitudeSquared(lTotalRotationForce)))
+                {
+                    lForceDir = vpu::Normalize(lTotalRotationForce);
+                    lfForcePlayerDot = vpu::Dot(lForceDir, vpu::Normalize(GetLinearVelocity()));
+                    if (lfForcePlayerDot < 0.0f)                                                                     // :646
+                    {
+                        lfForceScale = 1.0f;
+                    }
+                    else
+                    {
+                        lfForceScale = 1.0f - lfForcePlayerDot;
+                    }
+                    lTotalRotationForce *= lfForceScale;
                 }
             }
 
-            // lever impulse 2 -- wheelie/pitch (0x8262F4A8-F5D0): worldUp * |pitch| * 1400 * dt
-            // * enable at carPos +/- cameraZ * 4.0 (sign of pitch); pitch-UP only near the
-            // ground: ((valid && verticalDistance < 2.0) || pitch <= 0).
-            if ((mAboveGroundTestResult.mbValid                                  // lbz +0x598
-                 && mAboveGroundTestResult.mfVerticalDistance < KF_PITCH_NEAR_GROUND)  // +0x590 < 2.0
-                || !(lfPitch > 0.0f))
+            if (!vpu::IsZero(vpu::MagnitudeSquared(lTotalRotationForce)))                                            // :659
             {
-                Vector3 lvImpulse = vpu::Mult(
-                    KV_AFTERTOUCH_WORLD_UP, std::fabs(lfPitch) * KF_AT_LEVER_IMPULSE_PITCH
-                                     * lvfTimeStep.mV.x * lfEnable);
-                const Vector3 lvArm = vpu::Mult(lvCameraZ, KF_AT_LEVER_ARM);
-                const Vector3 lvAt  = (lfPitch > 0.0f) ? vpu::Add(mTransform.Pos(), lvArm)
-                                                       : vpu::Subtract(mTransform.Pos(), lvArm);
-                if (HasAftertouchImpulse(lvImpulse))
+                AddWorldSpaceForce(lTotalRotationForce);
+            }
+
+            if (mbPlayerCarInShowtime)                                                                               // :668
+            {
+                Vector3 lPlayerControlDirection;                                                                     // :670
+                vpu::CheckedNormalizeReturnMagnitude(-(lCameraX * lfXSensor + lCameraZ * lfZSensor), lPlayerControlDirection);
+                UpdateTargetAssist(lpControls, lfSimTimeStep, lfMomentum, lPlayerControlDirection);
+            }
+
+            lZTwist = KV_AFTERTOUCH_WORLD_UP * lfGSensor * KF_ROTATIONAL_AFTERTOUCH_G_MODIFIER * lfSimTimeStep * lfMomentum;   // :681
+            if (!vpu::IsZero(lZTwist))
+            {
+                AddWorldSpaceAngularImpulse(lZTwist);
+            }
+
+            // The twist from each stick axis: an upward push, KF_FORCE_APPLICATION_OFFSET metres to the side it points at.
+            lXTwist = KV_AFTERTOUCH_WORLD_UP * lfXSensorAbs * KF_ROTATIONAL_AFTERTOUCH_X_MODIFIER * lfSimTimeStep * lfMomentum;   // :688
+            if (lfXSensor > 0.0f)
+            {
+                lRotationForceApplicationPoint = mTransform.Pos() + lCameraX * KF_FORCE_APPLICATION_OFFSET;
+            }
+            else
+            {
+                lRotationForceApplicationPoint = mTransform.Pos() - lCameraX * KF_FORCE_APPLICATION_OFFSET;
+            }
+            if (!vpu::IsZero(lXTwist))                                                                               // :699
+            {
+                AddLocalImpulse(lXTwist, rw::physics::WORLD_SPACE, lRotationForceApplicationPoint, rw::physics::WORLD_SPACE);
+            }
+
+            lYTwist = KV_AFTERTOUCH_WORLD_UP * lfZSensorAbs * KF_ROTATIONAL_AFTERTOUCH_Z_MODIFIER * lfSimTimeStep * lfMomentum;   // :705
+            if (lfZSensor > 0.0f)
+            {
+                lRotationForceApplicationPoint = mTransform.Pos() + lCameraZ * KF_FORCE_APPLICATION_OFFSET;
+            }
+            else
+            {
+                lRotationForceApplicationPoint = mTransform.Pos() - lCameraZ * KF_FORCE_APPLICATION_OFFSET;
+            }
+
+            // Pitching up is only allowed near the ground.
+            if ((mAboveGroundTestResult.mbValid && mAboveGroundTestResult.mfVerticalDistance < 2.0f /* 0x82001D9C */) || lfZSensor <= 0.0f)   // :717
+            {
+                if (!vpu::IsZero(lYTwist))
                 {
-                    AddLocalImpulse(lvImpulse, rw::physics::WORLD_SPACE,
-                                    lvAt, rw::physics::WORLD_SPACE);
+                    AddLocalImpulse(lYTwist, rw::physics::WORLD_SPACE, lRotationForceApplicationPoint, rw::physics::WORLD_SPACE);
                 }
             }
         }
 
-        if (lbShowtime)   // lbz +0x140C @0x8262F5D4
+        if (mbPlayerCarInShowtime)                                                                                   // :727
         {
-            const VecFloat lvfEnable(lfEnable);
-            UpdateShowtimePhysics(lpControls, lvCameraX, lvCameraZ, lvfTimeStep,
-                                  lvfEnable, lbUseSixaxis);
+            UpdateShowtimePhysics(lpControls, lCameraX, lCameraZ, lfSimTimeStep, lfMomentum, lbUseSixaxis);
         }
     }
 

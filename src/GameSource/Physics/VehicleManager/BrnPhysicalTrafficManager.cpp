@@ -46,6 +46,8 @@ namespace BrnPhysics
 {
 namespace Vehicle
 {
+const f32 KF_MAX_DISTANCE_FOR_TRAFFIC_NEAR_MISS_CONSIDERATION_SQUARE = 60.0f;   // DWARF BrnPhysicalTrafficManager.cpp:43, 0x8208FAC8
+
 // byte_82F2A1A6 -- the "Allow traffic freezing" debug toggle
 // (PhysicalTrafficManagerDebugComponent::OnActivate @0x8261C678 registers it by that label).
 // A free .data byte, not a class member. THE SHIPPED VALUE IS 1, read out of the ARTIST image
@@ -922,7 +924,7 @@ bool PhysicalTrafficManager::PrepareTriangleCache(
     {
         CgsSceneManager::TriangleCacheManagerIO::InEventAddToCache lEvent;
         lEvent.miCacheSlot         = liTrafficVehicle + VehicleManager::KI_MAX_ACTIVE_RACE_CARS;
-        lEvent.mfCacheSphereRadius = KF_TRIANGLE_CACHE_SPHERE_RADIUS;
+        lEvent.mfCacheSphereRadius = 5.0f;   // 0x8200426C
         lpSceneUpdate->mAddToCacheQueue.AddEvent(lEvent);
     }
 
@@ -1217,14 +1219,6 @@ namespace BrnPhysics
 {
 namespace Vehicle
 {
-    namespace
-    {
-        // The squared pass-by radius (a plain float literal in the console's constant pool,
-        // shared with several other bodies that also splat it into a vector lane).
-        const f32 KF_NEARBY_CRASHING_TRAFFIC_RANGE_SQUARED = 60.0f;   // 0x82092BC4 (lfs f31 at 0x825EEC48)
-
-    }
-
     // lPlayerPosition is the player race car's transform translation row, passed by value by the
     // sole caller. As shipped there is no "is there a player?" guard on the caller side.
     void PhysicalTrafficManager::PassNearbyCrashingTrafficIdsToRaceCarModule(
@@ -1250,7 +1244,7 @@ namespace Vehicle
             // ARTIST 0x825EED14..0x825EED40: vsubfp, vmsum3fp, then vcmpgtfp(60.0f splat, dot); the
             // 60.0f is the literal at 0x82092BC4.
             if (!(rw::math::vpu::MagnitudeSquared(rw::math::vpu::Subtract(lPlayerPosition, lTrafficPos))
-                      < KF_NEARBY_CRASHING_TRAFFIC_RANGE_SQUARED))
+                      < KF_MAX_DISTANCE_FOR_TRAFFIC_NEAR_MISS_CONSIDERATION_SQUARE))
             {
                 continue;
             }
@@ -1324,7 +1318,6 @@ namespace Vehicle
 namespace
 {
     // The articulated create arm uses the same half-separation correction on both bodies.
-    const f32 KF_ARTICULATION_SEPARATION_SHARE = 0.5f; // flt_82001DA0
 }
 
 namespace BrnPhysics
