@@ -21,14 +21,12 @@
 //   +0x2C miLumaHeight     mrcLuma.bottom  - mrcLuma.top
 //   +0x30 miChromaWidth    mrcChroma.right  - mrcChroma.left
 //   +0x34 miChromaHeight   mrcChroma.bottom - mrcChroma.top
-//   +0x38 muPlaneY         CIntImage* (Y) -- getPlane(0)
-//   +0x3C muPlaneU         CIntImage* (U) -- getPlane(1)
-//   +0x40 muPlaneV         CIntImage* (V) -- getPlane(2)
+//   +0x38 mpPlaneY         CIntImage* (Y) -- getPlane(0)
+//   +0x3C mpPlaneU         CIntImage* (U) -- getPlane(1)
+//   +0x40 mpPlaneV         CIntImage* (V) -- getPlane(2)
 //
 // The three plane fields hold X360 (32-bit) heap-object pointers, stored as u32 exactly as
 // the X360 `stw` writes them (same convention as the sibling CIntImage / CVideoFrameAnalyst
-// TUs); they are converted through lToPtr/lFromPtr on the boundary. The CIntImage objects
-// are raw-allocated via XMemAlloc(sizeof(CIntImage), 0x248C8000) and placement-constructed.
 // =====================================================================================
 #pragma once
 
@@ -64,9 +62,9 @@ private:
     s32  miLumaHeight;    // +0x2C  mrcLuma.bottom - mrcLuma.top
     s32  miChromaWidth;   // +0x30  mrcChroma.right - mrcChroma.left
     s32  miChromaHeight;  // +0x34  mrcChroma.bottom - mrcChroma.top
-    u32  muPlaneY;        // +0x38  CIntImage* Y plane
-    u32  muPlaneU;        // +0x3C  CIntImage* U plane
-    u32  muPlaneV;        // +0x40  CIntImage* V plane
+    CIntImage* mpPlaneY;        // +0x38  CIntImage* Y plane
+    CIntImage* mpPlaneU;        // +0x3C  CIntImage* U plane
+    CIntImage* mpPlaneV;        // +0x40  CIntImage* V plane
 
     // Pin the byte layout so the plane pointers and cached extents land at their attested
     // X360 offsets (getPlane reads +0x38/+0x3C/+0x40 directly).
@@ -79,9 +77,9 @@ private:
         CGS_STATIC_ASSERT((offsetof(CPictureFYUV420, miLumaHeight) == 0x2C), "miLumaHeight @ +0x2C");
         CGS_STATIC_ASSERT((offsetof(CPictureFYUV420, miChromaWidth) == 0x30), "miChromaWidth @ +0x30");
         CGS_STATIC_ASSERT((offsetof(CPictureFYUV420, miChromaHeight) == 0x34), "miChromaHeight @ +0x34");
-        CGS_STATIC_ASSERT((offsetof(CPictureFYUV420, muPlaneY) == 0x38), "muPlaneY @ +0x38");
-        CGS_STATIC_ASSERT((offsetof(CPictureFYUV420, muPlaneU) == 0x3C), "muPlaneU @ +0x3C");
-        CGS_STATIC_ASSERT((offsetof(CPictureFYUV420, muPlaneV) == 0x40), "muPlaneV @ +0x40");
+        CGS_STATIC_ASSERT((offsetof(CPictureFYUV420, mpPlaneY) == 0x38), "mpPlaneY @ +0x38");
+        CGS_STATIC_ASSERT((offsetof(CPictureFYUV420, mpPlaneU) == 0x3C), "mpPlaneU @ +0x3C");
+        CGS_STATIC_ASSERT((offsetof(CPictureFYUV420, mpPlaneV) == 0x40), "mpPlaneV @ +0x40");
         CGS_STATIC_ASSERT((sizeof(CPictureFYUV420) == 0x44), "CPictureFYUV420 size == 68");
     }
 };

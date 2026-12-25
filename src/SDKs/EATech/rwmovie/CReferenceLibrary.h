@@ -38,13 +38,12 @@ public:
     // liNumFrames PictureCYUV420 frames, each built through PictureCYUV420_init from the
     // forwarded parameters. All error reporting flows through *lpiResult (0 = success, -3 on
     // an allocation failure, or whatever the queue ctor / frame init flag). On any failure the
-    // partially built library is torn down through CloseReferenceLibrary. Returns non-zero on
-    // success, 0 on failure (the meaningful channel is *lpiResult).
-    s32 SetupReferenceLibrary(s32* lpiResult, const CRct* lpLumaRect, const CRct* lpChromaRect, s32 liNumFrames,
-                              s32 liParam5, s32 liParam6, s32 liParam7);
+    // partially built library is torn down through CloseReferenceLibrary.
+    void SetupReferenceLibrary(s32* lpiResult, const CRct* lpLumaRect, const CRct* lpChromaRect, s32 liNumFrames,
+                               s32 liParam5, s32 liParam6, s32 liParam7);
 
     // Cleans + frees every queued frame, then destroys and frees the CQueue and nulls it.
-    s32 CloseReferenceLibrary();
+    void CloseReferenceLibrary();
 
     // Pushes lpFrame onto the front of the queue. Returns 0 on success, -100 if the frame is
     // null or the queue is in a bad state (mirrors CQueue::AddElement's success condition).

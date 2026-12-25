@@ -2,18 +2,20 @@
 // CWMVideoPerceptionModel -- perceptual analysis model for the WMV video-object encoder.
 // See CWMVideoPerceptionModel.h for the layout map.
 //
+// CVideoAnalyst and CVideoFrameAnalyst are compiled here too: ARTIST interleaves the three classes in 0x82A47238..0x82A49A40,
+// and CVideoFrameAnalyst's vector deleting destructor (0x82A490C8) expands ~CVideoFrameAnalyst, whose own copy is 0x82A487E8.
+//
 // Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative. No
 // reference source and no debug-info declaration exists for this TU.
 //
 // The frame analysts hold their analysis buffers as 32-bit pointer values (see
-// CVideoFrameAnalyst.h): muField00 is the per-8x8 texture map (bytes), muField04 the
-// per-8x8 activity map (u32), muField08 the per-MB block averages (bytes). Each MB owns a
-// 2x2 group of 8x8 samples: row stride 2 * miWidthInBlocks, two samples per MB column.
+// CVideoFrameAnalyst.h): mpTextureMap is the per-8x8 texture map (bytes), mpBlockActivity the
+// per-8x8 activity map (u32), mpBlockAverages the per-MB block averages (bytes). Each MB owns a
+// 2x2 group of 8x8 samples: row stride 2 * muWidthInBlocks, two samples per MB column.
 // =====================================================================================
 #include "types.hpp"
 #include <cstdlib>
 #include <cstring>
-#include <new>
 
 #include "types.hpp"
 
@@ -24,10 +26,8 @@
 #include "CWMVFARoutines.h"
 
 // ---- raw Xbox 360 XDK heap API (platform externs, as the sibling rwmovie TUs) --------
-#include <xtl.h> // XDK XMemAlloc / XMemFree
+#include "WmvMemory.h"   // operator new / delete over the XDK heap
 
-// XMemAlloc/XMemFree attribute word for this codec's analysis pools (lis 0x248C / ori 0x8000).
-static const u32 KU_PERCEPTIONMODEL_XMEM_ATTRIBUTES = 0x248C8000u;
 
 // ctor defaults.
 static const s32 KI_PERCEPTIONMODEL_FLAGS_DEFAULT = 1;
@@ -89,71 +89,356 @@ static const u8 KAU_DQUAN_TARGET_HIGH[32] = {
 CWMVFARoutines* gpWMVFARoutines = 0;
 
 // The frame analysts store their buffers as 32-bit pointer values; convert on the boundary.
-static inline const u8* lpAnalystBytes(u32 luBuffer)
-{
-    return reinterpret_cast<const u8*>(static_cast<uintptr_t>(luBuffer));
-}
-static inline const u32* lpAnalystWords(u32 luBuffer)
-{
-    return reinterpret_cast<const u32*>(static_cast<uintptr_t>(luBuffer));
-}
 
-// One plane of ShiftPixels: move the image down/right by iShift in place (rows from the
-// bottom up), fill each row's iShift left columns with its first moved sample, then copy
-// row iShift over the top iShift rows.
-static void ShiftPlane(u8* pPlane, u32 uWidth, u32 uHeight, s32 iShift)
+// CVideoAnalyst::getCurFrameAnalyst @0x82A47238.
+CVideoFrameAnalyst* CVideoAnalyst::getCurFrameAnalyst()
 {
-    u8* lpRow = pPlane + (uHeight - 1) * uWidth;
-    for (s32 liCount = static_cast<s32>(uHeight - iShift); liCount > 0; --liCount)
-    {
-        std::memcpy(lpRow + iShift, lpRow - iShift * uWidth, uWidth - iShift);
-        std::memset(lpRow, lpRow[iShift], iShift);
-        lpRow -= uWidth;
-    }
+    if (miCurIndex < 0)
+        return 0;
 
-    const u8* lpSourceRow = pPlane + iShift * uWidth;
-    for (s32 liRow = 0; liRow < iShift; ++liRow)
+    s32 liIndex = miSetIndex;
+    if (liIndex < 0)
     {
-        std::memcpy(pPlane + liRow * uWidth, lpSourceRow, uWidth);
+        liIndex = miCurIndex - muMaxRefFrames + 1;
+        if (liIndex < 0)
+        {
+            liIndex += muNumAnalysts;
+            if (liIndex < 0)
+                return 0;
+        }
     }
+    return &mpFrameAnalysts[liIndex];
 }
 
-CWMVideoPerceptionModel::CWMVideoPerceptionModel(CWMVideoObjectEncoder* pVideoInfo)
+// CVideoAnalyst::setCurFrameAnalyst @0x82A47290.
+CVideoFrameAnalyst* CVideoAnalyst::setCurFrameAnalyst(u8* pSourceId)
 {
-    // Inherited analyst state (the console inlines the base construction).
-    mpFrameAnalysts = 0;
-    miNumAnalysts   = 0;
-    mpTemporal      = 0;
-    miTemporalCount = 0;
-    miMaxRefFrames  = 0;
-    miCurIndex      = -1;
-    miSetIndex      = -1;
-    miFreeCount     = 0;
-
-    mpVideoInfo        = pVideoInfo;
-    mpIDquanMap        = 0;
-    miField4C          = 0;
-    miTextureThreshold = static_cast<s32>(KU_TEXTURE_THRESHOLD_MIN);
-    miField44          = KI_PERCEPTIONMODEL_FLAGS_DEFAULT;
-
-    if (!gpWMVFARoutines)
+    for (u32 luIndex = 0; luIndex < muNumAnalysts; ++luIndex)
     {
-        void* lpMemory = XMemAlloc(sizeof(CWMVFARoutines), KU_PERCEPTIONMODEL_XMEM_ATTRIBUTES);
-        gpWMVFARoutines = lpMemory ? new (lpMemory) CWMVFARoutines() : 0;
+        if (mpFrameAnalysts[luIndex].muSourceId == reinterpret_cast<u32>(pSourceId))
+        {
+            miSetIndex = luIndex;
+            return &mpFrameAnalysts[luIndex];
+        }
+    }
+    return 0;
+}
+
+// CVideoAnalyst::setTemporal @0x82A472E0.
+void CVideoAnalyst::setTemporal(u32 uIndex, s32 iValue)
+{
+    if (uIndex == 0)
+        muTemporalCount = uIndex;   // ARTIST stores the index register (0x82A472E8)
+
+    muTemporalCount = (uIndex + 1 > muTemporalCount) ? uIndex + 1 : muTemporalCount;
+    mpTemporal[uIndex] = iValue;
+}
+
+// CVideoFrameAnalyst::detectHighTextureBand @0x82A47318.
+// Slides a weighted, width-10 window across maActivityHistogram (bins 1..3071, weight ==
+// bin index) and finds the window with the greatest weighted activity. Reports the band
+// position via *pOutBand and returns 1 when that band is both far enough into the histogram
+// (> 30) and dominant (10 * best > running total); otherwise returns 0. All sums are 64-bit,
+// each term a 32-bit product zero-extended -- exactly as the asm (mullw + clrldi + cmpld).
+int CVideoFrameAnalyst::detectHighTextureBand(s32* pOutBand)
+{
+    const s32* lpHistogram = maActivityHistogram;
+
+    // Seed the running total and the window with bins 1..9 (weights 1..9).
+    u64 luTotal = 0;
+    for (u32 luWeight = 1; luWeight <= 9; ++luWeight)
+    {
+        luTotal += static_cast<u64>(static_cast<u32>(luWeight * static_cast<u32>(lpHistogram[luWeight])));
+    }
+
+    u64 luWindow   = luTotal;
+    u64 luBest     = luTotal;
+    s32 liBestPos  = 10;
+
+    for (u32 luPos = 10; luPos < 3072; ++luPos)
+    {
+        u64 luAdd = static_cast<u64>(static_cast<u32>(luPos * static_cast<u32>(lpHistogram[luPos])));
+        luTotal  += luAdd;
+        luWindow += luAdd - static_cast<u64>(static_cast<u32>((luPos - 10) * static_cast<u32>(lpHistogram[luPos - 10])));
+        if (luWindow > luBest)
+        {
+            luBest    = luWindow;
+            liBestPos = static_cast<s32>(luPos);
+        }
+    }
+
+    s32 liBand = liBestPos - 10;
+    if (static_cast<u32>(liBand) <= 30u)
+    {
+        return 0;
+    }
+    if (static_cast<u64>(10) * luBest <= luTotal)
+    {
+        return 0;
+    }
+
+    *pOutBand = liBand;
+    return 1;
+}
+
+// ARTIST 0x82A47450: per-macroblock Y, U and V means.
+void CVideoFrameAnalyst::computeBlockAvg(u8* pY, u8* pU, u8* pV)
+{
+    const int liRows         = (muField4024 + 15) >> 4;
+    const int liCols         = (muField4020 + 15) >> 4;
+    const int liChromaStride = (muField4020 + 1) >> 1;
+
+    if (mpBlockAverages)
+    {
+        delete[] mpBlockAverages;
+        mpBlockAverages = 0;
+    }
+    mpBlockAverages = new u8[3 * (miArea >> 2)];
+
+    u8* lpMeanY = mpBlockAverages;
+    u8* lpMeanU = mpBlockAverages + (miArea >> 2);
+    u8* lpMeanV = mpBlockAverages + (miArea >> 1);
+
+    for (int liRow = 0; liRow < liRows; ++liRow)
+    {
+        for (int liCol = 0; liCol < liCols; ++liCol)
+        {
+            const int liWidth  = (liCol == liCols - 1) ? muField4020 - 16 * liCols + 16 : 16;
+            const int liHeight = (liRow == liRows - 1) ? muField4024 - 16 * liRows + 16 : 16;
+
+            if (liWidth == 16 && liHeight == 16)
+            {
+                gpWMVFARoutines->calcMean16x16B(lpMeanY, reinterpret_cast<int>(pY), 0, muField4020);
+                gpWMVFARoutines->calcMean8x8B(lpMeanU, reinterpret_cast<int>(pU), 0, liChromaStride);
+                gpWMVFARoutines->calcMean8x8B(lpMeanV, reinterpret_cast<int>(pV), 0, liChromaStride);
+            }
+            else
+            {
+                *lpMeanY = *pY;
+                *lpMeanU = *pU;
+                *lpMeanV = *pV;
+            }
+
+            pY += liWidth;
+            pU += liWidth >> 1;
+            pV += liWidth >> 1;
+            ++lpMeanY;
+            ++lpMeanU;
+            ++lpMeanV;
+        }
+        pY += 15 * muField4020;
+        pU += 7 * liChromaStride;
+        pV += 7 * liChromaStride;
     }
 }
 
-CWMVideoPerceptionModel::~CWMVideoPerceptionModel()
+// The scalar border and tail paths use the neighbors that stay inside the plane.
+static u32 lPixelGradient(const u8* pixel, s32 stride, s32 x, s32 y, s32 height)
 {
-    if (mpIDquanMap)
+    u32 sum = 0;
+    if (x > 0)
+        sum += std::abs(pixel[0] - pixel[-1]);
+    if (x < stride - 1)
+        sum += std::abs(pixel[0] - pixel[1]);
+    if (y > 0)
+        sum += std::abs(pixel[0] - pixel[-stride]);
+    if (y < height - 1)
+        sum += std::abs(pixel[0] - pixel[stride]);
+    return sum;
+}
+
+// ARTIST 0x82A47640
+void CVideoFrameAnalyst::computeFrameTextureMap(u8* pSource, u8* /*pU*/, u8* /*pV*/)
+{
+    const s32 width = static_cast<s32>((muField4020 + 1) >> 1);
+    const s32 height = static_cast<s32>((muField4024 + 1) >> 1);
+    const u32 planeSize = width * height;
+    u8* planes = static_cast<u8*>(std::malloc(3 * planeSize));
+    if (!planes)
+        return;
+
+    // ARTIST advances past the final pair only for an even source width.
+    u8* luma = planes;
+    for (s32 row = 0; row < height; ++row)
     {
-        XMemFree(mpIDquanMap, KU_PERCEPTIONMODEL_XMEM_ATTRIBUTES);
-        mpIDquanMap = 0;
+        for (s32 col = 0; col < width - 1; ++col)
+        {
+            const u8* nextRow = pSource + muField4020;
+            *luma++ = static_cast<u8>((pSource[0] + pSource[1] + nextRow[0] + nextRow[1]) >> 2);
+            pSource += 2;
+        }
+        const u8* nextRow = pSource + muField4020;
+        *luma = static_cast<u8>((pSource[0] + pSource[1] + nextRow[0] + nextRow[1]) >> 2);
+        if (2 * static_cast<u32>(width) == muField4020)
+        {
+            ++luma;
+            pSource += 2;
+        }
+        pSource += muField4020;
     }
-    if (gpWMVFARoutines)
+    std::memcpy(luma, pSource, planeSize);
+    std::memcpy(luma + planeSize, pSource + planeSize, planeSize);
+
+    u32* activity = static_cast<u32*>(std::malloc(planeSize * sizeof(u32)));
+    if (!activity)
     {
-        XMemFree(gpWMVFARoutines, KU_PERCEPTIONMODEL_XMEM_ATTRIBUTES);
-        gpWMVFARoutines = 0;
+        std::free(planes);
+        return;
+    }
+
+    const s32 gradientCols = width >> 3;
+    const s32 gradientCount = gradientCols * (height >> 3);
+    u32* gradientDifference = mpGradientDifference;
+    std::memset(gradientDifference, 0, gradientCount * sizeof(u32));
+
+    const u8* cb = planes + planeSize;
+    const u8* cr = cb + planeSize;
+    const s32 gradientRun = (width - 2) & ~7;
+    // ARTIST's virtual kernel overwrites word 0 and leaves words 1–7 as
+    // prior stack contents. Only gradientDifference depends on those words.
+    u32 lumaScratch[8];
+    const volatile u32* lumaTerms = lumaScratch;
+    for (s32 y = 0; y < height; ++y)
+    {
+        const s32 rowStart = y * width;
+        const s32 gradientRow = (y >> 3) * gradientCols;
+        s32 x = 0;
+        while (x < width)
+        {
+            if (y > 0 && y < height - 1 && x == 1)
+            {
+                for (s32 run = 0; run < gradientRun; run += 8)
+                {
+                    const s32 pixel = rowStart + x;
+                    gpWMVFARoutines->calcGradient8x1B(
+                        lumaScratch, activity + pixel,
+                        reinterpret_cast<int>(planes + pixel),
+                        reinterpret_cast<int>(cb + pixel),
+                        reinterpret_cast<int>(cr + pixel), 0, width);
+                    u32& difference = gradientDifference[gradientRow + (run >> 3)];
+                    for (s32 lane = 0; lane < 8; ++lane)
+                        difference -= 2 * lumaTerms[lane];
+                    for (s32 lane = 0; lane < 8; ++lane)
+                        difference += activity[pixel + lane];
+                    x += 8;
+                }
+            }
+
+            const s32 pixel = rowStart + x;
+            const u32 yGradient = lPixelGradient(planes + pixel, width, x, y, height);
+            const u32 chromaGradient = lPixelGradient(cb + pixel, width, x, y, height)
+                                     + lPixelGradient(cr + pixel, width, x, y, height);
+            activity[pixel] = yGradient + chromaGradient;
+            // The bottom-left sample uses the byte count passed to memset as its offset.
+            const s32 gradientIndex = y == height - 1 && x == 0
+                ? gradientCount : gradientRow + (x >> 3);
+            gradientDifference[gradientIndex] -= yGradient;
+            gradientDifference[gradientIndex] += chromaGradient;
+            ++x;
+        }
+    }
+
+    const s32 blockCols = (width + 3) >> 2;
+    const s32 blockRows = (height + 3) >> 2;
+    const s32 groupedCols = (blockCols - 1) & ~3;
+    u32* blockActivity = mpBlockActivity;
+    u32* mean = blockActivity;
+    for (s32 y = 0; y < blockRows; ++y)
+    {
+        s32 x = 0;
+        const s32 rowStart = 4 * y * width;
+        if (y < blockRows - 1)
+        {
+            for (; x < groupedCols; x += 4, mean += 4)
+            {
+                gpWMVFARoutines->calcMean4x4x4(
+                    mean, reinterpret_cast<int>(activity), rowStart + 4 * x, width);
+            }
+        }
+        for (; x < blockCols; ++x, ++mean)
+        {
+            const s32 pixel = rowStart + 4 * x;
+            if (4 * y + 3 < height && 4 * x + 3 < width)
+                gpWMVFARoutines->calcMean4x4(mean, reinterpret_cast<int>(activity), pixel, width);
+            else
+                *mean = activity[pixel];
+        }
+    }
+
+    std::memset(maActivityHistogram, 0, sizeof(maActivityHistogram));
+    const s32 blocks = blockCols * blockRows;
+    for (s32 block = 0; block < blocks; ++block)
+        ++maActivityHistogram[blockActivity[block]];
+
+    u8* textureMap = mpTextureMap;
+    for (s32 block = 0; block < blocks; ++block)
+    {
+        const u32 value = blockActivity[block];
+        textureMap[block] = value <= 60 ? static_cast<u8>(value < 14) : 2;
+    }
+
+    std::free(activity);
+    std::free(planes);
+}
+
+// CVideoFrameAnalyst::Init @0x82A486E0.
+// Frees any prior buffers, records the frame geometry, and (re)allocates the three analysis
+// buffers sized off the macro-block area. Returns the last allocation (vestigial r3).
+void CVideoFrameAnalyst::Init(u32 uWidth, u32 uHeight)
+{
+    if (mpTextureMap)
+    {
+        delete[] mpTextureMap;
+        mpTextureMap = 0;
+    }
+    if (mpBlockActivity)
+    {
+        delete[] mpBlockActivity;
+        mpBlockActivity = 0;
+    }
+    if (mpGradientDifference)
+    {
+        delete[] mpGradientDifference;
+        mpGradientDifference = 0;
+    }
+
+    muField4020 = uWidth;                       // frame width
+    muField4024 = uHeight;                      // frame height
+    muSourceId  = 0xFFFFFFFFu;                  // no source frame recorded yet
+
+    // Four 8x8 blocks per macro-block, both sides rounded up to 16 pixels.
+    miArea          = 4 * ((uWidth + 15) >> 4) * ((uHeight + 15) >> 4);
+    muWidthInBlocks = uWidth >> 4;
+    miAreaHalf      = miArea >> 1;
+
+    mpTextureMap         = new u8[miArea];
+    mpBlockActivity      = new u32[miArea];
+    mpGradientDifference = new u32[miArea];
+}
+
+// CVideoFrameAnalyst::~CVideoFrameAnalyst @0x82A487E8.
+// Frees the four analysis buffers (order 0, 1, 3, 2 as the asm) and clears each pointer.
+CVideoFrameAnalyst::~CVideoFrameAnalyst()
+{
+    if (mpTextureMap)
+    {
+        delete[] mpTextureMap;
+        mpTextureMap = 0;
+    }
+    if (mpBlockActivity)
+    {
+        delete[] mpBlockActivity;
+        mpBlockActivity = 0;
+    }
+    if (mpGradientDifference)
+    {
+        delete[] mpGradientDifference;
+        mpGradientDifference = 0;
+    }
+    if (mpBlockAverages)
+    {
+        delete[] mpBlockAverages;
+        mpBlockAverages = 0;
     }
 }
 
@@ -165,7 +450,7 @@ int CWMVideoPerceptionModel::IsTextureBlock(int iMBRow, int iMBCol, int iSubBloc
         return 0;
     }
 
-    const u8* lpTextureMap = lpAnalystBytes(lpAnalyst->muField00);
+    const u8* lpTextureMap = (lpAnalyst->mpTextureMap);
     const u32 luStride     = mpVideoInfo->muMBWidth;
     const int liSubRow     = iSubBlock >> 1;
     const int liSubCol     = iSubBlock & 1;
@@ -216,9 +501,9 @@ int CWMVideoPerceptionModel::IsMBDominatedByTexture(int iMBRow, int iMBCol, int*
     }
 
     const u32  luStride     = mpVideoInfo->muMBWidth;
-    const u32* lpActivity   = lpAnalystWords(lpAnalyst->muField04);
-    const u32  luRowOffset  = 2 * static_cast<u32>(miWidthInBlocks);
-    const u32  luThreshold  = static_cast<u32>(miTextureThreshold);
+    const u32* lpActivity   = (lpAnalyst->mpBlockActivity);
+    const u32  luRowOffset  = 2 * static_cast<u32>(muWidthInBlocks);
+    const u32  luThreshold  = static_cast<u32>(muTextureThreshold);
 
     for (int liPass = 0; liPass < liPasses; ++liPass)
     {
@@ -266,6 +551,26 @@ int CWMVideoPerceptionModel::IsMBDominatedByTexture(int iMBRow, int iMBCol, int*
     return (liTexture >= KI_TEXTURE_SAMPLES_FOR_MB) ? 1 : 0;
 }
 
+// One plane of ShiftPixels: move the image down/right by iShift in place (rows from the
+// bottom up), fill each row's iShift left columns with its first moved sample, then copy
+// row iShift over the top iShift rows.
+static void ShiftPlane(u8* pPlane, u32 uWidth, u32 uHeight, s32 iShift)
+{
+    u8* lpRow = pPlane + (uHeight - 1) * uWidth;
+    for (s32 liCount = static_cast<s32>(uHeight - iShift); liCount > 0; --liCount)
+    {
+        std::memcpy(lpRow + iShift, lpRow - iShift * uWidth, uWidth - iShift);
+        std::memset(lpRow, lpRow[iShift], iShift);
+        lpRow -= uWidth;
+    }
+
+    const u8* lpSourceRow = pPlane + iShift * uWidth;
+    for (s32 liRow = 0; liRow < iShift; ++liRow)
+    {
+        std::memcpy(pPlane + liRow * uWidth, lpSourceRow, uWidth);
+    }
+}
+
 void CWMVideoPerceptionModel::ShiftPixels(u8* pY, u8* pU, u8* pV)
 {
     if (!pY || !pU || !pV)
@@ -287,6 +592,264 @@ void CWMVideoPerceptionModel::ShiftPixels(u8* pY, u8* pU, u8* pV)
     ShiftPlane(pV, luWidth >> 1, luHeight >> 1, liShift >> 1);
 }
 
+// CVideoAnalyst::Clean @0x82A491D8.
+void CVideoAnalyst::Clean()
+{
+    if (mpFrameAnalysts)
+    {
+        delete[] mpFrameAnalysts;
+        mpFrameAnalysts = 0;
+    }
+    if (mpTemporal)
+    {
+        delete[] mpTemporal;
+        mpTemporal = 0;
+    }
+
+    mpFrameAnalysts = 0;
+    muNumAnalysts   = 0;
+    muTemporalCount = 0;
+    muMaxRefFrames  = 0;
+    miFreeCount     = 0;
+    miCurIndex      = -1;
+    miSetIndex      = -1;
+}
+
+// CVideoAnalyst::Init @0x82A49260.
+void CVideoAnalyst::Init(s32 iWidth, s32 iHeight, u32 uNumAnalysts, u32 uMaxRef)
+{
+    Clean();
+
+    if (iWidth > 0)
+    {
+        miWidth  = iWidth;
+        miHeight = iHeight;
+        // Four 8x8 blocks per macro-block, both sides rounded up to 16 pixels.
+        miMacroBlockArea     = 4 * (static_cast<u32>(iWidth + 15) >> 4) * (static_cast<u32>(iHeight + 15) >> 4);
+        muWidthInBlocks      = static_cast<u32>(iWidth) >> 4;
+        miMacroBlockAreaHalf = miMacroBlockArea >> 1;
+    }
+
+    mpFrameAnalysts = new CVideoFrameAnalyst[uNumAnalysts];
+    muNumAnalysts   = uNumAnalysts;
+
+    muMaxRefFrames  = (uMaxRef && uMaxRef < uNumAnalysts) ? uMaxRef : uNumAnalysts;
+    mpTemporal = new s32[muMaxRefFrames];
+
+    for (u32 luIndex = 0; luIndex < muNumAnalysts; ++luIndex)
+        mpFrameAnalysts[luIndex].Init(miWidth, miHeight);
+}
+
+// CVideoAnalyst::setFreeAnalyst @0x82A493E8.
+void CVideoAnalyst::setFreeAnalyst(u8* pSourceId)
+{
+    for (u32 luIndex = 0; luIndex < muNumAnalysts; ++luIndex)
+    {
+        if (mpFrameAnalysts[luIndex].muSourceId == reinterpret_cast<u32>(pSourceId))
+        {
+            CVideoFrameAnalyst* lpFrame = &mpFrameAnalysts[luIndex];
+            if (lpFrame)
+            {
+                lpFrame->miAvailable = 1;
+                ++miFreeCount;
+            }
+            return;
+        }
+    }
+}
+
+// CVideoAnalyst::analysisFrame @0x82A49450.
+CVideoFrameAnalyst* CVideoAnalyst::analysisFrame(u8* pY, u8* pU, u8* pV, u8* pSourceId)
+{
+    if (!mpFrameAnalysts)
+        return 0;
+
+    if (miFreeCount > 0)
+    {
+        u32 luIndex;
+        for (luIndex = 0; luIndex < muNumAnalysts; ++luIndex)
+        {
+            if (mpFrameAnalysts[luIndex].miAvailable > 0)
+            {
+                miCurIndex = luIndex;
+                --miFreeCount;
+                mpFrameAnalysts[luIndex].miAvailable = 0;
+                break;
+            }
+        }
+        if (luIndex == muNumAnalysts)
+            return 0;
+    }
+    else
+    {
+        miCurIndex = (miCurIndex + 1) % muNumAnalysts;
+    }
+
+    mpFrameAnalysts[miCurIndex].computeFrameTextureMap(pY, pU, pV);
+
+    if (!pSourceId)
+        pSourceId = pY;
+    mpFrameAnalysts[miCurIndex].muSourceId = reinterpret_cast<u32>(pSourceId);
+
+    if (muNumAnalysts >= 1)
+    {
+        if (!pU || !pV)
+        {
+            // The chroma planes follow the luma plane.
+            pU = pY + miHeight * miWidth;
+            pV = pU + (static_cast<u32>(miHeight * miWidth) >> 2);
+        }
+        mpFrameAnalysts[miCurIndex].computeBlockAvg(pY, pU, pV);
+    }
+    return &mpFrameAnalysts[miCurIndex];
+}
+
+int CWMVideoPerceptionModel::decideApplyDquan(int* piOutDeltaQP)
+{
+    u32 luApplied = 0;
+    u32 luFlat    = 0;
+
+    CWMVideoObjectEncoder* lpVideoInfo = mpVideoInfo;
+    if (lpVideoInfo->miPQuant < KI_DQUAN_PQUANT_MIN || lpVideoInfo->miPQuant >= KI_DQUAN_PQUANT_LIMIT)
+    {
+        return 0;
+    }
+
+    if (!mpIDquanMap)
+    {
+        miIDquanStride = (lpVideoInfo->muMBWidth + 7) >> 3;
+        u32 luRows = lpVideoInfo->muMBHeight;
+        if (lpVideoInfo->miField7B38)
+        {
+            luRows <<= 1;
+        }
+        mpIDquanMap = new u8[miIDquanStride * luRows];
+        if (!mpIDquanMap)
+        {
+            return 0;
+        }
+    }
+    std::memset(mpIDquanMap, 0, mpVideoInfo->muMBHeight * miIDquanStride);
+
+    // Texture threshold: the default, or half the frame's high-texture band clamped.
+    muTextureThreshold = KU_TEXTURE_THRESHOLD_MIN;
+    if (muField44 & 1)
+    {
+        CVideoFrameAnalyst* lpAnalyst = getCurFrameAnalyst();
+        s32 liBand;
+        if (lpAnalyst && lpAnalyst->detectHighTextureBand(&liBand))
+        {
+            u32 luThreshold = static_cast<u32>(liBand) >> 1;
+            if (luThreshold > KU_TEXTURE_THRESHOLD_MIN && luThreshold > KU_TEXTURE_THRESHOLD_MAX)
+                luThreshold = KU_TEXTURE_THRESHOLD_MAX;
+            else if (luThreshold <= KU_TEXTURE_THRESHOLD_MIN)
+                luThreshold = KU_TEXTURE_THRESHOLD_MIN;
+            muTextureThreshold = luThreshold;
+        }
+    }
+
+    for (u32 luRow = 0; luRow < mpVideoInfo->muMBHeight; ++luRow)
+    {
+        for (u32 luCol = 0; luCol < mpVideoInfo->muMBWidth; ++luCol)
+        {
+            const u32 luDecision = decideApplyIDquanBlocks(static_cast<int>(luRow), static_cast<int>(luCol), 1);
+            if (luDecision != KI_IDQUAN_NONE)
+            {
+                ++luApplied;
+                luFlat += (luDecision == KI_IDQUAN_FLAT);
+                mpIDquanMap[miIDquanStride * luRow + luCol] = KU_IDQUAN_MAP_APPLY;
+                if (luDecision == KI_IDQUAN_FLAT)
+                    mpIDquanMap[miIDquanStride * luRow + luCol] |= KU_IDQUAN_MAP_FLAT;
+            }
+        }
+    }
+
+    // Drop isolated decisions (no applied 4-neighbour) away from the picture border.
+    for (u32 luRow = 1; luRow < mpVideoInfo->muMBHeight - 1; ++luRow)
+    {
+        for (u32 luCol = 1; luCol < mpVideoInfo->muMBWidth - 1; ++luCol)
+        {
+            u8* lpCell = &mpIDquanMap[miIDquanStride * luRow + luCol];
+            if (*lpCell && !lpCell[-1] && !lpCell[1]
+                && !mpIDquanMap[miIDquanStride * (luRow - 1) + luCol]
+                && !mpIDquanMap[miIDquanStride * (luRow + 1) + luCol])
+            {
+                --luApplied;
+                *lpCell = 0;
+            }
+        }
+    }
+
+    const u32 luArea = mpVideoInfo->muMBHeight * mpVideoInfo->muMBWidth;
+    if (100 * luApplied < KU_DQUAN_APPLIED_MIN_PERCENT * luArea
+        || 100 * luApplied > KU_DQUAN_APPLIED_MAX_PERCENT * luArea)
+    {
+        return 0;
+    }
+
+    if (muTextureThreshold > KU_TEXTURE_THRESHOLD_MIN)
+    {
+        if (muTextureThreshold > KU_TEXTURE_THRESHOLD_MID)
+            *piOutDeltaQP = KAU_DQUAN_TARGET_HIGH[mpVideoInfo->miPQuant];
+        else
+            *piOutDeltaQP = KAU_DQUAN_TARGET_MID[mpVideoInfo->miPQuant];
+    }
+    else if (100 * (luApplied - luFlat) > KU_DQUAN_NONFLAT_MID_PERCENT * luArea)
+    {
+        *piOutDeltaQP = KAU_DQUAN_TARGET_MID[mpVideoInfo->miPQuant];
+    }
+    else
+    {
+        *piOutDeltaQP = KAU_DQUAN_TARGET_LOW[mpVideoInfo->miPQuant];
+    }
+
+    *piOutDeltaQP -= mpVideoInfo->miPQuant;
+    return 1;
+}
+
+// CVideoAnalyst::~CVideoAnalyst @0x82A49908.
+CVideoAnalyst::~CVideoAnalyst()
+{
+    if (mpFrameAnalysts)
+    {
+        delete[] mpFrameAnalysts;
+        mpFrameAnalysts = 0;
+    }
+    if (mpTemporal)
+    {
+        delete[] mpTemporal;
+        mpTemporal = 0;
+    }
+}
+
+CWMVideoPerceptionModel::CWMVideoPerceptionModel(CWMVideoObjectEncoder* pVideoInfo)
+{
+    muField44          = KI_PERCEPTIONMODEL_FLAGS_DEFAULT;
+    mpVideoInfo        = pVideoInfo;
+    mpIDquanMap        = 0;
+    miField4C          = 0;
+    muTextureThreshold = KU_TEXTURE_THRESHOLD_MIN;
+
+    if (!gpWMVFARoutines)
+    {
+        gpWMVFARoutines = new CWMVFARoutines();
+    }
+}
+
+CWMVideoPerceptionModel::~CWMVideoPerceptionModel()
+{
+    if (mpIDquanMap)
+    {
+        delete[] mpIDquanMap;
+        mpIDquanMap = 0;
+    }
+    if (gpWMVFARoutines)
+    {
+        delete gpWMVFARoutines;
+        gpWMVFARoutines = 0;
+    }
+}
+
 // The console build emits a single tail-call that passes `this` and all four plane arguments
 // straight through to the inherited analyser.
 CVideoFrameAnalyst* CWMVideoPerceptionModel::analysisFrame(u8* pY, u8* pU, u8* pV, u8* pSourceId)
@@ -300,21 +863,21 @@ int CWMVideoPerceptionModel::decideApplyIDquanBlocks(int iMBRow, int iMBCol, int
     u32 luFlat        = 0;
 
     // The reference frames: the temporal list when it is populated (it holds analyst
-    // pointers as 32-bit values, from index 0); otherwise miMaxRefFrames entries of the
+    // pointers as 32-bit values, from index 0); otherwise muMaxRefFrames entries of the
     // pointer list rooted at &mpFrameAnalysts, starting at the current-frame index
     // (computed as getCurFrameAnalyst does, without its final range check). The console
     // reads that second list exactly so; only its entry 0 is an analyst pointer.
-    const bool lbTemporal = (miTemporalCount != 0);
+    const bool lbTemporal = (muTemporalCount != 0);
     u32 luNumRef;
     s32 liStart;
     if (lbTemporal)
     {
-        luNumRef = miTemporalCount;
+        luNumRef = muTemporalCount;
         liStart  = 0;
     }
     else
     {
-        luNumRef = static_cast<u32>(miMaxRefFrames);
+        luNumRef = static_cast<u32>(muMaxRefFrames);
         if (miCurIndex < 0)
         {
             liStart = -1;
@@ -324,10 +887,10 @@ int CWMVideoPerceptionModel::decideApplyIDquanBlocks(int iMBRow, int iMBCol, int
             liStart = miSetIndex;
             if (liStart < 0)
             {
-                liStart = miCurIndex - miMaxRefFrames + 1;
+                liStart = miCurIndex - muMaxRefFrames + 1;
                 if (liStart < 0)
                 {
-                    liStart += miNumAnalysts;
+                    liStart += muNumAnalysts;
                 }
             }
         }
@@ -352,14 +915,14 @@ int CWMVideoPerceptionModel::decideApplyIDquanBlocks(int iMBRow, int iMBCol, int
     for (u32 luRef = 0; luRef < luNumRef; ++luRef)
     {
         s32 liIndex = liStart + static_cast<s32>(luRef);
-        if (static_cast<u32>(liIndex) >= static_cast<u32>(miNumAnalysts))
+        if (static_cast<u32>(liIndex) >= static_cast<u32>(muNumAnalysts))
         {
-            liIndex -= miNumAnalysts;
+            liIndex -= muNumAnalysts;
         }
 
-        const u32* lpActivity  = lpAnalystWords((lbTemporal ? reinterpret_cast<CVideoFrameAnalyst*>(static_cast<uintptr_t>(static_cast<u32>(mpTemporal[liIndex]))) : (&mpFrameAnalysts)[liIndex])->muField04);
-        const u32  luRowOffset = 2 * static_cast<u32>(miWidthInBlocks);
-        const u32  luThreshold = static_cast<u32>(miTextureThreshold);
+        const u32* lpActivity  = ((lbTemporal ? reinterpret_cast<CVideoFrameAnalyst*>(static_cast<uintptr_t>(static_cast<u32>(mpTemporal[liIndex]))) : (&mpFrameAnalysts)[liIndex])->mpBlockActivity);
+        const u32  luRowOffset = 2 * static_cast<u32>(muWidthInBlocks);
+        const u32  luThreshold = static_cast<u32>(muTextureThreshold);
 
         for (int liPass = 0; liPass < liPasses; ++liPass)
         {
@@ -408,131 +971,19 @@ int CWMVideoPerceptionModel::decideApplyIDquanBlocks(int iMBRow, int iMBCol, int
     for (u32 luPair = 0; luPair < luNumRef - 1; ++luPair)
     {
         s32 liNext = liIndex + 1;
-        if (liNext >= miNumAnalysts)
+        if (liNext >= muNumAnalysts)
         {
-            liNext -= miNumAnalysts;
+            liNext -= muNumAnalysts;
         }
 
-        const u8* lpAverages     = lpAnalystBytes((lbTemporal ? reinterpret_cast<CVideoFrameAnalyst*>(static_cast<uintptr_t>(static_cast<u32>(mpTemporal[liIndex]))) : (&mpFrameAnalysts)[liIndex])->muField08);
-        const u8* lpNextAverages = lpAnalystBytes((lbTemporal ? reinterpret_cast<CVideoFrameAnalyst*>(static_cast<uintptr_t>(static_cast<u32>(mpTemporal[liNext]))) : (&mpFrameAnalysts)[liNext])->muField08);
+        const u8* lpAverages     = ((lbTemporal ? reinterpret_cast<CVideoFrameAnalyst*>(static_cast<uintptr_t>(static_cast<u32>(mpTemporal[liIndex]))) : (&mpFrameAnalysts)[liIndex])->mpBlockAverages);
+        const u8* lpNextAverages = ((lbTemporal ? reinterpret_cast<CVideoFrameAnalyst*>(static_cast<uintptr_t>(static_cast<u32>(mpTemporal[liNext]))) : (&mpFrameAnalysts)[liNext])->mpBlockAverages);
         const int liDelta = static_cast<int>(lpNextAverages[luAvgIndex]) - static_cast<int>(lpAverages[luAvgIndex]);
         luSad += static_cast<u32>(std::abs(liDelta)) * (luNumRef - luPair - 1);
         liIndex = liNext;
     }
 
     return (luSad < luSadLimit) ? liDecision : KI_IDQUAN_NONE;
-}
-
-int CWMVideoPerceptionModel::decideApplyDquan(int* piOutDeltaQP)
-{
-    u32 luApplied = 0;
-    u32 luFlat    = 0;
-
-    CWMVideoObjectEncoder* lpVideoInfo = mpVideoInfo;
-    if (lpVideoInfo->miPQuant < KI_DQUAN_PQUANT_MIN || lpVideoInfo->miPQuant >= KI_DQUAN_PQUANT_LIMIT)
-    {
-        return 0;
-    }
-
-    if (!mpIDquanMap)
-    {
-        miIDquanStride = (lpVideoInfo->muMBWidth + 7) >> 3;
-        u32 luRows = lpVideoInfo->muMBHeight;
-        if (lpVideoInfo->miField7B38)
-        {
-            luRows <<= 1;
-        }
-        mpIDquanMap = static_cast<u8*>(XMemAlloc(miIDquanStride * luRows, KU_PERCEPTIONMODEL_XMEM_ATTRIBUTES));
-        if (!mpIDquanMap)
-        {
-            return 0;
-        }
-    }
-    std::memset(mpIDquanMap, 0, mpVideoInfo->muMBHeight * miIDquanStride);
-
-    // Texture threshold: the default, or half the frame's high-texture band clamped.
-    miTextureThreshold = static_cast<s32>(KU_TEXTURE_THRESHOLD_MIN);
-    if (miField44 & 1)
-    {
-        CVideoFrameAnalyst* lpAnalyst = getCurFrameAnalyst();
-        s32 liBand;
-        if (lpAnalyst && lpAnalyst->detectHighTextureBand(&liBand))
-        {
-            u32 luThreshold = static_cast<u32>(liBand) >> 1;
-            if (luThreshold <= KU_TEXTURE_THRESHOLD_MIN)
-            {
-                luThreshold = KU_TEXTURE_THRESHOLD_MIN;
-            }
-            else if (luThreshold > KU_TEXTURE_THRESHOLD_MAX)
-            {
-                luThreshold = KU_TEXTURE_THRESHOLD_MAX;
-            }
-            miTextureThreshold = static_cast<s32>(luThreshold);
-        }
-    }
-
-    for (u32 luRow = 0; luRow < mpVideoInfo->muMBHeight; ++luRow)
-    {
-        for (u32 luCol = 0; luCol < mpVideoInfo->muMBWidth; ++luCol)
-        {
-            const int liDecision = decideApplyIDquanBlocks(static_cast<int>(luRow), static_cast<int>(luCol), 1);
-            if (liDecision != KI_IDQUAN_NONE)
-            {
-                ++luApplied;
-                luFlat += (liDecision == KI_IDQUAN_FLAT) ? 1 : 0;
-                u8& luCell = mpIDquanMap[miIDquanStride * luRow + luCol];
-                luCell = KU_IDQUAN_MAP_APPLY;
-                if (liDecision == KI_IDQUAN_FLAT)
-                {
-                    luCell |= KU_IDQUAN_MAP_FLAT;
-                }
-            }
-        }
-    }
-
-    // Drop isolated decisions (no applied 4-neighbour) away from the picture border.
-    for (u32 luRow = 1; luRow < mpVideoInfo->muMBHeight - 1; ++luRow)
-    {
-        for (u32 luCol = 1; luCol < mpVideoInfo->muMBWidth - 1; ++luCol)
-        {
-            u8* lpCell = &mpIDquanMap[miIDquanStride * luRow + luCol];
-            if (*lpCell && !lpCell[-1] && !lpCell[1]
-                && !mpIDquanMap[miIDquanStride * (luRow - 1) + luCol]
-                && !mpIDquanMap[miIDquanStride * (luRow + 1) + luCol])
-            {
-                --luApplied;
-                *lpCell = 0;
-            }
-        }
-    }
-
-    const u32 luArea = mpVideoInfo->muMBHeight * mpVideoInfo->muMBWidth;
-    if (100 * luApplied < KU_DQUAN_APPLIED_MIN_PERCENT * luArea
-        || 100 * luApplied > KU_DQUAN_APPLIED_MAX_PERCENT * luArea)
-    {
-        return 0;
-    }
-
-    const u8* lpTargets;
-    const u32 luThreshold = static_cast<u32>(miTextureThreshold);
-    if (luThreshold <= KU_TEXTURE_THRESHOLD_MIN)
-    {
-        lpTargets = (100 * (luApplied - luFlat) > KU_DQUAN_NONFLAT_MID_PERCENT * luArea)
-                        ? KAU_DQUAN_TARGET_MID
-                        : KAU_DQUAN_TARGET_LOW;
-    }
-    else if (luThreshold <= KU_TEXTURE_THRESHOLD_MID)
-    {
-        lpTargets = KAU_DQUAN_TARGET_MID;
-    }
-    else
-    {
-        lpTargets = KAU_DQUAN_TARGET_HIGH;
-    }
-
-    *piOutDeltaQP = lpTargets[mpVideoInfo->miPQuant];
-    *piOutDeltaQP -= mpVideoInfo->miPQuant;
-    return 1;
 }
 
 // return mpIDquanMap[miIDquanStride * iRow + iCol], read as an unsigned byte.

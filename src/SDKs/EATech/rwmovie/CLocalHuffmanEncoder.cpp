@@ -19,6 +19,8 @@
 
 #include "SDKs/EATech/rwmovie/CLocalHuffmanEncoder.h"
 
+#include <cstdlib>   // abs
+
 #include "SDKs/EATech/rwmovie/CAltTablesEncoder.h"
 #include "SDKs/EATech/rwmovie/COutBitStream.h"
 
@@ -27,170 +29,153 @@
 // encode path reads the same value. It biases the emitted code length by one extra bit.
 extern int g_iAltTablesShortCodeFlag;
 
-// Length-limited canonical-Huffman builder shared by the rwmovie codec: given the per-symbol
-// code-length array (lpauLengths, luNumSymbols entries) it writes the canonical code words into
-// lpauCodesOut and returns a pointer into the rebuilt table (r3, discarded by encodeHeader).
-// Defined with the native decoder tables at ARTIST 0x82AC17D0.
-extern u32* generateHuffman_balanced(u32* lpauLengths, int liA2, u32 luNumSymbols,
-                                     u32* lpauCodesOut, int liA5);
+// Canonical code builder shared by the codec (ARTIST 0x82AC17D0, CLocalHuffman.cpp): code lengths in, code words out.
+extern void generateHuffman_balanced(int* lpaiLengths, int liLengthStride, int liNumSymbols,
+                                     int* lpaiCodesOut, int liCodeStride);
 
-namespace
+// The three tables are writable data (ARTIST 0x82F413BC, 0x82F413D4, 0x82F413E4).
+static int kaiMvCodeBits[]   = { 0, 2, 3, 4, 5, 8 };
+static int kaiRtcExtraBits[] = { 1, 2, 3, 3 };
+static int kaiRtcPrefix[]    = { 1, 1, 1, 0 };
+
+// ARTIST 0x82A7E1A0
+static void EncodeMvComponent(int liComponent, int* lpiIndexOut, int* lpiCodeOut, int* lpiShiftOut)
 {
-    const u32 KAU_MV_CODE_BITS[] = { 0, 2, 3, 4, 5, 8 };
-    const u32 KAU_RTC_EXTRA_BITS[] = { 1, 2, 3, 3 };
-    const u32 KAU_RTC_PREFIX[] = { 1, 1, 1, 0 };
+    const int liMagnitude = abs(liComponent);
+    const int liSign      = (liComponent >> 16) & 1;
 
-    // ARTIST 0x82A7E1A0
-    void EncodeMvComponent(int liComponent, int* lpiIndexOut, int* lpiCodeOut, int* lpiShiftOut)
+    if (liMagnitude == 0)
     {
-        const u32 luComponent = static_cast<u32>(liComponent);
-        const u32 luSign = (luComponent >> 16) & 1u;
-        const u32 luMagnitude = liComponent < 0 ? 0u - luComponent : luComponent;
-        const s32 liMagnitude = static_cast<s32>(luMagnitude);
-
-        u32 luCode = 0;
-        s32 liIndex = 0;
-        if (liMagnitude != 0)
-        {
-            if (liMagnitude < 3)
-            {
-                liIndex = 1;
-                luCode = (luMagnitude << 1) - 2u;
-            }
-            else if (liMagnitude < 7)
-            {
-                liIndex = 2;
-                luCode = (luMagnitude - 3u) << 1;
-            }
-            else if (liMagnitude < 15)
-            {
-                liIndex = 3;
-                luCode = (luMagnitude - 7u) << 1;
-            }
-            else if (liMagnitude < 31)
-            {
-                liIndex = 4;
-                luCode = (luMagnitude - 15u) << 1;
-            }
-            else
-            {
-                liIndex = 5;
-                luCode = (luMagnitude - 31u) << 1;
-            }
-            luCode |= luSign;
-        }
-
-        *lpiCodeOut = static_cast<s32>(luCode);
-        *lpiIndexOut = liIndex;
-        *lpiShiftOut = KAU_MV_CODE_BITS[liIndex];
+        *lpiCodeOut  = 0;
+        *lpiIndexOut = 0;
     }
-
-    // ARTIST 0x82A7E258
-    void EncodeRtcmvComponent(int liComponent, int* lpiIndexOut, int* lpiCodeOut,
-                              int* lpiShiftOut, int liBits)
+    else if (liMagnitude < 3)
     {
-        const u32 luComponent = static_cast<u32>(liComponent);
-        const u32 luSign = (luComponent >> 16) & 1u;
-        const u32 luMagnitude = liComponent < 0 ? 0u - luComponent : luComponent;
-        const s32 liMagnitude = static_cast<s32>(luMagnitude);
+        *lpiCodeOut  = (2 * liMagnitude - 2) | liSign;
+        *lpiIndexOut = 1;
+    }
+    else if (liMagnitude < 7)
+    {
+        *lpiCodeOut  = ((liMagnitude - 3) << 1) | liSign;
+        *lpiIndexOut = 2;
+    }
+    else if (liMagnitude < 15)
+    {
+        *lpiCodeOut  = ((liMagnitude - 7) << 1) | liSign;
+        *lpiIndexOut = 3;
+    }
+    else if (liMagnitude < 31)
+    {
+        *lpiCodeOut  = ((liMagnitude - 15) << 1) | liSign;
+        *lpiIndexOut = 4;
+    }
+    else
+    {
+        *lpiCodeOut  = ((liMagnitude - 31) << 1) | liSign;
+        *lpiIndexOut = 5;
+    }
+    *lpiShiftOut = kaiMvCodeBits[*lpiIndexOut];
+}
 
-        if (liMagnitude == 0)
-        {
-            *lpiCodeOut = 0;
-            *lpiIndexOut = 0;
-            *lpiShiftOut = 0;
-            return;
-        }
-        if (liMagnitude < 3)
-        {
-            *lpiCodeOut = static_cast<s32>(((luMagnitude << 1) - 2u) | luSign);
-            *lpiIndexOut = 1;
-            *lpiShiftOut = 2;
-            return;
-        }
+// ARTIST 0x82A7E258
+static void EncodeRtcmvComponent(int liComponent, int* lpiIndexOut, int* lpiCodeOut, int* lpiShiftOut, int liBits)
+{
+    const int liMagnitude = abs(liComponent);
+    const int liSign      = (liComponent >> 16) & 1;
+    int       liShift     = 0;
+    int       liExtra     = 0;
 
-        s32 liIndex;
-        u32 luGroup;
-        u32 luShift;
-        u32 luSuffix;
-        if (liMagnitude < 7)
+    if (liMagnitude == 0)
+    {
+        *lpiCodeOut  = 0;
+        *lpiIndexOut = 0;
+    }
+    else if (liMagnitude < 3)
+    {
+        *lpiCodeOut  = (2 * liMagnitude - 2) | liSign;
+        *lpiIndexOut = 1;
+        liShift      = 2;
+    }
+    else if (liMagnitude < 7)
+    {
+        const int liGroup = liMagnitude - 3;
+        *lpiIndexOut = 2;
+        liShift      = 1;
+        liExtra      = kaiRtcExtraBits[liGroup];
+        *lpiCodeOut  = (kaiRtcPrefix[liGroup] << 1) | liSign;
+    }
+    else if (liMagnitude < 15)
+    {
+        const int liGroup = (liMagnitude - 7) >> 1;
+        *lpiIndexOut = 3;
+        liShift      = 2;
+        liExtra      = kaiRtcExtraBits[liGroup];
+        *lpiCodeOut  = (kaiRtcPrefix[liGroup] << 2) | (((liMagnitude + 1) & 1) << 1) | liSign;
+    }
+    else if (liMagnitude < 31)
+    {
+        const int liGroup = (liMagnitude - 15) >> 2;
+        *lpiIndexOut = 4;
+        liShift      = 3;
+        liExtra      = kaiRtcExtraBits[liGroup];
+        *lpiCodeOut  = (kaiRtcPrefix[liGroup] << 3) | (((liMagnitude + 1) & 3) << 1) | liSign;
+    }
+    else
+    {
+        *lpiIndexOut = 5;
+        if (liBits != 0)
         {
-            liIndex = 2;
-            luGroup = luMagnitude - 3u;
-            luShift = 1;
-            luSuffix = 0;
-        }
-        else if (liMagnitude < 15)
-        {
-            liIndex = 3;
-            luGroup = (luMagnitude - 7u) >> 1;
-            luShift = 2;
-            luSuffix = (~luMagnitude & 1u) << 1;
-        }
-        else if (liMagnitude < 31)
-        {
-            liIndex = 4;
-            luGroup = (luMagnitude - 15u) >> 2;
-            luShift = 3;
-            luSuffix = ((luMagnitude + 1u) << 1) & 0x06u;
+            const int liGroup = (liMagnitude - 31) >> 4;
+            liShift      = 5;
+            liExtra      = kaiRtcExtraBits[liGroup];
+            *lpiCodeOut  = (kaiRtcPrefix[liGroup] << 5) | (((liMagnitude + 1) & 15) << 1) | liSign;
         }
         else
         {
-            liIndex = 5;
-            luShift = liBits != 0 ? 5u : 6u;
-            luGroup = (luMagnitude - 31u) >> (luShift - 1u);
-            luSuffix = ((luMagnitude + 1u) << 1) & ((1u << luShift) - 2u);
+            const int liGroup = (liMagnitude - 31) >> 5;
+            liShift      = 6;
+            liExtra      = kaiRtcExtraBits[liGroup];
+            *lpiCodeOut  = (kaiRtcPrefix[liGroup] << 6) | (((liMagnitude + 1) & 31) << 1) | liSign;
         }
-
-        *lpiIndexOut = liIndex;
-        *lpiCodeOut = static_cast<s32>((KAU_RTC_PREFIX[luGroup] << luShift) | luSuffix | luSign);
-        *lpiShiftOut = luShift + KAU_RTC_EXTRA_BITS[luGroup];
     }
+    *lpiShiftOut = liShift + liExtra;
 }
 
 CGS_STATIC_ASSERT((sizeof(CLocalHuffmanEncoder) == 0x4C), "ARTIST encoder layout");
 
 // ARTIST 0x82A7DDD0
-CLocalHuffmanEncoder::CLocalHuffmanEncoder(int liTableIndex, CAltTablesEncoder* lpParent, u32* lpuError)
-    : CLocalHuffman(static_cast<u32>(liTableIndex), lpuError)
+CLocalHuffmanEncoder::CLocalHuffmanEncoder(int liTableIndex, CAltTablesEncoder* lpParent, int* lpiError)
+    : CLocalHuffman(liTableIndex, lpiError)
 {
     mpState = lpParent;
-    muCurrentCode = 0;
-    mpauCodeBuffer = 0;
-    mpauCodeData = 0;
-    muEmittedCode = 0xFFFFFFFFu;
+    miCurrentCode = 0;
+    mpaiCodeBuffer = 0;
+    mpaiCodeData = 0;
+    miEmittedCode = -1;
 
-    u32 luLengthBytes = muNumSymbols * sizeof(u32);
-    if (muNumSymbols > 0x3FFFFFFFu)
-        luLengthBytes = 0xFFFFFFFFu;
-    mpauCodeData = static_cast<u32*>(XMemAlloc(luLengthBytes, KU_HUFFMAN_XMEM_ATTRIBUTES));
+    mpaiCodeData = new int[miNumSymbols];
+    mpaiCodeBuffer = new int[2 * miNumSymbols];
 
-    const u32 luCount = 2u * muNumSymbols;
-    u32 luBufferBytes = luCount * sizeof(u32);
-    if (luCount > 0x3FFFFFFFu)
-        luBufferBytes = 0xFFFFFFFFu;
-    mpauCodeBuffer = static_cast<u32*>(XMemAlloc(luBufferBytes, KU_HUFFMAN_XMEM_ATTRIBUTES));
-
-    if (mpauCodeData != 0 && mpauCodeBuffer != 0)
+    if (mpaiCodeData != 0 && mpaiCodeBuffer != 0)
     {
-        muNeedHeader = 0;
-        muHistoryCode = 0;
+        miNeedHeader = 0;
+        miHistoryCode = 0;
         muDirtyFlag = 0;
-        mpauCodes = mpauCodeBuffer + muNumSymbols;
+        mpaiCodes = mpaiCodeBuffer + miNumSymbols;
         return;
     }
 
-    if (mpauCodeData != 0)
+    if (mpaiCodeData != 0)
     {
-        XMemFree(mpauCodeData, KU_HUFFMAN_XMEM_ATTRIBUTES);
-        mpauCodeData = 0;
+        delete[] mpaiCodeData;
+        mpaiCodeData = 0;
     }
-    if (mpauCodeBuffer != 0)
+    if (mpaiCodeBuffer != 0)
     {
-        XMemFree(mpauCodeBuffer, KU_HUFFMAN_XMEM_ATTRIBUTES);
-        mpauCodeBuffer = 0;
+        delete[] mpaiCodeBuffer;
+        mpaiCodeBuffer = 0;
     }
-    *lpuError = 1;
+    *lpiError = 1;
 }
 
 // -------------------------------------------------------------------------------------
@@ -199,53 +184,43 @@ CLocalHuffmanEncoder::CLocalHuffmanEncoder(int liTableIndex, CAltTablesEncoder* 
 // Emit the per-table frame header ahead of the first symbol, then rebuild the code words for
 // the selected code set. When the table has more than one candidate code set and the owning
 // encoder is not "dirty", a one-bit "code-set changed" flag is written; if it did change (or
-// the encoder is dirty) the selected code index follows in muSecondaryBits bits. Finally the
-// selected candidate's packed code-length pairs are unpacked into mpauCodeData (+1 per nibble)
+// the encoder is dirty) the selected code index follows in miSecondaryBits bits. Finally the
+// selected candidate's packed code-length pairs are unpacked into mpaiCodeData (+1 per nibble)
 // and handed to generateHuffman_balanced, whose result (r3) the caller discards.
 // -------------------------------------------------------------------------------------
-u32* CLocalHuffmanEncoder::encodeHeader(void* lpStream)
+void CLocalHuffmanEncoder::encodeHeader(void* lpStream)
 {
     COutBitStream* lpBitStream = static_cast<COutBitStream*>(lpStream);
 
-    if (muSecondaryTableSize > 1)
+    if (miSecondaryTableSize > 1)
     {
-        bool lbEmitCode = true;
-        if (mpState->miFrameFlag == 0)
+        if (mpState->miFrameFlag == 0 && miCurrentCode == miReferenceCode)
         {
-            if (muCurrentCode == muReferenceCode)
-            {
-                lpBitStream->putBits(0, 1);   // "unchanged" -> no code index follows
-                lbEmitCode = false;
-            }
-            else
-            {
-                lpBitStream->putBits(1, 1);   // "changed" -> the code index follows
-            }
+            lpBitStream->putBits(0, 1);       // "unchanged": no code index follows
         }
-        if (lbEmitCode)
-            lpBitStream->putBits(muCurrentCode, muSecondaryBits);
+        else
+        {
+            if (mpState->miFrameFlag == 0)
+                lpBitStream->putBits(1, 1);   // "changed": the code index follows
+            lpBitStream->putBits(miCurrentCode, miSecondaryBits);
+        }
     }
 
-    // Unpack the selected candidate's code-length nibbles (two symbols per packed byte) into
-    // mpauCodeData, each biased by +1, then build the canonical code words.
-    const int liNumSymbols = static_cast<int>(muNumSymbols);
-    const int liStride      = (liNumSymbols + 1) >> 1;
-    const u8* lpPack        = mpNextByte + liStride * muCurrentCode;
+    // Two symbols per packed byte, each nibble holding the code length minus one.
+    const u8* lpPack = mpNextByte + ((miNumSymbols + 1) >> 1) * miCurrentCode;
+    int       liSym  = 0;
+    miEmittedCode = miCurrentCode;
 
-    muEmittedCode = muCurrentCode;
-
-    int liSym = 0;
-    while (liSym < liNumSymbols - 1)
+    while (liSym < miNumSymbols - 1)
     {
-        u8 luPack = *lpPack++;
-        mpauCodeData[liSym]     = (luPack & 0xF) + 1;
-        mpauCodeData[liSym + 1] = (luPack >> 4) + 1;
-        liSym += 2;
+        const int liPack = *lpPack++;
+        mpaiCodeData[liSym++] = (liPack & 0xF) + 1;
+        mpaiCodeData[liSym++] = (liPack >> 4) + 1;
     }
-    if (liSym < liNumSymbols)
-        mpauCodeData[liSym] = (*lpPack & 0xF) + 1;
+    if (liSym < miNumSymbols)
+        mpaiCodeData[liSym] = (*lpPack & 0xF) + 1;
 
-    return generateHuffman_balanced(mpauCodeData, 1, muNumSymbols, mpauCodes, 1);
+    generateHuffman_balanced(mpaiCodeData, 1, miNumSymbols, mpaiCodes, 1);
 }
 
 // -------------------------------------------------------------------------------------
@@ -253,7 +228,7 @@ u32* CLocalHuffmanEncoder::encodeHeader(void* lpStream)
 //
 // Emit the current buffered symbol through the VLC table (writing the header first the once).
 // The record's leading byte is the symbol index; its bits 1..17 carry an extra literal field.
-// muBits selects the packing: for < 4 the code word is shifted up by (mpaCodeLengths[sym] +
+// miBits selects the packing: for < 4 the code word is shifted up by (mpaCodeLengths[sym] +
 // short-code-flag + 1) and OR'd with the extra field; for > 4 the same without the +1; for
 // exactly 4 the raw code word is emitted with no extra field.
 // -------------------------------------------------------------------------------------
@@ -261,65 +236,59 @@ int CLocalHuffmanEncoder::encodeSymbol(void* lpStream)
 {
     COutBitStream* lpBitStream = static_cast<COutBitStream*>(lpStream);
 
-    if (muNeedHeader)
+    if (miNeedHeader)
     {
         encodeHeader(lpStream);
-        muNeedHeader = 0;
+        miNeedHeader = 0;
     }
 
-    const int liBits    = static_cast<int>(muBits);
-    u32*      lpRecord  = mpState->mpSymbolCursor;
-    const u32 luSymbol  = static_cast<u8>(*lpRecord >> 24);   // leading byte = symbol index
-    const u32 luExtra   = (*lpRecord >> 1) & 0x1FFFF;
-    const u32 luCode    = mpauCodes[luSymbol];
+    const CHuffmanSymbol* lpSymbol = mpState->mpSymbolCursor;
+    const int             liSymbol = lpSymbol->muSymbol;
+    const int             liExtra  = lpSymbol->muExtra;
+    const int             liCode   = mpaiCodes[liSymbol];
+    int                   liValue;
+    int                   liNumBits;
 
-    u32 luValue;
-    u32 luNumBits;
-    if (liBits < 4)
+    if (miBits < 4)
     {
-        const int liExtraLen = mpaCodeLengths[luSymbol] + g_iAltTablesShortCodeFlag + 1;
-        luNumBits = mpauCodeData[luSymbol] + liExtraLen;
-        luValue   = (luCode << liExtraLen) | luExtra;
+        liNumBits = mpaiCodeData[liSymbol] + mpaCodeLengths[liSymbol] + g_iAltTablesShortCodeFlag + 1;
+        liValue   = (liCode << (mpaCodeLengths[liSymbol] + g_iAltTablesShortCodeFlag + 1)) | liExtra;
     }
-    else if (liBits != 4)
+    else if (miBits == 4)
     {
-        const int liExtraLen = mpaCodeLengths[luSymbol] + g_iAltTablesShortCodeFlag;
-        luNumBits = mpauCodeData[luSymbol] + liExtraLen;
-        luValue   = (luCode << liExtraLen) | luExtra;
+        liNumBits = mpaiCodeData[liSymbol];
+        liValue   = liCode;
     }
     else
     {
-        luNumBits = mpauCodeData[luSymbol];
-        luValue   = luCode;
+        liNumBits = mpaiCodeData[liSymbol] + mpaCodeLengths[liSymbol] + g_iAltTablesShortCodeFlag;
+        liValue   = (liCode << (mpaCodeLengths[liSymbol] + g_iAltTablesShortCodeFlag)) | liExtra;
     }
 
-    lpBitStream->putBits(luValue, luNumBits);
+    lpBitStream->putBits(liValue, liNumBits);
     return 0;
 }
 
 // -------------------------------------------------------------------------------------
 // CLocalHuffmanEncoder::WriteSymbol  @0x82A7E128
 //
-// Emit a literal/escape symbol record. Unless muBits == 10 (which emits nothing), the record's
-// code word / length pair is written; when muBits == 8 the record's bits 1..17 are additionally
-// emitted in mpaCodeLengths[sym] bits. Returns the last COutBitStream* (r3), or `this` on the
-// muBits == 10 path; the caller discards it.
+// Emit a literal/escape symbol record. Unless miBits == 10 (which emits nothing), the record's
+// code word / length pair is written; when miBits == 8 the record's bits 1..17 are additionally
+// emitted in mpaCodeLengths[sym] bits.
 // -------------------------------------------------------------------------------------
-u32* CLocalHuffmanEncoder::WriteSymbol(void* lpStream)
+void CLocalHuffmanEncoder::WriteSymbol(void* lpStream)
 {
     COutBitStream* lpBitStream = static_cast<COutBitStream*>(lpStream);
 
-    u32*      lpRecord = mpState->mpSymbolCursor;
-    const u32 luSymbol = static_cast<u8>(*lpRecord >> 24);   // leading byte = symbol index
+    const CHuffmanSymbol* lpSymbol = mpState->mpSymbolCursor;
+    const int             liSymbol = lpSymbol->muSymbol;
 
-    void* lpResult = this;   // r3 is left as `this` when muBits == 10 emits nothing
-    if (muBits != 10)
+    if (miBits != 10)
     {
-        lpResult = lpBitStream->putBits(mpauCodes[luSymbol], mpauCodeData[luSymbol]);
-        if (muBits == 8)
-            lpResult = lpBitStream->putBits((*lpRecord >> 1) & 0x1FFFF, mpaCodeLengths[luSymbol]);
+        lpBitStream->putBits(mpaiCodes[liSymbol], mpaiCodeData[liSymbol]);
+        if (miBits == 8)
+            lpBitStream->putBits(lpSymbol->muExtra, mpaCodeLengths[liSymbol]);
     }
-    return reinterpret_cast<u32*>(lpResult);
 }
 
 // -------------------------------------------------------------------------------------
@@ -328,59 +297,55 @@ u32* CLocalHuffmanEncoder::WriteSymbol(void* lpStream)
 // Buffer one non-RTC motion-vector symbol record. If the context marks an escape (bit 2) the
 // symbol is 36; if either MV component is out of the +/-((128>>searchBits)+30) range it is 35;
 // otherwise the two components are VLC-coded and packed into the record (index/code/shift). For
-// muBits == 8 the symbol index is biased (+37 when bit 3 is set) and decremented. The record's
+// miBits == 8 the symbol index is biased (+37 when bit 3 is set) and decremented. The record's
 // leading byte is finally set to the symbol index, that symbol's occurrence count is bumped,
 // and the table's checked-in count advances.
 // -------------------------------------------------------------------------------------
 int CLocalHuffmanEncoder::checkInMV(void* lpContext)
 {
-    const int liMotion = *static_cast<int*>(lpContext);
-    u32*      lpRecord = mpState->mpSymbolCursor;
+    const CMotionSymbol* lpMotion = static_cast<const CMotionSymbol*>(lpContext);
+    CHuffmanSymbol*      lpSymbol = mpState->mpSymbolCursor;
+    int                  liSymbol;
 
-    int liSymbol;
-    if ((liMotion & 4) != 0)
+    if (lpMotion->muEscape)
     {
-        liSymbol   = 36;
-        *lpRecord &= 0xFFFC0001u;
+        liSymbol = 36;
+        lpSymbol->muExtra = 0;
     }
     else
     {
-        const int liRange = (128 >> mpState->muMvSearchBits) + 30;
-        const int liCompX = liMotion >> 16;
-        const int liCompY = (liMotion << 16) >> 20;
-        if (liCompX > liRange || liCompX < -liRange || liCompY > liRange || liCompY < -liRange)
+        const int liRange = (128 >> mpState->miMvSearchBits) + 30;
+
+        if (lpMotion->miX > liRange || lpMotion->miX < -liRange || lpMotion->miY > liRange || lpMotion->miY < -liRange)
         {
-            liSymbol   = 35;
-            *lpRecord &= 0xFFFC0001u;
+            liSymbol = 35;
+            lpSymbol->muExtra = 0;
         }
         else
         {
-            int liIdx1, liCode1, liShift1;
-            int liIdx2, liCode2, liShift2;
-            EncodeMvComponent(liCompX, &liIdx1, &liCode1, &liShift1);
-            EncodeMvComponent(liCompY, &liIdx2, &liCode2, &liShift2);
+            int liIndexX, liCodeX, liShiftX;
+            int liIndexY, liCodeY, liShiftY;
+            EncodeMvComponent(lpMotion->miX, &liIndexX, &liCodeX, &liShiftX);
+            EncodeMvComponent(lpMotion->miY, &liIndexY, &liCodeY, &liShiftY);
 
-            liSymbol = 6 * liIdx2 + liIdx1;
+            liSymbol = 6 * liIndexY + liIndexX;
+            if (mpState->miMvSearchBits)
+                liShiftY -= (liIndexY == 5);
 
-            int liShift = liShift2;
-            if (mpState->muMvSearchBits != 0)
-                liShift = liShift2 - (liIdx2 == 5 ? 1 : 0);
-
-            *lpRecord = ((static_cast<u32>(liShift + liShift1) & 0x3Fu) << 18)
-                      | ((static_cast<u32>((liCode1 << liShift) | liCode2) & 0x1FFFFu) << 1)
-                      | (*lpRecord & 0xFF000001u);
+            lpSymbol->muExtraBits = liShiftY + liShiftX;
+            lpSymbol->muExtra     = (liCodeX << liShiftY) | liCodeY;
         }
     }
 
-    if (muBits == 8)
+    if (miBits == 8)
     {
-        if ((liMotion & 8) != 0)
+        if (lpMotion->muRtc)
             liSymbol += 37;
         --liSymbol;
     }
 
-    *lpRecord = (*lpRecord & 0x00FFFFFFu) | ((static_cast<u32>(liSymbol) & 0xFFu) << 24);
-    ++mpauCodeBuffer[liSymbol];
+    lpSymbol->muSymbol = liSymbol;
+    ++mpaiCodeBuffer[liSymbol];
     ++muDirtyFlag;
     return 0;
 }
@@ -396,47 +361,43 @@ int CLocalHuffmanEncoder::checkInMV(void* lpContext)
 // -------------------------------------------------------------------------------------
 int CLocalHuffmanEncoder::checkInRTCMV(void* lpContext)
 {
-    const int liMotion = *static_cast<int*>(lpContext);
-    u32*      lpRecord = mpState->mpSymbolCursor;
+    const CMotionSymbol* lpMotion = static_cast<const CMotionSymbol*>(lpContext);
+    CHuffmanSymbol*      lpSymbol = mpState->mpSymbolCursor;
+    int                  liSymbol;
 
-    int liSymbol;
-    if ((liMotion & 4) != 0)
+    if (lpMotion->muEscape)
     {
-        liSymbol   = 37;
-        *lpRecord &= 0xFFFC0001u;
+        liSymbol = 37;
+        lpSymbol->muExtra = 0;
     }
     else
     {
-        const int liBits  = static_cast<int>(mpState->muMvSearchBits);
+        const int liBits  = mpState->miMvSearchBits;
         const int liRange = (128 >> liBits) + 30;
-        const int liCompX = liMotion >> 16;
-        const int liCompY = (liMotion << 16) >> 20;
-        if (liCompX < liRange && liCompX >= -liRange &&
-            liCompY < liRange && liCompY >= -liRange)
+
+        if (lpMotion->miX >= liRange || lpMotion->miX < -liRange || lpMotion->miY >= liRange || lpMotion->miY < -liRange)
         {
-            int liIdx1, liCode1, liShift1;
-            int liIdx2, liCode2, liShift2;
-            EncodeRtcmvComponent(liCompX, &liIdx1, &liCode1, &liShift1, liBits);
-            EncodeRtcmvComponent(liCompY, &liIdx2, &liCode2, &liShift2, liBits);
-
-            liSymbol = 6 * liIdx2 + liIdx1;
-
-            *lpRecord = ((static_cast<u32>(liShift2 + liShift1) & 0x3Fu) << 18)
-                      | ((static_cast<u32>((liCode1 << liShift2) | liCode2) & 0x1FFFFu) << 1)
-                      | (*lpRecord & 0xFF000001u);
+            liSymbol = 36;
+            lpSymbol->muExtra = 0;
         }
         else
         {
-            liSymbol   = 36;
-            *lpRecord &= 0xFFFC0001u;
+            int liIndexX, liCodeX, liShiftX;
+            int liIndexY, liCodeY, liShiftY;
+            EncodeRtcmvComponent(lpMotion->miX, &liIndexX, &liCodeX, &liShiftX, liBits);
+            EncodeRtcmvComponent(lpMotion->miY, &liIndexY, &liCodeY, &liShiftY, liBits);
+
+            lpSymbol->muExtraBits = liShiftY + liShiftX;
+            lpSymbol->muExtra     = (liCodeX << liShiftY) | liCodeY;
+            liSymbol = 6 * liIndexY + liIndexX;
         }
     }
 
-    if ((liMotion & 8) != 0)
+    if (lpMotion->muRtc)
         liSymbol += 38;
 
-    *lpRecord = (*lpRecord & 0x00FFFFFFu) | ((static_cast<u32>(liSymbol - 1) & 0xFFu) << 24);
-    ++mpauCodeBuffer[liSymbol - 1];
+    lpSymbol->muSymbol = liSymbol - 1;
+    ++mpaiCodeBuffer[liSymbol - 1];
     ++muDirtyFlag;
     return 0;
 }
@@ -448,83 +409,71 @@ int CLocalHuffmanEncoder::checkInRTCMV(void* lpContext)
 // checked in (muDirtyFlag == 0) -> cost 0. Otherwise every candidate code set is priced by
 // summing, over all symbols, (codeLength + packedExtra + inc) * occurrenceCount, using each
 // candidate's slice of the packed length table. The reference (history) candidate is always
-// fully priced. The cheapest candidate becomes muCurrentCode, unless the reference beats it by
-// the muSecondaryBits (default 4) margin, in which case the reference code is kept. For the
+// fully priced. The cheapest candidate becomes miCurrentCode, unless the reference beats it by
+// the miSecondaryBits (default 4) margin, in which case the reference code is kept. For the
 // 8-bit table with the MV flag set, mpaCodeLengths advances one symbol block. Returns the best
 // cost.
 // -------------------------------------------------------------------------------------
 int CLocalHuffmanEncoder::checkFrame()
 {
-    muReferenceCode = muHistoryCode;
+    miReferenceCode = miHistoryCode;
     if (mpState->miFrameFlag)
     {
-        muCurrentCode   = 0;
-        muReferenceCode = 0;
+        miCurrentCode   = 0;
+        miReferenceCode = 0;
     }
 
     if (muDirtyFlag == 0)
         return 0;
 
-    const int liBits         = static_cast<int>(muBits);
-    const int liNumCandidates = static_cast<int>(muSecondaryTableSize);
-    const int liNumSymbols    = static_cast<int>(muNumSymbols);
-    const int liRefIndex      = static_cast<int>(muReferenceCode);
-    const int liBaseInc       = (liBits <= 4) ? 2 : 1;
-    const int liStride        = (liNumSymbols + 1) >> 1;
+    miNeedHeader = 1;
 
-    muNeedHeader = 1;
+    int       liReferenceCost = 0;
+    const int liBaseBits      = (miBits > 4) ? 1 : 2;
+    int       liBestCost      = 0x7FFFFFFF;
 
-    int liBestCost = 0x7FFFFFFF;
-    int liRefCost  = 0;
-
-    for (int liCand = 0; liCand < liNumCandidates; ++liCand)
+    for (int liCandidate = 0; liCandidate < miSecondaryTableSize; ++liCandidate)
     {
-        int liInc = liBaseInc;
-        if (liBits == 8 && (liCand == 35 || liCand == 36 || liCand == 72))
-            liInc = 1;
+        int liExtraBits = liBaseBits;
+        if (miBits == 8 && (liCandidate == 35 || liCandidate == 36 || liCandidate == 72))
+            liExtraBits = 1;
 
-        const u8* lpPacks = mpNextByte + liCand * liStride;
-
-        int liCost = 0;
-        int liSym  = 0;
-        while ((liCost < liBestCost || liCand == liRefIndex) && liSym < liNumSymbols - 1)
+        const u8* lpPack   = mpNextByte + liCandidate * ((miNumSymbols + 1) >> 1);
+        int       liCost   = 0;
+        int       liSymbol = 0;
+        while ((liCost < liBestCost || liCandidate == miReferenceCode) && liSymbol < miNumSymbols - 1)
         {
-            u8 luPack = lpPacks[liSym >> 1];
-            liCost += (mpaCodeLengths[liSym]     + (luPack & 0xF) + liInc)
-                      * static_cast<int>(mpauCodeBuffer[liSym]);
-            liCost += (mpaCodeLengths[liSym + 1] + (luPack >> 4)  + liInc)
-                      * static_cast<int>(mpauCodeBuffer[liSym + 1]);
-            liSym += 2;
+            const int liPack = lpPack[liSymbol >> 1];
+            liCost += (mpaCodeLengths[liSymbol] + (liPack & 0xF) + liExtraBits) * mpaiCodeBuffer[liSymbol];
+            ++liSymbol;
+            liCost += (mpaCodeLengths[liSymbol] + (liPack >> 4) + liExtraBits) * mpaiCodeBuffer[liSymbol];
+            ++liSymbol;
         }
 
-        if (liCost < liBestCost || liCand == liRefIndex)
+        if (liCost < liBestCost || liCandidate == miReferenceCode)
         {
-            if (liSym < liNumSymbols)
+            if (liSymbol < miNumSymbols)
             {
-                u8 luPack = lpPacks[liSym >> 1];
-                liCost += ((luPack & 0xF) + mpaCodeLengths[liSym] + liInc)
-                          * static_cast<int>(mpauCodeBuffer[liSym]);
-                ++liSym;
+                liCost += ((lpPack[liSymbol >> 1] & 0xF) + mpaCodeLengths[liSymbol] + liExtraBits) * mpaiCodeBuffer[liSymbol];
+                ++liSymbol;
             }
-            if (liCand == liRefIndex)
-                liRefCost = liCost;
+            if (liCandidate == miReferenceCode)
+                liReferenceCost = liCost;
         }
 
-        if (liSym >= liNumSymbols && liCost < liBestCost)
+        if (liSymbol >= miNumSymbols && liCost < liBestCost)
         {
             liBestCost    = liCost;
-            muCurrentCode = static_cast<u32>(liCand);
+            miCurrentCode = liCandidate;
         }
     }
 
-    int liMargin = static_cast<int>(muSecondaryBits);
-    if (liMargin == 0)
-        liMargin = 4;
-    if (liRefCost - liMargin - liBestCost <= 0)
-        muCurrentCode = muReferenceCode;
+    // Keep the previous table unless the best one saves more than its own index costs.
+    if (liReferenceCost - (miSecondaryBits ? miSecondaryBits : 4) - liBestCost <= 0)
+        miCurrentCode = miReferenceCode;
 
-    if (liBits == 8 && mpState->muMvSearchBits != 0)
-        mpaCodeLengths += muNumSymbols;
+    if (miBits == 8 && mpState->miMvSearchBits)
+        mpaCodeLengths += miNumSymbols;
 
     return liBestCost;
 }

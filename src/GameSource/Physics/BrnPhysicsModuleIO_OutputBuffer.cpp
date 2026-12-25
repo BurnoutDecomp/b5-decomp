@@ -151,7 +151,7 @@ namespace PhysicsModuleIO
         mVehicleManagerOutputInterface.Construct();     // +41952   (X360 0x822E6790)
         mSceneInputInterface.Construct();               // +179424  (X360 0x825ABBEC)
         mPropManagerOutputInterface.Construct();        // +71792   (X360 0x825ABBF8)
-        mContactSpyInterface.Construct();               // +998192  (the console's trailing stwx 0)
+        mContactSpyInterface.Clear();                   // +998192  (inline: the trailing stwx 0, ARTIST 0x825ABC04)
     }
 
     // X360 0x8279F4F0 (read sibling block): read-lock (h:351, li r5,0x15F at 0x8279F574); return

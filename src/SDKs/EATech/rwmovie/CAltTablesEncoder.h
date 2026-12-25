@@ -21,9 +21,9 @@
 // Byte-addressed in the asm (this[N] == byte offset N*4); pointer members widen on this
 // PC/x64 target, so the offsets below are documentary and access is by name.
 //   +0x00 muReady          set to 1 once the tables are prepared (checkFrame / clear)
-//   +0x04 muSymbolCapacity capacity (in records) of the symbol buffer
+//   +0x04 miSymbolCapacity capacity (in records) of the symbol buffer
 //   +0x08 miFrameFlag      signed word tested by updateHistory at 0x82A7EA5C
-//   +0x0C muNumTables      always 11
+//   +0x0C miNumTables      always 11
 //   +0x10 muFrameParam     checkFrame's frame argument
 //   +0x14 muCounter14      zeroed by clear
 //   +0x18 muCounter18      zeroed by clear
@@ -38,16 +38,37 @@
 
 #include "SDKs/EATech/rwmovie/CLocalHuffmanEncoder.h"
 
+// One buffered symbol. ARTIST writes the first byte alone (stb 0x82A7E558) and reads the other fields with
+// rlwinm 14,26,31 (0x82A7EBF8) and rlwinm 31,15,31 (0x82A7E080).
+struct CHuffmanSymbol
+{
+    u32 muSymbol    : 8;
+    u32 muExtraBits : 6;    // number of bits in muExtra; the table index of a finished record
+    u32 muExtra     : 17;
+    u32 muLast      : 1;
+};
+
+// One motion vector handed to checkInMV and checkInRTCMV: srawi 16 and slwi 16 / srawi 20 (0x82A7E450, 0x82A7E46C),
+// bits 0x8 and 0x4 (0x82A7E538, 0x82A7E42C).
+struct CMotionSymbol
+{
+    s32 miX      : 16;
+    s32 miY      : 12;
+    u32 muRtc    : 1;
+    u32 muEscape : 1;
+    u32 muFlags  : 2;
+};
+
 class CAltTablesEncoder
 {
 public:
     // liCapacity = symbol-buffer capacity in records (a negative value skips the buffer
-    // allocation); lpuError receives 1 on any allocation failure.
-    CAltTablesEncoder(int liCapacity, u32* lpuError);
+    // allocation); lpiError receives 1 on any allocation failure.
+    CAltTablesEncoder(int liCapacity, int* lpiError);
     ~CAltTablesEncoder();
 
-    // (re)size the symbol buffer to hold at least luCount records; *lpuError = 1 on failure.
-    void allocateSymbolArray(u32 luCount, u32* lpuError);
+    // (re)size the symbol buffer to hold at least liCount records; *lpiError = 1 on failure.
+    void allocateSymbolArray(int liCount, int* lpiError);
 
     // Reset for a new frame, clear every code buffer and select the packed tables.
     void clear(int liMode, int liSymbolCount);
@@ -76,17 +97,17 @@ private:
     static const int KI_NUM_TABLES = 11;
 
     u32                   muReady;            // +0x00
-    u32                   muSymbolCapacity;   // +0x04
+    s32                   miSymbolCapacity;   // +0x04
     s32                   miFrameFlag;        // +0x08
-    u32                   muNumTables;        // +0x0C  (= 11)
+    s32                   miNumTables;        // +0x0C  (= 11)
     u32                   muFrameParam;       // +0x10
     u32                   muCounter14;        // +0x14
     u32                   muCounter18;        // +0x18
     u32                   muPad1C;            // +0x1C  (unobserved)
     u32                   muPad20;            // +0x20  (unobserved)
-    u32                   muMvSearchBits;     // +0x24  motion-vector search range bits
+    s32                   miMvSearchBits;     // +0x24  motion-vector search range bits
     CLocalHuffmanEncoder* mpaTables[KI_NUM_TABLES];  // +0x28
-    u32*                  mpSymbolBase;       // +0x54
-    u32*                  mpSymbolCursor;     // +0x58
+    CHuffmanSymbol*       mpSymbolBase;       // +0x54
+    CHuffmanSymbol*       mpSymbolCursor;     // +0x58
     u32                   muSymbolCount;      // +0x5C
 };

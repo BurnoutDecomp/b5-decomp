@@ -12,6 +12,18 @@
 // No reference source and no DWARF exist for this TU.
 // ===========================================================================
 
+
+// The render driver's C entry points: the kernel imports XAudioRegisterRenderDriverClient (ordinal 0x1F3, 0x82C769CC),
+// XAudioUnregisterRenderDriverClient (0x1F4, 0x82C769DC) and XAudioSubmitRenderDriverFrame (0x1F5, 0x82C769EC), and
+// XAudioFrameBuffer_GetProcessingData 0x82964E00. ARTIST's names carry no namespace.
+extern "C"
+{
+    s32 XAudioFrameBuffer_GetProcessingData(void* apFrameBuffer, XAUDIO::CFrameBufferProcessingData* apOut);
+    s32 XAudioSubmitRenderDriverFrame(void* apClient, void* apBuffer);
+    s32 XAudioRegisterRenderDriverClient(XAUDIO::SRenderDriverRegistration* apRegistration, void** appClientOut);
+    s32 XAudioUnregisterRenderDriverClient(void* apClient);
+}
+
 namespace XAUDIO
 {
 
@@ -23,14 +35,6 @@ namespace XAUDIO
 extern const CXenonRenderer::RendererVTable XenonRendererVTable;       // @0x82109098
 extern const CObjectRefCount::VTable        XenonRendererRouterVTable; // @0x8210907C
 extern const CObjectRefCount::VTable        ObjectRefCountVTable;      // @0x82108FF4
-
-// --- Un-homed XAudio render-driver platform API (declared for the compile gate).
-// These X360 XAudio driver entry points live in their own (un-homed) TUs; only
-// their prototypes -- inferred from the call sites in this TU -- are needed here.
-extern s32 XAudioFrameBuffer_GetProcessingData(void* apFrameBuffer, CFrameBufferProcessingData* apOut);
-extern s32 XAudioSubmitRenderDriverFrame(void* apClient, void* apBuffer);
-extern s32 XAudioRegisterRenderDriverClient(SRenderDriverRegistration* apRegistration, void** appClientOut);
-extern s32 XAudioUnregisterRenderDriverClient(void* apClient);
 
 // --- XBOX-Media (XBM) audio-capture ring globals (file-static to this TU) ------
 // dword_82F37684: the capture ring's write cursor. Advanced atomically by one

@@ -35,14 +35,7 @@
 
 #include "types.hpp"
 
-// ---- raw Xbox 360 XDK heap API (platform externs) -----------------------------------
-// The asm calls the XDK XMemAlloc(SIZE_T,DWORD)->LPVOID / XMemFree(LPVOID,DWORD) directly
-// (r3=size/pAddress, r4=attributes), with NO `this` argument -- i.e. the raw platform API,
-// matching the sibling CIntImage / CLocalHuffman rwmovie TUs.
-#include <xtl.h> // XDK XMemAlloc / XMemFree
-
-// XMemAlloc/XMemFree attribute word for this codec's queue nodes (lis 0x248C / ori 0x8000).
-static const u32 KU_QUEUE_XMEM_ATTRIBUTES = 0x248C8000u;
+#include "SDKs/EATech/rwmovie/WmvMemory.h"   // operator new / delete over the XDK heap
 
 class CQueue
 {
@@ -57,6 +50,7 @@ public:
     // Allocates `liCapacity` pool nodes; writes 0 on success or -100 on allocation
     // failure through lpiResult.
     CQueue(s32* lpiResult, s32 liCapacity);
+    ~CQueue();
 
     // Frees the free-list and the active-list nodes. Not a destructor in the asm; it is
     // an explicit teardown also invoked from the ctor failure path.

@@ -75,8 +75,8 @@ private:
     u8* mpDstY;        // 0x70  (also packed-32bpp dst base)
     u8* mpDstU;        // 0x74
     u8* mpDstV;        // 0x78
-    s32 mReserved7C;   // 0x7C  (zeroed in ctor)
-    s32 mReserved80;   // 0x80  (zeroed in ctor)
+    void* mpHeapBuffer;     // 0x7C  zeroed in the constructor, released with free (0x82AB4824)
+    void* mpPhysicalBuffer; // 0x80  zeroed in the constructor, released with XMemFree (0x82AB4810)
 };
 
 // Free-function initialiser used by WMSDKRESIZER::Reset (X360 `bl CClipResize_Init`

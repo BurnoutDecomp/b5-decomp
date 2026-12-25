@@ -37,7 +37,10 @@ namespace SceneManagerIO
     // the XDK hoist the file address ahead of the message literals, where ARTIST hoists the messages first
     // (AddVolumeInstance 0x822CB650 reads exact only in the literal form once a TU carries a start-up initialiser,
     // e.g. VehiclePhysics.h's KVF_GRAVITY).
+    // A unit that includes the header by another path defines its own spelling first (BrnPhysicsUnity2.cpp).
+#ifndef KAC_SCENE_UPDATE_ARTIST_FILE
 #define KAC_SCENE_UPDATE_ARTIST_FILE "..\\..\\..\\GameShared\\GameClasses\\SceneManager/CgsSceneManagerIO_SceneUpdate.h"
+#endif
 
     // Cache-placement option for a queued add-for-collision request
     // (DWARF CgsSceneManagerIO_SceneUpdate.h:43). Stored as a single byte

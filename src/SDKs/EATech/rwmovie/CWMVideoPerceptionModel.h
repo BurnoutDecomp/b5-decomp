@@ -23,8 +23,8 @@
 //   +0x3C mpIDquanMap        per-macro-block IDquant decision map (allocated lazily by
 //                            decideApplyDquan, freed by the dtor)
 //   +0x40 miIDquanStride     bytes per MB row of mpIDquanMap == (mbWidth + 7) >> 3
-//   +0x44 miField44          ctor = 1; bit0 enables the high-texture-band threshold probe
-//   +0x48 miTextureThreshold texture-activity threshold, ctor = 14 (decideApplyDquan
+//   +0x44 muField44          ctor = 1; bit0 enables the high-texture-band threshold probe
+//   +0x48 muTextureThreshold texture-activity threshold, ctor = 14 (decideApplyDquan
 //                            re-derives it, clamped to 14..30)
 //   +0x4C miField4C          ctor = 0
 // =====================================================================================
@@ -49,7 +49,7 @@ public:
     // Classifies the four 8x8 activity samples of macro-block (iMBRow, iMBCol) in the
     // current frame (both fields of a field pair): counts the samples in the texture
     // band [30, 60) and, when piOutLowActivityCount is given, the samples at or below
-    // miTextureThreshold. Returns 1 when at least three samples are texture.
+    // muTextureThreshold. Returns 1 when at least three samples are texture.
     int IsMBDominatedByTexture(int iMBRow, int iMBCol, int* piOutLowActivityCount, int* piOutTextureCount);
 
     // Returns the texture-map sample of sub-block iSubBlock (0..3) of macro-block
@@ -82,7 +82,7 @@ private:
     CWMVideoObjectEncoder* mpVideoInfo;        // +0x38  owning encoder picture context
     u8*                    mpIDquanMap;        // +0x3C  per-MB IDquant decision map
     u32                    miIDquanStride;     // +0x40  bytes per MB row in mpIDquanMap
-    s32                    miField44;          // +0x44  ctor = 1 (bit0: texture-band probe)
-    s32                    miTextureThreshold; // +0x48  texture-activity threshold (ctor = 14)
+    u32                    muField44;          // +0x44  ctor = 1 (bit0: texture-band probe)
+    u32                    muTextureThreshold; // +0x48  texture-activity threshold (ctor = 14)
     s32                    miField4C;          // +0x4C  ctor = 0
 };

@@ -124,8 +124,9 @@ CEMBMVQ::CEMBMVQ(int /*a2*/, int /*a3*/, int /*a4*/, int /*a5*/)
         u8* lpCell = lpBase + KU_OFF_CELL12_ARRAY;
         for (int liEntry = 0; liEntry < KI_EMBMVQ_TABLE_COUNT; ++liEntry)
         {
-            *lppTable++ = lpCell;
+            *lppTable = lpCell;
             lpCell += KU_EMBMVQ_CELL12_STRIDE;
+            ++lppTable;
         }
     }
 

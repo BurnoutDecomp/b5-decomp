@@ -57,8 +57,8 @@ CClipResize::CClipResize()
     mReserved40 = 0;   // 0x40
     miOne        = 1;  // 0x4C
     miInterlaced = 0;  // 0x60
-    mReserved7C  = 0;  // 0x7C
-    mReserved80  = 0;  // 0x80
+    mpHeapBuffer     = 0;  // 0x7C
+    mpPhysicalBuffer = 0;  // 0x80
 }
 
 // X360 0x82AB74F0  CClipResize::ResizeInt2
@@ -146,15 +146,15 @@ CClipResize* CClipResize::ClipResizeHighQuality(u8* lpSrcY, u8* lpSrcU, u8* lpSr
 // ---------------------------------------------------------------------------
 CClipResize::~CClipResize()
 {
-    if (mReserved80 != 0)
+    if (mpPhysicalBuffer != 0)
     {
-        XMemFree(reinterpret_cast<void*>(static_cast<uintptr_t>(mReserved80)), 0x248C8000u);
-        mReserved80 = 0;
+        XMemFree(mpPhysicalBuffer, 0x248C8000u);
+        mpPhysicalBuffer = 0;
     }
-    if (mReserved7C != 0)
+    if (mpHeapBuffer != 0)
     {
-        ::free(reinterpret_cast<void*>(static_cast<uintptr_t>(mReserved7C)));
-        mReserved7C = 0;
+        ::free(mpHeapBuffer);
+        mpHeapBuffer = 0;
     }
     mReserved40 = 1;
 }

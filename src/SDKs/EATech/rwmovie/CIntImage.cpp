@@ -10,14 +10,9 @@
 
 // ARTIST 0x82AC1718 forwards the caller rectangle and flags to allocate.
 CIntImage::CIntImage(s32* lpiResult, const CRct& lrRect, s32 iFlags)
+    : mpAddress(0)
+    , mpRawAllocation(0)
 {
-    mpAddress = 0;               // +0x00
-    mRect.miTop = 0;             // +0x08
-    mRect.miLeft = 0;            // +0x04
-    mRect.miBottom = -1;         // +0x10
-    mRect.miRight = -1;          // +0x0C
-    muRawAllocation = 0;         // +0x14
-
     *lpiResult = allocate(lrRect, iFlags);
 }
 
@@ -28,51 +23,37 @@ CIntImage::CIntImage(s32* lpiResult, const CRct& lrRect, s32 iFlags)
 //   * A degenerate rect (left>=right or top>=bottom) allocates nothing and returns 0.
 //   * Byte size = width*height + 64 slack; the buffer is over-allocated to 2x that size
 //     (16-bit / two-byte samples) with a 32-bit overflow guard that forces an impossible
-//     0xFFFFFFFF (-1) request. The raw pointer is kept in muRawAllocation and mpAddress
+//     0xFFFFFFFF (-1) request. The raw pointer is kept in mpRawAllocation and mpAddress
 //     holds the same block rounded up to a 64-byte boundary.
-s32 CIntImage::allocate(const CRct& lrRect, s32 iFlags)
+s32 CIntImage::allocate(const CRct& lrRect, s32 /*iFlags*/)
 {
-    (void)iFlags;
     mRect = lrRect;
 
     if (mpAddress)
     {
-        XMemFree(reinterpret_cast<void*>(mpAddress), KU_INTIMAGE_XMEM_ATTRIBUTES);
+        delete[] mpAddress;
         mpAddress = 0;
     }
 
-    if (mRect.miLeft >= mRect.miRight || mRect.miTop >= mRect.miBottom)
-    {
+    if (mRect.IsEmpty())
         return 0;
-    }
 
-    u32 luSize = static_cast<u32>((mRect.miBottom - mRect.miTop) * (mRect.miRight - mRect.miLeft)) + 64u;
-    s32 liAllocSize = static_cast<s32>(2u * luSize);
-    if (luSize > 0x7FFFFFFFu)
-    {
-        liAllocSize = -1;
-    }
-
-    u32 luRaw = reinterpret_cast<u32>(XMemAlloc(static_cast<u32>(liAllocSize), KU_INTIMAGE_XMEM_ATTRIBUTES));
-    muRawAllocation = luRaw;
-    if (!luRaw)
-    {
+    mpRawAllocation = new u16[mRect.Height() * mRect.Width() + 64];
+    if (!mpRawAllocation)
         return -3;
-    }
 
-    u32 luAligned = (luRaw + 63u) & 0xFFFFFFC0u;
-    mpAddress = luAligned;
-    return luAligned == 0 ? -3 : 0;
+    mpAddress = reinterpret_cast<u16*>((reinterpret_cast<u32>(mpRawAllocation) + 63) & ~63u);
+    return mpAddress ? 0 : -3;
 }
 
 // CIntImage::clean @0x82AC15D8 -- free the raw pixel allocation (offset +0x14) if present.
-// Note the asm frees the *raw* allocation (muRawAllocation), not the 64-byte-aligned view.
+// Note the asm frees the *raw* allocation (mpRawAllocation), not the 64-byte-aligned view.
 void CIntImage::clean()
 {
-    if (muRawAllocation)
+    if (mpRawAllocation)
     {
-        XMemFree(reinterpret_cast<void*>(muRawAllocation), KU_INTIMAGE_XMEM_ATTRIBUTES);
-        muRawAllocation = 0;
+        delete[] mpRawAllocation;
+        mpRawAllocation = 0;
     }
 }
 
@@ -80,9 +61,9 @@ void CIntImage::clean()
 // byte-identical to clean(). Non-virtual (no vtable pointer is ever stored on this object).
 CIntImage::~CIntImage()
 {
-    if (muRawAllocation)
+    if (mpRawAllocation)
     {
-        XMemFree(reinterpret_cast<void*>(muRawAllocation), KU_INTIMAGE_XMEM_ATTRIBUTES);
-        muRawAllocation = 0;
+        delete[] mpRawAllocation;
+        mpRawAllocation = 0;
     }
 }

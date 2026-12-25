@@ -44,18 +44,6 @@ struct PictureCYUV420
     u8* mapPlanes[3];      // +0x88 luma, chroma U, chroma V
 
 
-    // The X360 performs exactly these stores inline (each region's four words set to
-    // {0,0,-1,-1}) in SetupReferenceLibrary before calling PictureCYUV420_init; no other
-    // field is touched at construction, so the padding is deliberately left uninitialised.
-    PictureCYUV420()
-    {
-        mrcRegion0.miLeft = 0; mrcRegion0.miTop = 0; mrcRegion0.miRight = -1; mrcRegion0.miBottom = -1;
-        mrcRegion1.miLeft = 0; mrcRegion1.miTop = 0; mrcRegion1.miRight = -1; mrcRegion1.miBottom = -1;
-        mrcRegion2.miLeft = 0; mrcRegion2.miTop = 0; mrcRegion2.miRight = -1; mrcRegion2.miBottom = -1;
-        mrcRegion3.miLeft = 0; mrcRegion3.miTop = 0; mrcRegion3.miRight = -1; mrcRegion3.miBottom = -1;
-        mrcRegion4.miLeft = 0; mrcRegion4.miTop = 0; mrcRegion4.miRight = -1; mrcRegion4.miBottom = -1;
-    }
-
     // Pin the recovered region offsets and the 148-byte console size.
     static void _AssertLayout()
     {

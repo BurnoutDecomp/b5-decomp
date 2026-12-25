@@ -2138,12 +2138,12 @@ void DebugComponent::DrawPressure(CgsDev::Debug3DImmediateRender* /*lpDisplay*/)
             << "\nSection Spans : " << static_cast<s32>(lpPlayerHull->muNumSectionSpans)
             << "\n--------------------------";
     DrawTextWithOffsets(lDebugRender, &lStream, 50.0f, 30.0f);
+    s32 liItems = 0;
     lStream.Reset();
 
     const s32 KI_ITEMS_PER_PAGE = 40;
     f32 lfXOffset = 50.0f;
     f32 lfYOffset = 75.0f;
-    s32 liItems = 0;
     for (u32 luSpanIndex = 0; luSpanIndex < lpPlayerHull->muNumSectionSpans; ++luSpanIndex)
     {
         if (liItems >= KI_ITEMS_PER_PAGE)

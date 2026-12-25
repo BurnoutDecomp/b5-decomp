@@ -37,11 +37,11 @@ class COutBitStream
 {
 public:
     // a2=buffer start, a3=buffer size in bytes, a4=escape-enable flag.
-    COutBitStream(u8* lpBuffer, u32 luSize, u32 luEscapeEnabled);
+    COutBitStream(u8* lpBuffer, u32 luSize, s32 liEscapeEnabled);
 
     // Re-point the stream at a fresh buffer without touching muBitBuffer/muBitsFree
     // (used between coded headers). Clears the escape state and overflow flag.
-    COutBitStream* attach(u8* lpBuffer, u32 luSize, u32 luEscapeEnabled);
+    void attach(u8* lpBuffer, u32 luSize, s32 liEscapeEnabled);
 
     // Emit one output byte, routing it through the start-code-emulation-prevention state
     // machine. Writes the (possibly substituted) byte through lpDst, and when a 00 00 0X
@@ -52,12 +52,12 @@ public:
 
     // Flush any buffered bits, byte-padding the final partial byte, and reset the
     // accumulator. Emits a trailing stop bit first when escaping is enabled.
-    COutBitStream* flush();
+    void flush();
 
     // --- siblings, declared for completeness (bodies live in the batch that owns them) ---
-    COutBitStream* reset();
-    COutBitStream* putBits(u32 luValue, u32 luNumBits);
-    COutBitStream* flushByteAlign();
+    void reset();
+    void putBits(s32 liValue, u32 luNumBits);
+    void flushByteAlign();
 
 private:
     u8*  mpBufferStart;    // +0x00
@@ -71,7 +71,7 @@ private:
     u32  muPad20;          // +0x20
     u32  muPad24;          // +0x24
     u32  muPad28;          // +0x28
-    u32  muEscapeEnabled;  // +0x2C
+    s32  miEscapeEnabled;  // +0x2C
     u32  muMassageState;   // +0x30
     u32  muByteLimit;      // +0x34
     u32  muOverflowed;     // +0x38

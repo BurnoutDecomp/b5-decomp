@@ -17,16 +17,16 @@
 // The four leading words are heap buffers (X360 32-bit pointer values), allocated in Init and
 // freed in the destructors; they are stored 32-bit exactly as the X360 `stw` writes them, so
 // this whole record keeps X360 widths and the array stride stays byte-exact:
-//   +0x00  muField00     analysis buffer 0 (XMemAlloc size = macro-block area bytes)
-//   +0x04  muField04     analysis buffer 1 (XMemAlloc size = 4 * area)
-//   +0x08  muField08     analysis buffer 2 (allocated by computeBlockAvg)
-//   +0x0C  muField0C     analysis buffer 3 (XMemAlloc size = 4 * area)
+//   +0x00  mpTextureMap  texture map (XMemAlloc size = macro-block area bytes)
+//   +0x04  mpBlockActivity  activity map (XMemAlloc size = 4 * area)
+//   +0x08  mpBlockAverages  Y/U/V means (allocated by computeBlockAvg)
+//   +0x0C  mpGradientDifference  gradient difference (XMemAlloc size = 4 * area)
 //   +0x10  muSourceId    source-frame identity token (a pointer value), init 0xFFFFFFFF
 //   +0x14  miAvailable   reuse flag: >0 = free for reuse, 0 = in use
 //   +0x18 .. +0x4017  maActivityHistogram[4096]  per-value activity histogram (memset 0x4000
 //                     bytes each frame; detectHighTextureBand slides a weighted window over it)
-//   +0x4018  muArea            4 * ceil(w/16) * ceil(h/16)   (macro-block area)
-//   +0x401C  muAreaHalf        muArea >> 1
+//   +0x4018  miArea            4 * ceil(w/16) * ceil(h/16)   (macro-block area)
+//   +0x401C  miAreaHalf        miArea >> 1
 //   +0x4020  muField4020       frame width  (a2 passed to Init)
 //   +0x4024  muField4024       frame height (a3 passed to Init)
 //   +0x4028  muWidthInBlocks   width >> 4
@@ -44,14 +44,14 @@ class CVideoFrameAnalyst
 {
 public:
     // Sets up (or resets) the analysis buffers for a width x height frame. Called once per
-    // array element from CVideoAnalyst::Init. Returns the last allocation (vestigial).
-    int Init(u32 uWidth, s32 iHeight);
+    // array element from CVideoAnalyst::Init.
+    void Init(u32 uWidth, u32 uHeight);
 
     // Builds the texture-complexity map for the supplied source luma plane.
-    void computeFrameTextureMap(u8* pSource);
+    void computeFrameTextureMap(u8* pSource, u8* pU, u8* pV);
 
     // Computes the per-block averages over the Y/U/V planes.
-    int computeBlockAvg(u8* pY, u8* pU, u8* pV);
+    void computeBlockAvg(u8* pY, u8* pU, u8* pV);
 
     // Scans maActivityHistogram for a contiguous high-activity band; on success writes the
     // band position to *pOutBand and returns 1, otherwise returns 0.
@@ -61,22 +61,31 @@ public:
     // leading words are heap buffers, not a vtable pointer).
     ~CVideoFrameAnalyst();
 
-    // MSVC array ("vector") deleting destructor -- the helper the X360 build invokes to
-    // tear down the CVideoAnalyst-owned frame array (flags: bit0 = free, bit1 = array).
-    void* _vector_deleting_destructor_(u32 uFlags);
+    // Expanded per element of the array new in CVideoAnalyst::Init (0x82A49320..0x82A49340).
+    CVideoFrameAnalyst()
+    {
+        mpTextureMap             = 0;
+        mpBlockActivity          = 0;
+        mpBlockAverages          = 0;
+        muField4020              = 0;
+        muField4024              = 0;
+        miAvailable              = 0;
+        muSourceId               = 0xFFFFFFFFu;
+        mpGradientDifference     = 0;
+    }
 
     // --- Members CVideoAnalyst manipulates directly (see file header) ----------------
-    u32 muField00;      // +0x00  analysis buffer 0
-    u32 muField04;      // +0x04  analysis buffer 1
-    u32 muField08;      // +0x08  analysis buffer 2
-    u32 muField0C;      // +0x0C  analysis buffer 3
+    u8*  mpTextureMap;          // +0x00  texture map, one byte per 8x8 block
+    u32* mpBlockActivity;       // +0x04  activity of each 8x8 block
+    u8*  mpBlockAverages;       // +0x08  Y, U and V mean of each macro-block
+    u32* mpGradientDifference;  // +0x0C  gradient difference of each 8x8 block
     u32 muSourceId;     // +0x10  source-frame identity token
     s32 miAvailable;    // +0x14  reuse flag (>0 = free)
 
     s32 maActivityHistogram[0x1000];  // +0x18 .. +0x4017  per-value activity histogram
 
-    u32 muArea;         // +0x4018  macro-block area (4 * blocksW * blocksH)
-    u32 muAreaHalf;     // +0x401C  muArea >> 1
+    s32 miArea;         // +0x4018  macro-block area (4 * blocksW * blocksH)
+    s32 miAreaHalf;     // +0x401C  miArea >> 1
     u32 muField4020;    // +0x4020  frame width
     u32 muField4024;    // +0x4024  frame height
     u32 muWidthInBlocks;// +0x4028  width >> 4
@@ -87,8 +96,8 @@ public:
         CGS_STATIC_ASSERT((offsetof(CVideoFrameAnalyst, muSourceId) == 0x10), "muSourceId @ +0x10");
         CGS_STATIC_ASSERT((offsetof(CVideoFrameAnalyst, miAvailable) == 0x14), "miAvailable @ +0x14");
         CGS_STATIC_ASSERT((offsetof(CVideoFrameAnalyst, maActivityHistogram) == 0x18), "histogram @ +0x18");
-        CGS_STATIC_ASSERT((offsetof(CVideoFrameAnalyst, muArea) == 0x4018), "muArea @ +0x4018");
-        CGS_STATIC_ASSERT((offsetof(CVideoFrameAnalyst, muAreaHalf) == 0x401C), "muAreaHalf @ +0x401C");
+        CGS_STATIC_ASSERT((offsetof(CVideoFrameAnalyst, miArea) == 0x4018), "miArea @ +0x4018");
+        CGS_STATIC_ASSERT((offsetof(CVideoFrameAnalyst, miAreaHalf) == 0x401C), "miAreaHalf @ +0x401C");
         CGS_STATIC_ASSERT((offsetof(CVideoFrameAnalyst, muField4020) == 0x4020), "muField4020 @ +0x4020");
         CGS_STATIC_ASSERT((offsetof(CVideoFrameAnalyst, muField4024) == 0x4024), "muField4024 @ +0x4024");
         CGS_STATIC_ASSERT((offsetof(CVideoFrameAnalyst, muWidthInBlocks) == 0x4028), "muWidthInBlocks @ +0x4028");

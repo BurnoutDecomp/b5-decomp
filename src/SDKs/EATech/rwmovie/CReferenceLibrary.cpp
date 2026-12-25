@@ -20,32 +20,131 @@
 
 #include "SDKs/EATech/rwmovie/CReferenceLibrary.h"
 
-#include <new>   // placement new for the CQueue and PictureCYUV420 objects
 
 #include "SDKs/EATech/rwmovie/CQueue.h"
 #include "SDKs/EATech/rwmovie/PictureCYUV420.h"
 
-namespace
+// CQueue shares this file: ARTIST keeps its functions between the library's (0x82A03C58..0x82A04190) and expands
+// AddElement and RemoveElement in AddFrame and CloseReferenceLibrary.
+
+// CQueue::DestroyQueue @0x82A03C58: every node of the free list, then of the active list.
+void CQueue::DestroyQueue()
 {
-    // XMemAlloc/XMemFree attribute word for this codec's queue/frame objects
-    // (lis 0x248C / ori 0x8000).
-    const u32 KU_REFERENCELIBRARY_XMEM_ATTRIBUTES = 0x248C8000u;
+    Node* lpNode = mpFreeHead;
+    while (lpNode != 0)
+    {
+        Node* lpNext = lpNode->mpNext;
+        delete lpNode;
+        lpNode = lpNext;
+    }
+
+    lpNode = mpHead;
+    while (lpNode != 0)
+    {
+        Node* lpNext = lpNode->mpNext;
+        delete lpNode;
+        lpNode = lpNext;
+    }
 }
 
-// ---------------------------------------------------------------------------
-// CReferenceLibrary::AddFrame  @ 0x82A03F28
-//
-// De-inlined CQueue::AddElement(lpFrame, 0): the X360 open-codes the head insert whose guard
-// (frame != null && queue count >= 0) is exactly AddElement's success condition, then bumps the
-// frame cursor. Returns 0 on success, -100 when the insert could not be performed.
-// ---------------------------------------------------------------------------
-s32 CReferenceLibrary::AddFrame(PictureCYUV420* lpFrame)
+// CQueue::AddElement @0x82A03CC0
+s32 CQueue::AddElement(void* lpElement, s32 liIndex)
 {
-    if (mpQueue->AddElement(lpFrame, 0) == 0)
-        return -100;
+    if (lpElement == 0 || liIndex > miCount)
+        return 0;
 
-    ++miCurrentIndex;
+    Node* lpNode = mpFreeHead;
+    mpFreeHead = lpNode->mpNext;
+    if (mpFreeHead == 0)
+        mpFreeTail = 0;
+    lpNode->mpElement = lpElement;
+
+    if (liIndex == 0)
+    {
+        lpNode->mpNext = mpHead;
+        mpHead = lpNode;
+        if (mpTail == 0)
+            mpTail = lpNode;
+    }
+    else if (liIndex == -1)
+    {
+        lpNode->mpNext = 0;
+        mpTail = lpNode;
+        if (mpHead == 0)
+            mpHead = lpNode;
+    }
+    else
+    {
+        Node* lpPrevious = mpHead;
+        for (s32 liStep = 0; liStep < liIndex - 1; ++liStep)
+            lpPrevious = lpPrevious->mpNext;
+        lpNode->mpNext = lpPrevious->mpNext;
+        lpPrevious->mpNext = lpNode;
+        if (lpNode->mpNext == 0)
+            mpTail = lpNode;
+    }
+
+    ++miCount;
+    return 1;
+}
+
+// CQueue::RemoveElement @0x82A03DA0
+s32 CQueue::RemoveElement(void** lppElement, s32 liIndex)
+{
+    *lppElement = 0;
+    if (liIndex < miCount)
+    {
+        Node* lpNode;
+        if (liIndex == 0)
+        {
+            lpNode = mpHead;
+            mpHead = lpNode->mpNext;
+            if (mpHead == 0)
+                mpTail = 0;
+        }
+        else if (liIndex == -1 && miCount == 1)
+        {
+            lpNode = mpTail;
+            mpHead = 0;   // ARTIST leaves mpTail alone here (0x82A03DEC..0x82A03DF4)
+        }
+        else
+        {
+            s32 liSteps = liIndex;
+            if (liIndex == -1)
+                liSteps = miCount - 1;
+            Node* lpPrevious = mpHead;
+            for (s32 liStep = 0; liStep < liSteps - 1; ++liStep)
+                lpPrevious = lpPrevious->mpNext;
+            lpNode = lpPrevious->mpNext;
+            lpPrevious->mpNext = lpNode->mpNext;
+            if (liIndex == -1)
+                mpTail = lpPrevious;
+        }
+
+        *lppElement = lpNode->mpElement;
+        lpNode->mpNext = mpFreeHead;
+        mpFreeHead = lpNode;
+        if (mpFreeTail == 0)
+            mpFreeTail = lpNode;
+        --miCount;
+        return 1;
+    }
     return 0;
+}
+
+// CQueue::GetElement @0x82A03E80
+s32 CQueue::GetElement(void** lppElement, s32 liIndex)
+{
+    if (lppElement == 0 || liIndex >= miCount)
+        return 0;
+
+    if (liIndex == -1)
+        liIndex = miCount - 1;
+    Node* lpNode = mpHead;
+    for (s32 liStep = 0; liStep < liIndex; ++liStep)
+        lpNode = lpNode->mpNext;
+    *lppElement = lpNode->mpElement;
+    return 1;
 }
 
 // ---------------------------------------------------------------------------
@@ -73,42 +172,96 @@ void CReferenceLibrary::RemoveFrame(PictureCYUV420** lppFrame, s32 liIndex)
 }
 
 // ---------------------------------------------------------------------------
+// CReferenceLibrary::AddFrame  @ 0x82A03F28
+//
+// De-inlined CQueue::AddElement(lpFrame, 0): the X360 open-codes the head insert whose guard
+// (frame != null && queue count >= 0) is exactly AddElement's success condition, then bumps the
+// frame cursor. Returns 0 on success, -100 when the insert could not be performed.
+// ---------------------------------------------------------------------------
+s32 CReferenceLibrary::AddFrame(PictureCYUV420* lpFrame)
+{
+    if (!mpQueue->AddElement(lpFrame, 0))
+        return -100;
+
+    ++miCurrentIndex;
+    return 0;
+}
+
+// CQueue::CQueue @0x82A03FA8. With no capacity the free list ends in a node on the stack, as in ARTIST (addi r11,r1,0x50).
+CQueue::CQueue(s32* lpiResult, s32 liCapacity)
+{
+    Node** lppLink = &mpFreeHead;
+    Node   lEmpty;
+    Node*  lpNode = &lEmpty;
+
+    mpHead     = 0;
+    mpTail     = 0;
+    mpFreeHead = 0;
+    mpFreeTail = 0;
+    *lpiResult = 0;
+    miCapacity = liCapacity;
+    miCount    = 0;
+
+    for (s32 liNode = 0; liNode < liCapacity; ++liNode)
+    {
+        lpNode = new Node;
+        if (!lpNode)
+        {
+            DestroyQueue();
+            *lpiResult = -100;
+            return;
+        }
+        lpNode->mpElement = 0;
+        *lppLink = lpNode;
+        lppLink  = &lpNode->mpNext;
+    }
+
+    mpFreeTail     = lpNode;
+    lpNode->mpNext = 0;
+    mpTail         = 0;
+    mpHead         = 0;
+}
+
+// CQueue::~CQueue @0x82A04060 (a branch to DestroyQueue)
+CQueue::~CQueue()
+{
+    DestroyQueue();
+}
+
+// ---------------------------------------------------------------------------
 // CReferenceLibrary::CloseReferenceLibrary  @ 0x82A04068
 //
 // Drains the queue -- for every active frame: pop it from the front (inlined
 // CQueue::RemoveElement(&frame, 0)), Clean() it, and free it -- then destroys and frees the
 // queue itself and nulls the pointer. Reproduces the two-phase teardown of the asm exactly.
 // ---------------------------------------------------------------------------
-s32 CReferenceLibrary::CloseReferenceLibrary()
+void CReferenceLibrary::CloseReferenceLibrary()
 {
-    if (mpQueue != 0)
+    if (mpQueue)
     {
-        if (mpQueue->GetCount() > 0)
+        void* lpFrame;
+        mpQueue->RemoveElement(&lpFrame, 0);
+        while (lpFrame)
         {
-            void* lpElement = 0;
-            mpQueue->RemoveElement(&lpElement, 0);
-            while (lpElement != 0)
-            {
-                PictureCYUV420* lpFrame = static_cast<PictureCYUV420*>(lpElement);
-                PictureCYUV420_Clean(lpFrame);
-                XMemFree(lpFrame, KU_REFERENCELIBRARY_XMEM_ATTRIBUTES);
-
-                if (mpQueue->GetCount() <= 0)
-                    break;
-
-                mpQueue->RemoveElement(&lpElement, 0);
-            }
+            PictureCYUV420_Clean(static_cast<PictureCYUV420*>(lpFrame));
+            delete static_cast<PictureCYUV420*>(lpFrame);
+            mpQueue->RemoveElement(&lpFrame, 0);
         }
 
-        if (mpQueue != 0)
+        if (mpQueue)
         {
-            mpQueue->DestroyQueue();
-            XMemFree(mpQueue, KU_REFERENCELIBRARY_XMEM_ATTRIBUTES);
+            delete mpQueue;
             mpQueue = 0;
         }
     }
+}
 
-    return 0;
+// ---------------------------------------------------------------------------
+// CReferenceLibrary::~CReferenceLibrary  @ 0x82A04190 -- non-virtual; tail-calls Close.
+// ---------------------------------------------------------------------------
+CReferenceLibrary::~CReferenceLibrary()
+{
+    CloseReferenceLibrary();
 }
 
 // ---------------------------------------------------------------------------
@@ -120,57 +273,46 @@ s32 CReferenceLibrary::CloseReferenceLibrary()
 // CloseReferenceLibrary. The parameters after liNumFrames are forwarded verbatim to the frame
 // init (liNumFrames itself is only the queue capacity / loop count and is not passed on).
 // ---------------------------------------------------------------------------
-s32 CReferenceLibrary::SetupReferenceLibrary(s32* lpiResult, const CRct* lpLumaRect, const CRct* lpChromaRect,
+void CReferenceLibrary::SetupReferenceLibrary(s32* lpiResult, const CRct* lpLumaRect, const CRct* lpChromaRect,
                                              s32 liNumFrames, s32 liParam5, s32 liParam6,
                                              s32 liParam7)
 {
     miCurrentIndex = 0;
     miReserved08   = 0;
 
-    // Allocate + construct the frame queue. The queue ctor writes its own status through the
-    // shared out-param (lpiResult).
-    void* lpQueueMem = XMemAlloc(sizeof(CQueue), KU_REFERENCELIBRARY_XMEM_ATTRIBUTES);
-    mpQueue = lpQueueMem ? new (lpQueueMem) CQueue(lpiResult, liNumFrames) : 0;
-    if (mpQueue == 0)
+    mpQueue = new CQueue(lpiResult, liNumFrames);
+    if (!mpQueue)
     {
         *lpiResult = -3;
-        return 0;
+        return;
     }
 
-    // The queue ctor flagged a failure (e.g. node-pool allocation): tear down and bail.
-    if (*lpiResult != 0)
-        return CloseReferenceLibrary();
-
-    for (s32 liFrame = 0; liFrame < liNumFrames; ++liFrame)
+    if (*lpiResult == 0)
     {
-        void* lpFrameMem = XMemAlloc(sizeof(PictureCYUV420), KU_REFERENCELIBRARY_XMEM_ATTRIBUTES);
-        if (lpFrameMem == 0)
+        for (s32 liFrame = 0; liFrame < liNumFrames; ++liFrame)
         {
-            *lpiResult = -3;
-            return CloseReferenceLibrary();
-        }
+            PictureCYUV420* lpFrame = new PictureCYUV420;
+            if (!lpFrame)
+            {
+                *lpiResult = -3;
+                CloseReferenceLibrary();
+                return;
+            }
 
-        PictureCYUV420* lpFrame = new (lpFrameMem) PictureCYUV420();
-        PictureCYUV420_init(lpFrame, lpiResult, lpLumaRect, lpChromaRect, liParam5, liParam6, liParam7);
-        if (*lpiResult != 0)
-        {
-            // This frame's init failed: release the orphan, then tear down the rest.
-            PictureCYUV420_Clean(lpFrame);
-            XMemFree(lpFrame, KU_REFERENCELIBRARY_XMEM_ATTRIBUTES);
-            return CloseReferenceLibrary();
+            PictureCYUV420_init(lpFrame, lpiResult, lpLumaRect, lpChromaRect, liParam5, liParam6, liParam7);
+            if (*lpiResult != 0)
+            {
+                PictureCYUV420_Clean(lpFrame);
+                delete lpFrame;
+                CloseReferenceLibrary();
+                return;
+            }
+            mpQueue->AddElement(lpFrame, 0);
         }
-
-        mpQueue->AddElement(lpFrame, 0);
+        *lpiResult = 0;
     }
-
-    *lpiResult = 0;
-    return 1;
-}
-
-// ---------------------------------------------------------------------------
-// CReferenceLibrary::~CReferenceLibrary  @ 0x82A04190 -- non-virtual; tail-calls Close.
-// ---------------------------------------------------------------------------
-CReferenceLibrary::~CReferenceLibrary()
-{
-    CloseReferenceLibrary();
+    else
+    {
+        CloseReferenceLibrary();
+    }
 }

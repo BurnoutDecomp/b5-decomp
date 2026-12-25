@@ -27,12 +27,12 @@
 //   +0x08 miMacroBlockAreaHalf  miMacroBlockArea >> 1
 //   +0x0C miWidth
 //   +0x10 miHeight
-//   +0x14 miWidthInBlocks       w >> 16 ... (w >> 4)
+//   +0x14 muWidthInBlocks       w >> 16 ... (w >> 4)
 //   +0x18 mpFrameAnalysts       heap array of CVideoFrameAnalyst (past its count cookie)
-//   +0x1C miNumAnalysts         element count of mpFrameAnalysts
-//   +0x20 mpTemporal            temporal index buffer (miMaxRefFrames ints)
-//   +0x24 miTemporalCount       high-water count written into mpTemporal
-//   +0x28 miMaxRefFrames        min(maxRef, numAnalysts) (or numAnalysts if maxRef 0)
+//   +0x1C muNumAnalysts         element count of mpFrameAnalysts
+//   +0x20 mpTemporal            temporal index buffer (muMaxRefFrames ints)
+//   +0x24 muTemporalCount       high-water count written into mpTemporal
+//   +0x28 muMaxRefFrames        min(maxRef, numAnalysts) (or numAnalysts if maxRef 0)
 //   +0x2C miCurIndex            index of the current analyst (-1 = none)
 //   +0x30 miSetIndex            index selected by setCurFrameAnalyst (-1 = none)
 //   +0x34 miFreeCount           number of analysts flagged free for reuse
@@ -46,15 +46,26 @@
 class CVideoAnalyst
 {
 public:
+    // Expanded by the derived model's constructor (0x82A499A8..0x82A499CC).
+    CVideoAnalyst()
+    {
+        mpFrameAnalysts = 0;
+        muNumAnalysts   = 0;
+        muTemporalCount = 0;
+        mpTemporal      = 0;
+        muMaxRefFrames  = 0;
+        miFreeCount     = 0;
+        miCurIndex      = -1;
+        miSetIndex      = -1;
+    }
     virtual ~CVideoAnalyst();
 
     // (Re)allocates the frame-analyst pool (uNumAnalysts records) and the temporal index
-    // buffer for a width x height frame; uMaxRef caps the temporal buffer. Returns the
-    // last allocation/Init result (vestigial). Calls Clean() first.
-    int Init(s32 iWidth, s32 iHeight, u32 uNumAnalysts, u32 uMaxRef);
+    // buffer for a width x height frame; uMaxRef caps the temporal buffer. Calls Clean() first.
+    void Init(s32 iWidth, s32 iHeight, u32 uNumAnalysts, u32 uMaxRef);
 
     // Frees the frame-analyst pool and the temporal buffer and resets the indices.
-    int Clean();
+    void Clean();
 
     // Selects (or reuses) an analyst, records the source plane on it, builds its texture
     // map and, when the pool is populated, its per-block averages. pU/pV default to the
@@ -68,12 +79,12 @@ public:
     // (null if none match).
     CVideoFrameAnalyst* setCurFrameAnalyst(u8* pSourceId);
 
-    // Flags the analyst holding pSourceId as free for reuse. Returns this.
-    CVideoAnalyst* setFreeAnalyst(u8* pSourceId);
+    // Flags the analyst holding pSourceId as free for reuse.
+    void setFreeAnalyst(u8* pSourceId);
 
-    // Writes iValue into the temporal buffer at iIndex, growing miTemporalCount; iIndex 0
-    // resets the count first. Returns this.
-    CVideoAnalyst* setTemporal(s32 iIndex, s32 iValue);
+    // Writes iValue into the temporal buffer at uIndex, growing muTemporalCount; uIndex 0
+    // resets the count first.
+    void setTemporal(u32 uIndex, s32 iValue);
 
     friend class CWMVideoPerceptionModel;  // the derived model reads these members inline
 private:
@@ -81,12 +92,12 @@ private:
     s32                 miMacroBlockAreaHalf;  // +0x08
     s32                 miWidth;               // +0x0C
     s32                 miHeight;              // +0x10
-    s32                 miWidthInBlocks;       // +0x14
+    u32                 muWidthInBlocks;       // +0x14
     CVideoFrameAnalyst* mpFrameAnalysts;       // +0x18
-    s32                 miNumAnalysts;         // +0x1C
+    u32                 muNumAnalysts;         // +0x1C
     s32*                mpTemporal;            // +0x20
-    u32                 miTemporalCount;       // +0x24
-    s32                 miMaxRefFrames;        // +0x28
+    u32                 muTemporalCount;       // +0x24
+    u32                 muMaxRefFrames;        // +0x28
     s32                 miCurIndex;            // +0x2C
     s32                 miSetIndex;            // +0x30
     s32                 miFreeCount;           // +0x34

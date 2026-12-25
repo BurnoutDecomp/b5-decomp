@@ -27,20 +27,19 @@
 // Declared here so this rwmovie TU stands alone.
 #include <xtl.h> // XDK XMemAlloc / XMemFree
 
-// XMemAlloc/XMemFree attribute word used for this codec's tables (lis 0x248C / ori 0x8000).
-static const u32 KU_HUFFMAN_XMEM_ATTRIBUTES = 0x248C8000u;
+#include "SDKs/EATech/rwmovie/WmvMemory.h"   // operator new / delete over the XDK heap
 
 class CLocalHuffman
 {
 public:
-    // luBits = index-bit width; lpuError receives 1 on allocation failure.
-    CLocalHuffman(u32 luBits, u32* lpuError);
+    // liBits = index-bit width; lpiError receives 1 on allocation failure.
+    CLocalHuffman(int liBits, int* lpiError);
     ~CLocalHuffman();
 
     // ---- additive: reached through the derived CLocalHuffmanEncoder ---------------------
     // Number of coded symbols (base member, +0x00). CAltTablesEncoder::clear reads it as
     // 4 * numSymbols to size the per-table code-buffer memset.
-    u32 GetNumSymbols() const { return muNumSymbols; }
+    s32 GetNumSymbols() const { return miNumSymbols; }
 
     // Select the mode's packed code table for this index width.
     void setCodes(int liMode);
@@ -49,14 +48,14 @@ protected:
     // Reached by name from the derived CLocalHuffmanEncoder encode path (WriteSymbol /
     // encodeSymbol / encodeHeader / checkFrame). These are the same base fields the X360
     // asm addresses as this[0..8]; the derived methods read them and checkFrame advances
-    // mpaCodeLengths by muNumSymbols, so they are protected rather than private.
-    u32       muNumSymbols;          // +0x00  number of coded symbols
+    // mpaCodeLengths by miNumSymbols, so they are protected rather than private.
+    s32       miNumSymbols;          // +0x00  number of coded symbols
     const u8* mpaCodeLengths;        // +0x04  per-symbol code-length table
-    u32       muBits;                // +0x08  primary index bit width
-    u32       muTableSize;           // +0x0C  1 << muBits
-    u32       muSecondaryTableSize;  // +0x10  1 << muSecondaryBits (8/10-bit only)
-    u32       muSecondaryBits;       // +0x14  secondary index bit width (8/10-bit only)
+    s32       miBits;                // +0x08  primary index bit width
+    s32       miTableSize;           // +0x0C  1 << miBits
+    s32       miSecondaryTableSize;  // +0x10  1 << miSecondaryBits (8/10-bit only)
+    s32       miSecondaryBits;       // +0x14  secondary index bit width (8/10-bit only)
     const u8* mpNextByte;            // +0x18  cursor into the secondary byte table
-    u32*      mpauMaxCodes;          // +0x1C  second half of mpuBuffer: (1<<len)-1 per symbol
-    u32*      mpuBuffer;             // +0x20  owned 8*numSymbols-byte allocation
+    s32*      mpaiMaxCodes;          // +0x1C  second half of mpiBuffer: (1<<len)-1 per symbol
+    s32*      mpiBuffer;             // +0x20  owned 8*numSymbols-byte allocation
 };

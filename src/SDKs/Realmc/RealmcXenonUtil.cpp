@@ -495,7 +495,7 @@ int XenonUtil::FlushContainer(State* lpState)
 // OpenFile @ 0x82B537C8 -- open/create "<root>:\\<name>" with the access/mode
 // implied by lsFlags. Maps the CreateFileA failure to a card code.
 // ---------------------------------------------------------------------------
-int XenonUtil::OpenFile(State* lpState, const u8* lpFileName, s32 liFlags, HANDLE* lpHandleOut)
+int XenonUtil::OpenFile(State* lpState, const char* lpFileName, s32 liFlags, HANDLE* lpHandleOut)
 {
     (void)lpState;   // the X360 body ignores its state argument
     int liResult = 0;
@@ -524,7 +524,7 @@ int XenonUtil::OpenFile(State* lpState, const u8* lpFileName, s32 liFlags, HANDL
     char acPath[MAX_PATH];
     std::strcpy(acPath, KPSZ_XENON_ROOT);            // "rmcsave"
     std::strcat(acPath, ":\\");
-    std::strcat(acPath, reinterpret_cast<const char*>(lpFileName));
+    std::strcat(acPath, lpFileName);
 
     HANDLE lHandle = CreateFileA(acPath, dwAccess, 0, 0, liCreationDisposition,
                                  FILE_ATTRIBUTE_NORMAL, 0);
@@ -713,7 +713,7 @@ int XenonUtil::LoadFiles(State* lpState, s32 liMode, int liCount, const LoadEntr
         do
         {
             HANDLE lHandle = INVALID_HANDLE_VALUE;
-            liResult = OpenFile(lpState, reinterpret_cast<const u8*>(lpEntry), liMode, &lHandle);
+            liResult = OpenFile(lpState, reinterpret_cast<const char*>(lpEntry), liMode, &lHandle);
             if (liResult != 0)
                 break;
             liResult = ReadFileLayer2(lHandle, lpEntry);
@@ -743,7 +743,7 @@ int XenonUtil::SaveFiles(State* lpState, const XCONTENT_DATA* lpContentData,
     for (int i = 0; i < liCount; ++i)
     {
         HANDLE lHandle;   // OpenFile stores INVALID_HANDLE_VALUE first; no store here (0x82B54204)
-        liResult = OpenFile(lpState, reinterpret_cast<const u8*>(&lpEntries[i]), liMode, &lHandle);
+        liResult = OpenFile(lpState, reinterpret_cast<const char*>(&lpEntries[i]), liMode, &lHandle);
         if (liResult == 0)
         {
             liResult = SaveDataRegular(lHandle, &lpEntries[i]);

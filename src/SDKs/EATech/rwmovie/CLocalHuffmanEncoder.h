@@ -28,30 +28,43 @@ class CLocalHuffmanEncoder : public CLocalHuffman
 {
 public:
     // ARTIST 0x82A7DDD0. Allocate the encoder-side code and count arrays.
-    CLocalHuffmanEncoder(int liTableIndex, CAltTablesEncoder* lpParent, u32* lpuError);
+    CLocalHuffmanEncoder(int liTableIndex, CAltTablesEncoder* lpParent, int* lpiError);
+
+    // Expanded by CAltTablesEncoder's destructor (82A7EAxx); no copy of its own in ARTIST.
+    ~CLocalHuffmanEncoder()
+    {
+        if (mpaiCodeData != 0)
+        {
+            delete[] mpaiCodeData;
+            mpaiCodeData = 0;
+        }
+        if (mpaiCodeBuffer != 0)
+        {
+            delete[] mpaiCodeBuffer;
+            mpaiCodeBuffer = 0;
+        }
+    }
 
     // --- methods invoked by CAltTablesEncoder (bodies in CLocalHuffmanEncoder.cpp) --------
     int  checkFrame();                     // measure this table's frame; pick the best code set
     int  checkInMV(void* lpContext);       // buffer one non-RTC motion-vector symbol record
     int  checkInRTCMV(void* lpContext);    // buffer one RTCMV motion-vector symbol record
     int  encodeSymbol(void* lpStream);     // emit the current symbol via the VLC table
-    u32* WriteSymbol(void* lpStream);      // emit a literal/escape symbol record
+    void WriteSymbol(void* lpStream);      // emit a literal/escape symbol record
 
     // --- data the X360 reaches into directly from CAltTablesEncoder (hence public) --------
-    u32                        muNeedHeader;    // +0x24  set by checkFrame; encodeSymbol emits header then clears
-    u32                        muCurrentCode;   // +0x28  selected code set; snapshotted into muHistoryCode
-    u32                        muReferenceCode; // +0x2C  = muHistoryCode reference for this frame (0 when dirty)
-    u32*                       mpauCodeBuffer;  // +0x30  per-symbol occurrence counts; cleared in clear, freed in dtor
+    s32                        miNeedHeader;    // +0x24  set by checkFrame; encodeSymbol emits header then clears
+    s32                        miCurrentCode;   // +0x28  selected code set; snapshotted into miHistoryCode
+    s32                        miReferenceCode; // +0x2C  = miHistoryCode reference for this frame (0 when dirty)
+    s32*                       mpaiCodeBuffer;  // +0x30  per-symbol occurrence counts; cleared in clear, freed in dtor
     u32                        muDirtyFlag;     // +0x34  symbols checked-in this frame; zeroed in clear
-    u32*                       mpauCodeData;    // +0x38  per-symbol code lengths; freed in dtor
-    u32*                       mpauCodes;       // +0x3C  per-symbol code words (generateHuffman_balanced output)
-    u32                        muHistoryCode;   // +0x40  = muCurrentCode when the table is dirty
-    u32                        muEmittedCode;   // +0x44  muCurrentCode as emitted by encodeHeader
+    s32*                       mpaiCodeData;    // +0x38  per-symbol code lengths; freed in dtor
+    s32*                       mpaiCodes;       // +0x3C  per-symbol code words (generateHuffman_balanced output)
+    s32                        miHistoryCode;   // +0x40  = miCurrentCode when the table is dirty
+    s32                        miEmittedCode;   // +0x44  miCurrentCode as emitted by encodeHeader
     CAltTablesEncoder*          mpState;         // +0x48  owning CAltTablesEncoder
 
 private:
-    // Frame header written ahead of the first symbol; called only by encodeSymbol. Returns the
-    // generateHuffman_balanced() result in r3 (a pointer to the rebuilt table), which the
-    // caller discards.
-    u32* encodeHeader(void* lpStream);
+    // Frame header written ahead of the first symbol; called only by encodeSymbol.
+    void encodeHeader(void* lpStream);
 };

@@ -148,7 +148,7 @@ public:
                             const ThumbnailData* lpThumbnail);
 
     // File-level helpers. lpHandleOut receives the open Win32 handle (or -1).
-    static int OpenFile(State* lpState, const u8* lpFileName, s32 liFlags, HANDLE* lpHandleOut);
+    static int OpenFile(State* lpState, const char* lpFileName, s32 liFlags, HANDLE* lpHandleOut);
     static int CloseFile(State* lpState, HANDLE* lpHandle);
     static int ReadFile(HANDLE lHandle, void* lpBuffer, u32 luBytes, DWORD* lpuBytesRead);
     static int WriteFile(HANDLE lHandle, const void* lpBuffer, DWORD luBytes, DWORD* lpuBytesWritten);

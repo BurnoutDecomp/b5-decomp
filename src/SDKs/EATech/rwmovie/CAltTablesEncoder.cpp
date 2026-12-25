@@ -20,10 +20,10 @@
 
 #include "SDKs/EATech/rwmovie/CAltTablesEncoder.h"
 
-#include <new>       // placement new for the per-table CLocalHuffmanEncoder objects
 #include <cstring>   // memset
 
 #include "SDKs/EATech/rwmovie/CLocalHuffmanEncoder.h"
+#include "SDKs/EATech/rwmovie/WmvMemory.h"
 
 // ARTIST dword_8322C3F0 biases the emitted short-code lengths.
 int g_iAltTablesShortCodeFlag = 0;
@@ -32,48 +32,38 @@ int g_iAltTablesShortCodeFlag = 0;
 // CAltTablesEncoder::CAltTablesEncoder  @0x82A7ECD0
 //
 // Zero the eleven table slots, then -- when liCapacity >= 0 -- allocate the flat
-// 4*capacity-byte symbol buffer (bailing with *lpuError = 1 on failure). Finally, unless an
+// 4*capacity-byte symbol buffer (bailing with *lpiError = 1 on failure). Finally, unless an
 // error is already flagged, allocate + construct one CLocalHuffmanEncoder per table slot,
-// stopping the moment a sub-construction flags *lpuError.
+// stopping the moment a sub-construction flags *lpiError.
 // -------------------------------------------------------------------------------------
-CAltTablesEncoder::CAltTablesEncoder(int liCapacity, u32* lpuError)
+CAltTablesEncoder::CAltTablesEncoder(int liCapacity, int* lpiError)
 {
-    muNumTables = KI_NUM_TABLES;
+    miNumTables = KI_NUM_TABLES;
     miFrameFlag = 0;
-    for (u32 luTable = 0; luTable < muNumTables; ++luTable)
-        mpaTables[luTable] = 0;
+    for (int liTable = 0; liTable < miNumTables; ++liTable)
+        mpaTables[liTable] = 0;
     mpSymbolBase     = 0;
-    muSymbolCapacity = 0;
+    miSymbolCapacity = 0;
 
     if (liCapacity >= 0)
     {
-        muSymbolCapacity = static_cast<u32>(liCapacity);
+        miSymbolCapacity = liCapacity;
         mpSymbolCursor   = 0;
-
-        // Guard the 32-bit byte-size computation: 4*capacity overflowing 0x3FFFFFFF requests
-        // an impossible -1 so the allocation fails deterministically.
-        u32 luByteSize = static_cast<u32>(liCapacity) * sizeof(u32);
-        if (static_cast<u32>(liCapacity) > 0x3FFFFFFFu)
-            luByteSize = 0xFFFFFFFFu;
-
-        mpSymbolBase   = static_cast<u32*>(XMemAlloc(luByteSize, KU_HUFFMAN_XMEM_ATTRIBUTES));
-        mpSymbolCursor = mpSymbolBase;
+        mpSymbolBase     = new CHuffmanSymbol[liCapacity];
+        mpSymbolCursor   = mpSymbolBase;
         if (mpSymbolBase == 0)
         {
-            *lpuError = 1;
+            *lpiError = 1;
             return;
         }
     }
 
-    if (*lpuError == 0)
+    if (*lpiError == 0)
     {
-        for (int liTable = 0; liTable < static_cast<int>(muNumTables); ++liTable)
+        for (int liTable = 0; liTable < miNumTables; ++liTable)
         {
-            void* lpMem = XMemAlloc(sizeof(CLocalHuffmanEncoder), KU_HUFFMAN_XMEM_ATTRIBUTES);
-            mpaTables[liTable] = lpMem
-                ? new (lpMem) CLocalHuffmanEncoder(liTable, this, lpuError)
-                : 0;
-            if (*lpuError != 0)
+            mpaTables[liTable] = new CLocalHuffmanEncoder(liTable, this, lpiError);
+            if (*lpiError != 0)
                 break;
         }
     }
@@ -84,32 +74,27 @@ CAltTablesEncoder::CAltTablesEncoder(int liCapacity, u32* lpuError)
 //
 // Grow the symbol buffer to hold luCount records when the request exceeds the current
 // capacity: free any existing buffer, record the new capacity, and allocate 4*luCount bytes
-// (same overflow guard as the ctor). *lpuError = 1 on failure. A request within the current
+// (same overflow guard as the ctor). *lpiError = 1 on failure. A request within the current
 // capacity is a no-op. (The X360 leaves the allocation pointer in the return register; no
 // caller consumes it, so this is void.)
 // -------------------------------------------------------------------------------------
-void CAltTablesEncoder::allocateSymbolArray(u32 luCount, u32* lpuError)
+void CAltTablesEncoder::allocateSymbolArray(int liCount, int* lpiError)
 {
-    if (luCount < muSymbolCapacity)
+    if (liCount < miSymbolCapacity)
         return;
 
     if (mpSymbolBase != 0)
     {
-        XMemFree(mpSymbolBase, KU_HUFFMAN_XMEM_ATTRIBUTES);
+        delete[] mpSymbolBase;
         mpSymbolBase = 0;
     }
 
-    muSymbolCapacity = luCount;
+    miSymbolCapacity = liCount;
     mpSymbolCursor   = 0;
-
-    u32 luByteSize = luCount * sizeof(u32);
-    if (luCount > 0x3FFFFFFFu)
-        luByteSize = 0xFFFFFFFFu;
-
-    mpSymbolBase   = static_cast<u32*>(XMemAlloc(luByteSize, KU_HUFFMAN_XMEM_ATTRIBUTES));
-    mpSymbolCursor = mpSymbolBase;
+    mpSymbolBase     = new CHuffmanSymbol[liCount];
+    mpSymbolCursor   = mpSymbolBase;
     if (mpSymbolBase == 0)
-        *lpuError = 1;
+        *lpiError = 1;
 }
 
 // -------------------------------------------------------------------------------------
@@ -125,8 +110,8 @@ void CAltTablesEncoder::clear(int liMode, int liSymbolCount)
 
     if (liSymbolCount > 0)
     {
-        u32 luError = 0;
-        allocateSymbolArray(static_cast<u32>(liSymbolCount), &luError);
+        int liError = 0;
+        allocateSymbolArray(liSymbolCount, &liError);
     }
 
     mpSymbolCursor = mpSymbolBase;
@@ -134,13 +119,13 @@ void CAltTablesEncoder::clear(int liMode, int liSymbolCount)
     muCounter14    = 0;
     muReady        = 1;
 
-    for (int liTable = 0; liTable < static_cast<int>(muNumTables); ++liTable)
+    for (int liTable = 0; liTable < miNumTables; ++liTable)
     {
         CLocalHuffmanEncoder* lpEnc = mpaTables[liTable];
 
         u32 luByteSize = 4u * lpEnc->GetNumSymbols();
         lpEnc->muDirtyFlag = 0;
-        memset(lpEnc->mpauCodeBuffer, 0, luByteSize);
+        memset(lpEnc->mpaiCodeBuffer, 0, luByteSize);
         lpEnc->setCodes(liMode);
     }
 }
@@ -154,11 +139,11 @@ void CAltTablesEncoder::clear(int liMode, int liSymbolCount)
 // -------------------------------------------------------------------------------------
 void CAltTablesEncoder::updateHistory()
 {
-    for (int liTable = 0; liTable < static_cast<int>(muNumTables); ++liTable)
+    for (int liTable = 0; liTable < miNumTables; ++liTable)
     {
         CLocalHuffmanEncoder* lpEnc = mpaTables[liTable];
         if (lpEnc->muDirtyFlag != 0 || lpEnc->mpState->miFrameFlag != 0)
-            lpEnc->muHistoryCode = lpEnc->muCurrentCode;
+            lpEnc->miHistoryCode = lpEnc->miCurrentCode;
     }
 }
 
@@ -171,10 +156,10 @@ void CAltTablesEncoder::updateHistory()
 // -------------------------------------------------------------------------------------
 int CAltTablesEncoder::checkInRTCMV(int liTableIndex, void* lpContext)
 {
-    *mpSymbolCursor = 0;
+    *reinterpret_cast<u32*>(mpSymbolCursor) = 0;
     mpaTables[liTableIndex]->checkInRTCMV(lpContext);
 
-    int liResult = static_cast<u8>(*mpSymbolCursor >> 24);
+    int liResult = mpSymbolCursor->muSymbol;
     ++mpSymbolCursor;
     return liResult;
 }
@@ -191,11 +176,11 @@ int CAltTablesEncoder::checkFrame(int liFrameParam, u32 luFrameFlag)
     miFrameFlag = luFrameFlag != 0;
 
     int liTotal = 0;
-    for (int liTable = 0; liTable < static_cast<int>(muNumTables); ++liTable)
+    for (int liTable = 0; liTable < miNumTables; ++liTable)
         liTotal += mpaTables[liTable]->checkFrame();
 
-    u32* lpBase   = mpSymbolBase;
-    u32* lpCursor = mpSymbolCursor;
+    CHuffmanSymbol* lpBase   = mpSymbolBase;
+    CHuffmanSymbol* lpCursor = mpSymbolCursor;
 
     muFrameParam   = static_cast<u32>(liFrameParam);
     muReady        = 1;
@@ -215,23 +200,26 @@ int CAltTablesEncoder::checkFrame(int liFrameParam, u32 luFrameFlag)
 // -------------------------------------------------------------------------------------
 int CAltTablesEncoder::encodeSymbol(void* lpStream)
 {
-    u32* lpCursor   = mpSymbolCursor;
-    u32  luSelector = (*lpCursor >> 18) & 0x3Fu;
-
     int liResult;
-    if (luSelector == 8 || luSelector == 10)
+    int liTable = mpSymbolCursor->muExtraBits;
+
+    if (liTable != 8 && liTable != 10)
     {
-        mpaTables[luSelector]->WriteSymbol(lpStream);
-        liResult = static_cast<u8>(*mpSymbolCursor >> 24);
+        if (liTable >= 4)
+        {
+            liResult = mpSymbolCursor->muSymbol;
+            mpaTables[liTable]->encodeSymbol(lpStream);
+        }
+        else
+        {
+            liResult = 1;
+            mpaTables[liTable]->encodeSymbol(lpStream);
+        }
     }
     else
     {
-        CLocalHuffmanEncoder* lpEnc = mpaTables[luSelector];
-        if (luSelector < 4)
-            liResult = 1;
-        else
-            liResult = static_cast<u8>(*lpCursor >> 24);
-        lpEnc->encodeSymbol(lpStream);
+        mpaTables[liTable]->WriteSymbol(lpStream);
+        liResult = mpSymbolCursor->muSymbol;
     }
 
     ++mpSymbolCursor;
@@ -264,30 +252,18 @@ int CAltTablesEncoder::encodeFrame(void* lpStream)
 // -------------------------------------------------------------------------------------
 CAltTablesEncoder::~CAltTablesEncoder()
 {
-    for (int liTable = 0; liTable < static_cast<int>(muNumTables); ++liTable)
+    for (int liTable = 0; liTable < miNumTables; ++liTable)
     {
-        CLocalHuffmanEncoder* lpEnc = mpaTables[liTable];
-        if (lpEnc != 0)
+        if (mpaTables[liTable] != 0)
         {
-            if (lpEnc->mpauCodeData != 0)
-            {
-                XMemFree(lpEnc->mpauCodeData, KU_HUFFMAN_XMEM_ATTRIBUTES);
-                lpEnc->mpauCodeData = 0;
-            }
-            if (lpEnc->mpauCodeBuffer != 0)
-            {
-                XMemFree(lpEnc->mpauCodeBuffer, KU_HUFFMAN_XMEM_ATTRIBUTES);
-                lpEnc->mpauCodeBuffer = 0;
-            }
-            lpEnc->CLocalHuffman::~CLocalHuffman();
-            XMemFree(lpEnc, KU_HUFFMAN_XMEM_ATTRIBUTES);
+            delete mpaTables[liTable];
             mpaTables[liTable] = 0;
         }
     }
 
     if (mpSymbolBase != 0)
     {
-        XMemFree(mpSymbolBase, KU_HUFFMAN_XMEM_ATTRIBUTES);
+        delete[] mpSymbolBase;
         mpSymbolBase = 0;
     }
 }
