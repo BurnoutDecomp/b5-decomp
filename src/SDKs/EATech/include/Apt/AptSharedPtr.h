@@ -104,11 +104,7 @@ public:
             if (newp)
                 AptSharedPtrIncRef(newp);
 
-            if (oldp)
-            {
-                if (AptSharedPtrDecRef(oldp) == 0)
-                    AptSharedPtrDelete(oldp);
-            }
+            Dispose(oldp);
         }
         return *this;
     }

@@ -97,11 +97,10 @@ void AptLinker::Notify(AptFilePtr file)
 //   target's linker pending list. During saved-input replay, the loader
 //   notification also marks the named checkpoint ready for the next phase.
 // ---------------------------------------------------------------------
-extern EA::Thread::ThreadLocalStorage gAptTargetTls;   // unk_8324E814
 
 void GlobalNotificationFunction(AptFilePtr file)
 {
-    static_cast<AptTarget*>(gAptTargetTls.GetValue())->mpLinker->Notify(file);
+    GetTarget()->mpLinker->Notify(file);
 
     if (gpAptSavedInputStream)
     {

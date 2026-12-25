@@ -260,10 +260,10 @@ AptValue::AptValue(AptVirtualFunctionTable_Indices eType)
         {
             SetReleaseAtEnd();
             AptValueVector* lpVec = gpValuesToRelease;
-            if (lpVec->mnCapacity < lpVec->mnTop)
+            if (lpVec->mnNumValues < lpVec->mnMaxValues)
             {
-                lpVec->mppItems[lpVec->mnCapacity] = this;
-                ++lpVec->mnCapacity;
+                lpVec->mppItems[lpVec->mnNumValues] = this;
+                ++lpVec->mnNumValues;
             }
             else
             {

@@ -2,8 +2,8 @@
 
 #include "types.hpp"
 
-// The four scoped pointer stacks in AptActionInterpreter retain a 12-byte
-// count, capacity and slot allocation in the ARTIST build.
+// The interpreter's operand stack, its four scoped stacks and the interval timers' arguments: 12 bytes, the count,
+// the capacity and the slot allocation (ARTIST 0x82AE1548).
 template<class T>
 class AptValuePtrStack
 {
@@ -32,8 +32,16 @@ public:
             *ppElement = pElement;
     }
 
-    void pop();
-    void shutdown();
+    // Release and remove the top value, or the top nCount values, when the stack holds them. ARTIST keeps
+    // both out of line (0x82ADB9E8, 0x82ADBA48), and the interpreter's exported stackPop overloads only
+    // branch to them. No build names these two; they sit beside PopAndPush, SafePop and pop.
+    void Pop();
+    void Pop(int32_t nCount);
+    void PopAndPush(int32_t nCount, T* pValue);   // 0x82ADBAB8: retain the replacement, release the operands
+    void SafePop(int32_t nCount);                 // 0x82ADBB58
+    void pop();                                   // 0x82ADBBD0: no bounds check
+    void Shutdown();                              // 0x82AE14F0
+    void shutdown();                              // 0x82AE15A0
 
     int32_t mnTop;
     int32_t mnCapacity;
@@ -42,5 +50,10 @@ public:
 
 class AptValue;
 template<> AptValuePtrStack<AptValue>::AptValuePtrStack(int32_t nCapacity);
+template<> void AptValuePtrStack<AptValue>::Pop();
+template<> void AptValuePtrStack<AptValue>::Pop(int32_t nCount);
+template<> void AptValuePtrStack<AptValue>::PopAndPush(int32_t nCount, AptValue* pValue);
+template<> void AptValuePtrStack<AptValue>::SafePop(int32_t nCount);
 template<> void AptValuePtrStack<AptValue>::pop();
+template<> void AptValuePtrStack<AptValue>::Shutdown();
 template<> void AptValuePtrStack<AptValue>::shutdown();

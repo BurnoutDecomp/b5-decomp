@@ -287,99 +287,100 @@ static AptValue* gpAptFnASSetPropFlags = 0;
 // ARTIST 0x82AF6B68 (unnamed): the nine built-in classes of the global object, their prototypes and Object.registerClass.
 void AptRegisterBuiltInClasses()
 {
-    AptNativeHash* const pGlobals = gpAptGlobalFallback->GetNativeHashVirtual();
+    gpValuesToRelease->ReleaseValues();
 
-    gpValuesToRelease->ReleaseValues();   // bootstrap-entry drain (off_8324E51C)
+    gpAptGlobalFallback->Set(StringPool::saConstant[StringPool::KU_NAME_OBJECT],
+        new AptNativeFunction(reinterpret_cast<AptExtFunctionPtr>(&AptActionInterpreter::cbCallMethod_ASSetPropFlags)));
+    gpAptGlobalFallback->Set(StringPool::saConstant[StringPool::KU_NAME_ARRAY],
+        new AptNativeFunction(reinterpret_cast<AptExtFunctionPtr>(&AptActionInterpreter::cbCallMethod_ASSetPropFlags)));
+    gpAptGlobalFallback->Set(StringPool::saConstant[StringPool::KU_NAME_COLOR],
+        new AptNativeFunction(reinterpret_cast<AptExtFunctionPtr>(&AptActionInterpreter::cbCallMethod_ASSetPropFlags)));
+    gpAptGlobalFallback->Set(StringPool::saConstant[StringPool::KU_NAME_DATE],
+        new AptNativeFunction(reinterpret_cast<AptExtFunctionPtr>(&AptActionInterpreter::cbCallMethod_ASSetPropFlags)));
+    gpAptGlobalFallback->Set(StringPool::saConstant[StringPool::KU_NAME_TEXTFORMAT],
+        new AptNativeFunction(reinterpret_cast<AptExtFunctionPtr>(&AptActionInterpreter::cbCallMethod_ASSetPropFlags)));
+    gpAptGlobalFallback->Set(StringPool::saConstant[StringPool::KU_NAME_MOVIECLIP],
+        new AptNativeFunction(reinterpret_cast<AptExtFunctionPtr>(&AptActionInterpreter::cbCallMethod_ASSetPropFlags)));
+    gpAptGlobalFallback->Set(StringPool::saConstant[StringPool::KU_NAME_XML],
+        new AptNativeFunction(reinterpret_cast<AptExtFunctionPtr>(&AptActionInterpreter::cbCallMethod_ASSetPropFlags)));
+    gpAptGlobalFallback->Set(StringPool::saConstant[StringPool::KU_NAME_ERROR],
+        new AptNativeFunction(reinterpret_cast<AptExtFunctionPtr>(&AptActionInterpreter::cbCallMethod_ASSetPropFlags)));
+    gpAptGlobalFallback->Set(StringPool::saConstant[StringPool::KU_NAME_STRING],
+        new AptNativeFunction(reinterpret_cast<AptExtFunctionPtr>(&AptActionInterpreter::cbCallMethod_ASSetPropFlags)));
 
-    // ARTIST 0x82AF6B68 uses the initialized StringPool slots directly.
-    const EAStringC* const lakNames[9] =
-    {
-        StringPool::GetString(StringPool::KU_NAME_OBJECT),
-        StringPool::GetString(StringPool::KU_NAME_ARRAY),
-        StringPool::GetString(StringPool::KU_NAME_COLOR),
-        StringPool::GetString(StringPool::KU_NAME_DATE),
-        StringPool::GetString(StringPool::KU_NAME_TEXTFORMAT),
-        StringPool::GetString(StringPool::KU_NAME_MOVIECLIP),
-        StringPool::GetString(StringPool::KU_NAME_XML),
-        StringPool::GetString(StringPool::KU_NAME_ERROR),
-        StringPool::GetString(StringPool::KU_NAME_STRING),
-    };
-    for (int li = 0; li < 9; ++li)
-    {
-        AptNativeFunction* const pCtor = AptExtObject::CreateNewAptFunction(
-            reinterpret_cast<AptExtFunctionPtr>(
-                &AptActionInterpreter::cbCallMethod_ASSetPropFlags));
-        if (pCtor)
-            pGlobals->Set(*lakNames[li], pCtor);
-    }
+    AptValue* pClass;
+    AptPrototype* pPrototype;
 
-    for (int li = 0; li < 9; ++li)
-    {
-        AptValue* const pClass = pGlobals->Lookup(*lakNames[li]);
-        if (pClass == 0)
-            continue;
-        AptPrototype* const pProto = new AptPrototype();
-        if (li == 5)
-        {
-            // dword_8324D818 = the fresh MovieClip prototype (the console's
-            // pin; both reconstruction views of that one slot stay coherent).
-            gpAptCurrentTargetMC    = pProto;
-        }
-        AptNativeHash* const pClassHash = pClass->GetNativeHashVirtual();
-        if (pClassHash != 0)
-        {
-            pClassHash->SetPrototype(pProto);
-            if (li == 0)
-            {
-                gpAptFunctionPrototypeRoot = pProto;   // dword_8324E4EC (the root)
-                gpAptRootTargetMC          = pProto;   // dword_8324D830 (the console's mirror)
-            }
-            else
-                pClassHash->Set__Proto__(gpAptFunctionPrototypeRoot);
-        }
-        pClass->setGCRoot(1);
-        if (pProto)
-            pProto->setGCRoot(1);
-        // (The MovieClip clip METHODS -- gotoAndPlay / play / getTextFormat /
-        // ... -- are NOT prototype members: the console resolves them through
-        // AptCIH::objectMemberLookup's SpriteMembersIndex recognizer, homed in
-        // AptCIHMembers.cpp 2026-07-09.)
-    }
+    pClass = gpAptGlobalFallback->Lookup(StringPool::saConstant[StringPool::KU_NAME_OBJECT]);
+    gpAptFunctionPrototypeRoot = new AptPrototype();
+    pClass->GetNativeHashVirtual()->SetPrototype(gpAptFunctionPrototypeRoot);
+    gpAptRootTargetMC = gpAptFunctionPrototypeRoot;
+    pClass->setGCRoot(1);
+    gpAptFunctionPrototypeRoot->setGCRoot(1);
 
-    // off_8324D748 -- the Object.registerClass native (sub_82AF6A38, homed as
-    // AptObject::RegisterClassNative in AptObject.cpp), wrapped LAST by the
-    // console: new AptNativeFunction; store; setGCRoot(1); AddRef (vtbl[0] on
-    // the reloaded slot -- asm 0x82AF7228..0x82AF7270).
-    if (gpObjRegistrationFunc == 0)
-    {
-        gpObjRegistrationFunc = AptExtObject::CreateNewAptFunction(
-            reinterpret_cast<AptExtFunctionPtr>(&AptObject::RegisterClassNative));
-        if (gpObjRegistrationFunc)
-        {
-            gpObjRegistrationFunc->setGCRoot(1);
-            gpObjRegistrationFunc->AddRef();
-        }
-    }
+    pClass = gpAptGlobalFallback->Lookup(StringPool::saConstant[StringPool::KU_NAME_ARRAY]);
+    pPrototype = new AptPrototype();
+    pClass->GetNativeHashVirtual()->SetPrototype(pPrototype);
+    pClass->GetNativeHashVirtual()->Set__Proto__(gpAptFunctionPrototypeRoot);
+    pClass->setGCRoot(1);
+    pPrototype->setGCRoot(1);
 
-    // The console resolves Object.registerClass through AptObject::
-    // objectMemberLookup @0x82AD6480 (the vendor hierarchy is AptNativeFunction
-    // : public AptObject -- apt_types.gen.h:510 -- so every class value
-    // inherits the recognizer). FLAG: our AptNativeFunction sits beside
-    // AptObject, so the native is installed as an ORDINARY member of the
-    // Object builtin's hash -- observable-identical for AS lookups; revisit
-    // if the value class tree is re-based onto AptObject.
-    {
-        AptValue* const pObjectClass = pGlobals->Lookup(*StringPool::GetString(StringPool::KU_NAME_OBJECT));
-        AptNativeHash* const pObjHash =
-            pObjectClass ? pObjectClass->GetNativeHashVirtual() : 0;
-        if (pObjHash && gpObjRegistrationFunc)
-        {
-            EAStringC lRegKey("registerClass");
-            pObjHash->Set(lRegKey, gpObjRegistrationFunc);
-        }
-    }
+    pClass = gpAptGlobalFallback->Lookup(StringPool::saConstant[StringPool::KU_NAME_COLOR]);
+    pPrototype = new AptPrototype();
+    pClass->GetNativeHashVirtual()->SetPrototype(pPrototype);
+    pClass->GetNativeHashVirtual()->Set__Proto__(gpAptFunctionPrototypeRoot);
+    pClass->setGCRoot(1);
+    pPrototype->setGCRoot(1);
 
-    gpValuesToRelease->ReleaseValues();   // bootstrap-exit drain (off_8324E51C)
+    pClass = gpAptGlobalFallback->Lookup(StringPool::saConstant[StringPool::KU_NAME_DATE]);
+    pPrototype = new AptPrototype();
+    pClass->GetNativeHashVirtual()->SetPrototype(pPrototype);
+    pClass->GetNativeHashVirtual()->Set__Proto__(gpAptFunctionPrototypeRoot);
+    pClass->setGCRoot(1);
+    pPrototype->setGCRoot(1);
+
+    pClass = gpAptGlobalFallback->Lookup(StringPool::saConstant[StringPool::KU_NAME_TEXTFORMAT]);
+    pPrototype = new AptPrototype();
+    pClass->GetNativeHashVirtual()->SetPrototype(pPrototype);
+    pClass->GetNativeHashVirtual()->Set__Proto__(gpAptFunctionPrototypeRoot);
+    pClass->setGCRoot(1);
+    pPrototype->setGCRoot(1);
+
+    pClass = gpAptGlobalFallback->Lookup(StringPool::saConstant[StringPool::KU_NAME_MOVIECLIP]);
+    pPrototype = new AptPrototype();
+    gpAptCurrentTargetMC = pPrototype;   // 0x8324D818
+    pClass->setGCRoot(1);
+    pPrototype->setGCRoot(1);
+    pClass->GetNativeHashVirtual()->SetPrototype(pPrototype);
+    pClass->GetNativeHashVirtual()->Set__Proto__(gpAptFunctionPrototypeRoot);
+
+    pClass = gpAptGlobalFallback->Lookup(StringPool::saConstant[StringPool::KU_NAME_XML]);
+    pPrototype = new AptPrototype();
+    pClass->GetNativeHashVirtual()->SetPrototype(pPrototype);
+    pClass->GetNativeHashVirtual()->Set__Proto__(gpAptFunctionPrototypeRoot);
+    pClass->setGCRoot(1);
+    pPrototype->setGCRoot(1);
+
+    pClass = gpAptGlobalFallback->Lookup(StringPool::saConstant[StringPool::KU_NAME_ERROR]);
+    pPrototype = new AptPrototype();
+    pClass->GetNativeHashVirtual()->SetPrototype(pPrototype);
+    pClass->GetNativeHashVirtual()->Set__Proto__(gpAptFunctionPrototypeRoot);
+    pClass->setGCRoot(1);
+    pPrototype->setGCRoot(1);
+
+    pClass = gpAptGlobalFallback->Lookup(StringPool::saConstant[StringPool::KU_NAME_STRING]);
+    pPrototype = new AptPrototype();
+    pClass->GetNativeHashVirtual()->SetPrototype(pPrototype);
+    pClass->GetNativeHashVirtual()->Set__Proto__(gpAptFunctionPrototypeRoot);
+    pClass->setGCRoot(1);
+    pPrototype->setGCRoot(1);
+
+    // Object.registerClass: AptObject::objectMemberLookup (0x82AD6480) answers with it.
+    gpObjRegistrationFunc = new AptNativeFunction(reinterpret_cast<AptExtFunctionPtr>(&AptObject::RegisterClassNative));
+    gpObjRegistrationFunc->setGCRoot(1);
+    gpObjRegistrationFunc->AddRef();
+
+    gpValuesToRelease->ReleaseValues();
 }
 
 void AptValueInitialize()
@@ -504,11 +505,7 @@ void AptCommonShutdown()
     StringPool::Teardown();
 
     gpValuesToRelease->ReleaseValues();
-    if (gpValuesToRelease)
-    {
-        gpNonGCPoolManager->Deallocate(gpValuesToRelease->mppItems, sizeof(AptValue*) * gpValuesToRelease->mnTop);
-        delete gpValuesToRelease;
-    }
+    delete gpValuesToRelease;
     gpValuesToRelease = 0;
 
     AptInteger::ClearPool();
@@ -796,11 +793,7 @@ void AptUpdateShutdown(int bQuiet)
 
     // Free the per-target zombie vector (off_8324E528): item array (4*capacity) + 12-byte
     // header (family-(B) vector -- the +0 word / mnTop member holds the capacity).
-    if (gpAptZombieVector)
-    {
-        gpNonGCPoolManager->Deallocate(gpAptZombieVector->mppItems, sizeof(AptValue*) * gpAptZombieVector->mnTop);
-        delete gpAptZombieVector;
-    }
+    delete gpAptZombieVector;
     gpAptZombieVector = 0;   // off_8324E528 = 0
 
     // Shut the interpreter down once its values have been released.

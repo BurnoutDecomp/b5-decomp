@@ -1,21 +1,9 @@
 // ===========================================================================
 // EATech Apt -- AptValueVector method bodies.
 //
-// Reconstructed store-for-store from the X360 ARTIST.XEX pseudocode/asm.
-//
-// Family (A) -- the `AptValue>` operand-stack template (top@+0, capacity@+4):
-//     PopAndPush  @ 0x82ADBAB8   SafePop  @ 0x82ADBB58   pop @ 0x82ADBBD0
-//     Shutdown    @ 0x82AE14F0   shutdown @ 0x82AE15A0
-//
-// Family (B) -- the real `AptValueVector::*` symbols (capacity@+0, top@+4):
-//     ctor @ 0x82AE32F0   GetAt   @ 0x82ADBFD0
-//     SetAt          @ 0x82ADBFE0                    RemoveAt@ 0x82ADBFF0
-//     ReleaseValues  @ 0x82ADCF60
-//   (GetNumValues @0x82AD5228 / IsVectorFull @0x82ADC130 are inline in the .h.)
-//
-// The two families share this 12-byte storage but swap the role of +0/+4; see
-// the layout-collision NOTE in AptValueVector.h. No reference/DWARF body exists for
-// either class.
+// AptValueVector: ctor 0x82AE32F0, GetAt 0x82ADBFD0, SetAt 0x82ADBFE0, RemoveAt 0x82ADBFF0, ReleaseValues 0x82ADCF60.
+// AptValuePtrStack<AptValue>, the interpreter's stacks: ctor 0x82AE1548, shutdown 0x82AE15A0, Shutdown 0x82AE14F0,
+// Pop 0x82ADB9E8 / 0x82ADBA48, PopAndPush 0x82ADBAB8, SafePop 0x82ADBB58, pop 0x82ADBBD0.
 // ===========================================================================
 
 // XDK size optimization matches ARTIST at 0x82ADBFF0.
@@ -26,7 +14,8 @@
 #include <cstring>   // memmove (RemoveAt tail shift)
 
 // Pop @ 0x82ADB9E8. Release the top value of a stack that holds one.
-void AptValueVector::Pop()
+template<>
+void AptValuePtrStack<AptValue>::Pop()
 {
     if (mnTop > 0)
     {
@@ -36,7 +25,8 @@ void AptValueVector::Pop()
 }
 
 // Pop @ 0x82ADBA48. Release the top nCount values of a stack that holds them.
-void AptValueVector::Pop(int32_t nCount)
+template<>
+void AptValuePtrStack<AptValue>::Pop(int32_t nCount)
 {
     if (mnTop >= nCount)
     {
@@ -47,7 +37,8 @@ void AptValueVector::Pop(int32_t nCount)
 }
 
 // PopAndPush @ 0x82ADBAB8. The replacement can already be in the stack.
-void AptValueVector::PopAndPush(int32_t nCount, AptValue* pValue)
+template<>
+void AptValuePtrStack<AptValue>::PopAndPush(int32_t nCount, AptValue* pValue)
 {
     if (mnTop >= nCount)
     {
@@ -71,7 +62,8 @@ void AptValueVector::PopAndPush(int32_t nCount, AptValue* pValue)
 //       item->vtbl[+4](item)                     // Release
 //   mnTop -= nCount
 // ---------------------------------------------------------------------------
-void AptValueVector::SafePop(int32_t nCount)
+template<>
+void AptValuePtrStack<AptValue>::SafePop(int32_t nCount)
 {
     if (nCount > 0 && mnTop >= nCount)
     {
@@ -90,7 +82,8 @@ void AptValueVector::SafePop(int32_t nCount)
 // The virtual Release is void. The ARTIST callers, including
 // AptIntervalTimer::CleanParams at 0x82ADF148, discard r3 after the call.
 // ---------------------------------------------------------------------------
-void AptValueVector::pop()
+template<>
+void AptValuePtrStack<AptValue>::pop()
 {
     mppItems[mnTop - 1]->Release();
     --mnTop;
@@ -106,7 +99,8 @@ void AptValueVector::pop()
 //   mnCapacity = 0 (+4); mnTop = 0 (+0); mppItems = 0 (+8)
 // Store order matches the binary: free first, then clear capacity, top, items.
 // ---------------------------------------------------------------------------
-void AptValueVector::Shutdown()
+template<>
+void AptValuePtrStack<AptValue>::Shutdown()
 {
     if (mppItems)
     {
@@ -138,17 +132,10 @@ void AptValuePtrStack<AptValue>::shutdown()
     mppItems = 0;
 }
 
-template<>
-void AptValuePtrStack<AptValue>::pop()
-{
-    mppItems[mnTop - 1]->Release();
-    --mnTop;
-}
-
 // ---------------------------------------------------------------------------
 // ARTIST 0x82AE32F0. Deferred vectors store capacity at +0 and count at +4.
 AptValueVector::AptValueVector(int32_t nCapacity)
-    : mnTop(nCapacity), mnCapacity(0)
+    : mnMaxValues(nCapacity), mnNumValues(0)
 {
     mppItems = static_cast<AptValue**>(
         gpNonGCPoolManager->Allocate(sizeof(AptValue*) * nCapacity));
@@ -184,11 +171,11 @@ void AptValueVector::SetAt(int32_t nIndex, AptValue* pValue)
 // ---------------------------------------------------------------------------
 void AptValueVector::ReleaseValues()
 {
-    while (mnCapacity != 0)
+    while (mnNumValues != 0)
     {
         AptValue** pItems = mppItems;
-        const int32_t nIndex = mnCapacity - 1;
-        mnCapacity = nIndex;
+        const int32_t nIndex = mnNumValues - 1;
+        mnNumValues = nIndex;
         AptValue* pValue = pItems[nIndex];
         if (pValue->getRefCount() != 0)
         {
@@ -202,7 +189,7 @@ void AptValueVector::ReleaseValues()
 // ---------------------------------------------------------------------------
 // AptValueVector::RemoveAt  @0x82ADBFF0
 //
-// asm (family-(B): live count at +0x04 == mnCapacity member):
+// asm (live count at +0x04):
 //   r11 = *(+4); addic. r11, -1; *(+4) = r11        // top -= 1, CR0 = (top==0)
 //   beq skip                                         // if (top == 0) skip memmove
 //   cmpw nIndex, top; beq skip                       // if (nIndex == top) skip
@@ -212,13 +199,12 @@ void AptValueVector::ReleaseValues()
 //   items = *(+8); items[*(+4)] = 0                  // clear vacated top slot
 //
 // Does not Release the removed value -- the caller owns it (matches X360).
-// Family-(B) live count is +0x04 (mnCapacity member), not +0x00.
-// ---------------------------------------------------------------------------
+// // ---------------------------------------------------------------------------
 void AptValueVector::RemoveAt(int32_t nIndex)
 {
     // Drop one element; the live count (+0x04) shrinks by one first.
-    const int32_t nNewTop = mnCapacity - 1;   // [c:+0x04]
-    mnCapacity = nNewTop;
+    const int32_t nNewTop = mnNumValues - 1;   // [c:+0x04]
+    mnNumValues = nNewTop;
 
     // Shift the tail (nIndex .. nNewTop) down by one slot, unless we removed the
     // (new) last element or the vector is now empty -- in those cases the
@@ -232,5 +218,5 @@ void AptValueVector::RemoveAt(int32_t nIndex)
     }
 
     // Clear the now-vacated top slot (items[live count]).
-    mppItems[mnCapacity] = 0;   // [c:+0x08]
+    mppItems[mnNumValues] = 0;   // [c:+0x08]
 }

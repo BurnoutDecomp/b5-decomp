@@ -1124,7 +1124,7 @@ AptValue* AptActionInterpreter::_createObject(AptValue* pScope, AptValue* pTarge
     {
         if (_stricmp(pClassName->GetBuffer(), "Array") == 0)
         {
-            pNew = new AptArray();
+            AptArray* pArray = new AptArray();
 
             // One whole number is the length; anything else is the elements.
             if (nArgs == 1
@@ -1132,13 +1132,14 @@ AptValue* AptActionInterpreter::_createObject(AptValue* pScope, AptValue* pTarge
                     || (stackAt(0)->isFloat() && fmodf(stackAt(0)->toFloat(), 1.0f) == 0.0f)))
             {
                 const int nLength = stackAt(0)->toInteger();
-                static_cast<AptArray*>(pNew)->set(nLength - 1, gpUndefinedValue);
+                pArray->set(nLength - 1, gpUndefinedValue);
             }
             else
             {
                 for (int i = 0; i < nArgs; ++i)
-                    static_cast<AptArray*>(pNew)->set(i, stackAt(i));
+                    pArray->set(i, stackAt(i));
             }
+            pNew = pArray;
         }
         else if (_stricmp(pClassName->GetBuffer(), "String") == 0)
         {
@@ -1209,7 +1210,8 @@ AptValue* AptActionInterpreter::_createObject(AptValue* pScope, AptValue* pTarge
         }
         else
         {
-            pNew = new AptObject(AptVFT_Object, 8);
+            AptObject* pObject = new AptObject(AptVFT_Object, 8);
+            pNew = pObject;
         }
 
         pNew->AddRef();

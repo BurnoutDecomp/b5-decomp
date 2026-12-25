@@ -75,21 +75,26 @@ extern AptValue* gpUndefinedValue;   // off_8324D814 (AptValueConvert.cpp)
 // ---------------------------------------------------------------------------
 bool AptActionInterpreter::HasMember(AptValue* pValue, const EAStringC* pName)
 {
-    if (!pValue->isPrototype())
+    AptValue* pMember = 0;
+    AptValue* pPrototype = 0;
+
+    if (pValue->isPrototype())
     {
-        if (!pValue->isCIH() && !pValue->isObject())
-            return false;
-        AptNativeHash* pHash = pValue->GetNativeHashVirtual();
-        pValue = pHash ? pHash->Get__Proto__() : 0;
+        pPrototype = pValue;
+    }
+    else if (pValue->isCIH() || pValue->isObject())
+    {
+        AptNativeHash* const pHash = pValue->GetNativeHashVirtual();
+        pPrototype = pHash ? pHash->Get__Proto__() : 0;
     }
 
-    if (pValue)
+    if (pPrototype)
     {
-        AptNativeHash* pHash = pValue->GetNativeHashVirtual();
+        AptNativeHash* const pHash = pPrototype->GetNativeHashVirtual();
         if (pHash)
-            return pHash->Lookup(*pName) != 0;
+            pMember = pHash->Lookup(*pName);
     }
-    return false;
+    return pMember != 0;
 }
 
 // ---------------------------------------------------------------------------

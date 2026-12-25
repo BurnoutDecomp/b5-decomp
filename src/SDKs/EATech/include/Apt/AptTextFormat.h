@@ -91,9 +91,10 @@ struct TextFormat
     // names the helper.
     bool HasStyle(uint32_t uStyle) const
     {
+        bool bResult = false;   // false first, then true: 0x82AF19DC..0x82AF19EC
         if ((static_cast<uint32_t>(mnStyleFlags) & uStyle) == uStyle)
-            return true;
-        return false;
+            bResult = true;
+        return bResult;
     }
 
     // ctor @0x82AEC320 -- seed the inherit sentinels then copyTextFormatObj(pSource).

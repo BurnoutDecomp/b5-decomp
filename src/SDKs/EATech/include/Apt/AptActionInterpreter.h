@@ -571,7 +571,7 @@ public:
     static void _FunctionAptActionEquals2              (AptActionInterpreter* pInterp, LocalContextT* pContext);
     static void _FunctionAptActionStrictEquals         (AptActionInterpreter* pInterp, LocalContextT* pContext);
 
-    AptValueVector mOperandStack;                       // ARTIST +0x00
+    AptValuePtrStack<AptValue> mOperandStack;           // ARTIST +0x00
     AptValuePtrStack<AptValue> withStack;                // ARTIST +0x0C
     AptValuePtrStack<AptValue> setTargetStack;           // ARTIST +0x18
     AptValuePtrStack<AptValue> thisStack;                // ARTIST +0x24
