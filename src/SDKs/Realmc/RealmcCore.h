@@ -149,6 +149,9 @@ protected:
 class allocator
 {
 public:
+    // Empty: a temporary of it stores nothing (the MemcardState constructor, 0x82C47340).
+    allocator() {}
+
     // @ 0x82C44BC8 -- forwards to g_pRealmcAllocator->Alloc(nSize,
     //                 "RealmcCore::allocator", nExtra).
     void* allocate(std::size_t nSize, int nExtra);

@@ -123,9 +123,21 @@ static const char* const KPC_ICE_MENU_TOO_LONG = "<Menu String is too long!>";
 
         // ------------------------------------------------------------------
         // The width of the menu's background box: the left/right margins plus the
-        // sum of the per-style column widths. OWNED here.
+        // sum of the per-style column widths. Defined here: every ARTIST unit that
+        // includes this header holds kaMenuStyles (0x820BA630, 0x820C0E60, 0x8200DBF0),
+        // which only a body in the header reads. The margins come from the literal
+        // pool (0x82004A20, read at 0x8252D060).
         // ------------------------------------------------------------------
-        f32 GetWidth();
+        f32 GetWidth()
+        {
+            f32 lfWidth = 10.0f;        // 0x82004A20
+            for (s32 liCol = 0; liCol < miNumColumns; ++liCol)
+            {
+                lfWidth += kaMenuStyles[miStyle].mafColumnWidths[liCol];
+            }
+            lfWidth += 10.0f;           // 0x82004A20
+            return lfWidth;
+        }
 
         // ARTIST expands both in ICEController::JoyHandler (the "<Invalid lineID>" string at 0x8253E258, the
         // bounds test and the store at 0x8253ECE8..0x8253ED00).

@@ -6,6 +6,8 @@
 #include "SDKs/RenderEngineClub/MAIN/components/include/coronas/rwgcoronabuffer.h"
 #include "rw/rwcore_structs.h"       // rw::RGBA, rw::Resource, rw::IResourceAllocator
 
+const f32 KF_CORONA_OFFSET = 0.5f;   // DWARF BrnCoronaManager.h:33
+
 // Pointer/reference-only uses below; forward-declared to avoid pulling in the full renderer /
 // resource-allocator header cascades (AGENTS.md forward-declaration exception (b)).
 namespace renderengine { class Texture; class TextureState; }

@@ -6,6 +6,10 @@
 
 namespace BrnTraffic
 {
+    // DWARF BrnTrafficEntityModule.cpp:251. In ARTIST both traffic units hold the word right behind the ICE header constants
+    // (0x820BA62C, 0x820C0E5C), so it moved into this header with the structure.
+    const f32 KF_VEHICLE_IS_STUCK_TIME = 0.5f;
+
     // :156 -- the per-PHYSICAL-traffic-vehicle scratch record: everything the deformation /
     // render side needs for a traffic car that has been promoted to a real physics body.
     // One of these per KU_MAX_PHYSICAL_TRAFFIC_VEHICLES slot (maTrafficPhysicsInfoList).
@@ -109,8 +113,9 @@ namespace BrnTraffic
 
         void Construct(s32 liIndex); // :214
         void Destruct();             // :218
-        bool IsStuckFront() const;   // :221
-        bool IsStuckBack() const;    // :224
+        // :221 / :224. UpdateGiveUpManoeuvre expands both (0x8273EE30, 0x8273EE48); ARTIST keeps no copy.
+        bool IsStuckFront() const { return mfStuckTimeFront > KF_VEHICLE_IS_STUCK_TIME; }
+        bool IsStuckBack() const { return mfStuckTimeBack > KF_VEHICLE_IS_STUCK_TIME; }
     };
 
     CGS_STATIC_ASSERT((offsetof(TrafficPhysicsInfo::DetachedPartRenderQueue, maTransforms) == 0x20),

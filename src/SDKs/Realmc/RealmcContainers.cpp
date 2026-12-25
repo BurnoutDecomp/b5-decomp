@@ -375,130 +375,54 @@ MessageListNodeBase* ResponseList::erase(MessageListNodeBase* pPosition)
     return pPosition;
 }
 
-// ---------------------------------------------------------------------------
-// IntVector::DoInsertValue @ 0x82C46DE8
-//
-// FULL path (mpEnd == mpCapEnd) -- reallocate:
-//   oldSize = mpEnd - mpBegin ; newCap = oldSize ? 2*oldSize : 1
-//   buf = newCap ? allocate(4*newCap) : 0
-//   memcpy(buf, mpBegin, (pPos - mpBegin) * 4)             -> prefix
-//   gap = buf + (pPos - mpBegin) ; if (gap) *gap = *pValue
-//   memcpy(gap + 1, pPos, (mpEnd - pPos) * 4)              -> suffix
-//   newEnd = (gap + 1) + (mpEnd - pPos)
-//   if (mpBegin) backend->Free(mpBegin, (mpCapEnd - mpBegin) * 4)
-//   mpBegin = buf ; mpEnd = newEnd ; mpCapEnd = buf + newCap
-//
-// NON-FULL path -- shift right by one:
-//   src = pValue ; if (pValue >= pPos && pValue < mpEnd) src = pValue + 1   (alias fix)
-//   if (mpEnd) *mpEnd = *(mpEnd - 1)                       (extend by the old back)
-//   memmove(pPos + 1, pPos, (mpEnd - 1 - pPos) * 4)
-//   *pPos = *src ; ++mpEnd
-//
-// *pValue is read into the gap BEFORE the old buffer is freed, so a pValue that
-// aliases the old storage is safe (matches the asm ordering).
-// ---------------------------------------------------------------------------
-void IntVector::DoInsertValue(int* pPos, const int* pValue)
+} // namespace RealmcCore
+
+namespace eastl
 {
-    if (mpEnd == mpCapEnd)
+
+// ARTIST 0x82C46DE8: the in-place arm first (the value may come from the range that moves), then the reallocating one.
+void vector<int, RealmcCore::allocator>::DoInsertValue(int* position, const int& value)
+{
+    if (mpEnd != mpCapacity)
     {
-        const std::size_t nOldSize = static_cast<std::size_t>(mpEnd - mpBegin);
-        std::size_t nNewCap = 2u * nOldSize;
-        if (nOldSize == 0)
-            nNewCap = 1;
-
-        int* pNew = nNewCap
-            ? static_cast<int*>(mAllocator.allocate(4u * nNewCap, 0))
-            : 0;
-
-        const std::size_t nPrefix = static_cast<std::size_t>(pPos - mpBegin);
-        std::memcpy(pNew, mpBegin, nPrefix * sizeof(int));
-
-        int* pGap = pNew + nPrefix;
-        if (pGap)
-            *pGap = *pValue;
-
-        const std::size_t nSuffix = static_cast<std::size_t>(mpEnd - pPos);
-        std::memcpy(pGap + 1, pPos, nSuffix * sizeof(int));
-        int* pNewEnd = (pGap + 1) + nSuffix;
-
-        if (mpBegin)
-            g_pRealmcAllocator->Free(
-                mpBegin, static_cast<std::size_t>(mpCapEnd - mpBegin) * sizeof(int));
-
-        mpBegin  = pNew;
-        mpEnd    = pNewEnd;
-        mpCapEnd = pNew + nNewCap;
+        const int* pValue = &value;
+        if ((pValue >= position) && (pValue < mpEnd))
+            ++pValue;
+        ::new(mpEnd) int(*(mpEnd - 1));
+        eastl::copy_backward(position, mpEnd - 1, mpEnd);
+        *position = *pValue;
+        ++mpEnd;
     }
     else
     {
-        const int* pSrc = pValue;
-        if (pValue >= pPos && pValue < mpEnd)
-            pSrc = pValue + 1;                              // pValue aliases the shifted range
+        const unsigned int nPrevSize = static_cast<unsigned int>(mpEnd - mpBegin);
+        const unsigned int nNewSize = GetNewCapacity(nPrevSize);
+        int* const pNewData = DoAllocate(nNewSize);
+        int* pNewEnd = eastl::uninitialized_copy_ptr(mpBegin, position, pNewData);
+        ::new(pNewEnd) int(value);
+        ++pNewEnd;
+        pNewEnd = eastl::uninitialized_copy_ptr(position, mpEnd, pNewEnd);
 
-        if (mpEnd)
-            *mpEnd = *(mpEnd - 1);                          // seed the new back slot
+        DoFree(mpBegin, static_cast<unsigned int>(mpCapacity - mpBegin));
 
-        std::memmove(pPos + 1, pPos,
-                     static_cast<std::size_t>(mpEnd - 1 - pPos) * sizeof(int));
-        *pPos = *pSrc;
-        ++mpEnd;
+        mpBegin = pNewData;
+        mpEnd = pNewEnd;
+        mpCapacity = pNewData + nNewSize;
     }
 }
 
-// ---------------------------------------------------------------------------
-// IntVector::DoRealloc<int*> @ 0x82C46F60
-//
-//   buf = nCapacity ? allocate(4*nCapacity) : 0                 (4 bytes / int)
-//   memcpy(buf, pBegin, pEnd - pBegin)                          (copy live bytes)
-//   return buf
-//
-// The X360 allocate call is the same backend vtable slot +8 (plain allocate,
-// tag "RealmcCore::allocator", flags 0) that allocator::allocate wraps. The
-// memcpy span a4 - a3 is the byte distance pEnd - pBegin, i.e. the live element
-// count * sizeof(int); the fresh buffer is uninitialised past that. reserve()
-// owns the old-buffer free and the begin/end/capEnd reseat, so this routine only
-// allocates and moves.
-// ---------------------------------------------------------------------------
-int* IntVector::DoRealloc(unsigned int nCapacity, int* pBegin, int* pEnd)
+// ARTIST 0x82C470C8.
+void vector<int, RealmcCore::allocator>::reserve(unsigned int n)
 {
-    int* pNew = nCapacity
-        ? static_cast<int*>(mAllocator.allocate(4u * nCapacity, 0))
-        : 0;
-
-    std::memcpy(pNew, pBegin,
-                static_cast<std::size_t>(pEnd - pBegin) * sizeof(int));
-    return pNew;
-}
-
-// ---------------------------------------------------------------------------
-// IntVector::reserve @ 0x82C470C8
-//
-//   if (nCapacity > (mpCapEnd - mpBegin)) {                -> capacity in elements
-//     buf = DoRealloc(nCapacity, mpBegin, mpEnd)
-//     oldSize = mpEnd - mpBegin
-//     if (mpBegin) backend->Free(mpBegin, (mpCapEnd - mpBegin) * 4)
-//     mpBegin = buf ; mpCapEnd = buf + nCapacity ; mpEnd = buf + oldSize
-//   }
-//
-// The old size is captured from mpEnd - mpBegin (the X360 recomputes it from the
-// pre-store registers) and re-applied to the fresh buffer.
-// ---------------------------------------------------------------------------
-void IntVector::reserve(unsigned int nCapacity)
-{
-    const std::size_t nCapacityNow = static_cast<std::size_t>(mpCapEnd - mpBegin);
-    if (nCapacity > nCapacityNow)
+    if (n > static_cast<unsigned int>(mpCapacity - mpBegin))
     {
-        int* pNew = DoRealloc(nCapacity, mpBegin, mpEnd);
-
-        const std::size_t nOldSize = static_cast<std::size_t>(mpEnd - mpBegin);
-        if (mpBegin)
-            g_pRealmcAllocator->Free(
-                mpBegin, static_cast<std::size_t>(mpCapEnd - mpBegin) * sizeof(int));
-
-        mpBegin  = pNew;
-        mpCapEnd = pNew + nCapacity;
-        mpEnd    = pNew + nOldSize;
+        int* const pNewData = DoRealloc(n, mpBegin, mpEnd);
+        DoFree(mpBegin, static_cast<unsigned int>(mpCapacity - mpBegin));
+        const ptrdiff_t nPrevSize = mpEnd - mpBegin;
+        mpBegin = pNewData;
+        mpEnd = pNewData + nPrevSize;
+        mpCapacity = mpBegin + n;
     }
 }
 
-} // namespace RealmcCore
+} // namespace eastl

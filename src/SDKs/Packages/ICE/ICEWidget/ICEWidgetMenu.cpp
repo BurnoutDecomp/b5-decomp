@@ -100,21 +100,6 @@ namespace ICE
     }
 
     // ------------------------------------------------------------------------
-    // ICEWidgetMenu::GetWidth
-    // ------------------------------------------------------------------------
-    f32 ICEWidgetMenu::GetWidth()
-    {
-        // The left margin, the style's column widths, the right margin.
-        f32 lfWidth = KF_ICE_MENU_MARGIN_X;
-        for (s32 liCol = 0; liCol < miNumColumns; ++liCol)
-        {
-            lfWidth += kaMenuStyles[miStyle].mafColumnWidths[liCol];
-        }
-        lfWidth += KF_ICE_MENU_MARGIN_X;
-        return lfWidth;
-    }
-
-    // ------------------------------------------------------------------------
     // ICEWidgetMenu::GetNumNonEmptyItems
     // ------------------------------------------------------------------------
     s32 ICEWidgetMenu::GetNumNonEmptyItems()

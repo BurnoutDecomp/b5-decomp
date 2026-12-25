@@ -25,7 +25,7 @@
 //                             ctor stores and every method Lock/Unlocks.
 //   +0x04  mbAutosaveState    bool  (byte)         -- Get/SetAutosaveState.
 //   +0x08  miMonitorState     int                  -- Get/SetMonitorState.
-//   +0x0C  maTaskStack        IntVector (vector<int>) -- running task-type stack.
+//   +0x0C  maTaskStack        eastl::vector<int, allocator> -- running task-type stack.
 //   +0x1C  maStartWaitingQueue Allocator64 (deque of IRunnableTask*) -- tasks waiting to start.
 //   +0x48  muMessageSet       uint32  -- pending "set" message bitmask.
 //   +0x4C  muMessageClear     uint32  -- pending "clear" message bitmask.
@@ -37,7 +37,7 @@
 #include "types.hpp"
 
 #include <eathread/eathread_mutex.h>              // EA::Thread::Mutex (the linked EAThread)
-#include "SDKs/Realmc/RealmcContainers.h"          // RealmcCore::IntVector (embedded task stack)
+#include "SDKs/Realmc/RealmcContainers.h"          // RealmcCore::the task stack's vector
 #include "SDKs/Realmc/RealmcAllocator64.h"         // RealmcCore::Allocator64 (embedded start-waiting queue)
 #include "SDKs/Realmc/RealmcCore.h"                // RealmcCore::MessageFilter (the +0x50 filter)
 
@@ -130,7 +130,7 @@ private:
     EA::Thread::Mutex* mpMutex;             // +0x00
     bool               mbAutosaveState;     // +0x04
     int                miMonitorState;      // +0x08
-    IntVector          maTaskStack;         // +0x0C  running task-type stack
+    eastl::vector<int, allocator> maTaskStack;         // +0x0C  running task-type stack
     Allocator64        maStartWaitingQueue; // +0x1C  tasks waiting to start
     uint32_t      muMessageSet;        // +0x48
     uint32_t      muMessageClear;      // +0x4C

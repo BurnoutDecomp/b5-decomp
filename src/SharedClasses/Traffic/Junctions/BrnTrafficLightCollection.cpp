@@ -18,6 +18,7 @@
 
 #include "SharedClasses/Traffic/Junctions/BrnTrafficLightCollection.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+#include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficTweakConstants.h"   // KF_CORONA_SCALE_DIST_AT_ONE / _TWO
 
 #include "GameShared/GameClasses/Development/CgsStrStream.h"   // CgsDev::StrStream
 #include "rw/math/vpu/vector3_operation.h"                    // IsValid
@@ -198,10 +199,10 @@ namespace BrnTraffic
             return;
         }
 
-        static const VecFloat K_CORONA_SCALE_CONSTANT(1.0f / 142.0f);   // 0x820BE730
+        static const VecFloat K_CORONA_SCALE_CONSTANT(1.0f / (KF_CORONA_SCALE_DIST_AT_TWO - KF_CORONA_SCALE_DIST_AT_ONE));   // 0x820BE730
 
         VecFloat lDistFromCamera = rw::math::vpu::Magnitude(lInstanceTransform.Pos() - lCameraPosition);
-        VecFloat lClampedDist = rw::math::vpu::Max<VecFloat>(lDistFromCamera - 8.0f, rw::math::vpu::GetVecFloat_Zero());
+        VecFloat lClampedDist = rw::math::vpu::Max<VecFloat>(lDistFromCamera - KF_CORONA_SCALE_DIST_AT_ONE, rw::math::vpu::GetVecFloat_Zero());
         VecFloat lSizeParam = lClampedDist * K_CORONA_SCALE_CONSTANT;
         VecFloat lSizeScale = rw::math::vpu::Lerp(rw::math::vpu::GetVecFloat_One(), rw::math::vpu::GetVecFloat_Two(), lSizeParam);
         f32 lfLightScale = lSizeScale;

@@ -255,31 +255,6 @@ namespace BrnTraffic
         return meRunningState == E_RUNNINGSTATE_PAUSED;
     }
 
-    // @ 0x827075C8 --
-    //   lfsx f13, r3, 0x7237C  ; if ( *(this + 467836) <= 0.0099999998 ) -> false
-    //   lbzx r11, r3, 0x717E7  ; ...else gated on the bool at +464871
-    //   lbzx r10, r3, 0x7286A  ; if ( *(this + 469098) ) return true
-    //
-    // The three offsets resolve as:
-    //   * 0x717E7 == mbAllowDivergentBehaviour (:726), last of the eleven consecutive bools
-    //     starting at mbPlayingShowtimeMode @0x717DD.
-    //   * 0x7237C == mfCrashSliderFinalValue (:766), anchored by UpdateCrashSlider @0x82715A18:
-    //     it writes :763/:764/:765 at +467824/+467828/+467832 (100.0 / 0.0 / 10.0), then makes
-    //     +467836 its final store, the 0..1 normalisation of +467824. The showtime timers
-    //     :772/:773/:775 sit 308 bytes higher at 468144/468148/468156, so this is not a timer.
-    //   * 0x7286A == mbDEBUGTestSympCrash (:858), anchored by Prepare @0x8274A578 storing
-    //     mpaDEBUGVehicleFuzzyLogic at +469100 and its count at +469104, which puts :865/:866 at
-    //     469108/469109 (the byte NeedToTakeActionAgainstJunctionFUP @0x82707FD0 reads). That
-    //     places the four-bool run :855/:856/:858/:860 at 469096..469099, with
-    //     CalculateAndSetSteeringUsingAvoidance @0x8273D258 reading 0x72869 as its middle.
-    bool TrafficEntityModule::ShouldBeHollywoodAction()
-    {
-        bool lbResult = !(mfCrashSliderFinalValue <= KF_CRASHSLIDER_HOLLYWOOD_ACTION_THRESHOLD) && mbAllowDivergentBehaviour; // 0x820BA5D4
-        if (!mbDEBUGTestSympCrash && !lbResult)
-            return false;
-        return true;
-    }
-
     // @ 0x82707FD0 -- forced flag @ +0x72875 (mbDEBUGOverrideJunctionFUP, :866); else if
     // mbAllowDivergentBehaviour @ +0x717E7 is set, true when the junction-FUP score
     // @ +0x725E0 (mfJunctionFUP, :785) >= 65.0 (flt_820BA290).
@@ -12157,30 +12132,6 @@ void TrafficEntityModule::UpdateStuckReverseManoeuvre(u32 luVehicle,
 // give-up (phase 0). A given-up car kept the zero-control record for ever instead of braking to
 // a stop, waiting out 4 s and handing itself back as a NORMAL physical car.
 // ============================================================================================
-namespace
-{
-    // DWARF :251 `KF_VEHICLE_IS_STUCK_TIME` has no word in ARTIST's constants block, so the threshold
-    // TrafficPhysicsInfo::IsStuckFront / IsStuckBack compare against at 0x8273EE38 is a literal here
-    // (0x820BA62C, also phase 0's steering, 0x8273EDB4).
-
-    // [DIAG] NOT IN THE X360 BINARY -- BRN_TRAFFIC_DIAG witnesses, capped: phase changes and the
-    // hand-back, per vehicle.
-
-
-}
-
-// DWARF BrnTrafficEntityModule.h:221 / :224. No out-of-line symbol: UpdateGiveUpManoeuvre inlines
-// both (0x8273EE30 `lfs 0xFCC` / 0x8273EE48 `lfs 0xFD0`, each `fcmpu` + `bgt` against 0.5).
-bool TrafficPhysicsInfo::IsStuckFront() const
-{
-    return mfStuckTimeFront > 0.5f /* 0x820BA62C */;
-}
-
-bool TrafficPhysicsInfo::IsStuckBack() const
-{
-    return mfStuckTimeBack > 0.5f /* 0x820BA62C */;
-}
-
 // --------------------------------------------------------------------------------------------
 // @0x8273EB60  TrafficEntityModule::UpdateGiveUpManoeuvre   (DWARF BrnTrafficUnity :16690..)
 //   DWARF locals: lpVehicle; phase 1 block: lpPhysInfo, lbStuckFront, lbStuckBack, lbStillStuck.

@@ -3,6 +3,7 @@
 #include "SDKs/RenderEngineClub/MAIN/components/src/texture.h"
 #include "GameSource/Game/BrnGlobalCpuMonitors.h"
 #include "GameSource/Effects/EffectsModule.h"
+#include "SDKs/Packages/ICE/ICEController.hpp"   // its constants follow the traffic ones in ARTIST's unit (0x8203B950..0x8203BA47)
 #include "SDKs/RenderEngineClub/MAIN/components/src/pixelbuffer.h"
 #include "GameSource/Resource/BrnResourceAllocator.h"
 #include "GameShared/GameClasses/System/CgsHardwareInit.h"

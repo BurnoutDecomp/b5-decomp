@@ -100,7 +100,7 @@ namespace ICE
         // mu16Angle * (2*pi/65536). Exact, owned here -> inline.
         f32 ConvertToFloatRad() const
         {
-            return ((f32)mu16Angle * (1.0f / 65536.0f)) * 6.2831855f;
+            return ((f32)mu16Angle / TWO_PI_ANGLE) * TWO_PI;
         }
 
         // Set this angle from a radians value carried in a VecFloat (x lane). DWARF ICEMath.hpp:101 declares it in
@@ -293,7 +293,12 @@ namespace ICEMath
     // === Camera / lens ======================================================
     const f32 ASPECT_X  = 1.33f;   // DWARF ICEMath.hpp:376; 0x8207A944
     const f32 LENS_BASE = 12.0f;   // DWARF ICEMath.hpp:377; 0x8207A948
-    Angle ConvertLensLengthToFovAngle(f32 lfLensLength);   // TU body (ATan(lens, 15.960001f))
+    // DWARF ICEMath.hpp:379, a header inline: ICECameraMover::UpdateLens expands it (0x8252E5C4 loads the folded product,
+    // 0x8207B1F8 == 0x417F5C2A), and every unit with this header holds ASPECT_X and LENS_BASE (0x820C0E54, 0x820C0E58).
+    inline Angle ConvertLensLengthToFovAngle(f32 lfLensLength)
+    {
+        return ATan(lfLensLength, LENS_BASE * ASPECT_X);
+    }
 
     // === Angle <-> unit conversions =========================================
     namespace Angles

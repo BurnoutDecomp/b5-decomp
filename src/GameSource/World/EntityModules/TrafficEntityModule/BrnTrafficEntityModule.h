@@ -55,11 +55,17 @@
 #include "GameShared/GameClasses/Numeric/CgsRandom.h"                  // CgsNumeric::Random
 #include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h" // PerfMonCpuMonitorData
 
-#include "GameSource/Replays/Serialisers/BrnReplayTrafficEntitySerialiser.h"
 #include "SharedClasses/Traffic/BrnTrafficSharedConstants.h"           // KU_MAX_VEHICLE_TYPES, ...
 #include "SharedClasses/Traffic/BrnTrafficLightTrigger.h"             // LightTriggerId (mTrafficLightTriggerId)
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficConstants.h"
+// ARTIST's constant runs give the order: the camera's slow-motion factors (0x820BA4A4, 0x820C0DD8), the tweak constants, then the
+// ICE headers' constants and menu styles (0x820BA614..0x820BA70F, 0x820C0E44..0x820C0F3F; the same in every unit with this header).
+#include "GameSource/Network/Utilities/BrnNetworkRounder.h"   // 0x820BA2AC
+#include "GameShared/GameClasses/Fonts/CgsUnicode.h"          // 0x820BA2B0
+#include "GameSource/Director/Camera/Camera.h"      // BrnDirector::Camera::Camera (mCameraLastFrame, DWARF :881)
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficVehicle.h"          // Vehicle, VehicleAxles, VehicleSoaData
+#include "SDKs/Packages/ICE/ICEController.hpp"
+#include "GameSource/Replays/Serialisers/BrnReplayTrafficEntitySerialiser.h"
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficParam.h"            // Param, ParamSoaData, ParamTransform, ParamListNode, ParamNeedToSlowData
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficRaceCarCache.h"     // RaceCarStateData
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficPhysicsInfo.h"
@@ -81,7 +87,6 @@
 // BrnBlobbyShadowManager::BrnBlobbyShadowBuffer is a nested class, so the render trio below
 // cannot forward-declare it. Cheap include, and it reaches back to nothing here.
 #include "GameSource/Graphics/BrnBlobbyShadowManager.h"  // BrnBlobbyShadowManager::BrnBlobbyShadowBuffer
-#include "GameSource/Director/Camera/Camera.h"      // BrnDirector::Camera::Camera (mCameraLastFrame, DWARF :881)
 
 namespace CgsModule { struct IOBufferStack; }
 namespace BrnPhysics { namespace Deformation { class StreamedDeformationSpec;
@@ -657,7 +662,15 @@ namespace BrnTrafficIO { class TrafficTypeResponse; }
         VehicleTypeRuntime::AttribKey FindVehicleTypeAttribKey_EXPENSIVE(u32 luVehicleType) const;
 
         bool  IsPaused();                                            // @ 0x82707560
-        bool  ShouldBeHollywoodAction();                             // @ 0x827075C8
+        // DWARF h:1146, ARTIST 0x827075C8. Its threshold (0x820BA5D4) is in the constant run of every unit that includes
+        // this header (0x820C0E38, 0x820C8EE0, 0x820F7734), so the body is here.
+        bool  ShouldBeHollywoodAction() const
+        {
+            bool lbResult = !(mfCrashSliderFinalValue <= KF_CRASHSLIDER_HOLLYWOOD_ACTION_THRESHOLD) && mbAllowDivergentBehaviour;
+            if (!mbDEBUGTestSympCrash && !lbResult)
+                return false;
+            return true;
+        }
         bool  NeedToTakeActionAgainstJunctionFUP();                  // @ 0x82707FD0
         bool  NeedToTakeActionAgainstOnlineJunctionFUP() const;      // DWARF h:1881; ARTIST inlines it (0x82745B3C..0x82745B78)
         void  EnterReplay();                                         // @ 0x827081D8

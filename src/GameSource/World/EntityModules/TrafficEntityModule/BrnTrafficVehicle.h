@@ -172,7 +172,7 @@ public:
 
     // ---- inline state predicates (X360 inlines these flag/species reads at every
     // call site; the bodies below assert against them by NAME). ----
-    bool IsAlive() const { return (mxFlags & E_FLAG_ALIVE) != 0; }
+    bool IsAlive() const;
     bool IsPhysical() const { return (mxFlags & E_FLAG_PHYSICAL) != 0; }
     // ADDITIVE. The console inlines this read everywhere rather than calling it, but it names
     // the predicate itself: RemoveVehicle @0x8272E370 bakes the assert string
@@ -486,12 +486,33 @@ inline Vehicle::Species GetVehicleSpecies(u32 luIndex)
     return Vehicle::E_SPECIES_TRAILER;
 }
 
-// BrnTrafficVehicle.h:1798 / :1800. Inlined in CrashVehicleForSympatheticCrashState (ARTIST 0x8272BA84..0x8272BAC0); the
-// out-of-line copy 0x827054D8 serves the other callers.
-inline void Vehicle::SetPhysicalReason(PhysicalReason leReason)
+// The accessors, in the order of their header lines: every assert below names this header, and ARTIST emits the bodies from the
+// first unit that calls them (BrnTrafficUnity 0x82704A70..0x8270FE28, the vehicle jobs 0x829176C0..0x8291B1F8).
+
+// Packed lanes:
+//   mSpeed_DistAcrossLane_SwerveAmount_W = { Speed, DistAcrossLane, SwerveAmount, - }
+//   mPitch_Roll_Steering_WheelRot        = { Pitch, Roll, Steering, WheelRot }
+// Getters broadcast one lane (vspltw); setters insert one lane (vrlimi), others intact.
+// The four lane getters read through the SDK's VecFloatRef (ARTIST GetSpeed 0x8270DCC4:
+// addi rX,this,0x10; lvx128; vspltw), with the header's assert lines baked in.
+inline VecFloat Vehicle::GetSpeed() const
 {
-    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1798);
-    miPhysicalReason = static_cast<s8>(leReason);
+    CGS_ASSERT_AT(IsAlive(),
+        "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 619 /* ARTIST 0x8270DCAC */);
+    return mSpeed_DistAcrossLane_SwerveAmount_W.GetX();
+}
+
+inline VecFloat Vehicle::GetDistAcrossLane() const
+{
+    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 626);
+    return mSpeed_DistAcrossLane_SwerveAmount_W.GetY();
+}
+
+inline VecFloat Vehicle::GetSwerveAmount() const
+{
+    CGS_ASSERT_AT(IsAlive(),
+        "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 633 /* ARTIST 0x827533E4 */);
+    return mSpeed_DistAcrossLane_SwerveAmount_W.GetZ();
 }
 
 inline VecFloat Vehicle::GetSteering() const
@@ -500,18 +521,116 @@ inline VecFloat Vehicle::GetSteering() const
     return mPitch_Roll_Steering_WheelRot.GetZ();
 }
 
+inline VecFloat Vehicle::GetWheelRot() const
+{
+    CGS_ASSERT_AT(IsAlive(),
+        "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 661 /* ARTIST 0x8270DD9C */);
+    return mPitch_Roll_Steering_WheelRot.GetW();
+}
+
+// Vehicle::SetSpeed. DWARF BrnTrafficVehicle.h:321; EXPORT HOLE (no per-function JSON), so
+// the lane comes from the committed GetSpeed pair: mSpeed_DistAcrossLane_SwerveAmount_W lane
+// 0. Its hot caller is the per-vehicle driving update, not the trailer path.
+inline void Vehicle::SetSpeed(VecFloat lfSpeed)
+{
+    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 668);
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(lfSpeed), "RwMath::IsValid( lfValue )", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 669);
+    mSpeed_DistAcrossLane_SwerveAmount_W.SetX(lfSpeed);
+}
+
+inline void Vehicle::SetSwerveAmount(VecFloat lfValue)   // DWARF BrnTrafficVehicle.h:323
+{
+    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 684);
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(lfValue), "RwMath::IsValid( lfValue )", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 685);
+    mSpeed_DistAcrossLane_SwerveAmount_W.SetZ(lfValue);
+}
+
+inline void Vehicle::SetSteering(VecFloat lfValue)   // DWARF BrnTrafficVehicle.h:324
+{
+    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 692);
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(lfValue), "RwMath::IsValid( lfValue )", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 693);
+    mPitch_Roll_Steering_WheelRot.SetZ(lfValue);
+}
+
+inline void Vehicle::SetWheelRot(VecFloat lfValue)
+{
+    CGS_ASSERT_AT(IsAlive(),
+        "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 700);
+    // ARTIST @0x8270DFBC: rw::math::vpu::IsValid (vcmpeqfp128. lfValue,lfValue, all-true bit).
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(lfValue),
+        "RwMath::IsValid( lfValue )", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 701);
+    mPitch_Roll_Steering_WheelRot.SetW(lfValue);
+}
+
+inline void Vehicle::SetPitch_Roll_Steering_WheelRot(Vector4 lValues)
+{
+    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 708);
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(lValues), "RwMath::IsValid( lValues )", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 709);
+    mPitch_Roll_Steering_WheelRot = lValues;
+}
+
+inline Vector4 Vehicle::GetPitch_Roll_Steering_WheelRot() const
+{
+    CGS_ASSERT_AT(IsAlive(),
+        "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 717 /* ARTIST 0x8270E054 */);
+    return mPitch_Roll_Steering_WheelRot;
+}
+
+inline f32 Vehicle::GetRandomVal() const
+{
+    CGS_ASSERT_AT(IsAlive(),
+        "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 725 /* ARTIST 0x8270E0C4 */);
+    return mfRandomVal;
+}
+
+inline void Vehicle::SetTargetPos(Vector3 lTargetPos)
+{
+    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 734);
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(lTargetPos), "IsValid( lTargetPos )", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 735);
+    mTargetPos = lTargetPos;
+}
+
 inline Vector3 Vehicle::GetTargetPos() const
 {
     CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 743 /* ARTIST 0x8270E234 */);
     return mTargetPos;
 }
 
-// BrnTrafficVehicle.h:1806 and :860 .. :862, inlined in TrafficEntityModule::GenerateDriverInputs (0x8274937C, 0x827497BC).
-inline s32 Vehicle::GetPhysicalReason() const
+inline void Vehicle::SetLinearVelocity(Vector3 lLinearVelocity)
+{
+    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 752);
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(lLinearVelocity), "IsValid( lLinearVelocity )", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 753);
+    mLinearVelocity = lLinearVelocity;
+}
+
+inline Vector3 Vehicle::GetLinearVelocity() const
+{
+    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 761);
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(mLinearVelocity), "IsValid( mLinearVelocity )", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 762);
+    return mLinearVelocity;
+}
+
+inline void Vehicle::SetSwerveTime(f32 lfValue)
+{
+    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 795);
+    mfSwerveTime = lfValue;
+}
+
+inline f32 Vehicle::GetSwerveTime() const
+{
+    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 803);
+    return mfSwerveTime;
+}
+
+inline Vehicle::Manoeuvre Vehicle::GetCurrentManoeuvre() const
 {
     CGS_ASSERT_AT(IsAlive(),
-        "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1806 /* ARTIST 0x8270556C */);
-    return miPhysicalReason;
+        "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 849 /* ARTIST 0x8270E5B8 */);
+    CGS_ASSERT_AT(miManoeuvre >= E_MANOEUVRE_NONE,
+        "miManoeuvre >= E_MANOEUVRE_NONE", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 850 /* ARTIST 0x8270E5E0 */);
+    CGS_ASSERT_AT(miManoeuvre < E_MANOEUVRE_COUNT,
+        "miManoeuvre < E_MANOEUVRE_COUNT", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 851 /* ARTIST 0x8270E60C */);
+    return static_cast<Manoeuvre>(miManoeuvre);
 }
 
 // BrnTrafficVehicle.h:860..:873. Inlined in Update3PointTurnManoeuvre (ARTIST 0x8271928C) and UpdateStuckReverseManoeuvre
@@ -533,51 +652,6 @@ inline void Vehicle::SetCurrentManoeuvre(Manoeuvre leManoeuvre)
     mfManoeuvreTime = 0.0f;
 }
 
-// ARTIST reuses these checked effect predicates in the traffic replay snapshot.
-inline bool Vehicle::IsAlarmOn() const
-{
-    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1722);
-    return ((mxEffectState >> 4) & 1) != 0;
-}
-
-inline bool Vehicle::IsRightIndicatorOn() const
-{
-    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1736);
-    return ((mxEffectState >> 2) & 1) != 0;
-}
-
-inline bool Vehicle::IsLeftIndicatorOn() const
-{
-    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1729);
-    return ((mxEffectState >> 1) & 1) != 0;
-}
-
-// DWARF BrnTrafficVehicle.h:1496 (ARTIST 0x8270FC10): any change clears the flash, the indicators and the horn.
-inline void Vehicle::SetAlarmOn(bool lbOn)
-{
-    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1498);
-    if (IsAlarmOn() != lbOn)
-    {
-        if (lbOn)
-        {
-            mxEffectState |= 0x10;
-            mfIndicatorTimeToFlash = KF_VEHICLE_MAX_INDICATOR_FLASH_TIME;
-            SetHeadlightsFlashed(false);
-            SetLeftIndicatorOn(false);
-            SetRightIndicatorOn(false);
-            SetHornOn(false);
-        }
-        else
-        {
-            mxEffectState &= 0xEF;
-            SetHeadlightsFlashed(false);
-            SetLeftIndicatorOn(false);
-            SetRightIndicatorOn(false);
-            SetHornOn(false);
-        }
-    }
-}
-
 // DWARF BrnTrafficVehicle.h:348 (ARTIST 0x8271BA80, in BrnTrafficUnity).
 inline void Vehicle::StartGiveUpManoeuvre()
 {
@@ -589,10 +663,90 @@ inline void Vehicle::StartGiveUpManoeuvre()
     }
     mfManoeuvreTime = 0.0f;
     miManoeuvre = E_MANOEUVRE_GIVE_UP;
-    mfIndicatorTimeToFlash = KF_VEHICLE_MAX_INDICATOR_FLASH_TIME;
+    mfIndicatorTimeToFlash = 0.4f;   // 0x8200473C: units with this header hold no word for the named constant
     SetHeadlightsFlashed(false);
     SetLeftIndicatorOn(false);
     SetRightIndicatorOn(false);
+}
+
+inline s8 Vehicle::GetCurrentManoeuvrePhase() const
+{
+    CGS_ASSERT_AT(IsAlive(),
+        "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 879 /* ARTIST 0x8270E740 */);
+    CGS_ASSERT_AT(miManoeuvre >= E_MANOEUVRE_NONE,
+        "miManoeuvre >= E_MANOEUVRE_NONE", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 880 /* ARTIST 0x8270E768 */);
+
+    CGS_ASSERT_AT(miManoeuvre < E_MANOEUVRE_COUNT,
+        "miManoeuvre < E_MANOEUVRE_COUNT", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 881 /* ARTIST 0x8270E794 */);
+
+    return miManoeuvrePhase;
+}
+
+inline void Vehicle::SetCurrentManoeuvrePhase(s8 liPhase)
+{
+    CGS_ASSERT_AT(IsAlive(),
+        "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 890 /* ARTIST 0x8270E7FC */);
+    CGS_ASSERT_AT(miManoeuvre >= E_MANOEUVRE_NONE,
+        "miManoeuvre >= E_MANOEUVRE_NONE", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 891 /* ARTIST 0x8270E824 */);
+
+    CGS_ASSERT_AT(miManoeuvre < E_MANOEUVRE_COUNT,
+        "miManoeuvre < E_MANOEUVRE_COUNT", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 892 /* ARTIST 0x8270E850 */);
+
+    miManoeuvrePhase = liPhase;
+}
+
+inline void Vehicle::SetDead(u32 luVehicle, VehicleSoaData& lSoaData)
+{
+    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 956);
+    CGS_ASSERT_AT(lSoaData.mAliveVehicles.IsBitSet(luVehicle),
+                  "lSoaData.mAliveVehicles.IsBitSet( luVehicle )", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 957);
+
+    mxFlags &= 0xDE;
+    lSoaData.mAliveVehicles.UnSetBit(luVehicle);
+}
+
+inline void Vehicle::SetOrphan()
+{
+    CGS_ASSERT_AT(IsAlive(),
+        "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 968 /* ARTIST 0x8270EAFC */);
+    mxFlags |= E_FLAG_ORPHAN;
+}
+
+// Vehicle::SetHasEntity @0x8270EB38 -- the scene-entity twin of SetPhysical/SetDead above.
+// Store map off the asm: mxFlags at this+0x05 (`ori 2` / `andi. 0xFD`), and the mutated
+// array is lSoaData + 0x50 == mVehiclesWithEntities, the second FastBitArray<601> member.
+//
+// The first assert's polarity is the opposite of what the branch looks like: the console
+// branches around FireAssert on `bne` @0x8270EB68, so the condition is the baked string's
+// `HasEntity() != lbHasEntity`. Transcribing the branch instead inverts it.
+//
+// The four "Index N is out of range (max bits: 600)" asserts the asm carries
+// (CgsFastBitArray.h:396/:431/:452) are the container's own inlined bounds checks, which this
+// tree's FastBitArray deliberately does not reproduce. No behaviour is dropped.
+inline void Vehicle::SetHasEntity(bool lbHasEntity, u32 luVehicle, VehicleSoaData& lSoaData)
+{
+    CGS_ASSERT_AT(HasEntity() != lbHasEntity, "HasEntity() != lbHasEntity",
+                  CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 979);
+    CGS_ASSERT_AT(lSoaData.mVehiclesWithEntities.IsBitSet(luVehicle) == HasEntity(),
+                  "lSoaData.mVehiclesWithEntities.IsBitSet( luVehicle ) == HasEntity()",
+                  CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 980);
+
+    if (lbHasEntity)
+    {
+        CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 984);
+        CGS_ASSERT_AT(lSoaData.mAliveVehicles.IsBitSet(luVehicle),
+                      "lSoaData.mAliveVehicles.IsBitSet( luVehicle )", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 985);
+
+        mxFlags |= E_FLAG_HASENTITY;
+        lSoaData.mVehiclesWithEntities.SetBit(luVehicle);
+    }
+    else
+    {
+        // `andi. r11, r11, 0xFD` clears only bit 1. Unlike SetDead / SetNotPhysical above,
+        // this arm touches no other flag.
+        mxFlags &= static_cast<u8>(~static_cast<u8>(E_FLAG_HASENTITY));
+        lSoaData.mVehiclesWithEntities.UnSetBit(luVehicle);
+    }
 }
 
 // DWARF BrnTrafficVehicle.h:374 (ARTIST 0x8271BB30, in BrnTrafficUnity): the flag and the vehicle's bit change together.
@@ -616,6 +770,519 @@ inline void Vehicle::SetCollidable(bool lbCollidable,
         mxFlags &= ~E_FLAG_COLLIDABLE;
         lSoaData.mCollidableVehicles.UnSetBit(lItVehicle);
     }
+}
+
+// Physical-state transitions. Each keeps an mxFlags bit and the matching FastBitArray bit in
+// the shared VehicleSoaData in lockstep, which is what the paired asserts enforce.
+// The asserts are the header's own lines (ARTIST's assert file and lines, BrnTrafficVehicle.h).
+inline void Vehicle::SetPhysical(s8 liPartsIndex, u32 luVehicle, VehicleSoaData& lSoaData)
+{
+    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1027);
+    CGS_ASSERT_AT(!IsPhysical(), "!IsPhysical()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1028);
+    CGS_ASSERT_AT(lSoaData.mAliveVehicles.IsBitSet(luVehicle),
+                  "lSoaData.mAliveVehicles.IsBitSet( luVehicle )", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1029);
+    CGS_ASSERT_AT(lSoaData.mPhysicalVehicles.IsBitSet(luVehicle) == IsPhysical(),
+                  "lSoaData.mPhysicalVehicles.IsBitSet( luVehicle ) == IsPhysical()",
+                  CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1030);
+    CGS_ASSERT_AT(liPartsIndex >= 0, "liPartsIndex >= 0", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1031);
+
+    mxFlags |= E_FLAG_PHYSICAL;
+    lSoaData.mPhysicalVehicles.SetBit(luVehicle);
+    miPhysicalPartsIndex = liPartsIndex;
+}
+
+inline void Vehicle::SetNotPhysical(u32 luVehicle, VehicleSoaData& lSoaData)
+{
+    CGS_ASSERT_AT(IsPhysical(), "IsPhysical()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1044);
+    CGS_ASSERT_AT(lSoaData.mPhysicalVehicles.IsBitSet(luVehicle) == IsPhysical(),
+                  "lSoaData.mPhysicalVehicles.IsBitSet( luVehicle ) == IsPhysical()",
+                  CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1045);
+    CGS_ASSERT_AT(miPhysicalPartsIndex >= 0, "miPhysicalPartsIndex >= 0", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1046);
+
+    mxFlags &= 0xE7;
+    lSoaData.mPhysicalVehicles.UnSetBit(luVehicle);
+    miPhysicalPartsIndex = -1;
+    miPhysicalReason = -1;
+    muCrashTrafficType = static_cast<u8>(-1);
+}
+
+inline void Vehicle::SetFrozen(bool lbFrozen)
+{
+    CGS_ASSERT_AT(IsAlive(),
+        "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1061 /* ARTIST 0x8270F654 */);
+    CGS_ASSERT_AT(IsPhysical(),
+        "IsPhysical()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1062 /* ARTIST 0x8270F680 */);
+    if (lbFrozen)
+    {
+        mxFlags |= E_FLAG_FROZEN;
+    }
+    else
+    {
+        mxFlags &= 0xEF;
+    }
+}
+
+// Vehicle::DetachArticulation @0x8270F6C8 (151 insns). Breaks a cab/trailer pair. The 151
+// instructions are almost entirely the two inlined CgsFastBitArray range asserts (h:396 for
+// the IsBitSet and h:452 for the UnSetBit, each streaming "Index N is out of range (max bits:
+// 600)"); the work is four lines. `a3 + 320` is lSoaData + 0x140 == mArticulatedVehicles, the
+// fourth 80-byte set. Landed 2026-08-28 -- it is the third and last named blocker on
+// TrafficEntityModule::RemoveVehicle @0x8272E370, the junction-FUP relief valve; it is also
+// cited by _wT1_01.cpp, _wT2_01.cpp and BrnTrafficEntityModule_KillDyingVehicleEntities.cpp.
+// No live caller yet, so this changes nothing today.
+inline void Vehicle::DetachArticulation(u32 luVehicle, VehicleSoaData& lSoaData)
+{
+    CGS_ASSERT_AT(muOtherHalfIndex != static_cast<u16>(KU_INVALID_VEHICLE),
+                  "muOtherHalfIndex != KU_INVALID_VEHICLE", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1079);
+    CGS_ASSERT_AT(lSoaData.mArticulatedVehicles.IsBitSet(luVehicle),
+                  "lSoaData.mArticulatedVehicles.IsBitSet( luVehicle )", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1080);
+
+    muOtherHalfIndex = static_cast<u16>(KU_INVALID_VEHICLE);   // `li r11,-1 ; sth r11,2(r15)`
+    lSoaData.mArticulatedVehicles.UnSetBit(luVehicle);
+}
+
+// h:1122 (the PS3 line table). It stands behind the accessors above: ARTIST emits those only in a later pass (0x8270DC78 on),
+// and the ones below at once (0x82704A70 on).
+inline bool Vehicle::IsAlive() const
+{
+    return (mxFlags & E_FLAG_ALIVE) != 0;
+}
+
+inline bool Vehicle::IsCrashing() const
+{
+    CGS_ASSERT_AT(IsAlive(),
+        "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1183 /* ARTIST 0x82704AA8 */);
+    if (muCrashTrafficType == 0)
+    {
+        CGS_ASSERT_AT(IsPhysical(),
+            "IsPhysical()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1186 /* ARTIST 0x82704AE0 */);
+        return true;
+    }
+    return false;
+}
+
+// muCrashTrafficType (+0x01, `lbz r11,1`); IsExtremeSwerving/IsNormalPhysical test
+// miPhysicalReason (+0x39). The IsPhysical() assert fires only on the hit path. ----
+// =================================================================================================
+// Vehicle::IsSympatheticallyCrashing  @0x82704B18 (52 insns) -- NOW ATTESTED, and the previous
+// body read THE WRONG MEMBER.
+//
+// ⛔ THE FLAG THAT USED TO SIT HERE ("EXPORT HOLE -- the body is REASONED, not attested ...
+// meSympCrashState is the only sympathetic-crash state field") EXPIRED, AND ITS GUESS WAS WRONG.
+// 0x82704B18 has no per-function .json in .ida-exports (a real export hole), but the function IS
+// in the image and GenerateDriverInputs' own `xrefs_from` names it, so its address is known and
+// the bytes read straight out of ARTIST with tools/re/x360rd.py:
+//
+//   82704B30  lbz    r11, 5(r30)      \  mxFlags bit 0
+//   82704B34  clrlwi r11, r11, 31      >  CGS_ASSERT( IsAlive() )        BrnTrafficVehicle.h:1202
+//   82704B44  bne    -> 82704B64      /   (li r5,0x4B2; "IsAlive()" @0x820BA9C4)
+//   82704B64  lbz    r11, 0x39(r30)   -- miPhysicalReason  <<-- THE MEMBER IT ACTUALLY READS
+//   82704B68  cmplwi cr6, r11, 3      -- == E_PHYSICALREASON_SYMPATHETIC_CRASHING
+//   82704B6C  bne    -> 82704BCC (li r3,0)
+//   82704B70  lbz    r11, 5(r30) ; rlwinm 0,28,28   CGS_ASSERT( IsPhysical() )            .h:1205
+//   82704B9C  lwz    r11, 0x40(r30) ; cmpwi -1      CGS_ASSERT( mSympCrashTarget.IsValid() ) .h:1206
+//   82704BC4  li     r3, 1
+//
+// So it is the EXACT twin of IsExtremeSwerving (reason == 4) and IsNormalPhysical (reason == 5)
+// twenty lines below, with one extra assert on the latched target at +0x40. Attested three ways:
+// the immediate (`cmplwi 3`), the member offset (+0x39, matching this file's own static_assert),
+// and all three baked assert strings read back out of .rdata --
+// 0x820BA9C4 "IsAlive()", 0x820BA9B4 "IsPhysical()", 0x820BA9D0 "mSympCrashTarget.IsValid()",
+// against the file string 0x820032A0 ".../BrnTrafficVehicle.h".
+//
+// ⭐⭐ WHY THIS MATTERED: this predicate is the FIRST test in GenerateDriverInputs' manoeuvre-NONE
+// ladder (@0x82749584), so it decides every frame whether a physical car re-enters
+// UpdateSympatheticCrashing. Reading meSympCrashState made it a LATCH -- nothing on any path
+// clears that member (not the give-up arm, not StopVehicleBeingPhysical, not SetNotPhysical;
+// only Vehicle::Construct seeds it) -- so a car that gave up re-entered the arm EVERY FRAME
+// forever (measured: 629 consecutive frames for one car), and its SetTrafficNotCrashing re-posted
+// an event every one of them. That is the "15,641 events in one drive" number: re-entry, not
+// throughput.
+// Reading miPhysicalReason makes the console's own three writes the state transitions they are:
+//   UpdateExtremeSwerving / SafeRequestMakeVehiclePhysical  reason := 3  -> the arm ENGAGES
+//   the give-up arm            (@0x8273D5EC)                reason := 5  -> falls through to
+//                                                                          IsNormalPhysical ->
+//                                                                          UpdateNormalPhysical ->
+//                                                                          DriveTowardsTarget ->
+//                                                                          ReturnPhysicalVehicleToTraffic
+//   CrashVehicleForSympatheticCrashState (@0x8272BAC0)      reason := 0  -> the CRASHED early-send
+// i.e. BOTH exits of the state machine already existed and both were unreachable.
+// =================================================================================================
+inline bool Vehicle::IsSympatheticallyCrashing() const
+{
+    // Same shape as IsExtremeSwerving below: `if (x == v) { asserts; return true; } return false;`
+    // with the header's lines baked in (ARTIST 0x82704B50/0x82704B88/0x82704BB0).
+    CGS_ASSERT_AT(IsAlive(),
+        "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1202 /* ARTIST 0x82704B50 */);
+    if (miPhysicalReason == 3)   // E_PHYSICALREASON_SYMPATHETIC_CRASHING
+    {
+        CGS_ASSERT_AT(IsPhysical(),
+            "IsPhysical()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1205 /* ARTIST 0x82704B88 */);
+        CGS_ASSERT_AT(static_cast<u32>(mSympCrashTarget) != 0xFFFFFFFFu,
+            "mSympCrashTarget.IsValid()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1206 /* ARTIST 0x82704BB0 */);
+        return true;
+    }
+    return false;
+}
+
+inline bool Vehicle::IsExtremeSwerving() const
+{
+    CGS_ASSERT_AT(IsAlive(),
+        "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1222 /* ARTIST 0x82704C20 */);
+    if (miPhysicalReason == 4)
+    {
+        CGS_ASSERT_AT(IsPhysical(),
+            "IsPhysical()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1225 /* ARTIST 0x82704C58 */);
+        return true;
+    }
+    return false;
+}
+
+inline void Vehicle::SetWantsToExtremeSwerve(bool lbWants)
+{
+    if (lbWants)
+    {
+        if (GetCurrentManoeuvre() != E_MANOEUVRE_NONE)
+        {
+            return;
+        }
+        miManoeuvre = E_MANOEUVRE_EXTREME_SWERVE;
+    }
+    else
+    {
+        if (GetCurrentManoeuvre() != E_MANOEUVRE_EXTREME_SWERVE)
+        {
+            return;
+        }
+        miManoeuvre = E_MANOEUVRE_NONE;
+    }
+}
+
+inline bool Vehicle::IsRecoveringFromSlam() const
+{
+    if (muCrashTrafficType == 3)
+    {
+        CGS_ASSERT_AT(IsPhysical(),
+            "IsPhysical()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1243 /* ARTIST 0x82704CC4 */);
+        return true;
+    }
+    return false;
+}
+
+inline bool Vehicle::IsBeingChecked() const
+{
+    CGS_ASSERT_AT(IsAlive(),
+        "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1258 /* ARTIST 0x82704D38 */);
+    if (muCrashTrafficType == 1)
+    {
+        CGS_ASSERT_AT(IsPhysical(),
+            "IsPhysical()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1261 /* ARTIST 0x82704D70 */);
+        return true;
+    }
+    return false;
+}
+
+inline bool Vehicle::IsNormalPhysical() const
+{
+    CGS_ASSERT_AT(IsAlive(),
+        "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1288 /* ARTIST 0x82704DE0 */);
+    if (miPhysicalReason == 5)
+    {
+        CGS_ASSERT_AT(IsPhysical(),
+            "IsPhysical()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1291 /* ARTIST 0x82704E18 */);
+        return true;
+    }
+    return false;
+}
+
+// CopyEffectsFromCab (X360 @0x82704E50): a trailer mirrors its cab's effect
+// state byte and brakelight counter so its lights stay in sync.
+inline void Vehicle::CopyEffectsFromCab(const Vehicle* lpCab)
+{
+    CGS_ASSERT_AT(IsAlive(),
+        "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1419 /* ARTIST 0x82704E84 */);
+    CGS_ASSERT_AT(IsOfTrailerSpecies(),
+        "IsOfTrailerSpecies()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1420 /* ARTIST 0x82704EB0 */);
+    CGS_ASSERT_AT(lpCab != 0,
+        "lpCab", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1421 /* ARTIST 0x82704ED4 */);
+
+    mxEffectState = lpCab->mxEffectState;
+    miBrakelightState = lpCab->miBrakelightState;
+}
+
+inline void Vehicle::SetHornOn(bool lbOn)
+{
+    CGS_ASSERT_AT(IsAlive(),
+        "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1483 /* ARTIST 0x82704F34 */);
+    if (lbOn)
+    {
+        mxEffectState |= 0x01;
+    }
+    else
+    {
+        mxEffectState &= 0xFE;
+    }
+}
+
+// DWARF BrnTrafficVehicle.h:1496 (ARTIST 0x8270FC10): any change clears the flash, the indicators and the horn.
+inline void Vehicle::SetAlarmOn(bool lbOn)
+{
+    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1498);
+    if (IsAlarmOn() != lbOn)
+    {
+        if (lbOn)
+        {
+            mxEffectState |= 0x10;
+            mfIndicatorTimeToFlash = 0.4f;   // 0x8200473C: units with this header hold no word for the named constant
+            SetHeadlightsFlashed(false);
+            SetLeftIndicatorOn(false);
+            SetRightIndicatorOn(false);
+            SetHornOn(false);
+        }
+        else
+        {
+            mxEffectState &= 0xEF;
+            SetHeadlightsFlashed(false);
+            SetLeftIndicatorOn(false);
+            SetRightIndicatorOn(false);
+            SetHornOn(false);
+        }
+    }
+}
+
+inline void Vehicle::SetLeftIndicatorOn(bool lbOn)
+{
+    CGS_ASSERT_AT(IsAlive(),
+        "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1533 /* ARTIST 0x82704FBC */);
+    if (lbOn)
+    {
+        mxEffectState |= 0x02;
+    }
+    else
+    {
+        mxEffectState &= 0xFD;
+    }
+}
+
+inline void Vehicle::ToggleLeftIndicatorOn()
+{
+    CGS_ASSERT_AT(IsAlive(),
+        "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1548 /* ARTIST 0x8274F264 */);
+    mxEffectState ^= 0x02;
+}
+
+inline void Vehicle::SetRightIndicatorOn(bool lbOn)
+{
+    CGS_ASSERT_AT(IsAlive(),
+        "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1557 /* ARTIST 0x82705044 */);
+    if (lbOn)
+    {
+        mxEffectState |= 0x04;
+    }
+    else
+    {
+        mxEffectState &= 0xFB;
+    }
+}
+
+inline void Vehicle::ToggleRightIndicatorOn()
+{
+    CGS_ASSERT_AT(IsAlive(),
+        "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1572 /* ARTIST 0x8274F2CC */);
+    mxEffectState ^= 0x04;
+}
+
+inline void Vehicle::SetHeadlightsFlashed(bool lbOn)
+{
+    CGS_ASSERT_AT(IsAlive(),
+        "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1581 /* ARTIST 0x827050CC */);
+    if (lbOn)
+    {
+        mxEffectState |= 0x08;
+    }
+    else
+    {
+        mxEffectState &= 0xF7;
+    }
+}
+
+// Brakelight state is a signed [-6,6] hysteresis counter.
+inline void Vehicle::SetBrakelightsOn(bool lbOn)
+{
+    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1597);
+    if (lbOn)
+    {
+        miBrakelightState = static_cast<s8>(miBrakelightState + 1);
+        if (miBrakelightState > 0)
+        {
+            miBrakelightState = 6;
+        }
+    }
+    else
+    {
+        miBrakelightState = static_cast<s8>(miBrakelightState - 1);
+        if (miBrakelightState < 0)
+        {
+            miBrakelightState = -6;
+        }
+    }
+}
+
+inline void Vehicle::SetIndicatingLeft(bool lbOn)
+{
+    CGS_ASSERT_AT(IsAlive(),
+        "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1654 /* ARTIST 0x8270FCF8 */);
+    CGS_ASSERT_AT(!IsIndicatingRight() || lbOn == false,
+        "!IsIndicatingRight() || lbOn == false", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1655);
+    if (IsIndicatingLeft() != lbOn)
+    {
+        if (lbOn)
+        {
+            mfIndicatorTimeToFlash = 0.2f;
+            mxEffectState |= 0x20;
+            SetLeftIndicatorOn(true);
+        }
+        else
+        {
+            mxEffectState &= 0xDF;
+            SetLeftIndicatorOn(false);
+        }
+    }
+}
+
+inline void Vehicle::SetIndicatingRight(bool lbOn)
+{
+    CGS_ASSERT_AT(IsAlive(),
+        "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1684 /* ARTIST 0x8270FE28 */);
+    CGS_ASSERT_AT(!IsIndicatingLeft() || lbOn == false,
+        "!IsIndicatingLeft() || lbOn == false", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1685);
+    if (IsIndicatingRight() != lbOn)
+    {
+        if (lbOn)
+        {
+            mfIndicatorTimeToFlash = 0.2f;
+            mxEffectState |= 0x40;
+            SetRightIndicatorOn(true);
+        }
+        else
+        {
+            mxEffectState &= 0xBF;
+            SetRightIndicatorOn(false);
+        }
+    }
+}
+
+//   bit0 = horn, bit1 = left-indicator, bit2 = right-indicator, bit3 = headlights-flashed,
+//   bit4 = alarm, bit5 = indicating-left, bit6 = indicating-right, bit7 = flashing-headlights
+inline bool Vehicle::IsHornOn() const
+{
+    CGS_ASSERT_AT(IsAlive(),
+        "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1715 /* ARTIST 0x8270514C */);
+    return (mxEffectState & 0x01) != 0;
+}
+
+// ARTIST reuses these checked effect predicates in the traffic replay snapshot.
+inline bool Vehicle::IsAlarmOn() const
+{
+    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1722);
+    return ((mxEffectState >> 4) & 1) != 0;
+}
+
+inline bool Vehicle::IsLeftIndicatorOn() const
+{
+    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1729);
+    return ((mxEffectState >> 1) & 1) != 0;
+}
+
+inline bool Vehicle::IsRightIndicatorOn() const
+{
+    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1736);
+    return ((mxEffectState >> 2) & 1) != 0;
+}
+
+inline bool Vehicle::AreHeadlightsFlashed() const
+{
+    CGS_ASSERT_AT(IsAlive(),
+        "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1743 /* ARTIST 0x8274F334 */);
+    return ((mxEffectState >> 3) & 1) != 0;
+}
+
+inline bool Vehicle::AreBrakelightsOn() const
+{
+    CGS_ASSERT_AT(IsAlive(),
+        "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1750 /* ARTIST 0x827052CC */);
+    return miBrakelightState > 0;
+}
+
+inline bool Vehicle::IsFlashingHeadlights() const
+{
+    CGS_ASSERT_AT(IsAlive(),
+        "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1757 /* ARTIST 0x8274F394 */);
+    return ((mxEffectState >> 7) & 1) != 0;
+}
+
+inline bool Vehicle::IsIndicatingLeft() const
+{
+    CGS_ASSERT_AT(IsAlive(),
+        "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1764 /* ARTIST 0x82705344 */);
+    return ((mxEffectState >> 5) & 1) != 0;
+}
+
+inline bool Vehicle::IsIndicatingRight() const
+{
+    CGS_ASSERT_AT(IsAlive(),
+        "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1771 /* ARTIST 0x827053A4 */);
+    return ((mxEffectState >> 6) & 1) != 0;
+}
+
+inline void Vehicle::SetSympatheticCrashTarget(CgsSceneManager::EntityId lEntityId)
+{
+    CGS_ASSERT_AT(IsAlive(),
+        "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1779 /* ARTIST 0x8270540C */);
+    CGS_ASSERT_AT(static_cast<u32>(lEntityId) != 0xFFFFFFFF,
+        "lEntityId.IsValid()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1780 /* ARTIST 0x82705430 */);
+    mSympCrashTarget = lEntityId;
+}
+
+inline CgsSceneManager::EntityId Vehicle::GetSympatheticCrashTarget() const
+{
+    CGS_ASSERT_AT(IsAlive(),
+        "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1788 /* ARTIST 0x82705484 */);
+    CGS_ASSERT_AT(static_cast<u32>(mSympCrashTarget) != 0xFFFFFFFF,
+        "mSympCrashTarget.IsValid()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1789 /* ARTIST 0x827054AC */);
+
+    return mSympCrashTarget;
+}
+
+// BrnTrafficVehicle.h:1798 / :1800. Inlined in CrashVehicleForSympatheticCrashState (ARTIST 0x8272BA84..0x8272BAC0); the
+// out-of-line copy 0x827054D8 serves the other callers.
+inline void Vehicle::SetPhysicalReason(PhysicalReason leReason)
+{
+    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1798);
+    miPhysicalReason = static_cast<s8>(leReason);
+}
+
+// BrnTrafficVehicle.h:1806 and :860 .. :862, inlined in TrafficEntityModule::GenerateDriverInputs (0x8274937C, 0x827497BC).
+inline s32 Vehicle::GetPhysicalReason() const
+{
+    CGS_ASSERT_AT(IsAlive(),
+        "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1806 /* ARTIST 0x8270556C */);
+    return miPhysicalReason;
+}
+
+// Warmth is a u8 [0,255]; the asm returns the byte times 1/255 (0.0039215689f).
+inline f32 Vehicle::GetHeadlightWarmth() const
+{
+    CGS_ASSERT_AT(IsAlive(),
+        "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1814 /* ARTIST 0x827055CC */);
+    return muHeadlightWarmth * (1.0f / 255.0f);
+}
+
+inline f32 Vehicle::GetIndicatorBulbWarmth() const
+{
+    CGS_ASSERT_AT(IsAlive(),
+        "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1822 /* ARTIST 0x82705644 */);
+    return muIndicatorBulbWarmth * (1.0f / 255.0f);
 }
 
 }

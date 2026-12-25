@@ -47,7 +47,7 @@ namespace RealmcCore
 // rewrites all ten fields, so the zeroing is the compiler's belt-and-braces.
 // Reproduced as an init-list in declaration order (== the X360 store order).
 // ---------------------------------------------------------------------------
-Allocator64::Allocator64(unsigned int nByteCapacity)
+Allocator64::Allocator64(unsigned int nByteCapacity, const allocator&)
     : mppPageArray(0), mnPageSlots(0),
       mpFrontCur(0), mpFrontBegin(0), mpFrontEnd(0),
       mppFrontSlot(0), mpBackCur(0), mpBackBegin(0),

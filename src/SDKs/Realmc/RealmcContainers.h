@@ -16,7 +16,7 @@
 //   * MessageList == eastl::list<RealmcCore::MessagePtr, RealmcCore::allocator>
 //         RealmcCore::allocator<>::DoClear          @ 0x82C46770
 //         RealmcCore::allocator<>::DoErase          @ 0x82C46110
-//   * IntVector == eastl::vector<int, RealmcCore::allocator>
+//   * eastl::vector<int, RealmcCore::allocator>
 //         RealmcCore::allocator<>::DoInsertValue    @ 0x82C46DE8
 //         RealmcCore::allocator<>::reserve          @ 0x82C470C8
 //
@@ -44,6 +44,9 @@
 #include <cstddef>
 #include "types.hpp"
 
+#include <new>
+#include "SDKs/EATech/include/EASTL/algorithm.h"   // eastl::copy_backward
+#include "SDKs/EATech/include/EASTL/memory.h"      // eastl::uninitialized_copy_ptr
 #include "SDKs/Realmc/RealmcCore.h"   // RealmcCore::allocator / g_pRealmcAllocator / MessagePtr
 
 // EABase uses wchar_t for char16_t on legacy MSVC targets with 2-byte wchar_t.
@@ -310,118 +313,77 @@ private:
     allocator           mAllocator;  // +0x08 (empty allocator subobject)
 };
 
-// ---------------------------------------------------------------------------
-// IntVector -- eastl::vector<int, RealmcCore::allocator>.
-//
-// LAYOUT (from the DoInsertValue / reserve store offsets):
-//   +0x00  mpBegin   (a1[0])
-//   +0x04  mpEnd     (a1[1])
-//   +0x08  mpCapEnd  (a1[2])
-//   +0x0C  allocator name word
-// ---------------------------------------------------------------------------
-class IntVector
-{
-public:
-    // @ 0x82C46DE8 -- insert *pValue at pPos. When full (mpEnd == mpCapEnd),
-    //                 reallocate to max(2*size, 1), copy prefix + value + suffix,
-    //                 free the old buffer; otherwise shift [pPos, mpEnd) up one
-    //                 slot (fixing pValue when it aliases the moved range) and
-    //                 write the value at pPos.
-    void DoInsertValue(int* pPos, const int* pValue);
-
-    // @ 0x82C470C8 -- grow capacity to nCapacity elements when it exceeds the
-    //                 current capacity: DoRealloc a fresh buffer, free the old one,
-    //                 and reseat begin/end/capEnd.
-    void reserve(unsigned int nCapacity);
-
-    // ---- special members --------------------------------------------------
-    // The eastl::vector ctor/dtor the X360 folds inline into its owner
-    // (RealmcCore::MemcardState), de-inlined here so that owner constructs and
-    // destroys its maTaskStack member BY NAME instead of poking the
-    // {begin,end,capEnd} words directly. These are NOT their own X360 functions
-    // (no ledger entry, every call site inlined), so no other TU will ever
-    // supply a body -- they are defined here rather than declared, exactly like
-    // the element-level helpers below.
-
-    // Default -- the empty vector. MEASURED in the MemcardState ctor
-    // @ 0x82C47328: with r29 == this + 0xC (the embedded IntVector),
-    //   0x82C47358  stw r30(=0), 0(r29)   -> mpBegin  = 0
-    //   0x82C4735C  stw r30(=0), 4(r29)   -> mpEnd    = 0
-    //   0x82C47360  stw r30(=0), 8(r29)   -> mpCapEnd = 0
-    // The empty allocator at +0xC performs no stores; natural object alignment
-    // supplies the remaining bytes, as in ARTIST.
-    IntVector()
-        : mpBegin(0)
-        , mpEnd(0)
-        , mpCapEnd(0)
-    {
-    }
-
-    // Destructor -- free the owned buffer at its CAPACITY size. MEASURED in the
-    // MemcardState dtor @ 0x82C46470, which inlines it over this + 0xC:
-    //   0x82C464E0  lwz r4, 0xC(r31)          -> mpBegin
-    //   0x82C464E4  cmplwi r4, 0 / beq        -> the null guard (mpBegin only;
-    //                                            unlike String16 there is NO
-    //                                            capacity > 1 sentinel check)
-    //   0x82C464F0  lwz r10, 0x14(r31)        -> mpCapEnd
-    //   0x82C464F4  subf r10, r4, r10         -> capEnd - begin (console bytes)
-    //   0x82C464F8  srawi r10, r10, 2         -> element count (4-byte int)
-    //   0x82C46500  slwi r5, r10, 2           -> byte size
-    //   0x82C46508  lwz r11, 0xC(r11) / bctrl -> backend vtable slot +12 == Free
-    // i.e. Free(mpBegin, (mpCapEnd - mpBegin) * 4). On the host the same element
-    // count comes out of the pointer subtraction and is sized with sizeof(int),
-    // matching DoInsertValue / reserve in RealmcContainers.cpp.
-    ~IntVector()
-    {
-        if (mpBegin)
-            g_pRealmcAllocator->Free(
-                mpBegin, static_cast<std::size_t>(mpCapEnd - mpBegin) * sizeof(int));
-    }
-
-    // ---- element-level helpers de-inlined from RealmcCore::MemcardState ----
-    // These reproduce the eastl::vector front()/back()/push_back()/pop_back()
-    // operations the X360 folded inline into MemcardState's task-stack methods
-    // (GetMainTask / GetCurrentTask / StartTask / StopTask / StopAndStartTask).
-    // They are NOT their own X360 functions; homing them here keeps MemcardState
-    // free of raw offset access into this container.
-
-    // eastl::vector's empty() / front() / back(): the callers test empty() first and read the element in the other arm, so ARTIST
-    // loads mpBegin again for the element (MemcardState::GetMainTask 0x82C452BC / 0x82C452EC).
-    bool empty() const { return mpBegin == mpEnd; }
-    int& front() { return *mpBegin; }
-    int& back() { return *(mpEnd - 1); }
-
-    // pop_back(): drop the last element (the X360 decrements mpEnd unconditionally).
-    void pop_back() { --mpEnd; }
-
-    // eastl::vector::push_back: below capacity advance mpEnd, then write the value
-    //   at the old slot; at capacity grow through DoInsertValue (the console's
-    //   branch order, 0x82C4745C).
-    void push_back(const int& iValue)
-    {
-        if (mpEnd < mpCapEnd)
-        {
-            int* pSlot = mpEnd;
-            ++mpEnd;
-            if (pSlot)
-                *pSlot = iValue;
-        }
-        else
-        {
-            DoInsertValue(mpEnd, &iValue);
-        }
-    }
-
-private:
-    // @ 0x82C46F60 (eastl::vector<int,RealmcCore::allocator>::DoRealloc<int*>) --
-    // allocates the grown buffer and moves the live elements. Defined in this
-    // container's own RealmcContainers.cpp, alongside reserve() which calls it.
-    int* DoRealloc(unsigned int nCapacity, int* pBegin, int* pEnd);
-
-    int*        mpBegin;         // +0x00
-    int*        mpEnd;           // +0x04
-    int*        mpCapEnd;        // +0x08
-    allocator mAllocator; // +0x0C (empty allocator subobject)
-};
-
 } // namespace RealmcCore
+
+// ---------------------------------------------------------------------------
+// eastl::vector<int, RealmcCore::allocator>: MemcardState's running task stack. ARTIST names DoRealloc 0x82C46F60 in full; DoInsertValue
+// 0x82C46DE8 and reserve 0x82C470C8 are its other two copies. The Realmc library was built with EASTL's own vector: the members and
+// bodies are those of SDKs/EATech/include/EASTL/vector.h without Burnout's asserts and AttribSys frees, which none of the three
+// functions has, so the type is a specialisation here and not an instance of that header.
+//   +0x00 mpBegin, +0x04 mpEnd, +0x08 mpCapacity, +0x0C mAllocator (empty)
+// ---------------------------------------------------------------------------
+namespace eastl
+{
+    template <typename T, typename Allocator> class vector;
+
+    template <>
+    class vector<int, RealmcCore::allocator>
+    {
+    public:
+        // The MemcardState constructor expands it (0x82C47358..0x82C47360).
+        vector()
+            : mpBegin(0), mpEnd(0), mpCapacity(0)
+        {
+        }
+
+        // Expanded in the MemcardState destructor (0x82C464E0..0x82C46510): the capacity goes back to the backend.
+        ~vector() { DoFree(mpBegin, static_cast<unsigned int>(mpCapacity - mpBegin)); }
+
+        bool empty() const { return mpBegin == mpEnd; }
+        int& front() { return *mpBegin; }
+        int& back() { return *(mpEnd - 1); }
+        void pop_back() { --mpEnd; }
+
+        void push_back(const int& value)
+        {
+            if (mpEnd < mpCapacity)
+                ::new(mpEnd++) int(value);
+            else
+                DoInsertValue(mpEnd, value);
+        }
+
+        void reserve(unsigned int n);
+
+    protected:
+        int* DoAllocate(unsigned int n)
+        {
+            return n ? static_cast<int*>(mAllocator.allocate(n * sizeof(int), 0)) : 0;
+        }
+
+        void DoFree(int* p, unsigned int n)
+        {
+            if (p)
+                mAllocator.deallocate(p, n * sizeof(int));
+        }
+
+        unsigned int GetNewCapacity(unsigned int currentCapacity)
+        {
+            return (currentCapacity > 0) ? (2 * currentCapacity) : 1;
+        }
+
+        template <typename ForwardIterator>
+        int* DoRealloc(unsigned int n, ForwardIterator first, ForwardIterator last)
+        {
+            int* const p = DoAllocate(n);
+            eastl::uninitialized_copy_ptr(first, last, p);
+            return p;
+        }
+
+        void DoInsertValue(int* position, const int& value);
+
+        int*                  mpBegin;
+        int*                  mpEnd;
+        int*                  mpCapacity;
+        RealmcCore::allocator mAllocator;
+    };
+}

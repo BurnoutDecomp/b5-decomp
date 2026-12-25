@@ -42,4 +42,5 @@ namespace eastl
 
     template <typename T>
     struct has_trivial_copy<T*> : true_type {};
+    template <> struct has_trivial_copy<int> : public true_type {};   // Realmc's vector<int>: memcpy / memmove, 0x82C46E54, 0x82C46FBC
 }

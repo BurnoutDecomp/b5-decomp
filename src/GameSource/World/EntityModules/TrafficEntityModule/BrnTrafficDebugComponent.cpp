@@ -2023,8 +2023,8 @@ void DebugComponent::DrawFuzzyLogic(CgsDev::Debug3DImmediateRender* lpDisplay) c
 {
     CGS_ASSERT_AT(mpModule != 0, "mpModule != NULL", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 3120);
 
-    const f32 KF_BAR_WIDTH = 0.15f;
-    const f32 KF_BAR_HEIGHT = 1.0f;
+    f32 KF_BAR_WIDTH = 0.15f;    // DWARF :3122, not const; 0x82004E58
+    f32 KF_BAR_HEIGHT = 1.0f;    // DWARF :3123, not const
     static const rw::RGBA lScaleColour(255, 255, 255, 180);
 
     for (u32 luIndex = 0; luIndex < 40; ++luIndex)
@@ -2096,11 +2096,12 @@ void DebugComponent::DrawVehicleSwervingDebugging(CgsDev::Debug3DImmediateRender
                 {
                     lSwerveCol = rw::RGBA(180, 180, 0, 255);
                 }
-                lTargetCol = Lerp(K_VEHICLE_TARGETPOS_COLOUR_NEUTRAL, lSwerveCol, lpVehicle->mfSwerveTime * 2.0f);
+                lTargetCol = Lerp(K_VEHICLE_TARGETPOS_COLOUR_NEUTRAL, lSwerveCol, lpVehicle->mfSwerveTime / KF_VEHICLE_TIME_FOR_NEW_SWERVE);
             }
             else
             {
-                lTargetCol = Lerp(K_VEHICLE_TARGETPOS_COLOUR_NEUTRAL, K_VEHICLE_TARGETPOS_COLOUR_WAITING, -lpVehicle->mfSwerveTime);
+                lTargetCol = Lerp(K_VEHICLE_TARGETPOS_COLOUR_NEUTRAL, K_VEHICLE_TARGETPOS_COLOUR_WAITING,
+                                  -lpVehicle->mfSwerveTime / KF_VEHICLE_MAX_CHANGE_SWERVE_DIRECTION_TIME);
             }
 
             lpDisplay->DrawSolidBox(lInf + lPos, lSup + lPos, lTargetCol);

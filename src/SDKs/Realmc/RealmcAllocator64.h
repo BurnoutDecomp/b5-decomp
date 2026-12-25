@@ -111,7 +111,8 @@ public:
     //   g_pRealmcAllocator -- but it does exist in the X360 signature.
     //   Sole X360 caller: MemcardState::MemcardState @ 0x82C47328, capacity 0.
     //   Body home: RealmcAllocator64.cpp.
-    explicit Allocator64(unsigned int nByteCapacity);
+    // The allocator argument: MemcardState passes a temporary (0x82C47340 addi r5, r1, 0x50); the empty body never reads it.
+    explicit Allocator64(unsigned int nByteCapacity, const allocator& rAllocator = allocator());
 
     // @ 0x82C45A10 (export-truncated symbol `Re`) -- the deque destructor: when
     //   the page array exists, free every live page in the slot range

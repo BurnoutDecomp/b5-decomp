@@ -13,7 +13,7 @@
 // the lock with EA::Thread::AutoMutex: ARTIST (0x82C44DA8) loads the mutex pointer once and
 // unlocks the same register after reading the member, the scoped-lock shape.
 //
-// The task stack (IntVector @ +0x0C) and the start-waiting queue (Allocator64
+// The task stack (eastl::vector<int, allocator> @ +0x0C) and the start-waiting queue (Allocator64
 // deque @ +0x1C) expose the element-level front/back/push/pop helpers this file
 // drives; the inlined container arithmetic itself is homed in those classes so
 // MemcardState reaches them by NAME, not by raw offset.
@@ -53,7 +53,7 @@ namespace RealmcCore
 //   0x82C47354  stw r30, 8(r31)         -> miMonitorState = 0
 //   0x82C47358/5C/60  stw r30, 0/4/8(r29=this+0xC)
 //                                       -> maTaskStack{begin,end,capEnd} = 0
-//                                          (the inlined IntVector ctor)
+//                                          (the inlined vector constructor)
 //   0x82C47364  bl Rea(r3=this+0x1C, r4=0)
 //                                       -> maStartWaitingQueue(0u); the r5 =
 //                                          &<1-byte stack temp> third argument is
@@ -287,7 +287,7 @@ namespace RealmcCore
 //                                           ; It has no observable effect, so no
 //                                           ; C++ source line corresponds to it.
 //   0x82C464DC  bl Re                       ; ~Allocator64(maStartWaitingQueue)
-//   0x82C464E0..510                         ; the inlined ~IntVector: when
+//   0x82C464E0..510                         ; the inlined ~vector: when
 //                                           ; mpBegin != 0, backend vtable +0xC
 //                                           ; Free(mpBegin, (mpCapEnd - mpBegin)
 //                                           ; * 4) -- CAPACITY bytes, console
@@ -298,11 +298,11 @@ namespace RealmcCore
 // the order the X360 runs it in. So the C++ body is just the filter release.
 //
 // FORMER CAVEAT, NOW CLOSED: when this body was written neither
-// RealmcCore::Allocator64 nor RealmcCore::IntVector declared a destructor, so the
+// RealmcCore::Allocator64 nor eastl::vector<int, allocator> declared a destructor, so the
 // compiler-emitted member teardown was trivial and the two heap blocks the X360
 // frees (the deque pages, page-pointer array, and task-stack buffer) were left allocated.
 // Both destructors now exist -- `~Allocator64` in RealmcAllocator64.h/.cpp (the
-// 0x82C45A10 body) and `~IntVector` inline in RealmcContainers.h (the teardown
+// 0x82C45A10 body) and `~vector` inline in RealmcContainers.h (the teardown
 // inlined at 0x82C464E0..510) -- so the implicit member teardown emitted here
 // releases both blocks, matching the X360. No change to the body below was
 // required; that is the point of expressing the teardown as member destructors.
@@ -326,7 +326,7 @@ MemcardState::~MemcardState()
 // @ 0x82C47328 was moved from scratchpad/waveL/parked/ into
 // RealmcMemcardState.cpp in wave N, once wave L's fix pass had landed its
 // prerequisites (`explicit Allocator64(unsigned int)` + `~Allocator64` in
-// RealmcAllocator64.{h,cpp}, `IntVector()` / `~IntVector()` in
+// RealmcAllocator64.{h,cpp}, `vector()` / `~vector()` in
 // RealmcContainers.h, and MessageFilter's class-scope sized `operator delete`
 // in RealmcCore.h). All 15 ledger functions of this TU now have bodies.
 // ===========================================================================

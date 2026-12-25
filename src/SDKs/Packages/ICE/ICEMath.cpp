@@ -141,21 +141,6 @@ Angle ATan(f32 lfX, f32 lfY)
 }
 
 // ===========================================================================
-// ConvertLensLengthToFovAngle (DWARF ICEMath.hpp:379; a header inline with no ARTIST symbol)
-//
-// Its one expansion is ICECameraMover::UpdateLens @0x8252E548: `lfs f2, flt_8207B1F8 ; bl ATan`
-// with the (clamped) lens length in f1 -- so the FOV angle is ATan(lens, 15.960001f). The word is
-// flt_8207B1F8 == 0x417F5C2A, which is exactly 12.0f * 1.33f rounded to float (the literal 15.96f
-// would be 0x417F5C29) -- consistent with the DWARF's LENS_BASE and ASPECT_X constants
-// (ICEMath.hpp :16 / :19), whose split the image does not show, so the product is used as read.
-// ===========================================================================
-Angle ConvertLensLengthToFovAngle(f32 lfLensLength)
-{
-    const f32 KF_LENS_BASE_TIMES_ASPECT = 15.960001f;   // flt_8207B1F8 == 0x417F5C2A
-    return ATan(lfLensLength, KF_LENS_BASE_TIMES_ASPECT);
-}
-
-// ===========================================================================
 // Sqrt
 //
 // Square root of a non-negative scalar. Both call sites (ICEController::ToBubble's
