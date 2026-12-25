@@ -22,11 +22,10 @@
 // The class-level race-car asserts keep their ARTIST locations (this unit's unity path,
 // or the header's path where the function is header-inline).
 //
-// The "STRM:" debug prints are unconditional -- the X360 asm for OnLoadComplete
-// (0x822C0450) and OnUnloadComplete (0x822A5518) calls the StrStreamBase operator<<
-// chain directly with no gxMessageFilterFlags load/test anywhere in either function
-// (the LegacySrc reference wraps them in a message-filter check, but that does not
-// match the ASM here and is not reproduced).
+// The "STRM:" debug prints are unconditional -- the X360 asm for OnLoadComplete (0x822C0450) and
+// OnUnloadComplete (0x822A5518) calls the StrStreamBase operator<< chain directly with no
+// gxMessageFilterFlags load/test anywhere in either function (a message-filter check does not match
+// the ASM here and is not reproduced).
 // ============================================================================
 
 namespace BrnWorld
@@ -44,8 +43,7 @@ CgsDev::Log::LogChannelOutput gRaceCarLogOutput;
 // caller -- the X360 always passes 1/true) and clear both per-car asset tables to 0,
 // then clear the two per-car bit sets. The X360 Construct asm zeroes maDesiredAssets
 // (0x12D8..0x1310) AND maLoadedAssets (0x1318..0x1350) AND mAddedEntries (0x1358) AND
-// mLoadedEntries (0x1360) -- the LegacySrc source does the bit-array clear via the
-// inlined BitArray::Construct(); on the committed BitArray that is UnSetAll().
+// mLoadedEntries (0x1360); on the committed BitArray the bit-array clear is UnSetAll().
 void RaceCarBaseComponentStreamer::Construct( s32 liPoolId, bool lbSlotPoolSystem, BrnResource::EAssetSet leAssetSet )
 {
     // BaseStreamer<8>::Construct( liPoolId, lbSlotPoolSystem, leAssetSet, lbAllowFailure ).
@@ -84,12 +82,11 @@ void RaceCarBaseComponentStreamer::Destruct()
     mLoadedEntries.UnSetAll();
 }
 
-// The base streamer's load/unload query hooks. The X360 ARTIST build did not emit a
-// standalone body for these in this TU (they are not in the boot-trace/X360 ledger --
-// the load/unload list selection is driven from the leaf streamers/base engine), but
-// the DecFIGS DWARF homes them in this .cpp (lines 89/108/123) and the LegacySrc
-// reference bodies them trivially. Reproduced here so the class vtable is complete and
-// links cleanly; behaviour matches the trivial LegacySrc bodies.
+// The base streamer's load/unload query hooks. The X360 ARTIST build did not emit a standalone body
+// for these in this TU (they are not in the boot-trace/X360 ledger -- the load/unload list
+// selection is driven from the leaf streamers/base engine), but the DecFIGS DWARF homes them in
+// this .cpp (lines 89/108/123). Reproduced here so the class vtable is complete and links cleanly;
+// the bodies are trivial.
 s32 RaceCarBaseComponentStreamer::QueryLoad( const StreamerTargetEntry* lpPotentialList, s32 liPotentialListLength )
 {
     (void)lpPotentialList;

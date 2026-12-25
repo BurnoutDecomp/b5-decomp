@@ -22,11 +22,10 @@
 // Marshal). Sibling of CArgumentList / CSchemaData / CSchemaAccess /
 // CConformanceList.
 //
-// Reconstructed from BURNOUT_X360_ARTIST.XEX. There is no reference source and
-// no DWARF for this TU; the SHAPE below is grounded purely on the X360 asm of
-// the four functions. These are Microsoft-XDK-style C-prefixed marshalling
-// classes, so the identifiers (CMarshaller, Initialize, Marshal, ...) are kept
-// verbatim per the naming convention's external/platform-API carve-out.
+// Reconstructed from BURNOUT_X360_ARTIST.XEX. There is no DWARF for this TU; the SHAPE below is
+// grounded purely on the X360 asm of the four functions. These are Microsoft-XDK-style C-prefixed
+// marshalling classes, so the identifiers (CMarshaller, Initialize, Marshal, ...) are kept verbatim
+// per the naming convention's external/platform-API carve-out.
 //
 // LAYOUT (X360-attested field offsets; the embedded objects' leading pointers
 // widen on the 64-bit host, so the absolute offsets below are the X360 form and

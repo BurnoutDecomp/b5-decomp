@@ -1,8 +1,8 @@
 // =====================================================================================
 // CTwoPassInfoList -- list bookkeeping for the WMV two-pass encoder's per-frame info.
 //
-// Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative. No
-// reference source and no DecFIGS DWARF hints exist for this TU.
+// Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative. No DecFIGS DWARF
+// hints exist for this TU.
 //
 //   CTwoPassInfoList::CTwoPassInfoList  @0x82AA0610
 //

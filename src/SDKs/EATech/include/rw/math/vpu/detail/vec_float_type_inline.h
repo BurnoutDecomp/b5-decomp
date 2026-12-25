@@ -3,9 +3,9 @@
 // rwmath rw/math/vpu/detail/vec_float_type_inline.h: the inline members of VecFloat, VecFloatRef<INDEX>
 // and VecFloatRefIndex declared in vec_float.h.
 //
-// Structure: LegacySrc EARenderWare rwmath 1.02.00 vpu/detail/vec_float_type_inline.h, in its order with
-// its signatures and statement layout (the DecFIGS DWARF places the same members on the same lines, +2..+4
-// from VecFloat::SetFloat :152 on). LegacySrc's copy is PS3 preprocessor output; each platform macro
+// Structure: the
+// DecFIGS DWARF places the members on their lines, +2..+4
+// from VecFloat::SetFloat :152 on. Each platform macro
 // expansion here is the Xenon one an ARTIST site attests:
 //   lane reads                 the lane read in place, no register copy (VecFloatRef<X>::GetFloat in
 //                              ColourSelection::GetUint32ColourFromVector4 0x824E8568: lfs 0(r31)).
@@ -34,12 +34,11 @@
 //   + - * /                    __vaddfp / __vsubfp / __vmulfp(a, b) / vrefp + two vnmsubfp/vmaddfp
 //                              refinements + __vmulfp(reciprocal, a), as the operator set
 //                              (detail/vec_float_operation_inline.h).
-// VecFloatRefIndex::SetFloat has no PS3 or ARTIST user; it keeps LegacySrc's text, which is
+// VecFloatRefIndex::SetFloat has no PS3 or ARTIST user; its text is
 // operator=(float)'s (attested above).
-// The SDK declares the members always_inline (LegacySrc, DecFIGS); __forceinline is its Xenon spelling, as
+// The SDK declares the members always_inline (DecFIGS); __forceinline is its Xenon spelling, as
 // for the operator set. VecFloatRefIndex::operator=(VecFloatRef<INDEX>) is a plain template in the SDK.
-// VecFloat has no user copy constructor or copy assignment: DecFIGS vec_float.h:56..72 declares neither
-// (LegacySrc 1.02.00 defines both).
+// VecFloat has no user copy constructor or copy assignment: DecFIGS vec_float.h:56..72 declares neither.
 
 #include "SDKs/EATech/include/rw/math/vpu/vec_float.h"
 #include "SDKs/EATech/include/rw/math/vpu/vector_intrinsic_operation.h"

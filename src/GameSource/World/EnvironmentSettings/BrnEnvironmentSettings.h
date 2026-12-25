@@ -20,8 +20,8 @@ struct VignetteData;
 // GameSource/World/EnvironmentSettings/BrnEnvironmentSettings.h
 //
 // Two BrnWorld::EnvironmentSettings namespace-scope helpers reconstructed from
-// BURNOUT_X360_ARTIST.XEX. There is no LegacySrc reference source / DecFIGS dwarfdump
-// for these, so the shape is taken from the X360 pseudocode + disassembly.
+// BURNOUT_X360_ARTIST.XEX. There is no DecFIGS dwarfdump for these, so the shape is taken from the
+// X360 pseudocode + disassembly.
 //
 //   FindKeyframeInds @ 0x827B0418 -- given an ascending array of keyframe time
 //       stamps and a query time, find the bracketing keyframe pair and the

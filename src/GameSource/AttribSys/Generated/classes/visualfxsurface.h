@@ -5,10 +5,10 @@
 // Reconstructed from BURNOUT_X360_ARTIST.XEX:
 //   Attrib::Gen::visualfxsurface::visualfxsurface @ 0x8227FC00
 //
-// class-sourced (no LegacySrc partial source / DWARF for this TU) — same generated-ctor
-// pattern as debrisparams/surfacelist. The X360 build inlines the generated accessor /
-// `using` API away, so the constructor is the only visualfxsurface function in the
-// ledger (minimal X360-faithful recon). Derives from Attrib::Instance.
+// class-sourced (no DWARF for this TU) — same generated-ctor pattern as debrisparams/surfacelist.
+// The X360 build inlines the generated accessor / `using` API away, so the constructor is the only
+// visualfxsurface function in the ledger (minimal X360-faithful recon). Derives from
+// Attrib::Instance.
 //
 // ⭐⭐ CORRECTED 2026-09-03 — THE ARGUMENT IS AN Attrib::RefSpec, NOT AN Attrib::Collection*.
 // This header declared `visualfxsurface(Collection*, void*)`. The asm says otherwise, and the

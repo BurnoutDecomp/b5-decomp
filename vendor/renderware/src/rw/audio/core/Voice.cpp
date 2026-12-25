@@ -3,9 +3,9 @@
 //
 // EARenderWare "rwaudio" mixing voice. Reconstructed from BURNOUT_X360_ARTIST.XEX; the
 // PowerPC asm is authoritative for every store, offset and side-effect (see the byte-layout
-// comment in rw/audio/core/Voice.h). No LegacySrc reference source and no DecFIGS DWARF exist for
-// this type. Each body is a store-for-store translation of the cited disassembly, with the
-// hand-rolled in-block sub-allocation restated through offsetof/sizeof/alignment.
+// comment in rw/audio/core/Voice.h). No DecFIGS DWARF exists for this type. Each body is a
+// store-for-store translation of the cited disassembly, with the hand-rolled in-block
+// sub-allocation restated through offsetof/sizeof/alignment.
 // =====================================================================================
 
 #include "rw/audio/core/Voice.h"

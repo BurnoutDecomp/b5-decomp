@@ -1,8 +1,8 @@
 // =====================================================================================
 // rw::movie::IVideoRenderer -- scalar deleting destructor.
 //
-// Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative. No
-// reference source and no DecFIGS DWARF hints exist for this TU.
+// Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative. No DecFIGS DWARF
+// hints exist for this TU.
 //
 //   rw::movie::IVideoRenderer::`scalar deleting destructor'  @0x827E9F00
 //

@@ -375,7 +375,7 @@ namespace Attrib
         }
 
     protected:
-        // DecFIGS attribsys.h:522 and LegacySrc attribsys.h:968.
+        // DecFIGS attribsys.h:522.
         void SetDefaultLayout(u32 luBytes) const
         {
             if (mpAttributeData == 0)

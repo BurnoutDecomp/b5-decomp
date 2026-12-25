@@ -10,11 +10,11 @@
 // once a frame (Update): a non-negative time is shown and the icon transitions in, a
 // negative time transitions it out.
 //
-// Class shape and member names from the reference declaration: derives from
-// FlaptIconComponent; mTimerField (the OnlineTimeOutTimerField typedef of
-// FlaptTimerFieldComponent), mfNewTime, mbNewTimeSet, mbActive. Offsets from the console
-// Construct / Update / SetTime stores (timer field +0x20, mfNewTime +0xA0, mbNewTimeSet
-// +0xA4, mbActive +0xA5); the host layout is pointer-widened, members are used by name.
+// Class shape and member names: derives from FlaptIconComponent; mTimerField (the
+// OnlineTimeOutTimerField typedef of FlaptTimerFieldComponent), mfNewTime, mbNewTimeSet, mbActive.
+// Offsets from the console Construct / Update / SetTime stores (timer field +0x20, mfNewTime +0xA0,
+// mbNewTimeSet +0xA4, mbActive +0xA5); the host layout is pointer-widened, members are used by
+// name.
 // ===================================================================================
 
 #include "types.hpp"

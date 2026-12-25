@@ -11,10 +11,9 @@
 //
 //     RealmcIface::GameInfo::GameInfo  @ 0x82B51940   (ctor from a source blob)
 //
-// There is no LegacySrc reference source and no DWARF for this TU, so the SHAPE below
-// is reconstructed purely from the X360 pseudocode + asm. `Realmc` is a vendor
-// library boundary, so its identifiers (RealmcIface, GameInfo) are preserved
-// verbatim per the naming convention.
+// There is no DWARF for this TU, so the SHAPE below is reconstructed purely from the X360
+// pseudocode + asm. `Realmc` is a vendor library boundary, so its identifiers (RealmcIface,
+// GameInfo) are preserved verbatim per the naming convention.
 //
 // LAYOUT (from asm -- the ctor memcpy's a 66-byte head from the source then
 // zero-stores one u16 and three u32 fields):

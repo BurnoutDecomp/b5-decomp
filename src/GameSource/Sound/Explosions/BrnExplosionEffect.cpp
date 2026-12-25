@@ -46,12 +46,11 @@ namespace Explosion
 // VoiceWrapper sub-object construction, here expressed as the member's default
 // construction in the initialiser list (matching the ctor's tail `bl`).
 //
-// FLAG (un-homed leaf members): the additional inlined leaf scalar zero-inits
-// (the two f32 at +0x1C/+0x20, the two s16 at +0x10/+0x12, and the word/byte
-// fields at +0x08/+0x0C/+0x30/+0x34) target ExplosionEffect's OWN leaf members,
-// whose names/types are un-homed (no DWARF, no LegacySrc source). They are
-// DECLARATION-ONLY (see header FLAG) and are NOT fabricated as named fields and
-// NOT raw-offset-hacked here; only the base + VoiceWrapper construction is bodied.
+// FLAG (un-homed leaf members): the additional inlined leaf scalar zero-inits (the two f32 at
+// +0x1C/+0x20, the two s16 at +0x10/+0x12, and the word/byte fields at +0x08/+0x0C/+0x30/+0x34)
+// target ExplosionEffect's OWN leaf members, whose names/types are un-homed (no DWARF). They are
+// DECLARATION-ONLY (see header FLAG) and are NOT fabricated as named fields and NOT
+// raw-offset-hacked here; only the base + VoiceWrapper construction is bodied.
 // ---------------------------------------------------------------------------
 // ARTIST 0x82F2F99C: {0x80000, "ExplosionEffect", BrnEffectObject, CreateObject}, registered by
 // its startup thunk through ClassTypeInfo<EffectObject>::AddToClassTypeInfoArray.

@@ -9,8 +9,7 @@
 //   BrnTraffic::HullRuntime::SetStoplineRed          @ 0x82706630
 //   BrnTraffic::HullRuntime::GetFirstParamInSection  @ 0x82706768
 //   BrnTraffic::HullRuntime::IsStoplineRed           @ 0x827068A0
-// plus Destruct, which ARTIST inlines everywhere and which is ported verbatim from the
-// LegacySrc body (references/.../BrnTrafficHullRuntime.cpp).
+// plus Destruct, which ARTIST inlines everywhere.
 // ============================================================================
 
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficHullRuntime.h"
@@ -42,9 +41,8 @@ void HullRuntime::Construct()
     mbPrepared = false;
 }
 
-// @ 0x82751438 -- seed the per-hull scratch from the streamed hull record. LegacySrc body
-// (BrnTrafficHullRuntime.cpp:60) matches the X360 loop for loop; the assert lines the XEX
-// bakes are 70 (lpHull) and 71 (mbPrepared == false).
+// @ 0x82751438 -- seed the per-hull scratch from the streamed hull record. The X360 loops; the
+// assert lines the XEX bakes are 70 (lpHull) and 71 (mbPrepared == false).
 void HullRuntime::Prepare(const Hull* lpHull, u16 luHull)
 {
     CGS_ASSERT_AT(lpHull != 0,
@@ -83,8 +81,8 @@ void HullRuntime::Release()
     mbPrepared = false;
 }
 
-// LegacySrc BrnTrafficHullRuntime.cpp -- assert-only; ARTIST inlines it to nothing in a
-// release-shaped build, which is why it has no ledger address.
+// Assert-only; ARTIST inlines it to nothing in a release-shaped build, which is why it has no
+// ledger address.
 void HullRuntime::Destruct()
 {
     CGS_ASSERT(mbPrepared == false, "mbPrepared == false");

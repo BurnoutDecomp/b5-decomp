@@ -12,9 +12,8 @@
 // AptArray) and the ctor initialises it, with the standard null-on-OOM guard.
 //
 // Only CreateArray is reconstructed here -- it is the helper the X360 ledger
-// attests for this TU. The reference's other Create* siblings are left out as an
-// honest minimal owning header rather than fabricated; add them as their owning
-// callers are reconstructed.
+// attests for this TU. The other Create* siblings are left out as an honest minimal owning header
+// rather than fabricated; add them as their owning callers are reconstructed.
 //
 // EA SDK identifiers kept verbatim (CXX_NAMING_CONVENTIONS external-API exception).
 // ===========================================================================

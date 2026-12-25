@@ -43,11 +43,10 @@ namespace BrnWorld
 
     // Per-race-car near-miss/contact/crash/takedown/check bookkeeping. The bodies below are
     // all inline template definitions (both the <4,7> and <4,8> instantiations force them via
-    // the explicit `template class` instantiations in BrnNearMissData.cpp). Member names and
-    // method const-ness follow DWARF (BrnNearMissData.h:132..138, cpp:44..545); the query
-    // loops re-test GetLength() each pass as in LegacySrc (ARTIST re-loads the count word and
-    // re-runs its Construct assert per iteration). The X360 addresses of each instantiation's
-    // copy are noted per method.
+    // the explicit `template class` instantiations in BrnNearMissData.cpp). Member names and method
+    // const-ness follow DWARF (BrnNearMissData.h:132..138, cpp:44..545); the query loops re-test
+    // GetLength() each pass (ARTIST re-loads the count word and re-runs its Construct assert per
+    // iteration). The X360 addresses of each instantiation's copy are noted per method.
     template <u32 A, u32 B>
     class NearMissData
     {
@@ -235,9 +234,9 @@ namespace BrnWorld
         }
 
         // AddNear -- append luEntityId to the current-frame near-section working list (cap A).
-        // The length<A guard silently drops the id when the working list is full. The LegacySrc
-        // AddNear body confirms there is NO assert here; the not-contained assert lives in the
-        // NearMissManager caller (AddNearRaceCar/AddNearTraffic). (DWARF cpp:212)
+        // The length<A guard silently drops the id when the working list is full. There is NO
+        // assert in AddNear; the not-contained assert lives in the NearMissManager caller
+        // (AddNearRaceCar/AddNearTraffic). (DWARF cpp:212)
         void AddNear(u32 luEntityId)
         {
             if (mauCurrentFrameNearTraffic.GetLength() < A) { mauCurrentFrameNearTraffic.Append(luEntityId); }
@@ -283,7 +282,7 @@ namespace BrnWorld
         // HasThereBeenARecentNearMiss -- <4,7> @0x822C8988. True iff the near-miss list is non-empty.
         bool HasThereBeenARecentNearMiss() const
         {
-            return maRecentTrafficNearMisses.GetLength() > 0;   // LegacySrc; subfic/subfe at 0x822C89CC
+            return maRecentTrafficNearMisses.GetLength() > 0;   // subfic/subfe at 0x822C89CC
         }
 
         // IsRecentNearMiss -- <4,7> @0x822E4AC8 / <4,8> @0x822E40F8.

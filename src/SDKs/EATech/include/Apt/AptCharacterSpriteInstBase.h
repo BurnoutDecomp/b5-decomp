@@ -17,8 +17,7 @@
 // also brings up the instance's property hash (the base mpProperties slot) and
 // wires that hash's __proto__ to the registered sprite class's prototype.
 //
-// NO LegacySrc source and NO DecFIGS DWARF exist for this class (only forward
-// declarations survive in the LegacySrc reference). SHAPE + BODIES are therefore
+// NO DecFIGS DWARF exists for this class. SHAPE + BODIES are therefore
 // reconstructed STRICTLY from the X360 ARTIST.XEX (the authoritative spine), like
 // the sibling X360-only Apt classes (AptCIHNone / AptPseudoDisplayList):
 //     AptCharacterSpriteInstBase::AptCharacterSpriteInstBase  @ 0x82AFF820
@@ -137,7 +136,7 @@ struct AptCharacterSpriteInstBase : public AptCharacterInst
     // @0x82AFE9E8 -- pre-teardown: forward to the embedded display list's
     // PreDestroy (release the placed children before the GC tears down). Vtable slot 1 of the sprite
     // family (0x82145FDC / FE4 hold 0x82AFE9E8; the animation leaf overrides it with 0x82AFE148 at
-    // 0x82145FEC); the reference declares it virtual (AptCharacterInst.h:390).
+    // 0x82145FEC); declared virtual.
     virtual void PreDestroy();
 
     // ---- packed clip-event handlers (the LOW 24 bits of mnClipActionFlags, x64) ----
@@ -153,7 +152,7 @@ struct AptCharacterSpriteInstBase : public AptCharacterInst
     // createEmptyMovieClip path): set/clear the render item's "created dynamic"
     // flag bit through the writable render item.
     void SetCreatedDynamic(bool bDynamic);          // @0x82AE4438
-    // The reference's AptCharacterSpriteInstBase::GetCreatedDynamic (AptCharacterInst.cpp:482): the render item's
-    // flag. ARTIST expands it in attachMovie (0x82B0D44C..0x82B0D4C8) and keeps the standalone copy 0x82AD5950.
+    // AptCharacterSpriteInstBase::GetCreatedDynamic: the render item's flag. ARTIST expands it in attachMovie
+    // (0x82B0D44C..0x82B0D4C8) and keeps the standalone copy 0x82AD5950.
     bool GetCreatedDynamic() const;
 };

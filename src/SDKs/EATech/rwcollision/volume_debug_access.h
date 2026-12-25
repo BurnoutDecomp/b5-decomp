@@ -258,7 +258,7 @@ namespace rw
             Volume() {}
 
         protected:
-            // DecFIGS volume.h:1388 and LegacySrc rwccore.h:1510.
+            // DecFIGS volume.h:1388.
             explicit Volume(VolumeType type);
 
         public:

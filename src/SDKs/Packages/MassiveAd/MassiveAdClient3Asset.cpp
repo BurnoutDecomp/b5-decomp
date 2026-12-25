@@ -18,11 +18,10 @@
 // ===========================================================================
 // MassiveAdClient3 -- CMassiveAsset.
 //
-// SHAPE and BODIES are reconstructed from BURNOUT_X360_ARTIST.XEX (there is no
-// reference source / DecFIGS for this vendor middleware). Stores are reproduced
-// member-for-member against the X360 disassembly; see MassiveAdClient3Asset.h
-// for the per-offset layout map and the list of BLOCKED bodies (RequestDownload
-// Binary / ReportImpressions / SendReport) left for a later ledger slice.
+// SHAPE and BODIES are reconstructed from BURNOUT_X360_ARTIST.XEX (there is no DecFIGS for this
+// vendor middleware). Stores are reproduced member-for-member against the X360 disassembly; see
+// MassiveAdClient3Asset.h for the per-offset layout map and the list of BLOCKED bodies
+// (RequestDownload Binary / ReportImpressions / SendReport) left for a later ledger slice.
 // ===========================================================================
 
 namespace MassiveAdClient3
@@ -456,10 +455,10 @@ int CMassiveAsset::ReportImpressions()
         CMassiveRecord* lpRecord =
             static_cast<CMassiveRecord*>(mRecordList.GetCurrData());
 
-        // No DWARF or reference body covers this subsystem (X360-only). ARTIST forms each
-        // impression's address once (addi r6,r31,0x20 at 0x82BDA9D4, r31,0x80 at 0x82BDAA00), reads
-        // +0x58 and +0x34 through it and passes the same register to SendReport.
-        // Primary impression accumulator (record + 0x20).
+        // No DWARF covers this subsystem (X360-only). ARTIST forms each impression's address once
+        // (addi r6,r31,0x20 at 0x82BDA9D4, r31,0x80 at 0x82BDAA00), reads +0x58 and +0x34 through
+        // it and passes the same register to SendReport. Primary impression accumulator (record +
+        // 0x20).
         CMassiveRecordImpression* lpImpression = &lpRecord->mImpression0;
         if (lpImpression->msField58 && lpImpression->mnField34 > 0)
             SendReport(lpRecord->mnField18, 1, lpImpression);

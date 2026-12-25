@@ -3,8 +3,8 @@
 // rw::audio::core::Delay plug-in and rw::audio::core::ReverbModel1 reverb.
 //
 // EARenderWare "rwaudio". Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is
-// authoritative for the stores, cursors and branches. LegacySrc delayline.h gives
-// the SampleBuffer interface and the delay and crossfade constants.
+// authoritative for the stores, cursors and branches. The SampleBuffer interface and the delay and
+// crossfade constants.
 //
 // The `_savegprlr_* / _restgprlr_*` calls in the pseudocode are the compiler's register
 // save/restore prologue/epilogue helpers -- not source-level calls -- so they are dropped.

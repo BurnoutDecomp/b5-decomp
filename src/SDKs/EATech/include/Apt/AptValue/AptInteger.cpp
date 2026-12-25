@@ -1,6 +1,6 @@
 // ===========================================================================
 // EATech Apt -- AptInteger out-of-line bodies. Reconstructed from the X360 ARTIST
-// (AptInteger::Create @0x82AE7D48, AptInteger::Destroy @0x82AD77C0) + the reference shape.
+// (AptInteger::Create @0x82AE7D48, AptInteger::Destroy @0x82AD77C0).
 // ===========================================================================
 
 #include "SDKs/EATech/include/Apt/AptValue/AptInteger.h"

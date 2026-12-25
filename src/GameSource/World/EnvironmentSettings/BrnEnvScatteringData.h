@@ -51,8 +51,8 @@ public:
     // over every float of the layout EXCEPT the +0x48 alignment pad, which the
     // guest never writes (see the body's banner). Matches the CloudsData 4-way form.
     // There is NO 2-way overload in BURNOUT_X360_ARTIST.XEX -- the only
-    // ScatteringData::SetToBlend symbol in the image is this one; the LegacySrc
-    // header's 2-way was inlined away or dropped, and nothing in the tree calls it.
+    // ScatteringData::SetToBlend symbol in the image is this one; a
+    // 2-way was inlined away or dropped, and nothing in the tree calls it.
     void SetToBlend( const ScatteringData& lValueA0, float lfWeightA0,
                      const ScatteringData& lValueA1, float lfWeightA1,
                      const ScatteringData& lValueB0, float lfWeightB0,

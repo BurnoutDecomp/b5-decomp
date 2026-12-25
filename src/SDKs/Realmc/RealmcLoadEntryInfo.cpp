@@ -7,8 +7,8 @@
 // ===========================================================================
 // RealmcIface::LoadEntryInfo -- reconstructed from BURNOUT_X360_ARTIST.XEX.
 //
-// No reference source / no DWARF: SHAPE and BODIES both come from the X360 asm. See
-// RealmcLoadEntryInfo.h for the layout and the store-order notes.
+// No DWARF: SHAPE and BODIES both come from the X360 asm. See RealmcLoadEntryInfo.h for the layout
+// and the store-order notes.
 // ===========================================================================
 
 namespace RealmcIface

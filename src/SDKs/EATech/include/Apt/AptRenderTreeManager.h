@@ -40,7 +40,7 @@ struct AptRenderTreeManager
     // AptRenderManagerItem holds as mppRootListHead).
     //
     // SHAPE reconstructed STRICTLY from the X360 ARTIST.XEX asm of the three
-    // owned methods (there is no LegacySrc source and no DWARF for this nested
+    // owned methods (there is no DWARF for this nested
     // type). Per the project x64 semantic-parity rule the cell is modelled by
     // NAMED members, not byte offsets (PC pointers are 8 bytes, so the PC layout
     // legitimately differs from the console's two dwords); the X360 offsets are
@@ -134,7 +134,7 @@ struct AptRenderTreeManager
     // Update_ItemNextSiblingChanged @0x82AE0A70 -- set the node's render item's
     //   manager next-sibling link to the node's display-list-next's render item.
     // Both take the update tick the callers load next to the manager (ARTIST r5: 0x82AEB0F0, 0x82AEE8C0, 0x82AEE8D4); the
-    // bodies do not read it (the reference's Update_ItemFirstChildChanged / Update_ItemNextSiblingChanged take
+    // bodies do not read it (Update_ItemFirstChildChanged / Update_ItemNextSiblingChanged take
     // nCurrentUpdateTick).
     void Update_ItemFirstChildChanged(AptCIH* pCIH, int nTick);
     void Update_ItemNextSiblingChanged(AptCIH* pCIH, int nTick);

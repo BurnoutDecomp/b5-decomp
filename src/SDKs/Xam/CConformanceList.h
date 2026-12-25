@@ -16,13 +16,11 @@
 // reached, and updates the wire value once it is known. Sibling of the
 // CArgumentList / CSchemaData / CSchemaAccess / CMarshaller marshalling classes.
 //
-// Reconstructed from BURNOUT_X360_ARTIST.XEX. There is no reference source and
-// no DWARF for this TU; the SHAPE below is grounded purely on the X360 asm of
-// the four functions (index math is a constant 16-byte stride off `this`, so
-// the object is exactly an array of 0x40 entries). These are Microsoft-XDK-style
-// C-prefixed marshalling classes, so the identifiers (CConformanceList,
-// AcquireConformanceInfo, ...) are kept verbatim per the naming convention's
-// external/platform-API carve-out.
+// Reconstructed from BURNOUT_X360_ARTIST.XEX. There is no DWARF for this TU; the SHAPE below is
+// grounded purely on the X360 asm of the four functions (index math is a constant 16-byte stride
+// off `this`, so the object is exactly an array of 0x40 entries). These are Microsoft-XDK-style
+// C-prefixed marshalling classes, so the identifiers (CConformanceList, AcquireConformanceInfo,
+// ...) are kept verbatim per the naming convention's external/platform-API carve-out.
 //
 // ENTRY (16-byte stride on X360; the mpData pointer widens on the 64-bit host):
 //     +0x00  muFlags  u32   status word:

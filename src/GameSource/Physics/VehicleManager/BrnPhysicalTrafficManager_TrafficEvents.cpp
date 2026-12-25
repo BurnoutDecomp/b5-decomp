@@ -17,8 +17,8 @@
 //   PhysicalTrafficManager::UpdateNetworkTrafficVehicle      @0x8261CBD0 ( 50)  DWARF :662
 //                                                            (bodied 2026-09-23, G34-D1)
 //
-// No LegacySrc source for any of these. ARTIST pseudocode + asm; DecFIGS DWARF for declaration
-// shape. Every signature below is read off the PROLOGUE, not the pseudocode.
+// ARTIST pseudocode + asm; DecFIGS DWARF for declaration shape. Every signature below is read off
+// the PROLOGUE, not the pseudocode.
 //
 // ---------------------------------------------------------------------------------------------
 // THE PIPELINE THIS RE-CONNECTS (both halves already existed; only the middle was missing):

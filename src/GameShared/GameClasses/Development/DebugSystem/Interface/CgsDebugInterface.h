@@ -24,16 +24,16 @@ namespace CgsDev
     {
         // The AUTOMATIC (stack-scoped) handle: set the is-automatic flag, then acquire the singleton
         // (ThreadSafeAquire asserts it and enters the debug section); the destructor releases it.
-        // Header-inline with the body statements in this order (LegacySrc CgsDebugInterface.h:136;
-        // ARTIST's out-of-line copy 0x821F1F20 stores the flag, stb @0x821F1F40, before the inlined
-        // ThreadSafeAquire, and DebugComponent::Register 0x828331E4 inlines it the same way).
+        // Header-inline with the body statements in this order (ARTIST's out-of-line copy 0x821F1F20
+        // stores the flag, stb @0x821F1F40, before the inlined ThreadSafeAquire, and
+        // DebugComponent::Register 0x828331E4 inlines it the same way).
         DebugInterface()
         {
             mbIsAutomaticClass = true;
             mpDebugManager = DebugManager::ThreadSafeAquire();
         }
 
-        // LegacySrc CgsDebugInterface.h:143: the flag, then the borrowed manager.
+        // The flag, then the borrowed manager.
         explicit DebugInterface(DebugManager* lpDebugManager)
         {
             mbIsAutomaticClass = false;

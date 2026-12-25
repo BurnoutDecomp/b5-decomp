@@ -11,9 +11,8 @@
 //     RealmcIface::MemcardInterface::`vector deleting destructor' @ 0x82B51BB8
 //     RealmcIface::MemcardInterface::CreateInstance     @ 0x82B52BF8  (static factory)
 //
-// No LegacySrc reference source and no DWARF exist for this TU; the SHAPE below is
-// reconstructed purely from the X360 pseudocode + asm. `Realmc` is a vendor
-// library boundary, so its identifiers (RealmcIface, MemcardInterface,
+// No DWARF exists for this TU; the SHAPE below is reconstructed purely from the X360 pseudocode +
+// asm. `Realmc` is a vendor library boundary, so its identifiers (RealmcIface, MemcardInterface,
 // CreateInstance) are preserved verbatim per the naming convention.
 //
 // This class was previously modelled minimally, consumer-side, inside

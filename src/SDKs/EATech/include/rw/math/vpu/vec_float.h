@@ -175,7 +175,7 @@ namespace vpu
     };
 
     // Free GetFloat() overloads (the SDK's uniform "read the scalar out of anything"
-    // helper). Kept inline here, as in the LegacySrc source.
+    // helper). Kept inline here.
     template<VectorAxis AXIS>
     inline float GetFloat(const VecFloatRef<AXIS>& v) { return v.GetFloat(); }
     inline float GetFloat(const VecFloatRefIndex& v)  { return v.GetFloat(); }

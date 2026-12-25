@@ -10,7 +10,7 @@
 // monitor) or a graph (RenderPerformanceGraph: the monitors plotted as stacked bars over a %-budget
 // scale). The per-monitor rows/bars are emitted by ReportMonitors walking the PerfMonGpu registry and
 // calling back into RenderTableCallback / RenderGraphCallback. Recovered from the DecFIGS DWARF
-// (Development/PerfMon/DebugComponent/CgsDebugComponentPerfMonGpu.h) + the LegacySrc partial header.
+// (Development/PerfMon/DebugComponent/CgsDebugComponentPerfMonGpu.h).
 //
 // Reconstructed from BURNOUT_X360_ARTIST.XEX:
 //   GetName @ 0x828177F0 -> "GPU Monitors"; GetPath @ 0x82817800 -> "Core/Debug/Performance".

@@ -2513,9 +2513,9 @@ namespace BrnGui
             break;
         }
 
-        // GUI 44 GuiEventNetworkDisconnected: the local player is marked disconnected, the
-        // +0x4B50 byte (mbIsConnectedToNetwork in the reference member run) drops, the params mirror's
-        // security goes back to public and the friends-panel branch mirror is cleared.
+        // GUI 44 GuiEventNetworkDisconnected: the local player is marked disconnected, the +0x4B50
+        // byte (mbIsConnectedToNetwork) drops, the params mirror's security goes back to public and
+        // the friends-panel branch mirror is cleared.
         case 44:
             maOnlinePlayerDisconnected[mGuiPlayerInfo.mePlayerActiveRaceCarIndex] = true;   // stbx 1, +0xB84C + idx, unchecked (0x8250F008)
             mbRoadRuleFriendScoresAvailable = false;                       // stb 0,  +0x4B50

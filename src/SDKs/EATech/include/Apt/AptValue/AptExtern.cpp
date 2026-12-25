@@ -1,6 +1,6 @@
 // ===========================================================================
 // EATech Apt -- AptExtern out-of-line bodies. Reconstructed STRICTLY from the
-// X360 ARTIST.XEX (no LegacySrc source / no DecFIGS DWARF exist for this class):
+// X360 ARTIST.XEX (no DecFIGS DWARF exists for this class):
 //     AptExtern::AptExtern       @ 0x82AE63D8
 //     AptExtern::objectMemberSet @ 0x82AF95F8
 //

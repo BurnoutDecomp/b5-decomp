@@ -81,8 +81,7 @@ namespace Events
     {
     public:
         // DWARF CgsResourceIOEvents.h:129 (the PS3 _compile dump names the three flags
-        // lbLiveUpdateReplace / lbAllowFailiure / lbUseHDCache); body as LegacySrc :1449, which predates
-        // the HD-cache flag.
+        // lbLiveUpdateReplace / lbAllowFailiure / lbUseHDCache).
         void Construct(CgsModule::BaseEventReceiverQueue* lpUser, s32 liEventId, const char* lpcFileName,
                        s32 liPoolId, bool lbLiveUpdateReplace, bool lbAllowFailiure, bool lbUseHDCache)
         {
@@ -346,7 +345,7 @@ namespace Events
     // ID members of derived requests are 8-byte aligned, so this base occupies 12 bytes.
     struct PoolEvent : public CgsModule::Event
     {
-        // DWARF CgsResourceIOEvents.h:228-247, bodies as LegacySrc CgsResourceIOEvents.h:1507-1552.
+        // DWARF CgsResourceIOEvents.h:228-247.
         void Construct(CgsModule::BaseEventReceiverQueue* lpUser, s32 liEventId, s32 liPoolId)
         {
             SetUser(lpUser);
@@ -574,9 +573,9 @@ namespace Events
     // records occupy 24 bytes: pointer widening consumes the old header alignment gap.
     struct AcquireResourceRequest : public PoolEvent
     {
-        // DWARF CgsResourceIOEvents.h:322 / :329, bodies as LegacySrc :1578 / :1589 (the LegacySrc
-        // name-overload's filtered debug print is absent from ARTIST's inlined copies, e.g.
-        // GameDataModule::ProcessGetPVSRequest 0x82670940..0x82670980).
+        // DWARF CgsResourceIOEvents.h:322 / :329 (the name-overload's filtered debug print is
+        // absent from ARTIST's inlined copies, e.g. GameDataModule::ProcessGetPVSRequest
+        // 0x82670940..0x82670980).
         void Construct(CgsModule::BaseEventReceiverQueue* lpUser, s32 liEventId, s32 liPoolId, ID lResourceId)
         {
             PoolEvent::Construct(lpUser, liEventId, liPoolId);

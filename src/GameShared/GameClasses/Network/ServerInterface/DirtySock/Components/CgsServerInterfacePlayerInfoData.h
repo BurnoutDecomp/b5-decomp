@@ -16,8 +16,8 @@ struct LobbyApiUserT;   // DirtySDK lobby user record (lobbyapi.h)
 // id/rank/locality, the converted player-info + hardware flag sets, etc.).
 // Derives from ServerInterfaceStructureInterface (vptr-only polymorphic base).
 //
-// LAYOUT (console offsets from SerialiseFromUser's stores; member names and order
-// follow the reference declaration, each field matched to the lobby user field it
+// LAYOUT (console offsets from SerialiseFromUser's stores;
+// each field matched to the lobby user field it
 // is filled from):
 //   +0x00  vptr
 //   +0x04  macName[16]            <- user name

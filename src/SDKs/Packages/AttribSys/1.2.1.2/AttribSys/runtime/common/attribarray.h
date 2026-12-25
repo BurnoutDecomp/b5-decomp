@@ -29,10 +29,9 @@
 namespace Attrib
 {
     // The per-element handler AttribSys reference arrays dispatch through. DWARF
-    // (references/DecFIGS/dwarfdump/.../attribsys.h:3689) + LegacySrc v1.0.8.5 source
-    // (attribsys.h:256) attest the vtable. In v1.2.1.2 a virtual destructor precedes the
-    // four handler virtuals; ~Array invokes the slot at byte offset 0x10, which with the
-    // destructor at slot 0 is Release(void*), the reference-element releaser.
+    // (references/DecFIGS/dwarfdump/.../attribsys.h:3689) attests the vtable. In v1.2.1.2 a virtual
+    // destructor precedes the four handler virtuals; ~Array invokes the slot at byte offset 0x10,
+    // which with the destructor at slot 0 is Release(void*), the reference-element releaser.
     class ITypeHandler
     {
     public:
@@ -43,19 +42,17 @@ namespace Attrib
         virtual void  Release(void* lpObj) = 0; // vtbl +0x10  (~Array's per-element call)
     };
 
-    // AttribSys schema type descriptor. DWARF (attribsys.h:521) + LegacySrc v1.0.8.5 source
-    // (attribsys.h:758) name the fields mType/mName/mSize/mIndex/mHandler. ~Array (v1.2.1.2)
-    // reads the handler at TypeDesc+0x14 (asm lwz r28,0x14) -- one dword past where the five
-    // 4-byte fields sit in the older source, so a 4-byte reserved slot precedes mHandler in
-    // this XEX's layout. The handler offset is the X360-attested value; only mHandler is
-    // touched by this batch (the rest is recorded for future TypeDesc TUs).
-    // CORRECTED (attrib-sdk wave 2026-07-27): the earlier model split the type
-    // key into {u32 mType, u32 mReserved10} -- the "reserved" slot was the
-    // other half of the 64-BIT type key (DWARF attribsys.h:702 members
-    // :724-728: mType is Attribute::Type == the hash64 of the reflection type
-    // name; the schema Definition mType fields carry the same full-width
-    // values). X360 layout {u64 mType @0, mName @8, mSize @12, mIndex @16,
-    // mHandler @20} -- the attested +0x14 handler offset is unchanged.
+    // AttribSys schema type descriptor. DWARF (attribsys.h:521) names the fields
+    // mType/mName/mSize/mIndex/mHandler. ~Array (v1.2.1.2) reads the handler at TypeDesc+0x14 (asm
+    // lwz r28,0x14) -- one dword past where the five 4-byte fields would end, so a 4-byte reserved
+    // slot precedes mHandler in this XEX's layout. The handler offset is the X360-attested value;
+    // only mHandler is touched by this batch (the rest is recorded for future TypeDesc TUs).
+    // CORRECTED (attrib-sdk wave 2026-07-27): the earlier model split the type key into {u32 mType,
+    // u32 mReserved10} -- the "reserved" slot was the other half of the 64-BIT type key (DWARF
+    // attribsys.h:702 members :724-728: mType is Attribute::Type == the hash64 of the reflection
+    // type name; the schema Definition mType fields carry the same full-width values). X360 layout
+    // {u64 mType @0, mName @8, mSize @12, mIndex @16, mHandler @20} -- the attested +0x14 handler
+    // offset is unchanged.
     struct TypeDesc
     {
         u64           mType;     // +0x00  64-bit type key (hash64 of the type name)

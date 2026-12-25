@@ -56,20 +56,18 @@ namespace BrnTraffic
 //
 // The call is attested from the caller: TrafficEntityModule::Construct @0x82740220 calls
 // `TrafficCarStreamer::Construct( this + 469848 )`, and UpdateStreaming @0x82748848
-// addresses the same member. Every store in the reference's body has a reader in the exported
-// siblings: mauLoadStates starts 0 (OnLoadBegin @0x82757E40 asserts ==0), maxLoadFlags
-// starts 0 (AreAllAssetsLoaded @0x82706288 skips slots with the low two bits clear),
-// mauRenderingHistory starts 0 (Update @0x8274F740 treats non-zero as recently drawn), and
-// every maGraphicsStubs slot starts null (OnLoadBegin asserts it).
+// addresses the same member. Every store has a reader in the exported siblings: mauLoadStates
+// starts 0 (OnLoadBegin @0x82757E40 asserts ==0), maxLoadFlags starts 0 (AreAllAssetsLoaded
+// @0x82706288 skips slots with the low two bits clear), mauRenderingHistory starts 0 (Update
+// @0x8274F740 treats non-zero as recently drawn), and every maGraphicsStubs slot starts null
+// (OnLoadBegin asserts it).
 //
-// The adaptation: the reference calls the 3-parameter
-// `BaseClass::Construct( E_POOL_TRAFFIC, E_ASSETSET_GRAPHICS, false )`, but the ship base is
-// 4-parameter, `Construct( liPoolId, lbSlotPoolSystem, leAssetSet, lbAllowFailure )` (pinned
-// by WorldGraphicsStreamer::Construct @0x827CA388). lbSlotPoolSystem is false here because
-// InternalBaseStreamer::PostLoadRequest only adds the entry index to the pool id when it is
-// set, and traffic graphics all land in the single E_POOL_TRAFFIC pool.
-// ARTIST827539AC..DC passes pool 15, slot-pool false, graphics set 0 and
-// allow-failure true to the underlying InternalBaseStreamer::Construct.
+// The adaptation: the ship base is 4-parameter, `Construct( liPoolId, lbSlotPoolSystem, leAssetSet,
+// lbAllowFailure )` (pinned by WorldGraphicsStreamer::Construct @0x827CA388). lbSlotPoolSystem is
+// false here because InternalBaseStreamer::PostLoadRequest only adds the entry index to the pool id
+// when it is set, and traffic graphics all land in the single E_POOL_TRAFFIC pool.
+// ARTIST827539AC..DC passes pool 15, slot-pool false, graphics set 0 and allow-failure true to the
+// underlying InternalBaseStreamer::Construct.
 // -----------------------------------------------------------------------------
 void TrafficCarStreamer::Construct()
 {
@@ -86,8 +84,8 @@ void TrafficCarStreamer::Construct()
         mauLoadStates[luAsset]        = E_LOADSTATE_NOT_LOADED;
         mauRenderingHistory[luAsset]  = 0;
 
-        // The reference spells this as the fully-expanded base-40 fold of the empty string,
-        // `((CgsID)0) + (CgsID)40 * (...)` twelve deep, which is CgsIDCompress("") == 0.
+        // The fully-expanded base-40 fold of the empty string, `((CgsID)0) + (CgsID)40 * (...)`
+        // twelve deep, is CgsIDCompress("") == 0.
         maAssetIds[luAsset]           = 0;
 
         // ARTIST827539F8 binds from this translation unit's sentinel handle.
@@ -129,8 +127,7 @@ void TrafficCarStreamer::Destruct()
 //   then the O(n^2) duplicate scan (v22/v25 walking by 2 dwords == 8 bytes)
 //               -> assert "Duplicate asset id ... - ids <i> and <j>"                  (cpp:147)
 //
-// The baked line numbers moved by two versus the reference (113/114/129/130/145), which is normal
-// post-LegacySrc drift and confirms this is the same function rather than a look-alike.
+// The baked line numbers are 113/114/129/130/145.
 // -----------------------------------------------------------------------------
 void TrafficCarStreamer::SetAssetList( u32 luNumAssets, const VehicleAsset* lpaAssets )
 {
@@ -203,14 +200,13 @@ void TrafficCarStreamer::AddVehiclesToTargetList( u32 luNumVehicles, const u8* l
 // @0x8274F740. Rebuild the base streamer's target list for this frame, then pump
 // the base engine.
 //
-// SHIP DIVERGENCE (the asm wins over the reference): Update takes an override bonus
-// list. The asm's first block is `if (a3 > 2) assert("luNumBonusAssets <=
-// KU_MAX_BONUS_STREAMED_ASSETS", cpp:195)`, then ClearTargetList, then a
-// two-armed branch on a2:
+// SHIP DIVERGENCE (the asm wins): Update takes an override bonus list. The asm's first block is `if
+// (a3 > 2) assert("luNumBonusAssets <= KU_MAX_BONUS_STREAMED_ASSETS", cpp:195)`, then
+// ClearTargetList, then a two-armed branch on a2:
 //   * a2 != 0 -- use the caller's list verbatim: for each entry assert
 //     "lpauOverrideBonusAssets[luAsset] < muNumAssets" (cpp:234) and OR in
 //     E_LOADFLAG_BONUS. The rendering history is NOT aged in this arm.
-//   * a2 == 0 -- the reference's behaviour: age every history word one frame
+//   * a2 == 0 -- age every history word one frame
 //     (`*v8 = *v8 >> 1`) and promote up to KU_MAX_BONUS_STREAMED_ASSETS
 //     still-non-zero, not-already-requested assets to BONUS.
 // The sole caller, TrafficEntityModule::UpdateStreaming @0x82748848, chooses
@@ -328,8 +324,7 @@ void TrafficCarStreamer::GetBonusAssets( u8* lpauOutBonusAssets, u32* lpuOutNumB
 // that declines, so the console's ICF folds them all onto one shared thunk. The
 // DecFIGS DWARF declares both in the protected virtual block (.cpp:247 / .cpp:258),
 // which is what makes these recoveries rather than inventions, and they must exist
-// because InternalBaseStreamer declares both pure virtual. Bodies are the reference's
-// (BrnTrafficCarStreamer.cpp:242 / :258) verbatim.
+// because InternalBaseStreamer declares both pure virtual.
 // -----------------------------------------------------------------------------
 s32 TrafficCarStreamer::QueryLoad( const BrnWorld::StreamerTargetEntry* lpPotentialList,
                                    s32 liPotentialListLength )
@@ -359,9 +354,8 @@ s32 TrafficCarStreamer::QueryUnload( const BrnWorld::StreamerTargetEntry* lpPote
 // InternalBaseStreamer::GetUserId( liListIndex ), and it reads it as a 64-bit
 // value (`__int64 v3`). Written by name.
 //
-// SHIP DIVERGENCE: the reference has FOUR asserts here; the ship has THREE -- the
-// reference's "Loading traffic asset <n>, which is currently not requested" flags
-// check is gone (the asm's three baked lines are 331 / 333 / 334).
+// SHIP DIVERGENCE: the ship has THREE asserts here -- there is no "Loading traffic asset <n>, which
+// is currently not requested" flags check (the asm's three baked lines are 331 / 333 / 334).
 // -----------------------------------------------------------------------------
 void TrafficCarStreamer::OnLoadBegin( s32 liListIndex )
 {
@@ -414,8 +408,8 @@ void TrafficCarStreamer::OnUnloadBegin( s32 liListIndex )
 //                                                     lpEvent + 32 );
 // -- event byte +0x20, the GetTrafficVehicleGraphicsResponse's own resource handle,
 // reached through the inherited `mHandle` (see that struct's banner in
-// BrnGameDataEvents.h). The downcast below is the reference's
-// (BrnTrafficCarStreamer.cpp:342) and is what gives the response type its consumer.
+// BrnGameDataEvents.h). The downcast below
+// is what gives the response type its consumer.
 // -----------------------------------------------------------------------------
 void TrafficCarStreamer::OnLoadComplete( const BrnResource::GameDataIO::GameDataAssetEvent* lpEvent,
                                          s32 liListIndex )

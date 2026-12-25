@@ -201,11 +201,10 @@ int AptActionInterpreter::doFSCommand(const char* pUrl, const char* pArgs)
 }
 
 // ---------------------------------------------------------------------------
-// _getNameString @0x82AF7400 -- the reference's file-local recursive path builder (AptActionInterpreter.cpp:2008,
-// NameStringType Slash / Dot): the walk getName @0x82AF75C8 (Dot) and getName2 @0x82AF7540 (Slash) share. ARTIST
-// keeps it out of line (called at 0x82AF7588 / 0x82AF7614, recursing at 0x82AF749C) with the instance walk
-// `GetCharacterInst()->GetNativeHash()` inline (lwz 0x20, lwz 0xC at 0x82AF751C). The reference's asserts are not
-// in ARTIST's body.
+// _getNameString @0x82AF7400 -- the file-local recursive path builder (NameStringType Slash / Dot): the walk
+// getName @0x82AF75C8 (Dot) and getName2 @0x82AF7540 (Slash) share. ARTIST keeps it out of line (called at
+// 0x82AF7588 / 0x82AF7614, recursing at 0x82AF749C) with the instance walk `GetCharacterInst()->GetNativeHash()`
+// inline (lwz 0x20, lwz 0xC at 0x82AF751C). Asserts are not in ARTIST's body.
 // ---------------------------------------------------------------------------
 enum NameStringType { NameString_Slash, NameString_Dot };
 static void _getNameString(AptCIH* pContext, EAStringC& sBuf, NameStringType eNameStringType)
@@ -285,14 +284,14 @@ AptValue* AptActionInterpreter::getObject(AptValue* pScope, AptValue* pTarget, c
         return pScope;   // empty path -> the scope value itself (console returns the a1 it was handed)
 
     EAStringC  leaf;
-    AptValue*  pContext;   // uninitialised, as the reference writes it (AptActionInterpreter.cpp:989)
+    AptValue*  pContext;   // uninitialised
     // console sub_82B02F80(a1=scope, a2=target, a3=name, a4=&ctx, a5=&leaf): the parser
     // is a pure (scope, target) resolver -- the X360 reaches it with r3 == the SCOPE
     // value (it collapses scope == the implicit `this`), so pass pScope, not `this`.
     getContext(pScope, pTarget, pName, &pContext, leaf);
 
-    // The reference (:993) accepts the child when its object-ness virtual (vtbl +0xC, ContainsNativeHashVirtual) answers
-    // true (ARTIST 0x82B07F7C..0x82B07F88 `lwz r11,0xc(r11) ; bctrl ; clrlwi.`) and ends in `return NULL`.
+    // The child is accepted when its object-ness virtual (vtbl +0xC, ContainsNativeHashVirtual) answers true (ARTIST
+    // 0x82B07F7C..0x82B07F88 `lwz r11,0xc(r11) ; bctrl ; clrlwi.`), and the walk ends in `return NULL`.
     if (pContext)
     {
         AptValue* pChild = pContext->findChild(&leaf, pTarget);   // findChild @0x82B01298 (AptValueFindChild.cpp)

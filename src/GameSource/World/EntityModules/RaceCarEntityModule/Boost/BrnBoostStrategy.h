@@ -17,8 +17,7 @@
 //      offset named below.
 //   2. DecFIGS DWARF (references/DecFIGS/dwarfdump/.../BrnBoostStrategy.h) --
 //      member NAMES/types/order, virtual/const, and vtable declaration order.
-//   3. LegacySrc BrnBoostStrategy.h -- style/idiom + the mBoostVaultKey prior
-//      for the dead pad region (see maPad0).
+//   3. The mBoostVaultKey prior for the dead pad region (see maPad0).
 //
 // LAYOUT (console == host for every named member; asserted in _AssertLayout):
 //   The only pointer in the object is the vptr, and the class is 16-aligned
@@ -135,8 +134,8 @@ const f32 KF_MIN_BOOST_TIME              = 1.25f;   // h:49  0x820147F8
 class BoostStrategy
 {
 public:
-    // LegacySrc-attested friendship (the debug component pokes the tuning
-    // members directly). Friendship is not DWARF-visible; harmless if unused.
+    // Friendship (the debug component pokes the tuning members directly). Friendship is not
+    // DWARF-visible; harmless if unused.
     friend class BoostDebugComponent;
 
     // -- vtable slot 0 --  @0x822A5C48. Resets the runtime state block
@@ -399,11 +398,10 @@ protected:
     // (Console +0x04..+0x0F is compiler alignment padding -- see the LAYOUT
     // note in the header comment; never read or written by ANY Boost-family
     // X360 function, verified across every ledgered BoostStrategy/BoostBurnout/
-    // BoostManager body. LegacySrc's first data member `Attrib::Key
-    // mBoostVaultKey;` was REMOVED by retail: the subclass Prepares still
-    // build that key (ConvertI64ToA + Attrib::StringToKey) but hand it
-    // straight to the boostparamsasset ctor instead of caching it in a
-    // member, so this class needs no storage for it. Do NOT re-add it.)
+    // BoostManager body. Retail has no `Attrib::Key mBoostVaultKey;` data member: the subclass
+    // Prepares still build that key (ConvertI64ToA + Attrib::StringToKey) but hand it straight to
+    // the boostparamsasset ctor instead of caching it in a member, so this class needs no storage
+    // for it. Do NOT re-add it.)
     //
     // CORRECTED 2026-08-06 -- this note used to say the subclass Prepares pass
     // that key "to a boostparamsasset ctor that ignores it". THAT IS FALSE, and

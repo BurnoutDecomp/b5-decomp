@@ -4,8 +4,8 @@
 
 // ===========================================================================
 // XAUDIO::CRoutedVoice -- bodies reconstructed from BURNOUT_X360_ARTIST.XEX.
-// See XAudioRoutedVoice.h for the layout and asm notes. No reference source and
-// no DWARF exist for this TU; the PowerPC asm is authoritative.
+// See XAudioRoutedVoice.h for the layout and asm notes. No DWARF exists for this TU; the PowerPC
+// asm is authoritative.
 //
 // This wave lands the two self-contained members. The remaining CRoutedVoice
 // methods depend on collaborators this build has not yet homed and are left for

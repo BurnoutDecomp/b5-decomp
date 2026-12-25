@@ -91,9 +91,8 @@ const char* FxEffect::GetTypeName() const
 // 0x50 = 80 bytes, base +0x38), reused BY NAME from the minimal VoiceWrapper home.
 //
 // FLAG (un-homed leaf members): the additional inlined leaf scalar zero-inits target
-// FxEffect's OWN leaf members. Names/types are un-homed (no DWARF, no LegacySrc
-// source). They are DECLARATION-ONLY (see header FLAG) and are NOT fabricated as
-// named fields and NOT raw-offset-hacked here.
+// FxEffect's OWN leaf members. Names/types are un-homed (no DWARF). They are DECLARATION-ONLY (see
+// header FLAG) and are NOT fabricated as named fields and NOT raw-offset-hacked here.
 // ---------------------------------------------------------------------------
 FxEffect::FxEffect()
     : BrnEffectObject()   // installs the base vptrs + zero-inits the base members (BY NAME)

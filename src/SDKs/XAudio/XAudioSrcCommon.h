@@ -14,14 +14,12 @@
 // (XAudioSrcDouble) include this header so the layout is defined exactly once
 // (the two TUs previously each defined an incompatible fork of these types).
 //
-// There is no reference source and no DWARF for these TUs, so the SHAPE below
-// is reconstructed purely from the X360 asm of the resampler kernels (pure
-// scalar, no VMX). Field offsets are documented as the attested X360 32-bit
-// layout; on the host's 64-bit pointer width the post-pointer offsets shift, so
-// _AssertLayout() below pins only pointer-invariant ordering/spacing facts.
-// `XAUDIO` is an external middleware boundary, so its API identifiers
-// (`XAUDIOSRCHDR`, `SHORTLE`) are preserved verbatim; reconstructed members use
-// the project Hungarian.
+// There is no DWARF for these TUs, so the SHAPE below is reconstructed purely from the X360 asm of
+// the resampler kernels (pure scalar, no VMX). Field offsets are documented as the attested X360
+// 32-bit layout; on the host's 64-bit pointer width the post-pointer offsets shift, so
+// _AssertLayout() below pins only pointer-invariant ordering/spacing facts. `XAUDIO` is an external
+// middleware boundary, so its API identifiers (`XAUDIOSRCHDR`, `SHORTLE`) are preserved verbatim;
+// reconstructed members use the project Hungarian.
 // ===========================================================================
 
 #include "types.hpp"

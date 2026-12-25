@@ -11,9 +11,9 @@
 // RealmcCore::IMessageProcessor's +0x04 slot: the thunk swaps its two
 // arguments so the processor becomes `this` and tail-calls that slot.
 //
-// There is no LegacySrc reference source and no DWARF for this TU, so the SHAPE below
-// is reconstructed purely from the console pseudocode + asm. `Realmc` is a vendor
-// library boundary, so its identifiers are preserved verbatim.
+// There is no DWARF for this TU, so the SHAPE below is reconstructed purely from the console
+// pseudocode + asm. `Realmc` is a vendor library boundary, so its identifiers are preserved
+// verbatim.
 //
 // LAYOUT: the deleting destructor frees 16 bytes through the backend. The
 // Message base is 8 bytes (vtable + refcount), so the class carries 2 own 4-byte words from +0x08. No constructor

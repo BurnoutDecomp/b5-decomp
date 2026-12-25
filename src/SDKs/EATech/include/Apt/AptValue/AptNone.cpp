@@ -1,6 +1,6 @@
 // ===========================================================================
-// EATech Apt -- AptNone out-of-line body. Reconstructed from the X360 ARTIST
-// (AptNone::AptNone @0x82AE62C8) + the reference shape.
+// EATech Apt -- AptNone out-of-line body. Reconstructed from the X360 ARTIST (AptNone::AptNone
+// @0x82AE62C8).
 //
 // X360 @0x82AE62C8 (store-for-store):
 //     sub_82AE3000(this, 3);          // AptValueNoGC base ctor, eType = AptVFT_None

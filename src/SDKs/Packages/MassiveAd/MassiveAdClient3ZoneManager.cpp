@@ -25,10 +25,9 @@ extern unsigned int CompareStrings(const char* pcA, const char* pcB);
 // ===========================================================================
 // MassiveAdClient3 -- CMassiveZoneManager.
 //
-// SHAPE and BODIES are reconstructed from BURNOUT_X360_ARTIST.XEX (there is no
-// reference source / DecFIGS for this vendor middleware). Stores are reproduced
-// member-for-member against the X360 disassembly; see MassiveAdClient3ZoneManager.h
-// for the per-offset layout map.
+// SHAPE and BODIES are reconstructed from BURNOUT_X360_ARTIST.XEX (there is no DecFIGS for this
+// vendor middleware). Stores are reproduced member-for-member against the X360 disassembly; see
+// MassiveAdClient3ZoneManager.h for the per-offset layout map.
 //
 // The TU is now COMPLETE -- the four bodies that were previously blocked on
 // un-homed collaborators (CreateImpUpdateReque / HandleResponse / Tick /

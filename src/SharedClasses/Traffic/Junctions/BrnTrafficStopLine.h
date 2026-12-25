@@ -20,9 +20,8 @@
 // value, the on-disk packing the stop-line records use for their lane parameter.
 //
 // The record is one u16:
-//   * reference references/LegacySrc/BrnEntityModuleUnity/SharedClasses/Traffic/Junctions/
-//     BrnTrafficStopLine.h -- `uint16_t muParamFixed;` plus the compile-time
-//     `sizeof( StopLine ) == 2` check, and the four inline accessors below;
+//   * `uint16_t muParamFixed;` plus the compile-time `sizeof( StopLine ) == 2` check, and the four
+//     inline accessors below;
 //   * PS3 DWARF SharedClasses/Traffic/Junctions/BrnTrafficStopLine.h -- the retail
 //     type carries the same single private uint16_t muParamFixed at :74;
 //   * X360 Hull::GetStopLine @0x82705C20 indexes `mpaStopLines + 2*luIndex`

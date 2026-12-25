@@ -2,10 +2,9 @@
 
 // rwmath 1.02.00 rw/math/vpu/detail/matrix33_operation_platform_inline.h: the Matrix33 rotation builders and the axis /
 // angle query. DecFIGS declares Matrix33FromAxisRotationAngle :173, Matrix33FromXRotationAngle :203,
-// Matrix33FromYRotationAngle :216, QueryRotateDegenerateUnitAxis :240 and QueryRotate :286 in this header (the
-// Mult / Transpose / GetNormalError members of the same file are in vpu/matrix33_operation.h); the bodies are the SDK's
-// own (LegacySrc rwmath 1.02.00 vpu/detail/matrix33_operation_platform_inline.h :145 / :175 / :188 / :212 / :258, and
-// SLerp / SLerpByAngle after them).
+// Matrix33FromYRotationAngle :216, QueryRotateDegenerateUnitAxis :240 and QueryRotate :286 in this header (the Mult /
+// Transpose / GetNormalError members of the same file are in vpu/matrix33_operation.h); the bodies are the SDK's own
+// (SLerp / SLerpByAngle after them).
 //
 // Constants they name: QueryRotate compares the sine against MINIMUM_RECIPROCAL (the degenerate half-turn test),
 // SLerp the angle against MATRIX_MIN_SLERP_ANGLE (below it the rows are lerped and re-normalised), and SLerpByAngle
@@ -35,7 +34,7 @@ namespace vpu
     }
 
     // matrix33_operation_platform_inline.h:203 (DWARF)
-    __forceinline Matrix33 Matrix33FromXRotationAngle(VecFloat::InParam angle)   // always_inline in the SDK (LegacySrc matrix33_operation_platform_inline.h: `inline __attribute__ ((always_inline))`)
+    __forceinline Matrix33 Matrix33FromXRotationAngle(VecFloat::InParam angle)   // always_inline in the SDK (`inline __attribute__ ((always_inline))`)
     {
         // The Xenon form: XDK XMMatrixRotationX (ARTIST 0x822034B0), whose first three rows are the result
         // (ComputeKeyLightDirection 0x82678B48).
@@ -43,14 +42,14 @@ namespace vpu
     }
 
     // matrix33_operation_platform_inline.h:216 (DWARF)
-    __forceinline Matrix33 Matrix33FromYRotationAngle(VecFloat::InParam angle)   // always_inline in the SDK (LegacySrc matrix33_operation_platform_inline.h: `inline __attribute__ ((always_inline))`)
+    __forceinline Matrix33 Matrix33FromYRotationAngle(VecFloat::InParam angle)   // always_inline in the SDK (`inline __attribute__ ((always_inline))`)
     {
         // The Xenon form: XDK XMMatrixRotationY (ARTIST 0x82203560), whose first three rows are the result
         // (ComputeKeyLightDirection 0x82678BC0).
         return reinterpret_cast<const Matrix33&>(static_cast<const XMMATRIX&>(XMMatrixRotationY(static_cast<float>(angle))));
     }
 
-    __forceinline Matrix33 Matrix33FromZRotationAngle(VecFloat::InParam angle)   // always_inline in the SDK (LegacySrc matrix33_operation_platform_inline.h: `inline __attribute__ ((always_inline))`)
+    __forceinline Matrix33 Matrix33FromZRotationAngle(VecFloat::InParam angle)   // always_inline in the SDK (`inline __attribute__ ((always_inline))`)
     {
         VecFloat s, c;
         SinCos(angle, s, c);
@@ -134,7 +133,7 @@ namespace vpu
         }
     }
 
-    // matrix33_operation_platform_inline.h: the spherical-linear blend of two rotation matrices (LegacySrc :286).
+    // matrix33_operation_platform_inline.h: the spherical-linear blend of two rotation matrices.
     inline Matrix33 SLerp(Matrix33::InParam lFrom, Matrix33::InParam lTo, VecFloat::InParam lrParam, VecFloat& lprAngle)
     {
         Matrix33 lReturnmatrix;
@@ -183,8 +182,8 @@ namespace vpu
         return lReturnmatrix;
     }
 
-    // The same blend limited to a largest angle (LegacySrc, after SLerp): a zero axis, no rotation between the two
-    // matrices, returns lTo with no angle left.
+    // The same blend limited to a largest angle: a zero axis, no rotation between the two matrices, returns lTo
+    // with no angle left.
     inline Matrix33 SLerpByAngle(Matrix33::InParam lFrom, Matrix33::InParam lTo, VecFloat::InParam lrMaxAngle, VecFloat& lprAngle)
     {
         Matrix33 lReturnmatrix;

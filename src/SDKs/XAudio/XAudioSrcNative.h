@@ -24,12 +24,11 @@
 //     XAUDIO::SRC::Native::Process<unsigned char,4> @ 0x82977818
 //     XAUDIO::SRC::Native::Process<unsigned char,6> @ 0x829779B8
 //
-// There is no reference source and no DWARF for this TU, so the SHAPE below is
-// reconstructed purely from the X360 asm of these 18 template instantiations
-// (0 VMX -- pure scalar). `XAUDIO` is an external middleware boundary, so its
-// API identifiers (the `SRC::Native::Process` name, the `XAUDIOSRCHDR` header,
-// and the `SHORTLE` sample tag) are preserved verbatim per the naming
-// convention; reconstructed members/locals use the project Hungarian.
+// There is no DWARF for this TU, so the SHAPE below is reconstructed purely from the X360 asm of
+// these 18 template instantiations (0 VMX -- pure scalar). `XAUDIO` is an external middleware
+// boundary, so its API identifiers (the `SRC::Native::Process` name, the `XAUDIOSRCHDR` header, and
+// the `SHORTLE` sample tag) are preserved verbatim per the naming convention; reconstructed
+// members/locals use the project Hungarian.
 //
 // WHAT IT DOES (one template over <TSample, CHANNELS>):
 //   Reads interleaved PCM frames of `TSample` out of the source span, converts

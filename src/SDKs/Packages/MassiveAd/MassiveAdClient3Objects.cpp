@@ -10,12 +10,11 @@
 // MassiveAdClient3 -- CLog / CMassiveTime / CMassiveOrder / CAddressIndexPair /
 // CMassiveThread definition home.
 //
-// SHAPE and BODIES are both reconstructed from BURNOUT_X360_ARTIST.XEX (there is
-// no reference source / DecFIGS for this vendor middleware). Stores are reproduced
-// member-for-member against the X360 disassembly; see MassiveAdClient3Objects.h
-// for the per-offset layout map. Each class installs its own X360 vftable over
-// the CMassiveBaseObject slot -- modelled by the virtual destructors declared in
-// the header, so no vftable store is written by hand.
+// SHAPE and BODIES are both reconstructed from BURNOUT_X360_ARTIST.XEX (there is no DecFIGS for
+// this vendor middleware). Stores are reproduced member-for-member against the X360 disassembly;
+// see MassiveAdClient3Objects.h for the per-offset layout map. Each class installs its own X360
+// vftable over the CMassiveBaseObject slot -- modelled by the virtual destructors declared in the
+// header, so no vftable store is written by hand.
 // ===========================================================================
 
 namespace MassiveAdClient3

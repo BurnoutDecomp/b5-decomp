@@ -8,8 +8,7 @@
 // (CrashPlayManager::OnHitOverheadSign 0x822A8058, one lfs for the fneg and the fsel 0x822A806C).
 
 #include "SDKs/EATech/include/rw/math/vpu/scalar.h"
-// LegacySrc rwmath 1.02.00 ps3/ppu/scalar_operation_platform_inline.h:6: the platform scalar header
-// brings in the VecFloat operator set.
+// The platform scalar header brings in the VecFloat operator set.
 #include "SDKs/EATech/include/rw/math/vpu/vec_float_operation.h"
 #include "rw/math/fpu/constants.h"   // rw::math::fpu::EPSILON (IsZero's default tolerance)
 #include "rw/math/fpu/scalar_operation.h"   // rw::math::fpu::SMALL_FLOAT (IsSimilar's default tolerance)
@@ -33,9 +32,9 @@ namespace vpu
         return static_cast<float>(__fsel(a - b, a, b));
     }
 
-    // rwmath 1.02.00 :56 (LegacySrc ps3/ppu: one `fabs`); the Xenon body is the XDK's __fabs
-    // (ppcintrinsics.h), the `fabs` ARTIST inlines for DecFIGS's Abs<float> in
-    // RoadRageMode::UpdateMaxActiveCars (0x82315F3C).
+    // rwmath 1.02.00 :56 (one `fabs`); the Xenon body is the XDK's __fabs (ppcintrinsics.h), the
+    // `fabs` ARTIST inlines for DecFIGS's Abs<float> in RoadRageMode::UpdateMaxActiveCars
+    // (0x82315F3C).
     template <>
     inline float Abs<float>(const float& a)
     {

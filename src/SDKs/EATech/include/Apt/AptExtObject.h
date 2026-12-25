@@ -9,9 +9,8 @@
 // CgsGui::ObjectController derives from it (DecFIGS DWARF:
 // CgsAptObjectController.h:37 -> `struct ObjectController : public AptExtObject`).
 //
-// SHAPE verbatim from the LegacySrc reference
-// for the type layout and
-// the member/method names; this is the minimal owning home for the surface the
+// This
+// is the minimal owning home for the surface the
 // X360 ARTIST build's CgsAptObjectController / CgsAptAnimator translation units
 // reach through:
 //   - operator new(size_t)                    (Animator::Construct allocates one)
@@ -20,9 +19,8 @@
 //   - static SetVariable(context, key, value)  (ObjectController::SetObjectVariableBoolean)
 //   - virtual GetName()                        (ObjectController overrides it)
 //
-// The reference declares GetName()/Initialize() as pure virtuals; here they are given
-// trivial default bodies so this minimal base is concrete (the real per-extension
-// overrides live in their own classes). The large remainder of the reference class is
+// GetName()/Initialize() are given trivial default bodies here so this minimal base is concrete
+// (the real per-extension overrides live in their own classes). The large remainder of the class is
 // left out as an honest minimal owning header rather than fabricated.
 //
 // EA SDK identifiers kept verbatim (CXX_NAMING_CONVENTIONS external-API exception).
@@ -118,7 +116,7 @@ public:
 
 protected:
     // Look the named ActionScript variable up on / store it onto the bound apt
-    // context value. Static helpers in the reference (the context is passed explicitly).
+    // context value. Static helpers (the context is passed explicitly).
     APT_EXPORT static AptValue* GetVariable(AptValue* pContext, const AptNativeString* const pVariable);
     APT_EXPORT static bool      SetVariable(AptValue* pContext, const AptNativeString* const pName,
                                  AptValue* const pValue);

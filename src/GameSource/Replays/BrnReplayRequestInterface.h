@@ -15,15 +15,14 @@
 //   sizeof == 11 * 4 == 0x2C
 //
 // X360-vs-DWARF discrepancy (X360 asm wins per project rule):
-//   * Array size / id count: the reference PS3 source (BrnReplayShared.h) declares
-//     KI_MAX_SERIALISERS == E_ID_COUNT == 5 and mapSerialisers[5]. The X360 build
-//     uses ELEVEN slots:
+//   * Array size / id count: PS3 declares KI_MAX_SERIALISERS == E_ID_COUNT == 5 and
+//     mapSerialisers[5]. The X360 build uses ELEVEN slots:
 //       - Append @0x823A6868 initialises its loop counter to 11 (`li r21, 0xB`) and
 //         predecrements once per slot, so it ORs exactly 11 pointer slots.
 //       - RegisterSerialiser @0x821F34A0 range-asserts the serialiser id with
 //         `cmpwi r11, 0xB` (the "meId < E_ID_COUNT" guard), i.e. E_ID_COUNT == 11.
-//     The X360 ESerialiserId enum therefore grew six ids beyond the five named in
-//     the LegacySrc reference (E_ID_RACECAR_ENTITY..E_ID_GAME_MODULE). The six extra ids
+//     The X360 ESerialiserId enum therefore grew six ids beyond the five
+//     (E_ID_RACECAR_ENTITY..E_ID_GAME_MODULE). The six extra ids
 //     are NOT named in any recovered source; modelling the array as 11 slots is the
 //     asm fact, the missing id names are HONEST gaps (see KI_MAX_SERIALISERS below).
 
@@ -47,9 +46,9 @@ namespace BrnReplays
 
     namespace ReplayIO
     {
-        // X360 slot count. The X360 Append loop runs 11 iterations and
-        // RegisterSerialiser asserts id < 11; the reference PS3 value is 5. X360 wins.
-        // (Six of the eleven ids are unnamed X360 additions -- honest gap.)
+        // X360 slot count. The X360 Append loop runs 11 iterations and RegisterSerialiser asserts
+        // id < 11; the PS3 value is 5. X360 wins. (Six of the eleven ids are unnamed X360 additions
+        // -- honest gap.)
         static const s32 KI_MAX_SERIALISERS = 11;
 
         // DWARF: BrnReplayRequestInterface.h:46

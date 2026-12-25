@@ -11,8 +11,8 @@
 // This header is the canonical OWNING home for:
 //     Attrib::IExportPolicy::`scalar deleting destructor'  @ 0x82805760
 //
-// There is no reference source and no DWARF for this TU, so the SHAPE is
-// reconstructed from the X360 asm of that deleting-destructor thunk:
+// There is no DWARF for this TU, so the SHAPE is reconstructed from the X360 asm of that
+// deleting-destructor thunk:
 //
 //   mflr/stw/std/stwu              ; standard frame
 //   lis/addi r11, off_820D8E08     ; load IExportPolicy's vtable address

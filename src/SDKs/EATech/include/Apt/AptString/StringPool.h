@@ -41,7 +41,7 @@ public:
     // Constant codes used by the native class bootstrap and name aliases.
     enum ConstantName
     {
-        KU_NAME_PROTO = 0,   // "__proto__" (the reference's SC___proto__): the table's first entry
+        KU_NAME_PROTO = 0,   // "__proto__" (SC___proto__): the table's first entry
         KU_NAME_GLOBAL = 7,
         KU_NAME_AA = 29,             // the Color members, read through saConstant (0x8324E580): 0x82AF5A48
         KU_NAME_AB = 30,             // 0x82AF5AE8

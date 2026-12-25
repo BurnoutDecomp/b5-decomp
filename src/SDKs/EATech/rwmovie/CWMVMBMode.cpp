@@ -1,8 +1,8 @@
 // =====================================================================================
 // CWMVMBMode -- per-macroblock mode record for the WMV video encoder.
 //
-// Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative. No
-// reference source and no DecFIGS DWARF hints exist for this TU.
+// Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative. No DecFIGS DWARF
+// hints exist for this TU.
 //
 //   CWMVMBMode::CWMVMBMode  @0x82A7EEB0
 //

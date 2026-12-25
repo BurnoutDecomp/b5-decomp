@@ -6,8 +6,7 @@
 // fully-groundable, layout-independent member (GetInfo). The remaining eight
 // ledger functions depend on the un-recovered princeton_digital DSP room layout
 // and/or the CEffect/reverb-interface vtable order and are blocked there.
-// No reference source and no DWARF exist for this TU; the PowerPC asm is
-// authoritative.
+// No DWARF exists for this TU; the PowerPC asm is authoritative.
 // ===========================================================================
 
 namespace XAUDIO

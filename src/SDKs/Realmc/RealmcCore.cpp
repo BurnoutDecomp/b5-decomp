@@ -10,8 +10,8 @@
 // ===========================================================================
 // RealmcCore core primitives -- reconstructed from BURNOUT_X360_ARTIST.XEX.
 //
-// No reference source / no DWARF: SHAPE and BODIES both come from the X360 asm. See
-// RealmcCore.h for the layout and the flagged platform/vendor externs.
+// No DWARF: SHAPE and BODIES both come from the X360 asm. See RealmcCore.h for the layout and the
+// flagged platform/vendor externs.
 // ===========================================================================
 
 namespace RealmcCore

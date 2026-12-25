@@ -29,12 +29,11 @@
 // (XCAM::RoundCompare, the circular sequence comparator these use, lives with
 // the bodies in XCamDepacketizer.cpp.)
 //
-// There is no reference source and no DWARF for this TU; the SHAPE below is
-// reconstructed store-for-store from the X360 asm (member offsets are the
-// load/store displacements off `this`; the X360 offsets are noted in comments,
-// but access is by named member -- the PC layout widens the 4-byte console
-// pointers, so the console displacements do not carry over). `XCAM` is an X360
-// SDK boundary, so its identifiers are preserved verbatim per the convention.
+// There is no DWARF for this TU; the SHAPE below is reconstructed store-for-store from the X360 asm
+// (member offsets are the load/store displacements off `this`; the X360 offsets are noted in
+// comments, but access is by named member -- the PC layout widens the 4-byte console pointers, so
+// the console displacements do not carry over). `XCAM` is an X360 SDK boundary, so its identifiers
+// are preserved verbatim per the convention.
 //
 // The on-the-wire packets (the `pPacket` byte streams handed to SubmitPacket*)
 // and the XOR recovery rows are SERIALISED byte streams whose layout is fixed by

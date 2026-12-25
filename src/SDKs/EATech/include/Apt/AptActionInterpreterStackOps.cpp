@@ -582,8 +582,7 @@ void AptActionInterpreter::initialize(const AptInitParmsT& rParms)
 void AptActionInterpreter::_FunctionAptActionCallFunction(AptActionInterpreter* pInterp,
                                                           LocalContextT* pContext)
 {
-    // Statement order of the reference (AptActionInterpreter.cpp:5676); ARTIST's body predates its super-call
-    // special case and the call-stack bookkeeping, so none is written here.
+    // ARTIST's body has no super-call special case or call-stack bookkeeping, so none is written here.
     AptValue* pName   = pInterp->stackAt(0);
     AptValue* pParams = pInterp->stackAt(1);
 

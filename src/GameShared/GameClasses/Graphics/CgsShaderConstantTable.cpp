@@ -16,16 +16,15 @@
 //   * SetShaderConstantArrayData (Vector3Plus* overload) @ 0x822B3458
 //   * UpdateShaderChangeTableAndGetConstantDestination @ 0x822A0A20
 //
-// Reconstructed from the BURNOUT_X360_ARTIST.XEX disassembly (authoritative for member
-// store order / offsets) cross-checked against the PS3 DWARF (CgsShaderConstants.h param
-// names: luIndex / luSizeOfEachEntryInBytes / luNumEntries / luNumConstants) and the
-// LegacySrc reference body for AddShaderConstantArray (the new char[strlen+1] + strcpy name
-// store). The ShaderConstantTableElement / ShaderConstantTable layout lives in the owning
-// header CgsShaderConstants.h; SetSize / SetNumEntries are bodied in CgsShaderConstants.cpp
-// (same logical TU, separate object). The byte offsets in the X360 pseudocode (e.g.
-// 4*(index+200) for the name array @ 800, 12*index for maConstants[index], 4*(index+150)
-// for mapLatestCopyInDispatchBin @ 600, 0x578/0x580/0x581 for the used-count / dirty-count
-// / dirty-list) all resolve to the named members below.
+// Reconstructed from the BURNOUT_X360_ARTIST.XEX disassembly (authoritative for member store order
+// / offsets) cross-checked against the PS3 DWARF (CgsShaderConstants.h param names: luIndex /
+// luSizeOfEachEntryInBytes / luNumEntries / luNumConstants); AddShaderConstantArray stores the name
+// with new char[strlen+1] + strcpy. The ShaderConstantTableElement / ShaderConstantTable layout
+// lives in the owning header CgsShaderConstants.h; SetSize / SetNumEntries are bodied in
+// CgsShaderConstants.cpp (same logical TU, separate object). The byte offsets in the X360
+// pseudocode (e.g. 4*(index+200) for the name array @ 800, 12*index for maConstants[index],
+// 4*(index+150) for mapLatestCopyInDispatchBin @ 600, 0x578/0x580/0x581 for the used-count /
+// dirty-count / dirty-list) all resolve to the named members below.
 
 // ARTIST 823F44E8: register a named constant array in the native table.
 // Name buffers use the XDK array-allocation entry at 82C08C00.

@@ -2,16 +2,16 @@
 // MoveToTarget @0x8291BEE0. Kinematic mover: walk the front axle toward the target, shape the
 // speed, filter steering / roll / pitch, spin the wheels, seat both axles, republish the matrix.
 //
-// Structural key: TrafficEntityModule::UpdateVehicles_MoveToTarget, LegacySrc
-// BrnTrafficEntityModule.cpp:7476. Ship divergences, each asm-attested:
-//   - No early exit. One epilogue (0x8291CE3C/0x8291CE44) and no branch reaches it; the reference
-//     small-error return became a branchless distance clamp.
+// Structural key: TrafficEntityModule::UpdateVehicles_MoveToTarget. Ship divergences, each
+// asm-attested:
+//   - No early exit. One epilogue (0x8291CE3C/0x8291CE44) and no branch reaches it; the small-error
+//     return became a branchless distance clamp.
 //   - No too-close recovery arm. lMoveVector is written once @0x8291C334, read after.
 //   - Param::mfSpeedDiff is gone; ParamTransform::GetSpeed @0x827128E0 feeds the stopped test,
 //     not a pitch term. Pitch is only re-clamped @0x8291CA18..0x8291CA24.
 //   - VehicleAxles::UpdateForRoadCollision became PlaceVehicleOnRoad @0x82918A20.
 //   - Vehicle::UpdateMatrix grew the lOldUp fourth argument.
-//   - every KF_ constant the reference names is now a tuning lane, seeded by Initialise @0x82919AD0.
+//   - every KF_ constant is now a tuning lane, seeded by Initialise @0x82919AD0.
 //
 // VMX128 operand note: xxx128 forms accumulate into the dest (product = operands 1 and 2);
 // plain vmaddfp / vnmsubfp print as vD, vA, vB, vC with product vA * vC and addend vB.

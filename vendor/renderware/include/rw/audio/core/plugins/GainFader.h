@@ -15,11 +15,8 @@
 //   StartFadeHandler     @0x82B9DF18 -- the deferred command replayed off the System ring
 //   `vector deleting destructor' @0x82BA1758 (vt[3]); vt[0]/vt[2] are ICF-shared no-ops
 //
-// ⭐ VENDOR HEADER: references/LegacySrc/BrnEntityModuleUnity/SDKs/Packages/rwaudiocore/
-// 2.11.00/include/rw/audio/core/plugins/gainfader.h is the authoritative naming source and
-// MATCHES the ARTIST layout member-for-member -- every enum, the StartFadeParams event
-// record, the StartFadeCommand ring record, the Request block and all thirteen members
-// below are its own names.
+// ⭐ The names MATCH the ARTIST layout member-for-member -- every enum, the StartFadeParams event
+// record, the StartFadeCommand ring record, the Request block and all thirteen members below.
 //
 // This plug-in HAS an event (its descriptor's numEvents byte is 1), so like Dac it is a
 // real polymorphic PlugIn subclass rather than a PlugInBaseView composition: the console

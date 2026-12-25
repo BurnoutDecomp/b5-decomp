@@ -189,9 +189,6 @@ namespace vpu
     // Lean/TiltProp (X360 0x8260FB60 / 0x826108B8) consumes and the tree had no home for.
     //
     // ⭐ EVERY SIGNATURE HERE IS SDK-EXACT, not inferred. Two independent sources agree:
-    //   * the LegacySrc reference's own public header, references/LegacySrc/BrnEntityModuleUnity/
-    //     EARenderWare/stable/external/rwmath/1.02.00/include/rw/math/vpu/vector3_operation.h
-    //     :121/:122/:127 and mask3.h -- the declarations are copied from there;
     //   * the DecFIGS DWARF, which names the same calls in this exact function
     //     (references/DecFIGS/dwarfdump/GameSource/Physics/PropManager/BrnPropManager.cpp
     //     :1500 GetVector3_YAxis, :1502 CompLessThan, :1545 Select, :1547 CompGreaterThan,
@@ -216,7 +213,7 @@ namespace vpu
     // (four float lanes, per-lane C++ compares) is gone; HandleContactWithLeanProp's lane broadcasts
     // (0x82610018..0x82610034) are Mask3::GetX / GetY / GetZ, one `vspltw` each.
 
-    // Select(mask, trueValue, falseValue) -- LegacySrc vector3_operation_inline.h,
+    // Select(mask, trueValue, falseValue) --
     // `vec_sel(falseValue, trueValue, mask)`: per lane, a non-zero mask lane picks
     // trueValue. MEASURED at the consumer: `vsel128 v125, v0, v119, v125` @0x8261005C with
     // vA = the normalised rotation axis (the FALSE value), vB = the car's xAxis (the TRUE
@@ -230,15 +227,13 @@ namespace vpu
         return Vector3(__vsel(falseValue.mV, trueValue.mV, mask.mV));
     }
 
-    // The three world basis vectors -- LegacySrc constants_operation.h, whose bodies
-    // (detail/constants_operation_inline.h) just return the SDK's three rodata
-    // registers `detail::gIVector` / `gJVector` / `gKVector`. Those three sit contiguously
-    // in the shipped X360 image at 0x82181500 / 0x82181510 / 0x82181520 -- the existing
-    // banner at the head of this file already names gIVector @0x82181500 -- and
-    // HandleContactWithLeanProp loads 0x82181510 (`addi r28, r11, unk_82181510` @0x8260FC48,
-    // consumed by the `vmsum3fp128 v0, v118, v0` up-axis dot at 0x8260FC74 and by the
-    // Cross at 0x8260FEC0) while HandleContactWithTiltProp loads 0x82181520
-    // (`addi r10, r10, unk_82181520` @0x82610A94 -> `vmsum3fp128 v12, v126, v12`).
+    // The three world basis vectors -- the bodies just return the SDK's three rodata registers
+    // `detail::gIVector` / `gJVector` / `gKVector`. Those three sit contiguously in the shipped
+    // X360 image at 0x82181500 / 0x82181510 / 0x82181520 -- the existing banner at the head of this
+    // file already names gIVector @0x82181500 -- and HandleContactWithLeanProp loads 0x82181510
+    // (`addi r28, r11, unk_82181510` @0x8260FC48, consumed by the `vmsum3fp128 v0, v118, v0`
+    // up-axis dot at 0x8260FC74 and by the Cross at 0x8260FEC0) while HandleContactWithTiltProp
+    // loads 0x82181520 (`addi r10, r10, unk_82181520` @0x82610A94 -> `vmsum3fp128 v12, v126, v12`).
     // PropCollisions.cpp:95-96 independently attests 0x82181510 == GetVector3_YAxis().
     //
     // ⚠️ CANONICAL SDK HOME is rw/math/vpu/constants_operation.h, absent from this tree;
@@ -249,12 +244,11 @@ namespace vpu
     // DecFIGS constants_operation_inline.h:161 (the PS3 line table places its vspltisw 1 / vcfsx at :163): the one
     // register as GetVecFloat_One builds it. ARTIST CgsGeometric::TestLineStartEndAxisAlignedBox 0x828124C4 / 0x828124D8.
     inline Vector3 GetVector3_One() { return Vector3(__vcfsx(__vspltisw(1), 0)); }
-    // The reference's constants_operation_inline.h:111 / :116 / :121 return the three rodata basis registers
-    // (`return Vector3(detail::gIVector)`, gJVector, gKVector). ARTIST loads them from the image (gIVector 0x82181500,
-    // gJVector 0x82181510, gKVector 0x82181520, 16 B each) at every use, e.g. `addi r28,r11,0x1510` at 0x8260FC48
-    // (HandleContactWithLeanProp) and 0x82181520 at 0x82610A94 (HandleContactWithTiltProp); the literal-building form
-    // this replaces made the XDK build the constant inline. The registers are defined in
-    // vendor/renderware/src/rw/math/vpu/VectorIntrinsic.cpp.
+    // The three rodata basis registers are returned (`return Vector3(detail::gIVector)`, gJVector, gKVector). ARTIST
+    // loads them from the image (gIVector 0x82181500, gJVector 0x82181510, gKVector 0x82181520, 16 B each) at every
+    // use, e.g. `addi r28,r11,0x1510` at 0x8260FC48 (HandleContactWithLeanProp) and 0x82181520 at 0x82610A94
+    // (HandleContactWithTiltProp); the literal-building form this replaces made the XDK build the constant inline. The
+    // registers are defined in vendor/renderware/src/rw/math/vpu/VectorIntrinsic.cpp.
     inline Vector3 GetVector3_XAxis() { return Vector3(detail::gIVector); }
     inline Vector3 GetVector3_YAxis() { return Vector3(detail::gJVector); }
     inline Vector3 GetVector3_ZAxis() { return Vector3(detail::gKVector); }

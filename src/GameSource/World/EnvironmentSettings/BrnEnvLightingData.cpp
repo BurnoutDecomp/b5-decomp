@@ -54,9 +54,9 @@ void LightingData::Construct()
 //     (0x827AFFF0-0x827B000C: f0 = A1*f2; f0 = A0*f1 + f0; f0 = B0*f3 + f0;
 //      f0 = B1*f4 + f0 -- the same fmuls/3x fmadds chain as ScatteringData.)
 //
-// PARAMETER ORDER FROM THE ASM (a float argument skips its GPR slot on PPC):
-// r3=this, r4=A0/f1=wA0, r6=A1/f2=wA1, r8=B0/f3=wB0, r10=B1/f4=wB1 -- the
-// interleaved (value, weight) list the DWARF and the LegacySrc header declare.
+// PARAMETER ORDER FROM THE ASM (a float argument skips its GPR slot on PPC): r3=this, r4=A0/f1=wA0,
+// r6=A1/f2=wA1, r8=B0/f3=wB0, r10=B1/f4=wB1 -- the interleaved (value, weight) list the DWARF
+// declares.
 // ---------------------------------------------------------------------------
 void LightingData::SetToBlend( const LightingData& lValueA0, float lfWeightA0,
                                const LightingData& lValueA1, float lfWeightA1,

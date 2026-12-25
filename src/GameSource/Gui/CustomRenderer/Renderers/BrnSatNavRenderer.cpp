@@ -5,8 +5,7 @@
 // TU are here. See BrnSatNavRenderer.h for the layout policy.
 //
 // SOURCE-OF-TRUTH: X360 ARTIST pseudocode + asm is authoritative for behaviour; the DWARF
-// (references/DecFIGS/.../BrnSatNavRenderer.h) gives the declaration shapes/names. No
-// LegacySrc source exists for this TU.
+// (references/DecFIGS/.../BrnSatNavRenderer.h) gives the declaration shapes/names.
 //
 // SEMANTIC-LEVEL SIMD: GetIconInformation and RenderIconsForSatNav are hand-vectorised on
 // X360 (VMX128 lvx128/stvx128/vmaddfp/vrefp/vperm/vmsum3fp128). Those intrinsics have no

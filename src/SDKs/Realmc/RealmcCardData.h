@@ -13,10 +13,9 @@
 //     RealmcIface::CardData::operator==     @ 0x82B53318
 //     RealmcIface::CardData::operator!=     @ 0x82B53330
 //
-// There is no LegacySrc reference source and no DWARF for this TU, so the SHAPE below
-// is reconstructed purely from the X360 pseudocode + asm. `Realmc` is a vendor
-// library boundary, so its identifiers (RealmcIface, CardData) are preserved
-// verbatim per the naming convention. Sibling to RealmcCore.h (wave-4).
+// There is no DWARF for this TU, so the SHAPE below is reconstructed purely from the X360
+// pseudocode + asm. `Realmc` is a vendor library boundary, so its identifiers (RealmcIface,
+// CardData) are preserved verbatim per the naming convention. Sibling to RealmcCore.h (wave-4).
 //
 // LAYOUT (from asm -- the ctor memsets two adjacent 0x50 (80-byte) blocks and
 // operator= shuffles them):

@@ -25,9 +25,9 @@
 // Attestation: Initialize/BufferWriteSucceeded walk the tick FIFO as words at
 // this+0xFC..0x10C; the stale flag is the word at this+0xF8; the default texture
 // is the pointer at this+0x110 (0x110(r31)); the RGB pixel shader is the pointer
-// at this+0x114 (0x114(r31)). There is no reference source and no DWARF for this
-// TU; the layout is reconstructed from the asm. `XCAM` is an X360 SDK boundary,
-// so its identifiers are preserved verbatim per the naming convention.
+// at this+0x114 (0x114(r31)). There is no DWARF for this TU; the layout is reconstructed from the
+// asm. `XCAM` is an X360 SDK boundary, so its identifiers are preserved verbatim per the naming
+// convention.
 // ===========================================================================
 
 #include "types.hpp"

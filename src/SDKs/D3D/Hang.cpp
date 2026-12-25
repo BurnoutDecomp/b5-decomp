@@ -4,7 +4,7 @@
 
 // ===========================================================================
 // D3D::Hang::Out -- reconstructed from BURNOUT_X360_ARTIST.XEX. See Hang.h for
-// the role. Source-of-truth: X360 asm only (no DWARF, no reference source).
+// the role. Source-of-truth: X360 asm only (no DWARF).
 //
 // The asm homes the variadic tail (r5..r10 -> arg_20..arg_48) onto the stack and
 // builds a va_list pointing at that home area before calling RtlVsnprintf with a

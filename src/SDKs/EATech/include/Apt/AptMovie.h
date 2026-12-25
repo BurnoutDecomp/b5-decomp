@@ -74,7 +74,7 @@ struct AptMovie
 
     // @0x82AEEB98 -- build the interpreter's pseudo display list for frame nFrame
     // (place/remove commands), for AptCIH::jumpToFrame's skip path.
-    void DoTemporaryFrameControls(AptPseudoDisplayList* pPseudoList, int nFrame) const;   // the reference's declaration (AptMovie.h)
+    void DoTemporaryFrameControls(AptPseudoDisplayList* pPseudoList, int nFrame) const;   // the declaration (AptMovie.h)
 
     // @0x82B0B7A0 -- run frame nFrame's commands against a live CIH: run its action
     // streams, then apply its place/remove/back-to-script commands. pDisplayList is the
@@ -91,7 +91,7 @@ struct AptMovie
     // VM singleton (push a register-block window, runStream each action stream with
     // pCIH's root-animation character-inst as the run scope, pop the window). The
     // CallFrame opcode's synchronous sibling of queueFrameActions. Body in AptMovie.cpp.
-    void runFrameActions(AptCIH* pCIH, int nFrame) const;   // void in the reference (AptMovie.cpp:574); ARTIST returns nothing
+    void runFrameActions(AptCIH* pCIH, int nFrame) const;   // void; ARTIST returns nothing
 
     // @0x82AF80B0 -- relocate the just-loaded timeline against the load base (and
     // build the label hash + parse each action stream). Returns the last sub-result.

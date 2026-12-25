@@ -100,7 +100,7 @@ namespace CgsNetwork
         // (Bodied in dedicated component TUs / CgsServerInterfaceComponent.cpp; declared
         //  here so derived leaves can drive an action through the base by name. In the
         //  Jan-2008 ARTIST build these helpers live on ServerInterfaceComponent -- they
-        //  had migrated up from ServerInterfaceDirtySock since the LegacySrc source.)
+        //  had migrated up from ServerInterfaceDirtySock.)
 
         // Begin an action: stash the human-readable action name and reset the error.
         virtual void StartActionCore(const char* lpcAction);

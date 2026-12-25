@@ -10,7 +10,7 @@
 // every const read and every writable-item path is the inherited
 // AptCharacterInst behaviour, driving the same AptRenderItem.
 //
-// NO LegacySrc source and NO DecFIGS DWARF exist for this class. SHAPE is
+// NO DecFIGS DWARF exists for this class. SHAPE is
 // reconstructed STRICTLY from the X360 ARTIST.XEX, which exposes only the
 // compiler-generated teardown thunk:
 //     AptCharacterLevelInst::`vector deleting destructor'  @ 0x82AF8728

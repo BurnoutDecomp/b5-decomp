@@ -1,6 +1,6 @@
 // ===========================================================================
 // EATech Apt -- AptCharacterSpriteInstBase bodies.   Reconstructed from the X360
-// ARTIST.XEX pseudocode/asm (the authoritative spine; no LegacySrc / DecFIGS
+// ARTIST.XEX pseudocode/asm (the authoritative spine; no DecFIGS
 // source exists for this class):
 //     ctor                 @ 0x82AFF820
 //     ~AptCharacterSpriteInstBase @ 0x82AFF910

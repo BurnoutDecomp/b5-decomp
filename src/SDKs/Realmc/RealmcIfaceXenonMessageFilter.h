@@ -11,9 +11,8 @@
 //     the matching message is hidden: answered with 1.
 // Reset clears the filter's one byte of per-task state before a task body runs.
 //
-// Reconstructed from BURNOUT_X360_ARTIST.XEX (no LegacySrc reference source, no DWARF).
-// `Realmc` is a vendor library boundary, so its identifiers (RealmcIface,
-// XenonMessageFilter, ProcessMessage, Reset) are preserved verbatim.
+// Reconstructed from BURNOUT_X360_ARTIST.XEX (no DWARF). `Realmc` is a vendor library boundary, so
+// its identifiers (RealmcIface, XenonMessageFilter, ProcessMessage, Reset) are preserved verbatim.
 //
 // VTABLE (dumped, 24 slots): the deleting destructor; the MessageFilter empty
 // handlers except +0x44 (MessageClear) and +0x48 (MessageTrc, the image labels

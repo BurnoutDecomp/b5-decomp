@@ -35,8 +35,8 @@
 //   sizeof == 0x360
 // Every offset is the one Prepare registers for the field's config key, so the
 // member each key feeds is fixed by the registration, not by position.
-// miNumDemanglePlayers ("NUM_DEMANGLE_PLAYERS") has no counterpart in the reference
-// layout; its member and getter names are taken from the key.
+// miNumDemanglePlayers ("NUM_DEMANGLE_PLAYERS") has
+// its member and getter names taken from the key.
 // ===========================================================================
 
 namespace BrnNetwork

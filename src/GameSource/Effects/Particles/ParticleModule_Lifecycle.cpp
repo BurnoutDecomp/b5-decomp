@@ -153,7 +153,7 @@ void ParticleModule::Destruct()
 
 // ParticleModule::Release  @0x822899D8 (DWARF ParticleModule.h:428, ParticleModule.cpp:6xx).
 //
-//   Shaped like the LegacySrc sibling modules' Release (BrnPropEntityModule.cpp:214: an EMPTY `case START`, falling
+//   Shaped like the sibling modules' Release (an EMPTY `case START`, falling
 //   into `case MANAGER`, whose failed base Release `break`s to a final `return false`). That form gives ARTIST's
 //   compare chain (0x822899F8..0x82289A08: `cmplwi 1 / blt / beq`, then `cmplwi 3 / blt`) and its two separate
 //   `li r3, 0` paths (0x82289A2C after the assert, 0x82289A50 after a failed base Release); stacked labels did not.
@@ -304,8 +304,8 @@ void ParticleModule::Construct()
 bool ParticleModule::Prepare(const BrnResource::GameDataIO::AllocatorList* lpAllocatorList,
                              ParticleIO::PrepareOutputBuffer* /*lpOutput*/)
 {
-    // The LegacySrc modules' Prepare shape (an empty `case START` into `case MANAGER`; a failed step `break`s to a
-    // final `return false`; DONE owns the tail), which gives ARTIST's compare chain 0x8229BEBC..0x8229BECC.
+    // The modules' Prepare shape (an empty `case START` into `case MANAGER`; a failed step `break`s to a final
+    // `return false`; DONE owns the tail), which gives ARTIST's compare chain 0x8229BEBC..0x8229BECC.
     switch (mePrepareStage)
     {
     case E_PREPARESTAGE_START:
@@ -537,10 +537,10 @@ bool ParticleModule::Prepare(const BrnResource::GameDataIO::AllocatorList* lpAll
 // =========================================================================================
 bool ParticleModule::PostPreparePrepare(ParticleIO::PrepareOutputBuffer* lpOutput)
 {
-    // The LegacySrc modules' Prepare shape (a failed step `break`s to a final `return false`; the last case
-    // returns true): the two stage compares first, the invalid-stage arm right after them, then the LOADING arm and
-    // the shared tail (0x8229E5E8 `cmpwi 2`, 0x8229E5F0 `cmpwi 3`), with a `li r3, 0` return at 0x8229E618 after
-    // the assert and another at 0x8229E64C after a LoadFXBundle that has not finished.
+    // The modules' Prepare shape (a failed step `break`s to a final `return false`; the last case returns true):
+    // the two stage compares first, the invalid-stage arm right after them, then the LOADING arm and the shared
+    // tail (0x8229E5E8 `cmpwi 2`, 0x8229E5F0 `cmpwi 3`), with a `li r3, 0` return at 0x8229E618 after the assert
+    // and another at 0x8229E64C after a LoadFXBundle that has not finished.
     switch (mePrepareStage)
     {
     case E_PREPARESTAGE_LOADING:

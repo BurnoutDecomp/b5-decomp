@@ -26,12 +26,11 @@
 // erase.
 //
 // These are the container bodies the Wave-2 RealmcCore::MessageQueue TU blocked
-// on (its list nodes route through MessageList::DoClear / DoErase). There is no
-// LegacySrc reference source and no DWARF for this TU, so SHAPE and BODIES both come
-// from the X360 pseudocode + asm (BURNOUT_X360_ARTIST.XEX). `Realmc` is a vendor
-// boundary, so its identifiers are preserved per the naming convention; every
-// allocation routes through RealmcCore::allocator / g_pRealmcAllocator, exactly
-// like the sibling RealmcCore.cpp / RealmcAllocator64.cpp reconstructions.
+// on (its list nodes route through MessageList::DoClear / DoErase). There is no DWARF for this TU,
+// so SHAPE and BODIES both come from the X360 pseudocode + asm (BURNOUT_X360_ARTIST.XEX). `Realmc`
+// is a vendor boundary, so its identifiers are preserved per the naming convention; every
+// allocation routes through RealmcCore::allocator / g_pRealmcAllocator, exactly like the sibling
+// RealmcCore.cpp / RealmcAllocator64.cpp reconstructions.
 //
 // POINTER-WIDTH NOTE (same rule as every recon). The X360 element/pointer math
 // (`>>1` for 2-byte char16, `>>2` for 4-byte int/pointer, node free size 16) is

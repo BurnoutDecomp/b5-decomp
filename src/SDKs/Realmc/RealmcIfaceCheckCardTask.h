@@ -15,11 +15,10 @@
 //     RealmcIface::CheckCardTask::`scalar deleting destructor' @ 0x82B551C0
 //        (compiler-generated from the virtual dtor + the class operator delete)
 //
-// There is no LegacySrc reference source and no DWARF for this TU, so the SHAPE below
-// is reconstructed purely from the X360 pseudocode + asm (this ctor's stores and
-// the deleting-dtor free size, plus the construction site in CheckCard). `Realmc`
-// is a vendor library boundary, so its identifiers are preserved verbatim per the
-// naming convention.
+// There is no DWARF for this TU, so the SHAPE below is reconstructed purely from the X360
+// pseudocode + asm (this ctor's stores and the deleting-dtor free size, plus the construction site
+// in CheckCard). `Realmc` is a vendor library boundary, so its identifiers are preserved verbatim
+// per the naming convention.
 //
 // LAYOUT (from the ctor stores @ 0x82B55178 -- XenonRunnableTask base occupies
 // +0x00..+0x13: IRunnableTask (vtable/refcount/context/memcardState) + mpState@+0x10):

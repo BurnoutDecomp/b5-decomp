@@ -3,7 +3,7 @@
 //
 // EARenderWare "rwaudio" XAS0 (block-ADPCM) stream decoder plug-in, "version 0" sibling
 // of Xas1Dec. Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative
-// for every offset, width and side-effect. No LegacySrc source and no DecFIGS DWARF exist
+// for every offset, width and side-effect. No DecFIGS DWARF exists
 // for this TU. See XasDec.h for the appended layout and Decoder.h for the shared base.
 //   CreateInstanceEvent @0x82B91EA0
 //   GetSize             @0x82B91E70

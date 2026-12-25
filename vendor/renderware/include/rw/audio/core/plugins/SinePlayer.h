@@ -7,9 +7,9 @@
 // owning System's command ring and a per-sample "start time" gate (samples before the
 // scheduled start are written as silence).
 //
-// EARenderWare "rwaudio" middleware. The declaration follows the reference rwaudiocore 2.11.00
-// plugins/sineplayer.h (member names, attribute enum, PlayParams / PlayCommand, the static entry
-// points) with the X360 layout from BURNOUT_X360_ARTIST.XEX; the asm is authoritative for every member
+// EARenderWare "rwaudio" middleware. The declaration
+// (member names, attribute enum, PlayParams / PlayCommand, the static entry
+// points) has the X360 layout from BURNOUT_X360_ARTIST.XEX; the asm is authoritative for every member
 // offset and every store. The X360 audio MAP lists ??_7SinePlayer@core@audio@rw@@6B@ in
 // BB_runtime.rwaudiocore_plugins.cpp, so the class derives from PlugIn (the Send / Route / Rechannel /
 // Pan2D1 shape). ARTIST addresses:

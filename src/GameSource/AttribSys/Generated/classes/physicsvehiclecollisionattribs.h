@@ -4,11 +4,11 @@
 // vehicle-collision attribute schema). Reconstructed from BURNOUT_X360_ARTIST.XEX:
 //   Attrib::Gen::physicsvehiclecollisionattribs::physicsvehiclecollisionattribs @ 0x825BDCD8
 //
-// class-sourced (no LegacySrc partial source / DWARF for this TU) — same generated-ctor
-// pattern as the sibling generated classes physicsvehiclebaseattribs / surfacelist /
-// debrisparams / iceanim. The X360 build inlines the generated accessor / `using` API
-// away, so the constructor is the only physicsvehiclecollisionattribs function in the
-// ledger (minimal X360-faithful recon). Derives from Attrib::Instance.
+// class-sourced (no DWARF for this TU) — same generated-ctor pattern as the sibling generated
+// classes physicsvehiclebaseattribs / surfacelist / debrisparams / iceanim. The X360 build inlines
+// the generated accessor / `using` API away, so the constructor is the only
+// physicsvehiclecollisionattribs function in the ledger (minimal X360-faithful recon). Derives from
+// Attrib::Instance.
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribinstance.h"
 #include "BrnCommonTypes.h"   // Vector3 (the layout block's RwVector3 members)
 

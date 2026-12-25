@@ -29,14 +29,13 @@
 //   duplicate keys present (negative lookup[] entries route to a 2nd table)
 //   the duplicate-table cutoff is at lookup slot -28 (escape when slot < -27).
 //
-// NOTE: the gperf static data tables (asso_values / lookup / lengths / wordlist)
-// live in the X360 .rdata section (byte_82F723B0, byte_82F78FB4, byte_82F78F98,
-// off_82F78EC0) and are NOT recoverable from the dossier pseudocode (no DWARF,
-// no reference source, and the .rdata bytes are not dumped here). They are declared
-// below as opaque externs and MUST be populated from a binary data dump (or by
-// re-running gperf on the recovered keyword list) before this TU links. The
-// algorithm above is fully reconstructed; only the backing data is a documented
-// floor. (Same disposition as the sibling AptObjectIndex TU.)
+// NOTE: the gperf static data tables (asso_values / lookup / lengths / wordlist) live in the X360
+// .rdata section (byte_82F723B0, byte_82F78FB4, byte_82F78F98, off_82F78EC0) and are NOT
+// recoverable from the dossier pseudocode (no DWARF, and the .rdata bytes are not dumped here).
+// They are declared below as opaque externs and MUST be populated from a binary data dump (or by
+// re-running gperf on the recovered keyword list) before this TU links. The algorithm above is
+// fully reconstructed; only the backing data is a documented floor. (Same disposition as the
+// sibling AptObjectIndex TU.)
 // ===========================================================================
 
 class KeyMembersIndex

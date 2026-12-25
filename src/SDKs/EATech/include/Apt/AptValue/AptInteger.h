@@ -1,12 +1,10 @@
 #pragma once
 
 // ===========================================================================
-// EATech Apt -- AptInteger: the integer ActionScript value.
-// SHAPE verbatim from the LegacySrc reference. A non-GC value
-// recycled through a free-list (spFirstFree): Create pops a freed one (or pool-
-// allocates), Destroy pushes back, ClearPool releases them for real. Bodies in
-// AptInteger.cpp (X360 AptInteger::Create @0x82AE7D48 / Destroy @0x82AD77C0).
-// EA SDK identifiers kept verbatim (CXX_NAMING_CONVENTIONS).
+// EATech Apt -- AptInteger: the integer ActionScript value. A non-GC value recycled through a
+// free-list (spFirstFree): Create pops a freed one (or pool- allocates), Destroy pushes back,
+// ClearPool releases them for real. Bodies in AptInteger.cpp (X360 AptInteger::Create @0x82AE7D48 /
+// Destroy @0x82AD77C0). EA SDK identifiers kept verbatim (CXX_NAMING_CONVENTIONS).
 // ===========================================================================
 
 #include "SDKs/EATech/include/Apt/AptExport.h"

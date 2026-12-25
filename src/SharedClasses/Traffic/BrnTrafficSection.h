@@ -345,10 +345,9 @@ namespace BrnTraffic
 {
 
 // BrnTraffic::Section::CalcDistanceAlongSection  @ 0x82705900  -> float32_t
-// Arc-length from the section start to (lfParam, luSegment). The table is SECTION-LOCAL:
-// 0x82705B5C indexes it with luSegment alone, where the LegacySrc body (BrnTrafficSection.h)
-// adds muRungOffset. Its inline caller CalcSignedDistanceAlongSection @0x82705BC0 passes
-// the pointer straight through, so both take Hull::GetRungLengthsForSection's slice.
+// Arc-length from the section start to (lfParam, luSegment). The table is SECTION-LOCAL: 0x82705B5C
+// indexes it with luSegment alone. Its inline caller CalcSignedDistanceAlongSection @0x82705BC0
+// passes the pointer straight through, so both take Hull::GetRungLengthsForSection's slice.
 inline f32 Section::CalcDistanceAlongSection(f32 lfParam, u32 luSegment,
                                       const f32* lpafRungLengths) const
 {
@@ -399,8 +398,7 @@ namespace BrnTraffic
 // ----------------------------------------------------------------------------
 // BrnTraffic::Neighbour::ConvertOurParameterToTheirs  @0x82705710 (EXPORT HOLE: named bl
 // sites in UpdateParams_UpdatePlan @0x82737CE8 and UpdateParams_HandleLaneChanges
-// @0x82725880, no per-function JSON). Body as in LegacySrc
-// (SharedClasses/Traffic/BrnTrafficSection.h:323), whose three asserts are kept.
+// @0x82725880, no per-function JSON). The three asserts are kept.
 // ----------------------------------------------------------------------------
 inline f32 Neighbour::ConvertOurParameterToTheirs(f32 lfOurParam) const
 {
@@ -426,8 +424,8 @@ inline f32 Neighbour::ConvertOurParameterToTheirs(f32 lfOurParam) const
 namespace BrnTraffic
 {
     // BrnTraffic::Section::CalcParamFromStartParamAndDistanceAlongSection  @ 0x8270FF58
-    //   -> float32_t (f1), args f1 = lfStartParam, f2 = lfDistanceForward, r6 = the table.
-    // LegacySrc counterpart: BrnTrafficSection.h. THREE SHIP DIVERGENCES from it:
+    //   -> float32_t (f1), args f1 = lfStartParam, f2 = lfDistanceForward, r6 = the table. THREE
+    //   SHIP DIVERGENCES from it:
     //   * the table is section-local, so the console indexes it with no muRungOffset;
     //   * the forward walk stops one rung earlier (`luRung + 1 < GetNumSegments()`, 0x82710174);
     //   * the local fraction is CLAMPED to [0.001, 0.999] (flt_82013F90 / flt_82008984,

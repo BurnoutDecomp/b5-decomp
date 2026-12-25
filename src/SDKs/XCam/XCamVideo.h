@@ -22,10 +22,9 @@
 // destructor below reproduces the slot-0 behaviour; the +4 base adjustment is
 // synthesised by the compiler).
 //
-// There is no reference source and no DWARF for this TU; the shape below is
-// reconstructed store-for-store from the X360 asm. `XCAM` is an X360 SDK
-// boundary, so its identifiers (CXCamVideo, Release, ReadFrame) are preserved
-// verbatim per the naming convention.
+// There is no DWARF for this TU; the shape below is reconstructed store-for-store from the X360
+// asm. `XCAM` is an X360 SDK boundary, so its identifiers (CXCamVideo, Release, ReadFrame) are
+// preserved verbatim per the naming convention.
 //
 // LAYOUT (attested by the asm):
 //   +0x00 IXCamVideo      primary interface vptr (restamped in ~CXCamVideo to

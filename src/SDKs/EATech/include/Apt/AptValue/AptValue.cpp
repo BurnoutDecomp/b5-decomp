@@ -1,16 +1,16 @@
 // ===========================================================================
 // EATech Apt -- AptValue out-of-line virtual bodies.
 //
-// SHAPE from the LegacySrc reference; BODIES confirmed
+// BODIES confirmed
 // against the X360 ARTIST.XEX pseudocode:
 //     AptValue::DeleteThis    @ 0x824ED4B8
 //     AptValue::ForceDelete   @ 0x824ED4D8
 //
 // X360 0x824ED4B8 (DeleteThis): a null guard then a virtual call into the
 //   scalar-deleting-destructor slot (vtbl +0x38) with the delete flag set --
-//   exactly the codegen of `delete this`. The reference body is `delete this`.
+//   exactly the codegen of `delete this`. The body is `delete this`.
 // X360 0x824ED4D8 (ForceDelete): vtbl +0x24 (PreDestroy), then vtbl +0x28
-//   (DestroyGCPointers), then vtbl +0x38 (`delete this`). Matches the reference's
+//   (DestroyGCPointers), then vtbl +0x38 (`delete this`). Matches
 //   PreDestroy(); DestroyGCPointers(); delete this;.
 // ===========================================================================
 

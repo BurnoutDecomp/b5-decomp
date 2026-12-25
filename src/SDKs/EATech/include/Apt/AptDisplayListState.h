@@ -50,13 +50,13 @@ struct AptDisplayListState
     // Insert pItem at depth nDepth (found via findInst), then stamp its depth. @0x7FA650,
     // ARTIST 0x82AEE788 (unnamed in the ledger).
     AptCIH* insert(int nDepth, AptCIH* pItem);
-    // Create a node for pCharacter under pParent and insert it at depth nDepth: the reference's
-    // insert(int, AptCharacter*, AptCIH*) (AptDisplayList.cpp:824), ARTIST 0x82B008B0 (unnamed in the ledger).
+    // Create a node for pCharacter under pParent and insert it at depth nDepth: insert(int, AptCharacter*,
+    // AptCIH*), ARTIST 0x82B008B0 (unnamed in the ledger).
     AptCIH* insert(int nDepth, AptCharacter* pCharacter, AptCIH* pParent);
 
     // Unlink pItem from the list + notify the manager. @0x7FA8C4 / @0x7FA9CC
     AptCIH* removeItem(AptCIH* pItem);
-    // The reference's static remove(AptCIH*) (AptDisplayList.cpp:996): ARTIST 0x82AEB160 takes the item in r3.
+    // Static remove(AptCIH*): ARTIST 0x82AEB160 takes the item in r3.
     static AptCIH* remove(AptCIH* pItem);
 
     // ChangeDepth @0x82AEE7E0 -- re-position pItem to nDepth (unlink + depth-sorted

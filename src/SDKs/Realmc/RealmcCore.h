@@ -11,10 +11,10 @@
 //     RealmcCore::Message::Message       @ 0x82C456D8
 //     RealmcCore::Message::`vector deleting destructor' @ 0x82C45718
 //
-// There is no LegacySrc reference source and no DWARF for this TU, so the SHAPE below
-// is reconstructed purely from the X360 pseudocode + asm. `Realmc` is a vendor
-// library boundary, so its identifiers (RealmcCore, allocator, allocate,
-// deallocate, Message, Apply) are preserved verbatim per the naming convention.
+// There is no DWARF for this TU, so the SHAPE below is reconstructed purely from the X360
+// pseudocode + asm. `Realmc` is a vendor library boundary, so its identifiers (RealmcCore,
+// allocator, allocate, deallocate, Message, Apply) are preserved verbatim per the naming
+// convention.
 //
 // PLATFORM/VENDOR EXTERNS (flagged):
 //   * g_pRealmcAllocator (X360 off_832BE204) -- a global pointer to the Realmc

@@ -150,11 +150,10 @@ u32 AddQueryResult(VolumeLineQuery* lpQuery,
         && lpQuery->m_instVolCount != lpQuery->m_instVolMax;
 }
 
-// LegacySrc rwccore.h:4194 supplies the SIMD decode inlined at ARTIST 0x82BB16D0; the SDK
-// declares it `inline`.
-// Inlining directive, verified baseline (D19 amendment 2026-12-04). ARTIST holds no out-of-line
-// copy of ClusteredMeshCluster::GetVertex and inlines it into ClusteredMesh::GetVertex (0x82BB16D0,
-// 184 B); the XDK calls it under plain inline. Satisfies ClusteredMesh::GetVertex.
+// The SDK declares the SIMD decode inlined at ARTIST 0x82BB16D0 `inline`. Inlining directive,
+// verified baseline (D19 amendment 2026-12-04). ARTIST holds no out-of-line copy of
+// ClusteredMeshCluster::GetVertex and inlines it into ClusteredMesh::GetVertex (0x82BB16D0, 184 B);
+// the XDK calls it under plain inline. Satisfies ClusteredMesh::GetVertex.
 __forceinline math::vpu::Vector3 ClusteredMeshCluster::GetVertex(u8 vertid, const f32& vertexGranularity)
 {
     using namespace math::vpu;

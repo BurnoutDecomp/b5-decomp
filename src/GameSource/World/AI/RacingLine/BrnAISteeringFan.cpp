@@ -134,9 +134,9 @@ namespace BrnAI
     static f32 KF_STEP_AWAY_FROM_HNG              =    0.0625f; // :61 0x82F302D0 (IncludeHardNoGo 0x82779F00)
     static f32 KF_STEP_AWAY_FROM_HNG_WHEN_HUGGING =    0.125f;  // :62 0x82F302D4 (IncludeHardNoGo 0x82779E64)
     // :66, dynamic: .bss 0x8300D6F8, written at 0x82C69348 by the CRT cos of the double
-    // 1.0471975430846214 (DegToRad(60) folded) then frsp -- the LegacySrc tweak-constant idiom
-    // `fpu::Cos(DegToRad(n))` (BrnTrafficTweakConstants.h:88; BrnAIDriver.cpp's KF_TRIGGER_TURN).
-    // Read by FindNeabyAIInTraffic 0x82787DF0 as the "dead ahead" cosine.
+    // 1.0471975430846214 (DegToRad(60) folded) then frsp -- the tweak-constant idiom
+    // `fpu::Cos(DegToRad(n))` (BrnAIDriver.cpp's KF_TRIGGER_TURN). Read by FindNeabyAIInTraffic
+    // 0x82787DF0 as the "dead ahead" cosine.
     const f32 KF_SLAM_AHEADNESS = rw::math::fpu::Cos(rw::math::fpu::DegToRad(60.0f));
 
     s32 SteeringFan::miSteeringFanPM[7] = { -1, -1, -1, -1, -1, -1, -1 };   // DWARF BrnAISteeringFan.h:338; .data 0x82F302D8..0x82F302F0

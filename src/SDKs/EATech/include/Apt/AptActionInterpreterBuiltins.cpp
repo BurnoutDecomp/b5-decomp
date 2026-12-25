@@ -312,9 +312,9 @@ void AptActionInterpreter::_FunctionAptActionGetUrl(AptActionInterpreter* pInter
 void AptActionInterpreter::_FunctionAptActionGetUrl2(AptActionInterpreter* pInterp,
                                                      LocalContextT* pContext)
 {
-    // Statement order of the reference (AptActionInterpreter.cpp:8717). ARTIST's body predates the reference's
-    // "append .swf" form: it strips the suffix from the copied name (EndWithRemoveIgnoreCase, 0x82AE8DD8 as in
-    // AptLoadAnimation 0x82B07B08) and loads onto the resolved target path.
+    // ARTIST's body has no "append .swf" form: it strips the suffix from the copied name
+    // (EndWithRemoveIgnoreCase, 0x82AE8DD8 as in AptLoadAnimation 0x82B07B08) and loads onto the resolved
+    // target path.
     AptValue* pA = pInterp->stackAt(0);
     AptValue* pB = pInterp->stackAt(1);
     EAStringC sAString;

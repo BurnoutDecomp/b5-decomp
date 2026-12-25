@@ -4,12 +4,11 @@
 #include "SDKs/EATech/include/rw/math/vpu/matrix33.h"
 #include "SDKs/EATech/include/rw/math/vpu/detail/vector_intrinsic_operation_inline.h"   // _asmReciprocal
 
-// rwmath vpu/matrix33_operation.h: the Matrix33 product. DecFIGS declares
-// `Matrix33 Mult(Matrix33, Matrix33)` in detail/matrix33_operation_platform_inline.h:65 (the platform body) and
-// `Matrix33 operator*(Matrix33, Matrix33)` in detail/matrix33_operation_inline.h:571 (a forward to Mult); LegacySrc
-// rwmath 1.02.00 vpu/matrix33_operation.h:49 declares the operator `inline __attribute__ ((always_inline))`, the GCC
-// spelling of a forced inline, so both are `__forceinline` here as Matrix44's Mult / operator* are
-// (detail/matrix44_operation_platform_inline.h).
+// rwmath vpu/matrix33_operation.h: the Matrix33 product. DecFIGS declares `Matrix33 Mult(Matrix33, Matrix33)` in
+// detail/matrix33_operation_platform_inline.h:65 (the platform body) and `Matrix33 operator*(Matrix33, Matrix33)` in
+// detail/matrix33_operation_inline.h:571 (a forward to Mult); rwmath 1.02.00 vpu/matrix33_operation.h declares the
+// operator `inline __attribute__ ((always_inline))`, the GCC spelling of a forced inline, so both are
+// `__forceinline` here as Matrix44's Mult / operator* are (detail/matrix44_operation_platform_inline.h).
 
 namespace rw
 {
@@ -66,9 +65,8 @@ __forceinline Matrix33 operator*(Matrix33::InParam a, Matrix33::InParam b)
 }
 
 // Transpose: DecFIGS detail/matrix33_operation_platform_inline.h:78 (locals x / y / z at :80, temp0..temp3 at :81;
-// _compile/BrnMathUnity.cpp:413). The reference header's matrix33_operation_platform_inline.h:50 is the body: two
-// high and two low word merges (xAxis with zAxis, yAxis with itself), then one merge per output row.
-// always_inline in the SDK.
+// _compile/BrnMathUnity.cpp:413). The body: two high and two low word merges (xAxis with zAxis, yAxis with
+// itself), then one merge per output row. always_inline in the SDK.
 __forceinline Matrix33 Transpose(Matrix33::InParam m)
 {
     VectorIntrinsic x, y, z;
@@ -144,8 +142,8 @@ __forceinline Matrix33 Inverse(Matrix33::InParam m)
 }
 
 // IsValid(Matrix33): DecFIGS detail/matrix33_operation_inline.h:32 (no locals; the _compile entry
-// BrnPhysicsUnity2.cpp:14828 lists it with none). The reference header's body tests the three rows through
-// IsValid(Vector3) and is always_inline in the SDK; ARTIST keeps no out-of-line copy.
+// BrnPhysicsUnity2.cpp:14828 lists it with none). The body tests the three rows through IsValid(Vector3)
+// and is always_inline in the SDK; ARTIST keeps no out-of-line copy.
 __forceinline bool IsValid(Matrix33::InParam a)
 {
     return IsValid(a.xAxis) && IsValid(a.yAxis) && IsValid(a.zAxis);
@@ -181,8 +179,7 @@ __forceinline Matrix33& operator*=(Matrix33& m, VecFloat::InParam a)
     return m;
 }
 
-// DecFIGS matrix33_operation_inline.h:159; always_inline in the SDK (the reference header's :180), ARTIST keeps no
-// out-of-line copy.
+// DecFIGS matrix33_operation_inline.h:159; always_inline in the SDK, ARTIST keeps no out-of-line copy.
 __forceinline void SelfSubtract(Matrix33& a, Matrix33::InParam b)
 {
     a = Subtract(a, b);

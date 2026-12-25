@@ -10,10 +10,9 @@
 //     XAUDIO::CObjectRefCount::AbsoluteRelease              @ 0x8295F480
 //     XAUDIO::CObjectRefCount::`scalar deleting destructor' @ 0x82961008
 //
-// There is no reference source and no DWARF for this TU, so the SHAPE below
-// is reconstructed purely from the X360 asm of these four methods. `XAUDIO` is
-// an external middleware boundary, so its identifiers are preserved verbatim per
-// the naming convention.
+// There is no DWARF for this TU, so the SHAPE below is reconstructed purely from the X360 asm of
+// these four methods. `XAUDIO` is an external middleware boundary, so its identifiers are preserved
+// verbatim per the naming convention.
 //
 // LAYOUT (grounded in the asm load/store displacements):
 //   +0x00  mpVTable   -- vtable pointer (lwz 0(r3) in Release/AbsoluteRelease;

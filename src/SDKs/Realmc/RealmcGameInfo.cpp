@@ -5,8 +5,7 @@
 // ===========================================================================
 // RealmcIface::GameInfo -- reconstructed from BURNOUT_X360_ARTIST.XEX.
 //
-// No reference source / no DWARF: SHAPE and BODY both come from the X360 asm. See
-// RealmcGameInfo.h for the layout.
+// No DWARF: SHAPE and BODY both come from the X360 asm. See RealmcGameInfo.h for the layout.
 //
 // The 0x42-byte head copy is pinned to (sizeof maName + sizeof muField40) so
 // the host build stays self-consistent while reproducing the X360's 66-byte

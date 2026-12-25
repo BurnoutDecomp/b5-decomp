@@ -12,9 +12,8 @@
 // head/tail/count linked-list shape, one slot narrower (no per-record sequence byte).
 //
 // Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative for every
-// store/offset (see DecoderRegistry.cpp). There is NO matching translation unit in the
-// the LegacySrc reference and no DecFIGS DWARF for these types, so every offset below is
-// grounded directly in the disassembly of the bodied member functions.
+// store/offset (see DecoderRegistry.cpp). There is NO DecFIGS DWARF for these types, so every
+// offset below is grounded directly in the disassembly of the bodied member functions.
 //
 // Lowercase rw::audio:: namespaces match the third-party middleware API (per
 // CXX_NAMING_CONVENTIONS: lowercase namespaces are acceptable for a third-party API).

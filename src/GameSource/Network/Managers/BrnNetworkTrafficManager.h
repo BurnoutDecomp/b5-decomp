@@ -12,12 +12,11 @@
 //
 // LAYOUT
 // ------
-// Class key, member names and member order follow the reference type dump
-// (struct BrnNetwork::TrafficManager). Every console offset below is attested by the
-// constructor, Construct, Destruct, ResetData, ClearCrashingTraffic and the per-frame
-// functions; _AssertLayout() pins them in a 32-bit build, where the committed message
-// headers reproduce their console widths. On the x64 host pointers widen, so code
-// reaches every member by name only.
+// Class key, member names and member order follow the type dump (struct
+// BrnNetwork::TrafficManager). Every console offset below is attested by the constructor,
+// Construct, Destruct, ResetData, ClearCrashingTraffic and the per-frame functions; _AssertLayout()
+// pins them in a 32-bit build, where the committed message headers reproduce their console widths.
+// On the x64 host pointers widen, so code reaches every member by name only.
 //
 // The per-slot CrashingTrafficData arrays are default-constructed by the constructor
 // (the console runs a vector-constructor loop over each 24-record array whose element

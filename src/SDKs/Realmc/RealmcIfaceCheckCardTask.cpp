@@ -1,10 +1,9 @@
 // ===========================================================================
 // RealmcIface::CheckCardTask -- reconstructed from BURNOUT_X360_ARTIST.XEX.
 //
-// The concrete "check memory card present" worker task. No reference source / no DWARF:
-// SHAPE and the ctor BODY both come from the X360 pseudocode + asm. See
-// RealmcIfaceCheckCardTask.h for the class layout and the note on the four task
-// virtuals whose bodies live in their own (not-yet-homed) TUs.
+// The concrete "check memory card present" worker task. No DWARF: SHAPE and the ctor BODY both come
+// from the X360 pseudocode + asm. See RealmcIfaceCheckCardTask.h for the class layout and the note
+// on the four task virtuals whose bodies live in their own (not-yet-homed) TUs.
 //
 // Bodied here:
 //   CheckCardTask::CheckCardTask @ 0x82B55178

@@ -17,10 +17,9 @@
 //     XAUDIO::CEffectManager::GetObjectAdditionalSize    @ 0x82C2F420
 //     XAUDIO::CEffectManager::`vector deleting destructor' @ 0x82C2F598
 //
-// There is no reference source and no DWARF for this TU, so the SHAPE below is
-// reconstructed purely from the X360 asm. `XAUDIO` is an external middleware
-// boundary, so its API identifiers are preserved verbatim per the naming
-// convention; reconstructed members use the project Hungarian.
+// There is no DWARF for this TU, so the SHAPE below is reconstructed purely from the X360 asm.
+// `XAUDIO` is an external middleware boundary, so its API identifiers are preserved verbatim per
+// the naming convention; reconstructed members use the project Hungarian.
 //
 // LAYOUT (X360 32-bit byte offsets, grounded in the asm load/store
 // displacements; pointer members widened to x64 -- the exact byte offsets are

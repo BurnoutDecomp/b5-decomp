@@ -63,8 +63,8 @@ __forceinline bool operator != (Vector3::InParam a, Vector3::InParam b)
 {
     return !_asmIsEqualV3(a.mV, b.mV);
 }
-// rwmath vector3_operation_inline.h:356 (DecFIGS IsZero(Vector3, VecFloat); LegacySrc :324): always_inline in the SDK. The
-// tolerance defaults to VecFloat(EPSILON) (LegacySrc vpu/vector3_operation.h:113, as the Vector4 form below).
+// rwmath vector3_operation_inline.h:356 (DecFIGS IsZero(Vector3, VecFloat)): always_inline in the SDK. The tolerance
+// defaults to VecFloat(EPSILON) (as the Vector4 form below).
 __forceinline bool IsZero(Vector3::InParam v, VecFloat::InParam tolerance = VecFloat(::rw::math::fpu::EPSILON))
 {
     return _asmIsZeroV3(v.mV, tolerance.mV);
@@ -75,10 +75,10 @@ __forceinline bool IsSimilar(Vector3::InParam a, Vector3::InParam b, VecFloat::I
 {
     return _asmIsSimilarV3(a.mV, b.mV, epsilon.mV);
 }
-// rwmath vector3_operation_inline.h:284 (DecFIGS): each lane splatted (VecFloat from VecFloatRef) and
-// tested by the scalar predicate -- CgsBox::IsValid's 3 vspltw + 3 vcmpeqfp. in ARTIST. always_inline in the SDK (LegacySrc
-// vector3_operation_inline.h:252, RW_MATH_VPU_ALWAYS_INLINE on this toolchain): ARTIST expands it at both endpoint tests of
-// CgsGeometric::Line::IsValid 0x82812370 (0x82812378.. and 0x828123EC..) and keeps no out-of-line copy of it.
+// rwmath vector3_operation_inline.h:284 (DecFIGS): each lane splatted (VecFloat from VecFloatRef) and tested by the scalar
+// predicate -- CgsBox::IsValid's 3 vspltw + 3 vcmpeqfp. in ARTIST. always_inline in the SDK (RW_MATH_VPU_ALWAYS_INLINE on
+// this toolchain): ARTIST expands it at both endpoint tests of CgsGeometric::Line::IsValid 0x82812370 (0x82812378.. and
+// 0x828123EC..) and keeps no out-of-line copy of it.
 __forceinline bool IsValid(Vector3::InParam v)
 {
     return (IsValid(v.X()) && IsValid(v.Y()) && IsValid(v.Z()));
@@ -117,9 +117,9 @@ inline Vector3 MultAdd(Vector3::InParam a, Vector3::InParam b, Vector3::InParam 
     return Vector3(__vmaddfp(a.mV, b.mV, c.mV));
 }
 
-// rwmath 1.02.00 detail/vector3_operation_inline.h (LegacySrc :32..:60 / :69..:90 / :214 / :335..:646): Xenon bodies through
-// the macro expansions the VecFloat operator set attests (detail/vec_float_operation_inline.h header); Mult(v, float) is
-// Initialise 0x82712DBC..0x82712DE0 (zfill splat, vmulfp(v, splat)), Mult(v, VecFloat) Initialise 0x82712DA0.
+// rwmath 1.02.00 detail/vector3_operation_inline.h: Xenon bodies through the macro expansions the VecFloat operator set
+// attests (detail/vec_float_operation_inline.h header); Mult(v, float) is Initialise 0x82712DBC..0x82712DE0 (zfill splat,
+// vmulfp(v, splat)), Mult(v, VecFloat) Initialise 0x82712DA0.
 __forceinline Vector3 Mult(Vector3::InParam v, VecFloat::InParam s)
 {
     VectorIntrinsic ret;
@@ -460,10 +460,10 @@ inline VecFloat AngleBetweenVectors(Vector3::InParam v0, Vector3::InParam v1)
     return ACos(CosAngleBetweenNormalizedVectors(Vector3(nv0), Vector3(nv1)));
 }
 
-// The wind-axis overload (LegacySrc rwmath 1.02.00 vector3_operation_inline.h:319; always_inline): the two inputs are
-// normalised as above, the angle is ACos(CosAngleBetweenNormalizedVectors(nv0, nv1)), and the sign comes from the
-// cross product's projection on the wind axis: a negative projection returns TWO_PI - angle. It names TWO_PI, one of
-// the 13 rwmath constants every ARTIST unit holds (0x820DE388 run); no function of this tree calls it yet.
+// The wind-axis overload (always_inline): the two inputs are normalised as above, the angle is
+// ACos(CosAngleBetweenNormalizedVectors(nv0, nv1)), and the sign comes from the cross product's projection on the
+// wind axis: a negative projection returns TWO_PI - angle. It names TWO_PI, one of the 13 rwmath constants every
+// ARTIST unit holds (0x820DE388 run); no function of this tree calls it yet.
 __forceinline VecFloat AngleBetweenVectors(Vector3::InParam v0, Vector3::InParam v1, Vector3::InParam windAxis)
 {
     VectorIntrinsic nv0;
@@ -579,9 +579,8 @@ inline Vector3 Abs(Vector3::InParam v)
 // =====================================================================================
 //  Comparison masks / Select -- DecFIGS vector3_operation_inline.h:727 CompLessThan, :735 CompGreaterThan,
 //  :742 CompLessEqual, :750 CompGreaterEqual (each with a local `result`) and :779 Select(Mask3); the
-//  CompEqual / CompNotEqual pair and the MaskScalar Select follow the same text. Each is always_inline in
-//  the SDK (the reference header :693 / :701 / :708 / :716 / :723 / :730 / :745) and ARTIST keeps no out-of-line
-//  copy of any of them.
+//  CompEqual / CompNotEqual pair and the MaskScalar Select follow the same text. Each is always_inline in the
+//  SDK and ARTIST keeps no out-of-line copy of any of them.
 //
 //  The Xenon forms are the SDK's own text with each platform builtin replaced by its VMX instruction, as the
 //  Vector4 set (detail/vector4_operation_inline.h) does. Attested by ARTIST AxisAlignedBox::ContainsPoint
@@ -590,7 +589,7 @@ inline Vector3 Abs(Vector3::InParam v)
 //  CompEqual / CompNotEqual (vcmpeqfp, + vnor) are the same primitives the SDK text applies.
 // =====================================================================================
 
-// DecFIGS :727; always_inline in the SDK (the reference header :693), no out-of-line copy in ARTIST (inlined at 0x828AA3B4 / 0x828AA3C8).
+// DecFIGS :727; always_inline in the SDK, no out-of-line copy in ARTIST (inlined at 0x828AA3B4 / 0x828AA3C8).
 __forceinline Mask3 CompLessThan(Vector3::InParam a, Vector3::InParam b)
 {
     VectorIntrinsic result;
@@ -599,7 +598,7 @@ __forceinline Mask3 CompLessThan(Vector3::InParam a, Vector3::InParam b)
     return Mask3(result);
 }
 
-// DecFIGS :735; always_inline in the SDK (the reference header :701), no out-of-line copy in ARTIST (inlined at 0x828AA3A0).
+// DecFIGS :735; always_inline in the SDK, no out-of-line copy in ARTIST (inlined at 0x828AA3A0).
 __forceinline Mask3 CompGreaterThan(Vector3::InParam a, Vector3::InParam b)
 {
     VectorIntrinsic result;
@@ -607,7 +606,7 @@ __forceinline Mask3 CompGreaterThan(Vector3::InParam a, Vector3::InParam b)
     return Mask3(result);
 }
 
-// DecFIGS :742; always_inline in the SDK (the reference header :708), no out-of-line copy in ARTIST.
+// DecFIGS :742; always_inline in the SDK, no out-of-line copy in ARTIST.
 __forceinline Mask3 CompLessEqual(Vector3::InParam a, Vector3::InParam b)
 {
     VectorIntrinsic result;
@@ -616,7 +615,7 @@ __forceinline Mask3 CompLessEqual(Vector3::InParam a, Vector3::InParam b)
     return Mask3(result);
 }
 
-// DecFIGS :750; always_inline in the SDK (the reference header :716), no out-of-line copy in ARTIST.
+// DecFIGS :750; always_inline in the SDK, no out-of-line copy in ARTIST.
 __forceinline Mask3 CompGreaterEqual(Vector3::InParam a, Vector3::InParam b)
 {
     VectorIntrinsic result;
@@ -624,7 +623,7 @@ __forceinline Mask3 CompGreaterEqual(Vector3::InParam a, Vector3::InParam b)
     return Mask3(result);
 }
 
-// always_inline in the SDK (the reference header :723), no out-of-line copy in ARTIST.
+// always_inline in the SDK, no out-of-line copy in ARTIST.
 __forceinline Mask3 CompEqual(Vector3::InParam a, Vector3::InParam b)
 {
     VectorIntrinsic result;
@@ -632,7 +631,7 @@ __forceinline Mask3 CompEqual(Vector3::InParam a, Vector3::InParam b)
     return Mask3(result);
 }
 
-// always_inline in the SDK (the reference header :730), no out-of-line copy in ARTIST.
+// always_inline in the SDK, no out-of-line copy in ARTIST.
 __forceinline Mask3 CompNotEqual(Vector3::InParam a, Vector3::InParam b)
 {
     VectorIntrinsic result;
@@ -967,7 +966,7 @@ __forceinline Vector3 operator - (VecFloatRefIndex::InParam s, Vector3::InParam 
 //  Vector-Vector operators
 // =====================================================================================
 
-// LegacySrc :109..:121 / :652..:690, the Xenon expansions of the VecFloat operator set.
+// The Xenon expansions of the VecFloat operator set.
 __forceinline Vector3 operator * (Vector3::InParam a, Vector3::InParam b)
 {
     VectorIntrinsic ret;

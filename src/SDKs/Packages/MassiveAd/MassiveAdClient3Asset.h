@@ -10,7 +10,7 @@
 // HandleError vftable slots). Sibling of the committed CRequestBuilder /
 // CMassiveBaseObject / CMassiveZoneManager family.
 //
-// There is NO LegacySrc reference source and NO DecFIGS dwarfdump for this subsystem;
+// There is NO DecFIGS dwarfdump for this subsystem;
 // SHAPE and BODIES are both reconstructed from the X360 ARTIST.XEX pseudocode +
 // disassembly. Per-function X360 addresses (12 ledger functions):
 //     MassiveAdClient3::CMassiveAsset::CMassiveAsset             @ 0x82BD9EE0

@@ -2,8 +2,8 @@
 // CEMBMVQ -- embedded motion-vector / inter-block quantiser workspace for the WMV
 // video-object encoder.
 //
-// Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative. No
-// reference source and no DecFIGS DWARF hints exist for this TU.
+// Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative. No DecFIGS DWARF
+// hints exist for this TU.
 //
 //   CEMBMVQ::CEMBMVQ            @0x82CCB538   (called by CWMVideoObjectEncoder::CWMVideoObjectEncoder)
 //   CEMBMVQ::getNewInterVBuffer @0x82AACCB8

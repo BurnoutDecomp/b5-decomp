@@ -31,9 +31,9 @@
 //     (GetContext itself is INHERITED from the secondary CRouterEffect base and
 //      has no CXenonRenderer body -- it is not reconstructed here.)
 //
-// There is no reference source and no DWARF for this TU, so the SHAPE is
-// reconstructed purely from the X360 asm. `XAUDIO` is an external middleware
-// boundary, so its identifiers are preserved verbatim per the naming convention.
+// There is no DWARF for this TU, so the SHAPE is reconstructed purely from the X360 asm. `XAUDIO`
+// is an external middleware boundary, so its identifiers are preserved verbatim per the naming
+// convention.
 //
 // INHERITANCE (two-vptr MI, attested by the ctor's two staged secondary-vptr
 // stores, the dtor's staged vptr re-seats, and the three `adjustor{4}' thunks

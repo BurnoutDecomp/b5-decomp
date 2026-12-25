@@ -112,9 +112,9 @@ void TriggerEntityModule::Construct()
 // ---------------------------------------------------------------------------
 bool TriggerEntityModule::Prepare()
 {
-    // LegacySrc's shape: a failed base Prepare breaks out to the shared `return false`, the DONE
-    // case owns the success tail, and the default case asserts then falls out (ARTIST keeps the
-    // failed-Prepare `li r3,0` beside its test at 0x822A8E90, apart from the assert's).
+    // A failed base Prepare breaks out to the shared `return false`, the DONE case owns the success
+    // tail, and the default case asserts then falls out (ARTIST keeps the failed-Prepare `li r3,0`
+    // beside its test at 0x822A8E90, apart from the assert's).
     switch (mePrepareStage)
     {
         case E_PREPARESTAGE_START:
@@ -164,7 +164,7 @@ bool TriggerEntityModule::Prepare()
 // ---------------------------------------------------------------------------
 bool TriggerEntityModule::Release()
 {
-    // LegacySrc's switch (the same shape as Prepare above).
+    // The switch (the same shape as Prepare above).
     switch (meReleaseStage)
     {
         case E_RELEASESTAGE_START:

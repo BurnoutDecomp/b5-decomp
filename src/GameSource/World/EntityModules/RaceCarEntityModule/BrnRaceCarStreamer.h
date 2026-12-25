@@ -14,12 +14,9 @@
 //
 // Declaration shape (members, the ELoadFlags enum + its values, method set,
 // const/by-value vs by-ref returns) is from the DecFIGS DWARF for
-// BrnRaceCarStreamer.h, gated on the X360 ledger. Behaviour + the bit/flag
-// CONSTANTS are the X360 ARTIST asm (BURNOUT_X360_ARTIST.XEX); the LegacySrc
-// partial source (BrnRaceCarStreamer.h) is the style/idiom reference. NOTE: the
-// LegacySrc layout is an OLDER revision (no audio streamer, different ELoadFlags
-// values, a RefCountedId remap table); the ARTIST/DWARF layout reproduced here is
-// authoritative and supersedes it.
+// BrnRaceCarStreamer.h, gated on the X360 ledger. Behaviour + the bit/flag CONSTANTS are the X360
+// ARTIST asm (BURNOUT_X360_ARTIST.XEX). NOTE: the ARTIST/DWARF layout reproduced here is
+// authoritative.
 //
 // This TU bodies the 21 functions the dossier lists (ctor, the flag/active/loaded
 // queries, GetCarModelId, the two resource getters, the ten On*Loaded/Unloading
@@ -73,8 +70,8 @@ class RaceCarStreamer
     friend struct RaceCarEntityModuleDebugComponent;   // the streaming-state HUD reads the per-slot arrays
 
 public:
-    // The streamed resource pointer aliases (LegacySrc typedefs; DWARF uses the
-    // expanded ResourcePtr<...> forms, identical type).
+    // The streamed resource pointer aliases (DWARF uses the expanded ResourcePtr<...> forms,
+    // identical type).
     typedef CgsResource::ResourcePtr<BrnVehicle::GraphicsSpec>                       GraphicsResourcePtr;
     typedef CgsResource::ResourcePtr<BrnPhysics::Deformation::StreamedDeformationSpec> PhysicsResourcePtr;
     typedef CgsResource::ResourcePtr<BrnWheel::GraphicsSpec>                         WheelGraphicsResourcePtr;

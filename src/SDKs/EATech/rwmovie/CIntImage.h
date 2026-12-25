@@ -1,8 +1,8 @@
 // =====================================================================================
 // CIntImage -- integer-sample image buffer for the RTCMV/WMV video (VP6) codec path.
 //
-// Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative. No
-// reference source and no DecFIGS DWARF hints exist for this TU.
+// Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative. No DecFIGS DWARF
+// hints exist for this TU.
 //
 //   CIntImage::CIntImage   @0x82AC1718
 //   CIntImage::allocate    @0x82AC1620

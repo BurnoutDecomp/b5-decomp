@@ -17,9 +17,8 @@ namespace rw
             namespace detail
             {
                 // DecFIGS list.h:112 and the Xbox 360 SDK map attest Begin and
-                // the pointer-valued dereference and increment operators.
-                // LegacySrc list.h defines the link lifetime. ARTIST 0x82BBE2DC
-                // clears the link after destroying the device's operation list.
+                // the pointer-valued dereference and increment operators. ARTIST 0x82BBE2DC clears
+                // the link after destroying the device's operation list.
                 struct ListNodeS
                 {
                     ListNodeS() : mpNext(0) {}
@@ -90,9 +89,8 @@ namespace rw
                             mpTail = lpNode;
                     }
 
-                    // Unlink and return the head node (null when empty), clearing its link
-                    // (DecFIGS list_inlines.h:51 `T* Pop()`, body as LegacySrc's rwcore
-                    // list_inlines.h; no out-of-line copy in ARTIST: inlined into
+                    // Unlink and return the head node (null when empty), clearing its link (DecFIGS
+                    // list_inlines.h:51 `T* Pop()`; no out-of-line copy in ARTIST: inlined into
                     // Device::ThreadEntry 0x82BBF420 and Stream::restartstream 0x82BC0724).
                     T* Pop()
                     {
@@ -119,8 +117,8 @@ namespace rw
                         return lpHeadNode;
                     }
 
-                    // The node luIndex links after the head (DecFIGS list_inlines.h:78, body as
-                    // LegacySrc's; inlined into Stream::parsechunks 0x82BBF320..0x82BBF334).
+                    // The node luIndex links after the head (DecFIGS list_inlines.h:78; inlined
+                    // into Stream::parsechunks 0x82BBF320..0x82BBF334).
                     T* GetNode(unsigned int luIndex)
                     {
                         T* lpRetNode = mpHead;

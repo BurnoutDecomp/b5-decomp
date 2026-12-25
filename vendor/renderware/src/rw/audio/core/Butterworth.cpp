@@ -2,7 +2,7 @@
 // rw::audio::core::Butterworth -- cascaded 2nd-order Butterworth IIR section bodies.
 //
 // EARenderWare "rwaudio". Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is
-// authoritative for every store. No LegacySrc reference source and no DecFIGS DWARF exist.
+// authoritative for every store. No DecFIGS DWARF exists.
 //   Filter        @0x82B649E8 -- store-for-store
 //   ClearBuffer   @0x82B64980 -- store-for-store
 //   CreateInstance@0x82B6C420 -- store-for-store

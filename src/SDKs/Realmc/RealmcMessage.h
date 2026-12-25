@@ -11,10 +11,9 @@
 //
 //     RealmcIface::MessageShowAutosaveIcon::Apply  @ 0x82B552A0
 //
-// There is no LegacySrc reference source and no DWARF for this TU, so the SHAPE below
-// is reconstructed purely from the X360 pseudocode + asm. `Realmc` is a vendor
-// library boundary, so its identifiers (RealmcIface, MessageShowAutosaveIcon,
-// Apply) are preserved verbatim per the naming convention.
+// There is no DWARF for this TU, so the SHAPE below is reconstructed purely from the X360
+// pseudocode + asm. `Realmc` is a vendor library boundary, so its identifiers (RealmcIface,
+// MessageShowAutosaveIcon, Apply) are preserved verbatim per the naming convention.
 //
 // MessageShowAutosaveIcon is a RealmcCore::Message: its Apply (Message vtable
 // +8) hands the message to the shared RealmcCore::IMessageProcessor's +0x40

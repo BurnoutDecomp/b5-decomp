@@ -2,8 +2,8 @@
 // CgsNetwork::TimeManager -- implementation
 //   b5-decomp/src/GameShared/GameClasses/Network/Time/CgsTimeManager.cpp
 //
-// Reconstructed from the X360 ARTIST binary, shaped by the DecFIGS DWARF and the
-// LegacySrc idiom. Recovered functions in this TU:
+// Reconstructed from the X360 ARTIST binary, shaped by the DecFIGS DWARF. Recovered functions in
+// this TU:
 //   Construct                     @0x82898EE0
 //   Prepare                       @0x82898FA0
 //   Update                        @0x82892B90

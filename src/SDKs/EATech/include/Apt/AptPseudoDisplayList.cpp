@@ -81,8 +81,7 @@ void AptPseudoDisplayList::Remove(AptPseudoCIH_t* lpNode)
 // ---------------------------------------------------------------------------
 void AptPseudoDisplayList::Insert(AptPseudoCIH_t* pItem)
 {
-    // The reference's body (AptDisplayList.cpp:344), locals in its order: the previous node is the lower stack slot
-    // (0x82AEE4E8 / 0x82AEE4EC).
+    // Locals in order: the previous node is the lower stack slot (0x82AEE4E8 / 0x82AEE4EC).
     AptPseudoCIH_t *pPrev, *pOldItem;
     FindInst(pItem->mnDepth, &pPrev, &pOldItem);
     if (pOldItem != NULL)

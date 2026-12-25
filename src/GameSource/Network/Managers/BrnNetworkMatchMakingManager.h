@@ -19,7 +19,7 @@
 // waiting on the server interface to go idle between steps, then fires the
 // caller's completion callback.
 //
-// Member names, types and order follow the reference declaration; the console offsets
+// The console offsets
 // below are read from Construct / InitialiseUpdateArray / InitialiseActionArray /
 // Prepare / Release / StartProcess / QuickJoinGame / JoinGame:
 //   +0x000  maProcessActions[8]      (4 actions each)

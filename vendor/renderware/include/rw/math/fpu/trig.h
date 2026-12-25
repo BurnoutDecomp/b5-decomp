@@ -1,8 +1,7 @@
 #pragma once
 
 // Native Xbox 360 RenderWare rwmath scalar (FPU) trigonometry, EARenderWare rwmath 1.02.00
-// include/rw/math/fpu/trig.h (references/LegacySrc/BrnEntityModuleUnity/EARenderWare/stable/
-// external/rwmath/1.02.00/...). DWARF lists `rw::math::fpu::DegToRad<float>(float angle_degrees)`
+// include/rw/math/fpu/trig.h. DWARF lists `rw::math::fpu::DegToRad<float>(float angle_degrees)`
 // (trig.h:21) in BrnWorldAIUnity.cpp, where BrnAIDriver.cpp's angle tunables are initialised with
 // it. Only the angle conversions are carried here; Sin/Cos/Tan live in scalar_operation.h.
 

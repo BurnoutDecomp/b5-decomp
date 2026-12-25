@@ -10,10 +10,9 @@
 //     XAUDIO::CFrameBuffer::Release                       @ 0x82964F48
 //     XAUDIO::CFrameBuffer::`scalar deleting destructor'  @ 0x829651B8
 //
-// There is no reference source and no DWARF for this TU, so the SHAPE below is
-// reconstructed purely from the X360 asm of these five methods. `XAUDIO` is an
-// external middleware boundary, so its API identifiers are preserved verbatim
-// per the naming convention; reconstructed members use the project Hungarian.
+// There is no DWARF for this TU, so the SHAPE below is reconstructed purely from the X360 asm of
+// these five methods. `XAUDIO` is an external middleware boundary, so its API identifiers are
+// preserved verbatim per the naming convention; reconstructed members use the project Hungarian.
 //
 // LAYOUT (X360 32-bit byte offsets, grounded in the asm load/store
 // displacements; the host build's pointer width shifts the later offsets --

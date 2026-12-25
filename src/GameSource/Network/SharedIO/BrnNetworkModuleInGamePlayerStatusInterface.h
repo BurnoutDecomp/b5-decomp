@@ -90,12 +90,11 @@ namespace BrnNetwork
             bool                    mbIsHost;                      // +301
             bool                    mbIsLocalPlayer;               // +302
             bool                    mbIsInLocalGameWorld;          // +303
-            // The console record stride is 312 bytes (every reader indexes at 312*idx);
-            // the trailing reserved pad pins the array stride to 312.
-            // +304: a byte the console build carries beyond the reference member list (the
-            // record's operator= copies it).
-            // BrnNetworkManager::OutputPlayerStatusInfo stores false for the local player and the
-            // remote BrnNetworkPlayer's eliminated flag otherwise. FLAG: named from that producer.
+            // The console record stride is 312 bytes (every reader indexes at 312*idx); the
+            // trailing reserved pad pins the array stride to 312. +304: a byte the console build
+            // carries (the record's operator= copies it). BrnNetworkManager::OutputPlayerStatusInfo
+            // stores false for the local player and the remote BrnNetworkPlayer's eliminated flag
+            // otherwise. FLAG: named from that producer.
             bool                    mbIsEliminated;                // +304
             u8                      maReservedPadTo312[7];         // +305..+312
 
@@ -170,7 +169,7 @@ namespace BrnNetwork
                 {
                     maInGamePlayerData[i].Clear();
                 }
-                miNumPlayers = 0;      // the reference header's Clear (:211) ends here
+                miNumPlayers = 0;      // Clear ends here
                 macGameName[0] = 0;    // X360 addition: ARTIST 0x8237698C / 0x82376990 store +0x9E4 first
             }
             // Header-inline on the console: OutputPlayerStatusInfo stores the +0x9E4 word directly.
@@ -193,8 +192,8 @@ namespace BrnNetwork
             InGamePlayerStatusData maInGamePlayerData[8]; // +0     (8 * 312 == 2496 bytes)
             char                   macGameName[36];        // +2496
             s32                    miNumPlayers;           // +2532 (In() bounds-checks against this)
-            // +2536: a second player count the console build carries beyond the reference member
-            // list. BrnNetworkManager::OutputPlayerStatusInfo stores
+            // +2536: a second player count the console build carries.
+            // BrnNetworkManager::OutputPlayerStatusInfo stores
             // CgsNetwork::PlayerManager::GetTotalNumberPlayers() here, and the copy-assignment
             // copies it as a word. Named from that producer; no reader is reconstructed yet.
             s32                    miTotalNumberPlayers;   // +2536

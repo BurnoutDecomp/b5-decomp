@@ -87,10 +87,10 @@ public:
     // The original header defines these accessors inline after the class, each with its own
     // asserts; ARTIST bakes BrnRaceCar.h's lines into every copy (out-of-line COMDATs such as
     // GetPosition @0x822B3500, IsInWorld @0x822A0C70, and every inlined call site). The type
-    // predicates assert `muType < E_RACE_CAR_TYPE_COUNT` themselves (IsActive h:482,
-    // IsInWorld h:547, IsPlayerDriven h:577, IsNetworkDriven h:590, IsAIDriven h:603), and
-    // the IsInWorld-guarded getters add their own "IsInWorld()" assert on top (LegacySrc
-    // BrnRaceCar.h has the same shape). MessageAt carries the ARTIST lines.
+    // predicates assert `muType < E_RACE_CAR_TYPE_COUNT` themselves (IsActive h:482, IsInWorld
+    // h:547, IsPlayerDriven h:577, IsNetworkDriven h:590, IsAIDriven h:603), and the
+    // IsInWorld-guarded getters add their own "IsInWorld()" assert on top. MessageAt carries the
+    // ARTIST lines.
     ERaceCarType GetType() const { return static_cast<ERaceCarType>(muType); }
     Vector3 GetPosition() const;   // ARTIST 0x822B3500
     Vector3 GetPreviousPosition() const;   // ARTIST 0x822B3588

@@ -13,10 +13,10 @@
 // compared against 0x4000 (1<<14) and partIndex against 0x400 (1<<10).
 //
 // Line layout: the declarations sit on their DecFIGS DWARF lines (namespace h:27, class h:47,
-// methods h:54..h:90, constants h:92..h:101, mId h:103, K_INVALID_ENTITY_ID h:106) and the
-// inline bodies follow the LegacySrc header's order, so each assert lands on the line ARTIST
-// bakes into every copy: Set h:116/117/118 (0x82277330 and 57 inlined sites), SetOwner h:153
-// (0x8229FEF0), SetEntityIndex h:160 (0x8229FF58), SetPartIndex h:167 (inlined only).
+// methods h:54..h:90, constants h:92..h:101, mId h:103, K_INVALID_ENTITY_ID h:106) and the order of
+// the inline bodies makes each assert land on the line ARTIST bakes into every copy: Set
+// h:116/117/118 (0x82277330 and 57 inlined sites), SetOwner h:153 (0x8229FEF0), SetEntityIndex
+// h:160 (0x8229FF58), SetPartIndex h:167 (inlined only).
 #include "types.hpp"
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT_AT
 #ifndef CGS_ARTIST_CGSENTITYID_H_FILE   // ARTIST's absolute spelling (0x82277330 / 0x8229FEF0); a unit that loads the `..` one defines it first
@@ -34,8 +34,7 @@ namespace CgsSceneManager
     // PropEntityID::SetEntityIndex 0x822B79D0) and keeps out-of-line copies where a caller
     // declined to inline (0x8229FEF0, 0x8229FF58).
     //
-    // SetOwner's bound is `luOwner <= 12` on the console (cmplwi r31,0xC + ble at 0x8229FF0C);
-    // the LegacySrc header still had `luOwner < 8`.
+    // SetOwner's bound is `luOwner <= 12` on the console (cmplwi r31,0xC + ble at 0x8229FF0C).
 
 
 

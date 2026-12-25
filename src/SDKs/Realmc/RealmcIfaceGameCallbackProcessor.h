@@ -7,10 +7,9 @@
 // RealmcCore::IMessageProcessor (as RealmcCore::MessageFilter does) and embeds a
 // RealmcCore::MessagePtr.
 //
-// Reconstructed from BURNOUT_X360_ARTIST.XEX (no LegacySrc reference source, no DWARF).
-// `Realmc` is a vendor library boundary, so its identifiers (RealmcIface,
-// GameCallbackProcessor, ProcessMessage) are preserved verbatim per the naming
-// convention. Per-function X360 addresses:
+// Reconstructed from BURNOUT_X360_ARTIST.XEX (no DWARF). `Realmc` is a vendor library boundary, so
+// its identifiers (RealmcIface, GameCallbackProcessor, ProcessMessage) are preserved verbatim per
+// the naming convention. Per-function X360 addresses:
 //
 //     RealmcIface::GameCallbackProcessor::GameCallbackProcessor        @ 0x82B54968
 //     RealmcIface::GameCallbackProcessor::ProcessMessage               @ 0x82B54388

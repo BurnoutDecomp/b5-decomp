@@ -1,8 +1,7 @@
 // ===========================================================================
 // EATech Apt -- AptValueFactory bodies.
 //
-// Reconstructed from the X360 ARTIST.XEX (AptValueFactory::CreateArray
-// @0x82AF4F30) against the reference shape.
+// Reconstructed from the X360 ARTIST.XEX (AptValueFactory::CreateArray @0x82AF4F30).
 //
 // X360 0x82AF4F30 (CreateArray): AptArray::operator new(0x2C) into r3; if r3 != 0
 // construct AptArray(r3, /*nCount*/r4, /*ppItems*/r5) and return it; else return

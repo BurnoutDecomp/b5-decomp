@@ -13,12 +13,12 @@
 //
 // Declarator lines are the DecFIGS DWARF's (CgsResourcePtr.h: BaseResourcePtr h:65, NULLResourcePtr
 // h:149, ResourcePtr<T> h:160, its members h:417 .. h:711). ResourcePtr<T>'s members are defined
-// out of the class, inline, as the LegacySrc copy of this header does; the accessors that check
-// the main-memory resource stream their message through the assert buffer on the line ARTIST
-// bakes (file string @0x82007258 / 0x8201AE48): operator-> 544, const operator-> 563,
-// GetMemoryResource 581, const GetMemoryResource 599, operator* 618. ARTIST keeps an out-of-line
-// copy of operator-> (e.g. ResourcePtr<BrnAI::AISectionsData>::operator-> @0x82324FA0: the
-// streamed assert, then the cached word) and calls it.
+// out of the class, inline; the accessors that check the main-memory resource stream their message
+// through the assert buffer on the line ARTIST bakes (file string @0x82007258 / 0x8201AE48):
+// operator-> 544, const operator-> 563, GetMemoryResource 581, const GetMemoryResource 599,
+// operator* 618. ARTIST keeps an out-of-line copy of operator-> (e.g.
+// ResourcePtr<BrnAI::AISectionsData>::operator-> @0x82324FA0: the streamed assert, then the cached
+// word) and calls it.
 
 namespace CgsResource
 {
@@ -135,11 +135,10 @@ namespace CgsResource
         }
     };
 
-    // DWARF CgsResourcePtr.h:69; header-inline as LegacySrc CgsResourcePtr.h:217 spells it. ARTIST
-    // inlines it at its call sites (e.g. FactoryNew<GenericRwacWaveContent> 0x826DD768..0x826DD784)
-    // and keeps one out-of-line copy (0x82204E20, called by the dynamic initializer 0x82C71080).
-    // SmallResource initializes every lane; ARTIST clears main memory again. mpThis (+1C) is not
-    // initialized.
+    // DWARF CgsResourcePtr.h:69; header-inline. ARTIST inlines it at its call sites (e.g.
+    // FactoryNew<GenericRwacWaveContent> 0x826DD768..0x826DD784) and keeps one out-of-line copy
+    // (0x82204E20, called by the dynamic initializer 0x82C71080). SmallResource initializes every
+    // lane; ARTIST clears main memory again. mpThis (+1C) is not initialized.
     inline BaseResourcePtr::BaseResourcePtr()
     {
         mResourceMemory.m_baseResources[0] = 0;
@@ -149,10 +148,10 @@ namespace CgsResource
         mHandle.mpSourceEntry = 0;
     }
 
-    // DWARF CgsResourcePtr.h:92 (IsEqual(const ResourceHandle::Resource*) const); header-inline
-    // as LegacySrc CgsResourcePtr.h:331 defines it. ARTIST keeps an out-of-line copy (0x8227D298:
-    // rw::operator== inlined, then `!= 0`) and inlines it inside loops (ICEList::GetICETakeData
-    // 0x8267BE10, PFXNodeFader::LookupColourCube 0x82504314).
+    // DWARF CgsResourcePtr.h:92 (IsEqual(const ResourceHandle::Resource*) const); header-inline.
+    // ARTIST keeps an out-of-line copy (0x8227D298: rw::operator== inlined, then `!= 0`) and
+    // inlines it inside loops (ICEList::GetICETakeData 0x8267BE10, PFXNodeFader::LookupColourCube
+    // 0x82504314).
     inline bool BaseResourcePtr::IsEqual(const SmallResource* lpResource) const
     {
         return ((mResourceMemory == *lpResource) != 0);

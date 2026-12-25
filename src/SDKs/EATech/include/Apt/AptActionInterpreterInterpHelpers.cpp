@@ -263,10 +263,10 @@ bool AptActionInterpreter::SetVariableFallback(AptValue* pContext, const EAStrin
 void AptActionInterpreter::valueToObject(AptValue* pScope, AptValue* pTarget,
                                         AptValue* pValue, AptValue** ppOut)
 {
-    // The reference body (AptActionInterpreter.cpp:2334): a clip handle / CIHNone (isCIH) or a value whose object-ness
-    // virtual (vtbl +0xC) answers true is its own object; a defined string names a path and resolves through getObject;
-    // anything else leaves *ppOut alone (the reference's NOT_REACHED assert is compiled out of ARTIST: 0x82B08054 falls
-    // to the epilogue). ARTIST materialises isCIH() / isString() as 0/1 (`li r11,0 ; li r11,1 ; clrlwi.`).
+    // A clip handle / CIHNone (isCIH) or a value whose object-ness virtual (vtbl +0xC) answers true is its own object;
+    // a defined string names a path and resolves through getObject; anything else leaves *ppOut alone (the NOT_REACHED
+    // assert is compiled out of ARTIST: 0x82B08054 falls to the epilogue). ARTIST materialises isCIH() / isString() as
+    // 0/1 (`li r11,0 ; li r11,1 ; clrlwi.`).
     if (pValue->isCIH() || pValue->ContainsNativeHashVirtual())
     {
         *ppOut = pValue;

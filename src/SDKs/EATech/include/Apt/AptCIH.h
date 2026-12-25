@@ -81,10 +81,9 @@ struct AptCIH : public AptValueGC
             uint32_t mnRemainingFlags : 7;
         } mInstanceFlags;
     };
-    // +0x10: the reference's `int32_t mnCreatedOnFrame:14` (AptCIH.h:598, set to -1 by the constructor, AptCIH.cpp:2194)
-    // in the high bits, 18 bits of other state below it. The bit-field makes the inlined SetCreatedOnFrame take the
-    // placing record's 16-bit frame field as a field-to-field copy (ARTIST placeObject 0x82B0B128..0x82B0B134:
-    // `lwz r11,0x18(r11); rlwimi r10,r11,2,0,13`).
+    // +0x10: `int32_t mnCreatedOnFrame:14` (set to -1 by the constructor) in the high bits, 18 bits of other state below
+    // it. The bit-field makes the inlined SetCreatedOnFrame take the placing record's 16-bit frame field as a
+    // field-to-field copy (ARTIST placeObject 0x82B0B128..0x82B0B134: `lwz r11,0x18(r11); rlwimi r10,r11,2,0,13`).
     union
     {
         uint32_t mFlagsB;
@@ -245,7 +244,7 @@ struct AptCIH : public AptValueGC
     // child display list for a fresh replacement (sprite-base containers only): the
     // replacement inherits the zombie's instance name + render-item visual state, the
     // zombie is queued for delayed release, and the replacement takes its slot.
-    // No result (ARTIST 0x82AFE098; the reference declares it void, AptCIH.cpp:2707).
+    // No result (ARTIST 0x82AFE098; void).
     void ReplaceZombieChild(AptCIH* pNew, AptCIH* pOld);
 
     // InsertChild @0x82B09CA0 -- place pCharacter into this node's child display list
@@ -299,8 +298,8 @@ struct AptCIH : public AptValueGC
 
     // ActionScript-changed flag, ARTIST @0x82AD50E8/0x82AD50C8.
     APT_EXPORT bool GetASChanged() const  { return mInstanceFlags.mbASChanged; }
-    // The reference's `SetASChanged(int bASChanged) { mbASChange = (bASChanged) ? 1 : 0; }` (AptCIH.h:270, APT_INLINE); ARTIST's
-    // standalone copy 0x82AD50C8 builds the bit with cntlzw from the unmasked int argument.
+    // `SetASChanged(int bASChanged) { mbASChange = (bASChanged) ? 1 : 0; }` (AptCIH.h:270, APT_INLINE); ARTIST's standalone copy
+    // 0x82AD50C8 builds the bit with cntlzw from the unmasked int argument.
     APT_EXPORT void SetASChanged(int b)   { mInstanceFlags.mbASChanged = (b) ? 1 : 0; }
     // Dirty-state flag, ARTIST @0x82AD5C10 / @0x82AD76B8.
     APT_EXPORT bool GetDirtyState() const { return mInstanceFlags.mbDirty; }
@@ -309,7 +308,7 @@ struct AptCIH : public AptValueGC
     // dirtying with bPropagate, mark up the parent chain to the first dirty ancestor.
     void SetDirtyState(bool bDirty, bool bPropagate);
     // In-remove-list flag, ARTIST @0x82AD5188/0x82AD5170.
-    // The reference's bit-field stores (AptCIH.h: mbInRemList / mbHasClass; SetInRemList and SetHasClass assign them).
+    // The bit-field stores (mbInRemList / mbHasClass; SetInRemList and SetHasClass assign them).
     APT_EXPORT bool GetInRemList() const  { return mInstanceFlags.mbInRemList; }
     APT_EXPORT void SetInRemList(bool b)  { mInstanceFlags.mbInRemList = b; }
 
@@ -384,11 +383,11 @@ struct AptCIH : public AptValueGC
     // only the cross-CIH handler-rebind sub-branch remains deferred there).
     bool queueClipEvents(int nEventMask, unsigned int nFrameId, int bDeferred);   // @0x82B0...
 
-    // GeneralisedProcess @0x82AD7548 -- the per-node generalised-process pass (the reference's static
-    // AptCIH::GeneralisedProcess(AptCIH*, void*), AptCIH.h:205). Runs the registered process callbacks
-    // (static `uint32_t (*)(AptCIH*, void*)` slots), recurses sprite/animation child lists, and folds the
-    // results into the node's mbChildGPDirty bit (mFlagsA 0x00800000, ARTIST 0x82AD76A4). Returns that bit (0/1).
-    // Body in AptCIHBehaviour.cpp.
+    // GeneralisedProcess @0x82AD7548 -- the per-node generalised-process pass (static
+    // AptCIH::GeneralisedProcess(AptCIH*, void*)). Runs the registered process callbacks (static `uint32_t
+    // (*)(AptCIH*, void*)` slots), recurses sprite/animation child lists, and folds the results into the node's
+    // mbChildGPDirty bit (mFlagsA 0x00800000, ARTIST 0x82AD76A4). Returns that bit (0/1). Body in
+    // AptCIHBehaviour.cpp.
     static uint32_t GeneralisedProcess(AptCIH* pCIH, void* pVoid);   // @0x82AD7548
 
     // SetGeneralizedProcessDirtyState @0x82ADCA50 -- mark this node's generalized-
@@ -473,9 +472,9 @@ struct AptCIH : public AptValueGC
     void EnsureStringAllocated(AptCIH* pParent);   // @0x82B06F08
 };
 
-// ARTIST 0x82B0D728..0x82B0D76C stores the three static callback entry points in word slots (the reference's
-// `uint32_t (*sCIHProcessCb)(AptCIH* pCIH, void* pVoid)`, AptCIH.h:206-208); GeneralisedProcess 0x82AD7548 calls each
-// through its slot and or-s the result without narrowing.
+// ARTIST 0x82B0D728..0x82B0D76C stores the three static callback entry points in word slots (`uint32_t
+// (*sCIHProcessCb)(AptCIH* pCIH, void* pVoid)`); GeneralisedProcess 0x82AD7548 calls each through its slot and or-s
+// the result without narrowing.
 typedef uint32_t (*AptCIHProcessCallback)(AptCIH* pCIH, void* pVoid);
 CGS_STATIC_ASSERT(sizeof(AptCIHProcessCallback) == 4, "ARTIST CIH callback word");
 extern AptCIHProcessCallback AptCIH_sCIHProcessCb;
@@ -512,34 +511,33 @@ inline AptNativeHash* AptCIH::GetNativeHash() const
 inline bool AptCIH::IsMask() const  { return mpCharacterInst->GetIsMask(); }
 inline bool AptCIH::HasMask() const { return mpCharacterInst->GetHasMask(); }
 
-// IsAnimationInst @0x82AD5AB0 -- the character type tag is 9 (the reference's header-inline predicate, AptCIH.inl). ARTIST keeps a
-// 32-byte standalone copy and expands the test in SetCharacterInst (0x82B005D0..0x82B005E0) and ClearCIH (0x82AF6418..0x82AF6424).
+// IsAnimationInst @0x82AD5AB0 -- the character type tag is 9 (a header-inline predicate). ARTIST keeps a 32-byte standalone copy
+// and expands the test in SetCharacterInst (0x82B005D0..0x82B005E0) and ClearCIH (0x82AF6418..0x82AF6424).
 inline bool AptCIH::IsAnimationInst() const
 {
     return mpCharacterInst->GetTypeTag() == 9;
 }
 
-// IsButtonInst @0x82AD5A10 -- the character type tag is 4. The reference declares it APT_INLINE (AptCIH.h:335, body
-// AptCIH.inl:169); ARTIST keeps a 32-byte standalone copy and expands the test in AptDisplayList::tick (0x82AD9C48..0x82AD9C58).
+// IsButtonInst @0x82AD5A10 -- the character type tag is 4. Declared APT_INLINE; ARTIST keeps a 32-byte standalone copy and
+// expands the test in AptDisplayList::tick (0x82AD9C48..0x82AD9C58).
 inline bool AptCIH::IsButtonInst() const
 {
     return mpCharacterInst->GetTypeTag() == 4;
 }
 
-// SetIsInserted @0x82AECE40 -- the reference's body (AptCIH.inl:394): when this node owns a character instance, notify the
-// render tree that the item was (re)inserted. Void: ARTIST's copy tail-calls AptCharacterInst::ItemInserted (0x82AECE4C)
-// and its callers ignore r3; they expand it (0x82AEE758, 0x82AEE680, 0x82AEE908). The reference declares it APT_INLINE
-// (AptCIH.h:445), so it lives here.
+// SetIsInserted @0x82AECE40 -- when this node owns a character instance, notify the render tree that the item was
+// (re)inserted. Void: ARTIST's copy tail-calls AptCharacterInst::ItemInserted (0x82AECE4C) and its callers ignore r3; they
+// expand it (0x82AEE758, 0x82AEE680, 0x82AEE908). Declared APT_INLINE, so it lives here.
 inline void AptCIH::SetIsInserted()
 {
     if (mpCharacterInst != NULL)
         AptCharacterInst::ItemInserted(this);
 }
 
-// HasClipEvent / HasEvent -- the reference's bodies (AptCIH.cpp: HasClipEvent through GetSpriteInstBase()->HasClipAction,
-// HasEvent = HasClipEvent(n) || HasEventMember(n)). ARTIST holds no out-of-line copy of either (the addresses the old
-// comments gave, 0x82B027C0 / 0x82B02838, lie inside other functions) and expands both in its callers (HasMouseEvent
-// 0x82AE2284..0x82AE2298), so they are header-inline here.
+// HasClipEvent / HasEvent -- HasClipEvent goes through GetSpriteInstBase()->HasClipAction, HasEvent = HasClipEvent(n) ||
+// HasEventMember(n). ARTIST holds no out-of-line copy of either (the addresses the old comments gave, 0x82B027C0 /
+// 0x82B02838, lie inside other functions) and expands both in its callers (HasMouseEvent 0x82AE2284..0x82AE2298), so they
+// are header-inline here.
 inline int32_t AptCIH::HasClipEvent(int32_t nEventMask)
 {
     return GetSpriteInstBase()->HasClipAction(nEventMask);
@@ -552,7 +550,6 @@ inline int32_t AptCIH::HasEvent(int32_t nEventMask)
 
 inline AptCIH* AptCIH::GetRootAnimation()
 {
-    // The reference's text (AptCIH.cpp:7151).
     AptCIH* pSprtTmp = this;
 
     if (IsNone())

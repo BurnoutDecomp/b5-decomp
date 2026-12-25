@@ -1,8 +1,8 @@
 // ===========================================================================
 // RealmcCore::Crc32 (ARTIST 0x82C44850) and its table (0x82FA7C88) -- reconstructed from
-// BURNOUT_X360_ARTIST.XEX. No reference source / no DWARF. The function sits in the RealmcCore address
-// range and is out of line there; its only callers are the RealmcIface::XenonUtil file helpers, so it
-// is its own unit here (a callee the caller's unit can see would change the caller's register use).
+// BURNOUT_X360_ARTIST.XEX. No DWARF. The function sits in the RealmcCore address range and is out of
+// line there; its only callers are the RealmcIface::XenonUtil file helpers, so it is its own unit here
+// (a callee the caller's unit can see would change the caller's register use).
 // ===========================================================================
 
 #include "SDKs/Realmc/RealmcCrc32.h"

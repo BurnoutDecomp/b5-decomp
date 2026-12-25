@@ -13,7 +13,7 @@
 // CRequestObject / CRequestBuilder / CRequestManager / CRequestImpressionUpdate
 // / CRequestExitZone (all committed).
 //
-// There is NO LegacySrc reference source and NO DecFIGS dwarfdump for this subsystem;
+// There is NO DecFIGS dwarfdump for this subsystem;
 // SHAPE and BODIES are both reconstructed from the X360 ARTIST.XEX pseudocode +
 // disassembly. Per-function X360 addresses:
 //     MassiveAdClient3::CRequestLocateService::CRequestLocateService       @ 0x82BD3C58

@@ -3,7 +3,7 @@
 //
 // Snd9::AemsStandardSamplePlayer bodies. Reconstructed from BURNOUT_X360_ARTIST.XEX;
 // the PowerPC asm is authoritative for every offset, width and side-effect. No
-// LegacySrc source and no DecFIGS DWARF exist for this TU.
+// DecFIGS DWARF exists for this TU.
 //   Snd9::AemsStandardSamplePlayer::AemsStandardSamplePlayer  @ 0x82B71C70
 //   Snd9::AemsStandardSamplePlayer::Release                   @ 0x82B723C8
 //   Snd9::AemsStandardSamplePlayer::Unpause                   @ 0x82B720D8

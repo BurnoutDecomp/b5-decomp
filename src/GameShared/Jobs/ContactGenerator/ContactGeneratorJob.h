@@ -208,9 +208,9 @@ struct CGS_ALIGN(16) ContactGeneratorJob
     // ---------------------------------------------------------------------------------------
     // ⭐⭐ THE TWO NARROW-PHASE WORKERS ExecutePrimitiveListWithTriangleList delegates to.
     // DECLARED HERE, DEFINED IN THE SIBLING PARTFILE ContactGeneratorJob_wQ6_01.cpp (wave Q6,
-    // cluster gpi). Neither has a DecFIGS DWARF declaration and neither carries a LegacySrc
-    // canonical form (they are ContactGeneratorJob's own X360-era members), so BOTH SIGNATURES
-    // ARE READ OFF THE ASM — the prologue register map plus the one and only call site:
+    // cluster gpi). Neither has a DecFIGS DWARF declaration (they are ContactGeneratorJob's own
+    // X360-era members), so BOTH SIGNATURES ARE READ OFF THE ASM — the prologue register map plus
+    // the one and only call site:
     //
     //  BuildGPInstance @0x829222A0 (258)
     //     r3 this · r4 the EVolumeType (`addi r11,r4,-1 ; cmplwi r11,4` -> a 5-case switch over

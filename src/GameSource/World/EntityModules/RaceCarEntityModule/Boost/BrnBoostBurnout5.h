@@ -19,10 +19,9 @@
 //      @0x822C2410 independently re-witness ten of them.
 //   2. DecFIGS DWARF (references/DecFIGS/dwarfdump/.../BrnBoostBurnout5.h) --
 //      member NAMES/types/order and the nested BoostMode enumerators.
-//   3. LegacySrc BrnBoostBurnout5.cpp -- style/idiom only. It has drifted far
-//      here (an AddBoostB5 helper, an mfMaxMaxBoost member and a handful of
-//      per-B5 tuning constants that retail does not have); see the REJECTED
-//      DECLARATIONS note below.
+//   3. It has drifted far here (an AddBoostB5 helper, an mfMaxMaxBoost member and a handful of
+//      per-B5 tuning constants that retail does not have); see the REJECTED DECLARATIONS note
+//      below.
 //
 // LAYOUT. The subclass adds NO pointers, so -- exactly as for the base -- every
 //   console byte offset survives unchanged on the x64 host and is assertable
@@ -55,8 +54,8 @@
 //     is no X360 body to reconstruct one from. AGENTS.md gates every DWARF
 //     declaration on X360 attestation -- these two have none.
 //   * BoostBurnout5::RecalculateBoostMode (DecFIGS BrnBoostBurnout5.cpp:283).
-//     No X360 symbol and no caller: the retail ApplyUpdate @0x822C1FC8 has no
-//     `bl` where LegacySrc called it (the mode transition is written inline).
+//     No X360 symbol and no caller: the retail ApplyUpdate @0x822C1FC8 has no `bl` to it (the mode
+//     transition is written inline).
 //   * static const s32 KI_BOOST_LEVELS_IF_RED_MODE (= 5, DWARF h:160) and the
 //     twelve static const f32 tuning constants DWARF lists at h:167-185
 //     (mfTakeDownBoostReward, mfBoostAmountOnStunt,

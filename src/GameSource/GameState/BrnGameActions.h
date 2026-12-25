@@ -1,7 +1,7 @@
 #pragma once
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"
-#include "SharedClasses/DataLists/VehicleList.h"   // as in LegacySrc
+#include "SharedClasses/DataLists/VehicleList.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include "types.hpp"
@@ -484,7 +484,7 @@ enum EGameActionType
     E_ACTION_ENTER_NEW_ROAD             = 141,   // DWARF 133 (+8 X360); size 1  BAND
     E_ACTION_SHOWTIME_UPDATE            = 142,   // DWARF 134 (+8 X360); size 12 BAND
     // ProcessGameEvents' group-5 arms and two of their callees post these. Each value is the
-    // producer's AddEvent immediate; the name is the reference enumerator at the band's shift.
+    // producer's AddEvent immediate; the name is the enumerator at the band's shift.
     E_ACTION_STOP_MODE_SPLASH           = 32,    // reference 28  (+4); size 1, case 22
     E_ACTION_PROMPT_DO_INVITE           = 91,    // reference 86  (+5); size 1, case 57
     E_ACTION_PREPARED_FOR_INVITE        = 94,    // reference 89  (+5); size 4, cases 59 / 60
@@ -1084,7 +1084,7 @@ enum EGameActionType
 
     // ---- [network wave N1] the ids BrnGameModule::BridgeGameStateToNetwork forwards or ---------
     //      translates. Each value is the case label of that bridge's jump tables AND a producer's
-    //      AddEvent immediate; the name is the reference enumerator at the band shift noted.
+    //      AddEvent immediate; the name is the enumerator at the band shift noted.
     //   1   GuiUpdatePlayerCarID: unshifted region (0..17); the bridge reads the car id at +0.
     E_ACTION_GUI_UPDATE_PLAYER_CAR_ID                    = 1,
     //   83  band +5 (DWARF 78): OnlineCarSelectManager::StartWaitForOnline posts the empty record
@@ -1161,25 +1161,23 @@ enum EGameActionType
     // X360-only debug flow: PreWorldUpdate posts maCompletedChallenges as one FastBitArray<15>
     // word; TranslateGameActionsToGuiEvents forwards that bitset to GUI event 596.
     E_ACTION_DEVELOPER_CHALLENGES_COMPLETED                = 298,
-    //   FLAG -- names unrecovered. Ids 18..21 are the four the console inserted ahead of the
-    //   reference's 18 (CHECK_FOR_LOADING_SCREEN sits at 22), and 299 lies past the reference's
-    //   COUNT; no reference enumerator exists for those values. Each is named after its producer
-    //   and the local name the bridge's assert gives the record (18 is E_ACTION_EVENT_SCORE_TO_UPLOAD
-    //   above).
-    //   19  GameStateModule::OnProfileLoaded: a pointer to the profile's pending uploads (size 4).
-    //   20  the stunt score the network side sends to every remote player (size 4).
-    //   21  StuntModeScoring::PreWorldUpdate: the 8-byte stunt-multiplier record.
-    //   299 GameStateImageManagerBase::ProcessShowGamerCardRequest: an 8-byte player id.
+    //   FLAG -- names unrecovered. Ids 18..21 are the four the console inserted ahead of 18
+    //   (CHECK_FOR_LOADING_SCREEN sits at 22), and 299 lies past COUNT; no enumerator exists for
+    //   those values. Each is named after its producer and the local name the bridge's assert gives
+    //   the record (18 is E_ACTION_EVENT_SCORE_TO_UPLOAD above). 19
+    //   GameStateModule::OnProfileLoaded: a pointer to the profile's pending uploads (size 4). 20
+    //   the stunt score the network side sends to every remote player (size 4). 21
+    //   StuntModeScoring::PreWorldUpdate: the 8-byte stunt-multiplier record. 299
+    //   GameStateImageManagerBase::ProcessShowGamerCardRequest: an 8-byte player id.
     E_ACTION_NON_UPLOADED_MODE_SCORES                    = 19,   // FLAG name
     E_ACTION_STUNT_SCORE_UPDATED                         = 20,   // FLAG name
     E_ACTION_STUNT_MULTIPLIER                            = 21,   // FLAG name
     E_ACTION_SHOW_GAMERCARD_FOR_XUID                     = 299,  // FLAG name
 };
 
-// DecFIGS BrnGameActions.h:475. The empty Event base lets the queue take
-// the action directly, as in the call at ARTIST 0x82399CE8. h:478 mseType is the static type
-// tag BaseGameActionQueue::AddGameAction posts (LegacySrc BrnGameActions.h:273 initialises it
-// in the class).
+// DecFIGS BrnGameActions.h:475. The empty Event base lets the queue take the action directly, as in
+// the call at ARTIST 0x82399CE8. h:478 mseType is the static type tag
+// BaseGameActionQueue::AddGameAction posts (initialised in the class).
 template <EGameActionType leActionType>
 struct GameAction : public CgsModule::Event
 {
@@ -2163,7 +2161,7 @@ struct CarSelectionChangedOnlineAction : public GameAction<E_ACTION_CAR_SELECTIO
 };
 CGS_STATIC_ASSERT((sizeof(CarSelectionChangedOnlineAction) == 8), "posted with size 8");
 
-// X360 0x823551F0 (SetPlayerScoringIndex). Layout per the LegacySrc partial source (this X360 build).
+// X360 0x823551F0 (SetPlayerScoringIndex). Layout (this X360 build).
 struct OnlinePlayerAddedAction : public GameAction<E_ACTION_ONLINE_PLAYER_ADDED>
 {
     CgsID               mModelID;             // 0x00
@@ -2985,8 +2983,8 @@ struct InviteCompleteAction : public GameAction<E_ACTION_INVITE_COMPLETE>
 CGS_STATIC_ASSERT((sizeof(InviteCompleteAction) == 1), "action 96 is posted with size 1");
 
 // Set a car's boost. mxFlags says which of the three values apply. The console record carries
-// mfBoostAmount at +0x08 and the infinite-boost byte last (the reference order puts the bool
-// second); the stores of OnlineBurningHomeRunMode::SwitchBurningHomeRunRunner pin all five.
+// mfBoostAmount at +0x08 and the infinite-boost byte last; the stores of
+// OnlineBurningHomeRunMode::SwitchBurningHomeRunRunner pin all five.
 struct SetBoostAction : public GameAction<E_ACTION_SET_BOOST>
 {
     static const s32 KX_SET_INFINITE_BOOST_FLAG = 1;
@@ -4170,7 +4168,7 @@ struct CarSelectOnlineEndAction : public GameAction<E_ACTION_CAR_SELECT_ONLINE_E
 struct CarSelectOnlineSelectCarAction : public GameAction<E_ACTION_CAR_SELECT_ONLINE_SELECT_CAR>
 {
     CgsID mCarID;                  // +0x00
-    f32   mfDeformationAmount;     // +0x08 not in the reference record; FLAG name
+    f32   mfDeformationAmount;     // +0x08; FLAG name
     u16   mu16ColourIndex;         // +0x0C
     u16   mu16PaintFinishIndex;    // +0x0E
     bool  mbFinalSelection;        // +0x10
@@ -4203,7 +4201,7 @@ CGS_STATIC_ASSERT((sizeof(StartPrepareForInviteAction) == 0x9C), "action 92 is p
 // the population count of its earned bits.
 struct AchievementsEarnedAction : public GameAction<E_ACTION_ACHIEVEMENTS_EARNED>
 {
-    s32 miAchivementCount;   // +0x00 (reference spelling)
+    s32 miAchivementCount;   // +0x00
 };
 CGS_STATIC_ASSERT((sizeof(AchievementsEarnedAction) == 4), "action 209 is posted with size 4");
 
@@ -4538,9 +4536,8 @@ CGS_STATIC_ASSERT((sizeof(BurnoutRoadRulesSkillzAction) == 24 &&
               offsetof(BurnoutRoadRulesSkillzAction, meNewOwner) == 16),
               "X360 posts action 169 with size 24");
 
-// 213 -- the payback-mugshot step (32 bytes). The console puts the road id FIRST (the reference
-// member list has it after the four enums); the MugshotManager's producers and the bridge's loads
-// agree on this order.
+// 213 -- the payback-mugshot step (32 bytes). The console puts the road id FIRST; the
+// MugshotManager's producers and the bridge's loads agree on this order.
 struct PaybackMugshotAction : public GameAction<E_ACTION_PAYBACK_MUGSHOT>
 {
     CgsID               mRoadRuleBeatenRoadID;                 // +0x00

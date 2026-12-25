@@ -5,12 +5,11 @@
 // BURNOUT_X360_ARTIST.XEX:
 //   Attrib::Gen::sparkeffect::sparkeffect @ 0x8227EC10
 //
-// class-sourced (no LegacySrc partial source / DWARF for this TU) -- same generated-ctor
-// pattern as the sibling generated classes shotgroup / debrisparams / iceanim. The X360
-// build inlines the generated accessor / `using Instance::...` API away, so the
-// constructor is the only sparkeffect function in the ledger (minimal, X360-faithful
-// recon). 0x8227EC10 is the keyed constructor; 0x827DCA68 is the (Collection *, void *) one with the class check.
-// Derives from Attrib::Instance.
+// class-sourced (no DWARF for this TU) -- same generated-ctor pattern as the sibling generated classes shotgroup
+// / debrisparams / iceanim. The X360 build inlines the generated accessor / `using Instance::...` API away, so
+// the constructor is the only sparkeffect function in the ledger (minimal, X360-faithful recon). 0x8227EC10 is
+// the keyed constructor; 0x827DCA68 is the (Collection *, void *) one with the class check. Derives from
+// Attrib::Instance.
 #include "types.hpp"                                                          // u32
 #include "rw/math/vpu/types.h"                                                // Vector4 (the colour / lifetime slots)
 #include <cstring>                                                            // std::memcpy (TextAt)

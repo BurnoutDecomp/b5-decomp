@@ -16,13 +16,12 @@
 // the debug allocator can detect two live command buffers claiming overlapping
 // GPU memory (DebugReclaim / DebugAddAllocation).
 //
-// LAYOUT -- there is NO DWARF and NO reference source for this TU (same footing
-// as D3D::CDevice / D3D::CBlocker). The member shape below is reconstructed
-// purely from the byte offsets the bodied methods load/store in the X360 asm;
-// only the words those methods touch are named, the rest are opaque padding.
-// The object uses 4-byte pointers on the X360, so absolute byte offsets past the
-// first host pointer (mpCachedAllocation) shift on an LLP64 host and are NOT
-// asserted -- everything is accessed by name.
+// LAYOUT -- there is NO DWARF for this TU (same footing as D3D::CDevice / D3D::CBlocker). The
+// member shape below is reconstructed purely from the byte offsets the bodied methods load/store in
+// the X360 asm; only the words those methods touch are named, the rest are opaque padding. The
+// object uses 4-byte pointers on the X360, so absolute byte offsets past the first host pointer
+// (mpCachedAllocation) shift on an LLP64 host and are NOT asserted -- everything is accessed by
+// name.
 //
 // The device-global list head + lock the debug/growable methods reach live on
 // D3D::CDevice (mpCommandBufferList / mCommandBufferLock) and are reached through

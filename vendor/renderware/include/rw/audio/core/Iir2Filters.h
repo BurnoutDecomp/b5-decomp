@@ -7,10 +7,9 @@
 //   PeakingIir2
 //
 // EARenderWare "rwaudio". Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm
-// is authoritative for every member offset and every coefficient computation. There is
-// NO matching LegacySrc reference source and NO DecFIGS DWARF for these types, so every
-// offset and constant below is grounded directly in the disassembly of the bodied
-// member functions (see the .cpp siblings of this header).
+// is authoritative for every member offset and every coefficient computation. There is NO DecFIGS
+// DWARF for these types, so every offset and constant below is grounded directly in the disassembly
+// of the bodied member functions (see the .cpp siblings of this header).
 //
 // All six shapes share ONE biquad kernel (rw::audio::core::Iir2, see Iir2.h): each
 // holds a 5-coefficient block { a1, a2, b0, b1, b2 } and an array of per-channel
@@ -145,16 +144,14 @@ typedef MixerExecuteParams AudioFormat;
 typedef Mixer AudioProcessContext;
 
 // -------------------------------------------------------------------------------------
-// The six shapes, as the reference rwaudiocore 2.11.00 headers declare them
-// (plugins/lowpassiir2.h, highpassiir2.h, bandpassiir2.h, lowshelfiir2.h, highshelfiir2.h,
-// peakingiir2.h): `class X : public PlugIn` with `Attribute_t mAttribute[ATTRIBUTE_MAX];
-// Iir2 mIir2[MAX_CHANNELS]; [FilterState mFilterState;] Iir2::FilterCoefficients
-// mCoefficients; float mLastNormalizedFrequency; ...`. The X360 audio MAP lists a vftable for
-// each (??_7LowPassIir2@core@audio@rw@@6B@ .. ??_7PeakingIir2@...), and ARTIST's
-// PlugIn::Initialize<LowPassIir2> 0x82BA1480 installs it (stw 0x8217F464) before constructing
-// the six Iir2 slots. The X360 offsets (+0x28 attributes, the 8-byte Attribute_t stride) follow
-// from the PlugIn base (0x24 bytes) and the union's double.
-// The Process entry stays this tree's member form behind the descriptor thunk.
+// The six shapes: `class X : public PlugIn` with `Attribute_t mAttribute[ATTRIBUTE_MAX]; Iir2
+// mIir2[MAX_CHANNELS]; [FilterState mFilterState;] Iir2::FilterCoefficients mCoefficients; float
+// mLastNormalizedFrequency; ...`. The X360 audio MAP lists a vftable for each
+// (??_7LowPassIir2@core@audio@rw@@6B@ .. ??_7PeakingIir2@...), and ARTIST's
+// PlugIn::Initialize<LowPassIir2> 0x82BA1480 installs it (stw 0x8217F464) before constructing the
+// six Iir2 slots. The X360 offsets (+0x28 attributes, the 8-byte Attribute_t stride) follow from
+// the PlugIn base (0x24 bytes) and the union's double. The Process entry stays this tree's member
+// form behind the descriptor thunk.
 // -------------------------------------------------------------------------------------
 class LowPassIir2 : public PlugIn
 {

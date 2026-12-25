@@ -3,8 +3,8 @@
 // decoder base (distinct from the sibling rw::audio::core::CMpegBase; see the header).
 //
 // EARenderWare "rwaudio". Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is
-// authoritative for every offset, width and side-effect. No LegacySrc source and no DecFIGS
-// DWARF exist for this TU. See HELPER_CMpegBase.h for the byte-exact layout and PlugIn.h
+// authoritative for every offset, width and side-effect. No DecFIGS
+// DWARF exists for this TU. See HELPER_CMpegBase.h for the byte-exact layout and PlugIn.h
 // for the shared rwaudio System allocator.
 //   Open                       @0x82B92168  (vtable slot 2)
 //   Close                      @0x82B86430
@@ -330,9 +330,9 @@ s32 HELPER_CMpegBase::ProcessHeader(u32 uHeader)
 // carries the HELPER_ prefix of its own class instead. Nothing else about the assignment
 // changed; see the report for the conductor.
 //
-// PROVENANCE. No LegacySrc source and no DecFIGS DWARF covers this TU, so the X360 PowerPC
-// asm of BURNOUT_X360_ARTIST.XEX is the only authority. MEASURED here means "re-derived
-// for this file", not "quoted from the spec":
+// PROVENANCE. No DecFIGS DWARF covers this TU, so the X360 PowerPC asm of BURNOUT_X360_ARTIST.XEX
+// is the only authority. MEASURED here means "re-derived for this file", not "quoted from the
+// spec":
 //   * .ida-exports/BURNOUT_X360_ARTIST.XEX/0x82B87080.json and 0x82B86488.json -- the raw
 //     assembly of both functions, walked instruction by instruction.
 //   * scratchpad/waveM/HelperMpegBase.spec.md sections 4.1-4.4 -- the recovered contract

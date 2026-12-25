@@ -4,7 +4,7 @@
 // BrnWorld::PVSIO::OutputBuffer out-of-line member bodies, reconstructed from
 // BURNOUT_X360_ARTIST.XEX. This slice bodies OutputBuffer::Release @ 0x822EE6D8.
 //
-// The LEGACYSRC partial source models Release() as `{ Clear(); return true; }`,
+// Release() is modelled as `{ Clear(); return true; }`,
 // where OutputBuffer::Clear() == `mOutputInterface.Clear(); mGameDataRequestInterface.Clear();`.
 // The X360 ARTIST build inlines that to exactly two effects then returns true:
 //   *(this + 8) = 0;                                  // mZoneResponseQueue.miLength = 0  (stw 0,8(this))

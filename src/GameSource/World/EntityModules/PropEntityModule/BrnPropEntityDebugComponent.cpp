@@ -21,13 +21,12 @@
 // (mZoneManager.GetProp + the per-zone start/count tables), the rwmath vector ops
 // (RwMath::MagnitudeSquared / IsValid / vector subtract), the CgsDev::StrStream stat
 // builders, and the rwcollision volume primitive draws -- and folds them into VMX
-// intrinsics + flat asserts. This reconstruction RE-ROLLS them back into the clean
-// idiomatic source: the X360 pseudocode/asm is authority for the control flow (which flag
-// gates which pass, the zone/prop iteration, the distance + state culls, the colours, the
-// stat fields, the line numbers/strings of the asserts) and the member offsets; the call
-// SHAPES + de-inlined helper names follow the project idiom (cf. the sibling
-// TriggerEntityModuleDebugComponent) and, for the overlapping functions, the LegacySrc
-// partial source. Authority for declaration shape is the DecFIGS DWARF.
+// intrinsics + flat asserts. This reconstruction RE-ROLLS them back into the clean idiomatic
+// source: the X360 pseudocode/asm is authority for the control flow (which flag gates which pass,
+// the zone/prop iteration, the distance + state culls, the colours, the stat fields, the line
+// numbers/strings of the asserts) and the member offsets; the call SHAPES + de-inlined helper names
+// follow the project idiom (cf. the sibling TriggerEntityModuleDebugComponent). Authority for
+// declaration shape is the DecFIGS DWARF.
 //
 // DISTANCE CONSTANTS (X360 .rdata floats squared into the compare): the volume passes cull
 // at MagnitudeSquared > 900 == 30^2 (KF_MAX_DIST_FOR_VOLUME_RENDERING == 30); the stat pass

@@ -17,13 +17,12 @@ namespace BrnReplays
 
     // DWARF: BrnReplayShared.h:97
     //
-    // X360-vs-DWARF discrepancy (X360 asm wins): the LegacySrc reference declares
-    // E_ID_COUNT == 5 (five named ids below). The X360 build's RequestInterface
-    // range-asserts serialiser ids against ELEVEN (RegisterSerialiser @0x821F34A0:
-    // `cmpwi r11, 0xB`) and its Append loop runs 11 times -- so E_ID_COUNT == 11 on
-    // X360. The six ids between E_ID_GAME_MODULE and E_ID_COUNT are X360 additions
-    // that are NOT named in any recovered source; they are left as HONEST unnamed
-    // gaps (E_ID_X360_RESERVED_5..10) rather than fabricated as X360 fact.
+    // X360-vs-DWARF discrepancy (X360 asm wins): E_ID_COUNT == 5 (five named ids below). The X360
+    // build's RequestInterface range-asserts serialiser ids against ELEVEN (RegisterSerialiser
+    // @0x821F34A0: `cmpwi r11, 0xB`) and its Append loop runs 11 times -- so E_ID_COUNT == 11 on
+    // X360. The six ids between E_ID_GAME_MODULE and E_ID_COUNT are X360 additions that are NOT
+    // named in any recovered source; they are left as HONEST unnamed gaps
+    // (E_ID_X360_RESERVED_5..10) rather than fabricated as X360 fact.
     enum ESerialiserId
     {
         E_ID_RACECAR_ENTITY  = 0,
@@ -44,7 +43,7 @@ namespace BrnReplays
     };
 
     // DWARF: BrnReplayShared.h:57. The replay-time vs debug-time context a
-    // serialiser runs in. Recovered fully from the LegacySrc reference.
+    // serialiser runs in.
     enum ESerialiserContext
     {
         E_CONTEXT_NORMAL = 0,
@@ -52,11 +51,10 @@ namespace BrnReplays
         E_CONTEXT_COUNT  = 2,
     };
 
-    // DWARF: BrnReplayShared.h:135-150. Replay stream sizing constants (recovered
-    // from the LegacySrc reference). GROW this set as more replay TUs land. KI_MAX_FRUNKS
-    // is the size of the WriteStream/ReadStream frunk-index ring -- the X360
-    // InvalidateFrunksAhead @0x8264D190 wraps its ring cursor with `i % 1800`,
-    // matching this value.
+    // DWARF: BrnReplayShared.h:135-150. Replay stream sizing constants. GROW this set as more
+    // replay TUs land. KI_MAX_FRUNKS is the size of the WriteStream/ReadStream frunk-index ring --
+    // the X360 InvalidateFrunksAhead @0x8264D190 wraps its ring cursor with `i % 1800`, matching
+    // this value.
     static const s32 KI_MAX_FRUNKS = 1800; // BrnReplayShared.h:138
 
     static const char KAC_STREAM_MAGIC_NUMBER[8] = "REPLAY "; // BrnReplayShared.h:148, ARTIST 0x8208F8A4

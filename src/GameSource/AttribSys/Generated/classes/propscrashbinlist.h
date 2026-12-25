@@ -5,10 +5,10 @@
 // BURNOUT_X360_ARTIST.XEX:
 //   Attrib::Gen::propscrashbinlist::propscrashbinlist @ 0x82697230
 //
-// class-sourced (no LegacySrc partial source / DWARF for this TU) — same generated-ctor
-// pattern as surfacelist/debrisparams. The X360 build inlines the generated accessor /
-// `using Instance::…` API away, so the constructor is the only propscrashbinlist
-// function in the ledger (minimal X360-faithful recon). Derives from Attrib::Instance.
+// class-sourced (no DWARF for this TU) — same generated-ctor pattern as surfacelist/debrisparams.
+// The X360 build inlines the generated accessor / `using Instance::…` API away, so the constructor
+// is the only propscrashbinlist function in the ledger (minimal X360-faithful recon). Derives from
+// Attrib::Instance.
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribinstance.h"
 #include "GameSource/AttribSys/Generated/attrib_private.h"   // Attrib::Private (array-length header)
 #include "GameSource/AttribSys/Generated/attrib_findcollection.h"

@@ -9,7 +9,7 @@
 // CTransactionHTTP) drive its status lifecycle, and the derived Parse()
 // overrides consume the response through the Read* helpers.
 //
-// There is NO LegacySrc reference source and NO DecFIGS dwarfdump for this subsystem;
+// There is NO DecFIGS dwarfdump for this subsystem;
 // SHAPE and BODIES are both reconstructed from the X360 ARTIST.XEX pseudocode +
 // disassembly. Per-function X360 addresses:
 //     MassiveAdClient3::CRequestObject::CRequestObject          @ 0x82BCF1F8

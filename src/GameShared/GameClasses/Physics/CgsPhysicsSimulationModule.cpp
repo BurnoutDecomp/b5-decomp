@@ -591,9 +591,9 @@ namespace CgsPhysics
             CgsDev::Assert::FireAssert(0, 0, -1);
             CgsDev::Assert::EndAssert();
         }
-        // The staged idiom of the partial source's module Release bodies (PropEntityModule::Release):
-        // a failed base `break`s out to this one `return false`; ARTIST gives each path its own copy
-        // (0x828A2090, 0x828A20BC).
+        // The staged idiom of the module Release bodies (PropEntityModule::Release): a failed base
+        // `break`s out to this one `return false`; ARTIST gives each path its own copy (0x828A2090,
+        // 0x828A20BC).
         return false;
     }
 
@@ -799,8 +799,8 @@ namespace CgsPhysics
             CgsDev::Assert::FireAssert(0, 0, -1);   // ARTIST 0x828A6A50..58, as Release
             CgsDev::Assert::EndAssert();
         }
-        // As Release: a failed base `break`s out to the one `return false` (the partial source's
-        // module Prepare idiom); ARTIST gives each path its own copy (0x828A6A64, 0x828A6AB4).
+        // As Release: a failed base `break`s out to the one `return false` (the module Prepare
+        // idiom); ARTIST gives each path its own copy (0x828A6A64, 0x828A6AB4).
         return false;
     }
 

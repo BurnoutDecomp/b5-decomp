@@ -4,10 +4,10 @@
 //
 // DWARF/assert home path: GameSource/Replays/Serialisers/BrnReplayTrafficEntitySerialiser.h
 // (the X360 accessor asserts cite this file at lines 422/423/457/476/489/507/520/...).
-// No DWARF or LegacySrc source was recovered for the frame structs, so every offset
-// below is taken from the X360 ASM address arithmetic in the serialiser's accessor /
-// frame functions. All access is BY NAME; undecoded gaps are explicit padding so the
-// named regions land at their X360-attested byte offsets.
+// No DWARF was recovered for the frame structs, so every offset below is taken from the X360 ASM
+// address arithmetic in the serialiser's accessor / frame functions. All access is BY NAME;
+// undecoded gaps are explicit padding so the named regions land at their X360-attested byte
+// offsets.
 //
 // SIZE: BaseSerialiser::Construct is called with a 0x3D480 (251008) static buffer
 // (TrafficEntitySerialiser::Construct @0x8264C978 -> `ori r7,r7,0xD480`+`lis 3`), and

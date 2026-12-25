@@ -17,7 +17,7 @@
 // of the sndo.h sample-player surface. This header is the canonical OWNING home
 // for the Snd9::Aems free-function manager reconstructed from
 // BURNOUT_X360_ARTIST.XEX (the PowerPC asm is authoritative for every offset,
-// width and side-effect; no LegacySrc source and no DecFIGS DWARF exist for this
+// width and side-effect; no DecFIGS DWARF exists for this
 // TU):
 //     Snd9::Aems::BeginRemoveModuleBank    @ 0x82B72250
 //     Snd9::Aems::IsModuleBankRemoved      @ 0x82B71720

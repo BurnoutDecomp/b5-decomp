@@ -1,4 +1,4 @@
-// LegacySrc includes BrnVehicleConstants.h and BrnSharedConstants.h here; the others arrive through its longer chains. The order is ARTIST's:
+// BrnVehicleConstants.h and BrnSharedConstants.h are included here; the others arrive through longer chains. The order is ARTIST's:
 // BrnGuiOnlineScreenUnity's start-up table runs these headers' constants in this sequence (0x82CD0C64..0x82CD0C9C).
 #include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
@@ -3847,9 +3847,8 @@ namespace BrnGui
 {
     // The per-car race-distance record BrnGameModule::BridgeGameStateToGui posts every frame
     // (id 239, 144 bytes; the stores are record-relative, so the record carries no GuiEvent
-    // header). The reference members, in their order, plus the console's per-car word at +0x60
-    // that the reference row does not list. FLAG: that word is named after its producer's source,
-    // CarScoreData::GetOnlineStuntScore.
+    // header). The members, in their order, plus the console's per-car word at +0x60. FLAG: that
+    // word is named after its producer's source, CarScoreData::GetOnlineStuntScore.
     class GuiEventRaceDistanceRemaining
     {
     public:

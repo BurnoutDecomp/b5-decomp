@@ -9,10 +9,9 @@
 // template `Process<T, CHANNELS>`. Each instantiation upsamples one block of
 // interleaved input samples (format `T`) by 2x with a per-block linear
 // volume/pitch glide and writes the result into a de-interleaved (planar)
-// float output buffer. The X360 build emits 18 explicit instantiations
-// (format x channel-count); all are reconstructed from BURNOUT_X360_ARTIST.XEX
-// PowerPC (the Hex-Rays pseudocode is authoritative -- no reference source or
-// DWARF exists for this TU). The kernel is SCALAR (no VMX); the DoubleVector
+// float output buffer. The X360 build emits 18 explicit instantiations (format x channel-count);
+// all are reconstructed from BURNOUT_X360_ARTIST.XEX PowerPC (the Hex-Rays pseudocode is
+// authoritative -- no DWARF exists for this TU). The kernel is SCALAR (no VMX); the DoubleVector
 // sibling TU wraps these scalar kernels for its remainders.
 //
 //   T  = format tag: `float` (native), `short` (big-endian s16), `SHORTLE`

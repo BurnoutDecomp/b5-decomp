@@ -11,7 +11,7 @@
 // built with a null character and null parent, marked defined, and pinned at
 // MAX_REFCOUNT so the shared singleton is never individually freed.
 //
-// NO LegacySrc source and NO DecFIGS DWARF exist for this class (X360-only, like
+// NO DecFIGS DWARF exists for this class (X360-only, like
 // the sibling singletons AptNone / AptLookup / AptExtern). SHAPE + BODY are
 // therefore reconstructed STRICTLY from the X360 ARTIST.XEX:
 //     AptCIHNone::AptCIHNone                    @ 0x82B00DC8  (ctor)

@@ -58,8 +58,8 @@ namespace CgsUnicode
     const u32 KUTF32_MAX_UTF16 = 0xFFFFu; // ARTIST 0x827E6D10 and 0x82835A9C.
 
     // Scratch buffer that renders a scalar/string/bool into UTF-8 text for the Print<...> string
-    // formatters (LegacySrc CgsUnicode.h + DWARF CgsUnicode.h:132). Layout is DWARF-authoritative:
-    // maBuffer is the first instance member (offset 0), so a UnicodeBuffer* aliases its buffer.
+    // formatters (DWARF CgsUnicode.h:132). Layout is DWARF-authoritative: maBuffer is the first
+    // instance member (offset 0), so a UnicodeBuffer* aliases its buffer.
     class UnicodeBuffer
     {
     public:

@@ -14,9 +14,9 @@
 //   RegisterSerialiser@ 0x821F34A0 : asserts the serialiser id is in range and its
 //                                     slot is empty, then stores it at that slot.
 //
-// The X360 build uses ELEVEN slots/ids (Append's counter starts at 11; the id range
-// guard fires on `id >= 11`); the reference PS3 source declares five. X360 asm is the
-// authoritative count here -- see BrnReplayRequestInterface.h / BrnReplayShared.h.
+// The X360 build uses ELEVEN slots/ids (Append's counter starts at 11; the id range guard fires on
+// `id >= 11`); PS3 declares five. X360 asm is the authoritative count here -- see
+// BrnReplayRequestInterface.h / BrnReplayShared.h.
 
 namespace BrnReplays
 {

@@ -7,10 +7,10 @@
 //
 // Each leaf is a NetworkEvent<N> (the empty Event spine + the compile-time event-type tag
 // N it is queued under). N is the console tag the producers pass to
-// VariableEventQueue<14000,16>::AddEvent, which drifts from the reference numbering for the
-// later leaves (the select-scoreboard event is queued as 49, the reference says 47).
-// A leaf whose tag is not yet attested is modelled on the empty Event base directly; both
-// bases are byte-identical (no data members, first field at +0x00).
+// VariableEventQueue<14000,16>::AddEvent, which drifts in numbering for the later leaves (the
+// select-scoreboard event is queued as 49, not 47). A leaf whose tag is not yet attested is
+// modelled on the empty Event base directly; both bases are byte-identical (no data members, first
+// field at +0x00).
 // ===================================================================================
 
 #include "types.hpp"
@@ -54,8 +54,8 @@ namespace BrnNetworkModuleIO
     // player-stats manager (tag 33). NetworkPlayerStatsManager::HandleOfflineProgressionEvent
     // copies exactly 0x44 bytes of it and reads the word at +0x40 as the freeburn-challenge
     // success count (its count argument to ServerInterfaceCustomCommands::UploadOfflineProgress):
-    // the 64-byte OfflineProgressionT plus that trailing s32. The trailing field is missing from
-    // the reference member list; FLAGGED as recovered from the consumer.
+    // the 64-byte OfflineProgressionT plus that trailing s32. The trailing field is FLAGGED as
+    // recovered from the consumer.
     struct NetworkInOfflineProgression : public NetworkEvent<33>
     {
         ServerGeneratedTypes::OfflineProgressionT mOfflineProgression; // +0x00 (64 bytes)
@@ -67,7 +67,7 @@ namespace BrnNetworkModuleIO
     // to KI_INVALID_HEADING, meType to E_TYPE_NONE), then ONE selector, then AddEvent. The
     // debug component skips Prepare, so its unset headings are stack garbage exactly as on the
     // console. ScoreboardManager::ProcessEventQueue pops it and reads it back through the
-    // GetChosen* accessors (their asserts sit at the reference header's lines 1109/1124/1139).
+    // GetChosen* accessors (their asserts sit at header lines 1109/1124/1139).
     //
     //   +0x00 miCategory   GetIndexes     (asserts >= 0; reference line 1031)
     //   +0x04 miIndex      GetVariations  (asserts >= 0; reference line 1048)
@@ -170,9 +170,9 @@ namespace BrnNetworkModuleIO
     // [network wave N1] the IN-events BrnGameModule::BridgeGameStateToNetwork queues. Tags
     // are the console's (the bridge's AddEvent immediates), sizes the console's AddEvent sizes;
     // three records carry a pointer and are wider on the host, so producers queue sizeof().
-    // The later tags drift from the reference numbering: the console inserted 45 and 46 ahead
-    // of the gamer-card event (reference 45 -> 47, 46 -> 48) and three more after the
-    // local-player-crashes event (reference 51 -> 54; 55, 56, 57 are console-only).
+    // The later tags drift in numbering: the console inserted 45 and 46 ahead of the gamer-card
+    // event (45 -> 47, 46 -> 48) and three more after the local-player-crashes event (51 -> 54; 55,
+    // 56, 57 are console-only).
     // ====================================================================================
 
     struct NetworkInUpdateRichPresence : public NetworkEvent<15>

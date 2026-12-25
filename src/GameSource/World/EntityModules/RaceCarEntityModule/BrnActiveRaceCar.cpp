@@ -2343,8 +2343,8 @@ void ActiveRaceCar::SetAISection( u32 luSection )
             "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\"
             "../World/EntityModules/RaceCarEntityModule/BrnActiveRaceCar.cpp", 1911 /* ARTIST 0x822A5224 */ );
 
-    // Shape as LegacySrc BrnActiveRaceCar.h's SetAISection (one if/else; the two inner arms share
-    // their curr/prev store tail at 0x822A5284).
+    // SetAISection's shape (one if/else; the two inner arms share their curr/prev store tail at
+    // 0x822A5284).
     if( luSection == BrnWorld::KI_INVALID_SECTION_INDEX )
     {
         mbInsideAISectionSystem = false;

@@ -2,7 +2,7 @@
 // rw::audio::core::HighShelfIir2 -- 2nd-order high-shelf biquad shape.
 //
 // EARenderWare "rwaudio". Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm
-// is authoritative. No LegacySrc reference source and no DecFIGS DWARF exist. Bodies are
+// is authoritative. No DecFIGS DWARF exists. Bodies are
 // store-for-store translations of:
 //   GetPlugInDescRunTime        @0x82B97978
 //   CalculateFilterCoefficients @0x82B97988

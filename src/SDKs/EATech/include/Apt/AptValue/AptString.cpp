@@ -228,8 +228,8 @@ AptValue* AptString::sMethod_toUpperCase(AptString* pThis)
 }
 
 // The substring natives below (slice / substring / substr) take their extract from EAStringC::UTF8_Mid(first, count), the
-// member ARTIST keeps at 0x82AE8ED8 (an unnamed export; EAString.cpp holds its body): `sString.UTF8_Mid(nStart, nEnd - nStart)`
-// in the reference Apt source. This file used to carry a second copy of that body as a static AptUTF8SubString.
+// member ARTIST keeps at 0x82AE8ED8 (an unnamed export; EAString.cpp holds its body): `sString.UTF8_Mid(nStart, nEnd -
+// nStart)`. This file used to carry a second copy of that body as a static AptUTF8SubString.
 
 // sMethod_slice @0x82AFC3C0 -- AS String.slice(start, end): return the substring
 // from character `start` (default -1, i.e. the last char) up to but not including
@@ -238,9 +238,9 @@ AptValue* AptString::sMethod_toUpperCase(AptString* pThis)
 // arguments the call is malformed -> undefined. The args sit on the native-arg stack.
 AptValue* AptString::sMethod_slice(AptString* pThis, int nArgCount)
 {
-    // The string is the function's first local, ahead of the argument-count test (the reference Apt source declares
-    // `AptNativeString sString` first: NATIVE_MEMBER_FUNCTION(AptString, slice)). ARTIST builds it at 0x82AFC3E8 before the
-    // test at 0x82AFC3EC and the undefined-value return shares the destructor at 0x82AFC504.
+    // The string is the function's first local, ahead of the argument-count test (`AptNativeString sString` first:
+    // NATIVE_MEMBER_FUNCTION(AptString, slice)). ARTIST builds it at 0x82AFC3E8 before the test at 0x82AFC3EC and the
+    // undefined-value return shares the destructor at 0x82AFC504.
     EAStringC strThis;
     int nStart = -1;
     int nEnd   = 9999999;
@@ -277,7 +277,7 @@ AptValue* AptString::sMethod_slice(AptString* pThis, int nArgCount)
 // [start, end) character range. With no arguments the call is malformed -> undefined.
 AptValue* AptString::sMethod_substring(AptString* pThis, int nArgCount)
 {
-    EAStringC strThis;   // the first local, ahead of the argument-count test (the reference Apt source: NATIVE_MEMBER_FUNCTION(AptString, substring))
+    EAStringC strThis;   // the first local, ahead of the argument-count test (NATIVE_MEMBER_FUNCTION(AptString, substring))
     int nStart = -1;
     int nEnd   = 9999999;
     if (nArgCount == 0)
@@ -325,7 +325,7 @@ AptValue* AptString::sMethod_substring(AptString* pThis, int nArgCount)
 // ---------------------------------------------------------------------------
 AptValue* AptString::sMethod_substr(AptString* pThis, int nArgCount)
 {
-    EAStringC strThis;   // the first local, ahead of the argument-count test (the reference Apt source: NATIVE_MEMBER_FUNCTION(AptString, substr))
+    EAStringC strThis;   // the first local, ahead of the argument-count test (NATIVE_MEMBER_FUNCTION(AptString, substr))
     int nStart  = -1;
     int nLength = 9999999;   // no length arg -> run to the end (PS3 one-arg UTF8_Mid)
     if (nArgCount == 0)
@@ -365,9 +365,8 @@ AptValue* AptString::sMethod_substr(AptString* pThis, int nArgCount)
 // StringObject to its primitive String), then its embedded EAStringC.
 AptValue* AptString::sMethod_split(AptString* pThis, int nArgCount)
 {
-    // The reference's text (AptString.cpp:346): ARTIST's split reads each character with UTF8_ReadCharacter and
-    // builds the one-character strings with UTF8_Initialize (0x82AFC644, 0x82AFC660), and finds separators with
-    // the ASCII Find (0x82AFC6E0).
+    // ARTIST's split reads each character with UTF8_ReadCharacter and builds the one-character strings with
+    // UTF8_Initialize (0x82AFC644, 0x82AFC660), and finds separators with the ASCII Find (0x82AFC6E0).
     AptArray* pArray = new AptArray();
     if (nArgCount == 0)
     {

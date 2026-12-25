@@ -8,9 +8,8 @@
 // the leaf static-layout the SoundSerialiser channel (BrnReplaySoundSerialiser.h) reaches
 // through GetStaticLayout(); this header is the single definition to avoid ODR forks.
 //
-// LAYOUT (X360 asm authoritative; NO DWARF and NO LegacySrc source for this TU --
-// boot-trace only). Offsets Construct stores to and the arrays / counts the SoundSerialiser
-// Add* / Read / Write paths reach:
+// LAYOUT (X360 asm authoritative; NO DWARF for this TU -- boot-trace only). Offsets Construct
+// stores to and the arrays / counts the SoundSerialiser Add* / Read / Write paths reach:
 //
 //   +0x000  OutputCollision maCollisions[8]            (8 x 0xE0)
 //   +0x700  s32  miNumCollisions (Construct zeroes; AddCollision bumps)         (X360 stw)

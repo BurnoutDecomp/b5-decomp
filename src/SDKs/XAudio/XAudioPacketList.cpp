@@ -3,8 +3,7 @@
 // ===========================================================================
 // XAUDIO::CPacketList::~CPacketList @ 0x8296C328 -- reconstructed from
 // BURNOUT_X360_ARTIST.XEX. The PowerPC asm is authoritative for every store;
-// see XAudioPacketList.h for the layout. No reference source and no DWARF
-// exist for this TU.
+// see XAudioPacketList.h for the layout. No DWARF exists for this TU.
 // ===========================================================================
 
 namespace XAUDIO

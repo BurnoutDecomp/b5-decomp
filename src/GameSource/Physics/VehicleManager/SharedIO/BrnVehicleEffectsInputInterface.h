@@ -50,10 +50,10 @@ namespace Vehicle
             Clear();
         }
 
-        // DWARF :94; LegacySrc BrnVehicleEffectsInputInterface.h has Construct end with it. ARTIST's
-        // owners clear both queue counts after the two queue Constructs (RaceCarEntityModuleIO::
-        // OutputBuffer_PrePhysics::Construct 0x822EA804/0x822EA808, BrnTrafficIO::
-        // OutputBuffer_PrePhysics::Construct 0x827618E4/0x827618E8).
+        // DWARF :94; Construct ends with it. ARTIST's owners clear both queue counts after the two
+        // queue Constructs (RaceCarEntityModuleIO:: OutputBuffer_PrePhysics::Construct
+        // 0x822EA804/0x822EA808, BrnTrafficIO:: OutputBuffer_PrePhysics::Construct
+        // 0x827618E4/0x827618E8).
         void Clear()
         {
             mAirRamQueue.Clear();

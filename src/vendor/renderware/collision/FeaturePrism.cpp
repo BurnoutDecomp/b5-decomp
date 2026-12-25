@@ -22,13 +22,11 @@
 //   rw::collision::FindFaceFacePrism4x4          @ 0x82BB9400
 //   rw::collision::FindFeatureIntersectionPrism  @ 0x82BB9BD8
 //
-// Canonical declarations: LegacySrc rwccore.h (the whole family in
-// one header). The two workers marked TU-local are unnamed statics of this
-// TU in the X360 image (sub_82BB8050 / sub_82BB81D0): rwccore.h does not
-// declare them, so their names here are DESCRIPTIVE and their signatures are
-// attested from the call sites plus the bodies' own register use. They are
-// left at namespace scope with external linkage (the shape the committed
-// forward declarations already had, and what the link triage counted).
+// The two workers marked TU-local are unnamed statics of this TU in the X360 image (sub_82BB8050 /
+// sub_82BB81D0): rwccore.h does not declare them, so their names here are DESCRIPTIVE and their
+// signatures are attested from the call sites plus the bodies' own register use. They are left at
+// namespace scope with external linkage (the shape the committed forward declarations already had,
+// and what the link triage counted).
 //
 // vmaddfp operand rule used throughout (validated at three sites: the
 // Newton-Raphson idioms of RimToEdge/FindFaceEdgePrism and the committed

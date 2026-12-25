@@ -3,8 +3,7 @@
 #include "types.hpp"
 
 // CgsResource::ID - a resource's identity: a single 64-bit hash. Bundles store one per resource entry +
-// import; the loader/manager look resources up by it. Shape taken from the LegacySrc partial source
-// (GameShared/GameClasses/System/Resource/CgsResourceID.h), which the X360 spine matches for this type.
+// import; the loader/manager look resources up by it. The X360 spine matches this shape for this type.
 //
 // ARTIST 0x828D84A8 returns the low CRC32 zero-extended in its 64-bit result
 // (clrldi r3,r11,32 at 0x828D8550; the empty-string tail also clears the upper
@@ -23,8 +22,8 @@ namespace CgsResource
     public:
         ID() {}
 
-        // DWARF CgsResourceID.h:49 / LegacySrc :114: the name's hash (HashString takes the name's bytes
-        // here; DWARF types it const RwChar*).
+        // DWARF CgsResourceID.h:49: the name's hash (HashString takes the name's bytes here; DWARF
+        // types it const RwChar*).
         void Construct(const char* lpcName) { mHash = HashString(reinterpret_cast<const u8*>(lpcName)); }
 
         u64  GetHash() const     { return mHash; }

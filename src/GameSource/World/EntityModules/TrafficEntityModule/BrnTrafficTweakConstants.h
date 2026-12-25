@@ -78,7 +78,7 @@ namespace BrnTraffic
     static const f32 KF_VEHICLE_MAX_SWERVE_DISTANCE = 60.0f;   // :107
     static const f32 KF_VEHICLE_MIN_SPONTANEOUS_CRASH_SPEED = 10.0f;   // :108
     static const f32 KF_VEHICLE_MAX_SIDEWAYS_SWERVE_DISTANCE = 6.0f;   // :109
-    static const f32 KF_VEHICLE_MIN_SWERVE_SPEED = 20.0f * CgsCore::KF_MPH_TO_MPS;   // :110 (ARTIST 0x82C4C7F8; LegacySrc)
+    static const f32 KF_VEHICLE_MIN_SWERVE_SPEED = 20.0f * CgsCore::KF_MPH_TO_MPS;   // :110 (ARTIST 0x82C4C7F8)
     static const f32 KF_VEHICLE_SAME_WAY_SWERVE_FACTOR = 0.25f;   // :111
     static const f32 KF_VEHICLE_MIN_INDICATOR_FLASH_TIME = 0.2f;   // :112
     static const f32 KF_VEHICLE_MAX_INDICATOR_FLASH_TIME = 0.4f;   // :113
@@ -88,7 +88,7 @@ namespace BrnTraffic
     static const s32 KI_VEHICLE_MIN_BRAKELIGHT_DEBOUNCE = -6;   // :117
     static const f32 KF_VEHICLE_REACT_TO_PLAYER_CONE_BACK_BIAS = 6.0f;   // :118
     static const f32 KF_VEHICLE_REACT_TO_PLAYER_CONE_LENGTH = KF_VEHICLE_REACT_TO_PLAYER_CONE_BACK_BIAS + 70.0f;   // :119 (ARTIST .data: folded from an expression)
-    static const f32 KF_VEHICLE_REACT_TO_PLAYER_CONE_COS_ANGLE = rw::math::fpu::Cos(rw::math::fpu::DegToRad(10.0f));   // :120 (ARTIST 0x82C4C818: cos of 0x8200D500; LegacySrc)
+    static const f32 KF_VEHICLE_REACT_TO_PLAYER_CONE_COS_ANGLE = rw::math::fpu::Cos(rw::math::fpu::DegToRad(10.0f));   // :120 (ARTIST 0x82C4C818: cos of 0x8200D500)
     static const f32 KF_VEHICLE_MIN_REACT_TO_PLAYER_SPEED = 4.0f;   // :121
     // DWARF :123-126. ARTIST 0x82C66190 and 0x82C661C8 read the shared mph
     // conversion at 0x82F31928. At 0x82C66220 the vector difference is
@@ -117,7 +117,7 @@ namespace BrnTraffic
     static const f32 KF_VEHICLE_MIN_TIME_FOR_REINSERTION = 15.0f;   // :147
     static const f32 KF_VEHICLE_MIN_DIST_FOR_REINSERTION = 10.0f;   // :148
     static const f32 KF_VEHICLE_ROLL_FACTOR_lhs = -0.1f;   // :150
-    static const f32 KF_VEHICLE_RECIP_ROLL_SPEED_MIN_lhs = 1.0f / (10.0f * CgsCore::KF_MPH_TO_MPS);   // :151 (ARTIST 0x82C4C940; LegacySrc)
+    static const f32 KF_VEHICLE_RECIP_ROLL_SPEED_MIN_lhs = 1.0f / (10.0f * CgsCore::KF_MPH_TO_MPS);   // :151 (ARTIST 0x82C4C940)
     static const f32 KF_VEHICLE_ROLL_FILTER_lhs = 360.0f;   // :152
     static const f32 KF_VEHICLE_PITCH_RECIP_MAX_DECEL_lhs = 0.2f;   // :154
     static const f32 KF_VEHICLE_PITCH_SCALE_lhs = 0.05f;   // :155

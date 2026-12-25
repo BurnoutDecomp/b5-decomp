@@ -307,10 +307,10 @@ bool SoundLogicModule::Release()
 {
     switch (meBrnReleaseStage)
     {
-    // The staged-release idiom of the partial source's module Release bodies (PropEntityModule::
-    // Release): an empty START arm falling into the next, a failed base `break`ing out of the switch
-    // to the one `return false`. ARTIST 0x826C97D4 tests START and SELF apart (`cmplwi 1; blt; beq`)
-    // and gives the failed base its own `li r3,0` + epilogue (0x826C9830).
+    // The staged-release idiom of the module Release bodies (PropEntityModule:: Release): an empty
+    // START arm falling into the next, a failed base `break`ing out of the switch to the one `return
+    // false`. ARTIST 0x826C97D4 tests START and SELF apart (`cmplwi 1; blt; beq`) and gives the
+    // failed base its own `li r3,0` + epilogue (0x826C9830).
     case E_BRN_RELEASE_START:
     {
     }

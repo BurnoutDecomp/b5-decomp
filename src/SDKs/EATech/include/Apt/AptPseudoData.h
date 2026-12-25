@@ -53,10 +53,10 @@ struct AptPseudoData_t
     void* mpClipActions;      // +0x0C borrowed under flag 0x80
     f32 mfRatio;              // +0x10 captured under flag 0x10
     u32 muxFlags;             // +0x14
-    // The reference's AptControlInfo2 packs the frame and the clip depth as two 16-bit bitfields of one
-    // int32 (AptDisplayListState.h:102 / :103): ARTIST reads the word with one `lwz 0x18`, takes the clip
-    // depth with `extsh` and the frame as the high half (placeObject at 0x82B0B104 / 0x82B0B10C /
-    // 0x82B0B128 / 0x82B0B130), and the constructor stores the halves with `sth` (0x82AD9914 / 0x82AD9928).
+    // AptControlInfo2 packs the frame and the clip depth as two 16-bit bitfields of one int32: ARTIST reads
+    // the word with one `lwz 0x18`, takes the clip depth with `extsh` and the frame as the high half
+    // (placeObject at 0x82B0B104 / 0x82B0B10C / 0x82B0B128 / 0x82B0B130), and the constructor stores the
+    // halves with `sth` (0x82AD9914 / 0x82AD9928).
     s32 mnFrameCreated : 16;  // +0x18 the placing character id / frame
     s32 mnClipDepth : 16;     // +0x1A captured clip depth
 

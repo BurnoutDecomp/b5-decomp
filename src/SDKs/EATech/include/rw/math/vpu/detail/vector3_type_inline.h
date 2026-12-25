@@ -59,12 +59,11 @@ inline void Vector3::Set(VecFloatRef<XSRC_INDEX> x,
 // =====================================================================================
 //  SetComponent / SetX / SetY / SetZ -- single-lane writes
 // =====================================================================================
-// rwmath 1.02.00 writes the single-lane setters as the swizzle-store macros (LegacySrc
-// vector3_type_inline.h); their Xenon bodies are those of the VecFloatRef / VecFloatRefIndex stores
-// (detail/vec_float_type_inline.h): a constant lane from a VecFloat or VecFloatRef<INDEX> is the vrlimi128 lane
-// insert, mask 8 >> D, rotate (S - D) & 3, the source lane of a VecFloat being D itself (LegacySrc) (SetY(VecFloat) in AIDebugComponent::DrawAggressiveWarning
-// 0x82773CF8: vrlimi 4, 0; Vector4::SetX(VecFloat) in VehicleAttribs::SetupAttribsForDonutAI 0x825F62E8: 8, 0),
-// a runtime lane permutes with gSwizzleStoreConstants[D * 4 + S] (0x8327F140).
+// rwmath 1.02.00 writes the single-lane setters as the swizzle-store macros; their Xenon bodies are those of the VecFloatRef / VecFloatRefIndex
+// stores (detail/vec_float_type_inline.h): a constant lane from a VecFloat or VecFloatRef<INDEX> is the vrlimi128 lane insert, mask 8 >> D, rotate (S
+// - D) & 3, the source lane of a VecFloat being D itself (SetY(VecFloat) in AIDebugComponent::DrawAggressiveWarning 0x82773CF8: vrlimi 4, 0;
+// Vector4::SetX(VecFloat) in VehicleAttribs::SetupAttribsForDonutAI 0x825F62E8: 8, 0), a runtime lane permutes with gSwizzleStoreConstants[D * 4 + S]
+// (0x8327F140).
 
 inline void Vector3::SetComponent(int i, float value)
 {
@@ -184,10 +183,9 @@ inline Vector3::Vector3(VecFloatRef<XSRC_INDEX> x,
                         VecFloatRef<YSRC_INDEX> y,
                         VecFloatRef<ZSRC_INDEX> z)
 {
-    // mV(_asmCreateVectorAxis<XSRC,YSRC,ZSRC>(x.mV, y.mV, z.mV)): the form of Set(...) above and of LegacySrc rwmath 1.02.00
-    // vector3_type_inline.h:196..:199 (the constructor's mem-initialiser is _asmCreateVectorAxis<XSRC_INDEX, YSRC_INDEX,
-    // ZSRC_INDEX>(x.mV, y.mV, z.mV)). A lane-by-lane copy gave
-    // scalar stfs / lvx; ARTIST GetSizeOnScreen 0x82221918 builds the eight AABB corners with vperm through the
+    // mV(_asmCreateVectorAxis<XSRC,YSRC,ZSRC>(x.mV, y.mV, z.mV)): the form of Set(...) above (the constructor's
+    // mem-initialiser is _asmCreateVectorAxis<XSRC_INDEX, YSRC_INDEX, ZSRC_INDEX>(x.mV, y.mV, z.mV)). A lane-by-lane copy
+    // gave scalar stfs / lvx; ARTIST GetSizeOnScreen 0x82221918 builds the eight AABB corners with vperm through the
     // 00010203 14151617 control (0x82CDA350).
     mV = _asmCreateVectorAxis<XSRC_INDEX, YSRC_INDEX, ZSRC_INDEX>(x.mV, y.mV, z.mV);
 }

@@ -42,9 +42,8 @@ namespace vpu
 // the first product a vmulfp (the XDK does not fold vmaddfp(a, b, +0)), the rest vmaddfp.
 // ARTIST: Im3dBase<BasicColouredTexturedVertex>::SetTransform(M, M) 0x827DC478 (vp.row0 * splat(m00),
 // then vmaddfp vp.row1 * splat(m01) + acc ...), four of them inlined by Mult(Matrix44, Matrix44). The SDK declares
-// both overloads `inline __attribute__ ((always_inline))` (LegacySrc rwmath 1.02.00 vpu/detail/
-// matrix44_operation_platform_inline.h), the GCC spelling of a forced inline, as for Mult(Matrix44Affine,
-// Matrix44Affine) in matrix44affine_operation.h.
+// both overloads `inline __attribute__ ((always_inline))`, the GCC spelling of a forced inline, as for
+// Mult(Matrix44Affine, Matrix44Affine) in matrix44affine_operation.h.
 __forceinline Vector4 Mult(Vector4::InParam v, Matrix44::InParam m)
 {
     const VectorIntrinsic x = __vspltw(v.mV, 0);
@@ -79,7 +78,7 @@ __forceinline Vector4 operator*(Vector4::InParam v, Matrix44::InParam m)
 }
 
 // DWARF matrix44_operation_inline.h:26/:95 `Matrix44 operator*(Matrix44, Matrix44)` is Mult(a, b); the SDK declares it
-// always_inline too (LegacySrc rwmath 1.02.00 vpu/matrix44_operation.h:56).
+// always_inline too.
 __forceinline Matrix44 operator*(Matrix44::InParam a, Matrix44::InParam b)
 {
     return Mult(a, b);

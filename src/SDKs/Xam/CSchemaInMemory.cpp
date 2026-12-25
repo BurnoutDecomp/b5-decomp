@@ -5,9 +5,8 @@
 // ===========================================================================
 // CSchemaInMemory -- reconstructed from BURNOUT_X360_ARTIST.XEX.
 //
-// No reference source / no DWARF: SHAPE and BODY both come from the X360 asm.
-// Bind @ 0x8297F2B8. Sibling of the Xam marshalling classes
-// (CSchemaData::LookupConstantFromTable @ 0x8297F280 is the function
+// No DWARF: SHAPE and BODY both come from the X360 asm. Bind @ 0x8297F2B8. Sibling of the Xam
+// marshalling classes (CSchemaData::LookupConstantFromTable @ 0x8297F280 is the function
 // immediately preceding Bind in this TU). See CSchemaInMemory.h for the layout.
 // ===========================================================================
 

@@ -4,8 +4,8 @@
 // ICE::ICEWidgetIcon::Render @0x82534478 -- the dev-only ICE camera-take editor
 // icon widget's draw. It turns the icon's (mfX, mfY) position + (mfWidth,
 // mfHeight) size into a 2D screen-space quad and draws it as a flat grey box
-// through ICE::ICERender::RenderPoly. There is no LegacySrc source and no ICEWidgetIcon DWARF
-// (the only widget dump is ICEWidgetColorPicker); the body is read from ARTIST.
+// through ICE::ICERender::RenderPoly. There is no ICEWidgetIcon DWARF (the only widget dump is
+// ICEWidgetColorPicker); the body is read from ARTIST.
 //
 //   * GEOMETRY -- four floats off `this` (mfX, mfY, mfWidth, mfHeight): the quad's
 //     left = X, top = Y, right = X + W, bottom = Y + H (0x82534498..0x825344E0), built by the Poly

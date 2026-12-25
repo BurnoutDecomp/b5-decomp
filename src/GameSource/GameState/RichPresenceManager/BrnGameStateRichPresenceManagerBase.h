@@ -26,9 +26,8 @@
 // reads through EGameModeTypeToERichPresenceState. Release / Destruct are declared for their own TUs.
 // The eight Set* presence writers are virtual (console vtable indices: SetRichPresenceState@+0,
 // SetCurrentRound@+4, SetTotalRounds@+8, SetCurrentPosition@+0xC, SetLobbyType@+0x10,
-// SetRankedStatus@+0x14, SetDistrict@+0x18, SetNumberPlayers@+0x1C -- the reference virtual
-// declaration order); the platform manager (RichPresenceManagerX360) overrides
-// all eight.
+// SetRankedStatus@+0x14, SetDistrict@+0x18, SetNumberPlayers@+0x1C); the platform manager
+// (RichPresenceManagerX360) overrides all eight.
 
 #include "types.hpp"
 

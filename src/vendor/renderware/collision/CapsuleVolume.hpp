@@ -45,11 +45,10 @@
 // the DWARF's -- DecFIGS dwarfdump .../rw/collision/capsule.h:144 -- so DWARF does exist for this class, whatever the
 // next line says.
 //
-// NO DWARF / LegacySrc source exists for this TU. The LAYOUT below is entirely
-// X360-asm-attested (member OFFSETS are ground truth, pinned by the
-// static_asserts; the member NAMES are inferred and documented). The 16-byte
-// vector rows are carried as the shared scalar rw::collision::Vec4, the same
-// vocabulary FeatureEdge / Feature / CylinderVolume trade in.
+// NO DWARF exists for this TU. The LAYOUT below is entirely X360-asm-attested (member OFFSETS are
+// ground truth, pinned by the static_asserts; the member NAMES are inferred and documented). The
+// 16-byte vector rows are carried as the shared scalar rw::collision::Vec4, the same vocabulary
+// FeatureEdge / Feature / CylinderVolume trade in.
 // ===========================================================================
 
 namespace rw

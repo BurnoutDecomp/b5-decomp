@@ -26,8 +26,7 @@
 //   * the coefficient designer's type selector is 0 (low-pass) rather than 1 (high-pass).
 // In BOTH, an unordered (NaN) cutoff takes the bypass arm and DOES clear the filter state.
 //
-// There is no vendor header for this type (the LegacySrc rwaudiocore plugins/ directory ships
-// lowpassfir64.h, a different filter). Names below therefore follow the committed
+// There is no vendor header for this type. Names below therefore follow the committed
 // HighPassButterworth sibling, which the decode audit cross-checked field for field.
 //
 // The PlugIn base sub-object is embedded (composition, not inheritance) as a PlugInBaseView
@@ -69,8 +68,8 @@ struct ParameterDescRunTime;
 class LowPassButterworth : public PlugIn
 {
 public:
-    // PROVISIONAL NAME: no reference header or DWARF for this plug-in; slot meanings from
-    // CreateInstance / Process (ARTIST LowPassButterworth::CreateInstance stores +0x28 / +0x30 / +0x38).
+    // PROVISIONAL NAME: no DWARF for this plug-in; slot meanings from CreateInstance / Process (ARTIST
+    // LowPassButterworth::CreateInstance stores +0x28 / +0x30 / +0x38).
     enum Attribute
     {
         ATTRIBUTE_CUTOFFFREQUENCY = 0,

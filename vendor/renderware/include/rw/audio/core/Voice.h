@@ -11,10 +11,9 @@
 // its per-stage record array, and the placement-constructed PlugIn instances themselves.
 //
 // Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative for every
-// offset, width and side-effect. There is NO matching TU in the the LegacySrc reference and no
-// DecFIGS DWARF for this type. Sibling to the committed rw::audio::core homes (PlugIn,
-// PlugInRegistry, Decoder, TimerManager, ...). NOTE: this is rw::audio::core::Voice, NOT
-// the CgsSound::Logic::Voice in CgsVoice.h.
+// offset, width and side-effect. There is NO DecFIGS DWARF for this type. Sibling to the committed
+// rw::audio::core homes (PlugIn, PlugInRegistry, Decoder, TimerManager, ...). NOTE: this is
+// rw::audio::core::Voice, NOT the CgsSound::Logic::Voice in CgsVoice.h.
 //
 // LAYOUT NOTE (X360 byte offsets, from the asm). The compile target is x64 PC, so pointer
 // members widen; the +0xNN annotations describe the X360 image and are reached only by

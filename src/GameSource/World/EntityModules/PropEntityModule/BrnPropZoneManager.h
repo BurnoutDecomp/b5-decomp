@@ -11,10 +11,8 @@
 //   - DecFIGS DWARF (BrnPropZoneManager.h)  -> member set / order / method shapes (X360-gated).
 //   - BURNOUT_X360_ARTIST.XEX asm           -> behaviour + member offsets (authoritative).
 //
-// This is the SHIPPED X360/FIGS layout, which is heavily refactored from the older
-// LegacySrc PropZoneManager (that version kept a per-instance InstanceIndex table and a
-// single combined instance pool; the shipped version splits prop and part pools into
-// per-zone "slots", embeds a PropCellManager, and adds respawn/hit/rotation bookkeeping).
+// This is the SHIPPED X360/FIGS layout: it splits prop and part pools into per-zone "slots", embeds
+// a PropCellManager, and adds respawn/hit/rotation bookkeeping.
 //
 // LAYOUT (member offsets are X360-console facts pinned by Construct @0x822F0568 and the
 // reconstructed bodies; on our x64 PC compile pointer-width widening shifts absolute

@@ -12,9 +12,8 @@
 // forward-declares it with a fixed underlying type (`enum EServerInterfaceEvent : s32;`),
 // so the definition carries the same one.
 //
-// The enumerator set and values are the reference ones. The console build agrees on every
-// value its TriggerEventFromServerInterface switch dispatches on (0, 3, 5, 7, 9, 10, 11,
-// 15, 16, 17, 18): each case calls the manager hook its name describes.
+// The console build agrees on every value its TriggerEventFromServerInterface switch dispatches on
+// (0, 3, 5, 7, 9, 10, 11, 15, 16, 17, 18): each case calls the manager hook its name describes.
 // ===========================================================================
 
 namespace CgsNetwork

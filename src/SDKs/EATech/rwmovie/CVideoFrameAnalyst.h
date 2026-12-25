@@ -4,12 +4,11 @@
 // them; the full analysis workspace (texture map, per-block averages) is this class's own
 // business and is bodied by its own translation unit.
 //
-// Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative. No
-// reference source and no DecFIGS DWARF hints exist for this TU. Only the members that
-// CVideoAnalyst touches directly are named here; the remainder of the 16428-byte record
-// is opaque workspace, preserved as padding so the array stride and the two live fields
-// (+0x10 source id, +0x14 availability) land at their attested byte offsets. This is the
-// minimal owning header -- the CVideoFrameAnalyst TU extends it additively.
+// Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative. No DecFIGS DWARF
+// hints exist for this TU. Only the members that CVideoAnalyst touches directly are named here; the
+// remainder of the 16428-byte record is opaque workspace, preserved as padding so the array stride
+// and the two live fields (+0x10 source id, +0x14 availability) land at their attested byte
+// offsets. This is the minimal owning header -- the CVideoFrameAnalyst TU extends it additively.
 //
 // Layout attested by CVideoAnalyst::Init / analysisFrame / setCurFrameAnalyst /
 // setFreeAnalyst plus this class's own TU (CVideoFrameAnalyst::Init / computeFrameTextureMap

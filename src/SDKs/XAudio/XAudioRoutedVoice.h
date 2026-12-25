@@ -7,10 +7,9 @@
 // of the concrete CSourceVoice / CSubmixVoice. This header is the canonical
 // OWNING home for the XAUDIO::CRoutedVoice TU.
 //
-// There is no reference source and no DWARF for this TU, so the SHAPE below is
-// reconstructed purely from the X360 asm of the CRoutedVoice methods. `XAUDIO`
-// is an external middleware boundary, so its identifiers are preserved verbatim
-// per the naming convention.
+// There is no DWARF for this TU, so the SHAPE below is reconstructed purely from the X360 asm of
+// the CRoutedVoice methods. `XAUDIO` is an external middleware boundary, so its identifiers are
+// preserved verbatim per the naming convention.
 //
 // LAYOUT (grounded in the asm load/store displacements; X360 byte offsets in
 // comments, pointer members widened to x64). The CVoice base occupies +0x00..

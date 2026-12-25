@@ -1,8 +1,8 @@
 // =====================================================================================
 // CLocalHuffman -- length-limited Huffman decode table for the RTCMV/WMV video path.
 //
-// Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative. No
-// reference source and no DecFIGS DWARF hints exist for this TU.
+// Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative. No DecFIGS DWARF
+// hints exist for this TU.
 //
 //   CLocalHuffman::CLocalHuffman   @0x82AC1920
 //   CLocalHuffman::~CLocalHuffman  @0x82AC1AD0

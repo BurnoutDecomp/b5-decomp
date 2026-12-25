@@ -6,10 +6,9 @@
 // D3D::CDevice -- reconstructed from BURNOUT_X360_ARTIST.XEX. See CDevice.h for
 // the layout, the asm offset map, and the bodied-vs-declaration-only split.
 //
-// Source-of-truth: X360 asm only (no DWARF, no reference source). The five
-// methods below are pure software flag / pointer-compare / busy-poll helpers
-// whose asm is an unambiguous load/compare/store; they are reproduced faithfully
-// with NO added control flow and NO inverted branches.
+// Source-of-truth: X360 asm only (no DWARF). The five methods below are pure software flag /
+// pointer-compare / busy-poll helpers whose asm is an unambiguous load/compare/store; they are
+// reproduced faithfully with NO added control flow and NO inverted branches.
 //
 // The thirteen remaining methods are DECLARATION-ONLY and FLAGGED at the bottom
 // of this file: each one needs the layout of a sibling D3D type that is not yet

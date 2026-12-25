@@ -6,8 +6,7 @@
 //   GameSource/World/EntityModules/WorldEntityModule/BrnWorldEntityModule.h
 //
 // Reconstructed from BURNOUT_X360_ARTIST.XEX (semantic parity, not byte match).
-// Declaration shape from the DecFIGS DWARF (BrnWorldEntityModule.h:72), gated on
-// the X360 ledger; LegacySrc consulted for idiom only.
+// Declaration shape from the DecFIGS DWARF (BrnWorldEntityModule.h:72), gated on the X360 ledger.
 //
 // The world entity module is the world-streaming producer: each PreScene update
 // it asks the PVS which zones surround the camera/player, rebuilds the graphics
@@ -379,9 +378,8 @@ private:
 
     WorldGraphicsStreamer mWorldGraphicsStreamer;       // :309
 
-    // X360-attested addition over the LegacySrc shape: the embedded Massive
-    // (in-game advertising) client, constructed/destructed with the module
-    // (@0x6790 in the X360 object).
+    // X360-attested addition: the embedded Massive (in-game advertising) client,
+    // constructed/destructed with the module (@0x6790 in the X360 object).
     BrnMassive::BrnMassive mMassive;
 
     // ARTIST 0x82302484 places the next field at +0x7138, 24 bytes past the mapped Massive state.
@@ -471,8 +469,7 @@ private:
 };
 
 // -----------------------------------------------------------------------------
-// Inline queries (DWARF :583 / :612; bodies from the LegacySrc header, whose
-// inlined shapes the X360 callers reproduce verbatim).
+// Inline queries (DWARF :583 / :612; the X360 callers reproduce their inlined shapes verbatim).
 // -----------------------------------------------------------------------------
 inline s32
 WorldEntityModule::GetTotalZones( void )

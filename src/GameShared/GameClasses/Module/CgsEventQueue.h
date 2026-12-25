@@ -20,8 +20,8 @@ namespace CgsModule
         }
 
         // CgsEventQueue.h:119 (DWARF: 99 `bool Append<SourceLength>(const EventQueue<T,SourceLength>&
-        // lSourceQueue)` instantiations; LegacySrc body). A member template that forwards to the base
-        // queue's out-of-line Append through GetBaseEventQueue(); ARTIST inlines it, e.g.
+        // lSourceQueue)` instantiations). A member template that forwards to the base queue's
+        // out-of-line Append through GetBaseEventQueue(); ARTIST inlines it, e.g.
         // BrnGameModule::BridgeSoundToWorld 0x823CDC98 keeps the source block's base in r31 across the
         // world-side accessor call and forms the queue address only for the Append (0x823CDD10).
         template <s32 SourceLength>

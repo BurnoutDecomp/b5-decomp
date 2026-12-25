@@ -41,11 +41,11 @@
 //
 //   ComputeBestPlaceOnT @0x822BE238  ==  PlaceOnTrackManager::ComputeBestPlaceOnTrackIntersection
 //        (DWARF BrnPlaceOnTrackManager.h:65, 3 args: the line-test result, the query
-//         position, and a bool the LegacySrc tree calls lbIgnoreFatal)
+//         position, and a bool lbIgnoreFatal)
 //   PlaceOnTrackCandidateList        ==  CgsSceneManager::SceneManagerIO::OutEventLineTestFineResult
 //   PlaceOnTrackCandidate            ==  CgsSceneManager::LineTestIntersection
-//   muFlags bit 14                   ==  a CollisionTag bit (the "fatal surface" gate the
-//                                        LegacySrc body reads through CollisionTag)
+//   muFlags bit 14                   ==  a CollisionTag bit (the "fatal surface" gate read
+//                                        through CollisionTag)
 //
 // ⚠️ AND THE IDENTIFICATION EXPOSES A CONFLICT WITH A COMMITTED SIBLING. This header puts
 // the intersection array at result+0x10; CgsSceneManagerIO_LineTestFineResult.hpp:62 puts

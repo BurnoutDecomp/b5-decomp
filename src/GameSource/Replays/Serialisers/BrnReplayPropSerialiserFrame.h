@@ -1,12 +1,11 @@
 #pragma once
 
 // BrnReplays::PropSerialiserFrame -- the per-frame snapshot the prop-entity replay
-// serialiser records/plays back. No DWARF or prior LegacySrc source recovered for
-// this type, so most of it is modelled as an opaque fixed-size frame whose named
-// members are the reset-flag bytes that PropEntitySerialiser::CheckPreviousFrameCleared
-// @0x822CD650 and ::RemoveAllLoadedZones @0x822CD790 zero by hand. Everything else
-// is held as undecoded blocks. All access is BY NAME. GROW this home (do not
-// redefine it) when the PropSerialiserFrame TU family is reconstructed.
+// serialiser records/plays back. No DWARF recovered for this type, so most of it is modelled as an
+// opaque fixed-size frame whose named members are the reset-flag bytes that
+// PropEntitySerialiser::CheckPreviousFrameCleared @0x822CD650 and ::RemoveAllLoadedZones
+// @0x822CD790 zero by hand. Everything else is held as undecoded blocks. All access is BY NAME.
+// GROW this home (do not redefine it) when the PropSerialiserFrame TU family is reconstructed.
 //
 // [2026-08-12 GROW -- the loaded-zone table at frame +0x0000 is now DECODED.] The first
 // 0x5E9 bytes are not opaque: they are a BrnReplayArray<PropLoadedZoneRecord, 9>. Four X360

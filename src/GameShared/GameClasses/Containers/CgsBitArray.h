@@ -44,10 +44,10 @@ public:
     static const u32 kuBitsInBitFieldMask = kuNumberOfBitsInBitField - 1;
     static const s32 KI_INVALID_BITINDEX = -1;
 
-    // DWARF CgsBitArray.h:191 / :210 / :229. Each accessor owns its index tripwire (LegacySrc
-    // CgsBitArray.h; ARTIST lines 203 / 222 / 241). ARTIST inlines all three, with those asserts,
-    // at every one of their ~730 call sites, and the image holds no out-of-line BitArray method;
-    // the XDK declines the streamed bodies under /Ob2, so they are __forceinline.
+    // DWARF CgsBitArray.h:191 / :210 / :229. Each accessor owns its index tripwire (ARTIST lines
+    // 203 / 222 / 241). ARTIST inlines all three, with those asserts, at every one of their ~730
+    // call sites, and the image holds no out-of-line BitArray method; the XDK declines the streamed
+    // bodies under /Ob2, so they are __forceinline.
     __forceinline const bool IsBitSet(const u32 luIndex) const
     {
         CGS_ASSERT_STREAM_AT(luIndex < tuNumBits, "invalid index : " << luIndex << " < " << tuNumBits,
@@ -68,10 +68,10 @@ public:
         maxBits[luIndex / kuNumberOfBitsInBitField] &= ~(((u64)1) << (luIndex & kuBitsInBitFieldMask));
     }
 
-    // DWARF CgsBitArray.h:250 (LegacySrc body). __forceinline like SetBit / UnSetBit / IsBitSet (D19
-    // amendment baseline): ARTIST holds no out-of-line copy and expands it at every caller; CameraState::SetFlag's
-    // standalone copy 0x82204368 forms `addi r27, r3, 8` before its branch, i.e. the inlined call's `this`, and
-    // DoCloseup 0x82208FA4 / ICECamera::SetCameraMatrix expand the set arm as `ld / ori / std`.
+    // DWARF CgsBitArray.h:250. __forceinline like SetBit / UnSetBit / IsBitSet (D19 amendment baseline): ARTIST
+    // holds no out-of-line copy and expands it at every caller; CameraState::SetFlag's standalone copy 0x82204368
+    // forms `addi r27, r3, 8` before its branch, i.e. the inlined call's `this`, and DoCloseup 0x82208FA4 /
+    // ICECamera::SetCameraMatrix expand the set arm as `ld / ori / std`.
     __forceinline void SetBitToBool(const u32 luIndex, bool lbValue)
     {
         if (lbValue)
@@ -169,12 +169,11 @@ public:
     }
 
     // Per-field bitwise OR of two arrays into this one (this = lpArrayA | lpArrayB).
-    // The exact method the DecFIGS DWARF attests for BitArray<60u> (CgsBitArray.h:491,
-    // alongside the symmetric ANDArrays in the LegacySrc reference). The X360
-    // build inlines it at its call site (AchievementPopupComponent::Display-
-    // NewAchievementNotification folds it into a single ld/or/std over the one 64-bit
-    // field); header-inline here, matching that inlined per-field OR. Zero-risk additive
-    // (no layout change, no behaviour change to existing users).
+    // The exact method the DecFIGS DWARF attests for BitArray<60u> (CgsBitArray.h:491, alongside
+    // the symmetric ANDArrays). The X360 build inlines it at its call site
+    // (AchievementPopupComponent::Display- NewAchievementNotification folds it into a single
+    // ld/or/std over the one 64-bit field); header-inline here, matching that inlined per-field OR.
+    // Zero-risk additive (no layout change, no behaviour change to existing users).
     void ORArrays(const BitArray* lpArrayA, const BitArray* lpArrayB)
     {
         for (u32 luField = 0; luField < kuNumberOfBitFields; ++luField)
@@ -196,11 +195,11 @@ public:
         }
     }
 
-    // DWARF CgsBitArray.h:306 / :324 / :342 / :360 / :378 / :397, bodies from LegacySrc
-    // CgsBitArray.h: SetAll and UnSetAll fill the storage with memset, and the lifecycle
-    // methods all clear it through UnSetAll (Prepare reports success). ARTIST inlines them; e.g.
-    // VehiclePhysics::Prepare 0x82638080/84 stores one 64-bit zero per single-field array
-    // (the PS3 build calls BitArray<4u>/<8u>::Prepare there out of line).
+    // DWARF CgsBitArray.h:306 / :324 / :342 / :360 / :378 / :397: SetAll and UnSetAll fill the
+    // storage with memset, and the lifecycle methods all clear it through UnSetAll (Prepare reports
+    // success). ARTIST inlines them; e.g. VehiclePhysics::Prepare 0x82638080/84 stores one 64-bit
+    // zero per single-field array (the PS3 build calls BitArray<4u>/<8u>::Prepare there out of
+    // line).
     void SetAll()
     {
         memset(maxBits, 0xFF, sizeof(maxBits));

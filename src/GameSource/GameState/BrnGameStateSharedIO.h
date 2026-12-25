@@ -1,7 +1,7 @@
 #pragma once
 
 // Order from ARTIST: BrnGameStateUnity and BrnSharedClassesUnity run these headers' constants first, in this sequence
-// (0x82CD05AC..0x82CD0614 and 0x82CD1BE0..0x82CD1C48). LegacySrc names BrnWorldSharedConstants.h directly.
+// (0x82CD05AC..0x82CD0614 and 0x82CD1BE0..0x82CD1C48).
 #include "GameSource/World/BrnWorldSharedConstants.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameShared/GameClasses/Development/CgsStrStream.h"
@@ -52,7 +52,7 @@ namespace BrnGameState
         //         : public VariableEventQueue<13312,16> {};
         // and BrnGameStateModuleIO.h spells the OutputBuffer member / accessors as
         // `InputBuffer::GameActionQueue` (the typedef lives on GameStateModuleIO::
-        // InputBuffer and OutputBuffer re-uses it); LegacySrc BrnGameActions.h:307
+        // InputBuffer and OutputBuffer re-uses it);
         // `typedef BaseGameActionQueue<KI_EVENT_MANAGER_DEFAULT_ACTION_QUEUE_LENGTH> GameActionQueue`.
         //
         // BaseGameActionQueue<13312> adds no data to its base, only the AddGameAction<T>
@@ -294,9 +294,9 @@ namespace BrnGameState
             E_PLAYER_TEAM_NONE      = 0,
             E_PLAYER_TEAM_RED_TEAM  = 1,
             E_PLAYER_TEAM_BLUE_TEAM = 2,
-            // The console bound is 9, not the reference's 3: every team range assert and team
-            // loop compares against 9 (ScoringSystem::GetNextTeamMember, PlayerParamsBase::
-            // GetPlayerTeam, ModeManager::PrepareForMode, StateManager::StartGameMode and
+            // The console bound is 9, not 3: every team range assert and team loop compares against
+            // 9 (ScoringSystem::GetNextTeamMember, PlayerParamsBase:: GetPlayerTeam,
+            // ModeManager::PrepareForMode, StateManager::StartGameMode and
             // StartFreeBurnLobbyGameMode, the sat-nav icon team getter, OnlineStuntRunMode::
             // ShouldFinish), and the scoring output keeps 9 per-team stunt scores.
             E_PLAYER_TEAM_COUNT     = 9
@@ -685,12 +685,11 @@ namespace BrnGameState
         // eight cars' distance-to-finish + total race distance + active-car count. RaceCarRaceDistanceInterface::Clear
         // (X360 0x82357470) zeroes them all.
         //
-        // The inline get/set accessors mirror the LegacySrc declaration shape
-        // (BrnGameStateSharedIO.h:706-728): SetRaceCarDistToFinish / SetTotalRaceDistance /
-        // SetNumActiveRaceCars and their getters. ModeManager::FillInRaceDistanceInterface
-        // (X360 0x82327B98) is the producer (it writes miNumActiveRaceCars @+0x24, mfTotalRaceDistance
-        // @+0x20 and the 8 per-car floats @+0x00 directly; the X360 inlines these setters into it).
-        // The per-car index assert ceiling is BrnWorld::KI_MAX_ACTIVE_RACE_CARS (== 8) -- the array width.
+        // The inline get/set accessors: SetRaceCarDistToFinish / SetTotalRaceDistance /
+        // SetNumActiveRaceCars and their getters. ModeManager::FillInRaceDistanceInterface (X360
+        // 0x82327B98) is the producer (it writes miNumActiveRaceCars @+0x24, mfTotalRaceDistance @+0x20
+        // and the 8 per-car floats @+0x00 directly; the X360 inlines these setters into it). The per-car
+        // index assert ceiling is BrnWorld::KI_MAX_ACTIVE_RACE_CARS (== 8) -- the array width.
         class RaceCarRaceDistanceInterface
         {
         public:

@@ -13,8 +13,8 @@
 // The DirtySock server-interface component that downloads a "configuration" record
 // (a tagfield text blob) from the lobby's game-news channel and parses named fields
 // out of it into caller-supplied memory addresses. Derives from
-// CgsNetwork::ServerInterfaceComponent (LegacySrc source +
-// CgsServerInterfaceDownloadableConfig.h DWARF:
+// CgsNetwork::ServerInterfaceComponent (CgsServerInterfaceDownloadableConfig.h
+// DWARF:
 //   `ServerInterfaceDownloadableConfig : public CgsNetwork::ServerInterfaceComponent`).
 //
 // LAYOUT (X360 ARTIST asm), after the 4-word Component base (vptr / mpcCurrentAction /

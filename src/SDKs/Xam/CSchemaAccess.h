@@ -17,11 +17,10 @@
 // GetArgumentInfo, GetConformanceInfo, GetConformingInfo, GetUnionInfo) and
 // the recursive scope-skipper SkipScope.
 //
-// Reconstructed from BURNOUT_X360_ARTIST.XEX. There is no reference source and
-// no DWARF for this TU; the SHAPE below is grounded purely on the X360 asm.
-// These are Microsoft-XDK-style C-prefixed marshalling classes, so the
-// identifiers (CSchemaAccess, BindToSchema, ...) are kept verbatim per the
-// naming convention's external/platform-API carve-out.
+// Reconstructed from BURNOUT_X360_ARTIST.XEX. There is no DWARF for this TU; the SHAPE below is
+// grounded purely on the X360 asm. These are Microsoft-XDK-style C-prefixed marshalling classes, so
+// the identifiers (CSchemaAccess, BindToSchema, ...) are kept verbatim per the naming convention's
+// external/platform-API carve-out.
 //
 // LAYOUT
 //   CSchemaAccess extends CBaseEndianBuffer (0x14 bytes: mpData@0, +0x04 word,

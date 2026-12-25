@@ -14,10 +14,9 @@
 //
 // The holders and their globals are declared in RealmcCore.h.
 //
-// There is no LegacySrc reference source and no DWARF for this TU, so the SHAPE below
-// is reconstructed purely from the console pseudocode + asm. `Realmc` is a vendor
-// library boundary, so its identifiers (RealmcCore, ObjectManager, Initialize,
-// Finalize) are preserved verbatim.
+// There is no DWARF for this TU, so the SHAPE below is reconstructed purely from the console
+// pseudocode + asm. `Realmc` is a vendor library boundary, so its identifiers (RealmcCore,
+// ObjectManager, Initialize, Finalize) are preserved verbatim.
 // ===========================================================================
 
 namespace RealmcCore

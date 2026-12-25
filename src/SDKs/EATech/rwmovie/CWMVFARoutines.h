@@ -1,8 +1,8 @@
 // =====================================================================================
 // CWMVFARoutines -- frame-analysis block-statistic kernels for the WMV video encoder.
 //
-// Reconstructed from the console executable; the PowerPC asm is authoritative. No
-// reference source and no debug-info declaration exists for this class.
+// Reconstructed from the console executable; the PowerPC asm is authoritative. No debug-info
+// declaration exists for this class.
 //
 // The class is polymorphic: one shared instance (gpWMVFARoutines, 4 bytes on the console,
 // i.e. only the vptr) is created by the first CWMVideoPerceptionModel and released by its

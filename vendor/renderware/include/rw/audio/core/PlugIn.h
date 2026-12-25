@@ -10,10 +10,9 @@
 //                                       family touches is reconstructed here)
 //
 // EARenderWare "rwaudio" middleware. Reconstructed from BURNOUT_X360_ARTIST.XEX
-// (PowerPC) -- the X360 asm is authoritative for member layout. There is NO
-// matching translation unit in the the LegacySrc reference and no DecFIGS DWARF for
-// these types, so every offset below is grounded directly in the disassembly of
-// the bodied member functions (see the .cpp siblings of this header).
+// (PowerPC) -- the X360 asm is authoritative for member layout. There is NO DecFIGS DWARF for these
+// types, so every offset below is grounded directly in the disassembly of the bodied member
+// functions (see the .cpp siblings of this header).
 //
 // Layout is byte-for-byte from the asm; member NAMES are reconstructed to match
 // the observed semantics and the public rwaudio API shape. Lowercase rw::audio::

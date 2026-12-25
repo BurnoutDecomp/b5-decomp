@@ -13,12 +13,11 @@
 // history block (OpenSynth allocates it; the destructor's Close tail frees it).
 //
 // Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative
-// for every offset, width and side-effect. No LegacySrc source and no DecFIGS
-// DWARF exist for this TU/source path. This is a DISTINCT class from the
-// rwaudio rw::audio::core::CMpegBase home (that one has mpBitPointer @ +0x20 and
-// the header word @ +0x1C; this Snd class has the byte cursor @ +0x24 and the
-// header word @ +0x4C -- a genuinely different layout, so it is not forked from
-// or merged with the rwaudio home).
+// for every offset, width and side-effect. No DecFIGS DWARF exists for this TU/source path. This is
+// a DISTINCT class from the rwaudio rw::audio::core::CMpegBase home (that one has mpBitPointer @
+// +0x20 and the header word @ +0x1C; this Snd class has the byte cursor @ +0x24 and the header word
+// @ +0x4C -- a genuinely different layout, so it is not forked from or merged with the rwaudio
+// home).
 //
 // LAYOUT NOTE (X360 byte offsets, from the asm). The compile target is x64 PC, so
 // the vptr and the byte-stream / history pointers widen; the fixed offsets below

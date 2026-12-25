@@ -698,8 +698,8 @@ s32 CVoice::Start()
 //     XAUDIO::CVoice::Process       @ 0x82C320A8  (vtable slot 17)
 //     XAUDIO::CVoice::ProcessEffect @ 0x82C32650  (non-virtual)
 //
-// Reconstructed store-for-store from the X360 ARTIST asm (no reference source
-// and no DWARF exist for this TU; the PowerPC listing is authoritative).
+// Reconstructed store-for-store from the X360 ARTIST asm (no DWARF exists for this TU; the PowerPC
+// listing is authoritative).
 //
 // The X360 compiler INLINED the XAudio module recursive spin-lock acquire/
 // release around every state-byte write in Stop; each bracket below is the same

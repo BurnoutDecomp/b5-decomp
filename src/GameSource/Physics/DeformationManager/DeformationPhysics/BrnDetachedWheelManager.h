@@ -99,7 +99,7 @@ namespace PhysicsSimulationIO
 // FABRICATED API -- an "invented arm" of exactly the class this project already documents, and the
 // second one found in the detach path (the first was retired in commit 7dca72e4, "the hook it
 // replaced was a fabricated API"). CONFIRMED FABRICATED, not merely unhomed, three ways:
-//   1. No such symbol exists anywhere in the X360 export set (nor in DecFIGS DWARF, nor LegacySrc).
+//   1. No such symbol exists anywhere in the X360 export set (nor in DecFIGS DWARF).
 //   2. What UpdateTriangleCache @0x8260E9F8 actually calls is one `bl` at 0x8260EC28 to
 //      CgsSceneManager::TriangleCacheManagerIO::InEventUpdateCachedPositi<on>::AddEvent @0x825E4768,
 //      with r3 = <scene interface> + 0xC5290 == mUpdateCachedPositionQueue. That queue, its 32-byte

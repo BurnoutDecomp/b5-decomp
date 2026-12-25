@@ -11,10 +11,9 @@
 //
 //     RealmcIface::DataBuffer::operator=  @ 0x82B51928   (copy assign)
 //
-// There is no LegacySrc reference source and no DWARF for this TU, so the SHAPE below
-// is reconstructed purely from the X360 pseudocode + asm. `Realmc` is a vendor
-// library boundary, so its identifiers (RealmcIface, DataBuffer) are preserved
-// verbatim per the naming convention.
+// There is no DWARF for this TU, so the SHAPE below is reconstructed purely from the X360
+// pseudocode + asm. `Realmc` is a vendor library boundary, so its identifiers (RealmcIface,
+// DataBuffer) are preserved verbatim per the naming convention.
 //
 // LAYOUT (from asm -- operator= copies exactly two adjacent 32-bit words):
 //

@@ -3,8 +3,8 @@
 // ===========================================================================
 // RealmcIface::TitleInfo -- reconstructed from BURNOUT_X360_ARTIST.XEX.
 //
-// No reference source / no DWARF: SHAPE and BODIES both come from the X360 asm. See
-// RealmcTitleInfo.h for the layout and the flagged Empty() singleton extern.
+// No DWARF: SHAPE and BODIES both come from the X360 asm. See RealmcTitleInfo.h for the layout and
+// the flagged Empty() singleton extern.
 // ===========================================================================
 
 namespace RealmcIface

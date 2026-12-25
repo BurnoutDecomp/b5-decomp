@@ -2,8 +2,8 @@
 // rw::audio::core sample-buffer mixing kernel bodies.
 //
 // EARenderWare "rwaudio". Reconstructed from BURNOUT_X360_ARTIST.XEX (PowerPC); the asm
-// is authoritative for every store/coefficient. The LegacySrc reference carries only the
-// package's public headers (rwaudiocore 2.11.00) -- these kernels live in the library's
+// is authoritative for every store/coefficient. These
+// kernels live in the library's
 // private channel TU, so each body below is grounded in the disassembly.
 //   CopyWithGain              @0x82B67200 -- VMX block kernel with scalar fallback
 //   CopyWithGainRamp          @0x82B67400 -- VMX ramp kernel, lowered scalar

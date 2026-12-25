@@ -2,9 +2,8 @@
 // rw::audio::core::PlugIn -- member-function bodies.
 //
 // EARenderWare "rwaudio" plug-in base. Reconstructed from BURNOUT_X360_ARTIST.XEX;
-// the PowerPC asm is authoritative for every store. No LegacySrc reference source and no
-// DecFIGS DWARF exist for this type. Each body is a store-for-store translation of
-// the disassembly cited in rw/audio/core/PlugIn.h.
+// the PowerPC asm is authoritative for every store. No DecFIGS DWARF exists for this type. Each
+// body is a store-for-store translation of the disassembly cited in rw/audio/core/PlugIn.h.
 // =====================================================================================
 
 #include "rw/audio/core/PlugIn.h"

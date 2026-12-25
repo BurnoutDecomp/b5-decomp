@@ -5,8 +5,8 @@
 // CVideoAnalyst and CVideoFrameAnalyst are compiled here too: ARTIST interleaves the three classes in 0x82A47238..0x82A49A40,
 // and CVideoFrameAnalyst's vector deleting destructor (0x82A490C8) expands ~CVideoFrameAnalyst, whose own copy is 0x82A487E8.
 //
-// Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative. No
-// reference source and no debug-info declaration exists for this TU.
+// Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative. No debug-info
+// declaration exists for this TU.
 //
 // The frame analysts hold their analysis buffers as 32-bit pointer values (see
 // CVideoFrameAnalyst.h): mpTextureMap is the per-8x8 texture map (bytes), mpBlockActivity the

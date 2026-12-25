@@ -6,8 +6,8 @@
 // ===========================================================================
 // RealmcIface::CardData -- reconstructed from BURNOUT_X360_ARTIST.XEX.
 //
-// No reference source / no DWARF: SHAPE and BODIES both come from the X360 asm. See
-// RealmcCardData.h for the layout and the flagged Empty() singleton extern.
+// No DWARF: SHAPE and BODIES both come from the X360 asm. See RealmcCardData.h for the layout and
+// the flagged Empty() singleton extern.
 //
 // Sizes are pinned to the on-object block size (sizeof(CardDataBlock) == 0x50)
 // rather than a bare literal, so the host build stays self-consistent while

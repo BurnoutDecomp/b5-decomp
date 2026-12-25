@@ -56,8 +56,8 @@ struct AptCharacterInst
     // AptCharacterInst vtable 0x82145F80 holds only the vector deleting destructor 0x82AF7F28, and each
     // leaf's vtable only its own deleting destructor: 0x82145F84 Text, 0x82145FC4 Shape, 0x82145FC8
     // StaticText, 0x82145FCC Morph, 0x82145FD0 Level); the sprite family adds PreDestroy as slot 1
-    // (vtables 0x82145FD8 / FE0 / FE8, slot 1 0x82AFE9E8 / 0x82AFE148). The reference declares the same
-    // virtual ~AptCharacterInst (AptCharacterInst.h:255).
+    // (vtables 0x82145FD8 / FE0 / FE8, slot 1 0x82AFE9E8 / 0x82AFE148). Declares the same virtual
+    // ~AptCharacterInst.
     AptRenderItem* mpRenderItem;      // +0x04
     // Console +0x08: bit-fields led by the character type tag. MSVC allocates them from the
     // MSB on the X360 (ARTIST AptCIH::SetDirtyState 0x82AD76C8 reads the tag with
@@ -91,8 +91,8 @@ struct AptCharacterInst
     APT_EXPORT static void ItemInserted(struct AptCIH* pNode);
 
     APT_EXPORT AptRenderItem*       GetRenderItem() const;          // @0x7DF008
-    // The reference's AptCharacterInst::GetNativeHash: the instance's property hash, read with no null test (ARTIST
-    // 0x82B06380 / 0x82B063C8: lwz r3,0xc(charInst) in instantiateCharacter).
+    // AptCharacterInst::GetNativeHash: the instance's property hash, read with no null test (ARTIST 0x82B06380 /
+    // 0x82B063C8: lwz r3,0xc(charInst) in instantiateCharacter).
     AptNativeHash*       GetNativeHash() const { return mpProperties; }
     AptRenderItem*       GetRenderItemWritable();        // @0x7EC910 (via the manager)
 
@@ -118,8 +118,8 @@ struct AptCharacterInst
     // Drives the AptCIH::IsXxxInst predicates.
     int GetTypeTag() const { return mnType; }
 
-    // The reference's AptCharacterInst type predicates (AptCharacterInst.h:74..): GetCharacterType() compared with the type.
-    // AptCIH::GetBoundingRect (ARTIST 0x82AE2B30) calls them through the instance pointer it holds.
+    // The AptCharacterInst type predicates: GetCharacterType() compared with the type. AptCIH::GetBoundingRect (ARTIST
+    // 0x82AE2B30) calls them through the instance pointer it holds.
     bool IsSpriteInst() const
     {
         return GetTypeTag() == 5 || GetTypeTag() == 16;
@@ -159,8 +159,8 @@ struct AptCharacterInst
     // state via the render item + the clip depth) and steal its property hash.
     void MoveRenderDataFrom(AptCharacterInst* pSource);
 
-    // CopyRenderDataFrom -- the reference's AptCharacterInst::CopyRenderDataFrom (AptCharacterInst.h:62, .cpp:349): the render
-    // item takes pModel's visual state. ARTIST keeps no copy of its own (ReplaceZombieChild 0x82AFE098 expands it).
+    // CopyRenderDataFrom -- AptCharacterInst::CopyRenderDataFrom: the render item takes pModel's visual state. ARTIST keeps no
+    // copy of its own (ReplaceZombieChild 0x82AFE098 expands it).
     void CopyRenderDataFrom(const AptCharacterInst* pModel);
 
     // SetHasMask @0x82AE1D50 / SetIsMask @0x82AECDC0 -- delegate to the writable

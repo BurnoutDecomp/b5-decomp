@@ -16,10 +16,9 @@
 // before touching this type; it enumerates about a dozen places where the natural
 // transliteration of this class is WRONG on x64.
 //
-// ⭐ NAMES come from the LegacySrc vendor header (rwaudiocore 2.11.00
-// rw/audio/core/plugins/sndplayer1.h) -- the same class one minor version older. The ARTIST
-// build is 3.03-era and ADDS fields; those are marked [3.03] below. Where the two disagree
-// the ARTIST asm wins, and the one place it matters is called out at mpRequestHandle.
+// ⭐ NAMES come from the same class one minor version older. The ARTIST build is 3.03-era and ADDS
+// fields; those are marked [3.03] below. Where the two disagree the ARTIST asm wins, and the one
+// place it matters is called out at mpRequestHandle.
 //
 // Descriptor off_82F901C4 'SnP1', plugInType 0 (SOURCE stage), 1 constructor parameter,
 // 3 attributes, 6 events.

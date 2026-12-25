@@ -9,9 +9,8 @@
 // header is the canonical OWNING home for the XAUDIO::CReverbEffect TU
 // (9 ledger functions).
 //
-// There is no reference source and no DWARF for this TU, so the SHAPE is
-// reconstructed purely from the X360 asm. `XAUDIO` is an external middleware
-// boundary, so its identifiers are preserved verbatim per the naming
+// There is no DWARF for this TU, so the SHAPE is reconstructed purely from the X360 asm. `XAUDIO`
+// is an external middleware boundary, so its identifiers are preserved verbatim per the naming
 // convention.
 //
 // ---------------------------------------------------------------------------

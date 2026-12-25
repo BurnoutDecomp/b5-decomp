@@ -43,7 +43,7 @@ const f32 KF_TRIANGLE_INTERSECT_EDGE_EPSILONlhs = 1.0e-5f;
 const VecFloat KF_TRIANGLE_INTERSECT_EPSILON(KF_TRIANGLE_INTERSECT_EPSILONlhs);
 const VecFloat KF_TRIANGLE_INTERSECT_EDGE_EPSILON(KF_TRIANGLE_INTERSECT_EDGE_EPSILONlhs);
 const VecFloat KF_MIN_CORRECTION_DIST_SQ(2.5e-5f);
-// flt_82004270, splatted by InitialiseAsStandard @0x8275F828; LegacySrc spells it
+// flt_82004270, splatted by InitialiseAsStandard @0x8275F828; named
 // KF_VEHICLE_START_DISTANCE_FROM_TARGET.
 // (now defined in its DWARF home, BrnTrafficTweakConstants.h:101.)
 // The indicator period is fpu::Lerp(KF_VEHICLE_MIN/MAX_INDICATOR_FLASH_TIME, 0.5f) (folded to 0.3f; the
@@ -264,10 +264,10 @@ void Vehicle::Construct(VehicleAxles* lpAxles, Matrix44Affine& lOutMatrix)
 // Vehicle::InitialiseAsStandard (X360 @0x8275F3A0) -- makes a DRIVING traffic car exist on a
 // lane param. Assert order is the asm's, baked at BrnTrafficVehicle.cpp:390-399.
 //
-// TWO ASM-FORCED DIVERGENCES FROM LegacySrc: the ship writes 0.0f into the W lane of
-// mSpeed_DistAcrossLane_SwerveAmount_W where the reference wrote lpVehicleTraits->GetSwervingModifier()
-// (arg_5C is read nowhere but the null assert), and it seats the axles with
-// ForceIntersectWithLane against the param's history rung pair instead of a plain Y-axis up.
+// TWO ASM-FORCED DIVERGENCES: the ship writes 0.0f into the W lane of
+// mSpeed_DistAcrossLane_SwerveAmount_W rather than lpVehicleTraits->GetSwervingModifier() (arg_5C is
+// read nowhere but the null assert), and it seats the axles with ForceIntersectWithLane against the
+// param's history rung pair instead of a plain Y-axis up.
 void Vehicle::InitialiseAsStandard(
     VehicleAxles* lpAxles,
     Matrix44Affine& lOutMatrix,
@@ -518,10 +518,9 @@ void Vehicle::OnPhysical(BrnPhysics::Vehicle::eCrashTrafficType leCrashTrafficTy
 // Vehicle::UpdateEffects (X360 @0x82756D48, DWARF BrnTrafficVehicle.h:302) -- one blink step
 // for the headlight-flash pattern, the indicators and the two bulb-warmth ramps.
 //
-// The ship grew three things over LegacySrc: the crash prologue, an ALARM arm and a GIVE_UP
-// arm. Both new arms run the indicator timer on the 0.4f period, toggle a fixed effect-state
-// mask, then SKIP the flash/indicator work and carry IsLeftIndicatorOn() forward as the
-// indicator-bulb condition.
+// The ship has three things: the crash prologue, an ALARM arm and a GIVE_UP arm. Both new arms run
+// the indicator timer on the 0.4f period, toggle a fixed effect-state mask, then SKIP the
+// flash/indicator work and carry IsLeftIndicatorOn() forward as the indicator-bulb condition.
 void Vehicle::UpdateEffects(f32 lfTimeDelta, s32 liBulbWarmthDelta, CgsNumeric::Random* lpRand)
 {
     bool lbIndicatorsOn = false;
@@ -663,7 +662,7 @@ void Vehicle::SetFlashingHeadlights(bool lbOn, CgsNumeric::Random* lpRand)
 //   Vehicle::SetCurrentManoeuvre   @0x8270E648 -> 0x60
 //   Vehicle::GetTargetPos          @0x8270E200 -> 0x70
 //   VehicleAxles::SetFromVehicleTransform @0x82756738 -> 0/0x10/0x20/0x30 within the pair
-// sizeof: the LegacySrc CheckClassSize<> guards pin Axle at 32 and VehicleAxles at 64;
+// sizeof: CheckClassSize<> guards pin Axle at 32 and VehicleAxles at 64;
 // Vehicle at 128 comes from TrafficEntityModule::Construct's per-type walk stride.
 void Axle::_AssertLayout()
 {

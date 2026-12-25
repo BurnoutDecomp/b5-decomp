@@ -25,8 +25,8 @@
 // Reconstructed from BURNOUT_X360_ARTIST.XEX; the X360 source file is
 //   d:\p4\b5_main\burnout\main\code\gameshared\gameclasses\system\gametalk\X360\CgsGameTalkProtocolX360.cpp
 // Member offsets and constants were read directly off the asm dereferences /
-// immediate stores (see CgsGameTalkProtocolX360.cpp). Declaration shape mirrors
-// the LegacySrc PS3 sibling (CgsGameTalkProtocolPS3.h), gated on the X360 build:
+// immediate stores (see CgsGameTalkProtocolX360.cpp). Declaration shape is
+// gated on the X360 build:
 // the X360 build replaces the PS3 GetState/cellNetCtl path with the listen/accept
 // socket dance and registers OnMessageReceived through the GameTalk manager.
 // ============================================================================

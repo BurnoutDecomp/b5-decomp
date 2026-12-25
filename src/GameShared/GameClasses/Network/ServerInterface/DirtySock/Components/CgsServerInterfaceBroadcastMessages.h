@@ -12,8 +12,8 @@
 //
 // The broadcast-messages server-interface component (the in-game "arbitration"
 // message / chat broadcast stage owner). Derives from
-// CgsNetwork::ServerInterfaceComponent (LegacySrc source +
-// CgsServerInterfaceBroadcastMessages.h DWARF:
+// CgsNetwork::ServerInterfaceComponent (CgsServerInterfaceBroadcastMessages.h
+// DWARF:
 //   `ServerInterfaceBroadcastMessages : public CgsNetwork::ServerInterfaceComponent`).
 //
 // The component registers a DirtySock lobby chat callback (LobbyApiSetCallback,
@@ -52,9 +52,9 @@ struct LobbyApiMsgT;
 namespace CgsNetwork
 {
     // CgsNetwork-owned broadcast message id enum (home: GameSource/Network/
-    // BroadcastMessageTypes.h in the LegacySrc source). Modelled here -- this is the
-    // component that owns the buffered-packet ring keyed by it -- since no committed
-    // TU homes it yet. The asm validates a received type against count == 4.
+    // BroadcastMessageTypes.h). Modelled here -- this is the component that owns the
+    // buffered-packet ring keyed by it -- since no committed TU homes it yet. The asm validates a
+    // received type against count == 4.
     enum EBroadcastMessageTypes
     {
         E_BROADCAST_MESSAGE_TYPES_START          = 0,
@@ -121,8 +121,8 @@ namespace CgsNetwork
         // Constructor and virtual destructor implicit (DWARF: defined at the class line).
 
         // ---- Lifecycle ------------------------------------------------------------
-        // (Non-virtual in this build, matching the LegacySrc interface; BrnServerInterfaceBase
-        //  drives them on the embedded component by name.)
+        // (Non-virtual in this build; BrnServerInterfaceBase drives them on the embedded component
+        //  by name.)
         void Construct();                                            // @ 0x828767C0
         void Destruct();                                             // @ 0x828767F8
         bool Prepare(ServerInterfaceDirtySock* lpServerInterface);   // @ 0x82886030

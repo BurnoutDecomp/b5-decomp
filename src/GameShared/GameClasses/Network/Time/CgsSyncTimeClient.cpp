@@ -2,9 +2,8 @@
 // CgsNetwork::SyncTimeClient -- implementation
 //   b5-decomp/src/GameShared/GameClasses/Network/Time/CgsSyncTimeClient.cpp
 //
-// Reconstructed from the X360 ARTIST binary (Construct @0x8287D1C0,
-// Prepare @0x8288ADA0, Update @0x82892378, Release @0x8288AF48,
-// TimeIsSynchronised @0x8287D240), shaped by the DecFIGS DWARF and the LegacySrc idiom.
+// Reconstructed from the X360 ARTIST binary (Construct @0x8287D1C0, Prepare @0x8288ADA0, Update
+// @0x82892378, Release @0x8288AF48, TimeIsSynchronised @0x8287D240), shaped by the DecFIGS DWARF.
 //
 // The client side of the network clock sync. Once Prepare()d against a host, each
 // Update() pulls a received SyncTimeMessage, measures its round-trip delay and the

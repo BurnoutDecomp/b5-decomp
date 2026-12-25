@@ -14,9 +14,7 @@ namespace rw { namespace graphics { namespace postfx { struct ColourCube; } } }
 //
 // Declaration shape from the DecFIGS DWARF (references/DecFIGS/dwarfdump/GameSource/
 // Graphics/BrnEffectsArbitrator.h:67..125 -- every method below is listed there with its
-// :line); the layer tables and the inline bodies are corroborated verbatim by the
-// LegacySrc header (references/LegacySrc/BrnEntityModuleUnity/GameSource/Graphics/
-// BrnEffectsArbitrator.h). The X360 ARTIST build attests:
+// :line). The X360 ARTIST build attests:
 //   Construct   @ 0x824008C0     EndOfFrame @ 0x823F77C8     EvalTint @ 0x823FD570
 //   EvalEffectData<BloomData>        @ 0x823F9AA8 (sub_)
 //   EvalEffectData<VignetteData>     @ 0x823F9DE0 (sub_)
@@ -34,10 +32,9 @@ namespace rw { namespace graphics { namespace postfx { struct ColourCube; } } }
 // read vs written this frame; they flip in EndOfFrame.
 namespace BrnGraphics
 {
-    // The three producer layers. Names + order verbatim from the LegacySrc header; the
-    // count (3) is attested by every X360 loop over the tables (`cmplwi cr6, r29, 3`
-    // in Construct @0x82400998, EndOfFrame @0x823F7844, EvalTint @0x823FD6CC and all
-    // five EvalEffectData instantiations).
+    // The three producer layers. The count (3) is attested by every X360 loop over the tables
+    // (`cmplwi cr6, r29, 3` in Construct @0x82400998, EndOfFrame @0x823F7844, EvalTint @0x823FD6CC
+    // and all five EvalEffectData instantiations).
     enum EEffectsLayers
     {
         E_EFLAYER_BASE = 0,     // BrnEffects::EffectsModule::GenerateRenderRequests @0x8227FF10
@@ -47,13 +44,13 @@ namespace BrnGraphics
         E_EFLAYER_CNT
     };
 
-    // Per-layer compile-time slot / colour-cube counts. LegacySrc header, verbatim.
+    // Per-layer compile-time slot / colour-cube counts.
     //
     // ⭐ THESE ARE THE VALUES THE .rodata TABLES HOLD, AND THEY ARE NOW ATTESTED TWICE.
     // The committed floor said "{1,1,1}, UNRECOVERED". It is neither:
     //   (a) conductor idat dump of ARTIST_copy.i64 (scratch/postfx_step4_bloom/DATA_NOTE.md
     //       sections "What exists"/2): byte_8203E110 = 01 04 02 00, byte_8203E114 = 00 04 01 00;
-    //   (b) this LegacySrc header, independently:
+    //   (b) independently:
     //         EffectLayerDefinition<E_EFLAYER_BASE>     { KU_NUM_SLOTS 1, KU_NUM_COLOURCUBES 0 }
     //         EffectLayerDefinition<E_EFLAYER_WORLD>    { KU_NUM_SLOTS 4, KU_NUM_COLOURCUBES 4 }
     //         EffectLayerDefinition<E_EFLAYER_FXEVENTS> { KU_NUM_SLOTS 2, KU_NUM_COLOURCUBES 1 }
@@ -115,9 +112,8 @@ namespace BrnGraphics
                       f32* lpfWeights) const;                                     // DWARF :102
         bool EvalTint2d(BrnEffects::TintData2d& lData) const;                     // DWARF :105
 
-        // Camera/vehicle state carried on the layer-0 INTERNAL frame. Bodies verbatim from
-        // the LegacySrc header (which spells them `inline` in the class); DWARF :110..:125
-        // confirms the shape for the X360 build and adds GetMotionBlurData (post-LegacySrc).
+        // Camera/vehicle state carried on the layer-0 INTERNAL frame. DWARF :110..:125 confirms the
+        // shape for the X360 build and adds GetMotionBlurData.
         inline Vector3 GetLinearVelocity() const;                                 // DWARF :110
         inline Vector3 GetAngularVelocity() const;                                // DWARF :113
         inline f32     GetSpeedMPH() const;                                       // DWARF :116
@@ -132,10 +128,9 @@ namespace BrnGraphics
     };
 
     // ---- inline bodies ---------------------------------------------------------------
-    // All seven are the LegacySrc bodies unchanged. The member offsets they compile to are
-    // the ones the X360 uses: EvalTint @0x823FD594 reads `lbz r11, 0xC(r30)` (internal) and
-    // `lwz r10, 0(r30)` (mapaEffectsFrames[0]); Construct @0x824009A0/A4 writes
-    // `stb r25, 0xC(r26)` / `stb r24, 0xD(r26)`.
+    // The member offsets they compile to are the ones the X360 uses: EvalTint @0x823FD594 reads
+    // `lbz r11, 0xC(r30)` (internal) and `lwz r10, 0(r30)` (mapaEffectsFrames[0]); Construct
+    // @0x824009A0/A4 writes `stb r25, 0xC(r26)` / `stb r24, 0xD(r26)`.
 
     inline BrnEffectsFrame*
     EffectsArbitrator::GetExternalEffectsFrame(u8 luLayer, u8 luSlot)
@@ -182,11 +177,10 @@ namespace BrnGraphics
         return mapaEffectsFrames[E_EFLAYER_BASE][0][mu8EffectsFrameInternal].GetIsRacingGameplayCamera();
     }
 
-    // Post-LegacySrc addition (DWARF :125). The three fields it exposes are read by
-    // BrnRendererModule::Render @0x8240BFA8 (pseudocode lines 398-401) off the layer-0
-    // INTERNAL frame at +0x1D8 / +0x1DC / +0x1E0 -- mfCarsBlurAmount, mfWorldBlurAmount and
-    // mbIsActive of the frame's MotionBlurData. Same [BASE][0][internal] cursor as the
-    // LegacySrc readers above.
+    // Addition (DWARF :125). The three fields it exposes are read by BrnRendererModule::Render
+    // @0x8240BFA8 (pseudocode lines 398-401) off the layer-0 INTERNAL frame at +0x1D8 / +0x1DC /
+    // +0x1E0 -- mfCarsBlurAmount, mfWorldBlurAmount and mbIsActive of the frame's MotionBlurData.
+    // Same [BASE][0][internal] cursor as the readers above.
     inline const BrnDirector::Camera::MotionBlurData&
     EffectsArbitrator::GetMotionBlurData() const
     {

@@ -3,7 +3,7 @@
 //
 // EARenderWare "rwaudio" XMA (Xbox 360 hardware-format) stream decoder plug-in.
 // Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative for every
-// offset, width and side-effect. No LegacySrc source and no DecFIGS DWARF exist for this TU.
+// offset, width and side-effect. No DecFIGS DWARF exists for this TU.
 //
 // This file homes the shared hardware-context POOL side of the codec plus the leaf
 // helpers; the instance-lifecycle / decode-pump bodies live in the EaXmaDec_wG_*.cpp
@@ -408,9 +408,9 @@ void EaXmaDec::XMAmemcpy(void * __restrict pDst, const void * __restrict pSrc, s
 //
 // EARenderWare "rwaudio" XMA (Xbox 360 hardware-format) stream decoder plug-in.
 // Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative for every
-// offset, width and side-effect. No LegacySrc source and no DecFIGS DWARF exist for this
-// TU. The class, its nested pool types and the shared pool statics live in EaXmaDec.h;
-// the statics are DEFINED in EaXmaDec.cpp, which also carries the full function roster.
+// offset, width and side-effect. No DecFIGS DWARF exists for this TU. The class, its nested pool
+// types and the shared pool statics live in EaXmaDec.h; the statics are DEFINED in EaXmaDec.cpp,
+// which also carries the full function roster.
 //
 //   CreateInstanceEvent   @0x82B93C98   (DecoderDesc slot +0x04)
 //   ReleaseEvent          @0x82B8F7C0   (DecoderDesc slot +0x08)
@@ -577,10 +577,10 @@ void EaXmaDec::ReleaseEvent(Decoder *pDecoder)
 //   EnterRecoveryMode @0x82B96148
 //
 // Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative for every
-// offset, width, branch and side-effect. No LegacySrc source and no DecFIGS DWARF exist
-// for this TU. The pool side of the codec, the leaf bit-stream helpers and the static
-// member definitions live in EaXmaDec.cpp; the instance lifecycle in EaXmaDec_wG_02.cpp;
-// the input pump (Service / StartPair / Reset) in EaXmaDec_wG_04.cpp.
+// offset, width, branch and side-effect. No DecFIGS DWARF exists for this TU. The pool side of the
+// codec, the leaf bit-stream helpers and the static member definitions live in EaXmaDec.cpp; the
+// instance lifecycle in EaXmaDec_wG_02.cpp; the input pump (Service / StartPair / Reset) in
+// EaXmaDec_wG_04.cpp.
 //
 // CROSS-CUTTING NOTES (they recur below and are not repeated at every site):
 //  * `_savegprlr_17` / `_restgprlr_17` in the listing are the compiler's register
@@ -936,9 +936,9 @@ s32 EaXmaDec::DecodeEvent(Decoder *pDecoder, DecoderBuffer *pOutput, s32 iNumSam
 // see rw/audio/core/EaXmaDec.h.
 //
 // Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative for every
-// offset, width, branch and side-effect. No LegacySrc source and no DecFIGS DWARF exist
-// for this TU. The `_savegprlr_* / _restgprlr_*` calls in the pseudocode are the
-// compiler's register save/restore helpers, not source-level calls, so they are dropped.
+// offset, width, branch and side-effect. No DecFIGS DWARF exists for this TU. The `_savegprlr_* /
+// _restgprlr_*` calls in the pseudocode are the compiler's register save/restore helpers, not
+// source-level calls, so they are dropped.
 //
 // THESE THREE BODIES TOGETHER ARE THE INPUT SIDE of the codec: Service tops up the two
 // 2048-byte hardware input buffers of every stereo pair and, when all queued input has

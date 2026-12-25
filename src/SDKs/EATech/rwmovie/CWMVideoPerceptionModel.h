@@ -4,8 +4,8 @@
 // / temporal manager and layers the WMV-specific texture / adaptive-dead-zone / IDquant
 // decisions on top, driving them from the owning encoder's picture context.
 //
-// Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative. No
-// reference source and no debug-info declaration exists for this TU.
+// Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative. No debug-info
+// declaration exists for this TU.
 //
 // Derivation is attested by CWMVideoPerceptionModel::analysisFrame (a bare tail-call thunk
 // to CVideoAnalyst::analysisFrame with `this` passed straight through) and by

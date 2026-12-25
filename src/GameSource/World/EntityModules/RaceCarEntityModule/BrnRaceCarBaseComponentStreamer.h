@@ -23,8 +23,8 @@
 //   OnLoadComplete   @ 0x822C0450  (set loaded bit + loaded asset, notify OnAssetLoaded)
 //   OnUnloadComplete @ 0x822A5518  (debug-log only)
 // Declaration shape (members, the two new pure-virtual hooks, the accessor set) is
-// from the DecFIGS DWARF for BrnRaceCarBaseComponentStreamer.h. The LegacySrc partial
-// source is the style/idiom reference; behaviour+layout authority is the X360 asm.
+// from the DecFIGS DWARF for BrnRaceCarBaseComponentStreamer.h. Behaviour+layout
+// authority is the X360 asm.
 //
 // Only the four functions above are bodied by this TU. The remaining members the
 // DWARF lists (Destruct/AddEntry/RemoveEntry/IsVehicleAssetLoaded/QueryLoad/

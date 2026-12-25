@@ -11,9 +11,8 @@
 //
 //     XAUDIO::XAUDIOPACKETCTX_::GetNextEntry  @ 0x829646E0
 //
-// There is no reference source and no DWARF for this TU, so the SHAPE below
-// is reconstructed from the X360 asm. `XAUDIO` is an external middleware
-// boundary, so its identifiers are preserved verbatim per the naming
+// There is no DWARF for this TU, so the SHAPE below is reconstructed from the X360 asm. `XAUDIO` is
+// an external middleware boundary, so its identifiers are preserved verbatim per the naming
 // convention.
 //
 // GetNextEntry @ 0x829646E0 (asm):

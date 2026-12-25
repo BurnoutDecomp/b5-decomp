@@ -5,12 +5,11 @@
 // ===========================================================================
 // RealmcCore::MemcardState -- reconstructed from BURNOUT_X360_ARTIST.XEX.
 //
-// No reference source / no DWARF: SHAPE and BODIES come from the X360 pseudocode +
-// asm. See RealmcMemcardState.h for the per-offset layout map. Every method
-// serialises on the embedded EA::Thread::Mutex (stored as a pointer at +0x00);
-// the &unk_821BA1E4 the X360 passes to Mutex::Lock is the kTimeoutNone ThreadTime
-// default argument, reproduced by calling Lock() with no explicit timeout. The getters take
-// the lock with EA::Thread::AutoMutex: ARTIST (0x82C44DA8) loads the mutex pointer once and
+// No DWARF: SHAPE and BODIES come from the X360 pseudocode + asm. See RealmcMemcardState.h for the
+// per-offset layout map. Every method serialises on the embedded EA::Thread::Mutex (stored as a
+// pointer at +0x00); the &unk_821BA1E4 the X360 passes to Mutex::Lock is the kTimeoutNone
+// ThreadTime default argument, reproduced by calling Lock() with no explicit timeout. The getters
+// take the lock with EA::Thread::AutoMutex: ARTIST (0x82C44DA8) loads the mutex pointer once and
 // unlocks the same register after reading the member, the scoped-lock shape.
 //
 // The task stack (eastl::vector<int, allocator> @ +0x0C) and the start-waiting queue (Allocator64
@@ -245,10 +244,9 @@ void MemcardState::PutInStartWaitingQueue(IRunnableTask* pTask)
 // SDKs/Realmc/RealmcMemcardState_wL_02.cpp
 //
 // Wave-L part-file for RealmcCore::MemcardState -- carries the special members
-// that RealmcMemcardState.cpp left declared-only. Reconstructed from the raw
-// X360 asm (BURNOUT_X360_ARTIST.XEX); no LegacySrc reference source and no DWARF
-// exists for this TU, so every claim below is asm-measured or explicitly
-// labelled inference.
+// that RealmcMemcardState.cpp left declared-only. Reconstructed from the raw X360 asm
+// (BURNOUT_X360_ARTIST.XEX); no DWARF exists for this TU, so every claim below is asm-measured or
+// explicitly labelled inference.
 //
 // SCOPE OF THIS FILE
 //   landed here : RealmcCore::MemcardState::~MemcardState  @ 0x82C46470

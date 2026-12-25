@@ -1,10 +1,10 @@
 #pragma once
 
 // rwmath 1.02.00 rw/math/vpu/detail/quaternion_operation_platform_inline.h: the Quaternion bodies the SDK keeps per
-// platform (DecFIGS lists Lerp :39 and SLerp :66 of the PS3 file; LegacySrc rwmath 1.02.00 vpu/detail/
-// quaternion_operation_platform_inline.h holds SLerpNoCheck :99 and CompressRotation :176 beside them). They are the
-// non-template bodies that name QUATERNION_SLERP_DOT_TOLERANCE (:113), ZERO_FLOAT (:220) and HALF_PI (:219 / :239 /
-// :247), three of the 13 words of ARTIST's per-unit rwmath run (0x820DE388). Nothing in the tree calls them yet.
+// platform (DecFIGS lists Lerp :39 and SLerp :66 of the PS3 file; SLerpNoCheck and CompressRotation are beside
+// them). They are the non-template bodies that name QUATERNION_SLERP_DOT_TOLERANCE (:113), ZERO_FLOAT (:220) and
+// HALF_PI (:219 / :239 / :247), three of the 13 words of ARTIST's per-unit rwmath run (0x820DE388). Nothing in the
+// tree calls them yet.
 
 #include "SDKs/EATech/include/rw/math/vpu/detail/quaternion_operation_inline.h"
 #include "SDKs/EATech/include/rw/math/vpu/trig.h"

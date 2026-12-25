@@ -16,8 +16,8 @@
 //
 // SHAPE: the member offsets are X360-asm authoritative (PfxHelper @0x82408348 ctor stores into r31
 // at the offsets noted; CreateStates @0x82402D88 stores the blend state at this+0x4C; Release
-// @0x82402E58 releases each member). No DWARF/reference source models the class body, so the layout is
-// the constructor's store map. The handle gaps (gap24 / gap34) hold ProgramVariableHandle words the
+// @0x82402E58 releases each member). No DWARF models the class body, so the layout is the
+// constructor's store map. The handle gaps (gap24 / gap34) hold ProgramVariableHandle words the
 // constructor binds by name immediately after each CreateProgram.
 
 namespace renderengine

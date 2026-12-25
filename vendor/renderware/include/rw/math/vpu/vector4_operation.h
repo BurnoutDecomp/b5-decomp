@@ -52,8 +52,8 @@ namespace vpu
     // shipped rwmath 1.02.00 public header spells this
     //     VecFloat Select(MaskScalar::InParam mask, VecFloat::InParam trueValue,
     //                     VecFloat::InParam falseValue);
-    // (references/LegacySrc/.../rwmath/1.02.00/include/rw/math/vpu/scalar.h, bodied at
-    // detail/scalar_operation_inline.h as `vec_sel(falseValue, trueValue, mask)`), i.e. the
+    // (bodied
+    // as `vec_sel(falseValue, trueValue, mask)`), i.e. the
     // MASK COMES FIRST. The committed signature below reverses that. It has exactly ONE
     // caller -- BrnTrafficFuzzyLogicBehaviours.cpp:277-280, which passes the arguments in
     // this file's order and even labels them `/*false:*/` / `/*true :*/` -- so the two are
@@ -96,12 +96,12 @@ namespace vpu
         return (IsValid(q.X()) && IsValid(q.Y()) && IsValid(q.Z()) && IsValid(q.W()));   // the lane tests of IsValid(Vector4)
     }
 
-    // rwmath vpu/quaternion_operation.h:82 (LegacySrc; the header is the same canonical home as IsValid above):
-    // `bool IsSimilar(Quaternion::InParam a, Quaternion::InParam b, VecFloat::InParam epsilon)`, always_inline, whose body is
+    // rwmath vpu/quaternion_operation.h (the header is the same canonical home as IsValid above): `bool
+    // IsSimilar(Quaternion::InParam a, Quaternion::InParam b, VecFloat::InParam epsilon)`, always_inline, whose body is
     // `_asmIsSimilarV4(a.mV, b.mV, epsilon.mV)` (quaternion_operation_inline.h:788). DWARF quaternion.h:158 makes the
-    // register `mV` the Quaternion's only member; this tree's Quaternion keeps the lane names and no `mV`, so each
-    // operand's register is read with the XDK's lvx intrinsic from the 16-byte aligned object, as ARTIST loads it
-    // (lvx128 from each element, BrnReplayArray<Quaternion,254>::Write 0x82654ED4 / 0x82654ED8).
+    // register `mV` the Quaternion's only member; this tree's Quaternion keeps the lane names and no `mV`, so each operand's
+    // register is read with the XDK's lvx intrinsic from the 16-byte aligned object, as ARTIST loads it (lvx128 from each
+    // element, BrnReplayArray<Quaternion,254>::Write 0x82654ED4 / 0x82654ED8).
     __forceinline bool IsSimilar(const Quaternion& lrA, const Quaternion& lrB, VecFloat::InParam lEpsilon)
     {
         return _asmIsSimilarV4(lrA.mV, lrB.mV, lEpsilon.mV);

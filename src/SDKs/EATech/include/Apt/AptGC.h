@@ -19,10 +19,10 @@
 //       the deferred vector again, then clear the AptInteger / AptFloat / StringPool
 //       free-lists.
 //
-// No LegacySrc / DWARF body exists for AptGC; the shape is from the X360 ARTIST.XEX
-// pseudocode/asm of its two methods (+ the reference's `friend class AptGC;`). The
-// callback signature matches AptValue::ReferenceRegistrationCb so the Apt GC
-// startup can install &AptGC::sReferenceRegistrationCb.
+// No DWARF body exists for AptGC; the shape is from the X360 ARTIST.XEX pseudocode/asm of its two
+// methods (+ `friend class AptGC;`). The callback signature matches
+// AptValue::ReferenceRegistrationCb so the Apt GC startup can install
+// &AptGC::sReferenceRegistrationCb.
 //
 // EA SDK identifiers kept verbatim (CXX_NAMING_CONVENTIONS external-API exception).
 // ===========================================================================

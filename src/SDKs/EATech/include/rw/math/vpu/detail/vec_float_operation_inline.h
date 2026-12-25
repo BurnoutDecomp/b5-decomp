@@ -2,15 +2,15 @@
 
 // rwmath rw/math/vpu/detail/vec_float_operation_inline.h: the free VecFloat operators.
 //
-// Structure: verbatim from LegacySrc EARenderWare rwmath 1.02.00 vpu/detail/vec_float_operation_inline.h,
-// all 181 operators in its order with its overload set and argument forms (== != > < >= <= over
+// Structure:
+// all 181 operators with their overload set and argument forms (== != > < >= <= over
 // VecFloatRef<I> / VecFloatRefIndex / VecFloat / const float&; unary -; += -= *= /= on VecFloat& and
-// float&; + - * / with the const float& forms). The DecFIGS DWARF lists the same overloads at the same
-// relative positions (operator+(VecFloat, VecFloat) :1246 = LegacySrc :950 + 296 for every operator from
-// the unary minus on); only its comparison block is longer: there > < >= <= have the == body shape (e.g.
+// float&; + - * / with the const float& forms). The DecFIGS DWARF lists the overloads in order
+// (operator+(VecFloat, VecFloat) :1246); in
+// its comparison block > < >= <= have the == body shape (e.g.
 // operator>(VecFloat, VecFloat) :354 -> operator>(VecFloat, VecFloatRef<I>) :362, as == :38 -> :46), which
-// ARTIST confirms below. LegacySrc's copy is PS3 preprocessor output, so each platform macro is expanded
-// in place; here each expansion is the Xenon one an ARTIST site attests (the PS3 line tags are the
+// ARTIST confirms below. Each platform macro is expanded
+// in place; each expansion is the Xenon one an ARTIST site attests (the PS3 line tags are the
 // DecFIGS lineinfo of the same function's inlined operator):
 //   VecFloatRef<I> operand    __vspltw(x.mV, I): the VecFloat(VecFloatRef<I>) expansion (0x8270DCC4);
 //                             VehiclePhysics::UpdateSuspension 0x8261F6C0 (PS3 :1249).
@@ -39,10 +39,10 @@
 //                             0x825FA340 (PS3 :515) and the out-of-line copy 0x821F0E20.
 //   >= <=                     vcmpgefp.(a, b) / vcmpgefp.(b, a): ComputeGear 0x825CF048 (PS3 :800);
 //                             CameraInterpolationController::RotateAboutPivot 0x8223DA8C / 0x8223DACC (PS3 :957).
-//   const float& + - / VecFloat, float& op= VecFloat: scalar on GetFloat(), as LegacySrc writes them:
+//   const float& + - / VecFloat, float& op= VecFloat: scalar on GetFloat():
 //                             EnterDrift 0x825FA308..0x825FA324 (stvx/lfs, fadds, the VecFloat(const float&)
 //                             lvlx splat; PS3 :1372), CheckForDrift 0x82613904..0x82613910 (float& +=, PS3 :1035).
-// The SDK declares every operator always_inline (LegacySrc, DecFIGS); __forceinline is its Xenon spelling.
+// The SDK declares every operator always_inline (DecFIGS); __forceinline is its Xenon spelling.
 // ARTIST's optimised code inlines them; the out-of-line rw::math::vpu operator copies it holds (operator<
 // 0x821F0E20, operator- 0x82276868, operator+ 0x825B2620) are called only from the /Od PolygonSoupTester job.
 

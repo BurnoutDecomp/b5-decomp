@@ -2,9 +2,8 @@
 // rw::audio::core::ReverbModel1 bodies -- the "ReverbModel1" reverb plug-in.
 //
 // EARenderWare "rwaudio". Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is
-// authoritative for every store/branch. No LegacySrc reference source, no DecFIGS DWARF, and no
-// X360 audio PDB entry exist for this type. See plugins/ReverbModel1.h for the
-// byte-exact layout and the per-function X360 addresses.
+// authoritative for every store/branch. No DecFIGS DWARF and no X360 audio PDB entry exist for this
+// type. See plugins/ReverbModel1.h for the byte-exact layout and the per-function X360 addresses.
 //
 // The reverb chains the ReverbFilters.h building blocks over DelayLine ring buffers: six
 // feedback comb sections plus up to three all-pass sections, reconfigured whenever the

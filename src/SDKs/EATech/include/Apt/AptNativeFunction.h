@@ -9,11 +9,11 @@
 // and the per-type objectMemberLookup recognizers (AptKey/AptString/AptError/...)
 // construct one to back a scriptable member/method.
 //
-// SHAPE: the reference declares the wrapper's public face --
+// SHAPE: the wrapper's public face is --
 //     typedef void * AptExtFunctionPtr;
 //     static AptNativeFunction *CreateNewAptFunction(AptExtFunctionPtr pAptExtFnc);
 // -- and AptValue.h declares the matching cast `AptNativeFunction* c_nativefunction()`.
-// The class itself has no LegacySrc / DecFIGS header in scope, so the LAYOUT is
+// The class itself has no DecFIGS header in scope, so the LAYOUT is
 // recovered from the X360 ARTIST.XEX:
 //     AptNativeFunction::AptNativeFunction        @ 0x82AF0178
 //     AptNativeFunction::operator new             @ 0x82AE60D8

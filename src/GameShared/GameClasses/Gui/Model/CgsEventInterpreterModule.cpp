@@ -18,12 +18,12 @@
 //   ProcessInEvents                  @ 0x8285B448
 //   ProcessOutEvents                 @ 0x8285E1D0
 //
-// Behaviour + member offsets are read off the X360 assembly; the nested-observer inline
-// helpers and signature shapes come from the DecFIGS DWARF and the LegacySrc partial source.
-// RegisterForEvent / UnRegisterForEvent / RegisterPriorityEvent and the priority observer's
-// own Register/UnRegister pair are bodied at the end of this file. The other module methods
-// (Construct/Destruct/PreWorldUpdate/Update/Add*/etc.) are declared in the header but bodied in
-// their own TUs; their declarations resolve the callees this TU references.
+// Behaviour + member offsets are read off the X360 assembly; the nested-observer inline helpers and
+// signature shapes come from the DecFIGS DWARF. RegisterForEvent / UnRegisterForEvent /
+// RegisterPriorityEvent and the priority observer's own Register/UnRegister pair are bodied at the
+// end of this file. The other module methods (Construct/Destruct/PreWorldUpdate/Update/Add*/etc.)
+// are declared in the header but bodied in their own TUs; their declarations resolve the callees
+// this TU references.
 
 namespace CgsGui
 {

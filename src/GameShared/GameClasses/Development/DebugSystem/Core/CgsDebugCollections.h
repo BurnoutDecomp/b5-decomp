@@ -51,11 +51,11 @@ namespace CgsDev
 {
     namespace Internal
     {
-        // The bodies below follow LegacySrc's CgsDebugCollections.h (the partial source this header's
-        // line layout and ARTIST's baked assert lines agree with: pool overflow :209, item not found :235,
-        // DebugLinkedList :338..:499, DebugStaticPool::Free :672). Its asserts are PrintStringed blocks
-        // (a bare block for an unconditional failure, `if (!(cond))` otherwise); here they are the
-        // matching CGS_FAIL_AT / CGS_ASSERT_AT forms with ARTIST's file string and lines.
+        // This header's line layout and ARTIST's baked assert lines agree on the bodies below (pool
+        // overflow :209, item not found :235, DebugLinkedList :338..:499, DebugStaticPool::Free :672). Its
+        // asserts are PrintStringed blocks (a bare block for an unconditional failure, `if (!(cond))`
+        // otherwise); here they are the matching CGS_FAIL_AT / CGS_ASSERT_AT forms with ARTIST's file
+        // string and lines.
 
         // Fixed-capacity array of T* (DWARF CgsDebugCollections.h:87).
         template <class T>

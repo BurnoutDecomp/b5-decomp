@@ -18,9 +18,8 @@
 //     XCAM::CVideoOutputBase::Initialize             @ 0x82985AA0
 //     XCAM::CVideoOutputBase::SetRenderRect          @ 0x82985B80
 //
-// There is no reference source and no DWARF for this TU; the layout below is
-// reconstructed store-for-store from the X360 asm. `XCAM` is an X360 SDK
-// boundary, so its identifiers are preserved verbatim per the naming
+// There is no DWARF for this TU; the layout below is reconstructed store-for-store from the X360
+// asm. `XCAM` is an X360 SDK boundary, so its identifiers are preserved verbatim per the naming
 // convention.
 //
 // LAYOUT (store-for-store with the asm; byte offsets pinned in the .cpp):

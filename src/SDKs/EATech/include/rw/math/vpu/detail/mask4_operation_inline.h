@@ -14,11 +14,11 @@ inline Mask4 Or(Mask4::InParam a, Mask4::InParam b)
 { return Mask4(__vor(a.mV, b.mV)); }
 
 // DecFIGS mask4_operation_inline.h:66 CompAnyTrue (locals result :68 and anytrueGatheredBytes :69) and :73
-// CompAllTrue (locals result :75 and anytrueGatheredBytes :76). The reference header marks both always_inline, and
-// ARTIST keeps no out-of-line copy of either: they expand in the callers (BrnCrashTriangleCache 0x82284BB8..0x82284BE4,
-// CgsGeometric::Frustum::IsSphereInFrustum 0x828AF020 and more). The text is the gather of each lane's most
-// significant byte through gGatherMostSignificantBytesV4 (0x8327F110: vperm at 0x82284BB8), a word compare with
-// zero (vcmpequw at 0x82284BBC) and, for CompAnyTrue, the complement (vnor, 0x82284BC0).
+// CompAllTrue (locals result :75 and anytrueGatheredBytes :76). ARTIST keeps no out-of-line copy of either
+// always_inline function: they expand in the callers (BrnCrashTriangleCache 0x82284BB8..0x82284BE4,
+// CgsGeometric::Frustum::IsSphereInFrustum 0x828AF020 and more). The text is the gather of each lane's most significant
+// byte through gGatherMostSignificantBytesV4 (0x8327F110: vperm at 0x82284BB8), a word compare with zero (vcmpequw at
+// 0x82284BBC) and, for CompAnyTrue, the complement (vnor, 0x82284BC0).
 __forceinline MaskScalar CompAnyTrue(Mask4::InParam a)
 {
     VectorIntrinsic result;

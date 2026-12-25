@@ -2,7 +2,7 @@
 #include "rw/core/arena/arena.h"
 #include "rw/core/base/rwptr/ptrnative.h"
 
-// rw::collision::KDTree::Fixup -- ARTIST 0x82BBBBE0 (64 B), DWARF kdtree.h:263, static (LegacySrc rwccore.h:445).
+// rw::collision::KDTree::Fixup -- ARTIST 0x82BBBBE0 (64 B), DWARF kdtree.h:263, static.
 // The PS3 body (_ZN2rw9collision6KDTree5FixupEPvPNS_4core5arena13ArenaIteratorE) rebases the branch-node table from the dump
 // address to the tree's own address and fixes up the bounding box:
 //     m_branchNodes = m_branchNodes + this - iterator->offset;  AABBoxMemoryDumpPolicy::Fixup(&m_bbox, iterator);  return 1;

@@ -337,10 +337,9 @@ namespace CgsResource
     // CgsResourcePool.cpp defines none of them; ARTIST inlines the accessors at every caller and
     // keeps out-of-line copies only of the three with an assert, whose lines it bakes from this
     // header (file string @0x820F7B00): GetDependency 1009 (@0x828D6464), GenerateLinearHeap 1086
-    // (@0x828F38B8), ExecuteBatchAddressedAllocation 1103 (@0x828FAE68). The LegacySrc copy of
-    // this header defines them here too, in this order (GetName, GetId, GetBankId,
-    // GetHeapAlignment, IsDefragmenting, ..., GenerateLinearHeap, ExecuteBatchAddressedAllocation,
-    // then the entry-array accessors).
+    // (@0x828F38B8), ExecuteBatchAddressedAllocation 1103 (@0x828FAE68). These are defined here
+    // too, in this order (GetName, GetId, GetBankId, GetHeapAlignment, IsDefragmenting, ...,
+    // GenerateLinearHeap, ExecuteBatchAddressedAllocation, then the entry-array accessors).
     inline const char*
     Pool::GetName( ) const
     {

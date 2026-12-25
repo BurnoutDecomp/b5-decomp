@@ -17,7 +17,7 @@
 // subclass; this base owns only the scope machinery and the static frame-stack /
 // register-array execution state.
 //
-// SHAPE recovered from the X360 ARTIST.XEX (no LegacySrc / DecFIGS header is in
+// SHAPE recovered from the X360 ARTIST.XEX (no DecFIGS header is in
 // scope for this class):
 //     AptScriptFunctionBase::AptScriptFunctionBase   @ 0x82AF1030
 //     AptScriptFunctionBase::CreateFrameStack        @ 0x82AF1260
@@ -52,10 +52,9 @@
 //
 // vtable object-type index is supplied by the subclass (li r4, 34/35/36 to the ctor).
 //
-// The execution state (the current frame stack + the flat register array) is
-// PROCESS-WIDE, not per-instance: the X360 keeps it in .data globals
-// (off_8324E3DC / off_8324E3D0 / dword_8324E3D4), modelled here as the reference's
-// static members.
+// The execution state (the current frame stack + the flat register array) is PROCESS-WIDE, not
+// per-instance: the X360 keeps it in .data globals (off_8324E3DC / off_8324E3D0 / dword_8324E3D4),
+// modelled here as static members.
 //
 // This is vendor/SDK code reconstructed in its canonical home. Per
 // CXX_NAMING_CONVENTIONS.md the EA SDK identifiers (AptScriptFunctionBase, the

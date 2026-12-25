@@ -14,7 +14,7 @@
 // Both are AptCharacter subtype singletons allocated from the non-GC Apt pool and
 // freed together by Shutdown.
 //
-// SHAPE + BODIES from the X360 ARTIST.XEX (no LegacySrc / DecFIGS source exists for
+// SHAPE + BODIES from the X360 ARTIST.XEX (no DecFIGS source exists for
 // this helper). The two bodies attested in the X360 ledger:
 //     AptCharacterHelper::CreateTextCharacterInst @ 0x82B010C0
 //     AptCharacterHelper::Shutdown                @ 0x82AE2FA0

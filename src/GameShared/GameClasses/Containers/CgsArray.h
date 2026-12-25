@@ -8,11 +8,10 @@
 #define CGS_ARTIST_CGSARRAY_FILE "..\\..\\..\\GameShared\\GameClasses\\Containers/CgsArray.h"
 // CgsContainers::Array<T, N> - the fixed-capacity inline array of the Cgs containers.
 // Namespace, member set, names and lines from the DecFIGS DWARF
-// (references/DecFIGS/dwarfdump/GameShared/GameClasses/Containers/CgsArray.h); the shape of
-// the header (namespace CgsContainers, the class declaring its members, then the inline
-// definitions after it) from the LegacySrc copy of the same header; every body from ARTIST.
-// ARTIST names every out-of-line copy CgsContainers::Array<T,N>::..., e.g.
-// CgsContainers::Array<int,20>::Append @0x821FBCD0.
+// (references/DecFIGS/dwarfdump/GameShared/GameClasses/Containers/CgsArray.h); the shape of the
+// header (namespace CgsContainers, the class declaring its members, then the inline definitions
+// after it); every body from ARTIST. ARTIST names every out-of-line copy
+// CgsContainers::Array<T,N>::..., e.g. CgsContainers::Array<int,20>::Append @0x821FBCD0.
 //
 // LAYOUT (ARTIST): the inline element buffer, then one count word that holds the -1 sentinel
 // until Construct/Clear and the live length afterwards. The DWARF names the pair maElements

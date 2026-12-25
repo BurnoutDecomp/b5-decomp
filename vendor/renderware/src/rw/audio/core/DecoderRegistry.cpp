@@ -4,8 +4,8 @@
 // EARenderWare "rwaudio" decoder registry: an intrusive singly-linked list of DecoderDesc
 // run-time-type records that streaming codecs register into and that the players look a
 // codec up in by GUID. Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is
-// authoritative for every store/offset (see rw/audio/core/DecoderRegistry.h). No LegacySrc
-// reference source and no DecFIGS DWARF exist for this type. Direct sibling of PlugInRegistry.
+// authoritative for every store/offset (see rw/audio/core/DecoderRegistry.h). No DecFIGS DWARF
+// exists for this type. Direct sibling of PlugInRegistry.
 //
 //   CreateInstance                 @0x82B6C728
 //   GetDecoderHandle               @0x82B67C80

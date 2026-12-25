@@ -83,11 +83,10 @@ void DOGMA_FreeSized(void* pBlock, size_t nSize)
 // ===========================================================================
 // DOGMA_PoolManager -- reconstructed from BURNOUT_X360_ARTIST.XEX.
 //
-// SHAPE is the LegacySrc reference; BODIES are the X360 pseudocode.
-// The free-list mutations in Allocate/Deallocate are bracketed by interrupt-
-// masking spinlocks (one per free-list family); the pool-carve walk uses the
-// _DOGMA_MemPool accessors (CanFitBytes / GetNextPool / ConsumeBytes / SetupPool)
-// rather than raw pointer indexing.
+// BODIES are the X360 pseudocode. The free-list mutations in Allocate/Deallocate are bracketed by
+// interrupt- masking spinlocks (one per free-list family); the pool-carve walk uses the
+// _DOGMA_MemPool accessors (CanFitBytes / GetNextPool / ConsumeBytes / SetupPool) rather than raw
+// pointer indexing.
 // ===========================================================================
 
 // ---------------------------------------------------------------------------
@@ -176,11 +175,10 @@ void DOGMA_PoolManager::operator delete[](void* p)
 // ---------------------------------------------------------------------------
 // Constructor @ 0x82ADB850
 //
-// Param order matches the reference. mnOverflowPoolSize and
-// mnMaxSizeAllocation are const members set ONLY by the initializer list; the
-// X360 ctor body writes the remaining members and builds the first pool.
-// Size optimization preserves the condition recorded at 0x82ADB86C
-// and consumed by the branch at 0x82ADB8A4.
+// Param order: mnOverflowPoolSize and mnMaxSizeAllocation are const members set ONLY by the
+// initializer list; the X360 ctor body writes the remaining members and builds the first pool. Size
+// optimization preserves the condition recorded at 0x82ADB86C and consumed by the branch at
+// 0x82ADB8A4.
 // ---------------------------------------------------------------------------
 DOGMA_PoolManager::DOGMA_PoolManager(size_t mainPoolSizeBytes,
     size_t overflowPoolSizeBytes,
@@ -411,9 +409,9 @@ size_t DOGMA_PoolManager::GetTotalBytesUsed()
 }
 
 // ---------------------------------------------------------------------------
-// GetFirstOutsideAllocation / GetNextOutsideAllocation (DWARF DogmaAllocator.h:330 / :331). The reference source
-// (Apt 3.02 DogmaAllocator.cpp) walks the tracked outside-allocation list; ARTIST has no out-of-line copy, it
-// expands both in AptAllocatorShutdown (0x82AE92B4..0x82AE92F4), so these are the bulk unit's inlinable bodies.
+// GetFirstOutsideAllocation / GetNextOutsideAllocation (DWARF DogmaAllocator.h:330 / :331). ARTIST has no
+// out-of-line copy of the tracked outside-allocation list walk, it expands both in AptAllocatorShutdown
+// (0x82AE92B4..0x82AE92F4), so these are the bulk unit's inlinable bodies.
 // ---------------------------------------------------------------------------
 void* DOGMA_PoolManager::GetFirstOutsideAllocation()
 {

@@ -103,7 +103,7 @@ AptCIH::AptCIH(AptCharacter* pCharacter, AptCIH* pParent)
     mpCharacterInst = AptCharacterInst::CreateCharacterInst(pCharacter);
 
     // Finish exactly as the console ctor (@0x82B00638, tail 0x82B006F0..0x82B00778; the character's type is read at
-    // each test, as the reference reads pCharacter->eType, AptCIH.cpp:2212): dirty the node keyed on the character type.
+    // each test): dirty the node keyed on the character type.
     //   SetDirtyState(true, true)  -- when the character is a sprite(5) /
     //     button(4) / morph(8) / animation(9) / custom-control(16), or is null, else (false, false). Both
     //     the dirty and propagate args carry the SAME value (asm sets r4==r5). This
@@ -149,9 +149,8 @@ AptCIH::~AptCIH()
 // property hash.
 void AptCIH::RegisterReferences()
 {
-    // The reference's body (AptCIH.cpp RegisterReferences) without its asserts and button arm. ARTIST (0x82ADC980) has no
-    // callback-installed gate (it calls through the pointer at 0x82ADC9D4..0x82ADC9DC) and no null test on the child
-    // list's state (0x82ADCA2C).
+    // RegisterReferences without its asserts and button arm. ARTIST (0x82ADC980) has no callback-installed gate (it calls
+    // through the pointer at 0x82ADC9D4..0x82ADC9DC) and no null test on the child list's state (0x82ADCA2C).
     AptNativeHash* pNativeHash = GetNativeHash();
 
     if (mpDisplayListParent)
@@ -175,11 +174,11 @@ void AptCIH::RegisterReferences()
     }
 }
 
-// DestroyGCPointers @0x82AF5FB0 -- release the parent + tear down the char inst (the reference's
-// AptCIH::DestroyGCPointers, AptCIH.cpp:2279): detach the instance, drop the parent, then
-// DestroyGCPointers on the instance (it marks the render item deleted and destroys the property hash:
-// AptCharacterInst::DestroyGCPointers 0x82AF5490) and `delete` it through vtable slot 0
-// (ARTIST 0x82AF6008..0x82AF6010).
+// DestroyGCPointers @0x82AF5FB0 -- release the parent + tear down the char inst
+// (AptCIH::DestroyGCPointers): detach the instance, drop the parent, then DestroyGCPointers on the
+// instance (it marks the render item deleted and destroys the property hash:
+// AptCharacterInst::DestroyGCPointers 0x82AF5490) and `delete` it through vtable slot 0 (ARTIST
+// 0x82AF6008..0x82AF6010).
 void AptCIH::DestroyGCPointers()
 {
     AptCharacterInst* pTemp = mpCharacterInst;
@@ -204,7 +203,7 @@ void AptCIH::PreDestroy()
 
 // ---- packed state / flags (ARTIST CIH+0x0C and +0x10) ----------------------
 // GetCIHState / SetCIHState / GetZombieCount (ARTIST 0x82AD5138: signed 16-bit field at bits 7..22) are header-inline
-// (AptCIH.h, after the class), as the reference declares them: ARTIST expands them in ClearCIH.
+// (AptCIH.h, after the class): ARTIST expands them in ClearCIH.
 
 // ARTIST IsInCtor @0x82AD50F8 / SetInCtor @0x82AD5108.
 bool AptCIH::IsInCtor() const { return (mFlagsA & 0x08000000u) != 0; }
@@ -307,10 +306,10 @@ void AptCIH::SetDirtyState(bool bDirty, bool bPropagate)
 //   mDisplayList      (+0x1C, dword[7]) -- the clip's child display list.
 // ===========================================================================
 
-// jumpToFrame @0x82B0BD50 -- seek the clip's play-head to nFrame: the reference's AptCIH::jumpToFrame (AptCIH.cpp:5888)
-// as ARTIST compiled it. The clip's movie is re-derived from the sprite instance at each use (no hoisted pointer), the
-// scratch pseudo list is a pool `new` / `delete` (AptPseudoDisplayList's sized operator new / delete, ARTIST
-// 0x82B0BDD8 / 0x82B0BEAC), and the replay calls the two-argument DoTemporaryFrameControls.
+// jumpToFrame @0x82B0BD50 -- seek the clip's play-head to nFrame: AptCIH::jumpToFrame as ARTIST compiled it. The clip's
+// movie is re-derived from the sprite instance at each use (no hoisted pointer), the scratch pseudo list is a pool
+// `new` / `delete` (AptPseudoDisplayList's sized operator new / delete, ARTIST 0x82B0BDD8 / 0x82B0BEAC), and the replay
+// calls the two-argument DoTemporaryFrameControls.
 void AptCIH::jumpToFrame(int nFrame)
 {
     // No-op on the empty AptCIHNone placeholder (vtbl index 37).
@@ -380,8 +379,8 @@ void AptCIH::jumpToFrame(int nFrame)
     AptGetClipMovie(pSprInstBase)->queueFrameActions(this, pSprInstBase->mnGotoFrame);
 }
 
-// tick @0x82B0BED8 -- advance the movie-clip node one frame: the reference's AptCIH::tick (AptCIH.cpp:6336) in ARTIST's
-// older form (the early return on a clean node without the later IsSkipEval, 0x82B0BEEC; no button arm).
+// tick @0x82B0BED8 -- advance the movie-clip node one frame: AptCIH::tick in ARTIST's older form (the early return on a
+// clean node without the later IsSkipEval, 0x82B0BEEC; no button arm).
 //
 int AptCIH::tick()
 {
@@ -392,7 +391,7 @@ int AptCIH::tick()
     {
         AptCharacterSpriteInstBase* pSpriteInst = GetSpriteInstBase();
 
-        pSpriteInst->mnLastActionFrame = 0;   // the reference's mnGotoAnded
+        pSpriteInst->mnLastActionFrame = 0;   // mnGotoAnded
 
         // ARTIST 0x82B0BF3C..0x82B0BF54 / 0x82B0BFC0: the play test reads the new-class-init-order flag of gAptInitParms
         // (0x82F733B8 + 0x3F), not a separate gate byte.
@@ -408,9 +407,7 @@ int AptCIH::tick()
                 pSpriteInst->mnGotoFrame++;
             }
             // ARTIST's CFG has no flag variable: both arms below branch straight to the enterFrame stage
-            // (0x82B0BF9C / 0x82B0BFBC -> 0x82B0C040). The reference's own history says its replacement flag
-            // (bDoFrameControls, AptCIH.cpp:6344) "avoids an ugly goto that was in the code", so the console text
-            // had the goto.
+            // (0x82B0BF9C / 0x82B0BFBC -> 0x82B0C040). The console text had the goto.
             if (pSpriteInst->mnGotoFrame == 1 && AptGetClipMovie(pSpriteInst)->mnFrameCount == 1)
             {
                 pSpriteInst->mnGotoFrame = 0;
@@ -441,14 +438,14 @@ int AptCIH::tick()
 label_27:
         if (!pSpriteInst->mbJustLoaded || IsAnimationInst())
         {
-            if (HasEvent(2))   // the reference's AptEventActionFlag_EnterFrame (onEnterFrame, ARTIST 0x82B0C08C)
+            if (HasEvent(2))   // AptEventActionFlag_EnterFrame (onEnterFrame, ARTIST 0x82B0C08C)
             {
                 queueClipEvents(2, gnAptActionFrameId, 1);
             }
         }
         if (pSpriteInst->mbJustLoaded)
         {
-            if (HasEvent(1))   // the reference's AptEventActionFlag_OnLoad (ARTIST 0x82B0C0D0)
+            if (HasEvent(1))   // AptEventActionFlag_OnLoad (ARTIST 0x82B0C0D0)
             {
                 queueClipEvents(1, gnAptActionFrameId, 1);
             }

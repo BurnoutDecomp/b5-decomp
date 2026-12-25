@@ -42,7 +42,7 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT_AT (ContactOrder::GetContact)
 #include "BrnCommonTypes.h"   // Vector3, Vector4, Vector3Plus, Matrix44Affine, VecFloat, EntityId, RigidBodyId
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
-// LegacySrc includes BrnPhysicsModuleIO.h and, through BrnVerletIntegrator.h, BrnVerletConstants.h here.
+// BrnPhysicsModuleIO.h and, through BrnVerletIntegrator.h, BrnVerletConstants.h are included here.
 #include "GameSource/Physics/BrnPhysicsModuleIO.h"
 #include "GameSource/Physics/Verlet/BrnVerletConstants.h"
 

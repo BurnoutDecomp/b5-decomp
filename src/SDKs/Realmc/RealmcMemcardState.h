@@ -12,10 +12,9 @@
 // dispatches into these entry points to report Start/Stop and to drive the
 // waiting queue.
 //
-// Grounded purely from the X360 pseudocode + asm (BURNOUT_X360_ARTIST.XEX): no
-// LegacySrc reference source and no DWARF for this TU. `Realmc` is a vendor library
-// boundary, so its identifiers (RealmcCore, MemcardState, StartTask, ...) are
-// preserved verbatim per the naming convention.
+// Grounded purely from the X360 pseudocode + asm (BURNOUT_X360_ARTIST.XEX): no DWARF for this TU.
+// `Realmc` is a vendor library boundary, so its identifiers (RealmcCore, MemcardState, StartTask,
+// ...) are preserved verbatim per the naming convention.
 //
 // LAYOUT (X360 byte offsets from the per-method store/load displacements; the
 // three embedded objects use their own reconstructed homes and are reached BY

@@ -10,9 +10,8 @@
 // D3D::CRingAllocList -- reconstructed from BURNOUT_X360_ARTIST.XEX. See
 // CRingAllocList.h for the layout and the chunk-chain design.
 //
-// Source-of-truth: X360 asm only (no DWARF, no reference source). Every method
-// below is faithful pointer/link bookkeeping with cache-coherency barriers; no
-// control flow was added.
+// Source-of-truth: X360 asm only (no DWARF). Every method below is faithful pointer/link
+// bookkeeping with cache-coherency barriers; no control flow was added.
 // ===========================================================================
 
 namespace D3D

@@ -767,7 +767,7 @@ s32 rwcSphereLineSegIntersect(Fraction* lpDist,
 }
 
 // ===========================================================================
-// rw::collision::rwcPlaneLineSegIntersect @ 0x82BA8818 (29 insns) -- canonical rwccore.h (LegacySrc)
+// rw::collision::rwcPlaneLineSegIntersect @ 0x82BA8818 (29 insns) --
 //     `int32_t rwcPlaneLineSegIntersect(Fraction *dist, float32_t orig_i, float32_t seg_i, float32_t sign,
 //                                       float32_t disp)`
 // LANDED 2026-09-25 (crash parity FX-FOLLOWUPS stage (b)): BoxVolume::LineSegIntersect's slab / face test. The PS3

@@ -3,7 +3,7 @@
 // filter audio plug-in.
 //
 // EARenderWare "rwaudio". Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is
-// authoritative for every store/branch. No LegacySrc reference source, no DecFIGS DWARF, and no
+// authoritative for every store/branch. No DecFIGS DWARF and no
 // X360 audio PDB entry exist for this type. See plugins/HighPassButterworth.h for
 // the byte-exact layout and the per-function X360 addresses.
 //   GetPlugInDescRunTime         @0x82B976D0 -- returns the registered descriptor record

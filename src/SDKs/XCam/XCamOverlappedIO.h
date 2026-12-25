@@ -20,9 +20,8 @@
 //     XCAM::COverlappedIO::ApcRundownRoutine          @ 0x82988320  (static)
 //     XCAM::COverlappedIO::ApcNormalRoutine           @ 0x82988390  (static)
 //
-// There is no reference source and no DWARF for this TU; the layout below is
-// reconstructed store-for-store from the X360 asm. `XCAM` is an X360 SDK
-// boundary, so its identifiers are preserved verbatim per the naming
+// There is no DWARF for this TU; the layout below is reconstructed store-for-store from the X360
+// asm. `XCAM` is an X360 SDK boundary, so its identifiers are preserved verbatim per the naming
 // convention.
 //
 // COverlappedIO instance LAYOUT (store-for-store with the asm):

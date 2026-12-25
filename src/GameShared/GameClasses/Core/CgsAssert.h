@@ -49,11 +49,11 @@ namespace Assert
 #define CGS_ASSERT_LOCATION(artistFile, artistLine) __FILE__, __LINE__
 #endif
 
-// Statement form (D12). LegacySrc expands every assert to a plain `if( !(x) ) { ... };`, with no
-// do/while(0) anywhere in GameShared/GameSource/SharedClasses. The XDK inliner treats a call inside
-// `do { } while (0)` as a loop site (inline there, out of line elsewhere), so a do/while wrapper
-// changes which callees ARTIST's asserts inline (StrStreamBase::operator<<, AICar::IsActive). A
-// braceless `if (x) CGS_ASSERT(...); else` does not compile with this form: brace such a site.
+// Statement form (D12). Every assert expands to a plain `if( !(x) ) { ... };`, with no do/while(0)
+// anywhere in GameShared/GameSource/SharedClasses. The XDK inliner treats a call inside `do { }
+// while (0)` as a loop site (inline there, out of line elsewhere), so a do/while wrapper changes
+// which callees ARTIST's asserts inline (StrStreamBase::operator<<, AICar::IsActive). A braceless
+// `if (x) CGS_ASSERT(...); else` does not compile with this form: brace such a site.
 #define CGS_ASSERT(condition, msg) CGS_ASSERT_AT(condition, msg, __FILE__, __LINE__)
 #define CGS_ASSERT_AT(condition, msg, artistFile, artistLine)    \
     if (!(condition))                                           \
@@ -82,15 +82,15 @@ namespace Assert
         CgsDev::Assert::EndAssert();                                                           \
     }
 
-// CGS_FAIL / CGS_FAIL_STREAM: the unconditional assert, a bare block with no `if`. LegacySrc expands
-// an always-failing assert this way (`{ CgsDev::Assert::PrintStringed(...); ...; };`, and the streamed
-// `{ CgsDev::StrStream lStrStream(...); lStrStream << ...; { ... }; };`: 101 blocks, in `default:` arms,
+// CGS_FAIL / CGS_FAIL_STREAM: the unconditional assert, a bare block with no `if`. An always-failing
+// assert expands this way (`{ CgsDev::Assert::PrintStringed(...); ...; };`, and the streamed `{
+// CgsDev::StrStream lStrStream(...); lStrStream << ...; { ... }; };`: 101 blocks, in `default:` arms,
 // operator new/delete and not-found paths), against 10 `if( !(false) )` expansions, all of which carry
 // the condition's own text "false"/"0" as the message (the one-argument CGS_ASSERT(false) form). The
 // extra conditional level changes the XDK's inlining (ARTIST WhineEffect::AttachController 0x82685460
 // inlines the default arm's streamed operator<<(const char*), which only the bare block does).
-// PROVISIONAL NAME: no DWARF/PS3/SDK/LegacySrc name found (the preprocessed LegacySrc keeps only the
-// expansion; macros leave no symbol); the four CGS_FAIL* names are ours.
+// PROVISIONAL NAME: no DWARF/PS3/SDK name found (macros leave no symbol); the four CGS_FAIL* names are
+// ours.
 #define CGS_FAIL(msg) CGS_FAIL_AT(msg, __FILE__, __LINE__)
 #define CGS_FAIL_AT(msg, artistFile, artistLine)                \
     {                                                           \

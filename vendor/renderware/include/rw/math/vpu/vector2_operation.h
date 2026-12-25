@@ -85,7 +85,7 @@ namespace vpu
 
     // rwmath detail/vector2_operation_inline.h (DecFIGS DWARF: operator+ :700, operator- :695,
     // += :671, *= :344, * :372/:379, MagnitudeSquared :173). One VMX op per register, all four
-    // lanes carried (z/w are padding), as in the LegacySrc bodies.
+    // lanes carried (z/w are padding).
     inline Vector2 operator + (Vector2::InParam a, Vector2::InParam b) { return Vector2(__vaddfp(a.mV, b.mV)); }
     inline Vector2 operator - (Vector2::InParam a, Vector2::InParam b) { return Vector2(__vsubfp(a.mV, b.mV)); }
     // DecFIGS vector2_operation_inline.h:664 (locals result :666, signMask :667): the sign bit of every lane, as Vector3's.
@@ -113,10 +113,10 @@ namespace vpu
     inline Vector2& operator *= (Vector2& v, VecFloat::InParam s) { v.mV = __vmulfp(v.mV, s.mV); return v; }
 
     // DecFIGS vector2_operation_inline.h:299 `Vector2 Min(Vector2, Vector2)` and :306 `Vector2 Max(Vector2, Vector2)`:
-    // one vminfp / vmaxfp over the whole register (LegacySrc vpu/detail/vector2_operation_inline.h:272 / :279; the SDK
-    // declares both always_inline, as every vpu operation here). ARTIST OnlineSelectRoute::CalculateZoomFactor
-    // 0x8248F398 keeps the running bounds in v127 / v126 with `vminfp128 v127,v127,v0` / `vmaxfp128 v126,v126,v0`
-    // (0x8248F428 / 0x8248F42C); the DWARF call list of BrnOnlineSelectRoute.cpp:1985..:1991 names Max and Min.
+    // one vminfp / vmaxfp over the whole register (the SDK declares both always_inline, as every vpu operation here).
+    // ARTIST OnlineSelectRoute::CalculateZoomFactor 0x8248F398 keeps the running bounds in v127 / v126 with `vminfp128
+    // v127,v127,v0` / `vmaxfp128 v126,v126,v0` (0x8248F428 / 0x8248F42C); the DWARF call list of
+    // BrnOnlineSelectRoute.cpp:1985..:1991 names Max and Min.
     __forceinline Vector2 Min(Vector2::InParam a, Vector2::InParam b) { return Vector2(__vminfp(a.mV, b.mV)); }
     __forceinline Vector2 Max(Vector2::InParam a, Vector2::InParam b) { return Vector2(__vmaxfp(a.mV, b.mV)); }
 

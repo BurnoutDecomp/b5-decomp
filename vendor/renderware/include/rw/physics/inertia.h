@@ -91,7 +91,7 @@ namespace physics
 
         // DWARF accessors (inertia.h:110..134). All of these are inlined away on the
         // console -- no standalone X360 symbol exists for any of them.
-        // DecFIGS inertia.h:110 and LegacySrc rwpcore.h:217 return the diagonal by value.
+        // DecFIGS inertia.h:110 returns the diagonal by value.
         rw::math::vpu::Vector3 GetInverseInertia() const          { return mInvTens; }
         const f32& GetInverseMass() const                         { return mInvMass; }
         const f32& GetSphericalInertia() const                    { return mSpherical; }

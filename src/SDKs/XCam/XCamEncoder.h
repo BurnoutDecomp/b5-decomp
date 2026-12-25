@@ -23,10 +23,9 @@
 //     XCAM::CEncoder::EncodeFrame              @ 0x82984188
 //     XCAM::CEncoder::SkipFrame                @ 0x829843D0
 //
-// There is no reference source and no DWARF for this TU; the layout below is
-// reconstructed store-for-store from the X360 asm (offsets pinned by the
-// _AssertLayout() static_asserts). `XCAM`/`EMB` are X360 SDK boundaries, so
-// their identifiers are preserved verbatim per the naming convention.
+// There is no DWARF for this TU; the layout below is reconstructed store-for-store from the X360
+// asm (offsets pinned by the _AssertLayout() static_asserts). `XCAM`/`EMB` are X360 SDK boundaries,
+// so their identifiers are preserved verbatim per the naming convention.
 // ===========================================================================
 
 #include "types.hpp"

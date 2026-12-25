@@ -7,8 +7,8 @@
 // Source: EARenderWare/stable/platform/include/native/ps3-ppu-gcc/ps3/rw/graphics/core/stateparams.h
 // DWARF: references/DecFIGS/dwarfdump/SDKs/EATech/include/ps3/gcm/renderengine/stateparams.h
 //
-// The LegacySrc partial source uses rw::graphics::core; the X360 ARTIST / FIGS build
-// collapsed it to renderengine:: (same type shapes, renamed namespace).
+// The X360 ARTIST / FIGS build collapsed rw::graphics::core to renderengine:: (same type shapes,
+// renamed namespace).
 //
 // Types declared here are parameter structs for SamplerState, TextureState, and
 // RenderTargetState; they are referenced by DWARF but not yet fully implemented.

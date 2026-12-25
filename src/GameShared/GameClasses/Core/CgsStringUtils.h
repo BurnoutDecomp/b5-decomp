@@ -18,12 +18,12 @@ namespace CgsCore
     extern void SnPrintf(char* buffer, u32 len, const char* fmt, ...);
 #define CGS_ARTIST_STRING_UTILS_FILE "..\\..\\..\\GameShared\\GameClasses\\Core/CgsStringUtils.h"
 
-    // DWARF CgsStringUtils.h:53/:63/:73 (header-inline; LegacySrc spells them plain inline). ARTIST
-    // inlines all three, asserts included, at every call site and holds no out-of-line copy; the XDK
-    // declines them as plain `inline` even under the D12 plain-if asserts (core round 3 A/B over all
-    // 3,395 objects: 28 functions leave exact, e.g. PatchManager::RemapFilename 0x828E9488,
-    // ShaderConstantTable::AddShaderConstant 0x823F4260, ServerInterfaceGameParamsBase::SetName
-    // 0x825411E8). Same case as D9 (BitArray): the directive stays until the cause is found.
+    // DWARF CgsStringUtils.h:53/:63/:73 (header-inline). ARTIST inlines all three, asserts included,
+    // at every call site and holds no out-of-line copy; the XDK declines them as plain `inline` even
+    // under the D12 plain-if asserts (core round 3 A/B over all 3,395 objects: 28 functions leave
+    // exact, e.g. PatchManager::RemapFilename 0x828E9488, ShaderConstantTable::AddShaderConstant
+    // 0x823F4260, ServerInterfaceGameParamsBase::SetName 0x825411E8). Same case as D9 (BitArray):
+    // the directive stays until the cause is found.
     __forceinline void StrnCpy(char* lpcDest, const char* lpcSource, u32 luBytes)
     {
         CGS_ASSERT_STREAM_AT(strlen(lpcSource) < luBytes, "String too long: " << lpcSource,

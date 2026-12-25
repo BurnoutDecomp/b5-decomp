@@ -10,10 +10,10 @@
 // CalculateMultiplier @ vtable +0x28). So this is single inheritance off StuntModeScoring; the online
 // class APPENDS its own members after the base run.
 //
-// NO LegacySrc partial source and NO DecFIGS DWARF exists for this TU -- the layout below is recovered
-// purely from the X360 pseudocode + asm of its 17 functions (BrnStuntModeScoringOnline.cpp). Byte
-// offsets are NOT byte-faithful on the PC gate (the base's PC sizeof differs from X360); member ORDER
-// + named access are preserved for semantic parity. Single owner -- grow this slice, do not fork.
+// NO DecFIGS DWARF exists for this TU -- the layout below is recovered purely from the X360 pseudocode
+// + asm of its 17 functions (BrnStuntModeScoringOnline.cpp). Byte offsets are NOT byte-faithful on the
+// PC gate (the base's PC sizeof differs from X360); member ORDER + named access are preserved for
+// semantic parity. Single owner -- grow this slice, do not fork.
 //
 // ===== X360 online-member offset map (relative to the online `this`, beyond the base run) =====
 //   +0x22D0  __int64    mCarsAroundPlayerAtTakeoff       -- 8-car bitset; UpdateCarsAroundPlayerAtTakeoff

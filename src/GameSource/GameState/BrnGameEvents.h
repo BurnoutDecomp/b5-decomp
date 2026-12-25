@@ -26,9 +26,8 @@ namespace BrnProgression { class Profile; }
 
 // Owning header for the BrnGameState::GameStateModuleIO GameEvent<> family slices reconstructed
 // by the GameMode/ModeManager leaf batch. Minimal slices: only members the reconstructed bodies
-// touch. GameEvent<T> derives from CgsModule::Event and carries the static type tag mseType
-// (DWARF BrnGameEvents.h:298/301, LegacySrc BrnGameEvents.h:165); GameEventQueue (h:314) posts a
-// typed event with AddGameEvent (h:3463).
+// touch. GameEvent<T> derives from CgsModule::Event and carries the static type tag mseType (DWARF
+// BrnGameEvents.h:298/301); GameEventQueue (h:314) posts a typed event with AddGameEvent (h:3463).
 
 namespace BrnGameState
 {
@@ -54,9 +53,9 @@ enum EGameEventType
     E_EVENT_ONLINE_PLAYER_REMOVED   = 129,   // posted as 129 by TranslateNetworkEventsToGameEvents
     E_EVENT_START_NETWORK_GAME      = 17,    // DWARF BrnGameEvents.h (full contiguous EGameEventType)
     E_EVENT_START_NETWORK_ROUND     = 18,    // DWARF BrnGameEvents.h
-    // Network state manager signals. 16 and 22 equal the reference ids; 27 and 60 sit one
-    // below them (reference 28 / 61), the same drift the ids 31..36 above carry. Each value is
-    // the producer's AddEvent immediate and a GameStateModule::ProcessGameEvents case.
+    // Network state manager signals. 16 and 22 stand as they are; 27 and 60 sit one below 28 and
+    // 61, the same drift the ids 31..36 above carry. Each value is the producer's AddEvent
+    // immediate and a GameStateModule::ProcessGameEvents case.
     E_EVENT_ONLINE_CAR_SELECT          = 16,    // StateManager::UpdateLaunching, 1 byte
     E_EVENT_FINISHED_SYNCING_PLAYERS   = 22,    // StateManager::UpdateSyncTime, 1 byte
     E_EVENT_PLAYER_EXITED_MODE         = 27,    // StateManager::ProcessGuiEvents, 1 byte; case 27 cancels the mode
@@ -66,9 +65,9 @@ enum EGameEventType
     // Posted as 121 by TranslateNetworkEventsToGameEvents; ProcessGameEvents' case 121 is the
     // arm that turns it into the remote-player-disconnected action.
     E_EVENT_REMOTE_PLAYER_DISCONNECTED = 121,
-    // The online lobby / host family, unshifted against the reference enum. Each is a
-    // GameStateModule::ProcessGameEvents case; the producers are the network bridge (124 from
-    // network event 24, 139 from 62, 140 from 45) and the network state manager (122, 125).
+    // The online lobby / host family, unshifted. Each is a GameStateModule::ProcessGameEvents case;
+    // the producers are the network bridge (124 from network event 24, 139 from 62, 140 from 45)
+    // and the network state manager (122, 125).
     E_EVENT_LOCAL_PLAYER_CONNECTED     = 122,
     E_EVENT_LOCAL_PLAYER_LEFT_LOBBY    = 124,   // 1 byte, no payload
     E_EVENT_ONLINE_GAME_PARAMS_CHANGED = 125,
@@ -284,9 +283,9 @@ enum EGameEventType
     // The remaining ids of the console's 176-entry ProcessGameEvents jump table. Names are the
     // debug-info enumerators; values are the console's. The two enums align with a fixed shift per
     // band, pinned by the attested ids on either side of each band: 0..26 equal, 27..63 and 66..103
-    // one below the reference, 105..141 equal, 144..151 two above, 155..166 five above, 168..174
-    // six above (64/65 are the near-miss pair above).
-    // Ids 104, 142, 143, 152, 153, 154 and 175 have no reference enumerator and stay unnamed here.
+    // one below, 105..141 equal, 144..151 two above, 155..166 five above, 168..174 six above (64/65
+    // are the near-miss pair above). Ids 104, 142, 143, 152, 153, 154 and 175 have no reference
+    // enumerator and stay unnamed here.
     E_EVENT_SETUP_PLAYER_CAR                       = 0,
     E_EVENT_CHANGE_RANK_NUMBER                     = 3,
     E_EVENT_GAME_START                             = 8,
@@ -373,8 +372,8 @@ enum EGameEventType
     E_EVENT_IMAGE_FILES_LOADED                     = 161,
 };
 
-// DWARF BrnGameEvents.h:298 `struct GameEvent<T> : public Event`, h:301 `mseType`; LegacySrc
-// BrnGameEvents.h:165 initialises the tag in the class.
+// DWARF BrnGameEvents.h:298 `struct GameEvent<T> : public Event`, h:301 `mseType`; the tag is
+// initialised in the class.
 template <EGameEventType leEventType>
 struct GameEvent : public CgsModule::Event
 {
@@ -382,12 +381,12 @@ struct GameEvent : public CgsModule::Event
 };
 
 // DWARF BrnGameEvents.h:314 `struct GameEventQueue : public VariableEventQueue<1536,16>` (the
-// tree's forward declarations spell it `class`). AddGameEvent posts a typed event with its own
-// tag and size (h:3463, defined at the end of this header as LegacySrc BrnGameEvents.h:1625 does).
-// ARTIST inlines it everywhere: the caller calls VariableEventQueue<1536,16>::AddEvent
-// (0x822E5548) itself with li r6,sizeof / li r5,mseType / addi r4,&event after fetching the
-// queue (e.g. CrashPlayManager::UpdateCarLeaping 0x822F91F8..0x822F9208; the PS3 build calls
-// GameEventQueue::AddGameEvent<VehicleLeaptEvent> out of line there, 0x14E590).
+// tree's forward declarations spell it `class`). AddGameEvent posts a typed event with its own tag
+// and size (h:3463, defined at the end of this header). ARTIST inlines it everywhere: the caller
+// calls VariableEventQueue<1536,16>::AddEvent (0x822E5548) itself with li r6,sizeof / li r5,mseType
+// / addi r4,&event after fetching the queue (e.g. CrashPlayManager::UpdateCarLeaping
+// 0x822F91F8..0x822F9208; the PS3 build calls GameEventQueue::AddGameEvent<VehicleLeaptEvent> out
+// of line there, 0x14E590).
 class GameEventQueue : public CgsModule::VariableEventQueue<1536, 16>
 {
 public:
@@ -592,7 +591,7 @@ CGS_STATIC_ASSERT((sizeof(LocalPlayerDisconnectedEvent) == 1), "posted with size
 
 // mNetworkPlayerID at offset 0. 32 bytes: the network bridge builds it from
 // the network OUT record 18 and ProcessGameEvents case 7 reads it. The float at +0x18 is a
-// console-only member (not in the reference record); the bridge copies it through.
+// console-only member; the bridge copies it through.
 struct ChangeNetworkCarEvent : public GameEvent<E_EVENT_CHANGE_NETWORK_CAR>
 {
     BrnNetwork::NetworkPlayerID mNetworkPlayerID;  // 0x00
@@ -620,7 +619,7 @@ struct ChangeNetworkCarEvent : public GameEvent<E_EVENT_CHANGE_NETWORK_CAR>
 
 // mNetworkPlayerID at offset 0x10 (after two CgsID). 40 bytes: ProcessGameEvents
 // case 127 copies the ids, the team, the float at +0x18 and the two paint indices into the
-// online-player-added action. The float is a console-only member (not in the reference record).
+// online-player-added action. The float is a console-only member.
 struct OnlinePlayerAddedEvent : public GameEvent<E_EVENT_ONLINE_PLAYER_ADDED>
 {
     CgsID                       mModelID;                 // 0x00
@@ -721,7 +720,7 @@ struct RemotePlayerDisconnectedEvent : public GameEvent<E_EVENT_REMOTE_PLAYER_DI
 };
 
 // ===== Online lobby events (ProcessGameEvents cases 122 / 124 / 125 / 139 / 140) =====
-// Member sets and order are the reference build's; the offsets are the ones the case arms read.
+// The offsets are the ones the case arms read.
 
 // Case 122: the local player's network id at +0 (stored as the module's local id).
 struct LocalPlayerConnectedEvent : public GameEvent<E_EVENT_LOCAL_PLAYER_CONNECTED>
@@ -769,10 +768,10 @@ struct OnlineGameLaunchedEvent : public GameEvent<E_EVENT_ONLINE_GAME_LAUNCHED>
 };
 CGS_STATIC_ASSERT((offsetof(OnlineGameLaunchedEvent, mbSuccessfulLaunch)        == 0x05), "launch byte at +0x05");
 
-// Case 20: the player accepted a mode. The members are the reference build's; their placement is
-// the one the case-20 arm reads: the count byte at +0x4C, the run it passes as AddCheckpoint's
-// landmark argument at +0x08 and the run it passes as the AI-section argument at +0x2C, which
-// leaves exactly the 4-byte mode word at +0x28.
+// Case 20: the player accepted a mode. The members' placement is the one the case-20 arm reads: the
+// count byte at +0x4C, the run it passes as AddCheckpoint's landmark argument at +0x08 and the run
+// it passes as the AI-section argument at +0x2C, which leaves exactly the 4-byte mode word at
+// +0x28.
 struct PlayerAcceptedModeEvent : public GameEvent<E_EVENT_PLAYER_ACCEPTED_MODE>
 {
     CgsID         mRaceId;                       // +0x00
@@ -1768,7 +1767,7 @@ typedef GameEvent<E_EVENT_FINISHED_MAP_PAN> FinishedMapPanEvent;   // h:1020, id
 typedef GameEvent<E_EVENT_GUI_FINISHED_OFFLINE_PRE_EVENT> GuiFinishedOfflinePreEventEvent;   // h:1030, id 25
 typedef GameEvent<E_EVENT_PAYBACK_TRIGGERABLE> PaybackTriggerableEvent;   // h:1117, id 34
 
-// DWARF BrnGameEvents.h:3463; LegacySrc BrnGameEvents.h:1625.
+// DWARF BrnGameEvents.h:3463.
 template <class DerivedGameEvent>
 bool
 GameEventQueue::AddGameEvent(const DerivedGameEvent& lEvent)

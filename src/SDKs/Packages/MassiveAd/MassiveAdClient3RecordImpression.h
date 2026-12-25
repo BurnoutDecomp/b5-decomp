@@ -7,7 +7,7 @@
 // polymorphic CMassiveBaseObject (MassiveAdClient3.h) like every other MassiveAd
 // client object.
 //
-// There is NO LegacySrc reference source and NO DecFIGS dwarfdump for this subsystem;
+// There is NO DecFIGS dwarfdump for this subsystem;
 // SHAPE and BODIES are both reconstructed from the X360 ARTIST.XEX pseudocode +
 // disassembly. Per-function X360 addresses:
 //     MassiveAdClient3::CMassiveRecordImpression::CMassiveRecordImpression @ 0x82BDD5E8

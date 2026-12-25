@@ -3,11 +3,10 @@
 #include "SDKs/Realmc/RealmcLocale.h"   // RealmcCore::Locale::GetString(int)
 
 // ===========================================================================
-// RealmcCore::Trc -- reconstructed from BURNOUT_X360_ARTIST.XEX (no reference source /
-// DWARF). SHAPE and BODIES come from the X360 pseudocode + asm; see RealmcTrc.h
-// for the layout map. Every string operation routes through the shared String16
-// (RealmcContainers.h) exactly as the X360 folded the eastl::basic_string bodies
-// inline.
+// RealmcCore::Trc -- reconstructed from BURNOUT_X360_ARTIST.XEX (no DWARF). SHAPE and BODIES come
+// from the X360 pseudocode + asm; see RealmcTrc.h for the layout map. Every string operation routes
+// through the shared String16 (RealmcContainers.h) exactly as the X360 folded the
+// eastl::basic_string bodies inline.
 // ===========================================================================
 
 namespace RealmcCore

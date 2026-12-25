@@ -11,7 +11,7 @@
 // MAX_REFCOUNT so the pool entries are never individually freed. Shutdown tears
 // the whole array down.
 //
-// NO LegacySrc source and NO DecFIGS DWARF exist for this class (X360-only, like
+// NO DecFIGS DWARF exists for this class (X360-only, like
 // the sibling singletons AptExtern / AptNone). SHAPE + BODIES are therefore
 // reconstructed STRICTLY from the X360 ARTIST.XEX:
 //     AptLookup::AptLookup                    @ 0x82AE5F90  (ctor; vtbl index 8)

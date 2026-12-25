@@ -7,7 +7,7 @@
 // Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm of
 //   Unpack0::UnpackInt32  @0x82B6B818   (zig-zag SIGNED decode)
 //   Unpack0::UnpackUInt32 @0x82B8F460   (UNSIGNED decode)
-// is authoritative. No LegacySrc reference source and no DecFIGS DWARF exist for this TU.
+// is authoritative. No DecFIGS DWARF exists for this TU.
 // Sibling to the committed rw::audio::core homes (PlugIn, Iir2, ...).
 //
 // ENCODING. A prefix-length varint keyed off the first byte src[0]:

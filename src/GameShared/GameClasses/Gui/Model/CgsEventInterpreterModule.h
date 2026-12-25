@@ -15,9 +15,8 @@
 //      stage enums, and the class member layout
 //      (references/DecFIGS/dwarfdump/.../CgsEventInterpreterModule.h). KI_MAX_OBSERVERS==4
 //      and KI_MAX_EVENTS_PER_OBSERVER==600 / BitArray<600u> are X360 values (CgsGuiEvent.h).
-//   3. LegacySrc partial source (style + inlined-helper shapes):
-//      references/LegacySrc/.../Gui/Model/CgsEventInterpreterModule.h -- the nested observer
-//      structs' inline Construct/Register/UnRegister/IsRegistered bodies are restored from it.
+//   3. The nested observer structs' inline Construct/Register/UnRegister/IsRegistered bodies are
+//      restored.
 //
 // NOTE ON THE TWO HOMES: the nested helper types sMapEntry / ObjectEventObserver and the
 // prepare-stage operator++ also appear in a sibling partial header
@@ -44,8 +43,7 @@ namespace CgsGui
     // E_GUI_PRIORITY_BLOCKING==3 (ProcessInEvents stores+AddEvent(type 2 size 4) for the
     // removal record, type 3 for the blocking record), and the outbound dispatch switch in
     // ProcessOutEvents is a jump table over E_GUI_OUT_REGISTER_FOR_EVENT(34)..
-    // E_GUI_OUT_INTERNAL_EVENT(42). The intermediate names come from the LegacySrc enum;
-    // only the load-bearing ids are pinned explicitly.
+    // E_GUI_OUT_INTERNAL_EVENT(42). Only the load-bearing ids are pinned explicitly.
     enum CgsEventType
     {
         E_GUI_INVALID                           = -1,
@@ -68,9 +66,9 @@ namespace CgsGui
     };
 
     // The priority-removal / priority-blocking on-queue records. Each is a GUI event header
-    // followed by the single event id the observer wants removed / blocked (LegacySrc
-    // CgsGuiEventTypeDefs.h). They are stored inline in each ObjectEventObserver and pushed
-    // verbatim (size 4 payload) by ProcessInEvents. Bases: DWARF CgsGuiEventTypeDefs.h:64 / :71.
+    // followed by the single event id the observer wants removed / blocked. They are stored inline
+    // in each ObjectEventObserver and pushed verbatim (size 4 payload) by ProcessInEvents. Bases:
+    // DWARF CgsGuiEventTypeDefs.h:64 / :71.
     struct GuiEventPriorityRemoval : public GuiEvent<2>
     {
         s32 miRemovedEventId;
@@ -230,8 +228,8 @@ namespace CgsGui
                 muHashElementPoolCount = 0;
             }
 
-            // The X360 dropped the LegacySrc by-ref BitArray out-param; the lookup of the
-            // override mask is folded into IsEventBlocked at the call site.
+            // The X360 has no by-ref BitArray out-param; the lookup of the override mask is folded
+            // into IsEventBlocked at the call site.
             bool IsRegisteredForEvent(s32 liEventType) const
             {
                 CGS_ASSERT_STREAM_AT((liEventType > E_GUI_INVALID) &&

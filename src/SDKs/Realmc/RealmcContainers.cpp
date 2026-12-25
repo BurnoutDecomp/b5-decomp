@@ -6,11 +6,11 @@
 // ===========================================================================
 // RealmcCore container instantiations -- reconstructed from BURNOUT_X360_ARTIST.XEX.
 //
-// No reference source / DWARF: SHAPE and BODIES both come from the X360 asm. See
-// RealmcContainers.h for the per-container layout maps. Every allocation routes
-// through the shared Realmc backend (RealmcCore::allocator::allocate stamps the
-// "RealmcCore::allocator" tag; frees go through g_pRealmcAllocator->Free), exactly
-// like the sibling RealmcCore.cpp / RealmcAllocator64.cpp reconstructions.
+// No DWARF: SHAPE and BODIES both come from the X360 asm. See RealmcContainers.h for the
+// per-container layout maps. Every allocation routes through the shared Realmc backend
+// (RealmcCore::allocator::allocate stamps the "RealmcCore::allocator" tag; frees go through
+// g_pRealmcAllocator->Free), exactly like the sibling RealmcCore.cpp / RealmcAllocator64.cpp
+// reconstructions.
 // ===========================================================================
 
 namespace RealmcCore

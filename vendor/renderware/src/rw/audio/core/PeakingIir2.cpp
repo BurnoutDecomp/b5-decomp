@@ -2,7 +2,7 @@
 // rw::audio::core::PeakingIir2 -- 2nd-order peaking (parametric) biquad shape.
 //
 // EARenderWare "rwaudio". Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm
-// is authoritative. No LegacySrc reference source and no DecFIGS DWARF exist. Bodies are
+// is authoritative. No DecFIGS DWARF exists. Bodies are
 // store-for-store translations of:
 //   GetPlugInDescRunTime        @0x82B9A460
 //   GetSize                     @0x82B982D8

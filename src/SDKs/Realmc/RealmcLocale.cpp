@@ -8,8 +8,8 @@
 //   Locale::SetLocaleGetStrCallback  @ 0x82C448D8
 //   Locale::GetString                @ 0x82C448E8
 //
-// No reference source / no DWARF: SHAPE and BODIES come from the X360 asm. See
-// RealmcLocale.h for the layout and the flagged platform/vendor data.
+// No DWARF: SHAPE and BODIES come from the X360 asm. See RealmcLocale.h for the layout and the
+// flagged platform/vendor data.
 // ===========================================================================
 
 namespace RealmcCore

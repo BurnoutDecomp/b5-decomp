@@ -7,9 +7,8 @@
 // MIN + MAX + 13), 0x820E8A48 (CgsNetwork unit, MAX + 13), 0x82001738 (Director unit, MIN + MAX + 13). Every word below
 // cites its address in the Director unit's run (0x82001738 .. 0x82001770, read with x360rd.py); ARTIST holds no word for
 // E, QUARTER_PI, SQRT_PI, INV_PI, SQRT_HALF (two units only), SQRT_3, ONE_MINUS_EPSILON and TOLERANCE (three units
-// only): no non-template rwmath body reads them. The values are rwmath 1.02.00's (LegacySrc fpu/constants.h).
-// DWARF types the integers int32_t / int64_t / uint32_t; they are spelled with the builtins here so the header stays
-// self-contained.
+// only): no non-template rwmath body reads them. The values are rwmath 1.02.00's. DWARF types the integers int32_t /
+// int64_t / uint32_t; they are spelled with the builtins here so the header stays self-contained.
 namespace rw
 {
 namespace math

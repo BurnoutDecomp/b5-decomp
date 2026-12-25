@@ -4,8 +4,8 @@
 // ===========================================================================
 // XAUDIO::CObjectRefCount -- member bodies reconstructed from
 // BURNOUT_X360_ARTIST.XEX. The PowerPC asm is authoritative for every store;
-// see XAudioObjectRefCount.h for the reconstructed layout and vtable notes. No
-// reference source and no DWARF exist for this TU.
+// see XAudioObjectRefCount.h for the reconstructed layout and vtable notes. No DWARF exists for
+// this TU.
 // ===========================================================================
 
 namespace XAUDIO

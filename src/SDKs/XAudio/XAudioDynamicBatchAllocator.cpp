@@ -7,7 +7,7 @@
 // ===========================================================================
 // XAUDIO::CDynamicBatchAllocator -- bodies reconstructed from BURNOUT_X360_ARTIST.XEX.
 // See XAudioDynamicBatchAllocator.h for the (base-identical) layout and asm notes.
-// No reference source and no DWARF exist for this TU.
+// No DWARF exists for this TU.
 // ===========================================================================
 
 namespace XAUDIO

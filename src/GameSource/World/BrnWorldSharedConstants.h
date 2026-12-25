@@ -32,11 +32,10 @@ namespace BrnWorld
     const s32 KI_MAX_RIVALS_IN_WORLD = 34;   // DWARF :34
     const s32 KI_INVALID_RIVAL       = -1;   // DWARF :38
 
-    // DWARF :48 (PS3 value FLT_MAX). Initialised from rwmath's MAX_FLOAT (the LegacySrc idiom,
-    // `RwMath::MAX_FLOAT`): the XDK folds the value but places a const initialised from another
-    // const in the TU's .data, read directly -- ARTIST's AI unity loads it from .data 0x82F302F4
-    // (AICar::Construct 0x827926F0, OnModeStart, OnReachedCheckpoint 0x8278A6C0), not from a
-    // literal pool.
+    // DWARF :48 (PS3 value FLT_MAX). Initialised from rwmath's MAX_FLOAT (`RwMath::MAX_FLOAT`): the
+    // XDK folds the value but places a const initialised from another const in the TU's .data, read
+    // directly -- ARTIST's AI unity loads it from .data 0x82F302F4 (AICar::Construct 0x827926F0,
+    // OnModeStart, OnReachedCheckpoint 0x8278A6C0), not from a literal pool.
     const f32 KF_INVALID_DISTANCE    = rw::math::fpu::MAX_FLOAT;
     const f32 KF_RACE_CAR_POST_RESET_INVULNERABLE_TIME = 2.0f;   // DWARF :53, 0x820C3B74
 

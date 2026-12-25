@@ -8,8 +8,8 @@
 // Unpack0.h ("... packed-stream readers (PackedColumnReader, EaXmaDec)") and by the PC
 // movie-audio glue (CgsMovieAudioPC), which replaces the X360 XMA hardware with FFmpeg.
 //
-// Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative. No LegacySrc
-// source and no DecFIGS DWARF exist for this TU.
+// Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative. No DecFIGS DWARF
+// exists for this TU.
 //
 // ARCHITECTURE. The codec drives the X360's XMA hardware decoder (the XMA* HAL declared in
 // SDKs/XAudio/XmaHardware.h) through a SHARED, file-scope pool of hardware-context records

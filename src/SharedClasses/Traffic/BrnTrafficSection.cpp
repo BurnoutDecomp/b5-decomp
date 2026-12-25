@@ -31,10 +31,8 @@ namespace BrnTraffic
     // index into the hull's neighbour array, or 0xFFFF when the side has none. Callers:
     // WorldMap::WalkLaneLeft, UpdateParams_UpdateNeighbours, UpdateParams_UpdatePlan.
     //
-    // SHIP DIVERGENCE from the LegacySrc twin: that version starts
-    // the E_RIGHT scan at muNeighbourOffset + muLeftNeighbourCount. The console does not --
-    // 0x82752C4C loads muNeighbourOffset once and 0x82752C54 adds only the per-side COUNT, so
-    // both sides scan from the same base. Kept as the console has it.
+    // The console does not -- 0x82752C4C loads muNeighbourOffset once and 0x82752C54 adds only the
+    // per-side COUNT, so both sides scan from the same base. Kept as the console has it.
     u16 Section::FindNeighbourForRung(u32 luRung, Side leSide, const Hull* lpHull) const
     {
         static const char KAC_ARTIST_SOURCE_FILE[] = "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../../SharedClasses/Traffic/BrnTrafficSection.cpp";

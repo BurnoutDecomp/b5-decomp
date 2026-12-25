@@ -15,7 +15,7 @@
 // The embedded game-event queue is the recovered VariableEventQueue<1536,16>.
 // ============================================================================
 
-// LegacySrc includes CgsSceneManagerTypes.h here. Order from ARTIST: 0x82CD1528..0x82CD1560 in BrnPhysicsUnity2.
+// CgsSceneManagerTypes.h is included here. Order from ARTIST: 0x82CD1528..0x82CD1560 in BrnPhysicsUnity2.
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include "GameSource/Physics/VehicleManager/BrnVehicleConstants.h"

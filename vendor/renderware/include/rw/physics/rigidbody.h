@@ -124,8 +124,8 @@ namespace physics
         void       SetLeft(RigidBody* lpB)    { mLeft = lpB->OffsetFromAddress(); }
 
         // DWARF rigidbody.h:252 `void Move(RigidBody *)`: unlink this body from its list and splice it in front of
-        // the other list's anchor `lpSource` (LegacySrc rw/physics rwpcore.h:2665-2674). The three membership
-        // editors of the Simulation (Add / Activate / Freeze / Remove) expand it (ARTIST 0x82BC2950..0x82BC2988).
+        // the other list's anchor `lpSource`. The three membership editors of the Simulation (Add / Activate /
+        // Freeze / Remove) expand it (ARTIST 0x82BC2950..0x82BC2988).
         void Move(RigidBody* lpSource)
         {
             AddressFromOffset(mStasis, mRight)->mLeft = mLeft;

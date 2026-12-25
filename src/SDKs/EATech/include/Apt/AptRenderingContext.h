@@ -13,8 +13,8 @@
 // values are forwarded to the host renderer through the two render hooks in the
 // Apt user-function table (gAptFuncs.pfnSetVertexMatrix / pfnSetColourTransform).
 //
-// NO DWARF exists for this class in the DecFIGS dump and it is absent from the
-// LegacySrc partial Apt SDK (only forward-declared in AptValue.h). All shape
+// NO DWARF exists for this class in the DecFIGS dump
+// (only forward-declared in AptValue.h). All shape
 // below is recovered STRICTLY from the X360 ARTIST.XEX, store-for-store:
 //     AptRenderingContext::AptRenderingContext            @ 0x82AEB808  (ctor)
 //     AptRenderingContext::`scalar deleting destructor'   @ 0x82AE30F8

@@ -10,11 +10,10 @@
 // and re-derives the encode frame rate from the current bit rate.
 //
 // This header is the canonical OWNING home for the reconstructed bodies in
-// XCamQOSController.cpp. There is no reference source and no DWARF for this TU;
-// the SHAPE below is reconstructed store-for-store from the X360 asm (member
-// offsets are the load/store displacements off `this`). `XCAM` is an X360 SDK
-// boundary, so its identifiers (CQOSController, ...) are preserved verbatim per
-// the naming convention.
+// XCamQOSController.cpp. There is no DWARF for this TU; the SHAPE below is reconstructed
+// store-for-store from the X360 asm (member offsets are the load/store displacements off `this`).
+// `XCAM` is an X360 SDK boundary, so its identifiers (CQOSController, ...) are preserved verbatim
+// per the naming convention.
 //
 // GROUNDED here (7): CalculateRealBandwidthUsage, DoWork, ForceKeyFrame,
 //   ProcessQOSFeedback, SetTargetBitrate, SetTargetFramerate, SumSendSize.

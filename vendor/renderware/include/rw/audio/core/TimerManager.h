@@ -4,7 +4,7 @@
 // rw::audio::core::TimerManager -- rwaudio's per-frame profiling-timer scheduler.
 //
 // EARenderWare "rwaudio". Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is
-// authoritative for every store. There is NO matching TU in the the LegacySrc reference and no
+// authoritative for every store. There is NO
 // DecFIGS DWARF for this type, so every offset below is grounded directly in the
 // disassembly of the bodied methods:
 //   TimerManager (ctor) @0x82B6BED0   ExecuteTimers @0x82B6BF18   RemoveTimer @0x82B6DE70

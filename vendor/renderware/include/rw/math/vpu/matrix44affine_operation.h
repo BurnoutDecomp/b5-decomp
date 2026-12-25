@@ -75,12 +75,11 @@ namespace vpu
     }
 
     // DecFIGS rw/math/vpu/detail/matrix44affine_operation_inline.h:614 (locals row0..row3 at :620..:623 and `one`
-    // at :625, _compile/CgsSceneManagerUnity.cpp:17481); always_inline in the SDK (LegacySrc rwmath 1.02.00
-    // matrix44affine_operation_inline.h:586 spells it `inline __attribute__ ((always_inline))`, the same keyword
-    // as Mult and IsValid below), so ARTIST keeps no out-of-line copy and expands it in every caller. ARTIST
-    // SceneManagerModule::ProcessSphereTestFast 0x828D41A0..0x828D41E8: `vspltisw v13,1 ; vcfsx v13,v13,0` (one),
-    // the translation row stored whole, and `vrlimi128` with masks 8 / 4 / 2 over the zero rows (one's lane
-    // into X / Y / Z).
+    // at :625, _compile/CgsSceneManagerUnity.cpp:17481); always_inline in the SDK (`inline __attribute__
+    // ((always_inline))`, the same keyword as Mult and IsValid below), so ARTIST keeps no out-of-line copy and
+    // expands it in every caller. ARTIST SceneManagerModule::ProcessSphereTestFast 0x828D41A0..0x828D41E8:
+    // `vspltisw v13,1 ; vcfsx v13,v13,0` (one), the translation row stored whole, and `vrlimi128` with masks 8 /
+    // 4 / 2 over the zero rows (one's lane into X / Y / Z).
     __forceinline Matrix44Affine Matrix44AffineFromTranslation(Vector3::InParam trans)
     {
         VectorIntrinsic row0 = __vspltisw(0);
@@ -98,34 +97,33 @@ namespace vpu
 
     // -- 3x3 orthonormality tripwires ---------------------------------------------------
     // DecFIGS rw/math/vpu/detail/matrix44affine_operation_inline.h: GetNormalError3x3 :906, IsNormal3x3 :911,
-    // GetOrthogonalError3x3 :916, IsOrthogonal3x3 :931. Each is always_inline in the SDK (the reference header's
-    // matrix44affine_operation_inline.h:865-893 spells them `inline __attribute__ ((always_inline))`), so ARTIST
-    // keeps no out-of-line copy and expands them at every caller (UpdateWheels 0x82625E40.., DetachWheel
-    // 0x8260E430..): the 3x3 error is the Matrix33 error over the affine's first three rows, tested with
-    // IsZero(VecFloat, tolerance). The Matrix33 reads of a Matrix44Affine are the SDK's own reinterpret of the
-    // affine (its first three rows are a Matrix33 in memory: xAxis / yAxis / zAxis at +0 / +0x10 / +0x20).
+    // GetOrthogonalError3x3 :916, IsOrthogonal3x3 :931. Each is always_inline in the SDK (`inline __attribute__
+    // ((always_inline))`), so ARTIST keeps no out-of-line copy and expands them at every caller (UpdateWheels
+    // 0x82625E40.., DetachWheel 0x8260E430..): the 3x3 error is the Matrix33 error over the affine's first three
+    // rows, tested with IsZero(VecFloat, tolerance). The Matrix33 reads of a Matrix44Affine are the SDK's own
+    // reinterpret of the affine (its first three rows are a Matrix33 in memory: xAxis / yAxis / zAxis at +0 /
+    // +0x10 / +0x20).
     __forceinline VecFloat GetNormalError3x3(Matrix44Affine::InParam matrix)
     {
         return GetNormalError(*reinterpret_cast<const Matrix33*>(&matrix));
     }
 
-    // DecFIGS matrix44affine_operation_inline.h:911; always_inline in the SDK (the reference header :870), ARTIST
-    // keeps no out-of-line copy (see the block comment above).
+    // DecFIGS matrix44affine_operation_inline.h:911; always_inline in the SDK, ARTIST keeps no out-of-line copy
+    // (see the block comment above).
     __forceinline bool IsNormal3x3(Matrix44Affine::InParam matrix, VecFloat::InParam tolerance)
     {
         return IsZero(GetNormalError3x3(matrix), tolerance);
     }
 
-    // DecFIGS matrix44affine_operation_inline.h:916; always_inline in the SDK (the reference header :875), ARTIST
-    // keeps no out-of-line copy. The cast is the SDK's own reinterpret of the affine as its leading Matrix33
-    // (reference header :877), the same as GetNormalError3x3 above.
+    // DecFIGS matrix44affine_operation_inline.h:916; always_inline in the SDK, ARTIST keeps no out-of-line copy.
+    // The cast is the SDK's own reinterpret of the affine as its leading Matrix33, the same as GetNormalError3x3
+    // above.
     __forceinline VecFloat GetOrthogonalError3x3(Matrix44Affine::InParam matrix)
     {
         return GetOrthogonalError(*reinterpret_cast<const Matrix33*>(&matrix));
     }
 
-    // DecFIGS matrix44affine_operation_inline.h:931; always_inline in the SDK (the reference header :890), ARTIST
-    // keeps no out-of-line copy.
+    // DecFIGS matrix44affine_operation_inline.h:931; always_inline in the SDK, ARTIST keeps no out-of-line copy.
     __forceinline bool IsOrthogonal3x3(Matrix44Affine::InParam matrix, VecFloat::InParam tolerance)
     {
         return IsZero(GetOrthogonalError3x3(matrix), tolerance);
@@ -236,10 +234,9 @@ namespace vpu
     // bz. Xenon multiplies where the PPU adds zero (the XDK does not fold vmaddfp(a, b, +0)):
     // ARTIST rw::collision::CapsuleVolume::GetBBox 0x82BAFA08 `vmulfp128 v8(sp2), v12(bx)`, then
     // 0x82BAFA10 `vmaddfp sp3 * bx + b.wAxis`; the rows the caller drops are dead code there.
-    // The SDK declares it `inline __attribute__ ((always_inline))` (LegacySrc rwmath 1.02.00
-    // ps3/ppu/matrix44affine_operation_platform_inline.h), the GCC spelling of a forced inline, as
-    // for IsValid(Matrix44Affine) below; ARTIST inlines it into the /Os rwcollision GetBBox.
-    // operator*(a, b) is Mult(a, b) (matrix44affine_operation_inline.h).
+    // The SDK declares it `inline __attribute__ ((always_inline))`, the GCC spelling of a forced
+    // inline, as for IsValid(Matrix44Affine) below; ARTIST inlines it into the /Os rwcollision
+    // GetBBox. operator*(a, b) is Mult(a, b) (matrix44affine_operation_inline.h).
     __forceinline Matrix44Affine Mult(Matrix44Affine::InParam m, Matrix44Affine::InParam b)
     {
         VectorIntrinsic sp0, sp1, sp2, sp3;
@@ -445,9 +442,7 @@ namespace vpu
     // ADDITIVE GROW 2026-08-19 (wave Q6 / the jointed lean+tilt prop response).
     //
     // ⭐ SIGNATURE IS SDK-EXACT, and the row contents are ASM-VERIFIED -- neither is inferred.
-    //   * The declaration is copied from the shipped rwmath public header,
-    //     references/LegacySrc/BrnEntityModuleUnity/EARenderWare/stable/external/rwmath/
-    //     1.02.00/include/rw/math/vpu/matrix44affine_operation.h:116
+    //   * The declaration:
     //         Matrix44Affine Matrix44AffineFromAxisRotationAngle(Vector3::InParam inputAxis,
     //                                                            VecFloat::InParam angle);
     //     (VecFloat is Vector4 in this tree -- BrnCommonTypes.h:23 -- hence the type below.)
@@ -705,14 +700,13 @@ namespace vpu
     //
     // __forceinline: ARTIST keeps no out-of-line Matrix44Affine Inverse (the universe holds none; 0x825B2628 is the
     // 4x4 Matrix44 one) and expands it at every caller (GetFrustumPerspectiveVertices 0x827E70E0, MotionBlurState::Update
-    // 0x823F8490 four times); under plain inline the XDK keeps it a call. SOURCE EVIDENCE for the directive (D19 amendment):
-    // the SDK declares both forms always_inline: LegacySrc rwmath 1.02.00 matrix44affine_operation.h:106 declares the
-    // two-argument form `inline __attribute__ ((always_inline))` and matrix44affine_operation_inline.h:471 defines the
-    // one-argument form with the same attribute; __forceinline is the XDK's spelling of that keyword.
-    // The locals take the names of DWARF's _compile/BrnGraphicsUnity.cpp:751..:903 entry of this function (every block is the
-    // preprocessed macro text at matrix44affine_operation_inline.h:488 of the PS3 build): temp_inverse_crossYZ / ZX / XY, the
-    // dot product's `det`, splattedAxis / reciprocal / estimate / secondEstimate / vOne, temp0..temp3 and temp_inverse_x / y / z,
-    // xAxisResult .. wAxisResult, signMask, negatePos and transX / Y / Z.
+    // 0x823F8490 four times); under plain inline the XDK keeps it a call. SOURCE EVIDENCE for the directive (D19 amendment): the
+    // SDK declares both forms always_inline: the two-argument form is declared `inline __attribute__ ((always_inline))` and the
+    // one-argument form is defined with the same attribute; __forceinline is the XDK's spelling of that keyword. The locals take
+    // the names of DWARF's _compile/BrnGraphicsUnity.cpp:751..:903 entry of this function (every block is the preprocessed macro
+    // text at matrix44affine_operation_inline.h:488 of the PS3 build): temp_inverse_crossYZ / ZX / XY, the dot product's `det`,
+    // splattedAxis / reciprocal / estimate / secondEstimate / vOne, temp0..temp3 and temp_inverse_x / y / z, xAxisResult ..
+    // wAxisResult, signMask, negatePos and transX / Y / Z.
     __forceinline Matrix44Affine Inverse(Matrix44Affine::InParam m, VecFloat& determinant)
     {
         VectorIntrinsic signMask = __vspltisw(-1);
@@ -797,9 +791,9 @@ namespace vpu
     // rwmath 1.02.00 matrix44affine_operation_inline.h:215-221 combines the four row results
     // with a bitwise `&` (every row is evaluated, no short-circuit): ARTIST
     // PhysicalBodyPart::UpdateRW materialises four bools and ANDs them (0x825E7CC8..0x825E7CD0).
-    // The SDK declares it `inline __attribute__ ((always_inline))` (the same LegacySrc file), the
-    // GCC spelling of a forced inline; ARTIST inlines it with its four row checks, which the XDK
-    // inliner declines for a plain `inline` of this size.
+    // The SDK declares it `inline __attribute__ ((always_inline))`, the GCC spelling of a forced
+    // inline; ARTIST inlines it with its four row checks, which the XDK inliner declines for a
+    // plain `inline` of this size.
     __forceinline bool IsValid(const Matrix44Affine& lrMatrix)
     {
         return (bool)( IsValid(lrMatrix.xAxis) &

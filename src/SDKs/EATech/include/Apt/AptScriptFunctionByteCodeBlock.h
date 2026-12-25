@@ -11,7 +11,7 @@
 // payload" the X360 builds for an event-handler clip script (constructed by
 // AptCIH::queueClipEvents).
 //
-// SHAPE: no LegacySrc / DecFIGS header is in scope for this class (X360-only spine
+// SHAPE: no DecFIGS header is in scope for this class (X360-only spine
 // entity), so the LAYOUT + bodies are recovered from the X360 ARTIST.XEX:
 //     AptScriptFunctionByteCodeBlock::AptScriptFunctionByteCodeBlock @ 0x82AF15C0
 //     AptScriptFunctionByteCodeBlock::GetByteCodeBase                @ 0x82AD4FB0

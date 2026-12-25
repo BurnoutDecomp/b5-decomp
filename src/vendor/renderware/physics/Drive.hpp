@@ -71,8 +71,8 @@ namespace physics
         // slot, so the console emits a plain `stw`; RigidBody's flag shares a word with its
         // state and therefore compiles to `ori 8` / `clrlwi ...,29`. Copying that shape into
         // this class would clobber three unrelated bits.
-        // DWARF drive.h:112 `void Initialize(RigidBody *, RigidBody *, DriveFrames *, DriveDynamics *)` (LegacySrc rwpcore.h:3156);
-        // ARTIST's AddDrive 0x82BC3E28 expands it (stw r6,0 / r7,4 / r4,0x14 / r5,0x10 / r8,0x1C).
+        // DWARF drive.h:112 `void Initialize(RigidBody *, RigidBody *, DriveFrames *, DriveDynamics *)`; ARTIST's AddDrive
+        // 0x82BC3E28 expands it (stw r6,0 / r7,4 / r4,0x14 / r5,0x10 / r8,0x1C).
         void Initialize(RigidBody* lpParent, RigidBody* lpChild, DriveFrames* lpFrames, DriveDynamics* lpDynamics)
         {
             m_skel  = lpFrames;

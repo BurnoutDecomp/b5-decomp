@@ -20,8 +20,6 @@
 //     RenderWorld @ 0x82763E78 / RenderHUD @ 0x82760AB0 pin the toggle byte offsets.
 //   - DecFIGS DWARF (BrnTrafficDebugComponent.h) -> member names/types/order + the
 //     class' virtual / method declaration shapes.
-//   - references/LegacySrc/.../BrnTrafficDebugComponent.cpp -> style / idiom only (NOTE:
-//     the LegacySrc member set has drifted from this X360 build; the X360 asm + DWARF win).
 //
 // LAYOUT (X360-console byte offsets are provenance, NOT host asserts -- the PC x64
 // compile widens the base region + the mpModule pointer, so we model the PC layout in

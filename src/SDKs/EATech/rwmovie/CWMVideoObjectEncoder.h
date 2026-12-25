@@ -2,8 +2,8 @@
 // CWMVideoObjectEncoder -- the WMV video-object encoder (picture context) that owns a
 // CWMVideoPerceptionModel and hands it to the model's constructor.
 //
-// Reconstructed from the console executable; the PowerPC asm is authoritative. No
-// reference source and no debug-info declaration exists for this class.
+// Reconstructed from the console executable; the PowerPC asm is authoritative. No debug-info
+// declaration exists for this class.
 //
 // This is the minimal owning header: only the members the perception model reads are
 // named; the rest of the (very large) encoder record is opaque and kept as padding so the

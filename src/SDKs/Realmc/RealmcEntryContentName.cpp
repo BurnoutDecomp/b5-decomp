@@ -5,8 +5,8 @@
 // ===========================================================================
 // RealmcIface::EntryContentName -- reconstructed from BURNOUT_X360_ARTIST.XEX.
 //
-// No reference source / no DWARF: SHAPE and BODIES both come from the X360 asm. See
-// RealmcEntryContentName.h for the per-offset layout map.
+// No DWARF: SHAPE and BODIES both come from the X360 asm. See RealmcEntryContentName.h for the
+// per-offset layout map.
 // ===========================================================================
 
 namespace RealmcIface

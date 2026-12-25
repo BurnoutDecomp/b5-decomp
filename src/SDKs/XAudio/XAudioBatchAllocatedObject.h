@@ -8,9 +8,9 @@
 //     XAUDIO::CBatchAllocatedObject::AbsoluteRelease           @ 0x82C2D828
 //     XAUDIO::CBatchAllocatedObject::`scalar deleting destructor' @ 0x82C2DBB8
 //
-// There is no reference source and no DWARF for this TU, so the SHAPE is
-// reconstructed from the X360 asm. `XAUDIO` is an external middleware boundary,
-// so its identifiers are preserved verbatim per the naming convention.
+// There is no DWARF for this TU, so the SHAPE is reconstructed from the X360 asm. `XAUDIO` is an
+// external middleware boundary, so its identifiers are preserved verbatim per the naming
+// convention.
 //
 // Layout / behaviour from the asm:
 //   - Polymorphic, single inheritance: the deleting destructor @ 0x82C2DBB8

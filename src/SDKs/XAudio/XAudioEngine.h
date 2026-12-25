@@ -29,12 +29,11 @@
 //     XAUDIO::CEngine::SupervisorProcessingThreadEntryPoint        @ 0x82C2E798
 //     XAUDIO::CEngine::TitleTerminateCallback                      @ 0x82C2DB70
 //
-// There is no reference source and no DWARF for this TU, so the SHAPE below is
-// reconstructed purely from the X360 asm (chiefly the ctor @0x82C2EA28, the
-// Initialize @0x82C2EB28 and the destructor @0x82C2E2D0 load/store
-// displacements). `XAUDIO` is an external middleware boundary, so its API
-// identifiers are preserved verbatim per the naming convention; reconstructed
-// members use the project Hungarian.
+// There is no DWARF for this TU, so the SHAPE below is reconstructed purely from the X360 asm
+// (chiefly the ctor @0x82C2EA28, the Initialize @0x82C2EB28 and the destructor @0x82C2E2D0
+// load/store displacements). `XAUDIO` is an external middleware boundary, so its API identifiers
+// are preserved verbatim per the naming convention; reconstructed members use the project
+// Hungarian.
 //
 // SIZE: the object is allocated as 372 (0x174) bytes -- both CreateObject
 // (`(*(*allocator + 20))(allocator, 372)`) and the Initialize scratch confirm

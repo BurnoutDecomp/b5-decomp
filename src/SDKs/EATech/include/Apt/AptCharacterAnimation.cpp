@@ -89,9 +89,8 @@ extern AptActionInterpreter gAptActionInterpreter;   // &dword_8324E760
 // the assignment target is reinterpreted as one.
 
 // IsImport @0x7E3738 -- find the import slot whose local id matches nId.
-// The reference's plain scan (AptAnimation.cpp:374). ARTIST inlines it in
-// AptMovie::doFrameControls (0x82B0B9A0: the count test, then the do-while over the
-// import table) and keeps no out-of-line copy.
+// A plain scan. ARTIST inlines it in AptMovie::doFrameControls (0x82B0B9A0: the count test, then
+// the do-while over the import table) and keeps no out-of-line copy.
 int32_t AptCharacterAnimation::IsImport(int32_t nId)
 {
     for (int32_t i = 0; i < mnImportCount; ++i)

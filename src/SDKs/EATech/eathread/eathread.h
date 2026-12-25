@@ -15,8 +15,7 @@
 // The EAThread umbrella header (EAThread 1.09.00). It declares the SDK's base
 // scalar types + constants + free functions, then pulls the sync-primitive leaves
 // so a consumer can `#include "eathread/eathread.h"` and get the whole facade.
-// Base-type values reconstructed from the LegacySrc vendor eathread.h and confirmed
-// against the DecFIGS DWARF (eathread.h constant table).
+// Base-type values confirmed against the DecFIGS DWARF (eathread.h constant table).
 //
 // `EA::Thread` is a vendor library boundary; its identifiers are preserved verbatim
 // per the naming convention.
@@ -34,7 +33,6 @@ namespace EA
 {
 namespace Thread
 {
-    // ---- base scalar types (LegacySrc eathread.h / DWARF) -------------------
 
     // 64-bit unsigned "word" type + the per-thread unique id built from it.
     typedef uint64_t Uint;
@@ -49,7 +47,6 @@ namespace Thread
     const ThreadTime kTimeoutImmediate = 0;
     const ThreadTime kTimeoutNone      = 0xFFFFFFFFu;   // 0xFFFFFFFF
 
-    // ---- id / priority / processor constants (LegacySrc eathread.h) ---------
 
     const ThreadId       kThreadIdInvalid       = 0;
     const ThreadId       kThreadIdCurrent       = reinterpret_cast<ThreadId>(static_cast<uintptr_t>(0x7fffffff));

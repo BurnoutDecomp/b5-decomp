@@ -12,9 +12,8 @@
 //     XCAM::XCamSetConfigInternal        @ 0x82980820
 //     XCAM::XcamLookupFrameInterval      @ 0x82981FC0
 //
-// There is no reference source and no DWARF for this TU; the shapes below are
-// reconstructed store-for-store from the X360 asm. `XCAM` is an X360 SDK
-// boundary, so its identifiers are preserved verbatim per the naming
+// There is no DWARF for this TU; the shapes below are reconstructed store-for-store from the X360
+// asm. `XCAM` is an X360 SDK boundary, so its identifiers are preserved verbatim per the naming
 // convention.
 //
 // CONFIG-DESCRIPTOR TABLES (attested by the asm strides):

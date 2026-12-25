@@ -10,10 +10,10 @@
 // The buffers' Construct runs each queue's Construct and zeroes its length word (+8).
 //
 // The console has no out-of-line body for any of these methods (header inlines folded into
-// the buffer Construct and the NetworkPlayerStatsManager paths). Declared with the reference
-// shapes (DWARF BrnNetworkModuleStatsIOInterface.h:53 / :84: each interface holds its queue by
-// value, mStatsEventQueue at :71 / :102). The buffers' Construct runs each interface's Construct
-// then its Clear: both pairs are header inlines below.
+// the buffer Construct and the NetworkPlayerStatsManager paths). Declared per DWARF
+// BrnNetworkModuleStatsIOInterface.h:53 / :84: each interface holds its queue by value,
+// mStatsEventQueue at :71 / :102. The buffers' Construct runs each interface's Construct then its
+// Clear: both pairs are header inlines below.
 // ===================================================================================
 #pragma once
 

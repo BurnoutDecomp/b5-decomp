@@ -3,9 +3,9 @@
 // ===========================================================================
 // RealmcIface::MessageSaveDone -- reconstructed from BURNOUT_X360_ARTIST.XEX.
 //
-// No reference source / no DWARF: SHAPE and BODY both come from the X360 asm. See
-// RealmcIfaceMessageSaveDone.h for the dispatch layout (target vtable slot
-// +0x34) and the class layout, and for the note that this TU has no ctor.
+// No DWARF: SHAPE and BODY both come from the X360 asm. See RealmcIfaceMessageSaveDone.h for the
+// dispatch layout (target vtable slot +0x34) and the class layout, and for the note that this TU
+// has no ctor.
 //
 // Bodied here:
 //   MessageSaveDone::Apply @0x82B56088

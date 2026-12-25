@@ -14,8 +14,8 @@ namespace BrnProgression { class Profile; }   // mpProfile (pointer only)
 // machine (ECompletedGameState) picks ONE of four presentations from what the profile and
 // the last event results imply (burnout licence won, elite licence won, just hit 100%
 // part one, just hit 100% part two), and each presentation runs its own substate ladder
-// over the shared licence card, photo booth, two animators and two text fields. Layout,
-// enums and method set are the reference shape (BrnCompletedGame.h); every literal is attested.
+// over the shared licence card, photo booth, two animators and two text fields. Layout, enums and
+// method set (BrnCompletedGame.h); every literal is attested.
 namespace BrnGui
 {
     class GuiCache;

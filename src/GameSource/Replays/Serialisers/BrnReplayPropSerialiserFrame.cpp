@@ -125,18 +125,16 @@ namespace BrnReplays
 // third, decisive pin -- the original rwmath source -- was sitting in the tree. It is corrected
 // here, and the matrix->quaternion re-implementation it justified has been deleted.]
 //   * matrix -> quaternion  ==  rw::math::vpu::QuaternionFromMatrix33
-//     (b5-decomp/src/vendor/renderware/physics/JointFrames.hpp:64, a header inline). That body is
-//     recovered from the LegacySrc rwmath 1.02.00 headers
-//     (rw/math/vpu/detail/quaternion_operation_inline.h:282-382 for the VMX form,
-//     fpu/quaternion_operation.h:802-853 for the scalar branch twin) and its own banner already
-//     names the very constants this site uses -- the three gQuatFromMat_{x,y,z}Signs vxor masks
-//     unk_8327F120/F100/F0F0 and the unk_82CDA360..430 lane controls. THAT SOURCE IS THE
-//     STRONGEST PIN for the sign/lane table, stronger than either of the two derivations the old
-//     banner offered. It is CALLED here (see the adapter below); nothing is re-derived.
-//     The console's compare operand is lane 0 of unk_8201444C, dumped == 0x00000000 == 0.0f,
-//     which is exactly QuaternionFromMatrix33's DEFAULTED epsilon -- so it is passed explicitly
-//     as 0.0f rather than relying on the default. Existing users of the same entry point:
-//     rw::physics::RigidBody::SetTransform (RigidBody.cpp:259) and the three JointFrames setters.
+//     (b5-decomp/src/vendor/renderware/physics/JointFrames.hpp:64, a header inline). That body's
+//     own banner already names the very constants this site uses -- the three
+//     gQuatFromMat_{x,y,z}Signs vxor masks unk_8327F120/F100/F0F0 and the unk_82CDA360..430 lane
+//     controls. THAT SOURCE IS THE STRONGEST PIN for the sign/lane table, stronger than either of
+//     the two derivations the old banner offered. It is CALLED here (see the adapter below);
+//     nothing is re-derived. The console's compare operand is lane 0 of unk_8201444C, dumped ==
+//     0x00000000 == 0.0f, which is exactly QuaternionFromMatrix33's DEFAULTED epsilon -- so it is
+//     passed explicitly as 0.0f rather than relying on the default. Existing users of the same
+//     entry point: rw::physics::RigidBody::SetTransform (RigidBody.cpp:259) and the three
+//     JointFrames setters.
 //   * quaternion -> matrix  ==  rw::physics::Quaternion::UnitQuaternionToMatrix
 //     (b5-decomp/vendor/renderware/include/rw/physics/quaternion.h:36). ⚠️ NOT CALLED HERE, and
 //     the reason is behavioural, not "no symbol exists": that entry point takes

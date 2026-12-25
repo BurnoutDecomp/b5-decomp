@@ -16,9 +16,8 @@
 // its reference count pinned to MAX_REFCOUNT and one GC root, so it is never
 // freed during normal play.
 //
-// NO LegacySrc source and NO DecFIGS DWARF exist for this class (X360-only, like
-// AptLinkerThingy); the AptValue/AptValue.h reference only forward-declares the special
-// singletons. SHAPE + BODIES are therefore reconstructed STRICTLY from the X360
+// NO DecFIGS DWARF exists for this class (X360-only, like
+// AptLinkerThingy). SHAPE + BODIES are therefore reconstructed STRICTLY from the X360
 // ARTIST.XEX:
 //     AptExtern::AptExtern              @ 0x82AE63D8  (ctor; vtbl index 11)
 //     AptExtern::`vector deleting destructor' @ 0x82AE6428  (compiler thunk -- DROPPED)

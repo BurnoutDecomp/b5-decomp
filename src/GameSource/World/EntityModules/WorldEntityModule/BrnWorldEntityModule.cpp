@@ -3,8 +3,7 @@
 //                                BrnWorldEntityModule.cpp
 //
 // Reconstructed from BURNOUT_X360_ARTIST.XEX (semantic parity, not byte match).
-// Function addresses are noted per body. Declaration shape from the DecFIGS
-// DWARF; LegacySrc used for idiom/inlining shapes only.
+// Function addresses are noted per body. Declaration shape from the DecFIGS DWARF.
 //
 // This TU is the world-streaming producer for the open world:
 //   * PreSceneUpdate asks the PVS which zones surround the camera/player and

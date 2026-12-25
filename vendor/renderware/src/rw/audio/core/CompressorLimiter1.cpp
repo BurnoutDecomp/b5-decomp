@@ -2,7 +2,7 @@
 // rw::audio::core::CompressorLimiter1 bodies.
 //
 // EARenderWare "rwaudio". Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is
-// authoritative for every store. No LegacySrc reference source and no DecFIGS DWARF exist.
+// authoritative for every store. No DecFIGS DWARF exists.
 //   ClearBuffer @0x82B671F0 -- store-for-store
 //   Configure   @0x82B67188 -- store-for-store
 //   Process     @0x82B64DB0 -- the VMX128 DSP kernel, decoded and bodied 2026-08-28

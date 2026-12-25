@@ -55,9 +55,8 @@ struct AptCharacterTextInst : public AptCharacterInst
     // returns them with Deallocate(pool, this, 32).
     explicit AptCharacterTextInst(AptCharacter* pCharacter) : AptCharacterInst(pCharacter) {}
 
-    // The reference declares its own virtual destructor for this leaf (AptCharacterInst.h:623); ARTIST's
-    // deleting destructor 0x82AF7F78 stamps the leaf's vtable (0x82145F84) before chaining 0x82AF45C0,
-    // as an own destructor does.
+    // This leaf has its own virtual destructor; ARTIST's deleting destructor 0x82AF7F78 stamps the
+    // leaf's vtable (0x82145F84) before chaining 0x82AF45C0, as an own destructor does.
     virtual ~AptCharacterTextInst() {}
     static void* operator new(size_t size) { return gpNonGCPoolManager->Allocate(size); }
     static void  operator delete(void* p, size_t size) { gpNonGCPoolManager->Deallocate(p, size); }
@@ -119,9 +118,8 @@ struct AptCharacterTextInst : public AptCharacterInst
     APT_EXPORT void       SetVarValue(const EAStringC& strVar);     // @0x82AE66F8
     APT_EXPORT void       SetBounds(const AptRect& rBounds);        // @0x82AE1FD0
 
-    // Header-inline in the reference (AptCharacterInst.inl:1753: GetRenderItemDynamicTextWritable()->
-    // SetCreatedDynamic); ARTIST expands it into createTextField (0x82B0BB64: GetRenderItemWritable, then the
-    // created-dynamic bit, mFlags bit 27).
+    // Header-inline (GetRenderItemDynamicTextWritable()-> SetCreatedDynamic); ARTIST expands it into
+    // createTextField (0x82B0BB64: GetRenderItemWritable, then the created-dynamic bit, mFlags bit 27).
     APT_EXPORT void SetCreatedDynamic(bool bDynamic) { GetTextItemWritable()->SetCreatedDynamic(bDynamic); }
     APT_EXPORT void SetStateFlags(uint32_t uFlags);        // @0x82AE20B0
     APT_EXPORT void ClearStateFlags(uint32_t uFlags);      // @0x82AE2078

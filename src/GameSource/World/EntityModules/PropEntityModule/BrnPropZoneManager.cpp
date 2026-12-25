@@ -143,11 +143,11 @@ namespace BrnWorld
 
     void PropGraphicsManager::_AssertLayout()
     {
-        // HOST-sized, not console-sized: the reference slot is { pointer, u8 } padded to
-        // the pointer's alignment, i.e. 2 * sizeof(void*) (16 on x64, 8 on the X360). All
-        // indexing goes through maPropGraphicsReferences[type], so this stride is whatever
-        // the host compiler picks -- these pins just make that explicit and stop anyone
-        // reintroducing the "8-byte slot" console constant.
+        // HOST-sized, not console-sized: the slot is { pointer, u8 } padded to the pointer's
+        // alignment, i.e. 2 * sizeof(void*) (16 on x64, 8 on the X360). All indexing goes through
+        // maPropGraphicsReferences[type], so this stride is whatever the host compiler picks --
+        // these pins just make that explicit and stop anyone reintroducing the "8-byte slot"
+        // console constant.
         CGS_STATIC_ASSERT((offsetof(PropGraphicsReference, mpPropGraphics) == 0),               "graphics ref slot +0");
         CGS_STATIC_ASSERT((offsetof(PropGraphicsReference, mu8RefCount)    == sizeof(void*)),   "refcount right after the pointer");
         CGS_STATIC_ASSERT((sizeof(((PropGraphicsManager*)0)->maPropGraphicsReferences)

@@ -13,7 +13,7 @@
 // to the host custom-control draw hooks (AptRenderHooks.h); the destructor asks
 // the host to tear down whatever render data the handle owns.
 //
-// SHAPE + BODIES from the X360 ARTIST.XEX (no PS3 External / DecFIGS / LegacySrc
+// SHAPE + BODIES from the X360 ARTIST.XEX (no PS3 External / DecFIGS
 // for this type -- it is an X360-era addition, like the render-item Clone vtable
 // slot). LAYOUT (named, x64-width; console 72 bytes / 18 dwords -- proven by the
 // Clone/dtor pool Allocate/Deallocate size 0x48):

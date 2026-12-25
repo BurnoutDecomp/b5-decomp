@@ -11,7 +11,7 @@
 //     struct BaseGameActionQueue<13312> : public VariableEventQueue<13312,16> {}
 //     struct BaseGameActionQueue<256>   : public VariableEventQueue<256,16>   {}
 // and h:501 its member template AddGameAction<T>(const T& lAction) (263 instantiations). The
-// body is LegacySrc BrnGameActions.h:286..305: post the action with its own type tag and size.
+// body posts the action with its own type tag and size.
 //
 // ARTIST inlines AddGameAction at every post: the caller fetches the queue, then
 // li r6,sizeof / li r5,mseType / addi r4,&action and calls

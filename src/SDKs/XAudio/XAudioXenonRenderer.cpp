@@ -9,7 +9,7 @@
 // BURNOUT_X360_ARTIST.XEX. The PowerPC asm is authoritative for every store; see
 // XAudioXenonRenderer.h for the reconstructed layout, the two-vptr MI notes, and
 // the compiler-synthesised thunks that are documented there rather than emitted.
-// No reference source and no DWARF exist for this TU.
+// No DWARF exists for this TU.
 // ===========================================================================
 
 

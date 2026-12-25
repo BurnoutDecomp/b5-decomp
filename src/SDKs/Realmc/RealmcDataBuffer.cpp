@@ -3,8 +3,8 @@
 // ===========================================================================
 // RealmcIface::DataBuffer -- reconstructed from BURNOUT_X360_ARTIST.XEX.
 //
-// No reference source / no DWARF: SHAPE and BODY both come from the X360 asm. See
-// RealmcDataBuffer.h for the {pointer, size} layout.
+// No DWARF: SHAPE and BODY both come from the X360 asm. See RealmcDataBuffer.h for the {pointer,
+// size} layout.
 // ===========================================================================
 
 namespace RealmcIface

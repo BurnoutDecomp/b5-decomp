@@ -99,7 +99,7 @@ AptRenderTreeManager* AptCurrentRenderTreeManager()
 // chain (one 8-byte pool cell per live root render item).
 //
 // Reconstructed STRICTLY from the X360 BURNOUT_X360_ARTIST.XEX pseudocode + asm
-// of the three owned methods (no LegacySrc source, no DWARF for this nested type):
+// of the three owned methods (no DWARF for this nested type):
 //     ..._AptRenderItemRootList::Shutdown      @ 0x82AE19E0
 //     ..._AptRenderItemRootList::Get           @ 0x82AE1A38
 //     ..._AptRenderItemRootList::InsertNewRoot @ 0x82AE1AC8
@@ -713,7 +713,7 @@ void AptRenderTreeManager::Update_SetRootItem(AptCIH* pNode, int /*nTick*/)
 void AptRenderTreeManager::Update_ItemInserted(AptCIH* pNode, int nTick)
 {
     // No null test on the character instance: ARTIST's AptCharacterInst::ItemInserted (0x82AECD8C) loads it from the
-    // node and calls GetRenderItemWritable at once; the reference's body is the same (AptBCRenderTree.cpp:158).
+    // node and calls GetRenderItemWritable at once.
     pNode->GetCharacterInst()->GetRenderItemWritable()->Manager_SetDeletionMark(false);
     Update_ItemMoved(pNode, nTick);
 }

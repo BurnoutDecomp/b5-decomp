@@ -1141,7 +1141,6 @@ namespace Vehicle
 // traffic-vehicle slot index and the FULL-physics pool index are the same number by construction.
 // Reproduced as one value with both assert texts, not as two independently derived indices.
 //
-// No LegacySrc source exists for any of this (the reference holds no PhysicalTrafficManager).
 // Everything below is ARTIST pseudocode + asm, with the DecFIGS DWARF for declaration shape.
 //
 // HEX-RAYS MERGES THE SWITCH/BIT-WALK ARMS in ProcessCreateNonArticulatedTraffic and

@@ -912,10 +912,10 @@ namespace BrnGui
         void SetOnlineMatchUnranked(bool lbUnranked) { mbOnlineMatchUnranked = lbUnranked; } // +0x4B52
         bool GetEnteredOnlineViaEasyDrive() const { return mbOnlineStartPending; }      // +0x4B53 (19283) CrashNavEnterOnlineBase Handle{Disconnected,OverlayComplete}Event lbz
         void SetImageExportInProgress(bool lbInProgress) { mbImageExportInProgress = lbInProgress; } // +0x4B5B
-        // The reference-named accessors of the same +0x4B4C..+0x4B52 bytes (the reference member run is
-        // mbIsOnline, mbIsPreparingForInvite, mbIsStartingGameDueToPlayerJoin,
-        // mbIsPerformInviteReceived, mbIsConnectedToNetwork, mbDoJoinOnlineRankedGame,
-        // mbDoJoinOnlineFreeburnGame). InGame reads and writes the bytes through these names.
+        // The named accessors of the same +0x4B4C..+0x4B52 bytes (the member run is mbIsOnline,
+        // mbIsPreparingForInvite, mbIsStartingGameDueToPlayerJoin, mbIsPerformInviteReceived,
+        // mbIsConnectedToNetwork, mbDoJoinOnlineRankedGame, mbDoJoinOnlineFreeburnGame). InGame reads
+        // and writes the bytes through these names.
         bool IsOnline() const                 { return mbOnlineStartInProgress; }  // +0x4B4C
         // DWARF h:996; ARTIST inlines it as a materialised bool (InGame::
         // HandlePerformOnlineMainMenuOption 0x824DA3F4..0x824DA420).
@@ -1244,9 +1244,8 @@ namespace BrnGui
         // The player colour an online car is drawn in (the EGuiPlayerColours values, raw s32
         // per this header's enum convention): 11 disconnected, 10 eliminated, else the
         // lobby row of that car -- its team colour in the team modes (12 / 14), its colour
-        // index otherwise -- and 0 when no lobby row maps to the car. Non-const, as declared
-        // in the reference. Readers: the position table, the above-car renderer and the
-        // map icon manager.
+        // index otherwise -- and 0 when no lobby row maps to the car. Non-const. Readers: the
+        // position table, the above-car renderer and the map icon manager.
         s32 GetOnlinePlayerColourFromARCI(EActiveRaceCarIndex leActiveRaceCarIndex);
 
         // DWARF BrnGuiCache.h:869 / :873: the target-landmark table and its count (+0x4B9C / +0x4F9C, DWARF
@@ -2078,7 +2077,7 @@ namespace BrnGui
         // swallow the first legitimate "0 cars crashed" frame.
         // GuiCrashScoreUpdate's fourth word (miScoreMultiplier, payload +0x08) is POSTED by
         // the producer and has no store in RecEvent's arm and no member here.
-        // +0xA010 is the reference's next member, mfDistanceToCheckpoint: RecEvent's id-240 arm
+        // +0xA010 is the next member, mfDistanceToCheckpoint: RecEvent's id-240 arm
         // (GuiEventRaceDistanceToCheckpoint) stores the event's float there with `stfsx`.
         // No member is shifted (4 + 4 + 4 + 4 == 16).
         s32 miShowTimeCarsCrashed;                       // +0xA004 (40964) DWARF :554  GetShowTimeCarsCrashed
@@ -2203,9 +2202,9 @@ namespace BrnGui
         // DecFIGS BrnGuiCache.h:1837. ARTIST event 244 copies this payload at +0xB640.
         GuiEventNetworkLobbyPlayerList mLobbyPlayerInfoList;
         s32 maCurrentPlayerTeam[8];                      // +0xB808 (47112) GetCurrentOnlinePlayerTeam @0x8240F910 (4*(idx+11778)+this; GsmIO::EPlayerTeam)
-        // macOnlineGameName[36] (after maeCurrentPlayerTeam in the reference). RecEvent's id-245 arm
-        // copies the status record's game name here (the inlined StrCpy: "String too long: "
-        // then a 36-byte strncpy).
+        // macOnlineGameName[36] (after maeCurrentPlayerTeam). RecEvent's id-245 arm copies the
+        // status record's game name here (the inlined StrCpy: "String too long: " then a 36-byte
+        // strncpy).
         char macOnlineGameName[36];                      // +0xB828 (47144) RecEvent 245
         bool maOnlinePlayerDisconnected[8];              // +0xB84C (47180) GetOnlinePlayerDisconnected @0x8240F988
         bool maOnlinePlayerInCarSelect[8];               // +0xB854 (47188) GetOnlinePlayerInCarSelect @0x824436D0

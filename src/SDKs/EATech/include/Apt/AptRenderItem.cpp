@@ -322,7 +322,7 @@ AptRenderItem::~AptRenderItem()
 // ---- transforms -----------------------------------------------------------
 const AptMatrix* AptRenderItem::GetPositionMatrixConst() const
 {
-    // The reference's text (AptRenderItem.cpp): the identity fallback first, then the item's own matrix.
+    // The identity fallback first, then the item's own matrix.
     if (mpPositionMatrix == 0)
     {
         return &gAptIdentityMatrix;

@@ -6,9 +6,9 @@
 
 // ===========================================================================
 // EATech Apt -- AptIntervalTimer: one ActionScript setInterval()/setTimeout()
-// timer entry. Reconstructed from BURNOUT_X360_ARTIST.XEX (no DWARF / LegacySrc
-// source for this SDK type). Owns a small operand stack (mParams, capacity 6)
-// holding the extra arguments forwarded to the interval callback each tick.
+// timer entry. Reconstructed from BURNOUT_X360_ARTIST.XEX (no DWARF for this SDK type). Owns a
+// small operand stack (mParams, capacity 6) holding the extra arguments forwarded to the interval
+// callback each tick.
 //
 // The X360 object is 0x24 (36) bytes -- proven by the array deleting
 // destructor's 36-byte element stride (`mulli r10,count,0x24`). Per the project

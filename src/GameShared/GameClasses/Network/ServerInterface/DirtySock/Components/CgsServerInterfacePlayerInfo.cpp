@@ -18,10 +18,10 @@
 // ===========================================================================
 // CgsNetwork::ServerInterfacePlayerInfo
 //
-// Reconstructed from the X360 ARTIST pseudocode + asm (the spine), the
-// CgsServerInterfacePlayerInfo.h DWARF (declaration shape), and the LegacySrc idioms.
-// Only the 21 functions present in this TU's export are bodied here; the remaining
-// declared members belong to functions not in this export.
+// Reconstructed from the X360 ARTIST pseudocode + asm (the spine) and the
+// CgsServerInterfacePlayerInfo.h DWARF (declaration shape). Only the 21 functions present in this
+// TU's export are bodied here; the remaining declared members belong to functions not in this
+// export.
 //
 // The three per-action tables below (names, lobby request codes, DirtySock-error
 // mappings) hold the console rodata values word for word.

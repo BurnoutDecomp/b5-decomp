@@ -40,7 +40,7 @@
 #include "GameSource/World/EntityModules/RaceCarEntityModule/BrnRaceCarStreamer.h" // BrnWorld::RaceCarStreamer (by value)
 #include "GameSource/World/EntityModules/RaceCarEntityModule/BrnRaceCar.h"         // BrnWorld::RaceCar (by value)
 #include "SDKs/Packages/ICE/ICEController.hpp"   // as in BrnTrafficEntityModule.h: its words (0x820146CC..0x820147CB) stand before the prop and deformation headers
-// LegacySrc has this one in BrnActiveRaceCar.h; ARTIST's replay unity, which sees ActiveRaceCar, runs none of its constants. Its words (0x820147CC..) precede that header's.
+// ARTIST's replay unity, which sees ActiveRaceCar, runs none of its constants. Its words (0x820147CC..) precede that header's.
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnDeformableObject.h"
 #include "GameSource/World/EntityModules/RaceCarEntityModule/BrnActiveRaceCar.h"   // BrnWorld::ActiveRaceCar (by value)
 #include "GameSource/Graphics/BrnCoronaManager.h"   // BrnCoronaManager::BrnSubmissionInterface (SubmitCoronasForRaceCar's 1st arg)

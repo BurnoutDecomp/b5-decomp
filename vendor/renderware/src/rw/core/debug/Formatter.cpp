@@ -1,8 +1,8 @@
 // =====================================================================================
 // rw::core::debug::Formatter -- formatter and interface allocation hooks.
 //
-// Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative. No
-// reference source and no DecFIGS DWARF hints exist for this TU.
+// Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative. No DecFIGS DWARF
+// hints exist for this TU.
 //
 //   rw::core::debug::IFormatter::operator new            @0x82BBCBF0
 //   rw::core::debug::IFormatter::`scalar deleting dtor'  @0x82BBCB50

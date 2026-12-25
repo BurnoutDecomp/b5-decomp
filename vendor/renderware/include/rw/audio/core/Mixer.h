@@ -21,7 +21,7 @@
 //   Mixer::ProcessInputPlugIns            @0x82B6A048 (REAL -- register decode:
 //                                          mixer_voicepath_decode_codex.md)
 //   Mixer::HandleBufferStatusUnavailable  @0x82B69F78 (REAL -- same report)
-// No LegacySrc reference source and no DecFIGS DWARF exist for this TU.
+// No DecFIGS DWARF exists for this TU.
 //
 // The console Mixer is one 0x30080-byte block: 3 x 0x10000 bytes of channel-sample
 // storage (64 channel slots x 256 f32 frames each) followed by a 0x80-byte header at

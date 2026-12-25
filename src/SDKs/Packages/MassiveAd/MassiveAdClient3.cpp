@@ -13,10 +13,9 @@
 // ===========================================================================
 // MassiveAdClient3 -- CMassiveBaseObject + CMassiveListNode.
 //
-// SHAPE and BODIES are both reconstructed from BURNOUT_X360_ARTIST.XEX (there is
-// no reference source / DecFIGS for this vendor middleware). Stores are reproduced
-// member-for-member against the X360 disassembly; see MassiveAdClient3.h for the
-// per-offset layout map.
+// SHAPE and BODIES are both reconstructed from BURNOUT_X360_ARTIST.XEX (there is no DecFIGS for
+// this vendor middleware). Stores are reproduced member-for-member against the X360 disassembly;
+// see MassiveAdClient3.h for the per-offset layout map.
 // ===========================================================================
 
 #include "SDKs/Packages/MassiveAd/MassiveAdClient3Objects.h"

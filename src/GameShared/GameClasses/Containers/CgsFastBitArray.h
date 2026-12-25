@@ -7,20 +7,20 @@
 #include <ppcintrinsics.h>   // _CountLeadingZeros64 (Iterator::operator++)
 
 // CgsContainers::FastBitArray<NUMBITS> -- a fixed-capacity bit set stored as an array of
-// 64-bit fields, with an iterator over its set bits. Member set, names, types and lines from
-// the DecFIGS DWARF (references/DecFIGS/dwarfdump/GameShared/GameClasses/Containers/
+// 64-bit fields, with an iterator over its set bits. Member set, names, types and lines from the
+// DecFIGS DWARF (references/DecFIGS/dwarfdump/GameShared/GameClasses/Containers/
 // CgsFastBitArray.h); the template parameter is an int (DecFIGS mangles every instance
-// FastBitArray<int N>, e.g. ._ZN13CgsContainers12FastBitArrayILi601EE6SetBitEi @0x9702B4);
-// the file's shape and the bodies from the LegacySrc copy of the header, checked against
-// ARTIST, which inlines every member into its callers (no out-of-line copy exists).
+// FastBitArray<int N>, e.g. ._ZN13CgsContainers12FastBitArrayILi601EE6SetBitEi @0x9702B4); the
+// file's shape and the bodies are checked against ARTIST, which inlines every member into its
+// callers (no out-of-line copy exists).
 //
 // SOURCE LINES: ARTIST bakes this header's assert lines into every inlined copy (file string
 // @0x820184D0): 235, 250/251, 282/284, 314/316, 374, 396, 415, 431, 442, 452, 463, 494 (629
 // sites in 115 functions). Each is its DecFIGS DWARF definition line + 3 + the assert's offset
-// inside the body, the offsets of the LegacySrc/DecFIGS bodies (the PS3 out-of-line
-// Iterator::operator++ @0x96CA74 passes 247/248/279/281/311/313 for ARTIST's 250/251/282/284/
-// 314/316). So every definition below sits on its DWARF line + 3. Notes on the evidence for
-// each body follow the namespace.
+// inside the body, the offsets of the DecFIGS bodies (the PS3 out-of-line Iterator::operator++
+// @0x96CA74 passes 247/248/279/281/311/313 for ARTIST's 250/251/282/284/ 314/316). So every
+// definition below sits on its DWARF line + 3. Notes on the evidence for each body follow the
+// namespace.
 
 
 
@@ -605,13 +605,13 @@ FastBitArray<NUMBITS>::GetNextBitSet(int32_t liAfter) const
 } // namespace CgsContainers
 
 // EVIDENCE NOTES (kept below the original lines).
-// - Iterator::operator++ is the LegacySrc body line for line (its asserts at +2/+3/+34/+36/
-//   +66/+68 are ARTIST's 250/251/282/284/314/316), with two changes ARTIST and DecFIGS share:
-//   the source masks are const (DWARF h:92) and the field walk advances liCurrIndex, not
-//   miIndex (ARTIST ChallengeManager::CountCompletedChallenges @0x8233E908 `addi r21,r21,0x40`
-//   on the value later stored to miIndex, while the 316 assert @0x8233E9A4 still compares the
-//   unchanged member; DecFIGS operator++ @0x96CA74 `v13 += 64`). The PS3 __builtin_clzll is
-//   the XDK's _CountLeadingZeros64 (unsigned result: ARTIST compares with cmplw @0x8233E788).
+// - Iterator::operator++ (its asserts at +2/+3/+34/+36/ +66/+68 are ARTIST's
+//   250/251/282/284/314/316), with two changes ARTIST and DecFIGS share: the source masks are const
+//   (DWARF h:92) and the field walk advances liCurrIndex, not miIndex (ARTIST
+//   ChallengeManager::CountCompletedChallenges @0x8233E908 `addi r21,r21,0x40` on the value later
+//   stored to miIndex, while the 316 assert @0x8233E9A4 still compares the unchanged member;
+//   DecFIGS operator++ @0x96CA74 `v13 += 64`). The PS3 __builtin_clzll is the XDK's
+//   _CountLeadingZeros64 (unsigned result: ARTIST compares with cmplw @0x8233E788).
 // - The checks: GetIndex 235 and operator++ 250 "Attempt to get index when out of range\n"
 //   (@0x82023FE0, both bounds: e.g. 0x8273F318/0x8273F320), 251 "No source mask\n"
 //   (@0x82024060), 282/314 "Internal mask has wrapped - expected to find valid bit\n"
@@ -627,6 +627,6 @@ FastBitArray<NUMBITS>::GetNextBitSet(int32_t liAfter) const
 // - The loops count fields in uint64_t (ARTIST cmpldi, e.g. IsZero @0x824F9DA0, SetInverse/
 //   SetAnd @0x8272FAAC/0x8272FAE4); ConstructOrphan masks with KU_BITSINBITFIELDMASK
 //   (TrafficEntityModule::GenerateCrashedVehicleEvents @0x82720674 `clrldi r11,r31,58`).
-// - Iterator() follows LegacySrc (all three members zeroed); no ARTIST site observes it.
+// - Iterator() zeroes all three members; no ARTIST site observes it.
 
 #undef CGS_ARTIST_FASTBITARRAY_FILE

@@ -4,11 +4,10 @@
 // attribute schema). Reconstructed from BURNOUT_X360_ARTIST.XEX:
 //   Attrib::Gen::globalenginedata::globalenginedata @ 0x82696330
 //
-// class-sourced (no LegacySrc partial source / DWARF for this TU) — same generated-ctor
-// pattern as debrisparams/surfacelist/iceanim/worldemitter. The X360 build inlines the
-// generated accessor / `using Instance::…` API away, so the constructor is the only
-// globalenginedata function in the ledger (minimal X360-faithful recon). Derives from
-// Attrib::Instance.
+// class-sourced (no DWARF for this TU) — same generated-ctor pattern as
+// debrisparams/surfacelist/iceanim/worldemitter. The X360 build inlines the generated accessor /
+// `using Instance::…` API away, so the constructor is the only globalenginedata function in the
+// ledger (minimal X360-faithful recon). Derives from Attrib::Instance.
 //
 // Referenced by BrnSound::Logic::Brn3DEffectControl::mEngineDataAtrib
 // (GameSource/Sound/Module/LogicModule/Brn3DEffectControl.h), which currently models

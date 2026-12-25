@@ -19,8 +19,8 @@
 //      and writes FIVE floats per vertex (see BrnSkyDomeManager.cpp).
 //   2. The DecFIGS DWARF (GameSource/Graphics/ImmediateMode/BrnSkyDomeVertex.h:41-44) names the
 //      two members `Vector3 mDirection` + `Vector2U_32 mDistances` -- 12 + 8 bytes.
-//   3. The LegacySrc FillVertexDescriptorParameters sets element[1]'s format to VERTEXFORMAT_FLOAT2
-//      and its type to ELEMENTTYPE_TEX0, at offset sizeof(float3).
+//   3. FillVertexDescriptorParameters sets element[1]'s format to VERTEXFORMAT_FLOAT2 and its type
+//      to ELEMENTTYPE_TEX0, at offset sizeof(float3).
 //   4. The sky-dome vertex shader takes its input as
 //         float3 direction : POSITION;   float2 distanceAndLength : TEXCOORD0;
 //

@@ -36,11 +36,10 @@
 #include "GameShared/GameClasses/RenderWare/Math/RwMathVectorTemplates.h"  // rw::math::fpu::Matrix44_64 (DWARF matrix44.h:339)
 #include "rw/math/fpu/constants.h"                                   // rw::math::fpu::HALF_PI
 
-// The camera defaults: file-scope constants of this header (DWARF CgsCamera.h:26-36, internal
-// linkage; the reference header :20-31 spells them `static const float32_t`). Initialised from an
-// expression or another constant, so each including TU that reads one holds its own .data copy:
-// CgsCamera's KF_DEFAULT_FOVHORIZONTAL / KF_DEFAULT_ASPECTRATIO at 0x82F30FD4 / 0x82F30FD8 (read by
-// the reset thunk 0x827F94F8..0x827F9504), the widescreen aspect at 0x82F30FD0 and in
+// The camera defaults: file-scope constants of this header (DWARF CgsCamera.h:26-36, internal linkage).
+// Initialised from an expression or another constant, so each including TU that reads one holds its own
+// .data copy: CgsCamera's KF_DEFAULT_FOVHORIZONTAL / KF_DEFAULT_ASPECTRATIO at 0x82F30FD4 / 0x82F30FD8
+// (read by the reset thunk 0x827F94F8..0x827F9504), the widescreen aspect at 0x82F30FD0 and in
 // MainMapComponent::SetZoom's TU at 0x82F25AD4; the literal near/far planes sit in .rdata 0x820D1704/08.
 static const f32 KF_ASPECTRATIO_WIDESCREEN = ( 16.0f / 9.0f );
 static const f32 KF_ASPECTRATIO_STANDARD = ( 4.0f / 3.0f );
@@ -182,8 +181,7 @@ namespace CgsGraphics
         //                         0x827B41EC  bl   UpdatePerspectiveProjectionMatrix
         // 0x158 / 0x15C / 0x160 == m_aspectRatio / m_nearClipPlane / m_farClipPlane. The store ORDER is the
         // asm's, not a guess: each stfs sits AFTER the preceding `bl`, and a store cannot be
-        // scheduled across a call that may read it. The LegacySrc CgsCamera.h bodies
-        // (rung 3, style only) are these three verbatim, which is the independent check.
+        // scheduled across a call that may read it.
         // SetAspectRatio re-runs SetFovHorizontal because the VERTICAL fov is derived from the
         // aspect (SetFovHorizontal: fovV = 2*atan(tanHalfH / m_aspectRatio)); the trailing
         // UpdatePerspectiveProjectionMatrix is redundant with SetFovHorizontal's own tail call

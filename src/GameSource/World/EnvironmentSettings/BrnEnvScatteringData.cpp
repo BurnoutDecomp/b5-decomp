@@ -87,11 +87,10 @@ void ScatteringData::Construct()
 // == A0*wA0 + A1*wA1 + B0*wB0 + B1*wB1 (only the first addition's operand order is
 // reassociated, and IEEE addition is commutative, so the result is bit-identical).
 //
-// PARAMETER ORDER COMES FROM THE ASM, not the pseudocode: a float argument skips
-// its GPR slot on PPC, so r3=this, r4=A0 with f1=wA0, r6=A1/f2, r8=B0/f3,
-// r10=B1/f4 -- the interleaved (value, weight) list that the DWARF
-// (SharedClasses/World/BrnEnvironmentData.h, ScatteringData::SetToBlend 4-way),
-// the LegacySrc header and the committed CloudsData 4-way all declare.
+// PARAMETER ORDER COMES FROM THE ASM, not the pseudocode: a float argument skips its GPR slot on
+// PPC, so r3=this, r4=A0 with f1=wA0, r6=A1/f2, r8=B0/f3, r10=B1/f4 -- the interleaved (value,
+// weight) list that the DWARF (SharedClasses/World/BrnEnvironmentData.h, ScatteringData::SetToBlend
+// 4-way) and the committed CloudsData 4-way both declare.
 // ---------------------------------------------------------------------------
 void ScatteringData::SetToBlend( const ScatteringData& lValueA0, float lfWeightA0,
                                  const ScatteringData& lValueA1, float lfWeightA1,

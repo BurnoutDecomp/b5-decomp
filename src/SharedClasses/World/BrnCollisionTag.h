@@ -57,8 +57,8 @@ namespace BrnWorld
             mu16MaterialTag = KU_COLLISION_MASK_TOP_BIT;
             mu16GroupTag    = 0xFFFF;
         }
-        // LegacySrc BrnCollisionTag.h uses material then group. ARTIST 825D6CDC and
-        // 825D6CE0 store the material at +2 and the group at +0.
+        // Material then group. ARTIST 825D6CDC and 825D6CE0 store the material at +2 and the group
+        // at +0.
         void Construct(u16 lu16Material, u16 lu16Group)
         {
             mu16MaterialTag = lu16Material;
@@ -82,7 +82,7 @@ namespace BrnWorld
             const u16 lu16SurfaceIdShifted = (mu16MaterialTag & KU_COLLISION_MASK_SURFACE_ID) >> 4;   // DWARF :269
             return static_cast<u8>(lu16SurfaceIdShifted);
         }
-        // :146; 822D8E7C. LegacySrc body.
+        // :146; 822D8E7C.
         bool IsDrivable() const
         {
             if (mu16MaterialTag & KU_COLLISION_FLAG_DRIVEABLE)
@@ -91,7 +91,7 @@ namespace BrnWorld
             }
             return false;
         }
-        // :149. Header-inline (ARTIST has no out-of-line copy); LegacySrc body.
+        // :149. Header-inline (ARTIST has no out-of-line copy).
         bool IsFatal() const
         {
             if (mu16MaterialTag & KU_COLLISION_FLAG_FATAL)

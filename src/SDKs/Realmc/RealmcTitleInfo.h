@@ -13,10 +13,9 @@
 //     RealmcIface::TitleInfo::TitleInfo  @ 0x82B51B78   (copy ctor)
 //     RealmcIface::TitleInfo::Empty      @ 0x82B51B88   (singleton accessor)
 //
-// There is no LegacySrc reference source and no DWARF for this TU, so the SHAPE below
-// is reconstructed purely from the X360 pseudocode + asm. `Realmc` is a vendor
-// library boundary, so its identifiers (RealmcIface, TitleInfo) are preserved
-// verbatim per the naming convention.
+// There is no DWARF for this TU, so the SHAPE below is reconstructed purely from the X360
+// pseudocode + asm. `Realmc` is a vendor library boundary, so its identifiers (RealmcIface,
+// TitleInfo) are preserved verbatim per the naming convention.
 //
 // LAYOUT (from asm):
 //

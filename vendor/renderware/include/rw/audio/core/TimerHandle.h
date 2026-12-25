@@ -4,9 +4,8 @@
 // rw::audio::core::TimerHandle -- a named profiling/measurement timer record.
 //
 // EARenderWare "rwaudio". Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm
-// of TimerHandle::TimerHandle @0x82B6BEA8 is authoritative. There is NO matching TU in
-// the the LegacySrc reference and no DecFIGS DWARF for this type, so every offset below is
-// grounded directly in the disassembly of the bodied constructor.
+// of TimerHandle::TimerHandle @0x82B6BEA8 is authoritative. There is NO DecFIGS DWARF for this
+// type, so every offset below is grounded directly in the disassembly of the bodied constructor.
 //
 // The constructor is invoked by many rwaudio plug-in/instance constructors
 // (PlugIn::Initialize<>, Delay, ReverbModel1, PacketPlayer, AiffWriter, Snd9Service, ...)

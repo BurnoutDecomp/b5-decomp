@@ -228,9 +228,9 @@ namespace CgsNetwork
         StartAction(E_ACTION_DOWNLOADING_GAME_NEWS, GetGameNewsCallback);
     }
 
-    // No standalone X360 body in the milestone func set; reconstructed from the LegacySrc
-    // declaration. Parses the already-downloaded "conf" config record directly (no lobby
-    // round-trip) into the registered memory addresses. NOT asm-verified.
+    // No standalone X360 body in the milestone func set. Parses the already-downloaded "conf"
+    // config record directly (no lobby round-trip) into the registered memory addresses. NOT
+    // asm-verified.
     void ServerInterfaceDownloadableConfig::GetConfigurationDataFromConf(
         DataIDToMemoryAddr* lpaDataIDToMemAddrs,
         int32_t liSize)

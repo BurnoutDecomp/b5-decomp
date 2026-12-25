@@ -269,8 +269,8 @@ namespace
         // 0xFF14B414 stored to 0x82FAE270) and passes 370.0f (0x820298E0) / 870.0f (0x8202E80C) as x, 70.0f (0x820051BC)
         // as y and 30.0f (0x82029F30) as the size.
         static const rw::RGBA KU_INFO_TEXT_COLOUR(20, 180, 20, 255);
-        // DWARF says only const; static follows the colour above and LegacySrc's function-scope constants. ARTIST loads the
-        // unity's shared 30.0f literal (0x82029F30) at 0x8236CA0C / 0x8236CA80.
+        // DWARF says only const; static follows the colour above. ARTIST loads the unity's shared 30.0f literal
+        // (0x82029F30) at 0x8236CA0C / 0x8236CA80.
         static const f32 KF_TEXT_SIZE = 30.0f;
         f32 lfTextXPos = 370.0f;
         f32 lfTextYPos = 70.0f;      // 70.0f @0x820051BC (ARTIST 0x8236C9C4)

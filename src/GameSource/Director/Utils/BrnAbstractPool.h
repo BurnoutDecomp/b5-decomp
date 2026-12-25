@@ -90,11 +90,10 @@ protected:
     }
 };
 
-// Fixed-capacity typed object pool, modelled on the LegacySrc BrnAbstractPool.h template
-// but updated to the SHIPPED X360 shape: it derives the IAbstractPoolFreeObject interface
-// (so a handed-out AbstractPoolVoidHandle can free its slot back through FreeObject) and
-// AllocateVoid<T> returns the four-word AbstractPoolVoidHandle (object, free-interface,
-// index, size) rather than the old nested VoidHandle.
+// Fixed-capacity typed object pool in the SHIPPED X360 shape: it derives the
+// IAbstractPoolFreeObject interface (so a handed-out AbstractPoolVoidHandle can free its slot back
+// through FreeObject) and AllocateVoid<T> returns the four-word AbstractPoolVoidHandle (object,
+// free-interface, index, size) rather than the old nested VoidHandle.
 //
 // Storage is one CgsContainers::ObjectPool of `num_buckets` buckets, each bucket a
 // `unit_type[units_in_bucket]` blob big enough to hold the largest object the pool stores.
@@ -153,7 +152,7 @@ public:
     {
         // A compile-time-true condition, so ARTIST's AllocateVoid<T> keeps no copy of it (0x82214864 holds only the
         // line-170 assert). Its line is 163: DWARF declares AllocateVoid at :161 and the two asserts sit seven lines
-        // apart (LegacySrc BrnAbstractPool.h:109 / :116), with ARTIST's out-of-space assert on :170.
+        // apart, with ARTIST's out-of-space assert on :170.
         CGS_ASSERT_AT(sizeof(Bucket) >= sizeof(T), "AbstractPool : object is too large", "..\\..\\..\\GameSource\\Director/Utils/BrnAbstractPool.h", 163);
 
         const IndexType liIndex = mObjectPool.AllocateObject();

@@ -16,11 +16,10 @@
 //
 // SHAPE SOURCES (the asm arbitrates):
 //
-// 1. The reference LegacySrc BrnTrafficCarStreamer.h/.cpp carry this class in full: member list,
-//    member order, the two enums, both constants, and every body.
-// 2. The X360 ARTIST asm confirms that member order byte for byte. progress/identity.json holds
+// 1.
+// 2. The X360 ARTIST asm confirms the member order byte for byte. progress/identity.json holds
 //    fourteen TrafficCarStreamer symbols, and every one addresses the members at fixed
-//    displacements off `this` that tile over the reference's declaration order with no slack:
+//    displacements off `this` that tile over the declaration order with no slack:
 //
 //      console  size   member                         attested by
 //      -------  -----  -----------------------------  -------------------------------
@@ -67,8 +66,7 @@
 //
 // SHIP-vs-REFERENCE DIVERGENCES (the asm wins; each is marked at its member or method):
 //   * Update gained two parameters, `( const u8* lpauOverrideBonusAssets, u32
-//     luNumBonusAssets )`. The reference's Update() takes none and derives the bonus set from the
-//     rendering history.
+//     luNumBonusAssets )`. The bonus set is derived from the rendering history.
 //   * GetBonusAssets @0x8274F8C0 is ship-only, and is the producer that feeds that override
 //     list back in through the new parameters.
 //   * The constant is KU_MAX_BONUS_STREAMED_ASSETS in ship (the assert strings say so); the
@@ -102,9 +100,8 @@ class TrafficCarStreamer : public BrnWorld::BaseStreamer< KU_MAX_VEHICLE_ASSETS 
 public:
     // ---- lifecycle ---------------------------------------------------------
 
-    // @0x827539A0 -- EXPORT HOLE (no .ida-exports JSON for this address). Body
-    // from the reference, with the base call adapted to the ship's 4-parameter
-    // BaseStreamer<N>::Construct. See the .cpp for the full FLAG.
+    // @0x827539A0 -- EXPORT HOLE (no .ida-exports JSON for this address). The base call is adapted
+    // to the ship's 4-parameter BaseStreamer<N>::Construct. See the .cpp for the full FLAG.
     void Construct();
 
     // @0x8274F690 -- `*(this + 12280) = 0`, i.e. muNumAssets = 0. Nothing else.
@@ -129,7 +126,7 @@ public:
     // @0x8274F740. Rebuild the base streamer's target list from the flags and pump the base.
     // Ship signature, from the asm (r4 = list pointer, r5 = count): the sole call site,
     // TrafficEntityModule::UpdateStreaming @0x82748848, passes `Update( v4, v12, v6 )` with v12
-    // either 0 or a byte list and v6 its length. The reference's Update() has no parameters.
+    // either 0 or a byte list and v6 its length.
     void Update( const u8* lpauOverrideBonusAssets = 0, u32 luNumBonusAssets = 0 );
 
     // @0x8274F8C0, ship-only. Collect the indices of the assets currently flagged BONUS into
@@ -161,8 +158,8 @@ public:
     // @0x8271D678 -- the same for slot 1.
     inline const BrnWheel::GraphicsSpec* GetWheelGraphicsSpec( u32 luAssetId ) const;
 
-    // @0x82706300 -- EXPORT HOLE. Body from the reference; corroborated by Update's
-    // own `history >>= 1` ageing of the same word (see the .cpp).
+    // @0x82706300 -- EXPORT HOLE. Corroborated by Update's own `history >>= 1` ageing of the same
+    // word (see the .cpp).
     inline void NotifyAssetRenderedThisFrame( u32 luAssetId );
 
     // Never called. Pins ONLY what is true on both platforms: the three
@@ -366,11 +363,10 @@ TrafficCarStreamer::GetWheelGraphicsSpec( u32 luAssetId ) const
 
 
 // -----------------------------------------------------------------------------
-// @0x82706300 -- export hole (no .ida-exports JSON). Body from the reference
-// (BrnTrafficCarStreamer.h:284), corroborated by the exported consumer: Update
-// @0x8274F740 reads the same 64-bit word at this+9080+8*asset, shifts it right by one,
-// and treats a non-zero result as "rendered recently, keep it resident as a bonus".
-// A producer setting the top bit is what makes that ageing shift meaningful.
+// @0x82706300 -- export hole (no .ida-exports JSON). Corroborated by the exported consumer: Update
+// @0x8274F740 reads the same 64-bit word at this+9080+8*asset, shifts it right by one, and treats a
+// non-zero result as "rendered recently, keep it resident as a bonus". A producer setting the top
+// bit is what makes that ageing shift meaningful.
 // -----------------------------------------------------------------------------
 inline void
 TrafficCarStreamer::NotifyAssetRenderedThisFrame( u32 luAssetId )

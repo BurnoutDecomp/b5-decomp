@@ -13,8 +13,8 @@
 // Microsoft-XDK-style C-prefixed class, so the identifier CCriticalSection is
 // kept verbatim per the naming convention's external/platform-API carve-out.
 //
-// There is no reference source and no DWARF for this TU, so the SHAPE is
-// reconstructed purely from the X360 asm of the scalar deleting destructor:
+// There is no DWARF for this TU, so the SHAPE is reconstructed purely from the X360 asm of the
+// scalar deleting destructor:
 //
 //   CCriticalSection::`scalar deleting destructor' @ 0x8297D9E0:
 //       *this = &off_8210BC20;             // stw r11, 0(r31)  -- reset vtable

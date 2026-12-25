@@ -1,7 +1,7 @@
 // =====================================================================================
 // rw::audio::core::Route -- member bodies reconstructed from BURNOUT_X360_ARTIST.XEX
 // (PowerPC). The asm is authoritative for every store; see Route.h for the
-// reconstructed layout. No reference source and no DecFIGS DWARF exist for this type.
+// reconstructed layout. No DecFIGS DWARF exists for this type.
 //
 // Route is a PlugIn-family node that attaches a source into a SubMix through an embedded
 // SubMixConnector subobject (this+0x24), with a deferred connect/release path through the

@@ -43,7 +43,6 @@ struct ClusterParams
     u8 mSurfaceIdSize;
 };
 
-// LegacySrc rwccore.h:4121 and the GetTriangleCount switch at :4972.
 enum UnitTypeAndFlags
 {
     UNITTYPE_QUAD = 2,
@@ -56,7 +55,7 @@ enum UnitTypeAndFlags
 
 struct CGS_ALIGN(16) ClusteredMeshCluster
 {
-    // DecFIGS clusteredmeshcluster.h:132-146 and LegacySrc rwccore.h:4165-4194.
+    // DecFIGS clusteredmeshcluster.h:132-146.
     enum
     {
         VERTICES_UNCOMPRESSED = 0,

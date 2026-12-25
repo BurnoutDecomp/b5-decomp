@@ -16,7 +16,7 @@
 //
 // ==================================================================================================
 // LAYOUT CORRECTED 2026-08-15 (step-3 vignette/dof/raster wave). The previous revision of this header
-// was a store-map GUESS ("No DWARF/reference source models the class body") and it was wrong in four ways.
+// was a store-map GUESS and it was wrong in four ways.
 // The DecFIGS DWARF DOES model it --
 //   references/DecFIGS/dwarfdump/SDKs/RenderEngineClub/MAIN/components/include/postfx/rwgpfxvignette.h
 // -- and every one of its offsets is now double-attested against the X360 ARTIST asm:

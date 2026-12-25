@@ -8,8 +8,7 @@
 // and vertex 2 (the opposite corner, for the V2-V0 extent), so each quad is a
 // box spanning V0..V2.
 //
-// RECONSTRUCTION (from the X360 asm; there is no LegacySrc source and no
-// ICEWidgetWideScrMarker DWARF):
+// RECONSTRUCTION (from the X360 asm; there is no ICEWidgetWideScrMarker DWARF):
 //
 //   * NO `this` ACCESS -- the Render body never dereferences r3(`this`); every
 //     coordinate and the colour is an inline rodata constant. The only

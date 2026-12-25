@@ -5,11 +5,11 @@
 //   Attrib::Gen::languagestreamconfiguration::languagestreamconfiguration @ 0x8269C910
 //   Attrib::Gen::languagestreamconfiguration::ContentSpecs                @ 0x82686D80
 //
-// class-sourced (no LegacySrc partial source for this TU; the AttribSys runtime shapes are
-// DWARF-attested in attribsys.h) — same generated-ctor pattern as debrisparams/surfacelist.
-// The X360 build inlines the generated accessor / `using` API away, so the constructor and
-// the ContentSpecs array-data accessor are the only languagestreamconfiguration functions
-// in this ledger slice (minimal X360-faithful recon). Derives from Attrib::Instance.
+// class-sourced (the AttribSys runtime shapes are DWARF-attested in attribsys.h) — same
+// generated-ctor pattern as debrisparams/surfacelist. The X360 build inlines the generated accessor
+// / `using` API away, so the constructor and the ContentSpecs array-data accessor are the only
+// languagestreamconfiguration functions in this ledger slice (minimal X360-faithful recon). Derives
+// from Attrib::Instance.
 //
 // ARTIST 0x8269C93C constructs the full class key 0xE0E111DBD50CC1F0.
 #include "GameSource/AttribSys/Generated/attrib_findcollection.h"   // Attrib::FindCollection

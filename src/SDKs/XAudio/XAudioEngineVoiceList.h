@@ -14,8 +14,7 @@
 // needs. `XAUDIO` is an external middleware boundary, so its identifiers are
 // preserved verbatim per the naming convention.
 //
-// There is no reference source and no DWARF for this TU; the PowerPC asm of
-// SwapActiveLists @0x82C2DC50 is authoritative.
+// There is no DWARF for this TU; the PowerPC asm of SwapActiveLists @0x82C2DC50 is authoritative.
 // ===========================================================================
 
 #include "types.hpp"

@@ -14,8 +14,8 @@
 // rw::audio::core::TimerHandle is embedded (+0x24) for that timer registration.
 //
 // EARenderWare "rwaudio". Reconstructed from BURNOUT_X360_ARTIST.XEX (PowerPC); the asm is
-// authoritative for every member offset and every store. There is NO matching LegacySrc reference
-// source or DecFIGS DWARF for this type. ARTIST attests the offsets below, and the
+// authoritative for every member offset and every store. There is NO matching
+// DecFIGS DWARF for this type. ARTIST attests the offsets below, and the
 // X360 audio MAP attests the timer callback signature.
 //   CreateInstance                @0x82B9D488
 //   EventEvent                    @0x82BA5448
@@ -31,8 +31,8 @@
 //
 // Lowercase rw::audio:: namespaces match the third-party middleware API (per
 // CXX_NAMING_CONVENTIONS: lowercase namespaces are acceptable for matching a
-// third-party/legacy API). The native base layout comes from PlugIn. LegacySrc
-// aiffwriter.h declares the inheritance and two event overrides, corroborated
+// third-party/legacy API). The native base layout comes from PlugIn. The
+// inheritance and two event overrides are corroborated
 // by the ARTIST table at 0x8217F308.
 //   +0x24  mTimerHandle        (embedded TimerHandle; timer registration)
 //   +0x3C  mpFile              (open output FILE*, 0 when not recording)

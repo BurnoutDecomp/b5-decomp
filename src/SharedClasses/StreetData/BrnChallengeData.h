@@ -16,8 +16,7 @@
 //
 // Layout (DWARF SharedClasses/StreetData/BrnChallengeData.h; version-5 + X360 binary
 // authoritative): ChallengeData == 24 bytes (mDirty @+0, mValidScores @+8, mScoreList @+16).
-// ScoreType has 2 entries (TIME=0, CRASH=1, COUNT=2) -- X360-authoritative over the
-// LegacySrc reference's 5-entry enum.
+// ScoreType has 2 entries (TIME=0, CRASH=1, COUNT=2) -- X360-authoritative over a 5-entry enum.
 // =============================================================================
 
 namespace CgsContainers

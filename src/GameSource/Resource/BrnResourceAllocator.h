@@ -204,8 +204,8 @@ private:
     static DefaultLinearAllocator mInitialDefaultAllocator;
 };
 
-// DecFIGS BrnResourceAllocator.h:387 and LegacySrc:292 define this inline.
-// ARTIST BrnRendererModule::Release materialises the wrapper at 0x823FBD40.
+// DecFIGS BrnResourceAllocator.h:387 defines this inline. ARTIST BrnRendererModule::Release
+// materialises the wrapper at 0x823FBD40.
 inline LinearResourceAllocator* GetGraphicsAllocator()
 {
     return &Allocators::mGlobalGraphicsAllocator;
@@ -229,8 +229,8 @@ inline LinearResourceAllocator* GetEmbeddedTextureAllocator()
     return &Allocators::mEmbeddedTextureAllocator;
 }
 
-// LegacySrc BrnResourceAllocator.h:278 defines this inline. ARTIST Prepare
-// inlines both checks, and 0x823A7CB8 is the retained out-of-line entry.
+// Defined inline. ARTIST Prepare inlines both checks, and 0x823A7CB8 is the retained out-of-line
+// entry.
 inline HeapResourceAllocator* GetDebugAllocator()
 {
     if (!Allocators::mpInternalDebugAllocator)

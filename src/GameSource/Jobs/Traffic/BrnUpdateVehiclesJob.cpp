@@ -1,11 +1,11 @@
 // GameSource/Jobs/Traffic/UpdateVehiclesJob.cpp -- BrnTraffic::UpdateVehiclesJob, everything
 // except MoveToTarget (which owns BrnUpdateVehiclesJob_MoveToTarget.cpp).
 //
-// Reconstructed from BURNOUT_X360_ARTIST.XEX. The class is absent from the DecFIGS DWARF, so
-// the LegacySrc reference's TrafficEntityModule::UpdateVehicles_* family is the structural key and
-// the asm decides every divergence. Every member offset comes from the raw assembly listing,
-// never from the pseudocode (Hex-Rays renders this class's member reads in two incompatible
-// index forms inside MoveToNextVehicle alone).
+// Reconstructed from BURNOUT_X360_ARTIST.XEX. The class is absent from the DecFIGS DWARF, so the
+// TrafficEntityModule::UpdateVehicles_* family is the structural key and the asm decides every
+// divergence. Every member offset comes from the raw assembly listing, never from the pseudocode
+// (Hex-Rays renders this class's member reads in two incompatible index forms inside
+// MoveToNextVehicle alone).
 //
 // PARTIAL. Gated legs, each with its blocker:
 //   UpdateEffects                                          @0x8291A8C0  EXPORT HOLE
@@ -393,8 +393,7 @@ void UpdateVehiclesJob::Execute(UpdateVehiclesJobParams* lpParams, void* /*lpWor
 // Per-vehicle driving
 // ---------------------------------------------------------------------------------------
 
-// @0x8291D810 (:633/:634). The per-vehicle body the reference spells inline inside
-// TrafficEntityModule::UpdateVehicles (BrnTrafficEntityModule.cpp:7030..:7200).
+// @0x8291D810 (:633/:634). The per-vehicle body inside TrafficEntityModule::UpdateVehicles.
 void UpdateVehiclesJob::UpdateVehicle()
 {
     Vehicle* lpVehicle = GetCurrentVehicle();
@@ -570,8 +569,8 @@ bool UpdateVehiclesJob::FindInterestingRaceCar(Vector3& lrOutPosition,
 // BrnTrafficEntityModule.cpp:7407. Ship divergences, all asm-attested:
 //  - the lane-centring weight comes from Vehicle::GetSpeed() * 0.125 clamped to [0,1]; the
 //    reference's Section::mfSpeed reciprocal is gone (the ship calls no Get{Hull,Section}).
-//  - a LEFT neighbour biases the centre line NEGATIVE and a RIGHT one positive
-//    (0x8291A7C4 vxor of the sign mask on the left arm); the reference has the opposite sign.
+//  - a LEFT neighbour biases the centre line NEGATIVE and a RIGHT one positive (0x8291A7C4 vxor of
+//    the sign mask on the left arm).
 //  - a partial update returns the raw swerved lane offset with no centring at all.
 void UpdateVehiclesJob::CalcTargetPos(VecFloat lfSwerve, Vector3& lrOutTargetPos,
                                       bool lbPartialUpdate) const
@@ -875,8 +874,7 @@ void UpdateVehiclesJob::ProcessSwervingRules(VecFloat* lpafOutputs,
     lpafOutputs[1] = VecFloat(lfRule1 - lfCrashSlider);
 }
 
-// @0x8291CF18 (:826..:928). The ship fuzzy swerve controller. The LegacySrc twin
-// (BrnTrafficEntityModule.cpp:7354) is a 43-line predecessor and only names the outer shape.
+// @0x8291CF18 (:826..:928). The ship fuzzy swerve controller.
 //
 // PARTIAL -- one gated leg:
 //   FLAG the predicted-intersection refinement @0x8291D644. It calls

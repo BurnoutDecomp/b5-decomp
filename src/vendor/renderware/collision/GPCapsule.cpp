@@ -11,13 +11,11 @@
 //   GPCapsule::GetInterval        @ 0x82BAFB68   (VolumeMethods +0xA8)
 //   GPCapsule::GetIntervals       @ 0x82BAFC10   (VolumeMethods +0xAC)
 //
-// Canonical declarations LegacySrc rwccore.h / DWARF volume.h:371-377
-// (non-static const members on PS3); reconstructed as static plain-function
-// callbacks matching the committed GPInstance::VolumeMethods typedefs per the
-// X360 delta note in GPInstance.hpp. The GP capsule core is the axis segment
-// [centre - h*axis, centre + h*axis] (centre = mPos, axis =
-// mEdgeDirections[0], h = mDimensions.x == the canonical HalfHeight()); the
-// radius rides in mFatness and is applied by the callers.
+// Canonical declarations DWARF volume.h:371-377 (non-static const members on PS3); reconstructed as
+// static plain-function callbacks matching the committed GPInstance::VolumeMethods typedefs per the
+// X360 delta note in GPInstance.hpp. The GP capsule core is the axis segment [centre - h*axis,
+// centre + h*axis] (centre = mPos, axis = mEdgeDirections[0], h = mDimensions.x == the canonical
+// HalfHeight()); the radius rides in mFatness and is applied by the callers.
 //
 // GPCapsule::GetBBox exists in the binary at another address outside this TU
 // and is not homed here.

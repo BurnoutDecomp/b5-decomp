@@ -91,9 +91,9 @@ struct AptCharacter
     // hook; the imported-sub-character resolution path is deferred (see the .cpp).
     void render(AptRenderingContext* pCtx, AptMaskRenderOperation eOp, int nTick);
 
-    // The reference's AptCharacter::GetBoundingRect (AptCharacter.cpp:434): a shape / static-text character expands the
-    // accumulator by its authored bounds. ARTIST keeps no out-of-line copy (AptCIH::GetBoundingRect 0x82AE2B30 expands
-    // the type 1 / type 10 test at 0x82AE2BF4..0x82AE2C3C), so the unity inlines it from this definition.
+    // AptCharacter::GetBoundingRect: a shape / static-text character expands the accumulator by its authored bounds.
+    // ARTIST keeps no out-of-line copy (AptCIH::GetBoundingRect 0x82AE2B30 expands the type 1 / type 10 test at
+    // 0x82AE2BF4..0x82AE2C3C), so the unity inlines it from this definition.
     void GetBoundingRect(AptRenderingContext* pRenderingContext, const struct AptMatrix* pMatrix, struct AptRect* pRect) const;
 };
 

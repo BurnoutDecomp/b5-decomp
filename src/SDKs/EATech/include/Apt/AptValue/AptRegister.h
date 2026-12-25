@@ -4,7 +4,7 @@
 // EATech Apt (ActionScript / Flash player) -- AptRegister: the AS interpreter
 // register value slot.
 //
-// SHAPE from the LegacySrc reference value-type family (the AptValueNoGC leaves --
+// SHAPE from the value-type family (the AptValueNoGC leaves --
 // AptBoolean/AptFloat/AptInteger/AptNone) + the X360 ARTIST.XEX bodies this TU
 // owns:
 //     AptRegister::AptRegister                  @ 0x82AE5F38

@@ -1,9 +1,9 @@
 // ===========================================================================
 // RealmcIface::MemcardInterface -- reconstructed from BURNOUT_X360_ARTIST.XEX.
 //
-// No reference source / no DWARF: SHAPE and BODIES both come from the X360 asm. See
-// RealmcMemcardInterface.h for the vtable/slot layout. The CreateInstance factory
-// sits with the concrete implementation in RealmcMemcardInterfaceImpl.cpp.
+// No DWARF: SHAPE and BODIES both come from the X360 asm. See RealmcMemcardInterface.h for the
+// vtable/slot layout. The CreateInstance factory sits with the concrete implementation in
+// RealmcMemcardInterfaceImpl.cpp.
 // ===========================================================================
 
 #include "SDKs/Realmc/RealmcMemcardInterface.h"

@@ -2,9 +2,9 @@
 
 #include "types.hpp"
 
-// DecFIGS CgsNonConstructedClassContainer.h:36 and the LegacySrc header describe
-// a 16-aligned byte array with typed access. ARTIST 0x825A312C copies the entire
-// InAddRigidBody event, including this unconstructed payload, as storage.
+// DecFIGS CgsNonConstructedClassContainer.h:36 describes a 16-aligned byte array with typed access.
+// ARTIST 0x825A312C copies the entire InAddRigidBody event, including this unconstructed payload,
+// as storage.
 template <class T>
 class NonConstructedClassContainer
 {

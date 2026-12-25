@@ -33,12 +33,11 @@
 // FLAG (un-homed leaf members): the X360 ctor additionally zero-inits a set of LEAF
 // scalar members (two f32 @ +0x1C/+0x20, two s16 @ +0x10/+0x12, word/byte fields @
 // +0x08/+0x0C/+0x30/+0x34, and the trailing +0x18C word / +0x190 byte / +0x191 byte
-// past the VoiceWrapper array). Their names/types are un-homed (no DWARF, no
-// LegacySrc source) -- DECLARATION-ONLY, deferred to the layout recon slice. NOT
-// fabricated as named fields here. The committed VoiceWrapper minimal home is a
-// size-1 shell, so the [4] array does NOT yet reproduce the 0x50-byte per-element
-// stride; that is DEFERRED with the rest of the VoiceWrapper layout. Element COUNT
-// (4) and construction COUNT/ORDER are attested here.
+// past the VoiceWrapper array). Their names/types are un-homed (no DWARF) -- DECLARATION-ONLY,
+// deferred to the layout recon slice. NOT fabricated as named fields here. The committed
+// VoiceWrapper minimal home is a size-1 shell, so the [4] array does NOT yet reproduce the
+// 0x50-byte per-element stride; that is DEFERRED with the rest of the VoiceWrapper layout. Element
+// COUNT (4) and construction COUNT/ORDER are attested here.
 //
 // LAYOUT NOTE (X360 32-bit vs host 64-bit): members are pinned BY NAME + SEQUENCE;
 // absolute offsets are NOT static_asserted across pointer members on the 64-bit host.
@@ -172,9 +171,8 @@ struct FxEffect : public BrnEffectObject
 
     // FLAG: the ctor additionally zero-inits un-homed LEAF scalar members at
     // +0x08/+0x0C/+0x10/+0x12/+0x1C/+0x20/+0x30(byte)/+0x34 (pre-array) and
-    // +0x18C(word)/+0x190(byte)/+0x191(byte) (post-array). Names/types un-homed
-    // (no DWARF, no LegacySrc source) -- DECLARATION-ONLY, deferred to the layout
-    // recon slice. NOT fabricated as named fields here.
+    // +0x18C(word)/+0x190(byte)/+0x191(byte) (post-array). Names/types un-homed (no DWARF) --
+    // DECLARATION-ONLY, deferred to the layout recon slice. NOT fabricated as named fields here.
 };
 
 } // namespace Logic

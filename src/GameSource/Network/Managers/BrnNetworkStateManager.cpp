@@ -971,8 +971,8 @@ namespace BrnNetwork
         const s32 KI_CONNAPI_CONTROL_MANGLE = 'mngl';
 
         // ---- GUI event payload values ------------------------------------------------------
-        // The committed GUI event types for these ids are opaque byte records; the values are
-        // the reference enumerators of the payload word.
+        // The committed GUI event types for these ids are opaque byte records; the values are the
+        // enumerators of the payload word.
 
         // GuiEventNetworkLaunched::ELaunchedStatus.
         const s32 KI_LAUNCHED_STATUS_SUCCESS = 0;

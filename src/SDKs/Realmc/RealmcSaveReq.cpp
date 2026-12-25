@@ -5,8 +5,8 @@
 // ===========================================================================
 // RealmcIface::SaveReq -- reconstructed from BURNOUT_X360_ARTIST.XEX.
 //
-// No reference source / no DWARF: SHAPE and BODY both come from the X360 asm. See
-// RealmcSaveReq.h for the layout and the params-copy helper.
+// No DWARF: SHAPE and BODY both come from the X360 asm. See RealmcSaveReq.h for the layout and the
+// params-copy helper.
 //
 // The 32-byte head copy length is pinned to sizeof(maHead) so the host build
 // stays self-consistent while reproducing the X360's 0x20-byte memcpy exactly.

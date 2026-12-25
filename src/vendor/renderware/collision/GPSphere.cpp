@@ -9,13 +9,12 @@
 //   GPSphere::GetInterval   @ 0x82BA80A8   (VolumeMethods +0xA8)
 //   GPSphere::GetIntervals  @ 0x82BA80C0   (VolumeMethods +0xAC)
 //
-// Canonical declarations LegacySrc rwccore.h (non-static const
-// members on PS3); reconstructed as static plain-function callbacks matching
-// the committed GPInstance::VolumeMethods typedefs per the X360 delta note in
-// GPInstance.hpp. A GP sphere's core primitive is a point -- the radius rides
-// in GPInstance::mFatness and is applied by the callers (the fatness cull /
-// contact resolve in the committed PrimitiveIntersect.cpp), so the projection
-// interval collapses to min == max == dot3(dir, centre).
+// Canonical declarations (non-static const members on PS3); reconstructed as static plain-function
+// callbacks matching the committed GPInstance::VolumeMethods typedefs per the X360 delta note in
+// GPInstance.hpp. A GP sphere's core primitive is a point -- the radius rides in
+// GPInstance::mFatness and is applied by the callers (the fatness cull / contact resolve in the
+// committed PrimitiveIntersect.cpp), so the projection interval collapses to min == max ==
+// dot3(dir, centre).
 //
 // CORRECTED 2026-08-18 (waveQ5 C1): the old banner said "GPSphere::
 // GetMaximumFeature / GetBBox exist in the binary at other addresses outside

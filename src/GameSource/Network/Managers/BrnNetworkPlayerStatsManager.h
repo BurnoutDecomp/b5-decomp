@@ -22,9 +22,9 @@
 // the x64 host the embedded pointers widen and shift every absolute byte offset, so members are
 // reached by name.
 //
-// The reference declaration lists a `Time mTimeSinceUploadedOfflineProgression` after
-// mBufferedOfflineProgression; this build has no such member: the offline-progression memcpy
-// target is +0x1728 (0x44 bytes) and mpNetworkModule follows directly at +0x176C.
+// This build has no `Time mTimeSinceUploadedOfflineProgression` member after
+// mBufferedOfflineProgression: the offline-progression memcpy target is +0x1728 (0x44 bytes) and
+// mpNetworkModule follows directly at +0x176C.
 #pragma once
 
 #include <cstddef>                                                           // offsetof (_AssertLayout)

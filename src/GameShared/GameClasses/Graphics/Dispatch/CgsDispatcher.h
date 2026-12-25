@@ -10,10 +10,9 @@
 // =============================================================================
 // CgsDispatcher.h  (GameShared/GameClasses/Graphics/Dispatch)
 //
-// Owning home for the CgsGraphics render-dispatch bin/bucket family. Layout is
-// reconstructed from the BURNOUT_X360_ARTIST.XEX disassembly (authoritative for
-// member offsets) cross-checked against the PS3 DWARF dump and the LegacySrc
-// reference header for CgsDispatcher.h.
+// Owning home for the CgsGraphics render-dispatch bin/bucket family. Layout is reconstructed from
+// the BURNOUT_X360_ARTIST.XEX disassembly (authoritative for member offsets) cross-checked against
+// the PS3 DWARF dump for CgsDispatcher.h.
 //
 // X360-verified DispatchBin layout (word offsets from `this`, all 4 bytes):
 //   0x00  mpMemoryCallback              void (*)(void*)
@@ -26,12 +25,11 @@
 //   0x1C  m_pActiveAllocateMemoryBlock  void*              (a1[7])
 //   0x20  m_uSizeUsedLastTime           uint32_t           (a1[8])
 //
-// Note: the X360 build folds the reference's separate `m_uLastAllocationSize` idea
-// onto the single m_uSizeUsedLastTime slot at 0x20 (AllocateCommand stashes the
-// extra-qword count there, then GetPreviousTotalUsedBytes reads it back). The
-// PS3-reference `bool m_bIsDuringAllocateMemory` field is NOT present in the X360
-// layout (the X360 uses m_pActiveAllocateMemoryBlock != NULL as the in-progress
-// flag), so it is intentionally omitted here to keep offsets exact.
+// Note: the X360 build folds the separate `m_uLastAllocationSize` idea onto the single
+// m_uSizeUsedLastTime slot at 0x20 (AllocateCommand stashes the extra-qword count there, then
+// GetPreviousTotalUsedBytes reads it back). The PS3-reference `bool m_bIsDuringAllocateMemory`
+// field is NOT present in the X360 layout (the X360 uses m_pActiveAllocateMemoryBlock != NULL as
+// the in-progress flag), so it is intentionally omitted here to keep offsets exact.
 // =============================================================================
 
 namespace rw
@@ -279,7 +277,7 @@ public:
     }
     void             EndAllocateMemory(u32 luActualQwords);   // @ 0x827E6660
 
-    // Inline accessor preserved verbatim from the LegacySrc reference (ground truth).
+    // Inline accessor.
     u32 GetPreviousTotalUsedBytes() const
     {
         return m_uSizeUsedLastTime * static_cast<u32>(sizeof(DispatchCommand));

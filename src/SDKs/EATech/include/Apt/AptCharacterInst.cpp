@@ -74,9 +74,9 @@ AptCharacterInst::~AptCharacterInst()
         delete mpProperties;
         mpProperties = 0;
     }
-    // The reference's APT_RI_DEC(mpRenderItem, ...) inside `if (mpRenderItem != NULL)`, then the
-    // unconditional `mpRenderItem = NULL;` (AptCharacterInst.cpp:230-232; ARTIST 0x82AF4614 stores it again
-    // after the ReleaseReference call at 0x82AF4610).
+    // APT_RI_DEC(mpRenderItem, ...) inside `if (mpRenderItem != NULL)`, then the unconditional
+    // `mpRenderItem = NULL;` (ARTIST 0x82AF4614 stores it again after the ReleaseReference call at
+    // 0x82AF4610).
     if (mpRenderItem)
     {
         AptRenderItem* pItem = mpRenderItem;
@@ -86,12 +86,12 @@ AptCharacterInst::~AptCharacterInst()
     mpRenderItem = 0;
 }
 
-// CreateCharacterInst @0x82AFFF70 (X360; PS3 @0x817D40) -- factory (the reference's AptCharacterInst.cpp:117,
-// in ARTIST's older form): a null character builds the level instance; otherwise the character type picks
+// CreateCharacterInst @0x82AFFF70 (X360; PS3 @0x817D40) -- factory:
+// a null character builds the level instance; otherwise the character type picks
 // the leaf class, each built by its own pool operator new (Allocate(size), a null result skips the
 // constructor and returns 0 -- ARTIST 0x82AFFFA8 / 0x82AFFFEC / ... all branch to the shared `li r3,0`).
 //   type 5  AptCharacterSpriteInst      Allocate(0x24)  vtable 0x82145FE0
-//   type 4  button: built elsewhere, returns 0 (the reference's APT_USE_BUTTONS-off arm)
+//   type 4  button: built elsewhere, returns 0 (the APT_USE_BUTTONS-off arm)
 //   type 2  AptCharacterTextInst        Allocate(0x20)  vtable 0x82145F84
 //   type 10 AptCharacterStaticTextInst  Allocate(0x10)  vtable 0x82145FC8
 //   type 1  AptCharacterShapeInst       Allocate(0x10)  vtable 0x82145FC4
@@ -220,7 +220,7 @@ void AptCharacterInst::SetIsVisible(bool bVisible)
 // ---------------------------------------------------------------------------
 void AptCharacterInst::CloneItem(const AptCIH* pSrc, AptCIH* pDst)
 {
-    // The reference's body (AptCharacterInst.inl:409); ARTIST tail-calls the manager at 0x82AE1CB8.
+    // ARTIST tail-calls the manager at 0x82AE1CB8.
     GetTargetSim()->GetRenderManager()->Update_CloneItem(pSrc, pDst, gnCurrUpdateTick);
 }
 
@@ -307,7 +307,7 @@ void AptCharacterInst::ItemFirstChildChanged(AptCIH* pNode)
 // ---------------------------------------------------------------------------
 void AptCharacterInst::ItemInserted(AptCIH* pNode)
 {
-    // The reference's body (AptCharacterInst.inl:384): the manager's Update_ItemInserted, which ARTIST expands here.
+    // The manager's Update_ItemInserted, which ARTIST expands here.
     GetTargetSim()->GetRenderManager()->Update_ItemInserted(pNode, gnCurrUpdateTick);
 }
 

@@ -10,7 +10,7 @@ namespace BrnPhysics
 {
 namespace RWPhysicsTypeData
 {
-    // DWARF :192, LegacySrc gives the value. ARTIST 0x82C5B598 stores 1000.0f (0x82009E10) in x/y/z and integer 0 in w.
+    // DWARF :192. ARTIST 0x82C5B598 stores 1000.0f (0x82009E10) in x/y/z and integer 0 in w.
     static const rw::math::vpu::Vector3 K_DEFAULT_JOINT_DISPLACEMENT_LIMIT(1000.0f, 1000.0f, 1000.0f);
 }
 }

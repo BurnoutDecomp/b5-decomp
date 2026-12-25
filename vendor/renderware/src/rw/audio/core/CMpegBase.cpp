@@ -2,8 +2,8 @@
 // rw::audio::core::CMpegBase bodies -- the shared rwaudio MPEG-audio decoder base.
 //
 // EARenderWare "rwaudio". Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is
-// authoritative for every offset, width and side-effect. No LegacySrc source and no DecFIGS
-// DWARF exist for this TU. See CMpegBase.h for the byte-exact layout and Decoder.h /
+// authoritative for every offset, width and side-effect. No DecFIGS
+// DWARF exists for this TU. See CMpegBase.h for the byte-exact layout and Decoder.h /
 // PlugIn.h for the shared rwaudio System allocator.
 //   AllocateSynth              @0x82B8BFF0
 //   GetBits                    @0x82B8AAE8
@@ -227,9 +227,9 @@ s32 CMpegBase::ProcessHeader(u32 uHeader)
 // translation unit's own anonymous namespace (internal linkage -- no ODR interaction with
 // anything, and no second definition of PolySynth exists anywhere in the tree: grepped).
 //
-// PROVENANCE. No LegacySrc source and no DecFIGS DWARF exist for this TU, so the X360
-// PowerPC asm of BURNOUT_X360_ARTIST.XEX is the only authority, and everything below is
-// MEASURED from it rather than reasoned:
+// PROVENANCE. No DecFIGS DWARF exists for this TU, so the X360 PowerPC asm of
+// BURNOUT_X360_ARTIST.XEX is the only authority, and everything below is MEASURED from it rather
+// than reasoned:
 //   * scratchpad/waveM/CMpegBase.spec.md sections 3-5 -- the recovered contract.
 //   * scratchpad/waveM/probe_mpeg/0x82B8EE50.asm.txt and 0x82B8E258.asm.txt -- the raw
 //     asm of both functions (re-walked instruction by instruction for this file).

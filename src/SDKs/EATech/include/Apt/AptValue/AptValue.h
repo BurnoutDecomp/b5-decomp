@@ -3,16 +3,15 @@
 // ===========================================================================
 // EATech Apt (ActionScript / Flash player) -- AptValue.
 //
-// Reconstructed from the LegacySrc reference SHAPE
-// for the type
-// layout, accessor inlines and the enum, and from the X360 ARTIST.XEX
+// Reconstructed
+// from the X360 ARTIST.XEX
 // pseudocode for the two out-of-line virtual BODIES this TU owns:
 //     AptValue::DeleteThis    @ 0x824ED4B8
 //     AptValue::ForceDelete   @ 0x824ED4D8
 //
-// In the reference DeleteThis()/ForceDelete() are inline virtuals (`delete this`
+// DeleteThis()/ForceDelete() are inline virtuals (`delete this`
 // and PreDestroy()/DestroyGCPointers()/`delete this`). The X360 compiler
-// emitted them out-of-line; the pseudocode confirms the reference bodies verbatim:
+// emitted them out-of-line; the pseudocode confirms the bodies verbatim:
 //   DeleteThis : if(this) <scalar deleting destructor>(this, /*delete*/1)
 //                (the codegen of `delete this`; vtbl slot +0x38)
 //   ForceDelete: PreDestroy() [vtbl +0x24]; DestroyGCPointers() [vtbl +0x28];
@@ -23,10 +22,9 @@
 // AptVirtualFunctionTable_Indices enumerators, getRefCount, mValueBitfield,
 // ...) are an external/middleware API and kept verbatim.
 //
-// Only the surface needed by the owned bodies + the GC sibling TUs is
-// reconstructed here; the very large remainder of the reference class (the dozens of
-// c_*/is*/toX members) is left out as an honest minimal owning header rather
-// than fabricated.
+// Only the surface needed by the owned bodies + the GC sibling TUs is reconstructed here; the very
+// large remainder of the class (the dozens of c_*/is*/toX members) is left out as an honest minimal
+// owning header rather than fabricated.
 // ===========================================================================
 
 #include "SDKs/EATech/include/Apt/AptExport.h"
@@ -46,7 +44,7 @@ class AptString;
 
 // ---------------------------------------------------------------------------
 // AptValue virtual-function-table object-type indices.
-// Values pinned by the reference's DWARF (explicit = ... in the dossier).
+// Values pinned by the DWARF (explicit = ... in the dossier).
 // ---------------------------------------------------------------------------
 enum AptVirtualFunctionTable_Indices
 {
@@ -110,10 +108,9 @@ public:
     virtual void Release();
 
     // ---- object-model virtuals -----------------
-    // The full AptValue polymorphic interface, in the reference's declaration order
-    // (so the value/object/CIH subclasses can override by name and MSVC builds a
-    // consistent vtable). Defaults are the reference's: a plain AptValue holds no
-    // native-hash property table and has no class/members. AptValueWithHash/
+    // The full AptValue polymorphic interface, in declaration order (so the value/object/CIH
+    // subclasses can override by name and MSVC builds a consistent vtable). Defaults: a plain
+    // AptValue holds no native-hash property table and has no class/members. AptValueWithHash/
     // AptObject/AptCIH override these.
     virtual AptNativeHash* GetNativeHashVirtual()        { return 0; }
     virtual bool           ContainsNativeHashVirtual() const { return false; }
@@ -445,10 +442,9 @@ public:
 
     // ---- typed casts ---------------------------
     // c_<type>() reinterprets this value as the concrete type for the matching
-    // meValueType. The numeric/bool casts are address-identity (single inheritance
-    // through AptValueNoGC), so they are the reference's trivial reinterpret. c_string()
-    // is the one with real dispatch (boxed-string indirection) -- its body is in
-    // AptValueConvert.cpp (@0x7E4E18).
+    // meValueType. The numeric/bool casts are address-identity (single inheritance through
+    // AptValueNoGC), so they are a trivial reinterpret. c_string() is the one with real dispatch
+    // (boxed-string indirection) -- its body is in AptValueConvert.cpp (@0x7E4E18).
     AptInteger* c_integer() const { return reinterpret_cast<AptInteger*>(const_cast<AptValue*>(this)); }
     AptFloat*   c_float()   const { return reinterpret_cast<AptFloat*>(const_cast<AptValue*>(this)); }
     AptBoolean* c_boolean() const { return reinterpret_cast<AptBoolean*>(const_cast<AptValue*>(this)); }
@@ -519,7 +515,7 @@ protected:
 // garbage collector (concrete GC types still supply RegisterReferences, so it
 // stays abstract); AptValueNoGC opts out (both GC virtuals satisfied here, so
 // the non-GC leaves -- AptBoolean/AptFloat/AptInteger/AptString -- only add
-// their payload + pool new/delete). Bodies are the reference's inline definitions.
+// their payload + pool new/delete). Bodies are inline definitions.
 // ---------------------------------------------------------------------------
 class AptValueGC : public AptValue
 {

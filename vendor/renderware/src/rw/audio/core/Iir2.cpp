@@ -2,7 +2,7 @@
 // rw::audio::core::Iir2::Filter -- 2nd-order (biquad) IIR filter kernel.
 //
 // EARenderWare "rwaudio". Reconstructed from BURNOUT_X360_ARTIST.XEX @0x82B69DD0; the
-// PowerPC asm is authoritative. No LegacySrc reference source and no DecFIGS DWARF exist.
+// PowerPC asm is authoritative. No DecFIGS DWARF exists.
 //
 // Form (direct-form-I, per the fmadds/fnmsubs trace -- fnmsubs a,b,c == c - a*b):
 //   y[n] = c2*x[n] + c3*x[n-1] + c4*x[n-2] - c0*y[n-1] - c1*y[n-2] + 1e-18

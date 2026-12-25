@@ -2,8 +2,8 @@
 // rw::ResourceAllocatorRegistry -- accessors for the process-wide default resource
 // allocator slot.
 //
-// Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative. No
-// reference source and no DecFIGS DWARF hints exist for this TU.
+// Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative. No DecFIGS DWARF
+// hints exist for this TU.
 //
 //   rw::ResourceAllocatorRegistry::GetDefaultAllocator  @0x82BBD1E0
 //   rw::ResourceAllocatorRegistry::SetDefaultAllocator  @0x82BBC490

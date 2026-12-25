@@ -23,9 +23,8 @@
 // as 8-byte descriptor slots at (writeIndex+17) [Y @0x88], (writeIndex+25)
 // [U @0xC8] and (writeIndex+28) [V @0xE0]; Initialize stores the U/V textures at
 // 0xB0/0xBC (r30=this+0xB0, r30+0xC) and LockRect fills the descriptors at
-// 0x88/0xC8/0xE0. There is no reference source and no DWARF for this TU; the
-// layout is reconstructed from the asm. `XCAM` is an X360 SDK boundary, so its
-// identifiers are preserved verbatim per the naming convention.
+// 0x88/0xC8/0xE0. There is no DWARF for this TU; the layout is reconstructed from the asm. `XCAM`
+// is an X360 SDK boundary, so its identifiers are preserved verbatim per the naming convention.
 // ===========================================================================
 
 #include "types.hpp"

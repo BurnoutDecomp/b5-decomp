@@ -20,8 +20,8 @@
 //
 // The remaining declared methods (Construct/PrepareForSend/Retrieve/
 // GetPackedMessageSize/PackOrUnpack) are bodied in BrnRoadRulesPersonalBestMessage.cpp.
-// PrepareForSend takes the personal-best ChallengeData by value (the reference shape; the
-// caller passes the 24-byte record in registers), so its StreetData home is included.
+// PrepareForSend takes the personal-best ChallengeData by value (the caller passes the 24-byte
+// record in registers), so its StreetData home is included.
 // ===================================================================================
 
 #include "types.hpp"                                                                // s32, u16, bool

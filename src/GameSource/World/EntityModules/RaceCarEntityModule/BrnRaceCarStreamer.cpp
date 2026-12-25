@@ -23,11 +23,10 @@
 // global message-filter bit (CgsDev::Message::KX_FILTER_GLOBAL == 1), matching the X360
 // filter test and the sibling BrnRaceCarBaseComponentStreamer.cpp.
 //
-// LADDER NOTE: the load-flag CONSTANTS (gfx=4, physics=8, attrs=16, wheelgfx=32,
-// audio=64, ALL_EXCEPT_AUDIO=60) are the immediates the ARTIST asm stores/compares;
-// the LegacySrc partial source carries an OLDER ELoadFlags numbering and lacks the audio
-// path -- it is used here only for idiom (the strcpy("VEH_")/("WHE_") + ConvertToString
-// + Compress shape of HACKGetValidModelIds, and the per-On* log/flag idiom).
+// LADDER NOTE: the load-flag CONSTANTS (gfx=4, physics=8, attrs=16, wheelgfx=32, audio=64,
+// ALL_EXCEPT_AUDIO=60) are the immediates the ARTIST asm stores/compares; idiom: the
+// strcpy("VEH_")/("WHE_") + ConvertToString + Compress shape of HACKGetValidModelIds, and the
+// per-On* log/flag idiom.
 // ============================================================================
 
 // ARTIST's baked __FILE__ is a string literal.

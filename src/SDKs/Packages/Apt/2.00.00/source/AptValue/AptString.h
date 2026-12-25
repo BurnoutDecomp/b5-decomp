@@ -16,13 +16,11 @@
 // Brn/Cgs PascalCase scheme. The class is just a namespace gperf emits to scope
 // the recognizer (gperf `%define class-name StringMembersIndex`).
 //
-// Shape derived from the X360 pseudocode at 0x82AD7918 (the DWARF and LegacySrc
-// reference have no source for this TU). The keyword set is the AptString method
-// table
-// (charAt, charCodeAt, concat, fromCharCode, indexOf, lastIndexOf, slice,
-// split, substr, substring, toLowerCase, toUpperCase) -- 12 methods + 1 more
-// keyword ("length") == TOTAL_KEYWORDS 13 (proven by the duplicate-list pivot
-// `v4 >= -13` / `v10 = -14 - v4`).
+// Shape derived from the X360 pseudocode at 0x82AD7918 (the DWARF has no source for this TU). The
+// keyword set is the AptString method table (charAt, charCodeAt, concat, fromCharCode, indexOf,
+// lastIndexOf, slice, split, substr, substring, toLowerCase, toUpperCase) -- 12 methods + 1 more
+// keyword ("length") == TOTAL_KEYWORDS 13 (proven by the duplicate-list pivot `v4 >= -13` / `v10 =
+// -14 - v4`).
 //
 // gperf parameters recovered from the binary:
 //     TOTAL_KEYWORDS  = 13      (lookup-table duplicate pivot: -1 - 13 - v4)

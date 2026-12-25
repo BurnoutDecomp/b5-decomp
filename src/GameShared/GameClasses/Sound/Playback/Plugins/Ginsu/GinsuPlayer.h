@@ -23,8 +23,7 @@
 // Although this code lives in the GAME module's address range (0x826xxxxx) rather than the
 // vendor rwaudio range, its symbols are `rw::audio::core::GinsuPlayer::*`, so the namespace
 // below is the console's own -- the same situation as the committed SndPlayer1_CgsStreamMod.
-// There is no LegacySrc vendor header for it; the names come from the decode's offset/access
-// analysis plus the DecFIGS virtual order.
+// The names come from the decode's offset/access analysis plus the DecFIGS virtual order.
 // =====================================================================================
 
 #include "types.hpp"              // f32, f64, s32, u32, u8, u16

@@ -19,14 +19,12 @@
 //                                   i.e. mpNetworkManager->GetPlayerManager() != null at +120)
 //   mpTimeManager       @ +1288   (a1[322]; SendPlayerFinishedRoundMessage reads frame/start-frame)
 //
-// REFERENCE DIVERGENCE (the console build arbitrates): the reference declaration lists
-// mfCountDownTimer BEFORE the three manager pointers and meCountdownState / mbLocalPlayerFinished
-// after them, but the console places the pointers immediately after maStandingsData (module @
-// +1280, manager @ +1284, timeManager @ +1288) and no console function touches anything past
-// +0x50C. The console object is 0x50C bytes; the word before the traffic manager
-// (BrnNetworkManager +0x6AFC) is alignment padding for that 16-byte-aligned neighbour. The
-// countdown state is not in this build. On the x64 host every member is accessed strictly BY
-// NAME; the console sizes are pinned in a 32-bit build only (_AssertLayout).
+// The console places the three manager pointers immediately after maStandingsData (module @ +1280,
+// manager @ +1284, timeManager @ +1288) and no console function touches anything past +0x50C. The
+// console object is 0x50C bytes; the word before the traffic manager (BrnNetworkManager +0x6AFC) is
+// alignment padding for that 16-byte-aligned neighbour. The countdown state is not in this build.
+// On the x64 host every member is accessed strictly BY NAME; the console sizes are pinned in a
+// 32-bit build only (_AssertLayout).
 //
 // StandingsData layout (X360, from ClearStandingsData @ 0x82545278 / AddPlayer @ 0x82550980 /
 // _RoundFinishedMessageArrivedCallback @ 0x82545530 / HandlePlayerFinishedMode @ 0x82550BB8):

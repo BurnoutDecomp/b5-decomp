@@ -1,8 +1,7 @@
 // ===========================================================================
 // EATech Apt -- the ActionScript member opcodes GetMember (0x4E) and SetMember
 // (0x4F).   _FunctionAptActionGetMember @0x82B04200, _FunctionAptActionSetMember
-// @0x82B043C8; the bodies follow the reference Apt source's statement order
-// (AptActionInterpreter.cpp:6849 / :6902).
+// @0x82B043C8.
 //
 // Object/array property access -- `object[key]` and `object[key] = value`:
 //   * ARRAY with a NUMERIC key (Integer / Float) -> direct element access
@@ -40,7 +39,7 @@
 void AptActionInterpreter::_FunctionAptActionGetMember(AptActionInterpreter* pInterp,
                                                        LocalContextT* /*pContext*/)
 {
-    // Statement order of the reference (AptActionInterpreter.cpp:6849): name = stackAt(0), object = stackAt(1).
+    // Statement order: name = stackAt(0), object = stackAt(1).
     AptValue* pName   = pInterp->stackAt(0);
     AptValue* pObject = pInterp->stackAt(1);
 
@@ -78,7 +77,6 @@ void AptActionInterpreter::_FunctionAptActionGetMember(AptActionInterpreter* pIn
 void AptActionInterpreter::_FunctionAptActionSetMember(AptActionInterpreter* pInterp,
                                                        LocalContextT* pContext)
 {
-    // Statement order of the reference (AptActionInterpreter.cpp:6902).
     AptValue* pValue  = pInterp->stackAt(0);
     AptValue* pName   = pInterp->stackAt(1);
     AptValue* pObject = pInterp->stackAt(2);
@@ -178,7 +176,7 @@ void AptActionInterpreter::_FunctionAptActionGetProperty(AptActionInterpreter* p
     AptValue* pIndexValue = pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop - 1];   // TOS = property index
     AptValue* pObjectOper = pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop - 2];   // under-top = the object
 
-    AptValue* pObject;   // uninitialised, as in the reference (AptActionInterpreter.cpp:4923)
+    AptValue* pObject;   // uninitialised
     pInterp->valueToObject(pContext->mpCIH, pContext->mpPendingReleaseValue,
                                        pObjectOper, &pObject);   // homed member (InterpHelpers.cpp)
 
@@ -189,7 +187,7 @@ void AptActionInterpreter::_FunctionAptActionGetProperty(AptActionInterpreter* p
         AptValue* pResult = pInterp->getVariable(pObject, pContext->mpPendingReleaseValue,
                                                  pName, 1, 1, 0);
         pInterp->stackPop(2);
-        pInterp->stackPush(pResult);   // the reference pushes through stackPush in both arms
+        pInterp->stackPush(pResult);   // pushes through stackPush in both arms
     }
     else
     {
@@ -211,7 +209,7 @@ void AptActionInterpreter::_FunctionAptActionSetProperty(AptActionInterpreter* p
     AptValue* pIndexValue = pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop - 2];   // under-top = property index
     AptValue* pObjectOper = pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop - 3];   // the object
 
-    AptValue* pObject;   // uninitialised, as the reference writes it (ARTIST stores nothing before valueToObject)
+    AptValue* pObject;   // uninitialised (ARTIST stores nothing before valueToObject)
     pInterp->valueToObject(pContext->mpCIH, pContext->mpPendingReleaseValue,
                                        pObjectOper, &pObject);   // homed member (InterpHelpers.cpp)
 

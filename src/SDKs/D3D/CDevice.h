@@ -31,14 +31,12 @@
 // method names, the sibling C* types) are preserved verbatim per the naming
 // convention.
 //
-// LAYOUT NOTE -- there is NO DWARF and NO reference source for this TU. The
-// member shape below is reconstructed purely from the byte offsets the bodied
-// methods load/store in the X360 asm. Only the fields those methods touch are
-// named; the rest of the (very large) device object is opaque padding. The
-// X360 object uses 4-byte pointers, so absolute byte offsets PAST the first
-// real host pointer (mpGpuReadback) shift on an LLP64 host and are therefore
-// NOT asserted; the scalar offsets BEFORE that pointer are pointer-invariant
-// and ARE pinned with offsetof() in _AssertLayout (see CDevice.cpp).
+// LAYOUT NOTE -- there is NO DWARF for this TU. The member shape below is reconstructed purely from
+// the byte offsets the bodied methods load/store in the X360 asm. Only the fields those methods
+// touch are named; the rest of the (very large) device object is opaque padding. The X360 object
+// uses 4-byte pointers, so absolute byte offsets PAST the first real host pointer (mpGpuReadback)
+// shift on an LLP64 host and are therefore NOT asserted; the scalar offsets BEFORE that pointer are
+// pointer-invariant and ARE pinned with offsetof() in _AssertLayout (see CDevice.cpp).
 // ===========================================================================
 
 #include "types.hpp"

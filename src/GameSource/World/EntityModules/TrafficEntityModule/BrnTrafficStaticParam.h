@@ -16,7 +16,7 @@
 // Holds the hull it lives on, its index in that hull's static-vehicle list, a packed
 // lifecycle flag byte, and the vehicle type.
 //
-// Layout from the X360 XEX store/load offsets, corroborated by the LegacySrc reference:
+// Layout from the X360 XEX store/load offsets:
 //   0x00 muHull (u16)                       -- GetHull: lhz r3, 0(this)
 //   0x02 muStaticTrafficIndexOnHull (u8)    -- GetIndexInHull: lbz r3, 2(this)
 //   0x03 mxFlags (u8)                       -- all lifecycle bits (lbz/stb 3(this))
@@ -49,7 +49,7 @@ public:
     u8  mxFlags;                   // 0x03
     u8  muVehicleType;             // 0x04
 
-    // --- ground-truth lifecycle (LegacySrc reference) ---
+    // --- ground-truth lifecycle ---
     void Construct();
     void Initialise(u8 luVehicleType, u16 luHull, u8 luIndexOnHull);
 

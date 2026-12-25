@@ -12,7 +12,7 @@
 // teardown (AptCharacterAnimation::ClearCharacterList / ResetInitIndicators) when
 // the instance is destroyed.
 //
-// NO LegacySrc source and NO DecFIGS DWARF exist for this class (X360-only, like the
+// NO DecFIGS DWARF exists for this class (X360-only, like the
 // sibling AptCharacterSpriteInst / AptCharacterMorphInst). SHAPE + BODIES are
 // reconstructed STRICTLY from the X360 ARTIST.XEX (the authoritative spine). The
 // X360 ledger attests exactly TWO real functions for the class:

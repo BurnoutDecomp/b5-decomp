@@ -68,19 +68,16 @@ void AptLoadAnimation(const char* pName, const char* pTargetPath)
 // file-local; VOpti is called out of line by Opti, and Internal out of line by VOpti.
 // ARTIST takes no lock around the chain and asserts nothing in it.
 //
-// LINKAGE (D12 record, gui r51): the reference Apt source declares both Internal functions `static`
-// (reference Apt.cpp:2066 / :2105), and in it each has more than one caller (the string variants
-// AptCallFunctionV / AptCallFunction and AptCallMemberFunctionV are further callers; ARTIST's image has no
-// other caller of either, so those would be unreferenced functions the linker dropped). ARTIST's two Internal functions are called
-// out of line (0x82B07DA0 from VOpti, 0x82B07D48 from AptCallFunctionInternal) with one caller each. With
-// `static` and a single caller the XDK inlines Internal into VOpti (200 B, VOpti 92 B exact -> 32.9), so
-// the extern form stays as the verified baseline (FAKEMATCH: records the conflict, grants no exception).
-// Round 52 wrote the four dead callers from the reference (AptCallFunctionV / AptCallFunction /
-// AptCallMemberFunctionV / AptCallMemberFunction, string and member variants, no lock, no assert as in
-// ARTIST's chain) with both Internal functions `static`, once before VOpti and once after Opti: VOpti stayed
-// at 200 B / 32.9 in both placements (the XDK still inlines the static Internal into VOpti, and keeps its own
-// copy for the other callers). The extra callers do not restore ARTIST's call, so they were not kept: they
-// would be four unreferenced public functions with no ARTIST bytes.
+// LINKAGE (D12 record, gui r51): each Internal function has more than one caller (the string variants AptCallFunctionV /
+// AptCallFunction and AptCallMemberFunctionV are further callers; ARTIST's image has no other caller of either, so those would be
+// unreferenced functions the linker dropped). ARTIST's two Internal functions are called out of line (0x82B07DA0 from VOpti,
+// 0x82B07D48 from AptCallFunctionInternal) with one caller each. With `static` and a single caller the XDK inlines Internal into
+// VOpti (200 B, VOpti 92 B exact -> 32.9), so the extern form stays as the verified baseline (FAKEMATCH: records the conflict,
+// grants no exception). Round 52 wrote the four dead callers (AptCallFunctionV / AptCallFunction / AptCallMemberFunctionV /
+// AptCallMemberFunction, string and member variants, no lock, no assert as in ARTIST's chain) with both Internal functions
+// `static`, once before VOpti and once after Opti: VOpti stayed at 200 B / 32.9 in both placements (the XDK still inlines the
+// static Internal into VOpti, and keeps its own copy for the other callers). The extra callers do not restore ARTIST's call, so
+// they were not kept: they would be four unreferenced public functions with no ARTIST bytes.
 // ----------------------------------------------------------------------------
 
 // AptCallMemberFunctionInternal @0x82B07B80 -- push the arguments (last first) onto the

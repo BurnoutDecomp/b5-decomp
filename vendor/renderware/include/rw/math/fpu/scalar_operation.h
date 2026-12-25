@@ -5,16 +5,14 @@
 // spells `rw::math::fpu::*` at the call sites are provided here (the camera-utils / BrnLooker
 // family uses Clamp/Abs/Min/Max/Cos/Tan/IsZero).
 //
-// Min / Max / Clamp follow the ORIGINAL source, rwmath 1.02.00 include/rw/math/fpu/scalar.h
-// (references/LegacySrc/BrnEntityModuleUnity/EARenderWare/stable/external/rwmath/1.02.00/...):
-// the float and double forms are branchless fsel on the DIFFERENCE of the operands, and
-// `fsel d, t, x, y` = (t >= 0) ? x : y takes y when t is NaN and counts -0 as >= 0. So they are
-// NOT std::min / std::max: with a NaN in EITHER operand Min returns its first operand and Max
-// its second; on equal operands (+0 against -0 included) Min returns its second and Max its
-// first; and Clamp(NaN, lo, hi) is hi. The XDK __fsel intrinsic preserves these
-// selections directly. Measured inlines:
-// Min 0x822B21F8/0x822B21FC `fsubs f13,a,b ; fsel f0,f13,b,a` (CheckVehicleForPowerPark),
-// Max 0x8271F574 `fsel f0,d,d,0.0` (Max(d, 0.0f), the `d - 0.0` folded).
+// Min / Max / Clamp follow rwmath 1.02.00 include/rw/math/fpu/scalar.h: the float and double forms
+// are branchless fsel on the DIFFERENCE of the operands, and `fsel d, t, x, y` = (t >= 0) ? x : y
+// takes y when t is NaN and counts -0 as >= 0. So they are NOT std::min / std::max: with a NaN in
+// EITHER operand Min returns its first operand and Max its second; on equal operands (+0 against -0
+// included) Min returns its second and Max its first; and Clamp(NaN, lo, hi) is hi. The XDK __fsel
+// intrinsic preserves these selections directly. Measured inlines: Min 0x822B21F8/0x822B21FC `fsubs
+// f13,a,b ; fsel f0,f13,b,a` (CheckVehicleForPowerPark), Max 0x8271F574 `fsel f0,d,d,0.0` (Max(d,
+// 0.0f), the `d - 0.0` folded).
 //
 // Grounding for IsZero: the tolerance is FLT_EPSILON (2^-23 = 1.1920929e-7), the exact
 // immediate the BrnLooker.cpp Zoom asm compares against (0.00000011920929).
@@ -46,12 +44,11 @@ namespace fpu
     template <typename T> inline T Min(const T& lLhs, const T& lRhs) { return (lLhs < lRhs) ? lLhs : lRhs; }
     template <typename T> inline T Max(const T& lLhs, const T& lRhs) { return (lLhs > lRhs) ? lLhs : lRhs; }
 
-    // The Xenon branch of scalar.h is not in the reference copy (only the PS3 `float test` + asm
-    // expansion survives). Its body passes the difference straight to fsel: ARTIST
-    // CameraFinaliser::Update 0x822504CC..0x822504D8 (DWARF: inlined fpu::Max<float>) loads its
-    // member operand ONCE for both the subtraction and the select; a named float temporary makes
-    // the XDK load it twice. Selections are unchanged.
-    // scalar.h:141-167 -- Min<float>: test = a - b ; fsel(test, b, a).
+    // The Xenon branch of scalar.h does not survive (only the PS3 `float test` + asm expansion
+    // does). Its body passes the difference straight to fsel: ARTIST CameraFinaliser::Update
+    // 0x822504CC..0x822504D8 (DWARF: inlined fpu::Max<float>) loads its member operand ONCE for
+    // both the subtraction and the select; a named float temporary makes the XDK load it twice.
+    // Selections are unchanged. scalar.h:141-167 -- Min<float>: test = a - b ; fsel(test, b, a).
     template <> inline float Min<float>(const float& lfLhs, const float& lfRhs)
     {
         return static_cast<float>(__fsel(lfLhs - lfRhs, lfRhs, lfLhs));
@@ -204,16 +201,15 @@ namespace fpu
     }
 
     // ADDITIVE GROW (SmoothMover::UpdateWithLimits* @0x8220D608/@0x8220D820, the
-    // "RwMathFPU::IsValid(...)" tripwires): finite-value check -- the console emits it
-    // as the fcmpu f0,f0 NaN self-compare, reproduced exactly.
-    // rwmath 1.02.00 fpu/scalar.h:387 `IsValid(float value) { return !IsNaN(value); }`, with the
-    // platform IsNaN pair (DWARF BrnGameStateScoringAndModesUnity lists IsValid(float),
-    // IsNaN(float) and IsNaN(double) with the local `bool result`; LegacySrc has only the PS3
-    // scalar_platform.h, whose body is inline asm). ARTIST materialises that bool at every
-    // inlined site: li 1 ; fcmpu ; bne ; li 0 ; clrlwi (SetCheckpointDistances 0x82310C4C,
-    // SmoothMover 0x8220D790, IsValid<float>(Vector3) 0x8231A5CC). It compares the float register
-    // itself, with no fmr for a conversion, so the Xenon IsNaN(float) tests the float directly
-    // rather than forwarding to IsNaN(double) as the PS3 header does.
+    // "RwMathFPU::IsValid(...)" tripwires): finite-value check -- the console emits it as the fcmpu
+    // f0,f0 NaN self-compare, reproduced exactly. rwmath 1.02.00 fpu/scalar.h:387 `IsValid(float
+    // value) { return !IsNaN(value); }`, with the platform IsNaN pair (DWARF
+    // BrnGameStateScoringAndModesUnity lists IsValid(float), IsNaN(float) and IsNaN(double) with
+    // the local `bool result`). ARTIST materialises that bool at every inlined site: li 1 ; fcmpu ;
+    // bne ; li 0 ; clrlwi (SetCheckpointDistances 0x82310C4C, SmoothMover 0x8220D790,
+    // IsValid<float>(Vector3) 0x8231A5CC). It compares the float register itself, with no fmr for a
+    // conversion, so the Xenon IsNaN(float) tests the float directly rather than forwarding to
+    // IsNaN(double) as the PS3 header does.
     inline bool IsNaN(double value)
     {
         bool result = (value != value);

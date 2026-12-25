@@ -39,7 +39,6 @@ extern AptValue* gpAptRootTargetMC;   // dword_8324D830 (AptGlobals.cpp; the roo
 bool AptActionInterpreter::setVariable(AptValue* pCurrentContext, AptValue* pWith,
     const EAStringC* pVarName, AptValue* pValue, int bGlobal, int bLookInFunctionScope, int bIsMember)
 {
-    // Statement order of the reference (AptActionInterpreter.cpp:1223).
     AptValue* pContext;
     EAStringC sVar;
 

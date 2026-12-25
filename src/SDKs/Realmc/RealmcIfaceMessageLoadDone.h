@@ -15,10 +15,9 @@
 //        (compiler-generated from the virtual dtor + the class operator delete)
 //     RealmcIface::MessageLoadDone::MessageLoadDone (RealmcIfaceMessageLoadDone.cpp)
 //
-// There is no LegacySrc reference source and no DWARF for this TU, so the SHAPE below
-// is reconstructed purely from the X360 pseudocode + asm. `Realmc` is a vendor
-// library boundary, so its identifiers (RealmcIface, MessageLoadDone, Apply) are
-// preserved verbatim per the naming convention.
+// There is no DWARF for this TU, so the SHAPE below is reconstructed purely from the X360
+// pseudocode + asm. `Realmc` is a vendor library boundary, so its identifiers (RealmcIface,
+// MessageLoadDone, Apply) are preserved verbatim per the naming convention.
 // ===========================================================================
 
 #include "types.hpp"

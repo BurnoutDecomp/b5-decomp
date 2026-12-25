@@ -7,8 +7,7 @@
 // ===========================================================================
 // XAUDIO::CEffectManager -- bodies reconstructed from BURNOUT_X360_ARTIST.XEX.
 // See XAudioEffectManager.h for the layout, the factory-table structures and
-// the asm-grounded member offsets. No reference source and no DWARF exist for
-// this TU; the PowerPC asm is authoritative.
+// the asm-grounded member offsets. No DWARF exists for this TU; the PowerPC asm is authoritative.
 // ===========================================================================
 
 namespace XAUDIO

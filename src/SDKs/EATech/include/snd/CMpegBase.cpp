@@ -3,8 +3,7 @@
 //
 // Out-of-line bodies for the Snd MPEG-audio decoder base declared in CMpegBase.h.
 // Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative for
-// every offset, width and side-effect. No LegacySrc source and no DecFIGS DWARF
-// exist for this TU.
+// every offset, width and side-effect. No DecFIGS DWARF exists for this TU.
 //
 //   ~CMpegBase       @0x82B7E688  (scalar deleting destructor)
 //   ProcessHeader    @0x82B74A28

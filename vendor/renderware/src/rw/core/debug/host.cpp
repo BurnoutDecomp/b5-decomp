@@ -1,8 +1,8 @@
 // =====================================================================================
 // rw::core::debug::host -- low-level host file I/O shims used by the debug script host.
 //
-// Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative. No
-// reference source and no DecFIGS DWARF hints exist for this TU.
+// Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative. No DecFIGS DWARF
+// hints exist for this TU.
 //
 //   rw::core::debug::host::Close @0x82BBC668   ->  b _close   (tail-jump)
 //   rw::core::debug::host::Read  @0x82BBC670   ->  b _read    (tail-jump)

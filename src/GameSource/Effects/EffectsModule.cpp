@@ -1022,9 +1022,9 @@ bool EffectsModule::Release()
     if (!mParticleModule.Release())      // vtable +8
         return false;
 
-    // The modules' resumable-stage switch (LegacySrc BrnTriggerEntityModule.cpp shape): a failed
-    // base Release breaks out to the shared `return false` (ARTIST branches back to the early
-    // return's `li r3,0` at 0x8227FCE0), DONE owns the success tail, the default asserts :816.
+    // The modules' resumable-stage switch: a failed base Release breaks out to the shared `return
+    // false` (ARTIST branches back to the early return's `li r3,0` at 0x8227FCE0), DONE owns the
+    // success tail, the default asserts :816.
     switch (meReleaseStage)
     {
         case E_RELEASESTAGE_START:

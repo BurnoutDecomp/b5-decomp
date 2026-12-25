@@ -492,8 +492,8 @@ namespace BrnNetwork
             mpNetworkManager->GetPlayerManager()->GetPlayerByID(lNetworkPlayerID);
         if (lpNetworkPlayer)
         {
-            // The reference constant is the global KI_MAX_PLAYERS (8 network players), which
-            // has no home in this tree yet; the active race-car count has the same value.
+            // The global constant KI_MAX_PLAYERS (8 network players) has no home in this tree yet;
+            // the active race-car count has the same value.
             CGS_ASSERT_AT(NetworkPlayerIDToActiveRaceCarIndex(lNetworkPlayerID) < E_ACTIVE_RACE_CAR_INDEX_COUNT,
                 "NetworkPlayerIDToActiveRaceCarIndex(lNetworkPlayerID) < KI_MAX_PLAYERS",
                 CGS_ARTIST_FILE, 426 /* ARTIST 0x8256DB74 */);

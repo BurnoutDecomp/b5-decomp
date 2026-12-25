@@ -10,19 +10,16 @@
 namespace rw { namespace graphics { namespace postfx { struct ColourCube; } } }
 
 // Declaration shape for the six data structs and BrnEffectsFrame: the DecFIGS DWARF
-// (references/DecFIGS/dwarfdump/SharedClasses/Graphics/BrnEffectsData.h:84..321) and, for
-// BrnEffectsFrame's accessor surface, the LegacySrc header
-// references/LegacySrc/BrnEntityModuleUnity/GameSource/Effects/BrnEffectsFrame.h (bodies
-// copied verbatim from it). Member ORDER/offsets stay pinned by the X360 asm, which is
-// unchanged by this file's 2026-08-15 edit -- see the static_asserts at the bottom.
+// (references/DecFIGS/dwarfdump/SharedClasses/Graphics/BrnEffectsData.h:84..321). Member
+// ORDER/offsets stay pinned by the X360 asm, which is unchanged by this file's 2026-08-15 edit --
+// see the static_asserts at the bottom.
 
-// The defaults every Construct() reads are the class statics the DWARF declares (h:86/:87,
-// :128/:129, :176..:179, :225..:229), defined once in BrnEffectsData.cpp: ARTIST's inlined
-// Construct()s load each from its own slot (BrnEffectsFrame::Construct 0x822791E8 reads
-// 0x820A3A14 / 0x820A3A98 / 0x820A3A9C..0x820A3AC4), and LegacySrc's BrnEffectsData.h bodies
-// read them by name. The header holds no TU-local copies of their values.
-// DecFIGS BrnEffectsData.h:49 / :66. One record per text field of the environment description files: the field's name, how
-// its value is written and where. ConsumeFieldValue<T> (ARTIST 0x82679160 and its four siblings) walks T::kaNamedFields.
+// The defaults every Construct() reads are the class statics the DWARF declares (h:86/:87, :128/:129, :176..:179,
+// :225..:229), defined once in BrnEffectsData.cpp: ARTIST's inlined Construct()s load each from its own slot
+// (BrnEffectsFrame::Construct 0x822791E8 reads 0x820A3A14 / 0x820A3A98 / 0x820A3A9C..0x820A3AC4). The header holds no
+// TU-local copies of their values. DecFIGS BrnEffectsData.h:49 / :66. One record per text field of the environment
+// description files: the field's name, how its value is written and where. ConsumeFieldValue<T> (ARTIST 0x82679160 and its
+// four siblings) walks T::kaNamedFields.
 enum ENamedFieldType
 {
     E_NAMEDFIELDTYPE_FLOAT       = 0,
@@ -193,8 +190,8 @@ struct DepthOfFieldData
         mfFocalPlane = kfDefFocalPlane;
         mfFocalPlane2 = kfDefFocalPlane2;
         mfFarPlane = kfDefFarPlane;
-        // A literal, as in LegacySrc's body: the DWARF declares no default for the amount and
-        // ARTIST stores the 1.0 of the global pool (0x82001C98 at 0x82279310).
+        // A literal: the DWARF declares no default for the amount and ARTIST stores the 1.0 of the
+        // global pool (0x82001C98 at 0x82279310).
         mfDofAmount = 1.0f;
     }
 
@@ -393,8 +390,7 @@ struct MotionBlurData
 }
 
 // BrnEffectsFrame -- one producer's post-FX contribution for one layer/slot for one frame.
-// Accessor surface and bodies: LegacySrc GameSource/Effects/BrnEffectsFrame.h, verbatim
-// (that header declares every Set*/Get* below `inline` in the class). The layout is the
+// Accessor surface and bodies: every Set*/Get* below is `inline` in the class. The layout is the
 // X360 one and is untouched; the offsets each accessor compiles to are pinned by
 // BrnRendererModule::Render @0x8240BFA8 and the five EvalEffectData bodies -- see the
 // per-specialisation asm citations in GameSource/Graphics/BrnEffectsArbitrator.cpp.
@@ -460,13 +456,13 @@ public:
     inline bool           GetIsRacingGameplayCamera() const{ return mbIsGameCamera; }
     inline Matrix44Affine GetCameraTransform() const       { return mCameraTransform; }
 
-    // Post-LegacySrc pair (the frame gained a MotionBlurData; EffectsArbitrator gained
+    // Added pair (the frame gained a MotionBlurData; EffectsArbitrator gained
     // GetMotionBlurData, DWARF BrnEffectsArbitrator.h:125). The three fields are read at
     // frame +0x1D8 / +0x1DC / +0x1E0 by BrnRendererModule::Render @0x8240BFA8 lines 398-401:
     //   v293 = *(496*internal + mapaEffectsFrames[0] + 472) * 255.0   -> mfCarsBlurAmount
     //   v294 = *(496*internal + mapaEffectsFrames[0] + 476) * 255.0   -> mfWorldBlurAmount
     //   v292 = *(496*internal + mapaEffectsFrames[0] + 480)           -> mbIsActive
-    // The getter is attested by that read; the setter mirrors the LegacySrc Set* family and is
+    // The getter is attested by that read; the setter mirrors the Set* family and is
     // INFERRED (no console producer for it is live on PC).
     inline const BrnDirector::Camera::MotionBlurData& GetMotionBlurData() const
     { return mMotionBlurData; }
@@ -502,10 +498,10 @@ private:
     BrnEffects::TintData2d       mTintData2d;
     Matrix44Affine               mCarTransform;
     Matrix44Affine               mCameraTransform;
-    // LegacySrc + DWARF type these two `rw::math::Vector3`; the tree had them as Vector4.
-    // Same 16-byte alignas(16) storage, so the layout is unchanged -- the change is so the
-    // arbitrator's `Vector3 GetLinearVelocity() const` (DWARF BrnEffectsArbitrator.h:110)
-    // has the type it is declared with.
+    // DWARF types these two `rw::math::Vector3`; the tree had them as Vector4. Same 16-byte
+    // alignas(16) storage, so the layout is unchanged -- the change is so the arbitrator's `Vector3
+    // GetLinearVelocity() const` (DWARF BrnEffectsArbitrator.h:110) has the type it is declared
+    // with.
     Vector3            mLinearVelocity;
     Vector3            mAngularVelocity;
     f32                          mfSpeedMPH;

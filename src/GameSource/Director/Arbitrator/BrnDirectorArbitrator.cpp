@@ -1,6 +1,6 @@
-// rwcore before rwmath, as LegacySrc CgsCore.h:28-29 orders them (CgsStrStream.h does the same for the units that parse it
-// first): ARTIST's Director unit holds BASERESOURCE_BASERESOURCETYPENAMES at 0x82001720, ahead of the rwmath constants
-// (MIN_FLOAT 0x82001738), and nothing between KF_ASPECTRATIO_WIDESCREEN 0x82001774 and KF_SUPER_SLO_MO_FACTOR 0x82001778.
+// rwcore before rwmath (CgsStrStream.h does the same for the units that parse it first): ARTIST's Director unit holds
+// BASERESOURCE_BASERESOURCETYPENAMES at 0x82001720, ahead of the rwmath constants (MIN_FLOAT 0x82001738), and nothing
+// between KF_ASPECTRATIO_WIDESCREEN 0x82001774 and KF_SUPER_SLO_MO_FACTOR 0x82001778.
 #include "rw/rwcore_structs.h"
 #include "GameSource/Director/Arbitrator/BrnDirectorArbitrator.h"
 #include "types.hpp"

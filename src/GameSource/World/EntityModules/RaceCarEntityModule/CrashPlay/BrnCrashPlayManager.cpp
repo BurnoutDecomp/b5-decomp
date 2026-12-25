@@ -8,12 +8,11 @@
 // PlayerDriverControls::mbBoostBounce, nothing ever spent boost, and CrashModeScoring::
 // HasCrashModeEnded's idle ladder could not fire. See the banner in BrnCrashPlayDebugComponent.h.
 //
-// ⛔ THE LEGACYSRC SOURCE FOR THIS FILE IS A DIFFERENT PROGRAM AND WAS NOT USED AS A TEMPLATE.
 // It is the Burnout-Revenge-era crash play -- crashbreaker, fuel trails, UpdatePostVehicleImpactPing,
-// UpdateRotation, six-axis spin rams. NONE of those functions exists in ARTIST, and ARTIST's set
-// (bounce boost, traffic stomp, car leaping, new-road/junction messages, the difficulty ramp) is
-// absent from LegacySrc. Only the file-scope constant IDIOM (`static const float32_t KF_...`) and
-// the brace style are taken from it, which is exactly the rung-3 role AGENTS.md assigns it.
+// UpdateRotation, six-axis spin rams. ARTIST's set is bounce boost, traffic stomp, car leaping,
+// new-road/junction messages and the difficulty ramp. Only the file-scope constant IDIOM (`static
+// const float32_t KF_...`) and the brace style are taken from it, which is exactly the rung-3 role
+// AGENTS.md assigns it.
 //
 // ⭐⭐⭐ THE TUNING CONSTANTS ARE READ OUT OF THE IMAGE, NOT GUESSED -- AND FIVE OF THEM ARE REALLY 0.
 // The DecFIGS dwarfdump for this .cpp declares 28 NON-const `float32_t`/`int32_t` file-scope
@@ -98,11 +97,10 @@ static const f32 KF_MIN_TIME_BETWEEN_HITTING_OVERHEAD_SIGNS = 1.0f;
 // statically initialised: `RwMath::GetVector3_YAxis()` is a function call, so a namespace-scope
 // `const Vector3` initialised from it necessarily gets a DYNAMIC initialiser -- BSS plus a CRT entry
 // -- and CRT initialiser thunks are precisely the unnamed helpers the export set is known to have
-// holes in. LegacySrc (`static const RwMath::Vector3 K_WORLD_Y_AXIS = RwMath::GetVector3_YAxis();`)
-// and the DecFIGS DWARF agree on the name and the type, so the Y axis is what is reconstructed here.
-// DELETE-WHEN somebody reads the ARTIST .CRT initialiser table and settles it: if it turns out no
-// initialiser exists, this becomes GetVector3_Zero() and the stomp ram fires along the camera Z
-// instead of 45 degrees above it.
+// holes in. The DecFIGS DWARF agrees on the name and the type, so the Y axis is what is
+// reconstructed here. DELETE-WHEN somebody reads the ARTIST .CRT initialiser table and settles it:
+// if it turns out no initialiser exists, this becomes GetVector3_Zero() and the stomp ram fires
+// along the camera Z instead of 45 degrees above it.
 static const Vector3 K_WORLD_Y_AXIS = rw::math::vpu::GetVector3_YAxis();
 
 // :70..:75 -- the traffic-stomp block. KI_TRAFFIC_STOMP_AIR_RAM_FRAME_DELAY is the one value the

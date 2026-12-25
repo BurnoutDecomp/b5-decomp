@@ -7,23 +7,22 @@
 //
 // The original file: the class shapes, member names and the line of every declarator are the
 // DecFIGS DWARF's (CgsIndexedLinkList.h: IndexedLinkedListNode h:63, data h:101-103; IndexedLinkedList
-// h:117, KI_LIST_* h:120/121, data h:203-206, Init h:412 .. InternalRemoveTail h:1184); the bodies
-// are the LegacySrc copy of this header (BrnEntityModuleUnity), which ARTIST's inlined copies follow
-// (Heap::Reprepare @0x828FD6A8 inlines Init's u16 chaining loop and AddTail ->
-// InternalAddFirstNode / InternalAddTail; Heap::GetLargestFreeBlock @0x828ECAE8 inlines GetHead as
-// `miCount > 0 ? &mpBase[miFirst] : 0`; IndexedHashTable::Insert @0x828C37D0 inlines AddBefore ->
-// InternalAddHead). Every template member is inline: ARTIST has no out-of-line copy.
+// h:117, KI_LIST_* h:120/121, data h:203-206, Init h:412 .. InternalRemoveTail h:1184); ARTIST's
+// inlined copies follow the bodies (Heap::Reprepare @0x828FD6A8 inlines Init's u16 chaining loop and
+// AddTail -> InternalAddFirstNode / InternalAddTail; Heap::GetLargestFreeBlock @0x828ECAE8 inlines
+// GetHead as `miCount > 0 ? &mpBase[miFirst] : 0`; IndexedHashTable::Insert @0x828C37D0 inlines
+// AddBefore -> InternalAddHead). Every template member is inline: ARTIST has no out-of-line copy.
 //
 // The asserts sit on the lines ARTIST bakes and stream their message through the assert buffer as
 // ARTIST does (file string @0x820E7738): Init 423 @0x828FD75C, InternalAddHead 1081 @0x828C3928,
 // InternalAddTail 1109 @0x828FD8B4, InternalRemoveLastNode 1137 @0x828F51AC. The asserts of
 // InternalAddFirstNode 1053 / InternalRemoveHead 1161 / InternalRemoveTail 1186 are on their lines too; their
-// callers' own tests of miCount make them constant, so ARTIST keeps no site of them. The LegacySrc copy of
-// this header has all three, with these texts, 226 lines above as for the four kept sites. The 1053 text
-// (0x820E7778) is also 1137's, which ARTIST does load (0x828BC5A8 / 0x828BC0D4); the 1161 / 1186 text is not
-// in the image, as a condition that always folds leaves it. ARTIST's code depends on all three: without them
-// the XDK hoists the string addresses of LooseOctree::MergeSubTreeRecursive (0x828BC3C8) and
-// SplitAndPropogateRecursive (0x828BBEB8) in another order.
+// callers' own tests of miCount make them constant, so ARTIST keeps no site of them. All three are here, with
+// these texts, 226 lines above as for the four kept sites. The 1053 text (0x820E7778) is also 1137's, which
+// ARTIST does load (0x828BC5A8 / 0x828BC0D4); the 1161 / 1186 text is not in the image, as a condition that
+// always folds leaves it. ARTIST's code depends on all three: without them the XDK hoists the string
+// addresses of LooseOctree::MergeSubTreeRecursive (0x828BC3C8) and SplitAndPropogateRecursive (0x828BBEB8) in
+// another order.
 
 #include "types.hpp"
 #include "GameShared/GameClasses/Core/CgsAssert.h"               // CGS_ASSERT_STREAM

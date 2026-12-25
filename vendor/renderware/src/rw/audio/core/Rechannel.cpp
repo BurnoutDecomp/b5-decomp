@@ -2,7 +2,7 @@
 // rw::audio::core::Rechannel bodies -- the channel-remap audio plug-in.
 //
 // EARenderWare "rwaudio". Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is
-// authoritative for every store/branch. No LegacySrc reference source, no DecFIGS DWARF, and no
+// authoritative for every store/branch. No DecFIGS DWARF and no
 // X360 audio PDB entry exist for this type.
 //   CreateInstance         @0x82BA37D0 -- installs the derived vtable
 //   GetPlugInDescRunTime   @0x82B9A718 -- returns the registered "Rechannel" descriptor

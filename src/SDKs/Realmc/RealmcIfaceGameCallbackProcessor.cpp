@@ -16,9 +16,9 @@
 // ===========================================================================
 // RealmcIface::GameCallbackProcessor -- reconstructed from BURNOUT_X360_ARTIST.XEX.
 //
-// No reference source / no DWARF: both SHAPE and BODY come from the X360 pseudocode +
-// asm. See RealmcIfaceGameCallbackProcessor.h for the layout, the base
-// (RealmcCore::IMessageProcessor), and the FLAG notes.
+// No DWARF: both SHAPE and BODY come from the X360 pseudocode + asm. See
+// RealmcIfaceGameCallbackProcessor.h for the layout, the base (RealmcCore::IMessageProcessor), and
+// the FLAG notes.
 //
 // Bodied here:
 //   GameCallbackProcessor::GameCallbackProcessor @0x82B54968

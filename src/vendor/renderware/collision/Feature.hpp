@@ -14,9 +14,8 @@
 //     rw::collision::Feature::BuildEdgePlanes  @ 0x82BB9D68
 //       (called by rw::collision::GPTriangle::GetMaximumFeature)
 //
-// CANONICAL SHAPE (supersedes the earlier pad-based reconstruction): the
-// LegacySrc vendor header and the DecFIGS DWARF (volume.h:202)
-// agree:
+// CANONICAL SHAPE (supersedes the earlier pad-based reconstruction), per
+// the DecFIGS DWARF (volume.h:202):
 //     uint32_t region;                       // +0x000
 //     FeatureEdge edges[MAXEDGECOUNT];       // +0x010  (MAXEDGECOUNT == 8)
 //     rw::math::Vector3 ownNormal;           // +0x210  face plane normal

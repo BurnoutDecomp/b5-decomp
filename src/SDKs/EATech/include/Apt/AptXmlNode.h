@@ -17,7 +17,7 @@
 // @0x82AF1B08 emits `AptValueWithHash(this, 24, 8)` + the inline mClassFlags
 // zero/mask, which is exactly the INLINED AptObject(AptVFT_XmlNode, 8) ctor body.
 //
-// SHAPE: no LegacySrc / DecFIGS header is in scope for this class, so the LAYOUT
+// SHAPE: no DecFIGS header is in scope for this class, so the LAYOUT
 // is recovered from the X360 ARTIST.XEX:
 //     AptXmlNode::AptXmlNode                       @ 0x82AF1B08
 //     AptXmlNode::operator new                     @ 0x82AE6F78

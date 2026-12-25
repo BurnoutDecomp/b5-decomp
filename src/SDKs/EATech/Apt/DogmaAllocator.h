@@ -11,12 +11,11 @@
 //     DOGMA_PoolManager::Allocate                    @ 0x82AE1058
 //     DOGMA_PoolManager::Deallocate                  @ 0x82AE1308
 //
-// This is vendor/SDK code reconstructed in its canonical home (the reference path is
-// SDKs/Packages/Apt/2.00.00; the already-landed Apt sibling ObjectIndex sits at
-// SDKs/EATech/Apt/, so for consistency this lands beside it). Per the naming
-// convention, the EA SDK identifiers (DOGMA_PoolManager, _DOGMA_MemPool,
-// Allocate, Deallocate, mnPoolFree, ...) are preserved verbatim -- they are an
-// external/middleware API, not project-owned code.
+// This is vendor/SDK code reconstructed in its canonical home (the already-landed Apt sibling
+// ObjectIndex sits at SDKs/EATech/Apt/, so for consistency this lands beside it). Per the naming
+// convention, the EA SDK identifiers (DOGMA_PoolManager, _DOGMA_MemPool, Allocate, Deallocate,
+// mnPoolFree, ...) are preserved verbatim -- they are an external/middleware API, not project-owned
+// code.
 //
 // A DOGMA_PoolManager is a fixed-size-bucket free-list allocator backed by one
 // or more contiguous "pools". Each requested size is rounded up to a FREE-ITEM

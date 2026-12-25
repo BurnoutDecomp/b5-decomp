@@ -152,8 +152,8 @@ rw::RGBA CollisionDebugComponent::GetPolyColour(CollisionTag lCollisionTag,
     {
     case E_DRAWMODE_SURFACES:
     {
-        // DecFIGS BrnCollisionDebugComponent.cpp:329 declares this u8 local; LegacySrc tests it and
-        // passes a second GetSurfaceId() (ARTIST 0x822D8CE0-0x822D8CF8: two extractions).
+        // DecFIGS BrnCollisionDebugComponent.cpp:329 declares this u8 local; it is tested and a
+        // second GetSurfaceId() is passed (ARTIST 0x822D8CE0-0x822D8CF8: two extractions).
         const u8 luSurfaceId = lCollisionTag.GetSurfaceId();
         if (luSurfaceId != 0)
         {

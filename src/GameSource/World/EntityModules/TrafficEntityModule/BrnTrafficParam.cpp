@@ -46,16 +46,14 @@ namespace BrnTraffic
 // (ParamSoaData::Construct is header-inline: BrnTrafficParam.h.)
 
 // rodata flt_820C0DFC, the scale Construct stores straight into mfMaxAcceleration and
-// Initialise multiplies by VehicleTraits::GetAccelerationModifier(). The LegacySrc source names
-// it KF_PARAM_MAX_ACCEL_FORCE (BrnTrafficParam.cpp:139).
-// (now defined in its DWARF home, BrnTrafficTweakConstants.h:74.)
+// Initialise multiplies by VehicleTraits::GetAccelerationModifier(). It is named
+// KF_PARAM_MAX_ACCEL_FORCE. (now defined in its DWARF home, BrnTrafficTweakConstants.h:74.)
 
 // rodata flt_820C0F68, subtracted from mfBackDist when the vehicle type tows a trailer
-// (VehicleTypeData::mxVehicleFlags bit 0). Not named by the reference, which has no such leg.
+// (VehicleTypeData::mxVehicleFlags bit 0).
 static const f32 KF_PARAM_CAB_BACK_DIST_EXTENSION = 12.0f;
 
-// The sentinel Construct/Initialise store into both mauNeighbourEndRung slots. The reference
-// spells it ~0 over a uint8_t; the asm stores 0xFF.
+// The sentinel Construct/Initialise store into both mauNeighbourEndRung slots. The asm stores 0xFF.
 static const u8 KU_PARAM_INVALID_NEIGHBOUR_END_RUNG = 0xFFu;
 
 // 0x82751B60 — the pool-wide reset Reset @0x8272CDA0 runs 400 times. Store order is the asm's.
@@ -94,10 +92,10 @@ void Param::Construct()
 // baked FastBitArray StrStream asserts cause. The console's own assert strings cite
 // BrnTrafficParam.cpp, so this is its real home.
 //
-// Divergences from LegacySrc, asm-decided: mfSpeedDiff is gone (mfAcceleration and
-// mfLastSpeed take its place), mauNeighbourData seeds KU_UNKNOWN_NEIGHBOUR (0xFFFE) rather than
-// KU_INVALID_NEIGHBOUR, the alive/dying SoA bit-sets replace the old flag bits, and mfFrontDist /
-// mfBackDist are derived from the vehicle type's bbox lanes.
+// Asm-decided: the ship has mfAcceleration and mfLastSpeed and no mfSpeedDiff, mauNeighbourData
+// seeds KU_UNKNOWN_NEIGHBOUR (0xFFFE) rather than KU_INVALID_NEIGHBOUR, the alive/dying SoA
+// bit-sets hold the flag bits, and mfFrontDist / mfBackDist are derived from the vehicle type's
+// bbox lanes.
 void Param::Initialise(u32 luHullIndex,
                        u32 luSectionIndex,
                        f32 lfParamAlong,

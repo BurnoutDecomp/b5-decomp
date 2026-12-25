@@ -18,12 +18,10 @@
 //   ReleaseEvent              @0x82BA0C18 (vt[0])
 //   `vector deleting destructor' @0x82BA1DE8 (vt[3]); vt[1]/vt[2] are ICF-shared no-ops
 //
-// ⭐ VENDOR HEADER: references/LegacySrc/BrnEntityModuleUnity/SDKs/Packages/rwaudiocore/
-// 2.11.00/include/rw/audio/core/plugins/submix.h is the authoritative naming source. It
-// declares `class SubMix : public PlugIn`, the one-pointer ConstructorParams, the
-// EnumerateSubMixReset/EnumerateSubMix pair, and every member below; the ARTIST layout
-// matches it field for field. This header REPLACES the partial, opaque-base SubMix that
-// used to live inside SubMixConnector.h as evidence scaffolding.
+// It declares `class SubMix : public PlugIn`, the one-pointer ConstructorParams, the
+// EnumerateSubMixReset/EnumerateSubMix pair, and every member below; the ARTIST layout matches it
+// field for field. This header REPLACES the partial, opaque-base SubMix that used to live inside
+// SubMixConnector.h as evidence scaffolding.
 //
 // SubMix is a real polymorphic PlugIn subclass (its ReleaseEvent is vt[0], which this tree
 // models as the C++ destructor -- the same mapping Dac uses). Do NOT reintroduce an

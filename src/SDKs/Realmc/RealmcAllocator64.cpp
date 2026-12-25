@@ -8,11 +8,10 @@
 // ===========================================================================
 // RealmcCore::allocator<,64> -- reconstructed from BURNOUT_X360_ARTIST.XEX.
 //
-// No reference source / no DWARF: SHAPE and BODIES both come from the X360 asm. See
-// RealmcAllocator64.h for the per-offset layout map. Every page / page-array
-// allocation routes through the shared Realmc backend (g_pRealmcAllocator),
-// stamped with the "RealmcCore::allocator" tag, matching the stateless adaptor
-// allocator in RealmcCore.cpp.
+// No DWARF: SHAPE and BODIES both come from the X360 asm. See RealmcAllocator64.h for the
+// per-offset layout map. Every page / page-array allocation routes through the shared Realmc
+// backend (g_pRealmcAllocator), stamped with the "RealmcCore::allocator" tag, matching the
+// stateless adaptor allocator in RealmcCore.cpp.
 //
 // PAGE-ARRAY POINTER ARITHMETIC NOTE. The X360 computes the centring offset and
 // the per-page run length in BYTES over a 4-byte-pointer page array (v10 / 4*v4

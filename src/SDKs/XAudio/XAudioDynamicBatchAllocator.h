@@ -14,9 +14,9 @@
 // XAudioBatchAllocator.h treats its own deleting-destructor entry point + thunk --
 // they are NOT reproduced as source.
 //
-// There is no reference source and no DWARF for this TU, so the SHAPE is
-// reconstructed purely from the X360 asm. `XAUDIO` is an external middleware
-// boundary, so its identifiers are preserved verbatim per the naming convention.
+// There is no DWARF for this TU, so the SHAPE is reconstructed purely from the X360 asm. `XAUDIO`
+// is an external middleware boundary, so its identifiers are preserved verbatim per the naming
+// convention.
 //
 // LAYOUT: CDynamicBatchAllocator adds NO data members; its 28-byte (0x1C) layout
 // is identical to CBatchAllocator (the factory XMemAllocs 0x1C bytes and zeroes the

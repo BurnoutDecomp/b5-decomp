@@ -3,7 +3,7 @@
 // ===========================================================================
 // MassiveAd Client3 -- in-game advertising client SDK (vendor middleware).
 //
-// There is NO LegacySrc reference source and NO DecFIGS dwarfdump for this subsystem;
+// There is NO DecFIGS dwarfdump for this subsystem;
 // SHAPE and BODIES are both reconstructed from the X360 ARTIST.XEX pseudocode +
 // disassembly:
 //     MassiveAdClient3::CMassiveBaseObject::CMassiveBaseObject          @ 0x82BCEE90

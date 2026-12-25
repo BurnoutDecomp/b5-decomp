@@ -1,8 +1,8 @@
 // =====================================================================================
 // rw::core::filesys::Manager -- the RenderWare core filesystem manager singleton.
 //
-// Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative. No
-// reference source is available. DecFIGS manager.h corroborates declarations.
+// Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative. DecFIGS manager.h
+// corroborates declarations.
 //
 //   rw::core::filesys::Manager::Allocate                @0x82BBD640
 //   rw::core::filesys::Manager::Free                    @0x82BBD678

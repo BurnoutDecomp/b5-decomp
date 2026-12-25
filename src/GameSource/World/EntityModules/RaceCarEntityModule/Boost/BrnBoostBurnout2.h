@@ -19,9 +19,8 @@
 //      asserted in _AssertLayout below is quoted from that asm.
 //   2. DecFIGS DWARF (references/DecFIGS/dwarfdump/.../BrnBoostBurnout2.h) --
 //      member NAMES/types/order, method declaration order, virtual/const.
-//   3. LegacySrc -- style/idiom only. Its BoostBurnout2 is a DIFFERENT class
-//      (its OnStuntCompletion takes no argument; its OnTakedown slams the bar
-//      to full; it has no OnWrecked/OnDriveThru/UpdateStuntBoost at all).
+//   3. Its BoostBurnout2 is a DIFFERENT class (its OnStuntCompletion takes no argument; its
+//      OnTakedown slams the bar to full; it has no OnWrecked/OnDriveThru/UpdateStuntBoost at all).
 //      Nothing here is taken from it.
 //
 // LAYOUT. sizeof(BoostStrategy) == 0x130 on BOTH console and host (the base is
@@ -183,12 +182,11 @@ private:
     // run is pointer-free and the base is 0x130 on both.
     // ------------------------------------------------------------------
     f32  mfCrashDecrease;              // +0x130  DWARF h:132. READ-ONLY on retail:
-                                       //   OnCrash @0x822A6378 `lfs f13,0x130(r3)`
-                                       //   is the ONLY access in the whole image --
-                                       //   nothing stores it (LegacySrc's
-                                       //   `mfCrashDecrease = lBoostParams.
-                                       //   Burnout2CrashDecrease()` in Prepare is
-                                       //   GONE; do not re-add it).
+                                       //   OnCrash @0x822A6378 `lfs f13,0x130(r3)` is the ONLY
+                                       //   access in the whole image -- nothing stores it
+                                       //   (`mfCrashDecrease = lBoostParams.
+                                       //   Burnout2CrashDecrease()` in Prepare is GONE; do not
+                                       //   re-add it).
     f32  mfHiddenBoost;                // +0x134  DWARF h:134.
                                        //   OnDriveThru @0x822C1658 `stfs f0,0x134(r3)`
                                        //   OnPropHit   @0x822A63B4 `lfs f0,0x134(r3)`

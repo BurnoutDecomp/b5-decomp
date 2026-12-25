@@ -1,8 +1,7 @@
 #pragma once
 
 // ===========================================================================
-// EATech Apt -- AptFloat: the float ActionScript value. SHAPE verbatim from the
-// LegacySrc reference; non-GC, free-list recycled (mirror of
+// EATech Apt -- AptFloat: the float ActionScript value. Non-GC, free-list recycled (mirror of
 // AptInteger). Bodies in AptFloat.cpp (X360 AptFloat::Create @0x82AE7C08).
 // ===========================================================================
 

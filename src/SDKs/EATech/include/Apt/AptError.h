@@ -13,7 +13,7 @@
 // AptError IS-A AptObject (a property-bearing AptValueGC). The vtable object-type
 // index is AptVFT_Error (32).
 //
-// SHAPE recovered from the X360 ARTIST.XEX (no LegacySrc / DecFIGS header is in
+// SHAPE recovered from the X360 ARTIST.XEX (no DecFIGS header is in
 // scope for this TU):
 //     AptError::operator new              @ 0x82AE6850
 //     AptError::operator delete           @ 0x82AF0BF8

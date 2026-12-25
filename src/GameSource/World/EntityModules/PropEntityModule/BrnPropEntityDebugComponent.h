@@ -19,7 +19,6 @@
 //     RenderWorld 0x822EFEB8) pin every member offset used below.
 //   - DecFIGS DWARF (BrnPropEntityDebugComponent.h) -> member names/types/order + the
 //     class' virtual/method shapes (X360-gated; PS3-only members left out).
-//   - references/LegacySrc/.../BrnPropEntityDebugComponent.{h,cpp} -> style / idiom only.
 //
 // LAYOUT (offsets are X360-console facts; on the x64 PC compile pointer widening shifts
 // the base region, so these are provenance, not host asserts -- we model the PC layout
@@ -46,8 +45,8 @@
 // helpers the bodies call out-of-line (RenderInertiaBox 0x822C54C0, ToCellGridScreenCoords
 // 0x822DC3D8) and ResetProps (the OnActivate "Reset props" callback @0x822EFE48). Those
 // three are declared here (this class owns them) but their bodies are their own TUs.
-// Members/methods the X360 set does NOT attest (the LegacySrc mbRenderParts / mbRenderPartStats
-// / mbRenderPhysicalRed / mbRenderFrozenBlue split, RenderParts/RenderPartStats) are dropped.
+// Members/methods the X360 set does NOT attest (the mbRenderParts / mbRenderPartStats /
+// mbRenderPhysicalRed / mbRenderFrozenBlue split, RenderParts/RenderPartStats) are dropped.
 // ============================================================================
 
 #include <xtl.h>

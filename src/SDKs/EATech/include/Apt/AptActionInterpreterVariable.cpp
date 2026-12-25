@@ -58,8 +58,8 @@ extern AptVarNotFoundCb gpAptVarNotFoundCb;
 AptValue* AptActionInterpreter::getVariable(AptValue* pCurrentContext, AptValue* pWith,
     const EAStringC* pVarName, int bGlobal, int bLookInFunctionScope, int bIsMember)
 {
-    // Statement order of the reference (AptActionInterpreter.cpp:2176), as ARTIST's body 0x82B03430 follows it; the
-    // empty-name arm returns the context (0x82B03500), not undefined, and findChild takes two operands.
+    // Statement order as ARTIST's body 0x82B03430 follows it; the empty-name arm returns the context (0x82B03500),
+    // not undefined, and findChild takes two operands.
     AptValue* pContext;
     EAStringC sVar;
     const EAStringC* sVar1 = 0;

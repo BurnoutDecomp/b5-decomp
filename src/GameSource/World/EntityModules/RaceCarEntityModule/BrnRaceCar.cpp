@@ -14,7 +14,7 @@
 //   UpdatePositioningData @ 0x822D3788
 //
 // Behaviour + member offsets are authoritative from the asm; declaration shapes from
-// the DecFIGS DWARF (BrnRaceCar.h). The LegacySrc partial source supplied idiom only.
+// the DecFIGS DWARF (BrnRaceCar.h).
 //
 // The X360 build inlines several trivial helpers that this reconstruction restores as
 // real calls/members:
@@ -234,10 +234,10 @@ void RaceCar::RemoveFromWorld()
     mbIsDispersing = false;
 }
 
-// RequestResetOnTrack @ 0x822BEB28. Queues a reset-on-track request, unless one is already
-// pending or the attached active car is already due to be placed on track (LegacySrc's nested
-// shape and blank lines; ARTIST tests mbToBeResetOnTrack, then HasActiveRaceCar, then the
-// inlined ActiveRaceCar::ToBePlacedOnTrack).
+// RequestResetOnTrack @ 0x822BEB28. Queues a reset-on-track request, unless one is already pending
+// or the attached active car is already due to be placed on track (nested shape and blank lines;
+// ARTIST tests mbToBeResetOnTrack, then HasActiveRaceCar, then the inlined
+// ActiveRaceCar::ToBePlacedOnTrack).
 void RaceCar::RequestResetOnTrack(f32 lfSpeed, BrnAI::EResetType leType, f32 lfDistance)
 {
 

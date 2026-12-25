@@ -49,19 +49,17 @@ namespace BrnStreetData
         *lpPlayerName = maPlayerNames[ leScoreType ];
     }
 
-    // X360 0x8231C4F0. LegacySrc partial source (BrnChallengeHighScoreEntry.h) is the body
-    // ground truth: SetBit dirty + valid, copy the player name, then chain to the
-    // base ChallengeData::SetScore. BINARY-vs-REFERENCE DELTA: the X360 build wraps the
-    // whole write in a per-score-type [min,max] range guard
-    // (a3 >= dword_820A764C[a2] && a3 <= dword_820A7654[a2] in the pseudocode ==
-    // ScoreList::KAI_MIN_SCORES[leScoreType] / KAI_MAX_SCORES[leScoreType]); an
-    // out-of-range score is silently rejected (no bit set, no name stored, no base
-    // call). The reference omits the guard, so this is a behavioural difference, not a
-    // debug-only assert -- it is reconstructed here per the X360 binary (authoritative).
-    // The X360 also inlines the CgsContainers::BitArray<2u>::SetBit luIndex<NUMBITS
-    // StrStream asserts (CgsBitArray.h:222); those bounds checks now live inside
-    // BitArray<2u>::SetBit in the canonical CgsBitArray.h, so they are not re-emitted
-    // here. The leading leScoreType<E_SCORE_TYPE_COUNT assert is the X360 line-155 guard.
+    // X360 0x8231C4F0. SetBit dirty + valid, copy the player name, then chain to the base
+    // ChallengeData::SetScore. BINARY-vs-REFERENCE DELTA: the X360 build wraps the whole write in a
+    // per-score-type [min,max] range guard (a3 >= dword_820A764C[a2] && a3 <= dword_820A7654[a2] in
+    // the pseudocode == ScoreList::KAI_MIN_SCORES[leScoreType] / KAI_MAX_SCORES[leScoreType]); an
+    // out-of-range score is silently rejected (no bit set, no name stored, no base call). This
+    // guard is a behavioural difference, not a debug-only assert -- it is reconstructed here per
+    // the X360 binary (authoritative). The X360 also inlines the
+    // CgsContainers::BitArray<2u>::SetBit luIndex<NUMBITS StrStream asserts (CgsBitArray.h:222);
+    // those bounds checks now live inside BitArray<2u>::SetBit in the canonical CgsBitArray.h, so
+    // they are not re-emitted here. The leading leScoreType<E_SCORE_TYPE_COUNT assert is the X360
+    // line-155 guard.
     inline void
     ChallengeHighScoreEntry::SetScore(
         ScoreType                     leScoreType,
@@ -83,14 +81,13 @@ namespace BrnStreetData
         }
     }
 
-    // X360 0x8231C710 (no reference body; reconstructed op-for-op from the pseudocode).
-    // Blank the player name for this score type, zero the stored score (via the base
-    // setter, which also sets the dirty+valid bits), then clear the dirty+valid bits.
-    // The X360 inlines CgsContainers::BitArray<2u>::UnSetBit twice (mDirty @+0 then
-    // mValidScores @+8); its luIndex<NUMBITS bounds assert (CgsBitArray.h:241) now
-    // lives inside BitArray<2u>::UnSetBit. The pseudocode's `*v4 = 0` after
-    // Construct("") is the already-empty macName[0]=0 that Construct("") leaves --
-    // not a separate store -- so it is folded into the Construct call.
+    // X360 0x8231C710 (reconstructed op-for-op from the pseudocode). Blank the player name for this
+    // score type, zero the stored score (via the base setter, which also sets the dirty+valid
+    // bits), then clear the dirty+valid bits. The X360 inlines
+    // CgsContainers::BitArray<2u>::UnSetBit twice (mDirty @+0 then mValidScores @+8); its
+    // luIndex<NUMBITS bounds assert (CgsBitArray.h:241) now lives inside BitArray<2u>::UnSetBit.
+    // The pseudocode's `*v4 = 0` after Construct("") is the already-empty macName[0]=0 that
+    // Construct("") leaves -- not a separate store -- so it is folded into the Construct call.
     inline void
     ChallengeHighScoreEntry::ClearScore( ScoreType leScoreType )
     {

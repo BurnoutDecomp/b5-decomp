@@ -5,7 +5,7 @@
 // ===========================================================================
 // EATech Apt -- AptDisplayList: the teardown / removal core of a movie clip's
 // child display list.   Reconstructed from the X360 ARTIST.XEX pseudocode/asm
-// (the authoritative spine; no LegacySrc / DecFIGS body exists for this class):
+// (the authoritative spine; no DecFIGS body exists for this class):
 //     AptDisplayList::AptDisplayList     @ 0x82AE4850  (pool-allocate the head node)
 //     AptDisplayList::~AptDisplayList    @ 0x82AFE9F0  (clear + free the head node)
 //     AptDisplayList::PreDestroy         @ 0x82AFD2B8  (clear + free + null the head)
@@ -139,8 +139,8 @@ void AptDisplayList::PreDestroy()
 // ---------------------------------------------------------------------------
 void AptDisplayList::clear(bool bClean)
 {
-    // The reference's text (AptDisplayList.cpp:2495): one head test, then the walk from GetFirstItem() (ARTIST
-    // 0x82AFD208..0x82AFD21C tests the head and the first item once each).
+    // One head test, then the walk from GetFirstItem() (ARTIST 0x82AFD208..0x82AFD21C tests the head and the
+    // first item once each).
     if (!mpHead)
         return;
 
@@ -160,9 +160,8 @@ void AptDisplayList::clear(bool bClean)
             pCur->ClearCIH(true);
         }
 
-        // The reference's inline test (AptDisplayList.cpp:2517), ARTIST 0x82AFD26C..0x82AFD288: the deferred-release
-        // vector's live count (off_8324E51C +4) and the interpreter's operand stack size (dword_8324E760) tested
-        // before the call.
+        // ARTIST 0x82AFD26C..0x82AFD288: the deferred-release vector's live count (off_8324E51C +4) and the
+        // interpreter's operand stack size (dword_8324E760) tested before the call.
         if ((gpValuesToRelease->GetNumValues() != 0) && (gAptActionInterpreter.mOperandStack.mnTop == 0))
         {
             gpValuesToRelease->ReleaseValues();
@@ -207,8 +206,8 @@ void AptDisplayList::removeObject(AptCIH* pItem)
     if (!pItem->getIsDefined())
         return;
 
-    // The reference's body (AptDisplayList.cpp removeObject): the name is read through the item's accessor at each use
-    // (0x82AFD0F8: the name's data word loaded from the item, its address formed after the hash call).
+    // removeObject: the name is read through the item's accessor at each use (0x82AFD0F8: the name's data word loaded
+    // from the item, its address formed after the hash call).
     AptValue* pParent = pItem->GetDisplayListParent();   // pItem->mpDisplayListParent (pItem[7])
     if (pParent)
     {
@@ -229,7 +228,7 @@ void AptDisplayList::removeObject(AptCIH* pItem)
 // ---------------------------------------------------------------------------
 // removeObject(int) @0x82AFD150
 //   findInst(nRemovalDepth, 0, &pPrev, &pMatch) on this list's state; removeObject(pMatch).
-// The reference's AptDisplayList::removeObject(int nRemovalDepth) (AptDisplayList.cpp:1895):
+// AptDisplayList::removeObject(int nRemovalDepth):
 // ARTIST's 72 B body (0x82AFD150) is its findInst + removeObject. pPrev stays uninitialised,
 // only the match slot is read (0x82AFD17C).
 // ---------------------------------------------------------------------------
@@ -303,8 +302,8 @@ int AptDisplayList::tick(int nDepthLayerMask, uint8_t bUseDepthLayerMask)
 {
     int nResult = 0;
 
-    // The reference's tick (AptDisplayList.cpp:2362) in ARTIST's older form: the walk starts at the state's first item
-    // with no head test (0x82AD9BD0) and steps to the next item after the tick (0x82AD9C68).
+    // The tick in ARTIST's older form: the walk starts at the state's first item with no head test (0x82AD9BD0) and
+    // steps to the next item after the tick (0x82AD9C68).
     AptCIH* pNode = mpHead->GetFirstItem();
     while (pNode)
     {
@@ -334,9 +333,9 @@ int AptDisplayList::tick(int nDepthLayerMask, uint8_t bUseDepthLayerMask)
 }
 
 // ---------------------------------------------------------------------------
-// GeneralisedProcess @0x82AE01B0 -- the reference's AptDisplayList::GeneralisedProcess (AptDisplayList.cpp:2436) in
-// ARTIST's older form: generalised-process every node of pDL from its state's first item (no head test: ARTIST loads
-// the first item straight, 0x82AE01CC), gated by the depth layer when bUseDepthCompare, and or the results together.
+// GeneralisedProcess @0x82AE01B0 -- AptDisplayList::GeneralisedProcess in ARTIST's older form: generalised-process
+// every node of pDL from its state's first item (no head test: ARTIST loads the first item straight, 0x82AE01CC),
+// gated by the depth layer when bUseDepthCompare, and or the results together.
 // ---------------------------------------------------------------------------
 uint32_t AptDisplayList::GeneralisedProcess(AptDisplayList* pDL, void* pVoid, int nAnimLevels, bool bUseDepthCompare)
 {
@@ -363,10 +362,9 @@ uint32_t AptDisplayList::GeneralisedProcess(AptDisplayList* pDL, void* pVoid, in
 
 
 // ---------------------------------------------------------------------------
-// AddToDisplayList @0x82B0B150 -- the reference's AptDisplayList::AddToDisplayList(AptNativeHash *pHash,
-// AptPseudoCIHT *pNewControl, AptCIH *pParentCIH) (AptDisplayList.cpp:2615), in ARTIST's older form: the
-// control is always the PlaceObject2 record, and the character id is read from it again after
-// ExecuteInitActions (0x82B0B190, 0x82B0B194).
+// AddToDisplayList @0x82B0B150 -- AptDisplayList::AddToDisplayList(AptNativeHash *pHash, AptPseudoCIHT
+// *pNewControl, AptCIH *pParentCIH), in ARTIST's older form: the control is always the PlaceObject2
+// record, and the character id is read from it again after ExecuteInitActions (0x82B0B190, 0x82B0B194).
 // ---------------------------------------------------------------------------
 AptCIH* AptDisplayList::AddToDisplayList(AptNativeHash* pHash, AptPseudoCIH_t* pNewControl, AptCIH* pParentCIH)
 {
@@ -387,8 +385,8 @@ AptCIH* AptDisplayList::AddToDisplayList(AptNativeHash* pHash, AptPseudoCIH_t* p
             const int nImpID = pTmpAnim->IsImport(pNewControl->mpSource->GetBody()->mi32CharacterId);
             if (nImpID != -1)
             {
-                // mpAnimationFile is an AptSharedPtr<AptFile> in the reference (m_pAnimFile); ARTIST assigns it
-                // through AptSharedPtr<AptFile>::operator= (bl 0x82AFD548 at 0x82B0B228, this = &pCharacter+0xC).
+                // mpAnimationFile is an AptSharedPtr<AptFile> (m_pAnimFile); ARTIST assigns it through
+                // AptSharedPtr<AptFile>::operator= (bl 0x82AFD548 at 0x82B0B228, this = &pCharacter+0xC).
                 *reinterpret_cast<AptFilePtr*>(&pCharacter->mpAnimationFile) = *reinterpret_cast<AptFilePtr*>(&pTmpAnim->mpImportTable[nImpID].mpFile);
             }
             else
@@ -415,9 +413,9 @@ AptCIH* AptDisplayList::AddToDisplayList(AptNativeHash* pHash, AptPseudoCIH_t* p
 }
 
 // ---------------------------------------------------------------------------
-// ReplaceDisplyListItem @0x82B0B2B8 -- the reference's AptDisplayList::ReplaceDisplyListItem(AptNativeHash *pHash,
-// AptCIH *pOriginalItem, AptPseudoCIHT *pNewItem, AptCIH *pParent) (AptDisplayList.cpp:2697), in ARTIST's older
-// form: the original is removed directly (no RemoveFromDisplayList), the matrix is copied under its flag bit only.
+// ReplaceDisplyListItem @0x82B0B2B8 -- AptDisplayList::ReplaceDisplyListItem(AptNativeHash *pHash, AptCIH
+// *pOriginalItem, AptPseudoCIHT *pNewItem, AptCIH *pParent), in ARTIST's older form: the original is removed
+// directly (no RemoveFromDisplayList), the matrix is copied under its flag bit only.
 // ---------------------------------------------------------------------------
 void AptDisplayList::ReplaceDisplyListItem(AptNativeHash* pHash, AptCIH* pOriginalItem, AptPseudoCIH_t* pNewItem, AptCIH* pParent)
 {
@@ -452,7 +450,7 @@ void AptDisplayList::ReplaceDisplyListItem(AptNativeHash* pHash, AptCIH* pOrigin
     }
     else
     {
-        // No character: the placement only updates the original node (the reference's else arm, :2743).
+        // No character: the placement only updates the original node (the else arm).
         if (!pOriginalItem->GetASChanged())
         {
             if (pNewItem->mpPseudoData->muxFlags & 8u)
@@ -538,12 +536,12 @@ extern const EAStringC& gAptSpriteClassKey;            // dword_8324E640 "MovieC
 extern AptActionInterpreter gAptActionInterpreter;    // &dword_8324E760
 
 // ---------------------------------------------------------------------------
-// instantiateCharacter @0x82B061D0 -- the reference's AptDisplayList::instantiateCharacter(int nTargetDepth, AptCharacter *pCharacter,
-// const AptNativeString *pName, AptCIH *pParent, int bForceNewInstance, int nClipDepth, AptCIH **ppCIH, int *pbNeedNewInst)
-// (AptDisplayList.cpp:1081), in ARTIST's older form: void (r3 is not set before the return, 0x82B06658), the 4-argument
-// findInst (the previous node into 0x54(r1), the node at the depth into 0x50(r1), 0x82B061EC / 0x82B061F0), no asserts, no
-// highwater metrics (the new-instance table is stored to with no capacity test, 0x82B0657C..0x82B06594), no leading / tracking
-// on the text, no button goto-state. The eight register arguments and the stack slot 0x104(r1) are ARTIST's prologue.
+// instantiateCharacter @0x82B061D0 -- AptDisplayList::instantiateCharacter(int nTargetDepth, AptCharacter *pCharacter, const
+// AptNativeString *pName, AptCIH *pParent, int bForceNewInstance, int nClipDepth, AptCIH **ppCIH, int *pbNeedNewInst), in ARTIST's
+// older form: void (r3 is not set before the return, 0x82B06658), the 4-argument findInst (the previous node into 0x54(r1), the node
+// at the depth into 0x50(r1), 0x82B061EC / 0x82B061F0), no asserts, no highwater metrics (the new-instance table is stored to with no
+// capacity test, 0x82B0657C..0x82B06594), no leading / tracking on the text, no button goto-state. The eight register arguments and
+// the stack slot 0x104(r1) are ARTIST's prologue.
 // ---------------------------------------------------------------------------
 void AptDisplayList::instantiateCharacter(int nTargetDepth, AptCharacter* pCharacter,
                                           const EAStringC* pName, AptCIH* pParent,
@@ -565,7 +563,7 @@ void AptDisplayList::instantiateCharacter(int nTargetDepth, AptCharacter* pChara
             pItemAtDepth = 0;
             bNeedNewInst = true;
         }
-        else if (!pItemAtDepth->getIsDefined())   // the reference's isUndefined(): ARTIST 0x82B06264..0x82B0626C
+        else if (!pItemAtDepth->getIsDefined())   // isUndefined(): ARTIST 0x82B06264..0x82B0626C
         {
             if (pName && (*pName == pItemAtDepth->GetInstanceName()))
             {
@@ -597,7 +595,7 @@ void AptDisplayList::instantiateCharacter(int nTargetDepth, AptCharacter* pChara
             {
                 AptDisplayListState::remove(pCurCIH);
                 AsState()->insert(nTargetDepth, pCurCIH);   // sub_82AEE788
-                pCurCIH->Release();   // the reference's APT_DEC: vtable slot 1, ARTIST 0x82B062D8..0x82B062E8
+                pCurCIH->Release();   // APT_DEC: vtable slot 1, ARTIST 0x82B062D8..0x82B062E8
             }
 
             AptCharacterInst* pNewInst = AptCharacterInst::CreateCharacterInst(pCharacter);
@@ -629,14 +627,14 @@ void AptDisplayList::instantiateCharacter(int nTargetDepth, AptCharacter* pChara
         if (pCurCIH->IsSpriteInstBase() || pCurCIH->IsButtonInst())
         {
             // The new-instance table, with no capacity test: count read and stepped, then the table loaded and stored
-            // (ARTIST 0x82B0657C..0x82B06594), then the reference's APT_INC (vtable slot 0, 0x82B06598..0x82B065A4).
+            // (ARTIST 0x82B0657C..0x82B06594), then APT_INC (vtable slot 0, 0x82B06598..0x82B065A4).
             static_cast<AptCIH**>(AptAnimationTarget::GetNewInsts())[AptAnimationTarget::DecNewInstSize()] = pCurCIH;
             pCurCIH->AddRef();
         }
         else if (pCurCIH->IsDynamicTextInst())
         {
-            // The reference reads the authored text character through pTextInst->GetCharacterConst() at every use (ARTIST
-            // reloads 4(inst) / 4(item) before each field read: 0x82B06414, 0x82B06458, 0x82B06494, 0x82B064D4, 0x82B06504).
+            // The authored text character is read through pTextInst->GetCharacterConst() at every use (ARTIST reloads
+            // 4(inst) / 4(item) before each field read: 0x82B06414, 0x82B06458, 0x82B06494, 0x82B064D4, 0x82B06504).
             AptCharacterTextInst* pTextInst = static_cast<AptCharacterTextInst*>(pCurCIH->GetCharacterInst());
 
             if (static_cast<const AptCharacterDynamicText*>(pTextInst->GetCharacterConst())->mpDefaultText)
@@ -691,14 +689,13 @@ void AptDisplayList::instantiateCharacter(int nTargetDepth, AptCharacter* pChara
 }
 
 // ---------------------------------------------------------------------------
-// placeObject @0x82B097D8 -- place a character at a depth: the reference's
-// AptDisplayList::placeObject(AptCIH *pItem, int nTargetDepth, AptCharacter *pCharacter,
-// const AptNativeString *pName, AptCIH *pParent, int bForceNewInstance, int nClipDepth,
-// AptCXForm *pCXForm, AptMatrix *pMatrix, AptEventActionSet *pActions, float fRatio,
-// AptValue *pInitObject) (AptDisplayList.cpp:1402), in ARTIST's older form (no blend mode,
-// no filters). The parameter order is ARTIST's: eight register arguments, then the stack
-// slots 0x54 colour, 0x5C matrix, 0x64 clip actions (0x6C is fRatio's shadow slot, it
-// travels in f1) and 0x74 the init object (0x82B0ADA4..0x82B0ADBC at the sibling call).
+// placeObject @0x82B097D8 -- place a character at a depth: AptDisplayList::placeObject(AptCIH
+// *pItem, int nTargetDepth, AptCharacter *pCharacter, const AptNativeString *pName, AptCIH
+// *pParent, int bForceNewInstance, int nClipDepth, AptCXForm *pCXForm, AptMatrix *pMatrix,
+// AptEventActionSet *pActions, float fRatio, AptValue *pInitObject), in ARTIST's older form (no
+// blend mode, no filters). The parameter order is ARTIST's: eight register arguments, then the
+// stack slots 0x54 colour, 0x5C matrix, 0x64 clip actions (0x6C is fRatio's shadow slot, it travels
+// in f1) and 0x74 the init object (0x82B0ADA4..0x82B0ADBC at the sibling call).
 // ---------------------------------------------------------------------------
 AptCIH* AptDisplayList::placeObject(AptCIH* pItem, int nTargetDepth, AptCharacter* pCharacter,
                                     const EAStringC* pName, AptCIH* pParent, int bForceNewInstance,
@@ -763,9 +760,8 @@ AptCIH* AptDisplayList::placeObject(AptCIH* pItem, int nTargetDepth, AptCharacte
 }
 
 // ---------------------------------------------------------------------------
-// placeObjectNCXForm @0x82B0AD28 -- the reference's placeObjectNCXForm (AptDisplayList.cpp:1276):
-// placeObject with the colour supplied as a packed AptUint32CXForm, expanded into a local
-// AptCXForm, and no init object.
+// placeObjectNCXForm @0x82B0AD28 -- placeObject with the colour supplied as a packed
+// AptUint32CXForm, expanded into a local AptCXForm, and no init object.
 // ---------------------------------------------------------------------------
 AptCIH* AptDisplayList::placeObjectNCXForm(AptCIH* pItem, int nTargetDepth, AptCharacter* pCharacter,
                                            const EAStringC* pName, AptCIH* pParent, int bForceNewInstance,
@@ -789,12 +785,11 @@ AptCIH* AptDisplayList::placeObjectNCXForm(AptCIH* pItem, int nTargetDepth, AptC
 }
 
 // ---------------------------------------------------------------------------
-// placeObject(PlaceObject2) @0x82B0AE08 -- the reference's
-// AptDisplayList::placeObject(AptControlPlaceObject2 *pPlaceObject2, AptCIH *pParent)
-// (AptDisplayList.cpp:1536), in ARTIST's older form: no character-index test, and the
-// character arm is written out in both the Character and the Move-without-instance
-// branches (0x82B0AE2C and 0x82B0AF30). Flags: 1 Move, 2 Character, 4 Matrix, 8 CXForm,
-// 0x20 Name, 0x80 Actions.
+// placeObject(PlaceObject2) @0x82B0AE08 -- AptDisplayList::placeObject(AptControlPlaceObject2
+// *pPlaceObject2, AptCIH *pParent), in ARTIST's older form: no character-index test, and the
+// character arm is written out in both the Character and the Move-without-instance branches
+// (0x82B0AE2C and 0x82B0AF30). Flags: 1 Move, 2 Character, 4 Matrix, 8 CXForm, 0x20 Name, 0x80
+// Actions.
 // ---------------------------------------------------------------------------
 AptCIH* AptDisplayList::placeObject(const AptPlaceObjectBody_t* pPlaceObject2, AptCIH* pParent)
 {
@@ -814,7 +809,7 @@ AptCIH* AptDisplayList::placeObject(const AptPlaceObjectBody_t* pPlaceObject2, A
 
         // The record's matrix / colour / handler words sit in the body at +0x0C / +0x24 / +0x38
         // (AptPseudoData.h); ARTIST passes their addresses (0x82B0AEA4 / 0x82B0AEB4) or the stored word.
-        // mpClipActions is the record's handler-list word (the reference's pActions, 0x82B0AE94).
+        // mpClipActions is the record's handler-list word (pActions, 0x82B0AE94).
         return placeObjectNCXForm(
             NULL,
             pPlaceObject2->mi32Depth,
@@ -883,10 +878,10 @@ AptCIH* AptDisplayList::placeObject(const AptPlaceObjectBody_t* pPlaceObject2, A
 }
 
 // ---------------------------------------------------------------------------
-// mergeState @0x82B0B438 -- the reference's AptDisplayList::mergeState(AptPseudoDisplayList *pNewState, AptNativeHash *pOrigObject,
-// bool bJumpAhead) (AptDisplayList.cpp:2803), in ARTIST's older form: void, the PlaceObject2 control only (a control whose type is
-// not 3 is the RemoveObject2 arm), the removals through removeObject directly, no asserts. 0x82B0B4AC..0x82B0B684 read the
-// placement record through the pseudo node each time (no cached locals: 0x82B0B5FC reloads 4(r31) before the flag test).
+// mergeState @0x82B0B438 -- AptDisplayList::mergeState(AptPseudoDisplayList *pNewState, AptNativeHash *pOrigObject, bool
+// bJumpAhead), in ARTIST's older form: void, the PlaceObject2 control only (a control whose type is not 3 is the RemoveObject2
+// arm), the removals through removeObject directly, no asserts. 0x82B0B4AC..0x82B0B684 read the placement record through the pseudo
+// node each time (no cached locals: 0x82B0B5FC reloads 4(r31) before the flag test).
 // ---------------------------------------------------------------------------
 void AptDisplayList::mergeState(AptPseudoDisplayList* pNewState, AptNativeHash* pOrigObject, bool bJumpAhead)
 {
@@ -1059,11 +1054,11 @@ void AptDisplayList::mergeState(AptPseudoDisplayList* pNewState, AptNativeHash* 
 extern AptActionInterpreter gAptActionInterpreter;
 
 // ---------------------------------------------------------------------------
-// placeObject(pseudo node) @0x82B0B080 -- the reference's AptDisplayList::placeObject(AptPseudoCIHT *pNewItem,
-// AptCIH *pParentSprite) (AptDisplayList.cpp:1771), in ARTIST's older form (the PlaceObject2 arm only, no type
-// test): the name from the record's name word when its flag is set, placeObjectNCXForm with the node's
-// snapshot (character, matrix, colour, handlers, ratio, clip depth) and force-new-instance, then the placed
-// node's created-on-frame from the snapshot's frame word (0x82B0B120..0x82B0B134).
+// placeObject(pseudo node) @0x82B0B080 -- AptDisplayList::placeObject(AptPseudoCIHT *pNewItem, AptCIH
+// *pParentSprite), in ARTIST's older form (the PlaceObject2 arm only, no type test): the name from the
+// record's name word when its flag is set, placeObjectNCXForm with the node's snapshot (character, matrix,
+// colour, handlers, ratio, clip depth) and force-new-instance, then the placed node's created-on-frame from
+// the snapshot's frame word (0x82B0B120..0x82B0B134).
 // ---------------------------------------------------------------------------
 AptCIH* AptDisplayList::placeObject(AptPseudoCIH_t* pNewItem, AptCIH* pParentSprite)
 {

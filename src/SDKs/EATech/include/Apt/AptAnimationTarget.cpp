@@ -258,10 +258,10 @@ void AptAnimationTarget::ProcessInputs()
 // ===========================================================================
 //  The timer / listener / GC / queue machinery (ctor/dtor + per-frame drains +
 //  GC mark passes + event dispatch). All bodies below are reconstructed from
-//  BURNOUT_X360_ARTIST.XEX (no DWARF / LegacySrc source for this TU). Where a
-//  callee is itself un-homed (the interpreter execution core, the GC pool helper,
-//  the input-set Set sub-object ctor/dtor helpers, a few module statics) it is
-//  declared as an extern WITH a // FLAG, per the project's un-homed-callee rule.
+//  BURNOUT_X360_ARTIST.XEX (no DWARF for this TU). Where a callee is itself un-homed (the
+//  interpreter execution core, the GC pool helper, the input-set Set sub-object ctor/dtor helpers,
+//  a few module statics) it is declared as an extern WITH a // FLAG, per the project's
+//  un-homed-callee rule.
 // ===========================================================================
 
 // The None/undefined sentinel value the input-event slots + interval-timer
@@ -999,7 +999,7 @@ void AptAnimationTarget::RunActions()
                 && (pItem->action.miDepth >= 0 || pCIH->GetCharacterInst() == NULL
                     || -pItem->action.miDepth == pCIH->GetSpriteInstBase()->mnGotoFrame))
             {
-                AptActionSetup oActionSetup;   // the reference's APT_DEFINE_ACTION_SETUP (empty in this build)
+                AptActionSetup oActionSetup;   // APT_DEFINE_ACTION_SETUP (empty in this build)
                 AptValue** const ppSavedRegisters = AptScriptFunctionBase::PushStaticData();
 
                 AptCharacterInst* pRootInst = (pItem->action.mpCIH && !pItem->action.mpCIH->isNone())
@@ -1015,7 +1015,7 @@ void AptAnimationTarget::RunActions()
             gAptActionInterpreter.mnInput = pItem->mnInput;
             gAptActionInterpreter.thisStack.push(pItem->function.mpContext);
 
-            AptActionSetup oActionSetup;   // the reference's APT_DEFINE_ACTION_SETUP (empty in this build)
+            AptActionSetup oActionSetup;   // APT_DEFINE_ACTION_SETUP (empty in this build)
             AptValue** const ppSavedRegisters = AptScriptFunctionBase::PushStaticData();
             gAptActionInterpreter.callFunction(pItem->function.mpContext, pItem->function.mpFuncDef,
                                                pItem->function.miReturnReg, 0, 0);
@@ -1063,7 +1063,7 @@ void AptAnimationTarget::TickIntervalTimers(int nDeltaMs)
                     const int nParams = mpIntervalTimers[i].mParams.size();
                     pContext->AddRef();
 
-                    AptActionSetup oActionSetup;   // the reference's APT_DEFINE_ACTION_SETUP (empty in this build)
+                    AptActionSetup oActionSetup;   // APT_DEFINE_ACTION_SETUP (empty in this build)
                     AptValue** const ppSavedRegisters = AptScriptFunctionBase::PushStaticData();
                     for (int j = 0; j < nParams; ++j)
                         gAptActionInterpreter.stackPush(mpIntervalTimers[i].mParams.at(j));

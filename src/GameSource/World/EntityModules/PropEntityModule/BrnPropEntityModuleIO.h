@@ -1251,7 +1251,7 @@ namespace BrnWorld { namespace PropEntityIO {
     // X360 0x822B9498 (R, :577) -- read-lock; return the update-prop event queue (this+0x10).
     // Const overload of the mUpdatedPropQueue accessor (mContactSpyInterface@+4,
     // mUpdatedPropQueue@+0x10). Called by BrnWorld::PropEntityModule::PostPhysicsUpdate.
-    // Rodata carries a trailing newline (VERBATIM, per LegacySrc reference source).
+    // Rodata carries a trailing newline (VERBATIM).
     inline const InputBuffer_PostPhysics::UpdatePropEventQueue* InputBuffer_PostPhysics::GetUpdatedPropQueue() const
     {
         CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNPROPENTITYMODULEIO_H_FILE, 577);
@@ -1284,7 +1284,7 @@ namespace BrnWorld { namespace PropEntityIO {
     // X360 0x822B9348 (R, :550) -- read-lock; return the reset-on-track result queue (this+163872).
     // mResetOnTrackResultQueue sits after mPotentialContactQueue (EventQueue<PotentialContact,2048>:
     // +0x10 base + 16 header + 2048*80 = +163872). Called by BrnWorld::PropEntityModule::PrePhysicsUpdate.
-    // Rodata carries a trailing newline (VERBATIM, per LegacySrc reference source).
+    // Rodata carries a trailing newline (VERBATIM).
     inline const InputBuffer_PrePhysics::ResetOnTrackResultQueue* InputBuffer_PrePhysics::GetResetOnTrackResultQueue() const
     {
         CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNPROPENTITYMODULEIO_H_FILE, 550);

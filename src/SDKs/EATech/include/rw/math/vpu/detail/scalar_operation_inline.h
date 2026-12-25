@@ -87,7 +87,7 @@ inline VecFloat Max<VecFloat>(const VecFloat& a, const VecFloat& b)
 }
 // DecFIGS scalar_operation_inline.h:64 `VecFloat Ceil(VecFloat)`: the lane-0 float through the CRT ceil (the call
 // reaches 0x82C0B878 with the value in f1, then a frsp and a fresh splat; ARTIST GripCurveDebugWindow::
-// GetCoefficientRange 0x825B4D28..0x825B4D4C), as the reference header's single-lane form.
+// GetCoefficientRange 0x825B4D28..0x825B4D4C).
 inline VecFloat Ceil(VecFloat::InParam a)
 {
     float val = a.GetFloat();
@@ -261,9 +261,9 @@ inline VecFloat Select(MaskScalar::InParam mask, VecFloat::InParam trueValue, Ve
     result = __vsel(falseValue.mV, trueValue.mV, mask.mV);
     return VecFloat(result);
 }
-// DecFIGS scalar.h / scalar_operation_inline.h: IsValid is !IsNaN, and the platform IsNaN
-// is !_asmIsEqualV4(value, value) (LegacySrc ps3/ppu/scalar_operation_platform_inline.h).
-// ARTIST 0x8270DFB8 (Vehicle::SetWheelRot's "RwMath::IsValid( lfValue )").
+// DecFIGS scalar.h / scalar_operation_inline.h: IsValid is !IsNaN, and the platform IsNaN is
+// !_asmIsEqualV4(value, value). ARTIST 0x8270DFB8 (Vehicle::SetWheelRot's "RwMath::IsValid( lfValue
+// )").
 inline bool IsNaN(VecFloat::InParam value)
 {
     return !_asmIsEqualV4(value.mV, value.mV);

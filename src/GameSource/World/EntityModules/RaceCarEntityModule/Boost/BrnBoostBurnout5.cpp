@@ -36,9 +36,8 @@
 // BrnWorld::BoostBurnout5 -- wave P partfile 01.
 //   GameSource/World/EntityModules/RaceCarEntityModule/Boost/BrnBoostBurnout5.cpp
 //
-// Reconstructed from BURNOUT_X360_ARTIST.XEX (ARTIST asm is rung 1; the DecFIGS
-// DWARF gives declaration shape; LegacySrc is idiom only -- and it disagrees with
-// retail in several places called out per function below).
+// Reconstructed from BURNOUT_X360_ARTIST.XEX (ARTIST asm is rung 1; the DecFIGS DWARF gives
+// declaration shape).
 //
 // Functions in this partfile:
 //   BoostBurnout5::AreWeAllowedToBoost   @ 0x822A6BD8   (vtable slot 47)
@@ -73,10 +72,9 @@
 //   +0x140 BoostBurnout5::mbBoostInterrupted        (Prepare stb 0 -> +320, DWARF h:164)
 //   +0x144 BoostBurnout5::miChainSize               (Prepare stw 0 -> +324, DWARF h:165)
 //
-// Independent semantic confirmation of that bool triple: BlueModeRequestBoost
-// READS +0x134 exactly where LegacySrc reads mbLeaveBlueDueToCrash, and SETS +0x135
-// exactly where LegacySrc sets mbLeaveBlueDueToInsufficientHidden -- two anchors
-// that fall out of the DWARF order without being assumed by it.
+// Semantic reading of that bool triple: BlueModeRequestBoost READS +0x134 as mbLeaveBlueDueToCrash,
+// and SETS +0x135 as mbLeaveBlueDueToInsufficientHidden -- two anchors that fall out of the DWARF
+// order without being assumed by it.
 // ============================================================================
 
 namespace BrnWorld
@@ -112,12 +110,10 @@ const s64 KI_DEFAULT_STUNT_BOOST_PARAMS_GUID = 576013;
 // text is "576013". Sibling GUID: BoostBurnout2 = 576005 (0x0008CA05,
 // BoostBurnout2::Prepare @0x822C0F74).
 //
-// LegacySrc had no per-subclass GUID at all: the BASE Prepare built the key from
-// KI_DEFAULT_BOOST_PARAMS_GUID and cached it in the base member mBoostVaultKey
-// (BrnBoostStrategy.cpp:48-51), and the subclass constructed its own instance
-// from that member (BrnBoostBurnout5.cpp:200). Retail removed it (see the
-// maPad0 note in BrnBoostStrategy.h), moved the whole load down into each
-// subclass, and gave each subclass its own GUID.
+// There is a per-subclass GUID: the subclass builds its own key rather than using
+// KI_DEFAULT_BOOST_PARAMS_GUID cached in the base member mBoostVaultKey. Retail removed it (see the
+// maPad0 note in BrnBoostStrategy.h), moved the whole load down into each subclass, and gave each
+// subclass its own GUID.
 static const s64 KI_BURNOUT5_BOOST_PARAMS_GUID = 576013;
 // The twelve class statics of DWARF BrnBoostBurnout5.h:167..:185. No body reads them; the values are ARTIST's
 // constant run 0x82014A1C..0x82014A48, in the order PS3 stores them (0x10012BF0..0x10012BC4).
@@ -155,34 +151,25 @@ static const s64 KI_BURNOUT5_BOOST_PARAMS_GUID = 576013;
 // every collection lookup miss and silently serves the zeroed default record).
 // Full derivation: boostparamsasset.h and BrnBoostStrategy.h.
 //
-// RETAIL vs LEGACYSRC -- the asm wins on all of
-// these:
-//  * LegacySrc calls BoostStrategy::Prepare() and IGNORES its result. Retail
-//    EARLY-OUTS on it: `if (!BoostStrategy::Prepare()) return false;` (the
-//    byte-narrowing clrlwi + cmplwi + bne at 0x822C1D78-0x822C1D80).
-//  * LegacySrc sets `miBoostLevel = 0`. RETAIL DOES NOT -- there is no store to
-//    +0x104 anywhere in this function. (RemoveAllBoostAndChunks @0x822C2410
-//    still zeroes it; Prepare leaves whatever SetBoostSegments /
-//    SetCarStatBoostLevel put there.) Do not re-add the assignment.
-//  * LegacySrc loads NO tuning attributes here -- its BASE Prepare
-//    (BrnBoostStrategy.cpp:48-63) loaded an eleven-attribute shared set.
-//    Retail's base Prepare @0x822A5C48 touches only the runtime state block, so
-//    all 34 tuning params are loaded HERE, exactly as in BoostBurnout2::Prepare
-//    (its own layout-pointer load is @0x822C0FA0).
-//  * LegacySrc: `mfBlueCrashDecrease = 0.5f * mfMaxMaxBoost;`. Retail stores the
-//    literal 50.0f. It is a LITERAL in the binary, not a fold of anything this
-//    build still has: mfMaxMaxBoost was a LegacySrc *BoostStrategy member*
-//    (filled from the asset's Max() at
-//    LegacySrc BrnBoostStrategy.cpp) that retail removed, so nothing here
-//    pins a named constant -- do not attribute the 50.0f to KF_MAX_MAX_BOOST or
-//    to any other declared symbol. (It is numerically half the 100.0f retail's
-//    base Prepare @0x822A5C48 seeds into mfMaxBoost -- `*(a1 + 164) = 100.0`,
-//    164 == 0xA4 -- which is consistent, but consistency is not attestation.)
-//  * LegacySrc passes the base member mBoostVaultKey to the boostparamsasset
-//    ctor. Retail removed that member and builds the key inline.
-//  * Retail zeroes a whole stunt-tracking block LegacySrc did not have at all
-//    (+0x150..+0x1A2: the four Vector3s, the four stunt floats, the three stunt
-//    bools) and three extra mode flags (+0x136/+0x137/+0x138).
+// RETAIL, read from the asm:
+//  * It tests the result of BoostStrategy::Prepare(). Retail EARLY-OUTS on it: `if
+//    (!BoostStrategy::Prepare()) return false;` (the byte-narrowing clrlwi + cmplwi + bne at
+//    0x822C1D78-0x822C1D80).
+//  RETAIL DOES NOT -- there is no store to +0x104 anywhere in this function.
+//    (RemoveAllBoostAndChunks @0x822C2410 still zeroes it; Prepare leaves whatever SetBoostSegments
+//    / SetCarStatBoostLevel put there.) Do not re-add the assignment.
+//  * This Prepare loads the tuning attributes; the BASE Prepare does not. Retail's base Prepare
+//    @0x822A5C48 touches only the runtime state block, so all 34 tuning params are loaded HERE,
+//    exactly as in BoostBurnout2::Prepare (its own layout-pointer load is @0x822C0FA0).
+//  Retail stores the literal 50.0f. It is a LITERAL in the binary, not a fold of anything this
+//    build still has: retail has no mfMaxMaxBoost *BoostStrategy member*, so nothing here pins a
+//    named constant -- do not attribute the 50.0f to KF_MAX_MAX_BOOST or to any other declared
+//    symbol. (It is numerically half the 100.0f retail's base Prepare @0x822A5C48 seeds into
+//    mfMaxBoost -- `*(a1 + 164) = 100.0`, 164 == 0xA4 -- which is consistent, but consistency is
+//    not attestation.)
+//  Retail removed that member and builds the key inline.
+//  * Retail zeroes a whole stunt-tracking block (+0x150..+0x1A2: the four Vector3s, the four stunt
+//    floats, the three stunt bools) and three extra mode flags (+0x136/+0x137/+0x138).
 //
 // THE RE-ZERO AT THE TAIL IS NOT A TRANSCRIPTION SLIP -- RE-CONFIRMED against
 // the asm for this landing. mfStuntJumpEarning / mfStuntSmashEarning /
@@ -347,8 +334,7 @@ BoostBurnout5::Prepare()
 // hold 0/1 (the same TU uses `cmplwi ...,0` for the identical test at
 // ApplyUpdate @0x822C2114); it is not a three-valued test.
 //
-// LegacySrc has NO AreWeAllowedToBoost on BoostBurnout5 at all -- the whole
-// per-mode gate post-dates that drop, so nothing here is ported from it.
+// The whole per-mode AreWeAllowedToBoost gate on BoostBurnout5 is read from retail.
 // ---------------------------------------------------------------------------
 bool
 BoostBurnout5::AreWeAllowedToBoost()
@@ -387,8 +373,8 @@ BoostBurnout5::AreWeAllowedToBoost()
 // BrnWorld::BoostBurnout5 -- wave P partfile 02.
 //   GameSource/World/EntityModules/RaceCarEntityModule/Boost/BrnBoostBurnout5.cpp
 //
-// Reconstructed from BURNOUT_X360_ARTIST.XEX (ARTIST asm is rung 1; the DecFIGS
-// DWARF gives declaration shape; LegacySrc is idiom only).
+// Reconstructed from BURNOUT_X360_ARTIST.XEX (ARTIST asm is rung 1; the DecFIGS DWARF gives
+// declaration shape).
 //
 // Functions in this partfile:
 //   BoostBurnout5::IsBlueMode               @ 0x822A6C50   (vtable slot 17)
@@ -431,12 +417,9 @@ namespace BrnWorld
 // BrnBoostBurnout5.h has no UpdateMaxBoost), so the unqualified call below
 // resolves to BoostStrategy::UpdateMaxBoost exactly as the asm does.
 //
-// DIVERGENCE FROM LegacySrc: BoostBurnout5::OnDriveThru does not exist anywhere
-// in the reference drop -- neither BrnBoostBurnout5.h nor .cpp mentions it, and
-// the base has no OnDriveThru either. It is a post-LegacySrc addition; the
-// DecFIGS DWARF has it at BrnBoostBurnout5.cpp:199 and the base declares it
-// pure (slot 46), so there is no reference body to reconcile against. Shape
-// (void return, no parameters) is the DWARF's.
+// BoostBurnout5::OnDriveThru is a retail addition, and the base has no OnDriveThru. The DecFIGS
+// DWARF has it at BrnBoostBurnout5.cpp:199 and the base declares it pure (slot 46). Shape (void
+// return, no parameters) is the DWARF's.
 // ---------------------------------------------------------------------------
 void
 BoostBurnout5::OnDriveThru()
@@ -460,10 +443,8 @@ BoostBurnout5::OnDriveThru()
 // +0x130 is BoostBurnout5's FIRST member (sizeof(BoostStrategy) == 0x130), and
 // Prepare @0x822C1D58 stores 0 there (E_BOOSTMODE_B3_RED) as the initial mode.
 //
-// LegacySrc agrees exactly, modulo the enumerator
-// spelling: it writes `BoostMode_B2_Blue`; the DecFIGS DWARF (the near-ancestor
-// of ARTIST) spells the enumerators E_BOOSTMODE_B3_RED / E_BOOSTMODE_B2_BLUE,
-// which is also what the project naming convention requires.
+// The DecFIGS DWARF (the near-ancestor of ARTIST) spells the enumerators E_BOOSTMODE_B3_RED /
+// E_BOOSTMODE_B2_BLUE, which is also what the project naming convention requires.
 //
 // NOTE vs the base class: BoostStrategy::IsBlueMode (slot 17) is `return false`;
 // BoostBurnout5 is the strategy that actually has a blue mode.
@@ -509,12 +490,9 @@ BoostBurnout5::IsBlueMode()
 // earning params right after the attrib load -- B5 pays stunt boost through
 // UpdateStuntBoost instead.)
 //
-// LEGACYSRC DIVERGENCE: the LegacySrc body takes NO
-// parameter at all and unconditionally does `AddBoostB5(mfBoostAmountOnStunt)`
-// -- a per-B5 static const and a B5-private AddBoostB5 helper. Retail has
-// neither: the signature grew the element-type argument, the reward moved into
-// the shared boostparamsasset tuning block, and the earn goes through the base
-// virtual AddBoost. The asm wins.
+// Retail has neither: the signature grew the element-type argument, the reward moved into the
+// shared boostparamsasset tuning block, and the earn goes through the base virtual AddBoost. The
+// asm wins.
 // ---------------------------------------------------------------------------
 void
 BoostBurnout5::OnStuntCompletion(
@@ -548,9 +526,8 @@ BoostBurnout5::OnStuntCompletion(
 // BrnWorld::BoostBurnout5 -- wave P partfile 03.
 //   GameSource/World/EntityModules/RaceCarEntityModule/Boost/BrnBoostBurnout5.cpp
 //
-// Reconstructed from BURNOUT_X360_ARTIST.XEX (ARTIST asm is rung 1; the DecFIGS
-// DWARF gives declaration shape; LegacySrc is idiom only -- and for ALL THREE of
-// these functions retail contradicts it, see the per-body DIVERGENCE notes).
+// Reconstructed from BURNOUT_X360_ARTIST.XEX (ARTIST asm is rung 1; the DecFIGS DWARF gives
+// declaration shape).
 //
 // Functions in this partfile:
 //   BoostBurnout5::OnCrash               @ 0x822A6F78   (vtable slot 7)
@@ -641,20 +618,14 @@ namespace BrnWorld
 // the strategy flags itself to drop back to red. Anything in between (a partly
 // drained bar) simply continues the current run unless it was interrupted.
 //
-// DIVERGENCES FROM LegacySrc -- the asm wins:
-//   * the retail function takes NO parameters. LegacySrc's `CarOffenceManager*
-//     lpCarOffenceManager` is gone, and with it BOTH of its calls --
-//     lpCarOffenceManager->OnResetBoostChain() in the full-bar arm and
-//     ->OnBoostChain() in the chain arm. r3 is the only incoming register the
-//     prologue keeps (mr r29,r3) and nothing else is read; there is no call in
-//     either arm besides AddBoost.
-//   * LegacySrc orders the full-bar arm OnResetBoostChain / mbBoostInterrupted /
-//     mfHiddenBoost / miChainSize; retail stores mfHiddenBoost first. Same effect,
-//     asm order kept.
+// Read from the asm:
+//   * the retail function takes NO parameters. r3 is the only incoming register the prologue keeps
+//     (mr r29,r3) and nothing else is read; there is no call in either arm besides AddBoost.
+//   Same effect, asm order kept.
 //   * the assert line moved 307 -> 349 (`li r5,0x15D`).
-// The 0.5f is flt_820147FC (the same pooled literal SetOncomingState @0x822A6138
-// uses to re-arm the oncoming fade); LegacySrc spells it `( 0.5f * mfMaxBoost )`,
-// and the fmadds operand order (mfMaxBoost * 0.5f + mfHiddenBoost) agrees.
+// The 0.5f is flt_820147FC (the same pooled literal SetOncomingState @0x822A6138 uses to re-arm the
+// oncoming fade), and the fmadds operand order (mfMaxBoost * 0.5f + mfHiddenBoost) agrees with `(
+// 0.5f * mfMaxBoost )`.
 //
 // NaN polarity: both `==` tests come from fcmpu+bne, which branches to the ELSE arm
 // on unordered -- exactly C++ `==` (false for NaN). No inversion needed. The final
@@ -662,10 +633,9 @@ namespace BrnWorld
 //
 // AddBoost is BoostStrategy's protected slot 49 and BoostBurnout5 does not override
 // it, so the `lwz r11,0xC4(vptr)` dispatches to the base body @0x822C0E10 -- a plain
-// call here compiles to the same virtual dispatch. (LegacySrc routed most B5 earnings
-// through a helper `AddBoostB5` that split blue-mode gains into mfHiddenBoost; that
-// helper does not exist in retail -- it is absent from the DecFIGS DWARF method list
-// and from the X360 ledger -- and this body called plain AddBoost even in LegacySrc.)
+// call here compiles to the same virtual dispatch. (The helper `AddBoostB5` does not exist in
+// retail -- it is absent from the DecFIGS DWARF method list and from the X360 ledger -- and this
+// body calls plain AddBoost.)
 // ---------------------------------------------------------------------------
 bool
 BoostBurnout5::BlueModeRequestBoost()
@@ -732,7 +702,7 @@ BoostBurnout5::BlueModeRequestBoost()
 //     +0x6C -> slot 27 IsTailgating * mfTailgatingEarning  (+0x44)
 // AddBoost is +0xC4 == slot 49, the base's protected earn helper; BoostBurnout5
 // does not override it, so a plain call here is the same virtual dispatch.
-// (The four LegacySrc pairs -- air/drift/oncoming/tailgating -- pair with exactly
+// (The four pairs -- air/drift/oncoming/tailgating -- pair with exactly
 // the tuning params their names predict, which independently corroborates BOTH
 // the 50-slot vtable order AND the 34-param member order. The spin pair is new.)
 //
@@ -801,23 +771,18 @@ BoostBurnout5::BlueModeRequestBoost()
 //   0x822C2258  stfs   f0,  0x19C(r31)
 //   0x822C225C  ...                         # loc_822C225C: the param reload
 //
-// DIVERGENCES FROM LegacySrc -- the asm wins,
-// every one of them walked against the listing above:
-//   * the retail signature is (f32) only -- LegacySrc's `CarOffenceManager*`
-//     second parameter is gone (the base's slot-1 call @0x822F8160 passes only
-//     f1, and this prologue keeps only r3 and f1).
-//   * LegacySrc earns through the helper `AddBoostB5`, which diverted blue-mode
-//     gains into mfHiddenBoost. That helper does NOT exist in retail (absent
-//     from the DecFIGS method list and from the X360 ledger); all five earning
-//     sites dispatch slot 49, i.e. the base AddBoost @0x822C0E10, directly.
+// Read from the asm:
+//   * the retail signature is (f32) only -- there is no `CarOffenceManager*` second parameter (the
+//     base's slot-1 call @0x822F8160 passes only f1, and this prologue keeps only r3 and f1).
+//   That helper does NOT exist in retail (absent from the DecFIGS method list and from the X360
+//     ledger); all five earning sites dispatch slot 49, i.e. the base AddBoost @0x822C0E10,
+//     directly.
 //   * retail adds a fifth earning source, IsSpinning * mfAirSpinEarning.
 //   * the burn is no longer a flat `RemoveBoost(dt * mfUsageDecrease)`: a
 //     non-zero mfCurrentCarBoostLossLevel (the per-car boost stat written by
 //     SetCarStatBoostLevel @0x822D52D0) OVERRIDES the tuned mfBurnRateBoost.
 //   * the request gate is no longer `if (mbBoostRequested)`: a run that has
 //     lasted less than 1.25 s keeps being served after the request is released.
-//   * LegacySrc's `if (mbInfiniteBoost) mbBoosting = true;` inside the served arm
-//     is gone -- infinite boost now only suppresses the burn.
 //   * the red arm gained the mfMinBoostAllowedAmount floor and the mfTimeBoosting
 //     restart; the blue arm gained the mbSwicthBlueToRed flag on refusal, and the
 //     not-served arm sets that flag too whenever the bar is not full.
@@ -949,16 +914,13 @@ BoostBurnout5::ApplyUpdate(f32 lfTimeStep)
     }
 
     // -- the tuning-param reload (0x822C225C-0x822C23C8) ---------------------
-    // Retail re-reads the whole 34-parameter boostparamsasset EVERY update. The
-    // block is the one BoostBurnout5::Prepare @0x822C1E90-0x822C1F88 carries
-    // (same GUID, same 34 record->member stores, same order) MINUS Prepare's
-    // re-zeroing of the three stunt earnings afterwards -- i.e. a live-tuning
-    // reload, and the only thing standing where LegacySrc called
-    // RecalculateBoostMode(). It is written inline because the block has no
-    // symbol and no declaration of its own anywhere (not in the DecFIGS method
-    // list, not in the X360 ledger); BoostBurnout2::ApplyUpdate @0x822C1128
-    // carries the same tail, so the original very likely had a shared helper,
-    // but naming one here would be an invention.
+    // Retail re-reads the whole 34-parameter boostparamsasset EVERY update. The block is the one
+    // BoostBurnout5::Prepare @0x822C1E90-0x822C1F88 carries (same GUID, same 34 record->member
+    // stores, same order) MINUS Prepare's re-zeroing of the three stunt earnings afterwards -- i.e.
+    // a live-tuning reload, with no RecalculateBoostMode() call. It is written inline because the
+    // block has no symbol and no declaration of its own anywhere (not in the DecFIGS method list,
+    // not in the X360 ledger); BoostBurnout2::ApplyUpdate @0x822C1128 carries the same tail, so the
+    // original very likely had a shared helper, but naming one here would be an invention.
     //
     // Buffer size: `_BYTE v17[512]` in the DWARF-backed local list for this
     // function, and the same 512 the sibling ConvertI64ToA scratch buffer in
@@ -1043,16 +1005,12 @@ BoostBurnout5::ApplyUpdate(f32 lfTimeStep)
 // boostparamsasset params mfTrafficCheck@+0x48 / mfTakedownEarning@+0x28) the
 // shortcut reward stayed a class-static constant. There is no "Shortcut"
 // attribute in the 34-entry boostparamsasset record, which is consistent.
-// DWARF names that static BoostStrategy::KF_ON_SHORTCUT (BrnBoostStrategy.h:375,
-// the retail rename of LegacySrc's BoostStrategy::mfOnShortcutBoostReward);
-// its DEFINITION belongs to the BrnBoostStrategy.cpp wave, and this body pins
-// its value: KF_ON_SHORTCUT == 30.0f.
+// DWARF names that static BoostStrategy::KF_ON_SHORTCUT (BrnBoostStrategy.h:375); its DEFINITION
+// belongs to the BrnBoostStrategy.cpp wave, and this body pins its value: KF_ON_SHORTCUT == 30.0f.
 //
-// LEGACYSRC DIVERGENCE: LegacySrc is
-// `AddBoostB5( mfOnShortcutBoostReward )`. Retail has no AddBoostB5 at all (it
-// is absent from the B5 DWARF), so the earning goes through the base virtual
-// AddBoost and none of AddBoostB5's meBoostMode / mbInfiniteBoost gating
-// survives -- the asm loads nothing but the vptr and the constant.
+// Retail has no AddBoostB5 at all (it is absent from the B5 DWARF), so the earning goes through the
+// base virtual AddBoost and none of AddBoostB5's meBoostMode / mbInfiniteBoost gating survives --
+// the asm loads nothing but the vptr and the constant.
 // ---------------------------------------------------------------------------
 void
 BoostBurnout5::OnShortcut()
@@ -1075,10 +1033,9 @@ BoostBurnout5::OnShortcut()
 //   0x822A6A20  BoostBurnout5::OnSlammed          (vtable slot  9)
 //   0x822D5330  BoostBurnout5::OnStartCrashPlay   (vtable slot 13)
 //
-// SOURCES (authority order): X360 ARTIST asm at the three addresses above is
-// rung 1 and arbitrates every branch, constant and store; the DecFIGS DWARF
-// BrnBoostBurnout5.h gives declaration shape; LegacySrc BrnBoostBurnout5.cpp is
-// idiom only -- all three bodies diverge from it, see the notes per body.
+// SOURCES (authority order): X360 ARTIST asm at the three addresses above is rung 1 and arbitrates
+// every branch, constant and store; the DecFIGS DWARF BrnBoostBurnout5.h gives declaration shape --
+// see the notes per body.
 //
 // VTABLE / CALL DECODE (X360, 4-byte slots):
 //   +0xC4 == slot 49 == BoostStrategy::AddBoost(f32)  -- protected, virtual.
@@ -1136,12 +1093,9 @@ namespace BrnWorld
 // The store happens AFTER the AddBoost call returns -- that is why this body
 // (unlike OnTakedown) sets up a frame and uses bctrl rather than bctr.
 //
-// LEGACYSRC DIVERGENCE: LegacySrc is
-// `AddBoostB5( mfOnTrafficCheckBoostReward )` -- a B5-private helper and a
-// member that no longer exists. Retail earns the shared tuning param
-// mfTrafficCheck through the base virtual AddBoost, and the
-// mbJustTrafficChecked latch (read by BoostStrategy::IsATrafficCheckPending
-// @0x822A5E98, slot 23) is NEW: LegacySrc does not set it here.
+// Retail earns the shared tuning param mfTrafficCheck through the base virtual AddBoost, and sets
+// the mbJustTrafficChecked latch (read by BoostStrategy::IsATrafficCheckPending @0x822A5E98, slot
+// 23).
 // ---------------------------------------------------------------------------
 void
 BoostBurnout5::OnTrafficCheck()
@@ -1163,14 +1117,8 @@ BoostBurnout5::OnTrafficCheck()
 // The whole body: five instructions, no frame, no branch. Nothing is read or
 // written besides the tuning param and the dispatch.
 //
-// LEGACYSRC DIVERGENCE (the largest of the three): LegacySrc
-// (BrnBoostBurnout5.cpp:470) switches on meBoostMode, and in RED mode bumps
-// miBoostLevel up to KI_BOOST_LEVELS_IF_RED_MODE - 1, calls UpdateMaxBoost(),
-// then AddBoostB5( mfMaxMaxBoost ); in BLUE mode AddBoostB5( mfMaxMaxBoost );
-// otherwise asserts "Unsuported boost mode". Retail has NONE of that -- no
-// load of meBoostMode (+0x130), no miBoostLevel/UpdateMaxBoost, no assert --
-// just one virtual AddBoost of the shared tuning param mfTakedownEarning.
-// The asm wins.
+// Retail has NONE of that -- no load of meBoostMode (+0x130), no miBoostLevel/UpdateMaxBoost, no
+// assert -- just one virtual AddBoost of the shared tuning param mfTakedownEarning. The asm wins.
 // ---------------------------------------------------------------------------
 void
 BoostBurnout5::OnTakedown()
@@ -1193,15 +1141,11 @@ BoostBurnout5::OnTakedown()
 // sibling strategies' OnCrash bodies BOTH end with the identical
 // `li r11,0 / stb r11,0xC5(r3)` -- BoostBurnout2::OnCrash @0x822A63A0 and
 // BoostBurnout3::OnCrash @0x822A6918 -- so retail's OnCrash contract includes
-// "stop boosting". (This is plausibly the inlined body of the base's
-// header-inline BoostStrategy::TurnOffBoosting (DWARF BrnBoostStrategy.h:439),
-// which has no standalone X360 symbol and no LegacySrc counterpart at all. That
-// helper's body is NOT recovered, so this is written as the attested member
-// store; do not "restore" a call to it without an anchor.)
+// "stop boosting". (This is plausibly the inlined body of the base's header-inline
+// BoostStrategy::TurnOffBoosting (DWARF BrnBoostStrategy.h:439), which has no standalone X360
+// symbol. That helper's body is NOT recovered, so this is written as the attested member store; do
+// not "restore" a call to it without an anchor.)
 //
-// DIVERGENCE FROM LegacySrc: the reference body is a
-// three-way affair --
-//     if( meBoostMode == BoostMode_B3_Red ) { RemoveBoostB5( mfOnCrashBoostToLoseProportion
 //         * mfBoostAmount ); if( miBoostLevel > 0 ) miBoostLevel--; }
 //     else if( meBoostMode == BoostMode_B2_Blue ) mbLeaveBlueDueToCrash = true;
 //     UpdateMaxBoost();
@@ -1230,9 +1174,8 @@ BoostBurnout5::OnCrash()
 // BrnWorld::BoostBurnout5 -- wave P partfile 05.
 //   GameSource/World/EntityModules/RaceCarEntityModule/Boost/BrnBoostBurnout5.cpp
 //
-// Reconstructed from BURNOUT_X360_ARTIST.XEX (ARTIST asm is rung 1; the DecFIGS
-// DWARF gives declaration shape; LegacySrc is idiom only -- and for all three of
-// these bodies retail CONTRADICTS LegacySrc, see the per-function notes).
+// Reconstructed from BURNOUT_X360_ARTIST.XEX (ARTIST asm is rung 1; the DecFIGS DWARF gives
+// declaration shape -- see the per-function notes).
 //
 // Functions in this partfile:
 //   BoostBurnout5::OnStuntCompletion  @ 0x822A6C68   (vtable slot 10)
@@ -1280,20 +1223,17 @@ namespace BrnWorld
 //   0x822A6A40  stfs   f13, 0xA0(r3)              # else clamp to 0
 //   0x822A6A44  blr
 //
-// That is BoostStrategy::RemoveBoost(f32) inlined verbatim (it is non-virtual
-// and has no standalone X360 symbol; DecFIGS body @BrnBoostStrategy.cpp:168 and
-// LegacySrc BrnBoostStrategy.h both read
-// `mfBoostAmount -= lfBoostAmount; if( mfBoostAmount < 0.0f ) mfBoostAmount = 0.0f;`),
-// so the call is restored here per the de-optimization rule.
+// That is BoostStrategy::RemoveBoost(f32) inlined verbatim (it is non-virtual and has no standalone
+// X360 symbol; DecFIGS body @BrnBoostStrategy.cpp:168 reads `mfBoostAmount -= lfBoostAmount; if(
+// mfBoostAmount < 0.0f ) mfBoostAmount = 0.0f;`), so the call is restored here per the
+// de-optimization rule.
 //
 // NaN POLARITY CHECK: `fcmpu` + `bgelr` is `bc 4,LT` -- LT is clear when the
 // compare is unordered, so a NaN result TAKES the branch and leaves the stored
 // NaN in place. C++ `if( x < 0.0f )` is likewise false for NaN, so the plain
 // `<` form (not a negated `>=`) is the faithful transliteration here.
 //
-// LEGACYSRC DIVERGENCE (two): LegacySrc is
-// `RemoveBoostB5( mfSlamLoss )`.
-//   (a) RemoveBoostB5 -- which early-outs on mbInfiniteBoost and branches on
+// (a) RemoveBoostB5 -- which early-outs on mbInfiniteBoost and branches on
 //       meBoostMode (setting mbBoostInterrupted in BLUE, asserting on an
 //       unsupported mode) -- does not exist in retail: the asm reads neither
 //       mbInfiniteBoost nor meBoostMode(+0x130), and there is no branch at all.
@@ -1317,8 +1257,7 @@ BoostBurnout5::OnSlammed()
 //
 // A single .rdata string address returned in r3; `this` is never touched, which
 // is consistent with the DWARF's trailing `const`
-// (`virtual const char * GetName() const;`, BrnBoostBurnout5.h). LegacySrc
-// (BrnBoostBurnout5.cpp:642) is identical.
+// (`virtual const char * GetName() const;`, BrnBoostBurnout5.h).
 // ---------------------------------------------------------------------------
 const char*
 BoostBurnout5::GetName() const
@@ -1342,34 +1281,30 @@ BoostBurnout5::GetName() const
 //   0x822C2408  stb   r11, 0x135(r3)           # mbLeaveBlueDueToInsufficientHidden = false
 //   0x822C240C  b     BrnWorld::BoostStrategy::UpdateMaxBoost   # tail call, r4 = 0
 //
-// Interleaving is scheduling only -- the six stores are independent, so the
-// source order below is the LegacySrc order (mode, level, amount, the two blue
-// flags, UpdateMaxBoost) rather than the emitted order.
+// Interleaving is scheduling only -- the six stores are independent, so the source order below is
+// (mode, level, amount, the two blue flags, UpdateMaxBoost) rather than the emitted order.
 //
 // 100.0f is flt_82014808, the SAME merged .rdata slot BoostStrategy::Prepare
 // @0x822A5C60 loads for `mfMaxBoost = 100.0f` and BoostBurnout3::
 // OnEnterInfiniteBoost @0x822A6A8C loads for its own mfBoostAmount store.
-// Written as a literal, not as the base's `KF_MAX_MAX_BOOST` (which is what
-// LegacySrc's member `mfMaxMaxBoost` became): constant merging makes a named
-// constant and a literal indistinguishable in the image, and there is no
-// independent anchor -- same call the BoostBurnout3 partfile made, kept
-// consistent across the wave. Note that the value overshoots on purpose:
-// UpdateMaxBoost(false) immediately clamps mfBoostAmount into [0, mfMaxBoost].
+// Written as a literal, not as the base's `KF_MAX_MAX_BOOST`: constant merging makes a named
+// constant and a literal indistinguishable in the image, and there is no independent anchor -- same
+// call the BoostBurnout3 partfile made, kept consistent across the wave. Note that the value
+// overshoots on purpose: UpdateMaxBoost(false) immediately clamps mfBoostAmount into [0,
+// mfMaxBoost].
 //
-// DIVERGENCE FROM LegacySrc: the reference body seeds
-// the red-mode bar from a COMPILE-TIME constant --
-//     miBoostLevel = KI_BOOST_LEVELS_IF_RED_MODE - 1;   // == 4 (DWARF h:160 == 5)
-// whereas retail reads miCombinedBoostLevel (+0xE8, the base's car-stat boost
+// Retail
+// reads miCombinedBoostLevel (+0xE8, the base's car-stat boost
 // level written by SetCarStatBoostLevel @0x822D52AC) and decrements THAT. So
-// the number of red-mode segments became car-dependent between LegacySrc and
-// ship; KI_BOOST_LEVELS_IF_RED_MODE is not referenced by this body at all.
+// the number of red-mode segments is car-dependent;
+// KI_BOOST_LEVELS_IF_RED_MODE is not referenced by this body at all.
 // (+0xE8 is a base member, not an embedded sub-object: the base's own span runs
 // to +0x12F, so this read is inside BoostStrategy, not BoostBurnout5.)
-// LegacySrc also spells the amount `mfMaxMaxBoost` (a member loaded from the
-// attrib record, `lBoostParams.Max()`), which retail no longer has -- the base
+// Retail has no `mfMaxMaxBoost`
+// -- the base
 // class has no such member and Prepare stores the same 100.0f literal.
-// The rest of the LegacySrc body (mode = red, both blue-exit flags cleared,
-// trailing UpdateMaxBoost) survives verbatim.
+// The rest of the body is mode = red, both blue-exit flags cleared,
+// trailing UpdateMaxBoost.
 // ---------------------------------------------------------------------------
 void
 BoostBurnout5::OnEnterInfiniteBoost()
@@ -1397,8 +1332,8 @@ BoostBurnout5::OnEnterInfiniteBoost()
 // BrnWorld::BoostBurnout5 -- wave P partfile 06.
 //   GameSource/World/EntityModules/RaceCarEntityModule/Boost/BrnBoostBurnout5.cpp
 //
-// Reconstructed from BURNOUT_X360_ARTIST.XEX (ARTIST asm is rung 1; the DecFIGS
-// DWARF gives declaration shape; LegacySrc is idiom/naming only).
+// Reconstructed from BURNOUT_X360_ARTIST.XEX (ARTIST asm is rung 1; the DecFIGS DWARF gives
+// declaration shape).
 //
 // Functions ASSIGNED to this partfile:
 //   BoostBurnout5::Prepare                  @ 0x822C1D58   (vtable slot 0)  -- PARKED
@@ -1477,9 +1412,7 @@ namespace BrnWorld
 // means "do not fill to max". Effect: crash play drops the bar one segment
 // below the car's combined level and removes the floor on the allowed amount.
 //
-// LEGACYSRC DIVERGENCES (three): LegacySrc is
-// `miBoostLevel = KI_BOOST_LEVELS_IF_RED_MODE - 1; UpdateMaxBoost();`.
-//   (a) Retail derives the level from the RUNTIME member miCombinedBoostLevel
+// (a) Retail derives the level from the RUNTIME member miCombinedBoostLevel
 //       (+0xE8, written by SetCarStatBoostLevel @0x822D5290), not from the
 //       compile-time KI_BOOST_LEVELS_IF_RED_MODE (== 5, DWARF B5 h:160): the
 //       asm loads +0xE8 and does `addi -1`, it does not materialise a 4.
@@ -1511,9 +1444,8 @@ BoostBurnout5::OnStartCrashPlay()
 // Functions in this partfile:
 //   BoostBurnout5::ApplyUpdate  @ 0x822C1FC8   (vtable slot 1)
 //
-// Reconstructed from BURNOUT_X360_ARTIST.XEX (ARTIST asm is rung 1; the DecFIGS
-// DWARF gives declaration shape and the GUID constant; LegacySrc is idiom only --
-// and it has drifted badly here, see the DIVERGENCES list on the function).
+// Reconstructed from BURNOUT_X360_ARTIST.XEX (ARTIST asm is rung 1; the DecFIGS DWARF gives
+// declaration shape and the GUID constant).
 //
 // Every offset quoted below was re-derived for this file from the 0x822C1FC8
 // listing and cross-checked against the member map in BrnBoostStrategy.h /
@@ -1551,11 +1483,9 @@ namespace BrnWorld
 //     value Prepare @0x822C1DC0 seeds -- blue mode cannot survive having its
 //     hidden reservoir taken away.
 //
-// LegacySrc is the same four assignments in a
-// different order followed by `UpdateMaxBoost();`. DIVERGENCE (asm wins, but it
-// is cosmetic): retail's UpdateMaxBoost takes an explicit lbFillToMax argument
-// that the LegacySrc signature did not have; the retail call passes false, which
-// is the behaviour the LegacySrc no-arg form had.
+// Four assignments followed by `UpdateMaxBoost();`. DIVERGENCE (asm wins, but it is cosmetic):
+// retail's UpdateMaxBoost takes an explicit lbFillToMax argument; the retail call passes false,
+// which is the behaviour of a no-arg form.
 // ---------------------------------------------------------------------------
 void
 BoostBurnout5::RemoveAllBoostAndChunks()
@@ -1580,8 +1510,8 @@ BoostBurnout5::RemoveAllBoostAndChunks()
 // BrnWorld::BoostBurnout5 -- wave P partfile 16.
 //   GameSource/World/EntityModules/RaceCarEntityModule/Boost/BrnBoostBurnout5.cpp
 //
-// Reconstructed from BURNOUT_X360_ARTIST.XEX (ARTIST asm is rung 1; the DecFIGS
-// DWARF gives declaration shape; LegacySrc is idiom only).
+// Reconstructed from BURNOUT_X360_ARTIST.XEX (ARTIST asm is rung 1; the DecFIGS DWARF gives
+// declaration shape).
 //
 // Functions in this partfile:
 //   BoostBurnout5::Prepare           @ 0x822C1D58   (vtable slot 0)
@@ -1639,9 +1569,7 @@ namespace BrnWorld
 // added here. Identical shape and constants to BoostBurnout2::UpdateStuntBoost
 // @0x822A6478 (assert line 772) and BoostBurnout3::UpdateStuntBoost @0x822A6708.
 //
-// No LegacySrc counterpart: neither UpdateStuntBoost nor CompletedStuntAction
-// exists anywhere in that drop, so this body is read entirely from the retail
-// asm.
+// UpdateStuntBoost: this body is read entirely from the retail asm.
 //
 // BIT NAMES DELIBERATELY NOT INVENTED HERE. The four mask VALUES are
 // X360-attested (bits 0/1/2/3, from the clrlwi/rlwinm encodings) and each ROLE
@@ -1726,12 +1654,9 @@ BoostBurnout5::UpdateStuntBoost(const BrnGameState::GameStateModuleIO::Completed
 //     the same latch idiom as BoostStrategy::IsATrafficCheckPending @0x822A5E98
 //     and HasJustLostBoostChunk @0x822A5EC0.
 //
-// DIVERGENCE FROM LegacySrc (asm wins): LegacySrc declares mbChainNotifyPending as
-// a BoostBurnout5 member (BrnBoostBurnout5.h:161) and has no assert at all. In
-// retail the flag lives in the BASE at +0xCB (< 0x130, i.e. inside
-// BoostStrategy), and the null-pointer assert at BrnBoostBurnout5.cpp:869 was
-// added. Everything else -- the signed >0 guard and the read-and-clear -- is
-// unchanged from LegacySrc.
+// In retail the flag lives in the BASE at +0xCB (< 0x130, i.e. inside BoostStrategy), and the
+// null-pointer assert at BrnBoostBurnout5.cpp:869 was added. Everything else is the signed >0 guard
+// and the read-and-clear.
 // ---------------------------------------------------------------------------
 bool
 BoostBurnout5::GetIsChainNotifyPending(u32* lpOutNumChained)

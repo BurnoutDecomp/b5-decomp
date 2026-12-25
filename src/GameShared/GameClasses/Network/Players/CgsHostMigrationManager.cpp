@@ -5,8 +5,8 @@
 // CgsNetwork::HostMigrationManager -- peer-to-peer host migration.
 //   b5-decomp/src/GameShared/GameClasses/Network/Players/CgsHostMigrationManager.cpp
 //
-// Reconstructed from BURNOUT_X360_ARTIST.XEX (the ARTIST pseudocode/asm is the spine;
-// DecFIGS DWARF gives the declaration shape; LegacySrc partial has nothing for this TU).
+// Reconstructed from BURNOUT_X360_ARTIST.XEX (the ARTIST pseudocode/asm is the spine; DecFIGS DWARF
+// gives the declaration shape).
 //
 // The decompiler inlined every PlayerManager registry walk into raw record-table offset
 // arithmetic (+0x2378 record stride, +0x2398 host id, +0x239C local id, ...). Those are

@@ -3,7 +3,7 @@
 // Vehicle-physics constants/enums. Recovered from the DecFIGS DWARF.
 #include "types.hpp"
 #include "BrnCommonTypes.h"  // VecFloat
-#include "GameSource/World/BrnWorldSharedConstants.h"   // as in LegacySrc; ARTIST's start-up order has its two constants just before this header's
+#include "GameSource/World/BrnWorldSharedConstants.h"   // ARTIST's start-up order has its two constants just before this header's
 
 namespace BrnPhysics
 {

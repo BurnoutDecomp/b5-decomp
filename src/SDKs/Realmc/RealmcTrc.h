@@ -15,10 +15,9 @@
 //     RealmcCore::Trc::_SetMsgOptions             @ 0x82C466E0
 //     RealmcCore::Trc::~Trc                        @ 0x82B555D8
 //
-// There is no LegacySrc reference source and no DWARF for this TU, so the SHAPE below is
-// reconstructed purely from the X360 pseudocode + asm (BURNOUT_X360_ARTIST.XEX).
-// `Realmc` is a vendor library boundary, so its identifiers (RealmcCore, Trc,
-// _SetMsgOptions) are preserved verbatim per the naming convention.
+// There is no DWARF for this TU, so the SHAPE below is reconstructed purely from the X360
+// pseudocode + asm (BURNOUT_X360_ARTIST.XEX). `Realmc` is a vendor library boundary, so its
+// identifiers (RealmcCore, Trc, _SetMsgOptions) are preserved verbatim per the naming convention.
 //
 // LAYOUT (from the copy-ctor / dtor / _SetMsgOptions store offsets; X360 dword
 // index n == byte +0x4*n, over 4-byte X360 pointers -- reproduced BY NAME on the
@@ -118,9 +117,9 @@ private:
 // lwarx/stwcx. lock word at +4) that embeds a Trc by value and one extra id word,
 // then dispatches itself onto a target via the double-dispatch Apply thunk below.
 //
-// This header is the canonical OWNING home for the three MessageTrc member
-// functions the X360 binary defines (BURNOUT_X360_ARTIST.XEX; no LegacySrc reference
-// source, no DWARF -- SHAPE and BODIES from the X360 pseudocode + asm):
+// This header is the canonical OWNING home for the three MessageTrc member functions the X360
+// binary defines (BURNOUT_X360_ARTIST.XEX; no DWARF -- SHAPE and BODIES from the X360 pseudocode +
+// asm):
 //
 //     RealmcCore::MessageTrc::Apply        @ 0x82C44CF8
 //     RealmcCore::MessageTrc::MessageTrc   @ 0x82C467D0  (value ctor)

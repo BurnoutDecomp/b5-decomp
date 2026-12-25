@@ -16,9 +16,8 @@
 
 // Variable-size event queue. Unlike the fixed-stride EventQueue<T, N>
 // (CgsEventQueue.h), each event here is a variable-length byte record packed into
-// a single inline buffer (macData). Recovered from the X360 spine with member
-// names/types from the DecFIGS DWARF (CgsVariableEventQueue.h) and the original
-// LegacySrc partial source (GameShared/GameClasses/Module/CgsVariableEventQueue.h).
+// a single inline buffer (macData). Recovered from the X360 spine with member names/types from the
+// DecFIGS DWARF (CgsVariableEventQueue.h).
 //
 // BUFSIZE is the inline buffer size in bytes; ALIGN is the record alignment (16).
 // The generic template bodies are inline here (the X360 emits each instantiation's
@@ -26,7 +25,7 @@
 // thin .cpp files in this directory force the out-of-line emission).
 //
 // LAYOUT (X360 authoritative; the binary disagrees with the DWARF on the offset
-// math, which is PS3/LegacySrc drift -- see Clear()/Construct() below):
+// math, which is PS3 drift -- see Clear()/Construct() below):
 //   +0      bool mbIsConstructed        (BaseVariableEventQueue)
 //   +1      char macData[BUFSIZE]       (BYTE-aligned -- NO alignas; X360 Construct
 //                                        computes miFirstEventOffset precisely because

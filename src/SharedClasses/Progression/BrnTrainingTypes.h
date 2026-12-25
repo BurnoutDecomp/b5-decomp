@@ -16,12 +16,12 @@
 //     index these enumerators directly (e.g. case 50 == E_TRAINING_TYPE_BOOST, the
 //     "boost training" tip; cases 41/42/43 == the three INTRO_TO_ONLINE tips).
 //
-// NOTE on the trailing DWARF rows: the LegacySrc DWARF lists the timed-tip span as a small
-// secondary block whose names collide numerically (TIMED_TIP_1 == TIMED_TIP_END == 128,
-// TIMED_TIP_COUNT == 0). C++ forbids two enumerators with the same value only when they
-// would create ambiguity at use sites -- here they are distinct *names* sharing a value,
-// which is legal. They are reproduced verbatim so call sites that spell the timed-tip
-// names resolve, and so E_TRAINING_TYPE_COUNT keeps its attested value of 256.
+// NOTE on the trailing DWARF rows: the DWARF lists the timed-tip span as a small secondary block
+// whose names collide numerically (TIMED_TIP_1 == TIMED_TIP_END == 128, TIMED_TIP_COUNT == 0). C++
+// forbids two enumerators with the same value only when they would create ambiguity at use sites --
+// here they are distinct *names* sharing a value, which is legal. They are reproduced verbatim so
+// call sites that spell the timed-tip names resolve, and so E_TRAINING_TYPE_COUNT keeps its
+// attested value of 256.
 namespace BrnProgression
 {
 enum ETrainingType

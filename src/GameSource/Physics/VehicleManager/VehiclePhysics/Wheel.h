@@ -40,7 +40,7 @@ namespace BrnPhysics
 namespace Vehicle
 {
     // DWARF Wheel.h:39..:41. ARTIST 0x82C5AF90 splats the literal 0.44704f (0x8200D4DC) into 0x82FB8AB0, the speed scale
-    // Wheel::Reset reads; LegacySrc gives the two scalar expressions.
+    // Wheel::Reset reads.
     const f32 krMPS2MPH = (60.0f * 60.0f) / 1609.344f;
     const f32 krMPH2MPS = 1.0f / krMPS2MPH;
     const VecFloat kvrMPH2MPS(1.0f / krMPS2MPH);

@@ -20,10 +20,9 @@
 // The class LAYOUT below is grounded from the deleting destructor's free size
 // (32 bytes) against the 28-byte MessageString base.
 //
-// There is no LegacySrc reference source and no DWARF for this TU, so the SHAPE below
-// is reconstructed purely from the X360 pseudocode + asm. `Realmc` is a vendor
-// library boundary, so its identifiers (RealmcIface, MessageSaveDone, Apply) are
-// preserved verbatim per the naming convention.
+// There is no DWARF for this TU, so the SHAPE below is reconstructed purely from the X360
+// pseudocode + asm. `Realmc` is a vendor library boundary, so its identifiers (RealmcIface,
+// MessageSaveDone, Apply) are preserved verbatim per the naming convention.
 // ===========================================================================
 
 #include "types.hpp"

@@ -153,8 +153,8 @@ struct AptAnimationTarget
     APT_EXPORT AptMatrix*      GetDragPos()                  { return &mDragPos; }                // @0x82AD5F38 (the +0x40 slot)
     APT_EXPORT AptValue*       GetDragMC()                   { return mpDragMC; }                 // @0x82AD5F30
     APT_EXPORT void            SetDragMC(AptValue* pClip)    { mpDragMC = pClip; }                // @0x82AD5F28
-    // The reference's GetOnPressObject / GetOnRollOverObject (AptAnimationTarget.h:530 / :538, APT_INLINE): ARTIST reads the slots
-    // in ClearCIH (0x82AF6080 / 0x82AF60A0); the tree keeps the slots as void*.
+    // GetOnPressObject / GetOnRollOverObject: ARTIST reads the slots in ClearCIH (0x82AF6080 / 0x82AF60A0); the tree keeps the
+    // slots as void*.
     APT_EXPORT void*           GetOnPressObject()            { return mpOnPressObject; }
     APT_EXPORT void*           GetOnRollOverObject()         { return mpOnRollOverObject; }
     APT_EXPORT void            SetOnPressObject(void* p)     { mpOnPressObject = p; }             // @0x82AD5F40
@@ -245,9 +245,8 @@ struct AptAnimationTarget
     AptIntervalTimer* GetIntervalTimers() const { return mpIntervalTimers; }
 
     // TickNewInsts @0x82B0C8E0 -- tick + release every entry on the shared
-    // "new instance" table (CIHs created this frame), then clear the table. A plain member as the reference
-    // declares it (AptAnimationTarget.h:366): it works on the module statics, and ARTIST's callers still pass the
-    // animation target as `this` (0x82B0D52C, 0x82B0DDF8).
+    // "new instance" table (CIHs created this frame), then clear the table. A plain member: it works on the
+    // module statics, and ARTIST's callers still pass the animation target as `this` (0x82B0D52C, 0x82B0DDF8).
     void TickNewInsts();
 
     // RemoveTimerFunctions @0x82AE4320 -- tear down every interval timer whose

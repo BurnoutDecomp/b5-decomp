@@ -270,8 +270,8 @@ public:
     f32  GetSubParameter() const           { return mfSubParameter; }
     void SetSubParameter(f32 lfSubParameter) { mfSubParameter = lfSubParameter; }
     bool IsNewSubTakeThisFrame() const     { return mbNewSubTakeThisFrame; }
-    // The reference header guards the take pointer (0 == mpTakeData ? 0.0f : ...); ARTIST inlines the guard
-    // into GetSubAssemRatio (0x8252B1AC..0x8252B1B8, 0x8252B1E0..0x8252B1EC).
+    // The take pointer is guarded (0 == mpTakeData ? 0.0f : ...); ARTIST inlines the guard into
+    // GetSubAssemRatio (0x8252B1AC..0x8252B1B8, 0x8252B1E0..0x8252B1EC).
     f32  GetLength() const                 { if (0 == mpTakeData) return 0.0f; return mpTakeData->GetLength(); }
 
     // --- DECLARE-ONLY (data binding / parameter & sub-take setup; bodies elsewhere) ---

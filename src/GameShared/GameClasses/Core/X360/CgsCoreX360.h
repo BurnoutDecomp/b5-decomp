@@ -14,8 +14,8 @@
 // - Every ARTIST site calls the XDK's XMemCpy / XMemSet directly (e.g. EventScoreUploadData::
 //   Construct 0x82584AE0, ServerInterfaceCustomCommands::OverWriteServerFriendsRecord 0x825902B0),
 //   so the Xenon bodies forward to them.
-// - LegacySrc CgsCore.h:119 includes the platform header as "Core/PS3/CgsCorePS3.h"; ARTIST's own
-//   X360 platform files follow <Dir>/X360/<Name>X360.h (Gui/CgsSaveLoadX360.h 0x820CE2F0,
+// - The platform header is included as "Core/PS3/CgsCorePS3.h"; ARTIST's own X360 platform files
+//   follow <Dir>/X360/<Name>X360.h (Gui/CgsSaveLoadX360.h 0x820CE2F0,
 //   System/GameTalk/X360/CgsGameTalkProtocolX360.h 0x820DF3A8). This file's name follows that
 //   convention; no ARTIST string names it (it holds no assert).
 

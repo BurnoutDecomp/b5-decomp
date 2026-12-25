@@ -83,8 +83,8 @@ public:
                        f32 *oldLevels);                                    // @0x82B99D18
     static BufferStatus Process(PlugIn *pPlugIn, Mixer *pMixer, bool discontinuity); // @0x82B99ED8
 
-    // PlugIn base +0x00 .. +0x23 (the X360 audio MAP lists ??_7Pan2D@core@audio@rw@@6B@); the five
-    // attributes as the reference rwaudiocore 2.11.00 plugins/pan2d.h declares them.
+    // PlugIn base +0x00 .. +0x23 (the X360 audio MAP lists ??_7Pan2D@core@audio@rw@@6B@); five
+    // attributes.
     Attribute_t mAttribute[ATTRIBUTE_MAX];     // +0x28 .. +0x4F (8-byte stride)
     // ---- cached last-applied input snapshot (packed f32[5]) ----
     f32        mPreviousAzimuth;              // +0x50 -- last azimuth (radians)

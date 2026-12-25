@@ -24,12 +24,11 @@
 // CEncoder / CPacketizer / CQOSController / CRemoteConsoleList
 // (SDKs/XCam/XCamStreamEngine.h).
 //
-// There is no reference source and no DWARF for this TU; the SHAPE below is
-// reconstructed store-for-store from the X360 asm. The X360 byte offsets are
-// quoted from the disassembly; on the x64 PC target the embedded subobjects and
-// pointers widen, so those displacements do not carry over -- access is by named
-// member throughout, per the widening convention. `XCAM` is an X360 SDK
-// boundary, so its identifiers are preserved verbatim per the naming convention.
+// There is no DWARF for this TU; the SHAPE below is reconstructed store-for-store from the X360
+// asm. The X360 byte offsets are quoted from the disassembly; on the x64 PC target the embedded
+// subobjects and pointers widen, so those displacements do not carry over -- access is by named
+// member throughout, per the widening convention. `XCAM` is an X360 SDK boundary, so its
+// identifiers are preserved verbatim per the naming convention.
 // ===========================================================================
 
 #include "types.hpp"

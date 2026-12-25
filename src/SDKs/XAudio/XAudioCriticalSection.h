@@ -6,9 +6,9 @@
 //
 //     XAUDIO::CCriticalSection::`scalar deleting destructor'  @ 0x8295F3B8
 //
-// There is no reference source and no DWARF for this TU, so the SHAPE is
-// reconstructed from the X360 asm. `XAUDIO` is an external middleware boundary,
-// so its identifiers are preserved verbatim per the naming convention.
+// There is no DWARF for this TU, so the SHAPE is reconstructed from the X360 asm. `XAUDIO` is an
+// external middleware boundary, so its identifiers are preserved verbatim per the naming
+// convention.
 //
 // Layout / behaviour from the asm:
 //   - It is a polymorphic leaf: the deleting destructor stores its own vtable

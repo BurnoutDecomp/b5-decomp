@@ -41,9 +41,9 @@ class EAStringC;          // SDKs/EATech/include/Apt/AptString/EAString.h (path/
 // DWARF places them (Apt.h:871 / :989).
 #include "SDKs/EATech/include/Apt/Apt.h"
 
-// The reference's AptActionSetup (_AptActions.h:463): the debug-only description of a run (function name, context,
-// type) that PrepareForExecution / CleanupAfterExecution take; in a release build it has no members. ARTIST's callers
-// still pass the address of a stack object for it (0x82AEB420, 0x82AED3A8: `addi r5, r1, 0x50`).
+// AptActionSetup: the debug-only description of a run (function name, context, type) that PrepareForExecution /
+// CleanupAfterExecution take; in a release build it has no members. ARTIST's callers still pass the address of a
+// stack object for it (0x82AEB420, 0x82AED3A8: `addi r5, r1, 0x50`).
 struct AptActionSetup
 {
 };
@@ -161,10 +161,9 @@ public:
 
     // ---- abort / thrown value (the AS Throw/try-catch abort latch) --------
     // The interpreter aborts the current run when mpAbortValue is set (Throw 0x2A
-    // records the top operand here; runStream unwinds to mnStackBase). All four
-    // are the reference's trivial accessors over mpAbortValue.
-    // getThrownValue @0x82AD52B0 / doUnwindStack @0x82AD5298 / throwValue
-    // @0x82AD52B8 / clearThrownValue @0x82AD5308.
+    // records the top operand here; runStream unwinds to mnStackBase). All four are trivial
+    // accessors over mpAbortValue. getThrownValue @0x82AD52B0 / doUnwindStack @0x82AD5298 /
+    // throwValue @0x82AD52B8 / clearThrownValue @0x82AD5308.
     APT_EXPORT AptValue*  getThrownValue() const { return mpAbortValue; }
     APT_EXPORT bool       doUnwindStack() const  { return mpAbortValue != 0; }
     APT_EXPORT void       throwValue(AptValue* pValue) { pValue->AddRef(); mpAbortValue = pValue; }
@@ -198,8 +197,8 @@ public:
     // pop the register-block window back to pSavedBase (PopStaticData). The X360
     // form is (this, a2): a2 is the register-window base the caller saved before the
     // run (PushStaticData's return), so the arg is the void* base -- NOT a
-    // SavedExecutionState (that mis-typing was an earlier reconstruction guess). The reference's
-    // second parameter (_AptActions.h:722) is the run's AptActionSetup, unused by the body.
+    // SavedExecutionState (that mis-typing was an earlier reconstruction guess). The second
+    // parameter is the run's AptActionSetup, unused by the body.
     void CleanupAfterExecution(void* pSavedBase, AptActionSetup* pActionSetup);
 
     // callFunction @0x82AE3C08 -- invoke an AS callable value pFunction with nArgs
@@ -217,16 +216,16 @@ public:
     // getObject @0x82B07F18 -- resolve a path name (pName) under (pScope, pTarget)
     // to the AptValue object it designates (findChild on the parsed context), or
     // null. Used by the SetTarget / valueToObject paths.
-    // Static, as the reference declares it (_AptActions.h:764 `static AptValue * getObject(pCurrentContext, pWith, pPathName)`);
-    // ARTIST calls 0x82B07F18 with the scope in r3 and no interpreter pointer.
+    // Static (`static AptValue * getObject(pCurrentContext, pWith, pPathName)`); ARTIST calls 0x82B07F18 with the scope in r3
+    // and no interpreter pointer.
     static AptValue* getObject(AptValue* pScope, AptValue* pTarget, const EAStringC* pName);
 
     // valueToObject @0x82B07FB8 -- coerce pValue to the AptValue object it designates
     // under (pScope, pTarget) via *ppOut: a clip-handle (12)/CIHNone (37) boxes itself;
     // else an object-ness probe; else a defined string value resolves through getObject.
     // Body in AptActionInterpreterInterpHelpers.cpp.
-    // Static, as the reference declares it (_AptActions.h:760); ARTIST calls 0x82B07FB8 with (scope, with, value, &out) in
-    // r3..r6 and no interpreter pointer (e.g. _FunctionAptActionSetProperty 0x82B08CBC).
+    // Static; ARTIST calls 0x82B07FB8 with (scope, with, value, &out) in r3..r6 and no interpreter pointer (e.g.
+    // _FunctionAptActionSetProperty 0x82B08CBC).
     static void valueToObject(AptValue* pScope, AptValue* pTarget, AptValue* pValue, AptValue** ppOut);
     // SetVariableFallback -- setVariable @0x82B03048's tail when the context exposes no
     // native hash: store into the CIH node's frame-context hash (movie-clip nodes) or the
@@ -264,8 +263,8 @@ public:
     // getName @0x82AF75C8 / getName2 @0x82AF7540 -- build the slash/dot path name of
     // a value into pOut (getName2 also appends a trailing "/" for an empty path).
     // The core path walk (sub_82AF7400) is the file-local _getNameString in AptActionInterpreter.cpp.
-    // Both static, as the reference declares them (_AptActions.h:767 / :768); ARTIST calls 0x82AF75C8 with the value in
-    // r3 and the output string in r4 (e.g. _FunctionAptActionTargetPath 0x82B090E0).
+    // Both static; ARTIST calls 0x82AF75C8 with the value in r3 and the output string in r4 (e.g.
+    // _FunctionAptActionTargetPath 0x82B090E0).
     static void getName (AptValue* pValue, EAStringC* pOut);
     static void getName2(AptValue* pValue, EAStringC* pOut);
 

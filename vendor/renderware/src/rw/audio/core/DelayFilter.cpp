@@ -3,7 +3,7 @@
 // rw::audio::core::Delay plug-in.
 //
 // EARenderWare "rwaudio". Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is
-// authoritative for every store. No LegacySrc reference source and no DecFIGS DWARF exist.
+// authoritative for every store. No DecFIGS DWARF exists.
 //   DelayFilter::DelayFilter          @0x82B67D10 -- store-for-store
 //   DelayFilter::DelayFilterApplyFunc @0x82B67DD0
 //   DelayFilter::DelayFilterResetFunc @0x82B67E88

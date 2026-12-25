@@ -16,8 +16,8 @@
 // the host offsets are larger; reach members by name only, never by the console numbers.
 //
 // The accessor bodies' assert line numbers run in blocks of about seven lines in member-function
-// order, which is how the unnamed accessors were matched to the reference declaration list; the
-// declarations with no out-of-line console body fall exactly in the gaps of that sequence.
+// order, which is how the unnamed accessors were matched to the declaration list; the declarations
+// with no out-of-line console body fall exactly in the gaps of that sequence.
 //
 // One member cannot be typed here: OutputBuffer::mGameEventQueue is a
 // BrnGameState::GameStateModuleIO::GameEventQueue, which is defined in BrnGameStateModuleIO.h --
@@ -94,7 +94,7 @@ namespace BrnNetworkModuleIO
     // ========================================================================
     // PlayerResultsData (original home SharedIO/BrnNetworkModulePlayerResultsInterface.h)
     // ========================================================================
-    // Per-player end-of-round result record. The member set is the reference one; the field
+    // Per-player end-of-round result record. The field
     // ORDER and offsets are the console's, recovered from ScoringSystem::UpdateNetworkPlayerResults,
     // which walks this array at a 28-byte stride:
     //   +0x00 (8) Time mFinishTime    : miSeconds + mfFraction
@@ -106,7 +106,7 @@ namespace BrnNetworkModuleIO
     //   +0x19 (1) mbTimedOut          : timed-out flag
     //   +0x1A (1) mbEliminated        : eliminated flag
     //   +0x1B (1) padding to the 28-byte stride
-    // The reference member list names only one bool (mbTimedOut); the console reads three
+    // The console reads three
     // distinct bytes, so mbValid and mbEliminated are named from their use.
     struct PlayerResultsData
     {
@@ -215,9 +215,9 @@ namespace BrnNetworkModuleIO
     struct PostSimulationInputBuffer : public CgsModule::IOBuffer
     {
         typedef CgsModule::EventQueue<BrnGameState::TakedownEvent, 8> TakedownEventQueue;
-        // The reference spells this InputBuffer::GuiEventQueue; the committed GUI IO header
-        // (CgsGuiModuleIO.h) resolves that name to this instantiation, and Construct / Destruct
-        // call the VariableEventQueue<18432,16> members on it by name.
+        // The committed GUI IO header (CgsGuiModuleIO.h) resolves the name
+        // InputBuffer::GuiEventQueue to this instantiation, and Construct / Destruct call the
+        // VariableEventQueue<18432,16> members on it by name.
         typedef CgsModule::VariableEventQueue<18432, 16> GuiEventQueue;
 
         void Construct();

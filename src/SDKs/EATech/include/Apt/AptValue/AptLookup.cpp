@@ -1,6 +1,6 @@
 // ===========================================================================
 // EATech Apt -- AptLookup out-of-line bodies. Reconstructed STRICTLY from the
-// X360 ARTIST.XEX (no LegacySrc source / no DecFIGS DWARF exist for this class):
+// X360 ARTIST.XEX (no DecFIGS DWARF exists for this class):
 //     AptLookup::AptLookup  @ 0x82AE5F90
 //     AptLookup::Initialize @ 0x82AE7E88
 //     AptLookup::Shutdown   @ 0x82AD7838

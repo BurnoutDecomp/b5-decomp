@@ -4,7 +4,7 @@
 // EARenderWare "rwaudio" plug-in registry: an intrusive singly-linked list of
 // PlugInDescRunTime run-time-type records. Reconstructed from BURNOUT_X360_ARTIST.XEX; the
 // PowerPC asm is authoritative for every store/offset (see rw/audio/core/PlugIn.h).
-// No LegacySrc reference source and no DecFIGS DWARF exist for this type.
+// No DecFIGS DWARF exists for this type.
 // =====================================================================================
 
 #include "rw/audio/core/PlugIn.h"

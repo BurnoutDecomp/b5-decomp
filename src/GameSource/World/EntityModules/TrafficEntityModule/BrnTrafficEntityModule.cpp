@@ -242,27 +242,26 @@ namespace
     // 0.49000001f is a frame immediate; unk_820BA4C4 == 0.44f is dumped rodata (the four floats
     // at 0x820BA4BC are 50000 / 1.0 / 0.44 / 20.0), not a placeholder zero.
     //
-    // SHIP-vs-REFERENCE, asm wins: LegacySrc subtracts a fixed KF_VEHICLE_BBOX_FATNESS
-    // (BrnTrafficEntityModule.cpp:395-411); the ship clamps per vehicle type,
+    // SHIP:
+    // the ship clamps per vehicle type,
     //     fatness = min( 0.44f, 0.49f * min( halfX, halfY, halfZ ) )
     // which is what keeps the three `>= 0.0f` asserts satisfiable for a small vehicle type.
 
     // `addi r11, r28, 0x24` @0x8274A834 -- the scene VOLUME key for vehicle type N is
     // N + 36, zero-extended to the 64-bit VolumeId (`clrldi r11, r11, 32`), i.e. owner byte
-    // 0. LegacySrc spells the base `KU_HACK_BASE_VOLUME_ID` and the name is kept.
-    // (KU_HACK_BASE_VOLUME_ID: DWARF BrnTrafficTweakConstants.h:46.)
+    // 0. The base name `KU_HACK_BASE_VOLUME_ID` is kept. (KU_HACK_BASE_VOLUME_ID: DWARF
+    // BrnTrafficTweakConstants.h:46.)
 
     // `li r29, 8` @0x8274A684 -- the VolumeTypeFlags AddDynamicVolume tags each traffic
-    // vehicle-type box with. LegacySrc names it E_ENTITYTYPEFLAG_TRAFFIC_VEHICLE and
-    // BrnEntityTypes.h gives it 0x00000008, so reference and ship agree. That enum has no home
-    // in this tree, so the immediate is named rather than decomposed, the same way
-    // BrnActiveRaceCar_wQ5_01.cpp names KU8_RACECAR_VOLUME_TYPE_FLAG == 1.
+    // vehicle-type box with. It is named E_ENTITYTYPEFLAG_TRAFFIC_VEHICLE and BrnEntityTypes.h
+    // gives it 0x00000008, as in the ship. That enum has no home in this tree, so the immediate is
+    // named rather than decomposed, the same way BrnActiveRaceCar_wQ5_01.cpp names
+    // KU8_RACECAR_VOLUME_TYPE_FLAG == 1.
     const u8 KU8_TRAFFIC_VEHICLE_VOLUME_TYPE_FLAG = 8u;
 
     // The console's stack scratch for the box image. AddDynamicVolume block-copies 128 bytes
     // FROM the volume pointer (`li r5, 0x80` @0x822B1534), so the block must stay at least
-    // that large. 4,096 is the console's own size (LegacySrc's `Vector3 laResourceBuffer[256]`)
-    // and is kept.
+    // that large. 4,096 is the console's own size (`Vector3 laResourceBuffer[256]`) and is kept.
     const size_t KU_VOLUME_SCRATCH_BYTES = 4096;
 
     // One-shot leg gate, one named line per console leg with no body in the tree.
@@ -517,9 +516,9 @@ namespace
 
 // (fold: an identical definition of TrafficDiagStream was dropped here -- this TU defines it once, above)
 
-    // LegacySrc KF_MAX_DIST_ACROSS_LANE_lhs, folded by the ship into `ring * 1.4f -
-    // flt_820BA4D0(0.7f)` at 0x8273ABB0. Deliberately NOT the module member
-    // KF_MAX_DIST_ACROSS_LANE (DWARF :802): the spawn path uses the literal.
+    // KF_MAX_DIST_ACROSS_LANE_lhs, folded by the ship into `ring * 1.4f - flt_820BA4D0(0.7f)` at
+    // 0x8273ABB0. Deliberately NOT the module member KF_MAX_DIST_ACROSS_LANE (DWARF :802): the
+    // spawn path uses the literal.
 }
 }
 namespace BrnTraffic
@@ -1311,7 +1310,7 @@ namespace
 // Source of truth: the X360 ARTIST asm (every offset below is the console's), the PS3 DecFIGS
 // twin @0x960C84 for the signature and the two constant NAMES (its plain-AltiVec body is the
 // same code: `vmaddfp` with a zero addend where the X360 has `vmulfp128`), and the DWARF for
-// every member name. The LegacySrc reference predates traffic deformation and has no such function.
+// every member name.
 //
 // WHAT IT DOES. The deformation system publishes, per frame and per deformable model, a
 // parallel set of tables in DeformationOutputInterfaceForEntityModules -- skin (verlet)
@@ -1505,15 +1504,12 @@ void SetGlassFractureConstants( f32 lfFractureStrength,
 // (dwarfdump/_compile/BrnTrafficUnity.cpp :19315 / :23926 / :23103), each cross-checked
 // against the X360 call site and the callee prologue.
 //
-// The render model follows the ship, not the LegacySrc reference. The reference
-// (BrnTrafficEntityModule.cpp:8497) is the structural key, mapping one-for-one onto ship
-// pseudocode :633-656, but its IO contract is stale twice over: it computes visibility and LOD
-// inline over a stack RenderSortInfo[600] where the ship splits that into PreDispatchUpdate ->
-// Array<VehicleRenderInfo,64> -> WorldModule::CalculateVehicleLODs -> GenerateDispatchLists,
-// and it submits through CgsGraphics::Model::Render where the ship uses
-// DrawRenderable::AddToBin + DispatchList::Submit into the three dispatch lists (12 object /
-// 19 opaque mesh / 20 transparent mesh). So this file mirrors BrnRaceCarEntityModule_Render.cpp:
-// same packet shape, technique-bit scheme, instanced wheel draw and shadow-pass split.
+// The render model follows the ship. Ship pseudocode :633-656 is followed: the ship splits
+// visibility and LOD into PreDispatchUpdate -> Array<VehicleRenderInfo,64> ->
+// WorldModule::CalculateVehicleLODs -> GenerateDispatchLists, and it submits through
+// DrawRenderable::AddToBin + DispatchList::Submit into the three dispatch lists (12 object / 19
+// opaque mesh / 20 transparent mesh). So this file mirrors BrnRaceCarEntityModule_Render.cpp: same
+// packet shape, technique-bit scheme, instanced wheel draw and shadow-pass split.
 //
 // NAMED GATES, each with its blocker:
 //   G2 a physical traffic car RENDERS: its wheels come from
@@ -2551,10 +2547,9 @@ void TrafficEntityModule::Reset()
 //                                                            ; lbzx 0x717DC / 0x717DD, stbx 0x717E7
 //   mpLogger-><byte 0>        = mbAllowDivergentBehaviour    ; lwzx 0x727B4 ; stb r11, 0(r10)
 //
-// The reference computes AllowDivergentBehaviour() as an inline predicate; the ship caches it in
-// the member at +0x717E7 here and ORs in the showtime case. It is the biggest behavioural
-// switch on this chain: offline it is TRUE, which is what lets PostPhysicsUpdate's POPULATING
-// arm create vehicles locally at all.
+// The ship caches AllowDivergentBehaviour() in the member at +0x717E7 here and ORs in the showtime
+// case. It is the biggest behavioural switch on this chain: offline it is TRUE, which is what lets
+// PostPhysicsUpdate's POPULATING arm create vehicles locally at all.
 // ----------------------------------------------------------------------------
 void TrafficEntityModule::EnterStartingUpState()
 {
@@ -3127,8 +3122,7 @@ void TrafficEntityModule::PostSceneUpdate( CgsModule::IOBufferStack* /*lpInputBu
     CgsDev::PerfMonCpu::StopMonitor( miPerfMon_PostSceneUpdate );
 }
 
-    // @0x8271DD30 (96). DWARF :1578. The LegacySrc reference spells this body verbatim
-    // (BrnTrafficEntityModule.cpp:1410) and the asm agrees statement for statement.
+    // @0x8271DD30 (96). DWARF :1578. The asm agrees statement for statement.
     void TrafficEntityModule::CalculateInitialPhysicalState(
         const Vehicle* lpInVehicle,
         Matrix44Affine lVehicleTransform,
@@ -9000,9 +8994,8 @@ void TrafficEntityModule::UpdateDensity(const BrnTrafficIO::InputBuffer_PostPhys
 // ----------------------------------------------------------------------------
 // TrafficEntityModule::CalcTimeToNextGeneration  @ 0x82721B08
 //
-// Seconds until this section emits its next car. The reference multiplies the section rate by a
-// time-of-day GlobalTrafficDensity variable; the ship does not -- 0x82721B80 reads
-// mfTrafficAmountScale and nothing else.
+// Seconds until this section emits its next car. The ship has no time-of-day GlobalTrafficDensity
+// variable multiplying the section rate -- 0x82721B80 reads mfTrafficAmountScale and nothing else.
 // ----------------------------------------------------------------------------
 f32 TrafficEntityModule::CalcModifiedDensity(u32 luVehiclesPerMinute) const
 {
@@ -9630,11 +9623,10 @@ void TrafficEntityModule::StaticVehicles_UpdateVehicles(
 // ----------------------------------------------------------------------------
 // TrafficEntityModule::GenerateNewVehicle  @ 0x82736528
 //
-// PARAMETER ORDER is the console's prologue, which is the reference's and NOT the keystone header's
-// parameter NAMES: 0x82736548 r4 = luVehicleTypeId, 0x82736550 r5 = luHullIndex, 0x82736558
-// r6 = luSectionIndex, f1 = lfParamAlong. All four declared types are identical, so the
-// declaration binds; only the names in BrnTrafficEntityModule.h (not this cluster's file) read
-// in the wrong order.
+// PARAMETER ORDER is the console's prologue and NOT the keystone header's parameter NAMES:
+// 0x82736548 r4 = luVehicleTypeId, 0x82736550 r5 = luHullIndex, 0x82736558 r6 = luSectionIndex, f1
+// = lfParamAlong. All four declared types are identical, so the declaration binds; only the names
+// in BrnTrafficEntityModule.h (not this cluster's file) read in the wrong order.
 // ----------------------------------------------------------------------------
 void TrafficEntityModule::GenerateNewVehicle(u32 luVehicleTypeId,
                                              u32 luHullIndex,
@@ -12089,8 +12081,7 @@ void TrafficEntityModule::UpdateParams_PrecalcBehaviourParams(u32 luParam,
 // True when a RED stop line lies within KF_STOP_LINE_REACTION_DISTANCE ahead of the param,
 // with the distance to it in *lpfOutStopDist. The param caches its next stop line
 // (muNextStopLineIndex / mfNextStopLineParam) and only re-scans once it has driven past it.
-// Structure matches the LegacySrc reference except for the
-// divergent-behaviour head arm, which retail adds.
+// Retail adds the divergent-behaviour head arm.
 // ----------------------------------------------------------------------------
 bool TrafficEntityModule::DoesParamNeedToStopForStopline(u32 luParam,
                                                          u32 luSectionIndex,
@@ -13182,10 +13173,10 @@ bool TrafficEntityModule::IsParamTooClose(u32 luHullIndex, u32 luSectionIndex, f
 // The between-decision-frames interpolator: one ParamTransform::UpdateLerpedPosition
 // @0x82712968 per live param, stepped by mfSimTimeStepVec.
 //
-// FLAG: the loop SHAPE is reasoned, not attested -- the function has no per-function JSON and
-// no LegacySrc counterpart, and its only caller (UpdateNonDecisionFrame @0x8274C21C) passes
-// nothing but `this`. mAliveParams is the module's own liveness set and the only one a
-// per-param sweep could use. DELETE-WHEN the export hole is filled.
+// FLAG: the loop SHAPE is reasoned, not attested -- the function has no per-function JSON, and its
+// only caller (UpdateNonDecisionFrame @0x8274C21C) passes nothing but `this`. mAliveParams is the
+// module's own liveness set and the only one a per-param sweep could use. DELETE-WHEN the export
+// hole is filled.
 // ----------------------------------------------------------------------------
 void TrafficEntityModule::UpdateLerpedParamTransforms()
 {
@@ -13284,13 +13275,11 @@ void TrafficEntityModule::UpdateVehicles(
 // ----------------------------------------------------------------------------
 // TrafficEntityModule::CacheRaceCarState  @ 0x827185D0   (EXPORT HOLE)
 //
-// One snapshot per UpdateVehicles of the race cars the traffic sim reacts to. LegacySrc built
-// the four Append lists inline (BrnTrafficEntityModule.cpp:6976..:7025); the ship hoisted
-// them into mRaceCarState and added the two per-index tables.
+// One snapshot per UpdateVehicles of the race cars the traffic sim reacts to. The ship hoisted the
+// four Append lists into mRaceCarState and added the two per-index tables.
 //
-// FLAG: the four lists are the reference verbatim. The fill of mabRaceCarActive /
-// maActiveRaceCarPositions is REASONED from their DWARF names, since the function has no
-// per-function export. DELETE-WHEN the export hole is filled.
+// The fill of mabRaceCarActive / maActiveRaceCarPositions is REASONED from their DWARF names, since
+// the function has no per-function export. DELETE-WHEN the export hole is filled.
 // ----------------------------------------------------------------------------
 void TrafficEntityModule::CacheRaceCarState(
     const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpActiveRaceCarInterface)
@@ -13521,8 +13510,8 @@ void TrafficEntityModule::UpdateVehicles_CreateNewVehicles(
         lfDistAcrossLane =
             rw::math::fpu::Lerp(-KF_MAX_DIST_ACROSS_LANE_lhs, KF_MAX_DIST_ACROSS_LANE_lhs, mEffectRand.RandomFloat());
 
-        // The cab test is the console's, byte-for-byte: `mxVehicleFlags != 0` (not a mask test
-        // -- LegacySrc's `&&` typo survived to ship) AND a valid trailer flow type.
+        // The cab test is the console's, byte-for-byte: `mxVehicleFlags != 0` (not a mask test -- a
+        // `&&` typo survived to ship) AND a valid trailer flow type.
         if (lpVehicleType->mxVehicleFlags != 0
             && lpVehicleType->muTrailerFlowTypeId != 0xFFFFu)
         {
@@ -13961,10 +13950,10 @@ TrafficEntityModule::GenerateDispatchLists( const BrnTrafficIO::InputBuffer_Disp
 // CreateNewVehicleEntities' AddEntity put it and the frustum filter culls it against the
 // wrong bounds.
 //
-// The console splits LegacySrc's single loop into two bit-set walks over
-// (mVehiclesWithEntities & mAliveVehicles), and the split is behavioural, not cosmetic:
-// the NON-collidable arm publishes the RAW transform position, while the collidable arm
-// publishes the bbox-offset position and, when not frozen, the whole bbox-offset transform.
+// The console walks two bit sets over (mVehiclesWithEntities & mAliveVehicles), and the split is
+// behavioural, not cosmetic: the NON-collidable arm publishes the RAW transform position, while the
+// collidable arm publishes the bbox-offset position and, when not frozen, the whole bbox-offset
+// transform.
 // ----------------------------------------------------------------------------
 void TrafficEntityModule::GenerateSceneUpdateEvents(BrnTrafficIO::OutputBuffer_PostPhysics* lpOutput)
 {

@@ -145,7 +145,7 @@ namespace CgsSceneManager
         //
         // The owner is read off the 32-bit entity word, not the byte in memory: ARTIST's inlined
         // copies load the doubleword and shift twice (`ld; rldicl 32,32; srwi 24`, e.g.
-        // VehicleManager::ValidateTrafficContact 0x825EAC98..0x825EACA0), as LegacySrc's
+        // VehicleManager::ValidateTrafficContact 0x825EAC98..0x825EACA0), as
         // `((EntityId*)&mEntityID)->GetOwner()` does on the entity id.
         u8 GetEntityIDOwner() const
         {
@@ -193,7 +193,7 @@ namespace CgsSceneManager
         bool IsValid() const { return muId != KU_INVALID_ID; }
 
         // DWARF CgsVolumeInstanceId.h:121 / :122 / :123 declare the two constructors and the
-        // conversion to uint64_t; LegacySrc (same header, :125..:127) gives their bodies.
+        // conversion to uint64_t.
         VolumeInstanceId() {}
         VolumeInstanceId(u64 lId) { muId = lId; }
         operator u64() const { return muId; }
@@ -202,8 +202,8 @@ namespace CgsSceneManager
     };
 
     // DWARF CgsVolumeInstanceId.h:152 `const VolumeInstanceId K_INVALID_VOLUME_INSTANCE_ID` (a
-    // per-TU object; LegacySrc :146 initialises it from all-ones through the uint64_t constructor).
-    // ARTIST loads it from the including TU's data, e.g. 0x82F2FDF0 = FFFFFFFF FFFFFFFF, read by
+    // per-TU object, initialised from all-ones through the uint64_t constructor). ARTIST loads it
+    // from the including TU's data, e.g. 0x82F2FDF0 = FFFFFFFF FFFFFFFF, read by
     // VehicleInputInterface::CreateArticulatedTraffic 0x8271C9F8 / 0x8271CD28.
     static const VolumeInstanceId K_INVALID_VOLUME_INSTANCE_ID = 0xFFFFFFFFFFFFFFFFull;
 

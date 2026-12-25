@@ -10,7 +10,7 @@
 // into the context.
 //
 // EARenderWare "rwaudio". Reconstructed from BURNOUT_X360_ARTIST.XEX (PowerPC); the asm is
-// authoritative for every member offset. No LegacySrc reference source and no DecFIGS DWARF exist
+// authoritative for every member offset. No DecFIGS DWARF exists
 // for this TU; the X360 audio MAP lists its vftable (??_7Rechannel@core@audio@rw@@6B@), so it
 // derives from PlugIn like every plug-in. Each offset below is grounded in the disassembly of:
 //   CreateInstance         @0x82BA37D0

@@ -7,9 +7,9 @@
 //     XAUDIO::CEffect::GetContext               @ 0x8295F4A8
 //     XAUDIO::CEffect::`scalar deleting destructor' @ 0x82961060
 //
-// There is no reference source and no DWARF for this TU, so the SHAPE is
-// reconstructed from the X360 asm. `XAUDIO` is an external middleware boundary,
-// so its identifiers are preserved verbatim per the naming convention.
+// There is no DWARF for this TU, so the SHAPE is reconstructed from the X360 asm. `XAUDIO` is an
+// external middleware boundary, so its identifiers are preserved verbatim per the naming
+// convention.
 //
 // Layout / behaviour from the asm:
 //   - Polymorphic: the deleting destructor @ 0x82961060 stores its vtable
@@ -45,7 +45,7 @@ public:
     // (0x82964418) seats the vtable (0x82964428..0x8296443C), `this[1] = 1` (0x82964434 / 0x82964440) and
     // the context word (0x82964444 / 0x82964448, `lwz r11,4(r4) ; stw r11,8(r31)`) before it calls the
     // CSourceStream constructor. FLAG: the creation-parameter record is only known by the word the constructor reads
-    // (+4, the context); no DWARF or reference source declares it.
+    // (+4, the context); no DWARF declares it.
     explicit CEffect(const SEffectCreateParams* apParams) : muReserved4(1), mpContext(apParams->mpContext) {}
     // Out-of-line virtual destructor: anchors the vtable (off_82108FF4); the
     // X360 scalar deleting destructor @ 0x82961060 is its compiler-synthesised

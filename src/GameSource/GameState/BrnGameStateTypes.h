@@ -1,7 +1,7 @@
 #pragma once
 
 #include "types.hpp"
-#include "SharedClasses/BrnSharedConstants.h"   // as in LegacySrc
+#include "SharedClasses/BrnSharedConstants.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT_AT (operator++ range guard)
 
 // Owning header for BrnGameState::LandmarkIndex.
@@ -14,15 +14,15 @@
 // GameSource/GameState/ModeManager/GameModes/BrnGameModeParams.h. That stub has been
 // removed; this header is now the single owner of the type.
 //
-// SCOPE (MINIMAL): the canonical LegacySrc BrnGameStateTypes.h also declares several
-// enums (EModulePreparedForInvite, StuntElementType, EShowtimeBehaviour, EStuntType,
-// EOnlineAwardID, EActiveRoadRule), the `RoamingSections` CgsArray typedef, and the
-// K_INVALID_LANDMARK / K_MULTIPLE_LANDMARKS sentinels. None of those are touched by
-// BrnGameState::OfflineGameMode::SelectRandomDestinations, which only CONSTRUCTS a
-// LandmarkIndex from a 32-bit region index (DWARF body: the int32 ctor is invoked from
-// the value returned by BrnTrigger::TriggerRegion::GetRegionIndex()). So only the class
-// itself is declared here. The integrator can grow this header with the enums/typedef
-// when a TU that needs them is reconstructed -- this is the single owner, do not fork.
+// SCOPE (MINIMAL): the canonical BrnGameStateTypes.h also declares several enums
+// (EModulePreparedForInvite, StuntElementType, EShowtimeBehaviour, EStuntType, EOnlineAwardID,
+// EActiveRoadRule), the `RoamingSections` CgsArray typedef, and the K_INVALID_LANDMARK /
+// K_MULTIPLE_LANDMARKS sentinels. None of those are touched by
+// BrnGameState::OfflineGameMode::SelectRandomDestinations, which only CONSTRUCTS a LandmarkIndex
+// from a 32-bit region index (DWARF body: the int32 ctor is invoked from the value returned by
+// BrnTrigger::TriggerRegion::GetRegionIndex()). So only the class itself is declared here. The
+// integrator can grow this header with the enums/typedef when a TU that needs them is reconstructed
+// -- this is the single owner, do not fork.
 
 namespace BrnGameState
 {
@@ -186,11 +186,10 @@ private:
 
 };
 
-// DWARF BrnGameStateTypes.h:78/79 (LegacySrc spells them `static const LandmarkIndex X =
-// LandmarkIndex(n)` on the same lines). One internal-linkage object per unity TU: ARTIST reads
-// the 0xFFFF / 0xFFFE half-words from .data 0x82CDB7D4 / 0x82CDB7D8 in BrnModeManager.cpp's
-// ClearLandmarkAndFinishLineData (0x823285C0), PlayerTriggersLandmark (0x82311A8C) and
-// StartModeIntro, and from 0x82F25440 in the GUI unity.
+// DWARF BrnGameStateTypes.h:78/79 (`static const LandmarkIndex X = LandmarkIndex(n)`). One
+// internal-linkage object per unity TU: ARTIST reads the 0xFFFF / 0xFFFE half-words from .data
+// 0x82CDB7D4 / 0x82CDB7D8 in BrnModeManager.cpp's ClearLandmarkAndFinishLineData (0x823285C0),
+// PlayerTriggersLandmark (0x82311A8C) and StartModeIntro, and from 0x82F25440 in the GUI unity.
 static const LandmarkIndex K_INVALID_LANDMARK = LandmarkIndex(-1);
 static const LandmarkIndex K_MULTIPLE_LANDMARKS = LandmarkIndex(-2);
 

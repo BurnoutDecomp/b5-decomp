@@ -3,8 +3,8 @@
 // ===========================================================================
 // CArgumentList -- reconstructed from BURNOUT_X360_ARTIST.XEX.
 //
-// No reference source / no DWARF: SHAPE and BODY both come from the X360 asm.
-// AddArgument @ 0x8297DC68. See CArgumentList.h for the layout.
+// No DWARF: SHAPE and BODY both come from the X360 asm. AddArgument @ 0x8297DC68. See
+// CArgumentList.h for the layout.
 // ===========================================================================
 
 // ---------------------------------------------------------------------------

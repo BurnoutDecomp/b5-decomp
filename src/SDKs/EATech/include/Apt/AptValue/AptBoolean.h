@@ -1,11 +1,10 @@
 #pragma once
 
 // ===========================================================================
-// EATech Apt -- AptBoolean: the boolean ActionScript value. SHAPE verbatim from
-// the LegacySrc reference. Unlike AptInteger/AptFloat it is NOT
-// recycled: there are two shared singletons (spBooleanTrue / spBooleanFalse) with
-// a pinned MAX_REFCOUNT, so Create just returns the matching one and AddRef/Release
-// are no-ops. Bodies in AptBoolean.cpp (X360 AptBoolean::Create @0x82AD5390).
+// EATech Apt -- AptBoolean: the boolean ActionScript value. Unlike AptInteger/AptFloat it is NOT
+// recycled: there are two shared singletons (spBooleanTrue / spBooleanFalse) with a pinned
+// MAX_REFCOUNT, so Create just returns the matching one and AddRef/Release are no-ops. Bodies in
+// AptBoolean.cpp (X360 AptBoolean::Create @0x82AD5390).
 // ===========================================================================
 
 #include "SDKs/EATech/include/Apt/AptExport.h"

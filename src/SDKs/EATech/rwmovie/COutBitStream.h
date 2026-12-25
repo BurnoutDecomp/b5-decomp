@@ -1,8 +1,8 @@
 // =====================================================================================
 // COutBitStream -- MSB-first bit writer for the RTCMV/WMV (WMV9/VC-1) video encode path.
 //
-// Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative. No
-// reference source and no DecFIGS DWARF hints exist for this TU.
+// Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative. No DecFIGS DWARF
+// hints exist for this TU.
 //
 //   COutBitStream::COutBitStream    @0x82A8BD38
 //   COutBitStream::MassageData      @0x82A8BC60

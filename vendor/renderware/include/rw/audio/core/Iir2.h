@@ -4,9 +4,9 @@
 // rw::audio::core::Iir2 -- a 2nd-order (biquad) IIR filter kernel home.
 //
 // EARenderWare "rwaudio". Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm
-// of Iir2::Filter @0x82B69DD0 is authoritative. No LegacySrc reference source and no DecFIGS
-// DWARF exist for this type. Layout (coefficient block, persistent state, block size)
-// is grounded directly in the disassembly -- see rw/audio/core/Iir2.cpp.
+// of Iir2::Filter @0x82B69DD0 is authoritative. No DecFIGS DWARF exists for this type. Layout
+// (coefficient block, persistent state, block size) is grounded directly in the disassembly -- see
+// rw/audio/core/Iir2.cpp.
 //
 // Filter() is shared by the concrete filter shapes BandPass/HighPass/HighShelf/
 // LowPass/LowShelf/PeakingIir2 (each calls it from its Process()).

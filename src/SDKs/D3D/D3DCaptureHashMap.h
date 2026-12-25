@@ -11,15 +11,13 @@
 //     D3D::CCapture::HashMap::~HashMap     @ 0x8295BBE8   (dtor)
 //     D3D::CCapture::HashMap::HashMemAlloc @ 0x82959AE8   (static allocator)
 //
-// LAYOUT -- there is NO DWARF and NO reference source for this TU. The shape is
-// reconstructed purely from the store/load offsets the ctor and dtor emit in the
-// X360 asm: a flat array of 64 buckets, each three 32-bit words (0x300 bytes on
-// the X360). The ctor walks a cursor forward in 12-byte (3-word) steps zeroing
-// all three words of every bucket; the dtor walks the same buckets in REVERSE
-// (cursor starts at this+0x300, steps back 12 bytes) and XMemFree()s the FIRST
-// word of each -- the only word ever treated as a heap pointer. The other two
-// words are zero-initialised metadata whose role is not attested by these three
-// functions.
+// LAYOUT -- there is NO DWARF for this TU. The shape is reconstructed purely from the store/load
+// offsets the ctor and dtor emit in the X360 asm: a flat array of 64 buckets, each three 32-bit
+// words (0x300 bytes on the X360). The ctor walks a cursor forward in 12-byte (3-word) steps
+// zeroing all three words of every bucket; the dtor walks the same buckets in REVERSE (cursor
+// starts at this+0x300, steps back 12 bytes) and XMemFree()s the FIRST word of each -- the only
+// word ever treated as a heap pointer. The other two words are zero-initialised metadata whose role
+// is not attested by these three functions.
 //
 // CCapture is the outer class (its own methods -- the vector deleting destructor,
 // AllocGpuCapture, etc. -- are not yet homed); only the shell needed to nest
@@ -121,15 +119,13 @@ public:
     };
 
     // ======================================================================
-    // CCapture instance -- the outer GPU-capture object. Layout reconstructed
-    // purely from the byte offsets the X360 asm loads/stores (no DWARF, no
-    // reference source). word0 is the vtable pointer (the class has virtuals,
-    // dispatched in the not-yet-homed PreSubmit/HandleType3Opcode); the three
-    // callbacks sit at word1..word3; the 64-bucket HashMap occupies word4..word195
-    // (0x10..0x30F); the trailing state words start at word196 (+0x310). Past
-    // word0 the absolute byte offsets shift on an LLP64 host (4->8 pointer widening
-    // + the wider HashMap), so nothing here is offset-asserted -- every member is
-    // reached by name.
+    // CCapture instance -- the outer GPU-capture object. Layout reconstructed purely from the byte
+    // offsets the X360 asm loads/stores (no DWARF). word0 is the vtable pointer (the class has
+    // virtuals, dispatched in the not-yet-homed PreSubmit/HandleType3Opcode); the three callbacks
+    // sit at word1..word3; the 64-bucket HashMap occupies word4..word195 (0x10..0x30F); the
+    // trailing state words start at word196 (+0x310). Past word0 the absolute byte offsets shift on
+    // an LLP64 host (4->8 pointer widening + the wider HashMap), so nothing here is offset-asserted
+    // -- every member is reached by name.
     // ======================================================================
 
     // -------- FAITHFULLY BODIED (recovered from X360 asm) --------

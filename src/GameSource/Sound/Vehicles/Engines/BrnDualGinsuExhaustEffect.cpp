@@ -177,8 +177,8 @@ bool DualGinsuExhaustEffect::Detach()
         meState = E_DETACHING_BASE_CLASS;
         // ARTIST falls through and detaches the base in the same tick.
     case E_DETACHING_BASE_CLASS:
-        // The partial source's staged idiom: a failed base `break`s out to the one `return false`
-        // after the switch (ARTIST 0x826F2854 gives it its own `li r3,0`).
+        // The staged idiom: a failed base `break`s out to the one `return false` after the switch
+        // (ARTIST 0x826F2854 gives it its own `li r3,0`).
         if (!DualGinsuEffect::Detach())
             break;
         meState = E_DETACHED;

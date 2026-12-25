@@ -12,7 +12,7 @@
 // queue AddRefs on enqueue and Releases on clear; the GC mark walk
 // (RegisterReferences) registers the held pointers so they survive collection.
 //
-// NO DWARF / LegacySrc source exists for this class (X360-only; not in the PS3
+// NO DWARF exists for this class (X360-only; not in the PS3
 // DecFIGS dump nor the EATech public Apt.h, and no wiki entry). All shape below
 // is derived STRICTLY from the X360 BURNOUT_X360_ARTIST.XEX disassembly:
 //     AptActionQueueC::AptActionQueueC        @ 0x82AE6780  (ctor)

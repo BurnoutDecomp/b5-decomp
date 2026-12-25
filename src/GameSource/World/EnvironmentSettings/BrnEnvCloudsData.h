@@ -44,9 +44,9 @@ public:
     // BURNOUT_X360_ARTIST.XEX (envfix round 2026-08-16: a name scan of all 30,095
     // exported functions returns exactly three EnvironmentSettings SetToBlend
     // symbols -- CloudsData 0x82675FC0, ScatteringData 0x827AF468, LightingData
-    // 0x827AFAA8, all 4-way). It is kept as a DECLARATION ONLY, matching the
-    // DWARF/LegacySrc class shape; nothing in the tree calls it, so it never
-    // reaches the linker. Do not "fix" it with an invented body.
+    // 0x827AFAA8, all 4-way). It is kept as a DECLARATION ONLY, matching the DWARF class shape;
+    // nothing in the tree calls it, so it never reaches the linker. Do not "fix" it with an
+    // invented body.
     void SetToBlend( const CloudsData& lValueA, float lfWeightA,
                      const CloudsData& lValueB, float lfWeightB );
     void SetToBlend( const CloudsData& lValueA0, float lfWeightA0,

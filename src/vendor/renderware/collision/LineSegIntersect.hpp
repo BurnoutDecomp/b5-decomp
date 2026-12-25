@@ -114,11 +114,11 @@ s32 rwcSphereLineSegIntersect(Fraction* lpDist,
                               const rw::math::vpu::Vector3* lpCentre,
                               f32 afRadius);
 
-// @ 0x82BA8818 -- one slab plane vs line segment (canonical rwccore.h, LegacySrc): the crossing of
-// orig + t*seg with the plane at `disp` along an axis whose outward sign is `sign`, as a Fraction. Returns 1 =
-// crossing inside the segment (or a start already on / past the plane: {0, 1}), 0 = at or beyond the segment end,
-// -1 = moving away / parallel. X360: r3 = lpDist, f1..f4 = orig_i, seg_i, sign, disp. BoxVolume::LineSegIntersect's
-// face / slab test. (Added 2026-09-25, crash parity FX-FOLLOWUPS stage (b).)
+// @ 0x82BA8818 -- one slab plane vs line segment: the crossing of orig + t*seg with the plane at `disp` along an
+// axis whose outward sign is `sign`, as a Fraction. Returns 1 = crossing inside the segment (or a start already on
+// / past the plane: {0, 1}), 0 = at or beyond the segment end, -1 = moving away / parallel. X360: r3 = lpDist,
+// f1..f4 = orig_i, seg_i, sign, disp. BoxVolume::LineSegIntersect's face / slab test. (Added 2026-09-25, crash
+// parity FX-FOLLOWUPS stage (b).)
 s32 rwcPlaneLineSegIntersect(Fraction* lpDist, f32 afOrig, f32 afSeg, f32 afSign, f32 afDisp);
 
 // @ 0x82BAF8A0 -- INFINITE cylinder vs line segment (canonical

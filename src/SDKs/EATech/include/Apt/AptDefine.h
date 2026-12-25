@@ -3,10 +3,9 @@
 // ===========================================================================
 // EATech Apt -- AptDefine.h (the slice the value leaves need).
 //
-// The two global Apt value pool managers + the non-GC size-saving array alloc
-// helpers, from the LegacySrc reference. The concrete
-// non-GC value types (AptBoolean/AptFloat/AptInteger/AptString) and the AptStd
-// types route operator new / new[] through these.
+// The two global Apt value pool managers + the non-GC size-saving array alloc helpers. The concrete
+// non-GC value types (AptBoolean/AptFloat/AptInteger/AptString) and the AptStd types route operator
+// new / new[] through these.
 //
 // Per CXX_NAMING_CONVENTIONS the EA SDK identifiers are kept verbatim.
 // ===========================================================================

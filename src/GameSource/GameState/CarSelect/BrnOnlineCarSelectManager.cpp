@@ -17,8 +17,8 @@ namespace BrnGameState
 {
 namespace
 {
-// Game actions this manager posts whose ids have no enumerator in BrnGameActions.h: the reference
-// enumerator plus the car-select band's +5 shift (the immediates the console passes to AddEvent).
+// Game actions this manager posts whose ids have no enumerator in BrnGameActions.h: the enumerator
+// plus the car-select band's +5 shift (the immediates the console passes to AddEvent).
 const s32 KI_ACTION_CAR_SELECTION_CHANGED_ONLINE = 67;    // E_ACTION_CAR_SELECTION_CHANGED_ONLINE (62), 8 bytes
 const s32 KI_ACTION_PLAYER_RESET_ON_TRACK        = 119;   // E_ACTION_PLAYER_RESET_ON_TRACK (114), 1 byte
 const s32 KI_ACTION_CAR_SELECT_ONLINE_TIME_LEFT   = 82;    // ARTIST Update @0x8239C480, f32 payload

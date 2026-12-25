@@ -28,9 +28,8 @@
 // effect/history byte (mxEffectAndHistoryState).
 //
 // Layout from the X360 XEX member STORE offsets, corroborated by the DWARF type listing.
-// Retail is later than the LegacySrc reference and diverges from it: retail adds
-// purgatory/divorce, moves alive/dying/zombie membership into the ParamSoaData bit-sets,
-// and renumbers mxFlags. The X360 asm wins wherever they differ.
+// Retail adds purgatory/divorce, moves alive/dying/zombie membership into the ParamSoaData
+// bit-sets, and renumbers mxFlags. The X360 asm wins wherever they differ.
 //
 // Byte offsets pinned by name from the store/load instructions (this == u8*):
 //   0x00 muHullIndex (u16)         0x02 muSectionIndex (u8)   0x03 muCurrentSegment (u8)
@@ -50,8 +49,8 @@
 // maParamNeedToSlowData starts at 165248 + 400*128. [MEMBER HOLE 7] RESOLVED: no ARTIST load
 // or store reaches a Param base at 0x6D..0x7F, and neither Param::Construct @0x82751B60 nor
 // Param::Initialise @0x82755F40 writes there, so the 19-byte tail is record padding, not an
-// unmodelled member. The LegacySrc mfSpeedDiff is gone from the ship record: Initialise seeds
-// mfAcceleration (0x30) and mfLastSpeed (0x34) in its place, and both are DWARF-named.
+// unmodelled member. The ship record has no mfSpeedDiff: Initialise seeds
+// mfAcceleration (0x30) and mfLastSpeed (0x34), and both are DWARF-named.
 // HOST-NATIVE: this header pins no console size; nothing may assume sizeof(Param) == 128.
 // ---------------------------------------------------------------------------
 
@@ -138,9 +137,9 @@ struct ParamPlan
 class CGS_ALIGN(32) Param
 {
 public:
-    // Retail mxFlags bit values (X360 asm, NOT the LegacySrc reference numbering):
-    //   ClearDying clears 0x02; SetDyingState clears 0x01, masks with 0x8F, sets 0x02;
-    //   SetShouldBeRemoved sets 0x10; SetZombie sets 0x20; SetInPurgatory toggles 0x80.
+    // Retail mxFlags bit values (X360 asm): ClearDying clears 0x02; SetDyingState clears 0x01,
+    //   masks with 0x8F, sets 0x02; SetShouldBeRemoved sets 0x10; SetZombie sets 0x20;
+    //   SetInPurgatory toggles 0x80.
     enum Flags
     {
         E_FLAG_ALIVE            = 0x01,
@@ -465,10 +464,10 @@ inline bool Param::IsQueueing() const
     CGS_ASSERT_AT(IsAlive(), "IsAlive()",
         "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\entitymodules\\trafficentitymodule\\BrnTrafficParam.h", 520);
 
-    // miBehaviour is sign-extended (extsb) before the tests; the retail behaviour enum
-    // (renumbered from the LegacySrc reference) selects 6/2/4 as the "not queueing" cases, tested
-    // in that order (cmpwi 6 / 2 / 4 at 0x827123E4..0x827123F4).
-    // FLAG: the full retail Behaviours enum is not recoverable from this TU.
+    // miBehaviour is sign-extended (extsb) before the tests; the retail behaviour enum selects
+    // 6/2/4 as the "not queueing" cases, tested in that order (cmpwi 6 / 2 / 4 at
+    // 0x827123E4..0x827123F4). FLAG: the full retail Behaviours enum is not recoverable from this
+    // TU.
     const s32 liBehaviour = static_cast<s32>(miBehaviour);
     if (liBehaviour == 6 || liBehaviour == 2 || liBehaviour == 4)
     {

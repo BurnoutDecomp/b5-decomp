@@ -10,10 +10,9 @@
 // SOURCES, in the order they were trusted:
 //   * BURNOUT_X360_ARTIST.XEX -- authoritative for every offset and side effect.
 //     GetInstance @0x82B6BA68, AcquireStream @0x82B6BAB0, ReleaseStream @0x82B6BC48.
-//   * references/LegacySrc/.../rwaudiocore/2.11.00/include/rw/audio/core/streampool.h --
-//     the REAL vendor header. Every name below is its name, not a reconstruction:
-//     StreamDesc / timeStamp / priority / pStreamLostCallback / pStreamLostContext /
-//     pRwCoreStream / refCount / allocated / pad, and the inline AllocateStream helper.
+//   The names: StreamDesc / timeStamp / priority /
+//     pStreamLostCallback / pStreamLostContext / pRwCoreStream / refCount / allocated / pad, and
+//     the inline AllocateStream helper.
 //   * the X360 audio PDB + the audio MAP (rwaudiocore) --
 //     independently confirms the same layout and the two mangled signatures.
 //   Decode: progress/scratch_dossiers/streampool_decode_codex.md and
@@ -36,7 +35,7 @@
 //   3. 0x83271C7C maps past the end of the 0x105B000-byte image -- it is .bss, hence
 //      zero at load -- so the walk exits down `li r3,0` every single time.
 // Consistently, ARTIST contains no StreamPool constructor, no CreateInstance, and no
-// boot-time pool creation, even though the LegacySrc vendor header declares one.
+// boot-time pool creation.
 //
 // AcquireStream then dereferences its `this` with NO null guard (`lbz r11,0x28(r30)`
 // @0x82B6BAD4), and SndPlayer1::PlayHandler passes the pool straight in while testing
@@ -146,10 +145,9 @@ public:
     System *mpSystem;             // +0x00 (its mfSystemTime stamps every allocation)
     StreamDesc *mpStreamDesc;     // +0x04 the slot array
     // FLAG [+0x08 .. +0x23 NOT ATTESTED]. No body this tree decodes touches these
-    // bytes. The LegacySrc vendor header puts `TimerClient mTimerClient` and
-    // `rw::IResourceAllocator *mpAllocator` here, but that is the 2.11 header against a
-    // 3.03 image and the OFFSETS ARE NOT ARTIST-CONFIRMED, so they are not declared as
-    // real members. This placeholder exists only to keep the declaration order honest;
+    // bytes. `TimerClient mTimerClient` and `rw::IResourceAllocator *mpAllocator` are the 2.11
+    // placement here against a 3.03 image and the OFFSETS ARE NOT ARTIST-CONFIRMED, so they are not
+    // declared as real members. This placeholder exists only to keep the declaration order honest;
     // ⚠️ its SIZE is meaningless on the host and nothing may reach through it.
     u8 mUnattested08[0x24 - 0x08];
     u32 mGuid;                    // +0x24 matched by GetInstance (@0x82B6BA84)

@@ -59,11 +59,10 @@
 //        -- 441 instructions (0x82BADCE0..0x82BAE3C4), over
 //           rwcCylinderLineSegIntersect.
 //
-// NO DWARF / LegacySrc source exists for this TU. The LAYOUT below is entirely
-// X360-asm-attested (member OFFSETS are ground truth, pinned by the
-// static_asserts; the member NAMES are inferred and documented). The 16-byte
-// vector rows are carried as the shared scalar rw::collision::Vec4, the same
-// vocabulary FeatureEdge / Feature / TriangleVolume trade in.
+// NO DWARF exists for this TU. The LAYOUT below is entirely X360-asm-attested (member OFFSETS are
+// ground truth, pinned by the static_asserts; the member NAMES are inferred and documented). The
+// 16-byte vector rows are carried as the shared scalar rw::collision::Vec4, the same vocabulary
+// FeatureEdge / Feature / TriangleVolume trade in.
 // ===========================================================================
 
 // ---------------------------------------------------------------------------

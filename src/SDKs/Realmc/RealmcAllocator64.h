@@ -25,12 +25,11 @@
 // (0x82C47328 / 0x82C46470), and their bodies zero / free exactly this class's
 // ten members. See scratchpad/waveL/MemcardState.spec.md section 1.
 //
-// There is no LegacySrc reference source and no DWARF for this TU, so the SHAPE below
-// is reconstructed purely from the X360 pseudocode + asm. `Realmc` is a vendor
-// library boundary, so its identifiers are preserved per the naming convention.
-// All pages and the page-pointer array are obtained from / returned to the
-// shared Realmc allocator backend (g_pRealmcAllocator, in RealmcCore.h), stamped
-// with the "RealmcCore::allocator" tag, exactly like the stateless adaptor there.
+// There is no DWARF for this TU, so the SHAPE below is reconstructed purely from the X360
+// pseudocode + asm. `Realmc` is a vendor library boundary, so its identifiers are preserved per the
+// naming convention. All pages and the page-pointer array are obtained from / returned to the
+// shared Realmc allocator backend (g_pRealmcAllocator, in RealmcCore.h), stamped with the
+// "RealmcCore::allocator" tag, exactly like the stateless adaptor there.
 //
 // LAYOUT (from the DoInit store offsets; dword indices a1[n] == byte +0x4*n):
 //   +0x00  mppPageArray  (a1[0]) -- base of the heap char*[] page-pointer array

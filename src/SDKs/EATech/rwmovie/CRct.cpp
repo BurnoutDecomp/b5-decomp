@@ -1,8 +1,8 @@
 // =====================================================================================
 // CRct -- rectangle value type used by the video (WMV/VP6) encoder pipeline.
 //
-// Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative. No
-// reference source and no DecFIGS DWARF hints exist for this TU.
+// Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative. No DecFIGS DWARF
+// hints exist for this TU.
 //
 //   CRct::operator=  @0x82A52A80
 //

@@ -2,8 +2,8 @@
 // rw::audio::core::Decoder bodies.
 //
 // EARenderWare "rwaudio". Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is
-// authoritative for every offset, width and side-effect. No LegacySrc source and no
-// DecFIGS DWARF exist for this TU. See Decoder.h for the byte layout of Decoder and its
+// authoritative for every offset, width and side-effect. No
+// DecFIGS DWARF exists for this TU. See Decoder.h for the byte layout of Decoder and its
 // inline Request-ring / source-Buffer descriptors.
 //   AdvanceDecodeState    @0x82B679D8
 //   Decode                @0x82B67A50

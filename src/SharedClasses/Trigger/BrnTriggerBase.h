@@ -13,9 +13,8 @@
 // BrnRegion.h), which is authoritative.
 //
 // X360 layout (DWARF): BoxRegion mBoxRegion; int32_t mId; int16_t miRegionIndex;
-// uint8_t meType; uint8_t muPad[1].  (The LegacySrc partial source header had `int32_t
-// miRegionIndex` + `uint8_t muPad[3]`; the shipped build narrowed the region
-// index to 16 bits, hence a single pad byte. We follow the DWARF.)
+// uint8_t meType; uint8_t muPad[1].  (The shipped build has a 16-bit region index, hence a single
+// pad byte. We follow the DWARF.)
 //
 // mId is semantically a CgsID (GetId() returns CgsID). The DWARF prints the
 // member as int32_t because that build's CgsID storage was 32-bit there; we keep

@@ -4,10 +4,10 @@
 // behaviour parameters). Reconstructed from BURNOUT_X360_ARTIST.XEX:
 //   Attrib::Gen::cameraexternalbehaviour::cameraexternalbehaviour @ 0x822064A8
 //
-// class-sourced (no LegacySrc partial source / DWARF for this TU) — same generated-ctor
-// pattern as debrisparams/surfacelist. The X360 build inlines the generated accessor /
-// `using Instance::…` API away, so the constructor is the only cameraexternalbehaviour
-// function in the ledger (minimal X360-faithful recon). Derives from Attrib::Instance.
+// class-sourced (no DWARF for this TU) — same generated-ctor pattern as debrisparams/surfacelist.
+// The X360 build inlines the generated accessor / `using Instance::…` API away, so the constructor
+// is the only cameraexternalbehaviour function in the ledger (minimal X360-faithful recon). Derives
+// from Attrib::Instance.
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribinstance.h"
 
 namespace Attrib

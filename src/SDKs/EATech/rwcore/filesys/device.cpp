@@ -1,8 +1,8 @@
 // =====================================================================================
 // rw::core::filesys::Device -- the RenderWare core filesystem device scheduler.
 //
-// Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative. No
-// reference source and no DecFIGS DWARF hints exist for this TU.
+// Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative. No DecFIGS DWARF
+// hints exist for this TU.
 //
 //   rw::core::filesys::Device::Device                 @0x82BBE170  (ctor)
 //   rw::core::filesys::Device::~Device                @0x82BBE208  (dtor)

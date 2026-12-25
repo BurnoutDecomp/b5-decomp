@@ -24,9 +24,9 @@
 //     sizeof(AptMathObj) == 32 == sizeof(AptObject) (AptValueWithHash 28 +
 //     mClassFlags 4 on PPC): AptMathObj has NO members beyond AptObject.
 //
-// Per the DWARF/ledger-gating rule the rest of the reference's Math surface (the native
-// math methods) is left out -- the X360 build exposes them as native functions,
-// not members of this class -- so this is an honest minimal owning header.
+// Per the DWARF/ledger-gating rule the rest of the Math surface (the native math methods) is left
+// out -- the X360 build exposes them as native functions, not members of this class -- so this is
+// an honest minimal owning header.
 //
 // EA SDK identifiers kept verbatim (CXX_NAMING_CONVENTIONS external-API exception).
 // ===========================================================================

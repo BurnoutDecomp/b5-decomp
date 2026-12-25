@@ -10,7 +10,7 @@
 // is bracketed by an interrupt-masking spin lock (X360 global unk_8324E6E4),
 // because the queue is shared between the producer and the drain path.
 //
-// NO DWARF / LegacySrc source exists for this class. All shape below is derived
+// NO DWARF exists for this class. All shape below is derived
 // STRICTLY from the X360 BURNOUT_X360_ARTIST.XEX disassembly:
 //     AptRenderManagerQueue::Add      @ 0x82AE5700   (AptTarget::Shutdown)
 //     AptRenderManagerQueue::Clean    @ 0x82AEFB48   (sub_82AF3278)

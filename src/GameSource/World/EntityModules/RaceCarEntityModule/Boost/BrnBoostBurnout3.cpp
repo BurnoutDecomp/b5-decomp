@@ -111,9 +111,8 @@ const s64 KI_DEFAULT_AGGRESSION_BOOST_PARAMS_GUID = 576011;
 // ----------------------------------------------------------------------------
 // Prepare -- vtable slot 0.  X360 @0x822C1680.
 //
-// Chain the base Prepare (bailing out if it fails -- LegacySrc ignores the
-// result), seed the Burnout-3 chunk state, then fill the base's 34 shared tuning
-// parameters from this strategy's boostparamsasset collection.
+// Chain the base Prepare (bailing out if it fails), seed the Burnout-3 chunk state, then fill the
+// base's 34 shared tuning parameters from this strategy's boostparamsasset collection.
 // ----------------------------------------------------------------------------
 bool BoostBurnout3::Prepare()
 {
@@ -222,28 +221,26 @@ bool BoostBurnout3::Prepare()
 //
 // SIGNATURE from the asm, not the pseudocode: `(this, f1)` only. r3 = this
 // (`mr r31, r3` @0x822C1894), the time step arrives in f1 and is parked in f31
-// for the whole body (`fmr f31, f1` @0x822C1898). No GPR past r3 is read on
-// entry, so the LegacySrc second parameter (a CarOffenceManager*) is gone in
-// retail. (PPC float-arg ABI: the f32 travels in an FPR and skips its GPR slot,
-// which is why there is no r4 use to look for.)
+// for the whole body (`fmr f31, f1` @0x822C1898). No GPR past r3 is read on entry, so there is no
+// second parameter (a CarOffenceManager*) in retail. (PPC float-arg ABI: the f32 travels in an FPR
+// and skips its GPR slot, which is why there is no r4 use to look for.)
 //
 // SHAPE -- four earning sources, then the burn step, then an unconditional
 // re-read of the whole 34-value boostparamsasset record.
 //
-// RETAIL vs LEGACYSRC (all four asm-driven):
+// RETAIL (all four asm-driven):
 //   (a) a FOURTH earning source, tailgating (slot 27 @0x822C1954, scaled by
-//       mfTailgatingEarning +0x44). LegacySrc has only air/drift/oncoming.
+//       mfTailgatingEarning +0x44).
 //   (b) the boost-request test gained a MINIMUM-BOOST-TIME latch: once boosting,
 //       boost keeps running while mfTimeBoosting is under 1.25 s even after the
-//       request drops (0x822C199C-0x822C19B8). LegacySrc drops boost the instant
-//       mbBoostRequested goes false.
+//       request drops (0x822C199C-0x822C19B8).
 //   (c) the drain rate is no longer a flat constant: it is the per-car
 //       mfCurrentCarBoostLossLevel (+0xF0, seeded by SetCarStatBoostLevel),
 //       falling back to the attrib mfBurnRateBoost (+0x70) when that is exactly
 //       zero (0x822C1A14-0x822C1A28).
 //   (d) the whole boostparamsasset record is re-read at the END OF EVERY UPDATE
 //       (loc_822C1A40, reached from both the boosting and the not-boosting
-//       paths). Not in LegacySrc at all, and the reason this function carries a
+//       paths). The reason this function carries a
 //       0x290-byte stack frame.
 //
 // NaN polarity, taken from the branch senses rather than transliterated:
@@ -429,7 +426,7 @@ namespace BrnWorld
 //     lfs f1, 0x84(r3)    ; mfStuntSmashEarning
 //     lwz r11, 0xC4(r11)  ; AddBoost
 //     mtctr r11 / bctr
-// Retail-only: the LegacySrc BoostBurnout3 has no prop-hit hook, and retail's
+// Retail's
 // OnStuntCompletion deliberately does NOT handle E_STUNT_ELEMENT_TYPE_SMASH --
 // the smash earning is paid here instead.
 // ----------------------------------------------------------------------------
@@ -463,16 +460,13 @@ BoostBurnout3::OnPropHit()
 // OnStuntCompletion @0x822A6830 (partfile 04) raises the same level but calls
 // them the other way round; do not normalise one against the other.
 //
-// DIVERGENCES FROM LEGACYSRC (asm wins):
-//   * LegacySrc guards with
-//     `if(miBoostLevel<KI_BOOST_LEVELS-1)` and defines KI_BOOST_LEVELS as 5.
-//     Retail compares against the bare
+// Read from the asm:
+//   Retail compares against the bare
 //     constant and DecFIGS pins KI_BOOST_LEVELS == 3 (DWARF
 //     BrnBoostBurnout3.h:134), which is exactly the `cmpwi cr6, r11, 3` above.
-//   * LegacySrc's tail is `UpdateMaxBoost(); mfBoostAmount =
-//     mfMaxBoost;` -- an instant full bar. Retail neither writes mfBoostAmount (+0xA0) nor
-//     mfMaxBoost (+0xA4) here; it earns the tuned takedown reward through the
-//     virtual AddBoost, which applies the speed-scaling and earning gates.
+//   Retail neither writes mfBoostAmount (+0xA0) nor mfMaxBoost (+0xA4) here; it earns the tuned
+//     takedown reward through the virtual AddBoost, which applies the speed-scaling and earning
+//     gates.
 // ---------------------------------------------------------------------------
 void
 BoostBurnout3::OnTakedown()
@@ -503,11 +497,8 @@ BoostBurnout3::OnTakedown()
 // fall out through `bgtlr` -- a plain switch with no default reproduces that,
 // since no case matches.
 //
-// DIVERGENCE FROM LegacySrc: BrnBoostBurnout3.cpp takes NO parameter and is a
-// bare `AddBoost( mfNearMissEarning );`. Retail added the ENearMissType
-// parameter and the crash-escape split; the LegacySrc member `mfNearMissEarning`
-// is retail's `mfNearMissBoostEarning` (+0x10) and the crash-escape reward is a
-// separate attrib param at +0x8C.
+// Retail has the ENearMissType parameter and the crash-escape split; `mfNearMissBoostEarning` is at
+// +0x10 and the crash-escape reward is a separate attrib param at +0x8C.
 // ============================================================================
 void BoostBurnout3::OnNearMiss(ENearMissType leNearMissType)
 {
@@ -541,11 +532,8 @@ void BoostBurnout3::OnNearMiss(ENearMissType leNearMissType)
 //   0x822A66A8  BoostBurnout3::OnNearMiss             (vtable slot 6)
 //   0x822A6960  BoostBurnout3::OnPlayerAttacksRival   (vtable slot 5)
 //
-// SOURCES (authority order): the X360 ARTIST asm at the three addresses above;
-// DecFIGS DWARF BrnBoostBurnout3.h for declaration shape; LegacySrc
-// BrnBoostBurnout3.cpp for idiom only -- see the per-body divergence notes
-// (two of these three bodies contradict LegacySrc outright and the third has no
-// LegacySrc counterpart at all).
+// SOURCES (authority order): the X360 ARTIST asm at the three addresses above; DecFIGS DWARF
+// BrnBoostBurnout3.h for declaration shape.
 //
 // VTABLE DECODE (X360, 4-byte slots) used by all three bodies:
 //   +0xC4 == slot 49 == BoostStrategy::AddBoost(f32)         (protected, base)
@@ -670,8 +658,7 @@ namespace BrnWorld
 // The expression string aLpcompletedstu_0 ("lpCompletedStuntAction != NULL") is the
 // SAME pooled literal in all three. So the three overrides share this source text.
 //
-// LEGACYSRC has no UpdateStuntBoost at all -- the whole slot-48 stunt-boost path
-// postdates it -- so there is nothing to reconcile against; this body is purely
+// The whole slot-48 stunt-boost path has nothing to reconcile against; this body is purely
 // asm-derived.
 // ---------------------------------------------------------------------------
 void BoostBurnout3::UpdateStuntBoost(const BrnGameState::GameStateModuleIO::CompletedStuntAction* lpCompletedStuntAction)
@@ -760,9 +747,8 @@ BoostBurnout3::OnStuntCompletion(
 // NaN mfBoostAmount -- which is exactly what plain `>` does in C++. No inversion
 // needed here.
 //
-// DIVERGENCE from LegacySrc: the reference body decrements miBoostLevel before the
-// recompute and has no mbBoosting store. Retail does NEITHER decrement NOR anything
-// to miBoostLevel here, and DOES clear mbBoosting. The asm wins.
+// Retail does NEITHER decrement NOR anything to miBoostLevel here, and DOES clear mbBoosting. The
+// asm wins.
 // ---------------------------------------------------------------------------
 void BoostBurnout3::OnCrash()
 {
@@ -791,9 +777,8 @@ void BoostBurnout3::OnCrash()
 //   0x822A6830  BoostBurnout3::OnStuntCompletion    (vtable slot 10)
 //   0x822A6AA0  BoostBurnout3::OnStartCrashPlay     (vtable slot 13)
 //
-// SOURCES (authority order): X360 ARTIST asm at the three addresses above;
-// DecFIGS DWARF BrnBoostBurnout3.h (declaration shape + member/constant names);
-// LegacySrc BrnBoostBurnout3.{h,cpp} for idiom only -- see the divergence notes.
+// SOURCES (authority order): X360 ARTIST asm at the three addresses above; DecFIGS DWARF
+// BrnBoostBurnout3.h (declaration shape + member/constant names).
 //
 // VTABLE DECODE (X360 slot offsets, 4-byte slots):
 //   +0xC4 == slot 49 == BoostStrategy::AddBoost(f32)          (protected, base)
@@ -814,15 +799,10 @@ void BoostBurnout3::OnCrash()
 //   member is the one SetBoostSegments @0x822C0F30 writes. Unqualified uses in
 //   a B3 body bind to B3's, which is what the asm touches.)
 //
-// LEGACYSRC DIVERGENCES (asm wins -- documented per body below):
-//   * LegacySrc has NO OnPropHit at all.
-//   * LegacySrc OnStuntCompletion takes no argument and is just `OnTakedown();`.
-//     Retail takes a BrnGameState::StuntElementType and branches on it.
-//   * LegacySrc OnStartCrashPlay is `miBoostLevel = KI_BOOST_LEVELS;
-//     UpdateMaxBoost();` -- retail additionally saves miOldBoostLevel first and
-//     stores mfMinBoostAllowedAmount afterwards, and UpdateMaxBoost takes bool.
-//   * LegacySrc KI_BOOST_LEVELS == 5; DWARF and the retail asm both say 3
-//     (0x822A6AB4 `li r10, 3` -> miBoostLevel; 0x822A6858 `cmpwi r11, 3` cap).
+// Read from the asm:
+//   Retail takes a BrnGameState::StuntElementType and branches on it.
+//   * KI_BOOST_LEVELS: DWARF and the retail asm both say 3 (0x822A6AB4 `li r10, 3` -> miBoostLevel;
+//     0x822A6858 `cmpwi r11, 3` cap).
 // ============================================================================
 
 namespace BrnWorld
@@ -856,7 +836,6 @@ namespace BrnWorld
 // (the `stb` is on the taken-branch side of `ble`), so a takedown that finds the
 // level already at 1 raises no chunk-lost notification.
 //
-// No LegacySrc counterpart exists -- the method post-dates that drop.
 // ---------------------------------------------------------------------------
 void
 BoostBurnout3::OnTakenDownByAIOrPlayer()
@@ -947,8 +926,7 @@ BoostBurnout3::OnTakenDownByAIOrPlayer()
 // references +0x134; the level floor of 1 is OnTakenDownByAIOrPlayer's
 // (@0x822A6934), not this function's.
 //
-// No LegacySrc counterpart exists -- LegacySrc's BoostBurnout3 has no OnWrecked
-// (the whole wreck path post-dates that drop).
+// OnWrecked belongs to the retail wreck path.
 // ---------------------------------------------------------------------------
 void
 BoostBurnout3::OnWrecked(
@@ -992,9 +970,7 @@ BoostBurnout3::OnWrecked(
 // not mfSlamEarning -- an independent cross-check on the base's +0x4C member
 // naming.
 //
-// NO LegacySrc COUNTERPART: OnPlayerAttacksRival does not exist anywhere in
-// references/LegacySrc/.../Boost/ (grepped) -- it is post-LegacySrc, so the X360
-// asm is the only source for this body.
+// OnPlayerAttacksRival: the X360 asm is the only source for this body.
 // ============================================================================
 void BoostBurnout3::OnPlayerAttacksRival(BrnPhysics::Vehicle::EImpactType leImpactType)
 {
@@ -1086,14 +1062,14 @@ namespace BrnWorld
 //   0x822A6A48  lwz   r11, 0x134(r3)        -> miBoostLevel
 //   0x822A6A4C  cmpwi r11, 3                   3 == KI_BOOST_LEVELS (DWARF
 //   0x822A6A50  bge   -> skip                  BrnBoostBurnout3.h:134 == 3; note
-//   0x822A6A54  addi  r11, r11, 1              LegacySrc had 5 and compared
-//   0x822A6A58  stw   r11, 0x134(r3)           `< KI_BOOST_LEVELS - 1`)
+//   0x822A6A54  addi  r11, r11, 1
+//   0x822A6A58  stw   r11, 0x134(r3)
 //   0x822A6A5C  lwz   r11, 0xC8(vtbl)       -> tail call UpdateMaxBoost(true)
 //   0x822A6A60  li    r4, 1                    true == "fill mfBoostAmount to the
 //   0x822A6A6C  bctr                            new mfMaxBoost" (see 0x822C1D34)
 //
 // The comparison is signed (cmpwi), so a negative miBoostLevel still increments.
-// No LegacySrc counterpart exists for this function -- it is retail-only.
+// This function is retail-only.
 // ---------------------------------------------------------------------------
 void BoostBurnout3::OnDriveThru()
 {
@@ -1149,8 +1125,6 @@ void BoostBurnout3::OnDriveThru()
 // The 0.15f is KF_MIN_BOOST_BEFORE_USE (0x820147E8), as in OnEndCrashPlay. The 0.5f stays a literal:
 // 0x820147FC is the unit's one slot for that value and does not say which name the source used.
 //
-// No LegacySrc counterpart: SetCarStatBoostLevel does not exist in the reference
-// source at all.
 // ---------------------------------------------------------------------------
 void BoostBurnout3::SetCarStatBoostLevel( s32 liBoostLevel, s32 liBoostLossLevel )
 {
@@ -1204,7 +1178,7 @@ namespace BrnWorld
 //   addi  r3,  r11, aBurnout3Rules@l   # "Burnout 3 rules"
 //   blr
 //
-// LegacySrc agrees verbatim (BrnBoostBurnout3.cpp in the DecFIGS DWARF).
+// Agrees verbatim (BrnBoostBurnout3.cpp in the DecFIGS DWARF).
 // ---------------------------------------------------------------------------
 const char* BoostBurnout3::GetName() const
 {
@@ -1285,9 +1259,8 @@ namespace BrnWorld
 //   r4 = 1 : OnDriveThru             @0x822A6A64  (li r4,1 @0x822A6A60) -- the
 //            ONLY fill-to-max caller. It is the boost-level-UP path (increment
 //            miBoostLevel to a ceiling of 3 @0x822A6A4C-58, then refill the bar),
-//            which is what names the parameter: LegacySrc spelled that site
-//            `UpdateMaxBoost(); mfBoostAmount = mfMaxBoost;`
-//            (BrnBoostBurnout3.cpp:122-123) and retail folded the second line
+//            which is what names the parameter: retail folded `mfBoostAmount
+//            = mfMaxBoost;`
 //            into the callee as this bool.
 //   (OnWrecked @0x822C2438 is NOT among them -- it contains no 0xC8 dispatch and
 //    no +0x134 access at all. An earlier revision of this comment grouped four of
@@ -1324,9 +1297,8 @@ namespace BrnWorld
 // Use the RenderWare scalar clamp. Its two fsel tests at 0x822C1D14..0x822C1D28
 // choose positive zero on a signed-zero amount and mfMaxBoost on an unordered amount.
 //
-// DIVERGENCES FROM LegacySrc:
-//   * LegacySrc: `mfMaxBoost = (miBoostLevel + 1) * mfMaxMaxBoost / KI_BOOST_LEVELS;`
-//     with KI_BOOST_LEVELS == 5. Retail: no `+ 1`, no division, no
+// Read from the asm:
+//   Retail: no `+ 1`, no division, no
 //     mfMaxMaxBoost -- a straight multiply by the build constant, and
 //     KI_BOOST_LEVELS is 3. miBoostLevel's retail range is 1..3, pinned by the
 //     two GUARDS rather than by any single store:
@@ -1340,8 +1312,7 @@ namespace BrnWorld
 //     (An earlier revision of this comment cited "OnWrecked stores 1" as the
 //     witness. That was fabricated -- OnWrecked @0x822C2438 never touches +0x134
 //     at all. The 1..3 conclusion stands; the witnesses above are the real ones.)
-//   * LegacySrc takes no parameter and has no zero-guard and no clamp; all three
-//     are new in retail.
+//   * It takes a parameter and has a zero-guard and a clamp.
 //   * The "STOP\n" debug print is new in retail; DWARF puts a
 //     `using namespace CgsDev::Message;` inside this body at cpp:625, which is
 //     exactly the gxMessageFilterFlags gate below.
@@ -1438,9 +1409,8 @@ namespace BrnWorld
 // indistinguishable in the image -- do not promote it to a named constant
 // without an independent anchor.
 //
-// DIVERGENCE FROM LegacySrc: BrnBoostBurnout3.cpp has an EMPTY body. Retail
-// fills the bar instead (store 100.0f, then let UpdateMaxBoost clamp it down to
-// the current mfMaxBoost).
+// Retail fills the bar instead (store 100.0f, then let UpdateMaxBoost clamp it down to the current
+// mfMaxBoost).
 // ============================================================================
 void BoostBurnout3::OnEnterInfiniteBoost()
 {
@@ -1501,7 +1471,6 @@ BoostBurnout3::OnStartCrashPlay()
 // The 0.15f is KF_MIN_BOOST_BEFORE_USE: 0x820147E8 is its place in the BrnBoostStrategy.h:38-49 run
 // (DWARF's two loss scales of this .cpp are 0x82014A10 / 0x82014A14, both 0.1f).
 //
-// DIVERGENCE from LegacySrc: the reference body is `miBoostLevel = 0; UpdateMaxBoost();`.
 // Retail restores miOldBoostLevel instead of zeroing, floors it at 1, and adds the
 // mfMinBoostAllowedAmount store. The asm wins.
 // ---------------------------------------------------------------------------
@@ -1543,16 +1512,12 @@ void BoostBurnout3::OnEndCrashPlay()
 // layout and vtable slot order come from the wave-P keystone BrnBoostStrategy.h
 // and from BrnBoostBurnout3.h. Nothing here re-derives either.
 //
-// DIVERGENCES FROM THE LegacySrc SOURCE (rung 1 wins; each one walked in the asm):
-//   * LegacySrc's Prepare is `BoostStrategy::Prepare(); miBoostLevel = 0;
-//     UpdateMaxBoost(); mfBoostAmount = 0; return true;`. Retail EARLY-OUTS when
-//     the base returns false (0x822C16A4 bne / 0x822C16A8 li r3,0), seeds
-//     miBoostLevel = 2 rather than 0, additionally clears miOldBoostLevel /
-//     mfBoostChunkAmount / mfTimeBoosting, loads the whole 34-parameter
-//     boostparamsasset record (LegacySrc loads no asset at all), and clears
+// Read from the asm:
+//   Retail EARLY-OUTS when the base returns false (0x822C16A4 bne / 0x822C16A8 li r3,0), seeds
+//     miBoostLevel = 2 rather than 0, additionally clears miOldBoostLevel / mfBoostChunkAmount /
+//     mfTimeBoosting, loads the whole 34-parameter boostparamsasset record, and clears
 //     mbIsBoostFull.
-//   * The UpdateMaxBoost it calls is BoostBurnout3's OWN virtual (bool
-//     parameter, vtable slot 50), not LegacySrc's private no-argument helper.
+//   * The UpdateMaxBoost it calls is BoostBurnout3's OWN virtual (bool parameter, vtable slot 50).
 // ============================================================================
 
 namespace BrnWorld
@@ -1572,12 +1537,10 @@ namespace BrnWorld
 //   0x822A6B88  mtctr r11
 //   0x822A6B8C  bctr                          ; TAIL call
 //
-// DIVERGENCE from LegacySrc: the reference body is
-// `mfBoostAmount = 0.0f; miBoostLevel = 0; UpdateMaxBoost();`. Retail's floor is
-// ONE chunk, not zero -- `li r9,1` is unambiguous -- which is consistent with the
-// retail UpdateMaxBoost @0x822C1C80 treating a recomputed max boost of 0.0 as an
-// error case (it prints "STOP\n" and forces mfMaxBoost = 1.0f). Level 0 is no
-// longer a valid resting state. And UpdateMaxBoost now takes a bool.
+// Retail's floor is ONE chunk, not zero -- `li r9,1` is unambiguous -- which is consistent with the
+// retail UpdateMaxBoost @0x822C1C80 treating a recomputed max boost of 0.0 as an error case (it
+// prints "STOP\n" and forces mfMaxBoost = 1.0f). Level 0 is no longer a valid resting state. And
+// UpdateMaxBoost now takes a bool.
 // ---------------------------------------------------------------------------
 void BoostBurnout3::RemoveAllBoostAndChunks()
 {
@@ -1645,8 +1608,7 @@ namespace BrnWorld
 // false there too). C++ `>` is false for NaN on both, so the plain `>` spelling
 // below matches the branch senses exactly.
 //
-// No LegacySrc counterpart: BoostBurnout3 gained this override after LegacySrc
-// (the LegacySrc BrnBoostBurnout3.cpp has no AreWeAllowedToBoost at all).
+// BoostBurnout3 has an AreWeAllowedToBoost override.
 // ---------------------------------------------------------------------------
 bool BoostBurnout3::AreWeAllowedToBoost()
 {

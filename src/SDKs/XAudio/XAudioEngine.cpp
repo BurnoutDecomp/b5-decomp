@@ -3,8 +3,7 @@
 // ===========================================================================
 // XAUDIO::CEngine -- the XAudio engine singleton, homed in BURNOUT_X360_ARTIST.
 // See XAudioEngine.h for the full 372-byte layout, the singleton, and the asm
-// notes. No reference source and no DWARF exist for this TU; the PowerPC asm is
-// authoritative.
+// notes. No DWARF exists for this TU; the PowerPC asm is authoritative.
 //
 // This wave HOMES the layout (the leverage the blocked CVoice / CRoutedVoice /
 // CReverbEffect TUs need to read the engine by named member instead of raw

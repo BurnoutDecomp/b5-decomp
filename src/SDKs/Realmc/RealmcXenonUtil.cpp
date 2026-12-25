@@ -3,9 +3,8 @@
 //
 // The Xenon (Xbox 360) platform back-end of the Realmc memory-card SDK: content
 // package (XContent*) management, the device-selector UI (XShowDeviceSelectorUI /
-// XNotifyGetNext) and Win32 file I/O. No reference source / no DWARF: SHAPE and
-// BODIES both come from the X360 pseudocode + asm. See RealmcXenonUtil.h for the
-// class/State layout.
+// XNotifyGetNext) and Win32 file I/O. No DWARF: SHAPE and BODIES both come from the X360 pseudocode
+// + asm. See RealmcXenonUtil.h for the class/State layout.
 //
 // Result codes materialised by the asm and reproduced verbatim (no attested enum
 // to name them):

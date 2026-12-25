@@ -3,9 +3,8 @@
 // ===========================================================================
 // RealmcIface::MessageLoadDone -- reconstructed from BURNOUT_X360_ARTIST.XEX.
 //
-// No reference source / no DWARF: SHAPE and BODY both come from the X360 asm. See
-// RealmcIfaceMessageLoadDone.h for the dispatch layout (target vtable slot
-// +0x30) and the class layout.
+// No DWARF: SHAPE and BODY both come from the X360 asm. See RealmcIfaceMessageLoadDone.h for the
+// dispatch layout (target vtable slot +0x30) and the class layout.
 //
 // Bodied here:
 //   MessageLoadDone::MessageLoadDone

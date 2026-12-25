@@ -1,8 +1,8 @@
 #pragma once
 
 // CgsGraphics::DefaultValues (DWARF CgsDefaultValues.h:31..:53): the value a vertex member of each type takes when none is
-// given. LegacySrc gives the initialisers. The four vector objects are filled at start-up in every including unity (ARTIST
-// 0x82C4C4C0, 0x82C4C4F0, 0x82C4C528, 0x82C4C560). The fpu vectors (:42..:53) wait for their SDK types.
+// given. The four vector objects are filled at start-up in every including unity (ARTIST 0x82C4C4C0, 0x82C4C4F0,
+// 0x82C4C528, 0x82C4C560). The fpu vectors (:42..:53) wait for their SDK types.
 
 #include "types.hpp"
 #include "rw/core/base/detail/hosttype.h"                    // rw::RGBA

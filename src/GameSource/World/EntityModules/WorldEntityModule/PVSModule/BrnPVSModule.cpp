@@ -190,9 +190,9 @@ f32 mfDirectionalScoreMultiplier = 1.0f;
     // X360 0x822A8AD8.
     bool PVSModule::Release()
     {
-        // The modules' resumable-stage switch (LegacySrc BrnTriggerEntityModule.cpp shape; ARTIST
-        // 0x822A8AD8): a failed base Release breaks out to the shared `return false`, DONE owns the
-        // success tail, the default asserts (line 257) and falls out.
+        // The modules' resumable-stage switch (ARTIST 0x822A8AD8): a failed base Release breaks out
+        // to the shared `return false`, DONE owns the success tail, the default asserts (line 257)
+        // and falls out.
         switch (meReleaseStage)
         {
             case E_RELEASESTAGE_START:

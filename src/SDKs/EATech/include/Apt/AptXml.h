@@ -19,7 +19,7 @@
 // (AptVFT_Xml) and vtable -- exactly the codegen of `class AptXml : AptXmlNode`
 // with a trivial ctor + destructor.
 //
-// SHAPE: no LegacySrc / DecFIGS header is in scope for this class, so everything
+// SHAPE: no DecFIGS header is in scope for this class, so everything
 // is recovered from the X360 ARTIST.XEX. The X360 ledger attests exactly ONE
 // AptXml function -- the compiler-generated deleting-destructor thunk -- plus
 // the construction site in _createObject:

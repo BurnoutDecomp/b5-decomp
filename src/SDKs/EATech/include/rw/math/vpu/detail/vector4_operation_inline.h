@@ -64,9 +64,9 @@ __forceinline bool IsSimilar(Vector4::InParam a, Vector4::InParam b, VecFloat::I
 {
     return _asmIsSimilarV4(a.mV, b.mV, tolerance.mV);
 }
-// rwmath vector4_operation_inline.h:36 (DecFIGS): the four lanes' scalar predicates. always_inline in the SDK (LegacySrc rwmath
-// vector4_operation_inline.h:36, the same attribute as IsValid(Vector3) above): ARTIST expands it in UpdateSuspensionSprings
-// 0x825F7BFC..0x825F7C74 (four lane self-compares) and keeps no out-of-line copy.
+// rwmath vector4_operation_inline.h:36 (DecFIGS): the four lanes' scalar predicates. always_inline in the SDK (the same
+// attribute as IsValid(Vector3) above): ARTIST expands it in UpdateSuspensionSprings 0x825F7BFC..0x825F7C74 (four lane
+// self-compares) and keeps no out-of-line copy.
 __forceinline bool IsValid(Vector4::InParam v)
 {
     return (IsValid(v.X()) && IsValid(v.Y()) && IsValid(v.Z()) && IsValid(v.W()));
@@ -124,8 +124,8 @@ inline VecFloat Dot(Vector4::InParam a, Vector4::InParam b)
     return VecFloat(__vmsum4fp(a.mV, b.mV));
 }
 
-// rwmath 1.02.00 detail/vector4_operation_inline.h (LegacySrc :97..:169 / :260 / :362..:672 / :678..:717): the Xenon
-// expansions of the VecFloat operator set (detail/vec_float_operation_inline.h header), as for Vector3.
+// rwmath 1.02.00 detail/vector4_operation_inline.h: the Xenon expansions of the VecFloat operator set
+// (detail/vec_float_operation_inline.h header), as for Vector3.
 __forceinline Vector4 Mult(Vector4::InParam v, VecFloat::InParam s)
 {
     VectorIntrinsic ret;
@@ -472,11 +472,11 @@ inline Vector4 CrossXYZ(Vector4::InParam v0, Vector4::InParam v1)
 //  attested by ARTIST's CgsGraphics::FrustumTest 0x827EE4B0..0x827EE53C: `vcmpgtfp v0,v10,v0` (CompGreaterThan),
 //  `vcmpgefp v11,v6,v11` (CompGreaterEqual), a vcmpgefp followed by `vnot` = vnor (CompLessThan, DWARF's
 //  lvIsOutsideNegative), `vor` (mask4 Or) and `vsel v0,v9,v8,v0` (Select: false value first, then true, then mask,
-//  the vsel operand order the SDK spells). CompLessEqual (vcmpgtfp + vnor) and CompEqual (vcmpeqfp) are the same
-//  primitives the reference text applies; the DWARF call lists name them without a Xenon body of their own.
+//  the vsel operand order the SDK spells). CompLessEqual (vcmpgtfp + vnor) and CompEqual (vcmpeqfp); the DWARF
+//  call lists name them without a Xenon body of their own.
 // =====================================================================================
 
-// DecFIGS :776; always_inline in the SDK (the reference header :719), no out-of-line copy in ARTIST (0x827EE524 / 0x827EE52C).
+// DecFIGS :776; always_inline in the SDK, no out-of-line copy in ARTIST (0x827EE524 / 0x827EE52C).
 __forceinline Mask4 CompLessThan(Vector4::InParam a, Vector4::InParam b)
 {
     VectorIntrinsic result;
@@ -485,7 +485,7 @@ __forceinline Mask4 CompLessThan(Vector4::InParam a, Vector4::InParam b)
     return Mask4(result);
 }
 
-// DecFIGS :784; always_inline in the SDK (the reference header :727), no out-of-line copy in ARTIST (0x827EE528).
+// DecFIGS :784; always_inline in the SDK, no out-of-line copy in ARTIST (0x827EE528).
 __forceinline Mask4 CompGreaterThan(Vector4::InParam a, Vector4::InParam b)
 {
     VectorIntrinsic result;
@@ -493,7 +493,7 @@ __forceinline Mask4 CompGreaterThan(Vector4::InParam a, Vector4::InParam b)
     return Mask4(result);
 }
 
-// DecFIGS :791; always_inline in the SDK (the reference header :734), no out-of-line copy in ARTIST.
+// DecFIGS :791; always_inline in the SDK, no out-of-line copy in ARTIST.
 __forceinline Mask4 CompLessEqual(Vector4::InParam a, Vector4::InParam b)
 {
     VectorIntrinsic result;
@@ -502,7 +502,7 @@ __forceinline Mask4 CompLessEqual(Vector4::InParam a, Vector4::InParam b)
     return Mask4(result);
 }
 
-// DecFIGS :799; always_inline in the SDK (the reference header :742), no out-of-line copy in ARTIST (0x827EE524).
+// DecFIGS :799; always_inline in the SDK, no out-of-line copy in ARTIST (0x827EE524).
 __forceinline Mask4 CompGreaterEqual(Vector4::InParam a, Vector4::InParam b)
 {
     VectorIntrinsic result;
@@ -510,7 +510,7 @@ __forceinline Mask4 CompGreaterEqual(Vector4::InParam a, Vector4::InParam b)
     return Mask4(result);
 }
 
-// DecFIGS :806; always_inline in the SDK (the reference header :749), no out-of-line copy in ARTIST.
+// DecFIGS :806; always_inline in the SDK, no out-of-line copy in ARTIST.
 __forceinline Mask4 CompEqual(Vector4::InParam a, Vector4::InParam b)
 {
     VectorIntrinsic result;
@@ -518,7 +518,7 @@ __forceinline Mask4 CompEqual(Vector4::InParam a, Vector4::InParam b)
     return Mask4(result);
 }
 
-// DecFIGS :821; always_inline in the SDK (the reference header :764), no out-of-line copy in ARTIST.
+// DecFIGS :821; always_inline in the SDK, no out-of-line copy in ARTIST.
 __forceinline Vector4 Select(MaskScalar::InParam mask, Vector4::InParam trueValue, Vector4::InParam falseValue)
 {
     VectorIntrinsic result;
@@ -526,7 +526,7 @@ __forceinline Vector4 Select(MaskScalar::InParam mask, Vector4::InParam trueValu
     return Vector4(result);
 }
 
-// DecFIGS :828; always_inline in the SDK (the reference header :771), no out-of-line copy in ARTIST (0x827EE534).
+// DecFIGS :828; always_inline in the SDK, no out-of-line copy in ARTIST (0x827EE534).
 __forceinline Vector4 Select(Mask4::InParam mask, Vector4::InParam trueValue, Vector4::InParam falseValue)
 {
     VectorIntrinsic result;

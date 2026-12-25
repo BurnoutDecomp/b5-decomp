@@ -14,7 +14,7 @@
 // game-side EServerInterfaceError. Each component owns a per-action table; ConvertError
 // walks the entries of the table looked up for the current action.
 //
-// Layout recovered from the LegacySrc partial source and confirmed against the X360
+// Layout confirmed against the X360
 // ARTIST asm: the per-action lookup table is read as 8-byte entries
 // { const DSErrorToServerInterfaceError* mpMappingTable; s32 miNumMappings } -- the
 // EndAction / GetGameNewsCallback callees index it as

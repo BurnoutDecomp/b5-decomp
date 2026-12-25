@@ -15,10 +15,9 @@
 //     into the caller's output buffer.
 //
 // Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative for every
-// offset, width and side-effect. No LegacySrc source and no DecFIGS DWARF exist for this
-// TU. Sibling to the committed rw::audio::core homes (PlugIn, Collection, TimerManager,
-// EaLayer3Dec, ...). The rwaudio type name is confirmed verbatim by the EaLayer3Dec home
-// (`EaLayer3DecBase : public Decoder`).
+// offset, width and side-effect. No DecFIGS DWARF exists for this TU. Sibling to the committed
+// rw::audio::core homes (PlugIn, Collection, TimerManager, EaLayer3Dec, ...). The rwaudio type name
+// is confirmed verbatim by the EaLayer3Dec home (`EaLayer3DecBase : public Decoder`).
 //
 // LAYOUT NOTE (X360 byte offsets, from the asm). Because the compile target is x64 PC,
 // pointer members widen (vptr / mpFinaliser / mpAllocatedBlock / mpDecodeCallback), so
@@ -184,9 +183,9 @@ public:
     virtual ~Decoder() {}
 
     // @0x82691528 -- run the teardown callback, free the owned block, free `this`.
-    // Header-inline, as the reference header defines it (decoder.h:222): the X360 audio MAP
-    // lists it as an inline COMDAT, DecFIGS emits its body in the BrnSoundUnity compile unit,
-    // and ARTIST's only copy sits in the game's sound code beside GetSamplesRemaining's.
+    // Header-inline: the X360 audio MAP lists it as an inline COMDAT, DecFIGS emits its body in the
+    // BrnSoundUnity compile unit, and ARTIST's only copy sits in the game's sound code beside
+    // GetSamplesRemaining's.
     void Release()
     {
         if (mpFinaliser)

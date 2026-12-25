@@ -12,8 +12,8 @@
 // on-render-thread branch of AptTarget::Shutdown does inline.
 //
 // SHAPE reconstructed STRICTLY from the X360 ARTIST.XEX asm of the two owned
-// methods + their producer (AptTarget::Shutdown) -- there is no LegacySrc source
-// and no DWARF for this TU:
+// methods + their producer (AptTarget::Shutdown) -- there is no
+// DWARF for this TU:
 //     AptRenderManagerItem::SetNext @ 0x82AD5778  (AptRenderManagerQueue::Add)
 //     AptRenderManagerItem::Clean   @ 0x82AE56B0  (AptRenderManagerQueue::Clean)
 //

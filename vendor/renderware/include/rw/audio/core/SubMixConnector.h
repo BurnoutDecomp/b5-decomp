@@ -1,8 +1,8 @@
 #pragma once
 
 // A Send or Route owns a connector. SubMix keeps the connector's intrusive node
-// in its inbound list. LegacySrc submix.h and the Xbox 360 audio PDB agree on
-// the member order used by ARTIST Disconnect at 0x82B9C3C0.
+// in its inbound list. The Xbox 360 audio PDB agrees on the member order used by ARTIST Disconnect
+// at 0x82B9C3C0.
 
 #include "types.hpp"             // f32
 #include "rw/audio/core/private/linklist.h"

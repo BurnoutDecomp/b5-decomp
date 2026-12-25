@@ -389,8 +389,8 @@ void CrashModule::Construct()
 // =================================================================================================
 bool CrashModule::Prepare()
 {
-    // The modules' resumable-stage switch (LegacySrc BrnTriggerEntityModule.cpp shape): a failed
-    // base Prepare breaks out to the shared `return false`, DONE owns the success tail.
+    // The modules' resumable-stage switch: a failed base Prepare breaks out to the shared `return
+    // false`, DONE owns the success tail.
     switch (mePrepareStage)
     {
         case E_PREPARESTAGE_START:
@@ -429,8 +429,8 @@ bool CrashModule::Prepare()
 // =================================================================================================
 bool CrashModule::Release()
 {
-    // The modules' resumable-stage switch (LegacySrc BrnTriggerEntityModule.cpp shape): a failed
-    // base Release breaks out to the shared `return false`, DONE owns the success tail.
+    // The modules' resumable-stage switch: a failed base Release breaks out to the shared `return
+    // false`, DONE owns the success tail.
     switch (meReleaseStage)
     {
         case E_RELEASESTAGE_START:

@@ -139,7 +139,7 @@ public:
     // 64-bit host. Members are pinned BY NAME/ORDER only; the +0xNN comments document the
     // X360 layout the asm walks. No absolute-offset gap arithmetic spans the
     // pointer-bearing subobject.
-    // LegacySrc send.h: one eight-byte gain attribute at +0x28.
+    // One eight-byte gain attribute at +0x28.
     enum Attribute
     {
         ATTRIBUTE_SETGAIN,

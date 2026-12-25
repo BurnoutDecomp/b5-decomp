@@ -19,7 +19,7 @@
 #include "GameSource/BurnoutConstants.h"                   // EActiveRaceCarIndex, EGlobalRaceCarIndex
 #include "GameShared/GameClasses/Module/CgsEventQueue.h"   // CgsModule::EventQueue<T,N>
 #include "GameShared/GameClasses/Containers/CgsArray.h"    // Array<T,N>
-#include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficVehicle.h"   // as in LegacySrc
+#include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficVehicle.h"
 #define CGS_ARTIST_FILE_BRNTRAFFICAIINTERFACES_H "..\\..\\..\\GameSource\\World/EntityModules/TrafficEntityModule/SharedIO/BrnTrafficAIInterfaces.h"
 
 namespace BrnTraffic

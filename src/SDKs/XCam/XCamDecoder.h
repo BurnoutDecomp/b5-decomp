@@ -20,12 +20,11 @@
 //     XCAM::CDecoder::ProcessSequenceHeader  @ 0x82988038
 //     XCAM::CDecoder::Reset                  @ 0x82987FE0
 //
-// There is no reference source and no DWARF for this TU; the member ORDER below
-// is reconstructed store-for-store from the X360 asm. The byte offsets quoted are
-// the X360 (32-bit-pointer) displacements from the disassembly; on the x64 PC
-// target the pointer members widen, so the offsets shift but the order holds.
-// `XCAM`/`WMV` are X360 SDK boundaries, so their identifiers are preserved
-// verbatim per the naming convention.
+// There is no DWARF for this TU; the member ORDER below is reconstructed store-for-store from the
+// X360 asm. The byte offsets quoted are the X360 (32-bit-pointer) displacements from the
+// disassembly; on the x64 PC target the pointer members widen, so the offsets shift but the order
+// holds. `XCAM`/`WMV` are X360 SDK boundaries, so their identifiers are preserved verbatim per the
+// naming convention.
 //
 // LAYOUT (member order store-for-store with the asm; X360 byte offsets quoted):
 //   +0x000 muDecodeCount           atomically-incremented decoded-frame counter

@@ -2,8 +2,8 @@
 // rw::DefaultSystemAllocatorInitializer -- the one-shot installer for the process-wide
 // default resource allocator.
 //
-// Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative. No
-// reference source and no DecFIGS DWARF hints exist for this TU.
+// Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative. No DecFIGS DWARF
+// hints exist for this TU.
 //
 //   rw::DefaultSystemAllocatorInitializer::DefaultSystemAllocatorInitializer @0x82BBD160
 //

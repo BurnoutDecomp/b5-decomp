@@ -2,8 +2,8 @@
 // CQueue -- intrusive singly-linked queue with a pre-allocated node pool, for the
 // RTCMV/WMV video encoder path (used by SessionFrameEncoder and CReferenceLibrary).
 //
-// Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative. No
-// reference source and no DecFIGS DWARF hints exist for this TU.
+// Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative. No DecFIGS DWARF
+// hints exist for this TU.
 //
 //   CQueue::CQueue        @0x82A03FA8   (allocates miCapacity nodes onto the free list)
 //   CQueue::DestroyQueue  @0x82A03C58

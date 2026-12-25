@@ -297,11 +297,10 @@ public:
 };
 
 // ---- the public engine entries (SDK Apt.h / bodies in Apt/Apt.cpp) -------------
-// AptLoadAnimation @0x82B07AC8 -- queue a movie load onto a target path ("_level%d"
-// from AptAux::LoadFlashAnimation): resets the BackgroundColour once-per-load latch,
-// strips a ".swf" suffix off the name, and hands (name, target) to the live target's
-// linker (gpAptTarget->mpLinker->Load). void, as the reference declares it (Apt.h:1239): ARTIST's body ends on the
-// last EAStringC release with no result materialised (no `li r3,1`).
+// AptLoadAnimation @0x82B07AC8 -- queue a movie load onto a target path ("_level%d" from
+// AptAux::LoadFlashAnimation): resets the BackgroundColour once-per-load latch, strips a ".swf" suffix off the
+// name, and hands (name, target) to the live target's linker (gpAptTarget->mpLinker->Load). void: ARTIST's body
+// ends on the last EAStringC release with no result materialised (no `li r3,1`).
 void AptLoadAnimation(const char* pName, const char* pTargetPath);
 
 // AptCallFunctionOpti @0x82B07DB8 / AptCallFunctionVOpti @0x82B07D58 -- call an ActionScript

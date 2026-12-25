@@ -12,8 +12,8 @@
 // each supply the +0x14 decode callback").
 //
 // Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative for every
-// offset, width and side-effect. No LegacySrc source and no DecFIGS DWARF exist for this
-// TU. Sibling to the committed rw::audio::core homes (Decoder, Xas1Dec, EaLayer3Dec, ...).
+// offset, width and side-effect. No DecFIGS DWARF exists for this TU. Sibling to the committed
+// rw::audio::core homes (Decoder, Xas1Dec, EaLayer3Dec, ...).
 //
 // LAYOUT NOTE (X360 byte offsets, from the asm). Fixed base header is Decoder's (see
 // Decoder.h); XasDec appends the same two members past the base as Xas1Dec. Because the

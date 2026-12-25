@@ -8,8 +8,8 @@
 // offsets to a pair of count-by-5-float work buffers, then the buffers themselves.
 //
 // EARenderWare "rwaudio". Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is
-// authoritative for every offset and every store. No LegacySrc reference source and no DecFIGS
-// DWARF exist. Layout grounded in:
+// authoritative for every offset and every store. No DecFIGS
+// DWARF exists. Layout grounded in:
 //   Filter        @0x82B649E8   (reads coeffs at +0x00..+0x24, buffers at +0x2C/+0x2E)
 //   ClearBuffer   @0x82B64980   (zeros both 20*count buffers)
 //   CreateInstance@0x82B6C420   (lays out header + two 8-aligned 20*count buffers)

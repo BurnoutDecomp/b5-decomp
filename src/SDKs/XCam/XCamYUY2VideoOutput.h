@@ -14,10 +14,9 @@
 // This header is the canonical OWNING home for CYUY2VideoOutput. Only the
 // methods reached by already-reconstructed callers (and the sibling methods
 // they chain to) are declared here; the remaining YUY2 methods are homed by
-// their own TUs as they are reconstructed. There is no reference source and no
-// DWARF for this TU; the shape is reconstructed from the X360 asm. `XCAM` is an
-// X360 SDK boundary, so its identifiers are preserved verbatim per the naming
-// convention.
+// their own TUs as they are reconstructed. There is no DWARF for this TU; the shape is
+// reconstructed from the X360 asm. `XCAM` is an X360 SDK boundary, so its identifiers are preserved
+// verbatim per the naming convention.
 // ===========================================================================
 
 #include "types.hpp"

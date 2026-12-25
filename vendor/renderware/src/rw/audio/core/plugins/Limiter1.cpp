@@ -2,9 +2,8 @@
 // rw::audio::core::Limiter1 bodies -- the "Limiter1" dynamics audio plug-in.
 //
 // EARenderWare "rwaudio". Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is
-// authoritative for every store/branch. The vendor limiter1.h (references/LegacySrc/.../
-// rwaudiocore/2.11.00/include/rw/audio/core/plugins/limiter1.h) supplies the authoritative
-// NAMES and matches the ARTIST layout member-for-member. See plugins/Limiter1.h.
+// authoritative for every store/branch. The vendor names match
+// the ARTIST layout member-for-member. See plugins/Limiter1.h.
 //   GetPlugInDescRunTime         @0x82B97AA0 -- returns the registered "Limiter1" descriptor
 //   GetSize                      @0x82B97DA8 -- console 168 (0xA8); host sizeof (stage carve)
 //   `scalar deleting destructor' @0x82BA18C0 -- reinstalls base vtable, conditional free

@@ -103,7 +103,7 @@ void AptArray::_reserve(int32_t nSize)
     }
 
     // X360 fills the grown slots that the memcpy did not initialise with the undefined singleton
-    // (off_8324D814), not null (the reference's $bug 965 fix).
+    // (off_8324D814), not null ($bug 965 fix).
     for (int32_t i = mnCapacity; i < nCapSize; i++)
     {
         _aArray[i] = gpUndefinedValue;
@@ -116,7 +116,7 @@ void AptArray::_reserve(int32_t nSize)
 // ---- element access -------------------------------------------------------
 AptValue* AptArray::GetAt(int32_t nIndex) const
 {
-    // The reference's order (AptArray.cpp:234): the out-of-range test returns the undefined singleton first.
+    // The out-of-range test returns the undefined singleton first.
     if (nIndex >= mnLength)
         return gpUndefinedValue;
 
@@ -127,7 +127,7 @@ AptValue* AptArray::get(int32_t nIndex) const
 {
     if (nIndex < 0 || nIndex >= mnLength)
         return gpUndefinedValue;
-    AptValue* pValue = GetAt(nIndex);   // AptArray.cpp:437 of the reference: GetAt, then the undefined fallback
+    AptValue* pValue = GetAt(nIndex);   // GetAt, then the undefined fallback
     if (pValue == 0)
         pValue = gpUndefinedValue;
     return pValue;
@@ -217,8 +217,8 @@ extern AptActionInterpreter gAptActionInterpreter;   // AptGlobals.cpp (&dword_8
 // array and return the new length (boxed as an AptInteger).
 AptValue* AptArray::sMethod_push(AptArray* pThis, int nArgCount)
 {
-    // The reference nests the work under the array test and returns undefined last
-    // (ARTIST 0x82AED150: one branch to the shared undefined return at 0x82AED1A4).
+    // The work is nested under the array test and undefined is returned last (ARTIST 0x82AED150:
+    // one branch to the shared undefined return at 0x82AED1A4).
     if (pThis->isArray())
     {
         for (int i = 0; i < nArgCount; ++i)
@@ -243,7 +243,7 @@ AptValue* AptArray::sMethod_pop(AptArray* pThis)
         {
             pRet = pThis->get(pThis->mnLength - 1);
             // The popped value's reference goes to the caller: no Release here, or the object would be destroyed before it
-            // reaches the stack (the reference Apt source, NATIVE_MEMBER_FUNCTION(AptArray, pop)).
+            // reaches the stack.
             pThis->mnLength--;
             pThis->mpArray[pThis->mnLength] = 0;   // the slot is cleared so the shortened array does not double-own it
         }
@@ -280,7 +280,7 @@ AptValue* AptArray::sMethod_unshift(AptArray* pThis, int nArgCount)
 {
     if (pThis->isArray())
     {
-        AptArray* pArray = pThis;   // the reference's `pThis->c_array()` local (AptArray.cpp:842)
+        AptArray* pArray = pThis;   // `pThis->c_array()` local
         pArray->_reserve(pArray->mnLength + nArgCount);
         if (nArgCount)
         {
@@ -399,9 +399,8 @@ AptValue* AptArray::sMethod_splice(AptArray* pThis, int nArgCount)
                 if (nNumToDelete > 0)
                 {
                     // The removed elements go to the returned array; the source's own reference is
-                    // dropped afterwards (the reference's APT_DECSAFE, ARTIST 0x82AF2090..0x82AF20A8: a
-                    // virtual call on vtable slot 1), because the memmove below overwrites the
-                    // slot without a release.
+                    // dropped afterwards (APT_DECSAFE, ARTIST 0x82AF2090..0x82AF20A8: a virtual call on
+                    // vtable slot 1), because the memmove below overwrites the slot without a release.
                     for (i = 0; i < nNumToDelete; i++)
                     {
                         AptValue* pValue = pThis->GetAt(nStart + i);
@@ -520,7 +519,7 @@ void AptArray::toString(EAStringC* pOut, const char* pSeparator) const
     *pOut = EAStringC("");   // X360 seeds pOut from the empty-string literal
     for (int i = 0; i < mnLength; ++i)
     {
-        AptValue* pElem = GetAt(i);   // the reference reads each slot through GetAt (AptArray.cpp:507)
+        AptValue* pElem = GetAt(i);   // reads each slot through GetAt
         if (pElem)
         {
             EAStringC strScratch;
@@ -537,10 +536,10 @@ void AptArray::toString(EAStringC* pOut, const char* pSeparator) const
 // ---------------------------------------------------------------------------
 AptValue* AptArray::sMethod_join(AptArray* pThis, int nArgCount)
 {
-    // The reference nests the work under the array test (AptArray.cpp:748).
+    // The work is nested under the array test.
     if (pThis->isArray())
     {
-        EAStringC strResult;       // accumulates the joined text (the reference's sBuf)
+        EAStringC strResult;       // accumulates the joined text (sBuf)
         EAStringC strSeparator;    // holds the rendered separator argument (sSeparator)
 
         if (nArgCount > 0)
@@ -701,7 +700,7 @@ int AptArray::scriptFunctionSortFunc(const void* a, const void* b)
     // bound context (callFunction(ctx, func, 2, 0, 0)), read the integer result
     // off the stack top, pop it, then pop the register-block window (the console's
     // CleanupAfterExecution over the saved base).
-    AptActionSetup oActionSetup;   // the reference's APT_DEFINE_ACTION_SETUP (empty in this build)
+    AptActionSetup oActionSetup;   // APT_DEFINE_ACTION_SETUP (empty in this build)
     AptValue** const lppSavedRegs = AptScriptFunctionBase::PushStaticData();
 
     gAptActionInterpreter.mOperandStack.mppItems[gAptActionInterpreter.mOperandStack.mnTop++] = pB;
@@ -726,7 +725,7 @@ int AptArray::scriptFunctionSortFunc(const void* a, const void* b)
 // ---------------------------------------------------------------------------
 AptValue* AptArray::sMethod_sort(AptArray* pThis, int nArgCount)
 {
-    // The reference qsorts inside each arm (AptArray.cpp:911), under the array test.
+    // The qsort is inside each arm, under the array test.
     if (pThis->isArray())
     {
         if (nArgCount == 0)

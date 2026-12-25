@@ -172,8 +172,8 @@ void AptActionInterpreter::_FunctionAptActionInitObject(AptActionInterpreter* pI
 
     if (pObject)
     {
-        // The reference guards the loop with an AptExtObject test (:6082, added in its 2008 revision); ARTIST's body
-        // (0x82B08F4C..0x82B08FBC) has no such test, so none is written here.
+        // ARTIST's body (0x82B08F4C..0x82B08FBC) has no AptExtObject test guarding the loop, so none is written
+        // here.
         for (int i = 0, stkReg = 0; i < nNumElements; i++, stkReg += 2)
         {
             AptValue* pValue = pInterp->stackAt(stkReg);

@@ -5,13 +5,12 @@
 // BURNOUT_X360_ARTIST.XEX:
 //   Attrib::Gen::vignetteasset::vignetteasset @ 0x82677F70
 //
-// class-sourced (no LegacySrc partial source / DWARF for this TU) -- same generated-ctor
-// pattern as the sibling sparkeffect: resolves its own collection via FindCollection
-// (instead of taking a Collection* in like debrisparams/surfacelist), and asserts NO
-// class check (matches the X360 body exactly: no GetClass()/AssertOnClassCheck in the
-// pseudocode or asm). The X360 build inlines the generated accessor / `using Instance::...`
-// API away, so the constructor is the only vignetteasset function in the ledger. Derives
-// from Attrib::Instance.
+// class-sourced (no DWARF for this TU) -- same generated-ctor pattern as the sibling sparkeffect:
+// resolves its own collection via FindCollection (instead of taking a Collection* in like
+// debrisparams/surfacelist), and asserts NO class check (matches the X360 body exactly: no
+// GetClass()/AssertOnClassCheck in the pseudocode or asm). The X360 build inlines the generated
+// accessor / `using Instance::...` API away, so the constructor is the only vignetteasset function
+// in the ledger. Derives from Attrib::Instance.
 //
 // FLAG: the ctor's middle argument (a2 / r4 in the ledger's 3-arg signature) is never
 // referenced in the body -- r4 is immediately clobbered by the FindCollection result

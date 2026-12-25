@@ -10,9 +10,8 @@
 // EATech RenderWare physics. Reconstructed from BURNOUT_X360_ARTIST.XEX (PowerPC); the asm
 // is authoritative for WHAT EXISTS and for the offsets.
 //
-// ⚠️⚠️ CORRECTION 2026-08-04 -- THE COMMENT THAT USED TO STAND HERE SAID
-//      "No LegacySrc reference source and no DecFIGS DWARF exist for this TU."
-//      **THAT WAS FALSE AND IT COST THREE WAVES.** Twenty real DWARF headers sit in
+// ⚠️⚠️ CORRECTION 2026-08-04 -- THE COMMENT THAT USED TO STAND HERE SAID "No DecFIGS DWARF exists
+//      for this TU." **THAT WAS FALSE AND IT COST THREE WAVES.** Twenty real DWARF headers sit in
 //      references/DecFIGS/dwarfdump/SDKs/EATech/include/cmn/rw/physics/, simulation.h and
 //      rigidbody.h among them. Every member name below is now the DWARF's own
 //      (simulation.h:638..695) instead of a guess, and the same false claim in

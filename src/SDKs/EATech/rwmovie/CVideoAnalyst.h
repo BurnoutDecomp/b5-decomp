@@ -3,8 +3,8 @@
 // pool of CVideoFrameAnalyst records (one per in-flight frame) plus a small temporal
 // index buffer, and hands the perception model the analyst for the current frame.
 //
-// Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative. No
-// reference source and no DecFIGS DWARF hints exist for this TU.
+// Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative. No DecFIGS DWARF
+// hints exist for this TU.
 //
 //   CVideoAnalyst::Clean              @0x82A491D8
 //   CVideoAnalyst::Init               @0x82A49260

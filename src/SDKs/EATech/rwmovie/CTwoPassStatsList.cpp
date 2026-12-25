@@ -1,8 +1,8 @@
 // =====================================================================================
 // CTwoPassStatsList -- accumulated statistics for the WMV two-pass encoder.
 //
-// Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative. No
-// reference source and no DecFIGS DWARF hints exist for this TU.
+// Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative. No DecFIGS DWARF
+// hints exist for this TU.
 //
 //   CTwoPassStatsList::CTwoPassStatsList  @0x82AA0628
 //

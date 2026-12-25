@@ -20,11 +20,11 @@
 //     mu16ZoneIndex@68, mu8PhysicsIndex@70, mbPhysical@71. sizeof == 80.
 //     (UpdateInstance writes `*(part+66)=muPartId`, `*(part+70)=physIndex`,
 //     `*(part+71)=mbPhysical`.)
-//   - InstanceIndex: a packed { isPart, index } pair the older LegacySrc layout kept
-//     in the manager. The shipped X360 build no longer stores a per-instance index
-//     table in PropZoneManager (it derives prop/part slots from zone start indices),
-//     so InstanceIndex is kept here only as the small helper the GetProp/GetPart
-//     accessors used; it is not embedded by the X360 PropZoneManager layout.
+//   - InstanceIndex: a packed { isPart, index } pair an older layout kept in the manager. The
+//     shipped X360 build no longer stores a per-instance index table in PropZoneManager (it derives
+//     prop/part slots from zone start indices), so InstanceIndex is kept here only as the small
+//     helper the GetProp/GetPart accessors used; it is not embedded by the X360 PropZoneManager
+//     layout.
 //
 // Method DECLARATIONS are gated on the X360 ledger (each Class::Fn the recon calls or
 // the DWARF attests for this build). Bodies belong to their own TUs; the per-TU
@@ -34,7 +34,7 @@
 // PropInstanceData now has a real home (the DWARF one, alongside BrnPhysicsPropZoneData.h);
 // include it rather than forward-declaring, so every consumer of this header reads the
 // serialised record through its named members instead of raw offsets.
-#include "SharedClasses/Physics/Props/BrnPhysicsPropTypeData.h"   // as in LegacySrc
+#include "SharedClasses/Physics/Props/BrnPhysicsPropTypeData.h"
 #include "SharedClasses/Physics/Props/BrnPhysicsPropInstanceData.h"
 #include "SharedClasses/Physics/Props/BrnPropEntityID.h"          // PropEntityID (InitialiseFromData takes it by value)
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"       // CGS_ASSERT_AT
@@ -373,8 +373,8 @@ namespace BrnWorld
     };
     CGS_STATIC_ASSERT((sizeof(PropPartEntityInstance) == 80), "PropPartEntityInstance sizeof 80");
 
-    // LegacySrc InstanceIndex helper (kept for GetProp/GetPart shape; not embedded by
-    // the shipped X360 PropZoneManager layout). A packed { isPart, index } pair.
+    // InstanceIndex helper (kept for GetProp/GetPart shape; not embedded by the shipped X360
+    // PropZoneManager layout). A packed { isPart, index } pair.
     struct InstanceIndex
     {
         void Construct(bool lbIsPart, u16 luIndex)

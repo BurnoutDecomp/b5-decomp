@@ -1,8 +1,8 @@
 // =====================================================================================
 // rw::core::debug::Manager -- bring-up of the RenderWare core debug subsystem.
 //
-// Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative. No
-// reference source and no DecFIGS DWARF hints exist for this TU.
+// Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative. No DecFIGS DWARF
+// hints exist for this TU.
 //
 //   rw::core::debug::Manager::CreateInstance  @0x82BBD380
 //

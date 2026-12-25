@@ -8,9 +8,9 @@
 // across the TrafficJobStubs, and UpdateVehiclesJobParams carries a const pointer to it into
 // the job (GameSource/Jobs/Traffic/TrafficCommon.h).
 //
-// The LegacySrc build had no such struct: UpdateVehicles built the same four Append-grown lists
-// on its own stack (BrnTrafficEntityModule.cpp:6976..:7025) and walked them inline. The ship
-// hoisted them into this member and added the two parallel per-index arrays.
+// There is no such struct where UpdateVehicles builds the four Append-grown lists on its own stack
+// and walks them inline. The ship hoisted them into this member and added the two parallel
+// per-index arrays.
 //
 // HOST-NATIVE LAYOUT: member order is the DWARF's; nothing here is placed by a console offset.
 // ---------------------------------------------------------------------------

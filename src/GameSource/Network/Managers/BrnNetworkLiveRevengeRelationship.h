@@ -83,8 +83,8 @@ namespace BrnNetwork
         // accessor (the const GetOverallStats() accessor cannot back a writable menu variable).
         friend class BrnNetwork::LiveRevengeDebugComponent;
 
-        // The rival's identity: the player name plus the 64-bit XUID. The reference build spells it
-        // through a platform typedef; this build's platform type is the Xbox identity.
+        // The rival's identity: the player name plus the 64-bit XUID. This build's platform type is
+        // the Xbox identity.
         typedef CgsNetwork::UniquePlayerIDX360 UniquePlayerID;
 
         // BrnNetworkLiveRevengeRelationship.h:98 (DWARF)

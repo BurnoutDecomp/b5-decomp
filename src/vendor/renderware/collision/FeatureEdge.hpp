@@ -17,10 +17,9 @@
 //     rw::collision::FeatureEdge::constrain_point  @ 0x82BB7728
 //
 // CANONICAL SHAPE (supersedes the earlier pad-based reconstruction): the
-// LegacySrc vendor header (references/LegacySrc/BrnEntityModuleUnity/EARenderWare/
-// stable/platform/include/native/ps3-ppu-gcc/rwccore.h:862) and the DecFIGS
-// DWARF (SDKs/EATech/include/cmn/rw/collision/volume.h:53) agree on the member
-// set and names:
+// member set
+// and names follow the DecFIGS
+// DWARF (SDKs/EATech/include/cmn/rw/collision/volume.h:53):
 //     rw::math::Vector3 base, dir, pn;    // +0x00 / +0x10 / +0x20
 //     rw::math::VecFloat length;          // +0x30 (broadcast across the lanes)
 // All offsets are X360-asm-attested (the ctor stores base @+0x00, length

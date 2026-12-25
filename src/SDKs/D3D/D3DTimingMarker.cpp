@@ -6,9 +6,8 @@
 // D3D::TimingMarker -- reconstructed from BURNOUT_X360_ARTIST.XEX. See
 // D3DTimingMarker.h for the object layout.
 //
-// Source-of-truth: X360 asm only (no DWARF, no reference source). The single
-// member store and the PIX begin-op are reproduced faithfully in the asm's
-// order with no added behaviour and no inverted branches.
+// Source-of-truth: X360 asm only (no DWARF). The single member store and the PIX begin-op are
+// reproduced faithfully in the asm's order with no added behaviour and no inverted branches.
 // ===========================================================================
 
 // --- External X360 platform symbols referenced below -----------------------

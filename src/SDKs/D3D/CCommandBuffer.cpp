@@ -10,9 +10,8 @@
 // D3D::CCommandBuffer -- reconstructed from BURNOUT_X360_ARTIST.XEX. See
 // CCommandBuffer.h for the layout and the bodied-vs-declaration-only split.
 //
-// Source-of-truth: X360 asm only (no DWARF, no reference source). The five
-// methods below are pure software (linked-list edit / lock-guarded callback /
-// cache-flush) recovered faithfully with no added control flow.
+// Source-of-truth: X360 asm only (no DWARF). The five methods below are pure software (linked-list
+// edit / lock-guarded callback / cache-flush) recovered faithfully with no added control flow.
 // ===========================================================================
 
 // The XGRAPHICS global device slot. The X360 asm loads the stored value and then

@@ -11,7 +11,7 @@
 // holding a pointer to the compiled-function record parsed out of the movie's
 // action stream.
 //
-// SHAPE recovered from the X360 ARTIST.XEX (no LegacySrc / DecFIGS header in scope):
+// SHAPE recovered from the X360 ARTIST.XEX (no DecFIGS header in scope):
 //     AptScriptFunction2::AptScriptFunction2   @ 0x82AF13F8
 //     AptScriptFunction2::operator new         @ 0x82AE61C8
 //     AptScriptFunction2::operator delete      @ 0x82AF14B0

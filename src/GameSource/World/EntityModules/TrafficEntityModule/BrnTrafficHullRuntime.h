@@ -18,13 +18,13 @@
 //   +0x050 mauFirstParamInSection[256]      SetFirstParamInSection @0x82706408 indexes
 //                                           (luSection + 0x28)*2 == 0x50 + 2*luSection
 //   +0x250 mabStoplineRedState[64]          SetStoplineRed @0x82706630 `stb r25, 0x250(r11)`
-//   +0x290 mauSectionSpanVehicleCount[256]  (ship-only; absent from the LegacySrc reference)
+//   +0x290 mauSectionSpanVehicleCount[256]  (ship-only)
 //   +0x490 muHullIndex                      SetFirstParamInSection `lhz r4, 0x490(r31)`
 //   +0x492 mbPrepared                       `lbz r11, 0x492(...)` in both setters
 //   +0x493 muNumSectionsInHull              `lbz r11, 0x493(r31)` bounds test
 //   +0x494 muNumStoplinesInHull             `lbz r11, 0x494(r29)` bounds test
-//   sizeof == 0x498 == 1176. (The reference's CheckClassSize pins ITS build at 664, i.e. exactly
-//   1176 - 512: mauSectionSpanVehicleCount is the whole ship delta.)
+//   sizeof == 0x498 == 1176. (mauSectionSpanVehicleCount
+//   is the whole ship delta.)
 // ============================================================================
 
 #include "types.hpp"
@@ -46,17 +46,16 @@ namespace BrnTraffic
     class HullRuntime
     {
     public:
-        // Table widths. The first three carry their LegacySrc spelling from that build's
-        // BrnTrafficSharedConstants.h; the fourth is a ship addition. They live here because
-        // this tree's BrnTrafficSharedConstants.h does not carry them yet.
+        // Table widths. The fourth is a ship addition. They live here because this tree's
+        // BrnTrafficSharedConstants.h does not carry them yet.
         static const u32 KU_MAX_JUNCTIONS_PER_HULL     = 16;
         static const u32 KU_MAX_SECTIONS_PER_HULL      = 256;
         static const u32 KU_MAX_STOP_LINES_PER_HULL    = 64;
         static const u32 KU_MAX_SECTION_SPANS_PER_HULL = 256;
 
-        // DWARF :54 / :60 / :64 / :68. Construct/Prepare/Release are X360-attested at
-        // 0x82751428 / 0x82751438 / 0x82751578; Destruct is inlined everywhere on ARTIST
-        // and is ported from the LegacySrc body (a lone mbPrepared==false assert).
+        // DWARF :54 / :60 / :64 / :68. Construct/Prepare/Release are X360-attested at 0x82751428 /
+        // 0x82751438 / 0x82751578; Destruct is inlined everywhere on ARTIST (a lone
+        // mbPrepared==false assert).
         void Construct();
         void Prepare(const Hull* lpHull, u16 luHull);
         void Release();

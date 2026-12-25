@@ -6,10 +6,9 @@
 //   RenderWorld @ 0x822DA1F0
 //
 // The X360 inlines the trigger-array walk (the CgsContainers::BitArray<512> used-trigger set and the
-// 128-byte-stride trigger records) and folds the primitive draws into vector intrinsics. The draw-
-// call SHAPES are taken from the LegacySrc partial source for this file (the designated inlining
-// reference); the X360 pseudocode/asm is authority for the control flow, the per-type counters, the
-// colours, and the member offsets (all confirmed against 0x822DA1F0 / 0x822C4368).
+// 128-byte-stride trigger records) and folds the primitive draws into vector intrinsics. The X360
+// pseudocode/asm is authority for the control flow, the per-type counters, the colours, and the
+// member offsets (all confirmed against 0x822DA1F0 / 0x822C4368).
 
 // ARTIST compiled this unit through the nested CgsBitArray.h include (its BitArray asserts name
 // containers\./CgsBitArray.h, e.g. TriggerEntityModuleDebugComponent::RenderHUD 0x822C4368): see CgsBitArray.h.
@@ -28,8 +27,8 @@ namespace BrnWorld
 {
     namespace
     {
-        // Per-type debug colours (X360 .rdata file-scope const RGBA; the sphere/box values match the
-        // LegacySrc source). The plane-segment box is drawn with an inline mid-grey instead.
+        // Per-type debug colours (X360 .rdata file-scope const RGBA). The plane-segment box is drawn
+        // with an inline mid-grey instead.
         const rw::RGBA KU_SPHERE_TRIGGER_COLOUR(0, 255, 0, 255);   // green
         const rw::RGBA KU_BOX_TRIGGER_COLOUR(0, 0, 255, 255);      // blue
     }
@@ -167,8 +166,8 @@ namespace BrnWorld
     // @ 0x822C4368. HUD pass: a "Total trigger count" line, then one row per trigger type giving a
     // freshly recounted per-type total. Each per-type total is a LIVE rescan of the used-trigger set
     // (not the RenderWorld counters, which only feed the total here), so the HUD is accurate even on
-    // frames where RenderWorld did not run. NOTE: the X360 reconstructs this directly (the LegacySrc
-    // source has a different, drifted HUD); this follows the X360 build.
+    // frames where RenderWorld did not run. NOTE: the X360 reconstructs this directly; this follows
+    // the X360 build.
     void TriggerEntityModuleDebugComponent::RenderHUD(CgsDev::Debug2DImmediateRender* lpRenderer)
     {
         if (!mbRenderTriggerCounts)

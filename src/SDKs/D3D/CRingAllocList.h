@@ -13,12 +13,11 @@
 // chunk uninterrupted. The list tracks the head chunk (where the GPU starts),
 // the node whose link word is patched next, and the current write cursor / end.
 //
-// LAYOUT -- there is NO DWARF and NO reference source for this TU (same footing
-// as D3D::CDevice / D3D::CCommandBuffer / D3D::CBlocker). The member shape below
-// is reconstructed purely from the byte offsets the bodied methods load/store in
-// the X360 asm; only the words those methods touch are named. The first four
-// words are 32-bit GPU addresses (pointer-invariant, pinned with offsetof); the
-// device back-pointer is the first host pointer.
+// LAYOUT -- there is NO DWARF for this TU (same footing as D3D::CDevice / D3D::CCommandBuffer /
+// D3D::CBlocker). The member shape below is reconstructed purely from the byte offsets the bodied
+// methods load/store in the X360 asm; only the words those methods touch are named. The first four
+// words are 32-bit GPU addresses (pointer-invariant, pinned with offsetof); the device back-pointer
+// is the first host pointer.
 //
 // The stored chunk/write addresses are 32-bit X360 GPU addresses treated as
 // integers (the >>20 / &0x1FFFFFFF / -0x40000000 CPU-virtual -> GPU-physical

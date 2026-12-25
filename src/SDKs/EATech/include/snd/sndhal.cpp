@@ -3,7 +3,7 @@
 //
 // Snd9::Hal's volume and pan functions. The class and every member name are the X360 audio PDB's (a class of static
 // members; SetVol / SetPan / SetVolInternal return void); the PowerPC asm is authoritative for the bodies. No
-// LegacySrc source and no DecFIGS DWARF exist for this TU.
+// DecFIGS DWARF exists for this TU.
 //   Snd9::Hal::SetPan          @ 0x82B7F910
 //   Snd9::Hal::SetVol          @ 0x82B7E5F0
 //   Snd9::Hal::SetVolInternal  @ 0x82B7D228

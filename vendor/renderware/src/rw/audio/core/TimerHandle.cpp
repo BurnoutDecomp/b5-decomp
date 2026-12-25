@@ -2,7 +2,7 @@
 // rw::audio::core::TimerHandle::TimerHandle -- default constructor.
 //
 // EARenderWare "rwaudio". Reconstructed from BURNOUT_X360_ARTIST.XEX @0x82B6BEA8; the
-// PowerPC asm is authoritative. No LegacySrc reference source and no DecFIGS DWARF exist.
+// PowerPC asm is authoritative. No DecFIGS DWARF exists.
 //
 // Store-for-store from the asm:
 //   stw r10(0),  0(r3)    -> mItemHandle.pNode = 0

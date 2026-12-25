@@ -42,7 +42,6 @@ namespace BrnPhysics
     // Prepare  @0x8259CDC0 (34 instrs)
     //   asm: stfs f1 -> the four floats of scratch vector A, f2 -> vector B, f3 -> vector C, then
     //        vperm A into lane 0, B into lane 1, C into lane 2.
-    //   Parameter names are the LegacySrc header's.
     // ---------------------------------------------------------------------------------------
     void InterpedParam3::Prepare(f32 lParamA, f32 lParamB, f32 lParamC)
     {

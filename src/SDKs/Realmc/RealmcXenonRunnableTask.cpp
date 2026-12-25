@@ -3,9 +3,8 @@
 //
 // The Xenon (Xbox 360) intermediate base of the Realmc memory-card worker tasks.
 // It derives from RealmcCore::IRunnableTask and holds a pointer to the shared
-// XenonUtil::State the platform helpers operate on. No reference source / no DWARF:
-// SHAPE and BODIES both come from the X360 pseudocode + asm. See
-// RealmcXenonRunnableTask.h for the class layout.
+// XenonUtil::State the platform helpers operate on. No DWARF: SHAPE and BODIES both come from the
+// X360 pseudocode + asm. See RealmcXenonRunnableTask.h for the class layout.
 // ===========================================================================
 
 #include "SDKs/Realmc/RealmcXenonRunnableTask.h"

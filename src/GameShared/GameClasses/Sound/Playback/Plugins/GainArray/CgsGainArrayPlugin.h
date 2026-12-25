@@ -17,10 +17,9 @@
 //   `scalar deleting destructor' @0x826AA9E0
 //   descriptor off_82F2E664 'JGA0' (type 4, 0 ctor params, 6 attributes, 0 events)
 //
-// This is a GAME-side plug-in, so there is no LegacySrc vendor header for it; the member
-// names below come from the decode's offset/access analysis. It IS a real
-// rw::audio::core::PlugIn subclass: the console's +0x0C store points the base attribute
-// table at the six target gains, which only makes sense through the real base.
+// This is a GAME-side plug-in; the member names below come from the decode's offset/access
+// analysis. It IS a real rw::audio::core::PlugIn subclass: the console's +0x0C store points the
+// base attribute table at the six target gains, which only makes sense through the real base.
 // =====================================================================================
 
 #include "types.hpp"                    // f32, u8, u32

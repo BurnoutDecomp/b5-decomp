@@ -22,9 +22,8 @@
 // __FILE__/__LINE__, matching the project's "keep the original assert coordinates" precedent.
 #define CGSDPT_FIRE_ASSERT(condition, msg, file, line)            \
     CGS_ASSERT_AT(condition, msg, file, line)
-// D12: the shared if-form CGS_ASSERT_AT (the statement form LegacySrc shows). This macro used
-// to expand its own do { if ... } while (0): the XDK treats a call inside the do/while as a
-// loop site and inlines differently there.
+// D12: the shared if-form CGS_ASSERT_AT. This macro used to expand its own do { if ... } while (0):
+// the XDK treats a call inside the do/while as a loop site and inlines differently there.
 
 
 

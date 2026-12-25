@@ -5,11 +5,10 @@
 // string; the boxed "String" object is the separate AptStringObject / vtbl
 // index 0x21).
 //
-// SHAPE verbatim from the LegacySrc reference: a non-GC value
-// wrapping an EAStringC (typedef AptNativeString) plus a free-list link
-// (mpNext); pooled through gpNonGCPoolManager and recycled by a StringPool. The
-// embedded EAStringC sits immediately after the AptValueNoGC base, so
-// AptValue::c_string() can hand the conversion layer the string contents.
+// SHAPE: a non-GC value wrapping an EAStringC (typedef AptNativeString) plus a free-list link
+// (mpNext); pooled through gpNonGCPoolManager and recycled by a StringPool. The embedded EAStringC
+// sits immediately after the AptValueNoGC base, so AptValue::c_string() can hand the conversion
+// layer the string contents.
 //
 // SCOPE: the data layout + the inline accessors the value-conversion layer needs
 // (GetInternalString / the pool new/delete). The pooled lifecycle (Create

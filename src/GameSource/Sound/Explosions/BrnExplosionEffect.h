@@ -32,16 +32,15 @@
 // FLAG (un-homed leaf members): the X360 constructor inlines the base member
 // zero-init AND a set of LEAF scalar zero-inits (two f32 set to 0.0f, two s16 set to
 // 0, and several word/byte fields set to 0, at flat offsets +0x08..+0x34) before
-// constructing the embedded VoiceWrapper at +0x38. There is NO DWARF for
-// ExplosionEffect's own layout and NO LegacySrc source, so the NAMES/TYPES of those
-// leaf members are genuinely un-homed. Per the project anti-fabrication rule they
-// are NOT invented as named fields and NOT raw-offset-hacked: the leaf is modelled
-// as the committed BrnEffectObject base (which zero-inits the base members through
-// its own default ctor) plus the embedded VoiceWrapper member, and the additional
-// leaf scalar inits are DECLARATION-ONLY (deferred to the layout/DWARF recon slice).
-// The observable, attestable construction effects -- base sub-object construction
-// (the two installed vptrs) and the VoiceWrapper sub-object construction -- are
-// reproduced faithfully; no fabricated member or value is added.
+// constructing the embedded VoiceWrapper at +0x38. There is NO DWARF for ExplosionEffect's own
+// layout, so the NAMES/TYPES of those leaf members are genuinely un-homed. Per the project
+// anti-fabrication rule they are NOT invented as named fields and NOT raw-offset-hacked: the leaf
+// is modelled as the committed BrnEffectObject base (which zero-inits the base members through its
+// own default ctor) plus the embedded VoiceWrapper member, and the additional leaf scalar inits are
+// DECLARATION-ONLY (deferred to the layout/DWARF recon slice). The observable, attestable
+// construction effects -- base sub-object construction (the two installed vptrs) and the
+// VoiceWrapper sub-object construction -- are reproduced faithfully; no fabricated member or value
+// is added.
 //
 // LAYOUT NOTE (X360 32-bit vs host 64-bit): the X360 ctor/dtor access members by
 // absolute byte offset (the VoiceWrapper at +0x38, the base members at their
@@ -79,9 +78,9 @@ struct ExplosionEffect : public BrnEffectObject
     CgsSound::Logic::VoiceWrapper mVoiceWrapper;
 
     // FLAG: the X360 ctor additionally zero-inits a set of LEAF scalar members
-    // (offsets +0x08..+0x34: two f32, two s16, several word/byte fields). Their
-    // names/types are un-homed (no DWARF, no LegacySrc source) -- DECLARATION-ONLY,
-    // deferred to the layout recon slice. NOT fabricated as named fields here.
+    // (offsets +0x08..+0x34: two f32, two s16, several word/byte fields). Their names/types are
+    // un-homed (no DWARF) -- DECLARATION-ONLY, deferred to the layout recon slice. NOT fabricated
+    // as named fields here.
 };
 
 } // namespace Explosion

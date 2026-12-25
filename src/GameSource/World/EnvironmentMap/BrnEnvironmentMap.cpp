@@ -139,11 +139,10 @@ namespace BrnGraphics
     //
     // Six iterations, `addi r31, r31, 0x170` per iteration == sizeof(CgsGraphics::Camera)
     // (368; the array is reached BY INDEX here, never by that guest stride), `li r3, 1`
-    // on exit. The body is four inlined CgsGraphics::Camera setters per face; the DWARF
-    // for this function names exactly those four -- Camera::SetAspectRatio,
-    // Camera::SetFarClipPlane, Camera::SetNearClipPlane, Camera::SetFovHorizontal -- and
-    // the LegacySrc CgsCamera.h (rung 3, style/inlining only) gives their bodies, which
-    // reproduce the X360 instruction stream store-for-store and call-for-call:
+    // on exit. The body is four inlined CgsGraphics::Camera setters per face; the DWARF for this
+    // function names exactly those four -- Camera::SetAspectRatio, Camera::SetFarClipPlane,
+    // Camera::SetNearClipPlane, Camera::SetFovHorizontal -- and their bodies reproduce the X360
+    // instruction stream store-for-store and call-for-call:
     //
     //   0x827B41B0  bl BaseCollisionGenerator__Destruct   <- Camera::Release(): ICF-FOLDED
     //                                                        to the EMPTY body @0x8284CB38
@@ -178,9 +177,8 @@ namespace BrnGraphics
     // ⭐ 2026-08-17 (reflections step 2): the three setters are REAL MEMBERS now.
     // CgsCamera.h had no SetAspectRatio / SetNearClipPlane / SetFarClipPlane when this
     // body first landed, so all three inlines were written out here through the public
-    // scalar block. They were added to CgsCamera.h from the same asm (the store/call
-    // stream above IS their definition, and the LegacySrc CgsCamera.h bodies match
-    // it verbatim), so this body now says what the source said.
+    // scalar block. They were added to CgsCamera.h from the same asm (the store/call stream above
+    // IS their definition), so this body now says what the source said.
     //
     // ⚠ THE LEADING Release() IS AN EMPTY CALL ON THE CONSOLE. 0x8284CB38 is a single
     // `blr` -- the identical-code-folding sink every empty body in the image collapsed

@@ -12,10 +12,9 @@
 // RealmcCore / RealmcCardData primitives.
 //
 // This header is the canonical OWNING home for the XenonRunnableTask members the
-// X360 binary defines. There is no LegacySrc reference source and no DWARF for this TU,
-// so the SHAPE below is reconstructed purely from the X360 pseudocode + asm.
-// `Realmc` is a vendor library boundary, so its identifiers are preserved
-// verbatim per the naming convention.
+// X360 binary defines. There is no DWARF for this TU, so the SHAPE below is reconstructed purely
+// from the X360 pseudocode + asm. `Realmc` is a vendor library boundary, so its identifiers are
+// preserved verbatim per the naming convention.
 //
 // LAYOUT (from the ctor stores @ 0x82B57698 -- IRunnableTask base occupies
 // +0x00..+0x0F: vtable + refcount(+4) + message queue(+8) + memcardState(+0xC)):

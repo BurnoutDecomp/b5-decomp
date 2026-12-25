@@ -5,8 +5,8 @@
 // ===========================================================================
 // CSchemaData -- reconstructed from BURNOUT_X360_ARTIST.XEX.
 //
-// No reference source / no DWARF: SHAPE and BODY both come from the X360 asm.
-// LookupConstantFromTable @ 0x8297F280. See CSchemaData.h for the layout.
+// No DWARF: SHAPE and BODY both come from the X360 asm. LookupConstantFromTable @ 0x8297F280. See
+// CSchemaData.h for the layout.
 // ===========================================================================
 
 // E_FAIL HRESULT the failure path returns (lis r3,-0x8000 ; ori r3,r3,0x4005).

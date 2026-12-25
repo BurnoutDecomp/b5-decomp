@@ -3,11 +3,10 @@
 
 #include <cstddef>   // offsetof, for the never-called _AssertLayout pin below
 
-// BrnTraffic::StaticTrafficParam methods. Construct / Initialise are corroborated by the
-// LegacySrc reference (SharedClasses/Traffic/BrnTrafficStaticParam.cpp); the six lifecycle and
-// accessor methods come from the BURNOUT_X360_ARTIST.XEX disassembly. Each reads or writes
-// the packed flag byte mxFlags (+0x03) and asserts its precondition in the asm's order. The
-// layout lives in the owning header BrnTrafficStaticParam.h.
+// BrnTraffic::StaticTrafficParam methods. The six lifecycle and accessor methods come from the
+// BURNOUT_X360_ARTIST.XEX disassembly. Each reads or writes the packed flag byte mxFlags (+0x03)
+// and asserts its precondition in the asm's order. The layout lives in the owning header
+// BrnTrafficStaticParam.h.
 
 // CGS_ARTIST_ABS_BRNTRAFFICSTATICPARAM_H_FILE (the original's __FILE__ literal) comes from the header.
 
@@ -29,7 +28,7 @@ namespace BrnTraffic
         CGS_STATIC_ASSERT((sizeof(StaticTrafficParam) == 6), "sizeof(StaticTrafficParam)");
     }
 
-    // @0x82751EF8 (LegacySrc reference) - reset to "no vehicle".
+    // @0x82751EF8 - reset to "no vehicle".
     void StaticTrafficParam::Construct()
     {
         muHull = KU_INVALID_HULL;
@@ -38,7 +37,7 @@ namespace BrnTraffic
         muVehicleType = static_cast<u8>(~0);
     }
 
-    // @0x82751F18 (LegacySrc reference) - stamp live with a vehicle type, hull and per-hull index.
+    // @0x82751F18 - stamp live with a vehicle type, hull and per-hull index.
     void StaticTrafficParam::Initialise(u8 luVehicleType, u16 luHull, u8 luIndexOnHull)
     {
         mxFlags = E_FLAG_ALIVE;

@@ -87,8 +87,8 @@ public:
     // FindInst returns.
     void Insert(AptPseudoCIH_t* pItem);
 
-    // The reference's Insert(pPrev, pNewItem) (AptDisplayList.cpp:419): splice pNewItem in after pPrev. ARTIST holds no
-    // copy of it; Insert(pItem) expands it in both arms (0x82AEE520..0x82AEE544), so it is header-inline.
+    // Insert(pPrev, pNewItem): splice pNewItem in after pPrev. ARTIST holds no copy of it; Insert(pItem) expands it in
+    // both arms (0x82AEE520..0x82AEE544), so it is header-inline.
     void Insert(AptPseudoCIH_t* pPrev, AptPseudoCIH_t* pNewItem)
     {
         pNewItem->SetDisplayListNext(pPrev->GetDisplayListNext());
@@ -110,8 +110,8 @@ public:
     // for the signed placement depth.
     void FindInst(s32 liDepth, AptPseudoCIH_t** ppPred, AptPseudoCIH_t** ppExisting);
 
-    // The reference's GetFirstItem / GetParentSprite: the head node's successor and the owning node. mergeState reads
-    // them as lwz 0(r26) / lwz 0xc(head) (0x82B0B460..0x82B0B468) and 4(r26) (0x82B0B660).
+    // GetFirstItem / GetParentSprite: the head node's successor and the owning node. mergeState reads them as lwz
+    // 0(r26) / lwz 0xc(head) (0x82B0B460..0x82B0B468) and 4(r26) (0x82B0B660).
     APT_EXPORT AptPseudoCIH_t* GetFirstItem() const { return mpHead->mpNext; }
     APT_EXPORT AptCIH*         GetParentSprite() const { return mpOwner; }
 

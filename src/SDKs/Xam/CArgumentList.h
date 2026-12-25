@@ -13,11 +13,10 @@
 // dispatching, alongside the sibling CSchemaData / CMarshaller / CConformanceList
 // marshalling classes.
 //
-// Reconstructed from BURNOUT_X360_ARTIST.XEX (AddArgument @ 0x8297DC68). There is
-// no reference source and no DWARF for this TU; the SHAPE below is grounded
-// purely on the X360 asm of AddArgument. These are Microsoft-XDK-style C-prefixed
-// marshalling classes, so the identifiers (CArgumentList, AddArgument) are kept
-// verbatim per the naming convention's external/platform-API carve-out.
+// Reconstructed from BURNOUT_X360_ARTIST.XEX (AddArgument @ 0x8297DC68). There is no DWARF for this
+// TU; the SHAPE below is grounded purely on the X360 asm of AddArgument. These are
+// Microsoft-XDK-style C-prefixed marshalling classes, so the identifiers (CArgumentList,
+// AddArgument) are kept verbatim per the naming convention's external/platform-API carve-out.
 //
 // LAYOUT (from AddArgument's asm):
 //   AddArgument computes the slot pointer as `this + 16 * count`, writing the

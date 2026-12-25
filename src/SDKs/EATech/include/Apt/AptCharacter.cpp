@@ -20,9 +20,9 @@
 
 #include <xtl.h>   // _InterlockedExchangeAdd (MSVC)
 
-// GetBoundingRect -- the reference's AptCharacter::GetBoundingRect (AptCharacter.cpp:434) over ARTIST's two cases: shape
-// (type 1) and static text (type 10) carry their authored bounds at +0x10 (0x82AE2C30 ddi r3,r11,0x10); the other
-// types add nothing (the reference's NOT_REACHED assert is not in ARTIST's body).
+// GetBoundingRect -- AptCharacter::GetBoundingRect over ARTIST's two cases: shape (type 1) and static text (type 10)
+// carry their authored bounds at +0x10 (0x82AE2C30 ddi r3,r11,0x10); the other types add nothing (no NOT_REACHED assert
+// is in ARTIST's body).
 void AptCharacter::GetBoundingRect(AptRenderingContext* pRenderingContext, const AptMatrix* pMatrix, AptRect* pRect) const
 {
     switch (mnType)

@@ -14,11 +14,10 @@
 // ConstantFromTable @ 0x8297F280 is the function immediately preceding Bind in
 // this TU.
 //
-// Reconstructed from BURNOUT_X360_ARTIST.XEX (Bind @ 0x8297F2B8). There is no
-// reference source and no DWARF for this TU; the SHAPE below is grounded purely
-// on the X360 asm. Microsoft-XDK-style C-prefixed class, so the identifier
-// (CSchemaInMemory) is kept verbatim per the naming convention's external/
-// platform-API carve-out.
+// Reconstructed from BURNOUT_X360_ARTIST.XEX (Bind @ 0x8297F2B8). There is no DWARF for this TU;
+// the SHAPE below is grounded purely on the X360 asm. Microsoft-XDK-style C-prefixed class, so the
+// identifier (CSchemaInMemory) is kept verbatim per the naming convention's external/ platform-API
+// carve-out.
 //
 // LAYOUT
 //   The first 0x2C bytes are the wire header memcpy'd from the source blob. Only

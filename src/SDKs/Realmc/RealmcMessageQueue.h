@@ -16,9 +16,9 @@
 // response with its message on the response list and wakes the waiters. A
 // waiter takes its own pair off the list with _ExtractResponse.
 //
-// No LegacySrc reference source and no DWARF for this TU: the SHAPE and BODIES below
-// come purely from the console pseudocode + asm. `Realmc` is a vendor library
-// boundary, so its identifiers are preserved verbatim per the naming rules.
+// No DWARF for this TU: the SHAPE and BODIES below come purely from the console pseudocode + asm.
+// `Realmc` is a vendor library boundary, so its identifiers are preserved verbatim per the naming
+// rules.
 //
 // LAYOUT (console offsets, from the ctor stores):
 //   +0x00  mMessageList   -- eastl::list<MessagePtr> (sentinel + allocator word)

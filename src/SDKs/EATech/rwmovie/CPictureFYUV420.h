@@ -4,8 +4,8 @@
 // resolution) plus their cached extents/areas. Constructed and torn down by
 // CWMVideoObjectEncoder (initMultiThreadVars / resetMultiThreadVars / clean).
 //
-// Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative. No
-// reference source and no DecFIGS DWARF hints exist for this TU.
+// Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative. No DecFIGS DWARF
+// hints exist for this TU.
 //
 //   CPictureFYUV420::CPictureFYUV420  @0x82A7DBF8
 //   CPictureFYUV420::~CPictureFYUV420 @0x82A7DBF0

@@ -1,8 +1,8 @@
 // =====================================================================================
 // CWMVFARoutines -- frame-analysis helper routines for the WMV video encoder pipeline.
 //
-// Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative. No
-// reference source and no DecFIGS DWARF hints exist for this TU.
+// Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative. No DecFIGS DWARF
+// hints exist for this TU.
 //
 //   CWMVFARoutines::calcMean4x4     @0x82A46610   (bodied here)
 //   CWMVFARoutines::calcMean4x4x4   @0x82A46710   (bodied here)

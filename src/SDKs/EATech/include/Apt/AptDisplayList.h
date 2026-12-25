@@ -88,11 +88,10 @@ struct AptDisplayList
     // list. Body in AptDisplayList.cpp.
     void removeObject(AptCIH* pItem);
 
-    // removeObject(int) @0x82AFD150 -- remove the node placed at nRemovalDepth: findInst on
-    // this list's state, then removeObject of the match (the reference's
-    // AptDisplayList::removeObject(int nRemovalDepth), AptDisplayList.cpp:1895). ARTIST calls
-    // it out of line from AptMovie::doFrameControls' tag-4 arm, its only caller.
-    // Body in AptDisplayList.cpp.
+    // removeObject(int) @0x82AFD150 -- remove the node placed at nRemovalDepth: findInst on this
+    // list's state, then removeObject of the match (AptDisplayList::removeObject(int
+    // nRemovalDepth)). ARTIST calls it out of line from AptMovie::doFrameControls' tag-4 arm, its
+    // only caller. Body in AptDisplayList.cpp.
     void removeObject(int nRemovalDepth);
 
     // removeClonedObject @0x82AFD198 -- find the node at pSource's depth in this
@@ -113,11 +112,11 @@ struct AptDisplayList
     // button(4) character instance. Returns the OR of each ticked node's result.
     int tick(int nDepthLayerMask, uint8_t bUseDepthLayerMask);
 
-    // GeneralisedProcess @0x82AE01B0 -- the reference's static AptDisplayList::GeneralisedProcess(AptDisplayList* pDL,
-    // void* pVoid, AptAnimLevelE eAnimLevels, bool bUseDepthCompare) (AptDisplayList.h:104): run the generalised-process
-    // (deferred AS action / dirty-state) pass over every placed node of pDL, gated by the render-item depth layer when
-    // bUseDepthCompare. Returns the OR of each node's AptCIH::GeneralisedProcess result. ARTIST passes eAnimLevels -1
-    // (all levels) at its recursive call (0x82AD7678), so the parameter is an int here.
+    // GeneralisedProcess @0x82AE01B0 -- static AptDisplayList::GeneralisedProcess(AptDisplayList* pDL, void* pVoid,
+    // AptAnimLevelE eAnimLevels, bool bUseDepthCompare): run the generalised-process (deferred AS action / dirty-state)
+    // pass over every placed node of pDL, gated by the render-item depth layer when bUseDepthCompare. Returns the OR of
+    // each node's AptCIH::GeneralisedProcess result. ARTIST passes eAnimLevels -1 (all levels) at its recursive call
+    // (0x82AD7678), so the parameter is an int here.
     static uint32_t GeneralisedProcess(AptDisplayList* pDL, void* pVoid, int nAnimLevels, bool bUseDepthCompare);
 
     // ---- placement surface (bodies in AptDisplayList.cpp) ------------------
@@ -168,9 +167,9 @@ struct AptDisplayList
     AptCIH* placeObject(const AptPlaceObjectBody_t* pPlaceObject2, AptCIH* pParent);
 
     // placeObject(pseudo node) @0x82B0B080 -- place the character a pseudo display list node
-    // captured (the reference's placeObject(AptPseudoCIHT*, AptCIH* pParentSprite)): through
-    // placeObjectNCXForm with the node's snapshot, then stamp the placed node's created-on-frame
-    // from the snapshot. Body in AptDisplayList.cpp.
+    // captured (placeObject(AptPseudoCIHT*, AptCIH* pParentSprite)): through placeObjectNCXForm
+    // with the node's snapshot, then stamp the placed node's created-on-frame from the snapshot.
+    // Body in AptDisplayList.cpp.
     AptCIH* placeObject(AptPseudoCIH_t* pNewItem, AptCIH* pParentSprite);
 
     // placeObjectNCXForm @0x82B0AD28 -- placeObject with the colour supplied as a packed-ARGB
@@ -183,8 +182,7 @@ struct AptDisplayList
 
     // mergeState @0x82B0B438 -- reconcile this list against a source frame's pseudo display list,
     // walking both depth-ordered lists in lockstep (match -> merge/replace, lower source -> add,
-    // lower existing -> remove unless bJumpAhead). The reference's AptDisplayList::mergeState
-    // (AptDisplayList.cpp:2803); void as in ARTIST.
+    // lower existing -> remove unless bJumpAhead). AptDisplayList::mergeState; void as in ARTIST.
     void mergeState(AptPseudoDisplayList* pNewState, AptNativeHash* pOrigObject, bool bJumpAhead);
 };
 

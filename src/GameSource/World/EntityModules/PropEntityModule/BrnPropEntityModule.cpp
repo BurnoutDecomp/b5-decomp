@@ -204,13 +204,10 @@ namespace BrnWorld
     namespace
     {
         // The prop/part discriminator that rides the scene-entity id's 10-bit PART field.
-        // GROUND TRUTH: the the LegacySrc reference declares exactly this unnamed file-scope
-        // enum at references/LegacySrc/BrnEntityModuleUnity/GameSource/World/EntityModules/
-        // PropEntityModule/BrnPropEntityModule.cpp:41-44 (`enum { E_PROP = 0, E_PART = 1 };`)
-        // and uses E_PART as an EntityId part index at :894. The X360 bodies below emit the
-        // folded literals 0 and 1 only, so the *names* are the LegacySrc source's, the values
-        // are the asm's. Kept file-local (anonymous namespace) exactly as the original is
-        // file-local -- it must not leak into the class or another TU.
+        // GROUND TRUTH: this unnamed file-scope enum is `enum { E_PROP = 0, E_PART = 1 };`, and
+        // E_PART is used as an EntityId part index. The X360 bodies below emit the folded literals
+        // 0 and 1 only, so the values are the asm's. Kept file-local (anonymous namespace) exactly
+        // as the original is file-local -- it must not leak into the class or another TU.
         enum EPropScenePartField
         {
             E_PROP = 0,
@@ -374,12 +371,12 @@ static void _AssertRenderLayout()
     {
 // (fold: an identical definition of KU_REPLAY_PROP_SCENE_OWNER was dropped here -- this TU defines it once, above)
 
-        // The scene entity id's part field: 0 selects the whole prop, 1 selects a shed
-        // part (the LegacySrc file-local `{ E_PROP = 0, E_PART = 1 }`). This body only ever
-        // builds prop ids; the part sibling uses 1.
+        // The scene entity id's part field: 0 selects the whole prop, 1 selects a shed part (the
+        // file-local `{ E_PROP = 0, E_PART = 1 }`). This body only ever builds prop ids; the part
+        // sibling uses 1.
         const u32 KU_REPLAY_SCENE_PART_FIELD_PROP = 0u;
         // The part sibling builds PART ids: 1 (0x822DBAD4 `ori r15, r11, 1` on 0x22000000
-        // -> 0x22000001). LegacySrc file-local { E_PROP = 0, E_PART = 1 }.
+        // -> 0x22000001). File-local { E_PROP = 0, E_PART = 1 }.
         const u32 KU_REPLAY_SCENE_PART_FIELD_PART = 1u;
     }
 
@@ -670,9 +667,9 @@ static void _AssertRenderLayout()
     // ========================================================================
     bool PropEntityModule::Release()
     {
-        // The modules' resumable-stage switch (LegacySrc BrnTriggerEntityModule.cpp shape; ARTIST
-        // 0x822A92F8): a failed base Release breaks out to the shared `return false`, DONE owns the
-        // success tail, the default asserts (line 415) and falls out.
+        // The modules' resumable-stage switch (ARTIST 0x822A92F8): a failed base Release breaks out
+        // to the shared `return false`, DONE owns the success tail, the default asserts (line 415)
+        // and falls out.
         switch (meReleaseStage)
         {
             case E_RELEASESTAGE_START:
@@ -891,13 +888,12 @@ static void _AssertRenderLayout()
 // LeaveReplay 66 with no jump table. (The wave spec's section-6 count column said 32/36/45
 // and is unreliable -- reported to the conductor, not inherited here.)
 //
-// All three are X360-ONLY: the DecFIGS (Dec-2007 PS3) DWARF declares none of them, and
-// neither does the the LegacySrc reference -- both predate the prop replay path. That same
-// merge-window delta is why the members they walk (miReplayState, mbStreamingSettled,
-// muReplayPropsInScene, muReplayPartsInScene) are the header's X360-only block. Every
-// statement below is therefore grounded on the RAW ASSEMBLY of the three per-address
-// exports, never on the DWARF and never on Hex-Rays (which renders all three as `int`
-// blobs and gives LeaveReplay a phantom `int result` first parameter).
+// All three are X360-ONLY: the DecFIGS (Dec-2007 PS3) DWARF declares none of them -- it predates
+// the prop replay path. That same merge-window delta is why the members they walk (miReplayState,
+// mbStreamingSettled, muReplayPropsInScene, muReplayPartsInScene) are the header's X360-only block.
+// Every statement below is therefore grounded on the RAW ASSEMBLY of the three per-address exports,
+// never on the DWARF and never on Hex-Rays (which renders all three as `int` blobs and gives
+// LeaveReplay a phantom `int result` first parameter).
 //
 // ---- WHAT IS MEASURED vs WHAT IS INFERENCE -------------------------------------------
 // MEASURED (read off the asm listing, instruction by instruction):
@@ -913,8 +909,8 @@ static void _AssertRenderLayout()
 //   * that meStreamingMode's stored `2` is E_RESET_UNLOADING -- the asm stores the raw
 //     word 2; the enumerator name comes from the committed EPropStreamingMode in
 //     BrnPropEntityModule.h. Value-identical either way.
-//   * that the id's part field 0/1 is the LegacySrc file-local { E_PROP, E_PART } (see the
-//     enum below). The asm only shows the literals 0 and 1.
+//   * that the id's part field 0/1 is the file-local { E_PROP, E_PART } (see the enum below). The
+//     asm only shows the literals 0 and 1.
 //
 // ---- CONSOLE-LITERAL DISCIPLINE (gotcha 1) -------------------------------------------
 // Not one console byte offset appears in the code. Every one is reached by named member.
@@ -1563,13 +1559,12 @@ static void _AssertRenderLayout()
 // Declaration shapes are the DecFIGS DWARF ones already committed in
 // BrnPropEntityModule.h (:1538 / :1920).
 //
-// ⚠️ The the LegacySrc reference DOES contain a BreakPropIntoParts
-// (references/LegacySrc/BrnEntityModuleUnity/GameSource/World/EntityModules/
-//  PropEntityModule/BrnPropEntityModule.cpp:835) but it is a DIFFERENT, EARLIER function:
-// it takes a PropEntityInstance* rather than a PropEntityID, it walks the scene interface
-// itself (RemoveEntity / RemoveForCollision / RemoveVolumeInstance per collision volume)
-// instead of calling the cell-manager forwarders, and it builds part ids with
-// `lPartId.Set(entityIndex + partIndex + 1, E_PART)` rather than SetPartIndex. NOTHING from
+// ⚠️ This BreakPropIntoParts
+// takes a PropEntityID rather than a PropEntityInstance*, calls the cell-manager forwarders instead
+// of walking the scene interface
+// itself (RemoveEntity / RemoveForCollision / RemoveVolumeInstance per collision volume),
+// and builds part ids with
+// SetPartIndex rather than `lPartId.Set(entityIndex + partIndex + 1, E_PART)`. NOTHING from
 // that revision is used below; the shipped X360 body is the authority. Recorded so a later
 // reader does not "restore" the old shape.
 //
@@ -4160,8 +4155,8 @@ PropEntityModule::RenderPropAndCoronas(
 // GameSource/World/BrnEntityTypes.h names E_ENTITYTYPE_FIRST_REPLAY_TYPE = 32 and
 // E_ENTITYTYPE_REPLAY_RACECAR = 33, and 34 collides with E_ENTITYTYPE_COUNT = 34. The
 // literal stands with its citation, in the SAME spelling round-1 group 1 already committed
-// at PropEntityModule_wQ_01.cpp:90-91. The part-field values 0 (prop) / 1 (part) are the
-// LegacySrc file-local `{ E_PROP = 0, E_PART = 1 }`.
+// at PropEntityModule_wQ_01.cpp:90-91. The part-field values 0 (prop) / 1 (part) are the file-local
+// `{ E_PROP = 0, E_PART = 1 }`.
 //
 // ---------------------------------------------------------------------------
 // CONSOLE-OFFSET DISCIPLINE (gotcha 1)

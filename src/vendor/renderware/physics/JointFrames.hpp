@@ -20,10 +20,8 @@
 // LAYOUT + SIGNATURES: DWARF-authoritative (references/DecFIGS/dwarfdump/
 // SDKs/EATech/include/cmn/rw/physics/jointframes.h -- setters :136/:144/:152,
 // members :166-170: mQuatA +0x00, mPosA +0x10, mQuatB +0x20, mPosB +0x30,
-// mQuatL +0x40; 0x50 bytes, 16-aligned). The Quaternion overloads / getters /
-// position setters were fully inlined away by the console build -- declared
-// and defined inline from the LegacySrc rwpcore.h originals for
-// vocabulary.
+// mQuatL +0x40; 0x50 bytes, 16-aligned). The Quaternion overloads / getters / position setters were
+// fully inlined away by the console build -- declared and defined inline for vocabulary.
 //
 // NAMESPACE-GROW NOTE: rw::math::vpu::Quaternion USED to be defined here, with
 // a note saying "move it to the vendor rw/math/vpu/types.h on the next grow of
@@ -156,8 +154,8 @@ namespace physics
         void SetParentAngularFrame(const rw::math::vpu::Matrix33& m) { mQuatB = rw::math::vpu::QuaternionFromMatrix33(m); }   // @ 0x8259B728
         void SetParentLinearFrame(const rw::math::vpu::Matrix33& m)  { mQuatL = rw::math::vpu::QuaternionFromMatrix33(m); }   // @ 0x8259B8D0
 
-        // Inline-only siblings (LegacySrc rwpcore.h originals; no X360
-        // standalone symbol -- fully inlined away by the console build):
+        // Inline-only siblings (no X360 standalone symbol -- fully inlined away by the console
+        // build):
         void SetChildAngularFrame(const rw::math::vpu::Quaternion& q)  { mQuatA = q; }
         void SetParentAngularFrame(const rw::math::vpu::Quaternion& q) { mQuatB = q; }
         void SetParentLinearFrame(const rw::math::vpu::Quaternion& q)  { mQuatL = q; }

@@ -2,7 +2,7 @@
 // rw::audio::core::HighPassIir2 -- 2nd-order high-pass biquad shape.
 //
 // EARenderWare "rwaudio". Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm
-// is authoritative. No LegacySrc reference source and no DecFIGS DWARF exist. Bodies are
+// is authoritative. No DecFIGS DWARF exists. Bodies are
 // store-for-store translations of:
 //   GetPlugInDescRunTime        @0x82B978B0
 //   CreateInstance              @0x82BA2E40  (phase-E callback wave; dossier re-exported)

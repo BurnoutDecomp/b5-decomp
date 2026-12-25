@@ -8,11 +8,10 @@
 // 0x82BBBBE0, TriangleKDTreeProcedural::Fixup 0x82BB1168 and ClusteredMesh::Fixup 0x82BB31B8 all load
 // `lwz r11, 0x90(r4)`).
 //
-// Layout (32-bit big-endian). DWARF's dump prints ArenaIterator over RefixContextImpl alone, which would put
-// `offset` at +0x84; ARTIST reads it at +0x90, the 12 bytes of the FixupContextImpl base that LegacySrc rw/core/arena/
-// arena.h:933 lists first (`class ArenaIterator : public FixupContextImpl, public RefixContextImpl`; members
-// arena.h:712-770 / :771-830 / :1081-1082). The class is viewed only up to `offset`: nothing in the game builds an
-// ArenaIterator (the two resource types hand the fix-ups a zeroed byte block of their own, DWARF
+// Layout (32-bit big-endian). DWARF's dump prints ArenaIterator over RefixContextImpl alone, which would put `offset`
+// at +0x84; ARTIST reads it at +0x90, the 12 bytes of the FixupContextImpl base listed first (`class ArenaIterator :
+// public FixupContextImpl, public RefixContextImpl`). The class is viewed only up to `offset`: nothing in the game
+// builds an ArenaIterator (the two resource types hand the fix-ups a zeroed byte block of their own, DWARF
 // CgsKdTreeResourceType.cpp:338 mau8FakeIter), so the private tail is not declared.
 
 #include "types.hpp"
@@ -36,7 +35,7 @@ namespace arena
 {
 struct Arena;
 
-// arena.h:280 / :293 (LegacySrc rw/core/arena/arena.h:280 / :293).
+// arena.h:280 / :293.
 typedef u32 (*RwWriteCB)(void* ptr, u32 size, u32 prePad);
 typedef u32 (*RwWriteCBWithData)(void* ptr, u32 size, u32 prePad, void* data);
 

@@ -1,9 +1,8 @@
 #include "GameSource/Replays/Serialisers/BrnReplaySoundSerialiserStaticLayout.h"
 
 // BrnReplays::SoundSerialiserStaticLayout, reconstructed from BURNOUT_X360_ARTIST.XEX.
-// The sound module's replay static-layout block. Only Construct() is recovered
-// (a boot-trace TU: no DWARF, no LegacySrc source). Called by
-// BrnSound::Module::SoundLogicModule::Update.
+// The sound module's replay static-layout block. Only Construct() is recovered (a boot-trace TU: no
+// DWARF). Called by BrnSound::Module::SoundLogicModule::Update.
 //
 //   Construct @ 0x826ADDA8
 //

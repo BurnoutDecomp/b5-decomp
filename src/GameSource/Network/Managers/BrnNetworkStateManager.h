@@ -36,12 +36,11 @@
 // absolutely and the pointer-free run from meState onward is pinned relative to meState
 // (see _AssertLayout). Members are always reached by name.
 //
-// EState: the console build carries one more state than the reference declaration, a
-// team-selection wait inserted at 11 (UpdateLaunching enters it after starting team
-// selection; TeamSelectionFinishedCallback leaves it for E_STATE_WAIT_CAR_SELECT), so every
-// later value is one higher. E_STATE_COUNT (23) doubles as the idle / limbo state: Construct,
-// Prepare, Release and Destruct all store it, Update has a dedicated arm for it, and the
-// auto-login flow tests meState against it (IsIdle).
+// EState: the console build carries a team-selection wait state inserted at 11 (UpdateLaunching
+// enters it after starting team selection; TeamSelectionFinishedCallback leaves it for
+// E_STATE_WAIT_CAR_SELECT), so every later value is one higher. E_STATE_COUNT (23) doubles as the
+// idle / limbo state: Construct, Prepare, Release and Destruct all store it, Update has a dedicated
+// arm for it, and the auto-login flow tests meState against it (IsIdle).
 // ===================================================================================
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"
@@ -107,8 +106,8 @@ namespace BrnNetwork
             E_STATE_WAIT_SUSPENSION                   = 8,
             E_STATE_WAIT_SUSPENSION_LEAVING_GAME      = 9,
             E_STATE_WAIT_POST_ROUND                   = 10,
-            // FLAG: name not attested (the reference enum predates this state); role from
-            // UpdateLaunching / TeamSelectionFinishedCallback / Update's no-op arm.
+            // FLAG: name not attested; role from UpdateLaunching / TeamSelectionFinishedCallback /
+            // Update's no-op arm.
             E_STATE_WAIT_TEAM_SELECTION               = 11,
             E_STATE_WAIT_CAR_SELECT                   = 12,
             E_STATE_WAIT_MODIFY_GAME                  = 13,
@@ -130,8 +129,8 @@ namespace BrnNetwork
         {
             CgsID mCarModelId;        // +0x00
             CgsID mWheelModelId;      // +0x08
-            // FLAG: member absent from the reference declaration; it caches the action's
-            // deform amount (Update sets a player-params flag when it is >= 0.85).
+            // FLAG: this member caches the action's deform amount (Update sets a player-params flag
+            // when it is >= 0.85).
             f32   mfDeformAmount;     // +0x10
             bool  mbValid;            // +0x14
         };

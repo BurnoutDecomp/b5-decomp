@@ -89,9 +89,9 @@ namespace physics
         // slot, so the console emits a plain `stw`; RigidBody's flag shares a word with its
         // state and therefore compiles to `ori 8` / `clrlwi ...,29`. Copying that shape into
         // this class would clobber three unrelated bits.
-        // DWARF joint.h:112 `void Initialize(RigidBody *, RigidBody *, JointFrames *, JointLimits *)` (LegacySrc rwpcore.h:2937):
-        // the payload and both bodies in this order, then the spy flag cleared. ARTIST's AddJoint 0x82BC3D90 expands it
-        // (0x82BC3DF0..0x82BC3E00: stw r6,0 / r7,4 / r4,0x14 / r5,0x10 / r8,0x1C), the parent into m_bodyB.
+        // DWARF joint.h:112 `void Initialize(RigidBody *, RigidBody *, JointFrames *, JointLimits *)`: the payload and both
+        // bodies in this order, then the spy flag cleared. ARTIST's AddJoint 0x82BC3D90 expands it (0x82BC3DF0..0x82BC3E00: stw
+        // r6,0 / r7,4 / r4,0x14 / r5,0x10 / r8,0x1C), the parent into m_bodyB.
         void Initialize(RigidBody* lpParent, RigidBody* lpChild, JointFrames* lpFrames, JointLimits* lpLimits)
         {
             m_skel  = lpFrames;

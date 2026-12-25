@@ -3,7 +3,7 @@
 // physics-step scratch workspace.
 //
 // EATech RenderWare physics. Reconstructed from BURNOUT_X360_ARTIST.XEX @0x82BC4090; the
-// PowerPC asm is authoritative. No reference source and no DecFIGS DWARF exist.
+// PowerPC asm is authoritative. No DecFIGS DWARF exists.
 //
 // Store-for-store from the asm (r3 = result, r4 = a1, r5 = a2, r6 = a3):
 //

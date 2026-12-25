@@ -453,8 +453,8 @@ AptValue* AptCIHNativeFunctionHelper::sMethod_removeTextField(AptValue* pContext
 // ===========================================================================
 AptValue* AptCIHNativeFunctionHelper::sMethod_duplicateMovieClip(AptValue* pContext, int nArgCount)
 {
-    // The reference body (AptCIH.cpp:993) reads the three operands in order -- name, depth, optional init object --
-    // and converts the depth afterwards (ARTIST 0x82B0DF1C..0x82B0DF3C).
+    // Reads the three operands in order -- name, depth, optional init object -- and converts the depth afterwards
+    // (ARTIST 0x82B0DF1C..0x82B0DF3C).
     AptValue* pTarget = gAptActionInterpreter.stackAt(0);                    // arg 0: new name
     AptValue* pDepth = gAptActionInterpreter.stackAt(1);                     // arg 1: AS depth
     AptValue* pInitObject = (nArgCount >= 3) ? gAptActionInterpreter.stackAt(2) : 0;   // arg 2: optional init object
@@ -477,8 +477,8 @@ AptValue* AptCIHNativeFunctionHelper::sMethod_loadVariables(AptValue* pContext, 
 {
     if (nArgCount > 0)
     {
-        // The reference Apt source reads the argument first (AptValue *pUrl = stackAt(0)) and then builds the string:
-        // ARTIST loads the stack slot (0x82B09C54 lwz r3,-4(r10)) before it stores the empty sentinel (0x82B09C58).
+        // The argument is read first (AptValue *pUrl = stackAt(0)) and then the string is built: ARTIST loads the
+        // stack slot (0x82B09C54 lwz r3,-4(r10)) before it stores the empty sentinel (0x82B09C58).
         AptValue* pUrl = gAptActionInterpreter.stackAt(0);
         EAStringC strURL;                                                     // the X360 &unk_82F72FF8 empty sentinel
         pUrl->toString(&strURL);                                 // arg 0 -> the URL
@@ -549,8 +549,8 @@ AptValue* AptCIHNativeFunctionHelper::sMethod_hitTest(AptValue* pContext, int nA
 // ===========================================================================
 AptValue* AptCIHNativeFunctionHelper::sMethod_localToGlobal(AptValue* pContext, int nArgCount)
 {
-    // ARTIST's body (0x82AF5CE8) is the reference's (AptCIH.cpp:587) without its ContainsNativeHashVirtual and null
-    // tests: the point's hash is read at the value's +8, and both keys are looked up unconditionally.
+    // ARTIST's body (0x82AF5CE8) has no ContainsNativeHashVirtual or null tests: the point's hash is read at the
+    // value's +8, and both keys are looked up unconditionally.
     if (nArgCount == 0)
         return gpUndefinedValue;
 
@@ -824,8 +824,8 @@ AptValue* AptCIHNativeFunctionHelper::sMethod_createEmptyMovieClip(AptValue* pCo
 
     AptCIH* const pSourceCIH = static_cast<AptCIH*>(pContext);
 
-    // The reference tests the character through the accessor (AptCIH.cpp:1554, signed compare at
-    // 0x82B0BCB4) and returns undefined when the receiver has none.
+    // Tests the character through the accessor (signed compare at 0x82B0BCB4) and returns undefined
+    // when the receiver has none.
     const AptCharacter* const pMCCharacter = pSourceCIH->GetCharacterInst()->GetCharacterConst();
     if (!pMCCharacter)
         return gpUndefinedValue;
@@ -838,8 +838,8 @@ AptValue* AptCIHNativeFunctionHelper::sMethod_createEmptyMovieClip(AptValue* pCo
         0, AptCharacterHelper::spDefaultMovieCharacter,
         nDepth + 0x4000, &lName, 0);
 
-    // The reference flags the new clip created-dynamically (AptCIH.cpp:1567). ARTIST tests only the
-    // type (0x82B0BD08..0x82B0BD38, no null test of the result) and returns the node.
+    // The new clip is flagged created-dynamically. ARTIST tests only the type
+    // (0x82B0BD08..0x82B0BD38, no null test of the result) and returns the node.
     if (pNewInst->isCIH())
         pNewInst->GetSpriteInstBase()->SetCreatedDynamic(true);
 
@@ -855,7 +855,6 @@ AptValue* AptCIHNativeFunctionHelper::sMethod_createEmptyMovieClip(AptValue* pCo
 // ===========================================================================
 AptValue* AptCIHNativeFunctionHelper::sMethod_attachMovie(AptValue* pContext, int nArgCount)
 {
-    // Statement order of the reference (AptCIH.cpp:787).
     AptValue* const pLibName = gAptActionInterpreter.stackAt(0);
     AptValue* const pNewName = gAptActionInterpreter.stackAt(1);
     AptValue* const pDepth   = gAptActionInterpreter.stackAt(2);

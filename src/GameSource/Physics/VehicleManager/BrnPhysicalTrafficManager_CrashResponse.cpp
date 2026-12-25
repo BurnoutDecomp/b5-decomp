@@ -11,7 +11,6 @@
 //   PhysicalTrafficManager::TestForNearMissFreakOut    @0x82637A30 (148)
 //   PhysicalTrafficManager::PhysicallyCrashTrafficCar  @0x825CAC10 ( 42)
 //
-// No LegacySrc source for any of these (the reference has no physics-side PhysicalTrafficManager).
 // ARTIST pseudocode + asm; DecFIGS DWARF for declaration shape.
 //
 // THE STATE MACHINE, read off the three state stores:

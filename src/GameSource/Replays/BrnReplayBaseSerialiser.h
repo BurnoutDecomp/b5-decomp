@@ -296,11 +296,10 @@ namespace BrnReplays
         void* GetStaticBufferPtr() const            { return mpStaticBuffer; }
 
     protected:
-        // SetMode @ 0x8264B0F8. Private in the reference; protected here so the embed
-        // check and (future) construction path can drive the mode while it stays
-        // off the public surface. The replay module drives every serialiser's mode
-        // (ReplayModule::UpdateRestoring_PostSim calls it directly, and reads
-        // mbDataRestored, which has no getter).
+        // SetMode @ 0x8264B0F8. Private; protected here so the embed check and (future)
+        // construction path can drive the mode while it stays off the public surface. The replay
+        // module drives every serialiser's mode (ReplayModule::UpdateRestoring_PostSim calls it
+        // directly, and reads mbDataRestored, which has no getter).
         friend class ReplayModule;
         // PreUpdateRecord (ARTIST 0x8264BD08) copies the serialiser's members straight into the overlay record:
         // its meId load at 0x8264BFA8 carries no GetId() assert (RegisterSerialiser's inlined GetId does), so the
@@ -359,8 +358,8 @@ namespace BrnReplays
         // @0x5A, and PropEntitySerialiser::mbPreviousFrameInitialized is already at +0x5C, so
         // this is a fourth bool squeezed into the base's tail: a merge-window delta).
         //
-        // ⚠️ THE NAME IS DESCRIPTIVE ONLY. No symbol, assert string, DWARF entry or LegacySrc
-        // source attests it. It is named for the ONE effect both of its readers have.
+        // ⚠️ THE NAME IS DESCRIPTIVE ONLY. No symbol, assert string or DWARF entry attests it. It
+        // is named for the ONE effect both of its readers have.
         //
         // WHAT IS MEASURED (all of it by me, wave Q round 2, from the ARTIST image):
         //   * ONE WRITER, and it is not "none". BaseSerialiser::Construct @0x8264C280 does

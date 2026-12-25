@@ -15,9 +15,8 @@
 //                           (bounded name copy + used flag), the two current-reel
 //                           indices, and trailing playback seconds remaining.
 //
-// The X360 build uses SIX reels (the index guards fire on `index >= 6`, the copy
-// loop runs six times); the reference PS3 DWARF declares five. X360 asm is the
-// authoritative layout here.
+// The X360 build uses SIX reels (the index guards fire on `index >= 6`, the copy loop runs six
+// times); the PS3 DWARF declares five. X360 asm is the authoritative layout here.
 
 namespace BrnReplays
 {

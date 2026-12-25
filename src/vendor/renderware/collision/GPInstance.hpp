@@ -14,12 +14,9 @@
 // axis (SAT) family, the rim-candidate helpers and the batch kernels.
 //
 // SHAPE AUTHORITY: the DecFIGS DWARF (references/DecFIGS/dwarfdump/SDKs/EATech/
-// include/cmn/rw/collision/volume.h + primitivepairquery.h) and the LegacySrc
-// vendor header (references/LegacySrc/BrnEntityModuleUnity/EARenderWare/stable/
-// platform/include/native/ps3-ppu-gcc/rwccore.h:1011-3021) agree on every type
-// and member name below; every OFFSET is X360-asm-attested by this wave's
-// bodies (GPInstanceBatchIntersect{1xN,Nx1}, PrimitiveBatchIntersect,
-// ComputeContactPoints, FindBestSeparatingDirection + _FindCandidates,
+// include/cmn/rw/collision/volume.h + primitivepairquery.h) for every type and member name below;
+// every OFFSET is X360-asm-attested by this wave's bodies (GPInstanceBatchIntersect{1xN,Nx1},
+// PrimitiveBatchIntersect, ComputeContactPoints, FindBestSeparatingDirection + _FindCandidates,
 // FindBestSeparatingDirectionBoxBox, AddRimTo*Candidates).
 //
 // X360 DELTA vs the PS3 DWARF: on PS3 the per-type callbacks live in the
@@ -125,10 +122,9 @@ struct GPInstance
     };
 
     // ------------------------------------------------------------------------
-    // rw::collision::GPInstance::ContactPoints -- the pair-contact result
-    // ComputeContactPoints fills (DWARF volume.h:501; the LegacySrc header
-    // carries 8 pairs, the DWARF/X360 shape is 16 -- ComputeContactPoints'
-    // point loop writes pairs at +0x30 + 0x20*i with the count at +0x10).
+    // rw::collision::GPInstance::ContactPoints -- the pair-contact result ComputeContactPoints
+    // fills (DWARF volume.h:501; the DWARF/X360 shape is 16 pairs -- ComputeContactPoints' point
+    // loop writes pairs at +0x30 + 0x20*i with the count at +0x10).
     // ------------------------------------------------------------------------
     struct ContactPoints
     {
@@ -584,8 +580,7 @@ rw::math::vpu::VecFloat FindBestSeparatingDirVolCyl(rw::math::vpu::Vector3& arBe
                                 const GPInstance& arGPOther, const GPInstance& arGPCylinder);
 
 // ---------------------------------------------------------------------------
-// Cylinder-rim SAT candidate helpers (X360-era additions; no LegacySrc
-// canonical declarations -- names are the ledger's).
+// Cylinder-rim SAT candidate helpers (X360-era additions; names are the ledger's).
 // ---------------------------------------------------------------------------
 
 // @ 0x82BB53F8 -- candidate separating direction between a cylinder rim

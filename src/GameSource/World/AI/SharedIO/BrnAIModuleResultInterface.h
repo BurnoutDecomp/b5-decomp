@@ -46,7 +46,7 @@ namespace BrnAI
 
             // Header-inline: ARTIST keeps no out-of-line copy (ResetOnTrackManager::ProcessResetOnTrackRequest
             // 0x8279A0A0 / 0x8279A130 builds it on its stack; the scheduler puts the speed store first).
-            // Assignment order as LegacySrc BrnAIModuleResultInterface.h:170-174 (same bytes as speed-first).
+            // Assignment order gives the same bytes as speed-first.
             void Construct(State leState,
                            EGlobalRaceCarIndex leGlobalRaceCarIndex,
                            f32 lfResetSpeed,

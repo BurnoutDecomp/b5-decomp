@@ -40,9 +40,9 @@ static inline AptString* GetStringOperand(const AptValue* pValue)
     return static_cast<AptString*>(static_cast<const AptStringObject*>(pValue)->GetBoxedString());
 }
 
-// The reference body (AptValue.cpp:709) asserts isString() and then picks the value itself (AptVFT_StringValue) or the
-// boxed string, with no null arm: ARTIST expands it in AptActionInterpreter::valueToObject (0x82B08058..0x82B08060,
-// `cmpwi r10,1 ; beq ; lwz r31,0x20(r31)`).
+// The body asserts isString() and then picks the value itself (AptVFT_StringValue) or the boxed string, with no null
+// arm: ARTIST expands it in AptActionInterpreter::valueToObject (0x82B08058..0x82B08060, `cmpwi r10,1 ; beq ; lwz
+// r31,0x20(r31)`).
 AptString* AptValue::c_string() const
 {
     return GetStringOperand(this);

@@ -36,8 +36,8 @@
 #include "GameSource/World/EntityModules/RaceCarEntityModule/Boost/BrnBoostType.h" // BrnWorld::EBoostType
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleEvents.h"           // BrnPhysics::Vehicle::RaceCarState (complete)
 #include "rw/core/base/ostypes.h"                                   // RwRGBAReal (complete 16-byte)
-// LegacySrc: BrnRaceCar.h > BrnAIModuleIO.h > BrnTrafficAIInterfaces.h > BrnTrafficVehicle.h. ARTIST runs the triangle tolerance, the traffic
-// tweak constants and KF_VEHICLE_UPDATE_MATRIX_OLD_UP_FACTOR last (0x82CD0244..0x82CD0290).
+// BrnRaceCar.h > BrnAIModuleIO.h > BrnTrafficAIInterfaces.h > BrnTrafficVehicle.h. ARTIST runs the triangle tolerance, the traffic tweak
+// constants and KF_VEHICLE_UPDATE_MATRIX_OLD_UP_FACTOR last (0x82CD0244..0x82CD0290).
 #include "GameShared/GameClasses/Geometric/Primitives/CgsTriangle4.h"
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficVehicle.h"
 #define KAC_BRN_RACE_CAR_ENTITY_MODULE_OUTPUT_INTERFACE_ASSERT_FILE "..\\..\\..\\GameSource\\World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleOutputInterface.h"  // ARTIST filename 0x82003360
@@ -1311,9 +1311,8 @@ inline void RCEntityGlobalRaceCarOutputInterface::SetRaceCarData(
     CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_INVALID, "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_INVALID", KAC_BRN_RACE_CAR_ENTITY_MODULE_OUTPUT_INTERFACE_ASSERT_FILE, 1395);
     CGS_ASSERT_AT(leActiveRaceCarIndex <  E_ACTIVE_RACE_CAR_INDEX_COUNT,   "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", KAC_BRN_RACE_CAR_ENTITY_MODULE_OUTPUT_INTERFACE_ASSERT_FILE, 1396);
 
-    // Indexed by the enum itself and the ids stored before the world region, as in the
-    // reference body (LegacySrc BrnRaceCarEntityModuleOutputInterface.h:913..921): ARTIST
-    // stores lRivalId/lCarModelId (stdx 0x822B424C/58) before lWorldRegion (0x822B426C).
+    // Indexed by the enum itself and the ids stored before the world region: ARTIST stores
+    // lRivalId/lCarModelId (stdx 0x822B424C/58) before lWorldRegion (0x822B426C).
     maRaceCarPositions[leGlobalRaceCarIndex]      = lPosition;            // 16*idx          @+0
     maRaceCarAts[leGlobalRaceCarIndex]            = lAt;                  // 16*(idx+35)     @+0x230
     maRivalIds[leGlobalRaceCarIndex]              = lRivalId;             // 8*(idx+175)     @+0x578

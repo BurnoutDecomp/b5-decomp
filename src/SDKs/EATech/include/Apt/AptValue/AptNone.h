@@ -3,12 +3,10 @@
 // ===========================================================================
 // EATech Apt -- AptNone: the ActionScript "undefined" / none value.
 //
-// SHAPE verbatim from the LegacySrc reference + the X360 ARTIST
-// constructor (AptNone::AptNone @0x82AE62C8). Like AptBoolean it is NOT recycled:
-// the runtime brings up a single pinned singleton (constructed once from
-// AptValueInitialize), so it carries a pinned MAX_REFCOUNT and -- uniquely among
-// the value types -- it is marked NOT-defined (setIsDefined(0)), which is what
-// makes it the AS "undefined" value.
+// SHAPE from the X360 ARTIST constructor (AptNone::AptNone @0x82AE62C8). Like AptBoolean it is NOT
+// recycled: the runtime brings up a single pinned singleton (constructed once from
+// AptValueInitialize), so it carries a pinned MAX_REFCOUNT and -- uniquely among the value types --
+// it is marked NOT-defined (setIsDefined(0)), which is what makes it the AS "undefined" value.
 //
 // GC vs non-GC: the X360 ledger attests only AptNone::AptNone and AptNone's
 // compiler-emitted vector-deleting-destructor for this class -- it owns NO

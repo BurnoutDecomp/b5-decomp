@@ -65,11 +65,10 @@ namespace EnvironmentSettings
     //   lKeyLightDir -- the direction the key light TRAVELS (sun -> scene); each tap receives its
     //   negation as ComputeSkyColour's lSunDir.
     //
-    // Parameter names follow LegacySrc (references/LegacySrc/BrnEntityModuleUnity/SharedClasses/
-    // World/BrnEnvironmentUtil.h, which declares this exact eleven-parameter form); the shape is
-    // DWARF-attested (references/DecFIGS/dwarfdump/SharedClasses/World/BrnEnvironmentUtil.cpp,
-    // source line 100). LegacySrc spells the out-parameters `Vector3::OutParam`; the PC vendor
-    // types.h carries no such typedef, so they are spelled as its expansion, Vector3&.
+    // The shape is DWARF-attested
+    // (references/DecFIGS/dwarfdump/SharedClasses/World/BrnEnvironmentUtil.cpp, source line 100).
+    // The PC vendor types.h carries no `Vector3::OutParam` typedef, so the out-parameters are
+    // spelled as its expansion, Vector3&.
     //
     // [FLAG UNREACHABLE IN THE RETAIL FLOW] The sole caller,
     // EnvironmentManager::GenerateShaderConstants @0x827D0098, calls this only when
@@ -97,8 +96,7 @@ namespace EnvironmentSettings
     // and RenderToEnvironmentMap :728) hands Im3dSkyDome::SetConstants exactly these five inputs, in
     // this order -- GetTopColourDrk() / GetHorColourPow() / GetSunColourPow() / GetHorBleedSclPow()
     // plus GetKeyLightDirection() -- so the CPU-side irradiance rig and the drawn dome agree by
-    // construction. Parameter names follow LegacySrc (references/LegacySrc/BrnEntityModuleUnity/
-    // SharedClasses/World/BrnEnvironmentUtil.h); the shape is DWARF-attested
+    // construction. The shape is DWARF-attested
     // (references/DecFIGS/dwarfdump/SharedClasses/World/BrnEnvironmentUtil.cpp, source line 50:
     // `Vector3 ComputeSkyColour(Vector4, Vector4, Vector4, Vector3, Vector3, Vector3)`).
     //

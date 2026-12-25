@@ -17,7 +17,7 @@
 // shape: AptValueWithHash base + a single +0x1C field, not an AptObject -- it has
 // no mClassFlags word; its +0x1C is the super-constructor pointer.)
 //
-// SHAPE: no LegacySrc / DecFIGS header is in scope for this class, so the LAYOUT
+// SHAPE: no DecFIGS header is in scope for this class, so the LAYOUT
 // is recovered from the X360 ARTIST.XEX:
 //     AptPrototype::AptPrototype                  @ 0x82AEFEF0
 //     AptPrototype::~AptPrototype                 @ 0x82AEFFA0

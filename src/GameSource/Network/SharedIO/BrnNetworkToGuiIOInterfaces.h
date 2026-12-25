@@ -10,8 +10,8 @@
 //
 // The console has no out-of-line body for any of the methods below; they are header
 // inlines folded into their callers (OutputBuffer::Construct, the LiveRevengeManager
-// display paths, BrnGameModule::TranslateNetworkInterfaceToGuiEvents). Declared here with
-// the reference shapes; Construct, Clear and AddLiveRevengeUpdate are bodied inline.
+// display paths, BrnGameModule::TranslateNetworkInterfaceToGuiEvents). Declared here; Construct,
+// Clear and AddLiveRevengeUpdate are bodied inline.
 // ===================================================================================
 #pragma once
 

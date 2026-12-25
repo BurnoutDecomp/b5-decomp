@@ -6,7 +6,7 @@
 // whose drawn height pulses/wobbles each frame, driven by a per-frame timer fed
 // through the fixed-point ICE Sin.
 //
-// RECONSTRUCTION (from the X360 asm; no LegacySrc source, no ICEWidgetLogo DWARF):
+// RECONSTRUCTION (from the X360 asm; no ICEWidgetLogo DWARF):
 //
 //   * ANIMATION PHASE -- the asm reads the timer at this+8 and turns it into a
 //     radians angle, then a u16 ICE::Angle:

@@ -1,10 +1,9 @@
 #pragma once
 
 // Canonical RenderWare SDK home for the global C-API colour type RwRGBAReal
-// (EARenderWare rwcore, rw/core/base/ostypes.h:846-857). Reconstructed from
-// BURNOUT_X360_ARTIST.XEX with the public-header names locked from the LegacySrc reference
-// (platform/include/native/ps3-ppu-gcc/rw/core/base/ostypes.h:956-969) and the DecFIGS
-// DWARF (SDKs/EATech/include/cmn/rw/core/base/ostypes.h:846-857).
+// (EARenderWare rwcore, rw/core/base/ostypes.h:846-857). Reconstructed from BURNOUT_X360_ARTIST.XEX
+// with the public-header names locked from the DecFIGS DWARF
+// (SDKs/EATech/include/cmn/rw/core/base/ostypes.h:846-857).
 //
 // This is the legacy RW3.x global C type (struct tag RwRGBARealTag + typedef), distinct
 // from the RW4 rw::RGBA in rwcore_structs.h (that is a 4-byte packed integer

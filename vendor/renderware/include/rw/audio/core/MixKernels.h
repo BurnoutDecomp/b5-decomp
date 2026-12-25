@@ -5,12 +5,10 @@
 // rwaudio Process graph plug-ins (Gain, GainFader, Send, Rechannel, SubMix, Dac,
 // MatrixPanner, Pan2D/Pan2D1, the MP3 decoders) drive their per-frame work through.
 //
-// EARenderWare "rwaudio" (SDK package rwaudiocore 2.11.00 -- the LegacySrc reference carries
-// the package's public headers; these kernels live in the library's private channel
-// translation unit, which is NOT in the reference, so every body is reconstructed from
-// BURNOUT_X360_ARTIST.XEX asm). Constants that ARE in the reference headers and match the
-// asm: MIXER_FRAME_SIZE == 256, GAIN_DECLICK_FRAME_SIZE == 64, MAX_CHANNELS == 6
-// (rw/audio/core/base.h, channel.h).
+// EARenderWare "rwaudio" (SDK package rwaudiocore 2.11.00; these kernels live in the library's
+// private channel translation unit, so every body is reconstructed from BURNOUT_X360_ARTIST.XEX
+// asm). Constants that match the asm: MIXER_FRAME_SIZE == 256, GAIN_DECLICK_FRAME_SIZE == 64,
+// MAX_CHANNELS == 6 (rw/audio/core/base.h, channel.h).
 //
 // The X360 bodies of CopyWithGain / CopyWithGainRamp / MixWithGain / MixWithGainRamp /
 // ScaleSamples are VMX128 block kernels (lvx128/vmulfp128/vmaddfp/stvx128 over 32-float

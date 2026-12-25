@@ -34,10 +34,9 @@ class BitGetter
 public:
     // @ 0x82680460 -- read `numBits` bits (MSB-first) starting at the current cursor,
     // advance the cursor by `numBits`, and return them right-justified. numBits==0 -> 0.
-    // Header-inline like its neighbours: the X360 audio MAP lists it as an inline COMDAT,
-    // DecFIGS emits its body (four unsigned locals) in the BrnSoundUnity compile unit, and
-    // ARTIST's only copy, 0x82680460, sits in the game's sound code; the reference header
-    // (bitgetter.h:46) defines it in the class.
+    // Header-inline like its neighbours: the X360 audio MAP lists it as an inline COMDAT, DecFIGS
+    // emits its body (four unsigned locals) in the BrnSoundUnity compile unit, and ARTIST's only
+    // copy, 0x82680460, sits in the game's sound code.
     u32 GetBits(u32 numBits)
     {
         u32 val = 0;

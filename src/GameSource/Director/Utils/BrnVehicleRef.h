@@ -15,18 +15,17 @@
 // BrnVehicleRef.cpp, which should now #include this header instead of redeclaring the
 // struct) and for its EType enum.
 //
-// The EType enumerator set is recovered from the PS3 DecFIGS DWARF and independently
-//   confirmed by the LegacySrc BrnEntityModuleUnity reference header (identical names +
-//   values). The X360 target seeds slot 0 (player) and 1 (race car); the remaining
-//   enumerators (RACE_CAR_NEAREST_PLAYER, TRAFFIC_VEHICLE) complete the set.
+// The EType enumerator set is recovered from the PS3 DecFIGS DWARF. The X360 target seeds slot 0
+//   (player) and 1 (race car); the remaining enumerators (RACE_CAR_NEAREST_PLAYER, TRAFFIC_VEHICLE)
+//   complete the set.
 // ============================================================================
 
 namespace BrnDirector
 {
     struct VehicleRef
     {
-        // Enumerator names from PS3 DecFIGS DWARF + LegacySrc reference header (Get()/Set()
-        // switch over these). X360 seeds E_PLAYER_CAR (0) and E_RACE_CAR (1).
+        // Enumerator names from PS3 DecFIGS DWARF (Get()/Set() switch over these). X360 seeds
+        // E_PLAYER_CAR (0) and E_RACE_CAR (1).
         enum EType
         {
             E_PLAYER_CAR              = 0,
@@ -163,8 +162,8 @@ namespace BrnDirector
         // site as the four stores Set's E_PLAYER_CAR case makes (@0x8252D838..0x8252D850), e.g. the
         // tail of BehaviourBystanderCam::Construct (@0x82243C68..0x82243C74: +0xC = 1, +0 = 0,
         // +8 = 0, +4 = -1).
-        // Statement order from LegacySrc BrnVehicleRef.h:196 (mbSet first): ARTIST's register
-        // choice for the shared 1 / 0 constants follows it (ArbStatePostEvent::Prepare 0x8226E2EC..F4).
+        // Statement order (mbSet first): ARTIST's register choice for the shared 1 / 0 constants
+        // follows it (ArbStatePostEvent::Prepare 0x8226E2EC..F4).
         void SetToPlayer()
         {
             mbSet          = true;

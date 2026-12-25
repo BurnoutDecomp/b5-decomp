@@ -2,8 +2,8 @@
 
 // ===========================================================================
 // XAUDIO::CSourceEffect -- bodies reconstructed from BURNOUT_X360_ARTIST.XEX.
-// See XAudioSourceEffect.h for the layout and asm notes. No reference source
-// and no DWARF exist for this TU; the PowerPC asm is authoritative.
+// See XAudioSourceEffect.h for the layout and asm notes. No DWARF exists for this TU; the PowerPC
+// asm is authoritative.
 // ===========================================================================
 
 namespace XAUDIO

@@ -15,9 +15,9 @@
 //     XAUDIO::CBatchAllocator::AddRef`adjustor{4}'              @ 0x82963068
 //     XAUDIO::CBatchAllocator::Release`adjustor{4}'             @ 0x82C31440
 //
-// There is no reference source and no DWARF for this TU, so the SHAPE is
-// reconstructed purely from the X360 asm. `XAUDIO` is an external middleware
-// boundary, so its identifiers are preserved verbatim per the naming convention.
+// There is no DWARF for this TU, so the SHAPE is reconstructed purely from the X360 asm. `XAUDIO`
+// is an external middleware boundary, so its identifiers are preserved verbatim per the naming
+// convention.
 //
 // INHERITANCE (two-vptr MI, attested by the destructor's two staged vptr stores
 // and the two `adjustor{4}' thunks that recover `this` from the secondary

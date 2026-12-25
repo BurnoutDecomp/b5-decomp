@@ -1417,7 +1417,6 @@ void SceneManagerModule::RemoveAllOwnerVolumeInstances(
 //           references/DecFIGS/dwarfdump/_compile/CgsSceneManagerUnity.cpp:17821 /
 //           :17907 / :17942 / :18017 (lAabb, lpVolInst, lpVolume, lPadding, lZero,
 //           lu16EntityIdx, liVolumeInstIndex, lVolId, liVolumeInstIndex).
-//   rung 3  LegacySrc -- not consulted; this file has no LegacySrc counterpart.
 //
 // ASSERT MESSAGES + BAKED LINES (all from CgsSceneManagerModule.cpp on the console;
 // the string constant is aDP4B5MainBurno_415 == ".../scenemanager/CgsSceneManagerModule.cpp"):
@@ -3503,8 +3502,7 @@ namespace CgsSceneManager
         // :1469 -- the call list names SphereVolume::GetResourceDescriptor, ResourceDescriptor::GetSize and ~ResourceDescriptor
         // before lStrStream's block: the buffer-size tripwire. ARTIST folds the condition (0x60 <= 0x60) away and keeps only
         // the descriptor temporary's five default entries (0x828D414C..0x828D4170). The message text is not in the image (the
-        // folded branch emits nothing); the same assert at the trigger module's sphere site reads like this (LegacySrc
-        // BrnTriggerEntityModule.cpp:325).
+        // folded branch emits nothing); the same assert at the trigger module's sphere site reads like this.
         CGS_ASSERT_STREAM_AT(rw::collision::SphereVolume::GetResourceDescriptor(lRequest.mSpherePosPlusRadius.mV.w).GetSize() <= sizeof(laVectorBuffer),
                              "Supplied buffer too small to create RW sphere volume",
                              CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1469);                     // :1469

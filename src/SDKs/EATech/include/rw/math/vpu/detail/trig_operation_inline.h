@@ -1,11 +1,11 @@
 #pragma once
 
-// rwmath 1.02.00 rw/math/vpu/detail/trig_operation_inline.h (LegacySrc ps3/ppu/trig_operation_inline.h:48 returns
-// VecFloat(acosf4(a.mV)); DecFIGS trig_operation_inline.h:48 declares ACos(VecFloat)). The Xenon platform maths
-// function for the same four-lane arc cosine is the XDK's XMVectorACos: ARTIST BehaviourFailsafe::Update clamps the
-// dot product with vmaxfp128 / vminfp128 into v1 and branches `bl XMVectorACos` (0x821F0980) with no float round trip,
-// then keeps the VecFloat result in a vector register (vmr128 at 0x822297F4, negated by vxor128 at 0x82229814).
-// The SDK declares the operation always_inline.
+// rwmath 1.02.00 rw/math/vpu/detail/trig_operation_inline.h (returns VecFloat(acosf4(a.mV)); DecFIGS
+// trig_operation_inline.h:48 declares ACos(VecFloat)). The Xenon platform maths function for the same four-lane arc
+// cosine is the XDK's XMVectorACos: ARTIST BehaviourFailsafe::Update clamps the dot product with vmaxfp128 / vminfp128
+// into v1 and branches `bl XMVectorACos` (0x821F0980) with no float round trip, then keeps the VecFloat result in a
+// vector register (vmr128 at 0x822297F4, negated by vxor128 at 0x82229814). The SDK declares the operation
+// always_inline.
 
 #include "SDKs/EATech/include/rw/math/vpu/vec_float.h"
 #include "SDKs/EATech/include/rw/math/vpu/vec_float_operation.h"   // Mult(VecFloat, VecFloat) (DegToRad / RadToDeg)
@@ -33,16 +33,16 @@ namespace math
 {
 namespace vpu
 {
-    // rwmath 1.02.00 vpu/detail/ps3/ppu/trig_operation_inline.h:18 / :23 (LegacySrc; the :18 / :23 declarations are
-    // rw::math::vpu::DegToRad / RadToDeg, `Mult(angle, DEGREES_TO_RADIANS)` / `Mult(angle, RADIANS_TO_DEGREES)`, always_inline
-    // in trig_operation_inline.h's own declarations). Non-template bodies that name the two constants: every unit that
-    // parses rwmath emits DEGREES_TO_RADIANS and RADIANS_TO_DEGREES for them (ARTIST's 13-word run, e.g. 0x820DE388).
-    __forceinline VecFloat DegToRad(VecFloat::InParam angle_degrees)   // always_inline in the SDK (DecFIGS trig_operation_inline.h:20-:85 and LegacySrc trig.h declare these always_inline)
+    // rwmath 1.02.00 vpu/detail/ps3/ppu/trig_operation_inline.h (rw::math::vpu::DegToRad / RadToDeg, `Mult(angle,
+    // DEGREES_TO_RADIANS)` / `Mult(angle, RADIANS_TO_DEGREES)`, always_inline in trig_operation_inline.h's own declarations).
+    // Non-template bodies that name the two constants: every unit that parses rwmath emits DEGREES_TO_RADIANS and
+    // RADIANS_TO_DEGREES for them (ARTIST's 13-word run, e.g. 0x820DE388).
+    __forceinline VecFloat DegToRad(VecFloat::InParam angle_degrees)   // always_inline in the SDK (DecFIGS trig_operation_inline.h:20-:85 and trig.h declare these always_inline)
     {
         return Mult(angle_degrees, ::rw::math::fpu::DEGREES_TO_RADIANS);
     }
 
-    __forceinline VecFloat RadToDeg(VecFloat::InParam angle_radians)   // always_inline in the SDK (DecFIGS trig_operation_inline.h:20-:85 and LegacySrc trig.h declare these always_inline)
+    __forceinline VecFloat RadToDeg(VecFloat::InParam angle_radians)   // always_inline in the SDK (DecFIGS trig_operation_inline.h:20-:85 and trig.h declare these always_inline)
     {
         return Mult(angle_radians, ::rw::math::fpu::RADIANS_TO_DEGREES);
     }
@@ -85,7 +85,7 @@ namespace vpu
     // vector registers first and VecFloats after: with the VecFloat outputs passed by pointer the XDK evaluates the cosine
     // tables first, where ARTIST's DrawCircle loads the sine tables first (0x82000BD0 / 0x82000BE0 at 0x8281DB4C / 0x8281DB68).
     // DWARF describes the PS3 body only (a, s_out, c_out, no locals), so the two registers' names are not attested.
-    __forceinline void SinCos(VecFloat::InParam a, VecFloat& s_out, VecFloat& c_out)   // always_inline in the SDK (DecFIGS trig_operation_inline.h:20-:85 and LegacySrc trig.h declare these always_inline)
+    __forceinline void SinCos(VecFloat::InParam a, VecFloat& s_out, VecFloat& c_out)   // always_inline in the SDK (DecFIGS trig_operation_inline.h:20-:85 and trig.h declare these always_inline)
     {
         VectorIntrinsic s, c;
         ::XMVectorSinCos(&s, &c, a.GetVector());

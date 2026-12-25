@@ -1,6 +1,6 @@
 // ===========================================================================
 // EATech Apt -- AptCharacterAnimationInst bodies.   Reconstructed from the X360
-// ARTIST.XEX pseudocode/asm (the authoritative spine; no LegacySrc / DecFIGS source
+// ARTIST.XEX pseudocode/asm (the authoritative spine; no DecFIGS source
 // exists for this class):
 //     PreDestroy                 @ 0x82AFE148
 //     ~AptCharacterAnimationInst @ 0x82AFFEC0
@@ -41,9 +41,8 @@
 // AptCharacterAnimation* lands on the real def-base region (where the frame count / the
 // fixed-up character table live).
 //
-// No null test: the console reads `&pParentAnim->animation` (the reference's field
-// access, AptMovie.cpp:472) and ARTIST's inlined copies are a bare `addi rX, rY, 0x10`
-// (AptMovie::doFrameControls 0x82B0B96C, and every other caller). The earlier
+// No null test: the console reads `&pParentAnim->animation` and ARTIST's inlined copies are a bare
+// `addi rX, rY, 0x10` (AptMovie::doFrameControls 0x82B0B96C, and every other caller). The earlier
 // "null-safe" guard was a PC-era invention.
 // ---------------------------------------------------------------------------
 AptCharacterAnimation* AptGetMovieCharacterAnimation(AptCharacter* pCharacter)
@@ -97,8 +96,8 @@ AptCharacterAnimationInst::~AptCharacterAnimationInst()
 
     // If the writable render item still owns a character, restore that movie's init
     // indicators (the instance is going away before all its init actions ran).
-    // The reference's `if (GetCharacterWritable() != NULL) GetCharacterWritable()->animation.ResetInitIndicators()`
-    // (AptAnimation.cpp:673): the accessor's value tested directly is ARTIST's signed `cmpwi` (0x82AFFEFC).
+    // `if (GetCharacterWritable() != NULL) GetCharacterWritable()->animation.ResetInitIndicators()`: the accessor's
+    // value tested directly is ARTIST's signed `cmpwi` (0x82AFFEFC).
     if (GetCharacterWritable() != NULL)
     {
         AptGetMovieCharacterAnimation(GetCharacterWritable())->ResetInitIndicators();
@@ -112,8 +111,8 @@ AptCharacterAnimationInst::~AptCharacterAnimationInst()
 AptCharacterAnimationInst::AptCharacterAnimationInst(AptCharacter* pCharacter, AptFilePtr file)
     : AptCharacterSpriteInstBase(pCharacter)
 {
-    mnAccumulatedUpdateMs = 0;     // the reference's `mnLeftoverTime = 0;` (AptAnimation.cpp:664): ARTIST stores it after mAnimationFilePtr's null (0x82AFFE24)
-    // AptCharacter's animation-file slot (+0x0C) is an AptSharedPtr<AptFile> in the reference; ARTIST assigns it with
+    mnAccumulatedUpdateMs = 0;     // `mnLeftoverTime = 0;`: ARTIST stores it after mAnimationFilePtr's null (0x82AFFE24)
+    // AptCharacter's animation-file slot (+0x0C) is an AptSharedPtr<AptFile>; ARTIST assigns it with
     // AptSharedPtr<AptFile>::operator= (0x82AFFE28 -> 0x82AFD548), as the tree's other assignment sites do (AptDisplayList.cpp,
     // AptMovie.cpp), through the same AptFilePtr view of the serialized slot.
     *reinterpret_cast<AptFilePtr*>(&pCharacter->mpAnimationFile) = file;

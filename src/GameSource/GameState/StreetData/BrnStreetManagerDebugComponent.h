@@ -104,7 +104,7 @@ namespace BrnGameState
         // component -- the X360 asm loads the bare function address into the RegisterFunction
         // callback arg and passes the component as a separate user-data arg, which a non-static
         // member could not be). The DecFIGS DWARF lists them as plain members; the X360 calling
-        // convention proves the static-callback shape (matches the LegacySrc header's `static`).
+        // convention proves the static-callback shape (`static`).
 
         // Fills every road with a randomised local-player challenge score (X360 0x8233F928).
         static void PopulateUserChallengeScores(void* lpData);

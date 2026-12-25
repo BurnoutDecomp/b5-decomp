@@ -322,8 +322,7 @@ struct InterpolateLine
     // out-of-line copy because every caller sits in BrnSoundUnity with that file (D1).
     void Initialize(f32 lfStart, f32 lfFinish, f32 lfLength, Curve::ECurveType leCurve);
     void Reset(f32 lfValue);
-    // Header-inline: DWARF has no CgsSoundUtils.cpp definition; the reference header defines it
-    // inline (CgsSoundUtils.h:543).
+    // Header-inline: DWARF has no CgsSoundUtils.cpp definition.
     f32  GetValueFloat() const { return mfCurrentValue; }
     s32  GetValueInt() const { return static_cast<s32>(mfCurrentValue); }
     void Update(f32 lfDeltaTime);

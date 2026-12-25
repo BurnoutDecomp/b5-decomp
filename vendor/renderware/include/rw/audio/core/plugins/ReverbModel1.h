@@ -12,7 +12,7 @@
 // / room-size / damping attributes or the sample rate change.
 //
 // EARenderWare "rwaudio". Reconstructed from BURNOUT_X360_ARTIST.XEX (PowerPC); the asm is
-// authoritative for the layout and stores. LegacySrc reverbmodel1.h declares the
+// authoritative for the layout and stores. The
 // PlugIn base and attribute array. The Xbox 360 audio map corroborates the constructor
 // and event declarations below:
 //   GetPlugInDescRunTime  @0x82B9AD98 -> the registered "ReverbModel1" descriptor
@@ -98,7 +98,7 @@ public:
     static BufferStatus Process(PlugIn *plugIn, Mixer *ctx, bool discontinuity);     // @0x82B9F7D0
 
     // ---- layout (X360 offsets documentary; access by name/element) ----
-    // LegacySrc reverbmodel1.h declares three eight-byte attributes after PlugIn.
+    // Three eight-byte attributes after PlugIn.
     enum Attribute
     {
         ATTRIBUTE_SETREVERBTIME,

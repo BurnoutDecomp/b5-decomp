@@ -142,7 +142,7 @@ struct bNode
     void   Destruct();
     bNode* GetNext() const { return Next; }
     bNode* GetPrev() const { return Prev; }
-    // The reference header's bodies (ARTIST inlines all of them: no symbol for any).
+    // ARTIST inlines all of the bodies: no symbol for any.
     bNode* Remove()
     {
         bNode* lpNextNode = Next;
@@ -189,8 +189,8 @@ private:
     s32   TraversebList(bNode* lpNode);
 
 public:
-    // --- DECLARE-ONLY (bodies in the ICEMemory body phase) ---
-    // The reference header's bodies: the head node links to itself (empty ring).
+    // --- DECLARE-ONLY (bodies in the ICEMemory body phase) --- The head node links to itself
+    // (empty ring).
     void   Construct() { HeadNode.Next = &HeadNode; HeadNode.Prev = &HeadNode; }
     void   InitList()  { HeadNode.Next = &HeadNode; HeadNode.Prev = &HeadNode; }
     bool   IsEmpty() const { return (HeadNode.GetNext() == &HeadNode); }
@@ -259,7 +259,7 @@ struct bTList : public bList
     // bTList<T>::iterator. A forward cursor over the intrusive list: { _Ptr, _Lst }.
     //   _Ptr @+0  current node
     //   _Lst @+4  owning list (used to find EndOfList() / the past-the-end sentinel)
-    // Shaped after the reference header's iterator: ARTIST FindEditedTakeFromGuid
+    // ARTIST FindEditedTakeFromGuid
     // 0x82531878 inlines operator!= (the `_Lst==rhs._Lst` check, line 362) and operator*
     // (validate(), line 368) and calls the post-increment out of line (0x82531338, which
     // opens with the same validate() check).

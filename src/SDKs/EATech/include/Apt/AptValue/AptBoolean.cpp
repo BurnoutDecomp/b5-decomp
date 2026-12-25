@@ -1,6 +1,6 @@
 // ===========================================================================
-// EATech Apt -- AptBoolean out-of-line bodies (X360 AptBoolean::Create @0x82AD5390
-// + the reference shape). Two shared singletons; Create returns the matching one.
+// EATech Apt -- AptBoolean out-of-line bodies (X360 AptBoolean::Create @0x82AD5390). Two shared
+// singletons; Create returns the matching one.
 // ===========================================================================
 
 #include "SDKs/EATech/include/Apt/AptValue/AptBoolean.h"

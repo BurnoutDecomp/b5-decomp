@@ -50,12 +50,12 @@ struct AptFile
     // the outgoing mnState here before overwriting it).
     int32_t   mnField12;
 
-    // The reference's AptFile::State (the loader's file states; the .apt dump prints them as 0 Invalid, 1 Queued,
-    // 2 WaitingForData, 3 WaitingForImports, 4 Resolved, 5 Zombie, 6 Unloaded). mnState holds one of them.
+    // AptFile::State (the loader's file states; the .apt dump prints them as 0 Invalid, 1 Queued, 2
+    // WaitingForData, 3 WaitingForImports, 4 Resolved, 5 Zombie, 6 Unloaded). mnState holds one of them.
     enum State { Invalid, Queued, WaitingForData, WaitingForImports, Resolved, Zombie, Unloaded };
 
-    // The reference's public setState (_AptLoad.h:153): keep the outgoing state in mnField12 (the previous state), then store the
-    // new one. ARTIST expands it in ClearCIH (0x82AF6518..0x82AF6524: mnField12 = mnState; mnState = 5).
+    // The public setState: keep the outgoing state in mnField12 (the previous state), then store the new one. ARTIST expands it
+    // in ClearCIH (0x82AF6518..0x82AF6524: mnField12 = mnState; mnState = 5).
     void setState(State eState)
     {
         mnField12 = mnState;

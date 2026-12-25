@@ -8,11 +8,10 @@
 // oldest entry once full; FixedRingBuffer<Type, Length> supplies an inline buffer. Member set,
 // names and lines from the DecFIGS DWARF (references/DecFIGS/dwarfdump/GameShared/GameClasses/
 // Containers/CgsRingBuffer.h: namespace h:24, mpData..miLength h:83-87, FixedRingBuffer::maData
-// h:106, FixedRingBuffer::Construct h:265); the header's shape and Push's body from the LegacySrc
-// copy; ARTIST confirms the bodies and the assert lines it bakes into every inlined copy (file
-// string @0x82018438): Push 137 (streamed "Read pos should equal write pos if buffer is
-// full\n", e.g. 0x822AD1A0), operator[] const 249 (e.g. TrafficManager::FindHashForFrame
-// @0x82552490), operator[] 258 (e.g. 0x822AD4E8).
+// h:106, FixedRingBuffer::Construct h:265); ARTIST confirms the bodies and the assert lines it
+// bakes into every inlined copy (file string @0x82018438): Push 137 (streamed "Read pos should
+// equal write pos if buffer is full\n", e.g. 0x822AD1A0), operator[] const 249 (e.g.
+// TrafficManager::FindHashForFrame @0x82552490), operator[] 258 (e.g. 0x822AD4E8).
 //
 //
 //

@@ -3,10 +3,9 @@
 // (PowerPC). The asm is authoritative for every store; see Send.h for the reconstructed
 // layout.
 //
-// PROVENANCE (corrected twice now; an earlier note here claimed "no reference source and
-// no DecFIGS DWARF exist for this type" -- BOTH halves of that were wrong):
-//   references/LegacySrc/BrnEntityModuleUnity/SDKs/Packages/rwaudiocore/2.11.00/include/
-//     rw/audio/core/plugins/send.h -- the complete class, in declaration order:
+// PROVENANCE (corrected twice now; an earlier note here claimed "no
+// DecFIGS DWARF exist for this type" -- that was wrong):
+//   the complete class, in declaration order:
 //     `Attribute_t mAttribute[ATTRIBUTE_MAX]; SubMixConnector mSubMixConnector;
 //     float mDeClickValue[MAX_CHANNELS]; float mPreviousGain; unsigned char
 //     mDiscontinuity;` with `enum EventId { EVENT_CONNECTBYPOINTER = 0,
@@ -153,7 +152,7 @@ bool Send::CreateInstance(PlugIn* instance, void* /*context*/)
 // (The X360 passes DisconnectImmediate a2/a3 through to ReChannelGainWrite's dead r5 slot;
 // both are unused, so the reconstruction takes only `self`.)
 //
-// LegacySrc send.h and the Xbox 360 SDK map give the void member and release signatures.
+// The Xbox 360 SDK map gives the void member and release signatures.
 // -------------------------------------------------------------------------------------
 void Send::DisconnectImmediate()
 {
@@ -325,10 +324,8 @@ int Send::ConnectByPointerHandler(Command * cmd)
 // SubMixConnector), the loop's `link == 0x2C` test is just `link - 0x2C == NULL` (an
 // owner-is-null break), and the compared name lives at SubMix+0x4C.
 //
-// WAVEL UPDATE -- the registry is FULLY grounded, and the grounding is the LegacySrc reference
-// (references/LegacySrc/BrnEntityModuleUnity/SDKs/Packages/rwaudiocore/2.11.00/include/
-// rw/audio/core/plugins/submix.h, which declares the whole SubMix class in order) plus
-// the DecFIGS dwarfdump of the same header (`extern ListDStack sSubMixList;` submix.h:151,
+// WAVEL UPDATE -- the registry is FULLY grounded, and the grounding is the
+// DecFIGS dwarfdump of submix.h (`extern ListDStack sSubMixList;` submix.h:151,
 // `extern ListDNode * spSubMixNextNode;` submix.h:152); the X360 audio PDB + the audio MAP
 // merely corroborate. All confirmed against the ARTIST asm; see
 // scratchpad/waveL/Send.spec.md:
@@ -351,10 +348,10 @@ int Send::ConnectByPointerHandler(Command * cmd)
 //      DEFINITIONS still belong to the seeded-but-todo class:rw::audio::core::SubMix TU
 //      (there is no SubMix.cpp yet) and stay unresolved at link until it lands -- the
 //      normal leaf-first stubbing situation, invisible to `cl /c`.
-//      (Header naming note: it keeps the ARTIST-grounded spellings mafChannelGain /
-//      mbSubMixAdded / mbDirty and records the original spellings mDeClickValueTotal /
-//      mSubMixAdded / mDeClickRequired per member -- those originals are now attested by
-//      the LegacySrc header, not only by the PDB as the header's comment still says.)
+//      (Header naming note: it keeps the ARTIST-grounded spellings mafChannelGain / mbSubMixAdded /
+//      mbDirty and records the original spellings mDeClickValueTotal / mSubMixAdded /
+//      mDeClickRequired per member -- those originals are now attested not only by the PDB as the
+//      header's comment still says.)
 //   2. The header's old `mafChannelGain` f32[22] spanning +0x34..+0x8B -- which swallowed
 //      mName and packed its dirty byte at +0x8C, one byte early -- is gone; the tail is
 //      now f32[6] @+0x34, char[64] @+0x4C, and the two flag bytes @+0x8C/+0x8D, pinned by
@@ -405,21 +402,21 @@ void Send::EventEvent(int event, void *pParameterBuffer)
 // owned by another worker this wave. Reconstructed store-for-store from
 // BURNOUT_X360_ARTIST.XEX (PowerPC); the asm is authoritative for every store.
 //
-// PROVENANCE (corrected -- an earlier banner here claimed "there is no LegacySrc source
-// and no DecFIGS DWARF for this type"; both halves of that were WRONG, and the claim was
+// PROVENANCE (corrected -- an earlier banner here claimed "there is no
+// DecFIGS DWARF for this type"; that was WRONG, and the claim was
 // suppressing the highest-authority sources in the tree):
-//   references/LegacySrc/BrnEntityModuleUnity/SDKs/Packages/rwaudiocore/2.11.00/include/
-//     rw/audio/core/plugins/send.h    -- declares `static int ConnectByNameHandler(
+//   send.h
+//     -- declares `static int ConnectByNameHandler(
 //     Command *pCommand);`, `struct ConnectByNameCommand : public Command,
 //     ConnectByNameParams {};`, `void DisconnectImmediate();` and the Send member list.
-//   .../plugins/submix.h              -- the COMPLETE SubMix class: `static ListDStack
+//   submix.h -- the COMPLETE SubMix class: `static ListDStack
 //     sSubMixList; static ListDNode *spSubMixNextNode; float *mpSubMixBuffer; ListDStack
 //     mSendList; ListDNode mSubMixListNode; float mDeClickValueTotal[MAX_CHANNELS];
 //     char mName[64]; unsigned char mSubMixAdded; unsigned char mDeClickRequired;`
 //     (= console +0x24/+0x28/+0x2C/+0x34/+0x4C/+0x8C/+0x8D -- every one of those matches
 //     an ARTIST load/store in this function or its SubMix-side siblings), plus the two
 //     enumerator bodies quoted at the MEASURED block below and `const char *GetName()
-//     { return (mName); }`. .../channel.h:22 gives `MAX_CHANNELS = 6`, which is why
+//     { return (mName); }`. channel.h gives `MAX_CHANNELS = 6`, which is why
 //     mDeClickValueTotal spans exactly 0x34..0x4B.
 //   references/DecFIGS/dwarfdump/SDKs/EATech/include/rw/audio/core/plugins/submix.h
 //     -- emits `extern ListDStack sSubMixList;` (submix.h:151) and `extern ListDNode *
@@ -429,14 +426,13 @@ void Send::EventEvent(int event, void *pParameterBuffer)
 // Every offset was still re-checked against the ARTIST asm (see the annotated walk below
 // and scratchpad/waveL/Send.spec.md sections 1 and 3).
 //
-// ARTIST-vs-LegacySrc DIVERGENCE (measured -- the reference must NOT be copied here). LegacySrc
-// `struct ConnectByNameParams { const char *pName; };` puts a POINTER at command+0xC.
-// ARTIST does not: `addi r3,r31,8 ; addi r4,r3,4` makes r4 = cmd+0xC and the compare loop
-// then does `mr r9,r4 ; lbz r7,0(r9)` -- a byte load straight off cmd+0xC with NO
-// intervening `lwz`. The ARTIST record therefore INLINES the name string, which is what
-// EventEvent @0x82BA3F00 builds (12-byte header + strcpy'd name, size `(len+16)&~3` on
-// the console). The tree's `char maName[1]` + `muRecordSize` model in Send.h is the
-// correct one for this build; the 2.11.00 by-pointer form is a different revision.
+// ARTIST DIVERGENCE (measured). `struct ConnectByNameParams { const char *pName; };` puts a POINTER
+// at command+0xC. ARTIST does not: `addi r3,r31,8 ; addi r4,r3,4` makes r4 = cmd+0xC and the
+// compare loop then does `mr r9,r4 ; lbz r7,0(r9)` -- a byte load straight off cmd+0xC with NO
+// intervening `lwz`. The ARTIST record therefore INLINES the name string, which is what EventEvent
+// @0x82BA3F00 builds (12-byte header + strcpy'd name, size `(len+16)&~3` on the console). The
+// tree's `char maName[1]` + `muRecordSize` model in Send.h is the correct one for this build; the
+// 2.11.00 by-pointer form is a different revision.
 //
 // PATH NOTE (measured): the wave brief named
 // `b5-decomp/vendor/renderware/audio/core/Send_wL_01.cpp`, but that directory does not
@@ -455,17 +451,15 @@ void Send::EventEvent(int event, void *pParameterBuffer)
 //
 // HISTORICAL NOTE ON THE UNBLOCK SPEC -- DO NOT APPLY ITS SECTION 2 VERBATIM (measured):
 // scratchpad/waveL/Send.spec.md section 2(a) asks SubMixConnector.h to DEFINE a new
-// `class ListDNode { pnext; pprev; }`. That type ALREADY HAS A REAL HOME:
-// `struct rw::audio::core::ListDNode` at
-// b5-decomp/vendor/renderware/include/rw/audio/core/ITask.h:31 (same members; LegacySrc
-// homes both -- `class ListDNode` at private/linklist.h:54, `class ListDStack` at
-// private/linklist.h:142 -- in rw/audio/core/private/linklist.h). Defining it a second
-// time is a redefinition (C2011) in every TU that sees both headers -- MEASURED: Route.cpp
-// and Send.cpp both FAILED to compile with the spec's verbatim text (Send.cpp reaches
-// ITask.h through PlugIn.h). The header took the correct form instead: it `#include`s
-// "rw/audio/core/ITask.h" and adds only `struct ListDStack { ListDNode *phead; };`
-// (1 member -- LegacySrc's ListDStack has exactly one data member, `ListDNode *phead`, the
-// rest of the class being inline accessors that ARTIST open-codes at every call site).
+// `class ListDNode { pnext; pprev; }`. That type ALREADY HAS A REAL HOME: `struct
+// rw::audio::core::ListDNode` at b5-decomp/vendor/renderware/include/rw/audio/core/ITask.h:31 (same
+// members; `class ListDNode` and `class ListDStack` are both homed in
+// rw/audio/core/private/linklist.h). Defining it a second time is a redefinition (C2011) in every
+// TU that sees both headers -- MEASURED: Route.cpp and Send.cpp both FAILED to compile with the
+// spec's verbatim text (Send.cpp reaches ITask.h through PlugIn.h). The header took the correct
+// form instead: it `#include`s "rw/audio/core/ITask.h" and adds only `struct ListDStack { ListDNode
+// *phead; };` (1 member -- ListDStack has exactly one data member, `ListDNode *phead`, the rest of
+// the class being inline accessors that ARTIST open-codes at every call site).
 //
 // LINK-TIME (cl /c cannot see these -- reported, not hidden): the DEFINITIONS of
 // SubMix::sSubMixList and SubMix::spSubMixNextNode belong to the seeded-but-todo

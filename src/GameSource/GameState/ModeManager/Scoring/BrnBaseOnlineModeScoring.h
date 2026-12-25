@@ -26,11 +26,9 @@ using GameStateModuleIO::OnlineScoringOutputInterface;
 const s32 KI_MAX_ACTIVE_RACE_CARS = 8;
 
 // Base scorer for the online game modes (OnlineRaceModeScoring, OnlineRoadRageModeScoring, ...). Root
-// polymorphic type (vptr at offset 0, no base). Abstract: the reference build's own
-// base vtable carries the pure-virtual handler in the eight lifecycle slots and real entries only for
-// AwardNetworkRatings and GetCurrentPlayerTeam; the console never emits a base vtable at all. Byte
-// offsets are NOT console-faithful on the x64 host (the vptr is 8 bytes); member ORDER + named access
-// are preserved for semantic parity.
+// polymorphic type (vptr at offset 0, no base). Abstract: the console never emits a base vtable at
+// all. Byte offsets are NOT console-faithful on the x64 host (the vptr is 8 bytes); member ORDER +
+// named access are preserved for semantic parity.
 //
 // Pure virtuals with a body: Prepare / Release / ClearData / Update / WriteDataToOutput are the shared
 // halves the derived overrides call by qualified name. Construct / Destruct / UpdatePlayerPoints are

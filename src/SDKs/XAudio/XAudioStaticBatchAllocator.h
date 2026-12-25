@@ -20,9 +20,9 @@
 // XAudioDynamicBatchAllocator.h treat their own deleting-destructor thunks -- is
 // NOT reproduced as source.
 //
-// There is no reference source and no DWARF for this TU, so the SHAPE is
-// reconstructed purely from the X360 asm. `XAUDIO` is an external middleware
-// boundary, so its identifiers are preserved verbatim per the naming convention.
+// There is no DWARF for this TU, so the SHAPE is reconstructed purely from the X360 asm. `XAUDIO`
+// is an external middleware boundary, so its identifiers are preserved verbatim per the naming
+// convention.
 //
 // LAYOUT: CStaticBatchAllocator adds NO data members; its X360 layout is identical
 // to CBatchAllocator (base object 0x1C = 28 bytes). The distinguishing trait is the

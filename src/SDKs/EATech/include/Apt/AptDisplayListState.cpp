@@ -37,10 +37,10 @@ AptCIH* AptDisplayListState::getValue(int nIndex) const
     return p;
 }
 
-// insert pNewItem after pPrev (head-insert when pPrev is null) @0x7FA508: the reference's insert(AptCIH*, AptCIH*)
-// (AptDisplayList.cpp:744), ARTIST 0x82AEE6B8. ARTIST's older form notifies the render tree of a new first child on the
-// head arm (0x82AEE728..0x82AEE740: Update_ItemFirstChildChanged with the parent, no manager null test) and expands
-// SetIsInserted after the vtable AddRef (0x82AEE758..0x82AEE768).
+// insert pNewItem after pPrev (head-insert when pPrev is null) @0x7FA508: insert(AptCIH*, AptCIH*), ARTIST 0x82AEE6B8.
+// ARTIST's older form notifies the render tree of a new first child on the head arm (0x82AEE728..0x82AEE740:
+// Update_ItemFirstChildChanged with the parent, no manager null test) and expands SetIsInserted after the vtable AddRef
+// (0x82AEE758..0x82AEE768).
 AptCIH* AptDisplayListState::insert(AptCIH* pPrev, AptCIH* pNewItem)
 {
     if (pPrev)
@@ -79,8 +79,8 @@ AptCIH* AptDisplayListState::insert(AptCIH* pPrev, AptCIH* pNewItem)
     return pNewItem;
 }
 
-// insert pItem at depth nDepth @0x7FA650: the reference's insert(int, AptCIH*) (AptDisplayList.cpp:839), ARTIST 0x82AEE788
-// (findInst with a null name, insert after the located previous node, then the render item's depth store).
+// insert pItem at depth nDepth @0x7FA650: insert(int, AptCIH*), ARTIST 0x82AEE788 (findInst with a null name, insert after
+// the located previous node, then the render item's depth store).
 AptCIH* AptDisplayListState::insert(int nDepth, AptCIH* pItem)
 {
     AptCIH* pPrev;
@@ -93,9 +93,9 @@ AptCIH* AptDisplayListState::insert(int nDepth, AptCIH* pItem)
     return pNewItem;
 }
 
-// The reference's insert(int, AptCharacter*, AptCIH*) (AptDisplayList.cpp:824), ARTIST 0x82B008B0: the node is created first
-// (AptCIH::operator new then the constructor, 0x82B008D0..0x82B008E4, skipped when the allocation fails), then findInst, the
-// depth store and the insert after the located previous node.
+// insert(int, AptCharacter*, AptCIH*), ARTIST 0x82B008B0: the node is created first (AptCIH::operator new then the
+// constructor, 0x82B008D0..0x82B008E4, skipped when the allocation fails), then findInst, the depth store and the insert
+// after the located previous node.
 AptCIH* AptDisplayListState::insert(int nDepth, AptCharacter* pCharacter, AptCIH* pParent)
 {
     AptCIH* pPrev;
@@ -111,10 +111,10 @@ AptCIH* AptDisplayListState::insert(int nDepth, AptCharacter* pCharacter, AptCIH
     return insert(pPrev, pNewItem);
 }
 
-// removeItem -- unlink pItem @0x7FA8C4: the reference's removeItem (AptDisplayList.cpp:961) in ARTIST's older form
-// (0x82AEB088): the render tree is told about the slot the node leaves (the previous sibling's next link, else the
-// parent's first child, else a new root) and, after the links are cleared, about the node's own next link
-// (0x82AEB150). Neither notification null-tests the manager.
+// removeItem -- unlink pItem @0x7FA8C4: removeItem in ARTIST's older form (0x82AEB088): the render tree is told
+// about the slot the node leaves (the previous sibling's next link, else the parent's first child, else a new
+// root) and, after the links are cleared, about the node's own next link (0x82AEB150). Neither notification
+// null-tests the manager.
 AptCIH* AptDisplayListState::removeItem(AptCIH* pItem)
 {
     AptCIH* pParent = pItem->GetDisplayListParent();
@@ -161,9 +161,9 @@ AptCIH* AptDisplayListState::removeItem(AptCIH* pItem)
     return pItem;
 }
 
-// remove @0x7FA9CC: the reference's static remove(AptCIH*) (AptDisplayList.cpp:996), ARTIST 0x82AEB160. The owning state is the
-// parent sprite's child list (0x82AEB170..0x82AEB1A0, a parent that is not a sprite base gives none), or the root list of
-// the current target when the node has no parent (0x82AEB1AC..0x82AEB1B8: gpAptTarget (8324E574) +0x18 +0x20).
+// remove @0x7FA9CC: static remove(AptCIH*), ARTIST 0x82AEB160. The owning state is the parent sprite's child list
+// (0x82AEB170..0x82AEB1A0, a parent that is not a sprite base gives none), or the root list of the current target when the node
+// has no parent (0x82AEB1AC..0x82AEB1B8: gpAptTarget (8324E574) +0x18 +0x20).
 AptCIH* AptDisplayListState::remove(AptCIH* pItem)
 {
     AptCIH* pParent = pItem->GetDisplayListParent();
@@ -230,10 +230,10 @@ void AptDisplayListState::RegisterReferences(const AptValue* pOwner)
 }
 
 // ---------------------------------------------------------------------------
-// ChangeDepth @0x82AEE7E0 -- the reference's ChangeDepth (AptDisplayList.cpp:867) in ARTIST's older form: unlink pItem,
-// re-insert it after the node that precedes nDepth (head if none), tell the render tree about the slot it left
-// (0x82AEE8CC..0x82AEE904, no manager null test), stamp the new depth onto the writable render item and re-announce
-// the insert (0x82AEE908..0x82AEE924). Returns pItem.
+// ChangeDepth @0x82AEE7E0 -- ChangeDepth in ARTIST's older form: unlink pItem, re-insert it after the node that
+// precedes nDepth (head if none), tell the render tree about the slot it left (0x82AEE8CC..0x82AEE904, no manager null
+// test), stamp the new depth onto the writable render item and re-announce the insert (0x82AEE908..0x82AEE924). Returns
+// pItem.
 // ---------------------------------------------------------------------------
 AptCIH* AptDisplayListState::ChangeDepth(int nDepth, AptCIH* pItem)
 {
@@ -318,10 +318,9 @@ AptCIH* AptDisplayListState::ChangeDepth(int nDepth, AptCIH* pItem)
 }
 
 // ---------------------------------------------------------------------------
-// swapDepths @0x82AEE560 -- the reference's swapDepths (AptDisplayList.cpp:617) in ARTIST's older form: exchange two
-// nodes' list neighbours (adjacent either way, or apart) and their render-item depths; when one of them was the head the
-// other takes its place and the parent's first child changed (0x82AEE664..0x82AEE67C, no manager null test); then both
-// are re-announced.
+// swapDepths @0x82AEE560 -- swapDepths in ARTIST's older form: exchange two nodes' list neighbours (adjacent either way,
+// or apart) and their render-item depths; when one of them was the head the other takes its place and the parent's first
+// child changed (0x82AEE664..0x82AEE67C, no manager null test); then both are re-announced.
 // ---------------------------------------------------------------------------
 void AptDisplayListState::swapDepths(AptCIH* p0, AptCIH* p1)
 {

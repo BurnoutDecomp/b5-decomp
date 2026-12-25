@@ -17,10 +17,9 @@
 // type shape is fabricated. DoWork is called by CStreamEngine::EncoderWorkerThreadProc
 // and Shutdown by CStreamEngine::~CStreamEngine (both still un-homed).
 //
-// There is no reference source and no DWARF for this TU; the layout below is
-// reconstructed store-for-store from the X360 asm (per-member X360 byte offsets
-// are in the comments). `XCAM` is an X360 SDK boundary, so its identifiers are
-// preserved verbatim per the naming convention.
+// There is no DWARF for this TU; the layout below is reconstructed store-for-store from the X360
+// asm (per-member X360 byte offsets are in the comments). `XCAM` is an X360 SDK boundary, so its
+// identifiers are preserved verbatim per the naming convention.
 //
 // CCameraConnector instance LAYOUT (store-for-store with the asm):
 //   +0x000 muCompletedFrameCount  interrupt-safe delivered-frame counter (this+0)

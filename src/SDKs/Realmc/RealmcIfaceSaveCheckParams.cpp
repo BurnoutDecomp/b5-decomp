@@ -7,10 +7,9 @@
 // ===========================================================================
 // RealmcIface::SaveCheckParams -- reconstructed from BURNOUT_X360_ARTIST.XEX.
 //
-// No reference source / no DWARF: SHAPE and BODY both come from the X360 asm (see
-// RealmcIfaceSaveCheckParams.h for the layout). Reproduced store-for-store /
-// branch-for-branch; the do/while loops are de-optimized to for-loops with the
-// identical bounds and side effects. Each slot holds a SaveReq copy-constructed
+// No DWARF: SHAPE and BODY both come from the X360 asm (see RealmcIfaceSaveCheckParams.h for the
+// layout). Reproduced store-for-store / branch-for-branch; the do/while loops are de-optimized to
+// for-loops with the identical bounds and side effects. Each slot holds a SaveReq copy-constructed
 // in a block from the Realmc allocator (SaveReq's copy ctor, RealmcSaveReq.cpp).
 //
 // Host widths: the slot array holds host pointers, so it is sized and freed as

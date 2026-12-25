@@ -7,8 +7,8 @@
 // interface with AllPassFilter and CombFilter.
 //
 // EARenderWare "rwaudio". Reconstructed from BURNOUT_X360_ARTIST.XEX (PowerPC); the asm
-// is authoritative for every member offset. No LegacySrc reference source and no DecFIGS DWARF
-// exist for this type, so each offset below is grounded directly in the disassembly of
+// is authoritative for every member offset. No DecFIGS DWARF
+// exists for this type, so each offset below is grounded directly in the disassembly of
 // the bodied members:
 //   DelayFilter::DelayFilter          @0x82B67D10 -- store-for-store
 //   DelayFilter::DelayFilterApplyFunc @0x82B67DD0

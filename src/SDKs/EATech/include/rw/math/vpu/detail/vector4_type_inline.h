@@ -35,10 +35,10 @@ inline void Vector4::Set(float x, float y, float z, float w)
 inline void Vector4::Set(VecFloat::InParam x, VecFloat::InParam y, VecFloat::InParam z, VecFloat::InParam w)
 {
     // DWARF vector4_type_inline.h:38. 2x vperm + vsldoi assemble: lane0<-x.X, lane1<-y.Y, lane2<-z.Z,
-    // lane3<-w.W, the same _asmCreateVectorAxis the VecFloatRef template below uses (LegacySrc rwmath
-    // 1.02.00 vector4_type_inline.h:42, ":183"). ARTIST: BrnSunCorona::ComputeSunPositionOnScreen
-    // 0x823FD87C..0x823FD888 holds the vperm / vperm / vsldoi triple for the inlined Set (DWARF lists
-    // `Vector4::Set` in that function's calls; the PS3 line table places it at :38).
+    // lane3<-w.W, the same _asmCreateVectorAxis the VecFloatRef template below uses. ARTIST:
+    // BrnSunCorona::ComputeSunPositionOnScreen 0x823FD87C..0x823FD888 holds the vperm / vperm /
+    // vsldoi triple for the inlined Set (DWARF lists `Vector4::Set` in that function's calls; the PS3
+    // line table places it at :38).
     mV = _asmCreateVectorAxis<VectorAxisX, VectorAxisY, VectorAxisZ, VectorAxisW>(x.mV, y.mV, z.mV, w.mV);
 }
 
@@ -57,22 +57,21 @@ template<VectorAxis XSRC_INDEX, VectorAxis YSRC_INDEX, VectorAxis ZSRC_INDEX, Ve
 inline void Vector4::Set(VecFloatRef<XSRC_INDEX> x, VecFloatRef<YSRC_INDEX> y,
                          VecFloatRef<ZSRC_INDEX> z, VecFloatRef<WSRC_INDEX> w)
 {
-    // LegacySrc rwmath 1.02.00 vector4_type_inline.h:42: the same two vperms + vsldoi 8 as the four-lane
-    // _asmCreateVectorAxis<X, Y, Z, W> (:183), written inline there. DWARF lists eight Set<A, A, A, A> calls
-    // inlined into CgsGeometric::Frustum::SetFromRwFrustum (CgsFrustum.cpp:70); ARTIST 0x82839FA8
-    // (eight stvx128 at 0x8283A05C..0x8283A114, each vsldoi(vperm, vperm, 8)) attests the Xenon form.
+    // The same two vperms + vsldoi 8 as the four-lane _asmCreateVectorAxis<X, Y, Z, W>. DWARF lists eight
+    // Set<A, A, A, A> calls inlined into CgsGeometric::Frustum::SetFromRwFrustum (CgsFrustum.cpp:70); ARTIST
+    // 0x82839FA8 (eight stvx128 at 0x8283A05C..0x8283A114, each vsldoi(vperm, vperm, 8)) attests the Xenon
+    // form.
     mV = _asmCreateVectorAxis<XSRC_INDEX, YSRC_INDEX, ZSRC_INDEX, WSRC_INDEX>(x.mV, y.mV, z.mV, w.mV);
 }
 
 // =====================================================================================
 //  SetComponent / SetX / SetY / SetZ / SetW -- single-lane writes
 // =====================================================================================
-// rwmath 1.02.00 writes the single-lane setters as the swizzle-store macros (LegacySrc
-// vector4_type_inline.h); their Xenon bodies are those of the VecFloatRef / VecFloatRefIndex stores
-// (detail/vec_float_type_inline.h): a constant lane from a VecFloat or VecFloatRef<INDEX> is the vrlimi128 lane
-// insert, mask 8 >> D, rotate (S - D) & 3, the source lane of a VecFloat being D itself (LegacySrc) (SetY(VecFloat) in AIDebugComponent::DrawAggressiveWarning
-// 0x82773CF8: vrlimi 4, 0; Vector4::SetX(VecFloat) in VehicleAttribs::SetupAttribsForDonutAI 0x825F62E8: 8, 0),
-// a runtime lane permutes with gSwizzleStoreConstants[D * 4 + S] (0x8327F140).
+// rwmath 1.02.00 writes the single-lane setters as the swizzle-store macros; their Xenon bodies are those of the VecFloatRef / VecFloatRefIndex
+// stores (detail/vec_float_type_inline.h): a constant lane from a VecFloat or VecFloatRef<INDEX> is the vrlimi128 lane insert, mask 8 >> D, rotate (S
+// - D) & 3, the source lane of a VecFloat being D itself (SetY(VecFloat) in AIDebugComponent::DrawAggressiveWarning 0x82773CF8: vrlimi 4, 0;
+// Vector4::SetX(VecFloat) in VehicleAttribs::SetupAttribsForDonutAI 0x825F62E8: 8, 0), a runtime lane permutes with gSwizzleStoreConstants[D * 4 + S]
+// (0x8327F140).
 
 // DecFIGS vector4_type_inline.h:59 declares the local VectorIntrinsicUnion temp (h:62), as
 // rwmath 1.02.00 writes it: copy the register out, replace one lane, copy it back. ARTIST
@@ -209,9 +208,9 @@ inline Vector4::Vector4(VecFloat::InParam x, VecFloat::InParam y, VecFloat::InPa
 inline Vector4::Vector4(VecFloatRefIndex::InParam x, VecFloatRefIndex::InParam y,
                         VecFloatRefIndex::InParam z, VecFloatRefIndex::InParam w)
 {
-    // rwmath vector4_type_inline.h:190 (LegacySrc 1.02.00 text; DecFIGS DWARF :203, locals xV..wV :206): the
-    // four lvsl/vspltw splats + vperm, then the four-lane _asmCreateVectorAxis<X, Y, Z, W>. ARTIST Frustum::GetPlaneByIndex 0x8274EFE8 (lvsl 0x8274F058,
-    // vspltw, four vperm splats, controls 0x82CDA400 / 0x82CDA3C0, vsldoi 8).
+    // rwmath vector4_type_inline.h:190 (DecFIGS DWARF :203, locals xV..wV :206): the four lvsl/vspltw splats + vperm, then the four-lane
+    // _asmCreateVectorAxis<X, Y, Z, W>. ARTIST Frustum::GetPlaneByIndex 0x8274EFE8 (lvsl 0x8274F058, vspltw, four vperm splats, controls 0x82CDA400 /
+    // 0x82CDA3C0, vsldoi 8).
     VectorIntrinsic xV, yV, zV, wV;
     { VectorIntrinsic permConstant = __vspltw(__lvsl(0, (4*(int)(x.mIndex))), 0); xV = __vperm(x.mV, x.mV, permConstant); }
     { VectorIntrinsic permConstant = __vspltw(__lvsl(0, (4*(int)(y.mIndex))), 0); yV = __vperm(y.mV, y.mV, permConstant); }

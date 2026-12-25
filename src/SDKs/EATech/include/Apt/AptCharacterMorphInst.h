@@ -10,7 +10,7 @@
 // the per-instance render data carries the extra morph state alongside the base
 // instance's render item + property hash.
 //
-// NO LegacySrc source and NO DecFIGS DWARF exist for this class (X360-only, like
+// NO DecFIGS DWARF exists for this class (X360-only, like
 // the sibling AptCIHNone / AptNone singletons). SHAPE is therefore reconstructed
 // STRICTLY from the X360 ARTIST.XEX. The X360 ledger attests exactly ONE symbol
 // for the class:
@@ -29,14 +29,13 @@
 // non-GC pool the base AptCharacterInst::CreateCharacterInst allocates from). The
 // base AptCharacterInst is 16 bytes (4 console dwords: vtable + mpRenderItem +
 // mTypeFlags + mpProperties), so AptCharacterMorphInst adds exactly ONE 4-byte
-// dword of its own. The deleting-destructor thunk is the only attested function
-// and it touches no members (just chained ~AptCharacterInst + the sized free), so
-// the extra dword's name/role is NOT recoverable from the X360 ledger, LegacySrc,
-// the DWARF, or the wiki. It is reserved here as a single explicit, NAMED
-// placeholder so sizeof(AptCharacterMorphInst) == 20 matches the binary's sized
-// operator delete (semantic parity); access stays by name -- no offset poke.
-// (FLAG: rename this field to the real morph member when a TU that reads/writes it
-// -- e.g. the morph CreateCharacterInst branch or render path -- is recovered.)
+// dword of its own. The deleting-destructor thunk is the only attested function and it touches no
+// members (just chained ~AptCharacterInst + the sized free), so the extra dword's name/role is NOT
+// recoverable from the X360 ledger, the DWARF, or the wiki. It is reserved here as a single
+// explicit, NAMED placeholder so sizeof(AptCharacterMorphInst) == 20 matches the binary's sized
+// operator delete (semantic parity); access stays by name -- no offset poke. (FLAG: rename this
+// field to the real morph member when a TU that reads/writes it -- e.g. the morph
+// CreateCharacterInst branch or render path -- is recovered.)
 //
 // The deleting destructor (@0x82AF86D0) is `delete this` codegen: run
 // ~AptCharacterInst, then -- iff the delete flag (low bit of the second arg) is
@@ -57,7 +56,7 @@ struct AptCharacterMorphInst : public AptCharacterInst
     explicit AptCharacterMorphInst(AptCharacter* pCharacter) : AptCharacterInst(pCharacter) {}
 
     // The one extra console dword beyond the 16-byte AptCharacterInst base (object sizeof is 20,
-    // per the deleting destructor's sized non-GC free). It is the reference's morph blend value
+    // per the deleting destructor's sized non-GC free). It is the morph blend value
     // (AptCharacterMorphInst::mfRatio): AptDisplayList::placeObject stores the placed record's
     // ratio there when the node is a morph instance (`stfs f31,0x10(r11)` at 0x82B098E0).
     float mfRatio;                  // +0x10

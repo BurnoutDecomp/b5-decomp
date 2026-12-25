@@ -8,9 +8,9 @@
 // D3D::CCapture::HashMap -- reconstructed from BURNOUT_X360_ARTIST.XEX. See
 // D3DCaptureHashMap.h for the layout and the asm offset map.
 //
-// Source-of-truth: X360 asm only (no DWARF, no reference source). All three
-// bodies are unambiguous load/store/compare/call sequences reproduced faithfully
-// with no added control flow and no inverted branches.
+// Source-of-truth: X360 asm only (no DWARF). All three bodies are unambiguous
+// load/store/compare/call sequences reproduced faithfully with no added control flow and no
+// inverted branches.
 // ===========================================================================
 
 namespace D3D
@@ -74,7 +74,7 @@ s32 CCapture::HashMap::Bucket::AddEntry(s32* piStatus)
 
 // ===========================================================================
 // D3D::CCapture -- the outer GPU-capture object (8 of its 11 X360 functions
-// homed here). Source-of-truth: X360 asm only (no DWARF, no reference source).
+// homed here). Source-of-truth: X360 asm only (no DWARF).
 //
 // MarkUsedPages @ 0x8295BD50 is now homed (below): its two HashMap helpers were
 // resolved -- Bucket::AddEntry (@ 0x8295BC70) is bodied faithfully from asm, and

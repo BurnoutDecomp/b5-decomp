@@ -28,11 +28,10 @@
 //     32-point synthesis DCT + windowing; the destructor frees the block via Close).
 //
 // Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative for every
-// offset, width and side-effect. No LegacySrc source and no DecFIGS DWARF exist for this
-// TU. Declaration SHAPE (virtual-ness, access, signatures) and member names are
-// corroborated by the X360 audio PDB (`llvm-pdbutil pretty -classes
-// -include-types="HELPER_CMpegBase"`), gated on the X360 image: ARTIST's vtable and
-// ledger decide what exists here.
+// offset, width and side-effect. No DecFIGS DWARF exists for this TU. Declaration SHAPE
+// (virtual-ness, access, signatures) and member names are corroborated by the X360 audio PDB
+// (`llvm-pdbutil pretty -classes -include-types="HELPER_CMpegBase"`), gated on the X360 image:
+// ARTIST's vtable and ledger decide what exists here.
 //
 // POLYMORPHISM NOTE (measured, not inferred). The X360 vtable at 0x8215A898 -- dumped
 // from the image and reinstalled by the deleting destructor @0x82B92100 and by

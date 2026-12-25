@@ -3,12 +3,12 @@
 #include "types.hpp"
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
 #define CGS_ARTIST_CGSSTACK_FILE "..\\..\\..\\GameShared\\GameClasses\\Containers/CgsStack.h"
-// CgsContainers::Stack<Type, Length> -- a fixed-capacity LIFO. Member set, names and lines
-// from the DecFIGS DWARF (references/DecFIGS/dwarfdump/GameShared/GameClasses/Containers/
-// CgsStack.h: namespace h:24, class h:33, maData h:81, miLength h:82); the header's shape (the
-// class declaring its members, the inline definitions after it) and the bodies from the
-// LegacySrc copy; ARTIST confirms every body and line. miLength holds 0x7FFFFFFF until
-// Construct/Clear ("Stack used before Construct/Clear was called").
+// CgsContainers::Stack<Type, Length> -- a fixed-capacity LIFO. Member set, names and lines from the
+// DecFIGS DWARF (references/DecFIGS/dwarfdump/GameShared/GameClasses/Containers/ CgsStack.h:
+// namespace h:24, class h:33, maData h:81, miLength h:82); the header's shape (the class declaring
+// its members, the inline definitions after it) and the bodies; ARTIST confirms every body and
+// line. miLength holds 0x7FFFFFFF until Construct/Clear ("Stack used before Construct/Clear was
+// called").
 //
 // SOURCE LINES: ARTIST bakes this header's assert lines into every inlined copy (file string
 // @0x82010F14): Push 98/99, Grow 110/111, Pop 121/122, Contains 132, Peek 149/150,
@@ -33,9 +33,9 @@ template <class Type, s32 Length>
 class Stack
 {
 public:
-    // h:36 (DWARF CgsStack.h:12 `Stack()`, LegacySrc `Stack() { miLength=0x7FFFFFFF; }`): an
-    // owner's implicit constructor inlines it with the stack's own base (ARTIST
-    // BrnGui::ViewModule::ViewModule 0x827E3D60: &mRenderer formed, then +0x870 / +0x884).
+    // h:36 (DWARF CgsStack.h:12 `Stack()`, `Stack() { miLength=0x7FFFFFFF; }`): an owner's implicit
+    // constructor inlines it with the stack's own base (ARTIST BrnGui::ViewModule::ViewModule
+    // 0x827E3D60: &mRenderer formed, then +0x870 / +0x884).
     Stack() { miLength = KI_STACK_UNCONSTRUCTED; }
 
     // Construct h:89 / Clear h:191: empty but usable.

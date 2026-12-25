@@ -1,6 +1,6 @@
 // ===========================================================================
 // EATech Apt -- AptCharacterHelper bodies.   DECOMPILED from the X360 ARTIST.XEX
-// (no LegacySrc / DecFIGS source exists for this helper):
+// (no DecFIGS source exists for this helper):
 //     AptCharacterHelper::CreateTextCharacterInst @ 0x82B010C0
 //     AptCharacterHelper::Shutdown                @ 0x82AE2FA0
 //

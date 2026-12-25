@@ -112,7 +112,7 @@ extern AptCIH* _AptGetAnimationAtLevel(int nLevel);                       // _Ap
 // the command's action stream with pCIH's root-animation character-inst as the run
 // scope (GetRootAnimation()[8] on the console), then pop the window back
 // (CleanupAfterExecution). The console re-reads the frame record each iteration
-// (the stream may mutate the timeline); reproduced. Returns nothing, as in the reference.
+// (the stream may mutate the timeline); reproduced. Returns nothing.
 // ---------------------------------------------------------------------------
 void AptMovie::runFrameActions(AptCIH* pCIH, int nFrame) const
 {
@@ -120,7 +120,7 @@ void AptMovie::runFrameActions(AptCIH* pCIH, int nFrame) const
     {
         AptTimelineAction* command = static_cast<AptTimelineAction*>(mpFrames[nFrame].mpCommands[i]);
         if (command->mnTag != 1) continue;
-        AptActionSetup oActionSetup;   // the reference's APT_DEFINE_ACTION_SETUP (empty in this build)
+        AptActionSetup oActionSetup;   // APT_DEFINE_ACTION_SETUP (empty in this build)
         void* saved = AptScriptFunctionBase::PushStaticData();
         AptCharacterInst* inst = pCIH ? pCIH->GetRootAnimation()->GetAnimationInst() : 0;
         gAptActionInterpreter.runStream(command->mActions.aActionStream, pCIH, -1, inst);
@@ -135,7 +135,7 @@ void AptMovie::queueFrameActions(AptCIH* pCIH, int nFrame) const
     {
         AptTimelineAction* command = static_cast<AptTimelineAction*>(mpFrames[nFrame].mpCommands[i]);
         if (command->mnTag == 1)
-            GetTargetSim()->GetAnimationTarget()->AddActionBack(&command->mActions, pCIH, gnAptActionFrameId);   // the reference's director call (AptMovie.cpp:599)
+            GetTargetSim()->GetAnimationTarget()->AddActionBack(&command->mActions, pCIH, gnAptActionFrameId);   // the director call
     }
 }
 
@@ -147,7 +147,7 @@ void AptMovie::doFrameControls(AptDisplayList* pDisplayList, AptCIH* pParent, in
         AptTimelineInitAction* command = static_cast<AptTimelineInitAction*>(mpFrames[nFrame].mpCommands[i]);
         if (command->mnTag == 8 && command->mnIndicator >= 0)
         {
-            AptActionSetup oActionSetup;   // the reference's APT_DEFINE_ACTION_SETUP (empty in this build)
+            AptActionSetup oActionSetup;   // APT_DEFINE_ACTION_SETUP (empty in this build)
             void* saved = AptScriptFunctionBase::PushStaticData();
             AptCharacterInst* inst = pParent ? pParent->GetRootAnimation()->GetAnimationInst() : 0;
             gAptActionInterpreter.runStream(command->mpStream, pParent, -1, inst);
@@ -174,9 +174,9 @@ void AptMovie::doFrameControls(AptDisplayList* pDisplayList, AptCIH* pParent, in
             break;
         case 3:
         {
-            // The reference's PlaceObject2 arm (AptMovie.cpp:469..515), ARTIST's older form:
-            // the character id is re-read from the control after ExecuteInitActions (0x82B0B978)
-            // and the placed record is passed as &pControl->placeObject2 (0x82B0BA0C).
+            // The PlaceObject2 arm, ARTIST's older form: the character id is re-read from the
+            // control after ExecuteInitActions (0x82B0B978) and the placed record is passed as
+            // &pControl->placeObject2 (0x82B0BA0C).
             AptPlaceObjectInfo_t* place = reinterpret_cast<AptPlaceObjectInfo_t*>(command);
             AptCharacterAnimation* pTmpAnim = AptGetMovieCharacterAnimation(
                 pParent->GetCharacterInst()->GetRenderItem()->mpCharacter->mpFixupLink);
@@ -189,18 +189,18 @@ void AptMovie::doFrameControls(AptDisplayList* pDisplayList, AptCIH* pParent, in
                     const int32_t nImpID = pTmpAnim->IsImport(place->GetBody()->mi32CharacterId);
                     if (nImpID != -1)
                     {
-                        // Both slots are AptSharedPtr<AptFile> in the reference (m_pAnimFile, AptMovie.cpp:496 /
-                        // :501) and ARTIST assigns them through AptSharedPtr<AptFile>::operator= (bl 0x82AFD548
-                        // at 0x82B0BA04, this = &pCharacter->+0xC). AptCharacter::mpAnimationFile is still
-                        // declared as a raw AptFile* here (AptCharacter.h:50), so the slot is viewed as the
-                        // AptFilePtr it is (the view AptDisplayList.cpp:447 uses too).
+                        // Both slots are AptSharedPtr<AptFile> (m_pAnimFile) and ARTIST assigns them through
+                        // AptSharedPtr<AptFile>::operator= (bl 0x82AFD548 at 0x82B0BA04, this =
+                        // &pCharacter->+0xC). AptCharacter::mpAnimationFile is still declared as a raw AptFile*
+                        // here (AptCharacter.h:50), so the slot is viewed as the AptFilePtr it is (the view
+                        // AptDisplayList.cpp:447 uses too).
                         *reinterpret_cast<AptFilePtr*>(&pCharacter->mpAnimationFile) = *reinterpret_cast<AptFilePtr*>(&pTmpAnim->mpImportTable[nImpID].mpFile);
                     }
                     else
                     {
-                        // The same AptSharedPtr<AptFile> assignment (0x82B0BA04), from the placing character's
-                        // own slot (the reference's pInst->GetCharacterInst()->GetCharacterConst()->m_pAnimFile,
-                        // AptMovie.cpp:501), read through the chain again after the call (0x82B0B9F4..0x82B0BA00).
+                        // The same AptSharedPtr<AptFile> assignment (0x82B0BA04), from the placing character's own
+                        // slot (pInst->GetCharacterInst()->GetCharacterConst()->m_pAnimFile), read through the
+                        // chain again after the call (0x82B0B9F4..0x82B0BA00).
                         *reinterpret_cast<AptFilePtr*>(&pCharacter->mpAnimationFile) = *reinterpret_cast<AptFilePtr*>(&pParent->GetCharacterInst()->GetRenderItem()->mpCharacter->mpAnimationFile);
                     }
                 }

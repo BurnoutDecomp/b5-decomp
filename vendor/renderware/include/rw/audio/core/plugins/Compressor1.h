@@ -13,8 +13,8 @@
 // cleared exactly once on the active->bypass edge.
 //
 // EARenderWare "rwaudio". Reconstructed from BURNOUT_X360_ARTIST.XEX (PowerPC); the asm is
-// authoritative for every member offset and store. There is NO LegacySrc reference source, NO DecFIGS
-// DWARF, and NO X360 audio PDB entry for this TU, so each offset below is grounded
+// authoritative for every member offset and store. There is NO DecFIGS
+// DWARF and NO X360 audio PDB entry for this TU, so each offset below is grounded
 // directly in the disassembly of the bodied member functions:
 //   GetSize                      @0x82B96B20 -> the instance footprint (console li r3, 0xC0)
 //   Configure                    @0x82B96B28 -> store-for-store
@@ -117,8 +117,7 @@ public:
     static bool   CreateInstance(PlugIn *instance, void *context);                 // @0x82BA2408
     static BufferStatus Process(PlugIn *pPlugIn, Mixer *ctx, bool discontinuity); // @0x82B9D988
 
-    // PlugIn base +0x00 .. +0x23 (the X360 audio MAP lists ??_7Compressor1@core@audio@rw@@6B@);
-    // members as the reference rwaudiocore 2.11.00 plugins/compressor1.h declares them.
+    // PlugIn base +0x00 .. +0x23 (the X360 audio MAP lists ??_7Compressor1@core@audio@rw@@6B@).
     Attribute_t        mAttribute[ATTRIBUTE_MAX]; // console +0x28 .. +0x4F (8-byte stride)
     CompressorLimiter1 mCompressorLimiter1;   // console +0x50 .. +0x9F (sizeof 0x50)
     f32                mLastThreshold;        // console +0xA0

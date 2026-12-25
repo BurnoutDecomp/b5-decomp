@@ -18,9 +18,9 @@
 // `D3D` is the X360 graphics-SDK boundary, so its identifiers (TimingMarker)
 // are preserved verbatim per the naming convention.
 //
-// LAYOUT -- there is NO DWARF and NO reference source for this TU. The single
-// 32-bit member below is reconstructed purely from the store the ctor emits in
-// the X360 asm (`stw r30, 0(r31)`): word[0] holds the marker value.
+// LAYOUT -- there is NO DWARF for this TU. The single 32-bit member below is reconstructed purely
+// from the store the ctor emits in the X360 asm (`stw r30, 0(r31)`): word[0] holds the marker
+// value.
 // ===========================================================================
 
 #include "types.hpp"

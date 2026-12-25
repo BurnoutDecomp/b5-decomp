@@ -17,8 +17,7 @@
 // Owning header for `BrnTrigger::Landmark` (and its small companion StartingGrid).
 //
 // SHAPE is gated on the X360 DWARF (references/DecFIGS/dwarfdump/SharedClasses/
-// Trigger/BrnLandmark.h), which is authoritative and DIFFERS from the older
-// LegacySrc partial source header:
+// Trigger/BrnLandmark.h), which is authoritative:
 //   * X360 Landmark has NO mpaFinishLines / miFinishLineCount members (the
 //     finish-line array was removed before ship).
 //   * miStartingGridCount is int8_t (not int32_t).

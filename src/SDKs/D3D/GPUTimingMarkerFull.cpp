@@ -9,10 +9,9 @@
 // a named member of D3D::CDevice (CDevice.h), reached through mpDevice via a
 // friend declaration.
 //
-// Source-of-truth: X360 asm only (no DWARF, no reference source). The single
-// device flag load, the guard branch, the PIX end-op and the PixGpuAdd append
-// are reproduced faithfully in the asm's order with no added behaviour and no
-// inverted branches.
+// Source-of-truth: X360 asm only (no DWARF). The single device flag load, the guard branch, the PIX
+// end-op and the PixGpuAdd append are reproduced faithfully in the asm's order with no added
+// behaviour and no inverted branches.
 // ===========================================================================
 
 // --- External X360 platform symbols referenced below -----------------------

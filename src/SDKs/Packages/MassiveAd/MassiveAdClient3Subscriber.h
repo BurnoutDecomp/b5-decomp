@@ -16,7 +16,7 @@
 // BrnMassive::BrnMassiveSubscriber (GameSource) derives from this class.
 //
 // SHAPE and BODIES are both reconstructed from the X360 ARTIST.XEX pseudocode +
-// disassembly (there is no LegacySrc source / DecFIGS DWARF for this subsystem).
+// disassembly (there is no DecFIGS DWARF for this subsystem).
 // Per-function X360 addresses:
 //     MassiveAdClient3::XMassiveAdClientSubscriber::XMassiveAdClientSubscriber @ 0x82BCE968
 //     MassiveAdClient3::XMassiveAdClientSubscriber::SetImpression             @ 0x82BCEB88

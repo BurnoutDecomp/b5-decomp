@@ -5,7 +5,7 @@
 // ===========================================================================
 // XAUDIO::CBatchAllocator -- bodies reconstructed from BURNOUT_X360_ARTIST.XEX.
 // See XAudioBatchAllocator.h for the two-vptr MI layout, the X360 member-offset
-// map, and the asm notes. No reference source and no DWARF exist for this TU.
+// map, and the asm notes. No DWARF exists for this TU.
 //
 // The class is a bump-pointer allocator over a single XMem-backed heap: a base
 // pointer (+0x18), a capacity (+0x10), a cursor (+0x14) and the XMem attribute

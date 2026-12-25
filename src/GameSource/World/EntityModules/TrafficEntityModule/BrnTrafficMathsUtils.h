@@ -8,11 +8,9 @@
 // inline on the console, so none appears in the ARTIST ledger.
 //
 // The file lands DECLARED-ONLY, in the exact DWARF shape, the same convention this directory
-// uses for LaneRung::EndianSwap. The LegacySrc copy is NOT ported: its one function
-// (`GetLineLineIntersectionParamXZ`) appears nowhere in the DWARF, which instead names two
-// functions the reference lacks at lines :80 and :191, so the ship file is at least 191 lines
-// against the reference's 74. The reference body also needs Vector2 operations (Normalize, operator-,
-// IsSimilar) that this tree's vector2_operation.h does not carry.
+// uses for LaneRung::EndianSwap. `GetLineLineIntersectionParamXZ` appears nowhere in the DWARF, which
+// instead names two functions at lines :80 and :191, so the ship file is at least 191 lines. Vector2
+// operations (Normalize, operator-, IsSimilar) are not carried by this tree's vector2_operation.h.
 // ============================================================================
 
 #include "types.hpp"

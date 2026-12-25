@@ -91,8 +91,8 @@ namespace BrnNetworkModuleIO
         InviteOrJoinParams mInviteParams;                   // +0x00 (0x9C)
     };
 
-    // 8 -- the invite could not be followed. 4 bytes. meFailReason is the reference's
-    // EInviteFailReason, which has no home in the tree yet.
+    // 8 -- the invite could not be followed. 4 bytes. meFailReason is an EInviteFailReason, which
+    // has no home in the tree yet.
     struct NetworkOutInviteFailed : public NetworkEvent<8>
     {
         s32 meFailReason;                                   // +0x00 (EInviteFailReason)
@@ -203,8 +203,8 @@ namespace BrnNetworkModuleIO
         s32         miNumScalpsWon;                         // +0x40
     };
 
-    // 24 -- the local player left the game. 8 bytes. meLeftGameReason is the reference's
-    // BrnNetwork::ELeftGameReason and meKickReason its CgsNetwork::EKickReason.
+    // 24 -- the local player left the game. 8 bytes. meLeftGameReason is a
+    // BrnNetwork::ELeftGameReason and meKickReason a CgsNetwork::EKickReason.
     struct NetworkOutPlayerLeftGame : public NetworkEvent<24>
     {
         s32 meLeftGameReason;                               // +0x00 (ELeftGameReason)
@@ -469,9 +469,8 @@ namespace BrnNetworkModuleIO
         s32                 miActionIndex;                  // +0x10
     };
 
-    // 68 -- a remote player's per-action challenge result. 20 bytes. The console record puts
-    // the update frame and the race-car index BEFORE the two flag pairs (the reference has the
-    // index last and no frame).
+    // 68 -- a remote player's per-action challenge result. 20 bytes. The console record puts the
+    // update frame and the race-car index BEFORE the two flag pairs.
     struct NetworkOutFburnChallengeSuccessEvent : public NetworkEvent<68>
     {
         f32                 mafActionScores[2];             // +0x00

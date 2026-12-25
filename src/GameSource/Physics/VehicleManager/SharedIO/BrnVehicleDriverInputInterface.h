@@ -19,9 +19,9 @@
 //
 // The X360 queue template parameter is <5040,16> (the leaf Construct calls
 // CgsModule::VariableEventQueue<5040,16>::Construct). The DecFIGS DWARF lists the queue as
-// <4920,16> and shows only the target-assist members -- that is an older PS3/LegacySrc
-// revision; this X360 build widened the queue and added the base-deformation snapshot arrays.
-// The X360 ledger is authoritative, so we reconstruct the <5040,16> queue and both array sets.
+// <4920,16> and shows only the target-assist members -- that is an older PS3 revision; this X360
+// build widened the queue and added the base-deformation snapshot arrays. The X360 ledger is
+// authoritative, so we reconstruct the <5040,16> queue and both array sets.
 //
 // alignas(16): the type leads with a SIMD VariableEventQueue and holds a Vector3[8] (the X360
 // stores positions with stvx128, i.e. the array must be 16-byte aligned).

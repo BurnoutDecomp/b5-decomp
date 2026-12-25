@@ -40,11 +40,11 @@ namespace Props
 
 static const uint32_t KU_MAX_PROP_PHYSICS_VOLUMES = 2 * 1024;
 
-// GetType @ 0x82277C50 (an out-of-line copy of the header inline) overrides the LegacySrc
-// version: TWO bounds asserts -- liTypeId < KU_MAX_PROP_TYPES (0x1F4 == 500) and
-// liTypeId < muNumberOfPropTypes -- then `return mapPropTypes[liTypeId];` unconditionally
-// (no null-on-overflow guard). Construct/Prepare/Release/Destruct/GetSizeInBytes/Refix are
-// declared per the DWARF and bodied by their own recon passes.
+// GetType @ 0x82277C50 (an out-of-line copy of the header inline): TWO bounds asserts -- liTypeId <
+// KU_MAX_PROP_TYPES (0x1F4 == 500) and liTypeId < muNumberOfPropTypes -- then `return
+// mapPropTypes[liTypeId];` unconditionally (no null-on-overflow guard).
+// Construct/Prepare/Release/Destruct/GetSizeInBytes/Refix are declared per the DWARF and bodied by
+// their own recon passes.
 
 
 
@@ -165,7 +165,7 @@ PropPhysicsDataHeader::GetTimeStamp() const
 
 
 
-// 0x82277C50 - reconstructed store-for-store from the X360 asm (OVERRIDES the reference inline).
+// 0x82277C50 - reconstructed store-for-store from the X360 asm.
 inline const PropTypeData*
 PropPhysicsDataHeader::GetType(uint32_t liTypeId) const
 {

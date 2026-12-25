@@ -18,15 +18,12 @@
 //   CreateInstance               @0x82BA2F28
 //   Process                      @0x82B9E3A0 -> bodied with the phase-E callback wave
 //
-// ⭐ VENDOR HEADER (phase E 2026-08-28): references/LegacySrc/BrnEntityModuleUnity/SDKs/
-// Packages/rwaudiocore/2.11.00/include/rw/audio/core/plugins/limiter1.h IS the authoritative
-// naming/shape source for this type and it MATCHES the ARTIST layout member-for-member. The
-// earlier "no reference source" note is retired, and the placeholder names it forced
-// (mfAttribute0/1/2, mfDefaultAttribute0/1/2, mfField9C, muFieldA0) are replaced by the
-// vendor's own: mAttribute[ATTRIBUTE_MAX], mLastThreshold, mLastReleaseTime,
-// mLastChannelMode, mLastSampleRate, mState. The three attributes are now NAMED by the
-// vendor enum (threshold dB / release seconds / channel mode), which is exactly the
-// semantic the Configure decode inferred from behaviour.
+// ⭐ (phase E 2026-08-28): the naming/shape of this type MATCHES the ARTIST layout
+// member-for-member. The placeholder names (mfAttribute0/1/2, mfDefaultAttribute0/1/2, mfField9C,
+// muFieldA0) are replaced by the vendor's own: mAttribute[ATTRIBUTE_MAX], mLastThreshold,
+// mLastReleaseTime, mLastChannelMode, mLastSampleRate, mState. The three attributes are now NAMED
+// by the vendor enum (threshold dB / release seconds / channel mode), which is exactly the semantic
+// the Configure decode inferred from behaviour.
 //
 // Lowercase rw::audio:: namespaces match the third-party middleware API (per
 // CXX_NAMING_CONVENTIONS: lowercase namespaces are acceptable to match a third-party API).

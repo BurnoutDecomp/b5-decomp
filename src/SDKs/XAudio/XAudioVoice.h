@@ -6,11 +6,10 @@
 // CMasteringVoice, CRoutedVoice). This header is the canonical OWNING home for
 // the XAUDIO::CVoice TU.
 //
-// There is no reference source and no DWARF for this TU, so the SHAPE below is
-// reconstructed purely from the X360 asm of the CVoice methods PLUS the class
-// vtable rodata recovered from the local IDA DB (wave D; dump in
-// scratchpad/waveD/cvoice_vtables_dump.txt). `XAUDIO` is an external middleware
-// boundary, so its identifiers are preserved verbatim per the naming convention.
+// There is no DWARF for this TU, so the SHAPE below is reconstructed purely from the X360 asm of
+// the CVoice methods PLUS the class vtable rodata recovered from the local IDA DB (wave D; dump in
+// scratchpad/waveD/cvoice_vtables_dump.txt). `XAUDIO` is an external middleware boundary, so its
+// identifiers are preserved verbatim per the naming convention.
 //
 // LAYOUT (grounded in the asm load/store displacements; X360 byte offsets in
 // comments, pointer members widened to x64):

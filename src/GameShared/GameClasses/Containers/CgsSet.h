@@ -5,10 +5,10 @@
 
 // CgsContainers::Set<T, N> -- a fixed-capacity unordered set with linear-search membership.
 // Namespace, member set, names and lines from the DecFIGS DWARF
-// (references/DecFIGS/dwarfdump/GameShared/GameClasses/Containers/CgsSet.h: namespace h:28,
-// class h:50, KU_INVALID h:53, maElements h:147, muLength h:148); the shape of the header (the
-// class declaring its members, the inline definitions after it) and the bodies from the
-// LegacySrc copy of the same header; ARTIST confirms every body and line.
+// (references/DecFIGS/dwarfdump/GameShared/GameClasses/Containers/CgsSet.h: namespace h:28, class
+// h:50, KU_INVALID h:53, maElements h:147, muLength h:148); the shape of the header (the class
+// declaring its members, the inline definitions after it) and the bodies; ARTIST confirms every
+// body and line.
 //
 // SOURCE LINES: ARTIST bakes this header's line numbers into every inlined assert (li r5,
 // <line> before CgsDev::Assert::FireAssert, file string

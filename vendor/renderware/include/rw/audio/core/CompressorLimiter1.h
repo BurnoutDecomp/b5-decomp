@@ -5,9 +5,8 @@
 // Compressor1 and Limiter1 audio plug-ins (both call Configure/ClearBuffer/Process).
 //
 // EARenderWare "rwaudio". Reconstructed from BURNOUT_X360_ARTIST.XEX (PowerPC); the asm
-// is authoritative for every member offset. No LegacySrc reference source and no DecFIGS DWARF
-// exist, so each offset below is grounded directly in the disassembly of Configure
-// @0x82B67188 and ClearBuffer @0x82B671F0.
+// is authoritative for every member offset. No DecFIGS DWARF exists, so each offset below is
+// grounded directly in the disassembly of Configure @0x82B67188 and ClearBuffer @0x82B671F0.
 //
 // Lowercase rw::audio:: namespaces match the third-party middleware API.
 //

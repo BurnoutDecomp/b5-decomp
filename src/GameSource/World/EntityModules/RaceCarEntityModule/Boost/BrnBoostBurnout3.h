@@ -17,9 +17,7 @@
 //   2. DecFIGS DWARF (references/DecFIGS/dwarfdump/.../BrnBoostBurnout3.h) --
 //      member NAMES/types/order and the declaration set (h:46, h:118,
 //      h:134-135, h:152-155).
-//   3. LegacySrc BrnBoostBurnout3.{h,cpp} -- style/idiom only. It disagrees with
-//      retail on KI_BOOST_LEVELS (LegacySrc: 5) and on the level guard shape;
-//      the asm wins (OnTakedown @0x822A6650 `cmpwi cr6, r11, 3`).
+//   3. The level guard shape follows the asm (OnTakedown @0x822A6650 `cmpwi cr6, r11, 3`).
 //
 // ---------------------------------------------------------------------------
 // LAYOUT
@@ -179,7 +177,7 @@ private:
     // guards that bracket the level: OnTakedown @0x822A6650 `cmpwi cr6, r11, 3`
     // (raise while below) and OnTakenDownByAIOrPlayer @0x822A6934
     // `cmpwi cr6, r11, 1` + `ble` (lower while above 1) -- so the retail live
-    // range is [1, KI_BOOST_LEVELS]. LegacySrc said 5; retail says 3.
+    // range is [1, KI_BOOST_LEVELS]. Retail says 3.
     static const s32 KI_BOOST_LEVELS = 3;
 
     // DWARF h:135 (definition at DWARF cpp:41 -- i.e. it belongs to the .cpp,

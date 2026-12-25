@@ -7,8 +7,7 @@
 // ===========================================================================
 // XAUDIO::CStaticBatchAllocator -- bodies reconstructed from BURNOUT_X360_ARTIST.XEX.
 // See XAudioStaticBatchAllocator.h for the (base-identical) layout, the inline
-// co-allocated-heap strategy, and the teardown notes. No reference source and no
-// DWARF exist for this TU.
+// co-allocated-heap strategy, and the teardown notes. No DWARF exists for this TU.
 // ===========================================================================
 
 namespace XAUDIO

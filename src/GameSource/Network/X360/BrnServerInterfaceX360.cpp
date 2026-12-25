@@ -59,9 +59,8 @@
 //         just this function's own incoming parameter, untouched since entry, and no
 //         compiler emits a redundant `mr r4, r4`. Three independent measurements say
 //         no-arg:
-//          (a) LegacySrc source -- highest authority, and it DOES cover this type:
-//              GameShared/GameClasses/Network/ServerInterface/DirtySock/Components/
-//              CgsServerInterfaceGames.h:114 `virtual void Suspend();`. DWARF agrees
+//          (a)
+//              `virtual void Suspend();`. DWARF agrees
 //              on the base (CgsServerInterfaceGames.h:196) and on the sibling platform
 //              leaf (PS3/CgsServerInterfaceGamesPS3.h:51), both `virtual void
 //              Suspend();`. DWARF carries no X360 tree for this component, so the X360
@@ -89,8 +88,8 @@
 //         committed leaf declares it returning void*; the caller here discards the
 //         result (the asm ignores r3 after the bctrl), so it is called as a
 //         statement. CAVEAT, same class of defect as +0x24: that void* return is not
-//         grounded anywhere. LegacySrc CgsServerInterfaceGames.h and DWARF
-//         CgsServerInterfaceGames.h:199 both give `virtual void Resume();`, and a
+//         grounded anywhere. DWARF
+//         CgsServerInterfaceGames.h:199 gives `virtual void Resume();`, and a
 //         void*-returning leaf cannot legally override a void-returning base -- it
 //         would HIDE it. The statement-call below is correct under either shape, so
 //         nothing here changes when the header pass fixes the leaf.

@@ -3,7 +3,7 @@
 // ============================================================================
 // Bodies for BrnGameState::GameStateImageManagerBase (home: BrnGameStateImageManagerBase.h).
 // Reconstructed store-for-store from the X360 ARTIST.XEX (asm authoritative; DWARF for
-// names/shapes; the LegacySrc partial source has nothing for this TU).
+// names/shapes).
 //
 // The manager owns three on-screen gallery mugshot textures (maImageGalleryMugshots) and drives
 // the in-game photo gallery: it reads the persisted mugshot records out of the player's Profile

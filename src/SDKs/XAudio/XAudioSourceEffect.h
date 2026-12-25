@@ -18,9 +18,9 @@
 // written out (the adjustor{12} variant is the CSourceStream-base entry, which
 // steps `this` back by 0x0C before the scalar deleting destructor).
 //
-// There is no reference source and no DWARF for this TU, so the SHAPE is
-// reconstructed from the X360 asm. `XAUDIO` is an external middleware boundary,
-// so its identifiers are preserved verbatim per the naming convention.
+// There is no DWARF for this TU, so the SHAPE is reconstructed from the X360 asm. `XAUDIO` is an
+// external middleware boundary, so its identifiers are preserved verbatim per the naming
+// convention.
 //
 // LAYOUT (grounded in the asm; X360 byte offsets in comments, widened to x64):
 //   - Base CEffect            @ +0x00 : primary base (vptr / muReserved4 / mpContext).

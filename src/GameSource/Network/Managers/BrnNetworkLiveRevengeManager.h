@@ -181,8 +181,8 @@ namespace BrnNetwork
         void HandleLiveRevengeProfileLoadedEvent(const LiveRevengeProfile* lpLiveRevengeProfile);
         void HandleRoundResults(const BrnGameState::GameStateModuleIO::OnlineRoundResults* lpResults);
 
-        // The per-player relationship lookup. Private in the reference class; the network manager
-        // (player status output) and the aggressive-driving manager reach it as well.
+        // The per-player relationship lookup. Private in the class; the network manager (player
+        // status output) and the aggressive-driving manager reach it as well.
         LiveRevengeRelationship* GetNonConstRevengeRelationship(NetworkPlayerID lNetworkPlayerID);
         // Transitional spelling kept for the two outside callers
         // (BrnNetworkManager::OutputPlayerStatusInfo, NetworkAggressiveDrivingManager::AddTakedownEvent);
@@ -192,7 +192,7 @@ namespace BrnNetwork
             return GetNonConstRevengeRelationship(lNetworkPlayerID);
         }
 
-        // Private in the reference class; the debug component and the rival search read it.
+        // Private in the class; the debug component and the rival search read it.
         LiveRevengeProfile* GetProfile() { return mpLiveRevengeProfile; }
 
     private:

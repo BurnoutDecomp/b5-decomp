@@ -14,8 +14,8 @@
 // effects that create programs and look up shader-constant handles -- DepthOfField, Tint, the
 // PfxHelper program factory). The bodies + the X360 layout commentary live in programbuffer.cpp.
 //
-// LAYOUT (X360 asm authoritative; no DWARF/reference source exists for this vendor TU). See
-// programbuffer.cpp for the full per-offset notes; the field comments below are the summary.
+// LAYOUT (X360 asm authoritative; no DWARF exists for this vendor TU). See programbuffer.cpp for
+// the full per-offset notes; the field comments below are the summary.
 
 // Use the actual XDK microcode, shader and memory declarations.
 

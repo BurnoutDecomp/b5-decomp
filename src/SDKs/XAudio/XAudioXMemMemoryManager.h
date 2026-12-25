@@ -8,12 +8,10 @@
 //     XAUDIO::CXMemMemoryManager::XMemAlloc  @ 0x82964D78
 //     XAUDIO::CXMemMemoryManager::XMemFree   @ 0x82964D88
 //
-// There is no reference source and no DWARF for this TU. Both methods are
-// thin forwarders: the X360 asm tail-branches (`b XMemAlloc` / `b XMemFree`)
-// to the platform XMem free functions after dropping the `this` argument and
-// shifting (a2, a3) into the first two argument registers. `XAUDIO` is an
-// external middleware boundary, so its identifiers are preserved verbatim per
-// the naming convention.
+// There is no DWARF for this TU. Both methods are thin forwarders: the X360 asm tail-branches (`b
+// XMemAlloc` / `b XMemFree`) to the platform XMem free functions after dropping the `this` argument
+// and shifting (a2, a3) into the first two argument registers. `XAUDIO` is an external middleware
+// boundary, so its identifiers are preserved verbatim per the naming convention.
 //
 // XMemAlloc @ 0x82964D78 (asm): mr r3,r4 ; mr r4,r5 ; b XMemAlloc
 //     -> ::XMemAlloc(size /*a2*/, attributes /*a3*/)

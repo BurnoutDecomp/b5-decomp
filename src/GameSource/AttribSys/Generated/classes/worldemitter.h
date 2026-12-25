@@ -5,10 +5,10 @@
 // from BURNOUT_X360_ARTIST.XEX:
 //   Attrib::Gen::worldemitter::worldemitter @ 0x8269C0B0
 //
-// class-sourced (no LegacySrc partial source / DWARF for this TU) — same generated-ctor
-// pattern as debrisparams/surfacelist. The X360 build inlines the generated accessor /
-// `using Instance::…` API away, so the constructor is the only worldemitter function in
-// the ledger (minimal X360-faithful recon). Derives from Attrib::Instance.
+// class-sourced (no DWARF for this TU) — same generated-ctor pattern as debrisparams/surfacelist.
+// The X360 build inlines the generated accessor / `using Instance::…` API away, so the constructor
+// is the only worldemitter function in the ledger (minimal X360-faithful recon). Derives from
+// Attrib::Instance.
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribinstance.h"
 
 namespace Attrib

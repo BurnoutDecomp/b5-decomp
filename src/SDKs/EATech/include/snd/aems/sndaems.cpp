@@ -3,7 +3,7 @@
 //
 // Snd9::Aems AEMS module-bank manager bodies. Reconstructed from
 // BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative for every offset,
-// width and side-effect. No LegacySrc source and no DecFIGS DWARF exist for this TU.
+// width and side-effect. No DecFIGS DWARF exists for this TU.
 //   Snd9::Aems::BeginRemoveModuleBank    @ 0x82B72250
 //   Snd9::Aems::IsModuleBankRemoved      @ 0x82B71720
 //   Snd9::Aems::SetSamplePlayerFactory   @ 0x82B6FCD0

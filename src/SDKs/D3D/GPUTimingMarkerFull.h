@@ -21,12 +21,11 @@
 // `D3D` is the X360 graphics-SDK boundary, so its identifiers
 // (GPUTimingMarkerFull) are preserved verbatim per the naming convention.
 //
-// LAYOUT -- there is NO DWARF and NO reference source for this TU. The two-word
-// object shape below is reconstructed purely from the loads the destructor
-// emits in the X360 asm (word[0] = PIX op token, word[1] = CDevice*). The
-// device field touched here (muGpuTimingEnabled @ +0x5424) is a named member of
-// D3D::CDevice (see CDevice.h) reached through mpDevice -- GPUTimingMarkerFull
-// is a `friend` of CDevice; nothing is offset-hacked.
+// LAYOUT -- there is NO DWARF for this TU. The two-word object shape below is reconstructed purely
+// from the loads the destructor emits in the X360 asm (word[0] = PIX op token, word[1] = CDevice*).
+// The device field touched here (muGpuTimingEnabled @ +0x5424) is a named member of D3D::CDevice
+// (see CDevice.h) reached through mpDevice -- GPUTimingMarkerFull is a `friend` of CDevice; nothing
+// is offset-hacked.
 //
 // NOTE: only the destructor is present in this TU. The constructor is not in
 // the ARTIST dossier for this class (inlined at its call sites), so it is not

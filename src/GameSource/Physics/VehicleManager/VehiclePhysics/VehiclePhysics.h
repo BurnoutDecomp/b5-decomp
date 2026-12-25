@@ -95,7 +95,7 @@
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficConstants.h"
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleDriverControls.h"   // BrnPlayerDriverControls (0x48)
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/Engine.h"   // BrnPhysics::Vehicle::Engine (mEngine @+0xF00)
-// LegacySrc reaches these two through B5PhysicsHandlingDebugComponent.h and the debug system; ARTIST's table has them between
+// These two are reached through B5PhysicsHandlingDebugComponent.h and the debug system; ARTIST's table has them between
 // Engine.h's constants and KVF_GRAVITY (0x82CD0068..0x82CD007C).
 #include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsDefaultValues.h"
 #include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"

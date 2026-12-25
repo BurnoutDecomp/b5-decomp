@@ -2,9 +2,9 @@
 // BrnProgression::Profile  -- the player's persisted progression record.
 //   GameSource/Unity/../GameState/Progression/BrnProfile.cpp
 //
-// Reconstructed from BURNOUT_X360_ARTIST.XEX (the ASM is the spine; offsets/constants are
-// proven there) + the DecFIGS DWARF (member names/types/order) + the LegacySrc idiom. The
-// full byte-exact Profile layout lives in BrnProfile.h; every member here is reached BY NAME.
+// Reconstructed from BURNOUT_X360_ARTIST.XEX (the ASM is the spine; offsets/constants are proven
+// there) + the DecFIGS DWARF (member names/types/order). The full byte-exact Profile layout lives
+// in BrnProfile.h; every member here is reached BY NAME.
 // ===================================================================================
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/Progression/BrnProfile.cpp"
 #include "BrnProfile.h"

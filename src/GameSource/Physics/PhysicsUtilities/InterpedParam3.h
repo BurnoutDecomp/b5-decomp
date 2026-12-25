@@ -9,8 +9,8 @@
 //
 // LAYOUT: the DWARF's single member is `Vector3 mvParams` -- three live lanes, `.w` unused. That
 // is confirmed by the asm: Construct @0x8259CD30 and Prepare @0x8259CDC0 each perform exactly
-// THREE lane inserts and never touch lane 3. (The LegacySrc partial source spells the same member
-// as the pre-SIMD `float32_t mafParams[3]`.)
+// THREE lane inserts and never touch lane 3. (The pre-SIMD spelling of the same member is
+// `float32_t mafParams[3]`.)
 
 #include "types.hpp"
 #include "BrnCommonTypes.h"   // Vector3

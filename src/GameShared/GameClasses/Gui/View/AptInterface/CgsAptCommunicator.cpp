@@ -82,9 +82,9 @@ namespace CgsGui
     //   0x820E0558 "_alpha"    0x82073494 "_xscale"   0x8207348C "_yscale"
     // ⭐ INDEPENDENT CORROBORATION: index 4 is "_visible", and 4 is exactly the one
     // BOOLEAN arm of UpdateComponentReserved's switch (every other index creates an
-    // AptFloat). The order also matches the LegacySrc RESERVEDAPTVARIABLES enum
-    // (X, Y, WIDTH, HEIGHT, VISIBLE, ROTATION, ALPHA + the two BP-era additions, which
-    // this table names as _xscale / _yscale).
+    // AptFloat). The order is X,
+    // Y, WIDTH, HEIGHT, VISIBLE, ROTATION, ALPHA + the two BP-era additions, which
+    // this table names as _xscale / _yscale.
     const char* AptCommunicator::mpacReservedVariableNames[AptCommunicator::KI_NUM_RESERVED_VARIABLES] =
     {
         "_x", "_y", "_width", "_height", "_visible", "_rotation", "_alpha", "_xscale", "_yscale",

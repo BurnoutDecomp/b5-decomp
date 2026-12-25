@@ -38,13 +38,12 @@
 //        the recovered VolumeMethods table unk_82F918F0. See
 //        scratchpad/waveN/TriangleVolume.spec.md for the recovered tables.)
 //
-// NO DWARF / LegacySrc source exists for this TU. The LAYOUT below is entirely
-// X360-asm-attested (member OFFSETS are ground truth, pinned by the
-// static_asserts; the member NAMES are inferred and documented). All accesses
-// are by named member per this directory's precedent (FeatureEdge / Feature /
-// GPInstance). The 16-byte vector rows are carried as the shared scalar
-// rw::collision::Vec4 (rw::math::Vector3 / VecFloat in the vendor source), the
-// same vocabulary FeatureEdge / TriangleLineSegIntersect trade in.
+// NO DWARF exists for this TU. The LAYOUT below is entirely X360-asm-attested (member OFFSETS are
+// ground truth, pinned by the static_asserts; the member NAMES are inferred and documented). All
+// accesses are by named member per this directory's precedent (FeatureEdge / Feature / GPInstance).
+// The 16-byte vector rows are carried as the shared scalar rw::collision::Vec4 (rw::math::Vector3 /
+// VecFloat in the vendor source), the same vocabulary FeatureEdge / TriangleLineSegIntersect trade
+// in.
 // ===========================================================================
 
 namespace rw { struct Resource; }

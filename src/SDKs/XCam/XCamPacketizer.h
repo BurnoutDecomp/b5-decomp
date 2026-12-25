@@ -20,11 +20,10 @@
 //     XCAM::CPacketizer::BufferWriteCompleted          @ 0x82986748
 //     XCAM::CPacketizer::GetEncodedPacket              @ 0x82986A88
 //
-// There is no reference source and no DWARF for this TU; the SHAPE below is
-// reconstructed store-for-store from the X360 asm (member offsets are the
-// load/store displacements off `this`). `XCAM` is an X360 SDK boundary, so its
-// identifiers (CPacketizer, GetEncodedPacket, ...) are preserved verbatim per
-// the naming convention.
+// There is no DWARF for this TU; the SHAPE below is reconstructed store-for-store from the X360 asm
+// (member offsets are the load/store displacements off `this`). `XCAM` is an X360 SDK boundary, so
+// its identifiers (CPacketizer, GetEncodedPacket, ...) are preserved verbatim per the naming
+// convention.
 //
 // The on-the-wire packet buffers and the parity rows are SERIALISED byte
 // streams (external data whose layout is fixed by the format, not a C++ class),

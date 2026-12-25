@@ -74,9 +74,9 @@ namespace
 
     // ---- Equals2 (ECMA-262 abstract equality) helpers --------------------
 
-    // A live CharacterInstHandle (type 12 defined) or its "none" sentinel (type 37);
-    // the reference collapses a destroyed CIH (its linked character's type tag == 0xF) to
-    // the shared `undefined` singleton before the comparison runs.
+    // A live CharacterInstHandle (type 12 defined) or its "none" sentinel (type 37); a destroyed
+    // CIH (its linked character's type tag == 0xF) collapses to the shared `undefined` singleton
+    // before the comparison runs.
     inline bool IsCIHForRedirect(const AptValue* pV)
     {
         AptVirtualFunctionTable_Indices t = pV->getVtblIndex();
@@ -100,8 +100,8 @@ namespace
         return pV;
     }
 
-    // type is one of the "primitive" comparison types (number/string/bool/string-obj)
-    // AND the value is defined -- the reference's repeated `(type==N) && isDefined` guard.
+    // type is one of the "primitive" comparison types (number/string/bool/string-obj) AND the value
+    // is defined -- the repeated `(type==N) && isDefined` guard.
     inline bool IsDefinedType(const AptValue* pV, int nType)
     {
         return static_cast<int>(pV->getVtblIndex()) == nType && pV->getIsDefined();
@@ -123,7 +123,7 @@ namespace
             || IsDefinedType(pV, AptVFT_StringObject);
     }
 
-    // toFloat of a value that is "really" an integer (the reference widens via fcfid).
+    // toFloat of a value that is "really" an integer (widened via fcfid).
     inline float IntToFloat(int n) { return static_cast<float>(n); }
 }
 

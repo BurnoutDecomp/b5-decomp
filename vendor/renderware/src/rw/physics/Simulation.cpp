@@ -2,9 +2,9 @@
 // rw::physics::Simulation -- definition home for the RenderWare physics simulation object.
 // Reconstructed from BURNOUT_X360_ARTIST.XEX (PowerPC); the asm is authoritative.
 //
-// ⚠️ CORRECTION 2026-08-04: the banner that used to stand here said "No LegacySrc reference
-// source and no DecFIGS DWARF exist for this TU". That was FALSE -- see the correction block
-// in rw/physics/simulation.h. Names below are DWARF-authoritative.
+// ⚠️ CORRECTION 2026-08-04: the banner that used to stand here said "No DecFIGS DWARF exist for
+// this TU". That was FALSE -- see the correction block in rw/physics/simulation.h. Names below are
+// DWARF-authoritative.
 //
 // This TU has 22 X360 functions. Reconstructed here:
 //     GetResourceDescriptor  @ 0x82BC5090      RemoveJoint/RemoveDrive/AddJoint/AddDrive
@@ -741,11 +741,11 @@ RigidBody* Simulation::AddRigidBody(const rw::math::vpu::Matrix44Affine& lrFrame
     __stvx(__vrlimi(lrFrame.wAxis.mV, __lvx(&lpBody->mCom, 0), 1, 0), &lpBody->mCom, 0);
 
     // ---- 3. the orientation quaternion ----------------------------------------------------
-    // 0x82BC33D0..0x82BC35A0. The three `vxor` masks the asm loads (unk_8327F120/F100/F0F0)
-    // are gQuatFromMat_{x,y,z}Signs; they read ALL ZERO out of the image only because they
-    // sit in a 9,216-byte zero run of the RW `.data` segment (0x8327E000..0x83280400).
-    // ⛔ Do NOT byte-recover them and do NOT read the zeros as "no sign flip" -- the routine
-    // is already committed from the LegacySrc rwmath source it was compiled from.
+    // 0x82BC33D0..0x82BC35A0. The three `vxor` masks the asm loads (unk_8327F120/F100/F0F0) are
+    // gQuatFromMat_{x,y,z}Signs; they read ALL ZERO out of the image only because they sit in a
+    // 9,216-byte zero run of the RW `.data` segment (0x8327E000..0x83280400). ⛔ Do NOT byte-recover
+    // them and do NOT read the zeros as "no sign flip" -- the routine is already committed from the
+    // rwmath source it was compiled from.
     {
         rw::math::vpu::Matrix33 lBasis;
         lBasis.xAxis = lrFrame.xAxis;

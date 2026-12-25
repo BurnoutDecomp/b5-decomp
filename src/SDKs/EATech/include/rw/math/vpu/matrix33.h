@@ -13,10 +13,10 @@ namespace vpu
     class Matrix33
     {
     public:
-        // A reference on Xenon: the reference header is the PS3 text (`typedef const Matrix33 InParam`, DWARF's
-        // `IsValid(Matrix33)`), but ARTIST's Xenon build loads the rows of an InParam matrix at their use (SimpleVehiclePhysics::
-        // Prepare 0x8262FD38 / 0x8262FDA4: one lvx128 per row inside each row's IsValid test, not three up front), which the by-value
-        // copy never gives. bmcheck --header over all 2,378 dependents: no function lost.
+        // A reference on Xenon, not `typedef const Matrix33 InParam` (DWARF's `IsValid(Matrix33)`): ARTIST's Xenon build loads the
+        // rows of an InParam matrix at their use (SimpleVehiclePhysics:: Prepare 0x8262FD38 / 0x8262FDA4: one lvx128 per row inside
+        // each row's IsValid test, not three up front), which the by-value copy never gives. bmcheck --header over all 2,378
+        // dependents: no function lost.
         typedef const Matrix33& InParam;        typedef Matrix33& OutParam;
         typedef Matrix33& InOutParam;
 
@@ -48,9 +48,9 @@ namespace vpu
             yAxis.mV = xAxis.mV;
             zAxis.mV = xAxis.mV;
         }
-        // DecFIGS matrix33.h:63 (the reference header's matrix33_type_inline.h): each row is a copy of the SDK's
-        // unit-axis constant, as Matrix44::SetIdentity reads them. ARTIST DeformableObject::UpdateWheels
-        // 0x82625F00 loads the identity rows of its GetOrthogonalError from 0x82181500 / 0x82181510 / 0x82181520.
+        // DecFIGS matrix33.h:63: each row is a copy of the SDK's unit-axis constant, as Matrix44::SetIdentity
+        // reads them. ARTIST DeformableObject::UpdateWheels 0x82625F00 loads the identity rows of its
+        // GetOrthogonalError from 0x82181500 / 0x82181510 / 0x82181520.
         void SetIdentity()
         {
             xAxis.mV = ::rw::math::vpu::detail::gIVector;

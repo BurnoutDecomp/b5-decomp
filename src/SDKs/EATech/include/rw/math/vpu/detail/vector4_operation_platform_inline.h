@@ -1,9 +1,9 @@
 #pragma once
 
 // rwmath 1.02.00 rw/math/vpu/detail/vector4_operation_platform_inline.h: the Vector4 great-circle interpolation, the
-// same body as the Vector3 one (LegacySrc rwmath 1.02.00 vpu/detail/vector4_operation_platform_inline.h:12) over four
-// lanes: VECTOR_MIN_SLERP_ANGLE gates the NLerp, the arc weights are sin((1 - t) theta) / sin(theta) and
-// sin(t theta) / sin(theta). Included at the end of rw/math/vpu/types.h (see vector3_operation_platform_inline.h).
+// same body as the Vector3 one over four lanes: VECTOR_MIN_SLERP_ANGLE gates the NLerp, the arc weights are sin((1 -
+// t) theta) / sin(theta) and sin(t theta) / sin(theta). Included at the end of rw/math/vpu/types.h (see
+// vector3_operation_platform_inline.h).
 
 #include "SDKs/EATech/include/rw/math/vpu/vector4.h"
 #include "SDKs/EATech/include/rw/math/vpu/trig.h"

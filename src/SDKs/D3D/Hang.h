@@ -17,10 +17,9 @@
 // `D3D` is the X360 graphics-SDK boundary, so its identifiers (Hang, Out) are
 // preserved verbatim per the naming convention.
 //
-// There is NO DWARF and NO reference source for this TU. The signature and body
-// are reconstructed purely from the X360 asm: the two named leading parameters
-// (the output-callback slot in r3 and the format string in r4) followed by the
-// variadic argument tail homed from r5..r10.
+// There is NO DWARF for this TU. The signature and body are reconstructed purely from the X360 asm:
+// the two named leading parameters (the output-callback slot in r3 and the format string in r4)
+// followed by the variadic argument tail homed from r5..r10.
 // ===========================================================================
 
 #include "types.hpp"

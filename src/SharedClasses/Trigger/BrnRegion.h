@@ -10,11 +10,9 @@
 // Owning header for the trigger-region primitive `BrnTrigger::BoxRegion`.
 //
 // SHAPE is gated on the X360 DWARF (references/DecFIGS/dwarfdump/SharedClasses/
-// Trigger/BrnRegion.h), which is authoritative. NOTE: the X360 build's BoxRegion
-// differs from the older LegacySrc partial source header — the reference struct stored a
-// Matrix44Affine transform + a Vector3 of dimensions; the shipped X360 layout
-// instead stores nine scalar floats (position xyz / rotation xyz / dimensions xyz)
-// and derives Vector3/Matrix44 results through accessors. We follow the DWARF.
+// Trigger/BrnRegion.h), which is authoritative. NOTE: the shipped X360 BoxRegion layout stores nine
+// scalar floats (position xyz / rotation xyz / dimensions xyz) and derives Vector3/Matrix44 results
+// through accessors. We follow the DWARF.
 //
 // MINIMAL SCOPE: only BoxRegion is reconstructed here, because that is the only
 // region type reached by BrnGameState::OfflineGameMode::SelectRandomDestinations

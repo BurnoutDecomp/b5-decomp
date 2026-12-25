@@ -88,7 +88,6 @@ namespace
 
     // ---- the six observed event ids (cpp:32; the same set the switch below answers) ----
 
-    // ---- component names (cpp:46..53; the reference array lengths match each literal) -----
 
     // ---- page durations (cpp:56..60). The reference names five floats in this order and the
     // asm supplies five distinct literals, each used exactly where its name says:

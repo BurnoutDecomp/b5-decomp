@@ -11,10 +11,10 @@
 // =====================================================================================
 // rw::core::filesys::Device -- the RenderWare core filesystem device scheduler.
 //
-// Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative. No
-// reference source and no DecFIGS DWARF hints exist for this TU. Members are modelled by
-// name at the X360 offsets proven by the asm; the embedded threading primitives are the
-// EAThread library's own types (two mutexes, two conditions, the worker thread).
+// Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative. No DecFIGS DWARF
+// hints exist for this TU. Members are modelled by name at the X360 offsets proven by the asm; the
+// embedded threading primitives are the EAThread library's own types (two mutexes, two conditions,
+// the worker thread).
 //
 //   rw::core::filesys::Device::Device                @0x82BBE170  (ctor)
 //   rw::core::filesys::Device::~Device               @0x82BBE208  (dtor)

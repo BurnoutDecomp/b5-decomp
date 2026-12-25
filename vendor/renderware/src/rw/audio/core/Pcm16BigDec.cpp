@@ -4,7 +4,7 @@
 // EARenderWare "rwaudio" 16-bit big-endian PCM stream decoder plug-in -- the simplest
 // codec of the family (the stream is already raw interleaved signed 16-bit PCM).
 // Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative for every
-// offset, width and side-effect. No LegacySrc source and no DecFIGS DWARF exist for this
+// offset, width and side-effect. No DecFIGS DWARF exists for this
 // TU. See Pcm16BigDec.h for the appended layout and Decoder.h for the shared base.
 //   GetDecoderDesc @0x82B91E38
 //   GetSize        @0x82B91E48

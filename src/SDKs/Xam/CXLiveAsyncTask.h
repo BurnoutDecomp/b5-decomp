@@ -20,12 +20,11 @@
 // C-prefixed classes, so the identifiers (CXLiveAsyncTask, Initialize) are kept
 // verbatim per the naming convention's external/platform-API carve-out.
 //
-// There is no reference source and no DWARF for this TU; the SHAPE below is
-// reconstructed store-for-store from the X360 asm of the single function
-// (Initialize @ 0x8297F3F8). Hex-Rays inflated the argument list to 42 by
-// misreading the eight 8-byte stack slots (it reads only their low words); the
-// routine actually takes 15 arguments -- 7 GPR value args (a2..a8) plus 8 stack
-// args (a28,a30,a32,a34,a36,a38,a40,a42) -- each consumed as a 32-bit word.
+// There is no DWARF for this TU; the SHAPE below is reconstructed store-for-store from the X360 asm
+// of the single function (Initialize @ 0x8297F3F8). Hex-Rays inflated the argument list to 42 by
+// misreading the eight 8-byte stack slots (it reads only their low words); the routine actually
+// takes 15 arguments -- 7 GPR value args (a2..a8) plus 8 stack args
+// (a28,a30,a32,a34,a36,a38,a40,a42) -- each consumed as a 32-bit word.
 //
 // LAYOUT (X360-attested store-for-store). The 13 leading fields are all 32-bit
 // words, so their offsets hold on the 64-bit host up to the embedded buffer; the

@@ -16,7 +16,7 @@
 // (a vptr-only polymorphic base) and adds the named string buffers + counters
 // that describe a hosted/joined game.
 //
-// LAYOUT (console offsets; member order follows the reference declaration):
+// LAYOUT (console offsets):
 //   operator= copies, in this exact order:
 //       +4   : 36 bytes  (macName[36])
 //       +40  : 20 bytes  (macPassword[20])

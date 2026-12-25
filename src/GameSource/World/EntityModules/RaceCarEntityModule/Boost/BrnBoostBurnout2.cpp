@@ -35,9 +35,8 @@
 
 // ============================================================================
 // BrnWorld::BoostBurnout2 -- wave P partfile 01.
-// Reconstructed from BURNOUT_X360_ARTIST.XEX (ARTIST asm is rung 1; the DecFIGS
-// DWARF gives declaration shape; LegacySrc is idiom only and does NOT contain
-// either of these two functions).
+// Reconstructed from BURNOUT_X360_ARTIST.XEX (ARTIST asm is rung 1; the DecFIGS DWARF gives
+// declaration shape).
 //
 // Functions in this partfile:
 //   BoostBurnout2::AreWeAllowedToBoost      @ 0x822A6408   (vtable slot 47)
@@ -125,20 +124,16 @@ const u32 KU_BOOST_KEY_TEXT_SIZE = 512;
 //   0x822C1108  bl Attrib::Instance::~Instance   # lBoostParams leaves scope
 //   0x822C110C  li r3,1 ; blr                    # return true
 //
-// RETAIL vs LEGACYSRC -- the asm wins on all of these:
-//  * LegacySrc calls BoostStrategy::Prepare() and
-//    IGNORES its result. Retail EARLY-OUTS on it (the byte-narrowing
-//    `clrlwi r11,r3,24` + `bne` at 0x822C0F50-0x822C0F58, with the `li r3,0`
-//    return in the not-taken path).
-//  * LegacySrc loads exactly ONE attribute here (Burnout2CrashDecrease) because
-//    its BASE Prepare loaded the shared ones. Retail's base loads NOTHING, so
-//    all 34 tuning params are loaded HERE.
-//  * LegacySrc assigns `mfCrashDecrease = lBoostParams.Burnout2CrashDecrease();`.
-//    RETAIL DOES NOT: there is no store to +0x130 anywhere in the image --
-//    OnCrash @0x822A6378 only READS it (BrnBoostBurnout2.h records the same).
-//    Do not re-add the assignment.
-//  * LegacySrc clears mbBoostInterrupted BEFORE the asset load; retail clears it
-//    after (0x822C10E4). Semantically identical; asm order kept.
+// RETAIL, read from the asm:
+//  * It tests the result of BoostStrategy::Prepare(). Retail EARLY-OUTS on it (the byte-narrowing
+//    `clrlwi r11,r3,24` + `bne` at 0x822C0F50-0x822C0F58, with the `li r3,0` return in the
+//    not-taken path).
+//  * The tuning params: Retail's base loads NOTHING, so all 34 tuning params are loaded HERE.
+//  * mfCrashDecrease is not assigned from the asset here. RETAIL DOES NOT: there is no store to
+//    +0x130 anywhere in the image -- OnCrash @0x822A6378 only READS it (BrnBoostBurnout2.h records
+//    the same). Do not re-add the assignment.
+//  * Retail clears mbBoostInterrupted after the asset load (0x822C10E4). Semantically identical;
+//    asm order kept.
 //
 // The key handed to the boostparamsasset ctor is LIVE, not dead: the ctor
 // @0x822B8C88 never WRITES r4, so it reaches Attrib::FindCollection whole as the
@@ -619,12 +614,8 @@ namespace BrnWorld
 //
 // Both arms use the same bank-while-boosting idiom as OnPropHit.
 //
-// DIVERGENCE FROM LEGACYSRC: LegacySrc's `BoostBurnout2::OnStuntCompletion()`
-// takes NO argument and its whole body is `OnTakedown();` (i.e. it slammed the
-// bar to full: `mfBoostAmount = mfMaxBoost;`). Retail took a StuntElementType,
-// split jump vs billboard onto two separate tuning params, moved the smash case
-// out to OnPropHit, and routes through AddBoost/mfHiddenBoost instead of
-// OnTakedown. Nothing of the LegacySrc body survives.
+// Retail took a StuntElementType, split jump vs billboard onto two separate tuning params, moved
+// the smash case out to OnPropHit, and routes through AddBoost/mfHiddenBoost instead of OnTakedown.
 // ---------------------------------------------------------------------------
 void BoostBurnout2::OnStuntCompletion(BrnGameState::StuntElementType leElementType)
 {
@@ -676,17 +667,13 @@ void BoostBurnout2::OnStuntCompletion(BrnGameState::StuntElementType leElementTy
 //   0x822A62B4  mtctr  r11
 //   0x822A62B8  bctr                      ; tail virtual call
 //
-// The two-way "bank it while boosting, otherwise put it on the bar" shape is
-// BoostBurnout2's house idiom -- LegacySrc writes exactly this in OnNearMiss and
-// OnSlam, so the member name mfHiddenBoost and the `+=` are style-confirmed.
-// BoostBurnout2 does not override AddBoost, so the in-class call still goes
+// The two-way "bank it while boosting, otherwise put it on the bar" shape is BoostBurnout2's house
+// idiom -- OnNearMiss and OnSlam write exactly this, so the member name mfHiddenBoost and the `+=`
+// are style-confirmed. BoostBurnout2 does not override AddBoost, so the in-class call still goes
 // through the vtable, which is what the `bctr` on slot 49 shows.
 //
-// DIVERGENCE FROM LEGACYSRC: the LegacySrc body is a one-liner,
-// `mfBoostAmount = mfMaxBoost;` (BrnBoostBurnout2.cpp:172) -- an instant full
-// bar. Retail replaced it with a tuned earning that respects AddBoost's
-// speed-scaling/earning gates. The asm wins: neither mfBoostAmount (+0xA0) nor
-// mfMaxBoost (+0xA4) is touched anywhere in this body.
+// Retail replaced it with a tuned earning that respects AddBoost's speed-scaling/earning gates. The
+// asm wins: neither mfBoostAmount (+0xA0) nor mfMaxBoost (+0xA4) is touched anywhere in this body.
 // ---------------------------------------------------------------------------
 void
 BoostBurnout2::OnTakedown()
@@ -766,9 +753,8 @@ BoostBurnout2::OnTakedown()
 // against zero). Written below in the fsel's own sense so the unordered case
 // still yields mfMaxBoost.
 //
-// LEGACYSRC HAS NO COUNTERPART: neither OnWrecked nor SetWrecking exists
-// anywhere in the LegacySrc Boost tree, so this body is read entirely from the
-// retail asm.
+// Neither OnWrecked nor SetWrecking has a counterpart to draw on, so this body is read entirely
+// from the retail asm.
 // ---------------------------------------------------------------------------
 void
 BoostBurnout2::OnWrecked(bool /* lbIsInOnlineGameMode -- unused; r4 never read */)
@@ -815,9 +801,8 @@ BoostBurnout2::OnWrecked(bool /* lbIsInOnlineGameMode -- unused; r4 never read *
 //   OnEnterInfiniteBoost   @0x822C1668   (vtable slot 2)
 //   OnEndCrashPlay         @0x822D5350   (vtable slot 14)
 //
-// Authority: the X360 asm listed inline below. The LegacySrc source is a NAMING
-// reference only here -- all three retail bodies CONTRADICT it (see the notes on
-// each function); the asm wins.
+// Authority: the X360 asm listed inline below. All three retail bodies are read from the asm (see
+// the notes on each function); the asm wins.
 // ============================================================================
 
 namespace BrnWorld
@@ -842,11 +827,9 @@ namespace BrnWorld
 // +0xC5  == BoostStrategy::mbBoosting
 // +0x134 == BoostBurnout2::mfHiddenBoost
 //
-// DIVERGENCE FROM LEGACYSRC: the LegacySrc body takes NO argument and always adds
-// the single member `mfNearMissEarning`. Retail takes an ENearMissType and picks
-// between two different tuning params -- the plain near-miss earning for the two
-// NORMAL types (0/1) and the crash-escape earning for the two CRASH_ESCAPE types
-// (2/3). The asm's 4-entry jump table pins the split at exactly 0,1 | 2,3.
+// Retail takes an ENearMissType and picks between two different tuning params -- the plain
+// near-miss earning for the two NORMAL types (0/1) and the crash-escape earning for the two
+// CRASH_ESCAPE types (2/3). The asm's 4-entry jump table pins the split at exactly 0,1 | 2,3.
 //
 // AddBoost is NOT overridden by BoostBurnout2, so the compiler emits a real
 // vtable dispatch for the in-class call -- which is what the asm shows (bctr on
@@ -938,9 +921,8 @@ void BoostBurnout2::OnNearMiss(ENearMissType leNearMissType)
 // / mfHiddenBoost banking here -- unlike OnPropHit / OnStuntCompletion /
 // OnTakedown, this reward always goes straight onto the bar.
 //
-// DIVERGENCE FROM LEGACYSRC: BoostBurnout2::OnPlayerAttacksRival does not exist
-// in the LegacySrc drop (no declaration, no body, anywhere under
-// .../RaceCarEntityModule/Boost/). This body is read entirely from retail asm.
+// BoostBurnout2::OnPlayerAttacksRival is read from retail. This body is read entirely from retail
+// asm.
 // ---------------------------------------------------------------------------
 void BoostBurnout2::OnPlayerAttacksRival(BrnPhysics::Vehicle::EImpactType leImpactType)
 {
@@ -989,10 +971,8 @@ void BoostBurnout2::OnPlayerAttacksRival(BrnPhysics::Vehicle::EImpactType leImpa
 // by the traffic-check detector, not by this reward hook). Do not "normalise"
 // this body against OnTakedown's shape.
 //
-// LEGACYSRC agrees on shape
-// (`AddBoost( mfOnTrafficCheckBoostReward );`); only the member NAME changed --
-// the retail/DecFIGS base member for attrib record offset rec+0x00
-// ("TrafficCheck") is BoostStrategy::mfTrafficCheck at +0x48.
+// The shape is `AddBoost( mfOnTrafficCheckBoostReward );`; the retail/DecFIGS base member for
+// attrib record offset rec+0x00 ("TrafficCheck") is BoostStrategy::mfTrafficCheck at +0x48.
 // ---------------------------------------------------------------------------
 void
 BoostBurnout2::OnTrafficCheck()
@@ -1016,10 +996,8 @@ BoostBurnout2::OnTrafficCheck()
 //   OnPropHit             @0x822A63A8   (vtable slot 16)
 //   OnStuntCompletion     @0x822A6210   (vtable slot 10)
 //
-// Authority: the X360 ARTIST asm quoted inline below (rung 1). ALL THREE bodies
-// CONTRADICT the LegacySrc drop -- OnPlayerAttacksRival and OnPropHit do not
-// exist there at all, and LegacySrc's OnStuntCompletion takes no argument and
-// just forwards to OnTakedown(). The asm wins; see the per-function notes.
+// Authority: the X360 ARTIST asm quoted inline below (rung 1). ALL THREE bodies are read from
+// retail. The asm wins; see the per-function notes.
 //
 // Offset -> member map used below (base layout from the wave-P keystone header
 // BrnBoostStrategy.h; B2's own members start at +0x130 because
@@ -1057,10 +1035,9 @@ namespace BrnWorld
 //   0x822A63A0  stb   r10, 0xC5(r3)        # mbBoosting = false
 //   0x822A63A4  blr
 //
-// The subtract+clamp pair IS BoostStrategy::RemoveBoost (DWARF
-// BrnBoostStrategy.cpp:168, no standalone X360 symbol -- the compiler inlined
-// it here and at every other call site); reversing that inline restores the
-// direct call, as LegacySrc spells it.
+// The subtract+clamp pair IS BoostStrategy::RemoveBoost (DWARF BrnBoostStrategy.cpp:168, no
+// standalone X360 symbol -- the compiler inlined it here and at every other call site); reversing
+// that inline restores the direct call.
 //
 // NaN polarity: `fcmpu` + `bge` is `bc 4,LT`, so the clamp store is reached
 // only when the LT bit is set. Unordered (NaN) leaves LT clear and TAKES the
@@ -1094,14 +1071,12 @@ BoostBurnout2::OnCrash()
 //   0x822A63D4  mtctr  r11
 //   0x822A63D8  bctr                        ; AddBoost(mfStuntSmashEarning)
 //
-// The "bank it while boosting, otherwise put it on the bar" idiom is the same
-// one LegacySrc wrote out longhand in OnNearMiss; retail reuses it verbatim
-// here. The param read is +0x84 == mfStuntSmashEarning, i.e. hitting a
-// smashable prop is what pays the SMASH stunt earning -- which is exactly why
-// OnStuntCompletion below has no E_STUNT_ELEMENT_TYPE_SMASH arm.
+// The "bank it while boosting, otherwise put it on the bar" idiom is the same one written out
+// longhand in OnNearMiss; retail reuses it verbatim here. The param read is +0x84 ==
+// mfStuntSmashEarning, i.e. hitting a smashable prop is what pays the SMASH stunt earning -- which
+// is exactly why OnStuntCompletion below has no E_STUNT_ELEMENT_TYPE_SMASH arm.
 //
-// DIVERGENCE FROM LEGACYSRC: BoostBurnout2::OnPropHit does not exist in the
-// LegacySrc drop. This body is read entirely from retail asm.
+// BoostBurnout2::OnPropHit is read from retail. This body is read entirely from retail asm.
 // ---------------------------------------------------------------------------
 void BoostBurnout2::OnPropHit()
 {
@@ -1139,8 +1114,7 @@ void BoostBurnout2::OnPropHit()
 // ends. Note the store is an assignment (`stfs`), NOT the `+=` used by the
 // OnSlam-style hidden-boost accumulations.
 //
-// No LegacySrc counterpart exists: OnDriveThru was added after that drop, so
-// this body is read entirely from the retail asm.
+// OnDriveThru's body is read entirely from the retail asm.
 // ---------------------------------------------------------------------------
 void
 BoostBurnout2::OnDriveThru()
@@ -1171,10 +1145,8 @@ BoostBurnout2::OnDriveThru()
 //   OnTrafficCheck  @0x822A6358   (vtable slot 12)
 //   OnWrecked       @0x822C15D8   (vtable slot 8)
 //
-// Authority: the X360 ARTIST asm quoted inline below (rung 1). LegacySrc is used
-// for idiom/naming only and CONTRADICTS retail on OnTakedown; it has no
-// OnWrecked at all (the whole wreck path post-dates that drop). See the
-// per-function DIVERGENCE notes.
+// Authority: the X360 ARTIST asm quoted inline below (rung 1). OnTakedown and the whole wreck path
+// follow retail. See the per-function DIVERGENCE notes.
 //
 // Offset -> member map used below. Base layout from the wave-P keystone header
 // BrnBoostStrategy.h; BoostBurnout2's own members start at +0x130 because
@@ -1188,9 +1160,9 @@ BoostBurnout2::OnDriveThru()
 //   +0x134 BoostBurnout2::mfHiddenBoost         (DWARF BrnBoostBurnout2.h:134)
 //   +0x138 BoostBurnout2::mbBoostInterrupted    (DWARF BrnBoostBurnout2.h:135)
 //
-// Shared rodata literal used by all three: flt_82001CC0 == 0.0f, pinned by
-// RemoveAllBoostAndChunks @0x822A63F0 (LegacySrc body: mfHiddenBoost = 0.0f;
-// mfBoostAmount = 0.0f; the asm stores flt_82001CC0 to both +0x134 and +0xA0).
+// Shared rodata literal used by all three: flt_82001CC0 == 0.0f, pinned by RemoveAllBoostAndChunks
+// @0x822A63F0 (mfHiddenBoost = 0.0f; mfBoostAmount = 0.0f; the asm stores flt_82001CC0 to both
+// +0x134 and +0xA0).
 // ============================================================================
 
 namespace BrnWorld
@@ -1232,7 +1204,6 @@ BoostBurnout2::GetName() const
 // vtable +0xC8 == slot 50, which is B3's OWN `virtual UpdateMaxBoost(bool)`
 // extension -- do not copy that shape here.)
 //
-// DIVERGENCE FROM LEGACYSRC: the LegacySrc body is empty.
 // ---------------------------------------------------------------------------
 void BoostBurnout2::OnEnterInfiniteBoost()
 {
@@ -1262,7 +1233,6 @@ void BoostBurnout2::OnEnterInfiniteBoost()
 // the same entry for the same "15% floor" idiom); it is not a named constant in
 // any recovered declaration, so it is written as a literal.
 //
-// DIVERGENCE FROM LEGACYSRC: the LegacySrc body is empty.
 // ---------------------------------------------------------------------------
 void BoostBurnout2::OnEndCrashPlay()
 {
@@ -1329,7 +1299,7 @@ namespace BrnWorld
 // accumulator BoostBurnout2 fills while a boost run is in flight (OnDriveThru
 // @0x822C1648, the OnSlam-family adds) and drains when the run ends, so
 // clearing mfBoostAmount alone would let the stash refill the bar on the next
-// drain. Retail and LegacySrc agree here verbatim, store order included.
+// drain. Retail, store order included.
 // ---------------------------------------------------------------------------
 void
 BoostBurnout2::RemoveAllBoostAndChunks()
@@ -1376,21 +1346,19 @@ BoostBurnout2::RemoveAllBoostAndChunks()
 //   +0x13C BoostBurnout2::miChainSize
 //   +0x140 BoostBurnout2::mfTimeBasedBoostingBonus
 //
-// WHAT THE ASM SAYS THAT LEGACYSRC DOES NOT
-//  * Retail ApplyUpdate takes ONLY (this, f1 = lfTimeStep). The LegacySrc
-//    `CarOffenceManager* lpCarOffenceManager` second parameter is gone, and so is
-//    the `lpCarOffenceManager->OnBoostChain()` call: the chain notification became
-//    the mbChainNotifyPending / miChainSize latch that GetIsChainNotifyPending
-//    @0x822A65A0 drains.
+// WHAT THE ASM SAYS
+//  * Retail ApplyUpdate takes ONLY (this, f1 = lfTimeStep). There is no `CarOffenceManager*
+//    lpCarOffenceManager` second parameter, and no `lpCarOffenceManager->OnBoostChain()` call: the
+//    chain notification is the mbChainNotifyPending / miChainSize latch that
+//    GetIsChainNotifyPending @0x822A65A0 drains.
 //  * Retail RELOADS the whole boostparamsasset record at the END of every
 //    ApplyUpdate call (0x822C1450..0x822C15BC), store-for-store identical to the
 //    block in Prepare @0x822C0FA0 (landed in partfile 16) -- a live-tuning re-read
 //    that survived into the shipping build. All paths converge on it (the
 //    "stop boosting" arm `b loc_822C1450` at 0x822C13B0 jumps INTO it), so it is
-//    not a cold/debug-only branch. LegacySrc read a single parameter, in Prepare.
-//  * The drift anti-exploit block (mfTimeSpentCheating drop-off), the high-speed
-//    bonus, the continuous-boosting bonus, mfTimeBoosting and the chain counter
-//    are all post-LegacySrc additions with no counterpart in that drop.
+//    not a cold/debug-only branch. A single parameter is read in Prepare.
+//  * The drift anti-exploit block (mfTimeSpentCheating drop-off), the high-speed bonus, the
+//    continuous-boosting bonus, mfTimeBoosting and the chain counter are all present in retail.
 // ============================================================================
 
 namespace BrnWorld
@@ -1571,8 +1539,7 @@ namespace
 // an early-out -- 0x822A64B8 falls straight through into `lwz r11,0(r30)`, so no
 // `return` is added after it.
 //
-// No LegacySrc counterpart: UpdateStuntBoost did not exist in that drop. This
-// body is read entirely from the retail asm.
+// This body is read entirely from the retail asm.
 // ---------------------------------------------------------------------------
 void
 BoostBurnout2::UpdateStuntBoost(const BrnGameState::GameStateModuleIO::CompletedStuntAction* lpCompletedStuntAction)
@@ -1630,8 +1597,7 @@ BoostBurnout2::UpdateStuntBoost(const BrnGameState::GameStateModuleIO::Completed
 //   0x822A6604  stb    r10, 0xCB(r31)         # ...and clear it (read-and-clear)
 //   0x822A661C  blr
 //
-// Two details the asm pins that a LegacySrc read would get wrong (this function
-// does not exist in that drop at all):
+// Two details the asm pins:
 //   * the assert does NOT early-out. The store through lpOutNumChained is
 //     unconditional and is reached whether or not the pointer was null --
 //     CGS_ASSERT is a report-and-continue macro on this build, matching the

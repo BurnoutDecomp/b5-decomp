@@ -34,8 +34,8 @@
 //   +0x3648  mpNetworkModule, +0x364C mbDownloadedLocalScores, +0x364D mbForceOverwriteServerRecords
 //   +0x3650  mRoadRulesDebugComponent (0x10)
 //   sizeof 0x3660
-// The reference outline also lists a third Time (mTimeBetweenRoadRulesDownloadBatches) after
-// mTimeUntilNextResultDownload; this build has none: the cursor triplet sits directly at +0x3620
+// This build has no third Time (mTimeBetweenRoadRulesDownloadBatches) after
+// mTimeUntilNextResultDownload: the cursor triplet sits directly at +0x3620
 // (Construct/Destruct/OnGameLaunching store it there and nothing touches +0x3620..+0x3627 as a
 // Time).
 //
@@ -137,8 +137,7 @@ namespace BrnNetwork
 
         // meState values. 1/2/3 are grounded by the per-frame dispatch (upload / download /
         // local download handlers) and the matching callback state checks; 4 by the
-        // "meState != E_ROAD_RULES_STATE_IN_GAME" asserts. The reference enum spells these
-        // with different numbers; this build's values are the ones below.
+        // "meState != E_ROAD_RULES_STATE_IN_GAME" asserts. This build's values are the ones below.
         enum ERoadRulesState
         {
             E_ROAD_RULES_STATE_BOOTING           = 0,
@@ -149,8 +148,7 @@ namespace BrnNetwork
         };
 
         // The idle-online state entered once auto-login has run and after every finished
-        // upload/download batch. Its enumerator name is not recovered (the reference's remaining
-        // names are CONNECTING and WAIT_TO_DOWNLOAD), so it stays a named literal.
+        // upload/download batch. Its enumerator name is not recovered, so it stays a named literal.
         static const s32 KI_STATE_AUTO_LOGIN_PRIMED = 5;
 
         typedef CgsContainers::FifoQueue<BrnNetworkModuleIO::NetworkOutRecvRoadRulesPBEvent, 14> RoadRulesPersonalBestBuffer;

@@ -1,7 +1,6 @@
 // ===========================================================================
-// EATech Apt -- AptCIHNone out-of-line body. Reconstructed STRICTLY from the
-// X360 ARTIST.XEX (AptCIHNone::AptCIHNone @0x82B00DC8); no LegacySrc source / no
-// DecFIGS DWARF exists for this X360-only singleton.
+// EATech Apt -- AptCIHNone out-of-line body. Reconstructed STRICTLY from the X360 ARTIST.XEX
+// (AptCIHNone::AptCIHNone @0x82B00DC8); no DecFIGS DWARF exists for this X360-only singleton.
 //
 // X360 @0x82B00DC8 (store-for-store):
 //     AptCIH::AptCIH(this, 0, 0);              // base node ctor: null char + null parent

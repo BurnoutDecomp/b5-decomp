@@ -10,10 +10,9 @@
 // the device-selector UI (XShowDeviceSelectorUI / XNotifyGetNext) and Win32
 // file I/O (CreateFileA / ReadFile / WriteFile).
 //
-// No LegacySrc reference source and no DWARF exist for this TU, so the SHAPE below is
-// reconstructed purely from the X360 pseudocode + asm. `Realmc` is a vendor
-// library boundary, so its identifiers are preserved verbatim per the naming
-// convention.
+// No DWARF exists for this TU, so the SHAPE below is reconstructed purely from the X360 pseudocode
+// + asm. `Realmc` is a vendor library boundary, so its identifiers are preserved verbatim per the
+// naming convention.
 //
 // The helpers operate on a shared State object (the memory-card interface's
 // internal Xenon state) passed by pointer as their first argument. Byte offsets

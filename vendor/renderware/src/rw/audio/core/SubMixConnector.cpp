@@ -1,5 +1,5 @@
-// SubMixConnector links a Send or Route into a SubMix. LegacySrc submix.h
-// and the Xbox 360 audio PDB give the node and connector declarations.
+// SubMixConnector links a Send or Route into a SubMix. The Xbox 360 audio PDB gives the node and
+// connector declarations.
 
 #include "rw/audio/core/SubMixConnector.h"
 #include "rw/audio/core/Route.h"

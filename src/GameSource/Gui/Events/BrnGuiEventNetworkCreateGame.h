@@ -47,8 +47,8 @@ namespace BrnGui
         Event maEvents[KI_NUM_EVENTS];
 
         // Scalar match-option tail seeded by Construct (+0x1B8 .. +0x1DF). The same field row,
-        // names and offsets as GuiEventNetworkGameParams (the reference declares the two
-        // records alike); the Construct defaults are that record's too.
+        // names and offsets as GuiEventNetworkGameParams; the Construct defaults are that record's
+        // too.
         s32  meGameMode;           // +0x1B8 GsmIO::EGameModeType (Construct: 10)
         s32  mePreviousGameMode;   // +0x1BC GsmIO::EGameModeType (Construct: 18)
         s32  meSecurity;           // +0x1C0 BrnNetwork::EBrnGameSecurity (Construct: 0)

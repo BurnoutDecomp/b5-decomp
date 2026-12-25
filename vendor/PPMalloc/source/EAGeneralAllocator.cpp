@@ -171,7 +171,7 @@ bool GeneralAllocator::Init(void* pInitialCore, size_t nInitialCoreSize,
         mnMMapMallocTotal = 0;
         mnMMapMaxAllowed = 0x10000;
         mnMMapThreshold = 0x20000;
-        SetMaxFastBinDataSize(64);   // kFastBinDefaultMaxDataSize (LegacySrc GeneralAllocator.h:1094): chunk size 0x48 | flag, ARTIST 0x82B4FAFC..0x82B4FB3C
+        SetMaxFastBinDataSize(64);   // kFastBinDefaultMaxDataSize: chunk size 0x48 | flag, ARTIST 0x82B4FAFC..0x82B4FB3C
         mbMMapTopDown = false;
         memset(&mHeadMMapChunk, 0, sizeof(mHeadMMapChunk));
         mHeadMMapChunk.mpPrevChunk = &mHeadMMapChunk;
@@ -336,8 +336,8 @@ void GeneralAllocator::LinkChunk(Chunk* pChunk, Chunk* pChunkPrev, Chunk* pChunk
     pChunkNext->mpPrevChunk = pChunk;   // the PPMalloc LinkChunk order)
 }
 int GeneralAllocator::GetFastBinChunksExist() const { return mnMaxFastBinChunkSize & 1; }
-// LegacySrc rw/core GeneralAllocator.h:2064, inline in the SDK (no out-of-line copy in ARTIST): the flag bit is
-// kept, the size is clamped to kFastBinMaxDataSize (80) and stored as its chunk size (SetOption 0x82B4E138..0x82B4E178).
+// Inline in the SDK (no out-of-line copy in ARTIST): the flag bit is kept, the size is clamped to kFastBinMaxDataSize
+// (80) and stored as its chunk size (SetOption 0x82B4E138..0x82B4E178).
 void GeneralAllocator::SetMaxFastBinDataSize(unsigned int nSize)
 {
     const unsigned int nExistingFlags = (mnMaxFastBinChunkSize & 1);

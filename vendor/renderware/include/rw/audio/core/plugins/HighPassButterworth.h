@@ -13,8 +13,8 @@
 // shapes do.
 //
 // EARenderWare "rwaudio". Reconstructed from BURNOUT_X360_ARTIST.XEX (PowerPC); the asm is
-// authoritative for every member offset and store. There is NO LegacySrc reference source, NO
-// DecFIGS DWARF, and NO X360 audio PDB entry for this TU, so each offset below is
+// authoritative for every member offset and store. There is NO
+// DecFIGS DWARF and NO X360 audio PDB entry for this TU, so each offset below is
 // grounded directly in the disassembly of the bodied member functions:
 //   GetPlugInDescRunTime         @0x82B976D0 -> the registered "HighPassButterworth" record
 //   Process                      @0x82B976E0 -> store-for-store (recompute-guard + filter)
@@ -84,8 +84,8 @@ struct ParameterDescRunTime;
 class HighPassButterworth : public PlugIn
 {
 public:
-    // PROVISIONAL NAME: no reference header or DWARF for this plug-in; slot meanings from
-    // CreateInstance / Process (ARTIST HighPassButterworth::CreateInstance stores +0x28 / +0x30 / +0x38).
+    // PROVISIONAL NAME: no DWARF for this plug-in; slot meanings from CreateInstance / Process (ARTIST
+    // HighPassButterworth::CreateInstance stores +0x28 / +0x30 / +0x38).
     enum Attribute
     {
         ATTRIBUTE_CUTOFFFREQUENCY = 0,

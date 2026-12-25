@@ -1,6 +1,6 @@
 #pragma once
 
-// LegacySrc includes the two shared-constant headers here and reaches the rest through BrnAICar.h. The order is ARTIST's:
+// The two shared-constant headers are included here and the rest are reached through BrnAICar.h. The order is ARTIST's:
 // BrnGameStateScoringAndModesUnity's start-up table runs these headers' constants in this sequence (0x82CD04CC..0x82CD0584).
 #include "SharedClasses/BrnSharedConstants.h"
 #include "GameSource/World/BrnWorldSharedConstants.h"

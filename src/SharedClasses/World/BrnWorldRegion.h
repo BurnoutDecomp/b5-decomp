@@ -4,11 +4,9 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT_AT (operator++ range guard)
 
 // New header b5-decomp/src/SharedClasses/World/BrnWorldRegion.h. Sourced from
-// references/DecFIGS/dwarfdump/SharedClasses/World/BrnWorldRegion.h:30-76,81-83
-// and the LegacySrc partial source SharedClasses/World/BrnWorldRegion.h. X360 binary
-// authoritative on the 8-byte layout (Construct @0x8229FE20 writes meCounty@+0,
-// meDistrict@+4). Enum *type* names are ECounty/EDistrict (DWARF + binary),
-// NOT the reference's County/District (PS3/reference drift).
+// references/DecFIGS/dwarfdump/SharedClasses/World/BrnWorldRegion.h:30-76,81-83. X360 binary
+// authoritative on the 8-byte layout (Construct @0x8229FE20 writes meCounty@+0, meDistrict@+4).
+// Enum *type* names are ECounty/EDistrict (DWARF + binary), NOT County/District (PS3 drift).
 namespace BrnWorld
 {
 enum ECounty

@@ -2,8 +2,8 @@
 // rw::audio::core::LowPassIir2 -- 2nd-order low-pass biquad shape.
 //
 // EARenderWare "rwaudio". Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm
-// is authoritative for every store and every coefficient computation. No LegacySrc reference
-// source and no DecFIGS DWARF exist. Bodies are store-for-store translations of:
+// is authoritative for every store and every coefficient computation. No
+// DecFIGS DWARF exists. Bodies are store-for-store translations of:
 //   GetPlugInDescRunTime        @0x82B97DB0
 //   CalculateFilterCoefficients @0x82B97DC0
 //   CreateInstance              @0x82BA3130

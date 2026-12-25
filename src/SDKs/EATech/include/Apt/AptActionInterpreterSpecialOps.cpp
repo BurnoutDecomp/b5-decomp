@@ -125,10 +125,9 @@ namespace
 void AptActionInterpreter::_FunctionAptActionStoreRegister(AptActionInterpreter* pInterp,
                                                            LocalContextT* pContext)
 {
-    // The reference body (AptActionInterpreter.cpp:8435): align the PC up to 4 (_TONEXTALIGNED), overlay the operand
-    // struct (_AptActions.h: one int register number), advance past it, then store the top of stack.
-    // The casts are the reference's _TONEXTALIGNED (AptActionInterpreter.cpp:8437) and the operand overlay (:8439):
-    // ARTIST 0x82ADE46C..0x82ADE474 rounds the PC up to 4 (addi 3, rlwinm clear-low-2) and steps past the operand.
+    // Align the PC up to 4 (_TONEXTALIGNED), overlay the operand struct (one int register number), advance past it,
+    // then store the top of stack. The casts are _TONEXTALIGNED and the operand overlay: ARTIST
+    // 0x82ADE46C..0x82ADE474 rounds the PC up to 4 (addi 3, rlwinm clear-low-2) and steps past the operand.
     pContext->mpProgramCounter = reinterpret_cast<const unsigned char*>(
         (reinterpret_cast<uintptr_t>(pContext->mpProgramCounter) + 3u) & ~static_cast<uintptr_t>(3u));
     const AptAction_StoreRegister* pData = reinterpret_cast<const AptAction_StoreRegister*>(pContext->mpProgramCounter);
@@ -270,8 +269,8 @@ void AptActionInterpreter::_FunctionAptActionPrevFrame(AptActionInterpreter* /*p
 void AptActionInterpreter::_FunctionAptActionPlay(AptActionInterpreter* /*pInterp*/,
                                                   LocalContextT* pContext)
 {
-    // The reference body (AptActionInterpreter.cpp:3876): the run scope must be a defined, non-level node; the current
-    // target (when a clip) is played in preference to the scope, through SetIsPlaying.
+    // The run scope must be a defined, non-level node; the current target (when a clip) is played in preference to the
+    // scope, through SetIsPlaying.
     AptCIH* pCurrentContext = pContext->mpCIH;
     if (pCurrentContext->getIsDefined() && !pCurrentContext->IsLevelInst())
     {
@@ -312,8 +311,8 @@ void AptActionInterpreter::_FunctionAptActionStop(AptActionInterpreter* /*pInter
 void AptActionInterpreter::_FunctionAptActionCloneSprite(AptActionInterpreter* pInterp,
                                                          LocalContextT* pContext)
 {
-    // The reference body (AptActionInterpreter.cpp:4998) reads the three operands in stack order (depth, target, source),
-    // converts the depth, clones, then pops with stackPop(3) (ARTIST 0x82B0DE74 calls stackPop, not the safe form).
+    // Reads the three operands in stack order (depth, target, source), converts the depth, clones, then pops with
+    // stackPop(3) (ARTIST 0x82B0DE74 calls stackPop, not the safe form).
     AptValue* pDepth  = pInterp->stackAt(0);
     AptValue* pTarget = pInterp->stackAt(1);
     AptValue* pSource = pInterp->stackAt(2);
@@ -340,7 +339,7 @@ void AptActionInterpreter::_FunctionAptActionRemoveSprite(AptActionInterpreter* 
     AptValue* const pTop = pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop - 1];
     if (pTop->getIsDefined())
     {
-        AptValue* pResolved;   // uninitialised, as in the reference (ARTIST has no store before the call)
+        AptValue* pResolved;   // uninitialised (ARTIST has no store before the call)
         pInterp->valueToObject(pContext->mpCIH, pContext->mpPendingReleaseValue,
                                            pTop, &pResolved);   // homed member (InterpHelpers.cpp)
         if (pResolved && pResolved->isCIH())
@@ -376,8 +375,8 @@ void AptActionInterpreter::_FunctionAptActionRemoveSprite(AptActionInterpreter* 
 void AptActionInterpreter::_FunctionAptActionStartDragMovie(AptActionInterpreter* pInterp,
                                                             LocalContextT* pContext)
 {
-    // The reference's order and accessors (AptActionInterpreter.cpp:5116): the director is reached through the
-    // target for every drag-state store (ARTIST 0x82B03B04..0x82B03B64 reloads gpAptTarget and its +0x18 each time).
+    // Order and accessors: the director is reached through the target for every drag-state store (ARTIST
+    // 0x82B03B04..0x82B03B64 reloads gpAptTarget and its +0x18 each time).
     AptValue* pTarget = pInterp->stackAt(0);
 
     if (pTarget->isString())
@@ -453,10 +452,10 @@ namespace
 void AptActionInterpreter::_FunctionAptActionSetTarget(AptActionInterpreter* pInterp,
                                                        LocalContextT* pContext)
 {
-    // The reference body (AptActionInterpreter.cpp:8534): align the PC up to 4 with _TONEXTALIGNED (:108,
-    // `(pc + (EA_PLATFORM_PTR_SIZE-1)) & ~(EA_PLATFORM_PTR_SIZE-1)` on a uintptr_t, ARTIST 0x82B093E0 addi 3 /
-    // 0x82B093E8 rlwinm clear-low-2), read the operand through pData, advance past it. The casts are the reference's
-    // pointer-to-integer-and-back alignment of an instruction stream (bytecode operands are not typed storage).
+    // Align the PC up to 4 with _TONEXTALIGNED (`(pc + (EA_PLATFORM_PTR_SIZE-1)) & ~(EA_PLATFORM_PTR_SIZE-1)` on a
+    // uintptr_t, ARTIST 0x82B093E0 addi 3 / 0x82B093E8 rlwinm clear-low-2), read the operand through pData, advance
+    // past it. The casts are a pointer-to-integer-and-back alignment of an instruction stream (bytecode operands are
+    // not typed storage).
     pContext->mpProgramCounter = reinterpret_cast<const unsigned char*>(
         (reinterpret_cast<uintptr_t>(pContext->mpProgramCounter) + 3u) & ~static_cast<uintptr_t>(3u));
     // The operand struct overlays the aligned bytecode (reference :8538 `(AptAction_SetTarget *)pInstruction`, ARTIST
@@ -512,8 +511,8 @@ void AptActionInterpreter::_FunctionAptActionSetTarget2(AptActionInterpreter* pI
     EAStringC scratch;
     const EAStringC* const pPath = AptValue::Get_ToString(pTop, &scratch);
 
-    // The reference tests the empty path first (AptActionInterpreter.cpp:4851 `if (0 == psBuf->Size())`) and the resolved
-    // target arm also clears pRemoveWithAt (ARTIST 0x82B08B1C stw 0xc(r31)); that arm is laid out last (0x82B08B08).
+    // The empty path is tested first (`if (0 == psBuf->Size())`) and the resolved target arm also clears pRemoveWithAt
+    // (ARTIST 0x82B08B1C stw 0xc(r31)); that arm is laid out last (0x82B08B08).
     if (0 == pPath->GetInternalSize())   // console: *(strData + 2) (m_uSize) == 0 -> empty path
     {
         // empty path -> drop the current target.
@@ -543,8 +542,8 @@ void AptActionInterpreter::_FunctionAptActionSetTarget2(AptActionInterpreter* pI
 void AptActionInterpreter::_FunctionAptActionTargetPath(AptActionInterpreter* pInterp,
                                                         LocalContextT* pContext)
 {
-    // The reference body (AptActionInterpreter.cpp:6186) declares the path buffer first, then reads the operand and
-    // resolves it into an uninitialised pointer; getName is a static (value, out) call.
+    // Declares the path buffer first, then reads the operand and resolves it into an uninitialised pointer; getName
+    // is a static (value, out) call.
     EAStringC sBuf;
     AptValue* const pTop = pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop - 1];
 
@@ -560,10 +559,10 @@ void AptActionInterpreter::_FunctionAptActionTargetPath(AptActionInterpreter* pI
         }
         else
         {
-            sBuf = "";   // console InitFromBuffer(0x82143A2F, a NUL byte in the string pool) -> sBuf, as the reference's `sBuf = ""`
+            sBuf = "";   // console InitFromBuffer(0x82143A2F, a NUL byte in the string pool) -> sBuf, as `sBuf = ""`
         }
 
-        AptString* pStr = AptString::Create();    // reference form; console seed @0x820046A7 ("" -- overwritten below)
+        AptString* pStr = AptString::Create();    // console seed @0x820046A7 ("" -- overwritten below)
         *pStr->GetInternalString() = sBuf;
         pInterp->stackPop();
         pInterp->stackPush(pStr);

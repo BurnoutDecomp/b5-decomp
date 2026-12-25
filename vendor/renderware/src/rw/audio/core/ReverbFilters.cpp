@@ -3,8 +3,8 @@
 // the shared AllPassFilterFunc recurrence kernel).
 //
 // EARenderWare "rwaudio". Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is
-// authoritative for every store/coefficient. No LegacySrc reference source and no DecFIGS
-// DWARF exist.
+// authoritative for every store/coefficient. No DecFIGS
+// DWARF exists.
 //   AllPassFilter::AllPassFilter      @0x82B6C3D8 -- store-for-store
 //   AllPassFilter::AllPassFilterApply @0x82B64640 -- store-for-store
 //   AllPassFilter::AllPassFilterReset -- ICF-folded empty thunk 0x82AD5078 (see below)

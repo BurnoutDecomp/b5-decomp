@@ -1,7 +1,7 @@
 // ===========================================================================
-// EATech Apt -- AptFloat out-of-line bodies (X360 AptFloat::Create @0x82AE7C08 +
-// the reference shape; mirror of AptInteger -- see AptInteger.cpp for the shared
-// free-list spin-lock leaf + the base-ctor deferred-release note).
+// EATech Apt -- AptFloat out-of-line bodies (X360 AptFloat::Create @0x82AE7C08; mirror of
+// AptInteger -- see AptInteger.cpp for the shared free-list spin-lock leaf + the base-ctor
+// deferred-release note).
 // ===========================================================================
 
 // XDK size optimization matches ARTIST at 0x82AE5EE0.

@@ -159,7 +159,7 @@ struct BaseResources {
             m_baseResources[luIndex] = 0;
     }
 
-    // DecFIGS resource.h:340 / :349; bodies LegacySrc rw/core/resource/resource.h:340-352.
+    // DecFIGS resource.h:340 / :349.
     void* const& GetBaseResource(uint32_t i) const { return m_baseResources[i]; }
     void*& GetBaseResource(uint32_t i) { return m_baseResources[i]; }
 
@@ -181,8 +181,7 @@ struct BaseResources {
 };
 
 // DecFIGS resource.h:500 declares `RwBool operator==<N>(const BaseResources<N>&, const
-// BaseResources<N>&)`; the body is LegacySrc rw/core/resource/resource.h:499-511. RwBool is
-// RwUInt32 (LegacySrc rw/core/base/detail/hosttype.h:47). ARTIST inlines it into
+// BaseResources<N>&)`. RwBool is RwUInt32. ARTIST inlines it into
 // CgsResource::BaseResourcePtr::IsEqual (0x8227D298: the three-word loop, then `!= 0`).
 template <uint32_t Count>
 uint32_t operator==(const BaseResources<Count>& lhs, const BaseResources<Count>& rhs)
@@ -234,12 +233,11 @@ uint32_t operator<=(const BaseResourceDescriptors<Count>& lrLhs, const BaseResou
 
 struct Resource : public BaseResources<KU_RESOURCE_LANE_COUNT> {
     // DecFIGS resourcetarget.h:298 declares `Resource(const MemoryResource &)` and the
-    // argument-less form; LegacySrc rw/core/resource/resourcetarget.h:296 reads them as one
-    // constructor with a defaulted main-memory argument that installs the memory lane after
-    // the base resources are constructed. A default Resource therefore stores lane 0 as well
-    // as the five zero lanes: ARTIST 0x8227D06C..0x8227D080 shows the five zero stores
-    // followed by the lane-zero pointer, and WorldModule::WorldModule (0x827E5AF8..0x827E5B10)
-    // stores ShadowMap::mTextureStateResource's first lane twice.
+    // argument-less form; they read as one constructor with a defaulted main-memory argument that
+    // installs the memory lane after the base resources are constructed. A default Resource
+    // therefore stores lane 0 as well as the five zero lanes: ARTIST 0x8227D06C..0x8227D080 shows
+    // the five zero stores followed by the lane-zero pointer, and WorldModule::WorldModule
+    // (0x827E5AF8..0x827E5B10) stores ShadowMap::mTextureStateResource's first lane twice.
     Resource(void* const& lrMemoryResource = static_cast<void*>(0))
         : BaseResources<KU_RESOURCE_LANE_COUNT>()
     {

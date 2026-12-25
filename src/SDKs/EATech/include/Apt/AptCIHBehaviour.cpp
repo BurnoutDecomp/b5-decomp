@@ -84,8 +84,8 @@ extern AptActionInterpreter gAptActionInterpreter;
 // ---------------------------------------------------------------------------
 AptCIH* AptCIH::GetFirstChild() const
 {
-    // The reference's body (AptCIH.inl:791, without its button arm): the child list's state is tested through the
-    // accessor's value (signed compare, 0x82ADC968) and the first listed node read from it.
+    // Without its button arm: the child list's state is tested through the accessor's value (signed compare,
+    // 0x82ADC968) and the first listed node read from it.
     if (IsSpriteInstBase())
     {
         const AptCharacterSpriteInstBase* base = GetSpriteInstBase();
@@ -119,8 +119,7 @@ bool AptCIH::ContainsNativeHashVirtual() const
 // ---------------------------------------------------------------------------
 int AptCIH::HasEventMember(int nEventMask)
 {
-    // The reference's body (AptCIH.cpp HasEventMember): ARTIST enters the loop at the virtual call (0x82AD74F4 jumps to
-    // 0x82AD7510).
+    // HasEventMember: ARTIST enters the loop at the virtual call (0x82AD74F4 jumps to 0x82AD7510).
     AptNativeHash* pHash = GetNativeHashVirtual();
 
     while (pHash)
@@ -170,8 +169,8 @@ void AptCIH::ForceCleanNativeHash()
 // -- console dword_8324E580; the earlier zeroed gAptEventNameTable alias is retired
 // from this reader, see the note inside FindAndSetEvents.)
 
-// The reference's file-scope `ClipEventType _aClipEvents[]` (AptCIH.cpp:124, non-static: .data), here the six entries
-// ARTIST holds at 0x82F72DB4..0x82F72DE4 (flag, name index into StringPool::saConstant).
+// The file-scope `ClipEventType _aClipEvents[]` (non-static: .data), here the six entries ARTIST holds at
+// 0x82F72DB4..0x82F72DE4 (flag, name index into StringPool::saConstant).
 struct ClipEventType
 {
     uint32_t nFlag;
@@ -245,10 +244,10 @@ AptCharacterAnimationInst* AptCIH::GetAnimationInst() const
 // timer/event function this node registered against the animation director; now called
 // directly on the member (the AptAnimationTarget_RemoveTimerFunctions shim is retired).
 
-// The body is the reference's (AptCIH.cpp:411): a null instance becomes the level instance
-// CreateCharacterInst(NULL) builds (ARTIST expands it at 0x82B00560..0x82B005A0); the new instance is stored
-// BEFORE the old one is retired, and the node's render item move is told to the render tree through
-// AptCharacterInst::ItemMoved (ARTIST expands its GetTargetSim()->GetRenderManager() body at 0x82B00618).
+// A null instance becomes the level instance CreateCharacterInst(NULL) builds (ARTIST expands it at
+// 0x82B00560..0x82B005A0); the new instance is stored BEFORE the old one is retired, and the node's render
+// item move is told to the render tree through AptCharacterInst::ItemMoved (ARTIST expands its
+// GetTargetSim()->GetRenderManager() body at 0x82B00618).
 void AptCIH::SetCharacterInst(AptCharacterInst* pData, bool bMoveDataFromCurrent)
 {
     if (pData == NULL)
@@ -347,7 +346,7 @@ void AptCIH::Remove(bool bClearGCRoots)
 // swapped mid-tick is released safely after the walk); and the replacement is
 // inserted immediately after the zombie's former previous sibling, taking its depth
 // slot. The sole caller (AptLinker::ConvertToZombie) discards the result; ARTIST's copy returns nothing (0x82AFE098..0x82AFE140
-// ends in the call to insert, whose result is dropped), as the reference declares it (AptCIH.cpp:2707 `void`).
+// ends in the call to insert, whose result is dropped), so it is `void`.
 // ---------------------------------------------------------------------------
 void AptCIH::ReplaceZombieChild(AptCIH* pNew, AptCIH* pOld)
 {
@@ -448,8 +447,7 @@ void AptCIH::SetHasMask(bool bHasMask, AptRenderItem* pMask)
     GetCharacterInst()->SetHasMask(bHasMask, pMask);
 }
 
-// SetIsInserted @0x82AECE40 is header-inline (AptCIH.h, after the class), as the reference declares it
-// (AptCIH.h:445 APT_INLINE, body AptCIH.inl:394).
+// SetIsInserted @0x82AECE40 is header-inline (AptCIH.h, after the class).
 
 // ===========================================================================
 // Behavioural batch 3 -- GC-value pool allocation + the Release override.
@@ -491,7 +489,7 @@ void AptCIH::Release()
 // (the node made into a mask). "#!MASKSLAVE!#" lives on the slave's hash -> the
 // master; "#!MASKMASTER!#" lives on the master's hash -> the slave. The matrix
 // handed to the slave is its world transform concatenated up the master's parent
-// chain. The reference's AptCIH::SetMask (AptCIH.cpp:7313) in ARTIST's older form: each hash key is built where it is used
+// chain. AptCIH::SetMask in ARTIST's older form: each hash key is built where it is used
 // (ARTIST 0x82AF6748 / 0x82AF6798 / 0x82AF6848 / 0x82AF6890 / 0x82AF68..., InitFromBuffer then DecreaseInternalRefCount at the end of
 // its scope), the render-tree notification is AptCharacterInst::SetMaskedItem (GetTargetSim()->GetRenderManager() and the tick read at
 // the call, 0x82AF6730..0x82AF6744), and the native hash is read through GetNativeHash() with no null guard on its users.
@@ -750,15 +748,13 @@ void AptCIH::SetIsMask(bool bIsMask, const AptMatrix* pMaskMatrix)
 }
 
 // ---------------------------------------------------------------------------
-// GetBoundingRect @0x82AE2B30 -- accumulate this node's world-space bounds into
-// pRect: the reference's AptCIH::GetBoundingRect (AptCIH.cpp:4935). Concat this node's
-// position matrix onto pCurrentTransform into a heap matrix (the recursion is deep,
-// so ARTIST allocates it from the Apt pool, 0x82AE2B94 / 0x82AE2C4C), then by
-// character type: a sprite-base (movie-clip/animation) recurses into its child
-// display list; a dynamic-text expands by its render item's baked bounds; a morph
-// contributes nothing; any other character expands by its own bounds. The rendering
-// context is passed through to children. A null instance and the "level" node
-// contribute nothing.
+// GetBoundingRect @0x82AE2B30 -- accumulate this node's world-space bounds into pRect
+// (AptCIH::GetBoundingRect). Concat this node's position matrix onto pCurrentTransform into a heap
+// matrix (the recursion is deep, so ARTIST allocates it from the Apt pool, 0x82AE2B94 /
+// 0x82AE2C4C), then by character type: a sprite-base (movie-clip/animation) recurses into its child
+// display list; a dynamic-text expands by its render item's baked bounds; a morph contributes
+// nothing; any other character expands by its own bounds. The rendering context is passed through
+// to children. A null instance and the "level" node contribute nothing.
 // ---------------------------------------------------------------------------
 void AptCIH::GetBoundingRect(AptRenderingContext* pRenderingContext, const AptMatrix* pCurrentTransform, AptRect* pRect) const
 {
@@ -785,7 +781,7 @@ void AptCIH::GetBoundingRect(AptRenderingContext* pRenderingContext, const AptMa
     }
     else if (pInst->IsMorphInst())
     {
-        // bounding box calculation on morphs is not supported (the reference prints a debug line, compiled out here)
+        // bounding box calculation on morphs is not supported (a debug line, compiled out here)
     }
     else
     {
@@ -812,7 +808,7 @@ namespace
 
 int AptCIH::HasMouseEvent()
 {
-    // The reference's body (AptCIH.inl:351); ARTIST expands HasEvent here (0x82AE2284..0x82AE2298).
+    // ARTIST expands HasEvent here (0x82AE2284..0x82AE2298).
     return HasEvent(static_cast<int>(KU_AptMouseEventClipMask));
 }
 
@@ -821,9 +817,9 @@ int AptCIH::HasMouseEvent()
 // ===========================================================================
 
 // The minimum colour-scale alpha a mask render item is allowed to carry is the int literal 0x33 converted to float
-// (ARTIST's one pooled 51.0f, 0x82145924, kept in f31 across the calls; the reference writes `(float)0x33` and
-// `SetValuef(Alpha, 0x33)`, AptCIH.cpp:6884-6886). A near-transparent mask would clip nothing visibly, so the mask's
-// scale-alpha is clamped up to this floor before the matrix fold.
+// (ARTIST's one pooled 51.0f, 0x82145924, kept in f31 across the calls; `(float)0x33` and `SetValuef(Alpha, 0x33)`).
+// A near-transparent mask would clip nothing visibly, so the mask's scale-alpha is clamped up to this floor before
+// the matrix fold.
 
 // ---------------------------------------------------------------------------
 // ProcessMaskMatricies @0x82AEDAE0 -- rebuild a mask node's world position matrix.
@@ -1288,8 +1284,8 @@ void AptCIH::CleanNativeFunctions()
 // ---------------------------------------------------------------------------
 uint32_t AptCIH::ProcessTextInst(AptCIH* pCIH, void* /*pVoid*/)
 {
-    // The reference AptCIH::ProcessTextInst nests the work under the dynamic-text test and returns 0 after it
-    // (ARTIST lays the `li r3,0` exit last, 0x82B0776C).
+    // AptCIH::ProcessTextInst nests the work under the dynamic-text test and returns 0 after it (ARTIST lays
+    // the `li r3,0` exit last, 0x82B0776C).
     if (pCIH->mpCharacterInst->GetTypeTag() == 2)   // (mTypeFlags & 0xFC000000) == 0x08000000
     {
         if (pCIH->IsVisible())
@@ -1357,8 +1353,8 @@ extern AptUserFunctions gAptFuncs;   // dword_8324E818 (CgsAptAux.cpp)
 // ---------------------------------------------------------------------------
 AptCIH* AptCIH::GetMask() const
 {
-    // The reference's body (AptCIH.cpp GetMask): HasMask() is the flag-and-pointer test the comment above describes
-    // (0x82AE7B5C..0x82AE7B84), the hash is read through GetNativeHash() with no null test (0x82AE7BB8..0x82AE7BD4).
+    // GetMask: HasMask() is the flag-and-pointer test the comment above describes (0x82AE7B5C..0x82AE7B84), the hash
+    // is read through GetNativeHash() with no null test (0x82AE7BB8..0x82AE7BD4).
     if (HasMask())
     {
         // Anything with a hash can have a dynamic mask.
@@ -1420,7 +1416,7 @@ bool AptCIH::queueClipEvents(int nEventMask, unsigned int nFrameId, int bDeferre
                         pSpriteInst->mpClipEventHandlers->mpHandlers[i].mActions.aActionStream, -1,
                         gAptActionInterpreter.mConstantPool, StringPool::GetString(nNameIndex)->GetBuffer(), this, 0);
 
-                    AptActionSetup oActionSetup;   // the reference's APT_DEFINE_ACTION_SETUP (empty in this build)
+                    AptActionSetup oActionSetup;   // APT_DEFINE_ACTION_SETUP (empty in this build)
                     AptValue** const ppSavedRegisters = AptScriptFunctionBase::PushStaticData();
                     gAptActionInterpreter.thisStack.push(this);
                     pBlock->AddRef();
@@ -1538,9 +1534,9 @@ int AptCIH_snGeneralisedProcessTreeDepth = 0;                                   
 
 uint32_t AptCIH::GeneralisedProcess(AptCIH* pCIH, void* pVoid)
 {
-    // ARTIST 0x82AD7548 (older form of the reference's AptCIH.cpp:6497): the early-return screen tests the defined
-    // bit, the CIHState (3 == unloaded), the two generalised-process dirty bits (mask tests 0x82AD758C / 0x82AD7594)
-    // and the render item's visible / mask bits (0x82AD75A8 / 0x82AD75B0), each as its own test.
+    // ARTIST 0x82AD7548: the early-return screen tests the defined bit, the CIHState (3 == unloaded), the two
+    // generalised-process dirty bits (mask tests 0x82AD758C / 0x82AD7594) and the render item's visible / mask bits
+    // (0x82AD75A8 / 0x82AD75B0), each as its own test.
     if (AptCIH_sbGeneralisedProcessEarlyReturn)
     {
         if (!pCIH->getIsDefined() ||
@@ -1580,16 +1576,16 @@ extern AptValueVector* gpAptZombieVector;
 extern AptValueVector* gpValuesToRelease;
 extern AptCIH*         _AptGetAnimationAtLevel(int nLevel);
 
-// ClearCIH @0x82AF6020 -- tear down this node's placed character state: the reference's AptCIH::ClearCIH (AptCIH.cpp:2325) in ARTIST's
-// older form. A zombie (CIHState 1) or undefined node returns at once. The node leaves the animation director's input set, the press /
-// roll-over slots (back to the undefined singleton), the listener set and the shared new-instance table; an animation node drops its
-// timer functions. A mask master (HasMask) and a mask (IsMask) unwire the "#!MASKMASTER!#" / "#!MASKSLAVE!#" cross-links and render
-// item mask flags. A node with a character instance then runs the unload event (not during shutdown), keeps itself as an AS-visible
-// zombie when external references still hold it (the zombie vector, the file's state to Zombie, the host hook, the zombies-dirty
-// raise) and otherwise swaps in a fresh level instance (bDestroyGC) or nulls the slot, and `delete`s the old instance through
-// vtable slot 0 after DestroyGCPointers. Every node ends clearing the AS-changed bit and SetHasClass(0).
-// ARTIST has no null tests on the director / hash / mask accessors, no ClearData of the property hash before the zombie decision and
-// no zombie-vector metrics; the vector-full and the zombie arms are the reference's, in its order.
+// ClearCIH @0x82AF6020 -- tear down this node's placed character state: AptCIH::ClearCIH in ARTIST's older form. A zombie (CIHState 1)
+// or undefined node returns at once. The node leaves the animation director's input set, the press / roll-over slots (back to the
+// undefined singleton), the listener set and the shared new-instance table; an animation node drops its timer functions. A mask master
+// (HasMask) and a mask (IsMask) unwire the "#!MASKMASTER!#" / "#!MASKSLAVE!#" cross-links and render item mask flags. A node with a
+// character instance then runs the unload event (not during shutdown), keeps itself as an AS-visible zombie when external references
+// still hold it (the zombie vector, the file's state to Zombie, the host hook, the zombies-dirty raise) and otherwise swaps in a fresh
+// level instance (bDestroyGC) or nulls the slot, and `delete`s the old instance through vtable slot 0 after DestroyGCPointers. Every
+// node ends clearing the AS-changed bit and SetHasClass(0). ARTIST has no null tests on the director / hash / mask accessors, no
+// ClearData of the property hash before the zombie decision and no zombie-vector metrics; then come the vector-full and the zombie
+// arms.
 void AptCIH::ClearCIH(const bool bDestroyGC)
 {
     // Transitioning (CIHState == 1) or not defined -> no-op. NB the second test reads the
@@ -1772,8 +1768,8 @@ void AptCIH::ClearCIH(const bool bDestroyGC)
 AptCIH* AptCIH::InsertChild(AptCIH* pSource, AptCharacter* pCharacter,
                             int nDepth, EAStringC* pName, AptValue* pInitObject)
 {
-    // The reference's one expression (AptCIH.cpp:2759): the source's clip-event slot, a SINGLE deref of the
-    // source char-inst's subclass slot at +0x18 (console @0x82B09CD0, `lwz r29,0x18(*(a2+0x20))`) ==
+    // One expression: the source's clip-event slot, a SINGLE deref of the source char-inst's subclass slot
+    // at +0x18 (console @0x82B09CD0, `lwz r29,0x18(*(a2+0x20))`) ==
     // AptCharacterSpriteInstBase::mpClipEventHandlers, or null.
     AptCIH* pInserted = GetSpriteInstBase()->mDisplayList.placeObject(
         NULL, nDepth, pCharacter, pName, this,
@@ -1931,7 +1927,7 @@ uint32_t AptCIH::ProcessCustomControls(AptCIH* pCIH, void* /*pVoid*/)
                 AptRenderItem* pOriginal = pInst->mpRenderItem;
                 // `(*(*(v2+4)+24) & 0xFC0000) == 0x140000` -- render-type SPRITE (x64
                 // mFlags bits 8-13 == 5, the same test AptRenderWalk uses). ARTIST reads the item without a null test
-                // (0x82B078A4..0x82B078B8), as the reference does (AptCIH.cpp:6780).
+                // (0x82B078A4..0x82B078B8).
                 if ((pOriginal->mFlags & 0xFC0000u) == 0x140000u)
                 {
                     AptRenderItem* pPromoted =
@@ -1963,8 +1959,8 @@ uint32_t AptCIH::ProcessCustomControls(AptCIH* pCIH, void* /*pVoid*/)
             {
                 AptValue* pModeTypeVar = pSprite->GetNativeHash() ? pSprite->GetNativeHash()->Lookup(StringPool::saConstant[18]) : 0;   // "_type"
 
-                // The reference declares an unused AptNativeString here (AptCIH.cpp:6814, sCustomProp1); ARTIST constructs it as the
-                // shared empty string and drops its reference at 0x82B079FC (DecreaseInternalRefCount on 0x82F72FF8).
+                // ARTIST constructs an unused AptNativeString (sCustomProp1) as the shared empty string and drops its reference at
+                // 0x82B079FC (DecreaseInternalRefCount on 0x82F72FF8).
                 EAStringC sCustomProp1;
 
                 // `if (!pfnCustomControlUpdate || pfnCustomControlUpdate(unit) == 1)` --

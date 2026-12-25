@@ -31,7 +31,7 @@
 // add/remove rigid-body queues. The posts are also what CLEARS mAddedTrafficVehicles /
 // mRemovedTrafficVehicles / mMadeSimpleTrafficVehicles at the tail of this function.
 //
-// No LegacySrc source. ARTIST pseudocode + asm, DecFIGS DWARF for declaration shape.
+// ARTIST pseudocode + asm, DecFIGS DWARF for declaration shape.
 // =================================================================================================
 
 // ARTIST compiled this unit through the nested CgsBitArray.h include (its BitArray asserts name
