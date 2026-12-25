@@ -263,18 +263,10 @@ namespace BrnGui
         // The header had it interleaved (mini-width, Vector3, mini-height, width, height),
         // which the X360 register allocation does not support: the position is a whole VMX
         // lane (v1) and the four table pointers are four consecutive GPRs.
-        void RenderEventIcon(Im2dCommandBuffer* lpRenderBuffer,
-                             bool lbUseMiniIcon, bool lbFiltered,
-                             ECrashNavIconType leIconType,
-                             u32 luEventId, u32 luEventTypeIndex,
-                             Vector3 lv3Position,
-                             const f32* lpafMiniHalfWidth,
-                             const f32* lpafMiniHalfHeight,
-                             const f32* lpafHalfWidth,
-                             const f32* lpafHalfHeight,
-                             u32 luColour,
-                             EventIconManager::EventIcon2D* lpaIcon2D,
-                             s32* lpiIconCount);
+        void RenderEventIcon(Im2dCommandBuffer* lpRenderBuffer, bool lbIsMiniIcon, bool lbFiltered, ECrashNavIconType leIconType,
+                             u32 luEventID, u32 luEventTypeIndex, Vector3 lv3Position,
+                             f32* lafMiniIconHalfWidth, f32* lafMiniIconHalfHeight, f32* lafIconHalfWidth, f32* lafIconHalfHeight,
+                             renderengine::RGBA8 lAlphaedColour, EventIconManager::EventIcon2D* la2DEventIcons, s32* lpiNum2DEventIcons);
         u32  GetNumIcons() const;                                             // @0x82456C68
         void GetIconInformation(u32 luIndex, bool* lpbFiltered, bool* lpbUseMiniIcon,
                                 u32* lpuEventID, ECrashNavIconType* lpeIconType,
@@ -447,6 +439,7 @@ namespace BrnGui
         }
 
     private:
+        static const renderengine::RGBA8 K_WHITE_COLOUR;   // DWARF BrnCrashNavIconRenderer.cpp
         static const f32 KAF_TEXTURE_WIDTH[2];   // DWARF BrnCrashNavIconRenderer.cpp:29
         static const f32 KAF_TEXTURE_HEIGHT[2];   // DWARF BrnCrashNavIconRenderer.cpp:35
         static const f32 KAF_ICON_WIDTH[2];   // DWARF BrnCrashNavIconRenderer.cpp:41

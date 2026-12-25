@@ -114,12 +114,6 @@ namespace
     // DWARF cpp:134 -- the V offset the mini-icon rows sit at inside the same page. The
     // X360 adds this literal to each generated mini-icon V (InitEventTypeUvs @0x824566F0).
 
-    // The event-type column -> atlas frame map InitEventTypeUvs' switch encodes. Columns 4
-    // and 5 are DELIBERATELY crossed on the console (column 4 -> frame 6, column 5 ->
-    // frame 5); everything else is column + 1.
-    const s32 KAI_EVENTTYPE_TO_ICON_FRAME[CrashNavIconRenderer::KU_ICON_EVENT_TYPE_COUNT] =
-    { 1, 2, 3, 4, 6, 5, 7, 8, 9, 10, 11 };
-
     // -----------------------------------------------------------------------
     // Event-type ids the renderer drains (the switch arms of RecvEvent @0x82456168).
     // -----------------------------------------------------------------------
@@ -567,66 +561,102 @@ void CrashNavIconRenderer::InitResources()
 // ---------------------------------------------------------------------------
 void CrashNavIconRenderer::InitEventTypeUvs()
 {
-    for (s32 liIconType = 0; liIconType < E_CRASHNAVICON_NUM; ++liIconType)
+    // DWARF BrnCrashNavIconRenderer.cpp:721..:723 are the only locals; ARTIST compares both loop indices unsigned
+    // (cmplwi 0x82456798, 0x82456ADC, 0x82456B94) and inlines CalculateUVsForIndex in both passes.
+    s32 liTextureIndex;
+    u32 luIconTypeIndex;
+    u32 luEventTypeIndex;
+
+    // ---- full icon set: 2 icon types x 11 event types ----
+    for (luIconTypeIndex = 0; luIconTypeIndex < E_CRASHNAVICON_NUM; ++luIconTypeIndex)
     {
-        const f32 lfInvTextureWidth  = 1.0f / KAF_TEXTURE_WIDTH[liIconType];
-        const f32 lfInvTextureHeight = 1.0f / KAF_TEXTURE_HEIGHT[liIconType];
-        const f32 lfCellWidth        = KAF_ICON_WIDTH[liIconType];
-        const f32 lfCellHeight       = KAF_ICON_HEIGHT[liIconType];
-        // `(int)(KAF_TEXTURE_WIDTH / KAF_ICON_WIDTH)` -- the console truncates the float
-        // ratio to an int and divides the frame index by it.
-        const s32 liColumnsPerRow    = static_cast<s32>(KAF_TEXTURE_WIDTH[liIconType] / lfCellWidth);
-
-        for (u32 luColumn = 0; luColumn < KU_ICON_EVENT_TYPE_COUNT; ++luColumn)
+        for (luEventTypeIndex = 0; luEventTypeIndex < KU_ICON_EVENT_TYPE_COUNT; ++luEventTypeIndex)
         {
-            const s32 liFrame    = KAI_EVENTTYPE_TO_ICON_FRAME[luColumn];
-            const s32 liAtlasRow = liFrame / liColumnsPerRow;
-            const s32 liAtlasCol = liFrame % liColumnsPerRow;
+            // ARTIST 0x82450F30..0x82450FD0: a jump table over event types 0..10, one `break` per case.
+            switch (luEventTypeIndex)
+            {
+            case 0:
+                liTextureIndex = 1;
+                break;
+            case 1:
+                liTextureIndex = 2;
+                break;
+            case 2:
+                liTextureIndex = 3;
+                break;
+            case 3:
+                liTextureIndex = 4;
+                break;
+            case 4:
+                liTextureIndex = 6;
+                break;
+            case 5:
+                liTextureIndex = 5;
+                break;
+            case 6:
+                liTextureIndex = 7;
+                break;
+            case 7:
+                liTextureIndex = 8;
+                break;
+            case 8:
+                liTextureIndex = 9;
+                break;
+            case 9:
+                liTextureIndex = 10;
+                break;
+            case 10:
+                liTextureIndex = 11;
+                break;
+            default:
+                // ARTIST 0x82450FD4..0x824511AC: the filtered debug print (flag 0x82F31908 & 1, stream 0x82F31904), the
+                // skippable assert (line 0x306) and the default frame 0.
+                if (CgsDev::Message::gxMessageFilterFlags & 1)
+                {
+                    *CgsDev::Log::gpDebugPrint << "WARNING: Unknown event type. Count = " << KU_ICON_EVENT_TYPE_COUNT
+                                               << " KU_ICON_EVENT_TYPE_ONLINE_OFFSET = " << KU_ICON_EVENT_TYPE_ONLINE_OFFSET
+                                               << " KU_ICON_EVENT_TYPE_ADDITIONAL_OFFSET = " << KU_ICON_EVENT_TYPE_ADDITIONAL_OFFSET
+                                               << " Index = " << luEventTypeIndex << "\n";
+                }
+                CGS_FAIL_AT("BrnCrashNavIconRenderer.InitEventTypeUvs(): Unknown event type. Using default. This error is skippable.",
+                            CGS_ARTIST_FILE, 802);
+                liTextureIndex = 0;
+                break;
+            }
 
-            const f32 lfU0 = static_cast<f32>(liAtlasCol) * lfCellWidth  * lfInvTextureWidth;
-            const f32 lfV0 = static_cast<f32>(liAtlasRow) * lfCellHeight * lfInvTextureHeight;
-            const f32 lfU1 = lfU0 + lfCellWidth  * lfInvTextureWidth;
-            const f32 lfV1 = lfV0 + lfCellHeight * lfInvTextureHeight;
-
-            mav2IconUvTopLeft    [liIconType][luColumn].x = lfU0;
-            mav2IconUvTopLeft    [liIconType][luColumn].y = lfV0;
-            mav2IconUvBottomLeft [liIconType][luColumn].x = lfU0;
-            mav2IconUvBottomLeft [liIconType][luColumn].y = lfV1;
-            mav2IconUvTopRight   [liIconType][luColumn].x = lfU1;
-            mav2IconUvTopRight   [liIconType][luColumn].y = lfV0;
-            mav2IconUvBottomRight[liIconType][luColumn].x = lfU1;
-            mav2IconUvBottomRight[liIconType][luColumn].y = lfV1;
+            CalculateUVsForIndex(
+                liTextureIndex,
+                mav2IconUvTopLeft[luIconTypeIndex][luEventTypeIndex],
+                mav2IconUvBottomLeft[luIconTypeIndex][luEventTypeIndex],
+                mav2IconUvTopRight[luIconTypeIndex][luEventTypeIndex],
+                mav2IconUvBottomRight[luIconTypeIndex][luEventTypeIndex],
+                KAF_TEXTURE_WIDTH[luIconTypeIndex], KAF_TEXTURE_HEIGHT[luIconTypeIndex],
+                KAF_ICON_WIDTH[luIconTypeIndex], KAF_ICON_HEIGHT[luIconTypeIndex]);
         }
     }
 
-    for (s32 liIconType = 0; liIconType < E_CRASHNAVICON_NUM; ++liIconType)
+    // ---- mini-icon set: 2 icon types x 6 mini icons; lower atlas band (+offset V) ----
+    for (luIconTypeIndex = 0; luIconTypeIndex < E_CRASHNAVICON_NUM; ++luIconTypeIndex)
     {
-        const f32 lfInvTextureWidth  = 1.0f / KAF_TEXTURE_WIDTH[liIconType];
-        const f32 lfInvTextureHeight = 1.0f / KAF_TEXTURE_HEIGHT[liIconType];
-        const f32 lfCellWidth        = KAF_MINI_ICON_WIDTH[liIconType];
-        const f32 lfCellHeight       = KAF_MINI_ICON_HEIGHT[liIconType];
-        const s32 liColumnsPerRow    = static_cast<s32>(KAF_TEXTURE_WIDTH[liIconType] / lfCellWidth);
-
-        for (s32 liColumn = 0; liColumn < E_CRASHNAVICON_EVENTTYPE_MINI_INDEX_COUNT; ++liColumn)
+        for (luEventTypeIndex = 0; luEventTypeIndex < E_CRASHNAVICON_EVENTTYPE_MINI_INDEX_COUNT; ++luEventTypeIndex)
         {
-            // The mini pass indexes the atlas by the mini-icon index directly (no remap).
-            const s32 liAtlasRow = liColumn / liColumnsPerRow;
-            const s32 liAtlasCol = liColumn % liColumnsPerRow;
+            CalculateUVsForIndex(
+                luEventTypeIndex,
+                mav2MiniIconUvTopLeft[luIconTypeIndex][luEventTypeIndex],
+                mav2MiniIconUvBottomLeft[luIconTypeIndex][luEventTypeIndex],
+                mav2MiniIconUvTopRight[luIconTypeIndex][luEventTypeIndex],
+                mav2MiniIconUvBottomRight[luIconTypeIndex][luEventTypeIndex],
+                KAF_TEXTURE_WIDTH[luIconTypeIndex], KAF_TEXTURE_HEIGHT[luIconTypeIndex],
+                KAF_MINI_ICON_WIDTH[luIconTypeIndex], KAF_MINI_ICON_HEIGHT[luIconTypeIndex]);
 
-            const f32 lfU0 = static_cast<f32>(liAtlasCol) * lfCellWidth  * lfInvTextureWidth;
-            const f32 lfV0 = static_cast<f32>(liAtlasRow) * lfCellHeight * lfInvTextureHeight;
-            const f32 lfU1 = lfU0 + lfCellWidth  * lfInvTextureWidth;
-            const f32 lfV1 = lfV0 + lfCellHeight * lfInvTextureHeight;
-
-            // Every generated V is pushed into the mini-icon band of the same page.
-            mav2MiniIconUvTopLeft    [liIconType][liColumn].x = lfU0;
-            mav2MiniIconUvTopLeft    [liIconType][liColumn].y = lfV0 + KF_MINI_ICON_TEXTURE_OFFSET;
-            mav2MiniIconUvBottomLeft [liIconType][liColumn].x = lfU0;
-            mav2MiniIconUvBottomLeft [liIconType][liColumn].y = lfV1 + KF_MINI_ICON_TEXTURE_OFFSET;
-            mav2MiniIconUvTopRight   [liIconType][liColumn].x = lfU1;
-            mav2MiniIconUvTopRight   [liIconType][liColumn].y = lfV0 + KF_MINI_ICON_TEXTURE_OFFSET;
-            mav2MiniIconUvBottomRight[liIconType][liColumn].x = lfU1;
-            mav2MiniIconUvBottomRight[liIconType][liColumn].y = lfV1 + KF_MINI_ICON_TEXTURE_OFFSET;
+            mav2MiniIconUvTopLeft[luIconTypeIndex][luEventTypeIndex].SetY(
+                mav2MiniIconUvTopLeft[luIconTypeIndex][luEventTypeIndex].GetY() + KF_MINI_ICON_TEXTURE_OFFSET);
+            mav2MiniIconUvBottomLeft[luIconTypeIndex][luEventTypeIndex].SetY(
+                mav2MiniIconUvBottomLeft[luIconTypeIndex][luEventTypeIndex].GetY() + KF_MINI_ICON_TEXTURE_OFFSET);
+            mav2MiniIconUvTopRight[luIconTypeIndex][luEventTypeIndex].SetY(
+                mav2MiniIconUvTopRight[luIconTypeIndex][luEventTypeIndex].GetY() + KF_MINI_ICON_TEXTURE_OFFSET);
+            mav2MiniIconUvBottomRight[luIconTypeIndex][luEventTypeIndex].SetY(
+                mav2MiniIconUvBottomRight[luIconTypeIndex][luEventTypeIndex].GetY() + KF_MINI_ICON_TEXTURE_OFFSET);
         }
     }
 }
@@ -636,207 +666,129 @@ void CrashNavIconRenderer::InitEventTypeUvs()
 // road-sign font adopt, the per-frame map view record, and the five crash-nav status
 // payloads the map screen publishes on channel 41.
 // ---------------------------------------------------------------------------
-void CrashNavIconRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 liEventType)
+void CrashNavIconRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 lEventType)
 {
-    {
-        static s32 saiSeen[8] = { 0 };
-        s32 liSlot = -1;
-        switch (liEventType)
-        {
-        case KI_EVENT_RENDER_MAIN_MAP:       liSlot = 0; break;
-        case KI_EVENT_DRAW_EVENT_ICONS:      liSlot = 1; break;
-        case KI_EVENT_FILTER_EVENT_ICONS:    liSlot = 2; break;
-        case KI_EVENT_MAP_CURSOR_STATUS:     liSlot = 3; break;
-        case KI_EVENT_MAP_ICON_STATUS:       liSlot = 4; break;
-        case KI_EVENT_ROAD_SIGN_ICON_STATUS: liSlot = 5; break;
-        case KI_EVENT_GUI_CACHE:             liSlot = 6; break;
-        default: break;
-        }
-    }
-    switch (liEventType)
+    switch (lEventType)
     {
     case KI_EVENT_GUI_CACHE:
     {
-        // The payload carries a NATIVE-WIDTH cache pointer on this host; a word-0 read
-        // would truncate it to 32 bits (the SatNavRenderer H3b boot-AV lesson). Typed read.
-        GuiCache* const* lppCache = reinterpret_cast<GuiCache* const*>(lpEvent);
-        CGS_ASSERT_STREAM_AT(*lppCache != 0, "Invalid GUI cache pointer", CGS_ARTIST_FILE, 380);   // console line 380
-        mpGuiCache = *lppCache;   // stw, 0x90
-        break;
-    }
-
-    case KI_EVENT_LOAD_NOTIFICATION:
-    {
-        // Adopt the road-sign font. The console's assert text names the ticker
-        // ("InGameMessageRenderer::RecvEvent") -- a copy-paste in the shipped source that
-        // is reproduced verbatim (console line 491).
-        const CgsGui::GuiEventLoadNotification* lpcNotification =
-            reinterpret_cast<const CgsGui::GuiEventLoadNotification*>(lpEvent);
-        CGS_ASSERT_STREAM_AT(lpcNotification != 0 && lpcNotification->mResourceHandle.mpResourceMemory != 0,
-    "Invalid resource data sent InGameMessageRenderer::RecvEvent", CGS_ARTIST_FILE, 491);
-        if (lpcNotification == 0)
-            break;
-        if (static_cast<s32>(lpcNotification->meRequestType) != KI_REQUESTTYPE_FONTDATA)
-            break;   // `lwz r11,8(r31); cmpwi 0x10; bne default`
-
-        CgsResource::SafeResourceHandle<CgsResource::Font> lFont;
-        lFont.mpResourceMemory = lpcNotification->mResourceHandle.mpResourceMemory;
-        lFont.mpSourceEntry    = lpcNotification->mResourceHandle.mpSourceEntry;
-        CGS_ASSERT_AT(lFont.mpResourceMemory != 0,
-                   "lpFont != CgsResource::NULLResourceHandle", CGS_ARTIST_FILE, 497);   // console line 497
-        if (lFont.mpResourceMemory == 0)
-            break;
-
-        CgsResource::Font* lpFont = static_cast<CgsResource::Font*>(lFont);
-        const char* lpcFontName = lpFont->macTypefaceFamilyName;   // the console's Font+336 read
-
-        // While the renderer still has NO font, adopt the language default (the console
-        // compares the loaded typeface family against LanguageManager::GetDefaultFont()).
-        // HasDefaultFont() gate: PC-only -- PrepareDefaultFont is unreconstructed, so an
-        // unconditional GetDefaultFont() fires its own assert on every early font load
-        // (the ticker's precedent, BrnInGameMessageRenderer.cpp).
-        if (mTextObject.mpFont.mpResourceMemory == 0 && mpLanguageManager != 0 &&
-            mpLanguageManager->HasDefaultFont())
-        {
-            const char* lpcDefault = mpLanguageManager->GetDefaultFont();
-            if (lpcDefault != 0 &&
-                _strnicmp(lpcFontName, lpcDefault, std::strlen(lpcDefault)) == 0)
-            {
-                mTextObject.mpFont = lFont;
-                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-                {
-                    *CgsDev::Log::gpDebugPrint
-                        << "CrashNavIconRenderer: using default font " << lpcFontName << "\n";
-                }
-            }
-        }
-
-        // ...and always prefer the dedicated road-sign face when it arrives. ARTIST
-        // compares the first 11 characters against "B5EACONDISS"
-        // (DWARF KAC_ROAD_SIGN_FONT_NAME, char[12]).
-        if (_strnicmp(lpcFontName, "B5EACONDISS", 11) == 0)
-        {
-            mTextObject.mpFont = lFont;
-            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-            {
-                *CgsDev::Log::gpDebugPrint
-                    << "CrashNavIconRenderer: using font " << lpcFontName << "\n";
-            }
-        }
+        const GuiEventCache* lpCacheEvent = static_cast<const GuiEventCache*>(lpEvent);
+        CGS_ASSERT_STREAM_AT(lpCacheEvent->mpCachePointer != 0, "Invalid GUI cache pointer", CGS_ARTIST_FILE, 380);
+        mpGuiCache = lpCacheEvent->mpCachePointer;
         break;
     }
 
     case KI_EVENT_RENDER_MAIN_MAP:
-        // ARTIST 0x82456460..0x8245646C: memcpy(this + 0x60, event, 0x30) -- the same copy MainMapRenderer::RecvEvent
-        // (0x82449F58) makes; on the 32-bit native tree the 48-byte record has no widened pointer to truncate.
-        memcpy(&mRenderMainMapEvent, lpEvent, 0x30);
+        mRenderMainMapEvent = *static_cast<const GuiEventRenderMainMap*>(lpEvent);   // 0x82456460, 0x30 bytes
         break;
 
     case KI_EVENT_DRAW_EVENT_ICONS:
     {
-        const GuiEventDrawEventIcons* lpcDrawIcons =
-            reinterpret_cast<const GuiEventDrawEventIcons*>(lpEvent);
-
-        // Early-out when nothing about the icon pass changed.
-        if (lpcDrawIcons->GetDrawIcons() == mbRenderEventStarts &&
-            lpcDrawIcons->GetDisplayType() == meIconDisplayType)
+        const GuiEventDrawEventIcons* lpDrawIconsEvent = reinterpret_cast<const GuiEventDrawEventIcons*>(lpEvent);
+        if (lpDrawIconsEvent->GetDrawIcons() != mbRenderEventStarts || lpDrawIconsEvent->GetDisplayType() != meIconDisplayType)
         {
-            break;
+            if (lpDrawIconsEvent->GetFadeTime() > 0.0f)
+            {
+                mbOldTypeFading = true;
+                mfIconFadeStartTime = mpGuiCache->GetTime();
+                mfIconFadeEndTime = mfIconFadeStartTime + lpDrawIconsEvent->GetFadeTime();
+                meFadingIconDisplayType = meIconDisplayType == GuiEventDrawEventIcons::E_ICON_DISPLAY_TYPE_COUNT
+                                              ? lpDrawIconsEvent->GetDisplayType() : meIconDisplayType;
+            }
+            mbRenderEventStarts = lpDrawIconsEvent->GetDrawIcons();
+            meIconDisplayType = lpDrawIconsEvent->GetDisplayType();
+            lpDrawIconsEvent->GetIgnoreIcons(mauIconsToIgnore, &miNumIconsToIgnore);
         }
-
-        // A positive fade time starts a cross-fade from the CURRENT display type. When the
-        // renderer is currently parked on COUNT ("nothing shown") the console fades from
-        // the INCOMING type instead, so the first reveal fades in rather than snapping.
-        if (lpcDrawIcons->GetFadeTime() > 0.0f)
-        {
-            mbOldTypeFading = true;                               // stb 1, 0x34A5
-            const f32 lfNow = mpGuiCache->GetTime();
-            mfIconFadeStartTime = lfNow;                          // stfs, 0x34AC
-            mfIconFadeEndTime   = lpcDrawIcons->GetFadeTime() + lfNow;   // stfs, 0x34B0
-
-            GuiEventDrawEventIcons::EIconDisplayType leFadingFrom = meIconDisplayType;
-            if (leFadingFrom == GuiEventDrawEventIcons::E_ICON_DISPLAY_TYPE_COUNT)
-                leFadingFrom = lpcDrawIcons->GetDisplayType();
-            meFadingIconDisplayType = leFadingFrom;               // stw, 0x34A8
-        }
-
-        mbRenderEventStarts = lpcDrawIcons->GetDrawIcons();       // stb, 0x34A4
-        meIconDisplayType   = lpcDrawIcons->GetDisplayType();     // stw, 0x12C
-        lpcDrawIcons->GetIgnoreIcons(mauIconsToIgnore, &miNumIconsToIgnore); // +0x3478 / +0x34A0
         break;
     }
 
     case KI_EVENT_FILTER_EVENT_ICONS:
     {
-        // DWARF lpFilterEventIcons (cpp:428): the mode word into +0x3034.
-        const GuiEventFilterEventIcons* lpFilterEventIcons =
-            reinterpret_cast<const GuiEventFilterEventIcons*>(lpEvent);
+        const GuiEventFilterEventIcons* lpFilterEventIcons = reinterpret_cast<const GuiEventFilterEventIcons*>(lpEvent);
         meGameModeFilter = lpFilterEventIcons->meModeToFilter;
         break;
     }
 
     case KI_EVENT_SET_INSPECTED_ICON:
     {
-        // DWARF lpInspectedEventIcon (cpp:436): the id word into +0x148.
-        const GuiEventSetInspectedEventIcon* lpInspectedEventIcon =
-            reinterpret_cast<const GuiEventSetInspectedEventIcon*>(lpEvent);
+        const GuiEventSetInspectedEventIcon* lpInspectedEventIcon = reinterpret_cast<const GuiEventSetInspectedEventIcon*>(lpEvent);
         muInspectedEventID = lpInspectedEventIcon->muInspectedEventID;
         break;
     }
 
     case KI_EVENT_SET_HOVERED_ICON:
     {
-        const GuiEventSetHoveredEventIcon* lpcHovered =
-            reinterpret_cast<const GuiEventSetHoveredEventIcon*>(lpEvent);
-
-        // The console's guard (@0x8245656C..0x824565B8) is a three-way "at most one of
-        // them may be set" test over the drive-through id, the rival/player id and the
-        // event id; it fires when two or more are non-zero. Written as the count the
-        // branch lattice computes.
-        {
-            const s32 liActiveHovers =
-                ((lpcHovered->mHoveredDriveThroughID != 0) ? 1 : 0) +
-                ((lpcHovered->mHoveredPlayerID       != 0) ? 1 : 0) +
-                ((lpcHovered->muHoveredEventID       != 0) ? 1 : 0);
-            CGS_ASSERT_STREAM_AT(liActiveHovers <= 1,
-    "Invalid icon hover state - cannot hover over two icon types at once.", CGS_ARTIST_FILE, 451); // line 451
-        }
-
-        // The console copies three doublewords (its whole 24-byte record) into +0x150;
-        // typed assignment carries the host-width road-name pointer too.
-        mHoveredEventIcon = *lpcHovered;
+        const GuiEventSetHoveredEventIcon* lpHoveredEventIcon = reinterpret_cast<const GuiEventSetHoveredEventIcon*>(lpEvent);
+        // At most one of the three ids is set. ARTIST tests nothing set or a drive-through alone first: both read the same two
+        // words, so its compare of the drive-through id (0x82456574) has no branch.
+        CGS_ASSERT_STREAM_AT((lpHoveredEventIcon->mHoveredDriveThroughID == 0 && lpHoveredEventIcon->mHoveredPlayerID == 0 && lpHoveredEventIcon->muHoveredEventID == 0) ||
+                             (lpHoveredEventIcon->mHoveredDriveThroughID != 0 && lpHoveredEventIcon->mHoveredPlayerID == 0 && lpHoveredEventIcon->muHoveredEventID == 0) ||
+                             (lpHoveredEventIcon->mHoveredDriveThroughID == 0 && lpHoveredEventIcon->mHoveredPlayerID != 0 && lpHoveredEventIcon->muHoveredEventID == 0) ||
+                             (lpHoveredEventIcon->mHoveredDriveThroughID == 0 && lpHoveredEventIcon->mHoveredPlayerID == 0 && lpHoveredEventIcon->muHoveredEventID != 0),
+                             "Invalid icon hover state - cannot hover over two icon types at once.", CGS_ARTIST_FILE, 451);
+        mHoveredEventIcon = *lpHoveredEventIcon;
         break;
     }
 
     case KI_EVENT_MAP_CURSOR_STATUS:
-        CGS_ASSERT_AT(lpEvent != 0, "lpMapCursorStatus", CGS_ARTIST_FILE, 461);   // console line 461
-        if (lpEvent != 0)
-        {
-            // Four doublewords into +0x1A0 on the console == the whole record.
-            mGuiEventMapCursorStatus = *reinterpret_cast<const GuiEventMapCursorStatus*>(lpEvent);
-        }
+    {
+        const GuiEventMapCursorStatus* lpMapCursorStatus = reinterpret_cast<const GuiEventMapCursorStatus*>(lpEvent);
+        CGS_ASSERT_AT(lpMapCursorStatus != 0, "lpMapCursorStatus", CGS_ARTIST_FILE, 461);
+        mGuiEventMapCursorStatus = *lpMapCursorStatus;
         break;
+    }
 
     case KI_EVENT_MAP_ICON_STATUS:
-        CGS_ASSERT_AT(lpEvent != 0, "lpMapIconStatus", CGS_ARTIST_FILE, 471);   // console line 471
-        if (lpEvent != 0)
-        {
-            // Two words into +0x1C4 (bank pointer + count).
-            mGuiEventMapIconStatus = *reinterpret_cast<const GuiEventMapIconStatus*>(lpEvent);
-        }
+    {
+        const GuiEventMapIconStatus* lpMapIconStatus = reinterpret_cast<const GuiEventMapIconStatus*>(lpEvent);
+        CGS_ASSERT_AT(lpMapIconStatus != 0, "lpMapIconStatus", CGS_ARTIST_FILE, 471);
+        mGuiEventMapIconStatus = *lpMapIconStatus;
         break;
+    }
 
     case KI_EVENT_ROAD_SIGN_ICON_STATUS:
-        CGS_ASSERT_AT(lpEvent != 0, "lRoadSignIconStatus", CGS_ARTIST_FILE, 481);   // console line 481
-        if (lpEvent != 0)
+    {
+        const GuiEventRoadSignIconStatus* lRoadSignIconStatus = reinterpret_cast<const GuiEventRoadSignIconStatus*>(lpEvent);
+        CGS_ASSERT_AT(lRoadSignIconStatus != 0, "lRoadSignIconStatus", CGS_ARTIST_FILE, 481);
+        mRoadSignIconStatus = *lRoadSignIconStatus;
+        break;
+    }
+
+    case KI_EVENT_LOAD_NOTIFICATION:
+    {
+        const CgsGui::GuiEventLoadNotification* lpLoadNotification = static_cast<const CgsGui::GuiEventLoadNotification*>(lpEvent);
+        // The message names InGameMessageRenderer in the console's own text (0x820577D8).
+        CGS_ASSERT_STREAM_AT(*static_cast<void* const*>(lpLoadNotification->mResourceHandle.mpResourceMemory) != 0,
+                             "Invalid resource data sent InGameMessageRenderer::RecvEvent", CGS_ARTIST_FILE, 491);
+        if (lpLoadNotification->meRequestType == KI_REQUESTTYPE_FONTDATA)
         {
-            // Two words into +0x1544 (bank pointer + scale factor).
-            mRoadSignIconStatus = *reinterpret_cast<const GuiEventRoadSignIconStatus*>(lpEvent);
+            CgsResource::SafeResourceHandle<CgsResource::Font> lpFont;
+            lpFont = lpLoadNotification->mResourceHandle;
+            CGS_ASSERT_AT(lpFont != CgsResource::NULLResourceHandle, "lpFont != CgsResource::NULLResourceHandle", CGS_ARTIST_FILE, 497);
+
+            const char* lpcFontName = lpFont->macTypefaceFamilyName;
+            if (mTextObject.mpFont == CgsResource::NULLResourceHandle &&
+                _strnicmp(lpcFontName, mpLanguageManager->GetDefaultFont(), std::strlen(mpLanguageManager->GetDefaultFont())) == 0)
+            {
+                mTextObject.mpFont = lpFont;
+                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                {
+                    *CgsDev::Log::gpDebugPrint << "CrashNavIconRenderer: using default font " << mTextObject.mpFont->macTypefaceFamilyName << "/"
+                                               << mTextObject.mpFont->macTypefaceStyleName << "\n";
+                }
+            }
+            if (_strnicmp(lpcFontName, "B5EACONDISS", 11) == 0)
+            {
+                mTextObject.mpFont = lpFont;
+                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                {
+                    *CgsDev::Log::gpDebugPrint << "CrashNavIconRenderer: using font " << mTextObject.mpFont->macTypefaceFamilyName << "/"
+                                               << mTextObject.mpFont->macTypefaceStyleName << "\n";
+                }
+            }
         }
         break;
-
-    default:
-        break;
+    }
     }
 }
 
@@ -876,16 +828,12 @@ void CrashNavIconRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 liEven
 // a host object: every member read below is a named field. (The SatNav H3b 311 defect was
 // exactly the opposite -- a raw console offset re-applied on the 64-bit gate.)
 //
-// TWO consequences of the host width that this TU reproduces deliberately:
+// A consequence of the host width that this TU reproduces deliberately:
 //  * mRivalIcons / mStartFinishIcons / mGuiEventMapIconStatus.lpSatNavIcons are walked with
 //    array indexing and named CrashNavMapIcon methods. On the console the element is the
 //    0x1F0-byte GUI component and the icon subobject sits at element+0x90 (hence the
 //    RenderRivals `this + 608` vs the RenderDriveThroughs `this + 464` pair, 0x90 apart) --
 //    a distinction that does not survive to the host and must not be re-introduced.
-//  * every packed vertex colour goes through PackVertexColour/UnpackConsoleColour below,
-//    never a raw u32 store: the console's word is big-endian [r][g][b][a] and the host
-//    vertex is the little-endian struct RGBA8 {r,g,b,a}. (Same convention
-//    BrnBoostBarRenderer.cpp's PackBillboardDiffuse note cites this function for.)
 //
 // SEMANTIC-LEVEL SIMD: RenderEventIcon's coordinate-space build and RenderQuad's colour
 // pack are hand-vectorised VMX128 on the console (lvx128/vperm/vrlimi128/vmaddfp/vmulfp128
@@ -917,12 +865,13 @@ namespace BrnGui
 // network-player-image wave, not a crash-nav one.
 //
 // A FUNCTION declaration is not a type fork: the signature below is copied verbatim from
-// BrnCustomRendererManager.h:235 and links against the one body in BrnCustomRenderer.cpp
-// (X360 @0x82450D28). Replace it with the include the moment the type fork is retired.
+// BrnCustomRendererManager.h and links against the one body in BrnCustomRenderer.cpp
+// (X360 @0x82450BE0). Replace it with the include the moment the type fork is retired.
 // ---------------------------------------------------------------------------
-void SetMaskRect(CgsGraphics::ImRenderBuffer<CgsGraphics::Basic2dColouredTexturedVertex>& lrCmd,
-                 const renderengine::TextureState* lpMaskTextureState,
-                 const Vector4& lv4Rect, const Vector4& lv4MaskUv);
+void SetMaskRect(CgsGraphics::Im2dRenderBuffer* lpIm2dRenderBuffer,
+                 const renderengine::TextureState* lpTextureState,
+                 const rw::math::vpu::Vector4& lrv4Rect,
+                 const rw::math::vpu::Vector4& lrv4MaskUVs);
 
 namespace
 {
@@ -967,122 +916,8 @@ namespace
     // this note, so this is a measurement of two tables, not a copy of one.
     // -----------------------------------------------------------------------
     const u32 KAU_EVENTMODE_TO_MINI_ICON_COLUMN[6] = { 3, 1, 5, 4, 2, 4 };
-
-    // The console moves an icon record's position with ONE whole-register `lvx128`/`stvx128`
-    // pair, so all four lanes travel; the host types are distinct (Vector4 lane in, Vector3
-    // out), and the copy is spelled out rather than cast so every lane travels.
-    inline void CopyPositionLane(Vector3& lrv3Out, const Vector4& lrv4Lane)
-    {
-        lrv3Out.SetVector(lrv4Lane.GetVector());
-    }
-
-    // Remaining packed colour and normalized geometry, measured in the image.
-    const u32 KU_ICON_BASE_COLOUR              = 0xFFFFFFFFu;   // dword_82F25BC8
-    // Read big-endian from the ARTIST image, 0x82F25C48..0x82F25C84.
-    // These are authored normalized extents/offsets, not a 32-pixel derivation.
-
-    // -----------------------------------------------------------------------
-    // RECOVERED function-local statics (their init arms are in the function bodies, so
-    // these ARE image values -- no FLAG). Grouped here so each render function reads as
-    // the console's own straight-line code.
-    // -----------------------------------------------------------------------
-
-    // RenderCursor @0x8245D8C0 (flt_82FB3770..377C, guard dword_82FB3780).
-    const f32 KAF_CURSOR_UV[4] = { 0.0f, 0.0f, 0.515625f, 0.515625f };
-
-    // RenderStartFinish @0x82465210 (flt_82FB39D4..39E0, guard dword_82FB39EC). Device
-    // pixels: a 64x64 quad nudged up-left off the marker's own device position.
-
-    // RenderRivals @0x82465468 (flt_82FB3AA0/3AA4, guard dword_82FB3AB0).
-
-    // The hover grow/shrink timing the three hover paths share (RenderEventIcon
-    // @0x8245D2xx, RenderDriveThrough @0x82463Bxx, RenderRivals @0x824656xx and
-    // RenderCursor all inline the same two literals). DWARF h:371/372 names them
-    // KF_SELECTED_GROW_TIME / KF_SELECTED_SHRINK_TIME; the reciprocals 4.0 and 10.0 are
-    // what the console actually multiplies by.
-
-    // ---- small shared helpers (all X360-inlined) ---------------------------
-
-    f32 Clamp01_CrashNavIconRenderer(f32 lfValue)
-    {
-        if (lfValue < 0.0f) return 0.0f;
-        if (lfValue > 1.0f) return 1.0f;
-        return lfValue;
-    }
-
-    // The console's `fctidz` + low-byte read of a 0..255 float lane.
-    u8 ColourLaneToByte(f32 lfLane)
-    {
-        f32 lfScaled = lfLane;
-        if (lfScaled < 0.0f) lfScaled = 0.0f;
-        if (lfScaled > 1.0f) lfScaled = 1.0f;
-        return static_cast<u8>(static_cast<s32>(lfScaled * 255.0f));
-    }
-
-    // RenderQuad's colour pack, isolated. The console clamps v1 to [0,1], multiplies by
-    // the all-255 vector at unk_8305A950, truncates each lane and shuffles the four bytes
-    // so the stored word is big-endian [x][y][z][w] -- i.e. memory order r,g,b,a. On the
-    // host that memory order IS struct RGBA8, so the shuffle folds away and the lanes are
-    // assigned by name.
-    CgsGraphics::RGBA8 PackVertexColour(const Vector4& lrv4Colour)
-    {
-        return CgsGraphics::RGBA8(ColourLaneToByte(lrv4Colour.GetX().GetFloat()),
-                                  ColourLaneToByte(lrv4Colour.GetY().GetFloat()),
-                                  ColourLaneToByte(lrv4Colour.GetZ().GetFloat()),
-                                  ColourLaneToByte(lrv4Colour.GetW().GetFloat()));
-    }
-
-    // The inverse fold for RenderIcons' packed event-icon colour word, which travels as a
-    // raw u32 (dword_82F25BC8 with its low byte rewritten) and lands straight in the four
-    // vertices. Console memory order is [r][g][b][a] with `a` in the low byte of the word.
-    CgsGraphics::RGBA8 UnpackConsoleColour(u32 luColour)
-    {
-        return CgsGraphics::RGBA8(static_cast<u8>(luColour >> 24), static_cast<u8>(luColour >> 16),
-                                  static_cast<u8>(luColour >> 8), static_cast<u8>(luColour));
-    }
-
-    CgsGraphics::Basic2dColouredVertex::Vector2 MakeV2_CrashNavIconRenderer(f32 lfX, f32 lfY)
-    {
-        CgsGraphics::Basic2dColouredVertex::Vector2 lv2;
-        lv2.x = lfX;
-        lv2.y = lfY;
-        return lv2;
-    }
-
-    Vector4 MakeV4_CrashNavIconRenderer(f32 lfX, f32 lfY, f32 lfZ, f32 lfW)
-    {
-        return Vector4(lfX, lfY, lfZ, lfW);
-    }
-
-    // The console's opaque-white quad colour: `vspltisw v0,1` + `vcfsx`/`vcsxwfp128`,
-    // i.e. the splatted 1.0 vector every RenderQuad call site but RenderRivals passes.
-    Vector4 OpaqueWhite()
-    {
-        return MakeV4_CrashNavIconRenderer(1.0f, 1.0f, 1.0f, 1.0f);
-    }
-
-    // Resolve the 2D command buffer out of the renderer set. Identical to
-    // BrnBoostBarRenderer.cpp's ResolveBoostBarBuffer and BrnSatNavRenderer.cpp's inline
-    // read: the console's `v4 = *a2` is the AptIm2dRenderBuffer and its `v4 + 4` is that
-    // object's mCommandBuffer, so on the host both collapse to this named member.
-    CgsGraphics::Im2dRenderBuffer*
-    ResolveCrashNavBuffer(CgsGui::ImRendererSet* lpRendererSet)
-    {
-        if (lpRendererSet == 0)
-            return 0;
-        CgsGui::AptIm2dRenderBuffer* lpAptBuffer =
-            *reinterpret_cast<CgsGui::AptIm2dRenderBuffer* const*>(lpRendererSet);
-        return lpAptBuffer;
-    }
-
-    // RenderStartFinish's two atlas rects (flt at sp; literals in the body).
-    const Basic4dVector4 KAV4_STARTFINISH_UV_START( 0.25f, 0.5f, 0.5f,  0.75f );   // IconState 51 0x82054E9C 0x82004018
-    const Basic4dVector4 KAV4_STARTFINISH_UV_FINISH( 0.5f,  0.5f, 0.75f, 0.75f );   // IconState 52 0x82004018
-
-    // The drive-through icon's static screen nudge: flt_82FB37E4 == 0.0125f
-    // * -0.5, flt_82FB37E8 == 0 (the guarded init arm computes the first from the .rdata
-    // half-width, so it inherits that constant's FLAG and nothing more).
 }
+const renderengine::RGBA8 CrashNavIconRenderer::K_WHITE_COLOUR(255, 255, 255, 255);   // DWARF; 0x82F25BC8
 const f32 CrashNavIconRenderer::KF_SELECTED_GROW_TIME = 0.25f;   // 1/4.0
 const f32 CrashNavIconRenderer::KF_SELECTED_SHRINK_TIME = 0.1f;   // 1/10.0
 
@@ -1107,9 +942,11 @@ void CrashNavIconRenderer::RotatateRect(Basic4dVector4 lv4InputRect, f32 lfRotat
         -lfSinRotation, lfCosRotation, 0.0f,
         0.0f, 0.0f, 1.0f );
 
-    Vector3 lv3OriginOffsets(lv4InputRect.X(), lv4InputRect.Y(), 0.0f);   // DWARF cpp:2754
-    Vector3 lv3Position((lv4InputRect.Z() - lv3OriginOffsets.X()) * 0.5f + lv3OriginOffsets.X(),
-                        (lv4InputRect.W() - lv3OriginOffsets.Y()) * 0.5f + lv3OriginOffsets.Y(), 0.0f);   // DWARF cpp:2755
+    // Half the rect's size, then its centre (0x8245DD78..0x8245DD9C); DWARF lists the two Vector3Template::Set calls.
+    Vector3 lv3OriginOffsets;
+    Vector3 lv3Position;
+    lv3OriginOffsets.Set((lv4InputRect.Z() - lv4InputRect.X()) * 0.5f, (lv4InputRect.W() - lv4InputRect.Y()) * 0.5f, 0.0f);
+    lv3Position.Set(lv4InputRect.X() + lv3OriginOffsets.X(), lv4InputRect.Y() + lv3OriginOffsets.Y(), 0.0f);
 
     Vector3 lv3TopLeftOrigin(lv4InputRect.X() - lv3Position.X(), lv4InputRect.Y() - lv3Position.Y(), 0.0f);       // DWARF cpp:2757
     Vector3 lv3BottomLeftOrigin(lv4InputRect.X() - lv3Position.X(), lv4InputRect.W() - lv3Position.Y(), 0.0f);    // DWARF cpp:2758
@@ -1183,31 +1020,25 @@ void CrashNavIconRenderer::RenderQuad(Im2dCommandBuffer* lpRenderBuffer,
 // actually inlines it); this out-of-line copy exists because the DWARF declares it and the
 // header carries the declaration.
 // ---------------------------------------------------------------------------
-void CrashNavIconRenderer::CalculateUVsForIndex(s32 liIndex,
-                                                CgsGraphics::Basic2dColouredVertex::Vector2& lrv2TopLeft,
-                                                CgsGraphics::Basic2dColouredVertex::Vector2& lrv2BottomLeft,
-                                                CgsGraphics::Basic2dColouredVertex::Vector2& lrv2TopRight,
-                                                CgsGraphics::Basic2dColouredVertex::Vector2& lrv2BottomRight,
-                                                f32 lfTextureWidth, f32 lfTextureHeight,
-                                                f32 lfIconWidth, f32 lfIconHeight)
+void CrashNavIconRenderer::CalculateUVsForIndex(s32 liFrame,
+                                          CgsGraphics::Basic2dColouredVertex::Vector2& lv2TopLeft, CgsGraphics::Basic2dColouredVertex::Vector2& lv2BottomLeft,
+                                          CgsGraphics::Basic2dColouredVertex::Vector2& lv2TopRight, CgsGraphics::Basic2dColouredVertex::Vector2& lv2BottomRight,
+                                          f32 lfTextureWidth, f32 lfTextureHeight,
+                                          f32 lfIconWidth, f32 lfIconHeight)
 {
-    // The console truncates the float ratio to an int and divides the frame index by it.
-    const s32 liColumnsPerRow = static_cast<s32>(lfTextureWidth / lfIconWidth);
-    const s32 liAtlasRow      = (liColumnsPerRow != 0) ? (liIndex / liColumnsPerRow) : 0;
-    const s32 liAtlasCol      = (liColumnsPerRow != 0) ? (liIndex % liColumnsPerRow) : 0;
+    s32 liNumIconsPerLine = static_cast<s32>(lfTextureWidth / lfIconWidth);
+    s32 liRow = liFrame / liNumIconsPerLine;
+    s32 liColumn = liFrame % liNumIconsPerLine;
 
-    const f32 lfInvW = 1.0f / lfTextureWidth;
-    const f32 lfInvH = 1.0f / lfTextureHeight;
+    f32 lfLeft = (liColumn * lfIconWidth) / lfTextureWidth;
+    f32 lfRight = lfLeft + lfIconWidth / lfTextureWidth;
+    f32 lfTop = (liRow * lfIconHeight) / lfTextureHeight;
+    f32 lfBottom = lfTop + lfIconHeight / lfTextureHeight;
 
-    const f32 lfU0 = static_cast<f32>(liAtlasCol) * lfIconWidth  * lfInvW;
-    const f32 lfV0 = static_cast<f32>(liAtlasRow) * lfIconHeight * lfInvH;
-    const f32 lfU1 = lfU0 + lfIconWidth  * lfInvW;
-    const f32 lfV1 = lfV0 + lfIconHeight * lfInvH;
-
-    lrv2TopLeft     = MakeV2_CrashNavIconRenderer(lfU0, lfV0);
-    lrv2BottomLeft  = MakeV2_CrashNavIconRenderer(lfU0, lfV1);
-    lrv2TopRight    = MakeV2_CrashNavIconRenderer(lfU1, lfV0);
-    lrv2BottomRight = MakeV2_CrashNavIconRenderer(lfU1, lfV1);
+    lv2TopLeft.Set(lfLeft, lfTop);
+    lv2BottomLeft.Set(lfLeft, lfBottom);
+    lv2TopRight.Set(lfRight, lfTop);
+    lv2BottomRight.Set(lfRight, lfBottom);
 }
 
 // ---------------------------------------------------------------------------
@@ -1232,7 +1063,7 @@ bool CrashNavIconRenderer::IsIgnoredIcon(u32 luEventId) const
 {
     for (s32 li = 0; li < miNumIconsToIgnore; ++li)
     {
-        if (mauIconsToIgnore[li] == luEventId)
+        if (luEventId == mauIconsToIgnore[li])
             return true;
     }
     return false;
@@ -1312,193 +1143,142 @@ u32 CrashNavIconRenderer::GetNumIcons() const
 // ARGUMENT ORDER is the console's, pinned register-for-register: r26=lpbFiltered,
 // r22=lpbUseMiniIcon, r28=lpuEventID, r24=lpeIconType, r25=lpuEventTypeIndex, r23=position.
 // ---------------------------------------------------------------------------
-void CrashNavIconRenderer::GetIconInformation(u32 luIndex, bool* lpbFiltered,
-                                              bool* lpbUseMiniIcon, u32* lpuEventID,
-                                              ECrashNavIconType* lpeIconType,
-                                              u32* lpuEventTypeIndex,
-                                              Vector3& lrv3Position) const
+void CrashNavIconRenderer::GetIconInformation(u32 luIconIndex, bool* lpbFiltered, bool* lpbIsMiniIcon, u32* lpuEventID,
+                                              ECrashNavIconType* lpeIconType, u32* lpEventTypeIndex, Vector3& lPosition) const
 {
-    CGS_ASSERT_AT(lpbFiltered != 0, "lpbFiltered", CGS_ARTIST_FILE, 926);     // console line 926
-    CGS_ASSERT_AT(lpuEventID != 0, "lpuEventID", CGS_ARTIST_FILE, 927);       // console line 927
-    CGS_ASSERT_AT(lpeIconType != 0, "lpeIconType", CGS_ARTIST_FILE, 928);     // console line 928
+    CGS_ASSERT_AT(lpbFiltered != 0, "lpbFiltered", CGS_ARTIST_FILE, 926);
+    CGS_ASSERT_AT(lpuEventID != 0, "lpuEventID", CGS_ARTIST_FILE, 927);
+    CGS_ASSERT_AT(lpeIconType != 0, "lpeIconType", CGS_ARTIST_FILE, 928);
 
-    switch (GetActiveIconType())
+    const GuiEventDrawEventIcons::EIconDisplayType leActiveIconType = GetActiveIconType();
+    switch (leActiveIconType)
     {
     case GuiEventDrawEventIcons::E_ICON_DISPLAY_TYPE_OFFLINE_EVENTS:
     {
-        const BrnProgression::ProfileEvent* lpProfileEvent = mpGuiCache->GetProfileEvent(luIndex);
+        const BrnProgression::ProfileEvent* lpProfileEvent = mpGuiCache->GetProfileEvent(luIconIndex);
+        const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart =
+            mpGuiCache->GetEventStartInfoFromEventID(lpProfileEvent->GetID());
+        const BrnProgression::RaceEventData* lpRaceEventData =
+            mpGuiCache->GetWorldDataController()->GetEventInfoFromEventId(lpProfileEvent->GetID());
 
-        const u32 luEventId = lpProfileEvent->GetID();
+        *lpuEventID = lpProfileEvent->GetID();
 
-        const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpDisplayInfo =
-            mpGuiCache->GetEventStartInfoFromEventID(luEventId);
-        const BrnProgression::RaceEventData* lpEventInfo =
-            mpGuiCache->GetWorldDataController()->GetEventInfoFromEventId(luEventId);
-
-        *lpuEventID = luEventId;
-
-        if (lpEventInfo == 0 || lpDisplayInfo == 0)   // same bring-up guard
+        // In freeburn the game-mode filter decides; in an event only that event's own icon stays.
+        if (mpGuiCache->IsInFreeburn())
         {
-            *lpbFiltered       = true;
-            *lpbUseMiniIcon    = false;
-            *lpeIconType       = E_CRASHNAVICON_EVENT_NOTATTEMPTED;
-            *lpuEventTypeIndex = 0;
-            lrv3Position.SetZero();
-            return;
-        }
-
-        // ---- the filter arm -------------------------------------------------------------
-        // The cache's game-mode word decides WHICH filter applies. -1 (no mode) and 15 mean
-        // "we are on the map, filter by the renderer's own game-mode filter"; anything else
-        // means "we are inside an event, so only THAT event's icon survives".
-        const s32 liCacheGameMode = mpGuiCache->GetGameMode();
-        const bool lbUseModeFilter = (liCacheGameMode == -1 || liCacheGameMode == 15);
-
-        const u8 lu8EventMode = lpEventInfo->GetMode();
-
-        if (lbUseModeFilter)
-        {
-            // Survives when the renderer's filter matches this event's mode, or when the
-            // filter is E_MODE_COUNT (6) == "no filter".
-            *lpbFiltered = !(meGameModeFilter == static_cast<s32>(lu8EventMode) ||
-                             meGameModeFilter == 6);
+            *lpbFiltered = meGameModeFilter != lpRaceEventData->GetMode() && meGameModeFilter != 6;
         }
         else
         {
-            *lpbFiltered = (luEventId != mpGuiCache->GetEventID());
+            *lpbFiltered = mpGuiCache->GetEventID() != lpProfileEvent->GetID();
         }
 
-        *lpuEventTypeIndex = lu8EventMode;
-
-        // ---- the icon-type row -----------------------------------------------------------
-        // Completed if the player has a rank or non-rank win, or a special-event win on a
-        // BURNING_ROUTE event. (The same predicate BrnSatNavRenderer.cpp uses, which tests the
-        // REMAPPED row == 2 -- identical, since the remap sends mode 4 to row 2.)
-        const u16 lu16Flags = lpProfileEvent->GetFlags();
-        const bool lbCompleted =
-            (lu16Flags & BrnProgression::ProfileEvent::E_FLAG_RANK_WIN) != 0 ||
-            (lu16Flags & BrnProgression::ProfileEvent::E_FLAG_NON_RANK_WIN) != 0 ||
-            ((lu16Flags & BrnProgression::ProfileEvent::E_FLAG_WON_SPECIAL_EVENT_BEFORE) != 0 &&
-             lu8EventMode == BrnProgression::RaceEventData::E_MODE_BURNING_ROUTE);
-        *lpeIconType = lbCompleted ? E_CRASHNAVICON_EVENT_COMPLETED
-                                   : E_CRASHNAVICON_EVENT_NOTATTEMPTED;
-
-        // ---- the CURRENT burning route gets its own column --------------------------------
-        // FLAG (name, not value): the doubleword compared here is +0x10 on the event record,
-        // which the tree exposes as GetEventInstanceId() -- the name the sat-nav wave gave it.
-        // The console compares it against the cache's mLocalPlayerOriginalCarId, so on a
-        // BURNING_ROUTE record that word is the event's REQUIRED CAR id. Same word either way;
-        // the accessor name is the one the tree already commits.
-        if (*lpuEventTypeIndex == BrnProgression::RaceEventData::E_MODE_BURNING_ROUTE &&
-            lpEventInfo->GetEventInstanceId() == mpGuiCache->GetLocalPlayerOriginalCarId())
+        *lpEventTypeIndex = lpRaceEventData->GetMode();
+        if ((lpProfileEvent->GetFlags() & BrnProgression::ProfileEvent::E_FLAG_RANK_WIN) != 0 ||
+            (lpProfileEvent->GetFlags() & BrnProgression::ProfileEvent::E_FLAG_NON_RANK_WIN) != 0 ||
+            ((lpProfileEvent->GetFlags() & BrnProgression::ProfileEvent::E_FLAG_WON_SPECIAL_EVENT_BEFORE) != 0 &&
+             *lpEventTypeIndex == BrnProgression::RaceEventData::E_MODE_BURNING_ROUTE))
         {
-            *lpuEventTypeIndex = 10;
+            *lpeIconType = E_CRASHNAVICON_EVENT_COMPLETED;
         }
-
-        lrv3Position = lpDisplayInfo->GetPosition();   // lvx128 r27 -> stvx128 r23
-
-        // ---- the MINI-icon arm -------------------------------------------------------------
-        // An icon that is neither the hovered one nor inside a mode-filtered view draws as the
-        // small badge, through the mini-icon column remap. Two disjoint arms with the
-        // console's own early returns (asm @0x82456FA0-0x8245701C).
-        const u32 luColumn        = *lpuEventTypeIndex;
-        const bool lbNotHovered   = (mHoveredEventIcon.muHoveredEventID != luEventId);
-        const bool lbNoModeFilter = (meGameModeFilter == 6);
-
-        if (luColumn < KU_ICON_EVENT_TYPE_ONLINE_OFFSET && lbNotHovered && lbNoModeFilter)
+        else
         {
-            *lpuEventTypeIndex = KAU_EVENTMODE_TO_MINI_ICON_COLUMN[luColumn];
-            *lpbUseMiniIcon    = true;
-            return;
+            *lpeIconType = E_CRASHNAVICON_EVENT_NOTATTEMPTED;
         }
-        if (luColumn == 10 && lbNotHovered && lbNoModeFilter)
+
+        // The burning route of the car the player owns has its own icon.
+        if (*lpEventTypeIndex == BrnProgression::RaceEventData::E_MODE_BURNING_ROUTE)
         {
-            // The current burning route's mini badge is column 0 (`stw r30(=0), 0(r25)`) ==
-            // E_CRASHNAVICON_EVENTTYPE_MINI_INDEX_CURRENT_BURNINGROUTE.
-            *lpuEventTypeIndex = E_CRASHNAVICON_EVENTTYPE_MINI_INDEX_CURRENT_BURNINGROUTE;
-            *lpbUseMiniIcon    = true;
-            return;
+            if (lpRaceEventData->GetSpecialEventCarId() == mpGuiCache->GetLocalPlayerOriginalCarId())
+            {
+                *lpEventTypeIndex = 10;
+            }
         }
-        *lpbUseMiniIcon = false;
+
+        lPosition = lpEventStart->GetPosition();
+
+        if (*lpEventTypeIndex < KU_ICON_EVENT_TYPE_ONLINE_OFFSET && mHoveredEventIcon.muHoveredEventID != lpProfileEvent->GetID() && meGameModeFilter == 6)
+        {
+            *lpEventTypeIndex = KAU_EVENTMODE_TO_MINI_ICON_COLUMN[*lpEventTypeIndex];
+            *lpbIsMiniIcon = true;
+        }
+        else if (*lpEventTypeIndex == 10 && mHoveredEventIcon.muHoveredEventID != lpProfileEvent->GetID() && meGameModeFilter == 6)
+        {
+            *lpEventTypeIndex = E_CRASHNAVICON_EVENTTYPE_MINI_INDEX_CURRENT_BURNINGROUTE;
+            *lpbIsMiniIcon = true;
+        }
+        else
+        {
+            *lpbIsMiniIcon = false;
+        }
         break;
     }
 
     case GuiEventDrawEventIcons::E_ICON_DISPLAY_TYPE_ONLINE_EVENT_STARTS:
     {
-        const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart = mpGuiCache->GetEventStartInfoFromIndex(luIndex);
+        const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart = mpGuiCache->GetEventStartInfoFromIndex(luIconIndex);
+        // ARTIST fetches the event record and reads nothing from it (0x82457048).
+        const BrnProgression::RaceEventData* lpRaceEventData =
+            mpGuiCache->GetWorldDataController()->GetOnlineEventInfoFromEventId(lpEventStart->GetEventID());
+        (void)lpRaceEventData;
 
-        // The console makes the online-event lookup for its asserts and drops the result.
-        mpGuiCache->GetWorldDataController()->GetOnlineEventInfoFromEventId(
-            lpEventStart->GetEventID());
-
-        *lpuEventID        = lpEventStart->GetEventID();
-        *lpeIconType       = E_CRASHNAVICON_EVENT_NOTATTEMPTED;
-        *lpuEventTypeIndex = KU_ICON_EVENT_TYPE_ONLINE_OFFSET;   // li r10, 6
-
-        // The five authored start-points Construct appended are keyed on the JUNCTION id
-        // (`lwz r11, 0x14(r29)` -> the Array<unsigned int,5>::Contains stack argument).
-        *lpbFiltered    = mOnlineStartpointsToIgnore.Contains(lpEventStart->GetJunctionID());
-        *lpbUseMiniIcon = false;
-
-        lrv3Position = lpEventStart->GetPosition();
+        *lpuEventID = lpEventStart->GetEventID();
+        *lpeIconType = E_CRASHNAVICON_EVENT_NOTATTEMPTED;
+        *lpEventTypeIndex = KU_ICON_EVENT_TYPE_ONLINE_OFFSET;
+        *lpbFiltered = mOnlineStartpointsToIgnore.Contains(lpEventStart->GetJunctionID());
+        *lpbIsMiniIcon = false;
+        lPosition = lpEventStart->GetPosition();
         break;
     }
 
     case GuiEventDrawEventIcons::E_ICON_DISPLAY_TYPE_ONLINE_CHECKPOINTS:
     {
         GuiEventUpdateSatNav::SatNavIconInfo lIconInfo;
-        mpGuiCache->GetOnlineLandmarkInfoAtPositionInList(static_cast<s32>(luIndex), &lIconInfo);
+        mpGuiCache->GetOnlineLandmarkInfoAtPositionInList(static_cast<s32>(luIconIndex), &lIconInfo);
 
-        // `lhz r11, var_70 / extsh` -- the sign-extended landmark-index half-word @+0x20.
-        *lpuEventID        = static_cast<u32>(static_cast<s32>(lIconInfo.GetLandmarkIndexHalf()));
-        *lpbFiltered       = false;
-        *lpeIconType       = E_CRASHNAVICON_EVENT_NOTATTEMPTED;
-        *lpuEventTypeIndex = KU_ICON_EVENT_TYPE_ONLINE_OFFSET;
-        *lpbUseMiniIcon    = false;
-
-        CopyPositionLane(lrv3Position, lIconInfo.GetPositionLane());
+        *lpuEventID = lIconInfo.GetLandmarkIndexHalf();
+        *lpbFiltered = false;
+        *lpeIconType = E_CRASHNAVICON_EVENT_NOTATTEMPTED;
+        *lpEventTypeIndex = KU_ICON_EVENT_TYPE_ONLINE_OFFSET;
+        *lpbIsMiniIcon = false;
+        lPosition.mV = lIconInfo.GetPositionLane().mV;
         break;
     }
 
     case GuiEventDrawEventIcons::E_ICON_DISPLAY_TYPE_ONLINE_FINISH_POINTS:
     {
         GuiEventUpdateSatNav::SatNavIconInfo lIconInfo;
-        mpGuiCache->GetOnlineFinishPoint(static_cast<s32>(luIndex), &lIconInfo);
+        mpGuiCache->GetOnlineFinishPoint(static_cast<s32>(luIconIndex), &lIconInfo);
 
-        *lpuEventID        = static_cast<u32>(static_cast<s32>(lIconInfo.GetLandmarkIndexHalf()));
-        *lpbFiltered       = false;
-        *lpeIconType       = E_CRASHNAVICON_EVENT_NOTATTEMPTED;
-        *lpbUseMiniIcon    = false;
-        *lpuEventTypeIndex = KU_ICON_EVENT_TYPE_ONLINE_OFFSET;
-
-        CopyPositionLane(lrv3Position, lIconInfo.GetPositionLane());
+        *lpuEventID = lIconInfo.GetLandmarkIndexHalf();
+        *lpbFiltered = false;
+        *lpeIconType = E_CRASHNAVICON_EVENT_NOTATTEMPTED;
+        *lpbIsMiniIcon = false;
+        *lpEventTypeIndex = KU_ICON_EVENT_TYPE_ONLINE_OFFSET;
+        lPosition.mV = lIconInfo.GetPositionLane().mV;
         break;
     }
 
     case GuiEventDrawEventIcons::E_ICON_DISPLAY_TYPE_ONLINE_EVENT_PRESETS:
     {
-        const BrnGameState::GameStateModuleIO::SpecificGameModeEventInterface::Event* lpPresetEvent = mpGuiCache->GetPresetEvent(static_cast<s32>(luIndex));
-        const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpDisplayInfo =
-            mpGuiCache->GetEventStartInfoFromLightTriggerID(lpPresetEvent->GetTrafficLightTriggerId());
+        const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart =
+            mpGuiCache->GetEventStartInfoFromLightTriggerID(
+                mpGuiCache->GetPresetEvent(static_cast<s32>(luIconIndex))->GetTrafficLightTriggerId());
+        const BrnProgression::RaceEventData* lpRaceEventData =
+            mpGuiCache->GetWorldDataController()->GetOnlineEventInfoFromEventId(lpEventStart->GetEventID());
+        (void)lpRaceEventData;   // fetched and unused, as above (0x82457150)
 
-        // Again made for its asserts; the result is dropped.
-        mpGuiCache->GetWorldDataController()->GetOnlineEventInfoFromEventId(
-            lpDisplayInfo->GetEventID());
-
-        // The console re-fetches the preset record for the id store (`bl GetPresetEvent`
-        // twice); reproduced through the one pointer -- the accessor is pure.
-        *lpuEventID        = lpPresetEvent->GetEventID();
-        *lpbFiltered       = false;
-        *lpeIconType       = E_CRASHNAVICON_EVENT_NOTATTEMPTED;
-        *lpbUseMiniIcon    = false;
-        *lpuEventTypeIndex = KU_ICON_EVENT_TYPE_ONLINE_OFFSET;
-
-        lrv3Position = lpDisplayInfo->GetPosition();
+        *lpuEventID = mpGuiCache->GetPresetEvent(static_cast<s32>(luIconIndex))->GetEventID();
+        *lpbFiltered = false;
+        *lpeIconType = E_CRASHNAVICON_EVENT_NOTATTEMPTED;
+        *lpbIsMiniIcon = false;
+        *lpEventTypeIndex = KU_ICON_EVENT_TYPE_ONLINE_OFFSET;
+        lPosition = lpEventStart->GetPosition();
         break;
     }
 
     default:
-        CGS_FAIL("Invalid icon display type in GetIconInformation");   // console line 1101
+        CGS_FAIL_AT("Invalid icon display type in GetIconInformation", CGS_ARTIST_FILE, 1101);
         break;
     }
 }
@@ -1515,77 +1295,84 @@ void CrashNavIconRenderer::GetIconInformation(u32 luIndex, bool* lpbFiltered,
 void CrashNavIconRenderer::RenderCursor(Im2dCommandBuffer* lpRenderBuffer)
 {
     CGS_ASSERT_AT(mpIconsTextureState != 0, "mpIconsTextureState", CGS_ARTIST_FILE, 1474);   // console line 1474
+    CgsGraphics::Basic2dColouredTexturedVertex lVertexList[4];
 
-    if (mGuiEventMapCursorStatus.miAnimationState == 4)
-        return;
-
-    const f32 lfPosX = mGuiEventMapCursorStatus.mv2Position.mV.v[0];   // device pixels
-    const f32 lfPosY = mGuiEventMapCursorStatus.mv2Position.mV.v[1];
-
-    f32 lfHalfWidth;
-    f32 lfHalfHeight;
-    f32 lfCentreX;
-    f32 lfCentreY;
-
-    if (mGuiEventMapCursorStatus.miDisplayState == 0)
+    // Animation state 4: the cursor is hidden (0x8245D918).
+    if (mGuiEventMapCursorStatus.miAnimationState != 4)
     {
-        // The "snapped to an icon" cursor: it eases from half size up to full over
-        // KF_SELECTED_GROW_TIME while the shared hover grow is running.
-        lfHalfWidth  = 0.052f;
-        lfHalfHeight = 0.09f;
-        lfCentreX    = (-0.007f) + lfPosX * 0.00078125001f;
-        lfCentreY    = 0.015f + lfPosY * 0.0013888889f;
+        static Basic4dVector4 KV_CURSOR_UV_RECT(0.0f, 0.0f, 0.515625f, 0.515625f);   // 0x82FB3770, guard 0x82FB3780; 0x82057DD4
 
-        const f32 lfNow = mpGuiCache->GetTime();
-        if (mfHoveredIconScaleEndTime > lfNow && mfHoveredIconGrowing)
+        static f32 KF_CURSOR_HALF_WIDTH_SELECTED = 0.052f;       // 0x82F25C64
+        static f32 KF_CURSOR_HALF_HEIGHT_SELECTED = 0.09f;       // 0x82F25C60
+
+        static f32 KF_CURSOR_X_OFFSET_SELECTED = -0.007f;        // 0x82F25C5C
+        static f32 KF_CURSOR_Y_OFFSET_SELECTED = 0.015f;         // 0x82F25C58
+
+        static f32 KF_CURSOR_HALF_WIDTH_UNSELECTED = 0.026f;     // 0x82F25C54
+        static f32 KF_CURSOR_HALF_HEIGHT_UNSELECTED = 0.045f;    // 0x82F25C50
+
+        static f32 KF_CURSOR_X_OFFSET_UNSELECTED = -0.0035f;     // 0x82F25C4C
+        static f32 KF_CURSOR_Y_OFFSET_UNSELECTED = 0.007f;       // 0x82F25C48
+
+        f32 lfCursorHalfWidth;
+        f32 lfCursorHalfHeight;
+
+        lVertexList[0].mv2Tex0UV.Set(KV_CURSOR_UV_RECT.X(), KV_CURSOR_UV_RECT.Y());
+        lVertexList[1].mv2Tex0UV.Set(KV_CURSOR_UV_RECT.X(), KV_CURSOR_UV_RECT.W());
+        lVertexList[2].mv2Tex0UV.Set(KV_CURSOR_UV_RECT.Z(), KV_CURSOR_UV_RECT.Y());
+        lVertexList[3].mv2Tex0UV.Set(KV_CURSOR_UV_RECT.Z(), KV_CURSOR_UV_RECT.W());
+        lVertexList[0].mv4Colour = CgsGraphics::RGBA8(255, 255, 255, 255);
+        lVertexList[1].mv4Colour = CgsGraphics::RGBA8(255, 255, 255, 255);
+        lVertexList[2].mv4Colour = CgsGraphics::RGBA8(255, 255, 255, 255);
+        lVertexList[3].mv4Colour = CgsGraphics::RGBA8(255, 255, 255, 255);
+
+        // Screen pixels to device space: 1 / 1280 (0x8203A46C) and 1 / 720 (0x82057DD0).
+        f32 lfCursorX = static_cast<f32>(mGuiEventMapCursorStatus.mv2Position.X()) * 0.00078125f;
+        f32 lfCursorY = static_cast<f32>(mGuiEventMapCursorStatus.mv2Position.Y()) * 0.0013888889f;
+
+        if (mGuiEventMapCursorStatus.miDisplayState == 0)
         {
-            // lerp(0.5, 1.0, clamp01(1 - (end - now) * 4))
-            const f32 lfT = Clamp01_CrashNavIconRenderer(1.0f - (mfHoveredIconScaleEndTime - lfNow) * 4.0f);
-            mfCursorScaleFactor = 0.5f + (1.0f - 0.5f) * lfT;
+            lfCursorHalfWidth = KF_CURSOR_HALF_WIDTH_SELECTED;
+            lfCursorHalfHeight = KF_CURSOR_HALF_HEIGHT_SELECTED;
+            lfCursorX += KF_CURSOR_X_OFFSET_SELECTED;
+            lfCursorY += KF_CURSOR_Y_OFFSET_SELECTED;
+
+            f32 lfTimeNow = mpGuiCache->GetTime();
+            if (mfHoveredIconScaleEndTime > lfTimeNow && mfHoveredIconGrowing)
+            {
+                f32 lfProp = rw::math::vpu::Clamp((mfHoveredIconScaleEndTime - lfTimeNow) / KF_SELECTED_GROW_TIME, 0.0f, 1.0f);
+                mfCursorScaleFactor = rw::math::vpu::Lerp(1.0f, 0.5f, lfProp);
+            }
+            else
+            {
+                mfCursorScaleFactor = 1.0f;
+            }
+            lfCursorHalfWidth *= mfCursorScaleFactor;
+            lfCursorHalfHeight *= mfCursorScaleFactor;
+        }
+        else if (mGuiEventMapCursorStatus.miAnimationState != 4)
+        {
+            lfCursorHalfWidth = KF_CURSOR_HALF_WIDTH_UNSELECTED;
+            lfCursorHalfHeight = KF_CURSOR_HALF_HEIGHT_UNSELECTED;
+            lfCursorX += KF_CURSOR_X_OFFSET_UNSELECTED;
+            lfCursorY += KF_CURSOR_Y_OFFSET_UNSELECTED;
         }
         else
         {
-            mfCursorScaleFactor = 1.0f;
+            return;
         }
-        lfHalfWidth  *= mfCursorScaleFactor;
-        lfHalfHeight *= mfCursorScaleFactor;
+
+        lVertexList[0].mv2Pos.Set(lfCursorX - lfCursorHalfWidth, lfCursorY - lfCursorHalfHeight);
+        lVertexList[1].mv2Pos.Set(lfCursorX - lfCursorHalfWidth, lfCursorY + lfCursorHalfHeight);
+        lVertexList[2].mv2Pos.Set(lfCursorX + lfCursorHalfWidth, lfCursorY - lfCursorHalfHeight);
+        lVertexList[3].mv2Pos.Set(lfCursorX + lfCursorHalfWidth, lfCursorY + lfCursorHalfHeight);
+
+        lpRenderBuffer->SetState(mpIconsTextureState);
+        lpRenderBuffer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Standard);
+        lpRenderBuffer->Render(static_cast<renderengine::PrimitiveType>(6), lVertexList, 4);
+
+        mGuiEventMapCursorStatus.miAnimationState = 4;
     }
-    else
-    {
-        // The free cursor: fixed size, its own screen nudge.
-        lfHalfWidth  = 0.026f;
-        lfHalfHeight = 0.045f;
-        lfCentreX    = (-0.0035f) + lfPosX * 0.00078125001f;
-        lfCentreY    = 0.007f + lfPosY * 0.0013888889f;
-    }
-
-    // The console builds the four vertices inline (it does NOT go through RenderQuad here)
-    // with a hard 0xFFFFFFFF colour word -- opaque white in the same [r][g][b][a] order
-    // RenderQuad packs.
-    const CgsGraphics::RGBA8 lColour(255, 255, 255, 255);
-
-    const f32 lfLeft   = lfCentreX - lfHalfWidth;
-    const f32 lfRight  = lfCentreX + lfHalfWidth;
-    const f32 lfTop    = lfCentreY - lfHalfHeight;
-    const f32 lfBottom = lfCentreY + lfHalfHeight;
-
-    CgsGraphics::Basic2dColouredTexturedVertex laVertices[4];
-    laVertices[0].mv2Pos = MakeV2_CrashNavIconRenderer(lfLeft,  lfTop);
-    laVertices[1].mv2Pos = MakeV2_CrashNavIconRenderer(lfLeft,  lfBottom);
-    laVertices[2].mv2Pos = MakeV2_CrashNavIconRenderer(lfRight, lfTop);
-    laVertices[3].mv2Pos = MakeV2_CrashNavIconRenderer(lfRight, lfBottom);
-    laVertices[0].mv2Tex0UV = MakeV2_CrashNavIconRenderer(KAF_CURSOR_UV[0], KAF_CURSOR_UV[1]);
-    laVertices[1].mv2Tex0UV = MakeV2_CrashNavIconRenderer(KAF_CURSOR_UV[0], KAF_CURSOR_UV[3]);
-    laVertices[2].mv2Tex0UV = MakeV2_CrashNavIconRenderer(KAF_CURSOR_UV[2], KAF_CURSOR_UV[1]);
-    laVertices[3].mv2Tex0UV = MakeV2_CrashNavIconRenderer(KAF_CURSOR_UV[2], KAF_CURSOR_UV[3]);
-    for (s32 li = 0; li < 4; ++li)
-        laVertices[li].mv4Colour = lColour;
-
-    lpRenderBuffer->SetState(mpIconsTextureState);
-    lpRenderBuffer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Standard);   // X360 dword_83010F20
-    lpRenderBuffer->Render(static_cast<renderengine::PrimitiveType>(6), laVertices, 4);
-
-    mGuiEventMapCursorStatus.miAnimationState = 4;
 }
 
 // ---------------------------------------------------------------------------
@@ -1874,6 +1661,10 @@ void CrashNavIconRenderer::RenderStartFinish(Im2dCommandBuffer* lpRenderBuffer)
         Vector2 lv2PositionVpu = mStartFinishIcons[liStartFinishIndex].GetPosition();   // DWARF cpp:2358, device pixels
         Basic2dVector2 lv2Position(lv2PositionVpu.GetX(), lv2PositionVpu.GetY());       // DWARF cpp:2359
 
+        lv2BottomRight.Set(lfThisIconHalfWidth, lfThisIconHalfHeight);
+        lv2BottomRight += lv2Position;
+        lv2BottomRight += KV_START_FINISH_OFFSET;
+        lv2BottomRight *= KV_DEVICE_SPACE_NORMALISER;
         lv2TopLeft.Set(-lfThisIconHalfWidth, -lfThisIconHalfHeight);
         lv2TopLeft += lv2Position;
         lv2TopLeft += KV_START_FINISH_OFFSET;
@@ -1886,10 +1677,6 @@ void CrashNavIconRenderer::RenderStartFinish(Im2dCommandBuffer* lpRenderBuffer)
         lv2TopRight += lv2Position;
         lv2TopRight += KV_START_FINISH_OFFSET;
         lv2TopRight *= KV_DEVICE_SPACE_NORMALISER;
-        lv2BottomRight.Set(lfThisIconHalfWidth, lfThisIconHalfHeight);
-        lv2BottomRight += lv2Position;
-        lv2BottomRight += KV_START_FINISH_OFFSET;
-        lv2BottomRight *= KV_DEVICE_SPACE_NORMALISER;
 
         RenderQuad(lpRenderBuffer, lv2TopLeft, lv2BottomLeft, lv2TopRight, lv2BottomRight,
                    rw::math::vpu::GetVector4_One(),
@@ -2105,154 +1892,114 @@ void CrashNavIconRenderer::RenderRivals(Im2dCommandBuffer* lpRenderBuffer)
 // The four f32* are the caller's once-per-frame half-extent tables, indexed by
 // leIconType; the "mini" pair is taken when lbUseMiniIcon is raised.
 // ---------------------------------------------------------------------------
-void CrashNavIconRenderer::RenderEventIcon(Im2dCommandBuffer* lpRenderBuffer,
-                                           bool lbUseMiniIcon, bool lbFiltered,
-                                           ECrashNavIconType leIconType,
-                                           u32 luEventId, u32 luEventTypeIndex,
-                                           Vector3 lv3Position,
-                                           const f32* lpafMiniHalfWidth,
-                                           const f32* lpafMiniHalfHeight,
-                                           const f32* lpafHalfWidth,
-                                           const f32* lpafHalfHeight,
-                                           u32 luColour,
-                                           EventIconManager::EventIcon2D* lpaIcon2D,
-                                           s32* lpiIconCount)
+void CrashNavIconRenderer::RenderEventIcon(Im2dCommandBuffer* lpRenderBuffer, bool lbIsMiniIcon, bool lbFiltered, ECrashNavIconType leIconType,
+                                           u32 luEventID, u32 luEventTypeIndex, Vector3 lv3Position,
+                                           f32* lafMiniIconHalfWidth, f32* lafMiniIconHalfHeight, f32* lafIconHalfWidth, f32* lafIconHalfHeight,
+                                           renderengine::RGBA8 lAlphaedColour, EventIconManager::EventIcon2D* la2DEventIcons, s32* lpiNum2DEventIcons)
 {
-    f32 lfHalfWidth;
-    f32 lfHalfHeight;
+    Vector2 lv2PositionFlattenedWorldSpace;
+    Vector2 lv2PositionPosScreenSpace;
+    Vector2 lv2PositionPosNormalised;
 
-    if (lbUseMiniIcon)
+    CgsGraphics::Basic2dColouredTexturedVertex lVertexList[4];
+
+    f32 lfEventStartX;
+    f32 lfEventStartY;
+
+    f32 lfThisIconHalfWidth;
+    f32 lfThisIconHalfHeight;
+
+    if (lbIsMiniIcon)
     {
-        lfHalfWidth  = lpafMiniHalfWidth[leIconType];
-        lfHalfHeight = lpafMiniHalfHeight[leIconType];
+        lfThisIconHalfWidth = lafMiniIconHalfWidth[leIconType];
+        lfThisIconHalfHeight = lafMiniIconHalfHeight[leIconType];
     }
     else
     {
-        lfHalfWidth  = lpafHalfWidth[leIconType];
-        lfHalfHeight = lpafHalfHeight[leIconType];
+        lfThisIconHalfWidth = lafIconHalfWidth[leIconType];
+        lfThisIconHalfHeight = lafIconHalfHeight[leIconType];
+
+        // The hovered offline event grows to 1.1 and settles back to 1.0.
+        if (GetActiveIconType() == GuiEventDrawEventIcons::E_ICON_DISPLAY_TYPE_OFFLINE_EVENTS && luEventID == mHoveredEventIcon.muHoveredEventID)
+        {
+            f32 lfTimeNow = mpGuiCache->GetTime();
+            if (mHoveredEventIconLastFrame.muHoveredEventID != mHoveredEventIcon.muHoveredEventID)
+            {
+                mfHoveredIconScaleFactor = 0.5f;
+                mfHoveredIconScaleEndTime = lfTimeNow + KF_SELECTED_GROW_TIME;
+                mfHoveredIconGrowing = true;
+            }
+
+            if (mfHoveredIconScaleEndTime > lfTimeNow)
+            {
+                if (mfHoveredIconGrowing)
+                {
+                    f32 lfProp = rw::math::vpu::Clamp((mfHoveredIconScaleEndTime - lfTimeNow) / KF_SELECTED_GROW_TIME, 0.0f, 1.0f);
+                    mfHoveredIconScaleFactor = rw::math::vpu::Lerp(1.1f, 0.5f, lfProp);
+                }
+                else
+                {
+                    f32 lfProp = rw::math::vpu::Clamp((mfHoveredIconScaleEndTime - lfTimeNow) / KF_SELECTED_SHRINK_TIME, 0.0f, 1.0f);
+                    mfHoveredIconScaleFactor = rw::math::vpu::Lerp(1.0f, 1.1f, lfProp);
+                }
+            }
+            else if (mfHoveredIconGrowing)
+            {
+                mfHoveredIconGrowing = false;
+                mfHoveredIconScaleEndTime = lfTimeNow + KF_SELECTED_SHRINK_TIME;
+            }
+
+            lfThisIconHalfWidth *= mfHoveredIconScaleFactor;
+            lfThisIconHalfHeight *= mfHoveredIconScaleFactor;
+        }
     }
 
-    // The OFFLINE-events view grows the hovered event's icon with the shared hover
-    // animation. (`!v56 && a6 == *(a1 + 352)`: the ACTIVE display type is
-    // OFFLINE_EVENTS and this is the hovered event id.)
-    if (!lbUseMiniIcon &&
-        GetActiveIconType() == GuiEventDrawEventIcons::E_ICON_DISPLAY_TYPE_OFFLINE_EVENTS &&
-        luEventId == mHoveredEventIcon.muHoveredEventID)
+    lv2PositionFlattenedWorldSpace = MapTransform::Flatten(lv3Position);
+    lv2PositionPosScreenSpace = MapTransform::Transform(lv2PositionFlattenedWorldSpace, MapTransform::MakeCoordSpaceFromRect(mRenderMainMapEvent.mv4MapRect),
+                                                        MapTransform::MakeCoordSpaceFromRect(mRenderMainMapEvent.mv4ViewRect) * MapTransform::GetNormalisedSpace());
+    lfEventStartX = lv2PositionPosScreenSpace.X();
+    lfEventStartY = lv2PositionPosScreenSpace.Y();
+
+    if (lfEventStartX + lfThisIconHalfWidth > mRenderMainMapEvent.mv4ViewRect.X() &&
+        lfEventStartX - lfThisIconHalfWidth < mRenderMainMapEvent.mv4ViewRect.Z() &&
+        lfEventStartY + lfThisIconHalfHeight > mRenderMainMapEvent.mv4ViewRect.Y() &&
+        lfEventStartY - lfThisIconHalfHeight < mRenderMainMapEvent.mv4ViewRect.W() &&
+        !lbFiltered)
     {
-        const f32 lfNow = mpGuiCache->GetTime();
+        lVertexList[0].mv2Pos.Set(lfEventStartX - lfThisIconHalfWidth, lfEventStartY - lfThisIconHalfHeight);
+        lVertexList[1].mv2Pos.Set(lfEventStartX - lfThisIconHalfWidth, lfEventStartY + lfThisIconHalfHeight);
+        lVertexList[2].mv2Pos.Set(lfEventStartX + lfThisIconHalfWidth, lfEventStartY - lfThisIconHalfHeight);
+        lVertexList[3].mv2Pos.Set(lfEventStartX + lfThisIconHalfWidth, lfEventStartY + lfThisIconHalfHeight);
+        lVertexList[0].mv4Colour = lAlphaedColour;
+        lVertexList[1].mv4Colour = lAlphaedColour;
+        lVertexList[2].mv4Colour = lAlphaedColour;
+        lVertexList[3].mv4Colour = lAlphaedColour;
 
-        // A NEW hover restarts the grow leg (from half size, so the icon pops).
-        if (mHoveredEventIconLastFrame.muHoveredEventID != mHoveredEventIcon.muHoveredEventID)
+        if (lbIsMiniIcon)
         {
-            mfHoveredIconScaleFactor  = 0.5f;
-            mfHoveredIconGrowing      = true;
-            mfHoveredIconScaleEndTime = lfNow + KF_SELECTED_GROW_TIME;
-        }
-
-        if (mfHoveredIconScaleEndTime <= lfNow)
-        {
-            if (mfHoveredIconGrowing)
-            {
-                mfHoveredIconGrowing      = false;
-                mfHoveredIconScaleEndTime = lfNow + KF_SELECTED_SHRINK_TIME;
-            }
-        }
-        else if (mfHoveredIconGrowing)
-        {
-            // lerp(1.1, 0.5, ...) run the console's way round: base 1.1, delta (0.5 - 1.1).
-            const f32 lfT = Clamp01_CrashNavIconRenderer(1.0f -
-                (mfHoveredIconScaleEndTime - lfNow) * 4.0f);
-            mfHoveredIconScaleFactor = 1.1f + (0.5f - 1.1f) * (1.0f - lfT);
+            lVertexList[0].mv2Tex0UV = mav2MiniIconUvTopLeft[leIconType][luEventTypeIndex];
+            lVertexList[1].mv2Tex0UV = mav2MiniIconUvBottomLeft[leIconType][luEventTypeIndex];
+            lVertexList[2].mv2Tex0UV = mav2MiniIconUvTopRight[leIconType][luEventTypeIndex];
+            lVertexList[3].mv2Tex0UV = mav2MiniIconUvBottomRight[leIconType][luEventTypeIndex];
         }
         else
         {
-            // Settling back: base 1.0, delta (1.1 - 1.0).
-            const f32 lfT = Clamp01_CrashNavIconRenderer(1.0f -
-                (mfHoveredIconScaleEndTime - lfNow) * 10.0f);
-            mfHoveredIconScaleFactor = 1.0f + (1.1f - 1.0f) * (1.0f - lfT);
+            lVertexList[0].mv2Tex0UV = mav2IconUvTopLeft[leIconType][luEventTypeIndex];
+            lVertexList[1].mv2Tex0UV = mav2IconUvBottomLeft[leIconType][luEventTypeIndex];
+            lVertexList[2].mv2Tex0UV = mav2IconUvTopRight[leIconType][luEventTypeIndex];
+            lVertexList[3].mv2Tex0UV = mav2IconUvBottomRight[leIconType][luEventTypeIndex];
         }
 
-        lfHalfWidth  *= mfHoveredIconScaleFactor;
-        lfHalfHeight *= mfHoveredIconScaleFactor;
+        lpRenderBuffer->SetState(mapIconTextureStates[leIconType]);
+        lpRenderBuffer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Standard);
+        lpRenderBuffer->Render(static_cast<renderengine::PrimitiveType>(6), lVertexList, 4);
+
+        lv2PositionPosNormalised = MapTransform::Transform(lv2PositionPosScreenSpace, MapTransform::GetNormalisedSpace(), MapTransform::GetDeviceSpace());
+        la2DEventIcons[*lpiNum2DEventIcons].muEventID = luEventID;
+        la2DEventIcons[*lpiNum2DEventIcons].mfEventIconPosX = lv2PositionPosNormalised.X();
+        la2DEventIcons[*lpiNum2DEventIcons].mfEventIconPosY = lv2PositionPosNormalised.Y();
+        ++*lpiNum2DEventIcons;
     }
-
-    // ---- world -> the map's on-screen view rect --------------------------------------
-    // The console builds MakeCoordSpaceFromRect(mv4MapRect) and
-    // MakeCoordSpaceFromRect(mv4ViewRect) inline as two VMX 3x3s and hands both to
-    // Transform(point, from, to) == inverse(from) o to. The (x, z) flatten is the
-    // unk_82CDA450 vperm lane pick -- the same one BrnSatNavRenderer.cpp documents.
-    const Vector2 lv2Flat(lv3Position.GetX().GetFloat(),
-                          lv3Position.GetZ().GetFloat());
-
-    const Vector2 lv2Screen = MapTransform::Transform(
-        lv2Flat,
-        MapTransform::MakeCoordSpaceFromRect(mRenderMainMapEvent.mv4MapRect),
-        MapTransform::MakeCoordSpaceFromRect(mRenderMainMapEvent.mv4ViewRect));
-
-    const f32 lfLeft   = lv2Screen.mV.v[0] - lfHalfWidth;
-    const f32 lfRight  = lv2Screen.mV.v[0] + lfHalfWidth;
-    const f32 lfTop    = lv2Screen.mV.v[1] - lfHalfHeight;
-    const f32 lfBottom = lv2Screen.mV.v[1] + lfHalfHeight;
-
-    // ---- the four-way overlap test against the view rect ------------------------------
-    // (@0x8245D5xx: four vcmpgtfp. against lanes 0..3 of mv4ViewRect, chained; the whole
-    // chain is guarded on top by `!lbFiltered`.)
-    if (!(lfRight > mRenderMainMapEvent.mv4ViewRect.GetX().GetFloat())) return;
-    if (!(mRenderMainMapEvent.mv4ViewRect.GetZ().GetFloat() > lfLeft))  return;
-    if (!(lfBottom > mRenderMainMapEvent.mv4ViewRect.GetY().GetFloat())) return;
-    if (!(mRenderMainMapEvent.mv4ViewRect.GetW().GetFloat() > lfTop))    return;
-    if (lbFiltered) return;
-
-    // ---- the atlas cell ---------------------------------------------------------------
-    // The console indexes the pre-built UV tables directly (the mini tables have 6 columns
-    // per icon-type row, the big tables KU_ICON_EVENT_TYPE_COUNT).
-    CgsGraphics::Basic2dColouredVertex::Vector2 lv2UvTL;
-    CgsGraphics::Basic2dColouredVertex::Vector2 lv2UvBL;
-    CgsGraphics::Basic2dColouredVertex::Vector2 lv2UvTR;
-    CgsGraphics::Basic2dColouredVertex::Vector2 lv2UvBR;
-    if (lbUseMiniIcon)
-    {
-        lv2UvTL = mav2MiniIconUvTopLeft    [leIconType][luEventTypeIndex];
-        lv2UvBL = mav2MiniIconUvBottomLeft [leIconType][luEventTypeIndex];
-        lv2UvTR = mav2MiniIconUvTopRight   [leIconType][luEventTypeIndex];
-        lv2UvBR = mav2MiniIconUvBottomRight[leIconType][luEventTypeIndex];
-    }
-    else
-    {
-        lv2UvTL = mav2IconUvTopLeft    [leIconType][luEventTypeIndex];
-        lv2UvBL = mav2IconUvBottomLeft [leIconType][luEventTypeIndex];
-        lv2UvTR = mav2IconUvTopRight   [leIconType][luEventTypeIndex];
-        lv2UvBR = mav2IconUvBottomRight[leIconType][luEventTypeIndex];
-    }
-
-    // The console builds the strip inline here rather than through RenderQuad, because it
-    // carries FOUR independent corner UVs (RenderQuad only takes a rect) and a
-    // pre-packed colour word.
-    const CgsGraphics::RGBA8 lColour = UnpackConsoleColour(luColour);
-
-    CgsGraphics::Basic2dColouredTexturedVertex laVertices[4];
-    laVertices[0].mv2Pos = MakeV2_CrashNavIconRenderer(lfLeft,  lfTop);     laVertices[0].mv2Tex0UV = lv2UvTL;
-    laVertices[1].mv2Pos = MakeV2_CrashNavIconRenderer(lfLeft,  lfBottom);  laVertices[1].mv2Tex0UV = lv2UvBL;
-    laVertices[2].mv2Pos = MakeV2_CrashNavIconRenderer(lfRight, lfTop);     laVertices[2].mv2Tex0UV = lv2UvTR;
-    laVertices[3].mv2Pos = MakeV2_CrashNavIconRenderer(lfRight, lfBottom);  laVertices[3].mv2Tex0UV = lv2UvBR;
-    for (s32 li = 0; li < 4; ++li)
-        laVertices[li].mv4Colour = lColour;
-
-    lpRenderBuffer->SetState(mapIconTextureStates[leIconType]);
-    lpRenderBuffer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Standard);
-    lpRenderBuffer->Render(static_cast<renderengine::PrimitiveType>(6), laVertices, 4);
-
-    // ---- publish the icon's DEVICE-space position -------------------------------------
-    // The second Transform hop is normalised-space -> device-space (the console passes
-    // &smm33NormalisedSpace and &smm33DeviceSpace by address); the run is the caller's
-    // scratch, appended in place with its own count.
-    const Vector2 lv2Device = MapTransform::Transform(
-        lv2Screen, MapTransform::GetNormalisedSpace(), MapTransform::GetDeviceSpace());
-
-    lpaIcon2D[*lpiIconCount].muEventID       = luEventId;
-    lpaIcon2D[*lpiIconCount].mfEventIconPosX = lv2Device.mV.v[0];
-    lpaIcon2D[*lpiIconCount].mfEventIconPosY = lv2Device.mV.v[1];
-    ++(*lpiIconCount);
 }
 
 // ---------------------------------------------------------------------------
@@ -2265,152 +2012,126 @@ void CrashNavIconRenderer::RenderEventIcon(Im2dCommandBuffer* lpRenderBuffer,
 // ---------------------------------------------------------------------------
 void CrashNavIconRenderer::RenderIcons(Im2dCommandBuffer* lpRenderBuffer)
 {
-    CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 1120);           // console line 1120
-    CGS_ASSERT_AT(lpRenderBuffer != 0, "lpRenderBuffer", CGS_ARTIST_FILE, 1121);   // console line 1121
-    CGS_ASSERT_AT(mRenderMainMapEvent.mfZoomLevel != 0.0f,
-               "mRenderMainMapEvent.mfZoomLevel != 0.0f", CGS_ARTIST_FILE, 1122);   // console line 1122
+    CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 1120);
+    CGS_ASSERT_AT(lpRenderBuffer != 0, "lpRenderBuffer", CGS_ARTIST_FILE, 1121);
+    CGS_ASSERT_AT(mRenderMainMapEvent.mfZoomLevel != 0.0f, "mRenderMainMapEvent.mfZoomLevel != 0.0f", CGS_ARTIST_FILE, 1122);
 
-    const f32 lfZoom = mRenderMainMapEvent.mfZoomLevel;
-
-    miSelectedIndex        = -1;
-    miRivalIconsCount      = 0;
+    miSelectedIndex = -1;
+    miRivalIconsCount = 0;
     miStartFinishIconCount = 0;
 
-    // The drive-through / road-sign scale, and the event-icon zoom band.
-    const f32 lfIconScale = 1.0f / (lfZoom * (1.0f / 3500.0f));
-    f32 lfBandedZoom = lfZoom;
-    if (lfBandedZoom < 3500.0f) lfBandedZoom = 3500.0f;
-    if (lfBandedZoom > 5500.0f)       lfBandedZoom = 5500.0f;
-    const f32 lfInvBandedZoom = 1.0f / lfBandedZoom;
+    // 0x8205878C = 3500.0f, 0x82058788 = 5500.0f; ARTIST divides by 3500 as a product with 0x82058790.
+    f32 lfInvZoom = 1.0f / rw::math::fpu::Clamp(mRenderMainMapEvent.mfZoomLevel, 3500.0f, 5500.0f);
+    f32 lfZoomLevel = 1.0f / (mRenderMainMapEvent.mfZoomLevel / 3500.0f);
 
-    // The four half-extent tables, scaled once for the whole frame.
-    f32 lafHalfWidth     [E_CRASHNAVICON_NUM];
-    f32 lafHalfHeight    [E_CRASHNAVICON_NUM];
-    f32 lafMiniHalfWidth [E_CRASHNAVICON_NUM];
-    f32 lafMiniHalfHeight[E_CRASHNAVICON_NUM];
-    for (s32 liType = 0; liType < E_CRASHNAVICON_NUM; ++liType)
+    u32 luIconIndex;
+    u32 luNumIcons;
+    u32 luEventID;
+    ECrashNavIconType leIconType;
+    bool lbFiltered;
+    bool lbIsMiniIcon;
+    Vector3 lv3Position;
+    u32 luEventTypeIndex;
+
+    s32 liIconTypeIndex;
+
+    f32 lafIconHalfWidth[E_CRASHNAVICON_NUM];
+    f32 lafIconHalfHeight[E_CRASHNAVICON_NUM];
+    f32 lafMiniIconHalfWidth[E_CRASHNAVICON_NUM];
+    f32 lafMiniIconHalfHeight[E_CRASHNAVICON_NUM];
+    for (liIconTypeIndex = 0; liIconTypeIndex < E_CRASHNAVICON_NUM; ++liIconTypeIndex)
     {
-        lafHalfWidth     [liType] = KAF_ICON_HALFWIDTH_WORLDSIZE      [liType] * lfInvBandedZoom;
-        lafHalfHeight    [liType] = KAF_ICON_HALFHEIGHT_WORLDSIZE     [liType] * lfInvBandedZoom;
-        lafMiniHalfWidth [liType] = KAF_MINI_ICON_HALFWIDTH_WORLDSIZE [liType] * lfInvBandedZoom;
-        lafMiniHalfHeight[liType] = KAF_MINI_ICON_HALFHEIGHT_WORLDSIZE[liType] * lfInvBandedZoom;
+        lafIconHalfWidth[liIconTypeIndex] = KAF_ICON_HALFWIDTH_WORLDSIZE[liIconTypeIndex] * lfInvZoom;
+        lafIconHalfHeight[liIconTypeIndex] = KAF_ICON_HALFHEIGHT_WORLDSIZE[liIconTypeIndex] * lfInvZoom;
+
+        lafMiniIconHalfWidth[liIconTypeIndex] = KAF_MINI_ICON_HALFWIDTH_WORLDSIZE[liIconTypeIndex] * lfInvZoom;
+        lafMiniIconHalfHeight[liIconTypeIndex] = KAF_MINI_ICON_HALFHEIGHT_WORLDSIZE[liIconTypeIndex] * lfInvZoom;
     }
 
-    EventIconManager::EventIcon2D la2DIcons[EventIconManager::KI_MAX_2DEVENTICONS];
-    s32 li2DIconCount = 0;
+    EventIconManager::EventIcon2D la2DEventIcons[EventIconManager::KI_MAX_2DEVENTICONS];
+    s32 liNum2DEventIcons = 0;
 
-    u32 luIconColour = KU_ICON_BASE_COLOUR;
+    renderengine::RGBA8 lAlphaedColour = K_WHITE_COLOUR;
 
-    // ---- the event-icon pass -----------------------------------------------------------
     if (mbRenderEventStarts)
     {
-        const u32 luNumIcons = GetNumIcons();
+        luNumIcons = GetNumIcons();
 
-        // The cross-fade alpha (only the colour word's low/alpha byte is ever rewritten).
         if (mbOldTypeFading)
         {
-            const f32 lfNow = mpGuiCache->GetTime();   // carries the :250 -FLT_MAX assert
-            if (lfNow > mfIconFadeEndTime)
+            f32 lfCurrentTime = mpGuiCache->GetTime();
+            if (lfCurrentTime > mfIconFadeEndTime)
             {
-                mfIconFadeEndTime       = 0.0f;
-                mbOldTypeFading         = false;
+                mfIconFadeEndTime = 0.0f;
+                mbOldTypeFading = false;
                 meFadingIconDisplayType = GuiEventDrawEventIcons::E_ICON_DISPLAY_TYPE_COUNT;
             }
             else
             {
-                CGS_ASSERT_AT(lfNow >= mfIconFadeStartTime,
-                           "lfCurrentTime >= mfIconFadeStartTime", CGS_ARTIST_FILE, 1182);   // console line 1182
-                const f32 lfT = (lfNow - mfIconFadeStartTime) /
-                                (mfIconFadeEndTime - mfIconFadeStartTime);
-                // The console's two fsel-clamped arms. (The export's operand order for the
-                // second arm's fsel pair is garbled -- Hex-Rays splits it across a reused
-                // f0 -- but the two legs are unambiguous: fade IN when the incoming set is
-                // being switched on, OUT otherwise.)
-                const f32 lfAlpha = (mbRenderEventStarts ? Clamp01_CrashNavIconRenderer(lfT) : (1.0f - Clamp01_CrashNavIconRenderer(lfT))) * 255.0f;
-                luIconColour = (luIconColour & 0xFFFFFF00u) |
-                               static_cast<u32>(static_cast<s32>(lfAlpha));
+                CGS_ASSERT_AT(lfCurrentTime >= mfIconFadeStartTime, "lfCurrentTime >= mfIconFadeStartTime", CGS_ARTIST_FILE, 1182);
+                f32 lfPropAlpha = (lfCurrentTime - mfIconFadeStartTime) / (mfIconFadeEndTime - mfIconFadeStartTime);
+                if (mbRenderEventStarts == true)
+                {
+                    lAlphaedColour.SetAlpha(static_cast<u8>(rw::math::vpu::Clamp(lfPropAlpha * 255.0f, 0.0f, 255.0f)));
+                }
+                else
+                {
+                    // The bounds are swapped in the console's code (0x8246A6A8..0x8246A6B4: the larger of 255, then the smaller
+                    // of 0). The arm is never reached: the flag was tested above.
+                    lAlphaedColour.SetAlpha(static_cast<u8>(rw::math::vpu::Clamp((1.0f - lfPropAlpha) * 255.0f, 255.0f, 0.0f)));
+                }
             }
         }
         else if (!mRenderMainMapEvent.mbIsActive)
         {
-            // The map is not the active view: the icons go half-alpha
-            // (`clrrwi r11, r20, 7 / ori r11, 0x80` -- the byte lands on exactly 0x80).
-            luIconColour = (luIconColour & 0xFFFFFF00u) | 0x80u;
+            lAlphaedColour.SetAlpha(128);
         }
 
-        for (u32 luIndex = 0; luIndex < luNumIcons; ++luIndex)
+        for (luIconIndex = 0; luIconIndex < luNumIcons; ++luIconIndex)
         {
-            bool              lbFiltered      = false;
-            bool              lbUseMiniIcon   = false;
-            u32               luEventId       = 0;
-            ECrashNavIconType leIconType      = E_CRASHNAVICON_EVENT_NOTATTEMPTED;
-            u32               luEventTypeIndex = 0;
-            Vector3           lv3Position;
+            GetIconInformation(luIconIndex, &lbFiltered, &lbIsMiniIcon, &luEventID, &leIconType, &luEventTypeIndex, lv3Position);
+            CGS_ASSERT_STREAM_AT(luEventTypeIndex < KU_ICON_EVENT_TYPE_COUNT, "Event type index is too big.", CGS_ARTIST_FILE, 1209);
 
-            GetIconInformation(luIndex, &lbFiltered, &lbUseMiniIcon, &luEventId,
-                               &leIconType, &luEventTypeIndex, lv3Position);
-
-            CGS_ASSERT_STREAM_AT(luEventTypeIndex < KU_ICON_EVENT_TYPE_COUNT,
-    "Event type index is too big.", CGS_ARTIST_FILE, 1209);   // console line 1209
-
-            if (IsIgnoredIcon(luEventId))
-                continue;
-
-            if (luEventId == mHoveredEventIcon.muHoveredEventID)
+            if (!IsIgnoredIcon(luEventID))
             {
-                miSelectedIndex = static_cast<s32>(luIndex);   // deferred to the top
-            }
-            else
-            {
-                RenderEventIcon(lpRenderBuffer, lbUseMiniIcon, lbFiltered, leIconType,
-                                luEventId, luEventTypeIndex,
-                                lv3Position,
-                                lafMiniHalfWidth, lafMiniHalfHeight,
-                                lafHalfWidth, lafHalfHeight,
-                                luIconColour, la2DIcons, &li2DIconCount);
+                if (luEventID != mHoveredEventIcon.muHoveredEventID)
+                {
+                    RenderEventIcon(lpRenderBuffer, lbIsMiniIcon, lbFiltered, leIconType, luEventID, luEventTypeIndex, lv3Position,
+                                    lafMiniIconHalfWidth, lafMiniIconHalfHeight, lafIconHalfWidth, lafIconHalfHeight,
+                                    lAlphaedColour, la2DEventIcons, &liNum2DEventIcons);
+                }
+                else
+                {
+                    miSelectedIndex = luIconIndex;
+                }
             }
         }
     }
 
-    // ---- the map furniture, MAINMAP view only ------------------------------------------
     if (mRenderMainMapEvent.meMapType == GuiEventRenderMainMap::E_MAPTYPE_MAINMAP)
     {
-        RenderDriveThroughs(lpRenderBuffer, lfIconScale);
+        RenderDriveThroughs(lpRenderBuffer, lfZoomLevel);
         RenderRoadSigns(lpRenderBuffer);
         RenderCursor(lpRenderBuffer);
     }
 
-    // ---- the one deferred hovered thing, redrawn on top --------------------------------
+    // The selected icon is drawn last, over the others.
     if (miSelectedIndex != -1)
     {
         if (mHoveredEventIcon.mHoveredDriveThroughID != 0)
         {
-            RenderDriveThrough(lpRenderBuffer, miSelectedIndex, lfIconScale);
+            RenderDriveThrough(lpRenderBuffer, miSelectedIndex, lfZoomLevel);
         }
         else if (mHoveredEventIcon.muHoveredEventID != 0)
         {
-            bool              lbFiltered      = false;
-            bool              lbUseMiniIcon   = false;
-            u32               luEventId       = 0;
-            ECrashNavIconType leIconType      = E_CRASHNAVICON_EVENT_NOTATTEMPTED;
-            u32               luEventTypeIndex = 0;
-            Vector3           lv3Position;
+            GetIconInformation(miSelectedIndex, &lbFiltered, &lbIsMiniIcon, &luEventID, &leIconType, &luEventTypeIndex, lv3Position);
+            CGS_ASSERT_STREAM_AT(luEventTypeIndex < KU_ICON_EVENT_TYPE_COUNT, "Event type index is too big.", CGS_ARTIST_FILE, 1256);
 
-            GetIconInformation(static_cast<u32>(miSelectedIndex), &lbFiltered, &lbUseMiniIcon,
-                               &luEventId, &leIconType, &luEventTypeIndex, lv3Position);
-
-            CGS_ASSERT_STREAM_AT(luEventTypeIndex < KU_ICON_EVENT_TYPE_COUNT,
-    "Event type index is too big.", CGS_ARTIST_FILE, 1256);   // console line 1256
-
-            RenderEventIcon(lpRenderBuffer, lbUseMiniIcon, lbFiltered, leIconType,
-                            luEventId, luEventTypeIndex,
-                            lv3Position,
-                            lafMiniHalfWidth, lafMiniHalfHeight,
-                            lafHalfWidth, lafHalfHeight,
-                            luIconColour, la2DIcons, &li2DIconCount);
+            RenderEventIcon(lpRenderBuffer, lbIsMiniIcon, lbFiltered, leIconType, luEventID, luEventTypeIndex, lv3Position,
+                            lafMiniIconHalfWidth, lafMiniIconHalfHeight, lafIconHalfWidth, lafIconHalfHeight,
+                            lAlphaedColour, la2DEventIcons, &liNum2DEventIcons);
         }
-        else if (mHoveredEventIcon.mpcHoveredRoadName != 0 &&
-                 mRoadSignIconStatus.mpRoadSignIcons != 0)
+        else if (mHoveredEventIcon.mpcHoveredRoadName != 0 && mRoadSignIconStatus.mpRoadSignIcons != 0)
         {
             RenderRoadSign(lpRenderBuffer, miSelectedIndex);
         }
@@ -2419,24 +2140,18 @@ void CrashNavIconRenderer::RenderIcons(Im2dCommandBuffer* lpRenderBuffer)
     RenderStartFinish(lpRenderBuffer);
     RenderRivals(lpRenderBuffer);
 
-    // ---- publish this frame's 2D icon run ----------------------------------------------
-    // X360: `lwz r11, 0x4060(cache)` (mpMapIconManager) then `+ 0xA1B4` (the embedded
-    // EventIconManager) -- reached here through the named accessor.
-    mpGuiCache->GetMapIconManager()->GetEventIconManager().Update2DIcons(la2DIcons, li2DIconCount);
+    mpGuiCache->GetMapIconManager()->GetEventIconManager().Update2DIcons(la2DEventIcons, liNum2DEventIcons);
 
-    // ---- roll the per-frame state ------------------------------------------------------
-    // The published banks are consumed: they only live for the frame that published them.
-    mGuiEventMapIconStatus.liNumberOfIcons = 0;
-    mGuiEventMapIconStatus.lpSatNavIcons   = 0;
-    mRoadSignIconStatus.mpRoadSignIcons    = 0;
-
-    // ...and the hover record rolls into the last-frame slot, which is what every
-    // "did the hover CHANGE this frame" test above keys off.
     mHoveredEventIconLastFrame = mHoveredEventIcon;
     mHoveredEventIcon.mHoveredDriveThroughID = 0;
-    mHoveredEventIcon.mHoveredPlayerID       = 0;
-    mHoveredEventIcon.muHoveredEventID       = 0;
-    mHoveredEventIcon.mpcHoveredRoadName     = 0;
+    mHoveredEventIcon.mHoveredPlayerID = 0;
+    mHoveredEventIcon.mpcHoveredRoadName = 0;
+    mHoveredEventIcon.muHoveredEventID = 0;
+
+    mGuiEventMapIconStatus.liNumberOfIcons = 0;
+    mGuiEventMapIconStatus.lpSatNavIcons = 0;
+
+    mRoadSignIconStatus.mpRoadSignIcons = 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -2452,36 +2167,47 @@ void CrashNavIconRenderer::RenderIcons(Im2dCommandBuffer* lpRenderBuffer)
 // the vsldoi that builds the {0,0,1,1} mask-UV vector -- the vector is the same on every
 // arm, so only the texture pick survives here.)
 // ---------------------------------------------------------------------------
-void CrashNavIconRenderer::RenderComponent(CgsGui::ImRendererSet* lpRendererSet)
+void CrashNavIconRenderer::RenderComponent(CgsGui::ImRendererSet* lpImRenderers)
 {
+    using rw::math::vpu::GetVecFloat_Zero;
+    using rw::math::vpu::GetVecFloat_One;
+
     CGS_ASSERT_AT(mePrepareStage == E_PREPARESTAGE_DONE,
                "mePrepareStage == E_PREPARESTAGE_DONE", CGS_ARTIST_FILE, 552);   // console line 552
-    CGS_ASSERT_AT(lpRendererSet != 0, "lpImRenderers", CGS_ARTIST_FILE, 555);       // ARTIST 0x8246AE88: li r5,0x22b
+    CGS_ASSERT_AT(lpImRenderers != 0, "lpImRenderers", CGS_ARTIST_FILE, 555);       // ARTIST 0x8246AE88: li r5,0x22b
+    CGS_ASSERT_AT(lpImRenderers->mpIm2dRenderBuffer != 0, "lpImRenderers->mpIm2dRenderBuffer", CGS_ARTIST_FILE, 556);
 
-    Im2dCommandBuffer* lpRenderBuffer = ResolveCrashNavBuffer(lpRendererSet);
-    CGS_ASSERT_AT(lpRenderBuffer != 0, "lpImRenderers->mpIm2dRenderBuffer", CGS_ARTIST_FILE, 556);   // console line 556
+    CgsGraphics::Im2dRenderBuffer* lpIm2dRenderBuffer = lpImRenderers->mpIm2dRenderBuffer;
 
-    lpRenderBuffer->BeginRendering();                                   // X360 sub_824587B0
-    lpRenderBuffer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpRasterizerState_CullNone);     // X360 dword_83010F3C
-    lpRenderBuffer->SetTransform(CgsGraphics::Im2dTransform::GetAspectCorrected());    // X360 unk_83011090
+    lpIm2dRenderBuffer->BeginRendering();
+    lpIm2dRenderBuffer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpRasterizerState_CullNone);
+    lpIm2dRenderBuffer->SetTransform(CgsGraphics::Im2dTransform::GetAspectCorrected());
 
-    const renderengine::TextureState* lpMaskTextureState;
-    if (mRenderMainMapEvent.meMapType == GuiEventRenderMainMap::E_MAPTYPE_MAINMAP)
-        lpMaskTextureState = mpBackgroundMaskTextureState;
-    else if (mRenderMainMapEvent.meMapType < GuiEventRenderMainMap::E_MAPTYPE_COUNT)
-        lpMaskTextureState = mpPreRaceMaskTextureState;
-    else
-        lpMaskTextureState = mpBackgroundMaskTextureState;
+    // One mask per map type; ARTIST builds the unit UV rect in every arm (0x8246AEF4..0x8246AFC4).
+    switch (mRenderMainMapEvent.meMapType)
+    {
+    case GuiEventRenderMainMap::E_MAPTYPE_MAINMAP:
+        SetMaskRect(lpIm2dRenderBuffer, mpBackgroundMaskTextureState, mRenderMainMapEvent.mv4ViewRect,
+                    ::Vector4(GetVecFloat_Zero(), GetVecFloat_Zero(), GetVecFloat_One(), GetVecFloat_One()));
+        break;
+    case 1:
+        SetMaskRect(lpIm2dRenderBuffer, mpPreRaceMaskTextureState, mRenderMainMapEvent.mv4ViewRect,
+                    ::Vector4(GetVecFloat_Zero(), GetVecFloat_Zero(), GetVecFloat_One(), GetVecFloat_One()));
+        break;
+    case 2:
+        SetMaskRect(lpIm2dRenderBuffer, mpPreRaceMaskTextureState, mRenderMainMapEvent.mv4ViewRect,
+                    ::Vector4(GetVecFloat_Zero(), GetVecFloat_Zero(), GetVecFloat_One(), GetVecFloat_One()));
+        break;
+    default:
+        SetMaskRect(lpIm2dRenderBuffer, mpBackgroundMaskTextureState, mRenderMainMapEvent.mv4ViewRect,
+                    ::Vector4(GetVecFloat_Zero(), GetVecFloat_Zero(), GetVecFloat_One(), GetVecFloat_One()));
+        break;
+    }
 
-    // The mask covers the whole published view rect at the mask texture's full UV range
-    // (the `vspltisw 1 / vcfsx / vperm / vsldoi` block builds exactly {0,0,1,1}).
-    SetMaskRect(*lpRenderBuffer, lpMaskTextureState,
-                mRenderMainMapEvent.mv4ViewRect, MakeV4_CrashNavIconRenderer(0.0f, 0.0f, 1.0f, 1.0f));
+    RenderIcons(lpIm2dRenderBuffer);
 
-    RenderIcons(lpRenderBuffer);
-
-    lpRenderBuffer->PopMask();
-    lpRenderBuffer->EndRendering();                                     // X360 sub_82458898
+    lpIm2dRenderBuffer->PopMask();
+    lpIm2dRenderBuffer->EndRendering();
 }
 
 // ============================================================================

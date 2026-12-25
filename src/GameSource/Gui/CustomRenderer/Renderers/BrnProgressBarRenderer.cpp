@@ -73,10 +73,10 @@ CgsID ProgressBarRenderer::GetID() const
 // (the 2nd parameter, asm stores r5) and advance to DONE; on DONE do nothing; any other stage
 // value is an error (assert + return false). The queue parameter (1st) and the 2nd allocator
 // (3rd) are unused by the ARTIST body.
-bool ProgressBarRenderer::Prepare(void* /*lpEventQueueSmall*/, void* lpResourceAllocatorA,
-                                  void* lpResourceAllocatorB)
+bool ProgressBarRenderer::Prepare(CgsGui::GuiEventQueueSmall* /*lpEventQueue*/, rw::IResourceAllocator* lpHeapAllocator,
+                                  rw::IResourceAllocator* lpTextureAllocator)
 {
-    (void)lpResourceAllocatorB;  // 3rd param unused by the ARTIST body (asm never reads r6)
+    (void)lpTextureAllocator;  // 3rd param unused by the ARTIST body (asm never reads r6)
 
     // ARTIST's stage test is `cmplwi 1 ; blt START ; beq DONE` (0x82446C60): a switch whose START arm falls into
     // DONE; the unknown-stage arm is the conditional streamed assert (ARTIST calls StrStream::StrStream and
@@ -85,7 +85,7 @@ bool ProgressBarRenderer::Prepare(void* /*lpEventQueueSmall*/, void* lpResourceA
     {
     case E_PREPARESTAGE_START:
         // asm: *(this+0x10) = r5 (the FIRST rw::IResourceAllocator*, the 2nd declared param).
-        mpHeapAllocator = static_cast<rw::IResourceAllocator*>(lpResourceAllocatorA);
+        mpHeapAllocator = lpHeapAllocator;
         mePrepareStage  = E_PREPARESTAGE_START;  // redundant guest store *(this+8)=0 before the +1 below
         // falls into DONE
 
@@ -122,7 +122,7 @@ bool ProgressBarRenderer::Release()
 
 // 0x82446DA0 -- receive a GUI event. Asserts the event is non-null, then -- only for the
 // render-progress-bar event id -- caches the event's progress percent.
-void ProgressBarRenderer::RecvEvent(const void* lpEvent, s32 liEventType)
+void ProgressBarRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 liEventType)
 {
     CGS_ASSERT_STREAM_AT(lpEvent != 0, " null event passed ", CGS_ARTIST_BRNPROGRESSBARRENDERER_FILE, 187);
 

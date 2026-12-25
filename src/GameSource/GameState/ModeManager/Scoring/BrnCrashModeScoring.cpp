@@ -986,7 +986,7 @@ namespace BrnGameState
             // BrnMath::Magnitude2D @0x822B1DD8 -- the XZ-plane length, so a drop contributes no
             // distance. ⚠️ A teleport/reset must not read as travel: the console zeroes the
             // measured step when the car's transform was reset this frame.
-            f32 lfDistanceTravelledThisFrame = BrnMath::Magnitude2D(lFrameTravelDirection);   // DWARF :251
+            f32 lfDistanceTravelledThisFrame = BrnMath::Magnitude2D(mPlayerPosLastFrame - lPlayerPosition);   // DWARF :251
             if (lpPlayerState->mbResetCarTransform)                          // playerState +1102
             {
                 lfDistanceTravelledThisFrame = 0.0f;

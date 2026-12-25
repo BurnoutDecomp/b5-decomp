@@ -348,16 +348,23 @@ namespace BrnGameState
         // their total. Single owner: grow in place, do not fork.
         struct StuntScoreInfo
         {
-            u8  mu8ChainedAirCount;          // +0x00 (category 2)
-            u8  mu8ChainedSpinCount;         // +0x01 (category 0)
-            u8  mu8ChainedBarrelRollCount;   // +0x02 (category 1)
-            u8  mu8ChainedSuperJumpCount;    // +0x03 (category 4)
-            u8  mu8ChainedBillboardCount;    // +0x04 (category 6)
-            u8  mu8ChainedCarLeapCount;      // +0x05 (category 16)
-            u8  mu8ChainedTotal;             // +0x06 (the u16 total, truncated)
+            // The seven bytes are one record: ChallengeManager::UpdateStuntScores copies them as a unit (0x82334784..0x823347A4)
+            // before the 12-byte one behind them (0x823347A8..0x823347C8).
+            struct ChainedMultiplierInfo
+            {
+                u8  mu8ChainedAirCount;          // +0x00 (category 2)
+                u8  mu8ChainedSpinCount;         // +0x01 (category 0)
+                u8  mu8ChainedBarrelRollCount;   // +0x02 (category 1)
+                u8  mu8ChainedSuperJumpCount;    // +0x03 (category 4)
+                u8  mu8ChainedBillboardCount;    // +0x04 (category 6)
+                u8  mu8ChainedCarLeapCount;      // +0x05 (category 16)
+                u8  mu8ChainedTotal;             // +0x06 (the u16 total, truncated)
+            };
+
+            ChainedMultiplierInfo               mChainedInfo;      // +0x00 (7 bytes)
             StuntModeScoring::MultiplierOutInfo mMultiplierInfo;   // +0x08 (12 bytes)
             s32 miScore;                     // +0x14 (the banked stunt's score this frame, never below zero)
-            bool mbFlag18;                   // +0x18 (cleared by Clear; no reader found)
+            bool mbFlag18;                   // +0x18 (a stunt was performed recently; the "scored" flag of skill 36)
 
             void Clear();   // X360 0x82356EA0
         };

@@ -18,7 +18,7 @@
 #include "SharedClasses/Trigger/BrnRegion.h"                                  // BoxRegion::GetPosition
 #include "SharedClasses/Trigger/BrnTriggerData.h"                             // TriggerData::GetLandmarkFromRegionIndex
 #include "rw/math/vpu/vector3_operation.h"                                    // Normalize / AngleBetweenVectors / operator-
-#include <cfloat>                                                             // FLT_MAX
+#include "rw/math/fpu/constants.h"   // rw::math::fpu::MAX_FLOAT
 #define CGS_ARTIST_BRNONLINERACEMODE_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/ModeManager/GameModes/BrnOnlineRaceMode.cpp"
 namespace BrnGameState
 {
@@ -292,7 +292,7 @@ LightTriggerId OnlineRaceMode::GetBestStartGridID(LightTriggerId             lLi
     u8  luLookupIndex;
 
     s32 liBestLightIndex = -1;
-    f32 lfMinAngleFound  = FLT_MAX;
+    f32 lfMinAngleFound  = rw::math::fpu::MAX_FLOAT;   // 0x82020AFC
 
     const BrnTraffic::TrafficData* lpTrafficData = GetModeManager()->GetTrafficData();
     const BrnTraffic::Hull* lpHull = lpTrafficData->GetHull(lLightTriggerID.GetHull());

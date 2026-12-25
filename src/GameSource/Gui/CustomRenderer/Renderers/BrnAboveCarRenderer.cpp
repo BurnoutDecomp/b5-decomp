@@ -61,6 +61,10 @@ CgsGraphics::RGBA* AboveCarRenderer::KP_MARKER_MARKED_MAN_COLOUR = &AboveCarRend
 CgsGraphics::RGBA* AboveCarRenderer::KP_MARKER_BLUE_TEAM_COLOUR = &AboveCarRenderer::K_MARKER_COLOURS_BLUE;     // 0x82F257A8
 CgsGraphics::RGBA* AboveCarRenderer::KP_MARKER_RED_TEAM_COLOUR = &AboveCarRenderer::K_MARKER_COLOURS_DULL_RED;  // 0x82F257AC
 
+// DWARF class statics; ARTIST .data 0x82F257B0 / 0x82F257B4, directly after the colour pointers.
+const char* AboveCarRenderer::KAC_MARKER_FONT_NAME = "B5EAConDisS";   // 0x82054B9C
+const char* AboveCarRenderer::KAC_TICKER_FONT_NAME = "B5DOTMAT";      // 0x82054B90
+
 // DWARF BrnAboveCarRenderer.cpp:66..:84: the file-scope variables of the BrnGui namespace, internal linkage (the dump prints
 // no `extern`), in DWARF's order. ARTIST holds the initialised values in .data (the floats and the two ints at
 // 0x82F257B8..0x82F257EC, the two colours at 0x82F25BA4 / 0x82F25BA8) and builds K_V2D_SCREEN_SIZE (0x82FB35C0, 1280 / 720)
@@ -154,58 +158,86 @@ void SetAboveCarText(CgsGraphics::TextObject& lrText, const CgsResource::CgsUtf8
 }
 
 // ARTIST82454B50.
-void AboveCarRenderer::UpdateCachedInfoForRival(EActiveRaceCarIndex leIndex)
+void AboveCarRenderer::UpdateCachedInfoForRival(EActiveRaceCarIndex leActiveRaceCarIndex)
 {
-    PlayerGamerTagAboveCarInfo& lrInfo = maCachedPlayerGameTagInfos[leIndex];
-    lrInfo.mbUsed = true;
-    char lacName[KI_RIVALNAME_LENGTH] = {0};
-    CgsGraphics::RGBA luColour = *KP_MARKER_RIVAL_COLOUR;   // ARTIST 0x82454B98..0x82454B9C
-    const u32 luPosition = mpGuiCache->GetEventPositionOfRaceCar(leIndex);
-    const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpPlayer = mpGuiCache->GetOnlinePlayerInfo(leIndex);
-    if (lpPlayer)
+    maCachedPlayerGameTagInfos[leActiveRaceCarIndex].mbUsed = true;
+
+    char lacRivalName[KI_RIVALNAME_LENGTH] = {0};                 // DWARF :738
+
+    u8 luRivalPosition;                                           // :740
+    CgsGraphics::RGBA lColour = *KP_MARKER_RIVAL_COLOUR;          // :741, ARTIST 0x82454B98..0x82454B9C
+
+    luRivalPosition = mpGuiCache->GetEventPositionOfRaceCar(leActiveRaceCarIndex);
+
+    const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpPlayerInfo = mpGuiCache->GetOnlinePlayerInfo(leActiveRaceCarIndex);   // :745
+    if (lpPlayerInfo)
     {
-        const char* lpcName = lpPlayer->mPlayerName.GetPlayerName();
-        CGS_ASSERT_AT(std::strlen(lpcName) < KI_RIVALNAME_LENGTH, "Name is too long for the64 byte buffer", CGS_ARTIST_FILE, 854);
-        CgsCore::SPrintf(lacName, KI_RIVALNAME_LENGTH, "%s", lpcName);
-        lacName[KI_RIVALNAME_LENGTH-1] = 0;
+        CGS_ASSERT_STREAM_AT(static_cast<s32>(std::strlen(lpPlayerInfo->mPlayerName.GetPlayerName())) < KI_RIVALNAME_LENGTH,
+                             lpPlayerInfo->mPlayerName.GetPlayerName() << " is too long for the " << KI_RIVALNAME_LENGTH << " byte buffer.",
+                             CGS_ARTIST_FILE, 854);
+        CgsCore::SPrintf(lacRivalName, KI_RIVALNAME_LENGTH, "%s", lpPlayerInfo->mPlayerName.GetPlayerName());
+        lacRivalName[KI_RIVALNAME_LENGTH - 1] = 0;
+
         switch (mpGuiCache->GetGameMode())
         {
-        case 10: case 12: case 14: case 15: case 17:
-            luColour = *KAP_ONLINE_COLOUR_LOOKUP[mpGuiCache->GetOnlinePlayerColourFromARCI(leIndex)];   // ARTIST 0x82454D34
+        case 10:
+        case 12:
+        case 14:
+        case 15:
+        case 17:
+            lColour = *KAP_ONLINE_COLOUR_LOOKUP[mpGuiCache->GetOnlinePlayerColourFromARCI(leActiveRaceCarIndex)];   // 0x82454D34
             break;
-        case 11: case 13:
-            if (mpGuiCache->GetCurrentOnlinePlayerTeam(leIndex) == 1) luColour = *KP_MARKER_RED_TEAM_COLOUR;        // 0x82454D54
-            else if (mpGuiCache->GetCurrentOnlinePlayerTeam(leIndex) == 2) luColour = *KP_MARKER_BLUE_TEAM_COLOUR;  // 0x82454D74
+        case 11:
+        case 13:
+            if (mpGuiCache->GetCurrentOnlinePlayerTeam(leActiveRaceCarIndex) == 1)
+            {
+                lColour = *KP_MARKER_RED_TEAM_COLOUR;             // 0x82454D54
+            }
+            else if (mpGuiCache->GetCurrentOnlinePlayerTeam(leActiveRaceCarIndex) == 2)
+            {
+                lColour = *KP_MARKER_BLUE_TEAM_COLOUR;            // 0x82454D74
+            }
             break;
         default:
-            luColour = *KP_MARKER_RIVAL_COLOUR;   // ARTIST 0x82454D7C
+            lColour = *KP_MARKER_RIVAL_COLOUR;                    // 0x82454D7C
             break;
         }
     }
-    CGS_ASSERT_AT(std::strlen(lacName) < KI_RIVALNAME_LENGTH, "Name is too long for the64 byte buffer", CGS_ARTIST_FILE, 895);
-    CgsCore::SPrintf(lrInfo.macRivalName, KI_RIVALNAME_LENGTH, "%s", lacName);
-    lrInfo.mpRivalName = reinterpret_cast<const CgsResource::CgsUtf8*>(lrInfo.macRivalName);
-    lrInfo.mfNameStringWidth = mTextObject.mpFont->GetStringWidth(lrInfo.mpRivalName);
-    lrInfo.mColour = luColour;
-    lrInfo.muRivalPosition = 0;
+
+    CGS_ASSERT_STREAM_AT(static_cast<s32>(std::strlen(lacRivalName)) < KI_RIVALNAME_LENGTH,
+                         lacRivalName << " is too long for the " << KI_RIVALNAME_LENGTH << " byte buffer.", CGS_ARTIST_FILE, 895);
+    CgsCore::SPrintf(maCachedPlayerGameTagInfos[leActiveRaceCarIndex].macRivalName, KI_RIVALNAME_LENGTH, "%s", lacRivalName);
+    maCachedPlayerGameTagInfos[leActiveRaceCarIndex].mpRivalName =
+        reinterpret_cast<const CgsResource::CgsUtf8*>(maCachedPlayerGameTagInfos[leActiveRaceCarIndex].macRivalName);
+    maCachedPlayerGameTagInfos[leActiveRaceCarIndex].mfNameStringWidth =
+        mTextObject.mpFont->GetStringWidth(maCachedPlayerGameTagInfos[leActiveRaceCarIndex].mpRivalName);
+    maCachedPlayerGameTagInfos[leActiveRaceCarIndex].mColour = lColour;
+    maCachedPlayerGameTagInfos[leActiveRaceCarIndex].muRivalPosition = 0;
+
     if (mpGuiCache->GetGameMode() == 10)
     {
-        CGS_ASSERT_AT(luPosition < 9, "luRivalPosition < 9", CGS_ARTIST_FILE, 908);
-        if (luPosition && luPosition <= mpGuiCache->GetOpponentsInEvent()+1)
+        CGS_ASSERT_AT(luRivalPosition < 9, "luRivalPosition < 9", CGS_ARTIST_FILE, 908);
+        if (luRivalPosition > 0 && luRivalPosition <= mpGuiCache->GetOpponentsInEvent() + 1)
         {
-            lrInfo.muRivalPosition = luPosition;
-            const CgsResource::CgsUtf8* lpText = mpLanguageManager->FindString(KAP_POSITION_STRINGS[luPosition-1]);
-            if (!lpText) lpText = reinterpret_cast<const CgsResource::CgsUtf8*>(KAP_POSITION_FALLBACK[luPosition-1]);
-            const char* lpcText = reinterpret_cast<const char*>(lpText);
-            CGS_ASSERT_AT(std::strlen(lpcText) < KI_POSITION_LENGTH, "Position is too long for the16 byte buffer", CGS_ARTIST_FILE, 924);
-            lrInfo.mfPositionStringWidth = mTextObject.mpFont->GetStringWidth(lpText);
-            CgsCore::SPrintf(lrInfo.macPositionText, KI_POSITION_LENGTH, "%s", lpcText);
-            lrInfo.mpPositionText = reinterpret_cast<const CgsResource::CgsUtf8*>(lrInfo.macPositionText);
+            maCachedPlayerGameTagInfos[leActiveRaceCarIndex].muRivalPosition = luRivalPosition;
+
+            const CgsResource::CgsUtf8* lpPositionString = mpLanguageManager->FindString(KAP_POSITION_STRINGS[luRivalPosition - 1]);   // :808
+            if (lpPositionString == 0)
+            {
+                lpPositionString = reinterpret_cast<const CgsResource::CgsUtf8*>(KAP_POSITION_FALLBACK[luRivalPosition - 1]);
+            }
+            CGS_ASSERT_STREAM_AT(static_cast<s32>(std::strlen(reinterpret_cast<const char*>(lpPositionString))) < KI_POSITION_LENGTH,
+                                 reinterpret_cast<const char*>(lpPositionString) << " is too long for the " << KI_POSITION_LENGTH << " byte buffer.",
+                                 CGS_ARTIST_FILE, 924);
+            maCachedPlayerGameTagInfos[leActiveRaceCarIndex].mfPositionStringWidth = mTextObject.mpFont->GetStringWidth(lpPositionString);
+            CgsCore::SPrintf(maCachedPlayerGameTagInfos[leActiveRaceCarIndex].macPositionText, KI_POSITION_LENGTH, "%s", lpPositionString);
+            maCachedPlayerGameTagInfos[leActiveRaceCarIndex].mpPositionText =
+                reinterpret_cast<const CgsResource::CgsUtf8*>(maCachedPlayerGameTagInfos[leActiveRaceCarIndex].macPositionText);
         }
         else
         {
-            CGS_FAIL_AT("Invalid rival position for active race car", CGS_ARTIST_FILE, 933);
-            lrInfo.mpPositionText = reinterpret_cast<const CgsResource::CgsUtf8*>("???");
+            CGS_FAIL_STREAM_AT("Invalid rival position: " << luRivalPosition << " for active race car " << leActiveRaceCarIndex, CGS_ARTIST_FILE, 933);
+            maCachedPlayerGameTagInfos[leActiveRaceCarIndex].mpPositionText = reinterpret_cast<const CgsResource::CgsUtf8*>("???");
         }
     }
 }
@@ -348,72 +380,106 @@ void AboveCarRenderer::Update()
 }
 
 // ARTIST824544D8. Events are payloads, without a prepended GuiEvent header.
-void AboveCarRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 liEventType)
+void AboveCarRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 lEventType)
 {
-    CGS_ASSERT_STREAM_AT(lpEvent, " null event passed ", CGS_ARTIST_FILE, 338);
-    switch (liEventType)
+    CGS_ASSERT_STREAM_AT(lpEvent != 0, " null event passed ", CGS_ARTIST_FILE, 338);
+    switch (lEventType)
     {
     case 14:
     {
-        const CgsGui::GuiEventLoadNotification* lpNotification = static_cast<const CgsGui::GuiEventLoadNotification*>(lpEvent);
-        CgsResource::SafeResourceHandle<CgsResource::Font> lFont;
-        lFont.mpResourceMemory = lpNotification->mResourceHandle.mpResourceMemory;
-        lFont.mpSourceEntry = lpNotification->mResourceHandle.mpSourceEntry;
-        // DWARF cpp:331 lpLoadNotification / cpp:332 lStrStream; ARTIST 0x82454680..0x824546BC: the streamed assert (line 346) on the
-        // memory's first word, loaded straight through the event's first member (lwz r11,0(r29); lwz r11,0(r11)), no null guard.
-        CGS_ASSERT_STREAM_AT(*static_cast<void* const*>(lpNotification->mResourceHandle.mpResourceMemory),
+        const CgsGui::GuiEventLoadNotification* lpLoadNotification = static_cast<const CgsGui::GuiEventLoadNotification*>(lpEvent);
+        CGS_ASSERT_STREAM_AT(*static_cast<void* const*>(lpLoadNotification->mResourceHandle.mpResourceMemory) != 0,
                              "Invalid resource data sent AboveCarRenderer::RecvEvent", CGS_ARTIST_FILE, 346);
-        if (lpNotification->meRequestType == 16)
+        if (lpLoadNotification->meRequestType == 16)
         {
-            CGS_ASSERT_AT(!lFont.IsNull(), "lpFont != CgsResource::NULLResourceHandle", CGS_ARTIST_FILE, 352);
-            const char* lpcFamily = lFont->macTypefaceFamilyName;
-            if (mTextObject.mpFont.IsNull())
+            CgsResource::SafeResourceHandle<CgsResource::Font> lpFont;
+            lpFont = lpLoadNotification->mResourceHandle;
+            CGS_ASSERT_AT(lpFont != CgsResource::NULLResourceHandle, "lpFont != CgsResource::NULLResourceHandle", CGS_ARTIST_FILE, 352);
+
+            if (mTextObject.mpFont == CgsResource::NULLResourceHandle &&
+                _strnicmp(lpFont->macTypefaceFamilyName, mpLanguageManager->GetDefaultFont(), std::strlen(mpLanguageManager->GetDefaultFont())) == 0)
             {
-                const char* lpcDefault = mpLanguageManager->GetDefaultFont();
-                if (_strnicmp(lpcFamily, lpcDefault, std::strlen(lpcDefault)) == 0)
-                    mTextObject.mpFont = lFont;
+                mTextObject.mpFont = lpFont;
             }
-            if (_strnicmp(lpcFamily, "B5EAConDisS", 11) == 0)
-                mTextObject.mpFont = lFont;
-            if (mpScoreFont.IsNull())
+            if (_strnicmp(lpFont->macTypefaceFamilyName, KAC_MARKER_FONT_NAME, std::strlen(KAC_MARKER_FONT_NAME)) == 0)
             {
-                const char* lpcDefault = mpLanguageManager->GetDefaultFont();
-                if (_strnicmp(lpcFamily, lpcDefault, std::strlen(lpcDefault)) == 0)
-                    mpScoreFont = lFont;
+                mTextObject.mpFont = lpFont;
             }
-            if (_strnicmp(lpcFamily, "B5DOTMAT", 8) == 0)
-                mpScoreFont = lFont;
+            if (mpScoreFont == CgsResource::NULLResourceHandle &&
+                _strnicmp(lpFont->macTypefaceFamilyName, mpLanguageManager->GetDefaultFont(), std::strlen(mpLanguageManager->GetDefaultFont())) == 0)
+            {
+                mpScoreFont = lpFont;
+            }
+            if (_strnicmp(lpFont->macTypefaceFamilyName, KAC_TICKER_FONT_NAME, std::strlen(KAC_TICKER_FONT_NAME)) == 0)
+            {
+                mpScoreFont = lpFont;
+            }
         }
         break;
     }
+
     case 64:
     {
-        // DWARF cpp:374 lpCacheEvent / cpp:375 lStrStream; ARTIST 0x82454624..0x8245466C: the streamed assert (line 389) tests the
-        // event's pointer before it is latched (lwz r11,0(r29) twice, the store at 0x8245466C).
-        const GuiEventCache* lpCacheEvent = reinterpret_cast<const GuiEventCache*>(lpEvent);
-        CGS_ASSERT_STREAM_AT(lpCacheEvent->mpCachePointer, "Invalid GUI cache pointer", CGS_ARTIST_FILE, 389);
+        const GuiEventCache* lpCacheEvent = static_cast<const GuiEventCache*>(lpEvent);
+        CGS_ASSERT_STREAM_AT(lpCacheEvent->mpCachePointer != 0, "Invalid GUI cache pointer", CGS_ARTIST_FILE, 389);
         mpGuiCache = lpCacheEvent->mpCachePointer;
         break;
     }
+
     case 209:
     {
-        const CgsContainers::Array<u16, 25>& lrRemoved = reinterpret_cast<const GuiRemovedTrafficEvent*>(lpEvent)->mRemovedTrafficArray;
-        for (u32 luIndex = 0; luIndex < lrRemoved.GetLength(); ++luIndex)
+        const GuiRemovedTrafficEvent* lpRemovedTrafficEvent = reinterpret_cast<const GuiRemovedTrafficEvent*>(lpEvent);
+        u32 liIndex;
+        u32 liEndIndex = lpRemovedTrafficEvent->mRemovedTrafficArray.GetLength();
+        u16 luTrafficCarIndex;
+        for (liIndex = 0; liIndex < liEndIndex; ++liIndex)
         {
-            const u16 luVehicle = lrRemoved.GetItem(luIndex);
-            mRecentCrashSet.UnSetBit(luVehicle);
+            luTrafficCarIndex = lpRemovedTrafficEvent->mRemovedTrafficArray.GetItem(liIndex);
+            mRecentCrashSet.UnSetBit(luTrafficCarIndex);
         }
         break;
     }
+
+    case 394:
+    {
+        const GuiHitVehicleEvent* lpHitEvent = reinterpret_cast<const GuiHitVehicleEvent*>(lpEvent);
+        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 416);
+        if (!maBankingScores.IsFull())
+        {
+            u32 luEndCount = mpGuiCache->GetScoringTrafficCount();
+            u32 luIndex;
+            for (luIndex = 0; luIndex < luEndCount; ++luIndex)
+            {
+                if (mpGuiCache->GetScoringTrafficData(luIndex)->muVehicleIndex == lpHitEvent->muVehicleIndex)
+                {
+                    BankingScore lScore;
+                    lScore.mv2ScreenSpacePosition = CgsCore::K_V2D_ZERO;
+                    lScore.mv3OriginalWorldSpacePosition = mpGuiCache->GetScoringTrafficData(luIndex)->mPosition;
+                    lScore.miBaseScore = static_cast<s16>(lpHitEvent->miVehicleBaseScore);
+                    lScore.miComboBonus = static_cast<s16>(lpHitEvent->miVehicleChainBonus);
+                    lScore.mbIsRoadRageTimeExtension = false;
+                    maBankingScores.Append(lScore);
+                }
+            }
+        }
+        mRecentCrashSet.SetBit(lpHitEvent->muVehicleIndex);
+        break;
+    }
+
+    case 427:
+        mbTimeExtensionPending = true;
+        miTimeExtension = static_cast<s16>(*reinterpret_cast<const s32*>(lpEvent));
+        break;
+
     case 377:
-        if (reinterpret_cast<const GuiPlayerCrashingStateChangeEvent*>(lpEvent)->meCurrentState ==
-            GuiPlayerCrashingStateChangeEvent::E_CRASHBARSTATE_LEAVE_TAKEDOWN &&
-            mbTimeExtensionPending)
+    {
+        const GuiPlayerCrashingStateChangeEvent* lpCrashedEvent = reinterpret_cast<const GuiPlayerCrashingStateChangeEvent*>(lpEvent);
+        if (lpCrashedEvent->meCurrentState == GuiPlayerCrashingStateChangeEvent::E_CRASHBARSTATE_LEAVE_TAKEDOWN && mbTimeExtensionPending)
         {
             if (!maBankingScores.IsFull())
             {
                 BankingScore lScore;
-                lScore.mv2ScreenSpacePosition = Vector2(0.0f, 400.0f);
+                lScore.mv2ScreenSpacePosition.Set(0.0f, KF_ROAD_RAGE_START_Y);
                 lScore.mv3OriginalWorldSpacePosition.SetZero();
                 lScore.miBaseScore = miTimeExtension;
                 lScore.miComboBonus = 0;
@@ -423,35 +489,7 @@ void AboveCarRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 liEventTyp
             mbTimeExtensionPending = false;
         }
         break;
-    case 394:
-    {
-        const GuiHitVehicleEvent* lpHit = reinterpret_cast<const GuiHitVehicleEvent*>(lpEvent);
-        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 416);
-        if (!maBankingScores.IsFull())
-        {
-            const u32 luCount = mpGuiCache->GetScoringTrafficCount();
-            for (u32 luIndex = 0; luIndex < luCount; ++luIndex)
-            {
-                const BrnTraffic::BrnTrafficIO::VehicleScoreData* lpCar = mpGuiCache->GetScoringTrafficData(luIndex);
-                if (lpCar->muVehicleIndex == lpHit->muVehicleIndex)
-                {
-                    BankingScore lScore;
-                    lScore.mv2ScreenSpacePosition = CgsCore::K_V2D_ZERO;
-                    lScore.mv3OriginalWorldSpacePosition = lpCar->mPosition;
-                    lScore.miBaseScore = static_cast<s16>(lpHit->miVehicleBaseScore);
-                    lScore.miComboBonus = static_cast<s16>(lpHit->miVehicleChainBonus);
-                    lScore.mbIsRoadRageTimeExtension = false;
-                    maBankingScores.Append(lScore);
-                }
-            }
-        }
-        mRecentCrashSet.SetBit(lpHit->muVehicleIndex);
-        break;
     }
-    case 427:
-        mbTimeExtensionPending = true;
-        miTimeExtension = static_cast<s16>(*reinterpret_cast<const u32*>(lpEvent));
-        break;
     }
 }
 

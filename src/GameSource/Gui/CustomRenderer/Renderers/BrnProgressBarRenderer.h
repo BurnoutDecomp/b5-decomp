@@ -68,15 +68,13 @@ namespace BrnGui
         };
 
         // ---- CustomRenderComponentInterface overrides (vtable order per DWARF) ----------------
-        // The base models the lifecycle interface with opaque void*/s32 parameters (the real
-        // GuiEventQueueSmall / rw::IResourceAllocator / CgsModule::Event types are uncommitted in
-        // the base's slice); these overrides keep the base's binding signatures and recover the
-        // real DWARF parameter types in comments.
+        // The parameter types are the base's: CustomRendererManager::RecvEvent dispatches this class through the base's
+        // slot 5 (0x82444D60, lwz r11, 0x14(vtable)).
         virtual void Construct();                                                  // @ 0x82446C00
-        virtual bool Prepare(void* lpEventQueueSmall, void* lpResourceAllocatorA,  // @ 0x82446C48
-                             void* lpResourceAllocatorB);
+        virtual bool Prepare(CgsGui::GuiEventQueueSmall* lpEventQueue, rw::IResourceAllocator* lpHeapAllocator,   // @ 0x82446C48
+                             rw::IResourceAllocator* lpTextureAllocator);
         virtual bool Release();                                                    // @ 0x82446CF8
-        virtual void RecvEvent(const void* lpEvent, s32 liEventType);              // @ 0x82446DA0
+        virtual void RecvEvent(const CgsModule::Event* lpEvent, s32 liEventType);  // @ 0x82446DA0
 
         // DWARF `virtual CgsID GetID() const` @ 0x82446E50. The base's component-id slot is typed
         // u32 in its minimal slice; the ARTIST function returns the full 64-bit CgsID, so the

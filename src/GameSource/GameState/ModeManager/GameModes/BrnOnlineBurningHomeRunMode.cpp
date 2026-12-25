@@ -291,7 +291,7 @@ void OnlineBurningHomeRunMode::SwitchBurningHomeRunRunner(::EActiveRaceCarIndex 
 
 #include "GameSource/GameState/ModeManager/GameModes/BrnOnlineBurningHomeRunMode.h"
 
-#include <cfloat>                                                   // FLT_MAX
+#include "rw/math/fpu/constants.h"   // rw::math::fpu::MAX_FLOAT
 
 #include "GameSource/GameState/ModeManager/BrnModeManager.h"        // ModeManager::GetScoringSystem
 #include "GameSource/GameState/ModeManager/Scoring/BrnScoringSystem.h"
@@ -344,7 +344,7 @@ void OnlineBurningHomeRunMode::PickNewBurningHomeRunRunner(
 
     // The candidate scan: the nearest connected red-team car (squared distance, strictly nearer wins, first found
     // on a tie) becomes the new runner.
-    f32                   lfShortestDistance    = FLT_MAX;
+    f32                   lfShortestDistance    = rw::math::fpu::MAX_FLOAT;   // 0x82020AFC
     ::EActiveRaceCarIndex leClosestRaceCarIndex = ::E_ACTIVE_RACE_CAR_INDEX_INVALID;
     for (leActiveRaceCarIndex = ::E_ACTIVE_RACE_CAR_INDEX_0;
          leActiveRaceCarIndex < ::E_ACTIVE_RACE_CAR_INDEX_COUNT; leActiveRaceCarIndex++)

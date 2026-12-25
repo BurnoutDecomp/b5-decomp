@@ -45,6 +45,7 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"            // CGS_ASSERT
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"    // CgsDev::Log (the console's own gxMessageFilterFlags prints)
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"               // GuiAudioTriggerEvent (the CodeTicker audio pings)
+#include "GameSource/Gui/BrnGuiDemangledEventTypes.h"         // GuiEventTickerCustomMessage / GuiEventTickerClearMessages (RecvEvent)
 #include "GameSource/GameState/StreetData/BrnGameStateStreetManager.h" // KI_MAX_CHALLENGES (RequestNewRoadRulesScore)
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"       // CgsCore::SPrintf (the road-rule ticker line)
 #include "GameShared/GameClasses/Development/CgsStrStream.h"  // CgsDev::StrStream (the streamed rule-type assert)
@@ -984,385 +985,277 @@ bool InGameMessageRenderer::RequestNewRoadRulesScore()
 // 64 cache / 145 enable / 505 pause / 534-537-539) and the road-rules feed (345 one
 // road's score line, 346 the breaking-news mask of roads with a new ruler).
 // ---------------------------------------------------------------------------
-void InGameMessageRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 liEventType)
+void InGameMessageRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 lEventType)
 {
-    switch (liEventType)
+    CGS_ASSERT_STREAM_AT(lpEvent != 0, " null event passed ", CGS_ARTIST_FILE, 392);
+
+    // The arms stand in the original's order (PS3 line table, :399..:735); the event ids are ARTIST's.
+    switch (lEventType)
     {
-        case 145:   // ticker master enable
-            mbEnabled = true;   // +5018
-            break;
-
-        case 14:    // load notification: adopt the ticker font
+    case 14:
+    {
+        const CgsGui::GuiEventLoadNotification* lpLoadNotification = static_cast<const CgsGui::GuiEventLoadNotification*>(lpEvent);
+        CGS_ASSERT_STREAM_AT(*static_cast<void* const*>(lpLoadNotification->mResourceHandle.mpResourceMemory) != 0,
+                             "Invalid resource data sent InGameMessageRenderer::RecvEvent", CGS_ARTIST_FILE, 400);
+        if (lpLoadNotification->meRequestType == 16)
         {
-            // Payload: CgsGui::GuiEventLoadNotification { ResourceHandle @+0 (PC 16B),
-            // meRequestType, muLoadRequestId } -- the console reads the u64 handle at +0 and
-            // the type word at +8; the PC struct is the same record at x64 widths.
-            CGS_ASSERT_STREAM_AT(lpEvent != 0, "Invalid resource data sent InGameMessageRenderer::RecvEvent", CGS_ARTIST_FILE, 400); // :400
-            const CgsGui::GuiEventLoadNotification* lpcNotification =
-                reinterpret_cast<const CgsGui::GuiEventLoadNotification*>(lpEvent);
-            if (static_cast<s32>(lpcNotification->meRequestType) != 16)   // FONTDATA only
-            {
-                break;
-            }
+            CgsResource::SafeResourceHandle<CgsResource::Font> lpFont;
+            lpFont = lpLoadNotification->mResourceHandle;
+            CGS_ASSERT_AT(lpFont != CgsResource::NULLResourceHandle, "lpFont != CgsResource::NULLResourceHandle", CGS_ARTIST_FILE, 406);
 
-            CgsResource::SafeResourceHandle<CgsResource::Font> lFont;
-            lFont.mpResourceMemory = lpcNotification->mResourceHandle.mpResourceMemory;
-            lFont.mpSourceEntry    = lpcNotification->mResourceHandle.mpSourceEntry;
-            if (lFont.mpResourceMemory == 0)
+            const char* lpcFontName = lpFont->macTypefaceFamilyName;
+            if (mTextObject.mpFont == CgsResource::NULLResourceHandle &&
+                _strnicmp(lpcFontName, mpLanguageManager->GetDefaultFont(), std::strlen(mpLanguageManager->GetDefaultFont())) == 0)
             {
-                CGS_FAIL_AT("lpFont != CgsResource::NULLResourceHandle", CGS_ARTIST_FILE, 406);   // :406
-                break;
-            }
-
-            CgsResource::Font* lpFont = static_cast<CgsResource::Font*>(lFont);
-            const char* lpcFontName = lpFont->macTypefaceFamilyName;   // the console's Font+336 read
-
-            // While the ticker still has NO font, adopt the language default...
-            // (HasDefaultFont gate: PC-only -- PrepareDefaultFont is unreconstructed,
-            // so an unconditional GetDefaultFont() fires its :443 assert on every
-            // early font load. The arm is inert until that name loads; the B5DOTMAT
-            // arm below is the one that adopts the ticker face.)
-            if (mTextObject.mpFont.mpResourceMemory == 0 && mpLanguageManager != 0 &&
-                mpLanguageManager->HasDefaultFont())
-            {
-                const char* lpcDefault = mpLanguageManager->GetDefaultFont();
-                if (lpcDefault != 0 &&
-                    _strnicmp(lpcFontName, lpcDefault, std::strlen(lpcDefault)) == 0)
-                {
-                    mTextObject.mpFont = lFont;
-                    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-                    {
-                        *CgsDev::Log::gpDebugPrint
-                            << "InGameMessageRenderer: using default font " << lpcFontName << "\n";
-                    }
-                }
-            }
-            // ...and ALWAYS prefer the dedicated ticker face when it arrives. ARTIST
-            // compares the first eight characters against "B5DOTMAT" (Font+0x150).
-            if (_strnicmp(lpcFontName, "B5DOTMAT", 8) == 0)
-            {
-                mTextObject.mpFont = lFont;
+                mTextObject.mpFont = lpFont;
                 if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
                 {
-                    *CgsDev::Log::gpDebugPrint
-                        << "InGameMessageRenderer: using font " << lpcFontName << "\n";
+                    *CgsDev::Log::gpDebugPrint << "InGameMessageRenderer: using default font " << mTextObject.mpFont->macTypefaceFamilyName << "/"
+                                               << mTextObject.mpFont->macTypefaceStyleName << "\n";
                 }
             }
-            break;
-        }
-
-        case 64:    // the GuiCache bind
-        {
-            GuiCache* const* lppCache = reinterpret_cast<GuiCache* const*>(lpEvent);
-            if (*lppCache == 0)
+            if (_strnicmp(lpcFontName, "B5DOTMAT", 8) == 0)
             {
-                CGS_FAIL_AT("Invalid GUI cache pointer", CGS_ARTIST_FILE, 406);   // :433
-            }
-            mpGuiCache = *lppCache;
-            break;
-        }
-
-        case 505:   // game paused {u32 pad, bool paused @+4}
-        {
-            CGS_ASSERT_AT(lpEvent != 0, "lpPausedEvent", CGS_ARTIST_FILE, 731);   // :731
-            mbGamePaused = (reinterpret_cast<const u8*>(lpEvent)[4] != 0);   // +5019
-            if (mpGuiCache != 0)
-            {
-                mbGamePausedForDisconnect = (mpGuiCache->GetActiveControllerIndex() == -1);
-            }
-            break;
-        }
-
-        case 534:   // toggle the master enable; report visibility (event 538) back
-        {
-            mbEnabled = !mbEnabled;
-            const u8 lu8Visible = (meUpdateStage != E_UPDATESTAGE_NOTDISPLAYED) ? 1u : 0u;
-            if (mpOutputEventQueue != 0)
-            {
-                mpOutputEventQueue->AddEvent(
-                    reinterpret_cast<const CgsModule::Event*>(&lu8Visible), 538, 1);
-            }
-            break;
-        }
-
-        case 535:   // move the ticker Y
-        {
-            const f32 lfY = *reinterpret_cast<const f32*>(lpEvent);
-            mfTextPosY = lfY;
-            if (lfY < 0.0f || lfY >= 720.0f)
-            {
-                CGS_FAIL_AT("Moving ticker off-screen - is this right?", CGS_ARTIST_FILE, 433);   // :472
-            }
-            break;
-        }
-
-        case 536:   // clear messages {bool fadeIfEmpty @+0, bool clearChallenge @+1}
-        {
-            const u8* lpcFlags = reinterpret_cast<const u8*>(lpEvent);
-            ClearAllMessages(false, lpcFlags[1] != 0);
-            if (lpcFlags[0] != 0)
-            {
-                bool lbTrainingQueued = false;
-                for (InGameMessage* lp = mpCurrentMessage; lp != 0; lp = lp->mpNextMessage)
+                mTextObject.mpFont = lpFont;
+                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
                 {
-                    if (lp->mbIsTrainingMessage)
+                    *CgsDev::Log::gpDebugPrint << "InGameMessageRenderer: using font " << mTextObject.mpFont->macTypefaceFamilyName << "/"
+                                               << mTextObject.mpFont->macTypefaceStyleName << "\n";
+                }
+            }
+        }
+        break;
+    }
+
+    case 64:
+    {
+        const GuiEventCache* lpCacheEvent = static_cast<const GuiEventCache*>(lpEvent);
+        CGS_ASSERT_STREAM_AT(lpCacheEvent->mpCachePointer != 0, "Invalid GUI cache pointer", CGS_ARTIST_FILE, 433);
+        mpGuiCache = lpCacheEvent->mpCachePointer;
+        break;
+    }
+
+    case 145:
+        mbEnabled = true;
+        break;
+
+    case 534:
+    {
+        mbEnabled = !mbEnabled;
+
+        GuiEventTickerStatus lStatusMessage;
+        lStatusMessage.mbActive = meUpdateStage != E_UPDATESTAGE_NOTDISPLAYED;
+        mpOutputEventQueue->AddGuiEvent(lStatusMessage);
+        break;
+    }
+
+    case 539:
+    {
+        GuiEventTickerStatus lStatusMessage;
+        lStatusMessage.mbActive = meUpdateStage != E_UPDATESTAGE_NOTDISPLAYED;
+        mpOutputEventQueue->AddGuiEvent(lStatusMessage);
+        break;
+    }
+
+    case 535:
+        // DWARF's GuiEventTickerSetYPos: the record is the new Y alone.
+        mfTextPosY = *reinterpret_cast<const f32*>(lpEvent);
+        CGS_ASSERT_STREAM_AT(mfTextPosY >= 0.0f && mfTextPosY < 720.0f,
+                             "Moving ticker off-screen to " << mfTextPosY << " - is this right?", CGS_ARTIST_FILE, 472);
+        break;
+
+    case 536:
+    {
+        const GuiEventTickerClearMessages* lpClearMessagesEvent = static_cast<const GuiEventTickerClearMessages*>(lpEvent);
+        ClearAllMessages(false, lpClearMessagesEvent->mbDeleteChallengeMessages);
+        if (lpClearMessagesEvent->mbForceFadeOut)
+        {
+            if (!IsShowingTrainingTip())
+            {
+                StartFadeOutIfDisplayingAnything();
+            }
+        }
+        break;
+    }
+
+    case 537:
+    {
+        const GuiEventTickerCustomMessage* lpCustomMessage = reinterpret_cast<const GuiEventTickerCustomMessage*>(lpEvent);
+        const char* lpMessageText;
+        s32 liStringIndex;
+        s8 li8NumStrings = lpCustomMessage->mi8NumStrings;
+        s8 li8NumParams = li8NumStrings - 1;
+        const CgsUnicode::CgsUtf8* lapMessageStrings[GuiEventTickerCustomMessage::KI_MAX_NUM_STRINGS];
+        std::memset(lapMessageStrings, 0, sizeof(lapMessageStrings));   // 0x82468C8C / 0x82468C90, two doublewords
+
+        for (liStringIndex = 0; liStringIndex < li8NumStrings; ++liStringIndex)
+        {
+            GuiEventTickerCustomMessage::EStringType leStringType =
+                static_cast<GuiEventTickerCustomMessage::EStringType>(lpCustomMessage->maeStringTypes[liStringIndex]);
+            lpMessageText = lpCustomMessage->macMessageStrings[liStringIndex];
+            switch (leStringType)
+            {
+            case GuiEventTickerCustomMessage::E_STRINGTYPE_TEXT:
+                lapMessageStrings[liStringIndex] = reinterpret_cast<const CgsUnicode::CgsUtf8*>(lpMessageText);
+                break;
+            case GuiEventTickerCustomMessage::E_STRINGTYPE_STRINGID:
+                lapMessageStrings[liStringIndex] = mpLanguageManager->FindString(lpMessageText);
+                if (lapMessageStrings[liStringIndex] == 0)
+                {
+                    lapMessageStrings[liStringIndex] = reinterpret_cast<const CgsUnicode::CgsUtf8*>(lpMessageText);
+                }
+                break;
+            default:
+                CGS_FAIL_STREAM_AT("Unhandled string type " << leStringType << " handling message E_GUI_TICKER_CUSTOM_MESSAGE\n", CGS_ARTIST_FILE, 528);
+                break;
+            }
+        }
+
+        if (lpCustomMessage->mbTrainingMessage)
+        {
+            ClearAllMessages(false, false);
+        }
+
+        if (!AddNewMessage(false, false, true, lpCustomMessage->mbLoopMessage, lpCustomMessage->mbTrainingMessage,
+                           lpCustomMessage->mbAllowDuplicates, lpCustomMessage->mbIsChallengeMessage,
+                           lapMessageStrings[0], li8NumParams, lapMessageStrings[1], lapMessageStrings[2], lapMessageStrings[3]))
+        {
+            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+            {
+                *CgsDev::Log::gpDebugPrint << "Unable to add a new GUI custom ticker message (too full), so dropping it.\n";
+            }
+            CGS_ASSERT_AT(!lpCustomMessage->mbTrainingMessage, "Ticker is too full for a training message!\n", CGS_ARTIST_FILE, 556);
+        }
+        break;
+    }
+
+    case 345:
+    {
+        CGS_ASSERT_AT(mpLanguageManager != 0, "mpLanguageManager", CGS_ARTIST_FILE, 575);
+        const GuiEventRoadRuleTickerScoreResponse* lpResponseEvent = reinterpret_cast<const GuiEventRoadRuleTickerScoreResponse*>(lpEvent);
+        if (meTickerMode == E_TICKERMODE_ROADRULES)
+        {
+            BrnStreetData::ChallengeIndex lChallengeIndex = lpResponseEvent->mRoadChallengeIndex;
+            if ((mbShowingBreakingNews && mRoadRulesToShow.IsBitSet(lChallengeIndex)) ||
+                (!mbShowingBreakingNews && lChallengeIndex > miLastRoadRuleScoreReceived))
+            {
+                char lacRoadNameId[16];
+                char lacRulerNameUtilString[32];
+                char lacTempString[16];
+                const CgsUnicode::CgsUtf8* lpFormatString;
+                const CgsUnicode::CgsUtf8* lpRoadName;
+                const CgsUnicode::CgsUtf8* lpRulerName;
+                f32 lfScore;
+
+                lpFormatString = mpLanguageManager->FindString("RRULES_TKR_123");
+                CGS_ASSERT_AT(lpFormatString != 0, "lpFormatString", CGS_ARTIST_FILE, 600);
+
+                CgsCore::SPrintf(lacRoadNameId, 15, "%llu", lpResponseEvent->mRoadID);
+                lacRoadNameId[15] = 0;
+                lpRoadName = mpLanguageManager->FindString(lacRoadNameId);
+                if (lpRoadName == 0)
+                {
+                    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
                     {
-                        lbTrainingQueued = true;
-                        break;
+                        *CgsDev::Log::gpDebugPrint << "Failed to find road name for Id " << lacRoadNameId << "\n";
+                    }
+                    lpRoadName = reinterpret_cast<const CgsUnicode::CgsUtf8*>(lacRoadNameId);
+                }
+
+                if (lpResponseEvent->mbLocalPlayerRulesRoad)
+                {
+                    lpRulerName = mpLanguageManager->FindString(mpGuiCache->GetPlayerNameInQuotes());
+                    if (lpRulerName == 0)
+                    {
+                        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                        {
+                            *CgsDev::Log::gpDebugPrint << "Failed to find player name with string ID " << mpGuiCache->GetPlayerNameInQuotes() << "\n";
+                        }
+                        lpRulerName = reinterpret_cast<const CgsUnicode::CgsUtf8*>(mpGuiCache->GetPlayerNameInQuotes());
                     }
                 }
-                if (!lbTrainingQueued &&
-                    (meUpdateStage == E_UPDATESTAGE_FADINGIN ||
-                     meUpdateStage == E_UPDATESTAGE_DISPLAYING_MESSAGES ||
-                     meUpdateStage == E_UPDATESTAGE_DISPLAYING_ROADRULES))
+                else if (lpResponseEvent->mbAIRulesRoadOnline)
                 {
-                    mfTimeRemainingInState = 0.30000001f;
-                    meUpdateStage          = E_UPDATESTAGE_FADINGOUT;
-                }
-            }
-            break;
-        }
-
-        case 537:   // ⭐ THE TICKER CUSTOM MESSAGE (the training-tip route)
-        {
-            // The 2072-byte wire record (the bridge's TickerCustomMessageWire537):
-            //   +0     s32  maiStringTypes[4]     (1 = raw text, 2 = language string id)
-            //   +16    char maacStrings[4][512]
-            //   +2064  s8   mi8NumStrings
-            //   +2065..2068 the four flags {repeats, training, allowDuplicates, challenge}
-            const u8* lpcRecord = reinterpret_cast<const u8*>(lpEvent);
-            const s8  li8Count  = static_cast<s8>(lpcRecord[2064]);
-
-            const CgsUnicode::CgsUtf8* lapResolved[4] = { 0, 0, 0, 0 };
-            bool lbResolved = true;
-            for (s8 li = 0; li < li8Count; ++li)
-            {
-                const s32 liStringType =
-                    reinterpret_cast<const s32*>(lpcRecord)[li];
-                const CgsUnicode::CgsUtf8* lpcString =
-                    reinterpret_cast<const CgsUnicode::CgsUtf8*>(lpcRecord + 16 + li * 512);
-                if (liStringType == 1)
-                {
-                    lapResolved[li] = lpcString;
-                }
-                else if (liStringType == 2)
-                {
-                    lapResolved[li] = (mpLanguageManager != 0)
-                        ? mpLanguageManager->FindString(reinterpret_cast<const char*>(lpcString))
-                        : 0;
-                    if (lapResolved[li] == 0)
+                    CgsCore::SPrintf(lacRulerNameUtilString, 31, "RULERQ_%llu", lpResponseEvent->mRoadID);
+                    lacRulerNameUtilString[31] = 0;
+                    lpRulerName = mpLanguageManager->FindString(lacRulerNameUtilString);
+                    if (lpRulerName == 0)
                     {
-                        lbResolved = false;
-                        break;   // console: an unresolvable id abandons the resolve loop
+                        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                        {
+                            *CgsDev::Log::gpDebugPrint << "Failed to find a rival name for " << lacRulerNameUtilString << "\n";
+                        }
+                        lpRulerName = reinterpret_cast<const CgsUnicode::CgsUtf8*>(lacRulerNameUtilString);
                     }
                 }
                 else
                 {
-                    CGS_FAIL_STREAM_AT("Unhandled string type " << liStringType << " handling message E_GUI_TICKER_CUSTOM_MESSAGE\n",
-                                       CGS_ARTIST_FILE, 528);
-                    lbResolved = false;
-                    break;
+                    CgsCore::SPrintf(lacRulerNameUtilString, 31, "''%s''", lpResponseEvent->mPlayerName.macName);
+                    lacRulerNameUtilString[31] = 0;
+                    lpRulerName = reinterpret_cast<const CgsUnicode::CgsUtf8*>(lacRulerNameUtilString);
                 }
-            }
+                CGS_ASSERT_AT(lpRulerName != 0, "lpRulerName", CGS_ARTIST_FILE, 643);
 
-            if (li8Count > 0 && !lbResolved)
-            {
-                break;   // console falls out of the arm without adding
-            }
-
-            const bool lbRepeats         = lpcRecord[2065] != 0;   // maFlags[0]
-            const bool lbTraining        = lpcRecord[2066] != 0;   // maFlags[1]
-            const bool lbAllowDuplicates = lpcRecord[2067] != 0;   // maFlags[2]
-            const bool lbChallenge       = lpcRecord[2068] != 0;   // maFlags[3]
-
-            if (lbTraining)
-            {
-                ClearAllMessages(false, false);   // a training line clears the ambient queue
-            }
-
-            const bool lbAdded = AddNewMessage(
-                false, false, /*custom*/ true, lbRepeats, lbTraining, lbAllowDuplicates,
-                lbChallenge, lapResolved[0], (li8Count > 0) ? (li8Count - 1) : 0,
-                lapResolved[1], lapResolved[2], lapResolved[3]);
-
-            if (!lbAdded)
-            {
-                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                lfScore = static_cast<f32>(lpResponseEvent->miOnlineScore);
+                switch (lpResponseEvent->meActiveRoadRule)
                 {
-                    *CgsDev::Log::gpDebugPrint
-                        << "Unable to add a new GUI custom ticker message (too full), so dropping it.\n";
-                }
-                if (lbTraining)
-                {
-                    CGS_FAIL_AT("Ticker is too full for a training message!\n", CGS_ARTIST_FILE, 556);   // :556
-                }
-            }
-            break;
-        }
-
-        case 539:   // visibility query -> event 538
-        {
-            const u8 lu8Visible = (meUpdateStage != E_UPDATESTAGE_NOTDISPLAYED) ? 1u : 0u;
-            if (mpOutputEventQueue != 0)
-            {
-                mpOutputEventQueue->AddEvent(
-                    reinterpret_cast<const CgsModule::Event*>(&lu8Visible), 538, 1);
-            }
-            break;
-        }
-
-        case 345:   // GuiEventRoadRuleTickerScoreResponse -- one road's ticker line
-        {
-            CGS_ASSERT_AT(mpLanguageManager != 0, "mpLanguageManager", CGS_ARTIST_FILE, 575);
-            if (meTickerMode != E_TICKERMODE_ROADRULES)
-            {
-                break;
-            }
-
-            const GuiEventRoadRuleTickerScoreResponse* lpResponse =
-                reinterpret_cast<const GuiEventRoadRuleTickerScoreResponse*>(lpEvent);
-            const u32 luRoadIndex = static_cast<u32>(lpResponse->mRoadChallengeIndex);
-
-            // Breaking news shows only the roads still in the mask; otherwise the feed walks
-            // the roads in order. (The mask read's index assert is the BitArray accessor's.)
-            const bool lbShowRoad = mbShowingBreakingNews
-                ? mRoadRulesToShow.IsBitSet(luRoadIndex)
-                : (static_cast<s32>(luRoadIndex) > miLastRoadRuleScoreReceived);
-            if (!lbShowRoad)
-            {
-                break;
-            }
-
-            const CgsUnicode::CgsUtf8* lpcFormatString = mpLanguageManager->FindString("RRULES_TKR_123");
-            CGS_ASSERT_AT(lpcFormatString != 0, "lpFormatString", CGS_ARTIST_FILE, 600);
-
-            // The road's name: its id is the string key; the bare id when there is none.
-            char lacRoadId[16];
-            CgsCore::SPrintf(lacRoadId, 15, "%llu", lpResponse->mRoadID);
-            lacRoadId[15] = 0;
-            const CgsUnicode::CgsUtf8* lpcRoadName = mpLanguageManager->FindString(lacRoadId);
-            if (lpcRoadName == 0)
-            {
-                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-                {
-                    *CgsDev::Log::gpDebugPrint << "Failed to find road name for Id " << lacRoadId << "\n";
-                }
-                lpcRoadName = reinterpret_cast<const CgsUnicode::CgsUtf8*>(lacRoadId);
-            }
-
-            // The ruler: the local player, the par rival (online best is par) or the named holder.
-            char lacRulerName[32];
-            const CgsUnicode::CgsUtf8* lpcRulerName;
-            if (lpResponse->mbLocalPlayerRulesRoad)
-            {
-                lpcRulerName = mpLanguageManager->FindString(mpGuiCache->GetPlayerNameInQuotes());
-                if (lpcRulerName == 0)
-                {
-                    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-                    {
-                        *CgsDev::Log::gpDebugPrint << "Failed to find player name with string ID "
-                                                   << mpGuiCache->GetPlayerNameInQuotes() << "\n";
-                    }
-                    lpcRulerName = reinterpret_cast<const CgsUnicode::CgsUtf8*>(mpGuiCache->GetPlayerNameInQuotes());
-                    CGS_ASSERT_AT(lpcRulerName != 0, "lpRulerName", CGS_ARTIST_FILE, 643);
-                }
-            }
-            else if (lpResponse->mbAIRulesRoadOnline)
-            {
-                CgsCore::SPrintf(lacRulerName, 31, "RULERQ_%llu", lpResponse->mRoadID);
-                lacRulerName[31] = 0;
-                lpcRulerName = mpLanguageManager->FindString(lacRulerName);
-                if (lpcRulerName == 0)
-                {
-                    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-                    {
-                        *CgsDev::Log::gpDebugPrint << "Failed to find a rival name for " << lacRulerName << "\n";
-                    }
-                    lpcRulerName = reinterpret_cast<const CgsUnicode::CgsUtf8*>(lacRulerName);
-                }
-            }
-            else
-            {
-                CgsCore::SPrintf(lacRulerName, 31, "''%s''", lpResponse->mPlayerName.macName);
-                lacRulerName[31] = 0;
-                lpcRulerName = reinterpret_cast<const CgsUnicode::CgsUtf8*>(lacRulerName);
-            }
-
-            char lacScore[16];
-            lacScore[0] = 0;
-            const f32 lfScore = static_cast<f32>(lpResponse->miOnlineScore);
-            switch (lpResponse->meActiveRoadRule)
-            {
                 case BrnGameState::E_ACTIVE_ROAD_RULE_OFFLINE_TIME:
                 case BrnGameState::E_ACTIVE_ROAD_RULE_ONLINE_TIME:
-                    mpLanguageManager->FormatMinutesAndSecondsAndHundredsString(reinterpret_cast<CgsUnicode::CgsUtf8*>(lacScore), lfScore * 0.001f, 16);
-                    lacScore[15] = 0;
+                    mpLanguageManager->FormatMinutesAndSecondsAndHundredsString(reinterpret_cast<CgsUnicode::CgsUtf8*>(lacTempString), lfScore * 0.001f, 16);
+                    lacTempString[15] = 0;
                     break;
                 case BrnGameState::E_ACTIVE_ROAD_RULE_OFFLINE_CRASH:
                 case BrnGameState::E_ACTIVE_ROAD_RULE_ONLINE_CRASH:
-                    mpLanguageManager->FormatCurrencyString(reinterpret_cast<CgsUnicode::CgsUtf8*>(lacScore), static_cast<s32>(lfScore), 16);
-                    lacScore[15] = 0;
+                    mpLanguageManager->FormatCurrencyString(reinterpret_cast<CgsUnicode::CgsUtf8*>(lacTempString), static_cast<s32>(lfScore), 16);
+                    lacTempString[15] = 0;
                     break;
                 default:
-                {
-                    CGS_FAIL_STREAM_AT("Unhandled road rule type " << static_cast<s32>(lpResponse->meActiveRoadRule)
+                    CGS_FAIL_STREAM_AT("Unhandled road rule type " << static_cast<s32>(lpResponseEvent->meActiveRoadRule)
                                        << " in InGameMessageRenderer::RecvEvent\n", CGS_ARTIST_FILE, 668);
                     break;
                 }
-            }
 
-            if (AddNewMessage(false, /*road rule*/ true, false, false, false, false, false,
-                              lpcFormatString, 3, lpcRoadName, lpcRulerName,
-                              reinterpret_cast<const CgsUnicode::CgsUtf8*>(lacScore)))
-            {
-                mRoadRulesToShow.UnSetBit(luRoadIndex);
-                miLastRoadRuleScoreReceived = static_cast<s32>(luRoadIndex);
-                ++mu8NumRoadRuleScoresShown;
+                if (AddNewMessage(false, true, false, false, false, false, false, lpFormatString, 3, lpRoadName, lpRulerName,
+                                  reinterpret_cast<const CgsUnicode::CgsUtf8*>(lacTempString)))
+                {
+                    mRoadRulesToShow.UnSetBit(lChallengeIndex);
+                    miLastRoadRuleScoreReceived = lChallengeIndex;
+                    ++mu8NumRoadRuleScoresShown;
+                }
             }
-            break;
         }
+        break;
+    }
 
-        case 346:   // GuiEventRoadRuleNewRulers -- the breaking-news mask
+    case 346:
+    {
+        const GuiEventRoadRuleNewRulers* lpNewRulersEvent = reinterpret_cast<const GuiEventRoadRuleNewRulers*>(lpEvent);
+        if (mbShowingBreakingNews)
         {
-            const GuiEventRoadRuleNewRulers* lpNewRulers =
-                reinterpret_cast<const GuiEventRoadRuleNewRulers*>(lpEvent);
-            if (mbShowingBreakingNews)
-            {
-                mRoadRulesToShow.ORArrays(&mRoadRulesToShow, &lpNewRulers->mRoadRulesChangedBitArray);
-            }
-            else
-            {
-                mRoadRulesToShow       = lpNewRulers->mRoadRulesChangedBitArray;
-                mbShowingBreakingNews  = true;
-            }
-
-            // Unless a training line is queued, fade the ticker out and drop what it holds so
-            // the news runs next.
-            bool lbTrainingQueued = false;
-            for (InGameMessage* lp = mpCurrentMessage; lp != 0; lp = lp->mpNextMessage)
-            {
-                if (lp->mbIsTrainingMessage)
-                {
-                    lbTrainingQueued = true;
-                    break;
-                }
-            }
-            if (!lbTrainingQueued)
-            {
-                if (meUpdateStage == E_UPDATESTAGE_FADINGIN ||
-                    meUpdateStage == E_UPDATESTAGE_DISPLAYING_MESSAGES ||
-                    meUpdateStage == E_UPDATESTAGE_DISPLAYING_ROADRULES)
-                {
-                    mfTimeRemainingInState = 0.30000001f;
-                    meUpdateStage          = E_UPDATESTAGE_FADINGOUT;
-                }
-                ClearAllMessages(false, false);
-            }
-            break;
+            mRoadRulesToShow.ORArrays(&mRoadRulesToShow, &lpNewRulersEvent->mRoadRulesChangedBitArray);
+        }
+        else
+        {
+            mRoadRulesToShow = lpNewRulersEvent->mRoadRulesChangedBitArray;
+            mbShowingBreakingNews = true;
         }
 
-        default:
-            break;
+        if (!IsShowingTrainingTip())
+        {
+            StartFadeOutIfDisplayingAnything();
+            ClearAllMessages(false, false);
+        }
+        break;
+    }
+
+    case 505:
+    {
+        const GuiGamePausedEvent* lpPausedEvent = reinterpret_cast<const GuiGamePausedEvent*>(lpEvent);
+        CGS_ASSERT_AT(lpPausedEvent != 0, "lpPausedEvent", CGS_ARTIST_FILE, 731);
+        mbGamePaused = reinterpret_cast<const bool*>(lpPausedEvent)[4];   // the record is still raw bytes in BrnGuiDemangledEventTypes.h
+        mbGamePausedForDisconnect = (-1 == mpGuiCache->GetActiveControllerIndex());   // the constant stands on the left (0x82468AA4, subf r11, r10, r11)
+        break;
+    }
     }
 }
 

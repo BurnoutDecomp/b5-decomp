@@ -267,10 +267,9 @@ namespace BrnGameState
         // X360 0x8233AC28 (DWARF :141 -- but see drift note). X360-vs-DWARF DRIFT: the PS3 DWARF
         // lists TWO parameters; the X360 body takes a THIRD, middle parameter in r5 (spilled to
         // the home slot at prologue, reloaded at the tail) that is passed STRAIGHT THROUGH to
-        // UpdateStuntScores -- the same un-homed stunt-score snapshot that method reads by
-        // attested offset (hence const void*, matching UpdateStuntScores' committed shape).
+        // UpdateStuntScores -- the frame's stunt-score record.
         void PostWorldUpdate(const VehicleManagerOutputInterface::RaceCarCrashEventQueue* lpRaceCarCrashEventQueue,
-                             const void* lpStuntScoreInfo,
+                             const GameStateModuleIO::StuntScoreInfo* lpStuntScoreInfo,
                              const CgsSystem::TimerStatusInterface* lpTimerStatusInterface);
 
         // ---------------- begin / trigger / end (DWARF :150-:185) ----------------
@@ -488,9 +487,8 @@ namespace BrnGameState
         // X360 0x8233E530 (class-bucket helper the committed debug component calls).
         s32 CountCompletedChallenges();
 
-        // X360 0x82334740 (class-bucket helper PostWorldUpdate calls; lpStuntScoreInfo is the
-        // un-homed external stunt-score snapshot, fields read by attested byte offset).
-        void UpdateStuntScores(const void* lpStuntScoreInfo);
+        // X360 0x82334740 (class-bucket helper PostWorldUpdate calls).
+        void UpdateStuntScores(const GameStateModuleIO::StuntScoreInfo* lpStuntScoreInfo);
 
         static void _AssertLayout();   // never called; pins the X360-attested offsets below
 

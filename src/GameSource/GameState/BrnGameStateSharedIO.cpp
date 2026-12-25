@@ -17,13 +17,13 @@ namespace GameStateModuleIO
 // multiplier record's fields, the score word and the trailing byte; the padding bytes are not stored).
 void StuntScoreInfo::Clear()
 {
-    mu8ChainedAirCount = 0;
-    mu8ChainedSpinCount = 0;
-    mu8ChainedBarrelRollCount = 0;
-    mu8ChainedSuperJumpCount = 0;
-    mu8ChainedBillboardCount = 0;
-    mu8ChainedCarLeapCount = 0;
-    mu8ChainedTotal = 0;
+    mChainedInfo.mu8ChainedAirCount = 0;
+    mChainedInfo.mu8ChainedSpinCount = 0;
+    mChainedInfo.mu8ChainedBarrelRollCount = 0;
+    mChainedInfo.mu8ChainedSuperJumpCount = 0;
+    mChainedInfo.mu8ChainedBillboardCount = 0;
+    mChainedInfo.mu8ChainedCarLeapCount = 0;
+    mChainedInfo.mu8ChainedTotal = 0;
     mMultiplierInfo.mbAwesomeFlatSpin = false;
     mMultiplierInfo.muFlatSpins = 0;
     mMultiplierInfo.muBarrelRolls = 0;

@@ -342,13 +342,13 @@ u16 StuntModeScoringOnline::CalculateChainedMultipliers(u32 luAwesomeStuntTypes,
             luTotal = static_cast<u16>(lauChainedCounts[leStuntType] + luTotal);
         }
 
-        lpStuntScoreInfo->mu8ChainedAirCount = lauChainedCounts[E_STUNT_TYPE_AIR];
-        lpStuntScoreInfo->mu8ChainedSpinCount = lauChainedCounts[E_STUNT_TYPE_SPIN];
-        lpStuntScoreInfo->mu8ChainedBarrelRollCount = lauChainedCounts[E_STUNT_TYPE_BARREL_ROLL];
-        lpStuntScoreInfo->mu8ChainedSuperJumpCount = lauChainedCounts[E_STUNT_TYPE_SUPER_JUMP];
-        lpStuntScoreInfo->mu8ChainedBillboardCount = lauChainedCounts[E_STUNT_TYPE_BILLBOARD];
-        lpStuntScoreInfo->mu8ChainedCarLeapCount = lauChainedCounts[E_STUNT_TYPE_ERROR_CRASHED];   // 16: the online car leap
-        lpStuntScoreInfo->mu8ChainedTotal = static_cast<u8>(luTotal);
+        lpStuntScoreInfo->mChainedInfo.mu8ChainedAirCount = lauChainedCounts[E_STUNT_TYPE_AIR];
+        lpStuntScoreInfo->mChainedInfo.mu8ChainedSpinCount = lauChainedCounts[E_STUNT_TYPE_SPIN];
+        lpStuntScoreInfo->mChainedInfo.mu8ChainedBarrelRollCount = lauChainedCounts[E_STUNT_TYPE_BARREL_ROLL];
+        lpStuntScoreInfo->mChainedInfo.mu8ChainedSuperJumpCount = lauChainedCounts[E_STUNT_TYPE_SUPER_JUMP];
+        lpStuntScoreInfo->mChainedInfo.mu8ChainedBillboardCount = lauChainedCounts[E_STUNT_TYPE_BILLBOARD];
+        lpStuntScoreInfo->mChainedInfo.mu8ChainedCarLeapCount = lauChainedCounts[E_STUNT_TYPE_ERROR_CRASHED];   // 16: the online car leap
+        lpStuntScoreInfo->mChainedInfo.mu8ChainedTotal = static_cast<u8>(luTotal);
         return luTotal;
     }
     return 0;

@@ -78,45 +78,12 @@
 
 namespace BrnGui
 {
-
 namespace
 {
-    // X360 event-type ids routed by RecvEvent (transcribed from the jump tables). Named for
-    // readability; the underlying values are the raw guest case labels.
-    enum ERecvEventId
-    {
-        E_EVT_14  = 14,   E_EVT_64  = 64,
-        E_EVT_145 = 145,  E_EVT_204 = 204,  E_EVT_206 = 206,
-        E_EVT_209 = 209,  E_EVT_212 = 212,  E_EVT_213 = 213,  E_EVT_214 = 214,
-        E_EVT_215 = 215,  E_EVT_221 = 221,  E_EVT_223 = 223,  E_EVT_225 = 225,
-        E_EVT_258 = 258,  E_EVT_311 = 311,  E_EVT_343 = 343,  E_EVT_345 = 345,
-        E_EVT_346 = 346,  E_EVT_355 = 355,  E_EVT_363 = 363,  E_EVT_365 = 365,
-        E_EVT_377 = 377,  E_EVT_394 = 394,  E_EVT_415 = 415,  E_EVT_427 = 427,
-        E_EVT_505 = 505,  E_EVT_534 = 534,  E_EVT_535 = 535,  E_EVT_536 = 536,
-        E_EVT_537 = 537,  E_EVT_539 = 539,  E_EVT_554 = 554,  E_EVT_556 = 556,
-        E_EVT_557 = 557,  E_EVT_558 = 558,  E_EVT_559 = 559,  E_EVT_560 = 560,
-        E_EVT_561 = 561,  E_EVT_562 = 562,  E_EVT_571 = 571,  E_EVT_587 = 587,
-        E_EVT_588 = 588
-    };
-
-    // Forward a received event to one component's RecvEvent vtable slot (+0x14).
-    // ⛔ NULL-GUARDED. Slots 1..9 have no reconstructed renderer yet; on the console every
-    // slot is a live by-value subobject, so the guest needs no check. Skipping a null slot
-    // is the honest host behaviour -- the alternative (a stub component that swallows the
-    // event and reports success) is the silent-drop shape this tree keeps getting bitten by.
-    inline void RouteEvent(CgsGui::CustomRenderComponentInterface* lpComponent,
-                           const CgsModule::Event* lpEvent, s32 liEventType)
-    {
-        if (lpComponent != 0)
-            lpComponent->RecvEvent(lpEvent, liEventType);
-    }
-
     inline void SetEnabled(CgsGui::CustomRenderComponentInterface* lpComponent, bool lbEnabled)
     {
         lpComponent->SetRenderEnabled(lbEnabled);
     }
-
-
 }
 
 // ================= ctor @ 0x827E20A8 =================
@@ -323,234 +290,189 @@ void CustomRendererManager::Destruct()
 //   v4[28048]=NetworkPlayerImage  v4[28236]=AboveCar  v4[28668]=ProgressBar
 //   v4[28674]=BlackBar  v4[28680]=CreditsText  v4[30780]=InGameMessage
 // and v4[1032..1036] are the component-array slots SatNav..AboveCar (events 213/214/215).
-void CustomRendererManager::RecvEvent(const CgsModule::Event* lpEvent, s32 liEventType)
+void CustomRendererManager::RecvEvent(const CgsModule::Event* lpEvent, s32 lEventType)
 {
     CGS_ASSERT_STREAM_AT(lpEvent != 0, " null event passed ", CGS_ARTIST_FILE, 276);
 
-    CgsGui::CustomRenderComponentInterface* lpSatNav        = mapCustomRenderComponents[E_SATNAV];
-    CgsGui::CustomRenderComponentInterface* lpMainMap       = mapCustomRenderComponents[E_MAINMAP];
-    CgsGui::CustomRenderComponentInterface* lpCrashNav      = mapCustomRenderComponents[E_CRASHNAVICONS];
-    CgsGui::CustomRenderComponentInterface* lpBoostBar      = mapCustomRenderComponents[E_BOOSTBAR];
-    CgsGui::CustomRenderComponentInterface* lpAboveCar      = mapCustomRenderComponents[E_ABOVECAR];
-    CgsGui::CustomRenderComponentInterface* lpProgressBar   = mapCustomRenderComponents[E_PROGRESSBAR];
-    CgsGui::CustomRenderComponentInterface* lpBlackBar      = mapCustomRenderComponents[E_BLACKBAR];
-    CgsGui::CustomRenderComponentInterface* lpInGameMessage = mapCustomRenderComponents[E_INGAME_MESSAGE];
-    CgsGui::CustomRenderComponentInterface* lpCreditsText   = mapCustomRenderComponents[E_CREDITS_TEXT];
-    CgsGui::CustomRenderComponentInterface* lpNetPlayerImg  = mapCustomRenderComponents[E_NETWORK_PLAYER_IMAGE];
-
-    switch (liEventType)
+    // The arms stand in the original's order (PS3 line table, BrnCustomRenderer.cpp:283..:505); the event ids are ARTIST's.
+    switch (lEventType)
     {
-        // ---- multi-component fan-outs ----
-        case E_EVT_14:  // AboveCar, MainMap, CrashNav, SatNav, CreditsText, InGameMessage
-            RouteEvent(lpAboveCar,      lpEvent, liEventType);
-            RouteEvent(lpMainMap,       lpEvent, liEventType);
-            RouteEvent(lpCrashNav,      lpEvent, liEventType);
-            RouteEvent(lpSatNav,        lpEvent, liEventType);
-            RouteEvent(lpCreditsText,   lpEvent, liEventType);
-            RouteEvent(lpInGameMessage, lpEvent, liEventType);
-            break;
-
-        case E_EVT_64:  // the GuiCache bind: SatNav, MainMap, CrashNav, BoostBar, AboveCar,
-                        // NetPlayerImg, then InGameMessage (LABEL_21)
-            RouteEvent(lpSatNav,        lpEvent, liEventType);
-            RouteEvent(lpMainMap,       lpEvent, liEventType);
-            RouteEvent(lpCrashNav,      lpEvent, liEventType);
-            RouteEvent(lpBoostBar,      lpEvent, liEventType);
-            RouteEvent(lpAboveCar,      lpEvent, liEventType);
-            RouteEvent(lpNetPlayerImg,  lpEvent, liEventType);
-            RouteEvent(lpInGameMessage, lpEvent, liEventType);
-            break;
-
-        // ---- LABEL_35: BlackBar(+InGameMessage). 145/345/346/355/505/534-537 ----
-        // ⭐ 537 is the TUTORIAL TICKER event (GameBridgeGameStateToX case 148 ->
-        //    GuiEventTickerCustomMessage -> here -> InGameMessageRenderer).
-        case E_EVT_145:
-        case E_EVT_345:
-        case E_EVT_346:
-        case E_EVT_355:
-        case E_EVT_505:
-        case E_EVT_534:
-        case E_EVT_535:
-        case E_EVT_536:
-        case E_EVT_537:
-            RouteEvent(lpBlackBar,      lpEvent, liEventType);   // v4[28674]
-            RouteEvent(lpInGameMessage, lpEvent, liEventType);   // v4[30780]
-            break;
-
-        // ---- LABEL_37: SatNav. 204/212/311/415/556 ----
-        case E_EVT_204:
-        case E_EVT_212:
-        case E_EVT_311:
-        case E_EVT_415:
-        case E_EVT_556:
-            RouteEvent(lpSatNav,        lpEvent, liEventType);   // v4[1044]
-            break;
-
-        // ---- LABEL_23: BoostBar. 206/363/365 ----
-        case E_EVT_206:
-        case E_EVT_363:
-        case E_EVT_365:
-            RouteEvent(lpBoostBar,      lpEvent, liEventType);   // v4[14664]
-            break;
-
-        // ---- LABEL_34: AboveCar. 209/394/427 ----
-        case E_EVT_209:
-        case E_EVT_394:
-        case E_EVT_427:
-            RouteEvent(lpAboveCar,      lpEvent, liEventType);   // v4[28236]
-            break;
-
-        // ---- 377: BoostBar then AboveCar (LABEL_34) ----
-        case E_EVT_377:
-            RouteEvent(lpBoostBar,      lpEvent, liEventType);
-            RouteEvent(lpAboveCar,      lpEvent, liEventType);
-            break;
-
-        // ---- 223: MainMap then CrashNav (LABEL_28) ----
-        case E_EVT_223:
-            RouteEvent(lpMainMap,       lpEvent, liEventType);   // v4[2612]
-            RouteEvent(lpCrashNav,      lpEvent, liEventType);   // v4[11288]
-            break;
-
-        // ---- 221: BlackBar only ----
-        case E_EVT_221:
-            RouteEvent(lpBlackBar,      lpEvent, liEventType);   // v4[28674]
-            break;
-
-        // ---- 225: ProgressBar ----
-        case E_EVT_225:
-            RouteEvent(lpProgressBar,   lpEvent, liEventType);   // v4[28668]
-            break;
-
-        // ---- LABEL_32: NetPlayerImg. 258/571 ----
-        // ⭐ 258 delivers a transmitted player image; 571 forces the DEFAULT texture
-        //    (mbUseDefaultTexture = true) -- the licence card's silhouette fallback.
-        case E_EVT_258:
-        case E_EVT_571:
-            RouteEvent(lpNetPlayerImg,  lpEvent, liEventType);   // v4[28048]
-            break;
-
-        // ---- LABEL_21: InGameMessage. 343/539 ----
-        case E_EVT_343:
-        case E_EVT_539:
-            RouteEvent(lpInGameMessage, lpEvent, liEventType);   // v4[30780]
-            break;
-
-        // ---- LABEL_28: CrashNav. 554/558/559/560/561/562 ----
-        case E_EVT_554:
-        case E_EVT_558:
-        case E_EVT_559:
-        case E_EVT_560:
-        case E_EVT_561:
-        case E_EVT_562:
-            RouteEvent(lpCrashNav,      lpEvent, liEventType);   // v4[11288]
-            break;
-
-        // ---- 557: CrashNav then SatNav (LABEL_37) ----
-        case E_EVT_557:
-            RouteEvent(lpCrashNav,      lpEvent, liEventType);
-            RouteEvent(lpSatNav,        lpEvent, liEventType);
-            break;
-
-        // ---- 587: enable CreditsText (vtable[+0x1C]) then route the event to it ----
-        case E_EVT_587:
-            SetEnabled(lpCreditsText, true);                     // v4 + 28680, slot +0x1C
-            RouteEvent(lpCreditsText,   lpEvent, liEventType);   // v4 + 28680, slot +0x14
-            break;
-
-        // ---- 588: disable CreditsText (LABEL_40) ----
-        case E_EVT_588:
-            SetEnabled(lpCreditsText, false);                    // v4 + 28680
-            break;
-
-        // ---- payload-driven SetRenderEnabled on a component pointer slot ----
-        // guest LABEL_40: `v12 = *a2;  (*(*v11 + 28))(v11, v12);` -- a2 is `u8*`, so the
-        // enable comes from payload byte [0] (NOT [8]; byte 8 is the event-213 layout).
-        case E_EVT_214:  // v4[1035] == byte +4140 == component slot 4 (BoostBar)
-            SetEnabled(lpBoostBar, reinterpret_cast<const u8*>(lpEvent)[0] != 0);
-            break;
-
-        case E_EVT_215:  // v4[1036] == byte +4144 == component slot 5 (AboveCar)
-            SetEnabled(lpAboveCar, reinterpret_cast<const u8*>(lpEvent)[0] != 0);
-            break;
-
-        case E_EVT_213:
-            RecvEvent_Event213(lpEvent);
-            break;
-
-        default:
-            break;
-    }
-
-
-}
-
-// ---- RecvEvent case 213: the SatNav/MainMap/CrashNav map toggle. -------------------
-// Asm @0x8244482C..0x824448C8. Payload layout: byte[0] selects sub-mode (0 = MainMap
-// show/hide, 1 = full-map toggle), float at +4 is the fade duration, byte[8] is the
-// enable flag.
-void CustomRendererManager::RecvEvent_Event213(const CgsModule::Event* lpEvent)
-{
-    const u8*  lpu8  = reinterpret_cast<const u8*>(lpEvent);
-    const f32* lpf32 = reinterpret_cast<const f32*>(lpEvent);
-
-    CgsGui::CustomRenderComponentInterface* lpSatNav   = mapCustomRenderComponents[E_SATNAV];
-    CgsGui::CustomRenderComponentInterface* lpMainMap  = mapCustomRenderComponents[E_MAINMAP];
-    CgsGui::CustomRenderComponentInterface* lpCrashNav = mapCustomRenderComponents[E_CRASHNAVICONS];
-
-    const bool lbEnableFlag  = (lpu8[8] != 0);
-    const f32  lfFadeSeconds = lpf32[1];        // `lfs f1, 4(r30)`
-
-    if (lpu8[0] != 0)
+    case 213:
     {
-        // Sub-mode 1: full-map toggle on the SatNav slot (guest v4[1032] == array slot 1),
-        // mirror its render flag, then pick the GUI camera (0 = full-screen map).
-        if (lpu8[0] == 1)
+        const GuiEventShowHideSatNav* lpShowHide = static_cast<const GuiEventShowHideSatNav*>(lpEvent);   // DWARF :282
+        switch (lpShowHide->GetMapType())
         {
-            SetEnabled(lpSatNav, lbEnableFlag);
-            mDebugComponent.SetSatNavDisplayActive(
-                (lpSatNav != 0) && lpSatNav->GetRenderEnabled());
-            CgsGui::SetGuiCamera(lbEnableFlag ? CgsGui::E_GUICAMERA_ORTHO : CgsGui::E_GUICAMERA_PERSPECTIVE);
-        }
-    }
-    else
-    {
-        // Sub-mode 0: MainMap show/hide (guest v4[1033] == array slot 2), gated on the
-        // fade duration against flt_82001CC0 (READ FROM THE IMAGE: 0.0f).
-        bool lbEnable;
-        if (lfFadeSeconds > 0.0f)
-        {
-            // Animated: StartFade (component vtable +0x2C). The asm loads f1 from
-            // payload+4 BEFORE the compare and never reloads it, so the duration in f1 IS
-            // the second argument; r4 carries the fade-in bool. Enabling ALSO forces the
-            // MainMap on straight away (vtable +0x1C); disabling leaves it to the fade.
-            if (lpMainMap != 0)
-                lpMainMap->StartFade(lbEnableFlag, lfFadeSeconds);
-
-            if (lbEnableFlag)
+        case GuiEventShowHideSatNav::E_MAPTYPE_GPS:
+            mapCustomRenderComponents[E_SATNAV]->SetRenderEnabled(lpShowHide->GetShow());
+            mDebugComponent.SetSatNavDisplayActive(mapCustomRenderComponents[E_SATNAV]->GetRenderEnabled());
+            if (lpShowHide->GetShow())
             {
-                SetEnabled(lpMainMap, true);
-                lbEnable = true;
+                CgsGui::SetGuiCamera(CgsGui::E_GUICAMERA_ORTHO);
             }
             else
             {
-                lbEnable = false;
+                CgsGui::SetGuiCamera(CgsGui::E_GUICAMERA_PERSPECTIVE);
             }
-        }
-        else
-        {
-            // Immediate: ClearFadeState (component vtable +0x30), then apply the flag.
-            if (lpMainMap != 0)
-                lpMainMap->ClearFadeState();
-            SetEnabled(lpMainMap, lbEnableFlag);
-            lbEnable = lbEnableFlag;
-        }
+            break;
 
-        // Apply the resolved enable to the CrashNavIcon slot (guest v4[1034] == slot 3)
-        // and cache the MainMap flag.
-        SetEnabled(lpCrashNav, lbEnable);
-        mDebugComponent.SetMainMapDisplayActive(
-            (lpMainMap != 0) && lpMainMap->GetRenderEnabled());
+        case GuiEventShowHideSatNav::E_MAPTYPE_MAIN:
+            if (lpShowHide->GetFadeTime() > 0.0f)
+            {
+                if (lpShowHide->GetShow())
+                {
+                    mapCustomRenderComponents[E_MAINMAP]->StartFade(true, lpShowHide->GetFadeTime());
+                    mapCustomRenderComponents[E_MAINMAP]->SetRenderEnabled(true);
+                    mapCustomRenderComponents[E_CRASHNAVICONS]->SetRenderEnabled(true);
+                }
+                else
+                {
+                    mapCustomRenderComponents[E_MAINMAP]->StartFade(false, lpShowHide->GetFadeTime());
+                    mapCustomRenderComponents[E_CRASHNAVICONS]->SetRenderEnabled(false);
+                }
+            }
+            else
+            {
+                mapCustomRenderComponents[E_MAINMAP]->ClearFadeState();
+                mapCustomRenderComponents[E_MAINMAP]->SetRenderEnabled(lpShowHide->GetShow());
+                mapCustomRenderComponents[E_CRASHNAVICONS]->SetRenderEnabled(lpShowHide->GetShow());
+            }
+            mDebugComponent.SetMainMapDisplayActive(mapCustomRenderComponents[E_MAINMAP]->GetRenderEnabled());
+            break;
+        }
+        break;
+    }
+
+    case 214:
+    {
+        const GuiEventShowHideBoostBar* lpShowHide = static_cast<const GuiEventShowHideBoostBar*>(lpEvent);   // DWARF :341
+        mapCustomRenderComponents[E_BOOSTBAR]->SetRenderEnabled(lpShowHide->mbShow);
+        break;
+    }
+
+    case 215:
+    {
+        const GuiEventShowHideAboveCar* lpShowHide = static_cast<const GuiEventShowHideAboveCar*>(lpEvent);   // DWARF :348
+        mapCustomRenderComponents[E_ABOVECAR]->SetRenderEnabled(lpShowHide->mbShow);
+        break;
+    }
+
+    case 258:
+    case 571:
+        mNetworkPlayerImageRenderer.RecvEvent(lpEvent, lEventType);
+        break;
+
+    case 212:
+        mSatNavRenderer.RecvEvent(lpEvent, lEventType);
+        break;
+
+    case 394:
+    case 427:
+        mAboveCarRenderer.RecvEvent(lpEvent, lEventType);
+        break;
+
+    case 64:
+        mSatNavRenderer.RecvEvent(lpEvent, lEventType);
+        mMainMapRenderer.RecvEvent(lpEvent, lEventType);
+        mCrashNavIconRenderer.RecvEvent(lpEvent, lEventType);
+        mBoostBarRenderer.RecvEvent(lpEvent, lEventType);
+        mAboveCarRenderer.RecvEvent(lpEvent, lEventType);
+        mNetworkPlayerImageRenderer.RecvEvent(lpEvent, lEventType);
+        mInGameMessageRenderer.RecvEvent(lpEvent, lEventType);
+        break;
+
+    case 539:
+        mInGameMessageRenderer.RecvEvent(lpEvent, lEventType);
+        break;
+
+    case 14:
+        mAboveCarRenderer.RecvEvent(lpEvent, lEventType);
+        mMainMapRenderer.RecvEvent(lpEvent, lEventType);
+        mCrashNavIconRenderer.RecvEvent(lpEvent, lEventType);
+        mSatNavRenderer.RecvEvent(lpEvent, lEventType);
+        mCreditsTextRenderer.RecvEvent(lpEvent, lEventType);
+        mInGameMessageRenderer.RecvEvent(lpEvent, lEventType);
+        break;
+
+    case 223:
+        mMainMapRenderer.RecvEvent(lpEvent, lEventType);
+        mCrashNavIconRenderer.RecvEvent(lpEvent, lEventType);
+        break;
+
+    case 206:
+        mBoostBarRenderer.RecvEvent(lpEvent, lEventType);
+        break;
+
+    case 377:
+        mBoostBarRenderer.RecvEvent(lpEvent, lEventType);
+        mAboveCarRenderer.RecvEvent(lpEvent, lEventType);
+        break;
+
+    case 209:
+        mAboveCarRenderer.RecvEvent(lpEvent, lEventType);
+        break;
+
+    case 363:
+        mBoostBarRenderer.RecvEvent(lpEvent, lEventType);
+        break;
+
+    case 365:
+        mBoostBarRenderer.RecvEvent(lpEvent, lEventType);
+        break;
+
+    case 225:
+        mProgressBarRenderer.RecvEvent(lpEvent, lEventType);
+        break;
+
+    case 221:
+        mBlackBarRenderer.RecvEvent(lpEvent, lEventType);
+        break;
+
+    case 145:
+    case 345:
+    case 346:
+    case 355:
+    case 505:
+    case 534:
+    case 535:
+    case 536:
+    case 537:
+        mBlackBarRenderer.RecvEvent(lpEvent, lEventType);
+        mInGameMessageRenderer.RecvEvent(lpEvent, lEventType);
+        break;
+
+    case 554:
+    case 558:
+    case 559:
+    case 560:
+    case 561:
+    case 562:
+        mCrashNavIconRenderer.RecvEvent(lpEvent, lEventType);
+        break;
+
+    case 557:
+        mCrashNavIconRenderer.RecvEvent(lpEvent, lEventType);
+        mSatNavRenderer.RecvEvent(lpEvent, lEventType);
+        break;
+
+    case 204:
+    case 311:
+    case 415:
+    case 556:
+        mSatNavRenderer.RecvEvent(lpEvent, lEventType);
+        break;
+
+    case 587:
+        mCreditsTextRenderer.SetRenderEnabled(true);
+        mCreditsTextRenderer.RecvEvent(lpEvent, lEventType);
+        break;
+
+    case 588:
+        mCreditsTextRenderer.SetRenderEnabled(false);
+        break;
+
+    case 343:
+        mInGameMessageRenderer.RecvEvent(lpEvent, lEventType);
+        break;
     }
 }
 

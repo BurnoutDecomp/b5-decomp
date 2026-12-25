@@ -58,7 +58,7 @@
 #include "GameShared/GameClasses/Containers/CgsBitArray.h"        // CgsContainers::BitArray<8> (case-6 rank scratch)
 #include "SharedClasses/DataLists/VehicleList.h"                 // BrnResource::VehicleList::GetVehicleIndex / GetVehicleData
 #include "SharedClasses/DataLists/VehicleListEntry.h"            // BrnResource::VehicleListEntry::GetCarType
-#include <cfloat>                                                // FLT_MAX (flt_82020AFC)
+#include "rw/math/fpu/constants.h"                              // rw::math::fpu::MAX_FLOAT (0x82020AFC)
 #include "GameShared/GameClasses/World/CgsWorldMap2D.h"             // CgsWorld::WorldMap2D::GetValue
 #include "SharedClasses/Trigger/BrnTriggerData.h"                   // BrnTrigger::TriggerData::GetRegion
 #include "SharedClasses/Trigger/BrnTriggerBase.h"                   // BrnTrigger::TriggerRegion (GetId / GetType / GetBoxRegion)
@@ -68,6 +68,7 @@
 #include "GameSource/GameState/RoadRules/BrnRoadRulesManager.h"     // RoadRulesManager::GetCurrentRoadID
 #include "GameSource/Math/BrnMathUtils.h"                           // BrnMath::Flatten / BrnMath::IsPointInsideBox
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleEvents.h" // BrnPhysics::Vehicle::RaceCarState members
+#include "rw/math/fpu/trig.h"   // rw::math::fpu::RadToDeg (ProcessEvent)
 #include "rw/math/fpu/scalar_operation.h"
 #include "rw/core/stdc/util.h"   // rw::core::stdc::Min (UpdateArbitrationSuccess)
 #include "rw/math/vpu/vector3_operation.h"                          // operator- / operator* / MagnitudeSquared
@@ -88,20 +89,6 @@ static const f32 KF_RESULTS_TIME_OUT = 5.5f;
 // backs them with byte_82FAD9C0/C1). Default-cleared, exactly as Construct re-clears the globals.
 bool ChallengeManager::mbChallengesAreAllOnePlayer = false;
 bool ChallengeManager::mbChallengesAreAllTwoPlayer = false;
-
-// ----------------------------------------------------------------------------
-// External-data byte-offset helper: ONLY for the un-homed stunt-score snapshot blob
-// UpdateStuntScores receives (external-data-by-attested-offset allowance). The manager's own
-// state is reached exclusively through named members.
-// ----------------------------------------------------------------------------
-namespace
-{
-    template <typename T>
-    inline const T& ExternalFieldAt(const u8* lpBlob, u32 luOffset)
-    {
-        return *reinterpret_cast<const T*>(lpBlob + luOffset);
-    }
-}
 
 // ----------------------------------------------------------------------------
 // Construct -- X360 0x82332DB0. EXECUTED in the boot-trace milestone. Store-for-store
@@ -324,15 +311,14 @@ BrnResource::ChallengeListEntry::EFreeburnChallengeStyle ChallengeManager::GetCh
 // array (mLocalChallengeCompletionData @+0xD00). The X360 body is the container's set-bit iterator
 // fully inlined: it walks 32 u64 fields (v1 bound 0x20) with a 2000-bit index bound (0x7D0), which
 // is exactly FastBitArray<2000> (ceil(2000/64)==32 fields). The iterator lives entirely on the
-// stack, so the function only reads the array. This is the value-identical
-// GetFirstBitSet/GetNextBitSet scan over the same FastBitArray<2000>.
+// stack, so the function only reads the array.
 // ----------------------------------------------------------------------------
 s32 ChallengeManager::CountCompletedChallenges()
 {
     s32 liNumCompleted = 0;
-    for (s32 liBit = mLocalChallengeCompletionData.GetFirstBitSet();
-         liBit != CgsContainers::FastBitArray<2000>::KI_INVALID_BIT_INDEX;
-         liBit = mLocalChallengeCompletionData.GetNextBitSet(liBit))
+    CgsContainers::FastBitArray<2000>::Iterator lIterator;
+
+    for (lIterator = mLocalChallengeCompletionData.Begin(); lIterator != mLocalChallengeCompletionData.End(); ++lIterator)
     {
         ++liNumCompleted;
     }
@@ -391,68 +377,67 @@ void ChallengeManager::ResetActionData(s32 liActionToResetIndex)
 // current-frame freeburn skill scores: for each non-zero field of the incoming stunt-score struct,
 // call SetCurrentSkillScore with the matching skill id and the field value (as f32).
 //
-// lpStuntScoreInfo is an un-homed external stunt-score snapshot handed in by PostWorldUpdate. It is
-// not reconstructable as a named type here, so its fields are read by attested byte offset
-// (external-data allowance). The X360 first block-copies [0x00..0x06] (7 bytes) then [0x08..0x13]
-// (six u16s) into stack scratch before reading them back; that copy is a no-op for our purposes, so
-// the fields are read directly at their source offsets: per-skill count bytes at [0x00..0x06], a
-// 1-byte gap at [0x07], three u16 counts interleaved with bytes across [0x08..0x12], a s32
-// air-distance value at [0x14], and a flag byte at [0x18]. Each non-zero field is pushed with
-// lbScoredThisFrame==true, except the [0x14] branch which forwards the [0x18] flag.
+// The two records at the head of the info are copied to the stack first (0x82334784..0x823347C8). Each non-zero count is
+// pushed with lbScoredThisFrame == true; the banked score forwards the info's own flag.
 //
 // X360/PS3-DWARF DRIFT: the skill ids below (21..36) exceed the PS3 EFreeburnSkill enumerator set
 // (named through 18). The X360 build's EFreeburnSkill carries additional stunt-combo skills
 // (KI_FREEBURN_SKILL_COUNT_X360 == 38); the literal ids are attested verbatim in the X360 asm
 // (li r4,0x15..0x24) and are cast to the enum without inventing names for the drifted enumerators.
 // ----------------------------------------------------------------------------
-void ChallengeManager::UpdateStuntScores(const void* lpStuntScoreInfo)
+void ChallengeManager::UpdateStuntScores(const GameStateModuleIO::StuntScoreInfo* lpStuntScoreInfo)
 {
     CGS_ASSERT_AT(lpStuntScoreInfo != 0, "lpStuntScoreInfo", CGS_ARTIST_FILE, 4148);
 
-    const u8* lpInfo = static_cast<const u8*>(lpStuntScoreInfo);
+    const GameStateModuleIO::StuntScoreInfo::ChainedMultiplierInfo lChainedInfo = lpStuntScoreInfo->mChainedInfo;
+    const StuntModeScoring::MultiplierOutInfo lMultiplierInfo = lpStuntScoreInfo->mMultiplierInfo;
 
-    if (ExternalFieldAt<u8>(lpInfo, 0x06) != 0)
+    if (lChainedInfo.mu8ChainedTotal != 0)
     {
-        SetCurrentSkillScore(static_cast<EFreeburnSkill>(27), static_cast<f32>(ExternalFieldAt<u8>(lpInfo, 0x06)), true);
-        if (ExternalFieldAt<u8>(lpInfo, 0x00) != 0)
-            SetCurrentSkillScore(static_cast<EFreeburnSkill>(21), static_cast<f32>(ExternalFieldAt<u8>(lpInfo, 0x00)), true);
-        if (ExternalFieldAt<u8>(lpInfo, 0x01) != 0)
-            SetCurrentSkillScore(static_cast<EFreeburnSkill>(22), static_cast<f32>(ExternalFieldAt<u8>(lpInfo, 0x01)), true);
-        if (ExternalFieldAt<u8>(lpInfo, 0x02) != 0)
-            SetCurrentSkillScore(static_cast<EFreeburnSkill>(23), static_cast<f32>(ExternalFieldAt<u8>(lpInfo, 0x02)), true);
-        if (ExternalFieldAt<u8>(lpInfo, 0x03) != 0)
-            SetCurrentSkillScore(static_cast<EFreeburnSkill>(24), static_cast<f32>(ExternalFieldAt<u8>(lpInfo, 0x03)), true);
-        if (ExternalFieldAt<u8>(lpInfo, 0x04) != 0)
-            SetCurrentSkillScore(static_cast<EFreeburnSkill>(25), static_cast<f32>(ExternalFieldAt<u8>(lpInfo, 0x04)), true);
-        if (ExternalFieldAt<u8>(lpInfo, 0x05) != 0)
-            SetCurrentSkillScore(static_cast<EFreeburnSkill>(26), static_cast<f32>(ExternalFieldAt<u8>(lpInfo, 0x05)), true);
+        SetCurrentSkillScore(static_cast<EFreeburnSkill>(27), static_cast<f32>(lChainedInfo.mu8ChainedTotal), true);
+        if (lChainedInfo.mu8ChainedAirCount != 0)
+            SetCurrentSkillScore(static_cast<EFreeburnSkill>(21), static_cast<f32>(lChainedInfo.mu8ChainedAirCount), true);
+        if (lChainedInfo.mu8ChainedSpinCount != 0)
+            SetCurrentSkillScore(static_cast<EFreeburnSkill>(22), static_cast<f32>(lChainedInfo.mu8ChainedSpinCount), true);
+        if (lChainedInfo.mu8ChainedBarrelRollCount != 0)
+            SetCurrentSkillScore(static_cast<EFreeburnSkill>(23), static_cast<f32>(lChainedInfo.mu8ChainedBarrelRollCount), true);
+        if (lChainedInfo.mu8ChainedSuperJumpCount != 0)
+            SetCurrentSkillScore(static_cast<EFreeburnSkill>(24), static_cast<f32>(lChainedInfo.mu8ChainedSuperJumpCount), true);
+        if (lChainedInfo.mu8ChainedBillboardCount != 0)
+            SetCurrentSkillScore(static_cast<EFreeburnSkill>(25), static_cast<f32>(lChainedInfo.mu8ChainedBillboardCount), true);
+        if (lChainedInfo.mu8ChainedCarLeapCount != 0)
+            SetCurrentSkillScore(static_cast<EFreeburnSkill>(26), static_cast<f32>(lChainedInfo.mu8ChainedCarLeapCount), true);
     }
 
-    if (ExternalFieldAt<u8>(lpInfo, 0x12) != 0)
+    if (lMultiplierInfo.mu8TotalMultiplier != 0)
     {
-        SetCurrentSkillScore(static_cast<EFreeburnSkill>(35), static_cast<f32>(ExternalFieldAt<u8>(lpInfo, 0x12)), true);
-        if (ExternalFieldAt<u8>(lpInfo, 0x0E) != 0)
-            SetCurrentSkillScore(static_cast<EFreeburnSkill>(28), static_cast<f32>(ExternalFieldAt<u8>(lpInfo, 0x0E)), true);
-        if (ExternalFieldAt<u16>(lpInfo, 0x08) != 0)
-            SetCurrentSkillScore(static_cast<EFreeburnSkill>(29), static_cast<f32>(ExternalFieldAt<u16>(lpInfo, 0x08)), true);
-        if (ExternalFieldAt<u16>(lpInfo, 0x0A) != 0)
-            SetCurrentSkillScore(static_cast<EFreeburnSkill>(30), static_cast<f32>(ExternalFieldAt<u16>(lpInfo, 0x0A)), true);
-        if (ExternalFieldAt<u8>(lpInfo, 0x0F) != 0)
-            SetCurrentSkillScore(static_cast<EFreeburnSkill>(31), static_cast<f32>(ExternalFieldAt<u8>(lpInfo, 0x0F)), true);
-        if (ExternalFieldAt<u8>(lpInfo, 0x10) != 0)
-            SetCurrentSkillScore(static_cast<EFreeburnSkill>(32), static_cast<f32>(ExternalFieldAt<u8>(lpInfo, 0x10)), true);
-        if (ExternalFieldAt<u16>(lpInfo, 0x0C) != 0)
-            SetCurrentSkillScore(static_cast<EFreeburnSkill>(33), static_cast<f32>(ExternalFieldAt<u16>(lpInfo, 0x0C)), true);
-        if (ExternalFieldAt<u8>(lpInfo, 0x11) != 0)
-            SetCurrentSkillScore(static_cast<EFreeburnSkill>(34), static_cast<f32>(ExternalFieldAt<u8>(lpInfo, 0x11)), true);
+        SetCurrentSkillScore(static_cast<EFreeburnSkill>(35), static_cast<f32>(lMultiplierInfo.mu8TotalMultiplier), true);
+        if (lMultiplierInfo.mbAwesomeFlatSpin != 0)
+            SetCurrentSkillScore(static_cast<EFreeburnSkill>(28), static_cast<f32>(lMultiplierInfo.mbAwesomeFlatSpin), true);
+        if (lMultiplierInfo.muFlatSpins != 0)
+            SetCurrentSkillScore(static_cast<EFreeburnSkill>(29), static_cast<f32>(lMultiplierInfo.muFlatSpins), true);
+        if (lMultiplierInfo.muBarrelRolls != 0)
+            SetCurrentSkillScore(static_cast<EFreeburnSkill>(30), static_cast<f32>(lMultiplierInfo.muBarrelRolls), true);
+        if (lMultiplierInfo.mbAwesomeBarrelRoll != 0)
+            SetCurrentSkillScore(static_cast<EFreeburnSkill>(31), static_cast<f32>(lMultiplierInfo.mbAwesomeBarrelRoll), true);
+        if (lMultiplierInfo.mbAwesomeStunt != 0)
+            SetCurrentSkillScore(static_cast<EFreeburnSkill>(32), static_cast<f32>(lMultiplierInfo.mbAwesomeStunt), true);
+        if (lMultiplierInfo.muCarLeaps != 0)
+            SetCurrentSkillScore(static_cast<EFreeburnSkill>(33), static_cast<f32>(lMultiplierInfo.muCarLeaps), true);
+        if (lMultiplierInfo.mu8CarLeapAwesome != 0)
+            SetCurrentSkillScore(static_cast<EFreeburnSkill>(34), static_cast<f32>(lMultiplierInfo.mu8CarLeapAwesome), true);
     }
 
-    const s32 liAirDistance = ExternalFieldAt<s32>(lpInfo, 0x14);
-    if (liAirDistance > 0)
+    if (lpStuntScoreInfo->miScore > 0)
     {
-        SetCurrentSkillScore(static_cast<EFreeburnSkill>(36),
-                             static_cast<f32>(liAirDistance),
-                             ExternalFieldAt<u8>(lpInfo, 0x18) != 0);
+        if (lpStuntScoreInfo->mbFlag18)
+        {
+            SetCurrentSkillScore(static_cast<EFreeburnSkill>(36), static_cast<f32>(lpStuntScoreInfo->miScore), true);
+        }
+        else
+        {
+            SetCurrentSkillScore(static_cast<EFreeburnSkill>(36), static_cast<f32>(lpStuntScoreInfo->miScore), false);
+        }
     }
 }
 
@@ -800,7 +785,7 @@ namespace BrnGameState
         {
             return -1.0f;              // flt_820037C8
         }
-        return FLT_MAX;         // flt_82020AFC (FLT_MAX -- the uncapped sentinel)
+        return rw::math::fpu::MAX_FLOAT;   // 0x82020AFC (MAX_FLOAT -- the uncapped sentinel)
     }
 
     // ------------------------------------------------------------------------
@@ -1880,9 +1865,7 @@ void ChallengeManager::UpdateRemotePlayerSuccessStatus(
 // not newer than miLastChallengeResetFrame (X360-only latch, spec section A).
 //
 // The FastBitArray<60>/<120> bit scan + set in HandleSuccessUpdateEvent is the X360 inlined
-// container iteration (GetFirstBitSet/GetNextBitSet/SetBit, complete with its CgsDev::StrStream
-// range-assert scaffolding); per spec pitfall 5 the committed container methods are called
-// directly and the assert/StrStream machinery is intentionally not reproduced (benign).
+// container iteration (Iterator / SetBit with their streamed asserts).
 // ============================================================================
 
 namespace BrnGameState
@@ -1897,7 +1880,7 @@ namespace BrnGameState
 //   * For every set bit of the event mask (FastBitArray<60> mChallengeSuccessUpdate): the
 //     network frame (event->miChallengeUpdateFrame + bit) is folded modulo the sim ring size
 //     (100 @ 50Hz, 120 @ 60Hz) and its slot is set in this player's FastBitArray<120> ring
-//     (X360 inlines GetFirstBitSet/GetNextBitSet/SetBit + the range asserts).
+//     (X360 inlines the Iterator and SetBit with their asserts).
 //   * Finally the mask's per-frequency last-second bit (bit 49 @ 50Hz, bit 59 @ 60Hz) selects
 //     the arbitration success: DONE if set, NONE otherwise.
 // ----------------------------------------------------------------------------
@@ -1910,41 +1893,58 @@ void ChallengeManager::HandleSuccessUpdateEvent(
 
     if (meChallengeManagerStatus == E_CHALLENGE_MANAGER_STATUS_RUNNING)   // X360 lwz +0xE08; cmpwi 2
     {
-        const EActiveRaceCarIndex leActiveRaceCarIndex = lpEvent->meActiveRaceCarIndex;   // X360 lwz +8
+        // DWARF BrnChallengeManager.cpp:4063..:4065.
+        GameStateModuleIO::LastSecondChallengeSuccess lChallengeSuccessUpdate;
+        GameStateModuleIO::LastSecondChallengeSuccess::Iterator lIterator;
+        EActiveRaceCarIndex leActiveRaceCarIndex;
+
+        leActiveRaceCarIndex = lpEvent->meActiveRaceCarIndex;
         CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
-                   "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 4712);     // X360 line 4712
+                   "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 4712);
         CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                   "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 4713);  // X360 line 4713
+                   "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 4713);
 
-        mabReceivedSuccessUpdates[leActiveRaceCarIndex] = true;             // X360 stb 1, +0x590 + arci
+        mabReceivedSuccessUpdates[leActiveRaceCarIndex] = true;
 
-        // Walk every set bit of the incoming last-second success mask; each maps a network
-        // frame into this player's per-frame success ring.
-        for (s32 liBit = lpEvent->mChallengeSuccessUpdate.GetFirstBitSet();
-             liBit != GameStateModuleIO::LastSecondChallengeSuccess::KI_INVALID_BIT_INDEX;
-             liBit = lpEvent->mChallengeSuccessUpdate.GetNextBitSet(liBit))
+        // Each set bit of the incoming mask is one network frame of the player's success ring.
+        lChallengeSuccessUpdate = lpEvent->mChallengeSuccessUpdate;
+        for (lIterator = lChallengeSuccessUpdate.Begin(); lIterator != lChallengeSuccessUpdate.End(); ++lIterator)
         {
-            // X360 divides by 100 (50Hz) or 120 (60Hz) and keeps the remainder.
-            const s32 liRingSize = lpTimerStatusInterface->IsSimTimerFrequency50Hz() ? 100 : 120;
-            const s32 liFrameSlot = (lpEvent->miChallengeUpdateFrame + liBit) % liRingSize;
-            maPlayerSuccessUpdateArray[leActiveRaceCarIndex].SetBit(static_cast<u32>(liFrameSlot));
+            s32 liSetIndex;   // DWARF :4084
+            if (lpTimerStatusInterface->IsSimTimerFrequency50Hz())
+            {
+                liSetIndex = (lpEvent->miChallengeUpdateFrame + lIterator.GetIndex()) % 100;
+            }
+            else
+            {
+                liSetIndex = (lpEvent->miChallengeUpdateFrame + lIterator.GetIndex()) % 120;
+            }
+            maPlayerSuccessUpdateArray[leActiveRaceCarIndex].SetBit(liSetIndex);
         }
 
-        // X360 tail: reads the sim time step directly (== IsSimTimerFrequency50Hz) and tests the
-        // matching last-second bit of the mask (1<<49 @ 50Hz, 1<<59 @ 60Hz).
-        bool lbLastSecondSuccess;
+        // The last frame of the second decides the arbitration.
         if (lpTimerStatusInterface->IsSimTimerFrequency50Hz())
         {
-            lbLastSecondSuccess = lpEvent->mChallengeSuccessUpdate.IsBitSet(49);
+            if (lChallengeSuccessUpdate.IsBitSet(49))
+            {
+                maaePlayersSuccessStatus[leActiveRaceCarIndex][miCurrentArbitrationIndex] = GameStateModuleIO::E_FREEBURN_CHALLENGE_SUCCESS_DONE;
+            }
+            else
+            {
+                maaePlayersSuccessStatus[leActiveRaceCarIndex][miCurrentArbitrationIndex] = GameStateModuleIO::E_FREEBURN_CHALLENGE_SUCCESS_NONE;
+            }
         }
         else
         {
-            lbLastSecondSuccess = lpEvent->mChallengeSuccessUpdate.IsBitSet(59);
+            if (lChallengeSuccessUpdate.IsBitSet(59))
+            {
+                maaePlayersSuccessStatus[leActiveRaceCarIndex][miCurrentArbitrationIndex] = GameStateModuleIO::E_FREEBURN_CHALLENGE_SUCCESS_DONE;
+            }
+            else
+            {
+                maaePlayersSuccessStatus[leActiveRaceCarIndex][miCurrentArbitrationIndex] = GameStateModuleIO::E_FREEBURN_CHALLENGE_SUCCESS_NONE;
+            }
         }
-
-        maaePlayersSuccessStatus[leActiveRaceCarIndex][miCurrentArbitrationIndex] =
-            lbLastSecondSuccess ? GameStateModuleIO::E_FREEBURN_CHALLENGE_SUCCESS_DONE
-                                : GameStateModuleIO::E_FREEBURN_CHALLENGE_SUCCESS_NONE;
     }
 }
 
@@ -3800,257 +3800,219 @@ void ChallengeManager::EndChallenge(EChallengeStatus leChallengeStatus,
 // lbIsOnline slot. X360 SLOT NOTE (same class of drift as UpdateRunning/PostWorldUpdate): the
 // committed caller UpdateRunning passes its "the challenge action timer expired" flag in this
 // slot, and this body uses it as that gate; the declared parameter name is kept.
+// X360-inlined into its callers (no out-of-line copy). DWARF: rw::math::fpu::Max<float> is its one call; the result is
+// "the convoy is still alive" (UpdateArbitration 0x82351BC0..0x82351BD0 negates IsConvoyTimerDone).
+bool ChallengeManager::UpdateConvoyTimer(f32 lfTimeStep)
+{
+    if (mbConvoyTimerRunning && mfConvoyTimer > 0.0f)
+    {
+        mfConvoyTimer = rw::math::fpu::Max<f32>(0.0f, mfConvoyTimer - lfTimeStep);
+    }
+    return !IsConvoyTimerDone();
+}
+
+// X360-inlined (UpdateArbitration 0x82351BA4..0x82351BBC).
+bool ChallengeManager::IsConvoyTimerDone()
+{
+    return mbConvoyTimerRunning && mfConvoyTimer <= 0.0f;
+}
+
+// X360-inlined (UpdateArbitration 0x82351C54): the timer stops, its value stays.
+void ChallengeManager::ResetConvoyTimer()
+{
+    mbConvoyTimerRunning = false;
+}
+
 void ChallengeManager::UpdateArbitration(
-    f32                                                                          lfTimeStep,
+    f32                                                                          lfSimTimerTimeStep,
     TGameActionQueue*                                                            lpActionQueue,
     const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpActiveRaceCarOutputInterface,
-    bool                                                                         lbIsOnline)
+    bool                                                                         lbChallengeFailed)
 {
-    if (lbIsOnline)
+    if (lbChallengeFailed)
     {
-        // Time is up: bounce the player back to the challenge selector and fail the challenge.
-        GameStateModuleIO::FburnChallengeShowSelectorAction lShowSelectorAction;
-        lShowSelectorAction.mChallengeID = mpCurrentChallenge->GetChallengeID();   // lwz +0xE0C; ld +0xC0
-        lpActionQueue->AddGameAction(lShowSelectorAction);  // li r5,0xA0; li r6,8
-        EndChallenge(E_CHALLENGE_STATUS_FAILURE, lpActionQueue, false);            // li r4,6; li r6,0
+        GameStateModuleIO::FburnChallengeShowSelectorAction lShowSelectorAction;   // DWARF :1240
+        lShowSelectorAction.mChallengeID = mpCurrentChallenge->GetChallengeID();
+        lpActionQueue->AddGameAction(lShowSelectorAction);
+        EndChallenge(E_CHALLENGE_STATUS_FAILURE, lpActionQueue, false);
         return;
     }
 
-    // Inlined convoy countdown (the UpdateConvoyTimer shape: no arming -- the convoy timer is
-    // armed by UpdateActionSuccess -- just the fsel clamp-at-zero decrement and the expiry test
-    // against the SAME once-loaded running flag).
-    if (mbConvoyTimerRunning && mfConvoyTimer > 0.0f)   // lbz +0xE24; lfs +0xE20
+    if (!UpdateConvoyTimer(lfSimTimerTimeStep))
     {
-        // f0 = timer - dt; fsel(-(timer-dt), 0.0, f0) clamps the countdown at 0.0.
-        const f32 lfNewConvoyTimer = mfConvoyTimer - lfTimeStep;
-        mfConvoyTimer = (lfNewConvoyTimer >= 0.0f) ? lfNewConvoyTimer : 0.0f;   // stfs +0xE20
-    }
+        GameStateModuleIO::FreeburnChallengeAction lResetAction;   // DWARF :1251
+        miCurrentChallengeAction = miCurrentArbitrationIndex;
+        lResetAction.mChallengeID                 = mpCurrentChallenge->GetChallengeID();
+        lResetAction.meEventType                  = BrnNetwork::BrnNetworkModuleIO::E_CHALLENGE_EVENT_RESET;
+        lResetAction.meChallengeStatus            = E_CHALLENGE_STATUS_ONGOING;
+        lResetAction.miActionIndex                = miCurrentChallengeAction;
+        lResetAction.mbIsHost                     = true;
+        lResetAction.miNumChallengesComplete      = -1;
+        lResetAction.miTotalNumChallenges         = -1;
+        lResetAction.mbAbortingToStartNewChallenge = false;
 
-    if (mbConvoyTimerRunning && mfConvoyTimer <= 0.0f)
-    {
-        // The convoy/meet-up window closed without the group forming: rewind the challenge to
-        // the arbitration action and tell everyone it was reset.
-        GameStateModuleIO::FreeburnChallengeAction lResetAction;
-        lResetAction.mChallengeID                  = mpCurrentChallenge->GetChallengeID();  // std sp+var_D0
-        lResetAction.meEventType                   = BrnNetwork::BrnNetworkModuleIO::E_CHALLENGE_EVENT_RESET;  // stw 3, sp+var_C8
-        lResetAction.meChallengeStatus             = E_CHALLENGE_STATUS_ONGOING;            // stw 0, sp+var_C8+4
-        lResetAction.miActionIndex                 = miCurrentArbitrationIndex;             // lwz +0xE14; stw sp+var_C0
-        lResetAction.miNumChallengesComplete       = -1;                                    // stw -1, sp+var_BC
-        lResetAction.miTotalNumChallenges          = -1;                                    // stw -1, sp+var_B8
-        lResetAction.mbIsHost                      = true;                                  // stb 1, sp+var_B4
-        lResetAction.mbAbortingToStartNewChallenge = false;                                 // stb 0, sp+var_B3
+        CGS_ASSERT_AT(lpActionQueue, "lpActionQueue", CGS_ARTIST_FILE, 1349);
+        lpActionQueue->AddGameAction(lResetAction);
 
-        miCurrentChallengeAction = miCurrentArbitrationIndex;   // stw +0xE10 (before the post)
-
-        CGS_ASSERT_AT(lpActionQueue, "lpActionQueue", CGS_ARTIST_FILE, 1349);   // :1349
-        lpActionQueue->AddGameAction(lResetAction);   // li r5,0x99; li r6,0x20
-
-        mbConvoyTimerRunning = false;                          // stb 0, +0xE24
-        ResetCurrentChallengeData(miCurrentChallengeAction);   // lwz +0xE10
+        ResetConvoyTimer();
+        ResetCurrentChallengeData(miCurrentChallengeAction);
         return;
     }
 
-    CGS_ASSERT_AT(mpCurrentChallenge, "mpCurrentChallenge", CGS_ARTIST_FILE, 1363);   // :1363
-    for (s32 liActionIndex = miCurrentArbitrationIndex;                 // lwz +0xE14
-         liActionIndex < mpCurrentChallenge->GetNumActions();           // lbz +0xD4
-         ++liActionIndex)
-    {
-        const BrnResource::ChallengeListEntryAction* lpAction = mpCurrentChallenge->GetAction(liActionIndex);
-        const BrnResource::ChallengeListEntryAction::EChallengeCoopType leCoopType = lpAction->GetCoopType();  // lbz +0x01
+    CGS_ASSERT_AT(mpCurrentChallenge, "mpCurrentChallenge", CGS_ARTIST_FILE, 1363);
 
-        switch (leCoopType)   // X360 jump table, cases 0..6 (case 5 falls to the default)
+    for (s32 liActionIndex = miCurrentArbitrationIndex; liActionIndex < mpCurrentChallenge->GetNumActions(); ++liActionIndex)
+    {
+        const BrnResource::ChallengeListEntryAction::EChallengeCoopType leCoopType = mpCurrentChallenge->GetAction(liActionIndex)->GetCoopType();
+
+        // The arms stand in the original's order (PS3 line table :1296 / :1339 / :1358 / :1418; ARTIST 0x82351D88 onwards).
+        switch (leCoopType)
         {
-            case BrnResource::ChallengeListEntryAction::E_CHALLENGE_COOP_TYPE_ONCE:   // 0
+        case BrnResource::ChallengeListEntryAction::E_CHALLENGE_COOP_TYPE_SIMULTANEOUS:
+        {
+            // Everyone has to have succeeded during the same frame of the last second.
+            if (ReceivedSuccessUpdatesFromAllPlayers())
             {
-                // Anyone succeeding is enough.
-                if (GetNumPlayerSucceeding(liActionIndex) > 0)
+                CgsContainers::FastBitArray<120> lOverallSuccessArray;   // DWARF :1296
+                s32 liIndex;                                             // DWARF :1297
+                bool lbChallengeComplete = false;                        // DWARF :1298
+
+                lOverallSuccessArray.Construct();
+                lOverallSuccessArray.SetAll();
+                for (liIndex = 0; liIndex < KI_MAX_CHALLENGE_PLAYERS; ++liIndex)
                 {
-                    if (UpdateArbitrationSuccess(liActionIndex, lpActionQueue))
+                    if (mabPlayerStartedChallenge[liIndex])
                     {
-                        return;
+                        lOverallSuccessArray.SetAnd(lOverallSuccessArray, maPlayerSuccessUpdateArray[liIndex]);
                     }
                 }
-                break;
-            }
 
-            case BrnResource::ChallengeListEntryAction::E_CHALLENGE_COOP_TYPE_INDIVIDUAL:               // 1
-            case BrnResource::ChallengeListEntryAction::E_CHALLENGE_COOP_TYPE_INDIVIDUAL_ACCUMULATION:  // 2
-            {
-                // Everyone in the challenge has to be succeeding, and the per-action success
-                // update must not already have gone out.
-                const s32 liNumPlayerSucceeding = GetNumPlayerSucceeding(liActionIndex);
-                CGS_ASSERT_AT(mpCurrentChallenge, "mpCurrentChallenge", CGS_ARTIST_FILE, 1508);   // :1508
-                if (liNumPlayerSucceeding == mpCurrentChallenge->GetNumPlayers() &&   // lbz +0xD3 & 0xF
-                    !mabIndividualActionsSuccessUpdateSent[liActionIndex])            // lbz +0xFDA
+                if (!lOverallSuccessArray.IsZero())
                 {
-                    if (UpdateArbitrationSuccess(liActionIndex, lpActionQueue))
-                    {
-                        return;
-                    }
-                }
-                break;
-            }
-
-            case BrnResource::ChallengeListEntryAction::E_CHALLENGE_COOP_TYPE_SIMULTANEOUS:   // 3
-            {
-                // Everyone has reported in this frame: intersect the per-player success windows
-                // and accept the action if there is any frame where every participant succeeded
-                // at the same time.
-                if (!ReceivedSuccessUpdatesFromAllPlayers())
-                {
-                    break;
+                    lbChallengeComplete = UpdateArbitrationSuccess(liActionIndex, lpActionQueue);
                 }
 
-                // 0x82351D9C `mr r3, r24` re-seeds the accepted flag with r24 == 0 once the
-                // gate has passed, so an empty intersection keeps scanning the later actions
-                // this frame rather than returning.
-                bool lbArbitrationAccepted = false;
-
-                // X360 keeps the intersection in two stack qwords: cleared, then bits 0..119 set
-                // (the FastBitArray<120> SetAll), then ANDed with each participant's window.
-                CgsContainers::FastBitArray<120> lCommonSuccessWindow;
-                lCommonSuccessWindow.UnSetAll();
-                lCommonSuccessWindow.SetAll();
-                for (s32 liPlayer = 0; liPlayer < KI_MAX_CHALLENGE_PLAYERS; ++liPlayer)
+                for (liIndex = 0; liIndex < KI_MAX_CHALLENGE_PLAYERS; ++liIndex)
                 {
-                    if (mabPlayerStartedChallenge[liPlayer])   // lbz +0x598
+                    mabReceivedSuccessUpdates[liIndex] = false;
+                }
+
+                if (lbChallengeComplete)
+                {
+                    return;
+                }
+            }
+            break;
+        }
+
+        case BrnResource::ChallengeListEntryAction::E_CHALLENGE_COOP_TYPE_ONCE:
+        {
+            s32 liNumPlayersSucceeding = GetNumPlayerSucceeding(liActionIndex);   // DWARF :1339
+            if (liNumPlayersSucceeding > 0)
+            {
+                if (UpdateArbitrationSuccess(liActionIndex, lpActionQueue))
+                {
+                    return;
+                }
+            }
+            break;
+        }
+
+        case BrnResource::ChallengeListEntryAction::E_CHALLENGE_COOP_TYPE_CUMULATIVE:
+        {
+            s32 liNumPlayersContributing;                    // DWARF :1358
+            ::EActiveRaceCarIndex leActiveRaceCarIndex;      // DWARF :1359
+            EChallengeStatus leActionStatus;                 // DWARF :1360
+
+            CGS_ASSERT_AT(liActionIndex < BrnResource::ChallengeListEntry::KI_MAX_ACTIONS_PER_CHALLENGE,
+                          "liActionIndex < BrnResource::ChallengeListEntry::KI_MAX_ACTIONS_PER_CHALLENGE", CGS_ARTIST_FILE, 1449);
+            for (leActiveRaceCarIndex = ::E_ACTIVE_RACE_CAR_INDEX_0; leActiveRaceCarIndex < ::E_ACTIVE_RACE_CAR_INDEX_COUNT; leActiveRaceCarIndex++)
+            {
+                mafCumulativeActionScores[liActionIndex] += maafCurrentActionsScores[leActiveRaceCarIndex][liActionIndex];
+                maafCurrentActionsScores[leActiveRaceCarIndex][liActionIndex] = 0.0f;
+            }
+
+            liNumPlayersContributing = GetNumPlayersContributing(liActionIndex);
+            CGS_ASSERT_AT(mpCurrentChallenge, "mpCurrentChallenge", CGS_ARTIST_FILE, 1464);
+            if (liNumPlayersContributing == mpCurrentChallenge->GetNumPlayers())
+            {
+                leActionStatus = UpdateAction(liActionIndex, mpCurrentChallenge->GetAction(liActionIndex), lfSimTimerTimeStep,
+                                              lpActiveRaceCarOutputInterface, true);
+                if (leActionStatus == E_CHALLENGE_STATUS_SUCCESS)
+                {
+                    for (::EActiveRaceCarIndex leActiveRaceCarIndex = ::E_ACTIVE_RACE_CAR_INDEX_0;   // DWARF :1395
+                         leActiveRaceCarIndex < ::E_ACTIVE_RACE_CAR_INDEX_COUNT; leActiveRaceCarIndex++)
                     {
-                        // Per-field AND of maPlayerSuccessUpdateArray[liPlayer] into the
-                        // intersection, expressed through the container's public bit API.
-                        for (u32 luBit = 0; luBit < lCommonSuccessWindow.GetCapacity(); ++luBit)
+                        if (mabPlayerStartedChallenge[leActiveRaceCarIndex])
                         {
-                            if (!maPlayerSuccessUpdateArray[liPlayer].IsBitSet(luBit))
-                            {
-                                lCommonSuccessWindow.UnSetBit(luBit);
-                            }
+                            maaePlayersSuccessStatus[leActiveRaceCarIndex][liActionIndex] = GameStateModuleIO::E_FREEBURN_CHALLENGE_SUCCESS_DONE;
+                        }
+                    }
+
+                    if (UpdateArbitrationSuccess(liActionIndex, lpActionQueue))
+                    {
+                        return;
+                    }
+                }
+            }
+            break;
+        }
+
+        case BrnResource::ChallengeListEntryAction::E_CHALLENGE_COOP_TYPE_INDIVIDUAL:
+        case BrnResource::ChallengeListEntryAction::E_CHALLENGE_COOP_TYPE_INDIVIDUAL_ACCUMULATION:
+        {
+            s32 liNumPlayersSucceeding = GetNumPlayerSucceeding(liActionIndex);   // DWARF :1418
+            CGS_ASSERT_AT(mpCurrentChallenge, "mpCurrentChallenge", CGS_ARTIST_FILE, 1508);
+            if (liNumPlayersSucceeding == mpCurrentChallenge->GetNumPlayers() && !mabIndividualActionsSuccessUpdateSent[liActionIndex])
+            {
+                if (UpdateArbitrationSuccess(liActionIndex, lpActionQueue))
+                {
+                    return;
+                }
+            }
+            break;
+        }
+
+        case BrnResource::ChallengeListEntryAction::E_CHALLENGE_COOP_TYPE_COUNT:
+        {
+            // X360 only: the players' scores have to be the ranks 1..n, each used once.
+            const s32 liNumPlayersContributing = GetNumPlayersContributing(liActionIndex);
+            CGS_ASSERT_AT(mpCurrentChallenge, "mpCurrentChallenge", CGS_ARTIST_FILE, 1529);
+            if (liNumPlayersContributing == mpCurrentChallenge->GetNumPlayers())
+            {
+                CgsContainers::BitArray<8> lRanksUsed;
+                lRanksUsed.UnSetAll();
+
+                for (::EActiveRaceCarIndex leActiveRaceCarIndex = ::E_ACTIVE_RACE_CAR_INDEX_0;
+                     leActiveRaceCarIndex < ::E_ACTIVE_RACE_CAR_INDEX_COUNT; leActiveRaceCarIndex++)
+                {
+                    if (mabPlayerStartedChallenge[leActiveRaceCarIndex])
+                    {
+                        const s32 liScore = static_cast<s32>(maafCumulativeContributions[leActiveRaceCarIndex][liActionIndex]) - 1;
+                        CGS_ASSERT_AT(liScore >= ::E_ACTIVE_RACE_CAR_INDEX_0, "liScore >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 1545);
+                        CGS_ASSERT_AT(liScore < ::E_ACTIVE_RACE_CAR_INDEX_COUNT, "liScore < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 1546);
+                        lRanksUsed.SetBit(liScore);
+                    }
+                }
+
+                if (lRanksUsed.GetFirstZeroBit() >= mpCurrentChallenge->GetNumPlayers() ||
+                    lRanksUsed.GetFirstZeroBit() == CgsContainers::BitArray<8>::KI_INVALID_BITINDEX)
+                {
+                    if (!mabIndividualActionsSuccessUpdateSent[liActionIndex])
+                    {
+                        if (UpdateArbitrationSuccess(liActionIndex, lpActionQueue))
+                        {
+                            return;
                         }
                     }
                 }
-
-                // X360 tests the two fields for "all zero"; a surviving bit accepts the action.
-                if (lCommonSuccessWindow.GetFirstBitSet() !=
-                    CgsContainers::FastBitArray<120>::KI_INVALID_BIT_INDEX)
-                {
-                    lbArbitrationAccepted = UpdateArbitrationSuccess(liActionIndex, lpActionQueue);
-                }
-
-                // Start the next reporting round regardless (stb 0 over the 8-byte run @+0x590).
-                for (s32 liPlayer = 0; liPlayer < KI_MAX_CHALLENGE_PLAYERS; ++liPlayer)
-                {
-                    mabReceivedSuccessUpdates[liPlayer] = false;
-                }
-
-                if (lbArbitrationAccepted)
-                {
-                    return;
-                }
-                break;
             }
+            break;
+        }
 
-            case BrnResource::ChallengeListEntryAction::E_CHALLENGE_COOP_TYPE_CUMULATIVE:   // 4
-            {
-                CGS_ASSERT_AT(liActionIndex < BrnResource::ChallengeListEntry::KI_MAX_ACTIONS_PER_CHALLENGE,
-                           "liActionIndex < BrnResource::ChallengeListEntry::KI_MAX_ACTIONS_PER_CHALLENGE", CGS_ARTIST_FILE, 3008);   // :1449
-
-                // Fold this frame's per-player scores into the cumulative total and clear them.
-                for (::EActiveRaceCarIndex lePlayer = ::E_ACTIVE_RACE_CAR_INDEX_0;
-                     static_cast<s32>(lePlayer) < ::E_ACTIVE_RACE_CAR_INDEX_COUNT;
-                     lePlayer++)
-                {
-                    mafCumulativeActionScores[liActionIndex] += maafCurrentActionsScores[lePlayer][liActionIndex];
-                    maafCurrentActionsScores[lePlayer][liActionIndex] = 0.0f;
-                }
-
-                const s32 liNumPlayersContributing = GetNumPlayersContributing(liActionIndex);
-                CGS_ASSERT_AT(mpCurrentChallenge, "mpCurrentChallenge", CGS_ARTIST_FILE, 1464);   // :1464
-                if (liNumPlayersContributing != mpCurrentChallenge->GetNumPlayers())   // lbz +0xD3 & 0xF
-                {
-                    break;
-                }
-
-                // Re-run the action against the pooled total; only a SUCCESS accepts it.
-                if (UpdateAction(liActionIndex, mpCurrentChallenge->GetAction(liActionIndex), lfTimeStep,
-                                 lpActiveRaceCarOutputInterface, true) != E_CHALLENGE_STATUS_SUCCESS)
-                {
-                    break;
-                }
-
-                for (::EActiveRaceCarIndex lePlayer = ::E_ACTIVE_RACE_CAR_INDEX_0;
-                     static_cast<s32>(lePlayer) < ::E_ACTIVE_RACE_CAR_INDEX_COUNT;
-                     lePlayer++)
-                {
-                    if (mabPlayerStartedChallenge[lePlayer])
-                    {
-                        maaePlayersSuccessStatus[lePlayer][liActionIndex] =
-                            GameStateModuleIO::E_FREEBURN_CHALLENGE_SUCCESS_DONE;   // stw 3
-                    }
-                }
-
-                if (UpdateArbitrationSuccess(liActionIndex, lpActionQueue))
-                {
-                    return;
-                }
-                break;
-            }
-
-            case BrnResource::ChallengeListEntryAction::E_CHALLENGE_COOP_TYPE_COUNT:   // 6 (a real X360 co-op type)
-            {
-                // Ranked co-op: every participant's cumulative contribution is a 1-based rank.
-                // The action is accepted once the used ranks form a gap-free run covering all
-                // participants (the find-first-CLEAR-bit scan over the rank scratch).
-                const s32 liNumPlayersContributing = GetNumPlayersContributing(liActionIndex);
-                CGS_ASSERT_AT(mpCurrentChallenge, "mpCurrentChallenge", CGS_ARTIST_FILE, 1529);   // :1529
-                if (liNumPlayersContributing != mpCurrentChallenge->GetNumPlayers())   // lbz +0xD3 & 0xF
-                {
-                    break;
-                }
-
-                CgsContainers::BitArray<8> lRanksUsed;
-                lRanksUsed.UnSetAll();   // std 0, sp+var_100
-                for (::EActiveRaceCarIndex lePlayer = ::E_ACTIVE_RACE_CAR_INDEX_0;
-                     static_cast<s32>(lePlayer) < ::E_ACTIVE_RACE_CAR_INDEX_COUNT;
-                     lePlayer++)
-                {
-                    if (mabPlayerStartedChallenge[lePlayer])
-                    {
-                        // fctiwz/stfiwx == the float->s32 truncation of the banked contribution.
-                        const s32 liScore =
-                            static_cast<s32>(maafCumulativeContributions[lePlayer][liActionIndex]) - 1;
-                        CGS_ASSERT(liScore >= ::E_ACTIVE_RACE_CAR_INDEX_0,
-                                   "liScore >= E_ACTIVE_RACE_CAR_INDEX_0");     // :1545
-                        CGS_ASSERT(liScore < ::E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                                   "liScore < E_ACTIVE_RACE_CAR_INDEX_COUNT");  // :1546
-                        // Inlined BitArray<8>::SetBit ("Index: N, Number of bits: 8" blob
-                        // @CgsBitArray.h:222 is that container's own range assert).
-                        lRanksUsed.SetBit(static_cast<u32>(liScore));
-                    }
-                }
-
-                // X360 inlines the find-first-clear-bit scan TWICE (once per side of the &&).
-                if (lRanksUsed.GetFirstZeroBit() < mpCurrentChallenge->GetNumPlayers() &&
-                    lRanksUsed.GetFirstZeroBit() != CgsContainers::BitArray<8>::KI_INVALID_BITINDEX)
-                {
-                    break;
-                }
-
-                if (mabIndividualActionsSuccessUpdateSent[liActionIndex])   // lbz +0xFDA
-                {
-                    break;
-                }
-
-                if (UpdateArbitrationSuccess(liActionIndex, lpActionQueue))
-                {
-                    return;
-                }
-                break;
-            }
-
-            default:
-            {
-                CGS_FAIL_STREAM_AT("Can't deal with challenges coop type: " << static_cast<s32>(leCoopType) << "\n",
-                                   CGS_ARTIST_FILE, 1568);
-                break;
-            }
+        default:
+            CGS_FAIL_STREAM_AT("Can't deal with challenges coop type: " << static_cast<s32>(leCoopType) << "\n", CGS_ARTIST_FILE, 1568);
+            break;
         }
     }
 }
@@ -4531,7 +4493,7 @@ bool ChallengeManager::IsSkillScoreCurrentlySuccessful(f32 lfScore,
         if (lfScore <= static_cast<f32>(lpAction->GetTargetValue(liTargetValueIndex)) ||
             ((lpAction->GetCoopType() == Action::E_CHALLENGE_COOP_TYPE_CUMULATIVE ||
               lpAction->GetCoopType() == Action::E_CHALLENGE_COOP_TYPE_AVERAGE) &&
-             lfScore < FLT_MAX &&   // X360 flt_82020AFC
+             lfScore < rw::math::fpu::MAX_FLOAT &&   // 0x82020AFC, the unit's own word (rwmath constants.h:43)
              !lbIsCumulativeArbitration))
         {
             return true;
@@ -5035,7 +4997,7 @@ namespace BrnGameState
 // ----------------------------------------------------------------------------
 void ChallengeManager::PostWorldUpdate(
     const VehicleManagerOutputInterface::RaceCarCrashEventQueue* lpRaceCarCrashEventQueue,
-    const void*                                                  lpStuntScoreInfo,
+    const GameStateModuleIO::StuntScoreInfo*                     lpStuntScoreInfo,
     const CgsSystem::TimerStatusInterface*                       lpTimerStatusInterface)
 {
     if (meChallengeManagerStatus != E_CHALLENGE_MANAGER_STATUS_RUNNING)   // X360 lwz 0xE08, cmpwi 2
@@ -5177,358 +5139,6 @@ void ChallengeManager::ProcessEvent(GameStateModuleIO::EGameEventType leEventTyp
     switch (leEventType)
     {
         // --------------------------------------------------------------------
-        case GameStateModuleIO::E_EVENT_POWER_PARK_RESULT:            // == raw 54
-        {
-            const GameStateModuleIO::PowerParkResultEvent* lpPowerParkResultEvent =
-                reinterpret_cast<const GameStateModuleIO::PowerParkResultEvent*>(lpEvent);
-
-            if (lpPowerParkResultEvent->meOutcome == 1)               // E_PPO_SUCCESS
-            {
-                if (lpPowerParkResultEvent->miOtherPlayersInvolved >= 2)
-                {
-                    SetCurrentSkillScore(E_FREEBURN_SKILL_PLAYER_POWER_PARKING,
-                                         static_cast<f32>(lpPowerParkResultEvent->miOverallRating), false);
-                }
-                else
-                {
-                    SetCurrentSkillScore(E_FREEBURN_SKILL_TRAFFIC_POWER_PARKING,
-                                         static_cast<f32>(lpPowerParkResultEvent->miOverallRating), false);
-                }
-            }
-            break;
-        }
-
-        // --------------------------------------------------------------------
-        case GameStateModuleIO::E_EVENT_BOOST_TIME_COMPLETE:          // == raw 55
-        {
-            const GameStateModuleIO::BoostTimeCompleteEvent* lpBoostTimeComplete =
-                reinterpret_cast<const GameStateModuleIO::BoostTimeCompleteEvent*>(lpEvent);
-
-            CGS_ASSERT_AT(lpBoostTimeComplete, "lpBoostTimeComplete", CGS_ARTIST_FILE, 5816);   // BrnChallengeManager.cpp:5816
-
-            SetCurrentSkillScore(E_FREEBURN_SKILL_BOOST_TIME, lpBoostTimeComplete->mfTimeSpentBoosting, true);
-            break;
-        }
-
-        // --------------------------------------------------------------------
-        case GameStateModuleIO::E_EVENT_NEAR_MISS:                    // == raw 65
-        {
-            const GameStateModuleIO::NearMissEvent* lpNearMissEvent =
-                reinterpret_cast<const GameStateModuleIO::NearMissEvent*>(lpEvent);
-
-            CGS_ASSERT_AT(lpNearMissEvent, "lpNearMissEvent", CGS_ARTIST_FILE, 5443);           // :5443
-
-            SetCurrentSkillScore(E_FREEBURN_SKILL_NEAR_MISS,
-                                 static_cast<f32>(lpNearMissEvent->miCount), false);
-            break;
-        }
-
-        // --------------------------------------------------------------------
-        case GameStateModuleIO::E_EVENT_NEAR_MISS_CHAIN_COMPLETED:    // == raw 66
-        {
-            const GameStateModuleIO::NearMissChainCompleteEvent* lpNearMissCompleteEvent =
-                reinterpret_cast<const GameStateModuleIO::NearMissChainCompleteEvent*>(lpEvent);
-
-            CGS_ASSERT_AT(lpNearMissCompleteEvent, "lpNearMissCompleteEvent", CGS_ARTIST_FILE, 5454);   // :5454
-
-            SetCurrentSkillScore(E_FREEBURN_SKILL_NEAR_MISS,
-                                 static_cast<f32>(lpNearMissCompleteEvent->miCount), true);
-            break;
-        }
-
-        // --------------------------------------------------------------------
-        case GameStateModuleIO::E_EVENT_DRIFTING:                     // == raw 67
-        {
-            const GameStateModuleIO::DriftingEvent* lpDriftEvent =
-                reinterpret_cast<const GameStateModuleIO::DriftingEvent*>(lpEvent);
-
-            CGS_ASSERT_AT(lpDriftEvent, "lpDriftEvent", CGS_ARTIST_FILE, 5432);                 // :5432
-
-            SetCurrentSkillScore(E_FREEBURN_SKILL_DRIFT, lpDriftEvent->mfDistance, false);
-            break;
-        }
-
-        // --------------------------------------------------------------------
-        case GameStateModuleIO::E_EVENT_ONCOMING:                     // == raw 70
-        {
-            const GameStateModuleIO::OncomingEvent* lpOncomingEvent =
-                reinterpret_cast<const GameStateModuleIO::OncomingEvent*>(lpEvent);
-
-            SetCurrentSkillScore(E_FREEBURN_SKILL_ONCOMING, lpOncomingEvent->mfDistance, false);
-            break;
-        }
-
-        // --------------------------------------------------------------------
-        case GameStateModuleIO::E_EVENT_ONCOMING_COMPLETED:           // == raw 71
-        {
-            const GameStateModuleIO::OncomingCompletedEvent* lpOncomingCompletedEvent =
-                reinterpret_cast<const GameStateModuleIO::OncomingCompletedEvent*>(lpEvent);
-
-            SetCurrentSkillScore(E_FREEBURN_SKILL_ONCOMING, lpOncomingCompletedEvent->mfDistance, true);
-            break;
-        }
-
-        // --------------------------------------------------------------------
-        case GameStateModuleIO::E_EVENT_COMPLETED_STUNT:              // == raw 119
-        {
-            const GameStateModuleIO::CompletedStuntEvent* lpCompletedStuntEvent =
-                reinterpret_cast<const GameStateModuleIO::CompletedStuntEvent*>(lpEvent);
-
-            CGS_ASSERT_AT(lpCompletedStuntEvent, "lpCompletedStuntEvent", CGS_ARTIST_FILE, 5635);   // :5635
-
-            // Drift: either of the two drift bits scores the completed drift distance.
-            if ((lpCompletedStuntEvent->muStuntActionComplete & 0x40) == 0x40 ||
-                (lpCompletedStuntEvent->muStuntActionComplete & 0x80) == 0x80)
-            {
-                SetCurrentSkillScore(E_FREEBURN_SKILL_DRIFT,
-                                     lpCompletedStuntEvent->mfCompletedDriftDistance, true);
-            }
-
-            // Landing: a 1.0f/0.0f score, mirrored onto the reverse twin when in reverse.
-            if ((lpCompletedStuntEvent->muStuntActionComplete & 0x10) == 0x10)
-            {
-                const f32 lfLandingScore = lpCompletedStuntEvent->mbSuccessfulLanding ? 1.0f : 0.0f;
-                SetCurrentSkillScore(E_FREEBURN_SKILL_SUCCESSFUL_LANDING, lfLandingScore, true);
-                if (lpCompletedStuntEvent->mbInReverse)
-                {
-                    SetCurrentSkillScore(E_FREEBURN_SKILL_SUCCESSFUL_LANDING_REVERSE, lfLandingScore, true);
-                }
-            }
-
-            if ((lpCompletedStuntEvent->muStuntActionComplete & 1) == 1)
-            {
-                SetCurrentSkillScore(E_FREEBURN_SKILL_BARREL_ROLL,
-                                     static_cast<f32>(lpCompletedStuntEvent->miCompletedBarrelRolls), true);
-                if (lpCompletedStuntEvent->mbInReverse)
-                {
-                    SetCurrentSkillScore(E_FREEBURN_SKILL_BARREL_ROLL_REVERSE,
-                                         static_cast<f32>(lpCompletedStuntEvent->miCompletedBarrelRolls), true);
-                }
-            }
-
-            if ((lpCompletedStuntEvent->muStuntActionComplete & 2) == 2)
-            {
-                SetCurrentSkillScore(E_FREEBURN_SKILL_FLATSPIN,
-                                     lpCompletedStuntEvent->mfCompletedAirSpinAngle * 57.29578f, true);
-                if (lpCompletedStuntEvent->mbInReverse)
-                {
-                    SetCurrentSkillScore(E_FREEBURN_SKILL_FLATSPIN_REVERSE,
-                                         lpCompletedStuntEvent->mfCompletedAirSpinAngle * 57.29578f, true);
-                }
-            }
-
-            if ((lpCompletedStuntEvent->muStuntActionComplete & 0x800) == 0x800)
-            {
-                // X360-drift skill 37 (unnamed enumerator; attested numeric id).
-                SetCurrentSkillScore(static_cast<EFreeburnSkill>(37),
-                                     static_cast<f32>(lpCompletedStuntEvent->miCompletedSkill37Count), true);
-            }
-
-            if ((lpCompletedStuntEvent->muStuntActionComplete & 0x100) == 0x100)
-            {
-                SetCurrentSkillScore(E_FREEBURN_SKILL_AIR, lpCompletedStuntEvent->mfCompletedAirTime, true);
-            }
-
-            if ((lpCompletedStuntEvent->muStuntActionComplete & 0x200) == 0x200)
-            {
-                SetCurrentSkillScore(E_FREEBURN_SKILL_AIR_DISTANCE,
-                                     lpCompletedStuntEvent->mfCompletedAirDistance, true);
-            }
-
-            if ((lpCompletedStuntEvent->muStuntActionComplete & 0x400) == 0x400)
-            {
-                // Stunt-run slot: find the challenge's (X360-drift) type-23 action; its
-                // GetTargetValue(1) is the 1-BASED stunt-run slot K, so the event arrays read [K-1].
-                if (mpCurrentChallenge != NULL)
-                {
-                    s32 liStuntRunAction = -1;
-                    for (s32 liActionIndex = 0;
-                         liActionIndex < mpCurrentChallenge->GetNumActions();
-                         ++liActionIndex)
-                    {
-                        if (static_cast<s32>(mpCurrentChallenge->GetAction(liActionIndex)->GetActionType()) == 23)
-                        {
-                            liStuntRunAction = liActionIndex;
-                        }
-                    }
-
-                    if (liStuntRunAction >= 0)
-                    {
-                        const s32 liStuntRunSlot =
-                            mpCurrentChallenge->GetAction(liStuntRunAction)->GetTargetValue(1);
-                        if (lpCompletedStuntEvent->mabStuntRunScored[liStuntRunSlot - 1])
-                        {
-                            // X360-drift skill 20 (unnamed enumerator; attested numeric id).
-                            SetCurrentSkillScore(static_cast<EFreeburnSkill>(20),
-                                                 lpCompletedStuntEvent->mafStuntRunScores[liStuntRunSlot - 1], true);
-                        }
-                    }
-                }
-
-                if (lpCompletedStuntEvent->mbStuntRunEnded)
-                {
-                    // X360-drift skill 19 (unnamed enumerator; attested numeric id).
-                    SetCurrentSkillScore(static_cast<EFreeburnSkill>(19), 0.0f, true);
-                }
-            }
-            break;
-        }
-
-        // --------------------------------------------------------------------
-        case GameStateModuleIO::E_EVENT_INPROGRESS_STUNT:             // == raw 120
-        {
-            const GameStateModuleIO::InProgressStuntEvent* lpInProgressStuntEvent =
-                reinterpret_cast<const GameStateModuleIO::InProgressStuntEvent*>(lpEvent);
-
-            CGS_ASSERT_AT(lpInProgressStuntEvent, "lpInProgressStuntEvent", CGS_ARTIST_FILE, 5466);   // :5466
-
-            if ((lpInProgressStuntEvent->muStuntActionInProgress & 1) == 1)
-            {
-                // Radians -> degrees -> whole rolls (the X360 inlines floor() as the
-                // magic-constant fsel/round-and-adjust sequence).
-                const f32 lfWholeBarrelRolls = static_cast<f32>(std::floor(
-                    lpInProgressStuntEvent->mfInProgressBarrelRollAngle * 57.29578f * 0.0027777778f + 0.5f));
-
-                SetCurrentSkillScore(E_FREEBURN_SKILL_BARREL_ROLL, lfWholeBarrelRolls, false);
-                if (lpInProgressStuntEvent->mbInReverse)
-                {
-                    SetCurrentSkillScore(E_FREEBURN_SKILL_BARREL_ROLL_REVERSE, lfWholeBarrelRolls, false);
-                }
-            }
-
-            if ((lpInProgressStuntEvent->muStuntActionInProgress & 2) == 2)
-            {
-                SetCurrentSkillScore(E_FREEBURN_SKILL_FLATSPIN,
-                                     lpInProgressStuntEvent->mfInProgressAirSpinAngle * 57.29578f, false);
-                if (lpInProgressStuntEvent->mbInReverse)
-                {
-                    SetCurrentSkillScore(E_FREEBURN_SKILL_FLATSPIN_REVERSE,
-                                         lpInProgressStuntEvent->mfInProgressAirSpinAngle * 57.29578f, false);
-                }
-            }
-
-            if ((lpInProgressStuntEvent->muStuntActionInProgress & 0x20) == 0x20)
-            {
-                SetCurrentSkillScore(E_FREEBURN_SKILL_AIR, lpInProgressStuntEvent->mfTimeInAir, false);
-            }
-
-            if ((lpInProgressStuntEvent->muStuntActionInProgress & 0x40) == 0x40)
-            {
-                SetCurrentSkillScore(E_FREEBURN_SKILL_AIR_DISTANCE,
-                                     lpInProgressStuntEvent->mfDistanceInAir, false);
-            }
-
-            if ((lpInProgressStuntEvent->muStuntActionInProgress & 0x80) != 0x80)
-            {
-                break;
-            }
-            if (mpCurrentChallenge == NULL)
-            {
-                break;
-            }
-            if (meChallengeManagerStatus != E_CHALLENGE_MANAGER_STATUS_RUNNING)
-            {
-                break;
-            }
-
-            // Locate the challenge's convoy (X360-drift type 22) and stunt-run (type 23) actions.
-            s32 liConvoyAction   = -1;
-            s32 liStuntRunAction = -1;
-            for (s32 liActionIndex = 0;
-                 liActionIndex < mpCurrentChallenge->GetNumActions();
-                 ++liActionIndex)
-            {
-                if (static_cast<s32>(mpCurrentChallenge->GetAction(liActionIndex)->GetActionType()) == 22)
-                {
-                    liConvoyAction = liActionIndex;
-                }
-                if (static_cast<s32>(mpCurrentChallenge->GetAction(liActionIndex)->GetActionType()) == 23)
-                {
-                    liStuntRunAction = liActionIndex;
-                }
-            }
-
-            if (liConvoyAction >= 0)
-            {
-                // Which challenge player is currently banking the longest convoy?
-                s32                 liLongestConvoy       = 0;
-                ::EActiveRaceCarIndex leLongestConvoyPlayer = ::E_ACTIVE_RACE_CAR_INDEX_INVALID;
-                for (::EActiveRaceCarIndex lePlayer = ::E_ACTIVE_RACE_CAR_INDEX_0;
-                     lePlayer < ::E_ACTIVE_RACE_CAR_INDEX_COUNT; lePlayer++)
-                {
-                    if (mabPlayerStartedChallenge[lePlayer])
-                    {
-                        const f32 lfContribution = maafCumulativeContributions[lePlayer][liConvoyAction];
-                        if (lfContribution > static_cast<f32>(liLongestConvoy))
-                        {
-                            leLongestConvoyPlayer = lePlayer;
-                            liLongestConvoy       = static_cast<s32>(lfContribution);
-                        }
-                    }
-                }
-
-                bool lbLocalConvoyIsLongest =
-                    lpInProgressStuntEvent->miConvoyMemberCount > liLongestConvoy;
-                if (lpInProgressStuntEvent->miConvoyMemberCount == liLongestConvoy)
-                {
-                    CGS_ASSERT(lpInProgressStuntEvent->miConvoyMemberCount > 0,
-                               "Trying to score a zero length convoy\n");                        // :5571
-                    CGS_ASSERT(leLongestConvoyPlayer != ::E_ACTIVE_RACE_CAR_INDEX_INVALID,
-                               "The longest convoy doesn't have any cars in it!\n");             // :5572
-
-                    // Tie-break: the convoy's tail car decides who owns the run.
-                    lbLocalConvoyIsLongest =
-                        lpInProgressStuntEvent->maConvoyMemberARCIs[lpInProgressStuntEvent->miConvoyMemberCount - 1]
-                            == static_cast<s32>(leLongestConvoyPlayer);
-                }
-
-                if (lbLocalConvoyIsLongest)
-                {
-                    // Walk the convoy front-to-back to the local player, skipping (by counting
-                    // down) any member that is not in the challenge.
-                    s32 liPlayerPosition = 0;
-                    for (s32 liMember = 0; liMember < lpInProgressStuntEvent->miConvoyMemberCount; ++liMember)
-                    {
-                        const s32 liMemberARCI = lpInProgressStuntEvent->maConvoyMemberARCIs[liMember];
-                        if (!mabPlayerStartedChallenge[liMemberARCI])
-                        {
-                            --liPlayerPosition;
-                        }
-                        if (static_cast<s32>(mpGameStateModule->GetPlayerActiveRaceCarIndex()) == liMemberARCI)
-                        {
-                            break;
-                        }
-                        ++liPlayerPosition;
-                    }
-
-                    CGS_ASSERT_STREAM_AT(liPlayerPosition >= 0,
-                                         "Player in longest convoy but has an invalid position" << liPlayerPosition << "\n",
-                                         CGS_ARTIST_FILE, 5607);
-
-                    // X360-drift skill 19 (unnamed enumerator; attested numeric id).
-                    SetCurrentSkillScore(static_cast<EFreeburnSkill>(19),
-                                         static_cast<f32>(liPlayerPosition + 1), false);
-                }
-            }
-
-            if (liStuntRunAction < 0)
-            {
-                break;
-            }
-
-            {
-                const s32 liStuntRunSlot = mpCurrentChallenge->GetAction(liStuntRunAction)->GetTargetValue(1);
-                const f32 lfStuntRunScore = lpInProgressStuntEvent->mafStuntRunScores[liStuntRunSlot - 1];
-                if (lfStuntRunScore > 0.0f)
-                {
-                    // X360-drift skill 20 (unnamed enumerator; attested numeric id).
-                    SetCurrentSkillScore(static_cast<EFreeburnSkill>(20), lfStuntRunScore, false);
-                }
-            }
-            break;
-        }
-
-        // --------------------------------------------------------------------
         case GameStateModuleIO::E_EVENT_FREEBURN_CHALLENGE_ACTION_SUCCESS:   // == raw 165
         {
             const GameStateModuleIO::FreeburnChallengeActionSuccessEvent* lpActionSuccessEvent =
@@ -5558,17 +5168,10 @@ void ChallengeManager::ProcessEvent(GameStateModuleIO::EGameEventType leEventTyp
                 // Advance the arbitration cursor past the action that just succeeded, clamping
                 // both cursors to the last action slot.
                 miCurrentArbitrationIndex = lpActionSuccessEvent->miActionIndex + 1;
-                if (miCurrentArbitrationIndex >= mpCurrentChallenge->GetNumActions() - 1)
-                {
-                    miCurrentArbitrationIndex = mpCurrentChallenge->GetNumActions() - 1;
-                }
+                miCurrentArbitrationIndex = rw::core::stdc::Min(miCurrentArbitrationIndex, mpCurrentChallenge->GetNumActions() - 1);
                 if (miCurrentArbitrationIndex >= miCurrentChallengeAction)
                 {
-                    miCurrentChallengeAction = miCurrentArbitrationIndex;
-                    if (miCurrentChallengeAction >= mpCurrentChallenge->GetNumActions() - 1)
-                    {
-                        miCurrentChallengeAction = mpCurrentChallenge->GetNumActions() - 1;
-                    }
+                    miCurrentChallengeAction = rw::core::stdc::Min(miCurrentArbitrationIndex, mpCurrentChallenge->GetNumActions() - 1);
                 }
             }
 
@@ -5636,6 +5239,354 @@ void ChallengeManager::ProcessEvent(GameStateModuleIO::EGameEventType leEventTyp
         }
 
         // --------------------------------------------------------------------
+        case GameStateModuleIO::E_EVENT_ONCOMING:                     // == raw 70
+        {
+            const GameStateModuleIO::OncomingEvent* lpOncomingEvent =
+                reinterpret_cast<const GameStateModuleIO::OncomingEvent*>(lpEvent);
+
+            SetCurrentSkillScore(E_FREEBURN_SKILL_ONCOMING, lpOncomingEvent->mfDistance, false);
+            break;
+        }
+
+        // --------------------------------------------------------------------
+        case GameStateModuleIO::E_EVENT_ONCOMING_COMPLETED:           // == raw 71
+        {
+            const GameStateModuleIO::OncomingCompletedEvent* lpOncomingCompletedEvent =
+                reinterpret_cast<const GameStateModuleIO::OncomingCompletedEvent*>(lpEvent);
+
+            SetCurrentSkillScore(E_FREEBURN_SKILL_ONCOMING, lpOncomingCompletedEvent->mfDistance, true);
+            break;
+        }
+
+        // --------------------------------------------------------------------
+        case GameStateModuleIO::E_EVENT_DRIFTING:                     // == raw 67
+        {
+            const GameStateModuleIO::DriftingEvent* lpDriftEvent =
+                reinterpret_cast<const GameStateModuleIO::DriftingEvent*>(lpEvent);
+
+            CGS_ASSERT_AT(lpDriftEvent, "lpDriftEvent", CGS_ARTIST_FILE, 5432);                 // :5432
+
+            SetCurrentSkillScore(E_FREEBURN_SKILL_DRIFT, lpDriftEvent->mfDistance, false);
+            break;
+        }
+
+        // --------------------------------------------------------------------
+        case GameStateModuleIO::E_EVENT_NEAR_MISS:                    // == raw 65
+        {
+            const GameStateModuleIO::NearMissEvent* lpNearMissEvent =
+                reinterpret_cast<const GameStateModuleIO::NearMissEvent*>(lpEvent);
+
+            CGS_ASSERT_AT(lpNearMissEvent, "lpNearMissEvent", CGS_ARTIST_FILE, 5443);           // :5443
+
+            SetCurrentSkillScore(E_FREEBURN_SKILL_NEAR_MISS,
+                                 static_cast<f32>(lpNearMissEvent->miCount), false);
+            break;
+        }
+
+        // --------------------------------------------------------------------
+        case GameStateModuleIO::E_EVENT_NEAR_MISS_CHAIN_COMPLETED:    // == raw 66
+        {
+            const GameStateModuleIO::NearMissChainCompleteEvent* lpNearMissCompleteEvent =
+                reinterpret_cast<const GameStateModuleIO::NearMissChainCompleteEvent*>(lpEvent);
+
+            CGS_ASSERT_AT(lpNearMissCompleteEvent, "lpNearMissCompleteEvent", CGS_ARTIST_FILE, 5454);   // :5454
+
+            SetCurrentSkillScore(E_FREEBURN_SKILL_NEAR_MISS,
+                                 static_cast<f32>(lpNearMissCompleteEvent->miCount), true);
+            break;
+        }
+
+        // --------------------------------------------------------------------
+        case GameStateModuleIO::E_EVENT_INPROGRESS_STUNT:             // == raw 120
+        {
+            const GameStateModuleIO::InProgressStuntEvent* lpInProgressStuntEvent =
+                reinterpret_cast<const GameStateModuleIO::InProgressStuntEvent*>(lpEvent);
+
+            CGS_ASSERT_AT(lpInProgressStuntEvent, "lpInProgressStuntEvent", CGS_ARTIST_FILE, 5466);   // :5466
+
+            if ((lpInProgressStuntEvent->muStuntActionInProgress & 1) == 1)
+            {
+                // Radians -> degrees -> whole rolls (the X360 inlines floor() as the
+                // magic-constant fsel/round-and-adjust sequence).
+                // DWARF :4780, rw::math::fpu::Round<float>.
+                f32 lfCompletedRolls = rw::math::fpu::RadToDeg(lpInProgressStuntEvent->mfInProgressBarrelRollAngle);
+                lfCompletedRolls = rw::math::fpu::Round<f32>(lfCompletedRolls / 360.0f);
+
+                SetCurrentSkillScore(E_FREEBURN_SKILL_BARREL_ROLL, lfCompletedRolls, false);
+                if (lpInProgressStuntEvent->mbInReverse)
+                {
+                    SetCurrentSkillScore(E_FREEBURN_SKILL_BARREL_ROLL_REVERSE, lfCompletedRolls, false);
+                }
+            }
+
+            if ((lpInProgressStuntEvent->muStuntActionInProgress & 2) == 2)
+            {
+                SetCurrentSkillScore(E_FREEBURN_SKILL_FLATSPIN,
+                                     rw::math::fpu::RadToDeg(lpInProgressStuntEvent->mfInProgressAirSpinAngle), false);
+                if (lpInProgressStuntEvent->mbInReverse)
+                {
+                    SetCurrentSkillScore(E_FREEBURN_SKILL_FLATSPIN_REVERSE,
+                                         rw::math::fpu::RadToDeg(lpInProgressStuntEvent->mfInProgressAirSpinAngle), false);
+                }
+            }
+
+            if ((lpInProgressStuntEvent->muStuntActionInProgress & 0x20) == 0x20)
+            {
+                SetCurrentSkillScore(E_FREEBURN_SKILL_AIR, lpInProgressStuntEvent->mfTimeInAir, false);
+            }
+
+            if ((lpInProgressStuntEvent->muStuntActionInProgress & 0x40) == 0x40)
+            {
+                SetCurrentSkillScore(E_FREEBURN_SKILL_AIR_DISTANCE,
+                                     lpInProgressStuntEvent->mfDistanceInAir, false);
+            }
+
+            if ((lpInProgressStuntEvent->muStuntActionInProgress & 0x80) != 0x80)
+            {
+                break;
+            }
+            if (mpCurrentChallenge == NULL)
+            {
+                break;
+            }
+            if (meChallengeManagerStatus != E_CHALLENGE_MANAGER_STATUS_RUNNING)
+            {
+                break;
+            }
+
+            // Locate the challenge's convoy (X360-drift type 22) and stunt-run (type 23) actions.
+            s32 liConvoyAction   = -1;
+            s32 liStuntRunAction = -1;
+            for (s32 liActionIndex = 0;
+                 liActionIndex < mpCurrentChallenge->GetNumActions();
+                 ++liActionIndex)
+            {
+                if (static_cast<s32>(mpCurrentChallenge->GetAction(liActionIndex)->GetActionType()) == 22)
+                {
+                    liConvoyAction = liActionIndex;
+                }
+                if (static_cast<s32>(mpCurrentChallenge->GetAction(liActionIndex)->GetActionType()) == 23)
+                {
+                    liStuntRunAction = liActionIndex;
+                }
+            }
+
+            if (liConvoyAction >= 0)
+            {
+                // Which challenge player is currently banking the longest convoy?
+                s32                 liLongestConvoy       = 0;
+                ::EActiveRaceCarIndex leLongestConvoyPlayer = ::E_ACTIVE_RACE_CAR_INDEX_INVALID;
+                for (::EActiveRaceCarIndex lePlayer = ::E_ACTIVE_RACE_CAR_INDEX_0;
+                     lePlayer < ::E_ACTIVE_RACE_CAR_INDEX_COUNT; lePlayer++)
+                {
+                    if (mabPlayerStartedChallenge[lePlayer])
+                    {
+                        const f32 lfContribution = maafCumulativeContributions[lePlayer][liConvoyAction];
+                        if (lfContribution > static_cast<f32>(liLongestConvoy))
+                        {
+                            leLongestConvoyPlayer = lePlayer;
+                            liLongestConvoy       = static_cast<s32>(lfContribution);
+                        }
+                    }
+                }
+
+                bool lbLocalConvoyIsLongest =
+                    lpInProgressStuntEvent->miConvoyMemberCount > liLongestConvoy;
+                if (lpInProgressStuntEvent->miConvoyMemberCount == liLongestConvoy)
+                {
+                    CGS_ASSERT_STREAM_AT(lpInProgressStuntEvent->miConvoyMemberCount > 0,
+                               "Trying to score a zero length convoy\n", CGS_ARTIST_FILE, 5571);                        // :5571
+                    CGS_ASSERT_STREAM_AT(leLongestConvoyPlayer != ::E_ACTIVE_RACE_CAR_INDEX_INVALID,
+                               "The longest convoy doesn't have any cars in it!\n", CGS_ARTIST_FILE, 5572);             // :5572
+
+                    // Tie-break: the convoy's tail car decides who owns the run.
+                    lbLocalConvoyIsLongest =
+                        static_cast<s32>(leLongestConvoyPlayer) == lpInProgressStuntEvent->maConvoyMemberARCIs[lpInProgressStuntEvent->miConvoyMemberCount - 1];
+                }
+
+                if (lbLocalConvoyIsLongest)
+                {
+                    // Walk the convoy front-to-back to the local player, skipping (by counting
+                    // down) any member that is not in the challenge.
+                    s32 liPlayerPosition = 0;
+                    for (s32 liMember = 0; liMember < lpInProgressStuntEvent->miConvoyMemberCount; ++liMember, ++liPlayerPosition)
+                    {
+                        const s32 liMemberARCI = lpInProgressStuntEvent->maConvoyMemberARCIs[liMember];
+                        if (!mabPlayerStartedChallenge[liMemberARCI])
+                        {
+                            --liPlayerPosition;
+                        }
+                        if (static_cast<s32>(mpGameStateModule->GetPlayerActiveRaceCarIndex()) == liMemberARCI)
+                        {
+                            break;
+                        }
+                    }
+
+                    CGS_ASSERT_STREAM_AT(liPlayerPosition >= 0,
+                                         "Player in longest convoy but has an invalid position" << liPlayerPosition << "\n",
+                                         CGS_ARTIST_FILE, 5607);
+
+                    // X360-drift skill 19 (unnamed enumerator; attested numeric id).
+                    SetCurrentSkillScore(static_cast<EFreeburnSkill>(19),
+                                         static_cast<f32>(liPlayerPosition + 1), false);
+                }
+            }
+
+            if (liStuntRunAction < 0)
+            {
+                break;
+            }
+
+            {
+                const s32 liStuntRunSlot = mpCurrentChallenge->GetAction(liStuntRunAction)->GetTargetValue(1) - 1;
+                if (lpInProgressStuntEvent->mafStuntRunScores[liStuntRunSlot] > 0.0f)
+                {
+                    // X360-drift skill 20 (unnamed enumerator; attested numeric id).
+                    SetCurrentSkillScore(static_cast<EFreeburnSkill>(20), lpInProgressStuntEvent->mafStuntRunScores[liStuntRunSlot], false);
+                }
+            }
+            break;
+        }
+
+        // --------------------------------------------------------------------
+        case GameStateModuleIO::E_EVENT_COMPLETED_STUNT:              // == raw 119
+        {
+            const GameStateModuleIO::CompletedStuntEvent* lpCompletedStuntEvent =
+                reinterpret_cast<const GameStateModuleIO::CompletedStuntEvent*>(lpEvent);
+
+            CGS_ASSERT_AT(lpCompletedStuntEvent, "lpCompletedStuntEvent", CGS_ARTIST_FILE, 5635);   // :5635
+
+            // Drift: either of the two drift bits scores the completed drift distance.
+            if ((lpCompletedStuntEvent->muStuntActionComplete & 0x40) == 0x40 ||
+                (lpCompletedStuntEvent->muStuntActionComplete & 0x80) == 0x80)
+            {
+                SetCurrentSkillScore(E_FREEBURN_SKILL_DRIFT,
+                                     lpCompletedStuntEvent->mfCompletedDriftDistance, true);
+            }
+
+            // Landing: a 1.0f/0.0f score, mirrored onto the reverse twin when in reverse.
+            if ((lpCompletedStuntEvent->muStuntActionComplete & 0x10) == 0x10)
+            {
+                if (lpCompletedStuntEvent->mbSuccessfulLanding)
+                {
+                    SetCurrentSkillScore(E_FREEBURN_SKILL_SUCCESSFUL_LANDING, 1.0f, true);
+                    if (lpCompletedStuntEvent->mbInReverse)
+                    {
+                        SetCurrentSkillScore(E_FREEBURN_SKILL_SUCCESSFUL_LANDING_REVERSE, 1.0f, true);
+                    }
+                }
+                else
+                {
+                    SetCurrentSkillScore(E_FREEBURN_SKILL_SUCCESSFUL_LANDING, 0.0f, true);
+                    if (lpCompletedStuntEvent->mbInReverse)
+                    {
+                        SetCurrentSkillScore(E_FREEBURN_SKILL_SUCCESSFUL_LANDING_REVERSE, 0.0f, true);
+                    }
+                }
+            }
+
+            if ((lpCompletedStuntEvent->muStuntActionComplete & 1) == 1)
+            {
+                SetCurrentSkillScore(E_FREEBURN_SKILL_BARREL_ROLL,
+                                     static_cast<f32>(lpCompletedStuntEvent->miCompletedBarrelRolls), true);
+                if (lpCompletedStuntEvent->mbInReverse)
+                {
+                    SetCurrentSkillScore(E_FREEBURN_SKILL_BARREL_ROLL_REVERSE,
+                                         static_cast<f32>(lpCompletedStuntEvent->miCompletedBarrelRolls), true);
+                }
+            }
+
+            if ((lpCompletedStuntEvent->muStuntActionComplete & 2) == 2)
+            {
+                SetCurrentSkillScore(E_FREEBURN_SKILL_FLATSPIN,
+                                     rw::math::fpu::RadToDeg(lpCompletedStuntEvent->mfCompletedAirSpinAngle), true);
+                if (lpCompletedStuntEvent->mbInReverse)
+                {
+                    SetCurrentSkillScore(E_FREEBURN_SKILL_FLATSPIN_REVERSE,
+                                         rw::math::fpu::RadToDeg(lpCompletedStuntEvent->mfCompletedAirSpinAngle), true);
+                }
+            }
+
+            if ((lpCompletedStuntEvent->muStuntActionComplete & 0x800) == 0x800)
+            {
+                // X360-drift skill 37 (unnamed enumerator; attested numeric id).
+                SetCurrentSkillScore(static_cast<EFreeburnSkill>(37),
+                                     static_cast<f32>(lpCompletedStuntEvent->miCompletedSkill37Count), true);
+            }
+
+            if ((lpCompletedStuntEvent->muStuntActionComplete & 0x100) == 0x100)
+            {
+                SetCurrentSkillScore(E_FREEBURN_SKILL_AIR, lpCompletedStuntEvent->mfCompletedAirTime, true);
+            }
+
+            if ((lpCompletedStuntEvent->muStuntActionComplete & 0x200) == 0x200)
+            {
+                SetCurrentSkillScore(E_FREEBURN_SKILL_AIR_DISTANCE,
+                                     lpCompletedStuntEvent->mfCompletedAirDistance, true);
+            }
+
+            if ((lpCompletedStuntEvent->muStuntActionComplete & 0x400) == 0x400)
+            {
+                // Stunt-run slot: find the challenge's (X360-drift) type-23 action; its
+                // GetTargetValue(1) is the 1-BASED stunt-run slot K, so the event arrays read [K-1].
+                if (mpCurrentChallenge != NULL)
+                {
+                    s32 liStuntRunAction = -1;
+                    for (s32 liActionIndex = 0;
+                         liActionIndex < mpCurrentChallenge->GetNumActions();
+                         ++liActionIndex)
+                    {
+                        if (static_cast<s32>(mpCurrentChallenge->GetAction(liActionIndex)->GetActionType()) == 23)
+                        {
+                            liStuntRunAction = liActionIndex;
+                        }
+                    }
+
+                    if (liStuntRunAction >= 0)
+                    {
+                        const s32 liStuntRunSlot =
+                            mpCurrentChallenge->GetAction(liStuntRunAction)->GetTargetValue(1) - 1;
+                        if (lpCompletedStuntEvent->mabStuntRunScored[liStuntRunSlot])
+                        {
+                            // X360-drift skill 20 (unnamed enumerator; attested numeric id).
+                            SetCurrentSkillScore(static_cast<EFreeburnSkill>(20),
+                                                 lpCompletedStuntEvent->mafStuntRunScores[liStuntRunSlot], true);
+                        }
+                    }
+                }
+
+                if (lpCompletedStuntEvent->mbStuntRunEnded)
+                {
+                    // X360-drift skill 19 (unnamed enumerator; attested numeric id).
+                    SetCurrentSkillScore(static_cast<EFreeburnSkill>(19), 0.0f, true);
+                }
+            }
+            break;
+        }
+
+        // --------------------------------------------------------------------
+        case GameStateModuleIO::E_EVENT_POWER_PARK_RESULT:            // == raw 54
+        {
+            const GameStateModuleIO::PowerParkResultEvent* lpPowerParkResultEvent =
+                reinterpret_cast<const GameStateModuleIO::PowerParkResultEvent*>(lpEvent);
+
+            if (lpPowerParkResultEvent->meOutcome == 1)               // E_PPO_SUCCESS
+            {
+                if (lpPowerParkResultEvent->miOtherPlayersInvolved >= 2)
+                {
+                    SetCurrentSkillScore(E_FREEBURN_SKILL_PLAYER_POWER_PARKING,
+                                         static_cast<f32>(lpPowerParkResultEvent->miOverallRating), false);
+                }
+                else
+                {
+                    SetCurrentSkillScore(E_FREEBURN_SKILL_TRAFFIC_POWER_PARKING,
+                                         static_cast<f32>(lpPowerParkResultEvent->miOverallRating), false);
+                }
+            }
+            break;
+        }
+
+        // --------------------------------------------------------------------
         case GameStateModuleIO::E_EVENT_ACTIVE_FREEBURN_CHALLENGE:            // == raw 173
         {
             const GameStateModuleIO::ActiveFburnChallengeEvent* lpActiveChallengeEvent =
@@ -5652,7 +5603,7 @@ void ChallengeManager::ProcessEvent(GameStateModuleIO::EGameEventType leEventTyp
                     CGS_ASSERT_AT(lpActiveChallengeEvent->maePlayersInChallengeARCI[liIndex] < ::E_ACTIVE_RACE_CAR_INDEX_COUNT,
                                "lpActiveChallengeEvent->maePlayersInChallengeARCI[liIndex] < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 5799);   // :5799
 
-                    mabPlayerStartedChallenge[lpActiveChallengeEvent->maePlayersInChallengeARCI[liIndex]] = true;
+                    mabPlayerStartedChallenge[static_cast<s32>(lpActiveChallengeEvent->maePlayersInChallengeARCI[liIndex])] = true;
                 }
 
                 mpCurrentChallenge =
@@ -5661,6 +5612,18 @@ void ChallengeManager::ProcessEvent(GameStateModuleIO::EGameEventType leEventTyp
             break;
         }
 
+        case GameStateModuleIO::E_EVENT_BOOST_TIME_COMPLETE:          // == raw 55
+        {
+            const GameStateModuleIO::BoostTimeCompleteEvent* lpBoostTimeComplete =
+                reinterpret_cast<const GameStateModuleIO::BoostTimeCompleteEvent*>(lpEvent);
+
+            CGS_ASSERT_AT(lpBoostTimeComplete, "lpBoostTimeComplete", CGS_ARTIST_FILE, 5816);   // BrnChallengeManager.cpp:5816
+
+            SetCurrentSkillScore(E_FREEBURN_SKILL_BOOST_TIME, lpBoostTimeComplete->mfTimeSpentBoosting, true);
+            break;
+        }
+
+        // --------------------------------------------------------------------
         default:
             break;
     }

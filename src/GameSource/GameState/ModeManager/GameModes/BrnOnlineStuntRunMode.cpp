@@ -318,7 +318,7 @@ LightTriggerId OnlineStuntRunMode::GetBestStartGridID(LightTriggerId lLightTrigg
     u8  luLookupIndex;
 
     s32 liBestLightIndex = -1;
-    f32 lfMinAngleFound  = FLT_MAX;
+    f32 lfMinAngleFound  = rw::math::fpu::MAX_FLOAT;   // 0x82020AFC
 
     const BrnTraffic::TrafficData* lpTrafficData = GetModeManager()->GetTrafficData();
     const BrnTraffic::Hull* lpHull = lpTrafficData->GetHull(lLightTriggerID.GetHull());

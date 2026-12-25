@@ -126,5 +126,7 @@ private:
     static CgsGraphics::RGBA* KP_MARKER_MARKED_MAN_COLOUR;
     static CgsGraphics::RGBA* KP_MARKER_BLUE_TEAM_COLOUR;
     static CgsGraphics::RGBA* KP_MARKER_RED_TEAM_COLOUR;
+    static const char* KAC_MARKER_FONT_NAME;
+    static const char* KAC_TICKER_FONT_NAME;
 };
 }
