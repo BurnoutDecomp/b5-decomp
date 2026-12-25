@@ -239,6 +239,8 @@ struct AIWheelControl : public WheelControl
     static CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::EffectControl>* GetStaticTypeInfo();
     static CgsSound::Logic::EffectControl* CreateObject(u32 luAllocator);
     static CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::EffectControl> sTypeInfo;   // DWARF static data member (ARTIST 0x82F2F750)
+
+    virtual s32 GetController(s32 aiSlot) ;   // @ 0x82685CD0 (vtable slot 0x820B5CAC)
 };
 
 } // namespace Wheels

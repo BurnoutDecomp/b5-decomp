@@ -1,4 +1,5 @@
 #include "SharedClasses/Graphics/ParticleDescriptionResourceType.h"
+#include "rw/core/base/rwptr/ptrnative.h"   // rw::RwPtrSubtractBasePtr
 #include "rw/rwcore_structs.h"   // rw::Resource complete for the bodies
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionFX.h"       // cLionFX
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionEffect.h"   // cLionEffectDefinition
@@ -58,6 +59,20 @@ namespace BrnParticle
 
     // The table pointer is stored file-relative; FixUp rebases it to the loaded
     // address (the resource's own base); the rw::Resource argument is unused.
+    // FixDown @ 0x8267DF50 (vtable slot 0x820A16AC; DWARF .cpp:228, local :234).
+    void ParticleDescriptionCollectionResourceType::FixDown(void* lpResource, const rw::Resource& /*lrResource*/) const
+    {
+        ParticleDescriptionCollection* lpParticleDescriptionCollection = static_cast<ParticleDescriptionCollection*>(lpResource);
+        lpParticleDescriptionCollection->SetTable(
+            rw::RwPtrSubtractBasePtr(lpParticleDescriptionCollection->GetTable(), lpResource));
+    }
+
+    // GetImportCount @ 0x826757E0 (vtable slot 0x820A16BC; DWARF .cpp:306): one import per description.
+    uint32_t ParticleDescriptionCollectionResourceType::GetImportCount(const void* lpResource) const
+    {
+        return static_cast<const ParticleDescriptionCollection*>(lpResource)->muTableSize;
+    }
+
     void ParticleDescriptionCollectionResourceType::FixUp(void* lpResource, const rw::Resource&) const
     {
         uintptr_t lRes = reinterpret_cast<uintptr_t>(lpResource);

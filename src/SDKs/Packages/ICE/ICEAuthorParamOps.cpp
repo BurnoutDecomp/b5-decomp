@@ -59,8 +59,6 @@ namespace ICE
 // tolerance (the 0.5 hysteresis factor).
 // ---------------------------------------------------------------------------
 static const s32 KI_ICE_PRIMARY_CHANNEL    = 0;
-static const f32 KF_ICE_RANGE_SNAP_FACTOR  = 0.015f;   // tolerance = rangeWidth * this
-static const f32 KF_ICE_ACCUM_HALF         = 0.5f;     // release threshold = |accum| * this
 
 // ===========================================================================
 // MoveParameter
@@ -86,7 +84,7 @@ void ICEAuthor::MoveParameter(f32 lfDelta, bool lbApply)
     if (lbApply && lfDelta != 0.0f && miCurrentChannel != 0)
     {
         const f32 lfParam     = mEditTake.GetParameter();
-        const f32 lfTolerance = (mfRangeHi - mfRangeLo) * KF_ICE_RANGE_SNAP_FACTOR;
+        const f32 lfTolerance = (mfRangeHi - mfRangeLo) * 0.015f;
 
         // Bracket the primary channel's current interval.
         f32 lfBracketStart, lfBracketEnd;
@@ -111,9 +109,9 @@ void ICEAuthor::MoveParameter(f32 lfDelta, bool lbApply)
             mfMoveAccumulator = lfDelta + mfMoveAccumulator;
         }
 
-        if (mfMoveAccumulator > 0.0f ? mfMoveAccumulator * KF_ICE_ACCUM_HALF > lfTolerance : mfMoveAccumulator * KF_ICE_ACCUM_HALF < -lfTolerance)
+        if (mfMoveAccumulator > 0.0f ? mfMoveAccumulator * 0.5f > lfTolerance : mfMoveAccumulator * 0.5f < -lfTolerance)
         {
-            lfMove = mfMoveAccumulator * KF_ICE_ACCUM_HALF;
+            lfMove = mfMoveAccumulator * 0.5f;
             mfMoveAccumulator = 0.0f;
         }
     }
@@ -148,7 +146,7 @@ void ICEAuthor::SetParameterChange(f32 lfDelta, bool lbApply)
         if (lbApply)
         {
             const f32 lfParam     = mEditTake.GetParameter();
-            const f32 lfTolerance = (mfRangeHi - mfRangeLo) * KF_ICE_RANGE_SNAP_FACTOR;
+            const f32 lfTolerance = (mfRangeHi - mfRangeLo) * 0.015f;
 
             // Bracket the current channel's current interval.
             f32 lfBracketEnd, lfBracketStart;
@@ -183,9 +181,9 @@ void ICEAuthor::SetParameterChange(f32 lfDelta, bool lbApply)
                 mfMoveAccumulator = mfMoveAccumulator + lfDelta;
             }
 
-            if (mfMoveAccumulator > 0.0f ? mfMoveAccumulator * KF_ICE_ACCUM_HALF > lfTolerance : mfMoveAccumulator * KF_ICE_ACCUM_HALF < -lfTolerance)
+            if (mfMoveAccumulator > 0.0f ? mfMoveAccumulator * 0.5f > lfTolerance : mfMoveAccumulator * 0.5f < -lfTolerance)
             {
-                lfMove = mfMoveAccumulator * KF_ICE_ACCUM_HALF;
+                lfMove = mfMoveAccumulator * 0.5f;
                 mfMoveAccumulator = 0.0f;
             }
         }

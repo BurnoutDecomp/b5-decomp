@@ -34,6 +34,7 @@ public:
     void     FixUp(void* lpResource, const rw::Resource& lrResource) const ;
 
     void     FixDown(void* lpResource, const rw::Resource& lrResource) const ;
+    uint32_t GetImportCount(const void* lpResource) const ;   // @0x828A86B8 (vtable slot 0x820A0E8C)
     void     GetImportPointer(const void* lpResource, uint32_t luIndex, uint32_t* lpuOffset, const void** lppValue) const ;
     bool     DebugValidate(const void* lpResource) const ;
 
@@ -48,6 +49,7 @@ public:
     void     FixUpRenderableMesh(RenderableMesh* lpMesh, const rw::Resource& lrResource) const;
 
 private:
+    uint32_t CountNumSubMaterialVertexDescriptorImports(const Renderable* lpRenderable) const;   // DWARF h:62; expanded in GetImportCount
     // The DWARF private helpers (CgsRwRenderableResourceType.cpp :796 / :842 / :869 / :736), in the header's order.
     // ARTIST has no symbol for the first three: they are expanded into GetSerialisedResourceDescriptor.
     CgsResource::ResourceDescriptor GetIndexBufferResourceDescriptor(const renderengine::IndexBuffer* lpIndexBufferPtr) const;

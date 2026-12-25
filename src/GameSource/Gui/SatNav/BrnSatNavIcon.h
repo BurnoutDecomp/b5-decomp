@@ -310,12 +310,13 @@ namespace BrnGui
         }
     }
 
-    // @ 0x827DD768 (see the in-class comment -- the store IS the whole net behaviour).
+    // @ 0x827DD768 (see the in-class comment: the tail call goes through this same slot, 0x827DD774..0x827DD784).
     inline void SatNavMapIcon::SetAlpha(f32 lfAlpha)
     {
         if (lfAlpha != mfAlpha)
         {
             mfAlpha = lfAlpha;
+            SetAlpha(lfAlpha);
         }
     }
 }

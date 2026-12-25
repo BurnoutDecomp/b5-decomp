@@ -18,6 +18,9 @@ public:
     ResourceDescriptor GetSerialisedResourceDescriptor(const void* lpResource) const ;
     void               FixDown(void* lpResource, const rw::Resource& lrResource) const ;
     void               FixUp(void* lpResource, const rw::Resource& lrResource) const ;
+
+private:
+    uint32_t           CalculateSizeOfResource(const void* lpResource) const;   // DWARF: a private const member
 };
 }
 

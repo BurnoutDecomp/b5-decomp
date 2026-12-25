@@ -9,6 +9,7 @@
 // ===========================================================================
 
 #include "vendor/renderware/collision/AggregateVolume.hpp"
+#include "SDKs/EATech/rwcollision/volume_debug_access.h"   // rw::collision::VEC_EPSILON (DWARF volume.h:37), filled by 0x82C73E30 (slot 0x82CD3C84)
 #include "vendor/renderware/collision/AABBox.hpp"
 #include "vendor/renderware/collision/Aggregate.hpp"
 #include "rw/math/vpu/matrix44affine_operation.h"   // Mult (the composed transform)

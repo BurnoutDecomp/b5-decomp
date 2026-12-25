@@ -92,6 +92,31 @@ namespace CgsResource
 
     }
 
+    uint32_t RwRenderableResourceType::CountNumSubMaterialVertexDescriptorImports(const Renderable* lpRenderable) const
+    {
+        u32 luCount = 0;
+        for (u32 luMesh = 0; luMesh < lpRenderable->mu16NumMeshes; ++luMesh)
+            luCount += lpRenderable->mppMeshes[luMesh]->mu8NumVertexDescriptors;
+        return luCount;
+    }
+
+    // GetImportCount @0x828A86B8 (DWARF .cpp:893, local lpRenderable :895): the object-scope textures, one material assembly per
+    // mesh, and the meshes' vertex descriptors.
+    uint32_t RwRenderableResourceType::GetImportCount(const void* lpResource) const
+    {
+        const Renderable* lpRenderable = static_cast<const Renderable*>(lpResource);
+
+        if (lpRenderable->mpObjectScopeTextureInfo)
+        {
+            return lpRenderable->mpObjectScopeTextureInfo->mu16NumTextures + lpRenderable->mu16NumMeshes +
+                   CountNumSubMaterialVertexDescriptorImports(lpRenderable);   // :901
+        }
+        else
+        {
+            return lpRenderable->mu16NumMeshes + CountNumSubMaterialVertexDescriptorImports(lpRenderable);   // :906
+        }
+    }
+
     void RwRenderableResourceType::GetImportPointer(const void* lpResource, uint32_t luIndex, uint32_t* lpuOffset, const void** lppValue) const
     {
         (void)lpResource;

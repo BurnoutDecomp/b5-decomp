@@ -9,6 +9,7 @@ class WheelListResourceType : public CgsResource::Type
 {
 public:
     uint32_t GetTypeID() const ;
+    CgsResource::ResourceDescriptor GetSerialisedResourceDescriptor(const void* lpResource) const ;
     void     FixUp(void* lpResource, const rw::Resource& lrResource) const ;
 };
 }

@@ -12,4 +12,11 @@ namespace CgsResource
     {
         return KU_ENTRY_LIST_RESOURCE_TYPE_ID;
     }
+
+    // GetSerialisedResourceDescriptor @ 0x828EC9E8 (vtable slot 0x820CF1F0; PS3 line table CgsEntryListResource.cpp:72).
+    ResourceDescriptor EntryListResourceType::GetSerialisedResourceDescriptor(const void* lpResource) const
+    {
+        return ResourceDescriptor(EntryListResource::KI_HEADERSIZE +
+                                  static_cast<const EntryListResource*>(lpResource)->muNumEntries * sizeof(ID), 16);
+    }
 }

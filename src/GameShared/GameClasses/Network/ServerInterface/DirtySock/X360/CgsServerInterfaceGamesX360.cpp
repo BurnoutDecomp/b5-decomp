@@ -74,6 +74,12 @@ namespace CgsNetwork
         ServerInterfaceGames::Construct();
     }
 
+    // Destruct @ 0x8287F740 -- single `b` tail-call to the base, like Construct.
+    void ServerInterfaceGamesX360::Destruct()
+    {
+        ServerInterfaceGames::Destruct();
+    }
+
     // OnEvent @ 0x828997B8 -- single `b` tail-call to the base; pure forwarding override.
     void ServerInterfaceGamesX360::OnEvent(EServerInterfaceEvent leEvent, void* lpData)
     {

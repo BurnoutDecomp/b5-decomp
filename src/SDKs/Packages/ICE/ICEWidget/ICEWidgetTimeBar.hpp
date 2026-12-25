@@ -69,12 +69,6 @@
 
 namespace ICE
 {
-    // ARTIST holds these before the controller's strings (0x8207ACD0, 0x8207ACD4): header constants.
-    static const f32 KF_ICE_TIMEBAR_MARK_SMALL     = 3.5f;    // 0x8207ACD0
-    static const f32 KF_ICE_TIMEBAR_HEIGHT_COMPACT = 14.0f;   // 0x8207ACD4
-    static const f32 KF_ICE_TIMEBAR_ICON_SIZE      = 32.0f;   // 0x8207ACE0
-    static const f32 KF_ICE_TIMEBAR_ARROW_SIZE     = 6.0f;    // 0x8207ACE4: the current-time arrows' half width and height
-
     // Native marker: four colour vectors, byte keyframe flag and float time.
     // Its alignment bytes are untouched by Construct and Reset.
     struct ICEWidgetTimeBarMarker

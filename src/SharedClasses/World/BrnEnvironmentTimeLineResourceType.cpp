@@ -39,6 +39,28 @@ namespace EnvironmentSettings
         return KU_ENVIRONMENT_TIMELINE_RESOURCE_TYPE_ID;
     }
 
+    // GetSerialisedResourceDescriptor @ 0x8267D270 (vtable slot 0x820A195C; DWARF .cpp:56): the header with the location records,
+    // then each location's times and keyframe pointers, every block padded to 16.
+    CgsResource::ResourceDescriptor TimeLineResourceType::GetSerialisedResourceDescriptor(const void* lpResource) const
+    {
+        const TimeLine* lpData = static_cast<const TimeLine*>(lpResource);   // :58
+
+        u32 luSize = rw::BaseResourceDescriptor::SizeAlign(sizeof(TimeLine), 16);   // :61
+        luSize += lpData->muLocationCnt * sizeof(TimeLine::LocationData);
+        luSize = rw::BaseResourceDescriptor::SizeAlign(luSize, 16);
+
+        for (u32 luLocation = 0, luLocationCnt = lpData->muLocationCnt; luLocation < luLocationCnt; ++luLocation)   // :69
+        {
+            const TimeLine::LocationData& lLocationData = lpData->mpLocationDatii[luLocation];   // :74
+            luSize += lLocationData.muKeyframeCnt * sizeof(f32);
+            luSize = rw::BaseResourceDescriptor::SizeAlign(luSize, 16);
+            luSize += lLocationData.muKeyframeCnt * sizeof(Keyframe*);
+            luSize = rw::BaseResourceDescriptor::SizeAlign(luSize, 16);
+        }
+
+        return CgsResource::ResourceDescriptor(luSize, 16);
+    }
+
     void TimeLineResourceType::FixUp(void* lpResource, const rw::Resource& lBaseResource) const
     {
         TimeLine* lpData = static_cast<TimeLine*>(lpResource);

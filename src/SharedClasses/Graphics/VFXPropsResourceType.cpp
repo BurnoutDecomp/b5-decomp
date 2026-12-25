@@ -48,6 +48,14 @@ namespace BrnParticle
             lpPtr = rw::RwPtrAddOffset(lpPtr, luBaseAddress);
     }
 
+    // VFXPropsResourceType.cpp:34 (DWARF): the inverse of _FixUpPointer.
+    template <class T>
+    void _FixDownPointer(T*& lpPtr, u32 luBaseAddress)
+    {
+        if (lpPtr)
+            lpPtr = rw::RwPtrSubtractOffset(lpPtr, luBaseAddress);
+    }
+
     uint32_t VFXPropCollectionResourceType::GetTypeID() const
     {
         return KU_VFX_PROP_COLLECTION_RESOURCE_TYPE_ID;
@@ -70,6 +78,52 @@ namespace BrnParticle
     {
         // `b 0x82C296C8` -> `li r3,1; blr`. See the ICF note at the top of this file.
         return true;
+    }
+
+    // FixDown @ 0x826788C0 (vtable slot 0x820A177C; DWARF .cpp:408): each record's pointers become indices into their tables
+    // again (-1 for none), then the tables' own pointers become offsets from the resource.
+    void VFXPropCollectionResourceType::FixDown(void* lpResource, const rw::Resource& /*lrResource*/) const
+    {
+        VFXPropCollection* lpVFXPropCollection = static_cast<VFXPropCollection*>(lpResource);   // :410
+
+        for (u32 i = 0; i < lpVFXPropCollection->muCoronaTableSize; ++i)   // :434
+        {
+            u32 lIndex = lpVFXPropCollection->mpCoronaTable[i].mpTypeData
+                ? lpVFXPropCollection->mpCoronaTable[i].mpTypeData - lpVFXPropCollection->mpCoronaTypeDataTable : -1;   // :439
+            lpVFXPropCollection->mpCoronaTable[i].mpTypeData = reinterpret_cast<VFXCoronaTypeData*>(lIndex);
+        }
+
+        for (u32 i = 0; i < lpVFXPropCollection->muMaterialTableSize; ++i)   // :471
+        {
+            u32 lIndex = lpVFXPropCollection->mpMaterialTable[i].mpLocators
+                ? lpVFXPropCollection->mpMaterialTable[i].mpLocators - lpVFXPropCollection->mpLocatorTable : -1;   // :476
+            lpVFXPropCollection->mpMaterialTable[i].mpLocators = reinterpret_cast<VFXLocator*>(lIndex);
+        }
+
+        for (u32 i = 0; i < lpVFXPropCollection->muPropStateTableSize; ++i)   // :497
+        {
+            u32 lIndex = lpVFXPropCollection->mpPropStateTable[i].mpVFXMaterial
+                ? lpVFXPropCollection->mpPropStateTable[i].mpVFXMaterial - lpVFXPropCollection->mpMaterialTable : -1;   // :502
+            lpVFXPropCollection->mpPropStateTable[i].mpVFXMaterial = reinterpret_cast<VFXMaterial*>(lIndex);
+
+            lIndex = lpVFXPropCollection->mpPropStateTable[i].mpCoronaType
+                ? lpVFXPropCollection->mpPropStateTable[i].mpCoronaType - lpVFXPropCollection->mpCoronaTable : -1;
+            lpVFXPropCollection->mpPropStateTable[i].mpCoronaType = reinterpret_cast<VFXCoronaType*>(lIndex);
+        }
+
+        for (u32 i = 0; i < lpVFXPropCollection->muPropTableSize; ++i)   // :535
+        {
+            lpVFXPropCollection->mpPropTable[i].mpPropStates = reinterpret_cast<VFXPropState*>(
+                lpVFXPropCollection->mpPropTable[i].mpPropStates - lpVFXPropCollection->mpPropStateTable);
+        }
+
+        const u32 luBaseAddress = rw::RwPtrToOffset(lpResource);   // :544
+        _FixDownPointer(lpVFXPropCollection->mpPropTable, luBaseAddress);
+        _FixDownPointer(lpVFXPropCollection->mpPropStateTable, luBaseAddress);
+        _FixDownPointer(lpVFXPropCollection->mpMaterialTable, luBaseAddress);
+        _FixDownPointer(lpVFXPropCollection->mpLocatorTable, luBaseAddress);
+        _FixDownPointer(lpVFXPropCollection->mpCoronaTable, luBaseAddress);
+        _FixDownPointer(lpVFXPropCollection->mpCoronaTypeDataTable, luBaseAddress);
     }
 
     void VFXPropCollectionResourceType::FixUp(void* lpResource, const rw::Resource& lrResource) const

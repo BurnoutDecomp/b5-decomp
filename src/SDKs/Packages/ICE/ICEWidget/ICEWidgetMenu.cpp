@@ -28,52 +28,22 @@
 
 namespace ICE
 {
-    // The empty cell's text (extern-declared in the header).
-    const char* const KPC_ICE_MENU_EMPTY_CELL = " ";   // ARTIST 0x8207ACCC: one space (20 00), loaded at 0x8252D208
+    // The empty cell's text (PS3 symbol table: ICE::ICE_MENU_EMPTY_STR): one space at ARTIST 0x8207ACCC, in the constant block
+    // itself, so an array.
+    extern const char ICE_MENU_EMPTY_STR[] = " ";
 
     // ------------------------------------------------------------------------
-    // ICEWidgetMenu::Construct
+    // ICEWidgetMenu::GetWidth
     // ------------------------------------------------------------------------
-    void ICEWidgetMenu::Construct(ICEMemory* lpMemory, s32 liStyle, f32 lfX, f32 lfY)
+    f32 ICEWidgetMenu::GetWidth()
     {
-        // Position + style key.
-        mfX     = lfX;
-        mfY     = lfY;
-        miStyle = liStyle;
-
-        miNumRows        = kaMenuStyles[liStyle].miNumRows;
-        miMaxVisibleRows = kaMenuStyles[liStyle].miMaxVisibleRows;
-        miNumColumns     = kaMenuStyles[liStyle].miNumColumns;
-
-        // Selectable menus start at row 0; non-selectable menus carry -1.
-        if (kaMenuStyles[liStyle].mbSelectable)
+        f32 lfWidth = 10.0f;        // 0x82004A20
+        for (s32 liCol = 0; liCol < miNumColumns; ++liCol)
         {
-            miSelectedRow = 0;
+            lfWidth += kaMenuStyles[miStyle].mafColumnWidths[liCol];
         }
-        else
-        {
-            miSelectedRow = -1;
-        }
-
-        // Scroll always starts at the top.
-        miScrollTop = 0;
-
-        if (miSelectedRow != -1)
-        {
-            mSelectColour = Vector4(20.0f, 100.0f, 20.0f, 128.0f);
-        }
-
-        // Allocate the row buffer from the ICE edit heap (miNumRows entries, one
-        // ICEWidgetMenuItem == 164 bytes each), then Prepare each row.
-        mpRows = (ICEWidgetMenuItem*)lpMemory->GetMemory(
-            (u32)(sizeof(ICEWidgetMenuItem) * miNumRows));
-        if (mpRows)
-        {
-            for (s32 liRow = 0; liRow < miNumRows; ++liRow)
-            {
-                mpRows[liRow].Prepare(miNumColumns);
-            }
-        }
+        lfWidth += 10.0f;           // 0x82004A20
+        return lfWidth;
     }
 
     // ------------------------------------------------------------------------
@@ -81,8 +51,9 @@ namespace ICE
     // ------------------------------------------------------------------------
     void ICEWidgetMenu::SetSubMenuPosition(ICEWidgetMenu* lpSubMenu, s32 liLine)
     {
+        const f32 lfY = ((f32)liLine * 20.0f /* 0x820054CC, the literal pool */ + mfY) + KF_ICE_MENU_INSET_Y;
         lpSubMenu->mfX = GetWidth() + mfX;
-        lpSubMenu->mfY = ((f32)liLine * 20.0f /* 0x820054CC, the literal pool */ + mfY) + KF_ICE_MENU_INSET_Y;
+        lpSubMenu->mfY = lfY;
     }
 
     // ------------------------------------------------------------------------
@@ -94,7 +65,7 @@ namespace ICE
         {
             for (s32 liCol = 0; liCol < miNumColumns; ++liCol)
             {
-                SetValueAt(liRow, liCol, KPC_ICE_MENU_EMPTY_CELL);
+                SetValueAt(liRow, liCol, ICE_MENU_EMPTY_STR);
             }
         }
     }
@@ -109,7 +80,7 @@ namespace ICE
         {
             for (s32 liCol = 0; liCol < miNumColumns; ++liCol)
             {
-                if (rw::core::stdc::StringCompare(GetValueAt(liRow, liCol), KPC_ICE_MENU_EMPTY_CELL) != 0)
+                if (rw::core::stdc::StringCompare(GetValueAt(liRow, liCol), ICE_MENU_EMPTY_STR) != 0)
                 {
                     return liRow + 1;
                 }

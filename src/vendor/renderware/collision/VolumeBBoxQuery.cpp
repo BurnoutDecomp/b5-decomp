@@ -1,6 +1,7 @@
 #include "rw/rwcore_structs.h"
 #include <new>
 #include "vendor/renderware/collision/VolumeBBoxQuery.hpp"
+#include "SDKs/EATech/rwcollision/volume_debug_access.h"   // rw::collision::VEC_EPSILON (DWARF volume.h:37), filled by 0x82C73E90 (slot 0x82CD3C90)
 #include "vendor/renderware/collision/Aggregate.hpp"
 #include "vendor/renderware/collision/CollisionVolume.hpp"
 

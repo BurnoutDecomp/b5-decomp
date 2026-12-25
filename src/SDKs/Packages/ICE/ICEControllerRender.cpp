@@ -59,26 +59,6 @@ namespace ICE
 // Shared draw constants.
 // ----------------------------------------------------------------------------
 
-// ICE frame rate: time(seconds) -> frames (the marker/read-out maths scale by 30).
-static const f32 KF_ICE_FRAME_RATE = 30.0f;
-
-// Round-to-nearest bias added before the frame-count truncation.
-static const f32 KF_ICE_ROUND_BIAS = 0.00050000002f;
-
-// Reciprocal of ICE_PARAMETER_MAX (65535): unpacks a u16 interval-key parameter back
-// into the unit interval [0,1]. The marker times are stored as quantized u16s.
-static const f32 KF_ICE_PARAM_UNPACK = 0.000015259022f; // == 1.0f / 65535.0f
-
-// The editor bar's screen-space origin (the X/Y the main time bar is built at by
-// ConstructMenus, and the base ScrShadowPrintf position for the status line). PLACEHOLDER:
-// the two base coordinates are ICE data-segment floats with no symbol/reference.
-// FLAG: placeholder origin (the exact screen position is not recoverable).
-static const f32 KF_ICE_BAR_BASE_X = 40.0f;
-static const f32 KF_ICE_BAR_BASE_Y = 40.0f;
-
-// Status-line text size (the editor sub-take name caption uses 16.0).
-static const f32 KF_ICE_STATUS_TEXT_SIZE = 16.0f;
-
 // The look-at target box is built from the take's element-description indices 3/4/5
 // (the look-at X/Y/Z target-offset elements) sampled at the resolved key.
 static const s32 KI_ICE_ELEM_LOOKAT_X = 3;
@@ -293,11 +273,10 @@ void ICEController::RenderBars()
                 : "";
         }
 
-        mRenderContext.ScrShadowPrintf((s32)(KF_ICE_BAR_BASE_X + 2.0f), 16,
-                                   KF_ICE_STATUS_TEXT_SIZE, "%s", lpcName);
-        mRenderContext.ScrShadowPrintf((s32)(KF_ICE_BAR_BASE_X + 2.0f),
-                                   (s32)(KF_ICE_BAR_BASE_Y + 55.0f),
-                                   KF_ICE_STATUS_TEXT_SIZE, "%s", lpcCategory);
+        mRenderContext.ScrShadowPrintf((s32)(KF_ICE_TIMEBAR_X + 2.0f), (s32)(KF_ICE_TIMEBAR_Y - 25.0f),
+                                   16.0f, "%s", lpcName);
+        mRenderContext.ScrShadowPrintf((s32)(KF_ICE_TIMEBAR_X + 2.0f), (s32)(KF_ICE_TIMEBAR_Y + 55.0f),
+                                   16.0f, "%s", lpcCategory);
 
         // Clear the bar's auxiliary read-out gate after the caption.
         mTimeBar.mbShowAux = 0;
@@ -355,7 +334,7 @@ void ICEController::RenderBars()
             {
                 const u16 lu16Key = mEditTake.GetIntervalKey(liBarChannel,
                                                              (u16)(lu16Interval - 1));
-                lfTime = (f32)lu16Key * KF_ICE_PARAM_UNPACK;
+                lfTime = (f32)lu16Key * 0.000015259022f /* 0x8207AD48, 1 / 65535 */;
             }
             else
             {
@@ -430,13 +409,13 @@ void ICEController::RenderBars()
         lfSelectedTime = 0.0f;
     else if (lu16SelectedKey < lu16NumIntervals)
         lfSelectedTime = (f32)mEditTake.GetIntervalKey(liBarChannel, lu16SelectedKey)
-                         * KF_ICE_PARAM_UNPACK;
+                         * 0.000015259022f /* 0x8207AD48, 1 / 65535 */;
     else
         lfSelectedTime = 1.0f;
     (void)lfSelectedTime;
 
     // Hand the (current-time, total-time) read-out to the main bar.
-    mTimeBar.SetTimeInfo(lfBarParam, lfTakeLength * KF_ICE_FRAME_RATE + KF_ICE_ROUND_BIAS);
+    mTimeBar.SetTimeInfo(lfBarParam, lfTakeLength * 30.0f + 0.0005f);
 
     // (6) The secondary / assembly bar: Reset + the same per-marker fill (channel 10
     // = the assembly channel in the assembly-edit states, else channel 0).
@@ -470,7 +449,7 @@ void ICEController::RenderBars()
             const f32 lfTime = (lu16Interval == 0)
                 ? 0.0f
                 : (f32)mEditTake.GetIntervalKey(liSecondChannel,
-                                                (u16)(lu16Interval - 1)) * KF_ICE_PARAM_UNPACK;
+                                                (u16)(lu16Interval - 1)) * 0.000015259022f /* 0x8207AD48, 1 / 65535 */;
             ICEWidgetTimeBarMarker& lrMarker2 = mTimeBar2.maMarkers[mTimeBar2.miNumMarkers];
             lrMarker2.mfTime = lfTime;
             if (liSecondChannel == 10)
@@ -496,7 +475,7 @@ void ICEController::RenderBars()
         }
     }
     if (liState == E_ICE_AUTHOR_STATE_ASSEMBLY_EDIT)                     // 9
-        mTimeBar2.SetTimeInfo(mEditTake.GetParameter(), lfTakeLength * KF_ICE_FRAME_RATE);
+        mTimeBar2.SetTimeInfo(mEditTake.GetParameter(), lfTakeLength * 30.0f);
 
     // (7) Refresh + draw the read-outs and both bars.
     RefreshInfoList();

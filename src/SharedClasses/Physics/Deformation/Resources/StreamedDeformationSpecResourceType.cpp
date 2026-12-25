@@ -50,6 +50,13 @@ namespace BrnResource
         return lResourceDescriptor;
     }
 
+    // FixDown @ 0x82677700 (vtable slot 0x820A1AB8; DWARF .cpp:122).
+    void StreamedDeformationSpecResourceType::FixDown(void* lpResource, const rw::Resource& lrResource) const
+    {
+        StreamedDeformationSpec* lpStreamedDeformationSpec = static_cast<StreamedDeformationSpec*>(lpResource);
+        lpStreamedDeformationSpec->FixDown(lrResource.m_baseResources[0]);
+    }
+
     void StreamedDeformationSpecResourceType::FixUp(void* lpResource, const rw::Resource& lrResource) const
     {
         void* lpBaseAddress = lrResource.m_baseResources[0];

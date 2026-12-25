@@ -35,26 +35,22 @@ static const s32 KI_ICE_MENU_STYLE_ASSEMBLY      = 4;   // 0xF90
 static const s32 KI_ICE_MENU_STYLE_CANCEL        = 5;   // 0xF94
 static const s32 KI_ICE_MENU_STYLE_ICON          = 6;   // 0xF98
 
-// ARTIST 82531F80..825320C0 loads these initial menu origins into f1/f2.
-
-static const f32 KF_ICE_MENU_CANCEL_X = 32.0f;
-static const f32 KF_ICE_MENU_CANCEL_Y = 32.0f;
-static const f32 KF_ICE_MENU_ICON_X   = 50.0f;
-
-
-// ARTIST 82004FD8 supplies both the copy-menu offset and info-list inset.
-
-
 // ARTIST 825320C8/825320EC seed r7 after the three float arguments.
 static const u8  KU_ICE_TIMEBAR_FLAG_MAIN = 0;
 static const u8  KU_ICE_TIMEBAR_FLAG_2    = 1;
 
-// Native data loaded at 825320D0..E4: 82F28848=32, 82F2884C=418,
-// 8207B5FC=560. The second origin adds f31=32 (loaded at 82532088).
-static f32 KF_ICE_TIMEBAR_X             = 32.0f;    // .data 0x82F28848: read from memory, so not a literal const
-static f32 KF_ICE_TIMEBAR_Y             = 418.0f;   // .data 0x82F2884C
+// The logo's start, after the bubble's limits (ICEControllerInput.cpp). PROVISIONAL NAMES: no DWARF/PS3/SDK name found.
+static const f32 KF_ICE_LOGO_X = 600.0f;   // 0x8207ACC4
+static const f32 KF_ICE_LOGO_Y = -85.0f;   // 0x8207ACC8
 
-static const f32 KF_ICE_TIMEBAR2_Y_STEP = 32.0f;
+// Four positions computed from that origin at start-up: ARTIST's _cinit slots 0x82CD1120..0x82CD112C, just before
+// BAR_OUTLINE_DEFAULT_COLOR (initialisers 0x82C571D0 / E8 / 0x82C57208 / 28, .bss 0x82FB6710 / 6438 / 6910 / 643C). No function
+// reads the first pair; ConstructMenus reads the second.
+// PROVISIONAL NAMES: no DWARF/PS3/SDK name found.
+static const f32 KF_ICE_TIMEBAR2_X    = KF_ICE_TIMEBAR_X;
+static const f32 KF_ICE_TIMEBAR2_Y    = KF_ICE_TIMEBAR_Y + 32.0f;    // 0x8207ACE0
+static const f32 KF_ICE_COLORPICKER_X = KF_ICE_TIMEBAR_X + 500.0f;   // 0x8207AB8C
+static const f32 KF_ICE_COLORPICKER_Y = KF_ICE_TIMEBAR_Y - 60.0f;    // 0x82004C6C
 
 // The menu-string clamp diagnostic KPC_ICE_MENU_TOO_LONG (ICEWidgetMenu.hpp): RefreshMenu substitutes it for any candidate
 // label whose length exceeds the cell stride (kept faithful to the body's guard).
@@ -87,14 +83,11 @@ void ICEController::ConstructMenus()
     mpMenuCopy = static_cast<ICEWidgetMenu*>(mpMenuC->GetMemory(64));
     mpMenuCopy->Construct(mpMenuC, KI_ICE_MENU_STYLE_COPY, 150.0f, 195.0f);
 
-    // Position the copy menu to the right of the interval-main menu: its left edge =
-    // interval-main left + interval-main width, and its top = interval-main top + a
-    // fixed vertical offset. The width comes from the just-built interval-main menu;
-    // the mfX/mfY stores (+0x34/+0x38 == +52/+56) are the copy menu's screen position.
+    // The copy menu opens to the right of the interval menu, 25 (0x82004FD8) below its top.
     const f32 lfY = mpMenuIntervalMain->mfY + 25.0f;
-    const f32 lfX = mpMenuIntervalMain->GetWidth() + mpMenuIntervalMain->mfX;
-    mpMenuCopy->mfY = lfY;
-    mpMenuCopy->mfX = lfX;
+    ICEWidgetMenu* lpMenu = mpMenuCopy;
+    lpMenu->mfX = mpMenuIntervalMain->GetWidth() + mpMenuIntervalMain->mfX;
+    lpMenu->mfY = lfY;
 
     mpMenuMain = static_cast<ICEWidgetMenu*>(mpMenuC->GetMemory(64));
     mpMenuMain->Construct(mpMenuC, KI_ICE_MENU_STYLE_MAIN, 130.0f, 235.0f);
@@ -107,12 +100,10 @@ void ICEController::ConstructMenus()
                             220.0f, 130.0f);   // 0x82013FB8, 0x8200544C
 
     mpMenuCancel = static_cast<ICEWidgetMenu*>(mpMenuC->GetMemory(64));
-    mpMenuCancel->Construct(mpMenuC, KI_ICE_MENU_STYLE_CANCEL,
-                            KF_ICE_MENU_CANCEL_X, KF_ICE_MENU_CANCEL_Y);
+    mpMenuCancel->Construct(mpMenuC, KI_ICE_MENU_STYLE_CANCEL, 32.0f, 32.0f);
 
     mpMenuIcon = static_cast<ICEWidgetMenu*>(mpMenuC->GetMemory(64));
-    mpMenuIcon->Construct(mpMenuC, KI_ICE_MENU_STYLE_ICON,
-                          KF_ICE_MENU_ICON_X, 10.0f);
+    mpMenuIcon->Construct(mpMenuC, KI_ICE_MENU_STYLE_ICON, 50.0f, 10.0f);
 
     // The two embedded time bars (built in place, NOT heap-allocated -- they live by
     // value inside the controller). The main bar takes the fixed HUD origin + start;
@@ -122,7 +113,7 @@ void ICEController::ConstructMenus()
     // 825320C8 and 825320EC); there are no intervening integer arguments.
     mTimeBar.Construct(KF_ICE_TIMEBAR_X, KF_ICE_TIMEBAR_Y, 560.0f,
                        KU_ICE_TIMEBAR_FLAG_MAIN);
-    mTimeBar2.Construct(KF_ICE_TIMEBAR_X, KF_ICE_TIMEBAR_Y + KF_ICE_TIMEBAR2_Y_STEP,
+    mTimeBar2.Construct(KF_ICE_TIMEBAR_X, KF_ICE_TIMEBAR_Y + 32.0f,
                         560.0f, KU_ICE_TIMEBAR_FLAG_2);
 
     // ARTIST 82532108/1C/20 initializes the info-list fields.
@@ -131,9 +122,7 @@ void ICEController::ConstructMenus()
     mInfoList.mfX = KF_ICE_TIMEBAR_X + 415.0f;
 
     // ARTIST 82532124..8253216C: the contained color picker at7144.
-    // Its X / Y are 82FB6910 / 82FB643C, filled at start-up (slots 82CD1128 / 82CD112C, initialisers 82C57208 / 82C57228) with
-    // 32 + 500 (8207AB8C) and 418 - 60 (82004C6C). The PS3 build passes 532 and 358 too; no dump or symbol table names them.
-    mColorPicker.Construct(532.0f, 358.0f, 50.0f);   // 50: 8207AC98
+    mColorPicker.Construct(KF_ICE_COLORPICKER_X, KF_ICE_COLORPICKER_Y, 50.0f);   // 50: 8207AC98
 
     // ARTIST 82532170-AC constructs the four-float HUD rectangle.
     mfHudRectX = 0.0f;
@@ -147,8 +136,8 @@ void ICEController::ConstructMenus()
 
     // ARTIST 825321B0..B8 starts the logo at its fixed origin and phase.
     mLogo.miTimer = 0;
-    mLogo.mfX = 600.0f;
-    mLogo.mfY = -85.0f;
+    mLogo.mfX = KF_ICE_LOGO_X;
+    mLogo.mfY = KF_ICE_LOGO_Y;
 }
 
 // ---------------------------------------------------------------------------
@@ -383,9 +372,7 @@ void ICEController::RefreshMenu(s32 liMenuKind)
             // The cancel menu opens beside its line of the main menu: the sixth in assembly mode, the fourth otherwise
             // (0x82532620..0x82532678; a line is 20 high, 0x820054CC, and the first one 5 down, 0x8207ABAC).
             ICEWidgetMenu* lpMenu = mpMenuCancel;
-            const s32 liLine = mbAssemblyMode ? 5 : 3;
-            lpMenu->mfX = mpMenuMain->GetWidth() + mpMenuMain->mfX;
-            lpMenu->mfY = (f32)liLine * 20.0f + mpMenuMain->mfY + 5.0f;
+            mpMenuMain->SetSubMenuPosition(lpMenu, mbAssemblyMode ? 5 : 3);
             lpMenu->SetValueAt(0, 0, "Cancel");
             lpMenu->SetValueAt(1, 0, "Delete");
             break;

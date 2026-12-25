@@ -591,6 +591,21 @@ AIWheelControl::AIWheelControl()
 
 // (~AIWheelControl is implicit: see the header.)
 
+// AIWheelControl::GetController @ 0x82685CD0 (PS3 line table BrnWheelControl.cpp:1022): an AI car attaches the physics and
+// the engine control only.
+s32 AIWheelControl::GetController(s32 aiSlot)
+{
+    switch (aiSlot)
+    {
+    case 0:
+        return 0;
+    case 1:
+        return 4;
+    default:
+        return -1;
+    }
+}
+
 } // namespace Wheels
 } // namespace Vehicles
 } // namespace BrnSound

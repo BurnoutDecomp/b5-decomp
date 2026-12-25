@@ -35,6 +35,14 @@
 namespace ICE
 {
     // ----- bar geometry constants ----------------------------------------------
+    // 0x8207ACD0..0x8207ACEC, after the controller's and the menu's constants. The words without a
+    // name here (12, 32, 240, 320 at +0x8, +0xC, +0x18, +0x1C) have no reader.
+    // PROVISIONAL NAMES: no DWARF/PS3/SDK name found.
+    static const f32 KF_ICE_TIMEBAR_MARK_SMALL     = 3.5f;    // 0x8207ACD0
+    static const f32 KF_ICE_TIMEBAR_HEIGHT_COMPACT = 14.0f;   // 0x8207ACD4
+    static const f32 KF_ICE_TIMEBAR_ICON_SIZE      = 32.0f;   // 0x8207ACE0
+    static const f32 KF_ICE_TIMEBAR_ARROW_SIZE     = 6.0f;    // 0x8207ACE4: the current-time arrows' half width and height
+
     // The full bar's height: ARTIST reads it from .data (0x82F298D0 == 0x41A40000) in Reset and Render, so it is not const.
     static f32 KF_ICE_TIMEBAR_HEIGHT_DEFAULT = 20.5f;
 

@@ -1,6 +1,7 @@
 #include "SharedClasses/Physics/Props/BrnPropInstanceDataResourceType.h"
 #include "SharedClasses/Physics/Props/BrnPhysicsPropZoneData.h"
 #include "rw/rwcore_structs.h"   // rw::Resource complete for the body
+#include "rw/core/base/rwptr/ptrnative.h"   // rw::RwPtrSubtractBasePtr
 #include "types.hpp"
 
 #include <cstddef>   // offsetof (native layout asserts)
@@ -39,6 +40,18 @@ namespace Props
 
         CgsResource::ResourceDescriptor lDescriptor(luSizeInBytes + static_cast<u32>(sizeof(PropZoneData)), 16u);   // entry0 {size, 16}; entry1..4 {0,1}
         return lDescriptor;
+    }
+
+    // FixDown @ 0x8267F790 (vtable slot 0x820A1904; DWARF .cpp:110, local lpData :112): the inverse of FixUp, in the same order.
+    void PropInstanceDataResourceType::FixDown(void* lpResource, const rw::Resource& lrResource) const
+    {
+        PropZoneData* lpData = static_cast<PropZoneData*>(lpResource);
+
+        if (lpData->maInstances != 0)
+            lpData->maInstances = rw::RwPtrSubtractBasePtr(lpData->maInstances, lrResource.GetMemoryResource());
+
+        if (lpData->maCells != 0)
+            lpData->maCells = rw::RwPtrSubtractBasePtr(lpData->maCells, lrResource.GetMemoryResource());
     }
 
     // FixUp @ 0x8267F7C8. Relocate the serialised table offsets by the resource's load base,

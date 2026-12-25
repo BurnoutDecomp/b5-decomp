@@ -82,49 +82,15 @@ namespace
     // ---- console rodata, dumped out of BURNOUT_X360_ARTIST.XEX.i64 -----------------------
     // Initialise's envelope corners. Every one is a plain .rdata float; the module-side twin
     // Fuzzy::FuzzyBehaviourLogic::ResetToDefaults @0x8275D500 reads the same pool.
-    const f32 KF_MINUS_1000_1 = -1000.1f;   // flt_820C26D4
-    const f32 KF_MINUS_1000_0 = -1000.0f;   // flt_8200D4F8
-    const f32 KF_PLUS_1000_0  =  1000.0f;   // flt_82009E10
-    const f32 KF_PLUS_1000_1  =  1000.1f;   // flt_820C26D0
 
     // Initialise's eight tuning vectors, lane by lane.
-    const f32 KF_MAX_FLOAT              = 3.402823466e+38f; // flt_821007CC
-    const f32 KF_TWO_PI                 = 6.28318548f;     // flt_821007E0
-    const f32 KF_TUNE_LIMITS_Z          = 4.0f;            // flt_82004EF4
-    const f32 KF_TUNE_LIMITS_W          = 0.1f;            // flt_82004014
-    const f32 KF_TUNE_SWERVE_X          = 1.25f;           // flt_820092CC
-    const f32 KF_TUNE_SWERVE_Y          = 0.5f;            // flt_82001DA0
-    const f32 KF_TUNE_SWERVE_Z          = 2.0f;            // flt_82100830
-    const f32 KF_TUNE_SWERVE_W          = 2.0f;            // flt_82100830
-    const f32 KF_TUNE_LANE_X            = 2.5f;            // flt_82100838
-    const f32 KF_TUNE_LANE_Y            = 0.4f;            // flt_82100848
-    const f32 KF_APPROX_LANE_WIDTH      = 4.5f;            // flt_8210086C
-    const f32 KF_ZERO                   = 0.0f;            // flt_82001CC0
-    const f32 KF_SWERVE_ANGLE_NARROW    = 0.17453292f;     // sin(dbl_8200D500 == 10 deg)
-    const f32 KF_SWERVE_ANGLE_WIDE      = 0.61086523f;     // dbl_82100D60 == 35 deg (sin below)
-    const f32 KF_TUNE_ANGLES_Z          = 0.2f;            // flt_82004744
-    const f32 KF_TUNE_ANGLES_W          = 0.025f;          // flt_82100834
-    const f32 KF_MAX_DIST_ACROSS_LANE   = 0.7f;            // flt_82100814
-    const f32 KF_STOPLINE_SIDE_SPACE    = 0.9f;            // flt_8210084C
-    const f32 KF_STOPLINE_SIDE_VARIATION= 0.25f;           // flt_82100850
-    const f32 KF_MAX_DIST_FROM_LANE_CENTRE = 1.3f;         // flt_82100870
     // (Initialise's other seed, flt_831BBC1C read at 0x8291A13C, is this unit's own BrnTrafficTweakConstants.h
     // KF_VEHICLE_RECIP_ROLL_SPEED_MIN_lhs: 1 / 10 mph in m/s, set by the initialiser 0x82C71640, slot 0x82CD3B00.)
-    const f32 KF_TUNE_FILTERS_Y         = -0.1f;           // flt_82100858
-    const f32 KF_SIM_TIMESTEP_SQ_SCALE  = 360.0f;          // flt_8210085C (== flt_820BA570)
-    const f32 KF_TUNE_FILTERS_W         = 0.2f;            // flt_82004744
-    const f32 KF_TUNE_TIME_X            = 0.95f;           // flt_82100868
-    const f32 KF_TUNE_TIME_Y            = 0.05f;           // flt_82100864
-    const f32 KF_TUNE_MOVE_X            = 0.15f;           // flt_82004E58
-    const f32 KF_RECIP_LANE_CENTRE_SPEED= 0.125f;          // flt_82004010
-    const f32 KF_TUNE_MOVE_W            = 15.0f;           // flt_820047C4
 
     // Initialise @0x82919B84: (u8)(mfSimTimeStep * 5000.0f), the effect-rand tick rate.
-    const f32 KF_EFFECT_TICK_RATE_SCALE = 5000.0f;         // flt_82100880
 
     // UpdateVehicle @0x8291D810: the squared distance from mBehaviourCentre past which a
     // vehicle updates in PARTIAL mode. flt_82F36B40 == 22500 == 150 m squared.
-    const f32 KF_PARTIAL_UPDATE_RADIUS_SQ = 22500.0f;      // flt_82F36B40
 
     // The default race-car direction FindInterestingRaceCar seeds (unk_82181520 == unit Z).
     inline Vector3 UnitZ() { { const Vector3 lResult(0.0f, 0.0f, 1.0f); return lResult; } }
@@ -143,11 +109,6 @@ namespace
     }
 
     // CalcSwerveAmount @0x8291D384 / UpdateSwerveState @0x8291BAC4..0x8291BE60 rodata.
-    const f32 KF_SWERVE_RULE_EPSILON     = 0.01f;         // flt_82100A6C
-    const f32 KF_SWERVE_REVERSE_DELAY    = -0.2f;         // flt_82020A84
-    const f32 KF_SWERVE_HOLD_TIME        = 0.5f;          // flt_82001DA0
-    const f32 KF_SWERVE_EPSILON          = 1.1920929e-07f;// flt_82100800
-    const f32 KF_SWERVE_LOCKOUT_PER_METRE= 0.0166666675f; // flt_820139F8
 }
 
 // ---------------------------------------------------------------------------------------
@@ -286,7 +247,7 @@ void UpdateVehiclesJob::Initialise(UpdateVehiclesJobParams* lpParams)
     muCurrentVehicle = static_cast<u16>(lpParams->muBeginVehicle - 1);
 
     // 0x82919B78..0x82919B94
-    muEffectTickRate = static_cast<u8>(lpParams->mfSimTimeStep * KF_EFFECT_TICK_RATE_SCALE);
+    muEffectTickRate = static_cast<u8>(lpParams->mfSimTimeStep * KF_BULB_WARMTH_DELTA_PER_SECOND);
 
     // 0x82919B9C: the 6x ld/std copy of the 48-byte Random.
     mEffectRand = lpParams->mEffectRand;
@@ -300,9 +261,9 @@ void UpdateVehiclesJob::Initialise(UpdateVehiclesJobParams* lpParams)
     // decayStop) -- the four scalars arrive splatted in v1..v4 in that order.
     // 0x82919C48/0x82919CB4/0x82919D20/0x82919D8C -- all four r3 = r29 = this+0xA0 (set 0).
     FuzzyEnvelopeSet4& lrClosingSpeed = maSwerveEnvelopes[E_SWERVE_ENVELOPES_CLOSING_SPEED];
-    lrClosingSpeed.SetEnvelope(0, VecFloat(-3.0f), VecFloat(-4.0f), VecFloat(KF_MINUS_1000_0), VecFloat(KF_MINUS_1000_1));
+    lrClosingSpeed.SetEnvelope(0, VecFloat(-3.0f), VecFloat(-4.0f), VecFloat(-1000.0f /* 0x8200D4F8 */), VecFloat(-1000.1f /* 0x820C26D4 */));
     lrClosingSpeed.SetEnvelope(1, VecFloat(-3.5f), VecFloat(-2.0f), VecFloat(-0.5f), VecFloat(0.5f));
-    lrClosingSpeed.SetEnvelope(2, VecFloat(KF_ZERO), VecFloat(3.0f), VecFloat(KF_PLUS_1000_0), VecFloat(KF_PLUS_1000_1));
+    lrClosingSpeed.SetEnvelope(2, VecFloat(0.0f /* 0x82001CC0 */), VecFloat(3.0f), VecFloat(1000.0f /* 0x82009E10 */), VecFloat(1000.1f /* 0x820C26D0 */));
     lrClosingSpeed.SetEnvelope(3, VecFloat(10.0f), VecFloat(20.0f), VecFloat(75.0f), VecFloat(95.0f));
 
     FuzzyEnvelopeSet4& lrLanePos = maSwerveEnvelopes[E_SWERVE_ENVELOPES_LANE_POS];
@@ -314,7 +275,7 @@ void UpdateVehiclesJob::Initialise(UpdateVehiclesJobParams* lpParams)
     // swerve gate CalcSwerveAmount tests at 0x8291D16C.
     FuzzyEnvelopeSet4& lrDistance = maSwerveEnvelopes[E_SWERVE_ENVELOPES_DISTANCE];
     lrDistance.SetEnvelope(0, VecFloat(-25.0f), VecFloat(-15.0f), VecFloat(80.0f), VecFloat(110.0f));
-    lrDistance.SetEnvelope(1, VecFloat(-3.0f), VecFloat(KF_ZERO), VecFloat(50.0f), VecFloat(65.0f));
+    lrDistance.SetEnvelope(1, VecFloat(-3.0f), VecFloat(0.0f /* 0x82001CC0 */), VecFloat(50.0f), VecFloat(65.0f));
 
     maSwerveEnvelopes[E_SWERVE_ENVELOPES_ANGLE]
         .SetEnvelope(0, VecFloat(-10.0f), VecFloat(-1.0f), VecFloat(-0.96499997f), VecFloat(-0.90600002f));
@@ -322,53 +283,53 @@ void UpdateVehiclesJob::Initialise(UpdateVehiclesJobParams* lpParams)
     // 0x8291A070..0x8291A1BC -- the eight tuning vectors, built in three stack blocks and
     // stored at console +0x1A0..+0x210.
     {
-        const Vector4 lAggregateValue( KF_MAX_FLOAT, KF_TWO_PI, KF_TUNE_LIMITS_Z, KF_TUNE_LIMITS_W );
+        const Vector4 lAggregateValue( rw::math::fpu::MAX_FLOAT, rw::math::fpu::TWO_PI, 4.0f /* 0x82004EF4 */, 0.1f /* 0x82004014 */ );
         maTuning[E_TUNE_LIMITS] = lAggregateValue;
     }
     {
-        const Vector4 lAggregateValue( KF_TUNE_SWERVE_X, KF_TUNE_SWERVE_Y,
-                                      KF_TUNE_SWERVE_Z, KF_TUNE_SWERVE_W );
+        const Vector4 lAggregateValue( 1.25f /* 0x820092CC */, 0.5f /* 0x82001DA0 */,
+                                      KF_VEHICLE_OPTIMAL_DISTANCE_FROM_TARGET_lhs, KF_VEHICLE_SPEED_BALANCE_FACTOR_lhs );
         maTuning[E_TUNE_SWERVE] = lAggregateValue;
     }
     {
-        const Vector4 lAggregateValue( KF_TUNE_LANE_X, KF_TUNE_LANE_Y, KF_APPROX_LANE_WIDTH, KF_ZERO );
+        const Vector4 lAggregateValue( KF_VEHICLE_DIRECTION_DAMPING_FACTOR_lhs, KF_VEHICLE_MIN_DISTANCE_TO_MOVE_lhs, KF_APPROX_LANE_WIDTH_lhs, 0.0f /* 0x82001CC0 */ );
         maTuning[E_TUNE_LANE] = lAggregateValue;
     }
 
     // 0x8291A088/0x8291A09C: two runtime sin() calls on the 35 deg / 10 deg doubles.
     {
-        const Vector4 lAggregateValue( static_cast<f32>(std::sin(KF_SWERVE_ANGLE_NARROW)),
-                                      static_cast<f32>(std::sin(KF_SWERVE_ANGLE_WIDE)),
-                                      KF_TUNE_ANGLES_Z, KF_TUNE_ANGLES_W );
+        const Vector4 lAggregateValue( static_cast<f32>(std::sin(0.17453292f /* 0x8200D500 */)),
+                                      static_cast<f32>(std::sin(0.61086523f /* 0x82100D60 */)),
+                                      0.2f /* 0x82004744 */, KF_VEHICLE_MAX_STEERING_DELTA_lhs );
         maTuning[E_TUNE_ANGLES] = lAggregateValue;
     }
 
     {
-        const Vector4 lAggregateValue( KF_MAX_DIST_ACROSS_LANE, KF_STOPLINE_SIDE_SPACE,
-                                           KF_STOPLINE_SIDE_VARIATION,
-                                           KF_MAX_DIST_FROM_LANE_CENTRE );
+        const Vector4 lAggregateValue( KF_MAX_DIST_ACROSS_LANE_lhs, KF_VEHICLE_STOPLINE_SIDE_SPACE_lhs,
+                                           KF_VEHICLE_STOPLINE_SIDE_VARIATION_lhs,
+                                           KF_VEHICLE_MAX_DIST_FROM_LANE_CENTRE_lhs );
         maTuning[E_TUNE_LANE_CENTRE] = lAggregateValue;
     }
 
     // Lane z is rebuilt from the params every Initialise: mfSimTimeStep^2 * 360.
     {
-        const Vector4 lAggregateValue( KF_VEHICLE_RECIP_ROLL_SPEED_MIN_lhs, KF_TUNE_FILTERS_Y,
+        const Vector4 lAggregateValue( KF_VEHICLE_RECIP_ROLL_SPEED_MIN_lhs, KF_VEHICLE_ROLL_FACTOR_lhs,
                                        lpParams->mfSimTimeStep * lpParams->mfSimTimeStep
-                                           * KF_SIM_TIMESTEP_SQ_SCALE,
-                                       KF_TUNE_FILTERS_W );
+                                           * KF_VEHICLE_ROLL_FILTER_lhs,
+                                       KF_VEHICLE_PITCH_RECIP_MAX_DECEL_lhs );
         maTuning[E_TUNE_FILTERS] = lAggregateValue;
     }
 
     {
-        const Vector4 lAggregateValue( KF_TUNE_TIME_X, KF_TUNE_TIME_Y,
+        const Vector4 lAggregateValue( KF_VEHICLE_PITCH_DAMPING_FACTOR_lhs, KF_VEHICLE_PITCH_SCALE_lhs,
                                     lpParams->mfSimTimeStep,
                                     lpParams->mfSimTimeSinceLastDecision );
         maTuning[E_TUNE_TIME] = lAggregateValue;
     }
 
     {
-        const Vector4 lAggregateValue( KF_TUNE_MOVE_X, KF_ZERO,
-                                    KF_RECIP_LANE_CENTRE_SPEED, KF_TUNE_MOVE_W );
+        const Vector4 lAggregateValue( 0.15f /* 0x82004E58 */, 0.0f /* 0x82001CC0 */,
+                                    0.125f /* 0x82004010 */, 15.0f /* 0x820047C4 */ );
         maTuning[E_TUNE_MOVE] = lAggregateValue;
     }
 
@@ -498,7 +459,7 @@ void UpdateVehiclesJob::UpdateVehicle()
     const Matrix44Affine lVehicleTransform = GetCurrentVehicleTransform();
     const Vector3 lToCentre(__vsubfp(mpParams->mBehaviourCentre, lVehicleTransform.Pos().mV));
     const bool lbPartialUpdate =
-        rw::math::vpu::MagnitudeSquared(lToCentre) >= KF_PARTIAL_UPDATE_RADIUS_SQ;
+        rw::math::vpu::MagnitudeSquared(lToCentre) >= KF_VEHICLE_PARTIAL_UPDATE_DISTANCE_SQ;
 
     // FLAG the partial-update latch @0x8291D9E4..0x8291DA00: the console writes lbPartialUpdate
     // into bit 0x80 of Vehicle+4 (muSpecies, low nibble is the species). muSpecies is private
@@ -649,7 +610,7 @@ void UpdateVehiclesJob::CalcTargetPos(VecFloat lfSwerve, Vector3& lrOutTargetPos
     const f32 lfSpeed     = lpVehicle->GetSpeed().mV.x;
 
     f32 lfDistAcrossLane = lpVehicle->GetDistAcrossLane().mV.x
-                           + lfSwerve.mV.x * maTuning[E_TUNE_LANE].mV.z;   // KF_APPROX_LANE_WIDTH
+                           + lfSwerve.mV.x * maTuning[E_TUNE_LANE].mV.z;   // KF_APPROX_LANE_WIDTH_lhs
 
     f32 lfDistAcross;
     if (lbPartialUpdate)
@@ -964,8 +925,8 @@ VecFloat UpdateVehiclesJob::CalcSwerveAmount(Vector3 lRaceCarPosition,
     bool lbIsExtreme = false;
     f32  lfSwerveAmount;
 
-    // 0x8291D3B8: rule 0 wins ties by KF_SWERVE_RULE_EPSILON.
-    if (laOutputs[0].mV.x + KF_SWERVE_RULE_EPSILON > laOutputs[1].mV.x)
+    // 0x8291D3B8: rule 0 wins ties by 0.01 (0x82100A6C).
+    if (laOutputs[0].mV.x + 0.01f /* 0x82100A6C */ > laOutputs[1].mV.x)
     {
         lfSwerveAmount = laOutputs[0].mV.x * maTuning[E_TUNE_SWERVE].mV.x;
 
@@ -1045,14 +1006,14 @@ void UpdateVehiclesJob::UpdateSwerveState(Vector3 lRaceCarPosition,
                 }
                 else
                 {
-                    lpVehicle->SetSwerveTime(KF_SWERVE_REVERSE_DELAY);
+                    lpVehicle->SetSwerveTime(-0.2f /* 0x82020A84 */);
                 }
             }
         }
         else
         {
             lpVehicle->SetWantsToExtremeSwerve(true);
-            lpVehicle->SetSwerveTime(KF_SWERVE_REVERSE_DELAY);
+            lpVehicle->SetSwerveTime(-0.2f /* 0x82020A84 */);
         }
 
         lpVehicle->SetSwerveAmount(lfLatched);
@@ -1077,7 +1038,7 @@ void UpdateVehiclesJob::UpdateSwerveState(Vector3 lRaceCarPosition,
         lpVehicle->SetSwerveTime(lpVehicle->GetSwerveTime() + lfSimTimeStep);
         if (lpVehicle->GetSwerveTime() >= 0.0f)
         {
-            lpVehicle->SetSwerveTime(KF_SWERVE_HOLD_TIME);
+            lpVehicle->SetSwerveTime(0.5f /* 0x82001DA0 */);
             lpVehicle->SetSwerveAmount(lfLatched);
         }
     }
@@ -1094,7 +1055,7 @@ void UpdateVehiclesJob::UpdateSwerveState(Vector3 lRaceCarPosition,
     }
 
     // 0x8291BBAC: IsZero against FLT_EPSILON, not against 0.
-    if (lfRequested <= KF_SWERVE_EPSILON && lfRequested >= -KF_SWERVE_EPSILON)
+    if (lfRequested <= rw::math::fpu::EPSILON && lfRequested >= -rw::math::fpu::EPSILON)
     {
         lpVehicle->SetSwerveAmount(0.0f);
         lpVehicle->SetSwerveTime(0.0f);
@@ -1105,9 +1066,9 @@ void UpdateVehiclesJob::UpdateSwerveState(Vector3 lRaceCarPosition,
     // 0x8291BC10: a vehicle that is not already swerving starts a fresh hold.
     const f32 lfCurrent = lpVehicle->GetSwerveAmount().mV.x;
     const f32 lfAbsCurrent = lfCurrent >= 0.0f ? lfCurrent : -lfCurrent;
-    if (!(lfAbsCurrent > KF_SWERVE_EPSILON))
+    if (!(lfAbsCurrent > rw::math::fpu::EPSILON))
     {
-        lpVehicle->SetSwerveTime(KF_SWERVE_HOLD_TIME);
+        lpVehicle->SetSwerveTime(0.5f /* 0x82001DA0 */);
         lpVehicle->SetSwerveAmount(lfLatched);
     }
 
@@ -1132,7 +1093,7 @@ void UpdateVehiclesJob::UpdateSwerveState(Vector3 lRaceCarPosition,
     // into [E_TUNE_LIMITS.w, 1].
     const Matrix44Affine lTransform = GetCurrentVehicleTransform();
     const f32 lfDistance = rw::math::vpu::Magnitude(lRaceCarPosition - lTransform.Pos());
-    f32 lfLockout = lfDistance * KF_SWERVE_LOCKOUT_PER_METRE;
+    f32 lfLockout = lfDistance * 0.0166666675f /* 0x820139F8 */;
     if (lfLockout < maTuning[E_TUNE_LIMITS].mV.w)
     {
         lfLockout = maTuning[E_TUNE_LIMITS].mV.w;

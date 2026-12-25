@@ -68,6 +68,7 @@ namespace CgsNetwork
 
         // ---- Forwarding lifecycle overrides (tail-call the base) ----------------
         virtual void Construct();                                          // 0x8287F738
+        virtual void Destruct();                                           // 0x8287F740 (vtable slot 0x820CFC0C)
         virtual void OnEvent(EServerInterfaceEvent leEvent, void* lpData); // 0x828997B8
 
         // @ 0x828997B0 -- bare tail-call thunk to the base.

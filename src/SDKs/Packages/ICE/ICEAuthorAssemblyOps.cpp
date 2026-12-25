@@ -62,11 +62,6 @@ namespace ICE
 // rescales each boundary to the new take length.
 static const f32 KF_ICE_KEY_TO_PARAMETER = 0.000015259022f;
 
-// Frames-per-second basis the assembly take length is expressed in: a delta in
-// seconds is converted to frame units (x30) before being added to the current take
-// length, and the resulting length is clamped to at least one frame.
-static const f32 KF_ICE_FRAMES_PER_SECOND = 30.0f;
-
 // ---------------------------------------------------------------------------
 // EditAssembly
 //
@@ -204,7 +199,7 @@ bool ICEAuthor::ChangeAssemTakeLength(f32 lfDeltaSeconds)
     if (lfDeltaSeconds == 0.0f)
         return false;
 
-    f32 lfNewLength = mEditTake.GetLength() + lfDeltaSeconds * KF_ICE_FRAMES_PER_SECOND;
+    f32 lfNewLength = mEditTake.GetLength() + lfDeltaSeconds * 30.0f;
     if (lfNewLength < 1.0f)
         lfNewLength = 1.0f;
 

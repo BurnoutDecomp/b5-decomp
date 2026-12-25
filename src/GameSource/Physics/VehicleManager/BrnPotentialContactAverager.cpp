@@ -41,24 +41,21 @@ namespace Vehicle
         CgsSceneManager::SceneManagerIO::PotentialContact lContact,
         bool* lpbOutSwapped) const
     {
-        const u32 luEntityA = static_cast<u32>(lContact.muVolumeInstanceIdA.muId >> 32);
-        const u32 luEntityB = static_cast<u32>(lContact.muVolumeInstanceIdB.muId >> 32);
-
-        for (u32 luSlot = 0; luSlot < muContactPairCount; ++luSlot)
+        for (u32 luSlotIndex = 0; luSlotIndex < muContactPairCount; ++luSlotIndex)   // DWARF BrnVehicleManager.cpp:453
         {
-            const CgsSceneManager::SceneManagerIO::PotentialContact& lrStored = maContactPairs[luSlot];
-            const u32 luStoredA = static_cast<u32>(lrStored.muVolumeInstanceIdA.muId >> 32);
-            const u32 luStoredB = static_cast<u32>(lrStored.muVolumeInstanceIdB.muId >> 32);
+            const CgsSceneManager::SceneManagerIO::PotentialContact* lpContactPair = &maContactPairs[luSlotIndex];   // :454
 
-            if (luStoredA == luEntityA && luStoredB == luEntityB)
+            if (lpContactPair->muVolumeInstanceIdA.GetEntityId() == lContact.muVolumeInstanceIdA.GetEntityId() &&
+                lpContactPair->muVolumeInstanceIdB.GetEntityId() == lContact.muVolumeInstanceIdB.GetEntityId())
             {
                 *lpbOutSwapped = false;
-                return static_cast<s32>(luSlot);
+                return static_cast<s32>(luSlotIndex);
             }
-            if (luStoredA == luEntityB && luStoredB == luEntityA)
+            if (lpContactPair->muVolumeInstanceIdA.GetEntityId() == lContact.muVolumeInstanceIdB.GetEntityId() &&
+                lpContactPair->muVolumeInstanceIdB.GetEntityId() == lContact.muVolumeInstanceIdA.GetEntityId())
             {
                 *lpbOutSwapped = true;
-                return static_cast<s32>(luSlot);
+                return static_cast<s32>(luSlotIndex);
             }
         }
         return -1;

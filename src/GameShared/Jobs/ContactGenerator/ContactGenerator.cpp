@@ -1,4 +1,6 @@
 #include "GameShared/Jobs/ContactGenerator/ContactGeneratorJob.h"
+#include "SDKs/EATech/rwcollision/volume_debug_access.h"             // rw::collision::VEC_EPSILON (DWARF volume.h:37), filled by 0x82C71B88 (slot 0x82CD3B7C)
+#include "GameShared/GameClasses/Geometric/Primitives/CgsTriangle4.h"   // CgsGeometric::K_TRIANGLE_NORMAL_TOLERANCE, filled by 0x82C71BA8 (slot 0x82CD3B80)
 #include "GameShared/Jobs/CgsJobAssertBuffer.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Development/CgsStrStream.h"

@@ -7,6 +7,7 @@
 // The shared rim guard row is FLT_MIN after the attested CRT initializer.
 
 #include "vendor/renderware/collision/GPInstance.hpp"
+#include "SDKs/EATech/rwcollision/volume_debug_access.h"   // rw::collision::VEC_EPSILON (DWARF volume.h:37), filled by 0x82C73D40 (slot 0x82CD3C68)
 #include "rw/math/fpu/constants.h"
 #include "SDKs/EATech/include/rw/math/vpu/scalar.h"
 #include "SDKs/EATech/include/rw/math/vpu/detail/vector3_operation_inline.h"

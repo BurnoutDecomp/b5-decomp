@@ -50,21 +50,14 @@ namespace Props
         return KU_PROP_PHYSICS_RESOURCE_TYPE_ID;
     }
 
-    // Sized from the resource's own muSizeInBytes; entry0 align 16, entry1..4 {0, 1}.
+    // @ 0x8267B080 (vtable slot 0x820A189C). Sized from the resource's own muSizeInBytes; entry0 align 16, entry1..4 {0, 1}.
     CgsResource::ResourceDescriptor
     PropPhysicsResourceType::GetSerialisedResourceDescriptor(const void* lpResource) const
     {
-        const PropPhysicsDataHeader* lpHeader =
-            static_cast<const PropPhysicsDataHeader*>(lpResource);
+        const PropPhysicsDataHeader* lpPropPhysicsDataHeader = static_cast<const PropPhysicsDataHeader*>(lpResource);   // :60
+        u32 luSizeInBytes = lpPropPhysicsDataHeader->GetSizeInBytes();   // :61
 
-        CgsResource::ResourceDescriptor lDescriptor;
-        lDescriptor.m_baseResourceDescriptors[0].m_size      = lpHeader->GetSizeInBytes();
-        lDescriptor.m_baseResourceDescriptors[0].m_alignment = 16u;
-        for (u32 luBlock = 1; luBlock < 5u; ++luBlock)
-        {
-            lDescriptor.m_baseResourceDescriptors[luBlock].m_size      = 0u;
-            lDescriptor.m_baseResourceDescriptors[luBlock].m_alignment = 1u;
-        }
+        CgsResource::ResourceDescriptor lDescriptor(luSizeInBytes, 16);   // :73
         return lDescriptor;
     }
 

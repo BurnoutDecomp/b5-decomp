@@ -31,6 +31,8 @@
 
 #include "GameSource/Director/Camera/ICECameraMover.h"   // the mover home (this type)
 
+#include "GameSource/Director/Camera/BrnBehaviourManager.h" // the director headers whose constants ARTIST holds before the editor's
+#include "SDKs/Packages/ICE/ICEController.hpp"              // the editor's menu constants precede this file's two (0x8207AB98 / 0x8207AC98)
 #include "SDKs/Packages/ICE/ICEData.hpp"                    // ICE::ICETake value / interval queries
 #include "SDKs/Packages/ICE/ICEDataEnums.hpp"               // ICE::ICEElementDescriptions (the lens range), eICESpace
 #include "SDKs/Packages/ICE/ICEMath.hpp"                    // ConvertLensLengthToFovAngle / Angles::AngToDeg

@@ -1,4 +1,5 @@
 #include "vendor/renderware/collision/GPInstance.hpp"
+#include "SDKs/EATech/rwcollision/volume_debug_access.h"   // rw::collision::VEC_EPSILON (DWARF volume.h:37), filled by 0x82C73BF0 (slot 0x82CD3C40)
 
 #include "vendor/renderware/collision/CollisionVolume.hpp"   // Volume (128-byte image)
 

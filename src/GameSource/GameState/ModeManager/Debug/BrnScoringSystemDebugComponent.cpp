@@ -10,6 +10,7 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"                                               // CGS_ASSERT
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "rw/math/vpu/vector3_operation.h"
+#include "SDKs/XboxMath/XMVectorCos.h"                                                          // XMVectorCos @0x821F06B0 (the leap cone, a start-up value)
 
 // Reconstructed from BURNOUT_X360_ARTIST.XEX. The "Scoring System" chainable-stunt-multiplier debug
 // table. OnActivate registers the single "Show chainable stunts" bool tweakable; GetName returns the
@@ -56,7 +57,7 @@ namespace BrnGameState
         const f32 KF_TEXT_SCALE            = 20.0f;       // 0x82020F44
         const f32 KF_CELL_CHAR_WIDTH       = 4.0f;        // 0x82020F48, per-character advance estimate
         const f32 KF_CELL_GAP_X            = 8.0f;        // 0x82020F4C, gap after the widest cell of a column
-        // 0x82020F50 holds 102400.0f (320 m squared, unnamed): a literal at its use in GetChainableTableEntry.
+        const f32 KF_LEAP_CAR_RADIUS_SQ    = 102400.0f;   // 0x82020F50, 320 m squared
 
         // The fixed row-header labels (X360 off_82CDB6FC[]). Row 0 is the player-name header column,
         // rows 1..6 are the chainable-stunt-multiplier bands. The leading "PLAYERS" is the column-0
@@ -73,6 +74,11 @@ namespace BrnGameState
         const CgsDev::RGBA KU_BOX_COLOUR(0, 0, 0, 128);
         const CgsDev::RGBA KU_CELL_DEFAULT_COLOUR(255, 255, 255, 255);
         const CgsDev::RGBA KU_CELL_ACTIVE_COLOUR(255, 0, 80, 255);
+
+        // The leap cone's cosine: ARTIST's slot 0x82CD0590 (initialiser 0x82C4CBD8, .bss 0x82FADAE0) takes the XMVectorCos of the
+        // 0.785f at 0x820298E4 at start-up, right after BrnModeManagerDebugComponent.cpp's K_TEMP_TIMER_POS_TARGET.
+        // PROVISIONAL NAME: no DWARF/PS3/SDK name found.
+        const f32 KF_LEAP_CAR_MIN_COS_ANGLE = XboxMath::XMVectorCos(0.785f);
 
         inline u32 StringLength(const char* lpcString)
         {
@@ -120,11 +126,10 @@ namespace BrnGameState
             return;
         }
 
-        // Player columns: liColumn-1 indexes the network player list.
-        const s32 liPlayerIndex = liColumn - 1;
-
         if (liRow == 0)
         {
+            // Player columns: liColumn-1 indexes the network player list.
+            const s32 liPlayerIndex = liColumn - 1;
             // Row 0 = the player-name header for this column.
             if (liPlayerIndex < lpPlayerStatusInterface->GetNumPlayers())
             {
@@ -137,6 +142,8 @@ namespace BrnGameState
         }
 
         // Rows 1..6 = a chainable-stunt-multiplier band for this player.
+        CGS_ASSERT_AT(mpScoringSystem != 0, "mpScoringSystem", CGS_ARTIST_FILE, 300);
+        const s32 liPlayerIndex = liColumn - 1;
         if (liPlayerIndex >= lpPlayerStatusInterface->GetNumPlayers())
             return;
 
@@ -147,12 +154,10 @@ namespace BrnGameState
 
         // meActiveRaceCarIndex is the BrnNetwork degenerate enum (s32-wide); the ScoringSystem car
         // lookup keys off the game-wide ::EActiveRaceCarIndex. The X360 treats both as the same s32.
-        const EActiveRaceCarIndex leRaceCarIndex =
-            static_cast<EActiveRaceCarIndex>(static_cast<s32>(lpPlayerData->meActiveRaceCarIndex));
-        if (leRaceCarIndex == E_ACTIVE_RACE_CAR_INDEX_INVALID)
+        if (lpPlayerData->meActiveRaceCarIndex == -1)
             return;
 
-        CarData* lpCarData = mpScoringSystem->GetCarData(leRaceCarIndex);
+        CarData* lpCarData = mpScoringSystem->GetCarData(static_cast<EActiveRaceCarIndex>(static_cast<s32>(lpPlayerData->meActiveRaceCarIndex)));
         if (lpCarData == 0)
             return;
 
@@ -165,15 +170,17 @@ namespace BrnGameState
         if (laMultiplierInfo.GetLength() == 0)
             return;
 
-        const ChainableMultiplierInfo& lEntry = laMultiplierInfo.GetItem(0);
-        const s32 liBit = 1 << KAI_ROW_BIT_INDEX[liRow - 1];
-        if ((lEntry.mMultiplierInfo.muMultiplierStuntTypes & liBit) != liBit)
+        const s32 liStuntRow = liRow - 1;
+        if ((1u << KAI_ROW_BIT_INDEX[liStuntRow]) !=
+            (laMultiplierInfo.GetItem(0).mMultiplierInfo.muMultiplierStuntTypes & (1u << KAI_ROW_BIT_INDEX[liStuntRow])))
             return;
 
         const BrnPhysics::Vehicle::RaceCarState* lpLocalPlayersCarState =
             lpActiveCarOutput->GetPlayerRaceCarState();
         CGS_ASSERT_AT(lpLocalPlayersCarState != 0, "lpLocalPlayersCarState", CGS_ARTIST_FILE, 339);
 
+        const EActiveRaceCarIndex leRaceCarIndex =
+            static_cast<EActiveRaceCarIndex>(static_cast<s32>(lpPlayerData->meActiveRaceCarIndex));
         if (!lpActiveCarOutput->IsRaceCarActive(leRaceCarIndex))
             return;
         if (lpActiveCarOutput->GetPlayerActiveRaceCarIndex() == leRaceCarIndex)
@@ -190,24 +197,21 @@ namespace BrnGameState
         // Both vectors are normalised before the dot product, exactly as the VMX body does.
         const Vector3 lToRaceCar =
             lpRaceCarState->mTransform.Pos() - lpLocalPlayersCarState->mTransform.Pos();
-        if (rw::math::vpu::MagnitudeSquared(lToRaceCar) >= 102400.0f)   // 0x82020F50
+        if (!(rw::math::vpu::MagnitudeSquared(lToRaceCar) < KF_LEAP_CAR_RADIUS_SQ))
             return;
 
         const f32 lfMotionDot = rw::math::vpu::Dot(
             rw::math::vpu::Normalize(lpLocalPlayersCarState->mLinearVelocity),
             rw::math::vpu::Normalize(lToRaceCar));
-        // 0x8232A378 reads the cone's cosine from 0x82FADAE0, filled at start-up (slot 0x82CD0590, 0x82C4CBD8) with the XMVectorCos of
-        // the 0.785f at 0x820298E4. No dump or symbol table names that constant, so its value stands here.
-        if (lfMotionDot < 0.70738822f)
+        if (lfMotionDot < KF_LEAP_CAR_MIN_COS_ANGLE)
             return;
 
         // Timer text: the band's remaining-window in seconds. The X360 derives the frame count from the
         // gathered entry's supplied/field deltas (+300 frames) and scales by the frame period (1/50 at
         // 30fps display, 1/60 otherwise), formatting "%.3fs". An armed band under 1s flips to the active
         // colour.
-        const s32 liFrames = (lEntry.miMultiplier - liMaxMultiplier) + 300;
-        const f32 lfFramePeriod = lbSimTimerAt50Hz ? 0.02f : 0.016666668f;
-        const f32 lfSeconds = static_cast<f32>(liFrames) * lfFramePeriod;
+        const s32 liFrames = (laMultiplierInfo.GetItem(0).miMultiplier - liMaxMultiplier) + 300;
+        const f32 lfSeconds = lbSimTimerAt50Hz ? static_cast<f32>(liFrames) * 0.02f : static_cast<f32>(liFrames) * 0.016666668f;
         CgsCore::SPrintf(lpcOutBuffer, 200, "%.3fs", static_cast<f64>(lfSeconds));
         if (lfSeconds <= 1.0f)
             *lpOutColour = KU_CELL_ACTIVE_COLOUR;

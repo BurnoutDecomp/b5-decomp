@@ -1,4 +1,5 @@
 #include "vendor/renderware/collision/CylinderVolume.hpp"
+#include "SDKs/EATech/rwcollision/volume_debug_access.h"   // rw::collision::VEC_EPSILON (DWARF volume.h:37), filled by 0x82C73C10 (slot 0x82CD3C44)
 
 #include "vendor/renderware/collision/AABBox.hpp"       // AABBox + math::vpu::Vector3 -- moved OUT of
                                                         //   CylinderVolume.hpp on 2026-08-27 so game

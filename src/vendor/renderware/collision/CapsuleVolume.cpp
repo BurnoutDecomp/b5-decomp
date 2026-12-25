@@ -1,4 +1,5 @@
 #include "vendor/renderware/collision/CapsuleVolume.hpp"
+#include "SDKs/EATech/rwcollision/volume_debug_access.h"   // rw::collision::VEC_EPSILON (DWARF volume.h:37), filled by 0x82C73C30 (slot 0x82CD3C48)
 #include "rw/math/vpu/matrix44affine_operation.h"
 
 #include "vendor/renderware/collision/GPInstance.hpp"   // GPInstance (CreateGPInstance)

@@ -45,30 +45,20 @@ namespace CgsResource
         return KU_ID_LIST_RESOURCE_TYPE_ID;
     }
 
-    // The five-entry serialised descriptor, same shape as every sibling (payload size in
-    // slot 0 at alignment 16, the other four empty).
-    // ⚠️ FLAG -- the SIZE EXPRESSION is inferred, the shape is not. The console body is
-    // ICF-folded, so nothing attests how it spans the blob; the size below is read off the
-    // shipped data through the porter's own parser, which asserts
-    // `len(blob) == 0x10 + 8*numIds + 8` for all 396 lists in WORLDCOL.BIN (a 16-byte
-    // header, the u64 id array, and an 8-byte uninitialised writer tail that the LE rebuild
-    // zeroes but keeps). This is the SERIALISE-OUT path only: nothing in the tree calls it
-    // at runtime (the loader sizes resources from the bundle's own entry table), so it
-    // cannot affect the load. Do not promote it to VERIFIED without the folded body.
+    // GetSerialisedResourceDescriptor @ 0x828EE8D0 (vtable slot 0x820F9F04; DWARF .cpp:66, locals luSize :68 and
+    // lResourceDescriptor :70): the 16-byte header and the ids. CalculateSizeOfResource is expanded in it.
+    uint32_t IdListResourceType::CalculateSizeOfResource(const void* lpResource) const
+    {
+        return rw::BaseResourceDescriptor::SizeAlign(sizeof(ResourceIdList), 16) +
+               static_cast<const ResourceIdList*>(lpResource)->GetNumIds() * sizeof(ID);
+    }
+
     ResourceDescriptor IdListResourceType::GetSerialisedResourceDescriptor(const void* lpResource) const
     {
-        const ResourceIdList* lpList = static_cast<const ResourceIdList*>(lpResource);
+        u32 luSize = CalculateSizeOfResource(lpResource);
 
-        ResourceDescriptor lDescriptor;
-        lDescriptor.m_baseResourceDescriptors[0].m_size =
-            static_cast<u32>(8u + 8u * lpList->GetNumIds() + 8u);
-        lDescriptor.m_baseResourceDescriptors[0].m_alignment = 16;
-        for (int li = 1; li < 5; ++li)
-        {
-            lDescriptor.m_baseResourceDescriptors[li].m_size      = 0;
-            lDescriptor.m_baseResourceDescriptors[li].m_alignment = 1;
-        }
-        return lDescriptor;
+        ResourceDescriptor lResourceDescriptor(luSize, 16);
+        return lResourceDescriptor;
     }
 
     // FixDown: file-relative-ise the id-array pointer (subtract the load base), only if

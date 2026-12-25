@@ -951,17 +951,24 @@ namespace CgsResource
 
     // 828E0E50..828E0F68, recovered directly from the ARTIST image (export hole).
     // The heap owner is the entry index, not an Entry pointer; retain it at native width.
-    void Pool::BuildAllocRequestForEntry(AllocListSet* lpSet, u16 luIndex, Entry* lpEntry)
+    void Pool::BuildAllocRequestForEntry(AllocListSet* lpList, u16 liIndex, Entry* lpEntry)
     {
-        for (s32 t = 0; t < 3; ++t)
+        // ARTIST 0x828E0E50 (284 bytes); DWARF CgsResourcePool.h:1040..:1057 names the locals.
+        u32 luMemType;
+        intptr_t liIntPtr = liIndex;
+
+        for (luMemType = 0; luMemType < 3; ++luMemType)
         {
-            const rw::BaseResourceDescriptor& lrDescriptor = lpEntry->mResourceDescriptor.m_baseResourceDescriptors[t];
-            if (lrDescriptor.m_size == 0) continue;
-            AllocRequest& lrRequest = lpSet->mapAllocRequests[t][lpSet->manAllocRequestCounts[t]++];
-            lrRequest.muSize = lrDescriptor.m_size;
-            lrRequest.muAlignment = lrDescriptor.m_alignment;
-            lrRequest.mbAllocateTop = lpEntry->mpResourceType->GetCachedCanDefrag();
-            lrRequest.mpOwner = reinterpret_cast<void*>(static_cast<uintptr_t>(luIndex));
+            rw::BaseResourceDescriptor lBaseDescriptor = lpEntry->mResourceDescriptor.m_baseResourceDescriptors[luMemType];   // :1049
+            if (lBaseDescriptor.m_size != 0)
+            {
+                s32 liCurrentCount = lpList->manAllocRequestCounts[luMemType];   // :1057
+                lpList->mapAllocRequests[luMemType][liCurrentCount].muSize = lBaseDescriptor.m_size;
+                lpList->mapAllocRequests[luMemType][liCurrentCount].muAlignment = lBaseDescriptor.m_alignment;
+                lpList->mapAllocRequests[luMemType][liCurrentCount].mbAllocateTop = lpEntry->mpResourceType->GetCachedCanDefrag();
+                lpList->mapAllocRequests[luMemType][liCurrentCount].mpOwner = reinterpret_cast<void*>(liIntPtr);
+                lpList->manAllocRequestCounts[luMemType] = liCurrentCount + 1;
+            }
         }
     }
 

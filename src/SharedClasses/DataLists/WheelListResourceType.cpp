@@ -18,6 +18,15 @@ namespace BrnResource
         return KU_WHEEL_LIST_RESOURCE_TYPE_ID;
     }
 
+    // GetSerialisedResourceDescriptor @ 0x8267C168 (vtable slot 0x820A1614; DWARF .cpp:57): the 16-byte header and the entries.
+    CgsResource::ResourceDescriptor WheelListResourceType::GetSerialisedResourceDescriptor(const void* lpResource) const
+    {
+        const WheelListResource* lpListResource = static_cast<const WheelListResource*>(lpResource);   // :59
+        u32 luSize = sizeof(WheelListResource) + lpListResource->muNumWheels * sizeof(WheelListEntry);   // :60
+
+        return CgsResource::ResourceDescriptor(luSize, 16);
+    }
+
     void WheelListResourceType::FixUp(void* lpResource, const rw::Resource& lrResource) const
     {
         // ARTIST 0x8267DF28 converts the serialized pointer offset in place with lane zero.

@@ -252,7 +252,7 @@ namespace Vehicle
     // it at BrnSimpleVehiclePhysics.cpp:768; VehiclePhysics overrides it with @0x825D4028.
     VecFloat SimpleVehiclePhysics::GetSteeringAngle() const
     {
-        { const VecFloat lResult(0.0f); return lResult; }
+        return rw::math::vpu::GetVecFloat_Zero();   // 0x825B8E98
     }
 
     // -------------------------------------------------------------------------------------------

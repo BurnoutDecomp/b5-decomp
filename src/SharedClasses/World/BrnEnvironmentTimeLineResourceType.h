@@ -15,6 +15,7 @@ namespace EnvironmentSettings
 struct TimeLineResourceType : public CgsResource::Type
 {
     uint32_t GetTypeID() const ;
+    CgsResource::ResourceDescriptor GetSerialisedResourceDescriptor(const void* lpResource) const ;
     void     FixUp(void* lpResource, const rw::Resource& lrResource) const ;
     void     FixDown(void* lpResource, const rw::Resource& lrResource) const ;
 };

@@ -24,6 +24,7 @@ class EntryListResourceType : public Type
 {
 public:
     uint32_t GetTypeID() const ;
+    ResourceDescriptor GetSerialisedResourceDescriptor(const void* lpResource) const ;
 };
 }
 

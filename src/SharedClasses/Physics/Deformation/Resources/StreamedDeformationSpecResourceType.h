@@ -10,6 +10,7 @@ class StreamedDeformationSpecResourceType : public CgsResource::Type
 public:
     uint32_t                        GetTypeID() const ;
     CgsResource::ResourceDescriptor GetSerialisedResourceDescriptor(const void* lpResource) const ;
+    void                            FixDown(void* lpResource, const rw::Resource& lrResource) const ;
     void                            FixUp(void* lpResource, const rw::Resource& lrResource) const ;
     virtual void*                   Serialise(const void* lpResource, const rw::Resource& lSerialisedResource,
                                               const rw::ResourceDescriptor& lSerialisedResourceDescriptor) const;

@@ -6,6 +6,7 @@
 #include "SDKs/Packages/ICE/ICEWidget/ICEWidget.hpp"          // ICE::ICEWidget base
 #include "SDKs/Packages/ICE/ICEWidget/ICEWidgetMenuItem.hpp"  // ICE::ICEWidgetMenuItem (the row entries)
 #include "SDKs/Packages/ICE/ICERender.hpp"                    // ICE::ICERender (Render's parameter)
+#include "SDKs/Packages/ICE/ICEMemory.hpp"                    // ICE::ICEMemory::GetMemory (row buffer)
 
 // ============================================================================
 // SDKs/Packages/ICE/ICEWidget/ICEWidgetMenu.hpp
@@ -93,17 +94,8 @@ static const char* const KPC_ICE_MENU_TOO_LONG = "<Menu String is too long!>";
         { 17, 17, 2, 0, { 250.0f, 250.0f,  0.0f, 0.0f } },
     };
 
-    // The ICE edit-heap manager Construct allocates the row buffer from. Referenced
-    // by pointer only here, so an incomplete type suffices (full home:
-    // SDKs/Packages/ICE/ICEMemory.hpp).
-    struct ICEMemory;
-
-    // The menu cell-text "empty" sentinel: ClearMenuContent seeds every cell with
-    // it and GetNumNonEmptyItems treats a cell equal to it as empty. PLACEHOLDER:
-    // the exact characters of the empty-cell string are not recoverable, so it is
-    // modelled as the empty string (its observable role is "compares equal to a
-    // freshly cleared cell"). FLAG: placeholder text.
-    extern const char* const KPC_ICE_MENU_EMPTY_CELL;
+    // The empty cell's text: ClearMenuContent writes it to every cell and GetNumNonEmptyItems compares with it.
+    extern const char ICE_MENU_EMPTY_STR[];
 
     struct ICEWidgetMenu : public ICEWidget
     {
@@ -111,9 +103,51 @@ static const char* const KPC_ICE_MENU_TOO_LONG = "<Menu String is too long!>";
         // Build the menu over `lpMemory`: seed the row/column/visible counts and
         // the selectable flag from the per-style tables (keyed on liStyle), store
         // the screen position, allocate the row buffer from the ICE edit heap, and
-        // Prepare() each row entry. OWNED here (body in the .cpp).
+        // Prepare() each row entry. Defined here: every ARTIST unit that includes this
+        // header holds kaMenuStyles (0x820BA630, 0x820C0E60, 0x8200DBF0), which only a
+        // body in the header reads.
         // ------------------------------------------------------------------
-        void Construct(ICEMemory* lpMemory, s32 liStyle, f32 lfX, f32 lfY);
+        void Construct(ICEMemory* lpMemory, s32 liStyle, f32 lfX, f32 lfY)
+        {
+            // Position + style key.
+            mfX     = lfX;
+            mfY     = lfY;
+            miStyle = liStyle;
+
+            miNumRows        = kaMenuStyles[liStyle].miNumRows;
+            miMaxVisibleRows = kaMenuStyles[liStyle].miMaxVisibleRows;
+            miNumColumns     = kaMenuStyles[liStyle].miNumColumns;
+
+            // Selectable menus start at row 0; non-selectable menus carry -1.
+            if (kaMenuStyles[liStyle].mbSelectable)
+            {
+                miSelectedRow = 0;
+            }
+            else
+            {
+                miSelectedRow = -1;
+            }
+
+            // Scroll always starts at the top.
+            miScrollTop = 0;
+
+            if (miSelectedRow != -1)
+            {
+                mSelectColour = Vector4(20.0f, 100.0f, 20.0f, 128.0f);
+            }
+
+            // Allocate the row buffer from the ICE edit heap (miNumRows entries, one
+            // ICEWidgetMenuItem == 164 bytes each), then Prepare each row.
+            mpRows = (ICEWidgetMenuItem*)lpMemory->GetMemory(
+                (u32)(sizeof(ICEWidgetMenuItem) * miNumRows));
+            if (mpRows)
+            {
+                for (s32 liRow = 0; liRow < miNumRows; ++liRow)
+                {
+                    mpRows[liRow].Prepare(miNumColumns);
+                }
+            }
+        }
 
         // ------------------------------------------------------------------
         // Reset every cell back to the empty sentinel (clamping the over-long
@@ -123,21 +157,11 @@ static const char* const KPC_ICE_MENU_TOO_LONG = "<Menu String is too long!>";
 
         // ------------------------------------------------------------------
         // The width of the menu's background box: the left/right margins plus the
-        // sum of the per-style column widths. Defined here: every ARTIST unit that
-        // includes this header holds kaMenuStyles (0x820BA630, 0x820C0E60, 0x8200DBF0),
-        // which only a body in the header reads. The margins come from the literal
-        // pool (0x82004A20, read at 0x8252D060).
+        // sum of the per-style column widths. The body is in the .cpp: its callers keep `this`, a float and the sub menu
+        // in volatile registers across the call (0x82531FC0..EC, 0x82532664..80), which the compiler does only for a
+        // function no other object can define.
         // ------------------------------------------------------------------
-        f32 GetWidth()
-        {
-            f32 lfWidth = 10.0f;        // 0x82004A20
-            for (s32 liCol = 0; liCol < miNumColumns; ++liCol)
-            {
-                lfWidth += kaMenuStyles[miStyle].mafColumnWidths[liCol];
-            }
-            lfWidth += 10.0f;           // 0x82004A20
-            return lfWidth;
-        }
+        f32 GetWidth();
 
         // ARTIST expands both in ICEController::JoyHandler (the "<Invalid lineID>" string at 0x8253E258, the
         // bounds test and the store at 0x8253ECE8..0x8253ED00).
