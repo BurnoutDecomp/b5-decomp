@@ -67,6 +67,7 @@ namespace BrnGameState
 #include "GameSource/GameState/ModeManager/Scoring/BrnStuntModeScoring.h"                   // StuntModeScoring (by value) + AchievementManager
 #include "GameSource/GameState/ModeManager/Scoring/BrnStuntModeScoringOnline.h"             // StuntModeScoringOnline (by value, the X360 ss+0x2620 online stunt scorer)
 #include "GameSource/GameState/ModeManager/Scoring/BrnRoadRageModeScoring.h"                // RoadRageModeScoring (by value)
+#include "GameSource/GameState/ModeManager/Scoring/BrnPursuitModeScoring.h"                 // KF_OUT_OF_RANGE_TO_LOSE_TIME (its word: 0x82014874)
 #include "GameSource/GameState/ModeManager/Scoring/BrnOnlineRaceModeScoring.h"              // OnlineRaceModeScoring (by value)
 #include "GameSource/GameState/ModeManager/Scoring/BrnOnlineRoadRageModeScoring.h"          // OnlineRoadRageModeScoring (by value)
 #include "GameSource/GameState/ModeManager/Scoring/BrnOnlineBurningHomeRunModeScoring.h"    // OnlineBurningHomeRunModeScoring (by value)

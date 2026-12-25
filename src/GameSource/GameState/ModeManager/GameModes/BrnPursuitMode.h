@@ -18,12 +18,13 @@ const f32 KF_PURSUIT_INTRO_TIME = 1.0f;
 class PursuitMode : public OfflineGameMode
 {
 public:
-    virtual const char* GetName() const;                               // slot 6, X360 0x827E24F8
+    virtual const char* GetName() const { return "Pursuit"; }          // slot 6, X360 0x827E24F8; PS3 BrnPursuitMode.h:96
 
     // Slot 8 (vtbl+32). X360 0x827E24E8 -- a body shared by ICF (IDA files it as
     // VehiclePhysics::GetShowtimeDeformationScale): `lis/lfs f1, flt_82001C98 ; blr` == 1.0f,
     // KF_PURSUIT_INTRO_TIME. DWARF BrnPursuitMode.h:80 declares the override.
-    virtual f32 GetIntroDurationSeconds() const;
+    // PS3 has the body at BrnPursuitMode.h:83.
+    virtual f32 GetIntroDurationSeconds() const { return KF_PURSUIT_INTRO_TIME; }
 
     // X360 0x823220A0. Builds the pursuit GameModeParams from the StartGameModeParams + rank data.
     virtual void Start(const StartGameModeParams* lpStartGameModeParams,

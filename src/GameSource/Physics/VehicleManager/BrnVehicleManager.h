@@ -387,6 +387,9 @@ namespace Vehicle
     // BrnVehicleConstants.h:1597 -- because the console defines it inside BrnVehicleManager.cpp).
     struct PotentialContactAverager;
 
+    // DWARF BrnVehicleManager.h:90. ARTIST holds the word in every unit that includes this header (0x82014848, 0x820BA770, 0x8208F9E0).
+    const f32 KF_SHOWTIME_UNCAP_SPEED_LIMIT_TIME = 0.3f;
+
     class VehicleManager
     {
     public:
@@ -1586,6 +1589,13 @@ namespace Vehicle
         // strength/damage-limit to RaceCarPhysics::SetPlayerVehicleInShowtime on the player car and
         // latches the global player-in-showtime byte.
         void SetPlayerCarToShowtimeMode(bool lbInShowtime);
+
+        // DWARF h:974. No build calls it; it is the header's reader of KF_SHOWTIME_UNCAP_SPEED_LIMIT_TIME, and the body follows from
+        // the names of the constant and of RaceCarPhysics::SetPlayerVehicleUncapShowtimeSpeedLimit.
+        void SetPlayerCarCrashbreakerTriggered()
+        {
+            maRaceCarVehicles[mePlayerActiveRaceCarIndex].SetPlayerVehicleUncapShowtimeSpeedLimit(KF_SHOWTIME_UNCAP_SPEED_LIMIT_TIME);
+        }
 
         // ==========================================================================================
         // ⭐ ADDED 2026-08-27 (showtime S3 wave). The five leaf methods PhysicsModule::

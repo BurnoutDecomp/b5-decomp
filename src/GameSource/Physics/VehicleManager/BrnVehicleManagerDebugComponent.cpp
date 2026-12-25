@@ -322,17 +322,15 @@ namespace Vehicle
         SetRange(&gfWheelieLimitDamping, 0.0f, 1.0f);
     }
 
+    // The impact-situation names the HUD prints. DWARF BrnVehicleManagerDebugComponent.cpp:49.
+    // ARTIST keeps the table in writable data (0x82F2A23C): the pointers are not const.
+    static const char* KAPC_IMPACT_SITUATION_STRINGS[E_IMPACT_SITUATION_COUNT] =
+    {
+        "Player on AI", "AI on Player", "AI on AI", "Network",
+    };
+
     namespace
     {
-        const f32 KF_VELOCITY_DIVIDER = 10.0f;   // DWARF :66, 0x8208FAC4
-
-        // The impact-situation names the HUD prints.
-        static const char* KAPC_IMPACT_SITUATION_NAMES[E_IMPACT_SITUATION_COUNT] =   // writable data, 0x82F2A23C
-        {
-            "Player on AI", "AI on Player", "AI on AI", "Network",
-        };
-
-
         Vector3 MakeVector3FromLanes(f32 lfX, f32 lfY, f32 lfZ, f32 lfW)
         {
             Vector3 lResult;
@@ -393,7 +391,7 @@ namespace Vehicle
             }
             else
             {
-                lStrStream << "Slam " << KAPC_IMPACT_SITUATION_NAMES[meLastSlamImpactSituation] << ", ";
+                lStrStream << "Slam " << KAPC_IMPACT_SITUATION_STRINGS[meLastSlamImpactSituation] << ", ";
                 lStrStream << "Duration: " << mfLastSlamDuration << "s, ";
                 lStrStream << "(Base duration: " << mfLastSlamBaseDuration << ", ";
                 lStrStream << "Mass factor " << mfLastSlamMassFactor << ", ";
@@ -413,7 +411,7 @@ namespace Vehicle
             }
             else
             {
-                lStrStream << "Shunt " << KAPC_IMPACT_SITUATION_NAMES[meLastShuntImpactSituation] << ", ";
+                lStrStream << "Shunt " << KAPC_IMPACT_SITUATION_STRINGS[meLastShuntImpactSituation] << ", ";
                 lStrStream << "Magnitude: " << mfLastShuntMagnitude;
                 lStrStream << "(Closing speed: " << mfLastShuntClosingSpeed << ")";
             }
@@ -646,7 +644,7 @@ namespace Vehicle
                           mLastCrashContact_RaceCarTransform, K_RACE_CAR_COLOUR);
         lpDisplay->DrawArrow(mLastCrashContact_Contact.mPointOnB, lActualContactEnd, K_ACTUAL_CONTACT_COLOUR);        // :1021
         lpDisplay->DrawArrow(mLastCrashContact_RaceCarTransform.wAxis,                                                // :1027
-                            mLastCrashContact_RaceCarTransform.wAxis + mLastCrashContact_RaceCarVelocity / KF_VELOCITY_DIVIDER,
+                            mLastCrashContact_RaceCarTransform.wAxis + mLastCrashContact_RaceCarVelocity / 10.0f,
                             K_RACE_CAR_COLOUR);
     }
 

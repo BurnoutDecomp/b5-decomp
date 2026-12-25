@@ -8,6 +8,7 @@
 #include "GameSource/World/BrnWorldSharedConstants.h"
 #include "GameSource/Physics/VehicleManager/BrnVehicleConstants.h"
 #include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsDefaultValues.h"
+#include "GameShared/GameClasses/Fonts/CgsUnicode.h"   // its tables come before the resource type names in ARTIST (0x8208F648..0x8208F767)
 #include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"
 #include "GameShared/GameClasses/SceneManager/CgsSceneManagerTypes.h"
 #include "GameShared/GameClasses/Geometric/Primitives/CgsTriangle4.h"

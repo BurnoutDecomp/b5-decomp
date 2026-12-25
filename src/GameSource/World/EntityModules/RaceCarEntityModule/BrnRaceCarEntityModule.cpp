@@ -51,6 +51,7 @@
 // containers\./CgsBitArray.h, e.g. RaceCarEntityModule::SetPaddingForResetRaceCars 0x822CEEA8): see CgsBitArray.h.
 #define CGS_ARTIST_CGSBITARRAY_NESTED_INCLUDE
 #include "GameSource/World/EntityModules/RaceCarEntityModule/BrnRaceCarEntityModule.h"
+#include "GameSource/Game/BrnGameModule.hpp"   // the constants of the whole game module stand here in ARTIST (0x8201480C..0x8201487C), as in the traffic and AI units
 // ARTIST 0x82CD0424..0x82CD0438: these follow the race car headers' constants and precede this file's.
 #include "GameSource/World/BrnWorldSurfaceConstants.h"
 #include "GameSource/World/EntityModules/PropEntityModule/BrnPropZoneManager.h"
@@ -5439,7 +5440,7 @@ void RaceCarEntityModule::UpdateBoost(
             && lpActiveRaceCar->GetEngineState() == RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_RUNNING
             && !lpActiveRaceCar->IsInAnyRaceStartState() );
     mBoostManager.SetInAir( lpRaceCarState->mfTimeInAir > 0.0f                                         // :4388
-                            && rw::math::fpu::Abs( lpRaceCarState->mfSpeedMPH ) > 2.0f /* 0x82014984 */ );
+                            && rw::math::fpu::Abs( lpRaceCarState->mfSpeedMPH ) > KF_MIN_SPEED_FOR_AIR_MPH /* 0x82014984 */ );
     mBoostManager.SetSpeed( lpRaceCarState->mfSpeedMPH * CgsCore::KF_MPH_TO_MPS );
     mBoostManager.SetDrifting( lpRaceCarState->mfTimeDrifting > 0.0f );
     mBoostManager.SetTailgating( mfCurrentTailgateDuration > KF_MIN_TAILGATE_DURATION, meIndexOfCarPlayerIsTailgating );

@@ -32,5 +32,10 @@ namespace Deformation
     // TrafficEntityModule::ProcessDeformationData @0x8271EA98 `cmplwi cr6, r29, 0x14` under
     // the assert "luSlot < BrnPhysics::Deformation::KU_MAX_DETACHED_PARTS_PER_VEHICLE".
     const u32 KU_MAX_DETACHED_PARTS_PER_VEHICLE              = 20;
+    // BrnDeformationConstants.h:65..:67. The range names the two limits, which every unit with this header holds (0x82014698,
+    // 0x820BA4B8, 0x820C3DD0); it is 40000.0f in the unit's data (0x82F2FE50).
+    const f32 KF_JOINT_STRESS_LIMIT_MIN   = 10000.0f;
+    const f32 KF_JOINT_STRESS_LIMIT_MAX   = 50000.0f;
+    const f32 KF_JOINT_STRESS_LIMIT_RANGE = KF_JOINT_STRESS_LIMIT_MAX - KF_JOINT_STRESS_LIMIT_MIN;
 }
 }

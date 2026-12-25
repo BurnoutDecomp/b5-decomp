@@ -44,6 +44,7 @@ namespace BrnWorld
     // 0x82C4B160 splats 30.0f (0x8201499C); 0x82C4B188 reads that vector back, divides 1.0f by its x and splats it.
     const rw::math::vpu::VecFloat KVF_BLURRED_WHEEL_VELOCITY(30.0f);
     const rw::math::vpu::VecFloat KVF_BLURRED_WHEEL_VELOCITY_RECIP(1.0f / static_cast<f32>(KVF_BLURRED_WHEEL_VELOCITY));
+    const f32 KF_MIN_SPEED_FOR_AIR_MPH = 2.0f;   // DWARF :87, 0x82014644
 
     // [takedown wave 2026-09-02] Who drives an active race car. DWARF BrnWorldSharedConstants.h:101.
     // X360-attested by the SetPlayerCarDriverAction producers: DriveThruManager::SetPlayerCarDriver

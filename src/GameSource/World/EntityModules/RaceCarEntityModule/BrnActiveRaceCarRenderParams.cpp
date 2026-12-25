@@ -222,67 +222,6 @@ ActiveRaceCar::RenderParams::GetCrackedGlassScaleFactorsN(s32 n) const
 }
 
 // ----------------------------------------------------------------------------
-// Blues-and-twos (police strobe) state machine
-// ----------------------------------------------------------------------------
-
-// X360 0x822A1C90: advance both strobe timers by lfDeltaTime each frame. The fast
-// timer (B) elapses at 0.1s and arms the strobe; the slow timer (A) wraps at 1.0s.
-// When a forced switch is requested and the strobe is armed, toggle the reported
-// state and re-zero both timers. The console encodes the toggle with _cntlzw: for a
-// 32-bit input, both (cntlzw(v)>>5)&1 and (cntlzw(v)&0x20)!=0 equal (v == 0), i.e. a
-// logical NOT of the previous reported state.
-bool ActiveRaceCar::RenderParams::RequestBluesAndTwosStateSwitch(f32 lfDeltaTime, bool lbForce)
-{
-    mfLightSwitchTimeOut += lfDeltaTime;
-    if (mfLightSwitchTimeOut > 0.1f)
-    {
-        mfLightSwitchTimeOut = 0.0f;
-        mbBluesAndTwosCanSwitchState = 1;
-    }
-
-    mfLightOpacityFlipFlop += lfDeltaTime;
-    if (mfLightOpacityFlipFlop > 1.0f)
-    {
-        mfLightOpacityFlipFlop -= 1.0f;
-    }
-
-    if (!lbForce || !mbBluesAndTwosCanSwitchState)
-    {
-        return mbBluesAndTwosActive;
-    }
-
-    // Forced switch with the strobe armed: DISARM the switch, LATCH the toggled state, zero
-    // both timers, return the new state.
-    //
-    // CORRECTED 2026-08-17 (coronas step 1) -- the previous body had these two stores wrong
-    // in both directions, on the strength of a comment claiming the console "does NOT write
-    // +5141 here". It does; both stores are in the tail, and the value that reaches +5140 is
-    // the LITERAL ZERO in r9, not the toggle:
-    //     0x822A1D00  lbz     r10, 0x1415(r11)   r10 = mbBluesAndTwosActive (the OLD state)
-    //     0x822A1D04  li      r9, 0
-    //     0x822A1D08  stfs    f12, 0x1410(r11)   mfLightSwitchTimeOut   = 0.0f (flt_82001CC0)
-    //     0x822A1D0C  cntlzw  r10, r10
-    //     0x822A1D10  stfs    f12, 0x140C(r11)   mfLightOpacityFlipFlop = 0.0f
-    //     0x822A1D14  extrwi  r3, r10, 1,26      r3 = (old == 0) -- the logical NOT
-    //     0x822A1D18  stb     r9,  0x1414(r11)   mbBluesAndTwosCanSwitchState = 0   (DISARM)
-    //     0x822A1D1C  stb     r3,  0x1415(r11)   mbBluesAndTwosActive         = !old (LATCH)
-    // CONSEQUENCE OF THE OLD FORM, precisely: mbBluesAndTwosCanSwitchState was set to the
-    // toggle, which is `true` whenever mbBluesAndTwosActive is false -- and since +5141 was
-    // never written it stayed false forever. So the strobe stayed permanently ARMED, every
-    // frame with lbForce set re-entered this arm and re-zeroed mfLightOpacityFlipFlop, the
-    // phase never advanced past 0, and SubmitCoronasForRaceCar's two triangle waves (which
-    // are `phase * 4`) evaluated to opacity 0.0 on every frame -- an invisible police strobe
-    // that additionally switched off the instant the force input dropped. Found while
-    // reconstructing that producer, which is this function's only reader.
-    const bool lbToggled = (mbBluesAndTwosActive == 0);
-    mfLightSwitchTimeOut = 0.0f;
-    mfLightOpacityFlipFlop = 0.0f;
-    mbBluesAndTwosCanSwitchState = false;
-    mbBluesAndTwosActive         = lbToggled;
-    return lbToggled;
-}
-
-// ----------------------------------------------------------------------------
 // Light locators (the lamp anchors the corona producer reads)
 // ----------------------------------------------------------------------------
 

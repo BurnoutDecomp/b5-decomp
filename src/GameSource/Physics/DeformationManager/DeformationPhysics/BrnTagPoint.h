@@ -28,6 +28,10 @@ namespace BrnPhysics
 {
 namespace Deformation
 {
+    // DWARF BrnTagPoint.h:32 / :33. ARTIST holds the first word (0x8208F9BC + 8, 0x820BA714, 0x820C40B8); the square only names it.
+    const f32 KF_JOINT_DETACH_THRESHOLD_MODIFIER         = 2.0f;
+    const f32 KF_JOINT_DETACH_THRESHOLD_MODIFIER_SQUARED = KF_JOINT_DETACH_THRESHOLD_MODIFIER * KF_JOINT_DETACH_THRESHOLD_MODIFIER;
+
     struct TagPoint
     {
     private:

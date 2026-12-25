@@ -6,6 +6,8 @@
 // Order from ARTIST: the entity unity's start-up table opens with these headers' constants (0x82CD0350..0x82CD03AC).
 #include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"
 #include "GameShared/GameClasses/SceneManager/CgsSceneManagerTypes.h"
+#include "GameShared/GameClasses/SceneManager/Collision/Primitives/CgsCollisionResult.h"   // 0x82014470
+#include "GameShared/GameClasses/Graphics/CgsCamera.h"   // 0x8201447C
 #include "GameShared/GameClasses/Geometric/Primitives/CgsTriangle4.h"
 #include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsDefaultValues.h"
 #include "GameShared/GameClasses/Fonts/CgsUnicode.h"   // its tables are 0x82014520..0x82014637 in ARTIST, before the physics headers' constants
@@ -17,6 +19,7 @@
 #include "types.hpp"
 #include "GameSource/BurnoutConstants.h"             // EActiveRaceCarIndex / EGlobalRaceCarIndex
 #include "GameSource/GameState/BrnGameStateSharedIO.h" // BrnGameState::GameStateModuleIO::EPlayerScoringIndex
+#include "GameSource/World/EntityModules/RaceCarEntityModule/PowerParking/BrnPowerParkingManager.h"   // BrnWorld::PowerParkingManager (by value, +0x18250); its 15.0f is 0x8201466C, before the rounder's
 #include "GameSource/Network/Utilities/BrnNetworkRounder.h"   // its 0.005f is 0x82014670 in ARTIST, before the race car headers' constants
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
 #include "GameShared/GameClasses/Development/CgsStrStream.h" // CGS_ASSERT_STREAM_AT (the index accessors' streamed asserts)
@@ -27,11 +30,14 @@
 #include "GameShared/GameClasses/Module/CgsBaseEventReceiverQueue.h" // CgsModule::EventReceiverQueue<N,A>
 #include "GameShared/GameClasses/Containers/CgsBitArray.h"           // CgsContainers::BitArray<8u> (mabResetThisFrame)
 #include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"   // CgsResource::BaseResourcePtr
+#include "GameSource/Director/Camera/Camera.h"   // the slow motion factors 0x82014690, then the joint stress limits, then the traffic constants
+#include "GameSource/Physics/DeformationManager/BrnDeformationConstants.h"
 #include "GameSource/World/EntityModules/RaceCarEntityModule/BrnRaceCarStreamer.h" // BrnWorld::RaceCarStreamer (by value)
 #include "GameSource/World/EntityModules/RaceCarEntityModule/BrnRaceCar.h"         // BrnWorld::RaceCar (by value)
-#include "GameSource/World/EntityModules/RaceCarEntityModule/BrnActiveRaceCar.h"   // BrnWorld::ActiveRaceCar (by value)
-// LegacySrc has this one in BrnActiveRaceCar.h; ARTIST's replay unity, which sees ActiveRaceCar, runs none of its constants.
+#include "SDKs/Packages/ICE/ICEController.hpp"   // as in BrnTrafficEntityModule.h: its words (0x820146CC..0x820147CB) stand before the prop and deformation headers
+// LegacySrc has this one in BrnActiveRaceCar.h; ARTIST's replay unity, which sees ActiveRaceCar, runs none of its constants. Its words (0x820147CC..) precede that header's.
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnDeformableObject.h"
+#include "GameSource/World/EntityModules/RaceCarEntityModule/BrnActiveRaceCar.h"   // BrnWorld::ActiveRaceCar (by value)
 #include "GameSource/Graphics/BrnCoronaManager.h"   // BrnCoronaManager::BrnSubmissionInterface (SubmitCoronasForRaceCar's 1st arg)
 #include "GameSource/World/BrnPlaceOnTrackManager.h"                              // BrnWorld::PlaceOnTrackManager (by value, +0x17850)
 #include "GameShared/GameClasses/World/CgsWorldMap2D.h"                           // CgsWorld::WorldMap2D (by value, +0x18300)
@@ -44,7 +50,6 @@
 #include "GameSource/World/EntityModules/RaceCarEntityModule/TrafficCheck/BrnTrafficCheckManager.h"    // BrnWorld::TrafficCheckManager (by value, +0x180E8) [boost-wave2]
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleOutputInterface.h"                     // BrnPhysics::Vehicle::AggressiveDrivingFlags (mAggressiveDrivingFlags, +0x1836C) [boost-wave2]
 #include "GameSource/World/EntityModules/RaceCarEntityModule/CrashPlay/BrnCrashPlayDebugComponent.h"  // BrnWorld::CrashPlayManager (by value, +0x180F0)
-#include "GameSource/World/EntityModules/RaceCarEntityModule/PowerParking/BrnPowerParkingManager.h"   // BrnWorld::PowerParkingManager (by value, +0x18250)
 #include "GameSource/World/EntityModules/RaceCarEntityModule/SharedIO/BrnPlayerVehicleControls.h"
 #include "GameSource/AttribSys/Generated/classes/surfacelist.h"        // Attrib::Gen::surfacelist mSurfaceList (DWARF :365)     // BrnWorld::PlayerVehicleControls (by value, +0x183A8)
 #include "GameSource/Network/SharedIO/BrnNetworkSharedIO.h"                       // BrnNetwork::EPaybackType (meActivePaybackType)

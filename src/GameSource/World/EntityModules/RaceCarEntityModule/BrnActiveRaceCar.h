@@ -109,6 +109,14 @@ class RaceCar;
 // BitArray; the 12 is the glass-volume ceiling.
 const u32 KU_MAX_BODY_PARTS_PER_RACE_CAR    = 96;
 const u32 KU_MAX_GLASS_VOLUMES_PER_RACE_CAR = 12;
+// DWARF :63, :70..:73. SetBraking binds the counter's word and the half duration names the duration: the words 10 and 1.0f are in
+// every unit with this header (0x820147D8, 0x820BA71C, 0x820C40C0).
+const s32 KI_MAX_BRAKE_COUNTER                 = 10;
+const f32 KF_BLUESTWOS_FLASH_DURATION          = 1.0f;
+const f32 KF_BLUESTWOS_FLASH_HALF_DURATION     = KF_BLUESTWOS_FLASH_DURATION * 0.5f;
+const f32 KF_BLUESTWOS_ONE_OVER_FLASH_DURATION = 1.0f / KF_BLUESTWOS_FLASH_DURATION;
+const f32 KF_BLUESTWOS_FLASH_TIMEOUT           = 0.1f;    // 0x820147E0
+const f32 KF_EVENT_START_RESET_DEFER_TIME      = 0.15f;   // DWARF :76, 0x820147E4
 
 // The deformation system's per-car verlet-point budget: the width of
 // RenderParams::maVerletOffsets, which the X360 DEBUG_OverrideScratchAmount
@@ -254,6 +262,16 @@ public:
     // ------------------------------------------------------------------------
     void RequestPlaceOnTrack( Vector3 lPosition, Vector3 lDirection,
                               f32 lfSpeed );
+
+    // DWARF h:891. No build expands it; the body is inferred from the four members Update_PreScene counts down and from
+    // KF_EVENT_START_RESET_DEFER_TIME, which every unit with this header holds and no emitted function reads.
+    void RequestDeferredPlaceOnTrack( Vector3 lPosition, Vector3 lDirection )
+    {
+        mDeferredResetPosition      = lPosition;
+        mDeferredResetDirection     = lDirection;
+        mfDeferredResetTimer        = KF_EVENT_START_RESET_DEFER_TIME;
+        mbIsWaitingForDeferredReset = true;
+    }
 
     // X360 inlined at PlaceOnTrackManager::PrePhysicsUpdate (BrnPlaceOnTrackManager.cpp:238,
     // right before ResetActiveRaceCar): clears the pending request.
@@ -695,9 +713,34 @@ public:
         }
 
         // --- blues-and-twos (police strobe) state machine -------------------
-        // X360 0x822A1C90: accumulate dt into the two light timers, wrap each, and
-        // (when bForce && the flash timer has elapsed) toggle the strobe state.
-        bool            RequestBluesAndTwosStateSwitch(f32 lfDeltaTime, bool lbForce);
+        // 0x822A1C90, header-inline (DWARF h:339; PS3 expands h:342..h:386 into SubmitCoronasForRaceCar). Both timers advance; the
+        // switch is armed again KF_BLUESTWOS_FLASH_TIMEOUT after the last one, and a request with the switch armed disarms it,
+        // flips the lights and restarts both timers.
+        bool RequestBluesAndTwosStateSwitch(f32 lfDeltaTime, bool lbForce)
+        {
+            mfLightSwitchTimeOut += lfDeltaTime;
+            if (mfLightSwitchTimeOut > KF_BLUESTWOS_FLASH_TIMEOUT)
+            {
+                mfLightSwitchTimeOut = 0.0f;
+                mbBluesAndTwosCanSwitchState = true;
+            }
+
+            mfLightOpacityFlipFlop += lfDeltaTime;
+            if (mfLightOpacityFlipFlop > KF_BLUESTWOS_FLASH_DURATION)
+            {
+                mfLightOpacityFlipFlop -= KF_BLUESTWOS_FLASH_DURATION;
+            }
+
+            if (lbForce && mbBluesAndTwosCanSwitchState)
+            {
+                mbBluesAndTwosActive = !mbBluesAndTwosActive;
+                mbBluesAndTwosCanSwitchState = false;
+                mfLightSwitchTimeOut = 0.0f;
+                mfLightOpacityFlipFlop = 0.0f;
+                return mbBluesAndTwosActive;
+            }
+            return mbBluesAndTwosActive;
+        }
 
         // --- lifecycle ------------------------------------------------------
         // X360 0x822E6818: reset to the just-spawned visual state.
@@ -790,9 +833,6 @@ public:
         E_ONLINE_STATE_DISCONNECTED = 3,
         E_ONLINE_STATE_COUNT        = 4,
     };
-
-    // DWARF BrnActiveRaceCar.h:63.
-    static const s32 KI_MAX_BRAKE_COUNTER = 10;
 
     // DWARF BrnActiveRaceCar.h:1020.
     static const f32 KF_PREV_TRANSFORM_MIN_DISTANCE;
@@ -1439,4 +1479,49 @@ private:
     // Damage events carry world poses even while a panel is still attached. Track by
     // model part index: the compact event queue can reorder or lose entries each tick.
 };
+
+}
+
+#include "GameSource/World/EntityModules/RaceCarEntityModule/BrnRaceCar.h"   // RaceCar::IsAIDriven (SetBraking)
+
+namespace BrnWorld
+{
+// ----------------------------------------------------------------------------
+// SetBraking @ 0x822B8610. Asserts (in asm order): mpGlobalRaceCar != NULL, IsAttached(),
+// then -- inlined from RaceCar::GetType() -- muType < E_RACE_CAR_TYPE_COUNT. For an AI car
+// the braking input drives a hysteresis counter (ramps up +1 to a +10 ceiling while
+// braking, decays -2 to a -KI_MAX_BRAKE_COUNTER floor while not) and the render snapshot's
+// mbIsBraking latches on once the counter is positive; every other car type publishes the
+// raw braking flag. (The flag's home is mRenderParams.mbIsBraking -- X360 this+0x1BE7 ==
+// mRenderParams @+2016 + mbIsBraking @+5127 -- not an ActiveRaceCar member.)
+// ----------------------------------------------------------------------------
+inline void ActiveRaceCar::SetBraking(bool lbBraking)
+{
+    // ARTIST 0x822B8638 reads the member directly (line 1526); GetGlobalRaceCar() then carries the
+    // IsAttached() assert (BrnActiveRaceCar.h:1089, 0x822B8668) and IsAIDriven() the muType one
+    // (BrnRaceCar.h:603, 0x822B8694).
+    CGS_ASSERT_AT(mpRaceCar != 0, "mpRaceCar != NULL", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\entitymodules\\racecarentitymodule\\BrnActiveRaceCar.h", 1526);
+
+    RaceCar* lpGlobalRaceCar = GetGlobalRaceCar();
+
+    if (lpGlobalRaceCar->IsAIDriven())
+    {
+        if (lbBraking)
+        {
+            miBrakeChangeCounter = miBrakeChangeCounter + 1;
+            miBrakeChangeCounter = rw::math::vpu::Min(miBrakeChangeCounter, KI_MAX_BRAKE_COUNTER);
+        }
+        else
+        {
+            miBrakeChangeCounter = miBrakeChangeCounter - 2;
+            miBrakeChangeCounter = rw::math::vpu::Max(miBrakeChangeCounter, -KI_MAX_BRAKE_COUNTER);
+        }
+
+        mRenderParams.SetBraking(miBrakeChangeCounter > 0);
+    }
+    else
+    {
+        mRenderParams.SetBraking(lbBraking);
+    }
+}
 }

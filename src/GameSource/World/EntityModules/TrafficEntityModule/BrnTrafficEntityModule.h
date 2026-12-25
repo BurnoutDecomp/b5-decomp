@@ -60,9 +60,12 @@
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficConstants.h"
 // ARTIST's constant runs give the order: the camera's slow-motion factors (0x820BA4A4, 0x820C0DD8), the tweak constants, then the
 // ICE headers' constants and menu styles (0x820BA614..0x820BA70F, 0x820C0E44..0x820C0F3F; the same in every unit with this header).
+#include "GameSource/World/EntityModules/RaceCarEntityModule/PowerParking/BrnPowerParkingManager.h"   // 15.0f, 0x820BA2A8
 #include "GameSource/Network/Utilities/BrnNetworkRounder.h"   // 0x820BA2AC
 #include "GameShared/GameClasses/Fonts/CgsUnicode.h"          // 0x820BA2B0
 #include "GameSource/Director/Camera/Camera.h"      // BrnDirector::Camera::Camera (mCameraLastFrame, DWARF :881)
+#include "GameShared/GameClasses/SceneManager/Collision/Primitives/CgsCollisionResult.h"   // 0x820BA4AC, then the joint stress limits, then the tweak constants
+#include "GameSource/Physics/DeformationManager/BrnDeformationConstants.h"
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficVehicle.h"          // Vehicle, VehicleAxles, VehicleSoaData
 #include "SDKs/Packages/ICE/ICEController.hpp"
 #include "GameSource/Replays/Serialisers/BrnReplayTrafficEntitySerialiser.h"
@@ -662,6 +665,7 @@ namespace BrnTrafficIO { class TrafficTypeResponse; }
         VehicleTypeRuntime::AttribKey FindVehicleTypeAttribKey_EXPENSIVE(u32 luVehicleType) const;
 
         bool  IsPaused();                                            // @ 0x82707560
+        bool  AllowDivergentBehaviour() const { return mbAllowDivergentBehaviour; }   // DWARF h:2247, expanded everywhere
         // DWARF h:1146, ARTIST 0x827075C8. Its threshold (0x820BA5D4) is in the constant run of every unit that includes
         // this header (0x820C0E38, 0x820C8EE0, 0x820F7734), so the body is here.
         bool  ShouldBeHollywoodAction() const
@@ -1433,7 +1437,7 @@ namespace BrnTrafficIO { class TrafficTypeResponse; }
         f32  UpdateParams_CalcAcceleration(u32 luParam,
                                            const Param* lpParam,
                                            const Section* lpSection,
-                                           const CgsContainers::FastBitArray<KU_PARAM_MAX_PARAMS>& lrAvoidSet) const; // @0x827172B8
+                                           const CgsContainers::FastBitArray<KU_PARAM_MAX_PARAMS>& lVehicles_Alive_And_Physical) const; // @0x827172B8
         void UpdateParams_IncrementParam(u32 luParam,
                                          const Hull** lpapHull,
                                          const Section** lpapSection); // @0x82738C80

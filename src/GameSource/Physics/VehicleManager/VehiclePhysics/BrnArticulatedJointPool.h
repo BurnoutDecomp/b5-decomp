@@ -61,13 +61,13 @@
 // The class declares NO virtuals (the DWARF lists none and the console never seats a vptr).
 // ConstructArticulatedJoint builds the ARTIST world/local frames and original limits;
 // CreateJoint queues that payload through the existing typed IO buffer.
-// The DWARF also lists Destruct/Prepare/Release/FlagJointToBeRemoved/GetSwingBreakAngleRadians/
-// GetTwistBreakAngleRadians/GetJointId/GetFirstJointIndex, none of which has an X360 symbol
+// The DWARF also lists Destruct/Prepare/Release/FlagJointToBeRemoved/GetJointId/GetFirstJointIndex, none of which has an X360 symbol
 // (all inlined or absent); per the "gate each DWARF declaration on X360 attestation" rule they are
 // NOT declared here.
 
 #include "types.hpp"
 #include "BrnCommonTypes.h" // Matrix44Affine / Vector3
+#include "rw/math/fpu/scalar_operation.h"   // DegToRad
 #include "GameShared/GameClasses/Containers/CgsBitArray.h"     // CgsContainers::BitArray<N>
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/BrnArticulatedJoint.h"  // the REAL ArticulatedJoint
 
@@ -85,6 +85,10 @@ namespace Vehicle
     // TU includes both.
     struct VehicleOutputRequestInterface;
     class  ArticulatedJointCreateBuffer;
+
+    // DWARF BrnArticulatedJointPool.h:42: the share of the joint's own limit at which it breaks. ARTIST holds the word in every unit
+    // that includes this header (0x82014830, 0x820BA758, 0x820C40F0, 0x8208F9C8).
+    const f32 KF_JOINT_ANGLE_BREAK_EXTENT = 0.8f;
 
     // DWARF BrnArticulatedJointPool.h:69. `struct` matches the DWARF's class-key.
     struct ArticulatedJointPool
@@ -135,6 +139,11 @@ namespace Vehicle
                                        const Matrix44Affine& lrCabWorldTransform,
                                        const Matrix44Affine& lrTrailerWorldTransform,
                                        Vector3 lWorldSpaceJointPos);
+
+        // DWARF :128 / :132. No build calls them; they are the header's readers of KF_JOINT_ANGLE_BREAK_EXTENT, and the bodies
+        // follow from the names of the constant and of the two members.
+        VecFloat GetSwingBreakAngleRadians() const { return VecFloat(rw::math::fpu::DegToRad(mfSwingAngleDegrees * KF_JOINT_ANGLE_BREAK_EXTENT)); }
+        VecFloat GetTwistBreakAngleRadians() const { return VecFloat(rw::math::fpu::DegToRad(mfTwistAngleDegrees * KF_JOINT_ANGLE_BREAK_EXTENT)); }
 
         // Never called; bodied in BrnArticulatedJointPool.cpp (a MOUNTED TU) and nothing but
         // static_asserts. Static so it can see the private block through offsetof.

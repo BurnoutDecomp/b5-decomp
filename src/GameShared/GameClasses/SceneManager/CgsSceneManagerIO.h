@@ -40,11 +40,11 @@ namespace SceneManagerIO
     // inline getters (FILE1: the relative spelling of the world unity's copies, e.g. 0x82007B98;
     // FILE2: the absolute spelling of the copies built elsewhere). Declared ahead of the first
     // class so every inline body below can cite them.
-    static const char KAC_SCENE_OUTPUT_ARTIST_FILE1[] =
-        "..\\..\\..\\GameShared\\GameClasses\\SceneManager/CgsSceneManagerModuleIO.h";
-
-    static const char KAC_SCENE_OUTPUT_ARTIST_FILE2[] =
-        "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\CgsSceneManagerModuleIO.h";
+    // String literals and not arrays: no unit's constant block holds them (BrnEntityModuleUnity's distances are 0x48 bytes shorter).
+#define CGS_ARTIST_SCENEMANAGERMODULEIO_FILE1 \
+        "..\\..\\..\\GameShared\\GameClasses\\SceneManager/CgsSceneManagerModuleIO.h"
+#define CGS_ARTIST_SCENEMANAGERMODULEIO_FILE2 \
+        "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\CgsSceneManagerModuleIO.h"
 
     // InSceneUpdateInterface's canonical home is CgsSceneManagerIO_SceneUpdate.h
     // (included above); its whole-interface Append (the merge the physics->scene
@@ -206,13 +206,13 @@ namespace SceneManagerIO
         InSmCoarseQueryQueue* GetCoarseQueryQueue()                                                    // :522
         {
             CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(),
-                       "Not locked for writing\n", KAC_SCENE_OUTPUT_ARTIST_FILE1, 522);
+                       "Not locked for writing\n", CGS_ARTIST_SCENEMANAGERMODULEIO_FILE1, 522);
             return &mCoarseQueryQueue;
         }
         InFineLineTestQueue* GetFineLineTestQueue()                                                    // :523
         {
             CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(),
-                       "Not locked for writing\n", KAC_SCENE_OUTPUT_ARTIST_FILE1, 523);
+                       "Not locked for writing\n", CGS_ARTIST_SCENEMANAGERMODULEIO_FILE1, 523);
             return &mFineLineTestQueue;
         }
         InTriangleCollisionLineTestQueue*        GetTriangleCollisionLineTestQueue()        { return &mTriangleCollisionLineTestQueue; }      // :524
@@ -225,7 +225,7 @@ namespace SceneManagerIO
         SceneQueryInterface* GetSceneQueryInterface()                                                  // :528
         {
             CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(),
-                       "Not locked for writing\n", KAC_SCENE_OUTPUT_ARTIST_FILE1, 528);
+                       "Not locked for writing\n", CGS_ARTIST_SCENEMANAGERMODULEIO_FILE1, 528);
             return &mSceneQueryInterface;
         }
 
@@ -353,7 +353,7 @@ namespace SceneManagerIO
         const OutSmSceneQueryResultsQueue* GetResultsQueue() const           // :624
         {
             CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(),
-                       "Not locked for reading\n", KAC_SCENE_OUTPUT_ARTIST_FILE1, 624);
+                       "Not locked for reading\n", CGS_ARTIST_SCENEMANAGERMODULEIO_FILE1, 624);
             return &mResultsQueue;
         }
 
@@ -365,7 +365,7 @@ namespace SceneManagerIO
         const OutPotentialContactQueue* GetPotentialContactQueue() const     // :625
         {
             CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(),
-                       "Not locked for reading\n", KAC_SCENE_OUTPUT_ARTIST_FILE1, 625);
+                       "Not locked for reading\n", CGS_ARTIST_SCENEMANAGERMODULEIO_FILE1, 625);
             return &mPotentialContactQueue;
         }
 
@@ -387,7 +387,7 @@ namespace SceneManagerIO
         const OutOverlapPairsQueue* GetOverlapPairsQueue() const             // :627
         {
             CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(),
-                       "Not locked for reading\n", KAC_SCENE_OUTPUT_ARTIST_FILE1, 627);
+                       "Not locked for reading\n", CGS_ARTIST_SCENEMANAGERMODULEIO_FILE1, 627);
             return &mOverlapPairsQueue;
         }
 
@@ -399,7 +399,7 @@ namespace SceneManagerIO
         OutSmSceneQueryResultsQueue* GetResultsQueue()                       // :631
         {
             CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(),
-                       "Not locked for writing\n", KAC_SCENE_OUTPUT_ARTIST_FILE2, 631);
+                       "Not locked for writing\n", CGS_ARTIST_SCENEMANAGERMODULEIO_FILE2, 631);
             return &mResultsQueue;
         }
 
@@ -410,7 +410,7 @@ namespace SceneManagerIO
         OutPotentialContactQueue* GetPotentialContactQueue()                 // :632
         {
             CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(),
-                       "Not locked for writing\n", KAC_SCENE_OUTPUT_ARTIST_FILE2, 632);
+                       "Not locked for writing\n", CGS_ARTIST_SCENEMANAGERMODULEIO_FILE2, 632);
             return &mPotentialContactQueue;
         }
 
@@ -419,7 +419,7 @@ namespace SceneManagerIO
         OutOverlapPairsQueue* GetOverlapPairsQueue()                         // :633
         {
             CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(),
-                       "Not locked for writing\n", KAC_SCENE_OUTPUT_ARTIST_FILE2, 633);
+                       "Not locked for writing\n", CGS_ARTIST_SCENEMANAGERMODULEIO_FILE2, 633);
             return &mOverlapPairsQueue;
         }
 
@@ -447,13 +447,13 @@ namespace SceneManagerIO
         const TriangleCacheInterface* GetTriangleCacheInterface() const
         {
             CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(),
-                       "Not locked for reading\n", KAC_SCENE_OUTPUT_ARTIST_FILE1, 628);
+                       "Not locked for reading\n", CGS_ARTIST_SCENEMANAGERMODULEIO_FILE1, 628);
             return &mTriangleCacheInterface;
         }
         TriangleCacheInterface* GetTriangleCacheInterface()
         {
             CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(),
-                       "Not locked for writing\n", KAC_SCENE_OUTPUT_ARTIST_FILE2, 634);
+                       "Not locked for writing\n", CGS_ARTIST_SCENEMANAGERMODULEIO_FILE2, 634);
             return &mTriangleCacheInterface;
         }
 

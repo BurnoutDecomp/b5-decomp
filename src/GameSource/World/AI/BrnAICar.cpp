@@ -1088,7 +1088,7 @@ namespace BrnAI
         const f32* lpBoostData = static_cast<const f32*>(lBoostAttribs.GetLayoutPointer());
         // CgsCore::KF_MPH_TO_MPS is the engine's extern (.data 0x82F31928), multiplied at run time
         // (0x8276EF90..9C) before the 1.1 scale.
-        mfMaxPlayerSpeed = lpBoostData[0] * CgsCore::KF_MPH_TO_MPS * 1.1f;   // stfs 0x1504
+        mfMaxPlayerSpeed = lpBoostData[0] * CgsCore::KF_MPH_TO_MPS * KF_AI_MAX_BOOST_SPEED_MULTIPLIER;   // stfs 0x1504
 
         // (2026-09-05, aiwave2: a first-8 witness here proved every rival resolves its key to the
         // right car -- mfMaxPlayerSpeed 78..85 m/s. The "rival top speed ~10 m/s" symptom was

@@ -62,7 +62,7 @@ namespace Vehicle
         rw::math::vpu::Vector2 GetTitleLocation() const
         {
             rw::math::vpu::Vector2 lLocation = mAxisTopLeft;
-            lLocation.GetY() -= 36.0f;   // 0x82093AB4
+            lLocation.GetY() -= KF_GRIP_CURVE_GRAPH_TEXT_SIZE * 2.0f;   // 0x82093AB4
             return lLocation;
         }
 
@@ -74,9 +74,9 @@ namespace Vehicle
         void PlotCurrentValue(CgsDev::Debug2DImmediateRender* lpDisplay, f32 lfSlipRatio,
                               CgsDev::RGBA lColour);
 
-        // DWARF B5PhysicsHandlingDebugComponent.h:213 / :216: the box less the 36-unit label inset (ARTIST 0x825E8D64, 0x825E8E88).
-        f32 GetXAxisLength() const { return mAxisDimensions.X() - 36.0f; }
-        f32 GetYAxisLength() const { return mAxisDimensions.Y() - 36.0f; }
+        // DWARF B5PhysicsHandlingDebugComponent.h:213 / :216: the box less the two text lines of the labels, 36 units (ARTIST 0x825E8D64, 0x825E8E88).
+        f32 GetXAxisLength() const { return mAxisDimensions.X() - KF_GRIP_CURVE_GRAPH_TEXT_SIZE * 2.0f; }
+        f32 GetYAxisLength() const { return mAxisDimensions.Y() - KF_GRIP_CURVE_GRAPH_TEXT_SIZE * 2.0f; }
 
         // GetOrigin @0x825E8D00 and GetPointOnGraph @0x825E8DB8: header-inline, defined below the class.
         rw::math::vpu::Vector2 GetOrigin() const;
@@ -103,7 +103,7 @@ namespace Vehicle
     inline rw::math::vpu::Vector2 GripCurveDebugGraph::GetOrigin() const
     {
         rw::math::vpu::Vector2 lOrigin = mAxisTopLeft;
-        lOrigin.X() += 36.0f;   // 0x82093AB4
+        lOrigin.X() += KF_GRIP_CURVE_GRAPH_TEXT_SIZE * 2.0f;   // 0x82093AB4
         lOrigin.Y() += GetYAxisLength();
         return lOrigin;
     }

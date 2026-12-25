@@ -138,9 +138,10 @@ namespace Deformation
 {
     // ---- DWARF BrnDeformableObject.h namespace-scope constants (:67-71, :998) -------------------
     // KU_VOLUME_BUFFER_SCRATCH_PAD_SIZE / KU_DETACHED_PART_SCENEMANAGER_FLAGS are compile-time
-    // literals from the DWARF; KF_MIN_SWEPT_SPHERE_SPEED is defined by the DeformableObject TU.
+    // literals from the DWARF; KF_MIN_SWEPT_SPHERE_SPEED (:71) is the word IsUsingSweptSpheres reads.
     const u32 KU_VOLUME_BUFFER_SCRATCH_PAD_SIZE  = 150;    // DWARF :67
     const u32 KU_DETACHED_PART_SCENEMANAGER_FLAGS = 1156;  // DWARF :68
+    const f32 KF_MIN_SWEPT_SPHERE_SPEED           = 6.0f;  // DWARF :71
     const u8  KU_INVALID_WHEEL_TAG_POINT_INDEX    = 255;   // DWARF :610
     // DWARF :998. ARTIST 0x82C5B798 stores 0.1f (0x82004014), 0.3f (0x82004740), 0.05f (0x820047C8) and integer 0 in w.
     const rw::math::vpu::Vector3 KVF_CAR_BBOX_SHRINK(0.1f, 0.3f, 0.05f);
@@ -810,6 +811,26 @@ namespace Deformation
                                                   Vector3& lrLimitB);                            // :826
         void RenderSensors(CgsDev::Debug3DImmediateRender* lpRender, s32 liSelectedSensor) const;   // :832 (r5 = DeformationDebugComponent::miSelectedSensor)
     };
+
+    // =============================================================================================
+    // IsUsingSweptSpheres @ 0x825B42A8
+    //
+    // Continuous-collision is active when the swept-sphere tests are enabled AND the car is moving
+    // fast enough AND it is not currently crashing. The asm:
+    //   if (!mbDoSweptSphereTests) return 0;
+    //   speedScaled = (*(vehiclePhysics + 0x6C0) /*mfSpeedMPH vector*/) * &unk_83017FE0;  (lane 0)
+    //   if (!(speedScaled.x > 6.0)) return 0;
+    //   return !*(vehiclePhysics + 0x710);                 (== !IsCrashing())
+    // ⭐ &unk_83017FE0 == splat(0.447039992), the MPH -> m/s factor (see the file banner), so this reads
+    // "forward speed in m/s > 6 m/s" == 13.4 mph. NOT a placeholder -- the stale "FLAGGED-0" note that
+    // stood here was retired 2026-09-03; mbDoSweptSphereTests / IsCrashing reads + early-out structure
+    // are byte-faithful.
+    // =============================================================================================
+    inline bool DeformableObject::IsUsingSweptSpheres()
+    {
+        return mbDoSweptSphereTests && mVehicleBody.GetVehiclePhysics()->GetSpeed() > KF_MIN_SWEPT_SPHERE_SPEED /* 0x8208F9C4 */
+               && !mVehicleBody.GetVehiclePhysics()->IsCrashing();
+    }
 
     // PS3 :1116 -- the entity radius (the packed velocity's w lane) is the length of the vehicle's half extent.
     inline void DeformableObject::ResetEntitySphereSize()

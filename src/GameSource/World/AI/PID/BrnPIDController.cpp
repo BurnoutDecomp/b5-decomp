@@ -63,10 +63,8 @@ void PIDController::Record(f32 lfError, f32 lfTimeStep)
 
     mfCurrentIntegral += lfError * lfTimeStep;
 
-    s32 ln32NumRecorded = mn8NumErrorsRecorded + 1;
-    if (ln32NumRecorded >= KI_PIDCONTROLLER_NUM_SLOTS)
-        ln32NumRecorded = KI_PIDCONTROLLER_NUM_SLOTS;
-    mn8NumErrorsRecorded = static_cast<s8>(ln32NumRecorded);
+    // DWARF lists Min<int> here; it binds the slot count's word (ARTIST 0x820C3DE4).
+    mn8NumErrorsRecorded = static_cast<s8>(rw::math::vpu::Min<s32>(mn8NumErrorsRecorded + 1, KI_PIDCONTROLLER_NUM_SLOTS));
 }
 
 // =============================================================================

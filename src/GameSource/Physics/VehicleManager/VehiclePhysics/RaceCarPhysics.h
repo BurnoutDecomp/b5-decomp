@@ -44,6 +44,8 @@ namespace Deformation
 namespace Vehicle
 {
     // DWARF RaceCarPhysics.h:36..:40. ARTIST 0x82C5B6A0 / 0x82C5B6C0 splat the two .rdata objects (0x8208F9B4, 0x8208F9B8) by address.
+    // KF_POST_PLAYER_TD_INVULNERABILITY_TIME (:34) is the word before them (0x8208F9B0, and 0x82014824 / 0x820BA74C in the unities).
+    const f32      KF_POST_PLAYER_TD_INVULNERABILITY_TIME = 2.0f;
     const f32      KF_AI_CRASH_PAUSE_TIME    = 0.75f;
     const f32      KF_AI_CRASH_SLOWMO_FACTOR = 100.0f;
     const VecFloat KVF_AI_CRASH_PAUSE_TIME(KF_AI_CRASH_PAUSE_TIME);
@@ -314,7 +316,7 @@ namespace Vehicle
         // threshold comes from DecFIGS' initialized KF_POST_PLAYER_TD_INVULNERABILITY_TIME.
         bool HasRecentlyTakendownPlayer() const
         {
-            return mfTimeSinceTookDownPlayer < 2.0f;
+            return mfTimeSinceTookDownPlayer < KF_POST_PLAYER_TD_INVULNERABILITY_TIME;
         }
 
         void OnTakendownPlayer() { mfTimeSinceTookDownPlayer = 0.0f; }
@@ -468,6 +470,9 @@ namespace Vehicle
         // @0x825B8C18: true during the brief window (mfUncappedSpeedTimer > 0) when a fresh launch
         // may exceed the vertical showtime speed cap.
         bool IsPlayerVehicleWithUncappedShowtimeSpeed() const;
+
+        // DWARF RaceCarPhysics.cpp:1371. No build calls it; the body follows from the name and the timer the query above tests.
+        void SetPlayerVehicleUncapShowtimeSpeedLimit(f32 lfUncappedSpeedTime);
 
         // @0x826000F8: enter (or refresh) showtime. Resets the singleton, gives the car a double
         // impulse launch (overwrites mLinearVelocity with a scaled push AND fires an AddAirRam --

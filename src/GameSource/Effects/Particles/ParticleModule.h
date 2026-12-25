@@ -4,6 +4,7 @@
 #include "types.hpp"
 #include "SDKs/EATech/eajobs/job.h"
 #include "GameSource/Jobs/ParticleRender/ParticleRender.h"
+#include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/ext-include/GameStructs/cTime.h"   // cTime (mpLionCurrentTime); its 3000.0f is in every unit with this header (0x8201484C, 0x820BA774)
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/ParticleRender/LionBatch.h"
 #include "rw/math/vpu/types.h"   // rw::math::vpu::Matrix44Affine
 #include "GameShared/GameClasses/Module/CgsModuleSingleBuffered.h" // CgsModule::ModuleSingleBuffered (the base; vtable + the two RWMutexes the ctor constructs inline via its DataBuffers)
@@ -41,10 +42,6 @@ namespace BrnResource { namespace GameDataIO { class AllocatorList; } }   // Pre
 namespace BrnGame { struct DispatchThreadInputBuffer; }                  // GenerateRenderRequests / PreRenderUpdate target (pointer-only)
 namespace BrnDirector { namespace Camera { struct Camera; } }              // Update's camera (pointer-only)
 struct cMatrix; // Lion SDK matrix (LionEffect::LionMatrixConvert)
-struct cTime;   // Lion SDK time (mpLionCurrentTime, pointer-only).
-                // ⚠ `struct`, NOT `class`: cTime.h defines it as a struct, and MSVC mangles the two
-                // class-keys differently (U vs V) -- the same trap ParticleRender.h documents for
-                // its own cTime forward declaration, which cost three LNK2019s on 2026-09-03.
 struct cLionEffectInstance;   // LionEffect.h -- mapDispatchThreadLionEffects (pointer-only here)
 struct cLionEffectDefinition; // LionEffect.h -- LionEffect::mpLionEffectDefinition (pointer-only here)
 namespace BrnParticle { namespace ParticleIO { struct PrepareOutputBuffer; } }   // ParticleModuleIO.h (the prepare payload; pointer-only here)

@@ -24,9 +24,8 @@
 
 #define CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE "..\\..\\..\\GameSource\\World/EntityModules/TrafficEntityModule/BrnTrafficVehicle.h"
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/EntityModules/TrafficEntityModule/BrnTrafficVehicle.cpp"
-static const char KAC_ARTIST_ASSERT_SOURCE[] =
-    "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\"
-    "../World/EntityModules/TrafficEntityModule/BrnTrafficVehicle.cpp";
+#define CGS_ARTIST_ASSERT_SOURCE_TRAFFIC \
+    "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\" "../World/EntityModules/TrafficEntityModule/BrnTrafficVehicle.cpp"
 
 namespace BrnTraffic
 {
@@ -213,9 +212,9 @@ Vector3 Vehicle::CalcTowBarPos(Matrix44Affine::InParam lTransform, const Vehicle
 void VehicleAxles::UpdateRearAxleForRoadCollision(const Param* lpParam, Hull** lpapHulls)
 {
     CGS_ASSERT_AT(lpParam != 0,
-        "lpParam", KAC_ARTIST_ASSERT_SOURCE, 284 /* ARTIST 0x8275F300 */);
+        "lpParam", CGS_ARTIST_ASSERT_SOURCE_TRAFFIC, 284 /* ARTIST 0x8275F300 */);
     CGS_ASSERT_AT(lpapHulls != 0,
-        "lpapHulls", KAC_ARTIST_ASSERT_SOURCE, 285 /* ARTIST 0x8275F324 */);
+        "lpapHulls", CGS_ARTIST_ASSERT_SOURCE_TRAFFIC, 285 /* ARTIST 0x8275F324 */);
 
     for (u32 luHistoryIndex = 0;
          luHistoryIndex < KU_PARAM_NUM_SEGMENTS_TO_REMEMBER - 1;

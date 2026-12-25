@@ -11,8 +11,8 @@
 #include "rw/math/vpu/vector4_operation.h"           // Min / Max / Splat / GetComponent / operators
 
 // ARTIST's __FILE__ for this member of the traffic unity (string 0x820C1A58).
-static const char KAC_FUZZY_ENVELOPE_SET_ASSERT_FILE[] =
-    "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../../SharedClasses/Traffic/BrnTrafficFuzzyEnvelopeSet.cpp";
+#define CGS_FUZZY_ENVELOPE_SET_ASSERT_FILE \
+    "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../../SharedClasses/Traffic/BrnTrafficFuzzyEnvelopeSet.cpp"
 
 namespace BrnTraffic
 {
@@ -36,11 +36,11 @@ namespace BrnTraffic
     void FuzzyEnvelopeSet4::SetEnvelope(s32 liEnvelope, const VecFloat lfAttackStart, const VecFloat lfAttackStop,
                                         const VecFloat lfDecayStart, const VecFloat lfDecayStop)
     {
-        CGS_ASSERT_AT(liEnvelope >= 0, "liEnvelope >= 0", KAC_FUZZY_ENVELOPE_SET_ASSERT_FILE, 62);
+        CGS_ASSERT_AT(liEnvelope >= 0, "liEnvelope >= 0", CGS_FUZZY_ENVELOPE_SET_ASSERT_FILE, 62);
         CGS_ASSERT_STREAM_AT(liEnvelope < KI_MAX_ENVELOPES,
                              "Tried to set out-of-range envelope " << liEnvelope
                              << " in envelope set (max " << KI_MAX_ENVELOPES << ")",
-                             KAC_FUZZY_ENVELOPE_SET_ASSERT_FILE, 63);
+                             CGS_FUZZY_ENVELOPE_SET_ASSERT_FILE, 63);
 
         mAttackStart.SetComponent(liEnvelope, lfAttackStart);
         mDecayStop.SetComponent(liEnvelope, lfDecayStop);

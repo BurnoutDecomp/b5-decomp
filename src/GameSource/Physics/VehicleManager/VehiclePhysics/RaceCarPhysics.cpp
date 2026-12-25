@@ -571,6 +571,11 @@ namespace Vehicle
         return msPlayerParams.mfUncappedSpeedTimer > 0.0f;   // flt_82FB84BC > 0
     }
 
+    void RaceCarPhysics::SetPlayerVehicleUncapShowtimeSpeedLimit(f32 lfUncappedSpeedTime)
+    {
+        msPlayerParams.mfUncappedSpeedTimer = lfUncappedSpeedTime;
+    }
+
     // ---------------------------------------------------------------------------------------
     // RaceCarPhysics::GetShowtimePlayerCarStrength  @0x825B8BC0  (asserts showtime)
     // ---------------------------------------------------------------------------------------

@@ -26,7 +26,6 @@
 #include "rw/math/fpu/trig.h"   // rw::math::fpu::DegToRad (KF_TRAFFIC_AVOIDANCE_FEELERS_ANGLE)
 
 #include "GameShared/GameClasses/Core/CgsCoreConstants.h"                   // CgsCore::KF_MPH_TO_MPS / KF_MPS_TO_MPH (the namespace-scope constants below)
-#include "GameShared/GameClasses/SceneManager/Collision/Primitives/CgsCollisionResult.h"   // ARTIST holds its table (0x820BA4AC) before the tweak constants
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficEntityModule.h"
 #undef CGS_RESOURCE_PTR_MATCH_RELATIVE_ASSERTS
 // ARTIST 0x82CD236C..0x82CD23A0: the whole game module's shared constants, then CgsLineTests.h's.
@@ -148,8 +147,8 @@
 #define KAC_ARTIST_ASSERT_SOURCE \
     "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\" \
     "../World/EntityModules/TrafficEntityModule/BrnTrafficEntityModule.cpp"
-static const char KAC_ARTIST_ASSERT_HEADER[] =
-    "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\entitymodules\\trafficentitymodule\\SharedIO/BrnTrafficToRaceCarInterface.h";
+#define CGS_ARTIST_ASSERT_HEADER_TRAFFIC \
+    "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\entitymodules\\trafficentitymodule\\SharedIO/BrnTrafficToRaceCarInterface.h"
 
 // BrnTrafficEntityModule.h's asserts use the header's own literal BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE:
 // ARTIST keeps one pooled copy of the path, shared with the inlined header accessors (e.g.
@@ -2301,10 +2300,10 @@ void TrafficEntityModule::SpawnNewTraffic(ActiveHullSet* lpNewHulls)
             if (luNextParam != KU_INVALID_PARAM)
             {
                 const Param* lpNextParam = GetParam(luNextParam);
-                const f32 lfNextParamDistAlong = lpSection->CalcDistanceAlongSection(
-                                                     lpNextParam->GetParamAlong(), lpNextParam->muCurrentSegment,
-                                                     lpHull->GetRungLengthsForSection(luSection))
-                                                 - lpNextParam->mfBackDist;
+                f32 lfNextParamDistAlong = lpSection->CalcDistanceAlongSection(
+                                               lpNextParam->GetParamAlong(), lpNextParam->muCurrentSegment,
+                                               lpHull->GetRungLengthsForSection(luSection));
+                lfNextParamDistAlong -= lpNextParam->mfBackDist;
                 const f32 lfMinSpawnDistance = lpSection->mfSpeed * KF_PARAM_MIN_SPAWN_TIME;
                 if ((lfNextParamDistAlong - lfDistAlong) < lfMinSpawnDistance)
                 {
@@ -5516,12 +5515,15 @@ void TrafficEntityModule::SpawnShowtimeTraffic()
             if (luVehiclesToSpawn > luExistingVehicles)
             {
                 const f32 lfParamPerVehicle = lfNumSegments / lfVehiclesToSpawn;
+                const f32 lfMaxParamJitter  = lfParamPerVehicle * KF_SHOWTIME_RANDOM_JITTER_AMOUNT;
                 f32 lfParamAlong = lfParamPerVehicle * lfVehiclesLeftToSpawn;
 
                 for (; luVehiclesToSpawn > 0; --luVehiclesToSpawn)
                 {
-                    // The console draws the jitter and then does not use it (0x827433CC..0x82743414).
-                    mRand.RandomFloat();
+                    // The console draws the jitter and then does not use it (0x827433CC..0x82743414): the car is put at lfParamAlong.
+                    // The locals are DWARF's (:8335, :8336, :8409); the word 0x820BA8B8 has no other reader.
+                    const f32 lfParamJitter   = mRand.RandomFloat() * lfMaxParamJitter;
+                    const f32 lfJitteredParam = lfParamAlong + lfParamJitter;
 
                     const bool lbTooClose = IsParamTooClose(luHullIndex, luSectionIndex, lfParamAlong);
                     if (!lbTooClose)
@@ -7089,7 +7091,7 @@ void TrafficEntityModule::UpdateParams_UpdatePlan(u32 luParam, u32 luMaxLaneChan
                                          &lpPlan->mChangeSectionData.muNewSection,
                                          &lpPlan->mChangeSectionData.muNewHull,
                                          &lpPlan->muDirection);
-                CGS_ASSERT_STREAM_AT((lpPlan->mChangeSectionData.muNewHull != lpParam->muHullIndex) ||
+                CGS_ASSERT_STREAM_AT((lpParam->muHullIndex != lpPlan->mChangeSectionData.muNewHull) ||
                                          (lpPlan->mChangeSectionData.muNewSection != lpParam->muSectionIndex),
                                      "Param came up with a stupid plan", CGS_ARTIST_FILE, 10662);
                 luHull = lpPlan->mChangeSectionData.muNewHull;
@@ -7320,151 +7322,111 @@ f32 TrafficEntityModule::UpdateParams_CalcAcceleration(
         u32 luParam,
         const Param* lpParam,
         const Section* lpSection,
-        const CgsContainers::FastBitArray<KU_PARAM_MAX_PARAMS>& lrAvoidSet) const
+        const CgsContainers::FastBitArray<KU_PARAM_MAX_PARAMS>& lVehicles_Alive_And_Physical) const
 {
-    const f32 lfLaneSpeed  = mfSpeedMultiplier * lpSection->mfSpeed;   // +0x72880 * section+0x24
-    f32 lfMaxSpeed   = 500.0f /* 0x8200A034 */;
-    f32 lfSpeedScale = 1.0f;
+    f32 lfAcceleration;
+    f32 lfSectionSpeed     = mfSpeedMultiplier * lpSection->mfSpeed;   // +0x72880 * section+0x24
+    f32 lfTargetSpeedScale = 1.0f;
+    f32 lfMaxSpeed         = 500.0f;   // 0x8200A034
 
-    if (mbAllowDivergentBehaviour)
+    if (AllowDivergentBehaviour())
     {
         if (mbPlayingShowtimeMode && meLocalPlayerIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID)
         {
-            // 0x82717370..0x82717498. All four original VecFloat constants are splats: the namespace-scope
-            // KF_CALCACCEL_SHOWTIME_* (DWARF :305..:308) at the top of this file. Initializers: CB40 <- .025 @82C66BA0,
-            // CA30 <- .2 @82C66BC8, CCA0 <- .3 @82C66B50, CB20 <- 1.8 @82C66B78.
-            const ParamTransform* const lpTransform = GetParamTransform(luParam);
-            const Vector3 lToPlayer = mRaceCarState.maActiveRaceCarPositions[meLocalPlayerIndex]
-                                   - lpTransform->GetLerpedPos();
-            const f32 lfDistance = rw::math::vpu::Magnitude(lToPlayer);
-            const Vector3 lParamDirection = lpTransform->GetDirection();
-            // ARTIST masks zero length, but not the normalized direction (v5).
-            // Keep its NaN for coincident positions: vminfp propagates NaNs, and
-            // the scalar fsel clamps below then select the maximum acceleration.
-            const f32 lfFacing = rw::math::vpu::Dot(lToPlayer / lfDistance, lParamDirection);
-            const f32 lfScaledDistance = lfDistance * KF_CALCACCEL_SHOWTIME_DIST_TO_SLOW_RECIP;
-            const f32 lfNonnegativeDistance = lfScaledDistance < 0.0f ? 0.0f : lfScaledDistance;
-            const f32 lfDistanceBlend = lfNonnegativeDistance > 1.0f ? 1.0f : lfNonnegativeDistance;
-            const f32 lfDistanceScale = KF_CALCACCEL_SHOWTIME_MIN_NEAR_SPEED_SCALE +
-                (1.0f - KF_CALCACCEL_SHOWTIME_MIN_NEAR_SPEED_SCALE) * lfDistanceBlend;
-            const f32 lfFacingScale = KF_CALCACCEL_SHOWTIME_MIN_SPEED_SCALE +
-                (KF_CALCACCEL_SHOWTIME_MAX_SPEED_SCALE - KF_CALCACCEL_SHOWTIME_MIN_SPEED_SCALE) *
-                ((lfFacing + 1.0f) * 0.5f);
-            const f32 lfMinScale = __vminfp(XMVectorReplicate(lfFacingScale), XMVectorReplicate(lfDistanceScale)).x;
-            lfMaxSpeed = lfLaneSpeed * lfMinScale;
-            // PC diagnostic only: observe this restored arm without changing its inputs.
+            const ParamTransform* lpParamTransform = GetParamTransform(luParam);
+            const Vector3 lDiff = mRaceCarState.maActiveRaceCarPositions[meLocalPlayerIndex] - lpParamTransform->GetLerpedPos();
+            Vector3 lDir;
+            const VecFloat lfDist = rw::math::vpu::NormalizeReturnMagnitude(lDiff, lDir);
+            const VecFloat lfDot  = rw::math::vpu::Dot(lDir, lpParamTransform->GetDirection());
+
+            // The traffic towards the player is the faster, and the traffic near the player the slower.
+            const VecFloat lfDirSpeed = KF_CALCACCEL_SHOWTIME_MIN_SPEED_SCALE
+                + (KF_CALCACCEL_SHOWTIME_MAX_SPEED_SCALE - KF_CALCACCEL_SHOWTIME_MIN_SPEED_SCALE)
+                  * ((lfDot + rw::math::vpu::GetVecFloat_One()) * rw::math::vpu::GetVecFloat_Half());
+
+            const VecFloat lfDistScale = rw::math::vpu::Clamp(lfDist * KF_CALCACCEL_SHOWTIME_DIST_TO_SLOW_RECIP,
+                                                              rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One());
+            const VecFloat lfDistSpeed = KF_CALCACCEL_SHOWTIME_MIN_NEAR_SPEED_SCALE
+                + (rw::math::vpu::GetVecFloat_One() - KF_CALCACCEL_SHOWTIME_MIN_NEAR_SPEED_SCALE) * lfDistScale;
+
+            lfMaxSpeed = rw::math::vpu::Min(lfDirSpeed, lfDistSpeed) * lfSectionSpeed;
         }
-        else
+        else if (lVehicles_Alive_And_Physical.IsBitSet(luParam))
         {
-            // 0x827174A0..0x82717590: the FastBitArray access owns this bounds check.
-            if (lrAvoidSet.IsBitSet(luParam))
+            const Vehicle* lpVehicle = GetVehicle(luParam);
+            if (lpVehicle->IsRecoveringFromSlam() || lpVehicle->IsExtremeSwerving())
             {
-                const Vehicle* const lpVehicle = GetVehicle(luParam);
-                if (lpVehicle->IsRecoveringFromSlam() || lpVehicle->IsExtremeSwerving())
+                const ParamTransform* lpParamTransform = GetParamTransform(luParam);
+                const Vector3 lDiff = GetVehicleTransform(luParam).Pos() - lpParamTransform->GetLerpedPos();
+                // PS3 has no such ramp, so no build names these two. ARTIST divides before it tests the distance (0x82717634..0x82717650).
+                const f32 lfDist  = rw::math::vpu::Dot(lDiff, lpParamTransform->GetDirection());
+                const f32 lfScale = (lfDist - KF_CALCACCEL_MIN_MULT_SPEED_DIST)
+                                  / (KF_CALCACCEL_MAX_MULT_SPEED_DIST - KF_CALCACCEL_MIN_MULT_SPEED_DIST);
+
+                if (lfDist <= KF_CALCACCEL_MIN_DIST_FOR_NO_SCALE || lfDist >= 0.0f)
                 {
-                    const ParamTransform* const lpTransform = GetParamTransform(luParam);
-                    const Vector3 lOffset = GetVehicleTransform(luParam).Pos() - lpTransform->GetLerpedPos();
-                    const f32 lfDistance = rw::math::vpu::Dot(lOffset, lpTransform->GetDirection());
-                    // 0x82717630..0x82717670: the open (-20,0) interval retains scale 1.
-                    // Literals: 820BA8C0=-50, 820BA910=-20, 820139F8=1/60,
-                    // 82004744=.2, 82005548=2.5.
-                    if (!(lfDistance > -20.0f && lfDistance < 0.0f))
-                    {
-                        lfSpeedScale = (lfDistance + 50.0f) * 0.016666667f;
-                        lfSpeedScale = (0.2f - lfSpeedScale >= 0.0f) ? 0.2f : lfSpeedScale;
-                        lfSpeedScale = (2.5f - lfSpeedScale >= 0.0f) ? lfSpeedScale : 2.5f;
-                    }
-                    // flt_8300CB50, initializer 0x82C66B30: 90 * flt_82F31928.
-                    // Unlike the crash-slow constants below, both inputs are immutable.
-                    lfMaxSpeed = KF_CALCACCEL_MAX_SCALED_SPEED;
-                    // PC diagnostic only: confirm that an actual recovering vehicle used this arm.
+                    lfTargetSpeedScale = rw::math::fpu::Clamp(lfScale, KF_CALCACCEL_MIN_MULT, KF_CALCACCEL_MAX_MULT);
                 }
+
+                lfMaxSpeed = KF_CALCACCEL_MAX_SCALED_SPEED;
             }
         }
     }
 
-    f32 lfAcceleration = 0.0f;
-
     switch (lpParam->miBehaviour)
     {
-        case 0:   // E_BEHAVIOUR_SLOWING_FOR_CRASH
+        case Param::KI_BEHAVIOUR_NORMAL:
         {
-            // 0x82717844..0x8271789C. UN-GATED 2026-08-28: both constants are recovered and
-            // both are 0.0f on the console, by the static-init ORDER bug documented in the
-            // banner (their dyn-init thunks read flt_830180B0 527 initialisers before it is
-            // written). Written as the console's expression so the zero is a result, not a
-            // placeholder -- and so that anyone tempted to "correct" the constants has to
-            // read the banner first.
-            CGS_ASSERT_AT(mbAllowDivergentBehaviour, "AllowDivergentBehaviour()", CGS_ARTIST_FILE, 11021);   // .cpp 11021
-
-            const f32 lfCrashSlowTargetSpeed = KF_CALCACCEL_MAX_SYMP_CRASH_SPEED;   // flt_8300C958
-            const f32 lfCrashSlowMaxAccel    = KF_CALCACCEL_MAX_SYMP_CRASH_ACCEL;      // flt_8300C95C
-
-            lfAcceleration = lfCrashSlowTargetSpeed - lpParam->mfSpeed;
-            lfAcceleration = (-lfCrashSlowMaxAccel - lfAcceleration >= 0.0f)
-                ? -lfCrashSlowMaxAccel : lfAcceleration;
-            lfAcceleration = (lfCrashSlowMaxAccel - lfAcceleration >= 0.0f)
-                ? lfAcceleration : lfCrashSlowMaxAccel;
+            lfSectionSpeed *= lfTargetSpeedScale;
+            lfSectionSpeed = rw::math::fpu::Clamp(lfSectionSpeed, 0.0f, lfMaxSpeed);
+            lfAcceleration = rw::math::fpu::Clamp(lfSectionSpeed - lpParam->mfSpeed,
+                                                  mTweakValues.GetMinNormalAcceleration(), mTweakValues.GetMaxNormalAcceleration());
             break;
         }
 
-        case 1:
-        case 2:
-        case 3:
+        case Param::KI_BEHAVIOUR_STOPPING_FOR_OBSTRUCTION:
+        case Param::KI_BEHAVIOUR_DRIVING_AROUND_OBSTRUCTION:
+        case Param::KI_BEHAVIOUR_FOLLOWING_RACE_CAR:
         case 4:
         case 5:
         {
-            CGS_ASSERT_AT(mbAllowDivergentBehaviour || lpParam->miBehaviour != 2,
-                       "AllowDivergentBehaviour() || "
-                       "lpParam->miBehaviour != Param::E_BEHAVIOUR_DRIVING_AROUND_OBSTRUCTION", CGS_ARTIST_FILE, 10998);
-            CGS_ASSERT_AT(mbAllowDivergentBehaviour || mbAtStartLineSoProtectRaceCarsFromTraffic ||
-                           lpParam->miBehaviour != 1,
-                       "AllowDivergentBehaviour() || mbAtStartLineSoProtectRaceCarsFromTraffic || "
-                       "lpParam->miBehaviour != Param::E_BEHAVIOUR_STOPPING_FOR_OBSTRUCTION", CGS_ARTIST_FILE, 10999);
-            CGS_ASSERT_AT(mbAllowDivergentBehaviour || mbAtStartLineSoProtectRaceCarsFromTraffic ||
-                           lpParam->miBehaviour != 3,
-                       "AllowDivergentBehaviour() || mbAtStartLineSoProtectRaceCarsFromTraffic || "
-                       "lpParam->miBehaviour != Param::E_BEHAVIOUR_FOLLOWING_RACE_CAR", CGS_ARTIST_FILE, 11000);
+            CGS_ASSERT_AT(AllowDivergentBehaviour() || lpParam->miBehaviour != Param::KI_BEHAVIOUR_DRIVING_AROUND_OBSTRUCTION,
+                          "AllowDivergentBehaviour() || lpParam->miBehaviour != Param::E_BEHAVIOUR_DRIVING_AROUND_OBSTRUCTION",
+                          CGS_ARTIST_FILE, 10998);
+            CGS_ASSERT_AT(AllowDivergentBehaviour() || mbAtStartLineSoProtectRaceCarsFromTraffic ||
+                              lpParam->miBehaviour != Param::KI_BEHAVIOUR_STOPPING_FOR_OBSTRUCTION,
+                          "AllowDivergentBehaviour() || mbAtStartLineSoProtectRaceCarsFromTraffic || "
+                          "lpParam->miBehaviour != Param::E_BEHAVIOUR_STOPPING_FOR_OBSTRUCTION", CGS_ARTIST_FILE, 10999);
+            CGS_ASSERT_AT(AllowDivergentBehaviour() || mbAtStartLineSoProtectRaceCarsFromTraffic ||
+                              lpParam->miBehaviour != Param::KI_BEHAVIOUR_FOLLOWING_RACE_CAR,
+                          "AllowDivergentBehaviour() || mbAtStartLineSoProtectRaceCarsFromTraffic || "
+                          "lpParam->miBehaviour != Param::E_BEHAVIOUR_FOLLOWING_RACE_CAR", CGS_ARTIST_FILE, 11000);
 
-            if (lpParam->mfStopDist < mTweakValues.GetMinStopDist())
+            if (lpParam->mfStopDist >= mTweakValues.GetMinStopDist())
+            {
+                lfSectionSpeed = rw::math::fpu::Clamp(lpParam->mfTargetSpeed * lfTargetSpeedScale, 0.0f, lfMaxSpeed);
+                lfAcceleration = rw::math::fpu::Clamp((lfSectionSpeed * lfSectionSpeed - lpParam->mfSpeed * lpParam->mfSpeed)
+                                                          / (2.0f * lpParam->mfStopDist),
+                                                      mTweakValues.GetMinAcceleration(), mTweakValues.GetMaxAcceleration());
+            }
+            else
             {
                 lfAcceleration = mTweakValues.GetMinAcceleration();
-                break;
             }
-
-            f32 lfTargetSpeed = lpParam->mfTargetSpeed * lfSpeedScale;
-            // Transcribe fsel's unordered choice as well as its finite clamp.
-            lfTargetSpeed = (-lfTargetSpeed >= 0.0f) ? 0.0f : lfTargetSpeed;
-            lfTargetSpeed = (lfMaxSpeed - lfTargetSpeed >= 0.0f) ? lfTargetSpeed : lfMaxSpeed;
-
-            lfAcceleration = ((lfTargetSpeed * lfTargetSpeed) -
-                              (lpParam->mfSpeed * lpParam->mfSpeed)) /
-                             (lpParam->mfStopDist * 2.0f);
-
-            const f32 lfMinAcceleration = mTweakValues.GetMinAcceleration();
-            const f32 lfMaxAcceleration = mTweakValues.GetMaxAcceleration();
-            lfAcceleration = (lfMinAcceleration - lfAcceleration >= 0.0f) ? lfMinAcceleration : lfAcceleration;
-            lfAcceleration = (lfMaxAcceleration - lfAcceleration >= 0.0f) ? lfAcceleration : lfMaxAcceleration;
             break;
         }
 
-        case 6:   // KI_BEHAVIOUR_NORMAL
+        case Param::KI_BEHAVIOUR_SLOWING_FOR_CRASH:
         {
-            f32 lfDesiredSpeed = lfLaneSpeed * lfSpeedScale;
-            lfDesiredSpeed = (-lfDesiredSpeed >= 0.0f) ? 0.0f : lfDesiredSpeed;
-            lfDesiredSpeed = (lfMaxSpeed - lfDesiredSpeed >= 0.0f) ? lfDesiredSpeed : lfMaxSpeed;
-
-            lfAcceleration = lfDesiredSpeed - lpParam->mfSpeed;
-
-            const f32 lfMinAcceleration = mTweakValues.GetMinNormalAcceleration();
-            const f32 lfMaxAcceleration = mTweakValues.GetMaxNormalAcceleration();
-            lfAcceleration = (lfMinAcceleration - lfAcceleration >= 0.0f) ? lfMinAcceleration : lfAcceleration;
-            lfAcceleration = (lfMaxAcceleration - lfAcceleration >= 0.0f) ? lfAcceleration : lfMaxAcceleration;
+            CGS_ASSERT_AT(AllowDivergentBehaviour(), "AllowDivergentBehaviour()", CGS_ARTIST_FILE, 11021);
+            lfAcceleration = rw::math::fpu::Clamp(KF_CALCACCEL_MAX_SYMP_CRASH_SPEED - lpParam->mfSpeed,
+                                                  -KF_CALCACCEL_MAX_SYMP_CRASH_ACCEL, KF_CALCACCEL_MAX_SYMP_CRASH_ACCEL);
             break;
         }
 
         default:
-            CGS_FAIL("Bad state in param behaviour");
+            CGS_FAIL_STREAM_AT("Bad state in param behaviour " << static_cast<s32>(lpParam->miBehaviour), CGS_ARTIST_FILE, 11030);
+            lfAcceleration = 0.0f;
             break;
     }
 
@@ -8138,7 +8100,8 @@ void TrafficEntityModule::UpdateParams_PrecalcBehaviourParams(u32 luParam,
         lpNeedToSlow->miBehaviour   = 2;
         lpNeedToSlow->mfStopDist    = KF_PRECALC_DIST_TO_CHANGE_SPEED;
         lpNeedToSlow->mfTargetSpeed =
-            (lpParam->mfRandomVal + 1.0f) * KF_PRECALC_MIN_DRIVE_AROUND_SPEED;
+            KF_PRECALC_MIN_DRIVE_AROUND_SPEED
+            + lpParam->mfRandomVal * (KF_PRECALC_MAX_DRIVE_AROUND_SPEED - KF_PRECALC_MIN_DRIVE_AROUND_SPEED);
         break;
 
     case 1:   // STOP_FOR_PLAYER (0x8272725C)
@@ -11250,7 +11213,7 @@ void TrafficEntityModule::GenerateDriverInputs(BrnTrafficIO::OutputBuffer_PrePhy
                 if (lpVehicle->IsAlive())
                 {
                     if (leVehicleCurrentManoeuvre != Vehicle::E_MANOEUVRE_STUCK_REVERSE
-                        && (lpPhysicsInfo->mfStuckTimeFront > 0.05f || lpPhysicsInfo->mfStuckTimeBack > 0.05f))   // 0x820047C8
+                        && (lpPhysicsInfo->mfStuckTimeFront > KF_VEHICLE_MIN_STUCK_TIME || lpPhysicsInfo->mfStuckTimeBack > KF_VEHICLE_MIN_STUCK_TIME))
                     {
                         lDriverControls.mfGas   = 0.0f;
                         lDriverControls.mfBrake = 0.0f;
@@ -16585,7 +16548,7 @@ void TrafficEntityModule::GenerateNearMissOutput( BrnTrafficIO::InputBuffer_PreS
         TrafficInterface* lpInterface = lpOutput->GetTrafficToRaceCarInterface_PreScene();
 
         CGS_ASSERT_AT( lpNearMissTrafficCollection != 0,
-            "lpNearMissTrafficCollection != NULL", KAC_ARTIST_ASSERT_HEADER, 291 /* ARTIST 0x82715CFC */);
+            "lpNearMissTrafficCollection != NULL", CGS_ARTIST_ASSERT_HEADER_TRAFFIC, 291 /* ARTIST 0x82715CFC */);
 
 
         std::memcpy( lpInterface->GetNearMissTrafficCollection(),
@@ -16600,7 +16563,7 @@ void TrafficEntityModule::GenerateNearMissOutput( BrnTrafficIO::InputBuffer_PreS
         TrafficInterface* lpInterface = lpOutput->GetTrafficToRaceCarInterface_PreScene();
 
         CGS_ASSERT_AT( lpNearMissRaceCarCollection != 0,
-            "lpNearMissRaceCarCollection != NULL", KAC_ARTIST_ASSERT_HEADER, 305 /* ARTIST 0x82715D40 */);
+            "lpNearMissRaceCarCollection != NULL", CGS_ARTIST_ASSERT_HEADER_TRAFFIC, 305 /* ARTIST 0x82715D40 */);
 
 
         std::memcpy( lpInterface->GetNearMissRaceCarCollection(),

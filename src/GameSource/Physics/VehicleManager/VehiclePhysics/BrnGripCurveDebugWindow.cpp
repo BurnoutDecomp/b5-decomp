@@ -101,7 +101,7 @@ namespace Vehicle
         mLongGripCurveGraph.SetRange(lRange);
         mLatGripCurveGraph.SetRange(lRange);
 
-        CgsDev::DebugUI::Window::Prepare(340.0f, 550.0f, lpacWindowCaption, 0);
+        CgsDev::DebugUI::Window::Prepare(GetRequiredWindowWidth(), GetRequiredWindowHeight(), lpacWindowCaption, 0);
     }
 
     // GripCurveDebugGraph::Prepare (B5PhysicsHandlingDebugComponent.h:173), inlined into Window::Prepare on X360:

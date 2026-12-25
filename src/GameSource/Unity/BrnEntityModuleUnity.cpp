@@ -24,6 +24,7 @@
 #include "../World/EntityModules/RaceCarEntityModule/Boost/BrnBoostBurnout3.cpp"
 #include "../World/EntityModules/RaceCarEntityModule/Boost/BrnBoostBurnout5.cpp"
 #include "../World/EntityModules/RaceCarEntityModule/PowerParking/BrnPowerParkingManager.cpp"
+#include "../World/EntityModules/RaceCarEntityModule/NearMisses/BrnNearMissData.cpp"
 #include "../World/EntityModules/RaceCarEntityModule/NearMisses/BrnNearMissManager.cpp"
 #include "../World/EntityModules/RaceCarEntityModule/AirTime/BrnAirTimeManager.cpp"
 #include "../World/EntityModules/RaceCarEntityModule/TrafficCheck/BrnTrafficCheckManager.cpp"

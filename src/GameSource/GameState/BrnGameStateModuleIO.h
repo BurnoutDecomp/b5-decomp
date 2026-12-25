@@ -18,6 +18,7 @@
 
 #include <cstddef>   // offsetof (PreWorldInputBuffer layout asserts)
 #include "types.hpp"
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"  // SetButtonPressed's streamed asserts
 #include "GameShared/GameClasses/Module/CgsIOBuffer.h"      // CgsModule::IOBuffer (base; lock state)
 #include "GameShared/GameClasses/Module/CgsEventQueue.h"    // CgsModule::EventQueue<T,N> (mTrafficTypeResponseQueue)
 #include "GameSource/GameState/TakedownManager/BrnTakedownManagerTypes.h"
@@ -63,6 +64,9 @@ namespace BrnGameState
 {
 namespace GameStateModuleIO
 {
+    // DWARF BrnGameStateModuleIO.h:60: the analogue travel at which the pedals count as held for the race start (SetButtonPressed).
+    const f32 KF_RACE_START_PRESSED_VALUE = 0.25f;
+
     // ---- forward declarations of the interface member types (own TUs) --------
     // Full layouts live with their own reconstructions; only pointers are returned by the
     // accessors, so incomplete declarations suffice.
@@ -922,6 +926,60 @@ namespace GameStateModuleIO
                           "mbControllerActive is the third flag byte");
         }
     };
+
+    // X360 0x823BA240 - write-lock setter deriving the controller button-state block (this+0x34) from
+    // the per-player pad action TABLE (the caller passes &maActionInfo[0] == padRecord+0x18). Each bool
+    // is the corresponding action slot's status bit (bit1 == pressed this frame, bit0 == held). Two
+    // asserts: the write lock and a non-null source.
+    //
+    // Member names are the DecFIGS DWARF names (BrnGameStateSharedIO.h:912); the store ORDER below is
+    // the X360 order, and the mapping between the two is argued in the ControllerInput banner in
+    // BrnGameStateModuleIO.h. Note mbRaceModePressed (formerly the misnamed "mbBothSticksDeflected"):
+    // it is the accelerator+brake analogue gesture, not a stick test -- SetButtonPressed is handed the
+    // action table, which begins AFTER the pad record's four stick floats.
+    inline void PreWorldInputBuffer::SetButtonPressed(const ControllerActionSource* lpActionInfo, bool lbPlayingOnlineGame,
+                                               bool lbWheelInput)
+    {
+        // DWARF BrnGameStateModuleIO.h:393 / :394: the two streamed asserts of the header-resident body (ARTIST's copy
+        // 0x823BA240 is what BridgeControllerToGameState calls). The two flags are in the signature (r5 / r6 of the
+        // call) and ARTIST's body never reads them.
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\BrnGameStateModuleIO.h", 393);
+        CGS_ASSERT_STREAM_AT(lpActionInfo != 0, "No action info supplied\n", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\BrnGameStateModuleIO.h", 394);
+        (void)lbPlayingOnlineGame;
+        (void)lbWheelInput;
+
+        const u32 KU_PRESSED_BIT = 2;
+        const u32 KU_HELD_BIT    = 1;
+
+        // The stores in ARTIST's order (0x823BA340..0x823BA480).
+        mControllerInput.mbUpPressed                = (lpActionInfo->mStatus14C & KU_PRESSED_BIT) != 0;
+        mControllerInput.mbDownPressed              = (lpActionInfo->mStatus154 & KU_PRESSED_BIT) != 0;
+        mControllerInput.mbLeftPressed              = (lpActionInfo->mStatus15C & KU_PRESSED_BIT) != 0;
+        mControllerInput.mbRightPressed             = (lpActionInfo->mStatus164 & KU_PRESSED_BIT) != 0;
+        mControllerInput.mbCancelPressed            = (lpActionInfo->mStatus1AC & KU_PRESSED_BIT) != 0;
+        mControllerInput.mbLeftShoulderPressed      = (lpActionInfo->mStatus1B4 & KU_PRESSED_BIT) != 0;
+        mControllerInput.mbLeftShoulderDown         = (lpActionInfo->mStatus1B4 & KU_HELD_BIT) != 0;
+        mControllerInput.mbRightShoulderPressed     = (lpActionInfo->mStatus1BC & KU_PRESSED_BIT) != 0;
+        mControllerInput.mbRightShoulderDown        = (lpActionInfo->mStatus1BC & KU_HELD_BIT) != 0;
+        mControllerInput.mbAcceptPressed            = (lpActionInfo->mStatus18C & KU_PRESSED_BIT) != 0;
+        mControllerInput.mbDirtyTrickPressed        = (lpActionInfo->mStatus05C & KU_PRESSED_BIT) != 0;
+        // Impact time is the hold-right-bumper slow-mo, so the X360 stores slot 55's held bit twice.
+        mControllerInput.mbImpactTimeDown           = (lpActionInfo->mStatus1BC & KU_HELD_BIT) != 0;
+        // Showtime/crash mode is entered by holding BOTH bumpers.
+        mControllerInput.mbCrashModePressed         =
+            ((lpActionInfo->mStatus1B4 & KU_HELD_BIT) != 0) && ((lpActionInfo->mStatus1BC & KU_HELD_BIT) != 0);
+        mControllerInput.mbStartPressed             = (lpActionInfo->mStatus16C & KU_PRESSED_BIT) != 0;
+        mControllerInput.mbCrashbreakerPressed      = (lpActionInfo->mStatus024 & KU_PRESSED_BIT) != 0;
+        mControllerInput.mbStartEventPressed        = (lpActionInfo->mStatus1D4 & KU_PRESSED_BIT) != 0;
+        mControllerInput.mbAcceleratePressed        = (lpActionInfo->mStatus004 & KU_HELD_BIT) != 0;
+        mControllerInput.mbMaxPlayerStatsCheatActivate = (lpActionInfo->mStatus1E4 & KU_PRESSED_BIT) != 0;
+        mControllerInput.mbDPadLeftPressed          = (lpActionInfo->mStatus13C & KU_PRESSED_BIT) != 0;
+        mControllerInput.mbSelectBackPressed        = (lpActionInfo->mStatus174 & KU_PRESSED_BIT) != 0;
+        // 0x823BA454..0x823BA480: both analogue travels compared against flt_82003F40 (0.25f), the AND
+        // stored to +0x45. Accelerator AND brake held == the offline event-start gesture.
+        mControllerInput.mbRaceModePressed          =
+            (lpActionInfo->mfAccelerateValue > KF_RACE_START_PRESSED_VALUE) && (lpActionInfo->mfBrakeValue > KF_RACE_START_PRESSED_VALUE);
+    }
 
     // ---- free predicate over EGameModeType (X360 0x821F2B08) -----------------
     // (Declared here for completeness; body lives in BrnGameStateSharedIO.cpp where its

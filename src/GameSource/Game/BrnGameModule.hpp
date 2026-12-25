@@ -8,6 +8,7 @@
 
 // Real member types (reconstructed). The renderer module owns the loading-screen renderer;
 // the remaining subsystems below are the ones the per-frame update spine (GameMain) drives.
+#include "GameSource/World/BrnWorldModule.h"                             // ::WorldModule, first: the world's constants precede the renderer's in ARTIST (0x820BA73C..0x820BA79C)
 #include "GameSource/Graphics/BrnRendererModule.h"                       // BrnGraphics::BrnRendererModule
 #include "GameSource/Gui/BrnGuiModule.h"                                 // BrnGui::GuiModule (hosts the MovieManager)
 #include "GameShared/GameClasses/Module/CgsModuleSingleBufferedTemplate.h"
@@ -64,7 +65,6 @@ namespace EA { namespace GameTalk { class GameTalkMessage; } }
 // the global namespace (DWARF BrnWorldModule.h:124: struct WorldModule : CgsModule::ModuleSingleBuffered),
 // and so it is declared in GameSource/World/BrnWorldModule.h. It is the REAL reconstruction (was an
 // empty stub here -- deleted per the ODR-TRAP rule below, exactly like GameDataModule).
-#include "GameSource/World/BrnWorldModule.h"
 // GameDataModule is now the REAL reconstruction (was an empty stub here, which ODR-clashed with the
 // real BrnGameDataModule.h -- different sizeof/ctor in different TUs -> the empty ctor got linked,
 // leaving mResourceModule unconstructed = null vtable crash). Include the real definition so every TU

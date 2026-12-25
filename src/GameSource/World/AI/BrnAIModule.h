@@ -1,15 +1,15 @@
 #pragma once
 
 #include "types.hpp"
-#include "GameSource/World/AI/BrnAIDebugComponent.h"
 #include "GameShared/GameClasses/Containers/CgsArray.h"
 #include "SharedClasses/BrnSharedConstants.h"   // BrnUpdateSet
 #include "GameSource/World/AI/Route/BrnRouteMapModule.h"
 #include "GameSource/World/AI/BrnAICar.h"                              // AICar (maAICars[35], BY VALUE)
-#include "GameSource/World/AI/ResetOnTrack/BrnResetOnTrackManager.h"   // ResetOnTrackManager
-#include "GameSource/Director/Camera/Camera.h"                     // BrnDirector::Camera::Camera (mCamera, DWARF :354)
 // ---- ADDITIVE (aiwave lane A1, 2026-09-03): the drive spine's embedded state ----
 #include "GameSource/World/AI/BrnAIDriver.h"                          // AIDriver (maAIDrivers[8], BY VALUE)
+#include "GameSource/World/AI/BrnAIDebugComponent.h"                  // after the driver: the line graph's 0.5 follows 0.9975 / 30 / 100 (0x82014818)
+#include "GameSource/Director/Camera/Camera.h"                     // BrnDirector::Camera::Camera (mCamera, DWARF :354)
+#include "GameSource/World/AI/ResetOnTrack/BrnResetOnTrackManager.h"   // ResetOnTrackManager
 #include "GameSource/World/AI/BrnAIBuzzBy.h"                          // BuzzBy (mBuzzBy, BY VALUE)
 #include "GameSource/World/AI/BrnAISharedConstants.h"                 // ERoundRobinType
 #include "GameSource/World/AI/RaceBalancing/BrnRaceBalancingManager.h"   // RaceBalancingManager (BY VALUE)

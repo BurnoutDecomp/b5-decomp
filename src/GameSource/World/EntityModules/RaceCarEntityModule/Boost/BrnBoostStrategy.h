@@ -110,10 +110,10 @@ enum OncomingState
 };
 
 // Namespace-level boost constants, defined in this header as DWARF has them (BrnBoostStrategy.h:38-49).
-// The values are the seven consecutive floats 0x820147E0..0x820147F8 of ARTIST's .rdata, in DWARF's order:
+// ARTIST's words are the five from 0x820147E8 to 0x820147F8, in DWARF's order; no unit holds the first two, whose values are DWARF's:
 // SetCarStatBoostLevel reads 0x820147E8, IsSpinning 0x820147F0, OnBounceBoost 0x820147F4, ApplyUpdate 0x820147F8.
-const f32 KF_BOOST_EFFECT_LOSS_MAX       = 0.1f;    // h:38  0x820147E0
-const f32 KF_BOOST_EFFECT_LOSS_MIN       = 0.15f;   // h:39  0x820147E4
+const f32 KF_BOOST_EFFECT_LOSS_MAX       = 2.0f;    // h:38
+const f32 KF_BOOST_EFFECT_LOSS_MIN       = 1.0f;    // h:39
 const f32 KF_MIN_BOOST_BEFORE_USE        = 0.15f;   // h:41  0x820147E8
 const f32 KF_MIN_BOOST_BEFORE_BOUNCE     = 0.01f;   // h:43  0x820147EC
 const f32 KF_MIN_SPIN_ANGLE              = 45.0f;   // h:45  0x820147F0

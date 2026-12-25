@@ -28,13 +28,13 @@
 #include "GameSource/World/BrnWorldSharedConstants.h"                  // BrnWorld::CarControl (maeCarControls)
 #include "GameSource/Game/BrnGlobalCpuMonitors.h"                      // BrnCpuMonitors
 #include "GameSource/World/EntityModules/RaceCarEntityModule/BrnRaceCarEntityModule.h"
+#include "GameSource/World/AI/BrnAIModule.h"   // before the traffic and physics modules: their words follow its own in ARTIST (0x8201480C, 0x820BA73C)
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficEntityModule.h"
 #include "GameSource/World/EntityModules/WorldEntityModule/BrnWorldEntityModule.h"
 #include "GameSource/World/EntityModules/PropEntityModule/BrnPropEntityModule.h"
 #include "GameSource/World/Trigger/BrnTriggerEntityModule.h"
 #include "GameSource/Physics/BrnPhysicsModule.h"
 #include "GameSource/World/EnvironmentManager/BrnEnvironmentManager.h"
-#include "GameSource/World/AI/BrnAIModule.h"
 #include "GameSource/World/CrashModule/BrnCrashModule.h"
 #include "GameSource/World/EnvironmentMap/BrnEnvironmentMap.h"
 #include "GameSource/World/ShadowMap/BrnShadowMap.h"

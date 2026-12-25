@@ -506,10 +506,6 @@ namespace
     const CgsDev::PerfMonCpuPage KE_RACING_LINE_PERFMON_PAGE =
         static_cast<CgsDev::PerfMonCpuPage>(7);
 
-    // `cmpwi r11, 0x10` in InitialiseRacingLine @0x8278FDC8: at most sixteen route nodes are ever
-    // cached, i.e. KI_RACING_LINE_MAX_AVAILABLE_SECTIONS.
-    const s32 KI_MAX_SECTIONS_TO_CACHE = KI_RACING_LINE_MAX_AVAILABLE_SECTIONS;
-
     // `cmpwi r11, 7` / `bgt` @0x8278FF84: InitialiseRacingLine stops setting up targets once it
     // has done eight non-junction sections in one call (later frames finish the rest).
     const s32 KI_MAX_NON_JUNCTION_SETUPS = 7;
@@ -1513,12 +1509,11 @@ void RacingLineGenerator::InitialiseRacingLine(RacingLine* lpRacingLine, AICar* 
 
     // lwz 0x1400(route) - liSectionIndex, clamped to sixteen: the cache holds at most
     // KI_RACING_LINE_MAX_AVAILABLE_SECTIONS nodes and never runs past the end of the route.
-    s32 liSectionsToCache = lpRoute->GetNodeCount() - liSectionIndex;
-    if (liSectionsToCache >= KI_MAX_SECTIONS_TO_CACHE)
-        liSectionsToCache = KI_MAX_SECTIONS_TO_CACHE;
+    // DWARF :1238 lNumAvailableSections and Min<int>, which binds the constant's word (ARTIST 0x820C3DD8).
+    const s32 lNumAvailableSections = rw::math::vpu::Min<s32>(lpRoute->GetNodeCount() - liSectionIndex, KI_RACING_LINE_MAX_AVAILABLE_SECTIONS);
 
     lpRacingLine->mFirstSectionInCache = liSectionIndex;
-    lpRacingLine->mLastSectionInCache  = liSectionIndex + liSectionsToCache - 1;
+    lpRacingLine->mLastSectionInCache  = liSectionIndex + lNumAvailableSections - 1;
 
     // CacheLocalSections returns the section the cache actually starts at.
     lpRacingLine->mFirstSectionInCache =

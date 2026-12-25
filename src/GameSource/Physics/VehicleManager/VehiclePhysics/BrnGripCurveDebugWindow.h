@@ -46,6 +46,11 @@ namespace Vehicle
         // graph, sized to fit both tyres' curves with 20% headroom, ceil'd to a whole number.
         f32  GetSlipRatioRange();
         f32  GetCoefficientRange();
+
+        // DWARF B5PhysicsHandlingDebugComponent.h:691 / :698, folded in Prepare to 340 and 550: the borders at the two sides, and
+        // vertically two graphs with two borders above, three between them (Render's 40 and 60).
+        f32  GetRequiredWindowWidth() { return KF_GRIP_CURVE_GRAPH_SIZE_X + KF_GRIP_CURVE_GRAPH_BORDER_X * 2.0f; }
+        f32  GetRequiredWindowHeight() { return KF_GRIP_CURVE_GRAPH_SIZE_Y * 2.0f + KF_GRIP_CURVE_GRAPH_BORDER_Y * 5.0f; }
         void Update(f32 lfTimeStep, CgsDev::DebugUI::InputEvent leEvent) ;
         void Render(CgsDev::Debug2DImmediateRender* lpDisplay) ;
 

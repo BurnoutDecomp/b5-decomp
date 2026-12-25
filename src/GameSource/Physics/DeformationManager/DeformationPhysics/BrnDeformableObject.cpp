@@ -928,9 +928,6 @@ namespace Deformation
 		// streamed deformation sensors (the asm's `+ 4` / `< 4` bounds, DWARF asserts).
 		static const s32 KI_MAX_NUM_WHEEL_POINTS_PER_DEFORMABLE_OBJECT = 4;
 
-		// The continuous-collision minimum speed (asm-visible literal `v11[0] = 6.0`).
-		static const f32 KF_MIN_SWEPT_SPHERE_SPEED = 6.0f;
-
 		// unk_82FB9B30 <- flt_82002138 = 0.01, static-init splat @0x82C5DAA0.
 
 
@@ -5538,26 +5535,6 @@ namespace Deformation
 
 		*lppSpheresOut = maSweptSpheres;   // *a2 = a1 + 384
 		return static_cast<s32>(SpecNumSensors(mpDeformationSpec)) + KI_MAX_NUM_WHEEL_POINTS_PER_DEFORMABLE_OBJECT;
-	}
-
-	// =============================================================================================
-	// IsUsingSweptSpheres @ 0x825B42A8
-	//
-	// Continuous-collision is active when the swept-sphere tests are enabled AND the car is moving
-	// fast enough AND it is not currently crashing. The asm:
-	//   if (!mbDoSweptSphereTests) return 0;
-	//   speedScaled = (*(vehiclePhysics + 0x6C0) /*mfSpeedMPH vector*/) * &unk_83017FE0;  (lane 0)
-	//   if (!(speedScaled.x > 6.0)) return 0;
-	//   return !*(vehiclePhysics + 0x710);                 (== !IsCrashing())
-	// ⭐ &unk_83017FE0 == splat(0.447039992), the MPH -> m/s factor (see the file banner), so this reads
-	// "forward speed in m/s > 6 m/s" == 13.4 mph. NOT a placeholder -- the stale "FLAGGED-0" note that
-	// stood here was retired 2026-09-03; mbDoSweptSphereTests / IsCrashing reads + early-out structure
-	// are byte-faithful.
-	// =============================================================================================
-	bool DeformableObject::IsUsingSweptSpheres()
-	{
-		return mbDoSweptSphereTests && mVehicleBody.GetVehiclePhysics()->GetSpeed() > 6.0f /* 0x8208F9C4 */
-		       && !mVehicleBody.GetVehiclePhysics()->IsCrashing();
 	}
 
 	// =============================================================================================

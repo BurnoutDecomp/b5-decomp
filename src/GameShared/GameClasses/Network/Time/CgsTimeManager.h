@@ -33,6 +33,7 @@
 // ===================================================================================
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // IsTimeSynchronised's streamed assert
 #include "GameShared/GameClasses/Network/Time/CgsSyncTimeClient.h"
 #include "GameShared/GameClasses/Network/Time/CgsSyncTimeHost.h"
 #include "GameShared/GameClasses/Network/Time/CgsSyncTimeBase.h"      // SyncTimeMessageManager
@@ -176,6 +177,30 @@ namespace CgsNetwork
     inline u16 TimeManager::GetU16FrameCount() const
     {
         return static_cast<u16>(GetFrameCount() % KU_FRAME_WRAP_MODULUS);
+    }
+
+    // DWARF CgsTimeManager.h:79; the failing default names this header, line 248. ARTIST keeps one out-of-line copy, 0x828803E0.
+    // The host's clock is the reference, so it is always in sync. A client is in sync once its averaged clock difference is within
+    // KF_ONLINE_TIME_DIFFERENCE_TOLERANCE over at least 8 replies.
+    inline bool TimeManager::IsTimeSynchronised() const
+    {
+        switch (meSyncTimePrepareStatus)
+        {
+        case E_SYNC_TIME_PREPARE_STATUS_NONE:
+            return false;
+
+        case E_SYNC_TIME_PREPARE_STATUS_HOST:
+            return true;
+
+        case E_SYNC_TIME_PREPARE_STATUS_CLIENT:
+            return mSyncTimeClient.TimeIsSynchronised(CgsSystem::Time(KF_ONLINE_TIME_DIFFERENCE_TOLERANCE),
+                                                      KI_ONLINE_TIME_DIFFERENCE_MIN_PACKETS);
+
+        default:
+            CGS_FAIL_STREAM_AT("SyncTimeManager not prepared in " << __FUNCTION__ << "\n",
+                               "..\\..\\..\\GameShared\\GameClasses\\Network/Time/CgsTimeManager.h", 248);
+            return false;
+        }
     }
 
     // DWARF CgsTimeManager.h:65; a header inline (PS3 line info CgsTimeManager.h:211 inside

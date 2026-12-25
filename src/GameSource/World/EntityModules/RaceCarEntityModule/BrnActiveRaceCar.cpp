@@ -1246,45 +1246,6 @@ bool ActiveRaceCar::IsInAnyRaceStartState() const
 }
 
 // ----------------------------------------------------------------------------
-// SetBraking @ 0x822B8610. Asserts (in asm order): mpGlobalRaceCar != NULL, IsAttached(),
-// then -- inlined from RaceCar::GetType() -- muType < E_RACE_CAR_TYPE_COUNT. For an AI car
-// the braking input drives a hysteresis counter (ramps up +1 to a +10 ceiling while
-// braking, decays -2 to a -KI_MAX_BRAKE_COUNTER floor while not) and the render snapshot's
-// mbIsBraking latches on once the counter is positive; every other car type publishes the
-// raw braking flag. (The flag's home is mRenderParams.mbIsBraking -- X360 this+0x1BE7 ==
-// mRenderParams @+2016 + mbIsBraking @+5127 -- not an ActiveRaceCar member.)
-// ----------------------------------------------------------------------------
-void ActiveRaceCar::SetBraking(bool lbBraking)
-{
-    // ARTIST 0x822B8638 reads the member directly (line 1526); GetGlobalRaceCar() then carries the
-    // IsAttached() assert (BrnActiveRaceCar.h:1089, 0x822B8668) and IsAIDriven() the muType one
-    // (BrnRaceCar.h:603, 0x822B8694).
-    CGS_ASSERT_AT(mpRaceCar != 0, "mpRaceCar != NULL", CGS_ARTIST_ABS_BRNACTIVERACECAR_H_FILE, 1526);
-
-    RaceCar* lpGlobalRaceCar = GetGlobalRaceCar();
-
-    if (lpGlobalRaceCar->IsAIDriven())
-    {
-        if (lbBraking)
-        {
-            miBrakeChangeCounter = miBrakeChangeCounter + 1;
-            miBrakeChangeCounter = rw::math::vpu::Min(miBrakeChangeCounter, KI_MAX_BRAKE_COUNTER);
-        }
-        else
-        {
-            miBrakeChangeCounter = miBrakeChangeCounter - 2;
-            miBrakeChangeCounter = rw::math::vpu::Max(miBrakeChangeCounter, -KI_MAX_BRAKE_COUNTER);
-        }
-
-        mRenderParams.SetBraking(miBrakeChangeCounter > 0);
-    }
-    else
-    {
-        mRenderParams.SetBraking(lbBraking);
-    }
-}
-
-// ----------------------------------------------------------------------------
 // UpdateDeformationState @ 0x822D4A58 (107 insns; landed 2026-08-24, deform-land wave).
 // The per-car deformation readback -- see the header declaration for the field map. Body
 // decoded from the headless asm dump (scratchpad land_asm.txt):
@@ -2040,7 +2001,7 @@ void ActiveRaceCar::ResetAfterCrash( bool lbKeepVerletOffsets )
             mbUncrashedThisFrame = true;
         }
 
-        mfInvulnerablityTime = 2.0f;                    // flt_82014984
+        mfInvulnerablityTime = KF_RACE_CAR_POST_RESET_INVULNERABLE_TIME;   // flt_82014984
         // std -1 x2 @0x1580/0x1588 -- both mBodyPartVisibility words to all-ones. Spelled with
         // the same accessor ActiveRaceCar::Attach already uses for the identical console idiom.
         mRenderParams.MakeAllPartsVisible();

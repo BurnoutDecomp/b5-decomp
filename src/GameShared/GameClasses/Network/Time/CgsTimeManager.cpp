@@ -328,34 +328,6 @@ namespace CgsNetwork
         mSyncTimeMessageManager.Destruct();
     }
 
-    // ---- IsTimeSynchronised ---------------------------------------------------------
-    // The host's clock is the reference, so it is always in sync. A client is in sync
-    // once its averaged clock difference is within 0.05 s over at least 8 replies.
-    // The original body sits in CgsTimeManager.h (its failing default names that file, line 248;
-    // ARTIST keeps one out-of-line copy, 0x828803E0, called from StartTimeManager::
-    // UpdateClientSyncTime); it stays here until the header move is measured against its caller.
-    bool
-    TimeManager::IsTimeSynchronised() const
-    {
-        switch (meSyncTimePrepareStatus)
-        {
-        case E_SYNC_TIME_PREPARE_STATUS_NONE:
-            return false;
-
-        case E_SYNC_TIME_PREPARE_STATUS_HOST:
-            return true;
-
-        case E_SYNC_TIME_PREPARE_STATUS_CLIENT:
-            return mSyncTimeClient.TimeIsSynchronised(CgsSystem::Time(KF_ONLINE_TIME_DIFFERENCE_TOLERANCE),
-                                                      KI_ONLINE_TIME_DIFFERENCE_MIN_PACKETS);
-
-        default:
-            CGS_FAIL_STREAM_AT("SyncTimeManager not prepared in " << __FUNCTION__ << "\n",
-                               "..\\..\\..\\GameShared\\GameClasses\\Network/Time/CgsTimeManager.h", 248);
-            return false;
-        }
-    }
-
     // ---- OnHostMigration ------------------------------------------------------------
     // Log the migration, then re-prepare the sync halves under the new host.
     void
