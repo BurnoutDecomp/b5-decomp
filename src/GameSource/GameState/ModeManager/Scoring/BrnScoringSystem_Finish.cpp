@@ -39,39 +39,7 @@
 
 namespace BrnGameState
 {
-    // ------------------------------------------------------------------------
-    // X360 0x82310C30. Store the per-checkpoint *separation* distance for the
-    // checkpoint counted back from the finish line. The X360 fires two asserts: a
-    // value-validity check (fcmpu f31,f31 -- a NaN self-compare) and the index bound
-    // (luCheckpoint < KI_MAX_LANDMARKS_IN_MODE == 16).
-    // ------------------------------------------------------------------------
-    void ScoringSystem::SetCheckpointDistances(u32 luCheckpoint, f32 lfDistance)
-    {
-        // DWARF (BrnGameStateScoringAndModesUnity) lists rw::math::fpu::IsValid(float) here; ARTIST
-        // materialises its bool (li 1 ; fcmpu f31,f31 ; bne ; li 0 ; clrlwi, 0x82310C4C).
-        CGS_ASSERT_AT(rw::math::fpu::IsValid(lfDistance),
-                   "RwMathFPU::IsValid( lfDistanceToFinish )", CGS_ARTIST_FILE, 1793);
-        CGS_ASSERT_AT(luCheckpoint < static_cast<u32>(GameStateModuleIO::KI_MAX_LANDMARKS_IN_MODE),
-                   "( luCheckpointIndexFromFinish >= 0 ) && ( luCheckpointIndexFromFinish < (uint32_t)KI_MAX_LANDMARKS_IN_MODE )", CGS_ARTIST_FILE, 1794);
 
-        mafCheckpointSeparations[luCheckpoint] = lfDistance;
-    }
-
-    // ------------------------------------------------------------------------
-    // X360 0x82310CC8. Read back the precomputed distance-to-finish for a checkpoint.
-    // Asserts the index bound and that the distances have been processed
-    // (mbCheckPointDistancesToFinishReady) before the table is read.
-    // ------------------------------------------------------------------------
-    f32 ScoringSystem::GetCheckpointDistanceToFinish(u32 luCheckpoint) const
-    {
-        CGS_ASSERT_AT(luCheckpoint < static_cast<u32>(GameStateModuleIO::KI_MAX_LANDMARKS_IN_MODE),
-                   "luCheckpointIndex < (uint32_t)KI_MAX_LANDMARKS_IN_MODE", CGS_ARTIST_FILE, 1821);
-        // ARTIST 0x82310D14: the second failure streams its message (line 1822) instead of the condition text.
-        CGS_ASSERT_STREAM_AT(mbCheckPointDistancesToFinishReady,
-                   "Distance to finish not ready", CGS_ARTIST_FILE, 1822);
-
-        return mafCheckpointDistancesToFinish[luCheckpoint];
-    }
 
     // ------------------------------------------------------------------------
     // X360 0x823124F0. Turn the per-checkpoint *separations* into cumulative
@@ -179,31 +147,6 @@ namespace BrnGameState
         }
     }
 
-    // ------------------------------------------------------------------------
-    // X360 0x82326E50. Hook fired when a race car triggers a checkpoint landmark inside an
-    // event. Bumps the car's per-event checkpoint counter, then -- only in Eliminator mode --
-    // flags that an elimination is now required if the car that reached this checkpoint is the
-    // last-placed car (its live race position is the back of the field, count - 1).
-    // ------------------------------------------------------------------------
-    void ScoringSystem::RaceCarHasReachedCheckPointWithinEvent(EActiveRaceCarIndex leRaceCarIndex,
-                                                               GameStateModuleIO::EGameModeType leGameMode)
-    {
-        CarData* lpCarData = GetCarData(leRaceCarIndex);
-        // ARTIST 0x82326E70: the failure streams "No car data" (BrnScoringSystem.h line 2536) and the body runs
-        // on into the counter bump, with no early return.
-        CGS_ASSERT_STREAM_AT(lpCarData != 0, "No car data", CGS_ARTIST_FILE, 2536);
-
-        lpCarData->IncrementCheckpointCount();
-
-        if (leGameMode == GameStateModuleIO::E_MODE_ELIMINATOR)
-        {
-            const u32 luRacePosition = static_cast<u32>(lpCarData->GetScoreData()->GetRacePosition());
-            if (luRacePosition == muActualNumberOfCarsInCurrentMode - 1)
-            {
-                mbEliminationRequired = true;
-            }
-        }
-    }
 }
 
 #undef CGS_ARTIST_FILE

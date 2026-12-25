@@ -249,3 +249,13 @@ struct CrashModeScoring
     friend class CrashScoreDebugComponent;
 };
 }
+
+
+namespace BrnGameState {
+    // GetDistanceTravelled -- metres covered since the crash started.
+    // X360 (inlined): *(a2+2656) = *(a1+808) == this+0x308.
+    inline f32 CrashModeScoring::GetDistanceTravelled() const
+    {
+        return mfDistanceTravelled;      // +0x308
+    }
+}

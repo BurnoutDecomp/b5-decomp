@@ -158,3 +158,28 @@ namespace BrnGui
         static const char* KAC_STATE_NAMES[E_MENUTOGGLESTATES_COUNT];
     };
 }
+
+
+namespace BrnGui {
+    // ---- HighlightNext @ 0x82482860 -------------------------------------------------
+    inline bool MenuToggle::HighlightNext()
+    {
+        if (mItemText.HighlightNext(false))   // success arm first (ARTIST beq to the li r3,0 tail)
+        {
+            SetDirty();
+            return true;
+        }
+        return false;
+    }
+
+    // ---- HighlightPrevious @ 0x824828D8 ---------------------------------------------
+    inline bool MenuToggle::HighlightPrevious()
+    {
+        if (mItemText.HighlightPrevious(false))   // success arm first (ARTIST beq to the li r3,0 tail)
+        {
+            SetDirty();
+            return true;
+        }
+        return false;
+    }
+}

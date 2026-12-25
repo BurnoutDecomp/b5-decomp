@@ -176,7 +176,8 @@ namespace BrnGui
         liLandmarkIndex = lRandom.RandomInt(0, liNumValidLandmarks - 1);
 
         liNumValidLandmarks = 0;
-        for (CgsContainers::FastBitArray<KU_MAX_LANDMARK_SLOTS>::Iterator lIterator = lSelectedLandmarks.Begin();
+        CgsContainers::FastBitArray<KU_MAX_LANDMARK_SLOTS>::Iterator lIterator;
+        for (lIterator = lSelectedLandmarks.Begin();
              lIterator != lSelectedLandmarks.End(); ++lIterator)
         {
             if (lSelectedLandmarks.IsBitSet(lIterator))
@@ -258,7 +259,8 @@ namespace BrnGui
         liLandmarkIndex = lRandom.RandomInt(0, liNumValidLandmarks - 1);
 
         liNumValidLandmarks = 0;
-        for (CgsContainers::FastBitArray<KU_MAX_LANDMARK_SLOTS>::Iterator lIterator = lSelectedLandmarks.Begin();
+        CgsContainers::FastBitArray<KU_MAX_LANDMARK_SLOTS>::Iterator lIterator;
+        for (lIterator = lSelectedLandmarks.Begin();
              lIterator != lSelectedLandmarks.End(); ++lIterator)
         {
             if (lSelectedLandmarks.IsBitSet(lIterator))
@@ -330,7 +332,8 @@ namespace BrnGui
         luEventIndex = lRandom.RandomUInt(0, luNumValidEvents - 1);
 
         luNumValidEvents = 0;
-        for (CgsContainers::FastBitArray<KU_MAX_EVENT_STARTS>::Iterator lIterator = lSelectedEvents.Begin();
+        CgsContainers::FastBitArray<KU_MAX_EVENT_STARTS>::Iterator lIterator;
+        for (lIterator = lSelectedEvents.Begin();
              lIterator != lSelectedEvents.End(); ++lIterator)
         {
             if (lSelectedEvents.IsBitSet(lIterator))
@@ -737,22 +740,6 @@ namespace BrnGui
         return true;
     }
 
-    // ARTIST 82483878; round is the argument, not miCurrentRound.
-    void SelectRoutes::SetStartLightTriggerID(s32 liRoundNumber, BrnTraffic::LightTriggerId lStartLightTriggerID)
-    {
-        const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpStart = mpGuiCache->GetEventStartInfoFromLightTriggerID(lStartLightTriggerID);
-        CGS_ASSERT_AT(lpStart,
-            "lpEventStart",
-                "..\\..\\..\\GameSource\\Gui/Flow/Screen/Components/BrnSelectRoutes.h", 360 /* ARTIST 0x824838B0 */);
-
-        maCheckpointData[0].maeSelectedCounty[liRoundNumber] = static_cast<BrnWorld::ECounty>(lpStart->GetCounty());
-        maCheckpointData[0].maStartLightTriggerID[liRoundNumber] = lStartLightTriggerID;
-        if (mpGuiCache->GetOnlineGameMode() == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE)
-        {
-            maCheckpointData[0].maeSelectedCounty[liRoundNumber + 1] = static_cast<BrnWorld::ECounty>(lpStart->GetCounty());
-            maCheckpointData[0].maStartLightTriggerID[liRoundNumber + 1] = lStartLightTriggerID;
-        }
-    }
 
     // SetCurrentlySelectedCheckpointLandmark (ARTIST 82489B18, DWARF BrnSelectRoutes.h:378) is header-inline now:
     // ARTIST's COMDAT copy sits in the online-screen unity, which sees no body for GetMenuItemType, so it reloads

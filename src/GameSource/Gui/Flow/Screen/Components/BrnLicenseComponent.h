@@ -2,6 +2,7 @@
 #define BRN_LICENSE_COMPONENT_H
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "BrnCommonTypes.h"                                                    // Vector2 (SetPosition)
 #include "GameSource/Gui/Flow/Shared/Components/BrnIcon.h"                     // BrnGui::IconComponent (base)
 #include "GameSource/Gui/BrnGuiTextField.h"                                    // BrnGui::TextField (six by value)
@@ -303,6 +304,64 @@ namespace BrnGui
         }
 
         return mpGuiCache->EnsureResourceIsLoaded(maLicenseResourcesToLoad[liCurrentLicenseResource]);
+    }
+}
+
+
+namespace BrnGui {
+    // ================================================================================
+    // @0x824B3248 (BrnLicenseComponent.h:384 owns the assert line) -- only rebuild the date
+    // field when the profile actually changes.
+    // ================================================================================
+    inline void LicenseComponent::SetProfilePointer(BrnProgression::Profile* lpProfile)
+    {
+        CGS_ASSERT_AT(lpProfile != 0,
+            "NULL != lpProfile",
+                "..\\..\\..\\GameSource\\Gui/Flow/Screen/Components/BrnLicenseComponent.h", 384);
+
+        if (mpProfile != lpProfile)
+        {
+            mpProfile = lpProfile;
+            CgsSystem::DateAndTime lLicenceIssuedDate = lpProfile->GetLicenceIssuedDate();
+            CgsLanguage::LanguageManager* lpLanguageManager = mpStateInterface->GetLanguageManager();
+            char lacBuffer[64];
+            lpLanguageManager->FormatDateString(reinterpret_cast<CgsUnicode::CgsUtf8*>(lacBuffer), lLicenceIssuedDate.GetDay(),
+                lLicenceIssuedDate.GetMonth(), lLicenceIssuedDate.GetYear(), sizeof(lacBuffer));
+            mDateIssuedTextField.SetText(lacBuffer);
+        }
+    }
+
+    // ================================================================================
+    // @0x824B33F8 (BrnLicenseComponent.h:448/:449 own the assert lines)
+    // ================================================================================
+    inline bool LicenseComponent::EnsureResourcesAreUnloaded()
+    {
+        CGS_ASSERT_AT(mpGuiCache != 0,
+            "NULL != mpGuiCache", CGS_ARTIST_BRNLICENSECOMPONENT_H_INLINE_FILE, 448 /* ARTIST 0x824B342C */);   // h:448
+        CGS_ASSERT_AT(meCurrentLicenseState == E_LICENSE_RESOURCES_UNLOADED,
+            "E_LICENSE_RESOURCES_UNLOADED == meCurrentLicenseState",
+                CGS_ARTIST_BRNLICENSECOMPONENT_H_INLINE_FILE, 449 /* ARTIST 0x824B3454 */);   // h:449
+
+
+        return mpGuiCache->EnsureResourcesAreUnloaded(maLicenseResourcesToLoad,
+                                                      static_cast<u32>(miNumResourcesToLoad));
+    }
+
+    // ================================================================================
+    // @0x8241A4B8 (BrnLicenseComponent.h:343 owns the assert line) -- the range check is
+    // two signed compares on the console (0x8241A4D0 `cmpwi rank, 0; blt`, `cmpwi rank, 5; ble`).
+    // ================================================================================
+    inline void LicenseComponent::SetRank(s32 liRank)
+    {
+        if (liRank < 0 || liRank > KI_MAX_RANK)
+        {
+            // STREAMED on the console.
+            CGS_FAIL_STREAM_AT("Invalid rank supplied (" << liRank << ")", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gui\\flow\\screen\\components\\BrnLicenseComponent.h", 343);
+        }
+
+        SetState("idle");
+        miCurrentRank = liRank;
+        mbHiding      = false;
     }
 }
 

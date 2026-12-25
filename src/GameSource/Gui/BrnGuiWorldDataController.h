@@ -2,6 +2,9 @@
 #define BRN_GUI_WORLD_DATA_CONTROLLER_H
 
 #include "types.hpp"
+#include "SharedClasses/Trigger/BrnTriggerData.h"
+#include "SharedClasses/Progression/BrnProgressionData.h"
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "BrnCommonTypes.h"                                          // CgsID (landmark/trigger lookups)
 #include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"   // CgsResource::ResourcePtr<T>
 #include "GameShared/GameClasses/Module/CgsBaseEventReceiverQueue.h" // CgsModule::EventReceiverQueue<1024,16>
@@ -218,6 +221,63 @@ namespace BrnGui
         CgsResource::ResourcePtr<BrnStreetData::StreetData>       mpStreetData;       // X360 +0x488  (DWARF :191)
         const BrnResource::ChallengeList*                         mpChallengeList;    // DWARF :193
     };
+}
+
+
+namespace BrnGui {
+// X360 0x824BDA40. Returns the lType'th car-colour palette entry from the loaded global
+// colour-palette resource. lType indexes maPalettes[4]; the console's own tail
+// `slwi r11,r31,1 / add r11,r31,r11 / slwi r11,r11,2 / add r3,r11,r30` == base + 12*type is one
+// of the two proofs that PlayerCarColourPalette is the 12-byte SERIALISED record.
+// NOTE (verified): this accessor has NO meState gate -- unlike GetProgressionData below.
+inline const BrnWorld::PlayerCarColourPalette*
+WorldDataController::GetColourPaletteFromType(BrnWorld::EPalettesTypes lType) const
+{
+    const BrnWorld::GlobalColourPalette* const lpPalette = mpPlayerCarColours.operator->();
+    CGS_ASSERT_AT(lType < BrnWorld::eNumPalettes, "lType < eNumPalettes",
+                  "..\\..\\..\\SharedClasses\\../SharedClasses/Graphics/PlayerCarColours.h", 97);
+    return &lpPalette->maPalettes[lType];
+}
+}
+
+#ifndef CGS_ARTIST_BRNGUIWORLDDATACONTROLLER_H_FILE
+#define CGS_ARTIST_BRNGUIWORLDDATACONTROLLER_H_FILE "..\\..\\..\\GameSource\\Gui/BrnGuiWorldDataController.h"   // the header-inline accessors' assert path
+#endif
+
+namespace BrnGui {
+// X360 0x8248E6D8. Total landmark count in the loaded trigger data (TriggerData::miLandmarkCount @+0x34).
+inline s32 WorldDataController::GetTotalNumberOfLandmarks() const
+{
+    CGS_ASSERT_AT(meState >= E_WORLDDATACONTROLLERSTATE_WFPLAYERCARCOLOURS,
+        "E_WORLDDATACONTROLLERSTATE_READY <= meState", CGS_ARTIST_BRNGUIWORLDDATACONTROLLER_H_FILE, 229 /* ARTIST 0x8248E710 */);
+    return mpTriggerData->GetNumLandmarks();
+}
+
+// X360 0x824286E0. Number of online landmarks currently available (TriggerData::miOnlineLandmarkCount
+// @+0x38). The X360 compares meState against 11 (E_..._WFPLAYERCARCOLOURS); the baked assert text
+// names READY -- reproduced as-is.
+inline s32 WorldDataController::GetTotalNumberOfOnlineLandmarks() const
+{
+    CGS_ASSERT_AT(meState >= E_WORLDDATACONTROLLERSTATE_WFPLAYERCARCOLOURS,
+        "E_WORLDDATACONTROLLERSTATE_READY <= meState", CGS_ARTIST_BRNGUIWORLDDATACONTROLLER_H_FILE, 246 /* ARTIST 0x82428718 */);
+    return mpTriggerData->GetOnlineLandmarkCount();
+}
+
+// ARTIST 0x82428740; DWARF BrnGuiWorldDataController.h:268.
+inline s32 WorldDataController::GetRequiredWinsInRank(s32 liRank) const
+{
+    if (liRank == -1)
+        return 0;
+    CGS_ASSERT_AT(meState >= E_WORLDDATACONTROLLERSTATE_WFPLAYERCARCOLOURS,
+        "E_WORLDDATACONTROLLERSTATE_READY <= meState", CGS_ARTIST_BRNGUIWORLDDATACONTROLLER_H_FILE, 270);
+    CGS_ASSERT_AT(liRank >= 0 && static_cast<s32>(mpProgressionData->GetProgressionRankCount()) >= liRank,
+        "(0 <= liRank) && (static_cast<int32_t>( mpProgressionData->GetProgressionRankCount() ) >= liRank)",
+        CGS_ARTIST_BRNGUIWORLDDATACONTROLLER_H_FILE, 271);
+    const BrnProgression::ProgressionRankData* lpRankData =
+        mpProgressionData->GetProgressionRankData(liRank);
+    CGS_ASSERT_AT(lpRankData, "lpRankData", CGS_ARTIST_BRNGUIWORLDDATACONTROLLER_H_FILE, 274);
+    return lpRankData->GetMedalThresholdToNextRank();
+}
 }
 
 #endif // BRN_GUI_WORLD_DATA_CONTROLLER_H

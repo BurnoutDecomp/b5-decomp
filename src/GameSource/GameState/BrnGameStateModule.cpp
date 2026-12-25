@@ -1311,17 +1311,6 @@ GameStateModuleIO::EGameModeType GameStateModule::GetCurrentGameModeType() const
 
 // GameStateModule::IsSimPaused (X360 0x82356978) is a header-inline member: its body follows the class in BrnGameStateModule.h.
 
-// X360 @ 0x82363698. Mark car lCarId as already-shown in the unlock sequence. The X360 resolves the
-// player Profile through the embedded progression manager (GetProfile inlines to the by-value Profile
-// sub-object), asserts it is non-null with the verbatim message, then forwards to
-// Profile::SetCarUnlockAlreadyShown.
-void GameStateModule::SetCarUnlockAlreadyShown(CgsID lCarId)
-{
-    CGS_ASSERT_AT(mProgressionManager.GetProfile(),
-        "mProgressionManager.GetProfile()",
-            "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\BrnGameStateModule.h", 1338);
-    mProgressionManager.GetProfile()->SetCarUnlockAlreadyShown(lCarId);
-}
 
 // ============================================================================================
 // THE JUNKYARD / CAR-SELECT PRODUCER SURFACE (2026-08-01).
@@ -2736,7 +2725,7 @@ void GameStateModule::RequestStreamingForVehicleSelection(GameStateModuleIO::Gam
     const u32 luMaxNeighbours       = E_ACTIVE_RACE_CAR_INDEX_COUNT - 1;
     const u32 luMaxCountPerSide     = E_ACTIVE_RACE_CAR_INDEX_COUNT / 2;
 
-    u32 luNextCount = 0;
+    u32 luNextCount;
     if (lCars.GetLength() != 0)
     {
         luNextCount = lCars.GetLength() - luCurrentVehicleIndex - 1;
@@ -2744,6 +2733,10 @@ void GameStateModule::RequestStreamingForVehicleSelection(GameStateModuleIO::Gam
         {
             luNextCount = luMaxNeighbours;
         }
+    }
+    else
+    {
+        luNextCount = 0;
     }
     u32 luPrevCount = luCurrentVehicleIndex;
     if (luPrevCount >= luMaxNeighbours)
@@ -2768,13 +2761,13 @@ void GameStateModule::RequestStreamingForVehicleSelection(GameStateModuleIO::Gam
             luSlot = 3;   // entry 2 belongs to the first car behind
         }
 
-        for (u32 luIndex = 2; luIndex <= luNextCount; ++luIndex, ++luSlot)
+        for (u32 luIndex = 1; luIndex < luNextCount; ++luIndex, ++luSlot)
         {
             ++liCount;
-            lRequestAction.maCars[luSlot]            = lCars.GetItem(luCurrentVehicleIndex + luIndex);
+            lRequestAction.maCars[luSlot]            = lCars.GetItem(luCurrentVehicleIndex + luIndex + 1);
             lRequestAction.mauExtraInfoFlags[luSlot] = 2;
-            lRequestAction.maiPriorities[luSlot]     = static_cast<s8>(luIndex);
-            CGS_ASSERT(liCount <= E_ACTIVE_RACE_CAR_INDEX_COUNT, "liCount <= BrnWorld::KI_MAX_ACTIVE_RACE_CARS");
+            lRequestAction.maiPriorities[luSlot]     = static_cast<s8>(luIndex + 1);
+            CGS_ASSERT_AT(liCount <= E_ACTIVE_RACE_CAR_INDEX_COUNT, "liCount <= BrnWorld::KI_MAX_ACTIVE_RACE_CARS", CGS_ARTIST_FILE, 7525);
         }
     }
 
@@ -2801,7 +2794,7 @@ void GameStateModule::RequestStreamingForVehicleSelection(GameStateModuleIO::Gam
     }
 
     lRequestAction.miCount = liCount;
-    CGS_ASSERT(liCount <= E_ACTIVE_RACE_CAR_INDEX_COUNT, "liCount <= BrnWorld::KI_MAX_ACTIVE_RACE_CARS");
+    CGS_ASSERT_AT(liCount <= E_ACTIVE_RACE_CAR_INDEX_COUNT, "liCount <= BrnWorld::KI_MAX_ACTIVE_RACE_CARS", CGS_ARTIST_FILE, 7565);
 
     lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lRequestAction),
                             GameStateModuleIO::E_ACTION_CAR_SELECTION_REQUEST_STREAMING,

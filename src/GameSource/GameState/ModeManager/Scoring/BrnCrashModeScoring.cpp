@@ -1093,12 +1093,6 @@ namespace BrnGameState
         return miCurrentComboCount;      // +0x2E0
     }
 
-    // GetDistanceTravelled -- metres covered since the crash started.
-    // X360 (inlined): *(a2+2656) = *(a1+808) == this+0x308.
-    f32 CrashModeScoring::GetDistanceTravelled() const
-    {
-        return mfDistanceTravelled;      // +0x308
-    }
 
     // GetNumCarsLeapt -- how many traffic cars the player jumped over this crash.
     // DERIVED (see the banner note): the declaration at BrnCrashModeScoring.h:180 has exactly

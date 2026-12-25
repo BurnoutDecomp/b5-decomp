@@ -2,6 +2,7 @@
 
 // Order from ARTIST's screen unity (0x82CD0DE8..0x82CD0EA4).
 #include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsDefaultValues.h"
 #include "SDKs/EATech/rwcollision/volume_debug_access.h"
 #include "SharedClasses/BrnSharedConstants.h"
@@ -381,4 +382,30 @@ namespace BrnGui
     private:
         static const s32 miNumEventsObserved;   // DWARF BrnOfflineInstantResults.cpp:83
     };
+}
+
+
+namespace BrnGui {
+    // @0x824B3820 -- return the next active sub-state whose enable flag is raised, scanning
+    // forward from meActiveSubState+1; if none is enabled before E_ACTIVE_SUBSTATE_EVENT_COUNT
+    // the state machine falls through to E_ACTIVE_SUBSTATE_EVENT_DONE.
+    inline InstantResultsState::EResultsActiveSubStates InstantResultsState::GetNextSubstate()
+    {
+        CGS_ASSERT_AT(meActiveSubState < E_ACTIVE_SUBSTATE_EVENT_COUNT,
+                   "meActiveSubState < E_ACTIVE_SUBSTATE_EVENT_COUNT", "..\\..\\..\\GameSource\\Gui/Flow/PostEvent/States/Offline/BrnOfflineInstantResults.h", 603 /* ARTIST 0x824B3858 */);
+
+        // DWARF's two locals (h:605 leNextState, h:608 liSubstateIndex): the default is chosen
+        // before the scan and the loop leaves through `break` (ARTIST 0x824B3864 `li r3,9` first).
+        EResultsActiveSubStates leNextState = E_ACTIVE_SUBSTATE_EVENT_DONE;
+        for (s32 liSubstateIndex = meActiveSubState + 1; liSubstateIndex < E_ACTIVE_SUBSTATE_EVENT_COUNT; ++liSubstateIndex)
+        {
+            if (mabSubStateFlags[liSubstateIndex] == true)
+            {
+                leNextState = static_cast<EResultsActiveSubStates>(liSubstateIndex);
+                break;
+            }
+        }
+
+        return leNextState;
+    }
 }

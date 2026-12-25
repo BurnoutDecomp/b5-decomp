@@ -1749,3 +1749,39 @@ GameEventQueue::AddGameEvent(const DerivedGameEvent& lEvent)
 }
 }
 }
+
+
+namespace BrnGameState { namespace GameStateModuleIO {
+// Populate one player's slot; the host's slot index becomes the host grid position.
+inline void StartNetworkGameEvent::SetPlayerData(s32                         liPlayerIndex,
+                                          BrnNetwork::NetworkPlayerID lNetworkPlayerID,
+                                          CgsID                       lCarId,
+                                          CgsID                       lWheelId,
+                                          u16                         lu16CarColourIndex,
+                                          u16                         lu16CarPaintFinishIndex,
+                                          f32                         lfPlayerData,
+                                          EPlayerTeam                 lePlayerTeam,
+                                          bool                        lbIsHost,
+                                          bool                        lbPlayerHasFever)
+{
+    (void)lWheelId;
+
+    CGS_ASSERT_AT(lNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID,
+        "lNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID",
+            CGS_ARTIST_FILE_BRNGAMEEVENTS_H, 3447 /* ARTIST 0x82542104 */);
+
+
+    maNetworkPlayerID[liPlayerIndex]        = lNetworkPlayerID;
+    maCarIds[liPlayerIndex]                 = lCarId;
+    mau16CarColourIndex[liPlayerIndex]      = lu16CarColourIndex;
+    mau16CarPaintFinishIndex[liPlayerIndex] = lu16CarPaintFinishIndex;
+    mafPlayerData[liPlayerIndex]            = lfPlayerData;
+    maePlayerTeam[liPlayerIndex]            = lePlayerTeam;
+    mabPlayerHasFever[liPlayerIndex]        = lbPlayerHasFever;
+
+    if (lbIsHost)
+    {
+        miHostGridPosition = liPlayerIndex;
+    }
+}
+}}

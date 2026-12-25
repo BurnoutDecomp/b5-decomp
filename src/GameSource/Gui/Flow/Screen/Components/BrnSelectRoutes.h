@@ -15,6 +15,7 @@
 // 2 * round. Members are reached by name; the console offsets are documentary.
 // ===================================================================================
 #include "types.hpp"
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameShared/GameClasses/Gui/Model/State/CgsGuiComponent.h"         // CgsGui::GuiComponent (base)
 #include "GameSource/GameState/BrnGameStateTypes.h"                         // BrnGameState::LandmarkIndex
 #include "GameSource/Gui/Flow/Shared/Components/BrnAnimationComponent.h"    // BrnGui::AnimationComponent
@@ -311,6 +312,26 @@ namespace BrnGui
                 maCheckpointData[GetCurrentlySelectedCheckpointIndex() - liOffset].maeSelectedCounty[liRoundNumber + 1] = lIconInfo.GetCounty();
                 maCheckpointData[GetCurrentlySelectedCheckpointIndex() - liOffset].maLandmarkIndex[liRoundNumber + 1] = lLandmarkIndex;
             }
+        }
+    }
+}
+
+
+namespace BrnGui {
+    // ARTIST 82483878; round is the argument, not miCurrentRound.
+    inline void SelectRoutes::SetStartLightTriggerID(s32 liRoundNumber, BrnTraffic::LightTriggerId lStartLightTriggerID)
+    {
+        const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpStart = mpGuiCache->GetEventStartInfoFromLightTriggerID(lStartLightTriggerID);
+        CGS_ASSERT_AT(lpStart,
+            "lpEventStart",
+                "..\\..\\..\\GameSource\\Gui/Flow/Screen/Components/BrnSelectRoutes.h", 360 /* ARTIST 0x824838B0 */);
+
+        maCheckpointData[0].maeSelectedCounty[liRoundNumber] = static_cast<BrnWorld::ECounty>(lpStart->GetCounty());
+        maCheckpointData[0].maStartLightTriggerID[liRoundNumber] = lStartLightTriggerID;
+        if (mpGuiCache->GetOnlineGameMode() == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE)
+        {
+            maCheckpointData[0].maeSelectedCounty[liRoundNumber + 1] = static_cast<BrnWorld::ECounty>(lpStart->GetCounty());
+            maCheckpointData[0].maStartLightTriggerID[liRoundNumber + 1] = lStartLightTriggerID;
         }
     }
 }

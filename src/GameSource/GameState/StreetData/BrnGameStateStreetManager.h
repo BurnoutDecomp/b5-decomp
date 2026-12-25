@@ -33,6 +33,7 @@
 // ---------------------------------------------------------------------------
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "BrnCommonTypes.h"                                                // ::CgsID (u64)
 #include "GameShared/GameClasses/RenderWare/Math/RwMathVectorTemplates.h"  // rw::math::fpu::Vector3Template<f32> (12-byte x/y/z -- the DWARF's Road::/SmoothStep::Vector3)
 #include "SharedClasses/StreetData/BrnChallengeData.h"                     // BrnStreetData::ScoreType / ChallengeData / ChallengePlayerScoreEntry
@@ -766,4 +767,43 @@ namespace BrnGameState
             CGS_STATIC_ASSERT(( offsetof(StreetManager, miUpcomingRoadsPM)      - offsetof(StreetManager, miCurrentPlayerRoadIndex) == 0xC0), "perfmon ids @ X360 +0x1DDC" );
         }
     };
+}
+
+#ifndef CGS_ARTIST_BRNGAMESTATESTREETMANAGER_H_FILE
+#define CGS_ARTIST_BRNGAMESTATESTREETMANAGER_H_FILE "..\\..\\..\\GameSource\\GameState/StreetData/BrnGameStateStreetManager.h"   // the header-inline accessors' assert path
+#endif
+
+namespace BrnGameState {
+// ARTIST 0x8230F8F8 (64-bit ID return).
+inline CgsID StreetManager::GetParRivalId(s32 liRoadIndex, BrnStreetData::ScoreType leScoreType)
+{
+    // The two range asserts are the header's own (ARTIST 0x8230F928 / 0x8230F954: BrnGameStateStreetManager.h
+    // :972 / :973, one file string shared by both), as signed two-sided tests.
+    CGS_ASSERT_AT(liRoadIndex >= 0 && liRoadIndex < KI_MAX_CHALLENGES, "liRoadIndex >= 0 && liRoadIndex < KI_MAX_CHALLENGES", CGS_ARTIST_BRNGAMESTATESTREETMANAGER_H_FILE, 972);
+    CGS_ASSERT_AT(leScoreType >= 0 && leScoreType < BrnStreetData::E_SCORE_TYPE_COUNT, "leScoreType >=0 && leScoreType < BrnStreetData::E_SCORE_TYPE_COUNT", CGS_ARTIST_BRNGAMESTATESTREETMANAGER_H_FILE, 973);
+    return maaParRivalIds[liRoadIndex][leScoreType];
+}
+
+// ARTIST 0x8230F990 / 0x8230FA20, the bounded portal-walk stack.
+inline void StreetManager::PushSectionIndex(u16 section)
+{
+    CGS_ASSERT_AT(miNextFreeSectionSlot < KI_MAX_SECTIONS_TO_WALK,
+        "miNextFreeSectionSlot < KI_MAX_SECTIONS_TO_WALK", CGS_ARTIST_BRNGAMESTATESTREETMANAGER_H_FILE, 1062 /* ARTIST 0x8230F9C0 */);
+
+    CGS_ASSERT_AT(section != 0x7FFF,
+        "luNewSectionIndex != BrnWorld::KI_INVALID_SECTION_INDEX", CGS_ARTIST_BRNGAMESTATESTREETMANAGER_H_FILE, 1063 /* ARTIST 0x8230F9E8 */);
+
+    mauWalkedSections[miNextFreeSectionSlot++] = section;
+}
+}
+
+
+namespace BrnGameState {
+// DWARF BrnGameStateStreetManager.h:468 -- declared since the keystone landed, bodied now.
+// The X360 emits no standalone symbol (StreetManager::SetupParRivals @0x8233F5E0 reaches the
+// handle by the inline `this + 0x1D08` adjust); this accessor IS that adjust.
+inline const CgsResource::ResourceHandle* StreetManager::GetDistrictMapResourceHandle() const
+{
+    return &mDistrictMapResourceHandle;
+}
 }

@@ -147,64 +147,8 @@ namespace BrnGui
     // literal -- ARTIST pools them). ARTIST pool: 57.29578 @0x8204B608, 2*pi @0x8204B610, 180 @0x820025FC,
     // 360 @0x82004928, -180 @0x820048B4, 22.5 @0x8204B89C, 157.5 @0x820514EC, -120 @0x820514E8, 120 @0x82004A28.
 
-    // @ 0x8241EBA8 -- when the player's on/off-route state changes, remember it and
-    // play the matching animator frame (the per-state frame-name table, XEX .data
-    // off_82F248AC). No-op when the state is unchanged.
-    void CompassComponent::UpdatePlayerMarkerState(EPlayerRouteState lePlayerOnTrack)
-    {
-        CGS_ASSERT_AT((E_PLAYER_ROUTE_ON_COURSE <= lePlayerOnTrack) && (E_PLAYER_ROUTE_COUNT > lePlayerOnTrack),
-            "(E_PLAYER_ROUTE_ON_COURSE <= lePlayerOnTrack) && (E_PLAYER_ROUTE_COUNT > lePlayerOnTrack)",
-                CGS_ARTIST_FILE_BRNCOMPASSCOMPONENT_H, 255 /* ARTIST 0x8241EBDC */);
 
 
-        if (lePlayerOnTrack != mePlayerOnTrack)
-        {
-            mePlayerOnTrack = lePlayerOnTrack;
-            mPlayerMarkerAnimator.Run(KAPC_PLAYER_ROUTE_STATES[lePlayerOnTrack]);
-        }
-    }
-
-    // @ 0x8241EC38 -- rotate the compass view clip so bearing (degrees, 0..360) maps
-    // linearly onto the strip: X = (lfBearing/360) * mfSingleViewLength + initialX,
-    // keeping the clip's initial Y. The X360 copies the whole initial-position vector
-    // to a stack temp, overwrites only its X lane, then hands it to SetPosition.
-    void CompassComponent::SetBearing(f32 lfBearing)
-    {
-        CGS_ASSERT_AT(lfBearing >= -0.1,
-            "lfBearing >= -0.1", CGS_ARTIST_FILE_BRNCOMPASSCOMPONENT_H, 298 /* ARTIST 0x8241EC78 */);            // BrnCompassComponent.h:298
-        CGS_ASSERT_AT(lfBearing <= 360.1f,
-            "lfBearing <= 360.1f", CGS_ARTIST_FILE_BRNCOMPASSCOMPONENT_H, 299 /* ARTIST 0x8241ECA4 */);        // BrnCompassComponent.h:299
-
-        // flt_82004920 == 0.0027777778 == 1/360 (degrees -> [0,1] strip fraction).
-        Vector2 lPos = mv2InitialViewPos;
-        lPos.mV.x = (lfBearing * (1.0f / 360.0f)) * mfSingleViewLength + mv2InitialViewPos.mV.x;
-        mCompassViewMovie.SetPosition(lPos);
-    }
-
-    // @ 0x8241ED10 -- place the destination marker on the compass strip when it should
-    // be shown; otherwise just hide the marker clip. When shown, the marker bearing
-    // (-180..180) maps linearly the same way SetBearing maps the compass view.
-    void CompassComponent::SetMarkerPos(f32 lfMarkerBearing, bool lbShowMarker)
-    {
-        CGS_ASSERT_AT(lfMarkerBearing >= -180.1,
-            "lfMarkerBearing >= -180.1", CGS_ARTIST_FILE_BRNCOMPASSCOMPONENT_H, 335 /* ARTIST 0x8241ED4C */);     // BrnCompassComponent.h:335
-
-        CGS_ASSERT_AT(lfMarkerBearing <= 180.1f,
-            "lfMarkerBearing <= 180.1f", CGS_ARTIST_FILE_BRNCOMPASSCOMPONENT_H, 336 /* ARTIST 0x8241ED78 */);     // BrnCompassComponent.h:336
-
-
-        if (lbShowMarker)
-        {
-            // flt_82004920 == 0.0027777778 == 1/360.
-            Vector2 lPos = mv2InitialDestMarkerPos;
-            lPos.mV.x = (lfMarkerBearing * (1.0f / 360.0f)) * mfSingleViewLength + mv2InitialDestMarkerPos.mV.x;
-            mDestMarkerMovie.SetPosition(lPos);
-        }
-        else
-        {
-            mDestMarkerMovie.SetVisible(lbShowMarker);
-        }
-    }
 
     // ShowPositionOnCompass -- place a world-space destination on the compass strip.
     //

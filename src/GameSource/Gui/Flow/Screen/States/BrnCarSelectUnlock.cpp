@@ -421,10 +421,14 @@ namespace BrnGui
                     // parent) keeps the event's own id (`lbz +0xE9` == muLiveryType, then
                     // `ld +0x8` == mParentId). ARTIST 0x824CA688 dereferences lpVehicleData
                     // after the (non-gating) assert, with no guard.
-                    CgsIDConvertToString((lpVehicleData->GetLiveryType() != 2 && lpVehicleData->GetParentId() != 0)
-                                             ? lpVehicleData->GetParentId()
-                                             : lpNewCarEvent->mCarModelId,
-                                         lacCarNameId);
+                    if (lpVehicleData->GetLiveryType() != 2 && lpVehicleData->GetParentId() != 0)
+                    {
+                        CgsIDConvertToString(lpVehicleData->GetParentId(), lacCarNameId);
+                    }
+                    else
+                    {
+                        CgsIDConvertToString(lpNewCarEvent->mCarModelId, lacCarNameId);
+                    }
 
                     CgsCore::SPrintf(lacCarNameStringId, 31, "CAR_CAPS_%s", lacCarNameId);
                     lacCarNameStringId[31] = 0;

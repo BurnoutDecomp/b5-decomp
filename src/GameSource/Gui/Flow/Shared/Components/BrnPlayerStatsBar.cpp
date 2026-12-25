@@ -42,20 +42,4 @@ namespace BrnGui
         return lbRetValue;
     }
 
-    // @ 0x824BAD68 -- set the car-stats value: assert non-negative, clamp to the
-    // bar's max, latch it, recolour the bar and run it to the new segment. The X360
-    // de-inlines the failure path into BeginAssert/StrStream("Invalid car stat : " <<
-    // liValue << "\n")/FireAssert/EndAssert; it folds to one CGS_ASSERT (streamed
-    // integer and trailing \n dropped, matching the sibling ComplexBar::RunTo idiom).
-    void PlayerStatsBar::SetCar(s32 liValue, u32 luMax)
-    {
-        CGS_ASSERT_STREAM_AT(liValue >= 0, "Invalid car stat : " << liValue << "\n", CGS_ARTIST_BRNPLAYERSTATSBAR_H_FILE, 101);
-
-        if (liValue > KI_MAX_BAR_LENGTH)
-            liValue = KI_MAX_BAR_LENGTH;
-
-        miCarValue = liValue;
-        mCarBar.SetColour(luMax);
-        mCarBar.RunTo(miCarValue);
-    }
 }

@@ -114,64 +114,6 @@ void CarSelectManager::_AssertLayout()
     // The spawn-location array is exactly KU_CARSELECT_SPAWNLOCATION_COUNT handles wide.
 }
 
-// ============================================================================
-// Construct (X360 0x823564D0). [committed body -- preserved verbatim]
-// Initialise the car-select manager to its idle defaults: store the three owning pointers, clear the
-// state/timer, null the list + spawn-location pointers + car ids, and seed the unlock flags.
-// mCurrentCarToUnlock / mfCarUnlockFadedOutTargetTime are deliberately left uninitialised (no store
-// at those offsets in the X360 code).
-// ============================================================================
-void CarSelectManager::Construct(const TriggerQueryManager* lpTriggerQueryManager,
-                                 GameStateModule* lpGameStateModule,
-                                 BrnProgression::ProgressionManager* lpProgressionManager)
-{
-    CGS_ASSERT_AT(lpTriggerQueryManager, "lpTriggerQueryManager", CGS_ARTIST_FILE, 319);
-    CGS_ASSERT_AT(lpGameStateModule, "lpGameStateModule", CGS_ARTIST_FILE, 320);
-
-    mpGameStateModule = lpGameStateModule;
-    mpTriggerQueryManager = lpTriggerQueryManager;
-    mpProgressionManager = lpProgressionManager;
-
-    mfStateTimer = 0.0f;
-    meState      = E_STATE_NONE;
-
-    mpVehicleList = 0;
-    mpWheelList = 0;
-
-    mJunkyardId = 0;
-    // One block clear (BrnCarSelectManager.h:334): ARTIST stores it as `std 0x28; std 0x30; stw 0x38`
-    // (0x82356570), and the PS3 inline copy in GameStateModule::Construct (0x25A5A8) takes the
-    // array's address before its five stores.
-    std::memset(maSpawnLocations, 0, sizeof(maSpawnLocations));
-    meLastSpawnLocationType = KI_SPAWNLOCATIONTYPE_NONE;
-
-    mStartCarId             = 0;
-    mDesiredCarId           = 0;
-    mCacheDuringChangeCarId = 0;
-
-    mbWaitingForStreaming = false;
-    muUnlockCount         = 0;
-
-    mbNoNormalUnlockCars           = false;
-    mbTransitionInRequestStreaming = false;
-    mbNeedToTeleportTrick          = false;
-    mbInCarModScreen               = false;
-    mbShutdownUnlockSequence       = false;
-    mbCarUnlockEnabled             = true;
-    mbDEBUG_DisableUnlock                = false;
-    mbDEBUG_UnlockTrophyCarsForTesting   = false;
-    mbDEBUG_UnlockShutdownCarsForTesting = false;
-
-    // [car-audio] HARNESS-ONLY, NOT an X360 store: `BRN_DEBUG_UNLOCK_CARS=1` arms the
-    // console's OWN two development cheats above, which EnterJunkyard already reads to call
-    // DEBUG_UnlockCarsForTesting() (ProgressionManager::AddCar on up to 3 trophy + 3 shutdown
-    // cars).  WHY IT EXISTS: the harness creates a FRESH profile every run, a fresh profile
-    // owns exactly ONE car (the Cavalry), so the junkyard carousel has a single entry and
-    // -CarSelectTaps has nothing to move to -- measured 2026-09-16, three runs with Next:3 /
-    // DPadRight:3 / no taps all left the player on VEH_PUSMC01.  The owner's bug is "every car
-    // that is not the Cavalry has no sound", so a one-car profile cannot reproduce it at all.
-    // Inert unless the variable is set; a default run is byte-identical.
-}
 
 // ============================================================================
 // Prepare -- NO SYMBOL IN THE IMAGE: the console FULLY INLINES it.
@@ -220,18 +162,6 @@ void CarSelectManager::Prepare(const BrnResource::VehicleList* lpVehicleList,
 // ============================================================================
 // (IsInJunkyard is header-inline.)
 
-// ============================================================================
-// EnterModification (X360). [committed body -- preserved verbatim]
-// ============================================================================
-void CarSelectManager::EnterModification(GameStateModuleIO::GameActionQueue* lpActionQueue)
-{
-    // Header-inline member (ARTIST 0x8238EDF8, assert on the header's line 427, streamed).
-    CGS_ASSERT_STREAM_AT(meState == E_STATE_CAR_SELECT || meState == E_STATE_REQUEST_CAR_CHANGE,
-        "CarSelectManager: Need to be in E_STATE_CAR_SELECT or E_STATE_REQUEST_CAR_CHANGE state.",
-        CGS_ARTIST_FILE, 427);
-
-    StartCarModificationState(lpActionQueue);
-}
 
 // ============================================================================
 // Update (X360 0x8239C218).

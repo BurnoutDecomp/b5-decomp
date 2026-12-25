@@ -1,6 +1,7 @@
 #pragma once
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 
 #include "GameShared/GameClasses/Numeric/CgsRandom.h"           // CgsNumeric::Random (mRandom)
 #include "GameSource/Network/SharedIO/BrnNetworkSharedIO.h"     // BrnNetwork::NetworkPlayerID
@@ -86,4 +87,17 @@ protected:
     s32                          miRankLeader;
     s32                          miRankOustider;
 };
+}
+
+
+namespace BrnGameState {
+// X360. Accessor for the owning GameStateModule; asserts it was set by Construct.
+inline GameStateModule* FlybyManager::GetGameStateModule()
+{
+    CGS_ASSERT_AT(mpGameStateModule,
+        "mpGameStateModule",
+            "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\flybymanager\\BrnGameStateFlybyManager.h", 204 /* ARTIST 0x82358748 */);
+
+    return mpGameStateModule;
+}
 }

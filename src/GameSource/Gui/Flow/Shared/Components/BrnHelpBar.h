@@ -17,6 +17,8 @@
 // mbItemInfoValid +0x1E44 (console sizeof 0x1E50). Members are reached by name.
 // ===================================================================================
 #include "types.hpp"
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include "BrnCommonTypes.h"                                               // Vector2
 
 #include "GameShared/GameClasses/Gui/Model/State/CgsGuiComponent.h"      // CgsGui::GuiComponent (base)
@@ -101,4 +103,26 @@ namespace BrnGui
         s32                            miNumItems;                       // +0x1E40
         bool                           mbItemInfoValid;                  // +0x1E44
     };
+}
+
+#ifndef CGS_ARTIST_BRNHELPBAR_H_FILE
+#define CGS_ARTIST_BRNHELPBAR_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gui\\flow\\shared\\components\\BrnHelpBar.h"   // the header-inline accessors' assert path
+#endif
+
+namespace BrnGui {
+    // ------------------------------------------------------------ GetItemNameHash
+    inline s32 HelpBar::GetItemNameHash(s32 liItem) const
+    {
+        CGS_ASSERT_STREAM_AT(liItem >= 0 && liItem < KI_MAX_HELPITEMS, "Invalid item index", CGS_ARTIST_BRNHELPBAR_H_FILE, 197);
+
+        return static_cast<s32>(maItems[liItem].GetNameHash());
+    }
+
+    // ------------------------------------------------------------ GetAnimator
+    inline Animator* HelpBar::GetAnimator(s32 liItem)
+    {
+        CGS_ASSERT_STREAM_AT(liItem >= 0 && liItem < KI_MAX_HELPITEMS, "Invalid item index", CGS_ARTIST_BRNHELPBAR_H_FILE, 241);
+
+        return &maAnimators[liItem];
+    }
 }

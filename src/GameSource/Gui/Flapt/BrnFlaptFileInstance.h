@@ -2,6 +2,7 @@
 #define BRN_FLAPT_FILE_INSTANCE_H
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameSource/Gui/Flapt/BrnFlaptMovieClipRef.h"   // BrnFlapt::MovieClipRef
 #include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"
 #include "SharedClasses/Gui/Flapt/BrnFlaptFile.h"
@@ -73,6 +74,22 @@ namespace BrnFlapt
         s32 miNumAlternateColours;
         CgsMemory::LinearMalloc* mpLinearAlloc;
     };
+}
+
+
+namespace BrnFlapt {
+// ---- GetRootMovieClip @ 0x8246B360 ---------------------------------------
+inline MovieClipRef FlaptFileInstance::GetRootMovieClip() const
+{
+    CGS_ASSERT_AT(mbIsActive, "IsActive()", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gui\\flapt\\BrnFlaptFileInstance.h", 135);
+    CGS_ASSERT_AT(mpRootMovieClipInstance != 0, "mpRootMovieClipInstance", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gui\\flapt\\BrnFlaptFileInstance.h", 136);
+    MovieClipInstance* lpMovieClipInst = static_cast<MovieClipInstance*>(mpRootMovieClipInstance);
+    CGS_ASSERT_AT(lpMovieClipInst != 0, "lpMovieClipInst", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gui\\flapt\\BrnFlaptMovieClipRef.h", 217);
+    MovieClipRef lClip;
+    lClip.mpMovieClipInst = lpMovieClipInst;
+    lClip.mpTransform = 0;
+    return lClip;
+}
 }
 
 #endif // BRN_FLAPT_FILE_INSTANCE_H

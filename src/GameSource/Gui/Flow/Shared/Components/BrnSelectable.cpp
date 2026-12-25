@@ -87,22 +87,6 @@ namespace BrnGui
         return false;
     }
 
-    // @0x824E57D0 -- set/clear the Highlighted bit (asserting a highlightable item); dirty.
-    bool Selectable::SetHighlighted(bool lbHighlighted)
-    {
-        if (lbHighlighted != IsHighlighted())
-        {
-            CGS_ASSERT_STREAM_AT(IsHighlightable() || !lbHighlighted,
-                "Setting unhighlightable item to highlighted!", CGS_ARTIST_BRNSELECTABLE_H_FILE, 395);
-            if (lbHighlighted)
-                SetFlag(E_FLAG_HIGHLIGHTED);
-            else
-                ClearFlag(E_FLAG_HIGHLIGHTED);
-            SetDirty();
-            return true;
-        }
-        return false;
-    }
 
     // @0x8240FC88 -- the base per-frame update just toggles the dirty bit (MenuItem overrides
     // this to push its apt state).

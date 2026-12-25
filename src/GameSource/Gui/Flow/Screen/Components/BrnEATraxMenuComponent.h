@@ -48,6 +48,7 @@
 // ===================================================================================
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameShared/GameClasses/Containers/CgsFastBitArray.h"      // FastBitArray<128>
 #include "GameShared/GameClasses/Core/CgsAssert.h"                  // CGS_ASSERT
 #include "GameShared/GameClasses/Gui/Model/State/CgsGuiComponent.h" // CgsGui::GuiComponent (base)
@@ -164,4 +165,63 @@ namespace BrnGui
         bool mbSettingsChanged;                                // +0x00C1
         TextField mPlayMode;                                   // +0x00C4
     };
+}
+
+#ifndef CGS_ARTIST_BRNEATRAXMENUCOMPONENT_H_FILE
+#define CGS_ARTIST_BRNEATRAXMENUCOMPONENT_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gui\\flow\\screen\\components\\BrnEATraxMenuComponent.h"   // the header-inline accessors' assert path
+#endif
+
+namespace BrnGui {
+    // ---- GetTrackMode @0x82426A60 --------------------------------------------------
+    // Decode the 2-bit mode for liTrackIndex. The X360 asserts the index against
+    // KI_MAX_TRAX_IN_GAME first (BrnEATraxMenuComponent.h:281), then reads the high bit
+    // (the EVENTS set at +0xB0) and the low bit (the FREEBURN set at +0xA0). Both
+    // contribute INVERTED. ARTIST tests the events bit in a branch and repeats the freeburn
+    // test (with its own inlined FastBitArray bounds assert) in each arm: 0x82426B84 /
+    // 0x82426CB4 each read the freeburn bit, the arm results are 0 / 1 and 2 / 3 (bool
+    // compares plus 2); the DWARF enum names are E_TRAX_PLAY_STATE_ENABLED .. DISABLED.
+    inline EATraxMenuComponent::ETraxPlayState
+    EATraxMenuComponent::GetTrackMode(s32 liTrackIndex)
+    {
+        CGS_ASSERT_AT(liTrackIndex >= 0 && liTrackIndex < KI_MAX_TRAX_IN_GAME,
+                   "(liTrackIndex >= 0) && (liTrackIndex < KI_MAX_TRAX_IN_GAME)", CGS_ARTIST_BRNEATRAXMENUCOMPONENT_H_FILE, 281);
+
+        if (mEATraxEnabledInEventsBitfield.IsBitSet(liTrackIndex))
+        {
+            return mEATraxEnabledInFreeBurnBitfield.IsBitSet(liTrackIndex) ? E_TRAX_PLAY_STATE_ENABLED : E_TRAX_PLAY_STATE_EVENTONLY;
+        }
+        return mEATraxEnabledInFreeBurnBitfield.IsBitSet(liTrackIndex) ? E_TRAX_PLAY_STATE_FREEBURNONLY : E_TRAX_PLAY_STATE_DISABLED;
+    }
+
+    // ---- SetTrackMode @0x82426DA0 --------------------------------------------------
+    // Encode leMode into the two bit sets (inverted, see GetTrackMode). Each X360 case
+    // writes the events set (+0xB0) then the freeburn set (+0xA0); an out-of-range mode
+    // fires "Invalid mode" (BrnEATraxMenuComponent.h:341).
+    inline void EATraxMenuComponent::SetTrackMode(s32 liTrackIndex, ETraxPlayState leMode)
+    {
+        const u32 luIndex = static_cast<u32>(liTrackIndex);
+
+        switch (leMode)
+        {
+        case E_TRAX_PLAY_STATE_ENABLED:        // allowed everywhere: both bits set
+            mEATraxEnabledInEventsBitfield.SetBit(luIndex);
+            mEATraxEnabledInFreeBurnBitfield.SetBit(luIndex);
+            break;
+        case E_TRAX_PLAY_STATE_EVENTONLY:
+            mEATraxEnabledInEventsBitfield.SetBit(luIndex);
+            mEATraxEnabledInFreeBurnBitfield.UnSetBit(luIndex);
+            break;
+        case E_TRAX_PLAY_STATE_FREEBURNONLY:
+            mEATraxEnabledInEventsBitfield.UnSetBit(luIndex);
+            mEATraxEnabledInFreeBurnBitfield.SetBit(luIndex);
+            break;
+        case E_TRAX_PLAY_STATE_DISABLED:       // allowed nowhere: both bits clear
+            mEATraxEnabledInEventsBitfield.UnSetBit(luIndex);
+            mEATraxEnabledInFreeBurnBitfield.UnSetBit(luIndex);
+            break;
+        default:
+            CGS_FAIL_AT("Invalid mode", CGS_ARTIST_BRNEATRAXMENUCOMPONENT_H_FILE, 341);
+            break;
+        }
+    }
 }

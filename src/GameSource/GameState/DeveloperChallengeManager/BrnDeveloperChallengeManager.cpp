@@ -172,15 +172,24 @@ bool DeveloperChallengeManager::CheckCarID(CgsID lCarId, CgsID lTargetCarId)
 }
 
 // ----------------------------------------------------------------------------
+// ARTIST expands this test at every use with its own two asserts (cpp 664 / 665: OnFlatSpin 0x82373258, OnEventWin 0x8238DBA4,
+// OnTakedown 0x8238E230 ...) and keeps no copy; the class is not in any build with names, so the name is ours.
+// ----------------------------------------------------------------------------
+__forceinline bool DeveloperChallengeManager::IsChallengeCompleted(s32 liChallengeIndex) const
+{
+    CGS_ASSERT_AT(mpProgressionManager != 0, "mpProgressionManager", CGS_ARTIST_FILE, 664);
+    CGS_ASSERT_AT(mpProgressionManager->GetProfile() != 0, "mpProgressionManager->GetProfile()", CGS_ARTIST_FILE, 665);
+    return mpProgressionManager->GetProfile()->IsDeveloperChallengeComplete(liChallengeIndex);
+}
+
+// ----------------------------------------------------------------------------
 // OnFlatSpin  (X360 0x82373258)
 // ----------------------------------------------------------------------------
 void DeveloperChallengeManager::OnFlatSpin(f32 lfFlatSpinAngle)
 {
     if (lfFlatSpinAngle > KF_DEV_CHALLENGE_FLAT_SPIN_MIN_ANGLE)
     {
-        CGS_ASSERT_AT(mpProgressionManager != 0,               "mpProgressionManager", CGS_ARTIST_FILE, 664);
-        CGS_ASSERT_AT(mpProgressionManager->GetProfile() != 0, "mpProgressionManager->GetProfile()", CGS_ARTIST_FILE, 665);
-        if (!mpProgressionManager->GetProfile()->IsDeveloperChallengeComplete(E_DEV_CHALLENGE_FLAT_SPIN))
+        if (!IsChallengeCompleted(E_DEV_CHALLENGE_FLAT_SPIN))
         {
             SetChallengeCompleted(E_DEV_CHALLENGE_FLAT_SPIN);
         }
@@ -195,9 +204,7 @@ void DeveloperChallengeManager::OnStuntRunComboPerformed(const f32* lpComboScore
     // `fcmpu ; blt` skips only on an ordered less-than: an unordered score still runs the arm.
     if (!(*lpComboScore < KF_DEV_CHALLENGE_STUNT_COMBO_MIN))
     {
-        CGS_ASSERT_AT(mpProgressionManager != 0,               "mpProgressionManager", CGS_ARTIST_FILE, 664);
-        CGS_ASSERT_AT(mpProgressionManager->GetProfile() != 0, "mpProgressionManager->GetProfile()", CGS_ARTIST_FILE, 665);
-        if (!mpProgressionManager->GetProfile()->IsDeveloperChallengeComplete(E_DEV_CHALLENGE_STUNT_COMBO))
+        if (!IsChallengeCompleted(E_DEV_CHALLENGE_STUNT_COMBO))
         {
             SetChallengeCompleted(E_DEV_CHALLENGE_STUNT_COMBO);
         }
@@ -217,11 +224,9 @@ void DeveloperChallengeManager::OnStuntOffenceComplete(const u8* lpStuntOffence)
     const u32 luFlags = *reinterpret_cast<const u32*>(lpStuntOffence);          // FLAG: StuntOffence flags @+0
     if ((luFlags & 0x40u) == 0x40u)
     {
-        CGS_ASSERT_AT(mpProgressionManager != 0,               "mpProgressionManager", CGS_ARTIST_FILE, 664);
-        CGS_ASSERT_AT(mpProgressionManager->GetProfile() != 0, "mpProgressionManager->GetProfile()", CGS_ARTIST_FILE, 665);
 
         // FLAG: StuntOffence score @+104, read after the completion test (ARTIST 0x823733F0; no local).
-        if (!mpProgressionManager->GetProfile()->IsDeveloperChallengeComplete(E_DEV_CHALLENGE_STUNT_OFFENCE)
+        if (!IsChallengeCompleted(E_DEV_CHALLENGE_STUNT_OFFENCE)
             && !(*reinterpret_cast<const f32*>(lpStuntOffence + 104) < KF_DEV_CHALLENGE_STUNT_OFFENCE_MIN_SCORE))   // `fcmpu ; blt` skips
         {
             SetChallengeCompleted(E_DEV_CHALLENGE_STUNT_OFFENCE);
@@ -238,9 +243,7 @@ void DeveloperChallengeManager::OnTakedownChain(s32 liChainLength)
     {
         // The inlined accessor asserts of ARTIST's cpp lines 664 / 665 (0x8238E05C / 0x8238E088, and again
         // 0x8238E180 / 0x8238E1A4 before the car-specific test), then the profile's challenge bit.
-        CGS_ASSERT_AT(mpProgressionManager != 0,               "mpProgressionManager",                CGS_ARTIST_FILE, 664);
-        CGS_ASSERT_AT(mpProgressionManager->GetProfile() != 0, "mpProgressionManager->GetProfile()", CGS_ARTIST_FILE, 665);
-        if (!mpProgressionManager->GetProfile()->IsDeveloperChallengeComplete(E_DEV_CHALLENGE_TAKEDOWN_CHAIN))
+        if (!IsChallengeCompleted(E_DEV_CHALLENGE_TAKEDOWN_CHAIN))
         {
             SetChallengeCompleted(E_DEV_CHALLENGE_TAKEDOWN_CHAIN);
         }
@@ -253,9 +256,7 @@ void DeveloperChallengeManager::OnTakedownChain(s32 liChainLength)
         const CgsID lTargetCarId  = CgsIDCompress("PUSRI01");
         if (CheckCarID(lCurrentCarId, lTargetCarId))
         {
-            CGS_ASSERT_AT(mpProgressionManager != 0,               "mpProgressionManager",                CGS_ARTIST_FILE, 664);
-            CGS_ASSERT_AT(mpProgressionManager->GetProfile() != 0, "mpProgressionManager->GetProfile()", CGS_ARTIST_FILE, 665);
-            if (!mpProgressionManager->GetProfile()->IsDeveloperChallengeComplete(E_DEV_CHALLENGE_TAKEDOWN_CHAIN_CAR))
+            if (!IsChallengeCompleted(E_DEV_CHALLENGE_TAKEDOWN_CHAIN_CAR))
             {
                 SetChallengeCompleted(E_DEV_CHALLENGE_TAKEDOWN_CHAIN_CAR);
             }
@@ -284,10 +285,8 @@ void DeveloperChallengeManager::OnSetRoadRule(BrnStreetData::ScoreType leScoreTy
     case BrnStreetData::E_SCORE_TYPE_TIME:
     {
         // The accessor asserts of both arms are ARTIST's cpp lines 664 / 665 (0x8238D9FC / 0x8238DA24, 0x8238D948 / 0x8238D970).
-        CGS_ASSERT_AT(mpProgressionManager != 0,               "mpProgressionManager",                CGS_ARTIST_FILE, 664);
-        CGS_ASSERT_AT(mpProgressionManager->GetProfile() != 0, "mpProgressionManager->GetProfile()", CGS_ARTIST_FILE, 665);
 
-        if (!mpProgressionManager->GetProfile()->IsDeveloperChallengeComplete(E_DEV_CHALLENGE_ROAD_RULE_TIME_CAR))
+        if (!IsChallengeCompleted(E_DEV_CHALLENGE_ROAD_RULE_TIME_CAR))
         {
             const f32 lfTimeInSeconds = static_cast<f32>(liScore) * KF_MILLISECONDS_TO_SECONDS;
             if (lfTimeInSeconds < static_cast<f32>(KI_DEV_CHALLENGE_ROAD_RULE_SCORE_MIN)
@@ -304,10 +303,8 @@ void DeveloperChallengeManager::OnSetRoadRule(BrnStreetData::ScoreType leScoreTy
     break;
     case BrnStreetData::E_SCORE_TYPE_CRASH:
     {
-        CGS_ASSERT_AT(mpProgressionManager != 0,               "mpProgressionManager",                CGS_ARTIST_FILE, 664);
-        CGS_ASSERT_AT(mpProgressionManager->GetProfile() != 0, "mpProgressionManager->GetProfile()", CGS_ARTIST_FILE, 665);
 
-        if (!mpProgressionManager->GetProfile()->IsDeveloperChallengeComplete(E_DEV_CHALLENGE_ROAD_RULE_SET)
+        if (!IsChallengeCompleted(E_DEV_CHALLENGE_ROAD_RULE_SET)
             && liScore > KI_DEV_CHALLENGE_ROAD_RULE_SCORE_MIN)
         {
             SetChallengeCompleted(E_DEV_CHALLENGE_ROAD_RULE_SET);
@@ -335,9 +332,7 @@ void DeveloperChallengeManager::OnCollectStunt(StuntElementType leStuntType, Cgs
         break;
     case E_STUNT_ELEMENT_TYPE_BILLBOARD:
     {
-        CGS_ASSERT_AT(mpProgressionManager != 0,               "mpProgressionManager", CGS_ARTIST_FILE, 664);
-        CGS_ASSERT_AT(mpProgressionManager->GetProfile() != 0, "mpProgressionManager->GetProfile()", CGS_ARTIST_FILE, 665);
-        if (mpProgressionManager->GetProfile()->IsDeveloperChallengeComplete(E_DEV_CHALLENGE_BILLBOARD_BURST))
+        if (IsChallengeCompleted(E_DEV_CHALLENGE_BILLBOARD_BURST))
         {
             return;
         }
@@ -393,9 +388,7 @@ void DeveloperChallengeManager::OnTakedown(s32 liGameModeType, u32 luVictimActiv
     {
         // Mode 0: the "took down every rival once" sweep, 0x8238E308..0x8238E894. The accessor asserts are ARTIST's
         // cpp lines 664 / 665 (0x8238E310 / 0x8238E340), then the profile's challenge bit 12.
-        CGS_ASSERT_AT(mpProgressionManager != 0,               "mpProgressionManager",                CGS_ARTIST_FILE, 664);
-        CGS_ASSERT_AT(mpProgressionManager->GetProfile() != 0, "mpProgressionManager->GetProfile()", CGS_ARTIST_FILE, 665);
-        if (!mpProgressionManager->GetProfile()->IsDeveloperChallengeComplete(E_DEV_CHALLENGE_ALL_TAKEDOWNS))
+        if (!IsChallengeCompleted(E_DEV_CHALLENGE_ALL_TAKEDOWNS))
         {
             // r22 = this+0x90 maTakenDownRaceCars: the inlined FastBitArray<8>::SetBit(victim) with its
             // CgsFastBitArray.h:431 "Index .. is out of range (max bits: 8)" assert, then the inlined
@@ -405,11 +398,12 @@ void DeveloperChallengeManager::OnTakedown(s32 liGameModeType, u32 luVictimActiv
             maTakenDownRaceCars.SetBit(luVictimActiveRaceCarIndex);
 
             s32 liTakenDownCount = 0;
-            for (CgsContainers::FastBitArray<8>::Iterator lIterator = maTakenDownRaceCars.Begin();
-                 lIterator != maTakenDownRaceCars.End();
-                 ++lIterator)
+            CgsContainers::FastBitArray<8>::Iterator lIterator;
+            lIterator = maTakenDownRaceCars.Begin();
+            while (lIterator != maTakenDownRaceCars.End())
             {
                 ++liTakenDownCount;
+                ++lIterator;
             }
 
             // 0x8238E87C..0x8238E888: ss+0x4EE8 == ScoringSystem::muCarsInCurrentMode (GetNumberOfActiveCars), no assert.
@@ -423,9 +417,7 @@ void DeveloperChallengeManager::OnTakedown(s32 liGameModeType, u32 luVictimActiv
     case 3:
     {
         // Road-rage takedown -> buffer the time for the burst-window check (0x8238E230..0x8238E300).
-        CGS_ASSERT_AT(mpProgressionManager != 0,               "mpProgressionManager",                CGS_ARTIST_FILE, 664);
-        CGS_ASSERT_AT(mpProgressionManager->GetProfile() != 0, "mpProgressionManager->GetProfile()", CGS_ARTIST_FILE, 665);
-        if (!mpProgressionManager->GetProfile()->IsDeveloperChallengeComplete(E_DEV_CHALLENGE_ROAD_RAGE_BURST))
+        if (!IsChallengeCompleted(E_DEV_CHALLENGE_ROAD_RAGE_BURST))
         {
             maRoadRageTakedownTimes.Push(&mlfCurrentRaceTime);                      // addi r4, this, 0xA0
             if (KI_DEV_CHALLENGE_ROAD_RAGE_BURST_COUNT == maRoadRageTakedownTimes.GetLength())   // cmpw r11(KI), r10
@@ -487,9 +479,7 @@ void DeveloperChallengeManager::OnEventWin(s32 liGameModeType)
             // descends from "PUSCV01" (0x82031D7C); CgsIDCompress runs first (0x8238DEA8), then GetCarModelId.
             if (CheckCarID(lpActiveCarInterface->GetCarModelId(lePlayerRaceCarIndex), CgsIDCompress("PUSCV01")))
             {
-                CGS_ASSERT_AT(mpProgressionManager != 0,               "mpProgressionManager",                CGS_ARTIST_FILE, 664);
-                CGS_ASSERT_AT(mpProgressionManager->GetProfile() != 0, "mpProgressionManager->GetProfile()", CGS_ARTIST_FILE, 665);
-                if (!mpProgressionManager->GetProfile()->IsDeveloperChallengeComplete(E_DEV_CHALLENGE_EVENT_WIN))
+                if (!IsChallengeCompleted(E_DEV_CHALLENGE_EVENT_WIN))
                 {
                     SetChallengeCompleted(E_DEV_CHALLENGE_EVENT_WIN);
                 }
@@ -500,9 +490,7 @@ void DeveloperChallengeManager::OnEventWin(s32 liGameModeType)
             // BrnRaceCarEntityModuleOutputInterface.h:177) equal to E_BOOST_TYPE_DANGER (0).
             if (lpActiveCarInterface->GetBoostOutputInfoN(lePlayerRaceCarIndex)->meBoostType == BrnWorld::E_BOOST_TYPE_DANGER)
             {
-                CGS_ASSERT_AT(mpProgressionManager != 0,               "mpProgressionManager",                CGS_ARTIST_FILE, 664);
-                CGS_ASSERT_AT(mpProgressionManager->GetProfile() != 0, "mpProgressionManager->GetProfile()", CGS_ARTIST_FILE, 665);
-                if (!mpProgressionManager->GetProfile()->IsDeveloperChallengeComplete(E_DEV_CHALLENGE_EVENT_WIN_FLAWLESS))
+                if (!IsChallengeCompleted(E_DEV_CHALLENGE_EVENT_WIN_FLAWLESS))
                 {
                     SetChallengeCompleted(E_DEV_CHALLENGE_EVENT_WIN_FLAWLESS);
                 }
@@ -515,17 +503,14 @@ void DeveloperChallengeManager::OnEventWin(s32 liGameModeType)
         CGS_ASSERT_AT(mpScoringSystem != 0, "mpScoringSystem", CGS_ARTIST_FILE, 369);
 
         // The online vs offline stunt scorer is selected by game mode (0x8238DB64..0x8238DB7C: +0x2620 / +0x350).
-        StuntModeScoring* lpStuntScorer = mpGameStateModule->IsOnlineGameMode() ? mpScoringSystem->GetOnlineStuntScorer()
-                                                                                : mpScoringSystem->GetStuntScorer();
+        StuntModeScoring* lpStuntScorer = mpScoringSystem->GetStuntScorer(mpGameStateModule->IsOnlineGameMode());
         CGS_ASSERT_AT(lpStuntScorer != 0, "lpStuntModeScorer", CGS_ARTIST_FILE, 371);
 
         // `lwz r31, 0x10(r24)` 0x8238DBA8: the scorer's running score (miCurrentScore).
         const s32 liStuntScore = lpStuntScorer->GetCurrentScore();
 
         // Stunt-score gate (the thresholds are the .data words 0x82CDB99C / 0x82CDB9A0 / 0x82CDB9A4).
-        CGS_ASSERT_AT(mpProgressionManager != 0,               "mpProgressionManager",                CGS_ARTIST_FILE, 664);
-        CGS_ASSERT_AT(mpProgressionManager->GetProfile() != 0, "mpProgressionManager->GetProfile()", CGS_ARTIST_FILE, 665);
-        if (!mpProgressionManager->GetProfile()->IsDeveloperChallengeComplete(E_DEV_CHALLENGE_STUNT_SCORE)
+        if (!IsChallengeCompleted(E_DEV_CHALLENGE_STUNT_SCORE)
             && liStuntScore >= KI_DEV_CHALLENGE_STUNT_SCORE_MIN)
         {
             SetChallengeCompleted(E_DEV_CHALLENGE_STUNT_SCORE);
@@ -533,9 +518,7 @@ void DeveloperChallengeManager::OnEventWin(s32 liGameModeType)
 
         // Car-specific stunt-score gate ("PUSRI01", 0x82031E0C): the current car's id is read through
         // mpProgressionManager+0x28D0 without an assert.
-        CGS_ASSERT_AT(mpProgressionManager != 0,               "mpProgressionManager",                CGS_ARTIST_FILE, 664);
-        CGS_ASSERT_AT(mpProgressionManager->GetProfile() != 0, "mpProgressionManager->GetProfile()", CGS_ARTIST_FILE, 665);
-        if (!mpProgressionManager->GetProfile()->IsDeveloperChallengeComplete(E_DEV_CHALLENGE_STUNT_SCORE_CAR)
+        if (!IsChallengeCompleted(E_DEV_CHALLENGE_STUNT_SCORE_CAR)
             && liStuntScore >= KI_DEV_CHALLENGE_STUNT_SCORE_CAR_MIN)
         {
             if (CheckCarID(mpProgressionManager->GetCurrentCarData()->GetId(), CgsIDCompress("PUSRI01")))
@@ -545,9 +528,7 @@ void DeveloperChallengeManager::OnEventWin(s32 liGameModeType)
         }
 
         // `lwz r10, 0x1C8(r24)` 0x8238DDA4 == maStuntTypeScoreCount[E_STUNT_TYPE_BILLBOARD] (+0x1B0 + 4 * 6).
-        CGS_ASSERT_AT(mpProgressionManager != 0,               "mpProgressionManager",                CGS_ARTIST_FILE, 664);
-        CGS_ASSERT_AT(mpProgressionManager->GetProfile() != 0, "mpProgressionManager->GetProfile()", CGS_ARTIST_FILE, 665);
-        if (!mpProgressionManager->GetProfile()->IsDeveloperChallengeComplete(E_DEV_CHALLENGE_EVENT_WIN_STUNT)
+        if (!IsChallengeCompleted(E_DEV_CHALLENGE_EVENT_WIN_STUNT)
             && lpStuntScorer->GetStuntTypeScoreCount(E_STUNT_TYPE_BILLBOARD) >= KI_DEV_CHALLENGE_ROAD_RULE_TIME_MIN)
         {
             SetChallengeCompleted(E_DEV_CHALLENGE_EVENT_WIN_STUNT);

@@ -612,28 +612,6 @@ static const f32 KF_DIST_TO_FINISH_FUDGE_FACTOR  = 1.35f;   // :49, 0x82020F7C
         }
     }
 
-    // ------------------------------------------------------------------------
-    // PlayerPerformedBarrelRolls -- X360 0x823634D0
-    // ------------------------------------------------------------------------
-    // Add liCount to the per-car barrel-roll tally (CarScoreData +0xFC) for the car at the
-    // given active-race-car slot. The X360 body asserts the index is in
-    // (E_ACTIVE_RACE_CAR_INDEX_INVALID, E_ACTIVE_RACE_CAR_INDEX_COUNT), looks the car up via
-    // GetCarData(EActiveRaceCarIndex) (sub_8231DCD0) and, on a hit, does
-    // *(record + 0xFC) += liCount (asm lwz/add/stw 0xFC).
-    void ScoringSystem::PlayerPerformedBarrelRolls(::EActiveRaceCarIndex leRaceCarIndex, s32 liCount)
-    {
-        CGS_ASSERT_AT(leRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID &&
-                   leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-            "( leActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID ) && ( leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT )",
-                "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\modemanager\\Scoring/BrnScoringSystem.h", 3578 /* ARTIST 0x82363500 */);
-
-
-        CarData* lpCar = GetCarData(leRaceCarIndex);
-        if (lpCar)
-        {
-            lpCar->GetScoreData()->AddBarrelRolls(liCount);
-        }
-    }
 
     // ------------------------------------------------------------------------
     // UpdateOnlineStuntModeScorePreWorld -- X360 0x8234CE48

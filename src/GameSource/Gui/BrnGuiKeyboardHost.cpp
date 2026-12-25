@@ -24,27 +24,7 @@ void KeyboardHost::Destruct()
     mpGuiKeyboard = 0;
 }
 
-// @ 0x824ED010
-//   cmplwi r31(lpGuiKeyboard),0; bne skip; <assert "lpGuiKeyboard">; skip:
-//   li r3,1; stw r31,4(r30) ; return 1
-bool KeyboardHost::Prepare(BrnGuiKeyboard* lpGuiKeyboard)
-{
-    CGS_ASSERT_AT(lpGuiKeyboard != 0,
-        "lpGuiKeyboard", CGS_ARTIST_FILE, 739);
-    mpGuiKeyboard = lpGuiKeyboard;
-    return true;
-}
 
-// @ 0x824ED078
-//   lwz r11,4(r31); cmplwi r11,0; bne skip; <assert "mpGuiKeyboard">; skip:
-//   li r11,0; li r3,1; stw r11,4(r31) ; return 1
-bool KeyboardHost::Release()
-{
-    CGS_ASSERT_AT(mpGuiKeyboard != 0,
-        "mpGuiKeyboard", CGS_ARTIST_FILE, 754);
-    mpGuiKeyboard = 0;
-    return true;
-}
 
 // The keyboard reported back: a null result is a cancel; otherwise narrow the UTF-16 text
 // into a 1024-byte buffer and log it. Both lines are gated on message filter bit 0.

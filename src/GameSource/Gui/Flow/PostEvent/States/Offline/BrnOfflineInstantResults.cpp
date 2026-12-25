@@ -289,28 +289,6 @@ namespace BrnGui
         // +0x22E8 / +0x2310: DerivedCarArray's two Array ctors (implicit).
         // (nothing else: ARTIST 0x825006D8 is member construction only)
 
-    // @0x824B3820 -- return the next active sub-state whose enable flag is raised, scanning
-    // forward from meActiveSubState+1; if none is enabled before E_ACTIVE_SUBSTATE_EVENT_COUNT
-    // the state machine falls through to E_ACTIVE_SUBSTATE_EVENT_DONE.
-    InstantResultsState::EResultsActiveSubStates InstantResultsState::GetNextSubstate()
-    {
-        CGS_ASSERT_AT(meActiveSubState < E_ACTIVE_SUBSTATE_EVENT_COUNT,
-                   "meActiveSubState < E_ACTIVE_SUBSTATE_EVENT_COUNT", "..\\..\\..\\GameSource\\Gui/Flow/PostEvent/States/Offline/BrnOfflineInstantResults.h", 603 /* ARTIST 0x824B3858 */);
-
-        // DWARF's two locals (h:605 leNextState, h:608 liSubstateIndex): the default is chosen
-        // before the scan and the loop leaves through `break` (ARTIST 0x824B3864 `li r3,9` first).
-        EResultsActiveSubStates leNextState = E_ACTIVE_SUBSTATE_EVENT_DONE;
-        for (s32 liSubstateIndex = meActiveSubState + 1; liSubstateIndex < E_ACTIVE_SUBSTATE_EVENT_COUNT; ++liSubstateIndex)
-        {
-            if (mabSubStateFlags[liSubstateIndex] == true)
-            {
-                leNextState = static_cast<EResultsActiveSubStates>(liSubstateIndex);
-                break;
-            }
-        }
-
-        return leNextState;
-    }
 
     // @0x824B38C0 -- prime mfTimeRemaining with the on-screen duration for the current active
     // sub-state. The X360 switches on meActiveSubState and loads a distinct .rdata float per

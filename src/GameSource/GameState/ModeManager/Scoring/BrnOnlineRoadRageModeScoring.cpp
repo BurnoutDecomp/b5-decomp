@@ -522,187 +522,161 @@ void OnlineRoadRageModeScoring::CalculatePositionsInResultsTable(ScoringSystem* 
 // results table.
 void OnlineRoadRageModeScoring::UpdatePlayerPoints(ScoringSystem* lpScoringSystem, s32 liNumberOfCars)
 {
+    // DWARF BrnOnlineRoadRageModeScoring.cpp:375..:387.
+    RedTeamSortData                          laRedTeamResults[E_ACTIVE_RACE_CAR_INDEX_COUNT];
+    BlueTeamSortData                         laBlueTeamResults[E_ACTIVE_RACE_CAR_INDEX_COUNT];
+    s32                                      liIndex;
+    EActiveRaceCarIndex                      leRaceCarIndex;
+    s32                                      liNumRedTeam  = 0;
+    s32                                      liNumBlueTeam = 0;
+    s32                                      liMaxRedPoints;
+    s32                                      liMaxBluePoints;
+    CarData*                                 lpCarData;
+    const CarData*                           lpPreviousPlayerCarData;
+    GameStateModuleIO::CarScoreData*         lpCarScoreData;
+    const GameStateModuleIO::CarScoreData*   lpPreviousPlayerCarScoreData;
+    GameStateModuleIO::EPlayerTeam           lePlayerTeam;
+
     CGS_ASSERT_AT(lpScoringSystem, "lpScoringSystem", CGS_ARTIST_FILE, 389);
 
     UpdatePlayerTeams(lpScoringSystem, liNumberOfCars);
-
     mbRedTeamWon = CheckForRedTeamWin(lpScoringSystem, liNumberOfCars);
-
-    RedTeamSortData  laRedRows[E_ACTIVE_RACE_CAR_INDEX_COUNT];
-    BlueTeamSortData laBlueRows[E_ACTIVE_RACE_CAR_INDEX_COUNT];
-    InitialisePlayerArrayData(laRedRows, laBlueRows);
-
+    InitialisePlayerArrayData(laRedTeamResults, laBlueTeamResults);
     CalculateRedTeamEliminations(lpScoringSystem);
 
-    // ---- gather phase: one row per real car into its team's row array ----
-    s32 liNumRed  = 0;
-    s32 liNumBlue = 0;
-    for (s32 leEnumIndex = 0; leEnumIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++leEnumIndex)
+    // Gather one row per car into its team's table.
+    for (leRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0; leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; leRaceCarIndex++)
     {
-        const EActiveRaceCarIndex leSlot = static_cast<EActiveRaceCarIndex>(leEnumIndex);
-
-        const CarData* lpCarData = lpScoringSystem->GetCarData(leSlot);
-        if (lpCarData != NULL)
+        lpCarData = lpScoringSystem->GetCarData(leRaceCarIndex);
+        if (lpCarData)
         {
-            const GameStateModuleIO::CarScoreData* lpScore = lpCarData->GetScoreData();
-            const GameStateModuleIO::EPlayerTeam   leTeam  = lpCarData->GetTeam();
+            lpCarScoreData = lpCarData->GetScoreData();
+            lePlayerTeam   = lpCarData->GetTeam();
 
-            if (leTeam == GameStateModuleIO::E_PLAYER_TEAM_RED_TEAM)
+            CGS_ASSERT_AT(lePlayerTeam == GameStateModuleIO::E_PLAYER_TEAM_RED_TEAM || lePlayerTeam == GameStateModuleIO::E_PLAYER_TEAM_BLUE_TEAM,
+                          "Online Road Rage player with no team\n", CGS_ARTIST_FILE, 412);
+
+            if (lePlayerTeam == GameStateModuleIO::E_PLAYER_TEAM_RED_TEAM)
             {
-                RedTeamSortData& lRed = laRedRows[liNumRed];
-                ++liNumRed;
-                lRed.meRaceCarIndex  = lpCarData->GetActiveRaceCarIndex();
-                lRed.miEliminations  = maiEliminationCount[leEnumIndex];
-                lRed.mbTimedOut      = false;
-                lRed.mNetworkPlayerID = lpCarData->GetNetworkPlayerID();
-                lRed.mbDisconnected  = lpScore->GetDisconnected();
+                laRedTeamResults[liNumRedTeam].meRaceCarIndex   = lpCarData->GetActiveRaceCarIndex();
+                laRedTeamResults[liNumRedTeam].mNetworkPlayerID = lpCarData->GetNetworkPlayerID();
+                laRedTeamResults[liNumRedTeam].mbTimedOut       = false;
+                laRedTeamResults[liNumRedTeam].mbDisconnected   = lpCarScoreData->GetDisconnected();
+                laRedTeamResults[liNumRedTeam].miEliminations   = maiEliminationCount[leRaceCarIndex];
+                ++liNumRedTeam;
             }
-            else if (leTeam == GameStateModuleIO::E_PLAYER_TEAM_BLUE_TEAM)
+            else if (lePlayerTeam == GameStateModuleIO::E_PLAYER_TEAM_BLUE_TEAM)
             {
-                BlueTeamSortData& lBlue = laBlueRows[liNumBlue];
-                ++liNumBlue;
-                lBlue.meRaceCarIndex     = lpCarData->GetActiveRaceCarIndex();
-                lBlue.mNetworkPlayerID   = lpCarData->GetNetworkPlayerID();
-                lBlue.mbTimedOut         = lpScore->GetTimedOut();
-                lBlue.mbEliminated       = (lpScore->GetEliminatorRaceCarIndex() != E_ACTIVE_RACE_CAR_INDEX_INVALID);
-                lBlue.mbDisconnected     = lpScore->GetDisconnected();
-                lBlue.mfDistanceToFinish = lpScore->GetDistanceToFinishLive();
-                lBlue.mFinishTime        = lpScore->GetFinishTime();
-                lBlue.miTakedowns        = lpScore->GetTakedowns();
-            }
-            else
-            {
-                CGS_FAIL_AT("Online Road Rage player with no team\n", CGS_ARTIST_FILE, 412);
+                laBlueTeamResults[liNumBlueTeam].meRaceCarIndex     = lpCarData->GetActiveRaceCarIndex();
+                laBlueTeamResults[liNumBlueTeam].mNetworkPlayerID   = lpCarData->GetNetworkPlayerID();
+                laBlueTeamResults[liNumBlueTeam].mbTimedOut         = lpCarScoreData->GetTimedOut();
+                laBlueTeamResults[liNumBlueTeam].mbEliminated       = (lpCarScoreData->GetEliminatorRaceCarIndex() != E_ACTIVE_RACE_CAR_INDEX_INVALID);
+                laBlueTeamResults[liNumBlueTeam].mbDisconnected     = lpCarScoreData->GetDisconnected();
+                laBlueTeamResults[liNumBlueTeam].mfDistanceToFinish = lpCarScoreData->GetDistanceToFinishLive();
+                laBlueTeamResults[liNumBlueTeam].mFinishTime        = lpCarScoreData->GetFinishTime();
+                laBlueTeamResults[liNumBlueTeam].miTakedowns        = lpCarScoreData->GetTakedowns();
+                ++liNumBlueTeam;
             }
         }
-
-        CGS_ASSERT(leEnumIndex + 1 <= E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                   "leEnumIndex <= E_ACTIVE_RACE_CAR_INDEX_COUNT");
     }
 
-    if (liNumBlue != 0 && liNumRed != 0)
+    if (liNumBlueTeam != 0 && liNumRedTeam != 0)
     {
-        CalculateBlueTeamFinishTypes(lpScoringSystem, laBlueRows, liNumBlue);
+        CalculateBlueTeamFinishTypes(lpScoringSystem, laBlueTeamResults, liNumBlueTeam);
 
-        CGS_ASSERT(liNumBlue > 0, "Blue team has members.");
-        CGS_ASSERT(liNumBlue <= 7, "Blue team has members.");
-        CGS_ASSERT(liNumRed > 0, "Red team has members.");
-        CGS_ASSERT(liNumRed <= 7, "Red team has members.");
+        CGS_ASSERT_STREAM_AT(liNumBlueTeam > 0, "Blue team has " << liNumBlueTeam << " members.", CGS_ARTIST_FILE, 447);
+        CGS_ASSERT_STREAM_AT(liNumBlueTeam <= 7, "Blue team has " << liNumBlueTeam << " members.", CGS_ARTIST_FILE, 448);
+        CGS_ASSERT_STREAM_AT(liNumRedTeam > 0, "Red team has " << liNumRedTeam << " members.", CGS_ARTIST_FILE, 449);
+        CGS_ASSERT_STREAM_AT(liNumRedTeam <= 7, "Red team has " << liNumRedTeam << " members.", CGS_ARTIST_FILE, 450);
 
-        qsort(laBlueRows, liNumBlue, sizeof(BlueTeamSortData),
-              OnlineRoadRageModeScoring::_BlueTeamPlayerCompare);
-        qsort(laRedRows, liNumRed, sizeof(RedTeamSortData),
-              OnlineRoadRageModeScoring::_RedTeamPlayerCompare);
+        qsort(laBlueTeamResults, liNumBlueTeam, sizeof(BlueTeamSortData), OnlineRoadRageModeScoring::_BlueTeamPlayerCompare);
+        qsort(laRedTeamResults, liNumRedTeam, sizeof(RedTeamSortData), OnlineRoadRageModeScoring::_RedTeamPlayerCompare);
 
-        // The winning team takes the top positions; the loser takes the tail. The red team wins ->
-        // red occupies positions [a3-numRed+1 .. a3] counting DOWN from a3, blue counts down from
-        // a3-numRed. Otherwise blue takes the top and red the tail.
-        s32 liRedPosition;
-        s32 liBluePosition;
+        // The winning team takes the top points.
         if (mbRedTeamWon)
         {
-            liRedPosition  = liNumberOfCars;
-            liBluePosition = liNumberOfCars - liNumRed;
+            liMaxRedPoints  = liNumberOfCars;
+            liMaxBluePoints = liNumberOfCars - liNumRedTeam;
         }
         else
         {
-            liRedPosition  = liNumberOfCars - liNumBlue;
-            liBluePosition = liNumberOfCars;
+            liMaxRedPoints  = liNumberOfCars - liNumBlueTeam;
+            liMaxBluePoints = liNumberOfCars;
         }
 
-        // ---- assign red-team standings ----
-        for (s32 li = 0; li < liNumRed; ++li)
+        for (liIndex = 0; liIndex < liNumRedTeam; ++liIndex)
         {
-            const EActiveRaceCarIndex leRaceCarIndex = laRedRows[li].meRaceCarIndex;
-            CGS_ASSERT(leRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0, "leRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0");
-            CGS_ASSERT(leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT, "leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT");
+            leRaceCarIndex = laRedTeamResults[liIndex].meRaceCarIndex;
 
-            CarData* lpCarData = lpScoringSystem->GetCarData(leRaceCarIndex);
-            CGS_ASSERT(lpCarData, "lpCarData");
-            if (lpCarData != NULL)
+            CGS_ASSERT_AT(leRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0, "leRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 473);
+            CGS_ASSERT_AT(leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT, "leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 474);
+
+            lpCarData = lpScoringSystem->GetCarData(leRaceCarIndex);
+            CGS_ASSERT_AT(lpCarData, "lpCarData", CGS_ARTIST_FILE, 477);
+
+            lpCarScoreData = lpCarData->GetScoreData();
+            lpCarScoreData->SetOnlineRacePoints(liMaxRedPoints - liIndex);
+
+            // As many eliminations as the car in front: the same points.
+            if (liIndex > 0 && maiEliminationCount[leRaceCarIndex] == maiEliminationCount[laRedTeamResults[liIndex - 1].meRaceCarIndex])
             {
-                GameStateModuleIO::CarScoreData* lpScore = lpCarData->GetScoreData();
-                lpScore->SetOnlineRacePoints(liRedPosition);
+                lpPreviousPlayerCarData = lpScoringSystem->GetCarData(laRedTeamResults[liIndex - 1].meRaceCarIndex);
+                CGS_ASSERT_AT(lpPreviousPlayerCarData, "lpPreviousPlayerCarData", CGS_ARTIST_FILE, 491);
 
-                // Cars on the same team that are tied (equal elimination tally) share the position
-                // of the previous (better-ranked) car.
-                if (li > 0 &&
-                    maiEliminationCount[leRaceCarIndex] == maiEliminationCount[laRedRows[li - 1].meRaceCarIndex])
-                {
-                    CarData* lpPreviousCarData = lpScoringSystem->GetCarData(laRedRows[li - 1].meRaceCarIndex);
-                    CGS_ASSERT(lpPreviousCarData, "lpPreviousPlayerCarData");
-                    if (lpPreviousCarData != NULL)
-                    {
-                        lpScore->SetOnlineRacePoints(lpPreviousCarData->GetScoreData()->GetOnlineFinishPositionScore());
-                    }
-                }
-
-                if (lpScore->GetDisconnected())
-                {
-                    lpScore->SetOnlineRacePoints(0);
-                }
+                lpPreviousPlayerCarScoreData = lpPreviousPlayerCarData->GetScoreData();
+                lpCarScoreData->SetOnlineRacePoints(lpPreviousPlayerCarScoreData->GetOnlineFinishPositionScore());
             }
-            --liRedPosition;
+
+            if (lpCarScoreData->GetDisconnected())
+            {
+                lpCarScoreData->SetOnlineRacePoints(0);
+            }
         }
 
-        // ---- assign blue-team standings ----
-        for (s32 li = 0; li < liNumBlue; ++li)
+        for (liIndex = 0; liIndex < liNumBlueTeam; ++liIndex)
         {
-            const EActiveRaceCarIndex leRaceCarIndex = laBlueRows[li].meRaceCarIndex;
-            CGS_ASSERT(leRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0, "leRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0");
-            CGS_ASSERT(leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT, "leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT");
+            leRaceCarIndex = laBlueTeamResults[liIndex].meRaceCarIndex;
 
-            CarData* lpCarData = lpScoringSystem->GetCarData(leRaceCarIndex);
-            CGS_ASSERT(lpCarData, "lpCarData");
-            if (lpCarData != NULL)
+            CGS_ASSERT_AT(leRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0, "leRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 511);
+            CGS_ASSERT_AT(leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT, "leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 512);
+
+            lpCarData = lpScoringSystem->GetCarData(leRaceCarIndex);
+            CGS_ASSERT_AT(lpCarData, "lpCarData", CGS_ARTIST_FILE, 515);
+
+            lpCarScoreData = lpCarData->GetScoreData();
+            lpCarScoreData->SetOnlineRacePoints(liMaxBluePoints - liIndex);
+
+            // Both timed out the same distance from the finish: the same points.
+            if (liIndex > 0 && laBlueTeamResults[liIndex].mbTimedOut && laBlueTeamResults[liIndex - 1].mbTimedOut &&
+                laBlueTeamResults[liIndex].mfDistanceToFinish == laBlueTeamResults[liIndex - 1].mfDistanceToFinish)
             {
-                GameStateModuleIO::CarScoreData* lpScore = lpCarData->GetScoreData();
-                lpScore->SetOnlineRacePoints(liBluePosition);
+                lpPreviousPlayerCarData = lpScoringSystem->GetCarData(laBlueTeamResults[liIndex - 1].meRaceCarIndex);
+                CGS_ASSERT_AT(lpPreviousPlayerCarData, "lpPreviousPlayerCarData", CGS_ARTIST_FILE, 531);
 
-                // Tied runners (both timed out at the same distance-to-finish) share the previous
-                // car's position. (X360: current.mbTimedOut@+0x19 && previous.mbTimedOut@+0x19 &&
-                // current.mfDistanceToFinish@+0x10 == previous.mfDistanceToFinish@+0x10.)
-                if (li > 0 &&
-                    laBlueRows[li].mbTimedOut && laBlueRows[li - 1].mbTimedOut &&
-                    laBlueRows[li].mfDistanceToFinish == laBlueRows[li - 1].mfDistanceToFinish)
-                {
-                    CarData* lpPreviousCarData = lpScoringSystem->GetCarData(laBlueRows[li - 1].meRaceCarIndex);
-                    CGS_ASSERT(lpPreviousCarData, "lpPreviousPlayerCarData");
-                    if (lpPreviousCarData != NULL)
-                    {
-                        lpScore->SetOnlineRacePoints(lpPreviousCarData->GetScoreData()->GetOnlineFinishPositionScore());
-                    }
-                }
-
-                if (lpScore->GetDisconnected())
-                {
-                    lpScore->SetOnlineRacePoints(0);
-                }
+                lpPreviousPlayerCarScoreData = lpPreviousPlayerCarData->GetScoreData();
+                lpCarScoreData->SetOnlineRacePoints(lpPreviousPlayerCarScoreData->GetOnlineFinishPositionScore());
             }
-            --liBluePosition;
+
+            if (lpCarScoreData->GetDisconnected())
+            {
+                lpCarScoreData->SetOnlineRacePoints(0);
+            }
         }
 
         CalculatePositionsInResultsTable(lpScoringSystem, liNumberOfCars);
 
-        // ---- post-pass validation: every real car must have a team, and any car NOT on the red
-        //      team must have been given a blue-team finish classification. ----
-        for (s32 leEnumIndex = 0; leEnumIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++leEnumIndex)
+        for (leRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0; leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; leRaceCarIndex++)
         {
-            const EActiveRaceCarIndex leSlot = static_cast<EActiveRaceCarIndex>(leEnumIndex);
-
-            const CarData* lpCarData = lpScoringSystem->GetCarData(leSlot);
-            if (lpCarData != NULL)
+            lpCarData = lpScoringSystem->GetCarData(leRaceCarIndex);
+            if (lpCarData)
             {
-                CGS_ASSERT_AT(GetCurrentPlayerTeam(leSlot) != GameStateModuleIO::E_PLAYER_TEAM_NONE,
-                           "GetCurrentPlayerTeam(leRaceCarIndex) != GsmIO::E_PLAYER_TEAM_NONE", CGS_ARTIST_FILE, 556);
-                CGS_ASSERT_AT((GetCurrentPlayerTeam(leSlot) == GameStateModuleIO::E_PLAYER_TEAM_RED_TEAM) ||
-                               (maeBlueTeamFinishTypes[leSlot] != GameStateModuleIO::E_BLUE_TEAM_FINISH_TYPE_COUNT),
-                           "(GsmIO::E_PLAYER_TEAM_RED_TEAM == GetCurrentPlayerTeam(leRaceCarIndex)) || "
-                           "(GsmIO::E_BLUE_TEAM_FINISH_TYPE_COUNT != maeBlueTeamFinishTypes[leRaceCarIndex])", CGS_ARTIST_FILE, 559);
+                CGS_ASSERT_AT(GetCurrentPlayerTeam(leRaceCarIndex) != GameStateModuleIO::E_PLAYER_TEAM_NONE,
+                              "GetCurrentPlayerTeam(leRaceCarIndex) != GsmIO::E_PLAYER_TEAM_NONE", CGS_ARTIST_FILE, 556);
+                CGS_ASSERT_AT((GameStateModuleIO::E_PLAYER_TEAM_RED_TEAM == GetCurrentPlayerTeam(leRaceCarIndex)) ||
+                              (GameStateModuleIO::E_BLUE_TEAM_FINISH_TYPE_COUNT != maeBlueTeamFinishTypes[leRaceCarIndex]),
+                              "(GsmIO::E_PLAYER_TEAM_RED_TEAM == GetCurrentPlayerTeam(leRaceCarIndex)) || "
+                              "(GsmIO::E_BLUE_TEAM_FINISH_TYPE_COUNT != maeBlueTeamFinishTypes[leRaceCarIndex])", CGS_ARTIST_FILE, 559);
             }
-
-            CGS_ASSERT(leEnumIndex + 1 <= E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                       "leEnumIndex <= E_ACTIVE_RACE_CAR_INDEX_COUNT");
         }
     }
 }

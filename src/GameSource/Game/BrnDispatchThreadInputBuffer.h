@@ -1,6 +1,8 @@
 #pragma once
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
 
 #include "GameShared/GameClasses/Module/CgsIOBuffer.h"   // CgsModule::IOBuffer base + IsBufferLockedForReading()
 #include "GameShared/GameClasses/Core/CgsAssert.h"       // CGS_ASSERT_AT (SetEnvMapFaceRender's header-inline assert)
@@ -284,4 +286,178 @@ namespace BrnGame
         DispatchThreadInputBuffer* mpReadBuffer;                        // DWARF h:365  (X360 +12)
         u32                        muWriteBufferIndex;                  // DWARF h:366  (X360 +16)
     };
+}
+
+#ifndef CGS_ARTIST_BRNDISPATCHTHREADINPUTBUFFER_H_FILE
+#define CGS_ARTIST_BRNDISPATCHTHREADINPUTBUFFER_H_FILE "..\\..\\..\\GameSource\\Game/BrnDispatchThreadInputBuffer.h"   // the header-inline accessors' assert path
+#endif
+
+namespace BrnGame {
+    // GetParticleData() const @ 0x8227F4F0 (DWARF h:97). Read-lock, return &mParticleData (+16).
+    inline const BrnParticle::ParticleModule::DispatchThreadUpdateData* DispatchThreadInputBuffer::GetParticleData() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNDISPATCHTHREADINPUTBUFFER_H_FILE, 97);
+        return &mParticleData;
+    }
+
+    // GetParticleData() @ 0x8227F598 (DWARF h:98, NON-const; IDA "GetP"). Write-lock, return
+    // &mParticleData (+16).
+    inline BrnParticle::ParticleModule::DispatchThreadUpdateData* DispatchThreadInputBuffer::GetParticleData()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNDISPATCHTHREADINPUTBUFFER_H_FILE, 98);
+        return &mParticleData;
+    }
+
+    // GetParticleRenderData() @ 0x8227F6E8 (DWARF h:101, NON-const; IDA "GetParticl"). Write-lock,
+    // return &mParticleRenderData (+0x38A0).
+    inline BrnParticle::ParticleModule::ParticleRenderData* DispatchThreadInputBuffer::GetParticleRenderData()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNDISPATCHTHREADINPUTBUFFER_H_FILE, 101);
+        return &mParticleRenderData;
+    }
+
+    // GetParticleRenderData() const @ 0x8227F640 (DWARF h:100; IDA leaves it as sub_8227F640).
+    // Read-lock, return &mParticleRenderData (+0x38A0 == the `a1 + 14496` its body returns). Its
+    // assert quotes source line 100, one below the write twin's 101, which is what identifies the
+    // unnamed body as this overload.
+    inline const BrnParticle::ParticleModule::ParticleRenderData* DispatchThreadInputBuffer::GetParticleRenderData() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNDISPATCHTHREADINPUTBUFFER_H_FILE, 100);
+        return &mParticleRenderData;
+    }
+
+    // GetBufferCrashTriangleCache() const @ 0x8227F790 (DWARF h:103). Read-lock, &member (+0x3B00).
+    inline const BrnEffects::BrnCrashTriangleCache* DispatchThreadInputBuffer::GetBufferCrashTriangleCache() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNDISPATCHTHREADINPUTBUFFER_H_FILE, 103);
+        return &mBufferCrashTriangleCache;
+    }
+
+    // GetBufferCrashTriangleCache() @ 0x8227F838 (DWARF h:104, NON-const). Write-lock, &member.
+    inline BrnEffects::BrnCrashTriangleCache* DispatchThreadInputBuffer::GetBufferCrashTriangleCache()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNDISPATCHTHREADINPUTBUFFER_H_FILE, 104);
+        return &mBufferCrashTriangleCache;
+    }
+
+    // GetParticleInterThreadEventQueue() const @ 0x8227F8E0 (DWARF h:106; IDA "GetParticle").
+    // Read-lock, return &mParticleInterThreadEventQueue (+0x5980).
+    inline const DispatchThreadInputBuffer::CappedInterThreadEventQueue* DispatchThreadInputBuffer::GetParticleInterThreadEventQueue() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNDISPATCHTHREADINPUTBUFFER_H_FILE, 106);
+        return &mParticleInterThreadEventQueue;
+    }
+
+    // GetParticleInterThreadEventQueue() @ 0x8227F988 (DWARF h:107, NON-const; IDA
+    // "GetParticleInterT"). Write-lock, return &mParticleInterThreadEventQueue (+0x5980).
+    inline DispatchThreadInputBuffer::CappedInterThreadEventQueue* DispatchThreadInputBuffer::GetParticleInterThreadEventQueue()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNDISPATCHTHREADINPUTBUFFER_H_FILE, 107);
+        return &mParticleInterThreadEventQueue;
+    }
+
+    // AppendParticleInterThreadEventQueue @ 0x8228FDE8 (DWARF h:108). Write-lock, then bulk-append
+    // the source inter-thread event queue's packed bytes into the embedded particle queue (+0x5980).
+    // X360 forwards to CgsModule::VariableEventQueue<16384,16>::Append<16384,16>(source); the
+    // committed template's Append<SRCBUF,SRCALIGN> deduces <16384,16> from the source type.
+    inline void DispatchThreadInputBuffer::AppendParticleInterThreadEventQueue(const CappedInterThreadEventQueue* lpSource)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNDISPATCHTHREADINPUTBUFFER_H_FILE, 108);
+        mParticleInterThreadEventQueue.Append(*lpSource);
+    }
+
+    // SetRendererFlags @ 0x827BBDA0 (DWARF h:95). Write-lock, stw a2 at this+4 (mxRendererFlags).
+    inline void DispatchThreadInputBuffer::SetRendererFlags(uint32_t xRendererFlags)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNDISPATCHTHREADINPUTBUFFER_H_FILE, 95);
+        mxRendererFlags = xRendererFlags;
+    }
+
+    // SetBrightness @ 0x823B4280 (DWARF h:111). Write-lock, stw at +8 (miBrightness).
+    inline void DispatchThreadInputBuffer::SetBrightness(int32_t liBrightness)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNDISPATCHTHREADINPUTBUFFER_H_FILE, 111);
+        miBrightness = liBrightness;
+    }
+
+    // GetBrightness() const @ 0x823FB970 (DWARF h:110). Read-lock, return miBrightness (+8).
+    inline int32_t DispatchThreadInputBuffer::GetBrightness() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNDISPATCHTHREADINPUTBUFFER_H_FILE, 110);
+        return miBrightness;
+    }
+
+    // SetContrast @ 0x823B4328 (DWARF h:114). Write-lock, stw at +12 (miContrast).
+    inline void DispatchThreadInputBuffer::SetContrast(int32_t liContrast)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNDISPATCHTHREADINPUTBUFFER_H_FILE, 114);
+        miContrast = liContrast;
+    }
+
+    // GetContrast() const @ 0x823FBA18 (DWARF h:113). Read-lock, return miContrast (+12).
+    inline int32_t DispatchThreadInputBuffer::GetContrast() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNDISPATCHTHREADINPUTBUFFER_H_FILE, 113);
+        return miContrast;
+    }
+
+    // SetCalibrationTextureHandle @ 0x823B4480 (DWARF h:120). Write-lock, 8-byte store at +0x9994
+    // (mhCalibrationTextureHandle == ResourceHandle 8-byte opaque handle).
+    inline void DispatchThreadInputBuffer::SetCalibrationTextureHandle(CgsResource::ResourceHandle lhCalibrationTextureHandle)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNDISPATCHTHREADINPUTBUFFER_H_FILE, 120);
+        mhCalibrationTextureHandle = lhCalibrationTextureHandle;
+    }
+
+    // GetCalibrationTextureHandle() const @ 0x823FBB70 (DWARF h:119). Read-lock, return the 8-byte
+    // handle (+0x9994) by value (both handle dwords copied into the sret slot).
+    inline CgsResource::ResourceHandle DispatchThreadInputBuffer::GetCalibrationTextureHandle() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNDISPATCHTHREADINPUTBUFFER_H_FILE, 119);
+        return mhCalibrationTextureHandle;
+    }
+
+    // SetCalibrationUnfriendlyEnablePostFx @ 0x823B43D0 (DWARF h:117). Write-lock, stb at +0x99BB.
+    inline void DispatchThreadInputBuffer::SetCalibrationUnfriendlyEnablePostFx(bool lbEnablePostFx)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNDISPATCHTHREADINPUTBUFFER_H_FILE, 117);
+        mbCalibrationUnfriendlyEnablePostFx = lbEnablePostFx;
+    }
+
+    // GetCalibrationUnfriendlyEnablePostFx() const @ 0x823FBAC0 (DWARF h:116). Read-lock, return
+    // the byte at +0x99BB.
+    inline bool DispatchThreadInputBuffer::GetCalibrationUnfriendlyEnablePostFx() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNDISPATCHTHREADINPUTBUFFER_H_FILE, 116);
+        return mbCalibrationUnfriendlyEnablePostFx;
+    }
+
+    // SetIsStalled @ 0x823B4530 (DWARF h:123). Write-lock, stb a2 at +0x99BC (mbIsStalled).
+    inline void DispatchThreadInputBuffer::SetIsStalled(bool bIsStalled)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNDISPATCHTHREADINPUTBUFFER_H_FILE, 123);
+        mbIsStalled = bIsStalled;
+    }
+
+    // GetIsStalled() const @ 0x823FBC30 (DWARF h:122). Read-lock, return the byte at +0x99BC.
+    inline bool DispatchThreadInputBuffer::GetIsStalled() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNDISPATCHTHREADINPUTBUFFER_H_FILE, 122);
+        return mbIsStalled;
+    }
+
+    // SetIsDiskError @ 0x823B45E0 (DWARF h:131). Write-lock, stb at +0x99BD (mbIsDiskError).
+    inline void DispatchThreadInputBuffer::SetIsDiskError(bool lbIsDiskError)
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNDISPATCHTHREADINPUTBUFFER_H_FILE, 131);
+        mbIsDiskError = lbIsDiskError;
+    }
+
+    // GetSnapShotRequest() @ 0x823B4690 (DWARF h:134, NON-const). Write-lock, return
+    // &mSnapShotRequest (+0x999C).
+    inline DispatchThreadInputBuffer::SnapShotRequest* DispatchThreadInputBuffer::GetSnapShotRequest()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNDISPATCHTHREADINPUTBUFFER_H_FILE, 134);
+        return &mSnapShotRequest;
+    }
 }

@@ -217,6 +217,7 @@ private:
     // X360 0x823674B8. Mark developer-challenge liChallengeIndex complete: set it on the persisted
     // Profile and record it locally in maCompletedChallenges. Asserts the index in [0, 15).
     void SetChallengeCompleted(s32 liChallengeIndex);
+    bool IsChallengeCompleted(s32 liChallengeIndex) const;   // expanded at every use, see the .cpp
 
     // X360 0x82367428. Drop buffered road-rage takedowns whose time has aged past the window.
     void UpdateBufferedRoadRageTakedowns();

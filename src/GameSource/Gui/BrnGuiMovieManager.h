@@ -2,6 +2,7 @@
 #define BRN_GUI_MOVIE_MANAGER_H
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "rw/math/vpu/types.h"
 #include "GameShared/GameClasses/Graphics/MoviePlayer/CgsMoviePlayer.h"      // CgsGraphics::MoviePlayer, Im2dRenderBuffer
 #include "GameShared/GameClasses/Graphics/Resources/CgsVideoDataResource.h"  // CgsResource::VideoDataResource
@@ -289,6 +290,91 @@ namespace BrnGui
     // through GuiModule::UpdateAndRenderMovieManager (inside the GUI render pass, the console
     // order) now; this hook remains for non-render queries (e.g. IsMoviePresentationActive).
     extern MovieManager* gpActiveMovieManager;
+}
+
+#ifndef CGS_ARTIST_BRNGUIMOVIEMANAGER_H_FILE
+#define CGS_ARTIST_BRNGUIMOVIEMANAGER_H_FILE "..\\..\\..\\GameSource\\Gui/BrnGuiMovieManager.h"   // the header-inline accessors' assert path
+#endif
+
+namespace BrnGui {
+    // ARTIST @0x824EADF8: asserts the collision world is currently VALID(0), then requests INVALIDATE(1).
+    inline void MovieManager::RequestInvalidationOfCollisionWorld()
+    {
+        // The assert arm first, the request in the else (ARTIST 0x824EAE0C beq to the store).
+        if (meCollisionWorldState != E_COLLISIONWORLDSTATE_VALID)
+        {
+            CGS_FAIL_AT("Invalidation of collision world requested when collision world wasn't valid",
+                          CGS_ARTIST_BRNGUIMOVIEMANAGER_H_FILE, 466);
+        }
+        else
+        {
+            meCollisionWorldState = E_COLLISIONWORLDSTATE_INVALIDATE;
+        }
+    }
+
+    // ARTIST @0x824EAEB8: asserts the collision world is INVALID(3), then requests VALIDATE(4).
+    inline void MovieManager::RequestValidationOfCollisionWorldState()
+    {
+        if (meCollisionWorldState != E_COLLISIONWORLDSTATE_INVALID)
+        {
+            CGS_FAIL_AT("Validation of collision world requested when collision world wasn't invalid",
+                          CGS_ARTIST_BRNGUIMOVIEMANAGER_H_FILE, 524);
+        }
+        else
+        {
+            meCollisionWorldState = E_COLLISIONWORLDSTATE_VALIDATE;
+        }
+    }
+
+    // ARTIST @0x824EAE58: asserts the car pool is currently VALID(0), then requests INVALIDATE(1).
+    inline void MovieManager::RequestInvalidationOfCarPool()
+    {
+        if (meCarPoolState != E_CARPOOLSTATE_VALID)
+        {
+            CGS_FAIL_AT("Invalidation of car pool requested when collision world wasn't valid",
+                          CGS_ARTIST_BRNGUIMOVIEMANAGER_H_FILE, 495);
+        }
+        else
+        {
+            meCarPoolState = E_CARPOOLSTATE_INVALIDATE;
+        }
+    }
+
+    // ARTIST @0x824EAF18: asserts the car pool is INVALID(3), then requests VALIDATE(4).
+    inline void MovieManager::RequestValidationOfCarPool()
+    {
+        if (meCarPoolState != E_CARPOOLSTATE_INVALID)
+        {
+            CGS_FAIL_AT("Validation of car pool requested when car pool wasn't invalid",
+                          CGS_ARTIST_BRNGUIMOVIEMANAGER_H_FILE, 553);
+        }
+        else
+        {
+            meCarPoolState = E_CARPOOLSTATE_VALIDATE;
+        }
+    }
+
+    // PendingVideoDataResourceRequest (ARTIST @0x824F7808): the GuiModule polls this each PreWorldUpdate.
+    // While in REQUESTING_MOVIEDATARESOURCE(14) it advances to WAITING_FOR_MOVIEDATARESOURCE(15), asserts a
+    // movie is queued, and returns the queued video's resource ID; otherwise returns a default-name hash.
+    inline CgsResource::ID MovieManager::PendingVideoDataResourceRequest()
+    {
+        CgsResource::ID lId;
+        if (meState == E_MOVIEMANAGERSTATE_REQUESTING_MOVIEDATARESOURCE)
+        {
+            meState = E_MOVIEMANAGERSTATE_WAITING_FOR_MOVIEDATARESOURCE;
+            CGS_ASSERT_AT(IsMovieQueued(),
+                "IsMovieQueued()", CGS_ARTIST_BRNGUIMOVIEMANAGER_H_FILE, 641);
+            lId.SetHash(mQueuedMovie.mVideoResourceId.GetHash());
+        }
+        else
+        {
+            // ARTIST824F7880..8C calls HashString on the attested empty literal at 0x820046A7.
+            lId.SetHash(static_cast<u64>(CgsResource::ID::HashString(
+                reinterpret_cast<const u8*>(""))));
+        }
+        return lId;
+    }
 }
 
 #endif

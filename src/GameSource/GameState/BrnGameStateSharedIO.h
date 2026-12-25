@@ -3,6 +3,8 @@
 // Order from ARTIST: BrnGameStateUnity and BrnSharedClassesUnity run these headers' constants first, in this sequence
 // (0x82CD05AC..0x82CD0614 and 0x82CD1BE0..0x82CD1C48). LegacySrc names BrnWorldSharedConstants.h directly.
 #include "GameSource/World/BrnWorldSharedConstants.h"
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include "SharedClasses/BrnSharedConstants.h"
 #include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"
 #include "GameSource/Physics/VehicleManager/BrnVehicleConstants.h"
@@ -776,7 +778,7 @@ namespace BrnGameState
 
             // X360 0x821F2A90. Indexed accessor for one of the rival records. Bounds asserts at
             // BrnGameStateSharedIO.h:1110/1111.
-            const FlybyRivalData* GetCarFlybyData(s32 liRivalIndex) const;   // DWARF :156
+            const FlybyRivalData* GetCarFlybyData(s32 liRivalIndex) const;   // DWARF BrnGameStateSharedIO.h
 
             s32            miNumberOfCars;                               // +0x00
             FlybyRivalData mRivalsToShow[FlybyRivalData::KI_MAX_CARS_IN_FLYBY]; // +0x04, 196-byte stride
@@ -1408,3 +1410,201 @@ namespace BrnGameState
         };
     }
 }
+
+#ifndef CGS_ARTIST_BRNGAMESTATESHAREDIO_H_FILE
+#define CGS_ARTIST_BRNGAMESTATESHAREDIO_H_FILE "..\\..\\..\\GameSource\\GameState/BrnGameStateSharedIO.h"   // the header-inline accessors' assert path
+#endif
+#ifndef CGS_ARTIST_BRNGAMESTATESHAREDIO_H_FILE_FULL
+#define CGS_ARTIST_BRNGAMESTATESHAREDIO_H_FILE_FULL "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\BrnGameStateSharedIO.h"   // the header-inline accessors' assert path
+#endif
+
+namespace BrnGameState { namespace GameStateModuleIO {
+// X360 0x82361500. Find the event with id == liEventID (linear scan of maEvents by Event::GetEventID).
+// If present, return that record. Otherwise Construct a fresh Event from the supplied trigger id +
+// landmark array and Append it (void, as DWARF declares it). The over-capacity guard
+// (maEvents.GetLength() < maEvents.GetCapacity()) is asserted (BrnGameStateSharedIO.h:1976) before
+// the push; the X360 emits the push as the generic Array<Event,175>::Append (0x8235BA28).
+inline void SpecificGameModeEventInterface::AddEvent(
+    s32            liEventID,
+    BrnTraffic::LightTriggerId lTrafficLightTriggerId,
+    LandmarkIndex* lpaLandmarkIndices,
+    s32            liNumLandmarks)
+{
+    for (u32 luIndex = 0; luIndex < maEvents.GetLength(); ++luIndex)
+    {
+        if (maEvents[luIndex].GetEventID() == liEventID)
+        {
+            return;
+        }
+    }
+
+    CGS_ASSERT_AT(maEvents.GetLength() < maEvents.GetSize(),
+               "maEvents.GetLength() < maEvents.GetCapacity()", CGS_ARTIST_BRNGAMESTATESHAREDIO_H_FILE_FULL, 1976);
+
+    Event lNewEvent;
+    lNewEvent.Construct(liEventID, lTrafficLightTriggerId, lpaLandmarkIndices, liNumLandmarks);
+
+    maEvents.Append(lNewEvent);
+}
+
+// X360 0x823263C8. Record one remote player's completion entry in the first free slot (free ==
+// mPlayerID sentinel). All 7 full -> fire the "No room" assert (verbatim file/line) and bail.
+// FAITHFUL QUIRK: the X360 body zeroes the slot's bit-array rather than copying lpCompletedChallenges
+// (the source param is dead); only the player id is stored. Void; return-result dropped.
+inline void FburnChallengeEveryPlayerStatusData::AddCompletionStatus(
+    const CompletedFburnChallengesData::CompletedFburnChallenges* /*lpCompletedChallenges*/, BrnNetwork::NetworkPlayerID lPlayerID)
+{
+    // ARTIST 0x823263E0..0x82326474: the slot scan is a counted loop that leaves through the fill block (placed after the
+    // fail), and the fail is the header's line 2063 (`li r5,0x80F`, relative path string 0x82002774).
+    for (s32 liIndex = 0; liIndex < KI_NUM_PLAYER_SLOTS; ++liIndex)
+    {
+        if (maCompletedChallenges[liIndex].mPlayerID == CgsNetwork::K_INVALID_PLAYER_ID)
+        {
+            maCompletedChallenges[liIndex].mCompletedChallenges.UnSetAll();
+            maCompletedChallenges[liIndex].mPlayerID = lPlayerID;
+            return;
+        }
+    }
+
+    CGS_FAIL_AT("No room for completion status data\n", CGS_ARTIST_BRNGAMESTATESHAREDIO_H_FILE, 2063);
+}
+
+// X360 0x8231BF90. Record that checkpoint liCheckpointIndex has been reached by clearing its
+// remaining-bit. Guards: index in [0, KI_MAX_LANDMARKS_IN_MODE) (BrnGameStateSharedIO.h:1210/
+// :1211), the bit must currently be set i.e. not already hit and in range
+// (BrnGameStateSharedIO.h:1214 + the inlined IsBitSet bounds check CgsBitArray.h:203), then
+// UnSetBit clears it (its inlined bounds check is CgsBitArray.h:241). The dynamic
+// "invalid index : N < 16" StrStream messages are reduced to static expressions, matching the
+// committed convention. (X360 returns `this`; void here.)
+inline void CarCheckpointData::MarkCheckpointAsHit(s32 liCheckpointIndex)
+{
+    CGS_ASSERT_AT(liCheckpointIndex >= 0, "liCheckpointIndex >= 0", CGS_ARTIST_BRNGAMESTATESHAREDIO_H_FILE, 1210);
+    CGS_ASSERT_AT(liCheckpointIndex < KI_MAX_LANDMARKS_IN_MODE, "liCheckpointIndex < KI_MAX_LANDMARKS_IN_MODE", CGS_ARTIST_BRNGAMESTATESHAREDIO_H_FILE, 1211);
+
+
+    // ARTIST 0x8231C0DC: the streamed assert (StrStream over gpcMessageBuffer), BrnGameStateSharedIO.h:1214.
+    CGS_ASSERT_STREAM_AT(mCheckpointsRemaining.IsBitSet(static_cast<u32>(liCheckpointIndex)),
+                         "Checkpoint either out of range or already hit!", CGS_ARTIST_BRNGAMESTATESHAREDIO_H_FILE, 1214);
+
+
+    mCheckpointsRemaining.UnSetBit(static_cast<u32>(liCheckpointIndex));
+}
+
+// X360 0x823261D0. Return the lowest-indexed remaining checkpoint, or -1 if none remain.
+// The X360 prologue is a SWAR population count of the single u64 field; if it is zero the
+// "No checkpoints set" assert fires (BrnGameStateSharedIO.h:1256). It then scans for the
+// lowest set bit (BitArray<16>::GetFirstNonZeroBit -> the (fieldBits - clz64(field) + 63)
+// idiom), clamping an out-of-range result to -1.
+inline s32 CarCheckpointData::GetNextCheckpointIndex() const
+{
+    // ARTIST 0x823261D8..0x82326278: a SWAR population count of the field (BitArray::CountSetBits), tested
+    // against 0; 0x82326280..0x823262F4 streams "No checkpoints set" (0x820253AC), file 0x82002774, line 0x4E8.
+    CGS_ASSERT_STREAM_AT(mCheckpointsRemaining.CountSetBits() != 0, "No checkpoints set",
+                         CGS_ARTIST_BRNGAMESTATESHAREDIO_H_FILE, 1256);
+
+    const s32 liNextCheckpoint = mCheckpointsRemaining.GetFirstNonZeroBit();
+    if (liNextCheckpoint >= KI_MAX_LANDMARKS_IN_MODE)
+    {
+        return -1;
+    }
+    return liNextCheckpoint;
+}
+
+// X360 0x821F2A90. Indexed accessor for one of the (KI_MAX_CARS_IN_FLYBY == 3) per-rival records.
+// The X360 body bounds-checks liRivalIndex with two verbatim asserts (BrnGameStateSharedIO.h
+// :1110/:1111) then returns &mRivalsToShow[liRivalIndex] (this + 4 + 196 * liRivalIndex).
+inline const FlybyRivalData* FlybyData::GetCarFlybyData(s32 liRivalIndex) const
+{
+    CGS_ASSERT_AT(liRivalIndex >= 0, "liRivalIndex >= 0", CGS_ARTIST_BRNGAMESTATESHAREDIO_H_FILE, 1110);
+    CGS_ASSERT_AT(liRivalIndex < FlybyRivalData::KI_MAX_CARS_IN_FLYBY, "liRivalIndex < FlybyRivalData::KI_MAX_CARS_IN_FLYBY", CGS_ARTIST_BRNGAMESTATESHAREDIO_H_FILE, 1111);
+    return &mRivalsToShow[liRivalIndex];
+}
+
+// X360 0x82361398 - linear-scan AddEventStart (DWARF BrnGameStateSharedIO.h:844, asserts :1723 /
+// :1728). Its ONE caller, GameStateModule::SendSetUpAllEventStartsMessage @0x823759D0, names every
+// argument at its call setup 0x82375C7C..0x82375CAC (see the EventStart banner in
+// BrnGameStateSharedIO.h).
+inline void
+SetUpAllEventStartsInterface::AddEventStart(u32 luJunctionID, s32 luEventID, BrnTraffic::LightTriggerId lTrafficLightTriggerId,
+                                            Vector3 lPosition, BrnWorld::ECounty leCounty, u16 lu16SectionIndex)
+{
+    // Linear scan of the live elements for a record already keyed to this junction id. ARTIST
+    // re-reads the checked length on every pass (the :336 constructed-assert sits inside the loop)
+    // and calls GetItem for the key test and for the event-id assert.
+    u32 luEventIndex;                // DWARF BrnGameStateSharedIO.h:1355
+    EventStart lNewEventStart;       // DWARF :1356
+    for (luEventIndex = 0; luEventIndex < maEventStarts.GetLength(); ++luEventIndex)
+    {
+        if (maEventStarts.GetItem(luEventIndex).GetJunctionID() == luJunctionID)
+        {
+            // Found: the event id must match the one already recorded.
+            CGS_ASSERT_AT(luEventID == maEventStarts.GetItem(luEventIndex).GetEventID(),
+                       "luEventID == maEventStarts.GetItem( luEventIndex ).GetEventID()", CGS_ARTIST_BRNGAMESTATESHAREDIO_H_FILE_FULL, 1723);
+            return;
+        }
+    }
+
+    // Not found: assert room then build a fresh record from the caller's fields and append it.
+    CGS_ASSERT_AT(maEventStarts.GetLength() < maEventStarts.GetSize(),
+               "maEventStarts.GetLength() < maEventStarts.GetCapacity()", CGS_ARTIST_BRNGAMESTATESHAREDIO_H_FILE_FULL, 1728);
+
+    lNewEventStart.Construct(luJunctionID, luEventID, lTrafficLightTriggerId, lPosition, leCounty, lu16SectionIndex);
+    maEventStarts.Append(lNewEventStart);
+}
+}}
+
+
+namespace BrnGameState { namespace GameStateModuleIO {
+// X360 0x82326360. Initialise the freeburn "every player" completion block: zero each of the 7
+// per-player slots' completion bits + invalidate its player id, then zero the local-player bits.
+inline void FburnChallengeEveryPlayerStatusData::Construct()
+{
+    for (int32_t liIndex = 0; liIndex < KI_NUM_PLAYER_SLOTS; ++liIndex)   // DWARF h:1670 liIndex
+    {
+        maCompletedChallenges[liIndex].mCompletedChallenges.Construct();
+        maCompletedChallenges[liIndex].mPlayerID = CgsNetwork::K_INVALID_PLAYER_ID;
+    }
+
+    mLocalChallengeCompletionData.Construct();
+}
+
+// X360 0x8231BDF8. Clear the bit set, then set the remaining-bit for each checkpoint in
+// [0, liNumCheckpoints). The X360 inlines BitArray<16>::UnSetAll (the leading *this = 0 of
+// the single field) and BitArray<16>::SetBit per iteration; SetBit's inlined bounds check
+// fires the dynamic CgsBitArray.h:222 assert ("Index: N, Number of bits: 16"), reduced here
+// to the static expression matching the committed BrnGameActions.cpp convention. (The X360
+// returns `this`; that is a calling-convention artifact, dropped for this void method.)
+inline void CarCheckpointData::SetupCheckpoints(s32 liNumCheckpoints)
+{
+    mCheckpointsRemaining.UnSetAll();
+
+    for (s32 liIndex = 0; liIndex < liNumCheckpoints; ++liIndex)
+    {
+
+        mCheckpointsRemaining.SetBit(static_cast<u32>(liIndex));
+    }
+}
+
+// X360 0x823C4D50. Walk every set bit in ascending order, writing its index into
+// lpaiCheckpointIndexes, and return the count written. The X360 inlines
+// BitArray<16>::GetFirstNonZeroBit for the seed and GetNextNonZeroBit for each step (the
+// inner IsBitSet bounds check is the CgsBitArray.h:203 'invalid index' assert); both stop at
+// -1, which ends the walk.
+inline s32 CarCheckpointData::GetAllRemainingCheckpointIndexes(s32* lpaiCheckpointIndexes) const
+{
+    s32 liCount = 0;
+
+    // ARTIST 0x823C4D50 steps the count and the output pointer at the loop's merge point, after the
+    // inlined next-bit scan (0x823C4FAC `addi r14,r14,1`, `addi r15,r15,4`): the count is the loop
+    // statement's increment, the next bit is read in the body.
+    for (s32 liIndex = mCheckpointsRemaining.GetFirstNonZeroBit();
+         liIndex >= 0;
+         ++liCount)
+    {
+        lpaiCheckpointIndexes[liCount] = liIndex;
+        liIndex = mCheckpointsRemaining.GetNextNonZeroBit(liIndex);
+    }
+
+    return liCount;
+}
+}}

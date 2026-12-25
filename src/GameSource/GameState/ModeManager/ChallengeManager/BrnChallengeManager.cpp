@@ -323,25 +323,6 @@ s32 ChallengeManager::GetNumPlayersContributing(s32 liActionIndex)
     return liNumPlayersContributing;
 }
 
-// ----------------------------------------------------------------------------
-// GetChallengeStyle -- X360 0x82355FA8 (DWARF BrnChallengeManager.h:196). Returns the active
-// challenge's freeburn style, or E_FREEBURN_STYLE_NONE unless the manager is RUNNING.
-// ----------------------------------------------------------------------------
-// ARTIST's body is the HEADER's (DWARF h:196; the assert cites BrnChallengeManager.h line 812, the string at
-// 0x82022300) and the XDK keeps its one out-of-line copy (called from GameStateModule::UpdateRoadRulesManager
-// 0x82381258): the RUNNING arm first (`bne` over it), the fall-through `return NONE` last.
-BrnResource::ChallengeListEntry::EFreeburnChallengeStyle ChallengeManager::GetChallengeStyle() const
-{
-    if (meChallengeManagerStatus == E_CHALLENGE_MANAGER_STATUS_RUNNING)   // X360 lwz +0xE08 == 2
-    {
-        CGS_ASSERT_AT(mpCurrentChallenge != 0, "mpCurrentChallenge",
-                      "..\\..\\..\\GameSource\\GameState/ModeManager/ChallengeManager/BrnChallengeManager.h", 812);   // ARTIST 0x82355FDC
-
-        return mpCurrentChallenge->GetChallengeStyle();
-    }
-
-    return BrnResource::ChallengeListEntry::E_FREEBURN_STYLE_NONE;
-}
 
 // ----------------------------------------------------------------------------
 // CountCompletedChallenges -- X360 0x8233E530. Number of set bits in the local completion bit
@@ -5592,11 +5573,10 @@ void ChallengeManager::ProcessEvent(GameStateModuleIO::EGameEventType leEventTyp
                 {
                     if (mabPlayerStartedChallenge[lePlayer])
                     {
-                        const f32 lfContribution = maafCumulativeContributions[lePlayer][liConvoyAction];
-                        if (lfContribution > static_cast<f32>(liLongestConvoy))
+                        if (maafCumulativeContributions[lePlayer][liConvoyAction] > static_cast<f32>(liLongestConvoy))
                         {
                             leLongestConvoyPlayer = lePlayer;
-                            liLongestConvoy       = static_cast<s32>(lfContribution);
+                            liLongestConvoy       = static_cast<s32>(maafCumulativeContributions[lePlayer][liConvoyAction]);
                         }
                     }
                 }

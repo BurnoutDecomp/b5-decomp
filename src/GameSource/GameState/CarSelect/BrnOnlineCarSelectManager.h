@@ -1,6 +1,8 @@
 #pragma once
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include "BrnCommonTypes.h"   // CgsID, Vector3
 
 #include "GameSource/GameState/BrnGameStateSharedIO.h" // GameStateModuleIO::GameActionQueue (real typedef)
@@ -125,4 +127,63 @@ private:
     ECarChangeState                               meStateOfChangingCars;    // X360 this+100
     s32                                           miVehicleClassLimit;      // DWARF :193 (NOT zeroed by Construct)
 };
+}
+
+#ifndef CGS_ARTIST_BRNONLINECARSELECTMANAGER_H_FILE
+#define CGS_ARTIST_BRNONLINECARSELECTMANAGER_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\CarSelect/BrnOnlineCarSelectManager.h"   // the header-inline accessors' assert path
+#endif
+
+namespace BrnGameState {
+// X360 0x823565C0. Initialise the online car-select manager to its idle defaults: store the two
+// owning pointers, clear the internal state, null the list pointers, clear the online flag, zero both
+// spawn vectors (the X360 emits two stvx128 register stores at +32 / +48), zero the four car-id slots
+// (the asm `li r11,0; std r11,0x40/0x48/0x50/0x58` proves 0), and clear the streaming flag + change-car
+// state. The assert uses the literal file/line the build baked in (raw Begin/Fire/End rather than
+// CGS_ASSERT, which would inject __FILE__/__LINE__). mfTimeLeftInCarSelect (+24) and miVehicleClassLimit
+// are deliberately left uninitialised -- no store at those offsets in the X360 code.
+inline void OnlineCarSelectManager::Construct(GameStateModule* lpGameStateModule,
+                                       BrnProgression::ProgressionManager* lpProgressionManager)
+{
+    CGS_ASSERT_AT(lpGameStateModule, "lpGameStateModule", CGS_ARTIST_BRNONLINECARSELECTMANAGER_H_FILE, 252);
+
+    meInternalState = E_INTERNAL_STATE_NONE;
+    mpGameStateModule = lpGameStateModule;
+    mpProgressionManager = lpProgressionManager;
+    mpVehicleList = 0;
+    mpWheelList = 0;
+    mbIsInOnlineCarSelect = false;
+
+    mSpawnPosition.SetZero();
+    mSpawnDirection.SetZero();
+
+    mStartCarId             = 0;
+    mFreeburnCarId          = 0;
+    mDesiredCarId           = 0;
+    mCacheDuringChangeCarId = 0;
+
+    mbWaitingForStreaming = false;
+    meStateOfChangingCars = E_CAR_CHANGE_NONE;
+}
+
+// X360 0x8238EEA0. Enter the car-modification flow; only valid from the internal car-select state
+// (asserts otherwise), then delegates to the modification state set-up helper. The X360 builds the
+// assert message into a StrStream buffer; since the text is a plain string literal it is passed
+// directly as the CGS_ASSERT message.
+inline void OnlineCarSelectManager::EnterModification(GameStateModuleIO::GameActionQueue* lpActionQueue)
+{
+    CGS_ASSERT_STREAM_AT(meInternalState == E_INTERNAL_STATE_CAR_SELECT, "OnlineCarSelectManager: Need to be in E_INTERNAL_STATE_CAR_SELECT state.", CGS_ARTIST_BRNONLINECARSELECTMANAGER_H_FILE, 340);
+
+    StartCarModificationState(lpActionQueue);
+}
+
+// X360 0x82356650. Transition into the wait-for-host-to-choose state; only valid from the internal
+// car-select state (asserts otherwise, verbatim baked file/line BrnOnlineCarSelectManager.h:354).
+// The action-queue parameter is part of the DWARF shape but unused by the body (the X360 Hex-Rays
+// elided it), so it is left unnamed-but-present.
+inline void OnlineCarSelectManager::EnterWaitForHost(GameStateModuleIO::GameActionQueue* /*lpActionQueue*/)
+{
+    CGS_ASSERT_STREAM_AT(meInternalState == E_INTERNAL_STATE_CAR_SELECT, "OnlineCarSelectManager: Need to be in E_INTERNAL_STATE_CAR_SELECT state.", CGS_ARTIST_BRNONLINECARSELECTMANAGER_H_FILE, 354);
+
+    meInternalState = E_INTERNAL_STATE_WAIT_FOR_HOST_TO_CHOOSE;
+}
 }

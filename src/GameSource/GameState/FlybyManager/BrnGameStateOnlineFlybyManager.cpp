@@ -749,17 +749,17 @@ void OnlineFlybyManager::AddNoRivalryFlybyMessage(FlybyManager::RivalRating* lpR
     CGS_ASSERT_AT(lpRating->mPlayerID != CgsNetwork::K_INVALID_PLAYER_ID,
                "lpRating->mPlayerID != CgsNetwork::K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 737);
 
-    CgsContainers::FastBitArray<E_NO_RIVALRY_COUNT> lNotZeroMessage;
-    lNotZeroMessage.Construct();
-    for (ENoRivalryCompare leStatType = E_NO_RIVALRY_START; leStatType < E_NO_RIVALRY_COUNT; leStatType++)
+    CgsContainers::FastBitArray<E_NO_RIVALRY_COUNT> lNonZeroMessages;
+    lNonZeroMessages.Construct();
+    for (ENoRivalryCompare leStatIndex = E_NO_RIVALRY_START; leStatIndex < E_NO_RIVALRY_COUNT; leStatIndex++)
     {
-        if (GetNoRivalryStat(lpRating, leStatType) > 0)
+        if (GetNoRivalryStat(lpRating, leStatIndex) > 0)
         {
-            lNotZeroMessage.SetBit(static_cast<u32>(leStatType));
+            lNonZeroMessages.SetBit(static_cast<u32>(leStatIndex));
         }
     }
 
-    if (lNotZeroMessage.IsZero())
+    if (lNonZeroMessages.IsZero())
     {
         GameStateModuleIO::FlybyData* lpFlybyData = GetFlybyData();
         lpFlybyData->AddMessage(KAC_NO_RIVAL_RANK_NONE, NULL);
@@ -768,54 +768,61 @@ void OnlineFlybyManager::AddNoRivalryFlybyMessage(FlybyManager::RivalRating* lpR
                    "miNumberOfCars <= FlybyRivalData::KI_MAX_CARS_IN_FLYBY", CGS_ARTIST_FILE_BRNGAMESTATESHAREDIO, 306);
         lpFlybyData->mRivalsToShow[lpFlybyData->miNumberOfCars - 1].meMessageStyle =
             GameStateModuleIO::FlybyRivalData::E_MESSAGE_STYLE_NEUTRAL;
-        return;
-    }
-
-    CgsContainers::FastBitArray<E_NO_RIVALRY_COUNT> lNotZeroAndNonShownMessage;
-    lNotZeroAndNonShownMessage.SetAnd(mAvailableNoRivalryMessages, lNotZeroMessage);
-    if (lNotZeroAndNonShownMessage.IsZero())
-    {
-        mAvailableNoRivalryMessages.SetAll();
-        lNotZeroAndNonShownMessage = lNotZeroMessage;
-    }
-
-    s32 liAvailableMessages = 0;
-    for (CgsContainers::FastBitArray<E_NO_RIVALRY_COUNT>::Iterator lIt = lNotZeroAndNonShownMessage.Begin();
-         lIt != lNotZeroAndNonShownMessage.End(); ++lIt)
-    {
-        ++liAvailableMessages;
-    }
-
-    s32 liRandomIndex = mRandom.RandomInt(0, liAvailableMessages - 1);
-    CGS_ASSERT_AT(liRandomIndex <= liAvailableMessages, "liRandomIndex <= liAvailableMessages", CGS_ARTIST_FILE, 786);
-
-    CgsContainers::FastBitArray<E_NO_RIVALRY_COUNT>::Iterator lStatIt = lNotZeroAndNonShownMessage.Begin();
-    while (liRandomIndex > 0)
-    {
-        --liRandomIndex;
-        ++lStatIt;
-        CGS_ASSERT(lStatIt != lNotZeroAndNonShownMessage.End(), "lStatIt != lNotZeroAndNonShownMessage.End()");
-    }
-    CGS_ASSERT(lStatIt != lNotZeroAndNonShownMessage.End(), "lStatIt != lNotZeroAndNonShownMessage.End()");
-
-    const ENoRivalryCompare leStatType = static_cast<ENoRivalryCompare>(lStatIt.GetIndex());
-    const s32 liStat = GetNoRivalryStat(lpRating, leStatType);
-
-    char lacParameter[16];
-    const char* lpcMessage;
-    if (liStat == 1)
-    {
-        lpcMessage = KA_NO_RIVALRY_MESSAGES[leStatType].mpcSingularStringID;
-        CgsCore::SPrintf(lacParameter, sizeof(lacParameter), "%i", 1);
     }
     else
     {
-        lpcMessage = KA_NO_RIVALRY_MESSAGES[leStatType].mpcPluralStringID;
-        CgsCore::SPrintf(lacParameter, sizeof(lacParameter), "%i", liStat);
-    }
-    GetFlybyData()->AddMessage(lpcMessage, lacParameter);
+        CgsContainers::FastBitArray<E_NO_RIVALRY_COUNT> lNotZeroAndNonShownMessage;
+        CgsContainers::FastBitArray<E_NO_RIVALRY_COUNT>::Iterator lStatIt;
+        s32 liRandomIndex;
+        s32 liAvailableMessages;
+        s32 liStatValue;
 
-    mAvailableNoRivalryMessages.UnSetBit(static_cast<u32>(leStatType));
+        lNotZeroAndNonShownMessage.Construct();
+        lNotZeroAndNonShownMessage.SetAnd(mAvailableNoRivalryMessages, lNonZeroMessages);
+        if (lNotZeroAndNonShownMessage.IsZero())
+        {
+            // Every message that applies has been shown: start again.
+            mAvailableNoRivalryMessages.SetAll();
+            lNotZeroAndNonShownMessage = lNonZeroMessages;
+        }
+
+        liAvailableMessages = 0;
+        for (lStatIt = lNotZeroAndNonShownMessage.Begin(); lStatIt != lNotZeroAndNonShownMessage.End(); ++lStatIt)
+        {
+            ++liAvailableMessages;
+        }
+
+        liRandomIndex = mRandom.RandomInt(0, liAvailableMessages - 1);
+        CGS_ASSERT_AT(liRandomIndex <= liAvailableMessages, "liRandomIndex <= liAvailableMessages", CGS_ARTIST_FILE, 786);
+
+        lStatIt = lNotZeroAndNonShownMessage.Begin();
+        while (liRandomIndex > 0)
+        {
+            --liRandomIndex;
+            ++lStatIt;
+            CGS_ASSERT_AT(lStatIt != lNotZeroAndNonShownMessage.End(), "lStatIt != lNotZeroAndNonShownMessage.End()", CGS_ARTIST_FILE, 794);
+        }
+        CGS_ASSERT_AT(lStatIt != lNotZeroAndNonShownMessage.End(), "lStatIt != lNotZeroAndNonShownMessage.End()", CGS_ARTIST_FILE, 797);
+
+        liStatValue = GetNoRivalryStat(lpRating, static_cast<ENoRivalryCompare>(lStatIt.GetIndex()));
+
+        if (liStatValue == 1)
+        {
+            const char* lpcMessage = KA_NO_RIVALRY_MESSAGES[lStatIt.GetIndex()].mpcSingularStringID;
+            char lacParameter[16];
+            CgsCore::SPrintf(lacParameter, sizeof(lacParameter), "%i", 1);
+            GetFlybyData()->AddMessage(lpcMessage, lacParameter);
+        }
+        else
+        {
+            const char* lpcMessage = KA_NO_RIVALRY_MESSAGES[lStatIt.GetIndex()].mpcPluralStringID;
+            char lacParameter[16];
+            CgsCore::SPrintf(lacParameter, sizeof(lacParameter), "%i", liStatValue);
+            GetFlybyData()->AddMessage(lpcMessage, lacParameter);
+        }
+
+        mAvailableNoRivalryMessages.UnSetBit(lStatIt);
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -869,19 +876,20 @@ void OnlineFlybyManager::AddNewRivalryMessage(FlybyManager::RivalRating* lpRatin
 
     const s32 liRandomMessage = mRandom.RandomInt(0, CountAvailableNewRivalryMessages(leCompareIndex, leMessageStyle) - 1);
 
-    char lacParameter[16];
-    const char* lpcMessage;
     if (liBestStat == 1)
     {
-        lpcMessage = KA_NEW_RIVALRY_MESSAGES[leCompareIndex][leMessageStyle][liRandomMessage].mpcSingularStringID;
+        const char* lpcMessage = KA_NEW_RIVALRY_MESSAGES[leCompareIndex][leMessageStyle][liRandomMessage].mpcSingularStringID;
+        char lacParameter[16];
         CgsCore::SPrintf(lacParameter, sizeof(lacParameter), "%i", 1);
+        GetFlybyData()->AddMessage(lpcMessage, lacParameter);
     }
     else
     {
-        lpcMessage = KA_NEW_RIVALRY_MESSAGES[leCompareIndex][leMessageStyle][liRandomMessage].mpcPluralStringID;
+        const char* lpcMessage = KA_NEW_RIVALRY_MESSAGES[leCompareIndex][leMessageStyle][liRandomMessage].mpcPluralStringID;
+        char lacParameter[16];
         CgsCore::SPrintf(lacParameter, sizeof(lacParameter), "%i", liBestStat);
+        GetFlybyData()->AddMessage(lpcMessage, lacParameter);
     }
-    GetFlybyData()->AddMessage(lpcMessage, lacParameter);
 }
 
 // ---------------------------------------------------------------------------
@@ -924,19 +932,20 @@ void OnlineFlybyManager::AddOngoingRivalryMessage(FlybyManager::RivalRating* lpR
 
     const s32 liRandomMessage = mRandom.RandomInt(0, CountAvailableOngoingRivalryMessages(leCompareIndex, leMessageStyle) - 1);
 
-    char lacParameter[16];
-    const char* lpcMessage;
     if (liBestStat == 1)
     {
-        lpcMessage = KA_ONGOING_RIVALRY_MESSAGES[leCompareIndex][leMessageStyle][liRandomMessage].mpcSingularStringID;
+        const char* lpcMessage = KA_ONGOING_RIVALRY_MESSAGES[leCompareIndex][leMessageStyle][liRandomMessage].mpcSingularStringID;
+        char lacParameter[16];
         CgsCore::SPrintf(lacParameter, sizeof(lacParameter), "%i", 1);
+        GetFlybyData()->AddMessage(lpcMessage, lacParameter);
     }
     else
     {
-        lpcMessage = KA_ONGOING_RIVALRY_MESSAGES[leCompareIndex][leMessageStyle][liRandomMessage].mpcPluralStringID;
+        const char* lpcMessage = KA_ONGOING_RIVALRY_MESSAGES[leCompareIndex][leMessageStyle][liRandomMessage].mpcPluralStringID;
+        char lacParameter[16];
         CgsCore::SPrintf(lacParameter, sizeof(lacParameter), "%i", liBestStat);
+        GetFlybyData()->AddMessage(lpcMessage, lacParameter);
     }
-    GetFlybyData()->AddMessage(lpcMessage, lacParameter);
 }
 
 }

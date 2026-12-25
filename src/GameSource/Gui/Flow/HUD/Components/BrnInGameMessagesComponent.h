@@ -20,6 +20,7 @@
 // (maeMessageState @ +0x8B0 / muCurrentMessageIndex @ +0x8C0) are exact.
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "BrnCommonTypes.h"                               // CgsID (u64)
 #include "GameSource/GameState/BrnGameStateSharedIO.h"   // BrnGameState::GameStateModuleIO::EGameModeType
 #include "GameSource/Gui/Flow/Shared/FlaptComponents/BrnGuiFlaptComponent.h" // BrnGui::BrnFlaptComponent (base) + BrnFlapt::MovieClipRef
@@ -236,4 +237,101 @@ namespace BrnGui
         static const char* KAPC_TEXTFIELD_NAMES[KI_MAX_NUM_STRINGS];        // h:261
         static const char* KAPC_TEXTFIELD_FIELD_NAMES[KI_MAX_NUM_STRINGS];  // h:269
     };
+}
+
+#ifndef CGS_ARTIST_BRNINGAMEMESSAGESCOMPONENT_H_FILE
+#define CGS_ARTIST_BRNINGAMEMESSAGESCOMPONENT_H_FILE "..\\..\\..\\GameSource\\Gui/Flow/Hud/Components/BrnInGameMessagesComponent.h"   // the header-inline accessors' assert path
+#endif
+#ifndef CGS_ARTIST_BRNINGAMEMESSAGESCOMPONENT_H_FILE_FULL
+#define CGS_ARTIST_BRNINGAMEMESSAGESCOMPONENT_H_FILE_FULL "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gui\\flow\\hud\\components\\BrnInGameMessagesComponent.h"   // the header-inline accessors' assert path
+#endif
+
+namespace BrnGui {
+    // @ 0x8240EA80 -- h:310. Return the queue's live message slot index.
+    inline u8 InGameMessagesComponent::GetCurrentIndex() const
+    {
+        CGS_ASSERT_AT(mpInGameMessagesQueue != 0,
+            "mpInGameMessagesQueue != NULL", CGS_ARTIST_BRNINGAMEMESSAGESCOMPONENT_H_FILE_FULL, 397 /* ARTIST 0x8240EAA8 */);
+
+        return mpInGameMessagesQueue->muCurrentMessageIndex;
+    }
+
+    // @ 0x8240EAE0 -- h:314. The other of the two slots (double-buffered queue).
+    inline u8 InGameMessagesComponent::GetNextIndex() const
+    {
+        CGS_ASSERT_AT(mpInGameMessagesQueue != 0,
+            "mpInGameMessagesQueue != NULL", CGS_ARTIST_BRNINGAMEMESSAGESCOMPONENT_H_FILE_FULL, 413 /* ARTIST 0x8240EB08 */);
+
+        return static_cast<u8>(1 - mpInGameMessagesQueue->muCurrentMessageIndex);
+    }
+
+    // @ 0x8240EB48 -- BrnInGameMessagesComponent.h:429. Toggle the double-buffer slot selector
+    // in place: muCurrentMessageIndex = 1 - muCurrentMessageIndex (uint8_t; the asm does
+    // subfic r10,r10,1 on the lbz'd byte and stb's it back). The queue pointer is asserted
+    // non-NULL; the store follows regardless.
+    inline void InGameMessagesComponent::SwitchCurrentIndex()
+    {
+        CGS_ASSERT_AT(mpInGameMessagesQueue != NULL,
+            "mpInGameMessagesQueue != NULL", CGS_ARTIST_BRNINGAMEMESSAGESCOMPONENT_H_FILE_FULL, 429 /* ARTIST 0x8240EB70 */);
+
+
+        mpInGameMessagesQueue->muCurrentMessageIndex =
+            static_cast<u8>(1 - mpInGameMessagesQueue->muCurrentMessageIndex);
+    }
+
+    // @ 0x82472BE8 -- h:216. Latch the HUD message controller pointer.
+    inline void InGameMessagesComponent::SetController(const BrnResource::HudMessageController* lpController)
+    {
+        CGS_ASSERT_AT(lpController != 0,
+            "lpController", CGS_ARTIST_BRNINGAMEMESSAGESCOMPONENT_H_FILE, 487 /* ARTIST 0x82472C14 */);
+        mpMessageController = lpController;
+    }
+
+    // @ 0x82472C48 -- h:221. Latch the HUD message director pointer.
+    inline void InGameMessagesComponent::SetDirector(const HudMessageDirector* lpDirector)
+    {
+        CGS_ASSERT_AT(lpDirector != 0,
+            "lpDirector", CGS_ARTIST_BRNINGAMEMESSAGESCOMPONENT_H_FILE, 504 /* ARTIST 0x82472C74 */);
+        mpDirector = lpDirector;
+    }
+
+    // @ 0x82472B80 -- h:244. Latch the current game-mode. The X360 range guard uses the guest
+    // GsmIO::E_MODE_COUNT (== 18) as the upper bound; reproduced as the literal from the asm
+    // (the committed SharedIO enum spells E_MODE_COUNT as 17, so the numeric bound is written
+    // out rather than the symbol to stay store-for-store).
+    inline void InGameMessagesComponent::SetGameMode(BrnGameState::GameStateModuleIO::EGameModeType leCurrentGameMode)
+    {
+        CGS_ASSERT_AT((BrnGameState::GameStateModuleIO::E_MODE_NONE <= leCurrentGameMode) && (leCurrentGameMode < 18),
+            "(GsmIO::E_MODE_NONE <= leCurrentGameMode) && (GsmIO::E_MODE_COUNT > leCurrentGameMode)",
+                CGS_ARTIST_BRNINGAMEMESSAGESCOMPONENT_H_FILE, 469 /* ARTIST 0x82472BB4 */);
+
+        meCurrentGameMode = leCurrentGameMode;
+    }
+
+    // @ 0x82475B80 -- h:239. Adopt the shared message queue and reconcile its live slot: a slot
+    // mid-TRANSIN (state 2) is rewound to WAITING (1); any other in-flight state is cleared (0)
+    // and the current index flipped so the next Update re-picks the slot. muCurrentMessageIndex
+    // indexes maeMessageState (the +0x22C word-offset the asm forms is (556 + idx) words ==
+    // &maeMessageState[idx]).
+    inline void InGameMessagesComponent::SetInGameMessagesQueue(InGameMessagesQueue* lInGameInMessagesQueue)
+    {
+        CGS_ASSERT_AT(lInGameInMessagesQueue != 0, "lInGameInMessagesQueue != NULL", CGS_ARTIST_BRNINGAMEMESSAGESCOMPONENT_H_FILE, 356 /* ARTIST 0x82475BBC */);
+
+        mpInGameMessagesQueue = lInGameInMessagesQueue;
+
+        const u8 luIndex = lInGameInMessagesQueue->muCurrentMessageIndex;
+        const MessageState leState = lInGameInMessagesQueue->maeMessageState[luIndex];
+        if (leState != E_MESSAGESTATE_NOMESSAGE)
+        {
+            if (leState != E_MESSAGESTATE_TRANSIN)
+            {
+                lInGameInMessagesQueue->maeMessageState[luIndex] = E_MESSAGESTATE_NOMESSAGE;
+                SwitchCurrentIndex();
+            }
+            else
+            {
+                lInGameInMessagesQueue->maeMessageState[luIndex] = E_MESSAGESTATE_WAITING;
+            }
+        }
+    }
 }

@@ -10,40 +10,7 @@
 #define CGS_ARTIST_BRNBASEONLINEMODESCORING_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\modemanager\\scoring\\BrnBaseOnlineModeScoring.h"
 namespace BrnGameState
 {
-// X360 @ 0x823106F8. Finishing position recorded for active-race-car slot liRaceCarIndex. The two
-// bounds checks fire as the build had them: two SEPARATE Begin/Fire/End assert sequences (lower-bound
-// then upper-bound), each with its own baked-in message string and source line (343 / 344).
-s32 BaseOnlineModeScoring::GetPlayerPosition(s32 liRaceCarIndex)
-{
-    CGS_ASSERT_AT(liRaceCarIndex >= 0,
-        "liRaceCarIndex >= 0", CGS_ARTIST_BRNBASEONLINEMODESCORING_FILE, 343 /* ARTIST 0x82310724 */);
-    CGS_ASSERT_AT(liRaceCarIndex < KI_MAX_ACTIVE_RACE_CARS,
-        "liRaceCarIndex < BrnWorld::KI_MAX_ACTIVE_RACE_CARS", CGS_ARTIST_BRNBASEONLINEMODESCORING_FILE, 344 /* ARTIST 0x82310748 */);
 
-    return maiPlayerPositions[liRaceCarIndex];
-}
-
-// X360 @ 0x82310770. Store the finishing position liPlayerPosition for active-race-car slot
-// liRaceCarIndex. Four independent bounds asserts (the X360 build did NOT fold them into one combined
-// check -- each fires its own distinct line number 356/357/359/360); the asserts never early-return,
-// so the table write executes unconditionally even on a failed bound.
-void BaseOnlineModeScoring::SetPlayerPosition(s32 liRaceCarIndex, s32 liPlayerPosition)
-{
-    CGS_ASSERT_AT(liRaceCarIndex >= 0,
-        "liRaceCarIndex >= 0", CGS_ARTIST_BRNBASEONLINEMODESCORING_FILE, 356 /* ARTIST 0x823107A0 */);
-    CGS_ASSERT_AT(liRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-        "liRaceCarIndex < BrnWorld::KI_MAX_ACTIVE_RACE_CARS",
-            CGS_ARTIST_BRNBASEONLINEMODESCORING_FILE, 357 /* ARTIST 0x823107C4 */);
-
-    CGS_ASSERT_AT(liPlayerPosition >= 0,
-        "liPlayerPosition >= 0", CGS_ARTIST_BRNBASEONLINEMODESCORING_FILE, 359 /* ARTIST 0x823107E8 */);
-    CGS_ASSERT_AT(liPlayerPosition < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-        "liPlayerPosition < BrnWorld::KI_MAX_ACTIVE_RACE_CARS",
-            CGS_ARTIST_BRNBASEONLINEMODESCORING_FILE, 360 /* ARTIST 0x8231080C */);
-
-
-    maiPlayerPositions[liRaceCarIndex] = liPlayerPosition;
-}
 
 // X360 @ 0x82314638. Team currently assigned to active-race-car slot liRaceCarIndex (read from the
 // per-slot maePlayerTeams[] array). Virtual. Two SEPARATE bounds asserts (lower bound at .cpp line

@@ -134,3 +134,26 @@ inline f32 BurnoutSkillzData::GetSkillAccuracy(EBurnoutSkillType eSkill)
 }
 #undef CGS_ARTIST_BRNBURNOUTSKILLZDATA_H
 }
+
+
+namespace BrnGameState {
+    // ------------------------------------------------------------------------
+    // BurnoutSkillzData::Clear
+    // ------------------------------------------------------------------------
+    // Zero every skill accumulator. The console stores one f32 at a time, walking the
+    // array for E_BURNOUT_SKILL_COUNT (== 14) elements and firing the iterating enum's
+    // bounds assert each step. Expressed by name as the indexed clear over
+    // mafBurnoutSkilz, driven by the post-increment iterator so the per-step assert is
+    // preserved. (The console's calling convention hands back the array base; the home
+    // declares void Clear -- that returned pointer is a convention artifact no caller
+    // uses.)
+    inline void BurnoutSkillzData::Clear()
+    {
+        for (EBurnoutSkillType eSkill = E_BURNOUT_SKILL_START;
+             eSkill < E_BURNOUT_SKILL_COUNT;
+             eSkill++)
+        {
+            mafBurnoutSkilz[eSkill] = 0.0f;
+        }
+    }
+}

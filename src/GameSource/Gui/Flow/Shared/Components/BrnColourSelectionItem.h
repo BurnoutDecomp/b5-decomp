@@ -23,6 +23,7 @@
 // ===================================================================================
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "rw/math/vpu/types.h"                                       // rw::math::vpu::Vector4
 #include "GameSource/Gui/Flow/Shared/Components/BrnSelectable.h"     // BrnGui::Selectable (base)
 
@@ -45,4 +46,30 @@ namespace BrnGui
         const rw::math::vpu::Vector4* mpcSelectionColour2;   // +0x1C (DWARF :86)
         bool                          mbIsGradient;          // +0x20 (DWARF :88)
     };
+}
+
+#ifndef CGS_ARTIST_BRNCOLOURSELECTIONITEM_H_FILE
+#define CGS_ARTIST_BRNCOLOURSELECTIONITEM_H_FILE "..\\..\\..\\GameSource\\Gui/Flow/Shared/Components/BrnColourSelectionItem.h"   // the header-inline accessors' assert path
+#endif
+
+namespace BrnGui {
+    // @ 0x824E5500
+    // Hands back both gradient endpoint colours through the two out-pointers. Asserts each
+    // out-pointer and each stored colour pointer is non-NULL, then copies mpcSelectionColour1 /
+    // mpcSelectionColour2 out. const (reads only).
+    inline void ColourSelectionItem::GetGradient(const rw::math::vpu::Vector4** lppv4OutColour1,
+                                          const rw::math::vpu::Vector4** lppv4OutColour2) const
+    {
+        CGS_ASSERT_AT(lppv4OutColour1 != 0,
+            "lppv4OutColour1", CGS_ARTIST_BRNCOLOURSELECTIONITEM_H_FILE, 118 /* ARTIST 0x824E5530 */);   // @0x824E551C
+        CGS_ASSERT_AT(lppv4OutColour2 != 0,
+            "lppv4OutColour2", CGS_ARTIST_BRNCOLOURSELECTIONITEM_H_FILE, 119 /* ARTIST 0x824E5554 */);   // @0x824E5544
+        CGS_ASSERT_AT(mpcSelectionColour1 != 0,
+            "mpcSelectionColour1", CGS_ARTIST_BRNCOLOURSELECTIONITEM_H_FILE, 120 /* ARTIST 0x824E557C */);   // @0x824E5568
+        CGS_ASSERT_AT(mpcSelectionColour2 != 0,
+            "mpcSelectionColour2", CGS_ARTIST_BRNCOLOURSELECTIONITEM_H_FILE, 121 /* ARTIST 0x824E55A4 */);   // @0x824E5590
+
+        *lppv4OutColour1 = mpcSelectionColour1;   // stw @0x824E55BC
+        *lppv4OutColour2 = mpcSelectionColour2;   // stw @0x824E55C4
+    }
 }

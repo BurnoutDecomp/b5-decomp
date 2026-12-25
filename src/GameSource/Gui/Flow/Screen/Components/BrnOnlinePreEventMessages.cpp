@@ -32,29 +32,6 @@ namespace
     const u32 KU_STRING_NAME_LENGTH = 32;
 }
 
-void OnlinePreEventMessages::SelectScreenKeyFrameForGameMode()
-{
-    // BrnOnlinePreEventMessages.h:116..:118: each hop asserts its own result and then re-walks the chain
-    // from mpStateInterface (ARTIST 0x8241A020..0x8241A0DC reloads +0x88 for every hop); the accessors
-    // carry their own header-inline asserts (CgsGuiStateInterface.h:344, CgsGuiShared.h:201).
-    CGS_ASSERT_AT(mpStateInterface != 0, "mpStateInterface", CGS_ARTIST_FILE_BRNONLINEPREEVENTMESSAGES_H, 116);
-    CGS_ASSERT_AT(mpStateInterface->GetAccessPointers() != 0, "mpStateInterface->GetAccessPointers()", CGS_ARTIST_FILE_BRNONLINEPREEVENTMESSAGES_H, 117);
-    CGS_ASSERT_AT(mpStateInterface->GetAccessPointers()->GetGuiCache() != 0, "mpStateInterface->GetAccessPointers()->GetGuiCache()", CGS_ARTIST_FILE_BRNONLINEPREEVENTMESSAGES_H, 118);
-
-    // Guest: r11 = *(guiCache + 40536) -- the active game-mode type.
-    const s32 liGameModeType = mpStateInterface->GetAccessPointers()->GetGuiCache()->GetGameMode();
-
-    namespace GM = BrnGameState::GameStateModuleIO;
-    if (liGameModeType == GM::E_MODE_ONLINE_FUGITIVE || liGameModeType == GM::E_MODE_ONLINE_FREE_BURN
-        || liGameModeType == GM::E_MODE_ONLINE_MODE_END)   // 12 / 14 / 17: ARTIST 0x8241A198..0x8241A1AC
-    {
-        AddOutputAptViewState("apt_state", "anim1_StuntRun", false);
-    }
-    else
-    {
-        AddOutputAptViewState("apt_state", "anim1", false);
-    }
-}
 
 // Build the component, then its three text fields "string0_mc".."string2_mc" under it.
 void OnlinePreEventMessages::Construct(const char* lpacName,

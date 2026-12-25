@@ -1,6 +1,7 @@
 #pragma once
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "BrnCommonTypes.h"               // CgsID (== u64)
 #include "GameSource/BurnoutConstants.h"  // EActiveRaceCarIndex, E_ACTIVE_RACE_CAR_INDEX_COUNT (== 8)
 #include "GameShared/GameClasses/Containers/CgsBitArray.h"   // BitArray<N>
@@ -422,4 +423,26 @@ private:
     f32 mfNextDistanceToFinishMessage;   // ARTIST +592
     f32 mfWrongWayTime;                 // +0x254, cleared by Prepare 0x82366538
 };
+}
+
+#ifndef CGS_ARTIST_BRNHUDMESSAGELOGIC_H_FILE
+#define CGS_ARTIST_BRNHUDMESSAGELOGIC_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\modemanager\\Hud/BrnHUDMessageLogic.h"   // the header-inline accessors' assert path
+#endif
+
+namespace BrnGameState {
+// X360 0x8231E498. Flag that the given active-race-car has changed team this round. The
+// X360 inlines BitArray<8>::SetBit; its bounds guard fires the dynamic CgsBitArray.h:222
+// "Index: N, Number of bits: 8" StrStream assert, reduced here to the static expression
+// per the committed BrnGameStateSharedIO.cpp convention. (The X360 returns `this`; that is
+// a calling-convention artifact, dropped for this void method.)
+inline void HUDMessageLogic::OnlineTeamChange(EActiveRaceCarIndex leActiveRaceCarIndex)
+{
+    CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
+               "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_BRNHUDMESSAGELOGIC_H_FILE, 465);
+    CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+               "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_BRNHUDMESSAGELOGIC_H_FILE, 466);
+
+
+    mTeamChangedBits.SetBit(static_cast<u32>(leActiveRaceCarIndex));
+}
 }

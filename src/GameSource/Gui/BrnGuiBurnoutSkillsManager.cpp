@@ -308,28 +308,6 @@ void BurnoutSkillsManager::SetRoadRuleMode(BrnGameState::EActiveRoadRule leRoadR
     }
 }
 
-// ----------------------------------------------------------------------------
-// GetBurnoutSkillForARC  @0x8240EBB0
-//   Return the stored best score for (leSkill, leActiveRaceCar): index the per-ARC
-//   BurnoutSkillzData tally (X360 stride 56 == sizeof BurnoutSkillzData) and forward
-//   to its GetBurnoutSkill. Two leading range guards on the ARC index precede the
-//   mulli/add that forms &maSkillzData[leActiveRaceCar].
-// ----------------------------------------------------------------------------
-f32 BurnoutSkillsManager::GetBurnoutSkillForARC(
-    BrnGameState::BurnoutSkillzData::EBurnoutSkillType leSkill,
-    EActiveRaceCarIndex leActiveRaceCar) const
-{
-    CGS_ASSERT_AT(leActiveRaceCar >= E_ACTIVE_RACE_CAR_INDEX_0,
-        "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0",
-            CGS_ARTIST_BRNGUIBURNOUTSKILLSMANAGER_H_FILE, 174 /* ARTIST 0x8240EBE0 */);
-
-    CGS_ASSERT_AT(leActiveRaceCar < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-        "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT",
-            CGS_ARTIST_BRNGUIBURNOUTSKILLSMANAGER_H_FILE, 175 /* ARTIST 0x8240EC04 */);
-
-
-    return maSkillzData[leActiveRaceCar].GetBurnoutSkill(leSkill);
-}
 
 // ----------------------------------------------------------------------------
 // SetSkillsData  @0x825118F0

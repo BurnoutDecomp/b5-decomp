@@ -13,29 +13,6 @@ namespace BrnGameState
 {
 namespace GameStateModuleIO
 {
-// X360 0x82355038. Copy the player name (truncated/terminated at 32) and store the car id,
-// violation points, and rank. liTotalViolationPoints (param 6) is genuinely unused by the body.
-// The Hex-Rays (a3,a4) pair is the single 64-bit CgsID arg; restored to one store.
-void PlayerInfo::Construct(const char* lpcName,
-                           CgsID       lCarId,
-                           s32         liViolationPoints,
-                           s32         liViolationPointsToNextRank,
-                           s32         liCarUnlockedCount,
-                           s32         liTotalViolationPoints,
-                           s32         liRank)
-{
-    (void)liTotalViolationPoints;
-
-    strncpy(macName, lpcName, KI_NAME_LENGTH);
-
-    mCarId                      = lCarId;
-    miViolationPoints           = liViolationPoints;
-    miViolationPointsToNextRank = liViolationPointsToNextRank;
-    miCarUnlockedCount          = liCarUnlockedCount;
-    miRank                      = liRank;
-
-    macName[KI_NAME_LENGTH - 1] = 0;   // X360: stb r11(=0), 0x1F(r31)
-}
 
 // X360 0x82354F38. Reset the stats block to zero (miTotalRoads excepted -- see NOTE below).
 // The X360 build merges the per-array zero loops and splits boundary words across doubleword/

@@ -18,6 +18,8 @@
 #pragma once
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"                               // CGS_ASSERT
 #include "GameShared/GameClasses/Gui/Model/State/CgsGuiState.h"                  // CgsGui::State (base)
 #include "GameShared/GameClasses/Gui/Model/Resources/CgsGuiResourceModuleIO.h"   // CgsGui::sResourceTuple
@@ -161,4 +163,57 @@ namespace BrnGui
         bool                           mbPendingSnapShotRequest;                      // +12069
         s8                             miSnapShotDelayCounter;                        // +12070
     };
+}
+
+#ifndef CGS_ARTIST_BRNIMAGEGALLERY_H_FILE
+#define CGS_ARTIST_BRNIMAGEGALLERY_H_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnImageGallery.h"   // the header-inline accessors' assert path
+#endif
+
+namespace BrnGui {
+    // Register one expected apt component by name: bounds-check the 7-slot list, hash the
+    // NUL-terminated name (CgsHash over strlen bytes), append it and bump the count. The
+    // overflow text is streamed (ARTIST 0x82482C58: Append through the stream's vtable).
+    inline void ImageGalleryState::SetExpectedComponent(const char* lpacComponentName)
+    {
+        CGS_ASSERT_STREAM_AT(muNumExpectedComponents < KU_MAX_INIT_COMPONENTS_NUM,
+                             "No space for new expected component", CGS_ARTIST_BRNIMAGEGALLERY_H_FILE, 284);
+
+        // strlen (the XDK expands it to the console's while(*p++) walk) then hash the byte span.
+        // CalculateHash takes a mutable char*; the name is read-only here.
+        const u32 luHash = CgsContainers::CgsHash::CalculateHash(
+            const_cast<char*>(lpacComponentName), static_cast<s32>(std::strlen(lpacComponentName)));
+
+        mauExpectedComponentIds[muNumExpectedComponents] = luHash;
+        ++muNumExpectedComponents;
+    }
+
+    // Clear the pending expected-component list: zero the seven id slots and the count,
+    // assert the cache pointer, then drop the screen layer's watch list.
+    inline void ImageGalleryState::ClearExpectedComponent()
+    {
+        for (u32 luSlot = 0; luSlot < KU_MAX_INIT_COMPONENTS_NUM; ++luSlot)
+        {
+            mauExpectedComponentIds[luSlot] = 0;
+        }
+        muNumExpectedComponents = 0;
+
+        CGS_ASSERT_AT(mpGuiCache,
+            "mpGuiCache",
+                "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnImageGallery.h", 310 /* ARTIST 0x82482D08 */);
+
+        mpGuiCache->ClearExpectedAptComponentList(E_GUIFLOW_SCREEN);
+    }
+
+    // The currently highlighted image category (0..3): the category group's highlight
+    // cursor, range-checked.
+    inline EGuiImageCategories ImageGalleryState::GetCurrentCategory()
+    {
+        // DWARF lists no local for this member (_compile/BrnGuiOnlineScreenUnity.cpp:735): ARTIST 0x82482D40 re-reads the
+        // highlight byte at each of the two asserts and the return (lbz 0xced(r31) three times).
+        CGS_ASSERT_AT(mCategorySelectableGroup.GetHighlightedIndex() >= E_GUI_IMAGE_CATEGORIES_FIRST,
+                   "mCategorySelectableGroup.GetHighlightedIndex() >= E_GUI_IMAGE_CATEGORIES_FIRST", CGS_ARTIST_BRNIMAGEGALLERY_H_FILE, 326);
+        CGS_ASSERT_AT(mCategorySelectableGroup.GetHighlightedIndex() < E_GUI_IMAGE_CATEGORIES_COUNT,
+                   "mCategorySelectableGroup.GetHighlightedIndex() < E_GUI_IMAGE_CATEGORIES_COUNT", CGS_ARTIST_BRNIMAGEGALLERY_H_FILE, 327);
+        return static_cast<EGuiImageCategories>(mCategorySelectableGroup.GetHighlightedIndex());
+    }
 }

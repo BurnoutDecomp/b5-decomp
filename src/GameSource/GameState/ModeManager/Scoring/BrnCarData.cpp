@@ -139,52 +139,7 @@ namespace BrnGameState
         return true;
     }
 
-    // ------------------------------------------------------------------------
-    // CarData::GetRoadRulesScores  (X360 0x8231E0D0)
-    // ------------------------------------------------------------------------
-    // Copy this car's recorded high-score entry for one challenge OUT into lpEntry.
-    // Three leading guards (lpEntry non-NULL; lChallenge in [0, KI_MAX_CHALLENGES);
-    // the indexed table slot non-NULL), then ChallengeHighScoreEntry::Copy from the
-    // table slot into the caller's entry. The 0x40 bound is KI_MAX_CHALLENGES (== 64);
-    // the slot address mpaOnlineGameRoadRuleHighScores[lChallenge] is the X360
-    // `*(a1+332) + 56*a2`.
-    void CarData::GetRoadRulesScores(BrnNetwork::Road::ChallengeIndex lChallenge,
-                                     BrnStreetData::ChallengeHighScoreEntry* lpEntry) const
-    {
-        CGS_ASSERT_AT(lpEntry,
-            "lpEntry", CGS_ARTIST_FILE, 3140 /* ARTIST 0x8231E100 */);
-        CGS_ASSERT_AT(lChallenge < 0x40 && lChallenge >= 0,
-            "lChallengeIndex < BrnGameState::KI_MAX_CHALLENGES && lChallengeIndex >= 0",
-                CGS_ARTIST_FILE, 3141 /* ARTIST 0x8231E12C */);
 
-
-        BrnStreetData::ChallengeHighScoreEntry* lpChallenge =
-            &mpaOnlineGameRoadRuleHighScores[lChallenge];
-        CGS_ASSERT_AT(lpChallenge,
-            "lpChallenge", CGS_ARTIST_FILE, 3147 /* ARTIST 0x8231E15C */);
-
-        lpEntry->Copy(lpChallenge);
-    }
-
-    // ------------------------------------------------------------------------
-    // CarData::SetRoadRulesScores  (X360 0x8231E188)
-    // ------------------------------------------------------------------------
-    // Copy lpEntry INTO this car's table slot for one challenge. Two leading guards
-    // (lpEntry non-NULL; lChallenge in [0, KI_MAX_CHALLENGES)), then
-    // ChallengeHighScoreEntry::Copy from lpEntry into the indexed table slot
-    // (X360 `Copy(*(a1+332) + 56*a2, a3)` == slot.Copy(lpEntry)).
-    void CarData::SetRoadRulesScores(BrnNetwork::Road::ChallengeIndex lChallenge,
-                                     BrnStreetData::ChallengeHighScoreEntry* lpEntry)
-    {
-        CGS_ASSERT_AT(lpEntry,
-            "lpEntry", CGS_ARTIST_FILE, 3157 /* ARTIST 0x8231E1B8 */);
-        CGS_ASSERT_AT(lChallenge < 0x40 && lChallenge >= 0,
-            "lChallengeIndex < BrnGameState::KI_MAX_CHALLENGES && lChallengeIndex >= 0",
-                CGS_ARTIST_FILE, 3158 /* ARTIST 0x8231E1E4 */);
-
-
-        mpaOnlineGameRoadRuleHighScores[lChallenge].Copy(lpEntry);
-    }
 
     // ------------------------------------------------------------------------
     // CarData::ResetRoadRulesScores  (X360 0x8231E218)

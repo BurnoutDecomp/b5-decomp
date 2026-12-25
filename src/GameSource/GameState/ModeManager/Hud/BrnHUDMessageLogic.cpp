@@ -1399,21 +1399,6 @@ void HUDMessageLogic::GenerateOnlineTeamChangeMessages(
     }
 }
 
-// X360 0x8231E498. Flag that the given active-race-car has changed team this round. The
-// X360 inlines BitArray<8>::SetBit; its bounds guard fires the dynamic CgsBitArray.h:222
-// "Index: N, Number of bits: 8" StrStream assert, reduced here to the static expression
-// per the committed BrnGameStateSharedIO.cpp convention. (The X360 returns `this`; that is
-// a calling-convention artifact, dropped for this void method.)
-void HUDMessageLogic::OnlineTeamChange(EActiveRaceCarIndex leActiveRaceCarIndex)
-{
-    CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
-               "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_BRNHUDMESSAGELOGIC_FILE, 465);
-    CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-               "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_BRNHUDMESSAGELOGIC_FILE, 466);
-
-
-    mTeamChangedBits.SetBit(static_cast<u32>(leActiveRaceCarIndex));
-}
 }
 
 #undef CGS_ARTIST_FILE

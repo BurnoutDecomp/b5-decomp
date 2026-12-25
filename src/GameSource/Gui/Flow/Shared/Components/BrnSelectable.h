@@ -1,6 +1,8 @@
 #pragma once
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
 
 namespace CgsGui { struct StateInterface; }
 
@@ -67,4 +69,27 @@ namespace BrnGui
         u8  mxFlags;   // +0x0C (DWARF)
         u64 mId;       // +0x10 (DWARF)
     };
+}
+
+#ifndef CGS_ARTIST_BRNSELECTABLE_H_FILE
+#define CGS_ARTIST_BRNSELECTABLE_H_FILE "..\\..\\..\\GameSource\\Gui/Flow/Shared/Components/BrnSelectable.h"   // the header-inline accessors' assert path
+#endif
+
+namespace BrnGui {
+    // @0x824E57D0 -- set/clear the Highlighted bit (asserting a highlightable item); dirty.
+    inline bool Selectable::SetHighlighted(bool lbHighlighted)
+    {
+        if (lbHighlighted != IsHighlighted())
+        {
+            CGS_ASSERT_STREAM_AT(IsHighlightable() || !lbHighlighted,
+                "Setting unhighlightable item to highlighted!", CGS_ARTIST_BRNSELECTABLE_H_FILE, 395);
+            if (lbHighlighted)
+                SetFlag(E_FLAG_HIGHLIGHTED);
+            else
+                ClearFlag(E_FLAG_HIGHLIGHTED);
+            SetDirty();
+            return true;
+        }
+        return false;
+    }
 }

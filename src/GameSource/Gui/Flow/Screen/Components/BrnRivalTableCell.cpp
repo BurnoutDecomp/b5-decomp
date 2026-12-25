@@ -117,35 +117,7 @@ void RivalTableCell::Select()
 // so the displacements below decode as: +0(from r31) == mxFlags, +0xA4 == mbDriven,
 // +0xA6 == mbEmpty, r31-0xA(=cell+0xA8) == mCarID, r31-0xA2(=cell+0x10) == Selectable::mId.
 
-// SetEmpty: a guarded latch -- only a CHANGE writes the byte and dirties the cell.
-//   lbz mbEmpty / cmplwi <new> / beq skip / lbz mxFlags / stb <new> / ori 0x10 / stb mxFlags
-void RivalTableCell::SetEmpty(bool lbEmpty)
-{
-    if (mbEmpty != lbEmpty)
-    {
-        mbEmpty = lbEmpty;
-        SetDirty();
-    }
-}
 
-// SetCarID: un-empty the cell, push the id into BOTH the Selectable identity and the cell's
-// own mCarID, dirtying between the two stores (the console emits `ori 0x10 / stb` twice).
-void RivalTableCell::SetCarID(CgsID lCarID)
-{
-    SetEmpty(false);
 
-    SetId(lCarID);        // std -> cell + 0x10 (Selectable::mId)
-    SetDirty();
-
-    mCarID = lCarID;      // std -> cell + 0xA8
-    SetDirty();
-}
-
-// SetDriven: a bare store -- the console writes the byte with no flag update
-// (`stb r21, 0xA4(r31)` / `stb r11, 0xA4(r27)`, no surrounding ori).
-void RivalTableCell::SetDriven(bool lbDriven)
-{
-    mbDriven = lbDriven;
-}
 
 }

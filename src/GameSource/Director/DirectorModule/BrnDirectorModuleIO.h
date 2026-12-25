@@ -569,3 +569,115 @@ bool                                               IsSimPaused() const { return 
     };
 }
 }
+
+
+namespace BrnDirector { namespace DirectorIO {
+    inline void InputBuffer::SetPlayerCrashInfo(const BrnDirector::Camera::PlayerCrashInfo* lpObject)
+    {
+        // ARTIST 0x823E3E68 and 0x823E4FC4 copy the full six-word record.
+        std::memcpy(&mPlayerCrashInfo, lpObject, sizeof(mPlayerCrashInfo));
+    }
+
+    // @0x325C -- the player's boost fill fraction. BridgeWorldToDirector @0x823E3AB0 stores
+    // it inline (`stfsx` at input+0x325C) under the same write lock as its neighbours; the
+    // named entry point is ours, the field and the value are the console's.
+    inline void InputBuffer::SetPlayerBoostPercentage(f32 lfPercentage)
+    {
+        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
+        mfPlayerBoostPercentage = lfPercentage;
+    }
+
+    inline void InputBuffer::SetStartNewProfileIntro()
+    {
+        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
+        mbStartNewProfileIntro = true;
+    }
+
+    inline void InputBuffer::SetStartGameIntroFlyby()
+    {
+        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
+        mbStartGameIntroFlyby = true;
+    }
+
+    inline void InputBuffer::SetStopGameIntroFlyby()
+    {
+        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
+        mbStopGameIntroFlyby = true;
+    }
+
+    // X360 case 303 sets the flag, reads the payload word, sets the flag AGAIN and then stores
+    // the rank -- the duplicated store is the compiler's, not a second observable.
+    inline void InputBuffer::SetRankUp(s32 liNewRank)
+    {
+        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
+        mbRankUpThisFrame = true;
+        miRankUpNewRank   = liNewRank;
+    }
+
+    inline void InputBuffer::SetCameraType(s32 liCameraType)
+    {
+        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
+        miCameraType = liCameraType;
+    }
+
+    inline void InputBuffer::SetEndOfCarSelect()
+    {
+        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
+        mbEndOfCarSelect = true;
+    }
+
+    inline void InputBuffer::SetDirectorProfileData(s32 liData)
+    {
+        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
+        mbHasNewDirectorProfileData = true;
+        miDirectorProfileData       = liData;
+    }
+
+    inline void InputBuffer::SetCarSelectionChangedThisFrame()
+    {
+        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
+        mbCarSelectionChangedThisFrame = true;
+    }
+
+    inline void InputBuffer::SetCarSelectTickerClosedThisFrame()
+    {
+        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
+        mbCarSelectTickerClosedThisFrame = true;
+    }
+
+    inline void InputBuffer::SetLeftOnlinePostEvent()
+    {
+        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
+        mbLeftOnlinePostEvent = true;
+    }
+
+    inline void InputBuffer::SetEnteredOnlinePostEvent()
+    {
+        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
+        mbEnteredOnlinePostEvent = true;
+    }
+
+    inline void InputBuffer::SetFinishedOnlineEventLoading()
+    {
+        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
+        mbFinishedOnlineEventLoading = true;
+    }
+
+    inline void InputBuffer::SetStartedOnlineEventLoading()
+    {
+        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
+        mbStartedOnlineEventLoading = true;
+    }
+
+    inline void InputBuffer::SetStarting100PercentSequence()
+    {
+        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
+        mbStarting100PercentSequence = true;
+    }
+
+    inline void InputBuffer::SetFinished100PercentSequence()
+    {
+        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
+        mbFinished100PercentSequence = true;
+    }
+}}

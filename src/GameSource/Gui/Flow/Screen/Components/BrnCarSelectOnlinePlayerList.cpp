@@ -53,20 +53,6 @@ namespace BrnGui
         CGS_ASSERT_AT(mpVehicleList != 0, "mpVehicleList != NULL", CGS_ARTIST_FILE, 62);   // cpp:62
     }
 
-    // @ 0x82482950
-    // Range-checks the row index (X360: signed cmpwi index,0 / cmpwi index,8 -- the assert
-    // fires when index < 0 or index >= 8; the Hex-Rays "a2 >= 8" unsigned compare was a
-    // misread of the two signed compares) then returns the row's visible flag. The original
-    // streamed an "Invalid player index" message into the assert buffer; CGS_ASSERT carries
-    // the plain condition.
-    bool CarSelectOnlinePlayerList::IsShowing(s32 liPlayerIndex) const
-    {
-        CGS_ASSERT_STREAM_AT(liPlayerIndex >= 0 && liPlayerIndex < KI_MAX_PLAYERS,
-                   "Invalid player index : " << liPlayerIndex << "\n",
-                   CGS_ARTIST_CARSELECTONLINEPLAYERLIST_H_FILE, 118);        // @0x82482968/0x82482970
-
-        return maPlayerRows[liPlayerIndex].IsVisible();
-    }
 
     // ---------------------------------------------------------------------------------
     // The five bank-level row drivers, RECONSTRUCTED 2026-08-03. They were declared in the

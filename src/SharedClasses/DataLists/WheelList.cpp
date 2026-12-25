@@ -118,12 +118,6 @@ u32 WheelListResource::GetNumWheels() const
     return muNumWheels;
 }
 
-// WheelList::GetWheelCount @ WheelList.h:79 (inlined on the console; the count word at
-// +0x1000 that GetWheelData/FindWheelIndexFromName bound their loops with).
-s32 WheelList::GetWheelCount() const
-{
-    return miCount;
-}
 
 // WheelList::FindWheelIndexFromName @ 0x822CD4D8
 // Linear scan of all registered wheels; return the index of the first whose name

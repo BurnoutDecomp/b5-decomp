@@ -127,3 +127,62 @@ namespace CgsGui
     const rw::math::vpu::Matrix44& GetNormalisedToRendererTransform();   // DWARF CgsGuiShared.cpp:111
 }
 
+#ifndef CGS_ARTIST_CGSGUISHARED_H_FILE
+#define CGS_ARTIST_CGSGUISHARED_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Gui/CgsGuiShared.h"   // the header-inline accessors' assert path
+#endif
+
+namespace CgsGui {
+    // Header-inline access-pointer setters in the original build.  GuiModule::Construct
+    // calls both before either the HUD or overlay flow can enter its first state.
+    inline void GuiAccessPointers::SetFlaptManager(BrnFlapt::FlaptManager* lpFlaptManager)
+    {
+        mpFlaptManager = lpFlaptManager;
+    }
+
+    inline void GuiAccessPointers::SetGuiCache(BrnGui::GuiCache* lpGuiCache)
+    {
+        // ARTIST82518CB0..CE4: assert and continue to the store.
+        if (lpGuiCache == 0)
+        {
+            CgsDev::Assert::BeginAssert();
+            CgsDev::Assert::FireAssert("lpGuiCache", CGS_ASSERT_LOCATION(CGS_ARTIST_CGSGUISHARED_H_FILE, 209));
+            CgsDev::Assert::EndAssert();
+        }
+        mpGuiCache = lpGuiCache;
+    }
+
+    // ARTIST82518CE0..D24 inlines the original serialiser setter. Its
+    // source name is inferred from the adjacent SetGuiCache/receiver pattern.
+    inline void GuiAccessPointers::SetSerialiser(BrnReplays::GuiModuleSerialiser* lpSerialiser)
+    {
+        if (lpSerialiser == 0)
+        {
+            CgsDev::Assert::BeginAssert();
+            CgsDev::Assert::FireAssert("lpSerialiser", CGS_ASSERT_LOCATION(CGS_ARTIST_CGSGUISHARED_H_FILE, 224));
+            CgsDev::Assert::EndAssert();
+        }
+        mpSerialiser = lpSerialiser;
+    }
+
+    // DecFIGS CgsGuiShared.h:106; ARTIST82518CE8 binds the contained
+    // receiver queue. This store has no null assertion.
+    inline void GuiAccessPointers::SetGDMReceiverQueue(GuiEventReceiverQueue* lpReceiverQueue)
+    {
+        mpGDMReceiverQueue = lpReceiverQueue;
+    }
+
+    // Null every shared-resource pointer; the owners install each one as its
+    // subsystem comes up (mpAptAux from the Apt bring-up, the flapt/cache/queue
+    // pointers from their modules).
+    inline void GuiAccessPointers::Construct()
+    {
+        mpAptAux           = 0;
+        mpLanguageManager  = 0;
+        mpFlaptFile        = 0;
+        mpFlaptManager     = 0;
+        mpGuiCache         = 0;
+        mpSerialiser       = 0;
+        mpGDMInput         = 0;
+        mpGDMReceiverQueue = 0;
+    }
+}

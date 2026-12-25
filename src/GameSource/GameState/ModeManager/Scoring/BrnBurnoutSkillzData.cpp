@@ -30,25 +30,6 @@ namespace BrnGameState
     // BurnoutSkillzData::operator++ (postfix, iterates EBurnoutSkillType) is header-inline (the home header,
     // DWARF h:107 with its assert on line 109): Clear's walk below inlines it.
 
-    // ------------------------------------------------------------------------
-    // BurnoutSkillzData::Clear
-    // ------------------------------------------------------------------------
-    // Zero every skill accumulator. The console stores one f32 at a time, walking the
-    // array for E_BURNOUT_SKILL_COUNT (== 14) elements and firing the iterating enum's
-    // bounds assert each step. Expressed by name as the indexed clear over
-    // mafBurnoutSkilz, driven by the post-increment iterator so the per-step assert is
-    // preserved. (The console's calling convention hands back the array base; the home
-    // declares void Clear -- that returned pointer is a convention artifact no caller
-    // uses.)
-    void BurnoutSkillzData::Clear()
-    {
-        for (EBurnoutSkillType eSkill = E_BURNOUT_SKILL_START;
-             eSkill < E_BURNOUT_SKILL_COUNT;
-             eSkill++)
-        {
-            mafBurnoutSkilz[eSkill] = 0.0f;
-        }
-    }
 
 }
 

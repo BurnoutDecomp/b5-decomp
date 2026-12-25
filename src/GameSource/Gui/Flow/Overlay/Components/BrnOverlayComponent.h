@@ -2,6 +2,7 @@
 #define BRN_OVERLAY_COMPONENT_H
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameSource/Gui/Flow/Shared/FlaptComponents/BrnGuiFlaptComponent.h"  // BrnGui::BrnFlaptComponent (base)
 #include "GameSource/Gui/Flapt/BrnFlaptMovieClipRef.h"                        // BrnFlapt::MovieClipRef (embedded)
 #include "GameShared/GameClasses/Core/CgsAssert.h"                            // CGS_ASSERT (RunOverlay)
@@ -82,6 +83,24 @@ namespace BrnGui
         BrnFlapt::MovieClipRef mTransitionMovieClipRef;   // +0x0C
         bool                   mbTransitionComplete;       // +0x14
     };
+}
+
+
+namespace BrnGui {
+// @ 0x824B1498
+inline void OverlayComponent::RunOverlay(const char* lpcOverlayFlashId, const char* lpcFrameLabel)
+{
+    // Non-gating tripwire (h:115): the popup family must have filled in its flash id.
+    CGS_ASSERT_AT(NULL != lpcOverlayFlashId, "NULL != lpcOverlayFlashId", "..\\..\\..\\GameSource\\Gui/Flow/Overlay/Components/BrnOverlayComponent.h", 115 /* ARTIST 0x824B14D0 */);
+
+    mAptRef.GotoAndPlayLabel(lpcOverlayFlashId);
+
+    // The frame the label landed on carries the popup's single-overlay child; adopt it
+    // as the transition clip and run the phase label on it.
+    mTransitionMovieClipRef =
+        mAptRef.FindChildMovieClipOnFrame("singleOverlay_mc");
+    mTransitionMovieClipRef.GotoAndPlayLabel(lpcFrameLabel);
+}
 }
 
 #endif // BRN_OVERLAY_COMPONENT_H

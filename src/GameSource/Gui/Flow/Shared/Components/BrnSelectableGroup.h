@@ -41,6 +41,7 @@
 // ===================================================================================
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"   // CGS_ASSERT_STREAM_AT (GetSelectable, h:248)
 #include "GameShared/GameClasses/Gui/Model/State/CgsGuiComponent.h"  // CgsGui::GuiComponent (second base)
@@ -149,4 +150,26 @@ namespace BrnGui
         // @ 0x824E21B8 -- mutable access also marks the group dirty.
         Selectable* GetHighlighted();
     };
+}
+
+
+namespace BrnGui {
+    // ARTIST 0x8240FD60 checks both bounds and leaves the group's flags alone.
+    inline const Selectable* SelectableGroup::GetHighlighted() const
+    {
+        CGS_ASSERT_STREAM_AT(miHighlightedIndex >= 0 && miHighlightedIndex < KI_MAX_SELECTABLES,
+            "No highlighted index to get",
+                                         "..\\..\\..\\GameSource\\Gui/Flow/Shared/Components/BrnSelectableGroup.h", 298);
+        return maSelectables[miHighlightedIndex];
+    }
+
+    // ARTIST 0x824E21B8 validates the same cursor before marking the group dirty.
+    inline Selectable* SelectableGroup::GetHighlighted()
+    {
+        CGS_ASSERT_STREAM_AT(miHighlightedIndex >= 0 && miHighlightedIndex < KI_MAX_SELECTABLES,
+            "No highlighted index to get",
+                                         "..\\..\\..\\GameSource\\Gui/Flow/Shared/Components/BrnSelectableGroup.h", 281);
+        SetDirty();
+        return maSelectables[miHighlightedIndex];
+    }
 }

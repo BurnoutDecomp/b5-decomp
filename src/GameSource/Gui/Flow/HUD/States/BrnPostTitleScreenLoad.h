@@ -49,3 +49,15 @@ namespace BrnGui
         bool      mbVideoFinished;   // BrnPostTitleScreenLoad.h:88
     };
 }
+
+
+namespace BrnGui {
+    inline void PostTitleScreenLoad::GetResourcesToLoad(const CgsGui::sResourceTuple** /*lppResourceTuples*/,
+                                                 u32* /*lpuNumberOfResources*/) const
+    {
+        CGS_FAIL_AT(
+            "Should not get here",
+                "..\\..\\..\\GameSource\\Gui/Flow/HUD/States/BrnPostTitleScreenLoad.h", 63 /* ARTIST 0x825080C4 */);
+
+    }
+}

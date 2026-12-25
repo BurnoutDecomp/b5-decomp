@@ -63,6 +63,8 @@
 // ===================================================================================
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include "BrnCommonTypes.h"                                        // typedef u64 CgsID
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"                    // BrnGui::GuiFlow (E_GUIFLOW_*); pulls BrnStreetData::ScoreType
 #include "GameSource/Gui/Flow/Screen/Components/BrnEventPanel.h"   // embedded EventPanel + EEventType
@@ -435,4 +437,43 @@ namespace BrnGui
         static const BrnGui::EventPanel::EEventType K_DEFAULT_EVENTMODE;   // DWARF BrnCrashNavPanel.cpp:63
         static const BrnStreetData::ScoreType K_DEFAULT_RR_SCORETYPE;   // DWARF BrnCrashNavPanel.cpp:64
     };
+}
+
+#ifndef CGS_ARTIST_BRNCRASHNAVPANEL_H_FILE
+#define CGS_ARTIST_BRNCRASHNAVPANEL_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gui\\flow\\screen\\components\\BrnCrashNavPanel.h"   // the header-inline accessors' assert path
+#endif
+#ifndef CGS_ARTIST_BRNCRASHNAVPANEL_H_FILE_RELATIVE
+#define CGS_ARTIST_BRNCRASHNAVPANEL_H_FILE_RELATIVE "..\\..\\..\\GameSource\\Gui/Flow/Screen/Components/BrnCrashNavPanel.h"   // the header-inline accessors' assert path
+#endif
+
+namespace BrnGui {
+    // @ 0x824BAE58
+    inline BrnProgression::RaceEventData::EModeType CrashNavPanel::GetPanelActiveGameModeType()
+    {
+        CGS_ASSERT_STREAM_AT(mePanelType == E_PANEL_EVENT,
+                   "Cannot get active game mode type if not showing events",
+                   CGS_ARTIST_BRNCRASHNAVPANEL_H_FILE_RELATIVE, 332);   // @0x824BAE58 (beq on +0x90==0)
+
+        return mEventPanel.GetCurrentProgressionGameMode();
+    }
+
+    // @ 0x824185C8
+    inline s32 CrashNavPanel::GetPanelActiveRoadRuleType() const
+    {
+        CGS_ASSERT_STREAM_AT(mePanelType == E_PANEL_ROADSIGN, "Cannot get active road rules type if not showing road rules", CGS_ARTIST_BRNCRASHNAVPANEL_H_FILE, 349);
+   // @0x824185C8 (beq on +0x90==2)
+
+        // Inlined RoadPanel::GetCurrentRule() -- a bare `lwz` at mRoadPanel +0xD9C.
+        return mRoadPanel.GetCurrentRule();
+    }
+
+    // @ 0x82418668
+    inline s32 CrashNavPanel::GetRoadPanelScoreMode() const
+    {
+        CGS_ASSERT_STREAM_AT(mePanelType == E_PANEL_ROADSIGN, "Cannot get active road rules scoring mode if not showing road rules", CGS_ARTIST_BRNCRASHNAVPANEL_H_FILE, 366);
+   // @0x82418668 (beq on +0x90==2)
+
+        // Inlined RoadPanel::GetScoringMode() -- a bare `lwz` at mRoadPanel +0xDA0.
+        return mRoadPanel.GetScoringMode();
+    }
 }

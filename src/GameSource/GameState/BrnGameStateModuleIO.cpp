@@ -90,123 +90,19 @@ void PreWorldInputBuffer::Destruct()
     CgsModule::IOBuffer::Destruct();
 }
 
-// X360 0x823632F8 - read-lock accessor for the controller input (this+0x34).
-const ControllerInput* PreWorldInputBuffer::GetControllerInput() const
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 377);
-    return &mControllerInput;
-}
 
-// X360 0x8231CE28 - read-lock accessor for the timer-status payload (this+0x04).
-const TimerStatusInterface* PreWorldInputBuffer::GetTimerStatusInterface() const
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNGAMESTATEMODULEIO_FILE, 133);
-    return &mTimerStatusInterface;
-}
 
-// Write-lock setter copying the timer-status interface (this+0x04); the console inlines
-// TimerStatusInterface::operator= as the field-by-field copy of both blocks.
-void PreWorldInputBuffer::SetTimerStatusInterface(const TimerStatusInterface* lpSource)
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 135);
-    mTimerStatusInterface = *lpSource;
-}
 
-// X360 0x823C9550 - write-lock setter copying an InGamePlayerStatusInterface into this+0x2CC8.
-// Forwards to the committed BrnNetwork InGamePlayerStatusInterface::operator= (X360 0x8236B020).
-void PreWorldInputBuffer::SetPlayerStatusInterface(
-        const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusInterface* lpSource)
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 147);
-    mPlayerStatusInterface = *lpSource;
-}
 
-// X360 0x823C53D0 - write-lock setter copying a PlayerResultsInterface into this+0x36B8.
-// Forwards to the committed BrnNetwork PlayerResultsInterface::operator= (X360 0x823B8F68).
-void PreWorldInputBuffer::SetNetworkPlayerResultsInterface(const NetworkPlayerResultsInterface* lpSource)
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 150);
-    mNetworkPlayerResultsInterface = *lpSource;
-}
 
-// X360 0x8231CD80 - read-lock accessor for the buffered game-event queue (this+0x4C).
-const GameEventQueue* PreWorldInputBuffer::GetGameEventQueue() const
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNGAMESTATEMODULEIO_FILE, 130);
-    // [gateui] `&member`, not a reinterpret_cast over a u8 seat -- the seat is the real type now.
-    return &mGameEventQueue;
-}
 
-// X360 0x823B8C60 - write-lock (mutable) accessor for the game-event queue (this+0x4C).
-GameEventQueue* PreWorldInputBuffer::GetGameEventQueue()
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 131);
-    return &mGameEventQueue;
-}
 
-// X360 0x823B8E18 - write-lock accessor for the takedown-event input queue (this+0x660).
-TakedownEventInputQueueType* PreWorldInputBuffer::GetTakedownEventInputQueue()
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 138);
-    return &mTakedownEventInputQueue;
-}
 
-// X360 0x82362778 - read-lock accessor for the takedown-event input queue (this+0x660).
-const TakedownEventInputQueueType* PreWorldInputBuffer::GetTakedownEventInputQueue() const
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 137);
-    return &mTakedownEventInputQueue;
-}
 
-// X360 0x8231D020 - read-lock accessor for the network player-results interface (this+0x36B8).
-const NetworkPlayerResultsInterface* PreWorldInputBuffer::GetNetworkPlayerResultsInterface() const
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNGAMESTATEMODULEIO_FILE, 149);
-    return &mNetworkPlayerResultsInterface;
-}
 
-// X360 0x8231CED0 - read-lock accessor for the network-to-game-state input interface (this+0x7B0).
-const NetworkToGameStateInterface* PreWorldInputBuffer::GetNetworkToGameStateInterface() const
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNGAMESTATEMODULEIO_FILE, 140);
-    return &mNetworkToGameStateInterface;
-}
 
-// X360 0x8231CF78 - read-lock accessor for the embedded in-game player-status interface
-// (this+0x2CC8). The console body is the plain read-locked &member shape, decompiled whole:
-//     if ( ((*a1 >> 4) & 1) == 0 )                       // the read-lock bit every getter here tests
-//         ... FireAssert("Not locked for reading\n",
-//                        "..\\..\\..\\GameSource\\GameState/BrnGameStateModuleIO.h", 146);
-//     return a1 + 11464;                                 // 11464 == 0x2CC8
-// 0x2CC8 is the console seat of mPlayerStatusInterface, so the return is &member, not a
-// reinterpret_cast over a byte seat. Assert line 146 matches the declaration's recorded line.
-// Consumers: BrnMugshotManager.cpp:218 and BrnModeManager_WorldTick.cpp:165.
-const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusInterface*
-PreWorldInputBuffer::GetPlayerStatusInterface() const
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNGAMESTATEMODULEIO_FILE, 146);
-    return &mPlayerStatusInterface;
-}
 
-// Read-lock accessor for the controller-to-game-state interface (console this+0x2BE8, assert
-// line 143 of the header). The export names it GameStateModule::GetControllerToGameStateInterface;
-// every call site passes the PreWorldInputBuffer and its asserts read
-// "lpPreWorldInputBuffer->GetControllerToGameStateInterface()".
-const ControllerToGameStateInterface* PreWorldInputBuffer::GetControllerToGameStateInterface() const
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(),
-        "Not locked for reading\n",
-        CGS_ARTIST_FILE, 143);
-    return &mControllerToGameStateInterface;
-}
 
-// ARTIST 823B8EC0..823B8F60, original BrnGameStateModuleIO.h:144.
-// The assertion continues to the same canonical interface on failure.
-ControllerToGameStateInterface* PreWorldInputBuffer::GetControllerToGameStateInterface()
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 144);
-    return &mControllerToGameStateInterface;
-}
 
 // =====================  PostWorldInputBuffer  =====================
 
@@ -260,144 +156,23 @@ void PostWorldInputBuffer::Destruct()
     CgsModule::IOBuffer::Destruct();
 }
 
-// X360 0x8231D218 - read-lock accessor for the vehicle output interface (this+0x220).
-const VehicleOutputInterface* PostWorldInputBuffer::GetVehicleOutputInterface() const
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNGAMESTATEMODULEIO_FILE, 201);
-    return &mVehicleOutputInterface;
-}
 
-// X360 0x823B9300 - write-lock accessor for the vehicle output interface (this+0x220).
-VehicleOutputInterface* PostWorldInputBuffer::GetVehicleOutputInterface()
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 202);
-    return &mVehicleOutputInterface;
-}
 
-// X360 0x8231D0C8 - read-lock accessor for the game-event queue (this+0xA4B0).
-const GameEventQueue* PostWorldInputBuffer::GetGameEventQueue() const
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNGAMESTATEMODULEIO_FILE, 195);
-    // [gateui] `&member`, not a reinterpret_cast over a u8 seat -- the seat is the real type now.
-    // This is the queue owner `bridge`'s BridgeWorldToGameState @0x823E5368 Appends the world's
-    // per-frame game events into, and the one GameStateModule::PostWorldUpdate @0x8238F358 drains
-    // into the module's carry queue.
-    return &mGameEventQueue;
-}
 
-// X360 0x823B91B0 - write-lock accessor for the game-event queue (this+0xA4B0).
-GameEventQueue* PostWorldInputBuffer::GetGameEventQueue()
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 196);
-    return &mGameEventQueue;
-}
 
-// X360 0x8231D2C0 - read-lock accessor for the active-race-car output interface (this+0x7250).
-const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface*
-PostWorldInputBuffer::GetActiveRaceCarOutputInterface() const
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNGAMESTATEMODULEIO_FILE, 210);
-    return &mActiveRaceCarOutputInterface;
-}
 
-// Write-lock twin, assert line 211.
-PostWorldInputBuffer::RCEntityActiveRaceCarOutputInterface* PostWorldInputBuffer::GetActiveRaceCarOutputInterface()
-{
-    // ARTIST 0x823B94F8 (an unnamed export; called by BridgeWorldToGameState at 0x823E5400): the
-    // streamed write-lock assert on line 211 (`li r5,0xd3`), file string 0x8202D918.
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 211);
-    return &mActiveRaceCarOutputInterface;
-}
 
-// X360 0x8231D410 - read-lock accessor for the AI-car output interface (this+0xAAC0).
-const AICarOutputInterface* PostWorldInputBuffer::GetAICarOutputInterface() const
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNGAMESTATEMODULEIO_FILE, 216);
-    return &mAICarOutputInterface;
-}
 
-// X360 0x823B9648 - write-lock (mutable) accessor for the AI-car output interface (this+0xAAC0).
-// Non-const twin of GetAICarOutputInterface() const.
-AICarOutputInterface* PostWorldInputBuffer::GetAICarOutputInterface()
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 217);
-    return &mAICarOutputInterface;
-}
 
-// Write lock, assert line 220: the source is appended onto the traffic-type response queue
-// (+0xBFA8) with the queue's own Append.
-void PostWorldInputBuffer::AppendTrafficTypeResponseQueue(const TrafficTypeResponseQueue* lpQueue)
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 220);
-    mTrafficTypeResponseQueue.Append(*lpQueue);
-}
 
-// Read lock, assert line 219 (+0xBFA8). ARTIST 0x82362AD8 (an unnamed export: its only difference from this body is the name).
-const PostWorldInputBuffer::TrafficTypeResponseQueue* PostWorldInputBuffer::GetTrafficTypeResponseQueue() const
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 219);
-    return &mTrafficTypeResponseQueue;
-}
 
-// X360 0x8231D170 - read-lock accessor for the race-car crash-event queue (this+0x10).
-const RaceCarCrashEventQueue* PostWorldInputBuffer::GetRaceCarCrashEventQueue() const
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNGAMESTATEMODULEIO_FILE, 198);
-    return &mRaceCarCrashEventQueue;
-}
 
-// Write-lock twin, assert line 199 (+0x10). ARTIST 0x823B9258 (an unnamed export).
-RaceCarCrashEventQueue* PostWorldInputBuffer::GetRaceCarCrashEventQueue()
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 199);
-    return &mRaceCarCrashEventQueue;
-}
 
-// X360 0x82362A30 - read-lock accessor for the trigger-entity-module output interface (this+0x6E34).
-const TriggerEntityModuleOutputInterface* PostWorldInputBuffer::GetTriggerEntityOutputInterface() const
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 207);
-    return &mTriggerEntityOutputInterface;
-}
 
-// X360 0x823B9450 - write-lock (mutable) twin accessor for the trigger-entity-module output
-// interface (this+0x6E34).
-TriggerEntityModuleOutputInterface* PostWorldInputBuffer::GetTriggerEntityOutputInterface()
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 208);
-    return &mTriggerEntityOutputInterface;
-}
 
-// Read lock, assert line 204: the contact-spy handle (+0x6E30). ARTIST 0x82362988 (an unnamed export).
-const PostWorldInputBuffer::ContactSpyInterface* PostWorldInputBuffer::GetContactSpyInterface() const
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 204);
-    return &mContactSpyInterface;
-}
 
-// Write lock, assert line 205. ARTIST 0x823B93A8 (an unnamed export).
-PostWorldInputBuffer::ContactSpyInterface* PostWorldInputBuffer::GetContactSpyInterface()
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 205);
-    return &mContactSpyInterface;
-}
 
-// Read lock, assert line 213: the global race-car output interface (+0x9B40).
-// X360 0x8231D368 (streamed read-lock assert at BrnGameStateModuleIO.h:213).
-const PostWorldInputBuffer::RCEntityGlobalRaceCarOutputInterface* PostWorldInputBuffer::GetGlobalRaceCarOutputInterface() const
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNGAMESTATEMODULEIO_FILE, 213);
-    return &mGlobalRaceCarOutputInterface;
-}
 
-// Write lock, assert line 214.
-PostWorldInputBuffer::RCEntityGlobalRaceCarOutputInterface* PostWorldInputBuffer::GetGlobalRaceCarOutputInterface()
-{
-    // ARTIST 0x823B95A0 (unnamed; called at 0x823E5420): streamed write-lock assert, line 214
-    // (`li r5,0xd6`), file string 0x8202D918.
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 214);
-    return &mGlobalRaceCarOutputInterface;
-}
 
 // =====================  OutputBuffer (GameStateModuleIO TU)  =====================
 
@@ -592,42 +367,10 @@ void OutputBuffer::Destruct()
     CgsModule::IOBuffer::Destruct();
 }
 
-// X360 0x8231D4B8 - write-lock accessor for the game-action queue (this+0x04).
-GameActionQueue* OutputBuffer::GetGameActionQueue()
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNGAMESTATEMODULEIO_FILE, 266);
-    return reinterpret_cast<GameActionQueue*>(&mGameActionQueueStorage);
-}
 
-// X360 0x823B96F0 (exported unnamed as sub_823B96F0) - read-lock accessor for the game-action
-// queue (this+0x04); assert __FILE__/__LINE__ = BrnGameStateModuleIO.h:265.
-const GameActionQueue* OutputBuffer::GetGameActionQueue() const
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 265);
-    return reinterpret_cast<const GameActionQueue*>(&mGameActionQueueStorage);
-}
 
-// X360 0x823B9840 (exported unnamed as sub_823B9840) - read-lock accessor for the takedown-event
-// output queue (this+0x4040); assert __FILE__/__LINE__ = BrnGameStateModuleIO.h:271.
-const TakedownEventOutputQueueType* OutputBuffer::GetTakedownEventOutputQueue() const
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 271);
-    return &mTakedownEventOutputQueue;
-}
 
-// X360 0x823B9798 - read-lock accessor for the resource-request interface (this+0x3414).
-const ResourceRequestInterface* OutputBuffer::GetResourceRequestInterface() const
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 268);
-    return reinterpret_cast<const ResourceRequestInterface*>(&mResourceRequestInterfaceStorage);
-}
 
-// X360 0x82362B80 - write-lock accessor for the takedown-event output queue (this+0x4040).
-TakedownEventOutputQueueType* OutputBuffer::GetTakedownEventOutputQueue()
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 272);
-    return &mTakedownEventOutputQueue;
-}
 
 // X360 0x8231D4B8 - the SAME console accessor as GetGameActionQueue() above, reached under its
 // concrete return type. [challenge-manager mount 2026-09-07]
@@ -647,34 +390,7 @@ CgsModule::VariableEventQueue<13312, 16>* OutputBuffer::GetGuiOutputQueue()
     return reinterpret_cast<CgsModule::VariableEventQueue<13312, 16>*>(&mGameActionQueueStorage);
 }
 
-// X360 0x8231D800 (exported unnamed as sub_8231D800) - write-lock accessor for the
-// GameState->Network interface (this+0x4190 == 16784). [challenge-manager mount 2026-09-07]
-//
-// RECOVERED IDENTITY, the same route GetGameActionQueue() const / GetTriggerQueryInputInterface()
-// const were recovered by: the body is the "Not locked for writing\n" assert with
-// __FILE__/__LINE__ = BrnGameStateModuleIO.h:290 followed by `addi r3, r28, 0x4190` and nothing
-// else. Its caller ChallengeManager::WriteDataToOutput @0x82346CE8 supplies the NAME -- the very
-// next assert string is "lpOutput->GetGameStateToNetworkInterface()" (BrnChallengeManager.cpp:0x6FB)
-// on that call's own result -- and OutputBuffer::Construct's console list supplies the type
-// (`GameStateToNetworkInterface::Clear(this + 16784)`).
-//
-// The member is HOST-width (544), not the console's 540-byte span -- see the note on the
-// member in the header; OutputBuffer::_AssertLayout pins it.
-BrnNetwork::BrnNetworkModuleIO::GameStateToNetworkInterface* OutputBuffer::GetGameStateToNetworkInterface()
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNGAMESTATEMODULEIO_FILE, 290);
-    return &mGameStateToNetworkInterface;
-}
 
-// Read-lock twin of the accessor above (exported unnamed): the
-// "Not locked for reading\n" assert with __LINE__ 289 (the write-side one is 290), then
-// `addi r3, r28, 0x4190`. BridgeGameStateToNetwork calls it on the read-locked game-state output.
-// ARTIST 0x823B9C30 (an unnamed export): the streamed read-lock assert on line 289 with the absolute path.
-const BrnNetwork::BrnNetworkModuleIO::GameStateToNetworkInterface* OutputBuffer::GetGameStateToNetworkInterface() const
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 289);
-    return &mGameStateToNetworkInterface;
-}
 
 // X360 0x8231D8A8 - write-lock accessor for the game-state-to-GUI interface (this+0x4450).
 GameStateToGuiInterface* OutputBuffer::GetGameStateToGuiInterface()
@@ -691,74 +407,16 @@ const GameStateToGuiInterface* OutputBuffer::GetGameStateToGuiInterface() const
     return &mGameStateToGuiInterface;
 }
 
-// X360 0x823630F0 - write-lock accessor for the race-car race-distance interface (this+0x2A48C).
-RaceCarRaceDistanceInterface* OutputBuffer::GetRaceCarRaceDistanceInterface()
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 311);
-    return reinterpret_cast<RaceCarRaceDistanceInterface*>(&mRaceCarRaceDistanceInterfaceStorage);
-}
 
-// X360 0x823B9CD8 (exported unnamed as sub_823B9CD8) - read-lock accessor for the game-state-to-controller output
-// interface (this+0x43AC); the assert's __FILE__/__LINE__ is BrnGameStateModuleIO.h:292 (DWARF h:418).
-const GameStateToControllerInterface* OutputBuffer::GetGameStateToControllerInterface() const
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 292);
-    return &mGameStateToControllerInterface;
-}
 
-// X360 0x82362D78 (exported as the truncated name BrnGameState::GameStateModuleIO) - the write-lock twin, assert
-// line 293 (DWARF h:421). ARTIST keeps it out of line: GameStateInviteManager::Update calls it twice.
-GameStateToControllerInterface* OutputBuffer::GetGameStateToControllerInterface()
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 293);
-    return &mGameStateToControllerInterface;
-}
 
-// X360 0x823B9AE0 - read-lock accessor for the trigger-management input interface (this+0x9050).
-const TriggerManagementInputInterface* OutputBuffer::GetTriggerManagementInputInterface() const
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 283);
-    return &mTriggerManagementInputInterface;
-}
 
-// X360 0x8231D758 - write-lock (mutable) twin accessor for the trigger-management input interface
-// (this+0x9050).
-TriggerManagementInputInterface* OutputBuffer::GetTriggerManagementInputInterface()
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNGAMESTATEMODULEIO_FILE, 284);
-    return &mTriggerManagementInputInterface;
-}
 
 // ---- BridgeGameStateToWorld (X360 0x823E1890) read side -------------------------------------
 // The four sources that bridge reads off this buffer, in the order it reads them.
 
-// X360 0x823B9B88 (exported unnamed as sub_823B9B88) - read-lock accessor for the trigger-query
-// input interface (this+169068); assert __FILE__/__LINE__ = BrnGameStateModuleIO.h:279.
-// RECOVERED IDENTITY, same route as GetGameActionQueue() const: the exports carry it unnamed, and
-// the member it returns is pinned by the return offset (169068 == 36944 + 132124, i.e. exactly
-// past the trigger-management interface) plus the console's own Construct call
-// `VariableEventQueue<4096,16>::Construct(this + 169068)`.
-// ARTIST 0x82362CD0, mutable twin (write-lock checked, streamed assert on line 287).
-TriggerQueryInputInterface* OutputBuffer::GetTriggerQueryInputInterface()
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 287);
-    return &mTriggerQueryInputInterface;
-}
 
-// ARTIST 0x823B9B88 (read lock, streamed assert on line 286).
-const TriggerQueryInputInterface* OutputBuffer::GetTriggerQueryInputInterface() const
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 286);
-    return &mTriggerQueryInputInterface;
-}
 
-// X360 0x823BA038 (exported unnamed as sub_823BA038) - read-lock accessor for the race-car
-// race-distance interface (this+173196); const twin of the 0x823630F0 write-side accessor.
-const RaceCarRaceDistanceInterface* OutputBuffer::GetRaceCarRaceDistanceInterface() const
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 310);
-    return reinterpret_cast<const RaceCarRaceDistanceInterface*>(&mRaceCarRaceDistanceInterfaceStorage);
-}
 
 // ARTIST's unbound player index -1 selects the 296 bytes immediately before
 // scoring storage. Address them as part of the complete OutputBuffer object.
@@ -780,142 +438,23 @@ const u8* OutputBuffer::GetUnboundPlayerScoreBytes() const
 
 // =====================  OutputBuffer (OutputBuffer TU)  =====================
 
-// X360 0x8231D560 - write-lock accessor for the resource-request interface (this+0x3414).
-ResourceRequestInterface* OutputBuffer::GetResourceRequestInterface()
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNGAMESTATEMODULEIO_FILE, 269);
-    return reinterpret_cast<ResourceRequestInterface*>(&mResourceRequestInterfaceStorage);
-}
 
-// X360 0x8231D608 - write-lock accessor for the timer-request interface (this+16420).
-OutputBufferTimerRequestInterface* OutputBuffer::GetTimerRequestInterface()
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(),
-        "Not locked for writing\n",
-        CGS_ARTIST_BRNGAMESTATEMODULEIO_FILE, 275);
-    return &mTimerRequestInterface;
-}
 
-// X360 0x823B98E8 - read-lock accessor for the timer-request interface (this+16420).
-const OutputBufferTimerRequestInterface* OutputBuffer::GetTimerRequestInterface() const
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(),
-        "Not locked for reading\n",
-        CGS_ARTIST_FILE, 274);
-    return &mTimerRequestInterface;
-}
 
-// X360 0x8231D6B0 - write-lock accessor for the frame-rate-type request interface (this+16436).
-OutputBufferFrameRateTypeReqInterface* OutputBuffer::GetFrameRateTypeRequestInterface()
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(),
-        "Not locked for writing\n",
-        CGS_ARTIST_BRNGAMESTATEMODULEIO_FILE, 278);
-    return &mFrameRateTypeRequestInterface;
-}
 
-// X360 0x823B9990 - read-lock accessor for the frame-rate-type request interface (this+16436).
-const OutputBufferFrameRateTypeReqInterface* OutputBuffer::GetFrameRateTypeRequestInterface() const
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 277);
-    return &mFrameRateTypeRequestInterface;
-}
 
-// X360 0x82362C28 - write-lock accessor for the GUI event queue (this+18496).
-OutputBufferGuiEventQueue* OutputBuffer::GetGuiEventQueue()
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 281);
-    return &mGuiEventQueue;
-}
 
-// X360 0x823B9A38 - read-lock accessor for the GUI event queue (this+18496).
-const OutputBufferGuiEventQueue* OutputBuffer::GetGuiEventQueue() const
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 280);
-    return &mGuiEventQueue;
-}
 
-// X360 0x823B9E28 - read-lock getter for meActivePaybackType (this+173180).
-BrnNetwork::EPaybackType OutputBuffer::GetActivePaybackType() const
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 298);
-    return meActivePaybackType;
-}
 
-// X360 0x82362E20 - write-lock setter for meActivePaybackType (this+173180).
-void OutputBuffer::SetActivePaybackType(BrnNetwork::EPaybackType lePaybackType)
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 299);
-    meActivePaybackType = lePaybackType;
-}
 
-// X360 0x823B9ED8 - read-lock getter for meActivePaybackAggressor (this+173184).
-::EActiveRaceCarIndex OutputBuffer::GetActivePaybackAggressor() const
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 301);
-    return meActivePaybackAggressor;
-}
 
-// X360 0x82362ED0 - write-lock setter for meActivePaybackAggressor (this+173184).
-// (Verifier fix: was CGS_ASSERT_W, an undefined macro -> explicit Begin/Fire/End.)
-void OutputBuffer::SetActivePaybackAggressor(::EActiveRaceCarIndex leAggressor)
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 302);
-    meActivePaybackAggressor = leAggressor;
-}
 
-// X360 0x82362F80 - write-lock setter for mGameModeElapsedTime (this+173188, two-word copy).
-// (Verifier fix: was CGS_ASSERT_W -> explicit Begin/Fire/End.)
-void OutputBuffer::SetGameModeElapsedTime(const CgsSystem::Time* lpTime)
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 305);
-    mGameModeElapsedTime = *lpTime;
-}
 
-// X360 0x823B9F88 - read-lock getter for mbControllerActive (this+192490).
-bool OutputBuffer::GetControllerActive() const
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 307);
-    return mbControllerActive;
-}
 
-// X360 0x82363040 - write-lock setter for mbControllerActive (this+192490).
-// (Verifier fix: was CGS_ASSERT_W -> explicit Begin/Fire/End.)
-void OutputBuffer::SetControllerActive(bool lbActive)
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 308);
-    mbControllerActive = lbActive;
-}
 
-// X360 0x823BA0E0 - read-lock getter for mbSetUpAllEventStartsInterfaceIsValid (this+192488).
-bool OutputBuffer::GetSetUpAllEventStartsInterfaceIsValid() const
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 328);
-    return mbSetUpAllEventStartsInterfaceIsValid;
-}
 
-// X360 0x82363198 - write-lock setter for mbSetUpAllEventStartsInterfaceIsValid (this+192488).
-// (Verifier fix: was CGS_ASSERT_W -> explicit Begin/Fire/End.)
-void OutputBuffer::SetSetUpAllEventStartsInterfaceIsValid(bool lbValid)
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 329);
-    mbSetUpAllEventStartsInterfaceIsValid = lbValid;
-}
 
-// X360 0x823BA190 - read-lock getter for mbSpecificGameModeEventInterfaceIsValid (this+192489).
-bool OutputBuffer::GetSpecificGameModeEventInterfaceIsValid() const
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 334);
-    return mbSpecificGameModeEventInterfaceIsValid;
-}
 
-// X360 0x82363248 - write-lock setter for mbSpecificGameModeEventInterfaceIsValid (this+192489).
-// (Verifier fix: was CGS_ASSERT_W -> explicit Begin/Fire/End.)
-void OutputBuffer::SetSpecificGameModeEventInterfaceIsValid(bool lbValid)
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 335);
-    mbSpecificGameModeEventInterfaceIsValid = lbValid;
-}
 
 } // namespace GameStateModuleIO
 } // namespace BrnGameState

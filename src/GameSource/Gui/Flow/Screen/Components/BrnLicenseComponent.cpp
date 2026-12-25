@@ -918,27 +918,6 @@ namespace BrnGui
         mbVisible = lbVisible;
     }
 
-    // ================================================================================
-    // @0x824B3248 (BrnLicenseComponent.h:384 owns the assert line) -- only rebuild the date
-    // field when the profile actually changes.
-    // ================================================================================
-    void LicenseComponent::SetProfilePointer(BrnProgression::Profile* lpProfile)
-    {
-        CGS_ASSERT_AT(lpProfile != 0,
-            "NULL != lpProfile",
-                "..\\..\\..\\GameSource\\Gui/Flow/Screen/Components/BrnLicenseComponent.h", 384);
-
-        if (mpProfile != lpProfile)
-        {
-            mpProfile = lpProfile;
-            CgsSystem::DateAndTime lLicenceIssuedDate = lpProfile->GetLicenceIssuedDate();
-            CgsLanguage::LanguageManager* lpLanguageManager = mpStateInterface->GetLanguageManager();
-            char lacBuffer[64];
-            lpLanguageManager->FormatDateString(reinterpret_cast<CgsUnicode::CgsUtf8*>(lacBuffer), lLicenceIssuedDate.GetDay(),
-                lLicenceIssuedDate.GetMonth(), lLicenceIssuedDate.GetYear(), sizeof(lacBuffer));
-            mDateIssuedTextField.SetText(lacBuffer);
-        }
-    }
 
     // ================================================================================
     // @0x8243CB90 (cpp:1198) -- keep the licence picture flowing to the view.
@@ -978,21 +957,6 @@ namespace BrnGui
     // ================================================================================
     // EnsureResourcesAreLoaded is header-inline in BrnLicenseComponent.h (DWARF h:423).
 
-    // ================================================================================
-    // @0x824B33F8 (BrnLicenseComponent.h:448/:449 own the assert lines)
-    // ================================================================================
-    bool LicenseComponent::EnsureResourcesAreUnloaded()
-    {
-        CGS_ASSERT_AT(mpGuiCache != 0,
-            "NULL != mpGuiCache", KAC_ARTIST_ASSERT_HEADER, 448 /* ARTIST 0x824B342C */);   // h:448
-        CGS_ASSERT_AT(meCurrentLicenseState == E_LICENSE_RESOURCES_UNLOADED,
-            "E_LICENSE_RESOURCES_UNLOADED == meCurrentLicenseState",
-                KAC_ARTIST_ASSERT_HEADER, 449 /* ARTIST 0x824B3454 */);   // h:449
-
-
-        return mpGuiCache->EnsureResourcesAreUnloaded(maLicenseResourcesToLoad,
-                                                      static_cast<u32>(miNumResourcesToLoad));
-    }
 
     // ================================================================================
     // @0x8242D898 (cpp:1160) -- push the card's "dirt" control variable. Elite / finished
@@ -1025,22 +989,6 @@ namespace BrnGui
         AddOutputAptViewState(KAC_DIRT_CONTROL_VAR, lacDirt, false);
     }
 
-    // ================================================================================
-    // @0x8241A4B8 (BrnLicenseComponent.h:343 owns the assert line) -- the range check is
-    // two signed compares on the console (0x8241A4D0 `cmpwi rank, 0; blt`, `cmpwi rank, 5; ble`).
-    // ================================================================================
-    void LicenseComponent::SetRank(s32 liRank)
-    {
-        if (liRank < 0 || liRank > KI_MAX_RANK)
-        {
-            // STREAMED on the console.
-            CGS_FAIL_STREAM_AT("Invalid rank supplied (" << liRank << ")", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gui\\flow\\screen\\components\\BrnLicenseComponent.h", 343);
-        }
-
-        SetState("idle");
-        miCurrentRank = liRank;
-        mbHiding      = false;
-    }
 
     // ================================================================================
     // @0x8243CC30 (cpp:1231/:1232) / @0x8243CD00 -- the gamer-picture texture feed.

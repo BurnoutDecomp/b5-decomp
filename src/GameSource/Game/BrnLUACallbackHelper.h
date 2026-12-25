@@ -2,6 +2,7 @@
 #define BRN_LUA_CALLBACK_HELPER_H
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 
 // BrnGame::LUACallbackHelper - the counterpart to BrnGame::LUACall used on the
 // callback side: when a game-side Lua callback fires, this helper reads the
@@ -104,6 +105,76 @@ namespace BrnGame
         s32        miNumResults;  // +0x4
         lua_State* mpLUAHandle;   // +0x8
     };
+}
+
+#ifndef CGS_ARTIST_BRNLUACALLBACKHELPER_H_FILE
+#define CGS_ARTIST_BRNLUACALLBACKHELPER_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\game\\BrnLUACallbackHelper.h"   // the header-inline accessors' assert path
+#endif
+
+namespace BrnGame {
+    // @ 0x823C0370
+    inline LUACallbackHelper::EArgType LUACallbackHelper::GetParamType(s32 liParamIndex) const
+    {
+        // ParamIndexToStackIndex is inlined: stack index == param index + 1.
+        const s32 liStackIndex = liParamIndex + 1;
+
+        // lua_type == 0 (LUA_TNIL) -> the argument was not supplied.
+        if (!lua_type(mpLUAHandle, liStackIndex))
+        {
+            return E_NIL;
+        }
+        if (lua_isnumber(mpLUAHandle, liStackIndex))
+        {
+            return E_NUMBER;
+        }
+        if (lua_isstring(mpLUAHandle, liStackIndex))
+        {
+            return E_STRING;
+        }
+        // lua_type == 1 (LUA_TBOOLEAN).
+        if (lua_type(mpLUAHandle, liStackIndex) == 1)
+        {
+            return E_BOOL;
+        }
+
+        CGS_FAIL_AT(
+            "Could not derive arg type",
+                CGS_ARTIST_BRNLUACALLBACKHELPER_H_FILE, 197 /* ARTIST 0x823C0404 */);
+
+        return E_UNKNOWN;
+    }
+
+    // @ 0x823C5D70
+    inline s32 LUACallbackHelper::GetInt32Param(s32 liParamIndex)
+    {
+        // ParamIndexToStackIndex is inlined: stack index == param index + 1.
+        const s32 liStackIndex = liParamIndex + 1;
+
+        // if (!lua_isnumber(mpLUAHandle, liStackIndex)) assert.
+        CGS_ASSERT_AT(lua_isnumber(mpLUAHandle, liStackIndex) != 0,
+            "IsParamNumber(liParamIndex)",
+                CGS_ARTIST_BRNLUACALLBACKHELPER_H_FILE, 148 /* ARTIST 0x823C5DA8 */);
+
+
+        // lua_tonumber returns a double; fctiwz truncates it to a signed 32-bit int.
+        return static_cast<s32>(lua_tonumber(mpLUAHandle, liStackIndex));
+    }
+
+    // @ 0x823C5DF8
+    inline const char* LUACallbackHelper::GetStringParam(s32 liParamIndex) const
+    {
+        // ParamIndexToStackIndex is inlined: stack index == param index + 1.
+        const s32 liStackIndex = liParamIndex + 1;
+
+        // if (!lua_isstring(mpLUAHandle, liStackIndex)) assert.
+        CGS_ASSERT_AT(lua_isstring(mpLUAHandle, liStackIndex) != 0,
+            "IsParamString(liParamIndex)",
+                CGS_ARTIST_BRNLUACALLBACKHELPER_H_FILE, 155 /* ARTIST 0x823C5E30 */);
+
+
+        // lua_tolstring(L, idx, len) with a null length pointer (li r5,0).
+        return lua_tolstring(mpLUAHandle, liStackIndex, 0);
+    }
 }
 
 #endif // BRN_LUA_CALLBACK_HELPER_H

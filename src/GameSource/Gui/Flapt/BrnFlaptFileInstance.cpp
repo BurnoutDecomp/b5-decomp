@@ -115,18 +115,6 @@ void FlaptFileInstance::Render(FlaptRenderer* lpRenderer) const
     mpRootMovieClipInstance->Render(lpRenderer);
 }
 
-// ---- GetRootMovieClip @ 0x8246B360 ---------------------------------------
-MovieClipRef FlaptFileInstance::GetRootMovieClip() const
-{
-    CGS_ASSERT_AT(mbIsActive, "IsActive()", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gui\\flapt\\BrnFlaptFileInstance.h", 135);
-    CGS_ASSERT_AT(mpRootMovieClipInstance != 0, "mpRootMovieClipInstance", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gui\\flapt\\BrnFlaptFileInstance.h", 136);
-    MovieClipInstance* lpMovieClipInst = static_cast<MovieClipInstance*>(mpRootMovieClipInstance);
-    CGS_ASSERT_AT(lpMovieClipInst != 0, "lpMovieClipInst", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gui\\flapt\\BrnFlaptMovieClipRef.h", 217);
-    MovieClipRef lClip;
-    lClip.mpMovieClipInst = lpMovieClipInst;
-    lClip.mpTransform = 0;
-    return lClip;
-}
 
 // ---- FindComponent @ 0x8246E958 -----------------------------------------
 // Resolve the component hash through FlaptFile's authored IndexPath table, walking the live clip tree from the root.

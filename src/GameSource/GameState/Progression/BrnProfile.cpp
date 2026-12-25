@@ -627,8 +627,8 @@ void MugshotInfo::Construct(UniquePlayerID lUniquePlayerID, CgsSystem::DateAndTi
     mUniquePlayerID = lUniquePlayerID;   // +0x00, the r5/r6/r7 doubleword triple
     mCaptureDate    = lCaptureDate;      // +0x18 (12 bytes)
     mWorldRegion    = lWorldRegion;      // +0x24 (`std r23`)
-    miNumCaptures   = 1;                 // +0x2C (`stw r7`(1) / `li r11,1 ; stw`)
     mu16FileID      = lu16FileID;        // +0x30 (`sth`)
+    miNumCaptures   = 1;                 // +0x2C (`stw r7`(1) / `li r11,1 ; stw`)
     mbLocked        = false;             // +0x32 (`stb r24`(0))
 }
 
@@ -1101,17 +1101,6 @@ s32 Profile::GetGameModeTypeAmount(GsmIO::EGameModeType lEGameModeType) const
     return maGameModeTypeAmount[lEGameModeType];
 }
 
-// ====================================================================================
-// Profile::GetGameModeTypeDiscovered  @ 0x8240E940
-// ====================================================================================
-s32 Profile::GetGameModeTypeDiscovered(GsmIO::EGameModeType lEGameModeType) const
-{
-    CGS_ASSERT_AT(lEGameModeType > GsmIO::E_MODE_NONE,
-        "lEGameModeType > GsmIO::E_MODE_NONE", CGS_ARTIST_FILE_BRNPROFILE, 2072 /* ARTIST 0x8240E96C */);
-
-
-    return maGameModeTypeAmountDiscovered[lEGameModeType];
-}
 
 // ====================================================================================
 // Profile::AddWinForGameMode  @ 0x82354C80
@@ -1128,22 +1117,6 @@ void Profile::AddWinForGameMode(GsmIO::EGameModeType leGameModeType)
     ++maiRankWinsPerOfflineGameMode[leGameModeType];
 }
 
-// ====================================================================================
-// Profile::AddLossForGameMode  @ 0x8230FB20
-// Bump the loss tally for one OFFLINE game-mode, clamping the result to at least 1
-// (the X360 re-stores 1 when the incremented word compares < 1 -- overflow guard).
-// ====================================================================================
-void Profile::AddLossForGameMode(GsmIO::EGameModeType leGameModeType)
-{
-    CGS_ASSERT_AT((leGameModeType < GsmIO::E_MODE_OFFLINE_COUNT) && (leGameModeType > GsmIO::E_MODE_NONE),
-        "( leGameModeType < GsmIO::E_MODE_OFFLINE_COUNT ) && ( leGameModeType > GsmIO::E_MODE_NONE )",
-            CGS_ARTIST_FILE_BRNPROFILE, 2303 /* ARTIST 0x8230FB54 */);
-
-
-    ++maiLossesPerOfflineGameMode[leGameModeType];
-    if (maiLossesPerOfflineGameMode[leGameModeType] < 1)
-        maiLossesPerOfflineGameMode[leGameModeType] = 1;
-}
 
 // Profile::GetNumLossesForGameMode (ARTIST 0x8230FAB0) is header-inline in BrnProfile.h.
 
@@ -1222,18 +1195,6 @@ s32 Profile::GetStuntElementCountByCounty(BrnGameState::StuntElementType leStunt
     return maaiStuntCountsByCounty[leStuntElementType][leCounty];
 }
 
-// ====================================================================================
-// Profile::GetCarData  @ 0x82354950 -- the const overload is header-inline now (BrnProfile.h:1923
-// in ARTIST's assert, DWARF BrnProfile.h:462); the non-const overload (already committed in the
-// declaration set) keeps its out-of-line body.
-// ====================================================================================
-CarData* Profile::GetCarData(s32 liCarIndex)
-{
-    CGS_ASSERT_AT(liCarIndex >= 0 && liCarIndex < miCarCount,
-               "liCarIndex >= 0 && liCarIndex < miCarCount", CGS_ARTIST_FILE_BRNPROFILE, 1923);
-
-    return &maCars[liCarIndex];
-}
 
 // ====================================================================================
 // Profile::GetTotalCarsToShutDown  @ 0x823549D0
@@ -1348,18 +1309,6 @@ bool Profile::GetSeenTrophyUnlockSequence(TrophyUnlockData::UnlockType leUnlockT
     return mSeenTrophyAwardBitArray.IsBitSet(luIndex);
 }
 
-// ====================================================================================
-// Profile::SetSeenTrophyUnlockSequence  @ 0x824BAA30
-// ====================================================================================
-void Profile::SetSeenTrophyUnlockSequence(TrophyUnlockData::UnlockType leUnlockType)
-{
-    CGS_ASSERT_AT(leUnlockType > TrophyUnlockData::E_UNLOCKTYPE_NONE, "leUnlockType > BrnProgression::TrophyUnlockData::E_UNLOCKTYPE_NONE", CGS_ARTIST_FILE_BRNPROFILE, 3303);  // :3303
-    CGS_ASSERT_AT(leUnlockType < TrophyUnlockData::E_UNLOCKTYPE_COUNT, "leUnlockType < BrnProgression::TrophyUnlockData::E_UNLOCKTYPE_COUNT", CGS_ARTIST_FILE_BRNPROFILE, 3304); // :3304
-    CgsContainers::BitArray<35u>& lrFlags = mSeenTrophyAwardBitArray;
-    const u32 luIndex = static_cast<u32>(leUnlockType);
-
-    lrFlags.SetBit(luIndex);
-}
 
 // ====================================================================================
 // Profile::SetTrainingAlreadySeen  @ 0x82361B20
@@ -1375,63 +1324,7 @@ void Profile::SetTrainingAlreadySeen(ETrainingType leTrainingType)
     lrFlags.SetBit(luIndex);
 }
 
-// ====================================================================================
-// Profile::IsDeveloperChallengeComplete   (declared BrnProfile.h:611)
-//
-// The read twin of SetDeveloperChallengeComplete below. It has NO out-of-line symbol in the
-// ARTIST image -- every call site folds it inline -- so the body is recovered from those folds.
-// The clearest is BrnGameState::DeveloperChallengeManager::OnEventWin @0x8238DB10, which folds it
-// FIVE times, once per challenge it can trip (0x8238DC00, 0x8238DCA4, 0x8238DD70, 0x8238DF38,
-// 0x8238DFD8). Each fold is byte-identical apart from the mask:
-//
-//     lwz     r11, 0xA4(this)        ; mpProgressionManager
-//     add     r11, r11, 0x1D970      ; + 121200
-//     ld      r11, 0(r11)            ; the ONE 64-bit bit field, loaded whole
-//     cmpldi  r11, 0 ; beq -> result = 0
-//     rlwinm  r11, r11, 0,<b>,<b>    ; isolate the challenge's bit in the low word
-//     cmpldi  r11, 0 ; result = (bit != 0)
-//
-// 121200 is the SAME slot SetDeveloperChallengeComplete writes: that function reaches the array
-// as `this + 0x20000 - 0x2800` == Profile+0x1D800 (asm 0x82362330), and DeveloperChallengeManager
-// holds the ProgressionManager, whose embedded Profile starts at +0x170 (the manager's own
-// `addic. r11, r11, 0x170` GetProfile() assert) -- 0x170 + 0x1D800 == 0x1D970 exactly.
-// The five masks decode straight onto the five challenge indices the same function then passes to
-// SetChallengeCompleted, which pins index == bit number:
-//     rlwinm 0,23,23 -> 1<<8  -> li r4,8      rlwinm 0,22,22 -> 1<<9  -> li r4,9
-//     rlwinm 0,17,17 -> 1<<14 -> li r4,0xE    rlwinm 0,28,28 -> 1<<3  -> li r4,3
-//     rlwinm 0,27,27 -> 1<<4  -> li r4,4
-// so the body is FastBitArray<15>::IsBitSet(liChallengeIndex) and nothing else. The console's
-// "whole field != 0" pre-test in front of the mask is the compiler's own fast reject on a
-// single-field array (a set bit implies a non-zero field); it changes no result.
-//
-// NO range assert is reproduced: unlike the Set twin, not one of the five folds emits the
-// "Out of range developer challnge" assert pair, and every fold has a constant index, so there is
-// no evidence either way about a guard the compiler would have folded away. Inventing one would be
-// inventing behaviour; the caller-side indices are the enum's own.
-// ====================================================================================
-bool Profile::IsDeveloperChallengeComplete(s32 liChallengeIndex) const
-{
-    return mDeveloperChallengesCompleted.IsBitSet(static_cast<u32>(liChallengeIndex));
-}
 
-// ====================================================================================
-// Profile::SetDeveloperChallengeComplete  @ 0x823621F0
-// Set one developer-challenge-completed bit. The two range asserts stream "Out of range
-// developer challnge<i>.\n" ('challnge' typo is X360 rodata); the third is the
-// FastBitArray SetBit guard (CgsFastBitArray.h:431). 15 == GsmIO::E_DEVELOPER_CHALLENGE_COUNT.
-// ====================================================================================
-void Profile::SetDeveloperChallengeComplete(s32 liChallengeIndex)
-{
-    // ARTIST 0x82362240 / 0x823622BC: StrStream over gpcMessageBuffer, "Out of range developer challnge" (0x8202D8B0),
-    // operator<<(s32), ".\n" (0x8202D8D0), FireAssert in BrnProfile.h (0x82021EEC) lines 0xD42 / 0xD43. The
-    // FastBitArray::SetBit guard (CgsFastBitArray.h:431) is the inlined assert of SetBit below.
-    CGS_ASSERT_STREAM_AT(liChallengeIndex >= 0, "Out of range developer challnge" << liChallengeIndex << ".\n",
-                         "..\\..\\..\\GameSource\\GameState/Progression/BrnProfile.h", 3394);
-    CGS_ASSERT_STREAM_AT(liChallengeIndex < 15, "Out of range developer challnge" << liChallengeIndex << ".\n",
-                         "..\\..\\..\\GameSource\\GameState/Progression/BrnProfile.h", 3395);
-
-    mDeveloperChallengesCompleted.SetBit(static_cast<u32>(liChallengeIndex));
-}
 
 // ====================================================================================
 // Profile::GetTargetEvent  @ 0x82371458
@@ -1746,27 +1639,7 @@ void Profile::SetChosenLiveryIdForBaseCar(CgsID lBaseCarId)
     SetChosenLiveryIdForBaseCar(lBaseCarId, lBaseCarId);
 }
 
-// ------------------------------------------------------------------------------------
-// Profile::SetRoadRuleNetworkHighScores  (callee of ProgressionManager::SetRoadRuleNetworkHighScores
-// @0x82311430) -- wholesale copy of the 64-entry ChallengeHighScoreEntry table into
-// maNetworkChallengeData (Profile+96472). X360 XMemCpy size 3584 == 64 * 56.
-// ------------------------------------------------------------------------------------
-void Profile::SetRoadRuleNetworkHighScores(const BrnStreetData::ChallengeHighScoreEntry* lpaChallengeHighScores)
-{
-    CGS_ASSERT_AT(lpaChallengeHighScores, "lpaChallengeHighScores", CGS_ARTIST_FILE_BRNPROFILE, 2958);
-    CgsCore::MemCpy(maNetworkChallengeData, lpaChallengeHighScores, sizeof(maNetworkChallengeData));
-}
 
-// ------------------------------------------------------------------------------------
-// Profile::SetRoadRuleChallengeData  (callee of ProgressionManager::SetRoadRuleChallengeData)
-// -- wholesale copy of the 64-entry ChallengePlayerScoreEntry table into maChallengeData
-// (Profile+100056). X360 XMemCpy size 2560 == 64 * 40.
-// ------------------------------------------------------------------------------------
-void Profile::SetRoadRuleChallengeData(const BrnStreetData::ChallengePlayerScoreEntry* lpaChallengeScores)
-{
-    CGS_ASSERT_AT(lpaChallengeScores, "lpaChallengeScores", CGS_ARTIST_FILE_BRNPROFILE, 2976);
-    CgsCore::MemCpy(maChallengeData, lpaChallengeScores, sizeof(maChallengeData));
-}
 
 // ====================================================================================
 // Profile::HasPlayerCompletedFreeburnChallenge  @ 0x82371338

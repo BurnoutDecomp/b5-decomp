@@ -23,6 +23,7 @@
 // ===================================================================================
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "BrnCommonTypes.h"                                            // Vector3 / Vector4
 #include "GameShared/GameClasses/Gui/Model/State/CgsGuiComponent.h"    // CgsGui::GuiComponent (base)
 #include "GameSource/GameState/BrnGameStateSharedIO.h"                 // GameStateModuleIO::EGameModeType
@@ -187,4 +188,18 @@ namespace BrnGui
         f32                     mfRoamTime;               // :269 (+0x26C)
         f32                     mfRoamTimeElapsed;        // :270 (+0x270)
     };
+}
+
+
+namespace BrnGui {
+// @ 0x82473638 -- adopt the GUI cache pointer (the pre-H3a slice, retyped onto the
+// real GuiCache now the full class exists).
+inline void SatNavComponent::SetCachePointer(GuiCache* lpGuiCache)
+{
+    CGS_ASSERT_AT(lpGuiCache != 0,
+        "lpCache",
+            "..\\..\\..\\GameSource\\Gui/SatNav/BrnSatNav.h", 342 /* ARTIST 0x82473664 */);   // BrnSatNav.h:342 (non-gating)
+
+    mpGuiCache = lpGuiCache;
+}
 }

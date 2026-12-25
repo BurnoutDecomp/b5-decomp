@@ -33,11 +33,6 @@
 namespace BrnTrigger
 {
 
-const GenericRegion*
-Killzone::GetTrigger( int32_t liIndex ) const
-{
-    return mppTriggers[liIndex];
-}
 
 // DWARF cpp:68. ARTIST inlines both fix-ups into TriggerData::FixDown (0x8267F800) and TriggerData::FixUp (0x8267FC08).
 void

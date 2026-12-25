@@ -26,47 +26,12 @@ namespace CgsGui
     // BrnGui::BaseOverlayState::Prepare @0x824B1F80). Same shape as GetGuiCache
     // above: assert the pointer has been wired up, then return it.
 
-    // Header-inline access-pointer setters in the original build.  GuiModule::Construct
-    // calls both before either the HUD or overlay flow can enter its first state.
-    void GuiAccessPointers::SetFlaptManager(BrnFlapt::FlaptManager* lpFlaptManager)
-    {
-        mpFlaptManager = lpFlaptManager;
-    }
 
-    void GuiAccessPointers::SetGuiCache(BrnGui::GuiCache* lpGuiCache)
-    {
-        // ARTIST82518CB0..CE4: assert and continue to the store.
-        if (lpGuiCache == 0)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("lpGuiCache", CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 209));
-            CgsDev::Assert::EndAssert();
-        }
-        mpGuiCache = lpGuiCache;
-    }
 
-    // ARTIST82518CE0..D24 inlines the original serialiser setter. Its
-    // source name is inferred from the adjacent SetGuiCache/receiver pattern.
-    void GuiAccessPointers::SetSerialiser(BrnReplays::GuiModuleSerialiser* lpSerialiser)
-    {
-        if (lpSerialiser == 0)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("lpSerialiser", CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 224));
-            CgsDev::Assert::EndAssert();
-        }
-        mpSerialiser = lpSerialiser;
-    }
 
     // ARTIST82427AEC..B18: the original assertion is followed by the
     // load even if the assert handler continues. No readiness fallback.
 
-    // DecFIGS CgsGuiShared.h:106; ARTIST82518CE8 binds the contained
-    // receiver queue. This store has no null assertion.
-    void GuiAccessPointers::SetGDMReceiverQueue(GuiEventReceiverQueue* lpReceiverQueue)
-    {
-        mpGDMReceiverQueue = lpReceiverQueue;
-    }
 
     // @0x82847580 (DWARF CgsGuiShared.cpp:111, `using namespace rw::math`): the normalised [0,1] (y down) -> renderer
     // clip-space matrix, a function-static built on first use (guard 0x8305F1F0 bit 0, matrix 0x8305F1B0): x scaled by 2,
@@ -144,20 +109,6 @@ namespace CgsGui
         return lCamera;
     }
 
-    // Null every shared-resource pointer; the owners install each one as its
-    // subsystem comes up (mpAptAux from the Apt bring-up, the flapt/cache/queue
-    // pointers from their modules).
-    void GuiAccessPointers::Construct()
-    {
-        mpAptAux           = 0;
-        mpLanguageManager  = 0;
-        mpFlaptFile        = 0;
-        mpFlaptManager     = 0;
-        mpGuiCache         = 0;
-        mpSerialiser       = 0;
-        mpGDMInput         = 0;
-        mpGDMReceiverQueue = 0;
-    }
 }
 
 #undef CGS_ARTIST_FILE

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 
 #include "GameShared/GameClasses/Containers/CgsArray.h"
 #include "GameSource/BurnoutConstants.h"                       // ::EGlobalRaceCarIndex / ::EActiveRaceCarIndex (slots 17/18/19/20)
@@ -450,4 +451,27 @@ protected:
     bool      mbCountdownDisplayChanged;// +178  set when miCountdownDisplay changes; one-shot
     bool      mbVisibleCars;            // +179  a rival is currently within visible range
 };
+}
+
+#ifndef CGS_ARTIST_BRNGAMEMODE_H_FILE
+#define CGS_ARTIST_BRNGAMEMODE_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\modemanager\\gamemodes\\BrnGameMode.h"   // the header-inline accessors' assert path
+#endif
+
+namespace BrnGameState {
+// Hands the latest countdown value back to the caller (the ModeManager GUI feed) and
+// reports whether it changed since the last query. The change flag is one-shot: it is
+// cleared here so a subsequent call returns false until SetCountdownDisplay sets it
+// again. Returns false (and writes nothing) when nothing changed.
+inline bool GameMode::HasCountdownDisplayChanged(s32* lpiNewCountdownDisplay)
+{
+    if (mbCountdownDisplayChanged)
+    {
+        CGS_ASSERT_AT(lpiNewCountdownDisplay != 0, "lpiNewCountdownDisplay != NULL", CGS_ARTIST_BRNGAMEMODE_H_FILE, 449);
+
+        *lpiNewCountdownDisplay = miCountdownDisplay;
+        mbCountdownDisplayChanged = false;
+        return true;
+    }
+    return false;
+}
 }

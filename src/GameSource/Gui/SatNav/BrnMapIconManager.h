@@ -34,6 +34,7 @@
 // the event-icon manager, the bulk of the flag tail) land with the rest of the TU.
 
 #include <cstddef>                                      // offsetof (the layout pins in _AssertLayout)
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 
 #include "types.hpp"
 #include "BrnCommonTypes.h"                              // Vector2 (GetSatNavIconPositions)
@@ -544,4 +545,20 @@ namespace BrnGui
 
         return liNumRivalIcons;
     }
+}
+
+
+namespace BrnGui {
+// @ 0x824B2F80
+//   Forward the road-rule batch response straight into the embedded road-sign icon manager
+//   (the X360 reaches it at this+0x7090). The pointer is asserted non-null first.
+inline void MapIconManager::SetRoadRuleBatchData(const GuiEventRoadRuleBatchDataResponse* lpRoadRules)
+{
+    CGS_ASSERT_AT(lpRoadRules != 0,
+        "lpRoadRules",
+            "..\\..\\..\\GameSource\\Gui/SatNav/BrnMapIconManager.h", 789 /* ARTIST 0x824B2FAC */);
+
+
+    mRoadSignIconManager.SetRoadRuleBatchData(lpRoadRules);
+}
 }

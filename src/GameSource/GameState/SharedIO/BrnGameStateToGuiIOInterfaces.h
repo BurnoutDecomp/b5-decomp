@@ -112,8 +112,8 @@ namespace GameStateModuleIO
         void AddOnTailEvent(CgsID lOfflineRivalCarID, ::EActiveRaceCarIndex leActiveRaceCarIndex)     // DWARF :121
         {
             GameStateToGuiOnTailEvent lEvent;
-            lEvent.mOfflineRivalCarID         = lOfflineRivalCarID;
             lEvent.meOnTailActiveRaceCarIndex = leActiveRaceCarIndex;
+            lEvent.mOfflineRivalCarID         = lOfflineRivalCarID;
             mOnTailEventQueue.AddEvent(lEvent);
         }
 

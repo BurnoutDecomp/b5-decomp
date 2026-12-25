@@ -109,4 +109,14 @@ inline const WheelListEntry* WheelList::GetWheelData(s32 liIndex) const
 
 } // namespace BrnResource
 
+
+namespace BrnResource {
+// WheelList::GetWheelCount @ WheelList.h:79 (inlined on the console; the count word at
+// +0x1000 that GetWheelData/FindWheelIndexFromName bound their loops with).
+inline s32 WheelList::GetWheelCount() const
+{
+    return miCount;
+}
+}
+
 #endif // SHAREDCLASSES_DATALISTS_WHEELLIST_H

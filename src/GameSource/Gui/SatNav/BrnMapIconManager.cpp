@@ -140,18 +140,6 @@ void MapIconManager::ResetOwnerParameter()
     mOwnerId = E_OWNERID_INVALID;   // X360 stores 0 at +0xAA00
 }
 
-// @ 0x824B2F80
-//   Forward the road-rule batch response straight into the embedded road-sign icon manager
-//   (the X360 reaches it at this+0x7090). The pointer is asserted non-null first.
-void MapIconManager::SetRoadRuleBatchData(const GuiEventRoadRuleBatchDataResponse* lpRoadRules)
-{
-    CGS_ASSERT_AT(lpRoadRules != 0,
-        "lpRoadRules",
-            "..\\..\\..\\GameSource\\Gui/SatNav/BrnMapIconManager.h", 789 /* ARTIST 0x824B2FAC */);
-
-
-    mRoadSignIconManager.SetRoadRuleBatchData(lpRoadRules);
-}
 
 // MapIconManager::GetNumRivalIcons (@ 0x824F7B60): header-inline in BrnMapIconManager.h (DWARF locals at h:728 / :729).
 

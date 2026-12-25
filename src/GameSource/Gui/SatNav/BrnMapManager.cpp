@@ -129,20 +129,7 @@ namespace BrnGui
         return SatNavTile::E_STATE_FULL;
     }
 
-    // TRIAL: header-inline getters (BrnSatNavTile.h:224 / :242 per ARTIST 0x82448648 / 0x824486A8).
-    inline const SatNavTile::sRect& SatNavTile::GetBoundingBox(uint32_t luIndex) const
-    {
-        CGS_ASSERT_AT(luIndex < KU_MAX_NUMBER_OF_TEXTURES_PER_TILE, "luIndex < KU_MAX_NUMBER_OF_TEXTURES_PER_TILE",
-                      "..\\..\\..\\SharedClasses\\Gui/SatNav/BrnSatNavTile.h", 224);
-        return mBB[luIndex];
-    }
 
-    inline const SatNavTile::sRect& SatNavTile::GetWorldBoundingBox(uint32_t luIndex) const
-    {
-        CGS_ASSERT_AT(luIndex < KU_MAX_NUMBER_OF_TEXTURES_PER_TILE, "luIndex < KU_MAX_NUMBER_OF_TEXTURES_PER_TILE",
-                      "..\\..\\..\\SharedClasses\\Gui/SatNav/BrnSatNavTile.h", 242);
-        return mBBWorld[luIndex];
-    }
 
     // @0x82448540 -- rebuild mActiveTextures from the low-res texture plus every LOADED
     // requested tile whose world bounding box overlaps the current world rect, then sort the

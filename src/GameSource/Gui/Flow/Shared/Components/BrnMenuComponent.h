@@ -17,6 +17,9 @@
 // ===================================================================================
 
 #include "types.hpp"
+#include "GameSource/Gui/BrnGuiCache.h"
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include "GameSource/Gui/Flow/Shared/Components/BrnSelectableGroup.h"  // base
 #include "GameSource/Gui/Flow/Shared/Components/BrnMenuItem.h"         // embedded row
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"                        // BrnGui::GuiFlow (AppendExpectedAptComponent selector; complete enum needed to pass by value)
@@ -78,4 +81,56 @@ namespace BrnGui
         MenuItem maItems[KI_MAX_MENU_ITEMS];   // +0x238 (16 rows, 0xE8 stride)
         s32      miNumMenuItems;               // +0x10B8 (rows created by Construct)
     };
+}
+
+#ifndef CGS_ARTIST_BRNMENUCOMPONENT_H_FILE
+#define CGS_ARTIST_BRNMENUCOMPONENT_H_FILE "..\\..\\..\\GameSource\\Gui/Flow/Shared/Components/BrnMenuComponent.h"   // the header-inline accessors' assert path
+#endif
+
+namespace BrnGui {
+    // @0x8241EA88 -- retext the row at liIndex.
+    inline void MenuComponent::SetText(s32 liIndex, const char* lpacText)
+    {
+        CGS_ASSERT_STREAM_AT(GetSelectable(liIndex) != 0, "Invalid selectable specified", CGS_ARTIST_BRNMENUCOMPONENT_H_FILE, 138);
+        CGS_ASSERT_STREAM_AT(lpacText != 0, "Invalid text specified", CGS_ARTIST_BRNMENUCOMPONENT_H_FILE, 139);
+        MenuItem* lpItem = GetSelectable(liIndex);
+        lpItem->SetText(lpacText);
+    }
+
+    // @0x8240FE20 -- bounds-check [0,16), return the row pointer.
+    inline MenuItem* MenuComponent::GetSelectable(s32 liIndex)
+    {
+        CGS_ASSERT_STREAM_AT(liIndex >= 0 && liIndex < KI_MAX_MENU_ITEMS, "MenuComponent::GetSelectable() invalid index specified", CGS_ARTIST_BRNMENUCOMPONENT_H_FILE, 171);
+
+        return static_cast<MenuItem*>(SelectableGroup::GetSelectable(liIndex));
+    }
+
+    // @0x82488FC0 -- set the row's id + dirty it.
+    inline MenuItem* MenuComponent::SetId(s32 liIndex, u64 luId)
+    {
+        CGS_ASSERT_STREAM_AT(GetSelectable(liIndex) != 0, "Invalid selectable specified", CGS_ARTIST_BRNMENUCOMPONENT_H_FILE, 156);
+        MenuItem* lpItem = GetSelectable(liIndex);
+        lpItem->SetId(luId);
+        return lpItem;
+    }
+}
+
+
+namespace BrnGui {
+    // @0x824E2DE0 -- register every LIVE row's apt component name with the loading-screen
+    // cache, so the owning screen's AreAllAptComponentsInitialised gate waits for the menu.
+    // The X360 walks miNumMenuItems (`lwz +0x10B8`) rows from maItems[0]'s GuiComponent name
+    // (`this + 596` == +0x238 + 0x1C) at the 0xE8 MenuItem stride, and hands each name to
+    // the name-hashing GuiCache::AppendExpectedAptComponent overload (sub_824F87C0, which
+    // measures the string and calls StateLoadingHelper::AppendExpectedAptComponent with its
+    // CRC). Rows beyond miNumMenuItems are never registered -- the loop bound is the count
+    // Construct wrote, not KI_MAX_MENU_ITEMS.
+    inline void MenuComponent::AppendExpectedAptComponent(GuiFlow leFlow, GuiCache* lpGuiCache)
+    {
+        for (s32 liRow = 0; liRow < miNumMenuItems; ++liRow)
+        {
+            lpGuiCache->AppendExpectedAptComponent(
+                leFlow, maItems[liRow].CgsGui::GuiComponent::GetName());
+        }
+    }
 }

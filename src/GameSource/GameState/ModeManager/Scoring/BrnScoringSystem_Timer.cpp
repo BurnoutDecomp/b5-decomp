@@ -81,47 +81,7 @@ const CgsSystem::Time ScoringSystem::GetTimeLimit() const
 // time-limit setters (X360-faithful).
 // ----------------------------------------------------------------------------
 
-// X360 0x82310838. Set a plain time limit: deadline = start + lfSeconds. Clears medal mode
-// and elimination mode and resets the medal targets to NONE (a plain time limit is neither a
-// medal run nor an eliminator round).
-void ScoringSystem::SetTimeLimitSeconds(f32 lfSeconds)
-{
-    CGS_ASSERT_AT(IsTimerActive(),
-        "IsTimerActive()", CGS_ARTIST_FILE, 1406 /* ARTIST 0x82310868 */);
 
-    mbMedalMode            = false;
-    mbEliminationMode      = false;
-    meCurrentMedalTarget   = E_CURRENT_MEDAL_TARGET_TIME_NONE;
-    meCurrentMedalAchieved = E_CURRENT_MEDAL_TARGET_TIME_NONE;
-
-    mEndTime = mStartTime + CgsSystem::Time(lfSeconds);
-}
-
-// X360 0x823108E0. Configure a medal-mode timer: store the gold/silver/bronze targets (plus a
-// bronze+10s outer bound), reset the medal target/achieved trackers to the start (gold) bucket,
-// clear elimination mode, and set the deadline to start + gold.
-void ScoringSystem::SetMedalModeTimer(f32 lfGold, f32 lfSilver, f32 lfBronze)
-{
-    CGS_ASSERT_AT(IsTimerActive(),
-        "IsTimerActive()", CGS_ARTIST_FILE, 1428 /* ARTIST 0x8231092C */);
-    CGS_ASSERT_AT(lfGold > 0.0f,
-        "lfGoldTimeLimitSeconds > 0.0f", CGS_ARTIST_FILE, 1430 /* ARTIST 0x82310958 */);
-
-
-    mafMedalTimes[0] = lfGold;
-    mafMedalTimes[1] = lfSilver;
-    mafMedalTimes[2] = lfBronze;
-    mafMedalTimes[3] = lfBronze + 10.0f;
-
-    // NOTE: the X360 body (0x823108E0) does NOT write mbMedalMode -- its only byte store is
-    // mbEliminationMode=false (stb r11=0, 0x5D20). mbMedalMode is set on a different path; do
-    // not fabricate it here (caught by the body verifier).
-    mbEliminationMode      = false;
-    meCurrentMedalTarget   = E_CURRENT_MEDAL_TARGET_TIME_START;
-    meCurrentMedalAchieved = E_CURRENT_MEDAL_TARGET_TIME_START;
-
-    mEndTime = mStartTime + CgsSystem::Time(lfGold);
-}
 
 // X360 0x82312740. Set the time limit from a seconds-per-km allowance scaled by the total race
 // distance, rounded UP to the next whole 30-second block: deadline = start + roundedSeconds.
@@ -141,14 +101,6 @@ void ScoringSystem::SetTimeLimitPerKm(f32 lfSecondsPerKm)
     mEndTime = mStartTime + lLimit;
 }
 
-// X360 0x823109E8. Extend an already-active time limit by lfSeconds.
-void ScoringSystem::IncreaseTimeLimit(f32 lfSeconds)
-{
-    bool lbTimeLimitActive = IsTimeLimitActive();
-    CGS_ASSERT_AT(lbTimeLimitActive, "IsTimeLimitActive()", CGS_ARTIST_FILE, 1532);
-
-    mEndTime += CgsSystem::Time(lfSeconds);
-}
 
 // ----------------------------------------------------------------------------
 // StartModeTimer -- X360: NO standalone export; RECOVERED FROM ITS ONE INLINED CALL SITE.

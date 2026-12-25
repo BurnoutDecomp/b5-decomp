@@ -35,6 +35,8 @@
 // ===================================================================================
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include "BrnCommonTypes.h"   // Vector3 (TrackerInformation::mv3Position)
 #include "GameSource/GameState/BrnGameStateTypes.h"   // BrnGameState::LandmarkIndex (TrackerInformation::mTargetLandmarkIndex)
 // [FIX1 2026-08-29] the flattened route-point array and the per-event route record.
@@ -433,4 +435,41 @@ namespace BrnGui
     // The published byte count is the console's own literal.
     CGS_STATIC_ASSERT((sizeof(GuiEventSetTracker) == 0xC10),
                   "GuiEventSetTracker is the 3088-byte record RecEvent is handed");
+}
+
+#ifndef CGS_ARTIST_BRNGUITRACKER_H_FILE_RELATIVE
+#define CGS_ARTIST_BRNGUITRACKER_H_FILE_RELATIVE "..\\..\\..\\GameSource\\Gui/SatNav/BrnGuiTracker.h"   // the header-inline accessors' assert path
+#endif
+
+namespace BrnGui {
+    // @ 0x82443EC0 - bounds-checked pointer to tracker record `liIndex`.
+    // The X360 tests both ends (liIndex < 0 || liIndex >= miTrackerCount), streaming the
+    // dynamic "Invalid tracker index - out of range: <i> :: <n>" message into the assert
+    // buffer (BrnGuiTracker.h:279) on failure; the house assert forwards the static text.
+    // Then returns this + 48*liIndex + 0x10 (slwi/add/slwi address arithmetic) ==
+    // &maTrackerRecords[liIndex].
+    inline GuiTracker::TrackerInformation* GuiTracker::GetTrackerInformation(s32 liIndex)
+    {
+        CGS_ASSERT_STREAM_AT(liIndex >= 0 && liIndex < miTrackerCount,
+                   "Invalid tracker index - out of range: " << liIndex << " :: " << miTrackerCount,
+                   CGS_ARTIST_BRNGUITRACKER_H_FILE_RELATIVE, 279);
+
+        return &maTrackerRecords[liIndex];
+    }
+}
+
+
+namespace BrnGui {
+    // @ 0x82488ED0 - route-info availability. Returns false when the has-route flag at
+    // +0x03 is clear (early `lbz 3` / `beq`). Otherwise reads the route-info array's
+    // live-count word at +0x65050, asserting it was Construct/Clear'd (count != -1,
+    // CgsArray.h:336), and returns true only when the count is >= 2 (the `cmplwi 2` /
+    // `bge` -> 1, else 0). The X360 returns the 0/1 in the low byte (clrlwi 24).
+    inline bool GuiTracker::IsRouteInfoAvailable() const
+    {
+        // [FIX1] The word at +0x65050 is mRoutePoints' own CgsArray count -- the assert string at ARTIST
+        // 0x82488F08 IS CgsArray.h:336's (GetLength). ARTIST has one exit that narrows a bool built by
+        // `li 0` / `cmplwi 2; bge -> 1` (0x82488F2C..0x82488F3C): a single `&&` expression.
+        return mbHasRoute && mRoutePoints.GetLength() >= static_cast<u32>(KI_ROUTE_MIN_POINTS);
+    }
 }

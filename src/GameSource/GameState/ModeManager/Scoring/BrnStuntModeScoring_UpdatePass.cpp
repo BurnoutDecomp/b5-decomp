@@ -191,14 +191,14 @@ namespace BrnGameState
             else
             {
                 // All four detectors run; their results are or-ed (ARTIST 0x82338A2C..0x82338A58).
-                lbStunting = UpdateAirStunts(lfDelta, lpRaceCar);
+                lbStunting |= UpdateAirStunts(lfDelta, lpRaceCar);
                 lbStunting |= UpdateDriftStunts(lfDelta, lpRaceCar);
                 lbStunting |= UpdateBoostStunts(lfDelta, lpRaceCar);
                 lbStunting |= UpdateDrivingStunts(lfDelta, lpRaceCar);
             }
 
-            mbPlayerCarCrashing = lbPlayerCarCrashing;
             mbStuntInProgress &= lbStunting;   // byte and (0x82338A84)
+            mbPlayerCarCrashing = lbPlayerCarCrashing;
         }
     }
 

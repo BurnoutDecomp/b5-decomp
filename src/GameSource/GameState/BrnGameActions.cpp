@@ -29,37 +29,8 @@ bool ResetPlayerCarAction::HasToChangeLocation() const
     return mPosition != rw::math::vpu::GetVector3_Zero() || mDirection != rw::math::vpu::GetVector3_Zero();
 }
 
-// X360 0x82355178. Empty iff the query position is (within tolerance) zero AND there is no
-// entity, no result type, and no active-trigger bits.
-bool SoundTriggerAction::IsEmpty()
-{
-    return rw::math::vpu::IsZero(mQueryPos)
-        && mEntityId == 0u
-        && meResultType == E_TYPE_INVALID
-        && muActiveTriggers == 0;
-}
-
-// X360 0x8230FE98. Range-checked setter for the disconnected player's active-race-car slot.
-void RemotePlayerDisconnectedAction::SetActiveRaceCarIndex(EActiveRaceCarIndex leActiveRaceCarIndex)
-{
-    CGS_ASSERT_AT((leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0) && (leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT),
-        "( leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0 ) && ( leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT )",
-            CGS_ARTIST_FILE, 6360 /* ARTIST 0x8230FECC */);
 
 
-    meActiveRaceCarIndex = leActiveRaceCarIndex;
-}
-
-// X360 0x8230FF00. Store the disconnected player's network id (must not be the invalid sentinel).
-void RemotePlayerDisconnectedAction::SetNetworkPlayerID(BrnNetwork::NetworkPlayerID lPlayerID)
-{
-    CGS_ASSERT_AT(lPlayerID != CgsNetwork::K_INVALID_PLAYER_ID,
-        "lPlayerID != CgsNetwork::K_INVALID_PLAYER_ID",
-            CGS_ARTIST_FILE, 6374 /* ARTIST 0x8230FF2C */);
-
-
-    mPlayerID = lPlayerID;
-}
 
 // X360 0x82355088. Initialise a setup-network-car action payload (7 members). The three asserts
 // bound the race-car index and reject the null model id (expression/file/line byte-exact).
@@ -85,96 +56,10 @@ void SetupNetworkCarAction::Construct(EPlayerScoringIndex lePlayerScoringIndex,
     mAt                  = lAt;
 }
 
-// X360 0x823551F0. Bounds-checked setter for the added player's scoring slot.
-void OnlinePlayerAddedAction::SetPlayerScoringIndex(EPlayerScoringIndex lePlayerScoringIndex)
-{
-    CGS_ASSERT_AT(
-        (lePlayerScoringIndex >= E_PLAYER_SCORING_INDEX_0) &&
-        (lePlayerScoringIndex <  E_PLAYER_SCORING_INDEX_COUNT),
-        "(lePlayerScoringIndex >= E_PLAYER_SCORING_INDEX_0) && (lePlayerScoringIndex < E_PLAYER_SCORING_INDEX_COUNT)",
-            CGS_ARTIST_FILE, 6390 /* ARTIST 0x82355224 */);
 
 
-    mePlayerScoringIndex = lePlayerScoringIndex;
-}
-
-// X360 0x82355258. Range-checked setter for the removed online player's active-race-car slot.
-// The assert streams "We have an invalid race car index here: <index>\n" (BrnGameActions.h:6497).
-void OnlinePlayerRemovedAction::SetActiveRaceCarIndex(EActiveRaceCarIndex leActiveRaceCarIndex)
-{
-    CGS_ASSERT_STREAM_AT((leActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID) && (leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT),
-               "We have an invalid race car index here: " << leActiveRaceCarIndex << "\n",
-               CGS_ARTIST_FILE, 6497);
-
-    meActiveRaceCarIndex = leActiveRaceCarIndex;
-}
-
-// X360 0x823554B0. Store the player's overall progression rank + the four per-mode ranks. The two
-// asserts bound the rank below the rank count and reject the "finished last rank" sentinel
-// (verbatim file/line). liRankCount is assert-only (not stored). Void; return-result dropped.
-void RankInfoResponseAction::SetProgressionRanks(s32 liPlayerRank, s32 liRankCount, s32 liOfflineRace,
-                                                 s32 liRoadRage, s32 liStuntAttack, s32 liMarkedMan)
-{
-    CGS_ASSERT_AT(liPlayerRank < liRankCount,
-        "liPlayerRank < liRankCount", CGS_ARTIST_FILE, 6879 /* ARTIST 0x823554EC */);
-
-    CGS_ASSERT_AT(liPlayerRank != KI_PLAYER_HAS_FINISHED_LAST_RANK,
-        "liPlayerRank != KI_PLAYER_HAS_FINISHED_LAST_RANK", CGS_ARTIST_FILE, 6880 /* ARTIST 0x82355510 */);
 
 
-    miPlayerRank  = liPlayerRank;
-    miOfflineRace = liOfflineRace;
-    miRoadRage    = liRoadRage;
-    miStuntAttack = liStuntAttack;
-    miMarkedMan   = liMarkedMan;
-}
-
-// X360 0x82355328. Store the four per-mode rank-win counts, after optionally echoing each through
-// the global debug stream when the message filter's bit 0 is set. Void; return-result dropped.
-void RankInfoResponseAction::SetProgressionRankEventWins(s32 liOfflineRaceRankWins, s32 liRoadRageRankWins,
-                                                         s32 liStuntAttackRankWins, s32 liMarkedManRankWins)
-{
-    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-        *CgsDev::Log::gpDebugPrint << "liOfflineRaceRankWins : " << liOfflineRaceRankWins << "\n";
-    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-        *CgsDev::Log::gpDebugPrint << "liRoadRageRankWins : " << liRoadRageRankWins << "\n";
-    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-        *CgsDev::Log::gpDebugPrint << "liStuntAttackRankWins : " << liStuntAttackRankWins << "\n";
-    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-        *CgsDev::Log::gpDebugPrint << "liMarkedManRankWins : " << liMarkedManRankWins << "\n";
-
-    miOfflineRaceRankWins = liOfflineRaceRankWins;
-    miRoadRageRankWins    = liRoadRageRankWins;
-    miStuntAttackRankWins = liStuntAttackRankWins;
-    miMarkedManRankWins   = liMarkedManRankWins;
-}
-
-// X360 0x8230FDF0. Initialise a prepare-for-mode action payload: stamp the stage to "all in one",
-// copy in the per-event GameModeParams, store the current round + "coming from online lobby" flag,
-// and reset the per-player scoring slots + the disconnected-player table to their empty markers.
-void PrepareForModeAction::Construct(const GameModeParams* lpGameModeParams,
-                                     s32                    liCurrentRound,
-                                     bool                   lbComingFromOnlineLobbyMode)
-{
-    CGS_ASSERT_AT(lpGameModeParams,
-        "lpGameModeParams", CGS_ARTIST_FILE, 1183 /* ARTIST 0x8230FE1C */);
-
-    mePrepareForModeStage             = E_PFM_STAGE_ALL_IN_ONE;
-    mGameModeParams                   = *lpGameModeParams;
-    miCurrentRound                    = liCurrentRound;
-    mbComingFromOnlineLobbyMode       = lbComingFromOnlineLobbyMode;
-    mbFinishedOnlineEvent             = false;
-    mbStartingFreeburnDueToPlayerJoin = false;
-    miShotGroup                       = -1;
-
-    for (s32 liIndex = 0; liIndex < KI_MAX_PLAYERS; ++liIndex)
-    {
-        maePlayerScoringIndex[liIndex]         = E_PLAYER_SCORING_INDEX_COUNT;
-        maDisconnectedNetworkPlayerID[liIndex] = CgsNetwork::K_INVALID_PLAYER_ID;
-    }
-
-    miNumPlayersDisconnected = 0;
-}
 
 // PrepareForModeAction::GetGameModeParams is header-inline (DWARF BrnGameActions.h:874): the
 // console's mGameModeParams sits at action+0x30 (WorldModule::BridgeInputToEntityModules 0x827ADF88
@@ -182,160 +67,15 @@ void PrepareForModeAction::Construct(const GameModeParams* lpGameModeParams,
 // 0x8231C374 stores, and `ld r11,0x890(r31)` = +0x860, the muFlags GameModeParams::GetFlag 0x821F2C88
 // loads).
 
-// X360 0x822A0198. Linear search of the disconnected-player table: true iff lNetworkPlayerID is one
-// of the miNumPlayersDisconnected recorded ids. The two asserts bound the count to [0, 8).
-bool PrepareForModeAction::GetPlayerDisconnected(BrnNetwork::NetworkPlayerID lNetworkPlayerID) const
-{
-    CGS_ASSERT_AT(miNumPlayersDisconnected >= 0,
-        "miNumPlayersDisconnected >= 0", CGS_ARTIST_FILE, 1136 /* ARTIST 0x822A01C8 */);
-    CGS_ASSERT_AT(miNumPlayersDisconnected < KI_MAX_DISCONNECTED_NETWORK_PLAYERS,
-        "miNumPlayersDisconnected < BrnWorld::KI_MAX_ACTIVE_RACE_CARS", CGS_ARTIST_FILE, 1137 /* ARTIST 0x822A01F0 */);
-
-    for (s32 liIndex = 0; liIndex < miNumPlayersDisconnected; ++liIndex)
-    {
-        if (lNetworkPlayerID == maDisconnectedNetworkPlayerID[liIndex])
-        {
-            return true;
-        }
-    }
-    return false;
-}
-
-// X360 0x8230FD60. Append a disconnected player's network id to the fixed-capacity disconnected-player
-// list, then bump the count. The two asserts bound the count (>= 0 and < KI_MAX_ACTIVE_RACE_CARS - 1).
-void PrepareForModeAction::SetPlayerDisconnected(BrnNetwork::NetworkPlayerID lPlayerID)
-{
-    CGS_ASSERT_AT(miNumPlayersDisconnected >= 0,
-        "miNumPlayersDisconnected >= 0", CGS_ARTIST_FILE, 1160 /* ARTIST 0x8230FD90 */);
-
-    CGS_ASSERT_AT(miNumPlayersDisconnected < 7,
-        "miNumPlayersDisconnected < (BrnWorld::KI_MAX_ACTIVE_RACE_CARS - 1)", CGS_ARTIST_FILE, 1161 /* ARTIST 0x8230FDB8 */);
 
 
-    maDisconnectedNetworkPlayerID[miNumPlayersDisconnected] = lPlayerID;
-    ++miNumPlayersDisconnected;
-}
-
-// X360 0x82558580 (header-inline, DWARF BrnGameActions.h:6551 `int32_t liIndex`, the failing
-// stream block on :6571 there). Look up a player's finishing position. Disconnected players report
-// KI_POSITION_DISCONNECTED; otherwise linear-scan the position table for the id and return its slot.
-// Reaching the end without a match streams "Player <id> has no result position.\n" (ARTIST line 6688)
-// and returns the -1 sentinel.
-s32 OnlineRoundResults::GetPosition(BrnNetwork::NetworkPlayerID lNetworkPlayerID) const
-{
-    CGS_ASSERT_AT(lNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID,
-               "lNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID", CGS_ARTIST_FILE_ABS, 6670);
-
-    // The loop test is a signed compare of the s32 index against the array length in both builds
-    // (ARTIST 0x82558604 cmpw; the PS3 inline copy in LiveRevengeManager::HandleRoundResults 0x60D3C0,
-    // BrnGameActions.h:6555, also cmpw where an s32 against the u32 GetLength would be cmplw).
-    for (s32 liIndex = 0; liIndex < static_cast<s32>(maDisconnectedPlayers.GetLength()); ++liIndex)
-    {
-        if (maDisconnectedPlayers[liIndex] == lNetworkPlayerID)
-        {
-            return KI_POSITION_DISCONNECTED;
-        }
-    }
-
-    for (s32 liPosition = 0; liPosition < KI_MAX_PLAYERS; ++liPosition)
-    {
-        if (maPlayerPosition[liPosition] == lNetworkPlayerID)
-        {
-            return liPosition;
-        }
-    }
-
-    CGS_FAIL_STREAM_AT("Player " << lNetworkPlayerID << " has no result position.\n", CGS_ARTIST_FILE_ABS, 6688);
-    return KI_POSITION_DISCONNECTED;
-}
 
 // ===== OnlineGameResults (re-homed here from BrnGameStateSharedIO; DWARF home BrnGameActions.h:5153) =====
 
-// X360 0x8230F178. Reset the whole results record; miEventType -> -1 (invalid). (The X360 zeroes
-// only the low word of mCarUsed -- an unused-half micro-quirk -- reconstructed as a full typed
-// reset.) X360 `return result` on a void fn dropped.
-void OnlineGameResults::Clear()
-{
-    mCarUsed                     = 0;
-    mSecondsInEvent.SetFloatVal(0.0f);
-    mfMetersDriven               = 0.0f;
-    miTakedownsFor               = 0;
-    miTakedownsAgainst           = 0;
-    miTraitorousTakedownsFor     = 0;
-    miTraitorousTakedownsAgainst = 0;
-    miMarkedManTakedownsFor      = 0;
-    miNumberOfRounds             = 0;
-    miNumberOfRoundsPlayed       = 0;
-    miNumberOfPlayers            = 0;
-    miEventType                  = -1;
-    mbIsRanked                   = false;
 
-    for (s32 liRound = 0; liRound < KI_MAX_ROUNDS; ++liRound)
-    {
-        maRoundTimes[liRound].SetFloatVal(0.0f);
-        mafRoundDistances[liRound]        = 0.0f;
-        maiRoundStuntScores[liRound]      = 0;
-        maiRoundStuntMultipliers[liRound] = 0;
-    }
-}
 
-// X360 0x8230F220. Store one online-race round (time {seconds,fraction} + distance). Guards: result
-// must be an online-race, and liRoundIndex in range (the out-of-range guard streams a runtime
-// "index: N rounds M" message through CgsStrStream, matching the X360).
-void OnlineGameResults::SetRaceResults(s32 liRoundIndex, const CgsSystem::Time& lRoundTime, f32 lfRoundDistance)
-{
-    CGS_ASSERT_AT(E_MODE_ONLINE_RACE == miEventType, "E_MODE_ONLINE_RACE == meEventType", CGS_ARTIST_FILE_BRNGAMESTATESHAREDIO, 2131);
 
-    CGS_ASSERT_STREAM_AT(liRoundIndex < miNumberOfRounds,
-                         "index: " << liRoundIndex << " rounds " << miNumberOfRounds << "\n",
-                         CGS_ARTIST_FILE_BRNGAMESTATESHAREDIO, 2132);
 
-    maRoundTimes[liRoundIndex]      = lRoundTime;
-    mafRoundDistances[liRoundIndex] = lfRoundDistance;
-}
-
-// X360 0x82580C60. Read back an online-race round result (same guards as SetRaceResults).
-void OnlineGameResults::GetRaceResults(s32 liRoundIndex, CgsSystem::Time* lpRoundTime, f32* lpfRoundDistance) const
-{
-    CGS_ASSERT_AT(E_MODE_ONLINE_RACE == miEventType, "E_MODE_ONLINE_RACE == meEventType", CGS_ARTIST_FILE_BRNGAMESTATESHAREDIO, 2159);
-
-    CGS_ASSERT_STREAM_AT(liRoundIndex < miNumberOfRounds,
-                         "index: " << liRoundIndex << " rounds " << miNumberOfRounds << "\n",
-                         CGS_ARTIST_FILE_BRNGAMESTATESHAREDIO, 2160);
-
-    *lpRoundTime      = maRoundTimes[liRoundIndex];
-    *lpfRoundDistance = mafRoundDistances[liRoundIndex];
-}
-
-// X360 0x8230F370. Store one online-stunt round (score + multiplier). Guards: result must be an
-// online-stunt run (the inlined IsOnlineStuntRun predicate: FUGITIVE/FREE_BURN/MODE_END), and
-// liRoundIndex in range.
-void OnlineGameResults::SetStuntResults(s32 liRoundIndex, s32 liScore, s32 liMultiplier)
-{
-    CGS_ASSERT_AT(IsOnlineStuntRun(static_cast<EGameModeType>(miEventType)),
-               "IsOnlineStuntRun( meEventType )", CGS_ARTIST_FILE_BRNGAMESTATESHAREDIO, 2145);
-
-    CGS_ASSERT_STREAM_AT(liRoundIndex < miNumberOfRounds,
-                         "index: " << liRoundIndex << " rounds " << miNumberOfRounds << "\n",
-                         CGS_ARTIST_FILE_BRNGAMESTATESHAREDIO, 2146);
-
-    maiRoundStuntScores[liRoundIndex]      = liScore;
-    maiRoundStuntMultipliers[liRoundIndex] = liMultiplier;
-}
-
-// X360 0x82580DA8. Read back an online-stunt round result (same guards as SetStuntResults).
-void OnlineGameResults::GetStuntResults(s32 liRoundIndex, s32* lpiScore, s32* lpiMultiplier) const
-{
-    CGS_ASSERT_AT(IsOnlineStuntRun(static_cast<EGameModeType>(miEventType)),
-               "IsOnlineStuntRun( meEventType )", CGS_ARTIST_FILE_BRNGAMESTATESHAREDIO, 2173);
-
-    CGS_ASSERT_STREAM_AT(liRoundIndex < miNumberOfRounds,
-                         "index: " << liRoundIndex << " rounds " << miNumberOfRounds << "\n",
-                         CGS_ARTIST_FILE_BRNGAMESTATESHAREDIO, 2174);
-
-    *lpiScore      = maiRoundStuntScores[liRoundIndex];
-    *lpiMultiplier = maiRoundStuntMultipliers[liRoundIndex];
-}
 
 
 // =============================================================================

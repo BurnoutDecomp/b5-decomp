@@ -524,13 +524,6 @@ bool StreetManager::LoadDistrictMap( GameStateModuleIO::OutputBuffer* lpOutput,
 // LoadDistrictMap stores mDistrictMapResourceHandle) -- keeping producer and reader in one file.
 // ============================================================================================
 
-// DWARF BrnGameStateStreetManager.h:468 -- declared since the keystone landed, bodied now.
-// The X360 emits no standalone symbol (StreetManager::SetupParRivals @0x8233F5E0 reaches the
-// handle by the inline `this + 0x1D08` adjust); this accessor IS that adjust.
-const CgsResource::ResourceHandle* StreetManager::GetDistrictMapResourceHandle() const
-{
-    return &mDistrictMapResourceHandle;
-}
 
 } // namespace BrnGameState
 
@@ -546,15 +539,6 @@ BrnStreetData::RoadIndex StreetManager::GetRoadIndexFromAISectionIndex(u16 secti
     s32 liSpanIndex = mpAISectionData->GetAISection(section)->miSpanIndex;
     if (liSpanIndex == BrnStreetData::KI_INVALID_SPAN_INDEX || !mpStreetData->IsStreet(liSpanIndex)) return BrnStreetData::KI_INVALID_ROAD_INDEX;
     return mpStreetData->GetStreet(liSpanIndex)->GetRoadIndex();
-}
-// ARTIST 0x8230F8F8 (64-bit ID return).
-CgsID StreetManager::GetParRivalId(s32 liRoadIndex, BrnStreetData::ScoreType leScoreType)
-{
-    // The two range asserts are the header's own (ARTIST 0x8230F928 / 0x8230F954: BrnGameStateStreetManager.h
-    // :972 / :973, one file string shared by both), as signed two-sided tests.
-    CGS_ASSERT_AT(liRoadIndex >= 0 && liRoadIndex < KI_MAX_CHALLENGES, "liRoadIndex >= 0 && liRoadIndex < KI_MAX_CHALLENGES", CGS_ARTIST_FILE_BRNGAMESTATESTREETMANAGER, 972);
-    CGS_ASSERT_AT(leScoreType >= 0 && leScoreType < BrnStreetData::E_SCORE_TYPE_COUNT, "leScoreType >=0 && leScoreType < BrnStreetData::E_SCORE_TYPE_COUNT", CGS_ARTIST_FILE_BRNGAMESTATESTREETMANAGER, 973);
-    return maaParRivalIds[liRoadIndex][leScoreType];
 }
 }
 
@@ -1744,17 +1728,6 @@ namespace BrnGameState
 }
 
 namespace BrnGameState {
-// ARTIST 0x8230F990 / 0x8230FA20, the bounded portal-walk stack.
-void StreetManager::PushSectionIndex(u16 section)
-{
-    CGS_ASSERT_AT(miNextFreeSectionSlot < KI_MAX_SECTIONS_TO_WALK,
-        "miNextFreeSectionSlot < KI_MAX_SECTIONS_TO_WALK", CGS_ARTIST_FILE_BRNGAMESTATESTREETMANAGER, 1062 /* ARTIST 0x8230F9C0 */);
-
-    CGS_ASSERT_AT(section != 0x7FFF,
-        "luNewSectionIndex != BrnWorld::KI_INVALID_SECTION_INDEX", CGS_ARTIST_FILE_BRNGAMESTATESTREETMANAGER, 1063 /* ARTIST 0x8230F9E8 */);
-
-    mauWalkedSections[miNextFreeSectionSlot++] = section;
-}
 bool StreetManager::CanContinueWalking() { return miNextFreeSectionSlot < KI_MAX_SECTIONS_TO_WALK; }
 }
 

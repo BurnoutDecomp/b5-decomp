@@ -107,49 +107,7 @@ namespace BrnGameState
         return lpCarData->GetTeam();
     }
 
-    // ------------------------------------------------------------------------
-    // SetPlayerDisconnected -- X360 0x8231D950
-    // Find the car holding this network player id and mark its per-car score
-    // record disconnected. A miss leaves all records untouched (the X360 search
-    // simply falls out of the loop).
-    // ------------------------------------------------------------------------
-    void ScoringSystem::SetPlayerDisconnected(BrnNetwork::NetworkPlayerID lID)
-    {
-        CGS_ASSERT_AT(lID != -1, "lNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 1872);
 
-        for (GameStateModuleIO::EPlayerScoringIndex leScoreIndex = GameStateModuleIO::E_PLAYER_SCORING_INDEX_0;
-             leScoreIndex < GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT; leScoreIndex++)
-        {
-            if (maCarData[leScoreIndex].GetNetworkPlayerID() == lID)
-            {
-                maCarData[leScoreIndex].GetScoreData()->SetDisconnected(true);
-                break;
-            }
-        }
-    }
-
-    // ------------------------------------------------------------------------
-    // GetPlayerDisconnected -- X360 0x8231DA00
-    // Look the car up by network player id and report its disconnected flag.
-    // (The X360 body fires an assert and returns true when the id is not found;
-    // the lookup-failure path is reproduced as that same `true` fallback.)
-    // ------------------------------------------------------------------------
-    bool ScoringSystem::GetPlayerDisconnected(BrnNetwork::NetworkPlayerID lID) const
-    {
-        CGS_ASSERT_AT(lID != -1, "lNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 1927);
-
-        for (GameStateModuleIO::EPlayerScoringIndex leScoreIndex = GameStateModuleIO::E_PLAYER_SCORING_INDEX_0;
-             leScoreIndex < GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT; leScoreIndex++)
-        {
-            if (maCarData[leScoreIndex].GetNetworkPlayerID() == lID)
-            {
-                return maCarData[leScoreIndex].GetScoreData()->GetDisconnected();
-            }
-        }
-
-        CGS_FAIL_STREAM_AT("In " << __FUNCTION__ << " could not find network id " << lID, CGS_ARTIST_FILE, 1936);
-        return true;
-    }
 
     // ------------------------------------------------------------------------
     // GetPlayerDisconnected(EActiveRaceCarIndex) -- the SECOND overload. The X360 compiler
@@ -217,41 +175,6 @@ namespace BrnGameState
         return liNumPlayers;
     }
 
-    // ------------------------------------------------------------------------
-    // SetPlayerEliminated -- X360 0x823267A0
-    // Record that car leRaceCarIndex was eliminated by car leEliminator. On the
-    // eliminated car's score record: stamp the eliminator's race-car index (+0x60),
-    // raise the eliminated flag (+0xD9), and capture the live distance-to-finish
-    // (+0x18) into the frozen distance-to-finish (+0x48). On the eliminator's record,
-    // bump its elimination tally (+0x64). A missing slot is left untouched (the X360
-    // null-checks each GetCarData result independently).
-    // ------------------------------------------------------------------------
-    void ScoringSystem::SetPlayerEliminated(EActiveRaceCarIndex leRaceCarIndex, EActiveRaceCarIndex leEliminator)
-    {
-        CGS_ASSERT_AT((leRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID) &&
-                   (leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT),
-                   "(leRaceCarIndex>E_ACTIVE_RACE_CAR_INDEX_INVALID) && (leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT)", CGS_ARTIST_FILE, 1838);
-        CGS_ASSERT_AT((leEliminator > E_ACTIVE_RACE_CAR_INDEX_INVALID) &&
-                   (leEliminator < E_ACTIVE_RACE_CAR_INDEX_COUNT),
-                   "(leEliminatorIndex>E_ACTIVE_RACE_CAR_INDEX_INVALID) && (leEliminatorIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT)", CGS_ARTIST_FILE, 1839);
-
-        CarData* lpEliminatedCar = GetCarData(leRaceCarIndex);
-        if (lpEliminatedCar)
-        {
-            GameStateModuleIO::CarScoreData* lpScore = lpEliminatedCar->GetScoreData();
-            lpScore->SetEliminatorRaceCarIndex(leEliminator);
-            lpScore->SetEliminated(true);
-            // ARTIST 0x82326844 reads the live distance through a second GetCarData call.
-            lpScore->SetDistanceToFinish(GetCarData(leRaceCarIndex)->GetScoreData()->GetDistanceToFinishLive());
-        }
-
-        CarData* lpEliminatorCar = GetCarData(leEliminator);
-        if (lpEliminatorCar)
-        {
-            GameStateModuleIO::CarScoreData* lpEliminatorScore = lpEliminatorCar->GetScoreData();
-            lpEliminatorScore->SetNumEliminations(lpEliminatorScore->GetNumEliminations() + 1);
-        }
-    }
 
     // ------------------------------------------------------------------------
     // IsBlueTeamEliminated -- X360 0x8231FEE8
@@ -299,62 +222,8 @@ namespace BrnGameState
         }
     }
 
-    // ------------------------------------------------------------------------
-    // GetTimeSpentInFirstPlace -- X360 0x82326F28
-    // The car's accumulated time-in-first-place (CarScoreData +0xE0), or a zeroed
-    // Time when the car has no record.
-    // ------------------------------------------------------------------------
-    CgsSystem::Time ScoringSystem::GetTimeSpentInFirstPlace(EActiveRaceCarIndex leRaceCarIndex) const
-    {
-        CGS_ASSERT_AT((leRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID) &&
-                   (leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT),
-                   "(leActiveRaceCarIndex>E_ACTIVE_RACE_CAR_INDEX_INVALID) && (leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT)", CGS_ARTIST_FILE, 2606);
 
-        const CarData* lpCar = GetCarData(leRaceCarIndex);
-        if (lpCar == NULL)   // the missing record first (ARTIST `bne` past it)
-        {
-            return CgsSystem::Time(0.0f);
-        }
-        return lpCar->GetScoreData()->GetTimeInFirstPlace();
-    }
 
-    // ------------------------------------------------------------------------
-    // GetTimeSpentInLastPlace -- X360 0x82326FC0
-    // The car's accumulated time-in-last-place (CarScoreData +0xE8), or a zeroed
-    // Time when the car has no record.
-    // ------------------------------------------------------------------------
-    CgsSystem::Time ScoringSystem::GetTimeSpentInLastPlace(EActiveRaceCarIndex leRaceCarIndex) const
-    {
-        CGS_ASSERT_AT((leRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID) &&
-                   (leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT),
-                   "(leActiveRaceCarIndex>E_ACTIVE_RACE_CAR_INDEX_INVALID) && (leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT)", CGS_ARTIST_FILE, 2628);
-
-        const CarData* lpCar = GetCarData(leRaceCarIndex);
-        if (lpCar == NULL)   // the missing record first (ARTIST `bne` past it)
-        {
-            return CgsSystem::Time(0.0f);
-        }
-        return lpCar->GetScoreData()->GetTimeInLastPlace();
-    }
-
-    // ------------------------------------------------------------------------
-    // GetTimeSpentBoosting -- X360 0x82327058
-    // The car's accumulated time-boosting (CarScoreData +0xF0), or a zeroed Time
-    // when the car has no record.
-    // ------------------------------------------------------------------------
-    CgsSystem::Time ScoringSystem::GetTimeSpentBoosting(EActiveRaceCarIndex leRaceCarIndex) const
-    {
-        CGS_ASSERT_AT((leRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID) &&
-                   (leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT),
-                   "(leActiveRaceCarIndex>E_ACTIVE_RACE_CAR_INDEX_INVALID) && (leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT)", CGS_ARTIST_FILE, 2662);
-
-        const CarData* lpCar = GetCarData(leRaceCarIndex);
-        if (lpCar == NULL)   // the missing record first (ARTIST `bne` past it)
-        {
-            return CgsSystem::Time(0.0f);
-        }
-        return lpCar->GetScoreData()->GetTimeBoosting();
-    }
 
     // ------------------------------------------------------------------------
     // StoreCarIds -- X360 0x8232B7C0
@@ -397,34 +266,6 @@ namespace BrnGameState
         }
     }
 
-    // ------------------------------------------------------------------------
-    // GetTeamStuntScore -- X360 0x82320650
-    // Sum the per-car online stunt score (CarScoreData +0xD4) over every car slot
-    // whose CarData team matches liTeam. liTeam is a raw team INDEX (free-for-all
-    // stunt-run, so it ranges over the per-player team slots, not the 3-value
-    // EPlayerTeam enum); cars on other teams simply contribute nothing. Walks all
-    // E_ACTIVE_RACE_CAR_INDEX_COUNT (8) slots, null-checking each lookup.
-    // ------------------------------------------------------------------------
-    s32 ScoringSystem::GetTeamStuntScore(s32 liTeam) const
-    {
-        s32 liTeamScore = 0;
-
-        for (s32 liSlot = 0; liSlot < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liSlot)
-        {
-            const CarData* lpCar = GetCarData(static_cast<EActiveRaceCarIndex>(liSlot));
-            if (lpCar && static_cast<s32>(lpCar->GetTeam()) == liTeam)
-            {
-                liTeamScore += lpCar->GetScoreData()->GetOnlineStuntScore();
-            }
-
-            CGS_ASSERT_AT(liSlot + 1 <= E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                "leEnumIndex <= E_ACTIVE_RACE_CAR_INDEX_COUNT",
-                    CGS_ARTIST_FILE_BURNOUTCONSTANTS, 39 /* ARTIST 0x823206B4 */);
-
-        }
-
-        return liTeamScore;
-    }
 
     // ------------------------------------------------------------------------
     // GetLeadingStuntTeam -- X360 0x823206E0
@@ -456,33 +297,6 @@ namespace BrnGameState
         return liLeadingTeam;
     }
 
-    // ------------------------------------------------------------------------
-    // GetTeamPlayerCount -- X360 0x823203D8
-    // Count the car slots whose CarData team matches liTeam. liTeam is a raw team
-    // INDEX (free-for-all stunt-run; matches the GetTeamStuntScore convention), so
-    // the per-car GetTeam() is compared as a plain s32. Walks all
-    // E_ACTIVE_RACE_CAR_INDEX_COUNT (8) slots, null-checking each lookup.
-    // ------------------------------------------------------------------------
-    s32 ScoringSystem::GetTeamPlayerCount(s32 liTeam) const
-    {
-        s32 liCount = 0;
-
-        for (s32 liSlot = 0; liSlot < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liSlot)
-        {
-            const CarData* lpCar = GetCarData(static_cast<EActiveRaceCarIndex>(liSlot));
-            if (lpCar && static_cast<s32>(lpCar->GetTeam()) == liTeam)
-            {
-                ++liCount;
-            }
-
-            CGS_ASSERT_AT(liSlot + 1 <= E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                "leEnumIndex <= E_ACTIVE_RACE_CAR_INDEX_COUNT",
-                    CGS_ARTIST_FILE_BURNOUTCONSTANTS, 39 /* ARTIST 0x82320438 */);
-
-        }
-
-        return liCount;
-    }
 
     // ------------------------------------------------------------------------
     // GetFirstTeamPlayer -- X360 0x82320460
@@ -506,60 +320,7 @@ namespace BrnGameState
         return -1;
     }
 
-    // ------------------------------------------------------------------------
-    // IsTeamEliminated -- X360 0x823205B8
-    // A team is "eliminated" when NO car slot on it is still playing: i.e. there is
-    // no slot whose team matches liTeam and whose per-car eliminated flag
-    // (CarScoreData +0xD9) is clear. Returns true when every team member has been
-    // eliminated (or the team has no members). liTeam is a raw team INDEX.
-    // ------------------------------------------------------------------------
-    bool ScoringSystem::IsTeamEliminated(s32 liTeam) const
-    {
-        for (s32 liSlot = 0; liSlot < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liSlot)
-        {
-            const CarData* lpCar = GetCarData(static_cast<EActiveRaceCarIndex>(liSlot));
-            if (lpCar &&
-                static_cast<s32>(lpCar->GetTeam()) == liTeam &&
-                !lpCar->GetScoreData()->GetEliminated())
-            {
-                return false;
-            }
 
-            CGS_ASSERT_AT(liSlot + 1 <= E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                "leEnumIndex <= E_ACTIVE_RACE_CAR_INDEX_COUNT",
-                    CGS_ARTIST_FILE_BURNOUTCONSTANTS, 39 /* ARTIST 0x8232061C */);
-
-        }
-
-        return true;
-    }
-
-    // ------------------------------------------------------------------------
-    // AreAllOtherTeamsEliminated -- X360 0x82320770
-    // True when every car NOT on liTeam has been eliminated: there is no slot whose
-    // team differs from liTeam and whose per-car eliminated flag (CarScoreData
-    // +0xD9) is clear. liTeam is a raw team INDEX.
-    // ------------------------------------------------------------------------
-    bool ScoringSystem::AreAllOtherTeamsEliminated(s32 liTeam) const
-    {
-        for (s32 liSlot = 0; liSlot < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liSlot)
-        {
-            const CarData* lpCar = GetCarData(static_cast<EActiveRaceCarIndex>(liSlot));
-            if (lpCar &&
-                static_cast<s32>(lpCar->GetTeam()) != liTeam &&
-                !lpCar->GetScoreData()->GetEliminated())
-            {
-                return false;
-            }
-
-            CGS_ASSERT_AT(liSlot + 1 <= E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                "leEnumIndex <= E_ACTIVE_RACE_CAR_INDEX_COUNT",
-                    CGS_ARTIST_FILE_BURNOUTCONSTANTS, 39 /* ARTIST 0x823207D4 */);
-
-        }
-
-        return true;
-    }
 }
 
 #undef CGS_ARTIST_FILE

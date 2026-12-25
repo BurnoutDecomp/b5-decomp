@@ -1,6 +1,7 @@
 #pragma once
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameShared/GameClasses/Core/CgsID.h"
 #include "GameShared/GameClasses/Containers/CgsFastBitArray.h"
 #include "GameSource/Gui/Events/BrnGuiEventAudioTrax.h"   // GuiEventAudioTraxUpdate / GuiEventAudioTraxPlayOrder (single home)
@@ -273,3 +274,58 @@ private:
 };
 
 } // namespace BrnGui
+
+
+namespace BrnGui {
+// ---------------------------------------------------------------------------
+// Online game options — created table
+//
+// SetCreatedOnlineGameOptions: store game params into entry liIndex of the created
+// route table (base +0x8, stride 0x5C0). After writing, if the index reaches or
+// exceeds the current count, bump the count and assert it is exactly liIndex+1.
+// ---------------------------------------------------------------------------
+inline void OptionsDataProfile::SetCreatedOnlineGameOptions(s32 liIndex, GuiCache* lpGuiCache,
+                                                     const GuiEventNetworkGameParams* lpOptions)
+{
+    CGS_ASSERT_AT(lpGuiCache, "lpGuiCache", CGS_ARTIST_BRNGUIOPTIONSDATAPROFILE_H_FILE, 667 /* ARTIST 0x824824D0 */);
+    CGS_ASSERT_AT(lpOptions, "lpOptions", CGS_ARTIST_BRNGUIOPTIONSDATAPROFILE_H_FILE, 668);
+    CGS_ASSERT_STREAM_AT(liIndex >= 0, "Invalid Created online game options index of " << liIndex << "\n",
+                         CGS_ARTIST_BRNGUIOPTIONSDATAPROFILE_H_FILE, 669);
+    CGS_ASSERT_STREAM_AT(liIndex < KI_MAX_CREATED_ONLINE_GAME_OPTIONS,
+                         "Invalid Created online game options index of " << liIndex << "\n", CGS_ARTIST_BRNGUIOPTIONSDATAPROFILE_H_FILE, 670);
+
+    maCreatedOnlineGameOptions[liIndex].SetFromGameParams(lpGuiCache, lpOptions);
+
+    if (liIndex >= miNumCreatedOnlineGameOptions)
+    {
+        ++miNumCreatedOnlineGameOptions;
+        CGS_ASSERT_AT(miNumCreatedOnlineGameOptions == (liIndex + 1),
+                      "miNumCreatedOnlineGameOptions == (liIndex+1)", CGS_ARTIST_BRNGUIOPTIONSDATAPROFILE_H_FILE, 676);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Online game options — append received
+//
+// AddReceivedOnlineGameOptions: shift the received route table (base +0x3988,
+// stride 0x5C0) up by one slot to make room at the front (memmove of 9 entries =
+// 0x33C0 bytes from slot 0 to slot 1), write the new entry into slot 0, then bump
+// the received count (capped at KI_MAX_RECEIVED_ONLINE_GAME_OPTIONS).
+// ---------------------------------------------------------------------------
+inline void OptionsDataProfile::AddReceivedOnlineGameOptions(GuiCache* lpCache,
+                                                      const GuiEventNetworkGameParams* lpParams)
+{
+    CGS_ASSERT_AT(lpCache,
+        "lpGuiCache", CGS_ARTIST_BRNGUIOPTIONSDATAPROFILE_H_FILE, 693 /* ARTIST 0x824826C0 */);
+    CGS_ASSERT_AT(lpParams,
+        "lpOptions", CGS_ARTIST_BRNGUIOPTIONSDATAPROFILE_H_FILE, 694 /* ARTIST 0x824826E4 */);
+
+    memmove(&maReceivedOnlineGameOptions[1], &maReceivedOnlineGameOptions[0],
+            sizeof(OnlineSaveRoute) * (KI_MAX_RECEIVED_ONLINE_GAME_OPTIONS - 1));
+
+    maReceivedOnlineGameOptions[0].SetFromGameParams(lpCache, lpParams);
+
+    if (miNumReceivedOnlineGameOptions < KI_MAX_RECEIVED_ONLINE_GAME_OPTIONS)
+        ++miNumReceivedOnlineGameOptions;
+}
+}

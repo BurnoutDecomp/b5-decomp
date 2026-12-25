@@ -68,6 +68,8 @@
 #define BRN_GUI_EVENT_INFO_COMPONENT_H
 
 #include <cstddef>                                                                 // offsetof (_AssertLayout relative pins)
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
 
 #include "types.hpp"
 #include "BrnCommonTypes.h"                                                        // CgsID
@@ -457,6 +459,37 @@ namespace BrnGui
             #undef BRN_EVENTINFO_SCALAR_PIN
         }
     };
+}
+
+
+namespace BrnGui {
+// ---------------------------------------------------------------------------
+// @0x8241EDF8 (decl BrnEventInfo.h:373; asserts at BrnEventInfo.h:485) -- drive the
+// position/medal text-state animator (mTextStateAnimatorRace, X360 this+0x0F8) to the
+// medal frame implied by the finishing position: 1 -> "Gold", 2..3 -> "Normal",
+// 4..8 -> "Warning".
+// ---------------------------------------------------------------------------
+inline void EventInfoComponent::SetPositionTextState(s32 liPosition)
+{
+    CGS_ASSERT_STREAM_AT(liPosition > 0 && liPosition <= 8,
+        "Invalid player position provided - " << liPosition, "..\\..\\..\\GameSource\\Gui/Flow/hud/Components/BrnEventInfo.h", 485);
+
+    if (liPosition != 1)
+    {
+        if (liPosition >= KI_POSITION_WARNING_THRESHOLD)
+        {
+            mTextStateAnimatorRace.Run("Warning");
+        }
+        else
+        {
+            mTextStateAnimatorRace.Run("Normal");
+        }
+    }
+    else
+    {
+        mTextStateAnimatorRace.Run("Gold");
+    }
+}
 }
 
 #endif // BRN_GUI_EVENT_INFO_COMPONENT_H

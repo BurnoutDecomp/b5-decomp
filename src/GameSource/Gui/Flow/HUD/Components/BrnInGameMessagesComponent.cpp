@@ -73,93 +73,12 @@ namespace
     // ARTIST 0x8204B83C (.rdata).
     const s32 InGameMessagesComponent::KAE_PREFORMAT_PARAM_TYPE_CONVERSION[7] = { 0, 0, 11, 11, 14, 6, 9 };
 
-    // @ 0x8240EA80 -- h:310. Return the queue's live message slot index.
-    u8 InGameMessagesComponent::GetCurrentIndex() const
-    {
-        CGS_ASSERT_AT(mpInGameMessagesQueue != 0,
-            "mpInGameMessagesQueue != NULL", CGS_ARTIST_BRNINGAMEMESSAGESCOMPONENT_FILE, 397 /* ARTIST 0x8240EAA8 */);
-
-        return mpInGameMessagesQueue->muCurrentMessageIndex;
-    }
-
-    // @ 0x8240EAE0 -- h:314. The other of the two slots (double-buffered queue).
-    u8 InGameMessagesComponent::GetNextIndex() const
-    {
-        CGS_ASSERT_AT(mpInGameMessagesQueue != 0,
-            "mpInGameMessagesQueue != NULL", CGS_ARTIST_BRNINGAMEMESSAGESCOMPONENT_FILE, 413 /* ARTIST 0x8240EB08 */);
-
-        return static_cast<u8>(1 - mpInGameMessagesQueue->muCurrentMessageIndex);
-    }
-
-    // @ 0x8240EB48 -- BrnInGameMessagesComponent.h:429. Toggle the double-buffer slot selector
-    // in place: muCurrentMessageIndex = 1 - muCurrentMessageIndex (uint8_t; the asm does
-    // subfic r10,r10,1 on the lbz'd byte and stb's it back). The queue pointer is asserted
-    // non-NULL; the store follows regardless.
-    void InGameMessagesComponent::SwitchCurrentIndex()
-    {
-        CGS_ASSERT_AT(mpInGameMessagesQueue != NULL,
-            "mpInGameMessagesQueue != NULL", CGS_ARTIST_BRNINGAMEMESSAGESCOMPONENT_FILE, 429 /* ARTIST 0x8240EB70 */);
 
 
-        mpInGameMessagesQueue->muCurrentMessageIndex =
-            static_cast<u8>(1 - mpInGameMessagesQueue->muCurrentMessageIndex);
-    }
 
-    // @ 0x82472BE8 -- h:216. Latch the HUD message controller pointer.
-    void InGameMessagesComponent::SetController(const BrnResource::HudMessageController* lpController)
-    {
-        CGS_ASSERT_AT(lpController != 0,
-            "lpController", CGS_ARTIST_BRNINGAMEMESSAGESCOMPONENT_HEADER, 487 /* ARTIST 0x82472C14 */);
-        mpMessageController = lpController;
-    }
 
-    // @ 0x82472C48 -- h:221. Latch the HUD message director pointer.
-    void InGameMessagesComponent::SetDirector(const HudMessageDirector* lpDirector)
-    {
-        CGS_ASSERT_AT(lpDirector != 0,
-            "lpDirector", CGS_ARTIST_BRNINGAMEMESSAGESCOMPONENT_HEADER, 504 /* ARTIST 0x82472C74 */);
-        mpDirector = lpDirector;
-    }
 
-    // @ 0x82472B80 -- h:244. Latch the current game-mode. The X360 range guard uses the guest
-    // GsmIO::E_MODE_COUNT (== 18) as the upper bound; reproduced as the literal from the asm
-    // (the committed SharedIO enum spells E_MODE_COUNT as 17, so the numeric bound is written
-    // out rather than the symbol to stay store-for-store).
-    void InGameMessagesComponent::SetGameMode(BrnGameState::GameStateModuleIO::EGameModeType leCurrentGameMode)
-    {
-        CGS_ASSERT_AT((BrnGameState::GameStateModuleIO::E_MODE_NONE <= leCurrentGameMode) && (leCurrentGameMode < 18),
-            "(GsmIO::E_MODE_NONE <= leCurrentGameMode) && (GsmIO::E_MODE_COUNT > leCurrentGameMode)",
-                CGS_ARTIST_BRNINGAMEMESSAGESCOMPONENT_HEADER, 469 /* ARTIST 0x82472BB4 */);
 
-        meCurrentGameMode = leCurrentGameMode;
-    }
-
-    // @ 0x82475B80 -- h:239. Adopt the shared message queue and reconcile its live slot: a slot
-    // mid-TRANSIN (state 2) is rewound to WAITING (1); any other in-flight state is cleared (0)
-    // and the current index flipped so the next Update re-picks the slot. muCurrentMessageIndex
-    // indexes maeMessageState (the +0x22C word-offset the asm forms is (556 + idx) words ==
-    // &maeMessageState[idx]).
-    void InGameMessagesComponent::SetInGameMessagesQueue(InGameMessagesQueue* lInGameInMessagesQueue)
-    {
-        CGS_ASSERT_AT(lInGameInMessagesQueue != 0, "lInGameInMessagesQueue != NULL", CGS_ARTIST_BRNINGAMEMESSAGESCOMPONENT_HEADER, 356 /* ARTIST 0x82475BBC */);
-
-        mpInGameMessagesQueue = lInGameInMessagesQueue;
-
-        const u8 luIndex = lInGameInMessagesQueue->muCurrentMessageIndex;
-        const MessageState leState = lInGameInMessagesQueue->maeMessageState[luIndex];
-        if (leState != E_MESSAGESTATE_NOMESSAGE)
-        {
-            if (leState != E_MESSAGESTATE_TRANSIN)
-            {
-                lInGameInMessagesQueue->maeMessageState[luIndex] = E_MESSAGESTATE_NOMESSAGE;
-                SwitchCurrentIndex();
-            }
-            else
-            {
-                lInGameInMessagesQueue->maeMessageState[luIndex] = E_MESSAGESTATE_WAITING;
-            }
-        }
-    }
 
     // @ 0x824111B0 -- h:328. The fixed set of HUD message ids that may be refreshed in place
     // (rather than re-started) when the same id is re-queued while already showing. The X360

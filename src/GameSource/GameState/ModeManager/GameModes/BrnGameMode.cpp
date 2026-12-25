@@ -577,22 +577,6 @@ s32 GameMode::CalculateMaxPlayerWrecks(const StartGameModeParams* lpStartGameMod
     return KI_NUM_STRONG_CAR_CRASHES;
 }
 
-// Hands the latest countdown value back to the caller (the ModeManager GUI feed) and
-// reports whether it changed since the last query. The change flag is one-shot: it is
-// cleared here so a subsequent call returns false until SetCountdownDisplay sets it
-// again. Returns false (and writes nothing) when nothing changed.
-bool GameMode::HasCountdownDisplayChanged(s32* lpiNewCountdownDisplay)
-{
-    if (mbCountdownDisplayChanged)
-    {
-        CGS_ASSERT_AT(lpiNewCountdownDisplay != 0, "lpiNewCountdownDisplay != NULL", CGS_ARTIST_BRNGAMEMODE_FILE, 449);
-
-        *lpiNewCountdownDisplay = miCountdownDisplay;
-        mbCountdownDisplayChanged = false;
-        return true;
-    }
-    return false;
-}
 
 // ===========================================================================
 // X360: BrnGameState::GameMode::ShouldFinish (vtable slot 14, DWARF BrnGameMode.cpp:352).

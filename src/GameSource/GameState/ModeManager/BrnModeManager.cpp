@@ -319,43 +319,11 @@ void ModeManager::OnProfileLoaded()
 // Network stunt-score relay.
 // ----------------------------------------------------------------------------
 
-// X360 0x82363540.
-void ModeManager::SetNetworkStuntScore(BrnNetwork::NetworkPlayerID lNetworkPlayerID, s32 liScore)
-{
-    CarData* lpCarData = mScoringSystem.GetCarData(lNetworkPlayerID);
-    CGS_ASSERT_AT(lpCarData != 0,
-        "lpCarData != NULL",
-            "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\ModeManager/BrnModeManager.h", 1778 /* ARTIST 0x82363578 */);
-
-
-    // Snapshot the prior online stunt score (CarData+0xD4 == CarScoreData::miOnlineStuntScore) and the
-    // car's active-race-car index (CarData+0x144 == meRaceCarIndex) into the network-stunt cache.
-    const s32 liPreviousScore = lpCarData->GetScoreData()->GetOnlineStuntScore();   // X360 CarData+0xD4
-    const s32 liActiveCarIndex = static_cast<s32>(lpCarData->GetActiveRaceCarIndex()); // X360 CarData+0x144
-
-    mHUDMessageLogic.miScoreSampleThisFrame = liScore;            // X360 +0x6CD4
-    mHUDMessageLogic.miScoreSampleLastFrame = liPreviousScore;    // X360 +0x6CD8
-    mHUDMessageLogic.miScoreMessageRaceCarIndex = static_cast<EActiveRaceCarIndex>(liActiveCarIndex);   // X360 +0x6CD0
-
-    mScoringSystem.SetNetworkStuntScore(lNetworkPlayerID, liScore);
-}
 
 // ----------------------------------------------------------------------------
 // Checkpoint world position.
 // ----------------------------------------------------------------------------
 
-// X360 0x82327388. Returns the checkpoint's world position via the mode's checkpoint TriggerData.
-Vector3 ModeManager::GetCheckpointPosition(u32 luCheckpointId) const
-{
-    CGS_ASSERT_AT(luCheckpointId < muNumLandmarks, "luCheckpointIndex < muNumLandmarks", CGS_ARTIST_FILE_BRNMODEMANAGER, 1748);
-
-    // The X360 loads the region-table index for this checkpoint, then resolves the owning landmark
-    // through the trigger data and reads its box-region position.
-    const s32 liRegionIndex = static_cast<s16>(maLandmarkIndices[luCheckpointId]);
-    const BrnTrigger::TriggerData* lpTriggerData = GetTriggerData();
-    const BrnTrigger::Landmark* lpLandmark = lpTriggerData->GetLandmarkFromRegionIndex(liRegionIndex);
-    return lpLandmark->GetBoxRegion()->GetPosition();
-}
 
 // ----------------------------------------------------------------------------
 // Output packers.

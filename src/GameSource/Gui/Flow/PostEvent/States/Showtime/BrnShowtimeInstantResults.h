@@ -1,6 +1,7 @@
 #pragma once
 
 #include "GameShared/GameClasses/Gui/Model/State/CgsGuiState.h"
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameShared/GameClasses/Gui/Model/Resources/CgsGuiResourceModuleIO.h"
 #include "GameSource/Gui/BrnGuiCache.h"          // BrnGui::GuiCache
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"  // GuiEventOfflinePostEvent::OfflinePostEventData
@@ -195,4 +196,34 @@ namespace BrnGui
     private:
         static const s32 miNumEventsObserved;   // DWARF BrnShowtimeInstantResults.cpp:56
     };
+}
+
+
+namespace BrnGui {
+    // ---------------------------------------------------------------------------------------
+    // GetNextSubstate  @0x824B3B30  (DWARF h:271)
+    // Scan mabSubStateFlags forward from just past meActiveSubState for the first raised flag
+    // and return its index; if none is raised, return E_ACTIVE_SUBSTATE_EVENT_DONE.
+    // ---------------------------------------------------------------------------------------
+    inline ShowtimeInstantResultsState::EResultsActiveSubStates
+    ShowtimeInstantResultsState::GetNextSubstate()
+    {
+        CGS_ASSERT_AT(meActiveSubState < E_ACTIVE_SUBSTATE_EVENT_COUNT,
+                      "meActiveSubState < E_ACTIVE_SUBSTATE_EVENT_COUNT",
+                      "..\\..\\..\\GameSource\\Gui/Flow/PostEvent/States/Showtime/BrnShowtimeInstantResults.h", 273);   // ARTIST 0x824B3B68
+
+        // DWARF's two locals (h:275 leNextState, h:278 liSubstateIndex): the default is chosen
+        // before the scan and the loop leaves through `break` (ARTIST 0x824B3B74 `li r3,1` first).
+        EResultsActiveSubStates leNextState = E_ACTIVE_SUBSTATE_EVENT_DONE;
+        for (s32 liSubstateIndex = meActiveSubState + 1;
+             liSubstateIndex < E_ACTIVE_SUBSTATE_EVENT_COUNT; ++liSubstateIndex)
+        {
+            if (mabSubStateFlags[liSubstateIndex] == true)
+            {
+                leNextState = static_cast<EResultsActiveSubStates>(liSubstateIndex);
+                break;
+            }
+        }
+        return leNextState;
+    }
 }

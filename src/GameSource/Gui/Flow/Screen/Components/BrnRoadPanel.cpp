@@ -489,15 +489,4 @@ namespace BrnGui
                    ? KI_SIGN_COLOUR_ONE : KI_SIGN_COLOUR_NONE;
     }
 
-    // @ 0x82417FF8 -------------------------------------------------------------------
-    const char* RoadPanel::GetSelectedFriendName() const
-    {
-        CGS_ASSERT_AT(meCurrentScoreMode == KI_ROAD_PANEL_MODE_ONLINE,
-            "GetScoringMode() == GuiEventSetRoadRuleScoreMode::E_ROAD_PANEL_MODE_ONLINE",
-                "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gui\\flow\\screen\\components\\BrnRoadPanel.h", 231 /* ARTIST 0x82418020 */); // @0x82418018
-
-
-        // X360: 0xA2*meCurrentRule + this + 0x1A2 == mPanels[meCurrentRule].mNames[1].
-        return mRoadPanelData.mPanels[meCurrentRule].mNames[KI_FRIEND_ROW];
-    }
 }

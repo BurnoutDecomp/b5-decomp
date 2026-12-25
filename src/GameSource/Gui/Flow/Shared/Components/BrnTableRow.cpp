@@ -197,81 +197,11 @@ namespace BrnGui
         }
     }
 
-    // @0x82483288 -- return a pointer to the row's cell at liIndex (&maCells[liIndex]).
-    // stride 0xC, base row+0x238. Bounds-checked 0 <= liIndex < 16.
-    TableCell* TableRow::GetSelectable(s32 liIndex)
-    {
-        CGS_ASSERT_STREAM_AT(liIndex >= 0 && liIndex < KI_MAX_CELLS_PER_ROW,
-            "TableRow::GetSelectable() invalid index specified", CGS_ARTIST_FILE, 395); // X360 line 395
 
-        return &maCells[liIndex];
-    }
 
-    // @0x824E4468 -- attach the row's backing data set and dirty the component.
-    void TableRow::SetData(TableRowDataSet* lpData)
-    {
-        CGS_ASSERT_STREAM_AT(lpData != 0, "TableRow::SetData() Invalid DataSet", CGS_ARTIST_FILE, 271); // X360 line 271
 
-        mpData = lpData;
-        SetDirty();
-    }
 
-    // @0x824890E8 -- set a cell's text directly in the backing data set and dirty the component.
-    void TableRow::SetText(s32 liCell, const char* lpacText)
-    {
-        CGS_ASSERT_STREAM_AT(mpData != 0, "TableRow::SetText() Row data not set", CGS_ARTIST_FILE, 302); // X360 line 302
-        CGS_ASSERT_STREAM_AT(lpacText != 0, "invalid text specified", CGS_ARTIST_FILE, 303);             // X360 line 303
 
-        mpData->SetText(liCell, lpacText);
-
-        SetDirty();
-    }
-
-    // @0x82489210 -- set a cell's colour: drive the cell's text-field colour and record the
-    // value + "use colour" flag in the backing data set, then dirty the component.
-    void TableRow::SetColourValue(s32 liColumn, s32 liColour)
-    {
-        CGS_ASSERT_STREAM_AT(mpData != 0, "TableRow::SetText() Row data not set", CGS_ARTIST_FILE, 320); // X360 line 320 (shared string)
-
-        maCells[liColumn].SetColourValue(static_cast<u32>(liColour));
-        mpData->SetColourValue(liColumn, liColour);
-        mpData->SetUseColour(liColumn, true);
-
-        SetDirty();
-    }
-
-    // @0x82489300 -- set a cell's text from a localised string. Only valid on TextField cells
-    // (asserts maCells[liColumn].meComponentType == TEXTFIELD, via the public IsText() accessor).
-    // Formats the localised text into the cell's text field, then mirrors the resolved text
-    // into the backing data set. (No dirty flag raised -- matches the X360.)
-    void TableRow::SetLocalisedText(s32 liColumn, const char* lpacText,
-                                    CgsLanguage::LanguageManager::ParameterFormatType leFormat,
-                                    s32 liNumParams, const char* const* lppacParams,
-                                    CgsLanguage::LanguageManager::ParameterFormatType* lpeParamFormats)
-    {
-        CGS_ASSERT_STREAM_AT(mpData != NULL, "TableRow::SetLocalisedText() Row data not set",
-                             CGS_ARTIST_FILE, 345);
-        CGS_ASSERT_STREAM_AT(lpacText != NULL, "invalid text specified", CGS_ARTIST_FILE, 346);
-        CGS_ASSERT_STREAM_AT(maCells[liColumn].IsText(),
-            "Trying to set localised text to something that is not a textfield in TableRow::SetLocalisedText()",
-            CGS_ARTIST_FILE, 347);
-
-        TableCell& lrCell = maCells[liColumn];
-        lrCell.SetLocalisedText(lpacText, leFormat, liNumParams, lppacParams, lpeParamFormats);
-        mpData->SetText(liColumn, lrCell.GetText());
-    }
-
-    // @0x824894C8 -- set a cell's icon state: record the integer state in the backing data
-    // set (validated against the row's cells) and dirty the component.
-    void TableRow::SetIconState(s32 liCell, u32 luState)
-    {
-        CGS_ASSERT_STREAM_AT(mpData != 0, "TableRow::SetText() Row data not set", CGS_ARTIST_FILE, 378); // X360 line 378 (shared string)
-        CGS_ASSERT_STREAM_AT(GetSelectable(liCell) != 0, "Invalid selectable specified", CGS_ARTIST_FILE, 379); // X360 line 379
-
-        mpData->SetInteger(liCell, static_cast<s32>(luState));
-
-        SetDirty();
-    }
 
 
 
@@ -299,78 +229,12 @@ namespace BrnGui
         }
     }
 
-    // @0x824E4518 -- return a pointer to the cell's text buffer (X360 liCell*64 ==
-    // &maCellData[liCell]).
-    const char* TableRowDataSet::GetText(s32 liCell) const
-    {
-        CGS_ASSERT_STREAM_AT(liCell >= 0 && liCell < KI_MAX_CELLS_PER_ROW,
-            "TableRowDataSet::GetText() invalid index specified", CGS_ARTIST_FILE, 439); // X360 line 439
 
-        return maCellData[liCell].macText;
-    }
 
-    // @0x824E45C8 -- read the cell value as an int (through the CellData union's leading word).
-    s32 TableRowDataSet::GetInteger(s32 liCell) const
-    {
-        CGS_ASSERT_STREAM_AT(liCell >= 0 && liCell < KI_MAX_CELLS_PER_ROW,
-            "TableRowDataSet::GetInteger() invalid index specified", CGS_ARTIST_FILE, 453); // X360 line 453
 
-        return maCellData[liCell].miInt;
-    }
 
-    // @0x824E4678 -- read the per-cell secondary int word maiCellInt[liCell] (byte 0x400 +
-    // liCell*4). NB: the X360 asserts with the GetInteger() message text (shared string).
-    s32 TableRowDataSet::GetColourValue(s32 liCell) const
-    {
-        CGS_ASSERT_STREAM_AT(liCell >= 0 && liCell < KI_MAX_CELLS_PER_ROW,
-            "TableRowDataSet::GetInteger() invalid index specified", CGS_ARTIST_FILE, 467); // X360 line 467
 
-        return maiCellInt[liCell];
-    }
 
-    // @0x824E4728 -- read the per-cell flag byte mabCellFlags[liCell] as the "use colour"
-    // flag. NB: the X360 asserts with the GetInteger() message text (shared string).
-    bool TableRowDataSet::GetUseColour(s32 liCell) const
-    {
-        // ARTIST 0x824E4790 streams GetInteger's message (line 481) and returns the flag byte
-        // as it is stored (lbz, no compare): the array holds bools.
-        CGS_ASSERT_STREAM_AT(liCell >= 0 && liCell < KI_MAX_CELLS_PER_ROW,
-            "TableRowDataSet::GetInteger() invalid index specified", CGS_ARTIST_FILE, 481);
-
-        return mabCellFlags[liCell];
-    }
-
-    // @0x82483340 -- format text into the cell's value buffer (&maCellData[liCell]).
-    void TableRowDataSet::SetText(s32 liCell, const char* lpacText)
-    {
-        CGS_ASSERT_STREAM_AT(liCell >= 0 && liCell < KI_MAX_CELLS_PER_ROW,
-            "TableRowDataSet::SetText() invalid index specified", CGS_ARTIST_FILE, 496);
-        CGS_ASSERT_STREAM_AT(lpacText != NULL,
-            "TableRowDataSet::SetValue() invalid text specified", CGS_ARTIST_FILE, 497);
-        CGS_ASSERT_STREAM_AT(std::strlen(lpacText) < KU_MAX_NAME_LENGTH,
-            "TableRowDataSet::SetText() Text too long", CGS_ARTIST_FILE, 498);
-
-        CgsCore::SPrintf(maCellData[liCell].macText, KU_MAX_NAME_LENGTH, "%s", lpacText);
-    }
-
-    // @0x824835A0 -- store a colour value into the per-cell secondary int word maiCellInt[liCell]
-    // (byte 0x400 + liCell*4).
-    void TableRowDataSet::SetColourValue(s32 liCell, s32 liValue)
-    {
-        CGS_ASSERT_STREAM_AT(liCell >= 0 && liCell < KI_MAX_CELLS_PER_ROW,
-            "TableRowDataSet::SetColourValue() invalid index specified", CGS_ARTIST_FILE, 528); // X360 line 528
-
-        maiCellInt[liCell] = liValue;
-    }
-
-    // @0x82483658 -- store the "use colour" flag byte mabCellFlags[liCell] (0x440 + liCell).
-    void TableRowDataSet::SetUseColour(s32 liCell, bool lbUseColour)
-    {
-        CGS_ASSERT_STREAM_AT(liCell >= 0 && liCell < KI_MAX_CELLS_PER_ROW,
-            "TableRowDataSet::SetUseColour() invalid index specified", CGS_ARTIST_FILE, 542);
-
-        mabCellFlags[liCell] = lbUseColour;   // X360 stb value, 0x440(this + index)
-    }
 
     // =====================================================================================
     // Landed 2026-09-02 with the online custom-match mount (Table::Update / SetupTable are

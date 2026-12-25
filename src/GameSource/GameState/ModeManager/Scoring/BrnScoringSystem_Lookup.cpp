@@ -27,132 +27,15 @@ namespace BrnGameState
 // per-car record lookup -- the keystone surface the cluster-1 scorers call.
 // ----------------------------------------------------------------------------
 
-// X360 0x8231DCD0 (mutable). Linear search over maCarData[] for the slot whose stored
-// active-race-car index matches leActiveRaceCarIndex; NULL if none. The X360 bound assert
-// is the combined "(>= 0) && (< COUNT)" form on the unsigned argument.
-CarData* ScoringSystem::GetCarData(EActiveRaceCarIndex leActiveRaceCarIndex)
-{
-    CGS_ASSERT_AT((leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0) && (leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT),
-                  "(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0) && (leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT)",
-                  CGS_ARTIST_FILE, 2813);
 
-    for (GameStateModuleIO::EPlayerScoringIndex leSlot = GameStateModuleIO::E_PLAYER_SCORING_INDEX_0;
-         leSlot < GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT; leSlot++)
-    {
-        if (maCarData[leSlot].GetActiveRaceCarIndex() == leActiveRaceCarIndex)
-        {
-            return &maCarData[leSlot];
-        }
-    }
-    return NULL;
-}
 
-// X360 0x8231DC18 (const).
-const CarData* ScoringSystem::GetCarData(EActiveRaceCarIndex leActiveRaceCarIndex) const
-{
-    CGS_ASSERT_AT((leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0) && (leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT),
-                  "(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0) && (leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT)",
-                  CGS_ARTIST_FILE, 2793);
 
-    for (GameStateModuleIO::EPlayerScoringIndex leSlot = GameStateModuleIO::E_PLAYER_SCORING_INDEX_0;
-         leSlot < GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT; leSlot++)
-    {
-        if (maCarData[leSlot].GetActiveRaceCarIndex() == leActiveRaceCarIndex)
-        {
-            return &maCarData[leSlot];
-        }
-    }
-    return NULL;
-}
 
-// X360 0x8231DD88 (non-const, by network id). Linear search for the slot whose stored network
-// player id matches lID; NULL if none.
-CarData* ScoringSystem::GetCarData(BrnNetwork::NetworkPlayerID lID)
-{
-    CGS_ASSERT_AT(lID != CgsNetwork::K_INVALID_PLAYER_ID,
-                  "lNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 2832);
 
-    for (GameStateModuleIO::EPlayerScoringIndex leSlot = GameStateModuleIO::E_PLAYER_SCORING_INDEX_0;
-         leSlot < GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT; leSlot++)
-    {
-        if (maCarData[leSlot].GetNetworkPlayerID() == lID)
-        {
-            return &maCarData[leSlot];
-        }
-    }
-    return NULL;
-}
-
-// X360 0x823633A0 (const twin, by network id).
-const CarData* ScoringSystem::GetCarData(BrnNetwork::NetworkPlayerID lID) const
-{
-    CGS_ASSERT_AT(lID != CgsNetwork::K_INVALID_PLAYER_ID,
-                  "lNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 2851);
-
-    for (GameStateModuleIO::EPlayerScoringIndex leSlot = GameStateModuleIO::E_PLAYER_SCORING_INDEX_0;
-         leSlot < GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT; leSlot++)
-    {
-        if (maCarData[leSlot].GetNetworkPlayerID() == lID)
-        {
-            return &maCarData[leSlot];
-        }
-    }
-    return NULL;
-}
-
-// X360 0x82310E30 (non-const). Direct index by player scoring slot -- no match search.
-CarData* ScoringSystem::GetCarDataFromPlayerScoringIndex(GameStateModuleIO::EPlayerScoringIndex leIndex)
-{
-    // ARTIST 0x82310E44: the range test fails into a streamed message ("lePlayerScoringIndex=" then the index,
-    // BrnScoringSystem.h line 2869), not the condition text.
-    CGS_ASSERT_STREAM_AT((leIndex >= GameStateModuleIO::E_PLAYER_SCORING_INDEX_0) && (leIndex < GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT),
-                         "lePlayerScoringIndex=" << leIndex, CGS_ARTIST_FILE, 2869);
-    return &maCarData[leIndex];
-}
-
-// X360 0x82310EF0 (const twin; ARTIST export is unnamed). Same body as the non-const copy with its own streamed
-// assert line (BrnScoringSystem.h line 2878, li r5,0xb3e at 0x82310F84).
-const CarData* ScoringSystem::GetCarDataFromPlayerScoringIndex(GameStateModuleIO::EPlayerScoringIndex leIndex) const
-{
-    CGS_ASSERT_STREAM_AT((leIndex >= GameStateModuleIO::E_PLAYER_SCORING_INDEX_0) && (leIndex < GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT),
-                         "lePlayerScoringIndex=" << leIndex, CGS_ARTIST_FILE, 2878);
-    return &maCarData[leIndex];
-}
 
 // GetPlayerScoringIndex(EActiveRaceCarIndex) is header-inline (BrnScoringSystem.h, DWARF :1081).
 
-// X360 0x8231DE38 (network-id form). Player scoring slot whose stored network player id matches
-// lID; fires the "not found in scoring system" assert and returns slot 0 if absent.
-GameStateModuleIO::EPlayerScoringIndex ScoringSystem::GetPlayerScoringIndex(BrnNetwork::NetworkPlayerID lNetworkPlayerID) const
-{
-    CGS_ASSERT_AT(lNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID, "lNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 2906);
 
-    for (GameStateModuleIO::EPlayerScoringIndex leIndex = GameStateModuleIO::E_PLAYER_SCORING_INDEX_0;
-         leIndex < GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT; leIndex++)
-    {
-        if (maCarData[leIndex].GetNetworkPlayerID() == lNetworkPlayerID)
-        {
-            return leIndex;
-        }
-    }
-
-    CGS_FAIL_STREAM_AT("NetworkPlayerID " << lNetworkPlayerID << " not found in scoring system", CGS_ARTIST_FILE, 2916);
-    return GameStateModuleIO::E_PLAYER_SCORING_INDEX_0;
-}
-
-// X360 0x8231DFC8. A scoring slot is "in the system" when its stored race-car index is not the
-// COUNT sentinel.
-bool ScoringSystem::IsPlayerInScoringSystem(GameStateModuleIO::EPlayerScoringIndex leIndex) const
-{
-    CGS_ASSERT_AT(leIndex >= GameStateModuleIO::E_PLAYER_SCORING_INDEX_0,
-        "lePlayerScoringIndex >= GsmIO::E_PLAYER_SCORING_INDEX_0", CGS_ARTIST_FILE, 2924 /* ARTIST 0x8231DFF4 */);
-
-    CGS_ASSERT_AT(leIndex < GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT,
-        "lePlayerScoringIndex < GsmIO::E_PLAYER_SCORING_INDEX_COUNT", CGS_ARTIST_FILE, 2925 /* ARTIST 0x8231E018 */);
-
-
-    return maCarData[leIndex].GetActiveRaceCarIndex() != E_ACTIVE_RACE_CAR_INDEX_COUNT;
-}
 
 // X360 0x8231E050. True if any scoring slot's stored network player id matches lID.
 bool ScoringSystem::IsNetworkPlayerInScoringSystem(BrnNetwork::NetworkPlayerID lID) const
@@ -295,39 +178,6 @@ BurnoutSkillzData* ScoringSystem::GetBurnoutSkillzData(BrnNetwork::NetworkPlayer
     return NULL;
 }
 
-// X360 0x823561D0. Register lID in the skillz tally: if already present, just clear its data;
-// otherwise claim the first free (-1) parallel slot, record the id, and clear the data.
-void ScoringSystem::AddPlayerBurnoutSkillz(BrnNetwork::NetworkPlayerID lID, BrnNetwork::NetworkPlayerID lOtherID)
-{
-    BurnoutSkillzData* lpData = GetBurnoutSkillzData(lID);
-    if (lpData == NULL)
-    {
-        for (GameStateModuleIO::EPlayerScoringIndex leScoreIndex = GameStateModuleIO::E_PLAYER_SCORING_INDEX_0;
-             leScoreIndex < GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT; leScoreIndex++)
-        {
-            if (maBurnoutSkillzPlayerIDs[leScoreIndex] == CgsNetwork::K_INVALID_PLAYER_ID)
-            {
-                maBurnoutSkillzPlayerIDs[leScoreIndex] = lID;
-                maBurnoutSkillzData[leScoreIndex].Clear();
-
-                // The message-filter-gated log line the console prints once the slot is claimed (0x82356304).
-                if (CgsDev::Message::gxMessageFilterFlags & 1)
-                {
-                    *CgsDev::Log::gpDebugPrint << "TOBY: Player added to burnout skillz. Player id:" << lID;
-                }
-                return;
-            }
-        }
-
-        CGS_FAIL_STREAM_AT("Could not find room in burnout skillz for player id:" << lID, CGS_ARTIST_FILE, 3511);
-    }
-    else
-    {
-        // ARTIST 0x82356384: both failures stream their id (BrnScoringSystem.h lines 3516 / 3511).
-        CGS_ASSERT_STREAM_AT(lID == lOtherID, "WARNING: Player already in burnout skillz for player id:" << lID, CGS_ARTIST_FILE, 3516);
-        lpData->Clear();
-    }
-}
 
 // X360 0x82311198. Clear every skillz record and free every parallel id slot (-1).
 void ScoringSystem::ClearAllBurnoutSkillzData()
@@ -374,21 +224,6 @@ void ScoringSystem::SetBurnoutSkillzData(BrnNetwork::NetworkPlayerID lID, const 
 // online finish position.
 // ----------------------------------------------------------------------------
 
-// X360 0x823112A8. Forward to the current online-mode scorer's per-car finishing position.
-s32 ScoringSystem::GetOnlineFinishPosition(EActiveRaceCarIndex leRaceCarIndex)
-{
-    CGS_ASSERT_AT(mpCurrentOnlineModeScoring != NULL,
-        "mpCurrentOnlineModeScoring", CGS_ARTIST_FILE, 3526 /* ARTIST 0x823112D8 */);
-
-    CGS_ASSERT_AT(leRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
-        "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 3527 /* ARTIST 0x823112FC */);
-
-    CGS_ASSERT_AT(leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-        "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 3528 /* ARTIST 0x82311320 */);
-
-
-    return mpCurrentOnlineModeScoring->GetPlayerPosition(leRaceCarIndex);
-}
 
 // ----------------------------------------------------------------------------
 // network round data -- the per-round save into the online-results aggregate.

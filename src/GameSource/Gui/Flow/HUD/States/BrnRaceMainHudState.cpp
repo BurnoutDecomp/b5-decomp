@@ -242,27 +242,6 @@ namespace BrnGui
         }
     }
 
-    // =======================================================================
-    //  SetExpectedComponent  @ 0x82473698
-    // =======================================================================
-    // Append the hash of an expected APT-component name to the table. Asserts there is
-    // room (count < 0x40 -- BrnRaceMainHudState.h:634, the assert's line argument
-    // r5 = 0x27A), hashes the NUL-terminated name (length excludes the NUL), stores at
-    // this[15 + count] (byte +0x3C + count*4 == mauExpectedComponentIds[count]) and
-    // increments the count. The hash stays in r3 at return.
-    u32 RaceMainHudState::SetExpectedComponent(const char* lpcName)
-    {
-        CGS_ASSERT_STREAM_AT(muNumExpectedComponents < KU_MAX_INIT_COMPONENTS_NUM,
-                   "No space for new expected component", CGS_ARTIST_RACEMAINHUDSTATE_H, 634);
-
-        // strlen: the XDK expands it to the console's while(*p++) walk (length excludes the NUL).
-        u32 luHash = CgsContainers::CgsHash::CalculateHash(
-            const_cast<char*>(lpcName), static_cast<int>(strlen(lpcName)));
-
-        mauExpectedComponentIds[muNumExpectedComponents] = luHash;
-        ++muNumExpectedComponents;
-        return luHash;
-    }
 
     // =======================================================================
     //  The remaining .rdata tables + constants (A3 wave 2026-08-27)

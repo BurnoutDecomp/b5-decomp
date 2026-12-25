@@ -36,6 +36,8 @@
 //   ShowResetProfileMessage, UpdateMessageTask, OnProfileSegmentLocked/Unlocked.
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
 
 #include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"       // CGS_ASSERT_AT (the header-inline members' asserts)
 #include "GameShared/GameClasses/Gui/CgsSaveLoad.h"          // the 3 CgsGui bases + SaveInfo/SaveLoadMetadata/ESaveLoadTaskResult
@@ -491,4 +493,58 @@ namespace BrnGui
 
         mpLiveRevengeProfile = lpLiveRevengeProfile;
     }
+}
+
+
+namespace BrnGui {
+// ---------------------------------------------------------------------------
+// ProfileManager::AttachMessageDisplay  @ 0x824731A0  (BrnGuiProfile.h:592)
+// ---------------------------------------------------------------------------
+inline void ProfileManager::AttachMessageDisplay(ProfileMessageDisplay* lpMessageDisplay)
+{
+    CGS_ASSERT_AT(lpMessageDisplay != 0, "lpMessageDisplay != NULL", CGS_ARTIST_BRNGUIPROFILE_H_FILE, 615);
+    CGS_ASSERT_STREAM_AT(mpMessageDisplay == 0, "AttachMessageDisplay: MessageDisplay already attached", CGS_ARTIST_BRNGUIPROFILE_H_FILE, 616);
+
+    mpMessageDisplay = lpMessageDisplay;
+}
+
+// ---------------------------------------------------------------------------
+// ProfileManager::DetachMessageDisplay  @ 0x82473278  (BrnGuiProfile.h:604)
+// ---------------------------------------------------------------------------
+inline void ProfileManager::DetachMessageDisplay(ProfileMessageDisplay& lrMessageDisplay)
+{
+    CGS_ASSERT_STREAM_AT(mpMessageDisplay == &lrMessageDisplay, "DetachMessageDisplay: MessageDisplay was not attached", CGS_ARTIST_BRNGUIPROFILE_H_FILE, 627);
+
+
+    mpMessageDisplay = 0;
+}
+
+// ---------------------------------------------------------------------------
+// ProfileManager::HandleMessageChoice  @ 0x82473330  (BrnGuiProfile.h:662)
+//   In-range choices go to the registered prompt option handler's virtual.
+// ---------------------------------------------------------------------------
+inline void ProfileManager::HandleMessageChoice(u32 luChoice)
+{
+    if (luChoice < muOptionCount)
+    {
+        CGS_ASSERT_AT(mpOptionHandler != 0,
+            "mpOptionHandler != 0", CGS_ARTIST_BRNGUIPROFILE_H_FILE, 686 /* ARTIST 0x8247336C */);
+
+        mpOptionHandler->HandleOption(luChoice);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// ProfileManager::SetProgressionProfile  @ 0x824ECC98  (BrnGuiProfile.h:632)
+// ---------------------------------------------------------------------------
+inline void ProfileManager::SetProgressionProfile(BrnProgression::Profile* lpProgressionProfile,
+                                           const BrnProgression::ProgressionData* lpProgressionData)
+{
+    CGS_ASSERT_AT(lpProgressionProfile != 0,
+        "lpProgressionProfile != NULL", CGS_ARTIST_BRNGUIPROFILE_H_FILE, 655 /* ARTIST 0x824ECCC0 */);
+
+
+    mpProgressionProfile = lpProgressionProfile;
+    mpProgressionData    = lpProgressionData;
+}
 }

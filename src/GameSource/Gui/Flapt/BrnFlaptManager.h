@@ -2,6 +2,7 @@
 #define BRN_FLAPT_MANAGER_H
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameSource/Gui/Flapt/BrnFlaptFileRef.h"          // BrnFlapt::FileRef
 #include "GameSource/Gui/Flapt/BrnFlaptFileInstance.h"     // BrnFlapt::FlaptFileInstance (52-byte stride)
 #include "GameSource/Gui/Flapt/BrnFlaptRenderer.h"         // BrnFlapt::FlaptRenderer (the embedded renderer @ console +0x40)
@@ -107,6 +108,22 @@ namespace BrnFlapt
         // for EndRendering and clears mRenderer.mpCurrentTexture/mpCurrentBlendState.
         FlaptRenderer     mRenderer;                // [c:+0x40]
     };
+}
+
+
+namespace BrnFlapt {
+// ---- GetFile @ 0x82473078 ------------------------------------------------
+inline FileRef FlaptManager::GetFile(FlaptFiles leFile)
+{
+    // The IsActive() assert (BrnFlaptManager.h:185), then FileRef::Construct with its own
+    // "lpFileInst" assert (BrnFlaptFileRef.h:102) on the element address, which ARTIST keeps
+    // (0x824730C8 cmplwi).
+    CGS_ASSERT_AT(maFlaptFileInstances[leFile].IsActive(), "maFlaptFileInstances[leFile].IsActive()",
+                  "..\\..\\..\\GameSource\\Gui/Flapt/BrnFlaptManager.h", 185);
+    FileRef lFile;
+    lFile.Construct(&maFlaptFileInstances[leFile]);
+    return lFile;
+}
 }
 
 #endif // BRN_FLAPT_MANAGER_H

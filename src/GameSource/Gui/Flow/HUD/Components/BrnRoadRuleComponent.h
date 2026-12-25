@@ -1,6 +1,7 @@
 #pragma once
 
 #include "types.hpp"
+#include "GameSource/Gui/BrnGuiCache.h"
 #include "BrnCommonTypes.h"                                                        // CgsID, Vector3, VecFloat
 #include "GameShared/GameClasses/Core/CgsAssert.h"                                 // CGS_ASSERT
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"                        // CGS_ASSERT_AT
@@ -393,3 +394,87 @@ namespace BrnGui
 }
 
 #undef CGS_ARTIST_FILE_BRNROADRULECOMPONENT_CPP
+
+
+namespace BrnGui {
+// @ 0x82410458 -- BrnRoadRuleComponent.h:707/:708. Is the cached upcoming-road for
+// side leSide identical to the same side in lpEvent? (H2: rewritten onto the named
+// X360-ordered members; the old raw-offset transcription retired with the event
+// struct's reorder.)
+inline bool RoadRuleComponent::IsSameAsCurrentRoad(GuiEventRoadRuleUpcomingRoads::ERoadSide leSide,
+                                            const GuiEventRoadRuleUpcomingRoads* lpEvent) const
+{
+    CGS_ASSERT_AT((0 <= leSide) && (GuiEventRoadRuleUpcomingRoads::E_ROAD_COUNT > leSide),
+                  "(0 <= leRoadSide) && (GuiEventRoadRuleUpcomingRoads::E_ROAD_COUNT > leRoadSide)",
+                  CGS_ARTIST_BRNROADRULECOMPONENT_H_FILE, 707);
+    CGS_ASSERT_AT(NULL != lpEvent, "NULL != lpEvent", CGS_ARTIST_BRNROADRULECOMPONENT_H_FILE, 708);
+
+    // The road-id test is held as a bool before the && chain: ARTIST @0x824104E0..0x824104F8
+    // materialises it as 0/1 (li/clrlwi) and only then branches; the later terms branch directly.
+    bool lbSameRoad = (lpEvent->mRoadIds[leSide] == mUpcomingRoadData.mRoadIds[leSide]);
+    return lbSameRoad
+        && (lpEvent->meRoadStates[leSide] == mUpcomingRoadData.meRoadStates[leSide])
+        && (lpEvent->maaeLeaderTypes[leSide][0] == mUpcomingRoadData.maaeLeaderTypes[leSide][0])
+        && (lpEvent->maaeLeaderTypes[leSide][1] == mUpcomingRoadData.maaeLeaderTypes[leSide][1]);
+}
+
+// @ 0x82473520 -- BrnRoadRuleComponent.h:628. Adopt the GUI cache pointer.
+inline void RoadRuleComponent::SetCachePointer(GuiCache* lpGuiCache)
+{
+    CGS_ASSERT_AT(0 != lpGuiCache,
+        "lpCache",
+            "..\\..\\..\\GameSource\\Gui/Flow/HUD/Components/BrnRoadRuleComponent.h", 628 /* ARTIST 0x8247354C */);   // :628 (non-gating)
+
+    mpGuiCache = lpGuiCache;
+}
+}
+
+
+namespace BrnGui {
+// @ 0x82410568 -- BrnRoadRuleComponent.h:731. Should the road sign use the in-event colouring? True while the cache's
+// in-event colouring gate byte is set AND the game mode is not in the free-burn / showtime family. ARTIST 0x82410608..0x82410628
+// loads the gate byte, returns 0 when it is clear, and with it set returns 1 only when lbIsInFreeburn is 0 (`beq` at 0x82410620
+// keeps r11 = 1 for lbIsInFreeburn == 0). The earlier `showtime && gate` reading was the inverse of that.
+inline bool RoadRuleComponent::ShouldUseInEventColouring()
+{
+    CGS_ASSERT_AT(0 != mpGuiCache, "mpGuiCache", CGS_ARTIST_BRNROADRULECOMPONENT_H_FILE, 731);   // (non-gating)
+
+    // DWARF BrnRoadRuleComponent.h:733 leCurrentMode / :735 lbIsInFreeburn. ARTIST 0x824105B8..0x82410604 materialises the two
+    // header-inline bools (BrnGameState::GameStateModuleIO::IsOnlineFreeBurnLobby, then IsShowtimeGameMode when the first is false) into lbIsInFreeburn.
+    const BrnGameState::GameStateModuleIO::EGameModeType leCurrentMode = mpGuiCache->GetGameMode();
+    const bool lbIsInFreeburn = BrnGameState::GameStateModuleIO::IsOnlineFreeBurnLobby(leCurrentMode) ||
+                                BrnGameState::GameStateModuleIO::IsShowtimeGameMode(leCurrentMode);
+
+    return mpGuiCache->GetInEventColouringGate() && !lbIsInFreeburn;
+}
+
+// @ 0x82410720 -- BrnRoadRuleComponent.h:795 / BrnGuiCache.h:4210. Refresh the two
+// upcoming-road panels' active leader-type slots from either the online or the
+// offline leader-type set, chosen by the cache's road-rule score mode. (H2:
+// rewritten onto the named X360-ordered members.)
+inline void RoadRuleComponent::UpdateUpcomingRoadLeaders(GuiEventRoadRuleUpcomingRoads* lpEvent)
+{
+    CGS_ASSERT_AT(NULL != mpGuiCache, "mpGuiCache", CGS_ARTIST_BRNROADRULECOMPONENT_H_FILE, 795);
+
+    if (mpGuiCache->GetActiveRoadRuleScoringMode() == GuiEventSetRoadRuleScoreMode::E_ROAD_PANEL_MODE_ONLINE)
+    {
+        for (BrnStreetData::ScoreType leType = BrnStreetData::E_SCORE_TYPE_START; leType < BrnStreetData::E_SCORE_TYPE_COUNT; leType++)
+        {
+            for (s32 liSide = 0; liSide < GuiEventRoadRuleUpcomingRoads::E_ROAD_COUNT; ++liSide)
+            {
+                lpEvent->maaeLeaderTypes[liSide][leType] = lpEvent->maaeOnlineLeaderTypes[liSide][leType];
+            }
+        }
+    }
+    else
+    {
+        for (BrnStreetData::ScoreType leType = BrnStreetData::E_SCORE_TYPE_START; leType < BrnStreetData::E_SCORE_TYPE_COUNT; leType++)
+        {
+            for (s32 liSide = 0; liSide < GuiEventRoadRuleUpcomingRoads::E_ROAD_COUNT; ++liSide)
+            {
+                lpEvent->maaeLeaderTypes[liSide][leType] = lpEvent->maaeOfflineLeaderTypes[liSide][leType];
+            }
+        }
+    }
+}
+}

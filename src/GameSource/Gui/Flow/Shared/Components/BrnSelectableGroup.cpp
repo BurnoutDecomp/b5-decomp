@@ -85,24 +85,7 @@ namespace BrnGui
 
     // SelectableGroup::GetSelectable (@ 0x8240FC98): in-class in BrnSelectableGroup.h (DWARF h:246, assert h:248).
 
-    // ARTIST 0x8240FD60 checks both bounds and leaves the group's flags alone.
-    const Selectable* SelectableGroup::GetHighlighted() const
-    {
-        CGS_ASSERT_STREAM_AT(miHighlightedIndex >= 0 && miHighlightedIndex < KI_MAX_SELECTABLES,
-            "No highlighted index to get",
-                                         "..\\..\\..\\GameSource\\Gui/Flow/Shared/Components/BrnSelectableGroup.h", 298);
-        return maSelectables[miHighlightedIndex];
-    }
 
-    // ARTIST 0x824E21B8 validates the same cursor before marking the group dirty.
-    Selectable* SelectableGroup::GetHighlighted()
-    {
-        CGS_ASSERT_STREAM_AT(miHighlightedIndex >= 0 && miHighlightedIndex < KI_MAX_SELECTABLES,
-            "No highlighted index to get",
-                                         "..\\..\\..\\GameSource\\Gui/Flow/Shared/Components/BrnSelectableGroup.h", 281);
-        SetDirty();
-        return maSelectables[miHighlightedIndex];
-    }
 
     // @ 0x824E4158 -- linear search for the item whose id matches (low 32 bits), else -1.
     s32 SelectableGroup::GetIndexFromId(u64 lId)

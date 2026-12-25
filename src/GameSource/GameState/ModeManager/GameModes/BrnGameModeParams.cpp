@@ -67,125 +67,12 @@ namespace
 // BrnGameState::StartGameModeParams - the seven X360-attested standalone methods.
 // =============================================================================
 
-// -----------------------------------------------------------------------------
-// StartGameModeParams::Construct (X360 @ 0x8231C1F8) - reset to "no event configured".
-//
-// Validates the start mechanism, stashes game-mode type / mechanism / player position, zeroes the
-// start direction, writes the traffic-light trigger / takedown target / pursued-car index / shot
-// group to their all-FF/-1 invalid sentinels, the boost earning to 1.0 and the traffic density to
-// 0.0 (the binary has exactly ONE 1.0 store, [199]=mfBoostEarning), the rank ratio / base
-// deformation / event+rank pointers / junction id to 0, and Construct()s the checkpoint array.
-// The player position arrives in a vector register (Hex-Rays vmr128 v127,v1). Offsets not x64-
-// faithful (AGENTS.md); X360 word index per member is in the class declaration. miRaceId /
-// muEventJunctionId / mpPlayerCarVehicleListEntry are NOT written here (absent from the X360
-// store cluster -- set by their own setters before use); miRaceId and mPursuedCarID ARE written,
-// see the corrected block below.
-// -----------------------------------------------------------------------------
-void StartGameModeParams::Construct(GameStateModuleIO::EGameModeType leGameModeType,
-                                    Vector3                          lPlayerPosition,
-                                    EGameModeStartMechanism          leStartMechanism)
-{
-    CGS_ASSERT_AT(static_cast<u32>(leStartMechanism) < E_GAMEMODESTARTMECHANISM_COUNT, "(uint32_t)leStartMechanism < E_GAMEMODESTARTMECHANISM_COUNT", CGS_ARTIST_FILE, 700);
 
-    // The members in DWARF's declaration order (BrnGameModeParams.h:303..327). ARTIST's store cluster starts with
-    // the checkpoint array's count word (0x8231C270) and the 8-byte miRaceId (0x8231C274, `std`), and sets
-    // mPursuedCarID with the other `std` (0x8231C280). muEventJunctionId (+0x328) and mpPlayerCarVehicleListEntry
-    // (+0x33C) are not written here.
-    maCheckpointDataArray.Construct();        // count @ +704
-    miRaceId                 = 0;             // +712 (`std r11, 0x2C8`)
-    meGameModeType           = leGameModeType;   // +720
-    mPlayerPosition          = lPlayerPosition;  // +736 (vmr128 v127,v1)
-    mStartDirection.SetZero();                   // +752 (vspltisw v0,0)
-    miTakedownTarget         = -1;            // +768
-    mePursuedCarGlobalIndex  = static_cast<EGlobalRaceCarIndex_Stub>(-1);   // +772
-    mPursuedCarID            = 0;             // +776 (`std r11, 0x308`)
-    meStartMechanism         = leStartMechanism; // +784
-    mTrafficLightTriggerId.SetInvalid();      // +788
-    mfTrafficDensity         = 0.0f;          // +792
-    mfBoostEarning           = 1.0f;          // +796 (the binary's one 1.0 store)
-    miShotGroup              = -1;            // +800
-    mfPlayerBaseDeformation  = 0.0f;          // +804
-    mpEventData              = NULL;          // +812
-    muJunctionID             = 0;             // +816
-    mpProgressionRankData    = NULL;          // +820
-    mfProgressionRankAsRatio = 0.0f;          // +824
-}
 
-// -----------------------------------------------------------------------------
-// StartGameModeParams::GetTrafficLightTriggerId (X360 @ 0x8231C2D8). Return the stored trigger
-// handle, asserting it is valid first (IsValid() inlined).
-// -----------------------------------------------------------------------------
-LightTriggerId StartGameModeParams::GetTrafficLightTriggerId() const
-{
-    CGS_ASSERT_AT(mTrafficLightTriggerId.IsValid(), "mTrafficLightTriggerId.IsValid()", CGS_ARTIST_FILE, 854);
-    return mTrafficLightTriggerId;
-}
 
-// -----------------------------------------------------------------------------
-// StartGameModeParams::SetTrafficLightTriggerId (X360 @ 0x823616E8). Store the trigger handle
-// after asserting it is valid (same IsValid() test as the getter).
-// -----------------------------------------------------------------------------
-void StartGameModeParams::SetTrafficLightTriggerId(LightTriggerId lTriggerId)
-{
-    // The inlined BrnTraffic::LightTriggerId::IsValid (DWARF BrnTrafficLightTrigger.h:70).
-    CGS_ASSERT_AT(lTriggerId.IsValid(), "lTriggerId.IsValid()", CGS_ARTIST_FILE, 847);
-    mTrafficLightTriggerId = lTriggerId;
-}
 
-// -----------------------------------------------------------------------------
-// StartGameModeParams::SetProgressionRankData (X360 @ 0x82354490). Store the rank-data pointer
-// (asserts non-null). X360 word [205] (+820) -> mpProgressionRankData.
-// -----------------------------------------------------------------------------
-void StartGameModeParams::SetProgressionRankData(const BrnProgression::ProgressionRankData* lpProgressionRankData)
-{
-    CGS_ASSERT_AT(lpProgressionRankData != NULL,
-        "lpProgressionRankData != NULL", CGS_ARTIST_FILE, 953 /* ARTIST 0x823544BC */);
 
-    mpProgressionRankData = lpProgressionRankData;
-}
 
-// -----------------------------------------------------------------------------
-// StartGameModeParams::SetProgressionRankAsRatio (X360 @ 0x823544F0). Store the 0..1 rank ratio
-// (X360 byte +824 -> mfProgressionRankAsRatio). When the AI message-filter bit is set the X360
-// logs "<AI> Setting progression rank to <value>\n" through the debug-print stream.
-// -----------------------------------------------------------------------------
-void StartGameModeParams::SetProgressionRankAsRatio(f32 lfProgressionRankAsRatio)
-{
-    // X360: `gpDebugPrint << "<AI> Setting progression rank to " << lfProgressionRankAsRatio
-    // << "\n"` -- the label goes through vtable slot 1 (StrStreamBase::operator<<(const char*)),
-    // then sub_821F0F40 (the f32 overload) formats the value, then a second slot-1 call emits the
-    // newline. Restored as the stream chain now that CgsLog.h supplies the real DebugPrint.
-    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-    {
-        *CgsDev::Log::gpDebugPrint << "<AI> Setting progression rank to "
-                                   << lfProgressionRankAsRatio << "\n";
-    }
-    mfProgressionRankAsRatio = lfProgressionRankAsRatio;
-}
-
-// -----------------------------------------------------------------------------
-// StartGameModeParams::SetPlayerVehicleGamePlayData (X360 @ 0x82354590). Store the player car's
-// vehicle-list entry pointer (asserts non-null). X360 word [207] (+828) -> mpPlayerCarVehicleListEntry.
-// -----------------------------------------------------------------------------
-void StartGameModeParams::SetPlayerVehicleGamePlayData(const BrnResource::VehicleListEntry* lpPlayerCarVehicleListEntry)
-{
-    CGS_ASSERT_AT(lpPlayerCarVehicleListEntry != NULL,
-        "lpPlayerCarVehicleListEntry != NULL", CGS_ARTIST_FILE, 985 /* ARTIST 0x823545BC */);
-
-    mpPlayerCarVehicleListEntry = lpPlayerCarVehicleListEntry;
-}
-
-// -----------------------------------------------------------------------------
-// StartGameModeParams::AddCheckpoint (X360 @ 0x8236AAC0). Append one checkpoint (landmark +
-// AI-section) to the event's checkpoint list. Element setup is CheckpointData::Construct inlined
-// (district = E_DISTRICT_INVALID (18), empty block-section list).
-// -----------------------------------------------------------------------------
-void StartGameModeParams::AddCheckpoint(LandmarkIndex luLandmarkIndex, u16 luAISectionIndex)
-{
-    CheckpointData lCheckpointData;
-    lCheckpointData.Construct(luLandmarkIndex, luAISectionIndex);
-    maCheckpointDataArray.Append(lCheckpointData);
-}
 
 // =============================================================================
 // StartGameModeParams - the read-side accessors.  [stuntrace wave B, MOUNT-CLOSURE round]

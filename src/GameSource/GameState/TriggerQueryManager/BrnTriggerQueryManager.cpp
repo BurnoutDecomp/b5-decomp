@@ -528,29 +528,7 @@ void TriggerQueryManager::ClearLandmarkIndexesForGameMode(BrnWorld::TriggerEntit
     mLandmarkIndexArray.Clear();
 }
 
-// X360 0x823265E8.
-void TriggerQueryManager::AddLandmarkIndexForGameMode(LandmarkIndex lLandmarkIndex)
-{
-    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-    {
-        *CgsDev::Log::gpDebugPrint << "luLandmarkIndex: " << static_cast<s32>(lLandmarkIndex) << "\n";
-    }
 
-    if (mLandmarkIndexArray.Contains(lLandmarkIndex))
-    {
-        return;
-    }
-
-    mbTriggersUpdated = false;                  // X360: byte store 0 at this+1808
-    mLandmarkIndexArray.Append(lLandmarkIndex);
-}
-
-// X360 0x82355D78.
-LightTriggerId TriggerQueryManager::GetPlayerCurrentTrafficLightId() const
-{
-    CGS_ASSERT_AT(IsPlayerInTrafficLightRegion(), "IsPlayerInTrafficLightRegion()", CGS_ARTIST_BRNTRIGGERQUERYMANAGER_FILE, 318);
-    return mPlayerCurrentTrafficLightId;
-}
 
 // IsPlayerInTrafficLightRegion is header-inline (BrnTriggerQueryManager.h; DWARF's _compile entry has an empty body for
 // it): the X360 emits no symbol and reads the single byte at this+1809 at every call site, including inside
@@ -605,45 +583,7 @@ void TriggerQueryManager::_AssertLayout()
 // namespace BrnGameState. Declared in BrnTriggerQueryManager.h.
 // ============================================================================
 
-// ============================================================================
-// X360 0x82355DE8 - PackedIndex::SetGlobalRaceCarIndex
-// ============================================================================
-// Store the global-race-car slot into the packed index's +0 word. Asserts the value is a valid
-// in-range global slot (0..34, not INVALID) and that it fits in one byte, then stores the low byte
-// (X360 clrlwi r31,r28,24 -> stw r31,0(r26)). The bounds assert streams
-// "Bad Global Race Car Index Set : " << value (BrnTriggerQueryManager.h:433).
-void PackedIndex::SetGlobalRaceCarIndex(EGlobalRaceCarIndex leGlobalRaceCarIndex)
-{
-    CGS_ASSERT_STREAM_AT((leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT) &&
-               (leGlobalRaceCarIndex != E_GLOBAL_RACE_CAR_INDEX_INVALID),
-               "Bad Global Race Car Index Set : " << leGlobalRaceCarIndex,
-               CGS_ARTIST_BRNTRIGGERQUERYMANAGER_FILE, 433);
-    CGS_ASSERT_AT((static_cast<s32>(leGlobalRaceCarIndex) & 0xff) == static_cast<s32>(leGlobalRaceCarIndex),
-               "(leGlobalRaceCarIndex & 0xff) == leGlobalRaceCarIndex", CGS_ARTIST_BRNTRIGGERQUERYMANAGER_FILE, 434);
 
-    // X360: stw (a2 & 0xff) @ this+0 (meGlobalRaceCarIndex).
-    meGlobalRaceCarIndex = static_cast<EGlobalRaceCarIndex>(static_cast<s32>(leGlobalRaceCarIndex) & 0xff);
-}
-
-// ============================================================================
-// X360 0x82355EC8 - PackedIndex::SetActiveRaceCarIndex
-// ============================================================================
-// Store the active-race-car slot into the packed index's +4 word. Asserts the value is a valid
-// in-range active slot (0..7, not INVALID) and that it fits in one byte, then stores the low byte
-// (X360 clrlwi r31,r28,24 -> stw r31,4(r26)). The bounds assert streams
-// "Bad Active Race Car Index Set : " << value (BrnTriggerQueryManager.h:442).
-void PackedIndex::SetActiveRaceCarIndex(EActiveRaceCarIndex leActiveRaceCarIndex)
-{
-    CGS_ASSERT_STREAM_AT((leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT) &&
-               (leActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID),
-               "Bad Active Race Car Index Set : " << leActiveRaceCarIndex,
-               CGS_ARTIST_BRNTRIGGERQUERYMANAGER_FILE, 442);
-    CGS_ASSERT_AT((static_cast<s32>(leActiveRaceCarIndex) & 0xff) == static_cast<s32>(leActiveRaceCarIndex),
-               "(leActiveRaceCarIndex & 0xff) == leActiveRaceCarIndex", CGS_ARTIST_BRNTRIGGERQUERYMANAGER_FILE, 443);
-
-    // X360: stw (a2 & 0xff) @ this+4 (meActiveRaceCarIndex).
-    meActiveRaceCarIndex = static_cast<EActiveRaceCarIndex>(static_cast<s32>(leActiveRaceCarIndex) & 0xff);
-}
 
 namespace BrnGameState
 {

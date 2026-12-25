@@ -33,20 +33,6 @@
 namespace BrnFlapt
 {
 
-// ---- Construct @ 0x8246AFF0 ----------------------------------------------
-void TextFieldRef::Construct(void* lpTextFieldInstance,
-                                      void* lpParentMovie,
-                                      void* lpTransform)
-{
-    CGS_ASSERT_AT(lpTextFieldInstance != 0, "lpTextFieldInst", CGS_ARTIST_FILE, 210 /* ARTIST 0x8246B030 */);
-    CGS_ASSERT_AT(lpParentMovie != 0, "lpParentMovie", CGS_ARTIST_FILE, 211 /* ARTIST 0x8246B054 */);
-    CGS_ASSERT_AT(lpTransform != 0, "lpTransform", CGS_ARTIST_FILE, 212 /* ARTIST 0x8246B078 */);
-
-    mpTextFieldInst = lpTextFieldInstance;
-    mpParentMovie       = lpParentMovie;
-    mpTransform         = lpTransform;
-
-}
 
 // ---- SetText @ 0x8246CC48 -------------------------------------------------
 // Assert the text and the handle, then hand the text to the referenced instance

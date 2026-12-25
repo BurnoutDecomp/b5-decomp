@@ -2,6 +2,7 @@
 #define BRN_FLAPT_TEXT_FIELD_REF_H
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "BrnCommonTypes.h"   // Vector4 (SetColour takes one by value)
 
 // ============================================================================
@@ -159,6 +160,27 @@ namespace BrnFlapt
         void* mpParentMovie;         // +0x04 (MovieClipInstance*)
         void* mpTransform;           // +0x08 (Im2dTransform*)
     };
+}
+
+#ifndef CGS_ARTIST_BRNFLAPTTEXTFIELDREF_H_FILE
+#define CGS_ARTIST_BRNFLAPTTEXTFIELDREF_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gui\\flapt\\BrnFlaptTextFieldRef.h"   // the header-inline accessors' assert path
+#endif
+
+namespace BrnFlapt {
+// ---- Construct @ 0x8246AFF0 ----------------------------------------------
+inline void TextFieldRef::Construct(void* lpTextFieldInstance,
+                                      void* lpParentMovie,
+                                      void* lpTransform)
+{
+    CGS_ASSERT_AT(lpTextFieldInstance != 0, "lpTextFieldInst", CGS_ARTIST_BRNFLAPTTEXTFIELDREF_H_FILE, 210 /* ARTIST 0x8246B030 */);
+    CGS_ASSERT_AT(lpParentMovie != 0, "lpParentMovie", CGS_ARTIST_BRNFLAPTTEXTFIELDREF_H_FILE, 211 /* ARTIST 0x8246B054 */);
+    CGS_ASSERT_AT(lpTransform != 0, "lpTransform", CGS_ARTIST_BRNFLAPTTEXTFIELDREF_H_FILE, 212 /* ARTIST 0x8246B078 */);
+
+    mpTextFieldInst = lpTextFieldInstance;
+    mpParentMovie       = lpParentMovie;
+    mpTransform         = lpTransform;
+
+}
 }
 
 #endif // BRN_FLAPT_TEXT_FIELD_REF_H

@@ -1,6 +1,8 @@
 #pragma once
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include "GameShared/GameClasses/Gui/Model/State/CgsGuiComponent.h"   // CgsGui::GuiComponent (base)
 
 // BrnGui::ComplexBar - a multi-segment apt bar component (the red car-stats bar,
@@ -44,4 +46,31 @@ namespace BrnGui
         bool mbTransitionInProgress;     // :95  +0x98 (152)
         char macColour[KU_MAX_COLOUR_LEN]; // :97  +0x99 (153) .. +0xA8
     };
+}
+
+#ifndef CGS_ARTIST_BRNCOMPLEXBAR_H_FILE
+#define CGS_ARTIST_BRNCOMPLEXBAR_H_FILE "..\\..\\..\\GameSource\\Gui/Flow/Shared/Components/BrnComplexBar.h"   // the header-inline accessors' assert path
+#endif
+
+namespace BrnGui {
+// @ 0x82410AF8 -- cpp/h:139 (called by PlayerStatsBar::SetCar). Request the bar
+// run to segment liIndex: if a transition is already in progress, just queue the
+// index for later; otherwise adopt it as the target and, when it differs from the
+// current index, kick a flash transition.
+inline void ComplexBar::RunTo(s32 liIndex)
+{
+    CGS_ASSERT_STREAM_AT(liIndex >= 0, "target out of range : " << liIndex << "\n", CGS_ARTIST_BRNCOMPLEXBAR_H_FILE, 141);
+
+    if (!mbTransitionInProgress)
+    {
+        const s32 liCurrentIndex = miCurrentIndex;
+        miTargetIndex = liIndex;
+        if (liIndex != liCurrentIndex)
+            UpdateFlash(true);
+    }
+    else
+    {
+        miQueuedIndex = liIndex;
+    }
+}
 }

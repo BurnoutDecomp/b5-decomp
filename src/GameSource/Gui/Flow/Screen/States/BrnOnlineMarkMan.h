@@ -1,6 +1,8 @@
 #pragma once
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"                              // CGS_ASSERT
 #include "GameShared/GameClasses/Gui/Model/State/CgsGuiState.h"                 // CgsGui::State (base, DWARF-authoritative)
 #include "GameShared/GameClasses/Gui/Model/Resources/CgsGuiResourceModuleIO.h"  // CgsGui::sResourceTuple
@@ -88,4 +90,54 @@ namespace BrnGui
         u32  SetExpectedComponent(const char* lpcName);   // @0x82483AC0
         void ClearExpectedComponent();                    // @0x82483BA8
     };
+}
+
+#ifndef CGS_ARTIST_BRNONLINEMARKMAN_H_FILE
+#define CGS_ARTIST_BRNONLINEMARKMAN_H_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnOnlineMarkMan.h"   // the header-inline accessors' assert path
+#endif
+
+namespace BrnGui {
+    // ---- SetExpectedComponent @ 0x82483AC0 -------------------------------------
+    // Append the hash of an expected APT-component name to the table. Asserts there
+    // is room (count < 9), inline-strlens the name (length EXCLUDES the NUL terminator,
+    // the byte count CgsHash::CalculateHash expects), stores the hash at
+    // mauExpectedComponentIds[count] (X360 +0x40 + count*4), and increments the count.
+    // The X360 returns the computed hash in r3 (twin RaceMainHudState::SetExpectedComponent
+    // is homed u32; DWARF declares void, the sole caller ignores the return).
+    inline u32 OnlineMarkMan::SetExpectedComponent(const char* lpcName)
+    {
+        CGS_ASSERT_STREAM_AT(muNumExpectedComponents < KU_MAX_INIT_COMPONENTS_NUM,
+                   "No space for new expected component", CGS_ARTIST_BRNONLINEMARKMAN_H_FILE, 170);
+
+        // strlen: the XDK expands it to the console's while(*p++) walk (length excludes the NUL).
+        // ARTIST 0x82483B58..0x82483B7C; the assert is the streamed form on the header's line 170.
+        u32 luHash = CgsContainers::CgsHash::CalculateHash(
+            const_cast<char*>(lpcName), static_cast<int>(strlen(lpcName)));
+
+        mauExpectedComponentIds[muNumExpectedComponents] = luHash;
+        ++muNumExpectedComponents;
+        return luHash;
+    }
+
+    // ---- ClearExpectedComponent @ 0x82483BA8 -----------------------------------
+    // Reset the expected-APT-component table: zero all nine hash slots
+    // (mauExpectedComponentIds, X360 +0x40) and the live count
+    // (muNumExpectedComponents, +0x64), then hand the (now empty) list to the cache's
+    // apt-component watcher (flow 0, E_GUIFLOW_SCREEN). The X360 clears the array +
+    // count BEFORE asserting the cache handle, so that order is preserved.
+    inline void OnlineMarkMan::ClearExpectedComponent()
+    {
+        for (u32 luSlot = 0; luSlot < KU_MAX_INIT_COMPONENTS_NUM; ++luSlot)
+        {
+            mauExpectedComponentIds[luSlot] = 0;
+        }
+        muNumExpectedComponents = 0;
+
+        CGS_ASSERT_AT(mpGuiCache != 0,
+            "mpGuiCache",
+                "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnOnlineMarkMan.h", 196 /* ARTIST 0x82483BF0 */);
+
+
+        mpGuiCache->ClearExpectedAptComponentList(E_GUIFLOW_SCREEN);
+    }
 }

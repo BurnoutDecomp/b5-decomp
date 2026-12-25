@@ -542,15 +542,5 @@ void SatNavComponent::SetViewParamsFromPlayerCar(const GuiPlayerInfo* lpPlayerCa
         MapTransform::SetZoomedViewportRect(MapTransform::GetSatNavViewRect());
     }
 }
-// @ 0x82473638 -- adopt the GUI cache pointer (the pre-H3a slice, retyped onto the
-// real GuiCache now the full class exists).
-void SatNavComponent::SetCachePointer(GuiCache* lpGuiCache)
-{
-    CGS_ASSERT_AT(lpGuiCache != 0,
-        "lpCache",
-            "..\\..\\..\\GameSource\\Gui/SatNav/BrnSatNav.h", 342 /* ARTIST 0x82473664 */);   // BrnSatNav.h:342 (non-gating)
-
-    mpGuiCache = lpGuiCache;
-}
 
 }

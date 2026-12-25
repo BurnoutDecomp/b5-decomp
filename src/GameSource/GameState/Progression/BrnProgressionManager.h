@@ -1,6 +1,7 @@
 #pragma once
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "BrnCommonTypes.h" // CgsID (typedef u64)
 #include "GameSource/GameState/BrnGameStateTypes.h" // BrnGameState::StuntElementType
 #include "GameSource/GameState/Progression/BrnProgressionDebugComponent.h" // actual by-value Prepare2 debug component
@@ -1561,5 +1562,52 @@ private:
 inline void ProgressionManager::GetDerivedPatternVehicleCollection(CgsID lParentOrSiblingCarId, DerivedCarArray& laDerivedCarArray)
 {
     laDerivedCarArray.ConstructPatternLiveryList(mpVehicleList, lParentOrSiblingCarId);
+}
+}
+
+
+namespace BrnProgression {
+// ------------------------------------------------------------------------------------
+// ProgressionManager::RepairUnlockedVehicle  @ 0x82363630
+//
+// Clear the just-repaired car's stored deform/damage. Asserts lCarId is non-null then delegates
+// to the embedded Profile (X360: Profile::RepairUnlockedVehicle(this+0x170, lCarId)).
+// ------------------------------------------------------------------------------------
+inline void ProgressionManager::RepairUnlockedVehicle(CgsID lCarId)
+{
+    CGS_ASSERT_AT(lCarId != 0,
+        "lCarId != kCGSID_NULL",
+            "..\\..\\..\\GameSource\\GameState/Progression/BrnProgressionManager.h", 1415 /* ARTIST 0x8236365C */);
+
+    mProfile.RepairUnlockedVehicle(lCarId);
+}
+
+// ------------------------------------------------------------------------------------
+// ProgressionManager::SetRoadRuleChallengeData  @ 0x823114A8
+//
+// Replace the whole 64-entry road-rules challenge-score table (X360: XMemCpy into
+// Profile +100056 = mProfile.maChallengeData, 2560 bytes). Asserts the source non-null
+// (the X360 fires the assert twice -- once at the wrapper, once inside the inlined Profile
+// body -- which is reproduced as the wrapper assert here + the Profile-body assert in the
+// delegated Profile::SetRoadRuleChallengeData).
+// ------------------------------------------------------------------------------------
+inline void ProgressionManager::SetRoadRuleChallengeData(const BrnStreetData::ChallengePlayerScoreEntry* lpaChallengeScores)
+{
+    CGS_ASSERT_AT(lpaChallengeScores, "lpaChallengeScores",
+        "..\\..\\..\\GameSource\\GameState/Progression/BrnProgressionManager.h", 1212);
+    mProfile.SetRoadRuleChallengeData(lpaChallengeScores);
+}
+
+// ------------------------------------------------------------------------------------
+// ProgressionManager::SetRoadRuleNetworkHighScores  @ 0x82311430
+//
+// Replace the whole 64-entry road-rules network high-score table (X360: XMemCpy into
+// Profile +96472 = mProfile.maNetworkChallengeData, 3584 bytes). Asserts the source non-null.
+// ------------------------------------------------------------------------------------
+inline void ProgressionManager::SetRoadRuleNetworkHighScores(const BrnStreetData::ChallengeHighScoreEntry* lpaChallengeHighScores)
+{
+    CGS_ASSERT_AT(lpaChallengeHighScores, "lpaChallengeHighScores",
+        "..\\..\\..\\GameSource\\GameState/Progression/BrnProgressionManager.h", 1195);
+    mProfile.SetRoadRuleNetworkHighScores(lpaChallengeHighScores);
 }
 }

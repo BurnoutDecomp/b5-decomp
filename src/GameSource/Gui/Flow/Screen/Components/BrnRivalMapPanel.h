@@ -39,6 +39,7 @@
 // ===================================================================================
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "BrnCommonTypes.h"                                             // CgsID (== u64)
 #include "GameSource/GameState/BrnCgsPlayerName.h"                      // CgsNetwork::PlayerName (by value)
 #include "GameSource/Gui/BrnGuiTextField.h"                             // BrnGui::TextField (by value)
@@ -143,4 +144,19 @@ namespace BrnGui
         static const char* KAPC_TEXTFIELD_NAMES[4];   // DWARF BrnRivalMapPanel.cpp:26
         static const char KAC_CAR_ICON_NAME[17];   // DWARF BrnRivalMapPanel.cpp:34
     };
+}
+
+
+namespace BrnGui {
+    // @ 0x824176C0 -------------------------------------------------------------------
+    inline void RivalMapPanel::StorePlayerInfo(const void* lpStatsResponseEvent)
+    {
+        CGS_ASSERT_AT(lpStatsResponseEvent != 0,
+            "NULL != lpStatsResponseEvent",
+                "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gui\\flow\\screen\\components\\BrnRivalMapPanel.h", 153 /* ARTIST 0x824176EC */);   // @0x824176E4
+
+
+        std::memcpy(maStatsResponse, lpStatsResponseEvent, KI_STATS_RESPONSE_SIZE); // @0x82417710
+        mbHasPlayerInfo = true;                                                      // @0x82417718 (stb 1)
+    }
 }

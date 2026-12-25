@@ -24,15 +24,6 @@ void FlybyManager::Construct(GameStateModule* lpGameStateModule, ScoringSystem* 
     mRandom.Construct();
 }
 
-// X360. Accessor for the owning GameStateModule; asserts it was set by Construct.
-GameStateModule* FlybyManager::GetGameStateModule()
-{
-    CGS_ASSERT_AT(mpGameStateModule,
-        "mpGameStateModule",
-            "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\flybymanager\\BrnGameStateFlybyManager.h", 204 /* ARTIST 0x82358748 */);
-
-    return mpGameStateModule;
-}
 
 s32 FlybyManager::RivalRating::SortRivalsCallback(const void* lpData0, const void* lpData1)
 {

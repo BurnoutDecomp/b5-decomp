@@ -377,42 +377,8 @@ bool ProfileManager::Prepare(CgsMemory::HeapMalloc* lpHeapMalloc, CgsMemory::Lin
 // ProfileManager -- message display attachment / prompt plumbing
 // ===========================================================================
 
-// ---------------------------------------------------------------------------
-// ProfileManager::AttachMessageDisplay  @ 0x824731A0  (BrnGuiProfile.h:592)
-// ---------------------------------------------------------------------------
-void ProfileManager::AttachMessageDisplay(ProfileMessageDisplay* lpMessageDisplay)
-{
-    CGS_ASSERT_AT(lpMessageDisplay != 0, "lpMessageDisplay != NULL", CGS_ARTIST_BRNGUIPROFILE_H_FILE, 615);
-    CGS_ASSERT_STREAM_AT(mpMessageDisplay == 0, "AttachMessageDisplay: MessageDisplay already attached", CGS_ARTIST_BRNGUIPROFILE_H_FILE, 616);
-
-    mpMessageDisplay = lpMessageDisplay;
-}
-
-// ---------------------------------------------------------------------------
-// ProfileManager::DetachMessageDisplay  @ 0x82473278  (BrnGuiProfile.h:604)
-// ---------------------------------------------------------------------------
-void ProfileManager::DetachMessageDisplay(ProfileMessageDisplay& lrMessageDisplay)
-{
-    CGS_ASSERT_STREAM_AT(mpMessageDisplay == &lrMessageDisplay, "DetachMessageDisplay: MessageDisplay was not attached", CGS_ARTIST_BRNGUIPROFILE_H_FILE, 627);
 
 
-    mpMessageDisplay = 0;
-}
-
-// ---------------------------------------------------------------------------
-// ProfileManager::HandleMessageChoice  @ 0x82473330  (BrnGuiProfile.h:662)
-//   In-range choices go to the registered prompt option handler's virtual.
-// ---------------------------------------------------------------------------
-void ProfileManager::HandleMessageChoice(u32 luChoice)
-{
-    if (luChoice < muOptionCount)
-    {
-        CGS_ASSERT_AT(mpOptionHandler != 0,
-            "mpOptionHandler != 0", CGS_ARTIST_BRNGUIPROFILE_H_FILE, 686 /* ARTIST 0x8247336C */);
-
-        mpOptionHandler->HandleOption(luChoice);
-    }
-}
 
 // ---------------------------------------------------------------------------
 // ProfileManager::ShowMessage  @ 0x824EF888  (BrnGuiProfile.cpp:1112)
@@ -603,19 +569,6 @@ void ProfileManager::UIClosed()
 // ProfileManager -- live profile bindings
 // ===========================================================================
 
-// ---------------------------------------------------------------------------
-// ProfileManager::SetProgressionProfile  @ 0x824ECC98  (BrnGuiProfile.h:632)
-// ---------------------------------------------------------------------------
-void ProfileManager::SetProgressionProfile(BrnProgression::Profile* lpProgressionProfile,
-                                           const BrnProgression::ProgressionData* lpProgressionData)
-{
-    CGS_ASSERT_AT(lpProgressionProfile != 0,
-        "lpProgressionProfile != NULL", CGS_ARTIST_BRNGUIPROFILE_H_FILE, 655 /* ARTIST 0x824ECCC0 */);
-
-
-    mpProgressionProfile = lpProgressionProfile;
-    mpProgressionData    = lpProgressionData;
-}
 
 // ===========================================================================
 // ProfileManager -- the collision-world swap handshake
@@ -974,8 +927,9 @@ void ProfileManager::LoadImageFiles(ProfileTaskResultHandler* lpTaskResultHandle
     CGS_ASSERT_AT(laImageFileInfo != 0, "laImageFileInfo != NULL",
                 CGS_ARTIST_FILE, 721 /* ARTIST 0x82513C60 */);
 
+    s32 liIndex;
     s32 liNumberOfImageFiles = 0;
-    for (s32 liIndex = 0; liIndex < CgsGui::KI_MAX_IMAGE_FILES_PER_OPERATION; ++liIndex)
+    for (liIndex = 0; liIndex < CgsGui::KI_MAX_IMAGE_FILES_PER_OPERATION; ++liIndex)
     {
         if (laImageFileInfo[liIndex].IsValid() == true)   // cmplwi 1 (ARTIST 0x82513CA0)
         {
@@ -1000,7 +954,7 @@ void ProfileManager::LoadImageFiles(ProfileTaskResultHandler* lpTaskResultHandle
     XMemCpy(maImageFileInfo, laImageFileInfo, sizeof(maImageFileInfo));   // xapilibi, ARTIST @0x82513D7C
 
     // Give each record a (cleared) circular-buffer slot to load into.
-    for (s32 liIndex = 0; liIndex < miNumberOfImageFiles; ++liIndex)
+    for (liIndex = 0; liIndex < miNumberOfImageFiles; ++liIndex)
     {
         SetMugshotBufferFromCircularBuffer(&maImageFileInfo[liIndex], 0);
     }

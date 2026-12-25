@@ -60,4 +60,13 @@ private:
 };
 }
 
+
+namespace BrnTrigger {
+inline const GenericRegion*
+Killzone::GetTrigger( int32_t liIndex ) const
+{
+    return mppTriggers[liIndex];
+}
+}
+
 #endif // BRN_KILLZONE_H

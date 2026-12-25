@@ -56,40 +56,4 @@ namespace BrnGuiSaveLoad
         CgsCore::MemSet(maGameModeTypeAmountCompletedSinceTheStart, 0, sizeof(maGameModeTypeAmountCompletedSinceTheStart));
     }
 
-    // @0x824FF480
-    bool ProfileDLC1::ValidateProfile()
-    {
-        using namespace CgsDev;
-
-        if (miVersion == KI_VERSION_UNINITIALISED)
-        {
-            // Uninitialised sentinel: warn and upgrade by resetting to defaults.
-            if ((Message::gxMessageFilterFlags & 1) != 0)
-            {
-                *Log::gpDebugPrint
-                    << "DLC1 Profile is uninitialised, upgrading profile\n";
-            }
-
-            Construct();
-            return true;
-        }
-
-        if (miVersion != KI_VERSION_CURRENT)
-        {
-            // Unrecognised version: reset to defaults and log the mismatch.
-            Construct();
-
-            if ((Message::gxMessageFilterFlags & 1) != 0)
-            {
-                *Log::gpDebugPrint
-                    << "DLC1 Profile is not the same version, resetting.  Expected "
-                    << KI_VERSION_CURRENT
-                    << ", got "
-                    << miVersion
-                    << "\n";
-            }
-        }
-
-        return true;
-    }
 }

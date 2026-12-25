@@ -14,18 +14,6 @@
 
 namespace BrnGui
 {
-    // @0x824E47D8 - bounds-checked row-data fetch. The X360 `lwzx` reads a 4-byte element
-    // at mapRowData[liRow]; that element is a TableRowDataSet* (DWARF BrnTable.h:219/211),
-    // and 4 is the CONSOLE pointer size -- it widens on the host, so the fetch is written
-    // by name. The dual bound (liRow < 0 || liRow >= count) is faithful: the X360 reads the
-    // count with lbz+extsb (a signed byte) and tests both ends, firing
-    // "TableDataSet::GetRowData() invalid index specified" (assert line 477).
-    TableRowDataSet* TableDataSet::GetRowData(s32 liRow)
-    {
-        CGS_ASSERT_STREAM_AT(liRow >= 0 && liRow < miNumRowDataSets,
-            "TableDataSet::GetRowData() invalid index specified", CGS_ARTIST_TABLE_H_P4_FILE, 477);
-        return mapRowData[liRow];
-    }
 
     // @0x82500F40 -- default constructor. The X360 body writes the base SelectableGroup
     // vtable then the derived Table vtables, and default-constructs each of the 16 rows
@@ -36,46 +24,8 @@ namespace BrnGui
     // body is empty; the members are primed by Construct/Clear. (DWARF attests an empty body.)
     // Table::Table is implicit: DWARF BrnTable.h:53 lists no declaration line.
 
-    // @0x82483708 -- fetch row liIndex as a TableRow*. The X360 bounds-checks the index
-    // with a single UNSIGNED compare (`a2 >= 0x10`, i.e. liIndex outside [0, 16)), firing
-    // "Table::GetSelectable() invalid index specified" (BrnTable.h:356), then forwards to
-    // the base SelectableGroup::GetSelectable and returns its slot, which is one of this
-    // table's own rows (a TableRow IS a Selectable through SelectableGroup).
-    TableRow* Table::GetSelectable(s32 liIndex)
-    {
-        CGS_ASSERT_STREAM_AT(liIndex >= 0 && liIndex < KI_MAX_ROWS_PER_TABLE,
-            "Table::GetSelectable() invalid index specified", CGS_ARTIST_TABLE_H_FILE, 356);
 
-        return static_cast<TableRow*>(SelectableGroup::GetSelectable(liIndex));
-    }
 
-    // @0x82489720 -- forward a colour value to a row's cell. Resolves the row via
-    // GetSelectable(liRow), asserting it exists ("Invalid selectable specified",
-    // BrnTable.h:285), then re-resolves it and forwards to TableRow::SetColourValue.
-    void Table::SetColourValue(s32 liRow, s32 liColumn, s32 liColour)
-    {
-        CGS_ASSERT_STREAM_AT(GetSelectable(liRow) != NULL, "Invalid selectable specified",
-                             CGS_ARTIST_TABLE_H_FILE, 285);
-
-        GetSelectable(liRow)->SetColourValue(liColumn, liColour);
-    }
-
-    // @0x824897E0 -- forward a localised string to a row's cell. Asserts the row exists
-    // ("Invalid selectable specified", BrnTable.h:310) and that a text string was supplied
-    // ("Invalid text specified", BrnTable.h:311), re-resolves the row, then forwards to
-    // TableRow::SetLocalisedText(column, text, format, numParams, params, paramFormats).
-    void Table::SetLocalisedText(s32 liRow, s32 liColumn, const char* lpacText,
-                                 CgsLanguage::LanguageManager::ParameterFormatType leFormat,
-                                 s32 liNumParams, const char* const* lppacParams,
-                                 CgsLanguage::LanguageManager::ParameterFormatType* lpeParamFormats)
-    {
-        CGS_ASSERT_STREAM_AT(GetSelectable(liRow) != NULL, "Invalid selectable specified",
-                             CGS_ARTIST_TABLE_H_FILE, 310);
-        CGS_ASSERT_STREAM_AT(lpacText != NULL, "Invalid text specified", CGS_ARTIST_TABLE_H_FILE, 311);
-
-        GetSelectable(liRow)->SetLocalisedText(liColumn, lpacText, leFormat,
-                                               liNumParams, lppacParams, lpeParamFormats);
-    }
 
     // @0x824E4890 -- Table::Update (43 insns), the component-slot-5 override. Landed
     // 2026-09-02 with OnlineCustomMatch::Update, its first mounted caller.
@@ -552,24 +502,7 @@ namespace BrnGui
         return SelectableGroup::HighlightPrevious(false);
     }
 
-    // @0x824895F8 (73 insns) -- assert the row exists and the text is non-null, then forward.
-    void Table::SetText(s32 liRow, s32 liColumn, const char* lpacText)
-    {
-        CGS_ASSERT_STREAM_AT(GetSelectable(liRow) != NULL, "Invalid selectable specified",
-                             CGS_ARTIST_TABLE_H_FILE, 268);
-        CGS_ASSERT_STREAM_AT(lpacText != NULL, "Invalid text specified", CGS_ARTIST_TABLE_H_FILE, 269);
 
-        GetSelectable(liRow)->SetText(liColumn, lpacText);
-    }
-
-    // @0x82489928 (48 insns) -- assert the row exists, then forward.
-    void Table::SetIconState(s32 liRow, s32 liColumn, u32 luState)
-    {
-        CGS_ASSERT_STREAM_AT(GetSelectable(liRow) != NULL, "Invalid selectable specified",
-                             CGS_ARTIST_TABLE_H_FILE, 341);
-
-        GetSelectable(liRow)->SetIconState(liColumn, luState);
-    }
     // ARTIST824E6E78. This registers the rows themselves through their existing helper.
     void Table::AppendExpectedAptComponent(GuiFlow leFlow, GuiCache* lpGuiCache)
     {

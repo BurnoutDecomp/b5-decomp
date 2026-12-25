@@ -89,23 +89,6 @@ namespace BrnGui
         return lpPlayer1->mfTableValue < lpPlayer2->mfTableValue;
     }
 
-    // ------------------------------------------------ SetCache @ 0x82473458
-    // Latch the GuiCache into the table and every row component, then cache the freeburn
-    // challenge manager pointer out of it.
-    void PlayerPositionTableComponent::SetCache(GuiCache* lpCache)
-    {
-        // ARTIST 0x82473470: the assert's file is BrnPlayerPositionTable.h, line 306 (a header-inline member in
-        // DWARF, h:123); the row SetCache below is the header-inline of BrnPlayerPositionSingle.h:316.
-        CGS_ASSERT_AT(lpCache != NULL, "lpCache != NULL", CGS_ARTIST_TABLE_H_FILE, 306);
-        mpCache = lpCache;
-
-        for (s32 liIndex = 0; liIndex < KI_MAX_BARS_NEEDED; ++liIndex)
-        {
-            maPlayerComponents[liIndex].SetCache(lpCache);
-        }
-
-        mpChallengeManager = mpCache->GetFreeburnChallengeManager();
-    }
 
     // ------------------------------------------------ SetValuesDirty (compiler-inlined)
     // DWARF BrnPlayerPositionTable.cpp:1334 / h:158. No X360 symbol -- every call site

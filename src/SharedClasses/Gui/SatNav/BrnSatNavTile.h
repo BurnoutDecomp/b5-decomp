@@ -2,6 +2,7 @@
 #define BRN_SAT_NAV_TILE_H
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "BrnCommonTypes.h"   // Vector2 (rw::math::vpu::Vector2)
 #include "rw/rwcore_structs.h" // rw::Resource (by-value in SatNavTile::sTileCache)
 
@@ -128,6 +129,24 @@ namespace BrnGui
         sTileItem* mpaItems;      // +0x14
         char       macName[KU_TILE_BUNDLE_NAME_SIZE]; // +0x18
     };
+}
+
+
+namespace BrnGui {
+    // TRIAL: header-inline getters (BrnSatNavTile.h:224 / :242 per ARTIST 0x82448648 / 0x824486A8).
+    inline const SatNavTile::sRect& SatNavTile::GetBoundingBox(uint32_t luIndex) const
+    {
+        CGS_ASSERT_AT(luIndex < KU_MAX_NUMBER_OF_TEXTURES_PER_TILE, "luIndex < KU_MAX_NUMBER_OF_TEXTURES_PER_TILE",
+                      "..\\..\\..\\SharedClasses\\Gui/SatNav/BrnSatNavTile.h", 224);
+        return mBB[luIndex];
+    }
+
+    inline const SatNavTile::sRect& SatNavTile::GetWorldBoundingBox(uint32_t luIndex) const
+    {
+        CGS_ASSERT_AT(luIndex < KU_MAX_NUMBER_OF_TEXTURES_PER_TILE, "luIndex < KU_MAX_NUMBER_OF_TEXTURES_PER_TILE",
+                      "..\\..\\..\\SharedClasses\\Gui/SatNav/BrnSatNavTile.h", 242);
+        return mBBWorld[luIndex];
+    }
 }
 
 #endif // BRN_SAT_NAV_TILE_H

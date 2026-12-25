@@ -167,3 +167,41 @@ namespace BrnGuiSaveLoad
         s8    miPad4;                                            // +0x1CD26
     };
 }
+
+
+namespace BrnGuiSaveLoad {
+    // @0x824EFE30
+    // DWARF BrnProfile.cpp:1034..1073 (BrnProgression::Profile::ValidateProfile): the version word, the event count,
+    // then the offline event of every stored event id (the inline FindOfflineEvent scan).
+    inline bool Profile::ValidateProfile(const BrnProgression::ProgressionData* lpProgressionData) const
+    {
+        if (miVersionNumber != E_PROFILE_CURRENT_VERSION_NUMBER)
+        {
+            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+            {
+                *CgsDev::Log::gpDebugPrint
+                    << "Progression Profile version mismatch, expected "
+                    << E_PROFILE_CURRENT_VERSION_NUMBER
+                    << ", got "
+                    << miVersionNumber
+                    << "\n";
+            }
+            return false;
+        }
+
+        if (lpProgressionData->GetEventJunctionCount() != static_cast<u32>(miEventCount))   // cmplw @0x824EFEB4
+        {
+            return false;
+        }
+
+        for (s32 liEventIndex = 0; liEventIndex < miEventCount; ++liEventIndex)   // DWARF cpp:1048
+        {
+            if (lpProgressionData->FindOfflineEvent(maEvents[liEventIndex].muEventID) == 0)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+}

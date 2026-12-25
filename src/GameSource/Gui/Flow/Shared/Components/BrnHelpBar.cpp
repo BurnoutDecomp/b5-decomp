@@ -99,21 +99,7 @@ namespace BrnGui
         }
     }
 
-    // ------------------------------------------------------------ GetItemNameHash
-    s32 HelpBar::GetItemNameHash(s32 liItem) const
-    {
-        CGS_ASSERT_STREAM_AT(liItem >= 0 && liItem < KI_MAX_HELPITEMS, "Invalid item index", CGS_ARTIST_FILE, 197);
 
-        return static_cast<s32>(maItems[liItem].GetNameHash());
-    }
-
-    // ------------------------------------------------------------ GetAnimator
-    Animator* HelpBar::GetAnimator(s32 liItem)
-    {
-        CGS_ASSERT_STREAM_AT(liItem >= 0 && liItem < KI_MAX_HELPITEMS, "Invalid item index", CGS_ARTIST_FILE, 241);
-
-        return &maAnimators[liItem];
-    }
 
     // ------------------------------------------------------------ Clear
     void HelpBar::Clear()

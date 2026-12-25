@@ -38,6 +38,8 @@
 // ===================================================================================
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include "GameShared/GameClasses/Gui/Model/State/CgsGuiComponent.h"        // CgsGui::GuiComponent (base)
 #include "GameSource/Gui/Components/BrnCarSelectOnlinePlayerListItem.h"    // BrnGui::CarSelectOnlinePlayerListItem (rows)
 
@@ -104,4 +106,25 @@ namespace BrnGui
         // object to 0x1818 behind it.
         const BrnResource::VehicleList* mpVehicleList;   // +0x1810
     };
+}
+
+#ifndef CGS_ARTIST_BRNCARSELECTONLINEPLAYERLIST_H_FILE
+#define CGS_ARTIST_BRNCARSELECTONLINEPLAYERLIST_H_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/Components/BrnCarSelectOnlinePlayerList.h"   // the header-inline accessors' assert path
+#endif
+
+namespace BrnGui {
+    // @ 0x82482950
+    // Range-checks the row index (X360: signed cmpwi index,0 / cmpwi index,8 -- the assert
+    // fires when index < 0 or index >= 8; the Hex-Rays "a2 >= 8" unsigned compare was a
+    // misread of the two signed compares) then returns the row's visible flag. The original
+    // streamed an "Invalid player index" message into the assert buffer; CGS_ASSERT carries
+    // the plain condition.
+    inline bool CarSelectOnlinePlayerList::IsShowing(s32 liPlayerIndex) const
+    {
+        CGS_ASSERT_STREAM_AT(liPlayerIndex >= 0 && liPlayerIndex < KI_MAX_PLAYERS,
+                   "Invalid player index : " << liPlayerIndex << "\n",
+                   CGS_ARTIST_BRNCARSELECTONLINEPLAYERLIST_H_FILE, 118);        // @0x82482968/0x82482970
+
+        return maPlayerRows[liPlayerIndex].IsVisible();
+    }
 }

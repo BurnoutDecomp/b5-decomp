@@ -960,35 +960,8 @@ namespace BrnGui
         return mRoadPanel.GetSelectedFriendName();
     }
 
-    // @ 0x824BAE58
-    BrnProgression::RaceEventData::EModeType CrashNavPanel::GetPanelActiveGameModeType()
-    {
-        CGS_ASSERT_STREAM_AT(mePanelType == E_PANEL_EVENT,
-                   "Cannot get active game mode type if not showing events",
-                   CGS_ARTIST_BRNCRASHNAVPANEL_H_REL_FILE, 332);   // @0x824BAE58 (beq on +0x90==0)
 
-        return mEventPanel.GetCurrentProgressionGameMode();
-    }
 
-    // @ 0x824185C8
-    s32 CrashNavPanel::GetPanelActiveRoadRuleType() const
-    {
-        CGS_ASSERT_STREAM_AT(mePanelType == E_PANEL_ROADSIGN, "Cannot get active road rules type if not showing road rules", CGS_ARTIST_BRNCRASHNAVPANEL_FILE, 349);
-   // @0x824185C8 (beq on +0x90==2)
-
-        // Inlined RoadPanel::GetCurrentRule() -- a bare `lwz` at mRoadPanel +0xD9C.
-        return mRoadPanel.GetCurrentRule();
-    }
-
-    // @ 0x82418668
-    s32 CrashNavPanel::GetRoadPanelScoreMode() const
-    {
-        CGS_ASSERT_STREAM_AT(mePanelType == E_PANEL_ROADSIGN, "Cannot get active road rules scoring mode if not showing road rules", CGS_ARTIST_BRNCRASHNAVPANEL_FILE, 366);
-   // @0x82418668 (beq on +0x90==2)
-
-        // Inlined RoadPanel::GetScoringMode() -- a bare `lwz` at mRoadPanel +0xDA0.
-        return mRoadPanel.GetScoringMode();
-    }
 }
 
 #undef CGS_ARTIST_FILE

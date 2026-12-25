@@ -20,6 +20,7 @@
 // ===================================================================================
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameSource/Gui/BrnGuiKeyboard.h"
 
 namespace BrnGui
@@ -57,4 +58,32 @@ namespace BrnGui
 
         BrnGuiKeyboard* mpGuiKeyboard;      // +0x04 -- set by Prepare, cleared by Release
     };
+}
+
+#ifndef CGS_ARTIST_BRNGUIMODULE_H_FILE
+#define CGS_ARTIST_BRNGUIMODULE_H_FILE "..\\..\\..\\GameSource\\Gui/BrnGuiModule.h"   // the header-inline accessors' assert path
+#endif
+
+namespace BrnGui {
+// @ 0x824ED010
+//   cmplwi r31(lpGuiKeyboard),0; bne skip; <assert "lpGuiKeyboard">; skip:
+//   li r3,1; stw r31,4(r30) ; return 1
+inline bool KeyboardHost::Prepare(BrnGuiKeyboard* lpGuiKeyboard)
+{
+    CGS_ASSERT_AT(lpGuiKeyboard != 0,
+        "lpGuiKeyboard", CGS_ARTIST_BRNGUIMODULE_H_FILE, 739);
+    mpGuiKeyboard = lpGuiKeyboard;
+    return true;
+}
+
+// @ 0x824ED078
+//   lwz r11,4(r31); cmplwi r11,0; bne skip; <assert "mpGuiKeyboard">; skip:
+//   li r11,0; li r3,1; stw r11,4(r31) ; return 1
+inline bool KeyboardHost::Release()
+{
+    CGS_ASSERT_AT(mpGuiKeyboard != 0,
+        "mpGuiKeyboard", CGS_ARTIST_BRNGUIMODULE_H_FILE, 754);
+    mpGuiKeyboard = 0;
+    return true;
+}
 }

@@ -191,49 +191,10 @@ BrnGameState::GameStateModuleIO::EPlayerTeam GuiEventUpdateSatNav::SatNavIconInf
 // ARTIST Construct and accessors establish the ID, count, and guard offsets.
 // ===================================================================================
 
-void GuiOverlayRequest::Construct(const char* lpcOverlayId)
-{
-    CGS_ASSERT_STREAM_AT(lpcOverlayId != 0, "Invalid Overlay Id", CGS_ARTIST_FILE, 7404);
-    mOverlayID = CgsIDCompress(lpcOverlayId);
-    miNumMessages = 0;
-    mbButon1ParamUsed = false;
-    mbButon2ParamUsed = false;
-}
 
-void GuiOverlayRequest::AddMessageParam(CgsGui::PopupParamTypes leType, const char* lpcParam)
-{
-    CGS_ASSERT_STREAM_AT(miNumMessages < KI_MAX_MESSAGES,
-        "Not enough free params in the Overlay (" << miNumMessages << "/" << KI_MAX_MESSAGES << ").", CGS_ARTIST_FILE, 7438);
-    CGS_ASSERT_AT(lpcParam != 0, "lpcParam != NULL", CGS_ARTIST_FILE, 7440);
-    // DWARF lists no element reference (only the stream of h:7096): the element is subscripted at each use.
-    CgsCore::SPrintf(maMessageParams[miNumMessages].macParameter, 0x3F, "%s", lpcParam);
-    maMessageParams[miNumMessages].macParameter[0x3F] = 0;
-    maMessageParams[miNumMessages].meParamType = leType;
-    ++miNumMessages;
-}
 
-void GuiOverlayRequest::GetMessageParam(CgsGui::GuiPopupParameter* lpOut, s32 liIndex) const
-{
-    CGS_ASSERT_STREAM_AT(liIndex < miNumMessages, "Index isn't used in Overlay.", CGS_ARTIST_FILE, 7508);
-    CGS_ASSERT_STREAM_AT(liIndex >= 0, "Index isn't valid.", CGS_ARTIST_FILE, 7509);
-    // DWARF lists no element reference (only the two streams of h:7166 / :7167): subscript at each use.
-    CgsCore::SPrintf(lpOut->macParameter, sizeof(lpOut->macParameter), "%s", maMessageParams[liIndex].macParameter);
-    lpOut->meParamType = maMessageParams[liIndex].meParamType;
-}
 
-void GuiOverlayRequest::GetButton1Param(CgsGui::GuiPopupParameter* lpOut) const
-{
-    CGS_ASSERT_STREAM_AT(mbButon1ParamUsed, "button 1 param isn't used in Overlay.", CGS_ARTIST_FILE, 7528);
-    CgsCore::SPrintf(lpOut->macParameter, sizeof(lpOut->macParameter), "%s", mButton1Param.macParameter);
-    lpOut->meParamType = mButton1Param.meParamType;
-}
 
-void GuiOverlayRequest::GetButton2Param(CgsGui::GuiPopupParameter* lpOut) const
-{
-    CGS_ASSERT_STREAM_AT(mbButon2ParamUsed, "button 2 param isn't used in Overlay.", CGS_ARTIST_FILE, 7547);
-    CgsCore::SPrintf(lpOut->macParameter, sizeof(lpOut->macParameter), "%s", mButton2Param.macParameter);
-    lpOut->meParamType = mButton2Param.meParamType;
-}
 
 // ============================================================================
 // [gateui] GuiHudMessage -- the message-BUILDING half. These four bodies were
@@ -254,19 +215,6 @@ void GuiOverlayRequest::GetButton2Param(CgsGui::GuiPopupParameter* lpOut) const
 // member roles were read out of the asm.
 // ============================================================================
 
-// @0x824F78B0 -- hash the message id and clear the three parameter counts.
-// The X360 body's assert is the streamed form ("Invalid Message Id",
-// BrnGuiEventTypeDefs.h:7225) and is NON-GATING: it falls through into CgsIDCompress with
-// the null pointer exactly as written.
-void GuiHudMessage::Construct(const char* lpcMessageId)
-{
-    CGS_ASSERT_STREAM_AT(lpcMessageId != NULL, "Invalid Message Id", CGS_ARTIST_FILE, 7225);
-
-    mMessageIdHash = CgsIDCompress( lpcMessageId );
-    maiNoOfParams[0] = 0;
-    maiNoOfParams[1] = 0;
-    maiNoOfParams[2] = 0;
-}
 
 // DWARF h:5626 -- the pre-hashed sibling is header-inline now (see the header): it has no standalone X360 symbol
 // because every caller inlines it (HandleStuntInfo @0x8251F650).
@@ -281,157 +229,12 @@ void GuiHudMessage::Construct(const char* lpcMessageId)
 // (ARTIST `cmpwi r11,4 ; bgt` then `cmpwi r11,0 ; bge` at 0x824EB37C), so a row that already holds four
 // parameters still writes slot [4]; the assert is non-gating in this build.
 
-// @0x824EB2C8 -- append a STRING-valued parameter to display string liStringIdIndex.
-void GuiHudMessage::AddParam(CgsGui::HudMessageParamTypes leParamType, s32 liStringIdIndex,
-                             const char* lpcParam)
-{
-    CGS_ASSERT_STREAM_AT( liStringIdIndex >= 0 && liStringIdIndex < KI_NUMBER_OF_STRINGS,
-                "Invalid string index.", CGS_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE, 7265 );
 
-    if ( maiNoOfParams[liStringIdIndex] > KI_MAX_PARAMS_PER_STRING || maiNoOfParams[liStringIdIndex] < 0 )
-    {
-        char liHudMsgName[13];
-        CgsIDUnCompress( mMessageIdHash, liHudMsgName );
-        if ( ( CgsDev::Message::gxMessageFilterFlags & 1 ) != 0 )
-        {
-            *CgsDev::Log::gpDebugPrint
-                << "Invalid num of params ( " << maiNoOfParams[liStringIdIndex]
-                << " of max " << KI_MAX_PARAMS_PER_STRING
-                << " ) in the Hud Message with ID " << liHudMsgName
-                << " \n";
-        }
-        CGS_FAIL_AT( "\n", CGS_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE, 7272 );
-    }
 
-    CGS_ASSERT_AT( lpcParam != NULL, "lpcParam != NULL", CGS_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE, 7275 );
 
-    CgsCore::SnPrintf( maaParams[liStringIdIndex][maiNoOfParams[liStringIdIndex]].macParameter,
-                       CgsGui::HudMessageParameter::KI_MAX_PARAM_STRING_LENGTH,
-                       "%s", lpcParam );
-    CgsUnicode::SafelyTerminate( reinterpret_cast<CgsUnicode::CgsUtf8*>( maaParams[liStringIdIndex][maiNoOfParams[liStringIdIndex]].macParameter ),
-                                 CgsGui::HudMessageParameter::KI_MAX_PARAM_STRING_LENGTH );
-    maaParams[liStringIdIndex][maiNoOfParams[liStringIdIndex]].meParamType = leParamType;
-    ++maiNoOfParams[liStringIdIndex];
-}
 
-// @0x824EB508 (unnamed in the export set; identified by its "%d" format and by being the
-// callee of every `AddParam(msg, 2 /*INT*/, index, value)` site) -- the INT-valued overload.
-void GuiHudMessage::AddParam(CgsGui::HudMessageParamTypes leParamType, s32 liStringIdIndex,
-                             s32 liParam)
-{
-    CGS_ASSERT_STREAM_AT( liStringIdIndex >= 0 && liStringIdIndex < KI_NUMBER_OF_STRINGS,
-                "Invalid string index.", CGS_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE, 7300 );
 
-    if ( maiNoOfParams[liStringIdIndex] > KI_MAX_PARAMS_PER_STRING || maiNoOfParams[liStringIdIndex] < 0 )
-    {
-        char liHudMsgName[13];
-        CgsIDUnCompress( mMessageIdHash, liHudMsgName );
-        if ( ( CgsDev::Message::gxMessageFilterFlags & 1 ) != 0 )
-        {
-            *CgsDev::Log::gpDebugPrint
-                << "Invalid num of params ( " << maiNoOfParams[liStringIdIndex]
-                << " of max " << KI_MAX_PARAMS_PER_STRING
-                << " ) in the Hud Message with ID " << liHudMsgName
-                << " \n";
-        }
-        CGS_FAIL_AT( "\n", CGS_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE, 7307 );
-    }
 
-    CgsCore::SnPrintf( maaParams[liStringIdIndex][maiNoOfParams[liStringIdIndex]].macParameter,
-                       CgsGui::HudMessageParameter::KI_MAX_PARAM_STRING_LENGTH,
-                       "%d", liParam );
-    CgsUnicode::SafelyTerminate( reinterpret_cast<CgsUnicode::CgsUtf8*>( maaParams[liStringIdIndex][maiNoOfParams[liStringIdIndex]].macParameter ),
-                                 CgsGui::HudMessageParameter::KI_MAX_PARAM_STRING_LENGTH );
-    maaParams[liStringIdIndex][maiNoOfParams[liStringIdIndex]].meParamType = leParamType;
-    ++maiNoOfParams[liStringIdIndex];
-}
-
-// @ 0x824EB720 (also unnamed in the export set; identified by its "%f" format and by being the
-// callee of HandleLeaderPassedMileBoundary @0x8251C2F0 / HandleLeaderPassedKMBoundary @0x8251C398,
-// both of which pass a float distance) -- the FLOAT-valued overload. PPC note: the value rides f1
-// and consumes no GPR slot, which is why Hex-Rays renders this one's parameter list a word short.
-void GuiHudMessage::AddParam(CgsGui::HudMessageParamTypes leParamType, s32 liStringIdIndex,
-                             f32 lfParam)
-{
-    CGS_ASSERT_STREAM_AT( liStringIdIndex >= 0 && liStringIdIndex < KI_NUMBER_OF_STRINGS,
-                "Invalid string index.", CGS_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE, 7333 );
-
-    if ( maiNoOfParams[liStringIdIndex] > KI_MAX_PARAMS_PER_STRING || maiNoOfParams[liStringIdIndex] < 0 )
-    {
-        char liHudMsgName[13];
-        CgsIDUnCompress( mMessageIdHash, liHudMsgName );
-        if ( ( CgsDev::Message::gxMessageFilterFlags & 1 ) != 0 )
-        {
-            *CgsDev::Log::gpDebugPrint
-                << "Invalid num of params ( " << maiNoOfParams[liStringIdIndex]
-                << " of max " << KI_MAX_PARAMS_PER_STRING
-                << " ) in the Hud Message with ID " << liHudMsgName
-                << " \n";
-        }
-        CGS_FAIL_AT( "\n", CGS_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE, 7340 );
-    }
-
-    CgsCore::SnPrintf( maaParams[liStringIdIndex][maiNoOfParams[liStringIdIndex]].macParameter,
-                       CgsGui::HudMessageParameter::KI_MAX_PARAM_STRING_LENGTH,
-                       "%f", lfParam );
-    CgsUnicode::SafelyTerminate( reinterpret_cast<CgsUnicode::CgsUtf8*>( maaParams[liStringIdIndex][maiNoOfParams[liStringIdIndex]].macParameter ),
-                                 CgsGui::HudMessageParameter::KI_MAX_PARAM_STRING_LENGTH );
-    maaParams[liStringIdIndex][maiNoOfParams[liStringIdIndex]].meParamType = leParamType;
-    ++maiNoOfParams[liStringIdIndex];
-}
-
-// @0x82674D60 -- copy display-string liStringIndex's parameter liParamIndex into *lpOut:
-// format the value string (bounded), UTF-8-safely terminate it, and copy the param type.
-// Returns the SafelyTerminate result (X360 r3).
-CgsUnicode::CgsUtf8* GuiHudMessage::GetParam(CgsGui::HudMessageParameter* lpOut,
-                                             s32 liStringIndex, s32 liParamIndex) const
-{
-    CGS_ASSERT_STREAM_AT( liStringIndex >= 0 && liStringIndex < KI_NUMBER_OF_STRINGS,
-                "Invalid string index.", CGS_ARTIST_FILE, 7366 );
-    CGS_ASSERT_STREAM_AT( liParamIndex < maiNoOfParams[liStringIndex], "Index isn't used in Message.", CGS_ARTIST_FILE, 7367 );
-    CGS_ASSERT_STREAM_AT( liParamIndex >= 0, "Index isn't valid.", CGS_ARTIST_FILE, 7368 );
-
-    // DWARF lists no element reference for GetParam (only the three streams of h:7024..7026): the element
-    // is subscripted at each use, as ARTIST forms it once (0x82674EF0) and reads +0x14 / +0x18 from it.
-    CgsCore::SnPrintf( lpOut->macParameter,
-                       CgsGui::HudMessageParameter::KI_MAX_PARAM_STRING_LENGTH,
-                       "%s", maaParams[liStringIndex][liParamIndex].macParameter );
-    CgsUnicode::CgsUtf8* lpResult =
-        CgsUnicode::SafelyTerminate( reinterpret_cast<CgsUnicode::CgsUtf8*>( lpOut->macParameter ),
-                                     CgsGui::HudMessageParameter::KI_MAX_PARAM_STRING_LENGTH );
-    lpOut->meParamType = maaParams[liStringIndex][liParamIndex].meParamType;
-    return lpResult;
-}
-
-// @0x82674F20 -- parameter count for display string liStringIndex (maiNoOfParams[i]).
-s32 GuiHudMessage::GetParamCount(s32 liStringIndex) const
-{
-    CGS_ASSERT_STREAM_AT( liStringIndex >= 0 && liStringIndex < KI_NUMBER_OF_STRINGS,
-                "Invalid string index.", CGS_ARTIST_FILE, 7389 );
-    return maiNoOfParams[liStringIndex];
-}
-
-// The remote-player-disconnect GUI event's two setters. BrnGameModule::TranslateGameActionsToGuiEvents
-// fills the record from the game action before posting it (GUI event 267). Each asserts its
-// argument, then stores it.
-void GuiNetworkRemotePlayerDisconnectEvent::SetActiveRaceCarIndex(EActiveRaceCarIndex leActiveRaceCarIndex)
-{
-    CGS_ASSERT_AT( (leActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID) &&
-                (leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT),
-        "(leActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID) && (leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT)",
-            CGS_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE, 7748 /* ARTIST 0x823A76DC */);
-
-    meActiveRaceCarIndex = leActiveRaceCarIndex;
-}
-
-void GuiNetworkRemotePlayerDisconnectEvent::SetNetworkPlayerID(s32 lPlayerID)
-{
-    CGS_ASSERT_AT( lPlayerID != CgsNetwork::K_INVALID_PLAYER_ID,
-        "lPlayerID != CgsNetwork::K_INVALID_PLAYER_ID",
-            CGS_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE, 7762 /* ARTIST 0x823A773C */);
-
-    mPlayerID = lPlayerID;
-}
 
 } // namespace BrnGui
 

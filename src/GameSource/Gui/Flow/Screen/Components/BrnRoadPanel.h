@@ -41,6 +41,7 @@
 // ===================================================================================
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameSource/Gui/BrnGuiTextField.h"                            // BrnGui::TextField (by value)
 #include "GameSource/Gui/Flow/Shared/Components/BrnIcon.h"             // BrnGui::IconComponent (base)
 #include "GameSource/Gui/Flow/Shared/Components/BrnAnimationComponent.h" // BrnGui::AnimationComponent (by value)
@@ -221,4 +222,19 @@ namespace BrnGui
         static const char macBestScoreBackingString[25];
         static const char KAC_TARGET_CAPTION_NAME[14];   // DWARF BrnRoadPanel.cpp:49
     };
+}
+
+
+namespace BrnGui {
+    // @ 0x82417FF8 -------------------------------------------------------------------
+    inline const char* RoadPanel::GetSelectedFriendName() const
+    {
+        CGS_ASSERT_AT(meCurrentScoreMode == KI_ROAD_PANEL_MODE_ONLINE,
+            "GetScoringMode() == GuiEventSetRoadRuleScoreMode::E_ROAD_PANEL_MODE_ONLINE",
+                "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gui\\flow\\screen\\components\\BrnRoadPanel.h", 231 /* ARTIST 0x82418020 */); // @0x82418018
+
+
+        // X360: 0xA2*meCurrentRule + this + 0x1A2 == mPanels[meCurrentRule].mNames[1].
+        return mRoadPanelData.mPanels[meCurrentRule].mNames[KI_FRIEND_ROW];
+    }
 }

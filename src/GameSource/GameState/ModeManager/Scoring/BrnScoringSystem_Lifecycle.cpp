@@ -251,21 +251,6 @@ GameStateModuleIO::EPlayerScoringIndex ScoringSystem::AddPlayer(BrnNetwork::Netw
     return lePlayerIndex;
 }
 
-// X360 0x82310FB0. Bind a scoring slot to its active-race-car index. Asserts the slot is either
-// unbound (INVALID) or already bound to the same race car, then stores the index.
-void ScoringSystem::SetPlayerRaceCarIndex(GameStateModuleIO::EPlayerScoringIndex leScoringIndex,
-                                          EActiveRaceCarIndex leRaceCarIndex)
-{
-    // ARTIST indexes maCarData directly (0x82310FC4 mulli 0x158), as the assert text spells it;
-    // the body is built from BrnScoringSystem.h (FireAssert 0x82310FFC, line 3278).
-    CGS_ASSERT_AT((maCarData[leScoringIndex].GetActiveRaceCarIndex() == E_ACTIVE_RACE_CAR_INDEX_INVALID) ||
-                      (maCarData[leScoringIndex].GetActiveRaceCarIndex() == leRaceCarIndex),
-                  "(maCarData[ lePlayerIndex ].GetActiveRaceCarIndex() == E_ACTIVE_RACE_CAR_INDEX_INVALID) || "
-                  "(maCarData[ lePlayerIndex ].GetActiveRaceCarIndex() == leActiveRaceCarIndex)",
-                  CGS_ARTIST_FILE_BRNSCORINGSYSTEM_H, 3278);
-
-    maCarData[leScoringIndex].SetActiveRaceCarIndex(leRaceCarIndex);
-}
 
 // :358. Remove the player occupying a given active-race-car slot: reset the record and drop the
 // lead / last bookkeeping if it referenced the removed car. (The X360 keys its single out-of-line

@@ -1,6 +1,8 @@
 #pragma once
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+#include "GameSource/Gui/BrnGuiCache.h"
 #include "GameSource/BurnoutConstants.h"                                       // EActiveRaceCarIndex
 #include "GameSource/GameState/BrnGameStateSharedIO.h"                          // GameStateModuleIO::EPlayerTeam / EGameModeType
 #include "GameSource/Gui/Flow/HUD/Components/BrnPlayerPositionSingle.h"         // PlayerPositionSingleComponent + PlayerPositionSingleData + enums
@@ -129,5 +131,29 @@ namespace BrnGui
         }
 
         miCurrentBarsUsed = 0;
+    }
+}
+
+#ifndef CGS_ARTIST_BRNPLAYERPOSITIONTABLE_H_FILE
+#define CGS_ARTIST_BRNPLAYERPOSITIONTABLE_H_FILE "..\\..\\..\\GameSource\\Gui/Flow/HUD/Components/BrnPlayerPositionTable.h"   // the header-inline accessors' assert path
+#endif
+
+namespace BrnGui {
+    // ------------------------------------------------ SetCache @ 0x82473458
+    // Latch the GuiCache into the table and every row component, then cache the freeburn
+    // challenge manager pointer out of it.
+    inline void PlayerPositionTableComponent::SetCache(GuiCache* lpCache)
+    {
+        // ARTIST 0x82473470: the assert's file is BrnPlayerPositionTable.h, line 306 (a header-inline member in
+        // DWARF, h:123); the row SetCache below is the header-inline of BrnPlayerPositionSingle.h:316.
+        CGS_ASSERT_AT(lpCache != NULL, "lpCache != NULL", CGS_ARTIST_BRNPLAYERPOSITIONTABLE_H_FILE, 306);
+        mpCache = lpCache;
+
+        for (s32 liIndex = 0; liIndex < KI_MAX_BARS_NEEDED; ++liIndex)
+        {
+            maPlayerComponents[liIndex].SetCache(lpCache);
+        }
+
+        mpChallengeManager = mpCache->GetFreeburnChallengeManager();
     }
 }

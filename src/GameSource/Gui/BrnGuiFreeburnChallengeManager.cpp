@@ -91,81 +91,9 @@ void FreeburnChallengeManager::Update()
 
 // GetCurrentChallenge (@ 0x8240EC30, DWARF h:235) is a header inline: BrnGuiFreeburnChallengeManager.h.
 
-// @ 0x8240EC88 — guards meInternalState != OFF; mpCurrentChallenge non-null;
-// miCurrentAction < mpCurrentChallenge->GetNumActions(); then return the action.
-const BrnResource::ChallengeListEntryAction* FreeburnChallengeManager::GetCurrentAction() const
-{
-    CGS_ASSERT_AT( meInternalState != E_INTERNAL_STATE_OFF,
-        "meInternalState != E_INTERNAL_STATE_OFF",
-            CGS_ARTIST_BRNGUIFREEBURNCHALLENGEMANAGER_H_FILE, 251 /* ARTIST 0x8240ECBC */);
 
-    CGS_ASSERT_AT( mpCurrentChallenge,
-        "mpCurrentChallenge", CGS_ARTIST_BRNGUIFREEBURNCHALLENGEMANAGER_H_FILE, 252 /* ARTIST 0x8240ECE4 */);
-    CGS_ASSERT_AT( miCurrentAction < mpCurrentChallenge->GetNumActions(),
-        "miCurrentAction < mpCurrentChallenge->GetNumActions()",
-            CGS_ARTIST_BRNGUIFREEBURNCHALLENGEMANAGER_H_FILE, 253 /* ARTIST 0x8240ED14 */);
 
-    return mpCurrentChallenge->GetAction( miCurrentAction );
-}
 
-// @ 0x8240ED50 (IDA "GetCu") — guards internal-state/target-index/ARCI bounds, then
-// return maaeComplete[miCurrentTargetIndex][leARCI].
-FreeburnChallengeManager::EFreeburnChallengeSuccess
-FreeburnChallengeManager::GetCurrentSuccessForARCI( EActiveRaceCarIndex leARCI ) const
-{
-    CGS_ASSERT_AT( meInternalState != E_INTERNAL_STATE_OFF,
-        "meInternalState != E_INTERNAL_STATE_OFF", CGS_ARTIST_BRNGUIFREEBURNCHALLENGEMANAGER_H_FILE, 270 );
-    CGS_ASSERT_AT( miCurrentTargetIndex < miTargetsCount,
-        "miCurrentTargetIndex < miTargetsCount", CGS_ARTIST_BRNGUIFREEBURNCHALLENGEMANAGER_H_FILE, 271 );
-    CGS_ASSERT_AT( miCurrentTargetIndex < BrnResource::ChallengeListEntry::KI_MAX_ACTIONS_PER_CHALLENGE,
-        "miCurrentTargetIndex < BrnResource::ChallengeListEntry::KI_MAX_ACTIONS_PER_CHALLENGE", CGS_ARTIST_BRNGUIFREEBURNCHALLENGEMANAGER_H_FILE, 272 );
-    CGS_ASSERT_AT( leARCI >= E_ACTIVE_RACE_CAR_INDEX_0,
-        "leARCI >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_BRNGUIFREEBURNCHALLENGEMANAGER_H_FILE, 273 );
-    CGS_ASSERT_AT( leARCI < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-        "leARCI < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_BRNGUIFREEBURNCHALLENGEMANAGER_H_FILE, 274 );
-    return maaeComplete[ miCurrentTargetIndex ][ leARCI ];
-}
-
-// @ 0x8240EE50 — guards internal-state/target-index/ARCI bounds, then return
-// maafIndividualTargetContributions[miCurrentTargetIndex][leARCI].
-f32 FreeburnChallengeManager::GetCurrentContributionForARCI( EActiveRaceCarIndex leARCI ) const
-{
-    CGS_ASSERT_AT( meInternalState != E_INTERNAL_STATE_OFF,
-        "meInternalState != E_INTERNAL_STATE_OFF",
-            CGS_ARTIST_BRNGUIFREEBURNCHALLENGEMANAGER_H_FILE, 291 /* ARTIST 0x8240EE80 */);
-
-    CGS_ASSERT_AT( miCurrentTargetIndex < miTargetsCount,
-        "miCurrentTargetIndex < miTargetsCount",
-            CGS_ARTIST_BRNGUIFREEBURNCHALLENGEMANAGER_H_FILE, 292 /* ARTIST 0x8240EEAC */);
-
-    CGS_ASSERT_AT( miCurrentTargetIndex < BrnResource::ChallengeListEntry::KI_MAX_ACTIONS_PER_CHALLENGE,
-        "miCurrentTargetIndex < BrnResource::ChallengeListEntry::KI_MAX_ACTIONS_PER_CHALLENGE",
-            CGS_ARTIST_BRNGUIFREEBURNCHALLENGEMANAGER_H_FILE, 293 /* ARTIST 0x8240EED4 */);
-
-    CGS_ASSERT_AT( leARCI >= E_ACTIVE_RACE_CAR_INDEX_0,
-        "leARCI >= E_ACTIVE_RACE_CAR_INDEX_0",
-            CGS_ARTIST_BRNGUIFREEBURNCHALLENGEMANAGER_H_FILE, 294 /* ARTIST 0x8240EEF8 */);
-
-    CGS_ASSERT_AT( leARCI < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-        "leARCI < E_ACTIVE_RACE_CAR_INDEX_COUNT",
-            CGS_ARTIST_BRNGUIFREEBURNCHALLENGEMANAGER_H_FILE, 295 /* ARTIST 0x8240EF1C */);
-
-    return maafIndividualTargetContributions[ miCurrentTargetIndex ][ leARCI ];
-}
-
-// @ 0x8240EF50 (IDA "GetCur") — guards internal-state/target-index, then return
-// maeChallengeTargetTypes[miCurrentTargetIndex].
-BrnResource::ChallengeListEntryAction::EChallengeDataType
-FreeburnChallengeManager::GetCurrentTargetType() const
-{
-    CGS_ASSERT_AT( meInternalState != E_INTERNAL_STATE_OFF,
-        "meInternalState != E_INTERNAL_STATE_OFF", CGS_ARTIST_BRNGUIFREEBURNCHALLENGEMANAGER_H_FILE, 341 );
-    CGS_ASSERT_AT( miCurrentTargetIndex < miTargetsCount,
-        "miCurrentTargetIndex < miTargetsCount", CGS_ARTIST_BRNGUIFREEBURNCHALLENGEMANAGER_H_FILE, 342 );
-    CGS_ASSERT_AT( miCurrentTargetIndex < BrnResource::ChallengeListEntry::KI_MAX_ACTIONS_PER_CHALLENGE,
-        "miCurrentTargetIndex < BrnResource::ChallengeListEntry::KI_MAX_ACTIONS_PER_CHALLENGE", CGS_ARTIST_BRNGUIFREEBURNCHALLENGEMANAGER_H_FILE, 343 );
-    return maeChallengeTargetTypes[ miCurrentTargetIndex ];
-}
 
 // @ 0x824F4160 — sum the per-ARCI contributions over all eight active-race-car slots.
 // The X360 walks leCar = 0..7 with the post-increment operator++(EActiveRaceCarIndex&,int)

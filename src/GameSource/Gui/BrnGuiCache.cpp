@@ -1449,13 +1449,16 @@ namespace BrnGui
         }
 
         case 203:
-            // X360 case 203 @0x8250DDF0: `memcpy(this + 22160, payload, 8416)` -- 22160 == 0x5690,
-            // mCachedEventStarts (DWARF h:1714), and 8416 == the whole GuiEventUpdateEventStarts
-            // (the game state's SetUpAllEventStartsInterface, queued with no GuiEvent header in
-            // front of it: see BrnGuiEventTypeDefs.h for the asm that settles that). THIS ARM IS
-            // WHAT SILENCES "Unable to find event start with event id: ": the GetEventStartInfoFrom*
-            // lookups walk what it copies in.
-            mCachedEventStarts = *reinterpret_cast<const BrnGui::GuiEventUpdateEventStarts*>(lpEvent);
+            {
+                const BrnGui::GuiEventUpdateEventStarts* lpEventStarts = reinterpret_cast<const BrnGui::GuiEventUpdateEventStarts*>(lpEvent);
+                // X360 case 203 @0x8250DDF0: `memcpy(this + 22160, payload, 8416)` -- 22160 == 0x5690,
+                // mCachedEventStarts (DWARF h:1714), and 8416 == the whole GuiEventUpdateEventStarts
+                // (the game state's SetUpAllEventStartsInterface, queued with no GuiEvent header in
+                // front of it: see BrnGuiEventTypeDefs.h for the asm that settles that). THIS ARM IS
+                // WHAT SILENCES "Unable to find event start with event id: ": the GetEventStartInfoFrom*
+                // lookups walk what it copies in.
+                mCachedEventStarts = *lpEventStarts;
+            }
             break;
 
         // GUI 320: an online showtime event (mode 16) has completed.
@@ -1465,25 +1468,37 @@ namespace BrnGui
             break;
 
         case 207:   // DWARF cpp:1654 lpRaceCarInfo; ARTIST copies the 240-byte record (0x8250E4A4)
-            mRaceCarInfo = *reinterpret_cast<const GuiRaceCarInfoEvent*>(lpEvent);
+            {
+                const GuiRaceCarInfoEvent* lpRaceCarInfo = reinterpret_cast<const GuiRaceCarInfoEvent*>(lpEvent);
+                mRaceCarInfo = *lpRaceCarInfo;
+            }
             break;
 
         case 208:
-            // ARTIST 8250E4C4 copies 656 bytes to mTrafficCarInfo. The jump
-            // table subtracts four from the event id before indexing.
-            mTrafficCarInfo = *reinterpret_cast<const GuiTrafficCarInfoEvent*>(lpEvent);
+            {
+                const GuiTrafficCarInfoEvent* lpTrafficCarInfo = reinterpret_cast<const GuiTrafficCarInfoEvent*>(lpEvent);
+                // ARTIST 8250E4C4 copies 656 bytes to mTrafficCarInfo. The jump
+                // table subtracts four from the event id before indexing.
+                mTrafficCarInfo = *lpTrafficCarInfo;
+            }
             break;
 
         case 210:
-            // ARTIST 8250E4E4 copies the complete 1040-byte sign array.
-            mVisibleOverheadSignArray =
-                reinterpret_cast<const GuiOverheadSignInfoEvent*>(lpEvent)->mVisibleOverheadSignArray;
+            {
+                const GuiOverheadSignInfoEvent* lpSignInfoEvent = reinterpret_cast<const GuiOverheadSignInfoEvent*>(lpEvent);
+                // ARTIST 8250E4E4 copies the complete 1040-byte sign array.
+                mVisibleOverheadSignArray =
+                    lpSignInfoEvent->mVisibleOverheadSignArray;
+            }
             break;
 
         // GUI 108 GuiEventOnlineTimeout: a timeout is pending while the posted time is not
         // negative (`fcmpu` + `bge`, so a NaN counts as pending).
         case 108:
-            mbOnlineTimeoutPending = !(*reinterpret_cast<const f32*>(lpEvent) < 0.0f);   // +0x13B5C
+            {
+                const f32* lpTimeoutEvent = reinterpret_cast<const f32*>(lpEvent);
+                mbOnlineTimeoutPending = !(*lpTimeoutEvent < 0.0f);   // +0x13B5C
+            }
             break;
 
         // ---- X360 case 237 (GuiGameModeStarted): `*(a1 + 40980) = 0` -- the mode is PLAYING, so
@@ -1500,13 +1515,14 @@ namespace BrnGui
             break;
 
         case 169:
-            // ADDITIVE (HUD H1 wave, 2026-08-25). X360 case 169 @0x8250DDF0 (h1_dump.txt):
-            // three word copies of the GuiEventChangeDistrict record into the marker source
-            // words. BOTH producers route here -- the game bridge's fresh region change
-            // (consumed byte 0) and FBurnMainHudState's own consumed-marking write-back
-            // (the state calls RecEvent directly with the byte set).
             {
-                mCachedDistrictEvent = *reinterpret_cast<const BrnGui::GuiEventChangeDistrict*>(lpEvent);
+                const BrnGui::GuiEventChangeDistrict* lpChangeDistrict = reinterpret_cast<const BrnGui::GuiEventChangeDistrict*>(lpEvent);
+                // ADDITIVE (HUD H1 wave, 2026-08-25). X360 case 169 @0x8250DDF0 (h1_dump.txt):
+                // three word copies of the GuiEventChangeDistrict record into the marker source
+                // words. BOTH producers route here -- the game bridge's fresh region change
+                // (consumed byte 0) and FBurnMainHudState's own consumed-marking write-back
+                // (the state calls RecEvent directly with the byte set).
+                mCachedDistrictEvent = *lpChangeDistrict;
             }
             break;
 
@@ -1626,11 +1642,11 @@ namespace BrnGui
         case 317:
         {
             mOnlineFinishingOrder = *reinterpret_cast<const GuiEventOnlineEventFinishingOrder*>(lpEvent);
-            for (s32 liPosition = 0; liPosition < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liPosition)
+            for (int i = 0; i < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++i)
             {
                 if ((CgsDev::Message::gxMessageFilterFlags & 1))
                     *CgsDev::Log::gpDebugPrint
-                        << static_cast<s32>(mOnlineFinishingOrder.maeActiveRaceCarIndexForFinishPosition[liPosition])
+                        << static_cast<s32>(mOnlineFinishingOrder.maeActiveRaceCarIndexForFinishPosition[i])
                         << " ";
             }
             if ((CgsDev::Message::gxMessageFilterFlags & 1))
@@ -1640,7 +1656,10 @@ namespace BrnGui
 
         // GUI 318 GuiEventOnlinePostEvent: keep the whole post-event record.
         case 318:
-            mOnlinePostEventData = *reinterpret_cast<const GuiEventOnlinePostEvent*>(lpEvent);
+            {
+                const GuiEventOnlinePostEvent* lpOnlinePostEventData = reinterpret_cast<const GuiEventOnlinePostEvent*>(lpEvent);
+                mOnlinePostEventData = *lpOnlinePostEventData;
+            }
             break;
 
         case 376:
@@ -1666,26 +1685,32 @@ namespace BrnGui
             break;
 
         case 379:
-            // [hud reveal gate 2026-08-25] X360 case 379 -- the IGNITION latch, and the
-            // whole free-burn HUD reveal gate. The console arm is one store, and it is the
-            // ONLY store to +0x4B20 in this entire ~180-case switch:
-            //     0x8251017C  stw  r11, 0x4B20(r31)
-            //     (Hex-Rays: `else if ( a3 == 379 ) *(a1 + 19232) = *a2;`)
-            // The payload is GuiPlayerEngineEvent's single word -- 0 == E_ENGINE_OFF,
-            // 1 == E_ENGINE_ON (BrnGuiDemangledEventTypes.h:267, id 379 size 4). The three
-            // readers of the word are FBurnMainHudState::UpdateWFInit (compose visible vs
-            // stay on the invisible transition frame), FBurnMainHudState::UpdateRunning
-            // (the case-215 boost-bar arm) and RaceMainHudState::RevealHud.
-            //
-            // Note the console does NOT range-assert here -- it asserts at the CONSUMER
-            // (UpdateWFInit's `< 2`, BrnFBurnMainHudState.cpp:1536). Reproduced as-is: adding
-            // a producer-side assert would be an invented arm.
-            mGuiPlayerInfo.meCurrentEngineState =
-                static_cast<GuiPlayerEngineEvent::EEngineState>(*reinterpret_cast<const s32*>(lpEvent));              // +19232
+            {
+                const s32* lpNewEngineState = reinterpret_cast<const s32*>(lpEvent);
+                // [hud reveal gate 2026-08-25] X360 case 379 -- the IGNITION latch, and the
+                // whole free-burn HUD reveal gate. The console arm is one store, and it is the
+                // ONLY store to +0x4B20 in this entire ~180-case switch:
+                //     0x8251017C  stw  r11, 0x4B20(r31)
+                //     (Hex-Rays: `else if ( a3 == 379 ) *(a1 + 19232) = *a2;`)
+                // The payload is GuiPlayerEngineEvent's single word -- 0 == E_ENGINE_OFF,
+                // 1 == E_ENGINE_ON (BrnGuiDemangledEventTypes.h:267, id 379 size 4). The three
+                // readers of the word are FBurnMainHudState::UpdateWFInit (compose visible vs
+                // stay on the invisible transition frame), FBurnMainHudState::UpdateRunning
+                // (the case-215 boost-bar arm) and RaceMainHudState::RevealHud.
+                //
+                // Note the console does NOT range-assert here -- it asserts at the CONSUMER
+                // (UpdateWFInit's `< 2`, BrnFBurnMainHudState.cpp:1536). Reproduced as-is: adding
+                // a producer-side assert would be an invented arm.
+                mGuiPlayerInfo.meCurrentEngineState =
+                    static_cast<GuiPlayerEngineEvent::EEngineState>(*lpNewEngineState);              // +19232
+            }
             break;
 
         case 380: // ARTIST0x82510624..28: player entered/left a shortcut.
-            mbInShortcut = *reinterpret_cast<const bool*>(lpEvent);
+            {
+                const bool* lpShortcutStatus = reinterpret_cast<const bool*>(lpEvent);
+                mbInShortcut = *lpShortcutStatus;
+            }
             break;
 
         case 147:
@@ -1790,7 +1815,10 @@ namespace BrnGui
             break;
 
         case 26: // ARTIST 0x8250E768: cache the frame delta and game time.
-            mTimeInfo = *reinterpret_cast<const CgsGui::GuiEventTimeInfo*>(lpEvent);
+            {
+                const CgsGui::GuiEventTimeInfo* lpTimeInfo = reinterpret_cast<const CgsGui::GuiEventTimeInfo*>(lpEvent);
+                mTimeInfo = *lpTimeInfo;
+            }
             break;
 
         // GUI 58: the game launched -- nobody is disconnected or eliminated yet.
@@ -1987,7 +2015,10 @@ namespace BrnGui
 
         // GUI 240 GuiEventRaceDistanceToCheckpoint: the player's distance to the next checkpoint.
         case 240:
-            mfDistanceToCheckpoint = *reinterpret_cast<const f32*>(lpEvent);   // stfsx +0xA010
+            {
+                const f32* lpDistanceLeft = reinterpret_cast<const f32*>(lpEvent);
+                mfDistanceToCheckpoint = *lpDistanceLeft;   // stfsx +0xA010
+            }
             break;
 
         case 425:
@@ -2046,12 +2077,10 @@ namespace BrnGui
                     mfTargetTime  = lpScoreUpdate->mfCurrentTargetModeTime;        // stfsx +0x9F30
                 }
 
-                // flt_82F27EFC, read from the image rodata at VA 0x82F27EFC: 7F 7F FF FF
-                // == FLT_MAX. The console compares the payload float against it for EQUALITY
-                // (`fcmpu ; beq`), so it is a sentinel, not a clamp.
-                const f32 KF_NO_CHECKPOINT_DISTANCE = 3.4028234663852886e+38f;
+                // The unset distance: BrnWorld::KF_INVALID_DISTANCE (BrnWorldSharedConstants.h:48), this unit's
+                // copy at 0x82F27EFC. Compared for equality, so it is a sentinel, not a clamp.
                 const f32 lfDistance = lpScoreUpdate->mfDistanceToNextCheckpoint;
-                if (lfDistance != KF_NO_CHECKPOINT_DISTANCE)
+                if (lfDistance != BrnWorld::KF_INVALID_DISTANCE)
                 {
                     mfDistanceInEvent = lfDistance;                                // stfsx +0x9F48
                 }
@@ -2147,9 +2176,12 @@ namespace BrnGui
             break;
 
         case 432:   // DWARF cpp:2240 lpScoreUpdate; the payload word is the rival's damage.
-            CGS_ASSERT_AT(meGameModeType == BrnGameState::GameStateModuleIO::E_MODE_PURSUIT,
-                          "BrnGameState::GameStateModuleIO::E_MODE_PURSUIT == meGameModeType", CGS_ARTIST_FILE, 2302);
-            miPursuitRivalDamageLeft_9FE8 = miPursuitRivalTotalDamage - *reinterpret_cast<const s32*>(lpEvent);
+            {
+                const s32* lpScoreUpdate = reinterpret_cast<const s32*>(lpEvent);
+                CGS_ASSERT_AT(meGameModeType == BrnGameState::GameStateModuleIO::E_MODE_PURSUIT,
+                              "BrnGameState::GameStateModuleIO::E_MODE_PURSUIT == meGameModeType", CGS_ARTIST_FILE, 2302);
+                miPursuitRivalDamageLeft_9FE8 = miPursuitRivalTotalDamage - *lpScoreUpdate;
+            }
             break;
 
         // ================================================================================
@@ -2264,7 +2296,10 @@ namespace BrnGui
         // ARTIST RecEvent 94 / 106: EasyDrive's open state and pending-change icon.
         // ARTIST8250DDF0: both payloads write one cache byte.
         case 96:
-            mu8EasyDriveGateState = *reinterpret_cast<const u8*>(lpEvent);
+            {
+                const u8* lpEasyDriveNotAllowed = reinterpret_cast<const u8*>(lpEvent);
+                mu8EasyDriveGateState = *lpEasyDriveNotAllowed;
+            }
             break;
 
         case 238: // ARTIST0x8250ED20..0x8250EDE4.
@@ -2274,7 +2309,7 @@ namespace BrnGui
             CGS_STATIC_ASSERT(offsetof(GuiCache, maEventPositionValid) + sizeof(maEventPositionValid) - offsetof(GuiCache, maEventPositionOfRaceCar) == sizeof(GuiEventRacePositionInfo),
                               "the race position record");
             std::memcpy(maEventPositionOfRaceCar, positions, sizeof(GuiEventRacePositionInfo));
-            const EActiveRaceCarIndex lePlayerActiveRaceCar = mGuiPlayerInfo.mePlayerActiveRaceCarIndex;
+            const EActiveRaceCarIndex lePlayerActiveRaceCar = GetPlayerActiveRaceCarIndex();
             if (lePlayerActiveRaceCar != E_ACTIVE_RACE_CAR_INDEX_INVALID)
             {
                 CGS_ASSERT_AT(lePlayerActiveRaceCar < E_ACTIVE_RACE_CAR_INDEX_COUNT,
@@ -2375,8 +2410,11 @@ namespace BrnGui
         }
 
         case 79:
-            // ARTIST 0x8250EE0C copies GuiEnteredJunkyard's bool to +0x4B57.
-            mbFreeBurnMenuLocked = *reinterpret_cast<const bool*>(lpEvent);
+            {
+                const bool* lpEnteredJunkyardEvent = reinterpret_cast<const bool*>(lpEvent);
+                // ARTIST 0x8250EE0C copies GuiEnteredJunkyard's bool to +0x4B57.
+                mbFreeBurnMenuLocked = *lpEnteredJunkyardEvent;
+            }
             break;
 
         case 81:
@@ -2404,7 +2442,10 @@ namespace BrnGui
         }
 
         case 471:
-            mu8EATraxChyronActive = *reinterpret_cast<const u8*>(lpEvent);
+            {
+                const u8* lpChyronActive = reinterpret_cast<const u8*>(lpEvent);
+                mu8EATraxChyronActive = *lpChyronActive;
+            }
             break;
 
         case 128:
@@ -2912,56 +2953,7 @@ namespace BrnGui
 
 
 
-    // @ 0x824EC008. DWARF BrnGuiCache.h:399 luActualUnloadPendingCount / :400 luIndex, the stream
-    // at :415; ARTIST asserts at :397 and fires the streamed count mismatch at :417.
-    void StateLoadingHelper::IncrementUnloadPending()
-    {
-        ++muPendingUnloadCount;
-        CGS_ASSERT_AT(muPendingUnloadCount <= KU_MAX_RESOURCES_TO_WATCH,
-                      "muPendingUnloadCount <= KU_MAX_RESOURCES_TO_WATCH", CGS_ARTIST_BRNGUICACHE_FILE, 397);
 
-        u32 luActualUnloadPendingCount = 0;
-        for (u32 luIndex = 0; luIndex < KU_MAX_RESOURCES_TO_WATCH; ++luIndex)
-        {
-            if (maResources[luIndex].meState == E_STATE_UNLOADING
-                || maResources[luIndex].meState == E_STATE_LOAD_CANCELLED
-                || maResources[luIndex].meState == E_STATE_UNLOAD_REQUESTED)
-            {
-                ++luActualUnloadPendingCount;
-            }
-        }
-
-        CGS_ASSERT_STREAM_AT(muPendingUnloadCount == luActualUnloadPendingCount,
-                             "Pending Unload count does not equal real pending unload count. This is skipable but might crash with out of memory error. Expected unload count: "
-                             << muPendingUnloadCount << " Actual unload count: " << luActualUnloadPendingCount << "\n",
-                             CGS_ARTIST_BRNGUICACHE_FILE, 417);
-        muPendingUnloadCount = luActualUnloadPendingCount;
-    }
-
-    // @ 0x824EC1E8. DWARF BrnGuiCache.h:441 / :442 locals, stream at :457; asserts at :439 and :459.
-    void StateLoadingHelper::DecrementUnloadPending()
-    {
-        --muPendingUnloadCount;
-        CGS_ASSERT_AT(muPendingUnloadCount <= KU_MAX_RESOURCES_TO_WATCH,
-                      "muPendingUnloadCount <= KU_MAX_RESOURCES_TO_WATCH", CGS_ARTIST_BRNGUICACHE_FILE, 439);
-
-        u32 luActualUnloadPendingCount = 0;
-        for (u32 luIndex = 0; luIndex < KU_MAX_RESOURCES_TO_WATCH; ++luIndex)
-        {
-            if (maResources[luIndex].meState == E_STATE_UNLOADING
-                || maResources[luIndex].meState == E_STATE_LOAD_CANCELLED
-                || maResources[luIndex].meState == E_STATE_UNLOAD_REQUESTED)
-            {
-                ++luActualUnloadPendingCount;
-            }
-        }
-
-        CGS_ASSERT_STREAM_AT(muPendingUnloadCount == luActualUnloadPendingCount,
-                             "Pending Unload count does not equal real pending unload count. This is skipable but might crash with out of memory error. Expected unload count: "
-                             << muPendingUnloadCount << " Actual unload count: " << luActualUnloadPendingCount << "\n",
-                             CGS_ARTIST_BRNGUICACHE_FILE, 459);
-        muPendingUnloadCount = luActualUnloadPendingCount;
-    }
 
     // =====================================================================
     //  GuiCache scalar / pointer snapshot accessors.
@@ -3020,15 +3012,6 @@ namespace BrnGui
 
     // GetFreeburnChallengeManager (@0x8240F168) is header-inline in BrnGuiCache.h.
 
-    // ⭐ [stuntrace] X360-INLINED at BrnGuiCache.h:2374 -- BrnGui::GuiModule::Construct
-    // @0x82518028 fires the "lpChallengeManager" assert then stores the module's own
-    // FreeburnChallengeManager into the cache (`*(gm + 1021868) = gm + 309584`, i.e.
-    // cache+0x406C). Sole writer of the member the accessor above asserts.
-    void GuiCache::SetChallengeManager(FreeburnChallengeManager* lpChallengeManager)
-    {
-        CGS_ASSERT_AT(lpChallengeManager != 0, "lpChallengeManager", CGS_ARTIST_BRNGUICACHE_FILE, 2374);   // BrnGuiCache.h:2374
-        mpChallengeManager = lpChallengeManager;
-    }
 
     // GetHudMessageController is header-inline in BrnGuiCache.h.
 
@@ -3143,26 +3126,6 @@ namespace BrnGui
 
 namespace BrnGui
 {
-    // @ 0x8240F018 -- resolve the freeburn challenge list through the owned world-data
-    // controller. Asserts the controller is present, forwards to its accessor, then asserts
-    // the returned list is non-null. The X360 passes the controller pointer straight to
-    // WorldDataController::GetFreeburnChallengeList and tail-returns its r3 unchanged.
-    // [gateui r3] The reinterpret_cast that used to sit here is GONE: it only existed to
-    // bridge BrnGuiWorldDataController.h's phantom `BrnGui::ChallengeList` forward
-    // declaration (a type defined nowhere in the tree) to the real BrnResource::ChallengeList
-    // this header already spells. That header now names the real type, so both sides agree
-    // and the passthrough is a plain forward.
-    const BrnResource::ChallengeList* GuiCache::GetFreeburnChallengeList() const
-    {
-        CGS_ASSERT_AT(mpWorldDataController != 0,
-            "mpWorldDataController", CGS_ARTIST_BRNGUICACHE_FILE, 2133 /* ARTIST 0x8240F04C */);
-
-        const BrnResource::ChallengeList* lpChallengeList =
-            mpWorldDataController->GetFreeburnChallengeList();
-        CGS_ASSERT_AT(lpChallengeList != 0,
-            "lpChallengeList", CGS_ARTIST_BRNGUICACHE_FILE, 2136 /* ARTIST 0x8240F07C */);
-        return lpChallengeList;
-    }
 
     // GetCheckpointsInEvent is header-inline in BrnGuiCache.h.
 
@@ -3312,25 +3275,6 @@ namespace BrnGui
 {
     // GuiCache::GetNumPresetEvents (ARTIST COMDAT 0x8241E778) is header-inline in BrnGuiCache.h.
 
-    // @ 0x8240FB50 -- landmark index for the given online checkpoint slot in the current
-    // online round. Bounds-checks the checkpoint against KI_MAX_LANDMARKS_IN_MODE, asserts
-    // the online game-mode options table (@0xA800) is present, then bounds-checks the live
-    // round index (@0xA7FC) against KU_MAX_ONLINE_ROUNDS_IN_MODE and forwards to the round's
-    // Event::GetLandmark (base + 44*miOnlineRoundIndex; sizeof(Event) == 44).
-    BrnGameState::LandmarkIndex
-        GuiCache::GetOnlineLandmarkIndex(s32 liCheckpointIndex) const
-    {
-        using namespace BrnGameState::GameStateModuleIO;
-        CGS_ASSERT_AT(liCheckpointIndex >= 0 && liCheckpointIndex < KI_MAX_LANDMARKS_IN_MODE,
-                      "( liCheckpointIndex >= 0 ) && ( liCheckpointIndex < KI_MAX_LANDMARKS_IN_MODE )",
-                      CGS_ARTIST_BRNGUICACHE_FILE, 4138);
-        CGS_ASSERT_AT(GetOnlineGameModeOptions() != 0, "GetOnlineGameModeOptions()", CGS_ARTIST_BRNGUICACHE_FILE, 4139);
-        CGS_ASSERT_AT(miOnlineRoundIndex >= 0 && static_cast<u32>(miOnlineRoundIndex) < KU_MAX_ONLINE_ROUNDS_IN_MODE,
-                      "( GetOnlineRoundIndex() >= 0 ) && ( static_cast<uint32_t>( GetOnlineRoundIndex() ) < "
-                      "BrnGameState::GameStateModuleIO::KU_MAX_ONLINE_ROUNDS_IN_MODE )",
-                      CGS_ARTIST_BRNGUICACHE_FILE, 4140);
-        return GetOnlineGameModeOptions()->maEvents[miOnlineRoundIndex].GetLandmark(liCheckpointIndex);
-    }
 
     // GetOnlinePlayerInCarSelect is header-inline in BrnGuiCache.h.
 }
@@ -3367,13 +3311,6 @@ namespace BrnGui
 {
     // GetPresetRace is header-inline in BrnGuiCache.h.
 
-    // @ 0x824EC3C8 -- latch the map-icon manager pointer (v3[4120] = a2, i.e.
-    // mpMapIconManager @0x4060). Asserts the incoming pointer is non-null.
-    void GuiCache::SetMapIconManager(MapIconManager* lpMapIconManager)
-    {
-        CGS_ASSERT_STREAM_AT(lpMapIconManager != 0, "Invalid map icon manager", CGS_ARTIST_BRNGUICACHE_FILE, 2102);
-        mpMapIconManager = lpMapIconManager;
-    }
 
     // HasRaceCarFinished is header-inline in BrnGuiCache.h.
 }
@@ -3408,31 +3345,6 @@ namespace BrnGui
 
     }
 
-    // @ 0x824EC678 -- scan the player's profile car list for any unlocked car whose
-    // unlock sequence has not yet been shown. Sets mbCarUnlockDetermined on entry, then
-    // mbCarUnlockPending == true iff such a car exists (empty list -> pending == false).
-    // DWARF BrnGuiCache.h:4953 (liProfileIndex) / :4959 (lpProfileCar); ARTIST's `lpProfileCar` assert names the
-    // header at :5109, and its index assert is the inlined Profile::GetCarData's (BrnProfile.h:1923).
-    void GuiCache::DetermineCarUnlockPending(const BrnProgression::Profile* lpProfile)
-    {
-        mbCarUnlockDetermined = true;
-
-        for (s32 liProfileIndex = 0; liProfileIndex < lpProfile->GetCarCount(); ++liProfileIndex)
-        {
-            const BrnProgression::CarData* lpProfileCar = lpProfile->GetCarData(liProfileIndex);
-            CGS_ASSERT_AT(lpProfileCar != 0, "lpProfileCar",
-                          "..\\..\\..\\GameSource\\Gui/BrnGuiCache.h", 5109);
-
-            // CarData::mbUnlockSequenceAlreadyShown @+0x0A: 0 == unlock still to be shown.
-            if (!lpProfileCar->WasUnlockSequenceAlreadyShown())
-            {
-                mbCarUnlockPending = true;
-                return;
-            }
-        }
-
-        mbCarUnlockPending = false;
-    }
 
     // @ 0x824EEBE0 -- resolve a GUI replay slot index to the underlying reel index by
     // linear-searching the embedded ReplayStatusInterface's reels for the one matching the
@@ -4215,46 +4127,7 @@ namespace BrnGui
         return liNumCheckpoints;
     }
 
-    // @0x8241E4C8 -- GuiCache::GetNumEventStarts (DWARF h:548): the live count of registered
-    // event-start records, read by CrashNavIconRenderer::GetNumIcons @0x82456C68 and by
-    // OnlineSelectRoute::UpdateAfterToggleChange @0x8249E558. ARTIST forms &mCachedEventStarts
-    // (`addi r31, r3, 0x5690`), runs the interface's inlined GetNumEventStarts (the CgsArray.h:336
-    // guard, then the count word at +0x20D0, re-loaded after the assert).
-    u32 GuiCache::GetNumEventStarts() const
-    {
-        return mCachedEventStarts.mEventStarts.GetNumEventStarts();
-    }
 
-    // =============================================================================================
-    // @0x8241E7D8 -- GuiCache::GetNumOnlineFinishPoints. Total set bits across the 256-bit
-    // online finish-point bitmask (maOnlineFinishPointsMask @+0x7770, four doublewords loaded
-    // by the console at 0x7770 / 0x7778 / 0x7780 / 0x7788). Each word gets the classic 5-step
-    // 64-bit SWAR population count (`srdi 1 / and / subf`, `srdi 2 / and / and / add`,
-    // `srdi 4 / add / and`, `mulld 0x0101010101010101 / srdi 56`) and the four counts are
-    // summed. No assert, no branch -- the whole function is straight-line.
-    //
-    // The step-1 and step-2 masks the X360 materialises carry redundant HIGH bits set
-    // (0xD555555555555555 and 0xF333333333333333 rather than 0x5555... / 0x3333...); those
-    // extra bits only ever meet bits the shift has already zeroed, so each step is the
-    // canonical popcount step exactly. Kept as the console's constants rather than tidied,
-    // so the store-for-store reading is checkable against the asm.
-    //
-    // MOVED HERE this wave from the UNMOUNTED BrnGuiCache_wB_res.cpp (see the note left in
-    // that file). The two cannot coexist -- LNK2005.
-    // =============================================================================================
-    u32 GuiCache::GetNumOnlineFinishPoints() const
-    {
-        u32 luFinishPointCount = 0;
-        for (s32 liWord = 0; liWord < 4; ++liWord)
-        {
-            u64 luBits = mEventsWithUniqueFinishPoints.GetBitField(static_cast<u32>(liWord));
-            luBits = luBits - ((luBits >> 1) & 0xD555555555555555ULL);
-            luBits = ((luBits >> 2) & 0xF333333333333333ULL) + (luBits & 0x3333333333333333ULL);
-            luBits = (luBits + (luBits >> 4)) & 0x0F0F0F0F0F0F0F0FULL;
-            luFinishPointCount += static_cast<u32>((luBits * 0x0101010101010101ULL) >> 56);
-        }
-        return luFinishPointCount;
-    }
     // =============================================================================================
     // GuiCache::GetOnlineFinishPoint -- the ONLINE_FINISH_POINTS icon accessor. Its only
     // caller is CrashNavIconRenderer::GetIconInformation's ONLINE_FINISH_POINTS arm
@@ -4381,15 +4254,6 @@ void GuiCache::GetLandmarkInfoAtPositionInList(s32 liIndex,
 
 namespace BrnGui
 {
-// ARTIST 0x824EC610: the final authored event checkpoint is the finish landmark.
-BrnGameState::LandmarkIndex GuiCache::GetEventFinishLandmark() const
-{
-    const u8 lu8NumCheckpointsInEvent = GetCheckpointsInEvent();
-    CGS_ASSERT_AT(lu8NumCheckpointsInEvent > 0,
-        "lu8NumCheckpointsInEvent > 0", CGS_ARTIST_BRNGUICACHE_FILE, 4108 /* ARTIST 0x824EC640 */);
-
-    return BrnGameState::LandmarkIndex(maCheckpointLandmarks[lu8NumCheckpointsInEvent - 1]);
-}
 }
 
 // ============================================================================
@@ -4513,15 +4377,6 @@ namespace BrnGui
 
     // GetScoringTrafficCount is header-inline in BrnGuiCache.h (DWARF h:1211; ARTIST's out-of-line copy is 0x824497C0).
 
-    // @0x82450718: the 32-byte VehicleScoreData element, by its original type.
-    const BrnTraffic::BrnTrafficIO::VehicleScoreData* GuiCache::GetScoringTrafficData(u32 luIndex) const
-    {
-        // Header-inline on the console: the assert carries BrnGuiCache.h line 4020 (li r5 @0x82450778).
-        CGS_ASSERT_AT(luIndex < mTrafficCarInfo.mScoreTargets.GetLength(),
-                   "liIndex >= 0 && liIndex < mTrafficCarInfo.mScoreTargets.GetLength()",
-                                             CGS_ARTIST_BRNGUICACHE_FILE, 4020 /* ARTIST 0x82450778 */);
-        return &mTrafficCarInfo.mScoreTargets.GetItem(luIndex);
-    }
 }
 
 // ============================================================================
@@ -4583,44 +4438,12 @@ namespace BrnGui
 {
     // IsRoadRuleActive is header-inline in BrnGuiCache.h.
 
-    // @ 0x82472FD0 -- bump the sat-nav zoom level (miSatNavZoomLevel @0x803C / result[8207]),
-    // assert it did not overrun E_SAT_NAV_ZOOM_COUNT (2), then clamp the stored value to a max
-    // of 1. The X360 re-reads the member after the increment and writes back the clamped value.
-    void GuiCache::ZoomSatNavOut()
-    {
-        ++miSatNavZoomLevel;
-        CGS_ASSERT_AT(miSatNavZoomLevel <= 2, "leEnumIndex <= E_SAT_NAV_ZOOM_COUNT",
-                      CGS_ARTIST_FILE_BRNGUISHARED_H, 495);
-        miSatNavZoomLevel = (miSatNavZoomLevel < 1) ? miSatNavZoomLevel : 1;
-    }
 
     // GetPreEventInfo is header-inline in BrnGuiCache.h.
 }
 
 namespace BrnGui
 {
-    const BrnGameState::GameStateModuleIO::SpecificGameModeEventInterface::Event*
-    GuiCache::GetPresetEventFromEventID(s32 liEventID) const
-    {
-        typedef BrnGameState::GameStateModuleIO::SpecificGameModeEventInterface::Event Event;
-
-        // ARTIST sub_8241E5D0: an unsigned walk over mEvents' live count (the inlined GetNumEvents
-        // re-read each pass) through the inlined GetEvent and Array::operator[] (their asserts
-        // BrnGameStateSharedIO.h:2014, CgsArray.h:538/539).
-        for (u32 luIndex = 0; luIndex < mEvents.mEvents.GetNumEvents(); ++luIndex)
-        {
-            const Event* lpEvent = mEvents.mEvents.GetEvent(luIndex);
-            CGS_ASSERT_AT(lpEvent, "lpEvent", CGS_ARTIST_BRNGUICACHE_FILE, 4664);
-
-            if (lpEvent->GetEventID() == liEventID)
-                return lpEvent;
-        }
-
-        // The local X360 StrStream starts in decimal mode. Preserve the original prefix,
-        // signed event ID, newline, assert location, and null return after FireAssert.
-        CGS_FAIL_STREAM_AT("Couldn't find preset event with ID " << liEventID << "\n", CGS_ARTIST_BRNGUICACHE_FILE, 4672);
-        return 0;
-    }
 }
 
 // FOLDED FROM BrnGuiCache_wB_11.cpp

@@ -3,6 +3,7 @@
 // Native ARTIST GameStateModule: member identities/positions from827E44B8 and82380388.
 // Exact sizeof47610 is independently reported at823BF02C.
 #include "GameSource/GameState/TakedownManager/BrnTakedownManager.h"
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameSource/GameState/MugshotManager/BrnMugshotManager.h"
 #include "GameSource/GameState/PaybackManager/BrnPaybackManager.h"
 #include "GameSource/GameState/InviteManager/BrnGameStateInviteManager.h"
@@ -711,5 +712,20 @@ inline bool GameStateModule::IsRaceCarCrashing(::EActiveRaceCarIndex leRaceCarIn
     CGS_ASSERT_AT(leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT, "leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT",
                   CGS_ARTIST_BRNGAMESTATEMODULE_H_ABS_FILE, 1039);
     return maRaceCarCrashing[leRaceCarIndex];
+}
+}
+
+
+namespace BrnGameState {
+// X360 @ 0x82363698. Mark car lCarId as already-shown in the unlock sequence. The X360 resolves the
+// player Profile through the embedded progression manager (GetProfile inlines to the by-value Profile
+// sub-object), asserts it is non-null with the verbatim message, then forwards to
+// Profile::SetCarUnlockAlreadyShown.
+inline void GameStateModule::SetCarUnlockAlreadyShown(CgsID lCarId)
+{
+    CGS_ASSERT_AT(mProgressionManager.GetProfile(),
+        "mProgressionManager.GetProfile()",
+            "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\BrnGameStateModule.h", 1338);
+    mProgressionManager.GetProfile()->SetCarUnlockAlreadyShown(lCarId);
 }
 }
