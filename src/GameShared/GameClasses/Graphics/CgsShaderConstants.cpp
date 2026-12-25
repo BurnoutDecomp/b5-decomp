@@ -62,14 +62,14 @@ __forceinline u64 FastQWmemcmp_Matrix(const void* lp0, const void* lp1)
     const u64* lpau64_0 = static_cast<const u64*>(lp0);
     const u64* lpau64_1 = static_cast<const u64*>(lp1);
 
-    return (lpau64_0[7] ^ lpau64_1[7])
-         | (lpau64_0[6] ^ lpau64_1[6])
-         | (lpau64_0[5] ^ lpau64_1[5])
-         | (lpau64_0[4] ^ lpau64_1[4])
-         | (lpau64_0[3] ^ lpau64_1[3])
-         | (lpau64_0[2] ^ lpau64_1[2])
+    return (lpau64_0[0] ^ lpau64_1[0])
          | (lpau64_0[1] ^ lpau64_1[1])
-         | (lpau64_0[0] ^ lpau64_1[0]);
+         | (lpau64_0[2] ^ lpau64_1[2])
+         | (lpau64_0[3] ^ lpau64_1[3])
+         | (lpau64_0[4] ^ lpau64_1[4])
+         | (lpau64_0[5] ^ lpau64_1[5])
+         | (lpau64_0[6] ^ lpau64_1[6])
+         | (lpau64_0[7] ^ lpau64_1[7]);
 }
 
 // CgsShaderConstants.cpp:164. ARTIST expands it at 0x827F4088.
@@ -78,12 +78,12 @@ __forceinline u64 FastQWmemcmp_Matrix3x3(const void* lp0, const void* lp1)
     const u64* lpau64_0 = static_cast<const u64*>(lp0);
     const u64* lpau64_1 = static_cast<const u64*>(lp1);
 
-    return (lpau64_0[5] ^ lpau64_1[5])
-         | (lpau64_0[4] ^ lpau64_1[4])
-         | (lpau64_0[3] ^ lpau64_1[3])
-         | (lpau64_0[2] ^ lpau64_1[2])
+    return (lpau64_0[0] ^ lpau64_1[0])
          | (lpau64_0[1] ^ lpau64_1[1])
-         | (lpau64_0[0] ^ lpau64_1[0]);
+         | (lpau64_0[2] ^ lpau64_1[2])
+         | (lpau64_0[3] ^ lpau64_1[3])
+         | (lpau64_0[4] ^ lpau64_1[4])
+         | (lpau64_0[5] ^ lpau64_1[5]);
 }
 
 // CgsShaderConstants.cpp:181. ARTIST expands it at 0x827F40E8.
@@ -92,8 +92,8 @@ __forceinline u64 FastQWmemcmp_Vector(const void* lp0, const void* lp1)
     const u64* lpau64_0 = static_cast<const u64*>(lp0);
     const u64* lpau64_1 = static_cast<const u64*>(lp1);
 
-    return (lpau64_0[1] ^ lpau64_1[1])
-         | (lpau64_0[0] ^ lpau64_1[0]);
+    return (lpau64_0[0] ^ lpau64_1[0])
+         | (lpau64_0[1] ^ lpau64_1[1]);
 }
 
 // CgsShaderConstants.cpp:195. ARTIST expands it at 0x827F3F78: zero when the two blocks are equal.

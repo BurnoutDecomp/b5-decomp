@@ -5,6 +5,7 @@
 #include "SDKs/RenderEngineClub/MAIN/components/src/device.h"
 #include "SDKs/RenderEngineClub/MAIN/components/src/vertexbuffer.h"
 #include "SDKs/RenderEngineClub/MAIN/components/src/indexbuffer.h"
+#include "SDKs/EATech/include/cmn/renderengine/vertexiterator.h"   // StrideVertexIterator
 #include "GameShared/GameClasses/Graphics/Dispatch/shadowingdevice.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT
 #include "rw/math/vpu/vector4_operation.h"            // Splat / lane-wise * and +
@@ -73,7 +74,7 @@ namespace CgsGraphics
         mbConditionalRendering = true;
 
         s32 liCount;
-        for (liCount = 0; liCount < 8; ++liCount)
+        for (liCount = 0; 8 > liCount; ++liCount)
         {
             maCubeVertices[liCount].mv4Colour = renderengine::RGBA8(rw::RGBA(255, static_cast<u8>(liCount * 8), 0, 255));
         }
@@ -118,7 +119,7 @@ namespace CgsGraphics
         mau16CubeIndices[22] = 6;
         mau16CubeIndices[23] = 1;
 
-        for (liCount = 0; liCount < 8; ++liCount)
+        for (liCount = 0; 8 > liCount; ++liCount)
         {
             maCubeVerticesZOnly[liCount].mv3Pos = maCubeVertices[liCount].mv3Pos;
         }
@@ -134,52 +135,62 @@ namespace CgsGraphics
 
         mpVertexDescriptor = lpOccludeeIm3dZOnly->mpVertexDescriptor;
 
-        renderengine::VertexBuffer::Parameters lVertexBufferParameters;
-        lVertexBufferParameters.type = 0u;
-        lVertexBufferParameters.bufferSize = 8u * static_cast<u32>(sizeof(PositionOnlyVertex));
-        rw::ResourceDescriptor lVertexBufferDescriptor = renderengine::VertexBuffer::GetResourceDescriptor(lVertexBufferParameters);
-        rw::Resource lVertexBufferResource = lpAllocator->DoAllocate(lVertexBufferDescriptor, 0);
-        CGS_ASSERT_AT(lVertexBufferResource.m_baseResources[0],
-                   "couldn't allocate memory for vertex descriptor", CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_SOURCE, 173);
-
-        mpVertexBuffer = renderengine::VertexBuffer::Initialize(lVertexBufferResource, lVertexBufferParameters);
-        CGS_ASSERT_AT(mpVertexBuffer, "couldn't create a mpVertexBuffer", CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_SOURCE, 180);
-        mpVertexBuffer->Xbox2UnSet();
-        u8* lpVertexBufferBytes = static_cast<u8*>(D3DVertexBuffer_Lock(mpVertexBuffer, 0, 0, 0));
-        // The position element's offset and stream stride come from the descriptor (0x827F2274..0x827F22B0).
-        const renderengine::VertexDescriptorData* lpDescriptorData =
-            reinterpret_cast<const renderengine::VertexDescriptorData*>(mpVertexDescriptor);
-        lpVertexBufferBytes += lpDescriptorData->maElements[0].muOffset;
-        for (liCount = 0; liCount < 8; ++liCount)
         {
-            void* lpWritePos = lpVertexBufferBytes;
-            std::memcpy(lpWritePos, &maCubeVerticesZOnly[liCount], sizeof(PositionOnlyVertex));
-            lpVertexBufferBytes += lpDescriptorData->GetElementStrides()[0];
+            renderengine::VertexBuffer::Parameters lVertexBufferParams;
+            lVertexBufferParams.SetType(0);
+            lVertexBufferParams.SetBufferSize(sizeof(maCubeVerticesZOnly));
+            rw::ResourceDescriptor vbResDesc = renderengine::VertexBuffer::GetResourceDescriptor(lVertexBufferParams);
+            rw::Resource vbResource = lpAllocator->Allocate(vbResDesc, 0);
+            CGS_ASSERT_AT(vbResource.m_baseResources[0],
+                       "couldn't allocate memory for vertex descriptor", CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_SOURCE, 173);
+
+            mpVertexBuffer = renderengine::VertexBuffer::Initialize(vbResource, lVertexBufferParams);
+            CGS_ASSERT_AT(mpVertexBuffer, "couldn't create a mpVertexBuffer", CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_SOURCE, 180);
+
+            renderengine::VertexBuffer::BatchIterator batchIterator;
+            if (!mpVertexBuffer->Lock(renderengine::VertexBuffer::LOCK_WRITE, batchIterator))
+            {
+                // The Xenon Lock is inline and always succeeds, so ARTIST holds neither the test nor the message (DecFIGS).
+                CGS_FAIL_AT("couldn't lock a batch iterator", CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_SOURCE, 186);
+            }
+
+            u32 batchSize = 8;
+            (void)batchSize;
+            renderengine::StrideVertexIterator lStrideVertexIterator(*mpVertexDescriptor);
+            lStrideVertexIterator.RestartAtElementOffset(batchIterator, 0);
+            for (liCount = 0; 8 > liCount; ++liCount)
+            {
+                void* lpWritePos = lStrideVertexIterator.GetBuffer();
+                std::memcpy(lpWritePos, &maCubeVerticesZOnly[liCount], sizeof(PositionOnlyVertex));
+                lStrideVertexIterator.Increment();
+            }
+            mpVertexBuffer->Unlock(batchIterator);
         }
-        D3DVertexBuffer_Unlock(mpVertexBuffer);
 
-        renderengine::IndexBuffer::Parameters lIndexBufferParameters;
-        lIndexBufferParameters.type = 0u;
-        lIndexBufferParameters.depth = 16u;
-        lIndexBufferParameters.numIndices = 24u;
-        // ARTIST expands the header-inline IndexBuffer::GetResourceDescriptor (DWARF indexbuffer.h:112): 24 16-bit
-        // indices are 0x30 bytes.
-        rw::ResourceDescriptor lIndexBufferDescriptor = renderengine::IndexBuffer::GetResourceDescriptor(lIndexBufferParameters);
-        rw::Resource lIndexBufferResource = lpAllocator->DoAllocate(lIndexBufferDescriptor, 0);
-        CGS_ASSERT_AT(lIndexBufferResource.m_baseResources[0],
-                   "couldn't allocate memory for index buffer", CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_SOURCE, 216);
-
-        mpIndexBuffer = renderengine::IndexBuffer::Initialize(lIndexBufferResource, lIndexBufferParameters);
-        CGS_ASSERT_AT(mpIndexBuffer, "couldn't create mpIndexBuffer", CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_SOURCE, 223);
-        renderengine::IndexBuffer::Locked lIndexBufferLockInfo;
-        const bool lbIndexBufferLocked = mpIndexBuffer->Lock(2, lIndexBufferLockInfo);
-        CGS_ASSERT_AT(lbIndexBufferLocked, "couldn't lock mpIndexBuffer", CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_SOURCE, 229);
-        u16* lpu16DestIndices = static_cast<u16*>(lIndexBufferLockInfo.indices);
-        for (liCount = 0; liCount < 24; ++liCount)
         {
-            *lpu16DestIndices++ = mau16CubeIndices[liCount];
+            renderengine::IndexBuffer::Parameters lIndexBufferParams;
+            lIndexBufferParams.type = 0;
+            lIndexBufferParams.numIndices = 24;
+            lIndexBufferParams.depth = 16;
+            rw::ResourceDescriptor ibResDesc = renderengine::IndexBuffer::GetResourceDescriptor(lIndexBufferParams);
+            rw::Resource ibResource = lpAllocator->Allocate(ibResDesc, 0);
+            CGS_ASSERT_AT(ibResource.m_baseResources[0],
+                       "couldn't allocate memory for index buffer", CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_SOURCE, 216);
+
+            mpIndexBuffer = renderengine::IndexBuffer::Initialize(ibResource, lIndexBufferParams);
+            CGS_ASSERT_AT(mpIndexBuffer, "couldn't create mpIndexBuffer", CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_SOURCE, 223);
+
+            renderengine::IndexBuffer::Locked lLockedBuffer;
+            CGS_ASSERT_AT(mpIndexBuffer->Lock(renderengine::IndexBuffer::LOCK_WRITE, lLockedBuffer), "couldn't lock mpIndexBuffer",
+                       CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_SOURCE, 229);
+
+            u16* lpu16DestIndices = static_cast<u16*>(lLockedBuffer.indices);
+            for (liCount = 0; liCount < 24; ++liCount)
+            {
+                *lpu16DestIndices++ = mau16CubeIndices[liCount];
+            }
+            mpIndexBuffer->Unlock(lLockedBuffer);
         }
-        mpIndexBuffer->Unlock(lIndexBufferLockInfo);
 
         mDrawParameters.SetPrimitiveType(static_cast<renderengine::PrimitiveType>(13));
         mDrawParameters.SetBaseVertexIndex(0u);

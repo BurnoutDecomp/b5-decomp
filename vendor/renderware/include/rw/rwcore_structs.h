@@ -487,7 +487,7 @@ struct IResourceAllocator : EA::Allocator::ICoreAllocator {  // one host vptr
                                  const char* lpcName)
     {
         const ResourceDescriptor lDescriptor(luSize, luAlignment);
-        return DoAllocate(lDescriptor, lpcName).m_baseResources[0];
+        return DoAllocate(lDescriptor, lpcName).GetMemoryResource();
     }
 
     // DecFIGS resourceallocator.h:188 declares the single-lane wrapper.

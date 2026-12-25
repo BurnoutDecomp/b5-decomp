@@ -36,6 +36,7 @@ namespace CgsGraphics
         const renderengine::BlendState* GetBlendState() const { return mpMaterialState->mpBlendState; }
         const renderengine::DepthStencilState* GetDepthStencilState() const { return mpMaterialState->mpDepthStencilState; }
         const renderengine::RasterizerState* GetRasterizerState() const { return mpMaterialState->mpRasterizerState; }
+        bool IsTranslucent() const { return mu16StateFlags & 1; }
         bool IsAlphaTested() { return (mu16StateFlags >> 3) & 1; }
         bool IsInstanced() const { return (mu16StateFlags >> 4) & 1; }
         s8 GetNumInternalSamplers() const { return mi8NumInternalSamplers; }

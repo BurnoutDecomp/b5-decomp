@@ -435,6 +435,16 @@ class ICPUShader;   // pointer-only member (nulled by FixUp); homed in the shade
 
 struct ShaderConstantsCPU
 {
+    // CgsShaderConstants.h:1056..1059 (PS3). ARTIST ObjectToMeshJob::ExecuteImplementation 0x827FF3E8..0x827FF414 clears
+    // the four words in this order.
+    ShaderConstantsCPU()
+    {
+        muNumConstantsInstances = 0;
+        mppaConstantsInstanceData = 0;
+        mppacNames = 0;
+        mpCPUShader = 0;
+    }
+
     // CgsShaderConstants.h:1006 / 1028 / 1038 / 1043
     u32  FixUp(u8* lpBaseData);
     bool GetValue(const char* lpName, Vector4& lrOutValue) const;

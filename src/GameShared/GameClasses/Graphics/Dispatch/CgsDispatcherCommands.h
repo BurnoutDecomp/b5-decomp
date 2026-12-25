@@ -63,7 +63,7 @@ struct DispatchObjectContext_JobState;
 //   +0xC8  miListIdBase (word 50)   -- added to the command's list-id bytes
 //   +0xD0  mbPreZEnabled            -- from BrnRendererModule::mbRenderPreZ
 //   +0xD1  mbPreZAlphaEnabled       -- from mbRenderPreZAlpha
-//   +0xE0  mvPreZDistanceThreshold  -- splat4(pre-Z distance), 16-aligned
+//   +0xE0  mvfPreZNearThreshold     -- the pre-Z distance
 // -----------------------------------------------------------------------------
 struct DispatchObjectContext
 {
@@ -73,7 +73,7 @@ struct DispatchObjectContext
     bool  mbPreZEnabled;                               // +0xD0
     bool  mbPreZAlphaEnabled;                          // +0xD1
     u8    maPad0xD2[14];                               // +0xD2..0xDF (unrecovered)
-    __declspec(align(16)) f32 mvPreZDistanceThreshold[4]; // +0xE0
+    rw::math::vpu::VecFloat mvfPreZNearThreshold;      // +0xE0 (DWARF CgsShaderConstants.h:755)
 
     // X360 0x827E9418 -- zero the 50-slot shader-constant shadow block.
     void ResetShadowing();

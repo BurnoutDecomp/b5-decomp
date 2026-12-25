@@ -82,8 +82,9 @@ struct DispatchCommand
     // word0 & 0x00FFFFFF  (PPC: lwz; clrlwi r,r,8)
     u32 GetPacketLength() const { return muWords[0] & 0x00FFFFFFu; }
 
-    u32* GetCustomSection() { return muWords + 4; }
-    const u32* GetCustomSection() const { return muWords + 4; }
+    // The three words behind the command word (DWARF CgsDispatcherCommands.h:82 / :85; the PS3 build adds 4 bytes).
+    u32* GetCustomSection() { return &muWords[1]; }
+    const u32* GetCustomSection() const { return &muWords[1]; }
 
 protected:
     void SetupCommandWord(u32 luCommand, u32 luNumQwords)
@@ -159,7 +160,8 @@ public:
     SortKeyBlock* GetFirstKeyBlock() const { return mpBlockListHead; }
     void SetSingleKeyBlock(SortKeyBlock* lpBlock)
     {
-        mpBlockListHead = mpBlockListTail = lpBlock;
+        mpBlockListHead = lpBlock;
+        mpBlockListTail = lpBlock;
         muCount = lpBlock->muKeyCount;
     }
     void SetDispatchBinMasterStart(DispatchCommand* lpBase) { m_pBinBase = lpBase; }
@@ -227,6 +229,7 @@ public:
     void*            AllocateMemoryFast(u32 luQwords);        // @ 0x822A0620
     void             Align(u32 luAlignment);                 // @ 0x827FA698
     void*            BeginAllocateMemory(u32 luMaxQwords);    // @ 0x827F9260
+    void             Reserve(u32 luNumQwords);                // DWARF :96, body :426; ARTIST expands it (0x827FD328, 0x827FD684)
     void             BeginPacket();                           // @ 0x822A06C0
     // @ 0x827F7310 -- size the bin (luSizeBytes >> 4 qwords), zero the cursors and
     // shared-memory bookkeeping, then carve the command block from the rw resource
@@ -426,6 +429,15 @@ inline void* DispatchBin::AllocateMemoryFast(u32 luQwords)
     DispatchCommand* lpResult = m_pNextWord;
     m_pNextWord = lpResult + luQwords;
     return lpResult;
+}
+
+// Make room for luNumQwords more quad-words.
+inline void DispatchBin::Reserve(u32 luNumQwords)
+{
+    if (static_cast<u32>(m_pNextWord - m_pBin) + luNumQwords >= m_uSize)
+    {
+        HandleMemoryOverflow(luNumQwords);
+    }
 }
 
 // @ 0x827F9260

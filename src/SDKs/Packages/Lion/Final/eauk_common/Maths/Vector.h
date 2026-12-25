@@ -66,11 +66,10 @@ struct CGS_ALIGN(16) cVector
     // epsilon -- so its w lanes decay geometrically), and it is reproduced here
     // deliberately. Writing Mul as a 3-lane operation would silently "fix" the console.
     //
-    // The original methods take cVector values (DWARF Vector.h:120..149).
-    // Keep those snapshots when the destination aliases a source. Whole-quad
-    // operations below use the native VMX instructions observed in ARTIST.
-    // The recovered call sites inline these methods; they do not attest a
-    // standalone cVector register-passing contract for this storage type.
+    // DWARF (PS3) prints the parameters as cVector values. The X360 build passes them by reference: a by-value cVector
+    // is copied through two GPR pairs by this XDK, and ARTIST copies none (cParticleLocator::Update 0x829098D0, exact
+    // with references; cParticleBehaviour::Lerp 0x8290B204). Mul / Add / Lerp / Lerp4 are expanded at every call and
+    // ARTIST keeps no copy of them, hence the __forceinline (Lerp's 29 calls, 0x8290B204..0x8290BF50).
     //
     // ⛔ NO CONSTRUCTORS. The DWARF declares cVector(FP32) and cVector(FP32,FP32,FP32,FP32)
     // and the console builds the weight splat with the first of them, but this type is
@@ -122,7 +121,7 @@ struct CGS_ALIGN(16) cVector
         return lScaler;
     }
 
-    cVector& operator+=(cVector aVec)
+    cVector& operator+=(const cVector& aVec)
     {
         SetX(x + aVec.GetX());
         SetY(y + aVec.GetY());
@@ -142,7 +141,7 @@ struct CGS_ALIGN(16) cVector
     // Vector.h:104 `cVector operator-(cVector) const` (vector_ps3.inl:419, the one local DWARF lists is lResult): the whole-quad
     // `vsubfp`. cParticleRender::Render 0x829148C8..0x829148DC subtracts the camera row from the locator row this way and
     // stores the quad to the stack (`stvx128 v13, r0, r11` at 0x829148DC) before reading its lanes as scalars.
-    cVector operator-(cVector aVec) const
+    cVector operator-(const cVector& aVec) const
     {
         cVector lResult;
         __stvx(__vsubfp(__lvx(this, 0), __lvx(&aVec, 0)), &lResult, 0);
@@ -152,7 +151,7 @@ struct CGS_ALIGN(16) cVector
     // Vector.h:128 `FP32 Dot(cVector) const` (vector_ps3.inl:315) and :133 `FP32 SquaredLength() const` (:327): the three-lane
     // dot product. ARTIST's chain is `fmuls` of the z lanes, `fmadds` of y, `fmadds` of x (0x829148E4..0x829148F4 for
     // SquaredLength, 0x82914974..0x82914984 for the camera-direction dot of Render's near test), i.e. x * x + (y * y + z * z).
-    f32 Dot(cVector aVec) const
+    f32 Dot(const cVector& aVec) const
     {
         return x * aVec.x + (y * aVec.y + z * aVec.z);
     }
@@ -182,7 +181,7 @@ struct CGS_ALIGN(16) cVector
     }
 
     // DWARF Vector.h:131. ARTIST 0x8227A540..0x8227A554 and 0x8227A5C4..0x8227A5D8.
-    cVector& Cross(cVector aVec0, cVector aVec1)
+    cVector& Cross(const cVector& aVec0, const cVector& aVec1)
     {
         SetX(aVec0.GetY() * aVec1.GetZ() - aVec0.GetZ() * aVec1.GetY());
         SetY(aVec0.GetZ() * aVec1.GetX() - aVec0.GetX() * aVec1.GetZ());
@@ -191,7 +190,7 @@ struct CGS_ALIGN(16) cVector
     }
 
     // Vector.h:120 -- the THREE-lane add: `fadds` on x/y/z only (0x8290B268..0x8290B294).
-    void Add(cVector arA, cVector arB)
+    __forceinline void Add(const cVector& arA, const cVector& arB)
     {
         SetX(arA.GetX() + arB.GetX());
         SetY(arA.GetY() + arB.GetY());
@@ -200,10 +199,10 @@ struct CGS_ALIGN(16) cVector
 
     // Vector.h:121 -- the THREE-lane subtract (cParticleLocator::Update 0x829099D4..0x829099F8: subs of the written key's
     // lane from the other key's), Vector.h:123 the three-lane scale by a scalar (0x82909A0C..0x82909A18, muls on x / y / z
-    // with no w traffic) and :126 Zero (the four-lane clear, 0x82909A4C..0x82909A58). The parameters are DWARF's by-value
-    // cVector; const cVector& scores higher in Update (44.6 against 38.4: the XDK copies a by-value cVector through
-    // two GPR pairs, which ARTIST does not), and DWARF's form is kept (the owner's ruling, 2026-12-14).
-    void Sub(cVector arA, cVector arB)
+    // with no w traffic) and :126 Zero (the four-lane clear, 0x82909A4C..0x82909A58).
+    // The cVector parameters: ARTIST passes them by reference (0x829098D0, 0x8290B204: no copy through GPR pairs); DWARF
+    // (PS3) prints values; maintainer's decision 2026-12-25.
+    void Sub(const cVector& arA, const cVector& arB)
     {
         SetX(arA.GetX() - arB.GetX());
         SetY(arA.GetY() - arB.GetY());
@@ -224,7 +223,7 @@ struct CGS_ALIGN(16) cVector
 
     // Vector.h:122 -- the multiply is a WHOLE-QUAD `vmulfp128` even in the 3-lane family
     // (0x8290B258..0x8290B264). That asymmetry is the console's; see the banner above.
-    void Mul(cVector arA, cVector arB)
+    __forceinline void Mul(const cVector& arA, const cVector& arB)
     {
         const __vector4 lA = __lvx(&arA, 0);
         const __vector4 lB = __lvx(&arB, 0);
@@ -233,31 +232,31 @@ struct CGS_ALIGN(16) cVector
 
     // Vector.h:141 -- *this = arA + (arB - arA) * arT, on x/y/z; w becomes w * arT.w.
     // asm 0x8290B204..0x8290B294 and 28 identical blocks after it.
-    void Lerp(cVector arA, cVector arB, cVector arT)
+    __forceinline void Lerp(const cVector& arA, const cVector& arB, const cVector& arT)
     {
-        SetX(arB.GetX() - arA.GetX());
-        SetY(arB.GetY() - arA.GetY());
-        SetZ(arB.GetZ() - arA.GetZ());
+        SetX(arB.x - arA.x);
+        SetY(arB.y - arA.y);
+        SetZ(arB.z - arA.z);
         Mul(*this, arT);
         Add(arA, *this);
     }
 
     // Vector.h:144/145/146 -- the four-lane family. `vaddfp` / `vsubfp` / `vmulfp128`.
-    void Add4(cVector arA, cVector arB)
+    void Add4(const cVector& arA, const cVector& arB)
     {
         const __vector4 lA = __lvx(&arA, 0);
         const __vector4 lB = __lvx(&arB, 0);
         __stvx(__vaddfp(lA, lB), this, 0);
     }
 
-    void Sub4(cVector arA, cVector arB)
+    void Sub4(const cVector& arA, const cVector& arB)
     {
         const __vector4 lA = __lvx(&arA, 0);
         const __vector4 lB = __lvx(&arB, 0);
         __stvx(__vsubfp(lA, lB), this, 0);
     }
 
-    void Mul4(cVector arA, cVector arB)
+    void Mul4(const cVector& arA, const cVector& arB)
     {
         const __vector4 lA = __lvx(&arA, 0);
         const __vector4 lB = __lvx(&arB, 0);
@@ -265,7 +264,7 @@ struct CGS_ALIGN(16) cVector
     }
 
     // Vector.h:149 -- all four lanes lerped. asm 0x8290C3C0..0x8290C3E4.
-    void Lerp4(cVector arA, cVector arB, cVector arT)
+    __forceinline void Lerp4(const cVector& arA, const cVector& arB, const cVector& arT)
     {
         Sub4(arB, arA);
         Mul4(*this, arT);

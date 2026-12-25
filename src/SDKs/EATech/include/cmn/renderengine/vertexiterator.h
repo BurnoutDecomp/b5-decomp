@@ -1,6 +1,8 @@
 #pragma once
 
 #include "SDKs/RenderEngineClub/MAIN/components/src/drvvertexiterator.h"
+#include "SDKs/RenderEngineClub/MAIN/components/src/vertexbuffer.h"             // VertexBuffer::BatchIterator
+#include "SDKs/RenderEngineClub/MAIN/components/src/states/vertexdescriptor.h"  // VertexDescriptorData
 
 // DWARF cmn/renderengine/vertexiterator.h:59. Only the two-element iterator is declared here: it is the one
 // PfxHelper::PfxHelper (rwgpfxhelper.cpp:138 `typedef VertexIterator2<VertexTypeFloat3, VertexTypeFloat2>
@@ -38,5 +40,31 @@ namespace renderengine
         }
 
         static u32 GetStride() { return sizeof(DT1) + sizeof(DT2) + sizeof(DT3); }
+    };
+
+    // DWARF cmn/renderengine/vertexiterator.h:687: walks one element of a locked vertex buffer by the stream stride its
+    // descriptor stores. ARTIST has no copy of its own: CgsGraphics::OcclusionCullManager::Construct expands it at
+    // 0x827F2274..0x827F22B0, the only use.
+    struct StrideVertexIterator : public VertexIteratorBaseClass
+    {
+    public:
+        StrideVertexIterator(const VertexDescriptor& vbDesc) : m_vbDesc(vbDesc) {}   // :689
+
+        void* GetBuffer() { return m_dest; }   // :694
+
+        // :700. The stride bytes follow the element table (0x827F2294..0x827F22AC).
+        u32 GetStride() const { return reinterpret_cast<const VertexDescriptorData&>(m_vbDesc).GetElementStrides()[0]; }
+
+        // :706. The locked memory plus the element's offset in its vertex (0x827F227C, 0x827F2280).
+        void RestartAtElementOffset(const VertexBuffer::BatchIterator& batchIt, u32 elementIndex)
+        {
+            m_dest = static_cast<u8*>(batchIt.GetLockedBuffer())
+                + reinterpret_cast<const VertexDescriptorData&>(m_vbDesc).maElements[elementIndex].muOffset;
+        }
+
+        void Increment() { m_dest = static_cast<u8*>(m_dest) + GetStride(); }   // :713
+
+    protected:
+        const VertexDescriptor& m_vbDesc;   // :728
     };
 }

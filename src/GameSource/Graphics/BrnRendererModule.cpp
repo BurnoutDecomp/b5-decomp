@@ -1593,8 +1593,7 @@ void BrnRendererModule::Render(BrnEffects::EffectsModule* effects,
     objectContext.mpJobState = 0;
     objectContext.mbPreZEnabled = mbRenderPreZ;
     objectContext.mbPreZAlphaEnabled = mbRenderPreZAlpha;
-    __stvx(__vspltw(__lvlx(&mfPreZDistanceThreshold, 0), 0),
-        objectContext.mvPreZDistanceThreshold, 0);
+    objectContext.mvfPreZNearThreshold = VecFloat(mfPreZDistanceThreshold);
     objectContext.ResetShadowing();
     mOcclusionCullManager.mNearClipOffset.SetZ(mfOccludeeNearClipOffset);
 

@@ -280,19 +280,77 @@ void DispatchFrame::FlushBlockToSharedMemory()
 struct DispatchObjectContext_JobState
 {
     static const u32 KU_MAX_OUTPUT_DISPATCH_LISTS = 26;
+    static const u32 KU_MAX_MESHES_PER_RENDERABLE = 256;
     static const u32 KU_MAX_RENDERABLE_PACKET_LENGTH = 256;
+    static const u32 KU_LOCAL_RENDERABLE_RESOURCE_QUADWORD_MAX = 1024;
+    static const u32 KU_MAX_INPUT_KEYS = 256;
+    static const int MAX_TECHNIQUES = 8;
+    static const int KU_MAX_SAMPLERS = 16;
 
+    // DWARF :155 / :161. The console shares one address space, so both are plain copies: ARTIST 0x827FF440..0x827FF454 and
+    // 0x827FF634..0x827FF660, which skips an empty or in-place one.
+    void TransferMemoryToLocal(void* lpLocal, const void* lpMemory, size_t luSize, u32)
+    {
+        std::memcpy(lpLocal, lpMemory, luSize);
+    }
+    void TransferLocalToMemoryAligned(void* lpMemory, const void* lpLocal, size_t luSize)
+    {
+        if (luSize != 0 && lpMemory != lpLocal)
+        {
+            std::memcpy(lpMemory, lpLocal, luSize);
+        }
+    }
+
+    // DWARF CgsDispatcherCommands.cpp:183..:313. Everything after the packet is the SPU's staging area: the native job only
+    // constructs it. The alignments give the offsets ARTIST's constructor clears (0x827FF3B8..0x827FF414: +0x8810, the
+    // mesh's draw parameters, and +0x8960, the technique's CPU constants) and the frame size 0x9300.
     DispatchFrame lDispatchFrameLocal;
     DispatchList lInputDispatchList;
-    // Local input staging is unused by the native shared-address-space path.
-    u8 mau8LocalInputScratch[0xC80 - sizeof(DispatchFrame) - sizeof(DispatchList)];
-    DispatchList laOutputDispatchListArray[KU_MAX_OUTPUT_DISPATCH_LISTS];
-    DrawRenderable lDrawRenderableCommand;
+    __declspec(align(128)) SortKeyBlock lInputDispatchList_CurrentKeyBlock;
+    __declspec(align(128)) Matrix44Affine mWorldMatrix;
+    __declspec(align(128)) Matrix44 mViewProjectionMatrix;
+    __declspec(align(128)) SortKey laInputDispatchListKeyArray[KU_MAX_INPUT_KEYS];
+    __declspec(align(128)) DispatchList laOutputDispatchListArray[KU_MAX_OUTPUT_DISPATCH_LISTS];
+    __declspec(align(16)) DrawRenderable lDrawRenderableCommand;
     Vector4 laPacketContents[KU_MAX_RENDERABLE_PACKET_LENGTH];
     ObjectToMeshJobInfo* lpObjectToMeshJobInfo;
     uintptr_t luOffsetToMainMemory;
+    const Renderable* lpRenderableMainMemory;
+    intptr_t luRenderableMainMemoryOffset;
+    __declspec(align(16)) Renderable lRenderable;
+    __declspec(align(128)) char lLocalRenderableResourceStorage[KU_LOCAL_RENDERABLE_RESOURCE_QUADWORD_MAX * 16];
+    RenderableMesh* lapRenderableMeshPtrArray[KU_MAX_MESHES_PER_RENDERABLE];
+    __declspec(align(16)) RenderableMesh lRenderableMesh;
+    RenderableMesh* lpRenderableMeshMainMemory;
+    const Matrix44Affine* mpWorldMatrix_MainMemory;
+    const Matrix44* mpViewProjectionMatrix_MainMemory;
+    const MaterialAssembly* lpMaterialAssemblyMainMemory;
+    const MaterialTechnique* lpMaterialTechniqueMainMemory;
+    const MaterialTechnique* lpMaterialTechniquePreZMainMemory;
+    const ShaderTechnique* lpShaderTechniqueMainMemory;
+    const Sampler* lpExternalSamplersMainMemory;
+    __declspec(align(16)) MaterialAssembly lMaterialAssembly;
+    __declspec(align(16)) MaterialTechnique* lapMaterialTechniqueArray[MAX_TECHNIQUES];
+    __declspec(align(16)) MaterialTechnique lMaterialTechnique;
+    __declspec(align(16)) MaterialTechnique lMaterialTechniquePreZ;
+    __declspec(align(16)) ShaderTechnique lShaderTechnique;
+    __declspec(align(16)) ShaderConstantsExternal lShaderConstantsVertexGlobal;
+    __declspec(align(16)) ShaderConstantsExternal lShaderConstantsVertexObject;
+    __declspec(align(16)) ShaderConstantsExternal lShaderConstantsPixelGlobal;
+    __declspec(align(16)) ShaderConstantsExternal lShaderConstantsPixelObject;
+    __declspec(align(16)) DrawRenderableDispatchThreadInfo lDrawRenderableDispatchThreadInfo;
+    __declspec(align(16)) Sampler laSamplerArray[KU_MAX_SAMPLERS];
+    char laSamplerArrayPadding[128];
+    __declspec(align(16)) s8 lai8SamplerIndexArray[KU_MAX_SAMPLERS];
+    char lai8SamplerIndexArrayPadding[128];
+    __declspec(align(16)) u32 laShaderConstantIndexArray_VertexGlobal[82];
+    __declspec(align(16)) u32 laShaderConstantIndexArray_VertexObject[82];
+    __declspec(align(16)) u32 laShaderConstantIndexArray_PixelGlobal[82];
+    __declspec(align(16)) u32 laShaderConstantIndexArray_PixelObject[82];
 };
 
+CGS_STATIC_ASSERT((offsetof(DispatchObjectContext_JobState, lRenderableMesh) == 0x8800), "ARTIST job-state mesh copy");
+CGS_STATIC_ASSERT((offsetof(DispatchObjectContext_JobState, lShaderTechnique) == 0x88F0), "ARTIST job-state technique copy");
 CGS_STATIC_ASSERT((offsetof(DispatchObjectContext_JobState, laOutputDispatchListArray) == 0xC80),
     "ARTIST job-state output list array");
 CGS_STATIC_ASSERT((offsetof(DispatchObjectContext_JobState, lpObjectToMeshJobInfo) == 0x4390),
@@ -407,7 +465,7 @@ bool DrawRenderable::AddToBin(const Renderable* lpRenderable, DispatchFrame* lpF
     AssertDispatcher(lpCmd != 0, "lpCmd", 899);
 
     __dcbz128(128, lpCmd);
-    Vector4* const lpAllocatedHeaderSpace = reinterpret_cast<Vector4*>(lpCmd->GetCustomSection());
+    Vector4* const lpAllocatedHeaderSpace = reinterpret_cast<Vector4*>(lpCmd + 1);
     DrawRenderableDispatchThreadInfo* const trailer =
         reinterpret_cast<DrawRenderableDispatchThreadInfo*>(lpAllocatedHeaderSpace + lu16NumQwForDirtyHeaders);
     trailer->mbRenderZOnly = lbZOnly;
@@ -419,10 +477,10 @@ bool DrawRenderable::AddToBin(const Renderable* lpRenderable, DispatchFrame* lpF
 
     mShaderConstantTable.AddDirtyConstantsToDispatchBin(lpAllocatedHeaderSpace);
     lpCmd->SetupCommandWord(E_DRAWRENDERABLE, luNumConstantsRequired);
-    lpCmd->muWords[2] = reinterpret_cast<u32>(lpRenderable);
-    lpCmd->muWords[3] = reinterpret_cast<u32>(trailer);
+    lpCmd->GetCustomSection()[1] = reinterpret_cast<u32>(lpRenderable);
+    lpCmd->GetCustomSection()[2] = reinterpret_cast<u32>(trailer);
     const u32 luLists = (static_cast<u32>(li8OpaqueList) << 8) | static_cast<u32>(li8TransparentList);
-    lpCmd->muWords[1] = (((luLists << 8) | lu8Technique) << 8) | lbFrustumTest;
+    lpCmd->GetCustomSection()[0] = (((luLists << 8) | lu8Technique) << 8) | lbFrustumTest;
     return true;
 }
 
@@ -460,9 +518,9 @@ bool DrawRenderableMesh::AddToBin(const RenderableMesh* lpMesh, DispatchBin* lpB
     AssertDispatcher(lpMemoryForShaderConstantPointers != 0,
         "lpMemoryForShaderConstantPointers != NULL", 2028);
     const u32 lu32TechniqueAndInstanceCount = (static_cast<u32>(lu8InstanceCount) << 8) | lu8TechniqueIndex;
-    lpCmd->muWords[2] = reinterpret_cast<u32>(lpMesh);
-    lpCmd->muWords[3] = reinterpret_cast<u32>(lpMemoryForShaderConstantPointers);
-    lpCmd->muWords[1] = lu32TechniqueAndInstanceCount;
+    lpCmd->GetCustomSection()[1] = reinterpret_cast<u32>(lpMesh);
+    lpCmd->GetCustomSection()[2] = reinterpret_cast<u32>(lpMemoryForShaderConstantPointers);
+    lpCmd->GetCustomSection()[0] = lu32TechniqueAndInstanceCount;
     return true;
 }
 
@@ -490,9 +548,9 @@ bool DrawRenderableMeshZOnly::AddToBin(const RenderableMesh* lpMesh, DispatchBin
     AssertDispatcher(lpMemoryForShaderConstantPointers != 0,
         "lpMemoryForShaderConstantPointers != NULL", 2507);
     const u32 lu32TechniqueAndInstanceCount = (static_cast<u32>(lu8InstanceCount) << 8) | lu8TechniqueIndex;
-    lpCmd->muWords[2] = reinterpret_cast<u32>(lpMesh);
-    lpCmd->muWords[3] = reinterpret_cast<u32>(lpMemoryForShaderConstantPointers);
-    lpCmd->muWords[1] = lu32TechniqueAndInstanceCount;
+    lpCmd->GetCustomSection()[1] = reinterpret_cast<u32>(lpMesh);
+    lpCmd->GetCustomSection()[2] = reinterpret_cast<u32>(lpMemoryForShaderConstantPointers);
+    lpCmd->GetCustomSection()[0] = lu32TechniqueAndInstanceCount;
     return true;
 }
 
@@ -554,212 +612,240 @@ void DrawRenderableMesh::InterpretOcclusionQuery(DispatchCommand* lpCommand, f32
     }
 }
 
-namespace
+// CgsDispatcherCommands.cpp:1261. A command's changed constants follow its header: a count byte, that many constant
+// indices, then the pointers from the next word on. ARTIST expands it at 0x827FCEAC..0x827FCF04 and keeps no copy.
+inline void ReceiveDirtyConstantsFromDispatchBinIntoContext(const Vector4* lpBinHeaderSpace, DispatchObjectContext* lpDispatchObjectContext)
 {
-    void AssertMeshPacket(const RenderableMesh* mesh, u32 technique, const char* pass, s32 line)
+    const u8* lpau8CountAndIndexArray = reinterpret_cast<const u8*>(lpBinHeaderSpace);
+    u32 lu8NumDirtyConstants = *lpau8CountAndIndexArray;
+    u16 lu16NumBytesForIndexArray = static_cast<u16>((lu8NumDirtyConstants + 1 + 3) & ~3);
+    const u32* lpau32PointerArray = reinterpret_cast<const u32*>(lpau8CountAndIndexArray + lu16NumBytesForIndexArray);
+    ++lpau8CountAndIndexArray;
+    for (u32 luIndex = 0; luIndex < lu8NumDirtyConstants; ++luIndex)
     {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::StrStream stream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
-        stream << "Failed to add mesh to dispatch bin. Mesh=" << const_cast<RenderableMesh*>(mesh)
-               << pass << " technique=" << technique;
-        CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(CGS_ARTIST_FILE_DISPATCHER_COMMANDS_CPP, line));
-        CgsDev::Assert::EndAssert();
-    }
-
-    // ARTIST 827FCF5C..827FD014. The affine axes have an implicit W of
-    // zero. The translation row seeds its product with viewProjection.W.
-    __vector4 ProjectAffineRow(const __vector4 row, const Matrix44& viewProjection, bool translation)
-    {
-        const __vector4 x = __vspltw(row, 0);
-        __vector4 projected = translation
-            ? __vmaddfp(x, viewProjection.xAxis.mV, viewProjection.wAxis.mV)
-            : __vmulfp(x, viewProjection.xAxis.mV);
-        projected = __vmaddfp(__vspltw(row, 1), viewProjection.yAxis.mV, projected);
-        return __vmaddfp(__vspltw(row, 2), viewProjection.zAxis.mV, projected);
-    }
-
-    // ARTIST 827FD024..827FD118. Only a fully contained object sphere
-    // suppresses the individual mesh box tests.
-    bool SphereInsideFrustum(Vector3Plus sphere, const Matrix44& clip)
-    {
-        const __vector4 one = __vcfsx(__vspltisw(1), 0);
-        const __vector4 zero = __vspltisw(0);
-        const __vector4 sign = __vslw(__vspltisw(-1), __vspltisw(-1));
-        const __vector4 radius = __vspltw(sphere.mV, 3);
-        const __vector4 center = __vrlimi(sphere.mV, one, 1, 0);
-        const __vector4 x = __vmulfp(clip.xAxis.mV, radius);
-        const __vector4 y = __vmulfp(clip.yAxis.mV, radius);
-        const __vector4 z = __vmulfp(clip.zAxis.mV, radius);
-        const __vector4 xw = __vspltw(x, 3);
-        const __vector4 yw = __vspltw(y, 3);
-        const __vector4 zw = __vspltw(z, 3);
-
-        __vector4 projected = __vmulfp(clip.xAxis.mV, __vspltw(center, 0));
-        projected = __vmaddfp(clip.yAxis.mV, __vspltw(center, 1), projected);
-        projected = __vmaddfp(clip.zAxis.mV, __vspltw(center, 2), projected);
-        projected = __vmaddfp(clip.wAxis.mV, __vspltw(center, 3), projected);
-
-        const __vector4 plusExtent = __vaddfp(__vaddfp(__vandc(__vaddfp(x, xw), sign),
-            __vandc(__vaddfp(y, yw), sign)), __vandc(__vaddfp(z, zw), sign));
-        const __vector4 minusExtent = __vaddfp(__vaddfp(__vandc(__vsubfp(x, xw), sign),
-            __vandc(__vsubfp(y, yw), sign)), __vandc(__vsubfp(z, zw), sign));
-        const __vector4 w = __vspltw(projected, 3);
-        const __vector4 containedPlus = __vcmpgefp(__vaddfp(projected, w), plusExtent);
-        const __vector4 outsideMinus = __vcmpgtfp(__vsubfp(projected, w), __vxor(minusExtent, sign));
-        const __vector4 outside = __vor(outsideMinus, __vnor(containedPlus, containedPlus));
-        unsigned int compare;
-        __vcmpeqfpR(__vsel(zero, one, outside), zero, &compare);
-        return XMComparisonAllTrue(compare);
-    }
-
-    // ARTIST 827FD4CC..827FD5D4. Submit appends the low 20 packet bits.
-    u64 MeshSortKey(const MaterialTechnique& technique, bool zOnly, const Vector4& clipCenter)
-    {
-        const u64 vertex = technique.mu16VertexProgramHash12 & 0xFFFu;
-        const u64 pixel = technique.mu16PixelProgramHash12 & 0xFFFu;
-        const u64 material = technique.mu16MaterialHash16;
-        const u64 priority = technique.mu16Flags2 & 7u;
-        if (!zOnly)
-            return (priority << 41) | (pixel << 25) | (material << 9) | (vertex >> 3);
-
-        // ARTIST 83011230 (K_32767) is a 32767.0f broadcast. fctiwz writes the
-        // converted integer into the low word of its result register.
-        const __vector4 center = __lvx(&clipCenter, 0);
-        const f64 converted = __fctiwz(__vmulfp(__vspltw(center, 2), K_32767.mV).x);
-        u64 integerBits;
-        std::memcpy(&integerBits, &converted, sizeof(integerBits));
-        s32 depth = static_cast<s32>(integerBits);
-        if (depth < 0)
-            depth = 0;
-        else if (depth > 32767)
-            depth = 32767;
-
-        if (technique.mu16StateFlags & 8u)
-            return (u64(1) << 43) | ((pixel & 0xFF0u) << 27) | (material << 15) | depth;
-        return (pixel << 31) | (static_cast<u64>(depth) << 16) | material;
-    }
-
-    u64 PreZSortKey(const MaterialTechnique& technique)
-    {
-        return (static_cast<u64>(technique.mu16PixelProgramHash12 & 0xFFFu) << 24)
-            | (static_cast<u64>(technique.mu16MaterialHash16 & 0xFFFu) << 12)
-            | (technique.mu16VertexProgramHash12 & 0xFFFu);
-    }
-
-    void CheckMeshPacketSpace(DispatchBin& bin)
-    {
-        if (bin.GetUsedQwords() + 256 >= bin.GetSizeQwords())
-            bin.HandleMemoryOverflow(256);
+        u8 lu8DirtyConstantIndex = lpau8CountAndIndexArray[luIndex];
+        lpDispatchObjectContext->mapConstantData[lu8DirtyConstantIndex] = reinterpret_cast<const Vector4*>(lpau32PointerArray[luIndex]);
     }
 }
 
-// ARTIST 827FCDA0.
-void DrawRenderable::Interpret(DispatchCommand* command, DispatchFrame* meshFrame,
-    void* userData, f32)
+// CgsDispatcherCommands.cpp:1011. FrustumTest's mirror image: true when any corner of the box is outside. ARTIST expands
+// the one call at 0x827FD088..0x827FD104 and keeps no copy.
+__forceinline bool FrustumTest_AnyOutside(const Matrix44& lBoxToClipSpace)
 {
-    AssertDispatcher(command != 0, "lpCommand", 1298);
-    AssertDispatcher(meshFrame != 0, "lpMeshOnlyDispatchFrame", 1299);
-    AssertDispatcher(userData != 0, "lpDispatchObjectContextVoid", 1300);
-    AssertDispatcher(command->GetCommandID() == E_DRAWRENDERABLE,
-        "lpCommand->GetCommandID() == DRAWRENDERABLE", 1339);
+    using rw::math::vpu::GetVector4_One;
+    using rw::math::vpu::GetVector4_Zero;
+    using rw::math::vpu::Mask4;
 
-    const Renderable* const renderable = reinterpret_cast<const Renderable*>(command->muWords[2]);
-    const DrawRenderableDispatchThreadInfo* const trailer =
-        reinterpret_cast<const DrawRenderableDispatchThreadInfo*>(command->muWords[3]);
-    AssertDispatcher(renderable != 0, "lpRenderable", 1356);
+    Vector4 I = lBoxToClipSpace.xAxis;
+    Vector4 J = lBoxToClipSpace.yAxis;
+    Vector4 K = lBoxToClipSpace.zAxis;
+    Vector4 T = lBoxToClipSpace.wAxis;
+    const VecFloat IW = I.GetW();
+    const VecFloat JW = J.GetW();
+    const VecFloat KW = K.GetW();
+    const VecFloat TW = T.GetW();
+    const Vector4 lOffsetForMinimum = Abs(I + IW) + Abs(J + JW) + Abs(K + KW);
+    const Vector4 lOffsetForMaximum = -(Abs(I - IW) + Abs(J - JW) + Abs(K - KW));
+    Mask4 lvIsAnyOutsidePositive = CompLessThan(T + TW, lOffsetForMinimum);
+    Mask4 lvIsAnyOutsideNegative = CompGreaterThan(T - TW, lOffsetForMaximum);
+    Mask4 lvIsAnyOutside = Or(lvIsAnyOutsideNegative, lvIsAnyOutsidePositive);
+    Vector4 lvAnyOutsideResult = Select(lvIsAnyOutside, GetVector4_One(), GetVector4_Zero());
+    bool lbAnyOutside = lvAnyOutsideResult != GetVector4_Zero();
+    return lbAnyOutside;
+}
 
-    DispatchObjectContext* const context = static_cast<DispatchObjectContext*>(userData);
-    const u32 routing = command->muWords[1];
-    const u8 opaqueList = static_cast<u8>((routing >> 24) + context->miListIdBase);
-    const u8 transparentList = static_cast<u8>((routing >> 16) + context->miListIdBase);
-    const u8 requestedTechnique = static_cast<u8>(routing >> 8);
-    bool testMeshFrustum = static_cast<u8>(routing) != 0;
+// CgsGraphics::DrawRenderable::Interpret @ 0x827FCDA0, CgsDispatcherCommands.cpp:1291: one object command becomes one
+// command per visible mesh, and one more in the pre-Z list for the opaque ones.
+void DrawRenderable::Interpret(DispatchCommand* lpCommandParam, DispatchFrame* lpMeshOnlyDispatchFrame,
+                               void* lpDispatchObjectContextVoid, f32)
+{
+    const DispatchCommand* lpCommand = lpCommandParam;
+    CGS_ASSERT_AT(lpCommand, "lpCommand", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 1298);
+    CGS_ASSERT_AT(lpMeshOnlyDispatchFrame, "lpMeshOnlyDispatchFrame", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 1299);
+    CGS_ASSERT_AT(lpDispatchObjectContextVoid, "lpDispatchObjectContextVoid", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 1300);
 
-    const u8* const dirty = reinterpret_cast<const u8*>(command + 1);
-    const u32 count = dirty[0];
-    const Vector4* const* const values = reinterpret_cast<const Vector4* const*>(dirty + ((count + 4) & ~3u));
-    for (u32 i = 0; i < count; ++i)
-        context->mapConstantData[dirty[i + 1]] = values[i];
+    DispatchObjectContext* const lpDispatchObjectContext = static_cast<DispatchObjectContext*>(lpDispatchObjectContextVoid);
+    DispatchObjectContext_JobState* const lpJobState = lpDispatchObjectContext->mpJobState;
+    (void)lpJobState;   // read by the SPU copy only
+    const DrawRenderable* lpCmd = static_cast<const DrawRenderable*>(lpCommand);
+    CGS_ASSERT_AT(lpCommand->GetCommandID() == E_DRAWRENDERABLE,
+        "lpCommand->GetCommandID() == DRAWRENDERABLE", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 1339);
 
-    const Matrix44Affine* const world = reinterpret_cast<const Matrix44Affine*>(context->mapConstantData[0]);
-    const Matrix44* const viewProjection = reinterpret_cast<const Matrix44*>(context->mapConstantData[3]);
-    AssertDispatcher(world != 0, "lpWorldMatrix != NULL", 1427);
-    AssertDispatcher(viewProjection != 0, "lpViewProjectionMatrix != NULL", 1428);
+    const DrawRenderableDispatchThreadInfo* lpDrawRenderableInfo =
+        reinterpret_cast<const DrawRenderableDispatchThreadInfo*>(lpCmd->GetCustomSection()[2]);
+    const Renderable* lpRenderable = reinterpret_cast<const Renderable*>(lpCmd->GetCustomSection()[1]);
+    CGS_ASSERT_AT(lpRenderable, "lpRenderable", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 1356);
 
-    Matrix44 worldViewProjection;
-    worldViewProjection.xAxis.mV = ProjectAffineRow(world->xAxis.mV, *viewProjection, false);
-    worldViewProjection.yAxis.mV = ProjectAffineRow(world->yAxis.mV, *viewProjection, false);
-    worldViewProjection.zAxis.mV = ProjectAffineRow(world->zAxis.mV, *viewProjection, false);
-    worldViewProjection.wAxis.mV = ProjectAffineRow(world->wAxis.mV, *viewProjection, true);
-    if (testMeshFrustum && renderable->mu16NumMeshes >= 3
-        && SphereInsideFrustum(renderable->mBoundingSphere, worldViewProjection))
+    // DWARF :1361..:1365. The extent of the streamed renderable, up to its last mesh (the reason the trailer carries that
+    // pointer), decides whether the SPU copies it whole. Neither console build has code left for these, so the exact
+    // expressions are not attested.
+    uintptr_t luRenderableResourceStart = reinterpret_cast<uintptr_t>(lpRenderable);
+    uintptr_t luRenderableResourceEnd = reinterpret_cast<uintptr_t>(lpDrawRenderableInfo->mpLastRenderableMesh + 1);
+    size_t luRenderableResourceSize = luRenderableResourceEnd - luRenderableResourceStart;
+    bool lbRenderableResourceFitsLocally =
+        luRenderableResourceSize <= DispatchObjectContext_JobState::KU_LOCAL_RENDERABLE_RESOURCE_QUADWORD_MAX * sizeof(Vector4);
+    (void)lbRenderableResourceFitsLocally;
+
+    const u32 luPackedData = lpCmd->GetCustomSection()[0];
+    u8 lu8OpaqueList = static_cast<u8>(luPackedData >> 24);
+    u8 lu8TransparentList = static_cast<u8>(luPackedData >> 16);
+    const u8 lu8TechniqueIndex = static_cast<u8>(luPackedData >> 8);
+    u8 lbFrustumTest = static_cast<u8>(luPackedData);
+    lu8OpaqueList = static_cast<u8>(lu8OpaqueList + lpDispatchObjectContext->miListIdBase);
+    lu8TransparentList = static_cast<u8>(lu8TransparentList + lpDispatchObjectContext->miListIdBase);
+
+    const Vector4* lpBinData = reinterpret_cast<const Vector4*>(lpCommand + 1);
+    ReceiveDirtyConstantsFromDispatchBinIntoContext(lpBinData, lpDispatchObjectContext);
+
+    DispatchBin* lpDispatchBin = &lpMeshOnlyDispatchFrame->GetBin();
+    const Matrix44Affine* lpWorldMatrix = reinterpret_cast<const Matrix44Affine*>(lpDispatchObjectContext->mapConstantData[0]);
+    const Matrix44* lpViewProjectionMatrix = reinterpret_cast<const Matrix44*>(lpDispatchObjectContext->mapConstantData[3]);
+    CGS_ASSERT_AT(lpWorldMatrix != 0, "lpWorldMatrix != NULL", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 1427);
+    CGS_ASSERT_AT(lpViewProjectionMatrix != 0, "lpViewProjectionMatrix != NULL", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 1428);
+
+    Matrix44 lWorldViewProjectionMatrix;
+    lWorldViewProjectionMatrix = Mult(*lpWorldMatrix, *lpViewProjectionMatrix);
+    const u32 luNumMeshes = lpRenderable->mu16NumMeshes;
+    const u32 KI_RENDERABLE_FRUSTUM_TEST_THRESHOLD = 3;
+    if (lbFrustumTest && luNumMeshes >= KI_RENDERABLE_FRUSTUM_TEST_THRESHOLD)
     {
-        testMeshFrustum = false;
+        // An object whose sphere is wholly inside needs no test per mesh.
+        Vector4 lSphereCentre = Vector4(lpRenderable->mBoundingSphere.GetVector3(), rw::math::vpu::GetVecFloat_One());
+        VecFloat lSphereRadius = lpRenderable->mBoundingSphere.GetPlus();
+        Matrix44 lBoxToClipSpace = lWorldViewProjectionMatrix;
+        lBoxToClipSpace.xAxis *= lSphereRadius;
+        lBoxToClipSpace.yAxis *= lSphereRadius;
+        lBoxToClipSpace.zAxis *= lSphereRadius;
+        lBoxToClipSpace.SetW(lSphereCentre * lWorldViewProjectionMatrix);
+        if (!FrustumTest_AnyOutside(lBoxToClipSpace))
+        {
+            lbFrustumTest = false;
+        }
     }
 
-    DispatchBin& bin = meshFrame->GetBin();
-    // ARTIST's depth/Pre-Z loads read the translation row of this same
-    // culling scratch. The binary only writes it when testing a mesh box.
-    Matrix44 meshClip;
-    for (u32 i = 0; i < renderable->mu16NumMeshes; ++i)
+    u32 lu32MeshId;
+    // ARTIST's depth and pre-Z reads take the centre row of this matrix even when no box was tested.
+    Matrix44 lBoxToClipSpace;
+    for (lu32MeshId = 0; lu32MeshId < luNumMeshes; ++lu32MeshId)
     {
-        const RenderableMesh* const mesh = renderable->mppMeshes[i];
-        if (mesh->mu8Flags & trailer->mu8ExcludeMeshBits)
-            continue;
-        if (testMeshFrustum)
+        RenderableMesh* lpRenderableMesh = lpRenderable->mppMeshes[lu32MeshId];
+        if (lpRenderableMesh->mu8Flags & lpDrawRenderableInfo->mu8ExcludeMeshBits)
         {
-            mesh->mPackedBoundingBox.MultiplyByMatrix(worldViewProjection, meshClip);
-            if (FrustumTest(meshClip))
+            continue;
+        }
+        if (lbFrustumTest)
+        {
+            lpRenderableMesh->mPackedBoundingBox.MultiplyByMatrix(lWorldViewProjectionMatrix, lBoxToClipSpace);
+            if (FrustumTest(lBoxToClipSpace))
+            {
                 continue;
+            }
         }
 
-        const MaterialAssembly* const assembly = mesh->mpMaterialAssembly;
-        const s32 lastTechnique = static_cast<s32>(mesh->mu8NumVertexDescriptors) - 1;
-        const u32 techniqueIndex = lastTechnique < requestedTechnique ? lastTechnique : requestedTechnique;
-        AssertDispatcher(mesh->mu8NumVertexDescriptors == assembly->GetLength(),
-            "lpRenderableMesh->GetNumVertexDescriptors() == lpMaterialAssembly->GetLength()", 1563);
-        const MaterialTechnique* const technique = assembly->GetMaterial(techniqueIndex);
-        DispatchList* const list = meshFrame->GetList(
-            (technique->mu16StateFlags & 1u) ? transparentList : opaqueList);
-        list->ReserveKey();
-        CheckMeshPacketSpace(bin);
-        bin.BeginPacket();
-        const u8 instances = static_cast<u8>(trailer->mi8InstanceCount);
-        const bool added = trailer->mbRenderZOnly
-            ? DrawRenderableMeshZOnly::AddToBin(mesh, &bin, context, static_cast<u8>(techniqueIndex), instances, trailer)
-            : DrawRenderableMesh::AddToBin(mesh, &bin, context, static_cast<u8>(techniqueIndex), instances, trailer);
-        DispatchCommand* const packet = bin.EndPacket();
-        if (!added || !packet)
-            AssertMeshPacket(mesh, techniqueIndex, trailer->mbRenderZOnly ? " zonly" : " ", 1647);
-        list->Submit(MeshSortKey(*technique, trailer->mbRenderZOnly, meshClip.wAxis), packet);
+        const MaterialAssembly* lpMaterialAssembly = lpRenderableMesh->mpMaterialAssembly;
+        s32 liTechniqueCount = lpRenderableMesh->GetNumVertexDescriptors();
+        s32 liMaxTechniqueIndex = liTechniqueCount - 1;
+        s32 liTechniqueIndex = rw::core::stdc::Min(liMaxTechniqueIndex, static_cast<s32>(lu8TechniqueIndex));
+        CGS_ASSERT_AT(lpRenderableMesh->GetNumVertexDescriptors() == lpMaterialAssembly->GetLength(),
+            "lpRenderableMesh->GetNumVertexDescriptors() == lpMaterialAssembly->GetLength()",
+            CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 1563);
+        MaterialTechnique* lpMaterialTechnique = lpMaterialAssembly->GetMaterial(liTechniqueIndex);
 
-        if (!context->mbPreZEnabled || trailer->mu8PreZList == 255
-            || (technique->mu16StateFlags & 1u)
-            || ((technique->mu16StateFlags & 8u) && !context->mbPreZAlphaEnabled))
+        u32 luListToUse = lpMaterialTechnique->IsTranslucent() ? lu8TransparentList : lu8OpaqueList;
+        DispatchList* lpDispatchList = lpMeshOnlyDispatchFrame->GetList(luListToUse);
+        const u32 KU_MAX_QUADWORDS_PER_MESH = 256;
+        lpDispatchList->ReserveKey();
+        lpDispatchBin->Reserve(KU_MAX_QUADWORDS_PER_MESH);
+        lpDispatchBin->BeginPacket();
+
+        bool lbSuccess;
+        if (lpDrawRenderableInfo->mbRenderZOnly)
         {
-            continue;
+            lbSuccess = DrawRenderableMeshZOnly::AddToBin(lpRenderableMesh, lpDispatchBin, lpDispatchObjectContext,
+                static_cast<u8>(liTechniqueIndex), lpDrawRenderableInfo->mi8InstanceCount, lpDrawRenderableInfo);
         }
+        else
+        {
+            lbSuccess = DrawRenderableMesh::AddToBin(lpRenderableMesh, lpDispatchBin, lpDispatchObjectContext,
+                static_cast<u8>(liTechniqueIndex), lpDrawRenderableInfo->mi8InstanceCount, lpDrawRenderableInfo);
+        }
+        DispatchPacket* lpPacketStart = lpDispatchBin->EndPacket();
+        CGS_ASSERT_STREAM_AT(lbSuccess && lpPacketStart,
+            "Failed to add mesh to dispatch bin. Mesh=" << lpRenderableMesh
+                << (lpDrawRenderableInfo->mbRenderZOnly ? " zonly" : " ") << " technique=" << liTechniqueIndex,
+            CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 1647);
 
-        const u32 preZTechnique = lastTechnique < trailer->mu8PreZTechniqueIndex
-            ? lastTechnique : trailer->mu8PreZTechniqueIndex;
-        unsigned int beyondThreshold;
-        const __vector4 center = __lvx(&meshClip.wAxis, 0);
-        __vcmpgtfpR(__vspltw(center, 3), __lvx(context->mvPreZDistanceThreshold, 0), &beyondThreshold);
-        if (XMComparisonAllTrue(beyondThreshold))
-            continue;
+        u64 lu64FragmentHash = lpMaterialTechnique->mu16PixelProgramHash12 & 0xFFF;
+        u64 lu64VertexHash = lpMaterialTechnique->mu16VertexProgramHash12 & 0xFFF;
+        u64 lu64MaterialHash = lpMaterialTechnique->mu16MaterialHash16;
+        u64 luShaderTechniquePriority = lpMaterialTechnique->mu16Flags2 & 7;
+        SortKey lKey;
+        if (lpDrawRenderableInfo->mbRenderZOnly)
+        {
+            const Vector4& lCentrePos = lBoxToClipSpace.GetRow(3);
+            u64 lu64AlphaTestHash = lpMaterialTechnique->IsAlphaTested() ? 1ull : 0ull;
+            s32 liDepth = rw::math::fpu::Clamp<int>(static_cast<s32>(static_cast<f32>(lCentrePos.GetZ() * K_32767)), 0, 32767);
+            u64 lu64DepthHash = liDepth;
+            if (lu64AlphaTestHash == 1)
+            {
+                lKey.mu64Whole = ((lu64AlphaTestHash & 0x1) << 43)
+                               | (((lu64FragmentHash >> 4) & 0xFFF) << 31)
+                               | ((lu64MaterialHash & 0xFFFF) << 15)
+                               | (lu64DepthHash & 0x7FFF);
+            }
+            else
+            {
+                lKey.mu64Whole = ((lu64AlphaTestHash & 0x1) << 43)
+                               | ((lu64FragmentHash & 0xFFF) << 31)
+                               | ((lu64DepthHash & 0x7FFF) << 16)
+                               | (lu64MaterialHash & 0xFFFF);
+            }
+        }
+        else
+        {
+            lKey.mu64Whole = (lu64FragmentHash << 28)
+                           | (lu64MaterialHash << 12)
+                           | lu64VertexHash;
+            lKey.mu64Whole >>= 3;
+            lKey.mu64Whole |= luShaderTechniquePriority << 41;
+        }
+        lpDispatchList->Submit(lKey.mu64Whole, lpPacketStart);
 
-        const MaterialTechnique* const preZMaterial = assembly->GetMaterial(preZTechnique);
-        DispatchList* const preZList = meshFrame->GetList(trailer->mu8PreZList + context->miListIdBase);
-        preZList->ReserveKey();
-        CheckMeshPacketSpace(bin);
-        bin.BeginPacket();
-        AssertDispatcher(!trailer->mbRenderZOnly, "Why would you ever want to do a preZ pass for Z only rendering?!", 1751);
-        const bool addedPreZ = DrawRenderableMeshZOnly::AddToBin(mesh, &bin, context,
-            static_cast<u8>(preZTechnique), instances, trailer);
-        DispatchCommand* const preZPacket = bin.EndPacket();
-        if (!addedPreZ || !packet)
-            AssertMeshPacket(mesh, preZTechnique, " (pre-z)", 1765);
-        preZList->Submit(PreZSortKey(*preZMaterial), preZPacket);
+        if (lpDispatchObjectContext->mbPreZEnabled && lpDrawRenderableInfo->mu8PreZList != 0xFF
+            && !lpMaterialTechnique->IsTranslucent()
+            && (!lpMaterialTechnique->IsAlphaTested() || lpDispatchObjectContext->mbPreZAlphaEnabled))
+        {
+            s32 liPreZTechniqueIndex = rw::core::stdc::Min(liMaxTechniqueIndex, static_cast<s32>(lpDrawRenderableInfo->mu8PreZTechniqueIndex));
+            const Vector4& lCentrePos = lBoxToClipSpace.GetRow(3);
+            if (lCentrePos.GetW() > lpDispatchObjectContext->mvfPreZNearThreshold)
+            {
+                continue;
+            }
+
+            MaterialTechnique* lpPreZMaterialTechnique = lpMaterialAssembly->GetMaterial(liPreZTechniqueIndex);
+            u32 luListToUse = lpDrawRenderableInfo->mu8PreZList;
+            luListToUse += lpDispatchObjectContext->miListIdBase;
+            DispatchList* lpDispatchList = lpMeshOnlyDispatchFrame->GetList(luListToUse);
+            lpDispatchList->ReserveKey();
+            lpDispatchBin->Reserve(KU_MAX_QUADWORDS_PER_MESH);
+            lpDispatchBin->BeginPacket();
+            CGS_ASSERT_AT(!lpDrawRenderableInfo->mbRenderZOnly,
+                "Why would you ever want to do a preZ pass for Z only rendering?!", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 1751);
+            lbSuccess = DrawRenderableMeshZOnly::AddToBin(lpRenderableMesh, lpDispatchBin, lpDispatchObjectContext,
+                static_cast<u8>(liPreZTechniqueIndex), lpDrawRenderableInfo->mi8InstanceCount, lpDrawRenderableInfo);
+            DispatchPacket* lpPreZPacketStart = lpDispatchBin->EndPacket();
+            // The original tests the colour packet here (ARTIST 0x827FD714 compares r23, the first EndPacket result).
+            CGS_ASSERT_STREAM_AT(lbSuccess && lpPacketStart,
+                "Failed to add mesh to dispatch bin. Mesh=" << lpRenderableMesh << " (pre-z) technique=" << liPreZTechniqueIndex,
+                CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 1765);
+
+            u64 lu64FragmentHash = lpPreZMaterialTechnique->mu16PixelProgramHash12 & 0xFFF;
+            u64 lu64VertexHash = lpPreZMaterialTechnique->mu16VertexProgramHash12 & 0xFFF;
+            u64 lu64MaterialHash = lpPreZMaterialTechnique->mu16MaterialHash16 & 0xFFF;
+            SortKey lPreZKey;
+            lPreZKey.mu64Whole = (lu64FragmentHash << 24) | (lu64MaterialHash << 12) | lu64VertexHash;
+            lpDispatchList->Submit(lPreZKey.mu64Whole, lpPreZPacketStart);
+        }
     }
 }
 
@@ -786,7 +872,7 @@ __forceinline void DrawRenderableMesh::Prefetch(const DispatchCommand* lpCommand
         "lpCommand2->GetCommandID() == DRAWRENDERABLEMESH", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 2126);
 
     __dcbt(0, lpCommand2);
-    const RenderableMesh* lpMesh = reinterpret_cast<const RenderableMesh*>(lpCommand1->muWords[2]);
+    const RenderableMesh* lpMesh = reinterpret_cast<const RenderableMesh*>(lpCommand1->GetCustomSection()[1]);
     __dcbt(0, lpMesh);
     __dcbt(128, lpMesh);
 }
@@ -829,10 +915,10 @@ s32 DispatchList::DispatchAllMeshes(const DispatchPacketInterpreter* pInterprete
             "lpCommand->GetCommandID() == DRAWRENDERABLEMESH", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 2184);
 
         DrawRenderableMesh* lpCmd = static_cast<DrawRenderableMesh*>(lpCommand);
-        const RenderableMesh* lpMesh = reinterpret_cast<const RenderableMesh*>(lpCmd->muWords[2]);
+        const RenderableMesh* lpMesh = reinterpret_cast<const RenderableMesh*>(lpCmd->GetCustomSection()[1]);
         const MaterialAssembly* lpMaterialAssembly = lpMesh->mpMaterialAssembly;
 
-        u32 lu32TechniqueAndInstanceCount = lpCmd->muWords[1];
+        u32 lu32TechniqueAndInstanceCount = lpCmd->GetCustomSection()[0];
         u32 luTechniqueIndexRequested = lu32TechniqueAndInstanceCount & 0xFF;
         u8 lu8InstanceCount = static_cast<u8>(lu32TechniqueAndInstanceCount >> 8);
 
@@ -857,7 +943,7 @@ s32 DispatchList::DispatchAllMeshes(const DispatchPacketInterpreter* pInterprete
         const ShaderConstantsExternal* lpPixelShaderConstantsExternalGlobal = &lpMaterial->GetShaderTechnique()->GetExternalGlobalPixelShaderConstants();
 
         // The constant pointers follow each other: object vertex, object pixel, global vertex, global pixel.
-        Vector4** lpapShaderConstantExternalPointers = reinterpret_cast<Vector4**>(lpCmd->muWords[3]);
+        Vector4** lpapShaderConstantExternalPointers = reinterpret_cast<Vector4**>(lpCmd->GetCustomSection()[2]);
         Vector4** const lpapShaderConstantVertexExternalObjectPointers = lpapShaderConstantExternalPointers;
         lpapShaderConstantExternalPointers += lpVertexShaderConstantsExternalObject->GetNumConstantInstances();
         Vector4** const lpapShaderConstantPixelExternalObjectPointers = lpapShaderConstantExternalPointers;
@@ -1072,10 +1158,10 @@ void DrawRenderableMeshZOnly::Interpret(DispatchCommand* lpCommand, DispatchFram
         "lpCommand->GetCommandID() == DRAWRENDERABLEMESHZONLY", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 2531);
 
     DrawRenderableMeshZOnly* lpCmd = static_cast<DrawRenderableMeshZOnly*>(lpCommand);
-    const RenderableMesh* lpMesh = reinterpret_cast<const RenderableMesh*>(lpCmd->muWords[2]);
+    const RenderableMesh* lpMesh = reinterpret_cast<const RenderableMesh*>(lpCmd->GetCustomSection()[1]);
     const MaterialAssembly* lpMaterialAssembly = lpMesh->mpMaterialAssembly;
 
-    u32 lu32TechniqueAndInstanceCount = lpCmd->muWords[1];
+    u32 lu32TechniqueAndInstanceCount = lpCmd->GetCustomSection()[0];
     u32 luTechniqueIndexRequested = lu32TechniqueAndInstanceCount & 0xFF;
     u8 lu8InstanceCount = static_cast<u8>(lu32TechniqueAndInstanceCount >> 8);
 
@@ -1105,7 +1191,7 @@ void DrawRenderableMeshZOnly::Interpret(DispatchCommand* lpCommand, DispatchFram
 
     bool lbForceVertexShaderConstants = false;
 
-    Vector4** lpapShaderConstantExternalPointers = reinterpret_cast<Vector4**>(lpCmd->muWords[3]);
+    Vector4** lpapShaderConstantExternalPointers = reinterpret_cast<Vector4**>(lpCmd->GetCustomSection()[2]);
     Vector4** lpapShaderConstantVertexExternalObjectPointers = lpapShaderConstantExternalPointers;
     lpapShaderConstantExternalPointers += lpVertexShaderConstantsExternalObject->GetNumConstantInstances();
     lpapShaderConstantExternalPointers += lpPixelShaderConstantsExternalObject->GetNumConstantInstances();
@@ -1230,40 +1316,62 @@ void ObjectToMeshJob::SharedMemoryChangeCallback(void* lpContext)
 void ObjectToMeshJob::ExecuteImplementation(ObjectToMeshJobInfo* lpData)
 {
     using namespace CgsGraphics;
-    if (lpData->miStartIndex == -1) return;
 
-    DispatchObjectContext lContext = *lpData->mpDispatchObjectContext;
-    DispatchObjectContext_JobState lState;
-    lState.luOffsetToMainMemory = 0;
-    lContext.ResetShadowing();
-    lContext.mpJobState = &lState;
-    lState.lpObjectToMeshJobInfo = lpData;
-    lState.lInputDispatchList = *lpData->mpDispatchListInput;
-    CGS_ASSERT_AT(lpData->muDispatchListOutputCount <= DispatchObjectContext_JobState::KU_MAX_OUTPUT_DISPATCH_LISTS,
-        "Try increasing KU_MAX_OUTPUT_DISPATCH_LISTS", CGS_ARTIST_FILE_DISPATCHER_COMMANDS_CPP, 3021);
-    DispatchFrame& lrOutput = lState.lDispatchFrameLocal;
-    lrOutput.ConstructWithSharedBinMemory(lpData->mpaDispatchListOutputArray,
-        lpData->muDispatchListOutputCount, reinterpret_cast<uintptr_t>(lpData->mpDispatchBinMasterAddress),
-        lpData->muSharedMemoryStartAddress, lpData->mpSharedMemoryBlockNextFreeAtomic,
-        lpData->muSharedMemoryBlockMax);
-    lrOutput.GetBin().SetMemoryCallback(&ObjectToMeshJob::SharedMemoryChangeCallback, &lState);
-    lrOutput.GetBin().HandleMemoryOverflow(1);
-
-    s32 liBlockBase = 0;
-    for (SortKeyBlock* lpBlock = lpData->mpDispatchListInput->GetFirstKeyBlock();
-         lpBlock; lpBlock = lpBlock->mpNextBlock)
+    if (lpData->miStartIndex == -1)
     {
-        lState.lInputDispatchList.SetSingleKeyBlock(lpBlock);
-        s32 liFirst = lpData->miStartIndex - liBlockBase;
-        if (liFirst < 0) liFirst = 0;
-        s32 liEnd = lpData->miEndIndex - liBlockBase;
-        if (liEnd < 0) liEnd = 0;
-        if (liEnd > static_cast<s32>(lpBlock->muKeyCount)) liEnd = static_cast<s32>(lpBlock->muKeyCount);
-        lState.lInputDispatchList.DispatchAllObjectToMesh(lpData->mpDispatchInterpreter,
-            &lrOutput, &lContext, liFirst, liEnd - liFirst);
-        liBlockBase += lpBlock->muKeyCount;
+        return;
     }
-    lrOutput.FlushBlockToSharedMemory();
+
+    DispatchObjectContext_JobState lJobState;
+    DispatchObjectContext lLocalDispatchContext = *lpData->mpDispatchObjectContext;
+    lLocalDispatchContext.mpJobState = &lJobState;
+    lLocalDispatchContext.ResetShadowing();
+    lJobState.lpObjectToMeshJobInfo = lpData;
+    lJobState.luOffsetToMainMemory = 0;
+
+    lJobState.TransferMemoryToLocal(&lJobState.lInputDispatchList, lpData->mpDispatchListInput, sizeof(DispatchList), 0);
+    // The PS3 build works on lJobState.laOutputDispatchListArray here; the console writes the caller's lists (0x827FF45C).
+    DispatchList* lpaLocalOutputDispatchLists = lpData->mpaDispatchListOutputArray;
+    CGS_ASSERT_AT(lpData->muDispatchListOutputCount <= DispatchObjectContext_JobState::KU_MAX_OUTPUT_DISPATCH_LISTS,
+        "Try increasing KU_MAX_OUTPUT_DISPATCH_LISTS", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 3021);
+
+    lJobState.lDispatchFrameLocal.ConstructWithSharedBinMemory(lpaLocalOutputDispatchLists, lpData->muDispatchListOutputCount,
+        reinterpret_cast<uintptr_t>(lpData->mpDispatchBinMasterAddress), lpData->muSharedMemoryStartAddress,
+        lpData->mpSharedMemoryBlockNextFreeAtomic, lpData->muSharedMemoryBlockMax);
+    lJobState.lDispatchFrameLocal.GetBin().SetMemoryCallback(&ObjectToMeshJob::SharedMemoryChangeCallback, &lJobState);
+    lJobState.lDispatchFrameLocal.GetBin().Reserve(1);
+
+    SortKeyBlock* lpCurrentKeyBlock;
+    s32 liCurrentBaseIndex = 0;
+    for (lpCurrentKeyBlock = lJobState.lInputDispatchList.GetFirstKeyBlock(); lpCurrentKeyBlock != 0;
+         lpCurrentKeyBlock = lpCurrentKeyBlock->mpNextBlock)
+    {
+        lJobState.lInputDispatchList.SetSingleKeyBlock(lpCurrentKeyBlock);
+        s32 liLocalStartIndex = lpData->miStartIndex - liCurrentBaseIndex;
+        s32 liLocalEndIndex = lpData->miEndIndex - liCurrentBaseIndex;
+        liLocalStartIndex = rw::core::stdc::Max(liLocalStartIndex, 0);
+        liLocalEndIndex = rw::core::stdc::Max(liLocalEndIndex, 0);
+        liLocalEndIndex = rw::core::stdc::Min(liLocalEndIndex, static_cast<s32>(lpCurrentKeyBlock->muKeyCount));
+        lJobState.lInputDispatchList.DispatchAllObjectToMesh(lpData->mpDispatchInterpreter, &lJobState.lDispatchFrameLocal,
+            &lLocalDispatchContext, liLocalStartIndex, liLocalEndIndex - liLocalStartIndex);
+        liCurrentBaseIndex += lpCurrentKeyBlock->muKeyCount;
+    }
+
+    lJobState.lDispatchFrameLocal.FlushBlockToSharedMemory();
+    if (lpaLocalOutputDispatchLists != lpData->mpaDispatchListOutputArray)
+    {
+        CGS_ASSERT_AT(uintptr_t(lpData->mpaDispatchListOutputArray) % 128 == 0,
+            "uintptr_t(lpData->mpaDispatchListOutputArray) % 128 == 0", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 3089);
+        CGS_ASSERT_AT(uintptr_t(lJobState.laOutputDispatchListArray) % 128 == 0,
+            "uintptr_t(lJobState.laOutputDispatchListArray) % 128 == 0", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 3090);
+        CGS_ASSERT_AT(lpData->muDispatchListOutputCount > 0,
+            "lpData->muDispatchListOutputCount > 0", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 3091);
+        CGS_ASSERT_AT(*reinterpret_cast<u32*>(lJobState.laOutputDispatchListArray) != 0xcdcdcdcd,
+            "*reinterpret_cast<uint32_t *>(lJobState.laOutputDispatchListArray) != 0xcdcdcdcd",
+            CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 3093);
+        lJobState.TransferLocalToMemoryAligned(lpData->mpaDispatchListOutputArray, lJobState.laOutputDispatchListArray,
+            lpData->muDispatchListOutputCount * sizeof(DispatchList));
+    }
 }
 
 #undef CGS_ARTIST_FILE_DISPATCHER_COMMANDS_CPP
