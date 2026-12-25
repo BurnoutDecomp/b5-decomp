@@ -22,6 +22,8 @@
 #define APT_EXPORT __declspec(dllexport)
 
 #include "DogmaAllocator.cpp"
+// AptKey.cpp comes early: sMethod_getAnalogStickInfo (0x82AF55F0) only gets ARTIST's register order that way.
+#include "../include/Apt/AptKey.cpp"
 #include "../include/Apt/AptRenderItemAnimation.cpp"
 #include "../include/Apt/AptCharacterInst.cpp"
 #include "../include/Apt/AptCharacterTextInst.cpp"
@@ -38,7 +40,6 @@
 // AptBoolean.cpp precedes its first inlining caller: ARTIST's AptBoolean::Create 0x82AD5390 sits between the
 // AptValue members (0x82AD4A98..) and AptKey (0x82AD6318..), and the Apt callers inline it (gui r51).
 #include "../include/Apt/AptValue/AptBoolean.cpp"
-#include "../include/Apt/AptKey.cpp"
 #include "../include/Apt/AptValue/AptStringObject.cpp"
 #include "../include/Apt/AptPrototype.cpp"
 #include "../include/Apt/AptValueWithHash.cpp"
@@ -151,7 +152,6 @@
 #include "AptValueGCPoolManager.cpp"
 #include "../include/Apt/AptActionDispatch.cpp"
 #include "../include/Apt/AptDefine.cpp"
-#include "../include/Apt/AptFileSavedInputState.cpp"
 #include "../include/Apt/AptListenerSlotListCIH.cpp"
 #include "../include/Apt/AptRenderHooks.cpp"
 #include "../include/Apt/AptRenderItemButton.cpp"

@@ -72,62 +72,62 @@ struct AptCharacterTextInst : public AptCharacterInst
     APT_EXPORT void  SetMaxScroll(int nMaxScroll) { mMaxScroll = nMaxScroll; }  // @0x82AD5858
 
     // ---- const reads (straight through the render item) -----------------------
-    int  GetTextColor() const;                  // @0x82AD5840
-    uint32_t GetBackgroundColor() const;        // @0x82AD5870
-    uint32_t GetBorderColor() const;            // @0x82AD5888
-    int  GetAlignment() const;                  // @0x82AD58B8
+    APT_EXPORT int  GetTextColor() const;                  // @0x82AD5840
+    APT_EXPORT uint32_t GetBackgroundColor() const;        // @0x82AD5870
+    APT_EXPORT uint32_t GetBorderColor() const;            // @0x82AD5888
+    APT_EXPORT int  GetAlignment() const;                  // @0x82AD58B8
     APT_EXPORT int GetBoxAlignment() const { return GetTextItemConst()->GetBoxAlignment(); }      // @0x82AD58A0
     // The flags word at +0x6C, whose setters are SetStateFlags and ClearStateFlags (export 0x0E6, between GetSize and GetString).
     APT_EXPORT uint32_t GetStateFlags() const { return GetTextItemConst()->GetStateFlags(); }     // @0x82AD5940
-    int  GetScroll() const;                     // @0x82AD5860
-    AptAssetString GetZID() const;                    // @0x82AD5830 (pointer-width handle on x64; XB1-verified)
-    int  GetFontID() const;                     // @0x82AD5920
-    float GetFontSize() const;                  // @0x82AD5910
-    bool GetCreatedDynamic() const;             // @0x82AD5950
-    bool GetDrawsBackground() const;            // @0x82AD5970
-    bool GetDrawsBorder() const;                // @0x82AD5960
-    bool GetMouseWheelEnabled() const;          // @0x82AD5980
-    bool GetMultiline() const;                  // @0x82AD59A0
-    bool GetWordWrap() const;                   // @0x82AD5990
+    APT_EXPORT int  GetScroll() const;                     // @0x82AD5860
+    APT_EXPORT AptAssetString GetZID() const;                    // @0x82AD5830 (pointer-width handle on x64; XB1-verified)
+    APT_EXPORT int  GetFontID() const;                     // @0x82AD5920
+    APT_EXPORT float GetFontSize() const;                  // @0x82AD5910
+    APT_EXPORT bool GetCreatedDynamic() const;             // @0x82AD5950
+    APT_EXPORT bool GetDrawsBackground() const;            // @0x82AD5970
+    APT_EXPORT bool GetDrawsBorder() const;                // @0x82AD5960
+    APT_EXPORT bool GetMouseWheelEnabled() const;          // @0x82AD5980
+    APT_EXPORT bool GetMultiline() const;                  // @0x82AD59A0
+    APT_EXPORT bool GetWordWrap() const;                   // @0x82AD5990
 
-    const EAStringC* GetTextValueConst() const; // @0x82AD5810
-    EAStringC*       GetTextValueWritable();     // @0x82AE1DD0
-    const EAStringC* GetVarValueConst() const;  // @0x82AD5820
-    EAStringC*       GetVarValueWritable();      // @0x82AE1DF8
+    APT_EXPORT const EAStringC* GetTextValueConst() const; // @0x82AD5810
+    APT_EXPORT EAStringC*       GetTextValueWritable();     // @0x82AE1DD0
+    APT_EXPORT const EAStringC* GetVarValueConst() const;  // @0x82AD5820
+    APT_EXPORT EAStringC*       GetVarValueWritable();      // @0x82AE1DF8
 
-    const AptRect* GetBoundsConst() const;      // @0x82AD5900
-    AptRect*       GetBoundsWritable();          // @0x82AE1FA8
+    APT_EXPORT const AptRect* GetBoundsConst() const;      // @0x82AD5900
+    APT_EXPORT AptRect*       GetBoundsWritable();          // @0x82AE1FA8
 
-    AptValue* GetTextFormatConst() const;       // @0x82AD5930
-    AptValue* GetTextFormatWritable();          // @0x82AE2050
+    APT_EXPORT AptValue* GetTextFormatConst() const;       // @0x82AD5930
+    APT_EXPORT AptValue* GetTextFormatWritable();          // @0x82AE2050
 
     // ---- writes (through the writable render item) ----------------------------
-    void SetTextColor(int nColor);              // @0x82AE1E58
-    void SetBackgroundColor(int nColor);        // @0x82AE1EB8
-    void SetBorderColor(int nColor);            // @0x82AE1EF8
-    void SetAlignment(int nAlignment);          // @0x82AE1F70
-    void SetBoxAlignment(int nBoxAlignment);    // @0x82AE1F38
-    void SetScroll(int nScroll);                // @0x82AE1E88
-    void SetFontSize(float fSize);              // @0x82AE2020
-    void SetDrawsBackground(bool bDraw);        // @0x82AE2170
-    void SetDrawsBorder(bool bDraw);            // @0x82AE2130
-    void SetMouseWheelEnabled(bool bEnabled);   // @0x82AE21B0
-    void SetMultiline(bool bMultiline);         // @0x82AE2230
-    void SetWordWrap(bool bWrap);               // @0x82AE21F0
+    APT_EXPORT void SetTextColor(int nColor);              // @0x82AE1E58
+    APT_EXPORT void SetBackgroundColor(int nColor);        // @0x82AE1EB8
+    APT_EXPORT void SetBorderColor(int nColor);            // @0x82AE1EF8
+    APT_EXPORT void SetAlignment(int nAlignment);          // @0x82AE1F70
+    APT_EXPORT void SetBoxAlignment(int nBoxAlignment);    // @0x82AE1F38
+    APT_EXPORT void SetScroll(int nScroll);                // @0x82AE1E88
+    APT_EXPORT void SetFontSize(float fSize);              // @0x82AE2020
+    APT_EXPORT void SetDrawsBackground(bool bDraw);        // @0x82AE2170
+    APT_EXPORT void SetDrawsBorder(bool bDraw);            // @0x82AE2130
+    APT_EXPORT void SetMouseWheelEnabled(bool bEnabled);   // @0x82AE21B0
+    APT_EXPORT void SetMultiline(bool bMultiline);         // @0x82AE2230
+    APT_EXPORT void SetWordWrap(bool bWrap);               // @0x82AE21F0
 
-    void       SetTextValue(const EAStringC& strText);   // @0x82AE66C0
-    void       SetVarValue(const EAStringC& strVar);     // @0x82AE66F8
-    void       SetBounds(const AptRect& rBounds);        // @0x82AE1FD0
+    APT_EXPORT void       SetTextValue(const EAStringC& strText);   // @0x82AE66C0
+    APT_EXPORT void       SetVarValue(const EAStringC& strVar);     // @0x82AE66F8
+    APT_EXPORT void       SetBounds(const AptRect& rBounds);        // @0x82AE1FD0
 
     // Header-inline in the reference (AptCharacterInst.inl:1753: GetRenderItemDynamicTextWritable()->
     // SetCreatedDynamic); ARTIST expands it into createTextField (0x82B0BB64: GetRenderItemWritable, then the
     // created-dynamic bit, mFlags bit 27).
     APT_EXPORT void SetCreatedDynamic(bool bDynamic) { GetTextItemWritable()->SetCreatedDynamic(bDynamic); }
-    void SetStateFlags(uint32_t uFlags);        // @0x82AE20B0
-    void ClearStateFlags(uint32_t uFlags);      // @0x82AE2078
+    APT_EXPORT void SetStateFlags(uint32_t uFlags);        // @0x82AE20B0
+    APT_EXPORT void ClearStateFlags(uint32_t uFlags);      // @0x82AE2078
 
-    void SetTextFormat(AptValue* pTextFormat);  // @0x82AECE08
-    void SetZID(AptAssetString lpZID);                 // @0x82AE1E20
+    APT_EXPORT void SetTextFormat(AptValue* pTextFormat);  // @0x82AECE08
+    APT_EXPORT void SetZID(AptAssetString lpZID);                 // @0x82AE1E20
 
     // ---- bound-variable text resolution ---------------------------------------
     // SetText: bind/store the field text from the AS variable named by mVarValue,

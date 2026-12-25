@@ -65,27 +65,6 @@ void AptError::operator delete(void* p, size_t size)
 }
 
 // ---------------------------------------------------------------------------
-// ctor -- an Error object with an empty property hash; the two string members
-// default-construct to the shared empty string. (FLAG: no ctor body is present in
-// this TU's dossier; modelled as the obvious AptObject(AptVFT_Error, 8) base init,
-// consistent with the sibling object ctors.)
-// ---------------------------------------------------------------------------
-AptError::AptError()
-    : AptObject(AptVFT_Error, 8)
-    , mMessage("Error")
-    , mName("Error")
-{
-}
-
-// ctor @0x82AF0C50 -- the message comes by value (its reference is dropped at 0x82AF0CE4); the name is "Error" (0x820AE890).
-AptError::AptError(EAStringC strMessage)
-    : AptObject(AptVFT_Error, 8)
-    , mMessage(strMessage)
-    , mName("Error")
-{
-}
-
-// ---------------------------------------------------------------------------
 // objectMemberLookup @0x82AFD8C8
 //
 // Resolve the Error's scriptable members:

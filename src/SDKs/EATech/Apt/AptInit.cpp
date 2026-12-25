@@ -77,7 +77,7 @@
 #include "SDKs/EATech/include/Apt/AptTarget.h"                  // AptTarget (ctor) + AptChangeTargetInstance
 
 // ---- the saved-input checkpoint list (dword_8324D810; constructed here) -----
-#include "SDKs/EATech/include/Apt/AptSavedInputCheckpoints.h"   // AptFileSavedInputStateVector + gpAptSavedInputCheckpoints
+#include "SDKs/EATech/include/Apt/AptSavedInputCheckpoints.h"   // gpAptSavedInputCheckpoints
 
 // ---- the shutdown-teardown leaves AptUpdateShutdown chains through ----------
 #include "SDKs/EATech/include/Apt/AptArray.h"                   // AptArray::CleanNativeFunctions
@@ -575,7 +575,6 @@ int AptValueInitialize()
 // The per-thread current-target TLS mirror (unk_8324E814); defined in
 // AptGlobals.cpp. (Re-declared later in the AptUpdateTarget section; a
 // redundant extern is harmless and keeps the shutdown bodies self-contained.)
-extern EA::Thread::ThreadLocalStorage gAptTargetTls;   // unk_8324E814
 
 // AptUpdateZombieVector @0x82B0.. (homed in AptGC.cpp) -- reap the per-target zombie
 // vector, retiring the entries flagged this pass. Canonical void* return.
@@ -602,7 +601,7 @@ void AptCommonShutdown()
     gpAptTarget = 0;
     gpAptTargetCurrent = 0;
     gpAptTargetTLS = 0;
-    gAptTargetTls.SetValue(0);
+    SetTLSTarget(0);
 
     AptValueShutdownRemaining();
 
@@ -780,18 +779,9 @@ int AptUpdateInitialize(const AptInitParmsT* lpInitParms, char lbCreateTarget)
     // iCallStackDepth == word[9], iRegArraySize == word[12], skip-trace == byte[64]).
     gAptActionInterpreter.initialize(*lpParams);
 
-    // dword_8324D810 -- construct the saved-input checkpoint list EMPTY. The console
-    // pool-allocates 28 bytes: the AptFileSavedInputStateVector {size, cap, begin}
-    // header with begin aimed at its inline 2-element SBO buffer, each inline element
-    // seeded {&unk_82F72FF8 (the empty EAStringC sentinel), state 0}. The x64
-    // reconstruction de-SBOs the container (AptSavedInputCheckpoints.h), so the
-    // default ctor's {0, 0, null} is the same empty state -- the first insert
-    // re-allocates either way. Published into gpAptSavedInputCheckpoints, the list
-    // AptLinker::Update + the saved-input replay tick drive.
-    void* lpListMem = gpAptPseudoDataPool->Allocate(sizeof(AptFileSavedInputStateVector));   // console 28; x64 sizeof
-    gpAptSavedInputCheckpoints = lpListMem
-                                     ? new (lpListMem) AptFileSavedInputStateVector()
-                                     : 0;
+    // dword_8324D810: the saved-input checkpoints, 28 bytes from the pool, with no file.
+    void* lpListMem = gpAptPseudoDataPool->Allocate(sizeof(AptSavedInputCheckpoints));
+    gpAptSavedInputCheckpoints = lpListMem ? new (lpListMem) AptSavedInputCheckpoints() : 0;
 
     // if (a2) create + select the initial AptTarget context; else null the three
     // context globals. NB: InitializeApt calls AptUpdateInitialize with a2 == 0 (it
@@ -923,19 +913,19 @@ void AptUpdateShutdown(int bQuiet)
     {
         gpAptTarget = lpCurrent;                       // off_8324E574 (console re-store)
         AptTarget* lpPrevTarget = lpCurrent;           // r27 -- gpAptTarget restore value
-        gAptTargetTls.SetValue(lpCurrent);
+        SetTLSTarget(lpCurrent);
         AptTarget* lpPrevTLS = gpAptTargetTLS;         // r26 -- gpAptTargetTLS restore value (== lpCurrent)
         gpAptTargetTLS = lpCurrent;                    // off_8324E578 = off_8324E570
-        gAptTargetTls.SetValue(lpCurrent);
+        SetTLSTarget(lpCurrent);
 
         AptAnimationTarget* lpAnim = lpCurrent->mpAnimationTarget;   // *(off_8324E570 + 0x18)
         lpAnim->PreDestroy();                          // release the director's owned state
         lpAnim->CleanRemList();                        // drain the shared delayed-release list
 
         gpAptTargetTLS = lpPrevTLS;                    // off_8324E578 = r26 (restore)
-        gAptTargetTls.SetValue(lpPrevTLS);
+        SetTLSTarget(lpPrevTLS);
         gpAptTarget = lpPrevTarget;                    // off_8324E574 = r27 (restore)
-        gAptTargetTls.SetValue(lpPrevTarget);
+        SetTLSTarget(lpPrevTarget);
     }
 
     // The AS value-singleton teardown (mirror of AptValueInitialize).
@@ -945,15 +935,12 @@ void AptUpdateShutdown(int bQuiet)
     // AptGC::CleanAll below).
     AptUpdateZombieVector(true);
 
-    // Free the saved-input checkpoint list (dword_8324D810). StringAsVec @0x82AF83F8 is
-    // the AptFileSavedInputStateVector destructor -- Clear() releases the elements + the
-    // heap backing -- then the header block goes back to the pool (console 28 bytes;
-    // x64 sizeof).
-    AptFileSavedInputStateVector* lpList = gpAptSavedInputCheckpoints;   // v10 = dword_8324D810
+    // Destroy the saved-input checkpoints (dword_8324D810; the container's destructor 0x82AF83F8) and give the 28 bytes back.
+    AptSavedInputCheckpoints* lpList = gpAptSavedInputCheckpoints;
     if (lpList != 0)
     {
-        lpList->Clear();                                                                 // StringAsVec(v10)
-        gpAptPseudoDataPool->Deallocate(lpList, sizeof(AptFileSavedInputStateVector));   // Deallocate(pool, v10, 28)
+        lpList->~AptSavedInputCheckpoints();
+        gpAptPseudoDataPool->Deallocate(lpList, sizeof(AptSavedInputCheckpoints));
     }
     gpAptSavedInputCheckpoints = 0;   // dword_8324D810 = 0
 
@@ -1004,7 +991,6 @@ void AptUpdateShutdown(int bQuiet)
 
 // The per-thread current-target TLS mirror (unk_8324E814). Defined in
 // AptGlobals.cpp; AptTarget.cpp publishes into the same slot.
-extern EA::Thread::ThreadLocalStorage gAptTargetTls;
 
 // AptUpdateTarget @0x82B0DE80 (the context swap around the per-frame AptUpdate
 // @0x82B0DB68) is homed in AptUpdate.cpp with the frame pacer; the duplicate body

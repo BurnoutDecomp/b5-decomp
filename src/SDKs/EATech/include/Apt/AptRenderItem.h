@@ -125,7 +125,7 @@ struct AptRenderItem
     // ---- visual state -----------------------------------------------------
     const AptMatrix* GetPositionMatrixConst() const;      // @0x7DFB60
     const AptCXForm* GetColorMatrixConst() const;         // @0x7DFB80
-    const AptMatrix* GetMaskPositionMatrixConst() const;  // @0x7DEE0C
+    APT_EXPORT const AptMatrix* GetMaskPositionMatrixConst() const;  // @0x7DEE0C
     AptMatrix* GetPositionMatrixWritable();               // @0x7F1578
     AptCXForm* GetColorMatrixWritable();                  // @0x7FDF68
 
@@ -152,12 +152,12 @@ struct AptRenderItem
     void SetIsVisible(bool bVisible);   // void: ARTIST leaves r3 as PropagateTreeIsVisible returned it
     bool GetIsHiddenByTree() const;
 
-    bool GetIsVisible() const;      // @0x7DEE68
-    bool GetIsMask() const;         // @0x7DEE20
-    bool GetHasMask() const;        // @0x7DEE34
+    APT_EXPORT bool GetIsVisible() const;      // @0x7DEE68
+    APT_EXPORT bool GetIsMask() const;         // @0x7DEE20
+    APT_EXPORT bool GetHasMask() const;        // @0x7DEE34
     void SetCreatedDynamic(bool bDynamic) { mbCreatedDynamic = bDynamic ? 1u : 0u; }
     bool GetCreatedDynamic() const { return mbCreatedDynamic != 0; }   // bit 27 of the flag word (ARTIST 0x82AD5958)
-    AptRenderItem* GetMask() const; // @0x7DEE2C
+    APT_EXPORT AptRenderItem* GetMask() const; // @0x7DEE2C
 
     // SetHasMask @0x82ADB388 -- set the has-mask flag (x64 bit 2) + (un)bind the mask
     // render item (ref-counted; propagates visibility). Returns the previous mask
@@ -167,12 +167,12 @@ struct AptRenderItem
     // Returns this (X360 r3).
     void SetIsMask(bool bIsMask, const AptMatrix* pMaskMatrix);
 
-    const AptCharacter* GetCharacterConst() const;        // @0x7DEE04
-    AptCharacter*       GetCharacterWritable() const;     // @0x7DEE90
+    APT_EXPORT const AptCharacter* GetCharacterConst() const;        // @0x7DEE04
+    APT_EXPORT AptCharacter*       GetCharacterWritable() const;     // @0x7DEE90
     void                SetCharacter(AptCharacter* pCharacter);  // @0x82AE07D0
 
-    int GetCreatedOnTick() const;   // @0x7DEE84
-    int GetRefCount() const;        // @0x7DEE78
+    APT_EXPORT int GetCreatedOnTick() const;   // @0x7DEE84
+    APT_EXPORT int GetRefCount() const;        // @0x7DEE78
 
     // ---- reference count (atomic) ----------------------------------------
     void AddReference() const
@@ -182,9 +182,9 @@ struct AptRenderItem
     void ReleaseReference() const;  // @0x7DFA98 (deletes at zero)
 
     // ---- render-tree-manager links (getters) -----------------------------
-    AptRenderItem* Manager_GetFirstChild() const;   // @0x7DEED0
-    AptRenderItem* Manager_GetNextSibling() const;  // @0x7DEEC8
-    AptRenderItem* Manager_GetNextRevision() const; // @0x7DEED8
+    APT_EXPORT AptRenderItem* Manager_GetFirstChild() const;   // @0x7DEED0
+    APT_EXPORT AptRenderItem* Manager_GetNextSibling() const;  // @0x7DEEC8
+    APT_EXPORT AptRenderItem* Manager_GetNextRevision() const; // @0x7DEED8
 
     // ---- render-tree-manager double-buffering (the facade uses these) -----
     // Factory: allocate the right render-item subtype for a character. @0x814094
@@ -225,8 +225,8 @@ struct AptRenderItem
     // True when this item is already the writable revision for nTick (its
     // creation tick matches, or it is flagged the current/highest revision). @0x7DEF54
     APT_EXPORT bool IsWritableForThisTick(int nTick) const { return nTick == mCreatedOnTick || (mFlags & 0x02000000u) == 0x02000000u; }
-    bool Manager_IsDeletionMark() const;            // @0x7DEEBC (x64 mFlags bit 3)
-    void Manager_SetNextRevision(AptRenderItem* pNext);   // @0x7DEF00
+    APT_EXPORT bool Manager_IsDeletionMark() const;            // @0x7DEEBC (x64 mFlags bit 3)
+    APT_EXPORT void Manager_SetNextRevision(AptRenderItem* pNext);   // @0x7DEF00
     void Manager_SetDeletionMark(bool bMark);             // @0x82ADB138 (full link-release form)
 
     // Manager_GetMask @0x82AD4F48 -- the mask render item (manager-side accessor).
@@ -236,7 +236,7 @@ struct AptRenderItem
     APT_EXPORT bool IsHighestRevisionItem() const { return mpManagerNextRevision == 0; }
     // IsRenderableForThisTick @0x82AD4FC8 -- drawable on nTick: aged in (created on or
     // before nTick) AND the committed (non-writable) revision (x64 mFlags bit 6 clear).
-    bool IsRenderableForThisTick(int nTick) const;
+    APT_EXPORT bool IsRenderableForThisTick(int nTick) const;
 };
 
 // The render-traversal helpers the character subtypes call from Render -- push

@@ -57,14 +57,11 @@ struct AptError : public AptObject
     static void* operator new(size_t size);
     static void  operator delete(void* p, size_t size);
 
-    // Construct an Error object. The two string members default-construct to the
-    // shared empty string. FLAG: no ctor body is present in this TU's dossier (the
-    // ctor is reached only indirectly -- AptActionInterpreter::_createObject calls
-    // operator new); modelled as the obvious AptObject(AptVFT_Error, ...) base init
-    // with empty members, consistent with the sibling object ctors.
-    AptError();
+    // Both constructors are the class's own: ARTIST names every Error from one pooled "Error" (0x820AE890), the form a
+    // literal of a header function takes, where the library's source files give each literal its own copy. @0x82AF0B78
+    AptError() : AptObject(AptVFT_Error, 8), mMessage("Error"), mName("Error") {}
     // @0x82AF0C50: the message form (`new Error(message)`): stores the message and names the object "Error".
-    explicit AptError(EAStringC strMessage);
+    explicit AptError(EAStringC strMessage) : AptObject(AptVFT_Error, 8), mMessage(strMessage), mName("Error") {}   // @0x82AF0C50
 
     // dtor @0x82AF0DD0 -- releases mName then mMessage (the two EAStringC member
     // destructors) and chains to ~AptObject. With RAII members + the AptObject base

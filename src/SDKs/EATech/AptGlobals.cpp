@@ -299,7 +299,6 @@ uint32_t gAptKeyLastEvent        = 0;   // dword_8324E7A8
 // 15. Pointer / thread-id / mutex scalars (void* and typed).  Null / 0.
 //     gAptRenderThreadId is EA::Thread::ThreadId == typedef void* (same symbol).
 // ===========================================================================
-AptCIH**  gAptMaskAncestorScratch = 0;   // mask-ancestor scratch array
 AptTarget* gpCurrentAptTarget     = 0;   // off_8324E574
 
 // (gAptActionInterpreterVM retired 2026-07-01: dword_8324E760 IS the gAptActionInterpreter

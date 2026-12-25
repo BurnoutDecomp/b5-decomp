@@ -16,6 +16,7 @@
 // ===========================================================================
 
 #include <cstddef>   // size_t
+#include "SDKs/EATech/include/Apt/AptExport.h"
 #include "types.hpp"
 
 #include "SDKs/EATech/include/Apt/AptValueWithHash.h"
@@ -109,8 +110,8 @@ public:
     // ---- prototype thunks (delegate to the property hash) -------------------
     // AptObject homes its own out-of-line Set__Proto__ @0x82ADC150 / SetPrototype
     // @0x82ADC158 (each a tail-call into the matching AptNativeHash setter).
-    void Set__Proto__(AptValue* pValue);   // @0x82ADC150
-    void SetPrototype(AptValue* pValue);   // @0x82ADC158
+    APT_EXPORT void Set__Proto__(AptValue* pValue);   // @0x82ADC150
+    APT_EXPORT void SetPrototype(AptValue* pValue);   // @0x82ADC158
 
     // The Object.registerClass NATIVE @0x82AF6A38 (gpObjRegistrationFunc wraps it).
     // registerClass(exportName, class) fills the export-name -> AS-class registry

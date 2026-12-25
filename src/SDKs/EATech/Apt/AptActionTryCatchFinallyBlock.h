@@ -26,6 +26,7 @@
 // ===========================================================================
 
 #include <cstddef>   // offsetof (_AssertLayout)
+#include "SDKs/EATech/include/Apt/AptExport.h"
 
 #include "types.hpp"
 
@@ -47,15 +48,15 @@ struct AptAction_TryCatchFinallyBlock
     }
 
     // The try block starts immediately after the (x64) 0x18-byte header.
-    const u8* getTryBlockBase() const;
+    APT_EXPORT const u8* getTryBlockBase() const;
 
     // The catch block follows the try block: this + muTryCodeSize + 0x18.
-    const u8* getCatchBlockBase() const;
+    APT_EXPORT const u8* getCatchBlockBase() const;
 
     // The finally block follows try+catch: this + muTryCodeSize + muCatchCodeSize + 0x18.
-    const u8* getFinallyBlockBase() const;
+    APT_EXPORT const u8* getFinallyBlockBase() const;
 
-    int hasCatchBlock() const;              // bit0 of muFlags
-    int hasFinallyBlock() const;            // bit1 of muFlags
-    int putCaughtObjectInRegister() const;  // bit2 of muFlags
+    APT_EXPORT int hasCatchBlock() const;              // bit0 of muFlags
+    APT_EXPORT int hasFinallyBlock() const;            // bit1 of muFlags
+    APT_EXPORT int putCaughtObjectInRegister() const;  // bit2 of muFlags
 };

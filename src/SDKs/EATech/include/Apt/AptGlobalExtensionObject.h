@@ -57,6 +57,6 @@ struct AptGlobalExtensionObject : public AptObject
 
     // Register / unregister a native extension member by name. Thin forwarders
     // to the inherited property hash (mHash). @0x82AF5488 / @0x82AECD20.
-    void Set(const EAStringC& key, AptValue* pValue);   // @0x82AF5488
-    void UnSet(const EAStringC& key);                   // @0x82AECD20
+    APT_EXPORT void Set(const EAStringC& key, AptValue* pValue);   // @0x82AF5488
+    APT_EXPORT void UnSet(const EAStringC& key);                   // @0x82AECD20
 };

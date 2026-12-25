@@ -25,6 +25,27 @@
 
 #include <cstring>   // memmove (RemoveAt tail shift)
 
+// Pop @ 0x82ADB9E8. Release the top value of a stack that holds one.
+void AptValueVector::Pop()
+{
+    if (mnTop > 0)
+    {
+        mppItems[mnTop - 1]->Release();
+        --mnTop;
+    }
+}
+
+// Pop @ 0x82ADBA48. Release the top nCount values of a stack that holds them.
+void AptValueVector::Pop(int32_t nCount)
+{
+    if (mnTop >= nCount)
+    {
+        for (int32_t i = 1; i <= nCount; ++i)
+            mppItems[mnTop - i]->Release();
+        mnTop -= nCount;
+    }
+}
+
 // PopAndPush @ 0x82ADBAB8. The replacement can already be in the stack.
 void AptValueVector::PopAndPush(int32_t nCount, AptValue* pValue)
 {

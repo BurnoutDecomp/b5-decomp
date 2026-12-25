@@ -435,8 +435,6 @@ namespace BrnGui
     // ---------------------------------------------------------------------------------------
     void ShowtimeInstantResultsState::SetupTotalling()
     {
-        miBankingDollarTotal = mResults.miBaseScore;
-
         // fmuls / fctiwz: the truncation to int happens BEFORE the x100, not after.
         miDistanceDollars =
             100 * static_cast<s32>(mResults.mfDistanceTravelled * KF_METRES_TO_YARDS);
@@ -444,6 +442,8 @@ namespace BrnGui
         miScoreMultiplierDollars =
             (mResults.miBaseScore + miDistanceDollars) * (mResults.miScoreMultiplier - 1);
 
+        // The PS3 line table puts the three running totals together, after both amounts (cpp:552..554).
+        miBankingDollarTotal     = mResults.miBaseScore;
         miBankingDistanceDollars = miDistanceDollars;
         miBankingScoreMultiplier = miScoreMultiplierDollars;
 

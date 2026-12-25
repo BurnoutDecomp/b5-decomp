@@ -29,6 +29,7 @@
 // ===========================================================================
 
 #include <cstddef>   // size_t
+#include "SDKs/EATech/include/Apt/AptExport.h"
 #include "types.hpp"
 
 #include "SDKs/EATech/include/Apt/AptValue/AptValue.h"   // AptValueGC base, AptValue, AptNativeString
@@ -103,13 +104,13 @@ public:
     // Allocate a fresh generic AS Object (value type AptVFT_Object) from the GC pool.
     // X360 CreateNewAptObject @0x82AF07E0 (inlines AptObject::operator new(32) +
     // AptValueWithHash(AptVFT_Object,8) + the AptObject vtable). Null on exhaustion.
-    static AptObject* CreateNewAptObject();
+    APT_EXPORT static AptObject* CreateNewAptObject();
     // @0x82AF0850: the same object with the caller's hash capacity (r3, handed to AptValueWithHash as r5).
-    static AptObject* CreateNewAptObject(int nHashSize);
+    APT_EXPORT static AptObject* CreateNewAptObject(int nHashSize);
 
     // Allocate a fresh AS native-function value wrapping pAptExtFnc from the GC pool.
     // X360 CreateNewAptFunction @0x82AF08D0. Null on exhaustion.
-    static AptNativeFunction* CreateNewAptFunction(AptExtFunctionPtr pAptExtFnc);
+    APT_EXPORT static AptNativeFunction* CreateNewAptFunction(AptExtFunctionPtr pAptExtFnc);
 
     // Add a native function member named pName to this extension's member hash.
     // X360 SetFunction @0x82AF7288 (build a scoped EAStringC key, Set it on the hash).
@@ -118,14 +119,14 @@ public:
 protected:
     // Look the named ActionScript variable up on / store it onto the bound apt
     // context value. Static helpers in the reference (the context is passed explicitly).
-    static AptValue* GetVariable(AptValue* pContext, const AptNativeString* const pVariable);
-    static bool      SetVariable(AptValue* pContext, const AptNativeString* const pName,
+    APT_EXPORT static AptValue* GetVariable(AptValue* pContext, const AptNativeString* const pVariable);
+    APT_EXPORT static bool      SetVariable(AptValue* pContext, const AptNativeString* const pName,
                                  AptValue* const pValue);
 
     // The apt native-method argument fetch -- a native sMethod_* reads its i-th
     // ActionScript call argument off the apt interpreter operand stack via this
     // helper (X360 AptExtObject::GetParam @0x82ADC270, HOMED in AptExtObject.cpp).
-    static AptValue* GetParam(int iIndex);
+    APT_EXPORT static AptValue* GetParam(int iIndex);
 
 private:
     AptNativeHash* mpNativeHash;   // native member hash table

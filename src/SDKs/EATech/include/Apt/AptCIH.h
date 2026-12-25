@@ -131,7 +131,7 @@ struct AptCIH : public AptValueGC
 
     // ---- name -------------------------------------------------------------
     APT_EXPORT const EAStringC& GetInstanceName() const { return mInstanceName; }   // @0x7DF0A8
-    void SetInstanceName(const EAStringC& strName) { mInstanceName = strName; }  // @0x7F56B4
+    APT_EXPORT void SetInstanceName(const EAStringC& strName) { mInstanceName = strName; }  // @0x7F56B4
 
     // CIHNone resolves to level zero. Other handles follow their display-list
     // parents to the nearest animation or level instance.
@@ -145,14 +145,14 @@ struct AptCIH : public AptValueGC
     APT_EXPORT int32_t GetDepth() const { return mpCharacterInst->GetDepth(); }
 
     // ---- delegated mask / property reads (through the char inst) -----------
-    AptNativeHash* GetNativeHash() const;   // @0x82AD5B28 (char inst's property hash)
+    APT_EXPORT AptNativeHash* GetNativeHash() const;   // @0x82AD5B28 (char inst's property hash)
     // The console CIH vtable's slot-2 override IS GetNativeHash (@0x82AD5B28): a
     // CIH's "native hash" is its char inst's property hash. The missing override
     // made HasEventMember/findChild/objectMember* see a null hash on every placed
     // clip (no proto chain, no onLoad detection). x64 FIX 2026-07-05.
     virtual AptNativeHash* GetNativeHashVirtual() { return GetNativeHash(); }
-    bool IsMask() const;                    // @0x82AD5BA0 (render item's mask flag)
-    bool HasMask() const;                   // @0x82AD5BB8 (render item's has-mask flag)
+    APT_EXPORT bool IsMask() const;                    // @0x82AD5BA0 (render item's mask flag)
+    APT_EXPORT bool HasMask() const;                   // @0x82AD5BB8 (render item's has-mask flag)
 
     // ---- native-hash (per-instance AS property table) ops -----------------
     // ContainsNativeHashVirtual @0x82AD74B8 -- AptValue vtbl[3] override: does this
@@ -165,7 +165,7 @@ struct AptCIH : public AptValueGC
     // HasMouseEvent @0x82AE2268 -- true if this node responds to any mouse event:
     // either its sprite-base clip-event flags carry a mouse bit, or an AS mouse
     // handler is registered in its __proto__ chain. Body in AptCIHBehaviour.cpp.
-    int HasMouseEvent();
+    APT_EXPORT int HasMouseEvent();
     // ForceCleanNativeHash @0x82AF2338 -- force-destroy the char inst's per-instance
     // property hash and null its slot (called by AptLinker::Update).
     void ForceCleanNativeHash();
@@ -186,7 +186,7 @@ struct AptCIH : public AptValueGC
 
     // GetAnimationInst @0x82B7B358 -- mpCharacterInst narrowed to the animation
     // subtype (caller has already confirmed IsAnimationInst, type tag 9).
-    AptCharacterAnimationInst* GetAnimationInst() const;
+    APT_EXPORT AptCharacterAnimationInst* GetAnimationInst() const;
 
     // SetCharacterInst @0x82B00548 -- swap this node's character instance. A null
     // pCharacterInst is replaced by a freshly built "none" instance. When the new
@@ -206,11 +206,11 @@ struct AptCIH : public AptValueGC
     // Each tests mpCharacterInst's type tag (AptCharacterInst::GetTypeTag); IsNone
     // tests this value's own AptValue vtable index (AptCIHNone == 37). Bodies in
     // AptCIH.cpp (need the full AptCharacterInst type).
-    bool IsShapeInst() const;          // @0x82AD5A30  type 1
-    bool IsDynamicTextInst() const;    // @0x82AD5A50  type 2
+    APT_EXPORT bool IsShapeInst() const;          // @0x82AD5A30  type 1
+    APT_EXPORT bool IsDynamicTextInst() const;    // @0x82AD5A50  type 2
     APT_EXPORT bool IsStaticTextInst() const { return mpCharacterInst->GetTypeTag() == 10; }  // @0x82AD5A70  type 10
-    bool IsButtonInst() const;         // @0x82AD5A10  type 4
-    bool IsSpriteInst() const;         // @0x82AD59B0  type 5 or 16
+    APT_EXPORT bool IsButtonInst() const;         // @0x82AD5A10  type 4
+    APT_EXPORT bool IsSpriteInst() const;         // @0x82AD59B0  type 5 or 16
     APT_EXPORT bool IsSpriteInstBase() const
     {
         return mpCharacterInst->IsSpriteInstBase();
@@ -223,11 +223,11 @@ struct AptCIH : public AptValueGC
             return GetSpriteInstBase()->mDisplayList.AsState();
         return 0;
     }
-    bool IsMorphInst() const;          // @0x82AD5A90  type 8
-    bool IsAnimationInst() const;      // @0x82AD5AB0  type 9
-    bool IsLevelInst() const;          // @0x82AD5AD0  type 15
-    bool IsCustomControlInst() const;  // @0x82AD5B08  type 16
-    bool IsNone() const;               // @0x82AD5AF0  AptValue vtable index 37 (AptCIHNone)
+    APT_EXPORT bool IsMorphInst() const;          // @0x82AD5A90  type 8
+    APT_EXPORT bool IsAnimationInst() const;      // @0x82AD5AB0  type 9
+    APT_EXPORT bool IsLevelInst() const;          // @0x82AD5AD0  type 15
+    APT_EXPORT bool IsCustomControlInst() const;  // @0x82AD5B08  type 16
+    APT_EXPORT bool IsNone() const;               // @0x82AD5AF0  AptValue vtable index 37 (AptCIHNone)
 
     // ---- display-list links -----------------------------------------------
     APT_EXPORT AptCIH* GetDisplayListPrevious() const { return mpDisplayListPrevious; }  // @0x7DF184
@@ -290,12 +290,12 @@ struct AptCIH : public AptValueGC
     static AptValue* _gotoAndX(AptValue* pThis, int nParams, int bPlay);   // @0x82B0D2F0
 
     // ---- packed state / flags (mFlagsA bit-fields) -----------------------
-    uint32_t GetCIHState() const;       void SetCIHState(uint32_t eState);    // @0x7DF12C/0x7DF110
-    int32_t GetZombieCount() const;
+    APT_EXPORT uint32_t GetCIHState() const;       APT_EXPORT void SetCIHState(uint32_t eState);    // @0x7DF12C/0x7DF110
+    APT_EXPORT int32_t GetZombieCount() const;
     APT_EXPORT void IncZombieCount() { ++mInstanceFlags.mnZombieCount; }
     void DecZombieCount();
-    bool     IsInCtor() const;          void SetInCtor(uint32_t b);           // @0x7DF0E8/0x7DF0F4
-    int      GetCreatedOnFrame() const; void SetCreatedOnFrame(int nFrame);   // @0x7DF1D4/0x7DF1E4
+    APT_EXPORT bool     IsInCtor() const;          APT_EXPORT void SetInCtor(uint32_t b);           // @0x7DF0E8/0x7DF0F4
+    APT_EXPORT int      GetCreatedOnFrame() const; APT_EXPORT void SetCreatedOnFrame(int nFrame);   // @0x7DF1D4/0x7DF1E4
 
     // ActionScript-changed flag, ARTIST @0x82AD50E8/0x82AD50C8.
     APT_EXPORT bool GetASChanged() const  { return mInstanceFlags.mbASChanged; }
@@ -321,15 +321,15 @@ struct AptCIH : public AptValueGC
     // ---- behavioural batch 2: delegated transform / flag / native-hash ops -
     // All forward through the char inst's (writable) render item or its property
     // hash; bodies in AptCIHBehaviour.cpp, verified against the X360 asm.
-    const AptMatrix* GetPositionMatrixConst() const;   // @0x82ADC2F0
+    APT_EXPORT const AptMatrix* GetPositionMatrixConst() const;   // @0x82ADC2F0
     // Reference AptCIH::MultParentMatrix (AptCIH.cpp:7469): accumulate every ancestor's position matrix into cur,
     // starting at pCur. ARTIST holds no standalone copy: it is expanded in each caller.
     void MultParentMatrix(const AptCIH* pCur, AptMatrix& cur) const;
-    const AptCXForm* GetColorMatrixConst() const;      // @0x82ADC318
-    AptMatrix*       GetPositionMatrixWritable();       // @0x82AE6730 (lazy-alloc)
-    AptCXForm*       GetColorMatrixWritable();          // @0x82AE6758 (lazy-alloc)
-    AptRenderItem*   SetDepth(int16_t nDepth);          // @0x82AE2300
-    bool             GetIsPlaying() const;              // @0x82AD5C00 (movie-clip play-head bit)
+    APT_EXPORT const AptCXForm* GetColorMatrixConst() const;      // @0x82ADC318
+    APT_EXPORT AptMatrix*       GetPositionMatrixWritable();       // @0x82AE6730 (lazy-alloc)
+    APT_EXPORT AptCXForm*       GetColorMatrixWritable();          // @0x82AE6758 (lazy-alloc)
+    APT_EXPORT AptRenderItem*   SetDepth(int16_t nDepth);          // @0x82AE2300
+    APT_EXPORT bool             GetIsPlaying() const;              // @0x82AD5C00 (movie-clip play-head bit)
     void SetIsPlaying(bool bPlaying)
     {
         AptCharacterSpriteInstBase* const pSpriteInst =
@@ -338,10 +338,10 @@ struct AptCIH : public AptValueGC
         if (bPlaying == true)
             SetDirtyState(bPlaying, true);
     }
-    void             SetEventHandler(int nEventMask);   // @0x82AD5B48 (OR into the hash event mask)
-    void             RemoveEventHandler(int32_t nMask); // @0x82AD5B70 (clear hash event bits)
-    void             SetHasMask(bool bHasMask, AptRenderItem* pMask);  // @0x82AE22B8
-    void             SetIsInserted();                   // @0x82AECE40 (render-tree insert notify)
+    APT_EXPORT void             SetEventHandler(int nEventMask);   // @0x82AD5B48 (OR into the hash event mask)
+    APT_EXPORT void             RemoveEventHandler(int32_t nMask); // @0x82AD5B70 (clear hash event bits)
+    APT_EXPORT void             SetHasMask(bool bHasMask, AptRenderItem* pMask);  // @0x82AE22B8
+    APT_EXPORT void             SetIsInserted();                   // @0x82AECE40 (render-tree insert notify)
 
     // ---- GC-value pool allocation (AptCIH is an AptValueGC) ---------------
     // operator new @0x82AE5B90 / delete @0x82AE72E8 -- allocate/free from the GC
@@ -425,7 +425,7 @@ struct AptCIH : public AptValueGC
     // SetIsMask @0x82AECE58 -- set/clear this node's render-item mask flag (with an
     // optional mask position matrix) via the writable render item, then propagate the
     // generalized-process dirty state.
-    void SetIsMask(bool bIsMask, const AptMatrix* pMaskMatrix);   // @0x82AECE58
+    APT_EXPORT void SetIsMask(bool bIsMask, const AptMatrix* pMaskMatrix);   // @0x82AECE58
 
     void GetBoundingRect(AptRect* pRect) const;   // ARTIST 0x82AE2C58
 

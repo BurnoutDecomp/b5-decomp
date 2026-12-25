@@ -57,7 +57,7 @@ public:
     // supplies the body, and ARTIST inlines it into every derived destructor (0x82AF00D0, 0x82AF51F0).
 
     // ---- property access (non-virtual; delegate to the hash) --------------
-    void      Set(const EAStringC& key, AptValue* pValue) { mHash.Set(key, pValue); } // @0x8042A0
+    APT_EXPORT void      Set(const EAStringC& key, AptValue* pValue) { mHash.Set(key, pValue); } // @0x8042A0
     APT_EXPORT AptValue* Lookup(const EAStringC& key) const { return mHash.Lookup(key); }        // @0x7F9A68
 
     AptValue* Get__Proto__() const { return mHash.Get__Proto__(); }

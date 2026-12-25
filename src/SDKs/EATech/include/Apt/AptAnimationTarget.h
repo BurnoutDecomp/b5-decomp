@@ -209,11 +209,11 @@ struct AptAnimationTarget
     // ---- deferred-action queue thunks (each tail-jumps into mpActionQueue) ------
     // The four X360 one-liners at 0x82ADC608..0x82ADC620 load mpActionQueue (+0x0C)
     // and tail-call the matching AptActionQueueC enqueue method on it.
-    void AddActionBack  (AptActionBlock* pActionBlock, AptCIH* pCIH, s32 iContext);   // @0x82ADC608
-    void AddActionFront (AptActionBlock* pActionBlock, AptCIH* pCIH, s32 iContext);   // @0x82ADC610
-    void AddFunctionBack (AptCIH* pContext, AptValue* pFuncDef,
+    APT_EXPORT void AddActionBack  (AptActionBlock* pActionBlock, AptCIH* pCIH, s32 iContext);   // @0x82ADC608
+    APT_EXPORT void AddActionFront (AptActionBlock* pActionBlock, AptCIH* pCIH, s32 iContext);   // @0x82ADC610
+    APT_EXPORT void AddFunctionBack (AptCIH* pContext, AptValue* pFuncDef,
                                s32 nParams, s32 iInput);                  // @0x82ADC618
-    void AddFunctionFront(AptCIH* pContext, AptValue* pFuncDef,
+    APT_EXPORT void AddFunctionFront(AptCIH* pContext, AptValue* pFuncDef,
                                s32 nParams, s32 iInput);                  // @0x82ADC620
 
     // ---- analog-stick input (bodies in AptAnimationTarget.cpp) -----------------
@@ -275,12 +275,12 @@ struct AptAnimationTarget
     // ---- class-static data layer (shared tables; bodies in AptAnimationTarget.cpp) ----
     static void  SetupStaticData(const AptInitParmsT& rParms);  // @0x82AE41F0
     static void  CleanupStaticData();                     // @0x82AE42A8
-    static int   GetXMousePos();                          // @0x82AD5F98
-    static int   GetYMousePos();                          // @0x82AD5FA8
-    static int   GetMaxNewMovieClips();                   // @0x82AD5E90
-    static void* GetNewInsts();                           // @0x82AD5EA0
-    static int   GetNewInstSize();                        // @0x82AD5EB0
-    static int   DecNewInstSize();                        // @0x82AD5EC0 (post-increments)
+    APT_EXPORT static int   GetXMousePos();                          // @0x82AD5F98
+    APT_EXPORT static int   GetYMousePos();                          // @0x82AD5FA8
+    APT_EXPORT static int   GetMaxNewMovieClips();                   // @0x82AD5E90
+    APT_EXPORT static void* GetNewInsts();                           // @0x82AD5EA0
+    APT_EXPORT static int   GetNewInstSize();                        // @0x82AD5EB0
+    APT_EXPORT static int   DecNewInstSize();                        // @0x82AD5EC0 (post-increments)
 
     // PushNewInst -- the guarded form of the two console new-instance stores
     // (`v64 = 4 * dword_8324E548++; *(off_8324E544 + v64) = node;` inlined in
@@ -289,15 +289,16 @@ struct AptAnimationTarget
     // pairs with TickNewInsts' Release). See the body for why the capacity test the
     // console omits here is REQUIRED on the host.
     static bool  PushNewInst(void* pNode);
-    static void* GetDelayedReleaseList();                 // @0x82AD5ED8
-    static int   GetDelayedReleaseListSize();             // @0x82AD5EE8
+    APT_EXPORT static void* GetDelayedReleaseList();                 // @0x82AD5ED8
+    APT_EXPORT static int   GetDelayedReleaseListSize();             // @0x82AD5EE8
+    APT_EXPORT static AptCIH** GetCIHMatrixHelper();                 // @0x82AD5EF8 (the ancestors AptCIH::ProcessMaskMatricies stages)
 
     // ---- per-player analog-stick table accessors (X360 one-liners) -------------
     // The sample of player nPlayer in the shared tables (16 bytes each). Members, not statics: ARTIST takes the
     // index in r4 (0x82AD5F54, 0x82AD5F6C).
-    AptAnalogStickInfo* GetAStickLeft (int nPlayer);      // @0x82AD5F50
-    AptAnalogStickInfo* GetAStickRight(int nPlayer);      // @0x82AD5F68
-    AptAnalogStickInfo* GetATriggers  (int nPlayer);      // x64 0x140838050
+    APT_EXPORT AptAnalogStickInfo* GetAStickLeft (int nPlayer);      // @0x82AD5F50
+    APT_EXPORT AptAnalogStickInfo* GetAStickRight(int nPlayer);      // @0x82AD5F68
+    APT_EXPORT AptAnalogStickInfo* GetATriggers  (int nPlayer);      // x64 0x140838050
 
 private:
     static AptAnalogStickInfo saATriggers[10];            // 0x8324E200

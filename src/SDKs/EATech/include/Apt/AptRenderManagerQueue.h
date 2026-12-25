@@ -33,6 +33,7 @@
 // ===========================================================================
 
 #include "SDKs/EATech/include/Apt/AptRenderManagerItem.h"   // the queued node
+#include "SDKs/EATech/include/Apt/AptExport.h"
 
 struct AptRenderManagerQueue
 {
@@ -52,5 +53,5 @@ struct AptRenderManagerQueue
     void Clean();
 
     // IsEmpty @0x82AD5780 -- true when there is no head node.
-    bool IsEmpty() const;
+    APT_EXPORT bool IsEmpty() const;
 };

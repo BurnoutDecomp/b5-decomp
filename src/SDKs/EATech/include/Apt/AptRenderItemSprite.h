@@ -19,6 +19,7 @@
 // ===========================================================================
 
 #include "SDKs/EATech/include/Apt/AptRenderItem.h"
+#include "SDKs/EATech/include/Apt/AptExport.h"
 #include "SDKs/EATech/include/Apt/AptString/EAString.h"
 
 struct AptRenderItemSprite : public AptRenderItem
@@ -49,6 +50,6 @@ struct AptRenderItemSprite : public AptRenderItem
     // x64 ?GetRenderPropertiesStr@...@@QEBAAEBVEAStringC@@XZ @0x140839A30 (const,
     // const-ref return) / ?SetRenderPropertiesStr@...@@QEAAXAEBVEAStringC@@@Z
     // @0x140842F80 (void) -- the retail names end ...Str.
-    const EAStringC& GetRenderPropertiesStr() const;                               // @0x82AD5030
-    void SetRenderPropertiesStr(const EAStringC& rString);                         // @0x82AE5A80
+    APT_EXPORT const EAStringC& GetRenderPropertiesStr() const;                               // @0x82AD5030
+    APT_EXPORT void SetRenderPropertiesStr(const EAStringC& rString);                         // @0x82AE5A80
 };

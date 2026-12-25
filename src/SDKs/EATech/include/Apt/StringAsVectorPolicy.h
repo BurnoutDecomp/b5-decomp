@@ -53,10 +53,25 @@ struct StringAsVectorPolicy
     }
 };
 
+// The element after the last one is the string's terminator: an empty element, assigned like any other. For the shared
+// pointer ARTIST assigns a null word that no destructor releases (0x82AFFC90..0x82AFFC98, 0x82AFF070), for the record a
+// temporary with its destructor (0x82AF8560..0x82AF857C).
 template <typename T>
 struct StringAsVectorEncoding
 {
     typedef T CharType;
+    static void Terminate(T& element) { element = T(); }
+};
+
+template <typename T>
+struct StringAsVectorEncoding<AptSharedPtr<T> >
+{
+    typedef AptSharedPtr<T> CharType;
+    static void Terminate(AptSharedPtr<T>& element)
+    {
+        void* pNull = 0;
+        element = reinterpret_cast<const AptSharedPtr<T>&>(pNull);
+    }
 };
 
 namespace EA { namespace String {
@@ -81,10 +96,14 @@ public:
         CharType* operator->() const { return mpPos; }
         DbgIterator& operator++() { ++mpPos; return *this; }
         DbgIterator operator++(int) { DbgIterator result(*this); ++mpPos; return result; }
+        DbgIterator operator+(int32_t nCount) const { return DbgIterator(mpPos + nCount, mpBegin, mpEnd); }
         DbgIterator& operator--() { --mpPos; return *this; }
-        bool operator==(const DbgIterator& other) const { return mpPos == other.mpPos; }
-        bool operator!=(const DbgIterator& other) const { return mpPos != other.mpPos; }
-        int32_t operator-(const DbgIterator& other) const { return static_cast<int32_t>(mpPos - other.mpPos); }
+        // Two iterators only compare inside one string. The check has no effect left in ARTIST, but it is there: the loops
+        // over two DbgIterators keep their test at the top (0x82AFD87C..0x82AFD8AC, 0x82AEE94C..0x82AEE96C), as with an
+        // `if` whose body is compiled out; the bare comparison gives a bottom-tested loop.
+        bool operator==(const DbgIterator& other) const { if (mpEnd != other.mpEnd) {} return mpPos == other.mpPos; }
+        bool operator!=(const DbgIterator& other) const { if (mpEnd != other.mpEnd) {} return mpPos != other.mpPos; }
+        int32_t operator-(const DbgIterator& other) const { if (mpEnd != other.mpEnd) {} return static_cast<int32_t>(mpPos - other.mpPos); }
 
         CharType* mpPos;
         CharType* mpBegin;
@@ -121,7 +140,7 @@ public:
                 if (mpData != mInlineStorage)
                     Policy::ReAlloc(mpData, 0, 0);
                 mpData = pData;
-                Terminate();
+                Encoding::Terminate(mpData[mnSize]);
             }
         }
     }
@@ -146,8 +165,8 @@ public:
                 Move(position, End(), mpData + (position - Begin()) + nCount);
                 Copy(first, last, position);
             }
+            Encoding::Terminate(mpData[nSize]);
             mnSize = nSize;
-            Terminate();
         }
         else
         {
@@ -156,7 +175,7 @@ public:
                 nCapacity = nSize;
             const int32_t nOffset = position - Begin();
             Reserve(nCapacity);
-            Insert(first, last, DbgIterator(mpData + nOffset, mpData, mpData + mnSize));
+            Insert(first, last, Begin() + nOffset);
         }
     }
 
@@ -180,13 +199,19 @@ public:
         CharType* const pData = mpData;
         const bool bInline = (pData == mInlineStorage);
         const bool bOtherInline = (other.mpData == other.mInlineStorage);
-        mpData = bOtherInline ? mInlineStorage : other.mpData;
-        other.mpData = bInline ? other.mInlineStorage : pData;
+        if (bOtherInline)
+            mpData = mInlineStorage;
+        else
+            mpData = other.mpData;
+        if (bInline)
+            other.mpData = other.mInlineStorage;
+        else
+            other.mpData = pData;
 
-        if (bInline || bOtherInline)
+        if (bOtherInline || bInline)
         {
             CharType saved[KI_INLINE_CAPACITY + 1];
-            Terminate(saved[KI_INLINE_CAPACITY]);
+            Encoding::Terminate(saved[KI_INLINE_CAPACITY]);
             Copy(mInlineStorage, mInlineStorage + KI_INLINE_CAPACITY + 1, saved);
             Copy(other.mInlineStorage, other.mInlineStorage + KI_INLINE_CAPACITY + 1, mInlineStorage);
             Copy(saved, saved + KI_INLINE_CAPACITY + 1, other.mInlineStorage);
@@ -211,18 +236,14 @@ private:
         CharType* pTarget = pDestination + nCount - 1;
         while (nCount != 0)
         {
-            *pTarget-- = *pSource--;
             --nCount;
+            *pTarget = *pSource;
+            --pSource;
+            --pTarget;
         }
         return pTarget;
     }
 
-    static void Terminate(CharType& element)
-    {
-        void* pNull = 0;
-        element = reinterpret_cast<const CharType&>(pNull);
-    }
-    void Terminate() { Terminate(mpData[mnSize]); }
 
     int32_t   mnSize;
     int32_t   mnCapacity;

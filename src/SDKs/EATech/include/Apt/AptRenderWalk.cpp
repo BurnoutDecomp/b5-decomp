@@ -75,7 +75,6 @@ extern int gnCurrRenderTickConsumed;   // dword_8324E524
 
 // The render-thread current-target TLS mirror (unk_8324E814; the same object AptUpdate.cpp
 // stores through -- defined in AptGlobals.cpp).
-extern EA::Thread::ThreadLocalStorage gAptTargetTls;
 
 #include <new>
 
@@ -481,7 +480,7 @@ static void AptRenderInternal(int nElapsedMs, int nLayerMask)
 // ---------------------------------------------------------------------------
 void AptRender(int nElapsedMs, int nLayerMask)
 {
-    gAptTargetTls.SetValue(gpAptTargetTLS);
+    SetTLSTarget(GetTargetRender());
     AptRenderInternal(nElapsedMs, nLayerMask);
 }
 
@@ -497,10 +496,10 @@ void AptRenderTarget(AptTarget* pTarget, int nElapsedMs, int nLevelMask)
 {
     AptTarget* lpPrevTarget = gpAptTargetTLS;
     gpAptTargetTLS = pTarget;
-    gAptTargetTls.SetValue(pTarget);
+    SetTLSTarget(pTarget);
 
     AptRender(nElapsedMs, nLevelMask);
 
     gpAptTargetTLS = lpPrevTarget;
-    gAptTargetTls.SetValue(lpPrevTarget);
+    SetTLSTarget(lpPrevTarget);
 }

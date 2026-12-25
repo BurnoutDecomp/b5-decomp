@@ -38,6 +38,7 @@
 
 #include "SDKs/EATech/include/Apt/AptExport.h"
 #include "types.hpp"
+#include "eathread/eathread_storage.h"                       // EA::Thread::ThreadLocalStorage (gAptTargetTls)
 
 #include "SDKs/EATech/include/Apt/AptRenderTreeManager.h"   // _AptRenderItemRootList (mppRenderRootAnchor)
 #include "SDKs/EATech/Apt/DogmaAllocator.h"                 // DOGMA_PoolManager (the operator delete)
@@ -95,7 +96,7 @@ struct AptTarget
 
     // GetLoader @PS3 _ZN9AptTarget9GetLoaderEv @0xF15E60 -- the loader the target
     // holds at +0x1C (`return *(this + 7);`). Body in AptTarget.cpp.
-    AptLoader* GetLoader();
+    APT_EXPORT AptLoader* GetLoader();
 
     // ctor @0x82B00160 / Shutdown @0x82B02328 -- the AptTarget lifecycle (allocates /
     // tears down mpAnimationTarget + mpLoader + mpLinker + the render-root anchor).
@@ -118,8 +119,15 @@ extern AptTarget* gpAptTargetCurrent;   // X360 off_8324E570  (HEAD of the insta
 extern AptTarget* gpAptTarget;          // X360 off_8324E574  (the CURRENT context)
 
 // The reference's GetTargetSim() (Apt.inl:40): the current simulation target, gpCurrentTargetSim on the console.
-inline AptTarget* GetTargetSim() { return gpAptTarget; }
+APT_EXPORT inline AptTarget* GetTargetSim() { return gpAptTarget; }            // @0x82AD5C30
 extern AptTarget* gpAptTargetTLS;       // X360 off_8324E578
+
+// The current render target. @0x82AD5C40
+APT_EXPORT inline AptTarget* GetTargetRender() { return gpAptTargetTLS; }
+
+// The thread's current target (X360 unk_8324E814, PS3 gTLSCurrentTarget), read by GetTarget(). @0x82AD5C50
+extern EA::Thread::ThreadLocalStorage gAptTargetTls;
+APT_EXPORT inline void SetTLSTarget(AptTarget* pTarget) { gAptTargetTls.SetValue(pTarget); }
 
 // The running count of created target instances (X360 dword_8324E57C). Bumped by
 // AptCreateTargetInstance. Defined in AptTarget.cpp.

@@ -126,8 +126,9 @@ AptScriptFunctionBase::AptScriptFunctionBase(AptVirtualFunctionTable_Indices eTy
     , mnFrameStackReserve(0)
 {
     mpCreatorScope = rOther.mpCreatorScope;
+    // As in the first constructor, the walk starts from the member.
     if (pCIH->isCIH())
-        mpParentAnim = static_cast<AptCIH*>(pCIH)->GetRootAnimation();
+        mpParentAnim = static_cast<AptCIH*>(mpCIH)->GetRootAnimation();
     else
         mpParentAnim = _AptGetAnimationAtLevel(0);
 

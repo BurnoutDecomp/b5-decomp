@@ -820,16 +820,6 @@ int AptCIH::HasMouseEvent()
 // Behavioural batch 5 -- mask world-matrix rebuild + native-function teardown.
 // ===========================================================================
 
-// FLAG (Apt runtime scratch -- console dword_8324E53C; a process-wide fixed buffer
-// the runtime uses to stage this node's display-list ancestor pointers while it
-// folds their transforms). x64-native: a buffer of AptCIH* (8-byte pointers), NOT
-// the console 4. Storage is homed NULL in AptGlobals.cpp but the boot-TU ALLOCATION
-// that sizes it is still un-homed -- a mask with ancestors would dereference null
-// until it lands (only reachable through the AptUpdate slot install). Declared here
-// so the mask-matrix fold stages into it faithfully (one mask is processed at a
-// time, so the buffer is never re-entered).
-extern AptCIH** gAptMaskAncestorScratch;
-
 // The minimum colour-scale alpha a mask render item is allowed to carry is the int literal 0x33 converted to float
 // (ARTIST's one pooled 51.0f, 0x82145924, kept in f31 across the calls; the reference writes `(float)0x33` and
 // `SetValuef(Alpha, 0x33)`, AptCIH.cpp:6884-6886). A near-transparent mask would clip nothing visibly, so the mask's
@@ -873,7 +863,7 @@ uint32_t AptCIH::ProcessMaskMatricies(AptCIH* pCIH, void* /*pVoid*/)
 
         AptCIH* pAncestor = pCIH->GetDisplayListParent();
         int nAncestorCount = 0;
-        AptCIH** const ppAncestors = gAptMaskAncestorScratch;
+        AptCIH** const ppAncestors = AptAnimationTarget::GetCIHMatrixHelper();   // 0x82AEDB64
         if (pAncestor != NULL)
         {
             AptCIH** ppStage = ppAncestors;

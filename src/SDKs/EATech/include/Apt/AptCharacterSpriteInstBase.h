@@ -61,6 +61,7 @@
 // ===========================================================================
 
 #include <cstddef>   // offsetof (_AssertLayout)
+#include "SDKs/EATech/include/Apt/AptExport.h"
 #include "types.hpp"
 #include "SDKs/EATech/include/Apt/AptActionBlock.h"
 
@@ -142,11 +143,11 @@ struct AptCharacterSpriteInstBase : public AptCharacterInst
     // ---- packed clip-event handlers (the LOW 24 bits of mnClipActionFlags, x64) ----
     // @0x82AD50B8 -- true (nMask-masked) when any of the queried clip-event bits
     // are registered.
-    int32_t HasClipAction(int32_t nMask) const;     // @0x82AD50B8
+    APT_EXPORT int32_t HasClipAction(int32_t nMask) const;     // @0x82AD50B8
     // @0x82AD5080 -- register the nMask clip-event bits.
-    AptCharacterSpriteInstBase* SetClipAction(int32_t nMask);      // @0x82AD5080
+    APT_EXPORT AptCharacterSpriteInstBase* SetClipAction(int32_t nMask);      // @0x82AD5080
     // @0x82AD5098 -- clear the nMask clip-event bits.
-    AptCharacterSpriteInstBase* RemoveClipAction(int32_t nMask);   // @0x82AD5098
+    APT_EXPORT AptCharacterSpriteInstBase* RemoveClipAction(int32_t nMask);   // @0x82AD5098
 
     // @0x82AE4438 -- flag the owned render item as created dynamically (the
     // createEmptyMovieClip path): set/clear the render item's "created dynamic"

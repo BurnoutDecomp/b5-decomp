@@ -111,15 +111,15 @@ struct AptNativeHash
     // The value for key, or null. (Shared core; PS3 @0x7F8DF8.)
     AptValue* Lookup(const EAStringC& key) const;
     // X360 @0x82AD51D0 -- true when no table has been allocated yet.
-    bool IsEmpty() const;
+    APT_EXPORT bool IsEmpty() const;
     int GetHashSize() const { return mnCapacity; }
 
     // @0x82ADA3C0 -- the GC mark walk: register every held AptValue reference (the
     // proto slots + each bucket value) with the collector, owned by pOwner.
     void RegisterReferences(const AptValue* pOwner);
 
-    AptValue* Get__Proto__() const;                       // shared core
-    AptValue* GetPrototype() const;                       // @0x82BBD940
+    APT_EXPORT AptValue* Get__Proto__() const;                       // shared core
+    APT_EXPORT AptValue* GetPrototype() const;                       // @0x82BBD940
     void      Set__Proto__(AptValue* pValue);             // @0x82AD9F50
     void      SetPrototype(AptValue* pValue);             // @0x82ADA010
 
@@ -128,7 +128,7 @@ struct AptNativeHash
     AptHashItem* GetNextItem(const AptHashItem* pCurrent) const;   // @0x82ADA130
 
     // ---- packed AS event-handler bitmask ------------------------------------
-    int32_t HasEventHandler(int32_t nMask) const;         // @0x82AD5200
+    APT_EXPORT int32_t HasEventHandler(int32_t nMask) const;         // @0x82AD5200
     APT_EXPORT void    SetEventHandler(int32_t nMask) { mnEventHandlerMask |= nMask; }
     APT_EXPORT void    RemoveEventHandler(int32_t nMask) { mnEventHandlerMask &= ~nMask; }
     // Maintain the event-handler mask from a member name being set/cleared.
@@ -151,7 +151,7 @@ private:
     void         HashSet(const AptNativeString* pKey, AptValue* pValue);
     void         SetAt(int32_t nIndex, AptValue* pValue);        // @0x82AD9EE8
     void         OverwriteAt(int32_t nIndex, AptValue* pValue);  // shared core
-    AptValue*    GetAt(int32_t nIndex) const;             // shared core
+    APT_EXPORT AptValue*    GetAt(int32_t nIndex) const;             // shared core
     void         UnsetPrototype();                        // @0x82ADA080
     void         Unset__Proto__();                        // shared core (X360 sibling)
 };

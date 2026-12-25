@@ -40,6 +40,7 @@
 // ===========================================================================
 
 #include "SDKs/EATech/Apt/DogmaAllocator.h"                 // DOGMA_PoolManager
+#include "SDKs/EATech/include/Apt/AptExport.h"
 #include "SDKs/EATech/include/Apt/AptRenderTreeManager.h"   // _AptRenderItemRootList(::Shutdown)
 
 // ---------------------------------------------------------------------------
@@ -71,7 +72,7 @@ struct AptRenderManagerItem
     // SetNext @ 0x82AD5778 -- set the forward link. Returns `this` (the X360
     // leaves r3 unchanged), matching the chainable-setter idiom used across the
     // Apt render-item API (AptRenderItem::SetDepth/SetClipDepth/...).
-    AptRenderManagerItem* SetNext(AptRenderManagerItem* pNext);
+    APT_EXPORT AptRenderManagerItem* SetNext(AptRenderManagerItem* pNext);
 
     // Clean @ 0x82AE56B0 -- tear this node's deferred render-root anchor down
     // (does NOT free the node itself; the owning queue frees the 8-byte block

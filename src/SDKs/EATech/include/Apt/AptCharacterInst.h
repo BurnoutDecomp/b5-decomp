@@ -88,9 +88,9 @@ struct AptCharacterInst
     // Static helper: it takes the scene NODE (re-reads mpCharacterInst from it),
     // clears the item's deletion mark, and notifies the render-tree manager.
     // Body in AptCharacterInst.cpp. (struct AptCIH is forward-declared below.)
-    static void ItemInserted(struct AptCIH* pNode);
+    APT_EXPORT static void ItemInserted(struct AptCIH* pNode);
 
-    AptRenderItem*       GetRenderItem() const;          // @0x7DF008
+    APT_EXPORT AptRenderItem*       GetRenderItem() const;          // @0x7DF008
     // The reference's AptCharacterInst::GetNativeHash: the instance's property hash, read with no null test (ARTIST
     // 0x82B06380 / 0x82B063C8: lwz r3,0xc(charInst) in instantiateCharacter).
     AptNativeHash*       GetNativeHash() const { return mpProperties; }
@@ -100,12 +100,12 @@ struct AptCharacterInst
     // Each re-derives a render-tree link from the changed AptCIH and notifies the
     // current target sim's render-tree manager. They take the scene node directly
     // (the X360 passes it in r3, no `this`) and route through AptCurrentRenderTreeManager().
-    static void CloneItem(const AptCIH* pSrc, AptCIH* pDst);  // @0x82AE1C98 (x64 ?CloneItem@@SAXPEBVAptCIH@@PEAV2@@Z: void return, BOTH params CIH pointers; the old `int` came from the X360 r4 and truncates a pointer on x64)
-    static void ItemFirstChildChanged(AptCIH* pNode);             // @0x82AE1C78
+    APT_EXPORT static void CloneItem(const AptCIH* pSrc, AptCIH* pDst);  // @0x82AE1C98 (x64 ?CloneItem@@SAXPEBVAptCIH@@PEAV2@@Z: void return, BOTH params CIH pointers; the old `int` came from the X360 r4 and truncates a pointer on x64)
+    APT_EXPORT static void ItemFirstChildChanged(AptCIH* pNode);             // @0x82AE1C78
     APT_EXPORT static void ItemNextSiblingChanged(AptCIH* pNode);  // @0x82AE1C30
-    static void ItemMoved(AptCIH* pNode);                         // @0x82AECD50
-    static void SetMaskedItem(AptCIH* pNode, bool bIsMask);       // @0x82AE1C50
-    static void SetRootItem(AptCIH* pNode);                       // @0x82AE66A0
+    APT_EXPORT static void ItemMoved(AptCIH* pNode);                         // @0x82AECD50
+    APT_EXPORT static void SetMaskedItem(AptCIH* pNode, bool bIsMask);       // @0x82AE1C50
+    APT_EXPORT static void SetRootItem(AptCIH* pNode);                       // @0x82AE66A0
     // GetRenderItemDynamicTextWritable @0x82AE1BF8 -- ICF-folded thunk: identical body
     // to GetRenderItemWritable (the X360 linker folded the duplicate).
     APT_EXPORT AptRenderItem*       GetRenderItemDynamicTextWritable() { return GetRenderItemWritable(); }
@@ -141,19 +141,19 @@ struct AptCharacterInst
         return GetTypeTag() == 15;
     }
 
-    void                 SetCharacter(AptCharacter* pCharacter); // @0x82AE1D18
+    APT_EXPORT void                 SetCharacter(AptCharacter* pCharacter); // @0x82AE1D18
 
     // DestroyGCPointers @0x82AF5490 -- mark the owned render item deleted and
     // tear down the per-instance property hash (the GC drop path).
-    void DestroyGCPointers();
+    APT_EXPORT void DestroyGCPointers();
 
     // (The retire sites call the virtual destructor, `delete pInst`: ARTIST dispatches vtable slot 0 at
     //  ClearCIH 0x82AF6640 and SetCharacterInst; the leaves' own deleting destructors free the block.)
 
     // The writable character / position matrix (through the tick-writable render item).
-    AptCharacter* GetCharacterWritable();                // @0x82AE1CC0
-    AptMatrix*    GetPositionMatrixWritable();           // @0x82AE6650
-    AptCXForm*    GetColorMatrixWritable();              // @0x82AE6678
+    APT_EXPORT AptCharacter* GetCharacterWritable();                // @0x82AE1CC0
+    APT_EXPORT AptMatrix*    GetPositionMatrixWritable();           // @0x82AE6650
+    APT_EXPORT AptCXForm*    GetColorMatrixWritable();              // @0x82AE6678
 
     // MoveRenderDataFrom @0x82AF4630 -- transfer pSource's render data (visual
     // state via the render item + the clip depth) and steal its property hash.
@@ -175,17 +175,17 @@ struct AptCharacterInst
     }
 
     // ---- const reads (straight through the render item) -------------------
-    const AptCharacter* GetCharacterConst() const;       // @0x7E8784
+    APT_EXPORT const AptCharacter* GetCharacterConst() const;       // @0x7E8784
     APT_EXPORT int32_t GetDepth() const { return mpRenderItem->GetDepth(); }
     APT_EXPORT int32_t GetClipDepth() const { return mpRenderItem->GetClipDepth(); }
-    bool     GetIsVisible() const;                       // @0x7E83C4
-    bool     GetIsMask() const;                          // @0x7E8790
-    bool     GetHasMask() const;                         // @0x7EABA0
-    const AptMatrix* GetPositionMatrixConst() const;     // @0x7E7360
-    const AptCXForm* GetColorMatrixConst() const;        // @0x7E7368
+    APT_EXPORT bool     GetIsVisible() const;                       // @0x7E83C4
+    APT_EXPORT bool     GetIsMask() const;                          // @0x7E8790
+    APT_EXPORT bool     GetHasMask() const;                         // @0x7EABA0
+    APT_EXPORT const AptMatrix* GetPositionMatrixConst() const;     // @0x7E7360
+    APT_EXPORT const AptCXForm* GetColorMatrixConst() const;        // @0x7E7368
 
     // ---- writes (through the writable render item) ------------------------
-    void SetDepth(int nDepth);                           // @0x7F071C
-    void SetClipDepth(int nClipDepth);                   // @0x7F074C
-    void SetIsVisible(bool bVisible);                    // @0x7ED7F4
+    APT_EXPORT void SetDepth(int nDepth);                           // @0x7F071C
+    APT_EXPORT void SetClipDepth(int nClipDepth);                   // @0x7F074C
+    APT_EXPORT void SetIsVisible(bool bVisible);                    // @0x7ED7F4
 };

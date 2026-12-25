@@ -15,6 +15,7 @@
 // ===========================================================================
 
 #include "types.hpp"
+#include "SDKs/EATech/include/Apt/AptExport.h"
 
 struct AptScriptFunction2ByteCode;   // AptScriptFunction2.h: the action record
 
@@ -22,5 +23,5 @@ namespace AptAction_DefineFunction2
 {
     // @0x82AD5230 -- test one of the DefineFunction2 flags: the signed halfword at +0x0A (`lha`) against
     // 1 << nFlagBit (`slw` on the whole r4: an int, not a char).
-    int getDF2Flag(const AptScriptFunction2ByteCode* pRecord, int nFlagBit);
+    APT_EXPORT int getDF2Flag(const AptScriptFunction2ByteCode* pRecord, int nFlagBit);
 }

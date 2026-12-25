@@ -1272,8 +1272,8 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
         for (liBBCoordIndex = 1; liBBCoordIndex < liNumBBCoords; ++liBBCoordIndex)
         {
             lv2Pos1 = MapTransform::Flatten(GetZoomBoundingBoxCoord(liBBCoordIndex));
-            lBBPos2 = rw::math::vpu::Max(lBBPos2, lv2Pos1);
             lBBPos1 = rw::math::vpu::Min(lBBPos1, lv2Pos1);
+            lBBPos2 = rw::math::vpu::Max(lBBPos2, lv2Pos1);
         }
 
         lv2Pos1 = lBBPos2 + lBBPos1;

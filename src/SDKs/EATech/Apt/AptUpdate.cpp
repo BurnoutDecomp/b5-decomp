@@ -58,7 +58,6 @@ extern AptUserFunctions gAptFuncs;                          // dword_8324E818 (C
 
 // The animation-unresolve current-target TLS object (unk_8324E814; defined at global
 // scope in AptGlobals.cpp).
-extern EA::Thread::ThreadLocalStorage gAptTargetTls;
 
 // ---------------------------------------------------------------------------
 // AptUpdateRecordFrame (sub_82AD9048) -- when the input recorder is armed, stamp
@@ -197,7 +196,7 @@ static void AptUpdateReplaySavedInputs(int nFrames, int nDepthLayerMask)
 
     while (gpAptSavedInputStream != 0 && gnAptSavedInputFrame != nTargetFrame)
     {
-        if (AptSavedInputCheckpoints::CanContinueSavedInputs(*gpAptSavedInputCheckpoints))
+        if (gpAptSavedInputCheckpoints->CanContinueSavedInputs())
         {
             // Feed every record stamped at or before the current frame.
             while (AptSavedInputReadU32(gpAptSavedInputCursor) <= gnAptSavedInputFrame)
@@ -234,7 +233,7 @@ static void AptUpdateReplaySavedInputs(int nFrames, int nDepthLayerMask)
                         luNext = (luNext + 4u) & ~static_cast<uintptr_t>(3u);
                     gpAptSavedInputCursor = reinterpret_cast<const unsigned char*>(luNext);
                     EAStringC name(pName);
-                    AptSavedInputCheckpoints::Checkpoint(*gpAptSavedInputCheckpoints, name);
+                    gpAptSavedInputCheckpoints->Checkpoint(name);
                 }
                 else
                 {
@@ -289,7 +288,7 @@ static void AptUpdateReplaySavedInputs(int nFrames, int nDepthLayerMask)
         }
 
         AptCIH* const pRootNode = gpAptTarget->mpAnimationTarget->mDisplayList.mpHead->mpFirst;
-        if (!AptSavedInputCheckpoints::CanContinueSavedInputs(*gpAptSavedInputCheckpoints)
+        if (!gpAptSavedInputCheckpoints->CanContinueSavedInputs()
             || pRootNode == 0
             || (pRootNode->GetCharacterInst()->mnType) != 9)   // x64 low-6-bit tag
         {
@@ -312,7 +311,7 @@ static void AptUpdateReplaySavedInputs(int nFrames, int nDepthLayerMask)
 // ---------------------------------------------------------------------------
 void AptUpdate(int nElapsedMs, int nDepthLayerMask, int nMaxBankedFrames)
 {
-    gAptTargetTls.SetValue(gpAptTarget);
+    SetTLSTarget(gpAptTarget);
 
     if (gpAptSavedInputStream)
     {
@@ -357,10 +356,10 @@ void AptUpdateTarget(AptTarget* pTarget, int nElapsedMs, int nDepthLayerMask,
 {
     AptTarget* pPrevTarget = gpAptTarget;
     gpAptTarget = pTarget;
-    gAptTargetTls.SetValue(pTarget);
+    SetTLSTarget(pTarget);
 
     AptUpdate(nElapsedMs, nDepthLayerMask, nMaxBankedFrames);
 
     gpAptTarget = pPrevTarget;
-    gAptTargetTls.SetValue(pPrevTarget);
+    SetTLSTarget(pPrevTarget);
 }

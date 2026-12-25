@@ -83,29 +83,29 @@ public:
         char                   pbuf[256];
     };
 
-    const char* GetBuffer() const;   // out of line for the other libraries: CgsGui calls ARTIST 0x82AD4980
+    APT_EXPORT const char* GetBuffer() const;   // out of line for the other libraries: CgsGui calls ARTIST 0x82AD4980
     operator const char*() const  { return GetBuffer(); }
 
     APT_EXPORT bool IsConstantString() { return m_pData->m_uSize > m_pData->m_uMaxSize; }
 
-    uint32_t  operator[](const int32_t index) const;
+    APT_EXPORT uint32_t  operator[](const int32_t index) const;
 
     EAStringC& operator=(const EAStringC& strText);
     EAStringC& operator=(const StaticStringHelperT& strStruct);
 
     bool operator==(const EAStringC& strText) const;
-    bool operator!=(const EAStringC& strText) const;
+    APT_EXPORT bool operator!=(const EAStringC& strText) const;
     bool operator<(const EAStringC& strText) const;
     bool operator<=(const EAStringC& strText) const;
-    bool operator>(const EAStringC& strText) const;
-    bool operator>=(const EAStringC& strText) const;
+    APT_EXPORT bool operator>(const EAStringC& strText) const;
+    APT_EXPORT bool operator>=(const EAStringC& strText) const;
 
-    bool operator==(const char* const pStrText) const;
-    bool operator!=(const char* const pStrText) const;
-    bool operator<(const char* const pStrText) const;
-    bool operator<=(const char* const pStrText) const;
-    bool operator>(const char* const pStrText) const;
-    bool operator>=(const char* const pStrText) const;
+    APT_EXPORT bool operator==(const char* const pStrText) const;
+    APT_EXPORT bool operator!=(const char* const pStrText) const;
+    APT_EXPORT bool operator<(const char* const pStrText) const;
+    APT_EXPORT bool operator<=(const char* const pStrText) const;
+    APT_EXPORT bool operator>(const char* const pStrText) const;
+    APT_EXPORT bool operator>=(const char* const pStrText) const;
 
     EAStringC  operator+(const EAStringC& strText) const;
     EAStringC& operator+=(const EAStringC& strText);
@@ -117,8 +117,8 @@ public:
     EAStringC& Duplicate(const EAStringC& strText);
 
     APT_EXPORT uint32_t GetLength() const { return GetInternalSize(); }
-    void     Clear();
-    void     ClearConstantValue();
+    APT_EXPORT void     Clear();
+    APT_EXPORT void     ClearConstantValue();
 
     void ReserveSize(const uint32_t uSize);
     bool IsEnoughSize(const uint32_t uSize) const;
@@ -132,13 +132,13 @@ public:
     {
         return strcmp(GetBuffer(), pStrText) == 0;
     }
-    bool    Equal(const EAStringC& strText) const;
-    bool    EqualNoCase(const char* const pStrText) const;
+    APT_EXPORT bool    Equal(const EAStringC& strText) const;
+    APT_EXPORT bool    EqualNoCase(const char* const pStrText) const;
     bool    EqualNoCase(const EAStringC& strText) const;
-    int32_t Compare(const char* const pStrText) const;
-    int32_t Compare(const EAStringC& strText) const;
-    int32_t CompareNoCase(const char* const pStrText) const;
-    int32_t CompareNoCase(const EAStringC& strText) const;
+    APT_EXPORT int32_t Compare(const char* const pStrText) const;
+    APT_EXPORT int32_t Compare(const EAStringC& strText) const;
+    APT_EXPORT int32_t CompareNoCase(const char* const pStrText) const;
+    APT_EXPORT int32_t CompareNoCase(const EAStringC& strText) const;
     bool    EqualHash(const EAStringC& strText) const;
     bool    EqualNoCaseHash(const EAStringC& strText) const;
 
@@ -197,32 +197,32 @@ public:
     static void        UTF8_SetCharacter(char* const pBuffer, const int32_t iCharacter);
     void               UTF8_SetOneCharacter(const int32_t iCharacter);
     static const char* UTF8_ReadCharacter(const char* const pBuffer, int32_t* const iCharacter);
-    static bool        UTF8_IsValid(const int32_t iCharacter);
+    APT_EXPORT static bool        UTF8_IsValid(const int32_t iCharacter);
 
     APT_EXPORT bool        IsEmpty() const
     {
         return m_pData == reinterpret_cast<DebugDataC*>(&s_EmptyInternalData);
     }
-    const char* ConstRawPtr() const;
-    int         Size() const;
-    void        Reserve(int32_t iSize);
+    APT_EXPORT const char* ConstRawPtr() const;
+    APT_EXPORT int         Size() const;
+    APT_EXPORT void        Reserve(int32_t iSize);
 
     APT_EXPORT static void MemInitialize(AptUserFunctions* const callbacks) { sAptCallbacks = callbacks; }
-    static void MemUninitialize();
+    APT_EXPORT static void MemUninitialize();
 
-    void Invalidate();
-    void Validate();
-    void Validate(const EAStringC& strText);
+    APT_EXPORT void Invalidate();
+    APT_EXPORT void Validate();
+    APT_EXPORT void Validate(const EAStringC& strText);
     APT_EXPORT bool IsValid() const { return m_pData != 0; }
 
-    uint16_t        GetHashValue() const;
-    uint16_t        UpdateHashValue() const;
-    void            CalculateHashValue() const;
+    APT_EXPORT uint16_t        GetHashValue() const;
+    APT_EXPORT uint16_t        UpdateHashValue() const;
+    APT_EXPORT void            CalculateHashValue() const;
     static uint16_t CalculateHashValue(const char* const pText);
 
     APT_EXPORT uint32_t GetInternalSize() const { return m_pData->m_uSize; }
-    uint32_t GetInternalMaxSize() const;
-    uint32_t GetInternalRefCount() const;
+    APT_EXPORT uint32_t GetInternalMaxSize() const;
+    APT_EXPORT uint32_t GetInternalRefCount() const;
 
 private:
     enum EmptyString { EMPTY_STRING };
@@ -232,14 +232,14 @@ private:
         IncreaseInternalRefCount();
     }
 
-    void SetInternalSize(const uint32_t uSize);
-    void SetInternalMaxSize(const uint32_t uMaxSize);
-    void SetInternalRefCount(const uint32_t uRefCount);
+    APT_EXPORT void SetInternalSize(const uint32_t uSize);
+    APT_EXPORT void SetInternalMaxSize(const uint32_t uMaxSize);
+    APT_EXPORT void SetInternalRefCount(const uint32_t uRefCount);
 
     void        IncreaseInternalRefCount();
     static void DecreaseInternalRefCount(StringDataC* const pData);
 
-    void InvalidateHashValue() const;
+    APT_EXPORT void InvalidateHashValue() const;
 
     enum CBPushZero { CB_NO_PUSH_ZERO, CB_PUSH_ZERO };
 
@@ -248,7 +248,7 @@ private:
     void InitFromBuffer(const char* const pStrText);
 
     void        AllocateBuffer(const uint32_t uSize);
-    static void DeallocateBuffer(const void* const pBuffer, const uint32_t uSize);
+    APT_EXPORT static void DeallocateBuffer(const void* const pBuffer, const uint32_t uSize);
 
     // The open-addressing AptNativeHash stores EAStringC keys directly in its
     // bucket array and needs the raw slot representation (unused = null m_pData,

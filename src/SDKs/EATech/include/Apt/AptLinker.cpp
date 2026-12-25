@@ -105,9 +105,7 @@ void GlobalNotificationFunction(AptFilePtr file)
 
     if (gpAptSavedInputStream)
     {
-        AptSavedInputCheckpoints::updateState(*gpAptSavedInputCheckpoints, file.pData->mFileName,
-                                              E_APT_SAVED_INPUT_PENDING, E_APT_SAVED_INPUT_LINKED,
-                                              E_APT_SAVED_INPUT_LOADED);
+        gpAptSavedInputCheckpoints->FileLoaded(file.pData->mFileName);
     }
 }
 
@@ -250,7 +248,7 @@ void AptLinker::Update()
     GetTargetSim()->mpLoader->Update();
 
     if (gpAptSavedInputStream &&
-        !AptSavedInputCheckpoints::CanLinkPendingFiles(*gpAptSavedInputCheckpoints))
+        !gpAptSavedInputCheckpoints->CanLinkPendingFiles())
         return;
 
     ThingyList::Iterator it = mThingies.Begin();
@@ -360,7 +358,7 @@ void AptLinker::Update()
     }
 
     if (gpAptSavedInputStream)
-        AptSavedInputCheckpoints::AllLinked(*gpAptSavedInputCheckpoints);
+        gpAptSavedInputCheckpoints->AllLinked();
 
     if (nPending > 0)
     {

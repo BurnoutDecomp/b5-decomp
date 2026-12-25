@@ -26,12 +26,12 @@ public:
 
     static void ClipStackInit(u32 nMaxTransforms);
     static void ClipStackShutdown();
-    static ClipTransformT* ClipStackGetTop();
-    static ClipTransformT* ClipStackPush();
+    APT_EXPORT static ClipTransformT* ClipStackGetTop();
+    APT_EXPORT static ClipTransformT* ClipStackPush();
     // 0x82AD5D28 (export 0x02D, between ClipStackGetTop and ClipStackPop) tests the count against zero. No build
     // keeps its name; the order allows only ClipStackG.. to ClipStackP...
     APT_EXPORT static bool ClipStackIsEmpty() { return m_nStackCount == 0; }
-    static ClipTransformT* ClipStackPop();
+    APT_EXPORT static ClipTransformT* ClipStackPop();
     static void ClipStackMakeUnit();
 
     static void MatMul2d(Mat44_t* pResult, const Mat44_t* pLeft, const Mat44_t* pRight);

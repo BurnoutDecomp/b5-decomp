@@ -133,26 +133,15 @@ public:
         ++mOperandStack.mnTop;
     }
 
-    // Pop the top value, Release the stack's ref, and return it (the returned
-    // pointer has already been Release()'d -- callers use it before it can die,
-    // matching the console). Returns null on an empty stack.
-    void       stackPop();                            // @0x7F3248 (x64 QEAAXXZ: void)
-    // Pop nCount values, releasing each (no-op unless mOperandStack.mnTop >= nCount).
-    void stackPop(int nCount)
-    {
-        if (mOperandStack.mnTop >= nCount)
-        {
-            for (int i = 1; i <= nCount; ++i)
-                mOperandStack.mppItems[mOperandStack.mnTop - i]->Release();
-            mOperandStack.mnTop -= nCount;
-        }
-    }
+    // Release and drop the top value, or the top nCount values, when the stack holds them.
+    APT_EXPORT void stackPop() { mOperandStack.Pop(); }                         // @0x82ADC118
+    APT_EXPORT void stackPop(int nCount) { mOperandStack.Pop(nCount); }         // @0x82ADC120
     // As stackPop(nCount) but with the extra nCount>0 guard (bounds-safe form).
     APT_EXPORT void stackSafePop(int nCount) { mOperandStack.SafePop(nCount); }   // @0x82ADC128
 
     // Pop and return the top value WITHOUT releasing it (the caller takes over the
     // reference). No bounds check, matching the console.
-    AptValue*  stackGetPop();                         // @0x7DF7B4
+    APT_EXPORT AptValue*  stackGetPop();                         // @0x7DF7B4
     // Lower the top slot without releasing the value (its ref is kept elsewhere).
     APT_EXPORT void stackPopNoDec()
     {
@@ -162,7 +151,7 @@ public:
 
     // Replace the top nCount operands with a single value (AddRef the new value,
     // Release the nCount popped, store the new at the collapsed slot).
-    void       stackPopAndPush(int nCount, AptValue* pValue);   // @0x7FB288
+    APT_EXPORT void       stackPopAndPush(int nCount, AptValue* pValue);   // @0x7FB288
 
     // NOTE: the five interpreter stacks are each a contiguous {count, capacity, array}
     // triple laid out EXACTLY as an AptValueVector (operand @[c:0x00], call-frame-register

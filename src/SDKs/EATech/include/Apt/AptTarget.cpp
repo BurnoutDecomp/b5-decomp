@@ -59,7 +59,6 @@ AptTarget* gpAptTargetTLS     = 0;   // off_8324E578
 // The EA TLS slot the Apt context pointer is mirrored into (X360 unk_8324E814).
 // Shutdown re-publishes the active target into it whenever it swaps the global
 // pointers. Defined in AptGlobals.cpp.
-extern EA::Thread::ThreadLocalStorage gAptTargetTls;   // unk_8324E814
 
 // byte_8324E7C9 -- the "in a shutdown / on the owning thread" guard. Shutdown
 // forces it to 1 across the sub-object teardown, then restores it, and uses its
@@ -251,7 +250,7 @@ AptTarget* AptChangeTargetInstance(AptTarget* pTarget)
 
     // PC: mirror into the EA TLS slot GetTarget() reads (console does this in the
     // per-thread setup around AptUpdateInitialize -- AptInit.cpp -- not here).
-    gAptTargetTls.SetValue(pTarget);
+    SetTLSTarget(pTarget);
 
     return pTarget;
 }
@@ -307,11 +306,11 @@ void AptTarget::Shutdown()
     // ---- become the active context (save the previous; mirror into TLS) ----
     AptTarget* pPrevCurrent = gpAptTarget;          // v2 = off_8324E574
     gpAptTarget = this;                             // off_8324E574 = this
-    gAptTargetTls.SetValue(this);
+    SetTLSTarget(this);
 
     AptTarget* pPrevTLS = gpAptTargetTLS;           // v3 = off_8324E578
     gpAptTargetTLS = this;                          // off_8324E578 = this
-    gAptTargetTls.SetValue(this);
+    SetTLSTarget(this);
 
     // ---- force the in-shutdown guard (restored after the sub-object teardown) ----
     const bool bWasInShutdown = gAptActionInterpreter.bShutDown; // v4 = byte_8324E7C9
@@ -380,9 +379,9 @@ void AptTarget::Shutdown()
 
     // ---- restore the previous context (TLS-side first, then current) ----
     gpAptTargetTLS = pPrevTLS;                       // off_8324E578 = v3
-    gAptTargetTls.SetValue(pPrevTLS);
+    SetTLSTarget(pPrevTLS);
     gpAptTarget = pPrevCurrent;                      // off_8324E574 = v2
-    gAptTargetTls.SetValue(pPrevCurrent);
+    SetTLSTarget(pPrevCurrent);
 }
 
 // ---------------------------------------------------------------------

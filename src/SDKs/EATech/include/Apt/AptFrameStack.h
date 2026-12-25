@@ -41,6 +41,7 @@
 // ===========================================================================
 
 #include <cstddef>   // size_t
+#include "SDKs/EATech/include/Apt/AptExport.h"
 
 #include "SDKs/EATech/include/Apt/AptValueWithHash.h"     // AptValueWithHash base + mHash (pulls in AptValue)
 #include "SDKs/EATech/include/Apt/AptString/EAString.h"    // EAStringC keys
@@ -65,12 +66,12 @@ struct AptFrameStack : public AptValueWithHash
 
     // ctor @0x82AF02A0 -- chain to the enclosing scope (AddRef'd) + an empty local
     // table (hash capacity 4). pEnclosingScope may be null (the outermost frame).
-    explicit AptFrameStack(AptFrameStack* pEnclosingScope);
+    APT_EXPORT explicit AptFrameStack(AptFrameStack* pEnclosingScope);
 
     // x64 second ctor ??0AptFrameStack@@QEAA@PEAV0@H@Z @0x140826010 -- explicit hash
     // capacity, rounded UP to the next power of two before storing (B4Extern
     // corroborates the two-ctor set). Body in AptFrameStack.cpp.
-    AptFrameStack(AptFrameStack* pEnclosingScope, int nHashSize);
+    APT_EXPORT AptFrameStack(AptFrameStack* pEnclosingScope, int nHashSize);
 
     // dtor @0x82AF0488 -- the embedded mHash member teardown frees the locals (see
     // the .cpp note); the enclosing-scope reference is released by the GC path
@@ -88,10 +89,10 @@ struct AptFrameStack : public AptValueWithHash
     // ---- scope-chain operations ------------------------------------------------
     // ClearScope @0x82AECC50 -- empty this frame's locals, keeping the bucket array
     // allocated for reuse (ClearDataNoDelete).
-    void ClearScope();
+    APT_EXPORT void ClearScope();
 
     // ExistsInLocalScope @0x82AE18A8 -- is key bound in this frame's own locals?
-    bool ExistsInLocalScope(const EAStringC& key);
+    APT_EXPORT bool ExistsInLocalScope(const EAStringC& key);
 
     // GetInScopeChain @0x82AE18D8 -- resolve key by walking this frame and each
     // enclosing scope; returns the first frame's value holding it, else null.

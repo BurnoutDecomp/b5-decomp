@@ -77,7 +77,7 @@ namespace
     // X360 globals dword_8324E534..dword_8324E550 (the shared static-data layer).
     int   ssMousePosX             = 0;        // dword_8324E534 -- cursor X fed to AS
     int   ssMousePosY             = 0;        // dword_8324E538 -- cursor Y fed to AS
-    void* spStaticBlock           = 0;  // dword_8324E53C -- 80-byte scratch block
+    AptCIH** spCIHMatrixHelper    = 0;  // dword_8324E53C -- 20 nodes, the ancestors of a mask
     int   snMaxNewMovieClips      = 0;        // dword_8324E540 -- table element count
     void* spNewInsts              = 0;  // off_8324E544   -- new-instance table (4*count)
     int   snNewInstSize           = 0;        // dword_8324E548 -- new-instance fill counter
@@ -93,6 +93,7 @@ void* AptAnimationTarget::GetNewInsts()              { return spNewInsts; }     
 int   AptAnimationTarget::GetNewInstSize()           { return snNewInstSize; }            // @0x82AD5EB0
 void* AptAnimationTarget::GetDelayedReleaseList()    { return spDelayedReleaseList; }     // @0x82AD5ED8
 int   AptAnimationTarget::GetDelayedReleaseListSize(){ return snDelayedReleaseListSize; } // @0x82AD5EE8
+AptCIH** AptAnimationTarget::GetCIHMatrixHelper()    { return spCIHMatrixHelper; }        // @0x82AD5EF8
 
 // DecNewInstSize @0x82AD5EC0 -- despite the name, hands out the next new-instance
 // index and POST-INCREMENTS the fill counter (returns the pre-increment value).
@@ -163,8 +164,8 @@ bool AptAnimationTarget::PushNewInst(void* pNode)
 // ARTIST 0x82AE41F0. Allocate the shared tables using the configured frame limit.
 void AptAnimationTarget::SetupStaticData(const AptInitParmsT& rParms)
 {
-    spStaticBlock = gpNonGCPoolManager->Allocate(80);
-    memset(spStaticBlock, 0, 80);
+    spCIHMatrixHelper = static_cast<AptCIH**>(gpNonGCPoolManager->Allocate(20 * sizeof(AptCIH*)));
+    memset(spCIHMatrixHelper, 0, 20 * sizeof(AptCIH*));
 
     snMaxNewMovieClips = rParms.iMaxNewMovieClipsPerFrame;
     spNewInsts = gpNonGCPoolManager->Allocate(sizeof(void*) * rParms.iMaxNewMovieClipsPerFrame);
@@ -179,7 +180,7 @@ void AptAnimationTarget::CleanupStaticData()
 {
     gpAptPseudoDataPool->Deallocate(spNewInsts, sizeof(void*) * snMaxNewMovieClips);           // native-8 stride (see SetupStaticData)
     gpAptPseudoDataPool->Deallocate(spDelayedReleaseList, sizeof(void*) * snMaxNewMovieClips); // native-8 stride
-    gpAptPseudoDataPool->Deallocate(spStaticBlock, 80);
+    gpAptPseudoDataPool->Deallocate(spCIHMatrixHelper, 20 * sizeof(AptCIH*));
 }
 
 // ===========================================================================

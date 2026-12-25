@@ -193,11 +193,11 @@ public:
 
     // @ 0x82AD5E20 -- true iff `pSlot` is at or past the back, accounting for ring
     // wrap-around (front > back).
-    bool IsLastItemOrBeyond(AptAnimationPoolData* pSlot) const;
+    APT_EXPORT bool IsLastItemOrBeyond(AptAnimationPoolData* pSlot) const;
 
     // @ 0x82AD5E60 -- set the "current item" cursor (mpCurItem). Returns *this
     // (X360 fastcall return value).
-    void SetCurItem(AptAnimationPoolData* pSlot);   // x64 QEAAX...: void
+    APT_EXPORT void SetCurItem(AptAnimationPoolData* pSlot);   // x64 QEAAX...: void
 
     AptAnimationPoolData* mpBegin;     // +0x00
     AptAnimationPoolData* mpFront;     // +0x04

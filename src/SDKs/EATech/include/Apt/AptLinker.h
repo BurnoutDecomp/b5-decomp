@@ -31,9 +31,8 @@
 //  swap helper sub_82AFF018 swaps {size,cap,data} at +0/+4/+8 with SBO fixups;
 //  the dtor @0x82B00D50 calls the BasicString dtor on this+4 then drains the
 //  list. The ctor's v7[3]=v7+4 (mpData -> +0x10) + two zero slots pins the
-//  2-element inline capacity. Modelled (per the AptFileSavedInputStateVector
-//  precedent) as a clean typed vector with NAMED members -- semantic parity, not
-//  the console's literal SBO offsets (the pervasive x64 PC-port widening rule).
+//  2-element inline capacity. The container is
+//  StringAsVectorPolicy.h's BasicString.
 //
 //  EA SDK identifiers kept verbatim (CXX_NAMING_CONVENTIONS external-API exception).
 // =====================================================================

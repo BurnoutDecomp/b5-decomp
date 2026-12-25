@@ -64,6 +64,12 @@ public:
         return lvVec;
     }
 
+    // Release and remove the top value, or the top nCount values, when the stack holds them. ARTIST keeps
+    // both out of line (0x82ADB9E8, 0x82ADBA48), and the interpreter's exported stackPop overloads only
+    // branch to them. No build names these two; they sit beside PopAndPush, SafePop and pop.
+    void Pop();
+    void Pop(int32_t nCount);
+
     // Retain the replacement and release the top nCount operands.
     void PopAndPush(int32_t nCount, AptValue* pValue);
 
@@ -128,10 +134,10 @@ public:
     // GetAt @0x82ADBFD0 -- mppItems[nIndex] (no bounds check; raw indexed load).
     // x64 signature parity: non-const (the x64 export's GetAt @0x140838220 takes a
     // mutable this).
-    AptValue* GetAt(int32_t nIndex);
+    APT_EXPORT AptValue* GetAt(int32_t nIndex);
 
     // SetAt @0x82ADBFE0 -- mppItems[nIndex] = pValue (no bounds check).
-    void      SetAt(int32_t nIndex, AptValue* pValue);
+    APT_EXPORT void      SetAt(int32_t nIndex, AptValue* pValue);
 
     // GetNumValues @0x82AD5228 -- the live count (+0x04 == mnCapacity member).
     APT_EXPORT int32_t GetNumValues() const { return mnCapacity; }
@@ -156,7 +162,7 @@ public:
     // clear the vacated top slot). NOTE: does not Release the removed value (the
     // caller owns it), matching the X360. Operates on the +4 (mnCapacity member)
     // live count per family (B).
-    void    RemoveAt(int32_t nIndex);
+    APT_EXPORT void    RemoveAt(int32_t nIndex);
 
     int32_t     mnTop;        // +0x00
     int32_t     mnCapacity;   // +0x04

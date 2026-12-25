@@ -31,6 +31,7 @@
 // ===========================================================================
 
 #include <cstddef>   // offsetof (the layout static_asserts below)
+#include "SDKs/EATech/include/Apt/AptExport.h"
 #include <xtl.h>
 #include "types.hpp"
 
@@ -54,7 +55,7 @@ struct AptCharacter
     AptFile*          mpAnimationFile;
 
     // Reference count = the high 16 bits of mnRefAndFlags. @0x7DEDDC
-    uint32_t GetRefCount() const;
+    APT_EXPORT uint32_t GetRefCount() const;
 
     // Atomically bump / drop the character reference count (high 16 bits). When
     // ReleaseCharacterReference drops it to zero it releases the animation file.

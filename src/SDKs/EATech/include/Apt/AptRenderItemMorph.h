@@ -26,6 +26,7 @@
 // ===========================================================================
 
 #include "types.hpp"   // f32
+#include "SDKs/EATech/include/Apt/AptExport.h"
 
 #include "SDKs/EATech/include/Apt/AptRenderItem.h"
 
@@ -54,5 +55,5 @@ struct AptRenderItemMorph : public AptRenderItem
     virtual ~AptRenderItemMorph();   // @0x82AECAA8 (trivial; base frees the pool block)
 
     // GetRatio @0x82AD5058 -- the current morph blend ratio.
-    f32 GetRatio() const;
+    APT_EXPORT f32 GetRatio() const;
 };

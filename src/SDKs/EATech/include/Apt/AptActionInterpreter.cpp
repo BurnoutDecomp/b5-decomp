@@ -27,21 +27,6 @@
 #include "SDKs/EATech/include/Apt/AptCharacterInst.h"         // GetCharacterInst()->GetNativeHash() (_getNameString)
 
 // ---------------------------------------------------------------------------
-// stackPop @0x7F3248 -- release + pop the top value. VOID per the x64 mangling
-// (?stackPop@AptActionInterpreter@@QEAAXXZ @0x14085D380 -- the body releases and
-// decrements without returning; the old AptValue* return modelled a PPC r3
-// leftover and exposed an already-Release()'d pointer the real API never did).
-// ---------------------------------------------------------------------------
-void AptActionInterpreter::stackPop()
-{
-    if (mOperandStack.mnTop > 0)
-    {
-        mOperandStack.mppItems[mOperandStack.mnTop - 1]->Release();
-        --mOperandStack.mnTop;
-    }
-}
-
-// ---------------------------------------------------------------------------
 // stackGetPop @0x7DF7B4 -- pop + return the top value WITHOUT releasing it (the
 // caller takes over the reference). No bounds check (matches the console).
 // ---------------------------------------------------------------------------

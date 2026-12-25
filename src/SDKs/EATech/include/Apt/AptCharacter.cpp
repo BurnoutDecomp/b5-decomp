@@ -52,10 +52,13 @@ void AptCharacter::GetBoundingRect(AptRenderingContext* pRenderingContext, const
     }
 }
 
-// GetRefCount @0x7DEDDC -- the high-16 of the packed word.
+// ARTIST 0x82AD4F18 (PS3 0x7DEDDC). Type 1 has its own return in both builds, of the same halfword: PS3 keeps the two
+// `lhz r3,8(r3)`, ARTIST the compare.
 uint32_t AptCharacter::GetRefCount() const
 {
-    return mnRefAndFlags >> 16;
+    if (mnType == 1)
+        return mnRenderRefCount;
+    return mnRenderRefCount;
 }
 
 // ReleaseAnimationFile @0x80F204 -- drop the AptFilePtr at mpAnimationFile.

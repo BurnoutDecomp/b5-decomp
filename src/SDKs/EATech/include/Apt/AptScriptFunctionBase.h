@@ -64,6 +64,7 @@
 // ===========================================================================
 
 #include "types.hpp"
+#include "SDKs/EATech/include/Apt/AptExport.h"
 
 #include "SDKs/EATech/include/Apt/AptObject.h"             // AptObject base + AptVFT_*
 #include "SDKs/EATech/include/Apt/AptString/EAString.h"    // EAStringC keys
@@ -140,16 +141,16 @@ public:
     // and query / mutate the lexical scope chain. SetArgument (in the subclasses)
     // calls CreateFrameStack when no frame is live yet.
     void      CreateFrameStack();             // @0x82AF1260
-    bool      ExistsInLocalScope(const EAStringC& key);          // @0x82AE1938
+    APT_EXPORT bool      ExistsInLocalScope(const EAStringC& key);          // @0x82AE1938
     // GetInScopeChain -- the innermost frame's scope-chain lookup (the live frame stack, else the captured
     // creator scope). ARTIST holds no standalone copy: getVariable expands it (0x82B03544..0x82B03570).
     AptValue* GetInScopeChain(const EAStringC* pName);
     // SetWhereExistsInScopeChain -- overwrite the binding of pName in the innermost frame chain that already holds it
     // (the live frame stack, else the captured creator scope); expanded in setVariable (0x82B031xx).
     bool      SetWhereExistsInScopeChain(const EAStringC* pName, AptValue* pValue);
-    AptValue* GetInScopeChain(const EAStringC& key);            // @0x82AE1990
-    void      SetInLocalScope(const EAStringC& key, AptValue* pValue);  // @0x82AF52C0
-    bool      SetWhereExistsInScopeChain(const EAStringC& key, AptValue* pValue);  // @0x82AF5308
+    APT_EXPORT AptValue* GetInScopeChain(const EAStringC& key);            // @0x82AE1990
+    APT_EXPORT void      SetInLocalScope(const EAStringC& key, AptValue* pValue);  // @0x82AF52C0
+    APT_EXPORT bool      SetWhereExistsInScopeChain(const EAStringC& key, AptValue* pValue);  // @0x82AF5308
 
     // Store pValue into flat register slot nRegister (the AS "register" file the
     // bytecode addresses), growing the live-register high-water mark. @0x82AD6690

@@ -56,6 +56,7 @@
 // ===========================================================================
 
 #include <cstddef>   // size_t
+#include "SDKs/EATech/include/Apt/AptExport.h"
 #include "types.hpp"
 
 #include "SDKs/EATech/include/Apt/AptScriptFunctionBase.h"   // AptScriptFunctionBase base + AptConstantPool + AptVFT_*
@@ -93,7 +94,7 @@ public:
 
     // ---- AptScriptFunctionBase overrides ---------------------------------------
     virtual AptScriptFunctionBase* Duplicate(AptValue* pCIH) const;
-    virtual const char* GetName() const;
+    APT_EXPORT virtual const char* GetName() const;
     virtual void SetArgument(AptValue* pValue, int32_t nArgIndex);
     // GetNumArguments @0x82B0F1B8 -- a byte-code block declares NO parameters (the
     // console body is `li r3,0; blr`). MUST override the Fn1/Fn2 form (which derefs a
