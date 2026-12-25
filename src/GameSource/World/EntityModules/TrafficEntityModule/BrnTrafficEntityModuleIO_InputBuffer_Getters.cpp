@@ -75,79 +75,6 @@ namespace BrnTrafficIO
         mRaceCarToTrafficInterface = *lpRaceCarToTrafficInterface;
     }
 
-    // X360 0x82710F20 (:228) -- read-lock; return &mCrashTrafficOutputInterface (this+8).
-    // Consumers: TrafficEntityModule::HandleCrashingNetworkTraffic / CleanUpCrashedVehicles.
-    const InputBuffer_PostScene::CrashTrafficOutputInterface* InputBuffer_PostScene::GetCrashTrafficOutputInterface() const
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 232);
-        return &mCrashTrafficOutputInterface;
-    }
-
-    // (:231) -- read-lock; return &mActiveRaceCarOutputInterface (this+1648). Consumers:
-    // TrafficEntityModule::PostNearbyTrafficSceneQueryRequest / AIPostSceneQueryRequests.
-    const InputBuffer_PostScene::ActiveRaceCarOutputInterface* InputBuffer_PostScene::GetActiveRaceCarOutputInterface() const
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 235);
-        return &mActiveRaceCarOutputInterface;
-    }
-
-    // X360 0x82711070 (:234) -- read-lock; return &mRaceCarToTrafficInterface (this+0x2F60 == 12128).
-    // Consumer: TrafficEntityModule::PostSceneUpdate.
-    const InputBuffer_PostScene::RaceCarToTrafficInterface* InputBuffer_PostScene::GetRaceCarToTrafficInterface() const
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 238);
-        return &mRaceCarToTrafficInterface;
-    }
-
-    // X360 0x827115B0 (:346) -- read-lock; return &mVehicleOutputInterface (this+0x10 == 16).
-    // Consumers: TrafficEntityModule::ProcessNearbyTrafficSceneQueryResults / HandleExternalResponses.
-    const InputBuffer_PostPhysics::VehicleOutputInterface* InputBuffer_PostPhysics::GetVehicleOutputInterface() const
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 350);
-        return &mVehicleOutputInterface;
-    }
-
-    // X360 0x82711700 (:352) -- read-lock; return &mVehicleManagerOutputInterface (this+0xEC30 == 60464).
-    // Consumers: TrafficEntityModule::HandleExternalResponses / HandleResetRaceCarEvents / PostPhysicsUpdate.
-    const InputBuffer_PostPhysics::VehicleManagerOutputInterface* InputBuffer_PostPhysics::GetVehicleManagerOutputInterface() const
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 356);
-        return &mVehicleManagerOutputInterface;
-    }
-
-    // X360 0x827117A8 (:355) -- read-lock; return &mGameActionQueue (this+0xF4B0 == 62640).
-    // Consumer: TrafficEntityModule::HandleExternalRequests.
-    const InputBuffer_PostPhysics::GameActionQueueStorage* InputBuffer_PostPhysics::GetGameActionQueue() const
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 359);
-        return &mGameActionQueue;
-    }
-
-    // X360 0x827A0618 (:356) -- write-lock; return &mGameActionQueue (this+0xF4B0 == 62640).
-    // Producers: WorldModule::BridgeActionsToTrafficModule / UpdateForBootUpVideo.
-    InputBuffer_PostPhysics::GameActionQueueStorage* InputBuffer_PostPhysics::GetGameActionQueue()
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", "..\\..\\..\\GameSource\\World/EntityModules/TrafficEntityModule/BrnTrafficEntityModuleIO.h", 360);
-        return &mGameActionQueue;
-    }
-
-    // Write-lock; return &mSceneResultQueue. Producer:
-    // WorldModule::BridgeSceneQueryResultsToTrafficModule_PrePhysics, the second of its two
-    // Appends of the same scene query-results ring.
-    // Streamed 'Not locked for writing' at the header's line 354 (ARTIST 0x827A0570, relative path spelling).
-    InputBuffer_PostPhysics::SceneResultQueue* InputBuffer_PostPhysics::GetSceneResultQueue()
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE_REL, 354);
-        return &mSceneResultQueue;
-    }
-
-    // The read-lock twin (the module's own drain side).
-    const InputBuffer_PostPhysics::SceneResultQueue* InputBuffer_PostPhysics::GetSceneResultQueue() const
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 353);
-        return &mSceneResultQueue;
-    }
-
     // X360 0x827118F8 (:365, IDA truncates the symbol to `BrnTraffic::BrnTraffi`) -- read-lock
     // (`lbz r11,0(this); extrwi 1,27`); return &mDeformationOutputInterfaceForEntityModules
     // (`addi r3, r31, 0x151B0` == 86448). Consumer: TrafficEntityModule::PostPhysicsUpdate
@@ -159,15 +86,6 @@ namespace BrnTrafficIO
         return &mDeformationOutputInterfaceForEntityModules;
     }
 
-    // X360 0x827119A0 (IDA leaves it `sub_827119A0`; DWARF :365 GetContactSpyInterface) --
-    // read-lock (`lbz r11,0(this) ; rlwinm r11,r11,28,31,31`), "Not locked for reading" @
-    // BrnTrafficEntityModuleIO.h:369, then `addis r3,r28,2 ; addi r3,r3,-0x6110` == 106224 ==
-    // &mContactSpyInterface. Consumer: TrafficEntityModule::HandleContactPoints @0x827342DC.
-    const InputBuffer_PostPhysics::ContactSpyInterface* InputBuffer_PostPhysics::GetContactSpyInterface() const
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 369);
-        return &mContactSpyInterface;
-    }
 }
 }
 

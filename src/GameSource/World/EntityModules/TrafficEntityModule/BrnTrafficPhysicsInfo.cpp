@@ -82,7 +82,7 @@ void TrafficPhysicsInfo::Construct( s32 liOwningVehicleIndex )
     // `sth r4, 0x100A(r3)` @0x82751EDC narrows the s32 argument to the u16 member; spelled as
     // an explicit cast rather than a truncating store. Reader: HandleExternalResponses
     // @0x82732C68.
-    muOwningVehicleIndex = static_cast< u16 >( liOwningVehicleIndex );
+    miVehicleIndex = static_cast< u16 >( liOwningVehicleIndex );
 }
 
 // ----------------------------------------------------------------------------
@@ -95,7 +95,7 @@ void TrafficPhysicsInfo::Construct( s32 liOwningVehicleIndex )
 // ----------------------------------------------------------------------------
 void TrafficPhysicsInfo::Destruct()
 {
-    muOwningVehicleIndex = KU16_NO_OWNING_VEHICLE;
+    miVehicleIndex = KU16_NO_OWNING_VEHICLE;
 }
 
 }

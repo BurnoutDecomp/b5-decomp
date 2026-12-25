@@ -11,6 +11,8 @@
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficMiscRuntimeClasses.h"   // PhysicalReason
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficConstants.h"   // KU_INVALID_VEHICLE
+#include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficVehicleTypeRuntime.h"   // GetCabPivotDistance
+#include "rw/math/vpu/matrix44affine_operation.h"   // IsValid(Matrix44Affine)
 
 namespace CgsNumeric { class Random; }
 
@@ -1283,6 +1285,19 @@ inline f32 Vehicle::GetIndicatorBulbWarmth() const
     CGS_ASSERT_AT(IsAlive(),
         "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1822 /* ARTIST 0x82705644 */);
     return muIndicatorBulbWarmth * (1.0f / 255.0f);
+}
+
+// DWARF BrnTrafficVehicle.h:510 / :1373..:1378 (locals lLocalPos, lWorldPos): At * the cab pivot + Pos. One ARTIST copy, 0x8270F9B8,
+// beside the traffic module's own header inlines; UpdateTrailers_MoveToCab keeps the cab's rows in registers across the call.
+inline Vector3 Vehicle::CalcTowBarPos(Matrix44Affine::InParam lTransform, const VehicleTypeRuntime* lpVehicleTypeRuntime) const
+{
+    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1373);
+    CGS_ASSERT_AT(lpVehicleTypeRuntime != 0, "lpVehicleTypeRuntime", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1374);
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(lTransform), "RwMath::IsValid( lTransform )", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1375);
+
+    const Vector3 lLocalPos = lTransform.At() * lpVehicleTypeRuntime->GetCabPivotDistance();
+    const Vector3 lWorldPos = lTransform.Pos() + lLocalPos;
+    return lWorldPos;
 }
 
 }

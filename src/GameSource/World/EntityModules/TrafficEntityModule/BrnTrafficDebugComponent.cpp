@@ -134,22 +134,23 @@ const CgsDev::DebugUI::StringList KA_AIRRAMTYPE_NAMES[8] =
 };
 
 
-// ARTIST export hole 0x8274FB18; DecFIGS BrnTrafficDebugComponent.cpp:128.
-// The original interpolates normalized channels, truncates to s64 and keeps each
-// low byte. It does not clamp the interpolation factor or the output channels.
-rw::RGBA Lerp(const rw::RGBA& lrA, const rw::RGBA& lrB, f32 lfT)
+// 0x8274FB18; DecFIGS BrnTrafficDebugComponent.cpp:128. Neither the factor nor the channels are clamped.
+rw::RGBA Lerp(const rw::RGBA& lColourA, const rw::RGBA& lColourB, const f32 lfT)
 {
-    rw::RGBA lResult;
-    lResult.m_rgba = 0;
-    for (u32 luShift = 0; luShift < 32; luShift += 8)
-    {
-        const f32 lfA = static_cast<f32>((lrA.m_rgba >> luShift) & 0xFF) * 0.003921568859368563f;
-        const f32 lfDifference = (static_cast<f32>((lrB.m_rgba >> luShift) & 0xFF) * 0.003921568859368563f - lfA);
-        const f32 lfChannel = (lfDifference * lfT + lfA) * 255.0f;
-        const u8 luChannel = static_cast<u8>(static_cast<s64>(lfChannel));
-        lResult.m_rgba |= static_cast<u32>(luChannel) << luShift;
-    }
-    return lResult;
+    const f32 lfR1 = lColourA.GetRed() / 255.0f;     // 1/255: 0x82010C1C
+    const f32 lfG1 = lColourA.GetGreen() / 255.0f;
+    const f32 lfB1 = lColourA.GetBlue() / 255.0f;
+    const f32 lfA1 = lColourA.GetAlpha() / 255.0f;
+
+    const f32 lfR2 = lColourB.GetRed() / 255.0f;
+    const f32 lfG2 = lColourB.GetGreen() / 255.0f;
+    const f32 lfB2 = lColourB.GetBlue() / 255.0f;
+    const f32 lfA2 = lColourB.GetAlpha() / 255.0f;
+
+    return rw::RGBA(static_cast<u8>(((lfR2 - lfR1) * lfT + lfR1) * 255.0f),    // 0x82010C20
+                    static_cast<u8>(((lfG2 - lfG1) * lfT + lfG1) * 255.0f),
+                    static_cast<u8>(((lfB2 - lfB1) * lfT + lfB1) * 255.0f),
+                    static_cast<u8>(((lfA2 - lfA1) * lfT + lfA1) * 255.0f));
 }
 
 // @ 0x8274FC70. Run the base DebugComponent ctor (the leading "BaseCollisionGenerator::

@@ -62,6 +62,24 @@ namespace BrnTrafficIO
             E_ALARM_HORN    = 2,
         };
 
+        TrafficSoundEntity() {}   // DWARF default constructor
+
+        // :69. ARTIST keeps no copy; ProcessNearbyTrafficSceneQueryResults expands it (0x82727420..0x82727484).
+        TrafficSoundEntity(const Matrix44Affine& lTransform, CgsSceneManager::EntityId lEntityId, f32 lfSpeed, u8 luVehicleClass,
+                           u16 lu16EntityIndex, bool lbIsEngineOn, bool lbIsHooting, bool lbIsCrashed, bool lbIsPhysical, AlarmType leAlarmType)
+        {
+            mLocalTransform = lTransform;
+            mEntityId       = lEntityId;
+            mfSpeed         = lfSpeed;
+            mu16EntityIndex = lu16EntityIndex;
+            muVehicleClass  = luVehicleClass;
+            mbIsEngineOn    = lbIsEngineOn;
+            mbIsHooting     = lbIsHooting;
+            mbIsCrashed     = lbIsCrashed;
+            mbIsPhysical    = lbIsPhysical;
+            muAlarmType     = static_cast<u8>(leAlarmType);
+        }
+
         Matrix44Affine mLocalTransform;  // :90  +0x00
         CgsSceneManager::EntityId       mEntityId;        // :91  +0x40
         f32            mfSpeed;          // :92  +0x44
@@ -122,3 +140,26 @@ namespace BrnTrafficIO
     };
 }
 }
+
+namespace BrnTraffic
+{
+namespace BrnTrafficIO
+{
+
+// X360 @ 0x827107A8. Append-one-entity into the fixed 32-slot list IF there is room
+// for one more (the guard tests count+1 < KU_MAX_ENTITIES, i.e. count < 31). The store
+// is an 80-byte memberwise copy of the TrafficSoundEntity into maActiveEntityList[count]
+// (4x stvx128 for the 64-byte transform + the trailing scalar/u8 fields), then count++.
+// The element address it writes is base + count*80 + 0x10, which is &maActiveEntityList[count].
+inline void TrafficSoundOutputInterface::AddTrafficEntity(const TrafficSoundEntity& lrEntity)
+{
+    // ARTIST compares the untruncated count + 1 (addi, no clrlwi) and stores the new count
+    // before the copy into the old slot (sth 0x827107BC): a post-increment index.
+    if (mu16EntityCount + 1 < KU_MAX_ENTITIES)
+    {
+        maActiveEntityList[mu16EntityCount++] = lrEntity;
+    }
+}
+
+} // namespace BrnTrafficIO
+} // namespace BrnTraffic

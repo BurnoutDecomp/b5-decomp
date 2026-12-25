@@ -340,3 +340,53 @@ namespace BrnTraffic
     }
 #endif
 }
+
+namespace BrnTraffic
+{
+
+// BrnTraffic::Section::CalcDistanceAlongSection  @ 0x82705900  -> float32_t
+// Arc-length from the section start to (lfParam, luSegment). The table is SECTION-LOCAL:
+// 0x82705B5C indexes it with luSegment alone, where the LegacySrc body (BrnTrafficSection.h)
+// adds muRungOffset. Its inline caller CalcSignedDistanceAlongSection @0x82705BC0 passes
+// the pointer straight through, so both take Hull::GetRungLengthsForSection's slice.
+inline f32 Section::CalcDistanceAlongSection(f32 lfParam, u32 luSegment,
+                                      const f32* lpafRungLengths) const
+{
+    // Locals are DWARF BrnTrafficSection.h:391..395 (luRung, lfLength, lfSegmentLength, lfLocalParam).
+    // ARTIST 0x827059A4 / 0x82705A6C stream the failing values; the muNumRungs > 0 assert (:368) is the
+    // header-inline GetNumSegments()'s own, hit at 0x82705968 and 0x82705B04.
+    CGS_ASSERT_STREAM_AT(lfParam >= 0.0f && lfParam <= static_cast<f32>(GetNumSegments()),
+                         "Out-of-range param: " << lfParam << ". Num rungs: " << muNumRungs,
+                         CGS_ARTIST_FILE_BRNTRAFFICSECTION_H, 386);
+    CGS_ASSERT_AT(lpafRungLengths != NULL, "lpafCumulativeLengths != NULL",
+                  CGS_ARTIST_FILE_BRNTRAFFICSECTION_H, 387);
+    CGS_ASSERT_STREAM_AT(luSegment == static_cast<u32>(lfParam),
+                         "Mismatched segment & param: s=" << luSegment << ", p=" << lfParam,
+                         CGS_ARTIST_FILE_BRNTRAFFICSECTION_H, 388);
+
+    // 0x82705B1C..0x82705B34: the shipped table's last entry must be the section length.
+    CGS_ASSERT_AT(lpafRungLengths[GetNumSegments()] == mfLength,
+                  "lpafCumulativeLengths[GetNumSegments()] == mfLength", CGS_ARTIST_FILE_BRNTRAFFICSECTION_H, 389);
+
+    const f32 lfLength        = lpafRungLengths[luSegment];
+    const f32 lfSegmentLength = lpafRungLengths[luSegment + 1] - lfLength;
+    // DWARF calls rw::math::fpu::Floor<float> (the double-precision fsel floor, 0x82705B74..0x82705BA4).
+    const f32 lfLocalParam    = lfParam - rw::math::fpu::Floor(lfParam);
+
+    return lfLocalParam * lfSegmentLength + lfLength;   // 0x82705BAC fmadds
+}
+
+// BrnTraffic::Section::CalcSignedDistanceAlongSection  @ 0x82705BC0  -> float32_t
+// Signed arc-length from (A) to (B) along this section: the distance of B from the section
+// start minus the distance of A from the section start, so B ahead of A is positive. Both
+// legs share the cumulative rung-length table lpafRungLengths.
+inline f32 Section::CalcSignedDistanceAlongSection(f32 lfParamA, u32 luSegmentA,
+                                            f32 lfParamB, u32 luSegmentB,
+                                            const f32* lpafRungLengths) const
+{
+    const f32 lfDistB = CalcDistanceAlongSection(lfParamB, luSegmentB, lpafRungLengths);
+    const f32 lfDistA = CalcDistanceAlongSection(lfParamA, luSegmentA, lpafRungLengths);
+    return lfDistB - lfDistA;
+}
+
+} // namespace BrnTraffic

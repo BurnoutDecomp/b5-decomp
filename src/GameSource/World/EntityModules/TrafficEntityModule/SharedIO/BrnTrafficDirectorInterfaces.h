@@ -30,10 +30,21 @@ namespace BrnTrafficIO
 {
     // DWARF: BrnTrafficDirectorInterfaces.h:46 -- one traffic vehicle's snapshot for
     // the director (local transform + velocity + bounds + identity). Member names /
-    // order / types verbatim from the DWARF (:63-:67). The two DWARF constructors
-    // (:48 default, :55 full) are own-TU/inline-elsewhere and are not declared here.
+    // order / types verbatim from the DWARF (:63-:67).
     struct CGS_ALIGN(16) TrafficDirectorEntity
     {
+        TrafficDirectorEntity() {}   // :48
+
+        // :55. ARTIST keeps no copy; ProcessNearbyTrafficSceneQueryResults expands it (0x82727164..0x827271B4).
+        TrafficDirectorEntity(const Matrix44Affine& lTransform, Vector3 lVelocity, Vector3 lHalfExtents, CgsID lId, u16 lu16EntityIndex)
+        {
+            mLocalTransform = lTransform;
+            mVelocity       = lVelocity;
+            mHalfExtents    = lHalfExtents;
+            mVehicleId      = lId;
+            mu16EntityIndex = lu16EntityIndex;
+        }
+
         Matrix44Affine mLocalTransform;   // :63
         Vector3        mVelocity;         // :64
         Vector3        mHalfExtents;      // :65
@@ -51,7 +62,14 @@ namespace BrnTrafficIO
         // ---- methods (DWARF :87-:98; bodies belong to this type's own TU) ----
         void Construct() { maActiveEntityArray.Construct(); Clear(); }          // :87, inlined at ARTIST 0x827CA2A0
         void Clear() { maActiveEntityArray.Clear(); }                           // :91
-        void AddTrafficEntity(const TrafficDirectorEntity&);                    // :95
+        // :95. ARTIST keeps no copy; ProcessNearbyTrafficSceneQueryResults expands it (0x827271BC..0x827271F8).
+        void AddTrafficEntity(const TrafficDirectorEntity& lEntity)
+        {
+            if (!maActiveEntityArray.IsFull())
+            {
+                maActiveEntityArray.Append(lEntity);
+            }
+        }
         // :98, header-inline: ARTIST holds no out-of-line copy and every reader computes interface + 0x10 (the array's seat
         // after the u16 head): MainDirector::PreSceneQueryUpdate 0x8225BC4C, ReplayDirector::FillInSharedInfo 0x82250694,
         // UpdateOutputBuffer::SetTrafficDirectorOutputInterface 0x827A8B54.

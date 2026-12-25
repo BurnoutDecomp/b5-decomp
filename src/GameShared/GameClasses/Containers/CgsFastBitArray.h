@@ -216,8 +216,9 @@ template<int NUMBITS>
 __forceinline void
 FastBitArray<NUMBITS>::Iterator::ConstructOrphan(int32_t liIndex)
 {
-    miIndex = liIndex;
+    CGS_ASSERT_AT(liIndex < NUMBITS, "liIndex < NUMBITS", CGS_ARTIST_FASTBITARRAY_FILE, 216);   // 0x82720654..0x82720670
     mpxSourceMasks = 0;
+    miIndex = liIndex;
     mxMask = 0x1ULL << (static_cast<uint64_t>(liIndex) & KU_BITSINBITFIELDMASK);
 }
 

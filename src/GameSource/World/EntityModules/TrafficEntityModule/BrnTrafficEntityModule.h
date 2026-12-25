@@ -489,10 +489,10 @@ namespace BrnTrafficIO { class TrafficTypeResponse; }
 
         // Build one AI-visible traffic record (planar centre/velocity + eight world-space
         // bounding-box corners) for traffic vehicle luIndex.
-        void CreateTrafficAIEntity( u32 luIndex,
-                                    const VehicleTypeRuntime* lpVehicleTypeRuntime,
-                                    EActiveRaceCarIndex leRaceCarIndex,
-                                    BrnTrafficIO::TrafficAIEntity* lpOutEntity ) const;
+        void CreateTrafficAIEntity( u32 luVehicle,
+                                    const VehicleTypeRuntime* lpRuntime,
+                                    EActiveRaceCarIndex leAICarIndex,
+                                    BrnTrafficIO::TrafficAIEntity* lpResultTrafficEntity );   // DWARF :1767
 
         // ---- (WorldModule::EntityModulePreSceneUpdate @0x827BD1F0) ----
         void PreSceneUpdate( CgsModule::IOBufferStack* lpInputBufferStack,
@@ -618,6 +618,7 @@ namespace BrnTrafficIO { class TrafficTypeResponse; }
         const StaticTrafficParam* GetStaticTrafficParamFro(u32 luIndex) const; // @0x82707950, DecFIGS h:1212
         StaticTrafficParam* GetStaticTrafficParamFromFullV(u32 luIndex); // @ 0x827078D0
         u32   GetVehicleIndexFromStaticIndex(u32 luStaticVehicle);   // @ 0x82707D18
+        u32   GetVehicleIndexFromTrailerIndex(u32 luTrailer) const;   // DWARF :1251, inlined at 0x827267C0
         Param* GetParam(u32 luParam);
         const Param* GetParam(u32 luParam) const;                   // DWARF :2440
         ParamPlan* GetParamPlan(u32 luParam, u32 luPlan);            // @ 0x82707D70
@@ -648,6 +649,7 @@ namespace BrnTrafficIO { class TrafficTypeResponse; }
         // symbol: every X360 caller inlines the bounds assert plus the array index. Declared
         // mutable because UpdateParams_UpdateLinkedList @0x82739660 relinks through it.
         ParamListNode* GetParamListNode(u32 luParam);
+        const ParamListNode* GetParamListNode(u32 luParam) const;   // DWARF :1191, inlined at 0x82725158
 
         // DWARF :1602 (BrnTrafficUnity.cpp:18527, .cpp 9146). Reads the param's list node
         // and returns muPrevParam. No standalone ARTIST symbol: every caller inlines it.
@@ -1480,7 +1482,7 @@ namespace BrnTrafficIO { class TrafficTypeResponse; }
         void EatParamsNextPlan(u32 luParam);                         // @0x827087D0
         u32  FindNextParam(u32 luParam, u32 luSectionIndex, f32 lfParamAlong) const; // @0x82723A48
         u32  FindNextParamRelative(u32 luParam, f32 lfParamAlong) const; // @0x82708400
-        u32  FindNearestParamInFront(u32 luParam, f32 lfMaxDist, f32* lpfOutDist) const; // @0x82725060
+        u32  FindNearestParamInFront(u32 luParam, f32 lfDistanceLimit, f32* lpfOutDistance) const; // @0x82725060
         u32  FindFirstParamAfterPos(u32 luHull, u32 luSection, f32 lfDistanceFromEndOfLane,
                                     f32* lpfOutParamDistFromEndOfLane) const;    // @0x82723B80
         void UpdatePressure_Reset();                                 // @0x8272BB88
@@ -2059,6 +2061,20 @@ namespace BrnTrafficIO { class TrafficTypeResponse; }
     {
         CGS_ASSERT_AT(luStaticVehicle < KU_MAX_STATIC_TRAFFIC, "luStaticVehicle < KU_MAX_STATIC_TRAFFIC", BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE, 2545);
         return luStaticVehicle + KU_STATIC_TRAFFIC_OFFSET;
+    }
+
+    // DWARF :1191. ARTIST keeps no copy; FindNearestParamInFront 0x82725158..0x82725188 expands it.
+    inline const ParamListNode* TrafficEntityModule::GetParamListNode(u32 luParam) const
+    {
+        CGS_ASSERT_AT(luParam < KU_MAX_PARAMS, "luParam < KU_MAX_PARAMS", BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE, 2619);
+        return &maParamListNodes[luParam];
+    }
+
+    // DWARF :1251. ARTIST keeps no copy; UpdateTrailers_MoveToCab 0x827267C0..0x827267E8 expands it.
+    inline u32 TrafficEntityModule::GetVehicleIndexFromTrailerIndex(u32 luTrailer) const
+    {
+        CGS_ASSERT_AT(luTrailer < KU_MAX_TRAILER_TRAFFIC, "luTrailer < KU_MAX_TRAILER_TRAFFIC", BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE, 2553);
+        return luTrailer + KU_TRAILER_TRAFFIC_OFFSET;
     }
 
     // @0x82707D70 -- &maParams[luParam].maPlans[luPlan], guarded by IsAlive() (the flag byte at

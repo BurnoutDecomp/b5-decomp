@@ -6,6 +6,7 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT (CheckVehicleForPowerPark's :205/:209/:213 range asserts)
 #include "GameSource/Math/BrnMathUtils.h"            // BrnMath::GetPointToInfiniteLineDistance
 #include "rw/math/vpu/vector3_operation.h"           // rw::math::vpu::operator- / operator+
+#include "SDKs/EATech/include/rw/math/vpu/detail/trig_operation_inline.h"   // rw::math::vpu::ATan2
 #include "rw/math/fpu/scalar_operation.h"            // rw::math::fpu::Min (the console's fsel Min)
 #include "GameSource/GameState/BrnGameStateSharedIO.h"  // BrnGameState::GameStateModuleIO::EGameModeType (Update's by-value param)
 
@@ -126,37 +127,6 @@ namespace BrnWorld
     // ---- the candidacy test (crash parity FX-RCEM4 2026-09-24) -------------------------------------
     // Transcribed from the ARTIST dump of 0x822B1FA0. (A 2026-07 reconstruction had fabricated a body
     // with no dump behind it and was rightly removed; this one is read instruction by instruction.)
-    namespace PowerParkingDetail
-    {
-        // rw::math::vpu::ATan2(a, b) -- the SDK's inlined vector arctangent (DWARF
-        // trig_operation_inline.h:60; locals zeroVec / signBit / a_signBit / bNeg / bZero / res1 /
-        // bRecip / res2 / b_signBit / newRes). CheckVehicleForPowerPark expands it twice
-        // (0x822B2030..0x822B212C for the player, 0x822B20C4..0x822B218C for the vehicle):
-        //   base = XMVectorATan(a * Reciprocal(b))       vrefp128 + one Newton step, vmaddcfp128, bl
-        //   vcmpgtfp128(0, b) -> vsel: b <  0 -> base + copysign(pi,   a)   (vand a, 0x80000000 ; vor)
-        //   vcmpeqfp128(0, b) -> vsel: b == 0 ->        copysign(pi/2, a)
-        // NOT std::atan2: b == 0 answers +/-pi/2 even when a is also 0 (std::atan2(0, 0) is 0).
-        // MOVE-WHEN: rw/math/vpu gains its trig_operation header; this is the SDK function, not game code.
-        inline f32 ATan2(f32 lfA, f32 lfB)
-        {
-            const XMVECTOR lvA = ::XMVectorReplicate(lfA);
-            const XMVECTOR lvB = ::XMVectorReplicate(lfB);
-            const XMVECTOR lvZero = __vspltisw(0);
-            const XMVECTOR lvOne = __vcfsx(__vspltisw(1), 0);
-            const XMVECTOR lvEstimate = __vrefp(lvB);
-            const XMVECTOR lvResidual = __vnmsubfp(lvEstimate, lvB, lvOne);
-            const XMVECTOR lvReciprocal = __vmaddfp(lvEstimate, lvResidual, lvEstimate);
-            XMVECTOR lvResult = ::XMVectorATan(__vmaddfp(lvA, lvReciprocal, lvZero));
-            XMVECTOR lvSignMask = __vspltisw(-1);
-            lvSignMask = __vslw(lvSignMask, lvSignMask);
-            const XMVECTOR lvSign = __vand(lvA, lvSignMask);
-            const XMVECTOR lvPi = __vor(::XMVectorReplicate(rw::math::fpu::PI), lvSign);
-            const XMVECTOR lvHalfPi = __vor(::XMVectorReplicate(rw::math::fpu::HALF_PI), lvSign);
-            lvResult = __vsel(lvResult, __vaddfp(lvPi, lvResult), __vcmpgtfp(lvZero, lvB));
-            return __vsel(lvResult, lvHalfPi, __vcmpeqfp(lvZero, lvB)).x;
-        }
-    }
-
     // DWARF BrnPowerParkingManager.h:182 (locals lPlayerToVehicle :184, lfDistanceSq :186,
     // lfPlayerAngle :199, lfTrafficAngle :201). X360 0x822B1FA0 is the ONE out-of-line copy of this
     // header inline; both ends of the Power Parking chain call it with the player's position and
@@ -170,68 +140,46 @@ namespace BrnWorld
                                          f32& lfClosestDistanceSq, f32& lfSecondClosestDistanceSq,
                                          f32& lfClosestAngleDiff, f32& lfClosestPerpendicularDist)
     {
-        // 0x822B1FD4 vsubfp128 v0, v121(vehicle), v120(player); 0x822B1FE8..0x822B1FFC the ground-plane
-        // square: vspltw lanes 2 and 0, vmulfp128 z*z (0x822B1FF8, rounded: ROUNDING_RULE 4), then vmaddfp
-        // x*x + (z*z) (0x822B1FFC, raw D,A,B,C = v0, v0, v13, v0: ONE rounding, ROUNDING_RULE 3). Height
-        // (lane 1) takes no part.
+        // The ground-plane distance: height takes no part (0x822B1FE8..0x822B1FFC).
         const Vector3 lPlayerToVehicle = lVehiclePos - lPlayerPos;
-        const XMVECTOR lvDelta = __lvx(&lPlayerToVehicle, 0);
-        const XMVECTOR lvX = __vspltw(lvDelta, 0);
-        const XMVECTOR lvZ = __vspltw(lvDelta, 2);
-        const f32 lfDistanceSq = __vmaddfp(lvX, lvX, __vmulfp(lvZ, lvZ)).x;
+        const f32     lfDistanceSq     = lPlayerToVehicle.X() * lPlayerToVehicle.X() + lPlayerToVehicle.Z() * lPlayerToVehicle.Z();
 
-        // 0x822B2010 fcmpu / bgt -> li r3, 0 (0x822B22B0). Not taken on a NaN distance.
-        if (lfDistanceSq > KF_POWER_PARK_NEARBY_RADIUS * KF_POWER_PARK_NEARBY_RADIUS)
-            return false;
-
-        // 0x822B2020 and 0x822B202C are bge (bc 4, lt): taken on NaN. So a NaN distance counts as
-        // nearby (returns true) and ranks nowhere; an equal distance is not closer.
-        if (!(lfDistanceSq < lfSecondClosestDistanceSq))
-            return true;                                                // 0x822B22A8
-
-        if (!(lfDistanceSq < lfClosestDistanceSq))
+        if (lfDistanceSq <= KF_POWER_PARK_NEARBY_RADIUS * KF_POWER_PARK_NEARBY_RADIUS)   // 225, 0x82018E3C
         {
-            lfSecondClosestDistanceSq = lfDistanceSq;                   // 0x822B22A4 stfs f13, 0(r4)
+            if (lfDistanceSq < lfSecondClosestDistanceSq)
+            {
+                if (lfDistanceSq < lfClosestDistanceSq)
+                {
+                    lfSecondClosestDistanceSq = lfClosestDistanceSq;
+                    lfClosestDistanceSq       = lfDistanceSq;
+
+                    // Heading angles in the ground plane.
+                    f32 lfPlayerAngle  = rw::math::vpu::ATan2(lPlayerDir.Z(), lPlayerDir.X());
+                    f32 lfTrafficAngle = rw::math::vpu::ATan2(lVehicleDir.Z(), lVehicleDir.X());
+
+                    lfClosestAngleDiff = rw::math::fpu::Abs(lfPlayerAngle - lfTrafficAngle);
+                    CGS_ASSERT_AT(lfClosestAngleDiff >= 0.0f && lfClosestAngleDiff <= rw::math::fpu::TWO_PI,
+                                  "lfClosestAngleDiff >= 0.0f && lfClosestAngleDiff <= RwMathFPU::TWO_PI", CGS_ARTIST_FILE_BRNPOWERPARKINGMANAGER_H, 205);
+
+                    lfClosestAngleDiff = rw::math::fpu::Min(lfClosestAngleDiff, rw::math::fpu::TWO_PI - lfClosestAngleDiff);
+                    CGS_ASSERT_AT(lfClosestAngleDiff >= 0.0f && lfClosestAngleDiff <= rw::math::fpu::PI,
+                                  "lfClosestAngleDiff >= 0.0f && lfClosestAngleDiff <= RwMathFPU::PI", CGS_ARTIST_FILE_BRNPOWERPARKINGMANAGER_H, 209);
+
+                    // An antiparallel car counts as aligned.
+                    lfClosestAngleDiff = rw::math::fpu::Min(lfClosestAngleDiff, rw::math::fpu::PI - lfClosestAngleDiff);
+                    CGS_ASSERT_AT(lfClosestAngleDiff >= 0.0f && lfClosestAngleDiff <= rw::math::fpu::HALF_PI,
+                                  "lfClosestAngleDiff >= 0.0f && lfClosestAngleDiff <= RwMathFPU::HALF_PI", CGS_ARTIST_FILE_BRNPOWERPARKINGMANAGER_H, 213);
+
+                    lfClosestPerpendicularDist = BrnMath::GetPointToInfiniteLineDistance(lPlayerPos, lVehiclePos, lVehiclePos + lVehicleDir);
+                }
+                else
+                {
+                    lfSecondClosestDistanceSq = lfDistanceSq;
+                }
+            }
             return true;
         }
-
-        lfSecondClosestDistanceSq = lfClosestDistanceSq;                // 0x822B2064 stfs f12, 0(r4)
-        lfClosestDistanceSq       = lfDistanceSq;                       // 0x822B2084 stfs f13, 0(r3)
-
-        {
-            // Heading angles in the ground plane: ATan2(dir.z, dir.x) (vspltw128 lanes 2 and 0 of v2 /
-            // v119), spilled to var_F0 / var_100 and subtracted at 0x822B2198.
-            const f32 lfPlayerAngle  = PowerParkingDetail::ATan2(lPlayerDir.mV.z, lPlayerDir.mV.x);
-            const f32 lfTrafficAngle = PowerParkingDetail::ATan2(lVehicleDir.mV.z, lVehicleDir.mV.x);
-
-            lfClosestAngleDiff = std::fabs(lfPlayerAngle - lfTrafficAngle);   // 0x822B21A8 fabs ; 0x822B21AC stfs
-
-            // :205 (li r5, 0xCD). blt 0.0 fires, ble TWO_PI skips -- so a NaN does NOT fire; the
-            // negated compares keep that polarity (the plain `>= && <=` spelling would fire on NaN).
-            CGS_ASSERT_AT(!(lfClosestAngleDiff < 0.0f) && !(lfClosestAngleDiff > rw::math::fpu::TWO_PI),
-                       "lfClosestAngleDiff >= 0.0f && lfClosestAngleDiff <= RwMathFPU::TWO_PI", CGS_ARTIST_FILE_BRNPOWERPARKINGMANAGER_H, 205);
-
-            // 0x822B21EC..0x822B2200: fsel(a - (2pi - a), 2pi - a, a) -- RwMathFPU::Min.
-            lfClosestAngleDiff = rw::math::fpu::Min(lfClosestAngleDiff,
-                                                    rw::math::fpu::TWO_PI - lfClosestAngleDiff);
-
-            // :209 (li r5, 0xD1), same polarity.
-            CGS_ASSERT_AT(!(lfClosestAngleDiff < 0.0f) && !(lfClosestAngleDiff > rw::math::fpu::PI),
-                       "lfClosestAngleDiff >= 0.0f && lfClosestAngleDiff <= RwMathFPU::PI", CGS_ARTIST_FILE_BRNPOWERPARKINGMANAGER_H, 209);
-
-            // 0x822B2238..0x822B224C: fsel(a - (pi - a), pi - a, a). An antiparallel car counts as aligned.
-            lfClosestAngleDiff = rw::math::fpu::Min(lfClosestAngleDiff,
-                                                    rw::math::fpu::PI - lfClosestAngleDiff);
-
-            // :213 (li r5, 0xD5), same polarity.
-            CGS_ASSERT_AT(!(lfClosestAngleDiff < 0.0f) && !(lfClosestAngleDiff > rw::math::fpu::HALF_PI),
-                       "lfClosestAngleDiff >= 0.0f && lfClosestAngleDiff <= RwMathFPU::HALF_PI", CGS_ARTIST_FILE_BRNPOWERPARKINGMANAGER_H, 213);
-        }
-
-        // 0x822B2280..0x822B2298: v1 = player, v2 = vehicle, v3 = vehicle + its direction (vaddfp128).
-        lfClosestPerpendicularDist = BrnMath::GetPointToInfiniteLineDistance(lPlayerPos, lVehiclePos,
-                                                                             lVehiclePos + lVehicleDir);
-        return true;                                                    // 0x822B229C li r3, 1
+        return false;
     }
 }
 

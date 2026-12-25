@@ -81,26 +81,11 @@ namespace BrnTrafficIO
         return &mSceneResultQueue;
     }
 
-    // X360 0x827120D8 (asm-line :482) -- read-lock; return the dispatch frame (console word @this+0x8014).
-    CgsGraphics::DispatchFrame* InputBuffer_Dispatch::GetDispatchFrame() const
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE_BRNTRAFFICENTITYMODULEIO, 482);
-        return mpDispatchFrame;
-    }
-
     // X360 0x827A0EC0 (asm-line :483) -- write-lock; set the dispatch frame (console word @this+0x8014).
     void InputBuffer_Dispatch::SetDispatchFrame(CgsGraphics::DispatchFrame* lpDispatchFrame)
     {
         CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 483);
         mpDispatchFrame = lpDispatchFrame;
-    }
-
-    // X360 0x82712188 (Hex-Rays "G", asm-line :488) -- read-lock; return the blobby-shadow
-    // buffer (console word @this+0x8018).
-    BrnBlobbyShadowManager::BrnBlobbyShadowBuffer* InputBuffer_Dispatch::GetBlobbyShadowBuffer() const
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE_BRNTRAFFICENTITYMODULEIO, 488);
-        return mpBlobbyShadowBuffer;
     }
 
     // X360 0x827A0F70 (asm-line :489) -- write-lock; set the blobby-shadow buffer (console word @this+0x8018).
@@ -111,27 +96,12 @@ namespace BrnTrafficIO
         mpBlobbyShadowBuffer = lpBlobbyShadowBuffer;
     }
 
-    // X360 0x82712238 (Hex-Rays "GetCor", asm-line :491) -- read-lock; return the corona-
-    // submission interface (console word @this+0x801C).
-    BrnCoronaManager::BrnSubmissionInterface* InputBuffer_Dispatch::GetCoronaSubmissionInterface() const
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE_BRNTRAFFICENTITYMODULEIO, 491);
-        return mpCoronaSubmissionInterface;
-    }
-
     // X360 0x827A1020 (asm-line :492) -- write-lock; set the corona-submission interface (console word @this+0x801C).
     void InputBuffer_Dispatch::SetCoronaSubmissionInterface(
         BrnCoronaManager::BrnSubmissionInterface* lpCoronaSubmissionInterface)
     {
         CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 492);
         mpCoronaSubmissionInterface = lpCoronaSubmissionInterface;
-    }
-
-    // X360 0x827122E8 (asm-line :494) -- read-lock; return the shadow map (console word @this+0x8020).
-    BrnWorld::ShadowMap* InputBuffer_Dispatch::GetShadowMap() const
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE_BRNTRAFFICENTITYMODULEIO, 494);
-        return mpShadowMap;
     }
 
     // X360 0x827A10D0 (asm-line :495) -- write-lock; set the shadow map (console word @this+0x8020).

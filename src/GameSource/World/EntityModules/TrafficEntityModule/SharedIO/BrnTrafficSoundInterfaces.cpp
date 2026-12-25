@@ -15,21 +15,6 @@ namespace BrnTraffic
 namespace BrnTrafficIO
 {
 
-// X360 @ 0x827107A8. Append-one-entity into the fixed 32-slot list IF there is room
-// for one more (the guard tests count+1 < KU_MAX_ENTITIES, i.e. count < 31). The store
-// is an 80-byte memberwise copy of the TrafficSoundEntity into maActiveEntityList[count]
-// (4x stvx128 for the 64-byte transform + the trailing scalar/u8 fields), then count++.
-// The element address it writes is base + count*80 + 0x10, which is &maActiveEntityList[count].
-void TrafficSoundOutputInterface::AddTrafficEntity(const TrafficSoundEntity& lrEntity)
-{
-    // ARTIST compares the untruncated count + 1 (addi, no clrlwi) and stores the new count
-    // before the copy into the old slot (sth 0x827107BC): a post-increment index.
-    if (mu16EntityCount + 1 < KU_MAX_ENTITIES)
-    {
-        maActiveEntityList[mu16EntityCount++] = lrEntity;
-    }
-}
-
 // X360 @ 0x82681EC8. Linear scan of the live maActiveEntityList[0..mu16EntityCount) for the
 // entry whose mu16EntityIndex (@0x48 in TrafficSoundEntity) equals lu16Index, returning a
 // pointer to it (&maActiveEntityList[index]), or nullptr if the count is zero or no entry

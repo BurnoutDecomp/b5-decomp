@@ -202,6 +202,16 @@ namespace vpu
         return Vector4(__vrlimi(result, v.mV, 1, 0));
     }
 
+    // DecFIGS matrix44affine_operation_inline.h:503 (local `int point`): the array form. ARTIST
+    // TrafficEntityModule::CreateTrafficAIEntity 0x82718B44..0x82718CB8 expands it over the eight box corners.
+    inline void TransformPoints(const Vector3* const pts, int numPoints, Matrix44Affine::InParam matrix, Vector3* transformedPts)
+    {
+        for (int point = 0; point < numPoints; ++point)
+        {
+            transformedPts[point] = TransformPoint(pts[point], matrix);
+        }
+    }
+
     // -- composition --------------------------------------------------------------------
 
     // Mult(m, b): the affine matrix product `m * b` (row-major), rwmath 1.02.00's body (DecFIGS

@@ -254,170 +254,16 @@ void Param::ReinsertInLanes(u32 luHullIndex,
     }
 }
 
-// 0x827069D0 — stamp the position-along and the derived integer segment.
-void Param::SetParamAlong(f32 lfParamAlong)
-{
-    // X360: RwMath::IsValid (vcmpeqfp self-compare == not-NaN), then range asserts.
-    CGS_ASSERT_AT(rw::math::vpu::IsValid(lfParamAlong), "RwMath::IsValid( lfParamAlong )", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 508);
-    CGS_ASSERT_AT(lfParamAlong >= 0.0f, "lfParamAlong >= 0.0f", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 509);
-    CGS_ASSERT_AT(lfParamAlong < 256.0f, "lfParamAlong < 256.0f", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 510);
-
-    mfParamAlong = lfParamAlong;
-    // asm: fctidz then `lbz 0x57(r1)`: the direct float -> uint8_t conversion reads only the
-    // low byte of the converted doubleword (0x82706AA0).
-    muCurrentSegment = static_cast<u8>(lfParamAlong);
-}
-
-// 0x82712398 — true when the param is crawling (not in a stopping behaviour) and slow.
-bool Param::IsQueueing() const
-{
-    // Header-inline in the original: ARTIST bakes BrnTrafficParam.h:520 into the assert (li r5,0x208).
-    CGS_ASSERT_AT(IsAlive(), "IsAlive()",
-        "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\entitymodules\\trafficentitymodule\\BrnTrafficParam.h", 520);
-
-    // miBehaviour is sign-extended (extsb) before the tests; the retail behaviour enum
-    // (renumbered from the LegacySrc reference) selects 6/2/4 as the "not queueing" cases, tested
-    // in that order (cmpwi 6 / 2 / 4 at 0x827123E4..0x827123F4).
-    // FLAG: the full retail Behaviours enum is not recoverable from this TU.
-    const s32 liBehaviour = static_cast<s32>(miBehaviour);
-    if (liBehaviour == 6 || liBehaviour == 2 || liBehaviour == 4)
-    {
-        return false;
-    }
-
-    if (mfSpeed >= 5.0f)
-    {
-        return false;
-    }
-    return true;
-}
-
-// 0x82706AC8 — append (segment, hull) to the history ring unless it duplicates the last.
-void Param::PushHistory(u32 luSegmentIndex, u32 luHullIndex)
-{
-    CGS_ASSERT_AT(muNextHistoryToWrite < KU_PARAM_NUM_SEGMENTS_TO_REMEMBER,
-        "muNextHistoryToWrite < KU_PARAM_NUM_SEGMENTS_TO_REMEMBER",
-            CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 740 /* ARTIST 0x82706AF4 */);
-
-
-    const u32 luLastEntry =
-        (muNextHistoryToWrite + KU_PARAM_NUM_SEGMENTS_TO_REMEMBER - 1) % KU_PARAM_NUM_SEGMENTS_TO_REMEMBER;
-
-    if (luSegmentIndex != mauHistorySegments[luLastEntry] ||
-        luHullIndex != mauHistoryHulls[luLastEntry])
-    {
-        mauHistorySegments[muNextHistoryToWrite] = static_cast<u16>(luSegmentIndex);
-        mauHistoryHulls[muNextHistoryToWrite] = static_cast<u16>(luHullIndex);
-        muNextHistoryToWrite =
-            static_cast<u8>((muNextHistoryToWrite + 1) % KU_PARAM_NUM_SEGMENTS_TO_REMEMBER);
-    }
-}
-
-// 0x8274FA08 — read the history entry luHistoryIndex steps back from the write cursor.
-void Param::GetHistoryEntry(u32 luHistoryIndex, u32* lpOutSegmentIndex, u32* lpOutHullIndex) const
-{
-    CGS_ASSERT_AT(luHistoryIndex < KU_PARAM_NUM_SEGMENTS_TO_REMEMBER,
-        "luHistoryIndex < KU_PARAM_NUM_SEGMENTS_TO_REMEMBER",
-            CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 768 /* ARTIST 0x8274FA3C */);
-
-    CGS_ASSERT_AT(muNextHistoryToWrite < KU_PARAM_NUM_SEGMENTS_TO_REMEMBER,
-        "muNextHistoryToWrite < KU_PARAM_NUM_SEGMENTS_TO_REMEMBER",
-            CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 769 /* ARTIST 0x8274FA64 */);
-
-    CGS_ASSERT_AT(lpOutSegmentIndex != 0,
-        "lpOutSegmentIndex", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 770 /* ARTIST 0x8274FA88 */);
-    CGS_ASSERT_AT(lpOutHullIndex != 0,
-        "lpOutHullIndex", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 771 /* ARTIST 0x8274FAAC */);
-
-    const u32 luIndexToRead =
-        (muNextHistoryToWrite + (2 * KU_PARAM_NUM_SEGMENTS_TO_REMEMBER) - 1 - luHistoryIndex) %
-        KU_PARAM_NUM_SEGMENTS_TO_REMEMBER;
-
-    *lpOutSegmentIndex = mauHistorySegments[luIndexToRead];
-    *lpOutHullIndex = mauHistoryHulls[luIndexToRead];
-}
-
 // 0x827134C0 — request removal (still alive at this point).
 // (Param::SetShouldBeRemoved is header-inline: BrnTrafficParam.h.)
 
-// 0x82736918 (EXPORT HOLE) — divorce a param from its still-alive vehicle.
-// FLAG: reconstructed from the sibling StaticTrafficParam::SetDivorced @0x82706CE8
-// (assert IsAlive, assert !ShouldBeRemoved, then `mxFlags |= 0x40`). DELETE-WHEN the
-// export hole is filled.
-void Param::SetDivorced()
-{
-    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 847);
-    CGS_ASSERT_AT((mxFlags & E_FLAG_SHOULD_BE_REMOVED) == 0, "!ShouldBeRemoved()", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 848);
+// ===========================================================================
+// BrnTraffic::ParamTransform -- per-vehicle orientation/position transform block.
+// ===========================================================================
 
-    mxFlags |= E_FLAG_DIVORCED;
-}
-
-// 0x82713CD0 — enter / leave the purgatory list (toggles the 0x80 flag bit).
-void Param::SetInPurgatory(bool lbInPurgatory)
-{
-    if (lbInPurgatory)
-    {
-        CGS_ASSERT_AT(!IsInPurgatory(),
-            "!IsInPurgatory()", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 925 /* ARTIST 0x82713D08 */);
-        mxFlags = static_cast<u8>(mxFlags | E_FLAG_IN_PURGATORY);
-    }
-    else
-    {
-        CGS_ASSERT_AT(IsInPurgatory(),
-            "IsInPurgatory()", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 930 /* ARTIST 0x82713D3C */);
-        mxFlags = static_cast<u8>(mxFlags & ~E_FLAG_IN_PURGATORY);
-    }
-}
-
-// 0x82713130 — leave the dying state: clear this param's bit in the dying SoA set and
-// clear the E_FLAG_DYING flag.
-void Param::ClearDying(u32 luParam, ParamSoaData& lSoaData)
-{
-    CGS_ASSERT_AT(!IsAlive(), "!IsAlive()", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 794);
-    CGS_ASSERT_AT(IsDying(), "IsDying()", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 795);
-    CGS_ASSERT_AT(!lSoaData.mAliveParams.IsBitSet(luParam), "!lSoaData.mAliveParams.IsBitSet( luParam )", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 796);
-    CGS_ASSERT_AT(lSoaData.mDyingParams.IsBitSet(luParam), "lSoaData.mDyingParams.IsBitSet( luParam )", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 797);
-
-    // ARTIST 0x827133E8..0x827133F4: the flag clear follows both SoA-set asserts (0x827131EC..0x827133E4), UnSetBit's own
-    // assert and mask come after it (0x827133FC..0x827134A8).
-    mxFlags = static_cast<u8>(mxFlags & ~E_FLAG_DYING);
-
-    lSoaData.mDyingParams.UnSetBit(luParam);
-}
-
-// 0x82713528 — mark a still-alive param as a zombie: set its bit in the zombie SoA set
-// and set the E_FLAG_ZOMBIE flag.
-void Param::SetZombie(u32 luParam, ParamSoaData& lSoaData)
-{
-    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 830);
-    CGS_ASSERT_AT(lSoaData.mAliveParams.IsBitSet(luParam), "lSoaData.mAliveParams.IsBitSet( luParam )", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 831);
-
-    mxFlags |= E_FLAG_ZOMBIE;
-
-    lSoaData.mZombieParams.SetBit(luParam);
-}
-
-// 0x82713830 — transition a live param into the dying state. Asm store order:
-//   clear alive SoA bit, clear E_FLAG_ALIVE; mask mxFlags with 0x8F, clear zombie SoA bit;
-//   set E_FLAG_DYING, set dying SoA bit; set E_HISTORY_DIED.
-void Param::SetDyingState(u32 luParam, ParamSoaData& lSoaData)
-{
-    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 865);
-    CGS_ASSERT_AT(!HasDied(), "!HasDied()", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 866);
-    CGS_ASSERT_AT(lSoaData.mAliveParams.IsBitSet(luParam), "lSoaData.mAliveParams.IsBitSet( luParam )", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 867);
-
-    mxFlags = static_cast<u8>(mxFlags & ~E_FLAG_ALIVE);
-    lSoaData.mAliveParams.UnSetBit(luParam);
-
-    // asm: andi. r11, r11, 0x8F  (clear bits 0x40 and 0x30 -> drops should-be-removed/zombie)
-    mxFlags = static_cast<u8>(mxFlags & 0x8F);
-    lSoaData.mZombieParams.UnSetBit(luParam);
-
-    mxFlags |= E_FLAG_DYING;
-    lSoaData.mDyingParams.SetBit(luParam);
-
-    mxEffectAndHistoryState |= E_HISTORY_DIED;
-}
+// ===========================================================================
+// BrnTraffic::ParamListNode / BrnTraffic::ParamNeedToSlowData
+// ===========================================================================
 
 // 0x82917650 — right-indicator logic: indicating right when the current section turns
 // right, or the queued plan(s) commit to a right turn. Matches the X360 branch tree
@@ -445,70 +291,28 @@ bool Param::ShouldBeIndicatingRight() const
     return false;
 }
 
-// ===========================================================================
-// BrnTraffic::ParamTransform -- per-vehicle orientation/position transform block.
-// ===========================================================================
-
-// 0x82712500 -- the render-lerped position (xyz of mLerpedPosAndSpeed; the w lane holds
-// speed). The X360 IsValid guard checks only the X/Y/Z lanes, then returns the vector.
-Vector3 ParamTransform::GetLerpedPos() const
+// 0x8274FA08 — read the history entry luHistoryIndex steps back from the write cursor.
+void Param::GetHistoryEntry(u32 luHistoryIndex, u32* lpOutSegmentIndex, u32* lpOutHullIndex) const
 {
-    CGS_ASSERT_AT(rw::math::vpu::IsValid(mLerpedPosAndSpeed.GetVector3()),
-        "RwMath::IsValid( mLerpedPosAndSpeed.GetVector3() )", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 568);
+    CGS_ASSERT_AT(luHistoryIndex < KU_PARAM_NUM_SEGMENTS_TO_REMEMBER,
+        "luHistoryIndex < KU_PARAM_NUM_SEGMENTS_TO_REMEMBER",
+            CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 768 /* ARTIST 0x8274FA3C */);
 
-    return mLerpedPosAndSpeed.GetVector3();
-}
+    CGS_ASSERT_AT(muNextHistoryToWrite < KU_PARAM_NUM_SEGMENTS_TO_REMEMBER,
+        "muNextHistoryToWrite < KU_PARAM_NUM_SEGMENTS_TO_REMEMBER",
+            CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 769 /* ARTIST 0x8274FA64 */);
 
-// 0x827126A0 -- the vehicle's right axis (mRight @0x20), guarded by an IsValid NaN check.
-Vector3 ParamTransform::GetRight() const
-{
-    CGS_ASSERT_AT(rw::math::vpu::IsValid(mRight), "RwMath::IsValid( mRight )", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 584);
+    CGS_ASSERT_AT(lpOutSegmentIndex != 0,
+        "lpOutSegmentIndex", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 770 /* ARTIST 0x8274FA88 */);
+    CGS_ASSERT_AT(lpOutHullIndex != 0,
+        "lpOutHullIndex", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 771 /* ARTIST 0x8274FAAC */);
 
-    return mRight;
-}
+    const u32 luIndexToRead =
+        (muNextHistoryToWrite + (2 * KU_PARAM_NUM_SEGMENTS_TO_REMEMBER) - 1 - luHistoryIndex) %
+        KU_PARAM_NUM_SEGMENTS_TO_REMEMBER;
 
-// 0x82712770 -- up = Normalize( Cross( GetDirection(), GetRight() ) ). The X360 first asserts
-// the direction and right axes are not (near-)equal (a degenerate cross would follow), then
-// builds the up axis. The IsSimilar tolerance at 0x820BA240 is SMALL_FLOAT (0x37800000).
-Vector3 ParamTransform::CalcUp() const
-{
-    CGS_ASSERT_AT(!rw::math::vpu::IsSimilar(GetDirection(), GetRight(), VecFloat(rw::math::fpu::SMALL_FLOAT)),
-               "!IsSimilar( GetDirection(), GetRight() )", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 592);
-
-    return rw::math::vpu::Normalize(rw::math::vpu::Cross(GetDirection(), GetRight()));
-}
-
-// 0x827128E0 -- the lerped speed scalar (the w/plus lane of mLerpedPosAndSpeed), returned
-// broadcast across all four lanes as a VecFloat (asm: vspltw lane 3 -> full-register store).
-// The speed is read again after the IsValid assertion (ARTIST 0x82712940).
-VecFloat ParamTransform::GetSpeed() const
-{
-    CGS_ASSERT_AT(rw::math::vpu::IsValid(mLerpedPosAndSpeed.GetPlus()), "RwMath::IsValid( mLerpedPosAndSpeed.GetPlus() )", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 604);
-    return mLerpedPosAndSpeed.GetPlus();
-}
-
-// 0x82712BA8 -- seed the transform from the spawn basis + speed. Stores (targets/order exact
-// from the asm):
-//   mPos               = lPos                                      (@0x00)
-//   mDirAndAccel       = { lDir.xyz, plus = 0 }                    (@0x10, accel lane cleared)
-//   mRight             = lRight                                    (@0x20)
-//   mLerpedPosAndSpeed = { (lPos - lDir*lfSpeed*KF_INIT_LERP_STEP).xyz, plus = lfSpeed } (@0x30)
-void ParamTransform::Initialise(Vector3 lPos, Vector3 lDir, Vector3 lRight, VecFloat lfSpeed)
-{
-    // DWARF BrnTrafficParam.h:663..666 asserts (ARTIST li r5 0x297..0x29A); an all-vector body:
-    // the 0.1 step is a scalar operand ({ 0.1, 0, 0, 0 } splat, flt_82004014 at 0x82712DBC) and the
-    // acceleration lane is zeroed from vspltisw (GetVecFloat_Zero, 0x82712DB4).
-    CGS_ASSERT_AT(rw::math::vpu::IsValid(lPos),    "RwMath::IsValid( lPos )",    CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 663);
-    CGS_ASSERT_AT(rw::math::vpu::IsValid(lDir),    "RwMath::IsValid( lDir )",    CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 664);
-    CGS_ASSERT_AT(rw::math::vpu::IsValid(lRight),  "RwMath::IsValid( lRight )",  CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 665);
-    CGS_ASSERT_AT(rw::math::vpu::IsValid(lfSpeed), "RwMath::IsValid( lfSpeed )", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 666);
-
-    mPos = lPos;
-    mDirAndAccel.SetVector3(lDir);
-    mDirAndAccel.SetPlus(rw::math::vpu::GetVecFloat_Zero());
-    mRight = lRight;
-    mLerpedPosAndSpeed.SetVector3(lPos - lDir * lfSpeed * 0.1f);
-    mLerpedPosAndSpeed.SetPlus(lfSpeed);
+    *lpOutSegmentIndex = mauHistorySegments[luIndexToRead];
+    *lpOutHullIndex = mauHistoryHulls[luIndexToRead];
 }
 
 // 0x82751AF8 -- the pool-wide reset, run 400 times from Reset @0x8272CDA0. The asm loads the
@@ -526,88 +330,6 @@ void ParamTransform::Construct()
     mLerpedPosAndSpeed.SetVector3(rw::math::vpu::GetVector3_Zero());
     mLerpedPosAndSpeed.SetPlus(rw::math::vpu::GetVecFloat_Zero());
 }
-
-// 0x82712430 -- EXPORT HOLE (no per-function JSON at that address; UpdateParam_CheckIfNeedToSlow,
-// UpdateParams_PrecalcBehaviourParams, GetDeterministicParamPos @0x82714258 and five
-// DebugComponent draw walks all call it by name). The body is the byte-identical shape of the
-// three sibling accessors: the entry spans 0x82712430..0x827124FF, exactly the 0xD0 bytes
-// GetLerpedPos / GetDirection / GetRight each occupy, and each of those is one IsValid guard plus
-// a return of its own member. The guard string is the one ParamTransform::Update fires at
-// BrnTrafficParam.h:700. DELETE-WHEN 0x82712430 is exported and the body can be read directly.
-Vector3 ParamTransform::GetDeterministicPos() const
-{
-    CGS_ASSERT_AT(rw::math::vpu::IsValid(mPos), "RwMath::IsValid( mPos )", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 560);
-
-    return mPos;
-}
-
-// 0x827125D0 -- the forward axis (xyz of mDirAndAccel; the w lane holds acceleration).
-// Replaces the FLAGged inline stub that used to live in BrnTrafficParam.h.
-Vector3 ParamTransform::GetDirection() const
-{
-    CGS_ASSERT_AT(rw::math::vpu::IsValid(mDirAndAccel.GetVector3()),
-        "RwMath::IsValid( mDirAndAccel.GetVector3() )", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 576);
-
-    return mDirAndAccel.GetVector3();
-}
-
-// 0x82712968 -- advance the render-lerped position one sim step under the stored acceleration.
-// asm: speed' = max(speed + accel*dt, 0) (vmaddfp then vmaxfp against vspltisw 0); pos' =
-// pos + dir*speed'*dt (vmulfp then vmaddfp); both lanes stored back through vrlimi128, so the
-// vector store and the plus store are two separate writes to mLerpedPosAndSpeed.
-void ParamTransform::UpdateLerpedPosition(VecFloat lfSimTimeStep)
-{
-    CGS_ASSERT_AT(rw::math::vpu::IsValid(mLerpedPosAndSpeed.GetVector3()),
-               "RwMath::IsValid( mLerpedPosAndSpeed.GetVector3() )", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 633);
-    CGS_ASSERT_AT(rw::math::vpu::IsValid(mLerpedPosAndSpeed.GetPlus()),
-               "RwMath::IsValid( mLerpedPosAndSpeed.GetPlus() )", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 634);
-    CGS_ASSERT_AT(rw::math::vpu::IsValid(mDirAndAccel.GetVector3()),
-               "RwMath::IsValid( mDirAndAccel.GetVector3() )", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 635);
-    CGS_ASSERT_AT(rw::math::vpu::IsValid(mDirAndAccel.GetPlus()),
-               "RwMath::IsValid( mDirAndAccel.GetPlus() )", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 636);
-    CGS_ASSERT_AT(rw::math::vpu::IsValid(lfSimTimeStep), "RwMath::IsValid( lfSimTimeStep )", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 637);
-
-    // DWARF locals BrnTrafficParam.h:639..643 (_compile/BrnTrafficUnity.cpp), all-vector as the
-    // rwmath VecFloat operators (D16) and Max<VecFloat> against GetVecFloat_Zero compute them.
-    const Vector3  lOldPos     = mLerpedPosAndSpeed.GetVector3();
-    const VecFloat lfOldSpeed  = mLerpedPosAndSpeed.GetPlus();
-    const VecFloat lfNewSpeed0 = lfOldSpeed + mDirAndAccel.GetPlus() * lfSimTimeStep;
-    const VecFloat lfNewSpeed  = rw::math::vpu::Max(lfNewSpeed0, rw::math::vpu::GetVecFloat_Zero());
-    const Vector3  lNewPos     = lOldPos + mDirAndAccel.GetVector3() * lfNewSpeed * lfSimTimeStep;
-
-    mLerpedPosAndSpeed.SetVector3(lNewPos);
-    mLerpedPosAndSpeed.SetPlus(lfNewSpeed);
-}
-
-// 0x82712E28 -- per-decision-frame restamp. The previous deterministic position becomes the
-// lerp origin BEFORE mPos takes the new one (the asm loads this+0x00 into v0 before the
-// this+0x00 store), and the fifth argument is the acceleration lane, not a blend factor.
-void ParamTransform::Update(Vector3 lPos, Vector3 lDir, Vector3 lRight,
-                            VecFloat lfSpeed, VecFloat lfAcceleration)
-{
-    CGS_ASSERT_AT(rw::math::vpu::IsValid(lPos),   "RwMath::IsValid( lPos )", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 693);
-    CGS_ASSERT_AT(rw::math::vpu::IsValid(lDir),   "RwMath::IsValid( lDir )", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 694);
-    CGS_ASSERT_AT(rw::math::vpu::IsValid(lRight), "RwMath::IsValid( lRight )", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 695);
-    CGS_ASSERT_AT(rw::math::vpu::IsValid(lfSpeed),
-               "RwMath::IsValid( lfSpeed )", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 696);
-    CGS_ASSERT_AT(rw::math::vpu::IsValid(lfAcceleration),
-               "RwMath::IsValid( lfAcceleration )", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 697);
-    CGS_ASSERT_AT(rw::math::vpu::IsValid(mPos), "RwMath::IsValid( mPos )", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 700);
-
-    mLerpedPosAndSpeed.SetVector3(mPos);
-    mLerpedPosAndSpeed.SetPlus(lfSpeed);
-
-    mPos = lPos;
-
-    mDirAndAccel.SetVector3(lDir);
-    mDirAndAccel.SetPlus(lfAcceleration);
-
-    mRight = lRight;
-}
-
-// ===========================================================================
-// BrnTraffic::ParamListNode / BrnTraffic::ParamNeedToSlowData
-// ===========================================================================
 
 // 0x82751C38 -- Reset @0x8272CDA0 runs this over all 400 nodes.
 void ParamListNode::Construct()

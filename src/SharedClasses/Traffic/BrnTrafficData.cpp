@@ -237,18 +237,6 @@ namespace BrnTraffic
         mpaPaintColours = rw::RwPtrSubtractBasePtr(mpaPaintColours, lpBaseData);
     }
 
-    // @0x82705F58. Asserts the paint-colour count is non-zero ("muNumPaintColours > 0",
-    // BrnTrafficData.h:247 -- the X360 `cmplwi r11,0; bne` fires the assert when the count is 0)
-    // then returns the u8 count read at +0x168 (`lbz 0x168`). The DWARF return type is int32_t.
-    s32 TrafficData::GetNumPaintColours() const
-    {
-        CGS_ASSERT_AT(muNumPaintColours != 0,
-            "muNumPaintColours > 0",
-                CGS_ARTIST_BRNTRAFFICDATA_H_FILE, 247 /* ARTIST 0x82705F80 */);
-
-        return muNumPaintColours;
-    }
-
     // TrafficData::GetHull is header-inline now (BrnTrafficDataResourceType.h): ARTIST has no function of that name.
 
     // =========================================================================================

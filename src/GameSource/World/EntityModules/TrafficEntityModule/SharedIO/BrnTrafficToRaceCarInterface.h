@@ -16,6 +16,10 @@
 #include "GameShared/GameClasses/Containers/CgsBitArray.h"   // CgsContainers::BitArray<400>
 #include "GameShared/GameClasses/Containers/CgsArray.h"      // Array<NearMissData,N>
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
+#include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficConstants.h"   // KU_MAX_STANDARD_TRAFFIC, MakeTrafficEntityId
+#include <cstddef>   // offsetof
+#define CGS_ARTIST_ABS_BRNTRAFFICTORACECARINTERFACE_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\entitymodules\\trafficentitymodule\\SharedIO/BrnTrafficToRaceCarInterface.h"
 
 namespace BrnTraffic
 {
@@ -193,3 +197,80 @@ namespace BrnTrafficIO
     };
 }
 }
+
+namespace BrnTraffic
+{
+namespace BrnTrafficIO
+{
+
+// BrnTraffic::BrnTrafficIO::TrafficToRaceCarInterface_PreScene::AddPotentialStompee
+//   @ 0x82706028. Records a traffic vehicle the player could stomp (drive over). Two regimes on
+// the live count (KI_MAX_POTENTIAL_STOMPEES == 8):
+//   - count < 8: append a fresh entry at [count] (position + traffic EntityId + distance^2), ++count.
+//   - count == 8 (full): scan for the FIRST existing entry whose stored distance^2 exceeds the new
+//     one and OVERWRITE it in place (no shift, no count change). If every stored entry is nearer, drop it.
+// The full-regime path inlines MakeTrafficEntityId ((idx<<10)|0x02000000) with its idx<1<<14 assert.
+// Producer: BrnTraffic::TrafficEntityModule::GeneratePotentialLeapedAndStompedCarsOutput.
+inline void TrafficToRaceCarInterface_PreScene::AddPotentialStompee(
+        u32 luEntityIndex, Vector3 lPosition, f32 lfDistanceSquared)
+{
+    CGS_STATIC_ASSERT((offsetof(TrafficToRaceCarInterface_PreScene, miPotentialStompeeCount) == 520),
+                  "miPotentialStompeeCount @520");
+
+    if (miPotentialStompeeCount < KI_MAX_POTENTIAL_STOMPEES)
+    {
+        // Append a fresh entry at the end.
+        // ARTIST re-reads and re-scales the live count before each member store (0x82706064 / 0x82706078 /
+        // 0x82706088): the record is indexed afresh per member, not through a reference.
+        mPotentialStompees[miPotentialStompeeCount].mStompeeEntityId  = MakeTrafficEntityId(luEntityIndex);
+        mPotentialStompees[miPotentialStompeeCount].mStompeePosition  = lPosition;
+        mPotentialStompees[miPotentialStompeeCount].mfDistanceSquared = lfDistanceSquared;
+        ++miPotentialStompeeCount;
+        return;
+    }
+
+    // Buffer full: replace the first stored entry that is farther than the new candidate.
+    for (s32 liSlot = 0; liSlot < miPotentialStompeeCount; ++liSlot)
+    {
+        if (lfDistanceSquared < mPotentialStompees[liSlot].mfDistanceSquared)
+        {
+            // Inlined MakeTrafficEntityId (asm packs it directly here; same immediates: <<10 | 0x02000000).
+            CGS_ASSERT_AT(luEntityIndex < (1U << 14),
+                       "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)",
+                       "..\\..\\..\\GameShared\\GameClasses\\SceneManager/CgsEntityId.h", 116);
+
+            mPotentialStompees[liSlot].mfDistanceSquared = lfDistanceSquared;
+            mPotentialStompees[liSlot].mStompeeEntityId  = (luEntityIndex << 10) | 0x02000000u;
+            mPotentialStompees[liSlot].mStompeePosition  = lPosition;
+            return;
+        }
+    }
+}
+
+// BrnTraffic::BrnTrafficIO::TrafficToRaceCarInterface_PreScene::SetSympatheticCrasher
+//   @ 0x82710848. Sets or clears the sympathetic-crash flag for a standard-traffic vehicle in the
+// mSympatheticCrashers bit set (BitArray<400>). Two entry asserts bound-check the index
+// (>= 0, < KU_MAX_STANDARD_TRAFFIC == 400), then the X360 inlines BitArray<400>::SetBit /
+// ::UnSetBit -- each carrying its own bounds tripwire (the streamed CgsBitArray.h:222 for SetBit;
+// the static `luIndex < NUMBITS` :241 for UnSetBit). Producer:
+// BrnTraffic::TrafficEntityModule::GenerateSympatheticCrasherOutput.
+inline void TrafficToRaceCarInterface_PreScene::SetSympatheticCrasher(s32 liTrafficCarIndex, bool lbIsCrasher)
+{
+    CGS_ASSERT_AT(liTrafficCarIndex >= 0, "liTrafficCarIndex >= 0", CGS_ARTIST_ABS_BRNTRAFFICTORACECARINTERFACE_H_FILE, 229);
+    CGS_ASSERT_AT(static_cast<u32>(liTrafficCarIndex) < KU_MAX_STANDARD_TRAFFIC,
+               "uint32_t(liTrafficCarIndex) < BrnTraffic::KU_MAX_STANDARD_TRAFFIC", CGS_ARTIST_ABS_BRNTRAFFICTORACECARINTERFACE_H_FILE, 230);
+
+    if (lbIsCrasher)
+    {
+        // Streamed CgsBitArray.h:222 tripwire (dynamic `Index: <i>, Number of bits: 400`); the
+        // recoverable rodata head is `Index: `. Non-gating.
+        mSympatheticCrashers.SetBit(static_cast<u32>(liTrafficCarIndex));
+    }
+    else
+    {
+        mSympatheticCrashers.UnSetBit(static_cast<u32>(liTrafficCarIndex));
+    }
+}
+
+} // namespace BrnTrafficIO
+} // namespace BrnTraffic

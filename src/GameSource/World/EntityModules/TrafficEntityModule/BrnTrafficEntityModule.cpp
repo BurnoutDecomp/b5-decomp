@@ -304,7 +304,9 @@ namespace BrnTraffic
 
             if (meLocalPlayerIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID && maaRaceCarHulls[meLocalPlayerIndex].GetLength() != 0)
             {
-                mTrafficEntitySerialiser.GetStaticLayout()->muLocalPlayerHull = maaRaceCarHulls[meLocalPlayerIndex].GetItem(0);
+                // 0x8272DB4C loads the hull before the GetStaticLayout call at 0x8272DB50.
+                const u16 lu16LocalPlayerHull = maaRaceCarHulls[meLocalPlayerIndex].GetItem(0);
+                mTrafficEntitySerialiser.GetStaticLayout()->muLocalPlayerHull = lu16LocalPlayerHull;
                 mTrafficEntitySerialiser.SetActiveHullsForLocalPlayer(&mActiveHullsForLocalPlayer);
             }
 
@@ -425,8 +427,8 @@ namespace BrnTraffic
                       "miNumLightLocators @ +0xFE4 (ProcessDeformationData stbx 0x591F4)");
         CGS_STATIC_ASSERT((offsetof(TrafficPhysicsInfo, muContactSideFlags) == 4104),
                       "muContactSideFlags @ +0x1008 (UpdateVehicleStuckTimers)");
-        CGS_STATIC_ASSERT((offsetof(TrafficPhysicsInfo, muOwningVehicleIndex) == 4106),
-                      "muOwningVehicleIndex @ +0x100A (TrafficPhysicsInfo::Construct sth)");
+        CGS_STATIC_ASSERT((offsetof(TrafficPhysicsInfo, miVehicleIndex) == 4106),
+                      "miVehicleIndex @ +0x100A (TrafficPhysicsInfo::Construct sth)");
 
         // The state block, ten consecutive DWARF members (:602-:613) on ten consecutive X360
         // offsets 0x2F0..0x314. The Prepare/LoadData ladders and the state machine need it.
@@ -2078,58 +2080,47 @@ u8 TrafficEntityModule::PickVehicleToSpawn(u32 luFlowTypeId)
     const FlowType* lpFlowType = mpData->mpapFlowTypes[luFlowTypeId];
     CGS_ASSERT_AT(lpFlowType->muNumVehicleTypes > 0, "lpFlowType->muNumVehicleTypes > 0", CGS_ARTIST_FILE, 9163);
 
-    const u8 luRoll = static_cast<u8>(mRand.RandomUInt());
+    u32 luRand = static_cast<u8>(mRand.RandomUInt());
 
-    u32  luEntry = 0;
-    bool lbFound = false;
-    for (luEntry = 0; luEntry < lpFlowType->muNumVehicleTypes; ++luEntry)
+    for (u8 luVehicleType = 0; luVehicleType < lpFlowType->muNumVehicleTypes; ++luVehicleType)
     {
-        if (luRoll <= lpFlowType->mpauCumulativeProb[luEntry])
+        if (luRand <= lpFlowType->mpauCumulativeProb[luVehicleType])
         {
-            lbFound = true;
-            break;
+            bool lbAcceptVehicle = true;
+            u8   luVehicleTypeId = static_cast<u8>(lpFlowType->mpauVehicleTypeIds[luVehicleType]);
+
+            const VehicleTypeData* lpVehicleType = &mpData->mpaVehicleTypes[luVehicleTypeId];
+
+            if (lpVehicleType->muVehicleClass == E_VEHICLECLASS_BUS
+                || lpVehicleType->muVehicleClass == E_VEHICLECLASS_BIGRIG)
+            {
+                s32 liBigVehicleRand = mRand.RandomInt(1, KU_PERCENTAGE_ROLL_MODULUS);
+                if (liBigVehicleRand > miBigVehicleAmount)
+                {
+                    lbAcceptVehicle = false;
+                }
+            }
+
+            if (mbPlayingShowtimeMode)
+            {
+                // 0x827238A0..0x827238B0 accepts every id but TUSRV01's, and overrides the big-vehicle roll.
+                CgsID lTypeId   = mpData->mpaVehicleAssets[lpVehicleType->muAssetId].GetVehicleId();
+                lbAcceptVehicle = lTypeId != KU_SHOWTIME_EXCLUDED_VEHICLE_ASSET_ID;
+            }
+
+            if (lbAcceptVehicle)
+            {
+                return luVehicleTypeId;
+            }
+            return static_cast<u8>(lpFlowType->mpauVehicleTypeIds[0]);
         }
     }
 
-    if (!lbFound)
-    {
-        // TWO DISTINCT CONSOLE FALLBACKS, do not collapse them. This one (LABEL_12, assert
-        // .cpp 9209) returns a LITERAL zero at 0x82723A38 and never touches the type-id table.
-        // The `mpauVehicleTypeIds[0]` fallback is the other path, the not-acceptable tail at
-        // 0x827238CC. Returning it here would dereference a table the console avoids: LABEL_12
-        // is reached exactly when muNumVehicleTypes == 0 and the array may be empty.
-        CGS_FAIL("Invalid flow type");
-        return 0;
-    }
-
-    const u8 luVehicleType = static_cast<u8>(lpFlowType->mpauVehicleTypeIds[luEntry]);
-    const VehicleTypeData* lpType = &mpData->mpaVehicleTypes[luVehicleType];
-
-    bool lbAcceptable = true;
-
-    if (lpType->muVehicleClass == E_VEHICLECLASS_BUS
-        || lpType->muVehicleClass == E_VEHICLECLASS_BIGRIG)
-    {
-        const u32 luBigVehicleRoll = (mRand.RandomUInt() % KU_PERCENTAGE_ROLL_MODULUS) + 1u;
-        if (static_cast<s32>(luBigVehicleRoll) > miBigVehicleAmount)
-        {
-            lbAcceptable = false;
-        }
-    }
-
-    if (mbPlayingShowtimeMode)
-    {
-        // ARTIST 827238A0..827238B0 accepts unequal IDs, rejecting only TUSRV01.
-        // This assignment also overrides the normal big-vehicle roll, as on ARTIST.
-        lbAcceptable = (mpData->mpaVehicleAssets[lpType->muAssetId].GetVehicleId()
-                        != KU_SHOWTIME_EXCLUDED_VEHICLE_ASSET_ID);
-    }
-
-    if (lbAcceptable)
-    {
-        return luVehicleType;
-    }
-    return static_cast<u8>(lpFlowType->mpauVehicleTypeIds[0]);
+    CGS_FAIL_STREAM_AT("Invalid flow type " << luFlowTypeId << " (rand was " << luRand
+                       << ", num vtypes is " << lpFlowType->muNumVehicleTypes
+                       << ", last cumul. prob was " << lpFlowType->mpauCumulativeProb[lpFlowType->muNumVehicleTypes - 1],
+                       CGS_ARTIST_FILE, 9209);
+    return 0;
 }
 
 // ============================================================================
@@ -2325,6 +2316,19 @@ void TrafficEntityModule::SpawnNewTraffic(ActiveHullSet* lpNewHulls)
 // SECTION 7 -- the active-hull set.
 // ============================================================================
 
+// DWARF lists BrnTraffic::UInt16IsLargerOrEqualWrapped(uint16_t, uint16_t) as a file-local function of this .cpp
+// (per-file dump cpp:463, no locals, no call list); ARTIST holds no copy of it and materialises its result in the
+// caller (0x827346B8 subfc / subfe: `(u16)(a - b) < 0x7FFF`).
+static bool UInt16IsLargerOrEqualWrapped(u16 lu16A, u16 lu16B)
+{
+    // Two returns: the XDK then keeps the bool the caller tests (0x827346BC..0x827346D0); one `return a < b;` folds into the branch.
+    if (static_cast<u16>(lu16A - lu16B) < 0x7FFFu)
+    {
+        return true;
+    }
+    return false;
+}
+
 // ----------------------------------------------------------------------------
 // TrafficEntityModule::UpdateRaceCarHulls  @ 0x82721460   (.cpp 7471)
 //
@@ -2364,160 +2368,75 @@ void TrafficEntityModule::UpdateRaceCarHulls(const BrnTrafficIO::InputBuffer_Pos
 {
     CGS_ASSERT_AT(IsDecisionFrame(), "IsDecisionFrame()", CGS_ARTIST_FILE, 7575);   // baked .cpp 7575
 
-    const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpActiveRaceCars =
+    const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpActiveRaceCarOutputInterface =
         lpInput->GetActiveRaceCarOutputInterface();
+    EActiveRaceCarIndex leActiveRaceCarIndex;
+    EActiveRaceCarIndex leLocalPlayerIndex;
 
     if (mbAllowDivergentBehaviour)
     {
-        if (lpActiveRaceCars->IsPlayerCarActive())
+        if (lpActiveRaceCarOutputInterface->IsPlayerCarActive() == true)
         {
-            const EActiveRaceCarIndex lePlayerCar = lpActiveRaceCars->GetPlayerActiveRaceCarIndex();
+            leLocalPlayerIndex = lpActiveRaceCarOutputInterface->GetPlayerActiveRaceCarIndex();
 
-            // 0x82721508..0x82721550: eight Clear()s, one per active-race-car slot, with
-            // the enum-walk assert the console bakes from BurnoutConstants.h:39. The
-            // stride is 0x18 == sizeof(Array<u16,9>) and the base is the count word.
-            for (s32 liRaceCar = 0; liRaceCar < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liRaceCar)
+            for (leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0; leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; leActiveRaceCarIndex++)
             {
-                maaRaceCarHulls[liRaceCar].Clear();
-                CGS_ASSERT_AT(liRaceCar + 1 <= E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                           "leEnumIndex <= E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE_BURNOUTCONSTANTS_H, 39);
+                maaRaceCarHulls[leActiveRaceCarIndex].Clear();
             }
 
-            // The sim-box centre, console default (0x82721590): the player car's world
-            // position, `GetRaceCarState(lePlay)->mTransform.wAxis` (asm `addi r11, state,
-            // 0x1F0 ; lvx128 v126, r11, 0x30`, where 0x1F0 is RaceCarState::mTransform and
-            // +0x30 its translation row). ARTIST 0x8227D690 also checks that the state is active.
-            const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface::RaceCarState*
-                lpPlayerState = lpActiveRaceCars->GetRaceCarState(lePlayerCar);
-            Vector3 lSimCentre = lpPlayerState->mTransform.wAxis;
-
-            // ARTIST 0x82721554..0x827215A8: the camera's current-state 0x4000 flag selects
-            // its position instead of the player position. DecFIGS UpdateRaceCarHulls tests
-            // the same CameraState word/bit; the named flag is E_FLAG_IS_PICTURE_PARADISE.
-            if (mCameraLastFrame.GetState().IsFlagSet(
-                    BrnDirector::Camera::CameraState::E_FLAG_IS_PICTURE_PARADISE))
+            // The sim box sits on the player's car, or on the camera in picture paradise and under the debug row "Use camera position".
+            Vector3 lRaceCarPos;
+            if (mCameraLastFrame.GetState().IsFlagSet(BrnDirector::Camera::CameraState::E_FLAG_IS_PICTURE_PARADISE))
             {
-                lSimCentre = mCameraLastFrame.GetTransform().Pos();
+                lRaceCarPos = mCameraLastFrame.GetTransform().Pos();
+            }
+            else
+            {
+                lRaceCarPos = lpActiveRaceCarOutputInterface->GetRaceCarState(leLocalPlayerIndex)->mTransform.Pos();
             }
 
-            // ARTIST 0x827215A8..0x827215CC: if the component exists and its byte +0x34 is
-            // enabled, it overrides either selected centre with mCameraLastFrame's position.
-            // This is the original "Use camera position" row's runtime consumer.
             if (mpDebugComponent != 0 && mpDebugComponent->UseCameraPosition())
             {
-                lSimCentre = mCameraLastFrame.GetTransform().Pos();
+                lRaceCarPos = mCameraLastFrame.GetTransform().Pos();
             }
 
-            // The box half-extent, 0x827215CC..0x82721604: mfTrafficSimRadius through the
-            // SDK's VecFloat -> Vector3 lane shuffle (w zeroed, y restored). Construct
-            // seeds the member as a splat of 195.0f, so every lane the shuffle can select
-            // is 195.0f, and only lanes 0 and 2 reach the Pvs. Written as the Vector3 it
-            // produces rather than transcribed as VMX.
-            Vector3 lHalfExtent;
-            lHalfExtent.mV.x = mfTrafficSimRadius.mV.x;
-            lHalfExtent.mV.y = mfTrafficSimRadius.mV.y;
-            lHalfExtent.mV.z = mfTrafficSimRadius.mV.z;
-            lHalfExtent.mV.w = 0.0f;
+            s32     liMinXHull;
+            s32     liMaxXHull;
+            s32     liMinZHull;
+            s32     liMaxZHull;
+            Vector3 lDiag(mfTrafficSimRadius, rw::math::vpu::GetVecFloat_Zero(), mfTrafficSimRadius);
 
-            Vector3 lBoxMin;                        // vsubfp128 v125, v126, v127
-            lBoxMin.mV.x = lSimCentre.mV.x - lHalfExtent.mV.x;
-            lBoxMin.mV.y = lSimCentre.mV.y - lHalfExtent.mV.y;
-            lBoxMin.mV.z = lSimCentre.mV.z - lHalfExtent.mV.z;
-            lBoxMin.mV.w = 0.0f;
+            // The corners' own cell indices are not used, only their grid coordinates.
+            mpData->mpPvs->GetHullIndexForPoint(lRaceCarPos - lDiag, liMinXHull, liMinZHull);
+            mpData->mpPvs->GetHullIndexForPoint(lRaceCarPos + lDiag, liMaxXHull, liMaxZHull);
 
-            Vector3 lBoxMax;                        // vaddfp128 v127, v126, v127
-            lBoxMax.mV.x = lSimCentre.mV.x + lHalfExtent.mV.x;
-            lBoxMax.mV.y = lSimCentre.mV.y + lHalfExtent.mV.y;
-            lBoxMax.mV.z = lSimCentre.mV.z + lHalfExtent.mV.z;
-            lBoxMax.mV.w = 0.0f;
-
-            // ---- corner -> grid coordinates -------------------------------------------
-            // Each corner goes through TrafficData::operator-> then `lwz r3, 8(r3)`, i.e.
-            // mpData->mpPvs (TrafficData +0x08, static_asserted in
-            // BrnTrafficDataResourceType.h).
-            const Pvs* lpPvs = mpData->mpPvs;
-
-            s32 liMinX = 0;
-            s32 liMinZ = 0;
-            lpPvs->GetHullIndexForPoint(lBoxMin, liMinX, liMinZ);
-
-            s32 liMaxX = 0;
-            s32 liMaxZ = 0;
-            lpPvs->GetHullIndexForPoint(lBoxMax, liMaxX, liMaxZ);
-
-            // ---- walk the rectangle ---------------------------------------------------
-            // Outer loop X (r29, 0x827216F4), inner loop Z (r31, 0x827216E8) -- that
-            // order is the asm's, and it decides the order FillNewHull later visits hulls
-            // in. Both bounds are INCLUSIVE (`ble`), and both loops are entered only when
-            // min <= max (`bgt` skips), which is why an empty box produces no hulls
-            // rather than wrapping.
-            for (s32 liCellX = liMinX; liCellX <= liMaxX; ++liCellX)
+            for (s32 liHullX = liMinXHull; liHullX <= liMaxXHull; ++liHullX)
             {
-                for (s32 liCellZ = liMinZ; liCellZ <= liMaxZ; ++liCellZ)
+                for (s32 liHullZ = liMinZHull; liHullZ <= liMaxZHull; ++liHullZ)
                 {
-                    const u16 luHull =
-                        static_cast<u16>(lpPvs->GetHullIndexForIndices(liCellX, liCellZ));
-                    maaRaceCarHulls[lePlayerCar].Append(luHull);
+                    u32 luRaceCarHull = mpData->mpPvs->GetHullIndexForIndices(liHullX, liHullZ);
+                    maaRaceCarHulls[leLocalPlayerIndex].Append(static_cast<u16>(luRaceCarHull));
                 }
             }
 
             if (!mbInOfflineCarSelect)
             {
-                // 0x82721700..0x827217FC. The console builds the message with the count
-                // appended ("We ended up with too many hulls turned on: %u"); the budget
-                // literal is `cmplwi r11, 4 ; ble ->`, i.e. the assert fires above FOUR
-                // even though the array holds KU_MAX_ACTIVE_HULLS_PER_RACECAR (9).
-                CGS_ASSERT(maaRaceCarHulls[lePlayerCar].GetLength() <= 4u,
-                           "We ended up with too many hulls turned on");
+                CGS_ASSERT_STREAM_AT(maaRaceCarHulls[leLocalPlayerIndex].GetLength() <= 4u,
+                                     "We ended up with too many hulls turned on: " << maaRaceCarHulls[leLocalPlayerIndex].GetLength(),
+                                     CGS_ARTIST_FILE, 7636);
             }
         }
     }
     else
     {
-        // 0x82721870..0x82721B00 -- the ONLINE arm (crash parity FX-NETCRASH, 2026-09-25). Online the
-        // box is NOT computed locally: every client replays the same hull changes on the same
-        // decision frame (PredictHullChanges' own prediction, HandleIncomingNetworkData's remote
-        // ones), so all of them turn the same hulls on at once.
-        //   for each maPredictedHullChanges[i] (GetLength re-read every pass, CgsArray.h:336):
-        //     (u16)(frame - muUpdateCount) < 0x7FFF   `subf ; clrlwi 16 ; subfc 0x7FFF ; subfe`
-        //       frame == muUpdateCount -> maaRaceCarHulls[arc].Clear() (stwx 0), Append(hull),
-        //                                 Append each hull of mpData->mpPvs->GetHullPvs(hull),
-        //                                 EraseFast(i), examine slot i again (`addi -1 ; addi +1`)
-        //       else                    -> ++i (not due yet)
-        //     else (a HISTORICAL change: its frame has passed)
-        //       assert(frame != muUpdateCount) (.cpp 7650, unreachable here), then when
-        //       gxMessageFilterFlags & 1 print "HULL SYNC DIVERGENCE: hit historical prediction\n",
-        //       DEBUGDumpHullPredictions(), mbHullSyncDivergence = true (stbx +0x725EC),
-        //       EraseFast(i), examine slot i again
-        for (u32 luInfoIndex = 0; luInfoIndex < maPredictedHullChanges.GetLength();)
+        // Online the box is not computed locally: every client replays the same predicted hull changes on the same decision
+        // frame, so all of them turn the same hulls on at once.
+        for (u32 luInfoIndex = 0; luInfoIndex < maPredictedHullChanges.GetLength(); ++luInfoIndex)
         {
-            if (static_cast<u16>(maPredictedHullChanges[luInfoIndex].muUpdateFrame - muUpdateCount) < 0x7FFFu)
+            if (!UInt16IsLargerOrEqualWrapped(maPredictedHullChanges[luInfoIndex].muUpdateFrame, muUpdateCount))
             {
-                if (maPredictedHullChanges[luInfoIndex].muUpdateFrame == muUpdateCount)
-                {
-                    const EActiveRaceCarIndex leRaceCar = maPredictedHullChanges[luInfoIndex].meActiveRaceCarIndex;
-                    const u16 luNewHull = maPredictedHullChanges[luInfoIndex].muNewActiveHull;
-
-                    maaRaceCarHulls[leRaceCar].Clear();
-                    maaRaceCarHulls[leRaceCar].Append(luNewHull);
-
-                    const CgsContainers::Set<u16, 8>& lrHullPvs = mpData->mpPvs->GetHullPvs(luNewHull);
-                    for (u32 luPvsHull = 0; luPvsHull < lrHullPvs.GetLength(); ++luPvsHull)
-                    {
-                        maaRaceCarHulls[leRaceCar].Append(lrHullPvs[luPvsHull]);
-                    }
-
-                    maPredictedHullChanges.EraseFast(luInfoIndex);
-                }
-                else
-                {
-                    ++luInfoIndex;
-                }
-            }
-            else
-            {
-                CGS_ASSERT(maPredictedHullChanges[luInfoIndex].muUpdateFrame != muUpdateCount,
-                           "maPredictedHullChanges[luInfoIndex].muUpdateFrame != muUpdateCount");   // .cpp 7650
+                CGS_ASSERT_AT(maPredictedHullChanges[luInfoIndex].muUpdateFrame != muUpdateCount,
+                              "maPredictedHullChanges[luInfoIndex].muUpdateFrame != muUpdateCount", CGS_ARTIST_FILE, 7650);
                 if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
                 {
                     *CgsDev::Log::gpDebugPrint << "HULL SYNC DIVERGENCE: hit historical prediction\n";
@@ -2525,6 +2444,24 @@ void TrafficEntityModule::UpdateRaceCarHulls(const BrnTrafficIO::InputBuffer_Pos
                 DEBUGDumpHullPredictions();
                 mbHullSyncDivergence = true;
                 maPredictedHullChanges.EraseFast(luInfoIndex);
+                --luInfoIndex;
+            }
+            else if (maPredictedHullChanges[luInfoIndex].muUpdateFrame == muUpdateCount)
+            {
+                leActiveRaceCarIndex = maPredictedHullChanges[luInfoIndex].meActiveRaceCarIndex;
+                u32 luRaceCarHull    = maPredictedHullChanges[luInfoIndex].muNewActiveHull;
+
+                maaRaceCarHulls[leActiveRaceCarIndex].Clear();
+                maaRaceCarHulls[leActiveRaceCarIndex].Append(static_cast<u16>(luRaceCarHull));
+
+                const CgsContainers::Set<u16, 8>& lPvs = mpData->mpPvs->GetHullPvs(luRaceCarHull);
+                for (u32 luPVHull = 0; luPVHull < lPvs.GetLength(); ++luPVHull)
+                {
+                    maaRaceCarHulls[leActiveRaceCarIndex].Append(lPvs[luPVHull]);
+                }
+
+                maPredictedHullChanges.EraseFast(luInfoIndex);
+                --luInfoIndex;
             }
         }
     }
@@ -2586,19 +2523,6 @@ void TrafficEntityModule::DEBUGDumpHullPredictions()
 //       assert(luOldestIndex != ~0u) (.cpp 7477) ; EraseFast(luOldestIndex)
 //   Append(lrInfo)
 // ----------------------------------------------------------------------------
-// DWARF lists BrnTraffic::UInt16IsLargerOrEqualWrapped(uint16_t, uint16_t) as a file-local function of this .cpp
-// (per-file dump cpp:463, no locals, no call list); ARTIST holds no copy of it and materialises its result in the
-// caller (0x827346B8 subfc / subfe: `(u16)(a - b) < 0x7FFF`).
-static bool UInt16IsLargerOrEqualWrapped(u16 lu16A, u16 lu16B)
-{
-    // Two returns: the XDK then keeps the bool the caller tests (0x827346BC..0x827346D0); one `return a < b;` folds into the branch.
-    if (static_cast<u16>(lu16A - lu16B) < 0x7FFFu)
-    {
-        return true;
-    }
-    return false;
-}
-
 void TrafficEntityModule::AddPredictedHullChange(const HullChangeInfo& lInfo)
 {
     if (!UInt16IsLargerOrEqualWrapped(lInfo.muUpdateFrame, muUpdateCount))
@@ -5748,30 +5672,6 @@ u32 TrafficEntityModule::TryAllocateParamId()
     return KU_INVALID_PARAM;
 }
 
-// Native VMX sequence used by UpdateTrailers_MoveToCab @0x82726758.
-namespace
-{
-    __vector4 TrailerNormalizeOr(__vector4 value, __vector4 fallback)
-    {
-        const __vector4 squared = __vmsum3fp(value, value);
-        const __vector4 zero = __vspltisw(0);
-        const __vector4 one = __vcfsx(__vspltisw(1), 0);
-        const __vector4 half = __vcfsx(__vspltisw(1), 1);
-        __vector4 estimate = __vrsqrtefp(squared);
-        for (int i = 0; i < 2; ++i)
-            estimate = __vmaddfp(__vmulfp(estimate, half),
-                                 __vnmsubfp(squared, __vmulfp(estimate, estimate), one), estimate);
-        return __vsel(__vmulfp(value, estimate), fallback, __vcmpeqfp(squared, zero));
-    }
-
-    __vector4 TrailerCross(__vector4 a, __vector4 b)
-    {
-        const __vector4 ayzx = __vpermwi(a, 0x63);
-        const __vector4 byzx = __vpermwi(b, 0x63);
-        return __vpermwi(__vnmsubfp(ayzx, b, __vmulfp(a, byzx)), 0x63);
-    }
-}
-
 // DWARF _compile/BrnTrafficUnity.cpp: loop index luIndex (:13568) and the entry reference
 // lInfo (:13572). ARTIST 0x82726740/0x82726744: an erased entry steps the index back
 // (addi -1) before the loop's own increment (addi +1).
@@ -5793,49 +5693,89 @@ void TrafficEntityModule::UpdateTrailers_UpdatePurgatory()
 
 void TrafficEntityModule::UpdateTrailers_MoveToCab(u32 luTrailer)
 {
-    Vehicle* const trailer = GetTrailerVehicle(static_cast<s32>(luTrailer));
-    if (trailer->GetCabIndex() == KU_INVALID_VEHICLE)
+    u32                          luTrailerVehicle;
+    Vehicle*                     lpTrailer;
+    VehicleAxles*                lpTrailerAxles;
+    Matrix44Affine               lTrailerTransform;
+    const Vehicle*               lpCab;
+    Matrix44Affine               lCabTransform;
+    const Param*                 lpCabParam;
+    u16                          luCabVehicleType;
+    u16                          luTrailerVehicleType;
+    const VehicleTypeUpdateData* lpCabVehicleType;
+    const VehicleTypeUpdateData* lpTrailerVehicleType;
+    const VehicleTypeRuntime*    lpCabVehicleTypeRuntime;
+    const VehicleTypeRuntime*    lpTrailerVehicleTypeRuntime;
+    Vector3                      lOldBackAxlePos;
+    Vector3                      lNewPivotPosition;
+    Vector3                      lBackAxleDiff;
+    Vector3                      lBackAxleToPivot;
+    Vector3                      lNewAt;
+    Vector3                      lPivotToOrigin;
+    Vector3                      lNewPos;
+    Vector3                      lNewUp;
+    Vector3                      lNewRight;
+
+    lpTrailer = GetTrailerVehicle(luTrailer);
+    if (lpTrailer->GetCabIndex() == KU_INVALID_VEHICLE)
+    {
         return;
-    CGS_ASSERT_AT(luTrailer < KU_MAX_TRAILER_TRAFFIC, "luTrailer < KU_MAX_TRAILER_TRAFFIC", CGS_ARTIST_FILE_BRNTRAFFICENTITYMODULE_H, 2553);
-    const u32 id = KU_TRAILER_TRAFFIC_OFFSET + luTrailer;
-    VehicleAxles* const axles = GetVehicleAxles(id);
-    Vehicle* const cab = GetStandardVehicle(trailer->GetCabIndex());
-    CGS_ASSERT_AT(cab->GetTrailerIndex() == id, "lpCab->GetTrailerIndex() == luTrailerVehicle", CGS_ARTIST_FILE, 13767);
-    Param* const param = GetParam(trailer->GetCabIndex());
-    const Matrix44Affine cabMatrix = GetVehicleTransform(trailer->GetCabIndex());
-    CGS_ASSERT(cab->IsAlive(), "IsAlive()");
-    const u32 cabType = cab->GetVehicleType();
-    CGS_ASSERT(trailer->IsAlive(), "IsAlive()");
-    const u32 trailerType = trailer->GetVehicleType();
-    (void)mpData.operator->();
-    (void)mpData.operator->();
-    const VehicleTypeRuntime* const cabRuntime = GetVehicleTypeRuntime(cabType);
-    const VehicleTypeRuntime* const trailerRuntime = GetVehicleTypeRuntime(trailerType);
-    const Vector3 tow = cab->CalcTowBarPos(cabMatrix, cabRuntime);
-    const __vector4 pivot = trailerRuntime->GetTrailerPivotDistance().mV;
-    const __vector4 initialAt = TrailerNormalizeOr(__vsubfp(tow.mV, axles->mBackAxle.mPosAndWheelRadius.GetVector()), cabMatrix.At().mV);
-    const __vector4 negativePivot = __vmulfp(pivot, __vspltw(__vcfsx(__vspltisw(-1), 0), 0));
-    const __vector4 initialPos = __vmaddfp(initialAt, negativePivot, tow.mV);
-    Vector3 back;
-    back.mV = __vmaddfp(initialAt, trailerRuntime->GetBackAxleOffset().mV, initialPos);
-    axles->mBackAxle.mPosAndWheelRadius.SetVector3(back);
-    axles->UpdateRearAxleForRoadCollision(param, mpData->mpapHulls);
-    const __vector4 at = TrailerNormalizeOr(__vsubfp(tow.mV, axles->mBackAxle.mPosAndWheelRadius.GetVector()), cabMatrix.At().mV);
-    const __vector4 pos = __vsubfp(tow.mV, __vmulfp(at, pivot));
-    const __vector4 upBlend = TrailerNormalizeOr(__vaddfp(cabMatrix.Up().mV, axles->mBackAxle.mUpAndDebug.GetVector()), cabMatrix.Up().mV);
-    const __vector4 right = TrailerNormalizeOr(TrailerCross(upBlend, at), cabMatrix.Right().mV);
-    const __vector4 up = TrailerNormalizeOr(TrailerCross(at, right), cabMatrix.Up().mV);
-    Matrix44Affine transform;
-    transform.Right().mV = right;
-    transform.Up().mV = up;
-    transform.At().mV = at;
-    transform.Pos().mV = pos;
-    SetVehicleTransform(id, transform);
-    axles->mFrontAxle.mUpAndDebug.SetVector3(axles->mBackAxle.mUpAndDebug.GetVector3());
-    Vector3 front;
-    front.mV = __vmaddfp(at, trailerRuntime->GetForwardAxleOffset().mV, pos);
-    axles->mFrontAxle.mPosAndWheelRadius.SetVector3(front);
-    trailer->SetWheelRot(cab->GetWheelRot());
+    }
+
+    luTrailerVehicle = GetVehicleIndexFromTrailerIndex(luTrailer);
+    lpTrailerAxles   = GetVehicleAxles(luTrailerVehicle);
+    lpCab            = GetStandardVehicle(lpTrailer->GetCabIndex());
+    CGS_ASSERT_AT(lpCab->GetTrailerIndex() == luTrailerVehicle, "lpCab->GetTrailerIndex() == luTrailerVehicle", CGS_ARTIST_FILE, 13767);
+    lpCabParam       = GetParam(lpTrailer->GetCabIndex());
+    lCabTransform    = GetVehicleTransform(lpTrailer->GetCabIndex());
+
+    luCabVehicleType            = lpCab->GetVehicleType();
+    luTrailerVehicleType        = lpTrailer->GetVehicleType();
+    lpCabVehicleType            = &mpData->mpaVehicleTypesUpdate[luCabVehicleType];
+    lpTrailerVehicleType        = &mpData->mpaVehicleTypesUpdate[luTrailerVehicleType];
+    lpCabVehicleTypeRuntime     = GetVehicleTypeRuntime(luCabVehicleType);
+    lpTrailerVehicleTypeRuntime = GetVehicleTypeRuntime(luTrailerVehicleType);
+
+    // Swing the back axle in behind the tow bar, then drop it on the road.
+    lOldBackAxlePos   = lpTrailerAxles->mBackAxle.mPosAndWheelRadius.GetVector3();
+    lNewPivotPosition = lpCab->CalcTowBarPos(lCabTransform, lpCabVehicleTypeRuntime);
+    lBackAxleDiff     = lNewPivotPosition - lOldBackAxlePos;
+    lBackAxleToPivot  = rw::math::vpu::Select(
+        rw::math::vpu::CompNotEqual(rw::math::vpu::MagnitudeSquared(lBackAxleDiff), rw::math::vpu::GetVecFloat_Zero()),
+        rw::math::vpu::Normalize(lBackAxleDiff), lCabTransform.At());
+    lPivotToOrigin    = lBackAxleToPivot * (lpTrailerVehicleTypeRuntime->GetTrailerPivotDistance() * -1.0f);
+    lNewPos           = lNewPivotPosition + lPivotToOrigin;
+    lpTrailerAxles->mBackAxle.mPosAndWheelRadius.SetVector3(
+        lNewPos + lBackAxleToPivot * lpTrailerVehicleTypeRuntime->GetBackAxleOffset());
+    lpTrailerAxles->UpdateRearAxleForRoadCollision(lpCabParam, mpData->mpapHulls);
+
+    // The new frame: at the tow bar from the settled axle, up from the axle and the cab together.
+    lBackAxleDiff = lNewPivotPosition - lpTrailerAxles->mBackAxle.mPosAndWheelRadius.GetVector3();
+    lNewAt        = rw::math::vpu::Select(
+        rw::math::vpu::CompNotEqual(rw::math::vpu::MagnitudeSquared(lBackAxleDiff), rw::math::vpu::GetVecFloat_Zero()),
+        rw::math::vpu::Normalize(lBackAxleDiff), lCabTransform.At());
+    lNewPos       = lNewPivotPosition - lNewAt * lpTrailerVehicleTypeRuntime->GetTrailerPivotDistance();
+    lNewUp        = lCabTransform.Up() + lpTrailerAxles->mBackAxle.GetUp();
+    lNewUp        = rw::math::vpu::Select(
+        rw::math::vpu::CompNotEqual(rw::math::vpu::MagnitudeSquared(lNewUp), rw::math::vpu::GetVecFloat_Zero()),
+        rw::math::vpu::Normalize(lNewUp), lCabTransform.Up());
+    lNewRight     = rw::math::vpu::Cross(lNewUp, lNewAt);
+    lNewRight     = rw::math::vpu::Select(
+        rw::math::vpu::CompNotEqual(rw::math::vpu::MagnitudeSquared(lNewRight), rw::math::vpu::GetVecFloat_Zero()),
+        rw::math::vpu::Normalize(lNewRight), lCabTransform.Right());
+    lNewUp        = rw::math::vpu::Cross(lNewAt, lNewRight);
+    lNewUp        = rw::math::vpu::Select(
+        rw::math::vpu::CompNotEqual(rw::math::vpu::MagnitudeSquared(lNewUp), rw::math::vpu::GetVecFloat_Zero()),
+        rw::math::vpu::Normalize(lNewUp), lCabTransform.Up());
+
+    lTrailerTransform.Set(lNewRight, lNewUp, lNewAt, lNewPos);
+    SetVehicleTransform(luTrailerVehicle, lTrailerTransform);
+
+    lpTrailerAxles->mFrontAxle.SetUp(lpTrailerAxles->mBackAxle.GetUp());
+    lpTrailerAxles->mFrontAxle.mPosAndWheelRadius.SetVector3(
+        lNewPos + lNewAt * lpTrailerVehicleTypeRuntime->GetForwardAxleOffset());
+
+    lpTrailer->SetWheelRot(lpCab->GetWheelRot());
 }
 
 void TrafficEntityModule::UpdateTrailers(const BrnTrafficIO::InputBuffer_PostPhysics* lpInput,
@@ -7902,45 +7842,44 @@ u32 TrafficEntityModule::FindFirstParamAfterPos(u32 luHull, u32 luSection,
 // ----------------------------------------------------------------------------
 // ARTIST 0x82716040. UpdateParams_PrecalcBehaviourParams calls this after scoring every param;
 // the original body gates ring writes by the menu toggle and distance from the saved camera.
-void TrafficEntityModule::DEBUG_AddFuzzyLogicData(u32 luParam, VecFloat* lpafFuzzyOutputs)
+void TrafficEntityModule::DEBUG_AddFuzzyLogicData(u32 luVehicle, VecFloat* lpafFuzzyOutputs)
 {
+    const f32 KF_RADIUS = 30.0f;   // squared, 0x8200D5F8
+
     CGS_ASSERT_AT(lpafFuzzyOutputs != 0, "lpafFuzzyOutputs", KAC_ARTIST_ASSERT_SOURCE, 6711);
     CGS_ASSERT_AT(mpaDEBUGVehicleFuzzyLogic != 0, "mpaDEBUGVehicleFuzzyLogic", KAC_ARTIST_ASSERT_SOURCE, 6712);
 
-    if (!mFuzzyBehaviours.mbDEBUGRenderParamScores)
-        return;
-
-    const Vector3 lParamPosition = GetParamTransform(luParam)->GetDeterministicPos();
-    const Vector3 lCameraPosition = mFuzzyBehaviours.mDEBUGLastCameraPos;
-    const f32 lfDeltaX = lParamPosition.mV.x - lCameraPosition.mV.x;
-    const f32 lfDeltaY = lParamPosition.mV.y - lCameraPosition.mV.y;
-    const f32 lfDeltaZ = lParamPosition.mV.z - lCameraPosition.mV.z;
-    const f32 lfDistanceSquared = lfDeltaX * lfDeltaX + lfDeltaY * lfDeltaY + lfDeltaZ * lfDeltaZ;
-    if (!(900.0f > lfDistanceSquared))
-        return;
-
-    DEBUG_VehicleFuzzyLogic* lpDebugData =
-        &mpaDEBUGVehicleFuzzyLogic[muDEBUGVehicleFuzzyLogicCount];
-    for (u32 luRecord = 0; luRecord < 40; ++luRecord)
+    if (mFuzzyBehaviours.mbDEBUGRenderParamScores
+        && rw::math::vpu::MagnitudeSquared(GetParamTransform(luVehicle)->GetDeterministicPos()
+                                           - mFuzzyBehaviours.mDEBUGLastCameraPos) < KF_RADIUS * KF_RADIUS)
     {
-        if (mpaDEBUGVehicleFuzzyLogic[luRecord].muVehicle == luParam)
+        DEBUG_VehicleFuzzyLogic* lpDebugData = &mpaDEBUGVehicleFuzzyLogic[muDEBUGVehicleFuzzyLogicCount];
+        for (u32 luCurrentIndex = 0; luCurrentIndex < 40; ++luCurrentIndex)
         {
-            lpDebugData = &mpaDEBUGVehicleFuzzyLogic[luRecord];
-            break;
+            if (mpaDEBUGVehicleFuzzyLogic[luCurrentIndex].muVehicle == luVehicle)
+            {
+                lpDebugData = &mpaDEBUGVehicleFuzzyLogic[luCurrentIndex];
+                break;
+            }
+        }
+
+        ++muDEBUGVehicleFuzzyLogicCount;
+        if (muDEBUGVehicleFuzzyLogicCount >= 40)
+        {
+            muDEBUGVehicleFuzzyLogicCount = 0;
+        }
+
+        CGS_ASSERT_AT(lpDebugData != 0, "lpDebugData", KAC_ARTIST_ASSERT_SOURCE, 6739);
+        lpDebugData->muVehicle = luVehicle;
+
+        Matrix44Affine lVehicleTransform = GetVehicleTransform(luVehicle);
+        lpDebugData->mRenderPosition = lVehicleTransform.Pos() + Vector3(0.0f, 2.5f, 0.0f);   // 2.5f: 0x82005548
+
+        for (u32 luScore = 0; luScore < 6; ++luScore)
+        {
+            lpDebugData->mafParamOutputScores[luScore] = lpafFuzzyOutputs[luScore].GetFloat();
         }
     }
-    ++muDEBUGVehicleFuzzyLogicCount;
-    if (muDEBUGVehicleFuzzyLogicCount >= 40)
-        muDEBUGVehicleFuzzyLogicCount = 0;
-
-    CGS_ASSERT_AT(lpDebugData != 0, "lpDebugData", KAC_ARTIST_ASSERT_SOURCE, 6739);
-    lpDebugData->muVehicle = luParam;
-    CGS_ASSERT_AT(luParam < KU_MAX_TOTAL_TRAFFIC, "luIndex < KU_MAX_TOTAL_TRAFFIC", BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE, 2483);
-    Vector3 lRenderPosition = maVehicleTransforms[luParam].Pos();
-    lRenderPosition.mV.y += 2.5f;
-    lpDebugData->mRenderPosition = lRenderPosition;
-    for (u32 luOutput = 0; luOutput < 6; ++luOutput)
-        lpDebugData->mafParamOutputScores[luOutput] = lpafFuzzyOutputs[luOutput].GetFloat();
 }
 
 // ----------------------------------------------------------------------------
@@ -8588,227 +8527,193 @@ bool TrafficEntityModule::DoesParamNeedToStopForStopline(u32 luParam,
 // up to 9) and their merging (backward) sections (up to 3). Each candidate scores as its
 // mfBackDist plus the arc distance to it.
 // ----------------------------------------------------------------------------
-u32 TrafficEntityModule::FindNearestParamInFront(u32 luParam, f32 lfMaxDist,
-                                                 f32* lpfOutDist) const
+u32 TrafficEntityModule::FindNearestParamInFront(u32 luParam, f32 lfDistanceLimit,
+                                                 f32* lpfOutDistance) const
 {
     CGS_ASSERT_AT(luParam < KU_MAX_PARAMS, "luParam < KU_MAX_STANDARD_TRAFFIC", CGS_ARTIST_FILE, 11855);
-    CGS_ASSERT_AT(lpfOutDist != 0, "lpfOutDistance", CGS_ARTIST_FILE, 11856);
+    CGS_ASSERT_AT(lpfOutDistance != 0, "lpfOutDistance", CGS_ARTIST_FILE, 11856);
 
+    f32 lfMinDistance  = lfDistanceLimit;
     u32 luNearestParam = KU_INVALID_PARAM;
-    f32 lfNearestDist  = lfMaxDist;
 
-    const Param*   lpParam   = &maParams[luParam];
-    const u32      luHull    = lpParam->muHullIndex;
-    const u32      luSection = lpParam->muSectionIndex;
-    const Hull*    lpHull    = GetHull(luHull);
-    const Section* lpSection = lpHull->GetSection(luSection);
+    const Param*   lpParam          = GetParam(luParam);
+    u32            luCurrentHull    = lpParam->muHullIndex;
+    u32            luCurrentSection = lpParam->muSectionIndex;
+    const Hull*    lpHull           = GetHull(luCurrentHull);
+    const Section* lpSection        = lpHull->GetSection(luCurrentSection);
 
-    // 1) the list successor, if it is still on our own section (0x827251B0).
-    const u32 luNextParam = maParamListNodes[luParam].muNextParam;
+    // 1) the list successor, if it is still on our own section.
+    const ParamListNode* lpParamNode = GetParamListNode(luParam);
+    u32                  luNextParam = lpParamNode->muNextParam;
     if (luNextParam != KU_INVALID_PARAM)
     {
-        const Param* lpNextParam = &maParams[luNextParam];
-        if (lpNextParam->muHullIndex == lpParam->muHullIndex &&
-            lpNextParam->muSectionIndex == lpParam->muSectionIndex)
+        const Param* lpNextParam = GetParam(luNextParam);
+        if (lpNextParam->muHullIndex == lpParam->muHullIndex && lpNextParam->muSectionIndex == lpParam->muSectionIndex)
         {
-            const f32 lfDistance = lpSection->CalcSignedDistanceAlongSection(
-                lpParam->mfParamAlong, lpParam->muCurrentSegment,
-                lpNextParam->mfParamAlong, lpNextParam->muCurrentSegment,
-                lpHull->GetRungLengthsForSection(luSection));
+            f32 lfDistance = lpSection->CalcSignedDistanceAlongSection(
+                lpParam->GetParamAlong(), lpParam->muCurrentSegment, lpNextParam->GetParamAlong(), lpNextParam->muCurrentSegment,
+                lpHull->GetRungLengthsForSection(luCurrentSection));
+            CGS_ASSERT_AT(lfDistance >= 0.0f, "lfDistance >= 0.0f", CGS_ARTIST_FILE, 11885);
 
-            CGS_ASSERT(lfDistance >= 0.0f, "lfDistance >= 0.0f");
-
-            if ((lpNextParam->mfBackDist + lfDistance) < lfMaxDist)
+            if (lpNextParam->mfBackDist + lfDistance < lfDistanceLimit)
             {
-                lfNearestDist  = lpNextParam->mfBackDist + lfDistance;
+                lfMinDistance  = lpNextParam->mfBackDist + lfDistance;
                 luNearestParam = luNextParam;
             }
         }
     }
 
     // Distance from us to the end of our own lane; every later candidate measures from it.
-    const f32 lfDistToEndOfSection =
-        lpSection->CalcDistanceFromEndOfSection(lpParam->mfParamAlong, lpParam->muCurrentSegment,
-                                                lpHull->GetRungLengthsForSection(luSection));
-
-    if (lfDistToEndOfSection < lfMaxDist)
+    f32 lfDistanceFromEnd = lpSection->CalcDistanceFromEndOfSection(lpParam->GetParamAlong(), lpParam->muCurrentSegment,
+                                                                    lpHull->GetRungLengthsForSection(luCurrentSection));
+    if (lfDistanceFromEnd < lfDistanceLimit)
     {
-        u16 lauExtraHullsToCheck[KU_FIND_NEAREST_MAX_EXTRA_SECTIONS];
-        u8  lauExtraSectionsToCheck[KU_FIND_NEAREST_MAX_EXTRA_SECTIONS];
-        f32 lafExtraDistances[KU_FIND_NEAREST_MAX_EXTRA_SECTIONS];
+        u32 luDirection;
+        u32 lauExtraHullsToCheck[KU_FIND_NEAREST_MAX_EXTRA_SECTIONS];
+        u32 lauExtraSectionsToCheck[KU_FIND_NEAREST_MAX_EXTRA_SECTIONS];
+        f32 lafExtraSectionStartDistances[KU_FIND_NEAREST_MAX_EXTRA_SECTIONS];
         u32 luNumExtraSectionsToCheck = 0;
-
-        u16 lauMergingHullsToCheck[KU_FIND_NEAREST_MAX_MERGING_SECTIONS];
-        u8  lauMergingSectionsToCheck[KU_FIND_NEAREST_MAX_MERGING_SECTIONS];
+        u32 lauMergingHullsToCheck[KU_FIND_NEAREST_MAX_MERGING_SECTIONS];
+        u32 lauMergingSectionsToCheck[KU_FIND_NEAREST_MAX_MERGING_SECTIONS];
         u32 luNumMergingSectionsToCheck = 0;
 
-        // 2) every forward section of our own (0x82725238..0x827254B0).
-        for (u32 luForward = 0; luForward < 3; ++luForward)
+        // 2) every forward section of our own.
+        for (luDirection = 0; luDirection < 3; ++luDirection)
         {
-            const u32 luNextHull = lpSection->mauForwardHulls[luForward];
-            if (luNextHull == KU_INVALID_HULL)
+            u32 luNextHull = lpSection->mauForwardHulls[luDirection];
+            if (luNextHull != KU_INVALID_HULL)
             {
-                continue;
-            }
+                u32 luNextSection = lpSection->mauForwardSections[luDirection];
+                CGS_ASSERT_AT(luNextSection != KU_INVALID_SECTION, "luNextSection != KU_INVALID_SECTION", CGS_ARTIST_FILE, 11925);
 
-            const u32 luNextSection = lpSection->mauForwardSections[luForward];
-            CGS_ASSERT_AT(luNextSection != KU_INVALID_SECTION, "luNextSection != KU_INVALID_SECTION", CGS_ARTIST_FILE, 11925);
-
-            const HullRuntime* lpNextHullRuntime = GetHullRuntimeSafe(luNextHull);
-            if (lpNextHullRuntime != 0)
-            {
-                const u32 luFirstParam = lpNextHullRuntime->GetFirstParamInSection(luNextSection);
-                if (luFirstParam != KU_INVALID_PARAM)
+                const HullRuntime* lpHullRuntime = GetHullRuntimeSafe(luNextHull);
+                if (lpHullRuntime != 0)
                 {
-                    const Hull*    lpFwdHull2    = GetHull(luNextHull);
-                    const Section* lpFwdSection2 = lpFwdHull2->GetSection(luNextSection);
-                    const Param*   lpFwdParam    = &maParams[luFirstParam];
-
-                    const f32 lfDistance =
-                        lpFwdSection2->CalcDistanceAlongSection(
-                            lpFwdParam->mfParamAlong, lpFwdParam->muCurrentSegment,
-                            lpFwdHull2->GetRungLengthsForSection(luNextSection)) +
-                        lfDistToEndOfSection;
-
-                    CGS_ASSERT(lfDistance >= 0.0f, "lfDistance >= 0.0f");
-
-                    if ((lpFwdParam->mfBackDist + lfDistance) < lfNearestDist)
+                    luNextParam = lpHullRuntime->GetFirstParamInSection(luNextSection);
+                    if (luNextParam != KU_INVALID_PARAM)
                     {
-                        lfNearestDist  = lpFwdParam->mfBackDist + lfDistance;
-                        luNearestParam = luFirstParam;
+                        const Hull*    lpNextHull    = GetHull(luNextHull);
+                        const Section* lpNextSection = lpNextHull->GetSection(luNextSection);
+                        const Param*   lpNextParam   = GetParam(luNextParam);
+
+                        f32 lfDistance = lpNextSection->CalcDistanceAlongSection(
+                                             lpNextParam->GetParamAlong(), lpNextParam->muCurrentSegment,
+                                             lpNextHull->GetRungLengthsForSection(luNextSection)) + lfDistanceFromEnd;
+                        CGS_ASSERT_AT(lfDistance >= 0.0f, "lfDistance >= 0.0f", CGS_ARTIST_FILE, 11942);
+
+                        if (lpNextParam->mfBackDist + lfDistance < lfMinDistance)
+                        {
+                            lfMinDistance  = lpNextParam->mfBackDist + lfDistance;
+                            luNearestParam = luNextParam;
+                        }
                     }
                 }
-            }
 
-            const Hull*    lpFwdHull    = GetHull(luNextHull);
-            const Section* lpFwdSection = lpFwdHull->GetSection(luNextSection);
+                const Hull*    lpNextHull    = GetHull(luNextHull);
+                const Section* lpNextSection = lpNextHull->GetSection(luNextSection);
 
-            // 2a) book that section's own forward sections for pass 3.
-            if ((lpFwdSection->mfLength + lfDistToEndOfSection) < lfMaxDist)
-            {
-                for (u32 luExtra = 0; luExtra < 3; ++luExtra)
+                // Book that section's own forward sections for the next pass.
+                if (lpNextSection->mfLength + lfDistanceFromEnd < lfDistanceLimit)
                 {
-                    if (lpFwdSection->mauForwardHulls[luExtra] == KU_INVALID_HULL)
+                    for (u32 luNextDirection = 0; luNextDirection < 3; ++luNextDirection)
                     {
-                        continue;
+                        if (lpNextSection->mauForwardHulls[luNextDirection] != KU_INVALID_HULL)
+                        {
+                            CGS_ASSERT_AT(luNumExtraSectionsToCheck < KU_FIND_NEAREST_MAX_EXTRA_SECTIONS,
+                                          "luNumExtraSectionsToCheck < KU_FIND_NEAREST_MAX_EXTRA_SECTIONS", CGS_ARTIST_FILE, 11970);
+                            lauExtraHullsToCheck[luNumExtraSectionsToCheck]          = lpNextSection->mauForwardHulls[luNextDirection];
+                            lauExtraSectionsToCheck[luNumExtraSectionsToCheck]       = lpNextSection->mauForwardSections[luNextDirection];
+                            lafExtraSectionStartDistances[luNumExtraSectionsToCheck] = lpNextSection->mfLength + lfDistanceFromEnd;
+                            ++luNumExtraSectionsToCheck;
+                        }
                     }
-
-                    CGS_ASSERT_AT(luNumExtraSectionsToCheck < KU_FIND_NEAREST_MAX_EXTRA_SECTIONS,
-                               "luNumExtraSectionsToCheck < KU_FIND_NEAREST_MAX_EXTRA_SECTIONS", CGS_ARTIST_FILE, 11970);
-
-                    lauExtraHullsToCheck[luNumExtraSectionsToCheck] =
-                        lpFwdSection->mauForwardHulls[luExtra];
-                    lauExtraSectionsToCheck[luNumExtraSectionsToCheck] =
-                        lpFwdSection->mauForwardSections[luExtra];
-                    lafExtraDistances[luNumExtraSectionsToCheck] =
-                        lpFwdSection->mfLength + lfDistToEndOfSection;
-                    ++luNumExtraSectionsToCheck;
                 }
-            }
 
-            // 2b) and its merging (backward) sections, but only from close in.
-            if (lfDistToEndOfSection < KF_PARAM_MIN_MERGE_DISTANCE)
-            {
-                for (u32 luMerge = 0; luMerge < 3; ++luMerge)
+                // And the sections merging into it, but only from close in.
+                if (lfDistanceFromEnd < KF_PARAM_MIN_MERGE_DISTANCE)
                 {
-                    const u32 luMergerHull = lpFwdSection->mauBackwardHulls[luMerge];
-                    if (luMergerHull == KU_INVALID_HULL)
+                    for (s32 liBackDirection = 0; liBackDirection < 3; ++liBackDirection)
                     {
-                        continue;
-                    }
+                        u32 luMergerHull = lpNextSection->mauBackwardHulls[liBackDirection];
+                        if (luMergerHull != KU_INVALID_HULL)
+                        {
+                            u32 luMergerSection = lpNextSection->mauBackwardSections[liBackDirection];
+                            CGS_ASSERT_AT(luMergerSection != KU_INVALID_SECTION, "luMergerSection != KU_INVALID_SECTION", CGS_ARTIST_FILE, 11989);
+                            CGS_ASSERT_AT(luNumMergingSectionsToCheck < KU_FIND_NEAREST_MAX_MERGING_SECTIONS,
+                                          "luNumMergingSectionsToCheck < KU_FIND_NEAREST_MAX_MERGING_SECTIONS", CGS_ARTIST_FILE, 11990);
 
-                    const u32 luMergerSection = lpFwdSection->mauBackwardSections[luMerge];
-                    CGS_ASSERT_AT(luMergerSection != KU_INVALID_SECTION,
-                               "luMergerSection != KU_INVALID_SECTION", CGS_ARTIST_FILE, 11989);
-                    CGS_ASSERT_AT(luNumMergingSectionsToCheck < KU_FIND_NEAREST_MAX_MERGING_SECTIONS,
-                               "luNumMergingSectionsToCheck < KU_FIND_NEAREST_MAX_MERGING_SECTIONS", CGS_ARTIST_FILE, 11990);
-
-                    if (luMergerSection != luSection || luMergerHull != luHull)
-                    {
-                        lauMergingHullsToCheck[luNumMergingSectionsToCheck] =
-                            static_cast<u16>(luMergerHull);
-                        lauMergingSectionsToCheck[luNumMergingSectionsToCheck] =
-                            static_cast<u8>(luMergerSection);
-                        ++luNumMergingSectionsToCheck;
+                            if (luMergerSection != luCurrentSection || luMergerHull != luCurrentHull)
+                            {
+                                lauMergingHullsToCheck[luNumMergingSectionsToCheck]    = luMergerHull;
+                                lauMergingSectionsToCheck[luNumMergingSectionsToCheck] = luMergerSection;
+                                ++luNumMergingSectionsToCheck;
+                            }
+                        }
                     }
                 }
             }
         }
 
-        // 3) the booked extra sections (0x827254D0..0x8272573C).
-        for (u32 luExtra = 0; luExtra < luNumExtraSectionsToCheck; ++luExtra)
+        // 3) the booked extra sections.
+        for (u32 luExtraSectionIndex = 0; luExtraSectionIndex < luNumExtraSectionsToCheck; ++luExtraSectionIndex)
         {
-            const u32 luExtraHull    = lauExtraHullsToCheck[luExtra];
-            const u32 luExtraSection = lauExtraSectionsToCheck[luExtra];
-            const f32 lfDistToThem   = lafExtraDistances[luExtra];
+            u32 luExtraHull      = lauExtraHullsToCheck[luExtraSectionIndex];
+            u32 luExtraSection   = lauExtraSectionsToCheck[luExtraSectionIndex];
+            f32 lfExtraStartDist = lafExtraSectionStartDistances[luExtraSectionIndex];
 
-            const HullRuntime* lpExtraHullRuntime = GetHullRuntimeSafe(luExtraHull);
-            if (lpExtraHullRuntime == 0)
+            const HullRuntime* lpHullRuntime = GetHullRuntimeSafe(luExtraHull);
+            if (lpHullRuntime != 0)
             {
-                continue;
-            }
+                luNextParam = lpHullRuntime->GetFirstParamInSection(luExtraSection);
+                if (luNextParam != KU_INVALID_PARAM)
+                {
+                    const Hull*    lpExtraHull    = GetHull(luExtraHull);
+                    const Section* lpExtraSection = lpExtraHull->GetSection(luExtraSection);
+                    const Param*   lpNextParam    = GetParam(luNextParam);
 
-            const u32 luFirstParam = lpExtraHullRuntime->GetFirstParamInSection(luExtraSection);
-            if (luFirstParam == KU_INVALID_PARAM)
-            {
-                continue;
-            }
+                    f32 lfDistance = lpExtraSection->CalcDistanceAlongSection(
+                                         lpNextParam->GetParamAlong(), lpNextParam->muCurrentSegment,
+                                         lpExtraHull->GetRungLengthsForSection(luExtraSection)) + lfExtraStartDist;
+                    CGS_ASSERT_AT(lfDistance >= 0.0f, "lfDistance >= 0.0f", CGS_ARTIST_FILE, 12026);
 
-            const Hull*    lpExtraHull2   = GetHull(luExtraHull);
-            const Section* lpExtraSection = lpExtraHull2->GetSection(luExtraSection);
-            const Param*   lpExtraParam   = &maParams[luFirstParam];
-
-            const f32 lfDistance =
-                lpExtraSection->CalcDistanceAlongSection(
-                    lpExtraParam->mfParamAlong, lpExtraParam->muCurrentSegment,
-                    lpExtraHull2->GetRungLengthsForSection(luExtraSection)) +
-                lfDistToThem;
-
-            CGS_ASSERT(lfDistance >= 0.0f, "lfDistance >= 0.0f");
-
-            if ((lpExtraParam->mfBackDist + lfDistance) < lfNearestDist)
-            {
-                lfNearestDist  = lpExtraParam->mfBackDist + lfDistance;
-                luNearestParam = luFirstParam;
+                    if (lpNextParam->mfBackDist + lfDistance < lfMinDistance)
+                    {
+                        lfMinDistance  = lpNextParam->mfBackDist + lfDistance;
+                        luNearestParam = luNextParam;
+                    }
+                }
             }
         }
 
-        // 4) the merging sections (0x82725760..0x82725860). A param already stopped at a
-        //    light (behaviour 4) below 5 m/s does not count.
-        for (u32 luMerge = 0; luMerge < luNumMergingSectionsToCheck; ++luMerge)
+        // 4) the merging sections. A param already stopped at a light (behaviour 4) below 5 m/s does not count.
+        for (u32 luMergingSection = 0; luMergingSection < luNumMergingSectionsToCheck; ++luMergingSection)
         {
-            const u32 luMergerHull    = lauMergingHullsToCheck[luMerge];
-            const u32 luMergerSection = lauMergingSectionsToCheck[luMerge];
+            f32 lfOtherParamDistFromEndOfLane;
 
-            CGS_ASSERT_AT(!(luMergerHull == lpParam->muHullIndex &&
-                         luMergerSection == lpParam->muSectionIndex),
-                       "!( lauMergingHullsToCheck[luMergingSection] == lpParam->muHullIndex && "
-                       "lauMergingSectionsToCheck[luMergingSection] == lpParam->muSectionIndex )", CGS_ARTIST_FILE, 12050);
+            CGS_ASSERT_AT(!( lauMergingHullsToCheck[luMergingSection] == lpParam->muHullIndex
+                             && lauMergingSectionsToCheck[luMergingSection] == lpParam->muSectionIndex ),
+                          "!( lauMergingHullsToCheck[luMergingSection] == lpParam->muHullIndex && "
+                          "lauMergingSectionsToCheck[luMergingSection] == lpParam->muSectionIndex )", CGS_ARTIST_FILE, 12050);
 
-            f32 lfDistFromEnd = 0.0f;
-            const u32 luMergingParam = FindFirstParamAfterPos(luMergerHull, luMergerSection,
-                                                              lfDistToEndOfSection,
-                                                              &lfDistFromEnd);
-            if (luMergingParam == KU_INVALID_PARAM)
+            luNextParam = FindFirstParamAfterPos(lauMergingHullsToCheck[luMergingSection], lauMergingSectionsToCheck[luMergingSection],
+                                                 lfDistanceFromEnd, &lfOtherParamDistFromEndOfLane);
+            if (luNextParam != KU_INVALID_PARAM)
             {
-                continue;
-            }
+                f32 lfDistance = lfDistanceFromEnd - lfOtherParamDistFromEndOfLane;
+                CGS_ASSERT_AT(lfDistance >= 0.0f, "lfDistance >= 0.0f", CGS_ARTIST_FILE, 12060);
 
-            const f32 lfDistance = lfDistToEndOfSection - lfDistFromEnd;
-            CGS_ASSERT(lfDistance >= 0.0f, "lfDistance >= 0.0f");
-
-            const Param* lpMergingParam = &maParams[luMergingParam];
-            if ((lpMergingParam->mfBackDist + lfDistance) < lfNearestDist &&
-                (lpMergingParam->miBehaviour != 4 ||
-                 lpMergingParam->mfSpeed >= KF_PARAM_MIN_SPEED_FOR_STOPPED_AT_LIGHTS))
-            {
-                lfNearestDist  = lpMergingParam->mfBackDist + lfDistance;
-                luNearestParam = luMergingParam;
+                const Param* lpNextParam = GetParam(luNextParam);
+                if (lpNextParam->mfBackDist + lfDistance < lfMinDistance
+                    && (lpNextParam->miBehaviour != 4 || lpNextParam->mfSpeed >= KF_PARAM_MIN_SPEED_FOR_STOPPED_AT_LIGHTS))
+                {
+                    lfMinDistance  = lpNextParam->mfBackDist + lfDistance;
+                    luNearestParam = luNextParam;
+                }
             }
         }
     }
 
-    *lpfOutDist = lfNearestDist;
+    *lpfOutDistance = lfMinDistance;
     return luNearestParam;
 }
 }
@@ -9950,7 +9855,7 @@ namespace BrnTraffic
 
         // 0x8271472C `lhz 0x100A` + `extsh` + `cmpw`: the record's owning-vehicle halfword,
         // SIGN-extended, against luVehicle. The assert text names the DWARF's miVehicleIndex.
-        CGS_ASSERT_AT(static_cast<s32>(static_cast<s16>(lpPhysicsInfo->muOwningVehicleIndex))
+        CGS_ASSERT_AT(static_cast<s32>(static_cast<s16>(lpPhysicsInfo->miVehicleIndex))
                        == static_cast<s32>(luVehicle),
                    "lpPhysicsInfo->miVehicleIndex == (int32_t)luVehicle", BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE, 2510);
         return lpPhysicsInfo;
@@ -9987,34 +9892,16 @@ namespace BrnTraffic
         u8* lpuOutAttribsId,
         Matrix44Affine& lOutTransform) const
     {
-        // 0x8271DD60 loads the transform row at +0x20 (zAxis == At()) and 0x8271DD7C scales it
-        // by GetSpeed's broadcast lane.
-        lOutInitialVelocity = rw::math::vpu::Mult(lVehicleTransform.At(),
-                                                  lpInVehicle->GetSpeed().GetFloat());
-
-        lOutAngularVelocity.SetZero();
-
+        lOutInitialVelocity = lpInVehicle->GetSpeed() * lVehicleTransform.At();
+        lOutAngularVelocity = Vector3(0.0f, 0.0f, 0.0f);
         *lpuOutAttribsId = 0;
 
-        CGS_ASSERT(lpInVehicle->IsAlive(), "IsAlive()");
-        const VehicleTypeRuntime* lpVehicleTypeRuntime =
-            GetVehicleTypeRuntime(lpInVehicle->GetVehicleType());
+        const VehicleTypeRuntime* lpVehicleTypeRuntime = GetVehicleTypeRuntime(lpInVehicle->GetVehicleType());
 
-        // lOutTransform = Matrix44AffineFromTranslation( mBBoxOffset ) * lVehicleTransform.
-        // The console emits the GENERIC affine product with the translation matrix's constant
-        // rows unfolded (0x8271DE20..0x8271DE98), which is why the first three result rows are
-        // the source rows and only the translation row picks the offset up in vehicle axes.
-        // ⚠️ SIGN: the read-back (HandleExternalResponses) applies Negate(mBBoxOffset). Adding
-        // here and subtracting there is the round trip; flipping either makes every promoted
-        // car jump by the bbox offset on its first physical frame.
-        // FLAG: rw::math::vpu has no Matrix44AffineFromTranslation on this tree; the identity
-        // seed plus the offset row IS that helper (the console's three constant rows are
-        // vspltisw/vcfsx-built at 0x8271DDE8..0x8271DE28, its fourth is the raw mBBoxOffset load).
-        Matrix44Affine lBBoxTranslate;
-        lBBoxTranslate.SetIdentity();
-        lBBoxTranslate.wAxis = lpVehicleTypeRuntime->GetBBoxOffset();
-
-        lOutTransform = rw::math::vpu::Mult(lBBoxTranslate, lVehicleTransform);
+        // SIGN: the read-back (HandleExternalResponses) applies Negate(mBBoxOffset); adding here and subtracting there is
+        // the round trip.
+        Matrix44Affine lBBoxTranslate = rw::math::vpu::Matrix44AffineFromTranslation(lpVehicleTypeRuntime->GetBBoxOffset());
+        lOutTransform = lBBoxTranslate * lVehicleTransform;
     }
 }
 
@@ -10555,7 +10442,7 @@ void TrafficEntityModule::AddVehicleToPhysics(
 // console layout puts mfStuckTimeFront/Back at +4044/+4048 -- pinned independently by
 // UpdateVehicleStuckTimers @0x82708D90/@0x82708DA8 (`addi r8, r31, 0xFCC` / `0xFD0`, with
 // muContactSideFlags read at `0x1008`). Walking the DWARF tail down from
-// muOwningVehicleIndex @+0x100A gives +4060 = mfSteeringDirection (:190) and
+// miVehicleIndex @+0x100A gives +4060 = mfSteeringDirection (:190) and
 // +4064 = mfDrivingDirection (:191), which is what a freshly promoted car zeroes.
 // ----------------------------------------------------------------------------
 void TrafficEntityModule::RecordTrafficVehicleIsPhysical(
@@ -10661,7 +10548,7 @@ void TrafficEntityModule::GenerateVehicleCrashedEvents(BrnTrafficIO::OutputBuffe
 
     for (u32 luCrashedVehicle = 0; luCrashedVehicle < maNewCrashedVehicles.GetLength(); ++luCrashedVehicle)
     {
-        TrafficCrashInfo* lpCrashInfo = &maNewCrashedVehicles.GetItem(luCrashedVehicle);
+        TrafficCrashInfo* lpCrashInfo = &maNewCrashedVehicles[luCrashedVehicle];
 
         if (lpCrashInfo->mbNeedsToBeSentToCrashModule)
         {
@@ -10711,134 +10598,99 @@ void TrafficEntityModule::GenerateVehicleCrashedEvents(BrnTrafficIO::OutputBuffe
 // 0x827202E8 (`cmplwi r31, 0x190` -- the standard pool is [0, 400)) and 0x827203B8 /
 // 0x82720410 (GetVehicleSpecies == 1 STATIC / == 2 TRAILER).
 // --------------------------------------------------------------------------------------------
-void TrafficEntityModule::GenerateCrashedVehicleEvents(BrnTrafficIO::OutputBuffer_PreScene* lpOutput)
+void TrafficEntityModule::GenerateCrashedVehicleEvents(
+        BrnTrafficIO::OutputBuffer_PreScene* lpOutput)
 {
     CGS_ASSERT_AT(lpOutput != 0, "lpOutput != NULL", CGS_ARTIST_FILE, 5125);
 
-    for (u32 luIndex = 0; luIndex < maNewCrashedVehicles.GetLength(); ++luIndex)
+    for (u32 luCrashedVehicle = 0; luCrashedVehicle < maNewCrashedVehicles.GetLength(); ++luCrashedVehicle)
     {
-        const TrafficCrashInfo& lrCrashInfo = maNewCrashedVehicles.GetItem(luIndex);
+        const TrafficCrashInfo*   lpCrashInfo = &maNewCrashedVehicles[luCrashedVehicle];
+        CgsSceneManager::EntityId lVictimId   = lpCrashInfo->mVictimId;
 
-        // 0x827201BC..0x82720268 -- a TRIPWIRE on ordering, not a gate: by the time PreScene
-        // runs, PostPhysics' GenerateVehicleCrashedEvents should have cleared every flag.
-        // Streamed: "We forgot to tell the crash module about " << index << ", vehicle flags = "
-        // << flags.
-        CGS_ASSERT(!lrCrashInfo.mbNeedsToBeSentToCrashModule,
-                   "We forgot to tell the crash module about ");
+        // PostPhysics' GenerateVehicleCrashedEvents has told the crash module by the time PreScene runs.
+        CGS_ASSERT_STREAM_AT(!lpCrashInfo->mbNeedsToBeSentToCrashModule,
+                             "We forgot to tell the crash module about vehicle " << lVictimId.GetEntityIndex(), CGS_ARTIST_FILE, 5133);
 
-        const u32 luVehicle = EntityIndexOf(lrCrashInfo.mVictimId);
+        u32 luVehicle = lVictimId.GetEntityIndex();
         CGS_ASSERT_AT(luVehicle < KU_MAX_TOTAL_TRAFFIC, "luVehicle < KU_MAX_TOTAL_TRAFFIC", CGS_ARTIST_FILE, 5136);
 
-        Vehicle* const lpVehicle = GetVehicle(luVehicle);
-
-        // 0x827202A8..0x827202BC -- the vehicle's own liveness, read off its flag byte.
-        if (!lpVehicle->IsAlive())
+        if (GetVehicle(luVehicle)->IsAlive())
         {
-            continue;
-        }
+            CgsSceneManager::VolumeInstanceId lVictimVolume = 0;
+            lVictimVolume.SetEntityId(lVictimId);
 
-        // 0x827202C0 -- the key the whole registration is done under.
-        const CgsSceneManager::VolumeInstanceId lVolumeInstanceId =
-            MakeTrafficVolumeInstanceId(luVehicle);
+            bool lbShouldSetCullingGroup = false;
 
-        // ---- the species-dispatched PARAM liveness test -------------------------------
-        bool lbParamStillLive = false;                                          // `mr r28, r20`
-
-        if (luVehicle < KU_MAX_STANDARD_TRAFFIC)                                // 0x827202E8
-        {
-            const Param* const lpParam = GetParam(luVehicle);                   // maParams[idx]
-
-            if (lpParam->IsAlive() && !lpParam->IsDying() &&
-                !lpParam->ShouldBeRemoved() && !lpParam->IsZombie())
+            // Only a vehicle whose param is still live is registered for collision.
+            if (GetVehicleSpecies(luVehicle) == Vehicle::E_SPECIES_STANDARD)
             {
-                // 0x82720330..0x827203AC. Streamed: "Param/vehicle got into a bizarre state:"
-                // << index << ", vehicle flags = " << flags.
-                CGS_ASSERT(lpVehicle->IsAlive(), "Param/vehicle got into a bizarre state:");
-                lbParamStillLive = true;                                        // `mr r28, r21`
+                const Param* lpParam = GetParam(luVehicle);
+                if (lpParam->IsAlive() && !lpParam->IsDying() && !lpParam->ShouldBeRemoved() && !lpParam->IsZombie())
+                {
+                    CGS_ASSERT_STREAM_AT(GetVehicle(luVehicle)->IsAlive(),
+                                         "Param/vehicle got into a bizarre state: param flags = " << lpParam->DEBUG_GetFlags()
+                                             << ", vehicle flags = " << GetVehicle(luVehicle)->DEBUG_GetFlags(),
+                                         CGS_ARTIST_FILE, 5155);
+                    lbShouldSetCullingGroup = true;
+                }
+            }
+            else if (GetVehicleSpecies(luVehicle) == Vehicle::E_SPECIES_STATIC)
+            {
+                const StaticTrafficParam* lpStaticParam = GetStaticTrafficParamFromFullV(luVehicle);
+                if (lpStaticParam->IsAlive() && !lpStaticParam->IsDying() && !lpStaticParam->IsZombie() && !lpStaticParam->ShouldBeRemoved())
+                {
+                    lbShouldSetCullingGroup = true;
+                }
+            }
+            else if (GetVehicleSpecies(luVehicle) == Vehicle::E_SPECIES_TRAILER)
+            {
+                const Vehicle* lpTrailer = GetVehicle(luVehicle);
+                if (lpTrailer->IsAlive())
+                {
+                    lbShouldSetCullingGroup = true;
+                }
+            }
+            else
+            {
+                CGS_FAIL_STREAM_AT("Vehicle has unsupported species", CGS_ARTIST_FILE, 5178);
+            }
+
+            if (lbShouldSetCullingGroup)
+            {
+                Vehicle* lpVehicle = GetVehicle(luVehicle);
+
+                if (lpVehicle->IsCollidable())
+                {
+                    lpOutput->GetSceneInputInterface()->SetVolumeInstanceCullingGroup(lVictimVolume, KI_CULLING_GROUP_CRASHED_TRAFFIC);
+                    lpOutput->GetSceneInputInterface()->AddVolumeInstanceForCaching(
+                        lVictimVolume, CgsSceneManager::SceneManagerIO::E_ADD_TO_CACHE_MANAGER_AS_NON_CACHED);
+                }
+                else
+                {
+                    u32 luVolumeId = KU_HACK_BASE_VOLUME_ID + lpVehicle->GetVehicleType();
+
+                    // The raw vehicle transform, without the bbox offset UpdateCollidableVehicles applies (0x82720558).
+                    lpOutput->GetSceneInputInterface()->AddVolumeInstance(
+                        lVictimVolume, luVolumeId, GetVehicleTransform(luVehicle));
+
+                    // Padded by the distance the car covers this frame along its own At axis.
+                    lpOutput->GetSceneInputInterface()->AddForCollision(
+                        lVictimVolume,
+                        static_cast<CgsSceneManager::SceneManagerIO::InEventAddForCollision::CullingGroup>(KI_CULLING_GROUP_CRASHED_TRAFFIC),
+                        rw::physics::ACTIVE_BODY,
+                        GetVehicleTransform(luVehicle).At() * (lpVehicle->GetSpeed() * mfSimTimeStepVec),
+                        CgsSceneManager::SceneManagerIO::E_ADD_TO_CACHE_MANAGER_AS_NON_CACHED);
+
+                    CgsContainers::FastBitArray<VehicleSoaData::KU_MAX_VEHICLES>::Iterator lItVehicle;
+                    lItVehicle.ConstructOrphan(static_cast<s32>(luVehicle));
+                    lpVehicle->SetCollidable(true, lItVehicle, mVehicleSoaData);
+                }
             }
         }
-        else if (GetVehicleSpecies(luVehicle) == Vehicle::E_SPECIES_STATIC)     // 0x827203C0
-        {
-            const StaticTrafficParam* const lpParam = GetStaticTrafficParamFromFullV(luVehicle);
-
-            // Same four bits, in the console's own order for this arm (0x827203D8 alive,
-            // 0x827203E4 dying, 0x827203F0 zombie, 0x827203FC should-be-removed).
-            if (lpParam->IsAlive() && !lpParam->IsDying() &&
-                !lpParam->IsZombie() && !lpParam->ShouldBeRemoved())
-            {
-                lbParamStillLive = true;
-            }
-        }
-        else if (GetVehicleSpecies(luVehicle) == Vehicle::E_SPECIES_TRAILER)    // 0x82720418
-        {
-            // 0x82720420..0x8272043C -- a trailer has no param of its own; the vehicle answers.
-            lbParamStillLive = GetVehicle(luVehicle)->IsAlive();
-        }
-        else
-        {
-            CGS_FAIL("Vehicle has unsupported species");
-        }
-
-        if (!lbParamStillLive)                                                  // 0x82720498
-        {
-            continue;
-        }
-
-        // ---- (a) it is ALREADY registered: just re-group and re-cache it ----------------
-        if (lpVehicle->IsCollidable())                                          // 0x827204D0
-        {
-            lpOutput->GetSceneInputInterface()->SetVolumeInstanceCullingGroup(
-                lVolumeInstanceId, KI_CULLING_GROUP_CRASHED_TRAFFIC);           // li r31, 3
-
-            lpOutput->GetSceneInputInterface()->AddVolumeInstanceForCaching(
-                lVolumeInstanceId,
-                CgsSceneManager::SceneManagerIO::E_ADD_TO_CACHE_MANAGER_AS_NON_CACHED); // li r31, 1
-            continue;
-        }
-
-        // ---- (b) register one from scratch ----------------------------------------------
-        CGS_ASSERT(lpVehicle->IsAlive(), "IsAlive()");                          // 0x82720518
-
-        const CgsSceneManager::VolumeId lVolumeId(
-            static_cast<u64>(KU_HACK_BASE_VOLUME_ID + lpVehicle->GetVehicleType()));
-
-        // ⚠️ THE RAW VEHICLE TRANSFORM. UpdateCollidableVehicles' own AddVolumeInstance moves
-        // the translation row to TransformPoint(transform, mBBoxOffset) first; this site does
-        // NOT (0x82720558 hands GetVehicleTransform's result straight to r6). Reproduced as the
-        // console has it.
-        const Matrix44Affine lTransform = GetVehicleTransform(luVehicle);
-
-        lpOutput->GetSceneInputInterface()->AddVolumeInstance(
-            lVolumeInstanceId, lVolumeId, lTransform);                          // 0x82720574
-
-        // 0x8272057C..0x827205E0 -- the swept padding: the car's own At axis times the distance
-        // it covers this frame. Same three factors UpdateCollidableVehicles uses.
-        const Vector3 lPadding =
-            lTransform.At() * (lpVehicle->GetSpeed().GetFloat() * mfSimTimeStepVec.mV.x);
-
-        lpOutput->GetSceneInputInterface()->AddForCollision(
-            lVolumeInstanceId,
-            static_cast<CgsSceneManager::SceneManagerIO::InEventAddForCollision::CullingGroup>(
-                KI_CULLING_GROUP_CRASHED_TRAFFIC),                              // event +0x18 = 3
-            rw::physics::ACTIVE_BODY,                                           // event +0x1C = 4
-            lPadding,
-            CgsSceneManager::SceneManagerIO::E_ADD_TO_CACHE_MANAGER_AS_NON_CACHED); // +0x1D = 1
-
-        // 0x82720674..0x8272069C -- SetCollidable takes an ITERATOR, and this site has none to
-        // hand it, so the console builds an ORPHAN one on the stack: {miIndex = luVehicle,
-        // mpxSourceMasks = 0, mxMask = 1 << (luVehicle & 63)}. That is the DWARF's
-        // FastBitArray<601>::Iterator::ConstructOrphan(int) (CgsFastBitArray.h:211), recovered
-        // for this site.
-        CgsContainers::FastBitArray<VehicleSoaData::KU_MAX_VEHICLES>::Iterator lItVehicle;
-        lItVehicle.ConstructOrphan(static_cast<s32>(luVehicle));
-
-        lpVehicle->SetCollidable(true, lItVehicle, mVehicleSoaData);
     }
 
-    // 0x827206B8..0x827206C0 `lis r11, 5 ; ori r11, r11, 0x72EC ; stwx r20, r25, r11` -- a store
-    // of ZERO over the count word at this + 0x572EC == 357100, i.e. maNewCrashedVehicles.Clear().
-    // ⭐ THIS IS THE BOUND on the 160-slot array. See the section banner above.
-    maNewCrashedVehicles.Clear();
+    maNewCrashedVehicles.Clear();   // 0x827206B8..0x827206C0
 }
 
 }
@@ -11501,31 +11353,6 @@ void TrafficEntityModule::PrecalculateAvoidanceFeelerData()
 }
 
 // --------------------------------------------------------------------------------------------
-// TrafficEntityModule::Avoidance_CalculateDistancePosVelToOrigin  @0x82708DD0  (DWARF h:1896,
-// locals lfLineLengthSq / lfCrossResultSq / lfResult at .cpp 17498..17500)
-//
-// How close the line from lStart along lVel passes to the origin:
-//   0x82708DD4..0x82708E1C  lfLineLengthSq = |lVel|^2 ; lfCrossResultSq = (Start.x * Vel.y -
-//                           Start.y * Vel.x)^2 ; |lStart|^2
-//   0x82708E24..0x82708E3C  vrefp + one Newton step ; lfResult = lfLineLengthSq == 0 ? |lStart|^2
-//                           : lfCrossResultSq * recip(lfLineLengthSq)   (vcmpeqfp / vsel)
-//   0x82708E40..0x82708E6C  vrsqrtefp + two Newton steps ; sqrt as lfResult * rsqrt, and 0 for a
-//                           zero lfResult (vcmpeqfp / vsel)
-// Unsigned: the squared cross product loses the side.
-// --------------------------------------------------------------------------------------------
-VecFloat TrafficEntityModule::Avoidance_CalculateDistancePosVelToOrigin(Vector2 lStart, Vector2 lVel)
-{
-    const VecFloat lfLineLengthSq = rw::math::vpu::MagnitudeSquared(lVel);
-    VecFloat lfCrossResultSq = rw::math::vpu::Cross(lStart, lVel);
-    lfCrossResultSq = lfCrossResultSq * lfCrossResultSq;
-    const VecFloat lfResult = rw::math::vpu::Select(rw::math::vpu::CompEqual(lfLineLengthSq, rw::math::vpu::GetVecFloat_Zero()),
-                                                    rw::math::vpu::MagnitudeSquared(lStart),
-                                                    lfCrossResultSq * rw::math::vpu::ReciprocalFast(lfLineLengthSq));
-
-    return rw::math::vpu::Sqrt(lfResult);
-}
-
-// --------------------------------------------------------------------------------------------
 // TrafficEntityModule::Avoidance_CalculatePassingScore  @0x827199B8  (DWARF h:1893, locals
 // .cpp 17414..17473: lRelativePosition, lRelativeVelocity, their squared sizes, lfPassingSpace,
 // lfTimeToImpact, lfPassingScore, lfTimeToImpactScore, lfTotalScore; lRelativePosition2D /
@@ -11546,7 +11373,7 @@ VecFloat TrafficEntityModule::Avoidance_CalculateDistancePosVelToOrigin(Vector2 
 // The two half-extent arguments arrive in v5 / v6 and are never read. lfTimeToImpact is the
 // SQUARED time (a ratio of squared lengths) tested against 4.
 // --------------------------------------------------------------------------------------------
-VecFloat TrafficEntityModule::Avoidance_CalculatePassingScore(Vector3 lPositionA, Vector3 lVelocityA,
+inline VecFloat TrafficEntityModule::Avoidance_CalculatePassingScore(Vector3 lPositionA, Vector3 lVelocityA,
                                                               Vector3 lPositionB, Vector3 lVelocityB,
                                                               VecFloat lfObjectBHalfLength,
                                                               VecFloat lfObjectBHalfWidth)
@@ -11598,6 +11425,31 @@ VecFloat TrafficEntityModule::Avoidance_CalculatePassingScore(Vector3 lPositionA
 
     VecFloat lfTotalScore = lfPassingScore + lfTimeToImpactScore;
     return lfTotalScore;
+}
+
+// --------------------------------------------------------------------------------------------
+// TrafficEntityModule::Avoidance_CalculateDistancePosVelToOrigin  @0x82708DD0  (DWARF h:1896,
+// locals lfLineLengthSq / lfCrossResultSq / lfResult at .cpp 17498..17500)
+//
+// How close the line from lStart along lVel passes to the origin:
+//   0x82708DD4..0x82708E1C  lfLineLengthSq = |lVel|^2 ; lfCrossResultSq = (Start.x * Vel.y -
+//                           Start.y * Vel.x)^2 ; |lStart|^2
+//   0x82708E24..0x82708E3C  vrefp + one Newton step ; lfResult = lfLineLengthSq == 0 ? |lStart|^2
+//                           : lfCrossResultSq * recip(lfLineLengthSq)   (vcmpeqfp / vsel)
+//   0x82708E40..0x82708E6C  vrsqrtefp + two Newton steps ; sqrt as lfResult * rsqrt, and 0 for a
+//                           zero lfResult (vcmpeqfp / vsel)
+// Unsigned: the squared cross product loses the side.
+// --------------------------------------------------------------------------------------------
+inline VecFloat TrafficEntityModule::Avoidance_CalculateDistancePosVelToOrigin(Vector2 lStart, Vector2 lVel)
+{
+    const VecFloat lfLineLengthSq = rw::math::vpu::MagnitudeSquared(lVel);
+    VecFloat lfCrossResultSq = rw::math::vpu::Cross(lStart, lVel);
+    lfCrossResultSq = lfCrossResultSq * lfCrossResultSq;
+    const VecFloat lfResult = rw::math::vpu::Select(rw::math::vpu::CompEqual(lfLineLengthSq, rw::math::vpu::GetVecFloat_Zero()),
+                                                    rw::math::vpu::MagnitudeSquared(lStart),
+                                                    lfCrossResultSq * rw::math::vpu::ReciprocalFast(lfLineLengthSq));
+
+    return rw::math::vpu::Sqrt(lfResult);
 }
 
 // --------------------------------------------------------------------------------------------
@@ -12626,23 +12478,16 @@ void TrafficEntityModule::CleanUpCrashedVehiclePhysics(
 {
     CGS_ASSERT_AT(lpOutput != 0, "lpOutput != NULL", CGS_ARTIST_FILE, 5758);   // .cpp baked 0x167E
 
-    for (u32 luEntry = 0; luEntry < maNewRemovedVehicles.GetLength(); ++luEntry)
+    // Owner 2 in the entity word's high byte (0x827209A0 / 0x827209B8 `li 1 ; rldicr 57`); each pass replaces the index only.
+    CgsSceneManager::VolumeInstanceId lVolumeInstanceID =
+        static_cast<u64>(BrnPhysics::Vehicle::KU_ENTITYTYPE_TRAFFIC_VEHICLE) << 56;
+
+    for (u32 luRemovedVehicle = 0; luRemovedVehicle < maNewRemovedVehicles.GetLength(); ++luRemovedVehicle)
     {
-        const u16 lu16Vehicle = maNewRemovedVehicles.GetItem(luEntry);
+        const u32 luVehicle = maNewRemovedVehicles.GetItem(luRemovedVehicle);
 
-        CGS_ASSERT(lu16Vehicle < 0x4000u,
-                   "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_INDEX)");
-
-        // 0x82720A18..0x82720A58 -- the folded 0x0200000000000000 owner splat plus the
-        // index<<10 splice, spelled as the two field writes (the same idiom
-        // AddVehicleToPhysics uses in _wT3_01.cpp).
-        CgsSceneManager::VolumeInstanceId lVolumeInstanceId;
-        lVolumeInstanceId.muId = 0;
-        lVolumeInstanceId.SetEntityIDOwner(
-            static_cast<u8>(BrnPhysics::Vehicle::KU_ENTITYTYPE_TRAFFIC_VEHICLE));
-        lVolumeInstanceId.SetEntityIDEntityIndex(lu16Vehicle);
-
-        lpOutput->GetVehicleInputInterface()->RemovePhysicalTraffic(lVolumeInstanceId);
+        lVolumeInstanceID.SetEntityIDEntityIndex(luVehicle);
+        lpOutput->GetVehicleInputInterface()->RemovePhysicalTraffic(lVolumeInstanceID);
     }
 
     maNewRemovedVehicles.Clear();   // 0x82720A78..0x82720A84 (`stwx 0` into the count word)
@@ -12728,30 +12573,6 @@ namespace
     inline u8 EntityOwnerOf(CgsSceneManager::EntityId lId) { return static_cast<u8>(static_cast<u32>(lId) >> KU_ENTITY_OWNER_SHIFT); }
 // (fold: an identical definition of EntityIndexOf was dropped here -- this TU defines it once, above)
 
-    // The 64-bit VolumeInstanceId's embedded entity word lives in its HIGH dword
-    // (CgsVolumeInstanceId.h KU_ENTITY_ID_START_INDEX == 32); on the big-endian console that word
-    // is what a 32-bit load of the id's first four bytes yields, which is what the crashed-traffic
-    // loop reads. DWARF CgsVolumeInstanceId.h:85 names this accessor `EntityId GetEntityId() const`
-    // but it is not declared in this tree, so the geometry is spelled locally through the class's
-    // own named constant rather than adding an accessor to a header this cluster does not own.
-    inline CgsSceneManager::EntityId EntityIdOfVolumeInstance(const CgsSceneManager::VolumeInstanceId& lrId)
-    {
-        CgsSceneManager::EntityId lResult;
-        lResult = static_cast<u32>(
-            lrId.muId >> CgsSceneManager::VolumeInstanceId::KU_ENTITY_ID_START_INDEX);
-        return lResult;
-    }
-
-    // flt_820BA5C0 / flt_820BA5C8, dumped out of the ARTIST image with headless IDA 9.3
-    // (BE u32 0x42480000 / 0x42C80000).
-
-    // `vmsum3fp128 v1, v0, v126` -- the 3-lane dot the speed publish uses.
-    inline f32 Dot3(const Vector3& lvA, const Vector3& lvB)
-    {
-        return lvA.mV.x * lvB.mV.x + lvA.mV.y * lvB.mV.y + lvA.mV.z * lvB.mV.z;
-    }
-
-
 }
 
 // -------------------------------------------------------------------------------------------------
@@ -12763,335 +12584,236 @@ namespace
 // -------------------------------------------------------------------------------------------------
 void TrafficEntityModule::HandleExternalResponses(const BrnTrafficIO::InputBuffer_PostPhysics* lpInput)
 {
-    CGS_ASSERT_AT(lpInput != 0, "lpInput != NULL", CGS_ARTIST_FILE, 6215);                                        // :6215
-    if (lpInput == 0)
-    {
-        return;
-    }
+    CGS_ASSERT_AT(lpInput != NULL, "lpInput != NULL", CGS_ARTIST_FILE, 6215);
 
-    const BrnPhysics::Vehicle::VehicleManagerOutputInterface* lpManagerOutput =
-        lpInput->GetVehicleManagerOutputInterface();
-    const BrnPhysics::Vehicle::VehicleOutputInterface* lpVehicleOutput =
-        lpInput->GetVehicleOutputInterface();
-    if (lpManagerOutput == 0 || lpVehicleOutput == 0)
-    {
-        return;
-    }
+    s32 liEvent;
 
-    // =============================================================================================
-    // LOOP 1 -- the CRASHED-traffic queue (interface +0). 0x82732D80..0x827334xx.
-    // =============================================================================================
+    // Traffic the physics crashed.
+    const BrnPhysics::Vehicle::VehicleManagerOutputInterface::TrafficCrashedEventQueue* lpCrashedTrafficEvents =
+        lpInput->GetVehicleManagerOutputInterface()->GetCrashedTrafficEventQueue();
+    for (liEvent = 0; liEvent < lpCrashedTrafficEvents->GetLength(); ++liEvent)
     {
-        const BrnPhysics::Vehicle::VehicleManagerOutputInterface::TrafficCrashedEventQueue*
-            lpCrashedQueue = lpManagerOutput->GetCrashedTrafficEventQueue();
+        const BrnPhysics::Vehicle::TrafficCrashedEvent* lpEvent           = &lpCrashedTrafficEvents->GetEvent(liEvent);
+        CgsSceneManager::VolumeInstanceId               lVolumeInstanceId = lpEvent->mTrafficVolumeInstanceID;
+        CgsSceneManager::EntityId                       lCrasherEntityId  = lpEvent->mCrasherEntityID;
 
-        for (s32 liEvent = 0; liEvent < lpCrashedQueue->GetLength(); ++liEvent)
+        CGS_ASSERT_STREAM_AT(lVolumeInstanceId.GetEntityId() != lCrasherEntityId,
+                             "Vehicle " << CgsDev::E_PRINTMODE_HEX << static_cast<u32>(lCrasherEntityId) << " crashed into itself",
+                             CGS_ARTIST_FILE, 6227);
+        CGS_ASSERT_STREAM_AT(lVolumeInstanceId.GetEntityId().GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE,
+                             "Crashed traffic event not referring to traffic - entity id was "
+                                 << CgsDev::E_PRINTMODE_HEX << static_cast<u32>(lVolumeInstanceId.GetEntityId()),
+                             CGS_ARTIST_FILE, 6230);
+
+        u32 luVehicle = lVolumeInstanceId.GetEntityId().GetEntityIndex();
+        CGS_ASSERT_STREAM_AT(luVehicle < KU_MAX_TOTAL_TRAFFIC,
+                             "Crashed traffic event referring to invalid traffic vehicle - entity id was "
+                                 << CgsDev::E_PRINTMODE_HEX << static_cast<u32>(lVolumeInstanceId.GetEntityId()),
+                             CGS_ARTIST_FILE, 6233);
+
+        Vehicle* lpVehicle = GetVehicle(luVehicle);
+        if (!lpVehicle->IsAlive())
         {
-            const BrnPhysics::Vehicle::TrafficCrashedEvent& lrEvent =
-                lpCrashedQueue->GetEvent(liEvent);
+            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                *CgsDev::Log::gpDebugPrint << "TRAF WARNING: Physics told us that vehicle " << luVehicle << " crashed, but it isn't even alive!\n";
+        }
+        else
+        {
+            RecordTrafficVehicleIsPhysical(luVehicle, lVolumeInstanceId.GetEntityId(), lCrasherEntityId,
+                                           BrnPhysics::Vehicle::eCrashTrafficType_Standard, 0.0f, 0.0f);
 
-            const CgsSceneManager::EntityId lTrafficId = EntityIdOfVolumeInstance(lrEvent.mTrafficVolumeInstanceID);
-            const CgsSceneManager::EntityId lCrasherId = lrEvent.mCrasherEntityID;
+            mfCrashSliderCrashScore += mfCrashSliderCrashScoreFactor * KF_CRASHSLIDER_CRASH_SCORE_FOR_TRAFFIC;
 
-            CGS_ASSERT(static_cast<u32>(lTrafficId) != static_cast<u32>(lCrasherId),
-                       "Vehicle crashed into itself");                                  // :6227
-            CGS_ASSERT(EntityOwnerOf(lTrafficId) == KU_TRAFFIC_ENTITY_OWNER,
-                       "Crashed traffic event not referring to traffic");                // :6230
-
-            const u32 luVehicle = EntityIndexOf(lTrafficId);
-            CGS_ASSERT(luVehicle < KU_MAX_TOTAL_TRAFFIC,
-                       "Crashed traffic event referring to invalid traffic vehicle");    // :6233
-            if (luVehicle >= KU_MAX_TOTAL_TRAFFIC)
+            // Every other pair of parked cars has an alarm.
+            if (lpVehicle->IsOfStaticSpecies() && (luVehicle & 2) == 2)
             {
-                continue;
+                lpVehicle->SetAlarmOn(true);
             }
 
-            const Vehicle* lpVehicle = GetVehicle(luVehicle);
-
-            // `(*(v40 + 5) & 1) == 0` -- physics crashed a vehicle the world already reaped.
-            // The console logs and skips (message filter bit 0); non-fatal either way.
-            if (!lpVehicle->IsAlive())
-            {
-                if (CgsDev::Log::gpDebugPrint != 0)
-                {
-                    *CgsDev::Log::gpDebugPrint
-                        << "TRAF WARNING: Physics told us that vehicle "
-                        << static_cast<s32>(luVehicle) << " crashed, but it isn't even alive!\n";
-                }
-                continue;
-            }
-
-            RecordTrafficVehicleIsPhysical(luVehicle, lTrafficId, lCrasherId,
-                                           BrnPhysics::Vehicle::eCrashTrafficType_Standard,
-                                           0.0f, 0.0f);
-
-            mfCrashSliderCrashScore +=
-                mfCrashSliderCrashScoreFactor * KF_CRASHSLIDER_CRASH_SCORE_FOR_TRAFFIC;
-
-            // 0x827330D8: species == E_SPECIES_STATIC (a PARKED car) and bit 1 of the vehicle
-            // index set -- the console's own "every other parked car has an alarm" selector.
-            if (GetVehicleSpecies(luVehicle) == Vehicle::E_SPECIES_STATIC
-                && (luVehicle & 2u) == 2u)
-            {
-                GetVehicle(luVehicle)->SetAlarmOn(true);   // @0x8270FC10
-            }
-
-            // ARTIST82733100..82733450: the other articulated half is queued
-            // for the existing emergency-crash drain. The two roles validate
-            // their reciprocal links at different points; retain that order.
-            u32 luOtherVehicle;
-            const char* lpcPairSelfCrashMessage;
+            // The other half of an articulated vehicle crashes with it.
             if (lpVehicle->IsOfStandardSpecies())
             {
-                lpcPairSelfCrashMessage = "Trailer's been told to crash into itself: ";
-                luOtherVehicle = lpVehicle->GetOtherHalfIndex();
-                if (luOtherVehicle == KU_INVALID_VEHICLE)
+                if (lpVehicle->GetTrailerIndex() != KU_INVALID_VEHICLE)
                 {
-                    continue;
-                }
-                const Vehicle* lpTrailer = GetVehicle(luOtherVehicle);
-                CGS_ASSERT_AT(lpTrailer->IsOfTrailerSpecies(), "IsOfTrailerSpecies()", CGS_ARTIST_FILE_BRNTRAFFICVEHICLE_H, 778);
-                CGS_ASSERT(lpTrailer->GetOtherHalfIndex() == luVehicle,
-                           "Mismatched artic parts: cab id=");
-                if (lpTrailer->IsCrashing() || EntityIndexOf(lCrasherId) == luOtherVehicle)
-                {
-                    continue;
+                    Vehicle* lpCab     = lpVehicle;
+                    u32      luTrailer = lpCab->GetTrailerIndex();
+                    Vehicle* lpTrailer = GetVehicle(luTrailer);
+                    CGS_ASSERT_STREAM_AT(lpTrailer->GetCabIndex() == luVehicle,
+                                         "Mismatched artic parts: cab id=" << luVehicle << ", thinks trailer is " << luTrailer
+                                             << ", trailer thinks cab is " << lpTrailer->GetCabIndex(),
+                                         CGS_ARTIST_FILE, 6275);
+
+                    if (!lpTrailer->IsCrashing() && lpEvent->mCrasherEntityID.GetEntityIndex() != luTrailer)
+                    {
+                        TrafficCrashInfo lCrashInfo;
+                        lCrashInfo.mVictimId = MakeTrafficEntityId(luTrailer);
+                        lCrashInfo.mCauserId = lpEvent->mCrasherEntityID;
+                        if (!lCrashInfo.mCauserId.IsValid())
+                        {
+                            lCrashInfo.mCauserId = MakeTrafficEntityId(luVehicle);
+                        }
+                        lCrashInfo.muCrashTrafficType = BrnPhysics::Vehicle::eCrashTrafficType_Standard;
+                        CGS_ASSERT_STREAM_AT(lCrashInfo.mVictimId != lCrashInfo.mCauserId,
+                                             "Trailer's been told to crash into itself: "
+                                                 << CgsDev::E_PRINTMODE_HEX << static_cast<u32>(lCrashInfo.mVictimId),
+                                             CGS_ARTIST_FILE, 6292);
+                        maEmergencyCrashingVehicles.Append(lCrashInfo);
+                    }
                 }
             }
             else if (lpVehicle->IsOfTrailerSpecies())
             {
-                lpcPairSelfCrashMessage = "Cab's been told to crash into itself: ";
-                if (lpVehicle->GetOtherHalfIndex() == KU_INVALID_VEHICLE)
+                if (lpVehicle->GetOtherHalfIndex() != KU_INVALID_VEHICLE)
                 {
-                    continue;
+                    Vehicle* lpTrailer = lpVehicle;
+                    u32      luCab     = lpTrailer->GetCabIndex();
+                    Vehicle* lpCab     = GetVehicle(luCab);
+
+                    if (!lpCab->IsCrashing() && lpEvent->mCrasherEntityID.GetEntityIndex() != luCab)
+                    {
+                        CGS_ASSERT_STREAM_AT(lpCab->GetTrailerIndex() == luVehicle,
+                                             "Mismatched artic parts: trailer id=" << luVehicle << ", thinks cab is " << luCab
+                                                 << ", cab thinks trailer is " << lpCab->GetTrailerIndex(),
+                                             CGS_ARTIST_FILE, 6310);
+
+                        TrafficCrashInfo lCrashInfo;
+                        lCrashInfo.mVictimId = MakeTrafficEntityId(luCab);
+                        lCrashInfo.mCauserId = lpEvent->mCrasherEntityID;
+                        if (!lCrashInfo.mCauserId.IsValid())
+                        {
+                            lCrashInfo.mCauserId = MakeTrafficEntityId(luVehicle);
+                        }
+                        lCrashInfo.muCrashTrafficType = BrnPhysics::Vehicle::eCrashTrafficType_Standard;
+                        CGS_ASSERT_STREAM_AT(lCrashInfo.mVictimId != lCrashInfo.mCauserId,
+                                             "Cab's been told to crash into itself: "
+                                                 << CgsDev::E_PRINTMODE_HEX << static_cast<u32>(lCrashInfo.mVictimId),
+                                             CGS_ARTIST_FILE, 6324);
+                        maEmergencyCrashingVehicles.Append(lCrashInfo);
+                    }
                 }
-                luOtherVehicle = lpVehicle->GetCabIndex();
-                const Vehicle* lpCab = GetVehicle(luOtherVehicle);
-                if (lpCab->IsCrashing() || EntityIndexOf(lCrasherId) == luOtherVehicle)
-                {
-                    continue;
-                }
-                CGS_ASSERT(lpCab->GetTrailerIndex() == luVehicle,
-                           "Mismatched artic parts: trailer id=");
+            }
+        }
+    }
+
+    // Traffic a race car slammed.
+    const BrnPhysics::Vehicle::VehicleManagerOutputInterface::TrafficSlammedEventQueue* lpSlammedTrafficEvents =
+        lpInput->GetVehicleManagerOutputInterface()->GetSlammedTrafficEventQueue();
+    for (liEvent = 0; liEvent < lpSlammedTrafficEvents->GetLength(); ++liEvent)
+    {
+        const BrnPhysics::Vehicle::TrafficSlammedEvent* lpEvent              = &lpSlammedTrafficEvents->GetEvent(liEvent);
+        CgsSceneManager::EntityId                       lTrafficId           = lpEvent->mTrafficId;
+        CgsSceneManager::EntityId                       lEntityThatSlammedIt = lpEvent->mEntityThatSlammedIt;
+        BrnPhysics::Vehicle::eCrashTrafficType          leCrashTrafficType   = lpEvent->meCrashTrafficType;
+
+        CGS_ASSERT_AT(leCrashTrafficType == BrnPhysics::Vehicle::eCrashTrafficType_Slammed,
+                      "leCrashTrafficType == BrnPhysics::Vehicle::eCrashTrafficType_Slammed", CGS_ARTIST_FILE, 6341);
+        CGS_ASSERT_STREAM_AT(lTrafficId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE,
+                             "Slammed traffic event not referring to traffic - entity id was "
+                                 << CgsDev::E_PRINTMODE_HEX << static_cast<u32>(lTrafficId),
+                             CGS_ARTIST_FILE, 6344);
+
+        u32 luVehicle = lTrafficId.GetEntityIndex();
+        CGS_ASSERT_STREAM_AT(luVehicle < KU_MAX_TOTAL_TRAFFIC,
+                             "Slammed traffic event referring to invalid traffic vehicle - entity id was "
+                                 << CgsDev::E_PRINTMODE_HEX << static_cast<u32>(lTrafficId),
+                             CGS_ARTIST_FILE, 6347);
+
+        Vehicle* lpVehicle = GetVehicle(luVehicle);
+        if (!lpVehicle->IsAlive())
+        {
+            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                *CgsDev::Log::gpDebugPrint << "TRAF WARNING: Physics told us that vehicle " << luVehicle << " slammed, but it isn't even alive!\n";
+        }
+        else
+        {
+            if (lpVehicle->IsOfStaticSpecies() && (luVehicle & 2) == 2)
+            {
+                lpVehicle->SetAlarmOn(true);
+            }
+
+            if (!lpVehicle->IsPhysical())
+            {
+                RecordTrafficVehicleIsPhysical(luVehicle, lTrafficId, lEntityThatSlammedIt, leCrashTrafficType,
+                                               lpEvent->mfSteeringDirection, lpEvent->mfDriveDirection);
+            }
+        }
+    }
+
+    // Where the physics put the physical traffic this frame.
+    const BrnPhysics::Vehicle::VehicleOutputInterface::PhysicalTrafficStateQueue* lpPhysicalTrafficStateQueue =
+        lpInput->GetVehicleOutputInterface()->GetTrafficStateQueue();
+    for (liEvent = 0; liEvent < lpPhysicalTrafficStateQueue->GetLength(); ++liEvent)
+    {
+        const BrnPhysics::Vehicle::PhysicalTrafficState* lpEvent   = &lpPhysicalTrafficStateQueue->GetEvent(liEvent);
+        CgsSceneManager::EntityId                        lEntityId = lpEvent->mEntityID;
+
+        CGS_ASSERT_STREAM_AT(lEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE,
+                             "Crashed traffic state not referring to traffic - entity id was "
+                                 << CgsDev::E_PRINTMODE_HEX << static_cast<u32>(lEntityId),
+                             CGS_ARTIST_FILE, 6396);
+
+        u32 luVehicle = lEntityId.GetEntityIndex();
+        CGS_ASSERT_STREAM_AT(luVehicle < KU_MAX_TOTAL_TRAFFIC,
+                             "Crashed traffic update referring to invalid traffic vehicle - entity id was "
+                                 << CgsDev::E_PRINTMODE_HEX << static_cast<u32>(lEntityId),
+                             CGS_ARTIST_FILE, 6399);
+
+        Vehicle* lpVehicle = &maVehicles[luVehicle];
+        if (lpVehicle->IsAlive())
+        {
+            CGS_ASSERT_STREAM_AT(lpVehicle->IsPhysical(),
+                                 "Vehicle " << luVehicle << " with ID " << CgsDev::E_PRINTMODE_HEXONCE << static_cast<u32>(lEntityId)
+                                     << " is alive but not physical",
+                                 CGS_ARTIST_FILE, 6405);
+
+            TrafficPhysicsInfo*       lpPhysicsInfo        = GetTrafficPhysicsInfoForVehicl(luVehicle);
+            const VehicleTypeRuntime* lpVehicleTypeRuntime = GetVehicleTypeRuntime(lpVehicle->GetVehicleType());
+
+            // The physics body sits at the centre of the bounding box: take the offset back out.
+            Matrix44Affine lTransform    = lpEvent->mTransform;
+            Matrix44Affine lInvTranslate = rw::math::vpu::Matrix44AffineFromTranslation(-lpVehicleTypeRuntime->GetBBoxOffset());
+            lTransform = lInvTranslate * lTransform;
+            SetVehicleTransform(luVehicle, lTransform);
+
+            CGS_ASSERT_STREAM_AT(lpPhysicsInfo->miVehicleIndex == static_cast<s32>(luVehicle),
+                                 "\nCrashingVehiclesPartsList went out of sync:  luVehicle = " << luVehicle
+                                     << ", lpVehicle->miPhysicalPartsIndex = " << lpVehicle->GetPhysicalPartsIndex()
+                                     << ", maCrashingVehiclePartsList[].miVehicleIndex = "
+                                     << maTrafficPhysicsInfoList[lpVehicle->GetPhysicalPartsIndex()].miVehicleIndex,
+                                 CGS_ARTIST_FILE, 6424);
+
+            memcpy(lpPhysicsInfo->maWheelTransforms, lpEvent->maWheelTransforms, sizeof(lpPhysicsInfo->maWheelTransforms));
+
+            // The height above the road is measured from the vehicle's origin, not from the centre of the box.
+            lpPhysicsInfo->mvRoadTestNormal_HeightAboveRoad = lpEvent->mvRoadTestNormal_HeightAboveRoad;
+            Vector3  lPositionOffset  = lpEvent->mTransform.Pos() - lTransform.Pos();
+            VecFloat lHeightAboveRoad = lpEvent->mvRoadTestNormal_HeightAboveRoad.GetPlus() - lPositionOffset.GetY();
+            lpPhysicsInfo->mvRoadTestNormal_HeightAboveRoad.SetPlus(lHeightAboveRoad);
+
+            lpPhysicsInfo->mbIsDeforming = lpPhysicsInfo->mbIsDeforming || lpEvent->mbIsDeforming;
+
+            lpVehicle->SetFrozen(lpEvent->mbFrozen);
+            lpVehicle->SetLinearVelocity(lpEvent->mLinearVelocity);
+            lpVehicle->SetSpeed(rw::math::vpu::Dot(lpEvent->mLinearVelocity, lTransform.At()));
+            lpVehicle->SetSteering(lpEvent->mfSteering);
+        }
+    }
+
+    // Race car crashes feed the crash slider.
+    const BrnPhysics::Vehicle::VehicleManagerOutputInterface::RaceCarCrashEventQueue* lpCrashedRaceCarEvents =
+        lpInput->GetVehicleManagerOutputInterface()->GetRaceCarCrashEventQueue();
+    for (liEvent = 0; liEvent < lpCrashedRaceCarEvents->GetLength(); ++liEvent)
+    {
+        const BrnPhysics::Vehicle::RaceCarCrashEvent* lpEvent = &lpCrashedRaceCarEvents->GetEvent(liEvent);
+        if (lpEvent->mbIsPrimaryCrash)
+        {
+            if (lpEvent->mbCarIsAI)
+            {
+                mfCrashSliderCrashScore += mfCrashSliderCrashScoreFactor * KF_CRASHSLIDER_CRASH_SCORE_FOR_RACECAR;
             }
             else
             {
-                continue;
-            }
-
-            TrafficCrashInfo lPairedCrash;
-            lPairedCrash.mVictimId = MakeTrafficEntityId(luOtherVehicle);
-            lPairedCrash.mCauserId = lCrasherId;
-            if (static_cast<u32>(lPairedCrash.mCauserId) == 0xFFFFFFFFu)
-            {
-                lPairedCrash.mCauserId = MakeTrafficEntityId(luVehicle);
-            }
-            lPairedCrash.muCrashTrafficType =
-                static_cast<u32>(BrnPhysics::Vehicle::eCrashTrafficType_Standard);
-            CGS_ASSERT(static_cast<u32>(lPairedCrash.mVictimId) != static_cast<u32>(lPairedCrash.mCauserId),
-                       lpcPairSelfCrashMessage);
-            // Original stores only victim, causer and type. The emergency drain
-            // does not consume mbNeedsToBeSentToCrashModule; leave it unwritten.
-            maEmergencyCrashingVehicles.Append(lPairedCrash);
-        }
-    }
-
-    // =============================================================================================
-    // LOOP 2 -- the SLAMMED-traffic queue (interface +336). 0x827335xx..0x82733Cxx.
-    // =============================================================================================
-    {
-        const BrnPhysics::Vehicle::VehicleManagerOutputInterface::TrafficSlammedEventQueue*
-            lpSlammedQueue = lpManagerOutput->GetSlammedTrafficEventQueue();
-
-        for (s32 liEvent = 0; liEvent < lpSlammedQueue->GetLength(); ++liEvent)
-        {
-            const BrnPhysics::Vehicle::TrafficSlammedEvent& lrEvent =
-                lpSlammedQueue->GetEvent(liEvent);
-
-            CGS_ASSERT_AT(lrEvent.meCrashTrafficType == BrnPhysics::Vehicle::eCrashTrafficType_Slammed,
-                       "leCrashTrafficType == BrnPhysics::Vehicle::eCrashTrafficType_Slammed", CGS_ARTIST_FILE, 6341); // :6341
-            CGS_ASSERT(EntityOwnerOf(lrEvent.mTrafficId) == KU_TRAFFIC_ENTITY_OWNER,
-                       "Slammed traffic event not referring to traffic");                       // :6344
-
-            const u32 luVehicle = EntityIndexOf(lrEvent.mTrafficId);
-            CGS_ASSERT(luVehicle < KU_MAX_TOTAL_TRAFFIC,
-                       "Slammed traffic event referring to invalid traffic vehicle");           // :6347
-            if (luVehicle >= KU_MAX_TOTAL_TRAFFIC)
-            {
-                continue;
-            }
-
-            const Vehicle* lpVehicle = GetVehicle(luVehicle);
-            if (!lpVehicle->IsAlive())
-            {
-                if (CgsDev::Log::gpDebugPrint != 0)
-                {
-                    *CgsDev::Log::gpDebugPrint
-                        << "TRAF WARNING: Physics told us that vehicle "
-                        << static_cast<s32>(luVehicle) << " slammed, but it isn't even alive!\n";
-                }
-                continue;
-            }
-
-            if (GetVehicleSpecies(luVehicle) == Vehicle::E_SPECIES_STATIC
-                && (luVehicle & 2u) == 2u)
-            {
-                GetVehicle(luVehicle)->SetAlarmOn(true);   // @0x8270FC10 (slam site)
-            }
-
-            // `(v143[5] & 8) == 0` -- only promote a car that is not already physical.
-            if (!lpVehicle->IsPhysical())
-            {
-                RecordTrafficVehicleIsPhysical(luVehicle, lrEvent.mTrafficId,
-                                               lrEvent.mEntityThatSlammedIt,
-                                               lrEvent.meCrashTrafficType,
-                                               lrEvent.mfSteeringDirection,
-                                               lrEvent.mfDriveDirection);
-            }
-        }
-    }
-
-    // =============================================================================================
-    // LOOP 3 -- THE POSE READ-BACK. mTrafficStateQueue (interface +9760). 0x82733Cxx..0x82734010.
-    // =============================================================================================
-    {
-        const BrnPhysics::Vehicle::VehicleOutputInterface::PhysicalTrafficStateQueue*
-            lpStateQueue = lpVehicleOutput->GetTrafficStateQueue();
-
-        for (s32 liEvent = 0; liEvent < lpStateQueue->GetLength(); ++liEvent)
-        {
-            const BrnPhysics::Vehicle::PhysicalTrafficState& lrState =
-                lpStateQueue->GetEvent(liEvent);
-
-            CGS_ASSERT(EntityOwnerOf(lrState.mEntityID) == KU_TRAFFIC_ENTITY_OWNER,
-                       "Crashed traffic state not referring to traffic");                // :6396
-
-            const u32 luVehicle = EntityIndexOf(lrState.mEntityID);
-            CGS_ASSERT(luVehicle < KU_MAX_TOTAL_TRAFFIC,
-                       "Crashed traffic update referring to invalid traffic vehicle");    // :6399
-            if (luVehicle >= KU_MAX_TOTAL_TRAFFIC)
-            {
-                continue;
-            }
-
-            Vehicle* lpVehicle = GetVehicle(luVehicle);
-
-            // ARTIST's `(v143[5] & 1) != 0` gate excludes dead vehicles from this update.
-            if (!lpVehicle->IsAlive())
-            {
-                continue;
-            }
-
-            // NON-GATING tripwire (:6405): the physics side published a state for a vehicle the
-            // world does not think is physical. Both paths reach the transform apply --
-            // 0x827339DC rlwinm r11,r11,0,28,28 (vehicle+5 & 8 == IsPhysical), 0x827339E4 bne
-            // SKIPS the assert when physical, and the not-physical arm falls out at 0x82733B00
-            // into the SAME 0x82733B04 / 0x82733B0C GetTrafficPhysicsInfoForVehicl.
-            // FIX ROUND: an invented `continue` used to sit here; it froze a promoted car at its
-            // promotion pose whenever the world flag lagged the publish by a frame.
-            CGS_ASSERT(lpVehicle->IsPhysical(), "Vehicle is alive but not physical");     // :6405
-
-            // 0x82733B0C. The accessor never returns null (it always hands back
-            // &maTrafficPhysicsInfoList[partsIndex]); this guard is a never-taken bring-up
-            // net, NOT a console branch. Do not read it as one.
-            TrafficPhysicsInfo* lpPhysicsInfo = GetTrafficPhysicsInfoForVehicl(luVehicle);
-            if (lpPhysicsInfo == 0)
-            {
-                continue;
-            }
-
-            const VehicleTypeRuntime* lpVehicleTypeRuntime =
-                GetVehicleTypeRuntime(lpVehicle->GetVehicleType());
-
-            // ---- the bbox round trip: Translate(-mBBoxOffset) * lrState.mTransform -------------
-            // Same shape as CalculateInitialPhysicalState's outbound product (_wT3_00.cpp), with
-            // the offset negated. Only the translation row changes; rows 0-2 pass straight through.
-            Matrix44Affine lBBoxTranslate;
-            lBBoxTranslate.SetIdentity();
-            {
-                const Vector3 lvOffset = lpVehicleTypeRuntime->GetBBoxOffset();
-                lBBoxTranslate.wAxis.mV.x = -lvOffset.mV.x;
-                lBBoxTranslate.wAxis.mV.y = -lvOffset.mV.y;
-                lBBoxTranslate.wAxis.mV.z = -lvOffset.mV.z;
-                lBBoxTranslate.wAxis.mV.w = lvOffset.mV.w;
-            }
-            const Matrix44Affine lTransform =
-                rw::math::vpu::Mult(lBBoxTranslate, lrState.mTransform);
-
-            // |delta| for the [T5-apply] probe below.
-            f32 lfDeltaLength = 0.0f;
-            {
-                const Matrix44Affine lPrevious = GetVehicleTransform(luVehicle);
-                const f32 lfDX = lTransform.wAxis.mV.x - lPrevious.wAxis.mV.x;
-                const f32 lfDY = lTransform.wAxis.mV.y - lPrevious.wAxis.mV.y;
-                const f32 lfDZ = lTransform.wAxis.mV.z - lPrevious.wAxis.mV.z;
-                lfDeltaLength = std::sqrt(lfDX * lfDX + lfDY * lfDY + lfDZ * lfDZ);
-            }
-
-            SetVehicleTransform(luVehicle, lTransform);
-
-            // `memcpy(info + 3376, event + 544, 256)` -- maWheelTransforms[4], whole-array copy.
-            for (s32 liWheel = 0; liWheel < TrafficPhysicsInfo::KU_NUM_WHEELS; ++liWheel)
-            {
-                lpPhysicsInfo->maWheelTransforms[liWheel] = lrState.maWheelTransforms[liWheel];
-            }
-
-            // The road-test normal, then its .w height corrected for the bbox shift the transform
-            // above just applied (`vsubfp` of the two translation rows, lane .y only).
-            lpPhysicsInfo->mvRoadTestNormal_HeightAboveRoad.mV.x = lrState.mvRoadTestNormal_HeightAboveRoad.mV.x;
-            lpPhysicsInfo->mvRoadTestNormal_HeightAboveRoad.mV.y = lrState.mvRoadTestNormal_HeightAboveRoad.mV.y;
-            lpPhysicsInfo->mvRoadTestNormal_HeightAboveRoad.mV.z = lrState.mvRoadTestNormal_HeightAboveRoad.mV.z;
-            lpPhysicsInfo->mvRoadTestNormal_HeightAboveRoad.mV.w =
-                lrState.mvRoadTestNormal_HeightAboveRoad.mV.w
-                - (lrState.mTransform.wAxis.mV.y - lTransform.wAxis.mV.y);
-
-            // `*(info + 4069) = info->mbIsDeforming || event.mbIsDeforming` -- an OR-accumulate,
-            // not a copy: the flag is cleared elsewhere in the deformation pass.
-            if (lpPhysicsInfo->mbIsDeforming || lrState.mbIsDeforming)
-            {
-                lpPhysicsInfo->mbIsDeforming = true;
-            }
-
-            lpVehicle->SetFrozen(lrState.mbFrozen);
-            lpVehicle->SetLinearVelocity(lrState.mLinearVelocity);
-
-            // `vmsum3fp128 v1, v0, v126` with v126 == the RESULT transform's row 2 (the At axis):
-            // the world-side speed is the forward component of the physics velocity, NOT the
-            // event's own mfSpeed field, which this function never reads.
-            {
-                const f32 lfForwardSpeed = Dot3(lrState.mLinearVelocity, lTransform.zAxis);
-                lpVehicle->SetSpeed(SplatDrive(lfForwardSpeed));
-            }
-
-            lpVehicle->SetSteering(lrState.mfSteering);
-
-            // ---- [T5-apply] DIAG. NOT IN THE X360 BINARY. DELETE-WHEN-STABLE. ---------------
-            // The MODULE-side half of [T5-ram]: what the world (and therefore the renderer and
-            // the scene volume) actually believes about the rammed car, printed on the same
-            // 10-frame cadence as the physics-side probe.
-
-        }
-    }
-
-    // =============================================================================================
-    // LOOP 4 -- the RACE-CAR crash queue (interface +928). 0x82733Fxx..0x827340A0.
-    // Nothing but the crash slider: a primary crash scores 50 when the crasher was AI and 100
-    // when it was not (`lbz +0x38` == mbIsPrimaryCrash, `lbz +0x3A` == mbCarIsAI).
-    // =============================================================================================
-    {
-        const BrnPhysics::Vehicle::VehicleManagerOutputInterface::RaceCarCrashEventQueue*
-            lpRaceCarCrashQueue = lpManagerOutput->GetRaceCarCrashEventQueue();
-
-        for (s32 liEvent = 0; liEvent < lpRaceCarCrashQueue->GetLength(); ++liEvent)
-        {
-            const BrnPhysics::Vehicle::RaceCarCrashEvent& lrEvent =
-                lpRaceCarCrashQueue->GetEvent(liEvent);
-
-            if (lrEvent.mbIsPrimaryCrash)
-            {
-                const f32 lfScore = lrEvent.mbCarIsAI ? KF_CRASHSLIDER_CRASH_SCORE_FOR_RACECAR
-                                                      : KF_CRASHSLIDER_CRASH_SCORE_FOR_PLAYER;
-                mfCrashSliderCrashScore += mfCrashSliderCrashScoreFactor * lfScore;
+                mfCrashSliderCrashScore += mfCrashSliderCrashScoreFactor * KF_CRASHSLIDER_CRASH_SCORE_FOR_PLAYER;
             }
         }
     }
@@ -15968,52 +15690,48 @@ void TrafficEntityModule::HandleCrashingNetworkTraffic( const BrnTrafficIO::Inpu
 // Build one AI-visible record for traffic vehicle luIndex: its planar centre and velocity
 // (both world XZ) and its eight world-space bounding-box corners.
 // ----------------------------------------------------------------------------
-void TrafficEntityModule::CreateTrafficAIEntity( u32                             luIndex,
-                                                 const VehicleTypeRuntime*       lpVehicleTypeRuntime,
-                                                 EActiveRaceCarIndex             leRaceCarIndex,
-                                                 BrnTrafficIO::TrafficAIEntity*  lpOutEntity ) const
+void TrafficEntityModule::CreateTrafficAIEntity( u32                             luVehicle,
+                                                 const VehicleTypeRuntime*       lpRuntime,
+                                                 EActiveRaceCarIndex             leAICarIndex,
+                                                 BrnTrafficIO::TrafficAIEntity*  lpResultTrafficEntity )
 {
+    const Vehicle* lpVehicle = GetVehicle( luVehicle );
+    Matrix44Affine lVehicleTransform = GetVehicleTransform( luVehicle );
 
-    const Matrix44Affine lTransform = GetVehicleTransform( luIndex );
-    const Vehicle*       lpVehicle  = GetVehicle( luIndex );
+    lpResultTrafficEntity->meNearbyRaceCarIndex = leAICarIndex;
+    lpResultTrafficEntity->mVelocity.SetZero();
 
-    const Vector3 lBBoxOffset   = lpVehicleTypeRuntime->GetBBoxOffset();
-    const Vector3 lBBoxHalfSize = lpVehicleTypeRuntime->GetBBoxHalfSize();
+    Vector3 lBBOffset = lpRuntime->GetBBoxOffset();
+    Vector3 lXAddition;
+    Vector3 lYAddition;
+    Vector3 lZAddition;
 
-    lpOutEntity->meNearbyRaceCarIndex = leRaceCarIndex;
-    lpOutEntity->mVelocity.SetZero();
+    lXAddition.SetZero();
+    lYAddition.SetZero();
+    lZAddition.SetZero();
+    lXAddition.SetX( lpRuntime->GetBBoxHalfSize().X() );
+    lYAddition.SetY( lpRuntime->GetBBoxHalfSize().Y() );
+    lZAddition.SetZ( lpRuntime->GetBBoxHalfSize().Z() );
 
-    // The AI works in the world XZ plane: lane 0 is world X, lane 1 is world Z. Only those
-    // two lanes of mCentre are written -- the record's remaining centre lanes are not read.
-    lpOutEntity->mCentre.mV.x = lTransform.Pos().mV.x + lBBoxOffset.mV.x;
-    lpOutEntity->mCentre.mV.y = lTransform.Pos().mV.z + lBBoxOffset.mV.z;
+    // The AI works in the world XZ plane: lane 0 is world X, lane 1 is world Z.
+    lpResultTrafficEntity->mCentre.SetX( lVehicleTransform.Pos().X() + lBBOffset.X() );
+    lpResultTrafficEntity->mCentre.SetY( lVehicleTransform.Pos().Z() + lBBOffset.Z() );
 
-    const f32 lfSpeed = lpVehicle->GetSpeed().GetFloat();
-    lpOutEntity->mVelocity.mV.x = lTransform.At().mV.x * lfSpeed;
-    lpOutEntity->mVelocity.mV.y = lTransform.At().mV.z * lfSpeed;
+    lpResultTrafficEntity->mVelocity.SetX( lVehicleTransform.At().X() * lpVehicle->GetSpeed() );
+    lpResultTrafficEntity->mVelocity.SetY( lVehicleTransform.At().Z() * lpVehicle->GetSpeed() );
 
-    // Corner i takes +X for bit 0, +Y for bit 1 and -Z for bit 2, all about the box offset,
-    // then rides the vehicle transform into world space.
-    for ( s32 liCorner = 0; liCorner < BrnTrafficIO::KI_BB_NUM_CORNERS; ++liCorner )
-    {
-        const f32 lfLocalX = lBBoxOffset.mV.x
-                           + ( ( liCorner & 1 ) != 0 ?  lBBoxHalfSize.mV.x : -lBBoxHalfSize.mV.x );
-        const f32 lfLocalY = lBBoxOffset.mV.y
-                           + ( ( liCorner & 2 ) != 0 ?  lBBoxHalfSize.mV.y : -lBBoxHalfSize.mV.y );
-        const f32 lfLocalZ = lBBoxOffset.mV.z
-                           + ( ( liCorner & 4 ) != 0 ? -lBBoxHalfSize.mV.z :  lBBoxHalfSize.mV.z );
+    // Corner i takes +X for bit 0, +Y for bit 1 and -Z for bit 2, all about the box offset (0x82718B20..0x82718BA0).
+    lpResultTrafficEntity->maBBCorners[0] = lBBOffset - lXAddition - lYAddition + lZAddition;
+    lpResultTrafficEntity->maBBCorners[1] = lBBOffset + lXAddition - lYAddition + lZAddition;
+    lpResultTrafficEntity->maBBCorners[2] = lBBOffset - lXAddition + lYAddition + lZAddition;
+    lpResultTrafficEntity->maBBCorners[3] = lBBOffset + lXAddition + lYAddition + lZAddition;
+    lpResultTrafficEntity->maBBCorners[4] = lBBOffset - lXAddition - lYAddition - lZAddition;
+    lpResultTrafficEntity->maBBCorners[5] = lBBOffset + lXAddition - lYAddition - lZAddition;
+    lpResultTrafficEntity->maBBCorners[6] = lBBOffset - lXAddition + lYAddition - lZAddition;
+    lpResultTrafficEntity->maBBCorners[7] = lBBOffset + lXAddition + lYAddition - lZAddition;
 
-        Vector3 lWorld;
-        lWorld.mV.x = lTransform.Right().mV.x * lfLocalX + lTransform.Up().mV.x * lfLocalY
-                 + lTransform.At().mV.x    * lfLocalZ + lTransform.Pos().mV.x;
-        lWorld.mV.y = lTransform.Right().mV.y * lfLocalX + lTransform.Up().mV.y * lfLocalY
-                 + lTransform.At().mV.y    * lfLocalZ + lTransform.Pos().mV.y;
-        lWorld.mV.z = lTransform.Right().mV.z * lfLocalX + lTransform.Up().mV.z * lfLocalY
-                 + lTransform.At().mV.z    * lfLocalZ + lTransform.Pos().mV.z;
-        lWorld.mV.w = 0.0f;
-
-        lpOutEntity->maBBCorners[ liCorner ] = lWorld;
-    }
+    rw::math::vpu::TransformPoints( lpResultTrafficEntity->maBBCorners, BrnTrafficIO::KI_BB_NUM_CORNERS,
+                                    lVehicleTransform, lpResultTrafficEntity->maBBCorners );
 }
 
 // ----------------------------------------------------------------------------
@@ -16203,27 +15921,11 @@ namespace
 
     // Showtime keeps at most this many traffic horns sounding at once, and only for cars
     // inside a flat disc about the player's ground position. The radius is carried squared.
-    const s32 KI_MAX_HOOTING_VEHICLES           = 10;
+    const u32 KI_MAX_HOOTING_VEHICLES           = 10;
 
 
 // (fold: an identical definition of TrafficDiagEnabled was dropped here -- this TU defines it once, above)
 
-    // One-shot: the first matching result batch that carried anything. This is the TRANSPORT
-    // witness -- query posted, sphere answered, bridge carried, drain reached -- and it is
-    // independent of whether any of those entities turns out to be close enough to be a near
-    // miss, which the drain witness on the consumer side reports.
-    bool s_bResultBatchLogged = false;
-
-    // The vector zero test both tripwires expand inline. rw::math::vpu::IsZero is declared in
-    // the vendor math home but has no body in this tree, so the lane comparison is written
-    // out here rather than left as an unresolved call. The ship's fourth lane is a copy of
-    // the first, so only x/y/z are distinct.
-    bool IsZeroPosition( const Vector3& lrPosition )
-    {
-        return std::fabs( lrPosition.mV.x ) <= rw::math::fpu::EPSILON
-            && std::fabs( lrPosition.mV.y ) <= rw::math::fpu::EPSILON
-            && std::fabs( lrPosition.mV.z ) <= rw::math::fpu::EPSILON;
-    }
 }
 
 // ----------------------------------------------------------------------------
@@ -16241,247 +15943,185 @@ namespace
 // ----------------------------------------------------------------------------
 void TrafficEntityModule::ProcessNearbyTrafficSceneQueryResults(
         const BrnTrafficIO::InputBuffer_PostPhysics* lpInput,
-        BrnTrafficIO::OutputBuffer_PostPhysics*      lpOutput )
+        BrnTrafficIO::OutputBuffer_PostPhysics*      lpOutput)
 {
-    CGS_ASSERT_AT( lpOutput != NULL, "lpOutput != NULL" , CGS_ARTIST_FILE, 14212);                      // baked line 14212
+    CGS_ASSERT_AT(lpOutput != NULL, "lpOutput != NULL", CGS_ARTIST_FILE, 14212);
 
-    const BrnTrafficIO::InputBuffer_PostPhysics::SceneResultQueue* lpResultQueue =
-        lpInput->GetSceneResultQueue();
-
-    if ( lpResultQueue->GetLength() == 0 )
+    const BrnTrafficIO::InputBuffer_PostPhysics::SceneResultQueue* lpSceneResultQueue = lpInput->GetSceneResultQueue();
+    if (lpSceneResultQueue->GetLength() != 0)
     {
-        return;
-    }
+        // The horn tally spans the whole drain: it is never reset per result batch.
+        u32                     luHornCount = 0;
+        const CgsModule::Event* lpEvent     = NULL;
+        s32                     liSize      = 0;
 
-    // The hooting tally spans the WHOLE drain: it is set up once, before the first batch, and
-    // is never reset per batch or per result.
-    s32 liHootingVehicles = 0;
-
-    const CgsModule::Event* lpEvent     = NULL;
-    s32                     liEventSize = 0;
-    lpResultQueue->GetFirstEvent( &lpEvent, &liEventSize );
-
-    while ( lpEvent != NULL )
-    {
-        const CgsSceneManager::SceneManagerIO::OutCoarseQueryResult* lpResults =
-            static_cast<const CgsSceneManager::SceneManagerIO::OutCoarseQueryResult*>( lpEvent );
-
-        if ( lpResults->mQueryId.mId == K_TRAFFIC_VOLUME_QUERY_ID.mId )
+        lpSceneResultQueue->GetFirstEvent(&lpEvent, &liSize);
+        while (lpEvent != NULL)
         {
-            // DIAG. NOT IN THE ORIGINAL BINARY. DELETE-WHEN-STABLE.
+            const CgsSceneManager::SceneManagerIO::OutCoarseQueryResult* lpCoarseTestResult =
+                static_cast<const CgsSceneManager::SceneManagerIO::OutCoarseQueryResult*>(lpEvent);
 
-            const Vector3 lPlayerPosition =
-                lpInput->GetActiveRaceCarOutputInterface()->GetPlayerPosition();
-
-            const EActiveRaceCarIndex lePlayerCar =
-                lpInput->GetActiveRaceCarOutputInterface()->GetPlayerActiveRaceCarIndex();
-
-            const f32 lfPlayerSpeedMPH =
-                lpInput->GetActiveRaceCarOutputInterface()
-                       ->GetRaceCarState( lePlayerCar )->mfSpeedMPH;
-
-            // Both collections are rebuilt from scratch out of THIS batch.
-            mNearMissTrafficCollection.Clear();
-            mNearMissRaceCarCollection.Clear();
-
-            for ( s32 liResult = 0; liResult < lpResults->miNumResults; ++liResult )
+            if (lpCoarseTestResult->mQueryId.mId == K_TRAFFIC_VOLUME_QUERY_ID.mId)
             {
-                const CgsSceneManager::EntityId lEntityId = lpResults->GetEntityIds()[ liResult ];
-                const u32                       luIndex   = lEntityId.GetEntityIndex();
+                const Vector3       lPlayerPosition            = lpInput->GetActiveRaceCarOutputInterface()->GetPlayerPosition();
+                EActiveRaceCarIndex lPlayerActiveRaceCarIndex  = lpInput->GetActiveRaceCarOutputInterface()->GetPlayerActiveRaceCarIndex();
+                f32                 lfPlayerSpeed              =
+                    lpInput->GetActiveRaceCarOutputInterface()->GetRaceCarState(lPlayerActiveRaceCarIndex)->mfSpeedMPH;
+                u16                 lPlayerEntityId            = static_cast<u16>(lPlayerActiveRaceCarIndex);
 
-                if ( lEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE )
+                mNearMissTrafficCollection.Construct();
+                mNearMissRaceCarCollection.Construct();
+
+                for (s32 liIndex = 0; liIndex < lpCoarseTestResult->miNumResults; ++liIndex)
                 {
-                    CGS_ASSERT_AT( luIndex < KU_MAX_TOTAL_TRAFFIC,
-                                "lEntityId.GetEntityIndex() < KU_MAX_TOTAL_TRAFFIC" , CGS_ARTIST_FILE, 14255);  // baked line 14255
+                    CgsSceneManager::EntityId lEntityId = lpCoarseTestResult->GetEntityIds()[liIndex];
+                    u32                       luVehicle = lEntityId.GetEntityIndex();
 
-                    // The duplicate tripwire walks the rest of the batch. ⚠️ Its bound is the
-                    // ATTEMPTED count, not the WRITTEN one -- the producer keeps the two equal,
-                    // and this is the bound the ship uses.
-                    for ( s32 liOther = liResult + 1;
-                          liOther < lpResults->miNumResultsAttempted;
-                          ++liOther )
+                    if (lEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE)
                     {
-                        CGS_ASSERT( static_cast<u32>( lpResults->GetEntityIds()[ liOther ] )
-                                        != static_cast<u32>( lEntityId ),
-                                    "Found duplicate traffic entity in scene query result" ); // baked line 14261
-                    }
+                        CGS_ASSERT_AT(lEntityId.GetEntityIndex() < KU_MAX_TOTAL_TRAFFIC,
+                                      "lEntityId.GetEntityIndex() < KU_MAX_TOTAL_TRAFFIC", CGS_ARTIST_FILE, 14255);
 
-                    const Vehicle* lpVehicle = GetVehicle( luIndex );
-
-                    if ( lpVehicle->IsAlive() )
-                    {
-                        const Matrix44Affine lTransform = GetVehicleTransform( luIndex );
-
-                        CGS_ASSERT( lpVehicle->HasEntity(), "lpVehicle->HasEntity()" ); // baked line 14273
-
-                        const u32              luVehicleType = lpVehicle->GetVehicleType();
-                        const VehicleTypeData* lpVehicleTypeData =
-                            &mpData->mpaVehicleTypes[ luVehicleType ];
-                        const CgsID lVehicleId =
-                            mpData->mpaVehicleAssets[ lpVehicleTypeData->muAssetId ].GetVehicleId();
-
-                        const VehicleTypeRuntime* lpVehicleTypeRuntime =
-                            GetVehicleTypeRuntime( luVehicleType );
-                        const Vector3 lBBoxOffset   = lpVehicleTypeRuntime->GetBBoxOffset();
-                        const Vector3 lBBoxHalfSize = lpVehicleTypeRuntime->GetBBoxHalfSize();
-
-                        // The director is handed the BOX centre in world space, not the
-                        // vehicle origin; the rest of the transform rides through unchanged.
-                        BrnTrafficIO::TrafficDirectorEntity lDirectorEntity;
-                        lDirectorEntity.mLocalTransform       = lTransform;
-                        lDirectorEntity.mLocalTransform.Pos() = lTransform.Pos()
-                                                              + lTransform.Right() * lBBoxOffset.mV.x
-                                                              + lTransform.Up()    * lBBoxOffset.mV.y
-                                                              + lTransform.At()    * lBBoxOffset.mV.z;
-                        lDirectorEntity.mVelocity       = lTransform.At() * lpVehicle->GetSpeed().GetFloat();
-                        lDirectorEntity.mHalfExtents    = lBBoxHalfSize;
-                        lDirectorEntity.mVehicleId      = lVehicleId;
-                        lDirectorEntity.mu16EntityIndex = static_cast<u16>( luIndex );
-
-                        CgsContainers::Array<BrnTrafficIO::TrafficDirectorEntity, 32u>& lrDirectorEntities =
-                            lpOutput->GetTrafficDirectorOutputInterface()
-                                    ->GetTrafficDirectorEntityArray();
-
-                        if ( !lrDirectorEntities.IsFull() )
+                        // The bound is the attempted count, not the written one (0x82726F20).
+                        for (s32 liTestIndex = liIndex + 1; liTestIndex < lpCoarseTestResult->miNumResultsAttempted; ++liTestIndex)
                         {
-                            lrDirectorEntities.Append( lDirectorEntity );
+                            CGS_ASSERT_STREAM_AT(lEntityId != lpCoarseTestResult->GetEntityIds()[liTestIndex],
+                                                 "Found duplicate traffic entity in scene query result: "
+                                                     << CgsDev::E_PRINTMODE_HEXONCE << static_cast<u32>(lEntityId),
+                                                 CGS_ARTIST_FILE, 14261);
                         }
 
-                        // The sound system gets everything EXCEPT the trailer slot.
-                        if ( GetVehicleSpecies( luIndex ) != Vehicle::E_SPECIES_TRAILER )
+                        const Vehicle* lpVehicle = GetVehicle(luVehicle);
+                        if (lpVehicle->IsAlive())
                         {
-                            CGS_ASSERT( lpVehicle->HasEntity(), "lpVehicle->HasEntity()" ); // baked line 14298
+                            Matrix44Affine lTransform = GetVehicleTransform(luVehicle);
+                            CGS_ASSERT_AT(lpVehicle->HasEntity(), "lpVehicle->HasEntity()", CGS_ARTIST_FILE, 14273);
 
-                            const u8 lu8VehicleClass =
-                                mpData->mpaVehicleTypes[ lpVehicle->GetVehicleType() ].muVehicleClass;
-
-                            bool lbIsEngineOn = true;
-                            bool lbIsHooting  = lpVehicle->IsHornOn();
-                            u8   lu8AlarmType = BrnTrafficIO::TrafficSoundEntity::E_ALARM_NONE;
-
-                            if ( lpVehicle->IsOfStaticSpecies() )
                             {
-                                // A parked car has no engine running and never sounds its horn
-                                // as a horn. What it can do is set an alarm off, and the two
-                                // alarm flavours alternate by vehicle index so a street of
-                                // parked cars does not all wail the same way.
-                                lbIsEngineOn = false;
-                                lbIsHooting  = false;
+                                u32   luAssetId  = mpData->mpaVehicleTypes[lpVehicle->GetVehicleType()].muAssetId;
+                                CgsID lVehicleId = mpData->mpaVehicleAssets[luAssetId].GetVehicleId();
 
-                                if ( lpVehicle->IsAlarmOn() )
+                                u16                       luTypeIndex = lpVehicle->GetVehicleType();
+                                const VehicleTypeRuntime* lpRuntime   = GetVehicleTypeRuntime(luTypeIndex);
+
+                                // The director is handed the box centre in world space, not the vehicle origin.
+                                Matrix44Affine lAdjustedLocalTransform = lTransform;
+                                lAdjustedLocalTransform.Pos() += rw::math::vpu::TransformVector(lpRuntime->GetBBoxOffset(), lTransform);
+
+                                BrnTrafficIO::TrafficDirectorEntity lTrafficEntity(lAdjustedLocalTransform, lTransform.At() * lpVehicle->GetSpeed(),
+                                                                                   lpRuntime->GetBBoxHalfSize(), lVehicleId, static_cast<u16>(luVehicle));
+                                lpOutput->GetTrafficDirectorOutputInterface()->AddTrafficEntity(lTrafficEntity);
+                            }
+
+                            // The sound system gets everything except the trailers.
+                            if (GetVehicleSpecies(luVehicle) != Vehicle::E_SPECIES_TRAILER)
+                            {
+                                CGS_ASSERT_AT(lpVehicle->HasEntity(), "lpVehicle->HasEntity()", CGS_ARTIST_FILE, 14298);
+
+                                u8   lu8VehicleClass = mpData->mpaVehicleTypes[lpVehicle->GetVehicleType()].muVehicleClass;
+                                bool lbIsEngineOn    = true;
+                                bool lbIsHornOn      = lpVehicle->IsHornOn();
+                                BrnTrafficIO::TrafficSoundEntity::AlarmType leAlarmType = BrnTrafficIO::TrafficSoundEntity::E_ALARM_NONE;
+
+                                // A parked car has no engine running; its alarm alternates between two kinds by vehicle index.
+                                if (lpVehicle->IsOfStaticSpecies())
                                 {
-                                    if ( ( luIndex & 1 ) != 0 )
+                                    lbIsEngineOn = false;
+                                    lbIsHornOn   = false;
+                                    if (lpVehicle->IsAlarmOn())
                                     {
-                                        lbIsHooting  = lpVehicle->IsHornOn();
-                                        lu8AlarmType = BrnTrafficIO::TrafficSoundEntity::E_ALARM_HORN;
+                                        u32 luAlarmVal = luVehicle & 1;
+                                        if (luAlarmVal == 0)
+                                        {
+                                            leAlarmType = BrnTrafficIO::TrafficSoundEntity::E_ALARM_CLASSIC;
+                                        }
+                                        else
+                                        {
+                                            lbIsHornOn  = lpVehicle->IsHornOn();
+                                            leAlarmType = BrnTrafficIO::TrafficSoundEntity::E_ALARM_HORN;
+                                        }
+                                    }
+                                }
+
+                                // Showtime: at most ten horns, and only near the player.
+                                if (mbPlayingShowtimeMode && lbIsHornOn)
+                                {
+                                    if (luHornCount < KI_MAX_HOOTING_VEHICLES)
+                                    {
+                                        Vector3  lVehiclePos        = lTransform.Pos();
+                                        Vector3  lDiff              = lVehiclePos - mShowtimePlayerGroundPos;
+                                        VecFloat lfDistFromPlayerSq = rw::math::vpu::MagnitudeSquared(lDiff);
+                                        if (lfDistFromPlayerSq > kfShowTime_HornMaxDistSq_HornMaxHeight_ZW.GetX()
+                                            || rw::math::vpu::Abs(lDiff.GetY()) > kfShowTime_HornMaxDistSq_HornMaxHeight_ZW.GetY())
+                                        {
+                                            lbIsHornOn = false;
+                                        }
                                     }
                                     else
                                     {
-                                        lu8AlarmType = BrnTrafficIO::TrafficSoundEntity::E_ALARM_CLASSIC;
+                                        lbIsHornOn = false;
                                     }
                                 }
-                            }
 
-                            if ( mbPlayingShowtimeMode && lbIsHooting )
-                            {
-                                if ( liHootingVehicles >= KI_MAX_HOOTING_VEHICLES )
+                                if (lbIsHornOn)
                                 {
-                                    lbIsHooting = false;
+                                    ++luHornCount;
                                 }
-                                else
-                                {
-                                    const Vector3 lToShowtimePlayer =
-                                        lTransform.Pos() - mShowtimePlayerGroundPos;
 
-                                    if ( rw::math::vpu::Dot( lToShowtimePlayer, lToShowtimePlayer )
-                                             > kfShowTime_HornMaxDistSq_HornMaxHeight_ZW.GetX()
-                                         || std::fabs( lToShowtimePlayer.mV.y )
-                                             > kfShowTime_HornMaxDistSq_HornMaxHeight_ZW.GetY() )
+                                BrnTrafficIO::TrafficSoundEntity lTrafficEntity(lTransform, lEntityId, lpVehicle->GetSpeed(), lu8VehicleClass,
+                                                                                static_cast<u16>(luVehicle), lbIsEngineOn, lbIsHornOn,
+                                                                                lpVehicle->IsCrashing(), lpVehicle->IsPhysical(), leAlarmType);
+                                lpOutput->GetTrafficSoundOutputInterface()->AddTrafficEntity(lTrafficEntity);
+                            }
+                        }
+
+                        // Every traffic id the query returned is a near-miss candidate, alive or not.
+                        if (lfPlayerSpeed > KF_MIN_PLAYER_SPEED_FOR_NEAR_MISS)
+                        {
+                            f32 lfDistanceForNearMiss = rw::math::vpu::Magnitude(GetVehicleTransform(luVehicle).Pos() - lPlayerPosition);
+                            if (lfDistanceForNearMiss <= KF_MIN_PLAYER_DISTANCE_FOR_NEAR_MISS)
+                            {
+                                BrnTrafficIO::NearMissData lNearMissData;
+                                lNearMissData.muCarId    = luVehicle;
+                                lNearMissData.mfDistance = lfDistanceForNearMiss;
+                                if (!mNearMissTrafficCollection.IsFull())
+                                {
+                                    mNearMissTrafficCollection.Append(lNearMissData);
+                                }
+                            }
+                        }
+                    }
+                    else if (lEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR)
+                    {
+                        if (lfPlayerSpeed > KF_MIN_PLAYER_SPEED_FOR_NEAR_MISS)
+                        {
+                            CGS_ASSERT_AT(!rw::math::vpu::IsZero(lPlayerPosition), "!RwMathVPU::IsZero(lPlayerPosition)", CGS_ARTIST_FILE, 14402);
+
+                            Vector3 lActiveRaceCarPosition = lpInput->GetVehicleOutputInterface()->GetRaceCarState(luVehicle)->mTransform.Pos();
+                            CGS_ASSERT_AT(!rw::math::vpu::IsZero(lActiveRaceCarPosition), "!RwMathVPU::IsZero(lActiveRaceCarPosition)", CGS_ARTIST_FILE, 14405);
+
+                            // The player's own car is not a near miss with itself.
+                            if (lPlayerEntityId != luVehicle)
+                            {
+                                f32 lfDistanceForNearMiss = rw::math::vpu::Magnitude(lPlayerPosition - lActiveRaceCarPosition);
+                                if (lfDistanceForNearMiss <= KF_MIN_PLAYER_DISTANCE_AGAINST_OTHER_PLAYER_FOR_NEAR_MISS)
+                                {
+                                    BrnTrafficIO::NearMissData lNearMissData;
+                                    lNearMissData.muCarId    = luVehicle;
+                                    lNearMissData.mfDistance = lfDistanceForNearMiss;
+                                    if (!mNearMissRaceCarCollection.IsFull())
                                     {
-                                        lbIsHooting = false;
+                                        mNearMissRaceCarCollection.Append(lNearMissData);
                                     }
                                 }
-                            }
-
-                            if ( lbIsHooting )
-                            {
-                                ++liHootingVehicles;
-                            }
-
-                            const bool lbIsPhysical = lpVehicle->IsPhysical();
-
-                            BrnTrafficIO::TrafficSoundEntity lSoundEntity;
-                            lSoundEntity.mLocalTransform   = lTransform;
-                            lSoundEntity.mEntityId = static_cast<u32>( lEntityId );
-                            lSoundEntity.mfSpeed           = lpVehicle->GetSpeed().GetFloat();
-                            lSoundEntity.mu16EntityIndex   = static_cast<u16>( luIndex );
-                            lSoundEntity.muVehicleClass    = lu8VehicleClass;
-                            lSoundEntity.mbIsEngineOn      = lbIsEngineOn;
-                            lSoundEntity.mbIsHooting       = lbIsHooting;
-                            lSoundEntity.mbIsCrashed       = lpVehicle->IsCrashing();
-                            lSoundEntity.mbIsPhysical      = lbIsPhysical;
-                            lSoundEntity.muAlarmType       = lu8AlarmType;
-
-                            lpOutput->GetTrafficSoundOutputInterface()->AddTrafficEntity( lSoundEntity );
-                        }
-                    }
-
-                    // ⚠️ OUTSIDE the IsAlive() arm, deliberately: the near-miss leg runs for
-                    // every traffic id the query returned, alive or not, and re-reads the
-                    // transform rather than reusing the one the alive arm loaded.
-                    if ( lfPlayerSpeedMPH > KF_MIN_PLAYER_SPEED_FOR_NEAR_MISS )
-                    {
-                        const f32 lfDistance = rw::math::vpu::Magnitude(
-                            GetVehicleTransform( luIndex ).Pos() - lPlayerPosition );
-
-                        if ( lfDistance <= KF_MIN_PLAYER_DISTANCE_FOR_NEAR_MISS )
-                        {
-                            BrnTrafficIO::NearMissData lNearMiss;
-                            lNearMiss.muCarId    = luIndex;
-                            lNearMiss.mfDistance = lfDistance;
-
-                            if ( !mNearMissTrafficCollection.IsFull() )
-                            {
-                                mNearMissTrafficCollection.Append( lNearMiss );
-                            }
-                        }
-                    }
-                }
-                else if ( lEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR
-                          && lfPlayerSpeedMPH > KF_MIN_PLAYER_SPEED_FOR_NEAR_MISS )
-                {
-                    CGS_ASSERT_AT( !IsZeroPosition( lPlayerPosition ),
-                                "!RwMathVPU::IsZero(lPlayerPosition)" , CGS_ARTIST_FILE, 14402);        // baked line 14402
-
-                    const Vector3 lActiveRaceCarPosition =
-                        lpInput->GetVehicleOutputInterface()->GetRaceCarState( luIndex )->mTransform.Pos();
-
-                    CGS_ASSERT_AT( !IsZeroPosition( lActiveRaceCarPosition ),
-                                "!RwMathVPU::IsZero(lActiveRaceCarPosition)" , CGS_ARTIST_FILE, 14405); // baked line 14405
-
-                    // The player's own slot is not a near miss with itself.
-                    if ( static_cast<u16>( lePlayerCar ) != static_cast<u16>( luIndex ) )
-                    {
-                        const f32 lfDistance = rw::math::vpu::Magnitude(
-                            lPlayerPosition - lActiveRaceCarPosition );
-
-                        if ( lfDistance <= KF_MIN_PLAYER_DISTANCE_AGAINST_OTHER_PLAYER_FOR_NEAR_MISS )
-                        {
-                            BrnTrafficIO::NearMissData lNearMiss;
-                            lNearMiss.muCarId    = luIndex;
-                            lNearMiss.mfDistance = lfDistance;
-
-                            if ( !mNearMissRaceCarCollection.IsFull() )
-                            {
-                                mNearMissRaceCarCollection.Append( lNearMiss );
                             }
                         }
                     }
                 }
             }
-        }
 
-        lpResultQueue->GetNextEvent( lpEvent, &lpEvent, &liEventSize );
+            lpSceneResultQueue->GetNextEvent(lpEvent, &lpEvent, &liSize);
+        }
     }
 }
 
@@ -17568,65 +17208,57 @@ void TrafficEntityModule::CalcRaceCarOnStartGridFuzzyScores(u32 luParam,
 {
     CGS_ASSERT_AT(mbAtStartLineSoProtectRaceCarsFromTraffic, "mbAtStartLineSoProtectRaceCarsFromTraffic", KAC_ARTIST_ASSERT_SOURCE, 10851);
 
-    if (!mbGameModeClearsTraffic)
+    if (mbGameModeClearsTraffic)
     {
-        return;
-    }
+        CGS_ASSERT_STREAM_AT(muNumberOfParticipantsInCurrentEvent != 0,
+                             "There should have been at least one car starting this event!", KAC_ARTIST_ASSERT_SOURCE, 10855);
 
-    // Streamed on the console into the assert buffer; the condition is the participant count's
-    // byte test.
-    CGS_ASSERT_AT(muNumberOfParticipantsInCurrentEvent != 0,
-               "There should have been at least one car starting this event!", KAC_ARTIST_ASSERT_SOURCE, 10855);
+        const ParamTransform* lpParamTransform = GetParamTransform(luParam);
 
-    const ParamTransform* const lpParamTransform = GetParamTransform(luParam);
+        f32     lfNearestDistance        = rw::math::fpu::MAX_FLOAT;
+        Vector3 lNearestStartingPosition = rw::math::vpu::GetVector3_Zero();
 
-    const Vector3 lZero(0.0f, 0.0f, 0.0f);
-
-    f32     lfNearestDistance        = rw::math::fpu::MAX_FLOAT;
-    Vector3 lNearestStartingPosition = lZero;
-
-    const VecFloat lfConeCosAngle(0.984f);
-    const VecFloat lfConeLength(100.0f);
-    const VecFloat lfConeRecipY(1.0f);
-
-    for (u8 luiIndex = 0; luiIndex < muNumberOfParticipantsInCurrentEvent; ++luiIndex)
-    {
-        CGS_ASSERT_AT(maEventGridStartPositions[luiIndex] != lZero,
-                   "maEventGridStartPositions[luiIndex] != RwMath::GetVector3_Zero()", KAC_ARTIST_ASSERT_SOURCE, 10865);
-
-        if (IsPointWithinSquishedCone(lpParamTransform->GetLerpedPos(),
-                                      lpParamTransform->GetDirection(),
-                                      lfConeCosAngle, lfConeLength, lfConeRecipY,
-                                      maEventGridStartPositions[luiIndex]))
+        for (u8 luiIndex = 0; luiIndex < muNumberOfParticipantsInCurrentEvent; ++luiIndex)
         {
-            const f32 lfDistance =
-                rw::math::vpu::Magnitude(maEventGridStartPositions[luiIndex] - lpParamTransform->GetLerpedPos());
+            CGS_ASSERT_AT(maEventGridStartPositions[luiIndex] != rw::math::vpu::GetVector3_Zero(),
+                          "maEventGridStartPositions[luiIndex] != RwMath::GetVector3_Zero()", KAC_ARTIST_ASSERT_SOURCE, 10865);
 
-            if (lfDistance < lfNearestDistance)
+            // 0x984 / 100 m / no vertical squish: 0x820BC7AC, 0x820BA5C8, 0x82001C98.
+            bool lbIsCurrentRaceCarPositionWithinTrafficCone =
+                IsPointWithinSquishedCone(lpParamTransform->GetLerpedPos(),
+                                          lpParamTransform->GetDirection(),
+                                          0.984f, 100.0f, 1.0f,
+                                          maEventGridStartPositions[luiIndex]);
+
+            if (lbIsCurrentRaceCarPositionWithinTrafficCone == true)
             {
-                lfNearestDistance        = lfDistance;
-                lNearestStartingPosition = maEventGridStartPositions[luiIndex];
+                Vector3 lDiff = maEventGridStartPositions[luiIndex] - lpParamTransform->GetLerpedPos();
+                f32     lfDistance = rw::math::vpu::Magnitude(lDiff);
+
+                if (lfDistance < lfNearestDistance)
+                {
+                    lfNearestDistance        = lfDistance;
+                    lNearestStartingPosition = maEventGridStartPositions[luiIndex];
+                }
             }
         }
-    }
 
-    if (lNearestStartingPosition != lZero)
-    {
-        const Vector3 lDiff = lNearestStartingPosition - lpParamTransform->GetLerpedPos();
+        if (lNearestStartingPosition != rw::math::vpu::GetVector3_Zero())
+        {
+            Vector3 lDiff = lNearestStartingPosition - lpParamTransform->GetLerpedPos();
 
-        lfRCDistance = VecFloat(rw::math::vpu::Dot(lDiff, lpParamTransform->GetDirection()));
-        lfRCHeight   = VecFloat(rw::math::vpu::Dot(lDiff, lpParamTransform->CalcUp()));
-        lfRCLanePos  = VecFloat(0.0f);
+            lfRCDistance = rw::math::vpu::Dot(lDiff, lpParamTransform->GetDirection());
+            lfRCHeight   = rw::math::vpu::Dot(lDiff, lpParamTransform->CalcUp());
+            lfRCLanePos  = rw::math::vpu::GetVecFloat_Zero();
 
-        // The grid slot does not move, so the closing velocity is the param's own. The console
-        // normalises lDiff with a refined reciprocal square root and no zero guard. A coincident
-        // slot therefore retains the console's degenerate-input behavior.
-        const Vector3 lParamLinearVel = lpParamTransform->GetDirection() * lpParamTransform->GetSpeed();
-        const Vector3 lClosingVel     = lParamLinearVel;
-        const Vector3 lRCDirection    = lDiff * (1.0f / std::sqrt(rw::math::vpu::Dot(lDiff, lDiff)));
+            // The grid slot does not move, so the closing velocity is the param's own.
+            Vector3 lParamLinearVel = lpParamTransform->GetDirection() * lpParamTransform->GetSpeed();
+            Vector3 lClosingVel     = lParamLinearVel;
+            Vector3 lRCDirection    = rw::math::vpu::Normalize(lDiff);
 
-        lfRCClosingSpeed   = VecFloat(rw::math::vpu::Dot(lRCDirection, lClosingVel));
-        lfRCSpeedInOurLane = VecFloat(0.0f);
+            lfRCClosingSpeed   = rw::math::vpu::Dot(lRCDirection, lClosingVel);
+            lfRCSpeedInOurLane = rw::math::vpu::GetVecFloat_Zero();
+        }
     }
 }
 

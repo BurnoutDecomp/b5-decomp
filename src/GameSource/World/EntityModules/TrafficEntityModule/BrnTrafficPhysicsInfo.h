@@ -106,7 +106,7 @@ namespace BrnTraffic
         // muPad205 is the console's alignment byte, modelled explicitly so the source pins the
         // order of the two ship members rather than a host padding rule.
         u8  muPad205;                 // X360 +0x1009 (alignment; no DWARF)
-        u16 muOwningVehicleIndex;     // X360 +0x100A -- SHIP-ONLY, no DWARF
+        s16 miVehicleIndex;           // X360 +0x100A: ship-only; named by the assert text 0x820BECA4, read signed (0x82733C58 extsh)
 
         // The "no owner" sentinel Destruct writes (`li r11,-1` truncated to the halfword).
         static const u16 KU16_NO_OWNING_VEHICLE = 0xFFFFu;

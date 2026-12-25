@@ -106,4 +106,54 @@ inline u8 StaticTrafficParam::GetVehicleType() const
 }
 }
 
+
+namespace BrnTraffic
+{
+
+// @ 0x82706BA8 - clear the dying bit. Asserts IsDying() then !IsAlive() (asm order), then
+// mxFlags &= ~0x02 (andi. r11,r11,0xFD).
+inline void StaticTrafficParam::ClearDying()
+{
+    CGS_ASSERT_AT(IsDying(),
+        "IsDying()", CGS_ARTIST_ABS_BRNTRAFFICSTATICPARAM_H_FILE, 161 /* ARTIST 0x82706BE0 */);
+    CGS_ASSERT_AT(!IsAlive(),
+        "!IsAlive()", CGS_ARTIST_ABS_BRNTRAFFICSTATICPARAM_H_FILE, 162 /* ARTIST 0x82706C0C */);
+    mxFlags &= static_cast<u8>(~E_FLAG_DYING);
+}
+
+// @ 0x82706C48 - set the zombie bit. Asserts IsAlive() then !ShouldBeRemoved() (asm
+// order), then mxFlags |= 0x20 (ori r11,r11,0x20).
+inline void StaticTrafficParam::SetZombie()
+{
+    CGS_ASSERT_AT(IsAlive(),
+        "IsAlive()", CGS_ARTIST_ABS_BRNTRAFFICSTATICPARAM_H_FILE, 182 /* ARTIST 0x82706C80 */);
+    CGS_ASSERT_AT(!ShouldBeRemoved(),
+        "!ShouldBeRemoved()", CGS_ARTIST_ABS_BRNTRAFFICSTATICPARAM_H_FILE, 183 /* ARTIST 0x82706CAC */);
+    mxFlags |= E_FLAG_ZOMBIE;
+}
+
+// @ 0x82706CE8 - set the divorced bit. Asserts IsAlive() then !ShouldBeRemoved() (asm
+// order), then mxFlags |= 0x40 (ori r11,r11,0x40).
+inline void StaticTrafficParam::SetDivorced()
+{
+    CGS_ASSERT_AT(IsAlive(),
+        "IsAlive()", CGS_ARTIST_ABS_BRNTRAFFICSTATICPARAM_H_FILE, 191 /* ARTIST 0x82706D20 */);
+    CGS_ASSERT_AT(!ShouldBeRemoved(),
+        "!ShouldBeRemoved()", CGS_ARTIST_ABS_BRNTRAFFICSTATICPARAM_H_FILE, 192 /* ARTIST 0x82706D4C */);
+    mxFlags |= E_FLAG_DIVORCED;
+}
+
+// @ 0x82706D88 - set the should-be-removed bit. Asserts IsAlive() then !IsZombie() (asm
+// order), then mxFlags |= 0x10 (ori r11,r11,0x10).
+inline void StaticTrafficParam::SetShouldBeRemoved()
+{
+    CGS_ASSERT_AT(IsAlive(),
+        "IsAlive()", CGS_ARTIST_ABS_BRNTRAFFICSTATICPARAM_H_FILE, 200 /* ARTIST 0x82706DC0 */);
+    CGS_ASSERT_AT(!IsZombie(),
+        "!IsZombie()", CGS_ARTIST_ABS_BRNTRAFFICSTATICPARAM_H_FILE, 201 /* ARTIST 0x82706DEC */);
+    mxFlags |= E_FLAG_SHOULD_BE_REMOVED;
+}
+
+} // namespace BrnTraffic
+
 #endif
