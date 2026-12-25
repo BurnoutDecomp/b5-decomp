@@ -134,13 +134,8 @@ namespace BrnPhysics
         // order: the three before-asserts, SetDampingForce / SetSpringForce / SetAcceleration / SetVelocity / SetPosition /
         // SetExternalForce(GetVecFloat_Zero()), then the nine after-asserts (velocity, mass, position, damping, stiffness, damping
         // force, spring force, external force, acceleration). ARTIST re-reads each register after every setter (0x825F8F98..).
-        // Plain `inline` (DWARF's header home). D12 record (physnd r55, measured in BrnPhysicsUnity2): the XDK keeps a
-        // `bl SuspensionSpring::Integrate` in UpdateSuspensionSprings 0x825F7AF0 (4,172 B, 34.0, against ARTIST's 8,924 B; the
-        // same function measured 49.7 with the body forced at 8,896 B) where ARTIST
-        // expands the body at its one caller; the PS3 build also calls it out of line (0x7ACC2C). No ARTIST function exists to
-        // compare it with, so no exact function depends on the expansion. A `__forceinline` here was ruled out (conductor,
-        // 2026-12-13): no recorded function needs it and the ResetNetworkTime bar (PS3 line table expands it in the callers) is not met.
-        inline void Integrate(const VecFloat lfTimeStep)
+        // `__forceinline`: ARTIST expands the body at its one caller, UpdateSuspensionSprings, and the image holds no copy.
+        __forceinline void Integrate(const VecFloat lfTimeStep)
         {
             CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(GetVelocity()),
                 "Invalid velocity before integrate: " << GetVelocity() << ", please tell Graham D. position = " << GetPosition()
@@ -194,49 +189,33 @@ namespace BrnPhysics
         void ApplyForce(VecFloat lrForce) { SetExternalForce(GetExternalForce() + lrForce); }
         VecFloat GetResultantForce() const;
         // DecFIGS Spring1D.h getters (no .cpp entry, ARTIST keeps no out-of-line copy: header-inline), one lane each of the
-        // three registers. VecFloatRef's constructor takes the register by non-const reference and these members are const
-        // (the const_cast of GetMass / GetAcceleration / GetExternalForce below, same evidence).
+        // three registers. The PS3 line table places each read on vec_operation_inline.h:376, vpl::VecSplat_Word.
         // Lane x of the stiffness / damping / mass / position register.
         VecFloat GetStiffness() const
         {
-            // const_cast: VecFloatRef's constructor (vec_float.h:74) takes the register by non-const reference and this
-            // getter is const (DWARF Spring1D.h), the same cast GetMass makes.
-            return rw::math::vpu::VecFloatRef<rw::math::vpu::VectorAxisX>(
-                const_cast<rw::math::vpu::VectorIntrinsic&>(mvStiffness_Damping_Mass_Position));
+            return VecFloat(rw::math::vpl::VecSplat_Word<0>(mvStiffness_Damping_Mass_Position));
         }
         // Lane y of the same register.
         VecFloat GetDamping() const
         {
-            // const_cast: VecFloatRef's constructor (vec_float.h:74) takes the register by non-const reference and this
-            // getter is const (DWARF Spring1D.h), the same cast GetMass makes.
-            return rw::math::vpu::VecFloatRef<rw::math::vpu::VectorAxisY>(
-                const_cast<rw::math::vpu::VectorIntrinsic&>(mvStiffness_Damping_Mass_Position));
+            return VecFloat(rw::math::vpl::VecSplat_Word<1>(mvStiffness_Damping_Mass_Position));
         }
         // DecFIGS Spring1D.h:76, header-inline (no .cpp entry): lane z of the stiffness / damping / mass / position
         // register. ARTIST VehiclePhysics::ApplySuspensionForces reads it as `lvx128` + `vspltw v0,v0,2`
-        // (0x825D1F80 / 0x825D1F8C). VecFloatRef's constructor takes the register by non-const reference.
+        // (0x825D1F80 / 0x825D1F8C).
         VecFloat GetMass() const
         {
-            // const_cast: VecFloatRef's constructor (vec_float.h:74) takes the register by non-const reference
-            // and this member is const (DWARF Spring1D.h:76), the same cast Vector2::GetX() makes for its register.
-            return rw::math::vpu::VecFloatRef<rw::math::vpu::VectorAxisZ>(
-                const_cast<rw::math::vpu::VectorIntrinsic&>(mvStiffness_Damping_Mass_Position));
+            return VecFloat(rw::math::vpl::VecSplat_Word<2>(mvStiffness_Damping_Mass_Position));
         }
         // Lane w of the stiffness / damping / mass / position register (header-inline, see GetStiffness).
         VecFloat GetPosition() const
         {
-            // const_cast: VecFloatRef's constructor (vec_float.h:74) takes the register by non-const reference and this
-            // getter is const (DWARF Spring1D.h), the same cast GetMass makes.
-            return rw::math::vpu::VecFloatRef<rw::math::vpu::VectorAxisW>(
-                const_cast<rw::math::vpu::VectorIntrinsic&>(mvStiffness_Damping_Mass_Position));
+            return VecFloat(rw::math::vpl::VecSplat_Word<3>(mvStiffness_Damping_Mass_Position));
         }
         // Lane x of the velocity / acceleration / damping force / spring force register.
         VecFloat GetVelocity() const
         {
-            // const_cast: VecFloatRef's constructor (vec_float.h:74) takes the register by non-const reference and this
-            // getter is const (DWARF Spring1D.h), the same cast GetMass makes.
-            return rw::math::vpu::VecFloatRef<rw::math::vpu::VectorAxisX>(
-                const_cast<rw::math::vpu::VectorIntrinsic&>(mvVelocity_Acceleration_DampingForce_SpringForce));
+            return VecFloat(rw::math::vpl::VecSplat_Word<0>(mvVelocity_Acceleration_DampingForce_SpringForce));
         }
 
         // @0x8259F318: base+0, vrlimi mask 8 -> lane 0 (.x) of the stiffness/damping/mass/position vec.
@@ -254,36 +233,24 @@ namespace BrnPhysics
         // register (ARTIST 0x825D1F88 / 0x825D1F90: `lvx128 v13,r16,r14` + `vspltw v13,v13,1`).
         VecFloat GetAcceleration() const
         {
-            // const_cast: VecFloatRef's constructor (vec_float.h:74) takes the register by non-const reference
-            // and this member is const (DWARF Spring1D.h:128).
-            return rw::math::vpu::VecFloatRef<rw::math::vpu::VectorAxisY>(
-                const_cast<rw::math::vpu::VectorIntrinsic&>(mvVelocity_Acceleration_DampingForce_SpringForce));
+            return VecFloat(rw::math::vpl::VecSplat_Word<1>(mvVelocity_Acceleration_DampingForce_SpringForce));
         }
 
     protected:
         // Lane z of the velocity / acceleration / damping force / spring force register (header-inline, see GetStiffness).
         VecFloat GetDampingForce() const
         {
-            // const_cast: VecFloatRef's constructor (vec_float.h:74) takes the register by non-const reference and this
-            // getter is const (DWARF Spring1D.h), the same cast GetMass makes.
-            return rw::math::vpu::VecFloatRef<rw::math::vpu::VectorAxisZ>(
-                const_cast<rw::math::vpu::VectorIntrinsic&>(mvVelocity_Acceleration_DampingForce_SpringForce));
+            return VecFloat(rw::math::vpl::VecSplat_Word<2>(mvVelocity_Acceleration_DampingForce_SpringForce));
         }
         // Lane w of the same register.
         VecFloat GetSpringForce() const
         {
-            // const_cast: VecFloatRef's constructor (vec_float.h:74) takes the register by non-const reference and this
-            // getter is const (DWARF Spring1D.h), the same cast GetMass makes.
-            return rw::math::vpu::VecFloatRef<rw::math::vpu::VectorAxisW>(
-                const_cast<rw::math::vpu::VectorIntrinsic&>(mvVelocity_Acceleration_DampingForce_SpringForce));
+            return VecFloat(rw::math::vpl::VecSplat_Word<3>(mvVelocity_Acceleration_DampingForce_SpringForce));
         }
         // DecFIGS Spring1D.h:162 `VecFloat GetExternalForce() const`, header-inline: lane x of the external-force register.
         VecFloat GetExternalForce() const
         {
-            // const_cast: VecFloatRef's constructor (vec_float.h:74) takes the register by non-const reference
-            // and this member is const (DWARF Spring1D.h:162), as GetMass above.
-            return rw::math::vpu::VecFloatRef<rw::math::vpu::VectorAxisX>(
-                const_cast<rw::math::vpu::VectorIntrinsic&>(mvExternalForce));
+            return VecFloat(rw::math::vpl::VecSplat_Word<0>(mvExternalForce));
         }
 
         // @0x825BF9C0: base+16, vrlimi mask 4 -> lane 1 (.y).

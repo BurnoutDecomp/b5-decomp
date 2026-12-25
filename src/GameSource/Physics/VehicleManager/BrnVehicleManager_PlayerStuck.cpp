@@ -38,14 +38,8 @@
 //     front sensor) and derives mbIsWedgedInWorld / mbIsFrontRayOccluded, both of which
 //     UpdateRaceCarState @0x825EC808 already publishes.
 //
-// THE LINE-vs-TRIANGLE KERNEL. Two of the six (PostSimulation, DoPlayerStuckLineTests) inline the
-// SAME VMX128 Moller-Trumbore-over-Triangle4 kernel that ContactGeneratorJob::
-// ExecuteLineWithTriangleListStream @0x82921968 inlines (same vperm/vsldoi epsilon mix, same
-// vsel nearest cascade, same mValidMasks AND, same `!(t >= best)` lower-lane-wins select). It is
-// reconstructed ONCE here as a file-local function in the same scalar shape as that TU's kernel
-// (GameShared/Jobs/ContactGenerator/ContactGeneratorJob.cpp:594..741) so the three copies agree
-// number for number. It is not a shared symbol on the console (each TU has its own inlined copy),
-// so a second scalar body is the faithful shape, not a duplicate.
+// THE LINE-vs-TRIANGLE KERNEL. PostSimulation and DoPlayerStuckLineTests expand
+// CgsGeometric::TestLinesAgainstTriangle4 (DWARF CgsLineTests.cpp:846, CgsLineTests.h).
 //
 // THE EPSILONS ARE NOT ZERO -- A FINDING THAT ALSO CORRECTS ContactGeneratorJob.cpp.
 // This TU's two kernel statics live in .bss (unk_82FB9F10 / unk_82FB9EF0, all-zero in the image)
@@ -77,11 +71,11 @@
 #include "GameShared/GameClasses/SceneManager/Collision/Primitives/CgsTriangleList.h"   // CheckAlignment / ValidateTriangles
 #include "GameShared/GameClasses/SceneManager/CgsSceneManagerIO_TriangleCache.h"        // TriangleCacheInterface
 #include "GameShared/GameClasses/Geometric/Primitives/CgsTriangle4.h"                   // Triangle4 (the SoA block)
+#include "GameShared/GameClasses/Geometric/Intersection/CgsLineTests.h"                 // TestLinesAgainstTriangle4
 #include "GameShared/GameClasses/Memory/DataStream/CgsSimpleDataStreamProducer.h"       // AllocateCommand / SimpleDataStreamResultIterator
 #include "SharedClasses/World/BrnCollisionTag.h"                                        // KU_COLLISION_FLAG_DRIVEABLE
 #include "GameShared/GameClasses/Core/CgsAssert.h"                                      // CGS_ASSERT
 
-#include <cmath>     // std::sqrt (the vrsqrtefp/vrefp lowering, see the kernel note)
 #include <cstring>   // std::memcpy (lane reads; the raw-byte sphere seat)
 
 namespace BrnPhysics
@@ -126,207 +120,6 @@ namespace
     // The DWARF names for the unsquared pair (KF_STUCK_LINETEST_ANGULARCUTOFF /
     // KF_STUCK_LINETEST_LINEARCUTOFF) belong to another TU's dump; these are the squared literals
     // this body actually loads.
-
-    // flt_82001DA0 == 0.5f: the wheel-pair midpoint factor (0x825C3BC8 / 0x825C3EA0 / 0x825C4300).
-
-    // ---- lane helpers (the same two ContactGeneratorJob.cpp uses, same reasons) ----------------
-
-    // Triangle4::mValidMasks (+0x90), ANDed into the hit mask (`vand v12, v12, v6` @0x82618CB4 with
-    // v6 == lvx128 base+0x90; `vand v11, v11, v7` @0x825C48F0 likewise). Non-zero == real triangle.
-    inline bool IsLaneEnabled(const CgsGeometric::Triangle4::Mask4& lrMasks, s32 liLane)
-    {
-        u32 luBits = 0;
-        u32 lauLanes[4];
-        std::memcpy(lauLanes, &lrMasks.mV, sizeof(lauLanes));
-        luBits = lauLanes[liLane];
-        return luBits != 0u;
-    }
-
-    // Triangle4::mSurfaceTags (+0xA0) travels as a float register and is only ever vsel'd /
-    // vspltw'd, never touched by an FP op -- read as bits so a NaN-patterned tag survives.
-    inline u32 LaneBits(const Vector4& lrV, s32 liLane)
-    {
-        u32 luBits = 0;
-        u32 lauLanes[4];
-        std::memcpy(lauLanes, &lrV.mV, sizeof(lauLanes));
-        luBits = lauLanes[liLane];
-        return luBits;
-    }
-
-    // ---- the kernel -----------------------------------------------------------------------------
-
-    struct LineTestHit
-    {
-        bool    mbHit;        // any lane of any block accepted (the console's per-line byte)
-        f32     mfBestT;      // nearest accepted t along (end - start), seeded rw::math::fpu::MAX_FLOAT
-        Vector4 mNormal;      // unit face normal of the nearest accepted triangle
-        u32     muSurfaceTag; // Triangle4::mSurfaceTags lane of the nearest accepted triangle
-    };
-
-    // Segment-vs-Triangle4-list, N lines at once, blocks outer / lines inner -- the console's own
-    // loop nesting (PostSimulation: 0x826188B0 block loop, 0x82618A9C line loop; DoPlayerStuckLine-
-    // Tests: single line, 0x825C4498 block loop). Per block the four unit face normals are built
-    // once (cross(P0-P1, P0-P2), vrsqrtefp + TWO NR steps), then each line runs Moller-Trumbore
-    // against all four lanes with the acceptance test in the console's own shape:
-    //     det > eps0 ; u >= lo ; !(u > hi) ; v >= lo ; !((u+v) > hi) ; tnum >= lo ; !(tnum > hi)
-    //     with lo = (-det) * eps1, hi = det - lo
-    // `tnum <= det` clamps t to the SEGMENT -- a probe finds nothing past its end.
-    // Upper bounds are `!(x > hi)`, NOT `x <= hi`: vcmpgtfp is false for NaN and vnot makes it
-    //    true, so NaN is accepted by the upper bounds and rejected by the lower ones. As shipped.
-    // The hit byte is set BEFORE the nearest-select (`stb 1` @0x82618C14 / @0x825C4838 sits above
-    //    the vsel cascade): an accepted lane that loses the distance race still counts as a hit.
-    // The nearest-select is a lane 0->3 vsel cascade on `!(t >= best)`: on a tie the LOWER lane
-    //    wins, which iterating lanes 0..3 with the same predicate reproduces exactly.
-    // PC LOWERING, FLAGGED: vrsqrtefp+2NR and vrefp+2NR are ~23-bit; `1/sqrt` and `/` are exact.
-    //    Standing precedent CgsTriangle4.cpp / ContactGeneratorJob.cpp. DELETE-WHEN never (this is
-    //    the project's chosen lowering, not a deviation to pay down).
-    void IntersectLinesWithTriangleBatches(const Vector3* lpaStart, const Vector3* lpaEnd,
-                                           s32 liNumLines,
-                                           const CgsGeometric::Triangle4* lpaTriangles,
-                                           s32 liNumBatches,
-                                           LineTestHit* lpaOut)
-    {
-        for (s32 liLine = 0; liLine < liNumLines; ++liLine)
-        {
-            lpaOut[liLine].mbHit        = false;
-            lpaOut[liLine].mfBestT      = rw::math::fpu::MAX_FLOAT;
-            lpaOut[liLine].muSurfaceTag = 0u;
-            lpaOut[liLine].mNormal.GetComponent(0) = 0.0f;
-            lpaOut[liLine].mNormal.GetComponent(1) = 0.0f;
-            lpaOut[liLine].mNormal.GetComponent(2) = 0.0f;
-            lpaOut[liLine].mNormal.GetComponent(3) = 0.0f;
-        }
-
-        for (s32 liBatch = 0; liBatch < liNumBatches; ++liBatch)
-        {
-            const CgsGeometric::Triangle4& lrBlock = lpaTriangles[liBatch];
-
-            Vector4 laNormal[4];
-            for (s32 liLane = 0; liLane < 4; ++liLane)
-            {
-                const f32 lfAx = lrBlock.mVertex0X.GetComponent(liLane).GetFloat() - lrBlock.mVertex1X.GetComponent(liLane).GetFloat();
-                const f32 lfAy = lrBlock.mVertex0Y.GetComponent(liLane).GetFloat() - lrBlock.mVertex1Y.GetComponent(liLane).GetFloat();
-                const f32 lfAz = lrBlock.mVertex0Z.GetComponent(liLane).GetFloat() - lrBlock.mVertex1Z.GetComponent(liLane).GetFloat();
-                const f32 lfBx = lrBlock.mVertex0X.GetComponent(liLane).GetFloat() - lrBlock.mVertex2X.GetComponent(liLane).GetFloat();
-                const f32 lfBy = lrBlock.mVertex0Y.GetComponent(liLane).GetFloat() - lrBlock.mVertex2Y.GetComponent(liLane).GetFloat();
-                const f32 lfBz = lrBlock.mVertex0Z.GetComponent(liLane).GetFloat() - lrBlock.mVertex2Z.GetComponent(liLane).GetFloat();
-
-                const f32 lfCx = (lfAy * lfBz) - (lfAz * lfBy);
-                const f32 lfCy = (lfAz * lfBx) - (lfAx * lfBz);
-                const f32 lfCz = (lfAx * lfBy) - (lfAy * lfBx);
-
-                const f32 lfLenSq  = (lfCx * lfCx) + (lfCy * lfCy) + (lfCz * lfCz);
-                const f32 lfInvLen = 1.0f / std::sqrt(lfLenSq);   // vrsqrtefp + 2 NR
-
-                laNormal[liLane].GetComponent(0) = lfCx * lfInvLen;
-                laNormal[liLane].GetComponent(1) = lfCy * lfInvLen;
-                laNormal[liLane].GetComponent(2) = lfCz * lfInvLen;
-                laNormal[liLane].GetComponent(3) = 0.0f;
-            }
-
-            for (s32 liLine = 0; liLine < liNumLines; ++liLine)
-            {
-                const Vector3& lrStart = lpaStart[liLine];
-                const Vector3& lrEnd   = lpaEnd[liLine];
-
-                const f32 lfDx = lrEnd.GetComponent(0) - lrStart.GetComponent(0);
-                const f32 lfDy = lrEnd.GetComponent(1) - lrStart.GetComponent(1);
-                const f32 lfDz = lrEnd.GetComponent(2) - lrStart.GetComponent(2);
-
-                for (s32 liLane = 0; liLane < 4; ++liLane)
-                {
-                    const f32 lfP0x = lrBlock.mVertex0X.GetComponent(liLane).GetFloat();
-                    const f32 lfP0y = lrBlock.mVertex0Y.GetComponent(liLane).GetFloat();
-                    const f32 lfP0z = lrBlock.mVertex0Z.GetComponent(liLane).GetFloat();
-
-                    const f32 lfE1x = lrBlock.mVertex1X.GetComponent(liLane).GetFloat() - lfP0x;
-                    const f32 lfE1y = lrBlock.mVertex1Y.GetComponent(liLane).GetFloat() - lfP0y;
-                    const f32 lfE1z = lrBlock.mVertex1Z.GetComponent(liLane).GetFloat() - lfP0z;
-                    const f32 lfE2x = lrBlock.mVertex2X.GetComponent(liLane).GetFloat() - lfP0x;
-                    const f32 lfE2y = lrBlock.mVertex2Y.GetComponent(liLane).GetFloat() - lfP0y;
-                    const f32 lfE2z = lrBlock.mVertex2Z.GetComponent(liLane).GetFloat() - lfP0z;
-
-                    // P = cross(dir, e2)
-                    const f32 lfPx = (lfE2z * lfDy) - (lfE2y * lfDz);
-                    const f32 lfPy = (lfE2x * lfDz) - (lfE2z * lfDx);
-                    const f32 lfPz = (lfE2y * lfDx) - (lfE2x * lfDy);
-
-                    // T = start - P0
-                    const f32 lfTx = lrStart.GetComponent(0) - lfP0x;
-                    const f32 lfTy = lrStart.GetComponent(1) - lfP0y;
-                    const f32 lfTz = lrStart.GetComponent(2) - lfP0z;
-
-                    const f32 lfDet = (lfE1x * lfPx) + (lfE1y * lfPy) + (lfE1z * lfPz);
-                    const f32 lfU   = (lfTx * lfPx) + (lfTy * lfPy) + (lfTz * lfPz);
-
-                    // Q = cross(T, e1)
-                    const f32 lfQx = (lfTy * lfE1z) - (lfTz * lfE1y);
-                    const f32 lfQy = (lfTz * lfE1x) - (lfTx * lfE1z);
-                    const f32 lfQz = (lfTx * lfE1y) - (lfTy * lfE1x);
-
-                    const f32 lfV    = (lfQx * lfDx) + (lfQy * lfDy) + (lfQz * lfDz);
-                    const f32 lfTNum = (lfE2x * lfQx) + (lfE2y * lfQy) + (lfE2z * lfQz);
-
-                    const f32 lfLo = (-lfDet) * 9.99999975e-06f;
-                    const f32 lfHi = lfDet - lfLo;
-
-                    const bool lbAccept =
-                        (lfDet > 9.99999994e-09f)
-                        && (lfU >= lfLo)    && !(lfU > lfHi)
-                        && (lfV >= lfLo)    && !((lfU + lfV) > lfHi)
-                        && (lfTNum >= lfLo) && !(lfTNum > lfHi)
-                        && IsLaneEnabled(lrBlock.mValidMasks, liLane);
-
-                    if (!lbAccept)
-                    {
-                        continue;
-                    }
-
-                    lpaOut[liLine].mbHit = true;
-
-                    const f32 lfT = lfTNum / lfDet;   // vrefp + 2 NR, then vmulfp; det > 0 here
-
-                    if (!(lfT >= lpaOut[liLine].mfBestT))
-                    {
-                        lpaOut[liLine].mfBestT      = lfT;
-                        lpaOut[liLine].mNormal      = laNormal[liLane];
-                        lpaOut[liLine].muSurfaceTag = LaneBits(lrBlock.mSurfaceTags, liLane);
-                    }
-                }
-            }
-        }
-    }
-
-    // Wheel-pair midpoint in car space, then car space -> world through the four affine rows --
-    // the `vaddfp ; vmulfp(0.5) ; vmaddfp x3` cascade at 0x825C3BB0..0x825C3C18 (and its two
-    // twins). The per-wheel "Invalid wheel position: ..., please tell Graham D." tripwire is the
-    // inlined Wheel::GetPosition (Wheel.h:412) IsFinite check on the three lanes; reproduced as a
-    // non-gating CGS_ASSERT here since the tree's GetPosition is a bare accessor.
-    Vector3 WorldMidpointOfWheelPair(const RaceCarPhysics& lrCar,
-                                     EVehicleDrivenWheel leWheelA, EVehicleDrivenWheel leWheelB)
-    {
-        const Vector3& lrA = lrCar.GetWheel(leWheelA).GetPosition();
-        CGS_ASSERT((lrA.GetComponent(0) == lrA.GetComponent(0)) && (lrA.GetComponent(1) == lrA.GetComponent(1)) && (lrA.GetComponent(2) == lrA.GetComponent(2)),
-                   "Invalid wheel position: , please tell Graham D.");            // Wheel.h:412
-        const Vector3& lrB = lrCar.GetWheel(leWheelB).GetPosition();
-        CGS_ASSERT((lrB.GetComponent(0) == lrB.GetComponent(0)) && (lrB.GetComponent(1) == lrB.GetComponent(1)) && (lrB.GetComponent(2) == lrB.GetComponent(2)),
-                   "Invalid wheel position: , please tell Graham D.");            // Wheel.h:412
-
-        // (B + A) * 0.5 -- the console adds the SECOND-loaded wheel into the first
-        // (`vaddfp128 v0, v0, v127`); the order is immaterial to the sum.
-        const f32 lfLx = (lrB.GetComponent(0) + lrA.GetComponent(0)) * 0.5f;
-        const f32 lfLy = (lrB.GetComponent(1) + lrA.GetComponent(1)) * 0.5f;
-        const f32 lfLz = (lrB.GetComponent(2) + lrA.GetComponent(2)) * 0.5f;
-
-        const Matrix44Affine& lrM = lrCar.GetTransform();
-        // pos + xAxis*lx ; + yAxis*ly ; + zAxis*lz  (vmaddfp128 v123,v125,.. ; v124 ; v126)
-        Vector3 lvWorld;
-        lvWorld.GetComponent(0) = lrM.wAxis.GetComponent(0) + (lrM.xAxis.GetComponent(0) * lfLx) + (lrM.yAxis.GetComponent(0) * lfLy) + (lrM.zAxis.GetComponent(0) * lfLz);
-        lvWorld.GetComponent(1) = lrM.wAxis.GetComponent(1) + (lrM.xAxis.GetComponent(1) * lfLx) + (lrM.yAxis.GetComponent(1) * lfLy) + (lrM.zAxis.GetComponent(1) * lfLz);
-        lvWorld.GetComponent(2) = lrM.wAxis.GetComponent(2) + (lrM.xAxis.GetComponent(2) * lfLx) + (lrM.yAxis.GetComponent(2) * lfLy) + (lrM.zAxis.GetComponent(2) * lfLz);
-        lvWorld.GetComponent(3) = lrM.wAxis.GetComponent(3) + (lrM.xAxis.GetComponent(3) * lfLx) + (lrM.yAxis.GetComponent(3) * lfLy) + (lrM.zAxis.GetComponent(3) * lfLz);
-        return lvWorld;
-    }
 }
 
     // =============================================================================================
@@ -548,87 +341,77 @@ namespace
     //               it will sink this step, so the post-step test starts above the surface.
     //   0x826186D8  GetCache(player) / GetNumCachedTriangleBatches(player), both inlined with their
     //               own asserts (CgsSceneManagerModuleIO.h:1286/:1295, CgsCachedTriangleList.h:153)
-    //   0x82618760  the per-line state is re-cleared a SECOND time (hit/normal/tag/best) -- the
-    //               compiler emitted the initialiser twice; no observable effect, not reproduced.
-    //   0x826188B0  the kernel (see IntersectLinesWithTriangleBatches)
+    //   0x82618760  TestLinesAgainstTriangle4, expanded: it clears the per-line state again, then runs
+    //               the kernel (0x826188B0)
     //   0x82618D9C  per hit wheel: pos = (end - start) * t + start  [start == the LIFTED start]
     //               AddTractionPoint(wheel, v1 = pos, v2 = normal, r5 = tag lane 0)
     //   0x82618E0C  CalculateNewWheelPlane() ; StoreLocalWheelPositions()
     // PPC float-arg rule: f1 (the timestep) is the SECOND declared parameter but r4 is still the
     //    input interface -- the prototype in the DWARF (:1454) and `stfs f1, arg_24` agree.
     // =============================================================================================
-    void VehicleManager::DoPlayerTractionLineTestsPostSimulation(
-            const VehicleInputInterface* lpInputInterface, f32 lfTimeStep)
+    void VehicleManager::DoPlayerTractionLineTestsPostSimulation(const VehicleInputInterface* lpInputInterface, f32 lfTimeStep)
     {
-        // The console reads mePlayerActiveRaceCarIndex unguarded; the one caller
-        // (UpdateVehiclePhysicsPostSimulation) has already checked the player bit.
-        const u32 luPlayer = static_cast<u32>(mePlayerActiveRaceCarIndex);
-        // [GUARD] host-only: an invalid index is UB here where the console would read wild memory.
-        if (luPlayer >= static_cast<u32>(KI_MAX_ACTIVE_RACE_CARS))
-        {
-            return;
-        }
-        RaceCarPhysics& lrCar = maRaceCarVehicles[luPlayer];
+        Vector3 laLinesStart[eNumDrivenWheels];                                                            // :3410
+        Vector3 laLinesEnd[eNumDrivenWheels];
+        VecFloat lavfMinLineParams[eNumDrivenWheels];
+        Vector4 laNormals[eNumDrivenWheels];
+        VecFloat lavfSurfaceTags[eNumDrivenWheels];
+        bool labIntersections[eNumDrivenWheels];
 
-        Vector3 laStart[eNumDrivenWheels];
-        Vector3 laEnd[eNumDrivenWheels];
-        for (s32 liWheel = 0; liWheel < eNumDrivenWheels; ++liWheel)
+        const VehicleInputInterface::InTriangleCacheInterface* lpCacheInterface = lpInputInterface->GetTriangleCacheInterface();   // :3418
+        uint8_t lu8Wheel;
+        RaceCarPhysics* lpPlayerCar = &maRaceCarVehicles[mePlayerActiveRaceCarIndex];                      // :3423
+        const VecFloat KF_ZERO = rw::math::vpu::GetVecFloat_Zero();                                        // :3427
+
+        for (lu8Wheel = 0; lu8Wheel < eNumDrivenWheels; ++lu8Wheel)                                        // :3428
         {
-            lrCar.GetTractionLine(static_cast<EVehicleDrivenWheel>(liWheel),
-                                  laStart[liWheel], laEnd[liWheel]);
+            lpPlayerCar->GetTractionLine(static_cast<EVehicleDrivenWheel>(lu8Wheel), laLinesStart[lu8Wheel], laLinesEnd[lu8Wheel]);
+
+            laNormals[lu8Wheel] = rw::math::vpu::GetVector4_Zero();
+            lavfMinLineParams[lu8Wheel] = rw::math::fpu::MAX_FLOAT;                                        // :3433
+            lavfSurfaceTags[lu8Wheel] = KF_ZERO;
+            labIntersections[lu8Wheel] = false;
         }
 
-        // s = -dot3(linear velocity, body up); lift every probe start by up * s * dt when s > 0.
-        const Vector3& lrUp  = lrCar.GetUpAxis();
-        const Vector3& lrVel = lrCar.GetLinearVelocity();
-        const f32 lfSink = -((lrVel.GetComponent(0) * lrUp.GetComponent(0)) + (lrVel.GetComponent(1) * lrUp.GetComponent(1)) + (lrVel.GetComponent(2) * lrUp.GetComponent(2)));
-        if (lfSink > 0.0f)
+        // Start each line where the wheel was before the step when the body has sunk towards the ground.
+        for (lu8Wheel = 0; lu8Wheel < eNumDrivenWheels; ++lu8Wheel)                                        // :3441
         {
-            for (s32 liWheel = 0; liWheel < eNumDrivenWheels; ++liWheel)
+            VecFloat lvfVelocityTowardsWheels = -rw::math::vpu::Dot(lpPlayerCar->GetLinearVelocity(), lpPlayerCar->GetTransform().yAxis);   // :3443
+            if (lvfVelocityTowardsWheels > KF_ZERO)
             {
-                // vmaddfp v12, v12(up*s), v10(start), v11(dt)  ==  (up*s) * dt + start, all lanes
-                laStart[liWheel].GetComponent(0) = (lrUp.GetComponent(0) * lfSink) * lfTimeStep + laStart[liWheel].GetComponent(0);
-                laStart[liWheel].GetComponent(1) = (lrUp.GetComponent(1) * lfSink) * lfTimeStep + laStart[liWheel].GetComponent(1);
-                laStart[liWheel].GetComponent(2) = (lrUp.GetComponent(2) * lfSink) * lfTimeStep + laStart[liWheel].GetComponent(2);
-                laStart[liWheel].GetComponent(3) = (lrUp.GetComponent(3) * lfSink) * lfTimeStep + laStart[liWheel].GetComponent(3);
+                laLinesStart[lu8Wheel] += lpPlayerCar->GetTransform().yAxis * lvfVelocityTowardsWheels * VecFloat(lfTimeStep);   // :3446
             }
         }
 
-        const CgsSceneManager::SceneManagerIO::TriangleCacheInterface* const lpCacheInterface =
-            lpInputInterface->GetTriangleCacheInterface();
-        const CgsGeometric::Triangle4* const lpTriangles = lpCacheInterface->GetCache(static_cast<s32>(luPlayer));
-        const s32 liNumBatches = lpCacheInterface->GetNumCachedTriangleBatches(static_cast<s32>(luPlayer));
+        const CgsGeometric::Triangle4* lpCachedTriangles = lpCacheInterface->GetCache(mePlayerActiveRaceCarIndex);   // :3451
+        int32_t liNumCachedTri4s = lpCacheInterface->GetNumCachedTriangleBatches(mePlayerActiveRaceCarIndex);
 
-        LineTestHit laHits[eNumDrivenWheels];
-        IntersectLinesWithTriangleBatches(laStart, laEnd, eNumDrivenWheels,
-                                          lpTriangles, liNumBatches, laHits);
+        CgsGeometric::TestLinesAgainstTriangle4(lpCachedTriangles, liNumCachedTri4s, eNumDrivenWheels, laLinesStart, laLinesEnd,
+                                                lavfMinLineParams, laNormals, lavfSurfaceTags, labIntersections);   // :3464
 
-        for (s32 liWheel = 0; liWheel < eNumDrivenWheels; ++liWheel)
+        Vector3 lTractionLine;                                                                             // :3467
+        Vector3 lIntersectPoint;
+        Vector3 lNormal;
+        uint32_t luSurfaceTag;
+
+        for (lu8Wheel = 0; lu8Wheel < eNumDrivenWheels; ++lu8Wheel)                                        // :3473
         {
-            const LineTestHit& lrHit = laHits[liWheel];
-            if (!lrHit.mbHit)
+            if (labIntersections[lu8Wheel])                                                                // :3475
             {
-                continue;
+                lTractionLine = laLinesEnd[lu8Wheel] - laLinesStart[lu8Wheel];                             // :3478
+                lIntersectPoint = laLinesStart[lu8Wheel] + lTractionLine * lavfMinLineParams[lu8Wheel];
+                lNormal = rw::math::vpu::GetXYZ(laNormals[lu8Wheel]);
+
+                rw::math::vpu::detail::VectorIntrinsicUnion lSurfaceTagsIntrinsic;                         // :3483
+                lSurfaceTagsIntrinsic.vector = lavfSurfaceTags[lu8Wheel].mV;
+                luSurfaceTag = lSurfaceTagsIntrinsic.scalarUInt[0];
+
+                lpPlayerCar->AddTractionPoint(static_cast<EVehicleDrivenWheel>(lu8Wheel), lIntersectPoint, lNormal, luSurfaceTag);   // :3493
             }
-
-            const Vector3& lrStart = laStart[liWheel];
-            const Vector3& lrEnd   = laEnd[liWheel];
-            const f32      lfT     = lrHit.mfBestT;
-
-            // vsubfp v13, end, start ; vmaddfp v1, v13, v0(start), v12(t) -- all four lanes.
-            const Vector3 lvPosition(Vector4( ((lrEnd.GetComponent(0).GetFloat() - lrStart.GetComponent(0).GetFloat()) * lfT) + lrStart.GetComponent(0).GetFloat(),
-                                         ((lrEnd.GetComponent(1).GetFloat() - lrStart.GetComponent(1).GetFloat()) * lfT) + lrStart.GetComponent(1).GetFloat(),
-                                         ((lrEnd.GetComponent(2).GetFloat() - lrStart.GetComponent(2).GetFloat()) * lfT) + lrStart.GetComponent(2).GetFloat(),
-                                         ((lrEnd.GetComponent(3).GetFloat() - lrStart.GetComponent(3).GetFloat()) * lfT) + lrStart.GetComponent(3).GetFloat() ).mV);
-            const Vector3 lvNormal(Vector4( lrHit.mNormal.GetComponent(0), lrHit.mNormal.GetComponent(1),
-                                         lrHit.mNormal.GetComponent(2), lrHit.mNormal.GetComponent(3) ).mV);
-
-            lrCar.AddTractionPoint(static_cast<EVehicleDrivenWheel>(liWheel),
-                                   lvPosition, lvNormal, lrHit.muSurfaceTag);
         }
 
-        lrCar.CalculateNewWheelPlane();
-        lrCar.StoreLocalWheelPositions();
+        lpPlayerCar->CalculateNewWheelPlane();                                                             // :3498
+        lpPlayerCar->StoreLocalWheelPositions();
     }
 
     // =============================================================================================
@@ -645,7 +428,7 @@ namespace
     //   0x825C3B70..0x825C3B80    -> mbIsWedgedInWorld = 0 ; word = (word & 0xF0) | 8
     //                               (both occluded bits cleared, next test = front sensor)
     //   0x825C3B90  plane = word & 12 ; 0/4/8 arms ; 12 -> assert "Unknown state condition" :3188
-    //               (and the line stays whatever was on the stack -- zero here)
+    //               (and the line stays whatever was on the stack)
     //   0x825C44xx  the kernel, single line, against GetTrianglesForCachedObject(player) x
     //               GetNumCachedTriangleBatches(player)
     //   result: occluded = hit && !((tag >> 16) & 0x2000)   (0x825C4930 lwz ; 0x825C4934 srwi 16 ;
@@ -666,126 +449,138 @@ namespace
     // =============================================================================================
     void VehicleManager::DoPlayerStuckLineTests(const VehicleInputInterface* lpInputInterface)
     {
-        const u32 luPlayer = static_cast<u32>(mePlayerActiveRaceCarIndex);
-        // [GUARD] host-only, same reason as the post-simulation twin above.
-        if (luPlayer >= static_cast<u32>(KI_MAX_ACTIVE_RACE_CARS))
-        {
-            return;
-        }
-        RaceCarPhysics& lrCar = maRaceCarVehicles[luPlayer];
+        Vector3 lLinesStart;                                                                               // :3109
+        Vector4 lNormal;
+        Vector3 lLinesEnd;
+        VecFloat lvfMinLineParams;
+        VecFloat lvfSurfaceTags;
+        bool lbIntersections;
 
-        // ---- moving car: forget everything and restart the round robin at the front sensor ----
-        const Vector3& lrAngVel = lrCar.GetAngularVelocity();
-        const Vector3& lrLinVel = lrCar.GetLinearVelocity();
-        const f32 lfAngSq = (lrAngVel.GetComponent(0) * lrAngVel.GetComponent(0)) + (lrAngVel.GetComponent(1) * lrAngVel.GetComponent(1)) + (lrAngVel.GetComponent(2) * lrAngVel.GetComponent(2));
-        const f32 lfLinSq = (lrLinVel.GetComponent(0) * lrLinVel.GetComponent(0)) + (lrLinVel.GetComponent(1) * lrLinVel.GetComponent(1)) + (lrLinVel.GetComponent(2) * lrLinVel.GetComponent(2));
-        if ((lfAngSq > KF_STUCK_LINETEST_ANGULARCUTOFF * KF_STUCK_LINETEST_ANGULARCUTOFF) || (lfLinSq > KF_STUCK_LINETEST_LINEARCUTOFF * KF_STUCK_LINETEST_LINEARCUTOFF))
-        {
-            lrCar.SetIsWedgedInWorld(false);
-            mn8RoundRobinControlWord = static_cast<unsigned char>(
-                (mn8RoundRobinControlWord & 0xF0u) | knVehicleRoundRobinFrontSensorToTest);
-        }
+        Matrix44Affine lCarTransform;                                                                      // :3116
+        int8_t lnCurrentTest;
+        int8_t lnControlWordBools;
 
-        // ---- which probe this frame ------------------------------------------------------------
-        const u32 luPlane = static_cast<u32>(mn8RoundRobinControlWord) & knVehicleRoundRobinNextTest;
+        rw::math::vpu::detail::VectorIntrinsicUnion lSurfaceTagsIntrinsic;                                 // :3120
+        uint32_t luSurfaceTag;
+        BrnWorld::CollisionTag lCollisionTag;
+        uint16_t luMaterialId;
+        uint16_t luGroupId;
 
-        Vector3 lvStart(0.0f, 0.0f, 0.0f);
-        Vector3 lvEnd(0.0f, 0.0f, 0.0f);
-        const Matrix44Affine& lrM = lrCar.GetTransform();
+        const VehicleInputInterface::InTriangleCacheInterface* lpCacheInterface = lpInputInterface->GetTriangleCacheInterface();   // :3127
+        RaceCarPhysics* lpPlayerCarPhysics = &maRaceCarVehicles[mePlayerActiveRaceCarIndex];               // :3130
 
-        if (luPlane == knVehicleRoundRobinFrontPlaneToTest)
+        lCarTransform = lpPlayerCarPhysics->GetTransform();                                                // :3131
+
+        // A car that still moves is not wedged: start the round robin again at the front sensor.
+        if (rw::math::vpu::Dot(lpPlayerCarPhysics->GetAngularVelocity(), lpPlayerCarPhysics->GetAngularVelocity()) > KF_STUCK_LINETEST_ANGULARCUTOFF * KF_STUCK_LINETEST_ANGULARCUTOFF
+            || rw::math::vpu::Dot(lpPlayerCarPhysics->GetLinearVelocity(), lpPlayerCarPhysics->GetLinearVelocity()) > KF_STUCK_LINETEST_LINEARCUTOFF * KF_STUCK_LINETEST_LINEARCUTOFF)   // :3135
         {
-            lvStart = WorldMidpointOfWheelPair(lrCar, eFrontLeftWheel, eFrontRightWheel);
-            const f32 lfLen = mfFrontRayLength;                                       // +171472
-            lvEnd.GetComponent(0) = (lfLen * lrM.zAxis.GetComponent(0)) + lvStart.GetComponent(0);                             // vmaddcfp128
-            lvEnd.GetComponent(1) = (lfLen * lrM.zAxis.GetComponent(1)) + lvStart.GetComponent(1);
-            lvEnd.GetComponent(2) = (lfLen * lrM.zAxis.GetComponent(2)) + lvStart.GetComponent(2);
-            lvEnd.GetComponent(3) = (lfLen * lrM.zAxis.GetComponent(3)) + lvStart.GetComponent(3);
-        }
-        else if (luPlane == knVehicleRoundRobinRearPlaneToTest)
-        {
-            lvStart = WorldMidpointOfWheelPair(lrCar, eRearLeftWheel, eRearRightWheel);
-            const f32 lfLen = mfRearRayLength;                                        // +171476
-            lvEnd.GetComponent(0) = lvStart.GetComponent(0) - (lrM.zAxis.GetComponent(0) * lfLen);                             // vsubfp128
-            lvEnd.GetComponent(1) = lvStart.GetComponent(1) - (lrM.zAxis.GetComponent(1) * lfLen);
-            lvEnd.GetComponent(2) = lvStart.GetComponent(2) - (lrM.zAxis.GetComponent(2) * lfLen);
-            lvEnd.GetComponent(3) = lvStart.GetComponent(3) - (lrM.zAxis.GetComponent(3) * lfLen);
-        }
-        else if (luPlane == knVehicleRoundRobinFrontSensorToTest)
-        {
-            lvStart = WorldMidpointOfWheelPair(lrCar, eFrontLeftWheel, eFrontRightWheel);
-            const f32 lfLen = mfFrontRaySensorLength;                                 // +171468
-            lvEnd.GetComponent(0) = (lfLen * lrM.zAxis.GetComponent(0)) + lvStart.GetComponent(0);                             // vmaddcfp128
-            lvEnd.GetComponent(1) = (lfLen * lrM.zAxis.GetComponent(1)) + lvStart.GetComponent(1);
-            lvEnd.GetComponent(2) = (lfLen * lrM.zAxis.GetComponent(2)) + lvStart.GetComponent(2);
-            lvEnd.GetComponent(3) = (lfLen * lrM.zAxis.GetComponent(3)) + lvStart.GetComponent(3);
-        }
-        else
-        {
-            // Unreachable by construction (the word only ever holds 0/4/8 in bits 2-3); the
-            // console tests an uninitialised stack line here. Zero is the host's stand-in.
-            CGS_FAIL_AT("Unknown state condition", BRN_VEHICLEMANAGER_CPP_FILE, 3188);   // :3188
+            lpPlayerCarPhysics->SetIsWedgedInWorld(false);
+            mn8RoundRobinControlWord &= ~(knVehicleRoundRobinPlaneBools | knVehicleRoundRobinNextTest);
+            mn8RoundRobinControlWord |= knVehicleRoundRobinFrontSensorToTest;
         }
 
-        // ---- the test ----------------------------------------------------------------------------
-        const CgsSceneManager::SceneManagerIO::TriangleCacheInterface* const lpCacheInterface =
-            lpInputInterface->GetTriangleCacheInterface();
-        const CgsGeometric::Triangle4* const lpTriangles = lpCacheInterface->GetCache(static_cast<s32>(luPlayer));
-        const s32 liNumBatches = lpCacheInterface->GetNumCachedTriangleBatches(static_cast<s32>(luPlayer));
+        lnCurrentTest = mn8RoundRobinControlWord & knVehicleRoundRobinNextTest;                            // :3148
 
-        LineTestHit lHit;
-        IntersectLinesWithTriangleBatches(&lvStart, &lvEnd, 1, lpTriangles, liNumBatches, &lHit);
-
-        // occluded == the line hit something that is NOT driveable (a wall, not the road)
-        // 0x825C4934 srwi r11,tag,16 ; 0x825C4978/49A8/49DC rlwinm r11,r11,19,29,31 ; clrlwi 31 ; bne -> not occluded
-        const bool lbOccluded =
-            lHit.mbHit && (((lHit.muSurfaceTag >> 16) & BrnWorld::KU_COLLISION_FLAG_DRIVEABLE) == 0u);
-
-        // ---- record the verdict --------------------------------------------------------------------
-        if (luPlane == knVehicleRoundRobinFrontPlaneToTest)
+        if (lnCurrentTest == knVehicleRoundRobinFrontPlaneToTest)                                          // :3153
         {
-            if (lbOccluded)
-                mn8RoundRobinControlWord = static_cast<unsigned char>(mn8RoundRobinControlWord | knVehicleRoundRobinFrontPlaneOccluded);
-            else
-                mn8RoundRobinControlWord = static_cast<unsigned char>(mn8RoundRobinControlWord & ~static_cast<u32>(knVehicleRoundRobinFrontPlaneOccluded));
+            lLinesStart = lpPlayerCarPhysics->GetWheel(eFrontLeftWheel).GetPosition() + lpPlayerCarPhysics->GetWheel(eFrontRightWheel).GetPosition();   // :3156
+            lLinesStart *= 0.5f;
+            lLinesStart = rw::math::vpu::TransformPoint(lLinesStart, lCarTransform);
+            lLinesEnd = lLinesStart + lCarTransform.zAxis * mfFrontRayLength;                              // :3159
         }
-        else if (luPlane == knVehicleRoundRobinRearPlaneToTest)
+        else if (lnCurrentTest == knVehicleRoundRobinFrontSensorToTest)                                    // :3163
         {
-            if (lbOccluded)
-                mn8RoundRobinControlWord = static_cast<unsigned char>(mn8RoundRobinControlWord | knVehicleRoundRobinRearPlaneOccluded);
-            else
-                mn8RoundRobinControlWord = static_cast<unsigned char>(mn8RoundRobinControlWord & ~static_cast<u32>(knVehicleRoundRobinRearPlaneOccluded));
+            lLinesStart = lpPlayerCarPhysics->GetWheel(eFrontLeftWheel).GetPosition() + lpPlayerCarPhysics->GetWheel(eFrontRightWheel).GetPosition();   // :3166
+            lLinesStart *= 0.5f;
+            lLinesStart = rw::math::vpu::TransformPoint(lLinesStart, lCarTransform);
+            lLinesEnd = lLinesStart + lCarTransform.zAxis * mfFrontRaySensorLength;                        // :3169
         }
-        else if (luPlane == knVehicleRoundRobinFrontSensorToTest)
+        else if (lnCurrentTest == knVehicleRoundRobinRearPlaneToTest)                                      // :3173
         {
-            lrCar.SetIsFrontRayOccluded(lbOccluded);
+            lLinesStart = lpPlayerCarPhysics->GetWheel(eRearLeftWheel).GetPosition() + lpPlayerCarPhysics->GetWheel(eRearRightWheel).GetPosition();   // :3176
+            lLinesStart *= 0.5f;
+            lLinesStart = rw::math::vpu::TransformPoint(lLinesStart, lCarTransform);
+            lLinesEnd = lLinesStart - lCarTransform.zAxis * mfRearRayLength;                               // :3179
         }
         else
         {
-            CGS_FAIL_AT("Unknown plane", BRN_VEHICLEMANAGER_CPP_FILE, 3262);                                        // :3262
+            CGS_FAIL_AT("Unknown state condition", BRN_VEHICLEMANAGER_CPP_FILE, 3188);                     // :3184
         }
 
-        // wedged == BOTH planes occluded
-        lrCar.SetIsWedgedInWorld(
-            ((mn8RoundRobinControlWord & knVehicleRoundRobinFrontPlaneOccluded) != 0)
-            && ((mn8RoundRobinControlWord & knVehicleRoundRobinRearPlaneOccluded) != 0));
+        const CgsGeometric::Triangle4* lpCachedTriangles = lpCacheInterface->GetCache(mePlayerActiveRaceCarIndex);   // :3189
+        int32_t liNumCachedTri4s = lpCacheInterface->GetNumCachedTriangleBatches(mePlayerActiveRaceCarIndex);
 
-        // ---- advance the round robin: 0 -> 4 -> 8 -> 0 -------------------------------------------
-        mn8RoundRobinControlWord = static_cast<unsigned char>(
-            mn8RoundRobinControlWord & ~static_cast<u32>(knVehicleRoundRobinNextTest));
-        switch (luPlane)
+        CgsGeometric::TestLinesAgainstTriangle4(lpCachedTriangles, liNumCachedTri4s, 1, &lLinesStart, &lLinesEnd,
+                                                &lvfMinLineParams, &lNormal, &lvfSurfaceTags, &lbIntersections);   // :3202
+
+        lSurfaceTagsIntrinsic.vector = lvfSurfaceTags.mV;                                                  // :3209
+        luSurfaceTag = lSurfaceTagsIntrinsic.scalarUInt[0];
+        luMaterialId = static_cast<uint16_t>(luSurfaceTag >> 16);
+        luGroupId = static_cast<uint16_t>(luSurfaceTag);
+        lCollisionTag.Construct(luMaterialId, luGroupId);                                                  // :3215
+
+        switch (lnCurrentTest)                                                                             // :3221
         {
-            case knVehicleRoundRobinFrontPlaneToTest:
-                mn8RoundRobinControlWord = static_cast<unsigned char>(mn8RoundRobinControlWord | knVehicleRoundRobinRearPlaneToTest);
+            case knVehicleRoundRobinFrontSensorToTest:
+                if (lbIntersections && !lCollisionTag.IsDrivable())                                        // :3225
+                {
+                    lpPlayerCarPhysics->SetIsFrontRayOccluded(true);
+                }
+                else
+                {
+                    lpPlayerCarPhysics->SetIsFrontRayOccluded(false);                                      // :3232
+                }
                 break;
             case knVehicleRoundRobinRearPlaneToTest:
-                mn8RoundRobinControlWord = static_cast<unsigned char>(mn8RoundRobinControlWord | knVehicleRoundRobinFrontSensorToTest);
+                if (lbIntersections && !lCollisionTag.IsDrivable())
+                {
+                    mn8RoundRobinControlWord |= knVehicleRoundRobinRearPlaneOccluded;
+                }
+                else
+                {
+                    mn8RoundRobinControlWord &= ~knVehicleRoundRobinRearPlaneOccluded;
+                }
                 break;
-            case knVehicleRoundRobinFrontSensorToTest:
-                // the cleared bits ARE knVehicleRoundRobinFrontPlaneToTest (0)
+            case knVehicleRoundRobinFrontPlaneToTest:
+                if (lbIntersections && !lCollisionTag.IsDrivable())                                        // :3245
+                {
+                    mn8RoundRobinControlWord |= knVehicleRoundRobinFrontPlaneOccluded;
+                }
+                else
+                {
+                    mn8RoundRobinControlWord &= ~knVehicleRoundRobinFrontPlaneOccluded;                    // :3251
+                }
                 break;
             default:
-                CGS_FAIL_AT("Unknown wheel", BRN_VEHICLEMANAGER_CPP_FILE, 3310);                                    // :3310
+                CGS_FAIL_AT("Unknown plane", BRN_VEHICLEMANAGER_CPP_FILE, 3262);                           // :3258
+                break;
+        }
+
+        lnControlWordBools = mn8RoundRobinControlWord & knVehicleRoundRobinPlaneBools;                     // :3268
+        if ((lnControlWordBools & knVehicleRoundRobinFrontPlaneOccluded) != 0 && (lnControlWordBools & knVehicleRoundRobinRearPlaneOccluded) != 0)
+        {
+            lpPlayerCarPhysics->SetIsWedgedInWorld(true);
+        }
+        else
+        {
+            lpPlayerCarPhysics->SetIsWedgedInWorld(false);                                                 // :3280
+        }
+
+        mn8RoundRobinControlWord &= ~knVehicleRoundRobinNextTest;                                          // :3281
+        switch (lnCurrentTest)                                                                             // :3286
+        {
+            case knVehicleRoundRobinFrontPlaneToTest:
+                mn8RoundRobinControlWord |= knVehicleRoundRobinRearPlaneToTest;
+                break;
+            case knVehicleRoundRobinRearPlaneToTest:
+                mn8RoundRobinControlWord |= knVehicleRoundRobinFrontSensorToTest;                          // :3293
+                break;
+            case knVehicleRoundRobinFrontSensorToTest:
+                mn8RoundRobinControlWord |= knVehicleRoundRobinFrontPlaneToTest;
+                break;
+            default:
+                CGS_FAIL_AT("Unknown wheel", BRN_VEHICLEMANAGER_CPP_FILE, 3310);                           // :3306
                 break;
         }
     }

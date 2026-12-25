@@ -11,6 +11,7 @@
 #include "GameShared/GameClasses/Geometric/Primitives/CgsTriangle4.h"   // ARTIST: 0x82CD2D20
 #include "rw/math/vpu/vector3_operation.h"                               // GetVector3_Zero / GetVector3_One
 #include "SDKs/EATech/include/rw/math/vpu/mask3_operation.h"           // CompLessEqual / CompGreaterEqual / And
+#include "SDKs/EATech/include/rw/math/vpu/detail/matrix44_operation_platform_inline.h"   // Transpose (TestLinesAgainstTriangle4)
 #include "SDKs/EATech/include/cmn/rw/collision/trianglequery.h"   // ARTIST: 0x82CD2D24
 #include "SDKs/EATech/include/rw/math/vpu/matrix44.h"
 #include "SDKs/EATech/include/rw/math/vpu/detail/matrix44_operation_platform_inline.h"   // Transpose(Matrix44)
@@ -108,6 +109,97 @@ namespace CgsGeometric
         const rw::math::vpu::MaskScalar lP1InSphere = rw::math::vpu::CompLessEqual(rw::math::vpu::MagnitudeSquared(lP1ToSphere), lfRadSq);
 
         return rw::math::vpu::Or(rw::math::vpu::Or(lLineInSphere, lP0InSphere), lP1InSphere);
+    }
+
+    // TestLinesAgainstTriangle4 (DWARF CgsLineTests.cpp:846, emitted in the physics unit's own compile unit; its locals :856-:987):
+    // every line against every batch of four triangles, keeping per line the nearest hit's parameter, unit normal and surface tag.
+    // `__forceinline`: ARTIST expands it at both callers, VehicleManager::DoPlayerTractionLineTestsPostSimulation
+    // 0x8261878C..0x82618D98 and DoPlayerStuckLineTests 0x825C3A70, and holds no copy.
+    __forceinline void TestLinesAgainstTriangle4(const Triangle4* lpCachedTriangles, int32_t liNumCachedTriangles, int32_t liNumLines,
+                                                 const Vector3* lpaLinesStart, const Vector3* lpaLinesEnd, VecFloat* lpavfOutMinLineParams,
+                                                 Vector4* lpaOutNormals, VecFloat* lpavfOutSurfaceTags, bool* lpabOutIntersections)
+    {
+        int32_t liTriBatch;                                                          // :856
+
+        for (liTriBatch = 0; liTriBatch < liNumLines; ++liTriBatch)                  // :859
+        {
+            lpavfOutMinLineParams[liTriBatch] = rw::math::fpu::MAX_FLOAT;
+            lpavfOutSurfaceTags[liTriBatch] = rw::math::vpu::GetVecFloat_Zero();
+            lpaOutNormals[liTriBatch] = rw::math::vpu::GetVector4_Zero();
+            lpabOutIntersections[liTriBatch] = false;
+        }
+
+        for (liTriBatch = 0; liTriBatch < liNumCachedTriangles; ++liTriBatch)        // :867
+        {
+            const Triangle4* lpTriBatch = &lpCachedTriangles[liTriBatch];
+
+            Vector4 lOutDeterminant;                                                 // :872
+            Vector4 lOutBarycentricParams1;
+            Vector4 lOutBarycentricParams2;
+            Vector4 lOutLineParams;
+
+            Matrix44 lVertex1Matrix(lpTriBatch->mVertex0X, lpTriBatch->mVertex0Y, lpTriBatch->mVertex0Z, rw::math::vpu::GetVector4_One());   // :879
+            Matrix44 lVertex2Matrix(lpTriBatch->mVertex1X, lpTriBatch->mVertex1Y, lpTriBatch->mVertex1Z, rw::math::vpu::GetVector4_One());   // :885
+            Matrix44 lVertex3Matrix(lpTriBatch->mVertex2X, lpTriBatch->mVertex2Y, lpTriBatch->mVertex2Z, rw::math::vpu::GetVector4_One());   // :891
+            lVertex1Matrix = Transpose(lVertex1Matrix);
+            lVertex2Matrix = Transpose(lVertex2Matrix);
+            lVertex3Matrix = Transpose(lVertex3Matrix);
+
+            Vector4 lTri1Normal = Normalize(CrossXYZ(lVertex1Matrix.xAxis - lVertex2Matrix.xAxis, lVertex1Matrix.xAxis - lVertex3Matrix.xAxis));   // :901
+            Vector4 lTri2Normal = Normalize(CrossXYZ(lVertex1Matrix.yAxis - lVertex2Matrix.yAxis, lVertex1Matrix.yAxis - lVertex3Matrix.yAxis));
+            Vector4 lTri3Normal = Normalize(CrossXYZ(lVertex1Matrix.zAxis - lVertex2Matrix.zAxis, lVertex1Matrix.zAxis - lVertex3Matrix.zAxis));
+            Vector4 lTri4Normal = Normalize(CrossXYZ(lVertex1Matrix.wAxis - lVertex2Matrix.wAxis, lVertex1Matrix.wAxis - lVertex3Matrix.wAxis));
+
+            for (int32_t liLineIndex = 0; liLineIndex < liNumLines; ++liLineIndex)   // :907
+            {
+                rw::math::vpu::Mask4 lIntersectMask = rw::collision::TriangleLineSegIntersect(   // :913
+                    lpTriBatch->mVertex0X, lpTriBatch->mVertex0Y, lpTriBatch->mVertex0Z,
+                    lpTriBatch->mVertex1X - lpTriBatch->mVertex0X, lpTriBatch->mVertex1Y - lpTriBatch->mVertex0Y, lpTriBatch->mVertex1Z - lpTriBatch->mVertex0Z,
+                    lpTriBatch->mVertex2X - lpTriBatch->mVertex0X, lpTriBatch->mVertex2Y - lpTriBatch->mVertex0Y, lpTriBatch->mVertex2Z - lpTriBatch->mVertex0Z,
+                    lpaLinesStart[liLineIndex], lpaLinesEnd[liLineIndex] - lpaLinesStart[liLineIndex],
+                    lOutDeterminant, lOutBarycentricParams1, lOutBarycentricParams2, lOutLineParams);
+
+                lIntersectMask = And(lIntersectMask, lpTriBatch->mValidMasks);
+
+                bool lbIntersection = lIntersectMask.GetX().GetBool() || lIntersectMask.GetY().GetBool()   // :935
+                                      || lIntersectMask.GetZ().GetBool() || lIntersectMask.GetW().GetBool();
+
+                if (lbIntersection)                                                  // :939
+                {
+                    lpabOutIntersections[liLineIndex] = true;
+                    lOutLineParams /= lOutDeterminant;                               // :947
+
+                    {
+                        rw::math::vpu::MaskScalar lIsTri1Nearest =
+                            And(CompLessThan(lOutLineParams.GetX(), lpavfOutMinLineParams[liLineIndex]), lIntersectMask.GetX());
+                        lpavfOutMinLineParams[liLineIndex] = Select(lIsTri1Nearest, lOutLineParams.GetX(), lpavfOutMinLineParams[liLineIndex]);
+                        lpavfOutSurfaceTags[liLineIndex] = Select(lIsTri1Nearest, lpTriBatch->mSurfaceTags.GetX(), lpavfOutSurfaceTags[liLineIndex]);
+                        lpaOutNormals[liLineIndex] = Select(lIsTri1Nearest, lTri1Normal, lpaOutNormals[liLineIndex]);
+                    }
+                    {
+                        rw::math::vpu::MaskScalar lIsTri2Nearest =
+                            And(CompLessThan(lOutLineParams.GetY(), lpavfOutMinLineParams[liLineIndex]), lIntersectMask.GetY());
+                        lpavfOutMinLineParams[liLineIndex] = Select(lIsTri2Nearest, lOutLineParams.GetY(), lpavfOutMinLineParams[liLineIndex]);
+                        lpavfOutSurfaceTags[liLineIndex] = Select(lIsTri2Nearest, lpTriBatch->mSurfaceTags.GetY(), lpavfOutSurfaceTags[liLineIndex]);
+                        lpaOutNormals[liLineIndex] = Select(lIsTri2Nearest, lTri2Normal, lpaOutNormals[liLineIndex]);
+                    }
+                    {
+                        rw::math::vpu::MaskScalar lIsTri3Nearest =
+                            And(CompLessThan(lOutLineParams.GetZ(), lpavfOutMinLineParams[liLineIndex]), lIntersectMask.GetZ());
+                        lpavfOutMinLineParams[liLineIndex] = Select(lIsTri3Nearest, lOutLineParams.GetZ(), lpavfOutMinLineParams[liLineIndex]);
+                        lpavfOutSurfaceTags[liLineIndex] = Select(lIsTri3Nearest, lpTriBatch->mSurfaceTags.GetZ(), lpavfOutSurfaceTags[liLineIndex]);
+                        lpaOutNormals[liLineIndex] = Select(lIsTri3Nearest, lTri3Normal, lpaOutNormals[liLineIndex]);
+                    }
+                    {
+                        rw::math::vpu::MaskScalar lIsTri4Nearest =
+                            And(CompLessThan(lOutLineParams.GetW(), lpavfOutMinLineParams[liLineIndex]), lIntersectMask.GetW());
+                        lpavfOutMinLineParams[liLineIndex] = Select(lIsTri4Nearest, lOutLineParams.GetW(), lpavfOutMinLineParams[liLineIndex]);
+                        lpavfOutSurfaceTags[liLineIndex] = Select(lIsTri4Nearest, lpTriBatch->mSurfaceTags.GetW(), lpavfOutSurfaceTags[liLineIndex]);
+                        lpaOutNormals[liLineIndex] = Select(lIsTri4Nearest, lTri4Normal, lpaOutNormals[liLineIndex]);
+                    }
+                }
+            }
+        }
     }
 
     // The loose octree's four-lane line tests. ARTIST has no copy of any of the three: LooseOctree::LineTestRecursive 0x828BCF50 expands each call,

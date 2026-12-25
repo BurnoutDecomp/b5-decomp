@@ -488,6 +488,8 @@ namespace Vehicle
         // DWARF Wheel.h `VecFloat GetDistToBottomOfSuspension() const`; ARTIST expands it in GetTractionLine 0x825D87BC..0x825D87F8 and
         // AddTractionPoint 0x825D97B4..0x825D9834.
         VecFloat GetDistToBottomOfSuspension() const { return mPosition.GetY() - GetMinSuspensionHeight(); }
+        // DWARF Wheel.h:465; ARTIST expands it in UpdateSuspensionPostSimulation 0x825F7694..0x825F76D8 (0.05f, 0x820047C8).
+        bool IsAtBottomOfSuspension() const { return GetDistToBottomOfSuspension() <= 0.05f; }
 
         // DecFIGS Wheel.h:389, bodied in Wheel.cpp (DWARF Wheel.cpp:651).
         void MoveUpSuspension(VecFloat lfDisplacement);

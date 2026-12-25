@@ -1807,7 +1807,7 @@ namespace Vehicle
         void SetCounterSteerSideMag(VecFloat lvfValue) { mvSpeedOnLastCrashMPH_TimeCrashing_CounterSteerSideMag_Spare.SetZ(lvfValue); }
         void SetSpeedOnLastCrashMPH(VecFloat lvfValue) { mvSpeedOnLastCrashMPH_TimeCrashing_CounterSteerSideMag_Spare.SetX(lvfValue); }
         void SetTimeCrashing(VecFloat lvfValue) { mvSpeedOnLastCrashMPH_TimeCrashing_CounterSteerSideMag_Spare.SetY(lvfValue); }
-        void IncPackedTimeDrifting(VecFloat lvfTime) { SetPackedTimeDrifting(GetPackedTimeDrifting() + lvfTime); }
+        void IncPackedTimeDrifting(VecFloat lvfTime) { mvTimeToReachTargetDriftSlipRecip_StartSlip_TimeDrifting_BrakeScale.Z() += lvfTime; }
         void IncrementTimeCrashing(VecFloat lvfTime) { mvSpeedOnLastCrashMPH_TimeCrashing_CounterSteerSideMag_Spare.Y() += lvfTime; }
 
         // DWARF VehiclePhysics.h:2138.

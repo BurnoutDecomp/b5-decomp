@@ -540,64 +540,32 @@ namespace Vehicle
     // VehicleManagerDebugComponent::RenderResetRays @0x825C9158 (raw ARTIST image words)
     // The player car's front/rear wheel-pair midpoints seed the two original reset rays.
     // ========================================================================================
-    void VehicleManagerDebugComponent::RenderResetRays(CgsDev::Debug3DImmediateRender* lpRender) const
+    void VehicleManagerDebugComponent::RenderResetRays(CgsDev::Debug3DImmediateRender* lpDisplay) const
     {
-        const VehicleManager& lrManager = *mpVehicleManager;
-        const s32 liPlayerIndex = static_cast<s32>(lrManager.mePlayerActiveRaceCarIndex);
-        const RaceCarPhysics& lrCar = lrManager.maRaceCarVehicles[liPlayerIndex];
-        const Matrix44Affine& lrTransform = lrCar.GetTransform();
+        const RaceCarPhysics* lpPlayerCarPhysics = &mpVehicleManager->maRaceCarVehicles[mpVehicleManager->mePlayerActiveRaceCarIndex];   // :493
+        Matrix44Affine lCarTransform = lpPlayerCarPhysics->GetTransform();
 
-        const Vector3& lrFrontRight = lrCar.GetWheel(eFrontRightWheel).GetPosition();
-        const Vector3& lrFrontLeft = lrCar.GetWheel(eFrontLeftWheel).GetPosition();
-        const Vector3& lrRearRight = lrCar.GetWheel(eRearRightWheel).GetPosition();
-        const Vector3& lrRearLeft = lrCar.GetWheel(eRearLeftWheel).GetPosition();
-        CGS_ASSERT_AT((lrFrontRight.GetVector().x == lrFrontRight.GetVector().x) && (lrFrontRight.GetVector().y == lrFrontRight.GetVector().y)
-                       && (lrFrontRight.GetVector().z == lrFrontRight.GetVector().z),
-                   "Invalid wheel position: , please tell Graham D.", CGS_ARTIST_FILE_WHEEL_H, 412); // Wheel.h:412
-        CGS_ASSERT_AT((lrFrontLeft.GetVector().x == lrFrontLeft.GetVector().x) && (lrFrontLeft.GetVector().y == lrFrontLeft.GetVector().y)
-                       && (lrFrontLeft.GetVector().z == lrFrontLeft.GetVector().z),
-                   "Invalid wheel position: , please tell Graham D.", CGS_ARTIST_FILE_WHEEL_H, 412); // Wheel.h:412
-        CGS_ASSERT_AT((lrRearRight.GetVector().x == lrRearRight.GetVector().x) && (lrRearRight.GetVector().y == lrRearRight.GetVector().y)
-                       && (lrRearRight.GetVector().z == lrRearRight.GetVector().z),
-                   "Invalid wheel position: , please tell Graham D.", CGS_ARTIST_FILE_WHEEL_H, 412); // Wheel.h:412
-        CGS_ASSERT_AT((lrRearLeft.GetVector().x == lrRearLeft.GetVector().x) && (lrRearLeft.GetVector().y == lrRearLeft.GetVector().y)
-                       && (lrRearLeft.GetVector().z == lrRearLeft.GetVector().z),
-                   "Invalid wheel position: , please tell Graham D.", CGS_ARTIST_FILE_WHEEL_H, 412); // Wheel.h:412
+        Vector3 lLinesStart;                                                                               // :497
+        Vector3 lLinesEnd;
 
-        const Vector3 lvFrontMidpointCarSpace = MakeVector3FromLanes(
-            (lrFrontRight.GetVector().x + lrFrontLeft.GetVector().x) * 0.5f,
-            (lrFrontRight.GetVector().y + lrFrontLeft.GetVector().y) * 0.5f,
-            (lrFrontRight.GetVector().z + lrFrontLeft.GetVector().z) * 0.5f,
-            (lrFrontRight.GetVector().w + lrFrontLeft.GetVector().w) * 0.5f);
-        const Vector3 lvRearMidpointCarSpace = MakeVector3FromLanes(
-            (lrRearRight.GetVector().x + lrRearLeft.GetVector().x) * 0.5f,
-            (lrRearRight.GetVector().y + lrRearLeft.GetVector().y) * 0.5f,
-            (lrRearRight.GetVector().z + lrRearLeft.GetVector().z) * 0.5f,
-            (lrRearRight.GetVector().w + lrRearLeft.GetVector().w) * 0.5f);
+        Vector3 lLinesStartFPU;                                                                            // :500
+        Vector3 lLinesEndFPU;
 
-        const Vector3 lvFrontStart = MakeVector3FromLanes(
-            lrTransform.wAxis.GetVector().x + lrTransform.xAxis.GetVector().x * lvFrontMidpointCarSpace.GetVector().x
-                + lrTransform.yAxis.GetVector().x * lvFrontMidpointCarSpace.GetVector().y + lrTransform.zAxis.GetVector().x * lvFrontMidpointCarSpace.GetVector().z,
-            lrTransform.wAxis.GetVector().y + lrTransform.xAxis.GetVector().y * lvFrontMidpointCarSpace.GetVector().x
-                + lrTransform.yAxis.GetVector().y * lvFrontMidpointCarSpace.GetVector().y + lrTransform.zAxis.GetVector().y * lvFrontMidpointCarSpace.GetVector().z,
-            lrTransform.wAxis.GetVector().z + lrTransform.xAxis.GetVector().z * lvFrontMidpointCarSpace.GetVector().x
-                + lrTransform.yAxis.GetVector().z * lvFrontMidpointCarSpace.GetVector().y + lrTransform.zAxis.GetVector().z * lvFrontMidpointCarSpace.GetVector().z,
-            lrTransform.wAxis.GetVector().w + lrTransform.xAxis.GetVector().w * lvFrontMidpointCarSpace.GetVector().x
-                + lrTransform.yAxis.GetVector().w * lvFrontMidpointCarSpace.GetVector().y + lrTransform.zAxis.GetVector().w * lvFrontMidpointCarSpace.GetVector().z);
-        const Vector3 lvRearStart = MakeVector3FromLanes(
-            lrTransform.wAxis.GetVector().x + lrTransform.xAxis.GetVector().x * lvRearMidpointCarSpace.GetVector().x
-                + lrTransform.yAxis.GetVector().x * lvRearMidpointCarSpace.GetVector().y + lrTransform.zAxis.GetVector().x * lvRearMidpointCarSpace.GetVector().z,
-            lrTransform.wAxis.GetVector().y + lrTransform.xAxis.GetVector().y * lvRearMidpointCarSpace.GetVector().x
-                + lrTransform.yAxis.GetVector().y * lvRearMidpointCarSpace.GetVector().y + lrTransform.zAxis.GetVector().y * lvRearMidpointCarSpace.GetVector().z,
-            lrTransform.wAxis.GetVector().z + lrTransform.xAxis.GetVector().z * lvRearMidpointCarSpace.GetVector().x
-                + lrTransform.yAxis.GetVector().z * lvRearMidpointCarSpace.GetVector().y + lrTransform.zAxis.GetVector().z * lvRearMidpointCarSpace.GetVector().z,
-            lrTransform.wAxis.GetVector().w + lrTransform.xAxis.GetVector().w * lvRearMidpointCarSpace.GetVector().x
-                + lrTransform.yAxis.GetVector().w * lvRearMidpointCarSpace.GetVector().y + lrTransform.zAxis.GetVector().w * lvRearMidpointCarSpace.GetVector().z);
+        lLinesStart = lpPlayerCarPhysics->GetWheel(eFrontLeftWheel).GetPosition() + lpPlayerCarPhysics->GetWheel(eFrontRightWheel).GetPosition();   // :506
+        lLinesStart *= 0.5f;
+        lLinesStart = rw::math::vpu::TransformPoint(lLinesStart, lCarTransform);
+        lLinesEnd = lLinesStart + lCarTransform.zAxis * mpVehicleManager->mfFrontRayLength;                // :509
+        lLinesStartFPU = Vector3(lLinesStart.X(), lLinesStart.Y(), lLinesStart.Z());
+        lLinesEndFPU = Vector3(lLinesEnd.X(), lLinesEnd.Y(), lLinesEnd.Z());
+        lpDisplay->DrawLine(lLinesStartFPU, lLinesEndFPU, rw::RGBA(0, 0, 255, 255));                   // :513
 
-        const Vector3 lvFrontEnd = lvFrontStart + lrTransform.zAxis * lrManager.mfFrontRayLength;
-        const Vector3 lvRearEnd = lvRearStart - lrTransform.zAxis * lrManager.mfRearRayLength;
-        lpRender->DrawLine(lvFrontStart, lvFrontEnd, rw::RGBA(255, 255, 255, 255));
-        lpRender->DrawLine(lvRearStart, lvRearEnd, rw::RGBA(255, 255, 255, 255));
+        lLinesStart = lpPlayerCarPhysics->GetWheel(eRearLeftWheel).GetPosition() + lpPlayerCarPhysics->GetWheel(eRearRightWheel).GetPosition();
+        lLinesStart *= 0.5f;
+        lLinesStart = rw::math::vpu::TransformPoint(lLinesStart, lCarTransform);
+        lLinesEnd = lLinesStart - lCarTransform.zAxis * mpVehicleManager->mfRearRayLength;                 // :519
+        lLinesStartFPU = Vector3(lLinesStart.X(), lLinesStart.Y(), lLinesStart.Z());
+        lLinesEndFPU = Vector3(lLinesEnd.X(), lLinesEnd.Y(), lLinesEnd.Z());
+        lpDisplay->DrawLine(lLinesStartFPU, lLinesEndFPU, rw::RGBA(0, 0, 255, 255));                   // :523
     }
 
     // ========================================================================================

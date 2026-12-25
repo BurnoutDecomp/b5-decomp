@@ -201,8 +201,8 @@ namespace Vehicle
         Vector3 lPitchBase = lBase + rw::math::vpu::GetVector3_YAxis() * KF_PITCH_HEIGHT_ABOVE_CAR;
         f32 lfPitchVel = Dot(lAngularVel, lTransform.xAxis);
         f32 lfPitchScaled = lfPitchVel * KF_ANGULAR_VELOCITY_SCALAR;
-        Vector3 lPitchLeftDelta = lScreenRight * rw::math::fpu::Min<f32>(lfPitchScaled, 0.0f);
-        Vector3 lPitchRightDelta = lScreenRight * rw::math::fpu::Max<f32>(lfPitchScaled, 0.0f);
+        Vector3 lPitchLeftDelta = lScreenRight * rw::math::fpu::Min<f32>(0.0f, lfPitchScaled);
+        Vector3 lPitchRightDelta = lScreenRight * rw::math::fpu::Max<f32>(0.0f, lfPitchScaled);
         Vector3 lPitchUpDelta = lScreenUp * KF_VELOCITY_BAR_HEIGHT;
         Vector3 lPitchDownDelta = lScreenUp * -KF_VELOCITY_BAR_HEIGHT;
         Vector3 lPitchBarBL = lPitchBase + lPitchLeftDelta + lPitchDownDelta;
@@ -220,8 +220,8 @@ namespace Vehicle
         Vector3 lYawBase = lBase + rw::math::vpu::GetVector3_YAxis() * KF_YAW_HEIGHT_ABOVE_CAR;
         f32 lfYawVel = Dot(lAngularVel, lTransform.yAxis);
         f32 lfYawScaled = lfYawVel * KF_ANGULAR_VELOCITY_SCALAR;
-        Vector3 lYawLeftDelta = lScreenRight * rw::math::fpu::Min<f32>(lfYawScaled, 0.0f);
-        Vector3 lYawRightDelta = lScreenRight * rw::math::fpu::Max<f32>(lfYawScaled, 0.0f);
+        Vector3 lYawLeftDelta = lScreenRight * rw::math::fpu::Min<f32>(0.0f, lfYawScaled);
+        Vector3 lYawRightDelta = lScreenRight * rw::math::fpu::Max<f32>(0.0f, lfYawScaled);
         Vector3 lYawUpDelta = lScreenUp * KF_VELOCITY_BAR_HEIGHT;
         Vector3 lYawDownDelta = lScreenUp * -KF_VELOCITY_BAR_HEIGHT;
         Vector3 lYawBarBL = lYawBase + lYawLeftDelta + lYawDownDelta;
@@ -239,8 +239,8 @@ namespace Vehicle
         Vector3 lRollBase = lBase + rw::math::vpu::GetVector3_YAxis() * KF_ROLL_HEIGHT_ABOVE_CAR;
         f32 lfRollVel = Dot(lAngularVel, lTransform.zAxis);
         f32 lfRollScaled = lfRollVel * KF_ANGULAR_VELOCITY_SCALAR;
-        Vector3 lRollLeftDelta = lScreenRight * rw::math::fpu::Min<f32>(lfRollScaled, 0.0f);
-        Vector3 lRollRightDelta = lScreenRight * rw::math::fpu::Max<f32>(lfRollScaled, 0.0f);
+        Vector3 lRollLeftDelta = lScreenRight * rw::math::fpu::Min<f32>(0.0f, lfRollScaled);
+        Vector3 lRollRightDelta = lScreenRight * rw::math::fpu::Max<f32>(0.0f, lfRollScaled);
         Vector3 lRollUpDelta = lScreenUp * KF_VELOCITY_BAR_HEIGHT;
         Vector3 lRollDownDelta = lScreenUp * -KF_VELOCITY_BAR_HEIGHT;
         Vector3 lRollBarBL = lRollBase + lRollLeftDelta + lRollDownDelta;
